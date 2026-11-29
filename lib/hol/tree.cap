@@ -1,0 +1,110 @@
+// Binary trees for the Capstan HOL kernel.
+//
+// A tree with labels in L is represented by f : bool list -> L -> bool, giving
+// (\x. x = a) at each occupied path and (\x. F) elsewhere. TREE_N n f says that f is a
+// tree of depth at most n, by recursion on n:
+//     TREE_N 0 f        = F
+//     TREE_N (SUC n) f  = (?a. f NIL = (\x. x = a) /\ !p. ~(p = NIL) ==> f p = (\x. F))
+//                         \/ (?c. f NIL = (\x. x = c) /\ TREE_N n (\p. f (CONS F p))
+//                                                     /\ TREE_N n (\p. f (CONS T p)))
+// so a tree is a leaf, or a node whose two children are trees, and induction over trees
+// is number induction on the depth. Untrusted, like the other libraries.
+
+import "list.cap";
+
+struct TreeTheory {
+    ListTheory lt;
+    HolContext ctx;
+    Thm? list_cases;
+    Thm? ex_false_p;
+    Thm? tree_n;
+    Thm? tn_0;
+    Thm? tn_suc;
+    Thm? tn_mono;
+    Thm? tn_add;
+}
+
+void tdeclare(HolContext ctx, string names, HolType ty) {
+    Tokens toks = tokenize(names);
+    for (int i = 0; i < toks.toks.len(); i += 1) {
+        ctx.var_names.push(toks.toks[i]);
+        ctx.var_types.push(ty);
+    }
+}
+
+string leaf_case(string f) {
+    return "(?a. " + f + " NIL = (\\x. x = a) /\\ (!p. ~(p = NIL) ==> " + f + " p = (\\x. F)))";
+}
+
+string node_case(string tn, string f) {
+    return "(?c. " + f + " NIL = (\\x. x = c) /\\ " + tn + " (\\p. " + f + " (CONS F p)) /\\ " + tn + " (\\p. " + f + " (CONS T p)))";
+}
+
+TreeTheory tree_theory() {
+    ListTheory lt = list_theory();
+    NumTheory nt = lt.dt.ot.at.nt;
+    HolContext ctx = ctx_with_vars(lt.ctx);
+    HolType pth = hol_type_of(atm(lt.ctx, "CONS T NIL"));
+    HolType lab = hol_ty_var("L");
+    HolType bool_t = hol_ty_bool();
+    HolType rep = hol_ty_fun(pth, hol_ty_fun(lab, bool_t));
+    tdeclare(ctx, "p q", pth);
+    tdeclare(ctx, "x a c r", lab);
+    tdeclare(ctx, "f g g1 g2", rep);
+    tdeclare(ctx, "n m k", hol_type_of(atm(lt.ctx, "0")));
+    tdeclare(ctx, "u h", bool_t);
+    tdeclare(ctx, "t", pth);
+    TreeTheory tt = new TreeTheory{lt: lt, ctx: ctx, list_cases: none, ex_false_p: none, tree_n: none, tn_0: none, tn_suc: none, tn_mono: none, tn_add: none};
+    HolTerm p = atm(ctx, "p");
+    HolTerm q = atm(ctx, "q");
+    // !p. p = NIL \/ ?u q. p = CONS u q, by list induction
+    HolTerm lc = atm(ctx, "\\p. p = NIL \\/ ?u q. p = CONS u q");
+    Thm? ind = rewrite_rule(new List<Thm>(), spec(lc, inst_list_bool(lt)));
+    HolTerm nil_p = hol_rand_or(atm(ctx, "p = NIL"));
+    Thm? c0 = disj1(hol_refl(nil_p), atm(ctx, "?u q. NIL = CONS u q"));
+    HolTerm h = atm(ctx, "h");
+    HolTerm t = atm(ctx, "t");
+    HolTerm ex_uq = atm(ctx, "?u q. CONS h t = CONS u q");
+    HolTerm ex_q = atm(ctx, "?q. CONS h t = CONS h q");
+    Thm? w = exists_intro(ex_uq, h, exists_intro(ex_q, t, hol_refl(atm(ctx, "CONS h t"))));
+    HolTerm ih = atm(ctx, "t = NIL \\/ ?u q. t = CONS u q");
+    Thm? cs = gen(h, gen(t, disch(ih, disj2(atm(ctx, "CONS h t = NIL"), w))));
+    tt.list_cases = mp(ind, conj(c0, cs));
+    // (?q. F) = F at the path type
+    HolTerm exf = atm(ctx, "?q. F");
+    Thm? fwd = choose(q, hol_assume(exf), hol_assume(atm(ctx, "F")));
+    Thm? back = contr(exf, hol_assume(atm(ctx, "F")));
+    tt.ex_false_p = deduct_antisym(back, fwd);
+    // TREE_N, from number recursion at result type rep -> bool
+    List<string> names = new List<string>();
+    names.push("A");
+    List<HolType> tys = new List<HolType>();
+    tys.push(hol_ty_fun(rep, bool_t));
+    HolTerm e = atm(ctx, "\\f. F");
+    HolTerm step = atm(ctx, "\\tn n f. " + leaf_case("f") + " \\/ " + node_case("tn", "f"));
+    if (let r = nt.recursion) {
+        if (let inst = hol_inst_type(names, tys, r)) {
+            tt.tree_n = new_spec(ctx, "TREE_N", rewrite_rule(new List<Thm>(), spec(step, spec(e, inst))));
+        }
+    }
+    HolTerm f = atm(ctx, "f");
+    HolTerm n = atm(ctx, "n");
+    tt.tn_0 = gen(f, rewrite_rule(new List<Thm>(), ap_thm(conjunct1(tt.tree_n), f)));
+    tt.tn_suc = gen(n, gen(f, rewrite_rule(new List<Thm>(), ap_thm(spec(n, conjunct2(tt.tree_n)), f))));
+    return tt;
+}
+
+// List induction (stated for any element type) at element type bool.
+Thm? inst_list_bool(ListTheory lt) {
+    List<string> names = new List<string>();
+    names.push("A");
+    List<HolType> tys = new List<HolType>();
+    tys.push(hol_ty_bool());
+    if (let i = lt.induction) { return hol_inst_type(names, tys, i); }
+    return none;
+}
+
+HolTerm hol_rand_or(HolTerm t) {
+    if (let r = hol_rand(t)) { return r; }
+    return t;
+}
