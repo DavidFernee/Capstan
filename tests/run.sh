@@ -1040,6 +1040,16 @@ for f in forge_new forge_hyps forge_term forge_why forge_proof; do
   if "$C" check "$tmp/hol/$f.cap" >"$tmp/hol/$f.out" 2>&1 || ! grep -q 'CAP-PRIVATE' "$tmp/hol/$f.out"; then bad "HOL kernel" "$f was not refused with CAP-PRIVATE"; hfail=1; fi
 done
 (( hfail )) || ok "theorems cannot be forged: constructing a Thm, or reaching into a Thm, its proof record or a HolTerm, is refused (CAP-PRIVATE)"
+# Independent replay: in a copy of lib/hol with proof logging on, proofs are written out
+# (lib/hol/serialise.cap) and re-derived by a checker that shares no code with the kernel
+# (lib/hol/replay.cap), which must also reject a tampered step and a wrong statement.
+rm -rf "$tmp/hollog"; cp -r "$ROOT/lib/hol" "$tmp/hollog"
+sed -i.bak 's/^const bool K_LOG = false;/const bool K_LOG = true;/' "$tmp/hollog/kernel.cap"
+if ! grep -q '^const bool K_LOG = true;' "$tmp/hollog/kernel.cap"; then
+  bad "HOL replay" "could not switch proof logging on in the copy"
+elif out="$("$ROOT/bin/capstan" test "$tmp/hollog/replay_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
+  ok "independent replay: logged proofs re-derived by a separate checker, tampered proofs rejected: $(tail -1 <<<"$out")"
+else bad "HOL replay" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
 
 section "native backend: x86-64 executables with no C compiler, differential against the C backend"
 # compiler/native.cap. Each program is built by both backends; standard output,

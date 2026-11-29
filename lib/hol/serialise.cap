@@ -1,0 +1,276 @@
+// Proof serialisation for independent replay. Untrusted: it only reads theorems through
+// the kernel's read-only accessors, and a mistake here can only make replay reject a
+// proof (lib/hol/replay.cap re-derives every step itself).
+//
+// Requires a build with K_LOG on, so that theorems carry their proof records. The output
+// is one line per item, in dependency order:
+//     Y k NAME ABS REP W      type entry k: defined by NAME from witness theorem W
+//     D k NAME BODY           definition entry k: NAME = BODY
+//     S id RULE P1 P2 ARGS    theorem id, derived by RULE from premises P1, P2 (0 if none)
+//     F id                    the final theorem
+//     C TERM / H TERM         its conclusion and each hypothesis
+// Terms:  (v NAME TY) (c k NAME TY) (a k NAME TY) (r k NAME TY) (p NAME TY) (o F X)
+//         (l NAME TY BODY)
+// Types:  (V NAME) (B NAME) (F A B) (T k ARGS...)
+// A variable bound by (l NAME TY BODY) appears in BODY as (v NAME TY); hol_dest_abs picks a
+// name not free in the body, so this cannot capture.
+
+import "kernel.cap";
+
+struct Ser {
+    List<string> out;
+    int next_id;
+    List<string> def_names;
+    List<HolTerm> def_bodies;
+    List<string> ty_names;
+    List<HolTerm> ty_preds;
+    // a fresh mark base, so marks from an earlier serialisation are not mistaken for ours
+    int base;
+}
+
+Ser ser_new(int base) {
+    return new Ser{out: new List<string>(), next_id: 0, def_names: new List<string>(), def_bodies: new List<HolTerm>(), ty_names: new List<string>(), ty_preds: new List<HolTerm>(), base: base};
+}
+
+// The theorem's id in this serialisation, or 0 if not yet written.
+int ser_id(Ser s, Thm th) {
+    int m = hol_proof_mark(th);
+    if (m > s.base) { return m - s.base; }
+    return 0;
+}
+
+// ---- entries for defined types and constants ------------------------------------------
+
+// The entry number of a defined type, or 0 if it has none yet.
+int ty_entry(Ser s, HolType t) {
+    if (let p = hol_ty_definition(t)) {
+        for (int i = 0; i < s.ty_names.len(); i += 1) {
+            if (s.ty_names[i] == hol_ty_name(t) && hol_tm_eq(s.ty_preds[i], p)) { return i + 1; }
+        }
+    }
+    return 0;
+}
+
+int def_entry(Ser s, HolTerm c) {
+    if (let body = hol_const_definition(c)) {
+        for (int i = 0; i < s.def_names.len(); i += 1) {
+            if (s.def_names[i] == hol_name(c) && hol_tm_eq(s.def_bodies[i], body)) { return i + 1; }
+        }
+    }
+    return 0;
+}
+
+// Make sure every defined type and constant in a type has its entry. Returns false and
+// adds to deps the theorems that must be written first if one cannot be made yet.
+bool need_ty(Ser s, HolType t, List<Thm> deps) {
+    if (hol_ty_is_var(t)) { return true; }
+    bool ok = true;
+    for (int i = 0; i < hol_ty_arity(t); i += 1) {
+        if (let a = hol_ty_arg(t, i)) {
+            if (!need_ty(s, a, deps)) { ok = false; }
+        }
+    }
+    if (!ok || !hol_ty_is_defined(t)) { return ok; }
+    if (ty_entry(s, t) > 0) { return true; }
+    if (let td = hol_ty_definition_thm(t)) {
+        if (let w = hol_proof_prem(td, 0)) {
+            int wid = ser_id(s, w);
+            if (wid == 0) {
+                deps.push(w);
+                return false;
+            }
+            if (let p = hol_ty_definition(t)) {
+                s.ty_names.push(hol_ty_name(t));
+                s.ty_preds.push(p);
+                s.out.push("Y " + int_to_str(s.ty_names.len()) + " " + hol_proof_name(td, 0) + " " + hol_proof_name(td, 1) + " " + hol_proof_name(td, 2) + " " + int_to_str(wid));
+                return true;
+            }
+        }
+    }
+    // a defined type without its definition theorem: logging was off when it was made
+    s.out.push("! no definition record for type " + hol_ty_name(t));
+    return true;
+}
+
+bool need_tm(Ser s, HolTerm t, List<Thm> deps) {
+    bool ok = need_ty(s, hol_type_of(t), deps);
+    if (hol_is_comb(t)) {
+        if (let f = hol_rator(t)) {
+            if (!need_tm(s, f, deps)) { ok = false; }
+        }
+        if (let x = hol_rand(t)) {
+            if (!need_tm(s, x, deps)) { ok = false; }
+        }
+        return ok;
+    }
+    if (hol_is_abs(t)) {
+        if (let o = hol_dest_abs(t)) {
+            if (!need_tm(s, o.var, deps)) { ok = false; }
+            if (!need_tm(s, o.body, deps)) { ok = false; }
+        }
+        return ok;
+    }
+    int k = hol_const_kind(t);
+    if (k == 1 && def_entry(s, t) == 0) {
+        if (let body = hol_const_definition(t)) {
+            if (!need_tm(s, body, deps)) { return false; }
+            s.def_names.push(hol_name(t));
+            s.def_bodies.push(body);
+            s.out.push("D " + int_to_str(s.def_names.len()) + " " + hol_name(t) + " " + tm_sx(s, body));
+        }
+    }
+    if (k == 2 || k == 3) {
+        if (let dt = hol_const_type_of_def(t)) {
+            if (!need_ty(s, dt, deps)) { ok = false; }
+        }
+    }
+    return ok;
+}
+
+// ---- printing ----------------------------------------------------------------------------
+
+string ty_sx(Ser s, HolType t) {
+    if (hol_ty_is_var(t)) { return "(V " + hol_ty_name(t) + ")"; }
+    if (hol_ty_is_defined(t)) {
+        string out = "(T " + int_to_str(ty_entry(s, t));
+        for (int i = 0; i < hol_ty_arity(t); i += 1) {
+            if (let a = hol_ty_arg(t, i)) { out = out + " " + ty_sx(s, a); }
+        }
+        return out + ")";
+    }
+    if (hol_ty_name(t) == "fun") {
+        if (let a = hol_ty_arg(t, 0)) {
+            if (let r = hol_ty_arg(t, 1)) { return "(F " + ty_sx(s, a) + " " + ty_sx(s, r) + ")"; }
+        }
+    }
+    return "(B " + hol_ty_name(t) + ")";
+}
+
+string tm_sx(Ser s, HolTerm t) {
+    string ty = ty_sx(s, hol_type_of(t));
+    if (hol_is_var(t)) { return "(v " + hol_name(t) + " " + ty + ")"; }
+    if (hol_is_comb(t)) {
+        if (let f = hol_rator(t)) {
+            if (let x = hol_rand(t)) { return "(o " + tm_sx(s, f) + " " + tm_sx(s, x) + ")"; }
+        }
+    }
+    if (hol_is_abs(t)) {
+        if (let o = hol_dest_abs(t)) { return "(l " + hol_name(o.var) + " " + ty_sx(s, hol_type_of(o.var)) + " " + tm_sx(s, o.body) + ")"; }
+    }
+    int k = hol_const_kind(t);
+    if (k == 1) { return "(c " + int_to_str(def_entry(s, t)) + " " + hol_name(t) + " " + ty + ")"; }
+    if (k == 2 || k == 3) {
+        string tag = "a";
+        if (k == 3) { tag = "r"; }
+        int e = 0;
+        if (let dt = hol_const_type_of_def(t)) { e = ty_entry(s, dt); }
+        return "(" + tag + " " + int_to_str(e) + " " + hol_name(t) + " " + ty + ")";
+    }
+    return "(p " + hol_name(t) + " " + ty + ")";
+}
+
+// ---- theorems ----------------------------------------------------------------------------
+
+// Make sure everything a step mentions has its entry; add unwritten theorems to deps.
+bool need_step(Ser s, Thm th, List<Thm> deps) {
+    bool ok = true;
+    for (int i = 0; i < 2; i += 1) {
+        if (let p = hol_proof_prem(th, i)) {
+            if (ser_id(s, p) == 0) {
+                deps.push(p);
+                ok = false;
+            }
+        }
+    }
+    for (int j = 0; j < hol_proof_term_count(th); j += 1) {
+        if (let t = hol_proof_term(th, j)) {
+            if (!need_tm(s, t, deps)) { ok = false; }
+        }
+    }
+    for (int k = 0; k < hol_proof_name_count(th); k += 1) {
+        if (let ty = hol_proof_type(th, k)) {
+            if (!need_ty(s, ty, deps)) { ok = false; }
+        }
+    }
+    if (!need_tm(s, hol_concl(th), deps)) { ok = false; }
+    for (int h = 0; h < hol_hyp_count(th); h += 1) {
+        if (let ht = hol_hyp(th, h)) {
+            if (!need_tm(s, ht, deps)) { ok = false; }
+        }
+    }
+    return ok;
+}
+
+string step_line(Ser s, Thm th, int id) {
+    int rule = hol_proof_rule(th);
+    string p1 = "0";
+    string p2 = "0";
+    if (let a = hol_proof_prem(th, 0)) { p1 = int_to_str(ser_id(s, a)); }
+    if (let c = hol_proof_prem(th, 1)) { p2 = int_to_str(ser_id(s, c)); }
+    string line = "S " + int_to_str(id) + " " + int_to_str(rule) + " " + p1 + " " + p2;
+    if (rule == 9) {
+        for (int i = 0; i < hol_proof_name_count(th); i += 1) {
+            if (let ty = hol_proof_type(th, i)) { line = line + " " + hol_proof_name(th, i) + " " + ty_sx(s, ty); }
+        }
+        return line;
+    }
+    if (rule == 11) {
+        // the definition entry this step introduces: its conclusion is c = body
+        if (let e = hol_dest_eq(hol_concl(th))) { return line + " " + int_to_str(def_entry(s, e.var)); }
+    }
+    if (rule == 12 || rule == 13) { return line + " " + int_to_str(tydef_entry(s, th, rule)); }
+    if (rule == 15) { return line + " " + hol_proof_label(th); }
+    for (int j = 0; j < hol_proof_term_count(th); j += 1) {
+        if (let t = hol_proof_term(th, j)) { line = line + " " + tm_sx(s, t); }
+    }
+    return line;
+}
+
+// The type entry a type definition theorem belongs to, found from its constants:
+// ABS (REP a) = a (rule 12) or P r = (REP (ABS r) = r) (rule 13).
+int tydef_entry(Ser s, Thm th, int rule) {
+    HolTerm c = hol_concl(th);
+    if (rule == 13) {
+        if (let e = hol_dest_eq(c)) { c = e.body; }
+    }
+    if (let e2 = hol_dest_eq(c)) {
+        if (let k = hol_rator(e2.var)) {
+            if (let dt = hol_const_type_of_def(k)) { return ty_entry(s, dt); }
+        }
+    }
+    return 0;
+}
+
+// Write the proof of th; returns the lines, ending with the final theorem.
+List<string> serialise(Thm th, int base) {
+    Ser s = ser_new(base);
+    List<Thm> stack = new List<Thm>();
+    stack.push(th);
+    int guard = 0;
+    while (stack.len() > 0 && guard < 50000000) {
+        guard += 1;
+        Thm top = stack[stack.len() - 1];
+        if (ser_id(s, top) > 0) {
+            stack.pop();
+        } else if (hol_proof_rule(top) == 0) {
+            s.out.push("! theorem without a proof record (was logging off?)");
+            stack.pop();
+        } else {
+            List<Thm> deps = new List<Thm>();
+            if (need_step(s, top, deps)) {
+                s.next_id += 1;
+                hol_proof_set_mark(top, s.base + s.next_id);
+                s.out.push(step_line(s, top, s.next_id));
+                stack.pop();
+            } else {
+                for (int i = 0; i < deps.len(); i += 1) { stack.push(deps[i]); }
+            }
+        }
+    }
+    s.out.push("F " + int_to_str(ser_id(s, th)));
+    s.out.push("C " + tm_sx(s, hol_concl(th)));
+    for (int h = 0; h < hol_hyp_count(th); h += 1) {
+        if (let ht = hol_hyp(th, h)) { s.out.push("H " + tm_sx(s, ht)); }
+    }
+    return s.out;
+}

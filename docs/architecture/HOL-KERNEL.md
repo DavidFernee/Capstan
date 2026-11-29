@@ -101,6 +101,30 @@ probabilistic assumption.
 - The kernel compiles and runs under the native backend, with output identical to the C
   build.
 
+## Independent replay
+
+With `K_LOG` on, every theorem records how it was derived. `lib/hol/serialise.cap`
+(untrusted) writes a theorem's proof as text: type definitions with their witness
+theorems first, then definitions, then each step in dependency order, then the stated
+conclusion and hypotheses. `lib/hol/replay.cap` checks it **without the kernel**: it
+has its own de Bruijn terms, compares them only structurally (no identity records,
+probes or union-find), re-derives every step with its own implementation of the ten
+rules, ETA and the axioms, accepts a definition only if it is closed and its type
+variables occur in its type, accepts a type definition only from a witness theorem it has
+already re-derived, and states the axioms with logical constants whose definitions it
+builds itself. A bug in the kernel would therefore have to be matched by the same bug in
+an unrelated implementation for a false theorem to pass both.
+
+`tests/run.sh` switches logging on in a copy of `lib/hol` and replays the proofs of `T`,
+excluded middle (through the choice axiom), number induction (from the axiom of
+infinity) and the commutativity of addition (about 29,000 steps), and checks that a proof
+with one step's premises swapped, and one with a wrong statement, are rejected.
+
+Not yet: the compiler theorems are too large to replay in reasonable time, because
+neither side can share repeated subterms (Capstan exposes no object identity). The
+next step is a scratch mark on terms, so the serialiser writes each shared term once,
+and hash-consing in the checker, so its equality tests are on numbers.
+
 ## Libraries built on it
 
 None of these is trusted: each builds its theorems only through the kernel's rules, so

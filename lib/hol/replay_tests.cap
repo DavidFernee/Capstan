@@ -1,0 +1,52 @@
+// Replay tests. These need theorems that carry proof records, so tests/run.sh runs this
+// file in a copy of lib/hol with K_LOG switched on; it is not part of the ordinary HOL loop.
+
+import "arith.cap";
+import "serialise.cap";
+import "replay.cap";
+
+// A proof with the first TRANS step's premises swapped, which must be rejected.
+List<string> swap_trans(List<string> lines) {
+    List<string> out = new List<string>();
+    bool done = false;
+    for (int i = 0; i < lines.len(); i += 1) {
+        string l = lines[i];
+        List<string> w = words(l);
+        if (!done && w.len() >= 5 && w[0] == "S" && w[2] == "2" && w[3] != w[4]) {
+            out.push("S " + w[1] + " 2 " + w[4] + " " + w[3]);
+            done = true;
+        } else { out.push(l); }
+    }
+    return out;
+}
+
+List<string> wrong_statement(List<string> lines) {
+    List<string> out = new List<string>();
+    for (int i = 0; i < lines.len(); i += 1) {
+        if (lines[i].len() > 2 && lines[i].slice(0, 2) == "C ") { out.push("C (v wrong (B bool))"); } else { out.push(lines[i]); }
+    }
+    return out;
+}
+
+test "logging is on in this build" {
+    assert(hol_logging());
+}
+
+test "replay: T, excluded middle, commutativity of addition, induction" {
+    ArithTheory at = arith_theory();
+    NumTheory nt = at.nt;
+    if (let th = truth()) { assert(replay_check(serialise(th, 0)) == "ok"); } else { assert(false); }
+    if (let em = excluded_middle()) { assert(replay_check(serialise(em, 10000000)) == "ok"); } else { assert(false); }
+    if (let ind = nt.induction) { assert(replay_check(serialise(ind, 20000000)) == "ok"); } else { assert(false); }
+    if (let s = at.add_sym) { assert(replay_check(serialise(s, 30000000)) == "ok"); } else { assert(false); }
+}
+
+test "replay rejects a tampered step and a wrong statement" {
+    ArithTheory at = arith_theory();
+    if (let s = at.add_sym) {
+        List<string> lines = serialise(s, 0);
+        assert(replay_check(lines) == "ok");
+        assert(replay_check(swap_trans(lines)) != "ok");
+        assert(replay_check(wrong_statement(lines)) != "ok");
+    } else { assert(false); }
+}
