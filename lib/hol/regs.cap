@@ -151,5 +151,85 @@ void reg_instrs(RegTheory rt, HolType num, HolType word) {
     rt.step_mul = gen_all(vars_of(ctx, "ez dd rr fz"), rewrite_with(sr, atm(ctx, "STEPR ez (RMUL dd rr) fz")));
 }
 
+// compr, by tree recursion, and its correctness, by tree induction.
 void reg_compile(RegTheory rt, HolType num, HolType word, HolType ril) {
+    HolContext ctx = rt.ctx;
+    StackV sv = rt.sv;
+    ExprTheory et = sv.st.et;
+    HolType instr = hol_type_of(atm(ctx, "c"));
+    HolType rins = hol_type_of(atm(ctx, "ri"));
+    Thm? rect = inst_tys(strs("L", "B"), tys2(instr, hol_ty_fun(num, ril)), et.tr.recursion);
+    HolTerm lf = atm(ctx, "\\a. \\d. CONS (COND (FST a = 0) (RMOVI d (SND a)) (RMOVV d (SND a))) NIL");
+    HolTerm nf = atm(ctx, "\\g1 g2 c t1 t2. \\d. APPEND (g1 d) (APPEND (g2 (SUC d)) (CONS (COND (FST c = 0) (RADD d (SUC d)) (RMUL d (SUC d))) NIL))");
+    rt.compr = new_spec(ctx, "compr", rewrite_rule(new List<Thm>(), spec(nf, spec(lf, rect))));
+    HolTerm d = atm(ctx, "d");
+    Thm? compr_leaf = gen_all(vars_of(ctx, "a d"), rewrite_rule(new List<Thm>(), ap_thm(spec(atm(ctx, "a"), conjunct1(rt.compr)), d)));
+    Thm? compr_node = gen_all(vars_of(ctx, "c t1 t2 d"), rewrite_rule(new List<Thm>(), ap_thm(spec_all_list(conjunct2(rt.compr), vars_of(ctx, "c t1 t2")), d)));
+    // EXECR of one instruction
+    Thm? recl = rt.execr;
+    HolTerm evv = atm(ctx, "ev");
+    HolTerm rfv = atm(ctx, "rf");
+    Thm? execr_nil = gen_all(vars_of(ctx, "ev rf"), rewrite_rule(new List<Thm>(), ap_thm(ap_thm(conjunct1(recl), evv), rfv)));
+    Thm? execr_cons = gen_all(vars_of(ctx, "ri ris ev rf"), rewrite_rule(new List<Thm>(), ap_thm(ap_thm(spec(atm(ctx, "ris"), spec(atm(ctx, "ri"), conjunct2(recl))), evv), rfv)));
+    HolType rft = hol_type_of(atm(ctx, "rf"));
+    List<Thm> eqs = thms(compr_leaf, compr_node, rt.execr_append, execr_cons);
+    add_all(eqs, thms(execr_nil, rt.step_movi, rt.step_movv, rt.step_add));
+    add_all(eqs, thms(rt.step_mul, unfold_norm(rt.upd_def, atm(ctx, "UPD rg r1 v")), conjunct1(sv.evalv), conjunct2(sv.evalv)));
+    add_all(eqs, thms(inst_tys(strs("A", ""), tys1(rins), et.ct.cond_t), inst_tys(strs("A", ""), tys1(rins), et.ct.cond_f), inst_tys(strs("A", ""), tys1(word), et.ct.cond_t), inst_tys(strs("A", ""), tys1(word), et.ct.cond_f)));
+    if (let r = refl_clause()) { eqs.push(r); }
+    string pbody = pbody_of("e");
+    HolTerm pl = atm(ctx, "\\e. !d rf en. " + pbody);
+    Thm? ind = rewrite_rule(new List<Thm>(), spec(pl, inst_tys(strs("L", ""), tys1(instr), et.tr.tt.induction)));
+    HolTerm dd = atm(ctx, "dd");
+    HolTerm fz = atm(ctx, "fz");
+    HolTerm ez = atm(ctx, "ez");
+    HolTerm q = atm(ctx, "q");
+    HolTerm qd = atm(ctx, "q < dd");
+    Thm? ne = mp(spec(dd, spec(q, rt.lt_ne)), hol_assume(qd));
+    Thm? qf = eqf(atm(ctx, "q = dd"), ne);
+    // leaf
+    HolTerm la = atm(ctx, "FST aa = 0");
+    HolTerm l1 = atm(ctx, "EXECR (compr (LEAF aa) dd) ez fz dd = EVALV (LEAF aa) ez");
+    HolTerm l2 = atm(ctx, "EXECR (compr (LEAF aa) dd) ez fz q = fz q");
+    Thm? leaf_case = none;
+    for (int pass = 0; pass < 2; pass += 1) {
+        List<Thm> e = new List<Thm>();
+        if (pass == 0) { add_all(e, thms(eqt_intro(hol_assume(la)), none, none, none)); } else { add_all(e, thms(eqf(la, hol_assume(atm(ctx, "~(FST aa = 0)"))), none, none, none)); }
+        add_all(e, eqs);
+        List<Thm> e2 = thms(qf, none, none, none);
+        add_all(e2, e);
+        Thm? both = conj(prove_by_rewriting(e, l1), gen(q, disch(qd, prove_by_rewriting(e2, l2))));
+        if (pass == 0) { leaf_case = both; } else { leaf_case = disj_cases(spec(la, excluded_middle()), leaf_case, both); }
+    }
+    Thm? base = gen(atm(ctx, "aa"), gen(dd, gen(fz, gen(ez, leaf_case))));
+    // node
+    HolTerm ih = atm(ctx, "(!d rf en. " + pbody_of("u1") + ") /\\ (!d rf en. " + pbody_of("u2") + ")");
+    string r1 = "(EXECR (compr u1 dd) ez fz)";
+    Thm? i1 = spec(ez, spec(fz, spec(dd, conjunct1(hol_assume(ih)))));
+    Thm? i2 = spec(ez, spec(atm(ctx, r1), spec(atm(ctx, "SUC dd"), conjunct2(hol_assume(ih)))));
+    Thm? r2_dd = trans(mp(spec(dd, conjunct2(i2)), spec(dd, rt.lt_suc_self)), conjunct1(i1));
+    Thm? r2_sdd = conjunct1(i2);
+    Thm? r2_q = mp(spec(q, conjunct2(i2)), mp(spec(dd, spec(q, rt.lt_lt_suc)), hol_assume(qd)));
+    Thm? r1_q = mp(spec(q, conjunct2(i1)), hol_assume(qd));
+    HolTerm n1 = atm(ctx, "EXECR (compr (NODE cc u1 u2) dd) ez fz dd = EVALV (NODE cc u1 u2) ez");
+    HolTerm n2 = atm(ctx, "EXECR (compr (NODE cc u1 u2) dd) ez fz q = fz q");
+    HolTerm z = atm(ctx, "FST cc = 0");
+    Thm? node_case = none;
+    for (int pass = 0; pass < 2; pass += 1) {
+        List<Thm> e = new List<Thm>();
+        if (pass == 0) { add_all(e, thms(eqt_intro(hol_assume(z)), none, none, none)); } else { add_all(e, thms(eqf(z, hol_assume(atm(ctx, "~(FST cc = 0)"))), none, none, none)); }
+        add_all(e, thms(r2_dd, r2_sdd, none, none));
+        add_all(e, eqs);
+        List<Thm> e2 = thms(qf, r2_q, r1_q, none);
+        add_all(e2, e);
+        Thm? both = conj(prove_by_rewriting(e, n1), gen(q, disch(qd, prove_by_rewriting(e2, n2))));
+        if (pass == 0) { node_case = both; } else { node_case = disj_cases(spec(z, excluded_middle()), node_case, both); }
+    }
+    Thm? step = gen(atm(ctx, "cc"), gen(atm(ctx, "u1"), gen(atm(ctx, "u2"), disch(ih, gen(dd, gen(fz, gen(ez, node_case)))))));
+    rt.correct = mp(ind, conj(base, step));
+}
+
+// The correctness statement's body for expression t.
+string pbody_of(string t) {
+    return "(EXECR (compr " + t + " d) en rf d = EVALV " + t + " en) /\\ (!q. q < d ==> EXECR (compr " + t + " d) en rf q = rf q)";
 }
