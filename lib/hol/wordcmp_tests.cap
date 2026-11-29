@@ -1,0 +1,15 @@
+import "wordcmp.cap";
+
+string show(Thm? th) {
+    if (let t = th) { return hol_thm_string(t); }
+    return "none";
+}
+
+test "unsigned and signed comparison" {
+    WordCmp wc = word_cmp();
+    assert(show(wc.lo_irrefl) == " |- (! (\\u. (~ ((word_lo u) u))))");
+    assert(show(wc.lt_irrefl) == " |- (! (\\u. (~ ((word_lt u) u))))");
+    assert(show(wc.lt_same_sign) == " |- (! (\\u. (! (\\v. ((==> ((word_msb u) = (word_msb v))) (((word_lt u) v) = ((word_lo u) v)))))))");
+    assert(show(wc.lt_neg_pos) == " |- (! (\\u. (! (\\v. ((==> ((/\\ (word_msb u)) (~ (word_msb v)))) ((word_lt u) v))))))");
+    assert(show(wc.not_lt_pos_neg) == " |- (! (\\u. (! (\\v. ((==> ((/\\ (~ (word_msb u))) (word_msb v))) (~ ((word_lt u) v)))))))");
+}
