@@ -1,0 +1,248 @@
+// capstan-native-check: an independent validator for native executables.
+//
+//   native_check program [symbols]
+//
+// It re-reads an executable written by compiler/native.cap and checks it against the
+// image contract in docs/assurance/NATIVE-BACKEND-ASSURANCE.md, sharing no code with
+// the emitter. This is translation validation of the last stages (RFC: object ->
+// executable; precise-GC metadata): a defect in the emitter that breaks one of these
+// properties is caught here, whatever produced it.
+//
+// Checked:
+// - ELF header: 64-bit little-endian x86-64 executable, three program headers, no
+//   section headers.
+// - Segments: code is read+execute and never writable; data is read+write and never
+//   executable; the stack is not executable; segments lie inside the file, are
+//   page-congruent and do not overlap; the entry point is inside the code.
+// - Collector metadata: the safepoint table is strictly increasing, every return
+//   address is inside the code and follows a call instruction, and every record is a
+//   bounded list of stack positions; the root table names aligned words inside the
+//   data segment; the free-block descriptor is inside the data segment.
+// - With a symbol map: every Capstan function starts with the frame prologue, whose
+//   descriptor lists 8-aligned frame offsets: parameters above the frame, slots below
+//   the descriptor word.
+
+const int TEXT = 4194304;
+const int DATA = 268435456;
+const int D_ROOTS = 4808;
+const int D_SAFEPOINTS = 4816;
+const int D_NSAFEPOINTS = 4824;
+const int D_FREE_DESC = 4840;
+const int MAX_FILE = 268435456;
+
+struct Image {
+    Tainted b;
+    List<string> errors;
+    int text_size;
+    int data_off;
+    int data_size;
+    int entry;
+}
+
+// The little-endian unsigned value of n bytes at off, or -1 outside the file.
+int le(Image im, int off, int n) {
+    if (off < 0 || n < 1 || n > 7 || off > im.b.len() - n) { return -1; }
+    int v = 0;
+    for (int i = n - 1; i >= 0; i -= 1) { v = v * 256 + im.b.at(off + i); }
+    return v;
+}
+
+// A 64-bit field; values that would not fit in 63 bits are reported as -1.
+int le8(Image im, int off) {
+    int hi = le(im, off + 7, 1);
+    if (hi < 0 || hi > 127) { return -1; }
+    int lo = le(im, off, 7);
+    if (lo < 0) { return -1; }
+    return hi * 72057594037927936 + lo;
+}
+
+// A signed 64-bit field (frame offsets below rbp are negative).
+int le8s(Image im, int off) {
+    int hi = le(im, off + 7, 1);
+    if (hi < 0) { return 0; }
+    if (hi <= 127) { return le8(im, off); }
+    // Two's complement: v - 2^64, assembled without overflow from the complement.
+    int v = 0;
+    for (int i = 7; i >= 0; i -= 1) { v = v * 256 + (255 - le(im, off + i, 1)); }
+    return -v - 1;
+}
+
+void fail(Image im, string what) { im.errors.push(what); }
+
+void expect(Image im, int got, int want, string what) {
+    if (got != want) { fail(im, what + ": " + int_to_str(got) + ", expected " + int_to_str(want)); }
+}
+
+bool in_data(Image im, int addr, int bytes) {
+    return addr >= DATA && bytes >= 0 && addr - DATA <= im.data_size - bytes;
+}
+
+// The data word at a virtual address, or -1.
+int data_word(Image im, int addr) {
+    if (!in_data(im, addr, 8)) { return -1; }
+    return le8(im, im.data_off + (addr - DATA));
+}
+
+void check_headers(Image im) {
+    expect(im, le(im, 0, 4), 1179403647, "ELF magic");
+    expect(im, le(im, 4, 1), 2, "class (64-bit)");
+    expect(im, le(im, 5, 1), 1, "data encoding (little-endian)");
+    expect(im, le(im, 16, 2), 2, "type (executable)");
+    expect(im, le(im, 18, 2), 62, "machine (x86-64)");
+    expect(im, le8(im, 32), 64, "program header offset");
+    expect(im, le8(im, 40), 0, "section header offset");
+    expect(im, le(im, 54, 2), 56, "program header size");
+    expect(im, le(im, 56, 2), 3, "program header count");
+    expect(im, le(im, 60, 2), 0, "section header count");
+    im.entry = le8(im, 24);
+    // Code: PT_LOAD, R+X, from file offset 0 at TEXT.
+    int p = 64;
+    expect(im, le(im, p, 4), 1, "code segment type");
+    expect(im, le(im, p + 4, 4), 5, "code segment flags (read+execute, not writable)");
+    expect(im, le8(im, p + 8), 0, "code segment offset");
+    expect(im, le8(im, p + 16), TEXT, "code segment address");
+    im.text_size = le8(im, p + 32);
+    expect(im, le8(im, p + 40), im.text_size, "code segment memory size");
+    if (im.text_size < 0 || im.text_size > im.b.len()) { fail(im, "code segment outside the file"); }
+    // Data: PT_LOAD, R+W, page-aligned at DATA.
+    int q = 120;
+    expect(im, le(im, q, 4), 1, "data segment type");
+    expect(im, le(im, q + 4, 4), 6, "data segment flags (read+write, not executable)");
+    im.data_off = le8(im, q + 8);
+    im.data_size = le8(im, q + 32);
+    expect(im, le8(im, q + 16), DATA, "data segment address");
+    expect(im, le8(im, q + 40), im.data_size, "data segment memory size");
+    if (im.data_off < 0 || im.data_off % 4096 != 0) { fail(im, "data segment offset not page-aligned"); }
+    if (im.data_off < im.text_size) { fail(im, "data segment overlaps the code in the file"); }
+    if (im.data_size < 4880 || im.data_off > im.b.len() - im.data_size) { fail(im, "data segment outside the file or too small"); }
+    if (TEXT + im.text_size > DATA) { fail(im, "code overlaps the data addresses"); }
+    // Stack: PT_GNU_STACK, read+write, not executable.
+    int r = 176;
+    expect(im, le(im, r, 4), 1685382481, "stack header type");
+    expect(im, le(im, r + 4, 4), 6, "stack flags (not executable)");
+    if (im.entry < TEXT + 232 || im.entry >= TEXT + im.text_size) { fail(im, "entry point outside the code"); }
+}
+
+// The code byte at a virtual address, or -1.
+int code_byte(Image im, int addr) {
+    if (addr < TEXT || addr >= TEXT + im.text_size) { return -1; }
+    return le(im, addr - TEXT, 1);
+}
+
+void check_safepoints(Image im) {
+    int table = data_word(im, DATA + D_SAFEPOINTS);
+    int n = data_word(im, DATA + D_NSAFEPOINTS);
+    if (n < 0 || n > 10000000 || !in_data(im, table, 16 * n)) {
+        fail(im, "safepoint table outside the data segment");
+        return;
+    }
+    int last = 0;
+    for (int i = 0; i < n; i += 1) {
+        int ret = data_word(im, table + 16 * i);
+        int rec = data_word(im, table + 16 * i + 8);
+        if (ret <= last) { fail(im, "safepoint table not strictly increasing at entry " + int_to_str(i)); }
+        last = ret;
+        if (ret < TEXT + 232 + 5 || ret > TEXT + im.text_size) {
+            fail(im, "safepoint " + int_to_str(i) + " return address outside the code");
+        } else if (code_byte(im, ret - 5) != 232) {
+            fail(im, "safepoint " + int_to_str(i) + " does not follow a call instruction");
+        }
+        int count = data_word(im, rec);
+        if (count < 1 || count > 65536 || !in_data(im, rec, 8 + 8 * count)) {
+            fail(im, "safepoint " + int_to_str(i) + " record malformed");
+        } else {
+            for (int j = 0; j < count; j += 1) {
+                int w = data_word(im, rec + 8 + 8 * j);
+                if (w < 0 || w > 65536) { fail(im, "safepoint " + int_to_str(i) + " stack position out of range"); }
+            }
+        }
+    }
+    int roots = data_word(im, DATA + D_ROOTS);
+    int nroots = data_word(im, roots);
+    if (nroots < 0 || nroots > 1000000 || !in_data(im, roots, 8 + 8 * nroots)) {
+        fail(im, "root table outside the data segment");
+    } else {
+        for (int k = 0; k < nroots; k += 1) {
+            int a = data_word(im, roots + 8 + 8 * k);
+            if (!in_data(im, a, 8) || a % 8 != 0) { fail(im, "root " + int_to_str(k) + " is not an aligned data word"); }
+        }
+    }
+    if (!in_data(im, data_word(im, DATA + D_FREE_DESC), 16)) { fail(im, "free-block descriptor outside the data segment"); }
+}
+
+// A Capstan function begins: push rbp; mov rbp, rsp; push imm32 (its frame descriptor).
+int check_function(Image im, int addr, string name) {
+    if (code_byte(im, addr) != 85 || code_byte(im, addr + 1) != 72 || code_byte(im, addr + 2) != 137
+        || code_byte(im, addr + 3) != 229 || code_byte(im, addr + 4) != 104) {
+        fail(im, name + ": does not begin with the frame prologue");
+        return 0;
+    }
+    int desc = 0;
+    for (int i = 3; i >= 0; i -= 1) { desc = desc * 256 + code_byte(im, addr + 5 + i); }
+    int n = data_word(im, desc);
+    if (n < 0 || n > 65536 || !in_data(im, desc, 8 + 8 * n)) {
+        fail(im, name + ": frame descriptor outside the data segment");
+        return 0;
+    }
+    for (int j = 0; j < n; j += 1) {
+        int off = le8s(im, im.data_off + (desc + 8 + 8 * j - DATA));
+        bool slot = off <= -16 && off >= -1048576;
+        bool param = off >= 16 && off <= 1048576;
+        if (off % 8 != 0 || !(slot || param)) { fail(im, name + ": frame offset " + int_to_str(off) + " is neither a parameter nor a slot"); }
+    }
+    return 1;
+}
+
+int main() {
+    List<string> a = args(2, 4096, 8192);
+    if (a.len() < 1) {
+        println("usage: native_check program [symbols]");
+        return 2;
+    }
+    Image im = new Image{b: taint(""), errors: new List<string>(), text_size: 0, data_off: 0, data_size: 0, entry: 0};
+    if (let bytes = read_file(a[0], MAX_FILE)) {
+        im.b = bytes;
+    } else {
+        println("native_check: cannot read the executable");
+        return 2;
+    }
+    check_headers(im);
+    if (im.errors.len() == 0) { check_safepoints(im); }
+    int functions = 0;
+    if (a.len() == 2 && im.errors.len() == 0) {
+        if (let map = read_file(a[1], 16777216)) {
+            int start = 0;
+            for (int i = 0; i <= map.len(); i += 1) {
+                if (i == map.len() || map.at(i) == 10) {
+                    // "hhhhhhhhhhhhhhhh name": runtime routines are marked rt:.
+                    if (i - start > 17 && map.at(start + 16) == 32) {
+                        int addr = 0;
+                        bool hex = true;
+                        for (int k = start; k < start + 16; k += 1) {
+                            int c = map.at(k);
+                            if (c >= 48 && c <= 57) {
+                                addr = addr * 16 + (c - 48);
+                            } else if (c >= 97 && c <= 102) {
+                                addr = addr * 16 + (c - 87);
+                            } else {
+                                hex = false;
+                            }
+                        }
+                        bool routine = map.at(start + 17) == 114 && i - start > 19 && map.at(start + 18) == 116 && map.at(start + 19) == 58;
+                        if (hex && !routine) { functions += check_function(im, addr, "function at " + int_to_str(addr)); }
+                    }
+                    start = i + 1;
+                }
+            }
+        } else {
+            println("native_check: cannot read the symbol map");
+            return 2;
+        }
+    }
+    if (im.errors.len() > 0) {
+        for (int e = 0; e < im.errors.len() && e < 20; e += 1) { println("native_check: " + im.errors[e]); }
+        return 1;
+    }
+    println("ok: " + int_to_str(data_word(im, DATA + D_NSAFEPOINTS)) + " safepoints, " + int_to_str(functions) + " function frames");
+    return 0;
+}
