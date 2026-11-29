@@ -2,6 +2,7 @@
 # capstan: front end for the Capstan compiler.
 #   capstan run   file.cap... [-- program args]
 #   capstan build file.cap... -o program [--release] [--strict]
+#   capstan native --x64 file.cap... -o program [--release] [--strict]   (Linux x86-64: no C compiler, compiler/native.cap)
 #   capstan native [--direct [--direct-steps N] [--direct-record | --direct-aggregate]] [--root DIR] file.cap... -o program [--release] [--strict] (Linux x86-64 prototype)
 #   capstan test  file.cap...           [--strict]
 #   capstan check file.cap...           [--release] [--strict]
@@ -29,12 +30,13 @@ if [[ "$cmd" == lsp ]]; then
   [[ -x "$ROOT/build/capstan-lsp" ]] || make -s -C "$ROOT" lsp >&2
   exec "$ROOT/build/capstan-lsp" "$@"
 fi
-files=(); flags=(); out=""; workspace_root=""; direct=0; direct_steps=(); direct_record=(); direct_aggregate=0; progargs=()
+files=(); flags=(); out=""; workspace_root=""; direct=0; x64=0; direct_steps=(); direct_record=(); direct_aggregate=0; progargs=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -o) out="$2"; shift 2 ;;
     --root) workspace_root="$2"; shift 2 ;;
     --direct) direct=1; shift ;;
+    --x64) x64=1; shift ;;
     --direct-record) direct_record=("$1"); shift ;;
     --direct-aggregate) direct_aggregate=1; shift ;;
     --direct-steps)
@@ -48,6 +50,11 @@ done
 
 if [[ -n "$workspace_root" && "$cmd" != "native" ]]; then
   echo "capstan: --root is supported only by the native command" >&2
+  exit 2
+fi
+
+if [[ "$x64" -gt 0 && ( "$cmd" != "native" || "$direct" -gt 0 || -n "$workspace_root" ) ]]; then
+  echo "capstan: --x64 is a native-only mode and excludes --direct and --root" >&2
   exit 2
 fi
 
@@ -94,6 +101,12 @@ case "$cmd" in
       exit 2
     }
     [[ -n "$out" ]] || { echo "capstan native: needs -o program" >&2; exit 2; }
+    if [[ "$x64" -gt 0 ]]; then
+      "$CAPSTANC" native -o "$tmp/prog" --rt "$ROOT/lib/native/rt.cap" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"}
+      chmod 755 "$tmp/prog"
+      mv -f -- "$tmp/prog" "$out"
+      exit 0
+    fi
     if [[ "$direct_aggregate" -gt 0 ]]; then
       "$CAPSTANC" build -o "$tmp/native-driver.c" \
         "$ROOT/compiler/ast.cap" \

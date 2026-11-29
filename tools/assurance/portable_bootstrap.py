@@ -15,7 +15,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = [f"compiler/{n}.cap" for n in
-       ("ast", "lexer", "parser", "checker", "ranges", "codegen", "main")]
+       ("ast", "lexer", "parser", "checker", "ranges", "codegen", "native", "main")]
 FIXTURES = [
     "accept/basics", "accept/compound_assignment_order",
     "accept/operand_evaluation_order", "accept/short_circuit",

@@ -62,7 +62,9 @@ text from a source file reaches the generated C only through `validate_ident()`,
 
 ## Architecture status
 
-The released development path remains the C-backed implementation shown by the current build: Capstan source is checked and lowered to generated C, then GCC or Clang produces the native executable. The self-hosting compiler and the C runtime/garbage collector are part of the current trusted computing base. The C-free architecture, CCAM typed core IR and Lean verification work are an active, separate development programme; they are not yet the default compiler or a replacement for the current C backend. See [DESIGN-MAP.md](docs/DESIGN-MAP.md) and the proof-boundary discussion in [THREAT-MODEL.md](docs/assurance/THREAT-MODEL.md).
+The released development path remains the C-backed implementation shown by the current build: Capstan source is checked and lowered to generated C, then GCC or Clang produces the native executable. The self-hosting compiler and the C runtime/garbage collector are part of the current trusted computing base. The C-free architecture, CCAM typed core IR and Lean verification work are an active, separate development programme; they are not yet the default compiler or a replacement for the current C backend.
+
+A native backend in the production compiler, [`compiler/native.cap`](docs/NATIVE-BACKEND.md), writes x86-64 Linux executables with no C compiler, assembler, linker or C library (`capstan native --x64`). It handles a growing part of the language and is tested against the C backend program by program; the compiler itself compiles natively and then rebuilds itself to an identical executable, so Capstan is self-hosting without a C compiler (`make native`, milestone N4). It is not yet the default: it targets x86-64 Linux only, has no garbage collector yet, and does not yet accept secrets or the crypto builtins. See [DESIGN-MAP.md](docs/DESIGN-MAP.md) and the proof-boundary discussion in [THREAT-MODEL.md](docs/assurance/THREAT-MODEL.md).
 
 ## Quick start
 
@@ -135,6 +137,7 @@ including what Capstan does **not** prevent.
 - [docs/CWE-COVERAGE.md](docs/CWE-COVERAGE.md): which weaknesses are prevented, and how
 - [docs/DESIGN-MAP.md](docs/DESIGN-MAP.md): design principles and roadmap, from language features to the IDE
 - [docs/C-FREE-BOOTSTRAP.md](docs/C-FREE-BOOTSTRAP.md): the C-free native self-hosting, bootstrap and Capstan 1.0 acceptance contract
+- [docs/NATIVE-BACKEND.md](docs/NATIVE-BACKEND.md): the native x86-64 backend, its milestones (N1 to N7) and how it is tested
 - [docs/K0-KERNEL-CVES.md](docs/K0-KERNEL-CVES.md): the Linux kernel's 2025 CVEs measured against Capstan (roadmap K0)
 - [docs/CHALLENGE.md](docs/CHALLENGE.md): draft rules for the Capstan Challenge, a planned yearly prize for writing a vulnerability Capstan says is impossible, subject to funding for a foundation to administer the language
 - [docs/SHROUD.md](docs/SHROUD.md): Shroud, the cross-platform GUI library written in Capstan

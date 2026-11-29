@@ -1,0 +1,148 @@
+# The native backend
+
+`compiler/native.cap` turns a checked Capstan program straight into an x86-64
+Linux executable. No C compiler, assembler, linker or C library is involved: the
+compiler writes the ELF file itself, and the program makes its own system calls.
+
+```sh
+capstan native --x64 program.cap -o program      # or: capstanc native -o program --rt lib/native/rt.cap program.cap
+make native                                      # build/capstanc-native: the compiler, compiled by itself, C-free
+```
+
+## The C-free compiler
+
+`make native` compiles the compiler with the native backend, then has that
+executable compile the compiler again, and checks that the result compiles itself
+to an identical file. From then on Capstan builds itself with no C compiler,
+assembler, linker or C library: `build/capstanc-native` is a 500 KB static
+executable that makes its own system calls, and rebuilds itself in under 0.2 s.
+
+The bootstrap no longer needs a C compiler either. Stage 0 (`bootstrap/capstan0.py`)
+runs the compiler under Python, and that stage-1 compiler can emit the native
+compiler directly; `tests/run.sh` checks that the result is byte-identical to the
+native fixpoint. The C backend and the C runtime remain, as the reference for
+differential testing and for platforms the native backend does not target yet.
+
+What is not done: the native compiler has no garbage collector (compiling the
+compiler allocates about 250 MB, well within the heap limit, but a long-running
+program that creates garbage can exhaust it: N5), it targets only x86-64 Linux,
+and 6 conformance programs still use secrets or the crypto builtins, which it refuses (N6).
+
+It is the production route to a C-free Capstan (DESIGN-MAP section 4, `docs/C-FREE-BOOTSTRAP.md`).
+The C backend stays as the reference: every native test builds the same program
+with both backends and requires identical standard output, standard error and exit status.
+
+## Status (29 November 2026)
+
+| Milestone | Criterion | Status |
+|---|---|---|
+| **N1** lexer | `compiler/lexer.cap`, compiled natively, lexes every `.cap` file in the repository with tokens and diagnostics identical to the C build | **done**: every repository source; corrupted sources fuzzed in `--full` |
+| **N2** front end | the parser and checker, compiled natively, give the same diagnostics, status and generated C as the C-built compiler on every test, example, library and tool source | **done**: 662 `check`/`build` runs identical |
+| **N3** compiler | `capstanc`, compiled natively, writes C output byte-identical to the C-built compiler's for its own source | **done**: 949,521 bytes, identical |
+| **N4** C-free self-hosting | the natively compiled compiler compiles itself natively, and that executable reproduces itself byte for byte (a native fixpoint): no C toolchain in the loop | **done**: `make native`; the Python seed also emits the same executable directly, so a bootstrap needs no C compiler at any step |
+| N5 collector | a precise garbage collector for native programs; the GC conformance programs pass under `CAPSTAN_GC_STRESS` | |
+| N6 whole language | every conformance program and example compiles natively | 80 of 86: enums and `match`, policies and grants, every escape and validator, standard input, `sql_query` and `run` are done; secrets and the crypto builtins (`secret_env`, `hash`, `hash_password`) remain |
+| N7 retire C | tools, Shroud and the test programs run natively on Linux; the C backend remains only as the differential oracle; macOS and Windows targets | the language server and the formatter run natively and pass their own test drivers |
+
+`tests/run.sh` reports the current coverage on every run ("N of M conformance
+programs and examples compile natively and behave identically").
+
+## What a native program looks like
+
+- **Values.** Every value is one 64-bit word: integers, booleans (0 or 1), and
+  references to heap objects. `none` is 0; an optional `int` or `bool` refers to a box.
+  Strings are `[length][bytes][NUL]`; lists are `[length][capacity][items]`; a struct
+  is one word per field, in declaration order.
+- **Calls.** Arguments are pushed left to right; the result returns in `rax`; the
+  caller removes the arguments. Temporaries live on the stack, so operands are always
+  evaluated left to right, as the language requires.
+- **Checks.** Every run-time check the C backend makes is made here, with the same
+  message, CWE and status 101: overflow in `+ - * / << unary -`, division by zero,
+  shift counts, list and string indexes, slices, `char_str`, allocation limits, and the
+  bounds on `args()` and `read_file()`. The C backend's range analysis may leave out a
+  check it has proved cannot fail; the native backend keeps every check.
+- **Deep recursion** stops with the C runtime's CWE-674 message: each function
+  compares the stack pointer with a limit derived from `RLIMIT_STACK` at start-up.
+- **Memory.** One region, reserved at start-up and allocated by bumping a pointer.
+  Its size is the C runtime's heap limit (`CAPSTAN_MAX_HEAP`, or three quarters of
+  physical memory); exceeding it stops the program with the same CWE-400 check.
+  Nothing is freed until the collector (N5) arrives, so a long-running program that
+  creates garbage can hit the limit sooner than its C build.
+- **Pages.** Code is mapped read+execute, data read+write, and the stack is not
+  executable: no page is ever both writable and executable.
+- **Unsupported constructs are refused.** A program using something the backend
+  cannot compile yet gets an error naming it, and no executable is written.
+
+## Enums, policies and grants
+
+An enum value is a tag word followed by the payload words of its variant (variants
+share the payload slots). `match` is a chain of tag tests, like the C backend's
+if/else chain; a `match` with no `else` that meets an impossible tag stops with the
+C runtime's CWE-617 check. `==` and `!=` compare variants.
+
+A grant records its policy, the struct arguments in their roles (at most eight, as
+in the C runtime) and the value of every argument. A protected function checks, at
+entry and with the C backend's messages, that the grant came from its policy
+(CWE-863), that each struct argument is the object the policy saw in that role and
+each other argument has the value it saw (CWE-639), and then evaluates the policy
+again on those arguments, so a grant whose conditions have since changed is refused
+(CWE-367).
+
+## The runtime, and where it is written
+
+The native runtime is in two parts.
+
+1. **`lib/native/rt.cap`, in Capstan.** The validators (`validate_ident`,
+   `validate_int`), the escapes (`escape_c`, `escape_log`), `read_file`, `args`, the
+   panic message, and the start-up checks of `CAPSTAN_MAX_HEAP` and
+   `CAPSTAN_GC_STRESS`. This is ordinary checked Capstan: its own arithmetic, indexes
+   and slices are checked like any program's. Each function names the C runtime
+   function it mirrors, and `tests/run.sh` compares them on real sources and random bytes.
+   `Map` is here too: keys in insertion order, an open-addressing index, and
+   SipHash-1-3 under a random per-process key (getrandom), as in the C runtime, so
+   chosen keys cannot be made to collide (CWE-407); it is checked against an
+   independent model that reproduces the published SipHash vectors. So are list
+   `insert`, `remove_at`, a stable merge sort, and `write_file`; `escape_html`,
+   `escape_csv` (with the spreadsheet-formula guard, CWE-1236), `escape_json`,
+   `validate_path`, `validate_range`, `taint_char`, `read_line`, `read_bytes`, and the
+   `sql_query` and `run` demonstration sinks.
+2. **Machine-code routines, emitted by `compiler/native.cap`.** The small core that
+   Capstan cannot express in itself: the bump allocator, string and list primitives
+   (`concat`, equality, `slice`, `join`, `push`, `pop`, `clear`), `int_to_str`,
+   buffered output, and the system calls. The declarations in `rt.cap` marked
+   `INTRINSIC` have bodies there only for the checker; the backend substitutes these
+   routines, and does so only for those exact names, declared in that file.
+
+There is no hand-written assembly and no C anywhere in a native executable. The
+trusted computing base is the compiler (as for the C backend) plus the machine-code
+routines in `native.cap`, which are generated by reviewable Capstan code and tested
+against the C runtime.
+
+## How it is tested
+
+`tests/run.sh`, section "native backend":
+
+- every conformance program and example that the backend accepts, built both ways,
+  identical on all three output channels, including the programs that are meant to
+  stop (stack overflow, heap limit, bad environment settings);
+- `tests/native/features.cap` (structs, optionals, lists, strings, recursion, signed
+  division and shifts, escapes, validators) and `tests/native/checks.cap` (each of 18
+  run-time checks made to fail in turn);
+- `tests/native/unsupported.cap`: refusal with a diagnostic and no executable;
+- **N1**: `tests/native/lexdump.cap` with `compiler/ast.cap` and `compiler/lexer.cap`,
+  over every `.cap` file in the repository; with `--full`, also over randomly
+  corrupted sources (bad escapes, invalid UTF-8, Trojan Source characters);
+- `tests/io`: standard input and files against their expected output;
+- the language server and the formatter, compiled natively, against their own test
+  drivers (LSP sessions and fuzzed framing; whitespace fuzz);
+- **N2**: the natively compiled compiler against the C-built one, `check` and
+  `build`, on every test, example, library and tool source;
+- **N3** and **N4**: the native compiler's C output for its own source, the native
+  fixpoint, and the Python seed emitting the same executable.
+
+## Speed
+
+Unoptimised: no register allocation and every check kept. On the N1 workload the
+native lexer takes about twice as long as the C build at `-O2` (202 ms against
+107 ms for 80 files). Its executable is smaller (62 KB against 79 KB) and has no
+dependencies.
