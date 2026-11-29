@@ -20,6 +20,11 @@ struct DivTheory {
     Thm? nonzero_pos;
     Thm? division;
     Thm? div_mod;
+    Thm? lt_suc_suc;
+    Thm? add_rcancel;
+    Thm? le_add_rcancel;
+    Thm? lt_add_rcancel;
+    Thm? le_add;
 }
 
 DivTheory div_theory() {
@@ -27,8 +32,8 @@ DivTheory div_theory() {
     ArithTheory at = ot.at;
     NumTheory nt = at.nt;
     HolContext ctx = ctx_with_vars(ot.ctx);
-    ctx_vars(ctx, "m n k q r", "num");
-    DivTheory dt = new DivTheory{ot: ot, ctx: ctx, num_cases: none, lt_0: none, lt_suc: none, lt_0_suc: none, le_lt: none, nonzero_pos: none, division: none, div_mod: none};
+    ctx_vars(ctx, "m n k q r p", "num");
+    DivTheory dt = new DivTheory{ot: ot, ctx: ctx, num_cases: none, lt_0: none, lt_suc: none, lt_0_suc: none, le_lt: none, nonzero_pos: none, division: none, div_mod: none, lt_suc_suc: none, add_rcancel: none, le_add_rcancel: none, lt_add_rcancel: none, le_add: none};
     HolTerm n = atm(ctx, "n");
     HolTerm m = atm(ctx, "m");
     HolTerm k = atm(ctx, "k");
@@ -62,6 +67,16 @@ DivTheory div_theory() {
     Thm? pos_k = eq_mp(sym(rewrite_with(sub_n, atm(ctx, "0 < n"))), spec(k, dt.lt_0_suc));
     Thm? case_s = choose(k, hol_assume(atm(ctx, "?k. n = SUC k")), pos_k);
     dt.nonzero_pos = gen(n, disch(nz, disj_cases(spec(n, dt.num_cases), case0, case_s)));
+    // Cancellation of addition, and m <= m + n, by induction with rewriting.
+    dt.lt_suc_suc = rw_goal(le_eqns, atm(ctx, "!m n. (SUC m < SUC n) = (m < n)"));
+    List<Thm> canc = thms(at.add_0_right, at.add_suc_right, dt.lt_suc_suc, ot.le_suc_suc);
+    add_all(canc, ot.eqns);
+    dt.add_rcancel = induct_rw(nt, canc, atm(ctx, "!p m n. (m + p = n + p) = (m = n)"));
+    dt.le_add_rcancel = induct_rw(nt, canc, atm(ctx, "!p m n. (m + p <= n + p) = (m <= n)"));
+    dt.lt_add_rcancel = induct_rw(nt, canc, atm(ctx, "!p m n. (m + p < n + p) = (m < n)"));
+    List<Thm> la = thms(eqt_intro(spec_all(ot.le_refl)), none, none, none);
+    add_all(la, canc);
+    dt.le_add = induct_rw(nt, la, atm(ctx, "!n m. m <= m + n"));
     dt.division = division_thm(dt);
     dt.div_mod = div_mod_thm(dt);
     return dt;
