@@ -23,10 +23,8 @@ compiler directly; `tests/run.sh` checks that the result is byte-identical to th
 native fixpoint. The C backend and the C runtime remain, as the reference for
 differential testing and for platforms the native backend does not target yet.
 
-What is not done: the native compiler has no garbage collector (compiling the
-compiler allocates about 250 MB, well within the heap limit, but a long-running
-program that creates garbage can exhaust it: N5), it targets only x86-64 Linux,
-and 6 conformance programs still use secrets or the crypto builtins, which it refuses (N6).
+What is not done: it targets only x86-64 Linux, and 6 conformance programs still use
+secrets or the crypto builtins, which it refuses (N6).
 
 It is the production route to a C-free Capstan (DESIGN-MAP section 4, `docs/C-FREE-BOOTSTRAP.md`).
 The C backend stays as the reference: every native test builds the same program
@@ -40,7 +38,7 @@ with both backends and requires identical standard output, standard error and ex
 | **N2** front end | the parser and checker, compiled natively, give the same diagnostics, status and generated C as the C-built compiler on every test, example, library and tool source | **done**: 662 `check`/`build` runs identical |
 | **N3** compiler | `capstanc`, compiled natively, writes C output byte-identical to the C-built compiler's for its own source | **done**: 949,521 bytes, identical |
 | **N4** C-free self-hosting | the natively compiled compiler compiles itself natively, and that executable reproduces itself byte for byte (a native fixpoint): no C toolchain in the loop | **done**: `make native`; the Python seed also emits the same executable directly, so a bootstrap needs no C compiler at any step |
-| N5 collector | a precise garbage collector for native programs; the GC conformance programs pass under `CAPSTAN_GC_STRESS` | |
+| **N5** collector | a precise garbage collector for native programs; every program behaves identically when collecting at every allocation | **done**: 74 programs under `CAPSTAN_GC_STRESS=1`; `tests/gc/churn.cap` (about 1 GB of garbage) within 16 MiB; the compiler compiles itself within 64 MiB, and identically when collecting every 500 allocations |
 | N6 whole language | every conformance program and example compiles natively | 80 of 86: enums and `match`, policies and grants, every escape and validator, standard input, `sql_query` and `run` are done; secrets and the crypto builtins (`secret_env`, `hash`, `hash_password`) remain |
 | N7 retire C | tools, Shroud and the test programs run natively on Linux; the C backend remains only as the differential oracle; macOS and Windows targets | the language server and the formatter run natively and pass their own test drivers |
 
@@ -63,15 +61,47 @@ programs and examples compile natively and behave identically").
   check it has proved cannot fail; the native backend keeps every check.
 - **Deep recursion** stops with the C runtime's CWE-674 message: each function
   compares the stack pointer with a limit derived from `RLIMIT_STACK` at start-up.
-- **Memory.** One region, reserved at start-up and allocated by bumping a pointer.
-  Its size is the C runtime's heap limit (`CAPSTAN_MAX_HEAP`, or three quarters of
-  physical memory); exceeding it stops the program with the same CWE-400 check.
-  Nothing is freed until the collector (N5) arrives, so a long-running program that
-  creates garbage can hit the limit sooner than its C build.
+- **Memory.** A garbage-collected heap (below), reserved at start-up to the C
+  runtime's heap limit (`CAPSTAN_MAX_HEAP`, or three quarters of physical memory);
+  exceeding it stops the program with the same CWE-400 check.
 - **Pages.** Code is mapped read+execute, data read+write, and the stack is not
   executable: no page is ever both writable and executable.
 - **Unsupported constructs are refused.** A program using something the backend
   cannot compile yet gets an error naming it, and no executable is written.
+
+## The collector
+
+Precise, non-moving mark and sweep, written in Capstan (`lib/native/rt.cap`, "the
+collector"), following `docs/architecture/NATIVE-CAPSTAN-GC.md`: no conservative stack
+scanning, and no word is treated as a reference unless the compiler says it is one.
+
+- **Objects** are `[descriptor | mark bit][size][payload]`. The descriptor, emitted by
+  the compiler for each struct, enum variant, grant and policy-argument record, says
+  which payload words are references; strings and boxes have none; a list's element
+  array is all references or none, according to its element type.
+- **Frames.** Every frame keeps a descriptor at `[rbp - 8]` listing its reference slots
+  and parameters, which are zeroed on entry. Every call records a **safepoint**: its
+  return address and which of the words pushed on the stack at that moment are
+  references. The collector walks the frame-pointer chain and reads exactly those
+  words, plus a table of data words that hold references (constants, buffers).
+- **Defence in depth.** A block-start bitmap means a word is followed only if it is
+  the start of a live block, so a mistake in the maps could keep garbage alive but
+  never make the collector touch something that is not an object.
+- **Allocation** is a machine-code fast path (an exact-size free block, or bumping);
+  everything else is Capstan: free lists by size, splitting of larger blocks, and a
+  collection once max(4 MiB, live bytes) have been allocated since the last, so the
+  heap stays within about twice the live data. Short runs of dead blocks keep their
+  sizes for exact reuse; runs of 4 KiB or more merge; a run at the top of the heap
+  is returned to the bump pointer.
+- `CAPSTAN_GC_STRESS=N` collects every N allocations; `CAPSTAN_GC_STATS` prints the
+  same summary line as the C runtime at exit. When the heap limit is reached, a small
+  reserve beyond it is used to report the CWE-400 check.
+- The collector's own code allocates nothing, and reaches memory only through two
+  intrinsics (`rt_peek`, `rt_poke`) that the compiler refuses to compile anywhere but
+  in `lib/native/rt.cap` (CWE-284).
+
+Compared with the C collector on the same work: compiling the compiler peaks at
+39 MB of heap (C: 28 MB), and `tests/gc/churn.cap` at 6 MB.
 
 ## Enums, policies and grants
 
@@ -135,6 +165,9 @@ against the C runtime.
 - `tests/io`: standard input and files against their expected output;
 - the language server and the formatter, compiled natively, against their own test
   drivers (LSP sessions and fuzzed framing; whitespace fuzz);
+- **N5**: every conformance program and example collecting at every allocation;
+  `churn` within 16 MiB; the compiler compiling itself within 64 MiB (and, with
+  `--full`, collecting every 500 allocations);
 - **N2**: the natively compiled compiler against the C-built one, `check` and
   `build`, on every test, example, library and tool source;
 - **N3** and **N4**: the native compiler's C output for its own source, the native

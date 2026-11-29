@@ -3,7 +3,7 @@
 //   capstanc check  [--strict] [--release] file.cap...
 //   capstanc build  -o out.c [--strict] [--release] file.cap...
 //   capstanc test   -o out.c [--strict] file.cap...
-//   capstanc native -o program --rt lib/native/rt.cap [--strict] [--release] file.cap...
+//   capstanc native -o program --rt lib/native/rt.cap [--map symbols.txt] [--strict] [--release] file.cap...
 //                   (x86-64 Linux executable, no C compiler: compiler/native.cap)
 //
 // --keep-checks keeps every run-time check, including those the range analysis
@@ -65,6 +65,7 @@ int main() {
     Ctx ctx = new Ctx{files: new List<string>(), sources: new List<Tainted>(), diags: new List<Diag>(), release: false, strict: false, keep_checks: false};
     string out = "";
     string rt_path = "";
+    string map_path = "";
     List<string> paths = new List<string>();
     for (int i = 1; i < a.len(); i += 1) {
         string arg = a[i];
@@ -74,6 +75,11 @@ int main() {
             ctx.release = true;
         } else if (arg == "--keep-checks") {
             ctx.keep_checks = true;
+        } else if (arg == "--map") {
+            if (i + 1 < a.len()) {
+                map_path = a[i + 1];
+                i += 1;
+            }
         } else if (arg == "--rt") {
             if (i + 1 < a.len()) {
                 rt_path = a[i + 1];
@@ -189,7 +195,7 @@ int main() {
         for (int f = 0; f < ctx.files.len(); f += 1) {
             if (ctx.files[f] == rt_path) { rt_file = f; }
         }
-        if (let image = native_generate(c, decls, rt_file)) {
+        if (let image = native_generate(c, decls, rt_file, map_path)) {
             if (!write_file(out, image)) {
                 println("capstanc: cannot write " + out);
                 return 1;
