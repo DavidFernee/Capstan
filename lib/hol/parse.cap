@@ -554,15 +554,66 @@ Pre parse_atom(Parser p) {
         return named(p, t);
     }
     if (t.len() > 0 && t.at(0) >= '0' && t.at(0) <= '9') {
-        // A numeral names a constant of the context (0 for now).
+        // A numeral: a constant of that name (such as 0) if the context has one, else, when
+        // the context has BIT0 and BIT1, its binary form BIT1 (BIT0 ... 0).
         p.toks.pos += 1;
         if (let c = lookup_const(p, t)) { return c; }
+        if (let bits = binary_numeral(p, t)) { return bits; }
         p.failed = true;
         return pre_var("?", pbool());
     }
     p.failed = true;
     p.toks.pos += 1;
     return pre_var("?", pbool());
+}
+
+// The binary digits of a decimal string, least significant first; empty for 0.
+List<int> decimal_bits(string d) {
+    List<int> digits = new List<int>();
+    for (int i = 0; i < d.len(); i += 1) {
+        int c = d.at(i);
+        if (c < '0' || c > '9') { return new List<int>(); }
+        digits.push(c - '0');
+    }
+    List<int> bits = new List<int>();
+    bool nonzero = true;
+    while (nonzero) {
+        // divide the decimal number by 2, keeping the remainder
+        int rem = 0;
+        nonzero = false;
+        for (int j = 0; j < digits.len(); j += 1) {
+            int cur = rem * 10 + digits[j];
+            digits[j] = cur / 2;
+            rem = cur % 2;
+            if (digits[j] != 0) { nonzero = true; }
+        }
+        bits.push(rem);
+    }
+    // drop the high zero produced for 0
+    while (bits.len() > 0 && bits[bits.len() - 1] == 0) { bits.pop(); }
+    return bits;
+}
+
+Pre? binary_numeral(Parser p, string d) {
+    if (let zero = lookup_const(p, "0")) {
+        if (let b0 = lookup_const(p, "BIT0")) {
+            if (let _b1 = lookup_const(p, "BIT1")) {
+                List<int> bits = decimal_bits(d);
+                Pre acc = zero;
+                for (int i = bits.len() - 1; i >= 0; i -= 1) {
+                    Pre bit = b0;
+                    if (bits[i] == 1) {
+                        if (let fresh1 = lookup_const(p, "BIT1")) { bit = fresh1; }
+                    } else {
+                        if (let fresh0 = lookup_const(p, "BIT0")) { bit = fresh0; }
+                    }
+                    acc = mk_app(p, bit, acc);
+                }
+                return acc;
+            }
+        }
+    }
+    return none;
 }
 
 // ---- elaboration: pre-terms to kernel terms ------------------------------------------------
