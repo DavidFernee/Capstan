@@ -1,0 +1,94 @@
+// More order on the natural numbers for the Capstan HOL kernel: the bridge between order
+// and addition, (m <= n) = ?d. n = m + d, and from it transitivity and antisymmetry.
+// Untrusted, like the other libraries.
+
+import "numeral.cap";
+
+struct LemmaTheory {
+    NumeralTheory nm;
+    HolContext ctx;
+    Thm? add_eq_0;
+    Thm? add_lcancel;
+    Thm? le_exists;
+    Thm? le_trans;
+    Thm? le_antisym;
+}
+
+LemmaTheory lemma_theory() {
+    NumeralTheory nm = numeral_theory();
+    ExpTheory et = nm.et;
+    DivTheory dt = et.dt;
+    OrderTheory ot = dt.ot;
+    ArithTheory at = ot.at;
+    NumTheory nt = at.nt;
+    HolContext ctx = ctx_with_vars(nm.ctx);
+    ctx_vars(ctx, "m n p d d1 d2", "num");
+    LemmaTheory lt = new LemmaTheory{nm: nm, ctx: ctx, add_eq_0: none, add_lcancel: none, le_exists: none, le_trans: none, le_antisym: none};
+    HolTerm m = atm(ctx, "m");
+    HolTerm n = atm(ctx, "n");
+    HolTerm p = atm(ctx, "p");
+    HolTerm d = atm(ctx, "d");
+    HolTerm zero = atm(ctx, "0");
+    List<Thm> e = thms(at.add_0, at.add_suc, at.add_0_right, at.add_suc_right);
+    add_all(e, ot.eqns);
+    // (m + n = 0) = (m = 0 /\ n = 0)
+    lt.add_eq_0 = induct_rw(nt, e, atm(ctx, "!m n. (m + n = 0) = ((m = 0) /\\ (n = 0))"));
+    lt.add_lcancel = induct_rw(nt, e, atm(ctx, "!p m n. (p + m = p + n) = (m = n)"));
+    // m <= n ==> ?d. n = m + d, by induction on n
+    HolTerm pn = atm(ctx, "\\n. !m. m <= n ==> ?d. n = m + d");
+    Thm? ind = rewrite_rule(new List<Thm>(), spec(pn, nt.induction));
+    // base: m <= 0 gives m = 0, so 0 = m + 0
+    HolTerm le0 = atm(ctx, "m <= 0");
+    Thm? m0 = eq_mp(spec(m, ot.le_0_clause), hol_assume(le0));
+    List<Thm> sub_m = thms(m0, at.add_0_right, refl_clause(), none);
+    Thm? eq_base = prove_by_rewriting(sub_m, atm(ctx, "0 = m + 0"));
+    Thm? base = gen(m, disch(le0, exists_intro(atm(ctx, "?d. 0 = m + d"), zero, eq_base)));
+    // step: m <= SUC n is m = SUC n or m <= n
+    HolTerm ih = atm(ctx, "!m. m <= n ==> ?d. n = m + d");
+    HolTerm les = atm(ctx, "m <= SUC n");
+    Thm? cases = eq_mp(spec(n, spec(m, ot.le_suc_clause)), hol_assume(les));
+    HolTerm goal = atm(ctx, "?d. SUC n = m + d");
+    HolTerm c1 = atm(ctx, "m = SUC n");
+    Thm? e1 = prove_by_rewriting(thms(hol_assume(c1), at.add_0_right, refl_clause(), none), atm(ctx, "SUC n = m + 0"));
+    Thm? w1 = exists_intro(goal, zero, e1);
+    HolTerm c2 = atm(ctx, "m <= n");
+    Thm? ex_n = mp(spec(m, hol_assume(ih)), hol_assume(c2));
+    HolTerm nd = atm(ctx, "n = m + d");
+    Thm? e2 = prove_by_rewriting(thms(hol_assume(nd), at.add_suc_right, refl_clause(), none), atm(ctx, "SUC n = m + SUC d"));
+    Thm? w2 = choose(d, ex_n, exists_intro(goal, atm(ctx, "SUC d"), e2));
+    Thm? step = gen(n, disch(ih, gen(m, disch(les, disj_cases(cases, w1, w2)))));
+    Thm? fwd_all = mp(ind, conj(base, step));
+    // and back: n = m + d gives m <= n
+    HolTerm ex = atm(ctx, "?d. n = m + d");
+    Thm? le_md = spec(m, spec(d, dt.le_add));
+    Thm? bwd = choose(d, hol_assume(ex), eq_mp(ap_term_opt(mk_comb(const_named(ctx, "<="), m), sym(hol_assume(nd))), le_md));
+    Thm? fwd = mp(spec(m, spec(n, fwd_all)), hol_assume(atm(ctx, "m <= n")));
+    lt.le_exists = gen(m, gen(n, deduct_antisym(bwd, fwd)));
+    // transitivity: n = m + d1 and p = n + d2 give p = m + (d1 + d2)
+    HolTerm a1 = atm(ctx, "m <= n");
+    HolTerm a2 = atm(ctx, "n <= p");
+    Thm? x1 = eq_mp(spec(n, spec(m, lt.le_exists)), hol_assume(a1));
+    Thm? x2 = eq_mp(spec(p, spec(n, lt.le_exists)), hol_assume(a2));
+    HolTerm d1 = atm(ctx, "d1");
+    HolTerm d2 = atm(ctx, "d2");
+    HolTerm h1 = atm(ctx, "n = m + d1");
+    HolTerm h2 = atm(ctx, "p = n + d2");
+    List<Thm> sub = thms(hol_assume(h2), hol_assume(h1), sym(spec_all(at.add_assoc)), refl_clause());
+    Thm? pm = prove_by_rewriting(sub, atm(ctx, "p = m + (d1 + d2)"));
+    Thm? ex_p = exists_intro(atm(ctx, "?d. p = m + d"), atm(ctx, "d1 + d2"), pm);
+    Thm? le_mp = eq_mp(sym(spec(p, spec(m, lt.le_exists))), choose(d1, x1, choose(d2, x2, ex_p)));
+    lt.le_trans = gen(m, gen(n, gen(p, disch(a1, disch(a2, le_mp)))));
+    // antisymmetry: n = m + d1 and m = n + d2 give d1 + d2 = 0, so d1 = 0, so n = m
+    HolTerm b2 = atm(ctx, "n <= m");
+    Thm? y2 = eq_mp(spec(m, spec(n, lt.le_exists)), hol_assume(b2));
+    HolTerm g2 = atm(ctx, "m = n + d2");
+    // Substitute n into m = n + d2 (one direction only, so rewriting cannot cycle):
+    // m = (m + d1) + d2 = m + (d1 + d2), so m + 0 = m + (d1 + d2), so 0 = d1 + d2.
+    Thm? m_m = rewrite_rule(thms(sym(spec_all(at.add_assoc)), none, none, none), rewrite_rule(thms(hol_assume(h1), none, none, none), hol_assume(g2)));
+    Thm? m0_m = trans(spec(m, at.add_0_right), m_m);
+    Thm? sum0 = sym(eq_mp(spec(atm(ctx, "d1 + d2"), spec(zero, spec(m, lt.add_lcancel))), m0_m));
+    Thm? d10 = conjunct1(eq_mp(spec(d2, spec(d1, lt.add_eq_0)), sum0));
+    Thm? n_m = prove_by_rewriting(thms(hol_assume(h1), d10, at.add_0_right, refl_clause()), atm(ctx, "n = m"));
+    lt.le_antisym = gen(m, gen(n, disch(a1, disch(b2, choose(d1, x1, choose(d2, y2, sym(n_m)))))));
+    return lt;
+}
