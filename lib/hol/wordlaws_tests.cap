@@ -1,0 +1,23 @@
+import "wordlaws.cap";
+
+string show(Thm? th) {
+    if (let t = th) { return hol_thm_string(t); }
+    return "none";
+}
+
+test "remainder laws" {
+    WordLaws wl = word_laws();
+    assert(show(wl.mod_add_mult) == " |- (! (\\n. ((==> (~ (n = 0))) (! (\\q. (! (\\r. (((MOD ((+ ((* q) n)) r)) n) = ((MOD r) n)))))))))");
+    assert(show(wl.mod_mod) == " |- (! (\\n. ((==> (~ (n = 0))) (! (\\a. (((MOD ((MOD a) n)) n) = ((MOD a) n)))))))");
+    assert(show(wl.mod_add_l) == " |- (! (\\n. ((==> (~ (n = 0))) (! (\\a. (! (\\b. (((MOD ((+ a) b)) n) = ((MOD ((+ ((MOD a) n)) b)) n)))))))))");
+    assert(show(wl.mod_add_r) == " |- (! (\\n. ((==> (~ (n = 0))) (! (\\a. (! (\\b. (((MOD ((+ a) b)) n) = ((MOD ((+ a) ((MOD b) n))) n)))))))))");
+    assert(show(wl.mod_mul_l) == " |- (! (\\n. ((==> (~ (n = 0))) (! (\\a. (! (\\b. (((MOD ((* a) b)) n) = ((MOD ((* ((MOD a) n)) b)) n)))))))))");
+    assert(show(wl.mod_mul_r) == " |- (! (\\n. ((==> (~ (n = 0))) (! (\\a. (! (\\b. (((MOD ((* a) b)) n) = ((MOD ((* a) ((MOD b) n))) n)))))))))");
+}
+
+test "word algebra" {
+    WordLaws wl = word_laws();
+    assert(show(wl.add_assoc) == " |- (! (\\u. (! (\\v. (! (\\w. (((word_add ((word_add u) v)) w) = ((word_add u) ((word_add v) w)))))))))");
+    assert(show(wl.mul_assoc) == " |- (! (\\u. (! (\\v. (! (\\w. (((word_mul ((word_mul u) v)) w) = ((word_mul u) ((word_mul v) w)))))))))");
+    assert(show(wl.left_distrib) == " |- (! (\\u. (! (\\v. (! (\\w. (((word_mul u) ((word_add v) w)) = ((word_add ((word_mul u) v)) ((word_mul u) w)))))))))");
+}

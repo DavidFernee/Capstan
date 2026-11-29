@@ -1,0 +1,169 @@
+// Remainder laws, and from them the algebra of 64-bit words.
+//
+// For n not 0:
+//     MOD (q * n + r) n = MOD r n         MOD (MOD a n) n = MOD a n
+//     MOD (a + b) n = MOD (MOD a n + b) n = MOD (a + MOD b n) n
+//     MOD (a * b) n = MOD (MOD a n * b) n = MOD (a * MOD b n) n
+// so reducing early or late gives the same remainder, and word_add and word_mul are
+// associative and word_mul distributes over word_add. Untrusted, like the other libraries.
+
+import "word.cap";
+
+struct WordLaws {
+    WordTheory wt;
+    HolContext ctx;
+    Thm? mod_add_mult;
+    Thm? mod_mod;
+    Thm? mod_add_l;
+    Thm? mod_add_r;
+    Thm? mod_mul_l;
+    Thm? mod_mul_r;
+    Thm? add_assoc;
+    Thm? mul_assoc;
+    Thm? left_distrib;
+}
+
+// |- MOD x n = MOD y n from |- x = y
+Thm? mod_cong(HolContext ctx, Thm? eq, HolTerm n) { return ap_thm(ap_term_opt(const_named(ctx, "MOD"), eq), n); }
+
+// |- f x y = f x' y' from |- x = x' and |- y = y'
+Thm? bin_cong(HolContext ctx, string f, Thm? ex, Thm? ey) { return mk_comb_th(ap_term_opt(const_named(ctx, f), ex), ey); }
+
+WordLaws word_laws() {
+    WordTheory wt = word_theory();
+    LemmaTheory lt = wt.lt;
+    NumeralTheory nm = lt.nm;
+    ExpTheory et = nm.et;
+    DivTheory dt = et.dt;
+    ArithTheory at = dt.ot.at;
+    HolContext ctx = ctx_with_vars(wt.ctx);
+    ctx_vars(ctx, "a b c n q r", "num");
+    ctx_vars(ctx, "u v w", "word64");
+    WordLaws wl = new WordLaws{wt: wt, ctx: ctx, mod_add_mult: none, mod_mod: none, mod_add_l: none, mod_add_r: none, mod_mul_l: none, mod_mul_r: none, add_assoc: none, mul_assoc: none, left_distrib: none};
+    HolTerm n = atm(ctx, "n");
+    HolTerm a = atm(ctx, "a");
+    HolTerm b = atm(ctx, "b");
+    HolTerm q = atm(ctx, "q");
+    HolTerm r = atm(ctx, "r");
+    HolTerm nz = atm(ctx, "~(n = 0)");
+    // normalisation for + and * (atoms such as DIV a n are left alone)
+    List<Thm> ar = arith_eqns(at);
+    add_all(ar, thms(spec_all(at.right_distrib), spec_all(at.left_distrib), sym(spec_all(at.mult_assoc)), refl_clause()));
+    Ordered ac = add_ac(at);
+    add_all(ac.eqns, thms(at.mult_sym, et.mult_left_comm, none, none));
+    // MOD (q * n + r) n = MOD r n
+    Thm? dr = mp(spec(n, spec(r, dt.div_mod)), hol_assume(nz));
+    Thm? ident = rw_prove_ord(ar, ac, atm(ctx, "(q + DIV r n) * n + MOD r n = q * n + (DIV r n * n + MOD r n)"));
+    Thm? inner = ap_term_opt(mk_comb(const_named(ctx, "+"), atm(ctx, "q * n")), conjunct1(dr));
+    Thm? e = trans(inner, sym(ident));
+    Thm? uq = mp(spec(atm(ctx, "MOD r n"), spec(atm(ctx, "q + DIV r n"), spec(n, spec(atm(ctx, "q * n + r"), lt.div_mod_unique)))), conj(e, conjunct2(dr)));
+    wl.mod_add_mult = gen(n, disch(nz, gen(q, gen(r, conjunct2(uq)))));
+    // MOD (MOD a n) n = MOD a n
+    Thm? da = mp(spec(n, spec(a, dt.div_mod)), hol_assume(nz));
+    Thm? z = prove_by_rewriting(thms(at.mult_0, at.add_0, refl_clause(), none), atm(ctx, "MOD a n = 0 * n + MOD a n"));
+    Thm? uq2 = mp(spec(atm(ctx, "MOD a n"), spec(atm(ctx, "0"), spec(n, spec(atm(ctx, "MOD a n"), lt.div_mod_unique)))), conj(z, conjunct2(da)));
+    wl.mod_mod = gen(n, disch(nz, gen(a, conjunct2(uq2))));
+    Thm? mam = mp(spec(n, wl.mod_add_mult), hol_assume(nz));
+    // MOD (a + b) n = MOD (MOD a n + b) n:  a + b = DIV a n * n + (MOD a n + b)
+    Thm? ab = ap_thm(ap_term_opt(const_named(ctx, "+"), conjunct1(da)), b);
+    Thm? ab2 = trans(ab, rw_prove_ord(ar, ac, atm(ctx, "(DIV a n * n + MOD a n) + b = DIV a n * n + (MOD a n + b)")));
+    Thm? l1 = trans(mod_cong(ctx, ab2, n), spec(atm(ctx, "MOD a n + b"), spec(atm(ctx, "DIV a n"), mam)));
+    wl.mod_add_l = gen(n, disch(nz, gen(a, gen(b, l1))));
+    // MOD (a * b) n = MOD (MOD a n * b) n:  a * b = (DIV a n * b) * n + MOD a n * b
+    Thm? mb = ap_thm(ap_term_opt(const_named(ctx, "*"), conjunct1(da)), b);
+    Thm? mb2 = trans(mb, rw_prove_ord(ar, ac, atm(ctx, "(DIV a n * n + MOD a n) * b = (DIV a n * b) * n + MOD a n * b")));
+    Thm? m1 = trans(mod_cong(ctx, mb2, n), spec(atm(ctx, "MOD a n * b"), spec(atm(ctx, "DIV a n * b"), mam)));
+    wl.mod_mul_l = gen(n, disch(nz, gen(a, gen(b, m1))));
+    // the right-hand versions, by commutativity
+    wl.mod_add_r = gen(n, disch(nz, gen(a, gen(b, swap_side(ctx, n, at.add_sym, mp(spec(n, wl.mod_add_l), hol_assume(nz)), a, b, "+")))));
+    wl.mod_mul_r = gen(n, disch(nz, gen(a, gen(b, swap_side(ctx, n, at.mult_sym, mp(spec(n, wl.mod_mul_l), hol_assume(nz)), a, b, "*")))));
+    word_algebra(wl, ar, ac);
+    return wl;
+}
+
+// |- MOD (a op b) n = MOD (a op MOD b n) n, from the left-hand law and commutativity.
+Thm? swap_side(HolContext ctx, HolTerm n, Thm? comm, Thm? left, HolTerm a, HolTerm b, string op) {
+    Thm? c1 = mod_cong(ctx, spec(b, spec(a, comm)), n);
+    Thm? c2 = spec(a, spec(b, left));
+    HolTerm mbn = atm(ctx, "MOD b n");
+    Thm? c3 = mod_cong(ctx, spec(a, spec(mbn, comm)), n);
+    return trans(trans(c1, c2), c3);
+}
+
+void word_algebra(WordLaws wl, List<Thm> ar, Ordered ac) {
+    WordTheory wt = wl.wt;
+    HolContext ctx = wl.ctx;
+    HolTerm big = atm(ctx, "EXP 2 64");
+    Thm? addl = mp(spec(big, wl.mod_add_l), wt.w_nz);
+    Thm? addr = mp(spec(big, wl.mod_add_r), wt.w_nz);
+    Thm? mull = mp(spec(big, wl.mod_mul_l), wt.w_nz);
+    Thm? mulr = mp(spec(big, wl.mod_mul_r), wt.w_nz);
+    HolTerm u = atm(ctx, "u");
+    HolTerm v = atm(ctx, "v");
+    HolTerm w = atm(ctx, "w");
+    HolTerm x = atm(ctx, "w2n u");
+    HolTerm y = atm(ctx, "w2n v");
+    HolTerm z = atm(ctx, "w2n w");
+    // w2n of (u op1 v) op2 w and of u op2 (v op1 w), each as MOD (numeric expression) 2^64
+    // associativity of word_add
+    Thm? la = value_left(ctx, wt.w2n_add, wt.w2n_add, addl, "+", "word_add", "word_add", u, v, w, x, y, z);
+    Thm? ra = value_right(ctx, wt.w2n_add, wt.w2n_add, addr, "+", "word_add", "word_add", u, v, w, x, y, z);
+    Thm? mid_a = mod_cong(ctx, rw_prove_ord(ar, ac, atm(ctx, "(w2n u + w2n v) + w2n w = w2n u + (w2n v + w2n w)")), big);
+    wl.add_assoc = gen(u, gen(v, gen(w, by_value(wt, ctx, "word_add (word_add u v) w", "word_add u (word_add v w)", trans(trans(la, mid_a), sym(ra))))));
+    // associativity of word_mul
+    Thm? lm = value_left(ctx, wt.w2n_mul, wt.w2n_mul, mull, "*", "word_mul", "word_mul", u, v, w, x, y, z);
+    Thm? rm = value_right(ctx, wt.w2n_mul, wt.w2n_mul, mulr, "*", "word_mul", "word_mul", u, v, w, x, y, z);
+    Thm? mid_m = mod_cong(ctx, rw_prove_ord(ar, ac, atm(ctx, "(w2n u * w2n v) * w2n w = w2n u * (w2n v * w2n w)")), big);
+    wl.mul_assoc = gen(u, gen(v, gen(w, by_value(wt, ctx, "word_mul (word_mul u v) w", "word_mul u (word_mul v w)", trans(trans(lm, mid_m), sym(rm))))));
+    // word_mul u (word_add v w) = word_add (word_mul u v) (word_mul u w)
+    Thm? ld = value_right(ctx, wt.w2n_mul, wt.w2n_add, mulr, "+", "word_mul", "word_add", u, v, w, x, y, z);
+    // right side: MOD (MOD (x*y) N + MOD (x*z) N) N = MOD (x*y + x*z) N
+    Thm? r1 = spec(atm(ctx, "word_mul u w"), spec(atm(ctx, "word_mul u v"), wt.w2n_add));
+    Thm? r2 = mod_cong(ctx, bin_cong(ctx, "+", spec(v, spec(u, wt.w2n_mul)), spec(w, spec(u, wt.w2n_mul))), big);
+    Thm? r3 = sym(spec(atm(ctx, "MOD (w2n u * w2n w) (EXP 2 64)"), spec(atm(ctx, "w2n u * w2n v"), addl)));
+    Thm? r4 = sym(spec(atm(ctx, "w2n u * w2n w"), spec(atm(ctx, "w2n u * w2n v"), addr)));
+    Thm? rd = trans(trans(trans(r1, r2), r3), r4);
+    Thm? mid_d = mod_cong(ctx, rw_prove_ord(ar, ac, atm(ctx, "w2n u * (w2n v + w2n w) = w2n u * w2n v + w2n u * w2n w")), big);
+    wl.left_distrib = gen(u, gen(v, gen(w, by_value(wt, ctx, "word_mul u (word_add v w)", "word_add (word_mul u v) (word_mul u w)", trans(trans(ld, mid_d), sym(rd))))));
+}
+
+// |- w2n ((u op1 v) op2 w) = MOD ((x o1 y) o2 z) N, where val1/val2 give the values of
+// op1/op2 and red reduces the inner MOD on the left: MOD (MOD a N o2 b) N = ...
+// Here op1 and op2 are the same numeric operation o.
+Thm? value_left(HolContext ctx, Thm? val_inner, Thm? val_outer, Thm? red, string o, string op_in, string op_out, HolTerm u, HolTerm v, HolTerm w, HolTerm x, HolTerm y, HolTerm z) {
+    HolTerm big = atm(ctx, "EXP 2 64");
+    HolTerm uv = atm(ctx, op_in + " u v");
+    Thm? s1 = spec(w, spec(uv, val_outer));
+    Thm? s2 = mod_cong(ctx, ap_thm(ap_term_opt(const_named(ctx, o), spec(v, spec(u, val_inner))), z), big);
+    Thm? s3 = sym(spec(z, spec(atm(ctx, "w2n u " + o + " w2n v"), red)));
+    return trans(trans(s1, s2), s3);
+}
+
+// |- w2n (u op_out (v op_in w)) = MOD (x o_out (y o_in z)) N, reducing the inner MOD on the right.
+Thm? value_right(HolContext ctx, Thm? val_outer, Thm? val_inner, Thm? red, string o_in, string op_out, string op_in, HolTerm u, HolTerm v, HolTerm w, HolTerm x, HolTerm y, HolTerm z) {
+    HolTerm big = atm(ctx, "EXP 2 64");
+    HolTerm vw = atm(ctx, op_in + " v w");
+    Thm? s1 = spec(vw, spec(u, val_outer));
+    Thm? s2 = mod_cong(ctx, ap_term_opt(mk_comb(op_of(ctx, val_outer), x), spec(w, spec(v, val_inner))), big);
+    Thm? s3 = sym(spec(atm(ctx, "w2n v " + o_in + " w2n w"), spec(x, red)));
+    return trans(trans(s1, s2), s3);
+}
+
+// The numeric operation inside a value theorem |- !a b. w2n (f a b) = MOD (o (w2n a) (w2n b)) N.
+HolTerm? op_of(HolContext ctx, Thm? val) {
+    if (let c = concl_of(spec_all(val))) {
+        if (let rhs = rhs_of(c)) {
+            if (let m = hol_rator(rhs)) {
+                if (let e = hol_rand(m)) {
+                    if (let f = hol_rator(e)) { return hol_rator(f); }
+                }
+            }
+        }
+    }
+    return none;
+}
+
+// |- l = r for words, from |- w2n l = w2n r.
+Thm? by_value(WordTheory wt, HolContext ctx, string l, string r, Thm? th) {
+    return eq_mp(sym(spec(atm(ctx, r), spec(atm(ctx, l), wt.word_eq))), th);
+}
