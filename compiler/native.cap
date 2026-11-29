@@ -49,7 +49,11 @@ const int ND_ENVC = 4168;
 const int ND_STACK_LIMIT = 4176;
 const int ND_MAPKEY = 4184;                // two words, then a flag
 const int ND_MAPKEY_SET = 4200;
-const int ND_FIXED_END = 4208;
+const int ND_INBUF = 4208;                 // standard-input buffer, position, length
+const int ND_INPOS = 4216;
+const int ND_INLEN = 4224;
+const int ND_FIXED_END = 4232;
+const int NX_IN_CAP = 65536;
 const int NX_BOOT_HEAP = 1048576;          // start-up heap, for reading the environment
 
 const int RAX = 0;
@@ -818,6 +822,30 @@ void emit_output(NGen g) {
     bind(g, done);
     ret_i(g);
 
+    // stdin_fill: one read into the empty input buffer, retrying EINTR. Length 0 at
+    // end of input or on error.
+    bind(g, rt_label(g, "stdin_fill"));
+    int again_in = new_label(g);
+    int got_in = new_label(g);
+    bind(g, again_in);
+    mov_ri(g, R8, NX_DATA_BASE);
+    mov_ri(g, RDI, 0);
+    load(g, RSI, R8, ND_INBUF);
+    mov_ri(g, RDX, NX_IN_CAP);
+    mov_ri(g, RAX, 0);
+    syscall_i(g);
+    alu_ri(g, 7, RAX, -4);
+    jcc_l(g, CC_E, again_in);
+    alu_ri(g, 7, RAX, 0);
+    jcc_l(g, CC_GE, got_in);
+    mov_ri(g, RAX, 0);
+    bind(g, got_in);
+    mov_ri(g, R8, NX_DATA_BASE);
+    store(g, R8, ND_INLEN, RAX);
+    mov_ri(g, RAX, 0);
+    store(g, R8, ND_INPOS, RAX);
+    ret_i(g);
+
     bind(g, rt_label(g, "flush"));
     mov_ri(g, R8, NX_DATA_BASE);
     load(g, RSI, R8, ND_OUTBUF);
@@ -1119,6 +1147,60 @@ void emit_intrinsic(NGen g, string name) {
         alu_ri(g, 5, RAX, 1);
         store(g, R8, 0, RAX);
         bind(g, empty3);
+    } else if (name == "rt_stdin_byte" || name == "rt_stdin_take") {
+        int have = new_label(g);
+        int eof = new_label(g);
+        int fin6 = new_label(g);
+        mov_ri(g, RDX, NX_DATA_BASE);
+        load(g, RAX, RDX, ND_INPOS);
+        op_rm(g, 59, RAX, RDX, ND_INLEN);
+        jcc_l(g, CC_L, have);
+        call_l(g, rt_label(g, "stdin_fill"));
+        mov_ri(g, RDX, NX_DATA_BASE);
+        load(g, RAX, RDX, ND_INLEN);
+        alu_ri(g, 7, RAX, 0);
+        jcc_l(g, CC_LE, eof);
+        mov_ri(g, RAX, 0);
+        bind(g, have);
+        if (name == "rt_stdin_byte") {
+            load(g, RCX, RDX, ND_INBUF);
+            op_rr(g, 1, RCX, RAX);
+            loadb(g, RCX, RCX, 0);
+            alu_ri(g, 0, RAX, 1);
+            store(g, RDX, ND_INPOS, RAX);
+            mov_rr(g, RAX, RCX);
+            jmp_l(g, fin6);
+            bind(g, eof);
+            mov_ri(g, RAX, -1);
+        } else {
+            // k = min(n, length - position): copy k buffered bytes into a new string.
+            int keep = new_label(g);
+            load(g, RDI, RDX, ND_INLEN);
+            op_rr(g, 41, RDI, RAX);
+            load(g, RCX, RBP, arg_disp(0, 1));
+            op_rr(g, 57, RCX, RDI);
+            jcc_l(g, CC_GE, keep);
+            mov_rr(g, RDI, RCX);
+            bind(g, keep);
+            push_r(g, RDI);
+            call_l(g, rt_label(g, "stralloc"));
+            pop_r(g, RCX);
+            mov_rr(g, RDI, RAX);
+            alu_ri(g, 0, RDI, 8);
+            mov_ri(g, RDX, NX_DATA_BASE);
+            load(g, RSI, RDX, ND_INBUF);
+            load(g, R8, RDX, ND_INPOS);
+            op_rr(g, 1, RSI, R8);
+            op_rr(g, 1, R8, RCX);
+            store(g, RDX, ND_INPOS, R8);
+            rep_movsb(g);
+            jmp_l(g, fin6);
+            bind(g, eof);
+            mov_ri(g, RAX, d_string(g, ""));
+        }
+        bind(g, fin6);
+    } else if (name == "rt_flush") {
+        call_l(g, rt_label(g, "flush"));
     } else if (name == "rt_as_words") {
         load(g, RAX, RBP, arg_disp(0, 1));
     } else if (name == "rt_close") {
@@ -1151,7 +1233,8 @@ bool is_intrinsic(string name) {
         || name == "rt_env_len" || name == "rt_env_copy" || name == "rt_phys_bytes" || name == "rt_argv_len"
         || name == "rt_argv_copy" || name == "rt_open_ro" || name == "rt_fstat_reg" || name == "rt_read_chunk"
         || name == "rt_close" || name == "rt_file_name" || name == "rt_map_key" || name == "rt_open_wr"
-        || name == "rt_write_fd" || name == "rt_close_ok" || name == "rt_list_drop_last" || name == "rt_as_words";
+        || name == "rt_write_fd" || name == "rt_close_ok" || name == "rt_list_drop_last" || name == "rt_as_words"
+        || name == "rt_stdin_byte" || name == "rt_stdin_take" || name == "rt_flush";
 }
 
 // ---- code generation ----------------------------------------------------------
@@ -1319,11 +1402,15 @@ void nx_binary(NGen g, Node e) {
         bind(g, fin);
         return;
     }
+    two(g, e.kids[0], e.kids[1]);
     if (a.k == TY_ENUM) {
-        unsupported(g, e, "enum comparison");
+        // Enums compare by variant (the C backend compares tags).
+        load(g, RAX, RAX, 0);
+        load(g, RCX, RCX, 0);
+        op_rr(g, 57, RAX, RCX);
+        if (op == "!=") { setcc_rax(g, CC_NE); } else { setcc_rax(g, CC_E); }
         return;
     }
-    two(g, e.kids[0], e.kids[1]);
     if ((op == "==" || op == "!=") && is_stringish(a)) {
         push_r(g, RAX);
         push_r(g, RCX);
@@ -1469,6 +1556,15 @@ string prelude_builtin(string f) {
     if (f == "read_file") { return "rt_read_file"; }
     if (f == "args") { return "rt_args"; }
     if (f == "exit") { return "rt_sys_exit"; }
+    if (f == "escape_html") { return "rt_escape_html"; }
+    if (f == "escape_csv") { return "rt_escape_csv"; }
+    if (f == "escape_json") { return "rt_escape_json"; }
+    if (f == "validate_path") { return "rt_validate_path"; }
+    if (f == "validate_range") { return "rt_validate_range"; }
+    if (f == "taint_char") { return "rt_taint_char"; }
+    if (f == "read_line") { return "rt_read_line"; }
+    if (f == "read_bytes") { return "rt_read_bytes"; }
+    if (f == "flush") { return "rt_flush"; }
     if (f == "write_file" || f == "write_html_file" || f == "write_log_file" || f == "write_csv_file") { return "rt_write_file"; }
     return "";
 }
@@ -1521,6 +1617,23 @@ void nx_call(NGen g, Node e) {
         shift_cl(g, 4, RAX);
         return;
     }
+    if (f == "sql_query" || f == "run") {
+        // Every argument is evaluated, left to right, before the list is built.
+        nx_expr(g, e.kids[0]);
+        push_r(g, RAX);
+        call_l(g, rt_label(g, "list_new"));
+        push_r(g, RAX);
+        for (int j = 1; j < e.kids.len(); j += 1) {
+            nx_expr(g, e.kids[j]);
+            mov_rr(g, RCX, RAX);
+            load(g, RAX, RSP, 0);
+            push_r(g, RAX);
+            push_r(g, RCX);
+            call_rt(g, "list_push", 2);
+        }
+        call_prelude(g, "rt_" + f, 2);
+        return;
+    }
     string rtname = "";
     bool with_loc = false;
     if (f == "print" || f == "println" || f == "int_to_str") {
@@ -1549,7 +1662,7 @@ void nx_call(NGen g, Node e) {
             push_r(g, RAX);
         }
         int n2 = e.kids.len();
-        if (f == "read_file" || f == "args") {
+        if (f == "read_file" || f == "args" || f == "taint_char" || f == "read_line" || f == "read_bytes") {
             push_loc(g, e);
             n2 += 1;
         }
@@ -1642,6 +1755,10 @@ void nx_expr(NGen g, Node e) {
         call_l(g, rt_label(g, "list_new"));
     } else if (k == N_NEWMAP) {
         call_l(g, fn_label(g, "rt_map_new"));
+    } else if (k == N_ENUMVAL) {
+        nx_enum_value(g, e);
+    } else if (k == N_AUTHORIZE) {
+        nx_authorize(g, e);
     } else {
         unsupported(g, e, "this kind of expression");
     }
@@ -1823,6 +1940,8 @@ void nx_stmt(NGen g, Node s) {
     } else if (k == N_RETURN) {
         if (s.kids.len() > 0) { gen_coerced(g, s.kids[0], g.ret); }
         epilogue(g);
+    } else if (k == N_MATCH) {
+        nx_match(g, s);
     } else if (k == N_BREAK) {
         jmp_l(g, g.brk[g.brk.len() - 1]);
     } else if (k == N_CONTINUE) {
@@ -1832,8 +1951,10 @@ void nx_stmt(NGen g, Node s) {
     }
 }
 
+string policy_label(string name) { return "policy " + name; }
+
 void nx_function(NGen g, Node f) {
-    bind(g, fn_label(g, f.s));
+    if (f.k == N_POLICY) { bind(g, fn_label(g, policy_label(f.s))); } else { bind(g, fn_label(g, f.s)); }
     if (f.file == g.rt_file && is_intrinsic(f.s)) {
         emit_intrinsic(g, f.s);
         return;
@@ -1857,6 +1978,7 @@ void nx_function(NGen g, Node f) {
     modrm(g, 3, 5, RSP);
     int frame_at = g.code.len();
     nb32(g, 0);
+    if (f.k == N_FN && f.s2 != "") { nx_grant_checks(g, f); }
     nx_block(g, f.kids[f.n]);
     mov_ri(g, RAX, 0);
     epilogue(g);
@@ -1984,6 +2106,10 @@ void emit_start(NGen g, List<Node> decls) {
     call_l(g, rt_label(g, "alloc"));
     mov_ri(g, RDX, NX_DATA_BASE);
     store(g, RDX, ND_OUTBUF, RAX);
+    mov_ri(g, RDI, NX_IN_CAP);
+    call_l(g, rt_label(g, "alloc"));
+    mov_ri(g, RDX, NX_DATA_BASE);
+    store(g, RDX, ND_INBUF, RAX);
     int consts = new_label(g);
     jmp_l(g, consts);
     bind(g, no_heap);
@@ -2104,11 +2230,11 @@ string? native_generate(Checker c, List<Node> decls, int rt_file) {
             g.globals.set(d.s, d_here(g));
             d64(g, 0);
         }
-        if (d.k == N_ENUM || d.k == N_POLICY) { unsupported(g, d, "enums and policies"); }
+
     }
     emit_start(g, decls);
     for (int i3 = 0; i3 < decls.len(); i3 += 1) {
-        if (decls[i3].k == N_FN) { nx_function(g, decls[i3]); }
+        if (decls[i3].k == N_FN || decls[i3].k == N_POLICY) { nx_function(g, decls[i3]); }
     }
     emit_alloc(g);
     emit_stack_overflow(g);
@@ -2133,4 +2259,291 @@ string? native_generate(Checker c, List<Node> decls, int rt_file) {
     int entry = 0;
     if (let s = g.rt_lab.get("_start")) { entry = g.lab_pos[s]; }
     return elf_image(g, entry);
+}
+
+// ---- enums ------------------------------------------------------------------------
+//
+// An enum value is [tag][payload words]: every variant shares the payload slots,
+// so the object is as large as the variant with the most fields.
+
+int enum_words(NGen g, string name) {
+    int most = 0;
+    if (let en = g.c.enums.get(name)) {
+        for (int i = 0; i < en.kids.len(); i += 1) {
+            if (en.kids[i].kids.len() > most) { most = en.kids[i].kids.len(); }
+        }
+    }
+    return 1 + most;
+}
+
+void nx_enum_value(NGen g, Node e) {
+    if (let en = g.c.enums.get(e.s2)) {
+        Node vn = en.kids[e.n];
+        mov_ri(g, RDI, 8 * enum_words(g, e.s2));
+        call_l(g, rt_label(g, "alloc"));
+        mov_ri(g, RCX, e.n);
+        store(g, RAX, 0, RCX);
+        push_r(g, RAX);
+        for (int a = 0; a < e.kids.len(); a += 1) {
+            gen_coerced(g, e.kids[a], ty_of(vn.kids[a]));
+            load(g, RDX, RSP, 0);
+            store(g, RDX, 8 * (1 + a), RAX);
+        }
+        pop_r(g, RAX);
+    } else {
+        unsupported(g, e, "this enum value");
+    }
+}
+
+// match: a chain of tag tests, like the C backend's if/else chain, so that break and
+// continue in a case still reach the enclosing loop.
+void nx_match(NGen g, Node s) {
+    Type mt = ty_of(s.kids[0]);
+    if (let en = g.c.enums.get(mt.name)) {
+        int end_l = new_label(g);
+        open_scope(g);
+        nx_expr(g, s.kids[0]);
+        int subject = new_slot(g, " match");
+        store(g, RBP, subject, RAX);
+        for (int i = 1; i < s.kids.len(); i += 1) {
+            Node cs = s.kids[i];
+            Node body = cs.kids[cs.kids.len() - 1];
+            int next = new_label(g);
+            open_scope(g);
+            if (cs.n != 1) {
+                int tag = 0;
+                for (int j = 0; j < en.kids.len(); j += 1) {
+                    if (en.kids[j].s == cs.s) { tag = j; }
+                }
+                load(g, RAX, RBP, subject);
+                load(g, RAX, RAX, 0);
+                alu_ri(g, 7, RAX, tag);
+                jcc_l(g, CC_NE, next);
+                for (int b = 0; b < cs.kids.len() - 1; b += 1) {
+                    load(g, RAX, RBP, subject);
+                    load(g, RAX, RAX, 8 * (1 + b));
+                    int bslot = new_slot(g, cs.kids[b].s);
+                    store(g, RBP, bslot, RAX);
+                }
+            }
+            nx_block(g, body);
+            close_scope(g);
+            jmp_l(g, end_l);
+            bind(g, next);
+        }
+        Node lastc = s.kids[s.kids.len() - 1];
+        if (lastc.n != 1) { panic_with(g, "match reached an impossible value (internal error)", "CWE-617", loc_of(s), 0); }
+        bind(g, end_l);
+        close_scope(g);
+    } else {
+        unsupported(g, s, "this match");
+    }
+}
+
+// ---- policies and grants -------------------------------------------------------------
+//
+// A grant is [policy id][bound count][8 bound objects][argument record]. authorize
+// evaluates the policy; on success the grant records the struct arguments, in their
+// roles, and every argument's value, so a protected call can check that it is used
+// for exactly what the policy allowed, and evaluate the policy again (CWE-367).
+
+int policy_id(NGen g, string name) {
+    if (let id = g.c.policy_ids.get(name)) { return id; }
+    return 0;
+}
+
+void nx_authorize(NGen g, Node e) {
+    if (let pol = g.c.policies.get(e.s)) {
+        int n = e.kids.len();
+        int fail_l = new_label(g);
+        int done_l = new_label(g);
+        for (int i = 0; i < n; i += 1) {
+            gen_coerced(g, e.kids[i], ty_of(pol.kids[i]));
+            push_r(g, RAX);
+        }
+        // The pushed arguments are also the policy call's arguments.
+        call_l(g, fn_label(g, policy_label(e.s)));
+        op_rr(g, 133, RAX, RAX);
+        jcc_l(g, CC_E, fail_l);
+        mov_ri(g, RDI, 88);
+        call_l(g, rt_label(g, "alloc"));
+        push_r(g, RAX);
+        mov_ri(g, RCX, policy_id(g, e.s));
+        store(g, RAX, 0, RCX);
+        int bound = 0;
+        for (int j = 0; j < n; j += 1) {
+            if (ty_of(pol.kids[j]).k == TY_STRUCT && bound < 8) {
+                load(g, RCX, RSP, 8 + 8 * (n - 1 - j));
+                load(g, RDX, RSP, 0);
+                store(g, RDX, 16 + 8 * bound, RCX);
+                bound += 1;
+            }
+        }
+        load(g, RDX, RSP, 0);
+        mov_ri(g, RCX, bound);
+        store(g, RDX, 8, RCX);
+        int words = n;
+        if (words == 0) { words = 1; }
+        mov_ri(g, RDI, 8 * words);
+        call_l(g, rt_label(g, "alloc"));
+        for (int k = 0; k < n; k += 1) {
+            load(g, RCX, RSP, 8 + 8 * (n - 1 - k));
+            store(g, RAX, 8 * k, RCX);
+        }
+        load(g, RDX, RSP, 0);
+        store(g, RDX, 80, RAX);
+        pop_r(g, RAX);
+        jmp_l(g, done_l);
+        bind(g, fail_l);
+        mov_ri(g, RAX, 0);
+        bind(g, done_l);
+        if (n > 0) { alu_ri(g, 0, RSP, 8 * n); }
+    } else {
+        unsupported(g, e, "this authorize");
+    }
+}
+
+// rax = 1 if x (rax) and y (rcx) are equal as values of type t (grant_value_equal).
+void emit_equal(NGen g, Type t) {
+    int k = t.k;
+    if (is_texty(t)) {
+        push_r(g, RAX);
+        push_r(g, RCX);
+        call_rt(g, "streq", 2);
+        return;
+    }
+    if (k == TY_OPT) {
+        int fin = new_label(g);
+        int not_both = new_label(g);
+        int differ = new_label(g);
+        mov_rr(g, RDX, RAX);
+        op_rr(g, 9, RDX, RCX);
+        jcc_l(g, CC_NE, not_both);
+        mov_ri(g, RAX, 1);
+        jmp_l(g, fin);
+        bind(g, not_both);
+        op_rr(g, 133, RAX, RAX);
+        jcc_l(g, CC_E, differ);
+        op_rr(g, 133, RCX, RCX);
+        jcc_l(g, CC_E, differ);
+        Type inner = t.args[0];
+        if (nx_scalar(inner)) {
+            load(g, RAX, RAX, 0);
+            load(g, RCX, RCX, 0);
+        }
+        emit_equal(g, inner);
+        jmp_l(g, fin);
+        bind(g, differ);
+        mov_ri(g, RAX, 0);
+        bind(g, fin);
+        return;
+    }
+    if (k == TY_ENUM) {
+        if (let en = g.c.enums.get(t.name)) {
+            int fin = new_label(g);
+            int differ = new_label(g);
+            push_r(g, RAX);
+            push_r(g, RCX);
+            load(g, RAX, RSP, 8);
+            load(g, RAX, RAX, 0);
+            load(g, RCX, RSP, 0);
+            load(g, RCX, RCX, 0);
+            op_rr(g, 57, RAX, RCX);
+            jcc_l(g, CC_NE, differ);
+            for (int i = 0; i < en.kids.len(); i += 1) {
+                Node variant = en.kids[i];
+                if (variant.kids.len() > 0) {
+                    int next = new_label(g);
+                    load(g, RAX, RSP, 8);
+                    load(g, RAX, RAX, 0);
+                    alu_ri(g, 7, RAX, i);
+                    jcc_l(g, CC_NE, next);
+                    for (int j = 0; j < variant.kids.len(); j += 1) {
+                        load(g, RAX, RSP, 8);
+                        load(g, RAX, RAX, 8 * (1 + j));
+                        load(g, RCX, RSP, 0);
+                        load(g, RCX, RCX, 8 * (1 + j));
+                        emit_equal(g, ty_of(variant.kids[j]));
+                        op_rr(g, 133, RAX, RAX);
+                        jcc_l(g, CC_E, differ);
+                    }
+                    bind(g, next);
+                }
+            }
+            mov_ri(g, RAX, 1);
+            jmp_l(g, fin);
+            bind(g, differ);
+            mov_ri(g, RAX, 0);
+            bind(g, fin);
+            alu_ri(g, 0, RSP, 16);
+            return;
+        }
+    }
+    // int, bool, and identity for references (Secret values are compared by identity,
+    // never by content).
+    op_rr(g, 57, RAX, RCX);
+    setcc_rax(g, CC_E);
+}
+
+// The checks at the entry of a protected function (gen_grant_checks).
+void nx_grant_checks(NGen g, Node f) {
+    if (let pol = g.c.policies.get(f.s2)) {
+        int id = policy_id(g, f.s2);
+        int loc = loc_of(f);
+        int grant = lookup_var(g, f.kids[0].s);
+        load(g, RAX, RBP, grant);
+        load(g, RCX, RAX, 0);
+        alu_ri(g, 7, RCX, id);
+        check_cc(g, CC_NE, "grant issued by a different policy", "CWE-863", loc, 0);
+        for (int i = 1; i < f.n; i += 1) {
+            Type pt = ty_of(f.kids[i]);
+            int ordinal = 0;
+            for (int k = 1; k < i; k += 1) {
+                if (type_eq(ty_of(f.kids[k]), pt)) { ordinal += 1; }
+            }
+            int policy_index = -1;
+            int occurrence = 0;
+            for (int j = 0; j < pol.n; j += 1) {
+                if (type_eq(ty_of(pol.kids[j]), pt)) {
+                    if (occurrence == ordinal) { policy_index = j; }
+                    occurrence += 1;
+                }
+            }
+            if (policy_index >= 0) {
+                if (pt.k == TY_STRUCT) {
+                    int slot = 0;
+                    for (int j2 = 0; j2 < policy_index; j2 += 1) {
+                        if (ty_of(pol.kids[j2]).k == TY_STRUCT) { slot += 1; }
+                    }
+                    load(g, RAX, RBP, grant);
+                    load(g, RCX, RAX, 8);
+                    alu_ri(g, 7, RCX, slot);
+                    check_cc(g, CC_LE, "grant used on an object in the wrong policy-argument role", "CWE-639", loc, 0);
+                    load(g, RCX, RAX, 16 + 8 * slot);
+                    load(g, RDX, RBP, lookup_var(g, f.kids[i].s));
+                    op_rr(g, 57, RCX, RDX);
+                    check_cc(g, CC_NE, "grant used on an object in the wrong policy-argument role", "CWE-639", loc, 0);
+                } else {
+                    load(g, RAX, RBP, lookup_var(g, f.kids[i].s));
+                    load(g, RCX, RBP, grant);
+                    load(g, RCX, RCX, 80);
+                    load(g, RCX, RCX, 8 * policy_index);
+                    emit_equal(g, pt);
+                    op_rr(g, 133, RAX, RAX);
+                    check_cc(g, CC_E, "grant used with a different policy argument value", "CWE-639", loc, 0);
+                }
+            }
+        }
+        // Evaluate the policy again on the arguments it saw.
+        for (int a = 0; a < pol.n; a += 1) {
+            load(g, RAX, RBP, grant);
+            load(g, RAX, RAX, 80);
+            load(g, RAX, RAX, 8 * a);
+            push_r(g, RAX);
+        }
+        call_l(g, fn_label(g, policy_label(f.s2)));
+        if (pol.n > 0) { alu_ri(g, 0, RSP, 8 * pol.n); }
+        op_rr(g, 133, RAX, RAX);
+        check_cc(g, CC_E, "the policy no longer allows this: what it checked has changed since the grant was issued", "CWE-367", loc, 0);
+    }
 }
