@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "repository": "DavidFernee/Capstan",
-  "baseline_commit": "d127e0518f58edeff9eb95ce25f10b09f52dcb99",
+  "baseline_commit": "ea378cb124c661a23d9d46037ca5cd3383e803e8",
   "production_path": [
     "compiler/main.cap",
     "compiler/checker.cap",
@@ -160,12 +160,13 @@
         "docs/assurance/NATIVE-BACKEND-ASSURANCE.md",
         "tools/native_check.cap",
         "tools/ccam_eval.cap",
-        "tests/native/ccam_fuzz.py"
+        "tests/native/ccam_fuzz.py",
+        "tests/native/strip_roots.py"
       ],
       "open": [
         "The backend lowers the checked tree directly to machine code rather than through validated CCAM as the native compiler RFC requires; the deviation and the route to close it are in docs/assurance/NATIVE-BACKEND-ASSURANCE.md.",
         "Evidence is differential testing against the C backend (conformance programs, run-time checks, the compiler itself and its native fixpoint), not a proof of semantic correspondence. Within the CCAM scalar subset it is also tested against the CCAM evaluator on random programs (tests/native/ccam_fuzz.py).",
-        "The precise collector (lib/native/rt.cap) is evidenced by differential stress testing (collection at every allocation) and bounded-heap runs, not by a proof of root completeness or of its allocator and sweep invariants; its frame and safepoint maps are emitted by the same backend it trusts.",
+        "The precise collector (lib/native/rt.cap) is evidenced by differential stress testing (collection at every allocation, with freed blocks quarantined by CAPSTAN_GC_VERIFY so that a missed root is reported) and bounded-heap runs, not by a proof of root completeness or of its allocator and sweep invariants; its frame and safepoint maps are emitted by the same backend it trusts.",
         "The machine-code routines emitted by compiler/native.cap are part of the trusted computing base and have had no independent review. tools/native_check.cap independently validates each executable's image (segment permissions, layout, entry) and collector metadata tables, but not that the recorded roots are complete.",
         "x86-64 Linux only; no macOS or Windows target.",
         "The cryptographic builtins reuse lib/crypto.cap under an rt_c_ prefix; equality with lib/crypto.cap is tested, not structurally enforced. Constant-time comparison is by construction in the source, not verified at the machine-code level."

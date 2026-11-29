@@ -193,6 +193,9 @@ int rt_parse_heap_limit(string text) {
 // cap_gc_init: validate the collector's settings and choose the heap limit. Called once,
 // before main, on a small start-up heap.
 int rt_heap_limit() {
+    if (let verify = rt_env("CAPSTAN_GC_VERIFY")) {
+        if (verify.len() >= 0) { rt_set_word(RT_D_VERIFY, 1); }
+    }
     if (let stress = rt_env("CAPSTAN_GC_STRESS")) {
         // strtol: digits only, no overflow. Collection itself is the next milestone (N2).
         bool bad = stress.len() == 0 || stress.at(0) < '0' || stress.at(0) > '9';
@@ -240,7 +243,8 @@ void rt_exit(int code) {
 }
 
 // CAPSTAN_GC_STRESS, already validated by rt_heap_limit: collect every N allocations.
-// Also notes whether CAPSTAN_GC_STATS asks for statistics at exit.
+// Also notes whether CAPSTAN_GC_STATS asks for statistics at exit, and whether
+// CAPSTAN_GC_VERIFY asks for freed blocks to be quarantined (rt_sweep).
 int rt_gc_stress() {
     if (let stats = rt_env("CAPSTAN_GC_STATS")) {
         if (stats.len() >= 0) { rt_set_word(RT_D_STATS, 1); }
@@ -297,6 +301,11 @@ const int RT_D_COLLECTIONS = 4848;
 const int RT_D_ALLOCATED = 4856;
 const int RT_D_PEAK = 4864;
 const int RT_D_STATS = 4872;
+const int RT_D_VERIFY = 4880;
+// CAPSTAN_GC_VERIFY: the header of a block the collector freed, which is never reused,
+// and the pattern its payload is filled with.
+const int RT_QUARANTINED = 2;
+const int RT_POISON = -6510615555426900571;
 const int RT_SMALL_BLOCK = 512;
 const int RT_MIN_BLOCK = 24;
 const int RT_MIN_TRIGGER = 4194304;
@@ -464,8 +473,17 @@ void rt_mark_word(int v, int stack) {
     int base = rt_word(RT_D_HEAP_BASE);
     if (v < base + 16 || v >= rt_word(RT_D_HEAP) || (v - base) % 8 != 0) { return; }
     int block = v - 16;
-    if (!rt_is_start(block)) { return; }
+    if (!rt_is_start(block)) {
+        // Every reference is to the payload of a block; anything else in the heap is a
+        // stale or corrupted reference.
+        if (rt_word(RT_D_VERIFY) != 0) { rt_panic("collector found a reference into the middle of a block (CAPSTAN_GC_VERIFY)", "CWE-416", 0); }
+        return;
+    }
     int hdr = rt_peek(block);
+    if (hdr == RT_QUARANTINED) {
+        // A block an earlier collection freed is reachable: a root was missed then.
+        rt_panic("collector freed a reachable object (CAPSTAN_GC_VERIFY)", "CWE-416", 0);
+    }
     if ((hdr & 1) == 1) { return; }
     rt_poke(block, hdr | 1);
     int n = rt_peek(stack);
@@ -548,6 +566,10 @@ void rt_sweep() {
     int live = 0;
     int run = 0;
     int p = base;
+    if (rt_word(RT_D_VERIFY) != 0) {
+        rt_sweep_quarantine();
+        return;
+    }
     while (p < end) {
         int hdr = rt_peek(p);
         int size = rt_peek(p + 8);
@@ -572,6 +594,38 @@ void rt_sweep() {
     rt_set_word(RT_D_LIVE, live);
     // The next collection after max(4 MiB, live bytes) more allocation: the heap stays
     // within about twice the live data.
+    int room = live;
+    if (room < RT_MIN_TRIGGER) { room = RT_MIN_TRIGGER; }
+    rt_set_word(RT_D_TRIGGER, rt_word(RT_D_ALLOCATED) + room);
+}
+
+// CAPSTAN_GC_VERIFY: an independent check of root completeness, for testing. Dead
+// blocks are not freed but quarantined: their header says so, their payload is filled
+// with a pattern, and they are never reused. If a later collection reaches one through
+// a precise root, an earlier one missed a reference to it (rt_mark_word stops the
+// program); a program that reads one sees the pattern, which differential tests catch.
+// The heap only grows, so this is for tests, not production.
+void rt_sweep_quarantine() {
+    int base = rt_word(RT_D_HEAP_BASE);
+    int end = rt_word(RT_D_HEAP);
+    int free = rt_word(RT_D_FREE_DESC);
+    int live = 0;
+    int p = base;
+    while (p < end) {
+        int hdr = rt_peek(p);
+        int size = rt_peek(p + 8);
+        if (hdr != free && hdr != RT_QUARANTINED) {
+            if ((hdr & 1) == 1) {
+                rt_poke(p, hdr - 1);
+                live += size;
+            } else {
+                rt_poke(p, RT_QUARANTINED);
+                for (int w = p + 16; w < p + size; w += 8) { rt_poke(w, RT_POISON); }
+            }
+        }
+        p += size;
+    }
+    rt_set_word(RT_D_LIVE, live);
     int room = live;
     if (room < RT_MIN_TRIGGER) { room = RT_MIN_TRIGGER; }
     rt_set_word(RT_D_TRIGGER, rt_word(RT_D_ALLOCATED) + room);
