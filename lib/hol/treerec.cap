@@ -1,0 +1,241 @@
+// Primitive recursion on binary trees, as listrec.cap does for lists:
+//     |- !lf nf. ?fn. (!a. fn (LEAF a) = lf a)
+//                  /\ (!c t1 t2. fn (NODE c t1 t2) = nf (fn t1) (fn t2) c t1 t2)
+// by the least relation TREEREC_REL lf nf, which tree induction shows to relate each
+// tree to exactly one value. Untrusted, like the other libraries.
+
+import "tree.cap";
+
+struct TreeRec {
+    TreeTheory tt;
+    HolContext ctx;
+    Thm? rel_def;
+    Thm? recursion;
+}
+
+TreeRec tree_rec() {
+    TreeTheory tt = tree_theory();
+    HolContext ctx = ctx_with_vars(tt.ctx);
+    HolType lab = hol_ty_var("L");
+    HolType res = hol_ty_var("B");
+    HolType tty = hol_type_of(atm(tt.ctx, "tr"));
+    HolType bool_t = hol_ty_bool();
+    tdeclare(ctx, "a c d", lab);
+    tdeclare(ctx, "t1 t2 s1 s2 tr", tty);
+    tdeclare(ctx, "y z y1 y2 z1 z2 x1 x2", res);
+    tdeclare(ctx, "lf", hol_ty_fun(lab, res));
+    tdeclare(ctx, "nf", hol_ty_fun(res, hol_ty_fun(res, hol_ty_fun(lab, hol_ty_fun(tty, hol_ty_fun(tty, res))))));
+    tdeclare(ctx, "Q", hol_ty_fun(tty, hol_ty_fun(res, bool_t)));
+    TreeRec tr = new TreeRec{tt: tt, ctx: ctx, rel_def: none, recursion: none};
+    string hyp_s = "(!a. Q (LEAF a) (lf a)) /\\ (!c t1 t2 y1 y2. Q t1 y1 /\\ Q t2 y2 ==> Q (NODE c t1 t2) (nf y1 y2 c t1 t2))";
+    tr.rel_def = hol_new_definition("TREEREC_REL", atm(ctx, "\\lf nf tr y. !Q. " + hyp_s + " ==> Q tr y"));
+    ctx_add_const(ctx, "TREEREC_REL", defined(tr.rel_def));
+    Thm? rdef = tr.rel_def;
+    HolTerm a = atm(ctx, "a");
+    HolTerm c = atm(ctx, "c");
+    HolTerm d = atm(ctx, "d");
+    HolTerm t1 = atm(ctx, "t1");
+    HolTerm t2 = atm(ctx, "t2");
+    HolTerm y = atm(ctx, "y");
+    HolTerm y1 = atm(ctx, "y1");
+    HolTerm y2 = atm(ctx, "y2");
+    HolTerm qa = atm(ctx, "Q");
+    HolTerm hq = atm(ctx, hyp_s);
+    // R (LEAF a) (lf a)
+    Thm? r_leaf = gen(a, fold_thm(rdef, atm(ctx, "TREEREC_REL lf nf (LEAF a) (lf a)"), gen(qa, disch(hq, spec(a, conjunct1(hol_assume(hq)))))));
+    // R t1 y1 /\ R t2 y2 ==> R (NODE c t1 t2) (nf y1 y2 c t1 t2)
+    HolTerm rr = atm(ctx, "TREEREC_REL lf nf t1 y1 /\\ TREEREC_REL lf nf t2 y2");
+    Thm? q1 = mp(spec(qa, unfold_thm(rdef, conjunct1(hol_assume(rr)))), hol_assume(hq));
+    Thm? q2 = mp(spec(qa, unfold_thm(rdef, conjunct2(hol_assume(rr)))), hol_assume(hq));
+    Thm? qn = mp(spec(y2, spec(y1, spec(t2, spec(t1, spec(c, conjunct2(hol_assume(hq))))))), conj(q1, q2));
+    Thm? rn_body = fold_thm(rdef, atm(ctx, "TREEREC_REL lf nf (NODE c t1 t2) (nf y1 y2 c t1 t2)"), gen(qa, disch(hq, qn)));
+    Thm? r_node = gen_all(vars_of(ctx, "c t1 t2 y1 y2"), disch(rr, rn_body));
+    // NODE is never LEAF
+    Thm? node_leaf = not_intro(disch(atm(ctx, "NODE c t1 t2 = LEAF a"), mp(not_elim(spec(t2, spec(t1, spec(c, spec(a, tt.leaf_not_node))))), sym(hol_assume(atm(ctx, "NODE c t1 t2 = LEAF a"))))));
+    // INV_LEAF: R (LEAF a) y ==> y = lf a
+    HolTerm rl = atm(ctx, "TREEREC_REL lf nf (LEAF a) y");
+    HolTerm ql = atm(ctx, "\\tr y. !a. tr = LEAF a ==> y = lf a");
+    Thm? at_ql = rewrite_rule(new List<Thm>(), spec(ql, unfold_thm(rdef, hol_assume(rl))));
+    HolTerm ld = atm(ctx, "LEAF d = LEAF a");
+    Thm? da = eq_mp(spec(a, spec(d, tt.leaf_inj)), hol_assume(ld));
+    Thm? bl = gen(d, gen(a, disch(ld, ap_term(atm(ctx, "lf"), da))));
+    HolTerm ihl = atm(ctx, "(!a. t1 = LEAF a ==> y1 = lf a) /\\ (!a. t2 = LEAF a ==> y2 = lf a)");
+    HolTerm nl = atm(ctx, "NODE c t1 t2 = LEAF a");
+    Thm? vac = contr(atm(ctx, "nf y1 y2 c t1 t2 = lf a"), mp(not_elim(node_leaf), hol_assume(nl)));
+    Thm? sl = gen_all(vars_of(ctx, "c t1 t2 y1 y2"), disch(ihl, gen(a, disch(nl, vac))));
+    Thm? lfa = mp(spec(a, mp(at_ql, conj(bl, sl))), hol_refl(atm(ctx, "LEAF a")));
+    Thm? inv_leaf = gen(a, gen(y, disch(rl, lfa)));
+    Thm? inv_node = tree_rec_inv_node(tr, r_leaf, r_node, node_leaf);
+    Thm? uniq = tree_rec_uniq(tr, inv_leaf, inv_node);
+    // EXIST: !tr. ?y. R tr y
+    HolTerm pe = atm(ctx, "\\tr. ?y. TREEREC_REL lf nf tr y");
+    Thm? ind_e = rewrite_rule(new List<Thm>(), spec(pe, tt.induction));
+    Thm? e_leaf = gen(a, exists_intro(atm(ctx, "?y. TREEREC_REL lf nf (LEAF a) y"), atm(ctx, "lf a"), spec(a, r_leaf)));
+    HolTerm ie = atm(ctx, "(?y. TREEREC_REL lf nf t1 y) /\\ (?y. TREEREC_REL lf nf t2 y)");
+    HolTerm e1 = atm(ctx, "?y. TREEREC_REL lf nf t1 y");
+    HolTerm e2 = atm(ctx, "?y. TREEREC_REL lf nf t2 y");
+    HolTerm r1 = atm(ctx, "TREEREC_REL lf nf t1 y1");
+    HolTerm r2 = atm(ctx, "TREEREC_REL lf nf t2 y2");
+    Thm? mk = exists_intro(atm(ctx, "?y. TREEREC_REL lf nf (NODE c t1 t2) y"), atm(ctx, "nf y1 y2 c t1 t2"), mp(spec_all_list(r_node, vars_of(ctx, "c t1 t2 y1 y2")), conj(hol_assume(r1), hol_assume(r2))));
+    Thm? e_n = choose(y1, conjunct1(hol_assume(ie)), choose(y2, conjunct2(hol_assume(ie)), mk));
+    Thm? e_node = gen(c, gen(t1, gen(t2, disch(ie, e_n))));
+    Thm? exist = mp(ind_e, conj(e_leaf, e_node));
+    // fn tr = @y. R tr y
+    HolTerm la = atm(ctx, "LEAF a");
+    HolTerm nd = atm(ctx, "NODE c t1 t2");
+    Thm? sl0 = select_rule_ex(spec(la, exist));
+    Thm? s1 = select_rule_ex(spec(t1, exist));
+    Thm? s2 = select_rule_ex(spec(t2, exist));
+    Thm? sn = select_rule_ex(spec(nd, exist));
+    HolTerm sel_l = atm(ctx, "@y. TREEREC_REL lf nf (LEAF a) y");
+    HolTerm sel_1 = atm(ctx, "@y. TREEREC_REL lf nf t1 y");
+    HolTerm sel_2 = atm(ctx, "@y. TREEREC_REL lf nf t2 y");
+    HolTerm sel_n = atm(ctx, "@y. TREEREC_REL lf nf (NODE c t1 t2) y");
+    Thm? fl = mp(spec(atm(ctx, "lf a"), spec(sel_l, spec(la, uniq))), conj(sl0, spec(a, r_leaf)));
+    List<HolTerm> args = new List<HolTerm>();
+    args.push(c);
+    args.push(t1);
+    args.push(t2);
+    args.push(sel_1);
+    args.push(sel_2);
+    Thm? r_step = mp(spec_all_list(r_node, args), conj(s1, s2));
+    Thm? fnode = mp(spec(atm(ctx, "nf (@y. TREEREC_REL lf nf t1 y) (@y. TREEREC_REL lf nf t2 y) c t1 t2"), spec(sel_n, spec(nd, uniq))), conj(sn, r_step));
+    HolTerm goal = atm(ctx, "?fn. (!a. fn (LEAF a) = lf a) /\\ (!c t1 t2. fn (NODE c t1 t2) = nf (fn t1) (fn t2) c t1 t2)");
+    HolTerm witness = atm(ctx, "\\tr. @y. TREEREC_REL lf nf tr y");
+    Thm? body = conj(gen(a, fl), gen(c, gen(t1, gen(t2, fnode))));
+    if (let lam = hol_rand(goal)) {
+        if (let target = open_with(lam, witness)) {
+            Thm? folded = eq_mp(sym(beta_norm(target)), body);
+            tr.recursion = gen(atm(ctx, "lf"), gen(atm(ctx, "nf"), exists_intro(goal, witness, folded)));
+        }
+    }
+    return tr;
+}
+
+Thm? spec_all_list(Thm? th, List<HolTerm> args) {
+    Thm? cur = th;
+    for (int i = 0; i < args.len(); i += 1) { cur = spec(args[i], cur); }
+    return cur;
+}
+
+// INV_NODE: R (NODE c t1 t2) y ==> ?y1 y2. y = nf y1 y2 c t1 t2 /\ R t1 y1 /\ R t2 y2
+Thm? tree_rec_inv_node(TreeRec tr, Thm? r_leaf, Thm? r_node, Thm? node_leaf) {
+    HolContext ctx = tr.ctx;
+    TreeTheory tt = tr.tt;
+    Thm? rdef = tr.rel_def;
+    HolTerm a = atm(ctx, "a");
+    HolTerm c = atm(ctx, "c");
+    HolTerm d = atm(ctx, "d");
+    HolTerm t1 = atm(ctx, "t1");
+    HolTerm t2 = atm(ctx, "t2");
+    HolTerm s1 = atm(ctx, "s1");
+    HolTerm s2 = atm(ctx, "s2");
+    HolTerm y = atm(ctx, "y");
+    HolTerm y1 = atm(ctx, "y1");
+    HolTerm y2 = atm(ctx, "y2");
+    HolTerm z1 = atm(ctx, "z1");
+    HolTerm z2 = atm(ctx, "z2");
+    string shape = shape_of("tr", "y");
+    HolTerm q1 = atm(ctx, "\\tr y. TREEREC_REL lf nf tr y /\\ " + shape);
+    HolTerm rn = atm(ctx, "TREEREC_REL lf nf (NODE c t1 t2) y");
+    Thm? at_q = rewrite_rule(new List<Thm>(), spec(q1, unfold_thm(rdef, hol_assume(rn))));
+    // leaf case of Q1
+    HolTerm right_l = atm(ctx, "?d s1 s2 z1 z2. LEAF a = NODE d s1 s2 /\\ lf a = nf z1 z2 d s1 s2 /\\ TREEREC_REL lf nf s1 z1 /\\ TREEREC_REL lf nf s2 z2");
+    HolTerm left_l = atm(ctx, "?a'. LEAF a = LEAF a' /\\ lf a = lf a'");
+    Thm? wl = exists_intro(left_l, a, conj(hol_refl(atm(ctx, "LEAF a")), hol_refl(atm(ctx, "lf a"))));
+    Thm? ql = gen(a, conj(spec(a, r_leaf), disj1(wl, right_l)));
+    // node case of Q1
+    HolTerm ih = atm(ctx, "(TREEREC_REL lf nf t1 y1 /\\ " + shape_of("t1", "y1") + ") /\\ (TREEREC_REL lf nf t2 y2 /\\ " + shape_of("t2", "y2") + ")");
+    Thm? r12 = conj(conjunct1(conjunct1(hol_assume(ih))), conjunct1(conjunct2(hol_assume(ih))));
+    Thm? rnode = mp(spec_all_list(r_node, vars_of(ctx, "c t1 t2 y1 y2")), r12);
+    HolTerm left_n = atm(ctx, "?a. NODE c t1 t2 = LEAF a /\\ nf y1 y2 c t1 t2 = lf a");
+    HolTerm ex5 = atm(ctx, "?d s1 s2 z1 z2. NODE c t1 t2 = NODE d s1 s2 /\\ nf y1 y2 c t1 t2 = nf z1 z2 d s1 s2 /\\ TREEREC_REL lf nf s1 z1 /\\ TREEREC_REL lf nf s2 z2");
+    Thm? inner = conj(hol_refl(atm(ctx, "NODE c t1 t2")), conj(hol_refl(atm(ctx, "nf y1 y2 c t1 t2")), r12));
+    Thm? wn = exists_chain(ctx, ex5, vars_of(ctx, "c t1 t2 y1 y2"), inner);
+    Thm? qn = gen_all(vars_of(ctx, "c t1 t2 y1 y2"), disch(ih, conj(rnode, disj2(left_n, wn))));
+    Thm? got = conjunct2(mp(at_q, conj(ql, qn)));
+    // from the shape at NODE c t1 t2
+    HolTerm goal = atm(ctx, "?y1 y2. y = nf y1 y2 c t1 t2 /\\ TREEREC_REL lf nf t1 y1 /\\ TREEREC_REL lf nf t2 y2");
+    HolTerm c1 = atm(ctx, "?a. NODE c t1 t2 = LEAF a /\\ y = lf a");
+    HolTerm c1b = atm(ctx, "NODE c t1 t2 = LEAF a /\\ y = lf a");
+    Thm? imp1 = choose(a, hol_assume(c1), contr(goal, mp(not_elim(node_leaf), conjunct1(hol_assume(c1b)))));
+    HolTerm c2b = atm(ctx, "NODE c t1 t2 = NODE d s1 s2 /\\ y = nf z1 z2 d s1 s2 /\\ TREEREC_REL lf nf s1 z1 /\\ TREEREC_REL lf nf s2 z2");
+    Thm? eqs = eq_mp(spec_all_list(tt.node_inj, vars_of(ctx, "c t1 t2 d s1 s2")), conjunct1(hol_assume(c2b)));
+    List<Thm> sub = thms(sym(conjunct1(eqs)), sym(conjunct1(conjunct2(eqs))), sym(conjunct2(conjunct2(eqs))), none);
+    Thm? rest = rewrite_rule(sub, conjunct2(hol_assume(c2b)));
+    Thm? res = exists_chain(ctx, goal, vars_of(ctx, "z1 z2"), rest);
+    Thm? imp2 = choose_chain(ctx, "?d s1 s2 z1 z2. NODE c t1 t2 = NODE d s1 s2 /\\ y = nf z1 z2 d s1 s2 /\\ TREEREC_REL lf nf s1 z1 /\\ TREEREC_REL lf nf s2 z2", vars_of(ctx, "d s1 s2 z1 z2"), res);
+    return gen(c, gen(t1, gen(t2, gen(y, disch(rn, disj_cases(got, imp1, imp2))))));
+}
+
+string shape_of(string t, string y) {
+    return "((?a. " + t + " = LEAF a /\\ " + y + " = lf a) \\/ (?d s1 s2 z1 z2. " + t + " = NODE d s1 s2 /\\ " + y + " = nf z1 z2 d s1 s2 /\\ TREEREC_REL lf nf s1 z1 /\\ TREEREC_REL lf nf s2 z2))";
+}
+
+// |- ?v1 ... vn. body, from |- body[t1, ..., tn], peeling the quantifiers of ex in order.
+Thm? exists_chain(HolContext ctx, HolTerm ex, List<HolTerm> wits, Thm? th) {
+    List<HolTerm> stages = new List<HolTerm>();
+    HolTerm cur = ex;
+    stages.push(cur);
+    for (int i = 0; i < wits.len() - 1; i += 1) {
+        if (let lam = hol_rand(cur)) {
+            if (let opened = open_with(lam, wits[i])) {
+                cur = opened;
+                stages.push(cur);
+            }
+        }
+    }
+    Thm? out = th;
+    for (int k = stages.len() - 1; k >= 0; k -= 1) { out = exists_intro(stages[k], wits[k], out); }
+    return out;
+}
+
+// From hyp ?v1 ... vn. body (with the named variables free in th's hypothesis body), discharge.
+Thm? choose_chain(HolContext ctx, string ex_s, List<HolTerm> vars, Thm? th) {
+    HolTerm ex = atm(ctx, ex_s);
+    List<HolTerm> stages = new List<HolTerm>();
+    HolTerm cur = ex;
+    stages.push(cur);
+    for (int i = 0; i < vars.len() - 1; i += 1) {
+        if (let lam = hol_rand(cur)) {
+            if (let opened = open_with(lam, vars[i])) {
+                cur = opened;
+                stages.push(cur);
+            }
+        }
+    }
+    Thm? out = th;
+    for (int k = stages.len() - 1; k >= 0; k -= 1) { out = choose(vars[k], hol_assume(stages[k]), out); }
+    return out;
+}
+
+// UNIQ: !tr y1 y2. R tr y1 /\ R tr y2 ==> y1 = y2, by tree induction
+Thm? tree_rec_uniq(TreeRec tr, Thm? inv_leaf, Thm? inv_node) {
+    HolContext ctx = tr.ctx;
+    HolTerm a = atm(ctx, "a");
+    HolTerm c = atm(ctx, "c");
+    HolTerm t1 = atm(ctx, "t1");
+    HolTerm t2 = atm(ctx, "t2");
+    HolTerm x1 = atm(ctx, "x1");
+    HolTerm x2 = atm(ctx, "x2");
+    HolTerm pu = atm(ctx, "\\tr. !x1 x2. TREEREC_REL lf nf tr x1 /\\ TREEREC_REL lf nf tr x2 ==> x1 = x2");
+    Thm? ind = rewrite_rule(new List<Thm>(), spec(pu, tr.tt.induction));
+    HolTerm bl = atm(ctx, "TREEREC_REL lf nf (LEAF a) x1 /\\ TREEREC_REL lf nf (LEAF a) x2");
+    Thm? l1 = mp(spec(x1, spec(a, inv_leaf)), conjunct1(hol_assume(bl)));
+    Thm? l2 = mp(spec(x2, spec(a, inv_leaf)), conjunct2(hol_assume(bl)));
+    Thm? base = gen(a, gen(x1, gen(x2, disch(bl, trans(l1, sym(l2))))));
+    HolTerm ih = atm(ctx, "(!x1 x2. TREEREC_REL lf nf t1 x1 /\\ TREEREC_REL lf nf t1 x2 ==> x1 = x2) /\\ (!x1 x2. TREEREC_REL lf nf t2 x1 /\\ TREEREC_REL lf nf t2 x2 ==> x1 = x2)");
+    HolTerm bn = atm(ctx, "TREEREC_REL lf nf (NODE c t1 t2) x1 /\\ TREEREC_REL lf nf (NODE c t1 t2) x2");
+    Thm? ex1 = mp(spec(x1, spec(t2, spec(t1, spec(c, inv_node)))), conjunct1(hol_assume(bn)));
+    Thm? ex2 = mp(spec(x2, spec(t2, spec(t1, spec(c, inv_node)))), conjunct2(hol_assume(bn)));
+    HolTerm h1 = atm(ctx, "x1 = nf y1 y2 c t1 t2 /\\ TREEREC_REL lf nf t1 y1 /\\ TREEREC_REL lf nf t2 y2");
+    HolTerm h2 = atm(ctx, "x2 = nf z1 z2 c t1 t2 /\\ TREEREC_REL lf nf t1 z1 /\\ TREEREC_REL lf nf t2 z2");
+    Thm? e1 = mp(spec(atm(ctx, "z1"), spec(atm(ctx, "y1"), conjunct1(hol_assume(ih)))), conj(conjunct1(conjunct2(hol_assume(h1))), conjunct1(conjunct2(hol_assume(h2)))));
+    Thm? e2 = mp(spec(atm(ctx, "z2"), spec(atm(ctx, "y2"), conjunct2(hol_assume(ih)))), conj(conjunct2(conjunct2(hol_assume(h1))), conjunct2(conjunct2(hol_assume(h2)))));
+    Thm? fe = ap_thm(ap_thm(ap_thm(mk_comb_th(ap_term(atm(ctx, "nf"), e1), e2), c), t1), t2);
+    Thm? xe = trans(conjunct1(hol_assume(h1)), trans(fe, sym(conjunct1(hol_assume(h2)))));
+    Thm? xe2 = choose_chain(ctx, "?y1 y2. x1 = nf y1 y2 c t1 t2 /\\ TREEREC_REL lf nf t1 y1 /\\ TREEREC_REL lf nf t2 y2", vars_of(ctx, "y1 y2"), choose_chain(ctx, "?z1 z2. x2 = nf z1 z2 c t1 t2 /\\ TREEREC_REL lf nf t1 z1 /\\ TREEREC_REL lf nf t2 z2", vars_of(ctx, "z1 z2"), xe));
+    Thm? xe3 = mp(disch(atm(ctx, "?y1 y2. x1 = nf y1 y2 c t1 t2 /\\ TREEREC_REL lf nf t1 y1 /\\ TREEREC_REL lf nf t2 y2"), mp(disch(atm(ctx, "?z1 z2. x2 = nf z1 z2 c t1 t2 /\\ TREEREC_REL lf nf t1 z1 /\\ TREEREC_REL lf nf t2 z2"), xe2), ex2)), ex1);
+    Thm? step = gen(c, gen(t1, gen(t2, disch(ih, gen(x1, gen(x2, disch(bn, xe3)))))));
+    return mp(ind, conj(base, step));
+}

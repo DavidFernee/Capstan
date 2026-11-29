@@ -5,8 +5,30 @@ string show(Thm? th) {
     return "none";
 }
 
-test "dbg" {
+int hyps(Thm? th) {
+    if (let t = th) { return hol_hyp_count(t); }
+    return -1;
+}
+
+test "the depth predicate" {
     TreeTheory tt = tree_theory();
-    print("list_cases " + show(tt.list_cases) + "\nex_false_p " + show(tt.ex_false_p) + "\ntree_n " + show(tt.tree_n) + "\ntn_0 " + show(tt.tn_0) + "\nleaf_valid " + show(tt.leaf_valid) + "\nrep_leaf " + show(tt.rep_leaf) + "\nnode_valid " + show(tt.node_valid) + "\nroot_label " + show(tt.root_label) + "\nleaf_not_node " + show(tt.leaf_not_node) + "\nleaf_inj " + show(tt.leaf_inj) + "\ninduction " + show(tt.induction) + "\n");
-    assert(true);
+    assert(show(tt.tn_0) == " |- (! (\\f. (((TREE_N 0) f) = F)))");
+    assert(show(tt.tn_mono) == " |- (! (\\n. (! (\\f. ((==> ((TREE_N n) f)) ((TREE_N (SUC n)) f))))))");
+    assert(hyps(tt.tn_add) == 0);
+    assert(show(tt.list_cases) == " |- (! (\\l. ((\\/ (l = NIL)) (? (\\u. (? (\\q. (l = ((CONS u) q)))))))))");
+}
+
+test "LEAF and NODE" {
+    TreeTheory tt = tree_theory();
+    assert(show(tt.rep_leaf) == " |- (! (\\a. ((REP_tree (LEAF a)) = (\\p. (\\x. ((/\\ (p = NIL)) (x = a)))))))");
+    assert(hyps(tt.rep_node) == 0);
+    assert(show(tt.root_label) == " |- (! (\\tr. (? (\\r. (((REP_tree tr) NIL) = (\\x. (x = r)))))))");
+    assert(show(tt.leaf_not_node) == " |- (! (\\a. (! (\\c. (! (\\t1. (! (\\t2. (~ ((LEAF a) = (((NODE c) t1) t2)))))))))))");
+    assert(show(tt.leaf_inj) == " |- (! (\\a1. (! (\\a2. (((LEAF a1) = (LEAF a2)) = (a1 = a2))))))");
+    assert(show(tt.node_inj) == " |- (! (\\c1. (! (\\s1. (! (\\s2. (! (\\c2. (! (\\t1. (! (\\t2. (((((NODE c1) s1) s2) = (((NODE c2) t1) t2)) = ((/\\ (c1 = c2)) ((/\\ (s1 = t1)) (s2 = t2))))))))))))))))");
+}
+
+test "tree induction" {
+    TreeTheory tt = tree_theory();
+    assert(show(tt.induction) == " |- (! (\\P. ((==> ((/\\ (! (\\a. (P (LEAF a))))) (! (\\c. (! (\\t1. (! (\\t2. ((==> ((/\\ (P t1)) (P t2))) (P (((NODE c) t1) t2))))))))))) (! (\\tr. (P tr))))))");
 }
