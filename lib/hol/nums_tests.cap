@@ -1,0 +1,37 @@
+import "nums.cap";
+
+string show(Thm? th) {
+    if (let t = th) { return hol_thm_string(t); }
+    return "none";
+}
+
+int hyps(Thm? th) {
+    if (let t = th) { return hol_hyp_count(t); }
+    return -1;
+}
+
+test "the infinity axiom gives an injective function missing an element" {
+    Thm? th = ind_suc_0_exists(logic_context());
+    assert(hyps(th) == 0);
+    assert(show(th) == " |- (? (\\f. (? (\\z. ((/\\ (! (\\x1. (! (\\x2. (((f x1) = (f x2)) = (x1 = x2))))))) (! (\\x. (~ ((f x) = z)))))))))");
+}
+
+test "IND_SUC is injective and misses IND_0" {
+    NumTheory nt = num_theory();
+    assert(show(nt.ind_suc_inj) == " |- (! (\\x1. (! (\\x2. (((IND_SUC x1) = (IND_SUC x2)) = (x1 = x2))))))");
+    assert(show(nt.ind_suc_0) == " |- (! (\\x. (~ ((IND_SUC x) = IND_0))))");
+}
+
+test "the Peano properties of the natural numbers" {
+    NumTheory nt = num_theory();
+    assert(show(nt.not_suc) == " |- (! (\\n. (~ ((SUC n) = 0))))");
+    assert(show(nt.suc_inj) == " |- (! (\\m. (! (\\n. ((==> ((SUC m) = (SUC n))) (m = n))))))");
+    assert(show(nt.induction) == " |- (! (\\P. ((==> ((/\\ (P 0)) (! (\\n. ((==> (P n)) (P (SUC n))))))) (! (\\n. (P n))))))");
+    assert(hyps(nt.not_suc) == 0 && hyps(nt.suc_inj) == 0 && hyps(nt.induction) == 0);
+}
+
+test "primitive recursion" {
+    NumTheory nt = num_theory();
+    assert(hyps(nt.recursion) == 0);
+    assert(show(nt.recursion) == " |- (! (\\e. (! (\\f. (? (\\fn. ((/\\ ((fn 0) = e)) (! (\\n. ((fn (SUC n)) = ((f (fn n)) n)))))))))))");
+}
