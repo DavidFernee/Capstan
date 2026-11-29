@@ -1,0 +1,46 @@
+import "order.cap";
+
+string show(Thm? th) {
+    if (let t = th) { return hol_thm_string(t); }
+    return "none";
+}
+
+int hyps(Thm? th) {
+    if (let t = th) { return hol_hyp_count(t); }
+    return -1;
+}
+
+test "boolean simplifications are proved, not assumed" {
+    OrderTheory ot = order_theory();
+    assert(ot.simps.len() == 17);
+}
+
+test "successor facts as equations" {
+    OrderTheory ot = order_theory();
+    assert(show(ot.suc_inj_eq) == " |- (! (\\m. (! (\\n. (((SUC m) = (SUC n)) = (m = n))))))");
+    assert(show(ot.suc_not_0) == " |- (! (\\n. (((SUC n) = 0) = F)))");
+    assert(show(ot.zero_not_suc) == " |- (! (\\n. ((0 = (SUC n)) = F)))");
+}
+
+test "order: clauses and laws" {
+    OrderTheory ot = order_theory();
+    assert(show(ot.le_0_clause) == " |- (! (\\m. (((<= m) 0) = (m = 0))))");
+    assert(show(ot.le_suc_clause) == " |- (! (\\m. (! (\\n. (((<= m) (SUC n)) = ((\\/ (m = (SUC n))) ((<= m) n)))))))");
+    assert(show(ot.le_0) == " |- (! (\\n. ((<= 0) n)))");
+    assert(show(ot.le_refl) == " |- (! (\\n. ((<= n) n)))");
+    assert(show(ot.le_suc_suc) == " |- (! (\\n. (! (\\m. (((<= (SUC m)) (SUC n)) = ((<= m) n))))))");
+    assert(show(ot.lt_refl) == " |- (! (\\n. (((< n) n) = F)))");
+}
+
+test "predecessor and subtraction" {
+    OrderTheory ot = order_theory();
+    assert(show(ot.pre_0) == " |- ((PRE 0) = 0)");
+    assert(show(ot.pre_suc) == " |- (! (\\n. ((PRE (SUC n)) = n)))");
+    assert(show(ot.sub_0) == " |- (! (\\m. (((- m) 0) = m)))");
+    assert(show(ot.sub_suc) == " |- (! (\\m. (! (\\n. (((- m) (SUC n)) = (PRE ((- m) n)))))))");
+    assert(show(ot.zero_sub) == " |- (! (\\n. (((- 0) n) = 0)))");
+    assert(show(ot.suc_sub_suc) == " |- (! (\\n. (! (\\m. (((- (SUC m)) (SUC n)) = ((- m) n))))))");
+    assert(show(ot.sub_refl) == " |- (! (\\n. (((- n) n) = 0)))");
+    assert(show(ot.add_sub) == " |- (! (\\n. (! (\\m. (((- ((+ m) n)) n) = m)))))");
+    assert(hyps(ot.add_sub) == 0);
+}

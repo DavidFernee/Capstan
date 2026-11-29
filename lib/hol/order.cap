@@ -1,0 +1,152 @@
+// Order, predecessor and subtraction on the natural numbers for the Capstan HOL kernel.
+//
+// As in HOL Light's arith.ml, <= and - are defined by primitive recursion, so their
+// clauses rewrite, and their laws are proved by induction with rewriting. Boolean
+// simplifications (T \/ p = T and the like) are proved by the tautology checker, not
+// assumed. Untrusted, like the other libraries.
+
+import "arith.cap";
+
+struct OrderTheory {
+    ArithTheory at;
+    HolContext ctx;
+    List<Thm> simps;
+    Thm? suc_inj_eq;
+    Thm? suc_not_0;
+    Thm? zero_not_suc;
+    Thm? le_0_clause;
+    Thm? le_suc_clause;
+    Thm? le_0;
+    Thm? le_refl;
+    Thm? le_suc_suc;
+    Thm? lt_def;
+    Thm? lt_refl;
+    Thm? pre_0;
+    Thm? pre_suc;
+    Thm? sub_0;
+    Thm? sub_suc;
+    Thm? zero_sub;
+    Thm? suc_sub_suc;
+    Thm? sub_refl;
+    Thm? add_sub;
+}
+
+// |- p = F, from |- ~p
+Thm? eqf_intro(Thm? th) {
+    if (let c = concl_of(th)) {
+        if (let p = hol_rand(c)) {
+            if (let f = false_tm()) {
+                Thm? from_f = contr(p, hol_assume(f));
+                Thm? to_f = mp(not_elim(th), hol_assume(p));
+                return deduct_antisym(from_f, to_f);
+            }
+        }
+    }
+    return none;
+}
+
+// Boolean identities, each proved by the tautology checker. They use the variable b,
+// which callers' contexts declare as bool.
+List<Thm> bool_simps(HolContext ctx) {
+    List<Thm> out = new List<Thm>();
+    List<string> forms = new List<string>();
+    forms.push("(T \\/ b) = T");
+    forms.push("(b \\/ T) = T");
+    forms.push("(F \\/ b) = b");
+    forms.push("(b \\/ F) = b");
+    forms.push("(T /\\ b) = b");
+    forms.push("(b /\\ T) = b");
+    forms.push("(F /\\ b) = F");
+    forms.push("(b /\\ F) = F");
+    forms.push("(T ==> b) = b");
+    forms.push("(F ==> b) = T");
+    forms.push("(b ==> T) = T");
+    forms.push("(~T) = F");
+    forms.push("(~F) = T");
+    forms.push("(b = T) = b");
+    forms.push("(T = b) = b");
+    forms.push("(b \\/ b) = b");
+    forms.push("(b /\\ b) = b");
+    for (int i = 0; i < forms.len(); i += 1) {
+        if (let t = parse_tm(ctx, forms[i])) {
+            if (let th = taut(t)) { out.push(th); }
+        }
+    }
+    return out;
+}
+
+OrderTheory order_theory() {
+    ArithTheory at = arith_theory();
+    NumTheory nt = at.nt;
+    HolContext ctx = ctx_with_vars(at.ctx);
+    ctx_vars(ctx, "m n p", "num");
+    ctx_vars(ctx, "g", "num->bool");
+    ctx_vars(ctx, "h", "num->num");
+    ctx_vars(ctx, "b", "bool");
+    OrderTheory ot = new OrderTheory{at: at, ctx: ctx, simps: bool_simps(ctx), suc_inj_eq: none, suc_not_0: none, zero_not_suc: none, le_0_clause: none, le_suc_clause: none, le_0: none, le_refl: none, le_suc_suc: none, lt_def: none, lt_refl: none, pre_0: none, pre_suc: none, sub_0: none, sub_suc: none, zero_sub: none, suc_sub_suc: none, sub_refl: none, add_sub: none};
+    HolTerm m = atm(ctx, "m");
+    HolTerm n = atm(ctx, "n");
+    // (SUC m = SUC n) = (m = n)
+    HolTerm sm_sn = atm(ctx, "SUC m = SUC n");
+    HolTerm m_n = atm(ctx, "m = n");
+    Thm? fwd = ap_term_opt(const_named(ctx, "SUC"), hol_assume(m_n));
+    Thm? bwd = mp(spec(n, spec(m, nt.suc_inj)), hol_assume(sm_sn));
+    ot.suc_inj_eq = gen(m, gen(n, deduct_antisym(fwd, bwd)));
+    // (SUC n = 0) = F  and  (0 = SUC n) = F
+    ot.suc_not_0 = gen(n, eqf_intro(spec(n, nt.not_suc)));
+    HolTerm zs = atm(ctx, "0 = SUC n");
+    Thm? not_zs = not_intro(disch(zs, mp(not_elim(spec(n, nt.not_suc)), sym(hol_assume(zs)))));
+    ot.zero_not_suc = gen(n, eqf_intro(not_zs));
+    // <=, by recursion on the right: LE_REC n m means m <= n.
+    HolType nb = hol_type_of(atm(ctx, "g"));
+    Thm? le_ex = recursion_at(nt, nb, atm(ctx, "\\m. m = 0"), atm(ctx, "\\g n m. m = SUC n \\/ g m"));
+    Thm? le_rec = new_spec(ctx, "LE_REC", le_ex);
+    Thm? le_def = hol_new_definition("<=", atm(ctx, "\\m n. LE_REC n m"));
+    ctx_add_const(ctx, "<=", defined(le_def));
+    Thm? le_unf = gen(m, gen(n, unfold_norm(le_def, atm(ctx, "m <= n"))));
+    List<Thm> le_raw = thms(le_unf, pointwise0(le_rec, m), pointwise_suc(le_rec, n, m), none);
+    ot.le_0_clause = rw_goal(le_raw, atm(ctx, "!m. (m <= 0) = (m = 0)"));
+    ot.le_suc_clause = rw_goal(le_raw, atm(ctx, "!m n. (m <= SUC n) = (m = SUC n \\/ m <= n)"));
+    // The rewrite set for order: clauses, successor facts, boolean simplifications.
+    List<Thm> eqns = thms(ot.le_0_clause, ot.le_suc_clause, ot.suc_inj_eq, ot.suc_not_0);
+    add_all(eqns, thms(ot.zero_not_suc, none, none, none));
+    add_all(eqns, ot.simps);
+    ot.le_0 = induct_rw(nt, eqns, atm(ctx, "!n. 0 <= n"));
+    ot.le_refl = induct_rw(nt, eqns, atm(ctx, "!n. n <= n"));
+    ot.le_suc_suc = induct_rw(nt, eqns, atm(ctx, "!n m. (SUC m <= SUC n) = (m <= n)"));
+    // m < n is SUC m <= n.
+    ot.lt_def = hol_new_definition("<", atm(ctx, "\\m n. SUC m <= n"));
+    ctx_add_const(ctx, "<", defined(ot.lt_def));
+    Thm? lt_unf = gen(m, gen(n, unfold_norm(ot.lt_def, atm(ctx, "m < n"))));
+    List<Thm> le_more = thms(ot.le_suc_suc, none, none, none);
+    add_all(le_more, eqns);
+    // (SUC n <= n) = F by induction, then n < n = F by unfolding <.
+    Thm? suc_le_self = induct_rw(nt, le_more, atm(ctx, "!n. (SUC n <= n) = F"));
+    ot.lt_refl = rw_goal(thms(lt_unf, suc_le_self, none, none), atm(ctx, "!n. (n < n) = F"));
+    // PRE: PRE 0 = 0, PRE (SUC n) = n.
+    HolType num = hol_type_of(n);
+    Thm? pre_ex = recursion_at(nt, num, atm(ctx, "0"), atm(ctx, "\\x:num n. n"));
+    Thm? pre_spec = new_spec(ctx, "PRE", pre_ex);
+    ot.pre_0 = conjunct1(pre_spec);
+    ot.pre_suc = gen(n, spec(n, conjunct2(pre_spec)));
+    // -: m - 0 = m, m - SUC n = PRE (m - n), by recursion on the right.
+    HolType nn = hol_type_of(atm(ctx, "h"));
+    Thm? sub_ex = recursion_at(nt, nn, atm(ctx, "\\m. m"), atm(ctx, "\\h n m. PRE (h m)"));
+    Thm? sub_rec = new_spec(ctx, "SUB_REC", sub_ex);
+    Thm? sub_def = hol_new_definition("-", atm(ctx, "\\m n. SUB_REC n m"));
+    ctx_add_const(ctx, "-", defined(sub_def));
+    Thm? sub_unf = gen(m, gen(n, unfold_norm(sub_def, atm(ctx, "m - n"))));
+    List<Thm> sub_raw = thms(sub_unf, pointwise0(sub_rec, m), pointwise_suc(sub_rec, n, m), none);
+    ot.sub_0 = rw_goal(sub_raw, atm(ctx, "!m. m - 0 = m"));
+    ot.sub_suc = rw_goal(sub_raw, atm(ctx, "!m n. m - SUC n = PRE (m - n)"));
+    List<Thm> sub_eqns = thms(ot.sub_0, ot.sub_suc, ot.pre_0, ot.pre_suc);
+    add_all(sub_eqns, eqns);
+    ot.zero_sub = induct_rw(nt, sub_eqns, atm(ctx, "!n. 0 - n = 0"));
+    ot.suc_sub_suc = induct_rw(nt, sub_eqns, atm(ctx, "!n m. SUC m - SUC n = m - n"));
+    List<Thm> sub_more = thms(ot.zero_sub, ot.suc_sub_suc, none, none);
+    add_all(sub_more, sub_eqns);
+    ot.sub_refl = induct_rw(nt, sub_more, atm(ctx, "!n. n - n = 0"));
+    add_all(sub_more, thms(at.add_0, at.add_suc, at.add_0_right, at.add_suc_right));
+    ot.add_sub = induct_rw(nt, sub_more, atm(ctx, "!n m. (m + n) - n = m"));
+    return ot;
+}

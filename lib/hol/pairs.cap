@@ -1,0 +1,210 @@
+// Pairs for the Capstan HOL kernel, constructed as in HOL Light's pair.ml.
+//
+// The pair (x, y) is represented by the predicate \a b. (a = x) /\ (b = y); the type
+// prod is the set of predicates of that form. Then "," FST and SND are defined, and
+//     |- ((x,y) = (a,b)) = ((x = a) /\ (y = b))
+//     |- FST (x,y) = x          |- SND (x,y) = y
+// are proved. Untrusted, like the other libraries.
+
+import "quant.cap";
+import "parse.cap";
+
+struct PairTheory {
+    HolContext ctx;
+    Thm? mk_pair_def;
+    Thm? witness;
+    Thm? abs_rep;
+    Thm? rep_abs;
+    Thm? comma_def;
+    Thm? pair_eq;
+    Thm? fst_def;
+    Thm? snd_def;
+    Thm? fst;
+    Thm? snd;
+}
+
+HolTerm pt(HolContext ctx, string s) {
+    if (let t = parse_tm(ctx, s)) { return t; }
+    return hol_mk_var("<parse error: " + s + ">", hol_ty_bool());
+}
+
+HolTerm? defined_c(Thm? def) {
+    if (let d = def) { return lhs_of(hol_concl(d)); }
+    return none;
+}
+
+Thm? inst1(HolTerm v, HolTerm t, Thm? th) {
+    List<HolTerm> vars = new List<HolTerm>();
+    vars.push(v);
+    List<HolTerm> terms = new List<HolTerm>();
+    terms.push(t);
+    if (let x = th) { return hol_inst(vars, terms, x); }
+    return none;
+}
+
+Thm? inst2(HolTerm v1, HolTerm t1, HolTerm v2, HolTerm t2, Thm? th) {
+    List<HolTerm> vars = new List<HolTerm>();
+    vars.push(v1);
+    vars.push(v2);
+    List<HolTerm> terms = new List<HolTerm>();
+    terms.push(t1);
+    terms.push(t2);
+    if (let x = th) { return hol_inst(vars, terms, x); }
+    return none;
+}
+
+// |- t = t' with t's head definition unfolded and every beta-redex reduced.
+Thm? unfold_beta(Thm? def, HolTerm t) {
+    Thm? th = unfold(def, t);
+    if (let c = concl_of(th)) {
+        if (let r = rhs_of(c)) { return trans(th, beta_norm(r)); }
+    }
+    return none;
+}
+
+PairTheory pair_theory() {
+    HolContext base = logic_context();
+    HolContext ctx = ctx_with_vars(base);
+    ctx_vars(ctx, "x a x' x0", "A");
+    ctx_vars(ctx, "y b y' y0", "B");
+    PairTheory pt0 = new PairTheory{ctx: ctx, mk_pair_def: none, witness: none, abs_rep: none, rep_abs: none, comma_def: none, pair_eq: none, fst_def: none, snd_def: none, fst: none, snd: none};
+    // MK_PAIR x y = \a b. (a = x) /\ (b = y)
+    pt0.mk_pair_def = hol_new_definition("MK_PAIR", pt(ctx, "\\x y a b. (a = x) /\\ (b = y)"));
+    ctx_add_const(ctx, "MK_PAIR", defined_c(pt0.mk_pair_def));
+    HolTerm x = pt(ctx, "x");
+    HolTerm y = pt(ctx, "y");
+    HolTerm a = pt(ctx, "a");
+    HolTerm b = pt(ctx, "b");
+    // |- (\f. ?a b. f = MK_PAIR a b) (MK_PAIR x y)
+    HolTerm pred_app = pt(ctx, "(\\f:A->B->bool. ?a b. f = MK_PAIR a b) (MK_PAIR x y)");
+    HolTerm ex_b = pt(ctx, "?b. MK_PAIR x y = MK_PAIR x b");
+    HolTerm ex_ab = pt(ctx, "?a b. MK_PAIR x y = MK_PAIR a b");
+    Thm? inner = exists_intro(ex_ab, x, exists_intro(ex_b, y, hol_refl(pt(ctx, "MK_PAIR x y"))));
+    pt0.witness = eq_mp(sym(beta_norm(pred_app)), inner);
+    if (let w = pt0.witness) {
+        if (let td = hol_new_type_definition("prod", "ABS_prod", "REP_prod", w)) {
+            pt0.abs_rep = td.abs_rep;
+            pt0.rep_abs = td.rep_abs;
+            if (let l = lhs_of(hol_concl(td.abs_rep))) {
+                ctx_add_type(base, "prod", hol_type_of(l));
+                ctx_add_const(ctx, "ABS_prod", hol_rator(l));
+                if (let inner_r = hol_rand(l)) { ctx_add_const(ctx, "REP_prod", hol_rator(inner_r)); }
+            }
+        }
+    }
+    // (x, y) = ABS_prod (MK_PAIR x y)
+    pt0.comma_def = hol_new_definition(",", pt(ctx, "\\x y. ABS_prod (MK_PAIR x y)"));
+    ctx_add_const(ctx, ",", defined_c(pt0.comma_def));
+    pt0.pair_eq = pair_eq(pt0, x, y, a, b);
+    // FST p = @x. ?y. p = (x, y);  SND p = @y. ?x. p = (x, y)
+    pt0.fst_def = hol_new_definition("FST", pt(ctx, "\\p. @x':A. ?y':B. p = (x', y')"));
+    ctx_add_const(ctx, "FST", defined_c(pt0.fst_def));
+    pt0.snd_def = hol_new_definition("SND", pt(ctx, "\\p. @y':B. ?x':A. p = (x', y')"));
+    ctx_add_const(ctx, "SND", defined_c(pt0.snd_def));
+    pt0.fst = fst_of_pair(pt0, x, y);
+    pt0.snd = snd_of_pair(pt0, x, y);
+    return pt0;
+}
+
+// |- REP_prod (ABS_prod (MK_PAIR u v)) = MK_PAIR u v
+Thm? rep_of_pair(PairTheory p, HolTerm u, HolTerm v) {
+    HolTerm x = pt(p.ctx, "x");
+    HolTerm y = pt(p.ctx, "y");
+    if (let mk = mk_comb(mk_comb(const_named_p(p.ctx, "MK_PAIR"), u), v)) {
+        HolTerm r = hol_mk_var("r", hol_type_of(mk));
+        Thm? inst = inst1(r, mk, p.rep_abs);
+        return eq_mp(inst, inst2(x, u, y, v, p.witness));
+    }
+    return none;
+}
+
+HolTerm? const_named_p(HolContext ctx, string name) {
+    for (int i = ctx.const_names.len() - 1; i >= 0; i -= 1) {
+        if (ctx.const_names[i] == name) { return ctx.consts[i]; }
+    }
+    return none;
+}
+
+// |- !x y a b. ((x,y) = (a,b)) = ((x = a) /\ (y = b))
+Thm? pair_eq(PairTheory p, HolTerm x, HolTerm y, HolTerm a, HolTerm b) {
+    HolContext ctx = p.ctx;
+    HolTerm e = pt(ctx, "(x, y) = (a, b)");
+    Thm? u1 = unfold_beta(p.comma_def, pt(ctx, "(x, y)"));
+    Thm? u2 = unfold_beta(p.comma_def, pt(ctx, "(a, b)"));
+    // ABS (MK x y) = ABS (MK a b), so REP of both, so MK x y = MK a b
+    Thm? abs_eq = trans(sym(u1), trans(hol_assume(e), u2));
+    Thm? rep_eq = ap_term_opt2(const_named_p(ctx, "REP_prod"), abs_eq);
+    Thm? mk_eq = trans(sym(rep_of_pair(p, x, y)), trans(rep_eq, rep_of_pair(p, a, b)));
+    // Apply both sides to x and y: (x = x /\ y = y) = (x = a /\ y = b)
+    Thm? applied = ap_thm(ap_thm(mk_eq, x), y);
+    Thm? fwd = eq_mp(trans(sym(unfold_beta(p.mk_pair_def, pt(ctx, "MK_PAIR x y x y"))), trans(applied, unfold_beta(p.mk_pair_def, pt(ctx, "MK_PAIR a b x y")))), conj(hol_refl(x), hol_refl(y)));
+    // Backward: from x = a and y = b, (x,y) = (a,b)
+    HolTerm c = pt(ctx, "(x = a) /\\ (y = b)");
+    Thm? bwd = mk_comb_th(ap_term_opt2(const_named_p(ctx, ","), conjunct1(hol_assume(c))), conjunct2(hol_assume(c)));
+    return gen(x, gen(y, gen(a, gen(b, deduct_antisym(bwd, fwd)))));
+}
+
+Thm? ap_term_opt2(HolTerm? f, Thm? th) {
+    if (let x = f) { return ap_term(x, th); }
+    return none;
+}
+
+List<Thm> thms_list(Thm? a, Thm? b) {
+    List<Thm> out = new List<Thm>();
+    if (let x = a) { out.push(x); }
+    if (let y = b) { out.push(y); }
+    return out;
+}
+
+// |- FST (x,y) = x
+Thm? fst_of_pair(PairTheory p, HolTerm x, HolTerm y) {
+    HolContext ctx = p.ctx;
+    Thm? u = unfold_beta(p.fst_def, pt(ctx, "FST (x, y)"));
+    // ?x'. ?y'. (x,y) = (x',y'), witnessed by x and y; SELECT_RULE then gives
+    // ?y'. (x,y) = (sel, y'), and PAIR_EQ shows sel = x.
+    HolTerm ex_y = pt(ctx, "?y'. (x, y) = (x, y')");
+    HolTerm ex_xy = pt(ctx, "?x'. ?y'. (x, y) = (x', y')");
+    Thm? ex = exists_intro(ex_xy, x, exists_intro(ex_y, y, hol_refl(pt(ctx, "(x, y)"))));
+    Thm? chosen = select_rule_ex(ex);
+    if (let c = concl_of(u)) {
+        if (let sel = rhs_of(c)) {
+            HolTerm y0 = pt(ctx, "y0");
+            if (let body = mk_comb_eq_pair(ctx, x, y, sel, y0)) {
+                Thm? peq = eq_mp(spec(y0, spec(sel, spec(y, spec(x, p.pair_eq)))), hol_assume(body));
+                Thm? sel_x = sym(conjunct1(peq));
+                return trans(u, choose(y0, chosen, sel_x));
+            }
+        }
+    }
+    return none;
+}
+
+// |- SND (x,y) = y
+Thm? snd_of_pair(PairTheory p, HolTerm x, HolTerm y) {
+    HolContext ctx = p.ctx;
+    Thm? u = unfold_beta(p.snd_def, pt(ctx, "SND (x, y)"));
+    HolTerm ex_x = pt(ctx, "?x'. (x, y) = (x', y)");
+    HolTerm ex_yx = pt(ctx, "?y'. ?x'. (x, y) = (x', y')");
+    Thm? ex = exists_intro(ex_yx, y, exists_intro(ex_x, x, hol_refl(pt(ctx, "(x, y)"))));
+    Thm? chosen = select_rule_ex(ex);
+    if (let c = concl_of(u)) {
+        if (let sel = rhs_of(c)) {
+            HolTerm x0 = pt(ctx, "x0");
+            if (let body = mk_comb_eq_pair(ctx, x, y, x0, sel)) {
+                Thm? peq = eq_mp(spec(sel, spec(x0, spec(y, spec(x, p.pair_eq)))), hol_assume(body));
+                Thm? sel_y = sym(conjunct2(peq));
+                return trans(u, choose(x0, chosen, sel_y));
+            }
+        }
+    }
+    return none;
+}
+
+// (x, y) = (u, v)
+HolTerm? mk_comb_eq_pair(HolContext ctx, HolTerm x, HolTerm y, HolTerm u, HolTerm v) {
+    HolTerm? comma = const_named_p(ctx, ",");
+    if (let l = mk_comb(mk_comb(comma, x), y)) {
+        if (let r = mk_comb(mk_comb(comma, u), v)) { return hol_mk_eq(l, r); }
+    }
+    return none;
+}
