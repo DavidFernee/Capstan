@@ -22,6 +22,11 @@ struct BytesTheory {
     Thm? mod_one;
     Thm? lt_le_trans;
     Thm? mod_split;
+    Thm? nz256;
+    Thm? len_def;
+    Thm? unle_def;
+    Thm? unle_len;
+    Thm? word_bytes;
 }
 
 BytesTheory bytes_theory() {
@@ -38,7 +43,7 @@ BytesTheory bytes_theory_from(WordTheory wt, ListRec lr) {
     NumTheory nt = at.nt;
     HolContext ctx = ctx_with_vars(wt.ctx);
     ctx_vars(ctx, "k m n v d bs nn x1 x2 x3 j y1 y2 y3", "num");
-    BytesTheory bt = new BytesTheory{wt: wt, lr: lr, ctx: ctx, mult_le: none, mult_nz: none, exp_nz: none, mod_one: none, lt_le_trans: none, mod_split: none};
+    BytesTheory bt = new BytesTheory{wt: wt, lr: lr, ctx: ctx, mult_le: none, mult_nz: none, exp_nz: none, mod_one: none, lt_le_trans: none, mod_split: none, nz256: none, len_def: none, unle_def: none, unle_len: none, word_bytes: none};
     HolTerm k = atm(ctx, "k");
     HolTerm m = atm(ctx, "m");
     HolTerm n = atm(ctx, "n");
@@ -92,6 +97,7 @@ BytesTheory bytes_theory_from(WordTheory wt, ListRec lr) {
     Thm? s13 = mp(mp(spec(atm(ctx, "x3"), spec(x2, spec(atm(ctx, "SUC x1"), lm.le_trans))), s12), hol_assume(a23));
     bt.lt_le_trans = gen_all(byte_vars(ctx, "x1 x2 x3"), disch(a12, disch(a23, eq_mp(sym(spec(atm(ctx, "x3"), spec(x1, ot.lt_unf))), s13))));
     bytes_split(bt);
+    bytes_le(bt);
     return bt;
 }
 
@@ -147,4 +153,92 @@ List<HolTerm> byte_vars(HolContext ctx, string names) {
     Tokens toks = tokenize(names);
     for (int i = 0; i < toks.toks.len(); i += 1) { out.push(atm(ctx, toks.toks[i])); }
     return out;
+}
+
+// LEN n v (the n low bytes of v, little-endian), UNLE (their value), and
+// |- !n v. UNLE (LEN n v) = MOD v (EXP 256 n); for words, |- !w. UNLE (LEN 8 (w2n w)) = w2n w.
+void bytes_le(BytesTheory bt) {
+    HolContext ctx = bt.ctx;
+    WordTheory wt = bt.wt;
+    NumeralTheory nm = wt.lt.nm;
+    ExpTheory et = nm.et;
+    OrderTheory ot = et.dt.ot;
+    NumTheory nt = ot.at.nt;
+    HolType num = hol_type_of(atm(ctx, "0"));
+    HolType lty = hol_type_of(atm(bt.lr.ctx, "l"));
+    List<string> an = new List<string>();
+    an.push("A");
+    List<HolType> at1 = new List<HolType>();
+    at1.push(num);
+    HolType nl = hol_ty_subst(an, at1, lty);
+    ctx.var_names.push("pl");
+    ctx.var_types.push(nl);
+    ctx.var_names.push("tl0");
+    ctx.var_types.push(nl);
+    ctx.var_names.push("fr");
+    ctx.var_types.push(hol_ty_fun(num, nl));
+    ctx_vars(ctx, "vv y", "num");
+    ctx.var_names.push("w");
+    ctx.var_types.push(hol_type_of(atm(wt.ctx, "w")));
+    // ~(256 = 0)
+    List<Thm> z = thms(wt.bit0_eq_0, wt.bit1_eq_0, none, none);
+    add_all(z, ot.simps);
+    bt.nz256 = prove_by_rewriting(z, atm(ctx, "~(256 = 0)"));
+    // LEN, by number recursion at result type num -> num list
+    HolTerm v = atm(ctx, "v");
+    HolTerm nil_n = hol_rand_or_b(atm(ctx, "pl = NIL"));
+    List<string> a0 = new List<string>();
+    a0.push("A");
+    List<HolType> t0 = new List<HolType>();
+    t0.push(hol_ty_fun(num, nl));
+    if (let r = nt.recursion) {
+        if (let inst = hol_inst_type(a0, t0, r)) {
+            if (let e = hol_mk_abs(v, nil_n)) {
+                HolTerm f = atm(ctx, "\\fr m. \\v. CONS (MOD v 256) (fr (DIV v 256))");
+                bt.len_def = new_spec(ctx, "LEN", rewrite_rule(new List<Thm>(), spec(f, spec(e, inst))));
+            }
+        }
+    }
+    // UNLE, by list recursion at A = num, B = num
+    List<string> ab = new List<string>();
+    ab.push("A");
+    ab.push("B");
+    List<HolType> nn2 = new List<HolType>();
+    nn2.push(num);
+    nn2.push(num);
+    if (let r2 = bt.lr.recursion) {
+        if (let inst2 = hol_inst_type(ab, nn2, r2)) {
+            HolTerm uf = atm(ctx, "\\y h tl0. h + 256 * y");
+            bt.unle_def = new_spec(ctx, "UNLE", rewrite_rule(new List<Thm>(), spec(uf, spec(atm(ctx, "0"), inst2))));
+        }
+    }
+    // the theorem, by number induction
+    HolTerm n = atm(ctx, "n");
+    HolTerm vv = atm(ctx, "vv");
+    HolTerm two56 = atm(ctx, "256");
+    HolTerm pl = atm(ctx, "\\n. !v. UNLE (LEN n v) = MOD v (EXP 256 n)");
+    Thm? ind = rewrite_rule(new List<Thm>(), spec(pl, nt.induction));
+    List<Thm> eqs = thms(conjunct1(bt.len_def), conjunct2(bt.len_def), conjunct1(bt.unle_def), conjunct2(bt.unle_def));
+    add_all(eqs, thms(et.exp_0, bt.mod_one, refl_clause(), none));
+    Thm? base = gen(vv, prove_by_rewriting(eqs, atm(ctx, "UNLE (LEN 0 vv) = MOD vv (EXP 256 0)")));
+    HolTerm ih = atm(ctx, "!v. UNLE (LEN n v) = MOD v (EXP 256 n)");
+    Thm? nz_e = mp(spec(n, spec(two56, bt.exp_nz)), bt.nz256);
+    Thm? split = mp(spec(vv, spec(atm(ctx, "EXP 256 n"), spec(two56, bt.mod_split))), conj(bt.nz256, nz_e));
+    List<Thm> se = thms(hol_assume(ih), split, spec(n, spec(two56, et.exp_suc)), none);
+    add_all(se, eqs);
+    Thm? st = prove_by_rewriting(se, atm(ctx, "UNLE (LEN (SUC n) vv) = MOD vv (EXP 256 (SUC n))"));
+    Thm? step = gen(n, disch(ih, gen(vv, st)));
+    bt.unle_len = mp(ind, conj(base, step));
+    // eight bytes of a word decode to the word
+    HolTerm w = atm(ctx, "w");
+    Thm? e8 = num_prove(nm, "EXP 256 8 = EXP 2 64");
+    Thm? m8 = spec(atm(ctx, "w2n w"), spec(atm(ctx, "8"), bt.unle_len));
+    Thm? small = mp(spec(atm(ctx, "w2n w"), wt.mod_small), spec(w, wt.w2n_lt));
+    Thm? m64 = rewrite_rule(thms(e8, none, none, none), m8);
+    bt.word_bytes = gen(w, trans(m64, small));
+}
+
+HolTerm hol_rand_or_b(HolTerm t) {
+    if (let r = hol_rand(t)) { return r; }
+    return t;
 }
