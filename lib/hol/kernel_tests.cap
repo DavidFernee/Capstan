@@ -1,0 +1,261 @@
+import "kernel.cap";
+
+// Derived rules, built only from the kernel's primitive rules.
+
+Thm must(Thm? th) {
+    if (let t = th) { return t; }
+    assert(false);
+    return hol_axiom_select();
+}
+
+HolTerm tm(HolTerm? t) {
+    if (let x = t) { return x; }
+    assert(false);
+    return hol_mk_var("?", hol_ty_bool());
+}
+
+// SYM: |- l = r gives |- r = l
+Thm? sym(Thm th) {
+    if (let e = hol_dest_eq(hol_concl(th))) {
+        HolTerm eqc = hol_mk_eq_const(hol_type_of(e.var));
+        if (let r_eqc = hol_refl(eqc)) {
+            if (let th1 = hol_mk_comb_rule(r_eqc, th)) {
+                if (let r_l = hol_refl(e.var)) {
+                    if (let th2 = hol_mk_comb_rule(th1, r_l)) { return hol_eq_mp(th2, r_l); }
+                }
+            }
+        }
+    }
+    return none;
+}
+
+// |- T
+Thm truth_thm() {
+    Thm def = must(hol_def_truth());
+    HolTerm rhs = tm(hol_rand(hol_concl(def)));
+    HolTerm idf = tm(hol_rand(tm(hol_rator(rhs))));
+    return must(hol_eq_mp(must(sym(def)), must(hol_refl(idf))));
+}
+
+HolTerm truth_tm() { return tm(hol_rand(tm(hol_rator(hol_concl(must(hol_def_truth())))))); }
+
+test "REFL and display" {
+    HolTerm x = hol_mk_var("x", hol_ty_bool());
+    assert(hol_thm_string(must(hol_refl(x))) == " |- (x = x)");
+}
+
+test "T is a theorem, derived from its definition" {
+    Thm t = truth_thm();
+    assert(hol_hyp_count(t) == 0);
+    assert(hol_thm_string(t) == " |- T");
+}
+
+test "SYM is derivable" {
+    HolType a = hol_ty_var("A");
+    HolTerm x = hol_mk_var("x", a);
+    HolTerm y = hol_mk_var("y", a);
+    Thm h = must(hol_assume(tm(hol_mk_eq(x, y))));
+    Thm s = must(sym(h));
+    assert(hol_thm_string(s) == "(x = y) |- (y = x)");
+}
+
+test "BETA substitutes the argument" {
+    HolType a = hol_ty_var("A");
+    HolTerm x = hol_mk_var("x", a);
+    HolTerm y = hol_mk_var("y", a);
+    HolTerm f = tm(hol_mk_abs(x, tm(hol_mk_eq(x, y))));
+    HolTerm z = hol_mk_var("z", a);
+    Thm b = must(hol_beta(tm(hol_mk_comb(f, z))));
+    assert(hol_thm_string(b) == " |- (((\\x. (x = y)) z) = (z = y))");
+}
+
+test "BETA cannot capture: the argument is not confused with the binder" {
+    HolType a = hol_ty_var("A");
+    HolTerm x = hol_mk_var("x", a);
+    // (\x. \y. x = y) y  reduces to  \y'. y = y'  — the free y stays free
+    HolTerm y = hol_mk_var("y", a);
+    HolTerm inner = tm(hol_mk_abs(y, tm(hol_mk_eq(x, y))));
+    HolTerm f = tm(hol_mk_abs(x, inner));
+    Thm b = must(hol_beta(tm(hol_mk_comb(f, y))));
+    HolTerm rhs = tm(hol_rand(hol_concl(b)));
+    // The result is an abstraction whose body, opened, compares the free y with the bound one.
+    if (let opened = hol_dest_abs(rhs)) {
+        assert(hol_name(opened.var) != "y");
+        if (let e = hol_dest_eq(opened.body)) {
+            assert(hol_tm_eq(e.var, y));
+            assert(hol_tm_eq(e.body, opened.var));
+        } else { assert(false); }
+    } else { assert(false); }
+}
+
+test "alpha-equivalent terms are equal" {
+    HolType a = hol_ty_var("A");
+    HolTerm x = hol_mk_var("x", a);
+    HolTerm y = hol_mk_var("y", a);
+    assert(hol_tm_eq(tm(hol_mk_abs(x, x)), tm(hol_mk_abs(y, y))));
+    assert(!hol_tm_eq(tm(hol_mk_abs(x, y)), tm(hol_mk_abs(y, y))));
+}
+
+test "ETA" {
+    HolTerm f = hol_mk_var("f", hol_ty_fun(hol_ty_bool(), hol_ty_bool()));
+    assert(hol_thm_string(must(hol_eta(f))) == " |- ((\\x. (f x)) = f)");
+    // eta of a term already containing a free x keeps it distinct from the binder
+    HolTerm x = hol_mk_var("x", hol_ty_bool());
+    HolTerm g = tm(hol_mk_abs(hol_mk_var("y", hol_ty_bool()), x));
+    Thm e = must(hol_eta(g));
+    HolTerm lhs = tm(hol_rator(tm(hol_rator(hol_concl(e)))));
+    assert(hol_is_const(lhs));
+}
+
+test "DEDUCT_ANTISYM_RULE discharges each side's hypothesis" {
+    HolTerm p = hol_mk_var("p", hol_ty_bool());
+    Thm ap = must(hol_assume(p));
+    Thm d = must(hol_deduct_antisym(ap, ap));
+    assert(hol_thm_string(d) == " |- (p = p)");
+}
+
+test "INST and INST_TYPE" {
+    HolType a = hol_ty_var("A");
+    HolTerm x = hol_mk_var("x", a);
+    Thm r = must(hol_refl(x));
+    List<string> names = new List<string>();
+    names.push("A");
+    List<HolType> tys = new List<HolType>();
+    tys.push(hol_ty_bool());
+    Thm rb = must(hol_inst_type(names, tys, r));
+    HolTerm xb = hol_mk_var("x", hol_ty_bool());
+    assert(hol_tm_eq(hol_concl(rb), tm(hol_mk_eq(xb, xb))));
+    List<HolTerm> vars = new List<HolTerm>();
+    vars.push(xb);
+    List<HolTerm> terms = new List<HolTerm>();
+    terms.push(truth_tm());
+    assert(hol_thm_string(must(hol_inst(vars, terms, rb))) == " |- (T = T)");
+}
+
+test "a type definition gives the bijection theorems" {
+    HolTerm b = hol_mk_var("b", hol_ty_bool());
+    HolTerm pred = tm(hol_mk_abs(b, b));
+    // |- (\b. b) T
+    Thm beta = must(hol_beta(tm(hol_mk_comb(pred, truth_tm()))));
+    Thm witness = must(hol_eq_mp(must(sym(beta)), truth_thm()));
+    if (let td = hol_new_type_definition("one", "abs_one", "rep_one", witness)) {
+        assert(hol_thm_string(td.abs_rep) == " |- ((abs_one (rep_one a)) = a)");
+        assert(hol_thm_string(td.rep_abs) == " |- (((\\b. b) r) = ((rep_one (abs_one r)) = r))");
+    } else { assert(false); }
+}
+
+test "the three axioms and the connectives are available" {
+    assert(hol_thm_string(hol_axiom_select()) == " |- (! (\\P. (! (\\x. ((==> (P x)) (P (@ P)))))))");
+    assert(hol_thm_string(hol_axiom_infinity()) == " |- (? (\\f. ((/\\ (ONE_ONE f)) (~ (ONTO f)))))");
+    assert(hol_hyp_count(must(hol_def_exists())) == 0);
+}
+
+// ---- the kernel refuses every unsound step -------------------------------------------
+
+test "TRANS refuses mismatched middles" {
+    HolTerm p = hol_mk_var("p", hol_ty_bool());
+    HolTerm q = hol_mk_var("q", hol_ty_bool());
+    assert(!hol_is_some_thm(hol_trans(must(hol_refl(p)), must(hol_refl(q)))));
+}
+
+test "terms are type-checked" {
+    HolTerm p = hol_mk_var("p", hol_ty_bool());
+    HolTerm x = hol_mk_var("x", hol_ty_var("A"));
+    assert(!hol_is_some_tm(hol_mk_comb(p, p)));
+    assert(!hol_is_some_tm(hol_mk_eq(p, x)));
+    HolTerm f = hol_mk_var("f", hol_ty_fun(hol_ty_bool(), hol_ty_bool()));
+    assert(!hol_is_some_tm(hol_mk_comb(f, x)));
+}
+
+test "MK_COMB refuses ill-typed applications" {
+    HolTerm f = hol_mk_var("f", hol_ty_fun(hol_ty_bool(), hol_ty_bool()));
+    HolTerm x = hol_mk_var("x", hol_ty_var("A"));
+    assert(!hol_is_some_thm(hol_mk_comb_rule(must(hol_refl(f)), must(hol_refl(x)))));
+}
+
+test "ABS refuses a variable free in the hypotheses" {
+    HolTerm p = hol_mk_var("p", hol_ty_bool());
+    Thm h = must(hol_assume(tm(hol_mk_eq(p, truth_tm()))));
+    assert(!hol_is_some_thm(hol_abs_rule(p, h)));
+    // but a different variable is fine
+    assert(hol_is_some_thm(hol_abs_rule(hol_mk_var("q", hol_ty_bool()), h)));
+}
+
+test "ASSUME refuses non-boolean terms" {
+    assert(!hol_is_some_thm(hol_assume(hol_mk_var("x", hol_ty_var("A")))));
+}
+
+test "EQ_MP refuses a mismatched premise" {
+    HolTerm p = hol_mk_var("p", hol_ty_bool());
+    HolTerm q = hol_mk_var("q", hol_ty_bool());
+    Thm pq = must(hol_assume(tm(hol_mk_eq(p, q))));
+    assert(!hol_is_some_thm(hol_eq_mp(pq, must(hol_assume(q)))));
+}
+
+test "INST refuses a type-changing substitution" {
+    HolTerm x = hol_mk_var("x", hol_ty_bool());
+    List<HolTerm> vars = new List<HolTerm>();
+    vars.push(x);
+    List<HolTerm> terms = new List<HolTerm>();
+    terms.push(hol_mk_var("y", hol_ty_var("A")));
+    assert(!hol_is_some_thm(hol_inst(vars, terms, must(hol_refl(x)))));
+}
+
+test "definitions must be closed" {
+    HolTerm x = hol_mk_var("x", hol_ty_bool());
+    assert(!hol_is_some_thm(hol_new_definition("c", x)));
+}
+
+test "definitions refuse a type variable missing from the constant's type" {
+    // c = ((\x:A. x) = (\x:A. x)) would make c's value depend on a hidden type: the
+    // classic route to inconsistency in HOL.
+    HolTerm x = hol_mk_var("x", hol_ty_var("A"));
+    HolTerm idf = tm(hol_mk_abs(x, x));
+    assert(!hol_is_some_thm(hol_new_definition("c", tm(hol_mk_eq(idf, idf)))));
+}
+
+test "two definitions with the same name are different constants" {
+    HolTerm t = truth_tm();
+    HolTerm f = tm(hol_rand(tm(hol_rator(hol_concl(must(hol_def_false()))))));
+    Thm d1 = must(hol_new_definition("c", t));
+    Thm d2 = must(hol_new_definition("c", f));
+    // From c = T and c = F nothing joins: the two c's are distinct constants. The kernel
+    // links identities it has proved equal; refusing once must not link them, so the
+    // second attempt must be refused too.
+    assert(!hol_is_some_thm(hol_trans(must(sym(d1)), d2)));
+    assert(!hol_is_some_thm(hol_trans(must(sym(d1)), d2)));
+    assert(!hol_is_some_thm(hol_trans(must(sym(d2)), d1)));
+    // The same definition twice is the same constant.
+    Thm d3 = must(hol_new_definition("c", t));
+    assert(hol_is_some_thm(hol_trans(must(sym(d1)), d3)));
+}
+
+test "type definitions need a theorem without hypotheses" {
+    HolTerm b = hol_mk_var("b", hol_ty_bool());
+    HolTerm pred = tm(hol_mk_abs(b, b));
+    HolTerm app = tm(hol_mk_comb(pred, b));
+    assert(!hol_is_some_td(hol_new_type_definition("t", "a", "r", must(hol_assume(app)))));
+}
+
+test "two type definitions with the same name are different types" {
+    HolTerm b = hol_mk_var("b", hol_ty_bool());
+    // P1 = \b. b (holds of T), P2 = \b. b = b (holds of everything)
+    HolTerm p1 = tm(hol_mk_abs(b, b));
+    HolTerm p2 = tm(hol_mk_abs(b, tm(hol_mk_eq(b, b))));
+    Thm w1 = must(hol_eq_mp(must(sym(must(hol_beta(tm(hol_mk_comb(p1, truth_tm())))))), truth_thm()));
+    Thm w2 = must(hol_eq_mp(must(sym(must(hol_beta(tm(hol_mk_comb(p2, truth_tm())))))), must(hol_refl(truth_tm()))));
+    if (let t1 = hol_new_type_definition("t", "abs_t", "rep_t", w1)) {
+        if (let t2 = hol_new_type_definition("t", "abs_t", "rep_t", w2)) {
+            HolTerm a1 = tm(hol_rand(tm(hol_rator(hol_concl(t1.abs_rep)))));
+            HolTerm a2 = tm(hol_rand(tm(hol_rator(hol_concl(t2.abs_rep)))));
+            assert(!hol_ty_eq(hol_type_of(a1), hol_type_of(a2)));
+            assert(!hol_ty_eq(hol_type_of(a1), hol_type_of(a2)));
+            assert(!hol_ty_eq(hol_type_of(a2), hol_type_of(a1)));
+            // The same definition again gives the same type.
+            if (let t3 = hol_new_type_definition("t", "abs_t", "rep_t", w1)) {
+                HolTerm a3 = tm(hol_rand(tm(hol_rator(hol_concl(t3.abs_rep)))));
+                assert(hol_ty_eq(hol_type_of(a1), hol_type_of(a3)));
+            } else { assert(false); }
+        } else { assert(false); }
+    } else { assert(false); }
+}

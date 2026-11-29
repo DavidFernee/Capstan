@@ -1,0 +1,98 @@
+// capstan-ccam-eval: run a checked program in the CCAM reference evaluator.
+//
+//   ccam_eval program.cap
+//
+// The program is checked by the compiler's front end, lowered to CCAM by
+// verification/ccam_lowering.cap, validated, and run by the CCAM call machine in
+// verification/ccam_calls.cap. Its output goes to standard output and its outcome to
+// standard error as one line:
+//
+//   ccam: exit N            main returned N (0 for void)
+//   ccam: trap CODE         the machine trapped; status 101
+//   ccam: unsupported ...   outside the CCAM scalar subset; status 3
+//
+// This lets tests compare the native backend with CCAM, the semantic authority of the
+// native compiler RFC, for every program in the scalar subset (RFC §3.3; the native
+// backend assurance case, option 3). Only single-file programs are accepted.
+
+const int EVAL_MAX_STEPS = 10000000;
+const int EVAL_MAX_DEPTH = 256;
+
+int main() {
+    List<string> a = args(1, 4096, 4096);
+    if (a.len() != 1) {
+        println("usage: ccam_eval program.cap");
+        return 2;
+    }
+    Ctx context = new Ctx{
+        files: new List<string>(),
+        sources: new List<Tainted>(),
+        diags: new List<Diag>(),
+        release: false,
+        strict: false,
+        keep_checks: false
+    };
+    List<Node> declarations = new List<Node>();
+    context.files.push(a[0]);
+    if (let source = read_file(a[0], MAX_SOURCE_BYTES)) {
+        context.sources.push(source);
+        CompileBudget budget = new_compile_budget();
+        List<Token> tokens = lex_bounded(context, source, 0, budget);
+        if (error_count(context) == 0 && !budget.exhausted) {
+            List<Node> part = parse_program(context, tokens);
+            for (int k = 0; k < part.len(); k += 1) {
+                if (part[k].k == N_IMPORT) {
+                    println("ccam: unsupported: imports");
+                    return 3;
+                }
+                declarations.push(part[k]);
+            }
+        }
+    } else {
+        println("ccam_eval: cannot read the program");
+        return 2;
+    }
+    if (error_count(context) > 0) {
+        print_diags(context);
+        return 1;
+    }
+    Checker checker = new_checker(context);
+    check_program(checker, declarations, true);
+    if (error_count(context) > 0) {
+        print_diags(context);
+        return 1;
+    }
+    CCAMLoweringResult lowered = ccam_lower_checked_program(declarations);
+    if (!lowered.ok) {
+        println("ccam: unsupported: " + lowered.error);
+        return 3;
+    }
+    CCAMCallMachineCreateResult created = ccam_call_machine_create(
+        lowered.functions, lowered.entry_function, EVAL_MAX_STEPS, EVAL_MAX_DEPTH);
+    if (!created.ok) {
+        println("ccam: unsupported: validation: " + created.error);
+        return 3;
+    }
+    CCAMCallMachine machine = created.machine;
+    while (!machine.halted) { ccam_call_machine_step(machine); }
+    string out = "";
+    for (int i = 0; i < machine.output_bytes.len(); i += 1) {
+        out = out + char_str(machine.output_bytes[i]);
+        if (out.len() >= 4096) {
+            print(out);
+            out = "";
+        }
+    }
+    print(out);
+    flush();
+    if (machine.trap_code != "") {
+        println("");
+        println("@@ccam trap " + machine.trap_code);
+        return 101;
+    }
+    int status = 0;
+    if (machine.halt_has_value) { status = machine.halt_value; }
+    println("");
+    println("@@ccam exit " + int_to_str(status));
+    return status;
+}

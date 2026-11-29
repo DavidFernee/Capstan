@@ -1,0 +1,30 @@
+// Native milestone N1: run the compiler's own lexer (compiler/lexer.cap) and
+// print every token and diagnostic. tests/run.sh builds this with both the C
+// and the native backend and requires identical output on every source file
+// in the repository. Build it together with compiler/ast.cap and compiler/lexer.cap.
+
+int main() {
+    List<string> files = args(4096, 4096, 16777216);
+    Ctx ctx = new Ctx{files: new List<string>(), sources: new List<Tainted>(), diags: new List<Diag>(), release: false, strict: false, keep_checks: false};
+    CompileBudget budget = new_compile_budget();
+    int total = 0;
+    for (int f = 0; f < files.len(); f += 1) {
+        ctx.files.push(files[f]);
+        if (let src = read_file(files[f], MAX_SOURCE_BYTES)) {
+            ctx.sources.push(src);
+            List<Token> toks = lex_bounded(ctx, src, f, budget);
+            println("== " + files[f] + " " + int_to_str(src.len()) + " bytes, " + int_to_str(toks.len()) + " tokens");
+            for (int i = 0; i < toks.len(); i += 1) {
+                Token t = toks[i];
+                println(int_to_str(t.k) + " " + int_to_str(t.line) + ":" + int_to_str(t.col) + " " + int_to_str(t.n) + " " + t.s);
+            }
+            total += toks.len();
+        } else {
+            ctx.sources.push(taint(""));
+            println("== " + files[f] + " unreadable");
+        }
+    }
+    print_diags(ctx);
+    println(int_to_str(total) + " tokens, " + int_to_str(error_count(ctx)) + " error(s)");
+    return error_count(ctx);
+}

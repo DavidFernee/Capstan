@@ -22,7 +22,7 @@ GCC = os.environ.get("COVERAGE_CC", "gcc")
 GCOV = os.environ.get("GCOV", "gcov")
 RT = os.path.join(ROOT, "runtime")
 FLAGS = ["-O0", "--coverage", "-std=gnu11", "-w", "-I" + RT]
-SRC = [os.path.join(ROOT, f"compiler/{n}.cap") for n in ("ast", "lexer", "parser", "checker", "ranges", "codegen", "main")]
+SRC = [os.path.join(ROOT, f"compiler/{n}.cap") for n in ("ast", "lexer", "parser", "checker", "ranges", "codegen", "native", "main")]
 
 
 def run(cmd, **kw):

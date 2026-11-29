@@ -1,0 +1,300 @@
+// Rewriting for the Capstan HOL kernel: matching, instantiation and depth rewriting with
+// a list of equations, plus beta-normalisation.
+//
+// Untrusted, like bool.cap: every theorem is built by the kernel's rules (INST_TYPE and
+// INST to instantiate an equation, MK_COMB and ABS for congruence, TRANS to chain), so a
+// mistake here can only make a rewrite fail or do less, never prove something false.
+
+import "bool.cap";
+
+// A substitution being built by matching: term pattern variables and type variables.
+struct Subst {
+    List<HolTerm> vars;
+    List<HolTerm> terms;
+    List<string> tynames;
+    List<HolType> tys;
+}
+
+Subst empty_subst() {
+    return new Subst{vars: new List<HolTerm>(), terms: new List<HolTerm>(), tynames: new List<string>(), tys: new List<HolType>()};
+}
+
+bool in_list(List<HolTerm> xs, HolTerm x) {
+    for (int i = 0; i < xs.len(); i += 1) {
+        if (hol_tm_eq(xs[i], x)) { return true; }
+    }
+    return false;
+}
+
+// Match pattern p against term t. pvars are the pattern's instantiable variables (free in
+// the equation's left side, not in its hypotheses); rigid are variables introduced while
+// matching under binders, which match only themselves.
+bool match_tm(HolTerm p, HolTerm t, List<HolTerm> pvars, Subst s) {
+    if (hol_is_var(p) && in_list(pvars, p)) {
+        if (!match_ty(hol_type_of(p), hol_type_of(t), s.tynames, s.tys)) { return false; }
+        for (int i = 0; i < s.vars.len(); i += 1) {
+            if (hol_tm_eq(s.vars[i], p)) { return hol_tm_eq(s.terms[i], t); }
+        }
+        s.vars.push(p);
+        s.terms.push(t);
+        return true;
+    }
+    if (hol_is_var(p)) {
+        // Not instantiable: must be the same variable, up to type instantiation.
+        if (!hol_is_var(t) || hol_name(p) != hol_name(t)) { return false; }
+        return match_ty(hol_type_of(p), hol_type_of(t), s.tynames, s.tys);
+    }
+    if (hol_is_const(p)) {
+        if (!hol_is_const(t) || hol_name(p) != hol_name(t)) { return false; }
+        if (!match_ty(hol_type_of(p), hol_type_of(t), s.tynames, s.tys)) { return false; }
+        // Same constant (same definition), at the target's type.
+        if (let inst = hol_mk_const_inst(p, hol_type_of(t))) { return hol_tm_eq(inst, t); }
+        return false;
+    }
+    if (hol_is_comb(p)) {
+        if (!hol_is_comb(t)) { return false; }
+        if (let pf = hol_rator(p)) {
+            if (let px = hol_rand(p)) {
+                if (let tf = hol_rator(t)) {
+                    if (let tx = hol_rand(t)) { return match_tm(pf, tf, pvars, s) && match_tm(px, tx, pvars, s); }
+                }
+            }
+        }
+        return false;
+    }
+    if (hol_is_abs(p)) {
+        if (!hol_is_abs(t)) { return false; }
+        if (let po = hol_dest_abs(p)) {
+            if (let to = hol_dest_abs(t)) {
+                if (!match_ty(hol_type_of(po.var), hol_type_of(to.var), s.tynames, s.tys)) { return false; }
+                // Open both with the same fresh variable: a binder matches only itself.
+                string name = fresh_name(hol_name(to.var), p, t);
+                HolTerm vp = hol_mk_var(name, hol_type_of(po.var));
+                HolTerm vt = hol_mk_var(name, hol_type_of(to.var));
+                if (let bp = open_with(p, vp)) {
+                    if (let bt = open_with(t, vt)) { return match_tm(bp, bt, pvars, s); }
+                }
+            }
+        }
+        return false;
+    }
+    return false;
+}
+
+// A name free in neither term.
+string fresh_name(string base, HolTerm a, HolTerm b) {
+    string name = base + "_m";
+    bool clash = true;
+    while (clash) {
+        clash = false;
+        List<HolTerm> fa = hol_frees(a);
+        List<HolTerm> fb = hol_frees(b);
+        for (int i = 0; i < fa.len(); i += 1) {
+            if (hol_name(fa[i]) == name) { clash = true; }
+        }
+        for (int j = 0; j < fb.len(); j += 1) {
+            if (hol_name(fb[j]) == name) { clash = true; }
+        }
+        if (clash) { name = name + "'"; }
+    }
+    return name;
+}
+
+// The body of abstraction t with its bound variable replaced by v.
+HolTerm? open_with(HolTerm t, HolTerm v) {
+    if (let app = hol_mk_comb(t, v)) {
+        if (let b = hol_beta(app)) { return rhs_of(hol_concl(b)); }
+    }
+    return none;
+}
+
+// Instantiate an equation |- l = r so that its left side becomes t: |- t = r'.
+Thm? rewr_conv(Thm eqn, HolTerm t) {
+    if (let l = lhs_of(hol_concl(eqn))) {
+        List<HolTerm> pvars = new List<HolTerm>();
+        List<HolTerm> fl = hol_frees(l);
+        for (int i = 0; i < fl.len(); i += 1) {
+            if (!thm_mentions_hyp(eqn, fl[i])) { pvars.push(fl[i]); }
+        }
+        Subst s = empty_subst();
+        if (!match_tm(l, t, pvars, s)) { return none; }
+        Thm? th = hol_inst_type(s.tynames, s.tys, eqn);
+        // The variables to replace, at their instantiated types.
+        List<HolTerm> vars = new List<HolTerm>();
+        for (int j = 0; j < s.vars.len(); j += 1) { vars.push(hol_mk_var(hol_name(s.vars[j]), hol_ty_subst(s.tynames, s.tys, hol_type_of(s.vars[j])))); }
+        if (let th1 = th) {
+            if (let th2 = hol_inst(vars, s.terms, th1)) {
+                // The result must rewrite exactly t; anything else is a matching bug.
+                if (let l2 = lhs_of(hol_concl(th2))) {
+                    if (hol_tm_eq(l2, t)) { return th2; }
+                }
+            }
+        }
+    }
+    return none;
+}
+
+bool thm_mentions_hyp(Thm th, HolTerm v) {
+    for (int i = 0; i < hol_hyp_count(th); i += 1) {
+        if (let h = hol_hyp(th, i)) {
+            if (hol_free_in(v, h)) { return true; }
+        }
+    }
+    return false;
+}
+
+// SPEC_ALL: strip outer universal quantifiers, keeping their variable names.
+Thm? spec_all(Thm? th) {
+    Thm? cur = th;
+    bool more = true;
+    int guard = 0;
+    while (more && guard < 1000) {
+        more = false;
+        guard += 1;
+        if (let c = concl_of(cur)) {
+            if (let f = hol_rator(c)) {
+                if (let lam = hol_rand(c)) {
+                    if (let fc = forall_const(fun_dom(hol_type_of(lam)))) {
+                        if (hol_tm_eq(f, fc)) {
+                            if (let o = hol_dest_abs(lam)) {
+                                Thm? next = spec(o.var, cur);
+                                if (let _n = next) {
+                                    cur = next;
+                                    more = true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return cur;
+}
+
+HolType fun_dom(HolType t) {
+    if (let a = hol_ty_arg(t, 0)) { return a; }
+    return t;
+}
+
+// ---- depth rewriting ------------------------------------------------------------------------
+
+// A rewriting run: the equations (already stripped of outer quantifiers) and a budget of
+// rewrite steps, so that looping equations stop rather than run forever.
+struct Rewriter {
+    List<Thm> eqns;
+    int budget;
+}
+
+Rewriter rewriter(List<Thm> eqns) {
+    List<Thm> stripped = new List<Thm>();
+    for (int i = 0; i < eqns.len(); i += 1) {
+        if (let s = spec_all(eqns[i])) {
+            if (let _e = lhs_of(hol_concl(s))) { stripped.push(s); }
+        }
+    }
+    return new Rewriter{eqns: stripped, budget: 100000};
+}
+
+// One step at the top of t: an equation, or a beta-reduction.
+Thm? top_step(Rewriter rw, HolTerm t) {
+    if (rw.budget <= 0) { return none; }
+    if (let b = hol_beta(t)) {
+        rw.budget -= 1;
+        return b;
+    }
+    for (int i = 0; i < rw.eqns.len(); i += 1) {
+        if (let th = rewr_conv(rw.eqns[i], t)) {
+            // Skip equations that would not change the term.
+            if (let r = rhs_of(hol_concl(th))) {
+                if (!hol_tm_eq(r, t)) {
+                    rw.budget -= 1;
+                    return th;
+                }
+            }
+        }
+    }
+    return none;
+}
+
+// |- t = t', rewriting t everywhere until nothing applies (or the budget runs out).
+Thm? rewrite_conv(Rewriter rw, HolTerm t) {
+    Thm? th = hol_refl(t);
+    int rounds = 0;
+    bool changed = true;
+    while (changed && rounds < 10000 && rw.budget > 0) {
+        changed = false;
+        rounds += 1;
+        if (let cur = rhs_of(concl_or_t(th, t))) {
+            // Rewrite inside first, then at the top.
+            if (let inner = sub_conv(rw, cur)) {
+                if (let r = rhs_of(hol_concl(inner))) {
+                    if (!hol_tm_eq(r, cur)) {
+                        th = trans(th, inner);
+                        changed = true;
+                    }
+                }
+            }
+        }
+        if (let cur2 = rhs_of(concl_or_t(th, t))) {
+            if (let top = top_step(rw, cur2)) {
+                th = trans(th, top);
+                changed = true;
+            }
+        }
+    }
+    return th;
+}
+
+HolTerm concl_or_t(Thm? th, HolTerm t) {
+    if (let x = th) { return hol_concl(x); }
+    return t;
+}
+
+// Rewrite the immediate subterms of t (congruence), giving |- t = t'.
+Thm? sub_conv(Rewriter rw, HolTerm t) {
+    if (hol_is_comb(t)) {
+        if (let f = hol_rator(t)) {
+            if (let x = hol_rand(t)) { return mk_comb_th(rewrite_conv(rw, f), rewrite_conv(rw, x)); }
+        }
+    }
+    if (hol_is_abs(t)) {
+        if (let o = hol_dest_abs(t)) {
+            Thm? body = rewrite_conv(rw, o.body);
+            if (let b = body) {
+                if (let r = hol_abs_rule(o.var, b)) {
+                    // ABS rebuilt the abstraction from the opened body; it is alpha-equal to t.
+                    return r;
+                }
+            }
+            // The variable occurs in a hypothesis of the rewrite: leave the body alone.
+            return hol_refl(t);
+        }
+    }
+    return hol_refl(t);
+}
+
+// REWRITE_CONV, REWRITE_RULE and PURE_REWRITE in one place.
+Thm? rewrite_with(List<Thm> eqns, HolTerm t) { return rewrite_conv(rewriter(eqns), t); }
+
+// |- p, by rewriting p to T with the equations.
+Thm? prove_by_rewriting(List<Thm> eqns, HolTerm p) {
+    Thm? th = rewrite_with(eqns, p);
+    if (let c = concl_of(th)) {
+        if (let r = rhs_of(c)) {
+            if (let t = truth_tm()) {
+                if (hol_tm_eq(r, t)) { return eqt_elim(th); }
+            }
+        }
+    }
+    return none;
+}
+
+// A theorem rewritten: |- p gives |- p'.
+Thm? rewrite_rule(List<Thm> eqns, Thm? th) {
+    if (let c = concl_of(th)) { return eq_mp(rewrite_with(eqns, c), th); }
+    return none;
+}
+
+// |- t = t' with every beta-redex in t reduced.
+Thm? beta_norm(HolTerm t) { return rewrite_with(new List<Thm>(), t); }

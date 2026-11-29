@@ -1,0 +1,41 @@
+import "quant.cap";
+import "parse.cap";
+
+string show(Thm? th) {
+    if (let t = th) { return hol_thm_string(t); }
+    return "none";
+}
+
+HolTerm tm(string s) {
+    if (let t = parse_tm(logic_context(), s)) { return t; }
+    assert(false);
+    return hol_mk_var("?", hol_ty_bool());
+}
+
+test "EXISTS introduces a witness" {
+    // from |- T = T, |- ?x. x = T
+    HolTerm ex = tm("?x:bool. x = T");
+    Thm? th = exists_intro(ex, tm("T"), hol_refl(tm("T")));
+    assert(show(th) == " |- (? (\\x. (x = T)))");
+}
+
+test "CHOOSE eliminates an existential" {
+    // from ?x. x /\ p  and  {v /\ p} |- p, conclude p
+    HolTerm ex = tm("?x:bool. x /\\ p");
+    HolTerm v = hol_mk_var("v", hol_ty_bool());
+    Thm? got = conjunct2(hol_assume(tm("v /\\ p")));
+    assert(show(choose(v, hol_assume(ex), got)) == "(? (\\x. ((/\\ x) p))) |- p");
+    // v may not be free in the conclusion
+    assert(show(choose(v, hol_assume(ex), conjunct1(hol_assume(tm("v /\\ p"))))) == "none");
+}
+
+test "SELECT_RULE" {
+    HolTerm ex = tm("?x:bool. x = T");
+    assert(show(select_rule_ex(hol_assume(ex))) == "(? (\\x. (x = T))) |- ((@ (\\x. (x = T))) = T)");
+}
+
+test "double negation and NOT_FORALL" {
+    assert(show(not_not_elim(hol_assume(tm("~~p")))) == "(~ (~ p)) |- p");
+    Thm? th = not_forall(hol_assume(tm("~(!x:bool. f x)")));
+    assert(show(th) == "(~ (! (\\x. (f x)))) |- (? (\\x. (~ (f x))))");
+}

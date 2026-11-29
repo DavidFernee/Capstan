@@ -168,10 +168,13 @@ def main():
             name = os.path.join(work, f"{len(cases)}.cap")
             open(name, "w", encoding="latin-1", newline="").write(scramble(src, r))
             cases.append((path, name))
-    res = subprocess.run([fmt] + [c[1] for c in cases], capture_output=True, text=True)
-    if res.returncode != 0:
-        print(f"capstanfmt exited {res.returncode} (seed {seed}): {res.stdout[:400]}")
-        return 1
+    # capstanfmt bounds its argument count (args(4096, ...)), so format in batches.
+    batch = 512
+    for i in range(0, len(cases), batch):
+        res = subprocess.run([fmt] + [c[1] for c in cases[i:i + batch]], capture_output=True, text=True)
+        if res.returncode != 0:
+            print(f"capstanfmt exited {res.returncode} (seed {seed}): {(res.stdout + res.stderr)[:400]}")
+            return 1
     bad = []
     for path, name in cases:
         if open(name, encoding="latin-1", newline="").read() != open(path, encoding="latin-1", newline="").read():
