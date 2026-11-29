@@ -2,6 +2,8 @@
 // file in a copy of lib/hol with K_LOG switched on; it is not part of the ordinary HOL loop.
 
 import "arith.cap";
+import "stack.cap";
+import "regs.cap";
 import "serialise.cap";
 import "replay.cap";
 
@@ -11,7 +13,7 @@ List<string> swap_trans(List<string> lines) {
     bool done = false;
     for (int i = 0; i < lines.len(); i += 1) {
         string l = lines[i];
-        List<string> w = words(l);
+        List<string> w = fields(l);
         if (!done && w.len() >= 5 && w[0] == "S" && w[2] == "2" && w[3] != w[4]) {
             out.push("S " + w[1] + " 2 " + w[4] + " " + w[3]);
             done = true;
@@ -23,7 +25,7 @@ List<string> swap_trans(List<string> lines) {
 List<string> wrong_statement(List<string> lines) {
     List<string> out = new List<string>();
     for (int i = 0; i < lines.len(); i += 1) {
-        if (lines[i].len() > 2 && lines[i].slice(0, 2) == "C ") { out.push("C (v wrong (B bool))"); } else { out.push(lines[i]); }
+        if (lines[i].len() > 2 && lines[i].slice(0, 2) == "C ") { out.push("C 1"); } else { out.push(lines[i]); }
     }
     return out;
 }
@@ -49,4 +51,14 @@ test "replay rejects a tampered step and a wrong statement" {
         assert(replay_check(swap_trans(lines)) != "ok");
         assert(replay_check(wrong_statement(lines)) != "ok");
     } else { assert(false); }
+}
+
+test "replay: the stack and register compiler correctness theorems" {
+    if (let th = stack_theory().correct) {
+        List<string> lines = serialise(th, 0);
+        assert(replay_check(lines) == "ok");
+        assert(replay_check(swap_trans(lines)) != "ok");
+        assert(replay_check(wrong_statement(lines)) != "ok");
+    } else { assert(false); }
+    if (let rt = reg_theory().correct) { assert(replay_check(serialise(rt, 40000000)) == "ok"); } else { assert(false); }
 }

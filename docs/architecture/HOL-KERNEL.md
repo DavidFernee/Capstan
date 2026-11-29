@@ -107,23 +107,34 @@ With `K_LOG` on, every theorem records how it was derived. `lib/hol/serialise.ca
 (untrusted) writes a theorem's proof as text: type definitions with their witness
 theorems first, then definitions, then each step in dependency order, then the stated
 conclusion and hypotheses. `lib/hol/replay.cap` checks it **without the kernel**: it
-has its own de Bruijn terms, compares them only structurally (no identity records,
-probes or union-find), re-derives every step with its own implementation of the ten
-rules, ETA and the axioms, accepts a definition only if it is closed and its type
-variables occur in its type, accepts a type definition only from a witness theorem it has
-already re-derived, and states the axioms with logical constants whose definitions it
-builds itself. A bug in the kernel would therefore have to be matched by the same bug in
-an unrelated implementation for a false theorem to pass both.
+has its own de Bruijn terms, hash-consed so that structurally equal terms get the same
+number (no identity records, probes or union-find), re-derives every step with its own
+implementation of the ten rules, ETA and the axioms, accepts a definition only if it is
+closed and its type variables occur in its type, accepts a type definition only from a
+witness theorem it has already re-derived, and states the axioms with logical constants
+whose definitions it builds itself. A bug in the kernel would therefore have to be matched
+by the same bug in an unrelated implementation for a false theorem to pass both.
+
+The file shares structure. Each type, term node and proof step is written once and
+referred to by number, so a proof is linear in its distinct subterms rather than in their
+unfolded size. To find shared nodes, the serialiser walks the kernel's raw de Bruijn
+structure through a read-only view (`RawTm`, `raw_*`) and keeps a scratch number on each
+term and type (`raw_mark`, `hol_ty_mark`). These are kernel changes, but they cannot
+affect soundness: the view is opaque (constructing a `RawTm` or reaching its term is
+refused with CAP-PRIVATE, and tested), exposes nothing that `hol_dest_*` does not already
+reveal, and the kernel never reads the marks. A wrong mark can only corrupt the file,
+which replay then rejects.
 
 `tests/run.sh` switches logging on in a copy of `lib/hol` and replays the proofs of `T`,
 excluded middle (through the choice axiom), number induction (from the axiom of
-infinity) and the commutativity of addition (about 29,000 steps), and checks that a proof
-with one step's premises swapped, and one with a wrong statement, are rejected.
+infinity), the commutativity of addition, and the correctness theorems of the stack
+compiler and the register compiler. It checks that a proof with one step's premises
+swapped, and one with a wrong statement, are rejected, including for the stack compiler.
 
-Not yet: the compiler theorems are too large to replay in reasonable time, because
-neither side can share repeated subterms (Capstan exposes no object identity). The
-next step is a scratch mark on terms, so the serialiser writes each shared term once,
-and hash-consing in the checker, so its equality tests are on numbers.
+All five compiler theorems replay: the stack compiler (about 606,000 steps in about 30
+seconds), the stack compiler with variables, the statement compiler, the register
+compiler and the byte encoding of words. The first version of the file format, without
+sharing, ran out of memory on the stack compiler.
 
 ## Libraries built on it
 

@@ -1036,10 +1036,12 @@ printf 'import "kernel.cap";\nint main() {\n    if (let th = hol_refl(hol_mk_var
 hfail=0
 printf 'import "kernel.cap";\nint main() {\n    if (let th = hol_refl(hol_mk_var("p", hol_ty_bool()))) { th.why = none; println(hol_thm_string(th)); }\n    return 0;\n}\n' > "$tmp/hol/forge_why.cap"
 printf 'import "kernel.cap";\nint main() {\n    if (let th = hol_refl(hol_mk_var("p", hol_ty_bool()))) { if (let w = th.why) { w.rule = 7; } }\n    return 0;\n}\n' > "$tmp/hol/forge_proof.cap"
-for f in forge_new forge_hyps forge_term forge_why forge_proof; do
+printf 'import "kernel.cap";\nint main() {\n    RawTm r = new RawTm{t: hol_mk_var("p", hol_ty_bool())};\n    println(raw_name(r));\n    return 0;\n}\n' > "$tmp/hol/forge_raw.cap"
+printf 'import "kernel.cap";\nint main() {\n    RawTm r = hol_raw(hol_mk_var("p", hol_ty_bool()));\n    HolTerm t = r.t;\n    t.name = "q";\n    return 0;\n}\n' > "$tmp/hol/forge_raw_t.cap"
+for f in forge_new forge_hyps forge_term forge_why forge_proof forge_raw forge_raw_t; do
   if "$C" check "$tmp/hol/$f.cap" >"$tmp/hol/$f.out" 2>&1 || ! grep -q 'CAP-PRIVATE' "$tmp/hol/$f.out"; then bad "HOL kernel" "$f was not refused with CAP-PRIVATE"; hfail=1; fi
 done
-(( hfail )) || ok "theorems cannot be forged: constructing a Thm, or reaching into a Thm, its proof record or a HolTerm, is refused (CAP-PRIVATE)"
+(( hfail )) || ok "theorems cannot be forged: constructing a Thm, or reaching into a Thm, its proof record, a HolTerm or the raw term view, is refused (CAP-PRIVATE)"
 # Independent replay: in a copy of lib/hol with proof logging on, proofs are written out
 # (lib/hol/serialise.cap) and re-derived by a checker that shares no code with the kernel
 # (lib/hol/replay.cap), which must also reject a tampered step and a wrong statement.
