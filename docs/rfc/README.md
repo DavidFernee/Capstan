@@ -4,6 +4,7 @@
 
 - [Working Standard v0.7](Capstan-Working-Standard-v0.7.md): full twenty-RFC user-supplied proposal, unchanged in substantive scope.
 - [Formalisation bridge](FORMALISATION-BRIDGE.md): baseline-bound architectural reconciliation, scope-limited mathematical core, initial proof statements and implementation mapping.
+- [Machine-code trust gaps](ASSEMBLY-TRUST-GAPS.md): proposed CAP-ASM-001–004 for the instruction-set model, the proof boundary for hand-written assembly, hardware memory safety and physical fault attacks. Gaps only; nothing claimed closed.
 - [Machine-readable traceability](traceability.json): one candidate mapping per RFC, distinguishing components from verified evidence and listing missing independent proof/implementation gates.
 - [External research transition model](models/revocation-crash-model.py) and [recorded output](models/revocation-crash-results.txt): bounded counterexample exploration, not a Capstan proof or production dependency.
 
