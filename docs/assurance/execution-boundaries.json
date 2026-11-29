@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "repository": "DavidFernee/Capstan",
-  "baseline_commit": "4ee80219e752cae8d10532c84fd8ee4016838e6d",
+  "baseline_commit": "909e2104e664ce05a9dcb7f36fc98f6fd883e175",
   "production_path": [
     "compiler/main.cap",
     "compiler/checker.cap",
@@ -156,12 +156,15 @@
         "tests/native/unsupported.cap",
         "docs/architecture/NATIVE-CAPSTAN-GC.md",
         "tests/gc/churn.cap",
-        "tests/native/crypto.cap"
+        "tests/native/crypto.cap",
+        "docs/assurance/NATIVE-BACKEND-ASSURANCE.md",
+        "tools/native_check.cap"
       ],
       "open": [
+        "The backend lowers the checked tree directly to machine code rather than through validated CCAM as the native compiler RFC requires; the deviation and the route to close it are in docs/assurance/NATIVE-BACKEND-ASSURANCE.md.",
         "Evidence is differential testing against the C backend (conformance programs, run-time checks, the compiler itself and its native fixpoint), not a proof of semantic correspondence.",
         "The precise collector (lib/native/rt.cap) is evidenced by differential stress testing (collection at every allocation) and bounded-heap runs, not by a proof of root completeness or of its allocator and sweep invariants; its frame and safepoint maps are emitted by the same backend it trusts.",
-        "The machine-code routines emitted by compiler/native.cap are part of the trusted computing base and have had no independent review.",
+        "The machine-code routines emitted by compiler/native.cap are part of the trusted computing base and have had no independent review. tools/native_check.cap independently validates each executable's image (segment permissions, layout, entry) and collector metadata tables, but not that the recorded roots are complete.",
         "x86-64 Linux only; no macOS or Windows target.",
         "The cryptographic builtins reuse lib/crypto.cap under an rt_c_ prefix; equality with lib/crypto.cap is tested, not structurally enforced. Constant-time comparison is by construction in the source, not verified at the machine-code level."
       ]

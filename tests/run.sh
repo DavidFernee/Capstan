@@ -1161,6 +1161,37 @@ PYEOF
         ok "N5: the native compiler compiles itself collecting every 500 allocations, output identical"
       else bad "N5 compiler stress" "output differs under CAPSTAN_GC_STRESS=500"; fi
     fi
+    # Independent image validation (tools/native_check.cap): permissions, layout, entry and
+    # collector metadata of the executables just built, and negative controls.
+    if "$C" build -o "$tmp/nchk.c" "$ROOT/tools/native_check.cap" >/dev/null 2>&1 && "$CC" $CFLAGS "$tmp/nchk.c" -o "$tmp/nchk" 2>/dev/null &&
+       "$C" native -o "$tmp/capnm" --map "$tmp/capnm.sym" --rt "$NRT" $SRC >/dev/null 2>&1; then
+      vfail=0
+      out="$("$tmp/nchk" "$tmp/capnm" "$tmp/capnm.sym" 2>&1)" || { bad "native_check" "rejects the native compiler: $out"; vfail=1; }
+      for exe in "$tmp"/feat.n "$tmp"/maps.n "$tmp"/lex.n "$tmp"/cry.n "$tmp"/lsp.n "$tmp"/fmt.n; do
+        [[ -f "$exe" ]] && { "$tmp/nchk" "$exe" >/dev/null 2>&1 || { bad "native_check" "rejects $(basename "$exe")"; vfail=1; }; }
+      done
+      # Negative controls: writable code, executable stack, entry outside the code, and a
+      # safepoint that does not follow a call must each be rejected.
+      for patch in "68:07" "180:07" "24:00" "safepoint"; do
+        cp "$tmp/capnm" "$tmp/capnm.bad"
+        $PY - "$tmp/capnm.bad" "$patch" <<'PYEOF' || true
+import sys, struct
+p, how = sys.argv[1], sys.argv[2]
+b = bytearray(open(p, "rb").read())
+if how == "safepoint":
+    data_off = struct.unpack_from("<Q", b, 120 + 8)[0]
+    table = struct.unpack_from("<Q", b, data_off + 4816)[0] - 0x10000000
+    ret = struct.unpack_from("<Q", b, data_off + table)[0]
+    struct.pack_into("<Q", b, data_off + table, ret + 1)
+else:
+    off, val = how.split(":")
+    b[int(off)] = int(val, 16)
+open(p, "wb").write(b)
+PYEOF
+        if "$tmp/nchk" "$tmp/capnm.bad" >/dev/null 2>&1; then bad "native_check" "accepted a tampered executable ($patch)"; vfail=1; fi
+      done
+      (( vfail )) || ok "native_check independently validates the native executables (${out#ok: }); tampered images are rejected"
+    else bad "native_check" "build failed"; fi
     # N4: the native compiler compiles itself natively, and that reproduces itself exactly.
     if "$tmp/capn1" native -o "$tmp/capn2" --rt "$NRT" $SRC >/dev/null 2>&1 && chmod +x "$tmp/capn2" &&
        "$tmp/capn2" native -o "$tmp/capn3" --rt "$NRT" $SRC >/dev/null 2>&1 && cmp -s "$tmp/capn1" "$tmp/capn2" && cmp -s "$tmp/capn2" "$tmp/capn3"; then
