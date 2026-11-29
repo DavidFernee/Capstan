@@ -9,6 +9,7 @@
 // which needs neither a conditional nor pair surjectivity. Proved:
 //     |- !h l. ~(NIL = CONS h l)
 //     |- !h1 l1 h2 l2. (CONS h1 l1 = CONS h2 l2) = ((h1 = h2) /\ (l1 = l2))
+//     |- !P. P NIL /\ (!h t. P t ==> P (CONS h t)) ==> !l. P l
 // Untrusted, like the other libraries.
 
 import "div.cap";
@@ -27,6 +28,7 @@ struct ListTheory {
     Thm? rep_cons;
     Thm? nil_not_cons;
     Thm? cons_inj;
+    Thm? induction;
 }
 
 // The position-k function of CONS h l, beta-reduced.
@@ -86,7 +88,7 @@ ListTheory list_theory() {
     ctx_vars(ctx, "k i j n", "num");
     ctx_vars(ctx, "x a h h1 h2", "A");
     ctx_vars(ctx, "f", "num->A->bool");
-    ListTheory lt = new ListTheory{dt: dt, ctx: ctx, ex_false: none, witness: none, abs_rep: none, rep_abs: none, nil_def: none, cons_def: none, rep_nil: none, cons_valid: none, rep_cons: none, nil_not_cons: none, cons_inj: none};
+    ListTheory lt = new ListTheory{dt: dt, ctx: ctx, ex_false: none, witness: none, abs_rep: none, rep_abs: none, nil_def: none, cons_def: none, rep_nil: none, cons_valid: none, rep_cons: none, nil_not_cons: none, cons_inj: none, induction: none};
     HolTerm k = atm(ctx, "k");
     HolTerm j = atm(ctx, "j");
     // (?j. F) = F
@@ -135,6 +137,7 @@ ListTheory list_theory() {
     lt.rep_nil = trans(ap_term_opt(const_named(ctx, "REP_list"), lt.nil_def), rz);
     list_cons(lt);
     list_free(lt);
+    list_induction(lt);
     return lt;
 }
 
@@ -300,4 +303,90 @@ void list_free(ListTheory lt) {
             }
         }
     }
+}
+
+// "f has length n" as a list function.
+string len_is(string n, string f) {
+    return "(!k. k < " + n + " ==> ?a. " + f + " k = (\\x. x = a)) /\\ (!k. " + n + " <= k ==> " + f + " k = (\\x. F))";
+}
+
+// |- !P. P NIL /\ (!h t. P t ==> P (CONS h t)) ==> !l. P l
+// by induction on the length of the representing function.
+void list_induction(ListTheory lt) {
+    DivTheory dt = lt.dt;
+    OrderTheory ot = dt.ot;
+    NumTheory nt = ot.at.nt;
+    // the list context keeps its declared variables; P is added to it
+    HolContext ctx = lt.ctx;
+    HolTerm l0 = atm(ctx, "l");
+    HolType lty = hol_type_of(l0);
+    ctx.var_names.push("P");
+    ctx.var_types.push(hol_ty_fun(lty, hol_ty_bool()));
+    HolTerm k = atm(ctx, "k");
+    HolTerm i = atm(ctx, "i");
+    HolTerm j = atm(ctx, "j");
+    HolTerm n = atm(ctx, "n");
+    HolTerm f = atm(ctx, "f");
+    HolTerm a = atm(ctx, "a");
+    HolTerm x = atm(ctx, "x");
+    HolTerm pv = atm(ctx, "P");
+    HolTerm? abs_c = const_named(ctx, "ABS_list");
+    HolTerm pnil = atm(ctx, "P NIL");
+    HolTerm steph = atm(ctx, "!h t. P t ==> P (CONS h t)");
+    // base: a function of length 0 is \k x. F, so ABS f = NIL
+    HolTerm hyp0 = atm(ctx, len_is("0", "f"));
+    Thm? fk = mp(spec(k, conjunct2(hol_assume(hyp0))), spec(k, ot.le_0));
+    Thm? fe = trans(sym(hol_eta(f)), abs_th(k, fk));
+    Thm? nil_f = trans(lt.nil_def, ap_term_opt(abs_c, sym(fe)));
+    Thm? base = gen(f, disch(hyp0, eq_mp(ap_term(pv, nil_f), hol_assume(pnil))));
+    // step: a function f of length SUC n is CONS a (ABS g) with g = \k. f (SUC k) of length n
+    HolTerm ih = atm(ctx, "!f. (" + len_is("n", "f") + ") ==> P (ABS_list f)");
+    HolTerm hyps = atm(ctx, len_is("SUC n", "f"));
+    Thm? c1 = conjunct1(hol_assume(hyps));
+    Thm? c2 = conjunct2(hol_assume(hyps));
+    Thm? ex_a0 = mp(spec(atm(ctx, "0"), c1), spec(n, dt.lt_0_suc));
+    HolTerm kn = atm(ctx, "k < n");
+    Thm? g1 = gen(k, disch(kn, mp(spec(atm(ctx, "SUC k"), c1), eq_mp(sym(spec(n, spec(k, dt.lt_suc_suc))), hol_assume(kn)))));
+    HolTerm nk = atm(ctx, "n <= k");
+    Thm? g2 = gen(k, disch(nk, mp(spec(atm(ctx, "SUC k"), c2), eq_mp(sym(spec(n, spec(k, ot.le_suc_suc))), hol_assume(nk)))));
+    Thm? lg = conj(g1, g2);
+    HolTerm g = atm(ctx, "\\k. f (SUC k)");
+    Thm? ih_g = rewrite_rule(new List<Thm>(), spec(g, hol_assume(ih)));
+    Thm? pg = mp(ih_g, lg);
+    Thm? pc = mp(spec(atm(ctx, "ABS_list (\\k. f (SUC k))"), spec(a, hol_assume(steph))), pg);
+    // REP (ABS g) = g, since g has a length
+    Thm? vg_b = beta_norm(atm(ctx, is_list_pred() + " (\\k. f (SUC k))"));
+    HolTerm rv = hol_mk_var("r", hol_type_of(f));
+    Thm? rep_g = none;
+    if (let c = concl_of(vg_b)) {
+        if (let ex = rhs_of(c)) { rep_g = eq_mp(inst_r(rv, g, lt.rep_abs), eq_mp(sym(vg_b), exists_intro(ex, n, lg))); }
+    }
+    Thm? unf = rewrite_rule(thms(rep_g, none, none, none), unfold_norm(lt.cons_def, atm(ctx, "CONS a (ABS_list (\\k. f (SUC k)))")));
+    // the CONS function is f, position by position
+    HolTerm fa = atm(ctx, "f 0 = (\\x. x = a)");
+    HolTerm body0 = atm(ctx, "((0 = 0) /\\ (x = a)) \\/ (?j. (0 = SUC j) /\\ f (SUC j) x)");
+    Thm? q0 = trans(abs_th(x, rewrite_with(cons_simps(lt), body0)), sym(hol_assume(fa)));
+    HolTerm bodys = atm(ctx, "((SUC i = 0) /\\ (x = a)) \\/ (?j. (SUC i = SUC j) /\\ f (SUC j) x)");
+    Thm? bs = trans(rewrite_with(cons_simps(lt), bodys), unwind(ctx, atm(ctx, "\\j. f (SUC j) x"), i, j));
+    Thm? qs = trans(abs_th(x, bs), hol_eta(atm(ctx, "f (SUC i)")));
+    HolTerm lam = atm(ctx, "\\k. (\\x. ((k = 0) /\\ (x = a)) \\/ (?j. (k = SUC j) /\\ f (SUC j) x)) = f k");
+    Thm? all_k = by_num_cases(dt, ctx, lam, k, i, q0, qs);
+    Thm? fun_eq = trans(abs_th(k, spec(k, all_k)), hol_eta(f));
+    Thm? cons_f = trans(unf, ap_term_opt(abs_c, fun_eq));
+    Thm? pf = choose(a, ex_a0, eq_mp(ap_term(pv, cons_f), pc));
+    Thm? step = gen(n, disch(ih, gen(f, disch(hyps, pf))));
+    HolTerm qn = atm(ctx, "\\n. !f. (" + len_is("n", "f") + ") ==> P (ABS_list f)");
+    Thm? ind = rewrite_rule(new List<Thm>(), spec(qn, nt.induction));
+    Thm? all_n = mp(ind, conj(base, step));
+    // every list l is ABS (REP l), and REP l has some length
+    HolTerm lv = hol_mk_var("a", lty);
+    Thm? ar_l = inst_r(lv, l0, lt.abs_rep);
+    Thm? valid_raw = eq_mp(sym(inst_r(rv, atm(ctx, "REP_list l"), lt.rep_abs)), ap_term_opt(const_named(ctx, "REP_list"), ar_l));
+    Thm? valid = eq_mp(beta_norm_opt(concl_of(valid_raw)), valid_raw);
+    HolTerm hl = atm(ctx, len_is("n", "REP_list l"));
+    Thm? pl = choose(n, valid, mp(spec(atm(ctx, "REP_list l"), spec(n, all_n)), hol_assume(hl)));
+    Thm? pl2 = eq_mp(ap_term(pv, ar_l), pl);
+    HolTerm both = atm(ctx, "P NIL /\\ (!h t. P t ==> P (CONS h t))");
+    Thm? from_both = mp(disch(pnil, mp(disch(steph, gen(l0, pl2)), conjunct2(hol_assume(both)))), conjunct1(hol_assume(both)));
+    lt.induction = gen(pv, disch(both, from_both));
 }
