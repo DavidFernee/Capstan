@@ -91,7 +91,50 @@ TreeTheory tree_theory() {
     HolTerm n = atm(ctx, "n");
     tt.tn_0 = gen(f, rewrite_rule(new List<Thm>(), ap_thm(conjunct1(tt.tree_n), f)));
     tt.tn_suc = gen(n, gen(f, rewrite_rule(new List<Thm>(), ap_thm(spec(n, conjunct2(tt.tree_n)), f))));
+    tree_mono(tt);
     return tt;
+}
+
+// |- !n f. TREE_N n f ==> TREE_N (SUC n) f, and |- !m n f. TREE_N n f ==> TREE_N (n + m) f
+void tree_mono(TreeTheory tt) {
+    HolContext ctx = tt.ctx;
+    NumTheory nt = tt.lt.dt.ot.at.nt;
+    ArithTheory at = tt.lt.dt.ot.at;
+    HolTerm f = atm(ctx, "f");
+    HolTerm n = atm(ctx, "n");
+    HolTerm m = atm(ctx, "m");
+    HolTerm c = atm(ctx, "c");
+    // by induction on n
+    HolTerm pm = atm(ctx, "\\n. !f. TREE_N n f ==> TREE_N (SUC n) f");
+    Thm? ind = rewrite_rule(new List<Thm>(), spec(pm, nt.induction));
+    HolTerm t0 = atm(ctx, "TREE_N 0 f");
+    Thm? base = gen(f, disch(t0, contr(atm(ctx, "TREE_N (SUC 0) f"), eq_mp(spec(f, tt.tn_0), hol_assume(t0)))));
+    HolTerm ih = atm(ctx, "!f. TREE_N n f ==> TREE_N (SUC n) f");
+    HolTerm ts = atm(ctx, "TREE_N (SUC n) f");
+    Thm? cases = eq_mp(spec(f, spec(n, tt.tn_suc)), hol_assume(ts));
+    HolTerm leaf = atm(ctx, leaf_case("f"));
+    HolTerm node_next = atm(ctx, node_case("TREE_N (SUC n)", "f"));
+    Thm? from_leaf = disj1(hol_assume(leaf), node_next);
+    HolTerm nb = atm(ctx, "f NIL = (\\x. x = c) /\\ TREE_N n (\\p. f (CONS F p)) /\\ TREE_N n (\\p. f (CONS T p))");
+    Thm? k1 = mp(spec(atm(ctx, "\\p. f (CONS F p)"), hol_assume(ih)), conjunct1(conjunct2(hol_assume(nb))));
+    Thm? k2 = mp(spec(atm(ctx, "\\p. f (CONS T p)"), hol_assume(ih)), conjunct2(conjunct2(hol_assume(nb))));
+    Thm? nb2 = conj(conjunct1(hol_assume(nb)), conj(k1, k2));
+    Thm? from_node = disj2(leaf, choose(c, hol_assume(atm(ctx, node_case("TREE_N n", "f"))), exists_intro(node_next, c, nb2)));
+    Thm? goal = eq_mp(sym(spec(f, spec(atm(ctx, "SUC n"), tt.tn_suc))), disj_cases(cases, from_leaf, from_node));
+    Thm? step = gen(n, disch(ih, gen(f, disch(ts, goal))));
+    tt.tn_mono = mp(ind, conj(base, step));
+    // by induction on m
+    HolTerm pa = atm(ctx, "\\m. !n f. TREE_N n f ==> TREE_N (n + m) f");
+    Thm? ind2 = rewrite_rule(new List<Thm>(), spec(pa, nt.induction));
+    HolTerm tn = atm(ctx, "TREE_N n f");
+    HolTerm? tree_c = const_named(ctx, "TREE_N");
+    Thm? at0 = ap_thm(ap_term_opt(tree_c, spec(n, at.add_0_right)), f);
+    Thm? base2 = gen(n, gen(f, disch(tn, eq_mp(sym(at0), hol_assume(tn)))));
+    HolTerm ih2 = atm(ctx, "!n f. TREE_N n f ==> TREE_N (n + m) f");
+    Thm? up = mp(spec(f, spec(atm(ctx, "n + m"), tt.tn_mono)), mp(spec(f, spec(n, hol_assume(ih2))), hol_assume(tn)));
+    Thm? up2 = eq_mp(ap_thm(ap_term_opt(tree_c, sym(spec(m, spec(n, at.add_suc_right)))), f), up);
+    Thm? step2 = gen(m, disch(ih2, gen(n, gen(f, disch(tn, up2)))));
+    tt.tn_add = mp(ind2, conj(base2, step2));
 }
 
 // List induction (stated for any element type) at element type bool.
