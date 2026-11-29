@@ -1,0 +1,165 @@
+// Statements for the verified compiler: programs are lists of assignments x := e, over a
+// store en : word64 -> word64.
+//     UPDATE en x v = \y. COND (y = x) v (en y)
+//     RUN NIL en = en;  RUN (CONS (x, e) rest) en = RUN rest (UPDATE en x (EVALV e en))
+// The machine EXECS keeps the store as well as the stack; STORE x pops the top of the
+// stack into the store. A program compiles to each expression's code followed by STORE.
+//     |- !prog en s. EXECS (compiles prog) en s = RUN prog en
+// running the compiled program leaves exactly the store the program's meaning gives, from
+// any stack. Proved by list induction, using the expression theorem for EXECS (by tree
+// induction). Untrusted, like the other libraries.
+
+import "stackv.cap";
+
+struct StmtTheory {
+    StackV sv;
+    HolContext ctx;
+    Thm? update_def;
+    Thm? store_def;
+    Thm? execs;
+    Thm? execs_nil;
+    Thm? execs_store;
+    Thm? execs_push;
+    Thm? execs_load;
+    Thm? execs_add;
+    Thm? execs_mul;
+    Thm? expr_correct;
+    Thm? run;
+    Thm? compiles;
+    Thm? correct;
+}
+
+StmtTheory stmt_theory() {
+    StackV sv = stack_v();
+    StackTheory st = sv.st;
+    ExprTheory et = st.et;
+    OrderTheory ot = et.wt.lt.nm.et.dt.ot;
+    HolContext ctx = sv.ctx;
+    HolType word = hol_type_of(atm(ctx, "w"));
+    HolType instr = hol_type_of(atm(ctx, "i"));
+    HolType wl = hol_type_of(atm(ctx, "s"));
+    HolType il = hol_type_of(atm(ctx, "k"));
+    HolType num = hol_type_of(atm(ctx, "0"));
+    HolType envt = hol_type_of(atm(ctx, "en"));
+    tdeclare(ctx, "x y v", word);
+    tdeclare(ctx, "fy", hol_ty_fun(envt, hol_ty_fun(wl, envt)));
+    StmtTheory sm = new StmtTheory{sv: sv, ctx: ctx, update_def: none, store_def: none, execs: none, execs_nil: none, execs_store: none, execs_push: none, execs_load: none, execs_add: none, execs_mul: none, expr_correct: none, run: none, compiles: none, correct: none};
+    sm.update_def = hol_new_definition("UPDATE", atm(ctx, "\\ev x v. \\y. COND (y = x) v (ev y)"));
+    ctx_add_const(ctx, "UPDATE", defined(sm.update_def));
+    sm.store_def = hol_new_definition("STORE", atm(ctx, "\\x. (SUC (SUC (SUC (SUC 0))), x)"));
+    ctx_add_const(ctx, "STORE", defined(sm.store_def));
+    // EXECS, by list recursion at result type env -> word list -> env
+    Thm? recl = inst_tys(strs("A", "B"), tys2(instr, hol_ty_fun(envt, hol_ty_fun(wl, envt))), st.lr.recursion);
+    HolTerm f = atm(ctx, "\\fy i is. \\ev s. COND (FST i = SUC (SUC (SUC (SUC 0)))) (fy (UPDATE ev (SND i) (HD s)) (TL s)) (fy ev (STEPV ev i s))");
+    sm.execs = new_spec(ctx, "EXECS", rewrite_rule(new List<Thm>(), spec(f, spec(atm(ctx, "\\ev s. ev"), recl))));
+    HolTerm evv = atm(ctx, "ev");
+    HolTerm s = atm(ctx, "s");
+    sm.execs_nil = gen_all(vars_of(ctx, "ev s"), rewrite_rule(new List<Thm>(), ap_thm(ap_thm(conjunct1(sm.execs), evv), s)));
+    Thm? execs_cons = rewrite_rule(new List<Thm>(), ap_thm(ap_thm(spec(atm(ctx, "is"), spec(atm(ctx, "i"), conjunct2(sm.execs))), evv), s));
+    // EXECS on each instruction
+    List<HolType> nw = tys2(num, word);
+    Thm? fst = inst_tys(strs("A", "B"), nw, et.ct.pt.fst);
+    Thm? snd = inst_tys(strs("A", "B"), nw, et.ct.pt.snd);
+    List<Thm> fr = thms(fst, snd, unfold_norm(sv.load_def, atm(ctx, "LOAD w")), unfold_norm(st.push_def, atm(ctx, "PUSH w")));
+    add_all(fr, thms(st.iadd_def, st.imul_def, unfold_norm(sm.store_def, atm(ctx, "STORE w")), none));
+    List<Thm> er = thms(execs_cons, rewrite_with(fr, atm(ctx, "FST (LOAD w)")), rewrite_with(fr, atm(ctx, "FST (PUSH w)")), rewrite_with(fr, atm(ctx, "FST IADD")));
+    add_all(er, thms(rewrite_with(fr, atm(ctx, "FST IMUL")), rewrite_with(fr, atm(ctx, "FST (STORE w)")), rewrite_with(fr, atm(ctx, "SND (STORE w)")), refl_clause()));
+    add_all(er, thms(ot.suc_inj_eq, ot.suc_not_0, ot.zero_not_suc, inst_tys(strs("A", ""), tys1(envt), et.ct.cond_t)));
+    add_all(er, thms(inst_tys(strs("A", ""), tys1(envt), et.ct.cond_f), sv.stepv_push, sv.stepv_load, sv.stepv_add));
+    add_all(er, thms(sv.stepv_mul, inst_tys(strs("A", ""), tys1(word), conjunct2(st.hd)), inst_tys(strs("A", ""), tys1(word), conjunct2(st.tl)), none));
+    sm.execs_store = gen_all(vars_of(ctx, "x is ev v s"), rewrite_with(er, atm(ctx, "EXECS (CONS (STORE x) is) ev (CONS v s)")));
+    sm.execs_push = gen_all(vars_of(ctx, "w is ev s"), rewrite_with(er, atm(ctx, "EXECS (CONS (PUSH w) is) ev s")));
+    sm.execs_load = gen_all(vars_of(ctx, "w is ev s"), rewrite_with(er, atm(ctx, "EXECS (CONS (LOAD w) is) ev s")));
+    sm.execs_add = gen_all(vars_of(ctx, "is ev v1 v2 r"), rewrite_with(er, atm(ctx, "EXECS (CONS IADD is) ev (CONS v2 (CONS v1 r))")));
+    sm.execs_mul = gen_all(vars_of(ctx, "is ev v1 v2 r"), rewrite_with(er, atm(ctx, "EXECS (CONS IMUL is) ev (CONS v2 (CONS v1 r))")));
+    stmt_expr(sm, instr, word);
+    stmt_programs(sm, word, envt, il, wl);
+    return sm;
+}
+
+// The expression theorem for EXECS, by tree induction as in stackv.cap.
+void stmt_expr(StmtTheory sm, HolType instr, HolType word) {
+    HolContext ctx = sm.ctx;
+    StackV sv = sm.sv;
+    StackTheory st = sv.st;
+    ExprTheory et = st.et;
+    List<HolType> ti = tys1(instr);
+    List<Thm> eqs = thms(conjunct1(sv.compilev), conjunct2(sv.compilev), conjunct1(sv.evalv), conjunct2(sv.evalv));
+    add_all(eqs, thms(inst_tys(strs("A", ""), ti, conjunct1(st.lr.append)), inst_tys(strs("A", ""), ti, conjunct2(st.lr.append)), inst_tys(strs("A", ""), ti, st.append_assoc), sm.execs_push));
+    add_all(eqs, thms(sm.execs_load, sm.execs_add, sm.execs_mul, inst_tys(strs("A", ""), ti, et.ct.cond_t)));
+    add_all(eqs, thms(inst_tys(strs("A", ""), ti, et.ct.cond_f), inst_tys(strs("A", ""), tys1(word), et.ct.cond_t), inst_tys(strs("A", ""), tys1(word), et.ct.cond_f), refl_clause()));
+    HolTerm pl = atm(ctx, "\\e. !en k s. EXECS (APPEND (compilev e) k) en s = EXECS k en (CONS (EVALV e en) s)");
+    Thm? ind = rewrite_rule(new List<Thm>(), spec(pl, inst_tys(strs("L", ""), ti, et.tr.tt.induction)));
+    HolTerm en = atm(ctx, "en");
+    HolTerm kk = atm(ctx, "kk");
+    HolTerm sk = atm(ctx, "sk");
+    HolTerm la = atm(ctx, "FST aa = 0");
+    HolTerm lgoal = atm(ctx, "EXECS (APPEND (compilev (LEAF aa)) kk) en sk = EXECS kk en (CONS (EVALV (LEAF aa) en) sk)");
+    List<Thm> lz = thms(eqt_intro(hol_assume(la)), none, none, none);
+    add_all(lz, eqs);
+    List<Thm> lnz = thms(eqf(la, hol_assume(atm(ctx, "~(FST aa = 0)"))), none, none, none);
+    add_all(lnz, eqs);
+    Thm? leaf = disj_cases(spec(la, excluded_middle()), prove_by_rewriting(lz, lgoal), prove_by_rewriting(lnz, lgoal));
+    Thm? base = gen(atm(ctx, "aa"), gen(en, gen(kk, gen(sk, leaf))));
+    HolTerm ih = atm(ctx, "(!en k s. EXECS (APPEND (compilev u1) k) en s = EXECS k en (CONS (EVALV u1 en) s)) /\\ (!en k s. EXECS (APPEND (compilev u2) k) en s = EXECS k en (CONS (EVALV u2 en) s))");
+    List<Thm> wih = thms(conjunct1(hol_assume(ih)), conjunct2(hol_assume(ih)), none, none);
+    add_all(wih, eqs);
+    HolTerm goal = atm(ctx, "EXECS (APPEND (compilev (NODE cc u1 u2)) kk) en sk = EXECS kk en (CONS (EVALV (NODE cc u1 u2) en) sk)");
+    HolTerm z = atm(ctx, "FST cc = 0");
+    List<Thm> wz = thms(eqt_intro(hol_assume(z)), none, none, none);
+    add_all(wz, wih);
+    List<Thm> wnz = thms(eqf(z, hol_assume(atm(ctx, "~(FST cc = 0)"))), none, none, none);
+    add_all(wnz, wih);
+    Thm? node = disj_cases(spec(z, excluded_middle()), prove_by_rewriting(wz, goal), prove_by_rewriting(wnz, goal));
+    Thm? step = gen(atm(ctx, "cc"), gen(atm(ctx, "u1"), gen(atm(ctx, "u2"), disch(ih, gen(en, gen(kk, gen(sk, node)))))));
+    sm.expr_correct = mp(ind, conj(base, step));
+}
+
+// Programs: RUN and compiles by list recursion, and correctness by list induction.
+void stmt_programs(StmtTheory sm, HolType word, HolType envt, HolType il, HolType wl) {
+    HolContext ctx = sm.ctx;
+    StackV sv = sm.sv;
+    StackTheory st = sv.st;
+    HolType asg = hol_type_of(atm(ctx, "(w, e)"));
+    HolType lty = hol_type_of(atm(st.lr.ctx, "l"));
+    HolType prog = hol_ty_subst(strs("A", ""), tys1(asg), lty);
+    tdeclare(ctx, "qq", asg);
+    tdeclare(ctx, "pp rest", prog);
+    tdeclare(ctx, "fz", hol_ty_fun(envt, envt));
+    tdeclare(ctx, "cz", il);
+    // RUN at result type env -> env
+    Thm? r1 = inst_tys(strs("A", "B"), tys2(asg, hol_ty_fun(envt, envt)), st.lr.recursion);
+    HolTerm rf = atm(ctx, "\\fz qq rest. \\ev. fz (UPDATE ev (FST qq) (EVALV (SND qq) ev))");
+    sm.run = new_spec(ctx, "RUN", rewrite_rule(new List<Thm>(), spec(rf, spec(atm(ctx, "\\ev. ev"), r1))));
+    // compiles at result type instruction list
+    Thm? r2 = inst_tys(strs("A", "B"), tys2(asg, il), st.lr.recursion);
+    HolTerm cf = atm(ctx, "\\cz qq rest. APPEND (compilev (SND qq)) (CONS (STORE (FST qq)) cz)");
+    HolTerm nil_i = hol_rand_or(atm(ctx, "k = NIL"));
+    sm.compiles = new_spec(ctx, "compiles", rewrite_rule(new List<Thm>(), spec(cf, spec(nil_i, r2))));
+    HolTerm evv = atm(ctx, "ev");
+    Thm? run_nil = gen(evv, rewrite_rule(new List<Thm>(), ap_thm(conjunct1(sm.run), evv)));
+    Thm? run_cons = gen_all(vars_of(ctx, "qq rest ev"), rewrite_rule(new List<Thm>(), ap_thm(spec(atm(ctx, "rest"), spec(atm(ctx, "qq"), conjunct2(sm.run))), evv)));
+    List<Thm> eqs = thms(run_nil, run_cons, conjunct1(sm.compiles), spec(atm(ctx, "rest"), spec(atm(ctx, "qq"), conjunct2(sm.compiles))));
+    add_all(eqs, thms(sm.execs_nil, sm.execs_store, sm.expr_correct, refl_clause()));
+    HolTerm pl = atm(ctx, "\\pp. !en s. EXECS (compiles pp) en s = RUN pp en");
+    Thm? ind = rewrite_rule(new List<Thm>(), spec(pl, inst_tys(strs("A", ""), tys1(asg), st.et.tr.tt.lt.induction)));
+    HolTerm en = atm(ctx, "en");
+    HolTerm sk = atm(ctx, "sk");
+    HolTerm g0 = atm(ctx, "EXECS (compiles pp) en sk = RUN pp en");
+    HolTerm nil_p = hol_rand_or(atm(ctx, "pp = NIL"));
+    Thm? base_t = none;
+    if (let lam = hol_mk_abs(atm(ctx, "pp"), g0)) {
+        if (let app = hol_mk_comb(lam, nil_p)) {
+            if (let bt = hol_beta(app)) {
+                if (let gn = rhs_of(hol_concl(bt))) { base_t = prove_by_rewriting(eqs, gn); }
+            }
+        }
+    }
+    Thm? base = gen(en, gen(sk, base_t));
+    HolTerm ih = atm(ctx, "!en s. EXECS (compiles rest) en s = RUN rest en");
+    List<Thm> wih = thms(hol_assume(ih), none, none, none);
+    add_all(wih, eqs);
+    Thm? stp = prove_by_rewriting(wih, atm(ctx, "EXECS (compiles (CONS qq rest)) en sk = RUN (CONS qq rest) en"));
+    Thm? step = gen(atm(ctx, "qq"), gen(atm(ctx, "rest"), disch(ih, gen(en, gen(sk, stp)))));
+    sm.correct = mp(ind, conj(base, step));
+}

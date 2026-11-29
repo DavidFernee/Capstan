@@ -1,0 +1,28 @@
+import "stmt.cap";
+
+string show(Thm? th) {
+    if (let t = th) { return hol_thm_string(t); }
+    return "none";
+}
+
+int hyps(Thm? th) {
+    if (let t = th) { return hol_hyp_count(t); }
+    return -1;
+}
+
+test "the store machine" {
+    StmtTheory sm = stmt_theory();
+    assert(show(sm.execs_store) == " |- (! (\\x. (! (\\is. (! (\\ev. (! (\\v. (! (\\s. ((((EXECS ((CONS (STORE x)) is)) ev) ((CONS v) s)) = (((EXECS is) (((UPDATE ev) x) v)) s))))))))))))");
+    assert(show(sm.execs_load) == " |- (! (\\w. (! (\\is. (! (\\ev. (! (\\s. ((((EXECS ((CONS (LOAD w)) is)) ev) s) = (((EXECS is) ev) ((CONS (ev w)) s)))))))))))");
+    assert(hyps(sm.execs_push) == 0);
+    assert(hyps(sm.execs_add) == 0);
+    assert(hyps(sm.execs_mul) == 0);
+    assert(show(sm.expr_correct) == " |- (! (\\tr. (! (\\en. (! (\\k. (! (\\s. ((((EXECS ((APPEND (compilev tr)) k)) en) s) = (((EXECS k) en) ((CONS ((EVALV tr) en)) s)))))))))))");
+}
+
+test "compiled programs leave the store the program's meaning gives" {
+    StmtTheory sm = stmt_theory();
+    assert(show(sm.run) == " |- ((/\\ ((RUN NIL) = (\\ev. ev))) (! (\\h. (! (\\t. ((RUN ((CONS h) t)) = (\\ev. ((RUN t) (((UPDATE ev) (FST h)) ((EVALV (SND h)) ev))))))))))");
+    assert(show(sm.correct) == " |- (! (\\l. (! (\\en. (! (\\s. ((((EXECS (compiles l)) en) s) = ((RUN l) en))))))))");
+    assert(hyps(sm.correct) == 0);
+}
