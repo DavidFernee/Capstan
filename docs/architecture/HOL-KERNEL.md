@@ -39,8 +39,15 @@ exported to, those systems.
 3. **No global state.** A defined constant's identity is its name *with its definition*,
    and a defined type's is its name with its defining predicate. Two definitions can
    never be confused, so there is no theory table to corrupt and no ordering assumption.
-   Defining the same name twice with different bodies gives two different constants; the
-   tests check that `c = T` and `c = F` cannot be joined.
+   Defining the same name twice with different bodies gives two different constants (or
+   types); the tests check that `c = T` and `c = F` cannot be joined.
+
+   The identity is carried as a **key**: the SHA-256 digest of an unambiguous,
+   length-prefixed encoding of the name, kind, generic type and definition, in which
+   nested constants and types appear by their own keys. Comparing keys instead of whole
+   definitions made deriving the natural numbers about 125 times faster (13.75 s to
+   0.11 s), because a structural comparison re-walked every definition a constant
+   depends on. This adds one assumption, stated below.
 4. **No axioms can be added.** The only axioms are the three standard ones, as functions
    with fixed statements. Definitions are conservative: the kernel checks that a
    definition is closed and that every type variable in its body occurs in its type,
@@ -52,13 +59,25 @@ decision procedures, the compiler proofs) can only produce theorems by calling t
 functions, so a bug outside the kernel can make a proof fail but cannot make a false
 theorem.
 
+## Assumptions
+
+1. **SHA-256 is collision resistant.** Two different definitions with the same name would
+   be confused only if their encodings had the same SHA-256 digest. Producing that would
+   need a SHA-256 collision between two definitions the kernel accepts. An exact,
+   assumption-free alternative (interning definitions by a flattened canonical encoding)
+   is possible; it is more intricate code in the trusted core, so it is deferred, and the
+   planned independent cross-check of exported proofs would detect any such confusion.
+2. **The Capstan compiler and runtime** compile and run the kernel faithfully (see "What
+   it does not give yet").
+
 ## Evidence
 
-- 22 tests: 11 derivations (truth, symmetry, beta without capture, alpha-equivalence,
+- 23 kernel tests: 11 derivations (truth, symmetry, beta without capture, alpha-equivalence,
   eta, discharge, instantiation, a type definition, the axioms) and 11 attempted unsound
   steps, each refused.
-- Mutation check: six deliberately planted soundness bugs (TRANS, ABS, EQ_MP, both
-  definition side conditions, constant identity) are each caught by the tests.
+- Mutation check: eight deliberately planted soundness bugs (TRANS, ABS, EQ_MP, both
+  definition side conditions, constants or types ignoring their keys, a key ignoring the
+  definition) are each caught by the tests.
 - The kernel compiles and runs under the native backend, with output identical to the C
   build.
 
@@ -75,6 +94,9 @@ final check rejected it.)
 | `lib/hol/rewrite.cap` | matching (with types, under binders), instantiation through INST_TYPE and INST, depth rewriting with congruence and beta, a step budget so looping equations stop |
 | `lib/hol/classical.cap` | disjunction, falsity, negation; **excluded middle derived from the choice axiom** (Diaconescu's argument, as in HOL Light); `|- !t. (t = T) \/ (t = F)` |
 | `lib/hol/taut.cap` | a decision procedure: proves any propositional tautology by case analysis and evaluation; refuses non-tautologies |
+| `lib/hol/parse.cap` | a parser for terms and types with type inference, so theorems are stated as text |
+| `lib/hol/quant.cap` | EXISTS, CHOOSE, SELECT_RULE, double negation, NOT_FORALL |
+| `lib/hol/nums.cap` | **the natural numbers**, built from the axiom of infinity as in HOL Light: the type `num`, `0`, `SUC`, and, with no hypotheses, `~(SUC n = 0)`, `SUC m = SUC n ==> m = n`, induction, and the **primitive recursion theorem** `!e f. ?fn. fn 0 = e /\ !n. fn (SUC n) = f (fn n) n` |
 
 ## What it does not give yet
 
@@ -85,7 +107,5 @@ final check rejected it.)
   inspection, like HOL Light's.
 - **Circularity.** The kernel is compiled by the Capstan compiler, which it will later be
   used to prove. The independent cross-check is what breaks that circle.
-- **Performance.** Constant equality compares definitions structurally; deep theories
-  will need hash-consing or cached identities. This affects speed, not soundness.
 - **Everything above the kernel** (libraries, semantics, the compiler proofs) is still to
   be written; that is where the years of option A lie.

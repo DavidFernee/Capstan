@@ -232,3 +232,24 @@ test "type definitions need a theorem without hypotheses" {
     HolTerm app = tm(hol_mk_comb(pred, b));
     assert(!hol_is_some_td(hol_new_type_definition("t", "a", "r", must(hol_assume(app)))));
 }
+
+test "two type definitions with the same name are different types" {
+    HolTerm b = hol_mk_var("b", hol_ty_bool());
+    // P1 = \b. b (holds of T), P2 = \b. b = b (holds of everything)
+    HolTerm p1 = tm(hol_mk_abs(b, b));
+    HolTerm p2 = tm(hol_mk_abs(b, tm(hol_mk_eq(b, b))));
+    Thm w1 = must(hol_eq_mp(must(sym(must(hol_beta(tm(hol_mk_comb(p1, truth_tm())))))), truth_thm()));
+    Thm w2 = must(hol_eq_mp(must(sym(must(hol_beta(tm(hol_mk_comb(p2, truth_tm())))))), must(hol_refl(truth_tm()))));
+    if (let t1 = hol_new_type_definition("t", "abs_t", "rep_t", w1)) {
+        if (let t2 = hol_new_type_definition("t", "abs_t", "rep_t", w2)) {
+            HolTerm a1 = tm(hol_rand(tm(hol_rator(hol_concl(t1.abs_rep)))));
+            HolTerm a2 = tm(hol_rand(tm(hol_rator(hol_concl(t2.abs_rep)))));
+            assert(!hol_ty_eq(hol_type_of(a1), hol_type_of(a2)));
+            // The same definition again gives the same type.
+            if (let t3 = hol_new_type_definition("t", "abs_t", "rep_t", w1)) {
+                HolTerm a3 = tm(hol_rand(tm(hol_rator(hol_concl(t3.abs_rep)))));
+                assert(hol_ty_eq(hol_type_of(a1), hol_type_of(a3)));
+            } else { assert(false); }
+        } else { assert(false); }
+    } else { assert(false); }
+}

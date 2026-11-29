@@ -27,11 +27,30 @@ struct HolContext {
     List<HolTerm> consts;
     List<string> type_names;
     List<HolType> types;
+    // Declared types of free variables, so formulas need not repeat annotations.
+    List<string> var_names;
+    List<HolType> var_types;
 }
 
 HolContext hol_context() {
-    HolContext ctx = new HolContext{const_names: new List<string>(), consts: new List<HolTerm>(), type_names: new List<string>(), types: new List<HolType>()};
+    HolContext ctx = new HolContext{const_names: new List<string>(), consts: new List<HolTerm>(), type_names: new List<string>(), types: new List<HolType>(), var_names: new List<string>(), var_types: new List<HolType>()};
     return ctx;
+}
+
+// A context sharing ctx's constants and types, with its own variable declarations.
+HolContext ctx_with_vars(HolContext ctx) {
+    return new HolContext{const_names: ctx.const_names, consts: ctx.consts, type_names: ctx.type_names, types: ctx.types, var_names: new List<string>(), var_types: new List<HolType>()};
+}
+
+// Declare the type of free variables named in a space-separated list.
+void ctx_vars(HolContext ctx, string names, string ty) {
+    if (let t = parse_ty(ctx, ty)) {
+        Tokens toks = tokenize(names);
+        for (int i = 0; i < toks.toks.len(); i += 1) {
+            ctx.var_names.push(toks.toks[i]);
+            ctx.var_types.push(t);
+        }
+    }
 }
 
 void ctx_add_const(HolContext ctx, string name, HolTerm? c) {
@@ -253,6 +272,18 @@ PType from_hol(Unifier u, HolType t, List<string> names, List<PType> metas) {
     return papp(hol_ty_name(t), args, none);
 }
 
+// A HOL type as an inference type with its type variables kept fixed (for declared
+// variables, whose A means the type variable A, not any type).
+PType from_hol_rigid(HolType t) {
+    if (hol_ty_is_var(t)) { return new PType{kind: PT_TYVAR, id: 0, name: hol_ty_name(t), args: new List<PType>(), defined: none}; }
+    List<PType> args = new List<PType>();
+    for (int j = 0; j < hol_ty_arity(t); j += 1) {
+        if (let a = hol_ty_arg(t, j)) { args.push(from_hol_rigid(a)); }
+    }
+    if (hol_ty_is_defined(t)) { return papp(hol_ty_name(t), args, t); }
+    return papp(hol_ty_name(t), args, none);
+}
+
 // The HOL type of an inference type after unification; unresolved metavariables become
 // type variables named after their id.
 HolType to_hol(Unifier u, PType t) {
@@ -363,6 +394,12 @@ Pre named(Parser p, string name) {
         if (p.free_names[j] == name) { return pre_var(name, p.free_types[j]); }
     }
     PType ty = meta(p.u);
+    for (int k = p.ctx.var_names.len() - 1; k >= 0; k -= 1) {
+        if (p.ctx.var_names[k] == name) {
+            ty = from_hol_rigid(p.ctx.var_types[k]);
+            k = -1;
+        }
+    }
     p.free_names.push(name);
     p.free_types.push(ty);
     return pre_var(name, ty);

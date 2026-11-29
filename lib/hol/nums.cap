@@ -25,6 +25,7 @@ struct NumTheory {
     Thm? not_suc;
     Thm? suc_inj;
     Thm? induction;
+    Thm? recursion;
 }
 
 HolTerm ptm(HolContext ctx, string s) {
@@ -99,7 +100,7 @@ Thm? name_select(Thm? def, Thm? th) {
 
 NumTheory num_theory() {
     HolContext ctx = logic_context();
-    NumTheory nt = new NumTheory{ctx: ctx, ind_suc_inj: none, ind_suc_0: none, num_rep_def: none, abs_rep: none, rep_abs: none, zero_def: none, suc_def: none, not_suc: none, suc_inj: none, induction: none};
+    NumTheory nt = new NumTheory{ctx: ctx, ind_suc_inj: none, ind_suc_0: none, num_rep_def: none, abs_rep: none, rep_abs: none, zero_def: none, suc_def: none, not_suc: none, suc_inj: none, induction: none, recursion: none};
     Thm? exists_th = ind_suc_0_exists(ctx);
     // IND_SUC = @f. ?z. ...
     Thm? ind_suc_def = hol_new_definition("IND_SUC", ptm(ctx, "@f:ind->ind. ?z. (!x1 x2. (f x1 = f x2) = (x1 = x2)) /\\ (!x. ~(f x = z))"));
@@ -137,6 +138,7 @@ NumTheory num_theory() {
     nt.suc_def = hol_new_definition("SUC", ptm(ctx, "\\n. mk_num (IND_SUC (dest_num n))"));
     ctx_add_const(ctx, "SUC", defined(nt.suc_def));
     num_peano(nt, rep0);
+    nt.recursion = num_recursion(nt);
     return nt;
 }
 
@@ -267,4 +269,163 @@ Thm? num_induction(NumTheory nt, Thm? rep0, Thm? rep_suc) {
     Thm? got = mp(at_q, conj(q0, step));
     Thm? p_n = eq_mp(ap_term(pn, mk_dest(nt, n)), conjunct2(got));
     return gen(pn, disch(h, gen(n, p_n)));
+}
+
+// ---- primitive recursion ----------------------------------------------------------------------
+//
+// |- !e f. ?fn. (fn 0 = e) /\ (!n. fn (SUC n) = f (fn n) n)
+//
+// R e f n x ("fn n = x") is the least relation with R 0 e that is closed under
+// R n x ==> R (SUC n) (f x n). By induction every n has exactly one x, and
+// fn = \n. @x. R e f n x satisfies the equations.
+
+Thm? spec2(HolTerm a, HolTerm b, Thm? th) { return spec(b, spec(a, th)); }
+
+Thm? num_recursion(NumTheory nt) {
+    HolContext ctx = ctx_with_vars(nt.ctx);
+    ctx_vars(ctx, "e x y z x1 x2 y1 y2", "A");
+    ctx_vars(ctx, "f", "A->num->A");
+    ctx_vars(ctx, "n m k", "num");
+    ctx_vars(ctx, "Q", "num->A->bool");
+    Thm? rdef = hol_new_definition("NUMREC_REL", ptm(ctx, "\\e:A f:A->num->A n x. !Q. Q 0 e /\\ (!m y. Q m y ==> Q (SUC m) (f y m)) ==> Q n x"));
+    ctx_add_const(ctx, "NUMREC_REL", defined(rdef));
+    HolTerm e = ptm(ctx, "e:A");
+    HolTerm f = ptm(ctx, "f:A->num->A");
+    HolTerm n = ptm(ctx, "n:num");
+    HolTerm m = ptm(ctx, "m:num");
+    HolTerm x = ptm(ctx, "x:A");
+    HolTerm y = ptm(ctx, "y:A");
+    HolTerm qa = ptm(ctx, "Q:num->A->bool");
+    HolTerm hq = ptm(ctx, "(Q:num->A->bool) 0 e /\\ (!m y. Q m y ==> Q (SUC m) (f y m))");
+    // R0: |- R e f 0 e
+    Thm? r0 = fold_thm(rdef, ptm(ctx, "NUMREC_REL e f 0 e"), gen(qa, disch(hq, conjunct1(hol_assume(hq)))));
+    // RS: |- !n x. R n x ==> R (SUC n) (f x n)
+    HolTerm rnx = ptm(ctx, "NUMREC_REL e f n x");
+    Thm? q_nx = mp(spec(qa, unfold_thm(rdef, hol_assume(rnx))), hol_assume(hq));
+    Thm? q_snx = mp(spec2(n, x, conjunct2(hol_assume(hq))), q_nx);
+    Thm? rs_body = fold_thm(rdef, ptm(ctx, "NUMREC_REL e f (SUC n) (f x n)"), gen(qa, disch(hq, q_snx)));
+    Thm? rs = gen(n, gen(x, disch(rnx, rs_body)));
+    // INV0: |- !x. R 0 x ==> x = e
+    HolTerm r0x = ptm(ctx, "NUMREC_REL e f 0 x");
+    HolTerm q0 = ptm(ctx, "\\m:num y:A. m = 0 ==> y = e");
+    Thm? at_q0 = rewrite_rule(new List<Thm>(), spec(q0, unfold_thm(rdef, hol_assume(r0x))));
+    Thm? base0 = disch(ptm(ctx, "0 = 0"), hol_refl(e));
+    HolTerm ih0 = ptm(ctx, "(m:num) = 0 ==> (y:A) = e");
+    HolTerm sm0 = ptm(ctx, "SUC m = 0");
+    Thm? vacuous = contr(ptm(ctx, "(f:A->num->A) y m = e"), mp(not_elim(spec(m, nt.not_suc)), hol_assume(sm0)));
+    Thm? step0 = gen(m, gen(y, disch(ih0, disch(sm0, vacuous))));
+    Thm? x_is_e = mp(mp(at_q0, conj(base0, step0)), hol_refl(ptm(ctx, "0")));
+    Thm? inv0 = gen(x, disch(r0x, x_is_e));
+    // INVS: |- !n x. R (SUC n) x ==> ?y. (x = f y n) /\ R n y
+    Thm? invs = num_rec_invs(nt, rdef, r0, rs);
+    // UNIQ: |- !n x1 x2. R n x1 /\ R n x2 ==> x1 = x2, by induction
+    Thm? uniq = num_rec_uniq(nt, inv0, invs);
+    // EXIST: |- !n. ?x. R n x, by induction
+    HolTerm pe = ptm(ctx, "\\n. ?x:A. NUMREC_REL e f n x");
+    Thm? ind_e = rewrite_rule(new List<Thm>(), spec(pe, nt.induction));
+    Thm? ex0 = exists_intro(ptm(ctx, "?x:A. NUMREC_REL e f 0 x"), e, r0);
+    HolTerm exn = ptm(ctx, "?x:A. NUMREC_REL e f n x");
+    Thm? exs = choose(x, hol_assume(exn), exists_intro(ptm(ctx, "?x:A. NUMREC_REL e f (SUC n) x"), ptm(ctx, "(f:A->num->A) x n"), mp(spec2(n, x, rs), hol_assume(rnx))));
+    Thm? exist = mp(ind_e, conj(ex0, gen(n, disch(exn, exs))));
+    // The function: fn n = @x. R n x
+    Thm? s0 = select_rule_ex(spec(ptm(ctx, "0"), exist));
+    Thm? sn = select_rule_ex(spec(n, exist));
+    Thm? ssn = select_rule_ex(spec(ptm(ctx, "SUC n"), exist));
+    HolTerm sel0 = ptm(ctx, "@x:A. NUMREC_REL e f 0 x");
+    HolTerm seln = ptm(ctx, "@x:A. NUMREC_REL e f n x");
+    HolTerm selsn = ptm(ctx, "@x:A. NUMREC_REL e f (SUC n) x");
+    Thm? fn0 = mp(spec2(sel0, e, spec(ptm(ctx, "0"), uniq)), conj(s0, r0));
+    Thm? r_step = mp(spec2(n, seln, rs), sn);
+    Thm? fns = mp(spec2(selsn, ptm(ctx, "(f:A->num->A) (@x:A. NUMREC_REL e f n x) n"), spec(ptm(ctx, "SUC n"), uniq)), conj(ssn, r_step));
+    HolTerm goal = ptm(ctx, "?fn:num->A. (fn 0 = e) /\\ (!n. fn (SUC n) = f (fn n) n)");
+    HolTerm witness = ptm(ctx, "\\n. @x:A. NUMREC_REL e f n x");
+    Thm? body = conj(fn0, gen(n, fns));
+    if (let lam = hol_rand(goal)) {
+        if (let target = open_with(lam, witness)) {
+            Thm? folded = eq_mp(sym(beta_norm(target)), body);
+            return gen(e, gen(f, exists_intro(goal, witness, folded)));
+        }
+    }
+    return none;
+}
+
+Thm? num_rec_invs(NumTheory nt, Thm? rdef, Thm? r0, Thm? rs) {
+    HolContext ctx = ctx_with_vars(nt.ctx);
+    ctx_vars(ctx, "e x y z x1 x2 y1 y2", "A");
+    ctx_vars(ctx, "f", "A->num->A");
+    ctx_vars(ctx, "n m k", "num");
+    ctx_vars(ctx, "Q", "num->A->bool");
+    HolTerm n = ptm(ctx, "n:num");
+    HolTerm m = ptm(ctx, "m:num");
+    HolTerm k = ptm(ctx, "k:num");
+    HolTerm x = ptm(ctx, "x:A");
+    HolTerm y = ptm(ctx, "y:A");
+    HolTerm z = ptm(ctx, "z:A");
+    // Q1 m z = R m z /\ ((m = 0 /\ z = e) \/ ?k y. m = SUC k /\ z = f y k /\ R k y)
+    HolTerm q1 = ptm(ctx, "\\m:num z:A. NUMREC_REL e f m z /\\ ((m = 0 /\\ z = e) \\/ ?k y. m = SUC k /\\ z = f y k /\\ NUMREC_REL e f k y)");
+    HolTerm rsnx = ptm(ctx, "NUMREC_REL e f (SUC n) (x:A)");
+    Thm? at_q1 = rewrite_rule(new List<Thm>(), spec(q1, unfold_thm(rdef, hol_assume(rsnx))));
+    // Q1 0 e
+    HolTerm right0 = ptm(ctx, "?k y. 0 = SUC k /\\ (e:A) = f y k /\\ NUMREC_REL e f k y");
+    Thm? q1_0 = conj(r0, disj1(conj(hol_refl(ptm(ctx, "0")), hol_refl(ptm(ctx, "e:A"))), right0));
+    // Q1 m z ==> Q1 (SUC m) (f z m)
+    HolTerm am = ptm(ctx, "NUMREC_REL e f m (z:A) /\\ ((m = 0 /\\ z = e) \\/ ?k y. m = SUC k /\\ z = f y k /\\ NUMREC_REL e f k y)");
+    Thm? r_sm = mp(spec2(m, z, rs), conjunct1(hol_assume(am)));
+    HolTerm left_s = ptm(ctx, "SUC m = 0 /\\ (f:A->num->A) z m = e");
+    HolTerm ex_k = ptm(ctx, "?k y. SUC m = SUC k /\\ (f:A->num->A) z m = f y k /\\ NUMREC_REL e f k y");
+    HolTerm ex_y = ptm(ctx, "?y. SUC m = SUC m /\\ (f:A->num->A) z m = f y m /\\ NUMREC_REL e f m y");
+    Thm? inner = conj(hol_refl(ptm(ctx, "SUC m")), conj(hol_refl(ptm(ctx, "(f:A->num->A) z m")), conjunct1(hol_assume(am))));
+    Thm? wit = exists_intro(ex_k, m, exists_intro(ex_y, z, inner));
+    Thm? q1_step = gen(m, gen(z, disch(am, conj(r_sm, disj2(left_s, wit)))));
+    Thm? q1_sn = mp(at_q1, conj(q1_0, q1_step));
+    // From Q1 (SUC n) x: the case SUC n = 0 is impossible; otherwise SUC n = SUC k.
+    Thm? cases = conjunct2(q1_sn);
+    HolTerm goal = ptm(ctx, "?y. (x:A) = f y n /\\ NUMREC_REL e f n y");
+    HolTerm c1 = ptm(ctx, "SUC n = 0 /\\ (x:A) = e");
+    Thm? imp1 = contr(goal, mp(not_elim(spec(n, nt.not_suc)), conjunct1(hol_assume(c1))));
+    HolTerm c2 = ptm(ctx, "?k y. SUC n = SUC k /\\ (x:A) = f y k /\\ NUMREC_REL e f k y");
+    HolTerm c2y = ptm(ctx, "?y. SUC n = SUC k /\\ (x:A) = f y k /\\ NUMREC_REL e f k y");
+    HolTerm c2body = ptm(ctx, "SUC n = SUC k /\\ (x:A) = f y k /\\ NUMREC_REL e f k y");
+    Thm? n_eq_k = mp(spec2(n, k, nt.suc_inj), conjunct1(hol_assume(c2body)));
+    List<Thm> sub = new List<Thm>();
+    if (let kn = sym(n_eq_k)) { sub.push(kn); }
+    Thm? rest = rewrite_rule(sub, conjunct2(hol_assume(c2body)));
+    Thm? got = exists_intro(goal, y, rest);
+    Thm? imp2 = choose(k, hol_assume(c2), choose(y, hol_assume(c2y), got));
+    Thm? result = disj_cases(cases, imp1, imp2);
+    return gen(n, gen(x, disch(rsnx, result)));
+}
+
+Thm? num_rec_uniq(NumTheory nt, Thm? inv0, Thm? invs) {
+    HolContext ctx = ctx_with_vars(nt.ctx);
+    ctx_vars(ctx, "e x y z x1 x2 y1 y2", "A");
+    ctx_vars(ctx, "f", "A->num->A");
+    ctx_vars(ctx, "n m k", "num");
+    ctx_vars(ctx, "Q", "num->A->bool");
+    HolTerm n = ptm(ctx, "n:num");
+    HolTerm x1 = ptm(ctx, "x1:A");
+    HolTerm x2 = ptm(ctx, "x2:A");
+    HolTerm y1 = ptm(ctx, "y1:A");
+    HolTerm y2 = ptm(ctx, "y2:A");
+    HolTerm pu = ptm(ctx, "\\n. !x1 x2:A. NUMREC_REL e f n x1 /\\ NUMREC_REL e f n x2 ==> x1 = x2");
+    Thm? ind_u = rewrite_rule(new List<Thm>(), spec(pu, nt.induction));
+    // base
+    HolTerm b = ptm(ctx, "NUMREC_REL e f 0 (x1:A) /\\ NUMREC_REL e f 0 x2");
+    Thm? e1 = mp(spec(x1, inv0), conjunct1(hol_assume(b)));
+    Thm? e2 = mp(spec(x2, inv0), conjunct2(hol_assume(b)));
+    Thm? base = gen(x1, gen(x2, disch(b, trans(e1, sym(e2)))));
+    // step
+    HolTerm ih = ptm(ctx, "!x1 x2:A. NUMREC_REL e f n x1 /\\ NUMREC_REL e f n x2 ==> x1 = x2");
+    HolTerm s = ptm(ctx, "NUMREC_REL e f (SUC n) (x1:A) /\\ NUMREC_REL e f (SUC n) x2");
+    Thm? ex1 = mp(spec2(n, x1, invs), conjunct1(hol_assume(s)));
+    Thm? ex2 = mp(spec2(n, x2, invs), conjunct2(hol_assume(s)));
+    HolTerm a1 = ptm(ctx, "(x1:A) = f y1 n /\\ NUMREC_REL e f n y1");
+    HolTerm a2 = ptm(ctx, "(x2:A) = f y2 n /\\ NUMREC_REL e f n y2");
+    Thm? y_eq = mp(spec2(y1, y2, hol_assume(ih)), conj(conjunct2(hol_assume(a1)), conjunct2(hol_assume(a2))));
+    Thm? f_eq = ap_thm(ap_term(ptm(ctx, "f:A->num->A"), y_eq), n);
+    Thm? x_eq = trans(conjunct1(hol_assume(a1)), trans(f_eq, sym(conjunct1(hol_assume(a2)))));
+    Thm? x_eq2 = choose(y1, ex1, choose(y2, ex2, x_eq));
+    Thm? step = gen(n, disch(ih, gen(x1, gen(x2, disch(s, x_eq2)))));
+    Thm? all = mp(ind_u, conj(base, step));
+    return all;
 }
