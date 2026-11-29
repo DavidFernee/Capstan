@@ -207,17 +207,76 @@ Rewriter rewriter_ordered(List<Thm> eqns, List<Thm> ordered) {
     return rw;
 }
 
-// A total order on terms (by their display, then length): used only to decide whether an
-// ordered equation applies, so its choice affects termination, not soundness.
-bool tm_less(HolTerm a, HolTerm b) {
-    string x = hol_tm_string(a);
-    string y = hol_tm_string(b);
-    if (x.len() != y.len()) { return x.len() < y.len(); }
-    for (int i = 0; i < x.len(); i += 1) {
-        if (x.at(i) != y.at(i)) { return x.at(i) < y.at(i); }
+// A total order on terms, used only to decide whether an ordered equation applies, so it
+// affects termination, not soundness. Smaller terms come first; terms of equal size are
+// compared structurally (operator before argument). Comparing sizes first keeps a compound
+// operand from being moved in front of a smaller one, so commutativity and associativity
+// together reach a sorted normal form instead of undoing each other.
+int tm_size(HolTerm t) {
+    int n = 1;
+    if (let f = hol_rator(t)) { n += tm_size(f); }
+    if (let x = hol_rand(t)) { n += tm_size(x); }
+    if (hol_is_abs(t)) {
+        if (let o = hol_dest_abs(t)) { n += tm_size(o.body); }
     }
-    return false;
+    return n;
 }
+
+int str_cmp(string a, string b) {
+    int n = a.len();
+    if (b.len() < n) { n = b.len(); }
+    for (int i = 0; i < n; i += 1) {
+        if (a.at(i) != b.at(i)) {
+            if (a.at(i) < b.at(i)) { return -1; }
+            return 1;
+        }
+    }
+    if (a.len() < b.len()) { return -1; }
+    if (a.len() > b.len()) { return 1; }
+    return 0;
+}
+
+int tm_kind(HolTerm t) {
+    if (hol_is_var(t)) { return 0; }
+    if (hol_is_const(t)) { return 1; }
+    if (hol_is_comb(t)) { return 2; }
+    return 3;
+}
+
+int tm_cmp(HolTerm a, HolTerm b) {
+    int sa = tm_size(a);
+    int sb = tm_size(b);
+    if (sa != sb) {
+        if (sa < sb) { return -1; }
+        return 1;
+    }
+    int ka = tm_kind(a);
+    int kb = tm_kind(b);
+    if (ka != kb) {
+        if (ka < kb) { return -1; }
+        return 1;
+    }
+    if (ka <= 1) {
+        int c = str_cmp(hol_name(a), hol_name(b));
+        if (c != 0) { return c; }
+        return str_cmp(hol_ty_string(hol_type_of(a)), hol_ty_string(hol_type_of(b)));
+    }
+    if (ka == 2) {
+        if (let fa = hol_rator(a)) {
+            if (let fb = hol_rator(b)) {
+                int c2 = tm_cmp(fa, fb);
+                if (c2 != 0) { return c2; }
+            }
+        }
+        if (let xa = hol_rand(a)) {
+            if (let xb = hol_rand(b)) { return tm_cmp(xa, xb); }
+        }
+        return 0;
+    }
+    return str_cmp(hol_tm_string(a), hol_tm_string(b));
+}
+
+bool tm_less(HolTerm a, HolTerm b) { return tm_cmp(a, b) < 0; }
 
 // One step at the top of t: an equation, or a beta-reduction.
 Thm? top_step(Rewriter rw, HolTerm t) {
