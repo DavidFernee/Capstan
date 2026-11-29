@@ -1,0 +1,103 @@
+// A first source language for the verified-compiler work: arithmetic expressions over
+// 64-bit words, as binary trees with labels of type num # word64.
+//     CONST w     = LEAF (0, w)
+//     ADD e1 e2   = NODE (0, n2w 0) e1 e2
+//     MUL e1 e2   = NODE (SUC 0, n2w 0) e1 e2
+// and eval, by tree recursion into word64, with
+//     |- eval (CONST w) = w
+//     |- eval (ADD e1 e2) = word_add (eval e1) (eval e2)
+//     |- eval (MUL e1 e2) = word_mul (eval e1) (eval e2)
+// Words, lists, trees and recursion are all built over one number theory. Untrusted,
+// like the other libraries.
+
+import "treerec.cap";
+import "word.cap";
+import "cond.cap";
+
+struct ExprTheory {
+    WordTheory wt;
+    TreeRec tr;
+    CondTheory ct;
+    HolContext ctx;
+    Thm? eval_spec;
+    Thm? const_def;
+    Thm? add_def;
+    Thm? mul_def;
+    Thm? eval_const;
+    Thm? eval_add;
+    Thm? eval_mul;
+}
+
+void copy_const(HolContext dst, HolContext src, string name) { ctx_add_const(dst, name, const_named(src, name)); }
+
+Thm? inst_tys(List<string> names, List<HolType> tys, Thm? th) {
+    if (let t = th) { return hol_inst_type(names, tys, t); }
+    return none;
+}
+
+List<string> strs(string a, string b) {
+    List<string> out = new List<string>();
+    if (a.len() > 0) { out.push(a); }
+    if (b.len() > 0) { out.push(b); }
+    return out;
+}
+
+List<HolType> tys2(HolType a, HolType b) {
+    List<HolType> out = new List<HolType>();
+    out.push(a);
+    out.push(b);
+    return out;
+}
+
+List<HolType> tys1(HolType a) {
+    List<HolType> out = new List<HolType>();
+    out.push(a);
+    return out;
+}
+
+ExprTheory expr_theory() {
+    WordTheory wt = word_theory();
+    DivTheory dt = wt.lt.nm.et.dt;
+    TreeRec tr = tree_rec_from(tree_theory_from(list_theory_from(dt)));
+    CondTheory ct = cond_theory();
+    HolContext ctx = ctx_with_vars(tr.ctx);
+    copy_const(ctx, ct.ctx, "COND");
+    copy_const(ctx, ct.ctx, ",");
+    copy_const(ctx, ct.ctx, "FST");
+    copy_const(ctx, ct.ctx, "SND");
+    HolType num = hol_type_of(atm(ctx, "0"));
+    HolType word = hol_type_of(atm(wt.ctx, "w"));
+    HolType lab = hol_type_of(atm(ctx, "(0, n2w 0)"));
+    tdeclare(ctx, "n", num);
+    tdeclare(ctx, "w v1 v2", word);
+    tdeclare(ctx, "c l", lab);
+    // trees with these labels
+    HolType tree_l = hol_type_of(atm(tr.tt.ctx, "tr"));
+    List<string> ln = strs("L", "");
+    HolType etree = hol_ty_subst(ln, tys1(lab), tree_l);
+    tdeclare(ctx, "e e1 e2 t1 t2", etree);
+    ExprTheory et = new ExprTheory{wt: wt, tr: tr, ct: ct, ctx: ctx, eval_spec: none, const_def: none, add_def: none, mul_def: none, eval_const: none, eval_add: none, eval_mul: none};
+    // eval, by tree recursion at L = num # word64, B = word64
+    Thm? rec = inst_tys(strs("L", "B"), tys2(lab, word), tr.recursion);
+    HolTerm lf = atm(ctx, "\\l. SND l");
+    HolTerm nf = atm(ctx, "\\v1 v2 c t1 t2. COND (FST c = 0) (word_add v1 v2) (word_mul v1 v2)");
+    et.eval_spec = new_spec(ctx, "eval", rewrite_rule(new List<Thm>(), spec(nf, spec(lf, rec))));
+    et.const_def = hol_new_definition("CONST", atm(ctx, "\\w. LEAF (0, w)"));
+    ctx_add_const(ctx, "CONST", defined(et.const_def));
+    et.add_def = hol_new_definition("ADD", atm(ctx, "\\e1 e2. NODE (0, n2w 0) e1 e2"));
+    ctx_add_const(ctx, "ADD", defined(et.add_def));
+    et.mul_def = hol_new_definition("MUL", atm(ctx, "\\e1 e2. NODE (SUC 0, n2w 0) e1 e2"));
+    ctx_add_const(ctx, "MUL", defined(et.mul_def));
+    // the evaluation rules
+    List<Thm> rw = new List<Thm>();
+    List<HolType> nw = tys2(num, word);
+    add_all(rw, thms(conjunct1(et.eval_spec), conjunct2(et.eval_spec), inst_tys(strs("A", "B"), nw, ct.pt.fst), inst_tys(strs("A", "B"), nw, ct.pt.snd)));
+    add_all(rw, thms(inst_tys(strs("A", ""), tys1(word), ct.cond_t), inst_tys(strs("A", ""), tys1(word), ct.cond_f), refl_clause(), dt.ot.suc_not_0));
+    HolTerm w = atm(ctx, "w");
+    HolTerm e1 = atm(ctx, "e1");
+    HolTerm e2 = atm(ctx, "e2");
+    et.eval_const = gen(w, rewrite_rule(rw, ap_term_opt(const_named(ctx, "eval"), unfold_norm(et.const_def, atm(ctx, "CONST w")))));
+    et.eval_add = gen(e1, gen(e2, rewrite_rule(rw, ap_term_opt(const_named(ctx, "eval"), unfold_norm(et.add_def, atm(ctx, "ADD e1 e2"))))));
+    et.eval_mul = gen(e1, gen(e2, rewrite_rule(rw, ap_term_opt(const_named(ctx, "eval"), unfold_norm(et.mul_def, atm(ctx, "MUL e1 e2"))))));
+    return et;
+}
