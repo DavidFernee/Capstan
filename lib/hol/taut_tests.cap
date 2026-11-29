@@ -1,0 +1,45 @@
+import "taut.cap";
+
+HolTerm bv(string n) { return hol_mk_var(n, hol_ty_bool()); }
+
+HolTerm need(HolTerm? t) {
+    if (let x = t) { return x; }
+    return bv("?");
+}
+
+HolTerm and2(HolTerm a, HolTerm b) { return need(mk_conj(a, b)); }
+HolTerm or2(HolTerm a, HolTerm b) { return need(mk_disj(a, b)); }
+HolTerm imp2(HolTerm a, HolTerm b) { return need(mk_imp(a, b)); }
+HolTerm not1(HolTerm a) { return need(mk_not(a)); }
+HolTerm iff(HolTerm a, HolTerm b) { return need(hol_mk_eq(a, b)); }
+
+bool proves(HolTerm f) {
+    if (let th = taut(f)) { return hol_hyp_count(th) == 0 && hol_tm_eq(hol_concl(th), f); }
+    return false;
+}
+
+test "TAUT proves classic tautologies" {
+    HolTerm p = bv("p");
+    HolTerm q = bv("q");
+    HolTerm r = bv("r");
+    assert(proves(or2(p, not1(p))));
+    assert(proves(imp2(and2(p, q), and2(q, p))));
+    assert(proves(iff(not1(and2(p, q)), or2(not1(p), not1(q)))));
+    assert(proves(iff(not1(or2(p, q)), and2(not1(p), not1(q)))));
+    assert(proves(imp2(imp2(imp2(p, q), p), p)));
+    assert(proves(iff(imp2(p, imp2(q, r)), imp2(and2(p, q), r))));
+    assert(proves(iff(and2(p, or2(q, r)), or2(and2(p, q), and2(p, r)))));
+    assert(proves(iff(not1(not1(p)), p)));
+    assert(proves(imp2(need(false_tm()), p)));
+    assert(proves(need(truth_tm())));
+}
+
+test "TAUT refuses non-tautologies" {
+    HolTerm p = bv("p");
+    HolTerm q = bv("q");
+    assert(!proves(p));
+    assert(!proves(imp2(p, q)));
+    assert(!proves(iff(or2(p, q), and2(p, q))));
+    assert(!proves(need(false_tm())));
+    assert(!proves(imp2(imp2(p, q), imp2(q, p))));
+}

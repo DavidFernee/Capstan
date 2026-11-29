@@ -62,6 +62,20 @@ theorem.
 - The kernel compiles and runs under the native backend, with output identical to the C
   build.
 
+## Libraries built on it
+
+None of these is trusted: each builds its theorems only through the kernel's rules, so
+a bug in them can make a proof fail but cannot produce a false theorem. (Two such bugs
+were found while writing them: each produced an equation with its sides swapped, and the
+final check rejected it.)
+
+| File | Contents |
+|---|---|
+| `lib/hol/bool.cap` | HOL Light's basic rules: SYM, AP_TERM, AP_THM, TRUTH, EQT_INTRO/ELIM, definition unfolding, GEN, SPEC, CONJ, CONJUNCT1/2, MP, DISCH, UNDISCH |
+| `lib/hol/rewrite.cap` | matching (with types, under binders), instantiation through INST_TYPE and INST, depth rewriting with congruence and beta, a step budget so looping equations stop |
+| `lib/hol/classical.cap` | disjunction, falsity, negation; **excluded middle derived from the choice axiom** (Diaconescu's argument, as in HOL Light); `|- !t. (t = T) \/ (t = F)` |
+| `lib/hol/taut.cap` | a decision procedure: proves any propositional tautology by case analysis and evaluation; refuses non-tautologies |
+
 ## What it does not give yet
 
 - **It is not itself proved.** The tests and the reasons above are an argument, not a

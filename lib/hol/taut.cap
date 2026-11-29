@@ -1,0 +1,176 @@
+// A tautology checker for the Capstan HOL kernel: proves any propositional tautology
+// over T, F, ~, /\, \/, ==> and = on booleans, with boolean variables as atoms.
+//
+// Untrusted: it builds every theorem through bool.cap and classical.cap. It case-splits
+// each variable with |- (v = T) \/ (v = F), and under each assignment evaluates the
+// formula connective by connective, producing for every subformula either a proof
+// (A |- e) or a refutation (A u {e} |- F). The cases are joined with DISJ_CASES, so the
+// final theorem has no hypotheses. It is exponential in the number of variables.
+
+import "classical.cap";
+
+// The result of evaluating a subformula under an assignment: if holds, th proves it;
+// otherwise th derives F from it as an extra hypothesis.
+struct Eval {
+    bool holds;
+    Thm? th;
+}
+
+// The variables' values: vars[i] is T when vals[i].
+struct Assignment {
+    List<HolTerm> vars;
+    List<bool> vals;
+}
+
+Eval ev(bool holds, Thm? th) { return new Eval{holds: holds, th: th}; }
+
+bool same(HolTerm? a, HolTerm b) {
+    if (let x = a) { return hol_tm_eq(x, b); }
+    return false;
+}
+
+// Is t the binary connective c applied to two arguments? Gives (lhs, rhs).
+OpenedAbs? dest_binop(HolTerm? c, HolTerm t) {
+    if (let f = hol_rator(t)) {
+        if (let r = hol_rand(t)) {
+            if (let op = hol_rator(f)) {
+                if (let l = hol_rand(f)) {
+                    if (same(c, op)) { return new OpenedAbs{var: l, body: r}; }
+                }
+            }
+        }
+    }
+    return none;
+}
+
+// From a proof A |- e build a refutation of ~e etc. Helpers:
+// refute(e, th) where th is {e} u A |- F already: identity. prove-from-refutation of the
+// negation is done per connective below.
+
+Eval eval_tm(HolTerm e, Assignment asg) {
+    if (same(truth_tm(), e)) { return ev(true, truth()); }
+    if (same(false_tm(), e)) { return ev(false, hol_assume(e)); }
+    if (hol_is_var(e)) {
+        for (int i = 0; i < asg.vars.len(); i += 1) {
+            if (hol_tm_eq(asg.vars[i], e)) {
+                if (let tt = truth_tm()) {
+                    if (let ff = false_tm()) {
+                        if (asg.vals[i]) {
+                            // {v = T} |- v
+                            return ev(true, eqt_elim(hol_assume_opt(hol_mk_eq(e, tt))));
+                        }
+                        // {v = F, v} |- F
+                        return ev(false, eq_mp(hol_assume_opt(hol_mk_eq(e, ff)), hol_assume(e)));
+                    }
+                }
+            }
+        }
+        return ev(false, none);
+    }
+    // ~p
+    if (let nc = not_const()) {
+        if (let op = hol_rator(e)) {
+            if (hol_tm_eq(op, nc)) {
+                if (let p = hol_rand(e)) {
+                    Eval a = eval_tm(p, asg);
+                    if (!a.holds) { return ev(true, not_intro(disch(p, a.th))); }
+                    // {~p} u A |- F, from p ==> F and p
+                    return ev(false, mp(not_elim(hol_assume(e)), a.th));
+                }
+            }
+        }
+    }
+    if (let c = dest_binop(and_const(), e)) {
+        Eval a = eval_tm(c.var, asg);
+        Eval b = eval_tm(c.body, asg);
+        if (a.holds && b.holds) { return ev(true, conj(a.th, b.th)); }
+        if (!a.holds) { return ev(false, mp(disch(c.var, a.th), conjunct1(hol_assume(e)))); }
+        return ev(false, mp(disch(c.body, b.th), conjunct2(hol_assume(e))));
+    }
+    if (let c2 = dest_binop(or_const(), e)) {
+        Eval a2 = eval_tm(c2.var, asg);
+        Eval b2 = eval_tm(c2.body, asg);
+        if (a2.holds) { return ev(true, disj1(a2.th, c2.body)); }
+        if (b2.holds) { return ev(true, disj2(c2.var, b2.th)); }
+        return ev(false, disj_cases(hol_assume(e), a2.th, b2.th));
+    }
+    if (let c3 = dest_binop(imp_const(), e)) {
+        Eval a3 = eval_tm(c3.var, asg);
+        Eval b3 = eval_tm(c3.body, asg);
+        if (!a3.holds) { return ev(true, disch(c3.var, contr(c3.body, a3.th))); }
+        if (b3.holds) { return ev(true, disch(c3.var, b3.th)); }
+        // p holds, q does not: {p ==> q} |- q, then F
+        return ev(false, mp(disch(c3.body, b3.th), mp(hol_assume(e), a3.th)));
+    }
+    if (let c4 = hol_dest_eq(e)) {
+        if (is_bool(hol_type_of(c4.var))) {
+            Eval a4 = eval_tm(c4.var, asg);
+            Eval b4 = eval_tm(c4.body, asg);
+            if (a4.holds && b4.holds) { return ev(true, deduct_antisym(a4.th, b4.th)); }
+            if (!a4.holds && !b4.holds) {
+                // {q} |- p and {p} |- q, by contradiction from each side's refutation
+                return ev(true, deduct_antisym(contr(c4.var, b4.th), contr(c4.body, a4.th)));
+            }
+            if (a4.holds) {
+                // {p = q} |- q, then F
+                return ev(false, mp(disch(c4.body, b4.th), eq_mp(hol_assume(e), a4.th)));
+            }
+            // {p = q} |- p (from q), then F
+            return ev(false, mp(disch(c4.var, a4.th), eq_mp(sym(hol_assume(e)), b4.th)));
+        }
+    }
+    // Not propositional (or ill-formed): give up.
+    return ev(false, none);
+}
+
+bool is_bool(HolType t) { return !hol_ty_is_var(t) && hol_ty_name(t) == "bool" && hol_ty_arity(t) == 0 && !hol_ty_is_defined(t); }
+
+HolTerm false_tm_or(HolTerm e) {
+    if (let f = false_tm()) { return f; }
+    return e;
+}
+
+Thm? hol_assume_opt(HolTerm? t) {
+    if (let x = t) { return hol_assume(x); }
+    return none;
+}
+
+// The boolean variables of a formula, in first-occurrence order.
+List<HolTerm> bool_vars(HolTerm t) {
+    List<HolTerm> out = new List<HolTerm>();
+    List<HolTerm> fv = hol_frees(t);
+    for (int i = 0; i < fv.len(); i += 1) {
+        if (is_bool(hol_type_of(fv[i]))) { out.push(fv[i]); }
+    }
+    return out;
+}
+
+// Prove f under the first k variables already assigned (as hypotheses v = T / v = F),
+// splitting on the rest.
+Thm? taut_split(HolTerm f, List<HolTerm> vars, Assignment asg, int k) {
+    if (k == vars.len()) {
+        Eval r = eval_tm(f, asg);
+        if (r.holds) { return r.th; }
+        return none;
+    }
+    HolTerm v = vars[k];
+    asg.vars.push(v);
+    asg.vals.push(true);
+    Thm? when_t = taut_split(f, vars, asg, k + 1);
+    asg.vals[asg.vals.len() - 1] = false;
+    Thm? when_f = taut_split(f, vars, asg, k + 1);
+    asg.vars.pop();
+    asg.vals.pop();
+    return disj_cases(spec(v, bool_cases()), when_t, when_f);
+}
+
+// TAUT: |- f, if f is a propositional tautology; none otherwise.
+Thm? taut(HolTerm f) {
+    Assignment asg = new Assignment{vars: new List<HolTerm>(), vals: new List<bool>()};
+    Thm? th = taut_split(f, bool_vars(f), asg, 0);
+    // Only a theorem of exactly f, with no hypotheses, is accepted.
+    if (let t = th) {
+        if (hol_hyp_count(t) == 0 && hol_tm_eq(hol_concl(t), f)) { return th; }
+    }
+    return none;
+}

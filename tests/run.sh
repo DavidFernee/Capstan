@@ -1020,6 +1020,12 @@ else bad "HOL kernel" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
 if out="$("$ROOT/bin/capstan" test "$ROOT/lib/hol/bool_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
   ok "basic logic (lib/hol/bool.cap) $(tail -1 <<<"$out"): derived rules, and a first theorem proved from scratch"
 else bad "HOL basic logic" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
+for lib in rewrite:"rewriting (matching, instantiation, depth rewriting, beta)" classical:"classical logic (excluded middle derived from the choice axiom)" taut:"tautology checker"; do
+  name="${lib%%:*}"; what="${lib#*:}"
+  if out="$("$ROOT/bin/capstan" test "$ROOT/lib/hol/${name}_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
+    ok "$what: $(tail -1 <<<"$out")"
+  else bad "HOL $name" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
+done
 # A theorem can come only from the kernel's rules: code outside lib/hol/kernel.cap cannot
 # construct a Thm, or read or change the fields of a Thm, HolTerm or HolType.
 mkdir -p "$tmp/hol"; cp "$ROOT/lib/hol/kernel.cap" "$tmp/hol/"

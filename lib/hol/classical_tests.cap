@@ -1,0 +1,61 @@
+import "classical.cap";
+
+string show(Thm? th) {
+    if (let t = th) { return hol_thm_string(t); }
+    return "none";
+}
+
+HolTerm bv(string n) { return hol_mk_var(n, hol_ty_bool()); }
+
+HolTerm need(HolTerm? t) {
+    if (let x = t) { return x; }
+    return bv("?");
+}
+
+int hyps(Thm? th) {
+    if (let t = th) { return hol_hyp_count(t); }
+    return -1;
+}
+
+test "DISJ1, DISJ2, DISJ_CASES" {
+    HolTerm p = bv("p");
+    HolTerm q = bv("q");
+    assert(show(disj1(hol_assume(p), q)) == "p |- ((\\/ p) q)");
+    assert(show(disj2(p, hol_assume(q))) == "q |- ((\\/ p) q)");
+    // from p \/ q, and p |- q \/ p, q |- q \/ p, conclude q \/ p
+    HolTerm pq = need(mk_disj(p, q));
+    Thm? swapped = disj_cases(hol_assume(pq), disj2(q, hol_assume(p)), disj1(hol_assume(q), p));
+    assert(show(swapped) == "((\\/ p) q) |- ((\\/ q) p)");
+}
+
+test "CONTR, NOT_INTRO, NOT_ELIM" {
+    HolTerm p = bv("p");
+    HolTerm f = need(false_tm());
+    assert(show(contr(p, hol_assume(f))) == "F |- p");
+    Thm? np = not_intro(disch(p, hol_assume(f)));
+    assert(show(np) == "F |- (~ p)");
+    assert(show(not_elim(np)) == "F |- ((==> p) F)");
+}
+
+test "excluded middle, from the choice axiom" {
+    Thm? em = excluded_middle();
+    assert(show(em) == " |- (! (\\t. ((\\/ t) (~ t))))");
+    assert(hyps(em) == 0);
+}
+
+test "every boolean is T or F" {
+    Thm? bc = bool_cases();
+    assert(show(bc) == " |- (! (\\t. ((\\/ (t = T)) (t = F))))");
+    assert(hyps(bc) == 0);
+}
+
+test "classical rules refuse what does not follow" {
+    HolTerm p = bv("p");
+    HolTerm q = bv("q");
+    HolTerm r = bv("r");
+    // DISJ_CASES with different conclusions in the two cases
+    HolTerm pq = need(mk_disj(p, q));
+    assert(show(disj_cases(hol_assume(pq), hol_assume(p), hol_assume(q))) == "none");
+    // CONTR needs F
+    assert(show(contr(q, hol_assume(r))) == "none");
+}
