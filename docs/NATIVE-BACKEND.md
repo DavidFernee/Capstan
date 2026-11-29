@@ -23,8 +23,9 @@ compiler directly; `tests/run.sh` checks that the result is byte-identical to th
 native fixpoint. The C backend and the C runtime remain, as the reference for
 differential testing and for platforms the native backend does not target yet.
 
-What is not done: it targets only x86-64 Linux, and 6 conformance programs still use
-secrets or the crypto builtins, which it refuses (N6).
+What is not done: it targets only x86-64 Linux (N7), and it is about two to four
+times slower than the C build at `-O2` (no register allocation; every check kept;
+password hashing takes about 4 s against 0.3 s).
 
 It is the production route to a C-free Capstan (DESIGN-MAP section 4, `docs/C-FREE-BOOTSTRAP.md`).
 The C backend stays as the reference: every native test builds the same program
@@ -39,7 +40,7 @@ with both backends and requires identical standard output, standard error and ex
 | **N3** compiler | `capstanc`, compiled natively, writes C output byte-identical to the C-built compiler's for its own source | **done**: 949,521 bytes, identical |
 | **N4** C-free self-hosting | the natively compiled compiler compiles itself natively, and that executable reproduces itself byte for byte (a native fixpoint): no C toolchain in the loop | **done**: `make native`; the Python seed also emits the same executable directly, so a bootstrap needs no C compiler at any step |
 | **N5** collector | a precise garbage collector for native programs; every program behaves identically when collecting at every allocation | **done**: 74 programs under `CAPSTAN_GC_STRESS=1`; `tests/gc/churn.cap` (about 1 GB of garbage) within 16 MiB; the compiler compiles itself within 64 MiB, and identically when collecting every 500 allocations |
-| N6 whole language | every conformance program and example compiles natively | 80 of 86: enums and `match`, policies and grants, every escape and validator, standard input, `sql_query` and `run` are done; secrets and the crypto builtins (`secret_env`, `hash`, `hash_password`) remain |
+| **N6** whole language | every conformance program and example compiles natively | **done**: 86 of 86, identical; crypto cross-verified with the C build |
 | N7 retire C | tools, Shroud and the test programs run natively on Linux; the C backend remains only as the differential oracle; macOS and Windows targets | the language server and the formatter run natively and pass their own test drivers |
 
 `tests/run.sh` reports the current coverage on every run ("N of M conformance
@@ -102,6 +103,20 @@ scanning, and no word is treated as a reference unless the compiler says it is o
 
 Compared with the C collector on the same work: compiling the compiler peaks at
 39 MB of heap (C: 28 MB), and `tests/gc/churn.cap` at 6 MB.
+
+## Secrets and cryptography
+
+`hash`, `hash_verify`, `hash_password`, `verify_password`, `needs_rehash`,
+`secret_env` and `secret_eq` are Capstan in `lib/native/rt.cap`, mirroring the C
+runtime: algorithm-tagged SHA-256; PBKDF2-HMAC-SHA256 at 600,000 iterations with a
+16-byte salt from `getrandom` (status 103 without secure randomness); the exact
+123-byte record format and parser; constant-time comparison. The hashing is
+`lib/crypto.cap` (checked against the published vectors and hashlib), included with
+an `rt_c_` prefix. `tests/native/crypto.cap` checks that hashes match the C build,
+that a record made by either build verifies in the other, and that both reject the
+same malformed records. `secret_env` copies only the value out of the environment, and
+the collector wipes every block it frees, so secret material does not linger in freed
+memory (the C runtime wipes only secret allocations).
 
 ## Enums, policies and grants
 
