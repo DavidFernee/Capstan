@@ -54,6 +54,8 @@ opaque struct HolType {
     // type and its constants and holds the witness; none otherwise. For replay only: no
     // rule or comparison reads it.
     Thm? tywit;
+    // Scratch for the serialiser; no rule or comparison reads it.
+    int smark;
 }
 
 opaque struct HolTerm {
@@ -74,6 +76,8 @@ opaque struct HolTerm {
     int ckind;
     // A constant's identity (see Ident): none for primitive constants and other terms.
     Ident? ident;
+    // Scratch for the serialiser (which terms it has written); no rule reads it.
+    int smark;
 }
 
 // The identity of a defined constant or defined type: its name, kind, generic type and
@@ -158,11 +162,11 @@ struct OpenedAbs {
 // ---- types -------------------------------------------------------------------------
 
 HolType hol_ty_var(string name) {
-    return new HolType{kind: TY_VAR, name: name, args: new List<HolType>(), tydef: none, ident: none, tywit: none};
+    return new HolType{kind: TY_VAR, name: name, args: new List<HolType>(), tydef: none, ident: none, tywit: none, smark: 0};
 }
 
 HolType hol_ty_app0(string name) {
-    return new HolType{kind: TY_APP, name: name, args: new List<HolType>(), tydef: none, ident: none, tywit: none};
+    return new HolType{kind: TY_APP, name: name, args: new List<HolType>(), tydef: none, ident: none, tywit: none, smark: 0};
 }
 
 HolType hol_ty_bool() { return hol_ty_app0("bool"); }
@@ -173,7 +177,7 @@ HolType hol_ty_fun(HolType a, HolType b) {
     List<HolType> args = new List<HolType>();
     args.push(a);
     args.push(b);
-    return new HolType{kind: TY_APP, name: "fun", args: args, tydef: none, ident: none, tywit: none};
+    return new HolType{kind: TY_APP, name: "fun", args: args, tydef: none, ident: none, tywit: none, smark: 0};
 }
 
 bool hol_ty_is_var(HolType t) { return t.kind == TY_VAR; }
@@ -215,7 +219,7 @@ HolType hol_ty_subst(List<string> names, List<HolType> tys, HolType t) {
     if (t.args.len() == 0) { return t; }
     List<HolType> args = new List<HolType>();
     for (int j = 0; j < t.args.len(); j += 1) { args.push(hol_ty_subst(names, tys, t.args[j])); }
-    return new HolType{kind: TY_APP, name: t.name, args: args, tydef: t.tydef, ident: t.ident, tywit: t.tywit};
+    return new HolType{kind: TY_APP, name: t.name, args: args, tydef: t.tydef, ident: t.ident, tywit: t.tywit, smark: 0};
 }
 
 // Match a pattern type against a target, extending (names, tys); false if impossible.
@@ -315,23 +319,23 @@ HolType? k_fun_domain(HolType t) {
 }
 
 HolTerm hol_mk_var(string name, HolType ty) {
-    return new HolTerm{kind: TM_VAR, name: name, ty: ty, index: 0, left: none, right: none, gty: none, cdef: none, ctype: none, ckind: 0, ident: none};
+    return new HolTerm{kind: TM_VAR, name: name, ty: ty, index: 0, left: none, right: none, gty: none, cdef: none, ctype: none, ckind: 0, ident: none, smark: 0};
 }
 
 HolTerm k_mk_bnd(int index, HolType ty) {
-    return new HolTerm{kind: TM_BND, name: "", ty: ty, index: index, left: none, right: none, gty: none, cdef: none, ctype: none, ckind: 0, ident: none};
+    return new HolTerm{kind: TM_BND, name: "", ty: ty, index: index, left: none, right: none, gty: none, cdef: none, ctype: none, ckind: 0, ident: none, smark: 0};
 }
 
 HolTerm k_mk_comb_unchecked(HolTerm f, HolTerm x, HolType range) {
-    return new HolTerm{kind: TM_COMB, name: "", ty: range, index: 0, left: f, right: x, gty: none, cdef: none, ctype: none, ckind: 0, ident: none};
+    return new HolTerm{kind: TM_COMB, name: "", ty: range, index: 0, left: f, right: x, gty: none, cdef: none, ctype: none, ckind: 0, ident: none, smark: 0};
 }
 
 HolTerm k_mk_abs_node(string name, HolType binder, HolTerm body) {
-    return new HolTerm{kind: TM_ABS, name: name, ty: hol_ty_fun(binder, body.ty), index: 0, left: body, right: none, gty: binder, cdef: none, ctype: none, ckind: 0, ident: none};
+    return new HolTerm{kind: TM_ABS, name: name, ty: hol_ty_fun(binder, body.ty), index: 0, left: body, right: none, gty: binder, cdef: none, ctype: none, ckind: 0, ident: none, smark: 0};
 }
 
 HolTerm k_mk_const_node(string name, HolType ty, HolType gty, HolTerm? cdef, HolType? ctype, int ckind, Ident? ident) {
-    return new HolTerm{kind: TM_CONST, name: name, ty: ty, index: 0, left: none, right: none, gty: gty, cdef: cdef, ctype: ctype, ckind: ckind, ident: ident};
+    return new HolTerm{kind: TM_CONST, name: name, ty: ty, index: 0, left: none, right: none, gty: gty, cdef: cdef, ctype: ctype, ckind: ckind, ident: ident, smark: 0};
 }
 
 // ---- identities ------------------------------------------------------------------------
@@ -898,7 +902,7 @@ TypeDefinition? hol_new_type_definition(string tyname, string absname, string re
             }
             List<HolType> params = new List<HolType>();
             for (int k = 0; k < vars.len(); k += 1) { params.push(hol_ty_var(vars[k])); }
-            HolType newty = new HolType{kind: TY_APP, name: tyname, args: params, tydef: p, ident: k_new_ident(2, tyname, 0, none, p, none), tywit: none};
+            HolType newty = new HolType{kind: TY_APP, name: tyname, args: params, tydef: p, ident: k_new_ident(2, tyname, 0, none, p, none), tywit: none, smark: 0};
             HolType abs_ty = hol_ty_fun(rty, newty);
             HolType rep_ty = hol_ty_fun(newty, rty);
             HolTerm abs_c = k_mk_const_node(absname, abs_ty, abs_ty, none, newty, C_ABS, k_new_ident(1, absname, C_ABS, abs_ty, none, newty));
@@ -1176,6 +1180,63 @@ HolType? hol_const_type_of_def(HolTerm t) {
     if (t.kind == TM_CONST && (t.ckind == C_ABS || t.ckind == C_REP)) { return t.ctype; }
     return none;
 }
+
+// A raw view of a term, for the serialiser: its de Bruijn structure as stored, shared
+// subterms included. A bound variable inside a raw view is not locally closed, so a raw
+// view is a different type from HolTerm and cannot be turned back into one: it can be read,
+// never passed to a rule.
+opaque struct RawTm {
+    HolTerm t;
+}
+
+RawTm hol_raw(HolTerm t) { return new RawTm{t: t}; }
+
+// 0 a free variable, 1 a bound variable, 2 a constant, 3 a combination, 4 an abstraction.
+int raw_kind(RawTm r) {
+    if (r.t.kind == TM_VAR) { return 0; }
+    if (r.t.kind == TM_BND) { return 1; }
+    if (r.t.kind == TM_CONST) { return 2; }
+    if (r.t.kind == TM_COMB) { return 3; }
+    return 4;
+}
+
+string raw_name(RawTm r) { return r.t.name; }
+
+HolType raw_type(RawTm r) { return r.t.ty; }
+
+int raw_index(RawTm r) { return r.t.index; }
+
+// A combination's function and argument; an abstraction's body (left only).
+RawTm? raw_left(RawTm r) {
+    if (let l = r.t.left) { return new RawTm{t: l}; }
+    return none;
+}
+
+RawTm? raw_right(RawTm r) {
+    if (let x = r.t.right) { return new RawTm{t: x}; }
+    return none;
+}
+
+// An abstraction's binder type.
+HolType? raw_binder_type(RawTm r) {
+    if (r.t.kind == TM_ABS) { return r.t.gty; }
+    return none;
+}
+
+// A constant's kind, definition and defined type, as for the HolTerm versions above.
+int raw_const_kind(RawTm r) { return hol_const_kind(r.t); }
+
+HolTerm? raw_const_definition(RawTm r) { return hol_const_definition(r.t); }
+
+HolType? raw_const_type_of_def(RawTm r) { return hol_const_type_of_def(r.t); }
+
+int raw_mark(RawTm r) { return r.t.smark; }
+
+void raw_set_mark(RawTm r, int m) { r.t.smark = m; }
+
+int hol_ty_mark(HolType t) { return t.smark; }
+
+void hol_ty_set_mark(HolType t, int m) { t.smark = m; }
 
 // A defined type's defining predicate.
 HolTerm? hol_ty_definition(HolType t) { return t.tydef; }
