@@ -1,0 +1,89 @@
+// The conditional and pair surjectivity for the Capstan HOL kernel.
+//
+//     COND = \t u v. @x. ((t = T) ==> (x = u)) /\ ((t = F) ==> (x = v))   (as in HOL Light)
+//     |- !u v. COND T u v = u        |- !u v. COND F u v = v
+//     |- !t u. COND t u u = u        |- !p. p = (FST p, SND p)
+// The variables are u and v rather than a and b: the boolean simplifications use a
+// pattern variable b, and the rewriter does not match it where the target has a free b
+// of its own (a completeness limit of the untrusted rewriter, not a soundness one).
+// Untrusted, like the other libraries.
+
+import "order.cap";
+import "pairs.cap";
+
+struct CondTheory {
+    PairTheory pt;
+    HolContext ctx;
+    Thm? cond_def;
+    Thm? cond_t;
+    Thm? cond_f;
+    Thm? cond_id;
+    Thm? pair_surj;
+}
+
+// |- (@x. x = a) = a
+Thm? select_eq(HolTerm x, HolTerm a) {
+    if (let eq = hol_mk_eq(x, a)) {
+        if (let pred = hol_mk_abs(x, eq)) { return select_rule(pred, a, hol_refl(a)); }
+    }
+    return none;
+}
+
+CondTheory cond_theory() {
+    PairTheory pt = pair_theory();
+    HolContext ctx = ctx_with_vars(pt.ctx);
+    ctx_vars(ctx, "x u v", "A");
+    ctx_vars(ctx, "t", "bool");
+    CondTheory ct = new CondTheory{pt: pt, ctx: ctx, cond_def: none, cond_t: none, cond_f: none, cond_id: none, pair_surj: none};
+    ct.cond_def = hol_new_definition("COND", atm(ctx, "\\t u v. @x. ((t = T) ==> (x = u)) /\\ ((t = F) ==> (x = v))"));
+    ctx_add_const(ctx, "COND", defined(ct.cond_def));
+    HolTerm x = atm(ctx, "x");
+    HolTerm a = atm(ctx, "u");
+    HolTerm b = atm(ctx, "v");
+    HolTerm t = atm(ctx, "t");
+    List<Thm> s = bool_simps(ctx);
+    if (let r = refl_clause()) { s.push(r); }
+    // COND T a b: the body simplifies to x = a under the binder
+    Thm? ut = rewrite_rule(s, unfold_norm(ct.cond_def, atm(ctx, "COND T u v")));
+    ct.cond_t = gen(a, gen(b, trans(ut, select_eq(x, a))));
+    Thm? uf = rewrite_rule(s, unfold_norm(ct.cond_def, atm(ctx, "COND F u v")));
+    ct.cond_f = gen(a, gen(b, trans(uf, select_eq(x, b))));
+    // COND t a a = a, by cases on t
+    HolTerm tt = atm(ctx, "t = T");
+    HolTerm tf = atm(ctx, "t = F");
+    Thm? when_t = rewrite_rule(thms(sym(hol_assume(tt)), none, none, none), spec(a, spec(a, ct.cond_t)));
+    Thm? when_f = rewrite_rule(thms(sym(hol_assume(tf)), none, none, none), spec(a, spec(a, ct.cond_f)));
+    ct.cond_id = gen(t, gen(a, disj_cases(spec(t, bool_cases()), when_t, when_f)));
+    ct.pair_surj = pair_surjective(pt);
+    return ct;
+}
+
+// |- !p. p = (FST p, SND p): p = ABS (REP p), and REP p is MK_PAIR x y for some x and y.
+Thm? pair_surjective(PairTheory pt) {
+    HolContext ctx = ctx_with_vars(pt.ctx);
+    ctx_vars(ctx, "x", "A");
+    ctx_vars(ctx, "y", "B");
+    HolTerm x = atm(ctx, "x");
+    HolTerm y = atm(ctx, "y");
+    HolTerm xy = atm(ctx, "(x, y)");
+    HolType pty = hol_type_of(xy);
+    ctx.var_names.push("p");
+    ctx.var_types.push(pty);
+    HolTerm p = atm(ctx, "p");
+    HolTerm av = hol_mk_var("a", pty);
+    Thm? ar = inst1(av, p, pt.abs_rep);
+    HolTerm rep_p = atm(ctx, "REP_prod p");
+    HolTerm rv = hol_mk_var("r", hol_type_of(rep_p));
+    Thm? valid_raw = eq_mp(sym(inst1(rv, rep_p, pt.rep_abs)), ap_term_opt(const_named_p(ctx, "REP_prod"), ar));
+    Thm? valid = rewrite_rule(new List<Thm>(), valid_raw);
+    HolTerm eq = atm(ctx, "REP_prod p = MK_PAIR x y");
+    // p = ABS (REP p) = ABS (MK_PAIR x y) = (x, y)
+    Thm? p_xy = trans(trans(sym(ar), ap_term_opt(const_named_p(ctx, "ABS_prod"), hol_assume(eq))), sym(unfold_beta(pt.comma_def, xy)));
+    // (FST p, SND p) = (x, y)
+    Thm? f = trans(ap_term_opt(const_named_p(ctx, "FST"), p_xy), pt.fst);
+    Thm? s = trans(ap_term_opt(const_named_p(ctx, "SND"), p_xy), pt.snd);
+    Thm? fs = mk_comb_th(ap_term_opt(const_named_p(ctx, ","), f), s);
+    Thm? res = trans(p_xy, sym(fs));
+    HolTerm ex_y = atm(ctx, "?y. REP_prod p = MK_PAIR x y");
+    return gen(p, choose(x, valid, choose(y, hol_assume(ex_y), res)));
+}
