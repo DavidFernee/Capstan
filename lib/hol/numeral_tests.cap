@@ -1,0 +1,35 @@
+import "numeral.cap";
+
+string show(Thm? th) {
+    if (let t = th) { return hol_thm_string(t); }
+    return "none";
+}
+
+int hyps(Thm? th) {
+    if (let t = th) { return hol_hyp_count(t); }
+    return -1;
+}
+
+test "numerals parse to binary form" {
+    NumeralTheory nm = numeral_theory();
+    if (let t = parse_tm(nm.ctx, "6")) {
+        assert(hol_tm_string(t) == "(BIT0 (BIT1 (BIT1 0)))");
+    } else { assert(false); }
+}
+
+test "every numeral rule is proved" {
+    NumeralTheory nm = numeral_theory();
+    // 13 rules from the definitions plus 7 ordinary clauses
+    assert(nm.rules.len() == 20);
+}
+
+test "numeral arithmetic by rewriting" {
+    NumeralTheory nm = numeral_theory();
+    assert(show(num_prove(nm, "2 + 2 = 4")) == " |- (((+ (BIT0 (BIT1 0))) (BIT0 (BIT1 0))) = (BIT0 (BIT0 (BIT1 0))))");
+    assert(hyps(num_prove(nm, "2 + 2 = 4")) == 0);
+    assert(hyps(num_prove(nm, "7 * 6 = 42")) == 0);
+    assert(hyps(num_prove(nm, "EXP 2 10 = 1024")) == 0);
+    assert(hyps(num_prove(nm, "EXP 2 64 = 18446744073709551616")) == 0);
+    assert(hyps(num_prove(nm, "2 + 2 = 5")) == -1);
+    assert(hyps(num_prove(nm, "EXP 2 64 = 18446744073709551615")) == -1);
+}

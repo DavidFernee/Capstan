@@ -1,0 +1,78 @@
+// Binary numerals for the Capstan HOL kernel, as in HOL Light: BIT0 n = n + n and
+// BIT1 n = SUC (n + n), so 6 is BIT0 (BIT1 (BIT1 0)). The parser reads decimal literals
+// of any size into this form. Rewrite rules for SUC, +, * and EXP on numerals, each proved
+// from the definitions, let rewriting compute: 2 + 2 = 4 and 2 EXP 64 =
+// 18446744073709551616 are proved by rewriting both sides to the same numeral.
+// Untrusted, like the other libraries.
+
+import "exp.cap";
+
+struct NumeralTheory {
+    ExpTheory et;
+    HolContext ctx;
+    Thm? bit0_def;
+    Thm? bit1_def;
+    // Rewrite rules that evaluate numeral arithmetic.
+    List<Thm> rules;
+    Ordered ac;
+}
+
+NumeralTheory numeral_theory() {
+    ExpTheory et = exp_theory();
+    DivTheory dt = et.dt;
+    ArithTheory at = dt.ot.at;
+    HolContext ctx = ctx_with_vars(et.ctx);
+    ctx_vars(ctx, "m n", "num");
+    NumeralTheory nm = new NumeralTheory{et: et, ctx: ctx, bit0_def: none, bit1_def: none, rules: new List<Thm>(), ac: no_ordered()};
+    nm.bit0_def = hol_new_definition("BIT0", atm(ctx, "\\n. n + n"));
+    ctx_add_const(ctx, "BIT0", defined(nm.bit0_def));
+    nm.bit1_def = hol_new_definition("BIT1", atm(ctx, "\\n. SUC (n + n)"));
+    ctx_add_const(ctx, "BIT1", defined(nm.bit1_def));
+    HolTerm m = atm(ctx, "m");
+    HolTerm n = atm(ctx, "n");
+    Thm? b0 = gen(n, unfold_norm(nm.bit0_def, atm(ctx, "BIT0 n")));
+    Thm? b1 = gen(n, unfold_norm(nm.bit1_def, atm(ctx, "BIT1 n")));
+    // To prove a rule: unfold BIT0 and BIT1 and normalise with the arithmetic laws.
+    List<Thm> e = arith_eqns(at);
+    add_all(e, thms(b0, b1, et.one_def, et.mult_1));
+    add_all(e, thms(spec_all(at.right_distrib), spec_all(at.left_distrib), sym(spec_all(at.mult_assoc)), et.exp_0));
+    add_all(e, thms(et.exp_suc, spec_all(et.exp_add), none, none));
+    Ordered ac = add_ac(at);
+    add_all(ac.eqns, thms(at.mult_sym, et.mult_left_comm, none, none));
+    nm.ac = ac;
+    List<string> goals = new List<string>();
+    goals.push("BIT0 0 = 0");
+    goals.push("!n. SUC (BIT0 n) = BIT1 n");
+    goals.push("!n. SUC (BIT1 n) = BIT0 (SUC n)");
+    goals.push("1 = BIT1 0");
+    goals.push("SUC 0 = BIT1 0");
+    goals.push("!m n. BIT0 m + BIT0 n = BIT0 (m + n)");
+    goals.push("!m n. BIT0 m + BIT1 n = BIT1 (m + n)");
+    goals.push("!m n. BIT1 m + BIT0 n = BIT1 (m + n)");
+    goals.push("!m n. BIT1 m + BIT1 n = BIT0 (SUC (m + n))");
+    goals.push("!m n. BIT0 m * n = BIT0 (m * n)");
+    goals.push("!m n. BIT1 m * n = n + BIT0 (m * n)");
+    goals.push("!m n. EXP m (BIT0 n) = EXP m n * EXP m n");
+    goals.push("!m n. EXP m (BIT1 n) = m * (EXP m n * EXP m n)");
+    for (int i = 0; i < goals.len(); i += 1) {
+        if (let th = rw_goal_ord(e, ac, atm(ctx, goals[i]))) { nm.rules.push(th); }
+    }
+    // The clauses for 0, SUC and the ordinary laws used while evaluating.
+    add_all(nm.rules, thms(at.add_0, at.add_0_right, at.add_suc, at.add_suc_right));
+    add_all(nm.rules, thms(at.mult_0, at.mult_0_right, et.exp_0, none));
+    return nm;
+}
+
+// |- t = t', evaluating numeral arithmetic in t.
+Thm? num_eval(NumeralTheory nm, HolTerm t) { return rewrite_with(nm.rules, t); }
+
+// |- a = b for closed numeral expressions that evaluate to the same numeral.
+Thm? num_prove(NumeralTheory nm, string s) {
+    if (let t = parse_tm(nm.ctx, s)) {
+        List<Thm> rs = new List<Thm>();
+        add_all(rs, nm.rules);
+        if (let r = refl_clause()) { rs.push(r); }
+        return prove_by_rewriting(rs, t);
+    }
+    return none;
+}

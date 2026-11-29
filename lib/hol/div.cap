@@ -1,0 +1,168 @@
+// Division with remainder on the natural numbers for the Capstan HOL kernel.
+//
+//     |- !n. ~(n = 0) ==> !m. ?q r. (m = q * n + r) /\ r < n
+//
+// by induction on m: if SUC r is still below n keep q and use SUC r, otherwise SUC r = n
+// and move to SUC q with remainder 0. DIV and MOD are then defined by choice, and
+//     |- !m n. ~(n = 0) ==> (m = DIV m n * n + MOD m n) /\ MOD m n < n.
+// Untrusted, like the other libraries.
+
+import "order.cap";
+
+struct DivTheory {
+    OrderTheory ot;
+    HolContext ctx;
+    Thm? num_cases;
+    Thm? lt_0;
+    Thm? lt_suc;
+    Thm? lt_0_suc;
+    Thm? le_lt;
+    Thm? nonzero_pos;
+    Thm? division;
+    Thm? div_mod;
+    Thm? lt_suc_suc;
+    Thm? add_rcancel;
+    Thm? le_add_rcancel;
+    Thm? lt_add_rcancel;
+    Thm? le_add;
+}
+
+DivTheory div_theory() {
+    OrderTheory ot = order_theory();
+    ArithTheory at = ot.at;
+    NumTheory nt = at.nt;
+    HolContext ctx = ctx_with_vars(ot.ctx);
+    ctx_vars(ctx, "m n k q r p", "num");
+    DivTheory dt = new DivTheory{ot: ot, ctx: ctx, num_cases: none, lt_0: none, lt_suc: none, lt_0_suc: none, le_lt: none, nonzero_pos: none, division: none, div_mod: none, lt_suc_suc: none, add_rcancel: none, le_add_rcancel: none, lt_add_rcancel: none, le_add: none};
+    HolTerm n = atm(ctx, "n");
+    HolTerm m = atm(ctx, "m");
+    HolTerm k = atm(ctx, "k");
+    HolTerm zero = atm(ctx, "0");
+    // n = 0 \/ ?k. n = SUC k, by induction (the hypothesis is not needed)
+    HolTerm pc = atm(ctx, "\\n. (n = 0) \\/ (?k. n = SUC k)");
+    Thm? ind_c = rewrite_rule(new List<Thm>(), spec(pc, nt.induction));
+    Thm? c0 = disj1(hol_refl(zero), atm(ctx, "?k. 0 = SUC k"));
+    HolTerm ex_k = atm(ctx, "?k. SUC n = SUC k");
+    Thm? cs = disj2(atm(ctx, "SUC n = 0"), exists_intro(ex_k, n, hol_refl(atm(ctx, "SUC n"))));
+    Thm? step_c = gen(n, disch(atm(ctx, "(n = 0) \\/ (?k. n = SUC k)"), cs));
+    dt.num_cases = mp(ind_c, conj(c0, step_c));
+    // (m < 0) = F, (m < SUC n) = (m <= n), 0 < SUC k
+    List<Thm> le_eqns = thms(ot.lt_unf, ot.le_suc_suc, none, none);
+    add_all(le_eqns, ot.eqns);
+    dt.lt_0 = rw_goal(le_eqns, atm(ctx, "!m. (m < 0) = F"));
+    dt.lt_suc = rw_goal(le_eqns, atm(ctx, "!m n. (m < SUC n) = (m <= n)"));
+    List<Thm> with_le0 = thms(eqt_intro(spec_all(ot.le_0)), none, none, none);
+    add_all(with_le0, le_eqns);
+    dt.lt_0_suc = rw_goal(with_le0, atm(ctx, "!k. 0 < SUC k"));
+    // (m <= n) = (m = n \/ m < n), by induction on n with < kept folded
+    List<Thm> lt_eqns = thms(dt.lt_0, dt.lt_suc, none, none);
+    add_all(lt_eqns, ot.eqns);
+    dt.le_lt = induct_rw(nt, lt_eqns, atm(ctx, "!n m. (m <= n) = ((m = n) \\/ (m < n))"));
+    // ~(n = 0) ==> 0 < n
+    HolTerm nz = atm(ctx, "~(n = 0)");
+    HolTerm n0 = atm(ctx, "n = 0");
+    Thm? case0 = contr(atm(ctx, "0 < n"), mp(not_elim(hol_assume(nz)), hol_assume(n0)));
+    HolTerm nk = atm(ctx, "n = SUC k");
+    List<Thm> sub_n = thms(hol_assume(nk), none, none, none);
+    Thm? pos_k = eq_mp(sym(rewrite_with(sub_n, atm(ctx, "0 < n"))), spec(k, dt.lt_0_suc));
+    Thm? case_s = choose(k, hol_assume(atm(ctx, "?k. n = SUC k")), pos_k);
+    dt.nonzero_pos = gen(n, disch(nz, disj_cases(spec(n, dt.num_cases), case0, case_s)));
+    // Cancellation of addition, and m <= m + n, by induction with rewriting.
+    dt.lt_suc_suc = rw_goal(le_eqns, atm(ctx, "!m n. (SUC m < SUC n) = (m < n)"));
+    List<Thm> canc = thms(at.add_0_right, at.add_suc_right, dt.lt_suc_suc, ot.le_suc_suc);
+    add_all(canc, ot.eqns);
+    dt.add_rcancel = induct_rw(nt, canc, atm(ctx, "!p m n. (m + p = n + p) = (m = n)"));
+    dt.le_add_rcancel = induct_rw(nt, canc, atm(ctx, "!p m n. (m + p <= n + p) = (m <= n)"));
+    dt.lt_add_rcancel = induct_rw(nt, canc, atm(ctx, "!p m n. (m + p < n + p) = (m < n)"));
+    List<Thm> la = thms(eqt_intro(spec_all(ot.le_refl)), none, none, none);
+    add_all(la, canc);
+    dt.le_add = induct_rw(nt, la, atm(ctx, "!n m. m <= m + n"));
+    dt.division = division_thm(dt);
+    dt.div_mod = div_mod_thm(dt);
+    return dt;
+}
+
+// The rewrite set for the arithmetic in the division proof: clauses of + and *, with
+// sums associated to the right and commuted in order.
+List<Thm> arith_eqns(ArithTheory at) {
+    List<Thm> e = thms(at.add_0, at.add_suc, at.add_0_right, at.add_suc_right);
+    add_all(e, thms(at.mult_0, at.mult_suc, at.mult_0_right, at.mult_suc_right));
+    add_all(e, thms(sym(spec_all(at.add_assoc)), none, none, none));
+    return e;
+}
+
+Ordered add_ac(ArithTheory at) {
+    Ordered ac = no_ordered();
+    add_all(ac.eqns, thms(at.add_sym, at.add_left_comm, none, none));
+    return ac;
+}
+
+Thm? division_thm(DivTheory dt) {
+    OrderTheory ot = dt.ot;
+    ArithTheory at = ot.at;
+    NumTheory nt = at.nt;
+    HolContext ctx = dt.ctx;
+    HolTerm n = atm(ctx, "n");
+    HolTerm m = atm(ctx, "m");
+    HolTerm q = atm(ctx, "q");
+    HolTerm r = atm(ctx, "r");
+    HolTerm zero = atm(ctx, "0");
+    HolTerm nz = atm(ctx, "~(n = 0)");
+    Thm? pos = mp(spec(n, dt.nonzero_pos), hol_assume(nz));
+    List<Thm> ae = arith_eqns(at);
+    Ordered ac = add_ac(at);
+    // P m = ?q r. (m = q * n + r) /\ r < n
+    HolTerm pm = atm(ctx, "\\m. ?q r. (m = q * n + r) /\\ r < n");
+    Thm? ind = rewrite_rule(new List<Thm>(), spec(pm, nt.induction));
+    // base: q = 0, r = 0
+    Thm? eq0 = rw_prove_ord(ae, ac, atm(ctx, "0 = 0 * n + 0"));
+    Thm? base = exists_intro(atm(ctx, "?q r. (0 = q * n + r) /\\ r < n"), zero, exists_intro(atm(ctx, "?r. (0 = 0 * n + r) /\\ r < n"), zero, conj(eq0, pos)));
+    // step: from m = q * n + r and r < n
+    HolTerm h = atm(ctx, "(m = q * n + r) /\\ r < n");
+    Thm? m_eq = conjunct1(hol_assume(h));
+    Thm? r_lt = conjunct2(hol_assume(h));
+    // r < n gives SUC r <= n, so SUC r = n or SUC r < n
+    Thm? sr_le = eq_mp(spec(n, spec(r, ot.lt_unf)), r_lt);
+    Thm? cases = eq_mp(spec(atm(ctx, "SUC r"), spec(n, dt.le_lt)), sr_le);
+    HolTerm goal = atm(ctx, "?q r. (SUC m = q * n + r) /\\ r < n");
+    List<Thm> with_m = thms(m_eq, none, none, none);
+    add_all(with_m, ae);
+    // SUC r < n: witnesses q and SUC r
+    HolTerm c_lt = atm(ctx, "SUC r < n");
+    Thm? e1 = rw_prove_ord(with_m, ac, atm(ctx, "SUC m = q * n + SUC r"));
+    Thm? w1 = exists_intro(goal, q, exists_intro(atm(ctx, "?r'. (SUC m = q * n + r') /\\ r' < n"), atm(ctx, "SUC r"), conj(e1, hol_assume(c_lt))));
+    // SUC r = n: witnesses SUC q and 0
+    HolTerm c_eq = atm(ctx, "SUC r = n");
+    List<Thm> with_n = thms(m_eq, sym(hol_assume(c_eq)), none, none);
+    add_all(with_n, ae);
+    Thm? e2 = rw_prove_ord(with_n, ac, atm(ctx, "SUC m = SUC q * n + 0"));
+    Thm? w2 = exists_intro(goal, atm(ctx, "SUC q"), exists_intro(atm(ctx, "?r'. (SUC m = SUC q * n + r') /\\ r' < n"), zero, conj(e2, pos)));
+    Thm? got = disj_cases(cases, w2, w1);
+    // eliminate the chosen q and r
+    HolTerm ex_r = atm(ctx, "?r. (m = q * n + r) /\\ r < n");
+    HolTerm ex_qr = atm(ctx, "?q r. (m = q * n + r) /\\ r < n");
+    Thm? no_r = choose(r, hol_assume(ex_r), got);
+    Thm? no_q = choose(q, hol_assume(ex_qr), no_r);
+    Thm? step = gen(m, disch(ex_qr, no_q));
+    Thm? proved = gen(n, disch(nz, mp(ind, conj(base, step))));
+    // State it with the intended variable names (the induction theorem's binder is n).
+    return as_goal(atm(ctx, "!n. ~(n = 0) ==> !m. ?q r. (m = q * n + r) /\\ r < n"), proved);
+}
+
+Thm? div_mod_thm(DivTheory dt) {
+    HolContext ctx = dt.ctx;
+    HolTerm n = atm(ctx, "n");
+    HolTerm m = atm(ctx, "m");
+    HolTerm nz = atm(ctx, "~(n = 0)");
+    Thm? div_def = hol_new_definition("DIV", atm(ctx, "\\m n. @q. ?r. (m = q * n + r) /\\ r < n"));
+    ctx_add_const(ctx, "DIV", defined(div_def));
+    Thm? mod_def = hol_new_definition("MOD", atm(ctx, "\\m n. @r. (m = DIV m n * n + r) /\\ r < n"));
+    ctx_add_const(ctx, "MOD", defined(mod_def));
+    Thm? ex = spec(m, mp(spec(n, dt.division), hol_assume(nz)));
+    // Name the chosen quotient DIV m n, then the chosen remainder MOD m n.
+    List<Thm> fold_div = thms(sym(unfold_norm(div_def, atm(ctx, "DIV m n"))), none, none, none);
+    Thm? with_div = rewrite_rule(fold_div, select_rule_ex(ex));
+    List<Thm> fold_mod = thms(sym(unfold_norm(mod_def, atm(ctx, "MOD m n"))), none, none, none);
+    Thm? with_mod = rewrite_rule(fold_mod, select_rule_ex(with_div));
+    return gen(m, gen(n, disch(nz, with_mod)));
+}

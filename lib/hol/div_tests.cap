@@ -1,0 +1,37 @@
+import "div.cap";
+
+string show(Thm? th) {
+    if (let t = th) { return hol_thm_string(t); }
+    return "none";
+}
+
+int hyps(Thm? th) {
+    if (let t = th) { return hol_hyp_count(t); }
+    return -1;
+}
+
+test "order lemmas for division" {
+    DivTheory dt = div_theory();
+    assert(show(dt.num_cases) == " |- (! (\\n. ((\\/ (n = 0)) (? (\\k. (n = (SUC k)))))))");
+    assert(show(dt.lt_0) == " |- (! (\\m. (((< m) 0) = F)))");
+    assert(show(dt.lt_suc) == " |- (! (\\m. (! (\\n. (((< m) (SUC n)) = ((<= m) n))))))");
+    assert(show(dt.lt_0_suc) == " |- (! (\\k. ((< 0) (SUC k))))");
+    assert(show(dt.le_lt) == " |- (! (\\n. (! (\\m. (((<= m) n) = ((\\/ (m = n)) ((< m) n)))))))");
+    assert(show(dt.nonzero_pos) == " |- (! (\\n. ((==> (~ (n = 0))) ((< 0) n))))");
+}
+
+test "division with remainder" {
+    DivTheory dt = div_theory();
+    assert(show(dt.division) == " |- (! (\\n. ((==> (~ (n = 0))) (! (\\m. (? (\\q. (? (\\r. ((/\\ (m = ((+ ((* q) n)) r))) ((< r) n)))))))))))");
+    assert(show(dt.div_mod) == " |- (! (\\m. (! (\\n. ((==> (~ (n = 0))) ((/\\ (m = ((+ ((* ((DIV m) n)) n)) ((MOD m) n)))) ((< ((MOD m) n)) n)))))))");
+    assert(hyps(dt.division) == 0 && hyps(dt.div_mod) == 0);
+}
+
+test "cancellation and m <= m + n" {
+    DivTheory dt = div_theory();
+    assert(show(dt.lt_suc_suc) == " |- (! (\\m. (! (\\n. (((< (SUC m)) (SUC n)) = ((< m) n))))))");
+    assert(show(dt.add_rcancel) == " |- (! (\\p. (! (\\m. (! (\\n. ((((+ m) p) = ((+ n) p)) = (m = n))))))))");
+    assert(show(dt.le_add_rcancel) == " |- (! (\\p. (! (\\m. (! (\\n. (((<= ((+ m) p)) ((+ n) p)) = ((<= m) n))))))))");
+    assert(show(dt.lt_add_rcancel) == " |- (! (\\p. (! (\\m. (! (\\n. (((< ((+ m) p)) ((+ n) p)) = ((< m) n))))))))");
+    assert(show(dt.le_add) == " |- (! (\\n. (! (\\m. ((<= m) ((+ m) n))))))");
+}

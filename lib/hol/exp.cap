@@ -1,0 +1,73 @@
+// Exponentiation on the natural numbers for the Capstan HOL kernel:
+//     m EXP 0 = 1,   m EXP SUC n = m * m EXP n
+// with |- m EXP (a + b) = m EXP a * m EXP b and |- (m * n) EXP k = m EXP k * n EXP k,
+// proved by induction with products kept in an associative-commutative normal form.
+// Untrusted, like the other libraries.
+
+import "div.cap";
+
+struct ExpTheory {
+    DivTheory dt;
+    HolContext ctx;
+    Thm? one_def;
+    Thm? mult_left_comm;
+    Thm? mult_1;
+    Thm? exp_0;
+    Thm? exp_suc;
+    Thm? exp_add;
+    Thm? exp_mult;
+}
+
+// |- !m n p. m * (n * p) = n * (m * p)
+Thm? mult_left_comm(ArithTheory at) {
+    HolContext ctx = at.ctx;
+    HolTerm m = atm(ctx, "m");
+    HolTerm n = atm(ctx, "n");
+    HolTerm p = atm(ctx, "p");
+    Thm? a1 = spec(p, spec(n, spec(m, at.mult_assoc)));
+    Thm? c = ap_thm(ap_term_opt(const_named(ctx, "*"), spec(n, spec(m, at.mult_sym))), p);
+    Thm? a2 = sym(spec(p, spec(m, spec(n, at.mult_assoc))));
+    return gen(m, gen(n, gen(p, trans(a1, trans(c, a2)))));
+}
+
+ExpTheory exp_theory() {
+    DivTheory dt = div_theory();
+    OrderTheory ot = dt.ot;
+    ArithTheory at = ot.at;
+    NumTheory nt = at.nt;
+    HolContext ctx = ctx_with_vars(dt.ctx);
+    ctx_vars(ctx, "m n k a b", "num");
+    ctx_vars(ctx, "h", "num->num");
+    ExpTheory et = new ExpTheory{dt: dt, ctx: ctx, one_def: none, mult_left_comm: none, mult_1: none, exp_0: none, exp_suc: none, exp_add: none, exp_mult: none};
+    HolTerm m = atm(ctx, "m");
+    HolTerm n = atm(ctx, "n");
+    // 1 = SUC 0
+    et.one_def = hol_new_definition("1", atm(ctx, "SUC 0"));
+    ctx_add_const(ctx, "1", defined(et.one_def));
+    et.mult_left_comm = mult_left_comm(at);
+    List<Thm> base = arith_eqns(at);
+    if (let od = et.one_def) { base.push(od); }
+    et.mult_1 = rw_goal(base, atm(ctx, "!m. m * 1 = m"));
+    // EXP by recursion on the exponent, at the function type num -> num: E n = \\m. m EXP n
+    HolType nn = hol_type_of(atm(ctx, "h"));
+    Thm? exp_ex = recursion_at(nt, nn, atm(ctx, "\\m. 1"), atm(ctx, "\\h n m. m * h m"));
+    Thm? exp_rec = new_spec(ctx, "EXP_REC", exp_ex);
+    Thm? exp_def = hol_new_definition("EXP", atm(ctx, "\\m n. EXP_REC n m"));
+    ctx_add_const(ctx, "EXP", defined(exp_def));
+    Thm? exp_unf = gen(m, gen(n, unfold_norm(exp_def, atm(ctx, "EXP m n"))));
+    List<Thm> raw = thms(exp_unf, pointwise0(exp_rec, m), pointwise_suc(exp_rec, n, m), none);
+    et.exp_0 = rw_goal(raw, atm(ctx, "!m. EXP m 0 = 1"));
+    et.exp_suc = rw_goal(raw, atm(ctx, "!m n. EXP m (SUC n) = m * EXP m n"));
+    // EXP m (a + b): only the clauses and associativity of * are needed (both sides of
+    // the step become m * (EXP m a * EXP m b)); more rules would only make rewriting
+    // search longer.
+    List<Thm> e = thms(et.exp_0, et.exp_suc, sym(spec_all(at.mult_assoc)), et.mult_1);
+    add_all(e, base);
+    et.exp_add = induct_rw(nt, e, atm(ctx, "!a m b. EXP m (a + b) = EXP m a * EXP m b"));
+    // (m * n) EXP k: the step needs products reordered, so * is normalised modulo
+    // associativity and commutativity.
+    Ordered mac = no_ordered();
+    add_all(mac.eqns, thms(at.mult_sym, et.mult_left_comm, none, none));
+    et.exp_mult = induct_rw_ord(nt, e, mac, atm(ctx, "!k m n. EXP (m * n) k = EXP m k * EXP n k"));
+    return et;
+}

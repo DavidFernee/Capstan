@@ -1,0 +1,161 @@
+// 64-bit machine words for the Capstan HOL kernel.
+//
+// The type word64 is defined from the predicate \n. n < EXP 2 64, so a word is a natural
+// number below 2^64. w2n reads a word as a number, n2w n is n reduced modulo 2^64, and
+// addition, multiplication and negation are the numeric operations followed by n2w.
+// The theorems pin down exactly what each operation computes:
+//     |- !w. w2n w < EXP 2 64            |- !n. w2n (n2w n) = MOD n (EXP 2 64)
+//     |- !w. n2w (w2n w) = w             |- !a b. (a = b) = (w2n a = w2n b)
+//     |- !a b. w2n (word_add a b) = MOD (w2n a + w2n b) (EXP 2 64), and likewise for *.
+// Untrusted, like the other libraries.
+
+import "lemmas.cap";
+
+struct WordTheory {
+    LemmaTheory lt;
+    HolContext ctx;
+    Thm? bit0_eq_0;
+    Thm? bit1_eq_0;
+    Thm? w_nz;
+    Thm? mod_lt;
+    Thm? mod_small;
+    Thm? witness;
+    Thm? abs_rep;
+    Thm? rep_abs;
+    Thm? n2w_def;
+    Thm? add_def;
+    Thm? mul_def;
+    Thm? neg_def;
+    Thm? msb_def;
+    Thm? w2n_lt;
+    Thm? w2n_n2w;
+    Thm? n2w_w2n;
+    Thm? word_eq;
+    Thm? w2n_add;
+    Thm? w2n_mul;
+    Thm? w2n_neg;
+    Thm? add_comm;
+    Thm? mul_comm;
+}
+
+Thm? inst_one(HolTerm v, HolTerm t, Thm? th) {
+    List<HolTerm> vars = new List<HolTerm>();
+    vars.push(v);
+    List<HolTerm> terms = new List<HolTerm>();
+    terms.push(t);
+    if (let x = th) { return hol_inst(vars, terms, x); }
+    return none;
+}
+
+WordTheory word_theory() {
+    LemmaTheory lt = lemma_theory();
+    NumeralTheory nm = lt.nm;
+    ExpTheory et = nm.et;
+    DivTheory dt = et.dt;
+    OrderTheory ot = dt.ot;
+    ArithTheory at = ot.at;
+    HolContext ctx = ctx_with_vars(nm.ctx);
+    ctx_vars(ctx, "m n q r", "num");
+    WordTheory wt = new WordTheory{lt: lt, ctx: ctx, bit0_eq_0: none, bit1_eq_0: none, w_nz: none, mod_lt: none, mod_small: none, witness: none, abs_rep: none, rep_abs: none, n2w_def: none, add_def: none, mul_def: none, neg_def: none, msb_def: none, w2n_lt: none, w2n_n2w: none, n2w_w2n: none, word_eq: none, w2n_add: none, w2n_mul: none, w2n_neg: none, add_comm: none, mul_comm: none};
+    HolTerm n = atm(ctx, "n");
+    HolTerm r = atm(ctx, "r");
+    HolTerm big = atm(ctx, "EXP 2 64");
+    // 2^64 is not 0: evaluate it to a numeral, then BIT0 x = 0 iff x = 0, and BIT1 x is never 0.
+    Thm? b0 = gen(n, unfold_norm(nm.bit0_def, atm(ctx, "BIT0 n")));
+    Thm? b1 = gen(n, unfold_norm(nm.bit1_def, atm(ctx, "BIT1 n")));
+    List<Thm> z = thms(b0, lt.add_eq_0, ot.suc_not_0, refl_clause());
+    add_all(z, ot.simps);
+    wt.bit0_eq_0 = gen(n, rewrite_with(z, atm(ctx, "BIT0 n = 0")));
+    wt.bit1_eq_0 = gen(n, rewrite_with(thms(b1, ot.suc_not_0, none, none), atm(ctx, "BIT1 n = 0")));
+    List<Thm> ev = new List<Thm>();
+    add_all(ev, nm.rules);
+    add_all(ev, thms(wt.bit0_eq_0, wt.bit1_eq_0, none, none));
+    add_all(ev, ot.simps);
+    wt.w_nz = prove_by_rewriting(ev, atm(ctx, "~(EXP 2 64 = 0)"));
+    // MOD n (2^64) < 2^64, and MOD r (2^64) = r when r < 2^64
+    Thm? dm = mp(spec(big, spec(n, dt.div_mod)), wt.w_nz);
+    wt.mod_lt = gen(n, conjunct2(dm));
+    HolTerm rlt = atm(ctx, "r < EXP 2 64");
+    Thm? r_eq = prove_by_rewriting(thms(at.mult_0, at.add_0, refl_clause(), none), atm(ctx, "r = 0 * EXP 2 64 + r"));
+    Thm? uq = mp(spec(r, spec(atm(ctx, "0"), spec(big, spec(r, lt.div_mod_unique)))), conj(r_eq, hol_assume(rlt)));
+    wt.mod_small = gen(r, disch(rlt, conjunct2(uq)));
+    // the witness: (\n. n < EXP 2 64) 0
+    HolTerm pred_app = atm(ctx, "(\\n. n < EXP 2 64) 0");
+    Thm? zero_lt = mp(spec(big, dt.nonzero_pos), wt.w_nz);
+    wt.witness = eq_mp(sym(beta_norm(pred_app)), zero_lt);
+    if (let w = wt.witness) {
+        if (let td = hol_new_type_definition("word64", "ABS_word64", "REP_word64", w)) {
+            wt.abs_rep = td.abs_rep;
+            wt.rep_abs = td.rep_abs;
+            if (let l = lhs_of(hol_concl(td.abs_rep))) {
+                ctx_add_type(ctx, "word64", hol_type_of(l));
+                ctx_add_const(ctx, "ABS_word64", hol_rator(l));
+                if (let inner = hol_rand(l)) { ctx_add_const(ctx, "w2n", hol_rator(inner)); }
+            }
+        }
+    }
+    ctx_vars(ctx, "w a b", "word64");
+    HolTerm w = atm(ctx, "w");
+    HolTerm a = atm(ctx, "a");
+    HolTerm b = atm(ctx, "b");
+    wt.n2w_def = hol_new_definition("n2w", atm(ctx, "\\n. ABS_word64 (MOD n (EXP 2 64))"));
+    ctx_add_const(ctx, "n2w", defined(wt.n2w_def));
+    wt.add_def = hol_new_definition("word_add", atm(ctx, "\\a b. n2w (w2n a + w2n b)"));
+    ctx_add_const(ctx, "word_add", defined(wt.add_def));
+    wt.mul_def = hol_new_definition("word_mul", atm(ctx, "\\a b. n2w (w2n a * w2n b)"));
+    ctx_add_const(ctx, "word_mul", defined(wt.mul_def));
+    // two's complement: -w is 2^64 - w, reduced (so -0 = 0); the sign bit is w >= 2^63
+    wt.neg_def = hol_new_definition("word_neg", atm(ctx, "\\w. n2w (EXP 2 64 - w2n w)"));
+    ctx_add_const(ctx, "word_neg", defined(wt.neg_def));
+    wt.msb_def = hol_new_definition("word_msb", atm(ctx, "\\w. EXP 2 63 <= w2n w"));
+    ctx_add_const(ctx, "word_msb", defined(wt.msb_def));
+    // w2n w < 2^64: REP (ABS (REP w)) = REP w holds, so P (REP w) does
+    HolTerm rep_w = atm(ctx, "w2n w");
+    HolTerm rv = hol_mk_var("r", hol_type_of(rep_w));
+    HolTerm av = hol_mk_var("a", hol_type_of(w));
+    Thm? ar_w = inst_one(av, w, wt.abs_rep);
+    Thm? ra_w = ap_term_opt(const_named(ctx, "w2n"), ar_w);
+    Thm? p_w = eq_mp(sym(inst_one(rv, rep_w, wt.rep_abs)), ra_w);
+    if (let c = concl_of(p_w)) { wt.w2n_lt = gen(w, eq_mp(beta_norm(c), p_w)); }
+    // w2n (n2w n) = MOD n (2^64)
+    HolTerm modn = atm(ctx, "MOD n (EXP 2 64)");
+    Thm? pr = inst_one(rv, modn, wt.rep_abs);
+    Thm? p_mod = eq_mp(sym(beta_norm(atm(ctx, "(\\n. n < EXP 2 64) (MOD n (EXP 2 64))"))), spec(n, wt.mod_lt));
+    Thm? rep_eq = eq_mp(pr, p_mod);
+    Thm? n2w_u = unfold_norm(wt.n2w_def, atm(ctx, "n2w n"));
+    wt.w2n_n2w = gen(n, trans(ap_term_opt(const_named(ctx, "w2n"), n2w_u), rep_eq));
+    // n2w (w2n w) = w
+    Thm? small = mp(spec(rep_w, wt.mod_small), spec(w, wt.w2n_lt));
+    Thm? u = unfold_norm(wt.n2w_def, atm(ctx, "n2w (w2n w)"));
+    Thm? u2 = rewrite_rule(thms(small, none, none, none), u);
+    wt.n2w_w2n = gen(w, trans(u2, ar_w));
+    // (a = b) = (w2n a = w2n b)
+    HolTerm eab = atm(ctx, "a = b");
+    HolTerm rab = atm(ctx, "w2n a = w2n b");
+    Thm? fwd = ap_term_opt(const_named(ctx, "w2n"), hol_assume(eab));
+    Thm? back_n = ap_term_opt(const_named(ctx, "n2w"), hol_assume(rab));
+    Thm? back = trans(trans(sym(spec(a, wt.n2w_w2n)), back_n), spec(b, wt.n2w_w2n));
+    wt.word_eq = gen(a, gen(b, deduct_antisym(back, fwd)));
+    // the operations, read as numbers
+    wt.w2n_add = gen(a, gen(b, op_value(wt, wt.add_def, atm(ctx, "word_add a b"), atm(ctx, "w2n a + w2n b"))));
+    wt.w2n_mul = gen(a, gen(b, op_value(wt, wt.mul_def, atm(ctx, "word_mul a b"), atm(ctx, "w2n a * w2n b"))));
+    wt.w2n_neg = gen(w, op_value(wt, wt.neg_def, atm(ctx, "word_neg w"), atm(ctx, "EXP 2 64 - w2n w")));
+    // commutativity, from the numeric laws
+    Thm? ua = unfold_norm(wt.add_def, atm(ctx, "word_add a b"));
+    Thm? ub = unfold_norm(wt.add_def, atm(ctx, "word_add b a"));
+    // apply the numeric law once, under n2w (as a rewrite it would cycle)
+    Thm? sa = ap_term_opt(const_named(ctx, "n2w"), spec(atm(ctx, "w2n b"), spec(atm(ctx, "w2n a"), at.add_sym)));
+    wt.add_comm = gen(a, gen(b, trans(trans(ua, sa), sym(ub))));
+    Thm? ma = unfold_norm(wt.mul_def, atm(ctx, "word_mul a b"));
+    Thm? mb = unfold_norm(wt.mul_def, atm(ctx, "word_mul b a"));
+    Thm? sm = ap_term_opt(const_named(ctx, "n2w"), spec(atm(ctx, "w2n b"), spec(atm(ctx, "w2n a"), at.mult_sym)));
+    wt.mul_comm = gen(a, gen(b, trans(trans(ma, sm), sym(mb))));
+    return wt;
+}
+
+// |- w2n op = MOD e (EXP 2 64), where op unfolds to n2w e.
+Thm? op_value(WordTheory wt, Thm? def, HolTerm op, HolTerm e) {
+    Thm? u = unfold_norm(def, op);
+    Thm? r = ap_term_opt(const_named(wt.ctx, "w2n"), u);
+    return trans(r, spec(e, wt.w2n_n2w));
+}

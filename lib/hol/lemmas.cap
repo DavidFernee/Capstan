@@ -1,0 +1,243 @@
+// More order on the natural numbers for the Capstan HOL kernel: the bridge between order
+// and addition, (m <= n) = ?d. n = m + d, and from it transitivity and antisymmetry.
+// Untrusted, like the other libraries.
+
+import "numeral.cap";
+
+struct LemmaTheory {
+    NumeralTheory nm;
+    HolContext ctx;
+    Thm? add_eq_0;
+    Thm? add_lcancel;
+    Thm? le_exists;
+    Thm? le_trans;
+    Thm? le_antisym;
+    Thm? le_total;
+    Thm? no_overlap;
+    Thm? quot_unique;
+    Thm? div_mod_unique;
+}
+
+LemmaTheory lemma_theory() {
+    NumeralTheory nm = numeral_theory();
+    ExpTheory et = nm.et;
+    DivTheory dt = et.dt;
+    OrderTheory ot = dt.ot;
+    ArithTheory at = ot.at;
+    NumTheory nt = at.nt;
+    HolContext ctx = ctx_with_vars(nm.ctx);
+    ctx_vars(ctx, "m n p d d1 d2", "num");
+    LemmaTheory lt = new LemmaTheory{nm: nm, ctx: ctx, add_eq_0: none, add_lcancel: none, le_exists: none, le_trans: none, le_antisym: none, le_total: none, no_overlap: none, quot_unique: none, div_mod_unique: none};
+    HolTerm m = atm(ctx, "m");
+    HolTerm n = atm(ctx, "n");
+    HolTerm p = atm(ctx, "p");
+    HolTerm d = atm(ctx, "d");
+    HolTerm zero = atm(ctx, "0");
+    List<Thm> e = thms(at.add_0, at.add_suc, at.add_0_right, at.add_suc_right);
+    add_all(e, ot.eqns);
+    // (m + n = 0) = (m = 0 /\ n = 0)
+    lt.add_eq_0 = induct_rw(nt, e, atm(ctx, "!m n. (m + n = 0) = ((m = 0) /\\ (n = 0))"));
+    lt.add_lcancel = induct_rw(nt, e, atm(ctx, "!p m n. (p + m = p + n) = (m = n)"));
+    // m <= n ==> ?d. n = m + d, by induction on n
+    HolTerm pn = atm(ctx, "\\n. !m. m <= n ==> ?d. n = m + d");
+    Thm? ind = rewrite_rule(new List<Thm>(), spec(pn, nt.induction));
+    // base: m <= 0 gives m = 0, so 0 = m + 0
+    HolTerm le0 = atm(ctx, "m <= 0");
+    Thm? m0 = eq_mp(spec(m, ot.le_0_clause), hol_assume(le0));
+    List<Thm> sub_m = thms(m0, at.add_0_right, refl_clause(), none);
+    Thm? eq_base = prove_by_rewriting(sub_m, atm(ctx, "0 = m + 0"));
+    Thm? base = gen(m, disch(le0, exists_intro(atm(ctx, "?d. 0 = m + d"), zero, eq_base)));
+    // step: m <= SUC n is m = SUC n or m <= n
+    HolTerm ih = atm(ctx, "!m. m <= n ==> ?d. n = m + d");
+    HolTerm les = atm(ctx, "m <= SUC n");
+    Thm? cases = eq_mp(spec(n, spec(m, ot.le_suc_clause)), hol_assume(les));
+    HolTerm goal = atm(ctx, "?d. SUC n = m + d");
+    HolTerm c1 = atm(ctx, "m = SUC n");
+    Thm? e1 = prove_by_rewriting(thms(hol_assume(c1), at.add_0_right, refl_clause(), none), atm(ctx, "SUC n = m + 0"));
+    Thm? w1 = exists_intro(goal, zero, e1);
+    HolTerm c2 = atm(ctx, "m <= n");
+    Thm? ex_n = mp(spec(m, hol_assume(ih)), hol_assume(c2));
+    HolTerm nd = atm(ctx, "n = m + d");
+    Thm? e2 = prove_by_rewriting(thms(hol_assume(nd), at.add_suc_right, refl_clause(), none), atm(ctx, "SUC n = m + SUC d"));
+    Thm? w2 = choose(d, ex_n, exists_intro(goal, atm(ctx, "SUC d"), e2));
+    Thm? step = gen(n, disch(ih, gen(m, disch(les, disj_cases(cases, w1, w2)))));
+    Thm? fwd_all = mp(ind, conj(base, step));
+    // and back: n = m + d gives m <= n
+    HolTerm ex = atm(ctx, "?d. n = m + d");
+    Thm? le_md = spec(m, spec(d, dt.le_add));
+    Thm? bwd = choose(d, hol_assume(ex), eq_mp(ap_term_opt(mk_comb(const_named(ctx, "<="), m), sym(hol_assume(nd))), le_md));
+    Thm? fwd = mp(spec(m, spec(n, fwd_all)), hol_assume(atm(ctx, "m <= n")));
+    lt.le_exists = gen(m, gen(n, deduct_antisym(bwd, fwd)));
+    // transitivity: n = m + d1 and p = n + d2 give p = m + (d1 + d2)
+    HolTerm a1 = atm(ctx, "m <= n");
+    HolTerm a2 = atm(ctx, "n <= p");
+    Thm? x1 = eq_mp(spec(n, spec(m, lt.le_exists)), hol_assume(a1));
+    Thm? x2 = eq_mp(spec(p, spec(n, lt.le_exists)), hol_assume(a2));
+    HolTerm d1 = atm(ctx, "d1");
+    HolTerm d2 = atm(ctx, "d2");
+    HolTerm h1 = atm(ctx, "n = m + d1");
+    HolTerm h2 = atm(ctx, "p = n + d2");
+    List<Thm> sub = thms(hol_assume(h2), hol_assume(h1), sym(spec_all(at.add_assoc)), refl_clause());
+    Thm? pm = prove_by_rewriting(sub, atm(ctx, "p = m + (d1 + d2)"));
+    Thm? ex_p = exists_intro(atm(ctx, "?d. p = m + d"), atm(ctx, "d1 + d2"), pm);
+    Thm? le_mp = eq_mp(sym(spec(p, spec(m, lt.le_exists))), choose(d1, x1, choose(d2, x2, ex_p)));
+    lt.le_trans = gen(m, gen(n, gen(p, disch(a1, disch(a2, le_mp)))));
+    // antisymmetry: n = m + d1 and m = n + d2 give d1 + d2 = 0, so d1 = 0, so n = m
+    HolTerm b2 = atm(ctx, "n <= m");
+    Thm? y2 = eq_mp(spec(m, spec(n, lt.le_exists)), hol_assume(b2));
+    HolTerm g2 = atm(ctx, "m = n + d2");
+    // Substitute n into m = n + d2 (one direction only, so rewriting cannot cycle):
+    // m = (m + d1) + d2 = m + (d1 + d2), so m + 0 = m + (d1 + d2), so 0 = d1 + d2.
+    Thm? m_m = rewrite_rule(thms(sym(spec_all(at.add_assoc)), none, none, none), rewrite_rule(thms(hol_assume(h1), none, none, none), hol_assume(g2)));
+    Thm? m0_m = trans(spec(m, at.add_0_right), m_m);
+    Thm? sum0 = sym(eq_mp(spec(atm(ctx, "d1 + d2"), spec(zero, spec(m, lt.add_lcancel))), m0_m));
+    Thm? d10 = conjunct1(eq_mp(spec(d2, spec(d1, lt.add_eq_0)), sum0));
+    Thm? n_m = prove_by_rewriting(thms(hol_assume(h1), d10, at.add_0_right, refl_clause()), atm(ctx, "n = m"));
+    lt.le_antisym = gen(m, gen(n, disch(a1, disch(b2, choose(d1, x1, choose(d2, y2, sym(n_m)))))));
+    division_uniqueness(lt);
+    return lt;
+}
+
+// |- !n q1 r1 q2 r2. r1 < n /\ r2 < n /\ q1 * n + r1 = q2 * n + r2 ==> q1 = q2 /\ r1 = r2,
+// and from it DIV and MOD of q * n + r with r < n.
+void division_uniqueness(LemmaTheory lt) {
+    NumeralTheory nm = lt.nm;
+    ExpTheory et = nm.et;
+    DivTheory dt = et.dt;
+    OrderTheory ot = dt.ot;
+    ArithTheory at = ot.at;
+    NumTheory nt = at.nt;
+    HolContext ctx = ctx_with_vars(lt.ctx);
+    ctx_vars(ctx, "m n p d d1 d2 a x k q q1 q2 r r1 r2", "num");
+    HolTerm n = atm(ctx, "n");
+    HolTerm m = atm(ctx, "m");
+    HolTerm k = atm(ctx, "k");
+    // totality: m <= n \/ n <= m, by induction on m with case analysis on n
+    HolTerm pt0 = atm(ctx, "\\m. !n. m <= n \\/ n <= m");
+    Thm? ind = rewrite_rule(new List<Thm>(), spec(pt0, nt.induction));
+    Thm? base = gen(n, disj1(spec(n, ot.le_0), atm(ctx, "n <= 0")));
+    HolTerm ih = atm(ctx, "!n. m <= n \\/ n <= m");
+    HolTerm n0 = atm(ctx, "n = 0");
+    Thm? le_n0 = rewrite_rule(thms(sym(hol_assume(n0)), none, none, none), spec(atm(ctx, "SUC m"), ot.le_0));
+    Thm? case0 = disj2(atm(ctx, "SUC m <= n"), le_n0);
+    HolTerm nk = atm(ctx, "n = SUC k");
+    List<Thm> sub_n = thms(hol_assume(nk), ot.le_suc_suc, none, none);
+    HolTerm goal_s = atm(ctx, "SUC m <= n \\/ n <= SUC m");
+    Thm? goal_eq = rewrite_with(sub_n, goal_s);
+    Thm? case_k = choose(k, hol_assume(atm(ctx, "?k. n = SUC k")), eq_mp(sym(goal_eq), spec(k, hol_assume(ih))));
+    Thm? step = gen(m, disch(ih, gen(n, disj_cases(spec(n, dt.num_cases), case0, case_k))));
+    lt.le_total = gen(m, gen(n, spec(n, spec(m, mp(ind, conj(base, step))))));
+    // no overlap: r < n and a + r = (a + n) + x is impossible
+    HolTerm rn = atm(ctx, "r < n");
+    HolTerm ov = atm(ctx, "a + r = (a + n) + x");
+    Thm? r_eq = eq_mp(spec(atm(ctx, "n + x"), spec(atm(ctx, "r"), spec(atm(ctx, "a"), lt.add_lcancel))), rewrite_rule(thms(sym(spec_all(at.add_assoc)), none, none, none), hol_assume(ov)));
+    Thm? n_le_r = eq_mp(sym(spec(atm(ctx, "r"), spec(n, lt.le_exists))), exists_intro(atm(ctx, "?d. r = n + d"), atm(ctx, "x"), r_eq));
+    Thm? sr_le_n = eq_mp(spec(n, spec(atm(ctx, "r"), ot.lt_unf)), hol_assume(rn));
+    Thm? sr_le_r = mp(mp(spec(atm(ctx, "r"), spec(n, spec(atm(ctx, "SUC r"), lt.le_trans))), sr_le_n), n_le_r);
+    Thm? f = eq_mp(spec(atm(ctx, "r"), ot.lt_refl), eq_mp(sym(spec(atm(ctx, "r"), spec(atm(ctx, "r"), ot.lt_unf))), sr_le_r));
+    lt.no_overlap = gen_all(vars5(ctx, "a", "n", "r", "x", ""), disch(rn, not_intro(disch(ov, f))));
+    // q1 < q2 is impossible when q1 * n + r1 = q2 * n + r2 and r1 < n
+    HolTerm e12 = atm(ctx, "q1 * n + r1 = q2 * n + r2");
+    HolTerm r1n = atm(ctx, "r1 < n");
+    HolTerm r2n = atm(ctx, "r2 < n");
+    Thm? not_lt_12 = not_less(lt, ctx, at, dt, e12, r1n, "q1", "q2", "r1", "r2");
+    HolTerm e21 = sym_tm(ctx, e12);
+    Thm? not_lt_21 = mp(disch(e21, not_less(lt, ctx, at, dt, e21, r2n, "q2", "q1", "r2", "r1")), sym(hol_assume(e12)));
+    // so q1 = q2: from totality, q1 <= q2 is q1 = q2 or q1 < q2, and likewise
+    Thm? tot = spec(atm(ctx, "q2"), spec(atm(ctx, "q1"), lt.le_total));
+    Thm? from12 = disj_cases(eq_mp(spec(atm(ctx, "q1"), spec(atm(ctx, "q2"), dt.le_lt)), hol_assume(atm(ctx, "q1 <= q2"))), hol_assume(atm(ctx, "q1 = q2")), contr(atm(ctx, "q1 = q2"), mp(not_elim(not_lt_12), hol_assume(atm(ctx, "q1 < q2")))));
+    Thm? from21 = disj_cases(eq_mp(spec(atm(ctx, "q2"), spec(atm(ctx, "q1"), dt.le_lt)), hol_assume(atm(ctx, "q2 <= q1"))), sym(hol_assume(atm(ctx, "q2 = q1"))), contr(atm(ctx, "q1 = q2"), mp(not_elim(not_lt_21), hol_assume(atm(ctx, "q2 < q1")))));
+    Thm? q_eq = disj_cases(tot, from12, from21);
+    // then r1 = r2 by cancelling q1 * n
+    Thm? r_eq2 = eq_mp(spec(atm(ctx, "r2"), spec(atm(ctx, "r1"), spec(atm(ctx, "q1 * n"), lt.add_lcancel))), rewrite_rule(thms(sym(q_eq), none, none, none), hol_assume(e12)));
+    HolTerm all3 = atm(ctx, "(r1 < n) /\\ (r2 < n) /\\ (q1 * n + r1 = q2 * n + r2)");
+    Thm? both = conj(q_eq, r_eq2);
+    Thm? from_all = rewrite_rule(new List<Thm>(), both);
+    Thm? discharged = disch(all3, prove_from_conj(all3, from_all));
+    lt.quot_unique = gen_all(vars5(ctx, "n", "q1", "r1", "q2", "r2"), discharged);
+    // DIV and MOD: m = q * n + r and r < n give DIV m n = q and MOD m n = r
+    HolTerm hyp = atm(ctx, "(m = q * n + r) /\\ (r < n)");
+    HolTerm rlt = atm(ctx, "r < n");
+    Thm? nz = not_intro(disch(n0, eq_mp(spec(atm(ctx, "r"), dt.lt_0), rewrite_rule(thms(hol_assume(n0), none, none, none), hol_assume(rlt)))));
+    Thm? dm = mp(spec(n, spec(m, dt.div_mod)), nz);
+    Thm? eqn = trans(sym(conjunct1(dm)), hol_assume(atm(ctx, "m = q * n + r")));
+    Thm? inst = spec(atm(ctx, "r"), spec(atm(ctx, "q"), spec(atm(ctx, "MOD m n"), spec(atm(ctx, "DIV m n"), spec(n, lt.quot_unique)))));
+    Thm? uq = mp(inst, conj(conjunct2(dm), conj(hol_assume(rlt), eqn)));
+    Thm? res = conj(conjunct1(uq), conjunct2(uq));
+    Thm? res2 = disch(hyp, prove_from_conj(hyp, res));
+    lt.div_mod_unique = gen_all(vars5(ctx, "m", "n", "q", "r", ""), res2);
+}
+
+HolTerm sym_tm(HolContext ctx, HolTerm e) {
+    if (let x = hol_dest_eq(e)) {
+        if (let s = hol_mk_eq(x.body, x.var)) { return s; }
+    }
+    return e;
+}
+
+List<HolTerm> vars5(HolContext ctx, string a, string b, string c, string d, string e) {
+    List<HolTerm> out = new List<HolTerm>();
+    List<string> names = new List<string>();
+    names.push(a);
+    names.push(b);
+    names.push(c);
+    names.push(d);
+    names.push(e);
+    for (int i = 0; i < names.len(); i += 1) {
+        if (names[i].len() > 0) { out.push(atm(ctx, names[i])); }
+    }
+    return out;
+}
+
+// A theorem whose hypotheses are the conjuncts of conj, re-proved from conj itself.
+Thm? prove_from_conj(HolTerm c, Thm? th) {
+    Thm? cur = th;
+    List<HolTerm> parts = new List<HolTerm>();
+    List<Thm> proofs = new List<Thm>();
+    split_conj(c, hol_assume(c), parts, proofs);
+    for (int i = 0; i < parts.len(); i += 1) { cur = mp(disch(parts[i], cur), proofs[i]); }
+    return cur;
+}
+
+void split_conj(HolTerm c, Thm? th, List<HolTerm> parts, List<Thm> proofs) {
+    if (let a = and_const()) {
+        if (let f = hol_rator(c)) {
+            if (let op = hol_rator(f)) {
+                if (hol_tm_eq(op, a)) {
+                    if (let l = hol_rand(f)) {
+                        if (let r = hol_rand(c)) {
+                            split_conj(l, conjunct1(th), parts, proofs);
+                            split_conj(r, conjunct2(th), parts, proofs);
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (let t = th) {
+        parts.push(c);
+        proofs.push(t);
+    }
+}
+
+// ~(qa < qb), given qa * n + ra = qb * n + rb and ra < n.
+Thm? not_less(LemmaTheory lt, HolContext ctx, ArithTheory at, DivTheory dt, HolTerm e, HolTerm ra_n, string qa, string qb, string ra, string rb) {
+    HolTerm lt_ab = atm(ctx, qa + " < " + qb);
+    HolTerm d = atm(ctx, "d");
+    // qa < qb is SUC qa <= qb, so qb = SUC qa + d
+    Thm? le = eq_mp(spec(atm(ctx, qb), spec(atm(ctx, qa), lt.nm.et.dt.ot.lt_unf)), hol_assume(lt_ab));
+    Thm? ex = eq_mp(spec(atm(ctx, qb), spec(atm(ctx, "SUC " + qa), lt.le_exists)), le);
+    HolTerm qd = atm(ctx, qb + " = SUC " + qa + " + d");
+    // qa * n + ra = (qa * n + n) + (d * n + rb)
+    Thm? e1 = rewrite_rule(thms(hol_assume(qd), none, none, none), hol_assume(e));
+    List<Thm> ar = arith_eqns(at);
+    add_all(ar, thms(spec_all(at.right_distrib), refl_clause(), none, none));
+    Thm? rhs_eq = rw_prove_ord(ar, add_ac(at), atm(ctx, "(SUC " + qa + " + d) * n + " + rb + " = (" + qa + " * n + n) + (d * n + " + rb + ")"));
+    Thm? shaped = trans(e1, rhs_eq);
+    // which no_overlap forbids
+    Thm? f = mp(not_elim(mp(spec_all_inst(lt.no_overlap, atm(ctx, qa + " * n"), atm(ctx, "n"), atm(ctx, ra), atm(ctx, "d * n + " + rb)), hol_assume(ra_n))), shaped);
+    return not_intro(disch(lt_ab, choose(d, ex, f)));
+}
+
+Thm? spec_all_inst(Thm? th, HolTerm a, HolTerm b, HolTerm c, HolTerm d) { return spec(d, spec(c, spec(b, spec(a, th)))); }

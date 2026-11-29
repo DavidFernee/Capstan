@@ -1,0 +1,43 @@
+import "word.cap";
+
+string show(Thm? th) {
+    if (let t = th) { return hol_thm_string(t); }
+    return "none";
+}
+
+int hyps(Thm? th) {
+    if (let t = th) { return hol_hyp_count(t); }
+    return -1;
+}
+
+test "64-bit words: every theorem is proved without hypotheses" {
+    WordTheory wt = word_theory();
+    List<int> counts = new List<int>();
+    counts.push(hyps(wt.w_nz));
+    counts.push(hyps(wt.mod_lt));
+    counts.push(hyps(wt.mod_small));
+    counts.push(hyps(wt.w2n_lt));
+    counts.push(hyps(wt.w2n_n2w));
+    counts.push(hyps(wt.n2w_w2n));
+    counts.push(hyps(wt.word_eq));
+    counts.push(hyps(wt.w2n_add));
+    counts.push(hyps(wt.w2n_mul));
+    counts.push(hyps(wt.w2n_neg));
+    counts.push(hyps(wt.add_comm));
+    counts.push(hyps(wt.mul_comm));
+    for (int i = 0; i < counts.len(); i += 1) { assert(counts[i] == 0); }
+}
+
+test "64-bit words: the statements" {
+    WordTheory wt = word_theory();
+    string w64 = "((EXP (BIT0 (BIT1 0))) (BIT0 (BIT0 (BIT0 (BIT0 (BIT0 (BIT0 (BIT1 0))))))))";
+    assert(show(wt.w_nz) == " |- (~ (" + w64 + " = 0))");
+    assert(show(wt.w2n_lt) == " |- (! (\\w. ((< (REP_word64 w)) " + w64 + ")))");
+    assert(show(wt.w2n_n2w) == " |- (! (\\n. ((REP_word64 (n2w n)) = ((MOD n) " + w64 + "))))");
+    assert(show(wt.n2w_w2n) == " |- (! (\\w. ((n2w (REP_word64 w)) = w)))");
+    assert(show(wt.word_eq) == " |- (! (\\a. (! (\\b. ((a = b) = ((REP_word64 a) = (REP_word64 b)))))))");
+    assert(show(wt.w2n_add) == " |- (! (\\a. (! (\\b. ((REP_word64 ((word_add a) b)) = ((MOD ((+ (REP_word64 a)) (REP_word64 b))) " + w64 + "))))))");
+    assert(show(wt.w2n_mul) == " |- (! (\\a. (! (\\b. ((REP_word64 ((word_mul a) b)) = ((MOD ((* (REP_word64 a)) (REP_word64 b))) " + w64 + "))))))");
+    assert(show(wt.add_comm) == " |- (! (\\a. (! (\\b. (((word_add a) b) = ((word_add b) a))))))");
+    assert(show(wt.mul_comm) == " |- (! (\\a. (! (\\b. (((word_mul a) b) = ((word_mul b) a))))))");
+}
