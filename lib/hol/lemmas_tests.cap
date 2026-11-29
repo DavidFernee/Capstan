@@ -13,3 +13,11 @@ test "order as addition, transitivity and antisymmetry" {
     assert(show(lt.le_trans) == " |- (! (\\m. (! (\\n. (! (\\p. ((==> ((<= m) n)) ((==> ((<= n) p)) ((<= m) p)))))))))");
     assert(show(lt.le_antisym) == " |- (! (\\m. (! (\\n. ((==> ((<= m) n)) ((==> ((<= n) m)) (m = n)))))))");
 }
+
+test "uniqueness of quotient and remainder" {
+    LemmaTheory lt = lemma_theory();
+    assert(show(lt.le_total) == " |- (! (\\m. (! (\\n. ((\\/ ((<= m) n)) ((<= n) m))))))");
+    assert(show(lt.no_overlap) == " |- (! (\\a. (! (\\n. (! (\\r. (! (\\x. ((==> ((< r) n)) (~ (((+ a) r) = ((+ ((+ a) n)) x))))))))))))");
+    assert(show(lt.quot_unique) == " |- (! (\\n. (! (\\q1. (! (\\r1. (! (\\q2. (! (\\r2. ((==> ((/\\ ((< r1) n)) ((/\\ ((< r2) n)) (((+ ((* q1) n)) r1) = ((+ ((* q2) n)) r2))))) ((/\\ (q1 = q2)) (r1 = r2)))))))))))))");
+    assert(show(lt.div_mod_unique) == " |- (! (\\m. (! (\\n. (! (\\q. (! (\\r. ((==> ((/\\ (m = ((+ ((* q) n)) r))) ((< r) n))) ((/\\ (((DIV m) n) = q)) (((MOD m) n) = r)))))))))))");
+}
