@@ -1018,6 +1018,7 @@ section "native backend: x86-64 executables with no C compiler, differential aga
 # backend does not support yet are refused with a diagnostic (counted, never guessed).
 if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
   NRT="$ROOT/lib/native/rt.cap"
+  STYLED_NATIVE=$(cd "$ROOT" && grep -L '^// fmt: off' compiler/*.cap tools/*.cap lib/*.cap lib/shroud/*.cap examples/*.cap 2>/dev/null)
   native_pair() {   # native_pair name file.cap... : builds $tmp/name.c and $tmp/name.n
     local name="$1"; shift
     "$C" build -o "$tmp/$name.gen.c" "$@" >/dev/null 2>&1 && "$CC" $CFLAGS "$tmp/$name.gen.c" -o "$tmp/$name.c" 2>/dev/null &&
@@ -1086,6 +1087,23 @@ PYEOF
       else bad "native lexer fuzz" "could not generate inputs"; fi
     fi
   else bad "native lexer" "build failed: $(head -3 "$tmp/lex.nerr")"; fi
+  # Standard input and files: the io conformance programs against their expected output.
+  iofail=0
+  for f in "$ROOT"/tests/io/*.cap; do
+    d1="$(mktemp -d)"
+    if "$C" native -o "$tmp/io.n" --rt "$NRT" "$f" >/dev/null 2>&1 && chmod +x "$tmp/io.n" && "$tmp/io.n" "$d1" <"${f%.cap}.in" >"$tmp/io.nout" 2>&1 && cmp -s "${f%.cap}.out" "$tmp/io.nout"; then :; else bad "native io/$(basename "$f")" "differs from the expected output"; iofail=1; fi
+    rm -rf "$d1"
+  done
+  (( iofail )) || ok "standard input, read_line, read_bytes and files: the io programs give their expected output"
+  # The tools, compiled natively, against their own test drivers.
+  if "$C" native -o "$tmp/lsp.n" --rt "$NRT" "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen}.cap "$ROOT/tools/lsp.cap" >"$tmp/lspn.err" 2>&1 && chmod +x "$tmp/lsp.n" &&
+     out="$($PY "$ROOT/tests/lsp/sessions.py" "$tmp/lsp.n" 2>&1)" && out2="$($PY "$ROOT/tests/lsp/fuzz.py" "$tmp/lsp.n" 40 "${FUZZ_SEED:-$RANDOM}" 2>&1)"; then
+    ok "native language server: $out; fuzzed sessions clean"
+  else bad "native language server" "${out:-} ${out2:-} $(head -2 "$tmp/lspn.err")"; fi
+  if "$C" native -o "$tmp/fmt.n" --rt "$NRT" "$ROOT/tools/fmt.cap" >/dev/null 2>&1 && chmod +x "$tmp/fmt.n" &&
+     out="$(cd "$ROOT" && $PY tests/fmt/perturb.py "$tmp/fmt.n" 2 "${FUZZ_SEED:-$RANDOM}" $STYLED_NATIVE 2>&1)"; then
+    ok "native formatter: $out"
+  else bad "native formatter" "${out:-build failed}"; fi
   # Milestones N2-N4: the whole compiler, compiled natively.
   if "$C" native -o "$tmp/capn1" --rt "$NRT" $SRC >"$tmp/capn.err" 2>&1 && chmod +x "$tmp/capn1"; then
     # N2: the same diagnostics, status and generated C as the C-built compiler on every source.

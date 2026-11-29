@@ -55,6 +55,16 @@ bool rt_write_fd(int fd, string s) { return fd + s.len() < 0; }
 // INTRINSIC: close fd; false if the kernel reports an error.
 bool rt_close_ok(int fd) { return fd < 0; }
 
+// INTRINSIC: the next byte of standard input (0..255), or -1 at end of input or on error.
+int rt_stdin_byte() { return -1; }
+
+// INTRINSIC: up to n bytes of standard input (a single read when nothing is buffered);
+// "" at end of input or on error.
+string rt_stdin_take(int n) { if (n < 0) { return ""; } return ""; }
+
+// INTRINSIC: write out what has been printed.
+void rt_flush() { return; }
+
 // INTRINSIC: open path read-only, non-blocking, close-on-exec; -1 on failure.
 int rt_open_ro(string path) { return path.len() - path.len() - 1; }
 
@@ -347,6 +357,151 @@ string rt_escape_log(string t) {
     return join(out, "");
 }
 
+// cap_taint_char.
+string rt_taint_char(int c, int loc) {
+    if (c < 0 || c > 255) { rt_panic("taint_char() byte outside 0..255", "CWE-704", loc); }
+    return char_str(c);
+}
+
+// cap_escape_html.
+string rt_escape_html(string t) {
+    List<string> out = new List<string>();
+    for (int i = 0; i < t.len(); i += 1) {
+        int c = t.at(i);
+        if (c == '&') {
+            out.push("&amp;");
+        } else if (c == '<') {
+            out.push("&lt;");
+        } else if (c == '>') {
+            out.push("&gt;");
+        } else if (c == '"') {
+            out.push("&quot;");
+        } else if (c == '\'') {
+            out.push("&#39;");
+        } else {
+            out.push(char_str(c));
+        }
+    }
+    return join(out, "");
+}
+
+// cap_csv_formula_prefix: text a spreadsheet would run as a formula (CWE-1236).
+bool rt_csv_formula(string t) {
+    int i = 0;
+    while (i < t.len() && t.at(i) == ' ') { i += 1; }
+    if (i >= t.len()) { return false; }
+    int c = t.at(i);
+    if (c == '=' || c == '+' || c == '-' || c == '@' || c == 9 || c == 13 || c == 10 || c == 11 || c == 12) { return true; }
+    if (t.len() - i >= 3 && c == 0xEF && t.at(i + 1) == 0xBC) {
+        int d = t.at(i + 2);
+        return d == 0x9D || d == 0x8B || d == 0x8D || d == 0xA0;
+    }
+    return false;
+}
+
+// cap_escape_csv: one quoted field.
+string rt_escape_csv(string t) {
+    List<string> out = new List<string>();
+    out.push("\"");
+    if (rt_csv_formula(t)) { out.push("'"); }
+    for (int i = 0; i < t.len(); i += 1) {
+        if (t.at(i) == '"') { out.push("\""); }
+        out.push(char_str(t.at(i)));
+    }
+    out.push("\"");
+    return join(out, "");
+}
+
+// cap_escape_json: the body of a JSON string literal, always valid JSON.
+string rt_escape_json(string t) {
+    List<string> out = new List<string>();
+    int i = 0;
+    while (i < t.len()) {
+        int c = t.at(i);
+        int len = 1;
+        if (c == '"' || c == '\\') {
+            out.push("\\" + char_str(c));
+        } else if (c == 10) {
+            out.push("\\n");
+        } else if (c == 9) {
+            out.push("\\t");
+        } else if (c == 13) {
+            out.push("\\r");
+        } else if (c < 32 || c == 127 || c == '<' || c == '>' || c == '&') {
+            out.push("\\u00" + rt_hex2(c));
+        } else if (c < 128) {
+            out.push(char_str(c));
+        } else {
+            len = rt_utf8_len(t, i);
+            if (len == 0) {
+                out.push("\\ufffd");
+                len = 1;
+            } else {
+                int cp = rt_utf8_cp(t, i, len);
+                if (cp == 0x2028 || cp == 0x2029) {
+                    out.push("\\u" + rt_hex2(cp / 256) + rt_hex2(cp % 256));
+                } else {
+                    out.push(t.slice(i, i + len));
+                }
+            }
+        }
+        i += len;
+    }
+    return join(out, "");
+}
+
+// cap_validate_path: a relative path of plain segments; no leading '-' (CWE-88).
+string? rt_validate_path(string t) {
+    if (t.len() == 0 || t.len() > 4096 || t.at(0) == '/' || t.at(0) == '-') { return none; }
+    int seg = 0;
+    for (int i = 0; i <= t.len(); i += 1) {
+        if (i == t.len() || t.at(i) == '/') {
+            int n = i - seg;
+            if (n == 0) { return none; }
+            if (n == 1 && t.at(seg) == '.') { return none; }
+            if (n == 2 && t.at(seg) == '.' && t.at(seg + 1) == '.') { return none; }
+            seg = i + 1;
+        } else {
+            int c = t.at(i);
+            bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.';
+            if (!ok) { return none; }
+        }
+    }
+    return t.slice(0, t.len());
+}
+
+// cap_validate_range.
+int? rt_validate_range(string t, int lo, int hi) {
+    if (let v = rt_validate_int(t)) {
+        if (v < lo || v > hi) { return none; }
+        return v;
+    }
+    return none;
+}
+
+// The bytes of t before its first NUL (C's printf("%s")).
+string rt_c_string(string t) {
+    for (int i = 0; i < t.len(); i += 1) {
+        if (t.at(i) == 0) { return t.slice(0, i); }
+    }
+    return t;
+}
+
+// cap_sql_query and cap_run: demonstration sinks that print what they would do.
+void rt_sql_query(string tmpl, List<string> params) {
+    List<string> out = new List<string>();
+    out.push("[sql] " + rt_c_string(tmpl));
+    for (int i = 0; i < params.len(); i += 1) { out.push(" $" + int_to_str(i + 1) + "=" + rt_escape_log(params[i])); }
+    println(join(out, ""));
+}
+
+void rt_run(string prog, List<string> argv) {
+    List<string> out = new List<string>();
+    out.push("[run] " + rt_c_string(prog));
+    for (int i = 0; i < argv.len(); i += 1) { out.push(" argv[" + int_to_str(i + 1) + "]=" + rt_escape_log(argv[i])); }
+    println(join(out, ""));
+}
+
 // ---- input --------------------------------------------------------------------
 
 // cap_read_file_max: a regular file of at most max bytes, else none.
@@ -404,6 +559,50 @@ bool rt_write_file(string path, string data) {
     bool wrote = rt_write_fd(fd, data);
     bool closed = rt_close_ok(fd);
     return wrote && closed;
+}
+
+// cap_read_line_max: a line without its newline; none at end of input.
+string? rt_read_line(int max, int loc) {
+    if (max < 0 || max > 1048576) { rt_panic("read_line() limit outside 0..1 MiB", "CWE-789", loc); }
+    List<string> parts = new List<string>();
+    bool got = false;
+    bool done = false;
+    while (!done) {
+        int c = rt_stdin_byte();
+        if (c < 0) {
+            done = true;
+        } else {
+            got = true;
+            if (c == 10) {
+                done = true;
+            } else {
+                if (parts.len() >= max) { rt_panic("read_line() input exceeds explicit byte limit", "CWE-789", loc); }
+                parts.push(char_str(c));
+            }
+        }
+    }
+    if (!got) { return none; }
+    return join(parts, "");
+}
+
+// cap_read_bytes: exactly n bytes, or fewer at end of input; none if there were none.
+string? rt_read_bytes(int n, int loc) {
+    if (n < 0 || n > 1073741824) { rt_panic("read_bytes() count outside 0..2^30", "CWE-789", loc); }
+    List<string> parts = new List<string>();
+    int left = n;
+    bool any = n == 0;
+    while (left > 0) {
+        string chunk = rt_stdin_take(left);
+        if (chunk.len() == 0) {
+            left = 0;
+        } else {
+            any = true;
+            parts.push(chunk);
+            left -= chunk.len();
+        }
+    }
+    if (!any) { return none; }
+    return join(parts, "");
 }
 
 // cap_args_bounded: the command-line words after the program name.
