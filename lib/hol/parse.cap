@@ -485,7 +485,7 @@ Pre parse_prefix(Parser p) {
     return parse_app(p);
 }
 
-bool starts_atom(string t) { return t == "(" || (t.len() > 0 && is_ident_start(t.at(0))); }
+bool starts_atom(string t) { return t == "(" || (t.len() > 0 && (is_ident_start(t.at(0)) || (t.at(0) >= '0' && t.at(0) <= '9'))); }
 
 Pre parse_app(Parser p) {
     Pre f = parse_atom(p);
@@ -507,6 +507,13 @@ Pre parse_atom(Parser p) {
     if (t.len() > 0 && is_ident_start(t.at(0))) {
         p.toks.pos += 1;
         return named(p, t);
+    }
+    if (t.len() > 0 && t.at(0) >= '0' && t.at(0) <= '9') {
+        // A numeral names a constant of the context (0 for now).
+        p.toks.pos += 1;
+        if (let c = lookup_const(p, t)) { return c; }
+        p.failed = true;
+        return pre_var("?", pbool());
     }
     p.failed = true;
     p.toks.pos += 1;
@@ -544,6 +551,11 @@ HolTerm? elaborate(Parser p, Pre t) {
 HolTerm? parse_tm(HolContext ctx, string s) {
     Parser p = new Parser{toks: tokenize(s), ctx: ctx, u: new Unifier{bound: new List<PType>()}, scope_names: new List<string>(), scope_types: new List<PType>(), free_names: new List<string>(), free_types: new List<PType>(), failed: false};
     Pre t = parse_term(p);
+    // A whole term may carry a type annotation: "x:ind".
+    if (accept(p.toks, ":")) {
+        PType ann = parse_type(p);
+        if (!unify(p.u, t.ty, ann)) { p.failed = true; }
+    }
     if (p.failed || p.toks.pos != p.toks.toks.len()) { return none; }
     return elaborate(p, t);
 }
