@@ -183,6 +183,9 @@ HolType fun_dom(HolType t) {
 // rewrite steps, so that looping equations stop rather than run forever.
 struct Rewriter {
     List<Thm> eqns;
+    // Ordered equations (commutativity and the like) apply only when they make the term
+    // smaller in a fixed total order, so they cannot loop.
+    List<Thm> ordered;
     int budget;
 }
 
@@ -193,7 +196,27 @@ Rewriter rewriter(List<Thm> eqns) {
             if (let _e = lhs_of(hol_concl(s))) { stripped.push(s); }
         }
     }
-    return new Rewriter{eqns: stripped, budget: 100000};
+    return new Rewriter{eqns: stripped, ordered: new List<Thm>(), budget: 100000};
+}
+
+Rewriter rewriter_ordered(List<Thm> eqns, List<Thm> ordered) {
+    Rewriter rw = rewriter(eqns);
+    for (int i = 0; i < ordered.len(); i += 1) {
+        if (let s = spec_all(ordered[i])) { rw.ordered.push(s); }
+    }
+    return rw;
+}
+
+// A total order on terms (by their display, then length): used only to decide whether an
+// ordered equation applies, so its choice affects termination, not soundness.
+bool tm_less(HolTerm a, HolTerm b) {
+    string x = hol_tm_string(a);
+    string y = hol_tm_string(b);
+    if (x.len() != y.len()) { return x.len() < y.len(); }
+    for (int i = 0; i < x.len(); i += 1) {
+        if (x.at(i) != y.at(i)) { return x.at(i) < y.at(i); }
+    }
+    return false;
 }
 
 // One step at the top of t: an equation, or a beta-reduction.
@@ -210,6 +233,16 @@ Thm? top_step(Rewriter rw, HolTerm t) {
                 if (!hol_tm_eq(r, t)) {
                     rw.budget -= 1;
                     return th;
+                }
+            }
+        }
+    }
+    for (int j = 0; j < rw.ordered.len(); j += 1) {
+        if (let th2 = rewr_conv(rw.ordered[j], t)) {
+            if (let r2 = rhs_of(hol_concl(th2))) {
+                if (tm_less(r2, t)) {
+                    rw.budget -= 1;
+                    return th2;
                 }
             }
         }
@@ -273,6 +306,9 @@ Thm? sub_conv(Rewriter rw, HolTerm t) {
     }
     return hol_refl(t);
 }
+
+// Rewriting with ordered equations as well.
+Thm? rewrite_ordered(List<Thm> eqns, List<Thm> ordered, HolTerm t) { return rewrite_conv(rewriter_ordered(eqns, ordered), t); }
 
 // REWRITE_CONV, REWRITE_RULE and PURE_REWRITE in one place.
 Thm? rewrite_with(List<Thm> eqns, HolTerm t) { return rewrite_conv(rewriter(eqns), t); }

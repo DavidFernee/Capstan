@@ -1,0 +1,39 @@
+import "arith.cap";
+
+string show(Thm? th) {
+    if (let t = th) { return hol_thm_string(t); }
+    return "none";
+}
+
+int hyps(Thm? th) {
+    if (let t = th) { return hol_hyp_count(t); }
+    return -1;
+}
+
+test "addition is defined by recursion, with its laws proved by induction" {
+    ArithTheory at = arith_theory();
+    assert(show(at.add_0) == " |- (! (\\n. (((+ 0) n) = n)))");
+    assert(show(at.add_suc) == " |- (! (\\m. (! (\\n. (((+ (SUC m)) n) = (SUC ((+ m) n)))))))");
+    assert(show(at.add_0_right) == " |- (! (\\m. (((+ m) 0) = m)))");
+    assert(show(at.add_suc_right) == " |- (! (\\m. (! (\\n. (((+ m) (SUC n)) = (SUC ((+ m) n)))))))");
+    assert(show(at.add_sym) == " |- (! (\\m. (! (\\n. (((+ m) n) = ((+ n) m))))))");
+    assert(show(at.add_assoc) == " |- (! (\\m. (! (\\n. (! (\\p. (((+ m) ((+ n) p)) = ((+ ((+ m) n)) p))))))))");
+    assert(hyps(at.add_sym) == 0 && hyps(at.add_assoc) == 0);
+}
+
+test "multiplication is defined by recursion" {
+    ArithTheory at = arith_theory();
+    assert(show(at.mult_0) == " |- (! (\\n. (((* 0) n) = 0)))");
+    assert(show(at.mult_suc) == " |- (! (\\m. (! (\\n. (((* (SUC m)) n) = ((+ ((* m) n)) n))))))");
+    assert(show(at.mult_0_right) == " |- (! (\\m. (((* m) 0) = 0)))");
+    assert(show(at.mult_suc_right) == " |- (! (\\m. (! (\\n. (((* m) (SUC n)) = ((+ ((* m) n)) m))))))");
+}
+
+test "the laws of multiplication" {
+    ArithTheory at = arith_theory();
+    assert(show(at.mult_sym) == " |- (! (\\m. (! (\\n. (((* m) n) = ((* n) m))))))");
+    assert(show(at.right_distrib) == " |- (! (\\m. (! (\\n. (! (\\p. (((* ((+ m) n)) p) = ((+ ((* m) p)) ((* n) p)))))))))");
+    assert(show(at.left_distrib) == " |- (! (\\m. (! (\\n. (! (\\p. (((* m) ((+ n) p)) = ((+ ((* m) n)) ((* m) p)))))))))");
+    assert(show(at.mult_assoc) == " |- (! (\\m. (! (\\n. (! (\\p. (((* m) ((* n) p)) = ((* ((* m) n)) p))))))))");
+    assert(hyps(at.mult_sym) == 0 && hyps(at.mult_assoc) == 0);
+}
