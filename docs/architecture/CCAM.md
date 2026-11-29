@@ -172,3 +172,7 @@ CCAM v0.1 is a deliberately narrow first slice. New value kinds, instructions, e
 ## 11. Proposed v0.2 memory extension
 
 The separately versioned [CCAM v0.2 bounded scratch-region proposal](CCAM-MEMORY-EXTENSION.md) specifies an initial byte-addressed region model with opaque capabilities, fixed scalar layouts, checked reservations, typed loads/stores, linear ownership and frame-exit cleanup. It is a proposal only. It does not change v0.1 values, schemas, instructions or conformance requirements. No v0.2 evaluator, validator, native lowering or proof is claimed.
+
+## 12. Proposed v0.2-M managed profile
+
+[CCAM v0.2-M](CCAM-V02-MANAGED.md) proposes the managed profile for the whole language (records, arrays, byte strings with security labels, optionals, effects through capabilities, and a heap whose collection is unobservable), as Amendment 1 of the native compiler RFC. It is a proposal only; v0.1 is unchanged and is a strict subset of it.

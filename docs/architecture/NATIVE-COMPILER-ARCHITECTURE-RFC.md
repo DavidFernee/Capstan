@@ -519,3 +519,30 @@ A missing critical gate means the verdict is not 10/10. A design document alone 
 **Deferred decisions:** exact SSA encoding; moving versus non-moving initial collector; object format and linker staging; proof-certificate encoding; concurrency memory model; additional target ABIs. Each deferred decision is resolved before its dependent production feature is declared complete.
 
 **Change policy:** any change to representation semantics, observable behaviour, memory/reference model, ABI or assurance profile requires an RFC amendment, migration plan, compatibility analysis and updated proof/test obligations.
+
+## 21. Amendment 1 (proposed): managed CCAM, independent label checking, per-program evidence
+
+**Status:** proposed by the native-path lead, 29 November 2026, for approval by the project owner. Until approved, sections 1–20 stand unchanged.
+
+### 21.1 Changes
+
+1. **CCAM v0.2-M, the managed profile** (`CCAM-V02-MANAGED.md`), becomes the normative target of source lowering for the whole language: records, fixed-length arrays, immutable byte strings, optionals, variant groups, effects through capabilities, and a heap whose collection is unobservable, bounded by a must-succeed/may-trap envelope (§7 of the profile). It resolves the open decisions in `C-FREE-COMPILER-FEATURE-CLOSURE.md` §9. The process arena of #458 is a conforming implementation of it, not a competing model. Root completeness, wiping of reclaimed secrets and the heap envelope become explicit native obligations, refining §7.3.
+2. **Security labels are checked again in CCAM.** Byte strings carry a label (`trusted`, `tainted`, `secret`, `html`, `log`, `csv`, `sql`, `shell`), and the CCAM validator enforces the source rules on taint, secrets and sinks on the program actually lowered, with code independent of the source checker. This makes §9's "authority, taint, secrets and effects survive compilation" a validation property, not only a preservation argument (gate 6 of §18).
+3. **Machine-code trust gaps** recorded in `docs/rfc/ASSEMBLY-TRUST-GAPS.md` (#679: CAP-ASM-001 to 004) become obligations of §10: an independent decoder check of the instruction encoder until an ISA-semantics proof exists, contracts and digests for hand-written machine-code routines, and an explicit statement of physical fault attacks in the threat model.
+4. **Per-program evidence is the release gate for the Certified profile.** Each executable carries a certificate checked by a small, separately written checker (§12): even with an unproved compiler, a compilation the checker accepts is validated for that program.
+
+### 21.2 Compatibility
+
+CCAM v0.1 is unchanged and is a strict subset of v0.2-M (obligation M-SUB-01). The bounded scratch-region proposal remains a separate profile. The existing aggregate machine and heap prototypes (`verification/ccam_aggregate_*`, `ccam_heap.cap`) are inputs to the v0.2-M evaluator. The direct native backend (`compiler/native.cap`) remains the production native path, recorded as an experimental deviation in `docs/assurance/NATIVE-BACKEND-ASSURANCE.md` §2, until it lowers from validated v0.2-M.
+
+### 21.3 Migration plan
+
+1. v0.2-M validator and evaluator in Capstan, with conformance vectors, including the label checks.
+2. Source lowering for the whole language; acceptance is the compiler itself running in the evaluator with output identical to the C and native builds.
+3. `compiler/native.cap` retargeted to lower from validated v0.2-M, keeping its encoder, ELF writer, runtime and collector; per-program differential checks against the evaluator; the native fixpoint preserved.
+4. Encoder checked against an independent decoder (CAP-ASM-001).
+5. Lean model of v0.2-M and the obligations of its §12, then per-program certificates.
+
+### 21.4 Obligations added
+
+M-TYPE-01, M-PROG-01, M-LABEL-01, M-SECRET-01, M-GC-01, M-ENV-01, M-DET-01 and M-SUB-01 (profile §12), and the native obligations of profile §11.
