@@ -1,0 +1,25 @@
+import "list.cap";
+
+string show(Thm? th) {
+    if (let t = th) { return hol_thm_string(t); }
+    return "none";
+}
+
+int hyps(Thm? th) {
+    if (let t = th) { return hol_hyp_count(t); }
+    return -1;
+}
+
+test "the list type and its representation" {
+    ListTheory lt = list_theory();
+    assert(show(lt.rep_nil) == " |- ((REP_list NIL) = (\\k. (\\x. F)))");
+    assert(hyps(lt.witness) == 0);
+    assert(hyps(lt.cons_valid) == 0);
+    assert(show(lt.rep_cons) == " |- (! (\\h. (! (\\l. ((REP_list ((CONS h) l)) = (\\k. (\\x. ((\\/ ((/\\ (k = 0)) (x = h))) (? (\\j. ((/\\ (k = (SUC j))) (((REP_list l) j) x))))))))))))");
+}
+
+test "NIL and CONS are distinct and CONS is injective" {
+    ListTheory lt = list_theory();
+    assert(show(lt.nil_not_cons) == " |- (! (\\h. (! (\\l. (~ (NIL = ((CONS h) l)))))))");
+    assert(show(lt.cons_inj) == " |- (! (\\h1. (! (\\l1. (! (\\h2. (! (\\l2. ((((CONS h1) l1) = ((CONS h2) l2)) = ((/\\ (h1 = h2)) (l1 = l2)))))))))))");
+}

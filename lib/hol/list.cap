@@ -1,0 +1,303 @@
+// Lists for the Capstan HOL kernel.
+//
+// A list of A is represented by a function f : num -> A -> bool, where f k is
+// (\x. x = a) for the element a at position k, and (\x. F) past the end. The type is
+// defined from the predicate
+//     is_list f = ?n. (!k. k < n ==> ?a. f k = (\x. x = a)) /\ (!k. n <= k ==> f k = (\x. F))
+//     NIL       = ABS (\k x. F)
+//     CONS h l  = ABS (\k x. ((k = 0) /\ (x = h)) \/ (?j. (k = SUC j) /\ REP l j x))
+// which needs neither a conditional nor pair surjectivity. Proved:
+//     |- !h l. ~(NIL = CONS h l)
+//     |- !h1 l1 h2 l2. (CONS h1 l1 = CONS h2 l2) = ((h1 = h2) /\ (l1 = l2))
+// Untrusted, like the other libraries.
+
+import "div.cap";
+
+struct ListTheory {
+    DivTheory dt;
+    HolContext ctx;
+    Thm? ex_false;
+    Thm? witness;
+    Thm? abs_rep;
+    Thm? rep_abs;
+    Thm? nil_def;
+    Thm? cons_def;
+    Thm? rep_nil;
+    Thm? cons_valid;
+    Thm? rep_cons;
+    Thm? nil_not_cons;
+    Thm? cons_inj;
+}
+
+// The position-k function of CONS h l, beta-reduced.
+string ck(string h, string l, string k) {
+    return "(\\x. ((" + k + " = 0) /\\ (x = " + h + ")) \\/ (?j. (" + k + " = SUC j) /\\ REP_list " + l + " j x))";
+}
+
+string cons_rep(string h, string l) {
+    return "(\\k x. ((k = 0) /\\ (x = " + h + ")) \\/ (?j. (k = SUC j) /\\ REP_list " + l + " j x))";
+}
+
+string is_list_pred() {
+    return "(\\f. ?n. (!k. k < n ==> ?a. f k = (\\x. x = a)) /\\ (!k. n <= k ==> f k = (\\x. F)))";
+}
+
+// |- lam t (beta-reduced), from |- s = t and |- lam s (beta-reduced).
+Thm? subst_at(HolTerm? lam, Thm? eq, Thm? th) {
+    if (let p = lam) {
+        if (let e = eq) {
+            if (let s = lhs_of(hol_concl(e))) {
+                if (let t = rhs_of(hol_concl(e))) {
+                    Thm? c = mk_comb_th(hol_refl(p), eq);
+                    Thm? l = beta_norm_opt(hol_mk_comb(p, s));
+                    Thm? r = beta_norm_opt(hol_mk_comb(p, t));
+                    return eq_mp(trans(trans(sym(l), c), r), th);
+                }
+            }
+        }
+    }
+    return none;
+}
+
+Thm? beta_norm_opt(HolTerm? t) {
+    if (let x = t) { return beta_norm(x); }
+    return none;
+}
+
+// |- (\v. body) = (\v. body'), from |- body = body'.
+Thm? abs_th(HolTerm v, Thm? th) {
+    if (let t = th) { return hol_abs_rule(v, t); }
+    return none;
+}
+
+// |- Q k for every k, from |- Q 0 and |- Q (SUC i) (with i free), where lam is \k. Q k.
+Thm? by_num_cases(DivTheory dt, HolContext ctx, HolTerm lam, HolTerm k, HolTerm i, Thm? q0, Thm? qs) {
+    HolTerm k0 = atm(ctx, "k = 0");
+    HolTerm ks = atm(ctx, "k = SUC i");
+    Thm? c0 = subst_at(lam, sym(hol_assume(k0)), q0);
+    Thm? cs = choose(i, hol_assume(atm(ctx, "?i. k = SUC i")), subst_at(lam, sym(hol_assume(ks)), qs));
+    return gen(k, disj_cases(spec(k, dt.num_cases), c0, cs));
+}
+
+ListTheory list_theory() {
+    DivTheory dt = div_theory();
+    OrderTheory ot = dt.ot;
+    HolContext ctx = ctx_with_vars(dt.ctx);
+    ctx_vars(ctx, "k i j n", "num");
+    ctx_vars(ctx, "x a h h1 h2", "A");
+    ctx_vars(ctx, "f", "num->A->bool");
+    ListTheory lt = new ListTheory{dt: dt, ctx: ctx, ex_false: none, witness: none, abs_rep: none, rep_abs: none, nil_def: none, cons_def: none, rep_nil: none, cons_valid: none, rep_cons: none, nil_not_cons: none, cons_inj: none};
+    HolTerm k = atm(ctx, "k");
+    HolTerm j = atm(ctx, "j");
+    // (?j. F) = F
+    HolTerm exf = atm(ctx, "?j. F");
+    Thm? fwd = choose(j, hol_assume(exf), hol_assume(atm(ctx, "F")));
+    Thm? back = contr(exf, hol_assume(atm(ctx, "F")));
+    lt.ex_false = deduct_antisym(back, fwd);
+    // the witness: is_list (\k x. F), with n = 0
+    HolTerm pz = atm(ctx, is_list_pred() + " (\\k x. F)");
+    Thm? pz_b = beta_norm(pz);
+    HolTerm kl0 = atm(ctx, "k < 0");
+    Thm? part1 = gen(k, disch(kl0, contr(atm(ctx, "?a. (\\x. F) = (\\x. x = a)"), eq_mp(spec(k, dt.lt_0), hol_assume(kl0)))));
+    Thm? part2 = gen(k, disch(atm(ctx, "0 <= k"), hol_refl(atm(ctx, "\\x. F"))));
+    if (let c = concl_of(pz_b)) {
+        if (let ex = rhs_of(c)) { lt.witness = eq_mp(sym(pz_b), exists_intro(ex, atm(ctx, "0"), conj(part1, part2))); }
+    }
+    if (let w = lt.witness) {
+        if (let td = hol_new_type_definition("list", "ABS_list", "REP_list", w)) {
+            lt.abs_rep = td.abs_rep;
+            lt.rep_abs = td.rep_abs;
+            if (let l = lhs_of(hol_concl(td.abs_rep))) {
+                // Declared directly with the exact type: naming a parameterised type in a
+                // declaration would give its parameter a fresh unknown.
+                HolType lty = hol_type_of(l);
+                List<string> lnames = new List<string>();
+                lnames.push("l");
+                lnames.push("l1");
+                lnames.push("l2");
+                lnames.push("t");
+                for (int q = 0; q < lnames.len(); q += 1) {
+                    ctx.var_names.push(lnames[q]);
+                    ctx.var_types.push(lty);
+                }
+                ctx_add_const(ctx, "ABS_list", hol_rator(l));
+                if (let inner = hol_rand(l)) { ctx_add_const(ctx, "REP_list", hol_rator(inner)); }
+            }
+        }
+    }
+    lt.nil_def = hol_new_definition("NIL", atm(ctx, "ABS_list (\\k x. F)"));
+    ctx_add_const(ctx, "NIL", defined(lt.nil_def));
+    lt.cons_def = hol_new_definition("CONS", atm(ctx, "\\h l. ABS_list " + cons_rep("h", "l")));
+    ctx_add_const(ctx, "CONS", defined(lt.cons_def));
+    HolTerm rv = hol_mk_var("r", atm_ty(ctx, "num->A->bool"));
+    // REP NIL = \k x. F
+    Thm? rz = eq_mp(inst_r(rv, atm(ctx, "\\k x. F"), lt.rep_abs), lt.witness);
+    lt.rep_nil = trans(ap_term_opt(const_named(ctx, "REP_list"), lt.nil_def), rz);
+    list_cons(lt);
+    list_free(lt);
+    return lt;
+}
+
+HolType atm_ty(HolContext ctx, string s) {
+    if (let t = parse_ty(ctx, s)) { return t; }
+    return hol_ty_bool();
+}
+
+Thm? inst_r(HolTerm v, HolTerm t, Thm? th) {
+    List<HolTerm> vars = new List<HolTerm>();
+    vars.push(v);
+    List<HolTerm> terms = new List<HolTerm>();
+    terms.push(t);
+    if (let x = th) { return hol_inst(vars, terms, x); }
+    return none;
+}
+
+// |- body(k) = rhs, simplifying the CONS position function at k = 0 or k = SUC i.
+List<Thm> cons_simps(ListTheory lt) {
+    OrderTheory ot = lt.dt.ot;
+    List<Thm> s = thms(ot.zero_not_suc, ot.suc_not_0, ot.suc_inj_eq, refl_clause());
+    add_all(s, thms(lt.ex_false, none, none, none));
+    add_all(s, ot.simps);
+    return s;
+}
+
+// |- (?j. (i = j) /\ B j) = B i, where lam_b is \j. B j.
+Thm? unwind(HolContext ctx, HolTerm lam_b, HolTerm i, HolTerm j) {
+    Thm? bi = beta_norm_opt(hol_mk_comb(lam_b, i));
+    Thm? bj = beta_norm_opt(hol_mk_comb(lam_b, j));
+    if (let bic = concl_of(bi)) {
+        if (let bjc = concl_of(bj)) {
+            if (let b_i = rhs_of(bic)) {
+                if (let b_j = rhs_of(bjc)) {
+                    if (let ij = hol_mk_eq(i, j)) {
+                        if (let body = mk_conj_tm(ij, b_j)) {
+                            HolTerm ex = mk_exists_tm(j, body);
+                            Thm? fwd = choose(j, hol_assume(ex), subst_at(lam_b, sym(conjunct1(hol_assume(body))), conjunct2(hol_assume(body))));
+                            Thm? back = exists_intro(ex, i, conj(hol_refl(i), hol_assume(b_i)));
+                            return deduct_antisym(back, fwd);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return none;
+}
+
+HolTerm? mk_conj_tm(HolTerm a, HolTerm b) { return mk_comb(mk_comb(and_const(), a), b); }
+
+HolTerm mk_exists_tm(HolTerm v, HolTerm body) {
+    if (let t = mk_exists(v, body)) { return t; }
+    return v;
+}
+
+// |- ck(SUC i) = REP_list l i  and  |- ck(0) = (\x. x = h)
+Thm? cons_at_suc(ListTheory lt, string h, string l, string i) {
+    HolContext ctx = lt.ctx;
+    HolTerm x = atm(ctx, "x");
+    HolTerm body = atm(ctx, "((SUC " + i + " = 0) /\\ (x = " + h + ")) \\/ (?j. (SUC " + i + " = SUC j) /\\ REP_list " + l + " j x)");
+    Thm? s1 = rewrite_with(cons_simps(lt), body);
+    Thm? s2 = unwind(ctx, atm(ctx, "\\j. REP_list " + l + " j x"), atm(ctx, i), atm(ctx, "j"));
+    Thm? s = trans(s1, s2);
+    return trans(abs_th(x, s), hol_eta(atm(ctx, "REP_list " + l + " " + i)));
+}
+
+Thm? cons_at_0(ListTheory lt, string h, string l) {
+    HolContext ctx = lt.ctx;
+    HolTerm x = atm(ctx, "x");
+    HolTerm body = atm(ctx, "((0 = 0) /\\ (x = " + h + ")) \\/ (?j. (0 = SUC j) /\\ REP_list " + l + " j x)");
+    return abs_th(x, rewrite_with(cons_simps(lt), body));
+}
+
+void list_cons(ListTheory lt) {
+    DivTheory dt = lt.dt;
+    OrderTheory ot = dt.ot;
+    HolContext ctx = lt.ctx;
+    HolTerm k = atm(ctx, "k");
+    HolTerm i = atm(ctx, "i");
+    HolTerm n = atm(ctx, "n");
+    HolTerm a = atm(ctx, "a");
+    HolTerm l = atm(ctx, "l");
+    HolTerm h = atm(ctx, "h");
+    // REP l is a list function, with some length n
+    HolTerm lv = hol_mk_var("a", hol_type_of(l));
+    Thm? ar_l = inst_r(lv, l, lt.abs_rep);
+    HolTerm rv = hol_mk_var("r", atm_ty(ctx, "num->A->bool"));
+    Thm? valid_raw = eq_mp(sym(inst_r(rv, atm(ctx, "REP_list l"), lt.rep_abs)), ap_term_opt(const_named(ctx, "REP_list"), ar_l));
+    Thm? valid = eq_mp(beta_norm_opt(concl_of(valid_raw)), valid_raw);
+    HolTerm hyp = atm(ctx, "(!k. k < n ==> ?a. REP_list l k = (\\x. x = a)) /\\ (!k. n <= k ==> REP_list l k = (\\x. F))");
+    Thm? h1 = conjunct1(hol_assume(hyp));
+    Thm? h2 = conjunct2(hol_assume(hyp));
+    Thm? c0 = cons_at_0(lt, "h", "l");
+    Thm? cs = cons_at_suc(lt, "h", "l", "i");
+    // B1: !k. k < SUC n ==> ?a. ck(k) = (\x. x = a)
+    HolTerm lam1 = atm(ctx, "\\k. k < SUC n ==> ?a. " + ck("h", "l", "k") + " = (\\x. x = a)");
+    Thm? q0 = disch(atm(ctx, "0 < SUC n"), exists_intro(atm(ctx, "?a. " + ck("h", "l", "0") + " = (\\x. x = a)"), h, c0));
+    HolTerm sl = atm(ctx, "SUC i < SUC n");
+    Thm? il = eq_mp(spec(n, spec(i, dt.lt_suc_suc)), hol_assume(sl));
+    Thm? ex_a = mp(spec(i, h1), il);
+    HolTerm eqa = atm(ctx, "REP_list l i = (\\x. x = a)");
+    Thm? qs_in = exists_intro(atm(ctx, "?a. " + ck("h", "l", "SUC i") + " = (\\x. x = a)"), a, trans(cs, hol_assume(eqa)));
+    Thm? qs = disch(sl, choose(a, ex_a, qs_in));
+    Thm? b1 = by_num_cases(dt, ctx, lam1, k, i, q0, qs);
+    // B2: !k. SUC n <= k ==> ck(k) = (\x. F)
+    HolTerm lam2 = atm(ctx, "\\k. SUC n <= k ==> " + ck("h", "l", "k") + " = (\\x. F)");
+    HolTerm s0 = atm(ctx, "SUC n <= 0");
+    Thm? sf = rewrite_rule(thms(ot.le_0_clause, ot.suc_not_0, none, none), hol_assume(s0));
+    Thm? r0 = disch(s0, contr(atm(ctx, ck("h", "l", "0") + " = (\\x. F)"), sf));
+    HolTerm ss = atm(ctx, "SUC n <= SUC i");
+    Thm? ni = eq_mp(spec(n, spec(i, ot.le_suc_suc)), hol_assume(ss));
+    Thm? rs = disch(ss, trans(cs, mp(spec(i, h2), ni)));
+    Thm? b2 = by_num_cases(dt, ctx, lam2, k, i, r0, rs);
+    // so is_list (cons_rep h l), with length SUC n
+    HolTerm pc = atm(ctx, is_list_pred() + " " + cons_rep("h", "l"));
+    Thm? pc_b = beta_norm(pc);
+    if (let c = concl_of(pc_b)) {
+        if (let ex = rhs_of(c)) {
+            Thm? got = choose(n, valid, exists_intro(ex, atm(ctx, "SUC n"), conj(b1, b2)));
+            lt.cons_valid = gen(h, gen(l, eq_mp(sym(pc_b), got)));
+        }
+    }
+    // REP (CONS h l) = cons_rep h l
+    Thm? rc = eq_mp(inst_r(rv, atm(ctx, cons_rep("h", "l")), lt.rep_abs), spec(l, spec(h, lt.cons_valid)));
+    Thm? unf = unfold_norm(lt.cons_def, atm(ctx, "CONS h l"));
+    lt.rep_cons = gen(h, gen(l, trans(ap_term_opt(const_named(ctx, "REP_list"), unf), rc)));
+}
+
+// Distinctness and injectivity of the constructors.
+void list_free(ListTheory lt) {
+    HolContext ctx = lt.ctx;
+    HolTerm h = atm(ctx, "h");
+    HolTerm l = atm(ctx, "l");
+    HolTerm i = atm(ctx, "i");
+    HolTerm zero = atm(ctx, "0");
+    HolTerm? rep = const_named(ctx, "REP_list");
+    // NIL = CONS h l gives (\k x. F) 0 h = cons_rep h l 0 h, that is F = T
+    HolTerm nc = atm(ctx, "NIL = CONS h l");
+    Thm? e = trans(trans(sym(lt.rep_nil), ap_term_opt(rep, hol_assume(nc))), spec(l, spec(h, lt.rep_cons)));
+    Thm? f = rewrite_rule(cons_simps(lt), ap_thm(ap_thm(e, zero), h));
+    lt.nil_not_cons = gen(h, gen(l, not_intro(disch(nc, f))));
+    // CONS h1 l1 = CONS h2 l2 gives h1 = h2 (at 0, h1) and REP l1 = REP l2 (at SUC i)
+    HolTerm h1 = atm(ctx, "h1");
+    HolTerm h2 = atm(ctx, "h2");
+    HolTerm l1 = atm(ctx, "l1");
+    HolTerm l2 = atm(ctx, "l2");
+    HolTerm cc = atm(ctx, "CONS h1 l1 = CONS h2 l2");
+    Thm? ec = trans(trans(sym(spec(l1, spec(h1, lt.rep_cons))), ap_term_opt(rep, hol_assume(cc))), spec(l2, spec(h2, lt.rep_cons)));
+    Thm? hh = rewrite_rule(cons_simps(lt), ap_thm(ap_thm(ec, zero), h1));
+    Thm? at_s = ap_thm(ec, atm(ctx, "SUC i"));
+    if (let c = concl_of(at_s)) {
+        if (let lhs = lhs_of(c)) {
+            if (let rhs = rhs_of(c)) {
+                Thm? red = trans(trans(sym(beta_norm(lhs)), at_s), beta_norm(rhs));
+                Thm? ri = trans(trans(sym(cons_at_suc(lt, "h1", "l1", "i")), red), cons_at_suc(lt, "h2", "l2", "i"));
+                Thm? rr = trans(trans(sym(hol_eta(atm(ctx, "REP_list l1"))), abs_th(i, ri)), hol_eta(atm(ctx, "REP_list l2")));
+                HolTerm lv = hol_mk_var("a", hol_type_of(l1));
+                Thm? ll = trans(trans(sym(inst_r(lv, l1, lt.abs_rep)), ap_term_opt(const_named(ctx, "ABS_list"), rr)), inst_r(lv, l2, lt.abs_rep));
+                HolTerm both = atm(ctx, "(h1 = h2) /\\ (l1 = l2)");
+                Thm? back = mk_comb_th(ap_term_opt(const_named(ctx, "CONS"), conjunct1(hol_assume(both))), conjunct2(hol_assume(both)));
+                lt.cons_inj = gen(h1, gen(l1, gen(h2, gen(l2, deduct_antisym(back, conj(hh, ll))))));
+            }
+        }
+    }
+}
