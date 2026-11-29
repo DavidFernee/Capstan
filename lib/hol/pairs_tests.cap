@@ -1,0 +1,25 @@
+import "pairs.cap";
+
+string show(Thm? th) {
+    if (let t = th) { return hol_thm_string(t); }
+    return "none";
+}
+
+int hyps(Thm? th) {
+    if (let t = th) { return hol_hyp_count(t); }
+    return -1;
+}
+
+test "pairs: the representation and the type" {
+    PairTheory p = pair_theory();
+    assert(hyps(p.witness) == 0);
+    assert(show(p.abs_rep) == " |- ((ABS_prod (REP_prod a)) = a)");
+}
+
+test "pairs: equality, FST and SND" {
+    PairTheory p = pair_theory();
+    assert(show(p.pair_eq) == " |- (! (\\x. (! (\\y. (! (\\a. (! (\\b. ((((, x) y) = ((, a) b)) = ((/\\ (x = a)) (y = b)))))))))))");
+    assert(show(p.fst) == " |- ((FST ((, x) y)) = x)");
+    assert(show(p.snd) == " |- ((SND ((, x) y)) = y)");
+    assert(hyps(p.pair_eq) == 0 && hyps(p.fst) == 0 && hyps(p.snd) == 0);
+}
