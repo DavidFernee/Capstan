@@ -1020,7 +1020,7 @@ else bad "HOL kernel" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
 if out="$("$ROOT/bin/capstan" test "$ROOT/lib/hol/bool_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
   ok "basic logic (lib/hol/bool.cap) $(tail -1 <<<"$out"): derived rules, and a first theorem proved from scratch"
 else bad "HOL basic logic" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
-for lib in rewrite:"rewriting (matching, instantiation, depth rewriting, beta)" classical:"classical logic (excluded middle derived from the choice axiom)" taut:"tautology checker" parse:"term parser with type inference" quant:"existential reasoning" nums:"natural numbers from the axiom of infinity: the Peano properties"; do
+for lib in rewrite:"rewriting (matching, instantiation, depth rewriting, beta)" classical:"classical logic (excluded middle derived from the choice axiom)" taut:"tautology checker" parse:"term parser with type inference" quant:"existential reasoning" nums:"natural numbers from the axiom of infinity: the Peano properties" arith:"arithmetic: addition and multiplication by recursion, their laws by induction"; do
   name="${lib%%:*}"; what="${lib#*:}"
   if out="$("$ROOT/bin/capstan" test "$ROOT/lib/hol/${name}_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
     ok "$what: $(tail -1 <<<"$out")"

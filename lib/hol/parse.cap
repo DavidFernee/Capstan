@@ -433,6 +433,13 @@ Pre parse_term(Parser p) {
                 return pre_var("?", pbool());
             }
             PType vt = meta(p.u);
+            // An unannotated binder takes the variable's declared type, if any.
+            for (int k = p.ctx.var_names.len() - 1; k >= 0; k -= 1) {
+                if (p.ctx.var_names[k] == v) {
+                    vt = from_hol_rigid(p.ctx.var_types[k]);
+                    k = -1;
+                }
+            }
             if (accept(p.toks, ":")) { vt = parse_type(p); }
             names.push(v);
             types.push(vt);

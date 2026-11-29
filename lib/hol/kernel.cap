@@ -973,8 +973,18 @@ string k_tm_string_in(HolTerm t, List<string> binders) {
         return "?";
     }
     if (let body = t.left) {
-        binders.push(t.name);
-        string s = "(\\" + t.name + ". " + k_tm_string_in(body, binders) + ")";
+        // Display only: prime a binder name that shadows an enclosing one.
+        string shown = t.name;
+        bool clash = true;
+        while (clash) {
+            clash = false;
+            for (int i = 0; i < binders.len(); i += 1) {
+                if (binders[i] == shown) { clash = true; }
+            }
+            if (clash) { shown = shown + "'"; }
+        }
+        binders.push(shown);
+        string s = "(\\" + shown + ". " + k_tm_string_in(body, binders) + ")";
         binders.pop();
         return s;
     }

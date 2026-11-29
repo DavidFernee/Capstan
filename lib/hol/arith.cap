@@ -1,0 +1,267 @@
+// Arithmetic on the natural numbers for the Capstan HOL kernel: addition and
+// multiplication defined by primitive recursion, and their laws proved by induction.
+//
+// Untrusted, like the other libraries. Two tools carry most of the work:
+// - new_spec: from |- ?c. P c, define c = @c. P c and give |- P c (HOL Light's
+//   new_specification, derived rather than primitive);
+// - induct_rw: prove !n. body by induction, closing the base case and the step by
+//   rewriting with given equations and the induction hypothesis (INDUCT_TAC THEN
+//   ASM_REWRITE_TAC).
+
+import "nums.cap";
+
+struct ArithTheory {
+    NumTheory nt;
+    HolContext ctx;
+    Thm? add_0;
+    Thm? add_suc;
+    Thm? add_0_right;
+    Thm? add_suc_right;
+    Thm? add_sym;
+    Thm? add_assoc;
+    Thm? add_left_comm;
+    Thm? mult_0;
+    Thm? mult_suc;
+    Thm? mult_0_right;
+    Thm? mult_suc_right;
+    Thm? mult_sym;
+    Thm? left_distrib;
+    Thm? right_distrib;
+    Thm? mult_assoc;
+    Thm? mult_left_comm;
+}
+
+// |- (x = x) = T, for rewriting equations that have become trivial.
+Thm? refl_clause() {
+    HolTerm x = hol_mk_var("x", hol_ty_var("A"));
+    return eqt_intro(hol_refl(x));
+}
+
+// From |- ?c. P c, define name = @c. P c and give |- P name.
+Thm? new_spec(HolContext ctx, string name, Thm? ex) {
+    if (let e = concl_of(ex)) {
+        if (let lam = hol_rand(e)) {
+            if (let sel = mk_comb(hol_mk_select_const(fun_dom(hol_type_of(lam))), lam)) {
+                Thm? def = hol_new_definition(name, sel);
+                ctx_add_const(ctx, name, defined(def));
+                return name_select(def, select_rule_ex(ex));
+            }
+        }
+    }
+    return none;
+}
+
+// Strip the outer universal quantifiers of a goal, giving fresh variables and the body.
+struct Goal {
+    List<HolTerm> vars;
+    HolTerm body;
+}
+
+Goal strip_forall(HolTerm t) {
+    List<HolTerm> vars = new List<HolTerm>();
+    HolTerm cur = t;
+    bool more = true;
+    while (more) {
+        more = false;
+        if (let f = hol_rator(cur)) {
+            if (let lam = hol_rand(cur)) {
+                if (hol_is_abs(lam)) {
+                    if (let fc = forall_const(fun_dom(hol_type_of(lam)))) {
+                        if (hol_tm_eq(f, fc)) {
+                            if (let o = hol_dest_abs(lam)) {
+                                vars.push(o.var);
+                                cur = o.body;
+                                more = true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return new Goal{vars: vars, body: cur};
+}
+
+// Generalise a theorem over variables, innermost last.
+Thm? gen_all(List<HolTerm> vars, Thm? th) {
+    Thm? cur = th;
+    for (int i = vars.len() - 1; i >= 0; i -= 1) { cur = gen(vars[i], cur); }
+    return cur;
+}
+
+// Equations applied only when they make a term smaller (commutativity and the like);
+// set by the theory as it proves them.
+struct Ordered {
+    List<Thm> eqns;
+}
+
+Ordered no_ordered() { return new Ordered{eqns: new List<Thm>()}; }
+
+// Prove t by rewriting it to T with the equations (and reflexivity).
+Thm? rw_prove_ord(List<Thm> eqns, Ordered ord, HolTerm t) {
+    List<Thm> all = new List<Thm>();
+    for (int i = 0; i < eqns.len(); i += 1) { all.push(eqns[i]); }
+    if (let r = refl_clause()) { all.push(r); }
+    Thm? th = rewrite_ordered(all, ord.eqns, t);
+    if (let c = concl_of(th)) {
+        if (let r = rhs_of(c)) {
+            if (let tt = truth_tm()) {
+                if (hol_tm_eq(r, tt)) { return eqt_elim(th); }
+            }
+        }
+    }
+    return none;
+}
+
+Thm? rw_prove(List<Thm> eqns, HolTerm t) { return rw_prove_ord(eqns, no_ordered(), t); }
+
+// A theorem alpha-equivalent to goal, restated exactly as goal (its binder names).
+Thm? as_goal(HolTerm goal, Thm? th) { return eq_mp(hol_refl(goal), th); }
+
+// Prove a goal !x1 .. xk. body by rewriting alone.
+Thm? rw_goal_ord(List<Thm> eqns, Ordered ord, HolTerm goal) {
+    Goal g = strip_forall(goal);
+    return as_goal(goal, gen_all(g.vars, rw_prove_ord(eqns, ord, g.body)));
+}
+
+Thm? rw_goal(List<Thm> eqns, HolTerm goal) { return rw_goal_ord(eqns, no_ordered(), goal); }
+
+// Prove !n. body (n the first quantified variable of goal, of type num) by induction,
+// closing base and step by rewriting with eqns and the induction hypothesis.
+Thm? induct_rw(NumTheory nt, List<Thm> eqns, HolTerm goal) { return induct_rw_ord(nt, eqns, no_ordered(), goal); }
+
+Thm? induct_rw_ord(NumTheory nt, List<Thm> eqns, Ordered ord, HolTerm goal) {
+    if (let lam = hol_rand(goal)) {
+        if (let o = hol_dest_abs(lam)) {
+            HolTerm n = o.var;
+            HolTerm body = o.body;
+            // P = \n. body; induction at P, beta-reduced
+            Thm? ind = rewrite_rule(new List<Thm>(), spec(lam, nt.induction));
+            // base: body[0]
+            Thm? base = none;
+            if (let zero = const_named(nt.ctx, "0")) {
+                if (let b0 = open_with(lam, zero)) { base = rw_goal_ord(eqns, ord, b0); }
+            }
+            // step: body[n] |- body[SUC n]
+            Thm? step = none;
+            if (let suc = const_named(nt.ctx, "SUC")) {
+                if (let sn = mk_comb(suc, n)) {
+                    if (let bs = open_with(lam, sn)) {
+                        List<Thm> with_ih = new List<Thm>();
+                        for (int i = 0; i < eqns.len(); i += 1) { with_ih.push(eqns[i]); }
+                        if (let ih = hol_assume(body)) { with_ih.push(ih); }
+                        step = gen(n, disch(body, rw_goal_ord(with_ih, ord, bs)));
+                    }
+                }
+            }
+            return as_goal(goal, mp(ind, conj(base, step)));
+        }
+    }
+    return none;
+}
+
+HolTerm atm(HolContext ctx, string s) { return ptm(ctx, s); }
+
+Thm? spec_all_opt(Thm? th) { return spec_all(th); }
+
+List<Thm> thms(Thm? a, Thm? b, Thm? c, Thm? d) {
+    List<Thm> out = new List<Thm>();
+    if (let x = a) { out.push(x); }
+    if (let y = b) { out.push(y); }
+    if (let z = c) { out.push(z); }
+    if (let w = d) { out.push(w); }
+    return out;
+}
+
+void add_all(List<Thm> to, List<Thm> from) {
+    for (int i = 0; i < from.len(); i += 1) { to.push(from[i]); }
+}
+
+// The recursion theorem at type A := ty, specialised to e and f and beta-reduced.
+Thm? recursion_at(NumTheory nt, HolType ty, HolTerm e, HolTerm f) {
+    List<string> names = new List<string>();
+    names.push("A");
+    List<HolType> tys = new List<HolType>();
+    tys.push(ty);
+    if (let rec = nt.recursion) {
+        Thm? r = hol_inst_type(names, tys, rec);
+        return rewrite_rule(new List<Thm>(), spec(f, spec(e, r)));
+    }
+    return none;
+}
+
+// From |- c 0 = (\n. a) /\ !m. c (SUC m) = (\n. b), the pointwise clauses
+// |- !n. c 0 n = a  and  |- !m n. c (SUC m) n = b.
+Thm? pointwise0(Thm? th, HolTerm n) { return gen(n, beta_rhs(ap_thm(conjunct1(th), n))); }
+
+Thm? pointwise_suc(Thm? th, HolTerm m, HolTerm n) { return gen(m, gen(n, beta_rhs(ap_thm(spec(m, conjunct2(th)), n)))); }
+
+ArithTheory arith_theory() {
+    NumTheory nt = num_theory();
+    HolContext ctx = ctx_with_vars(nt.ctx);
+    ctx_vars(ctx, "m n p", "num");
+    ctx_vars(ctx, "g", "num->num");
+    ArithTheory at = new ArithTheory{nt: nt, ctx: ctx, add_0: none, add_suc: none, add_0_right: none, add_suc_right: none, add_sym: none, add_assoc: none, add_left_comm: none, mult_0: none, mult_suc: none, mult_0_right: none, mult_suc_right: none, mult_sym: none, left_distrib: none, right_distrib: none, mult_assoc: none, mult_left_comm: none};
+    HolTerm m = atm(ctx, "m");
+    HolTerm n = atm(ctx, "n");
+    HolType nn = hol_type_of(atm(ctx, "g"));
+    // Addition: (0 + n = n) and (SUC m + n = SUC (m + n)), by recursion on m.
+    Thm? add_ex = recursion_at(nt, nn, atm(ctx, "\\n. n"), atm(ctx, "\\g m n. SUC (g n)"));
+    Thm? add_spec = new_spec(ctx, "+", add_ex);
+    at.add_0 = pointwise0(add_spec, n);
+    at.add_suc = pointwise_suc(add_spec, m, n);
+    List<Thm> add_eqns = thms(at.add_0, at.add_suc, none, none);
+    at.add_0_right = induct_rw(nt, add_eqns, atm(ctx, "!m. m + 0 = m"));
+    at.add_suc_right = induct_rw(nt, add_eqns, atm(ctx, "!m n. m + SUC n = SUC (m + n)"));
+    List<Thm> add_more = thms(at.add_0, at.add_suc, at.add_0_right, at.add_suc_right);
+    at.add_sym = induct_rw(nt, add_more, atm(ctx, "!m n. m + n = n + m"));
+    at.add_assoc = induct_rw(nt, add_more, atm(ctx, "!m n p. m + (n + p) = (m + n) + p"));
+    // m + (n + p) = n + (m + p), from associativity and commutativity
+    at.add_left_comm = add_left_comm(at);
+    // Sums in a normal form: associate to the right, commute in order.
+    Ordered ac = no_ordered();
+    if (let ra = sym(spec_all(at.add_assoc))) { add_all(ac.eqns, thms(at.add_sym, at.add_left_comm, none, none)); }
+    List<Thm> assoc_r = thms(sym(spec_all(at.add_assoc)), none, none, none);
+    // Multiplication: (0 * n = 0) and (SUC m * n = m * n + n).
+    Thm? mult_ex = recursion_at(nt, nn, atm(ctx, "\\n. 0"), atm(ctx, "\\g m n. g n + n"));
+    Thm? mult_spec = new_spec(ctx, "*", mult_ex);
+    at.mult_0 = pointwise0(mult_spec, n);
+    at.mult_suc = pointwise_suc(mult_spec, m, n);
+    List<Thm> mul_eqns = thms(at.mult_0, at.mult_suc, at.add_0_right, none);
+    at.mult_0_right = induct_rw(nt, mul_eqns, atm(ctx, "!m. m * 0 = 0"));
+    // m * SUC n = m * n + m: the step needs associativity and a commuted form of SUC.
+    List<Thm> mul_suc_eqns = thms(at.mult_0, at.mult_suc, at.add_0_right, at.add_suc_right);
+    add_all(mul_suc_eqns, thms(at.add_suc, at.add_0, none, none));
+    if (let a = sym(spec_all(at.add_assoc))) { mul_suc_eqns.push(a); }
+    at.mult_suc_right = induct_rw_ord(nt, mul_suc_eqns, ac, atm(ctx, "!m n. m * SUC n = m * n + m"));
+    // The laws of multiplication, each by induction with sums kept in normal form.
+    List<Thm> mul_all = thms(at.mult_0, at.mult_suc, at.mult_0_right, at.mult_suc_right);
+    add_all(mul_all, thms(at.add_0, at.add_suc, at.add_0_right, at.add_suc_right));
+    add_all(mul_all, assoc_r);
+    at.mult_sym = induct_rw_ord(nt, mul_all, ac, atm(ctx, "!m n. m * n = n * m"));
+    at.right_distrib = induct_rw_ord(nt, mul_all, ac, atm(ctx, "!m n p. (m + n) * p = m * p + n * p"));
+    List<Thm> with_rd = thms(at.right_distrib, none, none, none);
+    add_all(with_rd, mul_all);
+    at.left_distrib = rw_goal_ord(thms(at.mult_sym, none, none, none), no_ordered(), atm(ctx, "!m n p. m * (n + p) = m * n + m * p"));
+    if (let _x = at.left_distrib) {} else {
+        // m * (n + p) = (n + p) * m = n * m + p * m = m * n + m * p
+        at.left_distrib = induct_rw_ord(nt, mul_all, ac, atm(ctx, "!m n p. m * (n + p) = m * n + m * p"));
+    }
+    List<Thm> with_d = thms(at.right_distrib, at.left_distrib, none, none);
+    add_all(with_d, mul_all);
+    at.mult_assoc = induct_rw_ord(nt, with_d, ac, atm(ctx, "!m n p. m * (n * p) = (m * n) * p"));
+    return at;
+}
+
+// |- !m n p. m + (n + p) = n + (m + p)
+Thm? add_left_comm(ArithTheory at) {
+    HolContext ctx = at.ctx;
+    HolTerm m = atm(ctx, "m");
+    HolTerm n = atm(ctx, "n");
+    HolTerm p = atm(ctx, "p");
+    // m + (n + p) = (m + n) + p = (n + m) + p = n + (m + p)
+    Thm? a1 = spec(p, spec(n, spec(m, at.add_assoc)));
+    Thm? c = ap_thm(ap_term_opt(const_named(ctx, "+"), spec(n, spec(m, at.add_sym))), p);
+    Thm? a2 = sym(spec(p, spec(m, spec(n, at.add_assoc))));
+    return gen(m, gen(n, gen(p, trans(a1, trans(c, a2)))));
+}
