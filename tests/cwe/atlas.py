@@ -654,6 +654,187 @@ add(367, "Time-of-check time-of-use (grant used after the checked data changed)"
     "CWE-367", "Each protected call evaluates the policy again on the grant's arguments.")
 
 
+# ---------------------------------------------------------------------------------------------
+# Full-catalogue review against CWE 5.0 (tests/cwe/catalogue.py). Entries below were added when
+# every CWE 5.0 weakness was assessed; the rest of that assessment lives in tests/cwe/catalogue.csv.
+# For "absent" entries an `expect` string, where given, must appear in the compiler's diagnostic,
+# so the attempt fails for the stated reason rather than for an unrelated typo.
+
+def _vp(payload):
+    return ('int main() { if (let p = validate_path(taint("%s"))) { println("accepted"); } '
+            'else { println("rejected"); } return 0; }' % payload)
+
+
+# Path-traversal and path-equivalence payloads, written as the CWE entry names them. Each must be
+# refused by validate_path(), the only route from untrusted text to a file path.
+for _cwe, _name, _payload in [
+    (24, "Path traversal: '../filedir'", "../filedir"),
+    (25, "Path traversal: '/../filedir'", "/../filedir"),
+    (26, "Path traversal: '/dir/../filename'", "/dir/../filename"),
+    (27, "Path traversal: 'dir/../../filename'", "dir/../../filename"),
+    (28, "Path traversal: '..\\\\filedir'", "..\\\\filedir"),
+    (29, "Path traversal: '\\\\..\\\\filename'", "\\\\..\\\\filename"),
+    (30, "Path traversal: '\\\\dir\\\\..\\\\filename'", "\\\\dir\\\\..\\\\filename"),
+    (31, "Path traversal: 'dir\\\\..\\\\..\\\\filename'", "dir\\\\..\\\\..\\\\filename"),
+    (34, "Path traversal: '....//'", "....//"),
+    (35, "Path traversal: '.../...//'", ".../...//"),
+    (37, "Path traversal: '/absolute/pathname/here'", "/absolute/pathname/here"),
+    (38, "Path traversal: '\\\\absolute\\\\pathname\\\\here'", "\\\\absolute\\\\pathname\\\\here"),
+    (39, "Path traversal: 'C:dirname'", "C:dirname"),
+    (40, "Path traversal: '\\\\\\\\UNC\\\\share\\\\name'", "\\\\\\\\UNC\\\\share\\\\name"),
+    (46, "Path equivalence: 'filename ' (trailing space)", "filename "),
+    (47, "Path equivalence: ' filename' (leading space)", " filename"),
+    (48, "Path equivalence: 'file name' (internal whitespace)", "file name"),
+    (49, "Path equivalence: 'filename/' (trailing slash)", "filename/"),
+    (50, "Path equivalence: '//multiple/leading/slash'", "//multiple/leading/slash"),
+    (51, "Path equivalence: '/multiple//internal/slash'", "/multiple//internal/slash"),
+    (52, "Path equivalence: 'multiple/trailing/slash//'", "multiple/trailing/slash//"),
+    (53, "Path equivalence: multiple internal backslash", "multiple\\\\\\\\internal\\\\backslash"),
+    (54, "Path equivalence: 'filedir\\\\' (trailing backslash)", "filedir\\\\"),
+    (55, "Path equivalence: '/./' (single dot directory)", "dir/./file"),
+    (56, "Path equivalence: 'filedir*' (wildcard)", "filedir*"),
+    (57, "Path equivalence: 'fakedir/../realdir/filename'", "fakedir/../realdir/filename"),
+    (58, "Path equivalence: Windows 8.3 filename", "PROGRA~1"),
+    (69, "Windows ::DATA alternate data stream", "file.txt::$DATA"),
+]:
+    add(_cwe, _name, "neutral", _vp(_payload), "rejected")
+
+add(72, "Apple HFS+ alternate data stream path ('..namedfork')", "gap", _vp("file/..namedfork/rsrc"),
+    note="validate_path() accepts '..namedfork' as an ordinary name, but macOS resolves 'file/..namedfork/rsrc' "
+         "to the resource fork of 'file', bypassing checks made on the file name. Reject the '..namedfork' "
+         "component (and Windows reserved names, CWE-67) in validate_path() and the v0.6 Path type.")
+add(1389, "Incorrect parsing of numbers with different radices (leading zero)", "gap",
+    'int main() { if (let n = validate_int(taint("010"))) { println(int_to_str(n)); } return 0; }',
+    note="validate_int() accepts leading zeros ('010' is 10, '-0' is 0). Capstan itself reads decimal, but a "
+         "component that parses '010' as octal (8) sees a different value, so a checked number can change "
+         "meaning downstream. Accept only the canonical decimal form (no leading zeros, no '-0').")
+add(158, "Improper neutralisation of a NUL byte in a path", "neutral",
+    'int main() { Tainted p = taint("secret.txt") + taint_char(0) + taint(".png"); '
+    'if (let v = validate_path(p)) { println("accepted"); } else { println("rejected"); } return 0; }', "rejected")
+
+# Credentials in comments: string literals in known credential formats are rejected (CWE-798), but
+# comments are not scanned.
+add(615, "Inclusion of sensitive information in source code comments (cloud access key)", "gap",
+    "// deploy with key AKIAIOSFODNN7EXAMPLE\nint main() { return 0; }",
+    note="The same key is rejected as a string literal (CWE-798). Run the credential-format scanner over "
+         "comments too, as the CWE-546 comment check already does for backdoor notes.")
+
+# XSS variants, through escape_html() and the context rules of CWE-79.
+add(82, "XSS in attributes of IMG tags", "reject",
+    'int main() { if (let t = read_line(1000)) { Html p = "<img src=" + escape_html(t) + ">"; '
+    'bool ok = write_html_file("o.html", p); } return 0; }', "CWE-79")
+add(83, "XSS in an unquoted attribute", "reject",
+    'int main() { Html p = "<div title=" + escape_html(taint("x onmouseover=alert(1)")) + ">"; '
+    'bool ok = write_html_file("o.html", p); return 0; }', "CWE-79")
+add(84, "XSS through an encoded URI scheme", "reject",
+    'int main() { Html p = "<a href=\\"" + escape_html(taint("jav&#x09;ascript:alert(1)")) + "\\">x</a>"; '
+    'bool ok = write_html_file("o.html", p); return 0; }', "CWE-79")
+add(85, "Doubled character XSS manipulation", "neutral",
+    'int main() { Html p = "<p>" + escape_html(taint("<<script>script>alert(1)<</script>/script>")) + "</p>"; '
+    'println(escape_log(p)); return 0; }', "&lt;&lt;script&gt;script&gt;")
+add(81, "XSS in an error message web page", "neutral",
+    'int main() { Html p = "<p>Not found: " + escape_html(taint("<script>alert(1)</script>")) + "</p>"; '
+    'println(escape_log(p)); return 0; }', "Not found: &lt;script&gt;")
+add(838, "Encoding for the wrong output context (HTML-escaped text into CSV)", "reject",
+    'int main() { bool ok = write_csv_file("o.csv", escape_html(taint("=1+1"))); return 0; }', "CWE-116")
+
+# Delimiter and special-element variants of injection (CWE-138 to CWE-165), each at the sink where it matters.
+add(141, "Improper neutralisation of argument delimiters", "reject",
+    'int main() { run("grep", taint("-e x")); return 0; }', "CWE-88")
+add(146, "Improper neutralisation of command delimiters", "neutral",
+    'int main() { run("ls", "--", taint("; rm -rf /")); return 0; }', "argv[2]=; rm -rf /",
+    note="The delimiter reaches the program as one argument; no shell interprets it.")
+add(149, "Improper neutralisation of quoting syntax (SQL)", "reject",
+    'int main() { sql_query("SELECT * FROM users WHERE name = \'" + taint("x\' OR \'1\'=\'1") + "\'"); return 0; }', "CWE-89")
+add(151, "Improper neutralisation of comment delimiters (SQL)", "neutral",
+    'int main() { sql_query("SELECT * FROM users WHERE name = ?", taint("admin\' -- ")); return 0; }', "$1=admin' --",
+    note="The comment delimiter is bound as a parameter value, so it is data.")
+add(144, "Improper neutralisation of line delimiters (log forging)", "neutral",
+    'int main() { println(escape_log(taint("ok") + taint_char(10) + taint("INFO admin logged in"))); return 0; }',
+    "ok\\x0aINFO admin logged in")
+add(150, "Improper neutralisation of escape and control sequences (terminal)", "reject",
+    'int main() { println(taint_char(27) + taint("[2Jowned")); return 0; }', "CWE-117")
+add(943, "Improper neutralisation in data query logic", "reject",
+    'int main() { if (let t = read_line(1000)) { sql_query("SELECT * FROM t WHERE k = " + t); } return 0; }', "CWE-89")
+add(564, "Hibernate/HQL query built from external input", "reject",
+    'int main() { Tainted id = taint("1 OR 1=1"); sql_query("FROM Account WHERE id = " + id); return 0; }', "CWE-89")
+
+# Inherited mechanisms, checked directly.
+add(193, "Off-by-one error", "runtime",
+    "int main() { List<int> xs = new List<int>(); xs.push(1); int s = 0; "
+    "for (int i = 0; i <= xs.len(); i += 1) { s += xs[i]; } return s; }", "CWE-125",
+    note="The logic error remains; its effect is a safe stop, not an out-of-bounds read.")
+add(839, "Numeric range comparison without minimum check", "runtime",
+    "int main() { List<int> xs = new List<int>(); xs.push(1); int i = 0 - 1; if (i < xs.len()) { return xs[i]; } return 0; }",
+    "CWE-125")
+add(680, "Integer overflow to buffer overflow", "runtime",
+    "int main() { int n = 0x4000000000000000; int bytes = n * 4; return bytes; }", "CWE-190")
+add(690, "Unchecked return value to NULL pointer dereference", "absent", NULLLIT, "unknown variable 'null'")
+add(456, "Missing initialisation of a variable", "reject", UNINIT, "CWE-457")
+add(454, "External initialisation of trusted variables", "reject",
+    "int main() { if (let t = read_line(100)) { string role = t; } return 0; }", "CWE-20")
+add(258, "Password read from a configuration file", "reject",
+    'int main() { if (let cfg = read_file("app.conf", 4096)) { Secret pw = cfg; } return 0; }', "expected Secret, found Tainted",
+    note="A Secret only comes from secret_env(); file contents are Tainted.")
+add(1024, "Comparison of incompatible types", "reject",
+    'int main() { if (1 == "1") { return 1; } return 0; }', "cannot compare int with string")
+add(336, "Same seed in a PRNG", "absent", "int main() { srand(42); return 0; }", "unknown function 'srand'")
+add(337, "Predictable seed in a PRNG", "absent", "int main() { srand(time(0)); return 0; }", "unknown function 'srand'")
+add(1204, "Generation of weak initialisation vector", "absent", ENCRYPT)
+
+# Constructs that Capstan excludes by design, written as a C, C++, Java or PHP programmer would.
+add(1055, "Multiple inheritance from concrete classes", "absent",
+    "struct A { int x; }\nstruct B extends A { int y; }", "found 'extends'")
+add(1074, "Class with excessively deep inheritance", "absent",
+    "struct A { int x; }\nstruct B extends A { int y; }", "found 'extends'")
+add(580, "clone() method without super.clone()", "absent",
+    "struct A { int x; }\nint main() { A a = new A{x: 1}; A b = a.clone(); return 0; }", "has no method 'clone'")
+add(486, "Comparison of classes by name", "absent",
+    'struct U { int x; }\nint main() { U u = new U{x: 1}; if (u.getClass().getName() == "Admin") { return 1; } return 0; }',
+    "has no method 'getClass'")
+add(581, "Only one of equals() and hashCode() defined", "absent",
+    "struct T { int x; }\nint main() { T a = new T{x: 1}; T b = new T{x: 1}; if (a.equals(b)) { return 1; } return 0; }",
+    "has no method 'equals'")
+add(1235, "Autoboxing and unboxing", "absent", "int main() { Integer boxed = 5; return 0; }", "unknown type 'Integer'")
+add(584, "Return inside finally block", "absent", "int main() { try { return 1; } finally { return 0; } }")
+add(585, "Empty synchronized block", "absent", "int main() { synchronized (this) { } return 0; }")
+add(1075, "Unconditional control flow transfer outside of switch block (goto)", "absent", GOTO)
+add(1063, "Creation of class instance within a static code block", "absent",
+    "int counter = 0;\nstatic { counter = 1; }\nint main() { return counter; }")
+add(1082, "Class instance self destruction", "absent",
+    "struct S { int x; }\nint main() { S s = new S{x: 1}; delete s; return 0; }")
+add(1079, "Parent class without virtual destructor", "absent", "struct A { int x; ~A() { } }")
+add(492, "Use of inner class containing sensitive data", "absent",
+    "struct Outer { int x; struct Inner { string secret; } }")
+add(1042, "Static member data element outside of a singleton class", "absent",
+    "struct Counter { static int count; }")
+add(562, "Return of stack variable address", "absent", "int* f() { int local = 1; return &local; }")
+add(1056, "Invokable control element with variadic parameters", "absent", "int sum(int... xs) { return 0; }")
+add(463, "Deletion of data structure sentinel", "absent",
+    'int main() { string s = "abc"; s[3] = 0; return 0; }', "strings are indexed with .at(i)")
+add(822, "Untrusted pointer dereference", "absent", PTR)
+add(823, "Use of out-of-range pointer offset", "absent", PTR_ARITH)
+add(395, "Catching NullPointerException to detect null dereference", "absent", EXCEPT)
+add(460, "Improper cleanup on thrown exception", "absent", EXCEPT)
+add(764, "Multiple locks of a critical resource", "absent",
+    "int main() { int m = 0; lock(m); lock(m); return 0; }", "unknown function 'lock'")
+add(832, "Unlock of a resource that is not locked", "absent",
+    "int main() { int m = 0; unlock(m); return 0; }", "unknown function 'unlock'")
+add(572, "Call to thread run() instead of start()", "absent", THREAD)
+add(479, "Signal handler use of a non-reentrant function", "absent", SIGNAL)
+add(913, "Improper control of dynamically-managed code resources", "absent", EVAL)
+add(914, "Improper control of dynamically-identified variables", "absent", REFLECT)
+add(499, "Serializable class containing sensitive data", "absent", DESER)
+add(243, "Creation of chroot jail without changing working directory", "absent",
+    'int main() { chroot("/jail"); return 0; }', "unknown function 'chroot'")
+add(560, "Use of umask() with chmod-style argument", "absent",
+    "int main() { int u = umask(18); return u; }", "unknown function 'umask'")
+add(558, "Use of getlogin() in a multithreaded application", "absent",
+    "int main() { string l = getlogin(); println(l); return 0; }", "unknown function 'getlogin'")
+add(621, "Variable extraction error (PHP extract())", "absent",
+    "int main() { if (let t = read_line(100)) { extract(t); } return 0; }", "unknown function 'extract'")
+
+
 STRICT_NOTE = "--strict"
 
 
@@ -676,7 +857,11 @@ def check(e, d):
     out = comp.stdout.decode(errors="replace")
     v = e["verdict"]
     if v == "absent":
-        return None if comp.returncode == 1 else f"construct unexpectedly compiles (exit {comp.returncode})"
+        if comp.returncode != 1:
+            return f"construct unexpectedly compiles (exit {comp.returncode})"
+        if e["expect"] and e["expect"] not in out:
+            return f"rejected, but not because {e['expect']!r} is missing: {out.strip()[:200]}"
+        return None
     if v == "reject":
         if comp.returncode != 1:
             return f"expected rejection containing {e['expect']!r}, but it compiled"
@@ -737,9 +922,10 @@ def write_doc(results):
         "innocuous names, using the wrong escaper). Every verdict is an executable test in",
         "`tests/cwe/atlas.py`, re-checked by the test suite against the current compiler.",
         "",
-        "The rest of the CWE list (hardware design, organisational and process weaknesses, and",
-        "categories and views) is outside scope: it describes things program code cannot express.",
-        "Attempts are written from the CWE descriptions; this atlas is not an official MITRE mapping.",
+        "Every other weakness in CWE 5.0 (hardware design, process, design and policy weaknesses, and",
+        "variants not yet written as attempts) is assessed in the [CWE catalogue](CWE-CATALOGUE.md), which",
+        "the test suite checks covers all 956. Attempts are written from the CWE descriptions; this atlas",
+        "is not an official MITRE mapping.",
         "",
         f"**{len(ids)} weaknesses, {len(E)} attempts.** Counting each weakness once, by its weakest attempt:",
         "",
