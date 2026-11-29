@@ -150,7 +150,7 @@ def native_outcome(capstanc, rt, src, d):
                        capture_output=True, text=True)
     if p.returncode != 0:
         return None, p.stdout + p.stderr
-    os.chmod(exe, 0o755)
+    os.chmod(exe, 0o700)
     q = subprocess.run([exe], capture_output=True, timeout=60, stdin=subprocess.DEVNULL)
     outcome = "exit %d" % q.returncode
     m = re.search(r"runtime check failed: .*\[(CWE-\d+) prevented\]", q.stderr.decode(errors="replace"))
