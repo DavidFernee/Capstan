@@ -1,0 +1,408 @@
+// Capstan native runtime: the part written in Capstan.
+//
+// The native backend (compiler/native.cap) links this file into every program
+// it compiles. Everything here is ordinary checked Capstan: arithmetic, indexes
+// and slices are checked exactly as in any other program. Each function mirrors
+// the C runtime function named beside it (runtime/capstan_rt.h), byte for byte,
+// so a program behaves the same whichever backend compiled it.
+//
+// A function marked INTRINSIC is a declaration only: the native backend replaces
+// its body with a short machine-code routine, emitted by compiler/native.cap,
+// that performs one system call or memory copy. The bodies below exist so that
+// the checker can type-check callers; they are never executed. The backend
+// replaces only functions with these exact names declared in this file.
+
+// ---- intrinsics -------------------------------------------------------------
+
+// INTRINSIC: write s to standard error (fd 2). Standard output is flushed later, at
+// exit, as in the C runtime.
+void rt_sys_write_err(string s) { if (s.len() < 0) { return; } }
+
+// INTRINSIC: flush standard output, then end the process with this status.
+void rt_sys_exit(int code) { if (code < 0) { return; } }
+
+// INTRINSIC: number of command-line words, including the program name.
+int rt_argc() { return 0; }
+
+// INTRINSIC: length of argument i, counting at most limit + 1 bytes.
+int rt_argv_len(int i, int limit) { return i + limit; }
+
+// INTRINSIC: the first n bytes of argument i (n from rt_argv_len).
+string rt_argv_copy(int i, int n) { if (i < n) { return ""; } return ""; }
+
+// INTRINSIC: number of environment entries.
+int rt_envc() { return 0; }
+
+// INTRINSIC: length of environment entry i, counting at most limit + 1 bytes.
+int rt_env_len(int i, int limit) { return i + limit; }
+
+// INTRINSIC: the first n bytes of environment entry i.
+string rt_env_copy(int i, int n) { if (i < n) { return ""; } return ""; }
+
+// INTRINSIC: physical memory in bytes (sysinfo), or 0 if unknown.
+int rt_phys_bytes() { return 0; }
+
+// INTRINSIC: open path read-only, non-blocking, close-on-exec; -1 on failure.
+int rt_open_ro(string path) { return path.len() - path.len() - 1; }
+
+// INTRINSIC: size of the open regular file fd, or -1 if fd is not one.
+int rt_fstat_reg(int fd) { return fd; }
+
+// INTRINSIC: read up to n bytes (retrying EINTR); "" at end of file; none on error.
+string? rt_read_chunk(int fd, int n) { if (fd < 0 || n < 0) { return none; } return ""; }
+
+// INTRINSIC: close fd.
+void rt_close(int fd) { if (fd < 0) { return; } }
+
+// INTRINSIC: name of source file i, as recorded by the compiler ("?" if unknown).
+string rt_file_name(int i) { if (i < 0) { return "?"; } return "?"; }
+
+// ---- panics -----------------------------------------------------------------
+
+// cap_panic: report a failed run-time check and stop with status 101.
+void rt_panic(string what, string cwe, int loc) {
+    string line = int_to_str(loc % 1000000);
+    rt_sys_write_err(rt_file_name(loc / 1000000) + ":" + line + ": runtime check failed: " + what + " [" + cwe + " prevented]\n");
+    rt_sys_exit(101);
+}
+
+// cap_gc_oom.
+void rt_oom() {
+    rt_sys_write_err("capstan: out of memory\n");
+    rt_sys_exit(102);
+}
+
+// ---- start-up -----------------------------------------------------------------
+
+// getenv: the value of the first entry NAME=value, or none.
+string? rt_env(string name) {
+    int n = rt_envc();
+    for (int i = 0; i < n; i += 1) {
+        int len = rt_env_len(i, 1048576);
+        if (len > name.len() && len <= 1048576) {
+            string head = rt_env_copy(i, name.len() + 1);
+            if (head == name + "=") {
+                string entry = rt_env_copy(i, len);
+                return entry.slice(name.len() + 1, len);
+            }
+        }
+    }
+    return none;
+}
+
+// Compare two decimal digit strings without leading zeros: -1, 0 or 1.
+int rt_cmp_decimal(string a, string b) {
+    if (a.len() != b.len()) {
+        if (a.len() < b.len()) { return -1; }
+        return 1;
+    }
+    for (int i = 0; i < a.len(); i += 1) {
+        if (a.at(i) != b.at(i)) {
+            if (a.at(i) < b.at(i)) { return -1; }
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// cap_gc_parse_heap_limit: digits, an optional K, M or G, nothing else.
+int rt_parse_heap_limit(string text) {
+    if (text.len() == 0 || text.at(0) < '0' || text.at(0) > '9') { rt_panic("invalid CAPSTAN_MAX_HEAP value", "CWE-1284", 0); }
+    int i = 0;
+    while (i < text.len() && text.at(i) >= '0' && text.at(i) <= '9') { i += 1; }
+    int start = 0;
+    while (start < i - 1 && text.at(start) == '0') { start += 1; }
+    string digits = text.slice(start, i);
+    // strtoull: ERANGE above 2^64 - 1.
+    if (rt_cmp_decimal(digits, "18446744073709551615") > 0) { rt_panic("invalid CAPSTAN_MAX_HEAP value", "CWE-1284", 0); }
+    int shift = 0;
+    string bound = "18446744073709551615";
+    if (i < text.len()) {
+        int c = text.at(i);
+        if (c == 'K' || c == 'k') {
+            shift = 10;
+            bound = "18014398509481983";
+        } else if (c == 'M' || c == 'm') {
+            shift = 20;
+            bound = "17592186044415";
+        } else if (c == 'G' || c == 'g') {
+            shift = 30;
+            bound = "17179869183";
+        }
+        if (shift > 0) { i += 1; }
+    }
+    if (i != text.len() || rt_cmp_decimal(digits, bound) > 0) { rt_panic("invalid CAPSTAN_MAX_HEAP value", "CWE-1284", 0); }
+    // Never more than 2^48 bytes (CAP_MAX_LEN).
+    int cap = 281474976710656;
+    if (digits.len() > 15) { return cap; }
+    int value = 0;
+    for (int k = 0; k < digits.len(); k += 1) { value = value * 10 + (digits.at(k) - '0'); }
+    int unit = 1;
+    if (shift == 10) { unit = 1024; }
+    if (shift == 20) { unit = 1048576; }
+    if (shift == 30) { unit = 1073741824; }
+    if (value > cap / unit) { return cap; }
+    return value * unit;
+}
+
+// cap_gc_init: validate the collector's settings and choose the heap limit. Called once,
+// before main, on a small start-up heap.
+int rt_heap_limit() {
+    if (let stress = rt_env("CAPSTAN_GC_STRESS")) {
+        // strtol: digits only, no overflow. Collection itself is the next milestone (N2).
+        bool bad = stress.len() == 0 || stress.at(0) < '0' || stress.at(0) > '9';
+        for (int i = 0; i < stress.len(); i += 1) {
+            if (stress.at(i) < '0' || stress.at(i) > '9') { bad = true; }
+        }
+        if (!bad) {
+            int start = 0;
+            while (start < stress.len() - 1 && stress.at(start) == '0') { start += 1; }
+            if (rt_cmp_decimal(stress.slice(start, stress.len()), "9223372036854775807") > 0) { bad = true; }
+        }
+        if (bad) { rt_panic("invalid CAPSTAN_GC_STRESS value", "CWE-20", 0); }
+    }
+    int cap = 281474976710656;
+    int limit = 17179869184;
+    if (let mh = rt_env("CAPSTAN_MAX_HEAP")) {
+        limit = rt_parse_heap_limit(mh);
+    } else {
+        int bytes = rt_phys_bytes();
+        if (bytes > 0) {
+            limit = (bytes / 4) * 3 + ((bytes % 4) * 3) / 4;
+            if (limit == 0) { limit = cap; }
+        }
+    }
+    if (limit == 0 || limit > cap) { limit = cap; }
+    return limit;
+}
+
+// cap_gc_alloc past the limit.
+void rt_heap_exhausted() {
+    rt_panic("memory limit exceeded (raise it with CAPSTAN_MAX_HEAP)", "CWE-400", 0);
+}
+
+// ---- validators: the only ways out of Tainted (CWE-20) -----------------------
+
+// cap_validate_ident.
+string? rt_validate_ident(string t) {
+    if (t.len() == 0 || t.len() > 255) { return none; }
+    for (int i = 0; i < t.len(); i += 1) {
+        int c = t.at(i);
+        bool alpha = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
+        bool digit = c >= '0' && c <= '9';
+        if (!(alpha || (digit && i > 0))) { return none; }
+    }
+    return t.slice(0, t.len());
+}
+
+// cap_validate_int: decimal, optional leading '-', none on overflow.
+int? rt_validate_int(string t) {
+    if (t.len() == 0) { return none; }
+    int i = 0;
+    bool neg = false;
+    if (t.at(0) == '-') {
+        neg = true;
+        i = 1;
+        if (t.len() == 1) { return none; }
+    }
+    int v = 0;
+    // |v| stays within the int range: refuse before the step that would leave it.
+    int limit = 922337203685477580;
+    while (i < t.len()) {
+        int c = t.at(i);
+        if (c < '0' || c > '9') { return none; }
+        int d = c - '0';
+        if (v > limit || v < 0 - limit) { return none; }
+        if (neg) {
+            if (v == 0 - limit && d > 8) { return none; }
+            v = v * 10 - d;
+        } else {
+            if (v == limit && d > 7) { return none; }
+            v = v * 10 + d;
+        }
+        i += 1;
+    }
+    return v;
+}
+
+// ---- escapes --------------------------------------------------------------------
+
+string rt_octal3(int c) {
+    return char_str('0' + c / 64) + char_str('0' + (c / 8) % 8) + char_str('0' + c % 8);
+}
+
+string rt_hex2(int c) {
+    string digits = "0123456789abcdef";
+    return digits.slice(c / 16, c / 16 + 1) + digits.slice(c % 16, c % 16 + 1);
+}
+
+// cap_escape_c: the body of a C string literal.
+string rt_escape_c(string t) {
+    List<string> out = new List<string>();
+    for (int i = 0; i < t.len(); i += 1) {
+        int c = t.at(i);
+        if (c == '\\') {
+            out.push("\\\\");
+        } else if (c == '"') {
+            out.push("\\\"");
+        } else if (c == '?') {
+            out.push("\\?");
+        } else if (c >= 32 && c < 127) {
+            out.push(char_str(c));
+        } else {
+            out.push("\\" + rt_octal3(c));
+        }
+    }
+    return join(out, "");
+}
+
+// cap_utf8_seq: length of the well-formed UTF-8 sequence at t[i], or 0.
+int rt_utf8_len(string t, int i) {
+    int c = t.at(i);
+    int len = 0;
+    int lo = 0x80;
+    int hi = 0xBF;
+    if (c >= 0xC2 && c <= 0xDF) {
+        len = 2;
+    } else if (c >= 0xE0 && c <= 0xEF) {
+        len = 3;
+        if (c == 0xE0) { lo = 0xA0; }
+        if (c == 0xED) { hi = 0x9F; }
+    } else if (c >= 0xF0 && c <= 0xF4) {
+        len = 4;
+        if (c == 0xF0) { lo = 0x90; }
+        if (c == 0xF4) { hi = 0x8F; }
+    } else {
+        return 0;
+    }
+    if (t.len() - i < len) { return 0; }
+    for (int k = 1; k < len; k += 1) {
+        int d = t.at(i + k);
+        int low = 0x80;
+        int high = 0xBF;
+        if (k == 1) {
+            low = lo;
+            high = hi;
+        }
+        if (d < low || d > high) { return 0; }
+    }
+    return len;
+}
+
+// The code point of the well-formed sequence of length len at t[i].
+int rt_utf8_cp(string t, int i, int len) {
+    int c = t.at(i);
+    int v = c & 0x1F;
+    if (len == 3) { v = c & 0x0F; }
+    if (len == 4) { v = c & 0x07; }
+    for (int k = 1; k < len; k += 1) {
+        v = v * 64 + (t.at(i + k) & 0x3F);
+    }
+    return v;
+}
+
+// cap_log_hostile.
+bool rt_log_hostile(int cp) {
+    return (cp >= 0x80 && cp <= 0x9F) || cp == 0x061C || cp == 0x200E || cp == 0x200F
+        || (cp >= 0x2028 && cp <= 0x202E) || (cp >= 0x2066 && cp <= 0x2069) || cp == 0xFEFF;
+}
+
+// cap_escape_log: controls, invalid UTF-8 and hostile code points become \xNN.
+string rt_escape_log(string t) {
+    List<string> out = new List<string>();
+    int i = 0;
+    while (i < t.len()) {
+        int c = t.at(i);
+        if (c >= 32 && c < 127) {
+            out.push(char_str(c));
+            i += 1;
+        } else {
+            int len = 0;
+            if (c >= 0x80) { len = rt_utf8_len(t, i); }
+            if (len > 0 && !rt_log_hostile(rt_utf8_cp(t, i, len))) {
+                out.push(t.slice(i, i + len));
+                i += len;
+            } else {
+                if (len == 0) { len = 1; }
+                for (int k = 0; k < len; k += 1) {
+                    out.push("\\x" + rt_hex2(t.at(i + k)));
+                }
+                i += len;
+            }
+        }
+    }
+    return join(out, "");
+}
+
+// ---- input --------------------------------------------------------------------
+
+// cap_read_file_max: a regular file of at most max bytes, else none.
+string? rt_read_file(string path, int max, int loc) {
+    if (max < 0 || max > 1073741824) { rt_panic("read_file() limit outside 0..2^30", "CWE-789", loc); }
+    // A path is handed to the kernel NUL-terminated (CWE-158).
+    if (path.len() == 0) { return none; }
+    for (int i = 0; i < path.len(); i += 1) {
+        if (path.at(i) == 0) { return none; }
+    }
+    int fd = rt_open_ro(path);
+    if (fd < 0) { return none; }
+    int size = rt_fstat_reg(fd);
+    if (size < 0) {
+        rt_close(fd);
+        return none;
+    }
+    List<string> parts = new List<string>();
+    int total = 0;
+    bool failed = false;
+    bool too_long = false;
+    bool done = false;
+    while (!done && total <= max) {
+        int want = 65536;
+        int remaining = max - total;
+        if (remaining < want) { want = remaining + 1; }
+        if (let chunk = rt_read_chunk(fd, want)) {
+            if (chunk.len() == 0) {
+                done = true;
+            } else if (chunk.len() > remaining) {
+                too_long = true;
+                done = true;
+            } else {
+                parts.push(chunk);
+                total += chunk.len();
+            }
+        } else {
+            failed = true;
+            done = true;
+        }
+    }
+    rt_close(fd);
+    if (failed || too_long) { return none; }
+    return join(parts, "");
+}
+
+// cap_args_bounded: the command-line words after the program name.
+List<string> rt_args(int max_count, int max_arg_bytes, int max_total_bytes, int loc) {
+    if (max_count < 0 || max_count > 4096 || max_arg_bytes < 0 || max_arg_bytes > 1048576
+        || max_total_bytes < 0 || max_total_bytes > 16777216) {
+        rt_panic("args() bounds outside supported limits", "CWE-789", loc);
+    }
+    int argc = rt_argc();
+    int count = 0;
+    if (argc > 0) { count = argc - 1; }
+    if (count > max_count) { rt_panic("command-line argument count exceeds explicit bound", "CWE-789", loc); }
+    // Preflight every argument before copying any.
+    int total = 0;
+    for (int i = 1; i < argc; i += 1) {
+        int remaining = max_total_bytes - total;
+        int per_limit = max_arg_bytes;
+        if (remaining < per_limit) { per_limit = remaining; }
+        int n = rt_argv_len(i, per_limit);
+        if (n > per_limit) { rt_panic("command-line argument bytes exceed explicit bound", "CWE-789", loc); }
+        total += n;
+    }
+    List<string> out = new List<string>();
+    for (int j = 1; j < argc; j += 1) {
+        out.push(rt_argv_copy(j, rt_argv_len(j, max_arg_bytes)));
+    }
+    return out;
+}
