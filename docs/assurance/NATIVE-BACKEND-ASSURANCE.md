@@ -35,8 +35,8 @@ yet specified.
 
 Consequences, stated plainly:
 
-- The semantic reference for the native backend is the **C backend** (differential
-  testing), not CCAM. Agreement with the C backend is evidence that the two compilers
+- The semantic reference for the native backend is mainly the **C backend**
+  (differential testing); CCAM is a reference only for its scalar subset (option 3). Agreement with the C backend is evidence that the two compilers
   agree, not that either agrees with a specification.
 - §3.2's requirement that the lowerer independently enforce its accepted subset is met
   in part: unsupported nodes are refused, but the backend trusts the checker's types.
@@ -52,7 +52,16 @@ Options for the project (a decision for its owner, not for this document):
    scalar profile, compare native execution with the CCAM evaluator as well as the C
    backend.
 
-The recommendation is 1 now, 2 as the target, and 3 as soon as practical.
+The recommendation is 1 now and 2 as the target. Option 3 is in place for the scalar
+subset: `tests/native/ccam_fuzz.py` generates random programs inside the subset that
+`verification/ccam_lowering.cap` accepts (integer and boolean locals, checked arithmetic,
+short-circuit operators, branches, bounded loops, calls, literal output), runs each in
+the CCAM evaluator (`tools/ccam_eval.cap`) and natively, and requires the same output,
+the same 64-bit results (printed bit by bit) and the same trap with the matching check.
+Values are biased to the edges, including `INT64_MIN % -1 == 0` and `INT64_MIN / -1`
+(a trap). The suite runs 1,000 programs, `--full` 20,000; a deliberately wrong evaluator
+is detected. Only 6 of the repository's 385 programs lie in the subset today, because
+CCAM's output is limited to literals; the subset grows as CCAM does.
 
 ## 3. Trusted computing base
 
@@ -86,6 +95,7 @@ and which the compiler refuses in any other file (CWE-284).
 | Collector roots | every live reference is discoverable at every collection | 80 programs identical collecting at every allocation with every freed block quarantined (`CAPSTAN_GC_VERIFY`); the compiler compiles itself identically under quarantine, and collecting every 500 allocations (`--full`); executables with their call records or frame descriptors removed are detected | tested, with a run-time check of the consequence; **no proof** |
 | Collector heap | blocks, free lists and sweep preserve the heap | bounded-heap runs (`churn` in 16 MiB; the compiler in 64 MiB); block-start bitmap guards tracing | tested; **no proof** |
 | Machine code → executable | segment permissions, layout, entry, collector metadata well-formed | `tools/native_check.cap`, an independent validator, on the executables the tests build, with negative controls | **independently checked** per executable |
+| Checked tree → machine code, scalar subset | agrees with CCAM, the RFC's semantic authority | random programs in the CCAM subset: same output, 64-bit results and traps under the CCAM evaluator and natively (`tests/native/ccam_fuzz.py`) | tested against the reference machine |
 | Self-hosting | the native compiler reproduces itself | native fixpoint; Python seed produces the same executable | tested (not a correctness argument: RFC §13) |
 
 ## 5. The collector's contract (RFC §7.3)

@@ -26,7 +26,9 @@ revision, (2) regression/conformance tests actually invoked by the standard test
 (5) formal proof of a precisely stated property and its assumptions. A fixture's presence
 is not a passing test; a CI workflow definition is not a completed run; a Lean theorem about
 a model is not proof that the Capstan implementation refines that model. The CWE atlas
-([CWE-ATLAS.md](CWE-ATLAS.md)) records the attempt-by-attempt analysis and residual gaps.
+([CWE-ATLAS.md](CWE-ATLAS.md)) records the attempt-by-attempt analysis and residual gaps. The CWE catalogue
+([CWE-CATALOGUE.md](CWE-CATALOGUE.md)) accounts for every one of the 956 weaknesses in CWE 5.0:
+each is tested by the atlas or assessed, with what Capstan could do about it.
 
 ## The 2024 CWE Top 25
 
