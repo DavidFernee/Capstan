@@ -48,8 +48,8 @@ opaque struct HolType {
     // The defining predicate of a defined type; none for type variables and the
     // primitive types bool, fun and ind.
     HolTerm? tydef;
-    // A defined type's identity key (see k_const_key); empty otherwise.
-    string key;
+    // A defined type's identity (see Ident); none otherwise.
+    Ident? ident;
 }
 
 opaque struct HolTerm {
@@ -68,12 +68,31 @@ opaque struct HolTerm {
     HolTerm? cdef;
     HolType? ctype;
     int ckind;
-    // A constant's identity key: the SHA-256 digest of an unambiguous encoding of its
-    // name, kind, generic type and definition (or defined type), in which nested constants
-    // and defined types appear by their own keys. Equal keys mean equal identities unless
-    // SHA-256 has a collision; comparing keys instead of whole definitions keeps equality
-    // checks from re-walking every definition a constant depends on. Empty for other terms.
-    string key;
+    // A constant's identity (see Ident): none for primitive constants and other terms.
+    Ident? ident;
+}
+
+// The identity of a defined constant or defined type: its name, kind, generic type and
+// definition (or, for a type definition's constants, the defined type). Two constants are
+// the same constant exactly when these are equal.
+//
+// Comparing definitions structurally every time would re-walk every definition a constant
+// depends on, which grows exponentially with the depth of a theory. So identities are
+// compared exactly once: two identity records are first tested for being the same object
+// (k_same_object), and if they are distinct but structurally equal they are linked
+// (parent, union-find style), so every later comparison is a same-object test. Every
+// equality is still decided exactly; nothing is assumed.
+opaque struct Ident {
+    int kind;
+    string name;
+    int ckind;
+    HolType? gty;
+    HolTerm? def;
+    HolType? ctype;
+    // Scratch field for k_same_object; always restored to 0.
+    int probe;
+    // Set when this record has been proved equal to another; follow to the representative.
+    Ident? parent;
 }
 
 opaque struct Thm {
@@ -96,11 +115,11 @@ struct OpenedAbs {
 // ---- types -------------------------------------------------------------------------
 
 HolType hol_ty_var(string name) {
-    return new HolType{kind: TY_VAR, name: name, args: new List<HolType>(), tydef: none, key: ""};
+    return new HolType{kind: TY_VAR, name: name, args: new List<HolType>(), tydef: none, ident: none};
 }
 
 HolType hol_ty_app0(string name) {
-    return new HolType{kind: TY_APP, name: name, args: new List<HolType>(), tydef: none, key: ""};
+    return new HolType{kind: TY_APP, name: name, args: new List<HolType>(), tydef: none, ident: none};
 }
 
 HolType hol_ty_bool() { return hol_ty_app0("bool"); }
@@ -111,7 +130,7 @@ HolType hol_ty_fun(HolType a, HolType b) {
     List<HolType> args = new List<HolType>();
     args.push(a);
     args.push(b);
-    return new HolType{kind: TY_APP, name: "fun", args: args, tydef: none, key: ""};
+    return new HolType{kind: TY_APP, name: "fun", args: args, tydef: none, ident: none};
 }
 
 bool hol_ty_is_var(HolType t) { return t.kind == TY_VAR; }
@@ -135,7 +154,7 @@ bool hol_ty_eq(HolType a, HolType b) {
     for (int i = 0; i < a.args.len(); i += 1) {
         if (!hol_ty_eq(a.args[i], b.args[i])) { return false; }
     }
-    return a.key == b.key;
+    return k_opt_ident_eq(a.ident, b.ident);
 }
 
 bool k_is_fun_ty(HolType t) { return t.kind == TY_APP && t.name == "fun" && t.args.len() == 2 && !hol_ty_is_defined(t); }
@@ -153,7 +172,7 @@ HolType hol_ty_subst(List<string> names, List<HolType> tys, HolType t) {
     if (t.args.len() == 0) { return t; }
     List<HolType> args = new List<HolType>();
     for (int j = 0; j < t.args.len(); j += 1) { args.push(hol_ty_subst(names, tys, t.args[j])); }
-    return new HolType{kind: TY_APP, name: t.name, args: args, tydef: t.tydef, key: t.key};
+    return new HolType{kind: TY_APP, name: t.name, args: args, tydef: t.tydef, ident: t.ident};
 }
 
 // Match a pattern type against a target, extending (names, tys); false if impossible.
@@ -167,7 +186,7 @@ bool k_ty_match(HolType pat, HolType target, List<string> names, List<HolType> t
         return true;
     }
     if (target.kind != TY_APP || pat.name != target.name || pat.args.len() != target.args.len()) { return false; }
-    if (pat.key != target.key) { return false; }
+    if (!k_opt_ident_eq(pat.ident, target.ident)) { return false; }
     for (int j = 0; j < pat.args.len(); j += 1) {
         if (!k_ty_match(pat.args[j], target.args[j], names, tys)) { return false; }
     }
@@ -211,9 +230,8 @@ bool hol_tm_eq(HolTerm a, HolTerm b) {
     if (a.kind == TM_VAR) { return a.name == b.name && hol_ty_eq(a.ty, b.ty); }
     if (a.kind == TM_BND) { return a.index == b.index && hol_ty_eq(a.ty, b.ty); }
     if (a.kind == TM_CONST) {
-        // The key encodes the generic type and the definition (or defined type), so equal
-        // keys with equal names and kinds identify the same constant.
-        return a.name == b.name && a.ckind == b.ckind && a.key == b.key && hol_ty_eq(a.ty, b.ty);
+        // The identity records the generic type and the definition (or defined type).
+        return a.name == b.name && a.ckind == b.ckind && hol_ty_eq(a.ty, b.ty) && k_opt_ident_eq(a.ident, b.ident);
     }
     if (a.kind == TM_COMB) { return k_opt_tm_eq(a.left, b.left) && k_opt_tm_eq(a.right, b.right); }
     if (a.kind == TM_ABS) { return k_opt_ty_eq(a.gty, b.gty) && k_opt_tm_eq(a.left, b.left); }
@@ -254,60 +272,76 @@ HolType? k_fun_domain(HolType t) {
 }
 
 HolTerm hol_mk_var(string name, HolType ty) {
-    return new HolTerm{kind: TM_VAR, name: name, ty: ty, index: 0, left: none, right: none, gty: none, cdef: none, ctype: none, ckind: 0, key: ""};
+    return new HolTerm{kind: TM_VAR, name: name, ty: ty, index: 0, left: none, right: none, gty: none, cdef: none, ctype: none, ckind: 0, ident: none};
 }
 
 HolTerm k_mk_bnd(int index, HolType ty) {
-    return new HolTerm{kind: TM_BND, name: "", ty: ty, index: index, left: none, right: none, gty: none, cdef: none, ctype: none, ckind: 0, key: ""};
+    return new HolTerm{kind: TM_BND, name: "", ty: ty, index: index, left: none, right: none, gty: none, cdef: none, ctype: none, ckind: 0, ident: none};
 }
 
 HolTerm k_mk_comb_unchecked(HolTerm f, HolTerm x, HolType range) {
-    return new HolTerm{kind: TM_COMB, name: "", ty: range, index: 0, left: f, right: x, gty: none, cdef: none, ctype: none, ckind: 0, key: ""};
+    return new HolTerm{kind: TM_COMB, name: "", ty: range, index: 0, left: f, right: x, gty: none, cdef: none, ctype: none, ckind: 0, ident: none};
 }
 
 HolTerm k_mk_abs_node(string name, HolType binder, HolTerm body) {
-    return new HolTerm{kind: TM_ABS, name: name, ty: hol_ty_fun(binder, body.ty), index: 0, left: body, right: none, gty: binder, cdef: none, ctype: none, ckind: 0, key: ""};
+    return new HolTerm{kind: TM_ABS, name: name, ty: hol_ty_fun(binder, body.ty), index: 0, left: body, right: none, gty: binder, cdef: none, ctype: none, ckind: 0, ident: none};
 }
 
-HolTerm k_mk_const_node(string name, HolType ty, HolType gty, HolTerm? cdef, HolType? ctype, int ckind, string key) {
-    return new HolTerm{kind: TM_CONST, name: name, ty: ty, index: 0, left: none, right: none, gty: gty, cdef: cdef, ctype: ctype, ckind: ckind, key: key};
+HolTerm k_mk_const_node(string name, HolType ty, HolType gty, HolTerm? cdef, HolType? ctype, int ckind, Ident? ident) {
+    return new HolTerm{kind: TM_CONST, name: name, ty: ty, index: 0, left: none, right: none, gty: gty, cdef: cdef, ctype: ctype, ckind: ckind, ident: ident};
 }
 
-// ---- identity keys -----------------------------------------------------------------------
-//
-// An injective encoding: every field is tagged, strings are length-prefixed, and every
-// node's encoding is self-delimiting, so two encodings are equal only if the encoded
-// structures are equal. Binder names are omitted, matching hol_tm_eq's alpha-equivalence.
+// ---- identities ------------------------------------------------------------------------
 
-string k_enc(string s) { return int_to_str(s.len()) + ":" + s; }
-
-string k_ser_ty(HolType t) {
-    if (t.kind == TY_VAR) { return "v" + k_enc(t.name); }
-    string out = "a" + k_enc(t.name) + int_to_str(t.args.len()) + ":";
-    for (int i = 0; i < t.args.len(); i += 1) { out = out + k_ser_ty(t.args[i]); }
-    if (t.key.len() > 0) { return out + "d" + k_enc(t.key); }
-    return out + "n";
+Ident k_new_ident(int kind, string name, int ckind, HolType? gty, HolTerm? def, HolType? ctype) {
+    return new Ident{kind: kind, name: name, ckind: ckind, gty: gty, def: def, ctype: ctype, probe: 0, parent: none};
 }
 
-string k_ser_tm(HolTerm t) {
-    if (t.kind == TM_VAR) { return "V" + k_enc(t.name) + k_ser_ty(t.ty); }
-    if (t.kind == TM_BND) { return "B" + int_to_str(t.index) + ":" + k_ser_ty(t.ty); }
-    if (t.kind == TM_CONST) { return "C" + k_enc(t.name) + int_to_str(t.ckind) + ":" + k_enc(t.key) + k_ser_ty(t.ty); }
-    if (t.kind == TM_COMB) {
-        string out = "(";
-        if (let f = t.left) { out = out + k_ser_tm(f); }
-        if (let x = t.right) { out = out + k_ser_tm(x); }
-        return out + ")";
+// The representative of an identity record.
+Ident k_find(Ident x) {
+    Ident cur = x;
+    bool more = true;
+    while (more) {
+        more = false;
+        if (let p = cur.parent) {
+            cur = p;
+            more = true;
+        }
     }
-    string lam = "L";
-    if (let g = t.gty) { lam = lam + k_ser_ty(g); }
-    if (let b = t.left) { lam = lam + k_ser_tm(b); }
-    return lam + ".";
+    return cur;
 }
 
-// The key of a defined constant (kind C_DEF) or of a type definition's constants.
-string k_const_key(string name, int ckind, HolType gty, string body) {
-    return hash("hol-const|" + k_enc(name) + "|" + int_to_str(ckind) + "|" + k_ser_ty(gty) + "|" + body);
+// Exactly whether a and b are the same object: set a's probe to two different values in
+// turn; b's probe follows both only if b is a. A distinct object's probe is unchanged by
+// the writes, so it cannot equal both values. The probe is restored.
+bool k_same_object(Ident a, Ident b) {
+    int old = a.probe;
+    a.probe = 1;
+    bool first = b.probe == 1;
+    a.probe = 2;
+    bool second = b.probe == 2;
+    a.probe = old;
+    return first && second;
+}
+
+bool k_ident_eq(Ident x, Ident y) {
+    Ident rx = k_find(x);
+    Ident ry = k_find(y);
+    if (k_same_object(rx, ry)) { return true; }
+    // Distinct records: compare exactly, and link them if they are equal.
+    bool equal = rx.kind == ry.kind && rx.name == ry.name && rx.ckind == ry.ckind && k_opt_ty_eq(rx.gty, ry.gty)
+        && k_opt_tm_eq(rx.def, ry.def) && k_opt_ty_eq(rx.ctype, ry.ctype);
+    if (equal) { ry.parent = rx; }
+    return equal;
+}
+
+bool k_opt_ident_eq(Ident? a, Ident? b) {
+    if (let x = a) {
+        if (let y = b) { return k_ident_eq(x, y); }
+        return false;
+    }
+    if (let _y = b) { return false; }
+    return true;
 }
 
 // f x, if f has a function type whose domain is the type of x.
@@ -448,7 +482,7 @@ HolType k_ty_a() { return hol_ty_var("A"); }
 // The primitive equality constant at type ty -> ty -> bool.
 HolTerm k_eq_const(HolType ty) {
     HolType a = k_ty_a();
-    return k_mk_const_node("=", hol_ty_fun(ty, hol_ty_fun(ty, hol_ty_bool())), hol_ty_fun(a, hol_ty_fun(a, hol_ty_bool())), none, none, C_PRIM, "prim=");
+    return k_mk_const_node("=", hol_ty_fun(ty, hol_ty_fun(ty, hol_ty_bool())), hol_ty_fun(a, hol_ty_fun(a, hol_ty_bool())), none, none, C_PRIM, none);
 }
 
 // The equality constant at type ty -> ty -> bool, for building terms.
@@ -457,7 +491,7 @@ HolTerm hol_mk_eq_const(HolType ty) { return k_eq_const(ty); }
 // Hilbert choice at type (ty -> bool) -> ty.
 HolTerm hol_mk_select_const(HolType ty) {
     HolType a = k_ty_a();
-    return k_mk_const_node("@", hol_ty_fun(hol_ty_fun(ty, hol_ty_bool()), ty), hol_ty_fun(hol_ty_fun(a, hol_ty_bool()), a), none, none, C_PRIM, "prim@");
+    return k_mk_const_node("@", hol_ty_fun(hol_ty_fun(ty, hol_ty_bool()), ty), hol_ty_fun(hol_ty_fun(a, hol_ty_bool()), a), none, none, C_PRIM, none);
 }
 
 // A constant at another type, if that type is an instance of its generic type.
@@ -465,7 +499,7 @@ HolTerm? hol_mk_const_inst(HolTerm c, HolType ty) {
     if (c.kind != TM_CONST) { return none; }
     if (let g = c.gty) {
         if (k_ty_match(g, ty, new List<string>(), new List<HolType>())) {
-            return k_mk_const_node(c.name, ty, g, c.cdef, c.ctype, c.ckind, c.key);
+            return k_mk_const_node(c.name, ty, g, c.cdef, c.ctype, c.ckind, c.ident);
         }
     }
     return none;
@@ -502,7 +536,7 @@ HolTerm k_inst_type_tm(List<string> names, List<HolType> tys, HolTerm t) {
     if (t.kind == TM_VAR) { return hol_mk_var(t.name, ty); }
     if (t.kind == TM_BND) { return k_mk_bnd(t.index, ty); }
     if (t.kind == TM_CONST) {
-        if (let g = t.gty) { return k_mk_const_node(t.name, ty, g, t.cdef, t.ctype, t.ckind, t.key); }
+        if (let g = t.gty) { return k_mk_const_node(t.name, ty, g, t.cdef, t.ctype, t.ckind, t.ident); }
         return t;
     }
     if (t.kind == TM_COMB) {
@@ -713,7 +747,7 @@ Thm? hol_new_definition(string name, HolTerm t) {
         }
         if (!found) { return none; }
     }
-    HolTerm c = k_mk_const_node(name, t.ty, t.ty, t, none, C_DEF, k_const_key(name, C_DEF, t.ty, k_ser_tm(t)));
+    HolTerm c = k_mk_const_node(name, t.ty, t.ty, t, none, C_DEF, k_new_ident(1, name, C_DEF, t.ty, t, none));
     if (let e = hol_mk_eq(c, t)) { return k_mk_thm(new List<HolTerm>(), e); }
     return none;
 }
@@ -755,12 +789,11 @@ TypeDefinition? hol_new_type_definition(string tyname, string absname, string re
             }
             List<HolType> params = new List<HolType>();
             for (int k = 0; k < vars.len(); k += 1) { params.push(hol_ty_var(vars[k])); }
-            string tykey = hash("hol-type|" + k_enc(tyname) + "|" + k_ser_tm(p));
-            HolType newty = new HolType{kind: TY_APP, name: tyname, args: params, tydef: p, key: tykey};
+            HolType newty = new HolType{kind: TY_APP, name: tyname, args: params, tydef: p, ident: k_new_ident(2, tyname, 0, none, p, none)};
             HolType abs_ty = hol_ty_fun(rty, newty);
             HolType rep_ty = hol_ty_fun(newty, rty);
-            HolTerm abs_c = k_mk_const_node(absname, abs_ty, abs_ty, none, newty, C_ABS, k_const_key(absname, C_ABS, abs_ty, k_ser_ty(newty)));
-            HolTerm rep_c = k_mk_const_node(repname, rep_ty, rep_ty, none, newty, C_REP, k_const_key(repname, C_REP, rep_ty, k_ser_ty(newty)));
+            HolTerm abs_c = k_mk_const_node(absname, abs_ty, abs_ty, none, newty, C_ABS, k_new_ident(1, absname, C_ABS, abs_ty, none, newty));
+            HolTerm rep_c = k_mk_const_node(repname, rep_ty, rep_ty, none, newty, C_REP, k_new_ident(1, repname, C_REP, rep_ty, none, newty));
             HolTerm a = hol_mk_var("a", newty);
             HolTerm r = hol_mk_var("r", rty);
             if (let rep_a = hol_mk_comb(rep_c, a)) {

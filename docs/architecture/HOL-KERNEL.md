@@ -42,12 +42,16 @@ exported to, those systems.
    Defining the same name twice with different bodies gives two different constants (or
    types); the tests check that `c = T` and `c = F` cannot be joined.
 
-   The identity is carried as a **key**: the SHA-256 digest of an unambiguous,
-   length-prefixed encoding of the name, kind, generic type and definition, in which
-   nested constants and types appear by their own keys. Comparing keys instead of whole
-   definitions made deriving the natural numbers about 125 times faster (13.75 s to
-   0.11 s), because a structural comparison re-walked every definition a constant
-   depends on. This adds one assumption, stated below.
+   Identities are compared **exactly**, and fast. Comparing definitions structurally
+   every time would re-walk every definition a constant depends on (deriving the natural
+   numbers took 13.75 s that way). Instead each defined constant and type has an identity
+   record; two records are first tested for being the same object, and if they are
+   distinct but structurally equal they are linked (union-find), so the full comparison
+   happens once per pair and every later comparison is a same-object test (0.074 s).
+   Capstan exposes no reference identity, so the kernel tests it directly: it sets a
+   private field of one record to two different values in turn and checks whether the
+   other record's field follows both, which only the same object can do. Nothing is
+   assumed: every equality is decided exactly.
 4. **No axioms can be added.** The only axioms are the three standard ones, as functions
    with fixed statements. Definitions are conservative: the kernel checks that a
    definition is closed and that every type variable in its body occurs in its type,
@@ -61,23 +65,21 @@ theorem.
 
 ## Assumptions
 
-1. **SHA-256 is collision resistant.** Two different definitions with the same name would
-   be confused only if their encodings had the same SHA-256 digest. Producing that would
-   need a SHA-256 collision between two definitions the kernel accepts. An exact,
-   assumption-free alternative (interning definitions by a flattened canonical encoding)
-   is possible; it is more intricate code in the trusted core, so it is deferred, and the
-   planned independent cross-check of exported proofs would detect any such confusion.
-2. **The Capstan compiler and runtime** compile and run the kernel faithfully (see "What
-   it does not give yet").
+The only assumption is that **the Capstan compiler and runtime** compile and run the
+kernel faithfully (see "What it does not give yet"). There is no cryptographic or
+probabilistic assumption.
 
 ## Evidence
 
 - 23 kernel tests: 11 derivations (truth, symmetry, beta without capture, alpha-equivalence,
   eta, discharge, instantiation, a type definition, the axioms) and 11 attempted unsound
   steps, each refused.
-- Mutation check: eight deliberately planted soundness bugs (TRANS, ABS, EQ_MP, both
-  definition side conditions, constants or types ignoring their keys, a key ignoring the
-  definition) are each caught by the tests.
+- Mutation check: eleven deliberately planted soundness bugs were tried; ten are caught,
+  among them every bug in the identity mechanism that can change a result (constants or
+  types ignoring identity, a same-object test that always says yes, identity ignoring the
+  definition, linking records that are not equal). The eleventh, checking only one of
+  the two probe values, is an equivalent mutant: probes are always 0 between comparisons,
+  so one value already decides identity exactly, and the second is defence in depth.
 - The kernel compiles and runs under the native backend, with output identical to the C
   build.
 
