@@ -1,0 +1,65 @@
+import "taut.cap";
+import "parse.cap";
+
+string tstr(HolTerm? t) {
+    if (let x = t) { return hol_tm_string(x); }
+    return "none";
+}
+
+bool same_tm(HolTerm? a, HolTerm? b) {
+    if (let x = a) {
+        if (let y = b) { return hol_tm_eq(x, y); }
+    }
+    return false;
+}
+
+test "parses connectives with the usual precedence" {
+    HolContext c = logic_context();
+    assert(tstr(parse_tm(c, "p /\\ q ==> q \\/ p")) == "((==> ((/\\ p) q)) ((\\/ q) p))");
+    assert(tstr(parse_tm(c, "~p \\/ q")) == "((\\/ (~ p)) q)");
+    assert(tstr(parse_tm(c, "p ==> q ==> r")) == "((==> p) ((==> q) r))");
+}
+
+test "binders, annotations and inference" {
+    HolContext c = logic_context();
+    assert(tstr(parse_tm(c, "!x. x = x")) == "(! (\\x. (x = x)))");
+    assert(tstr(parse_tm(c, "\\x:bool. x /\\ T")) == "(\\x. ((/\\ x) T))");
+    assert(tstr(parse_tm(c, "?f:ind->ind. ONE_ONE f /\\ ~(ONTO f)")) == "(? (\\f. ((/\\ (ONE_ONE f)) (~ (ONTO f)))))");
+    // f is used on booleans, so its type is inferred as bool -> bool
+    if (let t = parse_tm(c, "!x. f x ==> f (f x)")) {
+        assert(hol_ty_string(hol_type_of(t)) == "bool");
+    } else { assert(false); }
+}
+
+test "the parser agrees with terms built by hand" {
+    HolContext c = logic_context();
+    HolTerm p = hol_mk_var("p", hol_ty_bool());
+    HolTerm q = hol_mk_var("q", hol_ty_bool());
+    assert(same_tm(parse_tm(c, "p /\\ q"), mk_conj(p, q)));
+    assert(same_tm(parse_tm(c, "p ==> q"), mk_imp(p, q)));
+    assert(same_tm(parse_tm(c, "~p"), mk_not(p)));
+}
+
+test "parsed tautologies are proved" {
+    HolContext c = logic_context();
+    if (let t = parse_tm(c, "(p ==> q) ==> (~q ==> ~p)")) {
+        if (let th = taut(t)) { assert(hol_hyp_count(th) == 0); } else { assert(false); }
+    } else { assert(false); }
+}
+
+test "a whole term may be annotated" {
+    HolContext c = logic_context();
+    if (let x = parse_tm(c, "x:ind")) {
+        assert(hol_ty_string(hol_type_of(x)) == "ind");
+    } else { assert(false); }
+}
+
+test "syntax and type errors give none" {
+    HolContext c = logic_context();
+    assert(tstr(parse_tm(c, "p /\\")) == "none");
+    assert(tstr(parse_tm(c, "(p")) == "none");
+    assert(tstr(parse_tm(c, "!x. x")) != "none");
+    // x is used both as a boolean and as a function
+    assert(tstr(parse_tm(c, "x /\\ x y")) == "none");
+    assert(tstr(parse_tm(c, "a = b = c")) == "none");
+}

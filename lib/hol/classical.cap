@@ -1,0 +1,278 @@
+// Disjunction, falsity, negation and classical logic for the Capstan HOL kernel.
+//
+// Untrusted, like bool.cap. The centrepiece is excluded middle, |- !t. t \/ ~t, derived
+// from the choice axiom by Diaconescu's argument as in HOL Light's class.ml, and from it
+// |- !t. (t = T) \/ (t = F), the case split every truth-table argument rests on.
+
+import "rewrite.cap";
+
+// ---- disjunction ----------------------------------------------------------------------------
+
+// (\/) = \p q. !r. (p ==> r) ==> (q ==> r) ==> r
+Thm? def_or() {
+    HolTerm p = hol_mk_var("p", hol_ty_bool());
+    HolTerm q = hol_mk_var("q", hol_ty_bool());
+    HolTerm r = hol_mk_var("r", hol_ty_bool());
+    if (let body = mk_forall_opt(r, mk_imp_opt(mk_imp(p, r), mk_imp_opt(mk_imp(q, r), r)))) {
+        if (let lq = hol_mk_abs(q, body)) {
+            if (let lp = hol_mk_abs(p, lq)) { return hol_new_definition("\\/", lp); }
+        }
+    }
+    return none;
+}
+
+HolTerm? mk_imp_opt(HolTerm? a, HolTerm? b) {
+    if (let x = a) {
+        if (let y = b) { return mk_imp(x, y); }
+    }
+    return none;
+}
+
+HolTerm? mk_forall_opt(HolTerm x, HolTerm? p) {
+    if (let y = p) { return mk_forall(x, y); }
+    return none;
+}
+
+HolTerm? or_const() {
+    if (let d = def_or()) { return lhs_of(hol_concl(d)); }
+    return none;
+}
+
+HolTerm? mk_disj(HolTerm p, HolTerm q) { return mk_comb(mk_comb(or_const(), p), q); }
+
+// A boolean variable named r, free in neither theorem.
+HolTerm fresh_r(Thm? a, Thm? b) { return fresh_var("r", hol_ty_bool(), a, b); }
+
+// |- p \/ q from |- !r. (p ==> r) ==> (q ==> r) ==> r
+Thm? fold_or(HolTerm p, HolTerm q, Thm? th) {
+    if (let d = mk_disj(p, q)) { return eq_mp(sym(unfold(def_or(), d)), th); }
+    return none;
+}
+
+// DISJ1: |- p  gives  |- p \/ q
+Thm? disj1(Thm? thp, HolTerm q) {
+    if (let p = concl_of(thp)) {
+        HolTerm r = fresh_r(thp, hol_assume(q));
+        if (let pr = mk_imp(p, r)) {
+            if (let qr = mk_imp(q, r)) {
+                Thm? got_r = mp(hol_assume(pr), thp);
+                return fold_or(p, q, gen(r, disch(pr, disch(qr, got_r))));
+            }
+        }
+    }
+    return none;
+}
+
+// DISJ2: |- q  gives  |- p \/ q
+Thm? disj2(HolTerm p, Thm? thq) {
+    if (let q = concl_of(thq)) {
+        HolTerm r = fresh_r(thq, hol_assume(p));
+        if (let pr = mk_imp(p, r)) {
+            if (let qr = mk_imp(q, r)) {
+                Thm? got_r = mp(hol_assume(qr), thq);
+                return fold_or(p, q, gen(r, disch(pr, disch(qr, got_r))));
+            }
+        }
+    }
+    return none;
+}
+
+// DISJ_CASES: |- p \/ q, and A u {p} |- r and B u {q} |- r, give |- r
+Thm? disj_cases(Thm? thor, Thm? th1, Thm? th2) {
+    if (let c = concl_of(thor)) {
+        if (let r = concl_of(th1)) {
+            if (let r2 = concl_of(th2)) {
+                if (!hol_tm_eq(r, r2)) { return none; }
+            }
+            if (let qside = hol_rand(c)) {
+                if (let pside_app = hol_rator(c)) {
+                    if (let p = hol_rand(pside_app)) {
+                        Thm? all = eq_mp(unfold(def_or(), c), thor);
+                        Thm? inst = spec(r, all);
+                        return mp(mp(inst, disch(p, th1)), disch(qside, th2));
+                    }
+                }
+            }
+        }
+    }
+    return none;
+}
+
+// ---- falsity and negation --------------------------------------------------------------
+
+HolTerm? false_tm() {
+    if (let d = hol_def_false()) { return lhs_of(hol_concl(d)); }
+    return none;
+}
+
+HolTerm? not_const() {
+    if (let d = hol_def_not()) { return lhs_of(hol_concl(d)); }
+    return none;
+}
+
+HolTerm? mk_not(HolTerm p) { return mk_comb(not_const(), p); }
+
+// CONTR: |- F  gives  |- p
+Thm? contr(HolTerm p, Thm? thf) {
+    if (let f = false_tm()) { return spec(p, eq_mp(unfold(hol_def_false(), f), thf)); }
+    return none;
+}
+
+// NOT_INTRO: |- p ==> F  gives  |- ~p
+Thm? not_intro(Thm? th) {
+    if (let c = concl_of(th)) {
+        if (let pr = hol_rator(c)) {
+            if (let p = hol_rand(pr)) {
+                if (let np = mk_not(p)) { return eq_mp(sym(unfold(hol_def_not(), np)), th); }
+            }
+        }
+    }
+    return none;
+}
+
+// NOT_ELIM: |- ~p  gives  |- p ==> F
+Thm? not_elim(Thm? th) {
+    if (let c = concl_of(th)) { return eq_mp(unfold(hol_def_not(), c), th); }
+    return none;
+}
+
+// |- F from |- T = F (or F = T): T is a theorem, so F follows.
+Thm? false_of_t_eq_f(Thm? th) {
+    if (let c = concl_of(th)) {
+        if (let l = lhs_of(c)) {
+            if (let t = truth_tm()) {
+                if (hol_tm_eq(l, t)) { return eq_mp(th, truth()); }
+                return eq_mp(sym(th), truth());
+            }
+        }
+    }
+    return none;
+}
+
+// ---- excluded middle --------------------------------------------------------------------------
+
+// The select axiom used at type bool for a predicate pred with a witness w and |- pred w:
+// |- pred (@pred), beta-reduced.
+Thm? select_rule(HolTerm pred, HolTerm w, Thm? pw) {
+    List<string> names = new List<string>();
+    names.push("A");
+    List<HolType> tys = new List<HolType>();
+    tys.push(hol_type_of(w));
+    Thm? ax = hol_inst_type(names, tys, hol_axiom_select());
+    Thm? inst = spec(w, spec(pred, ax));
+    // inst: |- pred w ==> pred (@pred); its antecedent is a beta-redex, so
+    // reduce the whole implication before using |- pred w (also reduced).
+    Thm? norm = rewrite_rule(new List<Thm>(), inst);
+    return mp(norm, rewrite_rule(new List<Thm>(), pw));
+}
+
+// EXCLUDED_MIDDLE: |- !t. t \/ ~t
+Thm? excluded_middle() {
+    HolType b = hol_ty_bool();
+    HolTerm t = hol_mk_var("t", b);
+    HolTerm x = hol_mk_var("x", b);
+    if (let tt = truth_tm()) {
+        if (let ff = false_tm()) {
+            if (let xf = hol_mk_eq(x, ff)) {
+                if (let xt = hol_mk_eq(x, tt)) {
+                    if (let xf_or_t = mk_disj(xf, t)) {
+                        if (let xt_or_t = mk_disj(xt, t)) {
+                            if (let pp = hol_mk_abs(x, xf_or_t)) {
+                                if (let qq = hol_mk_abs(x, xt_or_t)) {
+                                    return em_with(t, x, tt, ff, pp, qq);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return none;
+}
+
+// P = \x. (x = F) \/ t and Q = \x. (x = T) \/ t.
+Thm? em_with(HolTerm t, HolTerm x, HolTerm tt, HolTerm ff, HolTerm pp, HolTerm qq) {
+    HolType b = hol_ty_bool();
+    {
+        {
+            // |- P F and |- Q T, each by DISJ1 of a reflexivity, folded back into P F / Q T.
+            Thm? pf = fold_app(pp, ff, disj1(hol_refl(ff), t));
+            Thm? qt = fold_app(qq, tt, disj1(hol_refl(tt), t));
+            // |- (@P = F) \/ t  and  |- (@Q = T) \/ t
+            Thm? sp = select_rule(pp, ff, pf);
+            Thm? sq = select_rule(qq, tt, qt);
+            if (let not_t = mk_not(t)) {
+                {
+                    // Case t: t \/ ~t at once.
+                    Thm? case_t = disj1(hol_assume(t), not_t);
+                    // Case @P = F and @Q = T: then t gives P = Q, so @P = @Q, so F = T: so ~t.
+                    if (let selp = mk_comb(hol_mk_select_const(b), pp)) {
+                        if (let selq = mk_comb(hol_mk_select_const(b), qq)) {
+                            if (let a1 = hol_mk_eq(selp, ff)) {
+                                if (let a2 = hol_mk_eq(selq, tt)) {
+                                    Thm? p_eq_q = pred_eq_under_t(t, x, tt, ff, pp, qq);
+                                    // {t} |- @P = @Q
+                                    Thm? sel_eq = ap_term(hol_mk_select_const(b), p_eq_q);
+                                    // {t, @P = F, @Q = T} |- F = T
+                                    Thm? f_eq_t = trans(trans(sym(hol_assume(a1)), sel_eq), hol_assume(a2));
+                                    Thm? no_t = not_intro(disch(t, false_of_t_eq_f(f_eq_t)));
+                                    Thm? case_neg = disj2(t, no_t);
+                                    // Combine: from (@Q = T) \/ t, and inside it (@P = F) \/ t.
+                                    Thm? inner = disj_cases(sp, disj_cases(sq, case_neg, case_t), case_t);
+                                    return gen(t, inner);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return none;
+}
+
+// |- pred a, from |- body[a] where pred = \x. body (folding the beta-redex back).
+Thm? fold_app(HolTerm pred, HolTerm a, Thm? th) {
+    if (let app = hol_mk_comb(pred, a)) { return eq_mp(sym(beta_norm(app)), th); }
+    return none;
+}
+
+// {t} |- P = Q: under t both sides hold at every x, so they are equal pointwise.
+Thm? pred_eq_under_t(HolTerm t, HolTerm x, HolTerm tt, HolTerm ff, HolTerm pp, HolTerm qq) {
+    if (let xf = hol_mk_eq(x, ff)) {
+        if (let xt = hol_mk_eq(x, tt)) {
+            Thm? l = disj2(xf, hol_assume(t));
+            Thm? r = disj2(xt, hol_assume(t));
+            // {t} |- ((x = F) \/ t) = ((x = T) \/ t)
+            Thm? pointwise = deduct_antisym(l, r);
+            // {t} |- (\x. ...) = (\x. ...), x is not free in {t}
+            return hol_abs_rule_opt(x, pointwise);
+        }
+    }
+    return none;
+}
+
+// BOOL_CASES_AX: |- !t. (t = T) \/ (t = F)
+Thm? bool_cases() {
+    HolTerm t = hol_mk_var("t", hol_ty_bool());
+    if (let tt = truth_tm()) {
+        if (let ff = false_tm()) {
+            if (let t_eq_t = hol_mk_eq(t, tt)) {
+                if (let t_eq_f = hol_mk_eq(t, ff)) {
+                    Thm? em = spec(t, excluded_middle());
+                    // t: |- t = T
+                    Thm? c1 = disj1(eqt_intro(hol_assume(t)), t_eq_f);
+                    // ~t: |- t = F, from t ==> F and F ==> t
+                    if (let nt = mk_not(t)) {
+                        Thm? t_to_f = mp(not_elim(hol_assume(nt)), hol_assume(t));
+                        Thm? f_to_t = contr(t, hol_assume(ff));
+                        Thm? c2 = disj2(t_eq_t, deduct_antisym(f_to_t, t_to_f));
+                        return gen(t, disj_cases(em, c1, c2));
+                    }
+                }
+            }
+        }
+    }
+    return none;
+}

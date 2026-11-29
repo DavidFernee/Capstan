@@ -23,6 +23,7 @@
 #   gc           bounded memory under churn, integrity when collecting on every allocation
 #   limits       pathological input (deep nesting) gives diagnostics, not crashes
 #   cwe atlas    an attempt to write every code-level CWE in Capstan, with its verdict
+#   cwe catalog  every CWE 5.0 weakness tested by the atlas or assessed in tests/cwe/catalogue.csv
 #   fuzz         differential fuzzing (random programs) and mutation fuzzing (corrupted programs)
 #   sanitizers   compiler and programs under AddressSanitizer + UndefinedBehaviorSanitizer
 #   bootstrap    self-hosting fixpoint, the compiler's own --strict check, alternate C compiler
@@ -48,7 +49,7 @@ WFLAGS="-O2 -std=gnu11 $HARDEN_FLAGS -Wall -Wextra -Werror -Wno-unused-function 
 SAN="-O1 -g -std=gnu11 $HARDEN_FLAGS -w -fsanitize=address,undefined -fno-sanitize-recover=all -I$ROOT/runtime"
 export ASAN_OPTIONS=detect_leaks=0:detect_stack_use_after_return=0
 PY="python3 -I"
-SRC=$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,main}.cap)
+SRC=$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,native,main}.cap)
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 pass=0; fail=0
 ok()  { pass=$((pass+1)); printf '  pass  %s\n' "$1"; }
@@ -1012,6 +1013,264 @@ for f in "$ROOT"/tests/accept/*.cap "$ROOT"/tests/gc/integrity.cap "$ROOT"/tests
 done
 (( pfail )) || ok "$pn programs behave identically at -O0, -O2 and -O3 with: $COMPILERS"
 
+section "HOL proof kernel: inference rules, refusals and unforgeable theorems"
+if out="$("$ROOT/bin/capstan" test "$ROOT/lib/hol/kernel_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
+  ok "$(tail -1 <<<"$out"): derivations succeed and every unsound step is refused"
+else bad "HOL kernel" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
+if out="$("$ROOT/bin/capstan" test "$ROOT/lib/hol/bool_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
+  ok "basic logic (lib/hol/bool.cap) $(tail -1 <<<"$out"): derived rules, and a first theorem proved from scratch"
+else bad "HOL basic logic" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
+for lib in rewrite:"rewriting (matching, instantiation, depth rewriting, beta)" classical:"classical logic (excluded middle derived from the choice axiom)" taut:"tautology checker" parse:"term parser with type inference" quant:"existential reasoning" nums:"natural numbers from the axiom of infinity: the Peano properties"; do
+  name="${lib%%:*}"; what="${lib#*:}"
+  if out="$("$ROOT/bin/capstan" test "$ROOT/lib/hol/${name}_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
+    ok "$what: $(tail -1 <<<"$out")"
+  else bad "HOL $name" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
+done
+# A theorem can come only from the kernel's rules: code outside lib/hol/kernel.cap cannot
+# construct a Thm, or read or change the fields of a Thm, HolTerm or HolType.
+mkdir -p "$tmp/hol"; cp "$ROOT/lib/hol/kernel.cap" "$tmp/hol/"
+printf 'import "kernel.cap";\nint main() {\n    Thm bad = new Thm{hyps: new List<HolTerm>(), concl: hol_mk_var("F", hol_ty_bool())};\n    println(hol_thm_string(bad));\n    return 0;\n}\n' > "$tmp/hol/forge_new.cap"
+printf 'import "kernel.cap";\nint main() {\n    if (let th = hol_assume(hol_mk_var("p", hol_ty_bool()))) { th.hyps.clear(); println(hol_thm_string(th)); }\n    return 0;\n}\n' > "$tmp/hol/forge_hyps.cap"
+printf 'import "kernel.cap";\nint main() {\n    if (let th = hol_refl(hol_mk_var("p", hol_ty_bool()))) { HolTerm c = hol_concl(th); c.name = "q"; println(hol_thm_string(th)); }\n    return 0;\n}\n' > "$tmp/hol/forge_term.cap"
+hfail=0
+for f in forge_new forge_hyps forge_term; do
+  if "$C" check "$tmp/hol/$f.cap" >"$tmp/hol/$f.out" 2>&1 || ! grep -q 'CAP-PRIVATE' "$tmp/hol/$f.out"; then bad "HOL kernel" "$f was not refused with CAP-PRIVATE"; hfail=1; fi
+done
+(( hfail )) || ok "theorems cannot be forged: constructing a Thm, or reaching into a Thm or HolTerm, is refused (CAP-PRIVATE)"
+
+section "native backend: x86-64 executables with no C compiler, differential against the C backend"
+# compiler/native.cap. Each program is built by both backends; standard output,
+# standard error and status must be identical. Programs using what the native
+# backend does not support yet are refused with a diagnostic (counted, never guessed).
+if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
+  NRT="$ROOT/lib/native/rt.cap"
+  STYLED_NATIVE=$(cd "$ROOT" && grep -L '^// fmt: off' compiler/*.cap tools/*.cap lib/*.cap lib/shroud/*.cap examples/*.cap 2>/dev/null)
+  native_pair() {   # native_pair name file.cap... : builds $tmp/name.c and $tmp/name.n
+    local name="$1"; shift
+    "$C" build -o "$tmp/$name.gen.c" "$@" >/dev/null 2>&1 && "$CC" $CFLAGS "$tmp/$name.gen.c" -o "$tmp/$name.c" 2>/dev/null &&
+      "$C" native -o "$tmp/$name.n" --rt "$NRT" "$@" >"$tmp/$name.nerr" 2>&1 && chmod +x "$tmp/$name.n"
+  }
+  native_same() {   # native_same name [env...] -- args... : run both, compare all three channels
+    local name="$1"; shift; local envs=(); while [[ $# -gt 0 && "$1" != "--" ]]; do envs+=("$1"); shift; done; [[ $# -gt 0 ]] && shift
+    (cd "$tmp" && env ${envs[@]+"${envs[@]}"} timeout 60 "./$name.c" "$@" >"$name.co" 2>"$name.ce" </dev/null; echo "status $?" >>"$name.ce")
+    (cd "$tmp" && env ${envs[@]+"${envs[@]}"} timeout 60 "./$name.n" "$@" >"$name.no" 2>"$name.ne" </dev/null; echo "status $?" >>"$name.ne")
+    cmp -s "$tmp/$name.co" "$tmp/$name.no" && cmp -s "$tmp/$name.ce" "$tmp/$name.ne"
+  }
+  nall=0; nnat=0; nfail=0; nrefused=0
+  for f in "$ROOT"/tests/accept/*.cap "$ROOT"/tests/runtime/*.cap "$ROOT"/tests/gc/*.cap "$ROOT"/examples/*.cap; do
+    "$C" check "$f" >/dev/null 2>&1 || continue
+    nall=$((nall+1))
+    if ! native_pair conf "$f"; then
+      if grep -q "the native backend does not support" "$tmp/conf.nerr"; then nrefused=$((nrefused+1)); continue; fi
+      bad "native ${f#$ROOT/}" "build failed: $(head -2 "$tmp/conf.nerr")"; nfail=1; continue
+    fi
+    nnat=$((nnat+1))
+    envs="$(sed -n 's|^// env: ||p' "$f" | head -1)"
+    native_same conf $envs -- || { bad "native ${f#$ROOT/}" "differs from the C build"; nfail=1; }
+  done
+  (( nfail )) || ok "$nnat of $nall conformance programs and examples compile natively and behave identically ($nrefused refused with a diagnostic)"
+  (( nrefused == 0 )) || bad "N6" "$nrefused conformance programs are still refused natively"
+  if native_pair feat "$ROOT/tests/native/features.cap" && native_same feat --; then ok "language features identical"; else bad "native features" "differs"; fi
+  if native_pair maps "$ROOT/tests/native/maps.cap" && native_same maps --; then ok "maps, list insert/remove/sort/clear and write_file identical"; else bad "native maps" "differs"; fi
+  cfail=0
+  if native_pair chk "$ROOT/tests/native/checks.cap"; then
+    for i in $(seq 0 18); do native_same chk -- "$i" || { bad "native check $i" "message, CWE or status differs"; cfail=1; }; done
+  else bad "native checks" "build failed"; cfail=1; fi
+  (( cfail )) || ok "all 18 run-time checks stop with the C backend's message, CWE and status"
+  if "$C" native -o "$tmp/unsup" --rt "$NRT" "$ROOT/tests/native/unsupported.cap" >"$tmp/unsup.err" 2>&1 || [[ -e "$tmp/unsup" ]] || ! grep -q "internal to the native runtime" "$tmp/unsup.err"; then
+    bad "native refusal" "a program calling the runtime's raw memory access was not refused"
+  else ok "programs cannot call the native runtime's internal functions (CWE-284): refused, no executable"; fi
+  # Secrets and the crypto builtins: hashes identical, records made by either build verify
+  # in the other, and both agree on malformed records.
+  if native_pair cry "$ROOT/tests/native/crypto.cap"; then
+    (head -c 2000 /dev/urandom; cat "$ROOT/compiler/lexer.cap") >"$tmp/cry.in"
+    cfail=0
+    native_same cry -- hash "$tmp/cry.in" || { bad "native hash" "differs from the C build"; cfail=1; }
+    native_same cry -- records || { bad "native password records" "parsing differs from the C build"; cfail=1; }
+    nrec="$("$tmp/cry.n" make "correct horse")"; crec="$("$tmp/cry.c" make "correct horse")"
+    [[ "$("$tmp/cry.c" verify "correct horse" "$nrec")" == "true false" && "$("$tmp/cry.c" verify "Correct horse" "$nrec")" == "false false" ]] || { bad "native hash_password" "C build does not verify the native record"; cfail=1; }
+    [[ "$("$tmp/cry.n" verify "correct horse" "$crec")" == "true false" ]] || { bad "native verify_password" "native build does not verify the C record"; cfail=1; }
+    (( cfail )) || ok "crypto: hashes identical; password records made by each build verify in the other; malformed records agree"
+  else bad "native crypto" "build failed"; fi
+  # Milestone N1: the compiler's own lexer, compiled natively, on every source file.
+  if native_pair lex "$ROOT/tests/native/lexdump.cap" "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap"; then
+    lfail=0; lfiles=0
+    mapfile -t CAPS < <(cd "$ROOT" && git ls-files '*.cap' 2>/dev/null || find . -name '*.cap' | sed 's|^\./||' | sort)
+    for ((b = 0; b < ${#CAPS[@]}; b += 40)); do
+      batch=("${CAPS[@]:b:40}"); lfiles=$((lfiles + ${#batch[@]}))
+      (cd "$ROOT" && native_same lex -- "${batch[@]/#/$ROOT/}") || { bad "native lexer" "differs on files $b.."; lfail=1; break; }
+    done
+    (( lfail )) || ok "N1: compiler/lexer.cap compiled natively lexes all $lfiles repository sources exactly as the C build"
+    if (( FULL )); then
+      mkdir -p "$tmp/lexfuzz"
+      if $PY - "$tmp/lexfuzz" "${FUZZ_SEED:-$RANDOM}" "$ROOT"/compiler/*.cap "$ROOT"/lib/shroud/*.cap <<'PYEOF'
+import random, sys
+out, seed, files = sys.argv[1], int(sys.argv[2]), sys.argv[3:]
+r = random.Random(seed); n = 0
+for p in files[:40]:
+    b = open(p, "rb").read()[:20000]
+    for _ in range(4):
+        c = bytearray(b)
+        for _ in range(r.randrange(1, 40)):
+            at = r.randrange(max(1, len(c))); op = r.randrange(4)
+            if op == 0 and c: del c[min(at, len(c) - 1)]
+            elif op == 1: c.insert(at, r.choice(b'"\'\\{}$/*\n\t#@`\x00\x1b\xc3\xe2\x80\xae\xff'))
+            elif op == 2 and c: c[min(at, len(c) - 1)] = r.randrange(256)
+            else: c[at:at] = b'"${' if r.random() < .5 else b"'\\u"
+        open(f"{out}/f{n:04d}.cap", "wb").write(c); n += 1
+PYEOF
+      then
+        ffail=0; mapfile -t FZ < <(ls "$tmp"/lexfuzz/*.cap)
+        for ((b = 0; b < ${#FZ[@]}; b += 30)); do native_same lex -- "${FZ[@]:b:30}" || { bad "native lexer fuzz" "differs (seed ${FUZZ_SEED:-random})"; ffail=1; break; }; done
+        (( ffail )) || ok "N1: ${#FZ[@]} corrupted sources give identical tokens and diagnostics"
+      else bad "native lexer fuzz" "could not generate inputs"; fi
+    fi
+  else bad "native lexer" "build failed: $(head -3 "$tmp/lex.nerr")"; fi
+  # Standard input and files: the io conformance programs against their expected output.
+  iofail=0
+  for f in "$ROOT"/tests/io/*.cap; do
+    d1="$(mktemp -d)"
+    if "$C" native -o "$tmp/io.n" --rt "$NRT" "$f" >/dev/null 2>&1 && chmod +x "$tmp/io.n" && "$tmp/io.n" "$d1" <"${f%.cap}.in" >"$tmp/io.nout" 2>&1 && cmp -s "${f%.cap}.out" "$tmp/io.nout"; then :; else bad "native io/$(basename "$f")" "differs from the expected output"; iofail=1; fi
+    rm -rf "$d1"
+  done
+  (( iofail )) || ok "standard input, read_line, read_bytes and files: the io programs give their expected output"
+  # The tools, compiled natively, against their own test drivers.
+  if "$C" native -o "$tmp/lsp.n" --rt "$NRT" "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen}.cap "$ROOT/tools/lsp.cap" >"$tmp/lspn.err" 2>&1 && chmod +x "$tmp/lsp.n" &&
+     out="$($PY "$ROOT/tests/lsp/sessions.py" "$tmp/lsp.n" 2>&1)" && out2="$($PY "$ROOT/tests/lsp/fuzz.py" "$tmp/lsp.n" 40 "${FUZZ_SEED:-$RANDOM}" 2>&1)"; then
+    ok "native language server: $out; fuzzed sessions clean"
+  else bad "native language server" "${out:-} ${out2:-} $(head -2 "$tmp/lspn.err")"; fi
+  if "$C" native -o "$tmp/fmt.n" --rt "$NRT" "$ROOT/tools/fmt.cap" >/dev/null 2>&1 && chmod +x "$tmp/fmt.n" &&
+     out="$(cd "$ROOT" && $PY tests/fmt/perturb.py "$tmp/fmt.n" 2 "${FUZZ_SEED:-$RANDOM}" $STYLED_NATIVE 2>&1)"; then
+    ok "native formatter: $out"
+  else bad "native formatter" "${out:-build failed}"; fi
+  # Milestone N5: the precise collector. Collecting at every allocation, every program
+  # must still behave exactly as its C build: a missing root would free a live object.
+  # CAPSTAN_GC_VERIFY quarantines every freed block (never reused, filled with a
+  # pattern), so a missed root also stops the program with a CWE-416 check when a later
+  # collection reaches the block, or shows as the pattern in its output.
+  sfail=0; sn=0
+  for f in "$ROOT"/tests/accept/*.cap "$ROOT"/tests/runtime/*.cap "$ROOT"/tests/gc/integrity.cap "$ROOT"/examples/*.cap \
+           "$ROOT"/tests/native/features.cap; do
+    grep -qE '^// env: .*CAPSTAN_(GC_STRESS|MAX_HEAP)' "$f" && continue
+    native_pair gcs "$f" 2>/dev/null || continue
+    sn=$((sn+1))
+    native_same gcs CAPSTAN_GC_STRESS=1 CAPSTAN_GC_VERIFY=1 -- || { bad "N5 ${f#$ROOT/}" "differs when collecting at every allocation with freed blocks quarantined"; sfail=1; }
+  done
+  (( sfail )) || ok "N5: $sn programs collect at every allocation with every freed block quarantined (CAPSTAN_GC_STRESS=1 CAPSTAN_GC_VERIFY=1) and behave exactly as their C builds"
+  # Fault injection: with the call records or the frame descriptors removed from a real
+  # executable, the verification mode must detect the lost roots.
+  vfail=0
+  if "$C" native -o "$tmp/vf.n" --map "$tmp/vf.sym" --rt "$NRT" "$ROOT/tests/native/features.cap" >/dev/null 2>&1 && chmod +x "$tmp/vf.n" &&
+     (cd "$tmp" && CAPSTAN_GC_STRESS=1 CAPSTAN_GC_VERIFY=1 ./vf.n >vf.out 2>&1; echo "status $?" >>vf.out); then
+    for how in records frames; do
+      if $PY "$ROOT/tests/native/strip_roots.py" "$tmp/vf.n" "$tmp/vf.$how" "$how" "$tmp/vf.sym" >/dev/null && chmod +x "$tmp/vf.$how"; then
+        (cd "$tmp" && CAPSTAN_GC_STRESS=1 CAPSTAN_GC_VERIFY=1 timeout 60 "./vf.$how" >"vf.$how.out" 2>&1; echo "status $?" >>"vf.$how.out")
+        if cmp -s "$tmp/vf.out" "$tmp/vf.$how.out"; then bad "N5 verify" "lost roots ($how removed) went undetected"; vfail=1; fi
+      else bad "N5 verify" "could not remove the $how"; vfail=1; fi
+    done
+    grep -q "collector freed a reachable object" "$tmp/vf.records.out" ||
+      { bad "N5 verify" "removed call records were not reported as a freed reachable object"; vfail=1; }
+  else bad "N5 verify" "features.cap failed under CAPSTAN_GC_VERIFY"; vfail=1; fi
+  (( vfail )) || ok "N5: executables with their call records or frame descriptors removed are detected by CAPSTAN_GC_VERIFY"
+  if native_pair churn "$ROOT/tests/gc/churn.cap" && (cd "$tmp" && CAPSTAN_MAX_HEAP=16M ./churn.n >churn.out 2>&1) && grep -q '^checksum ' "$tmp/churn.out"; then
+    ok "N5: about 1 GB of garbage collected within a 16 MiB heap (tests/gc/churn.cap)"
+  else bad "N5 churn" "garbage not reclaimed within 16 MiB: $(head -2 "$tmp/churn.out" 2>/dev/null)"; fi
+  # Milestones N2-N4: the whole compiler, compiled natively.
+  if "$C" native -o "$tmp/capn1" --rt "$NRT" $SRC >"$tmp/capn.err" 2>&1 && chmod +x "$tmp/capn1"; then
+    # N2: the same diagnostics, status and generated C as the C-built compiler on every source.
+    n2runs=0; n2fail=0
+    for f in "$ROOT"/tests/accept/*.cap "$ROOT"/tests/reject/*.cap "$ROOT"/tests/diagnostics/*.cap "$ROOT"/tests/runtime/*.cap \
+             "$ROOT"/tests/recovery/*.cap "$ROOT"/examples/*.cap "$ROOT"/lib/*.cap "$ROOT"/lib/shroud/*.cap "$ROOT"/tools/*.cap; do
+      [[ -f "$f" ]] || continue
+      for mode in check build; do
+        n2runs=$((n2runs+1)); rm -f "$tmp/n2c.c" "$tmp/n2n.c"
+        "$C" $mode -o "$tmp/n2c.c" "$f" >"$tmp/n2c.out" 2>&1; cs=$?
+        "$tmp/capn1" $mode -o "$tmp/n2n.c" "$f" >"$tmp/n2n.out" 2>&1; ns=$?
+        if [[ $cs != $ns ]] || ! cmp -s "$tmp/n2c.out" "$tmp/n2n.out" || { [[ -f "$tmp/n2c.c" ]] && ! cmp -s "$tmp/n2c.c" "$tmp/n2n.c"; }; then
+          bad "N2 ${f#$ROOT/} ($mode)" "the native compiler differs from the C-built compiler"; n2fail=1
+        fi
+      done
+    done
+    (( n2fail )) || ok "N2: the natively compiled compiler matches the C-built one on $n2runs check/build runs (diagnostics, status, generated C)"
+    # N3: it compiles its own source to C byte-identical with the C-built compiler's.
+    if "$tmp/capn1" build -o "$tmp/capn-stage.c" $SRC >/dev/null 2>&1 && "$C" build -o "$tmp/capc-stage.c" $SRC >/dev/null 2>&1 && cmp -s "$tmp/capn-stage.c" "$tmp/capc-stage.c"; then
+      ok "N3: the native compiler compiles itself to C identical to the C-built compiler's"
+    else bad "N3" "native compiler's C output for its own source differs"; fi
+    # N5: the compiler with every freed block quarantined (CAPSTAN_GC_VERIFY): a missed
+    # root anywhere in a full self-compilation would stop it or change its output.
+    VSTRESS=""; (( FULL )) && VSTRESS="CAPSTAN_GC_STRESS=20000"
+    if env CAPSTAN_GC_VERIFY=1 $VSTRESS CAPSTAN_MAX_HEAP=2G "$tmp/capn1" build -o "$tmp/capn-verify.c" $SRC >/dev/null 2>&1 && cmp -s "$tmp/capn-verify.c" "$tmp/capc-stage.c"; then
+      ok "N5: the native compiler compiles itself with every freed block quarantined${VSTRESS:+ ($VSTRESS)}, output identical"
+    else bad "N5 compiler verify" "differs or stops under CAPSTAN_GC_VERIFY"; fi
+    # N5: the same, within a 64 MiB heap, and (with --full) collecting every 500 allocations.
+    if CAPSTAN_MAX_HEAP=64M "$tmp/capn1" build -o "$tmp/capn-small.c" $SRC >/dev/null 2>&1 && cmp -s "$tmp/capn-small.c" "$tmp/capc-stage.c"; then
+      ok "N5: the native compiler compiles itself within a 64 MiB heap, output identical"
+    else bad "N5 compiler heap" "the native compiler does not compile itself within 64 MiB"; fi
+    if (( FULL )); then
+      if CAPSTAN_GC_STRESS=500 "$tmp/capn1" build -o "$tmp/capn-stress.c" $SRC >/dev/null 2>&1 && cmp -s "$tmp/capn-stress.c" "$tmp/capc-stage.c"; then
+        ok "N5: the native compiler compiles itself collecting every 500 allocations, output identical"
+      else bad "N5 compiler stress" "output differs under CAPSTAN_GC_STRESS=500"; fi
+    fi
+    # Native against CCAM, the reference machine of the native compiler RFC: random
+    # programs in the CCAM scalar subset must give the same output, the same 64-bit
+    # results and the same traps. Negative control: an evaluator that flips one output
+    # bit must be caught.
+    CCAM_N=1000; (( FULL )) && CCAM_N=20000
+    if "$C" build -o "$tmp/ccev.c" "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" \
+         "$ROOT/compiler/checker.cap" "$ROOT/verification/ccam_core.cap" "$ROOT/verification/ccam_calls.cap" \
+         "$ROOT/verification/ccam_lowering.cap" "$ROOT/tools/ccam_eval.cap" >/dev/null 2>&1 &&
+       "$CC" $CFLAGS "$tmp/ccev.c" -o "$tmp/ccev" 2>/dev/null; then
+      if out="$($PY "$ROOT/tests/native/ccam_fuzz.py" "$tmp/ccev" "$C" "$NRT" "$CCAM_N" "${CAPSTAN_FUZZ_SEED:-1}" 2>&1)"; then
+        printf '#!/bin/sh\n"%s" "$@" | sed "0,/1/s//0/"\n' "$tmp/ccev" > "$tmp/ccev-wrong"; chmod +x "$tmp/ccev-wrong"
+        if $PY "$ROOT/tests/native/ccam_fuzz.py" "$tmp/ccev-wrong" "$C" "$NRT" 30 1 >/dev/null 2>&1; then
+          bad "native vs CCAM" "a deliberately wrong evaluator was not detected"
+        else ok "native vs CCAM: $(printf '%s' "$out" | tail -1)"; fi
+      else bad "native vs CCAM" "$(printf '%s' "$out" | grep -v '^ \|^$' | head -8)"; fi
+    else bad "native vs CCAM" "the CCAM evaluator driver failed to build"; fi
+    # Independent image validation (tools/native_check.cap): permissions, layout, entry and
+    # collector metadata of the executables just built, and negative controls.
+    if "$C" build -o "$tmp/nchk.c" "$ROOT/tools/native_check.cap" >/dev/null 2>&1 && "$CC" $CFLAGS "$tmp/nchk.c" -o "$tmp/nchk" 2>/dev/null &&
+       "$C" native -o "$tmp/capnm" --map "$tmp/capnm.sym" --rt "$NRT" $SRC >/dev/null 2>&1; then
+      vfail=0
+      out="$("$tmp/nchk" "$tmp/capnm" "$tmp/capnm.sym" 2>&1)" || { bad "native_check" "rejects the native compiler: $out"; vfail=1; }
+      for exe in "$tmp"/feat.n "$tmp"/maps.n "$tmp"/lex.n "$tmp"/cry.n "$tmp"/lsp.n "$tmp"/fmt.n; do
+        [[ -f "$exe" ]] && { "$tmp/nchk" "$exe" >/dev/null 2>&1 || { bad "native_check" "rejects $(basename "$exe")"; vfail=1; }; }
+      done
+      # Negative controls: writable code, executable stack, entry outside the code, and a
+      # safepoint that does not follow a call must each be rejected.
+      for patch in "68:07" "180:07" "24:00" "safepoint"; do
+        cp "$tmp/capnm" "$tmp/capnm.bad"
+        $PY - "$tmp/capnm.bad" "$patch" <<'PYEOF' || true
+import sys, struct
+p, how = sys.argv[1], sys.argv[2]
+b = bytearray(open(p, "rb").read())
+if how == "safepoint":
+    data_off = struct.unpack_from("<Q", b, 120 + 8)[0]
+    table = struct.unpack_from("<Q", b, data_off + 4816)[0] - 0x10000000
+    ret = struct.unpack_from("<Q", b, data_off + table)[0]
+    struct.pack_into("<Q", b, data_off + table, ret + 1)
+else:
+    off, val = how.split(":")
+    b[int(off)] = int(val, 16)
+open(p, "wb").write(b)
+PYEOF
+        if "$tmp/nchk" "$tmp/capnm.bad" >/dev/null 2>&1; then bad "native_check" "accepted a tampered executable ($patch)"; vfail=1; fi
+      done
+      (( vfail )) || ok "native_check independently validates the native executables (${out#ok: }); tampered images are rejected"
+    else bad "native_check" "build failed"; fi
+    # N4: the native compiler compiles itself natively, and that reproduces itself exactly.
+    if "$tmp/capn1" native -o "$tmp/capn2" --rt "$NRT" $SRC >/dev/null 2>&1 && chmod +x "$tmp/capn2" &&
+       "$tmp/capn2" native -o "$tmp/capn3" --rt "$NRT" $SRC >/dev/null 2>&1 && cmp -s "$tmp/capn1" "$tmp/capn2" && cmp -s "$tmp/capn2" "$tmp/capn3"; then
+      ok "N4: native fixpoint: the compiler rebuilds itself with no C compiler, assembler, linker or C library ($(wc -c < "$tmp/capn3") bytes)"
+    else bad "N4" "the native compiler does not reproduce itself exactly"; fi
+    if [[ -f "$ROOT/build/stage1.py" ]] && python3 "$ROOT/build/stage1.py" native -o "$tmp/capn0" --rt "$NRT" $SRC >/dev/null 2>&1 && cmp -s "$tmp/capn0" "$tmp/capn1"; then
+      ok "N4: the Python seed emits the native compiler directly, identical to the fixpoint (a bootstrap with no C compiler at any step)"
+    else bad "N4 seed" "stage 1 under Python does not produce the native fixpoint"; fi
+  else bad "native compiler" "the compiler does not compile natively: $(head -3 "$tmp/capn.err")"; fi
+else
+  echo "  skip  native backend tests run on Linux x86-64"
+fi
+
 section "io: standard input and files, native and stage 0"
 for f in "$ROOT"/tests/io/*.cap; do
   n="io/$(basename "$f")"; in="${f%.cap}.in"; d1="$(mktemp -d)"; d2="$(mktemp -d)"
@@ -1200,6 +1459,17 @@ if out="$(CAPSTANC="$C" CC="$CC" $PY "$ROOT/tests/cwe/atlas.py" --write-doc 2>&1
   fi
 else
   bad "CWE red-team atlas" "$out"
+fi
+
+section "CWE catalogue: every CWE 5.0 weakness tested or assessed"
+if out="$($PY "$ROOT/tests/cwe/catalogue.py" --write-doc 2>&1)"; then
+  if git -C "$ROOT" diff --quiet -- docs/CWE-CATALOGUE.md; then
+    ok "$out; generated catalogue is current"
+  else
+    bad "CWE catalogue documentation drift" "$(git -C "$ROOT" diff -- docs/CWE-CATALOGUE.md | head -40)"
+  fi
+else
+  bad "CWE catalogue" "$out"
 fi
 
 section "lsp"

@@ -1,0 +1,173 @@
+// Existential reasoning for the Capstan HOL kernel: EXISTS, CHOOSE, SELECT_RULE, and
+// the classical quantifier dualities. Untrusted, like the other libraries.
+
+import "taut.cap";
+
+HolTerm? exists_const(HolType ty) {
+    if (let d = hol_def_exists()) {
+        if (let c = lhs_of(hol_concl(d))) { return hol_mk_const_inst(c, hol_ty_fun(hol_ty_fun(ty, hol_ty_bool()), hol_ty_bool())); }
+    }
+    return none;
+}
+
+// ?x. p
+HolTerm? mk_exists(HolTerm x, HolTerm p) {
+    if (let c = exists_const(hol_type_of(x))) { return mk_comb(c, hol_mk_abs(x, p)); }
+    return none;
+}
+
+// |- (?) P = (!q. (!x. P' x ==> q) ==> q), with every beta-redex reduced.
+Thm? exists_unfold(HolTerm ex) {
+    Thm? th = unfold(hol_def_exists(), ex);
+    if (let c = concl_of(th)) {
+        if (let r = rhs_of(c)) { return trans(th, beta_norm(r)); }
+    }
+    return none;
+}
+
+// Variables free in a theorem (hypotheses and conclusion) or in a term.
+bool clashes(string name, Thm? th, HolTerm t) {
+    HolTerm v = hol_mk_var(name, hol_ty_bool());
+    List<HolTerm> fv = hol_frees(t);
+    for (int i = 0; i < fv.len(); i += 1) {
+        if (hol_name(fv[i]) == name) { return true; }
+    }
+    if (let x = th) {
+        List<HolTerm> fc = hol_frees(hol_concl(x));
+        for (int j = 0; j < fc.len(); j += 1) {
+            if (hol_name(fc[j]) == name) { return true; }
+        }
+        for (int k = 0; k < hol_hyp_count(x); k += 1) {
+            if (let h = hol_hyp(x, k)) {
+                List<HolTerm> fh = hol_frees(h);
+                for (int m = 0; m < fh.len(); m += 1) {
+                    if (hol_name(fh[m]) == name) { return true; }
+                }
+            }
+        }
+    }
+    return thm_mentions(th, v);
+}
+
+HolTerm fresh_bool(string base, Thm? th, HolTerm t) {
+    string name = base;
+    while (clashes(name, th, t)) { name = name + "'"; }
+    return hol_mk_var(name, hol_ty_bool());
+}
+
+// For N = !q. (H ==> q) ==> q: (q, H), with q renamed to v.
+OpenedAbs? open_exists_body(HolTerm n, HolTerm v) {
+    if (let lam = hol_rand(n)) {
+        if (let body = open_with(lam, v)) {
+            if (let imp_l = hol_rator(body)) {
+                if (let h = hol_rand(imp_l)) { return new OpenedAbs{var: v, body: h}; }
+            }
+        }
+    }
+    return none;
+}
+
+// EXISTS: with ex = ?x. p and |- p[t/x], give |- ?x. p
+Thm? exists_intro(HolTerm ex, HolTerm t, Thm? th) {
+    Thm? unf = exists_unfold(ex);
+    if (let c = concl_of(unf)) {
+        if (let n = rhs_of(c)) {
+            HolTerm q = fresh_bool("q", th, ex);
+            if (let parts = open_exists_body(n, q)) {
+                // H = !x. p ==> q; from H and |- p[t], q.
+                Thm? got_q = mp(spec(t, hol_assume(parts.body)), th);
+                Thm? body = gen(q, disch(parts.body, got_q));
+                return eq_mp(sym(unf), body);
+            }
+        }
+    }
+    return none;
+}
+
+// CHOOSE: A |- ?x. p and B u {p[v/x]} |- q give A u B |- q, if v is free in neither
+// q nor B.
+Thm? choose(HolTerm v, Thm? thex, Thm? th) {
+    if (let ex = concl_of(thex)) {
+        if (let q = concl_of(th)) {
+            Thm? n = eq_mp(exists_unfold(ex), thex);
+            // (!x. p ==> q) ==> q
+            Thm? inst = spec(q, n);
+            if (let lam = hol_rand(ex)) {
+                if (let pv = open_with(lam, v)) {
+                    // |- !v. p[v] ==> q, which is the antecedent up to renaming.
+                    Thm? all = gen(v, disch(pv, th));
+                    return mp(inst, all);
+                }
+            }
+        }
+    }
+    return none;
+}
+
+// SELECT_RULE: |- ?x. p  gives  |- p[(@x. p)/x]
+Thm? select_rule_ex(Thm? thex) {
+    if (let ex = concl_of(thex)) {
+        if (let lam = hol_rand(ex)) {
+            HolType ty = fun_dom(hol_type_of(lam));
+            HolTerm v = fresh_var("v", ty, thex, hol_assume(ex));
+            if (let pv = open_with(lam, v)) {
+                List<string> names = new List<string>();
+                names.push("A");
+                List<HolType> tys = new List<HolType>();
+                tys.push(ty);
+                // |- P v ==> P (@P), instantiated and beta-reduced
+                Thm? ax = rewrite_rule(new List<Thm>(), spec(v, spec(lam, hol_inst_type(names, tys, hol_axiom_select()))));
+                Thm? got = mp(ax, hol_assume(pv));
+                return choose(v, thex, got);
+            }
+        }
+    }
+    return none;
+}
+
+// ---- classical dualities ------------------------------------------------------------------
+
+// From |- ~~p, |- p (by excluded middle).
+Thm? not_not_elim(Thm? th) {
+    if (let c = concl_of(th)) {
+        if (let p = hol_rand(c)) {
+            if (let inner = hol_rand(p)) {
+                // case p: p. case ~p: ~~p and ~p give F, so p.
+                Thm? em = spec(inner, excluded_middle());
+                Thm? c1 = hol_assume(inner);
+                Thm? f = mp(not_elim(th), hol_assume(p));
+                Thm? c2 = contr(inner, f);
+                return disj_cases(em, c1, c2);
+            }
+        }
+    }
+    return none;
+}
+
+// NOT_FORALL: A |- ~(!x. p)  gives  A |- ?x. ~p
+Thm? not_forall(Thm? th) {
+    if (let c = concl_of(th)) {
+        if (let all = hol_rand(c)) {
+            if (let lam = hol_rand(all)) {
+                HolType ty = fun_dom(hol_type_of(lam));
+                HolTerm x = fresh_var("x", ty, th, hol_assume(all));
+                if (let px = open_with(lam, x)) {
+                    if (let npx = mk_not(px)) {
+                        if (let ex = mk_exists(x, npx)) {
+                            if (let nex = mk_not(ex)) {
+                                // Under ~(?x. ~p): for each x, ~p would give ?x. ~p, so p.
+                                Thm? c_p = hol_assume(px);
+                                Thm? c_np = contr(px, mp(not_elim(hol_assume(nex)), exists_intro(ex, x, hol_assume(npx))));
+                                Thm? px_th = disj_cases(spec(px, excluded_middle()), c_p, c_np);
+                                // so !x. p, contradicting the theorem: F, so ~~(?x. ~p)
+                                Thm? f = mp(not_elim(th), gen(x, px_th));
+                                return not_not_elim(not_intro(disch(nex, f)));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return none;
+}

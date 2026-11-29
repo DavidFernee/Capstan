@@ -1,0 +1,113 @@
+# The Capstan HOL proof kernel
+
+**Status:** implemented (`lib/hol/kernel.cap`, about 960 lines with comments), tested
+(`lib/hol/kernel_tests.cap`, and `tests/run.sh` section "HOL proof kernel"). It is step 1
+of proving the compiler in Capstan itself (option A, discussed on the native-path work):
+the trusted core that every later proof is checked by. No compiler proof exists yet.
+
+## What it is
+
+A proof checker for higher-order logic in the LCF style, written in Capstan. The logic is
+HOL Light's: the simply typed lambda calculus with type variables, equality and Hilbert
+choice as the primitive constants, and the standard three axioms. It is the logic of
+HOL4, in which CakeML is verified, and of HOL Light, whose kernel has been verified in
+HOL4 itself (the Candle project). Capstan theorems can therefore be checked against, or
+exported to, those systems.
+
+| Primitive | Function |
+|---|---|
+| REFL, TRANS, MK_COMB, ABS, BETA, ASSUME, EQ_MP, DEDUCT_ANTISYM_RULE, INST_TYPE, INST | `hol_refl` … `hol_inst` |
+| Definitions of constants | `hol_new_definition` |
+| Definitions of types | `hol_new_type_definition` |
+| Axioms | `hol_eta`, `hol_axiom_select`, `hol_axiom_infinity` |
+| Logical constants (definitions, as in HOL Light) | `hol_def_truth`, `_forall`, `_and`, `_imp`, `_exists`, `_false`, `_not`, `_one_one`, `_onto` |
+
+`BETA` is the general rule `(\x. t) a = t[a/x]`; HOL Light's kernel restricts it to
+`a = x` and derives the general form, which is equivalent.
+
+## Why a theorem can be trusted
+
+1. **Theorems cannot be forged.** `Thm`, `HolTerm` and `HolType` are `opaque` structs:
+   only code in `kernel.cap` can construct them or read or change their fields. The
+   compiler enforces this (CAP-PRIVATE), and the tests check that constructing a theorem,
+   emptying its hypotheses or altering a term inside it are all refused at compile time.
+   Accessors return copies, never the lists a theorem is built from.
+2. **No variable capture.** Bound variables are de Bruijn indices, and every term handed
+   out is locally closed, so substitution and type instantiation cannot capture a
+   variable. Name-based kernels need capture-avoiding renaming here, historically the
+   most error-prone part of a HOL kernel.
+3. **No global state.** A defined constant's identity is its name *with its definition*,
+   and a defined type's is its name with its defining predicate. Two definitions can
+   never be confused, so there is no theory table to corrupt and no ordering assumption.
+   Defining the same name twice with different bodies gives two different constants (or
+   types); the tests check that `c = T` and `c = F` cannot be joined.
+
+   Identities are compared **exactly**, and fast. Comparing definitions structurally
+   every time would re-walk every definition a constant depends on (deriving the natural
+   numbers took 13.75 s that way). Instead each defined constant and type has an identity
+   record; two records are first tested for being the same object, and if they are
+   distinct but structurally equal they are linked (union-find), so the full comparison
+   happens once per pair and every later comparison is a same-object test (0.074 s).
+   Capstan exposes no reference identity, so the kernel tests it directly: it sets a
+   private field of one record to two different values in turn and checks whether the
+   other record's field follows both, which only the same object can do. Nothing is
+   assumed: every equality is decided exactly.
+4. **No axioms can be added.** The only axioms are the three standard ones, as functions
+   with fixed statements. Definitions are conservative: the kernel checks that a
+   definition is closed and that every type variable in its body occurs in its type,
+   which blocks the known route to inconsistency in HOL.
+5. **Every rule checks its premises** and returns `none` when they fail.
+
+The kernel is the only trusted part. Everything built on it (derived rules, tactics,
+decision procedures, the compiler proofs) can only produce theorems by calling these
+functions, so a bug outside the kernel can make a proof fail but cannot make a false
+theorem.
+
+## Assumptions
+
+The only assumption is that **the Capstan compiler and runtime** compile and run the
+kernel faithfully (see "What it does not give yet"). There is no cryptographic or
+probabilistic assumption.
+
+## Evidence
+
+- 23 kernel tests: 11 derivations (truth, symmetry, beta without capture, alpha-equivalence,
+  eta, discharge, instantiation, a type definition, the axioms) and 11 attempted unsound
+  steps, each refused.
+- Mutation check: eleven deliberately planted soundness bugs were tried; ten are caught,
+  among them every bug in the identity mechanism that can change a result (constants or
+  types ignoring identity, a same-object test that always says yes, identity ignoring the
+  definition, linking records that are not equal). The eleventh, checking only one of
+  the two probe values, is an equivalent mutant: probes are always 0 between comparisons,
+  so one value already decides identity exactly, and the second is defence in depth.
+- The kernel compiles and runs under the native backend, with output identical to the C
+  build.
+
+## Libraries built on it
+
+None of these is trusted: each builds its theorems only through the kernel's rules, so
+a bug in them can make a proof fail but cannot produce a false theorem. (Two such bugs
+were found while writing them: each produced an equation with its sides swapped, and the
+final check rejected it.)
+
+| File | Contents |
+|---|---|
+| `lib/hol/bool.cap` | HOL Light's basic rules: SYM, AP_TERM, AP_THM, TRUTH, EQT_INTRO/ELIM, definition unfolding, GEN, SPEC, CONJ, CONJUNCT1/2, MP, DISCH, UNDISCH |
+| `lib/hol/rewrite.cap` | matching (with types, under binders), instantiation through INST_TYPE and INST, depth rewriting with congruence and beta, a step budget so looping equations stop |
+| `lib/hol/classical.cap` | disjunction, falsity, negation; **excluded middle derived from the choice axiom** (Diaconescu's argument, as in HOL Light); `|- !t. (t = T) \/ (t = F)` |
+| `lib/hol/taut.cap` | a decision procedure: proves any propositional tautology by case analysis and evaluation; refuses non-tautologies |
+| `lib/hol/parse.cap` | a parser for terms and types with type inference, so theorems are stated as text |
+| `lib/hol/quant.cap` | EXISTS, CHOOSE, SELECT_RULE, double negation, NOT_FORALL |
+| `lib/hol/nums.cap` | **the natural numbers**, built from the axiom of infinity as in HOL Light: the type `num`, `0`, `SUC`, and, with no hypotheses, `~(SUC n = 0)`, `SUC m = SUC n ==> m = n`, induction, and the **primitive recursion theorem** `!e f. ?fn. fn 0 = e /\ !n. fn (SUC n) = f (fn n) n` |
+
+## What it does not give yet
+
+- **It is not itself proved.** The tests and the reasons above are an argument, not a
+  proof. The established remedy, as for Candle, is to verify the kernel's soundness
+  against a model of HOL's semantics, and to cross-check: export proofs to an
+  independent checker (Lean or HOL4) in CI. Until then the kernel is trusted on
+  inspection, like HOL Light's.
+- **Circularity.** The kernel is compiled by the Capstan compiler, which it will later be
+  used to prove. The independent cross-check is what breaks that circle.
+- **Everything above the kernel** (libraries, semantics, the compiler proofs) is still to
+  be written; that is where the years of option A lie.
