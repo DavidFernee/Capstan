@@ -39,7 +39,7 @@ with both backends and requires identical standard output, standard error and ex
 | **N2** front end | the parser and checker, compiled natively, give the same diagnostics, status and generated C as the C-built compiler on every test, example, library and tool source | **done**: 662 `check`/`build` runs identical |
 | **N3** compiler | `capstanc`, compiled natively, writes C output byte-identical to the C-built compiler's for its own source | **done**: 949,521 bytes, identical |
 | **N4** C-free self-hosting | the natively compiled compiler compiles itself natively, and that executable reproduces itself byte for byte (a native fixpoint): no C toolchain in the loop | **done**: `make native`; the Python seed also emits the same executable directly, so a bootstrap needs no C compiler at any step |
-| **N5** collector | a precise garbage collector for native programs; every program behaves identically when collecting at every allocation | **done**: 74 programs under `CAPSTAN_GC_STRESS=1`; `tests/gc/churn.cap` (about 1 GB of garbage) within 16 MiB; the compiler compiles itself within 64 MiB, and identically when collecting every 500 allocations |
+| **N5** collector | a precise garbage collector for native programs; every program behaves identically when collecting at every allocation | **done**: 80 programs under `CAPSTAN_GC_STRESS=1 CAPSTAN_GC_VERIFY=1`; `tests/gc/churn.cap` (about 1 GB of garbage) within 16 MiB; the compiler compiles itself within 64 MiB, and identically when collecting every 500 allocations |
 | **N6** whole language | every conformance program and example compiles natively | **done**: 86 of 86, identical; crypto cross-verified with the C build |
 | N7 retire C | tools, Shroud and the test programs run natively on Linux; the C backend remains only as the differential oracle; macOS and Windows targets | the language server and the formatter run natively and pass their own test drivers |
 
@@ -97,6 +97,12 @@ scanning, and no word is treated as a reference unless the compiler says it is o
 - `CAPSTAN_GC_STRESS=N` collects every N allocations; `CAPSTAN_GC_STATS` prints the
   same summary line as the C runtime at exit. When the heap limit is reached, a small
   reserve beyond it is used to report the CWE-400 check.
+- `CAPSTAN_GC_VERIFY` (native only, for testing) checks root completeness while a program
+  runs: freed blocks are quarantined, not reused. Each is marked as freed, its payload
+  filled with a pattern. If a later collection reaches one through a recorded root, an
+  earlier collection missed a reference to it, and the program stops with a CWE-416
+  check; a program that reads one sees the pattern (a wrong value or a fault on the
+  address), which the differential tests catch. The heap only grows in this mode.
 - The collector's own code allocates nothing, and reaches memory only through two
   intrinsics (`rt_peek`, `rt_poke`) that the compiler refuses to compile anywhere but
   in `lib/native/rt.cap` (CWE-284).

@@ -1119,15 +1119,33 @@ PYEOF
   else bad "native formatter" "${out:-build failed}"; fi
   # Milestone N5: the precise collector. Collecting at every allocation, every program
   # must still behave exactly as its C build: a missing root would free a live object.
+  # CAPSTAN_GC_VERIFY quarantines every freed block (never reused, filled with a
+  # pattern), so a missed root also stops the program with a CWE-416 check when a later
+  # collection reaches the block, or shows as the pattern in its output.
   sfail=0; sn=0
   for f in "$ROOT"/tests/accept/*.cap "$ROOT"/tests/runtime/*.cap "$ROOT"/tests/gc/integrity.cap "$ROOT"/examples/*.cap \
            "$ROOT"/tests/native/features.cap; do
     grep -qE '^// env: .*CAPSTAN_(GC_STRESS|MAX_HEAP)' "$f" && continue
     native_pair gcs "$f" 2>/dev/null || continue
     sn=$((sn+1))
-    native_same gcs CAPSTAN_GC_STRESS=1 -- || { bad "N5 ${f#$ROOT/}" "differs when collecting at every allocation"; sfail=1; }
+    native_same gcs CAPSTAN_GC_STRESS=1 CAPSTAN_GC_VERIFY=1 -- || { bad "N5 ${f#$ROOT/}" "differs when collecting at every allocation with freed blocks quarantined"; sfail=1; }
   done
-  (( sfail )) || ok "N5: $sn programs collect at every allocation (CAPSTAN_GC_STRESS=1) and behave exactly as their C builds"
+  (( sfail )) || ok "N5: $sn programs collect at every allocation with every freed block quarantined (CAPSTAN_GC_STRESS=1 CAPSTAN_GC_VERIFY=1) and behave exactly as their C builds"
+  # Fault injection: with the call records or the frame descriptors removed from a real
+  # executable, the verification mode must detect the lost roots.
+  vfail=0
+  if "$C" native -o "$tmp/vf.n" --map "$tmp/vf.sym" --rt "$NRT" "$ROOT/tests/native/features.cap" >/dev/null 2>&1 && chmod +x "$tmp/vf.n" &&
+     (cd "$tmp" && CAPSTAN_GC_STRESS=1 CAPSTAN_GC_VERIFY=1 ./vf.n >vf.out 2>&1; echo "status $?" >>vf.out); then
+    for how in records frames; do
+      if $PY "$ROOT/tests/native/strip_roots.py" "$tmp/vf.n" "$tmp/vf.$how" "$how" "$tmp/vf.sym" >/dev/null && chmod +x "$tmp/vf.$how"; then
+        (cd "$tmp" && CAPSTAN_GC_STRESS=1 CAPSTAN_GC_VERIFY=1 timeout 60 "./vf.$how" >"vf.$how.out" 2>&1; echo "status $?" >>"vf.$how.out")
+        if cmp -s "$tmp/vf.out" "$tmp/vf.$how.out"; then bad "N5 verify" "lost roots ($how removed) went undetected"; vfail=1; fi
+      else bad "N5 verify" "could not remove the $how"; vfail=1; fi
+    done
+    grep -q "collector freed a reachable object" "$tmp/vf.records.out" ||
+      { bad "N5 verify" "removed call records were not reported as a freed reachable object"; vfail=1; }
+  else bad "N5 verify" "features.cap failed under CAPSTAN_GC_VERIFY"; vfail=1; fi
+  (( vfail )) || ok "N5: executables with their call records or frame descriptors removed are detected by CAPSTAN_GC_VERIFY"
   if native_pair churn "$ROOT/tests/gc/churn.cap" && (cd "$tmp" && CAPSTAN_MAX_HEAP=16M ./churn.n >churn.out 2>&1) && grep -q '^checksum ' "$tmp/churn.out"; then
     ok "N5: about 1 GB of garbage collected within a 16 MiB heap (tests/gc/churn.cap)"
   else bad "N5 churn" "garbage not reclaimed within 16 MiB: $(head -2 "$tmp/churn.out" 2>/dev/null)"; fi
@@ -1152,6 +1170,12 @@ PYEOF
     if "$tmp/capn1" build -o "$tmp/capn-stage.c" $SRC >/dev/null 2>&1 && "$C" build -o "$tmp/capc-stage.c" $SRC >/dev/null 2>&1 && cmp -s "$tmp/capn-stage.c" "$tmp/capc-stage.c"; then
       ok "N3: the native compiler compiles itself to C identical to the C-built compiler's"
     else bad "N3" "native compiler's C output for its own source differs"; fi
+    # N5: the compiler with every freed block quarantined (CAPSTAN_GC_VERIFY): a missed
+    # root anywhere in a full self-compilation would stop it or change its output.
+    VSTRESS=""; (( FULL )) && VSTRESS="CAPSTAN_GC_STRESS=20000"
+    if env CAPSTAN_GC_VERIFY=1 $VSTRESS CAPSTAN_MAX_HEAP=2G "$tmp/capn1" build -o "$tmp/capn-verify.c" $SRC >/dev/null 2>&1 && cmp -s "$tmp/capn-verify.c" "$tmp/capc-stage.c"; then
+      ok "N5: the native compiler compiles itself with every freed block quarantined${VSTRESS:+ ($VSTRESS)}, output identical"
+    else bad "N5 compiler verify" "differs or stops under CAPSTAN_GC_VERIFY"; fi
     # N5: the same, within a 64 MiB heap, and (with --full) collecting every 500 allocations.
     if CAPSTAN_MAX_HEAP=64M "$tmp/capn1" build -o "$tmp/capn-small.c" $SRC >/dev/null 2>&1 && cmp -s "$tmp/capn-small.c" "$tmp/capc-stage.c"; then
       ok "N5: the native compiler compiles itself within a 64 MiB heap, output identical"

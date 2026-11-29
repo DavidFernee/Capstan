@@ -83,7 +83,7 @@ and which the compiler refuses in any other file (CWE-284).
 |---|---|---|---|
 | Checked tree → machine code | values, left-to-right evaluation, short-circuit, every run-time check with the C backend's message, CWE and status | 86 conformance programs and examples identical on stdout, stderr and status; 18 forced check failures; the compiler, compiled natively, identical to the C-built one on 662 runs and on its own source (N2, N3) | tested |
 | Runtime functions | each mirrors the named C runtime function | differential tests (validators and escapes on 90,000 slices of source and random bytes, maps, crypto cross-verification, io programs, the language server and formatter drivers) | tested |
-| Collector roots | every live reference is discoverable at every collection | 80 programs identical collecting at every allocation; the compiler compiles itself identically collecting every 500 allocations (`--full`) | tested; **no proof** |
+| Collector roots | every live reference is discoverable at every collection | 80 programs identical collecting at every allocation with every freed block quarantined (`CAPSTAN_GC_VERIFY`); the compiler compiles itself identically under quarantine, and collecting every 500 allocations (`--full`); executables with their call records or frame descriptors removed are detected | tested, with a run-time check of the consequence; **no proof** |
 | Collector heap | blocks, free lists and sweep preserve the heap | bounded-heap runs (`churn` in 16 MiB; the compiler in 64 MiB); block-start bitmap guards tracing | tested; **no proof** |
 | Machine code → executable | segment permissions, layout, entry, collector metadata well-formed | `tools/native_check.cap`, an independent validator, on the executables the tests build, with negative controls | **independently checked** per executable |
 | Self-hosting | the native compiler reproduces itself | native fixpoint; Python seed produces the same executable | tested (not a correctness argument: RFC §13) |
@@ -107,8 +107,14 @@ frame-pointer chain with per-call stack maps, not through a separate shadow stac
 ## 6. Known gaps and open obligations
 
 1. Lowering through CCAM (section 2).
-2. A proof, or an independent per-run check, of root completeness: that every
-   reference live at a safepoint is in the recorded temporaries or frame descriptor.
+2. A proof of root completeness: that every reference live at a safepoint is in the
+   recorded temporaries or frame descriptor. `CAPSTAN_GC_VERIFY` checks the consequence
+   in each test run: it detects a missed root whose object is used again, either when a
+   later collection reaches it through a recorded root (a CWE-416 check) or by the
+   quarantine pattern appearing in the program's results. It does not detect a missed
+   root whose object is never used again, which is harmless, and it runs only where
+   tests run it. The check is part of the collector it tests, but it is independent of
+   the maps the code generator emits.
 3. Constant-time behaviour of `secret_eq`, `hash_verify` and `verify_password` holds in
    the source; it is not verified at the machine-code level (RFC §5).
 4. Translation validation of code generation (RFC §6.2) beyond the image and metadata
@@ -143,5 +149,8 @@ Suggested order, highest risk first:
 7. **The ELF writer** (`elf_image`), checked independently by `tools/native_check.cap`.
 
 Tools: `capstanc native --map symbols.txt` writes function addresses for gdb;
-`CAPSTAN_GC_STRESS=1` collects at every allocation; `CAPSTAN_GC_STATS=1` reports heap
-use; `tools/native_check.cap` validates an executable.
+`CAPSTAN_GC_STRESS=1` collects at every allocation; `CAPSTAN_GC_VERIFY=1` quarantines
+freed blocks and reports a freed object that is reached again; `CAPSTAN_GC_STATS=1`
+reports heap use; `tools/native_check.cap` validates an executable;
+`tests/native/strip_roots.py` removes root maps from an executable, to show that a
+missing root is detected.
