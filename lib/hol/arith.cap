@@ -147,9 +147,16 @@ Thm? induct_rw_ord(NumTheory nt, List<Thm> eqns, Ordered ord, HolTerm goal) {
             if (let suc = const_named(nt.ctx, "SUC")) {
                 if (let sn = mk_comb(suc, n)) {
                     if (let bs = open_with(lam, sn)) {
+                        // The induction hypothesis comes first: it is the most specific rule.
                         List<Thm> with_ih = new List<Thm>();
+                        // An equation (under any quantifiers) is used as it is; any other
+                        // hypothesis p as p = T, with its quantifiers stripped.
+                        if (let _e = hol_dest_eq(strip_forall(body).body)) {
+                            if (let ih = hol_assume(body)) { with_ih.push(ih); }
+                        } else {
+                            if (let iht = eqt_intro(spec_all(hol_assume(body)))) { with_ih.push(iht); }
+                        }
                         for (int i = 0; i < eqns.len(); i += 1) { with_ih.push(eqns[i]); }
-                        if (let ih = hol_assume(body)) { with_ih.push(ih); }
                         step = gen(n, disch(body, rw_goal_ord(with_ih, ord, bs)));
                     }
                 }

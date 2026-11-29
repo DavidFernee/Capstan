@@ -99,6 +99,7 @@ final check rejected it.)
 | `lib/hol/parse.cap` | a parser for terms and types with type inference, so theorems are stated as text |
 | `lib/hol/quant.cap` | EXISTS, CHOOSE, SELECT_RULE, double negation, NOT_FORALL |
 | `lib/hol/arith.cap` | **arithmetic**: `+` and `*` defined from the recursion theorem (new_specification derived from choice); commutativity, associativity and distributivity proved by induction with rewriting, using **ordered rewriting** (commutativity applies only when it makes a term smaller) so sums reach a normal form |
+| `lib/hol/order.cap` | `<=`, `<`, `PRE` and `-` defined by recursion; boolean simplifications proved by the tautology checker; `0 <= n`, `n <= n`, `(SUC m <= SUC n) = (m <= n)`, `(n < n) = F`, `0 - n = 0`, `SUC m - SUC n = m - n`, `n - n = 0`, `(m + n) - n = m` |
 | `lib/hol/nums.cap` | **the natural numbers**, built from the axiom of infinity as in HOL Light: the type `num`, `0`, `SUC`, and, with no hypotheses, `~(SUC n = 0)`, `SUC m = SUC n ==> m = n`, induction, and the **primitive recursion theorem** `!e f. ?fn. fn 0 = e /\ !n. fn (SUC n) = f (fn n) n` |
 
 ## What it does not give yet
