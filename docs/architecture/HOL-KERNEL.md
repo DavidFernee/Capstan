@@ -52,6 +52,15 @@ exported to, those systems.
    private field of one record to two different values in turn and checks whether the
    other record's field follows both, which only the same object can do. Nothing is
    assumed: every equality is decided exactly.
+
+   The probe test briefly writes a private field and restores it, so it relies on no
+   other code running kernel functions at the same moment. That holds by the language
+   contract: Capstan has no threads (docs/F1-LANGUAGE-CONTRACT.md, section 10), and kernel
+   records are opaque, so only kernel code can see the field. If Capstan gains
+   concurrency, or exposes struct identity (docs/SPEC.md deliberately does not), this
+   test must be replaced or the kernel serialised. The linking step only ever joins
+   records that a full structural comparison has found equal, so it preserves equality
+   as an equivalence relation; a wrong comparison would be wrong without it too.
 4. **No axioms can be added.** The only axioms are the three standard ones, as functions
    with fixed statements. Definitions are conservative: the kernel checks that a
    definition is closed and that every type variable in its body occurs in its type,
@@ -63,10 +72,19 @@ decision procedures, the compiler proofs) can only produce theorems by calling t
 functions, so a bug outside the kernel can make a proof fail but cannot make a false
 theorem.
 
+6. **Proof logging records, and changes nothing.** Each theorem has an optional `why`
+   record of the rule that derived it and that rule's inputs, for replay by an
+   independent checker. It is filled in only when the constant `K_LOG` is true (false by
+   default), no rule reads it, and it is as private as the rest of the theorem: the
+   tests check that clearing it or changing a record is refused (CAP-PRIVATE). The
+   read-only `hol_proof_*` accessors expose it to an untrusted serialiser. This is a
+   change to the trusted kernel, made small so it can be reviewed on its own.
+
 ## Assumptions
 
-The only assumption is that **the Capstan compiler and runtime** compile and run the
-kernel faithfully (see "What it does not give yet"). There is no cryptographic or
+The only assumptions are that **the Capstan compiler and runtime** compile and run the
+kernel faithfully (see "What it does not give yet"), and that kernel code runs on one
+thread, which the language contract guarantees today. There is no cryptographic or
 probabilistic assumption.
 
 ## Evidence
