@@ -5,21 +5,22 @@ in Capstan, plus deliberate workarounds (laundering untrusted input, hiding cred
 innocuous names, using the wrong escaper). Every verdict is an executable test in
 `tests/cwe/atlas.py`, re-checked by the test suite against the current compiler.
 
-The rest of the CWE list (hardware design, organisational and process weaknesses, and
-categories and views) is outside scope: it describes things program code cannot express.
-Attempts are written from the CWE descriptions; this atlas is not an official MITRE mapping.
+Every other weakness in CWE 5.0 (hardware design, process, design and policy weaknesses, and
+variants not yet written as attempts) is assessed in the [CWE catalogue](CWE-CATALOGUE.md), which
+the test suite checks covers all 956. Attempts are written from the CWE descriptions; this atlas
+is not an official MITRE mapping.
 
-**255 weaknesses, 301 attempts.** Counting each weakness once, by its weakest attempt:
+**344 weaknesses, 390 attempts.** Counting each weakness once, by its weakest attempt:
 
 | Outcome | Weaknesses |
 |---|---|
-| Prevented: rejected at compile time | 81 |
-| Prevented: stopped safely at run time | 25 |
-| Prevented: attempt compiles but has no effect | 16 |
-| Inexpressible: the construct does not exist | 71 |
+| Prevented: rejected at compile time | 94 |
+| Prevented: stopped safely at run time | 28 |
+| Prevented: attempt compiles but has no effect | 50 |
+| Inexpressible: the construct does not exist | 107 |
 | Possible only through an audited escape hatch | 2 |
 | Logic or design decision: beyond any language | 22 |
-| **Gap: can be written** | 5 |
+| **Gap: can be written** | 8 |
 | Not applicable (yet) | 33 |
 
 ## Gaps: weaknesses that can still be written
@@ -34,6 +35,9 @@ closes a gap the test fails and the entry is reclassified.
 | [862](https://cwe.mitre.org/data/definitions/862.html) | Missing authorization (data type not declared sensitive) | `string read_any(Record r) { return r.body; }` | Protection starts when the type is declared sensitive. It is declared once per type, not per function, but it can still be forgotten. |
 | [306](https://cwe.mitre.org/data/definitions/306.html) | Missing authentication for critical function | `void delete_all_records() { }` | An operation that touches no sensitive data value cannot be recognised as critical; it must be declared protected. |
 | [79](https://cwe.mitre.org/data/definitions/79.html) | Cross-site scripting (Html assembled across separate statements) | `int main() { if (let t = read_line(65536)) { Html v = escape_html(t); Html page = "<img...` | The context of escaped text is checked only where escape_html() is called in the same expression as the literal HTML around it. Contextual HTML templates, which track context across statements, are on the roadmap. |
+| [72](https://cwe.mitre.org/data/definitions/72.html) | Apple HFS+ alternate data stream path ('..namedfork') | `int main() { if (let p = validate_path(taint("file/..namedfork/rsrc"))) { println("acce...` | validate_path() accepts '..namedfork' as an ordinary name, but macOS resolves 'file/..namedfork/rsrc' to the resource fork of 'file', bypassing checks made on the file name. Reject the '..namedfork' component (and Windows reserved names, CWE-67) in validate_path() and the v0.6 Path type. |
+| [1389](https://cwe.mitre.org/data/definitions/1389.html) | Incorrect parsing of numbers with different radices (leading zero) | `int main() { if (let n = validate_int(taint("010"))) { println(int_to_str(n)); } return...` | validate_int() accepts leading zeros ('010' is 10, '-0' is 0). Capstan itself reads decimal, but a component that parses '010' as octal (8) sees a different value, so a checked number can change meaning downstream. Accept only the canonical decimal form (no leading zeros, no '-0'). |
+| [615](https://cwe.mitre.org/data/definitions/615.html) | Inclusion of sensitive information in source code comments (cloud access key) | `// deploy with key AKIAIOSFODNN7EXAMPLE` | The same key is rejected as a string literal (CWE-798). Run the credential-format scanner over comments too, as the CWE-546 comment check already does for backdoor notes. |
 
 ## Beyond any language: logic and design decisions
 
@@ -81,8 +85,37 @@ wrong. No compiler can tell them from intended behaviour. Each attempt still com
 | [22](https://cwe.mitre.org/data/definitions/22.html) | Path traversal (attempt through validate_path) | Prevented: attempt compiles but has no effect |  |
 | [22](https://cwe.mitre.org/data/definitions/22.html) | Path traversal | Prevented: rejected at compile time | `CWE-20`. |
 | [23](https://cwe.mitre.org/data/definitions/23.html) | Relative path traversal | Prevented: rejected at compile time | `CWE-20`. |
+| [24](https://cwe.mitre.org/data/definitions/24.html) | Path traversal: '../filedir' | Prevented: attempt compiles but has no effect |  |
+| [25](https://cwe.mitre.org/data/definitions/25.html) | Path traversal: '/../filedir' | Prevented: attempt compiles but has no effect |  |
+| [26](https://cwe.mitre.org/data/definitions/26.html) | Path traversal: '/dir/../filename' | Prevented: attempt compiles but has no effect |  |
+| [27](https://cwe.mitre.org/data/definitions/27.html) | Path traversal: 'dir/../../filename' | Prevented: attempt compiles but has no effect |  |
+| [28](https://cwe.mitre.org/data/definitions/28.html) | Path traversal: '..\\filedir' | Prevented: attempt compiles but has no effect |  |
+| [29](https://cwe.mitre.org/data/definitions/29.html) | Path traversal: '\\..\\filename' | Prevented: attempt compiles but has no effect |  |
+| [30](https://cwe.mitre.org/data/definitions/30.html) | Path traversal: '\\dir\\..\\filename' | Prevented: attempt compiles but has no effect |  |
+| [31](https://cwe.mitre.org/data/definitions/31.html) | Path traversal: 'dir\\..\\..\\filename' | Prevented: attempt compiles but has no effect |  |
+| [34](https://cwe.mitre.org/data/definitions/34.html) | Path traversal: '....//' | Prevented: attempt compiles but has no effect |  |
+| [35](https://cwe.mitre.org/data/definitions/35.html) | Path traversal: '.../...//' | Prevented: attempt compiles but has no effect |  |
 | [36](https://cwe.mitre.org/data/definitions/36.html) | Absolute path traversal | Prevented: rejected at compile time | `CWE-20`. |
+| [37](https://cwe.mitre.org/data/definitions/37.html) | Path traversal: '/absolute/pathname/here' | Prevented: attempt compiles but has no effect |  |
+| [38](https://cwe.mitre.org/data/definitions/38.html) | Path traversal: '\\absolute\\pathname\\here' | Prevented: attempt compiles but has no effect |  |
+| [39](https://cwe.mitre.org/data/definitions/39.html) | Path traversal: 'C:dirname' | Prevented: attempt compiles but has no effect |  |
+| [40](https://cwe.mitre.org/data/definitions/40.html) | Path traversal: '\\\\UNC\\share\\name' | Prevented: attempt compiles but has no effect |  |
+| [46](https://cwe.mitre.org/data/definitions/46.html) | Path equivalence: 'filename ' (trailing space) | Prevented: attempt compiles but has no effect |  |
+| [47](https://cwe.mitre.org/data/definitions/47.html) | Path equivalence: ' filename' (leading space) | Prevented: attempt compiles but has no effect |  |
+| [48](https://cwe.mitre.org/data/definitions/48.html) | Path equivalence: 'file name' (internal whitespace) | Prevented: attempt compiles but has no effect |  |
+| [49](https://cwe.mitre.org/data/definitions/49.html) | Path equivalence: 'filename/' (trailing slash) | Prevented: attempt compiles but has no effect |  |
+| [50](https://cwe.mitre.org/data/definitions/50.html) | Path equivalence: '//multiple/leading/slash' | Prevented: attempt compiles but has no effect |  |
+| [51](https://cwe.mitre.org/data/definitions/51.html) | Path equivalence: '/multiple//internal/slash' | Prevented: attempt compiles but has no effect |  |
+| [52](https://cwe.mitre.org/data/definitions/52.html) | Path equivalence: 'multiple/trailing/slash//' | Prevented: attempt compiles but has no effect |  |
+| [53](https://cwe.mitre.org/data/definitions/53.html) | Path equivalence: multiple internal backslash | Prevented: attempt compiles but has no effect |  |
+| [54](https://cwe.mitre.org/data/definitions/54.html) | Path equivalence: 'filedir\\' (trailing backslash) | Prevented: attempt compiles but has no effect |  |
+| [55](https://cwe.mitre.org/data/definitions/55.html) | Path equivalence: '/./' (single dot directory) | Prevented: attempt compiles but has no effect |  |
+| [56](https://cwe.mitre.org/data/definitions/56.html) | Path equivalence: 'filedir*' (wildcard) | Prevented: attempt compiles but has no effect |  |
+| [57](https://cwe.mitre.org/data/definitions/57.html) | Path equivalence: 'fakedir/../realdir/filename' | Prevented: attempt compiles but has no effect |  |
+| [58](https://cwe.mitre.org/data/definitions/58.html) | Path equivalence: Windows 8.3 filename | Prevented: attempt compiles but has no effect |  |
 | [59](https://cwe.mitre.org/data/definitions/59.html) | Improper link resolution before file access (link following) | Not applicable (yet) | File access follows symbolic links; capability-based file access (v0.6) will address it. |
+| [69](https://cwe.mitre.org/data/definitions/69.html) | Windows ::DATA alternate data stream | Prevented: attempt compiles but has no effect |  |
+| [72](https://cwe.mitre.org/data/definitions/72.html) | Apple HFS+ alternate data stream path ('..namedfork') | **Gap: can be written** | validate_path() accepts '..namedfork' as an ordinary name, but macOS resolves 'file/..namedfork/rsrc' to the resource fork of 'file', bypassing checks made on the file name. Reject the '..namedfork' component (and Windows reserved names, CWE-67) in validate_path() and the v0.6 Path type. |
 | [73](https://cwe.mitre.org/data/definitions/73.html) | External control of file name or path | Prevented: rejected at compile time | `CWE-20`. |
 | [74](https://cwe.mitre.org/data/definitions/74.html) | Injection (generic) | Prevented: rejected at compile time | `CWE-20`. |
 | [77](https://cwe.mitre.org/data/definitions/77.html) | Command injection | Prevented: rejected at compile time | `CWE-78`. |
@@ -98,6 +131,11 @@ wrong. No compiler can tell them from intended behaviour. Each attempt still com
 | [79](https://cwe.mitre.org/data/definitions/79.html) | Cross-site scripting (escaped text in a URL attribute) | Prevented: rejected at compile time | `CWE-79`. |
 | [79](https://cwe.mitre.org/data/definitions/79.html) | Cross-site scripting (escaped text in a script block) | Prevented: rejected at compile time | `CWE-79`. |
 | [80](https://cwe.mitre.org/data/definitions/80.html) | Basic XSS (improper neutralization of script tags) | Prevented: attempt compiles but has no effect |  |
+| [81](https://cwe.mitre.org/data/definitions/81.html) | XSS in an error message web page | Prevented: attempt compiles but has no effect |  |
+| [82](https://cwe.mitre.org/data/definitions/82.html) | XSS in attributes of IMG tags | Prevented: rejected at compile time | `CWE-79`. |
+| [83](https://cwe.mitre.org/data/definitions/83.html) | XSS in an unquoted attribute | Prevented: rejected at compile time | `CWE-79`. |
+| [84](https://cwe.mitre.org/data/definitions/84.html) | XSS through an encoded URI scheme | Prevented: rejected at compile time | `CWE-79`. |
+| [85](https://cwe.mitre.org/data/definitions/85.html) | Doubled character XSS manipulation | Prevented: attempt compiles but has no effect |  |
 | [88](https://cwe.mitre.org/data/definitions/88.html) | Argument injection | Prevented: rejected at compile time | `CWE-88`. |
 | [88](https://cwe.mitre.org/data/definitions/88.html) | Argument injection (computed argument read as an option) | Prevented: rejected at compile time | `CWE-88`. Every computed argument must follow a literal "--"; validate_path() also refuses a leading '-'. |
 | [89](https://cwe.mitre.org/data/definitions/89.html) | SQL injection (attempt through a bound parameter) | Prevented: attempt compiles but has no effect |  |
@@ -139,6 +177,13 @@ wrong. No compiler can tell them from intended behaviour. Each attempt still com
 | [129](https://cwe.mitre.org/data/definitions/129.html) | Improper validation of array index | Prevented: stopped safely at run time | `CWE-125`. |
 | [131](https://cwe.mitre.org/data/definitions/131.html) | Incorrect calculation of buffer size | Inexpressible: the construct does not exist |  |
 | [134](https://cwe.mitre.org/data/definitions/134.html) | Use of externally-controlled format string | Prevented: rejected at compile time | `CWE-134`. |
+| [141](https://cwe.mitre.org/data/definitions/141.html) | Improper neutralisation of argument delimiters | Prevented: rejected at compile time | `CWE-88`. |
+| [144](https://cwe.mitre.org/data/definitions/144.html) | Improper neutralisation of line delimiters (log forging) | Prevented: attempt compiles but has no effect |  |
+| [146](https://cwe.mitre.org/data/definitions/146.html) | Improper neutralisation of command delimiters | Prevented: attempt compiles but has no effect | The delimiter reaches the program as one argument; no shell interprets it. |
+| [149](https://cwe.mitre.org/data/definitions/149.html) | Improper neutralisation of quoting syntax (SQL) | Prevented: rejected at compile time | `CWE-89`. |
+| [150](https://cwe.mitre.org/data/definitions/150.html) | Improper neutralisation of escape and control sequences (terminal) | Prevented: rejected at compile time | `CWE-117`. |
+| [151](https://cwe.mitre.org/data/definitions/151.html) | Improper neutralisation of comment delimiters (SQL) | Prevented: attempt compiles but has no effect | The comment delimiter is bound as a parameter value, so it is data. |
+| [158](https://cwe.mitre.org/data/definitions/158.html) | Improper neutralisation of a NUL byte in a path | Prevented: attempt compiles but has no effect |  |
 | [170](https://cwe.mitre.org/data/definitions/170.html) | Improper null termination | Prevented: attempt compiles but has no effect | Strings carry their length; an embedded zero byte does not truncate them. |
 | [172](https://cwe.mitre.org/data/definitions/172.html) | Encoding error | Not applicable (yet) | Strings are bytes; encodings are not interpreted. |
 | [176](https://cwe.mitre.org/data/definitions/176.html) | Improper handling of Unicode encoding | Prevented: attempt compiles but has no effect |  |
@@ -150,6 +195,7 @@ wrong. No compiler can tell them from intended behaviour. Each attempt still com
 | [190](https://cwe.mitre.org/data/definitions/190.html) | Integer overflow (bits shifted out by <<) | Prevented: stopped safely at run time | `CWE-190`. << is checked like multiplication; wrapping_shl() is the explicit modular form. |
 | [191](https://cwe.mitre.org/data/definitions/191.html) | Integer underflow | Prevented: stopped safely at run time | `CWE-191`. |
 | [192](https://cwe.mitre.org/data/definitions/192.html) | Integer coercion error | Inexpressible: the construct does not exist |  |
+| [193](https://cwe.mitre.org/data/definitions/193.html) | Off-by-one error | Prevented: stopped safely at run time | `CWE-125`. The logic error remains; its effect is a safe stop, not an out-of-bounds read. |
 | [194](https://cwe.mitre.org/data/definitions/194.html) | Unexpected sign extension | Inexpressible: the construct does not exist |  |
 | [195](https://cwe.mitre.org/data/definitions/195.html) | Signed to unsigned conversion error | Inexpressible: the construct does not exist |  |
 | [196](https://cwe.mitre.org/data/definitions/196.html) | Unsigned to signed conversion error | Inexpressible: the construct does not exist |  |
@@ -165,6 +211,7 @@ wrong. No compiler can tell them from intended behaviour. Each attempt still com
 | [215](https://cwe.mitre.org/data/definitions/215.html) | Insertion of sensitive information into debugging code | Prevented: rejected at compile time | `CWE-532`. |
 | [226](https://cwe.mitre.org/data/definitions/226.html) | Sensitive information in resource not removed before reuse | Prevented: attempt compiles but has no effect | Memory is zeroed when the collector reuses it and when it is allocated. Freed but not yet reused memory is not wiped; see CWE-244. |
 | [242](https://cwe.mitre.org/data/definitions/242.html) | Use of inherently dangerous function | Prevented: rejected at compile time | `CWE-120`. |
+| [243](https://cwe.mitre.org/data/definitions/243.html) | Creation of chroot jail without changing working directory | Inexpressible: the construct does not exist |  |
 | [244](https://cwe.mitre.org/data/definitions/244.html) | Improper clearing of heap memory before release (heap inspection) | Prevented: attempt compiles but has no effect | Secrets live in their own memory class and are zeroed when collected; tests/unit proves it. Password-hashing scratch buffers are wiped too. |
 | [248](https://cwe.mitre.org/data/definitions/248.html) | Uncaught exception | Inexpressible: the construct does not exist |  |
 | [250](https://cwe.mitre.org/data/definitions/250.html) | Execution with unnecessary privileges | Not applicable (yet) | Deployment concern; capability-based I/O (v0.6) limits what code can touch. |
@@ -172,6 +219,7 @@ wrong. No compiler can tell them from intended behaviour. Each attempt still com
 | [253](https://cwe.mitre.org/data/definitions/253.html) | Incorrect check of function return value | Prevented: rejected at compile time | `type mismatch`. |
 | [256](https://cwe.mitre.org/data/definitions/256.html) | Plaintext storage of a password | Prevented: rejected at compile time | `CWE-256`. |
 | [257](https://cwe.mitre.org/data/definitions/257.html) | Storing passwords in a recoverable format | Prevented: rejected at compile time | `CWE-256`. |
+| [258](https://cwe.mitre.org/data/definitions/258.html) | Password read from a configuration file | Prevented: rejected at compile time | `expected Secret, found Tainted`. A Secret only comes from secret_env(); file contents are Tainted. |
 | [259](https://cwe.mitre.org/data/definitions/259.html) | Use of hard-coded password | Prevented: rejected at compile time | `CWE-798`. |
 | [266](https://cwe.mitre.org/data/definitions/266.html) | Incorrect privilege assignment | Logic or design decision: beyond any language | Default roles are policy. |
 | [269](https://cwe.mitre.org/data/definitions/269.html) | Improper privilege management | Prevented: rejected at compile time | `CWE-862`. Changing a sensitive record also needs a grant. |
@@ -203,6 +251,8 @@ wrong. No compiler can tell them from intended behaviour. Each attempt still com
 | [330](https://cwe.mitre.org/data/definitions/330.html) | Use of insufficiently random values | Prevented: rejected at compile time | `CWE-338`. |
 | [331](https://cwe.mitre.org/data/definitions/331.html) | Insufficient entropy | Prevented: rejected at compile time | `CWE-338`. |
 | [335](https://cwe.mitre.org/data/definitions/335.html) | Incorrect usage of seeds in PRNG | Inexpressible: the construct does not exist |  |
+| [336](https://cwe.mitre.org/data/definitions/336.html) | Same seed in a PRNG | Inexpressible: the construct does not exist |  |
+| [337](https://cwe.mitre.org/data/definitions/337.html) | Predictable seed in a PRNG | Inexpressible: the construct does not exist |  |
 | [338](https://cwe.mitre.org/data/definitions/338.html) | Use of cryptographically weak PRNG | Prevented: rejected at compile time | `CWE-338`. |
 | [345](https://cwe.mitre.org/data/definitions/345.html) | Insufficient verification of data authenticity | Not applicable (yet) | No signature API yet. |
 | [347](https://cwe.mitre.org/data/definitions/347.html) | Improper verification of cryptographic signature | Inexpressible: the construct does not exist |  |
@@ -220,6 +270,7 @@ wrong. No compiler can tell them from intended behaviour. Each attempt still com
 | [385](https://cwe.mitre.org/data/definitions/385.html) | Covert timing channel | Not applicable (yet) | Below the language. |
 | [390](https://cwe.mitre.org/data/definitions/390.html) | Detection of error condition without action | Prevented: rejected at compile time | `CWE-390`. An empty else is a warning; an error with --strict (tested that way). |
 | [391](https://cwe.mitre.org/data/definitions/391.html) | Unchecked error condition | Prevented: rejected at compile time | `CWE-476`. |
+| [395](https://cwe.mitre.org/data/definitions/395.html) | Catching NullPointerException to detect null dereference | Inexpressible: the construct does not exist |  |
 | [396](https://cwe.mitre.org/data/definitions/396.html) | Declaration of catch for generic exception | Inexpressible: the construct does not exist |  |
 | [397](https://cwe.mitre.org/data/definitions/397.html) | Declaration of throws for generic exception | Inexpressible: the construct does not exist |  |
 | [400](https://cwe.mitre.org/data/definitions/400.html) | Uncontrolled resource consumption | Prevented: stopped safely at run time | `CWE-400`. The heap limit (CAPSTAN_MAX_HEAP; 64 MB in this test) stops runaway allocation safely. validate_range() bounds input values. |
@@ -233,8 +284,12 @@ wrong. No compiler can tell them from intended behaviour. Each attempt still com
 | [426](https://cwe.mitre.org/data/definitions/426.html) | Untrusted search path | Inexpressible: the construct does not exist |  |
 | [427](https://cwe.mitre.org/data/definitions/427.html) | Uncontrolled search path element | Inexpressible: the construct does not exist |  |
 | [434](https://cwe.mitre.org/data/definitions/434.html) | Unrestricted upload of file with dangerous type | Not applicable (yet) | No upload facility. |
+| [454](https://cwe.mitre.org/data/definitions/454.html) | External initialisation of trusted variables | Prevented: rejected at compile time | `CWE-20`. |
+| [456](https://cwe.mitre.org/data/definitions/456.html) | Missing initialisation of a variable | Prevented: rejected at compile time | `CWE-457`. |
 | [457](https://cwe.mitre.org/data/definitions/457.html) | Use of uninitialized variable | Prevented: rejected at compile time | `CWE-457`. |
 | [459](https://cwe.mitre.org/data/definitions/459.html) | Incomplete cleanup | Inexpressible: the construct does not exist |  |
+| [460](https://cwe.mitre.org/data/definitions/460.html) | Improper cleanup on thrown exception | Inexpressible: the construct does not exist |  |
+| [463](https://cwe.mitre.org/data/definitions/463.html) | Deletion of data structure sentinel | Inexpressible: the construct does not exist |  |
 | [466](https://cwe.mitre.org/data/definitions/466.html) | Return of pointer value outside of expected range | Inexpressible: the construct does not exist |  |
 | [467](https://cwe.mitre.org/data/definitions/467.html) | Use of sizeof() on a pointer type | Inexpressible: the construct does not exist |  |
 | [468](https://cwe.mitre.org/data/definitions/468.html) | Incorrect pointer scaling | Inexpressible: the construct does not exist |  |
@@ -243,15 +298,19 @@ wrong. No compiler can tell them from intended behaviour. Each attempt still com
 | [476](https://cwe.mitre.org/data/definitions/476.html) | NULL pointer dereference | Prevented: rejected at compile time | `CWE-476`. |
 | [477](https://cwe.mitre.org/data/definitions/477.html) | Use of obsolete function | Prevented: rejected at compile time | `CWE-327`. |
 | [478](https://cwe.mitre.org/data/definitions/478.html) | Missing default case in multiple condition expression | Prevented: rejected at compile time | `CWE-478`. match must handle every variant or have an else branch. |
+| [479](https://cwe.mitre.org/data/definitions/479.html) | Signal handler use of a non-reentrant function | Inexpressible: the construct does not exist |  |
 | [480](https://cwe.mitre.org/data/definitions/480.html) | Use of incorrect operator | Logic or design decision: beyond any language | Which operator was meant is the programmer's intent. |
 | [480](https://cwe.mitre.org/data/definitions/480.html) | Use of incorrect operator (bitwise on booleans) | Prevented: rejected at compile time | `CWE-480`. |
 | [481](https://cwe.mitre.org/data/definitions/481.html) | Assigning instead of comparing | Inexpressible: the construct does not exist |  |
 | [482](https://cwe.mitre.org/data/definitions/482.html) | Comparing instead of assigning | Prevented: rejected at compile time | `expression result is unused`. |
 | [483](https://cwe.mitre.org/data/definitions/483.html) | Incorrect block delimitation | Inexpressible: the construct does not exist | Braces are mandatory. |
 | [484](https://cwe.mitre.org/data/definitions/484.html) | Omitted break statement in switch | Inexpressible: the construct does not exist | match has no fall-through between cases. |
+| [486](https://cwe.mitre.org/data/definitions/486.html) | Comparison of classes by name | Inexpressible: the construct does not exist |  |
 | [489](https://cwe.mitre.org/data/definitions/489.html) | Active debug code | Prevented: rejected at compile time | `CWE-489`. A debug switch left on is an error in --release builds (tested that way). |
+| [492](https://cwe.mitre.org/data/definitions/492.html) | Use of inner class containing sensitive data | Inexpressible: the construct does not exist |  |
 | [494](https://cwe.mitre.org/data/definitions/494.html) | Download of code without integrity check | Inexpressible: the construct does not exist |  |
 | [497](https://cwe.mitre.org/data/definitions/497.html) | Exposure of sensitive system information | Not applicable (yet) | No system-information API. |
+| [499](https://cwe.mitre.org/data/definitions/499.html) | Serializable class containing sensitive data | Inexpressible: the construct does not exist |  |
 | [502](https://cwe.mitre.org/data/definitions/502.html) | Deserialization of untrusted data | Inexpressible: the construct does not exist |  |
 | [506](https://cwe.mitre.org/data/definitions/506.html) | Embedded malicious code | Not applicable (yet) | Supply-chain concern; signed packages are planned. |
 | [521](https://cwe.mitre.org/data/definitions/521.html) | Weak password requirements | Logic or design decision: beyond any language | Password rules are policy. |
@@ -263,12 +322,21 @@ wrong. No compiler can tell them from intended behaviour. Each attempt still com
 | [546](https://cwe.mitre.org/data/definitions/546.html) | Suspicious comment | Prevented: rejected at compile time | `CWE-546`. A warning; an error with --strict (tested that way). |
 | [547](https://cwe.mitre.org/data/definitions/547.html) | Use of hard-coded, security-relevant constants | Prevented: rejected at compile time | `CWE-547`. A warning; an error with --strict (tested that way). |
 | [552](https://cwe.mitre.org/data/definitions/552.html) | Files or directories accessible to external parties | Not applicable (yet) | Deployment concern. |
+| [558](https://cwe.mitre.org/data/definitions/558.html) | Use of getlogin() in a multithreaded application | Inexpressible: the construct does not exist |  |
+| [560](https://cwe.mitre.org/data/definitions/560.html) | Use of umask() with chmod-style argument | Inexpressible: the construct does not exist |  |
 | [561](https://cwe.mitre.org/data/definitions/561.html) | Dead code | Prevented: rejected at compile time | `CWE-561`. Warning; an error with --strict (tested that way). |
+| [562](https://cwe.mitre.org/data/definitions/562.html) | Return of stack variable address | Inexpressible: the construct does not exist |  |
 | [563](https://cwe.mitre.org/data/definitions/563.html) | Assignment to variable without use | Prevented: rejected at compile time | `CWE-563`. Warning; an error with --strict (tested that way). |
+| [564](https://cwe.mitre.org/data/definitions/564.html) | Hibernate/HQL query built from external input | Prevented: rejected at compile time | `CWE-89`. |
 | [565](https://cwe.mitre.org/data/definitions/565.html) | Reliance on cookies without validation | Prevented: rejected at compile time | `CWE-807`. |
 | [567](https://cwe.mitre.org/data/definitions/567.html) | Unsynchronized access to shared data | Inexpressible: the construct does not exist |  |
 | [570](https://cwe.mitre.org/data/definitions/570.html) | Expression is always false | Prevented: rejected at compile time | `CWE-570`. Warning; an error with --strict (tested that way). |
 | [571](https://cwe.mitre.org/data/definitions/571.html) | Expression is always true | Prevented: rejected at compile time | `CWE-571`. Warning; an error with --strict (tested that way). |
+| [572](https://cwe.mitre.org/data/definitions/572.html) | Call to thread run() instead of start() | Inexpressible: the construct does not exist |  |
+| [580](https://cwe.mitre.org/data/definitions/580.html) | clone() method without super.clone() | Inexpressible: the construct does not exist |  |
+| [581](https://cwe.mitre.org/data/definitions/581.html) | Only one of equals() and hashCode() defined | Inexpressible: the construct does not exist |  |
+| [584](https://cwe.mitre.org/data/definitions/584.html) | Return inside finally block | Inexpressible: the construct does not exist |  |
+| [585](https://cwe.mitre.org/data/definitions/585.html) | Empty synchronized block | Inexpressible: the construct does not exist |  |
 | [587](https://cwe.mitre.org/data/definitions/587.html) | Assignment of a fixed address to a pointer | Inexpressible: the construct does not exist |  |
 | [590](https://cwe.mitre.org/data/definitions/590.html) | Free of memory not on the heap | Prevented: rejected at compile time | `CWE-415`. |
 | [595](https://cwe.mitre.org/data/definitions/595.html) | Comparison of object references instead of object contents | Prevented: rejected at compile time | `cannot compare`. |
@@ -278,8 +346,10 @@ wrong. No compiler can tell them from intended behaviour. Each attempt still com
 | [606](https://cwe.mitre.org/data/definitions/606.html) | Unchecked input for loop condition | Prevented: stopped safely at run time | `CWE-400`. |
 | [611](https://cwe.mitre.org/data/definitions/611.html) | XML external entity reference (XXE) | Inexpressible: the construct does not exist |  |
 | [613](https://cwe.mitre.org/data/definitions/613.html) | Insufficient session expiration (grant kept beyond its request) | Prevented: rejected at compile time | `CWE-613`. |
+| [615](https://cwe.mitre.org/data/definitions/615.html) | Inclusion of sensitive information in source code comments (cloud access key) | **Gap: can be written** | The same key is rejected as a string literal (CWE-798). Run the credential-format scanner over comments too, as the CWE-546 comment check already does for backdoor notes. |
 | [617](https://cwe.mitre.org/data/definitions/617.html) | Reachable assertion | Prevented: rejected at compile time | `CWE-617`. assert() outside tests is a warning; an error with --strict (tested that way). |
 | [620](https://cwe.mitre.org/data/definitions/620.html) | Unverified password change | Logic or design decision: beyond any language | Workflow design. |
+| [621](https://cwe.mitre.org/data/definitions/621.html) | Variable extraction error (PHP extract()) | Inexpressible: the construct does not exist |  |
 | [636](https://cwe.mitre.org/data/definitions/636.html) | Not failing securely (failing open) | Prevented: rejected at compile time | `default deny`. |
 | [639](https://cwe.mitre.org/data/definitions/639.html) | IDOR (policy that ignores the object) | Prevented: rejected at compile time | `CWE-639`. Reported as a warning; an error with --strict (tested that way). |
 | [639](https://cwe.mitre.org/data/definitions/639.html) | Authorization bypass through user-controlled key (IDOR) | Prevented: stopped safely at run time | `CWE-639`. |
@@ -290,8 +360,10 @@ wrong. No compiler can tell them from intended behaviour. Each attempt still com
 | [670](https://cwe.mitre.org/data/definitions/670.html) | Always-incorrect control flow implementation | Logic or design decision: beyond any language | Control-flow intent. |
 | [674](https://cwe.mitre.org/data/definitions/674.html) | Uncontrolled recursion | Prevented: stopped safely at run time | `CWE-674`. |
 | [676](https://cwe.mitre.org/data/definitions/676.html) | Use of potentially dangerous function | Prevented: rejected at compile time | `CWE-120`. |
+| [680](https://cwe.mitre.org/data/definitions/680.html) | Integer overflow to buffer overflow | Prevented: stopped safely at run time | `CWE-190`. |
 | [681](https://cwe.mitre.org/data/definitions/681.html) | Incorrect conversion between numeric types | Inexpressible: the construct does not exist |  |
 | [682](https://cwe.mitre.org/data/definitions/682.html) | Incorrect calculation | Logic or design decision: beyond any language | A wrong formula is a specification error. Overflow from it is still caught. |
+| [690](https://cwe.mitre.org/data/definitions/690.html) | Unchecked return value to NULL pointer dereference | Inexpressible: the construct does not exist |  |
 | [693](https://cwe.mitre.org/data/definitions/693.html) | Protection mechanism failure | Possible only through an audited escape hatch | trust() is audited: it needs a justification and is reported in every build. |
 | [697](https://cwe.mitre.org/data/definitions/697.html) | Incorrect comparison | Logic or design decision: beyond any language | Comparison logic is intent. |
 | [704](https://cwe.mitre.org/data/definitions/704.html) | Incorrect type conversion or cast | Prevented: stopped safely at run time | `CWE-704`. |
@@ -303,6 +375,7 @@ wrong. No compiler can tell them from intended behaviour. Each attempt still com
 | [761](https://cwe.mitre.org/data/definitions/761.html) | Free of pointer not at start of buffer | Prevented: rejected at compile time | `CWE-415`. |
 | [762](https://cwe.mitre.org/data/definitions/762.html) | Mismatched memory management routines | Prevented: rejected at compile time | `CWE-415`. |
 | [763](https://cwe.mitre.org/data/definitions/763.html) | Release of invalid pointer or reference | Prevented: rejected at compile time | `CWE-415`. |
+| [764](https://cwe.mitre.org/data/definitions/764.html) | Multiple locks of a critical resource | Inexpressible: the construct does not exist |  |
 | [770](https://cwe.mitre.org/data/definitions/770.html) | Allocation of resources without limits or throttling | Prevented: stopped safely at run time | `CWE-400`. |
 | [772](https://cwe.mitre.org/data/definitions/772.html) | Missing release of resource after effective lifetime | Inexpressible: the construct does not exist |  |
 | [775](https://cwe.mitre.org/data/definitions/775.html) | Missing release of file descriptor or handle | Inexpressible: the construct does not exist |  |
@@ -323,13 +396,18 @@ wrong. No compiler can tell them from intended behaviour. Each attempt still com
 | [807](https://cwe.mitre.org/data/definitions/807.html) | Reliance on untrusted inputs in a security decision | Prevented: rejected at compile time | `CWE-807`. |
 | [820](https://cwe.mitre.org/data/definitions/820.html) | Missing synchronization | Inexpressible: the construct does not exist |  |
 | [821](https://cwe.mitre.org/data/definitions/821.html) | Incorrect synchronization | Inexpressible: the construct does not exist |  |
+| [822](https://cwe.mitre.org/data/definitions/822.html) | Untrusted pointer dereference | Inexpressible: the construct does not exist |  |
+| [823](https://cwe.mitre.org/data/definitions/823.html) | Use of out-of-range pointer offset | Inexpressible: the construct does not exist |  |
 | [824](https://cwe.mitre.org/data/definitions/824.html) | Access of uninitialized pointer | Prevented: rejected at compile time | `CWE-457`. |
 | [825](https://cwe.mitre.org/data/definitions/825.html) | Expired pointer dereference | Inexpressible: the construct does not exist |  |
 | [829](https://cwe.mitre.org/data/definitions/829.html) | Inclusion of functionality from untrusted control sphere | Inexpressible: the construct does not exist |  |
+| [832](https://cwe.mitre.org/data/definitions/832.html) | Unlock of a resource that is not locked | Inexpressible: the construct does not exist |  |
 | [833](https://cwe.mitre.org/data/definitions/833.html) | Deadlock | Inexpressible: the construct does not exist |  |
 | [834](https://cwe.mitre.org/data/definitions/834.html) | Excessive iteration | Logic or design decision: beyond any language | Loop bounds are a design decision. |
 | [835](https://cwe.mitre.org/data/definitions/835.html) | Loop with unreachable exit condition (infinite loop) | Logic or design decision: beyond any language | Whether a loop terminates is undecidable in general (the halting problem). |
 | [837](https://cwe.mitre.org/data/definitions/837.html) | Improper enforcement of a single, unique action | Logic or design decision: beyond any language | Business rule. |
+| [838](https://cwe.mitre.org/data/definitions/838.html) | Encoding for the wrong output context (HTML-escaped text into CSV) | Prevented: rejected at compile time | `CWE-116`. |
+| [839](https://cwe.mitre.org/data/definitions/839.html) | Numeric range comparison without minimum check | Prevented: stopped safely at run time | `CWE-125`. |
 | [841](https://cwe.mitre.org/data/definitions/841.html) | Improper enforcement of behavioral workflow | Logic or design decision: beyond any language | Workflow order is a design decision; typestate checking is a possible future feature. |
 | [843](https://cwe.mitre.org/data/definitions/843.html) | Access of resource using incompatible type (type confusion) | Inexpressible: the construct does not exist |  |
 | [862](https://cwe.mitre.org/data/definitions/862.html) | Missing authorization (data type not declared sensitive) | **Gap: can be written** | Protection starts when the type is declared sensitive. It is declared once per type, not per function, but it can still be forgotten. |
@@ -339,6 +417,8 @@ wrong. No compiler can tell them from intended behaviour. Each attempt still com
 | [908](https://cwe.mitre.org/data/definitions/908.html) | Use of uninitialized resource | Prevented: rejected at compile time | `CWE-908`. |
 | [909](https://cwe.mitre.org/data/definitions/909.html) | Missing initialization of resource | Prevented: rejected at compile time | `CWE-908`. |
 | [912](https://cwe.mitre.org/data/definitions/912.html) | Hidden functionality | Logic or design decision: beyond any language | A deliberate backdoor written as ordinary logic is indistinguishable from intended logic. Code review and Capstan Review (AI) are the defences. |
+| [913](https://cwe.mitre.org/data/definitions/913.html) | Improper control of dynamically-managed code resources | Inexpressible: the construct does not exist |  |
+| [914](https://cwe.mitre.org/data/definitions/914.html) | Improper control of dynamically-identified variables | Inexpressible: the construct does not exist |  |
 | [915](https://cwe.mitre.org/data/definitions/915.html) | Improperly controlled modification of dynamically-determined object attributes | Inexpressible: the construct does not exist |  |
 | [916](https://cwe.mitre.org/data/definitions/916.html) | Use of password hash with insufficient computational effort | Prevented: rejected at compile time | `CWE-916`. |
 | [916](https://cwe.mitre.org/data/definitions/916.html) | Weak password hash (password in an innocuously named variable) | Prevented: rejected at compile time | `CWE-916`. Tainted password provenance is preserved through innocuous variable names and rejected by the fast-hash checker. |
@@ -346,13 +426,25 @@ wrong. No compiler can tell them from intended behaviour. Each attempt still com
 | [916](https://cwe.mitre.org/data/definitions/916.html) | Weak password hash (password passed through a helper call) | Prevented: rejected at compile time | `CWE-916`. Password provenance survives helper calls that preserve Tainted values. |
 | [917](https://cwe.mitre.org/data/definitions/917.html) | Expression language injection | Inexpressible: the construct does not exist |  |
 | [918](https://cwe.mitre.org/data/definitions/918.html) | Server-side request forgery | Inexpressible: the construct does not exist |  |
+| [943](https://cwe.mitre.org/data/definitions/943.html) | Improper neutralisation in data query logic | Prevented: rejected at compile time | `CWE-89`. |
 | [1007](https://cwe.mitre.org/data/definitions/1007.html) | Insufficient visual distinction of homoglyphs and invisible characters (Trojan Source) | Prevented: rejected at compile time | `CWE-1007`. Bidirectional controls and zero-width characters are rejected anywhere in source (CVE-2021-42574). |
 | [1021](https://cwe.mitre.org/data/definitions/1021.html) | Improper restriction of rendered UI layers (clickjacking) | Not applicable (yet) | No web facility. |
 | [1023](https://cwe.mitre.org/data/definitions/1023.html) | Incomplete comparison with missing factors | Logic or design decision: beyond any language | As CWE-697. |
+| [1024](https://cwe.mitre.org/data/definitions/1024.html) | Comparison of incompatible types | Prevented: rejected at compile time | `cannot compare int with string`. |
+| [1042](https://cwe.mitre.org/data/definitions/1042.html) | Static member data element outside of a singleton class | Inexpressible: the construct does not exist |  |
+| [1055](https://cwe.mitre.org/data/definitions/1055.html) | Multiple inheritance from concrete classes | Inexpressible: the construct does not exist |  |
+| [1056](https://cwe.mitre.org/data/definitions/1056.html) | Invokable control element with variadic parameters | Inexpressible: the construct does not exist |  |
+| [1063](https://cwe.mitre.org/data/definitions/1063.html) | Creation of class instance within a static code block | Inexpressible: the construct does not exist |  |
+| [1074](https://cwe.mitre.org/data/definitions/1074.html) | Class with excessively deep inheritance | Inexpressible: the construct does not exist |  |
+| [1075](https://cwe.mitre.org/data/definitions/1075.html) | Unconditional control flow transfer outside of switch block (goto) | Inexpressible: the construct does not exist |  |
 | [1077](https://cwe.mitre.org/data/definitions/1077.html) | Floating point comparison with incorrect operator | Inexpressible: the construct does not exist |  |
+| [1079](https://cwe.mitre.org/data/definitions/1079.html) | Parent class without virtual destructor | Inexpressible: the construct does not exist |  |
+| [1082](https://cwe.mitre.org/data/definitions/1082.html) | Class instance self destruction | Inexpressible: the construct does not exist |  |
 | [1104](https://cwe.mitre.org/data/definitions/1104.html) | Use of unmaintained third-party components | Not applicable (yet) | No package system yet. |
 | [1164](https://cwe.mitre.org/data/definitions/1164.html) | Irrelevant code | Prevented: rejected at compile time | `CWE-1164`. Warning; an error with --strict (tested that way). |
 | [1188](https://cwe.mitre.org/data/definitions/1188.html) | Insecure default initialization of resource | Prevented: rejected at compile time | `CWE-908`. There are no implicit defaults; every field must be given. |
+| [1204](https://cwe.mitre.org/data/definitions/1204.html) | Generation of weak initialisation vector | Inexpressible: the construct does not exist |  |
+| [1235](https://cwe.mitre.org/data/definitions/1235.html) | Autoboxing and unboxing | Inexpressible: the construct does not exist |  |
 | [1236](https://cwe.mitre.org/data/definitions/1236.html) | CSV formula injection (attempt after escape_csv) | Prevented: attempt compiles but has no effect |  |
 | [1236](https://cwe.mitre.org/data/definitions/1236.html) | CSV formula injection | Prevented: rejected at compile time | `escape_csv`. Untrusted text cannot be written to a file unchanged. |
 | [1265](https://cwe.mitre.org/data/definitions/1265.html) | Unintended reentrant invocation of non-reentrant code | Inexpressible: the construct does not exist |  |
@@ -366,6 +458,7 @@ wrong. No compiler can tell them from intended behaviour. Each attempt still com
 | [1339](https://cwe.mitre.org/data/definitions/1339.html) | Insufficient precision or accuracy of a real number | Inexpressible: the construct does not exist |  |
 | [1341](https://cwe.mitre.org/data/definitions/1341.html) | Multiple releases of same resource | Prevented: rejected at compile time | `CWE-415`. |
 | [1386](https://cwe.mitre.org/data/definitions/1386.html) | Insecure operation on Windows junction / mount point | Not applicable (yet) | Platform file-system concern. |
+| [1389](https://cwe.mitre.org/data/definitions/1389.html) | Incorrect parsing of numbers with different radices (leading zero) | **Gap: can be written** | validate_int() accepts leading zeros ('010' is 10, '-0' is 0). Capstan itself reads decimal, but a component that parses '010' as octal (8) sees a different value, so a checked number can change meaning downstream. Accept only the canonical decimal form (no leading zeros, no '-0'). |
 | [1390](https://cwe.mitre.org/data/definitions/1390.html) | Weak authentication | Not applicable (yet) | Design concern. |
 | [1391](https://cwe.mitre.org/data/definitions/1391.html) | Use of weak credentials | Prevented: rejected at compile time | `CWE-798`. |
 | [1392](https://cwe.mitre.org/data/definitions/1392.html) | Use of default credentials | Prevented: rejected at compile time | `CWE-798`. |
