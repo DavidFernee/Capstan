@@ -62,9 +62,23 @@ text from a source file reaches the generated C only through `validate_ident()`,
 
 ## Architecture status
 
-The released development path remains the C-backed implementation shown by the current build: Capstan source is checked and lowered to generated C, then GCC or Clang produces the native executable. The self-hosting compiler and the C runtime/garbage collector are part of the current trusted computing base. The C-free architecture, CCAM typed core IR and Lean verification work are an active, separate development programme; they are not yet the default compiler or a replacement for the current C backend.
+The released development path remains the C-backed implementation shown by the current build: Capstan source is checked and lowered to generated C, then GCC or Clang produces the native executable. The self-hosting compiler and the C runtime/garbage collector are part of the current trusted computing base. The C-free architecture, CCAM typed core IR and the formal-verification work (the Capstan HOL proof kernel below, and earlier Lean models) are an active, separate development programme; they are not yet the default compiler or a replacement for the current C backend.
 
 A native backend in the production compiler, [`compiler/native.cap`](docs/NATIVE-BACKEND.md), writes x86-64 Linux executables with no C compiler, assembler, linker or C library (`capstan native --x64`). It handles a growing part of the language and is tested against the C backend program by program; the compiler itself compiles natively and then rebuilds itself to an identical executable, so Capstan is self-hosting without a C compiler (`make native`, milestone N4). Its programs have a precise garbage collector written in Capstan (N5), and it compiles the whole language: every conformance program and example behaves identically to its C build (N6). It is not yet the default: it targets x86-64 Linux only, and is slower than the C build. See [DESIGN-MAP.md](docs/DESIGN-MAP.md) and the proof-boundary discussion in [THREAT-MODEL.md](docs/assurance/THREAT-MODEL.md).
+
+## Formal verification
+
+Capstan has its own proof checker, written in Capstan: an LCF-style kernel for higher-order logic ([`lib/hol/kernel.cap`](lib/hol/kernel.cap), about 1,100 lines) with HOL Light's ten primitive rules, conservative definitions and the three standard axioms. Theorems are opaque values that only the kernel can build, so a bug anywhere else can make a proof fail but cannot make a false theorem. On it, with no further axioms, are built numbers, arithmetic, binary numerals, 64-bit machine words, pairs, lists, trees and their induction and recursion principles, and the first compiler correctness theorems, each proved with no hypotheses:
+
+| Model compiler | Theorem |
+|---|---|
+| Expressions to a stack machine | running the compiled code pushes the expression's value and continues |
+| With variables | the same, under any environment |
+| Assignment programs | running the compiled program leaves exactly the store the program specifies |
+| Expressions to a register machine | the value lands in the target register; every register below it is preserved |
+| 64-bit immediates | the eight little-endian bytes of a word decode back to it |
+
+These are theorems about **models** of compilation, not yet about the production compiler: its x86-64 output, checked (trapping) arithmetic, control flow, memory management and the correspondence with `compiler/native.cap` are all still to be proved, and the kernel itself is trusted. Proof logging for replay by an independent checker is being added. See [HOL-KERNEL.md](docs/architecture/HOL-KERNEL.md) for the trust argument, the libraries and what is not yet covered.
 
 ## Quick start
 
@@ -139,6 +153,9 @@ including what Capstan does **not** prevent.
 - [docs/DESIGN-MAP.md](docs/DESIGN-MAP.md): design principles and roadmap, from language features to the IDE
 - [docs/C-FREE-BOOTSTRAP.md](docs/C-FREE-BOOTSTRAP.md): the C-free native self-hosting, bootstrap and Capstan 1.0 acceptance contract
 - [docs/NATIVE-BACKEND.md](docs/NATIVE-BACKEND.md): the native x86-64 backend, its milestones (N1 to N7) and how it is tested
+- [docs/architecture/HOL-KERNEL.md](docs/architecture/HOL-KERNEL.md): the HOL proof kernel written in Capstan, the libraries and compiler proofs built on it, and their trust argument
+- [docs/assurance/NATIVE-BACKEND-ASSURANCE.md](docs/assurance/NATIVE-BACKEND-ASSURANCE.md): the native backend's assurance case, trusted computing base and review order
+- [docs/architecture/CCAM.md](docs/architecture/CCAM.md): CCAM, the typed core abstract machine, and its [managed profile](docs/architecture/CCAM-V02-MANAGED.md)
 - [docs/K0-KERNEL-CVES.md](docs/K0-KERNEL-CVES.md): the Linux kernel's 2025 CVEs measured against Capstan (roadmap K0)
 - [docs/CHALLENGE.md](docs/CHALLENGE.md): draft rules for the Capstan Challenge, a planned yearly prize for writing a vulnerability Capstan says is impossible, subject to funding for a foundation to administer the language
 - [docs/SHROUD.md](docs/SHROUD.md): Shroud, the cross-platform GUI library written in Capstan
@@ -156,6 +173,11 @@ generated C, compiler toolchain or foreign interfaces. Conservative retention,
 stale pointer-bearing slots and implementation/ABI assumptions remain relevant;
 see the [runtime memory and lifetime model](docs/assurance/RUNTIME-MEMORY-MODEL.md)
 and [memory-safety assessment](docs/assurance/MEMORY-SAFETY.md).
+
+Programs built by the native backend use a different collector: precise (it scans only
+recorded references, never guesses), non-moving mark-sweep, written in Capstan
+(`lib/native/rt.cap`), with a verification mode (`CAPSTAN_GC_VERIFY`) that quarantines
+freed blocks so a missed root is caught as CWE-416.
 
 ## Testing
 
@@ -184,7 +206,7 @@ categories.
 Capstan (0.4.0, unreleased) is a working, self-hosting language with garbage
 collection, enums, modules, struct methods, a formatter, a language server and range analysis. It is **not yet production-ready**: `sql_query()` and
 `run()` are demonstration sinks that print rather than execute, and there are no
-generics or concurrency yet. The C backend remains the current execution path. The CCAM/C-free and Lean work is under active development and must not be read as an already integrated native backend or an end-to-end proof. See the [design map](docs/DESIGN-MAP.md) and [assurance boundary](docs/assurance/README.md).
+generics or concurrency yet. The C backend remains the current execution path. The native backend compiles the whole language and the compiler itself without a C compiler, but is not yet the default. The CCAM and formal-verification work (the HOL kernel and its model compiler proofs, and the Lean models) is under active development and must not be read as an end-to-end proof of the production compiler. See the [design map](docs/DESIGN-MAP.md) and [assurance boundary](docs/assurance/README.md).
 
 ## Performance
 
