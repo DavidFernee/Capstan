@@ -68,7 +68,7 @@ A native backend in the production compiler, [`compiler/native.cap`](docs/NATIVE
 
 ## Formal verification
 
-Capstan has its own proof checker, written in Capstan: an LCF-style kernel for higher-order logic ([`lib/hol/kernel.cap`](lib/hol/kernel.cap), about 1,100 lines) with HOL Light's ten primitive rules, conservative definitions and the three standard axioms. Theorems are opaque values that only the kernel can build, so a bug anywhere else can make a proof fail but cannot make a false theorem. On it, with no further axioms, are built numbers, arithmetic, binary numerals, 64-bit machine words, pairs, lists, trees and their induction and recursion principles, and the first compiler correctness theorems, each proved with no hypotheses:
+Capstan has its own proof checker, written in Capstan: an LCF-style kernel for higher-order logic ([`lib/hol/kernel.cap`](lib/hol/kernel.cap), about 1,200 lines) with HOL Light's ten primitive rules, conservative definitions and the three standard axioms. Theorems are opaque values that only the kernel can build, so a bug anywhere else can make a proof fail but cannot make a false theorem. On it, with no further axioms, are built numbers, arithmetic, binary numerals, 64-bit machine words, pairs, lists, trees and their induction and recursion principles, and the first compiler correctness theorems, each proved with no hypotheses:
 
 | Model compiler | Theorem |
 |---|---|
