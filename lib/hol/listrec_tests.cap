@@ -1,0 +1,19 @@
+import "listrec.cap";
+
+string show(Thm? th) {
+    if (let t = th) { return hol_thm_string(t); }
+    return "none";
+}
+
+test "primitive recursion on lists" {
+    ListRec lr = list_rec();
+    assert(show(lr.recursion) == " |- (! (\\e. (! (\\f. (? (\\fn. ((/\\ ((fn NIL) = e)) (! (\\h. (! (\\t. ((fn ((CONS h) t)) = (((f (fn t)) h) t)))))))))))))");
+}
+
+test "LENGTH and APPEND" {
+    ListRec lr = list_rec();
+    assert(show(lr.length) == " |- ((/\\ ((LENGTH NIL) = 0)) (! (\\h. (! (\\t. ((LENGTH ((CONS h) t)) = (SUC (LENGTH t))))))))");
+    assert(show(lr.append) == " |- ((/\\ (! (\\m. (((APPEND NIL) m) = m)))) (! (\\h. (! (\\t. (! (\\m. (((APPEND ((CONS h) t)) m) = ((CONS h) ((APPEND t) m))))))))))");
+    assert(show(lr.append_nil) == " |- (! (\\l. (((APPEND l) NIL) = l)))");
+    assert(show(lr.length_append) == " |- (! (\\m. (! (\\l. ((LENGTH ((APPEND l) m)) = ((+ (LENGTH l)) (LENGTH m)))))))");
+}

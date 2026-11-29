@@ -1,0 +1,254 @@
+// Primitive recursion on lists for the Capstan HOL kernel, as nums.cap does for numbers:
+//     |- !e f. ?fn. (fn NIL = e) /\ (!h t. fn (CONS h t) = f (fn t) h t)
+// by the least relation LISTREC_REL e f that relates NIL to e and CONS h t to f y h t
+// whenever it relates t to y; list induction shows it relates each list to exactly one
+// value, and fn l is that value. LENGTH and APPEND are then specified by recursion.
+// Untrusted, like the other libraries.
+
+import "list.cap";
+
+struct ListRec {
+    ListTheory lt;
+    HolContext ctx;
+    Thm? rel_def;
+    Thm? recursion;
+    Thm? length;
+    Thm? append;
+    Thm? append_nil;
+    Thm? length_append;
+}
+
+// NIL at the element type A (a bare "NIL" would parse with an unknown element type).
+HolTerm nil_at(HolContext ctx) {
+    HolTerm eq = atm(ctx, "l = NIL");
+    if (let n = hol_rand(eq)) { return n; }
+    return eq;
+}
+
+Thm? refl_nil(HolContext ctx) { return hol_refl(nil_at(ctx)); }
+
+void declare(HolContext ctx, string names, HolType ty) {
+    Tokens toks = tokenize(names);
+    for (int i = 0; i < toks.toks.len(); i += 1) {
+        ctx.var_names.push(toks.toks[i]);
+        ctx.var_types.push(ty);
+    }
+}
+
+ListRec list_rec() {
+    ListTheory lt = list_theory();
+    HolContext ctx = ctx_with_vars(lt.ctx);
+    HolType lty = hol_type_of(atm(lt.ctx, "l"));
+    HolType a = hol_ty_var("A");
+    HolType b = hol_ty_var("B");
+    HolType bool_t = hol_ty_bool();
+    declare(ctx, "e x y z x1 x2 y1 y2", b);
+    declare(ctx, "h g", a);
+    declare(ctx, "l t s", lty);
+    declare(ctx, "f", hol_ty_fun(b, hol_ty_fun(a, hol_ty_fun(lty, b))));
+    declare(ctx, "Q", hol_ty_fun(lty, hol_ty_fun(b, bool_t)));
+    ListRec lr = new ListRec{lt: lt, ctx: ctx, rel_def: none, recursion: none, length: none, append: none, append_nil: none, length_append: none};
+    lr.rel_def = hol_new_definition("LISTREC_REL", atm(ctx, "\\e f l x. !Q. Q NIL e /\\ (!h t y. Q t y ==> Q (CONS h t) (f y h t)) ==> Q l x"));
+    ctx_add_const(ctx, "LISTREC_REL", defined(lr.rel_def));
+    Thm? rdef = lr.rel_def;
+    HolTerm e = atm(ctx, "e");
+    HolTerm x = atm(ctx, "x");
+    HolTerm y = atm(ctx, "y");
+    HolTerm h = atm(ctx, "h");
+    HolTerm t = atm(ctx, "t");
+    HolTerm qa = atm(ctx, "Q");
+    HolTerm hq = atm(ctx, "Q NIL e /\\ (!h t y. Q t y ==> Q (CONS h t) (f y h t))");
+    // R0: R e f NIL e
+    Thm? r0 = fold_thm(rdef, atm(ctx, "LISTREC_REL e f NIL e"), gen(qa, disch(hq, conjunct1(hol_assume(hq)))));
+    // RS: !h t x. R t x ==> R (CONS h t) (f x h t)
+    HolTerm rtx = atm(ctx, "LISTREC_REL e f t x");
+    Thm? q_tx = mp(spec(qa, unfold_thm(rdef, hol_assume(rtx))), hol_assume(hq));
+    Thm? q_ctx = mp(spec(x, spec(t, spec(h, conjunct2(hol_assume(hq))))), q_tx);
+    Thm? rs_body = fold_thm(rdef, atm(ctx, "LISTREC_REL e f (CONS h t) (f x h t)"), gen(qa, disch(hq, q_ctx)));
+    Thm? rs = gen(h, gen(t, gen(x, disch(rtx, rs_body))));
+    // CONS h t is never NIL
+    Thm? cons_nil = not_intro(disch(atm(ctx, "CONS h t = NIL"), mp(not_elim(spec(t, spec(h, lt.nil_not_cons))), sym(hol_assume(atm(ctx, "CONS h t = NIL"))))));
+    // INV0: !x. R NIL x ==> x = e
+    HolTerm r0x = atm(ctx, "LISTREC_REL e f NIL x");
+    HolTerm q0 = atm(ctx, "\\l y. l = NIL ==> y = e");
+    Thm? at_q0 = rewrite_rule(new List<Thm>(), spec(q0, unfold_thm(rdef, hol_assume(r0x))));
+    Thm? base0 = none;
+    if (let rn = concl_of(refl_nil(ctx))) { base0 = disch(rn, hol_refl(e)); }
+    HolTerm ih0 = atm(ctx, "t = NIL ==> y = e");
+    HolTerm cn = atm(ctx, "CONS h t = NIL");
+    Thm? vacuous = contr(atm(ctx, "f y h t = e"), mp(not_elim(cons_nil), hol_assume(cn)));
+    Thm? step0 = gen(h, gen(t, gen(y, disch(ih0, disch(cn, vacuous)))));
+    Thm? x_is_e = mp(mp(at_q0, conj(base0, step0)), refl_nil(ctx));
+    Thm? inv0 = gen(x, disch(r0x, x_is_e));
+    Thm? invs = list_rec_invs(lr, r0, rs, cons_nil);
+    Thm? uniq = list_rec_uniq(lr, inv0, invs);
+    // EXIST: !l. ?x. R l x
+    HolTerm pe = atm(ctx, "\\l. ?x. LISTREC_REL e f l x");
+    Thm? ind_e = rewrite_rule(new List<Thm>(), spec(pe, lt.induction));
+    Thm? ex0 = exists_intro(atm(ctx, "?x. LISTREC_REL e f NIL x"), e, r0);
+    HolTerm ext = atm(ctx, "?x. LISTREC_REL e f t x");
+    Thm? exs = choose(x, hol_assume(ext), exists_intro(atm(ctx, "?x. LISTREC_REL e f (CONS h t) x"), atm(ctx, "f x h t"), mp(spec(x, spec(t, spec(h, rs))), hol_assume(rtx))));
+    Thm? exist = mp(ind_e, conj(ex0, gen(h, gen(t, disch(ext, exs)))));
+    // fn l = @x. R l x
+    HolTerm nil_t = nil_at(ctx);
+    HolTerm ht = atm(ctx, "CONS h t");
+    Thm? s0 = select_rule_ex(spec(nil_t, exist));
+    Thm? st = select_rule_ex(spec(t, exist));
+    Thm? sht = select_rule_ex(spec(ht, exist));
+    HolTerm sel0 = atm(ctx, "@x. LISTREC_REL e f NIL x");
+    HolTerm selt = atm(ctx, "@x. LISTREC_REL e f t x");
+    HolTerm selht = atm(ctx, "@x. LISTREC_REL e f (CONS h t) x");
+    Thm? fn0 = mp(spec(e, spec(sel0, spec(nil_t, uniq))), conj(s0, r0));
+    Thm? r_step = mp(spec(selt, spec(t, spec(h, rs))), st);
+    Thm? fns = mp(spec(atm(ctx, "f (@x. LISTREC_REL e f t x) h t"), spec(selht, spec(ht, uniq))), conj(sht, r_step));
+    HolTerm goal = atm(ctx, "?fn. (fn NIL = e) /\\ (!h t. fn (CONS h t) = f (fn t) h t)");
+    HolTerm witness = atm(ctx, "\\l. @x. LISTREC_REL e f l x");
+    Thm? body = conj(fn0, gen(h, gen(t, fns)));
+    if (let lam = hol_rand(goal)) {
+        if (let target = open_with(lam, witness)) {
+            Thm? folded = eq_mp(sym(beta_norm(target)), body);
+            lr.recursion = gen(e, gen(atm(ctx, "f"), exists_intro(goal, witness, folded)));
+        }
+    }
+    list_functions(lr);
+    return lr;
+}
+
+// INVS: !h t x. R (CONS h t) x ==> ?y. x = f y h t /\ R t y
+Thm? list_rec_invs(ListRec lr, Thm? r0, Thm? rs, Thm? cons_nil) {
+    HolContext ctx = lr.ctx;
+    Thm? rdef = lr.rel_def;
+    HolTerm h = atm(ctx, "h");
+    HolTerm t = atm(ctx, "t");
+    HolTerm g = atm(ctx, "g");
+    HolTerm s = atm(ctx, "s");
+    HolTerm x = atm(ctx, "x");
+    HolTerm y = atm(ctx, "y");
+    HolTerm z = atm(ctx, "z");
+    HolTerm q1 = atm(ctx, "\\l z. LISTREC_REL e f l z /\\ ((l = NIL /\\ z = e) \\/ ?g s y. l = CONS g s /\\ z = f y g s /\\ LISTREC_REL e f s y)");
+    HolTerm rcx = atm(ctx, "LISTREC_REL e f (CONS h t) x");
+    Thm? at_q1 = rewrite_rule(new List<Thm>(), spec(q1, unfold_thm(rdef, hol_assume(rcx))));
+    HolTerm right0 = atm(ctx, "?g s y. NIL = CONS g s /\\ e = f y g s /\\ LISTREC_REL e f s y");
+    Thm? q1_0 = conj(r0, disj1(conj(refl_nil(ctx), hol_refl(atm(ctx, "e"))), right0));
+    HolTerm am = atm(ctx, "LISTREC_REL e f t z /\\ ((t = NIL /\\ z = e) \\/ ?g s y. t = CONS g s /\\ z = f y g s /\\ LISTREC_REL e f s y)");
+    Thm? r_ht = mp(spec(z, spec(t, spec(h, rs))), conjunct1(hol_assume(am)));
+    HolTerm left_s = atm(ctx, "CONS h t = NIL /\\ f z h t = e");
+    HolTerm ex_g = atm(ctx, "?g s y. CONS h t = CONS g s /\\ f z h t = f y g s /\\ LISTREC_REL e f s y");
+    HolTerm ex_s = atm(ctx, "?s y. CONS h t = CONS h s /\\ f z h t = f y h s /\\ LISTREC_REL e f s y");
+    HolTerm ex_y = atm(ctx, "?y. CONS h t = CONS h t /\\ f z h t = f y h t /\\ LISTREC_REL e f t y");
+    Thm? inner = conj(hol_refl(atm(ctx, "CONS h t")), conj(hol_refl(atm(ctx, "f z h t")), conjunct1(hol_assume(am))));
+    Thm? wit = exists_intro(ex_g, h, exists_intro(ex_s, t, exists_intro(ex_y, z, inner)));
+    Thm? q1_step = gen(h, gen(t, gen(z, disch(am, conj(r_ht, disj2(left_s, wit))))));
+    Thm? q1_c = mp(at_q1, conj(q1_0, q1_step));
+    Thm? cases = conjunct2(q1_c);
+    HolTerm goal = atm(ctx, "?y. x = f y h t /\\ LISTREC_REL e f t y");
+    HolTerm c1 = atm(ctx, "CONS h t = NIL /\\ x = e");
+    Thm? imp1 = contr(goal, mp(not_elim(cons_nil), conjunct1(hol_assume(c1))));
+    HolTerm c2 = atm(ctx, "?g s y. CONS h t = CONS g s /\\ x = f y g s /\\ LISTREC_REL e f s y");
+    HolTerm c2s = atm(ctx, "?s y. CONS h t = CONS g s /\\ x = f y g s /\\ LISTREC_REL e f s y");
+    HolTerm c2y = atm(ctx, "?y. CONS h t = CONS g s /\\ x = f y g s /\\ LISTREC_REL e f s y");
+    HolTerm c2body = atm(ctx, "CONS h t = CONS g s /\\ x = f y g s /\\ LISTREC_REL e f s y");
+    Thm? both = eq_mp(spec(s, spec(g, spec(t, spec(h, lr.lt.cons_inj)))), conjunct1(hol_assume(c2body)));
+    Thm? rest = rewrite_rule(thms(sym(conjunct1(both)), sym(conjunct2(both)), none, none), conjunct2(hol_assume(c2body)));
+    Thm? got = exists_intro(goal, y, rest);
+    Thm? imp2 = choose(g, hol_assume(c2), choose(s, hol_assume(c2s), choose(y, hol_assume(c2y), got)));
+    return gen(h, gen(t, gen(x, disch(rcx, disj_cases(cases, imp1, imp2)))));
+}
+
+// UNIQ: !l x1 x2. R l x1 /\ R l x2 ==> x1 = x2, by list induction
+Thm? list_rec_uniq(ListRec lr, Thm? inv0, Thm? invs) {
+    HolContext ctx = lr.ctx;
+    HolTerm h = atm(ctx, "h");
+    HolTerm t = atm(ctx, "t");
+    HolTerm x1 = atm(ctx, "x1");
+    HolTerm x2 = atm(ctx, "x2");
+    HolTerm y1 = atm(ctx, "y1");
+    HolTerm y2 = atm(ctx, "y2");
+    HolTerm pu = atm(ctx, "\\l. !x1 x2. LISTREC_REL e f l x1 /\\ LISTREC_REL e f l x2 ==> x1 = x2");
+    Thm? ind_u = rewrite_rule(new List<Thm>(), spec(pu, lr.lt.induction));
+    HolTerm b = atm(ctx, "LISTREC_REL e f NIL x1 /\\ LISTREC_REL e f NIL x2");
+    Thm? e1 = mp(spec(x1, inv0), conjunct1(hol_assume(b)));
+    Thm? e2 = mp(spec(x2, inv0), conjunct2(hol_assume(b)));
+    Thm? base = gen(x1, gen(x2, disch(b, trans(e1, sym(e2)))));
+    HolTerm ih = atm(ctx, "!x1 x2. LISTREC_REL e f t x1 /\\ LISTREC_REL e f t x2 ==> x1 = x2");
+    HolTerm s = atm(ctx, "LISTREC_REL e f (CONS h t) x1 /\\ LISTREC_REL e f (CONS h t) x2");
+    Thm? ex1 = mp(spec(x1, spec(t, spec(h, invs))), conjunct1(hol_assume(s)));
+    Thm? ex2 = mp(spec(x2, spec(t, spec(h, invs))), conjunct2(hol_assume(s)));
+    HolTerm a1 = atm(ctx, "x1 = f y1 h t /\\ LISTREC_REL e f t y1");
+    HolTerm a2 = atm(ctx, "x2 = f y2 h t /\\ LISTREC_REL e f t y2");
+    Thm? y_eq = mp(spec(y2, spec(y1, hol_assume(ih))), conj(conjunct2(hol_assume(a1)), conjunct2(hol_assume(a2))));
+    Thm? f_eq = ap_thm(ap_thm(ap_term(atm(ctx, "f"), y_eq), h), t);
+    Thm? x_eq = trans(conjunct1(hol_assume(a1)), trans(f_eq, sym(conjunct1(hol_assume(a2)))));
+    Thm? x_eq2 = choose(y1, ex1, choose(y2, ex2, x_eq));
+    Thm? step = gen(h, gen(t, disch(ih, gen(x1, gen(x2, disch(s, x_eq2))))));
+    return mp(ind_u, conj(base, step));
+}
+
+// The recursion theorem at result type ty, with e and f given.
+Thm? rec_at(ListRec lr, HolType ty, HolTerm e, HolTerm f) {
+    List<string> names = new List<string>();
+    names.push("B");
+    List<HolType> tys = new List<HolType>();
+    tys.push(ty);
+    if (let r = lr.recursion) {
+        if (let inst = hol_inst_type(names, tys, r)) { return rewrite_rule(new List<Thm>(), spec(f, spec(e, inst))); }
+    }
+    return none;
+}
+
+// |- !l. P l by list induction, each case proved by rewriting with eqns (and the hypothesis).
+Thm? list_induct_rw(ListRec lr, List<Thm> eqns, HolTerm lam) {
+    HolContext ctx = lr.ctx;
+    HolTerm h = atm(ctx, "h");
+    HolTerm t = atm(ctx, "t");
+    Thm? ind = rewrite_rule(new List<Thm>(), spec(lam, lr.lt.induction));
+    Thm? b0 = beta_norm_opt(hol_mk_comb(lam, nil_at(ctx)));
+    Thm? bt = beta_norm_opt(hol_mk_comb(lam, t));
+    Thm? bc = beta_norm_opt(hol_mk_comb(lam, atm(ctx, "CONS h t")));
+    if (let c0 = concl_of(b0)) {
+        if (let ct = concl_of(bt)) {
+            if (let cc = concl_of(bc)) {
+                if (let g0 = rhs_of(c0)) {
+                    if (let ih = rhs_of(ct)) {
+                        if (let gc = rhs_of(cc)) {
+                            Thm? base = prove_by_rewriting(eqns, g0);
+                            List<Thm> with_ih = new List<Thm>();
+                            if (let i = hol_assume(ih)) { with_ih.push(i); }
+                            add_all(with_ih, eqns);
+                            Thm? step = gen(h, gen(t, disch(ih, prove_by_rewriting(with_ih, gc))));
+                            return mp(ind, conj(base, step));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return none;
+}
+
+void list_functions(ListRec lr) {
+    HolContext ctx = lr.ctx;
+    ArithTheory at = lr.lt.dt.ot.at;
+    HolType lty = hol_type_of(atm(ctx, "l"));
+    HolType num = hol_type_of(atm(ctx, "0"));
+    declare(ctx, "m", lty);
+    // LENGTH NIL = 0 /\ !h t. LENGTH (CONS h t) = SUC (LENGTH t)
+    lr.length = new_spec(ctx, "LENGTH", rec_at(lr, num, atm(ctx, "0"), atm(ctx, "\\n g s. SUC n")));
+    // APPEND by recursion at type list -> list, then applied to m
+    Thm? app = new_spec(ctx, "APPEND_FN", rec_at(lr, hol_ty_fun(lty, lty), atm(ctx, "\\m. m"), atm(ctx, "\\r g s. \\m. CONS g (r m)")));
+    HolTerm m = atm(ctx, "m");
+    Thm? a0 = rewrite_rule(new List<Thm>(), ap_thm(conjunct1(app), m));
+    Thm? ac = rewrite_rule(new List<Thm>(), ap_thm(spec_all(conjunct2(app)), m));
+    lr.append = conj(gen(m, a0), gen(atm(ctx, "h"), gen(atm(ctx, "t"), gen(m, ac))));
+    Thm? app_def = hol_new_definition("APPEND", atm(ctx, "\\l m. APPEND_FN l m"));
+    ctx_add_const(ctx, "APPEND", defined(app_def));
+    Thm? fold = gen(atm(ctx, "l"), gen(m, sym(unfold_norm(app_def, atm(ctx, "APPEND l m")))));
+    // stated with APPEND
+    List<Thm> fl = thms(fold, none, none, none);
+    lr.append = rewrite_rule(fl, lr.append);
+    List<Thm> e = thms(conjunct1(lr.append), conjunct2(lr.append), refl_clause(), none);
+    lr.append_nil = list_induct_rw(lr, e, atm(ctx, "\\l. APPEND l NIL = l"));
+    List<Thm> e2 = thms(conjunct1(lr.append), conjunct2(lr.append), conjunct1(lr.length), conjunct2(lr.length));
+    add_all(e2, thms(at.add_0, at.add_suc, refl_clause(), none));
+    lr.length_append = gen(m, list_induct_rw(lr, e2, atm(ctx, "\\l. LENGTH (APPEND l m) = LENGTH l + LENGTH m")));
+}
