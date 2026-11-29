@@ -1,0 +1,150 @@
+// Bytes and little-endian encoding for the x86-64 layer.
+//
+// Arithmetic first:
+//     |- !k m n. m <= n ==> k * m <= k * n
+//     |- !x1 x2. ~(x1 = 0) /\ ~(x2 = 0) ==> ~(x1 * x2 = 0)
+//     |- !bs n. ~(bs = 0) ==> ~(EXP bs n = 0)
+//     |- !v. MOD v 1 = 0
+//     |- !bs nn v. ~(bs = 0) /\ ~(nn = 0) ==> MOD v (bs * nn) = MOD v bs + bs * MOD (DIV v bs) nn
+// the last says the digits of v in base bs can be taken one at a time. Untrusted, like the
+// other libraries.
+
+import "word.cap";
+import "listrec.cap";
+
+struct BytesTheory {
+    WordTheory wt;
+    ListRec lr;
+    HolContext ctx;
+    Thm? mult_le;
+    Thm? mult_nz;
+    Thm? exp_nz;
+    Thm? mod_one;
+    Thm? lt_le_trans;
+    Thm? mod_split;
+}
+
+BytesTheory bytes_theory() {
+    WordTheory wt = word_theory();
+    return bytes_theory_from(wt, list_rec_from(list_theory_from(wt.lt.nm.et.dt)));
+}
+
+BytesTheory bytes_theory_from(WordTheory wt, ListRec lr) {
+    LemmaTheory lm = wt.lt;
+    ExpTheory et = lm.nm.et;
+    DivTheory dt = et.dt;
+    OrderTheory ot = dt.ot;
+    ArithTheory at = ot.at;
+    NumTheory nt = at.nt;
+    HolContext ctx = ctx_with_vars(wt.ctx);
+    ctx_vars(ctx, "k m n v d bs nn x1 x2 x3 j y1 y2 y3", "num");
+    BytesTheory bt = new BytesTheory{wt: wt, lr: lr, ctx: ctx, mult_le: none, mult_nz: none, exp_nz: none, mod_one: none, lt_le_trans: none, mod_split: none};
+    HolTerm k = atm(ctx, "k");
+    HolTerm m = atm(ctx, "m");
+    HolTerm n = atm(ctx, "n");
+    HolTerm d = atm(ctx, "d");
+    HolTerm v = atm(ctx, "v");
+    HolTerm x1 = atm(ctx, "x1");
+    HolTerm x2 = atm(ctx, "x2");
+    HolTerm j = atm(ctx, "j");
+    // m <= n ==> k * m <= k * n
+    HolTerm mn = atm(ctx, "m <= n");
+    Thm? ex = eq_mp(spec(n, spec(m, lm.le_exists)), hol_assume(mn));
+    HolTerm nd = atm(ctx, "n = m + d");
+    Thm? kn = trans(ap_term_opt(mk_comb(const_named(ctx, "*"), k), hol_assume(nd)), spec(d, spec(m, spec(k, at.left_distrib))));
+    Thm? le_km = spec(atm(ctx, "k * m"), spec(atm(ctx, "k * d"), dt.le_add));
+    Thm? got = eq_mp(ap_term_opt(mk_comb(const_named(ctx, "<="), atm(ctx, "k * m")), sym(kn)), le_km);
+    bt.mult_le = gen(k, gen(m, gen(n, disch(mn, choose(d, ex, got)))));
+    // ~(x1 = 0) /\ ~(x2 = 0) ==> ~(x1 * x2 = 0)
+    HolTerm hh = atm(ctx, "~(x1 = 0) /\\ ~(x2 = 0)");
+    HolTerm e0 = atm(ctx, "x1 * x2 = 0");
+    HolTerm c0 = atm(ctx, "x2 = 0");
+    Thm? f0 = mp(not_elim(conjunct2(hol_assume(hh))), hol_assume(c0));
+    HolTerm cs = atm(ctx, "x2 = SUC j");
+    Thm? es = trans(sym(ap_term_opt(mk_comb(const_named(ctx, "*"), x1), hol_assume(cs))), hol_assume(e0));
+    Thm? es2 = trans(sym(spec(j, spec(x1, at.mult_suc_right))), es);
+    Thm? both0 = eq_mp(spec(x1, spec(atm(ctx, "x1 * j"), lm.add_eq_0)), es2);
+    Thm? fs = mp(not_elim(conjunct1(hol_assume(hh))), conjunct2(both0));
+    Thm? f = disj_cases(spec(x2, dt.num_cases), f0, choose(j, hol_assume(atm(ctx, "?j. x2 = SUC j")), fs));
+    bt.mult_nz = gen(x1, gen(x2, disch(hh, not_intro(disch(e0, f)))));
+    // ~(bs = 0) ==> ~(EXP bs n = 0), by induction on n
+    HolTerm hb = atm(ctx, "~(bs = 0)");
+    HolTerm pe = atm(ctx, "\\n. ~(EXP bs n = 0)");
+    Thm? ind = rewrite_rule(new List<Thm>(), spec(pe, nt.induction));
+    Thm? one_nz = not_intro(disch(atm(ctx, "SUC 0 = 0"), eq_mp(spec(atm(ctx, "0"), ot.suc_not_0), hol_assume(atm(ctx, "SUC 0 = 0")))));
+    Thm? e_0 = trans(spec(atm(ctx, "bs"), et.exp_0), et.one_def);
+    HolTerm zero = atm(ctx, "0");
+    Thm? base = eq_mp(ne0_cong(ctx, sym(e_0), zero), one_nz);
+    HolTerm ih = atm(ctx, "~(EXP bs n = 0)");
+    Thm? prod_nz = mp(spec(atm(ctx, "EXP bs n"), spec(atm(ctx, "bs"), bt.mult_nz)), conj(hol_assume(hb), hol_assume(ih)));
+    Thm? step_t = eq_mp(ne0_cong(ctx, sym(spec(n, spec(atm(ctx, "bs"), et.exp_suc))), zero), prod_nz);
+    Thm? all = mp(ind, conj(base, gen(n, disch(ih, step_t))));
+    bt.exp_nz = gen(atm(ctx, "bs"), gen(n, disch(hb, spec(n, all))));
+    // MOD v 1 = 0
+    Thm? v1 = sym(trans(spec(atm(ctx, "v * 1"), at.add_0_right), spec(v, et.mult_1)));
+    Thm? lt01 = eq_mp(ap_term_opt(mk_comb(const_named(ctx, "<"), zero), sym(et.one_def)), spec(zero, dt.lt_0_suc));
+    Thm? uq1 = mp(spec(zero, spec(v, spec(atm(ctx, "1"), spec(v, lm.div_mod_unique)))), conj(v1, lt01));
+    bt.mod_one = gen(v, conjunct2(uq1));
+    // x1 < x2 ==> x2 <= x3 ==> x1 < x3
+    HolTerm a12 = atm(ctx, "x1 < x2");
+    HolTerm a23 = atm(ctx, "x2 <= x3");
+    Thm? s12 = eq_mp(spec(x2, spec(x1, ot.lt_unf)), hol_assume(a12));
+    Thm? s13 = mp(mp(spec(atm(ctx, "x3"), spec(x2, spec(atm(ctx, "SUC x1"), lm.le_trans))), s12), hol_assume(a23));
+    bt.lt_le_trans = gen_all(byte_vars(ctx, "x1 x2 x3"), disch(a12, disch(a23, eq_mp(sym(spec(atm(ctx, "x3"), spec(x1, ot.lt_unf))), s13))));
+    bytes_split(bt);
+    return bt;
+}
+
+// |- (x = 0) = (y = 0) under ~, from |- x = y: |- ~(x = 0) = ~(y = 0)
+Thm? ne0_cong(HolContext ctx, Thm? eq, HolTerm zero) {
+    HolTerm eqc = hol_mk_eq_const(hol_type_of(zero));
+    return ap_term_opt(const_named(ctx, "~"), ap_thm(ap_term(eqc, eq), zero));
+}
+
+// MOD v (bs * nn) = MOD v bs + bs * MOD (DIV v bs) nn, for nonzero bs and nn
+void bytes_split(BytesTheory bt) {
+    HolContext ctx = bt.ctx;
+    LemmaTheory lm = bt.wt.lt;
+    ExpTheory et = lm.nm.et;
+    DivTheory dt = et.dt;
+    OrderTheory ot = dt.ot;
+    ArithTheory at = ot.at;
+    HolTerm v = atm(ctx, "v");
+    HolTerm bs = atm(ctx, "bs");
+    HolTerm nn = atm(ctx, "nn");
+    HolTerm hyp = atm(ctx, "~(bs = 0) /\\ ~(nn = 0)");
+    Thm? hb = conjunct1(hol_assume(hyp));
+    Thm? hn = conjunct2(hol_assume(hyp));
+    string q = "(DIV v bs)";
+    string r = "(MOD v bs)";
+    string q2 = "(DIV " + q + " nn)";
+    string r2 = "(MOD " + q + " nn)";
+    Thm? db = mp(spec(bs, spec(v, dt.div_mod)), hb);
+    Thm? dn = mp(spec(nn, spec(atm(ctx, q), dt.div_mod)), hn);
+    // v = q * bs + r = (q2 * nn + r2) * bs + r = q2 * (bs * nn) + (r + bs * r2)
+    HolTerm? plus = const_named(ctx, "+");
+    HolTerm? times = const_named(ctx, "*");
+    Thm? sub = ap_thm(ap_term_opt(plus, ap_thm(ap_term_opt(times, conjunct1(dn)), bs)), atm(ctx, r));
+    List<Thm> ar = arith_eqns(at);
+    add_all(ar, thms(spec_all(at.right_distrib), spec_all(at.left_distrib), sym(spec_all(at.mult_assoc)), refl_clause()));
+    Ordered ac = add_ac(at);
+    add_all(ac.eqns, thms(at.mult_sym, et.mult_left_comm, none, none));
+    Thm? ident = rw_prove_ord(ar, ac, atm(ctx, "(" + q2 + " * nn + " + r2 + ") * bs + " + r + " = " + q2 + " * (bs * nn) + (" + r + " + bs * " + r2 + ")"));
+    Thm? v_eq = trans(trans(conjunct1(db), sub), ident);
+    // r + bs * r2 < bs * SUC r2 <= bs * nn
+    Thm? sr2 = eq_mp(spec(nn, spec(atm(ctx, r2), ot.lt_unf)), conjunct2(dn));
+    Thm? up = mp(spec(nn, spec(atm(ctx, "SUC " + r2), spec(bs, bt.mult_le))), sr2);
+    Thm? lt1 = eq_mp(sym(spec(bs, spec(atm(ctx, r), spec(atm(ctx, "bs * " + r2), dt.lt_add_rcancel)))), conjunct2(db));
+    Thm? to_suc = rw_prove_ord(ar, ac, atm(ctx, "bs + bs * " + r2 + " = bs * SUC " + r2));
+    Thm? lt2 = eq_mp(ap_term_opt(mk_comb(const_named(ctx, "<"), atm(ctx, r + " + bs * " + r2)), to_suc), lt1);
+    Thm? bound = mp(mp(spec(atm(ctx, "bs * nn"), spec(atm(ctx, "bs * SUC " + r2), spec(atm(ctx, r + " + bs * " + r2), bt.lt_le_trans))), lt2), up);
+    Thm? uq = mp(spec(atm(ctx, r + " + bs * " + r2), spec(atm(ctx, q2), spec(atm(ctx, "bs * nn"), spec(v, lm.div_mod_unique)))), conj(v_eq, bound));
+    bt.mod_split = gen(bs, gen(nn, gen(v, disch(hyp, conjunct2(uq)))));
+}
+
+List<HolTerm> byte_vars(HolContext ctx, string names) {
+    List<HolTerm> out = new List<HolTerm>();
+    Tokens toks = tokenize(names);
+    for (int i = 0; i < toks.toks.len(); i += 1) { out.push(atm(ctx, toks.toks[i])); }
+    return out;
+}
