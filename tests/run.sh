@@ -1043,6 +1043,7 @@ if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
   done
   (( nfail )) || ok "$nnat of $nall conformance programs and examples compile natively and behave identically ($nrefused refused with a diagnostic)"
   if native_pair feat "$ROOT/tests/native/features.cap" && native_same feat --; then ok "language features identical"; else bad "native features" "differs"; fi
+  if native_pair maps "$ROOT/tests/native/maps.cap" && native_same maps --; then ok "maps, list insert/remove/sort/clear and write_file identical"; else bad "native maps" "differs"; fi
   cfail=0
   if native_pair chk "$ROOT/tests/native/checks.cap"; then
     for i in $(seq 0 18); do native_same chk -- "$i" || { bad "native check $i" "message, CWE or status differs"; cfail=1; }; done
@@ -1085,6 +1086,36 @@ PYEOF
       else bad "native lexer fuzz" "could not generate inputs"; fi
     fi
   else bad "native lexer" "build failed: $(head -3 "$tmp/lex.nerr")"; fi
+  # Milestones N2-N4: the whole compiler, compiled natively.
+  if "$C" native -o "$tmp/capn1" --rt "$NRT" $SRC >"$tmp/capn.err" 2>&1 && chmod +x "$tmp/capn1"; then
+    # N2: the same diagnostics, status and generated C as the C-built compiler on every source.
+    n2runs=0; n2fail=0
+    for f in "$ROOT"/tests/accept/*.cap "$ROOT"/tests/reject/*.cap "$ROOT"/tests/diagnostics/*.cap "$ROOT"/tests/runtime/*.cap \
+             "$ROOT"/tests/recovery/*.cap "$ROOT"/examples/*.cap "$ROOT"/lib/*.cap "$ROOT"/lib/shroud/*.cap "$ROOT"/tools/*.cap; do
+      [[ -f "$f" ]] || continue
+      for mode in check build; do
+        n2runs=$((n2runs+1)); rm -f "$tmp/n2c.c" "$tmp/n2n.c"
+        "$C" $mode -o "$tmp/n2c.c" "$f" >"$tmp/n2c.out" 2>&1; cs=$?
+        "$tmp/capn1" $mode -o "$tmp/n2n.c" "$f" >"$tmp/n2n.out" 2>&1; ns=$?
+        if [[ $cs != $ns ]] || ! cmp -s "$tmp/n2c.out" "$tmp/n2n.out" || { [[ -f "$tmp/n2c.c" ]] && ! cmp -s "$tmp/n2c.c" "$tmp/n2n.c"; }; then
+          bad "N2 ${f#$ROOT/} ($mode)" "the native compiler differs from the C-built compiler"; n2fail=1
+        fi
+      done
+    done
+    (( n2fail )) || ok "N2: the natively compiled compiler matches the C-built one on $n2runs check/build runs (diagnostics, status, generated C)"
+    # N3: it compiles its own source to C byte-identical with the C-built compiler's.
+    if "$tmp/capn1" build -o "$tmp/capn-stage.c" $SRC >/dev/null 2>&1 && "$C" build -o "$tmp/capc-stage.c" $SRC >/dev/null 2>&1 && cmp -s "$tmp/capn-stage.c" "$tmp/capc-stage.c"; then
+      ok "N3: the native compiler compiles itself to C identical to the C-built compiler's"
+    else bad "N3" "native compiler's C output for its own source differs"; fi
+    # N4: the native compiler compiles itself natively, and that reproduces itself exactly.
+    if "$tmp/capn1" native -o "$tmp/capn2" --rt "$NRT" $SRC >/dev/null 2>&1 && chmod +x "$tmp/capn2" &&
+       "$tmp/capn2" native -o "$tmp/capn3" --rt "$NRT" $SRC >/dev/null 2>&1 && cmp -s "$tmp/capn1" "$tmp/capn2" && cmp -s "$tmp/capn2" "$tmp/capn3"; then
+      ok "N4: native fixpoint: the compiler rebuilds itself with no C compiler, assembler, linker or C library ($(wc -c < "$tmp/capn3") bytes)"
+    else bad "N4" "the native compiler does not reproduce itself exactly"; fi
+    if [[ -f "$ROOT/build/stage1.py" ]] && python3 "$ROOT/build/stage1.py" native -o "$tmp/capn0" --rt "$NRT" $SRC >/dev/null 2>&1 && cmp -s "$tmp/capn0" "$tmp/capn1"; then
+      ok "N4: the Python seed emits the native compiler directly, identical to the fixpoint (a bootstrap with no C compiler at any step)"
+    else bad "N4 seed" "stage 1 under Python does not produce the native fixpoint"; fi
+  else bad "native compiler" "the compiler does not compile natively: $(head -3 "$tmp/capn.err")"; fi
 else
   echo "  skip  native backend tests run on Linux x86-64"
 fi

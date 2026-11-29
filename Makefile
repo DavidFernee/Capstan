@@ -8,7 +8,7 @@ endif
 SRC      = compiler/ast.cap compiler/lexer.cap compiler/parser.cap compiler/checker.cap compiler/ranges.cap compiler/codegen.cap compiler/native.cap compiler/main.cap
 RT       = runtime/capstan_rt.h runtime/capstan_gc.h
 
-.PHONY: all bootstrap fmt lsp test clean
+.PHONY: all bootstrap native fmt lsp test clean
 
 all: bootstrap fmt lsp
 
@@ -33,6 +33,24 @@ build/capstanc: build/stage3.c $(RT)
 	$(CC) $(CFLAGS) $(HARDEN_FLAGS) -Iruntime $< -o $@
 
 bootstrap: build/capstanc
+
+# The C-free compiler (Linux x86-64, docs/NATIVE-BACKEND.md). The native backend
+# compiles the compiler; that executable compiles it again, and the result must
+# compile itself to an identical file: a native fixpoint with no C compiler,
+# assembler, linker or C library in the loop.
+NATIVE_RT = lib/native/rt.cap
+build/capstanc-native: build/capstanc $(SRC) $(NATIVE_RT)
+	./build/capstanc native -o build/capstanc-n1 --rt $(NATIVE_RT) $(SRC)
+	chmod 755 build/capstanc-n1
+	./build/capstanc-n1 native -o build/capstanc-n2 --rt $(NATIVE_RT) $(SRC)
+	chmod 755 build/capstanc-n2
+	./build/capstanc-n2 native -o build/capstanc-n3 --rt $(NATIVE_RT) $(SRC)
+	@cmp build/capstanc-n2 build/capstanc-n3 && echo "native fixpoint reached: the native compiler reproduces itself exactly"
+	mv -f build/capstanc-n3 build/capstanc-native
+	chmod 755 build/capstanc-native
+	rm -f build/capstanc-n1 build/capstanc-n2
+
+native: build/capstanc-native
 
 # The formatter, written in Capstan. Building it reports one AUDIT warning: the
 # single trust() that lets it write a verified source file back.

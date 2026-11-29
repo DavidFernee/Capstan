@@ -42,6 +42,19 @@ string rt_env_copy(int i, int n) { if (i < n) { return ""; } return ""; }
 // INTRINSIC: physical memory in bytes (sysinfo), or 0 if unknown.
 int rt_phys_bytes() { return 0; }
 
+// INTRINSIC: word i (0 or 1) of the process's map-hashing key: 16 bytes from getrandom,
+// chosen at the first call. Without secure randomness the program stops with status 103.
+int rt_map_key(int i) { return i; }
+
+// INTRINSIC: open path for writing (created 0666 less the umask, truncated); -1 on failure.
+int rt_open_wr(string path) { return path.len() - path.len() - 1; }
+
+// INTRINSIC: write all of s to fd (retrying EINTR and short writes); false on error.
+bool rt_write_fd(int fd, string s) { return fd + s.len() < 0; }
+
+// INTRINSIC: close fd; false if the kernel reports an error.
+bool rt_close_ok(int fd) { return fd < 0; }
+
 // INTRINSIC: open path read-only, non-blocking, close-on-exec; -1 on failure.
 int rt_open_ro(string path) { return path.len() - path.len() - 1; }
 
@@ -380,6 +393,19 @@ string? rt_read_file(string path, int max, int loc) {
     return join(parts, "");
 }
 
+// cap_write_file: false if the path is empty or contains NUL, or on any error.
+bool rt_write_file(string path, string data) {
+    if (path.len() == 0) { return false; }
+    for (int i = 0; i < path.len(); i += 1) {
+        if (path.at(i) == 0) { return false; }
+    }
+    int fd = rt_open_wr(path);
+    if (fd < 0) { return false; }
+    bool wrote = rt_write_fd(fd, data);
+    bool closed = rt_close_ok(fd);
+    return wrote && closed;
+}
+
 // cap_args_bounded: the command-line words after the program name.
 List<string> rt_args(int max_count, int max_arg_bytes, int max_total_bytes, int loc) {
     if (max_count < 0 || max_count > 4096 || max_arg_bytes < 0 || max_arg_bytes > 1048576
@@ -406,3 +432,280 @@ List<string> rt_args(int max_count, int max_arg_bytes, int max_total_bytes, int 
     }
     return out;
 }
+
+// ---- lists --------------------------------------------------------------------
+//
+// Every element is one word in a native program, so these work for any element type.
+
+// cap_list_remove.
+int rt_list_remove_at(List<int> l, int i, int loc) {
+    if (i < 0 || i >= l.len()) { rt_panic("list index out of bounds", "CWE-125", loc); }
+    int v = l[i];
+    for (int j = i; j + 1 < l.len(); j += 1) { l[j] = l[j + 1]; }
+    l[l.len() - 1] = 0;
+    rt_list_drop_last(l);
+    return v;
+}
+
+// cap_list_insert.
+void rt_list_insert(List<int> l, int i, int v, int loc) {
+    if (i < 0 || i > l.len()) { rt_panic("list insert position out of bounds", "CWE-787", loc); }
+    l.push(v);
+    for (int j = l.len() - 1; j > i; j -= 1) { l[j] = l[j - 1]; }
+    l[i] = v;
+}
+
+// INTRINSIC: remove the last element without boxing it.
+void rt_list_drop_last(List<int> l) { if (l.len() < 0) { return; } }
+
+// Stable merge sort (cap_merge_sort), on integers.
+void rt_list_sort_i(List<int> l) {
+    List<int> tmp = new List<int>();
+    for (int i = 0; i < l.len(); i += 1) { tmp.push(0); }
+    rt_sort_i(l, tmp, 0, l.len());
+}
+
+void rt_sort_i(List<int> a, List<int> tmp, int lo, int n) {
+    if (n < 2) { return; }
+    int h = n / 2;
+    rt_sort_i(a, tmp, lo, h);
+    rt_sort_i(a, tmp, lo + h, n - h);
+    int i = 0;
+    int j = h;
+    int k = 0;
+    while (i < h && j < n) {
+        if (a[lo + j] < a[lo + i]) {
+            tmp[k] = a[lo + j];
+            j += 1;
+        } else {
+            tmp[k] = a[lo + i];
+            i += 1;
+        }
+        k += 1;
+    }
+    while (i < h) {
+        tmp[k] = a[lo + i];
+        i += 1;
+        k += 1;
+    }
+    while (j < n) {
+        tmp[k] = a[lo + j];
+        j += 1;
+        k += 1;
+    }
+    for (int m = 0; m < n; m += 1) { a[lo + m] = tmp[m]; }
+}
+
+// cap_cmp_s: bytewise, then shorter first.
+int rt_cmp_str(string x, string y) {
+    int n = x.len();
+    if (y.len() < n) { n = y.len(); }
+    for (int i = 0; i < n; i += 1) {
+        if (x.at(i) != y.at(i)) { return x.at(i) - y.at(i); }
+    }
+    return x.len() - y.len();
+}
+
+// Stable merge sort, on strings.
+void rt_list_sort_s(List<string> l) {
+    List<string> tmp = new List<string>();
+    for (int i = 0; i < l.len(); i += 1) { tmp.push(""); }
+    rt_sort_s(l, tmp, 0, l.len());
+}
+
+void rt_sort_s(List<string> a, List<string> tmp, int lo, int n) {
+    if (n < 2) { return; }
+    int h = n / 2;
+    rt_sort_s(a, tmp, lo, h);
+    rt_sort_s(a, tmp, lo + h, n - h);
+    int i = 0;
+    int j = h;
+    int k = 0;
+    while (i < h && j < n) {
+        if (rt_cmp_str(a[lo + j], a[lo + i]) < 0) {
+            tmp[k] = a[lo + j];
+            j += 1;
+        } else {
+            tmp[k] = a[lo + i];
+            i += 1;
+        }
+        k += 1;
+    }
+    while (i < h) {
+        tmp[k] = a[lo + i];
+        i += 1;
+        k += 1;
+    }
+    while (j < n) {
+        tmp[k] = a[lo + j];
+        j += 1;
+        k += 1;
+    }
+    for (int m = 0; m < n; m += 1) { a[lo + m] = tmp[m]; }
+}
+
+// ---- maps ---------------------------------------------------------------------
+//
+// CapMap: keys in insertion order, values as words, and an open-addressing index
+// (slot -> position + 1, 0 empty) at most half full. Keys are hashed with
+// SipHash-1-3 under the process's random key, so chosen keys cannot be made to
+// collide (hash flooding, CWE-407). len is the first field: m.len() reads it.
+
+struct RtMap {
+    int len;
+    List<string> keys;
+    List<int> vals;
+    List<int> index;
+}
+
+RtMap rt_map_new() {
+    rt_map_key(0);
+    return new RtMap{len: 0, keys: new List<string>(), vals: new List<int>(), index: new List<int>()};
+}
+
+int rt_rotl(int x, int b) { return wrapping_shl(x, b) | (x >>> (64 - b)); }
+
+// SipHash-1-3 (cap_siphash with c = 1, d = 3). The state stays in four locals, so
+// hashing allocates nothing: a native program has no collector yet.
+int rt_siphash13(string s, int k0, int k1) {
+    int v0 = 0x736f6d6570736575 ^ k0;
+    int v1 = 0x646f72616e646f6d ^ k1;
+    int v2 = 0x6c7967656e657261 ^ k0;
+    int v3 = 0x7465646279746573 ^ k1;
+    int full = s.len() - s.len() % 8;
+    int last = wrapping_shl(s.len() & 255, 56);
+    for (int j = 0; j < s.len() % 8; j += 1) { last = last | wrapping_shl(s.at(full + j), 8 * j); }
+    // Phase 0: one round per 8-byte block. Phase 1: one round for the final block
+    // (the leftover bytes and the length). Phase 2: v2 ^= 0xff, then three rounds.
+    int i = 0;
+    int phase = 0;
+    while (phase < 3) {
+        int m = 0;
+        int rounds = 1;
+        if (phase == 0 && i >= full) { phase = 1; }
+        if (phase == 0) {
+            for (int jj = 7; jj >= 0; jj -= 1) { m = wrapping_shl(m, 8) | s.at(i + jj); }
+            i += 8;
+        } else if (phase == 1) {
+            m = last;
+        } else {
+            v2 = v2 ^ 0xff;
+            rounds = 3;
+        }
+        v3 = v3 ^ m;
+        for (int r = 0; r < rounds; r += 1) {
+            v0 = wrapping_add(v0, v1);
+            v1 = rt_rotl(v1, 13);
+            v1 = v1 ^ v0;
+            v0 = rt_rotl(v0, 32);
+            v2 = wrapping_add(v2, v3);
+            v3 = rt_rotl(v3, 16);
+            v3 = v3 ^ v2;
+            v0 = wrapping_add(v0, v3);
+            v3 = rt_rotl(v3, 21);
+            v3 = v3 ^ v0;
+            v2 = wrapping_add(v2, v1);
+            v1 = rt_rotl(v1, 17);
+            v1 = v1 ^ v2;
+            v2 = rt_rotl(v2, 32);
+        }
+        v0 = v0 ^ m;
+        if (phase > 0) { phase += 1; }
+    }
+    return v0 ^ v1 ^ v2 ^ v3;
+}
+
+int rt_map_slot(RtMap m, string k) {
+    return rt_siphash13(k, rt_map_key(0), rt_map_key(1)) & (m.index.len() - 1);
+}
+
+// cap_map_find: the position of k, or -1.
+int rt_map_find(RtMap m, string k) {
+    int cap = m.index.len();
+    if (cap == 0) { return -1; }
+    int s = rt_map_slot(m, k);
+    for (int probes = 0; probes < cap; probes += 1) {
+        int entry = m.index[s];
+        if (entry == 0) { return -1; }
+        if (m.keys[entry - 1] == k) { return entry - 1; }
+        s = (s + 1) & (cap - 1);
+    }
+    rt_panic("map index has no empty slot", "CWE-400", 0);
+    return -1;
+}
+
+// Rebuild the index; reuse its storage when the capacity is unchanged.
+void rt_map_reindex(RtMap m, int newcap) {
+    List<int> index = m.index;
+    if (index.len() == newcap) {
+        for (int z = 0; z < newcap; z += 1) { index[z] = 0; }
+    } else {
+        index = new List<int>();
+        for (int i = 0; i < newcap; i += 1) { index.push(0); }
+        m.index = index;
+    }
+    for (int pos = 0; pos < m.len; pos += 1) {
+        int s = rt_map_slot(m, m.keys[pos]);
+        while (index[s] != 0) { s = (s + 1) & (newcap - 1); }
+        index[s] = pos + 1;
+    }
+}
+
+// cap_map_set.
+void rt_map_set(RtMap m, string k, int v) {
+    int pos = rt_map_find(m, k);
+    if (pos >= 0) {
+        m.vals[pos] = v;
+        return;
+    }
+    m.keys.push(k);
+    m.vals.push(v);
+    m.len += 1;
+    if (m.index.len() == 0 || m.len > m.index.len() / 2) {
+        int newcap = m.index.len();
+        if (newcap == 0) { newcap = 16; }
+        while (newcap < 2 * m.len) { newcap = newcap * 2; }
+        rt_map_reindex(m, newcap);
+    } else {
+        int s = rt_map_slot(m, k);
+        while (m.index[s] != 0) { s = (s + 1) & (m.index.len() - 1); }
+        m.index[s] = m.len;
+    }
+}
+
+bool rt_map_has(RtMap m, string k) { return rt_map_find(m, k) >= 0; }
+
+// cap_map_get_p: the value, or 0 (none).
+int rt_map_get_p(RtMap m, string k) {
+    int pos = rt_map_find(m, k);
+    if (pos < 0) { return 0; }
+    return m.vals[pos];
+}
+
+// cap_map_get_i: the value, boxed, or none.
+int? rt_map_get_i(RtMap m, string k) {
+    int pos = rt_map_find(m, k);
+    if (pos < 0) { return none; }
+    return m.vals[pos];
+}
+
+// cap_map_remove: the remaining keys keep their insertion order.
+bool rt_map_remove(RtMap m, string k) {
+    int pos = rt_map_find(m, k);
+    if (pos < 0) { return false; }
+    rt_list_remove_at(rt_as_words(m.keys), pos, 0);
+    rt_list_remove_at(m.vals, pos, 0);
+    m.len -= 1;
+    rt_map_reindex(m, m.index.len());
+    return true;
+}
+
+// cap_map_keys: a new list.
+List<string> rt_map_keys(RtMap m) {
+    List<string> out = new List<string>();
+    for (int i = 0; i < m.len; i += 1) { out.push(m.keys[i]); }
+    return out;
+}
+
+// INTRINSIC: the same list, seen as words (the identity in a native program).
+List<int> rt_as_words(List<string> l) { if (l.len() < 0) { return new List<int>(); } return new List<int>(); }

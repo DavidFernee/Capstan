@@ -6,7 +6,27 @@ compiler writes the ELF file itself, and the program makes its own system calls.
 
 ```sh
 capstan native --x64 program.cap -o program      # or: capstanc native -o program --rt lib/native/rt.cap program.cap
+make native                                      # build/capstanc-native: the compiler, compiled by itself, C-free
 ```
+
+## The C-free compiler
+
+`make native` compiles the compiler with the native backend, then has that
+executable compile the compiler again, and checks that the result compiles itself
+to an identical file. From then on Capstan builds itself with no C compiler,
+assembler, linker or C library: `build/capstanc-native` is a 500 KB static
+executable that makes its own system calls, and rebuilds itself in under 0.2 s.
+
+The bootstrap no longer needs a C compiler either. Stage 0 (`bootstrap/capstan0.py`)
+runs the compiler under Python, and that stage-1 compiler can emit the native
+compiler directly; `tests/run.sh` checks that the result is byte-identical to the
+native fixpoint. The C backend and the C runtime remain, as the reference for
+differential testing and for platforms the native backend does not target yet.
+
+What is not done: the native compiler has no garbage collector (compiling the
+compiler allocates about 250 MB, well within the heap limit, but a long-running
+program that creates garbage can exhaust it: N5), it targets only x86-64 Linux,
+and 24 conformance programs still use constructs it refuses (N6).
 
 It is the production route to a C-free Capstan (DESIGN-MAP section 4, `docs/C-FREE-BOOTSTRAP.md`).
 The C backend stays as the reference: every native test builds the same program
@@ -16,12 +36,12 @@ with both backends and requires identical standard output, standard error and ex
 
 | Milestone | Criterion | Status |
 |---|---|---|
-| **N1** lexer | `compiler/lexer.cap`, compiled natively, lexes every `.cap` file in the repository with tokens and diagnostics identical to the C build | **done**: 698 files; corrupted sources fuzzed in `--full` |
-| N2 front end | the parser and checker, compiled natively, give identical diagnostics on `tests/accept`, `tests/reject` and `tests/diagnostics` | next: needs `Map`, `remove_at`, `insert` |
-| N3 compiler | `capstanc`, compiled natively, writes C output byte-identical to the C-built compiler's for its own source | |
-| N4 C-free self-hosting | the natively compiled compiler compiles itself natively, and that executable reproduces itself byte for byte (a native fixpoint): no C toolchain in the loop | |
+| **N1** lexer | `compiler/lexer.cap`, compiled natively, lexes every `.cap` file in the repository with tokens and diagnostics identical to the C build | **done**: every repository source; corrupted sources fuzzed in `--full` |
+| **N2** front end | the parser and checker, compiled natively, give the same diagnostics, status and generated C as the C-built compiler on every test, example, library and tool source | **done**: 662 `check`/`build` runs identical |
+| **N3** compiler | `capstanc`, compiled natively, writes C output byte-identical to the C-built compiler's for its own source | **done**: 949,521 bytes, identical |
+| **N4** C-free self-hosting | the natively compiled compiler compiles itself natively, and that executable reproduces itself byte for byte (a native fixpoint): no C toolchain in the loop | **done**: `make native`; the Python seed also emits the same executable directly, so a bootstrap needs no C compiler at any step |
 | N5 collector | a precise garbage collector for native programs; the GC conformance programs pass under `CAPSTAN_GC_STRESS` | |
-| N6 whole language | enums and `match`, policies and grants, maps, secrets, the escapes, crypto and the remaining I/O builtins: every conformance program and example compiles natively | 56 of 86 today |
+| N6 whole language | enums and `match`, policies and grants, secrets, the remaining escapes, crypto and I/O builtins: every conformance program and example compiles natively | 62 of 86 today |
 | N7 retire C | tools, Shroud and the test programs run natively on Linux; the C backend remains only as the differential oracle; macOS and Windows targets | |
 
 `tests/run.sh` reports the current coverage on every run ("N of M conformance
@@ -63,12 +83,17 @@ The native runtime is in two parts.
    `CAPSTAN_GC_STRESS`. This is ordinary checked Capstan: its own arithmetic, indexes
    and slices are checked like any program's. Each function names the C runtime
    function it mirrors, and `tests/run.sh` compares them on real sources and random bytes.
+   `Map` is here too: keys in insertion order, an open-addressing index, and
+   SipHash-1-3 under a random per-process key (getrandom), as in the C runtime, so
+   chosen keys cannot be made to collide (CWE-407); it is checked against an
+   independent model that reproduces the published SipHash vectors. So are list
+   `insert`, `remove_at`, a stable merge sort, and `write_file`.
 2. **Machine-code routines, emitted by `compiler/native.cap`.** The small core that
    Capstan cannot express in itself: the bump allocator, string and list primitives
-   (`concat`, equality, `slice`, `join`, `push`, `pop`), `int_to_str`, buffered output,
-   and the system calls. Ten declarations in `rt.cap` are marked `INTRINSIC`: their
-   bodies there exist only for the checker, and the backend substitutes these
-   routines. It does so only for those exact names, declared in that file.
+   (`concat`, equality, `slice`, `join`, `push`, `pop`, `clear`), `int_to_str`,
+   buffered output, and the system calls. The declarations in `rt.cap` marked
+   `INTRINSIC` have bodies there only for the checker; the backend substitutes these
+   routines, and does so only for those exact names, declared in that file.
 
 There is no hand-written assembly and no C anywhere in a native executable. The
 trusted computing base is the compiler (as for the C backend) plus the machine-code
@@ -88,7 +113,11 @@ against the C runtime.
 - `tests/native/unsupported.cap`: refusal with a diagnostic and no executable;
 - **N1**: `tests/native/lexdump.cap` with `compiler/ast.cap` and `compiler/lexer.cap`,
   over every `.cap` file in the repository; with `--full`, also over randomly
-  corrupted sources (bad escapes, invalid UTF-8, Trojan Source characters).
+  corrupted sources (bad escapes, invalid UTF-8, Trojan Source characters);
+- **N2**: the natively compiled compiler against the C-built one, `check` and
+  `build`, on every test, example, library and tool source;
+- **N3** and **N4**: the native compiler's C output for its own source, the native
+  fixpoint, and the Python seed emitting the same executable.
 
 ## Speed
 

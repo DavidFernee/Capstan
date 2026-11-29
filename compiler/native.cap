@@ -47,7 +47,9 @@ const int ND_CHARS = 64;                   // 256 one-byte strings, 16 bytes eac
 const int ND_ENVP = 4160;
 const int ND_ENVC = 4168;
 const int ND_STACK_LIMIT = 4176;
-const int ND_FIXED_END = 4192;
+const int ND_MAPKEY = 4184;                // two words, then a flag
+const int ND_MAPKEY_SET = 4200;
+const int ND_FIXED_END = 4208;
 const int NX_BOOT_HEAP = 1048576;          // start-up heap, for reading the environment
 
 const int RAX = 0;
@@ -766,6 +768,19 @@ void emit_lists(NGen g) {
     mov_ri(g, RAX, 0);
     epilogue(g);
 
+    // list_clear(l): zero the elements, length 0 (cap_list_clear)
+    bind(g, rt_label(g, "list_clear"));
+    prologue(g);
+    load(g, R8, RBP, arg_disp(0, 1));
+    load(g, RCX, R8, 0);
+    shift_ri(g, 4, RCX, 3);
+    load(g, RDI, R8, 16);
+    mov_ri(g, RAX, 0);
+    nb(g, 243);
+    nb(g, 170);                                 // rep stosb
+    store(g, R8, 0, RAX);
+    epilogue(g);
+
     // box(v)
     bind(g, rt_label(g, "box"));
     prologue(g);
@@ -1006,6 +1021,106 @@ void emit_intrinsic(NGen g, string name) {
         bind(g, err);
         mov_ri(g, RAX, 0);
         bind(g, fin3);
+    } else if (name == "rt_map_key") {
+        int have = new_label(g);
+        int again = new_label(g);
+        int got = new_label(g);
+        mov_ri(g, RDX, NX_DATA_BASE);
+        load(g, RAX, RDX, ND_MAPKEY_SET);
+        op_rr(g, 133, RAX, RAX);
+        jcc_l(g, CC_NE, have);
+        bind(g, again);
+        mov_ri(g, RDI, NX_DATA_BASE + ND_MAPKEY);
+        mov_ri(g, RSI, 16);
+        mov_ri(g, RDX, 0);
+        mov_ri(g, RAX, 318);
+        syscall_i(g);
+        alu_ri(g, 7, RAX, -4);
+        jcc_l(g, CC_E, again);
+        alu_ri(g, 7, RAX, 16);
+        jcc_l(g, CC_E, got);
+        string msg = "capstan: no secure randomness available\n";
+        mov_ri(g, RSI, d_string(g, msg) + 8);
+        mov_ri(g, RDX, msg.len());
+        mov_ri(g, RDI, 2);
+        call_l(g, rt_label(g, "write_all"));
+        call_l(g, rt_label(g, "flush"));
+        mov_ri(g, RDI, 103);
+        mov_ri(g, RAX, 231);
+        syscall_i(g);
+        bind(g, got);
+        mov_ri(g, RDX, NX_DATA_BASE);
+        mov_ri(g, RAX, 1);
+        store(g, RDX, ND_MAPKEY_SET, RAX);
+        bind(g, have);
+        load(g, RAX, RBP, arg_disp(0, 1));
+        alu_ri(g, 4, RAX, 1);
+        shift_ri(g, 4, RAX, 3);
+        mov_ri(g, RDX, NX_DATA_BASE + ND_MAPKEY);
+        op_rr(g, 1, RDX, RAX);
+        load(g, RAX, RDX, 0);
+    } else if (name == "rt_open_wr") {
+        int ok2 = new_label(g);
+        load(g, RDI, RBP, arg_disp(0, 1));
+        alu_ri(g, 0, RDI, 8);
+        mov_ri(g, RSI, 524865);                 // O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC
+        mov_ri(g, RDX, 438);                    // 0666, less the umask
+        mov_ri(g, RAX, 2);
+        syscall_i(g);
+        alu_ri(g, 7, RAX, 0);
+        jcc_l(g, CC_GE, ok2);
+        mov_ri(g, RAX, -1);
+        bind(g, ok2);
+    } else if (name == "rt_write_fd") {
+        int loop2 = new_label(g);
+        int good = new_label(g);
+        int fail2 = new_label(g);
+        int fin5 = new_label(g);
+        load(g, RDI, RBP, arg_disp(0, 2));
+        load(g, RSI, RBP, arg_disp(1, 2));
+        load(g, RDX, RSI, 0);
+        alu_ri(g, 0, RSI, 8);
+        bind(g, loop2);
+        alu_ri(g, 7, RDX, 0);
+        jcc_l(g, CC_LE, good);
+        push_r(g, RDI);
+        push_r(g, RSI);
+        push_r(g, RDX);
+        mov_ri(g, RAX, 1);
+        syscall_i(g);
+        pop_r(g, RDX);
+        pop_r(g, RSI);
+        pop_r(g, RDI);
+        alu_ri(g, 7, RAX, -4);
+        jcc_l(g, CC_E, loop2);
+        alu_ri(g, 7, RAX, 0);
+        jcc_l(g, CC_LE, fail2);
+        op_rr(g, 1, RSI, RAX);
+        op_rr(g, 41, RDX, RAX);
+        jmp_l(g, loop2);
+        bind(g, good);
+        mov_ri(g, RAX, 1);
+        jmp_l(g, fin5);
+        bind(g, fail2);
+        mov_ri(g, RAX, 0);
+        bind(g, fin5);
+    } else if (name == "rt_close_ok") {
+        load(g, RDI, RBP, arg_disp(0, 1));
+        mov_ri(g, RAX, 3);
+        syscall_i(g);
+        op_rr(g, 133, RAX, RAX);
+        setcc_rax(g, CC_E);
+    } else if (name == "rt_list_drop_last") {
+        int empty3 = new_label(g);
+        load(g, R8, RBP, arg_disp(0, 1));
+        load(g, RAX, R8, 0);
+        alu_ri(g, 7, RAX, 0);
+        jcc_l(g, CC_E, empty3);
+        alu_ri(g, 5, RAX, 1);
+        store(g, R8, 0, RAX);
+        bind(g, empty3);
+    } else if (name == "rt_as_words") {
+        load(g, RAX, RBP, arg_disp(0, 1));
     } else if (name == "rt_close") {
         load(g, RDI, RBP, arg_disp(0, 1));
         mov_ri(g, RAX, 3);
@@ -1035,7 +1150,8 @@ bool is_intrinsic(string name) {
     return name == "rt_sys_write_err" || name == "rt_sys_exit" || name == "rt_argc" || name == "rt_envc"
         || name == "rt_env_len" || name == "rt_env_copy" || name == "rt_phys_bytes" || name == "rt_argv_len"
         || name == "rt_argv_copy" || name == "rt_open_ro" || name == "rt_fstat_reg" || name == "rt_read_chunk"
-        || name == "rt_close" || name == "rt_file_name";
+        || name == "rt_close" || name == "rt_file_name" || name == "rt_map_key" || name == "rt_open_wr"
+        || name == "rt_write_fd" || name == "rt_close_ok" || name == "rt_list_drop_last" || name == "rt_as_words";
 }
 
 // ---- code generation ----------------------------------------------------------
@@ -1290,7 +1406,58 @@ void nx_method(NGen g, Node e) {
         if (nx_scalar(rt.args[0])) { call_rt(g, "list_pop_i", 1); } else { call_rt(g, "list_pop_p", 1); }
         return;
     }
+    if (rt.k == TY_LIST && m == "clear") {
+        nx_expr(g, e.kids[0]);
+        push_r(g, RAX);
+        call_rt(g, "list_clear", 1);
+        return;
+    }
+    if (rt.k == TY_LIST && (m == "remove_at" || m == "insert")) {
+        nx_expr(g, e.kids[0]);
+        push_r(g, RAX);
+        nx_expr(g, e.kids[1]);
+        push_r(g, RAX);
+        int n = 3;
+        if (m == "insert") {
+            gen_coerced(g, e.kids[2], rt.args[0]);
+            push_r(g, RAX);
+            n = 4;
+        }
+        push_loc(g, e);
+        call_prelude(g, "rt_list_" + m, n);
+        return;
+    }
+    if (rt.k == TY_LIST && m == "sort") {
+        nx_expr(g, e.kids[0]);
+        push_r(g, RAX);
+        if (rt.args[0].k == TY_INT) { call_prelude(g, "rt_list_sort_i", 1); } else { call_prelude(g, "rt_list_sort_s", 1); }
+        return;
+    }
+    if (rt.k == TY_MAP) {
+        string f = "";
+        if (m == "has") { f = "rt_map_has"; }
+        if (m == "keys") { f = "rt_map_keys"; }
+        if (m == "remove") { f = "rt_map_remove"; }
+        if (m == "set") { f = "rt_map_set"; }
+        if (m == "get") {
+            f = "rt_map_get_p";
+            if (nx_scalar(rt.args[0])) { f = "rt_map_get_i"; }
+        }
+        if (f != "") {
+            for (int i = 0; i < e.kids.len(); i += 1) {
+                if (m == "set" && i == 2) { gen_coerced(g, e.kids[i], rt.args[0]); } else { nx_expr(g, e.kids[i]); }
+                push_r(g, RAX);
+            }
+            call_prelude(g, f, e.kids.len());
+            return;
+        }
+    }
     unsupported(g, e, "the method '" + m + "' on " + type_str(rt));
+}
+
+void call_prelude(NGen g, string f, int nargs) {
+    call_l(g, fn_label(g, f));
+    if (nargs > 0) { alu_ri(g, 0, RSP, 8 * nargs); }
 }
 
 // Builtins implemented in lib/native/rt.cap, and how many extra location words they take.
@@ -1302,6 +1469,7 @@ string prelude_builtin(string f) {
     if (f == "read_file") { return "rt_read_file"; }
     if (f == "args") { return "rt_args"; }
     if (f == "exit") { return "rt_sys_exit"; }
+    if (f == "write_file" || f == "write_html_file" || f == "write_log_file" || f == "write_csv_file") { return "rt_write_file"; }
     return "";
 }
 
@@ -1472,6 +1640,8 @@ void nx_expr(NGen g, Node e) {
         pop_r(g, RAX);
     } else if (k == N_NEWLIST) {
         call_l(g, rt_label(g, "list_new"));
+    } else if (k == N_NEWMAP) {
+        call_l(g, fn_label(g, "rt_map_new"));
     } else {
         unsupported(g, e, "this kind of expression");
     }
