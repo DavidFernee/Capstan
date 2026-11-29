@@ -1,0 +1,91 @@
+import "bool.cap";
+
+string show(Thm? th) {
+    if (let t = th) { return hol_thm_string(t); }
+    return "none";
+}
+
+HolTerm bv(string n) { return hol_mk_var(n, hol_ty_bool()); }
+
+HolTerm need(HolTerm? t) {
+    if (let x = t) { return x; }
+    return bv("?");
+}
+
+test "TRUTH" { assert(show(truth()) == " |- T"); }
+
+test "SYM, AP_TERM and AP_THM" {
+    HolType a = hol_ty_var("A");
+    HolTerm x = hol_mk_var("x", a);
+    HolTerm y = hol_mk_var("y", a);
+    Thm? h = hol_assume(need(hol_mk_eq(x, y)));
+    assert(show(sym(h)) == "(x = y) |- (y = x)");
+    HolTerm f = hol_mk_var("f", hol_ty_fun(a, hol_ty_bool()));
+    assert(show(ap_term(f, h)) == "(x = y) |- ((f x) = (f y))");
+    HolTerm g = hol_mk_var("g", hol_ty_fun(a, hol_ty_bool()));
+    Thm? fg = hol_assume(need(hol_mk_eq(f, g)));
+    assert(show(ap_thm(fg, x)) == "(f = g) |- ((f x) = (g x))");
+}
+
+test "EQT_INTRO and EQT_ELIM" {
+    HolTerm p = bv("p");
+    assert(show(eqt_intro(hol_assume(p))) == "p |- (p = T)");
+    assert(show(eqt_elim(eqt_intro(hol_assume(p)))) == "p |- p");
+}
+
+test "GEN and SPEC" {
+    HolType a = hol_ty_var("A");
+    HolTerm x = hol_mk_var("x", a);
+    Thm? all = gen(x, hol_refl(x));
+    assert(show(all) == " |- (! (\\x. (x = x)))");
+    HolTerm y = hol_mk_var("y", a);
+    assert(show(spec(y, all)) == " |- (y = y)");
+}
+
+test "CONJ, CONJUNCT1, CONJUNCT2" {
+    HolTerm p = bv("p");
+    HolTerm q = bv("q");
+    Thm? pq = conj(hol_assume(p), hol_assume(q));
+    assert(show(pq) == "p, q |- ((/\\ p) q)");
+    assert(show(conjunct1(pq)) == "p, q |- p");
+    assert(show(conjunct2(pq)) == "p, q |- q");
+}
+
+test "DISCH, MP, UNDISCH" {
+    HolTerm p = bv("p");
+    HolTerm q = bv("q");
+    Thm? pp = disch(p, hol_assume(p));
+    assert(show(pp) == " |- ((==> p) p)");
+    assert(show(mp(pp, hol_assume(p))) == "p |- p");
+    Thm? qp = disch(q, hol_assume(p));
+    assert(show(qp) == "p |- ((==> q) p)");
+    assert(show(undisch(qp)) == "p, q |- p");
+}
+
+test "a theorem from scratch: conjunction commutes" {
+    HolTerm p = bv("p");
+    HolTerm q = bv("q");
+    HolTerm pq = need(mk_conj(p, q));
+    Thm? a = hol_assume(pq);
+    Thm? swapped = conj(conjunct2(a), conjunct1(a));
+    Thm? th = gen(p, gen(q, disch(pq, swapped)));
+    assert(show(th) == " |- (! (\\p. (! (\\q. ((==> ((/\\ p) q)) ((/\\ q) p))))))");
+    // and it instantiates: T /\ F ==> F /\ T
+    HolTerm t = need(truth_tm());
+    Thm? inst = spec(t, spec(t, th));
+    assert(show(inst) == " |- ((==> ((/\\ T) T)) ((/\\ T) T))");
+}
+
+test "derived rules refuse what does not follow" {
+    HolTerm p = bv("p");
+    HolTerm q = bv("q");
+    HolTerm r = bv("r");
+    // SPEC of something that is not a universal
+    assert(show(spec(p, hol_assume(p))) == "none");
+    // MP with the wrong antecedent
+    assert(show(mp(disch(p, hol_assume(q)), hol_assume(r))) == "none");
+    // GEN over a variable free in the hypotheses
+    assert(show(gen(p, hol_assume(p))) == "none");
+    // CONJUNCT1 of something that is not a conjunction
+    assert(show(conjunct1(hol_assume(p))) == "none");
+}

@@ -1,0 +1,93 @@
+import "rewrite.cap";
+
+string show(Thm? th) {
+    if (let t = th) { return hol_thm_string(t); }
+    return "none";
+}
+
+HolTerm need(HolTerm? t) {
+    if (let x = t) { return x; }
+    return hol_mk_var("?", hol_ty_bool());
+}
+
+test "beta normalisation, including nested and under binders" {
+    HolType a = hol_ty_var("A");
+    HolTerm x = hol_mk_var("x", a);
+    HolTerm y = hol_mk_var("y", a);
+    HolTerm idf = need(hol_mk_abs(x, x));
+    // (\x. x) ((\x. x) y)  reduces to  y
+    HolTerm t = need(hol_mk_comb(idf, need(hol_mk_comb(idf, y))));
+    assert(show(beta_norm(t)) == " |- (((\\x. x) ((\\x. x) y)) = y)");
+    // \y. (\x. x) y  reduces to  \y. y
+    HolTerm u = need(hol_mk_abs(y, need(hol_mk_comb(idf, y))));
+    assert(show(beta_norm(u)) == " |- ((\\y. ((\\x. x) y)) = (\\y. y))");
+}
+
+test "rewriting chains equations, at depth" {
+    HolType a = hol_ty_var("A");
+    HolTerm x = hol_mk_var("a", a);
+    HolTerm b = hol_mk_var("b", a);
+    HolTerm c = hol_mk_var("c", a);
+    HolTerm f = hol_mk_var("f", hol_ty_fun(a, a));
+    List<Thm> eqns = new List<Thm>();
+    if (let e1 = hol_assume(need(hol_mk_eq(x, b)))) { eqns.push(e1); }
+    if (let e2 = hol_assume(need(hol_mk_eq(b, c)))) { eqns.push(e2); }
+    HolTerm t = need(hol_mk_comb(f, need(hol_mk_comb(f, x))));
+    assert(show(rewrite_with(eqns, t)) == "(a = b), (b = c) |- ((f (f a)) = (f (f c)))");
+}
+
+test "universally quantified equations are instantiated by matching, types included" {
+    HolType a = hol_ty_var("A");
+    HolTerm x = hol_mk_var("x", a);
+    HolTerm g = hol_mk_var("g", hol_ty_fun(a, a));
+    // |- !x. g x = x   (as an assumption, generalised)
+    HolTerm gx = need(hol_mk_comb(g, x));
+    List<Thm> eqns = new List<Thm>();
+    Thm? h = hol_assume(need(hol_mk_eq(gx, x)));
+    if (let e = h) { eqns.push(e); }
+    HolTerm y = hol_mk_var("y", a);
+    HolTerm t = need(hol_mk_comb(g, need(hol_mk_comb(g, y))));
+    // x is free in the hypothesis, so it is not instantiable: nothing matches g (g y).
+    assert(show(rewrite_with(eqns, t)) == " |- ((g (g y)) = (g (g y)))");
+    // A genuinely universal equation: |- !x:A. (\z. z) x = x, from BETA and GEN.
+    HolTerm z = hol_mk_var("z", a);
+    HolTerm idz = need(hol_mk_abs(z, z));
+    Thm? ax = gen(x, hol_beta(need(hol_mk_comb(idz, x))));
+    List<Thm> eqs2 = new List<Thm>();
+    if (let e2 = ax) { eqs2.push(e2); }
+    // Used at type bool: the type variable A is instantiated by matching.
+    HolTerm p = hol_mk_var("p", hol_ty_bool());
+    HolTerm idb = need(hol_mk_abs(hol_mk_var("z", hol_ty_bool()), hol_mk_var("z", hol_ty_bool())));
+    HolTerm tb = need(hol_mk_comb(idb, p));
+    assert(show(rewrite_with(eqs2, tb)) == " |- (((\\z. z) p) = p)");
+}
+
+test "proving by rewriting to T" {
+    // |- T /\ T, using |- !t. (T /\ t) = t would need that theorem; here: |- (p = p) = T
+    HolTerm p = hol_mk_var("p", hol_ty_bool());
+    List<Thm> eqns = new List<Thm>();
+    if (let e = eqt_intro(hol_refl(p))) { eqns.push(e); }
+    assert(show(prove_by_rewriting(eqns, need(hol_mk_eq(p, p)))) == " |- (p = p)");
+}
+
+test "REWRITE_RULE transforms a theorem's conclusion" {
+    HolTerm p = hol_mk_var("p", hol_ty_bool());
+    HolTerm q = hol_mk_var("q", hol_ty_bool());
+    List<Thm> eqns = new List<Thm>();
+    if (let e = hol_assume(need(hol_mk_eq(p, q)))) { eqns.push(e); }
+    assert(show(rewrite_rule(eqns, hol_assume(p))) == "(p = q), p |- q");
+}
+
+test "a looping equation stops at the step budget" {
+    HolType a = hol_ty_var("A");
+    HolTerm x = hol_mk_var("x", a);
+    HolTerm y = hol_mk_var("y", a);
+    List<Thm> eqns = new List<Thm>();
+    if (let e1 = hol_assume(need(hol_mk_eq(x, y)))) { eqns.push(e1); }
+    if (let e2 = hol_assume(need(hol_mk_eq(y, x)))) { eqns.push(e2); }
+    Thm? th = rewrite_with(eqns, x);
+    // It ends, with a valid theorem about x.
+    if (let t = th) {
+        if (let l = lhs_of(hol_concl(t))) { assert(hol_tm_eq(l, x)); } else { assert(false); }
+    } else { assert(false); }
+}

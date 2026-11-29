@@ -1013,6 +1013,31 @@ for f in "$ROOT"/tests/accept/*.cap "$ROOT"/tests/gc/integrity.cap "$ROOT"/tests
 done
 (( pfail )) || ok "$pn programs behave identically at -O0, -O2 and -O3 with: $COMPILERS"
 
+section "HOL proof kernel: inference rules, refusals and unforgeable theorems"
+if out="$("$ROOT/bin/capstan" test "$ROOT/lib/hol/kernel_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
+  ok "$(tail -1 <<<"$out"): derivations succeed and every unsound step is refused"
+else bad "HOL kernel" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
+if out="$("$ROOT/bin/capstan" test "$ROOT/lib/hol/bool_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
+  ok "basic logic (lib/hol/bool.cap) $(tail -1 <<<"$out"): derived rules, and a first theorem proved from scratch"
+else bad "HOL basic logic" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
+for lib in rewrite:"rewriting (matching, instantiation, depth rewriting, beta)" classical:"classical logic (excluded middle derived from the choice axiom)" taut:"tautology checker"; do
+  name="${lib%%:*}"; what="${lib#*:}"
+  if out="$("$ROOT/bin/capstan" test "$ROOT/lib/hol/${name}_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
+    ok "$what: $(tail -1 <<<"$out")"
+  else bad "HOL $name" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
+done
+# A theorem can come only from the kernel's rules: code outside lib/hol/kernel.cap cannot
+# construct a Thm, or read or change the fields of a Thm, HolTerm or HolType.
+mkdir -p "$tmp/hol"; cp "$ROOT/lib/hol/kernel.cap" "$tmp/hol/"
+printf 'import "kernel.cap";\nint main() {\n    Thm bad = new Thm{hyps: new List<HolTerm>(), concl: hol_mk_var("F", hol_ty_bool())};\n    println(hol_thm_string(bad));\n    return 0;\n}\n' > "$tmp/hol/forge_new.cap"
+printf 'import "kernel.cap";\nint main() {\n    if (let th = hol_assume(hol_mk_var("p", hol_ty_bool()))) { th.hyps.clear(); println(hol_thm_string(th)); }\n    return 0;\n}\n' > "$tmp/hol/forge_hyps.cap"
+printf 'import "kernel.cap";\nint main() {\n    if (let th = hol_refl(hol_mk_var("p", hol_ty_bool()))) { HolTerm c = hol_concl(th); c.name = "q"; println(hol_thm_string(th)); }\n    return 0;\n}\n' > "$tmp/hol/forge_term.cap"
+hfail=0
+for f in forge_new forge_hyps forge_term; do
+  if "$C" check "$tmp/hol/$f.cap" >"$tmp/hol/$f.out" 2>&1 || ! grep -q 'CAP-PRIVATE' "$tmp/hol/$f.out"; then bad "HOL kernel" "$f was not refused with CAP-PRIVATE"; hfail=1; fi
+done
+(( hfail )) || ok "theorems cannot be forged: constructing a Thm, or reaching into a Thm or HolTerm, is refused (CAP-PRIVATE)"
+
 section "native backend: x86-64 executables with no C compiler, differential against the C backend"
 # compiler/native.cap. Each program is built by both backends; standard output,
 # standard error and status must be identical. Programs using what the native
