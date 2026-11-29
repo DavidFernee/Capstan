@@ -65,6 +65,21 @@ string rt_stdin_take(int n) { if (n < 0) { return ""; } return ""; }
 // INTRINSIC: write out what has been printed.
 void rt_flush() { return; }
 
+// INTRINSIC (inlined by the backend): the word at address a. Only this file may call it.
+int rt_peek(int a) { return a; }
+
+// INTRINSIC (inlined by the backend): store v at address a. Only this file may call it.
+void rt_poke(int a, int v) { if (a + v < 0) { return; } }
+
+// INTRINSIC: zero n bytes at address a.
+void rt_zero(int a, int n) { if (a + n < 0) { return; } }
+
+// INTRINSIC: the address of the data segment's fixed words.
+int rt_data_base() { return 0; }
+
+// INTRINSIC: mark a new, empty list as holding references, so the collector follows them.
+void rt_list_set_refs(List<int> l) { if (l.len() < 0) { return; } }
+
 // INTRINSIC: open path read-only, non-blocking, close-on-exec; -1 on failure.
 int rt_open_ro(string path) { return path.len() - path.len() - 1; }
 
@@ -199,9 +214,356 @@ int rt_heap_limit() {
     return limit;
 }
 
-// cap_gc_alloc past the limit.
+// The highest the bump pointer has been: the heap's peak size.
+void rt_note_peak() {
+    int used = rt_word(RT_D_HEAP) - rt_word(RT_D_HEAP_BASE);
+    if (used > rt_word(RT_D_PEAK)) { rt_set_word(RT_D_PEAK, used); }
+}
+
+// exit(): the collector's statistics first, if asked for (CAPSTAN_GC_STATS).
+void rt_exit(int code) {
+    if (rt_word(RT_D_STATS) != 0) {
+        rt_note_peak();
+        rt_set_word(RT_D_INGC, 1);
+        rt_sys_write_err("gc: collections=" + int_to_str(rt_word(RT_D_COLLECTIONS)) + " total_allocated=" + int_to_str(rt_word(RT_D_ALLOCATED))
+            + " live=" + int_to_str(rt_word(RT_D_LIVE)) + " heap=" + int_to_str(rt_word(RT_D_HEAP) - rt_word(RT_D_HEAP_BASE))
+            + " peak_heap=" + int_to_str(rt_word(RT_D_PEAK)) + "\n");
+    }
+    rt_sys_exit(code);
+}
+
+// CAPSTAN_GC_STRESS, already validated by rt_heap_limit: collect every N allocations.
+// Also notes whether CAPSTAN_GC_STATS asks for statistics at exit.
+int rt_gc_stress() {
+    if (let stats = rt_env("CAPSTAN_GC_STATS")) {
+        if (stats.len() >= 0) { rt_set_word(RT_D_STATS, 1); }
+    }
+    if (let stress = rt_env("CAPSTAN_GC_STRESS")) {
+        int v = 0;
+        for (int i = 0; i < stress.len(); i += 1) {
+            if (v < 1000000000) { v = v * 10 + (stress.at(i) - '0'); }
+        }
+        return v;
+    }
+    return 0;
+}
+
+// cap_gc_alloc past the limit. Further allocations (the message) only bump.
 void rt_heap_exhausted() {
+    rt_set_word(RT_D_INGC, 1);
+    // The reserve mapped beyond the limit (NX_PANIC_RESERVE): room for the message.
+    rt_set_word(RT_D_HEAP_END, rt_word(RT_D_HEAP_END) + 65536);
     rt_panic("memory limit exceeded (raise it with CAPSTAN_MAX_HEAP)", "CWE-400", 0);
+}
+
+// ---- the collector -------------------------------------------------------------
+//
+// Precise, non-moving mark and sweep. compiler/native.cap tells it exactly where
+// references are: every block's layout descriptor, every frame's descriptor at
+// [rbp - 8], every call's safepoint record of the references pushed on the stack, and
+// a table of data words that hold references. Nothing is guessed from bit patterns, and
+// a word is followed only if it is the start of a live block (the start bitmap), so a
+// mistake can keep garbage alive but never free a reachable block.
+//
+// A block is [descriptor | mark bit][size][payload]; free blocks are chained through
+// their first payload word, in exact-size lists for small blocks and one first-fit list
+// for large ones. The collector itself allocates nothing.
+//
+// The RT_D_* offsets are the ND_* constants of compiler/native.cap.
+
+const int RT_D_HEAP = 0;
+const int RT_D_HEAP_END = 8;
+const int RT_D_HEAP_BASE = 4232;
+const int RT_D_TRIGGER = 4240;
+const int RT_D_FREE = 4248;
+const int RT_D_BITMAP = 4768;
+const int RT_D_MARKSTACK = 4776;
+const int RT_D_INGC = 4784;
+const int RT_D_STRESS = 4792;
+const int RT_D_STRESS_COUNT = 4800;
+const int RT_D_ROOTS = 4808;
+const int RT_D_SAFEPOINTS = 4816;
+const int RT_D_NSAFEPOINTS = 4824;
+const int RT_D_LIVE = 4832;
+const int RT_D_FREE_DESC = 4840;
+const int RT_D_COLLECTIONS = 4848;
+const int RT_D_ALLOCATED = 4856;
+const int RT_D_PEAK = 4864;
+const int RT_D_STATS = 4872;
+const int RT_SMALL_BLOCK = 512;
+const int RT_MIN_BLOCK = 24;
+const int RT_MIN_TRIGGER = 4194304;
+const int RT_KIND_ATOMIC = 1;
+const int RT_KIND_REFARRAY = 2;
+const int RT_KIND_FIXED = 3;
+
+int rt_word(int offset) { return rt_peek(rt_data_base() + offset); }
+
+void rt_set_word(int offset, int v) { rt_poke(rt_data_base() + offset, v); }
+
+// The block-start bit of a block.
+bool rt_is_start(int block) {
+    int index = (block - rt_word(RT_D_HEAP_BASE)) / 8;
+    int w = rt_peek(rt_word(RT_D_BITMAP) + 8 * (index / 64));
+    return ((w >>> (index % 64)) & 1) == 1;
+}
+
+void rt_set_start(int block, bool on) {
+    int bitmap = rt_word(RT_D_BITMAP);
+    if (bitmap == 0) { return; }
+    int index = (block - rt_word(RT_D_HEAP_BASE)) / 8;
+    int at = bitmap + 8 * (index / 64);
+    int bit = wrapping_shl(1, index % 64);
+    if (on) { rt_poke(at, rt_peek(at) | bit); } else { rt_poke(at, rt_peek(at) & ~bit); }
+}
+
+// Initialise a block and return its payload.
+int rt_init_block(int block, int size, int desc) {
+    rt_poke(block, desc);
+    rt_poke(block + 8, size);
+    rt_set_start(block, true);
+    rt_zero(block + 16, size - 16);
+    return block + 16;
+}
+
+// Free the dead blocks from run up to (not including) stop.
+void rt_free_run(int run, int stop) {
+    if (stop - run >= 4096) {
+        rt_free_block(run, stop - run);
+        return;
+    }
+    int q = run;
+    while (q < stop) {
+        int size = rt_peek(q + 8);
+        rt_free_block(q, size);
+        q += size;
+    }
+}
+
+// The size-class head address for a free block of this size.
+int rt_free_head(int size) {
+    if (size <= RT_SMALL_BLOCK) { return rt_data_base() + RT_D_FREE + size; }
+    return rt_data_base() + RT_D_FREE;
+}
+
+void rt_free_block(int block, int size) {
+    rt_poke(block, rt_word(RT_D_FREE_DESC));
+    rt_poke(block + 8, size);
+    int head = rt_free_head(size);
+    rt_poke(block + 16, rt_peek(head));
+    rt_poke(head, block);
+}
+
+// A free block for size bytes, or 0: an exact-size block, else part of a larger one
+// (first fit in the large list, then the smallest bigger size class). Splitting keeps
+// freed memory usable for objects of any size, so the heap does not fragment into
+// sizes nothing asks for. The block's header holds its real size.
+int rt_take_free(int size) {
+    if (size <= RT_SMALL_BLOCK) {
+        int head = rt_free_head(size);
+        int b = rt_peek(head);
+        if (b != 0) {
+            rt_poke(head, rt_peek(b + 16));
+            return b;
+        }
+    }
+    int large = rt_take_fit(rt_data_base() + RT_D_FREE, size);
+    if (large != 0) { return large; }
+    if (size <= RT_SMALL_BLOCK) {
+        for (int c = size + RT_MIN_BLOCK; c <= RT_SMALL_BLOCK; c += 8) {
+            int head2 = rt_free_head(c);
+            int b2 = rt_peek(head2);
+            if (b2 != 0) {
+                rt_poke(head2, rt_peek(b2 + 16));
+                rt_free_block(b2 + size, c - size);
+                rt_poke(b2 + 8, size);
+                return b2;
+            }
+        }
+    }
+    return 0;
+}
+
+// First fit in the list at head, split when the rest can stand as a block of its own.
+int rt_take_fit(int head, int size) {
+    int prev = head;
+    int cur = rt_peek(head);
+    while (cur != 0) {
+        int have = rt_peek(cur + 8);
+        if (have >= size) {
+            rt_poke(prev, rt_peek(cur + 16));
+            if (have - size >= RT_MIN_BLOCK) {
+                rt_free_block(cur + size, have - size);
+                rt_poke(cur + 8, size);
+            }
+            return cur;
+        }
+        prev = cur + 16;
+        cur = rt_peek(cur + 16);
+    }
+    return 0;
+}
+
+// Bump allocation below a ceiling; 0 if it does not fit.
+int rt_bump(int size, int ceiling) {
+    int p = rt_word(RT_D_HEAP);
+    if (p > ceiling - size) { return 0; }
+    rt_set_word(RT_D_HEAP, p + size);
+    return p;
+}
+
+// The slow path of the allocator (emit_alloc): size is the whole block, the frame
+// arguments say where the allocating code's references are.
+int rt_gc_alloc(int size, int desc, int frame, int ret, int sp) {
+    if (rt_word(RT_D_INGC) != 0) {
+        int b0 = rt_bump(size, rt_word(RT_D_HEAP_END));
+        if (b0 == 0) { rt_oom(); }
+        return rt_init_block(b0, size, desc);
+    }
+    bool collected = false;
+    int stress = rt_word(RT_D_STRESS);
+    if (stress > 0) {
+        int count = rt_word(RT_D_STRESS_COUNT) + 1;
+        if (count >= stress) { count = 0; }
+        rt_set_word(RT_D_STRESS_COUNT, count);
+        if (count == 0) {
+            rt_gc_collect(frame, ret, sp);
+            collected = true;
+        }
+    }
+    if (!collected && rt_word(RT_D_ALLOCATED) > rt_word(RT_D_TRIGGER)) {
+        rt_gc_collect(frame, ret, sp);
+        collected = true;
+    }
+    // A free-list block keeps its own size (a large one may be bigger than asked); a
+    // bumped block has exactly the size asked.
+    int b = rt_take_free(size);
+    if (b != 0) { return rt_init_block(b, rt_peek(b + 8), desc); }
+    b = rt_bump(size, rt_word(RT_D_HEAP_END));
+    if (b != 0) { return rt_init_block(b, size, desc); }
+    if (!collected) {
+        rt_gc_collect(frame, ret, sp);
+        b = rt_take_free(size);
+        if (b != 0) { return rt_init_block(b, rt_peek(b + 8), desc); }
+        b = rt_bump(size, rt_word(RT_D_HEAP_END));
+        if (b != 0) { return rt_init_block(b, size, desc); }
+    }
+    rt_heap_exhausted();
+    return 0;
+}
+
+// Mark the block a word refers to, if it is one.
+void rt_mark_word(int v, int stack) {
+    int base = rt_word(RT_D_HEAP_BASE);
+    if (v < base + 16 || v >= rt_word(RT_D_HEAP) || (v - base) % 8 != 0) { return; }
+    int block = v - 16;
+    if (!rt_is_start(block)) { return; }
+    int hdr = rt_peek(block);
+    if ((hdr & 1) == 1) { return; }
+    rt_poke(block, hdr | 1);
+    int n = rt_peek(stack);
+    rt_poke(stack + 8 + 8 * n, block);
+    rt_poke(stack, n + 1);
+}
+
+// Mark the references of one block.
+void rt_trace(int block, int stack) {
+    int desc = rt_peek(block) & ~1;
+    int kind = rt_peek(desc);
+    if (kind == RT_KIND_REFARRAY) {
+        int words = (rt_peek(block + 8) - 16) / 8;
+        for (int i = 0; i < words; i += 1) { rt_mark_word(rt_peek(block + 16 + 8 * i), stack); }
+    } else if (kind == RT_KIND_FIXED) {
+        int n = rt_peek(desc + 8);
+        for (int j = 0; j < n; j += 1) { rt_mark_word(rt_peek(block + 16 + 8 * rt_peek(desc + 16 + 8 * j)), stack); }
+    }
+}
+
+// The safepoint record for a return address, or 0.
+int rt_safepoint(int ret) {
+    int table = rt_word(RT_D_SAFEPOINTS);
+    int lo = 0;
+    int hi = rt_word(RT_D_NSAFEPOINTS) - 1;
+    while (lo <= hi) {
+        int mid = (lo + hi) / 2;
+        int at = rt_peek(table + 16 * mid);
+        if (at == ret) { return rt_peek(table + 16 * mid + 8); }
+        if (at < ret) { lo = mid + 1; } else { hi = mid - 1; }
+    }
+    return 0;
+}
+
+void rt_gc_collect(int frame, int ret, int sp) {
+    rt_set_word(RT_D_INGC, 1);
+    rt_set_word(RT_D_COLLECTIONS, rt_word(RT_D_COLLECTIONS) + 1);
+    rt_note_peak();
+    int stack = rt_word(RT_D_MARKSTACK);
+    rt_poke(stack, 0);
+    // Roots: the data words that hold references.
+    int roots = rt_word(RT_D_ROOTS);
+    int nroots = rt_peek(roots);
+    for (int r = 0; r < nroots; r += 1) { rt_mark_word(rt_peek(rt_peek(roots + 8 + 8 * r)), stack); }
+    // Roots: every frame, and what each pushed before its call.
+    int f = frame;
+    int at = ret;
+    int top = sp;
+    while (f != 0) {
+        int rec = rt_safepoint(at);
+        if (rec != 0) {
+            int n = rt_peek(rec);
+            for (int i = 0; i < n; i += 1) { rt_mark_word(rt_peek(top + 8 * rt_peek(rec + 8 + 8 * i)), stack); }
+        }
+        int desc = rt_peek(f - 8);
+        int m = rt_peek(desc);
+        for (int j = 0; j < m; j += 1) { rt_mark_word(rt_peek(f + rt_peek(desc + 8 + 8 * j)), stack); }
+        at = rt_peek(f + 8);
+        top = f + 16;
+        f = rt_peek(f);
+    }
+    while (rt_peek(stack) > 0) {
+        int n2 = rt_peek(stack) - 1;
+        rt_poke(stack, n2);
+        rt_trace(rt_peek(stack + 8 + 8 * n2), stack);
+    }
+    rt_sweep();
+    rt_set_word(RT_D_INGC, 0);
+}
+
+// Free every unmarked block and rebuild the free lists. Dead blocks keep their sizes
+// (programs allocate the same sizes again, so exact-size reuse is the common case),
+// except that a run of 4 KiB or more becomes one large block any size can split. A run
+// that reaches the bump pointer gives its space back to it.
+void rt_sweep() {
+    int base = rt_word(RT_D_HEAP_BASE);
+    int end = rt_word(RT_D_HEAP);
+    int free = rt_word(RT_D_FREE_DESC);
+    for (int h = 0; h <= RT_SMALL_BLOCK; h += 8) { rt_set_word(RT_D_FREE + h, 0); }
+    int live = 0;
+    int run = 0;
+    int p = base;
+    while (p < end) {
+        int hdr = rt_peek(p);
+        int size = rt_peek(p + 8);
+        if (hdr != free && (hdr & 1) == 1) {
+            rt_poke(p, hdr - 1);
+            live += size;
+            if (run != 0) {
+                rt_free_run(run, p);
+                run = 0;
+            }
+        } else {
+            if (hdr != free) { rt_set_start(p, false); }
+            if (run == 0) { run = p; }
+        }
+        p += size;
+    }
+    if (run != 0) { rt_set_word(RT_D_HEAP, run); }
+    rt_set_word(RT_D_LIVE, live);
+    // The next collection after max(4 MiB, live bytes) more allocation: the heap stays
+    // within about twice the live data.
+    int room = live;
+    if (room < RT_MIN_TRIGGER) { room = RT_MIN_TRIGGER; }
+    rt_set_word(RT_D_TRIGGER, rt_word(RT_D_ALLOCATED) + room);
 }
 
 // ---- validators: the only ways out of Tainted (CWE-20) -----------------------
@@ -757,9 +1119,12 @@ struct RtMap {
     List<int> index;
 }
 
-RtMap rt_map_new() {
+// refs: the values are references (the map's value type is not int or bool).
+RtMap rt_map_new(bool refs) {
     rt_map_key(0);
-    return new RtMap{len: 0, keys: new List<string>(), vals: new List<int>(), index: new List<int>()};
+    RtMap m = new RtMap{len: 0, keys: new List<string>(), vals: new List<int>(), index: new List<int>()};
+    if (refs) { rt_list_set_refs(m.vals); }
+    return m;
 }
 
 int rt_rotl(int x, int b) { return wrapping_shl(x, b) | (x >>> (64 - b)); }
@@ -888,14 +1253,33 @@ int? rt_map_get_i(RtMap m, string k) {
     return m.vals[pos];
 }
 
-// cap_map_remove: the remaining keys keep their insertion order.
+// cap_map_remove: the remaining keys keep their insertion order. The index entry goes by
+// backward-shift deletion (linear probing needs no tombstones), so only the probe cluster
+// after it is rehashed; then positions above the removed one move down by one.
 bool rt_map_remove(RtMap m, string k) {
     int pos = rt_map_find(m, k);
     if (pos < 0) { return false; }
+    int mask = m.index.len() - 1;
+    int s = rt_map_slot(m, k);
+    while (m.index[s] != pos + 1) { s = (s + 1) & mask; }
+    int hole = s;
+    int j = (s + 1) & mask;
+    while (m.index[j] != 0) {
+        int entry = m.index[j];
+        int home = rt_map_slot(m, m.keys[entry - 1]);
+        if (((j - home) & mask) >= ((j - hole) & mask)) {
+            m.index[hole] = entry;
+            hole = j;
+        }
+        j = (j + 1) & mask;
+    }
+    m.index[hole] = 0;
+    for (int t = 0; t <= mask; t += 1) {
+        if (m.index[t] > pos + 1) { m.index[t] = m.index[t] - 1; }
+    }
     rt_list_remove_at(rt_as_words(m.keys), pos, 0);
     rt_list_remove_at(m.vals, pos, 0);
     m.len -= 1;
-    rt_map_reindex(m, m.index.len());
     return true;
 }
 
