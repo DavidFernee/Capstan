@@ -1,0 +1,27 @@
+import "stack.cap";
+
+string show(Thm? th) {
+    if (let t = th) { return hol_thm_string(t); }
+    return "none";
+}
+
+int hyps(Thm? th) {
+    if (let t = th) { return hol_hyp_count(t); }
+    return -1;
+}
+
+test "the stack machine" {
+    StackTheory st = stack_theory();
+    assert(show(st.exec_nil) == " |- (! (\\s. (((EXEC NIL) s) = s)))");
+    assert(show(st.exec_cons) == " |- (! (\\i. (! (\\is. (! (\\s. (((EXEC ((CONS i) is)) s) = ((EXEC is) ((STEP i) s)))))))))");
+    assert(show(st.step_push) == " |- (! (\\w. (! (\\s. (((STEP (PUSH w)) s) = ((CONS w) s))))))");
+    assert(show(st.step_add) == " |- (! (\\v1. (! (\\v2. (! (\\r. (((STEP IADD) ((CONS v2) ((CONS v1) r))) = ((CONS ((word_add v1) v2)) r))))))))");
+    assert(show(st.step_mul) == " |- (! (\\v1. (! (\\v2. (! (\\r. (((STEP IMUL) ((CONS v2) ((CONS v1) r))) = ((CONS ((word_mul v1) v2)) r))))))))");
+    assert(show(st.append_assoc) == " |- (! (\\m. (! (\\m2. (! (\\l. (((APPEND ((APPEND l) m)) m2) = ((APPEND l) ((APPEND m) m2)))))))))");
+}
+
+test "the compiler is correct" {
+    StackTheory st = stack_theory();
+    assert(show(st.correct) == " |- (! (\\tr. (! (\\k. (! (\\s. (((EXEC ((APPEND (compile tr)) k)) s) = ((EXEC k) ((CONS (eval tr)) s)))))))))");
+    assert(hyps(st.correct) == 0);
+}

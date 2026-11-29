@@ -1,0 +1,141 @@
+// A first verified compiler: arithmetic expressions to a stack machine.
+//
+// Instructions are num # word64 pairs: PUSH w = (0, w), IADD = (SUC 0, n2w 0) and
+// IMUL = (SUC (SUC 0), n2w 0). STEP runs one instruction on a stack of words; EXEC runs
+// an instruction list (by list recursion); compile translates an expression (by tree
+// recursion) into instructions that push its value. The theorem
+//     |- !e k s. EXEC (APPEND (compile e) k) s = EXEC k (CONS (eval e) s)
+// says that running compiled code pushes exactly the expression's value and then
+// continues with k, for every expression, continuation and stack. It is proved by
+// tree induction, through the kernel. Untrusted, like the other libraries.
+//
+// Rewrite rules here use pattern variables (ii, ss) whose names do not occur free in
+// the targets: the rewriter does not match a pattern variable where the target has a
+// free variable of the same name.
+
+import "expr.cap";
+import "listrec.cap";
+
+struct StackTheory {
+    ExprTheory et;
+    ListRec lr;
+    HolContext ctx;
+    Thm? hd;
+    Thm? tl;
+    Thm? append_assoc;
+    Thm? push_def;
+    Thm? iadd_def;
+    Thm? imul_def;
+    Thm? step_def;
+    Thm? exec;
+    Thm? exec_nil;
+    Thm? exec_cons;
+    Thm? step_push;
+    Thm? step_add;
+    Thm? step_mul;
+    Thm? compile;
+    Thm? correct;
+}
+
+StackTheory stack_theory() {
+    ExprTheory et = expr_theory();
+    ListRec lr = list_rec_from(et.tr.tt.lt);
+    HolContext lctx = lr.ctx;
+    HolType lty = hol_type_of(atm(lctx, "l"));
+    HolType a_ty = hol_ty_var("A");
+    // HD and TL, polymorphic, by list recursion
+    HolTerm nil_l = nil_at(lctx);
+    declare(lctx, "ra", a_ty);
+    declare(lctx, "ta", lty);
+    Thm? hd = new_spec(lctx, "HD", rec_at(lr, a_ty, atm(lctx, "@h. T"), atm(lctx, "\\ra g s. g")));
+    Thm? tl = new_spec(lctx, "TL", rec_at(lr, lty, nil_l, atm(lctx, "\\ta g s. s")));
+    // APPEND is associative
+    declare(lctx, "m2", lty);
+    List<Thm> ae = thms(conjunct1(lr.append), conjunct2(lr.append), refl_clause(), none);
+    Thm? assoc = gen_all(vars_of(lctx, "m m2"), list_induct_rw(lr, ae, atm(lctx, "\\l. APPEND (APPEND l m) m2 = APPEND l (APPEND m m2)")));
+    HolContext ctx = ctx_with_vars(et.ctx);
+    StackTheory st = new StackTheory{et: et, lr: lr, ctx: ctx, hd: hd, tl: tl, append_assoc: assoc, push_def: none, iadd_def: none, imul_def: none, step_def: none, exec: none, exec_nil: none, exec_cons: none, step_push: none, step_add: none, step_mul: none, compile: none, correct: none};
+    HolType word = hol_type_of(atm(et.ctx, "w"));
+    HolType instr = hol_type_of(atm(et.ctx, "c"));
+    HolType etree = hol_type_of(atm(et.ctx, "e"));
+    HolType wl = hol_ty_subst(strs("A", ""), tys1(word), lty);
+    HolType il = hol_ty_subst(strs("A", ""), tys1(instr), lty);
+    tdeclare(ctx, "w v1 v2", word);
+    tdeclare(ctx, "s r", wl);
+    tdeclare(ctx, "k is", il);
+    tdeclare(ctx, "i a c ii", instr);
+    tdeclare(ctx, "ss", wl);
+    tdeclare(ctx, "fr", hol_ty_fun(wl, wl));
+    tdeclare(ctx, "e t1 t2", etree);
+    st.push_def = hol_new_definition("PUSH", atm(ctx, "\\w. (0, w)"));
+    ctx_add_const(ctx, "PUSH", defined(st.push_def));
+    st.iadd_def = hol_new_definition("IADD", atm(ctx, "(SUC 0, n2w 0)"));
+    ctx_add_const(ctx, "IADD", defined(st.iadd_def));
+    st.imul_def = hol_new_definition("IMUL", atm(ctx, "(SUC (SUC 0), n2w 0)"));
+    ctx_add_const(ctx, "IMUL", defined(st.imul_def));
+    st.step_def = hol_new_definition("STEP", atm(ctx, "\\i s. COND (FST i = 0) (CONS (SND i) s) (COND (FST i = SUC 0) (CONS (word_add (HD (TL s)) (HD s)) (TL (TL s))) (CONS (word_mul (HD (TL s)) (HD s)) (TL (TL s))))"));
+    ctx_add_const(ctx, "STEP", defined(st.step_def));
+    // EXEC, by list recursion at A = instr, B = word list -> word list
+    Thm? rec = inst_tys(strs("A", "B"), tys2(instr, hol_ty_fun(wl, wl)), lr.recursion);
+    Thm? ex = rewrite_rule(new List<Thm>(), spec(atm(ctx, "\\fr i is. \\s. fr (STEP i s)"), spec(atm(ctx, "\\s. s"), rec)));
+    st.exec = new_spec(ctx, "EXEC", ex);
+    HolTerm s = atm(ctx, "s");
+    st.exec_nil = gen(s, rewrite_rule(new List<Thm>(), ap_thm(conjunct1(st.exec), s)));
+    st.exec_cons = gen_all(vars_of(ctx, "i is s"), rewrite_rule(new List<Thm>(), ap_thm(spec(atm(ctx, "is"), spec(atm(ctx, "i"), conjunct2(st.exec))), s)));
+    // one step of each instruction
+    ExprTheory e = et;
+    HolType num = hol_type_of(atm(ctx, "0"));
+    List<HolType> nw = tys2(num, word);
+    List<Thm> sr = thms(unfold_norm(st.step_def, atm(ctx, "STEP ii ss")), inst_tys(strs("A", "B"), nw, e.ct.pt.fst), inst_tys(strs("A", "B"), nw, e.ct.pt.snd), refl_clause());
+    add_all(sr, thms(inst_tys(strs("A", ""), tys1(wl), e.ct.cond_t), inst_tys(strs("A", ""), tys1(wl), e.ct.cond_f), e.wt.lt.nm.et.dt.ot.suc_not_0, e.wt.lt.nm.et.dt.ot.suc_inj_eq));
+    List<Thm> hl = thms(inst_tys(strs("A", ""), tys1(word), conjunct2(hd)), inst_tys(strs("A", ""), tys1(word), conjunct2(tl)), none, none);
+    add_all(sr, hl);
+    add_all(sr, thms(unfold_norm(st.push_def, atm(ctx, "PUSH w")), st.iadd_def, st.imul_def, none));
+    st.step_push = gen_all(vars_of(ctx, "w s"), rewrite_with(sr, atm(ctx, "STEP (PUSH w) s")));
+    st.step_add = gen_all(vars_of(ctx, "v1 v2 r"), rewrite_with(sr, atm(ctx, "STEP IADD (CONS v2 (CONS v1 r))")));
+    st.step_mul = gen_all(vars_of(ctx, "v1 v2 r"), rewrite_with(sr, atm(ctx, "STEP IMUL (CONS v2 (CONS v1 r))")));
+    stack_compile(st, instr, il, wl, word);
+    return st;
+}
+
+// compile, by tree recursion, and its correctness, by tree induction.
+void stack_compile(StackTheory st, HolType instr, HolType il, HolType wl, HolType word) {
+    HolContext ctx = st.ctx;
+    ExprTheory et = st.et;
+    tdeclare(ctx, "k1 k2 kk", il);
+    tdeclare(ctx, "sk", wl);
+    tdeclare(ctx, "aa cc", instr);
+    HolType etree = hol_type_of(atm(ctx, "e"));
+    tdeclare(ctx, "u1 u2", etree);
+    Thm? rect = inst_tys(strs("L", "B"), tys2(instr, il), et.tr.recursion);
+    HolTerm lf = atm(ctx, "\\a. CONS (PUSH (SND a)) NIL");
+    HolTerm nf = atm(ctx, "\\k1 k2 c t1 t2. APPEND k1 (APPEND k2 (CONS (COND (FST c = 0) IADD IMUL) NIL))");
+    st.compile = new_spec(ctx, "compile", rewrite_rule(new List<Thm>(), spec(nf, spec(lf, rect))));
+    // the rewrite rules for the proof
+    List<HolType> ti = tys1(instr);
+    List<Thm> eqs = thms(conjunct1(st.compile), conjunct2(st.compile), conjunct1(et.eval_spec), conjunct2(et.eval_spec));
+    add_all(eqs, thms(inst_tys(strs("A", ""), ti, conjunct1(st.lr.append)), inst_tys(strs("A", ""), ti, conjunct2(st.lr.append)), inst_tys(strs("A", ""), ti, st.append_assoc), st.exec_nil));
+    add_all(eqs, thms(st.exec_cons, st.step_push, st.step_add, st.step_mul));
+    add_all(eqs, thms(inst_tys(strs("A", ""), ti, et.ct.cond_t), inst_tys(strs("A", ""), ti, et.ct.cond_f), inst_tys(strs("A", ""), tys1(word), et.ct.cond_t), inst_tys(strs("A", ""), tys1(word), et.ct.cond_f)));
+    if (let r = refl_clause()) { eqs.push(r); }
+    // P e = !k s. EXEC (APPEND (compile e) k) s = EXEC k (CONS (eval e) s)
+    HolTerm pl = atm(ctx, "\\e. !k s. EXEC (APPEND (compile e) k) s = EXEC k (CONS (eval e) s)");
+    Thm? ind = rewrite_rule(new List<Thm>(), spec(pl, inst_tys(strs("L", ""), ti, et.tr.tt.induction)));
+    HolTerm kk = atm(ctx, "kk");
+    HolTerm sk = atm(ctx, "sk");
+    Thm? leaf = prove_by_rewriting(eqs, atm(ctx, "EXEC (APPEND (compile (LEAF aa)) kk) sk = EXEC kk (CONS (eval (LEAF aa)) sk)"));
+    Thm? base = gen(atm(ctx, "aa"), gen(kk, gen(sk, leaf)));
+    HolTerm ih = atm(ctx, "(!k s. EXEC (APPEND (compile u1) k) s = EXEC k (CONS (eval u1) s)) /\\ (!k s. EXEC (APPEND (compile u2) k) s = EXEC k (CONS (eval u2) s))");
+    List<Thm> with_ih = thms(conjunct1(hol_assume(ih)), conjunct2(hol_assume(ih)), none, none);
+    add_all(with_ih, eqs);
+    HolTerm goal = atm(ctx, "EXEC (APPEND (compile (NODE cc u1 u2)) kk) sk = EXEC kk (CONS (eval (NODE cc u1 u2)) sk)");
+    HolTerm z = atm(ctx, "FST cc = 0");
+    HolTerm nz = atm(ctx, "~(FST cc = 0)");
+    List<Thm> when_z = thms(eqt_intro(hol_assume(z)), none, none, none);
+    add_all(when_z, with_ih);
+    List<Thm> when_nz = thms(eqf(z, hol_assume(nz)), none, none, none);
+    add_all(when_nz, with_ih);
+    Thm? node = disj_cases(spec(z, excluded_middle()), prove_by_rewriting(when_z, goal), prove_by_rewriting(when_nz, goal));
+    Thm? step = gen(atm(ctx, "cc"), gen(atm(ctx, "u1"), gen(atm(ctx, "u2"), disch(ih, gen(kk, gen(sk, node))))));
+    st.correct = mp(ind, conj(base, step));
+}
