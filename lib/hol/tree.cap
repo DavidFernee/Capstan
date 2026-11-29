@@ -36,6 +36,7 @@ struct TreeTheory {
     Thm? leaf_not_node;
     Thm? leaf_inj;
     Thm? node_inj;
+    Thm? induction;
 }
 
 void tdeclare(HolContext ctx, string names, HolType ty) {
@@ -62,13 +63,13 @@ TreeTheory tree_theory() {
     HolType lab = hol_ty_var("L");
     HolType bool_t = hol_ty_bool();
     HolType rep = hol_ty_fun(pth, hol_ty_fun(lab, bool_t));
-    tdeclare(ctx, "p q", pth);
+    tdeclare(ctx, "p q w", pth);
     tdeclare(ctx, "x a c r a1 a2 c1 c2", lab);
     tdeclare(ctx, "f g g1 g2", rep);
     tdeclare(ctx, "n m k i", hol_type_of(atm(lt.ctx, "0")));
     tdeclare(ctx, "u h", bool_t);
     tdeclare(ctx, "t", pth);
-    TreeTheory tt = new TreeTheory{lt: lt, ctx: ctx, list_cases: none, ex_false_p: none, tree_n: none, tn_0: none, tn_suc: none, tn_mono: none, tn_add: none, cons_nil_f: none, nil_cons_f: none, leaf_valid: none, abs_rep: none, rep_abs: none, leaf_def: none, node_def: none, rep_leaf: none, node_valid: none, rep_node: none, root_label: none, leaf_not_node: none, leaf_inj: none, node_inj: none};
+    TreeTheory tt = new TreeTheory{lt: lt, ctx: ctx, list_cases: none, ex_false_p: none, tree_n: none, tn_0: none, tn_suc: none, tn_mono: none, tn_add: none, cons_nil_f: none, nil_cons_f: none, leaf_valid: none, abs_rep: none, rep_abs: none, leaf_def: none, node_def: none, rep_leaf: none, node_valid: none, rep_node: none, root_label: none, leaf_not_node: none, leaf_inj: none, node_inj: none, induction: none};
     HolTerm p = atm(ctx, "p");
     HolTerm q = atm(ctx, "q");
     // !p. p = NIL \/ ?u q. p = CONS u q, by list induction
@@ -295,6 +296,7 @@ void tree_type(TreeTheory tt) {
     tt.rep_leaf = gen(a, trans(ap_term_opt(const_named(ctx, "REP_tree"), unfold_norm(tt.leaf_def, atm(ctx, "LEAF a"))), rl));
     tree_node(tt);
     tree_free(tt);
+    tree_induction(tt);
 }
 
 // Every tree's representation has a depth: |- ?n. TREE_N n (REP_tree t)
@@ -462,3 +464,149 @@ List<HolTerm> vars_of(HolContext ctx, string names) {
     for (int i = 0; i < toks.toks.len(); i += 1) { out.push(atm(ctx, toks.toks[i])); }
     return out;
 }
+
+// The term lam applied to arg, beta-reduced (for substituting into a body without capture).
+HolTerm apply_beta(HolTerm lam, HolTerm arg) {
+    if (let app = hol_mk_comb(lam, arg)) {
+        if (let b = hol_beta(app)) {
+            if (let r = rhs_of(hol_concl(b))) { return r; }
+        }
+    }
+    return lam;
+}
+
+string node_body(string c, string g1, string g2) {
+    return "((p = NIL) /\\ (x = " + c + ")) \\/ (?q. (p = CONS F q) /\\ " + g1 + " q x) \\/ (?q. (p = CONS T q) /\\ " + g2 + " q x)";
+}
+
+// |- !P. (!a. P (LEAF a)) /\ (!c t1 t2. P t1 /\ P t2 ==> P (NODE c t1 t2)) ==> !tr. P tr
+void tree_induction(TreeTheory tt) {
+    HolContext ctx = tt.ctx;
+    NumTheory nt = tt.lt.dt.ot.at.nt;
+    HolTerm tr0 = atm(ctx, "tr");
+    HolType tty = hol_type_of(tr0);
+    tdeclare(ctx, "P", hol_ty_fun(tty, hol_ty_bool()));
+    HolTerm pv = atm(ctx, "P");
+    HolTerm f = atm(ctx, "f");
+    HolTerm p = atm(ctx, "p");
+    HolTerm w = atm(ctx, "w");
+    HolTerm u = atm(ctx, "u");
+    HolTerm x = atm(ctx, "x");
+    HolTerm a = atm(ctx, "a");
+    HolTerm c = atm(ctx, "c");
+    HolTerm i = atm(ctx, "i");
+    HolTerm nil_p = hol_rand_or(atm(ctx, "p = NIL"));
+    HolTerm? abs_c = const_named(ctx, "ABS_tree");
+    HolTerm hl = atm(ctx, "!a. P (LEAF a)");
+    HolTerm hn = atm(ctx, "!c t1 t2. P t1 /\\ P t2 ==> P (NODE c t1 t2)");
+    // base: TREE_N 0 f is false
+    HolTerm t0 = atm(ctx, "TREE_N 0 f");
+    Thm? base = gen(f, disch(t0, contr(atm(ctx, "P (ABS_tree f)"), eq_mp(spec(f, tt.tn_0), hol_assume(t0)))));
+    HolTerm ih = atm(ctx, "!f. TREE_N i f ==> P (ABS_tree f)");
+    HolTerm ts = atm(ctx, "TREE_N (SUC i) f");
+    Thm? cases = eq_mp(spec(f, spec(i, tt.tn_suc)), hol_assume(ts));
+    // leaf: f = leafrep a, position by position
+    HolTerm la = atm(ctx, "f NIL = (\\x. x = a) /\\ (!p. ~(p = NIL) ==> f p = (\\x. F))");
+    HolTerm lam_g = atm(ctx, "\\p. f p = (\\x. (p = NIL) /\\ (x = a))");
+    List<Thm> sp = thms(refl_clause(), none, none, none);
+    add_all(sp, bool_simps(ctx));
+    Thm? root_l = abs_th(x, rewrite_with(sp, at_nil(ctx, "(p = NIL) /\\ (x = a)")));
+    Thm? g_nil = trans(conjunct1(hol_assume(la)), sym(root_l));
+    HolTerm pn = atm(ctx, "p = NIL");
+    Thm? when_nil = subst_at(lam_g, sym(hol_assume(pn)), g_nil);
+    HolTerm npn = atm(ctx, "~(p = NIL)");
+    List<Thm> sp2 = thms(eqf(pn, hol_assume(npn)), none, none, none);
+    add_all(sp2, bool_simps(ctx));
+    Thm? off_p = abs_th(x, rewrite_with(sp2, atm(ctx, "(p = NIL) /\\ (x = a)")));
+    Thm? when_not = trans(mp(spec(p, conjunct2(hol_assume(la))), hol_assume(npn)), sym(off_p));
+    Thm? g_all = disj_cases(spec(pn, excluded_middle()), when_nil, when_not);
+    Thm? fe = trans(sym(hol_eta(f)), abs_th(p, g_all));
+    Thm? leaf_eq = trans(unfold_norm(tt.leaf_def, atm(ctx, "LEAF a")), ap_term_opt(abs_c, sym(fe)));
+    Thm? from_leaf = choose(a, hol_assume(atm(ctx, leaf_case("f"))), eq_mp(ap_term(pv, leaf_eq), spec(a, hol_assume(hl))));
+    // node: f = noderep c (ABS g1) (ABS g2), with gi the children of f
+    HolTerm nb = atm(ctx, "f NIL = (\\x. x = c) /\\ TREE_N i (\\p. f (CONS F p)) /\\ TREE_N i (\\p. f (CONS T p))");
+    Thm? na = hol_assume(nb);
+    Thm? tg1 = conjunct1(conjunct2(na));
+    Thm? tg2 = conjunct2(conjunct2(na));
+    Thm? p1 = mp(spec(atm(ctx, "\\p. f (CONS F p)"), hol_assume(ih)), tg1);
+    Thm? p2 = mp(spec(atm(ctx, "\\p. f (CONS T p)"), hol_assume(ih)), tg2);
+    Thm? pnode = mp(spec(atm(ctx, "ABS_tree (\\p. f (CONS T p))"), spec(atm(ctx, "ABS_tree (\\p. f (CONS F p))"), spec(c, hol_assume(hn)))), conj(p1, p2));
+    Thm? rep1 = rep_of_abs(tt, "\\p. f (CONS F p)", tg1, i);
+    Thm? rep2 = rep_of_abs(tt, "\\p. f (CONS T p)", tg2, i);
+    Thm? unf = rewrite_rule(thms(rep1, rep2, none, none), unfold_norm(tt.node_def, atm(ctx, "NODE c (ABS_tree (\\p. f (CONS F p))) (ABS_tree (\\p. f (CONS T p)))")));
+    // the node function is f, position by position
+    HolTerm lam_n = atm(ctx, "\\p. " + "(\\x. ((p = NIL) /\\ (x = c)) \\/ (?q. (p = CONS F q) /\\ f (CONS F q) x) \\/ (?q. (p = CONS T q) /\\ f (CONS T q) x)) = f p");
+    // at NIL
+    Thm? rn = abs_th(x, rewrite_with(tree_simps(tt), at_nil(ctx, "((p = NIL) /\\ (x = c)) \\/ (?q. (p = CONS F q) /\\ f (CONS F q) x) \\/ (?q. (p = CONS T q) /\\ f (CONS T q) x)")));
+    Thm? n_nil = trans(rn, sym(conjunct1(na)));
+    // at CONS F w and CONS T w
+    HolTerm xbody = atm(ctx, "\\p. ((p = NIL) /\\ (x = c)) \\/ (?q. (p = CONS F q) /\\ f (CONS F q) x) \\/ (?q. (p = CONS T q) /\\ f (CONS T q) x)");
+    Thm? n_f = at_side(tt, xbody, "F");
+    Thm? n_t = at_side(tt, xbody, "T");
+    HolTerm lam_u = atm(ctx, "\\u. (\\x. ((CONS u w = NIL) /\\ (x = c)) \\/ (?q. (CONS u w = CONS F q) /\\ f (CONS F q) x) \\/ (?q. (CONS u w = CONS T q) /\\ f (CONS T q) x)) = f (CONS u w)");
+    HolTerm ut = atm(ctx, "u = T");
+    HolTerm uf = atm(ctx, "u = F");
+    Thm? by_u = disj_cases(spec(u, bool_cases()), subst_at(lam_u, sym(hol_assume(ut)), n_t), subst_at(lam_u, sym(hol_assume(uf)), n_f));
+    HolTerm pc = atm(ctx, "p = CONS u w");
+    Thm? at_cons = subst_at(lam_n, sym(hol_assume(pc)), by_u);
+    HolTerm ex_w = atm(ctx, "?w. p = CONS u w");
+    Thm? from_cons = choose(u, hol_assume(atm(ctx, "?u w. p = CONS u w")), choose(w, hol_assume(ex_w), at_cons));
+    Thm? at_nil_case = subst_at(lam_n, sym(hol_assume(pn)), n_nil);
+    Thm? n_all = disj_cases(spec(p, tt.list_cases), at_nil_case, from_cons);
+    Thm? nf_eq = trans(abs_th(p, n_all), hol_eta(f));
+    Thm? node_eq = trans(unf, ap_term_opt(abs_c, nf_eq));
+    Thm? from_node = choose(c, hol_assume(atm(ctx, node_case("TREE_N i", "f"))), eq_mp(ap_term(pv, node_eq), pnode));
+    Thm? step_f = disj_cases(cases, from_leaf, from_node);
+    Thm? step = gen(i, disch(ih, gen(f, disch(ts, step_f))));
+    HolTerm qk = atm(ctx, "\\i. !f. TREE_N i f ==> P (ABS_tree f)");
+    Thm? ind = rewrite_rule(new List<Thm>(), spec(qk, nt.induction));
+    Thm? all_k = mp(ind, conj(base, step));
+    // every tree is ABS (REP tr), and REP tr has a depth
+    HolTerm av = hol_mk_var("a", tty);
+    Thm? ar = inst_r(av, tr0, tt.abs_rep);
+    HolTerm hd = atm(ctx, "TREE_N n (REP_tree tr)");
+    Thm? ptr = choose(atm(ctx, "n"), tree_has_depth(tt, "tr"), mp(spec(atm(ctx, "REP_tree tr"), spec(atm(ctx, "n"), all_k)), hol_assume(hd)));
+    Thm? ptr2 = eq_mp(ap_term(pv, ar), ptr);
+    HolTerm both = atm(ctx, "(!a. P (LEAF a)) /\\ (!c t1 t2. P t1 /\\ P t2 ==> P (NODE c t1 t2))");
+    Thm? from_both = mp(disch(hl, mp(disch(hn, gen(tr0, ptr2)), conjunct2(hol_assume(both)))), conjunct1(hol_assume(both)));
+    tt.induction = gen(pv, disch(both, from_both));
+}
+
+HolTerm rhs_or(Thm? th) {
+    if (let c = concl_of(th)) {
+        if (let r = rhs_of(c)) { return r; }
+    }
+    return atm_false();
+}
+
+// |- REP_tree (ABS_tree g) = g, from |- TREE_N i g.
+Thm? rep_of_abs(TreeTheory tt, string g, Thm? tg, HolTerm i) {
+    HolContext ctx = tt.ctx;
+    HolTerm gt = atm(ctx, g);
+    HolTerm pred = atm(ctx, "\\f. ?n. TREE_N n f");
+    Thm? pb = beta_norm_opt(hol_mk_comb(pred, gt));
+    HolTerm rv = hol_mk_var("r", hol_type_of(gt));
+    Thm? ra = inst_r(rv, gt, tt.rep_abs);
+    if (let c = concl_of(pb)) {
+        if (let ex = rhs_of(c)) {
+            if (let rc = concl_of(ra)) {
+                if (let pl = lhs_of(rc)) { return eq_mp(ra, eq_mp(sym(beta_norm(pl)), exists_intro(ex, i, tg))); }
+            }
+        }
+    }
+    return none;
+}
+
+// |- (\x. body at CONS u w) = f (CONS u w), for u = F or T.
+Thm? at_side(TreeTheory tt, HolTerm xbody, string u) {
+    HolContext ctx = tt.ctx;
+    HolTerm x = atm(ctx, "x");
+    HolTerm w = atm(ctx, "w");
+    HolTerm cw = atm(ctx, "CONS " + u + " w");
+    HolTerm body = apply_beta(xbody, cw);
+    Thm? s1 = rewrite_with(tree_simps(tt), body);
+    Thm? s2 = unwind(ctx, atm(ctx, "\\q. f (CONS " + u + " q) x"), w, atm(ctx, "q"));
+    return trans(abs_th(x, trans(s1, s2)), hol_eta(cw_app(ctx, u)));
+}
+
+HolTerm cw_app(HolContext ctx, string u) { return atm(ctx, "f (CONS " + u + " w)"); }
