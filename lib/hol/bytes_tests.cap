@@ -1,0 +1,29 @@
+import "bytes.cap";
+
+string show(Thm? th) {
+    if (let t = th) { return hol_thm_string(t); }
+    return "none";
+}
+
+int hyps(Thm? th) {
+    if (let t = th) { return hol_hyp_count(t); }
+    return -1;
+}
+
+test "the arithmetic of digits" {
+    BytesTheory bt = bytes_theory();
+    assert(show(bt.mult_le) == " |- (! (\\k. (! (\\m. (! (\\n. ((==> ((<= m) n)) ((<= ((* k) m)) ((* k) n)))))))))");
+    assert(show(bt.exp_nz) == " |- (! (\\bs. (! (\\n. ((==> (~ (bs = 0))) (~ (((EXP bs) n) = 0)))))))");
+    assert(show(bt.mod_one) == " |- (! (\\v. (((MOD v) 1) = 0)))");
+    assert(show(bt.mod_split) == " |- (! (\\bs. (! (\\nn. (! (\\v. ((==> ((/\\ (~ (bs = 0))) (~ (nn = 0)))) (((MOD v) ((* bs) nn)) = ((+ ((MOD v) bs)) ((* bs) ((MOD ((DIV v) bs)) nn)))))))))))");
+    assert(hyps(bt.mult_nz) == 0);
+    assert(hyps(bt.lt_le_trans) == 0);
+}
+
+test "little-endian bytes decode to the value" {
+    BytesTheory bt = bytes_theory();
+    string n256 = "(BIT0 (BIT0 (BIT0 (BIT0 (BIT0 (BIT0 (BIT0 (BIT0 (BIT1 0)))))))))";
+    assert(show(bt.unle_len) == " |- (! (\\n. (! (\\v. ((UNLE ((LEN n) v)) = ((MOD v) ((EXP " + n256 + ") n)))))))");
+    assert(show(bt.word_bytes) == " |- (! (\\w. ((UNLE ((LEN (BIT0 (BIT0 (BIT0 (BIT1 0))))) (REP_word64 w))) = (REP_word64 w))))");
+    assert(hyps(bt.word_bytes) == 0);
+}
