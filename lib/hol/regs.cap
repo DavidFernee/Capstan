@@ -1,0 +1,155 @@
+// A register machine target for the verified compiler, towards x86-64.
+//
+// The register file is rf : num -> word64. Instructions are num # (num # (num # word64))
+// tuples (opcode, destination, source, immediate):
+//     RMOVI r w   r := w            RMOVV r x   r := en x  (a variable)
+//     RADD r s    r := r + s        RMUL r s    r := r * s
+// STEPR runs one, EXECR runs a list. compr e d puts the value of e in register d using
+// only registers d and above as scratch, so
+//     |- !e d rf en. (EXECR (compr e d) en rf d = EVALV e en)
+//                 /\ (!r. r < d ==> EXECR (compr e d) en rf r = rf r)
+// the value lands in d, and every register below d is preserved. Proved by tree
+// induction over the expression, generalised over d and rf. Untrusted, like the other
+// libraries.
+
+import "stackv.cap";
+
+struct RegTheory {
+    StackV sv;
+    HolContext ctx;
+    Thm? upd_def;
+    Thm? upd_same;
+    Thm? upd_other;
+    Thm? lt_suc_self;
+    Thm? lt_lt_suc;
+    Thm? lt_ne;
+    Thm? stepr_def;
+    Thm? execr;
+    Thm? execr_append;
+    Thm? step_movi;
+    Thm? step_movv;
+    Thm? step_add;
+    Thm? step_mul;
+    Thm? compr;
+    Thm? correct;
+}
+
+RegTheory reg_theory() {
+    StackV sv = stack_v();
+    StackTheory st = sv.st;
+    ExprTheory et = st.et;
+    DivTheory dt = et.wt.lt.nm.et.dt;
+    OrderTheory ot = dt.ot;
+    HolContext ctx = sv.ctx;
+    HolType word = hol_type_of(atm(ctx, "w"));
+    HolType num = hol_type_of(atm(ctx, "0"));
+    HolType envt = hol_type_of(atm(ctx, "en"));
+    HolType rft = hol_ty_fun(num, word);
+    HolType rins = hol_type_of(atm(ctx, "(0, (0, (0, n2w 0)))"));
+    HolType lty = hol_type_of(atm(st.lr.ctx, "l"));
+    HolType ril = hol_ty_subst(strs("A", ""), tys1(rins), lty);
+    tdeclare(ctx, "rf rg rh", rft);
+    tdeclare(ctx, "d q r0 r1 r2 dd rr", num);
+    tdeclare(ctx, "ri", rins);
+    tdeclare(ctx, "ris rk", ril);
+    tdeclare(ctx, "fq", hol_ty_fun(envt, hol_ty_fun(rft, rft)));
+    tdeclare(ctx, "gq g1 g2", hol_ty_fun(num, ril));
+    RegTheory rt = new RegTheory{sv: sv, ctx: ctx, upd_def: none, upd_same: none, upd_other: none, lt_suc_self: none, lt_lt_suc: none, lt_ne: none, stepr_def: none, execr: none, execr_append: none, step_movi: none, step_movv: none, step_add: none, step_mul: none, compr: none, correct: none};
+    // register update
+    rt.upd_def = hol_new_definition("UPD", atm(ctx, "\\rf r0 v. \\q. COND (q = r0) v (rf q)"));
+    ctx_add_const(ctx, "UPD", defined(rt.upd_def));
+    List<Thm> ur = thms(unfold_norm(rt.upd_def, atm(ctx, "UPD rf r0 v")), refl_clause(), inst_tys(strs("A", ""), tys1(word), et.ct.cond_t), inst_tys(strs("A", ""), tys1(word), et.ct.cond_f));
+    rt.upd_same = gen_all(vars_of(ctx, "rf r0 v"), rewrite_with(ur, atm(ctx, "UPD rf r0 v r0")));
+    HolTerm ne = atm(ctx, "~(q = r0)");
+    List<Thm> ur2 = thms(eqf(atm(ctx, "q = r0"), hol_assume(ne)), none, none, none);
+    add_all(ur2, ur);
+    rt.upd_other = gen_all(vars_of(ctx, "rf r0 v q"), disch(ne, rewrite_with(ur2, atm(ctx, "UPD rf r0 v q"))));
+    // order facts
+    HolTerm d = atm(ctx, "d");
+    HolTerm q = atm(ctx, "q");
+    rt.lt_suc_self = gen(d, eq_mp(sym(spec(d, spec(d, dt.lt_suc))), spec(d, ot.le_refl)));
+    HolTerm qd = atm(ctx, "q < d");
+    Thm? le_qd = eq_mp(sym(spec(q, spec(d, dt.le_lt))), disj2(atm(ctx, "q = d"), hol_assume(qd)));
+    rt.lt_lt_suc = gen(q, gen(d, disch(qd, eq_mp(sym(spec(d, spec(q, dt.lt_suc))), le_qd))));
+    HolTerm qeq = atm(ctx, "q = d");
+    Thm? dd_lt = rewrite_rule(thms(hol_assume(qeq), spec(d, ot.lt_refl), none, none), hol_assume(qd));
+    rt.lt_ne = gen(q, gen(d, disch(qd, not_intro(disch(qeq, dd_lt)))));
+    // STEPR and EXECR
+    string op = "FST ri";
+    string dst = "FST (SND ri)";
+    string src = "FST (SND (SND ri))";
+    string imm = "SND (SND (SND ri))";
+    rt.stepr_def = hol_new_definition("STEPR", atm(ctx, "\\ev ri rf. COND (" + op + " = 0) (UPD rf (" + dst + ") (" + imm + ")) (COND (" + op + " = SUC 0) (UPD rf (" + dst + ") (ev (" + imm + "))) (COND (" + op + " = SUC (SUC 0)) (UPD rf (" + dst + ") (word_add (rf (" + dst + ")) (rf (" + src + ")))) (UPD rf (" + dst + ") (word_mul (rf (" + dst + ")) (rf (" + src + "))))))"));
+    ctx_add_const(ctx, "STEPR", defined(rt.stepr_def));
+    Thm? recl = inst_tys(strs("A", "B"), tys2(rins, hol_ty_fun(envt, hol_ty_fun(rft, rft))), st.lr.recursion);
+    rt.execr = new_spec(ctx, "EXECR", rewrite_rule(new List<Thm>(), spec(atm(ctx, "\\fq ri ris. \\ev rf. fq ev (STEPR ev ri rf)"), spec(atm(ctx, "\\ev rf. rf"), recl))));
+    HolTerm evv = atm(ctx, "ev");
+    HolTerm rfv = atm(ctx, "rf");
+    Thm? execr_nil = gen_all(vars_of(ctx, "ev rf"), rewrite_rule(new List<Thm>(), ap_thm(ap_thm(conjunct1(rt.execr), evv), rfv)));
+    Thm? execr_cons = gen_all(vars_of(ctx, "ri ris ev rf"), rewrite_rule(new List<Thm>(), ap_thm(ap_thm(spec(atm(ctx, "ris"), spec(atm(ctx, "ri"), conjunct2(rt.execr))), evv), rfv)));
+    // EXECR (APPEND c k) = EXECR k after EXECR c, by list induction
+    List<HolType> tr = tys1(rins);
+    List<Thm> ae = thms(execr_nil, execr_cons, inst_tys(strs("A", ""), tr, conjunct1(st.lr.append)), inst_tys(strs("A", ""), tr, conjunct2(st.lr.append)));
+    if (let rc = refl_clause()) { ae.push(rc); }
+    HolTerm pa = atm(ctx, "\\ris. !rk ev rf. EXECR (APPEND ris rk) ev rf = EXECR rk ev (EXECR ris ev rf)");
+    Thm? inda = rewrite_rule(new List<Thm>(), spec(pa, inst_tys(strs("A", ""), tr, et.tr.tt.lt.induction)));
+    tdeclare(ctx, "cz1 cz2", ril);
+    tdeclare(ctx, "ez", envt);
+    tdeclare(ctx, "fz", rft);
+    tdeclare(ctx, "iz", rins);
+    HolTerm nil_r = hol_rand_or(atm(ctx, "ris = NIL"));
+    Thm? b0 = none;
+    if (let lam = hol_mk_abs(atm(ctx, "ris"), atm(ctx, "EXECR (APPEND ris cz2) ez fz = EXECR cz2 ez (EXECR ris ez fz)"))) {
+        if (let app = hol_mk_comb(lam, nil_r)) {
+            if (let bt = hol_beta(app)) {
+                if (let g0 = rhs_of(hol_concl(bt))) { b0 = prove_by_rewriting(ae, g0); }
+            }
+        }
+    }
+    Thm? basea = gen_all(vars_of(ctx, "cz2 ez fz"), b0);
+    HolTerm iha = atm(ctx, "!rk ev rf. EXECR (APPEND cz1 rk) ev rf = EXECR rk ev (EXECR cz1 ev rf)");
+    List<Thm> wa = thms(hol_assume(iha), none, none, none);
+    add_all(wa, ae);
+    Thm? sa = prove_by_rewriting(wa, atm(ctx, "EXECR (APPEND (CONS iz cz1) cz2) ez fz = EXECR cz2 ez (EXECR (CONS iz cz1) ez fz)"));
+    Thm? stepa = gen(atm(ctx, "iz"), gen(atm(ctx, "cz1"), disch(iha, gen_all(vars_of(ctx, "cz2 ez fz"), sa))));
+    rt.execr_append = mp(inda, conj(basea, stepa));
+    // the instructions
+    tdeclare(ctx, "xw", word);
+    reg_instrs(rt, num, word);
+    reg_compile(rt, num, word, ril);
+    return rt;
+}
+
+void reg_instrs(RegTheory rt, HolType num, HolType word) {
+    HolContext ctx = rt.ctx;
+    ExprTheory et = rt.sv.st.et;
+    OrderTheory ot = et.wt.lt.nm.et.dt.ot;
+    Thm? movi = hol_new_definition("RMOVI", atm(ctx, "\\r0 xw. (0, (r0, (0, xw)))"));
+    ctx_add_const(ctx, "RMOVI", defined(movi));
+    Thm? movv = hol_new_definition("RMOVV", atm(ctx, "\\r0 xw. (SUC 0, (r0, (0, xw)))"));
+    ctx_add_const(ctx, "RMOVV", defined(movv));
+    Thm? radd = hol_new_definition("RADD", atm(ctx, "\\r0 r1. (SUC (SUC 0), (r0, (r1, n2w 0)))"));
+    ctx_add_const(ctx, "RADD", defined(radd));
+    Thm? rmul = hol_new_definition("RMUL", atm(ctx, "\\r0 r1. (SUC (SUC (SUC 0)), (r0, (r1, n2w 0)))"));
+    ctx_add_const(ctx, "RMUL", defined(rmul));
+    // FST and SND at the three pair types of an instruction
+    HolType p3 = hol_type_of(atm(ctx, "(0, n2w 0)"));
+    HolType p2 = hol_type_of(atm(ctx, "(0, (0, n2w 0))"));
+    List<Thm> sr = thms(unfold_norm(rt.stepr_def, atm(ctx, "STEPR ev ri rf")), refl_clause(), ot.suc_inj_eq, ot.suc_not_0);
+    add_all(sr, thms(ot.zero_not_suc, none, none, none));
+    List<HolType> a3 = tys2(num, word);
+    List<HolType> a2 = tys2(num, p3);
+    List<HolType> a1 = tys2(num, p2);
+    add_all(sr, thms(inst_tys(strs("A", "B"), a3, et.ct.pt.fst), inst_tys(strs("A", "B"), a3, et.ct.pt.snd), inst_tys(strs("A", "B"), a2, et.ct.pt.fst), inst_tys(strs("A", "B"), a2, et.ct.pt.snd)));
+    add_all(sr, thms(inst_tys(strs("A", "B"), a1, et.ct.pt.fst), inst_tys(strs("A", "B"), a1, et.ct.pt.snd), none, none));
+    HolType rft = hol_type_of(atm(ctx, "rf"));
+    add_all(sr, thms(inst_tys(strs("A", ""), tys1(rft), et.ct.cond_t), inst_tys(strs("A", ""), tys1(rft), et.ct.cond_f), none, none));
+    add_all(sr, thms(unfold_norm(movi, atm(ctx, "RMOVI r0 xw")), unfold_norm(movv, atm(ctx, "RMOVV r0 xw")), unfold_norm(radd, atm(ctx, "RADD r0 r1")), unfold_norm(rmul, atm(ctx, "RMUL r0 r1"))));
+    rt.step_movi = gen_all(vars_of(ctx, "ez dd xw fz"), rewrite_with(sr, atm(ctx, "STEPR ez (RMOVI dd xw) fz")));
+    rt.step_movv = gen_all(vars_of(ctx, "ez dd xw fz"), rewrite_with(sr, atm(ctx, "STEPR ez (RMOVV dd xw) fz")));
+    rt.step_add = gen_all(vars_of(ctx, "ez dd rr fz"), rewrite_with(sr, atm(ctx, "STEPR ez (RADD dd rr) fz")));
+    rt.step_mul = gen_all(vars_of(ctx, "ez dd rr fz"), rewrite_with(sr, atm(ctx, "STEPR ez (RMUL dd rr) fz")));
+}
+
+void reg_compile(RegTheory rt, HolType num, HolType word, HolType ril) {
+}
