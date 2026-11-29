@@ -1017,6 +1017,9 @@ section "HOL proof kernel: inference rules, refusals and unforgeable theorems"
 if out="$("$ROOT/bin/capstan" test "$ROOT/lib/hol/kernel_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
   ok "$(tail -1 <<<"$out"): derivations succeed and every unsound step is refused"
 else bad "HOL kernel" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
+if out="$("$ROOT/bin/capstan" test "$ROOT/lib/hol/bool_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
+  ok "basic logic (lib/hol/bool.cap) $(tail -1 <<<"$out"): derived rules, and a first theorem proved from scratch"
+else bad "HOL basic logic" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
 # A theorem can come only from the kernel's rules: code outside lib/hol/kernel.cap cannot
 # construct a Thm, or read or change the fields of a Thm, HolTerm or HolType.
 mkdir -p "$tmp/hol"; cp "$ROOT/lib/hol/kernel.cap" "$tmp/hol/"
