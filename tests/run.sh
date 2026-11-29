@@ -23,6 +23,7 @@
 #   gc           bounded memory under churn, integrity when collecting on every allocation
 #   limits       pathological input (deep nesting) gives diagnostics, not crashes
 #   cwe atlas    an attempt to write every code-level CWE in Capstan, with its verdict
+#   cwe catalog  every CWE 5.0 weakness tested by the atlas or assessed in tests/cwe/catalogue.csv
 #   fuzz         differential fuzzing (random programs) and mutation fuzzing (corrupted programs)
 #   sanitizers   compiler and programs under AddressSanitizer + UndefinedBehaviorSanitizer
 #   bootstrap    self-hosting fixpoint, the compiler's own --strict check, alternate C compiler
@@ -1409,6 +1410,17 @@ if out="$(CAPSTANC="$C" CC="$CC" $PY "$ROOT/tests/cwe/atlas.py" --write-doc 2>&1
   fi
 else
   bad "CWE red-team atlas" "$out"
+fi
+
+section "CWE catalogue: every CWE 5.0 weakness tested or assessed"
+if out="$($PY "$ROOT/tests/cwe/catalogue.py" --write-doc 2>&1)"; then
+  if git -C "$ROOT" diff --quiet -- docs/CWE-CATALOGUE.md; then
+    ok "$out; generated catalogue is current"
+  else
+    bad "CWE catalogue documentation drift" "$(git -C "$ROOT" diff -- docs/CWE-CATALOGUE.md | head -40)"
+  fi
+else
+  bad "CWE catalogue" "$out"
 fi
 
 section "lsp"
