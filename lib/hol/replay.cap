@@ -1,0 +1,960 @@
+// An independent checker for proofs written by lib/hol/serialise.cap.
+//
+// It shares no code with the kernel (lib/hol/kernel.cap). It has its own de Bruijn terms
+// and types, compares them structurally (no identity records, probes, caching or
+// union-find), and re-derives every step with its own implementation of HOL Light's ten
+// rules, ETA and the two axioms, from definitions it introduces itself:
+//   - a definition entry is accepted only if its body is closed and every type variable
+//     in it occurs in its type (so definitions are conservative);
+//   - a type entry is accepted only from a witness theorem already re-derived, with no
+//     hypotheses, of the form P w with P closed; entries are taken in file order, so no
+//     type can be justified by itself or by a later one;
+//   - the axioms are stated with the logical constants T, !, /\, ==>, ?, F, ~, ONE_ONE and
+//     ONTO, and the entries they use must have exactly the standard definitions, which the
+//     checker builds itself.
+// The final theorem must equal the stated conclusion and hypotheses. So a proof accepted
+// here is a proof in this checker's own logic, whatever wrote it.
+
+// ---- types and terms ---------------------------------------------------------------------
+
+const int TV = 0;
+const int TB = 1;
+const int TI = 2;
+const int TF = 3;
+const int TD = 4;
+
+struct RTy {
+    int k;
+    string name;
+    List<RTy> args;
+    int entry;
+}
+
+const int FV = 0;
+const int BV = 1;
+const int PC = 2;
+const int DC = 3;
+const int AC = 4;
+const int RC = 5;
+const int AP = 6;
+const int LM = 7;
+
+struct RTm {
+    int k;
+    string name;
+    // the term's type (for LM, the whole abstraction's)
+    RTy ty;
+    int idx;
+    RTm? l;
+    RTm? r;
+    int entry;
+    // LM: the binder's type
+    RTy? bty;
+}
+
+struct RThm {
+    List<RTm> hyps;
+    RTm concl;
+}
+
+struct DefEntry {
+    string name;
+    RTm body;
+}
+
+struct TyEntry {
+    string name;
+    string absn;
+    string repn;
+    RTm pred;
+    RTy rty;
+    List<string> params;
+}
+
+struct Replay {
+    List<DefEntry> defs;
+    List<TyEntry> tys;
+    List<RThm> thms;
+    string err;
+}
+
+RTy rty(int k, string name, List<RTy> args, int entry) { return new RTy{k: k, name: name, args: args, entry: entry}; }
+
+RTy r_var_ty(string n) { return rty(TV, n, new List<RTy>(), 0); }
+
+RTy r_bool() { return rty(TB, "bool", new List<RTy>(), 0); }
+
+RTy r_ind() { return rty(TI, "ind", new List<RTy>(), 0); }
+
+RTy r_fun(RTy a, RTy b) {
+    List<RTy> args = new List<RTy>();
+    args.push(a);
+    args.push(b);
+    return rty(TF, "fun", args, 0);
+}
+
+bool ty_eq(RTy a, RTy b) {
+    if (a.k != b.k || a.args.len() != b.args.len()) { return false; }
+    if (a.k == TV && a.name != b.name) { return false; }
+    if (a.k == TD && a.entry != b.entry) { return false; }
+    for (int i = 0; i < a.args.len(); i += 1) {
+        if (!ty_eq(a.args[i], b.args[i])) { return false; }
+    }
+    return true;
+}
+
+RTy ty_subst(List<string> names, List<RTy> tys, RTy t) {
+    if (t.k == TV) {
+        for (int i = 0; i < names.len(); i += 1) {
+            if (names[i] == t.name) { return tys[i]; }
+        }
+        return t;
+    }
+    List<RTy> args = new List<RTy>();
+    for (int j = 0; j < t.args.len(); j += 1) { args.push(ty_subst(names, tys, t.args[j])); }
+    return rty(t.k, t.name, args, t.entry);
+}
+
+// Match a generic type against an instance, extending names/tys; false if it does not.
+bool ty_match(RTy g, RTy t, List<string> names, List<RTy> tys) {
+    if (g.k == TV) {
+        for (int i = 0; i < names.len(); i += 1) {
+            if (names[i] == g.name) { return ty_eq(tys[i], t); }
+        }
+        names.push(g.name);
+        tys.push(t);
+        return true;
+    }
+    if (g.k != t.k || g.args.len() != t.args.len()) { return false; }
+    if (g.k == TD && g.entry != t.entry) { return false; }
+    for (int j = 0; j < g.args.len(); j += 1) {
+        if (!ty_match(g.args[j], t.args[j], names, tys)) { return false; }
+    }
+    return true;
+}
+
+void ty_vars(RTy t, List<string> out) {
+    if (t.k == TV) {
+        for (int i = 0; i < out.len(); i += 1) {
+            if (out[i] == t.name) { return; }
+        }
+        out.push(t.name);
+        return;
+    }
+    for (int j = 0; j < t.args.len(); j += 1) { ty_vars(t.args[j], out); }
+}
+
+void tm_ty_vars(RTm t, List<string> out) {
+    ty_vars(t.ty, out);
+    if (let b = t.bty) { ty_vars(b, out); }
+    if (let l = t.l) { tm_ty_vars(l, out); }
+    if (let r = t.r) { tm_ty_vars(r, out); }
+}
+
+RTm rtm(int k, string name, RTy ty, int idx, RTm? l, RTm? r, int entry, RTy? bty) {
+    return new RTm{k: k, name: name, ty: ty, idx: idx, l: l, r: r, entry: entry, bty: bty};
+}
+
+RTm r_free(string name, RTy ty) { return rtm(FV, name, ty, 0, none, none, 0, none); }
+
+bool tm_eq(RTm a, RTm b) {
+    if (a.k != b.k) { return false; }
+    if (!ty_eq(a.ty, b.ty)) { return false; }
+    if (a.k == FV || a.k == PC) { return a.name == b.name; }
+    if (a.k == BV) { return a.idx == b.idx; }
+    if (a.k == DC || a.k == AC || a.k == RC) { return a.entry == b.entry && a.name == b.name; }
+    if (a.k == LM) {
+        if (let x = a.bty) {
+            if (let y = b.bty) {
+                if (!ty_eq(x, y)) { return false; }
+            }
+        }
+    }
+    if (let al = a.l) {
+        if (let bl = b.l) {
+            if (!tm_eq(al, bl)) { return false; }
+        } else { return false; }
+    }
+    if (let ar = a.r) {
+        if (let br = b.r) {
+            if (!tm_eq(ar, br)) { return false; }
+        } else { return false; }
+    }
+    return true;
+}
+
+// f x, if f has a function type whose domain is x's type.
+RTm? r_ap(RTm f, RTm x) {
+    if (f.ty.k != TF) { return none; }
+    if (!ty_eq(f.ty.args[0], x.ty)) { return none; }
+    return rtm(AP, "", f.ty.args[1], 0, f, x, 0, none);
+}
+
+// Replace free variable v by bound index depth.
+RTm abstract(RTm t, RTm v, int depth) {
+    if (t.k == FV) {
+        if (t.name == v.name && ty_eq(t.ty, v.ty)) { return rtm(BV, "", t.ty, depth, none, none, 0, none); }
+        return t;
+    }
+    if (t.k == AP) {
+        if (let l = t.l) {
+            if (let r = t.r) { return rtm(AP, "", t.ty, 0, abstract(l, v, depth), abstract(r, v, depth), 0, none); }
+        }
+    }
+    if (t.k == LM) {
+        if (let l = t.l) { return rtm(LM, t.name, t.ty, 0, abstract(l, v, depth + 1), none, 0, t.bty); }
+    }
+    return t;
+}
+
+// \v. body
+RTm? r_lam(RTm v, RTm body) {
+    if (v.k != FV) { return none; }
+    return rtm(LM, v.name, r_fun(v.ty, body.ty), 0, abstract(body, v, 0), none, 0, v.ty);
+}
+
+// The body of an abstraction with bound index depth replaced by a (which has no loose
+// bound variables).
+RTm open_at(RTm t, RTm a, int depth) {
+    if (t.k == BV) {
+        if (t.idx == depth) { return a; }
+        if (t.idx > depth) { return rtm(BV, "", t.ty, t.idx - 1, none, none, 0, none); }
+        return t;
+    }
+    if (t.k == AP) {
+        if (let l = t.l) {
+            if (let r = t.r) { return rtm(AP, "", t.ty, 0, open_at(l, a, depth), open_at(r, a, depth), 0, none); }
+        }
+    }
+    if (t.k == LM) {
+        if (let l = t.l) { return rtm(LM, t.name, t.ty, 0, open_at(l, a, depth + 1), none, 0, t.bty); }
+    }
+    return t;
+}
+
+bool free_in(RTm v, RTm t) {
+    if (t.k == FV) { return t.name == v.name && ty_eq(t.ty, v.ty); }
+    if (let l = t.l) {
+        if (free_in(v, l)) { return true; }
+    }
+    if (let r = t.r) {
+        if (free_in(v, r)) { return true; }
+    }
+    return false;
+}
+
+bool has_free(RTm t) {
+    if (t.k == FV) { return true; }
+    if (let l = t.l) {
+        if (has_free(l)) { return true; }
+    }
+    if (let r = t.r) {
+        if (has_free(r)) { return true; }
+    }
+    return false;
+}
+
+RTm tm_inst_type(List<string> names, List<RTy> tys, RTm t) {
+    RTy? b = none;
+    if (let bt = t.bty) { b = ty_subst(names, tys, bt); }
+    RTm? l = none;
+    if (let tl = t.l) { l = tm_inst_type(names, tys, tl); }
+    RTm? r = none;
+    if (let tr = t.r) { r = tm_inst_type(names, tys, tr); }
+    return rtm(t.k, t.name, ty_subst(names, tys, t.ty), t.idx, l, r, t.entry, b);
+}
+
+RTm tm_inst(List<RTm> vars, List<RTm> terms, RTm t) {
+    if (t.k == FV) {
+        for (int i = 0; i < vars.len(); i += 1) {
+            if (vars[i].name == t.name && ty_eq(vars[i].ty, t.ty)) { return terms[i]; }
+        }
+        return t;
+    }
+    RTm? l = none;
+    if (let tl = t.l) { l = tm_inst(vars, terms, tl); }
+    RTm? r = none;
+    if (let tr = t.r) { r = tm_inst(vars, terms, tr); }
+    return rtm(t.k, t.name, t.ty, t.idx, l, r, t.entry, t.bty);
+}
+
+// ---- equality and hypotheses ---------------------------------------------------------------
+
+RTm r_eq_const(RTy a) { return rtm(PC, "=", r_fun(a, r_fun(a, r_bool())), 0, none, none, 0, none); }
+
+RTm? r_mk_eq(RTm a, RTm b) {
+    if (!ty_eq(a.ty, b.ty)) { return none; }
+    if (let e1 = r_ap(r_eq_const(a.ty), a)) { return r_ap(e1, b); }
+    return none;
+}
+
+struct REq {
+    RTm lhs;
+    RTm rhs;
+}
+
+REq? r_dest_eq(RTm t) {
+    if (t.k != AP) { return none; }
+    if (let f = t.l) {
+        if (let rhs = t.r) {
+            if (f.k != AP) { return none; }
+            if (let c = f.l) {
+                if (let lhs = f.r) {
+                    if (c.k == PC && c.name == "=") { return new REq{lhs: lhs, rhs: rhs}; }
+                }
+            }
+        }
+    }
+    return none;
+}
+
+bool hyps_has(List<RTm> hs, RTm h) {
+    for (int i = 0; i < hs.len(); i += 1) {
+        if (tm_eq(hs[i], h)) { return true; }
+    }
+    return false;
+}
+
+List<RTm> hyps_union(List<RTm> a, List<RTm> b) {
+    List<RTm> out = new List<RTm>();
+    for (int i = 0; i < a.len(); i += 1) {
+        if (!hyps_has(out, a[i])) { out.push(a[i]); }
+    }
+    for (int j = 0; j < b.len(); j += 1) {
+        if (!hyps_has(out, b[j])) { out.push(b[j]); }
+    }
+    return out;
+}
+
+List<RTm> hyps_remove(List<RTm> a, RTm p) {
+    List<RTm> out = new List<RTm>();
+    for (int i = 0; i < a.len(); i += 1) {
+        if (!tm_eq(a[i], p)) { out.push(a[i]); }
+    }
+    return out;
+}
+
+bool hyps_same(List<RTm> a, List<RTm> b) {
+    for (int i = 0; i < a.len(); i += 1) {
+        if (!hyps_has(b, a[i])) { return false; }
+    }
+    for (int j = 0; j < b.len(); j += 1) {
+        if (!hyps_has(a, b[j])) { return false; }
+    }
+    return true;
+}
+
+RThm rthm(List<RTm> hyps, RTm c) { return new RThm{hyps: hyps, concl: c}; }
+
+// ---- s-expressions ---------------------------------------------------------------------------
+
+struct Sx {
+    string atom;
+    List<Sx> items;
+    bool is_list;
+}
+
+struct SxReader {
+    List<string> toks;
+    int pos;
+    bool bad;
+}
+
+List<string> sx_tokens(string s) {
+    List<string> out = new List<string>();
+    string cur = "";
+    for (int i = 0; i < s.len(); i += 1) {
+        string ch = s.slice(i, i + 1);
+        if (ch == "(" || ch == ")" || ch == " ") {
+            if (cur.len() > 0) {
+                out.push(cur);
+                cur = "";
+            }
+            if (ch != " ") { out.push(ch); }
+        } else {
+            cur = cur + ch;
+        }
+    }
+    if (cur.len() > 0) { out.push(cur); }
+    return out;
+}
+
+Sx sx_read(SxReader rd) {
+    if (rd.pos >= rd.toks.len()) {
+        rd.bad = true;
+        return new Sx{atom: "", items: new List<Sx>(), is_list: false};
+    }
+    string t = rd.toks[rd.pos];
+    rd.pos += 1;
+    if (t == ")") {
+        rd.bad = true;
+        return new Sx{atom: "", items: new List<Sx>(), is_list: false};
+    }
+    if (t != "(") { return new Sx{atom: t, items: new List<Sx>(), is_list: false}; }
+    List<Sx> items = new List<Sx>();
+    while (rd.pos < rd.toks.len() && rd.toks[rd.pos] != ")") { items.push(sx_read(rd)); }
+    if (rd.pos >= rd.toks.len()) {
+        rd.bad = true;
+    } else {
+        rd.pos += 1;
+    }
+    return new Sx{atom: "", items: items, is_list: true};
+}
+
+int sx_int(Sx s) {
+    int n = 0;
+    if (s.is_list || s.atom.len() == 0 || s.atom.len() > 12) { return -1; }
+    for (int i = 0; i < s.atom.len(); i += 1) {
+        int d = s.atom.at(i) - 48;
+        if (d < 0 || d > 9) { return -1; }
+        n = n * 10 + d;
+    }
+    return n;
+}
+
+// ---- reading types and terms, with checks ---------------------------------------------------
+
+RTy? read_ty(Replay rp, Sx s) {
+    if (!s.is_list || s.items.len() < 2 || s.items[0].is_list) { return none; }
+    string tag = s.items[0].atom;
+    if (tag == "V" && s.items.len() == 2) { return r_var_ty(s.items[1].atom); }
+    if (tag == "B" && s.items.len() == 2) {
+        if (s.items[1].atom == "bool") { return r_bool(); }
+        if (s.items[1].atom == "ind") { return r_ind(); }
+        return none;
+    }
+    if (tag == "F" && s.items.len() == 3) {
+        if (let a = read_ty(rp, s.items[1])) {
+            if (let b = read_ty(rp, s.items[2])) { return r_fun(a, b); }
+        }
+        return none;
+    }
+    if (tag == "T") {
+        int k = sx_int(s.items[1]);
+        if (k < 1 || k > rp.tys.len()) { return none; }
+        TyEntry te = rp.tys[k - 1];
+        if (s.items.len() - 2 != te.params.len()) { return none; }
+        List<RTy> args = new List<RTy>();
+        for (int i = 2; i < s.items.len(); i += 1) {
+            if (let a = read_ty(rp, s.items[i])) { args.push(a); } else { return none; }
+        }
+        return rty(TD, te.name, args, k);
+    }
+    return none;
+}
+
+// The generic type of defined type entry k: its parameters as type variables.
+RTy entry_ty(Replay rp, int k) {
+    TyEntry te = rp.tys[k - 1];
+    List<RTy> args = new List<RTy>();
+    for (int i = 0; i < te.params.len(); i += 1) { args.push(r_var_ty(te.params[i])); }
+    return rty(TD, te.name, args, k);
+}
+
+struct Binder {
+    string name;
+    RTy ty;
+}
+
+RTm? read_tm(Replay rp, Sx s, List<Binder> env) {
+    if (!s.is_list || s.items.len() < 2 || s.items[0].is_list) { return none; }
+    string tag = s.items[0].atom;
+    if (tag == "o" && s.items.len() == 3) {
+        if (let f = read_tm(rp, s.items[1], env)) {
+            if (let x = read_tm(rp, s.items[2], env)) { return r_ap(f, x); }
+        }
+        return none;
+    }
+    if (tag == "l" && s.items.len() == 4) {
+        if (let bt = read_ty(rp, s.items[2])) {
+            env.push(new Binder{name: s.items[1].atom, ty: bt});
+            RTm? body = read_tm(rp, s.items[3], env);
+            env.pop();
+            if (let b = body) {
+                // the body was read with the binder as a free variable of that name; bind it
+                RTm v = r_free(s.items[1].atom, bt);
+                return rtm(LM, v.name, r_fun(bt, b.ty), 0, abstract(b, v, 0), none, 0, bt);
+            }
+        }
+        return none;
+    }
+    if (tag == "v" && s.items.len() == 3) {
+        if (let t = read_ty(rp, s.items[2])) { return r_free(s.items[1].atom, t); }
+        return none;
+    }
+    if (tag == "p" && s.items.len() == 3) {
+        if (let t = read_ty(rp, s.items[2])) {
+            string n = s.items[1].atom;
+            // = : A -> A -> bool;  @ : (A -> bool) -> A
+            if (n == "=" && t.k == TF && t.args[1].k == TF && ty_eq(t.args[0], t.args[1].args[0]) && t.args[1].args[1].k == TB) { return rtm(PC, n, t, 0, none, none, 0, none); }
+            if (n == "@" && t.k == TF && t.args[0].k == TF && t.args[0].args[1].k == TB && ty_eq(t.args[0].args[0], t.args[1])) { return rtm(PC, n, t, 0, none, none, 0, none); }
+        }
+        return none;
+    }
+    if ((tag == "c" || tag == "a" || tag == "r") && s.items.len() == 4) {
+        int k = sx_int(s.items[1]);
+        string n = s.items[2].atom;
+        if (let t = read_ty(rp, s.items[3])) {
+            if (tag == "c") {
+                if (k < 1 || k > rp.defs.len()) { return none; }
+                DefEntry de = rp.defs[k - 1];
+                if (de.name != n) { return none; }
+                List<string> names = new List<string>();
+                List<RTy> tys = new List<RTy>();
+                if (!ty_match(de.body.ty, t, names, tys)) { return none; }
+                return rtm(DC, n, t, 0, none, none, k, none);
+            }
+            if (k < 1 || k > rp.tys.len()) { return none; }
+            TyEntry te = rp.tys[k - 1];
+            RTy generic = r_fun(te.rty, entry_ty(rp, k));
+            int kind = AC;
+            string want = te.absn;
+            if (tag == "r") {
+                generic = r_fun(entry_ty(rp, k), te.rty);
+                kind = RC;
+                want = te.repn;
+            }
+            if (n != want) { return none; }
+            List<string> names2 = new List<string>();
+            List<RTy> tys2 = new List<RTy>();
+            if (!ty_match(generic, t, names2, tys2)) { return none; }
+            return rtm(kind, n, t, 0, none, none, k, none);
+        }
+        return none;
+    }
+    return none;
+}
+
+RTm? read_tm_str(Replay rp, string text) {
+    SxReader rd = new SxReader{toks: sx_tokens(text), pos: 0, bad: false};
+    Sx s = sx_read(rd);
+    if (rd.bad || rd.pos != rd.toks.len()) { return none; }
+    return read_tm(rp, s, new List<Binder>());
+}
+
+// ---- the logical constants, built here, for the axioms ------------------------------------------
+
+// The entry defining name, if one has exactly the standard body.
+int std_entry(Replay rp, string name) {
+    if (let want = std_body(rp, name)) {
+        for (int i = 0; i < rp.defs.len(); i += 1) {
+            if (rp.defs[i].name == name && tm_eq(rp.defs[i].body, want)) { return i + 1; }
+        }
+    }
+    return 0;
+}
+
+// The standard constant name at type ty, or none if the log has no such entry.
+RTm? std_const(Replay rp, string name, RTy ty) {
+    int k = std_entry(rp, name);
+    if (k == 0) { return none; }
+    return rtm(DC, name, ty, 0, none, none, k, none);
+}
+
+RTm? ap2(RTm? f, RTm? x, RTm? y) {
+    if (let a = f) {
+        if (let b = x) {
+            if (let c = y) {
+                if (let fx = r_ap(a, b)) { return r_ap(fx, c); }
+            }
+        }
+    }
+    return none;
+}
+
+RTm? ap1(RTm? f, RTm? x) {
+    if (let a = f) {
+        if (let b = x) { return r_ap(a, b); }
+    }
+    return none;
+}
+
+RTm? lam1(RTm v, RTm? body) {
+    if (let b = body) { return r_lam(v, b); }
+    return none;
+}
+
+RTm? eq2(RTm? a, RTm? b) {
+    if (let x = a) {
+        if (let y = b) { return r_mk_eq(x, y); }
+    }
+    return none;
+}
+
+RTy bfun(RTy a) { return r_fun(a, r_bool()); }
+
+RTy bin_bool() { return r_fun(r_bool(), r_fun(r_bool(), r_bool())); }
+
+RTm? forall_tm(Replay rp, RTm v, RTm? body) { return ap1(std_const(rp, "!", bfun(bfun(v.ty))), lam1(v, body)); }
+
+RTm? exists_tm(Replay rp, RTm v, RTm? body) { return ap1(std_const(rp, "?", bfun(bfun(v.ty))), lam1(v, body)); }
+
+RTm? imp_tm(Replay rp, RTm? a, RTm? b) { return ap2(std_const(rp, "==>", bin_bool()), a, b); }
+
+RTm? and_tm(Replay rp, RTm? a, RTm? b) { return ap2(std_const(rp, "/\\", bin_bool()), a, b); }
+
+// The standard definition bodies, as the kernel makes them.
+RTm? std_body(Replay rp, string name) {
+    RTy a = r_var_ty("A");
+    RTy bb = r_bool();
+    RTm p = r_free("p", bb);
+    RTm q = r_free("q", bb);
+    if (name == "T") { return eq2(r_lam(p, p), r_lam(p, p)); }
+    RTm? tt = std_const(rp, "T", bb);
+    if (name == "!") {
+        RTm pv = r_free("P", bfun(a));
+        RTm x = r_free("x", a);
+        return lam1(pv, eq2(pv, lam1(x, tt)));
+    }
+    if (name == "/\\") {
+        RTm f = r_free("f", bin_bool());
+        return lam1(p, lam1(q, eq2(lam1(f, ap2(f, p, q)), lam1(f, ap2(f, tt, tt)))));
+    }
+    if (name == "==>") { return lam1(p, lam1(q, eq2(and_tm(rp, p, q), p))); }
+    if (name == "?") {
+        RTm pv = r_free("P", bfun(a));
+        RTm x = r_free("x", a);
+        return lam1(pv, forall_tm(rp, q, imp_tm(rp, forall_tm(rp, x, imp_tm(rp, ap1(pv, x), q)), q)));
+    }
+    if (name == "F") { return forall_tm(rp, p, p); }
+    if (name == "~") { return lam1(p, imp_tm(rp, p, std_const(rp, "F", bb))); }
+    RTy b2 = r_var_ty("B");
+    if (name == "ONE_ONE") {
+        RTm f = r_free("f", r_fun(a, b2));
+        RTm x1 = r_free("x1", a);
+        RTm x2 = r_free("x2", a);
+        return lam1(f, forall_tm(rp, x1, forall_tm(rp, x2, imp_tm(rp, eq2(ap1(f, x1), ap1(f, x2)), eq2(x1, x2)))));
+    }
+    if (name == "ONTO") {
+        RTm f = r_free("f", r_fun(a, b2));
+        RTm y = r_free("y", b2);
+        RTm x = r_free("x", a);
+        return lam1(f, forall_tm(rp, y, exists_tm(rp, x, eq2(y, ap1(f, x)))));
+    }
+    return none;
+}
+
+RTm? axiom(Replay rp, string label) {
+    if (label == "SELECT") {
+        RTy a = r_var_ty("A");
+        RTm pv = r_free("P", bfun(a));
+        RTm x = r_free("x", a);
+        RTm sel = rtm(PC, "@", r_fun(bfun(a), a), 0, none, none, 0, none);
+        return forall_tm(rp, pv, forall_tm(rp, x, imp_tm(rp, ap1(pv, x), ap1(pv, r_ap(sel, pv)))));
+    }
+    if (label == "INFINITY") {
+        RTy ii = r_fun(r_ind(), r_ind());
+        RTm f = r_free("f", ii);
+        RTy pr = bfun(ii);
+        RTm? oo = ap1(std_const(rp, "ONE_ONE", pr), f);
+        RTm? nonto = ap1(std_const(rp, "~", r_fun(r_bool(), r_bool())), ap1(std_const(rp, "ONTO", pr), f));
+        return exists_tm(rp, f, and_tm(rp, oo, nonto));
+    }
+    return none;
+}
+
+// ---- the rules ---------------------------------------------------------------------------------
+
+RThm? prem(Replay rp, string id) {
+    int n = sx_int(new Sx{atom: id, items: new List<Sx>(), is_list: false});
+    if (n < 1 || n > rp.thms.len()) { return none; }
+    return rp.thms[n - 1];
+}
+
+// Re-derive one step. args are the step's remaining items, already split.
+RThm? step(Replay rp, int rule, RThm? p1, RThm? p2, List<Sx> args) {
+    List<Binder> env = new List<Binder>();
+    if (rule == 1 && args.len() == 1) {
+        if (let t = read_tm(rp, args[0], env)) {
+            if (let e = r_mk_eq(t, t)) { return rthm(new List<RTm>(), e); }
+        }
+        return none;
+    }
+    if (rule == 2 || rule == 3 || rule == 7 || rule == 8) {
+        if (let a = p1) {
+            if (let b = p2) {
+                if (rule == 8) {
+                    if (let e = r_mk_eq(a.concl, b.concl)) { return rthm(hyps_union(hyps_remove(a.hyps, b.concl), hyps_remove(b.hyps, a.concl)), e); }
+                    return none;
+                }
+                if (let e1 = r_dest_eq(a.concl)) {
+                    if (rule == 7) {
+                        if (tm_eq(e1.lhs, b.concl)) { return rthm(hyps_union(a.hyps, b.hyps), e1.rhs); }
+                        return none;
+                    }
+                    if (let e2 = r_dest_eq(b.concl)) {
+                        if (rule == 2) {
+                            if (tm_eq(e1.rhs, e2.lhs)) {
+                                if (let e = r_mk_eq(e1.lhs, e2.rhs)) { return rthm(hyps_union(a.hyps, b.hyps), e); }
+                            }
+                            return none;
+                        }
+                        if (let l = r_ap(e1.lhs, e2.lhs)) {
+                            if (let r = r_ap(e1.rhs, e2.rhs)) {
+                                if (let e = r_mk_eq(l, r)) { return rthm(hyps_union(a.hyps, b.hyps), e); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return none;
+    }
+    if (rule == 4 && args.len() == 1) {
+        if (let a = p1) {
+            if (let v = read_tm(rp, args[0], env)) {
+                if (v.k != FV) { return none; }
+                for (int i = 0; i < a.hyps.len(); i += 1) {
+                    if (free_in(v, a.hyps[i])) { return none; }
+                }
+                if (let e1 = r_dest_eq(a.concl)) {
+                    if (let l = r_lam(v, e1.lhs)) {
+                        if (let r = r_lam(v, e1.rhs)) {
+                            if (let e = r_mk_eq(l, r)) { return rthm(a.hyps, e); }
+                        }
+                    }
+                }
+            }
+        }
+        return none;
+    }
+    if (rule == 5 && args.len() == 1) {
+        if (let t = read_tm(rp, args[0], env)) {
+            if (t.k == AP) {
+                if (let f = t.l) {
+                    if (let x = t.r) {
+                        if (f.k == LM) {
+                            if (let body = f.l) {
+                                if (let e = r_mk_eq(t, open_at(body, x, 0))) { return rthm(new List<RTm>(), e); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return none;
+    }
+    if (rule == 6 && args.len() == 1) {
+        if (let t = read_tm(rp, args[0], env)) {
+            if (t.ty.k != TB) { return none; }
+            List<RTm> hs = new List<RTm>();
+            hs.push(t);
+            return rthm(hs, t);
+        }
+        return none;
+    }
+    if (rule == 9) {
+        if (let a = p1) {
+            if (args.len() % 2 != 0) { return none; }
+            List<string> names = new List<string>();
+            List<RTy> tys = new List<RTy>();
+            for (int i = 0; i < args.len(); i += 2) {
+                if (args[i].is_list) { return none; }
+                names.push(args[i].atom);
+                if (let t = read_ty(rp, args[i + 1])) { tys.push(t); } else { return none; }
+            }
+            List<RTm> hs = new List<RTm>();
+            for (int j = 0; j < a.hyps.len(); j += 1) {
+                RTm h = tm_inst_type(names, tys, a.hyps[j]);
+                if (!hyps_has(hs, h)) { hs.push(h); }
+            }
+            return rthm(hs, tm_inst_type(names, tys, a.concl));
+        }
+        return none;
+    }
+    if (rule == 10) {
+        if (let a = p1) {
+            int n = args.len() / 2;
+            if (args.len() % 2 != 0) { return none; }
+            List<RTm> vars = new List<RTm>();
+            List<RTm> terms = new List<RTm>();
+            for (int i = 0; i < n; i += 1) {
+                if (let v = read_tm(rp, args[i], env)) { vars.push(v); } else { return none; }
+                if (let t = read_tm(rp, args[n + i], env)) { terms.push(t); } else { return none; }
+                if (vars[i].k != FV || !ty_eq(vars[i].ty, terms[i].ty)) { return none; }
+            }
+            List<RTm> hs = new List<RTm>();
+            for (int j = 0; j < a.hyps.len(); j += 1) {
+                RTm h = tm_inst(vars, terms, a.hyps[j]);
+                if (!hyps_has(hs, h)) { hs.push(h); }
+            }
+            return rthm(hs, tm_inst(vars, terms, a.concl));
+        }
+        return none;
+    }
+    if (rule == 11 && args.len() == 1) {
+        int k = sx_int(args[0]);
+        if (k < 1 || k > rp.defs.len()) { return none; }
+        DefEntry de = rp.defs[k - 1];
+        RTm c = rtm(DC, de.name, de.body.ty, 0, none, none, k, none);
+        if (let e = r_mk_eq(c, de.body)) { return rthm(new List<RTm>(), e); }
+        return none;
+    }
+    if ((rule == 12 || rule == 13) && args.len() == 1) {
+        int k = sx_int(args[0]);
+        if (k < 1 || k > rp.tys.len()) { return none; }
+        TyEntry te = rp.tys[k - 1];
+        RTy nt = entry_ty(rp, k);
+        RTm absc = rtm(AC, te.absn, r_fun(te.rty, nt), 0, none, none, k, none);
+        RTm repc = rtm(RC, te.repn, r_fun(nt, te.rty), 0, none, none, k, none);
+        if (rule == 12) {
+            RTm av = r_free("a", nt);
+            if (let e = eq2(ap1(absc, r_ap(repc, av)), av)) { return rthm(new List<RTm>(), e); }
+            return none;
+        }
+        RTm rv = r_free("r", te.rty);
+        if (let e = eq2(r_ap(te.pred, rv), eq2(ap1(repc, r_ap(absc, rv)), rv))) { return rthm(new List<RTm>(), e); }
+        return none;
+    }
+    if (rule == 14 && args.len() == 1) {
+        if (let t = read_tm(rp, args[0], env)) {
+            if (t.ty.k != TF) { return none; }
+            RTm x = rtm(BV, "", t.ty.args[0], 0, none, none, 0, none);
+            RTm body = rtm(AP, "", t.ty.args[1], 0, t, x, 0, none);
+            RTm lhs = rtm(LM, "x", t.ty, 0, body, none, 0, t.ty.args[0]);
+            if (let e = r_mk_eq(lhs, t)) { return rthm(new List<RTm>(), e); }
+        }
+        return none;
+    }
+    if (rule == 15 && args.len() == 1 && !args[0].is_list) {
+        if (let ax = axiom(rp, args[0].atom)) { return rthm(new List<RTm>(), ax); }
+        return none;
+    }
+    return none;
+}
+
+// ---- reading a proof ---------------------------------------------------------------------------
+
+List<string> words(string line) {
+    // the first four fields of a line, then the rest as one string
+    List<string> out = new List<string>();
+    string cur = "";
+    for (int i = 0; i < line.len(); i += 1) {
+        string ch = line.slice(i, i + 1);
+        if (ch == " " && out.len() < 5) {
+            out.push(cur);
+            cur = "";
+        } else {
+            cur = cur + ch;
+        }
+    }
+    out.push(cur);
+    return out;
+}
+
+bool k_lt(string a, string b) {
+    int n = a.len();
+    if (b.len() < n) { n = b.len(); }
+    for (int i = 0; i < n; i += 1) {
+        if (a.at(i) != b.at(i)) { return a.at(i) < b.at(i); }
+    }
+    return a.len() < b.len();
+}
+
+// Check a serialised proof; "ok" or the reason it was rejected.
+string replay_check(List<string> lines) {
+    Replay rp = new Replay{defs: new List<DefEntry>(), tys: new List<TyEntry>(), thms: new List<RThm>(), err: ""};
+    RThm? final_thm = none;
+    RTm? want_c = none;
+    List<RTm> want_h = new List<RTm>();
+    for (int li = 0; li < lines.len(); li += 1) {
+        string line = lines[li];
+        if (line.len() == 0) { continue; }
+        string tag = line.slice(0, 1);
+        if (tag == "!") { return "line " + int_to_str(li + 1) + ": " + line; }
+        if (tag == "D") {
+            List<string> w = words(line);
+            if (w.len() < 4) { return "line " + int_to_str(li + 1) + ": bad definition"; }
+            string body_s = w[3];
+            for (int x = 4; x < w.len(); x += 1) { body_s = body_s + " " + w[x]; }
+            if (let body = read_tm_str(rp, body_s)) {
+                if (has_free(body)) { return "line " + int_to_str(li + 1) + ": definition body is not closed"; }
+                List<string> inner = new List<string>();
+                tm_ty_vars(body, inner);
+                List<string> outer = new List<string>();
+                ty_vars(body.ty, outer);
+                for (int i = 0; i < inner.len(); i += 1) {
+                    bool found = false;
+                    for (int j = 0; j < outer.len(); j += 1) {
+                        if (outer[j] == inner[i]) { found = true; }
+                    }
+                    if (!found) { return "line " + int_to_str(li + 1) + ": definition has a type variable not in its type"; }
+                }
+                if (sx_int(new Sx{atom: w[1], items: new List<Sx>(), is_list: false}) != rp.defs.len() + 1) { return "line " + int_to_str(li + 1) + ": definition out of order"; }
+                rp.defs.push(new DefEntry{name: w[2], body: body});
+            } else { return "line " + int_to_str(li + 1) + ": bad definition body"; }
+            continue;
+        }
+        if (tag == "Y") {
+            List<string> w = words(line);
+            if (w.len() != 6) { return "line " + int_to_str(li + 1) + ": bad type definition"; }
+            if (let wt = prem(rp, w[5])) {
+                if (wt.hyps.len() != 0 || wt.concl.k != AP) { return "line " + int_to_str(li + 1) + ": witness must be P w with no hypotheses"; }
+                if (let pred = wt.concl.l) {
+                    if (has_free(pred) || pred.ty.k != TF || pred.ty.args[1].k != TB) { return "line " + int_to_str(li + 1) + ": predicate must be closed, of type A -> bool"; }
+                    if (w[2].len() == 0 || w[3].len() == 0 || w[4].len() == 0 || w[3] == w[4]) { return "line " + int_to_str(li + 1) + ": bad names"; }
+                    List<string> ps = new List<string>();
+                    tm_ty_vars(pred, ps);
+                    for (int i = 1; i < ps.len(); i += 1) {
+                        int j = i;
+                        while (j > 0 && k_lt(ps[j], ps[j - 1])) {
+                            string tmp = ps[j];
+                            ps[j] = ps[j - 1];
+                            ps[j - 1] = tmp;
+                            j -= 1;
+                        }
+                    }
+                    if (sx_int(new Sx{atom: w[1], items: new List<Sx>(), is_list: false}) != rp.tys.len() + 1) { return "line " + int_to_str(li + 1) + ": type definition out of order"; }
+                    rp.tys.push(new TyEntry{name: w[2], absn: w[3], repn: w[4], pred: pred, rty: pred.ty.args[0], params: ps});
+                }
+            } else { return "line " + int_to_str(li + 1) + ": witness theorem not yet derived"; }
+            continue;
+        }
+        if (tag == "S") {
+            SxReader rd = new SxReader{toks: sx_tokens(line), pos: 0, bad: false};
+            List<Sx> items = new List<Sx>();
+            while (rd.pos < rd.toks.len()) { items.push(sx_read(rd)); }
+            if (rd.bad || items.len() < 5) { return "line " + int_to_str(li + 1) + ": bad step"; }
+            int id = sx_int(items[1]);
+            int rule = sx_int(items[2]);
+            if (id != rp.thms.len() + 1) { return "line " + int_to_str(li + 1) + ": step out of order"; }
+            RThm? p1 = none;
+            RThm? p2 = none;
+            int i1 = sx_int(items[3]);
+            int i2 = sx_int(items[4]);
+            if (i1 > 0) {
+                if (i1 >= id) { return "line " + int_to_str(li + 1) + ": premise not yet derived"; }
+                p1 = rp.thms[i1 - 1];
+            }
+            if (i2 > 0) {
+                if (i2 >= id) { return "line " + int_to_str(li + 1) + ": premise not yet derived"; }
+                p2 = rp.thms[i2 - 1];
+            }
+            List<Sx> args = new List<Sx>();
+            for (int a = 5; a < items.len(); a += 1) { args.push(items[a]); }
+            if (let th = step(rp, rule, p1, p2, args)) {
+                rp.thms.push(th);
+            } else { return "line " + int_to_str(li + 1) + ": step " + int_to_str(id) + " (rule " + int_to_str(rule) + ") does not follow"; }
+            continue;
+        }
+        if (tag == "F") {
+            if (let t = prem(rp, line.slice(2, line.len()))) { final_thm = t; } else { return "line " + int_to_str(li + 1) + ": no such final theorem"; }
+            continue;
+        }
+        if (tag == "C" || tag == "H") {
+            if (let t = read_tm_str(rp, line.slice(2, line.len()))) {
+                if (tag == "C") { want_c = t; } else { want_h.push(t); }
+            } else { return "line " + int_to_str(li + 1) + ": bad statement"; }
+            continue;
+        }
+        return "line " + int_to_str(li + 1) + ": unknown line";
+    }
+    if (let ft = final_thm) {
+        if (let c = want_c) {
+            if (!tm_eq(ft.concl, c)) { return "the final theorem's conclusion differs from the statement"; }
+            if (!hyps_same(ft.hyps, want_h)) { return "the final theorem's hypotheses differ from the statement"; }
+            return "ok";
+        }
+    }
+    return "no final theorem and statement";
+}
