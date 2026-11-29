@@ -52,7 +52,27 @@ const int ND_MAPKEY_SET = 4200;
 const int ND_INBUF = 4208;                 // standard-input buffer, position, length
 const int ND_INPOS = 4216;
 const int ND_INLEN = 4224;
-const int ND_FIXED_END = 4232;
+// The collector's words (lib/native/rt.cap names them RT_D_*; the values must match).
+const int ND_HEAP_BASE = 4232;             // first block of the collected heap
+const int ND_TRIGGER = 4240;               // collect when ND_ALLOCATED passes this
+const int ND_FREE = 4248;                  // 65 free-list heads: [0] large, [s / 8] blocks of s bytes
+const int ND_BITMAP = 4768;                // one bit per heap word: set at each block start
+const int ND_MARKSTACK = 4776;
+const int ND_INGC = 4784;                  // nonzero: allocate without collecting
+const int ND_STRESS = 4792;                // CAPSTAN_GC_STRESS
+const int ND_STRESS_COUNT = 4800;
+const int ND_ROOTS = 4808;                 // [n][addresses of words holding references]
+const int ND_SAFEPOINTS = 4816;            // [return address][offsets record] pairs, sorted
+const int ND_NSAFEPOINTS = 4824;
+const int ND_LIVE = 4832;                  // bytes live after the last collection
+const int ND_FREE_DESC = 4840;
+const int ND_COLLECTIONS = 4848;           // statistics, for CAPSTAN_GC_STATS
+const int ND_ALLOCATED = 4856;
+const int ND_PEAK = 4864;
+const int ND_STATS = 4872;
+const int ND_FIXED_END = 4880;
+const int NX_SMALL_BLOCK = 512;
+const int NX_PANIC_RESERVE = 65536;        // beyond the heap limit, for the CWE-400 message            // blocks up to this size have exact-size free lists
 const int NX_IN_CAP = 65536;
 const int NX_BOOT_HEAP = 1048576;          // start-up heap, for reading the environment
 
@@ -103,6 +123,15 @@ struct NGen {
     Type ret;
     bool failed;
     int nfiles;
+    // Precise collection (milestone N5): what the collector may treat as a reference.
+    bool track;              // generating a Capstan function body: pushes and calls are recorded
+    List<bool> tstack;       // the words pushed so far in this function, true for references
+    List<int> sp_at;         // safepoints: code offset of each call's return address
+    List<List<int>> sp_refs; // ... and the reference words on the stack at that call (0 = top)
+    List<int> slot_refs;     // frame offsets of this function's reference slots and parameters
+    Map<int> descs;          // object and frame layout descriptors, by key
+    List<int> roots;         // data words that hold references (constants, buffers)
+    Map<int> const_ints;     // integer and boolean constants with literal values: folded
 }
 
 // ---- bytes -------------------------------------------------------------------
@@ -358,9 +387,18 @@ void repe_cmpsb(NGen g) {
     nb(g, 166);
 }
 
+// Every frame keeps its layout descriptor at [rbp - 8]: the collector reads it to find
+// the frame's references. Machine-code routines hold none, so theirs is empty.
 void prologue(NGen g) {
     push_r(g, RBP);
     mov_rr(g, RBP, RSP);
+    push_imm(g, desc_for(g, "frame:empty", 0, new List<int>()));
+}
+
+// push imm32 (sign-extended); data addresses fit.
+void push_imm(NGen g, int v) {
+    nb(g, 104);
+    nb32(g, v);
 }
 
 void epilogue(NGen g) {
@@ -391,6 +429,12 @@ void panic_with(NGen g, string what, string cwe, int loc, int loc_disp) {
     }
     push_r(g, RAX);
     call_l(g, fn_label(g, "rt_panic"));
+    if (g.track) {
+        // rt_panic allocates its message: the frame's pushed references must be found.
+        for (int i = 0; i < 3; i += 1) { g.tstack.push(false); }
+        safepoint(g);
+        for (int j = 0; j < 3; j += 1) { g.tstack.pop(); }
+    }
 }
 
 // Jump to a panic if condition cc holds.
@@ -401,26 +445,195 @@ void check_cc(NGen g, int cc, string what, string cwe, int loc, int loc_disp) {
     bind(g, ok);
 }
 
+// ---- descriptors, tracked pushes and safepoints (milestone N5) ----------------------
+//
+// Object layout descriptor, in the data segment: [kind][n][word offsets...]. Kind 1:
+// no references (string bytes, boxes, integer arrays); 2: every word is a reference
+// (an array of references); 3: the listed payload words are references. A frame
+// descriptor is [n][frame offsets from rbp...] of the words that hold references.
+const int NK_ATOMIC = 1;
+const int NK_REFARRAY = 2;
+const int NK_FIXED = 3;
+
+int desc_for(NGen g, string key, int kind, List<int> offsets) {
+    if (let a = g.descs.get(key)) { return a; }
+    d_align8(g);
+    int at = d_here(g);
+    if (kind > 0) { d64(g, kind); }
+    d64(g, offsets.len());
+    for (int i = 0; i < offsets.len(); i += 1) { d64(g, offsets[i]); }
+    g.descs.set(key, at);
+    return at;
+}
+
+int atomic_desc(NGen g) { return desc_for(g, "atomic", NK_ATOMIC, new List<int>()); }
+
+int refarray_desc(NGen g) { return desc_for(g, "refarray", NK_REFARRAY, new List<int>()); }
+
+// A list header [len][cap][items][elements are references].
+int listhdr_desc(NGen g) {
+    List<int> o = new List<int>();
+    o.push(2);
+    return desc_for(g, "list", NK_FIXED, o);
+}
+
+// The marker of a free block.
+int free_desc(NGen g) { return desc_for(g, "free", NK_ATOMIC, new List<int>()); }
+
+// Is a value of this type a reference the collector must follow?
+bool nx_ref(Type t) {
+    int k = t.k;
+    return !(k == TY_INT || k == TY_BOOL || k == TY_VOID || k == TY_NONE);
+}
+
+int struct_desc(NGen g, string name) {
+    List<int> o = new List<int>();
+    if (let sd = g.c.structs.get(name)) {
+        for (int i = 0; i < sd.kids.len(); i += 1) {
+            if (nx_ref(ty_of(sd.kids[i]))) { o.push(i); }
+        }
+    }
+    return desc_for(g, "struct:" + name, NK_FIXED, o);
+}
+
+// Push rax (or another register) as a temporary, recording whether it is a reference.
+void tpush(NGen g, bool ref) { tpush_r(g, RAX, ref); }
+
+void tpush_r(NGen g, int r, bool ref) {
+    push_r(g, r);
+    if (g.track) { g.tstack.push(ref); }
+}
+
+void tpop(NGen g, int r) {
+    pop_r(g, r);
+    if (g.track) { g.tstack.pop(); }
+}
+
+void tdrop(NGen g, int n) {
+    if (n > 0) { alu_ri(g, 0, RSP, 8 * n); }
+    if (g.track) {
+        for (int i = 0; i < n; i += 1) { g.tstack.pop(); }
+    }
+}
+
+// Record the stack words that hold references at the call just emitted, keyed by its
+// return address.
+void safepoint(NGen g) {
+    if (!g.track) { return; }
+    List<int> refs = new List<int>();
+    int n = g.tstack.len();
+    for (int k = 0; k < n; k += 1) {
+        if (g.tstack[k]) { refs.push(n - 1 - k); }
+    }
+    if (refs.len() > 0) {
+        g.sp_at.push(g.code.len());
+        g.sp_refs.push(refs);
+    }
+}
+
+// A tracked call: the callee may allocate, so record a safepoint; then drop n arguments.
+void tcall(NGen g, int lab, int nargs) {
+    call_l(g, lab);
+    safepoint(g);
+    tdrop(g, nargs);
+}
+
+void tcall_rt(NGen g, string name, int nargs) { tcall(g, rt_label(g, name), nargs); }
+
 // ---- machine-code runtime -------------------------------------------------------
 
-// alloc: rdi = bytes -> rax = zeroed memory. Clobbers rcx, rdi.
+// alloc: rdi = payload bytes, rsi = layout descriptor -> rax = zeroed payload.
+// Every block is [descriptor | mark bit][block size][payload]; references point at the
+// payload. Clobbers rcx, rdx, rsi, rdi, r8-r11 (the slow path runs the collector).
+//
+// Fast path: an exact-size free block, or bumping below the collection trigger. The
+// slow path is rt_gc_alloc in lib/native/rt.cap, given the caller's frame and stack
+// so that the collector can find every reference.
 void emit_alloc(NGen g) {
     bind(g, rt_label(g, "alloc"));
-    int oom = new_label(g);
+    int too_big = new_label(g);
+    int big_size = new_label(g);
+    int bump = new_label(g);
+    int init = new_label(g);
+    int slow = new_label(g);
     mov_ri(g, RCX, 281474976710656);            // 2^48: the largest object
     op_rr(g, 57, RDI, RCX);
-    jcc_l(g, CC_A, oom);
-    alu_ri(g, 0, RDI, 7);
-    alu_ri(g, 4, RDI, -8);
-    mov_ri(g, RCX, NX_DATA_BASE);
-    load(g, RAX, RCX, ND_HEAP);
-    op_rr(g, 1, RDI, RAX);
-    jcc_l(g, CC_B, oom);
-    op_rm(g, 59, RDI, RCX, ND_HEAP_END);
-    jcc_l(g, CC_A, oom);
-    store(g, RCX, ND_HEAP, RDI);
+    jcc_l(g, CC_A, too_big);
+    alu_ri(g, 0, RDI, 23);
+    alu_ri(g, 4, RDI, -8);                      // block size: 16-byte header, rounded to 8
+    mov_ri(g, R8, NX_DATA_BASE);
+    load(g, RAX, R8, ND_STRESS);
+    op_rr(g, 133, RAX, RAX);
+    jcc_l(g, CC_NE, slow);
+    // add [r8 + ND_ALLOCATED], rdi: bytes allocated, for CAPSTAN_GC_STATS
+    rex(g, 1, RDI, 0, R8);
+    nb(g, 1);
+    mem(g, RDI, R8, ND_ALLOCATED);
+    // Collect once enough has been allocated since the last collection.
+    load(g, RAX, R8, ND_ALLOCATED);
+    op_rm(g, 59, RAX, R8, ND_TRIGGER);
+    jcc_l(g, CC_A, slow);
+    alu_ri(g, 7, RDI, NX_SMALL_BLOCK);
+    jcc_l(g, CC_A, big_size);
+    mov_rr(g, RDX, R8);
+    op_rr(g, 1, RDX, RDI);
+    load(g, RAX, RDX, ND_FREE);                 // head of the list for this size
+    op_rr(g, 133, RAX, RAX);
+    jcc_l(g, CC_E, bump);
+    load(g, RCX, RAX, 16);
+    store(g, RDX, ND_FREE, RCX);
+    jmp_l(g, init);
+    bind(g, big_size);
+    bind(g, bump);
+    // Reuse freed memory before growing the heap: if the large free list has blocks,
+    // the slow path splits one.
+    load(g, RAX, R8, ND_FREE);
+    op_rr(g, 133, RAX, RAX);
+    jcc_l(g, CC_NE, slow);
+    load(g, RAX, R8, ND_HEAP);                  // the bump pointer
+    mov_rr(g, RCX, RAX);
+    op_rr(g, 1, RCX, RDI);
+    jcc_l(g, CC_B, slow);
+    op_rm(g, 59, RCX, R8, ND_HEAP_END);
+    jcc_l(g, CC_A, slow);
+    store(g, R8, ND_HEAP, RCX);
+    bind(g, init);
+    // rax = block, rdi = block size, rsi = descriptor
+    store(g, RAX, 0, RSI);
+    store(g, RAX, 8, RDI);
+    mov_rr(g, RCX, RAX);
+    op_rm(g, 43, RCX, R8, ND_HEAP_BASE);        // sub rcx, [heap base]
+    shift_ri(g, 5, RCX, 3);
+    load(g, RDX, R8, ND_BITMAP);
+    rex(g, 1, RCX, 0, RDX);                     // bts [rdx], rcx: mark the block start
+    nb(g, 15);
+    nb(g, 171);
+    modrm(g, 0, RCX, RDX);
+    mov_rr(g, RDX, RAX);
+    mov_rr(g, RCX, RDI);
+    alu_ri(g, 5, RCX, 16);
+    mov_rr(g, RDI, RAX);
+    alu_ri(g, 0, RDI, 16);
+    mov_ri(g, RAX, 0);
+    nb(g, 243);
+    nb(g, 170);                                 // rep stosb: zero the payload
+    mov_rr(g, RAX, RDX);
+    alu_ri(g, 0, RAX, 16);
     ret_i(g);
-    bind(g, oom);
+    bind(g, slow);
+    // rt_gc_alloc(size, descriptor, caller rbp, caller return address, caller stack)
+    load(g, RCX, RSP, 0);
+    mov_rr(g, RDX, RSP);
+    alu_ri(g, 0, RDX, 8);
+    push_r(g, RDI);
+    push_r(g, RSI);
+    push_r(g, RBP);
+    push_r(g, RCX);
+    push_r(g, RDX);
+    call_l(g, fn_label(g, "rt_gc_alloc"));
+    alu_ri(g, 0, RSP, 40);
+    ret_i(g);
+    bind(g, too_big);
     call_l(g, fn_label(g, "rt_heap_exhausted"));
 }
 
@@ -447,6 +660,7 @@ void emit_stralloc(NGen g) {
     jcc_l(g, CC_A, bad);                        // unsigned: also rejects negative lengths
     push_r(g, RDI);
     alu_ri(g, 0, RDI, 9);
+    mov_ri(g, RSI, atomic_desc(g));
     call_l(g, rt_label(g, "alloc"));
     pop_r(g, RCX);
     store(g, RAX, 0, RCX);
@@ -566,7 +780,7 @@ void emit_int_to_str(NGen g) {
     unary(g, 3, RAX);
     bind(g, pos);
     mov_rr(g, RSI, RBP);
-    alu_ri(g, 5, RSI, 1);
+    alu_ri(g, 5, RSI, 9);                       // digits are written below the frame descriptor
     mov_ri(g, R9, 10);
     bind(g, digits);
     mov_ri(g, RDX, 0);
@@ -584,7 +798,7 @@ void emit_int_to_str(NGen g) {
     bind(g, nosign);
     mov_rr(g, RDI, RBP);
     op_rr(g, 41, RDI, RSI);
-    alu_ri(g, 5, RDI, 1);
+    alu_ri(g, 5, RDI, 9);
     push_r(g, RSI);
     call_l(g, rt_label(g, "stralloc"));
     pop_r(g, RSI);
@@ -666,12 +880,18 @@ void emit_join(NGen g) {
     panic_with(g, "integer overflow in +", "CWE-190", 0, arg_disp(2, 3));
 }
 
-// Lists: [len][cap][items]; items is an array of words.
+// Lists: [len][cap][items][elements are references]; items is an array of words, an
+// array of references or a plain integer array according to the last word.
 void emit_lists(NGen g) {
+    // list_new(elements_are_references)
     bind(g, rt_label(g, "list_new"));
-    mov_ri(g, RDI, 24);
+    prologue(g);
+    mov_ri(g, RDI, 32);
+    mov_ri(g, RSI, listhdr_desc(g));
     call_l(g, rt_label(g, "alloc"));
-    ret_i(g);
+    load(g, RCX, RBP, arg_disp(0, 1));
+    store(g, RAX, 24, RCX);
+    epilogue(g);
 
     // list_push(l, v)
     bind(g, rt_label(g, "list_push"));
@@ -698,6 +918,13 @@ void emit_lists(NGen g) {
     push_r(g, RCX);
     mov_rr(g, RDI, RCX);
     shift_ri(g, 4, RDI, 3);
+    int plain = new_label(g);
+    mov_ri(g, RSI, atomic_desc(g));
+    load(g, R9, R8, 24);
+    op_rr(g, 133, R9, R9);
+    jcc_l(g, CC_E, plain);
+    mov_ri(g, RSI, refarray_desc(g));
+    bind(g, plain);
     call_l(g, rt_label(g, "alloc"));
     pop_r(g, RCX);
     load(g, R8, RBP, arg_disp(0, 2));
@@ -764,6 +991,7 @@ void emit_lists(NGen g) {
     store(g, RDX, 0, RCX);
     push_r(g, RAX);
     mov_ri(g, RDI, 8);
+    mov_ri(g, RSI, atomic_desc(g));
     call_l(g, rt_label(g, "alloc"));
     pop_r(g, RCX);
     store(g, RAX, 0, RCX);
@@ -789,6 +1017,7 @@ void emit_lists(NGen g) {
     bind(g, rt_label(g, "box"));
     prologue(g);
     mov_ri(g, RDI, 8);
+    mov_ri(g, RSI, atomic_desc(g));
     call_l(g, rt_label(g, "alloc"));
     load(g, RCX, RBP, arg_disp(0, 1));
     store(g, RAX, 0, RCX);
@@ -1030,7 +1259,7 @@ void emit_intrinsic(NGen g, string name) {
         push_r(g, RAX);
         bind(g, again);
         load(g, RDI, RBP, arg_disp(0, 2));
-        load(g, RSI, RBP, -8);
+        load(g, RSI, RBP, -16);
         alu_ri(g, 0, RSI, 8);
         load(g, RDX, RBP, arg_disp(1, 2));
         mov_ri(g, RAX, 0);
@@ -1039,12 +1268,12 @@ void emit_intrinsic(NGen g, string name) {
         jcc_l(g, CC_E, again);
         alu_ri(g, 7, RAX, 0);
         jcc_l(g, CC_L, err);
-        load(g, RDX, RBP, -8);
+        load(g, RDX, RBP, -16);
         store(g, RDX, 0, RAX);
         op_rr(g, 1, RDX, RAX);
         mov_ri(g, RCX, 0);
         storeb(g, RDX, 8, RCX);
-        load(g, RAX, RBP, -8);
+        load(g, RAX, RBP, -16);
         jmp_l(g, fin3);
         bind(g, err);
         mov_ri(g, RAX, 0);
@@ -1199,6 +1428,18 @@ void emit_intrinsic(NGen g, string name) {
             mov_ri(g, RAX, d_string(g, ""));
         }
         bind(g, fin6);
+    } else if (name == "rt_zero") {
+        load(g, RDI, RBP, arg_disp(0, 2));
+        load(g, RCX, RBP, arg_disp(1, 2));
+        mov_ri(g, RAX, 0);
+        nb(g, 243);
+        nb(g, 170);                             // rep stosb
+    } else if (name == "rt_data_base") {
+        mov_ri(g, RAX, NX_DATA_BASE);
+    } else if (name == "rt_list_set_refs") {
+        load(g, R8, RBP, arg_disp(0, 1));
+        mov_ri(g, RCX, 1);
+        store(g, R8, 24, RCX);
     } else if (name == "rt_flush") {
         call_l(g, rt_label(g, "flush"));
     } else if (name == "rt_as_words") {
@@ -1234,7 +1475,8 @@ bool is_intrinsic(string name) {
         || name == "rt_argv_copy" || name == "rt_open_ro" || name == "rt_fstat_reg" || name == "rt_read_chunk"
         || name == "rt_close" || name == "rt_file_name" || name == "rt_map_key" || name == "rt_open_wr"
         || name == "rt_write_fd" || name == "rt_close_ok" || name == "rt_list_drop_last" || name == "rt_as_words"
-        || name == "rt_stdin_byte" || name == "rt_stdin_take" || name == "rt_flush";
+        || name == "rt_stdin_byte" || name == "rt_stdin_take" || name == "rt_flush" || name == "rt_zero"
+        || name == "rt_data_base" || name == "rt_list_set_refs";
 }
 
 // ---- code generation ----------------------------------------------------------
@@ -1249,8 +1491,8 @@ bool nx_scalar(Type t) { return t.k == TY_INT || t.k == TY_BOOL; }
 // Convert the value in rax from type `from` to type `to`.
 void coerce_rax(NGen g, Type from, Type to) {
     if (to.k == TY_OPT && from.k != TY_OPT && from.k != TY_NONE && nx_scalar(to.args[0])) {
-        push_r(g, RAX);
-        call_rt(g, "box", 1);
+        tpush(g, false);
+        tcall_rt(g, "box", 1);
     }
 }
 
@@ -1292,11 +1534,15 @@ int lookup_var(NGen g, string name) {
     return 0;
 }
 
-int new_slot(NGen g, string name) {
+// A frame slot, below the frame descriptor at [rbp - 8]. Slots are never reused within a
+// function, so each has one type for the whole function; reference slots are listed in
+// the frame descriptor and zeroed at entry.
+int new_slot(NGen g, string name, bool ref) {
     g.nslots += 1;
-    int disp = 0 - 8 * g.nslots;
+    int disp = 0 - 8 - 8 * g.nslots;
     g.vnames.push(name);
     g.vdisp.push(disp);
+    if (ref) { g.slot_refs.push(disp); }
     return disp;
 }
 
@@ -1328,10 +1574,10 @@ int field_count(NGen g, string sname) {
 // Evaluate two operands: left in rax, right in rcx.
 void two(NGen g, Node a, Node b) {
     nx_expr(g, a);
-    push_r(g, RAX);
+    tpush(g, nx_ref(ty_of(a)));
     nx_expr(g, b);
     mov_rr(g, RCX, RAX);
-    pop_r(g, RAX);
+    tpop(g, RAX);
 }
 
 // Integer operation on rax (left) and rcx (right), checked as cap_add etc.
@@ -1412,9 +1658,9 @@ void nx_binary(NGen g, Node e) {
         return;
     }
     if ((op == "==" || op == "!=") && is_stringish(a)) {
-        push_r(g, RAX);
-        push_r(g, RCX);
-        call_rt(g, "streq", 2);
+        tpush(g, true);
+        tpush_r(g, RCX, true);
+        tcall_rt(g, "streq", 2);
         if (op == "!=") { alu_ri(g, 6, RAX, 1); }
         return;
     }
@@ -1430,11 +1676,11 @@ void nx_binary(NGen g, Node e) {
         return;
     }
     if (op == "+" && is_texty(a)) {
-        push_r(g, RAX);
-        push_r(g, RCX);
+        tpush(g, true);
+        tpush_r(g, RCX, true);
         mov_ri(g, RAX, loc_of(e));
-        push_r(g, RAX);
-        call_rt(g, "concat", 3);
+        tpush(g, false);
+        tcall_rt(g, "concat", 3);
         return;
     }
     int_op(g, op, loc_of(e));
@@ -1451,7 +1697,7 @@ void list_slot(NGen g, string cwe, int loc) {
 
 void push_loc(NGen g, Node e) {
     mov_ri(g, RAX, loc_of(e));
-    push_r(g, RAX);
+    tpush(g, false);
 }
 
 void nx_method(NGen g, Node e) {
@@ -1473,41 +1719,41 @@ void nx_method(NGen g, Node e) {
     if (is_stringish(rt) && m == "slice") {
         for (int i = 0; i < 3; i += 1) {
             nx_expr(g, e.kids[i]);
-            push_r(g, RAX);
+            tpush(g, i == 0);
         }
         push_loc(g, e);
-        call_rt(g, "slice", 4);
+        tcall_rt(g, "slice", 4);
         return;
     }
     if (rt.k == TY_LIST && m == "push") {
         nx_expr(g, e.kids[0]);
-        push_r(g, RAX);
+        tpush(g, true);
         gen_coerced(g, e.kids[1], rt.args[0]);
-        push_r(g, RAX);
-        call_rt(g, "list_push", 2);
+        tpush(g, nx_ref(rt.args[0]));
+        tcall_rt(g, "list_push", 2);
         return;
     }
     if (rt.k == TY_LIST && m == "pop") {
         nx_expr(g, e.kids[0]);
-        push_r(g, RAX);
-        if (nx_scalar(rt.args[0])) { call_rt(g, "list_pop_i", 1); } else { call_rt(g, "list_pop_p", 1); }
+        tpush(g, true);
+        if (nx_scalar(rt.args[0])) { tcall_rt(g, "list_pop_i", 1); } else { tcall_rt(g, "list_pop_p", 1); }
         return;
     }
     if (rt.k == TY_LIST && m == "clear") {
         nx_expr(g, e.kids[0]);
-        push_r(g, RAX);
-        call_rt(g, "list_clear", 1);
+        tpush(g, true);
+        tcall_rt(g, "list_clear", 1);
         return;
     }
     if (rt.k == TY_LIST && (m == "remove_at" || m == "insert")) {
         nx_expr(g, e.kids[0]);
-        push_r(g, RAX);
+        tpush(g, true);
         nx_expr(g, e.kids[1]);
-        push_r(g, RAX);
+        tpush(g, false);
         int n = 3;
         if (m == "insert") {
             gen_coerced(g, e.kids[2], rt.args[0]);
-            push_r(g, RAX);
+            tpush(g, nx_ref(rt.args[0]));
             n = 4;
         }
         push_loc(g, e);
@@ -1516,7 +1762,7 @@ void nx_method(NGen g, Node e) {
     }
     if (rt.k == TY_LIST && m == "sort") {
         nx_expr(g, e.kids[0]);
-        push_r(g, RAX);
+        tpush(g, true);
         if (rt.args[0].k == TY_INT) { call_prelude(g, "rt_list_sort_i", 1); } else { call_prelude(g, "rt_list_sort_s", 1); }
         return;
     }
@@ -1533,7 +1779,7 @@ void nx_method(NGen g, Node e) {
         if (f != "") {
             for (int i = 0; i < e.kids.len(); i += 1) {
                 if (m == "set" && i == 2) { gen_coerced(g, e.kids[i], rt.args[0]); } else { nx_expr(g, e.kids[i]); }
-                push_r(g, RAX);
+                tpush(g, i < 2 || nx_ref(rt.args[0]));
             }
             call_prelude(g, f, e.kids.len());
             return;
@@ -1542,10 +1788,7 @@ void nx_method(NGen g, Node e) {
     unsupported(g, e, "the method '" + m + "' on " + type_str(rt));
 }
 
-void call_prelude(NGen g, string f, int nargs) {
-    call_l(g, fn_label(g, f));
-    if (nargs > 0) { alu_ri(g, 0, RSP, 8 * nargs); }
-}
+void call_prelude(NGen g, string f, int nargs) { tcall(g, fn_label(g, f), nargs); }
 
 // Builtins implemented in lib/native/rt.cap, and how many extra location words they take.
 string prelude_builtin(string f) {
@@ -1555,7 +1798,7 @@ string prelude_builtin(string f) {
     if (f == "escape_log") { return "rt_escape_log"; }
     if (f == "read_file") { return "rt_read_file"; }
     if (f == "args") { return "rt_args"; }
-    if (f == "exit") { return "rt_sys_exit"; }
+    if (f == "exit") { return "rt_exit"; }
     if (f == "escape_html") { return "rt_escape_html"; }
     if (f == "escape_csv") { return "rt_escape_csv"; }
     if (f == "escape_json") { return "rt_escape_json"; }
@@ -1572,12 +1815,25 @@ string prelude_builtin(string f) {
 void nx_call(NGen g, Node e) {
     string f = e.s;
     if (let fnode = g.c.fns.get(f)) {
+        if (fnode.file == g.rt_file && e.file != g.rt_file) {
+            // The runtime's own functions include raw memory access: not for programs.
+            error_at(g.c.ctx, e, "CWE-284", "'" + f + "' is internal to the native runtime");
+            g.failed = true;
+            return;
+        }
+        if (fnode.file == g.rt_file && (f == "rt_peek" || f == "rt_poke")) {
+            nx_peek_poke(g, e, f);
+            return;
+        }
+        if (fnode.file == g.rt_file && f == "rt_data_base") {
+            mov_ri(g, RAX, NX_DATA_BASE);
+            return;
+        }
         for (int i = 0; i < e.kids.len(); i += 1) {
             gen_coerced(g, e.kids[i], ty_of(fnode.kids[i]));
-            push_r(g, RAX);
+            tpush(g, nx_ref(ty_of(fnode.kids[i])));
         }
-        call_l(g, fn_label(g, f));
-        if (e.kids.len() > 0) { alu_ri(g, 0, RSP, 8 * e.kids.len()); }
+        tcall(g, fn_label(g, f), e.kids.len());
         return;
     }
     if (f == "trust" || f == "taint") {
@@ -1588,8 +1844,8 @@ void nx_call(NGen g, Node e) {
         Type xt = ty_of(e.kids[0]);
         nx_expr(g, e.kids[0]);
         if (xt.k == TY_INT) {
-            push_r(g, RAX);
-            call_rt(g, "int_to_str", 1);
+            tpush(g, false);
+            tcall_rt(g, "int_to_str", 1);
         } else if (xt.k == TY_BOOL) {
             int is_true = new_label(g);
             int fin = new_label(g);
@@ -1620,16 +1876,18 @@ void nx_call(NGen g, Node e) {
     if (f == "sql_query" || f == "run") {
         // Every argument is evaluated, left to right, before the list is built.
         nx_expr(g, e.kids[0]);
-        push_r(g, RAX);
-        call_l(g, rt_label(g, "list_new"));
-        push_r(g, RAX);
+        tpush(g, true);
+        mov_ri(g, RAX, 1);
+        tpush(g, false);
+        tcall_rt(g, "list_new", 1);
+        tpush(g, true);
         for (int j = 1; j < e.kids.len(); j += 1) {
             nx_expr(g, e.kids[j]);
             mov_rr(g, RCX, RAX);
             load(g, RAX, RSP, 0);
-            push_r(g, RAX);
-            push_r(g, RCX);
-            call_rt(g, "list_push", 2);
+            tpush(g, true);
+            tpush_r(g, RCX, true);
+            tcall_rt(g, "list_push", 2);
         }
         call_prelude(g, "rt_" + f, 2);
         return;
@@ -1645,32 +1903,43 @@ void nx_call(NGen g, Node e) {
     if (rtname != "") {
         for (int i = 0; i < e.kids.len(); i += 1) {
             nx_expr(g, e.kids[i]);
-            push_r(g, RAX);
+            tpush(g, nx_ref(ty_of(e.kids[i])));
         }
         int n = e.kids.len();
         if (with_loc) {
             push_loc(g, e);
             n += 1;
         }
-        call_rt(g, rtname, n);
+        tcall_rt(g, rtname, n);
         return;
     }
     string pf = prelude_builtin(f);
     if (pf != "") {
         for (int i = 0; i < e.kids.len(); i += 1) {
             nx_expr(g, e.kids[i]);
-            push_r(g, RAX);
+            tpush(g, nx_ref(ty_of(e.kids[i])));
         }
         int n2 = e.kids.len();
         if (f == "read_file" || f == "args" || f == "taint_char" || f == "read_line" || f == "read_bytes") {
             push_loc(g, e);
             n2 += 1;
         }
-        call_l(g, fn_label(g, pf));
-        if (n2 > 0) { alu_ri(g, 0, RSP, 8 * n2); }
+        tcall(g, fn_label(g, pf), n2);
         return;
     }
     unsupported(g, e, "the builtin '" + f + "'");
+}
+
+// rt_peek(address) and rt_poke(address, value): one word of memory. Only the runtime's
+// collector (lib/native/rt.cap) can reach them: nx_call refuses any other caller.
+void nx_peek_poke(NGen g, Node e, string f) {
+    if (f == "rt_peek") {
+        nx_expr(g, e.kids[0]);
+        load(g, RAX, RAX, 0);
+    } else {
+        two(g, e.kids[0], e.kids[1]);
+        store(g, RAX, 0, RCX);
+    }
 }
 
 void nx_expr(NGen g, Node e) {
@@ -1685,7 +1954,9 @@ void nx_expr(NGen g, Node e) {
         mov_ri(g, RAX, 0);
     } else if (k == N_VAR) {
         if (e.n == 1) {
-            if (let addr = g.globals.get(e.s)) {
+            if (let folded = g.const_ints.get(e.s)) {
+                mov_ri(g, RAX, folded);
+            } else if (let addr = g.globals.get(e.s)) {
                 mov_ri(g, RCX, addr);
                 load(g, RAX, RCX, 0);
             } else {
@@ -1740,8 +2011,9 @@ void nx_expr(NGen g, Node e) {
         int bytes = 8 * nf;
         if (bytes == 0) { bytes = 8; }
         mov_ri(g, RDI, bytes);
-        call_l(g, rt_label(g, "alloc"));
-        push_r(g, RAX);
+        mov_ri(g, RSI, struct_desc(g, e.s));
+        tcall_rt(g, "alloc", 0);
+        tpush(g, true);
         for (int i = 0; i < e.kids.len(); i += 1) {
             Node init = e.kids[i];
             Type ft = mk_type(TY_ERR);
@@ -1750,11 +2022,21 @@ void nx_expr(NGen g, Node e) {
             load(g, RDX, RSP, 0);
             store(g, RDX, 8 * field_index(g, e.s, init.s), RAX);
         }
-        pop_r(g, RAX);
+        tpop(g, RAX);
     } else if (k == N_NEWLIST) {
-        call_l(g, rt_label(g, "list_new"));
+        Type lt = ty_of(e);
+        int refs = 0;
+        if (lt.k == TY_LIST && nx_ref(lt.args[0])) { refs = 1; }
+        mov_ri(g, RAX, refs);
+        tpush(g, false);
+        tcall_rt(g, "list_new", 1);
     } else if (k == N_NEWMAP) {
-        call_l(g, fn_label(g, "rt_map_new"));
+        Type mt = ty_of(e);
+        int vrefs = 0;
+        if (mt.k == TY_MAP && nx_ref(mt.args[0])) { vrefs = 1; }
+        mov_ri(g, RAX, vrefs);
+        tpush(g, false);
+        tcall(g, fn_label(g, "rt_map_new"), 1);
     } else if (k == N_ENUMVAL) {
         nx_enum_value(g, e);
     } else if (k == N_AUTHORIZE) {
@@ -1781,10 +2063,10 @@ void nx_assign(NGen g, Node s) {
         int disp = lookup_var(g, target.s);
         if (compound) {
             load(g, RAX, RBP, disp);
-            push_r(g, RAX);
+            tpush(g, nx_ref(tt));
             nx_expr(g, rhs);
             mov_rr(g, RCX, RAX);
-            pop_r(g, RAX);
+            tpop(g, RAX);
             combine(g, tt, op, s);
         } else {
             gen_coerced(g, rhs, tt);
@@ -1795,45 +2077,45 @@ void nx_assign(NGen g, Node s) {
     if (target.k == N_GETF) {
         int fi = field_index(g, ty_of(target.kids[0]).name, target.s);
         nx_expr(g, target.kids[0]);
-        push_r(g, RAX);
+        tpush(g, true);
         if (compound) {
             load(g, RAX, RAX, 8 * fi);
-            push_r(g, RAX);
+            tpush(g, nx_ref(tt));
             nx_expr(g, rhs);
             mov_rr(g, RCX, RAX);
-            pop_r(g, RAX);
+            tpop(g, RAX);
             combine(g, tt, op, s);
         } else {
             gen_coerced(g, rhs, tt);
         }
-        pop_r(g, RDX);
+        tpop(g, RDX);
         store(g, RDX, 8 * fi, RAX);
         return;
     }
     if (target.k == N_INDEX) {
         nx_expr(g, target.kids[0]);
-        push_r(g, RAX);
+        tpush(g, true);
         nx_expr(g, target.kids[1]);
-        push_r(g, RAX);
+        tpush(g, false);
         if (compound) {
             load(g, RAX, RSP, 8);
             load(g, RCX, RSP, 0);
             list_slot(g, "CWE-125", loc_of(s));
             load(g, RAX, RAX, 0);
-            push_r(g, RAX);
+            tpush(g, nx_ref(tt));
             nx_expr(g, rhs);
             mov_rr(g, RCX, RAX);
-            pop_r(g, RAX);
+            tpop(g, RAX);
             combine(g, tt, op, s);
         } else {
             gen_coerced(g, rhs, tt);
         }
         mov_rr(g, RDX, RAX);
-        pop_r(g, RCX);
-        pop_r(g, RAX);
-        push_r(g, RDX);
+        tpop(g, RCX);
+        tpop(g, RAX);
+        tpush_r(g, RDX, nx_ref(tt));
         list_slot(g, "CWE-787", loc_of(s));
-        pop_r(g, RDX);
+        tpop(g, RDX);
         store(g, RAX, 0, RDX);
         return;
     }
@@ -1843,10 +2125,10 @@ void nx_assign(NGen g, Node s) {
 // old value in rax, right operand in rcx: the compound-assignment result in rax.
 void combine(NGen g, Type tt, string op, Node at) {
     if (is_texty(tt)) {
-        push_r(g, RAX);
-        push_r(g, RCX);
+        tpush(g, true);
+        tpush_r(g, RCX, true);
         push_loc(g, at);
-        call_rt(g, "concat", 3);
+        tcall_rt(g, "concat", 3);
     } else {
         int_op(g, op, loc_of(at));
     }
@@ -1861,7 +2143,7 @@ void nx_block(NGen g, Node b) {
 void nx_simple(NGen g, Node s) {
     if (s.k == N_DECL) {
         gen_coerced(g, s.kids[0], ty_of(s));
-        int disp = new_slot(g, s.s);
+        int disp = new_slot(g, s.s, nx_ref(ty_of(s)));
         store(g, RBP, disp, RAX);
     } else if (s.k == N_ASSIGN) {
         nx_assign(g, s);
@@ -1895,8 +2177,9 @@ void nx_stmt(NGen g, Node s) {
         if (s.n == 1) {
             Type ot = ty_of(s.kids[0]);
             open_scope(g);
-            if (ot.k == TY_OPT && nx_scalar(ot.args[0])) { load(g, RAX, RAX, 0); }
-            int disp = new_slot(g, s.s2);
+            bool scalar = ot.k == TY_OPT && nx_scalar(ot.args[0]);
+            if (scalar) { load(g, RAX, RAX, 0); }
+            int disp = new_slot(g, s.s2, !scalar);
             store(g, RBP, disp, RAX);
             nx_block(g, s.kids[1]);
             close_scope(g);
@@ -1954,7 +2237,9 @@ void nx_stmt(NGen g, Node s) {
 string policy_label(string name) { return "policy " + name; }
 
 void nx_function(NGen g, Node f) {
-    if (f.k == N_POLICY) { bind(g, fn_label(g, policy_label(f.s))); } else { bind(g, fn_label(g, f.s)); }
+    string label = f.s;
+    if (f.k == N_POLICY) { label = policy_label(f.s); }
+    bind(g, fn_label(g, label));
     if (f.file == g.rt_file && is_intrinsic(f.s)) {
         emit_intrinsic(g, f.s);
         return;
@@ -1964,25 +2249,73 @@ void nx_function(NGen g, Node f) {
     g.vdisp = new List<int>();
     g.scope_marks = new List<int>();
     g.nslots = 0;
+    g.slot_refs = new List<int>();
     for (int i = 0; i < f.n; i += 1) {
         g.vnames.push(f.kids[i].s);
         g.vdisp.push(arg_disp(i, f.n));
+        if (nx_ref(ty_of(f.kids[i]))) { g.slot_refs.push(arg_disp(i, f.n)); }
     }
-    prologue(g);
-    mov_ri(g, R11, NX_DATA_BASE);
-    op_rm(g, 59, RSP, R11, ND_STACK_LIMIT);
-    jcc_l(g, CC_B, rt_label(g, "stack_overflow"));
-    // sub rsp, frame: the size is known only after the body, so patch it.
-    rex(g, 1, 0, 0, RSP);
-    nb(g, 129);
-    modrm(g, 3, 5, RSP);
-    int frame_at = g.code.len();
-    nb32(g, 0);
+    List<int> patches = frame_enter(g);
     if (f.k == N_FN && f.s2 != "") { nx_grant_checks(g, f); }
     nx_block(g, f.kids[f.n]);
     mov_ri(g, RAX, 0);
     epilogue(g);
-    patch32(g.code, frame_at, 8 * g.nslots);
+    frame_finish(g, patches, "frame:" + label);
+}
+
+// The prologue of a Capstan function: frame descriptor, stack check, slots zeroed (so a
+// reference slot never holds a stale word). Sizes are patched by frame_finish. Returns
+// where the patches go: descriptor, frame size, slot count.
+List<int> frame_enter(NGen g) {
+    List<int> at = new List<int>();
+    g.track = true;
+    g.tstack = new List<bool>();
+    push_r(g, RBP);
+    mov_rr(g, RBP, RSP);
+    nb(g, 104);
+    at.push(g.code.len());
+    nb32(g, 0);
+    mov_ri(g, R11, NX_DATA_BASE);
+    op_rm(g, 59, RSP, R11, ND_STACK_LIMIT);
+    jcc_l(g, CC_B, rt_label(g, "stack_overflow"));
+    rex(g, 1, 0, 0, RSP);                       // sub rsp, imm32
+    nb(g, 129);
+    modrm(g, 3, 5, RSP);
+    at.push(g.code.len());
+    nb32(g, 0);
+    // jmp to the slot-zeroing block after the body; a 5-byte no-op when there is none.
+    nb(g, 233);
+    at.push(g.code.len());
+    nb32(g, 0);
+    at.push(g.code.len());
+    return at;
+}
+
+// Zero the reference slots (parameters are set by the caller), so the collector never
+// reads a stale word in one; then return to the body.
+void frame_finish(NGen g, List<int> at, string key) {
+    patch32(g.code, at[0], desc_for(g, key, 0, g.slot_refs));
+    patch32(g.code, at[1], 8 * g.nslots);
+    int back = at[3];
+    List<int> locals = new List<int>();
+    for (int i = 0; i < g.slot_refs.len(); i += 1) {
+        if (g.slot_refs[i] < 0) { locals.push(g.slot_refs[i]); }
+    }
+    if (locals.len() == 0) {
+        // nop dword [rax + rax + 0] (5 bytes)
+        g.code[at[2] - 1] = 15;
+        g.code[at[2]] = 31;
+        g.code[at[2] + 1] = 68;
+        g.code[at[2] + 2] = 0;
+        g.code[at[2] + 3] = 0;
+    } else {
+        patch32(g.code, at[2], g.code.len() - back);
+        mov_ri(g, RAX, 0);
+        for (int j = 0; j < locals.len(); j += 1) { store(g, RBP, locals[j], RAX); }
+        nb(g, 233);
+        nb32(g, back - (g.code.len() + 4));
+    }
+    g.track = false;
 }
 
 // ---- program and executable ----------------------------------------------------------
@@ -1996,6 +2329,31 @@ void emit_mmap(NGen g) {
     mov_ri(g, R9, 0);
     mov_ri(g, RAX, 9);
     syscall_i(g);
+}
+
+// Constants, in declaration order (cap_init_globals), in a frame of their own so that
+// collection during their initialisers sees every temporary.
+void emit_init_globals(NGen g, List<Node> decls) {
+    bind(g, rt_label(g, "init_globals"));
+    g.vnames = new List<string>();
+    g.vdisp = new List<int>();
+    g.scope_marks = new List<int>();
+    g.nslots = 0;
+    g.slot_refs = new List<int>();
+    List<int> patches = frame_enter(g);
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node d = decls[i];
+        if (d.k == N_CONST) {
+            if (let addr = g.globals.get(d.s)) {
+                gen_coerced(g, d.kids[0], ty_of(d));
+                mov_ri(g, RCX, addr);
+                store(g, RCX, 0, RAX);
+                if (nx_ref(ty_of(d))) { g.roots.push(addr); }
+            }
+        }
+    }
+    epilogue(g);
+    frame_finish(g, patches, "frame:init globals");
 }
 
 void emit_start(NGen g, List<Node> decls) {
@@ -2062,7 +2420,13 @@ void emit_start(NGen g, List<Node> decls) {
     op_rr(g, 41, RAX, RCX);
     mov_ri(g, RDX, NX_DATA_BASE);
     store(g, RDX, ND_STACK_LIMIT, RAX);
-    // A small start-up heap, enough to read the environment and choose the limit.
+    // A small start-up heap, enough to read the environment and choose the limit. No
+    // collection yet: every allocation takes the slow path, which only bumps.
+    mov_ri(g, RDX, NX_DATA_BASE);
+    mov_ri(g, RCX, 1);
+    store(g, RDX, ND_INGC, RCX);
+    mov_ri(g, RCX, -1);
+    store(g, RDX, ND_STRESS, RCX);
     mov_ri(g, RSI, NX_BOOT_HEAP);
     emit_mmap(g);
     mov_ri(g, RCX, -4096);
@@ -2087,6 +2451,7 @@ void emit_start(NGen g, List<Node> decls) {
     mov_rr(g, RSI, RAX);
     bind(g, retry);
     push_r(g, RSI);
+    alu_ri(g, 0, RSI, NX_PANIC_RESERVE);       // room to report the limit once it is reached
     emit_mmap(g);
     pop_r(g, RSI);
     mov_ri(g, RCX, -4096);
@@ -2100,40 +2465,67 @@ void emit_start(NGen g, List<Node> decls) {
     bind(g, have_heap);
     mov_ri(g, RDX, NX_DATA_BASE);
     store(g, RDX, ND_HEAP, RAX);
-    op_rr(g, 1, RAX, RSI);
-    store(g, RDX, ND_HEAP_END, RAX);
+    store(g, RDX, ND_HEAP_BASE, RAX);
+    mov_rr(g, RCX, RAX);
+    op_rr(g, 1, RCX, RSI);
+    store(g, RDX, ND_HEAP_END, RCX);
+    // The first collection after 4 MiB of allocation.
+    mov_ri(g, R8, 4194304);
+    store(g, RDX, ND_TRIGGER, R8);
+    // The block-start bitmap (one bit per heap word) and the mark stack (one word per
+    // possible block), reserved beside the heap.
+    push_r(g, RSI);
+    shift_ri(g, 5, RSI, 6);
+    alu_ri(g, 0, RSI, 4096);
+    emit_mmap(g);
+    mov_ri(g, RCX, -4096);
+    op_rr(g, 57, RAX, RCX);
+    jcc_l(g, CC_AE, no_heap);
+    mov_ri(g, RDX, NX_DATA_BASE);
+    store(g, RDX, ND_BITMAP, RAX);
+    pop_r(g, RSI);
+    shift_ri(g, 5, RSI, 1);
+    alu_ri(g, 0, RSI, 4096);
+    emit_mmap(g);
+    mov_ri(g, RCX, -4096);
+    op_rr(g, 57, RAX, RCX);
+    jcc_l(g, CC_AE, no_heap);
+    mov_ri(g, RDX, NX_DATA_BASE);
+    store(g, RDX, ND_MARKSTACK, RAX);
+    mov_ri(g, RCX, 0);
+    store(g, RDX, ND_STRESS, RCX);
     mov_ri(g, RDI, NX_OUT_CAP);
+    mov_ri(g, RSI, atomic_desc(g));
     call_l(g, rt_label(g, "alloc"));
     mov_ri(g, RDX, NX_DATA_BASE);
     store(g, RDX, ND_OUTBUF, RAX);
     mov_ri(g, RDI, NX_IN_CAP);
+    mov_ri(g, RSI, atomic_desc(g));
     call_l(g, rt_label(g, "alloc"));
     mov_ri(g, RDX, NX_DATA_BASE);
     store(g, RDX, ND_INBUF, RAX);
+    g.roots.push(NX_DATA_BASE + ND_OUTBUF);
+    g.roots.push(NX_DATA_BASE + ND_INBUF);
+    // Collection is on from here; CAPSTAN_GC_STRESS was validated with the heap limit.
+    call_l(g, fn_label(g, "rt_gc_stress"));
+    mov_ri(g, RDX, NX_DATA_BASE);
+    store(g, RDX, ND_STRESS, RAX);
+    mov_ri(g, RCX, 0);
+    store(g, RDX, ND_INGC, RCX);
     int consts = new_label(g);
     jmp_l(g, consts);
     bind(g, no_heap);
     call_l(g, fn_label(g, "rt_oom"));
     bind(g, consts);
-    // Constants, in declaration order (cap_init_globals).
-    for (int i = 0; i < decls.len(); i += 1) {
-        Node d = decls[i];
-        if (d.k == N_CONST) {
-            if (let addr = g.globals.get(d.s)) {
-                g.vnames = new List<string>();
-                g.vdisp = new List<int>();
-                gen_coerced(g, d.kids[0], ty_of(d));
-                mov_ri(g, RCX, addr);
-                store(g, RCX, 0, RAX);
-            }
-        }
-    }
+    // rbp = 0 ends the frame chain the collector walks.
+    mov_ri(g, RBP, 0);
+    call_l(g, rt_label(g, "init_globals"));
     call_l(g, fn_label(g, "main"));
     bool int_main = false;
     if (let m = g.c.fns.get("main")) { int_main = ty_of(m).k == TY_INT; }
     if (!int_main) { mov_ri(g, RAX, 0); }
     push_r(g, RAX);
-    call_l(g, fn_label(g, "rt_sys_exit"));
+    call_l(g, fn_label(g, "rt_exit"));
 }
 
 void elf_u16(List<int> o, int v) {
@@ -2197,14 +2589,66 @@ string elf_image(NGen g, int entry) {
     return join(parts, "");
 }
 
+// The collector's tables: the root words, and every safepoint, sorted by return address
+// (code is emitted in order, so they already are).
+void emit_gc_tables(NGen g) {
+    d_align8(g);
+    int roots = d_here(g);
+    d64(g, g.roots.len());
+    for (int i = 0; i < g.roots.len(); i += 1) { d64(g, g.roots[i]); }
+    List<int> records = new List<int>();
+    for (int j = 0; j < g.sp_at.len(); j += 1) {
+        List<int> refs = g.sp_refs[j];
+        records.push(desc_for(g, "safepoint:" + int_to_str(j), 0, refs));
+    }
+    d_align8(g);
+    int table = d_here(g);
+    for (int k = 0; k < g.sp_at.len(); k += 1) {
+        d64(g, NX_TEXT_BASE + NX_HDR + g.sp_at[k]);
+        d64(g, records[k]);
+    }
+    d_set64(g, NX_DATA_BASE + ND_ROOTS, roots);
+    d_set64(g, NX_DATA_BASE + ND_SAFEPOINTS, table);
+    d_set64(g, NX_DATA_BASE + ND_NSAFEPOINTS, g.sp_at.len());
+    d_set64(g, NX_DATA_BASE + ND_FREE_DESC, free_desc(g));
+}
+
+// A symbol map for debuggers: one "address name" line per function and runtime routine.
+string native_symbol_map(NGen g) {
+    List<string> lines = new List<string>();
+    List<string> fns = g.fn_lab.keys();
+    for (int i = 0; i < fns.len(); i += 1) {
+        if (let l = g.fn_lab.get(fns[i])) { lines.push(nx_hex(NX_TEXT_BASE + NX_HDR + g.lab_pos[l]) + " " + fns[i]); }
+    }
+    List<string> rts = g.rt_lab.keys();
+    for (int j = 0; j < rts.len(); j += 1) {
+        if (let l2 = g.rt_lab.get(rts[j])) { lines.push(nx_hex(NX_TEXT_BASE + NX_HDR + g.lab_pos[l2]) + " rt:" + rts[j]); }
+    }
+    lines.sort();
+    return join(lines, "\n") + "\n";
+}
+
+string nx_hex(int v) {
+    string digits = "0123456789abcdef";
+    List<string> out = new List<string>();
+    for (int i = 15; i >= 0; i -= 1) {
+        int d = nx_byte(v, i / 2);
+        if (i % 2 == 1) { d = d / 16; } else { d = d % 16; }
+        out.push(digits.slice(d, d + 1));
+    }
+    return join(out, "");
+}
+
 // The executable for a checked program, or none if it uses something this backend
 // does not support yet (each such use has been reported as an error).
-string? native_generate(Checker c, List<Node> decls, int rt_file) {
+string? native_generate(Checker c, List<Node> decls, int rt_file, string map_path) {
     NGen g = new NGen{c: c, rt_file: rt_file, code: new List<int>(), data: new List<int>(),
         lab_pos: new List<int>(), fix_at: new List<int>(), fix_lab: new List<int>(),
         fn_lab: new Map<int>(), rt_lab: new Map<int>(), lits: new Map<int>(), globals: new Map<int>(),
         vnames: new List<string>(), vdisp: new List<int>(), scope_marks: new List<int>(), nslots: 0,
-        brk: new List<int>(), cont: new List<int>(), ret: mk_type(TY_VOID), failed: false, nfiles: 0};
+        brk: new List<int>(), cont: new List<int>(), ret: mk_type(TY_VOID), failed: false, nfiles: 0,
+        track: false, tstack: new List<bool>(), sp_at: new List<int>(), sp_refs: new List<List<int>>(),
+        slot_refs: new List<int>(), descs: new Map<int>(), roots: new List<int>(), const_ints: new Map<int>()};
     // Fixed words, then the 256 one-byte strings.
     for (int i = 0; i < ND_CHARS; i += 1) { db(g, 0); }
     for (int ch = 0; ch < 256; ch += 1) {
@@ -2229,10 +2673,15 @@ string? native_generate(Checker c, List<Node> decls, int rt_file) {
             d_align8(g);
             g.globals.set(d.s, d_here(g));
             d64(g, 0);
+            // A literal integer or boolean constant is a compile-time value: usable even
+            // before constants are initialised (the runtime's start-up code needs them).
+            Node init = d.kids[0];
+            if (nx_scalar(ty_of(d)) && (init.k == N_INT || init.k == N_BOOL)) { g.const_ints.set(d.s, init.n); }
         }
 
     }
     emit_start(g, decls);
+    emit_init_globals(g, decls);
     for (int i3 = 0; i3 < decls.len(); i3 += 1) {
         if (decls[i3].k == N_FN || decls[i3].k == N_POLICY) { nx_function(g, decls[i3]); }
     }
@@ -2247,6 +2696,7 @@ string? native_generate(Checker c, List<Node> decls, int rt_file) {
     emit_join(g);
     emit_lists(g);
     emit_output(g);
+    emit_gc_tables(g);
     for (int q = 0; q < g.fix_at.len(); q += 1) {
         int target = g.lab_pos[g.fix_lab[q]];
         if (target < 0) {
@@ -2256,6 +2706,10 @@ string? native_generate(Checker c, List<Node> decls, int rt_file) {
         patch32(g.code, g.fix_at[q], target - (g.fix_at[q] + 4));
     }
     if (g.failed) { return none; }
+    if (map_path != "" && !write_file(map_path, native_symbol_map(g))) {
+        report(c.ctx, 0, 0, true, "", "cannot write the symbol map " + map_path);
+        return none;
+    }
     int entry = 0;
     if (let s = g.rt_lab.get("_start")) { entry = g.lab_pos[s]; }
     return elf_image(g, entry);
@@ -2279,17 +2733,23 @@ int enum_words(NGen g, string name) {
 void nx_enum_value(NGen g, Node e) {
     if (let en = g.c.enums.get(e.s2)) {
         Node vn = en.kids[e.n];
+        // Each variant has its own descriptor: the tag word, then its payload's references.
+        List<int> offs = new List<int>();
+        for (int f = 0; f < vn.kids.len(); f += 1) {
+            if (nx_ref(ty_of(vn.kids[f]))) { offs.push(1 + f); }
+        }
         mov_ri(g, RDI, 8 * enum_words(g, e.s2));
-        call_l(g, rt_label(g, "alloc"));
+        mov_ri(g, RSI, desc_for(g, "enum:" + e.s2 + ":" + int_to_str(e.n), NK_FIXED, offs));
+        tcall_rt(g, "alloc", 0);
         mov_ri(g, RCX, e.n);
         store(g, RAX, 0, RCX);
-        push_r(g, RAX);
+        tpush(g, true);
         for (int a = 0; a < e.kids.len(); a += 1) {
             gen_coerced(g, e.kids[a], ty_of(vn.kids[a]));
             load(g, RDX, RSP, 0);
             store(g, RDX, 8 * (1 + a), RAX);
         }
-        pop_r(g, RAX);
+        tpop(g, RAX);
     } else {
         unsupported(g, e, "this enum value");
     }
@@ -2303,7 +2763,7 @@ void nx_match(NGen g, Node s) {
         int end_l = new_label(g);
         open_scope(g);
         nx_expr(g, s.kids[0]);
-        int subject = new_slot(g, " match");
+        int subject = new_slot(g, " match", true);
         store(g, RBP, subject, RAX);
         for (int i = 1; i < s.kids.len(); i += 1) {
             Node cs = s.kids[i];
@@ -2322,7 +2782,7 @@ void nx_match(NGen g, Node s) {
                 for (int b = 0; b < cs.kids.len() - 1; b += 1) {
                     load(g, RAX, RBP, subject);
                     load(g, RAX, RAX, 8 * (1 + b));
-                    int bslot = new_slot(g, cs.kids[b].s);
+                    int bslot = new_slot(g, cs.kids[b].s, nx_ref(ty_of(en.kids[tag].kids[b])));
                     store(g, RBP, bslot, RAX);
                 }
             }
@@ -2359,15 +2819,20 @@ void nx_authorize(NGen g, Node e) {
         int done_l = new_label(g);
         for (int i = 0; i < n; i += 1) {
             gen_coerced(g, e.kids[i], ty_of(pol.kids[i]));
-            push_r(g, RAX);
+            tpush(g, nx_ref(ty_of(pol.kids[i])));
         }
         // The pushed arguments are also the policy call's arguments.
         call_l(g, fn_label(g, policy_label(e.s)));
+        safepoint(g);
         op_rr(g, 133, RAX, RAX);
         jcc_l(g, CC_E, fail_l);
+        // [policy][bound count][8 bound objects][argument record]
+        List<int> grant_refs = new List<int>();
+        for (int b = 2; b <= 10; b += 1) { grant_refs.push(b); }
         mov_ri(g, RDI, 88);
-        call_l(g, rt_label(g, "alloc"));
-        push_r(g, RAX);
+        mov_ri(g, RSI, desc_for(g, "grant", NK_FIXED, grant_refs));
+        tcall_rt(g, "alloc", 0);
+        tpush(g, true);
         mov_ri(g, RCX, policy_id(g, e.s));
         store(g, RAX, 0, RCX);
         int bound = 0;
@@ -2384,20 +2849,25 @@ void nx_authorize(NGen g, Node e) {
         store(g, RDX, 8, RCX);
         int words = n;
         if (words == 0) { words = 1; }
+        List<int> arg_refs = new List<int>();
+        for (int r = 0; r < n; r += 1) {
+            if (nx_ref(ty_of(pol.kids[r]))) { arg_refs.push(r); }
+        }
         mov_ri(g, RDI, 8 * words);
-        call_l(g, rt_label(g, "alloc"));
+        mov_ri(g, RSI, desc_for(g, "policy args:" + e.s, NK_FIXED, arg_refs));
+        tcall_rt(g, "alloc", 0);
         for (int k = 0; k < n; k += 1) {
             load(g, RCX, RSP, 8 + 8 * (n - 1 - k));
             store(g, RAX, 8 * k, RCX);
         }
         load(g, RDX, RSP, 0);
         store(g, RDX, 80, RAX);
-        pop_r(g, RAX);
+        tpop(g, RAX);
         jmp_l(g, done_l);
         bind(g, fail_l);
         mov_ri(g, RAX, 0);
         bind(g, done_l);
-        if (n > 0) { alu_ri(g, 0, RSP, 8 * n); }
+        tdrop(g, n);
     } else {
         unsupported(g, e, "this authorize");
     }
@@ -2407,9 +2877,9 @@ void nx_authorize(NGen g, Node e) {
 void emit_equal(NGen g, Type t) {
     int k = t.k;
     if (is_texty(t)) {
-        push_r(g, RAX);
-        push_r(g, RCX);
-        call_rt(g, "streq", 2);
+        tpush(g, true);
+        tpush_r(g, RCX, true);
+        tcall_rt(g, "streq", 2);
         return;
     }
     if (k == TY_OPT) {
@@ -2442,8 +2912,8 @@ void emit_equal(NGen g, Type t) {
         if (let en = g.c.enums.get(t.name)) {
             int fin = new_label(g);
             int differ = new_label(g);
-            push_r(g, RAX);
-            push_r(g, RCX);
+            tpush(g, true);
+            tpush_r(g, RCX, true);
             load(g, RAX, RSP, 8);
             load(g, RAX, RAX, 0);
             load(g, RCX, RSP, 0);
@@ -2475,7 +2945,7 @@ void emit_equal(NGen g, Type t) {
             bind(g, differ);
             mov_ri(g, RAX, 0);
             bind(g, fin);
-            alu_ri(g, 0, RSP, 16);
+            tdrop(g, 2);
             return;
         }
     }
@@ -2539,10 +3009,9 @@ void nx_grant_checks(NGen g, Node f) {
             load(g, RAX, RBP, grant);
             load(g, RAX, RAX, 80);
             load(g, RAX, RAX, 8 * a);
-            push_r(g, RAX);
+            tpush(g, nx_ref(ty_of(pol.kids[a])));
         }
-        call_l(g, fn_label(g, policy_label(f.s2)));
-        if (pol.n > 0) { alu_ri(g, 0, RSP, 8 * pol.n); }
+        tcall(g, fn_label(g, policy_label(f.s2)), pol.n);
         op_rr(g, 133, RAX, RAX);
         check_cc(g, CC_E, "the policy no longer allows this: what it checked has changed since the grant was issued", "CWE-367", loc, 0);
     }

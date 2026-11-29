@@ -1,6 +1,6 @@
 # Native Capstan Garbage Collector
 
-**Status:** implementation programme and normative design target; not an implementation or proof.  
+**Status:** implementation programme and normative design target; not a proof. A first implementation for the native x86-64 backend exists: `lib/native/rt.cap` (the collector, in Capstan) with compiler-emitted object, frame and safepoint maps in `compiler/native.cap`; see `docs/NATIVE-BACKEND.md`. It realises §3's precise, compiler-owned root model with per-call stack maps and frame descriptors on the frame-pointer chain rather than a separate shadow stack; the migration gates of §12 are not yet assessed.  
 **Owner:** Capstan native-runtime workstream  
 **Scope:** replace the C collector and its C-owned metadata/algorithms with a Capstan implementation suitable for the C-free native backend.
 

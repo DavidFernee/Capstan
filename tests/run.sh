@@ -1104,6 +1104,20 @@ PYEOF
      out="$(cd "$ROOT" && $PY tests/fmt/perturb.py "$tmp/fmt.n" 2 "${FUZZ_SEED:-$RANDOM}" $STYLED_NATIVE 2>&1)"; then
     ok "native formatter: $out"
   else bad "native formatter" "${out:-build failed}"; fi
+  # Milestone N5: the precise collector. Collecting at every allocation, every program
+  # must still behave exactly as its C build: a missing root would free a live object.
+  sfail=0; sn=0
+  for f in "$ROOT"/tests/accept/*.cap "$ROOT"/tests/runtime/*.cap "$ROOT"/tests/gc/integrity.cap "$ROOT"/examples/*.cap \
+           "$ROOT"/tests/native/features.cap; do
+    grep -qE '^// env: .*CAPSTAN_(GC_STRESS|MAX_HEAP)' "$f" && continue
+    native_pair gcs "$f" 2>/dev/null || continue
+    sn=$((sn+1))
+    native_same gcs CAPSTAN_GC_STRESS=1 -- || { bad "N5 ${f#$ROOT/}" "differs when collecting at every allocation"; sfail=1; }
+  done
+  (( sfail )) || ok "N5: $sn programs collect at every allocation (CAPSTAN_GC_STRESS=1) and behave exactly as their C builds"
+  if native_pair churn "$ROOT/tests/gc/churn.cap" && (cd "$tmp" && CAPSTAN_MAX_HEAP=16M ./churn.n >churn.out 2>&1) && grep -q '^checksum ' "$tmp/churn.out"; then
+    ok "N5: about 1 GB of garbage collected within a 16 MiB heap (tests/gc/churn.cap)"
+  else bad "N5 churn" "garbage not reclaimed within 16 MiB: $(head -2 "$tmp/churn.out" 2>/dev/null)"; fi
   # Milestones N2-N4: the whole compiler, compiled natively.
   if "$C" native -o "$tmp/capn1" --rt "$NRT" $SRC >"$tmp/capn.err" 2>&1 && chmod +x "$tmp/capn1"; then
     # N2: the same diagnostics, status and generated C as the C-built compiler on every source.
@@ -1125,6 +1139,15 @@ PYEOF
     if "$tmp/capn1" build -o "$tmp/capn-stage.c" $SRC >/dev/null 2>&1 && "$C" build -o "$tmp/capc-stage.c" $SRC >/dev/null 2>&1 && cmp -s "$tmp/capn-stage.c" "$tmp/capc-stage.c"; then
       ok "N3: the native compiler compiles itself to C identical to the C-built compiler's"
     else bad "N3" "native compiler's C output for its own source differs"; fi
+    # N5: the same, within a 64 MiB heap, and (with --full) collecting every 500 allocations.
+    if CAPSTAN_MAX_HEAP=64M "$tmp/capn1" build -o "$tmp/capn-small.c" $SRC >/dev/null 2>&1 && cmp -s "$tmp/capn-small.c" "$tmp/capc-stage.c"; then
+      ok "N5: the native compiler compiles itself within a 64 MiB heap, output identical"
+    else bad "N5 compiler heap" "the native compiler does not compile itself within 64 MiB"; fi
+    if (( FULL )); then
+      if CAPSTAN_GC_STRESS=500 "$tmp/capn1" build -o "$tmp/capn-stress.c" $SRC >/dev/null 2>&1 && cmp -s "$tmp/capn-stress.c" "$tmp/capc-stage.c"; then
+        ok "N5: the native compiler compiles itself collecting every 500 allocations, output identical"
+      else bad "N5 compiler stress" "output differs under CAPSTAN_GC_STRESS=500"; fi
+    fi
     # N4: the native compiler compiles itself natively, and that reproduces itself exactly.
     if "$tmp/capn1" native -o "$tmp/capn2" --rt "$NRT" $SRC >/dev/null 2>&1 && chmod +x "$tmp/capn2" &&
        "$tmp/capn2" native -o "$tmp/capn3" --rt "$NRT" $SRC >/dev/null 2>&1 && cmp -s "$tmp/capn1" "$tmp/capn2" && cmp -s "$tmp/capn2" "$tmp/capn3"; then
