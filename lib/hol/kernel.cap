@@ -50,6 +50,10 @@ opaque struct HolType {
     HolTerm? tydef;
     // A defined type's identity (see Ident); none otherwise.
     Ident? ident;
+    // With K_LOG on, a defined type's ABS (REP a) = a theorem, whose proof record names the
+    // type and its constants and holds the witness; none otherwise. For replay only: no
+    // rule or comparison reads it.
+    Thm? tywit;
 }
 
 opaque struct HolTerm {
@@ -135,6 +139,8 @@ opaque struct Proof {
     List<string> names;
     List<HolType> tys;
     string label;
+    // Scratch for the serialiser (which theorems it has already written); no rule reads it.
+    int mark;
 }
 
 // The two theorems a type definition produces.
@@ -152,11 +158,11 @@ struct OpenedAbs {
 // ---- types -------------------------------------------------------------------------
 
 HolType hol_ty_var(string name) {
-    return new HolType{kind: TY_VAR, name: name, args: new List<HolType>(), tydef: none, ident: none};
+    return new HolType{kind: TY_VAR, name: name, args: new List<HolType>(), tydef: none, ident: none, tywit: none};
 }
 
 HolType hol_ty_app0(string name) {
-    return new HolType{kind: TY_APP, name: name, args: new List<HolType>(), tydef: none, ident: none};
+    return new HolType{kind: TY_APP, name: name, args: new List<HolType>(), tydef: none, ident: none, tywit: none};
 }
 
 HolType hol_ty_bool() { return hol_ty_app0("bool"); }
@@ -167,7 +173,7 @@ HolType hol_ty_fun(HolType a, HolType b) {
     List<HolType> args = new List<HolType>();
     args.push(a);
     args.push(b);
-    return new HolType{kind: TY_APP, name: "fun", args: args, tydef: none, ident: none};
+    return new HolType{kind: TY_APP, name: "fun", args: args, tydef: none, ident: none, tywit: none};
 }
 
 bool hol_ty_is_var(HolType t) { return t.kind == TY_VAR; }
@@ -209,7 +215,7 @@ HolType hol_ty_subst(List<string> names, List<HolType> tys, HolType t) {
     if (t.args.len() == 0) { return t; }
     List<HolType> args = new List<HolType>();
     for (int j = 0; j < t.args.len(); j += 1) { args.push(hol_ty_subst(names, tys, t.args[j])); }
-    return new HolType{kind: TY_APP, name: t.name, args: args, tydef: t.tydef, ident: t.ident};
+    return new HolType{kind: TY_APP, name: t.name, args: args, tydef: t.tydef, ident: t.ident, tywit: t.tywit};
 }
 
 // Match a pattern type against a target, extending (names, tys); false if impossible.
@@ -656,7 +662,7 @@ Thm k_mk_thm_w(List<HolTerm> hyps, HolTerm concl, Proof? why) { return new Thm{h
 
 // Proof records, built only when logging is on.
 Proof k_proof(int rule, Thm? p1, Thm? p2, string label) {
-    return new Proof{rule: rule, p1: p1, p2: p2, terms: new List<HolTerm>(), names: new List<string>(), tys: new List<HolType>(), label: label};
+    return new Proof{rule: rule, p1: p1, p2: p2, terms: new List<HolTerm>(), names: new List<string>(), tys: new List<HolType>(), label: label, mark: 0};
 }
 
 Proof? k_w_t(int rule, HolTerm t) {
@@ -892,7 +898,7 @@ TypeDefinition? hol_new_type_definition(string tyname, string absname, string re
             }
             List<HolType> params = new List<HolType>();
             for (int k = 0; k < vars.len(); k += 1) { params.push(hol_ty_var(vars[k])); }
-            HolType newty = new HolType{kind: TY_APP, name: tyname, args: params, tydef: p, ident: k_new_ident(2, tyname, 0, none, p, none)};
+            HolType newty = new HolType{kind: TY_APP, name: tyname, args: params, tydef: p, ident: k_new_ident(2, tyname, 0, none, p, none), tywit: none};
             HolType abs_ty = hol_ty_fun(rty, newty);
             HolType rep_ty = hol_ty_fun(newty, rty);
             HolTerm abs_c = k_mk_const_node(absname, abs_ty, abs_ty, none, newty, C_ABS, k_new_ident(1, absname, C_ABS, abs_ty, none, newty));
@@ -907,7 +913,10 @@ TypeDefinition? hol_new_type_definition(string tyname, string absname, string re
                                 if (let inner_eq = hol_mk_eq(rep_abs_r, r)) {
                                     if (let p_r = hol_mk_comb(p, r)) {
                                         if (let e2 = hol_mk_eq(p_r, inner_eq)) {
-                                            return new TypeDefinition{abs_rep: k_mk_thm_w(new List<HolTerm>(), e1, k_w_tydef(R_TYDEF_AR, tyname, absname, repname, th)), rep_abs: k_mk_thm_w(new List<HolTerm>(), e2, k_w_tydef(R_TYDEF_RA, tyname, absname, repname, th))};
+                                            Thm ar = k_mk_thm_w(new List<HolTerm>(), e1, k_w_tydef(R_TYDEF_AR, tyname, absname, repname, th));
+                                            Thm ra = k_mk_thm_w(new List<HolTerm>(), e2, k_w_tydef(R_TYDEF_RA, tyname, absname, repname, th));
+                                            if (K_LOG) { newty.tywit = ar; }
+                                            return new TypeDefinition{abs_rep: ar, rep_abs: ra};
                                         }
                                     }
                                 }
@@ -1130,7 +1139,50 @@ string hol_proof_label(Thm th) {
     return "";
 }
 
+// The serialiser's mark on a theorem's proof record (0 if unmarked or unrecorded), and
+// setting it. Marks are scratch for walking a proof once; no rule reads them.
+int hol_proof_mark(Thm th) {
+    if (let w = th.why) { return w.mark; }
+    return 0;
+}
+
+void hol_proof_set_mark(Thm th, int m) {
+    if (let w = th.why) { w.mark = m; }
+}
+
 bool hol_logging() { return K_LOG; }
+
+// Read-only views of definitions, for the serialiser. Terms and types are opaque, so
+// what these return cannot be changed.
+
+// A constant's kind: 0 for a primitive constant (= and @), 1 for a defined constant,
+// 2 for a type's abstraction, 3 for its representation; -1 if t is not a constant.
+int hol_const_kind(HolTerm t) {
+    if (t.kind != TM_CONST) { return -1; }
+    if (t.ckind == C_DEF) { return 1; }
+    if (t.ckind == C_ABS) { return 2; }
+    if (t.ckind == C_REP) { return 3; }
+    return 0;
+}
+
+// A defined constant's definition, at its generic type.
+HolTerm? hol_const_definition(HolTerm t) {
+    if (t.kind == TM_CONST && t.ckind == C_DEF) { return t.cdef; }
+    return none;
+}
+
+// The defined type that an abstraction or representation constant belongs to.
+HolType? hol_const_type_of_def(HolTerm t) {
+    if (t.kind == TM_CONST && (t.ckind == C_ABS || t.ckind == C_REP)) { return t.ctype; }
+    return none;
+}
+
+// A defined type's defining predicate.
+HolTerm? hol_ty_definition(HolType t) { return t.tydef; }
+
+// With K_LOG on, a defined type's ABS (REP a) = a theorem (its record holds the names and
+// the witness); none otherwise.
+Thm? hol_ty_definition_thm(HolType t) { return t.tywit; }
 
 // ---- display (not trusted: used only for messages and tests) -----------------------------
 
