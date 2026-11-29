@@ -1,8 +1,5 @@
-// The native backend refuses what it cannot compile yet, with a diagnostic, and
-// writes no executable: it never guesses. (Secrets need zeroed native memory: N6.)
+// The native runtime's own functions are not for programs: rt_peek reads raw memory,
+// so the native backend refuses this (CWE-284) and writes no executable.
 int main() {
-    if (let key = secret_env("CAPSTAN_EXAMPLE_KEY", 64)) {
-        if (secret_eq(key, key)) { return 0; }
-    }
-    return 1;
+    return rt_peek(4096);
 }

@@ -1043,6 +1043,7 @@ if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
     native_same conf $envs -- || { bad "native ${f#$ROOT/}" "differs from the C build"; nfail=1; }
   done
   (( nfail )) || ok "$nnat of $nall conformance programs and examples compile natively and behave identically ($nrefused refused with a diagnostic)"
+  (( nrefused == 0 )) || bad "N6" "$nrefused conformance programs are still refused natively"
   if native_pair feat "$ROOT/tests/native/features.cap" && native_same feat --; then ok "language features identical"; else bad "native features" "differs"; fi
   if native_pair maps "$ROOT/tests/native/maps.cap" && native_same maps --; then ok "maps, list insert/remove/sort/clear and write_file identical"; else bad "native maps" "differs"; fi
   cfail=0
@@ -1050,9 +1051,21 @@ if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
     for i in $(seq 0 18); do native_same chk -- "$i" || { bad "native check $i" "message, CWE or status differs"; cfail=1; }; done
   else bad "native checks" "build failed"; cfail=1; fi
   (( cfail )) || ok "all 18 run-time checks stop with the C backend's message, CWE and status"
-  if "$C" native -o "$tmp/unsup" --rt "$NRT" "$ROOT/tests/native/unsupported.cap" >"$tmp/unsup.err" 2>&1 || [[ -e "$tmp/unsup" ]] || ! grep -q "does not support" "$tmp/unsup.err"; then
-    bad "native refusal" "an unsupported construct was not refused cleanly"
-  else ok "unsupported constructs are refused with a diagnostic and no executable"; fi
+  if "$C" native -o "$tmp/unsup" --rt "$NRT" "$ROOT/tests/native/unsupported.cap" >"$tmp/unsup.err" 2>&1 || [[ -e "$tmp/unsup" ]] || ! grep -q "internal to the native runtime" "$tmp/unsup.err"; then
+    bad "native refusal" "a program calling the runtime's raw memory access was not refused"
+  else ok "programs cannot call the native runtime's internal functions (CWE-284): refused, no executable"; fi
+  # Secrets and the crypto builtins: hashes identical, records made by either build verify
+  # in the other, and both agree on malformed records.
+  if native_pair cry "$ROOT/tests/native/crypto.cap"; then
+    (head -c 2000 /dev/urandom; cat "$ROOT/compiler/lexer.cap") >"$tmp/cry.in"
+    cfail=0
+    native_same cry -- hash "$tmp/cry.in" || { bad "native hash" "differs from the C build"; cfail=1; }
+    native_same cry -- records || { bad "native password records" "parsing differs from the C build"; cfail=1; }
+    nrec="$("$tmp/cry.n" make "correct horse")"; crec="$("$tmp/cry.c" make "correct horse")"
+    [[ "$("$tmp/cry.c" verify "correct horse" "$nrec")" == "true false" && "$("$tmp/cry.c" verify "Correct horse" "$nrec")" == "false false" ]] || { bad "native hash_password" "C build does not verify the native record"; cfail=1; }
+    [[ "$("$tmp/cry.n" verify "correct horse" "$crec")" == "true false" ]] || { bad "native verify_password" "native build does not verify the C record"; cfail=1; }
+    (( cfail )) || ok "crypto: hashes identical; password records made by each build verify in the other; malformed records agree"
+  else bad "native crypto" "build failed"; fi
   # Milestone N1: the compiler's own lexer, compiled natively, on every source file.
   if native_pair lex "$ROOT/tests/native/lexdump.cap" "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap"; then
     lfail=0; lfiles=0

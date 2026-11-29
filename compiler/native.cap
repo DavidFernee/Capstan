@@ -1440,6 +1440,52 @@ void emit_intrinsic(NGen g, string name) {
         load(g, R8, RBP, arg_disp(0, 1));
         mov_ri(g, RCX, 1);
         store(g, R8, 24, RCX);
+    } else if (name == "rt_env_slice") {
+        // n bytes from byte `from` of environment entry i (bounds checked by the caller).
+        mov_ri(g, RDX, NX_DATA_BASE);
+        load(g, RAX, RBP, arg_disp(0, 3));
+        load(g, RSI, RDX, ND_ENVP);
+        shift_ri(g, 4, RAX, 3);
+        op_rr(g, 1, RSI, RAX);
+        load(g, RSI, RSI, 0);
+        load(g, RAX, RBP, arg_disp(1, 3));
+        op_rr(g, 1, RSI, RAX);
+        push_r(g, RSI);
+        load(g, RDI, RBP, arg_disp(2, 3));
+        call_l(g, rt_label(g, "stralloc"));
+        pop_r(g, RSI);
+        mov_rr(g, RDI, RAX);
+        alu_ri(g, 0, RDI, 8);
+        load(g, RCX, RAX, 0);
+        rep_movsb(g);
+    } else if (name == "rt_random16") {
+        int again = new_label(g);
+        int got = new_label(g);
+        mov_ri(g, RDI, 16);
+        call_l(g, rt_label(g, "stralloc"));
+        push_r(g, RAX);
+        bind(g, again);
+        load(g, RDI, RSP, 0);
+        alu_ri(g, 0, RDI, 8);
+        mov_ri(g, RSI, 16);
+        mov_ri(g, RDX, 0);
+        mov_ri(g, RAX, 318);
+        syscall_i(g);
+        alu_ri(g, 7, RAX, -4);
+        jcc_l(g, CC_E, again);
+        alu_ri(g, 7, RAX, 16);
+        jcc_l(g, CC_E, got);
+        string msg = "capstan: no secure randomness available\n";
+        mov_ri(g, RSI, d_string(g, msg) + 8);
+        mov_ri(g, RDX, msg.len());
+        mov_ri(g, RDI, 2);
+        call_l(g, rt_label(g, "write_all"));
+        call_l(g, rt_label(g, "flush"));
+        mov_ri(g, RDI, 103);
+        mov_ri(g, RAX, 231);
+        syscall_i(g);
+        bind(g, got);
+        pop_r(g, RAX);
     } else if (name == "rt_flush") {
         call_l(g, rt_label(g, "flush"));
     } else if (name == "rt_as_words") {
@@ -1476,7 +1522,7 @@ bool is_intrinsic(string name) {
         || name == "rt_close" || name == "rt_file_name" || name == "rt_map_key" || name == "rt_open_wr"
         || name == "rt_write_fd" || name == "rt_close_ok" || name == "rt_list_drop_last" || name == "rt_as_words"
         || name == "rt_stdin_byte" || name == "rt_stdin_take" || name == "rt_flush" || name == "rt_zero"
-        || name == "rt_data_base" || name == "rt_list_set_refs";
+        || name == "rt_data_base" || name == "rt_list_set_refs" || name == "rt_env_slice" || name == "rt_random16";
 }
 
 // ---- code generation ----------------------------------------------------------
@@ -1808,6 +1854,14 @@ string prelude_builtin(string f) {
     if (f == "read_line") { return "rt_read_line"; }
     if (f == "read_bytes") { return "rt_read_bytes"; }
     if (f == "flush") { return "rt_flush"; }
+    if (f == "hash") { return "rt_hash"; }
+    if (f == "hash_verify") { return "rt_hash_verify"; }
+    if (f == "hash_password") { return "rt_hash_password"; }
+    if (f == "verify_password") { return "rt_verify_password"; }
+    if (f == "needs_rehash") { return "rt_needs_rehash"; }
+    if (f == "secret_env") { return "rt_secret_env"; }
+    if (f == "secret_eq") { return "rt_ct_eq"; }
+    if (f == "assert") { return "rt_assert"; }
     if (f == "write_file" || f == "write_html_file" || f == "write_log_file" || f == "write_csv_file") { return "rt_write_file"; }
     return "";
 }
@@ -1920,7 +1974,7 @@ void nx_call(NGen g, Node e) {
             tpush(g, nx_ref(ty_of(e.kids[i])));
         }
         int n2 = e.kids.len();
-        if (f == "read_file" || f == "args" || f == "taint_char" || f == "read_line" || f == "read_bytes") {
+        if (f == "read_file" || f == "args" || f == "taint_char" || f == "read_line" || f == "read_bytes" || f == "secret_env" || f == "assert") {
             push_loc(g, e);
             n2 += 1;
         }
