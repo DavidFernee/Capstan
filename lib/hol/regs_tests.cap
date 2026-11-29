@@ -1,0 +1,28 @@
+import "regs.cap";
+
+string show(Thm? th) {
+    if (let t = th) { return hol_thm_string(t); }
+    return "none";
+}
+
+int hyps(Thm? th) {
+    if (let t = th) { return hol_hyp_count(t); }
+    return -1;
+}
+
+test "the register machine" {
+    RegTheory rt = reg_theory();
+    assert(show(rt.upd_same) == " |- (! (\\rf. (! (\\r0. (! (\\v. (((((UPD rf) r0) v) r0) = v)))))))");
+    assert(show(rt.step_movi) == " |- (! (\\ez. (! (\\dd. (! (\\xw. (! (\\fz. ((((STEPR ez) ((RMOVI dd) xw)) fz) = (((UPD fz) dd) xw))))))))))");
+    assert(show(rt.step_movv) == " |- (! (\\ez. (! (\\dd. (! (\\xw. (! (\\fz. ((((STEPR ez) ((RMOVV dd) xw)) fz) = (((UPD fz) dd) (ez xw)))))))))))");
+    assert(show(rt.step_add) == " |- (! (\\ez. (! (\\dd. (! (\\rr. (! (\\fz. ((((STEPR ez) ((RADD dd) rr)) fz) = (((UPD fz) dd) ((word_add (fz dd)) (fz rr))))))))))))");
+    assert(hyps(rt.step_mul) == 0);
+    assert(show(rt.execr_append) == " |- (! (\\l. (! (\\rk. (! (\\ev. (! (\\rf. ((((EXECR ((APPEND l) rk)) ev) rf) = (((EXECR rk) ev) (((EXECR l) ev) rf)))))))))))");
+    assert(hyps(rt.lt_ne) == 0);
+}
+
+test "the register compiler is correct" {
+    RegTheory rt = reg_theory();
+    assert(show(rt.correct) == " |- (! (\\tr. (! (\\d. (! (\\rf. (! (\\en. ((/\\ (((((EXECR ((compr tr) d)) en) rf) d) = ((EVALV tr) en))) (! (\\q. ((==> ((< q) d)) (((((EXECR ((compr tr) d)) en) rf) q) = (rf q))))))))))))))");
+    assert(hyps(rt.correct) == 0);
+}
