@@ -1,0 +1,557 @@
+// A parser for HOL terms and types, with type inference, for the Capstan HOL kernel.
+//
+// Untrusted: it builds terms only through the kernel's checked constructors, so a bug
+// here gives a wrong term or none, never a false theorem. Its purpose is to let theorems
+// be stated as readable text, for example
+//     "!n. ~(SUC n = 0)"      or      "\\x:bool. x /\\ T"
+//
+// Syntax, loosest first:
+//     \x y. t   !x. t   ?x. t   @x. t       binders (a variable may be annotated x:ty)
+//     a ==> b                               right associative
+//     a \/ b,  a /\ b                       right associative
+//     a = b,  a <=> b,  a < b,  a <= b       non-associative (a <=> b is equality on bool)
+//     a + b,  a - b                          left associative
+//     a * b                                  left associative
+//     ~a                                     prefix
+//     f a b                                  application
+//     x,  c,  (t),  (t:ty),  T,  F           atoms
+// Types: bool, ind, names from the context, 'a or A-style variables, ty -> ty.
+// Infix operators other than =, <=> and the connectives are looked up as constants.
+
+import "classical.cap";
+
+// A parsing context: the constants and types a theory has defined, by name. Each
+// constant is stored at its generic type.
+struct HolContext {
+    List<string> const_names;
+    List<HolTerm> consts;
+    List<string> type_names;
+    List<HolType> types;
+}
+
+HolContext hol_context() {
+    HolContext ctx = new HolContext{const_names: new List<string>(), consts: new List<HolTerm>(), type_names: new List<string>(), types: new List<HolType>()};
+    return ctx;
+}
+
+void ctx_add_const(HolContext ctx, string name, HolTerm? c) {
+    if (let x = c) {
+        ctx.const_names.push(name);
+        ctx.consts.push(x);
+    }
+}
+
+void ctx_add_type(HolContext ctx, string name, HolType ty) {
+    ctx.type_names.push(name);
+    ctx.types.push(ty);
+}
+
+// The constant a definition theorem defines.
+HolTerm? defined(Thm? def) {
+    if (let d = def) { return lhs_of(hol_concl(d)); }
+    return none;
+}
+
+// A context with the logical constants.
+HolContext logic_context() {
+    HolContext ctx = hol_context();
+    ctx_add_const(ctx, "T", defined(hol_def_truth()));
+    ctx_add_const(ctx, "F", defined(hol_def_false()));
+    ctx_add_const(ctx, "~", defined(hol_def_not()));
+    ctx_add_const(ctx, "/\\", defined(hol_def_and()));
+    ctx_add_const(ctx, "\\/", defined(def_or()));
+    ctx_add_const(ctx, "==>", defined(hol_def_imp()));
+    ctx_add_const(ctx, "!", defined(hol_def_forall()));
+    ctx_add_const(ctx, "?", defined(hol_def_exists()));
+    ctx_add_const(ctx, "ONE_ONE", defined(hol_def_one_one()));
+    ctx_add_const(ctx, "ONTO", defined(hol_def_onto()));
+    ctx_add_const(ctx, "@", hol_mk_select_const(hol_ty_var("A")));
+    ctx_add_type(ctx, "bool", hol_ty_bool());
+    ctx_add_type(ctx, "ind", hol_ty_ind());
+    return ctx;
+}
+
+// ---- tokens ------------------------------------------------------------------------------
+
+struct Tokens {
+    List<string> toks;
+    int pos;
+}
+
+bool is_ident_start(int c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'; }
+
+bool is_ident_char(int c) { return is_ident_start(c) || (c >= '0' && c <= '9') || c == '\''; }
+
+Tokens tokenize(string s) {
+    List<string> out = new List<string>();
+    List<string> symbols = new List<string>();
+    // Longest first.
+    symbols.push("==>");
+    symbols.push("<=>");
+    symbols.push("->");
+    symbols.push("\\/");
+    symbols.push("/\\");
+    symbols.push("<=");
+    symbols.push(">=");
+    symbols.push("\\");
+    symbols.push("!");
+    symbols.push("?");
+    symbols.push("@");
+    symbols.push(".");
+    symbols.push("(");
+    symbols.push(")");
+    symbols.push(":");
+    symbols.push("=");
+    symbols.push("~");
+    symbols.push("+");
+    symbols.push("-");
+    symbols.push("*");
+    symbols.push("<");
+    symbols.push(">");
+    symbols.push(",");
+    int i = 0;
+    while (i < s.len()) {
+        int c = s.at(i);
+        if (c == ' ' || c == '\n' || c == '\t') {
+            i += 1;
+        } else if (c == '\'' && i + 1 < s.len() && is_ident_start(s.at(i + 1))) {
+            // a type variable 'a
+            int j = i + 1;
+            while (j < s.len() && is_ident_char(s.at(j))) { j += 1; }
+            out.push(s.slice(i, j));
+            i = j;
+        } else if (is_ident_start(c) || (c >= '0' && c <= '9')) {
+            int k = i;
+            while (k < s.len() && is_ident_char(s.at(k))) { k += 1; }
+            out.push(s.slice(i, k));
+            i = k;
+        } else {
+            bool matched = false;
+            for (int m = 0; m < symbols.len() && !matched; m += 1) {
+                string sym = symbols[m];
+                if (i + sym.len() <= s.len() && s.slice(i, i + sym.len()) == sym) {
+                    out.push(sym);
+                    i += sym.len();
+                    matched = true;
+                }
+            }
+            if (!matched) {
+                out.push("<bad>");
+                i += 1;
+            }
+        }
+    }
+    return new Tokens{toks: out, pos: 0};
+}
+
+string peek(Tokens t) {
+    if (t.pos < t.toks.len()) { return t.toks[t.pos]; }
+    return "";
+}
+
+bool accept(Tokens t, string tok) {
+    if (peek(t) == tok) {
+        t.pos += 1;
+        return true;
+    }
+    return false;
+}
+
+// ---- pre-terms and inference types -------------------------------------------------------
+
+// An inference type: a variable (with an id into the unifier) or an application.
+const int PT_META = 1;
+const int PT_APP = 2;
+const int PT_TYVAR = 3;
+
+struct PType {
+    int kind;
+    int id;
+    string name;
+    List<PType> args;
+    HolType? defined;
+}
+
+// The unifier: each metavariable id is bound to a type, or to itself while unbound
+// (collections cannot hold optionals).
+struct Unifier {
+    List<PType> bound;
+}
+
+PType meta(Unifier u) {
+    PType m = new PType{kind: PT_META, id: u.bound.len(), name: "", args: new List<PType>(), defined: none};
+    u.bound.push(m);
+    return m;
+}
+
+PType papp(string name, List<PType> args, HolType? d) { return new PType{kind: PT_APP, id: 0, name: name, args: args, defined: d}; }
+
+PType pfun(PType a, PType b) {
+    List<PType> args = new List<PType>();
+    args.push(a);
+    args.push(b);
+    return papp("fun", args, none);
+}
+
+PType pbool() { return papp("bool", new List<PType>(), none); }
+
+PType resolve(Unifier u, PType t) {
+    PType cur = t;
+    int guard = 0;
+    while (cur.kind == PT_META && guard < 100000) {
+        guard += 1;
+        PType b = u.bound[cur.id];
+        if (b.kind == PT_META && b.id == cur.id) { return cur; }
+        cur = b;
+    }
+    return cur;
+}
+
+bool occurs(Unifier u, int id, PType t) {
+    PType r = resolve(u, t);
+    if (r.kind == PT_META) { return r.id == id; }
+    for (int i = 0; i < r.args.len(); i += 1) {
+        if (occurs(u, id, r.args[i])) { return true; }
+    }
+    return false;
+}
+
+bool unify(Unifier u, PType a, PType b) {
+    PType x = resolve(u, a);
+    PType y = resolve(u, b);
+    if (x.kind == PT_META && y.kind == PT_META && x.id == y.id) { return true; }
+    if (x.kind == PT_META) {
+        if (occurs(u, x.id, y)) { return false; }
+        u.bound[x.id] = y;
+        return true;
+    }
+    if (y.kind == PT_META) { return unify(u, y, x); }
+    if (x.kind != y.kind || x.name != y.name || x.args.len() != y.args.len()) { return false; }
+    for (int i = 0; i < x.args.len(); i += 1) {
+        if (!unify(u, x.args[i], y.args[i])) { return false; }
+    }
+    return true;
+}
+
+// A HOL type as an inference type; its type variables become fresh metavariables shared
+// through the map (names, metas), so a polymorphic constant is instantiated per use.
+PType from_hol(Unifier u, HolType t, List<string> names, List<PType> metas) {
+    if (hol_ty_is_var(t)) {
+        for (int i = 0; i < names.len(); i += 1) {
+            if (names[i] == hol_ty_name(t)) { return metas[i]; }
+        }
+        PType m = meta(u);
+        names.push(hol_ty_name(t));
+        metas.push(m);
+        return m;
+    }
+    List<PType> args = new List<PType>();
+    for (int j = 0; j < hol_ty_arity(t); j += 1) {
+        if (let a = hol_ty_arg(t, j)) { args.push(from_hol(u, a, names, metas)); }
+    }
+    if (hol_ty_is_defined(t)) { return papp(hol_ty_name(t), args, t); }
+    return papp(hol_ty_name(t), args, none);
+}
+
+// The HOL type of an inference type after unification; unresolved metavariables become
+// type variables named after their id.
+HolType to_hol(Unifier u, PType t) {
+    PType r = resolve(u, t);
+    if (r.kind == PT_META) { return hol_ty_var("?" + int_to_str(r.id)); }
+    if (r.kind == PT_TYVAR) { return hol_ty_var(r.name); }
+    if (r.name == "fun" && r.args.len() == 2) { return hol_ty_fun(to_hol(u, r.args[0]), to_hol(u, r.args[1])); }
+    if (let d = r.defined) {
+        // A defined type: substitute the inferred arguments for its parameters.
+        List<string> names = new List<string>();
+        List<HolType> tys = new List<HolType>();
+        for (int i = 0; i < hol_ty_arity(d) && i < r.args.len(); i += 1) {
+            if (let p = hol_ty_arg(d, i)) {
+                if (hol_ty_is_var(p)) {
+                    names.push(hol_ty_name(p));
+                    tys.push(to_hol(u, r.args[i]));
+                }
+            }
+        }
+        return hol_ty_subst(names, tys, d);
+    }
+    if (r.name == "bool") { return hol_ty_bool(); }
+    if (r.name == "ind") { return hol_ty_ind(); }
+    return hol_ty_var("?" + r.name);
+}
+
+// Pre-terms.
+const int PR_VAR = 1;
+const int PR_CONST = 2;
+const int PR_COMB = 3;
+const int PR_ABS = 4;
+
+struct Pre {
+    int kind;
+    string name;
+    PType ty;
+    HolTerm? konst;
+    Pre? left;
+    Pre? right;
+}
+
+Pre pre_var(string name, PType ty) { return new Pre{kind: PR_VAR, name: name, ty: ty, konst: none, left: none, right: none}; }
+
+// ---- parser ----------------------------------------------------------------------------------
+
+struct Parser {
+    Tokens toks;
+    HolContext ctx;
+    Unifier u;
+    // Variables in scope (binders), innermost last, and free variables seen so far.
+    List<string> scope_names;
+    List<PType> scope_types;
+    List<string> free_names;
+    List<PType> free_types;
+    bool failed;
+}
+
+PType parse_type(Parser p) {
+    PType left = parse_type_atom(p);
+    if (accept(p.toks, "->")) { return pfun(left, parse_type(p)); }
+    return left;
+}
+
+PType parse_type_atom(Parser p) {
+    string t = peek(p.toks);
+    if (accept(p.toks, "(")) {
+        PType inner = parse_type(p);
+        if (!accept(p.toks, ")")) { p.failed = true; }
+        return inner;
+    }
+    p.toks.pos += 1;
+    if (t.len() > 1 && t.at(0) == '\'') { return new PType{kind: PT_TYVAR, id: 0, name: t.slice(1, t.len()), args: new List<PType>(), defined: none}; }
+    if (t == "bool") { return pbool(); }
+    if (t == "ind") { return papp("ind", new List<PType>(), none); }
+    for (int i = 0; i < p.ctx.type_names.len(); i += 1) {
+        if (p.ctx.type_names[i] == t) { return from_hol(p.u, p.ctx.types[i], new List<string>(), new List<PType>()); }
+    }
+    // A single capital letter names a type variable, HOL-style.
+    if (t.len() == 1 && t.at(0) >= 'A' && t.at(0) <= 'Z') { return new PType{kind: PT_TYVAR, id: 0, name: t, args: new List<PType>(), defined: none}; }
+    p.failed = true;
+    return pbool();
+}
+
+Pre mk_app(Parser p, Pre f, Pre x) {
+    PType r = meta(p.u);
+    if (!unify(p.u, f.ty, pfun(x.ty, r))) { p.failed = true; }
+    return new Pre{kind: PR_COMB, name: "", ty: r, konst: none, left: f, right: x};
+}
+
+Pre const_pre(Parser p, string name, HolTerm c) {
+    PType ty = from_hol(p.u, hol_type_of(c), new List<string>(), new List<PType>());
+    return new Pre{kind: PR_CONST, name: name, ty: ty, konst: c, left: none, right: none};
+}
+
+Pre? lookup_const(Parser p, string name) {
+    for (int i = p.ctx.const_names.len() - 1; i >= 0; i -= 1) {
+        if (p.ctx.const_names[i] == name) { return const_pre(p, name, p.ctx.consts[i]); }
+    }
+    return none;
+}
+
+Pre named(Parser p, string name) {
+    for (int i = p.scope_names.len() - 1; i >= 0; i -= 1) {
+        if (p.scope_names[i] == name) { return pre_var(name, p.scope_types[i]); }
+    }
+    if (let c = lookup_const(p, name)) { return c; }
+    for (int j = 0; j < p.free_names.len(); j += 1) {
+        if (p.free_names[j] == name) { return pre_var(name, p.free_types[j]); }
+    }
+    PType ty = meta(p.u);
+    p.free_names.push(name);
+    p.free_types.push(ty);
+    return pre_var(name, ty);
+}
+
+Pre binop(Parser p, string op, Pre a, Pre b) {
+    if (op == "=" || op == "<=>") {
+        // Equality is primitive, at any type: (=) : A -> A -> bool.
+        PType ty = meta(p.u);
+        if (op == "<=>" && !unify(p.u, ty, pbool())) { p.failed = true; }
+        Pre eq = new Pre{kind: PR_CONST, name: "=", ty: pfun(ty, pfun(ty, pbool())), konst: none, left: none, right: none};
+        return mk_app(p, mk_app(p, eq, a), b);
+    }
+    if (let c = lookup_const(p, op)) { return mk_app(p, mk_app(p, c, a), b); }
+    p.failed = true;
+    return a;
+}
+
+Pre parse_term(Parser p) {
+    string t = peek(p.toks);
+    if (t == "\\" || t == "!" || t == "?" || t == "@") {
+        p.toks.pos += 1;
+        // Variables up to the dot, each optionally annotated.
+        List<string> names = new List<string>();
+        List<PType> types = new List<PType>();
+        while (peek(p.toks) != "." && peek(p.toks) != "" && !p.failed) {
+            string v = peek(p.toks);
+            p.toks.pos += 1;
+            if (!is_ident_start(v.at(0))) {
+                p.failed = true;
+                return pre_var("?", pbool());
+            }
+            PType vt = meta(p.u);
+            if (accept(p.toks, ":")) { vt = parse_type(p); }
+            names.push(v);
+            types.push(vt);
+        }
+        if (!accept(p.toks, ".")) {
+            p.failed = true;
+            return pre_var("?", pbool());
+        }
+        for (int i = 0; i < names.len(); i += 1) {
+            p.scope_names.push(names[i]);
+            p.scope_types.push(types[i]);
+        }
+        Pre body = parse_term(p);
+        for (int j = 0; j < names.len(); j += 1) {
+            p.scope_names.pop();
+            p.scope_types.pop();
+        }
+        // Build from the innermost binder out.
+        for (int k = names.len() - 1; k >= 0; k -= 1) {
+            Pre lam = new Pre{kind: PR_ABS, name: names[k], ty: pfun(types[k], body.ty), konst: none, left: pre_var(names[k], types[k]), right: body};
+            if (t == "\\") {
+                body = lam;
+            } else {
+                if (let c = lookup_const(p, t)) {
+                    body = mk_app(p, c, lam);
+                    if (t == "!" || t == "?") {
+                        if (!unify(p.u, body.ty, pbool())) { p.failed = true; }
+                    }
+                } else {
+                    p.failed = true;
+                }
+            }
+        }
+        return body;
+    }
+    return parse_infix(p, 0);
+}
+
+// Precedence and associativity of the infix operators: 1 right, 2 left, 0 none.
+int prec(string op) {
+    if (op == "==>") { return 4; }
+    if (op == "\\/") { return 6; }
+    if (op == "/\\") { return 8; }
+    if (op == "=" || op == "<=>" || op == "<" || op == "<=" || op == ">" || op == ">=") { return 12; }
+    if (op == "+" || op == "-") { return 16; }
+    if (op == "*") { return 20; }
+    return -1;
+}
+
+int assoc(string op) {
+    if (op == "==>" || op == "\\/" || op == "/\\") { return 1; }
+    if (op == "+" || op == "-" || op == "*") { return 2; }
+    return 0;
+}
+
+// Precedence climbing.
+Pre parse_infix(Parser p, int min) {
+    Pre left = parse_prefix(p);
+    bool more = true;
+    while (more && !p.failed) {
+        string op = peek(p.toks);
+        int pr = prec(op);
+        if (pr < 0 || pr < min) {
+            more = false;
+        } else {
+            p.toks.pos += 1;
+            int next = pr + 1;
+            if (assoc(op) == 1) { next = pr; }
+            // A binder may start the right operand.
+            Pre right = pre_var("?", pbool());
+            string t = peek(p.toks);
+            if (t == "\\" || t == "!" || t == "?" || t == "@") { right = parse_term(p); } else { right = parse_infix(p, next); }
+            left = binop(p, op, left, right);
+            if (assoc(op) == 0 && prec(peek(p.toks)) == pr) { p.failed = true; }
+        }
+    }
+    return left;
+}
+
+Pre parse_prefix(Parser p) {
+    if (accept(p.toks, "~")) {
+        Pre a = parse_prefix(p);
+        if (let c = lookup_const(p, "~")) { return mk_app(p, c, a); }
+        p.failed = true;
+        return a;
+    }
+    return parse_app(p);
+}
+
+bool starts_atom(string t) { return t == "(" || (t.len() > 0 && is_ident_start(t.at(0))); }
+
+Pre parse_app(Parser p) {
+    Pre f = parse_atom(p);
+    while (starts_atom(peek(p.toks)) && !p.failed) { f = mk_app(p, f, parse_atom(p)); }
+    return f;
+}
+
+Pre parse_atom(Parser p) {
+    string t = peek(p.toks);
+    if (accept(p.toks, "(")) {
+        Pre inner = parse_term(p);
+        if (accept(p.toks, ":")) {
+            PType ann = parse_type(p);
+            if (!unify(p.u, inner.ty, ann)) { p.failed = true; }
+        }
+        if (!accept(p.toks, ")")) { p.failed = true; }
+        return inner;
+    }
+    if (t.len() > 0 && is_ident_start(t.at(0))) {
+        p.toks.pos += 1;
+        return named(p, t);
+    }
+    p.failed = true;
+    p.toks.pos += 1;
+    return pre_var("?", pbool());
+}
+
+// ---- elaboration: pre-terms to kernel terms ------------------------------------------------
+
+HolTerm? elaborate(Parser p, Pre t) {
+    if (t.kind == PR_VAR) { return hol_mk_var(t.name, to_hol(p.u, t.ty)); }
+    if (t.kind == PR_CONST) {
+        HolType ty = to_hol(p.u, t.ty);
+        if (let c = t.konst) { return hol_mk_const_inst(c, ty); }
+        // primitive equality
+        if (let dom = hol_ty_arg(ty, 0)) { return hol_mk_eq_const(dom); }
+        return none;
+    }
+    if (t.kind == PR_COMB) {
+        if (let f = t.left) {
+            if (let x = t.right) { return mk_comb(elaborate(p, f), elaborate(p, x)); }
+        }
+        return none;
+    }
+    if (let v = t.left) {
+        if (let body = t.right) {
+            if (let hv = elaborate(p, v)) {
+                if (let hb = elaborate(p, body)) { return hol_mk_abs(hv, hb); }
+            }
+        }
+    }
+    return none;
+}
+
+// Parse a term in a context; none on a syntax or type error.
+HolTerm? parse_tm(HolContext ctx, string s) {
+    Parser p = new Parser{toks: tokenize(s), ctx: ctx, u: new Unifier{bound: new List<PType>()}, scope_names: new List<string>(), scope_types: new List<PType>(), free_names: new List<string>(), free_types: new List<PType>(), failed: false};
+    Pre t = parse_term(p);
+    if (p.failed || p.toks.pos != p.toks.toks.len()) { return none; }
+    return elaborate(p, t);
+}
+
+// Parse a type.
+HolType? parse_ty(HolContext ctx, string s) {
+    Parser p = new Parser{toks: tokenize(s), ctx: ctx, u: new Unifier{bound: new List<PType>()}, scope_names: new List<string>(), scope_types: new List<PType>(), free_names: new List<string>(), free_types: new List<PType>(), failed: false};
+    PType t = parse_type(p);
+    if (p.failed || p.toks.pos != p.toks.toks.len()) { return none; }
+    return to_hol(p.u, t);
+}
