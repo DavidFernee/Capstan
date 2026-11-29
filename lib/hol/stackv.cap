@@ -1,0 +1,147 @@
+// The verified compiler extended with variables. A variable is named by a word and read
+// from an environment env : word64 -> word64:
+//     VAR w = LEAF (SUC 0, w)       (any leaf whose opcode is not 0 reads a variable)
+//     EVALV e env                   by tree recursion
+//     LOAD w = (SUC (SUC (SUC 0)), w), which pushes env w
+//     STEPV env i s                 LOAD, or else STEP
+//     EXECV is env s                by list recursion
+//     compilev e                    VAR to LOAD, otherwise as compile
+// and
+//     |- !e env k s. EXECV (APPEND (compilev e) k) env s = EXECV k env (CONS (EVALV e env) s)
+// by tree induction. Rewrite goals use variable names that no rule uses. Untrusted, like
+// the other libraries.
+
+import "stack.cap";
+
+struct StackV {
+    StackTheory st;
+    HolContext ctx;
+    Thm? var_def;
+    Thm? evalv;
+    Thm? eval_var;
+    Thm? eval_cst;
+    Thm? load_def;
+    Thm? stepv_def;
+    Thm? execv;
+    Thm? execv_nil;
+    Thm? execv_cons;
+    Thm? stepv_push;
+    Thm? stepv_load;
+    Thm? stepv_add;
+    Thm? stepv_mul;
+    Thm? compilev;
+    Thm? correct;
+}
+
+StackV stack_v() {
+    StackTheory st = stack_theory();
+    ExprTheory et = st.et;
+    OrderTheory ot = et.wt.lt.nm.et.dt.ot;
+    HolContext ctx = st.ctx;
+    HolType word = hol_type_of(atm(ctx, "w"));
+    HolType instr = hol_type_of(atm(ctx, "i"));
+    HolType wl = hol_type_of(atm(ctx, "s"));
+    HolType il = hol_type_of(atm(ctx, "k"));
+    HolType num = hol_type_of(atm(ctx, "0"));
+    HolType envt = hol_ty_fun(word, word);
+    tdeclare(ctx, "ev en ev2", envt);
+    tdeclare(ctx, "fe1 fe2", hol_ty_fun(envt, word));
+    tdeclare(ctx, "fx", hol_ty_fun(envt, hol_ty_fun(wl, wl)));
+    StackV sv = new StackV{st: st, ctx: ctx, var_def: none, evalv: none, eval_var: none, eval_cst: none, load_def: none, stepv_def: none, execv: none, execv_nil: none, execv_cons: none, stepv_push: none, stepv_load: none, stepv_add: none, stepv_mul: none, compilev: none, correct: none};
+    sv.var_def = hol_new_definition("VAR", atm(ctx, "\\w. LEAF (SUC 0, w)"));
+    ctx_add_const(ctx, "VAR", defined(sv.var_def));
+    // EVALV, by tree recursion at result type env -> word
+    Thm? rect = inst_tys(strs("L", "B"), tys2(instr, hol_ty_fun(envt, word)), et.tr.recursion);
+    HolTerm lf = atm(ctx, "\\a. \\ev. COND (FST a = 0) (SND a) (ev (SND a))");
+    HolTerm nf = atm(ctx, "\\fe1 fe2 c t1 t2. \\ev. COND (FST c = 0) (word_add (fe1 ev) (fe2 ev)) (word_mul (fe1 ev) (fe2 ev))");
+    Thm? ev = new_spec(ctx, "EVALV", rewrite_rule(new List<Thm>(), spec(nf, spec(lf, rect))));
+    HolTerm evv = atm(ctx, "ev");
+    Thm? ev_leaf = gen_all(vars_of(ctx, "a ev"), rewrite_rule(new List<Thm>(), ap_thm(spec(atm(ctx, "a"), conjunct1(ev)), evv)));
+    Thm? ev_node = gen_all(vars_of(ctx, "c t1 t2 ev"), rewrite_rule(new List<Thm>(), ap_thm(spec_all_list(conjunct2(ev), vars_of(ctx, "c t1 t2")), evv)));
+    sv.evalv = conj(ev_leaf, ev_node);
+    // LOAD and STEPV
+    sv.load_def = hol_new_definition("LOAD", atm(ctx, "\\w. (SUC (SUC (SUC 0)), w)"));
+    ctx_add_const(ctx, "LOAD", defined(sv.load_def));
+    sv.stepv_def = hol_new_definition("STEPV", atm(ctx, "\\ev i s. COND (FST i = SUC (SUC (SUC 0))) (CONS (ev (SND i)) s) (STEP i s)"));
+    ctx_add_const(ctx, "STEPV", defined(sv.stepv_def));
+    // EXECV, by list recursion at result type env -> word list -> word list
+    Thm? recl = inst_tys(strs("A", "B"), tys2(instr, hol_ty_fun(envt, hol_ty_fun(wl, wl))), st.lr.recursion);
+    Thm? ex = rewrite_rule(new List<Thm>(), spec(atm(ctx, "\\fx i is. \\ev s. fx ev (STEPV ev i s)"), spec(atm(ctx, "\\ev s. s"), recl)));
+    sv.execv = new_spec(ctx, "EXECV", ex);
+    HolTerm s = atm(ctx, "s");
+    sv.execv_nil = gen_all(vars_of(ctx, "ev s"), rewrite_rule(new List<Thm>(), ap_thm(ap_thm(conjunct1(sv.execv), evv), s)));
+    sv.execv_cons = gen_all(vars_of(ctx, "i is ev s"), rewrite_rule(new List<Thm>(), ap_thm(ap_thm(spec(atm(ctx, "is"), spec(atm(ctx, "i"), conjunct2(sv.execv))), evv), s)));
+    // FST and SND of each instruction
+    List<HolType> nw = tys2(num, word);
+    Thm? fst = inst_tys(strs("A", "B"), nw, et.ct.pt.fst);
+    Thm? snd = inst_tys(strs("A", "B"), nw, et.ct.pt.snd);
+    List<Thm> fr = thms(fst, snd, unfold_norm(sv.load_def, atm(ctx, "LOAD w")), unfold_norm(st.push_def, atm(ctx, "PUSH w")));
+    add_all(fr, thms(st.iadd_def, st.imul_def, none, none));
+    Thm? fst_load = rewrite_with(fr, atm(ctx, "FST (LOAD w)"));
+    Thm? snd_load = rewrite_with(fr, atm(ctx, "SND (LOAD w)"));
+    Thm? fst_push = rewrite_with(fr, atm(ctx, "FST (PUSH w)"));
+    Thm? snd_push = rewrite_with(fr, atm(ctx, "SND (PUSH w)"));
+    Thm? fst_iadd = rewrite_with(fr, atm(ctx, "FST IADD"));
+    Thm? fst_imul = rewrite_with(fr, atm(ctx, "FST IMUL"));
+    // one STEPV of each instruction
+    List<Thm> sr = thms(unfold_norm(sv.stepv_def, atm(ctx, "STEPV ev2 ii ss")), fst_load, snd_load, fst_push);
+    add_all(sr, thms(snd_push, fst_iadd, fst_imul, refl_clause()));
+    add_all(sr, thms(inst_tys(strs("A", ""), tys1(wl), et.ct.cond_t), inst_tys(strs("A", ""), tys1(wl), et.ct.cond_f), ot.suc_inj_eq, ot.suc_not_0));
+    add_all(sr, thms(ot.zero_not_suc, st.step_push, st.step_add, st.step_mul));
+    sv.stepv_push = gen_all(vars_of(ctx, "ev w s"), rewrite_with(sr, atm(ctx, "STEPV ev (PUSH w) s")));
+    sv.stepv_load = gen_all(vars_of(ctx, "ev w s"), rewrite_with(sr, atm(ctx, "STEPV ev (LOAD w) s")));
+    sv.stepv_add = gen_all(vars_of(ctx, "ev v1 v2 r"), rewrite_with(sr, atm(ctx, "STEPV ev IADD (CONS v2 (CONS v1 r))")));
+    sv.stepv_mul = gen_all(vars_of(ctx, "ev v1 v2 r"), rewrite_with(sr, atm(ctx, "STEPV ev IMUL (CONS v2 (CONS v1 r))")));
+    stackv_compile(sv, instr, il, wl, word);
+    return sv;
+}
+
+void stackv_compile(StackV sv, HolType instr, HolType il, HolType wl, HolType word) {
+    HolContext ctx = sv.ctx;
+    StackTheory st = sv.st;
+    ExprTheory et = st.et;
+    Thm? rect = inst_tys(strs("L", "B"), tys2(instr, il), et.tr.recursion);
+    HolTerm lf = atm(ctx, "\\a. CONS (COND (FST a = 0) (PUSH (SND a)) (LOAD (SND a))) NIL");
+    HolTerm nf = atm(ctx, "\\k1 k2 c t1 t2. APPEND k1 (APPEND k2 (CONS (COND (FST c = 0) IADD IMUL) NIL))");
+    sv.compilev = new_spec(ctx, "compilev", rewrite_rule(new List<Thm>(), spec(nf, spec(lf, rect))));
+    List<HolType> ti = tys1(instr);
+    List<Thm> eqs = thms(conjunct1(sv.compilev), conjunct2(sv.compilev), conjunct1(sv.evalv), conjunct2(sv.evalv));
+    add_all(eqs, thms(inst_tys(strs("A", ""), ti, conjunct1(st.lr.append)), inst_tys(strs("A", ""), ti, conjunct2(st.lr.append)), inst_tys(strs("A", ""), ti, st.append_assoc), sv.execv_nil));
+    add_all(eqs, thms(sv.execv_cons, sv.stepv_push, sv.stepv_load, sv.stepv_add));
+    add_all(eqs, thms(sv.stepv_mul, inst_tys(strs("A", ""), ti, et.ct.cond_t), inst_tys(strs("A", ""), ti, et.ct.cond_f), inst_tys(strs("A", ""), tys1(word), et.ct.cond_t)));
+    add_all(eqs, thms(inst_tys(strs("A", ""), tys1(word), et.ct.cond_f), refl_clause(), none, none));
+    HolTerm pl = atm(ctx, "\\e. !en k s. EXECV (APPEND (compilev e) k) en s = EXECV k en (CONS (EVALV e en) s)");
+    Thm? ind = rewrite_rule(new List<Thm>(), spec(pl, inst_tys(strs("L", ""), ti, et.tr.tt.induction)));
+    HolTerm en = atm(ctx, "en");
+    HolTerm kk = atm(ctx, "kk");
+    HolTerm sk = atm(ctx, "sk");
+    // leaf: split on whether the opcode is 0 (a constant) or not (a variable)
+    HolTerm la = atm(ctx, "FST aa = 0");
+    HolTerm nla = atm(ctx, "~(FST aa = 0)");
+    HolTerm lgoal = atm(ctx, "EXECV (APPEND (compilev (LEAF aa)) kk) en sk = EXECV kk en (CONS (EVALV (LEAF aa) en) sk)");
+    List<Thm> lz = thms(eqt_intro(hol_assume(la)), none, none, none);
+    add_all(lz, eqs);
+    List<Thm> lnz = thms(eqf(la, hol_assume(nla)), none, none, none);
+    add_all(lnz, eqs);
+    Thm? leaf = disj_cases(spec(la, excluded_middle()), prove_by_rewriting(lz, lgoal), prove_by_rewriting(lnz, lgoal));
+    Thm? base = gen(atm(ctx, "aa"), gen(en, gen(kk, gen(sk, leaf))));
+    // node
+    HolTerm ih = atm(ctx, "(!en k s. EXECV (APPEND (compilev u1) k) en s = EXECV k en (CONS (EVALV u1 en) s)) /\\ (!en k s. EXECV (APPEND (compilev u2) k) en s = EXECV k en (CONS (EVALV u2 en) s))");
+    List<Thm> wih = thms(conjunct1(hol_assume(ih)), conjunct2(hol_assume(ih)), none, none);
+    add_all(wih, eqs);
+    HolTerm goal = atm(ctx, "EXECV (APPEND (compilev (NODE cc u1 u2)) kk) en sk = EXECV kk en (CONS (EVALV (NODE cc u1 u2) en) sk)");
+    HolTerm z = atm(ctx, "FST cc = 0");
+    HolTerm nz = atm(ctx, "~(FST cc = 0)");
+    List<Thm> wz = thms(eqt_intro(hol_assume(z)), none, none, none);
+    add_all(wz, wih);
+    List<Thm> wnz = thms(eqf(z, hol_assume(nz)), none, none, none);
+    add_all(wnz, wih);
+    Thm? node = disj_cases(spec(z, excluded_middle()), prove_by_rewriting(wz, goal), prove_by_rewriting(wnz, goal));
+    Thm? step = gen(atm(ctx, "cc"), gen(atm(ctx, "u1"), gen(atm(ctx, "u2"), disch(ih, gen(en, gen(kk, gen(sk, node)))))));
+    sv.correct = mp(ind, conj(base, step));
+    // the two leaf forms, through the definitions
+    List<Thm> lr = thms(conjunct1(sv.evalv), inst_tys(strs("A", "B"), tys2(hol_type_of(atm(ctx, "0")), word), et.ct.pt.fst), inst_tys(strs("A", "B"), tys2(hol_type_of(atm(ctx, "0")), word), et.ct.pt.snd), refl_clause());
+    add_all(lr, thms(inst_tys(strs("A", ""), tys1(word), et.ct.cond_t), inst_tys(strs("A", ""), tys1(word), et.ct.cond_f), et.wt.lt.nm.et.dt.ot.suc_not_0, none));
+    sv.eval_var = gen_all(vars_of(ctx, "w en"), rewrite_rule(lr, ap_thm(ap_term_opt(const_named(ctx, "EVALV"), unfold_norm(sv.var_def, atm(ctx, "VAR w"))), en)));
+    sv.eval_cst = gen_all(vars_of(ctx, "w en"), rewrite_rule(lr, ap_thm(ap_term_opt(const_named(ctx, "EVALV"), unfold_norm(et.const_def, atm(ctx, "CONST w"))), en)));
+}

@@ -1,0 +1,27 @@
+import "stackv.cap";
+
+string show(Thm? th) {
+    if (let t = th) { return hol_thm_string(t); }
+    return "none";
+}
+
+int hyps(Thm? th) {
+    if (let t = th) { return hol_hyp_count(t); }
+    return -1;
+}
+
+test "variables and the environment" {
+    StackV sv = stack_v();
+    assert(show(sv.eval_var) == " |- (! (\\w. (! (\\en. (((EVALV (VAR w)) en) = (en w))))))");
+    assert(show(sv.eval_cst) == " |- (! (\\w. (! (\\en. (((EVALV (CONST w)) en) = w)))))");
+    assert(show(sv.stepv_load) == " |- (! (\\ev. (! (\\w. (! (\\s. ((((STEPV ev) (LOAD w)) s) = ((CONS (ev w)) s))))))))");
+    assert(show(sv.stepv_push) == " |- (! (\\ev. (! (\\w. (! (\\s. ((((STEPV ev) (PUSH w)) s) = ((CONS w) s))))))))");
+    assert(hyps(sv.stepv_add) == 0);
+    assert(hyps(sv.stepv_mul) == 0);
+}
+
+test "the compiler with variables is correct" {
+    StackV sv = stack_v();
+    assert(show(sv.correct) == " |- (! (\\tr. (! (\\en. (! (\\k. (! (\\s. ((((EXECV ((APPEND (compilev tr)) k)) en) s) = (((EXECV k) en) ((CONS ((EVALV tr) en)) s)))))))))))");
+    assert(hyps(sv.correct) == 0);
+}
