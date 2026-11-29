@@ -20,6 +20,7 @@ struct OrderTheory {
     Thm? le_refl;
     Thm? le_suc_suc;
     Thm? lt_def;
+    Thm? lt_unf;
     Thm? lt_refl;
     Thm? pre_0;
     Thm? pre_suc;
@@ -29,6 +30,8 @@ struct OrderTheory {
     Thm? suc_sub_suc;
     Thm? sub_refl;
     Thm? add_sub;
+    // The order rewrite set: <= clauses, successor facts and boolean simplifications.
+    List<Thm> eqns;
 }
 
 // |- p = F, from |- ~p
@@ -83,7 +86,7 @@ OrderTheory order_theory() {
     ctx_vars(ctx, "g", "num->bool");
     ctx_vars(ctx, "h", "num->num");
     ctx_vars(ctx, "b", "bool");
-    OrderTheory ot = new OrderTheory{at: at, ctx: ctx, simps: bool_simps(ctx), suc_inj_eq: none, suc_not_0: none, zero_not_suc: none, le_0_clause: none, le_suc_clause: none, le_0: none, le_refl: none, le_suc_suc: none, lt_def: none, lt_refl: none, pre_0: none, pre_suc: none, sub_0: none, sub_suc: none, zero_sub: none, suc_sub_suc: none, sub_refl: none, add_sub: none};
+    OrderTheory ot = new OrderTheory{at: at, ctx: ctx, simps: bool_simps(ctx), suc_inj_eq: none, suc_not_0: none, zero_not_suc: none, le_0_clause: none, le_suc_clause: none, le_0: none, le_refl: none, le_suc_suc: none, lt_def: none, lt_unf: none, lt_refl: none, pre_0: none, pre_suc: none, sub_0: none, sub_suc: none, zero_sub: none, suc_sub_suc: none, sub_refl: none, add_sub: none, eqns: new List<Thm>()};
     HolTerm m = atm(ctx, "m");
     HolTerm n = atm(ctx, "n");
     // (SUC m = SUC n) = (m = n)
@@ -111,6 +114,7 @@ OrderTheory order_theory() {
     List<Thm> eqns = thms(ot.le_0_clause, ot.le_suc_clause, ot.suc_inj_eq, ot.suc_not_0);
     add_all(eqns, thms(ot.zero_not_suc, none, none, none));
     add_all(eqns, ot.simps);
+    ot.eqns = eqns;
     ot.le_0 = induct_rw(nt, eqns, atm(ctx, "!n. 0 <= n"));
     ot.le_refl = induct_rw(nt, eqns, atm(ctx, "!n. n <= n"));
     ot.le_suc_suc = induct_rw(nt, eqns, atm(ctx, "!n m. (SUC m <= SUC n) = (m <= n)"));
@@ -118,6 +122,7 @@ OrderTheory order_theory() {
     ot.lt_def = hol_new_definition("<", atm(ctx, "\\m n. SUC m <= n"));
     ctx_add_const(ctx, "<", defined(ot.lt_def));
     Thm? lt_unf = gen(m, gen(n, unfold_norm(ot.lt_def, atm(ctx, "m < n"))));
+    ot.lt_unf = lt_unf;
     List<Thm> le_more = thms(ot.le_suc_suc, none, none, none);
     add_all(le_more, eqns);
     // (SUC n <= n) = F by induction, then n < n = F by unfolding <.
