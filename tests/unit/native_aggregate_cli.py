@@ -11,7 +11,7 @@ import tempfile
 
 SOURCE_FILES = (
     "compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap",
-    "compiler/checker.cap", "compiler/ranges.cap", "compiler/codegen.cap",
+    "compiler/checker.cap", "compiler/ranges.cap", "compiler/codegen.cap", "compiler/native.cap",
     "compiler/main.cap",
 )
 

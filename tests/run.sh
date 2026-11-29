@@ -48,7 +48,7 @@ WFLAGS="-O2 -std=gnu11 $HARDEN_FLAGS -Wall -Wextra -Werror -Wno-unused-function 
 SAN="-O1 -g -std=gnu11 $HARDEN_FLAGS -w -fsanitize=address,undefined -fno-sanitize-recover=all -I$ROOT/runtime"
 export ASAN_OPTIONS=detect_leaks=0:detect_stack_use_after_return=0
 PY="python3 -I"
-SRC=$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,main}.cap)
+SRC=$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,native,main}.cap)
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 pass=0; fail=0
 ok()  { pass=$((pass+1)); printf '  pass  %s\n' "$1"; }
@@ -1011,6 +1011,114 @@ for f in "$ROOT"/tests/accept/*.cap "$ROOT"/tests/gc/integrity.cap "$ROOT"/tests
   pn=$((pn+1))
 done
 (( pfail )) || ok "$pn programs behave identically at -O0, -O2 and -O3 with: $COMPILERS"
+
+section "native backend: x86-64 executables with no C compiler, differential against the C backend"
+# compiler/native.cap. Each program is built by both backends; standard output,
+# standard error and status must be identical. Programs using what the native
+# backend does not support yet are refused with a diagnostic (counted, never guessed).
+if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
+  NRT="$ROOT/lib/native/rt.cap"
+  native_pair() {   # native_pair name file.cap... : builds $tmp/name.c and $tmp/name.n
+    local name="$1"; shift
+    "$C" build -o "$tmp/$name.gen.c" "$@" >/dev/null 2>&1 && "$CC" $CFLAGS "$tmp/$name.gen.c" -o "$tmp/$name.c" 2>/dev/null &&
+      "$C" native -o "$tmp/$name.n" --rt "$NRT" "$@" >"$tmp/$name.nerr" 2>&1 && chmod +x "$tmp/$name.n"
+  }
+  native_same() {   # native_same name [env...] -- args... : run both, compare all three channels
+    local name="$1"; shift; local envs=(); while [[ $# -gt 0 && "$1" != "--" ]]; do envs+=("$1"); shift; done; [[ $# -gt 0 ]] && shift
+    (cd "$tmp" && env ${envs[@]+"${envs[@]}"} timeout 60 "./$name.c" "$@" >"$name.co" 2>"$name.ce" </dev/null; echo "status $?" >>"$name.ce")
+    (cd "$tmp" && env ${envs[@]+"${envs[@]}"} timeout 60 "./$name.n" "$@" >"$name.no" 2>"$name.ne" </dev/null; echo "status $?" >>"$name.ne")
+    cmp -s "$tmp/$name.co" "$tmp/$name.no" && cmp -s "$tmp/$name.ce" "$tmp/$name.ne"
+  }
+  nall=0; nnat=0; nfail=0; nrefused=0
+  for f in "$ROOT"/tests/accept/*.cap "$ROOT"/tests/runtime/*.cap "$ROOT"/tests/gc/*.cap "$ROOT"/examples/*.cap; do
+    "$C" check "$f" >/dev/null 2>&1 || continue
+    nall=$((nall+1))
+    if ! native_pair conf "$f"; then
+      if grep -q "the native backend does not support" "$tmp/conf.nerr"; then nrefused=$((nrefused+1)); continue; fi
+      bad "native ${f#$ROOT/}" "build failed: $(head -2 "$tmp/conf.nerr")"; nfail=1; continue
+    fi
+    nnat=$((nnat+1))
+    envs="$(sed -n 's|^// env: ||p' "$f" | head -1)"
+    native_same conf $envs -- || { bad "native ${f#$ROOT/}" "differs from the C build"; nfail=1; }
+  done
+  (( nfail )) || ok "$nnat of $nall conformance programs and examples compile natively and behave identically ($nrefused refused with a diagnostic)"
+  if native_pair feat "$ROOT/tests/native/features.cap" && native_same feat --; then ok "language features identical"; else bad "native features" "differs"; fi
+  if native_pair maps "$ROOT/tests/native/maps.cap" && native_same maps --; then ok "maps, list insert/remove/sort/clear and write_file identical"; else bad "native maps" "differs"; fi
+  cfail=0
+  if native_pair chk "$ROOT/tests/native/checks.cap"; then
+    for i in $(seq 0 18); do native_same chk -- "$i" || { bad "native check $i" "message, CWE or status differs"; cfail=1; }; done
+  else bad "native checks" "build failed"; cfail=1; fi
+  (( cfail )) || ok "all 18 run-time checks stop with the C backend's message, CWE and status"
+  if "$C" native -o "$tmp/unsup" --rt "$NRT" "$ROOT/tests/native/unsupported.cap" >"$tmp/unsup.err" 2>&1 || [[ -e "$tmp/unsup" ]] || ! grep -q "does not support" "$tmp/unsup.err"; then
+    bad "native refusal" "an unsupported construct was not refused cleanly"
+  else ok "unsupported constructs are refused with a diagnostic and no executable"; fi
+  # Milestone N1: the compiler's own lexer, compiled natively, on every source file.
+  if native_pair lex "$ROOT/tests/native/lexdump.cap" "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap"; then
+    lfail=0; lfiles=0
+    mapfile -t CAPS < <(cd "$ROOT" && git ls-files '*.cap' 2>/dev/null || find . -name '*.cap' | sed 's|^\./||' | sort)
+    for ((b = 0; b < ${#CAPS[@]}; b += 40)); do
+      batch=("${CAPS[@]:b:40}"); lfiles=$((lfiles + ${#batch[@]}))
+      (cd "$ROOT" && native_same lex -- "${batch[@]/#/$ROOT/}") || { bad "native lexer" "differs on files $b.."; lfail=1; break; }
+    done
+    (( lfail )) || ok "N1: compiler/lexer.cap compiled natively lexes all $lfiles repository sources exactly as the C build"
+    if (( FULL )); then
+      mkdir -p "$tmp/lexfuzz"
+      if $PY - "$tmp/lexfuzz" "${FUZZ_SEED:-$RANDOM}" "$ROOT"/compiler/*.cap "$ROOT"/lib/shroud/*.cap <<'PYEOF'
+import random, sys
+out, seed, files = sys.argv[1], int(sys.argv[2]), sys.argv[3:]
+r = random.Random(seed); n = 0
+for p in files[:40]:
+    b = open(p, "rb").read()[:20000]
+    for _ in range(4):
+        c = bytearray(b)
+        for _ in range(r.randrange(1, 40)):
+            at = r.randrange(max(1, len(c))); op = r.randrange(4)
+            if op == 0 and c: del c[min(at, len(c) - 1)]
+            elif op == 1: c.insert(at, r.choice(b'"\'\\{}$/*\n\t#@`\x00\x1b\xc3\xe2\x80\xae\xff'))
+            elif op == 2 and c: c[min(at, len(c) - 1)] = r.randrange(256)
+            else: c[at:at] = b'"${' if r.random() < .5 else b"'\\u"
+        open(f"{out}/f{n:04d}.cap", "wb").write(c); n += 1
+PYEOF
+      then
+        ffail=0; mapfile -t FZ < <(ls "$tmp"/lexfuzz/*.cap)
+        for ((b = 0; b < ${#FZ[@]}; b += 30)); do native_same lex -- "${FZ[@]:b:30}" || { bad "native lexer fuzz" "differs (seed ${FUZZ_SEED:-random})"; ffail=1; break; }; done
+        (( ffail )) || ok "N1: ${#FZ[@]} corrupted sources give identical tokens and diagnostics"
+      else bad "native lexer fuzz" "could not generate inputs"; fi
+    fi
+  else bad "native lexer" "build failed: $(head -3 "$tmp/lex.nerr")"; fi
+  # Milestones N2-N4: the whole compiler, compiled natively.
+  if "$C" native -o "$tmp/capn1" --rt "$NRT" $SRC >"$tmp/capn.err" 2>&1 && chmod +x "$tmp/capn1"; then
+    # N2: the same diagnostics, status and generated C as the C-built compiler on every source.
+    n2runs=0; n2fail=0
+    for f in "$ROOT"/tests/accept/*.cap "$ROOT"/tests/reject/*.cap "$ROOT"/tests/diagnostics/*.cap "$ROOT"/tests/runtime/*.cap \
+             "$ROOT"/tests/recovery/*.cap "$ROOT"/examples/*.cap "$ROOT"/lib/*.cap "$ROOT"/lib/shroud/*.cap "$ROOT"/tools/*.cap; do
+      [[ -f "$f" ]] || continue
+      for mode in check build; do
+        n2runs=$((n2runs+1)); rm -f "$tmp/n2c.c" "$tmp/n2n.c"
+        "$C" $mode -o "$tmp/n2c.c" "$f" >"$tmp/n2c.out" 2>&1; cs=$?
+        "$tmp/capn1" $mode -o "$tmp/n2n.c" "$f" >"$tmp/n2n.out" 2>&1; ns=$?
+        if [[ $cs != $ns ]] || ! cmp -s "$tmp/n2c.out" "$tmp/n2n.out" || { [[ -f "$tmp/n2c.c" ]] && ! cmp -s "$tmp/n2c.c" "$tmp/n2n.c"; }; then
+          bad "N2 ${f#$ROOT/} ($mode)" "the native compiler differs from the C-built compiler"; n2fail=1
+        fi
+      done
+    done
+    (( n2fail )) || ok "N2: the natively compiled compiler matches the C-built one on $n2runs check/build runs (diagnostics, status, generated C)"
+    # N3: it compiles its own source to C byte-identical with the C-built compiler's.
+    if "$tmp/capn1" build -o "$tmp/capn-stage.c" $SRC >/dev/null 2>&1 && "$C" build -o "$tmp/capc-stage.c" $SRC >/dev/null 2>&1 && cmp -s "$tmp/capn-stage.c" "$tmp/capc-stage.c"; then
+      ok "N3: the native compiler compiles itself to C identical to the C-built compiler's"
+    else bad "N3" "native compiler's C output for its own source differs"; fi
+    # N4: the native compiler compiles itself natively, and that reproduces itself exactly.
+    if "$tmp/capn1" native -o "$tmp/capn2" --rt "$NRT" $SRC >/dev/null 2>&1 && chmod +x "$tmp/capn2" &&
+       "$tmp/capn2" native -o "$tmp/capn3" --rt "$NRT" $SRC >/dev/null 2>&1 && cmp -s "$tmp/capn1" "$tmp/capn2" && cmp -s "$tmp/capn2" "$tmp/capn3"; then
+      ok "N4: native fixpoint: the compiler rebuilds itself with no C compiler, assembler, linker or C library ($(wc -c < "$tmp/capn3") bytes)"
+    else bad "N4" "the native compiler does not reproduce itself exactly"; fi
+    if [[ -f "$ROOT/build/stage1.py" ]] && python3 "$ROOT/build/stage1.py" native -o "$tmp/capn0" --rt "$NRT" $SRC >/dev/null 2>&1 && cmp -s "$tmp/capn0" "$tmp/capn1"; then
+      ok "N4: the Python seed emits the native compiler directly, identical to the fixpoint (a bootstrap with no C compiler at any step)"
+    else bad "N4 seed" "stage 1 under Python does not produce the native fixpoint"; fi
+  else bad "native compiler" "the compiler does not compile natively: $(head -3 "$tmp/capn.err")"; fi
+else
+  echo "  skip  native backend tests run on Linux x86-64"
+fi
 
 section "io: standard input and files, native and stage 0"
 for f in "$ROOT"/tests/io/*.cap; do

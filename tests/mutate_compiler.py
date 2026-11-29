@@ -31,7 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CC = os.environ.get("CC", "cc")
-NAMES = ("ast", "lexer", "parser", "checker", "ranges", "codegen", "main")
+NAMES = ("ast", "lexer", "parser", "checker", "ranges", "codegen", "native", "main")
 RT = os.path.join(ROOT, "runtime")
 CF = ["-O1", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-Wno-unused-parameter", "-Wno-unused-variable",
       "-Wno-unused-but-set-variable", "-Wno-infinite-recursion", "-Wno-for-loop-analysis", "-I" + RT]   # as in tests/run.sh

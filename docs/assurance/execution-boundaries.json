@@ -1,13 +1,15 @@
 {
   "schema_version": "1.0.0",
   "repository": "DavidFernee/Capstan",
-  "baseline_commit": "7e182b02f66a43a1a13fb09ec6fd7744d105726a",
+  "baseline_commit": "e3b735b45c5bb1fcf3177d77f6de104f972951a5",
   "production_path": [
     "compiler/main.cap",
     "compiler/checker.cap",
     "compiler/codegen.cap",
     "runtime/capstan_rt.h",
     "runtime/capstan_gc.h",
+    "compiler/native.cap",
+    "lib/native/rt.cap",
     "Makefile"
   ],
   "target_path": [
@@ -137,6 +139,30 @@
       ]
     },
     {
+      "id": "NATIVE-BACKEND",
+      "from": "checked Capstan program",
+      "to": "x86-64 Linux executable without a C toolchain",
+      "implementation": "restricted",
+      "formal": "unproved",
+      "implementation_refinement": false,
+      "artifacts": [
+        "compiler/native.cap",
+        "lib/native/rt.cap",
+        "docs/NATIVE-BACKEND.md",
+        "tests/native/features.cap",
+        "tests/native/checks.cap",
+        "tests/native/maps.cap",
+        "tests/native/lexdump.cap"
+      ],
+      "open": [
+        "Evidence is differential testing against the C backend (conformance programs, run-time checks, the compiler itself and its native fixpoint), not a proof of semantic correspondence.",
+        "No garbage collector: allocation is bounded by the heap limit but never freed (milestone N5).",
+        "Constructs outside the supported subset are refused with a diagnostic; secrets and the crypto builtins are not yet supported.",
+        "The machine-code routines emitted by compiler/native.cap are part of the trusted computing base and have had no independent review.",
+        "x86-64 Linux only; no macOS or Windows target."
+      ]
+    },
+    {
       "id": "RUNTIME-OS",
       "from": "C-free runtime",
       "to": "OS and platform interface",
@@ -164,11 +190,12 @@
       "artifacts": [
         "bootstrap/capstan0.py",
         "Makefile",
-        ".github/workflows/ci.yml"
+        ".github/workflows/ci.yml",
+        "compiler/native.cap"
       ],
       "open": [
         "Specify every bootstrap stage and its trust assumptions.",
-        "Produce independently reproducible C-free compiler/runtime artifacts.",
+        "Independently reproduce the C-free compiler (make native: a native fixpoint built with no C toolchain, also emitted directly by the Python seed) on separate machines and bind its digest to release provenance.",
         "Bind source, toolchain, dependencies, build flags, SBOM and signatures to the release provenance."
       ]
     }
