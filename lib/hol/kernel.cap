@@ -98,6 +98,43 @@ opaque struct Ident {
 opaque struct Thm {
     List<HolTerm> hyps;
     HolTerm concl;
+    // How this theorem was derived, for independent replay. Recorded only when K_LOG is
+    // true; with K_LOG false (the default) it is always none, and no rule reads it.
+    Proof? why;
+}
+
+// Proof logging, for replay by an independent checker (lib/hol/replay.cap). Off by
+// default: a build that replays proofs sets this to true. Logging only records each
+// rule's inputs; it never changes what a rule returns.
+const bool K_LOG = false;
+
+const int R_REFL = 1;
+const int R_TRANS = 2;
+const int R_MK_COMB = 3;
+const int R_ABS = 4;
+const int R_BETA = 5;
+const int R_ASSUME = 6;
+const int R_EQ_MP = 7;
+const int R_DEDUCT = 8;
+const int R_INST_TYPE = 9;
+const int R_INST = 10;
+const int R_DEF = 11;
+const int R_TYDEF_AR = 12;
+const int R_TYDEF_RA = 13;
+const int R_ETA = 14;
+const int R_AXIOM = 15;
+
+// One derivation step: the rule, its theorem premises, and its term, type and name
+// arguments (for R_INST, terms holds the variables then their replacements). label names
+// an axiom or a built-in definition.
+opaque struct Proof {
+    int rule;
+    Thm? p1;
+    Thm? p2;
+    List<HolTerm> terms;
+    List<string> names;
+    List<HolType> tys;
+    string label;
 }
 
 // The two theorems a type definition produces.
@@ -613,13 +650,79 @@ List<HolTerm> k_hyps_remove(List<HolTerm> a, HolTerm p) {
     return out;
 }
 
-Thm k_mk_thm(List<HolTerm> hyps, HolTerm concl) { return new Thm{hyps: hyps, concl: concl}; }
+Thm k_mk_thm(List<HolTerm> hyps, HolTerm concl) { return new Thm{hyps: hyps, concl: concl, why: none}; }
+
+Thm k_mk_thm_w(List<HolTerm> hyps, HolTerm concl, Proof? why) { return new Thm{hyps: hyps, concl: concl, why: why}; }
+
+// Proof records, built only when logging is on.
+Proof k_proof(int rule, Thm? p1, Thm? p2, string label) {
+    return new Proof{rule: rule, p1: p1, p2: p2, terms: new List<HolTerm>(), names: new List<string>(), tys: new List<HolType>(), label: label};
+}
+
+Proof? k_w_t(int rule, HolTerm t) {
+    if (!K_LOG) { return none; }
+    Proof w = k_proof(rule, none, none, "");
+    w.terms.push(t);
+    return w;
+}
+
+Proof? k_w_tt(int rule, Thm a, Thm b) {
+    if (!K_LOG) { return none; }
+    return k_proof(rule, a, b, "");
+}
+
+Proof? k_w_vt(int rule, HolTerm v, Thm th) {
+    if (!K_LOG) { return none; }
+    Proof w = k_proof(rule, th, none, "");
+    w.terms.push(v);
+    return w;
+}
+
+Proof? k_w_inst_type(List<string> names, List<HolType> tys, Thm th) {
+    if (!K_LOG) { return none; }
+    Proof w = k_proof(R_INST_TYPE, th, none, "");
+    for (int i = 0; i < names.len(); i += 1) {
+        w.names.push(names[i]);
+        w.tys.push(tys[i]);
+    }
+    return w;
+}
+
+Proof? k_w_inst(List<HolTerm> vars, List<HolTerm> terms, Thm th) {
+    if (!K_LOG) { return none; }
+    Proof w = k_proof(R_INST, th, none, "");
+    for (int i = 0; i < vars.len(); i += 1) { w.terms.push(vars[i]); }
+    for (int j = 0; j < terms.len(); j += 1) { w.terms.push(terms[j]); }
+    return w;
+}
+
+Proof? k_w_def(string name, HolTerm t) {
+    if (!K_LOG) { return none; }
+    Proof w = k_proof(R_DEF, none, none, "");
+    w.names.push(name);
+    w.terms.push(t);
+    return w;
+}
+
+Proof? k_w_tydef(int rule, string tyname, string absname, string repname, Thm th) {
+    if (!K_LOG) { return none; }
+    Proof w = k_proof(rule, th, none, "");
+    w.names.push(tyname);
+    w.names.push(absname);
+    w.names.push(repname);
+    return w;
+}
+
+Proof? k_w_axiom(string label) {
+    if (!K_LOG) { return none; }
+    return k_proof(R_AXIOM, none, none, label);
+}
 
 // ---- the primitive inference rules --------------------------------------------------------
 
 // REFL: |- t = t
 Thm? hol_refl(HolTerm t) {
-    if (let e = hol_mk_eq(t, t)) { return k_mk_thm(new List<HolTerm>(), e); }
+    if (let e = hol_mk_eq(t, t)) { return k_mk_thm_w(new List<HolTerm>(), e, k_w_t(R_REFL, t)); }
     return none;
 }
 
@@ -628,7 +731,7 @@ Thm? hol_trans(Thm th1, Thm th2) {
     if (let e1 = hol_dest_eq(th1.concl)) {
         if (let e2 = hol_dest_eq(th2.concl)) {
             if (hol_tm_eq(e1.body, e2.var)) {
-                if (let e = hol_mk_eq(e1.var, e2.body)) { return k_mk_thm(k_hyps_union(th1.hyps, th2.hyps), e); }
+                if (let e = hol_mk_eq(e1.var, e2.body)) { return k_mk_thm_w(k_hyps_union(th1.hyps, th2.hyps), e, k_w_tt(R_TRANS, th1, th2)); }
             }
         }
     }
@@ -641,7 +744,7 @@ Thm? hol_mk_comb_rule(Thm th1, Thm th2) {
         if (let e2 = hol_dest_eq(th2.concl)) {
             if (let l = hol_mk_comb(e1.var, e2.var)) {
                 if (let r = hol_mk_comb(e1.body, e2.body)) {
-                    if (let e = hol_mk_eq(l, r)) { return k_mk_thm(k_hyps_union(th1.hyps, th2.hyps), e); }
+                    if (let e = hol_mk_eq(l, r)) { return k_mk_thm_w(k_hyps_union(th1.hyps, th2.hyps), e, k_w_tt(R_MK_COMB, th1, th2)); }
                 }
             }
         }
@@ -658,7 +761,7 @@ Thm? hol_abs_rule(HolTerm v, Thm th) {
     if (let e1 = hol_dest_eq(th.concl)) {
         if (let l = hol_mk_abs(v, e1.var)) {
             if (let r = hol_mk_abs(v, e1.body)) {
-                if (let e = hol_mk_eq(l, r)) { return k_mk_thm(k_hyps_copy(th.hyps), e); }
+                if (let e = hol_mk_eq(l, r)) { return k_mk_thm_w(k_hyps_copy(th.hyps), e, k_w_vt(R_ABS, v, th)); }
             }
         }
     }
@@ -672,7 +775,7 @@ Thm? hol_beta(HolTerm t) {
         if (let a = t.right) {
             if (f.kind != TM_ABS) { return none; }
             if (let body = f.left) {
-                if (let e = hol_mk_eq(t, k_open_bound(body, a, 0))) { return k_mk_thm(new List<HolTerm>(), e); }
+                if (let e = hol_mk_eq(t, k_open_bound(body, a, 0))) { return k_mk_thm_w(new List<HolTerm>(), e, k_w_t(R_BETA, t)); }
             }
         }
     }
@@ -684,13 +787,13 @@ Thm? hol_assume(HolTerm p) {
     if (!k_is_bool_ty(p.ty)) { return none; }
     List<HolTerm> hyps = new List<HolTerm>();
     hyps.push(p);
-    return k_mk_thm(hyps, p);
+    return k_mk_thm_w(hyps, p, k_w_t(R_ASSUME, p));
 }
 
 // EQ_MP: A |- p = q and B |- p give A u B |- q
 Thm? hol_eq_mp(Thm th1, Thm th2) {
     if (let e1 = hol_dest_eq(th1.concl)) {
-        if (hol_tm_eq(e1.var, th2.concl)) { return k_mk_thm(k_hyps_union(th1.hyps, th2.hyps), e1.body); }
+        if (hol_tm_eq(e1.var, th2.concl)) { return k_mk_thm_w(k_hyps_union(th1.hyps, th2.hyps), e1.body, k_w_tt(R_EQ_MP, th1, th2)); }
     }
     return none;
 }
@@ -698,7 +801,7 @@ Thm? hol_eq_mp(Thm th1, Thm th2) {
 // DEDUCT_ANTISYM_RULE: A |- p and B |- q give (A - {q}) u (B - {p}) |- p = q
 Thm? hol_deduct_antisym(Thm th1, Thm th2) {
     if (let e = hol_mk_eq(th1.concl, th2.concl)) {
-        return k_mk_thm(k_hyps_union(k_hyps_remove(th1.hyps, th2.concl), k_hyps_remove(th2.hyps, th1.concl)), e);
+        return k_mk_thm_w(k_hyps_union(k_hyps_remove(th1.hyps, th2.concl), k_hyps_remove(th2.hyps, th1.concl)), e, k_w_tt(R_DEDUCT, th1, th2));
     }
     return none;
 }
@@ -711,7 +814,7 @@ Thm? hol_inst_type(List<string> names, List<HolType> tys, Thm th) {
         HolTerm h = k_inst_type_tm(names, tys, th.hyps[i]);
         if (!k_hyps_has(hyps, h)) { hyps.push(h); }
     }
-    return k_mk_thm(hyps, k_inst_type_tm(names, tys, th.concl));
+    return k_mk_thm_w(hyps, k_inst_type_tm(names, tys, th.concl), k_w_inst_type(names, tys, th));
 }
 
 // INST: substitute terms for free variables throughout a theorem
@@ -725,7 +828,7 @@ Thm? hol_inst(List<HolTerm> vars, List<HolTerm> terms, Thm th) {
         HolTerm h = k_inst_tm(vars, terms, th.hyps[j]);
         if (!k_hyps_has(hyps, h)) { hyps.push(h); }
     }
-    return k_mk_thm(hyps, k_inst_tm(vars, terms, th.concl));
+    return k_mk_thm_w(hyps, k_inst_tm(vars, terms, th.concl), k_w_inst(vars, terms, th));
 }
 
 // ---- definitions --------------------------------------------------------------------
@@ -748,7 +851,7 @@ Thm? hol_new_definition(string name, HolTerm t) {
         if (!found) { return none; }
     }
     HolTerm c = k_mk_const_node(name, t.ty, t.ty, t, none, C_DEF, k_new_ident(1, name, C_DEF, t.ty, t, none));
-    if (let e = hol_mk_eq(c, t)) { return k_mk_thm(new List<HolTerm>(), e); }
+    if (let e = hol_mk_eq(c, t)) { return k_mk_thm_w(new List<HolTerm>(), e, k_w_def(name, t)); }
     return none;
 }
 
@@ -804,7 +907,7 @@ TypeDefinition? hol_new_type_definition(string tyname, string absname, string re
                                 if (let inner_eq = hol_mk_eq(rep_abs_r, r)) {
                                     if (let p_r = hol_mk_comb(p, r)) {
                                         if (let e2 = hol_mk_eq(p_r, inner_eq)) {
-                                            return new TypeDefinition{abs_rep: k_mk_thm(new List<HolTerm>(), e1), rep_abs: k_mk_thm(new List<HolTerm>(), e2)};
+                                            return new TypeDefinition{abs_rep: k_mk_thm_w(new List<HolTerm>(), e1, k_w_tydef(R_TYDEF_AR, tyname, absname, repname, th)), rep_abs: k_mk_thm_w(new List<HolTerm>(), e2, k_w_tydef(R_TYDEF_RA, tyname, absname, repname, th))};
                                         }
                                     }
                                 }
@@ -948,7 +1051,7 @@ Thm? hol_eta(HolTerm t) {
         if (let range = k_fun_range(t.ty)) {
             // \x. t x, built directly: t is locally closed, so it needs no shifting.
             HolTerm lhs = k_mk_abs_node("x", dom, k_mk_comb_unchecked(t, k_mk_bnd(0, dom), range));
-            if (let e = hol_mk_eq(lhs, t)) { return k_mk_thm(new List<HolTerm>(), e); }
+            if (let e = hol_mk_eq(lhs, t)) { return k_mk_thm_w(new List<HolTerm>(), e, k_w_t(R_ETA, t)); }
         }
     }
     return none;
@@ -960,7 +1063,7 @@ Thm hol_axiom_select() {
     HolTerm pv = hol_mk_var("P", hol_ty_fun(a, hol_ty_bool()));
     HolTerm x = hol_mk_var("x", a);
     HolTerm chosen = k_ap(pv, k_ap(hol_mk_select_const(a), pv));
-    return k_mk_thm(new List<HolTerm>(), k_forall_tm(pv, k_forall_tm(x, k_imp_tm(k_ap(pv, x), chosen))));
+    return k_mk_thm_w(new List<HolTerm>(), k_forall_tm(pv, k_forall_tm(x, k_imp_tm(k_ap(pv, x), chosen))), k_w_axiom("SELECT"));
 }
 
 // INFINITY_AX: |- ?f:ind->ind. ONE_ONE f /\ ~(ONTO f)
@@ -972,8 +1075,62 @@ Thm hol_axiom_infinity() {
     HolTerm one_one = k_at_type(k_def_const(hol_def_one_one()), pred);
     HolTerm onto = k_at_type(k_def_const(hol_def_onto()), pred);
     HolTerm not_c = k_def_const(hol_def_not());
-    return k_mk_thm(new List<HolTerm>(), k_exists_tm(f, k_and_tm(k_ap(one_one, f), k_ap(not_c, k_ap(onto, f)))));
+    return k_mk_thm_w(new List<HolTerm>(), k_exists_tm(f, k_and_tm(k_ap(one_one, f), k_ap(not_c, k_ap(onto, f)))), k_w_axiom("INFINITY"));
 }
+
+// ---- proof records, read-only (for the untrusted serialiser) ---------------------------
+
+// The rule that derived th, or 0 if it has no record (logging off, or k_mk_thm).
+int hol_proof_rule(Thm th) {
+    if (let w = th.why) { return w.rule; }
+    return 0;
+}
+
+Thm? hol_proof_prem(Thm th, int i) {
+    if (let w = th.why) {
+        if (i == 0) { return w.p1; }
+        if (i == 1) { return w.p2; }
+    }
+    return none;
+}
+
+int hol_proof_term_count(Thm th) {
+    if (let w = th.why) { return w.terms.len(); }
+    return 0;
+}
+
+HolTerm? hol_proof_term(Thm th, int i) {
+    if (let w = th.why) {
+        if (i >= 0 && i < w.terms.len()) { return w.terms[i]; }
+    }
+    return none;
+}
+
+int hol_proof_name_count(Thm th) {
+    if (let w = th.why) { return w.names.len(); }
+    return 0;
+}
+
+string hol_proof_name(Thm th, int i) {
+    if (let w = th.why) {
+        if (i >= 0 && i < w.names.len()) { return w.names[i]; }
+    }
+    return "";
+}
+
+HolType? hol_proof_type(Thm th, int i) {
+    if (let w = th.why) {
+        if (i >= 0 && i < w.tys.len()) { return w.tys[i]; }
+    }
+    return none;
+}
+
+string hol_proof_label(Thm th) {
+    if (let w = th.why) { return w.label; }
+    return "";
+}
+
+bool hol_logging() { return K_LOG; }
 
 // ---- display (not trusted: used only for messages and tests) -----------------------------
 

@@ -1034,10 +1034,12 @@ printf 'import "kernel.cap";\nint main() {\n    Thm bad = new Thm{hyps: new List
 printf 'import "kernel.cap";\nint main() {\n    if (let th = hol_assume(hol_mk_var("p", hol_ty_bool()))) { th.hyps.clear(); println(hol_thm_string(th)); }\n    return 0;\n}\n' > "$tmp/hol/forge_hyps.cap"
 printf 'import "kernel.cap";\nint main() {\n    if (let th = hol_refl(hol_mk_var("p", hol_ty_bool()))) { HolTerm c = hol_concl(th); c.name = "q"; println(hol_thm_string(th)); }\n    return 0;\n}\n' > "$tmp/hol/forge_term.cap"
 hfail=0
-for f in forge_new forge_hyps forge_term; do
+printf 'import "kernel.cap";\nint main() {\n    if (let th = hol_refl(hol_mk_var("p", hol_ty_bool()))) { th.why = none; println(hol_thm_string(th)); }\n    return 0;\n}\n' > "$tmp/hol/forge_why.cap"
+printf 'import "kernel.cap";\nint main() {\n    if (let th = hol_refl(hol_mk_var("p", hol_ty_bool()))) { if (let w = th.why) { w.rule = 7; } }\n    return 0;\n}\n' > "$tmp/hol/forge_proof.cap"
+for f in forge_new forge_hyps forge_term forge_why forge_proof; do
   if "$C" check "$tmp/hol/$f.cap" >"$tmp/hol/$f.out" 2>&1 || ! grep -q 'CAP-PRIVATE' "$tmp/hol/$f.out"; then bad "HOL kernel" "$f was not refused with CAP-PRIVATE"; hfail=1; fi
 done
-(( hfail )) || ok "theorems cannot be forged: constructing a Thm, or reaching into a Thm or HolTerm, is refused (CAP-PRIVATE)"
+(( hfail )) || ok "theorems cannot be forged: constructing a Thm, or reaching into a Thm, its proof record or a HolTerm, is refused (CAP-PRIVATE)"
 
 section "native backend: x86-64 executables with no C compiler, differential against the C backend"
 # compiler/native.cap. Each program is built by both backends; standard output,
