@@ -1161,6 +1161,22 @@ PYEOF
         ok "N5: the native compiler compiles itself collecting every 500 allocations, output identical"
       else bad "N5 compiler stress" "output differs under CAPSTAN_GC_STRESS=500"; fi
     fi
+    # Native against CCAM, the reference machine of the native compiler RFC: random
+    # programs in the CCAM scalar subset must give the same output, the same 64-bit
+    # results and the same traps. Negative control: an evaluator that flips one output
+    # bit must be caught.
+    CCAM_N=1000; (( FULL )) && CCAM_N=20000
+    if "$C" build -o "$tmp/ccev.c" "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" \
+         "$ROOT/compiler/checker.cap" "$ROOT/verification/ccam_core.cap" "$ROOT/verification/ccam_calls.cap" \
+         "$ROOT/verification/ccam_lowering.cap" "$ROOT/tools/ccam_eval.cap" >/dev/null 2>&1 &&
+       "$CC" $CFLAGS "$tmp/ccev.c" -o "$tmp/ccev" 2>/dev/null; then
+      if out="$($PY "$ROOT/tests/native/ccam_fuzz.py" "$tmp/ccev" "$C" "$NRT" "$CCAM_N" "${CAPSTAN_FUZZ_SEED:-1}" 2>&1)"; then
+        printf '#!/bin/sh\n"%s" "$@" | sed "0,/1/s//0/"\n' "$tmp/ccev" > "$tmp/ccev-wrong"; chmod +x "$tmp/ccev-wrong"
+        if $PY "$ROOT/tests/native/ccam_fuzz.py" "$tmp/ccev-wrong" "$C" "$NRT" 30 1 >/dev/null 2>&1; then
+          bad "native vs CCAM" "a deliberately wrong evaluator was not detected"
+        else ok "native vs CCAM: $(printf '%s' "$out" | tail -1)"; fi
+      else bad "native vs CCAM" "$(printf '%s' "$out" | grep -v '^ \|^$' | head -8)"; fi
+    else bad "native vs CCAM" "the CCAM evaluator driver failed to build"; fi
     # Independent image validation (tools/native_check.cap): permissions, layout, entry and
     # collector metadata of the executables just built, and negative controls.
     if "$C" build -o "$tmp/nchk.c" "$ROOT/tools/native_check.cap" >/dev/null 2>&1 && "$CC" $CFLAGS "$tmp/nchk.c" -o "$tmp/nchk" 2>/dev/null &&
