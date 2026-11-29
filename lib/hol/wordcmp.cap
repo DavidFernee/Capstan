@@ -1,0 +1,84 @@
+// Unsigned and signed comparison of 64-bit words.
+//
+//     word_lo u v = w2n u < w2n v                                    (unsigned)
+//     word_lt u v = (msb u /\ ~msb v) \/ ((msb u = msb v) /\ word_lo u v)   (signed)
+//
+// A word with the sign bit set is negative in two's complement, so it is below every
+// word without it; between words of the same sign the signed and unsigned orders agree.
+// The propositional steps are proved by the tautology checker over variables and then
+// instantiated. Untrusted, like the other libraries.
+
+import "word.cap";
+
+struct WordCmp {
+    WordTheory wt;
+    HolContext ctx;
+    Thm? lo_def;
+    Thm? lt_def;
+    Thm? lo_irrefl;
+    Thm? lt_irrefl;
+    Thm? lt_same_sign;
+    Thm? lt_neg_pos;
+    Thm? not_lt_pos_neg;
+}
+
+Thm? inst_bools(List<string> names, List<HolTerm> terms, Thm? th) {
+    List<HolTerm> vars = new List<HolTerm>();
+    for (int i = 0; i < names.len(); i += 1) { vars.push(hol_mk_var(names[i], hol_ty_bool())); }
+    if (let t = th) { return hol_inst(vars, terms, t); }
+    return none;
+}
+
+// |- schema[terms/p,q,l], where schema is a tautology over p, q and l.
+Thm? taut_at(HolContext ctx, string schema, HolTerm p, HolTerm q, HolTerm l) {
+    HolContext bc = ctx_with_vars(ctx);
+    ctx_vars(bc, "p q l", "bool");
+    List<string> names = new List<string>();
+    names.push("p");
+    names.push("q");
+    names.push("l");
+    List<HolTerm> terms = new List<HolTerm>();
+    terms.push(p);
+    terms.push(q);
+    terms.push(l);
+    return inst_bools(names, terms, taut(atm(bc, schema)));
+}
+
+WordCmp word_cmp() {
+    WordTheory wt = word_theory();
+    OrderTheory ot = wt.lt.nm.et.dt.ot;
+    HolContext ctx = ctx_with_vars(wt.ctx);
+    ctx_vars(ctx, "u v", "word64");
+    WordCmp wc = new WordCmp{wt: wt, ctx: ctx, lo_def: none, lt_def: none, lo_irrefl: none, lt_irrefl: none, lt_same_sign: none, lt_neg_pos: none, not_lt_pos_neg: none};
+    wc.lo_def = hol_new_definition("word_lo", atm(ctx, "\\u v. w2n u < w2n v"));
+    ctx_add_const(ctx, "word_lo", defined(wc.lo_def));
+    wc.lt_def = hol_new_definition("word_lt", atm(ctx, "\\u v. (word_msb u /\\ ~word_msb v) \\/ ((word_msb u = word_msb v) /\\ word_lo u v)"));
+    ctx_add_const(ctx, "word_lt", defined(wc.lt_def));
+    HolTerm u = atm(ctx, "u");
+    HolTerm v = atm(ctx, "v");
+    HolTerm mu = atm(ctx, "word_msb u");
+    HolTerm mv = atm(ctx, "word_msb v");
+    HolTerm luu = atm(ctx, "word_lo u u");
+    HolTerm luv = atm(ctx, "word_lo u v");
+    // ~(word_lo u u): it unfolds to w2n u < w2n u, which is F
+    Thm? lo_f = trans(unfold_norm(wc.lo_def, luu), spec(atm(ctx, "w2n u"), ot.lt_refl));
+    wc.lo_irrefl = gen(u, mp(taut_at(ctx, "(l = F) ==> ~l", mu, mu, luu), lo_f));
+    // ~(word_lt u u)
+    Thm? uu = unfold_norm(wc.lt_def, atm(ctx, "word_lt u u"));
+    Thm? body_f = mp(taut_at(ctx, "~l ==> ~((p /\\ ~p) \\/ ((p = p) /\\ l))", mu, mu, luu), spec(u, wc.lo_irrefl));
+    wc.lt_irrefl = gen(u, eq_mp(ap_term_opt(const_named(ctx, "~"), sym(uu)), body_f));
+    // the same sign: signed and unsigned agree
+    Thm? uv = unfold_norm(wc.lt_def, atm(ctx, "word_lt u v"));
+    HolTerm same = atm(ctx, "word_msb u = word_msb v");
+    Thm? agree = mp(taut_at(ctx, "(p = q) ==> (((p /\\ ~q) \\/ ((p = q) /\\ l)) = l)", mu, mv, luv), hol_assume(same));
+    wc.lt_same_sign = gen(u, gen(v, disch(same, trans(uv, agree))));
+    // negative below non-negative
+    HolTerm np = atm(ctx, "word_msb u /\\ ~word_msb v");
+    Thm? holds = mp(taut_at(ctx, "(p /\\ ~q) ==> ((p /\\ ~q) \\/ ((p = q) /\\ l))", mu, mv, luv), hol_assume(np));
+    wc.lt_neg_pos = gen(u, gen(v, disch(np, eq_mp(sym(uv), holds))));
+    // and never non-negative below negative
+    HolTerm pn = atm(ctx, "~word_msb u /\\ word_msb v");
+    Thm? fails = mp(taut_at(ctx, "(~p /\\ q) ==> ~((p /\\ ~q) \\/ ((p = q) /\\ l))", mu, mv, luv), hol_assume(pn));
+    wc.not_lt_pos_neg = gen(u, gen(v, disch(pn, eq_mp(ap_term_opt(const_named(ctx, "~"), sym(uv)), fails))));
+    return wc;
+}
