@@ -1,0 +1,262 @@
+// The model compiler for expressions (docs/architecture/E2E-SLICE.md, theorem 3), and the first
+// cases of its correctness (theorem 4).
+//
+// CE e k is the list of instructions compiler/native.cap emits for the cap_sem expression e,
+// placed at code index k (jump targets are absolute indices). It follows nx_expr, two, int_op,
+// nx_binary and check_cc exactly:
+//
+//     LIT w          mov rax, w
+//     VAR x          mov rax, [rbp + SLOT x]                  SLOT x = -(16 + 8x): slot x+1
+//     e1 op e2       code for e1; push rax; code for e2; mov rcx, rax; pop rax; then
+//                      + - *        add/sub/imul rax, rcx; jno next; panic
+//                      < <= ==      cmp rax, rcx; setl/setle/sete al with movzx
+//
+// AT code k l says the list l sits in the code from index k (by list recursion), with
+// AT code k (APPEND l1 l2) = AT code k l1 /\ AT code (k + LENGTH l1) l2.
+//
+// Proved here: the compiler's equation for every expression form, the AT laws, and correctness
+// for literals and variables: from pc = k, one step reaches k + 1 with rax holding the
+// expression's value (a variable's value is read from its slot), every other register and the
+// memory unchanged. The binary cases, which need the pushes kept apart from the slots, come next.
+// cap_sem.cap and x64m.cap are built on one signed-value theory, so they share their numbers.
+// Untrusted, like the other libraries.
+
+import "cap_sem.cap";
+import "x64m.cap";
+import "listrec.cap";
+
+struct CompileE {
+    CapSem cs;
+    X64M m;
+    ListRec lr;
+    HolContext ctx;
+    List<Thm> rw;
+    Thm? at_spec;
+    Thm? at_append;
+    Thm? slot_def;
+    Thm? optail_def;
+    Thm? ce_spec;
+    Thm? ce_lit;
+    Thm? ce_var;
+    Thm? ce_add;
+    Thm? ce_sub;
+    Thm? ce_mul;
+    Thm? ce_lt;
+    Thm? ce_le;
+    Thm? ce_eq;
+    Thm? lit_ok;
+    Thm? var_ok;
+}
+
+HolTerm ce(CompileE c, string s) { return atm(c.ctx, s); }
+
+string ce_su(int k) {
+    string s = "0";
+    for (int i = 0; i < k; i += 1) { s = "SUC (" + s + ")"; }
+    return s;
+}
+
+List<HolType> ce_ty1(HolType a) {
+    List<HolType> l = new List<HolType>();
+    l.push(a);
+    return l;
+}
+
+List<HolType> ce_ty2(HolType a, HolType b) {
+    List<HolType> l = ce_ty1(a);
+    l.push(b);
+    return l;
+}
+
+List<string> ce_nm(string a, string b) {
+    List<string> l = new List<string>();
+    l.push(a);
+    if (b.len() > 0) { l.push(b); }
+    return l;
+}
+
+CompileE compile_e() {
+    SvalTheory sv = sval_theory();
+    CapSem cs = cap_sem_from(sv);
+    X64M m = x64_machine_from(x64_cmp_from(x64_theory_from(sv)));
+    ListRec lr = list_rec_from(cs.tr.tt.lt);
+    HolContext ctx = ctx_with_vars(m.ctx);
+    ctx_add_const(ctx, "LENGTH", const_named(lr.ctx, "LENGTH"));
+    ctx_add_const(ctx, "APPEND", const_named(lr.ctx, "APPEND"));
+    HolType num = hol_type_of(atm(ctx, "0"));
+    HolType word = hol_type_of(atm(ctx, "n2w 0"));
+    HolType ins = hol_type_of(atm(ctx, "I_PANIC"));
+    HolType code = hol_ty_fun(num, ins);
+    HolType lst = hol_ty_subst(ce_nm("A", ""), ce_ty1(ins), hol_type_of(atm(lr.ctx, "l")));
+    HolType lab = hol_type_of(atm(ctx, "(0, (0, n2w 0))"));
+    HolType tree = hol_ty_subst(ce_nm("L", ""), ce_ty1(lab), hol_type_of(atm(cs.tr.tt.ctx, "tr")));
+    tdeclare(ctx, "k x op", num);
+    tdeclare(ctx, "w", word);
+    tdeclare(ctx, "code", code);
+    tdeclare(ctx, "i", ins);
+    tdeclare(ctx, "l l1 l2 t", lst);
+    tdeclare(ctx, "e e1 e2 t1 t2", tree);
+    tdeclare(ctx, "c", lab);
+    tdeclare(ctx, "f1 f2", hol_ty_fun(num, lst));
+    tdeclare(ctx, "g", hol_ty_fun(code, hol_ty_fun(num, hol_ty_bool())));
+    tdeclare(ctx, "s", hol_type_of(atm(m.ctx, "s")));
+    CompileE c = new CompileE{cs: cs, m: m, lr: lr, ctx: ctx, rw: new List<Thm>(), at_spec: none, at_append: none, slot_def: none, optail_def: none, ce_spec: none, ce_lit: none, ce_var: none, ce_add: none, ce_sub: none, ce_mul: none, ce_lt: none, ce_le: none, ce_eq: none, lit_ok: none, var_ok: none};
+    ce_at(c, ins, lst, code);
+    ce_compiler(c, lab, lst, tree, num, ins);
+    ce_leaves(c);
+    return c;
+}
+
+// AT code k l, by list recursion, and its law for APPEND.
+void ce_at(CompileE c, HolType ins, HolType lst, HolType code) {
+    HolContext ctx = c.ctx;
+    ListRec lr = c.lr;
+    HolType num = hol_type_of(ce(c, "0"));
+    HolType b = hol_ty_fun(code, hol_ty_fun(num, hol_ty_bool()));
+    Thm? rec = hol_inst_type_opt(ce_nm("A", "B"), ce_ty2(ins, b), lr.recursion);
+    HolTerm e0 = ce(c, "\\code k. T");
+    HolTerm f = ce(c, "\\g i t code k. (code k = i) /\\ g code (SUC k)");
+    Thm? atl = new_spec(ctx, "ATL", rewrite_rule(new List<Thm>(), spec(f, spec(e0, rec))));
+    Thm? atd = hol_new_definition("AT", ce(c, "\\code k l. ATL l code k"));
+    ctx_add_const(ctx, "AT", defined(atd));
+    // AT code k NIL = T;  AT code k (CONS i t) = (code k = i /\ AT code (SUC k) t)
+    Thm? fold = gen(ce(c, "code"), gen(ce(c, "k"), gen(ce(c, "t"), sym(unfold_norm(atd, ce(c, "AT code k t"))))));
+    List<Thm> ue = thms(atd, conjunct1(atl), conjunct2(atl), none);
+    Thm? a0 = gen(ce(c, "code"), gen(ce(c, "k"), rewrite_with(ue, ce(c, "AT code k NIL"))));
+    Thm? a1r = rewrite_with(ue, ce(c, "AT code k (CONS i t)"));
+    Thm? a1 = gen(ce(c, "code"), gen(ce(c, "k"), gen(ce(c, "i"), gen(ce(c, "t"), xm_rhs(thms(fold, none, none, none), a1r)))));
+    c.at_spec = conj(a0, a1);
+    // AT code k (APPEND l1 l2) = AT code k l1 /\ AT code (k + LENGTH l1) l2, by induction on l1
+    Thm? app = hol_inst_type_opt(ce_nm("A", ""), ce_ty1(ins), lr.append);
+    Thm? len = hol_inst_type_opt(ce_nm("A", ""), ce_ty1(ins), lr.length);
+    ArithTheory at = c.cs.sv.it.lt.nm.et.dt.ot.at;
+    List<Thm> eqs = thms(conjunct1(app), conjunct2(app), conjunct1(len), conjunct2(len));
+    add_all(eqs, thms(conjunct1(c.at_spec), conjunct2(c.at_spec), at.add_0_right, at.add_suc_right));
+    add_all(eqs, thms(at.add_suc, refl_clause(), none, none));
+    add_all(eqs, c.cs.sv.it.lt.nm.et.dt.ot.simps);
+    HolContext bc = ctx_with_vars(ctx);
+    ctx_vars(bc, "p q l", "bool");
+    add_all(eqs, thms(taut(atm(bc, "((p /\\ q) /\\ l) = (p /\\ (q /\\ l))")), none, none, none));
+    HolTerm lam = ce(c, "\\l1. !k. AT code k (APPEND l1 l2) = (AT code k l1 /\\ AT code (k + LENGTH l1) l2)");
+    Thm? ind = hol_inst_type_opt(ce_nm("A", ""), ce_ty1(ins), lr.lt.induction);
+    Thm? ind2 = rewrite_rule(new List<Thm>(), spec(lam, ind));
+    // base: APPEND NIL l2 = l2, AT code k NIL = T, k + 0 = k
+    // the base goal, from the induction theorem itself (so NIL has the instruction type)
+    Thm? base = none;
+    if (let ci = concl_of(ind2)) {
+        if (let ante = hol_rand_opt(hol_rator(ci))) {
+            if (let b0 = hol_rand_opt(hol_rator(ante))) {
+                if (let lamk = hol_rand(b0)) {
+                    if (let body = open_with(lamk, ce(c, "k"))) { base = gen(ce(c, "k"), rw_prove(eqs, body)); }
+                }
+            }
+        }
+    }
+    // step: with the hypothesis for t at SUC k
+    HolTerm ih = ce(c, "!k. AT code k (APPEND t l2) = (AT code k t /\\ AT code (k + LENGTH t) l2)");
+    List<Thm> se = thms(hol_assume(ih), none, none, none);
+    add_all(se, eqs);
+    Thm? stp = gen(ce(c, "i"), gen(ce(c, "t"), disch(ih, gen(ce(c, "k"), rw_prove(se, ce(c, "AT code k (APPEND (CONS i t) l2) = (AT code k (CONS i t) /\\ AT code (k + LENGTH (CONS i t)) l2)"))))));
+    Thm? all = mp(ind2, conj(base, stp));
+    c.at_append = gen(ce(c, "code"), gen(ce(c, "l2"), all));
+}
+
+Thm? hol_inst_type_opt(List<string> names, List<HolType> tys, Thm? th) {
+    if (let t = th) { return hol_inst_type(names, tys, t); }
+    return none;
+}
+
+// The compiler, by tree recursion into num -> instruction list.
+void ce_compiler(CompileE c, HolType lab, HolType lst, HolType tree, HolType num, HolType ins) {
+    HolContext ctx = c.ctx;
+    CapSem cs = c.cs;
+    c.slot_def = hol_new_definition("SLOT", ce(c, "\\x. word_neg (n2w (16 + 8 * x))"));
+    ctx_add_const(ctx, "SLOT", defined(c.slot_def));
+    // the operator's own instructions, at the index os where they start
+    string ck = "\\op k. COND (op = " + ce_su(2) + ") (CONS (I_ADD 0 (SUC 0)) (CONS (I_JCC (SUC 0) (SUC (SUC (SUC k)))) (CONS I_PANIC NIL)))";
+    ck = ck + " (COND (op = " + ce_su(3) + ") (CONS (I_SUB 0 (SUC 0)) (CONS (I_JCC (SUC 0) (SUC (SUC (SUC k)))) (CONS I_PANIC NIL)))";
+    ck = ck + " (COND (op = " + ce_su(4) + ") (CONS (I_IMUL 0 (SUC 0)) (CONS (I_JCC (SUC 0) (SUC (SUC (SUC k)))) (CONS I_PANIC NIL)))";
+    ck = ck + " (COND (op = " + ce_su(5) + ") (CONS (I_CMP 0 (SUC 0)) (CONS (I_SETCC (" + ce_su(12) + ") 0) NIL))";
+    ck = ck + " (COND (op = " + ce_su(6) + ") (CONS (I_CMP 0 (SUC 0)) (CONS (I_SETCC (" + ce_su(14) + ") 0) NIL))";
+    ck = ck + " (CONS (I_CMP 0 (SUC 0)) (CONS (I_SETCC (" + ce_su(4) + ") 0) NIL))))))";
+    c.optail_def = hol_new_definition("OPTAIL", ce(c, ck));
+    ctx_add_const(ctx, "OPTAIL", defined(c.optail_def));
+    Thm? rec = hol_inst_type_opt(ce_nm("L", "B"), ce_ty2(lab, hol_ty_fun(num, lst)), cs.tr.recursion);
+    HolTerm lf = ce(c, "\\c k. COND (FST c = 0) (CONS (I_MOVI 0 (SND (SND c))) NIL) (CONS (I_LOAD 0 (SLOT (FST (SND c)))) NIL)");
+    string kb = "(SUC (k + LENGTH (f1 k)))";
+    string b = "(f2 " + kb + ")";
+    string os = "(SUC (SUC (" + kb + " + LENGTH " + b + ")))";
+    HolTerm nf = ce(c, "\\f1 f2 c t1 t2 k. APPEND (f1 k) (CONS (I_PUSH 0) (APPEND " + b + " (CONS (I_MOVR (SUC 0) 0) (CONS (I_POP 0) (OPTAIL (FST c) " + os + ")))))");
+    c.ce_spec = new_spec(ctx, "CE", rewrite_rule(new List<Thm>(), spec(nf, spec(lf, rec))));
+    // the equations, on the constructors
+    List<Thm> rw = new List<Thm>();
+    add_all(rw, cs.rw);
+    add_all(rw, thms(conjunct1(c.ce_spec), conjunct2(c.ce_spec), c.optail_def, none));
+    CondTheory cond = cs.sv.cond;
+    add_all(rw, thms(hol_inst_type_opt(ce_nm("A", ""), ce_ty1(lst), cond.cond_t), hol_inst_type_opt(ce_nm("A", ""), ce_ty1(lst), cond.cond_f), none, none));
+    c.rw = rw;
+    HolTerm k = ce(c, "k");
+    c.ce_lit = gen(ce(c, "w"), gen(k, ce_rhs(rw, ap_thm(ap_term_opt(const_named(ctx, "CE"), unfold_norm(cs.lit_def, ce(c, "LIT w"))), k))));
+    c.ce_var = gen(ce(c, "x"), gen(k, ce_rhs(rw, ap_thm(ap_term_opt(const_named(ctx, "CE"), unfold_norm(cs.var_def, ce(c, "VAR x"))), k))));
+    c.ce_add = ce_bin(c, "ADDE", cs.adde_def);
+    c.ce_sub = ce_bin(c, "SUBE", cs.sube_def);
+    c.ce_mul = ce_bin(c, "MULE", cs.mule_def);
+    c.ce_lt = ce_bin(c, "LTE", cs.lte_def);
+    c.ce_le = ce_bin(c, "LEE", cs.lee_def);
+    c.ce_eq = ce_bin(c, "EQE", cs.eqe_def);
+}
+
+Thm? ce_bin(CompileE c, string name, Thm? def) {
+    HolTerm k = ce(c, "k");
+    Thm? r = ce_rhs(c.rw, ap_thm(ap_term_opt(const_named(c.ctx, "CE"), unfold_norm(def, ce(c, name + " e1 e2"))), k));
+    // fold the operands' code back to CE e1 and CE e2 (the rewriting leaves them as they are)
+    return gen(ce(c, "e1"), gen(ce(c, "e2"), gen(k, r)));
+}
+
+Thm? ce_rhs(List<Thm> eqs, Thm? th) {
+    if (let cc = concl_of(th)) {
+        if (let r = rhs_of(cc)) { return trans(th, rewrite_with(eqs, r)); }
+    }
+    return none;
+}
+
+// Literals and variables: one instruction.
+void ce_leaves(CompileE c) {
+    HolContext ctx = c.ctx;
+    X64M m = c.m;
+    X64Theory x = m.xc.x;
+    List<Thm> atr = thms(conjunct1(c.at_spec), conjunct2(c.at_spec), none, none);
+    HolTerm hk = ce(c, "PC s = k");
+    HolTerm ne = ce(c, "~(r = 0)");
+    tdeclare(ctx, "r", hol_type_of(ce(c, "0")));
+    // LIT
+    HolTerm hl = ce(c, "AT code k (CE (LIT w) k)");
+    Thm? at_l = rewrite_rule(xm_join(atr, thms(c.ce_lit, none, none, none)), hol_assume(hl));
+    Thm? fetch = trans(ap_term(ce(c, "code"), hol_assume(hk)), conjunct1(at_l));
+    Thm? st1 = xm_step_at(m, "I_MOVI r w", xm_strs("r", "w"), xm_tms(ce(c, "0"), ce(c, "w")), fetch);
+    Thm? run1 = rewrite_with(thms(conjunct1(m.run_spec), conjunct2(m.run_spec), none, none), ce(c, "RUNM (SUC 0) code s"));
+    Thm? s1 = trans(run1, st1);
+    c.lit_ok = ce_leaf_facts(c, s1, hk, hl, ne);
+    // VAR
+    HolTerm hv = ce(c, "AT code k (CE (VAR x) k)");
+    Thm? at_v = rewrite_rule(xm_join(atr, thms(c.ce_var, none, none, none)), hol_assume(hv));
+    Thm? fetch_v = trans(ap_term(ce(c, "code"), hol_assume(hk)), conjunct1(at_v));
+    Thm? stv = xm_step_at(m, "I_LOAD r d", xm_strs("r", "d"), xm_tms(ce(c, "0"), ce(c, "SLOT x")), fetch_v);
+    Thm? sv1 = trans(run1, stv);
+    c.var_ok = ce_leaf_facts(c, sv1, hk, hv, ne);
+}
+
+// From |- RUNM 1 code s = MKST (UPD 0 v (REGS s)) (MEM s) ... (SUC (PC s)): the pc, rax, the
+// other registers and the memory after the step.
+Thm? ce_leaf_facts(CompileE c, Thm? s1, HolTerm hk, HolTerm hat, HolTerm ne) {
+    HolContext ctx = c.ctx;
+    X64M m = c.m;
+    X64Theory x = m.xc.x;
+    List<Thm> eqs = xm_join(m.rw, thms(hol_assume(hk), x.upd_same, none, none));
+    Thm? pc = xm_rhs(eqs, ap_term_opt(const_named(ctx, "PC"), s1));
+    Thm? rax = xm_rhs(eqs, ap_thm(ap_term_opt(const_named(ctx, "REGS"), s1), ce(c, "0")));
+    Thm? other = xm_inst_upd_other(m, "r", "0", ne);
+    Thm? rr = gen(ce(c, "r"), disch(ne, xm_rhs(xm_join(eqs, thms(other, none, none, none)), ap_thm(ap_term_opt(const_named(ctx, "REGS"), s1), ce(c, "r")))));
+    Thm? mem = xm_rhs(eqs, ap_term_opt(const_named(ctx, "MEM"), s1));
+    return disch(hat, disch(hk, conj(pc, conj(rax, conj(rr, mem)))));
+}
