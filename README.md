@@ -78,7 +78,7 @@ Capstan has its own proof checker, written in Capstan: an LCF-style kernel for h
 | Expressions to a register machine | the value lands in the target register; every register below it is preserved |
 | 64-bit immediates | the eight little-endian bytes of a word decode back to it |
 
-These are theorems about **models** of compilation, not yet about the production compiler: its x86-64 output, checked (trapping) arithmetic, control flow, memory management and the correspondence with `compiler/native.cap` are all still to be proved, and the kernel itself is trusted. Every one of these theorems is also re-derived by an independent checker that shares no code with the kernel. The groundwork for checked arithmetic is in place: a type of integers with its ring and order laws, and the sign-bit overflow rules for `+` and `-`. See [HOL-KERNEL.md](docs/architecture/HOL-KERNEL.md) for the trust argument, the libraries and what is not yet covered.
+These are theorems about **models** of compilation, not yet about the production compiler: its x86-64 output, checked (trapping) arithmetic, control flow, memory management and the correspondence with `compiler/native.cap` are all still to be proved, and the kernel itself is trusted. Every one of these theorems is also re-derived by an independent checker that shares no code with the kernel. Capstan's checked arithmetic is specified exactly: over a type of integers, the sign-bit overflow rule for `+` and `-` is proved to fire exactly when the true result is out of the 64-bit range, and `+`, `-` and `*` are proved to give the true result whenever they do not trap. See [HOL-KERNEL.md](docs/architecture/HOL-KERNEL.md) for the trust argument, the libraries and what is not yet covered.
 
 ## Quick start
 
