@@ -1021,7 +1021,7 @@ else bad "HOL kernel" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
 if out="$("$ROOT/bin/capstan" test "$ROOT/lib/hol/bool_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
   ok "basic logic (lib/hol/bool.cap) $(tail -1 <<<"$out"): derived rules, and a first theorem proved from scratch"
 else bad "HOL basic logic" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
-for lib in rewrite:"rewriting (matching, instantiation, depth rewriting, beta)" classical:"classical logic (excluded middle derived from the choice axiom)" taut:"tautology checker" parse:"term parser with type inference" quant:"existential reasoning" nums:"natural numbers from the axiom of infinity: the Peano properties" arith:"arithmetic: addition and multiplication by recursion, their laws by induction" order:"order, predecessor and subtraction" pairs:"pairs: the product type, equality, FST and SND" div:"division with remainder, DIV and MOD" exp:"exponentiation and its laws" numeral:"binary numerals: 2 EXP 64 computed by proof" lemmas:"order lemmas, uniqueness of quotient and remainder" word:"64-bit words: modular addition and multiplication" wordlaws:"remainder laws; word addition and multiplication associate and distribute" wordcmp:"unsigned and signed word comparison" checked:"checked arithmetic: the overflow rules and their laws" int:"the integers: a new type of equivalence classes, its ring and order laws" sval:"signed values of words; checked +, - and * exact unless the true result is out of range" list:"lists: NIL and CONS distinct, CONS injective, induction" listrec:"list recursion, LENGTH and APPEND" cond:"the conditional and pair surjectivity" tree:"binary trees: LEAF and NODE distinct and injective, induction" treerec:"recursion on binary trees" expr:"expressions over 64-bit words and their evaluator" stack:"a verified compiler from expressions to a stack machine" stackv:"the verified compiler with variables" stmt:"verified compilation of assignment programs over a store" regs:"a verified compiler to a register machine" bytes:"little-endian bytes: the eight bytes of a word decode to it"; do
+for lib in rewrite:"rewriting (matching, instantiation, depth rewriting, beta)" classical:"classical logic (excluded middle derived from the choice axiom)" taut:"tautology checker" parse:"term parser with type inference" quant:"existential reasoning" nums:"natural numbers from the axiom of infinity: the Peano properties" arith:"arithmetic: addition and multiplication by recursion, their laws by induction" order:"order, predecessor and subtraction" pairs:"pairs: the product type, equality, FST and SND" div:"division with remainder, DIV and MOD" exp:"exponentiation and its laws" numeral:"binary numerals: 2 EXP 64 computed by proof" lemmas:"order lemmas, uniqueness of quotient and remainder" word:"64-bit words: modular addition and multiplication" wordlaws:"remainder laws; word addition and multiplication associate and distribute" wordcmp:"unsigned and signed word comparison" checked:"checked arithmetic: the overflow rules and their laws" int:"the integers: a new type of equivalence classes, its ring and order laws" sval:"signed values of words; checked +, - and * exact unless the true result is out of range" x64:"x86-64 add, sub and imul: OF is exactly overflow of the true result" list:"lists: NIL and CONS distinct, CONS injective, induction" listrec:"list recursion, LENGTH and APPEND" cond:"the conditional and pair surjectivity" tree:"binary trees: LEAF and NODE distinct and injective, induction" treerec:"recursion on binary trees" expr:"expressions over 64-bit words and their evaluator" stack:"a verified compiler from expressions to a stack machine" stackv:"the verified compiler with variables" stmt:"verified compilation of assignment programs over a store" regs:"a verified compiler to a register machine" bytes:"little-endian bytes: the eight bytes of a word decode to it"; do
   name="${lib%%:*}"; what="${lib#*:}"
   if out="$("$ROOT/bin/capstan" test "$ROOT/lib/hol/${name}_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
     ok "$what: $(tail -1 <<<"$out")"
@@ -1290,6 +1290,23 @@ PYEOF
   else bad "native compiler" "the compiler does not compile natively: $(head -3 "$tmp/capn.err")"; fi
 else
   echo "  skip  native backend tests run on Linux x86-64"
+fi
+
+# The model in lib/hol/x64.cap is of the instructions this backend emits for checked +, - and *:
+# add/sub/imul rax, rcx, then jno over the overflow panic. Check the bytes are exactly those.
+if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
+  mkdir -p "$tmp/x64"
+  printf 'int add(int a, int b) { return a + b; }\nint sub(int a, int b) { return a - b; }\nint mul(int a, int b) { return a * b; }\nint main() {\n    println(int_to_str(add(2, 3) + sub(9, 4) + mul(6, 7)));\n    return 0;\n}\n' > "$tmp/x64/ck.cap"
+  if "$C" native -o "$tmp/x64/ck" --rt "$ROOT/lib/native/rt.cap" "$tmp/x64/ck.cap" >/dev/null 2>&1 && chmod +x "$tmp/x64/ck" && [[ "$("$tmp/x64/ck")" == 52 ]] &&
+     $PY - "$tmp/x64/ck" <<'PYEOF'
+import sys
+b = open(sys.argv[1], "rb").read()
+jno = bytes([0x0F, 0x81])
+need = [bytes([0x48, 0x01, 0xC8]) + jno, bytes([0x48, 0x29, 0xC8]) + jno, bytes([0x48, 0x0F, 0xAF, 0xC1]) + jno]
+sys.exit(0 if all(p in b for p in need) else 1)
+PYEOF
+  then ok "native checked +, - and * are add/sub/imul rax, rcx then jno, the instructions modelled in lib/hol/x64.cap"
+  else bad "native checked arithmetic" "the emitted bytes for checked +, - or * are not the modelled add/sub/imul rax, rcx; jno"; fi
 fi
 
 section "io: standard input and files, native and stage 0"

@@ -1,0 +1,180 @@
+// A first model of x86-64, for the instructions that carry Capstan's checked arithmetic.
+//
+// compiler/native.cap compiles checked a + b, a - b and a * b (on rax and rcx) to
+//
+//     48 01 C8      add  rax, rcx          48 29 C8   sub rax, rcx      48 0F AF C1   imul rax, rcx
+//     0F 81 rel32   jno  ok                (otherwise fall into the overflow panic)
+//
+// The overflow flag is defined here as the Intel manual describes it, by the true signed
+// result: OF is set when that result does not equal the signed value of what is stored,
+//
+//     OF_ADD a b  = ~(sval a + sval b = sval (word_add a b))       (likewise OF_SUB, OF_IMUL)
+//
+// and the registers by an update of the register file rf : num -> word64,
+//
+//     X64_ADD d s rf = UPD d (word_add (rf d) (rf s)) rf            (likewise X64_SUB, X64_IMUL)
+//
+// Proved: each OF equals the sign-bit rule of checked.cap (add_ovf, sub_ovf) or mul_ovf, so the
+// flag the jno tests is exactly overflow of the true result; and after each instruction the
+// destination's signed value is the true result whenever OF is clear, while every other
+// register is unchanged. Untrusted, like the other libraries.
+
+import "sval.cap";
+
+struct X64Theory {
+    SvalTheory sv;
+    HolContext ctx;
+    Thm? upd_def;
+    Thm? upd_same;
+    Thm? upd_other;
+    Thm? of_add_def;
+    Thm? of_sub_def;
+    Thm? of_imul_def;
+    Thm? of_add;
+    Thm? of_sub;
+    Thm? of_imul;
+    Thm? add_def;
+    Thm? sub_def;
+    Thm? imul_def;
+    Thm? add_trap;
+    Thm? add_value;
+    Thm? add_frame;
+    Thm? sub_trap;
+    Thm? sub_value;
+    Thm? sub_frame;
+    Thm? imul_trap;
+    Thm? imul_value;
+    Thm? imul_frame;
+}
+
+HolTerm xt(X64Theory xt0, string s) { return atm(xt0.ctx, s); }
+
+X64Theory x64_theory() {
+    SvalTheory sv = sval_theory();
+    HolContext ctx = ctx_with_vars(sv.ctx);
+    ctx_vars(ctx, "d s k r", "num");
+    ctx_vars(ctx, "a b v", "word64");
+    ctx_vars(ctx, "rf", "num->word64");
+    X64Theory x = new X64Theory{sv: sv, ctx: ctx, upd_def: none, upd_same: none, upd_other: none, of_add_def: none, of_sub_def: none, of_imul_def: none, of_add: none, of_sub: none, of_imul: none, add_def: none, sub_def: none, imul_def: none, add_trap: none, add_value: none, add_frame: none, sub_trap: none, sub_value: none, sub_frame: none, imul_trap: none, imul_value: none, imul_frame: none};
+    x64_regs(x);
+    x64_flags(x);
+    x64_instrs(x);
+    return x;
+}
+
+// The register file: UPD r v rf changes register r to v.
+void x64_regs(X64Theory x) {
+    HolContext ctx = x.ctx;
+    x.upd_def = hol_new_definition("UPD", xt(x, "\\r v rf k. COND (k = r) v (rf k)"));
+    ctx_add_const(ctx, "UPD", defined(x.upd_def));
+    List<string> an = new List<string>();
+    an.push("A");
+    List<HolType> wty = new List<HolType>();
+    wty.push(hol_type_of(xt(x, "v")));
+    Thm? ct_w = none;
+    Thm? cf_w = none;
+    if (let c = x.sv.cond.cond_t) { ct_w = hol_inst_type(an, wty, c); }
+    if (let c = x.sv.cond.cond_f) { cf_w = hol_inst_type(an, wty, c); }
+    HolTerm r = xt(x, "r");
+    HolTerm v = xt(x, "v");
+    HolTerm rf = xt(x, "rf");
+    HolTerm k = xt(x, "k");
+    Thm? us = unfold_norm(x.upd_def, xt(x, "UPD r v rf r"));
+    x.upd_same = gen(r, gen(v, gen(rf, rewrite_rule(thms(eqt_intro(hol_refl(r)), ct_w, none, none), us))));
+    HolTerm ne = xt(x, "~(k = r)");
+    Thm? uo = unfold_norm(x.upd_def, xt(x, "UPD r v rf k"));
+    x.upd_other = gen(r, gen(v, gen(rf, gen(k, disch(ne, rewrite_rule(thms(eqf_intro(hol_assume(ne)), cf_w, none, none), uo))))));
+}
+
+// OF = ~(true result = sval stored) equals the rule `ovf` given its trap and value theorems:
+//     trap:  |- ovf a b = ~in_range64 (true)      value: |- ~ovf a b ==> sval (stored) = true
+Thm? of_bridge(X64Theory x, Thm? of_def, string of_name, string ovf, string truth, string stored, Thm? trap, Thm? value) {
+    HolContext ctx = x.ctx;
+    HolTerm ab = xt(x, ovf + " a b");
+    HolTerm eq = xt(x, truth + " = sval (" + stored + ")");
+    HolTerm ne = xt(x, "~(" + truth + " = sval (" + stored + "))");
+    // ovf ==> the true result is out of range, but the stored value is in range
+    Thm? out = eq_mp(trap, hol_assume(ab));
+    Thm? in_s = eq_mp(ap_term_opt(const_named(ctx, "in_range64"), sym(hol_assume(eq))), spec(xt(x, stored), x.sv.sval_range));
+    Thm? fwd = not_intro(disch(eq, mp(not_elim(out), in_s)));
+    // ~ovf ==> they are equal, so from their difference ovf follows
+    HolTerm nab = xt(x, "~" + ovf + " a b");
+    Thm? eqv = sym(mp(value, hol_assume(nab)));
+    Thm? from_no = contr(ab, mp(not_elim(hol_assume(ne)), eqv));
+    Thm? bwd = disj_cases(spec(ab, excluded_middle()), hol_assume(ab), from_no);
+    Thm? both = deduct_antisym(fwd, bwd);
+    Thm? u = unfold_norm(of_def, xt(x, of_name + " a b"));
+    return gen(xt(x, "a"), gen(xt(x, "b"), trans(u, both)));
+}
+
+void x64_flags(X64Theory x) {
+    HolContext ctx = x.ctx;
+    SvalTheory sv = x.sv;
+    HolTerm a = xt(x, "a");
+    HolTerm b = xt(x, "b");
+    x.of_add_def = hol_new_definition("OF_ADD", xt(x, "\\a b. ~(int_add (sval a) (sval b) = sval (word_add a b))"));
+    ctx_add_const(ctx, "OF_ADD", defined(x.of_add_def));
+    x.of_sub_def = hol_new_definition("OF_SUB", xt(x, "\\a b. ~(int_sub (sval a) (sval b) = sval (word_sub a b))"));
+    ctx_add_const(ctx, "OF_SUB", defined(x.of_sub_def));
+    x.of_imul_def = hol_new_definition("OF_IMUL", xt(x, "\\a b. ~(int_mul (sval a) (sval b) = sval (word_mul a b))"));
+    ctx_add_const(ctx, "OF_IMUL", defined(x.of_imul_def));
+    Thm? at = spec(b, spec(a, sv.add_trap));
+    Thm? av = spec(b, spec(a, sv.add_value));
+    x.of_add = of_bridge(x, x.of_add_def, "OF_ADD", "add_ovf", "int_add (sval a) (sval b)", "word_add a b", at, av);
+    Thm? st = spec(b, spec(a, sv.sub_trap));
+    Thm? svv = spec(b, spec(a, sv.sub_value));
+    x.of_sub = of_bridge(x, x.of_sub_def, "OF_SUB", "sub_ovf", "int_sub (sval a) (sval b)", "word_sub a b", st, svv);
+    Thm? mt = unfold_norm(sv.mul_ovf_def, xt(x, "mul_ovf a b"));
+    Thm? mv = spec(b, spec(a, sv.mul_value));
+    x.of_imul = of_bridge(x, x.of_imul_def, "OF_IMUL", "mul_ovf", "int_mul (sval a) (sval b)", "word_mul a b", mt, mv);
+}
+
+// The three instructions on a register file, and what checked code needs of them.
+void x64_instr(X64Theory x, string name, string word_op, string int_op, string of_name, Thm? of_th, Thm? trap, Thm? value, string which) {
+    HolContext ctx = x.ctx;
+    Thm? def = hol_new_definition(name, xt(x, "\\d s rf. UPD d (" + word_op + " (rf d) (rf s)) rf"));
+    ctx_add_const(ctx, name, defined(def));
+    HolTerm d = xt(x, "d");
+    HolTerm s = xt(x, "s");
+    HolTerm rf = xt(x, "rf");
+    HolTerm k = xt(x, "k");
+    HolTerm ad = xt(x, "rf d");
+    HolTerm bs = xt(x, "rf s");
+    // OF = ~in_range64 (true result)
+    Thm? tr = gen(d, gen(s, gen(rf, trans(spec(bs, spec(ad, of_th)), spec(bs, spec(ad, trap))))));
+    // OF clear ==> the destination holds the true result
+    Thm? u = unfold_norm(def, xt(x, name + " d s rf"));
+    Thm? at_d = trans(ap_thm(u, d), spec(rf, spec(xt(x, word_op + " (rf d) (rf s)"), spec(d, x.upd_same))));
+    HolTerm clear = xt(x, "~" + of_name + " (rf d) (rf s)");
+    Thm? no = eq_mp(ap_term_opt(const_named(ctx, "~"), spec(bs, spec(ad, of_th))), hol_assume(clear));
+    Thm? val = trans(ap_term_opt(const_named(ctx, "sval"), at_d), mp(spec(bs, spec(ad, value)), no));
+    Thm? vl = gen(d, gen(s, gen(rf, disch(clear, val))));
+    // every other register is unchanged
+    HolTerm ne = xt(x, "~(k = d)");
+    Thm? fr = gen(d, gen(s, gen(rf, gen(k, disch(ne, trans(ap_thm(u, k), mp(spec(k, spec(rf, spec(xt(x, word_op + " (rf d) (rf s)"), spec(d, x.upd_other)))), hol_assume(ne))))))));
+    if (which == "add") {
+        x.add_def = def;
+        x.add_trap = tr;
+        x.add_value = vl;
+        x.add_frame = fr;
+    } else if (which == "sub") {
+        x.sub_def = def;
+        x.sub_trap = tr;
+        x.sub_value = vl;
+        x.sub_frame = fr;
+    } else {
+        x.imul_def = def;
+        x.imul_trap = tr;
+        x.imul_value = vl;
+        x.imul_frame = fr;
+    }
+    if (int_op == "") {}
+}
+
+void x64_instrs(X64Theory x) {
+    SvalTheory sv = x.sv;
+    x64_instr(x, "X64_ADD", "word_add", "int_add", "OF_ADD", x.of_add, sv.add_trap, sv.add_value, "add");
+    x64_instr(x, "X64_SUB", "word_sub", "int_sub", "OF_SUB", x.of_sub, sv.sub_trap, sv.sub_value, "sub");
+    Thm? mtrap = gen(xt(x, "a"), gen(xt(x, "b"), unfold_norm(sv.mul_ovf_def, xt(x, "mul_ovf a b"))));
+    x64_instr(x, "X64_IMUL", "word_mul", "int_mul", "OF_IMUL", x.of_imul, mtrap, sv.mul_value, "imul");
+}
