@@ -4,6 +4,7 @@
 import "arith.cap";
 import "stack.cap";
 import "regs.cap";
+import "int.cap";
 import "serialise.cap";
 import "replay.cap";
 
@@ -61,4 +62,10 @@ test "replay: the stack and register compiler correctness theorems" {
         assert(replay_check(wrong_statement(lines)) != "ok");
     } else { assert(false); }
     if (let rt = reg_theory().correct) { assert(replay_check(serialise(rt, 40000000)) == "ok"); } else { assert(false); }
+}
+
+test "replay: integer theorems, through the integer type definition" {
+    IntTheory it = int_theory();
+    if (let th = it.left_distrib) { assert(replay_check(serialise(th, 50000000)) == "ok"); } else { assert(false); }
+    if (let th = it.le_trans) { assert(replay_check(serialise(th, 60000000)) == "ok"); } else { assert(false); }
 }
