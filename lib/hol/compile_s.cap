@@ -255,3 +255,21 @@ void cs_segs(CompileS x) {
     Thm? ss = trans(run1, xm_step_at(m, "I_STORE d r", xm_strs("d", "r"), xm_tms(cst(x, "d1"), cst(x, "0")), hol_assume(hs)));
     x.store_ok = disch(hs, conj(cc_acc(k, base, "PC", ss), conj(cc_acc(k, base, "REGS", ss), cc_acc(k, base, "MEM", ss))));
 }
+
+// FNC desc data lim so nv t k: the code compiler/native.cap emits for an int-only function with body
+// t and nv slots at index k: the prologue (fn_frame.cap), the body, mov rax, 0 and the epilogue.
+// Defined here so that theorem 6 (fn_correct.cap) and translation validation (tools/e2e_model.cap)
+// use the one definition.
+Thm? fnc_define(HolContext ctx) {
+    string k8 = "k";
+    for (int i = 0; i < 8; i += 1) { k8 = "SUC (" + k8 + ")"; }
+    k8 = "(" + k8 + ")";
+    string r4 = "(" + ce_su(4) + ")";
+    string r5 = "(" + ce_su(5) + ")";
+    string pro = "CONS (I_PUSH " + r5 + ") (CONS (I_MOVR " + r5 + " " + r4 + ") (CONS (I_PUSHI desc) (CONS (I_MOVI (" + ce_su(11) + ") data) (CONS (I_CMPM " + r4 + " (" + ce_su(11) + ") lim) (CONS (I_JCC (" + ce_su(2) + ") so) (CONS (I_SUBI " + r4 + " (n2w (8 * nv))) (CONS I_NOP ";
+    string tail = "(CONS (I_MOVI 0 (n2w 0)) (CONS (I_MOVR " + r4 + " " + r5 + ") (CONS (I_POP " + r5 + ") (CONS I_RET NIL))))";
+    string body = pro + "(APPEND (CSX tq 0 " + k8 + ") " + tail + "))))))))";
+    Thm? d = hol_new_definition("FNC", atm(ctx, "\\desc data lim so nv tq k. " + body));
+    ctx_add_const(ctx, "FNC", defined(d));
+    return d;
+}
