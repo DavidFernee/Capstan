@@ -132,19 +132,33 @@ const int R_TYDEF_RA = 13;
 const int R_ETA = 14;
 const int R_AXIOM = 15;
 
-// One derivation step: the rule, its theorem premises, and its term, type and name
-// arguments (for R_INST, terms holds the variables then their replacements). label names
-// an axiom or a built-in definition.
+// One derivation step: the rule, the records of its premises, and its arguments. A record
+// points to its premises' records, not to the premise theorems, so an intermediate theorem's
+// statement (its conclusion and hypotheses) is freed once nothing else holds it: replay
+// re-derives every statement, and keeping them all multiplied a logging build's memory by
+// twenty. t1 is the one term most rules take; the rules with lists of arguments (R_INST,
+// R_INST_TYPE) or names (R_DEF, the type definition rules) have them in more. label names an
+// axiom.
 opaque struct Proof {
     int rule;
-    Thm? p1;
-    Thm? p2;
+    Proof? p1;
+    Proof? p2;
+    HolTerm? t1;
+    ProofArgs? more;
+    string label;
+    // Scratch for the serialiser (which steps it has already written); no rule reads it.
+    int mark;
+}
+
+// The arguments of the rules that take lists: for R_INST, terms holds the variables then their
+// replacements; for R_INST_TYPE, names and tys the type variables and their replacements; for
+// R_DEF and the type definition rules, names the names, and concl the step's conclusion (the
+// serialiser reads the definition entry from it; these steps are few).
+opaque struct ProofArgs {
     List<HolTerm> terms;
     List<string> names;
     List<HolType> tys;
-    string label;
-    // Scratch for the serialiser (which theorems it has already written); no rule reads it.
-    int mark;
+    HolTerm? concl;
 }
 
 // The two theorems a type definition produces.
@@ -662,17 +676,30 @@ List<HolTerm> k_hyps_remove(List<HolTerm> a, HolTerm p) {
 
 Thm k_mk_thm(List<HolTerm> hyps, HolTerm concl) { return new Thm{hyps: hyps, concl: concl, why: none}; }
 
-Thm k_mk_thm_w(List<HolTerm> hyps, HolTerm concl, Proof? why) { return new Thm{hyps: hyps, concl: concl, why: why}; }
+Thm k_mk_thm_w(List<HolTerm> hyps, HolTerm concl, Proof? why) {
+    if (let w = why) {
+        if (let m = w.more) {
+            if (w.rule == R_DEF || w.rule == R_TYDEF_AR || w.rule == R_TYDEF_RA) { m.concl = concl; }
+        }
+    }
+    return new Thm{hyps: hyps, concl: concl, why: why};
+}
 
 // Proof records, built only when logging is on.
-Proof k_proof(int rule, Thm? p1, Thm? p2, string label) {
-    return new Proof{rule: rule, p1: p1, p2: p2, terms: new List<HolTerm>(), names: new List<string>(), tys: new List<HolType>(), label: label, mark: 0};
+Proof k_proof(int rule, Thm? a, Thm? b, string label) {
+    Proof? p1 = none;
+    Proof? p2 = none;
+    if (let x = a) { p1 = x.why; }
+    if (let y = b) { p2 = y.why; }
+    return new Proof{rule: rule, p1: p1, p2: p2, t1: none, more: none, label: label, mark: 0};
 }
+
+ProofArgs k_args() { return new ProofArgs{terms: new List<HolTerm>(), names: new List<string>(), tys: new List<HolType>(), concl: none}; }
 
 Proof? k_w_t(int rule, HolTerm t) {
     if (!K_LOG) { return none; }
     Proof w = k_proof(rule, none, none, "");
-    w.terms.push(t);
+    w.t1 = t;
     return w;
 }
 
@@ -684,42 +711,50 @@ Proof? k_w_tt(int rule, Thm a, Thm b) {
 Proof? k_w_vt(int rule, HolTerm v, Thm th) {
     if (!K_LOG) { return none; }
     Proof w = k_proof(rule, th, none, "");
-    w.terms.push(v);
+    w.t1 = v;
     return w;
 }
 
 Proof? k_w_inst_type(List<string> names, List<HolType> tys, Thm th) {
     if (!K_LOG) { return none; }
     Proof w = k_proof(R_INST_TYPE, th, none, "");
+    ProofArgs m = k_args();
     for (int i = 0; i < names.len(); i += 1) {
-        w.names.push(names[i]);
-        w.tys.push(tys[i]);
+        m.names.push(names[i]);
+        m.tys.push(tys[i]);
     }
+    w.more = m;
     return w;
 }
 
 Proof? k_w_inst(List<HolTerm> vars, List<HolTerm> terms, Thm th) {
     if (!K_LOG) { return none; }
     Proof w = k_proof(R_INST, th, none, "");
-    for (int i = 0; i < vars.len(); i += 1) { w.terms.push(vars[i]); }
-    for (int j = 0; j < terms.len(); j += 1) { w.terms.push(terms[j]); }
+    ProofArgs m = k_args();
+    for (int i = 0; i < vars.len(); i += 1) { m.terms.push(vars[i]); }
+    for (int j = 0; j < terms.len(); j += 1) { m.terms.push(terms[j]); }
+    w.more = m;
     return w;
 }
 
 Proof? k_w_def(string name, HolTerm t) {
     if (!K_LOG) { return none; }
     Proof w = k_proof(R_DEF, none, none, "");
-    w.names.push(name);
-    w.terms.push(t);
+    ProofArgs m = k_args();
+    m.names.push(name);
+    m.terms.push(t);
+    w.more = m;
     return w;
 }
 
 Proof? k_w_tydef(int rule, string tyname, string absname, string repname, Thm th) {
     if (!K_LOG) { return none; }
     Proof w = k_proof(rule, th, none, "");
-    w.names.push(tyname);
-    w.names.push(absname);
-    w.names.push(repname);
+    ProofArgs m = k_args();
+    m.names.push(tyname);
+    m.names.push(absname);
+    m.names.push(repname);
+    w.more = m;
     return w;
 }
 
@@ -1093,66 +1128,66 @@ Thm hol_axiom_infinity() {
 
 // ---- proof records, read-only (for the untrusted serialiser) ---------------------------
 
-// The rule that derived th, or 0 if it has no record (logging off, or k_mk_thm).
-int hol_proof_rule(Thm th) {
-    if (let w = th.why) { return w.rule; }
-    return 0;
-}
+// A theorem's proof record; none with logging off (or for k_mk_thm). The record is opaque:
+// these accessors only read it.
+Proof? hol_why(Thm th) { return th.why; }
 
-Thm? hol_proof_prem(Thm th, int i) {
-    if (let w = th.why) {
-        if (i == 0) { return w.p1; }
-        if (i == 1) { return w.p2; }
-    }
+int hol_pf_rule(Proof w) { return w.rule; }
+
+// A premise's record: i = 0 or 1.
+Proof? hol_pf_prem(Proof w, int i) {
+    if (i == 0) { return w.p1; }
+    if (i == 1) { return w.p2; }
     return none;
 }
 
-int hol_proof_term_count(Thm th) {
-    if (let w = th.why) { return w.terms.len(); }
+int hol_pf_term_count(Proof w) {
+    if (let m = w.more) { return m.terms.len(); }
+    if (let t = w.t1) { return 1; }
     return 0;
 }
 
-HolTerm? hol_proof_term(Thm th, int i) {
-    if (let w = th.why) {
-        if (i >= 0 && i < w.terms.len()) { return w.terms[i]; }
+HolTerm? hol_pf_term(Proof w, int i) {
+    if (let m = w.more) {
+        if (i >= 0 && i < m.terms.len()) { return m.terms[i]; }
+        return none;
     }
+    if (i == 0) { return w.t1; }
     return none;
 }
 
-int hol_proof_name_count(Thm th) {
-    if (let w = th.why) { return w.names.len(); }
+int hol_pf_name_count(Proof w) {
+    if (let m = w.more) { return m.names.len(); }
     return 0;
 }
 
-string hol_proof_name(Thm th, int i) {
-    if (let w = th.why) {
-        if (i >= 0 && i < w.names.len()) { return w.names[i]; }
+string hol_pf_name(Proof w, int i) {
+    if (let m = w.more) {
+        if (i >= 0 && i < m.names.len()) { return m.names[i]; }
     }
     return "";
 }
 
-HolType? hol_proof_type(Thm th, int i) {
-    if (let w = th.why) {
-        if (i >= 0 && i < w.tys.len()) { return w.tys[i]; }
+HolType? hol_pf_type(Proof w, int i) {
+    if (let m = w.more) {
+        if (i >= 0 && i < m.tys.len()) { return m.tys[i]; }
     }
     return none;
 }
 
-string hol_proof_label(Thm th) {
-    if (let w = th.why) { return w.label; }
-    return "";
+string hol_pf_label(Proof w) { return w.label; }
+
+// The conclusion of a definition or type definition step (none for other rules).
+HolTerm? hol_pf_concl(Proof w) {
+    if (let m = w.more) { return m.concl; }
+    return none;
 }
 
-// The serialiser's mark on a theorem's proof record (0 if unmarked or unrecorded), and
-// setting it. Marks are scratch for walking a proof once; no rule reads them.
-int hol_proof_mark(Thm th) {
-    if (let w = th.why) { return w.mark; }
-    return 0;
-}
+// The serialiser's mark on a record (0 if unmarked), and setting it. Marks are scratch for
+// walking a proof once; no rule reads them.
+int hol_pf_mark(Proof w) { return w.mark; }
 
-void hol_proof_set_mark(Thm th, int m) {
-    if (let w = th.why) { w.mark = m; }
-}
+void hol_pf_set_mark(Proof w, int m) { w.mark = m; }
 
 bool hol_logging() { return K_LOG; }
 
