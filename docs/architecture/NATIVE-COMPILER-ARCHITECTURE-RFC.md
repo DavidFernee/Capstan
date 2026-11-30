@@ -634,8 +634,9 @@ Rules: the key theorems are listed in one manifest, kept by the proof work; a di
 
 The exact translation subset and the translator's design; whether `cap_sem` is re-based or related by proof (D3); the format of the key-theorem manifest and of the statement comparison (D4); and whether Lean restatements also carry proofs.
 
+### 22.7 Assurance traceability and engineering acceptance
 
-### 22.7 Assurance traceability and engineering acceptance (proposed clarification)
+**Status:** approved by the project owner on 1 December 2026, as a clarification of D1–D9.
 
 This clarification implements the existing security programme within D1–D9, rather than creating a competing specification or claim inventory. It does not promote existing test or model evidence to production proof.
 
