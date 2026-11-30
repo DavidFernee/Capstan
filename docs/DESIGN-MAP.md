@@ -331,21 +331,27 @@ scope is recorded in [THREAT-MODEL.md](assurance/THREAT-MODEL.md).
 ### 3.2 C-free target architecture — in progress, not yet the default
 
 ```
-Capstan source ──► source validation / lowering ──► validated CCAM
+Capstan source ──► checker ──► lowering ──► validated CCAM (frozen, versioned profiles)
                                                     │
-                               normative semantics / abstract machine
-                                                    │
-                              Lean model and machine-checked fragments
-                                                    │
-                         future native code generation and runtime
+                     verified compiler, defined and proved in HOL (lib/hol/, the proof of record)
+                                                    │  proof-producing translation into Capstan
+                                                    ▼
+                                         x86-64 machine code ──► ELF executable
 ```
 
-CCAM is being established as the canonical typed core representation. Lean currently
-checks selected value, register, arithmetic and finite-machine properties; it does not
-prove the Capstan compiler, source lowering, complete runtime, GC or generated native
-code correct. The intended future implementation path is C-free, but the target is not
-an implemented or verified end-to-end execution pipeline. See the active C-free
-architecture and semantics work for the precise scope and dependencies.
+Two native paths exist today. `compiler/native.cap` is a production-compiler backend that
+writes x86-64 Linux executables directly from the checked tree, with no C toolchain
+(milestones N1 to N6: the whole language and the compiler itself; see
+[NATIVE-BACKEND.md](NATIVE-BACKEND.md)). It does not yet lower through CCAM, and it is not
+the default. The target above is set by
+[Amendment 2 of the native compiler RFC](architecture/NATIVE-COMPILER-ARCHITECTURE-RFC.md#22-amendment-2-the-proof-route-one-semantics-three-verification-roles)
+(30 November 2026): the compiler is proved correct in Capstan's own HOL kernel, its
+emitter is produced from the proved definitions, theorems are stated from frozen CCAM
+profiles, and the native backend becomes the default only once the proof is complete.
+Lean restates the key theorem statements independently, and the executable CCAM models
+are the test oracle. What is proved today is listed in
+[HOL-KERNEL.md](architecture/HOL-KERNEL.md); the current position is in
+[STATUS.md](STATUS.md).
 
 ## 4. Delivery status and roadmap
 
@@ -368,15 +374,13 @@ It distinguishes self-hosting from genuinely C-free native self-hosting, defines
 S0→S1→S2→S3 bootstrap, and states platform and assurance gates. It is a target contract,
 not evidence that the implementation is complete.
 
-**Current CCAM status (main, 2026-11-25):** the v0.1 specification is normative; the
-Capstan-native single-frame evaluator (PR #142), typed in-memory single-frame validator
-(PR #163), bounded multi-function evaluator (PR #207), and checked scalar source lowering
-(PR #210) are integrated. The implementation is explicitly **not yet a conforming CCAM
-v0.1 machine**. Whole-program closed-schema decoding, duplicate-key rejection, complete
-multi-function validation, shared conformance vectors, evaluator/model refinement and
-native correspondence remain open. The freestanding Linux x86-64 backend work is active
-in PR #212; it is not a production backend or proof of end-to-end C-free execution.
-The detailed contract and limitations in [CCAM.md](architecture/CCAM.md) govern.
+**Current status:** see [STATUS.md](STATUS.md), the single current statement of where the
+programme stands. The CCAM evaluator, validator and checked scalar lowering are integrated;
+the implementation is explicitly **not yet a conforming CCAM v0.1 machine**, and the
+detailed contract and limitations in [CCAM.md](architecture/CCAM.md) govern. The
+production compiler's direct native backend (`compiler/native.cap`) compiles the whole
+language without a C toolchain but does not yet lower through CCAM. The proof programme
+follows RFC Amendment 2 (§3.2 above).
 
 The active dependencies are:
 
@@ -392,9 +396,10 @@ The active dependencies are:
 - **Source lowering:** preserve source evaluation order, lvalue identity, effects,
   security qualifiers and trap-before-effect behaviour across the complete supported
   subset.
-- **Formal correspondence:** connect named Lean properties to executable evaluator,
-  validator, lowering and backend boundaries. A model theorem alone is not an
-  implementation theorem.
+- **Formal correspondence:** prove the compiler in HOL (`lib/hol/`), from frozen CCAM
+  profiles to machine code, and derive the production emitter from the proved definitions
+  (RFC Amendment 2). Lean restates the key theorem statements; the executable models are
+  the oracle. A model theorem alone is not an implementation theorem.
 - **Native execution:** establish executable Linux x86-64 conformance, including traps,
   calls, resource limits and failure behaviour, before expanding the supported subset.
 - **Bootstrap/runtime:** keep native execution, C-free compiler bootstrap, runtime and

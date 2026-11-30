@@ -1,9 +1,33 @@
 # Capstan formal verification strategy
 
-**Status:** initial proof programme; deliberately partial  
-**Work branch:** verification/ccam-formal-core-stacked  
-**Dependencies:** draft PR #81 (`architecture/c-free-formal-foundation`) supplies the initial CCAM implementation; dependent draft PR #132 (`language/ccam-semantics-correction`) corrects the remainder rule and aligns machine outcomes, validation and resource semantics. This proof PR remains based on #81 and must not merge until #100 is reviewed and integrated into #81.
+**Status:** current strategy as of 30 November 2026, set by [Amendment 2 of the native compiler architecture RFC](NATIVE-COMPILER-ARCHITECTURE-RFC.md#22-amendment-2-the-proof-route-one-semantics-three-verification-roles). Sections 1 to 8 below are the original strategy of the Lean proof programme, kept as a record; where they conflict with section 0, section 0 governs.  
 **Semantic authority:** docs/SPEC.md and docs/architecture/CCAM.md
+
+## 0. Current strategy
+
+**Goal.** The compiler is formally proved correct, to the standard of CompCert and CakeML, and the native backend becomes the default only once it is (RFC §22, D8).
+
+**Proof of record: HOL in Capstan.** Proofs are checked by `lib/hol/kernel.cap`, an LCF-style kernel for higher-order logic written in Capstan, and re-derived by the independent checker `lib/hol/replay.cap`, which shares no code with it. A release theorem has no hypotheses and uses no axioms beyond the kernel's three standard ones. See [HOL-KERNEL.md](HOL-KERNEL.md).
+
+**Proof route.** The verified compiler is defined as functions in the logic and proved there. Its production code is produced from those definitions by a proof-producing translator, as in CakeML, rather than by proving the hand-written emitter in `compiler/native.cap` after the fact. Until the translated emitter replaces it, a byte comparison over a corpus links `native.cap` to the proved model compiler ([E2E-SLICE.md](E2E-SLICE.md), step 7).
+
+**Source of the theorems: frozen CCAM.** End-to-end theorems run from a frozen, versioned CCAM profile (v0.1 first, then v0.2-M) to x86-64 machine code, so new surface features enter by lowering and never reopen proved theorems. The lowering from Capstan source to CCAM is validated per program first, then proved.
+
+**Three methods, three roles.**
+
+| Method | Role |
+|---|---|
+| HOL in Capstan (`lib/hol/`) | Proof of record |
+| Lean 4 (`formal/`, `verification/lean/`) | Independent restatement of the key theorem statements, from the normative documents, as a check on the specification |
+| Executable models (`tools/ccam_eval.cap`, `verification/ccam_*`) | Test oracle, run against the compiled binaries |
+
+All three model the same normative semantics. A disagreement between any two is a defect, resolved against the normative text.
+
+**Further goals.** The kernel proved sound against a semantics of HOL, as the Candle project did for HOL Light; and the compiler bootstrapped inside the logic, as CakeML is, so that no unverified compiler produces the verified one.
+
+**Gate before the proofs grow.** Every release theorem must replay within CI resources; at present, building `cap_sem.cap` with proof logging needs more than the 7 GB available.
+
+**Where it stands.** See [STATUS.md](../STATUS.md).
 
 ## 1. Current evidence and claims
 
@@ -11,7 +35,7 @@ The mainline snapshot initially had no machine-checked proof development. The no
 
 The current CCAM specification is intentionally narrow: signed 64-bit integers, booleans, typed local registers, checked arithmetic, branches, direct calls/returns, explicit traps, and deterministic step/depth limits. Its exclusions (heap/GC, taint, secrets, grants, IO, concurrency and cryptography) remain outside the model.
 
-## 2. Proof environment decision
+## 2. Proof environment decision (superseded by section 0)
 
 **Initial choice: Lean 4**, with a pinned toolchain and a small project under verification/lean/. Reassess after the first evaluator and simulation theorem; do not add Mathlib until a concrete theorem needs it.
 
