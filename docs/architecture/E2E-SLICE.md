@@ -1,6 +1,10 @@
 # The end-to-end slice: native code for the `cap_sem` subset
 
-Status: plan, with the code generation read from `compiler/native.cap` (function names below).
+Status: theorems 1 to 6 proved. The code generation is read from `compiler/native.cap` (function names below).
+[RFC Amendment 2](NATIVE-COMPILER-ARCHITECTURE-RFC.md#22-amendment-2-the-proof-route-one-semantics-three-verification-roles)
+(30 November 2026) sets where the slice goes next: step 7's byte comparison runs in CI as the interim link to `native.cap`,
+which is later replaced by an emitter produced from the proved definitions (D2); before calls are added, the slice is
+re-based on CCAM v0.1 or related to it by proof (D3); and replay must fit CI resources first (D5).
 Agreed order (30 November 2026): x86 flags (#712), linear arithmetic (#713), the subset's semantics
 (#714), then this slice.
 
@@ -92,8 +96,9 @@ declares `x` (as in `new_slot`), and `rsp` is at or below the last slot. Values 
    of the run: the theorem gives `rsp = R`, so the return address is next, and the caller is not modelled.
 7. **The link to `native.cap`.** For a corpus of programs in the subset, a test compares the bytes
    `native.cap` emits with the encoding of `COMPILE_S`'s output. That is translation validation by
-   test. A proof about `native.cap` itself needs a semantics of the Capstan it is written in, and
-   comes later.
+   test. Under RFC §22 D2, `native.cap`'s emitter is not proved as written: it is replaced by
+   Capstan code produced from the proved definitions by a proof-producing translator, which needs
+   a semantics only of the translation subset. The byte comparison is the link until then.
    *Checked* by `tests/native/e2e_tv.py`, run by `tests/run.sh`, on the six programs in
    `tests/native/e2e/` (arithmetic with a 64-bit literal, branches, the three comparisons, nested
    loops, returns from inside a loop and a branch, scopes that reuse a name). `tools/e2e_tree.cap`

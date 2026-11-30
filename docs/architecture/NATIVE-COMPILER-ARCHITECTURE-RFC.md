@@ -1,6 +1,6 @@
 # Capstan Native Compiler Architecture RFC
 
-**Status:** Proposed architecture baseline; subject to implementation and formal validation  
+**Status:** Proposed architecture baseline; subject to implementation and formal validation. Amendment 1 (§21) is proposed; Amendment 2 (§22, the proof route and verification roles) was approved in direction by the project owner on 30 November 2026.  
 **Revision:** 1.0  
 **Date:** 2026-11-27  
 **Target:** C-free, self-hosting, optimising, resource-aware and independently auditable Capstan compiler  
@@ -332,6 +332,8 @@ The process exit code reports transport/process status only. A launcher must not
 
 ## 11. Formal assurance architecture
 
+> **Amended (§22, D1 and D4):** the proof of record is the HOL kernel written in Capstan, `lib/hol/kernel.cap`, with independent replay. Lean restates the key theorem statements independently, and the executable models serve as the test oracle. The rest of this section stands, read with that change.
+
 Use Lean 4 as the primary machine-checked proof environment, with an explicitly reviewed kernel and no unexamined axioms, unsafe declarations or trusted external oracles in release theorems.
 
 The proof programme is layered. It should be complemented by an incremental certifier that checks individual compiler runs, rather than waiting for every production compiler pass to be proved before providing any machine-checkable assurance. The certifier consumes the canonical compilation trace and checks each pass against a formal translation relation; the soundness of each relation is separately proved. A failed, unknown, timed-out or over-budget check rejects certification.
@@ -372,6 +374,8 @@ The eventual executable package binds:
 The independent checker validates canonical encodings, hashes, policy and certificates. A signature authenticates a claim's origin; it does not prove semantic correctness. The manifest never implies stronger guarantees than the checked evidence establishes.
 
 ## 13. Bootstrap and trust separation
+
+> **Amended (§22, D7):** the verified profile's bootstrap target is the compiler bootstrapped inside the logic. The S0–S3 plan below remains the bootstrap of the unverified native path.
 
 Retain the S0-S3 bootstrap plan, with mandatory distinctions:
 
@@ -546,3 +550,86 @@ CCAM v0.1 is unchanged and is a strict subset of v0.2-M (obligation M-SUB-01). T
 ### 21.4 Obligations added
 
 M-TYPE-01, M-PROG-01, M-LABEL-01, M-SECRET-01, M-GC-01, M-ENV-01, M-DET-01 and M-SUB-01 (profile §12), and the native obligations of profile §11.
+
+## 22. Amendment 2: the proof route, one semantics, three verification roles
+
+**Status:** approved in direction by the project owner on 30 November 2026; takes effect when the pull request that adds it is merged. It builds on Amendment 1 (§21), which is still proposed: where this amendment depends on CCAM v0.2-M, that dependency waits for Amendment 1's approval.
+
+### 22.1 Context
+
+The project owner has already decided that the compiler is to be formally proved correct, to the standard of CompCert and CakeML; that the compiler itself is proved, with the proofs done in Capstan by the HOL kernel `lib/hol/kernel.cap` ("option A", 29 November); and that the compiler is proved correct before the native backend becomes the default, with no shortcuts in the proofs (30 November). On `main` at the date of this amendment, the kernel, its libraries, a formal semantics of a first Capstan subset (`lib/hol/cap_sem.cap`) and theorems 4 and 5 of [E2E-SLICE.md](E2E-SLICE.md) (the model compiler is correct for every expression and every well-formed statement) are proved.
+
+Five problems needed a decision before the proofs grow further:
+
+1. **Two compilers.** The model compiler `COMPILE_E`/`COMPILE_S` is defined in the logic and proved; the emitter in `compiler/native.cap` is written by hand. Only a test (E2E-SLICE step 7) connects them, and a proof about `native.cap` as written would need a formal semantics of all of the Capstan it uses.
+2. **A moving source language.** The slice is stated against a subset of Capstan's surface syntax, while the language is still gaining features (it has no generics or concurrency yet; both are on the roadmap). Each new feature would reopen the semantics and the theorems built on it.
+3. **Three formal efforts with different subjects.** Lean models (`formal/`, `verification/lean/`), executable CCAM models (`verification/ccam_*`, `tools/ccam_eval.cap`) and the HOL work each model something different, so none checks the others. §11 still names Lean as the primary proof environment.
+4. **Proof infrastructure.** With proof logging on, building `cap_sem.cap` needs more than the 7 GB available, so its theorems are not replayed by the independent checker. A whole-compiler proof will be orders of magnitude larger.
+5. **Residual trust.** The kernel is trusted on inspection, and the bootstrap passes through unverified compilers.
+
+### 22.2 Decisions
+
+**D1. The proof of record is in Capstan HOL.** This replaces the first sentence of §11. A release theorem is one proved through `lib/hol/kernel.cap` and re-derived by the independent checker `lib/hol/replay.cap`, with no hypotheses and no axioms beyond the kernel's three standard ones. CI rejects a release theorem that fails replay, gains a hypothesis or weakens its statement without a recorded review.
+
+**D2. The verified compiler is defined in the logic, and its production code is derived from that definition.** The verified passes (first CCAM to x86-64 machine code, including instruction encoding) are written as HOL function definitions and proved there. Their Capstan implementation is produced from those definitions by a proof-producing translator, as CakeML does: for each definition, the translator writes Capstan source in a declared *translation subset* together with a theorem that the code, under the formal semantics of that subset, computes the function. Consequently:
+
+- the formal semantics needed is that of the translation subset (a small, mostly functional part of Capstan), not of everything `native.cap` is written in;
+- the hand-written emitter in `compiler/native.cap` stays the production native path until the translated emitter replaces it, and is not proved after the fact;
+- until then, the byte comparison of E2E-SLICE step 7 (the bytes `native.cap` emits against the encoding of the model compiler's output, over a corpus) runs in CI as the link between the two. A disagreement is a defect in one of them.
+
+**D3. Proofs are stated from a frozen core language: CCAM.** The end-to-end theorem runs from validated CCAM to x86-64 machine code: CCAM v0.1 (scalar) first, then CCAM v0.2-M once Amendment 1 is approved. The lowering from Capstan source to CCAM is covered separately, first by the per-program validation of §21.1 item 4, then by proof. A CCAM profile is frozen once proofs are stated against it; changing it means a new profile version (§2, principle 9). New surface features (generics, concurrency and later ones) enter by lowering to existing or new versioned CCAM profiles, and never reopen theorems proved about existing profiles.
+
+The current `cap_sem` subset is the slice's scaffolding. Before the slice extends to function calls, either its source semantics is re-based on CCAM v0.1's, or a proved correspondence between `cap_sem` and CCAM v0.1 is added. The native-path lead chooses which.
+
+**D4. Three verification methods, each with its own role.** All three model the same normative semantics (`CCAM.md`, and `CCAM-V02-MANAGED.md` when approved), written down once.
+
+| Method | Role | Scope | What it catches |
+|---|---|---|---|
+| HOL in Capstan (`lib/hol/`) | Proof of record | Everything claimed as proved | Invalid proofs; with replay, a bug in the kernel |
+| Lean 4 (`formal/`, `verification/lean/`) | Independent restatement of the specification | Definitions and statements of the key theorems (the semantics of each CCAM profile, each compiler stage's correctness statement, the security theorems), written from the normative documents, not translated from the HOL files; proofs welcome but not required | A specification that does not say what was meant, which no checker of proofs can detect |
+| Executable models (`tools/ccam_eval.cap`, `verification/ccam_*`) | Test oracle | At least what the proofs cover; may run ahead of them | A wrong definition, cheaply, by running it on many programs and comparing with the compiled binaries |
+
+Rules: the key theorems are listed in one manifest, kept by the proof work; a disagreement between any two methods is recorded as a defect and resolved against the normative text, and when the text itself is wrong it is corrected by a versioned amendment. CI runs the oracle differential tests (`tests/native/ccam_fuzz.py` already does so for the scalar subset) and compares the Lean and HOL statements of the key theorems. Existing Lean theorems outside the key list are kept as reference and not extended.
+
+**D5. Proof infrastructure is a gate.** The slice does not extend beyond theorem 6 until every release theorem replays within CI resources. The measures are those listed in E2E-SLICE.md: share identical subterms in the records, let a theory drop the records of intermediate theorems once their consumers exist, and replay library by library with already-checked theorems as boundaries. Proof automation (rewriting, arithmetic, simplification) is engineering work in its own right, with build time and memory per theorem recorded in CI.
+
+**D6. The kernel is proved sound.** As the Candle project did for HOL Light, `lib/hol/kernel.cap` (or its translated form, D2) is proved sound against a formal semantics of higher-order logic, in the logic itself. Until then the kernel is trusted on inspection, with independent replay (D1) as the mitigation.
+
+**D7. The compiler is bootstrapped inside the logic.** As CakeML does, the verified compiler is applied, inside the logic, to its own translated definition, giving a theorem about the machine code of the verified compiler itself, so that no unverified compiler is needed to produce it. This is the bootstrap target of the verified profile; §13's S0–S3 plan remains the bootstrap of the unverified native path.
+
+**D8. When the native backend becomes the default.** Only when all of these hold: the end-to-end theorem (D3) covers every CCAM profile that the compiler itself and the conformance corpus use; the lowering from source to CCAM for that language is proved; the production native emitter is the translated verified one (D2); and every release theorem replays (D1, D5). Until then, the generated-C path stays the default.
+
+**D9. One current status page.** `docs/STATUS.md` is the single current statement of where the programme stands. Dated reviews, gate records and assessments are historical records once superseded and say so at the top. Documents that name Lean as the primary proof environment point to this amendment.
+
+### 22.3 Compatibility
+
+§§1–10 and §12 are unchanged. In §11, the first sentence is superseded by D1; the layered obligations and the incremental certifier stand, with "Lean model" read as the HOL model of record except where D4 gives Lean its role. §13 gains D7. In Amendment 1, item 5 of §21.3 ("Lean model of v0.2-M") reads as the HOL model of v0.2-M, with Lean restating its key statements. Work in progress on theorem 6 is unaffected; D3 applies before calls are added.
+
+### 22.4 Sequence
+
+1. Theorem 6 (the function), then E2E-SLICE step 7's byte comparison in CI.
+2. D5: every release theorem replays within CI resources.
+3. D3: the slice re-based on CCAM v0.1, or its correspondence proved.
+4. D4: the key-theorem manifest; Lean restatements of CCAM v0.1's semantics and the slice's theorems; the CI statement comparison.
+5. D2: a proof-producing translator for a first translation subset; the scalar emitter regenerated from the model compiler, shown byte-identical to `native.cap`'s output on the corpus, then substituted for it.
+6. Calls, CCAM v0.2-M, memory and the collector, with Amendment 1.
+7. D6 and D7.
+8. D8: the switch of default.
+
+### 22.5 Obligations added
+
+| Id | Obligation |
+|---|---|
+| P-REC-01 | Every release theorem is proved by the kernel and replayed by the independent checker in CI, with no hypotheses and no further axioms (D1) |
+| P-GEN-01 | The production native emitter is produced by proof-producing translation from the verified definitions; until then, the step-7 byte comparison runs in CI (D2) |
+| P-CORE-01 | End-to-end theorems are stated from a frozen, versioned CCAM profile (D3) |
+| P-SPEC-01 | The key theorems are listed in a manifest and restated independently in Lean, with the statements compared in CI (D4) |
+| P-ORACLE-01 | The executable models run as a differential oracle against the compiler over at least the proved scope (D4) |
+| P-INFRA-01 | Replay fits CI resources; build time and memory per theorem are recorded (D5) |
+| P-KERNEL-01 | The kernel's soundness is proved against a formal semantics of HOL (D6) |
+| P-BOOT-01 | The verified compiler is bootstrapped inside the logic (D7) |
+| P-DEFAULT-01 | The default backend changes only under D8 |
+
+### 22.6 Deferred decisions
+
+The exact translation subset and the translator's design; whether `cap_sem` is re-based or related by proof (D3); the format of the key-theorem manifest and of the statement comparison (D4); and whether Lean restatements also carry proofs.

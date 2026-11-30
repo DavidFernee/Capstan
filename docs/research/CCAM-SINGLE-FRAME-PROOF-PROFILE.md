@@ -1,5 +1,7 @@
 # CCAM single-frame proof profile
 
+> **Direction update (30 November 2026).** [Amendment 2 of the native compiler architecture RFC](../architecture/NATIVE-COMPILER-ARCHITECTURE-RFC.md#22-amendment-2-the-proof-route-one-semantics-three-verification-roles) makes the HOL kernel written in Capstan (`lib/hol/`) the proof of record. Lean's role is now to restate the key theorem statements independently, as a check on the specification; the executable CCAM models are the test oracle. This document is kept as written: where it names Lean as the primary proof environment, read it with that change.
+
 **Status:** research/verification profile; not a normative amendment to CCAM v0.1  
 **Baseline revision:** `d635940c209d28b569f4776b3e443ab9632bf7f1`  
 **Architecture authority:** `docs/DESIGN-MAP.md`  
