@@ -69,6 +69,21 @@ struct CapSem {
     Thm? eval_eq;
     Thm? eval_trap_l;
     Thm? eval_trap_r;
+    Thm? upds_same;
+    Thm? upds_other;
+    Thm? exec_0;
+    Thm? exec_skip;
+    Thm? exec_assign;
+    Thm? exec_seq;
+    Thm? exec_if;
+    Thm? exec_while;
+    Thm? exec_return;
+    Thm? one_ne_zero;
+    Thm? int_lt_refl;
+    Thm? add_lits;
+    Thm? add_lits_ok;
+    Thm? add_lits_trap;
+    Thm? loop_example;
 }
 
 void cs_copy(HolContext dst, HolContext src, string name) { ctx_add_const(dst, name, const_named(src, name)); }
@@ -120,8 +135,10 @@ CapSem cap_sem() {
     tdeclare(ctx, "f1 f2", hol_ty_fun(store, res));
     tdeclare(ctx, "y1 y2", lab);
     tdeclare(ctx, "u1 u2", tree);
-    CapSem cs = new CapSem{sv: sv, tr: tr, ctx: ctx, rw: new List<Thm>(), chk_def: none, b2w_def: none, binop_def: none, root_spec: none, kid1_spec: none, kid2_spec: none, eval_spec: none, upds_def: none, step_def: none, exec_spec: none, lit_def: none, var_def: none, adde_def: none, sube_def: none, mule_def: none, lte_def: none, lee_def: none, eqe_def: none, skip_def: none, assign_def: none, seq_def: none, if_def: none, while_def: none, return_def: none, eval_lit: none, eval_var: none, eval_add: none, eval_sub: none, eval_mul: none, eval_lt: none, eval_le: none, eval_eq: none, eval_trap_l: none, eval_trap_r: none};
+    CapSem cs = new CapSem{sv: sv, tr: tr, ctx: ctx, rw: new List<Thm>(), chk_def: none, b2w_def: none, binop_def: none, root_spec: none, kid1_spec: none, kid2_spec: none, eval_spec: none, upds_def: none, step_def: none, exec_spec: none, lit_def: none, var_def: none, adde_def: none, sube_def: none, mule_def: none, lte_def: none, lee_def: none, eqe_def: none, skip_def: none, assign_def: none, seq_def: none, if_def: none, while_def: none, return_def: none, eval_lit: none, eval_var: none, eval_add: none, eval_sub: none, eval_mul: none, eval_lt: none, eval_le: none, eval_eq: none, eval_trap_l: none, eval_trap_r: none, upds_same: none, upds_other: none, exec_0: none, exec_skip: none, exec_assign: none, exec_seq: none, exec_if: none, exec_while: none, exec_return: none, one_ne_zero: none, int_lt_refl: none, add_lits: none, add_lits_ok: none, add_lits_trap: none, loop_example: none};
     cs_exprs(cs, lab, res, store, tree, word, num);
+    cs_stmts(cs, lab, res, store, tree, word, num);
+    cs_examples(cs);
     return cs;
 }
 
@@ -228,4 +245,94 @@ Thm? cs_bin_rule(CapSem cs, string name, Thm? def, List<Thm> rwb, HolTerm h1, Ho
     Thm? u = ap_thm(ap_term_opt(const_named(cs.ctx, "EVAL"), unfold_norm(def, ct(cs, name + " e1 e2"))), st);
     Thm? r = rewrite_rule(rwb, u);
     return disch(h1, disch(h2, r));
+}
+
+// Statements: UPDS, STEP, EXEC by recursion on the fuel, the constructors and their rules.
+void cs_stmts(CapSem cs, HolType lab, HolType res, HolType store, HolType tree, HolType word, HolType num) {
+    HolContext ctx = cs.ctx;
+    CondTheory cond = cs.sv.cond;
+    tdeclare(ctx, "k n", num);
+    HolType out = hol_type_of(atm(ctx, "(0, (st, n2w 0))"));
+    HolType sw = hol_type_of(atm(ctx, "(st, n2w 0)"));
+    tdeclare(ctx, "g", hol_ty_fun(tree, hol_ty_fun(store, out)));
+    cs_def(cs, "UPDS", "\\x w st k. COND (k = x) w (st k)");
+    string nrm = "(0, (st, n2w 0))";
+    string trap = "(" + sucs(2) + ", (st, n2w 0))";
+    string ev = "EVAL (KID1 s) st";
+    string body = "\\g s st. COND (FST (ROOT s) = 0) " + nrm;
+    body = body + " (COND (FST (ROOT s) = " + sucs(1) + ") (COND (FST (" + ev + ")) (0, (UPDS (FST (SND (ROOT s))) (SND (" + ev + ")) st, n2w 0)) " + trap + ")";
+    body = body + " (COND (FST (ROOT s) = " + sucs(2) + ") (COND (FST (g (KID1 s) st) = 0) (g (KID2 s) (FST (SND (g (KID1 s) st)))) (g (KID1 s) st))";
+    body = body + " (COND (FST (ROOT s) = " + sucs(3) + ") (COND (FST (" + ev + ")) (COND (SND (" + ev + ") = n2w 0) (g (KID2 (KID2 s)) st) (g (KID1 (KID2 s)) st)) " + trap + ")";
+    body = body + " (COND (FST (ROOT s) = " + sucs(4) + ") (COND (FST (" + ev + ")) (COND (SND (" + ev + ") = n2w 0) " + nrm + " (COND (FST (g (KID2 s) st) = 0) (g s (FST (SND (g (KID2 s) st)))) (g (KID2 s) st))) " + trap + ")";
+    body = body + " (COND (FST (ROOT s) = " + sucs(5) + ") (COND (FST (" + ev + ")) (" + sucs(1) + ", (st, SND (" + ev + "))) " + trap + ") " + trap + ")))))";
+    cs_def(cs, "STEP", body);
+    // EXEC 0 s st = out of fuel;  EXEC (SUC n) = STEP (EXEC n)
+    List<string> a1 = cs_names("A", "");
+    Thm? rec = cs_inst_tys(a1, cs_tys(hol_ty_fun(tree, hol_ty_fun(store, out)), none), cs.sv.it.lt.nm.et.dt.ot.at.nt.recursion);
+    HolTerm e0 = ct(cs, "\\s st. (" + sucs(3) + ", (st, n2w 0))");
+    HolTerm fs = ct(cs, "\\g n. STEP g");
+    cs.exec_spec = new_spec(ctx, "EXEC", rewrite_rule(new List<Thm>(), spec(fs, spec(e0, rec))));
+    // statement constructors
+    cs_def(cs, "SKIP", "LEAF (0, (0, n2w 0))");
+    cs_def(cs, "ASSIGN", "\\x e. NODE (" + sucs(1) + ", (x, n2w 0)) e SKIP");
+    cs_def(cs, "SEQ", "\\s1 s2. NODE (" + sucs(2) + ", (0, n2w 0)) s1 s2");
+    cs_def(cs, "IF", "\\e s1 s2. NODE (" + sucs(3) + ", (0, n2w 0)) e (NODE (0, (0, n2w 0)) s1 s2)");
+    cs_def(cs, "WHILE", "\\e s. NODE (" + sucs(4) + ", (0, n2w 0)) e s");
+    cs_def(cs, "RETURN", "\\e. NODE (" + sucs(5) + ", (0, n2w 0)) e SKIP");
+    // the rewrite set for execution
+    List<string> ab = cs_names("A", "B");
+    add_all(cs.rw, thms(cs_inst_tys(ab, cs_tys(num, sw), cond.pt.fst), cs_inst_tys(ab, cs_tys(num, sw), cond.pt.snd), cs_inst_tys(ab, cs_tys(store, word), cond.pt.fst), cs_inst_tys(ab, cs_tys(store, word), cond.pt.snd)));
+    add_all(cs.rw, thms(cs_inst_tys(a1, cs_tys(out, none), cond.cond_t), cs_inst_tys(a1, cs_tys(out, none), cond.cond_f), none, none));
+    List<Thm> rx = new List<Thm>();
+    add_all(rx, cs.rw);
+    add_all(rx, thms(conjunct1(cs.exec_spec), conjunct2(cs.exec_spec), cs.step_def, none));
+    HolTerm n = ct(cs, "n");
+    HolTerm st = ct(cs, "st");
+    HolTerm s = ct(cs, "s");
+    cs.exec_0 = gen(s, gen(st, rewrite_with(rx, ct(cs, "EXEC 0 s st"))));
+    cs.exec_skip = cs_exec_rule(cs, rx, "SKIP", cs.skip_def, "SKIP", "");
+    cs.exec_assign = cs_exec_rule(cs, rx, "ASSIGN x e", cs.assign_def, "ASSIGN", "x e");
+    cs.exec_seq = cs_exec_rule(cs, rx, "SEQ s1 s2", cs.seq_def, "SEQ", "s1 s2");
+    cs.exec_if = cs_exec_rule(cs, rx, "IF e s1 s2", cs.if_def, "IF", "e s1 s2");
+    cs.exec_while = cs_exec_rule(cs, rx, "WHILE e s", cs.while_def, "WHILE", "e s");
+    cs.exec_return = cs_exec_rule(cs, rx, "RETURN e", cs.return_def, "RETURN", "e");
+    // the store
+    HolTerm x = ct(cs, "x");
+    HolTerm w = ct(cs, "w");
+    HolTerm k = ct(cs, "k");
+    List<Thm> ru = new List<Thm>();
+    add_all(ru, cs.rw);
+    add_all(ru, thms(cs.upds_def, none, none, none));
+    cs.upds_same = gen(x, gen(w, gen(st, rewrite_with(ru, ct(cs, "UPDS x w st x")))));
+    HolTerm ne = ct(cs, "~(k = x)");
+    add_all(ru, thms(eqf_intro(hol_assume(ne)), none, none, none));
+    cs.upds_other = gen(x, gen(w, gen(st, gen(k, disch(ne, rewrite_with(ru, ct(cs, "UPDS x w st k")))))));
+}
+
+// |- EXEC (SUC n) (C args) st = ..., with the loop's own statement folded back to WHILE e s.
+Thm? cs_exec_rule(CapSem cs, List<Thm> rx, string term, Thm? def, string name, string args) {
+    HolTerm st = ct(cs, "st");
+    HolTerm n = ct(cs, "n");
+    Thm? u = unfold_norm(def, ct(cs, term));
+    if (name == "SKIP") { u = def; }
+    Thm? lhs = ap_thm(ap_term_opt(mk_comb(const_named(cs.ctx, "EXEC"), ct(cs, "SUC n")), u), st);
+    Thm? r = cs_conv_rhs(rx, lhs);
+    if (name == "WHILE") {
+        Thm? fold = sym(unfold_norm(def, ct(cs, term)));
+        r = cs_conv_rhs(thms(fold, none, none, none), r);
+    }
+    Thm? out = gen(st, r);
+    Tokens toks = tokenize(args);
+    for (int i = toks.toks.len() - 1; i >= 0; i -= 1) { out = gen(ct(cs, toks.toks[i]), out); }
+    return gen(n, out);
+}
+
+void cs_examples(CapSem cs) {}
+
+// From |- l = r, |- l = r' where r' is r rewritten with eqs.
+Thm? cs_conv_rhs(List<Thm> eqs, Thm? th) {
+    if (let c = concl_of(th)) {
+        if (let r = rhs_of(c)) { return trans(th, rewrite_with(eqs, r)); }
+    }
+    return none;
 }
