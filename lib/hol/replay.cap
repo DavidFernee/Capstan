@@ -13,6 +13,14 @@
 //     checker builds itself.
 // The final theorem must equal the stated conclusion and hypotheses.
 //
+// One checker can take a sequence of certificates (replay_cert), keeping what it has checked:
+// a certificate's final theorem is recorded under its name, and a later certificate may use it
+// as a step (rule 16, NAME) only after it has been checked here with exactly that statement.
+// Definition and type entries are numbered per file and mapped to the checker's own, so an
+// entry a later file repeats (the same name and body, or the same names and predicate) is the
+// same entry; a new one is checked as above. This is how replay works library by library: the
+// kernel seals a checked theorem (hol_seal), and its proof is not written or held again.
+//
 // Equality is structural. Every type and term is stored once per structure (hash-consing:
 // a node is looked up by its kind, name and the numbers of its parts), so two are equal
 // exactly when they have the same number. The numbers come from the structure alone; there
@@ -83,12 +91,18 @@ struct Replay {
     // the file's node numbers, mapped to this checker's own
     Map<int> file_ty;
     Map<int> file_tm;
+    // the file's definition and type entry numbers, mapped to this checker's own
+    List<int> file_def;
+    List<int> file_tyent;
+    // checked certificates: name -> index into cert_thms
+    Map<int> certs;
+    List<RThm> cert_thms;
     int bool_ty;
     int ind_ty;
 }
 
 Replay replay_new() {
-    Replay rp = new Replay{tyn: new List<TyNode>(), tyk: new Map<int>(), tmn: new List<TmNode>(), tmk: new Map<int>(), defs: new List<DefEntry>(), tys: new List<TyEntry>(), thms: new List<RThm>(), file_ty: new Map<int>(), file_tm: new Map<int>(), bool_ty: 0, ind_ty: 0};
+    Replay rp = new Replay{tyn: new List<TyNode>(), tyk: new Map<int>(), tmn: new List<TmNode>(), tmk: new Map<int>(), defs: new List<DefEntry>(), tys: new List<TyEntry>(), thms: new List<RThm>(), file_ty: new Map<int>(), file_tm: new Map<int>(), file_def: new List<int>(), file_tyent: new List<int>(), certs: new Map<int>(), cert_thms: new List<RThm>(), bool_ty: 0, ind_ty: 0};
     // node 0 of each table is a placeholder, so 0 can mean "none"
     rp.tyn.push(new TyNode{k: -1, name: "", args: new List<int>(), entry: 0});
     rp.tmn.push(new TmNode{k: -1, name: "", ty: 0, idx: 0, l: 0, r: 0, entry: 0, bty: 0});
@@ -611,8 +625,8 @@ RThm? step(Replay rp, int rule, RThm? p1, RThm? p2, List<string> args) {
         return none;
     }
     if (rule == 11 && args.len() == 1) {
-        int k = to_int(args[0]);
-        if (k < 1 || k > rp.defs.len()) { return none; }
+        int k = file_def_of(rp, args[0]);
+        if (k == 0) { return none; }
         DefEntry de = rp.defs[k - 1];
         int c = mk_tm(rp, DC, de.name, tm_ty(rp, de.body), 0, 0, 0, k, 0);
         int e = mk_eq(rp, c, de.body);
@@ -620,8 +634,8 @@ RThm? step(Replay rp, int rule, RThm? p1, RThm? p2, List<string> args) {
         return rthm(none_h, e);
     }
     if ((rule == 12 || rule == 13) && args.len() == 1) {
-        int k = to_int(args[0]);
-        if (k < 1 || k > rp.tys.len()) { return none; }
+        int k = file_tyent_of(rp, args[0]);
+        if (k == 0) { return none; }
         TyEntry te = rp.tys[k - 1];
         int nt = entry_ty(rp, k);
         int absc = mk_tm(rp, AC, te.absn, ty_fun(rp, te.rty, nt), 0, 0, 0, k, 0);
@@ -636,6 +650,15 @@ RThm? step(Replay rp, int rule, RThm? p1, RThm? p2, List<string> args) {
         }
         if (e == 0) { return none; }
         return rthm(none_h, e);
+    }
+    if (rule == 16 && args.len() == 1) {
+        if (let ci = rp.certs.get(args[0])) {
+            RThm c = rp.cert_thms[ci];
+            List<int> hs = new List<int>();
+            for (int i = 0; i < c.hyps.len(); i += 1) { hs.push(c.hyps[i]); }
+            return rthm(hs, c.concl);
+        }
+        return none;
     }
     if (rule == 15 && args.len() == 1) {
         int ax = axiom(rp, args[0]);
@@ -679,6 +702,19 @@ int file_type(Replay rp, string s) {
     return 0;
 }
 
+// A file's definition or type entry number, as this checker's entry; 0 if there is none.
+int file_def_of(Replay rp, string s) {
+    int k = to_int(s);
+    if (k < 1 || k > rp.file_def.len()) { return 0; }
+    return rp.file_def[k - 1];
+}
+
+int file_tyent_of(Replay rp, string s) {
+    int k = to_int(s);
+    if (k < 1 || k > rp.file_tyent.len()) { return 0; }
+    return rp.file_tyent[k - 1];
+}
+
 int file_term(Replay rp, string s) {
     if (let t = rp.file_tm.get(int_to_str(to_int(s)))) { return t; }
     return 0;
@@ -709,8 +745,8 @@ int read_type_node(Replay rp, List<string> f) {
         return ty_fun(rp, a, b);
     }
     if (tag == "D" && f.len() >= 4) {
-        int k = to_int(f[3]);
-        if (k < 1 || k > rp.tys.len()) { return 0; }
+        int k = file_tyent_of(rp, f[3]);
+        if (k == 0) { return 0; }
         TyEntry te = rp.tys[k - 1];
         if (f.len() - 4 != te.params.len()) { return 0; }
         List<int> args = new List<int>();
@@ -755,7 +791,8 @@ int read_term_node(Replay rp, List<string> f) {
         return 0;
     }
     if ((tag == "c" || tag == "a" || tag == "r") && f.len() == 6) {
-        int k = to_int(f[3]);
+        int k = 0;
+        if (tag == "c") { k = file_def_of(rp, f[3]); } else { k = file_tyent_of(rp, f[3]); }
         string n = f[4];
         int t = file_type(rp, f[5]);
         if (t == 0) { return 0; }
@@ -785,8 +822,16 @@ int read_term_node(Replay rp, List<string> f) {
 string at_line(int li, string why) { return "line " + int_to_str(li + 1) + ": " + why; }
 
 // Check a serialised proof; "ok" or the reason it was rejected.
-string replay_check(List<string> lines) {
-    Replay rp = replay_new();
+string replay_check(List<string> lines) { return replay_cert(replay_new(), lines, ""); }
+
+// Check a serialised proof with this checker, which keeps the certificates it has checked;
+// if it is accepted and name is not empty, record its theorem under name. "ok" or the reason.
+string replay_cert(Replay rp, List<string> lines, string name) {
+    rp.file_ty = new Map<int>();
+    rp.file_tm = new Map<int>();
+    rp.file_def = new List<int>();
+    rp.file_tyent = new List<int>();
+    rp.thms = new List<RThm>();
     int final_id = 0;
     int want_c = 0;
     List<int> want_h = new List<int>();
@@ -811,9 +856,17 @@ string replay_check(List<string> lines) {
             continue;
         }
         if (tag == "D") {
-            if (f.len() != 4 || to_int(f[1]) != rp.defs.len() + 1) { return at_line(li, "bad or out-of-order definition"); }
+            if (f.len() != 4 || to_int(f[1]) != rp.file_def.len() + 1) { return at_line(li, "bad or out-of-order definition"); }
             int body = file_term(rp, f[3]);
             if (body == 0) { return at_line(li, "bad definition body"); }
+            int have = 0;
+            for (int d = 0; d < rp.defs.len(); d += 1) {
+                if (rp.defs[d].name == f[2] && rp.defs[d].body == body) { have = d + 1; }
+            }
+            if (have > 0) {
+                rp.file_def.push(have);
+                continue;
+            }
             if (has_free(rp, body, new Map<bool>()) || loose(rp, body, 0, new Map<bool>())) { return at_line(li, "definition body is not closed"); }
             List<string> inner = new List<string>();
             tm_ty_vars(rp, body, inner, new Map<bool>());
@@ -828,10 +881,11 @@ string replay_check(List<string> lines) {
             }
             if (f[2].len() == 0) { return at_line(li, "definition without a name"); }
             rp.defs.push(new DefEntry{name: f[2], body: body});
+            rp.file_def.push(rp.defs.len());
             continue;
         }
         if (tag == "Y") {
-            if (f.len() != 6 || to_int(f[1]) != rp.tys.len() + 1) { return at_line(li, "bad or out-of-order type definition"); }
+            if (f.len() != 6 || to_int(f[1]) != rp.file_tyent.len() + 1) { return at_line(li, "bad or out-of-order type definition"); }
             int w = to_int(f[5]);
             if (w < 1 || w > rp.thms.len()) { return at_line(li, "witness theorem not yet derived"); }
             RThm wt = rp.thms[w - 1];
@@ -852,7 +906,17 @@ string replay_check(List<string> lines) {
                     j -= 1;
                 }
             }
+            int same = 0;
+            for (int e = 0; e < rp.tys.len(); e += 1) {
+                TyEntry o = rp.tys[e];
+                if (o.name == f[2] && o.absn == f[3] && o.repn == f[4] && o.pred == pred) { same = e + 1; }
+            }
+            if (same > 0) {
+                rp.file_tyent.push(same);
+                continue;
+            }
             rp.tys.push(new TyEntry{name: f[2], absn: f[3], repn: f[4], pred: pred, rty: dom(rp, pty), params: ps});
+            rp.file_tyent.push(rp.tys.len());
             continue;
         }
         if (tag == "S") {
@@ -890,5 +954,15 @@ string replay_check(List<string> lines) {
     RThm ft = rp.thms[final_id - 1];
     if (ft.concl != want_c) { return "the final theorem's conclusion differs from the statement"; }
     if (!hyps_same(ft.hyps, want_h)) { return "the final theorem's hypotheses differ from the statement"; }
+    if (name.len() > 0) {
+        if (let old = rp.certs.get(name)) {
+            RThm o = rp.cert_thms[old];
+            if (o.concl != ft.concl || !hyps_same(o.hyps, ft.hyps)) { return "certificate " + name + " was already checked with another statement"; }
+        } else {
+            rp.certs.set(name, rp.cert_thms.len());
+            rp.cert_thms.push(ft);
+        }
+    }
+    rp.thms = new List<RThm>();
     return "ok";
 }

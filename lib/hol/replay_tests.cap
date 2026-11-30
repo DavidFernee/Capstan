@@ -8,6 +8,7 @@ import "int.cap";
 import "arith_dp.cap";
 import "serialise.cap";
 import "replay.cap";
+import "checkpoint.cap";
 
 // A proof with the first TRANS step's premises swapped, which must be rejected.
 List<string> swap_trans(List<string> lines) {
@@ -76,4 +77,38 @@ test "replay: a theorem proved by the linear arithmetic procedure" {
     HolContext ctx = ctx_with_vars(dp.ctx);
     ctx_vars(ctx, "x y", "num");
     if (let th = arith_prove(dp, atm(ctx, "x < EXP 2 63 ==> y < EXP 2 63 ==> x + y < EXP 2 63 + EXP 2 63"))) { assert(replay_check(serialise(th, 70000000)) == "ok"); } else { assert(false); }
+}
+
+// Library-by-library replay: a theorem checked and sealed is used by later proofs through its
+// certificate, which only the checker that checked it accepts, and only with that statement.
+test "replay library by library: a sealed theorem is used through its certificate" {
+    ArithTheory at = arith_theory();
+    Checkpoint c = checkpoint_new();
+    if (let s = at.add_sym) {
+        string before = hol_tm_string(hol_concl(s));
+        int full = serialise(s, 0).len();
+        c.base = full + 1;
+        assert(checkpoint(c, s, "add_sym") == "ok");
+        assert(hol_tm_string(hol_concl(s)) == before);
+        if (let t = spec_all(s)) {
+            List<string> lines = serialise(t, c.base);
+            c.base = c.base + lines.len() + 1;
+            bool imports = false;
+            for (int i = 0; i < lines.len(); i += 1) {
+                List<string> w = fields(lines[i]);
+                if (w.len() == 6 && w[0] == "S" && w[2] == "16" && w[5] == "add_sym") { imports = true; }
+            }
+            assert(imports);
+            assert(lines.len() < full);
+            // accepted by the checker that checked add_sym, and by no other
+            assert(replay_cert(c.rp, lines, "") == "ok");
+            assert(replay_check(lines) != "ok");
+            Checkpoint other = checkpoint_new();
+            other.base = c.base;
+            if (let tr = truth()) { assert(checkpoint(other, tr, "add_sym") == "ok"); } else { assert(false); }
+            assert(replay_cert(other.rp, lines, "") != "ok");
+            // a name, once checked, cannot be given another statement
+            if (let tr2 = truth()) { assert(replay_cert(c.rp, serialise(tr2, c.base + lines.len() + 1), "add_sym") != "ok"); } else { assert(false); }
+        } else { assert(false); }
+    } else { assert(false); }
 }

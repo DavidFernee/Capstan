@@ -131,6 +131,8 @@ const int R_TYDEF_AR = 12;
 const int R_TYDEF_RA = 13;
 const int R_ETA = 14;
 const int R_AXIOM = 15;
+// Not a rule: a record that stands for a theorem already proved and checked (hol_seal).
+const int R_IMPORT = 16;
 
 // One derivation step: the rule, the records of its premises, and its arguments. A record
 // points to its premises' records, not to the premise theorems, so an intermediate theorem's
@@ -1188,6 +1190,17 @@ HolTerm? hol_pf_concl(Proof w) {
 int hol_pf_mark(Proof w) { return w.mark; }
 
 void hol_pf_set_mark(Proof w, int m) { w.mark = m; }
+
+// Replace th's proof record with a reference to the certificate cert, which an independent
+// checker has already re-derived with exactly th's statement. Only the record changes, never
+// the statement, so the logic is untouched; a checker accepts the reference only for a
+// certificate it has checked (lib/hol/replay.cap), so a wrong reference makes replay fail,
+// never succeed. Records of later steps that use th then point to the reference, and the
+// sealed proof's records can be freed: this is how replay works library by library.
+void hol_seal(Thm th, string cert) {
+    if (!K_LOG) { return; }
+    th.why = new Proof{rule: R_IMPORT, p1: none, p2: none, t1: none, more: none, label: cert, mark: 0};
+}
 
 bool hol_logging() { return K_LOG; }
 

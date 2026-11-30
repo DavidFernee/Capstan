@@ -52,8 +52,10 @@ HolTerm cst(CompileS x, string s) { return atm(x.ctx, s); }
 
 string cs_nil() { return "(COND T NIL (CONS I_PANIC NIL))"; }
 
-CompileS compile_s() {
-    CeCorrect k = ce_correct();
+CompileS compile_s() { return compile_s_from(ce_correct()); }
+
+// From already-proved expression correctness (so a replay harness can check and seal it first).
+CompileS compile_s_from(CeCorrect k) {
     CompileE c = k.c;
     CompileS x = new CompileS{k: k, c: c, ctx: c.ctx, dp: k.dp, fu: fuel_from(c.cs), rw: new List<Thm>(), csx_spec: none, oks_spec: none, tree_cases: none, cs_skip: none, cs_assign: none, cs_seq: none, cs_if: none, cs_while: none, cs_return: none, oks_skip: none, oks_assign: none, oks_seq: none, oks_if: none, oks_while: none, oks_return: none, neg_inj: none, slot_inj: none, mfr_def: none, mfr_refl: none, mfr_trans: none, tj_ok: none, jmp_ok: none, store_ok: none};
     HolType num = hol_type_of(cst(x, "0"));
