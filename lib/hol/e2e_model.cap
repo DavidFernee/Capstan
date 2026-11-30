@@ -51,18 +51,19 @@ List<int> tv_li(int a, int b, int c) {
 }
 
 // The length of a list term built from CONS, NIL and APPEND; -1 otherwise.
-int tv_len(HolTerm t) {
+int tv_len(TvEval ev, HolTerm t) {
     string n = tv_ins_name(t);
     List<HolTerm> a = tv_ins_args(t);
     if (n == "NIL") { return 0; }
+    if (n == "CE" || n == "CSX") { return tv_code_len(ev, t); }
     if (n == "CONS" && a.len() == 2) {
-        int r = tv_len(a[1]);
+        int r = tv_len(ev, a[1]);
         if (r < 0) { return -1; }
         return r + 1;
     }
     if (n == "APPEND" && a.len() == 2) {
-        int x = tv_len(a[0]);
-        int y = tv_len(a[1]);
+        int x = tv_len(ev, a[0]);
+        int y = tv_len(ev, a[1]);
         if (x < 0 || y < 0) { return -1; }
         return x + y;
     }
@@ -71,8 +72,8 @@ int tv_len(HolTerm t) {
 
 // The value of a numeral term: 0, SUC, BIT0, BIT1, +, *, n2w, LENGTH of an explicit list; -1 when
 // it is not one (a variable).
-int tv_ev(HolTerm t) {
-    if (tv_ins_name(t) == "LENGTH") { return tv_len(tv_ins_args(t)[0]); }
+int tv_ev(TvEval ev, HolTerm t) {
+    if (tv_ins_name(t) == "LENGTH") { return tv_len(ev, tv_ins_args(t)[0]); }
     if (hol_is_const(t)) {
         if (hol_name(t) == "0") { return 0; }
         if (hol_name(t) == "1") { return 1; }
@@ -82,7 +83,7 @@ int tv_ev(HolTerm t) {
         if (let a = hol_rand(t)) {
             if (hol_is_const(f)) {
                 string n = hol_name(f);
-                int x = tv_ev(a);
+                int x = tv_ev(ev, a);
                 if (x < 0) { return -1; }
                 if (n == "SUC") { return x + 1; }
                 if (n == "BIT0") { return 2 * x; }
@@ -93,8 +94,8 @@ int tv_ev(HolTerm t) {
             if (let g = hol_rator(f)) {
                 if (let b = hol_rand(f)) {
                     if (hol_is_const(g)) {
-                        int x = tv_ev(b);
-                        int y = tv_ev(a);
+                        int x = tv_ev(ev, b);
+                        int y = tv_ev(ev, a);
                         if (x < 0 || y < 0) { return -1; }
                         if (hol_name(g) == "+") { return x + y; }
                         if (hol_name(g) == "*") { return x * y; }
@@ -130,11 +131,11 @@ List<HolTerm> tv_ins_args(HolTerm t) {
 
 bool tv_fits32(int v) { return v >= -2147483648 && v <= 2147483647; }
 
-int tv_ins_size(HolTerm t) {
+int tv_ins_size(TvEval ev, HolTerm t) {
     string n = tv_ins_name(t);
     List<HolTerm> a = tv_ins_args(t);
     if (n == "I_MOVI") {
-        int v = tv_ev(a[1]);
+        int v = tv_ev(ev, a[1]);
         if (v < 0 || tv_fits32(v)) { return 7; }
         return 10;
     }
@@ -149,13 +150,13 @@ int tv_ins_size(HolTerm t) {
 }
 
 // The register field of native.cap's encodings for rax, rcx, rsp, rbp, r11.
-void tv_enc_ins(TvEnc e, HolTerm t, int pos, List<int> offs) {
+void tv_enc_ins(TvEval ev, TvEnc e, HolTerm t, int pos, List<int> offs) {
     string n = tv_ins_name(t);
     List<HolTerm> a = tv_ins_args(t);
     int r1 = -1;
-    if (a.len() > 0) { r1 = tv_ev(a[0]); }
+    if (a.len() > 0) { r1 = tv_ev(ev, a[0]); }
     if (n == "I_MOVI") {
-        int v = tv_ev(a[1]);
+        int v = tv_ev(ev, a[1]);
         if (r1 == 11) {
             tv_ebs(e, tv_li(73, 199, 195));
             if (v < 0) { tv_ewild(e, 4); } else { tv_e32(e, v); }
@@ -170,7 +171,7 @@ void tv_enc_ins(TvEnc e, HolTerm t, int pos, List<int> offs) {
             e.err = "mov imm";
         }
     } else if (n == "I_MOVR") {
-        int r2 = tv_ev(a[1]);
+        int r2 = tv_ev(ev, a[1]);
         if (r1 == 1 && r2 == 0) {
             tv_ebs(e, tv_li(72, 137, 193));
         } else if (r1 == 4 && r2 == 5) {
@@ -185,7 +186,7 @@ void tv_enc_ins(TvEnc e, HolTerm t, int pos, List<int> offs) {
         HolTerm d = a[1];
         if (n == "I_STORE") { d = a[0]; }
         int x = -1;
-        if (tv_ins_name(d) == "SLOT") { x = tv_ev(tv_ins_args(d)[0]); }
+        if (tv_ins_name(d) == "SLOT") { x = tv_ev(ev, tv_ins_args(d)[0]); }
         if (x < 0) {
             e.ok = false;
             string ts = hol_tm_string(t);
@@ -214,11 +215,11 @@ void tv_enc_ins(TvEnc e, HolTerm t, int pos, List<int> offs) {
     } else if (n == "I_TEST") {
         tv_ebs(e, tv_li(72, 133, 192));
     } else if (n == "I_JCC" || n == "I_JMP") {
-        int tgt = tv_ev(a[0]);
+        int tgt = tv_ev(ev, a[0]);
         int size = 5;
         if (n == "I_JCC") {
             size = 6;
-            tgt = tv_ev(a[1]);
+            tgt = tv_ev(ev, a[1]);
             tv_ebs(e, tv_li(15, 128 + r1, -1));
         } else {
             tv_eb(e, 233);
@@ -242,7 +243,7 @@ void tv_enc_ins(TvEnc e, HolTerm t, int pos, List<int> offs) {
         tv_ewild(e, 4);
     } else if (n == "I_SUBI") {
         tv_ebs(e, tv_li(72, 129, 236));
-        tv_e32(e, tv_ev(a[1]));
+        tv_e32(e, tv_ev(ev, a[1]));
     } else if (n == "I_NOP") {
         tv_ebs(e, tv_li(15, 31, 68));
         tv_ebs(e, tv_li(0, 0, -1));
@@ -277,30 +278,6 @@ List<HolTerm> tv_list_items(HolTerm t) {
     return out;
 }
 
-// Rewrite the right side again until it no longer changes (at most 60 passes).
-Thm? tv_fix(List<Thm> rw, Thm? th) {
-    Thm? cur = th;
-    for (int i = 0; i < 60; i += 1) {
-        if (let c = concl_of(cur)) {
-            if (let r = rhs_of(c)) {
-                Thm? step = rewrite_with(rw, r);
-                if (let sc = concl_of(step)) {
-                    if (let r2 = rhs_of(sc)) {
-                        if (!write_file("/tmp/tv/progress", "pass " + int_to_str(i))) {}
-                        if (hol_tm_eq(r, r2)) { return cur; }
-                        cur = trans(cur, step);
-                    } else {
-                        return cur;
-                    }
-                } else {
-                    return cur;
-                }
-            }
-        }
-    }
-    return cur;
-}
-
 int tv_tab(string s, int from) {
     for (int i = from; i < s.len(); i += 1) {
         if (s.at(i) == 9) { return i; }
@@ -308,50 +285,76 @@ int tv_tab(string s, int from) {
     return -1;
 }
 
-// A memoising evaluator: each distinct CE e k or CSX t bb k occurring in a term is evaluated once,
-// by its pointwise equation simplified at that node only, then substituted, innermost first.
+// A memoising evaluator. For each distinct (tree, flag) it proves once, with k a variable,
+//     |- CE tree k = L(k)        or        |- CSX tree bb k = L(k)
+// from the node's pointwise equation (instantiated, not rewritten, so the children are not unfolded),
+// its conditions decided by local rules, and its children's code substituted along the list's
+// spine (APPEND and CONS), each child's equation instantiated at its position with INST. Jump
+// targets keep their LENGTH (CE ...) and LENGTH (CSX ...) terms; the encoder takes those lengths
+// from the same equations, since a list's length does not depend on k.
 struct TvEval {
     List<Thm> local;
     Thm? ce_l;
     Thm? ce_n;
     Thm? cx_l;
     Thm? cx_n;
+    HolTerm kv;
     List<string> keys;
     List<Thm> vals;
 }
 
-// The occurrences of CE or CSX applied to all their arguments, with no such occurrence inside.
-void tv_occ(HolTerm t, List<HolTerm> out) {
+string tv_key(HolTerm o) {
+    List<HolTerm> a = tv_ins_args(o);
+    string key = tv_ins_name(o) + " " + hol_tm_string(a[0]);
+    if (tv_ins_name(o) == "CSX") { key = key + " " + hol_tm_string(a[1]); }
+    return key;
+}
+
+// The occurrences of CE or CSX along the list spine of t.
+void tv_spine(HolTerm t, List<HolTerm> out) {
     string n = tv_ins_name(t);
     List<HolTerm> a = tv_ins_args(t);
-    bool full = (n == "CE" && a.len() == 2) || (n == "CSX" && a.len() == 3);
-    int before = out.len();
-    if (hol_is_comb(t)) {
-        if (let f = hol_rator(t)) { tv_occ(f, out); }
-        if (let x = hol_rand(t)) { tv_occ(x, out); }
+    if (n == "APPEND" && a.len() == 2) {
+        tv_spine(a[0], out);
+        tv_spine(a[1], out);
+    } else if (n == "CONS" && a.len() == 2) {
+        tv_spine(a[1], out);
+    } else if ((n == "CE" && a.len() == 2) || (n == "CSX" && a.len() == 3)) {
+        out.push(t);
     }
-    if (full && out.len() == before) { out.push(t); }
 }
 
-// |- t = t' with every CE and CSX occurrence evaluated
-Thm? tv_eval(TvEval ev, HolTerm t, int depth) {
-    Thm? cur = hol_refl(t);
-    for (int round = 0; round < 50; round += 1) {
-        HolTerm r = t;
-        if (let c = concl_of(cur)) {
-            if (let rr = rhs_of(c)) { r = rr; }
+// |- t = t' with the code occurrences on t's spine replaced by their code, by congruence along
+// the spine only: a position may mention LENGTH (CE ...) of a sibling at the same position, and a
+// rewriter working bottom-up would change that position before the occurrence itself could match.
+Thm? tv_eval(TvEval ev, HolTerm t) {
+    string n = tv_ins_name(t);
+    List<HolTerm> a = tv_ins_args(t);
+    if ((n == "APPEND" || n == "CONS") && a.len() == 2) {
+        HolTerm? f = hol_rator(t);
+        if (let ft = f) {
+            HolTerm? g = hol_rator(ft);
+            if (let gt = g) {
+                Thm? left = hol_refl(a[0]);
+                if (n == "APPEND") { left = tv_eval(ev, a[0]); }
+                return mk_comb_th(ap_term(gt, left), tv_eval(ev, a[1]));
+            }
         }
-        List<HolTerm> occ = new List<HolTerm>();
-        tv_occ(r, occ);
-        if (occ.len() == 0) { return cur; }
-        List<Thm> eqs = new List<Thm>();
-        for (int i = 0; i < occ.len(); i += 1) { add_all(eqs, thms(tv_one(ev, occ[i], depth), none, none, none)); }
-        cur = trans(cur, rewrite_with(eqs, r));
+        return none;
     }
-    return cur;
+    if ((n == "CE" && a.len() == 2) || (n == "CSX" && a.len() == 3)) {
+        Thm? g = tv_generic(ev, t);
+        List<HolTerm> vs = new List<HolTerm>();
+        vs.push(ev.kv);
+        List<HolTerm> ts = new List<HolTerm>();
+        ts.push(a[a.len() - 1]);
+        if (let gt = g) { return hol_inst(vs, ts, gt); }
+        return none;
+    }
+    return hol_refl(t);
 }
 
-// The pointwise equation of CE or CSX at the node o = CE tree k or CSX tree bb k.
+// The pointwise equation of CE or CSX at the node of o, with k the variable.
 Thm? tv_inst(TvEval ev, HolTerm o) {
     string n = tv_ins_name(o);
     List<HolTerm> a = tv_ins_args(o);
@@ -359,35 +362,44 @@ Thm? tv_inst(TvEval ev, HolTerm o) {
     string tn = tv_ins_name(tree);
     List<HolTerm> ta = tv_ins_args(tree);
     if (n == "CE") {
-        if (tn == "LEAF") { return spec(a[1], spec(ta[0], ev.ce_l)); }
-        return spec(a[1], spec(ta[2], spec(ta[1], spec(ta[0], ev.ce_n))));
+        if (tn == "LEAF") { return spec(ev.kv, spec(ta[0], ev.ce_l)); }
+        return spec(ev.kv, spec(ta[2], spec(ta[1], spec(ta[0], ev.ce_n))));
     }
-    if (tn == "LEAF") { return spec(a[2], spec(a[1], spec(ta[0], ev.cx_l))); }
-    return spec(a[2], spec(a[1], spec(ta[2], spec(ta[1], spec(ta[0], ev.cx_n)))));
+    if (tn == "LEAF") { return spec(ev.kv, spec(a[1], spec(ta[0], ev.cx_l))); }
+    return spec(ev.kv, spec(a[1], spec(ta[2], spec(ta[1], spec(ta[0], ev.cx_n)))));
 }
 
-// |- CE e k = list or |- CSX t bb k = list, memoised
-Thm? tv_one(TvEval ev, HolTerm o, int depth) {
-    string key = hol_tm_string(o);
+// |- CE tree k = L(k) or |- CSX tree bb k = L(k), memoised on (tree, flag)
+Thm? tv_generic(TvEval ev, HolTerm o) {
+    string key = tv_key(o);
     for (int i = 0; i < ev.keys.len(); i += 1) {
         if (ev.keys[i] == key) { return ev.vals[i]; }
     }
-    // the node's own equation, instantiated (not rewritten, which would unfold the children too),
-    // then its conditions decided, then its own occurrences
     Thm? one = tv_inst(ev, o);
-    Thm? loc = none;
-    if (let c = concl_of(one)) {
-        if (let r = rhs_of(c)) { loc = trans(one, rewrite_with(ev.local, r)); }
-    }
     Thm? out = none;
-    if (let c2 = concl_of(loc)) {
-        if (let r2 = rhs_of(c2)) { out = trans(loc, tv_eval(ev, r2, depth + 1)); }
+    if (let c = concl_of(one)) {
+        if (let r = rhs_of(c)) {
+            Thm? loc = trans(one, rewrite_with(ev.local, r));
+            if (let c2 = concl_of(loc)) {
+                if (let r2 = rhs_of(c2)) { out = trans(loc, tv_eval(ev, r2)); }
+            }
+        }
     }
     if (let th = out) {
         ev.keys.push(key);
         ev.vals.push(th);
     }
     return out;
+}
+
+// The length of CE tree k or CSX tree bb k, from its equation (proved here if it is not yet
+// memoised: a jump target can name code that no spine reaches, such as one half of a branch pair);
+// -1 if unknown.
+int tv_code_len(TvEval ev, HolTerm o) {
+    if (let g = tv_generic(ev, o)) {
+        if (let r = rhs_of(hol_concl(g))) { return tv_len(ev, r); }
+    }
+    return -1;
 }
 
 int main() {
@@ -403,11 +415,6 @@ int main() {
     tdeclare(ctx, "so", hol_type_of(atm(ctx, "0")));
     tdeclare(ctx, "tq", hol_type_of(atm(ctx, "LEAF c")));
     Thm? fnc = fnc_define(ctx);
-    ArithTheory at = cs.sv.it.lt.nm.et.dt.ot.at;
-    HolType ity = hol_type_of(atm(ctx, "I_PANIC"));
-    Thm? len = hol_inst_type_opt(ce_nm("A", ""), ce_ty1(ity), x.c.lr.length);
-    Thm? lapp = hol_inst_type_opt(ce_nm("A", ""), ce_ty1(ity), x.c.lr.length_append);
-    Thm? app = hol_inst_type_opt(ce_nm("A", ""), ce_ty1(ity), x.c.lr.append);
     // CE and CSX applied to their arguments, so that rewriting makes no beta-redexes
     Thm? ce_l = gen(atm(ctx, "c"), gen(atm(ctx, "k"), beta_rhs(ap_thm(spec(atm(ctx, "c"), conjunct1(x.c.ce_spec)), atm(ctx, "k")))));
     Thm? ce_n = gen(atm(ctx, "c"), gen(atm(ctx, "t1"), gen(atm(ctx, "t2"), gen(atm(ctx, "k"), beta_rhs(ap_thm(spec(atm(ctx, "t2"), spec(atm(ctx, "t1"), spec(atm(ctx, "c"), conjunct2(x.c.ce_spec)))), atm(ctx, "k")))))));
@@ -419,7 +426,7 @@ int main() {
     List<Thm> local = new List<Thm>();
     add_all(local, cs.rw);
     add_all(local, thms(x.c.optail_def, hol_inst_type_opt(ce_nm("A", ""), ce_ty1(lty), cond.cond_t), hol_inst_type_opt(ce_nm("A", ""), ce_ty1(lty), cond.cond_f), none));
-    TvEval ev = new TvEval{local: local, ce_l: ce_l, ce_n: ce_n, cx_l: cx_l, cx_n: cx_n, keys: new List<string>(), vals: new List<Thm>()};
+    TvEval ev = new TvEval{local: local, ce_l: ce_l, ce_n: ce_n, cx_l: cx_l, cx_n: cx_n, kv: atm(ctx, "k"), keys: new List<string>(), vals: new List<Thm>()};
     // the constructors unfolded to LEAF and NODE, once per tree
     List<Thm> cons = thms(cs.skip_def, cs.assign_def, cs.seq_def, cs.if_def);
     add_all(cons, thms(cs.while_def, cs.return_def, cs.lit_def, cs.var_def));
@@ -445,7 +452,7 @@ int main() {
                     Thm? u2 = ce_rhs(cons, u);
                     Thm? th = none;
                     if (let uc = concl_of(u2)) {
-                        if (let ur = rhs_of(uc)) { th = trans(u2, tv_eval(ev, ur, 0)); }
+                        if (let ur = rhs_of(uc)) { th = trans(u2, tv_eval(ev, ur)); }
                     }
                     TvEnc e = new TvEnc{bytes: new List<string>(), ok: true, err: ""};
                     if (let tc = concl_of(th)) {
@@ -455,10 +462,10 @@ int main() {
                             int p = 0;
                             for (int j = 0; j < items.len(); j += 1) {
                                 offs.push(p);
-                                p += tv_ins_size(items[j]);
+                                p += tv_ins_size(ev, items[j]);
                             }
                             offs.push(p);
-                            for (int j = 0; j < items.len(); j += 1) { tv_enc_ins(e, items[j], j, offs); }
+                            for (int j = 0; j < items.len(); j += 1) { tv_enc_ins(ev, e, items[j], j, offs); }
                             if (items.len() == 0) {
                                 e.ok = false;
                                 e.err = "no list: " + hol_tm_string(lst).slice(0, 300);
