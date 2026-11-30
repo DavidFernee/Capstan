@@ -1,0 +1,587 @@
+// A decision procedure for linear arithmetic over the natural numbers, producing proofs.
+//
+//     arith_prove(dp, goal)   proves goals  H1 ==> H2 ==> ... ==> C
+//
+// where each hypothesis is a conjunction of atoms s <= t, s < t, s = t, ~(s <= t) or ~(s < t),
+// and C is one atom s <= t, s < t, s = t, ~(s <= t) or ~(s < t) (or F). The terms s and t are
+// linear: sums of numerals, SUC, numeral multiples c * t, and anything else (x * y, MOD, DIV,
+// EXP 2 64, w2n w, ...) treated as an opaque atom. Numerals above 1,000,000 are atoms too.
+//
+// How: the conclusion is negated and every fact becomes L <= R. Fourier-Motzkin elimination,
+// over the atoms and using that every atom is at least 0, searches (outside the logic) for
+// non-negative multipliers whose weighted sum of the facts reads  SL <= SR  with SL equal to
+// SR + B + SUC k, B a sum of atoms. That certificate is then replayed in the logic: the facts
+// are added (le_add2), the identity is proved by normalisation, SR is cancelled, and
+// B + SUC k <= 0 is refuted (SUC n is not 0). So the search is untrusted: a bug in it can make
+// the procedure fail, never prove something false. It decides the goals whose negation is
+// infeasible over the rationals once strict inequalities are read as s + 1 <= t; it does not
+// use integrality beyond that, and does not handle disjunctions, quantifiers or nonlinear facts.
+// Untrusted, like the other libraries.
+
+import "lemmas.cap";
+
+struct ArithDP {
+    LemmaTheory lt;
+    HolContext ctx;
+    List<Thm> ring;
+    Ordered ac;
+    Thm? le_cancel;
+    Thm? le_add2;
+    Thm? not_le_lt;
+    Thm? le_eq_l;
+    Thm? le_eq_r;
+}
+
+struct Lin {
+    Map<int> co;
+    Map<HolTerm> at;
+    int c;
+    bool ok;
+}
+
+struct Con {
+    Lin e;
+    List<int> lam;
+}
+
+Lin lin_new() { return new Lin{co: new Map<int>(), at: new Map<HolTerm>(), c: 0, ok: true}; }
+
+ArithDP arith_dp() { return arith_dp_from(lemma_theory()); }
+
+ArithDP arith_dp_from(LemmaTheory lt) {
+    ArithTheory at = lt.nm.et.dt.ot.at;
+    OrderTheory ot = lt.nm.et.dt.ot;
+    HolContext ctx = ctx_with_vars(lt.ctx);
+    ctx_vars(ctx, "m n k a b s t", "num");
+    List<Thm> ring = arith_eqns(at);
+    add_all(ring, thms(spec_all(at.right_distrib), spec_all(at.left_distrib), sym(spec_all(at.mult_assoc)), refl_clause()));
+    add_all(ring, thms(lt.nm.bit0_def, lt.nm.bit1_def, lt.nm.et.one_def, none));
+    Ordered ac = add_ac(at);
+    add_all(ac.eqns, thms(at.mult_sym, lt.nm.et.mult_left_comm, none, none));
+    ArithDP dp = new ArithDP{lt: lt, ctx: ctx, ring: ring, ac: ac, le_cancel: none, le_add2: none, not_le_lt: none, le_eq_l: none, le_eq_r: none};
+    dp_lemmas(dp);
+    return dp;
+}
+
+Thm? dp_ring(ArithDP dp, HolTerm goal) { return rw_prove_ord(dp.ring, dp.ac, goal); }
+
+Thm? dp_inst(ArithDP dp, string names, List<HolTerm> terms, Thm? th) {
+    Tokens toks = tokenize(names);
+    List<HolTerm> vars = new List<HolTerm>();
+    for (int i = 0; i < toks.toks.len(); i += 1) { vars.push(hol_mk_var(toks.toks[i], hol_type_of(terms[i]))); }
+    if (let x = th) { return hol_inst(vars, terms, x); }
+    return none;
+}
+
+List<HolTerm> tl2(HolTerm a, HolTerm b) {
+    List<HolTerm> l = new List<HolTerm>();
+    l.push(a);
+    l.push(b);
+    return l;
+}
+
+List<HolTerm> tl3(HolTerm a, HolTerm b, HolTerm c) {
+    List<HolTerm> l = tl2(a, b);
+    l.push(c);
+    return l;
+}
+
+HolTerm? dp_plus(ArithDP dp, HolTerm a, HolTerm b) { return mk_comb(mk_comb(const_named(dp.ctx, "+"), a), b); }
+
+Thm? dp_cong_le(ArithDP dp, Thm? l, Thm? r) { return mk_comb_th(ap_term_opt(const_named(dp.ctx, "<="), l), r); }
+
+void dp_lemmas(ArithDP dp) {
+    HolContext ctx = dp.ctx;
+    LemmaTheory lt = dp.lt;
+    OrderTheory ot = lt.nm.et.dt.ot;
+    ArithTheory at = ot.at;
+    HolTerm m = atm(ctx, "m");
+    HolTerm n = atm(ctx, "n");
+    HolTerm k = atm(ctx, "k");
+    HolTerm a = atm(ctx, "a");
+    HolTerm b = atm(ctx, "b");
+    HolTerm d = hol_mk_var("d", hol_type_of(m));
+    Thm? lc = spec_all(lt.add_lcancel);
+    // (m + k <= n + k) = (m <= n)
+    Thm? lhs = spec(atm(ctx, "n + k"), spec(atm(ctx, "m + k"), lt.le_exists));
+    Thm? body = trans(mk_comb_th(ap_term(hol_mk_eq_const(hol_type_of(m)), dp_ring(dp, atm(ctx, "n + k = k + n"))), dp_ring(dp, atm(ctx, "(m + k) + d = k + (m + d)"))), dp_inst(dp, "p m n", tl3(k, n, atm(ctx, "m + d")), lc));
+    Thm? ex = ap_term_opt(exists_const(hol_type_of(n)), hol_abs_rule_opt(d, body));
+    dp.le_cancel = gen(m, gen(n, gen(k, trans(trans(lhs, ex), sym(spec(n, spec(m, lt.le_exists)))))));
+    // m <= n ==> a <= b ==> m + a <= n + b
+    HolTerm h1 = atm(ctx, "m <= n");
+    HolTerm h2 = atm(ctx, "a <= b");
+    Thm? s1 = eq_mp(sym(dp_inst(dp, "m n k", tl3(m, n, a), spec_all(dp.le_cancel))), hol_assume(h1));
+    Thm? s2a = eq_mp(sym(dp_inst(dp, "m n k", tl3(a, b, n), spec_all(dp.le_cancel))), hol_assume(h2));
+    Thm? s2 = eq_mp(dp_cong_le(dp, dp_ring(dp, atm(ctx, "a + n = n + a")), dp_ring(dp, atm(ctx, "b + n = n + b"))), s2a);
+    Thm? tr = mp(mp(dp_inst(dp, "m n p", tl3(atm(ctx, "m + a"), atm(ctx, "n + a"), atm(ctx, "n + b")), spec_all(lt.le_trans)), s1), s2);
+    dp.le_add2 = disch(h1, disch(h2, tr));
+    // s = t gives s <= t and t <= s
+    HolTerm st = atm(ctx, "s = t");
+    HolTerm s = atm(ctx, "s");
+    HolTerm t = atm(ctx, "t");
+    dp.le_eq_l = disch(st, eq_mp(dp_cong_le(dp, sym(hol_assume(st)), hol_refl(t)), spec(t, ot.le_refl)));
+    dp.le_eq_r = disch(st, eq_mp(dp_cong_le(dp, hol_refl(t), sym(hol_assume(st))), spec(t, ot.le_refl)));
+    // ~(n <= m) ==> SUC m <= n: by le_total, le_exists and the cases of the difference
+    HolTerm hn = atm(ctx, "~(n <= m)");
+    HolTerm goal = atm(ctx, "SUC m <= n");
+    HolTerm nm_t = atm(ctx, "n <= m");
+    Thm? tot = dp_inst(dp, "m n", tl2(m, n), spec_all(lt.le_total));
+    Thm? from_nm = contr(goal, mp(not_elim(hol_assume(hn)), hol_assume(nm_t)));
+    HolTerm hd = atm(ctx, "n = m + d");
+    // the cases of d, by induction: d = 0 \/ ?e. d = SUC e
+    HolTerm pl = atm(ctx, "\\d. (d = 0) \\/ (?e. d = SUC e)");
+    Thm? base = disj1(hol_refl(atm(ctx, "0")), atm(ctx, "?e. 0 = SUC e"));
+    HolTerm pd = atm(ctx, "(d = 0) \\/ (?e. d = SUC e)");
+    Thm? stp = disj2(atm(ctx, "SUC d = 0"), exists_intro(atm(ctx, "?e. SUC d = SUC e"), d, hol_refl(atm(ctx, "SUC d"))));
+    Thm? ind = rewrite_rule(new List<Thm>(), spec(pl, at.nt.induction));
+    Thm? cases = mp(ind, conj(base, gen(d, disch(pd, stp))));
+    HolTerm hd0 = atm(ctx, "d = 0");
+    Thm? nm = trans(trans(hol_assume(hd), ap_term_opt(mk_comb(const_named(ctx, "+"), m), hol_assume(hd0))), spec(m, at.add_0_right));
+    Thm? n_le_m = eq_mp(dp_cong_le(dp, sym(nm), hol_refl(m)), spec(m, ot.le_refl));
+    Thm? case0 = contr(goal, mp(not_elim(hol_assume(hn)), n_le_m));
+    HolTerm e = hol_mk_var("e", hol_type_of(m));
+    HolTerm hde = atm(ctx, "d = SUC e");
+    Thm? ne = trans(trans(hol_assume(hd), ap_term_opt(mk_comb(const_named(ctx, "+"), m), hol_assume(hde))), dp_ring(dp, atm(ctx, "m + SUC e = SUC m + e")));
+    Thm? sm_le = eq_mp(sym(dp_inst(dp, "m n", tl2(atm(ctx, "SUC m"), n), spec_all(lt.le_exists))), exists_intro(atm(ctx, "?d. n = SUC m + d"), e, ne));
+    Thm? case_s = choose(e, hol_assume(atm(ctx, "?e. d = SUC e")), sm_le);
+    Thm? by_d = disj_cases(spec(d, cases), case0, case_s);
+    Thm? from_mn = choose(d, eq_mp(dp_inst(dp, "m n", tl2(m, n), spec_all(lt.le_exists)), hol_assume(atm(ctx, "m <= n"))), by_d);
+    dp.not_le_lt = disch(hn, disj_cases(tot, from_mn, from_nm));
+}
+
+// ---- linear forms (untrusted) ----------------------------------------------------------
+
+bool is_app2(HolTerm t, string op) {
+    if (let f = hol_rator(t)) {
+        if (let g = hol_rator(f)) { return hol_is_const(g) && hol_name(g) == op; }
+    }
+    return false;
+}
+
+bool is_app1(HolTerm t, string op) {
+    if (let f = hol_rator(t)) { return hol_is_const(f) && hol_name(f) == op; }
+    return false;
+}
+
+HolTerm arg1(HolTerm t) {
+    if (let f = hol_rator(t)) {
+        if (let x = hol_rand(f)) { return x; }
+    }
+    return t;
+}
+
+HolTerm arg2(HolTerm t) {
+    if (let x = hol_rand(t)) { return x; }
+    return t;
+}
+
+const int NUM_CAP = 1000000;
+
+// The value of a numeral term (0, SUC, BIT0, BIT1), or -1.
+int num_val(HolTerm t) {
+    if (hol_is_const(t) && hol_name(t) == "0") { return 0; }
+    if (hol_is_const(t) && hol_name(t) == "1") { return 1; }
+    if (hol_is_comb(t)) {
+        if (let f = hol_rator(t)) {
+            if (let x = hol_rand(t)) {
+                if (hol_is_const(f)) {
+                    int v = num_val(x);
+                    if (v < 0) { return -1; }
+                    int r = -1;
+                    if (hol_name(f) == "SUC") { r = v + 1; }
+                    if (hol_name(f) == "BIT0") { r = v * 2; }
+                    if (hol_name(f) == "BIT1") { r = v * 2 + 1; }
+                    if (r > NUM_CAP) { return -1; }
+                    return r;
+                }
+            }
+        }
+    }
+    return -1;
+}
+
+void lin_add_into(Lin acc, Lin x, int scale) {
+    if (!x.ok) { acc.ok = false; }
+    acc.c += x.c * scale;
+    List<string> ks = x.co.keys();
+    for (int i = 0; i < ks.len(); i += 1) {
+        int v = 0;
+        if (let w = x.co.get(ks[i])) { v = w; }
+        int old = 0;
+        if (let o = acc.co.get(ks[i])) { old = o; }
+        acc.co.set(ks[i], old + v * scale);
+        if (let tm = x.at.get(ks[i])) { acc.at.set(ks[i], tm); }
+    }
+}
+
+Lin lin_of(HolTerm t) {
+    Lin out = lin_new();
+    int v = num_val(t);
+    if (v >= 0) {
+        out.c = v;
+        return out;
+    }
+    if (is_app2(t, "+")) {
+        lin_add_into(out, lin_of(arg1(t)), 1);
+        lin_add_into(out, lin_of(arg2(t)), 1);
+        return out;
+    }
+    if (is_app1(t, "SUC")) {
+        lin_add_into(out, lin_of(arg2(t)), 1);
+        out.c += 1;
+        return out;
+    }
+    if (is_app2(t, "*")) {
+        int va = num_val(arg1(t));
+        int vb = num_val(arg2(t));
+        if (va >= 0) {
+            lin_add_into(out, lin_of(arg2(t)), va);
+            return out;
+        }
+        if (vb >= 0) {
+            lin_add_into(out, lin_of(arg1(t)), vb);
+            return out;
+        }
+    }
+    string key = hol_tm_string(t);
+    out.co.set(key, 1);
+    out.at.set(key, t);
+    return out;
+}
+
+// e = R - L, the slack of L <= R.
+Lin slack(HolTerm l, HolTerm r) {
+    Lin e = lin_new();
+    lin_add_into(e, lin_of(r), 1);
+    lin_add_into(e, lin_of(l), -1);
+    return e;
+}
+
+int coef(Lin e, string k) {
+    if (let v = e.co.get(k)) { return v; }
+    return 0;
+}
+
+bool has_atoms(Lin e) {
+    List<string> ks = e.co.keys();
+    for (int i = 0; i < ks.len(); i += 1) {
+        if (coef(e, ks[i]) != 0) { return true; }
+    }
+    return false;
+}
+
+Con con_comb(Con p, int a, Con q, int b) {
+    Lin e = lin_new();
+    lin_add_into(e, p.e, a);
+    lin_add_into(e, q.e, b);
+    List<int> lam = new List<int>();
+    for (int i = 0; i < p.lam.len(); i += 1) { lam.push(p.lam[i] * a + q.lam[i] * b); }
+    return new Con{e: e, lam: lam};
+}
+
+Con con_drop(Con p, string k) {
+    Lin e = lin_new();
+    lin_add_into(e, p.e, 1);
+    e.co.set(k, 0);
+    List<int> lam = new List<int>();
+    for (int i = 0; i < p.lam.len(); i += 1) { lam.push(p.lam[i]); }
+    return new Con{e: e, lam: lam};
+}
+
+int gcd(int a, int b) {
+    int x = a;
+    int y = b;
+    if (x < 0) { x = -x; }
+    if (y < 0) { y = -y; }
+    while (y != 0) {
+        int r = x % y;
+        x = y;
+        y = r;
+    }
+    return x;
+}
+
+// Fourier-Motzkin: multipliers giving a constraint with no atoms and a negative constant, or [].
+List<int> fm_search(List<Lin> base) {
+    List<Con> cs = new List<Con>();
+    for (int i = 0; i < base.len(); i += 1) {
+        List<int> lam = new List<int>();
+        for (int j = 0; j < base.len(); j += 1) {
+            if (i == j) { lam.push(1); } else { lam.push(0); }
+        }
+        cs.push(new Con{e: base[i], lam: lam});
+    }
+    for (int round = 0; round < 40; round += 1) {
+        for (int i = 0; i < cs.len(); i += 1) {
+            if (!has_atoms(cs[i].e) && cs[i].e.c < 0) { return cs[i].lam; }
+        }
+        // the atom with the fewest new pairs
+        string best = "";
+        int best_cost = -1;
+        for (int i = 0; i < cs.len(); i += 1) {
+            List<string> ks = cs[i].e.co.keys();
+            for (int j = 0; j < ks.len(); j += 1) {
+                if (coef(cs[i].e, ks[j]) == 0) { continue; }
+                int pos = 0;
+                int neg = 0;
+                for (int q = 0; q < cs.len(); q += 1) {
+                    int v = coef(cs[q].e, ks[j]);
+                    if (v > 0) { pos += 1; }
+                    if (v < 0) { neg += 1; }
+                }
+                int cost = pos * neg;
+                if (best_cost < 0 || cost < best_cost) {
+                    best = ks[j];
+                    best_cost = cost;
+                }
+            }
+        }
+        if (best_cost < 0) { return new List<int>(); }
+        List<Con> next = new List<Con>();
+        List<Con> pos = new List<Con>();
+        List<Con> neg = new List<Con>();
+        for (int i = 0; i < cs.len(); i += 1) {
+            int v = coef(cs[i].e, best);
+            if (v == 0) { next.push(cs[i]); }
+            if (v > 0) { pos.push(cs[i]); }
+            if (v < 0) {
+                neg.push(cs[i]);
+                // every atom is at least 0, so the rest of e is too
+                next.push(con_drop(cs[i], best));
+            }
+        }
+        for (int i = 0; i < pos.len(); i += 1) {
+            for (int j = 0; j < neg.len(); j += 1) {
+                int a = -coef(neg[j].e, best);
+                int b = coef(pos[i].e, best);
+                int g = gcd(a, b);
+                next.push(con_comb(pos[i], a / g, neg[j], b / g));
+            }
+        }
+        if (next.len() > 4000) { return new List<int>(); }
+        cs = next;
+    }
+    return new List<int>();
+}
+
+// ---- turning facts into L <= R, and replaying a certificate --------------------------
+
+// From |- fact (an atom), the theorems |- L <= R it gives; others give none.
+void le_facts(ArithDP dp, Thm? th, List<Thm> out) {
+    OrderTheory ot = dp.lt.nm.et.dt.ot;
+    if (let c = concl_of(th)) {
+        if (is_app2(c, "/\\")) {
+            le_facts(dp, conjunct1(th), out);
+            le_facts(dp, conjunct2(th), out);
+            return;
+        }
+        if (is_app2(c, "<=")) {
+            if (let t = th) { out.push(t); }
+            return;
+        }
+        if (is_app2(c, "<")) {
+            if (let t = eq_mp(spec(arg2(c), spec(arg1(c), ot.lt_unf)), th)) { out.push(t); }
+            return;
+        }
+        if (is_app2(c, "=") && hol_ty_string(hol_type_of(arg1(c))) == hol_ty_string(hol_type_of(atm(dp.ctx, "0")))) {
+            List<HolTerm> st = tl2(arg1(c), arg2(c));
+            if (let t = mp(dp_inst(dp, "s t", st, dp.le_eq_l), th)) { out.push(t); }
+            if (let t = mp(dp_inst(dp, "s t", st, dp.le_eq_r), th)) { out.push(t); }
+            return;
+        }
+        if (is_app1(c, "~")) {
+            HolTerm p = arg2(c);
+            if (is_app2(p, "<=")) {
+                // ~(n <= m) ==> SUC m <= n
+                if (let t = mp(dp_inst(dp, "n m", tl2(arg1(p), arg2(p)), dp.not_le_lt), th)) { out.push(t); }
+                return;
+            }
+            if (is_app2(p, "<")) {
+                // ~(s < t) = ~(SUC s <= t) ==> SUC t <= SUC s ==> t <= s
+                HolTerm s = arg1(p);
+                HolTerm t = arg2(p);
+                Thm? nl = eq_mp(ap_term_opt(const_named(dp.ctx, "~"), spec(t, spec(s, ot.lt_unf))), th);
+                if (let ss = mk_comb(const_named(dp.ctx, "SUC"), s)) {
+                    Thm? sl = mp(dp_inst(dp, "n m", tl2(ss, t), dp.not_le_lt), nl);
+                    if (let r = eq_mp(spec(t, spec(s, ot.le_suc_suc)), sl)) { out.push(r); }
+                }
+                return;
+            }
+        }
+    }
+}
+
+// The term SUC^n 0.
+HolTerm? suc_n(ArithDP dp, int n) {
+    HolTerm? t = atm(dp.ctx, "0");
+    for (int i = 0; i < n; i += 1) { t = mk_comb(const_named(dp.ctx, "SUC"), t); }
+    return t;
+}
+
+// From facts |- L_i <= R_i (with assumptions), |- F if a certificate is found.
+Thm? refute(ArithDP dp, List<Thm> facts) {
+    if (facts.len() == 0) { return none; }
+    List<Lin> base = new List<Lin>();
+    for (int i = 0; i < facts.len(); i += 1) {
+        HolTerm c = hol_concl(facts[i]);
+        Lin e = slack(arg1(c), arg2(c));
+        if (!e.ok) { return none; }
+        base.push(e);
+    }
+    List<int> lam = fm_search(base);
+    if (lam.len() == 0) { return none; }
+    // add up the facts with their multipliers
+    Thm? acc = none;
+    for (int i = 0; i < facts.len(); i += 1) {
+        for (int r = 0; r < lam[i]; r += 1) {
+            if (let a = acc) {
+                HolTerm ca = hol_concl(a);
+                HolTerm cf = hol_concl(facts[i]);
+                List<HolTerm> four = tl2(arg1(ca), arg2(ca));
+                four.push(arg1(cf));
+                four.push(arg2(cf));
+                acc = mp(mp(dp_inst(dp, "m n a b", four, dp.le_add2), a), facts[i]);
+            } else {
+                acc = facts[i];
+            }
+        }
+    }
+    if (let a = acc) {
+        HolTerm c = hol_concl(a);
+        HolTerm sl = arg1(c);
+        HolTerm sr = arg2(c);
+        Lin d = slack(sr, sl);
+        if (d.c < 1) { return none; }
+        // B: the atoms left over, each with its (non-negative) coefficient
+        HolTerm? b = suc_n(dp, d.c);
+        List<string> ks = d.co.keys();
+        for (int i = 0; i < ks.len(); i += 1) {
+            int v = coef(d, ks[i]);
+            if (v < 0) { return none; }
+            if (v > 0) {
+                if (let tm = d.at.get(ks[i])) {
+                    if (let bb = b) {
+                        if (let term = mk_comb(mk_comb(const_named(dp.ctx, "*"), suc_n(dp, v)), tm)) { b = dp_plus(dp, bb, term); }
+                    }
+                }
+            }
+        }
+        if (let bb = b) {
+            // SL = SR + B, where B = SUC^k 0 + ... has k >= 1
+            if (let rhs = dp_plus(dp, sr, bb)) {
+                if (let eqt = hol_mk_eq(sl, rhs)) {
+                    Thm? ident = dp_ring(dp, eqt);
+                    Thm? h1 = eq_mp(dp_cong_le(dp, ident, hol_refl(sr)), a);
+                    // B + SR <= 0 + SR, so B <= 0, so B = 0
+                    if (let lhs2 = dp_plus(dp, bb, sr)) {
+                        if (let zr = dp_plus(dp, atm(dp.ctx, "0"), sr)) {
+                            Thm? e1 = dp_ring_eq(dp, rhs, lhs2);
+                            Thm? e2 = dp_ring_eq(dp, sr, zr);
+                            Thm? h2 = eq_mp(dp_cong_le(dp, e1, e2), h1);
+                            Thm? h3 = eq_mp(dp_inst(dp, "m n k", tl3(bb, atm(dp.ctx, "0"), sr), spec_all(dp.le_cancel)), h2);
+                            OrderTheory ot = dp.lt.nm.et.dt.ot;
+                            Thm? h4 = eq_mp(spec(bb, ot.le_0_clause), h3);
+                            // B = SUC (...) as it starts with SUC^k 0, k >= 1
+                            if (let pre = suc_pred(dp, bb, d.c)) {
+                                Thm? sb = dp_ring_eq(dp, bb, pre);
+                                Thm? h5 = trans(sym(sb), h4);
+                                if (let inner = hol_rand(pre)) {
+                                    // suc_not_0 is |- (SUC n = 0) = F
+                                    return eq_mp(spec(inner, ot.suc_not_0), h5);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return none;
+}
+
+// |- a = b by normalisation.
+Thm? dp_ring_eq(ArithDP dp, HolTerm a, HolTerm b) {
+    if (let e = hol_mk_eq(a, b)) { return dp_ring(dp, e); }
+    return none;
+}
+
+// For B = SUC^k 0 + rest, the term SUC (SUC^(k-1) 0 + rest).
+HolTerm? suc_pred(ArithDP dp, HolTerm b, int k) {
+    HolTerm? rest = suc_n(dp, k - 1);
+    if (is_app2(b, "+")) {
+        HolTerm? acc = rest;
+        // rebuild the sum of the atoms after the leading constant
+        List<HolTerm> parts = new List<HolTerm>();
+        HolTerm cur = b;
+        while (is_app2(cur, "+")) {
+            parts.push(arg2(cur));
+            cur = arg1(cur);
+        }
+        for (int i = parts.len() - 1; i >= 0; i -= 1) {
+            if (let x = acc) { acc = dp_plus(dp, x, parts[i]); }
+        }
+        return mk_comb(const_named(dp.ctx, "SUC"), acc);
+    }
+    return mk_comb(const_named(dp.ctx, "SUC"), rest);
+}
+
+// ---- goals ---------------------------------------------------------------------------
+
+// |- goal, where goal is H1 ==> ... ==> C as described at the top, or none.
+Thm? arith_prove(ArithDP dp, HolTerm goal) {
+    List<HolTerm> hyps = new List<HolTerm>();
+    HolTerm c = goal;
+    while (is_app2(c, "==>")) {
+        hyps.push(arg1(c));
+        c = arg2(c);
+    }
+    List<Thm> facts = new List<Thm>();
+    for (int i = 0; i < hyps.len(); i += 1) { le_facts(dp, hol_assume(hyps[i]), facts); }
+    Thm? concl_th = arith_concl(dp, c, facts);
+    for (int i = hyps.len() - 1; i >= 0; i -= 1) { concl_th = disch(hyps[i], concl_th); }
+    return concl_th;
+}
+
+// The conclusion from the facts, by refuting its negation.
+Thm? arith_concl(ArithDP dp, HolTerm c, List<Thm> facts) {
+    OrderTheory ot = dp.lt.nm.et.dt.ot;
+    if (hol_is_const(c) && hol_name(c) == "F") { return refute(dp, facts); }
+    if (is_app2(c, "<")) {
+        // s < t is SUC s <= t
+        Thm? u = spec(arg2(c), spec(arg1(c), ot.lt_unf));
+        if (let uc = concl_of(u)) {
+            if (let r = rhs_of(uc)) { return eq_mp(sym(u), arith_concl(dp, r, facts)); }
+        }
+        return none;
+    }
+    if (is_app2(c, "=") && hol_ty_string(hol_type_of(arg1(c))) == hol_ty_string(hol_type_of(atm(dp.ctx, "0")))) {
+        if (let le1 = hol_mk_comb_opt2(const_named(dp.ctx, "<="), arg1(c), arg2(c))) {
+            if (let le2 = hol_mk_comb_opt2(const_named(dp.ctx, "<="), arg2(c), arg1(c))) {
+                Thm? a = arith_concl(dp, le1, facts);
+                Thm? b = arith_concl(dp, le2, facts);
+                return mp(mp(dp_inst(dp, "m n", tl2(arg1(c), arg2(c)), spec_all(dp.lt.le_antisym)), a), b);
+            }
+        }
+        return none;
+    }
+    // refute ~c (for c = s <= t), or c itself (for c = ~p)
+    List<Thm> all = new List<Thm>();
+    for (int i = 0; i < facts.len(); i += 1) { all.push(facts[i]); }
+    if (is_app1(c, "~")) {
+        HolTerm p = arg2(c);
+        le_facts(dp, hol_assume(p), all);
+        Thm? f = refute(dp, all);
+        return not_intro(disch(p, f));
+    }
+    if (let nc = mk_comb(const_named(dp.ctx, "~"), c)) {
+        le_facts(dp, hol_assume(nc), all);
+        Thm? f = refute(dp, all);
+        return disj_cases(spec(c, excluded_middle()), hol_assume(c), contr(c, f));
+    }
+    return none;
+}
+
+HolTerm? hol_mk_comb_opt2(HolTerm? f, HolTerm a, HolTerm b) { return mk_comb(mk_comb(f, a), b); }
+
+// Parse and prove, in a context sharing this procedure's constants.
+Thm? arith_prove_str(ArithDP dp, HolContext ctx, string goal) { return arith_prove(dp, atm(ctx, goal)); }
