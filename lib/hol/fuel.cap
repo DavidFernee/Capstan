@@ -1,0 +1,166 @@
+// Fuel monotonicity for cap_sem's statement execution (docs/architecture/E2E-SLICE.md, theorem 5).
+//
+// EXEC n s st runs s with fuel n; outcome 3 means the fuel ran out. Proved: a result that did not
+// run out is the same with more fuel,
+//     |- !n m s st. ~(FST (EXEC n s st) = 3) ==> EXEC (n + m) s st = EXEC n s st
+// First for one STEP: if g2 agrees with g wherever g does not run out, STEP g2 agrees with
+// STEP g wherever STEP g does not run out (step_mono), by cases on the statement's label and on
+// the results STEP passes on. Then by induction on n. Untrusted, like the other libraries.
+
+import "cap_sem.cap";
+
+struct Fuel {
+    CapSem cs;
+    ArithDP dp;
+    Thm? exec_suc;
+    Thm? step_mono;
+    Thm? mono;
+}
+
+string fu_out() { return "SUC (SUC (SUC 0))"; }
+
+HolTerm fut(Fuel f, string s) { return atm(f.cs.ctx, s); }
+
+Fuel fuel() { return fuel_from(cap_sem()); }
+
+Fuel fuel_from(CapSem cs) {
+    Fuel f = new Fuel{cs: cs, dp: arith_dp_from(cs.sv.it.lt), exec_suc: none, step_mono: none, mono: none};
+    HolContext ctx = cs.ctx;
+    tdeclare(ctx, "g2", hol_type_of(fut(f, "g")));
+    tdeclare(ctx, "m", hol_type_of(fut(f, "0")));
+    fu_step(f);
+    fu_mono(f);
+    return f;
+}
+
+// One case of STEP: under the case's rewrites, with the result either free of g (res empty) or
+// g applied to res_s and res_st, and inner the g-applications whose outcome is 0 in this case.
+Thm? fu_case(Fuel f, List<Thm> base, List<Thm> case_eqs, string res_s, string res_st, List<string> inner) {
+    string out = fu_out();
+    HolTerm h = fut(f, "!s st. ~(FST (g s st) = " + out + ") ==> g2 s st = g s st");
+    HolTerm hg = fut(f, "~(FST (STEP g s st) = " + out + ")");
+    List<Thm> eqs = new List<Thm>();
+    add_all(eqs, base);
+    add_all(eqs, case_eqs);
+    Thm? u = rewrite_with(eqs, fut(f, "STEP g s st"));
+    List<Thm> eqs2 = new List<Thm>();
+    add_all(eqs2, eqs);
+    if (res_s.len() > 0) {
+        Thm? nr = rewrite_rule(thms(u, none, none, none), hol_assume(hg));
+        Thm? hx = mp(spec(fut(f, res_st), spec(fut(f, res_s), hol_assume(h))), nr);
+        add_all(eqs2, thms(hx, none, none, none));
+    }
+    for (int i = 0; i < inner.len(); i += 1) {
+        // FST A = 0, so A does not run out, so g2 agrees there
+        HolTerm a0 = fut(f, "FST (" + inner[i] + ") = 0");
+        Thm? n3 = mp(int_inst("a", int_tms(f.cs.ctx, "FST (" + inner[i] + ")"), arith_prove(f.dp, fut(f, "a = 0 ==> ~(a = " + out + ")"))), hol_assume(a0));
+        HolTerm ap = fut(f, inner[i]);
+        if (let x = hol_rator(ap)) {
+            if (let st = hol_rand(ap)) {
+                if (let gs = hol_rand(x)) {
+                    Thm? hi = mp(spec(st, spec(gs, hol_assume(h))), n3);
+                    add_all(eqs2, thms(hi, none, none, none));
+                }
+            }
+        }
+    }
+    Thm? u2 = rewrite_with(eqs2, fut(f, "STEP g2 s st"));
+    return disch(hg, trans(u2, sym(u)));
+}
+
+void fu_step(Fuel f) {
+    CapSem cs = f.cs;
+    string out = fu_out();
+    List<Thm> base = new List<Thm>();
+    add_all(base, cs.rw);
+    add_all(base, thms(cs.step_def, none, none, none));
+    string r = "FST (ROOT s)";
+    string ev = "EVAL (KID1 s) st";
+    string a1 = "g (KID1 s) st";
+    string a2 = "g (KID2 s) st";
+    List<string> none_l = new List<string>();
+    // the label's cases, innermost last
+    List<Thm> negs = new List<Thm>();
+    Thm? acc = none;
+    // label not 0..5: a trap
+    for (int i = 0; i < 6; i += 1) { add_all(negs, thms(eqf_intro(hol_assume(fut(f, "~(" + r + " = " + sucs(i) + ")"))), none, none, none)); }
+    acc = fu_case(f, base, negs, "", "", none_l);
+    for (int i = 5; i >= 0; i -= 1) {
+        HolTerm hr = fut(f, r + " = " + sucs(i));
+        List<Thm> ce = thms(hol_assume(hr), none, none, none);
+        Thm? th = none;
+        if (i == 0 || i == 1 || i == 5) { th = fu_case(f, base, ce, "", "", none_l); }
+        if (i == 2) {
+            HolTerm z = fut(f, "FST (" + a1 + ") = 0");
+            List<Thm> ct1 = xm_cat(ce, thms(hol_assume(z), none, none, none));
+            List<Thm> cf1 = xm_cat(ce, thms(eqf_intro(hol_assume(fut(f, "~(FST (" + a1 + ") = 0)"))), none, none, none));
+            List<string> in1 = new List<string>();
+            in1.push(a1);
+            Thm? t = fu_case(f, base, ct1, "KID2 s", "FST (SND (" + a1 + "))", in1);
+            Thm? e = fu_case(f, base, cf1, "KID1 s", "st", none_l);
+            th = disj_cases(spec(z, excluded_middle()), t, e);
+        }
+        if (i == 3 || i == 4) {
+            HolTerm fe = fut(f, "FST (" + ev + ")");
+            HolTerm z = fut(f, "SND (" + ev + ") = n2w 0");
+            List<Thm> okz = xm_cat(ce, thms(eqt_intro(hol_assume(fe)), eqt_intro(hol_assume(z)), none, none));
+            List<Thm> oknz = xm_cat(ce, thms(eqt_intro(hol_assume(fe)), eqf_intro(hol_assume(fut(f, "~(SND (" + ev + ") = n2w 0)"))), none, none));
+            List<Thm> bad = xm_cat(ce, thms(eqf_intro(hol_assume(fut(f, "~FST (" + ev + ")"))), none, none, none));
+            Thm? tz = none;
+            Thm? tnz = none;
+            if (i == 3) {
+                tz = fu_case(f, base, okz, "KID2 (KID2 s)", "st", none_l);
+                tnz = fu_case(f, base, oknz, "KID1 (KID2 s)", "st", none_l);
+            } else {
+                tz = fu_case(f, base, okz, "", "", none_l);
+                HolTerm z2 = fut(f, "FST (" + a2 + ") = 0");
+                List<string> in2 = new List<string>();
+                in2.push(a2);
+                Thm? b1 = fu_case(f, base, xm_cat(oknz, thms(hol_assume(z2), none, none, none)), "s", "FST (SND (" + a2 + "))", in2);
+                Thm? b2 = fu_case(f, base, xm_cat(oknz, thms(eqf_intro(hol_assume(fut(f, "~(FST (" + a2 + ") = 0)"))), none, none, none)), "KID2 s", "st", none_l);
+                tnz = disj_cases(spec(z2, excluded_middle()), b1, b2);
+            }
+            Thm? tb = fu_case(f, base, bad, "", "", none_l);
+            th = disj_cases(spec(fe, excluded_middle()), disj_cases(spec(z, excluded_middle()), tz, tnz), tb);
+        }
+        acc = disj_cases(spec(hr, excluded_middle()), th, acc);
+    }
+    HolTerm h = fut(f, "!s st. ~(FST (g s st) = " + out + ") ==> g2 s st = g s st");
+    f.step_mono = gen(fut(f, "g"), gen(fut(f, "g2"), disch(h, gen(fut(f, "s"), gen(fut(f, "st"), acc)))));
+}
+
+List<Thm> xm_cat(List<Thm> a, List<Thm> b) {
+    List<Thm> out = new List<Thm>();
+    add_all(out, a);
+    add_all(out, b);
+    return out;
+}
+
+// !n m s st. ~(FST (EXEC n s st) = 3) ==> EXEC (n + m) s st = EXEC n s st, by induction on n
+void fu_mono(Fuel f) {
+    CapSem cs = f.cs;
+    string out = fu_out();
+    ArithTheory at = cs.sv.it.lt.nm.et.dt.ot.at;
+    Thm? e0 = conjunct1(cs.exec_spec);
+    Thm? es = conjunct2(cs.exec_spec);
+    f.exec_suc = gen(fut(f, "n"), rewrite_with(thms(e0, es, none, none), fut(f, "EXEC (SUC n)")));
+    string body = "!m s st. ~(FST (EXEC n s st) = " + out + ") ==> EXEC (n + m) s st = EXEC n s st";
+    Thm? ind = rewrite_rule(new List<Thm>(), spec(fut(f, "\\n. " + body), at.nt.induction));
+    // n = 0: EXEC 0 runs out, so the hypothesis is false
+    HolTerm h0 = fut(f, "~(FST (EXEC 0 s st) = " + out + ")");
+    Thm? f0 = rewrite_rule(xm_cat(cs.rw, thms(e0, none, none, none)), hol_assume(h0));
+    Thm? base = gen(fut(f, "m"), gen(fut(f, "s"), gen(fut(f, "st"), disch(h0, contr(fut(f, "EXEC (0 + m) s st = EXEC 0 s st"), mp(not_elim(f0), truth()))))));
+    // SUC n: both sides are STEP of EXEC n and EXEC (n + m), which agree by the hypothesis
+    HolTerm ih = fut(f, body);
+    Thm? agree = spec(fut(f, "m"), hol_assume(ih));
+    Thm? sm = mp(int_inst("g g2", int_tms(cs.ctx, "EXEC n; EXEC (n + m)"), spec_all(f.step_mono)), agree);
+    HolTerm hs = fut(f, "~(FST (EXEC (SUC n) s st) = " + out + ")");
+    Thm? su = spec(fut(f, "n"), f.exec_suc);
+    Thm? hs2 = rewrite_rule(thms(su, none, none, none), hol_assume(hs));
+    Thm? stp = mp(spec(fut(f, "st"), spec(fut(f, "s"), sm)), hs2);
+    Thm? lhs = rewrite_with(thms(at.add_suc, spec(fut(f, "n + m"), f.exec_suc), none, none), fut(f, "EXEC (SUC n + m) s st"));
+    Thm? rhs = ap_thm(ap_thm(su, fut(f, "s")), fut(f, "st"));
+    Thm? step = gen(fut(f, "n"), disch(ih, gen(fut(f, "m"), gen(fut(f, "s"), gen(fut(f, "st"), disch(hs, trans(trans(lhs, stp), sym(rhs))))))));
+    f.mono = mp(ind, conj(base, step));
+}
+

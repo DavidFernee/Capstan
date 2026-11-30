@@ -80,6 +80,10 @@ declares `x` (as in `new_slot`), and `rsp` is at or below the last slot. Values 
 5. **Statements.** The same for `COMPILE_S s` and `EXEC n s st`, by induction on the fuel, with
    `while` as the case that uses it. This needs fuel monotonicity for `EXEC`: more fuel never changes
    a result that did not run out.
+   *Proved* in `lib/hol/cs_correct.cap` as `|- !n. SC n`, for statements built from the constructors
+   (`OKS`, in `lib/hol/compile_s.cap`), by induction on the fuel. The induction carries `while`
+   itself, so fuel monotonicity (`lib/hol/fuel.cap`, also proved) is not needed here; it is for theorem 6.
+   `return` ends at the epilogue's first instruction with the value in `rax`; theorem 6 runs it.
 6. **The function.** The prologue establishes the relation, a return or the end of the body reaches
    the epilogue, and the epilogue's `ret` leaves `rax` as stated.
 7. **The link to `native.cap`.** For a corpus of programs in the subset, a test compares the bytes
