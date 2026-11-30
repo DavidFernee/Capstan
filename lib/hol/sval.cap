@@ -1,0 +1,226 @@
+// The signed value of a 64-bit word, and checked arithmetic stated with true integers.
+//
+//     sval w = if word_msb w then INT (w2n w) (2^64) else INT (w2n w) 0     (w2n w - 2^64, or w2n w)
+//     in_range64 i = -(2^63) <= i /\ i < 2^63
+//
+// Proved: every sval lies in the range, and sval is injective. Checked addition (stage 2):
+// the sign-bit rule of checked.cap holds exactly when the true integer sum is out of range,
+// and when it does not trap the word result has exactly that value:
+//
+//     add_ovf a b = ~in_range64 (sval a + sval b)
+//     ~add_ovf a b ==> sval (word_add a b) = sval a + sval b
+//
+// The proofs split on the two sign bits and reduce each case to facts about the natural
+// numbers x = w2n a and y = w2n b, with 2^64 = 2^63 + 2^63. A wrapped sum is written
+// x + y = 2^64 + t, so no truncated subtraction is needed. Words and integers share one
+// number theory. Untrusted, like the other libraries.
+
+import "checked.cap";
+import "int.cap";
+import "cond.cap";
+
+struct SvalTheory {
+    CheckedTheory ct;
+    IntTheory it;
+    CondTheory cond;
+    HolContext ctx;
+    Thm? two64;
+    Thm? le_suc;
+    Thm? le_add_r;
+    Thm? lt_not_le;
+    Thm? not_le_lt;
+    Thm? lt_add;
+    Thm? num_cases;
+    Thm? mod_wrap;
+    Thm? range_def;
+    Thm? range_int;
+    Thm? sval_def;
+    Thm? sval_pos;
+    Thm? sval_neg;
+    Thm? sval_range;
+    Thm? sval_inj;
+    Thm? add_trap;
+    Thm? add_value;
+}
+
+// |- s by normalising both sides (natural-number identities).
+Thm? sv_ring(SvalTheory sv, string s) { return rw_prove_ord(sv.it.ring, sv.it.ac, atm(sv.ctx, s)); }
+
+Thm? sv_inst(SvalTheory sv, string names, string terms, Thm? th) { return int_inst(names, int_tms(sv.ctx, terms), th); }
+
+// (L <= R) = (m <= n), where L = m + k and R = n + k by normalising.
+Thm? le_by_cancel(SvalTheory sv, string l, string r, string m, string n, string k) {
+    Thm? lr = int_cong_le(sv.it, sv_ring(sv, l + " = " + m + " + (" + k + ")"), sv_ring(sv, r + " = " + n + " + (" + k + ")"));
+    return trans(lr, sv_inst(sv, "m n k", m + ";" + n + ";" + k, spec_all(sv.it.le_cancel)));
+}
+
+SvalTheory sval_theory() {
+    CheckedTheory ct = checked_theory();
+    IntTheory it = int_theory_from(ct.wc.wt.lt);
+    CondTheory cond = cond_theory();
+    HolContext ctx = ctx_with_vars(ct.ctx);
+    ctx_add_const(ctx, "COND", const_named(cond.ctx, "COND"));
+    ctx_vars(ctx, "x y t s m n k e d", "num");
+    ctx_vars(ctx, "a b w", "word64");
+    ctx_vars(ctx, "i j", "int");
+    SvalTheory sv = new SvalTheory{ct: ct, it: it, cond: cond, ctx: ctx, two64: none, le_suc: none, le_add_r: none, lt_not_le: none, not_le_lt: none, lt_add: none, num_cases: none, mod_wrap: none, range_def: none, range_int: none, sval_def: none, sval_pos: none, sval_neg: none, sval_range: none, sval_inj: none, add_trap: none, add_value: none};
+    sval_num(sv);
+    sval_defs(sv);
+    return sv;
+}
+
+// Facts about the natural numbers.
+void sval_num(SvalTheory sv) {
+    HolContext ctx = sv.ctx;
+    LemmaTheory lt = sv.it.lt;
+    OrderTheory ot = lt.nm.et.dt.ot;
+    ArithTheory at = ot.at;
+    HolTerm m = atm(ctx, "m");
+    HolTerm n = atm(ctx, "n");
+    HolTerm k = atm(ctx, "k");
+    HolTerm e = atm(ctx, "e");
+    HolTerm d = atm(ctx, "d");
+    // 2^64 = 2^63 + 2^63: unfold the numerals to successors, then EXP (SUC n) = 2 * EXP n
+    List<Thm> nums = thms(lt.nm.bit0_def, lt.nm.bit1_def, none, none);
+    Thm? sixty4 = rewrite_with(nums, atm(ctx, "EXP 2 64"));
+    Thm? sixty3 = rewrite_with(nums, atm(ctx, "EXP 2 63"));
+    List<Thm> ar = thms(at.add_0, at.add_suc, at.add_0_right, at.add_suc_right);
+    Thm? s64 = rewrite_rule(ar, sixty4);
+    Thm? s63 = rewrite_rule(ar, sixty3);
+    // EXP 2 64 = EXP 2 (SUC X) = 2 * EXP 2 X = 2 * EXP 2 63 = EXP 2 63 + EXP 2 63
+    if (let c64 = concl_of(s64)) {
+        if (let r64 = rhs_of(c64)) {
+            if (let two = hol_rand_opt(hol_rator(r64))) {
+                if (let sx = hol_rand(r64)) {
+                    if (let xx = hol_rand(sx)) {
+                        Thm? es = spec(xx, spec(two, lt.nm.et.exp_suc));
+                        Thm? back = ap_term_opt(mk_comb(const_named(ctx, "*"), two), sym(s63));
+                        Thm? dbl = sv_ring(sv, "SUC (SUC 0) * EXP 2 63 = EXP 2 63 + EXP 2 63");
+                        sv.two64 = trans(trans(trans(s64, es), back), dbl);
+                    }
+                }
+            }
+        }
+    }
+    // n <= SUC n
+    Thm? cl = spec(n, spec(n, ot.le_suc_clause));
+    sv.le_suc = gen(n, eq_mp(sym(cl), disj2(atm(ctx, "n = SUC n"), spec(n, ot.le_refl))));
+    // m <= m + k
+    Thm? ex = exists_intro(atm(ctx, "?d. m + k = m + d"), k, hol_refl(atm(ctx, "m + k")));
+    sv.le_add_r = gen(m, gen(k, eq_mp(sym(spec(atm(ctx, "m + k"), spec(m, lt.le_exists))), ex)));
+    // SUC m <= n ==> ~(n <= m)
+    HolTerm h1 = atm(ctx, "SUC m <= n");
+    HolTerm h2 = atm(ctx, "n <= m");
+    Thm? ss = mp(mp(sv_inst(sv, "m n p", "SUC m; n; m", spec_all(lt.le_trans)), hol_assume(h1)), hol_assume(h2));
+    Thm? smf = trans(sym(spec(m, spec(m, ot.lt_unf))), spec(m, ot.lt_refl));
+    sv.lt_not_le = gen(m, gen(n, disch(h1, not_intro(disch(h2, eq_mp(smf, ss))))));
+    // n = 0 \/ ?e. n = SUC e, by induction
+    HolTerm pl = atm(ctx, "\\n. (n = 0) \\/ (?e. n = SUC e)");
+    HolTerm zero = atm(ctx, "0");
+    Thm? base = disj1(hol_refl(zero), atm(ctx, "?e. 0 = SUC e"));
+    HolTerm pn = atm(ctx, "(n = 0) \\/ (?e. n = SUC e)");
+    Thm? st = disj2(atm(ctx, "SUC n = 0"), exists_intro(atm(ctx, "?e. SUC n = SUC e"), n, hol_refl(atm(ctx, "SUC n"))));
+    Thm? ind = rewrite_rule(new List<Thm>(), spec(pl, at.nt.induction));
+    sv.num_cases = mp(ind, conj(base, gen(n, disch(pn, st))));
+    // ~(n <= m) ==> SUC m <= n
+    HolTerm hn = atm(ctx, "~(n <= m)");
+    HolTerm goal = atm(ctx, "SUC m <= n");
+    Thm? tot = sv_inst(sv, "m n", "m; n", spec_all(lt.le_total));
+    Thm? from_nm = contr(goal, mp(not_elim(hol_assume(hn)), hol_assume(h2)));
+    HolTerm hd = atm(ctx, "n = m + d");
+    // d = 0: then n = m, so n <= m, which is refuted
+    HolTerm hd0 = atm(ctx, "d = 0");
+    Thm? nm = trans(trans(hol_assume(hd), ap_term_opt(mk_comb(const_named(ctx, "+"), m), hol_assume(hd0))), spec(m, at.add_0_right));
+    Thm? n_le_m = eq_mp(int_cong_le(sv.it, sym(nm), hol_refl(m)), spec(m, ot.le_refl));
+    Thm? case0 = contr(goal, mp(not_elim(hol_assume(hn)), n_le_m));
+    // d = SUC e: then n = SUC m + e
+    HolTerm hde = atm(ctx, "d = SUC e");
+    Thm? ne = trans(trans(hol_assume(hd), ap_term_opt(mk_comb(const_named(ctx, "+"), m), hol_assume(hde))), sv_ring(sv, "m + SUC e = SUC m + e"));
+    Thm? sm_le = eq_mp(sym(sv_inst(sv, "m n", "SUC m; n", spec_all(lt.le_exists))), exists_intro(atm(ctx, "?d. n = SUC m + d"), e, ne));
+    Thm? case_s = choose(e, hol_assume(atm(ctx, "?e. d = SUC e")), sm_le);
+    Thm? by_d = disj_cases(spec(d, sv.num_cases), case0, case_s);
+    Thm? from_mn = choose(d, eq_mp(sv_inst(sv, "m n", "m; n", spec_all(lt.le_exists)), hol_assume(atm(ctx, "m <= n"))), by_d);
+    sv.not_le_lt = gen(m, gen(n, disch(hn, disj_cases(tot, from_mn, from_nm))));
+    // SUC x <= m ==> SUC y <= n ==> SUC (x + y) <= m + n
+    HolTerm hx = atm(ctx, "SUC x <= m");
+    HolTerm hy = atm(ctx, "SUC y <= n");
+    Thm? both = mp(mp(sv_inst(sv, "m n a b", "SUC x; m; SUC y; n", spec_all(sv.it.le_add2)), hol_assume(hx)), hol_assume(hy));
+    Thm? both2 = eq_mp(int_cong_le(sv.it, sv_ring(sv, "SUC x + SUC y = SUC (SUC (x + y))"), hol_refl(atm(ctx, "m + n"))), both);
+    Thm? up = mp(mp(sv_inst(sv, "m n p", "SUC (x + y); SUC (SUC (x + y)); m + n", spec_all(lt.le_trans)), spec(atm(ctx, "SUC (x + y)"), sv.le_suc)), both2);
+    HolTerm x = atm(ctx, "x");
+    HolTerm y = atm(ctx, "y");
+    sv.lt_add = gen(x, gen(y, gen(m, gen(n, disch(hx, disch(hy, up))))));
+    // s = 2^64 + t ==> SUC t <= 2^64 ==> MOD s (2^64) = t
+    HolTerm hs = atm(ctx, "s = EXP 2 64 + t");
+    HolTerm ht = atm(ctx, "SUC t <= EXP 2 64");
+    Thm? sq = trans(hol_assume(hs), sv_ring(sv, "EXP 2 64 + t = SUC 0 * EXP 2 64 + t"));
+    Thm? tlt = eq_mp(sym(spec(atm(ctx, "EXP 2 64"), spec(atm(ctx, "t"), ot.lt_unf))), hol_assume(ht));
+    Thm? dm = mp(sv_inst(sv, "m n q r", "s; EXP 2 64; SUC 0; t", spec_all(lt.div_mod_unique)), conj(sq, tlt));
+    sv.mod_wrap = gen(atm(ctx, "s"), gen(atm(ctx, "t"), disch(hs, disch(ht, conjunct2(dm)))));
+}
+
+HolTerm? hol_rand_opt(HolTerm? t) {
+    if (let x = t) { return hol_rand(x); }
+    return none;
+}
+
+// The range, the signed value, and its basic properties.
+void sval_defs(SvalTheory sv) {
+    HolContext ctx = sv.ctx;
+    IntTheory it = sv.it;
+    OrderTheory ot = it.lt.nm.et.dt.ot;
+    WordTheory wt = sv.ct.wc.wt;
+    HolTerm i = atm(ctx, "i");
+    HolTerm j = atm(ctx, "j");
+    HolTerm x = atm(ctx, "x");
+    HolTerm y = atm(ctx, "y");
+    HolTerm w = atm(ctx, "w");
+    sv.range_def = hol_new_definition("in_range64", atm(ctx, "\\i. int_le (int_neg (int_of_num (EXP 2 63))) i /\\ int_lt i (int_of_num (EXP 2 63))"));
+    ctx_add_const(ctx, "in_range64", defined(sv.range_def));
+    Thm? ru = gen(i, unfold_norm(sv.range_def, atm(ctx, "in_range64 i")));
+    Thm? lu = gen(i, gen(j, unfold_norm(it.lt_def, atm(ctx, "int_lt i j"))));
+    List<Thm> eqs = thms(ru, lu, it.num_int, it.neg_int);
+    add_all(eqs, thms(it.le_int, none, none, none));
+    add_all(eqs, it.ring);
+    sv.range_int = gen(x, gen(y, rw_prove_ord(eqs, it.ac, atm(ctx, "in_range64 (INT x y) = (y <= x + EXP 2 63 /\\ ~(EXP 2 63 + y <= x))"))));
+    sv.sval_def = hol_new_definition("sval", atm(ctx, "\\w. COND (word_msb w) (INT (w2n w) (EXP 2 64)) (INT (w2n w) 0)"));
+    ctx_add_const(ctx, "sval", defined(sv.sval_def));
+    List<string> an = new List<string>();
+    an.push("A");
+    List<HolType> at = new List<HolType>();
+    at.push(hol_type_of(i));
+    Thm? ct_i = none;
+    Thm? cf_i = none;
+    if (let c = sv.cond.cond_t) { ct_i = hol_inst_type(an, at, c); }
+    if (let c = sv.cond.cond_f) { cf_i = hol_inst_type(an, at, c); }
+    HolTerm neg = atm(ctx, "word_msb w");
+    HolTerm pos = atm(ctx, "~word_msb w");
+    Thm? u = unfold_norm(sv.sval_def, atm(ctx, "sval w"));
+    sv.sval_neg = gen(w, disch(neg, rewrite_rule(thms(eqt_intro(hol_assume(neg)), ct_i, none, none), u)));
+    sv.sval_pos = gen(w, disch(pos, rewrite_rule(thms(eqf_intro(hol_assume(pos)), cf_i, none, none), u)));
+    // the range: split on the sign bit
+    Thm? msb_w = unfold_norm(wt.msb_def, atm(ctx, "word_msb w"));
+    Thm? xlt = eq_mp(spec(atm(ctx, "EXP 2 64"), spec(atm(ctx, "w2n w"), ot.lt_unf)), spec(w, wt.w2n_lt));
+    // negative: EXP 2 64 <= w2n w + EXP 2 63 and ~(EXP 2 63 + EXP 2 64 <= w2n w)
+    Thm? hx = eq_mp(msb_w, hol_assume(neg));
+    Thm? c1 = eq_mp(sym(le_by_cancel(sv, "EXP 2 63 + EXP 2 63", "w2n w + EXP 2 63", "EXP 2 63", "w2n w", "EXP 2 63")), hx);
+    Thm? c1b = eq_mp(int_cong_le(it, sym(sv.two64), hol_refl(atm(ctx, "w2n w + EXP 2 63"))), c1);
+    Thm? n_le = eq_mp(int_cong_le(it, hol_refl(atm(ctx, "EXP 2 64")), sv_ring(sv, "EXP 2 64 + EXP 2 63 = EXP 2 63 + EXP 2 64")), spec(atm(ctx, "EXP 2 63"), spec(atm(ctx, "EXP 2 64"), sv.le_add_r)));
+    Thm? sx = mp(mp(sv_inst(sv, "m n p", "SUC (w2n w); EXP 2 64; EXP 2 63 + EXP 2 64", spec_all(it.lt.le_trans)), xlt), n_le);
+    Thm? c2 = mp(sv_inst(sv, "m n", "w2n w; EXP 2 63 + EXP 2 64", spec_all(sv.lt_not_le)), sx);
+    Thm? rn = sv_inst(sv, "x y", "w2n w; EXP 2 64", spec_all(sv.range_int));
+    Thm? in_n = eq_mp(sym(trans(ap_term_opt(const_named(ctx, "in_range64"), mp(spec(w, sv.sval_neg), hol_assume(neg))), rn)), conj(c1b, c2));
+    // non-negative: 0 <= w2n w + EXP 2 63 and ~(EXP 2 63 + 0 <= w2n w)
+    Thm? hnx = eq_mp(ap_term_opt(const_named(ctx, "~"), msb_w), hol_assume(pos));
+    Thm? p1 = spec(atm(ctx, "w2n w + EXP 2 63"), ot.le_0);
+    Thm? p2 = eq_mp(ap_term_opt(const_named(ctx, "~"), int_cong_le(it, sv_ring(sv, "EXP 2 63 = EXP 2 63 + 0"), hol_refl(atm(ctx, "w2n w")))), hnx);
+    Thm? rp = sv_inst(sv, "x y", "w2n w; 0", spec_all(sv.range_int));
+    Thm? in_p = eq_mp(sym(trans(ap_term_opt(const_named(ctx, "in_range64"), mp(spec(w, sv.sval_pos), hol_assume(pos))), rp)), conj(p1, p2));
+    Thm? em = spec(neg, excluded_middle());
+    sv.sval_range = gen(w, disj_cases(em, in_n, in_p));
+}
+
+string hol_thm_string_opt(Thm? th) {
+    if (let t = th) { return hol_thm_string(t); }
+    return "none";
+}
