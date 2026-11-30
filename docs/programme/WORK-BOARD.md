@@ -1,5 +1,7 @@
 # Programme Kanban — pull-ready work packages
 
+> **Historical snapshot.** This board records the queue on 25 November 2026 and is not maintained. Claims are made on the coordination issue (#25); the current position is in [STATUS.md](../STATUS.md).
+
 **Status:** initial board seeded from current open GitHub issues and PR inventory  
 **Snapshot:** 2026-11-25  
 **Repository:** [DavidFernee/Capstan](https://github.com/DavidFernee/Capstan)

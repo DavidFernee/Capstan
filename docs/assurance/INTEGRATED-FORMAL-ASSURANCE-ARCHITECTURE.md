@@ -1,5 +1,7 @@
 # Integrated formal assurance architecture
 
+> **Direction update (30 November 2026).** [Amendment 2 of the native compiler architecture RFC](../architecture/NATIVE-COMPILER-ARCHITECTURE-RFC.md#22-amendment-2-the-proof-route-one-semantics-three-verification-roles) makes the HOL kernel written in Capstan (`lib/hol/`) the proof of record. Lean's role is now to restate the key theorem statements independently, as a check on the specification; the executable CCAM models are the test oracle. This document is kept as written: where it names Lean as the primary proof environment, read it with that change.
+
 **Review baseline:** mainline commit `3187b3adc3d9b2f5476c2d25ed410da1ec1c88ce` (2026-11-27).  
 **Formal toolchain:** Lean 4.19.0 (`verification/lean/lean-toolchain`).  
 **Status:** repository review and target architecture; implementation-refinement theorem not yet established.

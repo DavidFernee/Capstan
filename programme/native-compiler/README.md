@@ -1,5 +1,7 @@
 # Native compiler engineering programme — baseline 1.0
 
+> **Note (30 November 2026).** The current position of the programme is in [docs/STATUS.md](../../docs/STATUS.md), and the proof route in [RFC Amendment 2](../../docs/architecture/NATIVE-COMPILER-ARCHITECTURE-RFC.md#22-amendment-2-the-proof-route-one-semantics-three-verification-roles). The G0 records and the CAP-008 assessment in this folder are records of their dates and are not updated.
+
 Status: proposed control baseline, 2026-11-27. This is a management overlay, not a new language standard. Existing approved specifications govern; unresolved conflicts go to architecture review. RFC #542 is the governing architecture candidate; #544 is a superseded duplicate. #552 and #547/#549 are active implementation/proof work, not completed gates.
 
 ## Controlled documents

@@ -1,9 +1,12 @@
 # The Capstan HOL proof kernel
 
-**Status:** implemented (`lib/hol/kernel.cap`, about 960 lines with comments), tested
-(`lib/hol/kernel_tests.cap`, and `tests/run.sh` section "HOL proof kernel"). It is step 1
-of proving the compiler in Capstan itself (option A, discussed on the native-path work):
-the trusted core that every later proof is checked by. No compiler proof exists yet.
+**Status:** implemented (`lib/hol/kernel.cap`, about 1,300 lines with comments and proof
+logging), tested (`lib/hol/kernel_tests.cap`, and `tests/run.sh` section "HOL proof
+kernel"). It is the proof of record for proving the compiler in Capstan itself (option A;
+[RFC Amendment 2](NATIVE-COMPILER-ARCHITECTURE-RFC.md#22-amendment-2-the-proof-route-one-semantics-three-verification-roles)):
+the trusted core that every later proof is checked by. Theorems about model compilers are
+proved on it, up to theorem 5 of [E2E-SLICE.md](E2E-SLICE.md); no theorem yet covers the
+production compiler's own code.
 
 ## What it is
 
@@ -199,5 +202,11 @@ final check rejected it.)
   inspection, like HOL Light's.
 - **Circularity.** The kernel is compiled by the Capstan compiler, which it will later be
   used to prove. The independent cross-check is what breaks that circle.
-- **Everything above the kernel** (libraries, semantics, the compiler proofs) is still to
-  be written; that is where the years of option A lie.
+- **Most of the compiler proof is still to come.** The libraries, a semantics for a first
+  Capstan subset and the model compiler's correctness for expressions and statements are
+  proved; the function, calls, other types, memory and the collector, the link to the
+  production code (by proof-producing translation, RFC §22 D2) and the lowering from
+  source to CCAM are not. That is where the years of option A lie.
+- **Planned remedies** (RFC §22): the kernel's soundness proved against a semantics of
+  HOL, as Candle did (D6); the compiler bootstrapped inside the logic (D7); and replay
+  of every release theorem within CI resources before the proofs grow (D5).

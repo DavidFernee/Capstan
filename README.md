@@ -62,23 +62,34 @@ text from a source file reaches the generated C only through `validate_ident()`,
 
 ## Architecture status
 
-The released development path remains the C-backed implementation shown by the current build: Capstan source is checked and lowered to generated C, then GCC or Clang produces the native executable. The self-hosting compiler and the C runtime/garbage collector are part of the current trusted computing base. The C-free architecture, CCAM typed core IR and the formal-verification work (the Capstan HOL proof kernel below, and earlier Lean models) are an active, separate development programme; they are not yet the default compiler or a replacement for the current C backend.
+The default build is the C-backed path: Capstan source is checked and lowered to generated C, then GCC or Clang produces the native executable. The self-hosting compiler and the C runtime and garbage collector are part of the default build's trusted computing base.
 
-A native backend in the production compiler, [`compiler/native.cap`](docs/NATIVE-BACKEND.md), writes x86-64 Linux executables with no C compiler, assembler, linker or C library (`capstan native --x64`). It handles a growing part of the language and is tested against the C backend program by program; the compiler itself compiles natively and then rebuilds itself to an identical executable, so Capstan is self-hosting without a C compiler (`make native`, milestone N4). Its programs have a precise garbage collector written in Capstan (N5), and it compiles the whole language: every conformance program and example behaves identically to its C build (N6). It is not yet the default: it targets x86-64 Linux only, and is slower than the C build. See [DESIGN-MAP.md](docs/DESIGN-MAP.md) and the proof-boundary discussion in [THREAT-MODEL.md](docs/assurance/THREAT-MODEL.md).
+A native backend in the production compiler, [`compiler/native.cap`](docs/NATIVE-BACKEND.md), writes x86-64 Linux executables with no C compiler, assembler, linker or C library (`capstan native --x64`). It compiles the whole language: every conformance program and example behaves identically to its C build (milestone N6), and the compiler compiles itself natively and rebuilds itself to an identical executable (`make native`, N4), so Capstan is self-hosting without a C compiler. Its programs have a precise garbage collector written in Capstan (N5). It targets x86-64 Linux only, is slower than the C build, and does not yet lower through CCAM, the typed core language.
+
+**The native backend becomes the default only once the compiler is proved correct.** That is the project's direction ([RFC Amendment 2](docs/architecture/NATIVE-COMPILER-ARCHITECTURE-RFC.md#22-amendment-2-the-proof-route-one-semantics-three-verification-roles), 30 November 2026): the compiler is to be proved correct to the standard of CompCert and CakeML, in a proof checker written in Capstan, from frozen versions of CCAM down to machine code. Where things stand is in [docs/STATUS.md](docs/STATUS.md).
 
 ## Formal verification
 
-Capstan has its own proof checker, written in Capstan: an LCF-style kernel for higher-order logic ([`lib/hol/kernel.cap`](lib/hol/kernel.cap), about 1,200 lines) with HOL Light's ten primitive rules, conservative definitions and the three standard axioms. Theorems are opaque values that only the kernel can build, so a bug anywhere else can make a proof fail but cannot make a false theorem. On it, with no further axioms, are built numbers, arithmetic, binary numerals, 64-bit machine words, pairs, lists, trees and their induction and recursion principles, and the first compiler correctness theorems, each proved with no hypotheses:
+Capstan has its own proof checker, written in Capstan: an LCF-style kernel for higher-order logic ([`lib/hol/kernel.cap`](lib/hol/kernel.cap), about 1,300 lines) with HOL Light's ten primitive rules, conservative definitions and the three standard axioms. Theorems are opaque values that only the kernel can build, so a bug anywhere else can make a proof fail but cannot make a false theorem. Every theorem can also be re-derived by an independent checker that shares no code with the kernel. On it, with no further axioms, are built numbers, integers, 64-bit machine words, pairs, lists, trees, a proof-producing decision procedure for linear arithmetic, a formal semantics for a first subset of Capstan, a model of the x86-64 instructions the native backend emits, and these compiler correctness theorems, each proved with no hypotheses:
 
 | Model compiler | Theorem |
 |---|---|
-| Expressions to a stack machine | running the compiled code pushes the expression's value and continues |
-| With variables | the same, under any environment |
+| Expressions to a stack machine, with and without variables | running the compiled code pushes the expression's value and continues |
 | Assignment programs | running the compiled program leaves exactly the store the program specifies |
 | Expressions to a register machine | the value lands in the target register; every register below it is preserved |
 | 64-bit immediates | the eight little-endian bytes of a word decode back to it |
+| Checked `+`, `-`, `*` and comparisons on x86-64 | the instructions the native backend emits give the true result exactly when it is in range, and otherwise reach the overflow stop |
+| Capstan expressions to x86-64 (theorem 4) | for every expression, the code ends with its value in `rax` and the frame intact, or at the overflow stop |
+| Capstan statements to x86-64 (theorem 5) | for every well-formed statement (assignment, sequencing, `if`, `while`, `return`), the code does what the formal semantics says |
 
-These are theorems about **models** of compilation, not yet about the production compiler: its x86-64 output, checked (trapping) arithmetic, control flow, memory management and the correspondence with `compiler/native.cap` are all still to be proved, and the kernel itself is trusted. Every one of these theorems is also re-derived by an independent checker that shares no code with the kernel. Capstan's checked arithmetic is specified exactly: over a type of integers, the sign-bit overflow rule for `+` and `-` is proved to fire exactly when the true result is out of the 64-bit range, and `+`, `-` and `*` are proved to give the true result whenever they do not trap. See [HOL-KERNEL.md](docs/architecture/HOL-KERNEL.md) for the trust argument, the libraries and what is not yet covered.
+These theorems are about a **model** compiler that emits the same instructions as `compiler/native.cap`, for a subset of the language (64-bit integers and the statements above). They do not yet cover the production compiler's own code, function calls, other types, memory or the collector, and the kernel itself is trusted. The route from here is set by RFC Amendment 2:
+
+- the verified compiler is defined and proved in the logic, and the production emitter is generated from those definitions with a proof that the code computes them (the CakeML approach), instead of proving the hand-written emitter after the fact;
+- theorems are stated from frozen versions of CCAM, so new language features do not reopen them;
+- three methods with distinct roles: the HOL proofs are the proof of record, Lean restates the key theorem statements independently as a check on the specification, and the executable CCAM models are the test oracle;
+- the kernel is itself to be proved sound (as the Candle project did for HOL Light), and the compiler bootstrapped inside the logic (as CakeML is).
+
+See [HOL-KERNEL.md](docs/architecture/HOL-KERNEL.md) for the trust argument and the libraries, and [FORMAL-VERIFICATION.md](docs/architecture/FORMAL-VERIFICATION.md) for the strategy.
 
 ## Quick start
 
@@ -94,9 +105,9 @@ bin/capstan lsp                               # language server for editors (std
 tests/run.sh                                  # the full suite
 ```
 
-The build and test commands above validate the current C-generated native
-execution path. They do not exercise the in-progress C-free/CCAM implementation
-as a default backend or establish an end-to-end formal proof.
+The build and test commands above validate the default C-generated path, and the
+test suite also runs the native backend's differential tests and the HOL proofs. They
+do not establish an end-to-end formal proof of the compiler.
 
 ## Editors
 
@@ -147,12 +158,15 @@ including what Capstan does **not** prevent.
 
 ## Documentation
 
+- [docs/STATUS.md](docs/STATUS.md): where the project stands now
 - [docs/SPEC.md](docs/SPEC.md): the language reference for v0.1
 - [docs/CWE-COVERAGE.md](docs/CWE-COVERAGE.md): which weaknesses are prevented, and how
 - [docs/CWE-CATALOGUE.md](docs/CWE-CATALOGUE.md): every CWE 5.0 weakness, tested or assessed, and what could be done about it
 - [docs/DESIGN-MAP.md](docs/DESIGN-MAP.md): design principles and roadmap, from language features to the IDE
 - [docs/C-FREE-BOOTSTRAP.md](docs/C-FREE-BOOTSTRAP.md): the C-free native self-hosting, bootstrap and Capstan 1.0 acceptance contract
 - [docs/NATIVE-BACKEND.md](docs/NATIVE-BACKEND.md): the native x86-64 backend, its milestones (N1 to N7) and how it is tested
+- [docs/architecture/NATIVE-COMPILER-ARCHITECTURE-RFC.md](docs/architecture/NATIVE-COMPILER-ARCHITECTURE-RFC.md): the compiler architecture, with Amendment 2, the proof route
+- [docs/architecture/FORMAL-VERIFICATION.md](docs/architecture/FORMAL-VERIFICATION.md): the proof strategy and the roles of HOL, Lean and the executable models
 - [docs/architecture/HOL-KERNEL.md](docs/architecture/HOL-KERNEL.md): the HOL proof kernel written in Capstan, the libraries and compiler proofs built on it, and their trust argument
 - [docs/assurance/NATIVE-BACKEND-ASSURANCE.md](docs/assurance/NATIVE-BACKEND-ASSURANCE.md): the native backend's assurance case, trusted computing base and review order
 - [docs/architecture/CCAM.md](docs/architecture/CCAM.md): CCAM, the typed core abstract machine, and its [managed profile](docs/architecture/CCAM-V02-MANAGED.md)
@@ -204,9 +218,15 @@ categories.
 ## Status
 
 Capstan (0.4.0, unreleased) is a working, self-hosting language with garbage
-collection, enums, modules, struct methods, a formatter, a language server and range analysis. It is **not yet production-ready**: `sql_query()` and
-`run()` are demonstration sinks that print rather than execute, and there are no
-generics or concurrency yet. The C backend remains the current execution path. The native backend compiles the whole language and the compiler itself without a C compiler, but is not yet the default. The CCAM and formal-verification work (the HOL kernel and its model compiler proofs, and the Lean models) is under active development and must not be read as an end-to-end proof of the production compiler. See the [design map](docs/DESIGN-MAP.md) and [assurance boundary](docs/assurance/README.md).
+collection, enums, modules, struct methods, a formatter, a language server and range
+analysis. It is **not yet production-ready**: `sql_query()` and `run()` are
+demonstration sinks that print rather than execute, and there are no generics or
+concurrency yet. The C backend is the default; the native backend compiles the whole
+language and the compiler itself without a C compiler, and becomes the default once the
+compiler is proved correct. The proofs cover model compilers for a first subset of the
+language and must not be read as an end-to-end proof of the production compiler. See
+[docs/STATUS.md](docs/STATUS.md), the [design map](docs/DESIGN-MAP.md) and the
+[assurance boundary](docs/assurance/README.md).
 
 ## Performance
 

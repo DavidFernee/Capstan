@@ -1,4 +1,6 @@
 # CAP-008 — Development assessment, 2026-11-27
+
+> **Historical snapshot.** This assessment records the position on 27 November 2026 and is not maintained. For the current position see [docs/STATUS.md](../../docs/STATUS.md); for the proof route since 30 November, [RFC Amendment 2](../../docs/architecture/NATIVE-COMPILER-ARCHITECTURE-RFC.md#22-amendment-2-the-proof-route-one-semantics-three-verification-roles).
 Assessment based on live PR metadata and prior pinned source inventory; not a current-main full build. Status scale: D design, P prototype/candidate, I integrated evidence, V verified implementation correspondence, A accepted gate. I does not imply V. No percent completion without a closed atomic denominator. All gates unaccepted by this programme.
 
 | Package | Status | Evidence / next acceptance action |
