@@ -14,6 +14,9 @@
 // The final theorem must equal the stated conclusion and hypotheses.
 //
 // One checker can take a sequence of certificates (replay_cert), keeping what it has checked:
+// each certificate is re-derived in a fresh working table, so the terms of one proof are freed
+// when it ends; the checker keeps only checked statements and entries, and copies them,
+// structure for structure, into each working table that needs them.
 // a certificate's final theorem is recorded under its name, and a later certificate may use it
 // as a step (rule 16, NAME) only after it has been checked here with exactly that statement.
 // Definition and type entries are numbered per file and mapped to the checker's own, so an
@@ -88,21 +91,27 @@ struct Replay {
     List<DefEntry> defs;
     List<TyEntry> tys;
     List<RThm> thms;
-    // the file's node numbers, mapped to this checker's own
-    Map<int> file_ty;
-    Map<int> file_tm;
+    // the file's node numbers (dense, in order), mapped to this checker's own
+    List<int> file_ty;
+    List<int> file_tm;
     // the file's definition and type entry numbers, mapped to this checker's own
     List<int> file_def;
     List<int> file_tyent;
     // checked certificates: name -> index into cert_thms
     Map<int> certs;
     List<RThm> cert_thms;
+    // while a certificate is checked: the checker that keeps them (whose tables hold
+    // cert_thms and the entries), and imported statements already copied from it
+    Replay? store;
+    Map<int> imported;
+    // the index in thms of the theorem a certificate proves, once it is checked
+    int final_thm;
     int bool_ty;
     int ind_ty;
 }
 
 Replay replay_new() {
-    Replay rp = new Replay{tyn: new List<TyNode>(), tyk: new Map<int>(), tmn: new List<TmNode>(), tmk: new Map<int>(), defs: new List<DefEntry>(), tys: new List<TyEntry>(), thms: new List<RThm>(), file_ty: new Map<int>(), file_tm: new Map<int>(), file_def: new List<int>(), file_tyent: new List<int>(), certs: new Map<int>(), cert_thms: new List<RThm>(), bool_ty: 0, ind_ty: 0};
+    Replay rp = new Replay{tyn: new List<TyNode>(), tyk: new Map<int>(), tmn: new List<TmNode>(), tmk: new Map<int>(), defs: new List<DefEntry>(), tys: new List<TyEntry>(), thms: new List<RThm>(), file_ty: new List<int>(), file_tm: new List<int>(), file_def: new List<int>(), file_tyent: new List<int>(), certs: new Map<int>(), cert_thms: new List<RThm>(), store: none, imported: new Map<int>(), final_thm: 0, bool_ty: 0, ind_ty: 0};
     // node 0 of each table is a placeholder, so 0 can mean "none"
     rp.tyn.push(new TyNode{k: -1, name: "", args: new List<int>(), entry: 0});
     rp.tmn.push(new TmNode{k: -1, name: "", ty: 0, idx: 0, l: 0, r: 0, entry: 0, bty: 0});
@@ -652,11 +661,8 @@ RThm? step(Replay rp, int rule, RThm? p1, RThm? p2, List<string> args) {
         return rthm(none_h, e);
     }
     if (rule == 16 && args.len() == 1) {
-        if (let ci = rp.certs.get(args[0])) {
-            RThm c = rp.cert_thms[ci];
-            List<int> hs = new List<int>();
-            for (int i = 0; i < c.hyps.len(); i += 1) { hs.push(c.hyps[i]); }
-            return rthm(hs, c.concl);
+        if (let st = rp.store) {
+            if (let ci = st.certs.get(args[0])) { return copy_thm(st, rp, st.cert_thms[ci], rp.imported); }
         }
         return none;
     }
@@ -698,8 +704,9 @@ int to_int(string s) {
 }
 
 int file_type(Replay rp, string s) {
-    if (let t = rp.file_ty.get(int_to_str(to_int(s)))) { return t; }
-    return 0;
+    int k = to_int(s);
+    if (k < 1 || k > rp.file_ty.len()) { return 0; }
+    return rp.file_ty[k - 1];
 }
 
 // A file's definition or type entry number, as this checker's entry; 0 if there is none.
@@ -716,8 +723,48 @@ int file_tyent_of(Replay rp, string s) {
 }
 
 int file_term(Replay rp, string s) {
-    if (let t = rp.file_tm.get(int_to_str(to_int(s)))) { return t; }
-    return 0;
+    int k = to_int(s);
+    if (k < 1 || k > rp.file_tm.len()) { return 0; }
+    return rp.file_tm[k - 1];
+}
+
+// ---- copying between checkers' tables, structure for structure ---------------------------------
+
+int copy_ty(Replay a, Replay b, int t, Map<int> memo) {
+    if (t == 0) { return 0; }
+    string key = "y" + int_to_str(t);
+    if (let m = memo.get(key)) { return m; }
+    TyNode n = a.tyn[t];
+    List<int> args = new List<int>();
+    for (int i = 0; i < n.args.len(); i += 1) { args.push(copy_ty(a, b, n.args[i], memo)); }
+    int r = mk_ty(b, n.k, n.name, args, n.entry);
+    memo.set(key, r);
+    return r;
+}
+
+int copy_tm(Replay a, Replay b, int t, Map<int> memo) {
+    if (t == 0) { return 0; }
+    string key = "m" + int_to_str(t);
+    if (let m = memo.get(key)) { return m; }
+    TmNode n = a.tmn[t];
+    int r = mk_tm(b, n.k, n.name, copy_ty(a, b, n.ty, memo), n.idx, copy_tm(a, b, n.l, memo), copy_tm(a, b, n.r, memo), n.entry, copy_ty(a, b, n.bty, memo));
+    memo.set(key, r);
+    return r;
+}
+
+RThm copy_thm(Replay a, Replay b, RThm th, Map<int> memo) {
+    List<int> hs = new List<int>();
+    for (int i = 0; i < th.hyps.len(); i += 1) { hs.push(copy_tm(a, b, th.hyps[i], memo)); }
+    return rthm(hs, copy_tm(a, b, th.concl, memo));
+}
+
+// Entries a.defs[from..] and a.tys[from2..], copied to the end of b's.
+void copy_entries(Replay a, Replay b, int from, int from2, Map<int> memo) {
+    for (int i = from; i < a.defs.len(); i += 1) { b.defs.push(new DefEntry{name: a.defs[i].name, body: copy_tm(a, b, a.defs[i].body, memo)}); }
+    for (int j = from2; j < a.tys.len(); j += 1) {
+        TyEntry e = a.tys[j];
+        b.tys.push(new TyEntry{name: e.name, absn: e.absn, repn: e.repn, pred: copy_tm(a, b, e.pred, memo), rty: copy_ty(a, b, e.rty, memo), params: e.params});
+    }
 }
 
 bool k_lt(string a, string b) {
@@ -826,12 +873,33 @@ string replay_check(List<string> lines) { return replay_cert(replay_new(), lines
 
 // Check a serialised proof with this checker, which keeps the certificates it has checked;
 // if it is accepted and name is not empty, record its theorem under name. "ok" or the reason.
-string replay_cert(Replay rp, List<string> lines, string name) {
-    rp.file_ty = new Map<int>();
-    rp.file_tm = new Map<int>();
-    rp.file_def = new List<int>();
-    rp.file_tyent = new List<int>();
-    rp.thms = new List<RThm>();
+string replay_cert(Replay st, List<string> lines, string name) {
+    Replay rp = replay_new();
+    rp.store = st;
+    copy_entries(st, rp, 0, 0, rp.imported);
+    int ndefs = rp.defs.len();
+    int ntys = rp.tys.len();
+    string r = replay_lines(rp, lines);
+    if (r != "ok") { return r; }
+    RThm ft = rp.thms[rp.final_thm];
+    Map<int> memo = new Map<int>();
+    copy_entries(rp, st, ndefs, ntys, memo);
+    if (name.len() > 0) {
+        RThm kept = copy_thm(rp, st, ft, memo);
+        if (let old = st.certs.get(name)) {
+            RThm o = st.cert_thms[old];
+            if (o.concl != kept.concl || !hyps_same(o.hyps, kept.hyps)) { return "certificate " + name + " was already checked with another statement"; }
+        } else {
+            st.certs.set(name, st.cert_thms.len());
+            st.cert_thms.push(kept);
+        }
+    }
+    return "ok";
+}
+
+// Check a certificate's lines in the working checker rp; "ok" or the reason. The final theorem's
+// index is left in rp.final_thm.
+string replay_lines(Replay rp, List<string> lines) {
     int final_id = 0;
     int want_c = 0;
     List<int> want_h = new List<int>();
@@ -847,11 +915,11 @@ string replay_cert(Replay rp, List<string> lines, string name) {
             if (tag == "T") { node = read_type_node(rp, f); } else { node = read_term_node(rp, f); }
             if (id < 1 || node == 0) { return at_line(li, "ill-formed or ill-typed node"); }
             if (tag == "T") {
-                if (let _d = rp.file_ty.get(int_to_str(id))) { return at_line(li, "node defined twice"); }
-                rp.file_ty.set(int_to_str(id), node);
+                if (id != rp.file_ty.len() + 1) { return at_line(li, "node out of order"); }
+                rp.file_ty.push(node);
             } else {
-                if (let _e = rp.file_tm.get(int_to_str(id))) { return at_line(li, "node defined twice"); }
-                rp.file_tm.set(int_to_str(id), node);
+                if (id != rp.file_tm.len() + 1) { return at_line(li, "node out of order"); }
+                rp.file_tm.push(node);
             }
             continue;
         }
@@ -954,15 +1022,6 @@ string replay_cert(Replay rp, List<string> lines, string name) {
     RThm ft = rp.thms[final_id - 1];
     if (ft.concl != want_c) { return "the final theorem's conclusion differs from the statement"; }
     if (!hyps_same(ft.hyps, want_h)) { return "the final theorem's hypotheses differ from the statement"; }
-    if (name.len() > 0) {
-        if (let old = rp.certs.get(name)) {
-            RThm o = rp.cert_thms[old];
-            if (o.concl != ft.concl || !hyps_same(o.hyps, ft.hyps)) { return "certificate " + name + " was already checked with another statement"; }
-        } else {
-            rp.certs.set(name, rp.cert_thms.len());
-            rp.cert_thms.push(ft);
-        }
-    }
-    rp.thms = new List<RThm>();
+    rp.final_thm = final_id - 1;
     return "ok";
 }
