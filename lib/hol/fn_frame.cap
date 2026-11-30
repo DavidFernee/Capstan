@@ -25,6 +25,11 @@ struct FnFrame {
     Thm? pro_ovf;
     Thm? epi_ret;
     Thm? epi_end;
+    Thm? pa_add;
+    Thm? pa_base;
+    Thm? pa_rsp;
+    Thm? pa_slot;
+    Thm? pa_top;
 }
 
 HolTerm fft(FnFrame f, string s) { return atm(f.ctx, s); }
@@ -39,7 +44,7 @@ string ff_k(int i) {
 }
 
 FnFrame fn_frame_from(CompileE c) {
-    FnFrame f = new FnFrame{c: c, ctx: c.ctx, dp: arith_dp_from(c.cs.sv.it.lt), base: new List<Thm>(), pro5: none, pro_cf: none, pro_ok: none, pro_ovf: none, epi_ret: none, epi_end: none};
+    FnFrame f = new FnFrame{c: c, ctx: c.ctx, dp: arith_dp_from(c.cs.sv.it.lt), base: new List<Thm>(), pro5: none, pro_cf: none, pro_ok: none, pro_ovf: none, epi_ret: none, epi_end: none, pa_add: none, pa_base: none, pa_rsp: none, pa_slot: none, pa_top: none};
     X64M m = c.m;
     List<Thm> base = xm_join(m.rw, thms(m.xc.x.upd_same, none, none, none));
     // UPD r v rf a = rf a for the registers the frame uses: rax, rcx, rsp, rbp, r11
@@ -59,6 +64,7 @@ FnFrame fn_frame_from(CompileE c) {
     tdeclare(f.ctx, "so", hol_type_of(fft(f, "0")));
     ff_prologue(f);
     ff_epilogue(f);
+    ff_pa(f);
     return f;
 }
 
@@ -237,3 +243,47 @@ string cc_cut(Thm? t) {
     }
     return "none";
 }
+
+// Frame addresses as push addresses below R:
+//     PA j (PA i r) = PA (j + SUC i) r          R - 8 = PA 0 R
+//     ((R - 8) - 8) - 8 nv = PA (SUC nv) R      PA 0 R + SLOT x = PA (SUC (SUC x)) R
+//     PA 0 R + 8 = R
+void ff_pa(FnFrame f) {
+    CompileE c = f.c;
+    WordRing w = c.wr;
+    HolContext ctx = f.ctx;
+    HolTerm? wsub = const_named(ctx, "word_sub");
+    HolTerm? n2w = const_named(ctx, "n2w");
+    tdeclare(ctx, "ii jj", hol_type_of(fft(f, "0")));
+    // PA j (PA i r) = PA (j + SUC i) r
+    Thm? ci = spec(fft(f, "rr"), spec(fft(f, "ii"), c.pa_closed));
+    Thm? cj = spec(fft(f, "PA ii rr"), spec(fft(f, "jj"), c.pa_closed));
+    Thm? l1 = trans(cj, ap_thm(ap_term_opt(wsub, ci), fft(f, "n2w (8 * SUC jj)")));
+    Thm? l2 = trans(l1, spec(fft(f, "n2w (8 * SUC jj)"), spec(fft(f, "n2w (8 * SUC ii)"), spec(fft(f, "rr"), w.sub_sub))));
+    Thm? l3 = trans(l2, ap_term_opt(mk_comb(wsub, fft(f, "rr")), trans(spec(fft(f, "8 * SUC jj"), spec(fft(f, "8 * SUC ii"), w.n2w_add)), ap_term_opt(n2w, arith_prove(f.dp, fft(f, "8 * SUC ii + 8 * SUC jj = 8 * SUC (jj + SUC ii)"))))));
+    Thm? r1 = spec(fft(f, "rr"), spec(fft(f, "jj + SUC ii"), c.pa_closed));
+    f.pa_add = gen(fft(f, "ii"), gen(fft(f, "jj"), gen(fft(f, "rr"), trans(l3, sym(r1)))));
+    // R - 8 = PA 0 R
+    Thm? p0 = rewrite_with(thms(conjunct1(c.pa_spec), conjunct2(c.pa_spec), none, none), fft(f, "PA 0 rr"));
+    f.pa_base = gen(fft(f, "rr"), sym(p0));
+    // ((R - 8) - 8) - 8 nv = PA (SUC nv) R
+    Thm? s1 = spec(fft(f, "n2w 8"), spec(fft(f, "n2w 8"), spec(fft(f, "rr"), w.sub_sub)));
+    Thm? s2 = trans(s1, ap_term_opt(mk_comb(wsub, fft(f, "rr")), spec(fft(f, "8"), spec(fft(f, "8"), w.n2w_add))));
+    Thm? s3 = trans(ap_thm(ap_term_opt(wsub, s2), fft(f, "n2w (8 * nv)")), spec(fft(f, "n2w (8 * nv)"), spec(fft(f, "n2w (8 + 8)"), spec(fft(f, "rr"), w.sub_sub))));
+    Thm? s4 = trans(s3, ap_term_opt(mk_comb(wsub, fft(f, "rr")), trans(spec(fft(f, "8 * nv"), spec(fft(f, "8 + 8"), w.n2w_add)), ap_term_opt(n2w, arith_prove(f.dp, fft(f, "(8 + 8) + 8 * nv = 8 * SUC (SUC nv)"))))));
+    f.pa_rsp = gen(fft(f, "rr"), trans(s4, sym(spec(fft(f, "rr"), spec(fft(f, "SUC nv"), c.pa_closed)))));
+    // PA 0 R + SLOT x = PA (SUC (SUC x)) R
+    Thm? sl = ap_term_opt(mk_comb(const_named(ctx, "word_add"), fft(f, "PA 0 rr")), unfold_norm(c.slot_def, fft(f, "SLOT x")));
+    Thm? sd = sym(unfold_norm(c.cs.sv.ct.sub_def, fft(f, "word_sub (PA 0 rr) (n2w (16 + 8 * x))")));
+    Thm? b0 = ap_thm(ap_term_opt(wsub, sym(f_pa0(f, p0))), fft(f, "n2w (16 + 8 * x)"));
+    Thm? t1 = trans(trans(sl, sd), b0);
+    Thm? t2 = trans(t1, spec(fft(f, "n2w (16 + 8 * x)"), spec(fft(f, "n2w 8"), spec(fft(f, "rr"), w.sub_sub))));
+    Thm? t3 = trans(t2, ap_term_opt(mk_comb(wsub, fft(f, "rr")), trans(spec(fft(f, "16 + 8 * x"), spec(fft(f, "8"), w.n2w_add)), ap_term_opt(n2w, arith_prove(f.dp, fft(f, "8 + (16 + 8 * x) = 8 * SUC (SUC (SUC x))"))))));
+    f.pa_slot = gen(fft(f, "rr"), gen(fft(f, "x"), trans(t3, sym(spec(fft(f, "rr"), spec(fft(f, "SUC (SUC x)"), c.pa_closed))))));
+    // PA 0 R + 8 = R
+    Thm? tp = trans(ap_thm(ap_term_opt(const_named(ctx, "word_add"), p0), fft(f, "n2w 8")), spec(fft(f, "n2w 8"), spec(fft(f, "rr"), c.cs.sv.sub_inv)));
+    f.pa_top = gen(fft(f, "rr"), tp);
+}
+
+// |- word_sub rr (n2w 8) = PA 0 rr, from |- PA 0 rr = word_sub rr (n2w 8)
+Thm? f_pa0(FnFrame f, Thm? p0) { return sym(p0); }
