@@ -72,7 +72,7 @@ void cs_defs(CompileS x, HolType num, HolType lst) {
     string guard = "APPEND (CE t1 k) (CONS (I_TEST 0) (CONS (I_JCC (" + ce_su(4) + ") ";
     string asg = "APPEND (CE t1 k) (CONS (I_STORE (SLOT (FST (SND c))) 0) NIL)";
     string seq = "APPEND (h1 0 k) (h2 0 (k + LENGTH (h1 0 k)))";
-    string ife = guard + "(SUC (" + st + " + LENGTH (h2 2 " + st + ")))) (h2 1 " + st + ")))";
+    string ife = guard + "(SUC (" + st + " + LENGTH (h2 (" + ce_su(2) + ") " + st + ")))) (h2 (" + ce_su(1) + ") " + st + ")))";
     string whl = guard + "(SUC (" + st + " + LENGTH (h2 0 " + st + ")))) (APPEND (h2 0 " + st + ") (CONS (I_JMP k) NIL))))";
     string ret = "APPEND (CE t1 k) (CONS (I_MOVR (" + ce_su(4) + ") (" + ce_su(5) + ")) (CONS (I_POP (" + ce_su(5) + ")) (CONS I_RET NIL)))";
     string lbl = "FST c";
@@ -85,7 +85,7 @@ void cs_defs(CompileS x, HolType num, HolType lst) {
     // OKS
     string e1 = "VARS_LT t1 nv /\\ DEPTH t1 <= d";
     string ostmt = "COND (" + lbl + " = " + ce_su(1) + ") (FST (SND c) < nv /\\ " + e1 + ") (COND (" + lbl + " = " + ce_su(2) + ") (o1 0 nv d /\\ o2 0 nv d)";
-    ostmt = ostmt + " (COND (" + lbl + " = " + ce_su(3) + ") (" + e1 + " /\\ o2 1 nv d) (COND (" + lbl + " = " + ce_su(4) + ") (" + e1 + " /\\ o2 0 nv d) (COND (" + lbl + " = " + ce_su(5) + ") (" + e1 + ") F))))";
+    ostmt = ostmt + " (COND (" + lbl + " = " + ce_su(3) + ") (" + e1 + " /\\ o2 (" + ce_su(1) + ") nv d) (COND (" + lbl + " = " + ce_su(4) + ") (" + e1 + " /\\ o2 0 nv d) (COND (" + lbl + " = " + ce_su(5) + ") (" + e1 + ") F))))";
     string onf = "\\o1 o2 c t1 t2 bb nv d. COND (bb = " + ce_su(1) + ") (" + lbl + " = 0 /\\ o1 0 nv d /\\ o2 0 nv d) (COND (bb = 0) (" + ostmt + ") F)";
     string olf = "\\c bb nv d. (bb = 0) /\\ (FST c = 0)";
     Thm? orec = hol_inst_type_opt(ce_nm("L", "B"), ce_ty2(lab, hol_ty_fun(num, hol_ty_fun(num, hol_ty_fun(num, hol_ty_bool())))), c.cs.tr.recursion);
@@ -94,5 +94,36 @@ void cs_defs(CompileS x, HolType num, HolType lst) {
 
 // The equations on the constructors.
 void cs_eqs(CompileS x) {
-    if (let _s = x.csx_spec) {}
+    CompileE c = x.c;
+    CapSem cs = c.cs;
+    CondTheory cond = cs.sv.cond;
+    List<Thm> rw = new List<Thm>();
+    add_all(rw, c.rw);
+    add_all(rw, thms(conjunct1(x.csx_spec), conjunct2(x.csx_spec), conjunct1(x.oks_spec), conjunct2(x.oks_spec)));
+    add_all(rw, thms(hol_inst_type_opt(ce_nm("A", ""), ce_ty1(hol_ty_bool()), cond.cond_t), hol_inst_type_opt(ce_nm("A", ""), ce_ty1(hol_ty_bool()), cond.cond_f), none, none));
+    HolContext bc = ctx_with_vars(x.ctx);
+    ctx_vars(bc, "p q", "bool");
+    add_all(rw, thms(taut(atm(bc, "(T /\\ p) = p")), taut(atm(bc, "(p /\\ T) = p")), none, none));
+    x.rw = rw;
+    x.cs_skip = gen(cst(x, "k"), cs_ce(x, "CSX", cs.skip_def, "SKIP", "", " 0 k"));
+    x.cs_assign = gen(cst(x, "x"), gen(cst(x, "e"), gen(cst(x, "k"), cs_ce(x, "CSX", cs.assign_def, "ASSIGN x e", "", " 0 k"))));
+    x.cs_seq = gen(cst(x, "t1"), gen(cst(x, "t2"), gen(cst(x, "k"), cs_ce(x, "CSX", cs.seq_def, "SEQ t1 t2", "", " 0 k"))));
+    x.cs_if = gen(cst(x, "e"), gen(cst(x, "t1"), gen(cst(x, "t2"), gen(cst(x, "k"), cs_ce(x, "CSX", cs.if_def, "IF e t1 t2", "", " 0 k")))));
+    x.cs_while = gen(cst(x, "e"), gen(cst(x, "t1"), gen(cst(x, "k"), cs_ce(x, "CSX", cs.while_def, "WHILE e t1", "", " 0 k"))));
+    x.cs_return = gen(cst(x, "e"), gen(cst(x, "k"), cs_ce(x, "CSX", cs.return_def, "RETURN e", "", " 0 k")));
+    string o = " 0 nv d";
+    x.oks_skip = gen(cst(x, "nv"), gen(cst(x, "d"), cs_ce(x, "OKS", cs.skip_def, "SKIP", "", o)));
+    x.oks_assign = gen(cst(x, "x"), gen(cst(x, "e"), gen(cst(x, "nv"), gen(cst(x, "d"), cs_ce(x, "OKS", cs.assign_def, "ASSIGN x e", "", o)))));
+    x.oks_seq = gen(cst(x, "t1"), gen(cst(x, "t2"), gen(cst(x, "nv"), gen(cst(x, "d"), cs_ce(x, "OKS", cs.seq_def, "SEQ t1 t2", "", o)))));
+    x.oks_if = gen(cst(x, "e"), gen(cst(x, "t1"), gen(cst(x, "t2"), gen(cst(x, "nv"), gen(cst(x, "d"), cs_ce(x, "OKS", cs.if_def, "IF e t1 t2", "", o))))));
+    x.oks_while = gen(cst(x, "e"), gen(cst(x, "t1"), gen(cst(x, "nv"), gen(cst(x, "d"), cs_ce(x, "OKS", cs.while_def, "WHILE e t1", "", o)))));
+    x.oks_return = gen(cst(x, "e"), gen(cst(x, "nv"), gen(cst(x, "d"), cs_ce(x, "OKS", cs.return_def, "RETURN e", "", o))));
+}
+
+// |- F (con) rest = ..., unfolding the constructor's definition then rewriting the right side.
+Thm? cs_ce(CompileS x, string f, Thm? def, string con, string unused, string rest) {
+    Thm? uc = unfold_norm(def, cst(x, con));
+    Thm? u = rewrite_with(thms(uc, none, none, none), cst(x, f + " (" + con + ")" + rest));
+    if (unused.len() > 0) { return u; }
+    return ce_rhs(x.rw, u);
 }

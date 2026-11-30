@@ -1,0 +1,19 @@
+import "compile_s.cap";
+
+test "the model compiler for statements, with native.cap's templates" {
+    CompileS x = compile_s();
+    // the code for each statement form
+    assert(hol_thm_string_opt(x.cs_skip) == " |- (! (\\k. ((((CSX SKIP) 0) k) = NIL)))");
+    assert(hol_thm_string_opt(x.cs_assign) == " |- (! (\\x. (! (\\e. (! (\\k. ((((CSX ((ASSIGN x) e)) 0) k) = ((APPEND ((CE e) k)) ((CONS ((I_STORE (SLOT x)) 0)) NIL)))))))))");
+    assert(hol_thm_string_opt(x.cs_seq) == " |- (! (\\t1. (! (\\t2. (! (\\k. ((((CSX ((SEQ t1) t2)) 0) k) = ((APPEND (((CSX t1) 0) k)) (((CSX t2) 0) ((+ k) (LENGTH (((CSX t1) 0) k))))))))))))");
+    assert(hol_thm_string_opt(x.cs_if) == " |- (! (\\e. (! (\\t1. (! (\\t2. (! (\\k. ((((CSX (((IF e) t1) t2)) 0) k) = ((APPEND ((CE e) k)) ((CONS (I_TEST 0)) ((CONS ((I_JCC (SUC (SUC (SUC (SUC 0))))) (SUC ((+ (SUC (SUC ((+ k) (LENGTH ((CE e) k)))))) (LENGTH (((CSX t1) 0) (SUC (SUC ((+ k) (LENGTH ((CE e) k))))))))))) ((APPEND (((CSX t1) 0) (SUC (SUC ((+ k) (LENGTH ((CE e) k))))))) ((CONS (I_JMP ((+ (SUC ((+ (SUC (SUC ((+ k) (LENGTH ((CE e) k)))))) (LENGTH (((CSX t1) 0) (SUC (SUC ((+ k) (LENGTH ((CE e) k)))))))))) (LENGTH (((CSX t2) 0) (SUC ((+ (SUC (SUC ((+ k) (LENGTH ((CE e) k)))))) (LENGTH (((CSX t1) 0) (SUC (SUC ((+ k) (LENGTH ((CE e) k)))))))))))))) (((CSX t2) 0) (SUC ((+ (SUC (SUC ((+ k) (LENGTH ((CE e) k)))))) (LENGTH (((CSX t1) 0) (SUC (SUC ((+ k) (LENGTH ((CE e) k))))))))))))))))))))))))");
+    assert(hol_thm_string_opt(x.cs_while) == " |- (! (\\e. (! (\\t1. (! (\\k. ((((CSX ((WHILE e) t1)) 0) k) = ((APPEND ((CE e) k)) ((CONS (I_TEST 0)) ((CONS ((I_JCC (SUC (SUC (SUC (SUC 0))))) (SUC ((+ (SUC (SUC ((+ k) (LENGTH ((CE e) k)))))) (LENGTH (((CSX t1) 0) (SUC (SUC ((+ k) (LENGTH ((CE e) k))))))))))) ((APPEND (((CSX t1) 0) (SUC (SUC ((+ k) (LENGTH ((CE e) k))))))) ((CONS (I_JMP k)) NIL))))))))))))");
+    assert(hol_thm_string_opt(x.cs_return) == " |- (! (\\e. (! (\\k. ((((CSX (RETURN e)) 0) k) = ((APPEND ((CE e) k)) ((CONS ((I_MOVR (SUC (SUC (SUC (SUC 0))))) (SUC (SUC (SUC (SUC (SUC 0))))))) ((CONS (I_POP (SUC (SUC (SUC (SUC (SUC 0))))))) ((CONS I_RET) NIL)))))))))");
+    // well-formedness: built from the constructors, variables below nv, expression depth at most d
+    assert(hol_thm_string_opt(x.oks_skip) == " |- (! (\\nv. (! (\\d. (((((OKS SKIP) 0) nv) d) = T)))))");
+    assert(hol_thm_string_opt(x.oks_assign) == " |- (! (\\x. (! (\\e. (! (\\nv. (! (\\d. (((((OKS ((ASSIGN x) e)) 0) nv) d) = ((/\\ ((< x) nv)) ((/\\ ((VARS_LT e) nv)) ((<= (DEPTH e)) d))))))))))))");
+    assert(hol_thm_string_opt(x.oks_seq) == " |- (! (\\t1. (! (\\t2. (! (\\nv. (! (\\d. (((((OKS ((SEQ t1) t2)) 0) nv) d) = ((/\\ ((((OKS t1) 0) nv) d)) ((((OKS t2) 0) nv) d)))))))))))");
+    assert(hol_thm_string_opt(x.oks_if) == " |- (! (\\e. (! (\\t1. (! (\\t2. (! (\\nv. (! (\\d. (((((OKS (((IF e) t1) t2)) 0) nv) d) = ((/\\ ((VARS_LT e) nv)) ((/\\ ((<= (DEPTH e)) d)) ((/\\ ((((OKS t1) 0) nv) d)) ((((OKS t2) 0) nv) d)))))))))))))))");
+    assert(hol_thm_string_opt(x.oks_while) == " |- (! (\\e. (! (\\t1. (! (\\nv. (! (\\d. (((((OKS ((WHILE e) t1)) 0) nv) d) = ((/\\ ((VARS_LT e) nv)) ((/\\ ((<= (DEPTH e)) d)) ((((OKS t1) 0) nv) d))))))))))))");
+    assert(hol_thm_string_opt(x.oks_return) == " |- (! (\\e. (! (\\nv. (! (\\d. (((((OKS (RETURN e)) 0) nv) d) = ((/\\ ((VARS_LT e) nv)) ((<= (DEPTH e)) d)))))))))");
+}
