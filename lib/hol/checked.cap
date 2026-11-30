@@ -1,0 +1,107 @@
+// Checked (trapping) signed arithmetic on 64-bit words, stage 1: the overflow rules.
+//
+// Capstan's int is a signed 64-bit integer and its arithmetic traps on overflow
+// (SPEC: "all arithmetic is overflow-checked"). An operation either gives the wrapped
+// word result or traps. The trap conditions are stated with the sign bit, as the x86-64
+// overflow flag computes them (the native backend tests that flag with jo):
+//
+//     word_sub a b = word_add a (word_neg b)
+//     add_ovf a b  = (word_msb a = word_msb b) /\ ~(word_msb (word_add a b) = word_msb a)
+//     sub_ovf a b  = ~(word_msb a = word_msb b) /\ ~(word_msb (word_sub a b) = word_msb a)
+//
+// Proved here: both rules are symmetric where they should be, operands of opposite sign
+// never overflow an addition (and of the same sign never overflow a subtraction), adding
+// zero never traps and gives the operand back, and subtracting a word from itself never
+// traps. Not yet: that each rule holds exactly when the true integer result is outside
+// [-2^63, 2^63), and multiplication. Untrusted, like the other libraries.
+
+import "wordcmp.cap";
+
+struct CheckedTheory {
+    WordCmp wc;
+    HolContext ctx;
+    Thm? sub_def;
+    Thm? add_ovf_def;
+    Thm? sub_ovf_def;
+    Thm? add_ovf_comm;
+    Thm? add_mixed;
+    Thm? sub_same;
+    Thm? sub_self;
+    Thm? add_zero;
+    Thm? add_zero_ok;
+}
+
+// |- schema[p,q,l,m := terms], for a tautology over four boolean variables.
+Thm? taut4(HolContext ctx, string schema, HolTerm p, HolTerm q, HolTerm l, HolTerm m) {
+    HolContext bc = ctx_with_vars(ctx);
+    ctx_vars(bc, "p q l m", "bool");
+    List<string> names = new List<string>();
+    names.push("p");
+    names.push("q");
+    names.push("l");
+    names.push("m");
+    List<HolTerm> terms = new List<HolTerm>();
+    terms.push(p);
+    terms.push(q);
+    terms.push(l);
+    terms.push(m);
+    return inst_bools(names, terms, taut(atm(bc, schema)));
+}
+
+CheckedTheory checked_theory() {
+    WordCmp wc = word_cmp();
+    WordTheory wt = wc.wt;
+    DivTheory dt = wt.lt.nm.et.dt;
+    ArithTheory at = dt.ot.at;
+    HolContext ctx = ctx_with_vars(wc.ctx);
+    ctx_vars(ctx, "a b", "word64");
+    CheckedTheory ct = new CheckedTheory{wc: wc, ctx: ctx, sub_def: none, add_ovf_def: none, sub_ovf_def: none, add_ovf_comm: none, add_mixed: none, sub_same: none, sub_self: none, add_zero: none, add_zero_ok: none};
+    ct.sub_def = hol_new_definition("word_sub", atm(ctx, "\\a b. word_add a (word_neg b)"));
+    ctx_add_const(ctx, "word_sub", defined(ct.sub_def));
+    ct.add_ovf_def = hol_new_definition("add_ovf", atm(ctx, "\\a b. (word_msb a = word_msb b) /\\ ~(word_msb (word_add a b) = word_msb a)"));
+    ctx_add_const(ctx, "add_ovf", defined(ct.add_ovf_def));
+    ct.sub_ovf_def = hol_new_definition("sub_ovf", atm(ctx, "\\a b. ~(word_msb a = word_msb b) /\\ ~(word_msb (word_sub a b) = word_msb a)"));
+    ctx_add_const(ctx, "sub_ovf", defined(ct.sub_ovf_def));
+    HolTerm a = atm(ctx, "a");
+    HolTerm b = atm(ctx, "b");
+    HolTerm ma = atm(ctx, "word_msb a");
+    HolTerm mb = atm(ctx, "word_msb b");
+    HolTerm mab = atm(ctx, "word_msb (word_add a b)");
+    HolTerm msab = atm(ctx, "word_msb (word_sub a b)");
+    Thm? ab = unfold_norm(ct.add_ovf_def, atm(ctx, "add_ovf a b"));
+    Thm? ba = unfold_norm(ct.add_ovf_def, atm(ctx, "add_ovf b a"));
+    // add_ovf a b = add_ovf b a: the sum is the same word either way
+    Thm? msb_comm = ap_term_opt(const_named(ctx, "word_msb"), spec(a, spec(b, wt.add_comm)));
+    HolTerm mba = atm(ctx, "word_msb (word_add b a)");
+    Thm? flip = mp(taut4(ctx, "(m = l) ==> (((p = q) /\\ ~(l = p)) = ((q = p) /\\ ~(m = q)))", ma, mb, mab, mba), msb_comm);
+    ct.add_ovf_comm = gen(a, gen(b, trans(trans(ab, flip), sym(ba))));
+    // opposite signs never overflow an addition
+    HolTerm differ = atm(ctx, "~(word_msb a = word_msb b)");
+    Thm? no_add = mp(taut_at(ctx, "~(p = q) ==> ~((p = q) /\\ ~(l = p))", ma, mb, mab), hol_assume(differ));
+    ct.add_mixed = gen(a, gen(b, disch(differ, eq_mp(ap_term_opt(const_named(ctx, "~"), sym(ab)), no_add))));
+    // the same sign never overflows a subtraction
+    Thm? sab = unfold_norm(ct.sub_ovf_def, atm(ctx, "sub_ovf a b"));
+    HolTerm same = atm(ctx, "word_msb a = word_msb b");
+    Thm? no_sub = mp(taut_at(ctx, "(p = q) ==> ~(~(p = q) /\\ ~(l = p))", ma, mb, msab), hol_assume(same));
+    ct.sub_same = gen(a, gen(b, disch(same, eq_mp(ap_term_opt(const_named(ctx, "~"), sym(sab)), no_sub))));
+    // a - a never traps
+    Thm? saa = unfold_norm(ct.sub_ovf_def, atm(ctx, "sub_ovf a a"));
+    HolTerm msaa = atm(ctx, "word_msb (word_sub a a)");
+    Thm? no_aa = taut_at(ctx, "~(~(p = p) /\\ ~(l = p))", ma, ma, msaa);
+    ct.sub_self = gen(a, eq_mp(ap_term_opt(const_named(ctx, "~"), sym(saa)), no_aa));
+    // a + 0 = a: w2n (n2w 0) = MOD 0 (2^64) = 0, then w2n a + 0 = w2n a
+    HolTerm zero = atm(ctx, "0");
+    Thm? zero_lt = mp(spec(atm(ctx, "EXP 2 64"), dt.nonzero_pos), wt.w_nz);
+    Thm? mod0 = mp(spec(zero, wt.mod_small), zero_lt);
+    Thm? w0 = trans(spec(zero, wt.w2n_n2w), mod0);
+    Thm? u = unfold_norm(wt.add_def, atm(ctx, "word_add a (n2w 0)"));
+    Thm? u2 = rewrite_rule(thms(w0, at.add_0_right, spec(a, wt.n2w_w2n), none), u);
+    ct.add_zero = gen(a, u2);
+    // and adding zero never traps
+    Thm? az = unfold_norm(ct.add_ovf_def, atm(ctx, "add_ovf a (n2w 0)"));
+    Thm? az2 = rewrite_rule(thms(u2, none, none, none), az);
+    HolTerm m0 = atm(ctx, "word_msb (n2w 0)");
+    Thm? no_az = taut_at(ctx, "~((p = q) /\\ ~(p = p))", ma, m0, ma);
+    ct.add_zero_ok = gen(a, eq_mp(ap_term_opt(const_named(ctx, "~"), sym(az2)), no_az));
+    return ct;
+}

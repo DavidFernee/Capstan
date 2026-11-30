@@ -1,0 +1,16 @@
+import "checked.cap";
+
+string show(Thm? th) {
+    if (let t = th) { return hol_thm_string(t); }
+    return "none";
+}
+
+test "checked arithmetic: overflow rules" {
+    CheckedTheory ct = checked_theory();
+    assert(show(ct.add_ovf_comm) == " |- (! (\\a. (! (\\b. (((add_ovf a) b) = ((add_ovf b) a))))))");
+    assert(show(ct.add_mixed) == " |- (! (\\a. (! (\\b. ((==> (~ ((word_msb a) = (word_msb b)))) (~ ((add_ovf a) b)))))))");
+    assert(show(ct.sub_same) == " |- (! (\\a. (! (\\b. ((==> ((word_msb a) = (word_msb b))) (~ ((sub_ovf a) b)))))))");
+    assert(show(ct.sub_self) == " |- (! (\\a. (~ ((sub_ovf a) a))))");
+    assert(show(ct.add_zero) == " |- (! (\\a. (((word_add a) (n2w 0)) = a)))");
+    assert(show(ct.add_zero_ok) == " |- (! (\\a. (~ ((add_ovf a) (n2w 0)))))");
+}
