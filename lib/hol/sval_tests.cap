@@ -1,0 +1,15 @@
+import "sval.cap";
+
+test "signed values and checked addition" {
+    SvalTheory sv = sval_theory();
+    // 2^64 = 2^63 + 2^63, and the range computed on representatives
+    assert(hol_thm_string_opt(sv.two64) == " |- (((EXP (BIT0 (BIT1 0))) (BIT0 (BIT0 (BIT0 (BIT0 (BIT0 (BIT0 (BIT1 0)))))))) = ((+ ((EXP (BIT0 (BIT1 0))) (BIT1 (BIT1 (BIT1 (BIT1 (BIT1 (BIT1 0)))))))) ((EXP (BIT0 (BIT1 0))) (BIT1 (BIT1 (BIT1 (BIT1 (BIT1 (BIT1 0)))))))))");
+    assert(hol_thm_string_opt(sv.range_int) == " |- (! (\\x. (! (\\y. ((in_range64 ((INT x) y)) = ((/\\ ((<= y) ((+ x) ((EXP (BIT0 (BIT1 0))) (BIT1 (BIT1 (BIT1 (BIT1 (BIT1 (BIT1 0)))))))))) (~ ((<= ((+ ((EXP (BIT0 (BIT1 0))) (BIT1 (BIT1 (BIT1 (BIT1 (BIT1 (BIT1 0)))))))) y)) x))))))))");
+    // the signed value of a word, and its range
+    assert(hol_thm_string_opt(sv.sval_pos) == " |- (! (\\w. ((==> (~ (word_msb w))) ((sval w) = ((INT (REP_word64 w)) 0)))))");
+    assert(hol_thm_string_opt(sv.sval_neg) == " |- (! (\\w. ((==> (word_msb w)) ((sval w) = ((INT (REP_word64 w)) ((EXP (BIT0 (BIT1 0))) (BIT0 (BIT0 (BIT0 (BIT0 (BIT0 (BIT0 (BIT1 0)))))))))))))");
+    assert(hol_thm_string_opt(sv.sval_range) == " |- (! (\\w. (in_range64 (sval w))))");
+    // checked addition: the sign-bit rule is exactly overflow of the true sum, and otherwise the result is exact
+    assert(hol_thm_string_opt(sv.add_trap) == " |- (! (\\a. (! (\\b. (((add_ovf a) b) = (~ (in_range64 ((int_add (sval a)) (sval b)))))))))");
+    assert(hol_thm_string_opt(sv.add_value) == " |- (! (\\a. (! (\\b. ((==> (~ ((add_ovf a) b))) ((sval ((word_add a) b)) = ((int_add (sval a)) (sval b))))))))");
+}
