@@ -1,0 +1,118 @@
+// Correctness of the model compiler for a function (docs/architecture/E2E-SLICE.md, theorem 6).
+//
+// FNC desc data lim so nv t k is the code compiler/native.cap emits for an int-only function with
+// body t and nv slots, placed at k (fn_frame.cap has the prologue and epilogue). Entered with
+// rsp = R (the return address at [R]) and rbp = B: if the stack-limit check fails the code reaches
+// the stack-overflow stop; otherwise, for the store st0 held by the slots, the code reaches ret
+// with rax holding the value the body returns (0 when it just ends), rsp = R, rbp = B and memory
+// outside the frame unchanged, or reaches the panic when a check fails, as EXEC n t st0 says.
+// Untrusted, like the other libraries.
+
+import "cs_correct.cap";
+import "fn_frame.cap";
+
+struct FnCorrect {
+    CsCorrect q;
+    FnFrame f;
+    HolContext ctx;
+    ArithDP dp;
+    Thm? fnc_def;
+    Thm? setup;
+}
+
+HolTerm fnt(FnCorrect g, string s) { return atm(g.ctx, s); }
+
+string fn_rsp() { return "(REGS s " + cc_r4() + ")"; }
+
+string fn_st0() { return "(\\x. MEM s (PA (SUC (SUC x)) " + fn_rsp() + "))"; }
+
+string fn_s8() { return "(RUNM " + ff_r(8) + " code s)"; }
+
+FnCorrect fn_correct() {
+    CsCorrect q = cs_correct();
+    FnFrame f = fn_frame_from(q.x.c);
+    FnCorrect g = new FnCorrect{q: q, f: f, ctx: q.ctx, dp: q.dp, fnc_def: none, setup: none};
+    fn_define(g);
+    fn_setup(g);
+    return g;
+}
+
+void fn_define(FnCorrect g) {
+    string k8 = ff_k(8);
+    string r4 = ff_r(4);
+    string r5 = ff_r(5);
+    string pro = "CONS (I_PUSH " + r5 + ") (CONS (I_MOVR " + r5 + " " + r4 + ") (CONS (I_PUSHI desc) (CONS (I_MOVI " + ff_r(11) + " data) (CONS (I_CMPM " + r4 + " " + ff_r(11) + " lim) (CONS (I_JCC " + ff_r(2) + " so) (CONS (I_SUBI " + r4 + " (n2w (8 * nv))) (CONS I_NOP ";
+    string tail = "(CONS (I_MOVI 0 (n2w 0)) (CONS (I_MOVR " + r4 + " " + r5 + ") (CONS (I_POP " + r5 + ") (CONS I_RET NIL))))";
+    string body = pro + "(APPEND (CSX tq 0 " + k8 + ") " + tail + "))))))))";
+    g.fnc_def = hol_new_definition("FNC", fnt(g, "\\desc data lim so nv tq k. " + body));
+    ctx_add_const(g.ctx, "FNC", defined(g.fnc_def));
+}
+
+// ~(PA i R = PA j R), from 8 (i + 1) < 2^64, 8 (j + 1) < 2^64 and i <> j
+Thm? fn_pa_ne(FnCorrect g, string i, string j, Thm? bi, Thm? bj, Thm? nij) {
+    Thm? inj = mp(mp(int_inst("a b rr", int_tms(g.ctx, i + "; " + j + "; " + fn_rsp()), spec_all(g.q.x.c.pa_inj)), bi), bj);
+    HolTerm eq = fnt(g, "PA (" + i + ") " + fn_rsp() + " = PA (" + j + ") " + fn_rsp());
+    return not_intro(disch(eq, mp(not_elim(nij), eq_mp(inj, hol_assume(eq)))));
+}
+
+// |- conclusion by arithmetic from the hypotheses given as terms, each discharged by its theorem
+Thm? fn_ar(FnCorrect g, string goal, List<Thm> hs) {
+    Thm? t = arith_prove(g.dp, fnt(g, goal));
+    for (int i = 0; i < hs.len(); i += 1) { t = mp(t, hs[i]); }
+    return t;
+}
+
+// The prologue run, and the body's start: SEP, FR for st0, and SC for the body.
+void fn_setup(FnCorrect g) {
+    CompileE c = g.q.x.c;
+    FnFrame f = g.f;
+    string r4 = ff_r(4);
+    string r5 = ff_r(5);
+    string rsp = fn_rsp();
+    string s8 = fn_s8();
+    string k8 = ff_k(8);
+    HolTerm h1 = fnt(g, "AT code k (FNC desc data lim so nv tq k)");
+    HolTerm hpc = fnt(g, "PC s = k");
+    HolTerm hb = fnt(g, "8 * (nv + d + 3) < EXP 2 64");
+    // the code laid out
+    List<Thm> lay = thms(unfold_norm(g.fnc_def, fnt(g, "FNC desc data lim so nv tq k")), conjunct1(c.at_spec), conjunct2(c.at_spec), c.at_append);
+    Thm? atd = rewrite_rule(lay, hol_assume(h1));
+    List<Thm> codes = new List<Thm>();
+    Thm? rest = atd;
+    for (int i = 0; i < 8; i += 1) {
+        add_all(codes, thms(conjunct1(rest), none, none, none));
+        rest = conjunct2(rest);
+    }
+    Thm? at_body = conjunct1(rest);
+    Thm? tail = conjunct2(rest);
+    // the prologue, with the limit check passing
+    HolTerm cfx = fnt(g, "T");
+    if (let pc = concl_of(f.pro_cf)) {
+        if (let r = rhs_of(pc)) { cfx = r; }
+    }
+    HolTerm ncfx = cfx;
+    if (let nn = mk_comb(const_named(g.ctx, "~"), cfx)) { ncfx = nn; }
+    Thm? pro = mp(f.pro_ok, hol_assume(hpc));
+    for (int i = 0; i < 8; i += 1) { pro = mp(pro, codes[i]); }
+    pro = mp(pro, hol_assume(ncfx));
+    Thm? pc8 = conjunct1(pro);
+    Thm? sp8 = trans(conjunct1(conjunct2(pro)), spec(fnt(g, rsp), f.pa_rsp));
+    Thm? bp8 = trans(conjunct1(conjunct2(conjunct2(pro))), spec(fnt(g, rsp), f.pa_base));
+    ArithTheory at = c.cs.sv.it.lt.nm.et.dt.ot.at;
+    Thm? mem8 = ce_rhs(thms(f.pa_base, f.pa_add, at.add_0, none), conjunct2(conjunct2(conjunct2(pro))));
+    println("G codes " + cc_cut(codes[7])); println("G at_body " + cc_cut(at_body)); println("G tail " + cc_cut(tail));
+    println("G pc8 " + cc_cut(pc8)); println("G sp8 " + cc_cut(sp8)); println("G bp8 " + cc_cut(bp8)); println("G mem8 " + cc_cut(mem8));
+    // SEP at the body's start: slot x is PA (x + 2) R, the body's push j is PA (j + nv + 2) R
+    Thm? us = unfold_norm(c.sep_def, fnt(g, "SEP " + s8 + " d nv"));
+    Thm? us2 = ce_rhs(thms(bp8, sp8, f.pa_slot, f.pa_add), us);
+    HolTerm hx = fnt(g, "x < nv");
+    HolTerm hj = fnt(g, "j < d");
+    List<Thm> hxj = thms(hol_assume(hx), hol_assume(hj), hol_assume(hb), none);
+    Thm? bx = fn_ar(g, "x < nv ==> j < d ==> 8 * (nv + d + 3) < EXP 2 64 ==> 8 * SUC (SUC (SUC x)) < EXP 2 64", hxj);
+    Thm? bjj = fn_ar(g, "x < nv ==> j < d ==> 8 * (nv + d + 3) < EXP 2 64 ==> 8 * SUC (j + SUC (SUC nv)) < EXP 2 64", hxj);
+    Thm? nxj = fn_ar(g, "x < nv ==> ~(SUC (SUC x) = j + SUC (SUC nv))", thms(hol_assume(hx), none, none, none));
+    Thm? ne = fn_pa_ne(g, "SUC (SUC x)", "j + SUC (SUC nv)", bx, bjj, nxj);
+    Thm? sep = eq_mp(sym(us2), gen(fnt(g, "x"), gen(fnt(g, "j"), disch(hx, disch(hj, ne)))));
+    println("G sep " + cc_cut(sep));
+    g.setup = sep;
+}
