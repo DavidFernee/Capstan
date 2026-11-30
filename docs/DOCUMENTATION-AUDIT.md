@@ -27,13 +27,14 @@ review or a test of the claims made.
 | 1 | No single current status: the position was spread across the README, the design map (dated 25 November), the CAP-008 assessment (27 November) and the work board (25 November), which disagreed | New [STATUS.md](STATUS.md); the design map's status paragraph points to it; the assessment and work board are marked as historical snapshots |
 | 2 | RFC §11 names Lean 4 as the primary proof environment; the owner chose Capstan HOL on 29 November | RFC Amendment 2 (§22) added; notes at §11 and §13 |
 | 3 | [FORMAL-VERIFICATION.md](architecture/FORMAL-VERIFICATION.md) describes the Lean programme as the strategy | New §0 with the current strategy; §2 marked superseded; the rest kept as a record |
-| 4 | Ten documents present Lean as the primary formalisation (the verification matrix, the integrated assurance architecture, `formal/README.md`, the refinement contract and others) | A direction note under each title; content unchanged, since these remain valid records of the Lean work |
+| 4 | Ten documents present Lean as the primary formalisation (the verification matrix, the integrated assurance architecture, `formal/README.md`, the refinement contract and others) | A direction note under the title of eight; content unchanged, since these remain valid records of the Lean work. The other two are pinned evidence (finding 11) |
 | 5 | [HOL-KERNEL.md](architecture/HOL-KERNEL.md) says "about 960 lines" and "no compiler proof exists yet"; its closing section says everything above the kernel is still to be written | Status and closing section corrected (about 1,300 lines; theorems 4 and 5 proved; the planned remedies) |
 | 6 | [E2E-SLICE.md](architecture/E2E-SLICE.md) is headed "plan" although theorems 1 to 5 are proved | Status corrected, with the amendment's effect on step 7 and on the next steps |
 | 7 | The design map's §3.2 shows Lean as the proof layer and omits the production native backend; its status paragraph cites PR #212 as the native work | §3.2 rewritten to the current target and both native paths; status paragraph replaced |
-| 8 | [CCAM.md](architecture/CCAM.md)'s status does not mention that `compiler/native.cap` bypasses CCAM | One sentence added |
+| 8 | [CCAM.md](architecture/CCAM.md)'s status does not mention that `compiler/native.cap` bypasses CCAM | Not changed here: see finding 11 |
 | 9 | [C-FREE-BOOTSTRAP.md](C-FREE-BOOTSTRAP.md) does not say when the native backend becomes the default | Rule added (Amendment 2, D8) |
 | 10 | The README's verification section lists theorems up to the 64-bit immediates and gives no direction | Updated (see the README) |
+| 11 | `docs/architecture/CCAM.md`, `docs/assurance/C-FREE-TYPE-SAFETY.md` and `docs/assurance/CCAM-CONCRETE-REFINEMENT-CONTRACT.md` are evidence pinned by `docs/assurance/execution-boundaries.json`; any edit makes `scripts/assurance-validate.py` fail until the boundary register is re-reviewed and re-baselined | Left unchanged. They need: CCAM.md, a sentence that `compiler/native.cap` does not lower through CCAM; the other two, the direction note. Make these with a re-review of the boundary register by its owner |
 
 ## Classification
 
