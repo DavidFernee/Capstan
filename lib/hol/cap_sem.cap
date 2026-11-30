@@ -327,7 +327,96 @@ Thm? cs_exec_rule(CapSem cs, List<Thm> rx, string term, Thm? def, string name, s
     return gen(n, out);
 }
 
-void cs_examples(CapSem cs) {}
+// Sanity theorems: checked + of literals, and a loop.
+void cs_examples(CapSem cs) {
+    HolContext ctx = cs.ctx;
+    SvalTheory sv = cs.sv;
+    IntTheory it = sv.it;
+    WordTheory wt = sv.ct.wc.wt;
+    CondTheory cond = sv.cond;
+    OrderTheory ot = it.lt.nm.et.dt.ot;
+    ArithDP dp = arith_dp_from(it.lt);
+    HolType word = hol_type_of(ct(cs, "n2w 0"));
+    HolType res = hol_type_of(ct(cs, "(T, n2w 0)"));
+    List<string> a1 = cs_names("A", "");
+    // ~(n2w 1 = n2w 0): 2^63 is not 0 (else 2^64 = 0), so 1 < 2^64
+    string h = "EXP 2 63";
+    string n = "EXP 2 64";
+    HolTerm hz = ct(cs, h + " = 0");
+    Thm? nz0 = trans(trans(sv.two64, mk_comb_th(ap_term_opt(const_named(ctx, "+"), hol_assume(hz)), hol_assume(hz))), spec(ct(cs, "0"), it.lt.nm.et.dt.ot.at.add_0));
+    Thm? h_nz = not_intro(disch(hz, mp(not_elim(wt.w_nz), nz0)));
+    Thm? h_pos = mp(spec(ct(cs, h), it.lt.nm.et.dt.nonzero_pos), h_nz);
+    Thm? lt1 = mp(mp(arith_prove(dp, ct(cs, "0 < " + h + " ==> " + n + " = " + h + " + " + h + " ==> SUC 0 < " + n)), h_pos), sv.two64);
+    Thm? one_eq = it.lt.nm.et.one_def;
+    Thm? lt1b = eq_mp(ap_thm(ap_term_opt(const_named(ctx, "<"), sym(one_eq)), ct(cs, n)), lt1);
+    Thm? w1 = trans(spec(ct(cs, "1"), wt.w2n_n2w), mp(spec(ct(cs, "1"), wt.mod_small), lt1b));
+    Thm? zlt = mp(spec(ct(cs, n), it.lt.nm.et.dt.nonzero_pos), wt.w_nz);
+    Thm? w0 = trans(spec(ct(cs, "0"), wt.w2n_n2w), mp(spec(ct(cs, "0"), wt.mod_small), zlt));
+    Thm? weq = spec(ct(cs, "n2w 0"), spec(ct(cs, "n2w 1"), wt.word_eq));
+    Thm? ne10 = eq_mp(ap_term_opt(const_named(ctx, "~"), sym(trans(trans(weq, cs_cong_eq(cs, w1, w0)), arith_eqf(cs, dp)))), cs_not_f(cs));
+    cs.one_ne_zero = ne10;
+    // int_lt i i = F
+    tdeclare(ctx, "i", hol_type_of(ct(cs, "int_of_num 0")));
+    HolTerm i = ct(cs, "i");
+    Thm? lu = unfold_norm(it.lt_def, ct(cs, "int_lt i i"));
+    cs.int_lt_refl = gen(i, trans(lu, cs_not_t(cs, eqt_intro(spec(i, it.le_refl)))));
+    // checked + of two literals
+    HolTerm v1 = ct(cs, "v1");
+    HolTerm v2 = ct(cs, "v2");
+    HolTerm st = ct(cs, "st");
+    Thm? l1 = spec(st, spec(v1, cs.eval_lit));
+    Thm? l2 = spec(st, spec(v2, cs.eval_lit));
+    Thm? ea = mp(mp(cs_inst(cs, "e1 e2", "LIT v1; LIT v2", cs.eval_add), l1), l2);
+    cs.add_lits = gen(v1, gen(v2, gen(st, ea)));
+    HolTerm inr = ct(cs, "in_range64 (int_add (sval v1) (sval v2))");
+    Thm? chk = unfold_norm(cs.chk_def, ct(cs, "CHK (int_add (sval v1) (sval v2)) (word_add v1 v2)"));
+    List<Thm> rc = thms(eqt_intro(hol_assume(inr)), cs_inst_tys(a1, cs_tys(res, none), cond.cond_t), none, none);
+    Thm? ok_eval = trans(ea, rewrite_rule(rc, chk));
+    Thm? nov = eq_mp(sym(ap_term_opt(const_named(ctx, "~"), spec(v2, spec(v1, sv.add_trap)))), mp(sv_taut(sv, "p ==> ~~p", inr, inr, inr), hol_assume(inr)));
+    Thm? ok_val = mp(spec(v2, spec(v1, sv.add_value)), nov);
+    cs.add_lits_ok = gen(v1, gen(v2, gen(st, disch(inr, conj(ok_eval, ok_val)))));
+    HolTerm outr = ct(cs, "~in_range64 (int_add (sval v1) (sval v2))");
+    List<Thm> rf = thms(eqf_intro(hol_assume(outr)), cs_inst_tys(a1, cs_tys(res, none), cond.cond_f), none, none);
+    cs.add_lits_trap = gen(v1, gen(v2, gen(st, disch(outr, trans(ea, rewrite_rule(rf, chk))))));
+    // while (x0 < x1) { x0 = x1; } from a store with x0 < x1: one iteration, then x0 = x1
+    HolTerm sx = ct(cs, "st");
+    Thm? ev0 = spec(sx, spec(ct(cs, "0"), cs.eval_var));
+    Thm? ev1 = spec(sx, spec(ct(cs, "SUC 0"), cs.eval_var));
+    Thm? ltv = gen(sx, mp(mp(cs_inst(cs, "e1 e2 v1 v2", "VAR 0; VAR (SUC 0); st 0; st (SUC 0)", cs.eval_lt), ev0), ev1));
+    HolTerm wv = ct(cs, "w");
+    Thm? other = gen(wv, gen(sx, mp(cs_inst(cs, "x k", "0; SUC 0", spec_all(cs.upds_other)), arith_prove(dp, ct(cs, "~(SUC 0 = 0)")))));
+    Thm? b2t = rewrite_rule(thms(cs_inst_tys(a1, cs_tys(word, none), cond.cond_t), none, none, none), unfold_norm(cs.b2w_def, ct(cs, "B2W T")));
+    Thm? b2f = rewrite_rule(thms(cs_inst_tys(a1, cs_tys(word, none), cond.cond_f), none, none, none), unfold_norm(cs.b2w_def, ct(cs, "B2W F")));
+    HolTerm hlt = ct(cs, "int_lt (sval (st 0)) (sval (st (SUC 0)))");
+    List<Thm> rl = thms(cs.exec_while, cs.exec_assign, ltv, cs.eval_var);
+    add_all(rl, thms(cs.upds_same, other, cs.int_lt_refl, eqt_intro(hol_assume(hlt))));
+    add_all(rl, thms(b2t, b2f, eqf_intro(cs.one_ne_zero), refl_clause()));
+    add_all(rl, cs.rw);
+    HolTerm prog = ct(cs, "EXEC (SUC (SUC 0)) (WHILE (LTE (VAR 0) (VAR (SUC 0))) (ASSIGN 0 (VAR (SUC 0)))) st");
+    cs.loop_example = gen(sx, disch(hlt, rewrite_with(rl, prog)));
+}
+
+// |- (a = b) = (c = d) from |- a = c and |- b = d, at type num.
+Thm? cs_cong_eq(CapSem cs, Thm? l, Thm? r) { return mk_comb_th(ap_term(hol_mk_eq_const(hol_type_of(ct(cs, "0"))), l), r); }
+
+// |- (1 = 0) = F
+Thm? arith_eqf(CapSem cs, ArithDP dp) { return eqf_intro(arith_prove(dp, ct(cs, "~(1 = 0)"))); }
+
+// |- ~F
+Thm? cs_not_f(CapSem cs) {
+    HolTerm f = ct(cs, "F");
+    return not_intro(disch(f, hol_assume(f)));
+}
+
+// From |- p = T, |- ~p = F.
+Thm? cs_not_t(CapSem cs, Thm? pt) {
+    if (let c = concl_of(pt)) {
+        if (let p = lhs_of(c)) { return mp(sv_taut(cs.sv, "(p = T) ==> ((~p) = F)", p, p, p), pt); }
+    }
+    return none;
+}
+
+Thm? cs_inst(CapSem cs, string names, string terms, Thm? th) { return int_inst(names, int_tms(cs.ctx, terms), th); }
 
 // From |- l = r, |- l = r' where r' is r rewritten with eqs.
 Thm? cs_conv_rhs(List<Thm> eqs, Thm? th) {
