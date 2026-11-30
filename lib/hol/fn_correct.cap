@@ -18,6 +18,8 @@ struct FnCorrect {
     ArithDP dp;
     Thm? fnc_def;
     Thm? setup;
+    Thm? fn_ok;
+    Thm? fn_ovf;
 }
 
 HolTerm fnt(FnCorrect g, string s) { return atm(g.ctx, s); }
@@ -31,7 +33,7 @@ string fn_s8() { return "(RUNM " + ff_r(8) + " code s)"; }
 FnCorrect fn_correct() {
     CsCorrect q = cs_correct();
     FnFrame f = fn_frame_from(q.x.c);
-    FnCorrect g = new FnCorrect{q: q, f: f, ctx: q.ctx, dp: q.dp, fnc_def: none, setup: none};
+    FnCorrect g = new FnCorrect{q: q, f: f, ctx: q.ctx, dp: q.dp, fnc_def: none, setup: none, fn_ok: none, fn_ovf: none};
     fn_define(g);
     fn_setup(g);
     return g;
@@ -100,8 +102,6 @@ void fn_setup(FnCorrect g) {
     Thm? bp8 = trans(conjunct1(conjunct2(conjunct2(pro))), spec(fnt(g, rsp), f.pa_base));
     ArithTheory at = c.cs.sv.it.lt.nm.et.dt.ot.at;
     Thm? mem8 = ce_rhs(thms(f.pa_base, f.pa_add, at.add_0, none), conjunct2(conjunct2(conjunct2(pro))));
-    println("G codes " + cc_cut(codes[7])); println("G at_body " + cc_cut(at_body)); println("G tail " + cc_cut(tail));
-    println("G pc8 " + cc_cut(pc8)); println("G sp8 " + cc_cut(sp8)); println("G bp8 " + cc_cut(bp8)); println("G mem8 " + cc_cut(mem8));
     // SEP at the body's start: slot x is PA (x + 2) R, the body's push j is PA (j + nv + 2) R
     Thm? us = unfold_norm(c.sep_def, fnt(g, "SEP " + s8 + " d nv"));
     Thm? us2 = ce_rhs(thms(bp8, sp8, f.pa_slot, f.pa_add), us);
@@ -113,6 +113,193 @@ void fn_setup(FnCorrect g) {
     Thm? nxj = fn_ar(g, "x < nv ==> ~(SUC (SUC x) = j + SUC (SUC nv))", thms(hol_assume(hx), none, none, none));
     Thm? ne = fn_pa_ne(g, "SUC (SUC x)", "j + SUC (SUC nv)", bx, bjj, nxj);
     Thm? sep = eq_mp(sym(us2), gen(fnt(g, "x"), gen(fnt(g, "j"), disch(hx, disch(hj, ne)))));
-    println("G sep " + cc_cut(sep));
     g.setup = sep;
+    // FR for st0, the store the slots hold
+    string st0 = fn_st0();
+    Thm? uf = ce_rhs(thms(bp8, f.pa_slot, mem8, none), unfold_norm(c.fr_def, fnt(g, "FR " + st0 + " " + s8 + " nv")));
+    List<Thm> hxb = thms(hol_assume(hx), hol_assume(hb), none, none);
+    Thm? bx2 = fn_ar(g, "x < nv ==> 8 * (nv + d + 3) < EXP 2 64 ==> 8 * SUC (SUC (SUC x)) < EXP 2 64", hxb);
+    Thm? b1 = fn_ar(g, "8 * (nv + d + 3) < EXP 2 64 ==> 8 * SUC (SUC 0) < EXP 2 64", thms(hol_assume(hb), none, none, none));
+    Thm? b0 = fn_ar(g, "8 * (nv + d + 3) < EXP 2 64 ==> 8 * SUC 0 < EXP 2 64", thms(hol_assume(hb), none, none, none));
+    Thm? nx1 = fn_pa_ne(g, "SUC (SUC x)", "SUC 0", bx2, b1, arith_prove(g.dp, fnt(g, "~(SUC (SUC x) = SUC 0)")));
+    Thm? nx0 = fn_pa_ne(g, "SUC (SUC x)", "0", bx2, b0, arith_prove(g.dp, fnt(g, "~(SUC (SUC x) = 0)")));
+    string m0 = "MUPD (PA 0 " + rsp + ") (REGS s " + r5 + ") (MEM s)";
+    Thm? mo1 = mp(spec(fnt(g, "PA (SUC (SUC x)) " + rsp), spec(fnt(g, m0), spec(fnt(g, "desc"), spec(fnt(g, "PA (SUC 0) " + rsp), c.mupd_other)))), nx1);
+    Thm? mo0 = mp(spec(fnt(g, "PA (SUC (SUC x)) " + rsp), spec(fnt(g, "MEM s"), spec(fnt(g, "REGS s " + r5), spec(fnt(g, "PA 0 " + rsp), c.mupd_other)))), nx0);
+    Thm? fr = eq_mp(sym(uf), gen(fnt(g, "x"), disch(hx, trans(mo1, mo0))));
+    // the body runs, by theorem 5
+    CsCorrect q = g.q;
+    Thm? scn = eq_mp(unfold_norm(q.sc_def, fnt(g, "SC n")), spec(fnt(g, "n"), q.correct));
+    Thm? sci = spec(fnt(g, "d"), spec(fnt(g, "nv"), spec(fnt(g, st0), spec(fnt(g, s8), spec(fnt(g, k8), spec(fnt(g, "code"), spec(fnt(g, "tq"), scn)))))));
+    Thm? bd = fn_ar(g, "8 * (nv + d + 3) < EXP 2 64 ==> 8 * d < EXP 2 64", thms(hol_assume(hb), none, none, none));
+    Thm? bnv = fn_ar(g, "8 * (nv + d + 3) < EXP 2 64 ==> 16 + 8 * nv < EXP 2 64", thms(hol_assume(hb), none, none, none));
+    HolTerm h0 = fnt(g, "OKS tq 0 nv d");
+    Thm? ex = mp(mp(mp(mp(mp(mp(mp(sci, hol_assume(h0)), at_body), pc8), fr), sep), bd), bnv);
+    fn_outcomes(g, ex, codes, tail, bp8, sp8, mem8, hb, h0, h1, hpc, ncfx, cfx);
+}
+
+string fn_fb(string r, string f, int v) {
+    string r4 = ff_r(4);
+    string r5 = ff_r(5);
+    if (v == 2) { return "code (PC " + f + ") = I_PANIC"; }
+    string val = "n2w 0";
+    if (v == 1) { val = "SND (SND " + r + ")"; }
+    return "code (PC " + f + ") = I_RET /\\ REGS " + f + " 0 = " + val + " /\\ REGS " + f + " " + r4 + " = REGS s " + r4 + " /\\ REGS " + f + " " + r5 + " = REGS s " + r5 + " /\\ (!a1. (!j. j < nv + d + 2 ==> ~(a1 = PA j (REGS s " + r4 + "))) ==> MEM " + f + " a1 = MEM s a1)";
+}
+
+string fn_body(string r, string m) {
+    string f = "(RUNM " + m + " code s)";
+    return "(FST " + r + " = 0 ==> " + fn_fb(r, f, 0) + ") /\\ (FST " + r + " = SUC 0 ==> " + fn_fb(r, f, 1) + ") /\\ (FST " + r + " = SUC (SUC 0) ==> " + fn_fb(r, f, 2) + ")";
+}
+
+// The outcomes: the end of the body, a return, the panic; then the stack-overflow case.
+void fn_outcomes(FnCorrect g, Thm? ex, List<Thm> codes, Thm? tail, Thm? bp8, Thm? sp8, Thm? mem8, HolTerm hb, HolTerm h0, HolTerm h1, HolTerm hpc, HolTerm ncfx, HolTerm cfx) {
+    CompileE c = g.q.x.c;
+    FnFrame f = g.f;
+    CsCorrect q = g.q;
+    string r4 = ff_r(4);
+    string r5 = ff_r(5);
+    string rsp = fn_rsp();
+    string s8 = fn_s8();
+    string k8 = ff_k(8);
+    string r = "(EXEC n tq " + fn_st0() + ")";
+    string f1 = "(RUNM m1 code " + s8 + ")";
+    HolTerm? b1t = sc_open(q, ex, "m1");
+    Thm? out = none;
+    if (let b1 = b1t) {
+        Thm? bs = hol_assume(b1);
+        Thm? p0 = conjunct1(bs);
+        Thm? p1 = conjunct1(conjunct2(bs));
+        Thm? p2 = conjunct2(conjunct2(bs));
+        HolTerm z0 = fnt(g, "FST " + r + " = 0");
+        HolTerm z1 = fnt(g, "FST " + r + " = SUC 0");
+        // memory the body keeps: MFR at the body's start, with its addresses as PA j R
+        List<Thm> conv = thms(bp8, sp8, f.pa_slot, f.pa_add);
+        HolTerm ha = fnt(g, "!j. j < nv + d + 2 ==> ~(a1 = PA j " + rsp + ")");
+        // the end of the body (0) and a return (1)
+        List<Thm> cases = new List<Thm>();
+        for (int v = 0; v < 2; v += 1) {
+            HolTerm zv = z0;
+            if (v == 1) { zv = z1; }
+            Thm? ok = mp(p0, hol_assume(zv));
+            if (v == 1) { ok = mp(p1, hol_assume(zv)); }
+            Thm? k5 = none;
+            Thm? mfr = none;
+            Thm? ep = none;
+            Thm? retc = none;
+            Thm? val = none;
+            string w = "";
+            if (v == 0) {
+                k5 = conjunct1(conjunct2(conjunct2(conjunct2(ok))));
+                mfr = conjunct2(conjunct2(conjunct2(conjunct2(ok))));
+                string e = "(" + k8 + " + LENGTH (CSX tq 0 " + k8 + "))";
+                List<HolTerm> ev = int_tms(g.ctx, f1 + "; " + e);
+                ep = mp(mp(mp(mp(int_inst("s k", ev, f.epi_end), conjunct1(ok)), conjunct1(tail)), conjunct1(conjunct2(tail))), conjunct1(conjunct2(conjunct2(tail))));
+                retc = trans(ap_term(fnt(g, "code"), conjunct1(ep)), conjunct1(conjunct2(conjunct2(conjunct2(tail)))));
+                val = conjunct1(conjunct2(ep));
+                w = "(" + ff_r(8) + " + (m1 + SUC (SUC (SUC 0))))";
+            } else {
+                Thm? rest = conjunct2(conjunct2(conjunct2(conjunct2(ok))));
+                k5 = conjunct1(conjunct2(rest));
+                mfr = conjunct2(conjunct2(rest));
+                List<HolTerm> ev = int_tms(g.ctx, f1 + "; PC " + f1);
+                ep = mp(mp(mp(int_inst("s k", ev, f.epi_ret), hol_refl(fnt(g, "PC " + f1))), conjunct1(ok)), conjunct1(conjunct2(ok)));
+                retc = trans(ap_term(fnt(g, "code"), conjunct1(ep)), conjunct1(conjunct2(conjunct2(ok))));
+                val = trans(conjunct1(conjunct2(ep)), conjunct1(conjunct2(conjunct2(conjunct2(ok)))));
+                w = "(" + ff_r(8) + " + (m1 + SUC (SUC 0)))";
+            }
+            Thm? bpf1 = trans(k5, bp8);
+            // rsp: PA 0 R + 8 = R
+            Thm? sp = trans(conjunct1(conjunct2(conjunct2(ep))), trans(ap_thm(ap_term_opt(const_named(g.ctx, "word_add"), bpf1), fnt(g, "n2w 8")), spec(fnt(g, rsp), f.pa_top)));
+            // rbp: the saved word at PA 0 R
+            Thm? mf = rewrite_rule(conv, eq_mp(unfold_norm(q.x.mfr_def, fnt(g, "MFR " + s8 + " " + f1 + " nv d")), mfr));
+            Thm? bb = fn_ar(g, "8 * (nv + d + 3) < EXP 2 64 ==> 8 * SUC 0 < EXP 2 64", thms(hol_assume(hb), none, none, none));
+            Thm? bb1 = fn_ar(g, "8 * (nv + d + 3) < EXP 2 64 ==> 8 * SUC (SUC 0) < EXP 2 64", thms(hol_assume(hb), none, none, none));
+            HolTerm hx = fnt(g, "x < nv");
+            HolTerm hj = fnt(g, "j < d");
+            Thm? bxs = fn_ar(g, "x < nv ==> 8 * (nv + d + 3) < EXP 2 64 ==> 8 * SUC (SUC (SUC x)) < EXP 2 64", thms(hol_assume(hx), hol_assume(hb), none, none));
+            Thm? bjs = fn_ar(g, "j < d ==> 8 * (nv + d + 3) < EXP 2 64 ==> 8 * SUC (j + SUC (SUC nv)) < EXP 2 64", thms(hol_assume(hj), hol_assume(hb), none, none));
+            Thm? cs0 = gen(fnt(g, "x"), disch(hx, fn_pa_ne(g, "0", "SUC (SUC x)", bb, bxs, arith_prove(g.dp, fnt(g, "~(0 = SUC (SUC x))")))));
+            Thm? cp0 = gen(fnt(g, "j"), disch(hj, fn_pa_ne(g, "0", "j + SUC (SUC nv)", bb, bjs, arith_prove(g.dp, fnt(g, "~(0 = j + SUC (SUC nv))")))));
+            Thm? keep0 = mp(mp(spec(fnt(g, "PA 0 " + rsp), mf), cs0), cp0);
+            Thm? n01 = fn_pa_ne(g, "0", "SUC 0", bb, bb1, arith_prove(g.dp, fnt(g, "~(0 = SUC 0)")));
+            string m0 = "MUPD (PA 0 " + rsp + ") (REGS s " + r5 + ") (MEM s)";
+            Thm? sv1 = mp(spec(fnt(g, "PA 0 " + rsp), spec(fnt(g, m0), spec(fnt(g, "desc"), spec(fnt(g, "PA (SUC 0) " + rsp), c.mupd_other)))), n01);
+            Thm? sv0 = int_inst("a v mm", int_tms(g.ctx, "PA 0 " + rsp + "; REGS s " + r5 + "; MEM s"), c.m.mupd_same);
+            Thm? bp = trans(conjunct1(conjunct2(conjunct2(conjunct2(ep)))), trans(ap_term(fnt(g, "MEM " + f1), bpf1), trans(keep0, trans(ap_thm(mem8, fnt(g, "PA 0 " + rsp)), trans(sv1, sv0)))));
+            // memory outside the frame
+            Thm? hai = hol_assume(ha);
+            Thm? hxa = fn_ar(g, "x < nv ==> SUC (SUC x) < nv + d + 2", thms(hol_assume(hx), none, none, none));
+            Thm? hja = fn_ar(g, "j < d ==> j + SUC (SUC nv) < nv + d + 2", thms(hol_assume(hj), none, none, none));
+            Thm? csa = gen(fnt(g, "x"), disch(hx, mp(spec(fnt(g, "SUC (SUC x)"), hai), hxa)));
+            Thm? cpa = gen(fnt(g, "j"), disch(hj, mp(spec(fnt(g, "j + SUC (SUC nv)"), hai), hja)));
+            Thm? keepa = mp(mp(spec(fnt(g, "a1"), mf), csa), cpa);
+            Thm? na1 = mp(spec(fnt(g, "SUC 0"), hai), arith_prove(g.dp, fnt(g, "SUC 0 < nv + d + 2")));
+            Thm? na0 = mp(spec(fnt(g, "0"), hai), arith_prove(g.dp, fnt(g, "0 < nv + d + 2")));
+            Thm? ma1 = mp(spec(fnt(g, "a1"), spec(fnt(g, m0), spec(fnt(g, "desc"), spec(fnt(g, "PA (SUC 0) " + rsp), c.mupd_other)))), na1);
+            Thm? ma0 = mp(spec(fnt(g, "a1"), spec(fnt(g, "MEM s"), spec(fnt(g, "REGS s " + r5), spec(fnt(g, "PA 0 " + rsp), c.mupd_other)))), na0);
+            Thm? fm = trans(ap_thm(conjunct2(conjunct2(conjunct2(conjunct2(ep)))), fnt(g, "a1")), trans(keepa, trans(ap_thm(mem8, fnt(g, "a1")), trans(ma1, ma0))));
+            Thm? frame = gen(fnt(g, "a1"), disch(ha, fm));
+            Thm? facts = conj(retc, conj(val, conj(sp, conj(bp, frame))));
+            // the whole run
+            string tailn = "SUC (SUC (SUC 0))";
+            if (v == 1) { tailn = "SUC (SUC 0)"; }
+            Thm? split = trans(cc_split(q.x.k, ff_r(8), "(m1 + " + tailn + ")", "s"), cc_split(q.x.k, "m1", tailn, s8));
+            Thm? fx = sc_rw_fixed(split, true, facts);
+            add_all(cases, thms(fx, none, none, none));
+        }
+        // one witness per outcome; the other outcomes' hypotheses are false
+        List<string> vs = new List<string>();
+        vs.push("0");
+        vs.push("SUC 0");
+        vs.push("SUC (SUC 0)");
+        List<string> ws = new List<string>();
+        ws.push("(" + ff_r(8) + " + (m1 + SUC (SUC (SUC 0))))");
+        ws.push("(" + ff_r(8) + " + (m1 + SUC (SUC 0)))");
+        ws.push("(" + ff_r(8) + " + m1)");
+        HolTerm exg = fnt(g, "?m. " + fn_body(r, "m"));
+        List<Thm> exs = new List<Thm>();
+        for (int v = 0; v < 2; v += 1) {
+            HolTerm zv = z0;
+            if (v == 1) { zv = z1; }
+            List<Thm> ps = new List<Thm>();
+            for (int u = 0; u < 3; u += 1) {
+                string fu = "(RUNM " + ws[v] + " code s)";
+                if (u == v) {
+                    add_all(ps, thms(disch(zv, cases[v]), none, none, none));
+                } else {
+                    add_all(ps, thms(sc_vac(q, hol_assume(zv), vs[v], r, vs[u], fn_fb(r, fu, u)), none, none, none));
+                }
+            }
+            add_all(exs, thms(exists_intro(exg, fnt(g, ws[v]), conj(ps[0], conj(ps[1], ps[2]))), none, none, none));
+        }
+        // the panic: neither 0 nor 1
+        HolTerm nz0 = fnt(g, "~(FST " + r + " = 0)");
+        HolTerm nz1 = fnt(g, "~(FST " + r + " = SUC 0)");
+        string f2 = "(RUNM " + ws[2] + " code s)";
+        Thm? split2 = cc_split(q.x.k, ff_r(8), "m1", "s");
+        Thm? q0 = disch(z0, contr(fnt(g, fn_fb(r, f2, 0)), mp(not_elim(hol_assume(nz0)), hol_assume(z0))));
+        Thm? q1 = disch(z1, contr(fnt(g, fn_fb(r, f2, 1)), mp(not_elim(hol_assume(nz1)), hol_assume(z1))));
+        Thm? q2 = sc_rw_fixed(split2, true, p2);
+        Thm? ex2 = exists_intro(exg, fnt(g, ws[2]), conj(q0, conj(q1, q2)));
+        Thm? c12 = disj_cases(spec(z1, excluded_middle()), exs[1], ex2);
+        Thm? call = disj_cases(spec(z0, excluded_middle()), exs[0], c12);
+        out = choose(fnt(g, "m1"), ex, call);
+    }
+    Thm? w = disch(h0, disch(h1, disch(hpc, disch(hb, disch(ncfx, out)))));
+    string vl = "d nv so lim data desc s k code tq n";
+    Tokens tk = tokenize(vl);
+    for (int i = 0; i < tk.toks.len(); i += 1) { w = gen(fnt(g, tk.toks[i]), w); }
+    g.fn_ok = w;
+    // the limit check fails: six steps reach the stack-overflow stop
+    HolTerm hso = fnt(g, "code so = I_STKOVF");
+    Thm? ov = mp(f.pro_ovf, hol_assume(hpc));
+    for (int i = 0; i < 6; i += 1) { ov = mp(ov, codes[i]); }
+    ov = mp(ov, hol_assume(cfx));
+    Thm? ovc = trans(ap_term(fnt(g, "code"), ov), hol_assume(hso));
+    Thm? wo = disch(h1, disch(hpc, disch(hso, disch(cfx, ovc))));
+    Tokens tk2 = tokenize("so lim data desc s k code tq nv");
+    for (int i = 0; i < tk2.toks.len(); i += 1) { wo = gen(fnt(g, tk2.toks[i]), wo); }
+    g.fn_ovf = wo;
+
 }
