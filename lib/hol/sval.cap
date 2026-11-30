@@ -46,6 +46,12 @@ struct SvalTheory {
     Thm? sval_inj;
     Thm? add_trap;
     Thm? add_value;
+    Thm? uniq;
+    Thm? cong_int;
+    Thm? cong_int2;
+    Thm? sval_form;
+    Thm? mul_ovf_def;
+    Thm? mul_value;
 }
 
 // |- s by normalising both sides (natural-number identities).
@@ -65,13 +71,14 @@ SvalTheory sval_theory() {
     CondTheory cond = cond_theory();
     HolContext ctx = ctx_with_vars(ct.ctx);
     ctx_add_const(ctx, "COND", const_named(cond.ctx, "COND"));
-    ctx_vars(ctx, "x y t s m n k e d", "num");
+    ctx_vars(ctx, "x y t s m n k e d p q r c1 c2 c3", "num");
     ctx_vars(ctx, "a b w", "word64");
     ctx_vars(ctx, "i j", "int");
-    SvalTheory sv = new SvalTheory{ct: ct, it: it, cond: cond, ctx: ctx, two64: none, le_suc: none, le_add_r: none, lt_not_le: none, not_le_lt: none, lt_add: none, num_cases: none, mod_wrap: none, range_def: none, range_int: none, sval_def: none, sval_pos: none, sval_neg: none, sval_range: none, sval_inj: none, add_trap: none, add_value: none};
+    SvalTheory sv = new SvalTheory{ct: ct, it: it, cond: cond, ctx: ctx, two64: none, le_suc: none, le_add_r: none, lt_not_le: none, not_le_lt: none, lt_add: none, num_cases: none, mod_wrap: none, range_def: none, range_int: none, sval_def: none, sval_pos: none, sval_neg: none, sval_range: none, sval_inj: none, add_trap: none, add_value: none, uniq: none, cong_int: none, cong_int2: none, sval_form: none, mul_ovf_def: none, mul_value: none};
     sval_num(sv);
     sval_defs(sv);
     sval_add(sv);
+    sval_cong(sv);
     return sv;
 }
 
@@ -491,6 +498,105 @@ void sval_add(SvalTheory sv) {
     Thm? value = disj_cases(ea, disj_cases(eb, pp.value, np.value), disj_cases(eb, pn_value, nn.value));
     sv.add_trap = gen(sv_tm(sv, "a"), gen(sv_tm(sv, "b"), trap));
     sv.add_value = gen(sv_tm(sv, "a"), gen(sv_tm(sv, "b"), value));
+}
+
+// ---- congruence modulo 2^64, and checked multiplication ------------------------------
+
+void sval_cong(SvalTheory sv) {
+    HolContext ctx = sv.ctx;
+    IntTheory it = sv.it;
+    LemmaTheory lt = it.lt;
+    WordTheory wt = sv.ct.wc.wt;
+    string h = "EXP 2 63";
+    string n = "EXP 2 64";
+    // two in-range integers INT p q and INT r s with (p + s) + k * N = r + q have k = 0
+    HolTerm r1 = sv_tm(sv, "in_range64 (INT p q)");
+    HolTerm r2 = sv_tm(sv, "in_range64 (INT r s)");
+    HolTerm he = sv_tm(sv, "(p + s) + k * " + n + " = r + q");
+    Thm? u1 = eq_mp(sv_inst(sv, "x y", "p; q", spec_all(sv.range_int)), hol_assume(r1));
+    Thm? u2 = eq_mp(sv_inst(sv, "x y", "r; s", spec_all(sv.range_int)), hol_assume(r2));
+    Thm? qa = conjunct1(u1);
+    Thm? rb = lt_of_not_le(sv, "r", h + " + s", conjunct2(u2));
+    Thm? c0 = mp(mp(sv_inst(sv, "m n a b", "SUC r; " + h + " + s; q; p + " + h, spec_all(it.le_add2)), rb), qa);
+    Thm? c1 = le_reshape(sv, c0, "SUC r + q", "(" + h + " + s) + (p + " + h + ")", "SUC (r + q)", "(p + s) + (" + h + " + " + h + ")");
+    Thm? c2 = eq_mp(int_cong_le(it, ap_term_opt(const_named(ctx, "SUC"), sym(hol_assume(he))), ap_term_opt(mk_comb(const_named(ctx, "+"), sv_tm(sv, "p + s")), sym(sv.two64))), c1);
+    Thm? c3 = eq_mp(le_by_cancel(sv, "SUC ((p + s) + k * " + n + ")", "(p + s) + " + n, "SUC (k * " + n + ")", n, "p + s"), c2);
+    HolTerm k0 = sv_tm(sv, "k = 0");
+    HolTerm ks = sv_tm(sv, "k = SUC e");
+    Thm? kn = trans(ap_thm(ap_term_opt(const_named(ctx, "*"), hol_assume(ks)), sv_tm(sv, n)), sv_ring(sv, "SUC e * " + n + " = " + n + " + e * " + n));
+    Thm? c4 = eq_mp(int_cong_le(it, ap_term_opt(const_named(ctx, "SUC"), kn), hol_refl(sv_tm(sv, n))), c3);
+    Thm? bad = mp(not_elim(not_le_of_lt(sv, n + " + e * " + n, n, c4)), sv_inst(sv, "m k", n + "; e * " + n, spec_all(sv.le_add_r)));
+    Thm? case_s = choose(sv_tm(sv, "e"), hol_assume(sv_tm(sv, "?e. k = SUC e")), contr(k0, bad));
+    Thm? kz = disj_cases(spec(sv_tm(sv, "k"), sv.num_cases), hol_assume(k0), case_s);
+    sv.uniq = gen(sv_tm(sv, "p"), gen(sv_tm(sv, "q"), gen(sv_tm(sv, "r"), gen(sv_tm(sv, "s"), gen(sv_tm(sv, "k"), disch(r1, disch(r2, disch(he, kz))))))));
+    // hence INT p q = INT r s, from a difference of k * N either way
+    Thm? z = mp(mp(mp(spec_all(sv.uniq), hol_assume(r1)), hol_assume(r2)), hol_assume(he));
+    Thm? e0 = trans(sv_ring(sv, "p + s = (p + s) + 0 * " + n), trans(ap_term_opt(mk_comb(const_named(ctx, "+"), sv_tm(sv, "p + s")), ap_thm(ap_term_opt(const_named(ctx, "*"), sym(z)), sv_tm(sv, n))), hol_assume(he)));
+    sv.cong_int = disch(r1, disch(r2, disch(he, sv_int_eq_by(sv, "p", "q", "r", "s", e0))));
+    HolTerm he2 = sv_tm(sv, "(r + q) + k * " + n + " = p + s");
+    Thm? z2 = mp(mp(mp(sv_inst(sv, "p q r s k", "r; s; p; q; k", spec_all(sv.uniq)), hol_assume(r2)), hol_assume(r1)), hol_assume(he2));
+    Thm? f0 = trans(sv_ring(sv, "r + q = (r + q) + 0 * " + n), trans(ap_term_opt(mk_comb(const_named(ctx, "+"), sv_tm(sv, "r + q")), ap_thm(ap_term_opt(const_named(ctx, "*"), sym(z2)), sv_tm(sv, n))), hol_assume(he2)));
+    sv.cong_int2 = disch(r1, disch(r2, disch(he2, sv_int_eq_by(sv, "p", "q", "r", "s", sym(f0)))));
+    // sval w = INT (w2n w) (c * N) for some c
+    HolTerm w = sv_tm(sv, "w");
+    HolTerm neg = sv_tm(sv, "word_msb w");
+    HolTerm pos = sv_tm(sv, "~word_msb w");
+    HolTerm exf = sv_tm(sv, "?c. sval w = INT (w2n w) (c * " + n + ")");
+    Thm? fn = trans(mp(spec(w, sv.sval_neg), hol_assume(neg)), ap_term_opt(mk_comb(const_named(ctx, "INT"), sv_tm(sv, "w2n w")), sv_ring(sv, n + " = SUC 0 * " + n)));
+    Thm? fp = trans(mp(spec(w, sv.sval_pos), hol_assume(pos)), ap_term_opt(mk_comb(const_named(ctx, "INT"), sv_tm(sv, "w2n w")), sv_ring(sv, "0 = 0 * " + n)));
+    Thm? form = disj_cases(spec(neg, excluded_middle()), exists_intro(exf, sv_tm(sv, "SUC 0"), fn), exists_intro(exf, sv_tm(sv, "0"), fp));
+    sv.sval_form = gen(w, form);
+    // multiplication traps exactly when the true product is out of range
+    sv.mul_ovf_def = hol_new_definition("mul_ovf", sv_tm(sv, "\\a b. ~in_range64 (int_mul (sval a) (sval b))"));
+    ctx_add_const(ctx, "mul_ovf", defined(sv.mul_ovf_def));
+    string x = "w2n a";
+    string y = "w2n b";
+    string rr = "w2n (word_mul a b)";
+    string ka = "c1 * " + n;
+    string kb = "c2 * " + n;
+    string kr = "c3 * " + n;
+    string p1 = x + " * " + y + " + (" + ka + ") * (" + kb + ")";
+    string p2 = x + " * (" + kb + ") + (" + ka + ") * " + y;
+    string qq = "DIV (" + x + " * " + y + ") (" + n + ")";
+    string al = x + " * c2 + c1 * " + y;
+    string be = qq + " + c1 * c2 * " + n + " + c3";
+    HolTerm sa_t = sv_tm(sv, "sval a = INT (" + x + ") (" + ka + ")");
+    HolTerm sb_t = sv_tm(sv, "sval b = INT (" + y + ") (" + kb + ")");
+    HolTerm sr_t = sv_tm(sv, "sval (word_mul a b) = INT (" + rr + ") (" + kr + ")");
+    Thm? prod = trans(mk_comb_th(ap_term_opt(const_named(ctx, "int_mul"), hol_assume(sa_t)), hol_assume(sb_t)), sv_inst(sv, "a b c d", x + ";" + ka + ";" + y + ";" + kb, spec_all(it.mul_int)));
+    HolTerm no = sv_tm(sv, "~mul_ovf a b");
+    HolTerm in_t = sv_tm(sv, "in_range64 (int_mul (sval a) (sval b))");
+    Thm? nn = eq_mp(ap_term_opt(const_named(ctx, "~"), unfold_norm(sv.mul_ovf_def, sv_tm(sv, "mul_ovf a b"))), hol_assume(no));
+    Thm? in_p = eq_mp(ap_term_opt(const_named(ctx, "in_range64"), prod), mp(sv_taut(sv, "~~p ==> p", in_t, in_t, in_t), nn));
+    Thm? in_r = eq_mp(ap_term_opt(const_named(ctx, "in_range64"), hol_assume(sr_t)), spec(sv_tm(sv, "word_mul a b"), sv.sval_range));
+    Thm? dm0 = conjunct1(mp(sv_inst(sv, "m n", x + " * " + y + ";" + n, spec_all(it.lt.nm.et.dt.div_mod)), wt.w_nz));
+    Thm? dm = trans(dm0, ap_term_opt(mk_comb(const_named(ctx, "+"), sv_tm(sv, qq + " * " + n)), sym(spec(sv_tm(sv, "b"), spec(sv_tm(sv, "a"), wt.w2n_mul)))));
+    HolTerm le_ab = sv_tm(sv, al + " <= " + be);
+    // alpha <= beta: beta = alpha + k
+    HolTerm hk = sv_tm(sv, be + " = " + al + " + k");
+    Thm? g1 = sv_ring(sv, "(" + rr + " + (" + p2 + ")) + k * " + n + " = " + rr + " + (" + al + " + k) * " + n);
+    Thm? g2 = ap_term_opt(mk_comb(const_named(ctx, "+"), sv_tm(sv, rr)), ap_thm(ap_term_opt(const_named(ctx, "*"), sym(hol_assume(hk))), sv_tm(sv, n)));
+    Thm? g3 = sv_ring(sv, rr + " + (" + be + ") * " + n + " = ((" + qq + " * " + n + " + " + rr + ") + (" + ka + ") * (" + kb + ")) + " + kr);
+    Thm? g4 = mk_comb_th(ap_term_opt(const_named(ctx, "+"), mk_comb_th(ap_term_opt(const_named(ctx, "+"), sym(dm)), hol_refl(sv_tm(sv, "(" + ka + ") * (" + kb + ")")))), hol_refl(sv_tm(sv, kr)));
+    Thm? g = trans(trans(trans(g1, g2), g3), g4);
+    Thm? ci = mp(mp(mp(sv_inst(sv, "p q r s k", rr + ";" + kr + ";" + p1 + ";" + p2 + "; k", sv.cong_int), in_r), in_p), g);
+    Thm? case1 = choose(sv_tm(sv, "k"), eq_mp(sv_inst(sv, "m n", al + ";" + be, spec_all(lt.le_exists)), hol_assume(le_ab)), ci);
+    // beta <= alpha: alpha = beta + k
+    HolTerm le_ba = sv_tm(sv, be + " <= " + al);
+    HolTerm hk2 = sv_tm(sv, al + " = " + be + " + k");
+    Thm? h0 = ap_thm(ap_term_opt(const_named(ctx, "+"), mk_comb_th(ap_term_opt(const_named(ctx, "+"), mk_comb_th(ap_term_opt(const_named(ctx, "+"), dm), hol_refl(sv_tm(sv, "(" + ka + ") * (" + kb + ")")))), hol_refl(sv_tm(sv, kr)))), sv_tm(sv, "k * " + n));
+    Thm? f2 = sv_ring(sv, "(((" + qq + " * " + n + " + " + rr + ") + (" + ka + ") * (" + kb + ")) + " + kr + ") + k * " + n + " = " + rr + " + (" + be + " + k) * " + n);
+    Thm? f3 = ap_term_opt(mk_comb(const_named(ctx, "+"), sv_tm(sv, rr)), ap_thm(ap_term_opt(const_named(ctx, "*"), sym(hol_assume(hk2))), sv_tm(sv, n)));
+    Thm? f4 = sv_ring(sv, rr + " + (" + al + ") * " + n + " = " + rr + " + (" + p2 + ")");
+    Thm? f = trans(trans(trans(h0, f2), f3), f4);
+    Thm? ci2 = mp(mp(mp(sv_inst(sv, "p q r s k", rr + ";" + kr + ";" + p1 + ";" + p2 + "; k", sv.cong_int2), in_r), in_p), f);
+    Thm? case2 = choose(sv_tm(sv, "k"), eq_mp(sv_inst(sv, "m n", be + ";" + al, spec_all(lt.le_exists)), hol_assume(le_ba)), ci2);
+    Thm? eq_int = disj_cases(sv_inst(sv, "m n", al + ";" + be, spec_all(lt.le_total)), case1, case2);
+    Thm? val = disch(no, trans(trans(hol_assume(sr_t), eq_int), sym(prod)));
+    Thm? v3 = choose(sv_tm(sv, "c3"), spec(sv_tm(sv, "word_mul a b"), sv.sval_form), val);
+    Thm? v2 = choose(sv_tm(sv, "c2"), spec(sv_tm(sv, "b"), sv.sval_form), v3);
+    Thm? v1 = choose(sv_tm(sv, "c1"), spec(sv_tm(sv, "a"), sv.sval_form), v2);
+    sv.mul_value = gen(sv_tm(sv, "a"), gen(sv_tm(sv, "b"), v1));
 }
 
 string hol_thm_string_opt(Thm? th) {
