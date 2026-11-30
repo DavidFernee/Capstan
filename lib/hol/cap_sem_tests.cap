@@ -1,0 +1,33 @@
+import "cap_sem.cap";
+
+test "the semantics of a Capstan subset" {
+    CapSem cs = cap_sem();
+    // expressions: literals, variables, and each operator once its operands have values (checked + - * by CHK)
+    assert(hol_thm_string_opt(cs.eval_lit) == " |- (! (\\w. (! (\\st. (((EVAL (LIT w)) st) = ((, T) w))))))");
+    assert(hol_thm_string_opt(cs.eval_var) == " |- (! (\\x. (! (\\st. (((EVAL (VAR x)) st) = ((, T) (st x)))))))");
+    assert(hol_thm_string_opt(cs.eval_add) == " |- ((==> (((EVAL e1) st) = ((, T) v1))) ((==> (((EVAL e2) st) = ((, T) v2))) (((EVAL ((ADDE e1) e2)) st) = ((CHK ((int_add (sval v1)) (sval v2))) ((word_add v1) v2)))))");
+    assert(hol_thm_string_opt(cs.eval_sub) == " |- ((==> (((EVAL e1) st) = ((, T) v1))) ((==> (((EVAL e2) st) = ((, T) v2))) (((EVAL ((SUBE e1) e2)) st) = ((CHK ((int_sub (sval v1)) (sval v2))) ((word_sub v1) v2)))))");
+    assert(hol_thm_string_opt(cs.eval_mul) == " |- ((==> (((EVAL e1) st) = ((, T) v1))) ((==> (((EVAL e2) st) = ((, T) v2))) (((EVAL ((MULE e1) e2)) st) = ((CHK ((int_mul (sval v1)) (sval v2))) ((word_mul v1) v2)))))");
+    assert(hol_thm_string_opt(cs.eval_lt) == " |- ((==> (((EVAL e1) st) = ((, T) v1))) ((==> (((EVAL e2) st) = ((, T) v2))) (((EVAL ((LTE e1) e2)) st) = ((, T) (B2W ((int_lt (sval v1)) (sval v2)))))))");
+    assert(hol_thm_string_opt(cs.eval_le) == " |- ((==> (((EVAL e1) st) = ((, T) v1))) ((==> (((EVAL e2) st) = ((, T) v2))) (((EVAL ((LEE e1) e2)) st) = ((, T) (B2W ((int_le (sval v1)) (sval v2)))))))");
+    assert(hol_thm_string_opt(cs.eval_eq) == " |- ((==> (((EVAL e1) st) = ((, T) v1))) ((==> (((EVAL e2) st) = ((, T) v2))) (((EVAL ((EQE e1) e2)) st) = ((, T) (B2W (v1 = v2))))))");
+    // statements, by fuel
+    assert(hol_thm_string_opt(cs.exec_0) == " |- (! (\\s. (! (\\st. ((((EXEC 0) s) st) = ((, (SUC (SUC (SUC 0)))) ((, st) (n2w 0))))))))");
+    assert(hol_thm_string_opt(cs.exec_skip) == " |- (! (\\n. (! (\\st. ((((EXEC (SUC n)) SKIP) st) = ((, 0) ((, st) (n2w 0))))))))");
+    assert(hol_thm_string_opt(cs.exec_assign) == " |- (! (\\n. (! (\\x. (! (\\e. (! (\\st. ((((EXEC (SUC n)) ((ASSIGN x) e)) st) = (((COND (FST ((EVAL e) st))) ((, 0) ((, (((UPDS x) (SND ((EVAL e) st))) st)) (n2w 0)))) ((, (SUC (SUC 0))) ((, st) (n2w 0)))))))))))))");
+    assert(hol_thm_string_opt(cs.exec_seq) == " |- (! (\\n. (! (\\s1. (! (\\s2. (! (\\st. ((((EXEC (SUC n)) ((SEQ s1) s2)) st) = (((COND ((FST (((EXEC n) s1) st)) = 0)) (((EXEC n) s2) (FST (SND (((EXEC n) s1) st))))) (((EXEC n) s1) st)))))))))))");
+    assert(hol_thm_string_opt(cs.exec_if) == " |- (! (\\n. (! (\\e. (! (\\s1. (! (\\s2. (! (\\st. ((((EXEC (SUC n)) (((IF e) s1) s2)) st) = (((COND (FST ((EVAL e) st))) (((COND ((SND ((EVAL e) st)) = (n2w 0))) (((EXEC n) s2) st)) (((EXEC n) s1) st))) ((, (SUC (SUC 0))) ((, st) (n2w 0)))))))))))))))");
+    assert(hol_thm_string_opt(cs.exec_while) == " |- (! (\\n. (! (\\e. (! (\\s. (! (\\st. ((((EXEC (SUC n)) ((WHILE e) s)) st) = (((COND (FST ((EVAL e) st))) (((COND ((SND ((EVAL e) st)) = (n2w 0))) ((, 0) ((, st) (n2w 0)))) (((COND ((FST (((EXEC n) s) st)) = 0)) (((EXEC n) ((WHILE e) s)) (FST (SND (((EXEC n) s) st))))) (((EXEC n) s) st)))) ((, (SUC (SUC 0))) ((, st) (n2w 0)))))))))))))");
+    assert(hol_thm_string_opt(cs.exec_return) == " |- (! (\\n. (! (\\e. (! (\\st. ((((EXEC (SUC n)) (RETURN e)) st) = (((COND (FST ((EVAL e) st))) ((, (SUC 0)) ((, st) (SND ((EVAL e) st))))) ((, (SUC (SUC 0))) ((, st) (n2w 0)))))))))))");
+    // the store, and two facts the examples use
+    assert(hol_thm_string_opt(cs.upds_same) == " |- (! (\\x. (! (\\w. (! (\\st. (((((UPDS x) w) st) x) = w)))))))");
+    assert(hol_thm_string_opt(cs.upds_other) == " |- (! (\\x. (! (\\w. (! (\\st. (! (\\k. ((==> (~ (k = x))) (((((UPDS x) w) st) k) = (st k)))))))))))");
+    assert(hol_thm_string_opt(cs.one_ne_zero) == " |- (~ ((n2w 1) = (n2w 0)))");
+    assert(hol_thm_string_opt(cs.int_lt_refl) == " |- (! (\\i. (((int_lt i) i) = F)))");
+    // checked + of two literals: the true sum when in range, and otherwise the program stops
+    assert(hol_thm_string_opt(cs.add_lits) == " |- (! (\\v1. (! (\\v2. (! (\\st. (((EVAL ((ADDE (LIT v1)) (LIT v2))) st) = ((CHK ((int_add (sval v1)) (sval v2))) ((word_add v1) v2)))))))))");
+    assert(hol_thm_string_opt(cs.add_lits_ok) == " |- (! (\\v1. (! (\\v2. (! (\\st. ((==> (in_range64 ((int_add (sval v1)) (sval v2)))) ((/\\ (((EVAL ((ADDE (LIT v1)) (LIT v2))) st) = ((, T) ((word_add v1) v2)))) ((sval ((word_add v1) v2)) = ((int_add (sval v1)) (sval v2)))))))))))");
+    assert(hol_thm_string_opt(cs.add_lits_trap) == " |- (! (\\v1. (! (\\v2. (! (\\st. ((==> (~ (in_range64 ((int_add (sval v1)) (sval v2))))) (((EVAL ((ADDE (LIT v1)) (LIT v2))) st) = ((, F) (n2w 0))))))))))");
+    // while (x0 < x1) { x0 = x1; }: one iteration, then it ends with x0 = x1
+    assert(hol_thm_string_opt(cs.loop_example) == " |- (! (\\st. ((==> ((int_lt (sval (st 0))) (sval (st (SUC 0))))) ((((EXEC (SUC (SUC 0))) ((WHILE ((LTE (VAR 0)) (VAR (SUC 0)))) ((ASSIGN 0) (VAR (SUC 0))))) st) = ((, 0) ((, (((UPDS 0) (st (SUC 0))) st)) (n2w 0)))))))");
+}
