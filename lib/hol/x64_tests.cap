@@ -1,0 +1,22 @@
+import "x64.cap";
+
+test "x86-64: the overflow flag and checked arithmetic" {
+    X64Theory x = x64_theory();
+    // the register file
+    assert(hol_thm_string_opt(x.upd_same) == " |- (! (\\r. (! (\\v. (! (\\rf. (((((UPD r) v) rf) r) = v)))))))");
+    assert(hol_thm_string_opt(x.upd_other) == " |- (! (\\r. (! (\\v. (! (\\rf. (! (\\k. ((==> (~ (k = r))) (((((UPD r) v) rf) k) = (rf k)))))))))))");
+    // each overflow flag, defined by the true result as the Intel manual does, is the checked-arithmetic rule
+    assert(hol_thm_string_opt(x.of_add) == " |- (! (\\a. (! (\\b. (((OF_ADD a) b) = ((add_ovf a) b))))))");
+    assert(hol_thm_string_opt(x.of_sub) == " |- (! (\\a. (! (\\b. (((OF_SUB a) b) = ((sub_ovf a) b))))))");
+    assert(hol_thm_string_opt(x.of_imul) == " |- (! (\\a. (! (\\b. (((OF_IMUL a) b) = ((mul_ovf a) b))))))");
+    // add, sub and imul on registers: OF is overflow of the true result; with OF clear the destination holds it; nothing else changes
+    assert(hol_thm_string_opt(x.add_trap) == " |- (! (\\d. (! (\\s. (! (\\rf. (((OF_ADD (rf d)) (rf s)) = (~ (in_range64 ((int_add (sval (rf d))) (sval (rf s))))))))))))");
+    assert(hol_thm_string_opt(x.add_value) == " |- (! (\\d. (! (\\s. (! (\\rf. ((==> (~ ((OF_ADD (rf d)) (rf s)))) ((sval ((((X64_ADD d) s) rf) d)) = ((int_add (sval (rf d))) (sval (rf s)))))))))))");
+    assert(hol_thm_string_opt(x.add_frame) == " |- (! (\\d. (! (\\s. (! (\\rf. (! (\\k. ((==> (~ (k = d))) (((((X64_ADD d) s) rf) k) = (rf k)))))))))))");
+    assert(hol_thm_string_opt(x.sub_trap) == " |- (! (\\d. (! (\\s. (! (\\rf. (((OF_SUB (rf d)) (rf s)) = (~ (in_range64 ((int_sub (sval (rf d))) (sval (rf s))))))))))))");
+    assert(hol_thm_string_opt(x.sub_value) == " |- (! (\\d. (! (\\s. (! (\\rf. ((==> (~ ((OF_SUB (rf d)) (rf s)))) ((sval ((((X64_SUB d) s) rf) d)) = ((int_sub (sval (rf d))) (sval (rf s)))))))))))");
+    assert(hol_thm_string_opt(x.sub_frame) == " |- (! (\\d. (! (\\s. (! (\\rf. (! (\\k. ((==> (~ (k = d))) (((((X64_SUB d) s) rf) k) = (rf k)))))))))))");
+    assert(hol_thm_string_opt(x.imul_trap) == " |- (! (\\d. (! (\\s. (! (\\rf. (((OF_IMUL (rf d)) (rf s)) = (~ (in_range64 ((int_mul (sval (rf d))) (sval (rf s))))))))))))");
+    assert(hol_thm_string_opt(x.imul_value) == " |- (! (\\d. (! (\\s. (! (\\rf. ((==> (~ ((OF_IMUL (rf d)) (rf s)))) ((sval ((((X64_IMUL d) s) rf) d)) = ((int_mul (sval (rf d))) (sval (rf s)))))))))))");
+    assert(hol_thm_string_opt(x.imul_frame) == " |- (! (\\d. (! (\\s. (! (\\rf. (! (\\k. ((==> (~ (k = d))) (((((X64_IMUL d) s) rf) k) = (rf k)))))))))))");
+}
