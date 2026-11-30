@@ -1,0 +1,98 @@
+// The model compiler for statements (docs/architecture/E2E-SLICE.md, theorems 3 and 5).
+//
+// CSX t b k is the code for the tree t placed at code index k, read three ways by the flag b:
+//     b = 0  t as a statement               b = 1  t as the branch pair of an if: s1; jmp end; s2
+//     b = 2  t's first child as a statement
+// The flag lets an if reach its branches' code separately, which plain tree recursion would not:
+// IF e s1 s2 is NODE 3 e (NODE 0 s1 s2). For each statement it is what compiler/native.cap emits:
+//     x = e;              code for e; mov [rbp + SLOT x], rax
+//     s1 s2               code for s1; code for s2
+//     if (e) s1 else s2   code for e; test rax, rax; je else; s1; jmp end; else: s2; end:
+//     while (e) s         top: code for e; test rax, rax; je end; s; jmp top; end:
+//     return e;           code for e; mov rsp, rbp; pop rbp; ret
+// OKS t b nv d says t is a statement (b = 0) or branch pair (b = 1) built from the constructors,
+// with its variables below nv and its expressions of depth at most d. Untrusted.
+
+import "ce_correct.cap";
+import "fuel.cap";
+
+struct CompileS {
+    CeCorrect k;
+    CompileE c;
+    HolContext ctx;
+    ArithDP dp;
+    Fuel fu;
+    List<Thm> rw;
+    Thm? csx_spec;
+    Thm? oks_spec;
+    Thm? tree_cases;
+    Thm? cs_skip;
+    Thm? cs_assign;
+    Thm? cs_seq;
+    Thm? cs_if;
+    Thm? cs_while;
+    Thm? cs_return;
+    Thm? oks_skip;
+    Thm? oks_assign;
+    Thm? oks_seq;
+    Thm? oks_if;
+    Thm? oks_while;
+    Thm? oks_return;
+}
+
+HolTerm cst(CompileS x, string s) { return atm(x.ctx, s); }
+
+string cs_nil() { return "(COND T NIL (CONS I_PANIC NIL))"; }
+
+CompileS compile_s() {
+    CeCorrect k = ce_correct();
+    CompileE c = k.c;
+    CompileS x = new CompileS{k: k, c: c, ctx: c.ctx, dp: k.dp, fu: fuel_from(c.cs), rw: new List<Thm>(), csx_spec: none, oks_spec: none, tree_cases: none, cs_skip: none, cs_assign: none, cs_seq: none, cs_if: none, cs_while: none, cs_return: none, oks_skip: none, oks_assign: none, oks_seq: none, oks_if: none, oks_while: none, oks_return: none};
+    HolType num = hol_type_of(cst(x, "0"));
+    HolType lst = hol_type_of(cst(x, "CONS I_PANIC NIL"));
+    tdeclare(x.ctx, "bb", num);
+    tdeclare(x.ctx, "h1 h2", hol_ty_fun(num, hol_ty_fun(num, lst)));
+    tdeclare(x.ctx, "o1 o2", hol_ty_fun(num, hol_ty_fun(num, hol_ty_fun(num, hol_ty_bool()))));
+    cs_defs(x, num, lst);
+    cs_eqs(x);
+    return x;
+}
+
+void cs_defs(CompileS x, HolType num, HolType lst) {
+    CompileE c = x.c;
+    HolType lab = hol_type_of(cst(x, "c"));
+    string nil = cs_nil();
+    // CSX
+    string a = "(h1 0 k)";
+    string pk = "(SUC (k + LENGTH " + a + "))";
+    string b2 = "(h2 0 " + pk + ")";
+    string pair = "APPEND " + a + " (CONS (I_JMP (" + pk + " + LENGTH " + b2 + ")) " + b2 + ")";
+    string k1 = "(k + LENGTH (CE t1 k))";
+    string st = "(SUC (SUC " + k1 + "))";
+    string guard = "APPEND (CE t1 k) (CONS (I_TEST 0) (CONS (I_JCC (" + ce_su(4) + ") ";
+    string asg = "APPEND (CE t1 k) (CONS (I_STORE (SLOT (FST (SND c))) 0) NIL)";
+    string seq = "APPEND (h1 0 k) (h2 0 (k + LENGTH (h1 0 k)))";
+    string ife = guard + "(SUC (" + st + " + LENGTH (h2 2 " + st + ")))) (h2 1 " + st + ")))";
+    string whl = guard + "(SUC (" + st + " + LENGTH (h2 0 " + st + ")))) (APPEND (h2 0 " + st + ") (CONS (I_JMP k) NIL))))";
+    string ret = "APPEND (CE t1 k) (CONS (I_MOVR (" + ce_su(4) + ") (" + ce_su(5) + ")) (CONS (I_POP (" + ce_su(5) + ")) (CONS I_RET NIL)))";
+    string lbl = "FST c";
+    string stmt = "COND (" + lbl + " = " + ce_su(1) + ") (" + asg + ") (COND (" + lbl + " = " + ce_su(2) + ") (" + seq + ") (COND (" + lbl + " = " + ce_su(3) + ") (" + ife + ")";
+    stmt = stmt + " (COND (" + lbl + " = " + ce_su(4) + ") (" + whl + ") (COND (" + lbl + " = " + ce_su(5) + ") (" + ret + ") " + nil + "))))";
+    string nf = "\\h1 h2 c t1 t2 bb k. COND (bb = " + ce_su(2) + ") (h1 0 k) (COND (bb = " + ce_su(1) + ") (" + pair + ") (" + stmt + "))";
+    string lf = "\\c bb k. " + nil;
+    Thm? rec = hol_inst_type_opt(ce_nm("L", "B"), ce_ty2(lab, hol_ty_fun(num, hol_ty_fun(num, lst))), c.cs.tr.recursion);
+    x.csx_spec = new_spec(x.ctx, "CSX", rewrite_rule(new List<Thm>(), spec(cst(x, nf), spec(cst(x, lf), rec))));
+    // OKS
+    string e1 = "VARS_LT t1 nv /\\ DEPTH t1 <= d";
+    string ostmt = "COND (" + lbl + " = " + ce_su(1) + ") (FST (SND c) < nv /\\ " + e1 + ") (COND (" + lbl + " = " + ce_su(2) + ") (o1 0 nv d /\\ o2 0 nv d)";
+    ostmt = ostmt + " (COND (" + lbl + " = " + ce_su(3) + ") (" + e1 + " /\\ o2 1 nv d) (COND (" + lbl + " = " + ce_su(4) + ") (" + e1 + " /\\ o2 0 nv d) (COND (" + lbl + " = " + ce_su(5) + ") (" + e1 + ") F))))";
+    string onf = "\\o1 o2 c t1 t2 bb nv d. COND (bb = " + ce_su(1) + ") (" + lbl + " = 0 /\\ o1 0 nv d /\\ o2 0 nv d) (COND (bb = 0) (" + ostmt + ") F)";
+    string olf = "\\c bb nv d. (bb = 0) /\\ (FST c = 0)";
+    Thm? orec = hol_inst_type_opt(ce_nm("L", "B"), ce_ty2(lab, hol_ty_fun(num, hol_ty_fun(num, hol_ty_fun(num, hol_ty_bool())))), c.cs.tr.recursion);
+    x.oks_spec = new_spec(x.ctx, "OKS", rewrite_rule(new List<Thm>(), spec(cst(x, onf), spec(cst(x, olf), orec))));
+}
+
+// The equations on the constructors.
+void cs_eqs(CompileS x) {
+    if (let _s = x.csx_spec) {}
+}
