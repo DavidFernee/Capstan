@@ -20,6 +20,11 @@ struct FnFrame {
     ArithDP dp;
     List<Thm> base;
     Thm? pro5;
+    Thm? pro_cf;
+    Thm? pro_ok;
+    Thm? pro_ovf;
+    Thm? epi_ret;
+    Thm? epi_end;
 }
 
 HolTerm fft(FnFrame f, string s) { return atm(f.ctx, s); }
@@ -34,7 +39,7 @@ string ff_k(int i) {
 }
 
 FnFrame fn_frame_from(CompileE c) {
-    FnFrame f = new FnFrame{c: c, ctx: c.ctx, dp: arith_dp_from(c.cs.sv.it.lt), base: new List<Thm>(), pro5: none};
+    FnFrame f = new FnFrame{c: c, ctx: c.ctx, dp: arith_dp_from(c.cs.sv.it.lt), base: new List<Thm>(), pro5: none, pro_cf: none, pro_ok: none, pro_ovf: none, epi_ret: none, epi_end: none};
     X64M m = c.m;
     List<Thm> base = xm_join(m.rw, thms(m.xc.x.upd_same, none, none, none));
     // UPD r v rf a = rf a for the registers the frame uses: rax, rcx, rsp, rbp, r11
@@ -51,7 +56,9 @@ FnFrame fn_frame_from(CompileE c) {
     }
     f.base = base;
     tdeclare(f.ctx, "desc data lim", hol_type_of(fft(f, "n2w 0")));
+    tdeclare(f.ctx, "so", hol_type_of(fft(f, "0")));
     ff_prologue(f);
+    ff_epilogue(f);
     return f;
 }
 
@@ -101,49 +108,108 @@ Thm? ff_run(FnFrame f, List<string> names, List<string> vars, List<string> vals,
     return out;
 }
 
-// push rbp; mov rbp, rsp; push desc; mov r11, data; cmp rsp, [r11 + lim]
+// The prologue: push rbp; mov rbp, rsp; push desc; mov r11, data; cmp rsp, [r11 + lim]; jb so;
+// sub rsp, 8 nv; nop. With the limit check passing, eight steps reach k + 8 with rbp = R - 8,
+// rsp = R - 16 - 8 nv, and the caller's rbp and the descriptor pushed; otherwise six steps reach so.
 void ff_prologue(FnFrame f) {
+    X64M m = f.c.m;
     List<string> names = new List<string>();
     List<string> vars = new List<string>();
     List<string> vals = new List<string>();
     List<string> ins = new List<string>();
-    names.push("I_PUSH r");
-    vars.push("r");
-    vals.push(ff_r(5));
-    ins.push("I_PUSH " + ff_r(5));
-    names.push("I_MOVR r1 r2");
-    vars.push("r1 r2");
-    vals.push(ff_r(5) + "; " + ff_r(4));
-    ins.push("I_MOVR " + ff_r(5) + " " + ff_r(4));
-    names.push("I_PUSHI w");
-    vars.push("w");
-    vals.push("desc");
-    ins.push("I_PUSHI desc");
-    names.push("I_MOVI r w");
-    vars.push("r w");
-    vals.push(ff_r(11) + "; data");
-    ins.push("I_MOVI " + ff_r(11) + " data");
-    names.push("I_CMPM r r2 d");
-    vars.push("r r2 d");
-    vals.push(ff_r(4) + "; " + ff_r(11) + "; lim");
-    ins.push("I_CMPM " + ff_r(4) + " " + ff_r(11) + " lim");
+    ff_add(names, vars, vals, ins, "I_PUSH r", "r", ff_r(5), "I_PUSH " + ff_r(5));
+    ff_add(names, vars, vals, ins, "I_MOVR r1 r2", "r1 r2", ff_r(5) + "; " + ff_r(4), "I_MOVR " + ff_r(5) + " " + ff_r(4));
+    ff_add(names, vars, vals, ins, "I_PUSHI w", "w", "desc", "I_PUSHI desc");
+    ff_add(names, vars, vals, ins, "I_MOVI r w", "r w", ff_r(11) + "; data", "I_MOVI " + ff_r(11) + " data");
+    ff_add(names, vars, vals, ins, "I_CMPM r r2 d", "r r2 d", ff_r(4) + "; " + ff_r(11) + "; lim", "I_CMPM " + ff_r(4) + " " + ff_r(11) + " lim");
+    ff_add(names, vars, vals, ins, "I_JCC cc t", "cc t", ff_r(2) + "; so", "I_JCC " + ff_r(2) + " so");
+    ff_add(names, vars, vals, ins, "I_SUBI r w", "r w", ff_r(4) + "; n2w (8 * nv)", "I_SUBI " + ff_r(4) + " (n2w (8 * nv))");
+    ff_add(names, vars, vals, ins, "I_NOP", "", "", "I_NOP");
     List<Thm> codes = new List<Thm>();
     for (int i = 0; i < ins.len(); i += 1) { add_all(codes, thms(hol_assume(fft(f, "code " + ff_k(i) + " = " + ins[i])), none, none, none)); }
-    Thm? r5 = ff_run(f, names, vars, vals, codes, hol_assume(fft(f, "PC s = k")), new List<Thm>());
+    HolTerm hpc = fft(f, "PC s = k");
+    // the first five steps give the limit check's CF
+    Thm? r5 = ff_run(f, ff_first(names, 5), ff_first(vars, 5), ff_first(vals, 5), ff_first_t(codes, 5), hol_assume(hpc), new List<Thm>());
+    Thm? cf = xm_rhs(f.base, ap_term_opt(const_named(f.ctx, "CFL"), r5));
+    HolTerm cfx = fft(f, "T");
+    if (let cc = concl_of(cf)) {
+        if (let r = rhs_of(cc)) { cfx = r; }
+    }
+    HolTerm ncfx = fft(f, "T");
+    if (let nn = mk_comb(const_named(f.ctx, "~"), cfx)) { ncfx = nn; }
+    // the check passes: all eight
+    List<Thm> ok_eqs = xm_join(f.base, thms(eqf_intro(hol_assume(ncfx)), none, none, none));
+    Thm? r8 = ff_run(f, names, vars, vals, codes, hol_assume(hpc), ok_eqs);
+    List<Thm> fin = xm_join(ok_eqs, thms(hol_assume(hpc), none, none, none));
+    add_all(fin, f.base);
+    Thm? pc8 = xm_rhs(fin, ap_term_opt(const_named(f.ctx, "PC"), r8));
+    Thm? sp8 = xm_rhs(fin, ap_thm(ap_term_opt(const_named(f.ctx, "REGS"), r8), fft(f, ff_r(4))));
+    Thm? bp8 = xm_rhs(fin, ap_thm(ap_term_opt(const_named(f.ctx, "REGS"), r8), fft(f, ff_r(5))));
+    Thm? mem8 = xm_rhs(fin, ap_term_opt(const_named(f.ctx, "MEM"), r8));
+    Thm? ok = conj(pc8, conj(sp8, conj(bp8, mem8)));
+    // the check fails: six steps reach so
+    List<Thm> bad_eqs = xm_join(f.base, thms(eqt_intro(hol_assume(cfx)), none, none, none));
+    Thm? r6 = ff_run(f, ff_first(names, 6), ff_first(vars, 6), ff_first(vals, 6), ff_first_t(codes, 6), hol_assume(hpc), bad_eqs);
+    List<Thm> fin6 = xm_join(bad_eqs, thms(hol_assume(hpc), none, none, none));
+    add_all(fin6, f.base);
+    Thm? pc6 = xm_rhs(fin6, ap_term_opt(const_named(f.ctx, "PC"), r6));
     f.pro5 = r5;
-    println("F pro5 " + cc_cut(r5));
-    X64M m = f.c.m;
-    List<string> acc = new List<string>();
-    acc.push("PC");
-    acc.push("MEM");
-    acc.push("CFL");
-    for (int i = 0; i < acc.len(); i += 1) { println("F " + acc[i] + " " + cc_cut(xm_rhs(f.base, ap_term_opt(const_named(f.ctx, acc[i]), r5)))); }
-    List<int> rg = new List<int>();
-    rg.push(0);
-    rg.push(4);
-    rg.push(5);
-    rg.push(11);
-    for (int i = 0; i < rg.len(); i += 1) { println("F R" + ce_su(rg[i]) + " " + cc_cut(xm_rhs(f.base, ap_thm(ap_term_opt(const_named(f.ctx, "REGS"), r5), fft(f, ff_r(rg[i])))))); }
+    f.pro_cf = cf;
+    Thm? okd = disch(ncfx, ok);
+    Thm? badd = disch(cfx, pc6);
+    for (int i = 7; i >= 0; i -= 1) {
+        okd = disch(fft(f, "code " + ff_k(i) + " = " + ins[i]), okd);
+        if (i < 6) { badd = disch(fft(f, "code " + ff_k(i) + " = " + ins[i]), badd); }
+    }
+    f.pro_ok = disch(hpc, okd);
+    f.pro_ovf = disch(hpc, badd);
+}
+
+// mov rsp, rbp; pop rbp, ending at ret: two steps; with mov rax, 0 in front: three.
+void ff_epilogue(FnFrame f) {
+    HolTerm hpc = fft(f, "PC s = k");
+    for (int pass = 0; pass < 2; pass += 1) {
+        List<string> names = new List<string>();
+        List<string> vars = new List<string>();
+        List<string> vals = new List<string>();
+        List<string> ins = new List<string>();
+        if (pass == 1) { ff_add(names, vars, vals, ins, "I_MOVI r w", "r w", "0; n2w 0", "I_MOVI 0 (n2w 0)"); }
+        ff_add(names, vars, vals, ins, "I_MOVR r1 r2", "r1 r2", ff_r(4) + "; " + ff_r(5), "I_MOVR " + ff_r(4) + " " + ff_r(5));
+        ff_add(names, vars, vals, ins, "I_POP r", "r", ff_r(5), "I_POP " + ff_r(5));
+        List<Thm> codes = new List<Thm>();
+        for (int i = 0; i < ins.len(); i += 1) { add_all(codes, thms(hol_assume(fft(f, "code " + ff_k(i) + " = " + ins[i])), none, none, none)); }
+        Thm? r = ff_run(f, names, vars, vals, codes, hol_assume(hpc), f.base);
+        List<Thm> fin = xm_join(f.base, thms(hol_assume(hpc), none, none, none));
+        HolTerm? regs = const_named(f.ctx, "REGS");
+        Thm? pc = xm_rhs(fin, ap_term_opt(const_named(f.ctx, "PC"), r));
+        Thm? ax = xm_rhs(fin, ap_thm(ap_term_opt(regs, r), fft(f, "0")));
+        Thm? sp = xm_rhs(fin, ap_thm(ap_term_opt(regs, r), fft(f, ff_r(4))));
+        Thm? bp = xm_rhs(fin, ap_thm(ap_term_opt(regs, r), fft(f, ff_r(5))));
+        Thm? mm = xm_rhs(fin, ap_term_opt(const_named(f.ctx, "MEM"), r));
+        Thm? out = conj(pc, conj(ax, conj(sp, conj(bp, mm))));
+        for (int i = ins.len() - 1; i >= 0; i -= 1) { out = disch(fft(f, "code " + ff_k(i) + " = " + ins[i]), out); }
+        out = disch(hpc, out);
+        if (pass == 0) { f.epi_ret = out; } else { f.epi_end = out; }
+    }
+}
+
+void ff_add(List<string> names, List<string> vars, List<string> vals, List<string> ins, string n, string v, string a, string i) {
+    names.push(n);
+    vars.push(v);
+    vals.push(a);
+    ins.push(i);
+}
+
+List<string> ff_first(List<string> l, int n) {
+    List<string> out = new List<string>();
+    for (int i = 0; i < n; i += 1) { out.push(l[i]); }
+    return out;
+}
+
+List<Thm> ff_first_t(List<Thm> l, int n) {
+    List<Thm> out = new List<Thm>();
+    for (int i = 0; i < n; i += 1) { out.push(l[i]); }
+    return out;
 }
 
 // REGS, MEM, OFL, SFL, ZFL, CFL and PC of MKST
@@ -156,6 +222,11 @@ List<Thm> ff_accs(FnFrame f) {
     }
     add_all(out, thms(a, none, none, none));
     return out;
+}
+
+bool ff_ok(Thm? t) {
+    if (let x = t) { return true; }
+    return false;
 }
 
 string cc_cut(Thm? t) {
