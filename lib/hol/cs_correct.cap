@@ -30,6 +30,8 @@ struct CsCorrect {
     Thm? case_seq;
     Thm? case_if;
     Thm? case_while;
+    Thm? step;
+    Thm? correct;
 }
 
 // What a node case knows under its label: OKS, the code laid out, and EXEC's result.
@@ -125,7 +127,7 @@ Thm? sc_known(CsCorrect q, string t, string r, string m, Thm? known, int v0, Thm
 
 CsCorrect cs_correct() {
     CompileS x = compile_s();
-    CsCorrect q = new CsCorrect{x: x, ctx: x.ctx, dp: x.dp, mfr_expr: none, fr_store: none, mfr_store: none, fr_same: none, mfr_same: none, sc_def: none, base: none, leaf: none, case_return: none, case_assign: none, case_seq: none, case_if: none, case_while: none};
+    CsCorrect q = new CsCorrect{x: x, ctx: x.ctx, dp: x.dp, mfr_expr: none, fr_store: none, mfr_store: none, fr_same: none, mfr_same: none, sc_def: none, base: none, leaf: none, case_return: none, case_assign: none, case_seq: none, case_if: none, case_while: none, step: none, correct: none};
     HolType num = hol_type_of(sct(q, "0"));
     tdeclare(q.ctx, "m m1 m2 m3 de", num);
     tdeclare(q.ctx, "tq u1 u2", hol_type_of(sct(q, "LEAF c")));
@@ -137,6 +139,7 @@ CsCorrect cs_correct() {
     sc_seq(q);
     sc_while(q);
     sc_if(q);
+    sc_assemble(q);
     return q;
 }
 
@@ -795,3 +798,83 @@ Thm? sc_rw_fixed(Thm? eq, bool backwards, Thm? th) {
     }
     return none;
 }
+
+// goal(t): !code k s st nv d. hyps ==> ?m. body, for EXEC (SUC n)
+string sc_goal(string t) {
+    List<string> h = sc_hyps(t);
+    string g = "!code. !k. !s. !st. !nv. !d. ";
+    for (int i = 0; i < h.len(); i += 1) { g = g + h[i] + " ==> "; }
+    return g + "?m. " + sc_body(t, "(EXEC (SUC n) " + t + " st)", "m");
+}
+
+// goal(t) when OKS t 0 nv d rewrites to F under the given rewrites
+Thm? sc_vacuous(CsCorrect q, string t, List<Thm> eqs) {
+    List<string> h = sc_hyps(t);
+    List<Thm> rw = xm_cat(q.x.rw, eqs);
+    HolContext bc = ctx_with_vars(q.ctx);
+    ctx_vars(bc, "p", "bool");
+    add_all(rw, thms(taut(atm(bc, "(p /\\ F) = F")), taut(atm(bc, "(F /\\ p) = F")), none, none));
+    Thm? f = rewrite_rule(rw, hol_assume(sct(q, h[0])));
+    Thm? ex = contr(sct(q, "?m. " + sc_body(t, "(EXEC (SUC n) " + t + " st)", "m")), f);
+    return sc_wrap(q, t, ex);
+}
+
+void sc_assemble(CsCorrect q) {
+    CompileS x = q.x;
+    string nd = sc_node();
+    // NODE c t1 t2, by its label
+    List<Thm> negs = new List<Thm>();
+    for (int i = 1; i <= 5; i += 1) { add_all(negs, thms(eqf_intro(hol_assume(sct(q, "~(FST c = " + ce_su(i) + ")"))), none, none, none)); }
+    Thm? acc = sc_vacuous(q, nd, negs);
+    for (int i = 5; i >= 1; i -= 1) {
+        HolTerm hl = sct(q, "FST c = " + ce_su(i));
+        Thm? th = none;
+        if (i == 1) { th = spec(sct(q, "t2"), spec(sct(q, "t1"), spec(sct(q, "c"), q.case_assign))); }
+        if (i == 2) { th = spec(sct(q, "t2"), spec(sct(q, "t1"), spec(sct(q, "c"), q.case_seq))); }
+        if (i == 4) { th = spec(sct(q, "t2"), spec(sct(q, "t1"), spec(sct(q, "c"), q.case_while))); }
+        if (i == 5) { th = spec(sct(q, "t2"), spec(sct(q, "t1"), spec(sct(q, "c"), q.case_return))); }
+        Thm? g = none;
+        if (i == 3) {
+            // the branch pair: a leaf there makes OKS false; a node is the if case
+            HolTerm el = sct(q, "?c2. t2 = LEAF c2");
+            HolTerm eqlf = sct(q, "t2 = LEAF c2");
+            HolTerm eqnd = sct(q, "t2 = NODE c2 u1 u2");
+            Thm? vl = sc_vacuous(q, "(NODE c t1 (LEAF c2))", thms(hol_assume(hl), none, none, none));
+            Thm? gl = choose(sct(q, "c2"), hol_assume(el), sc_rw_fixed(hol_assume(eqlf), true, vl));
+            Thm? ci = mp(spec(sct(q, "u2"), spec(sct(q, "u1"), spec(sct(q, "c2"), spec(sct(q, "t1"), spec(sct(q, "c"), q.case_if))))), hol_assume(hl));
+            Thm? gn = choose_chain(q.ctx, "?c2. ?u1. ?u2. t2 = NODE c2 u1 u2", xm_tms3(q, "c2", "u1", "u2"), sc_rw_fixed(hol_assume(eqnd), true, ci));
+            g = disj_cases(spec(sct(q, "t2"), x.tree_cases), gl, gn);
+        } else {
+            g = mp(th, hol_assume(hl));
+        }
+        acc = disj_cases(spec(hl, excluded_middle()), g, acc);
+    }
+    Thm? node = acc;
+    // any tree
+    HolTerm el = sct(q, "?c1. tq = LEAF c1");
+    Thm? lfc = spec(sct(q, "c"), q.leaf);
+    Thm? gl = choose(sct(q, "c"), hol_assume(el), sc_rw_fixed(hol_assume(sct(q, "tq = LEAF c")), true, lfc));
+    Thm? gn = choose_chain(q.ctx, "?c1. ?u1. ?u2. tq = NODE c1 u1 u2", xm_tms3(q, "c", "t1", "t2"), sc_rw_fixed(hol_assume(sct(q, "tq = NODE c t1 t2")), true, node));
+    Thm? any = disj_cases(spec(sct(q, "tq"), x.tree_cases), gl, gn);
+    Thm? us = unfold_norm(q.sc_def, sct(q, "SC (SUC n)"));
+    q.step = disch(sct(q, "SC n"), eq_mp(sym(us), gen(sct(q, "tq"), any)));
+    // by induction on n
+    ArithTheory at = x.c.cs.sv.it.lt.nm.et.dt.ot.at;
+    Thm? ind = none;
+    if (let scc = const_named(q.ctx, "SC")) { ind = rewrite_rule(new List<Thm>(), spec(scc, at.nt.induction)); }
+    q.correct = mp(ind, conj(q.base, gen(sct(q, "n"), q.step)));
+}
+
+List<HolTerm> xm_tms3(CsCorrect q, string a, string b, string c) {
+    List<HolTerm> l = new List<HolTerm>();
+    l.push(sct(q, a));
+    l.push(sct(q, b));
+    l.push(sct(q, c));
+    return l;
+}
+
+string sc_cut(string a, int n) {
+    if (a.len() <= n) { return a; }
+    return a.slice(0, n);
+}
+
