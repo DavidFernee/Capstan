@@ -1,15 +1,30 @@
 import "sval.cap";
 
-test "signed values and checked addition" {
+test "signed values and checked arithmetic" {
     SvalTheory sv = sval_theory();
-    // 2^64 = 2^63 + 2^63, and the range computed on representatives
+    // the definitions
+    assert(hol_thm_string_opt(sv.range_def) == " |- (in_range64 = (\\i. ((/\\ ((int_le (int_neg (int_of_num ((EXP (BIT0 (BIT1 0))) (BIT1 (BIT1 (BIT1 (BIT1 (BIT1 (BIT1 0)))))))))) i)) ((int_lt i) (int_of_num ((EXP (BIT0 (BIT1 0))) (BIT1 (BIT1 (BIT1 (BIT1 (BIT1 (BIT1 0))))))))))))");
+    assert(hol_thm_string_opt(sv.sval_def) == " |- (sval = (\\w. (((COND (word_msb w)) ((INT (REP_word64 w)) ((EXP (BIT0 (BIT1 0))) (BIT0 (BIT0 (BIT0 (BIT0 (BIT0 (BIT0 (BIT1 0)))))))))) ((INT (REP_word64 w)) 0))))");
+    assert(hol_thm_string_opt(sv.mul_ovf_def) == " |- (mul_ovf = (\\a. (\\b. (~ (in_range64 ((int_mul (sval a)) (sval b)))))))");
+    // 2^64 = 2^63 + 2^63, and the range on representatives
     assert(hol_thm_string_opt(sv.two64) == " |- (((EXP (BIT0 (BIT1 0))) (BIT0 (BIT0 (BIT0 (BIT0 (BIT0 (BIT0 (BIT1 0)))))))) = ((+ ((EXP (BIT0 (BIT1 0))) (BIT1 (BIT1 (BIT1 (BIT1 (BIT1 (BIT1 0)))))))) ((EXP (BIT0 (BIT1 0))) (BIT1 (BIT1 (BIT1 (BIT1 (BIT1 (BIT1 0)))))))))");
     assert(hol_thm_string_opt(sv.range_int) == " |- (! (\\x. (! (\\y. ((in_range64 ((INT x) y)) = ((/\\ ((<= y) ((+ x) ((EXP (BIT0 (BIT1 0))) (BIT1 (BIT1 (BIT1 (BIT1 (BIT1 (BIT1 0)))))))))) (~ ((<= ((+ ((EXP (BIT0 (BIT1 0))) (BIT1 (BIT1 (BIT1 (BIT1 (BIT1 (BIT1 0)))))))) y)) x))))))))");
-    // the signed value of a word, and its range
+    // the signed value of a word: its two cases, its range, its form, injectivity
     assert(hol_thm_string_opt(sv.sval_pos) == " |- (! (\\w. ((==> (~ (word_msb w))) ((sval w) = ((INT (REP_word64 w)) 0)))))");
     assert(hol_thm_string_opt(sv.sval_neg) == " |- (! (\\w. ((==> (word_msb w)) ((sval w) = ((INT (REP_word64 w)) ((EXP (BIT0 (BIT1 0))) (BIT0 (BIT0 (BIT0 (BIT0 (BIT0 (BIT0 (BIT1 0)))))))))))))");
     assert(hol_thm_string_opt(sv.sval_range) == " |- (! (\\w. (in_range64 (sval w))))");
-    // checked addition: the sign-bit rule is exactly overflow of the true sum, and otherwise the result is exact
+    assert(hol_thm_string_opt(sv.sval_form) == " |- (! (\\w. (? (\\c. ((sval w) = ((INT (REP_word64 w)) ((* c) ((EXP (BIT0 (BIT1 0))) (BIT0 (BIT0 (BIT0 (BIT0 (BIT0 (BIT0 (BIT1 0)))))))))))))))");
+    assert(hol_thm_string_opt(sv.sval_inj) == " |- (! (\\a. (! (\\b. ((==> ((sval a) = (sval b))) (a = b))))))");
+    // in-range integers that differ by a multiple of 2^64 are equal
+    assert(hol_thm_string_opt(sv.uniq) == " |- (! (\\p. (! (\\q. (! (\\r. (! (\\s. (! (\\k. ((==> (in_range64 ((INT p) q))) ((==> (in_range64 ((INT r) s))) ((==> (((+ ((+ p) s)) ((* k) ((EXP (BIT0 (BIT1 0))) (BIT0 (BIT0 (BIT0 (BIT0 (BIT0 (BIT0 (BIT1 0)))))))))) = ((+ r) q))) (k = 0))))))))))))))");
+    // checked addition: the sign-bit rule is exactly overflow of the true sum; otherwise the result is exact
     assert(hol_thm_string_opt(sv.add_trap) == " |- (! (\\a. (! (\\b. (((add_ovf a) b) = (~ (in_range64 ((int_add (sval a)) (sval b)))))))))");
     assert(hol_thm_string_opt(sv.add_value) == " |- (! (\\a. (! (\\b. ((==> (~ ((add_ovf a) b))) ((sval ((word_add a) b)) = ((int_add (sval a)) (sval b))))))))");
+    // checked subtraction: the same, through (a - b) + b = a
+    assert(hol_thm_string_opt(sv.sub_inv) == " |- (! (\\a. (! (\\b. (((word_add ((word_sub a) b)) b) = a)))))");
+    assert(hol_thm_string_opt(sv.sub_ovf_add) == " |- (! (\\a. (! (\\b. (((sub_ovf a) b) = ((add_ovf ((word_sub a) b)) b))))))");
+    assert(hol_thm_string_opt(sv.sub_trap) == " |- (! (\\a. (! (\\b. (((sub_ovf a) b) = (~ (in_range64 ((int_sub (sval a)) (sval b)))))))))");
+    assert(hol_thm_string_opt(sv.sub_value) == " |- (! (\\a. (! (\\b. ((==> (~ ((sub_ovf a) b))) ((sval ((word_sub a) b)) = ((int_sub (sval a)) (sval b))))))))");
+    // checked multiplication: without overflow the result is the true product
+    assert(hol_thm_string_opt(sv.mul_value) == " |- (! (\\a. (! (\\b. ((==> (~ ((mul_ovf a) b))) ((sval ((word_mul a) b)) = ((int_mul (sval a)) (sval b))))))))");
 }
