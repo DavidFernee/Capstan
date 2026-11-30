@@ -1,0 +1,63 @@
+import "arith_dp.cap";
+
+// |- goal exactly, with no assumptions.
+bool proves(ArithDP dp, HolContext ctx, string goal) {
+    HolTerm g = atm(ctx, goal);
+    if (let th = arith_prove(dp, g)) { return hol_tm_eq(hol_concl(th), g) && hol_thm_string(th).slice(0, 3) == " |-"; }
+    return false;
+}
+
+bool refuses(ArithDP dp, HolContext ctx, string goal) {
+    if (let _th = arith_prove(dp, atm(ctx, goal))) { return false; }
+    return true;
+}
+
+test "linear arithmetic: proves true goals exactly" {
+    ArithDP dp = arith_dp();
+    HolContext ctx = ctx_with_vars(dp.ctx);
+    ctx_vars(ctx, "x y z m n k", "num");
+    assert(proves(dp, ctx, "x <= x + y"));
+    assert(proves(dp, ctx, "x < SUC x"));
+    assert(proves(dp, ctx, "n <= SUC n"));
+    assert(proves(dp, ctx, "x <= y ==> y <= z ==> x <= z"));
+    assert(proves(dp, ctx, "x <= y ==> y <= x ==> x = y"));
+    assert(proves(dp, ctx, "x + 3 <= y + 1 ==> x + 2 <= y"));
+    assert(proves(dp, ctx, "x = y + 2 ==> y < x"));
+    assert(proves(dp, ctx, "x + y = 10 /\\ x = 4 ==> y = 6"));
+    assert(proves(dp, ctx, "2 * x <= y ==> x <= y"));
+    assert(proves(dp, ctx, "3 * x + 2 * y <= 12 ==> x + y <= 6"));
+}
+
+test "linear arithmetic: negations, and nonlinear terms as atoms" {
+    ArithDP dp = arith_dp();
+    HolContext ctx = ctx_with_vars(dp.ctx);
+    ctx_vars(ctx, "x y z m n k", "num");
+    assert(proves(dp, ctx, "~(n <= m) ==> SUC m <= n"));
+    assert(proves(dp, ctx, "SUC m <= n ==> ~(n <= m)"));
+    assert(proves(dp, ctx, "~(x < y) ==> y <= x"));
+    assert(proves(dp, ctx, "x <= y ==> ~(SUC y <= x)"));
+    assert(proves(dp, ctx, "x * y <= z ==> x * y < SUC z"));
+    assert(proves(dp, ctx, "MOD x y + DIV x y <= z ==> MOD x y <= z"));
+}
+
+test "linear arithmetic: the facts the overflow proofs needed by hand" {
+    ArithDP dp = arith_dp();
+    HolContext ctx = ctx_with_vars(dp.ctx);
+    ctx_vars(ctx, "x y z m n k", "num");
+    assert(proves(dp, ctx, "SUC x <= m ==> SUC y <= n ==> SUC (x + y) <= m + n"));
+    assert(proves(dp, ctx, "x < EXP 2 63 ==> y < EXP 2 63 ==> x + y < EXP 2 63 + EXP 2 63"));
+    assert(proves(dp, ctx, "EXP 2 63 <= x ==> EXP 2 63 <= y ==> EXP 2 63 + EXP 2 63 <= x + y"));
+    assert(proves(dp, ctx, "x < EXP 2 64 ==> y < EXP 2 63 ==> ~(EXP 2 63 + EXP 2 64 <= x + y)"));
+    assert(proves(dp, ctx, "m + k <= n + k ==> m <= n"));
+}
+
+test "linear arithmetic: refuses false goals" {
+    ArithDP dp = arith_dp();
+    HolContext ctx = ctx_with_vars(dp.ctx);
+    ctx_vars(ctx, "x y z m n k", "num");
+    assert(refuses(dp, ctx, "x <= y"));
+    assert(refuses(dp, ctx, "x < x"));
+    assert(refuses(dp, ctx, "x + 1 <= y ==> y <= x"));
+    assert(refuses(dp, ctx, "x <= y + 1 ==> x <= y"));
+    assert(refuses(dp, ctx, "x * y <= z ==> x <= z"));
+}

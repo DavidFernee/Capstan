@@ -5,6 +5,7 @@ import "arith.cap";
 import "stack.cap";
 import "regs.cap";
 import "int.cap";
+import "arith_dp.cap";
 import "serialise.cap";
 import "replay.cap";
 
@@ -68,4 +69,11 @@ test "replay: integer theorems, through the integer type definition" {
     IntTheory it = int_theory();
     if (let th = it.left_distrib) { assert(replay_check(serialise(th, 50000000)) == "ok"); } else { assert(false); }
     if (let th = it.le_trans) { assert(replay_check(serialise(th, 60000000)) == "ok"); } else { assert(false); }
+}
+
+test "replay: a theorem proved by the linear arithmetic procedure" {
+    ArithDP dp = arith_dp();
+    HolContext ctx = ctx_with_vars(dp.ctx);
+    ctx_vars(ctx, "x y", "num");
+    if (let th = arith_prove(dp, atm(ctx, "x < EXP 2 63 ==> y < EXP 2 63 ==> x + y < EXP 2 63 + EXP 2 63"))) { assert(replay_check(serialise(th, 70000000)) == "ok"); } else { assert(false); }
 }
