@@ -29,8 +29,9 @@ struct CeCorrect {
 struct CcN {
     List<Thm> eqs;
     List<Thm> lens;
+    List<Thm> atr;
     Thm? at_tail;
-    Thm? ev_e;
+    Thm? dep;
     Thm? q_pc;
     Thm? q_r0;
     Thm? q_r1;
@@ -43,6 +44,7 @@ struct CcN {
     Thm? fst2;
     string s5;
     string os;
+    string w;
 }
 
 string cc_r4() { return "(SUC (SUC (SUC (SUC 0))))"; }
@@ -78,6 +80,15 @@ CeCorrect ce_correct() {
     cc_corr_def(k);
     cc_leaf(k);
     cc_node(k);
+    // tree induction
+    HolType lab = hol_type_of(cct(k, "c"));
+    Thm? ind = hol_inst_type_opt(ce_nm("L", ""), ce_ty1(lab), c.cs.tr.tt.induction);
+    Thm? ind_c = none;
+    if (let corr = const_named(k.ctx, "CORR")) { ind_c = rewrite_rule(new List<Thm>(), spec(corr, ind)); }
+    HolTerm both = cct(k, "CORR e1 /\\ CORR e2");
+    Thm? nd = spec(cct(k, "e2"), spec(cct(k, "e1"), spec(cct(k, "c"), k.node_ok)));
+    Thm? node2 = gen(cct(k, "c"), gen(cct(k, "e1"), gen(cct(k, "e2"), disch(both, mp(mp(nd, conjunct1(hol_assume(both))), conjunct2(hol_assume(both)))))));
+    k.correct = mp(ind_c, conj(k.leaf_ok, node2));
     return k;
 }
 
@@ -404,7 +415,6 @@ void cc_node(CeCorrect k) {
     Thm? at_mov = conjunct1(conjunct2(conjunct2(conjunct2(atd))));
     Thm? at_pop = conjunct1(conjunct2(conjunct2(conjunct2(conjunct2(atd)))));
     Thm? at_tail = conjunct2(conjunct2(conjunct2(conjunct2(conjunct2(atd)))));
-    println("N atd " + cc_c(atd));
     // VARS_LT, DEPTH and the bounds
     Thm? vars = rewrite_rule(eqs, hol_assume(hv));
     Thm? dep = rewrite_with(eqs, cct(k, "DEPTH " + e));
@@ -416,7 +426,6 @@ void cc_node(CeCorrect k) {
     Thm? b2 = mp(mp(cc_ar(k, "SUC a <= dd ==> 8 * dd < y1 ==> 8 * a < y1", "a dd y1", d2 + "; " + dd + "; " + two64), le2), bnd);
     Thm? sep1 = mp(mp(int_inst("s d nv b", int_tms(k.ctx, "s; " + dd + "; nv; " + d1), c.sep_mono), sepd), le1);
     Thm? sep2s = mp(mp(int_inst("s d nv b", int_tms(k.ctx, "s; " + dd + "; nv; SUC " + d2), c.sep_mono), sepd), le2);
-    println("N vars " + cc_c(vars)); println("N b1 " + cc_c(b1)); println("N b2 " + cc_c(b2)); println("N sep1 " + cc_c(sep1)); println("N sep2s " + cc_c(sep2s));
     // e1
     Thm? c1 = eq_mp(unfold_norm(k.corr_def, hc1), hol_assume(hc1));
     Thm? i1 = spec(cct(k, "nv"), spec(cct(k, "st"), spec(cct(k, "s"), spec(cct(k, "k"), spec(cct(k, "code"), c1)))));
@@ -515,10 +524,168 @@ void cc_node(CeCorrect k) {
     Thm? r_a = trans(cc_split(k, "n1", "(SUC 0 + (n2 + (SUC (SUC 0) + SUC (SUC 0))))", "s"), cc_split(k, "SUC 0", "(n2 + (SUC (SUC 0) + SUC (SUC 0)))", s1));
     Thm? r_b = trans(r_a, cc_split(k, "n2", "(SUC (SUC 0) + SUC (SUC 0))", s2));
     Thm? run5 = trans(r_b, cc_split(k, "SUC (SUC 0)", "SUC (SUC 0)", s3));
-    println("N q_r0 " + cc_c(q_r0)); println("N q_r4 " + cc_c(q_r4)); println("N q_r5 " + cc_c(q_r5)); println("N q_pc " + cc_c(q_pc)); println("N frame3 " + cc_c(frame3)); println("N run5 " + cc_c(run5)); println("N run_e2 " + cc_c(run_e2)); println("N ex2 " + cc_c(ex2));
-    k.node_ok = none;
-    println("N at_tail " + cc_c(at_tail));
-    println("N strs " + w2 + w + s5 + os);
+    CcN nn = new CcN{eqs: eqs, lens: lens, atr: atr, at_tail: at_tail, dep: dep, q_pc: q_pc, q_r0: q_r0, q_r1: q_r1, q_r4: q_r4, q_r5: q_r5, q_mem: q_mem, run5: run5, frame3: frame3, fst1: fst1h, fst2: fst2h, s5: s5, os: os, w: w};
+    // the six operators: FST c = 2 .. 6, and any other label behaves as ==
+    List<Thm> negs = new List<Thm>();
+    for (int i = 0; i < 5; i += 1) {
+        add_all(negs, thms(eqf_intro(hol_assume(cct(k, "~(FST c = " + ce_su(i + 2) + ")"))), none, none, none));
+    }
+    Thm? okall = cc_op(k, nn, 5, negs);
+    for (int i = 4; i >= 0; i -= 1) {
+        HolTerm hop = cct(k, "FST c = " + ce_su(i + 2));
+        okall = disj_cases(spec(hop, excluded_middle()), cc_op(k, nn, i, thms(hol_assume(hop), none, none, none)), okall);
+    }
+    // e2 stops
+    HolTerm nf2 = cct(k, "~FST (EVAL e2 st)");
+    Thm? pan2 = mp(conjunct2(hol_assume(body2)), hol_assume(nf2));
+    Thm? pan_e2 = trans(ap_term(codet, ap_term_opt(const_named(k.ctx, "PC"), run_e2)), pan2);
+    Thm? fe2 = rewrite_with(xm_join(eqs, thms(eqt_intro(fst1h), eqf_intro(hol_assume(nf2)), none, none)), cct(k, "FST (EVAL " + e + " st)"));
+    HolTerm fE = cct(k, "FST (EVAL " + e + " st)");
+    Thm? nev2 = not_intro(disch(fE, eq_mp(fe2, hol_assume(fE))));
+    Thm? trap2 = cc_ex(k, e, w2, cc_when_bad(k, e, w2, nev2, pan_e2));
+    Thm? after1 = choose(cct(k, "n2"), ex2, disj_cases(spec(cct(k, "FST (EVAL e2 st)"), excluded_middle()), okall, trap2));
+    // e1 stops
+    HolTerm nf1 = cct(k, "~FST (EVAL e1 st)");
+    Thm? pan1 = mp(conjunct2(hol_assume(body1)), hol_assume(nf1));
+    Thm? fe1 = rewrite_with(xm_join(eqs, thms(eqf_intro(hol_assume(nf1)), none, none, none)), fE);
+    Thm? nev1 = not_intro(disch(fE, eq_mp(fe1, hol_assume(fE))));
+    Thm? trap1 = cc_ex(k, e, "n1", cc_when_bad(k, e, "n1", nev1, pan1));
+    Thm? all = choose(cct(k, "n1"), ex1, disj_cases(spec(cct(k, "FST (EVAL e1 st)"), excluded_middle()), after1, trap1));
+    Thm? corr = cc_wrap(k, e, all);
+    k.node_ok = gen(cct(k, "c"), gen(cct(k, "e1"), gen(cct(k, "e2"), disch(hc1, disch(hc2, corr)))));
+}
+
+// The binary case for operator i (add sub mul lt le, then == for any other label), given the
+// operator's hypotheses as rewrites: |- ?n. body for e.
+Thm? cc_op(CeCorrect k, CcN n, int i, List<Thm> hop) {
+    CompileE c = k.c;
+    CapSem cs = c.cs;
+    X64M m = c.m;
+    SvalTheory sv = cs.sv;
+    string e = "(NODE c e1 e2)";
+    string r4 = cc_r4();
+    string r5 = cc_r5();
+    string v1 = "(SND (EVAL e1 st))";
+    string v2 = "(SND (EVAL e2 st))";
+    HolTerm codet = cct(k, "code");
+    HolTerm? suct = const_named(k.ctx, "SUC");
+    HolTerm? pct = const_named(k.ctx, "PC");
+    List<Thm> oe = new List<Thm>();
+    add_all(oe, n.eqs);
+    add_all(oe, hop);
+    add_all(oe, thms(c.optail_def, cs.binop_def, cs.chk_def, cs.b2w_def));
+    add_all(oe, thms(eqt_intro(n.fst1), eqt_intro(n.fst2), none, none));
+    CondTheory cond = sv.cond;
+    add_all(oe, thms(hol_inst_type_opt(ce_nm("A", ""), ce_ty1(hol_ty_bool()), cond.cond_t), hol_inst_type_opt(ce_nm("A", ""), ce_ty1(hol_ty_bool()), cond.cond_f), none, none));
+    Thm? tail = rewrite_rule(xm_join(oe, n.atr), n.at_tail);
+    List<Thm> le = xm_join(oe, n.lens);
+    Thm? len_e = rewrite_with(le, cct(k, "LENGTH (CE " + e + " k)"));
+    string s7 = "(RUNM (SUC (SUC 0)) code " + n.s5 + ")";
+    HolTerm fE = cct(k, "FST (EVAL " + e + " st)");
+    Thm? f1 = trans(ap_term(codet, n.q_pc), conjunct1(tail));
+    Thm? f2 = trans(ap_term(codet, ap_term_opt(suct, n.q_pc)), conjunct1(conjunct2(tail)));
+    if (i < 3) {
+        Thm? okb = cc_pick(i, m.add_block_ok, m.sub_block_ok, m.imul_block_ok);
+        Thm? badb = cc_pick(i, m.add_block_trap, m.sub_block_trap, m.imul_block_trap);
+        Thm? valb = cc_pick(i, sv.add_value, sv.sub_value, sv.mul_value);
+        List<string> iops = new List<string>();
+        iops.push("int_add");
+        iops.push("int_sub");
+        iops.push("int_mul");
+        List<string> wops = new List<string>();
+        wops.push("word_add");
+        wops.push("word_sub");
+        wops.push("word_mul");
+        Thm? trq = none;
+        if (i == 0) { trq = spec(cct(k, v2), spec(cct(k, v1), sv.add_trap)); }
+        if (i == 1) { trq = spec(cct(k, v2), spec(cct(k, v1), sv.sub_trap)); }
+        if (i == 2) { trq = unfold_norm(sv.mul_ovf_def, cct(k, "mul_ovf " + v1 + " " + v2)); }
+        string truth = iops[i] + " (sval " + v1 + ") (sval " + v2 + ")";
+        HolTerm tr = cct(k, "in_range64 (" + truth + ")");
+        HolTerm ntr = cct(k, "~in_range64 (" + truth + ")");
+        string lab = "(SUC (SUC (SUC " + n.os + ")))";
+        List<HolTerm> bv = int_tms(k.ctx, n.s5 + "; " + n.os + "; " + lab);
+        Thm? c3 = conjunct1(conjunct2(conjunct2(tail)));
+        Thm? hyp3 = trans(ap_term(codet, ap_term_opt(suct, ap_term_opt(suct, n.q_pc))), c3);
+        // in range: the value
+        Thm? in5 = rewrite_rule(thms(sym(n.q_r0), sym(n.q_r1), none, none), hol_assume(tr));
+        Thm? blk = mp(mp(mp(mp(mp(int_inst("s k L", bv, okb), n.q_pc), conjunct1(tail)), conjunct1(conjunct2(tail))), c3), in5);
+        Thm? sv7 = rewrite_rule(thms(n.q_r0, n.q_r1, none, none), conjunct1(conjunct2(blk)));
+        Thm? nov = eq_mp(ap_term_opt(const_named(k.ctx, "~"), sym(trq)), mp(taut_at(k.ctx, "p ==> ~~p", tr, tr, tr), hol_assume(tr)));
+        Thm? svw = mp(spec(cct(k, v2), spec(cct(k, v1), valb)), nov);
+        Thm? w7 = mp(spec(cct(k, wops[i] + " " + v1 + " " + v2), spec(cct(k, "REGS " + s7 + " 0"), sv.sval_inj)), trans(sv7, sym(svw)));
+        Thm? sndE = rewrite_with(xm_join(oe, thms(eqt_intro(hol_assume(tr)), none, none, none)), cct(k, "SND (EVAL " + e + " st)"));
+        Thm? r0 = trans(ap_thm(ap_term_opt(const_named(k.ctx, "REGS"), n.run5), cct(k, "0")), trans(w7, sym(sndE)));
+        Thm? fr7 = conjunct1(conjunct2(conjunct2(blk)));
+        Thm? r4_7 = mp(spec(cct(k, r4), fr7), cc_neq(k, r4, "0"));
+        Thm? r5_7 = mp(spec(cct(k, r5), fr7), cc_neq(k, r5, "0"));
+        Thm? fstE = rewrite_with(xm_join(oe, thms(eqt_intro(hol_assume(tr)), none, none, none)), fE);
+        Thm? okx = cc_finish_ok(k, n, conjunct1(blk), r0, r4_7, r5_7, conjunct2(conjunct2(conjunct2(blk))), eq_mp(sym(fstE), truth()), len_e);
+        // out of range: the panic
+        Thm? out5 = rewrite_rule(thms(sym(n.q_r0), sym(n.q_r1), none, none), hol_assume(ntr));
+        Thm? bad = mp(mp(mp(mp(mp(int_inst("s k L", bv, badb), n.q_pc), conjunct1(tail)), conjunct1(conjunct2(tail))), c3), out5);
+        Thm? pan = trans(ap_term(codet, trans(ap_term_opt(pct, n.run5), bad)), c3);
+        Thm? fstF = rewrite_with(xm_join(oe, thms(eqf_intro(hol_assume(ntr)), none, none, none)), fE);
+        Thm? nev = not_intro(disch(fE, eq_mp(fstF, hol_assume(fE))));
+        Thm? badx = cc_ex(k, e, n.w, cc_when_bad(k, e, n.w, nev, pan));
+        if (let _h = hyp3) {}
+        return disj_cases(spec(tr, excluded_middle()), okx, badx);
+    }
+    // comparisons
+    List<string> ccs = new List<string>();
+    ccs.push(ce_su(12));
+    ccs.push(ce_su(14));
+    ccs.push(ce_su(4));
+    string ccn = ccs[i - 3];
+    X64Cmp xc = m.xc;
+    Thm? fe = none;
+    if (i == 3) { fe = trans(sym(spec(cct(k, v2), spec(cct(k, v1), xc.cmp_lt))), unfold_norm(xc.setl_def, cct(k, "SETL_C " + v1 + " " + v2))); }
+    if (i == 4) { fe = trans(sym(spec(cct(k, v2), spec(cct(k, v1), xc.cmp_le))), ce_rhs(thms(unfold_norm(xc.setl_def, cct(k, "SETL_C " + v1 + " " + v2)), none, none, none), unfold_norm(xc.setle_def, cct(k, "SETLE_C " + v1 + " " + v2)))); }
+    if (i == 5) { fe = trans(sym(spec(cct(k, v2), spec(cct(k, v1), xc.cmp_eq))), unfold_norm(xc.sete_def, cct(k, "SETE_C " + v1 + " " + v2))); }
+    Thm? cm = mp(mp(int_inst("s cc", int_tms(k.ctx, n.s5 + "; " + ccn), k.cmp_ok), f1), f2);
+    List<Thm> be = xm_join(oe, thms(n.q_r0, n.q_r1, none, none));
+    Thm? rr0 = ce_rhs(be, conjunct1(conjunct2(cm)));
+    Thm? sndE = ce_rhs(thms(fe, none, none, none), rewrite_with(oe, cct(k, "SND (EVAL " + e + " st)")));
+    Thm? r0 = trans(ap_thm(ap_term_opt(const_named(k.ctx, "REGS"), n.run5), cct(k, "0")), trans(rr0, sym(sndE)));
+    Thm? pc7 = trans(conjunct1(cm), ap_term_opt(suct, ap_term_opt(suct, n.q_pc)));
+    Thm? r4_7 = conjunct1(conjunct2(conjunct2(cm)));
+    Thm? r5_7 = conjunct1(conjunct2(conjunct2(conjunct2(cm))));
+    Thm? mem7 = conjunct2(conjunct2(conjunct2(conjunct2(cm))));
+    Thm? fstE = rewrite_with(oe, fE);
+    Thm? okc = cc_finish_ok(k, n, pc7, r0, r4_7, r5_7, mem7, eq_mp(sym(fstE), truth()), len_e);
+    return okc;
+}
+
+// The evaluating side for e after the full run: from the facts about S7, |- ?n. body.
+Thm? cc_finish_ok(CeCorrect k, CcN n, Thm? pc7, Thm? r0, Thm? r4_7, Thm? r5_7, Thm? mem7, Thm? fst, Thm? len_e) {
+    string e = "(NODE c e1 e2)";
+    string r4 = cc_r4();
+    string r5 = cc_r5();
+    HolTerm? regs = const_named(k.ctx, "REGS");
+    Thm? pc = none;
+    if (let pcc = concl_of(pc7)) {
+        if (let x = rhs_of(pcc)) {
+            if (let lc = concl_of(len_e)) {
+                if (let r = rhs_of(lc)) {
+                    HolType num = hol_type_of(x);
+                    HolTerm? plus = mk_comb(const_named(k.ctx, "+"), cct(k, "k"));
+                    if (let g = mk_comb(mk_comb(hol_mk_eq_const_opt(num), x), mk_comb(plus, r))) {
+                        Thm? ar = arith_prove(k.dp, g);
+                        pc = trans(trans(ap_term_opt(const_named(k.ctx, "PC"), n.run5), pc7), trans(ar, sym(ap_term_opt(plus, len_e))));
+                    }
+                }
+            }
+        }
+    }
+    Thm? r4f = trans(ap_thm(ap_term_opt(regs, n.run5), cct(k, r4)), trans(r4_7, n.q_r4));
+    Thm? r5f = trans(ap_thm(ap_term_opt(regs, n.run5), cct(k, r5)), trans(r5_7, n.q_r5));
+    HolTerm hae = cct(k, "!j. j < DEPTH " + e + " ==> ~(a1 = PA j (REGS s " + r4 + "))");
+    Thm? ha2 = rewrite_rule(thms(n.dep, none, none, none), hol_assume(hae));
+    Thm? mm = trans(ap_thm(trans(ap_term_opt(const_named(k.ctx, "MEM"), n.run5), trans(mem7, n.q_mem)), cct(k, "a1")), mp(spec(cct(k, "a1"), n.frame3), ha2));
+    Thm? memf = gen(cct(k, "a1"), disch(hae, mm));
+    HolTerm fE = cct(k, "FST (EVAL " + e + " st)");
+    Thm? ok = disch(fE, conj(pc, conj(r0, conj(r4f, conj(r5f, memf)))));
+    return cc_ex(k, e, n.w, cc_when_ok(k, e, n.w, ok, fst));
 }
 
 // |- RUNM (a + b) code s = RUNM b code (RUNM a code s)
@@ -529,4 +696,10 @@ Thm? cc_split(CeCorrect k, string a, string b, string st) {
 string cc_c(Thm? t) {
     if (let x = t) { return hol_tm_string(hol_concl(x)); }
     return "none";
+}
+
+Thm? cc_pick(int i, Thm? a, Thm? b, Thm? c) {
+    if (i == 0) { return a; }
+    if (i == 1) { return b; }
+    return c;
 }
