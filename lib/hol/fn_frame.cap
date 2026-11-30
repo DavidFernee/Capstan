@@ -1,0 +1,168 @@
+// The function frame for the end-to-end slice (docs/architecture/E2E-SLICE.md, theorem 6): the
+// prologue and epilogue compiler/native.cap emits for an int-only function (frame_enter,
+// nx_function, epilogue), run on the machine model.
+//
+//     push rbp; mov rbp, rsp; push desc            frame descriptor at [rbp - 8]
+//     mov r11, data; cmp rsp, [r11 + lim]; jb t    the stack limit; t is the stack-overflow stop
+//     sub rsp, 8 * nv; nop                         the slots; no reference slot to zero
+//     ... the body ...
+//     mov rax, 0; mov rsp, rbp; pop rbp; ret       the end of the body returns 0
+//
+// With R the entry rsp, every address the frame uses is a push address below R: the saved rbp
+// is PA 0 R, the descriptor PA 1 R, slot x is PA (x + 2) R, and the body's pushes follow.
+// Untrusted, like the other libraries.
+
+import "compile_e.cap";
+
+struct FnFrame {
+    CompileE c;
+    HolContext ctx;
+    ArithDP dp;
+    List<Thm> base;
+    Thm? pro5;
+}
+
+HolTerm fft(FnFrame f, string s) { return atm(f.ctx, s); }
+
+string ff_r(int n) { return "(" + ce_su(n) + ")"; }
+
+// SUC^i k
+string ff_k(int i) {
+    string s = "k";
+    for (int j = 0; j < i; j += 1) { s = "SUC (" + s + ")"; }
+    return "(" + s + ")";
+}
+
+FnFrame fn_frame_from(CompileE c) {
+    FnFrame f = new FnFrame{c: c, ctx: c.ctx, dp: arith_dp_from(c.cs.sv.it.lt), base: new List<Thm>(), pro5: none};
+    X64M m = c.m;
+    List<Thm> base = xm_join(m.rw, thms(m.xc.x.upd_same, none, none, none));
+    // UPD r v rf a = rf a for the registers the frame uses: rax, rcx, rsp, rbp, r11
+    List<int> regs = new List<int>();
+    regs.push(0);
+    regs.push(1);
+    regs.push(4);
+    regs.push(5);
+    regs.push(11);
+    for (int i = 0; i < regs.len(); i += 1) {
+        for (int j = 0; j < regs.len(); j += 1) {
+            if (i != j) { add_all(base, thms(ff_upd_other(f, ff_r(regs[i]), ff_r(regs[j])), none, none, none)); }
+        }
+    }
+    f.base = base;
+    tdeclare(f.ctx, "desc data lim", hol_type_of(fft(f, "n2w 0")));
+    ff_prologue(f);
+    return f;
+}
+
+FnFrame fn_frame() { return fn_frame_from(compile_e()); }
+
+Thm? ff_upd_other(FnFrame f, string a, string r) {
+    HolTerm e = fft(f, a + " = " + r);
+    Thm? ne = not_intro(disch(e, eq_mp(rewrite_with(f.c.cs.rw, e), hol_assume(e))));
+    Thm? u = spec_all(f.c.m.xc.x.upd_other);
+    return gen(fft(f, "v"), gen(fft(f, "rf"), mp(int_inst("r k", int_tms(f.ctx, r + "; " + a), u), ne)));
+}
+
+// Run the instructions named, one per step, from s with |- PC s = k and |- code (SUC^i k) = ins_i:
+// |- RUNM n code s = the state after them. vals[i] gives the step rule's variables (vars[i]).
+Thm? ff_run(FnFrame f, List<string> names, List<string> vars, List<string> vals, List<Thm> codes, Thm? pc0, List<Thm> extra) {
+    X64M m = f.c.m;
+    int n = names.len();
+    List<Thm> run = thms(conjunct1(m.run_spec), conjunct2(m.run_spec), none, none);
+    string sn = "0";
+    for (int i = 0; i < n; i += 1) { sn = "SUC (" + sn + ")"; }
+    Thm? out = rewrite_with(run, fft(f, "RUNM (" + sn + ") code s"));
+    HolTerm cur = fft(f, "s");
+    // the accessors on MKST only: each state is kept flat, its fields in terms of s
+    List<Thm> accs = ff_accs(f);
+    List<Thm> eqs = xm_join(accs, thms(pc0, none, none, none));
+    add_all(eqs, extra);
+    for (int i = 0; i < n; i += 1) {
+        Thm? pci = xm_rw_opt(eqs, mk_comb_opt(const_named(f.ctx, "PC"), cur));
+        Thm? fetch = trans(ap_term(fft(f, "code"), pci), codes[i]);
+        List<string> vn = new List<string>();
+        List<HolTerm> vv = new List<HolTerm>();
+        if (vars[i].len() > 0) {
+            Tokens tk = tokenize(vars[i]);
+            for (int j = 0; j < tk.toks.len(); j += 1) { vn.push(tk.toks[j]); }
+            List<HolTerm> tv = int_tms(f.ctx, vals[i]);
+            for (int j = 0; j < tv.len(); j += 1) { vv.push(tv[j]); }
+        }
+        vn.push("s");
+        vv.push(cur);
+        Thm? e = xm_rhs(xm_join(accs, extra), xm_step_at(m, names[i], vn, vv, fetch));
+        if (let ec = concl_of(e)) {
+            if (let nx = rhs_of(ec)) { cur = nx; }
+        }
+        for (int j = 0; j < n - i - 1; j += 1) { e = ap_term(fft(f, "STEPM code"), e); }
+        out = trans(out, e);
+    }
+    return out;
+}
+
+// push rbp; mov rbp, rsp; push desc; mov r11, data; cmp rsp, [r11 + lim]
+void ff_prologue(FnFrame f) {
+    List<string> names = new List<string>();
+    List<string> vars = new List<string>();
+    List<string> vals = new List<string>();
+    List<string> ins = new List<string>();
+    names.push("I_PUSH r");
+    vars.push("r");
+    vals.push(ff_r(5));
+    ins.push("I_PUSH " + ff_r(5));
+    names.push("I_MOVR r1 r2");
+    vars.push("r1 r2");
+    vals.push(ff_r(5) + "; " + ff_r(4));
+    ins.push("I_MOVR " + ff_r(5) + " " + ff_r(4));
+    names.push("I_PUSHI w");
+    vars.push("w");
+    vals.push("desc");
+    ins.push("I_PUSHI desc");
+    names.push("I_MOVI r w");
+    vars.push("r w");
+    vals.push(ff_r(11) + "; data");
+    ins.push("I_MOVI " + ff_r(11) + " data");
+    names.push("I_CMPM r r2 d");
+    vars.push("r r2 d");
+    vals.push(ff_r(4) + "; " + ff_r(11) + "; lim");
+    ins.push("I_CMPM " + ff_r(4) + " " + ff_r(11) + " lim");
+    List<Thm> codes = new List<Thm>();
+    for (int i = 0; i < ins.len(); i += 1) { add_all(codes, thms(hol_assume(fft(f, "code " + ff_k(i) + " = " + ins[i])), none, none, none)); }
+    Thm? r5 = ff_run(f, names, vars, vals, codes, hol_assume(fft(f, "PC s = k")), new List<Thm>());
+    f.pro5 = r5;
+    println("F pro5 " + cc_cut(r5));
+    X64M m = f.c.m;
+    List<string> acc = new List<string>();
+    acc.push("PC");
+    acc.push("MEM");
+    acc.push("CFL");
+    for (int i = 0; i < acc.len(); i += 1) { println("F " + acc[i] + " " + cc_cut(xm_rhs(f.base, ap_term_opt(const_named(f.ctx, acc[i]), r5)))); }
+    List<int> rg = new List<int>();
+    rg.push(0);
+    rg.push(4);
+    rg.push(5);
+    rg.push(11);
+    for (int i = 0; i < rg.len(); i += 1) { println("F R" + ce_su(rg[i]) + " " + cc_cut(xm_rhs(f.base, ap_thm(ap_term_opt(const_named(f.ctx, "REGS"), r5), fft(f, ff_r(rg[i])))))); }
+}
+
+// REGS, MEM, OFL, SFL, ZFL, CFL and PC of MKST
+List<Thm> ff_accs(FnFrame f) {
+    Thm? a = f.c.m.acc;
+    List<Thm> out = new List<Thm>();
+    for (int i = 0; i < 6; i += 1) {
+        add_all(out, thms(conjunct2(a), none, none, none));
+        a = conjunct1(a);
+    }
+    add_all(out, thms(a, none, none, none));
+    return out;
+}
+
+string cc_cut(Thm? t) {
+    if (let x = t) {
+        string s = hol_tm_string(hol_concl(x));
+        if (s.len() > 700) { return s.slice(0, 700); }
+        return s;
+    }
+    return "none";
+}
