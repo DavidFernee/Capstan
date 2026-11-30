@@ -1,0 +1,280 @@
+// Signed comparison by flags: what `cmp rax, rcx; setl/setle/sete al` computes.
+//
+// compiler/native.cap compiles a < b, a <= b and a == b (on rax and rcx) to
+//
+//     48 39 C8   cmp rax, rcx          0F 9C C0 / 0F 9E C0 / 0F 94 C0   setl / setle / sete al
+//
+// cmp sets the flags of the subtraction rax - rcx without storing it. As in the Intel manual,
+// setl is "SF <> OF", setle "ZF or SF <> OF", sete "ZF", with SF the sign bit of the difference,
+// ZF "the difference is 0" and OF the overflow flag of x64.cap:
+//
+//     SETL_C a b  = ~(word_msb (word_sub a b) = OF_SUB a b)
+//     SETLE_C a b = (word_sub a b = n2w 0) \/ SETL_C a b
+//     SETE_C a b  = (word_sub a b = n2w 0)
+//
+// Proved: SETL_C a b = sval a < sval b, SETLE_C a b = sval a <= sval b, SETE_C a b = (a = b).
+// So the flags give the true signed comparison even when the subtraction overflows. The proof
+// splits on the two sign bits: with equal signs the subtraction cannot overflow, so the sign of
+// the difference is the answer; with different signs the answer is the sign of a.
+// Untrusted, like the other libraries.
+
+import "x64.cap";
+import "arith_dp.cap";
+import "tree.cap";
+
+struct X64Cmp {
+    X64Theory x;
+    HolContext ctx;
+    Thm? msb_neg;
+    Thm? lt_sub0;
+    Thm? lt_le_trans;
+    Thm? le_lt_trans;
+    Thm? le_lt_eq;
+    Thm? not_lt;
+    Thm? sval_zero;
+    Thm? sub_zero;
+    Thm? setl_def;
+    Thm? setle_def;
+    Thm? sete_def;
+    Thm? cmp_lt;
+    Thm? cmp_le;
+    Thm? cmp_eq;
+}
+
+HolTerm xc(X64Cmp c, string s) { return atm(c.ctx, s); }
+
+Thm? xc_inst(X64Cmp c, string names, string terms, Thm? th) { return int_inst(names, int_tms(c.ctx, terms), th); }
+
+Thm? xc_taut(X64Cmp c, string schema, HolTerm p, HolTerm q, HolTerm l) { return taut_at(c.ctx, schema, p, q, l); }
+
+X64Cmp x64_cmp() {
+    X64Theory x = x64_theory();
+    HolContext ctx = ctx_with_vars(x.ctx);
+    ctx_vars(ctx, "a b w", "word64");
+    tdeclare(ctx, "i j k", hol_type_of(atm(ctx, "int_of_num 0")));
+    X64Cmp c = new X64Cmp{x: x, ctx: ctx, msb_neg: none, lt_sub0: none, lt_le_trans: none, le_lt_trans: none, le_lt_eq: none, not_lt: none, sval_zero: none, sub_zero: none, setl_def: none, setle_def: none, sete_def: none, cmp_lt: none, cmp_le: none, cmp_eq: none};
+    xc_ints(c);
+    xc_words(c);
+    xc_cmp(c);
+    return c;
+}
+
+// Facts about the integer order.
+void xc_ints(X64Cmp c) {
+    IntTheory it = c.x.sv.it;
+    HolContext ctx = c.ctx;
+    HolTerm i = xc(c, "i");
+    HolTerm j = xc(c, "j");
+    HolTerm k = xc(c, "k");
+    Thm? lu = gen(i, gen(j, unfold_norm(it.lt_def, xc(c, "int_lt i j"))));
+    // int_lt (i - j) 0 = int_lt i j: compute on representatives
+    List<Thm> eqs = thms(it.add_int, it.neg_int, it.num_int, it.sub_int);
+    add_all(eqs, thms(lu, it.le_int, none, none));
+    add_all(eqs, it.ring);
+    Thm? at_int = rw_prove_ord(eqs, it.ac, atm(it.ctx, "int_lt (int_sub (INT a b) (INT c d)) (int_of_num 0) = int_lt (INT a b) (INT c d)"));
+    c.lt_sub0 = int_lift(it, at_int);
+    // int_lt i k ==> int_le k j ==> int_lt i j
+    HolTerm h1 = xc(c, "int_lt i k");
+    HolTerm h2 = xc(c, "int_le k j");
+    HolTerm hji = xc(c, "int_le j i");
+    Thm? nki = eq_mp(spec(k, spec(i, lu)), hol_assume(h1));
+    Thm? ki = mp(mp(xc_inst(c, "i j h", "k; j; i", spec_all(it.le_trans)), hol_assume(h2)), hol_assume(hji));
+    Thm? lt_ij = eq_mp(sym(spec(j, spec(i, lu))), not_intro(disch(hji, mp(not_elim(nki), ki))));
+    c.lt_le_trans = gen(i, gen(j, gen(k, disch(h1, disch(h2, lt_ij)))));
+    // int_le i k ==> int_lt k j ==> int_lt i j
+    HolTerm g1 = xc(c, "int_le i k");
+    HolTerm g2 = xc(c, "int_lt k j");
+    Thm? njk = eq_mp(spec(j, spec(k, lu)), hol_assume(g2));
+    Thm? jk = mp(mp(xc_inst(c, "i j h", "j; i; k", spec_all(it.le_trans)), hol_assume(hji)), hol_assume(g1));
+    Thm? lt2 = eq_mp(sym(spec(j, spec(i, lu))), not_intro(disch(hji, mp(not_elim(njk), jk))));
+    c.le_lt_trans = gen(i, gen(j, gen(k, disch(g1, disch(g2, lt2)))));
+    // ~int_lt i j = int_le j i
+    Thm? nl = trans(ap_term_opt(const_named(ctx, "~"), spec(j, spec(i, lu))), xc_taut(c, "(~~p) = p", xc(c, "int_le j i"), xc(c, "int_le j i"), xc(c, "int_le j i")));
+    c.not_lt = gen(i, gen(j, nl));
+    // int_le i j = int_lt i j \/ i = j
+    HolTerm le = xc(c, "int_le i j");
+    HolTerm lt = xc(c, "int_lt i j");
+    HolTerm eq = xc(c, "i = j");
+    // =>: if also j <= i then i = j, else i < j
+    Thm? anti = mp(mp(xc_inst(c, "i j", "i; j", spec_all(it.le_antisym)), hol_assume(le)), hol_assume(hji));
+    Thm? lt_from = eq_mp(sym(spec(j, spec(i, lu))), hol_assume(xc(c, "~int_le j i")));
+    Thm? fwd = disj_cases(spec(hji, excluded_middle()), disj2(lt, anti), disj1(lt_from, eq));
+    // <=: i < j gives i <= j by totality; i = j by reflexivity
+    Thm? tot = xc_inst(c, "i j", "i; j", spec_all(it.le_total));
+    Thm? from_lt = disj_cases(tot, hol_assume(le), contr(le, mp(not_elim(eq_mp(spec(j, spec(i, lu)), hol_assume(lt))), hol_assume(hji))));
+    Thm? from_eq = eq_mp(ap_term_opt(mk_comb(const_named(ctx, "int_le"), i), hol_assume(eq)), spec(i, it.le_refl));
+    Thm? bwd = disj_cases(hol_assume(xc(c, "int_lt i j \\/ i = j")), from_lt, from_eq);
+    c.le_lt_eq = gen(i, gen(j, deduct_antisym(bwd, fwd)));
+}
+
+// Words: the sign bit is "negative", sval (n2w 0) = 0, and a - b = 0 exactly when a = b.
+void xc_words(X64Cmp c) {
+    HolContext ctx = c.ctx;
+    SvalTheory sv = c.x.sv;
+    IntTheory it = sv.it;
+    WordTheory wt = sv.ct.wc.wt;
+    ArithDP dp = arith_dp_from(it.lt);
+    HolTerm w = xc(c, "w");
+    string n = "EXP 2 64";
+    HolTerm neg = xc(c, "word_msb w");
+    HolTerm pos = xc(c, "~word_msb w");
+    Thm? lu = gen(xc(c, "i"), gen(xc(c, "j"), unfold_norm(it.lt_def, xc(c, "int_lt i j"))));
+    Thm? zero = spec(xc(c, "0"), it.num_int);
+    // int_lt (INT x k) (int_of_num 0) = ~(0 + 0 <= x + k), so = ~(k <= x) after normalising
+    List<Thm> eqs = thms(lu, zero, it.le_int, none);
+    add_all(eqs, it.ring);
+    Thm? xlt = eq_mp(spec(xc(c, n), spec(xc(c, "w2n w"), sv.it.lt.nm.et.dt.ot.lt_unf)), spec(w, wt.w2n_lt));
+    // negative: sval w = INT x N, and x < N so ~(N <= x): int_lt is T
+    Thm? sn = mp(spec(w, sv.sval_neg), hol_assume(neg));
+    Thm? ln = trans(ap_thm(ap_term_opt(const_named(ctx, "int_lt"), sn), xc(c, "int_of_num 0")), rewrite_with(eqs, xc(c, "int_lt (INT (w2n w) (" + n + ")) (int_of_num 0)")));
+    Thm? nle = mp(arith_prove(dp, xc(c, "SUC (w2n w) <= " + n + " ==> ~(" + n + " <= w2n w)")), xlt);
+    Thm? ln_t = eq_mp(sym(ln), xc_norm_not_le(c, dp, nle, ln));
+    Thm? case_n = trans(eqt_intro(hol_assume(neg)), sym(eqt_intro(ln_t)));
+    // non-negative: sval w = INT x 0: int_lt is ~(x <= x + ...) = F
+    Thm? sp = mp(spec(w, sv.sval_pos), hol_assume(pos));
+    Thm? lp = trans(ap_thm(ap_term_opt(const_named(ctx, "int_lt"), sp), xc(c, "int_of_num 0")), rewrite_with(eqs, xc(c, "int_lt (INT (w2n w) 0) (int_of_num 0)")));
+    Thm? case_p = trans(eqf_intro(hol_assume(pos)), sym(xc_to_f(c, dp, lp)));
+    c.msb_neg = gen(w, disj_cases(spec(neg, excluded_middle()), case_n, case_p));
+    // sval (n2w 0) = int_of_num 0
+    Thm? zlt = mp(spec(xc(c, n), it.lt.nm.et.dt.nonzero_pos), wt.w_nz);
+    Thm? w0 = trans(spec(xc(c, "0"), wt.w2n_n2w), mp(spec(xc(c, "0"), wt.mod_small), zlt));
+    Thm? m0 = trans(unfold_norm(wt.msb_def, xc(c, "word_msb (n2w 0)")), int_cong_le(it, hol_refl(xc(c, "EXP 2 63")), w0));
+    // 2^63 is not 0, else 2^64 = 2^63 + 2^63 = 0
+    HolTerm hz0 = xc(c, "EXP 2 63 = 0");
+    Thm? n0 = trans(trans(sv.two64, mk_comb_th(ap_term_opt(const_named(ctx, "+"), hol_assume(hz0)), hol_assume(hz0))), spec(xc(c, "0"), it.lt.nm.et.dt.ot.at.add_0));
+    Thm? h_pos = mp(spec(xc(c, "EXP 2 63"), it.lt.nm.et.dt.nonzero_pos), not_intro(disch(hz0, mp(not_elim(wt.w_nz), n0))));
+    Thm? not_m0 = eq_mp(sym(ap_term_opt(const_named(ctx, "~"), m0)), mp(arith_prove(dp, xc(c, "0 < EXP 2 63 ==> ~(EXP 2 63 <= 0)")), h_pos));
+    Thm? s0 = mp(spec(xc(c, "n2w 0"), sv.sval_pos), not_m0);
+    Thm? s0b = trans(s0, trans(ap_thm(ap_term_opt(const_named(ctx, "INT"), w0), xc(c, "0")), sym(zero)));
+    c.sval_zero = s0b;
+    // (a - b = n2w 0) = (a = b)
+    HolTerm hz = xc(c, "word_sub a b = n2w 0");
+    Thm? inv = spec(xc(c, "b"), spec(xc(c, "a"), sv.sub_inv));
+    Thm? a_eq = trans(sym(inv), trans(ap_thm(ap_term_opt(const_named(ctx, "word_add"), hol_assume(hz)), xc(c, "b")), trans(spec(xc(c, "b"), spec(xc(c, "n2w 0"), wt.add_comm)), spec(xc(c, "b"), sv.ct.add_zero))));
+    HolTerm hab = xc(c, "a = b");
+    Thm? nos = spec(xc(c, "b"), sv.ct.sub_self);
+    Thm? sv_bb = mp(spec(xc(c, "b"), spec(xc(c, "b"), sv.sub_value)), nos);
+    Thm? zero_d = trans(sv_bb, trans(spec(xc(c, "sval b"), it.sub_refl), sym(s0b)));
+    Thm? bb0 = mp(spec(xc(c, "n2w 0"), spec(xc(c, "word_sub b b"), sv.sval_inj)), zero_d);
+    Thm? ab0 = trans(ap_thm(ap_term_opt(const_named(ctx, "word_sub"), hol_assume(hab)), xc(c, "b")), bb0);
+    c.sub_zero = gen(xc(c, "a"), gen(xc(c, "b"), deduct_antisym(ab0, a_eq)));
+}
+
+// From |- ~(N <= x) and |- int_lt ... = r (r the normalised ~(... <= ...)), |- r.
+Thm? xc_norm_not_le(X64Cmp c, ArithDP dp, Thm? nle, Thm? eqn) {
+    if (let e = concl_of(eqn)) {
+        if (let r = rhs_of(e)) {
+            if (let g = mk_imp_opt(concl_of(nle), r)) { return mp(arith_prove(dp, g), nle); }
+        }
+    }
+    return none;
+}
+
+// From |- t = r where r is a false arithmetic fact, |- t = F.
+Thm? xc_to_f(X64Cmp c, ArithDP dp, Thm? eqn) {
+    if (let e = concl_of(eqn)) {
+        if (let r = rhs_of(e)) {
+            if (let nr = mk_comb(const_named(c.ctx, "~"), r)) { return trans(eqn, eqf_intro(arith_prove(dp, nr))); }
+        }
+    }
+    return none;
+}
+
+void xc_cmp(X64Cmp c) {
+    HolContext ctx = c.ctx;
+    SvalTheory sv = c.x.sv;
+    IntTheory it = sv.it;
+    Thm? d1 = hol_new_definition("SETL_C", xc(c, "\\a b. ~(word_msb (word_sub a b) = OF_SUB a b)"));
+    ctx_add_const(ctx, "SETL_C", defined(d1));
+    c.setl_def = d1;
+    Thm? d2 = hol_new_definition("SETLE_C", xc(c, "\\a b. (word_sub a b = n2w 0) \\/ SETL_C a b"));
+    ctx_add_const(ctx, "SETLE_C", defined(d2));
+    c.setle_def = d2;
+    Thm? d3 = hol_new_definition("SETE_C", xc(c, "\\a b. word_sub a b = n2w 0"));
+    ctx_add_const(ctx, "SETE_C", defined(d3));
+    c.sete_def = d3;
+    HolTerm a = xc(c, "a");
+    HolTerm b = xc(c, "b");
+    HolTerm ma = xc(c, "word_msb a");
+    HolTerm mb = xc(c, "word_msb b");
+    HolTerm mr = xc(c, "word_msb (word_sub a b)");
+    // SETL_C a b = ~(mr = sub_ovf a b), and sub_ovf a b = ~(ma = mb) /\ ~(mr = ma)
+    Thm? u = trans(unfold_norm(d1, xc(c, "SETL_C a b")), ap_term_opt(const_named(ctx, "~"), ap_term_opt(mk_comb(hol_mk_eq_const(hol_ty_bool()), mr), trans(spec(b, spec(a, c.x.of_sub)), unfold_norm(sv.ct.sub_ovf_def, xc(c, "sub_ovf a b"))))));
+    HolTerm lt_ab = xc(c, "int_lt (sval a) (sval b)");
+    Thm? lt0a = trans(spec(a, c.msb_neg), hol_refl(xc(c, "int_lt (sval a) (int_of_num 0)")));
+    Thm? lt0b = spec(b, c.msb_neg);
+    // equal signs: no overflow, so the answer is the sign of the difference
+    HolTerm same = xc(c, "word_msb a = word_msb b");
+    Thm? t_same = mp(xc_taut(c, "(p = q) ==> ((~(l = (~(p = q) /\\ ~(l = p)))) = l)", ma, mb, mr), hol_assume(same));
+    Thm? nov = mp(spec(b, spec(a, sv.ct.sub_same)), hol_assume(same));
+    Thm? dv = mp(spec(b, spec(a, sv.sub_value)), nov);
+    Thm? r_same = trans(trans(spec(xc(c, "word_sub a b"), c.msb_neg), ap_thm(ap_term_opt(const_named(ctx, "int_lt"), dv), xc(c, "int_of_num 0"))), xc_inst(c, "i j", "sval a; sval b", spec_all(c.lt_sub0)));
+    Thm? case_same = trans(trans(u, t_same), r_same);
+    // a negative, b not: true, as sval a < 0 <= sval b
+    HolTerm na = xc(c, "word_msb a");
+    HolTerm pb = xc(c, "~word_msb b");
+    Thm? t_np = mp(mp(xc_taut(c, "p ==> ~q ==> ((~(l = (~(p = q) /\\ ~(l = p)))) = T)", ma, mb, mr), hol_assume(na)), hol_assume(pb));
+    Thm? a_lt0 = eq_mp(lt0a, hol_assume(na));
+    Thm? b_ge0 = eq_mp(xc_inst(c, "i j", "sval b; int_of_num 0", spec_all(c.not_lt)), eq_mp(ap_term_opt(const_named(ctx, "~"), lt0b), hol_assume(pb)));
+    Thm? lt_true = mp(mp(xc_inst(c, "i j k", "sval a; sval b; int_of_num 0", spec_all(c.lt_le_trans)), a_lt0), b_ge0);
+    Thm? case_np = trans(trans(u, t_np), sym(eqt_intro(lt_true)));
+    // a not negative, b negative: false, as sval b < 0 <= sval a
+    HolTerm pa = xc(c, "~word_msb a");
+    HolTerm nb = xc(c, "word_msb b");
+    Thm? t_pn = mp(mp(xc_taut(c, "~p ==> q ==> ((~(l = (~(p = q) /\\ ~(l = p)))) = F)", ma, mb, mr), hol_assume(pa)), hol_assume(nb));
+    Thm? b_lt0 = eq_mp(lt0b, hol_assume(nb));
+    Thm? a_ge0 = eq_mp(xc_inst(c, "i j", "sval a; int_of_num 0", spec_all(c.not_lt)), eq_mp(ap_term_opt(const_named(ctx, "~"), spec(a, c.msb_neg)), hol_assume(pa)));
+    Thm? b_lt_a = mp(mp(xc_inst(c, "i j k", "sval b; sval a; int_of_num 0", spec_all(c.lt_le_trans)), b_lt0), a_ge0);
+    // int_lt b a gives int_le b a, so int_lt a b = ~int_le b a is F
+    Thm? le_ba = eq_mp(sym(xc_inst(c, "i j", "sval b; sval a", spec_all(c.le_lt_eq))), disj1(b_lt_a, xc(c, "sval b = sval a")));
+    Thm? lt_f = trans(xc_inst(c, "i j", "sval a; sval b", spec_all(xc_lt_unf(c))), trans(ap_term_opt(const_named(ctx, "~"), eqt_intro(le_ba)), xc_taut_not_t(c)));
+    Thm? case_pn = trans(trans(u, t_pn), sym(lt_f));
+    // the four cases
+    Thm? diff = disj_cases(spec(ma, excluded_middle()), disj_cases(spec(mb, excluded_middle()), xc_same_from(c, na, nb, case_same), case_np), disj_cases(spec(mb, excluded_middle()), case_pn, xc_same_from(c, pa, pb, case_same)));
+    c.cmp_lt = gen(a, gen(b, diff));
+    // SETLE_C: zero difference or less, which is <=
+    Thm? ul = unfold_norm(d2, xc(c, "SETLE_C a b"));
+    Thm? z = spec(b, spec(a, c.sub_zero));
+    Thm? ieq = xc_sval_inj_eq(c);
+    Thm? le = trans(trans(ul, mk_comb_th(ap_term_opt(const_named(ctx, "\\/"), trans(z, ieq)), spec(b, spec(a, c.cmp_lt)))), xc_or_comm(c, xc(c, "sval a = sval b"), lt_ab));
+    c.cmp_le = gen(a, gen(b, trans(le, sym(xc_inst(c, "i j", "sval a; sval b", spec_all(c.le_lt_eq))))));
+    c.cmp_eq = gen(a, gen(b, trans(unfold_norm(d3, xc(c, "SETE_C a b")), z)));
+}
+
+// |- int_lt i j = ~(int_le j i), quantified.
+Thm? xc_lt_unf(X64Cmp c) { return gen(xc(c, "i"), gen(xc(c, "j"), unfold_norm(c.x.sv.it.lt_def, xc(c, "int_lt i j")))); }
+
+// |- (~T) = F
+Thm? xc_taut_not_t(X64Cmp c) {
+    HolTerm t = xc(c, "T");
+    return xc_taut(c, "(~T) = F", t, t, t);
+}
+
+// The equal-signs case from two sign-bit hypotheses p and q of the same polarity.
+Thm? xc_same_from(X64Cmp c, HolTerm hp, HolTerm hq, Thm? th) {
+    HolTerm same = xc(c, "word_msb a = word_msb b");
+    Thm? s = mp(mp(xc_taut(c, "p ==> q ==> (p = q)", hp, hq, hp), hol_assume(hp)), hol_assume(hq));
+    if (is_neg_tm(hp)) {
+        if (let x = hol_rand(hp)) {
+            if (let y = hol_rand(hq)) { s = mp(mp(xc_taut(c, "~p ==> ~q ==> (p = q)", x, y, x), hol_assume(hp)), hol_assume(hq)); }
+        }
+    }
+    return mp(disch(same, th), s);
+}
+
+bool is_neg_tm(HolTerm t) {
+    if (let f = hol_rator(t)) { return hol_is_const(f) && hol_name(f) == "~"; }
+    return false;
+}
+
+// |- (a = b) = (sval a = sval b)
+Thm? xc_sval_inj_eq(X64Cmp c) {
+    HolTerm hs = xc(c, "sval a = sval b");
+    HolTerm he = xc(c, "a = b");
+    Thm? fwd = mp(spec(xc(c, "b"), spec(xc(c, "a"), c.x.sv.sval_inj)), hol_assume(hs));
+    Thm? bwd = ap_term_opt(const_named(c.ctx, "sval"), hol_assume(he));
+    return deduct_antisym(fwd, bwd);
+}
+
+// |- (p \/ q) = (q \/ p)
+Thm? xc_or_comm(X64Cmp c, HolTerm p, HolTerm q) { return xc_taut(c, "(p \\/ q) = (q \\/ p)", p, q, p); }
