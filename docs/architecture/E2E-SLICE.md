@@ -1,6 +1,6 @@
 # The end-to-end slice: native code for the `cap_sem` subset
 
-Status: theorems 1 to 5 proved; theorem 6 in progress. The code generation is read from `compiler/native.cap` (function names below).
+Status: theorems 1 to 6 proved. The code generation is read from `compiler/native.cap` (function names below).
 [RFC Amendment 2](NATIVE-COMPILER-ARCHITECTURE-RFC.md#22-amendment-2-the-proof-route-one-semantics-three-verification-roles)
 (30 November 2026) sets where the slice goes next: step 7's byte comparison runs in CI as the interim link to `native.cap`,
 which is later replaced by an emitter produced from the proved definitions (D2); before calls are added, the slice is
@@ -90,6 +90,10 @@ declares `x` (as in `new_slot`), and `rsp` is at or below the last slot. Values 
    `return` ends at the epilogue's first instruction with the value in `rax`; theorem 6 runs it.
 6. **The function.** The prologue establishes the relation, a return or the end of the body reaches
    the epilogue, and the epilogue's `ret` leaves `rax` as stated.
+   *Proved* in `lib/hol/fn_correct.cap` (`fn_ok`, `fn_ovf`), for int-only functions (no reference slot,
+   so the slot-zeroing jump is the 5-byte no-op). The stack-limit condition is stated exactly as the
+   machine compares it: `R - 16` against the limit word read after the two pushes. `ret` is the end
+   of the run: the theorem gives `rsp = R`, so the return address is next, and the caller is not modelled.
 7. **The link to `native.cap`.** For a corpus of programs in the subset, a test compares the bytes
    `native.cap` emits with the encoding of `COMPILE_S`'s output. That is translation validation by
    test. Under RFC §22 D2, `native.cap`'s emitter is not proved as written: it is replaced by

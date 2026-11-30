@@ -81,6 +81,7 @@ Capstan has its own proof checker, written in Capstan: an LCF-style kernel for h
 | Checked `+`, `-`, `*` and comparisons on x86-64 | the instructions the native backend emits give the true result exactly when it is in range, and otherwise reach the overflow stop |
 | Capstan expressions to x86-64 (theorem 4) | for every expression, the code ends with its value in `rax` and the frame intact, or at the overflow stop |
 | Capstan statements to x86-64 (theorem 5) | for every well-formed statement (assignment, sequencing, `if`, `while`, `return`), the code does what the formal semantics says |
+| Capstan int-only functions to x86-64 (theorem 6) | model prologue, body and epilogue correctness, subject to the stated frame and stack conditions |
 
 These theorems are about a **model** compiler that emits the same instructions as `compiler/native.cap`, for a subset of the language (64-bit integers and the statements above). They do not yet cover the production compiler's own code, function calls, other types, memory or the collector, and the kernel itself is trusted. The route from here is set by RFC Amendment 2:
 

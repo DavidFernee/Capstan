@@ -1,6 +1,6 @@
 # Capstan: where things stand
 
-**As of:** 30 November 2026, `main` at `ee10482` (after #720). This is the single current
+**As of:** 30 November 2026, `main` at `ee239c7` (after #722). This is the single current
 statement of the programme's position (RFC Amendment 2, D9). Update it when a milestone
 lands. Dated reviews, gate records and assessments elsewhere are records of their dates,
 not current status. For what any claim covers and what it does not, the linked documents
@@ -13,8 +13,7 @@ generates C for GCC or Clang. A second backend in the production compiler writes
 Linux executables with no C toolchain and compiles the whole language, the compiler
 included, but it is not the default. The compiler is to be formally proved correct, in a
 HOL proof kernel written in Capstan, before the native backend becomes the default. The
-proofs so far cover model compilers for a first subset of the language (expressions and
-statements), not yet the production compiler's code.
+proofs so far cover model compilers for a first subset of the language (expressions, statements and int-only functions), not yet the production compiler's code.
 
 ## Components
 
@@ -24,7 +23,7 @@ statements), not yet the production compiler's code.
 | Default build | Capstan → generated C → GCC/Clang; C runtime with a conservative collector | [DESIGN-MAP.md §3.1](DESIGN-MAP.md#31-current-integrated-execution-path) |
 | Native backend (`compiler/native.cap`) | Milestones N1–N6 done: all 86 conformance programs and examples behave identically to the C build; the compiler rebuilds itself natively to an identical executable; precise collector in Capstan. Not the default; Linux x86-64 only (N7 open); lowers from the checked tree, not yet through CCAM | [NATIVE-BACKEND.md](NATIVE-BACKEND.md), [NATIVE-BACKEND-ASSURANCE.md](assurance/NATIVE-BACKEND-ASSURANCE.md) |
 | CCAM (core IR and abstract machine) | v0.1 normative; evaluator, validator and checked scalar lowering integrated, not yet a conforming v0.1 machine; native-vs-CCAM differential test for the scalar subset. v0.2-M (managed profile) proposed in RFC Amendment 1, not implemented | [CCAM.md](architecture/CCAM.md), [CCAM-V02-MANAGED.md](architecture/CCAM-V02-MANAGED.md) |
-| Proof of record: HOL in Capstan | Kernel (`lib/hol/kernel.cap`), independent replay checker, libraries (numbers, integers, 64-bit words, lists, trees, linear arithmetic), a semantics of a first subset (`cap_sem`), an x86-64 machine model, and the model compiler proved correct for every expression (theorem 4) and every well-formed statement (theorem 5). Theorem 6 (the function) in progress | [HOL-KERNEL.md](architecture/HOL-KERNEL.md), [E2E-SLICE.md](architecture/E2E-SLICE.md) |
+| Proof of record: HOL in Capstan | Kernel (`lib/hol/kernel.cap`), independent replay checker, libraries (numbers, integers, 64-bit words, lists, trees, linear arithmetic), a semantics of a first subset (`cap_sem`), an x86-64 machine model, and the model compiler proved correct for every expression (theorem 4) and every well-formed statement (theorem 5). Theorem 6 (int-only functions) proved in `fn_correct.cap` | [HOL-KERNEL.md](architecture/HOL-KERNEL.md), [E2E-SLICE.md](architecture/E2E-SLICE.md) |
 | Lean | Models of CCAM fragments and runtime properties. Role from now on: restate the key theorem statements independently | [formal/README.md](../formal/README.md) |
 | Executable models | CCAM evaluator and aggregate/heap prototypes. Role: test oracle | `tools/ccam_eval.cap`, `verification/` |
 
@@ -39,8 +38,7 @@ statements), not yet the production compiler's code.
 
 ## Next, in order (RFC §22.4)
 
-1. Theorem 6 (the function), then the byte comparison between `native.cap` and the model
-   compiler in CI.
+1. The byte comparison between `native.cap` and the model compiler in CI (step 7).
 2. Every release theorem replayed within CI resources (building `cap_sem.cap` with proof
    logging currently needs more than 7 GB).
 3. The slice re-based on CCAM v0.1, or related to it by proof.
