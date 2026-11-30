@@ -24,6 +24,7 @@
 import "cap_sem.cap";
 import "x64m.cap";
 import "listrec.cap";
+import "wordring.cap";
 
 struct CompileE {
     CapSem cs;
@@ -46,6 +47,25 @@ struct CompileE {
     Thm? ce_eq;
     Thm? lit_ok;
     Thm? var_ok;
+    WordRing wr;
+    Thm? run_add;
+    Thm? maxn_def;
+    Thm? maxn_l;
+    Thm? maxn_r;
+    Thm? depth_spec;
+    Thm? vars_spec;
+    Thm? depth_eqs;
+    Thm? vars_eqs;
+    Thm? pa_spec;
+    Thm? pa_closed;
+    Thm? pa_inj;
+    Thm? sep_def;
+    Thm? fr_def;
+    Thm? mupd_other;
+    Thm? sep_regs;
+    Thm? sep_mono;
+    Thm? sep_shift;
+    Thm? fr_push;
 }
 
 HolTerm ce(CompileE c, string s) { return atm(c.ctx, s); }
@@ -100,10 +120,11 @@ CompileE compile_e() {
     tdeclare(ctx, "f1 f2", hol_ty_fun(num, lst));
     tdeclare(ctx, "g", hol_ty_fun(code, hol_ty_fun(num, hol_ty_bool())));
     tdeclare(ctx, "s", hol_type_of(atm(m.ctx, "s")));
-    CompileE c = new CompileE{cs: cs, m: m, lr: lr, ctx: ctx, rw: new List<Thm>(), at_spec: none, at_append: none, slot_def: none, optail_def: none, ce_spec: none, ce_lit: none, ce_var: none, ce_add: none, ce_sub: none, ce_mul: none, ce_lt: none, ce_le: none, ce_eq: none, lit_ok: none, var_ok: none};
+    CompileE c = new CompileE{cs: cs, m: m, lr: lr, ctx: ctx, rw: new List<Thm>(), at_spec: none, at_append: none, slot_def: none, optail_def: none, ce_spec: none, ce_lit: none, ce_var: none, ce_add: none, ce_sub: none, ce_mul: none, ce_lt: none, ce_le: none, ce_eq: none, lit_ok: none, var_ok: none, wr: word_ring_from(sv), run_add: none, maxn_def: none, maxn_l: none, maxn_r: none, depth_spec: none, vars_spec: none, depth_eqs: none, vars_eqs: none, pa_spec: none, pa_closed: none, pa_inj: none, sep_def: none, fr_def: none, mupd_other: none, sep_regs: none, sep_mono: none, sep_shift: none, fr_push: none};
     ce_at(c, ins, lst, code);
     ce_compiler(c, lab, lst, tree, num, ins);
     ce_leaves(c);
+    ce_infra(c, lab, tree, num);
     return c;
 }
 
@@ -259,4 +280,187 @@ Thm? ce_leaf_facts(CompileE c, Thm? s1, HolTerm hk, HolTerm hat, HolTerm ne) {
     Thm? rr = gen(ce(c, "r"), disch(ne, xm_rhs(xm_join(eqs, thms(other, none, none, none)), ap_thm(ap_term_opt(const_named(ctx, "REGS"), s1), ce(c, "r")))));
     Thm? mem = xm_rhs(eqs, ap_term_opt(const_named(ctx, "MEM"), s1));
     return disch(hat, disch(hk, conj(pc, conj(rax, conj(rr, mem)))));
+}
+
+// ---- infrastructure for the binary case -------------------------------------------------
+
+void ce_infra(CompileE c, HolType lab, HolType tree, HolType num) {
+    HolContext ctx = c.ctx;
+    CapSem cs = c.cs;
+    X64M m = c.m;
+    IntTheory it = cs.sv.it;
+    ArithTheory at = it.lt.nm.et.dt.ot.at;
+    OrderTheory ot = it.lt.nm.et.dt.ot;
+    ArithDP dp = arith_dp_from(it.lt);
+    HolType word = hol_type_of(ce(c, "n2w 0"));
+    tdeclare(ctx, "a b j d nv y1 y2", num);
+    tdeclare(ctx, "st", hol_ty_fun(num, word));
+    tdeclare(ctx, "s1 s2", hol_type_of(ce(c, "s")));
+    tdeclare(ctx, "rr v", word);
+    tdeclare(ctx, "h", hol_ty_fun(word, word));
+    tdeclare(ctx, "q1 q2", hol_ty_fun(num, hol_ty_bool()));
+    // RUNM (a + b) code s = RUNM b code (RUNM a code s), by induction on a
+    List<Thm> rr = thms(conjunct1(m.run_spec), conjunct2(m.run_spec), at.add_0, at.add_suc);
+    HolTerm lam = ce(c, "\\a. !s. RUNM (a + b) code s = RUNM b code (RUNM a code s)");
+    Thm? ind = rewrite_rule(new List<Thm>(), spec(lam, at.nt.induction));
+    Thm? base = gen(ce(c, "s"), rw_prove(rr, ce(c, "RUNM (0 + b) code s = RUNM b code (RUNM 0 code s)")));
+    HolTerm ih = ce(c, "!s. RUNM (a + b) code s = RUNM b code (RUNM a code s)");
+    List<Thm> rs = xm_join(rr, thms(hol_assume(ih), none, none, none));
+    Thm? stp = gen(ce(c, "a"), disch(ih, gen(ce(c, "s"), rw_prove(rs, ce(c, "RUNM (SUC a + b) code s = RUNM b code (RUNM (SUC a) code s)")))));
+    c.run_add = gen(ce(c, "b"), gen(ce(c, "code"), mp(ind, conj(base, stp))));
+    // MAXN, DEPTH and VARS_LT
+    c.maxn_def = hol_new_definition("MAXN", ce(c, "\\a b. COND (a <= b) b a"));
+    ctx_add_const(ctx, "MAXN", defined(c.maxn_def));
+    HolTerm hab = ce(c, "a <= b");
+    List<Thm> cn = thms(hol_inst_type_opt(ce_nm("A", ""), ce_ty1(num), cs.sv.cond.cond_t), hol_inst_type_opt(ce_nm("A", ""), ce_ty1(num), cs.sv.cond.cond_f), none, none);
+    Thm? mt = rewrite_rule(xm_join(cn, thms(eqt_intro(hol_assume(hab)), none, none, none)), unfold_norm(c.maxn_def, ce(c, "MAXN a b")));
+    Thm? mf = rewrite_rule(xm_join(cn, thms(eqf_intro(hol_assume(ce(c, "~(a <= b)"))), none, none, none)), unfold_norm(c.maxn_def, ce(c, "MAXN a b")));
+    // a <= MAXN a b and b <= MAXN a b
+    Thm? l_t = eq_mp(int_cong_le(it, hol_refl(ce(c, "a")), sym(mt)), hol_assume(hab));
+    Thm? l_f = eq_mp(int_cong_le(it, hol_refl(ce(c, "a")), sym(mf)), spec(ce(c, "a"), ot.le_refl));
+    c.maxn_l = gen(ce(c, "a"), gen(ce(c, "b"), disj_cases(spec(hab, excluded_middle()), l_t, l_f)));
+    Thm? r_t = eq_mp(int_cong_le(it, hol_refl(ce(c, "b")), sym(mt)), spec(ce(c, "b"), ot.le_refl));
+    Thm? nba = arith_prove(dp, ce(c, "~(a <= b) ==> b <= a"));
+    Thm? r_f = eq_mp(int_cong_le(it, hol_refl(ce(c, "b")), sym(mf)), mp(nba, hol_assume(ce(c, "~(a <= b)"))));
+    c.maxn_r = gen(ce(c, "a"), gen(ce(c, "b"), disj_cases(spec(hab, excluded_middle()), r_t, r_f)));
+    Thm? rec_n = hol_inst_type_opt(ce_nm("L", "B"), ce_ty2(lab, num), cs.tr.recursion);
+    c.depth_spec = new_spec(ctx, "DEPTH", rewrite_rule(new List<Thm>(), spec(ce(c, "\\y1 y2 c t1 t2. MAXN y1 (SUC y2)"), spec(ce(c, "\\c. 0"), rec_n))));
+    Thm? rec_b = hol_inst_type_opt(ce_nm("L", "B"), ce_ty2(lab, hol_ty_fun(num, hol_ty_bool())), cs.tr.recursion);
+    c.vars_spec = new_spec(ctx, "VARS_LT", rewrite_rule(new List<Thm>(), spec(ce(c, "\\q1 q2 c t1 t2 nv. q1 nv /\\ q2 nv"), spec(ce(c, "\\c nv. (FST c = 0) \\/ FST (SND c) < nv"), rec_b))));
+    List<Thm> dv = xm_join(cs.rw, thms(conjunct1(c.depth_spec), conjunct2(c.depth_spec), conjunct1(c.vars_spec), conjunct2(c.vars_spec)));
+    add_all(dv, cs.sv.it.lt.nm.et.dt.ot.simps);
+    HolTerm? dc = const_named(ctx, "DEPTH");
+    HolTerm? vc = const_named(ctx, "VARS_LT");
+    List<string> ops = new List<string>();
+    ops.push("ADDE");
+    ops.push("SUBE");
+    ops.push("MULE");
+    ops.push("LTE");
+    ops.push("LEE");
+    ops.push("EQE");
+    List<Thm> odefs = thms(cs.adde_def, cs.sube_def, cs.mule_def, cs.lte_def);
+    add_all(odefs, thms(cs.lee_def, cs.eqe_def, none, none));
+    Thm? dall = none;
+    Thm? vall = none;
+    int i = 5;
+    while (i >= 0) {
+        string tm = ops[i] + " e1 e2";
+        Thm? d1 = gen(ce(c, "e1"), gen(ce(c, "e2"), ce_rhs(dv, ap_term_opt(dc, unfold_norm(odefs[i], ce(c, tm))))));
+        Thm? v1 = gen(ce(c, "e1"), gen(ce(c, "e2"), gen(ce(c, "nv"), ce_rhs(dv, ap_thm(ap_term_opt(vc, unfold_norm(odefs[i], ce(c, tm))), ce(c, "nv"))))));
+        if (i == 5) {
+            dall = d1;
+            vall = v1;
+        } else {
+            dall = conj(d1, dall);
+            vall = conj(v1, vall);
+        }
+        i = i - 1;
+    }
+    Thm? dlit = gen(ce(c, "w"), ce_rhs(dv, ap_term_opt(dc, unfold_norm(cs.lit_def, ce(c, "LIT w")))));
+    Thm? dvar = gen(ce(c, "x"), ce_rhs(dv, ap_term_opt(dc, unfold_norm(cs.var_def, ce(c, "VAR x")))));
+    c.depth_eqs = conj(dlit, conj(dvar, dall));
+    Thm? vlit = gen(ce(c, "w"), gen(ce(c, "nv"), ce_rhs(dv, ap_thm(ap_term_opt(vc, unfold_norm(cs.lit_def, ce(c, "LIT w"))), ce(c, "nv")))));
+    Thm? vvar = gen(ce(c, "x"), gen(ce(c, "nv"), ce_rhs(dv, ap_thm(ap_term_opt(vc, unfold_norm(cs.var_def, ce(c, "VAR x"))), ce(c, "nv")))));
+    c.vars_eqs = conj(vlit, conj(vvar, vall));
+    // PA j r: the address of the j-th push below r
+    Thm? rec_w = hol_inst_type_opt(ce_nm("A", ""), ce_ty1(hol_ty_fun(word, word)), at.nt.recursion);
+    c.pa_spec = new_spec(ctx, "PA", rewrite_rule(new List<Thm>(), spec(ce(c, "\\h j. \\rr. h (word_sub rr (n2w 8))"), spec(ce(c, "\\rr. word_sub rr (n2w 8)"), rec_w))));
+    ce_pa(c, dp);
+    // SEP and FR
+    c.sep_def = hol_new_definition("SEP", ce(c, "\\s d nv. !x j. x < nv ==> j < d ==> ~(word_add (REGS s (" + ce_su(5) + ")) (SLOT x) = PA j (REGS s (" + ce_su(4) + ")))"));
+    ctx_add_const(ctx, "SEP", defined(c.sep_def));
+    c.fr_def = hol_new_definition("FR", ce(c, "\\st s nv. !x. x < nv ==> MEM s (word_add (REGS s (" + ce_su(5) + ")) (SLOT x)) = st x"));
+    ctx_add_const(ctx, "FR", defined(c.fr_def));
+    ce_sep(c, dp);
+}
+
+// PA j r = r - 8 (j + 1), and distinct pushes have distinct addresses.
+void ce_pa(CompileE c, ArithDP dp) {
+    HolContext ctx = c.ctx;
+    WordRing w = c.wr;
+    IntTheory it = c.cs.sv.it;
+    ArithTheory at = it.lt.nm.et.dt.ot.at;
+    HolTerm rrv = ce(c, "rr");
+    List<Thm> pe = thms(conjunct1(c.pa_spec), conjunct2(c.pa_spec), none, none);
+    // the closed form, by induction on j for every r
+    HolTerm lam = ce(c, "\\j. !rr. PA j rr = word_sub rr (n2w (8 * SUC j))");
+    Thm? ind = rewrite_rule(new List<Thm>(), spec(lam, at.nt.induction));
+    Thm? b0 = trans(rewrite_with(pe, ce(c, "PA 0 rr")), ap_term_opt(mk_comb(const_named(ctx, "word_sub"), rrv), ap_term_opt(const_named(ctx, "n2w"), int_ring(it, "8 = 8 * SUC 0"))));
+    HolTerm ih = ce(c, "!rr. PA j rr = word_sub rr (n2w (8 * SUC j))");
+    Thm? u = rewrite_with(pe, ce(c, "PA (SUC j) rr"));
+    Thm? u2 = trans(u, spec(ce(c, "word_sub rr (n2w 8)"), hol_assume(ih)));
+    Thm? u3 = trans(u2, spec(ce(c, "n2w (8 * SUC j)"), spec(ce(c, "n2w 8"), spec(rrv, w.sub_sub))));
+    Thm? u4 = trans(u3, ap_term_opt(mk_comb(const_named(ctx, "word_sub"), rrv), trans(spec(ce(c, "8 * SUC j"), spec(ce(c, "8"), w.n2w_add)), ap_term_opt(const_named(ctx, "n2w"), arith_prove(dp, ce(c, "8 + 8 * SUC j = 8 * SUC (SUC j)"))))));
+    Thm? stp = gen(ce(c, "j"), disch(ih, gen(rrv, u4)));
+    c.pa_closed = mp(ind, conj(gen(rrv, b0), stp));
+    // 8 (i + 1) < 2^64 and 8 (j + 1) < 2^64 ==> (PA i r = PA j r) = (i = j)
+    HolTerm ha = ce(c, "8 * SUC a < EXP 2 64");
+    HolTerm hb = ce(c, "8 * SUC b < EXP 2 64");
+    Thm? ca = spec(rrv, spec(ce(c, "a"), c.pa_closed));
+    Thm? cb = spec(rrv, spec(ce(c, "b"), c.pa_closed));
+    Thm? e1 = mk_comb_th(ap_term_opt(hol_mk_eq_const_opt(hol_type_of(ce(c, "n2w 0"))), ca), cb);
+    Thm? e2 = spec(ce(c, "n2w (8 * SUC b)"), spec(ce(c, "n2w (8 * SUC a)"), spec(rrv, w.sub_lcancel)));
+    Thm? e3 = mp(mp(spec(ce(c, "8 * SUC b"), spec(ce(c, "8 * SUC a"), w.n2w_inj)), hol_assume(ha)), hol_assume(hb));
+    HolTerm g1 = ce(c, "8 * SUC a = 8 * SUC b");
+    HolTerm g2 = ce(c, "a = b");
+    Thm? e4 = deduct_antisym(mp(arith_prove(dp, ce(c, "a = b ==> 8 * SUC a = 8 * SUC b")), hol_assume(g2)), mp(arith_prove(dp, ce(c, "8 * SUC a = 8 * SUC b ==> a = b")), hol_assume(g1)));
+    c.pa_inj = gen(ce(c, "a"), gen(ce(c, "b"), gen(rrv, disch(ha, disch(hb, trans(trans(trans(e1, e2), e3), e4))))));
+}
+
+// Separation facts: SEP depends only on rsp and rbp, weakens, shifts down one push, and a push
+// at PA 0 keeps the frame.
+void ce_sep(CompileE c, ArithDP dp) {
+    HolContext ctx = c.ctx;
+    X64M m = c.m;
+    string rsp = "(" + ce_su(4) + ")";
+    string rbp = "(" + ce_su(5) + ")";
+    // MUPD a v mm d = mm d when d is not a
+    tdeclare(ctx, "a1 d1", hol_type_of(ce(c, "n2w 0")));
+    tdeclare(ctx, "mm", hol_ty_fun(hol_type_of(ce(c, "n2w 0")), hol_type_of(ce(c, "n2w 0"))));
+    HolTerm ne = ce(c, "~(d1 = a1)");
+    List<Thm> mu = xm_join(m.rw, m.def_thms);
+    add_all(mu, thms(eqf_intro(hol_assume(ne)), none, none, none));
+    c.mupd_other = gen(ce(c, "a1"), gen(ce(c, "v"), gen(ce(c, "mm"), gen(ce(c, "d1"), disch(ne, rewrite_with(mu, ce(c, "MUPD a1 v mm d1")))))));
+    // SEP s d nv = SEP s1 d nv when rsp and rbp agree
+    HolTerm h4 = ce(c, "REGS s1 " + rsp + " = REGS s " + rsp);
+    HolTerm h5 = ce(c, "REGS s1 " + rbp + " = REGS s " + rbp);
+    Thm? u0 = unfold_norm(c.sep_def, ce(c, "SEP s d nv"));
+    Thm? u1 = unfold_norm(c.sep_def, ce(c, "SEP s1 d nv"));
+    Thm? r1 = rewrite_rule(thms(hol_assume(h4), hol_assume(h5), none, none), u1);
+    c.sep_regs = disch(h4, disch(h5, trans(u0, sym(r1))));
+    // SEP s d nv ==> b <= d ==> SEP s b nv
+    HolTerm hs = ce(c, "SEP s d nv");
+    HolTerm hb = ce(c, "b <= d");
+    Thm? sp = eq_mp(u0, hol_assume(hs));
+    HolTerm hx = ce(c, "x < nv");
+    HolTerm hj = ce(c, "j < b");
+    Thm? jd = mp(mp(arith_prove(dp, ce(c, "j < b ==> b <= d ==> j < d")), hol_assume(hj)), hol_assume(hb));
+    Thm? got = mp(mp(spec(ce(c, "j"), spec(ce(c, "x"), sp)), hol_assume(hx)), jd);
+    Thm? ub = unfold_norm(c.sep_def, ce(c, "SEP s b nv"));
+    c.sep_mono = disch(hs, disch(hb, eq_mp(sym(ub), gen(ce(c, "x"), gen(ce(c, "j"), disch(hx, disch(hj, got)))))));
+    // SEP s (SUC d) nv, rsp1 = rsp - 8, rbp1 = rbp ==> SEP s1 d nv: PA j (rsp - 8) = PA (SUC j) rsp
+    HolTerm hs1 = ce(c, "SEP s (SUC d) nv");
+    HolTerm g4 = ce(c, "REGS s1 " + rsp + " = word_sub (REGS s " + rsp + ") (n2w 8)");
+    Thm? sp1 = eq_mp(unfold_norm(c.sep_def, ce(c, "SEP s (SUC d) nv")), hol_assume(hs1));
+    HolTerm hj2 = ce(c, "j < d");
+    Thm? sj = mp(arith_prove(dp, ce(c, "j < d ==> SUC j < SUC d")), hol_assume(hj2));
+    Thm? got2 = mp(mp(spec(ce(c, "SUC j"), spec(ce(c, "x"), sp1)), hol_assume(hx)), sj);
+    // rewrite PA (SUC j) rsp to PA j (rsp - 8) = PA j rsp1, and rbp to rbp1
+    Thm? pa_s2 = rewrite_with(thms(conjunct1(c.pa_spec), conjunct2(c.pa_spec), none, none), ce(c, "PA (SUC j) (REGS s " + rsp + ")"));
+    Thm? got3 = rewrite_rule(thms(pa_s2, sym(hol_assume(g4)), sym(hol_assume(h5)), none), got2);
+    Thm? u3 = unfold_norm(c.sep_def, ce(c, "SEP s1 d nv"));
+    c.sep_shift = disch(g4, disch(h5, disch(hs1, eq_mp(sym(u3), gen(ce(c, "x"), gen(ce(c, "j"), disch(hx, disch(hj2, got3))))))));
+    // FR st s nv, SEP s (SUC d) nv, MEM s1 = MUPD (PA 0 rsp) v (MEM s), rbp1 = rbp ==> FR st s1 nv
+    HolTerm hf = ce(c, "FR st s nv");
+    HolTerm hm = ce(c, "MEM s1 = MUPD (PA 0 (REGS s " + rsp + ")) v (MEM s)");
+    Thm? fr0 = eq_mp(unfold_norm(c.fr_def, ce(c, "FR st s nv")), hol_assume(hf));
+    Thm? z0b = arith_prove(dp, ce(c, "0 < SUC d"));
+    Thm? nsl = mp(mp(spec(ce(c, "0"), spec(ce(c, "x"), sp1)), hol_assume(hx)), z0b);
+    Thm? m1 = ap_thm(hol_assume(hm), ce(c, "word_add (REGS s " + rbp + ") (SLOT x)"));
+    Thm? m0 = ap_term_opt(ce(c, "MEM s1"), ap_thm(ap_term_opt(const_named(ctx, "word_add"), hol_assume(h5)), ce(c, "SLOT x")));
+    Thm? m2 = trans(m0, m1);
+    Thm? m3 = trans(m2, mp(spec(ce(c, "word_add (REGS s " + rbp + ") (SLOT x)"), spec(ce(c, "MEM s"), spec(ce(c, "v"), spec(ce(c, "PA 0 (REGS s " + rsp + ")"), c.mupd_other)))), nsl));
+    Thm? m4 = trans(m3, mp(spec(ce(c, "x"), fr0), hol_assume(hx)));
+    Thm? uf = unfold_norm(c.fr_def, ce(c, "FR st s1 nv"));
+    c.fr_push = disch(hf, disch(hs1, disch(hm, disch(h5, eq_mp(sym(uf), gen(ce(c, "x"), disch(hx, m4)))))));
 }
