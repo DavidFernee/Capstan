@@ -1,0 +1,289 @@
+// The function frame for the end-to-end slice (docs/architecture/E2E-SLICE.md, theorem 6): the
+// prologue and epilogue compiler/native.cap emits for an int-only function (frame_enter,
+// nx_function, epilogue), run on the machine model.
+//
+//     push rbp; mov rbp, rsp; push desc            frame descriptor at [rbp - 8]
+//     mov r11, data; cmp rsp, [r11 + lim]; jb t    the stack limit; t is the stack-overflow stop
+//     sub rsp, 8 * nv; nop                         the slots; no reference slot to zero
+//     ... the body ...
+//     mov rax, 0; mov rsp, rbp; pop rbp; ret       the end of the body returns 0
+//
+// With R the entry rsp, every address the frame uses is a push address below R: the saved rbp
+// is PA 0 R, the descriptor PA 1 R, slot x is PA (x + 2) R, and the body's pushes follow.
+// Untrusted, like the other libraries.
+
+import "compile_e.cap";
+
+struct FnFrame {
+    CompileE c;
+    HolContext ctx;
+    ArithDP dp;
+    List<Thm> base;
+    Thm? pro5;
+    Thm? pro_cf;
+    Thm? pro_ok;
+    Thm? pro_ovf;
+    Thm? epi_ret;
+    Thm? epi_end;
+    Thm? pa_add;
+    Thm? pa_base;
+    Thm? pa_rsp;
+    Thm? pa_slot;
+    Thm? pa_top;
+}
+
+HolTerm fft(FnFrame f, string s) { return atm(f.ctx, s); }
+
+string ff_r(int n) { return "(" + ce_su(n) + ")"; }
+
+// SUC^i k
+string ff_k(int i) {
+    string s = "k";
+    for (int j = 0; j < i; j += 1) { s = "SUC (" + s + ")"; }
+    return "(" + s + ")";
+}
+
+FnFrame fn_frame_from(CompileE c) {
+    FnFrame f = new FnFrame{c: c, ctx: c.ctx, dp: arith_dp_from(c.cs.sv.it.lt), base: new List<Thm>(), pro5: none, pro_cf: none, pro_ok: none, pro_ovf: none, epi_ret: none, epi_end: none, pa_add: none, pa_base: none, pa_rsp: none, pa_slot: none, pa_top: none};
+    X64M m = c.m;
+    List<Thm> base = xm_join(m.rw, thms(m.xc.x.upd_same, none, none, none));
+    // UPD r v rf a = rf a for the registers the frame uses: rax, rcx, rsp, rbp, r11
+    List<int> regs = new List<int>();
+    regs.push(0);
+    regs.push(1);
+    regs.push(4);
+    regs.push(5);
+    regs.push(11);
+    for (int i = 0; i < regs.len(); i += 1) {
+        for (int j = 0; j < regs.len(); j += 1) {
+            if (i != j) { add_all(base, thms(ff_upd_other(f, ff_r(regs[i]), ff_r(regs[j])), none, none, none)); }
+        }
+    }
+    f.base = base;
+    tdeclare(f.ctx, "desc data lim", hol_type_of(fft(f, "n2w 0")));
+    tdeclare(f.ctx, "so", hol_type_of(fft(f, "0")));
+    ff_prologue(f);
+    ff_epilogue(f);
+    ff_pa(f);
+    return f;
+}
+
+FnFrame fn_frame() { return fn_frame_from(compile_e()); }
+
+Thm? ff_upd_other(FnFrame f, string a, string r) {
+    HolTerm e = fft(f, a + " = " + r);
+    Thm? ne = not_intro(disch(e, eq_mp(rewrite_with(f.c.cs.rw, e), hol_assume(e))));
+    Thm? u = spec_all(f.c.m.xc.x.upd_other);
+    return gen(fft(f, "v"), gen(fft(f, "rf"), mp(int_inst("r k", int_tms(f.ctx, r + "; " + a), u), ne)));
+}
+
+// Run the instructions named, one per step, from s with |- PC s = k and |- code (SUC^i k) = ins_i:
+// |- RUNM n code s = the state after them. vals[i] gives the step rule's variables (vars[i]).
+Thm? ff_run(FnFrame f, List<string> names, List<string> vars, List<string> vals, List<Thm> codes, Thm? pc0, List<Thm> extra) {
+    X64M m = f.c.m;
+    int n = names.len();
+    List<Thm> run = thms(conjunct1(m.run_spec), conjunct2(m.run_spec), none, none);
+    string sn = "0";
+    for (int i = 0; i < n; i += 1) { sn = "SUC (" + sn + ")"; }
+    Thm? out = rewrite_with(run, fft(f, "RUNM (" + sn + ") code s"));
+    HolTerm cur = fft(f, "s");
+    // the accessors on MKST only: each state is kept flat, its fields in terms of s
+    List<Thm> accs = ff_accs(f);
+    List<Thm> eqs = xm_join(accs, thms(pc0, none, none, none));
+    add_all(eqs, extra);
+    for (int i = 0; i < n; i += 1) {
+        Thm? pci = xm_rw_opt(eqs, mk_comb_opt(const_named(f.ctx, "PC"), cur));
+        Thm? fetch = trans(ap_term(fft(f, "code"), pci), codes[i]);
+        List<string> vn = new List<string>();
+        List<HolTerm> vv = new List<HolTerm>();
+        if (vars[i].len() > 0) {
+            Tokens tk = tokenize(vars[i]);
+            for (int j = 0; j < tk.toks.len(); j += 1) { vn.push(tk.toks[j]); }
+            List<HolTerm> tv = int_tms(f.ctx, vals[i]);
+            for (int j = 0; j < tv.len(); j += 1) { vv.push(tv[j]); }
+        }
+        vn.push("s");
+        vv.push(cur);
+        Thm? e = xm_rhs(xm_join(accs, extra), xm_step_at(m, names[i], vn, vv, fetch));
+        if (let ec = concl_of(e)) {
+            if (let nx = rhs_of(ec)) { cur = nx; }
+        }
+        for (int j = 0; j < n - i - 1; j += 1) { e = ap_term(fft(f, "STEPM code"), e); }
+        out = trans(out, e);
+    }
+    return out;
+}
+
+// The prologue: push rbp; mov rbp, rsp; push desc; mov r11, data; cmp rsp, [r11 + lim]; jb so;
+// sub rsp, 8 nv; nop. With the limit check passing, eight steps reach k + 8 with rbp = R - 8,
+// rsp = R - 16 - 8 nv, and the caller's rbp and the descriptor pushed; otherwise six steps reach so.
+void ff_prologue(FnFrame f) {
+    X64M m = f.c.m;
+    List<string> names = new List<string>();
+    List<string> vars = new List<string>();
+    List<string> vals = new List<string>();
+    List<string> ins = new List<string>();
+    ff_add(names, vars, vals, ins, "I_PUSH r", "r", ff_r(5), "I_PUSH " + ff_r(5));
+    ff_add(names, vars, vals, ins, "I_MOVR r1 r2", "r1 r2", ff_r(5) + "; " + ff_r(4), "I_MOVR " + ff_r(5) + " " + ff_r(4));
+    ff_add(names, vars, vals, ins, "I_PUSHI w", "w", "desc", "I_PUSHI desc");
+    ff_add(names, vars, vals, ins, "I_MOVI r w", "r w", ff_r(11) + "; data", "I_MOVI " + ff_r(11) + " data");
+    ff_add(names, vars, vals, ins, "I_CMPM r r2 d", "r r2 d", ff_r(4) + "; " + ff_r(11) + "; lim", "I_CMPM " + ff_r(4) + " " + ff_r(11) + " lim");
+    ff_add(names, vars, vals, ins, "I_JCC cc t", "cc t", ff_r(2) + "; so", "I_JCC " + ff_r(2) + " so");
+    ff_add(names, vars, vals, ins, "I_SUBI r w", "r w", ff_r(4) + "; n2w (8 * nv)", "I_SUBI " + ff_r(4) + " (n2w (8 * nv))");
+    ff_add(names, vars, vals, ins, "I_NOP", "", "", "I_NOP");
+    List<Thm> codes = new List<Thm>();
+    for (int i = 0; i < ins.len(); i += 1) { add_all(codes, thms(hol_assume(fft(f, "code " + ff_k(i) + " = " + ins[i])), none, none, none)); }
+    HolTerm hpc = fft(f, "PC s = k");
+    // the first five steps give the limit check's CF
+    Thm? r5 = ff_run(f, ff_first(names, 5), ff_first(vars, 5), ff_first(vals, 5), ff_first_t(codes, 5), hol_assume(hpc), new List<Thm>());
+    Thm? cf = xm_rhs(f.base, ap_term_opt(const_named(f.ctx, "CFL"), r5));
+    HolTerm cfx = fft(f, "T");
+    if (let cc = concl_of(cf)) {
+        if (let r = rhs_of(cc)) { cfx = r; }
+    }
+    HolTerm ncfx = fft(f, "T");
+    if (let nn = mk_comb(const_named(f.ctx, "~"), cfx)) { ncfx = nn; }
+    // the check passes: all eight
+    List<Thm> ok_eqs = xm_join(f.base, thms(eqf_intro(hol_assume(ncfx)), none, none, none));
+    Thm? r8 = ff_run(f, names, vars, vals, codes, hol_assume(hpc), ok_eqs);
+    List<Thm> fin = xm_join(ok_eqs, thms(hol_assume(hpc), none, none, none));
+    add_all(fin, f.base);
+    Thm? pc8 = xm_rhs(fin, ap_term_opt(const_named(f.ctx, "PC"), r8));
+    Thm? sp8 = xm_rhs(fin, ap_thm(ap_term_opt(const_named(f.ctx, "REGS"), r8), fft(f, ff_r(4))));
+    Thm? bp8 = xm_rhs(fin, ap_thm(ap_term_opt(const_named(f.ctx, "REGS"), r8), fft(f, ff_r(5))));
+    Thm? mem8 = xm_rhs(fin, ap_term_opt(const_named(f.ctx, "MEM"), r8));
+    Thm? ok = conj(pc8, conj(sp8, conj(bp8, mem8)));
+    // the check fails: six steps reach so
+    List<Thm> bad_eqs = xm_join(f.base, thms(eqt_intro(hol_assume(cfx)), none, none, none));
+    Thm? r6 = ff_run(f, ff_first(names, 6), ff_first(vars, 6), ff_first(vals, 6), ff_first_t(codes, 6), hol_assume(hpc), bad_eqs);
+    List<Thm> fin6 = xm_join(bad_eqs, thms(hol_assume(hpc), none, none, none));
+    add_all(fin6, f.base);
+    Thm? pc6 = xm_rhs(fin6, ap_term_opt(const_named(f.ctx, "PC"), r6));
+    f.pro5 = r5;
+    f.pro_cf = cf;
+    Thm? okd = disch(ncfx, ok);
+    Thm? badd = disch(cfx, pc6);
+    for (int i = 7; i >= 0; i -= 1) {
+        okd = disch(fft(f, "code " + ff_k(i) + " = " + ins[i]), okd);
+        if (i < 6) { badd = disch(fft(f, "code " + ff_k(i) + " = " + ins[i]), badd); }
+    }
+    f.pro_ok = disch(hpc, okd);
+    f.pro_ovf = disch(hpc, badd);
+}
+
+// mov rsp, rbp; pop rbp, ending at ret: two steps; with mov rax, 0 in front: three.
+void ff_epilogue(FnFrame f) {
+    HolTerm hpc = fft(f, "PC s = k");
+    for (int pass = 0; pass < 2; pass += 1) {
+        List<string> names = new List<string>();
+        List<string> vars = new List<string>();
+        List<string> vals = new List<string>();
+        List<string> ins = new List<string>();
+        if (pass == 1) { ff_add(names, vars, vals, ins, "I_MOVI r w", "r w", "0; n2w 0", "I_MOVI 0 (n2w 0)"); }
+        ff_add(names, vars, vals, ins, "I_MOVR r1 r2", "r1 r2", ff_r(4) + "; " + ff_r(5), "I_MOVR " + ff_r(4) + " " + ff_r(5));
+        ff_add(names, vars, vals, ins, "I_POP r", "r", ff_r(5), "I_POP " + ff_r(5));
+        List<Thm> codes = new List<Thm>();
+        for (int i = 0; i < ins.len(); i += 1) { add_all(codes, thms(hol_assume(fft(f, "code " + ff_k(i) + " = " + ins[i])), none, none, none)); }
+        Thm? r = ff_run(f, names, vars, vals, codes, hol_assume(hpc), f.base);
+        List<Thm> fin = xm_join(f.base, thms(hol_assume(hpc), none, none, none));
+        HolTerm? regs = const_named(f.ctx, "REGS");
+        Thm? pc = xm_rhs(fin, ap_term_opt(const_named(f.ctx, "PC"), r));
+        Thm? ax = xm_rhs(fin, ap_thm(ap_term_opt(regs, r), fft(f, "0")));
+        Thm? sp = xm_rhs(fin, ap_thm(ap_term_opt(regs, r), fft(f, ff_r(4))));
+        Thm? bp = xm_rhs(fin, ap_thm(ap_term_opt(regs, r), fft(f, ff_r(5))));
+        Thm? mm = xm_rhs(fin, ap_term_opt(const_named(f.ctx, "MEM"), r));
+        Thm? out = conj(pc, conj(ax, conj(sp, conj(bp, mm))));
+        for (int i = ins.len() - 1; i >= 0; i -= 1) { out = disch(fft(f, "code " + ff_k(i) + " = " + ins[i]), out); }
+        out = disch(hpc, out);
+        if (pass == 0) { f.epi_ret = out; } else { f.epi_end = out; }
+    }
+}
+
+void ff_add(List<string> names, List<string> vars, List<string> vals, List<string> ins, string n, string v, string a, string i) {
+    names.push(n);
+    vars.push(v);
+    vals.push(a);
+    ins.push(i);
+}
+
+List<string> ff_first(List<string> l, int n) {
+    List<string> out = new List<string>();
+    for (int i = 0; i < n; i += 1) { out.push(l[i]); }
+    return out;
+}
+
+List<Thm> ff_first_t(List<Thm> l, int n) {
+    List<Thm> out = new List<Thm>();
+    for (int i = 0; i < n; i += 1) { out.push(l[i]); }
+    return out;
+}
+
+// REGS, MEM, OFL, SFL, ZFL, CFL and PC of MKST
+List<Thm> ff_accs(FnFrame f) {
+    Thm? a = f.c.m.acc;
+    List<Thm> out = new List<Thm>();
+    for (int i = 0; i < 6; i += 1) {
+        add_all(out, thms(conjunct2(a), none, none, none));
+        a = conjunct1(a);
+    }
+    add_all(out, thms(a, none, none, none));
+    return out;
+}
+
+bool ff_ok(Thm? t) {
+    if (let x = t) { return true; }
+    return false;
+}
+
+string cc_cut(Thm? t) {
+    if (let x = t) {
+        string s = hol_tm_string(hol_concl(x));
+        if (s.len() > 700) { return s.slice(0, 700); }
+        return s;
+    }
+    return "none";
+}
+
+// Frame addresses as push addresses below R:
+//     PA j (PA i r) = PA (j + SUC i) r          R - 8 = PA 0 R
+//     ((R - 8) - 8) - 8 nv = PA (SUC nv) R      PA 0 R + SLOT x = PA (SUC (SUC x)) R
+//     PA 0 R + 8 = R
+void ff_pa(FnFrame f) {
+    CompileE c = f.c;
+    WordRing w = c.wr;
+    HolContext ctx = f.ctx;
+    HolTerm? wsub = const_named(ctx, "word_sub");
+    HolTerm? n2w = const_named(ctx, "n2w");
+    tdeclare(ctx, "ii jj", hol_type_of(fft(f, "0")));
+    // PA j (PA i r) = PA (j + SUC i) r
+    Thm? ci = spec(fft(f, "rr"), spec(fft(f, "ii"), c.pa_closed));
+    Thm? cj = spec(fft(f, "PA ii rr"), spec(fft(f, "jj"), c.pa_closed));
+    Thm? l1 = trans(cj, ap_thm(ap_term_opt(wsub, ci), fft(f, "n2w (8 * SUC jj)")));
+    Thm? l2 = trans(l1, spec(fft(f, "n2w (8 * SUC jj)"), spec(fft(f, "n2w (8 * SUC ii)"), spec(fft(f, "rr"), w.sub_sub))));
+    Thm? l3 = trans(l2, ap_term_opt(mk_comb(wsub, fft(f, "rr")), trans(spec(fft(f, "8 * SUC jj"), spec(fft(f, "8 * SUC ii"), w.n2w_add)), ap_term_opt(n2w, arith_prove(f.dp, fft(f, "8 * SUC ii + 8 * SUC jj = 8 * SUC (jj + SUC ii)"))))));
+    Thm? r1 = spec(fft(f, "rr"), spec(fft(f, "jj + SUC ii"), c.pa_closed));
+    f.pa_add = gen(fft(f, "ii"), gen(fft(f, "jj"), gen(fft(f, "rr"), trans(l3, sym(r1)))));
+    // R - 8 = PA 0 R
+    Thm? p0 = rewrite_with(thms(conjunct1(c.pa_spec), conjunct2(c.pa_spec), none, none), fft(f, "PA 0 rr"));
+    f.pa_base = gen(fft(f, "rr"), sym(p0));
+    // ((R - 8) - 8) - 8 nv = PA (SUC nv) R
+    Thm? s1 = spec(fft(f, "n2w 8"), spec(fft(f, "n2w 8"), spec(fft(f, "rr"), w.sub_sub)));
+    Thm? s2 = trans(s1, ap_term_opt(mk_comb(wsub, fft(f, "rr")), spec(fft(f, "8"), spec(fft(f, "8"), w.n2w_add))));
+    Thm? s3 = trans(ap_thm(ap_term_opt(wsub, s2), fft(f, "n2w (8 * nv)")), spec(fft(f, "n2w (8 * nv)"), spec(fft(f, "n2w (8 + 8)"), spec(fft(f, "rr"), w.sub_sub))));
+    Thm? s4 = trans(s3, ap_term_opt(mk_comb(wsub, fft(f, "rr")), trans(spec(fft(f, "8 * nv"), spec(fft(f, "8 + 8"), w.n2w_add)), ap_term_opt(n2w, arith_prove(f.dp, fft(f, "(8 + 8) + 8 * nv = 8 * SUC (SUC nv)"))))));
+    f.pa_rsp = gen(fft(f, "rr"), trans(s4, sym(spec(fft(f, "rr"), spec(fft(f, "SUC nv"), c.pa_closed)))));
+    // PA 0 R + SLOT x = PA (SUC (SUC x)) R
+    Thm? sl = ap_term_opt(mk_comb(const_named(ctx, "word_add"), fft(f, "PA 0 rr")), unfold_norm(c.slot_def, fft(f, "SLOT x")));
+    Thm? sd = sym(unfold_norm(c.cs.sv.ct.sub_def, fft(f, "word_sub (PA 0 rr) (n2w (16 + 8 * x))")));
+    Thm? b0 = ap_thm(ap_term_opt(wsub, sym(f_pa0(f, p0))), fft(f, "n2w (16 + 8 * x)"));
+    Thm? t1 = trans(trans(sl, sd), b0);
+    Thm? t2 = trans(t1, spec(fft(f, "n2w (16 + 8 * x)"), spec(fft(f, "n2w 8"), spec(fft(f, "rr"), w.sub_sub))));
+    Thm? t3 = trans(t2, ap_term_opt(mk_comb(wsub, fft(f, "rr")), trans(spec(fft(f, "16 + 8 * x"), spec(fft(f, "8"), w.n2w_add)), ap_term_opt(n2w, arith_prove(f.dp, fft(f, "8 + (16 + 8 * x) = 8 * SUC (SUC (SUC x))"))))));
+    f.pa_slot = gen(fft(f, "rr"), gen(fft(f, "x"), trans(t3, sym(spec(fft(f, "rr"), spec(fft(f, "SUC (SUC x)"), c.pa_closed))))));
+    // PA 0 R + 8 = R
+    Thm? tp = trans(ap_thm(ap_term_opt(const_named(ctx, "word_add"), p0), fft(f, "n2w 8")), spec(fft(f, "n2w 8"), spec(fft(f, "rr"), c.cs.sv.sub_inv)));
+    f.pa_top = gen(fft(f, "rr"), tp);
+}
+
+// |- word_sub rr (n2w 8) = PA 0 rr, from |- PA 0 rr = word_sub rr (n2w 8)
+Thm? f_pa0(FnFrame f, Thm? p0) { return sym(p0); }
