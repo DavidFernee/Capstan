@@ -1,0 +1,430 @@
+// The integers, as a new HOL type, built only through the kernel's rules.
+//
+// As in HOL Light, an integer is an equivalence class of pairs of natural numbers, the pair
+// (a, b) standing for a - b:
+//
+//     INT_REL a b = \x y. a + y = x + b          (the class of (a, b), as a predicate)
+//     int         = { R | ?a b. R = INT_REL a b }  (a type definition, ABS_int / REP_int)
+//     INT a b     = ABS_int (INT_REL a b)
+//
+// The key theorem is INT a b = INT c d <=> a + d = c + b. Every integer is some INT a b, and
+// int_p i, int_q i choose such a and b (by the choice axiom). The operations are defined on
+// these representatives and shown to compute on any pair:
+//
+//     int_add (INT a b) (INT c d) = INT (a + c) (b + d)
+//     int_neg (INT a b)           = INT b a
+//     int_mul (INT a b) (INT c d) = INT (a * c + b * d) (a * d + b * c)
+//     int_le  (INT a b) (INT c d) = a + d <= c + b
+//     int_of_num n = INT n 0,  int_sub i j = int_add i (int_neg j),  int_lt i j = ~int_le j i
+//
+// The laws then follow by reducing each side to INT terms and proving an identity over the
+// natural numbers by normalising both sides (no pairs, no truncated subtraction). No axioms
+// are added and the kernel is unchanged. Untrusted, like the other libraries.
+
+import "lemmas.cap";
+
+struct IntTheory {
+    LemmaTheory lt;
+    HolContext ctx;
+    List<Thm> ring;
+    Ordered ac;
+    Thm? rel_def;
+    Thm? witness;
+    Thm? abs_rep;
+    Thm? rep_abs;
+    Thm? int_def;
+    Thm? rep_int;
+    Thm? int_eq;
+    Thm? cases;
+    Thm? p_def;
+    Thm? q_def;
+    Thm? split;
+    Thm? unsplit;
+    Thm? rep_eq;
+    Thm? le_cancel;
+    Thm? le_add2;
+    Thm? mul_wd;
+    Thm? add_def;
+    Thm? neg_def;
+    Thm? mul_def;
+    Thm? num_def;
+    Thm? sub_def;
+    Thm? le_def;
+    Thm? lt_def;
+    Thm? add_int;
+    Thm? neg_int;
+    Thm? mul_int;
+    Thm? num_int;
+    Thm? sub_int;
+    Thm? le_int;
+    Thm? int_diff;
+    Thm? add_comm;
+    Thm? add_assoc;
+    Thm? add_0;
+    Thm? add_inv;
+    Thm? neg_neg;
+    Thm? mul_comm;
+    Thm? mul_assoc;
+    Thm? mul_1;
+    Thm? left_distrib;
+    Thm? sub_refl;
+    Thm? mul_0;
+    Thm? neg_add;
+    Thm? right_distrib;
+    Thm? neg_mul;
+    Thm? num_inj;
+    Thm? num_add;
+    Thm? num_mul;
+    Thm? le_refl;
+    Thm? le_trans;
+    Thm? le_antisym;
+    Thm? le_total;
+    Thm? le_add;
+    Thm? num_le;
+}
+
+// Instantiate the free variables named in names (of the type of the first term) in th.
+Thm? int_inst(string names, List<HolTerm> terms, Thm? th) {
+    Tokens toks = tokenize(names);
+    List<HolTerm> vars = new List<HolTerm>();
+    for (int i = 0; i < toks.toks.len(); i += 1) { vars.push(hol_mk_var(toks.toks[i], hol_type_of(terms[i]))); }
+    if (let t = th) { return hol_inst(vars, terms, t); }
+    return none;
+}
+
+Thm? int_inst1(HolTerm v, HolTerm t, Thm? th) {
+    List<HolTerm> vars = new List<HolTerm>();
+    vars.push(v);
+    List<HolTerm> terms = new List<HolTerm>();
+    terms.push(t);
+    if (let x = th) { return hol_inst(vars, terms, x); }
+    return none;
+}
+
+List<HolTerm> int_tms(HolContext ctx, string s) {
+    List<HolTerm> out = new List<HolTerm>();
+    int start = 0;
+    for (int i = 0; i <= s.len(); i += 1) {
+        if (i == s.len() || s.slice(i, i + 1) == ";") {
+            out.push(atm(ctx, s.slice(start, i)));
+            start = i + 1;
+        }
+    }
+    return out;
+}
+
+// |- s, an identity over the natural numbers, by normalising both sides.
+Thm? int_ring(IntTheory it, string s) { return rw_prove_ord(it.ring, it.ac, atm(it.ctx, s)); }
+
+// From |- l1 = l2 and |- r1 = r2, |- (l1 = r1) = (l2 = r2), at type num.
+Thm? int_cong_eq(IntTheory it, Thm? l, Thm? r) { return mk_comb_th(ap_term(hol_mk_eq_const(hol_type_of(atm(it.ctx, "0"))), l), r); }
+
+// The same for <=.
+Thm? int_cong_le(IntTheory it, Thm? l, Thm? r) { return mk_comb_th(ap_term_opt(const_named(it.ctx, "<="), l), r); }
+
+Thm? int_plus(IntTheory it, Thm? l, Thm? r) { return mk_comb_th(ap_term_opt(const_named(it.ctx, "+"), l), r); }
+
+// |- INT A B = INT C D <=> A + D = C + B, at the given terms.
+Thm? int_eq_at(IntTheory it, string a, string b, string c, string d) { return int_inst("a b c d", int_tms(it.ctx, a + ";" + b + ";" + c + ";" + d), spec_all(it.int_eq)); }
+
+// |- INT A B = INT C D from |- A + D = C + B.
+Thm? int_eq_by(IntTheory it, string a, string b, string c, string d, Thm? e) { return eq_mp(sym(int_eq_at(it, a, b, c, d)), e); }
+
+// |- (\v. f v) applied extensionally: from |- f v = g v, |- f = g.
+Thm? int_ext(HolContext ctx, HolTerm v, string f, string g, Thm? th) { return trans(trans(sym(hol_eta(atm(ctx, f))), hol_abs_rule_opt(v, th)), hol_eta(atm(ctx, g))); }
+
+IntTheory int_theory() { return int_theory_from(lemma_theory()); }
+
+IntTheory int_theory_from(LemmaTheory lt) {
+    ArithTheory at = lt.nm.et.dt.ot.at;
+    HolContext ctx = ctx_with_vars(lt.ctx);
+    ctx_vars(ctx, "a b c d e f x y m n k", "num");
+    List<Thm> ring = arith_eqns(at);
+    add_all(ring, thms(spec_all(at.right_distrib), spec_all(at.left_distrib), sym(spec_all(at.mult_assoc)), refl_clause()));
+    Ordered ac = add_ac(at);
+    add_all(ac.eqns, thms(at.mult_sym, lt.nm.et.mult_left_comm, none, none));
+    IntTheory it = new IntTheory{lt: lt, ctx: ctx, ring: ring, ac: ac, rel_def: none, witness: none, abs_rep: none, rep_abs: none, int_def: none, rep_int: none, int_eq: none, cases: none, p_def: none, q_def: none, split: none, unsplit: none, rep_eq: none, le_cancel: none, le_add2: none, mul_wd: none, add_def: none, neg_def: none, mul_def: none, num_def: none, sub_def: none, le_def: none, lt_def: none, add_int: none, neg_int: none, mul_int: none, num_int: none, sub_int: none, le_int: none, int_diff: none, add_comm: none, add_assoc: none, add_0: none, add_inv: none, neg_neg: none, mul_comm: none, mul_assoc: none, mul_1: none, left_distrib: none, sub_refl: none, mul_0: none, neg_add: none, right_distrib: none, neg_mul: none, num_inj: none, num_add: none, num_mul: none, le_refl: none, le_trans: none, le_antisym: none, le_total: none, le_add: none, num_le: none};
+    int_type(it);
+    int_num_lemmas(it);
+    int_ops(it);
+    int_laws(it);
+    int_order(it);
+    return it;
+}
+
+// The type, INT, and INT a b = INT c d <=> a + d = c + b.
+void int_type(IntTheory it) {
+    HolContext ctx = it.ctx;
+    it.rel_def = hol_new_definition("INT_REL", atm(ctx, "\\a b x y. a + y = x + b"));
+    ctx_add_const(ctx, "INT_REL", defined(it.rel_def));
+    HolTerm pred = atm(ctx, "\\R. ?a b. R = INT_REL a b");
+    // |- pred (INT_REL 0 0)
+    HolTerm zero = atm(ctx, "0");
+    if (let pz = hol_mk_comb(pred, atm(ctx, "INT_REL 0 0"))) {
+        Thm? pw = beta_norm(pz);
+        Thm? inner = exists_intro(atm(ctx, "?b. INT_REL 0 0 = INT_REL 0 b"), zero, hol_refl(atm(ctx, "INT_REL 0 0")));
+        Thm? outer = exists_intro(atm(ctx, "?a b. INT_REL 0 0 = INT_REL a b"), zero, inner);
+        it.witness = eq_mp(sym(pw), outer);
+    }
+    if (let w = it.witness) {
+        if (let td = hol_new_type_definition("int", "ABS_int", "REP_int", w)) {
+            it.abs_rep = td.abs_rep;
+            it.rep_abs = td.rep_abs;
+            if (let l = lhs_of(hol_concl(td.abs_rep))) {
+                ctx_add_type(ctx, "int", hol_type_of(l));
+                ctx_add_const(ctx, "ABS_int", hol_rator(l));
+                if (let inner = hol_rand(l)) { ctx_add_const(ctx, "REP_int", hol_rator(inner)); }
+            }
+        }
+    }
+    ctx_vars(ctx, "i j h", "int");
+    it.int_def = hol_new_definition("INT", atm(ctx, "\\a b. ABS_int (INT_REL a b)"));
+    ctx_add_const(ctx, "INT", defined(it.int_def));
+    HolTerm a = atm(ctx, "a");
+    HolTerm b = atm(ctx, "b");
+    HolTerm c = atm(ctx, "c");
+    HolTerm d = atm(ctx, "d");
+    HolTerm x = atm(ctx, "x");
+    HolTerm y = atm(ctx, "y");
+    HolTerm i = atm(ctx, "i");
+    // REP_int (INT a b) = INT_REL a b
+    HolTerm rel_ab = atm(ctx, "INT_REL a b");
+    HolTerm rv = hol_mk_var("r", hol_type_of(rel_ab));
+    Thm? valid_ab = none;
+    if (let pab = hol_mk_comb(pred, rel_ab)) {
+        Thm? inner = exists_intro(atm(ctx, "?b'. INT_REL a b = INT_REL a b'"), b, hol_refl(rel_ab));
+        Thm? outer = exists_intro(atm(ctx, "?a' b'. INT_REL a b = INT_REL a' b'"), a, inner);
+        valid_ab = eq_mp(sym(beta_norm(pab)), outer);
+    }
+    Thm? rl = eq_mp(int_inst1(rv, rel_ab, it.rep_abs), valid_ab);
+    it.rep_int = gen(a, gen(b, trans(ap_term_opt(const_named(ctx, "REP_int"), unfold_norm(it.int_def, atm(ctx, "INT a b"))), rl)));
+    // INT a b = INT c d ==> a + d = c + b
+    HolTerm heq = atm(ctx, "INT a b = INT c d");
+    Thm? r1 = ap_term_opt(const_named(ctx, "REP_int"), hol_assume(heq));
+    Thm? r2 = trans(trans(sym(spec(b, spec(a, it.rep_int))), r1), spec(d, spec(c, it.rep_int)));
+    Thm? r3 = ap_thm(ap_thm(r2, c), d);
+    Thm? u1 = unfold_norm(it.rel_def, atm(ctx, "INT_REL a b c d"));
+    Thm? u2 = unfold_norm(it.rel_def, atm(ctx, "INT_REL c d c d"));
+    Thm? fwd = eqt_elim(trans(trans(trans(sym(u1), r3), u2), eqt_intro(hol_refl(atm(ctx, "c + d")))));
+    // a + d = c + b ==> INT a b = INT c d, by extensionality
+    HolTerm hn = atm(ctx, "a + d = c + b");
+    Thm? lc = spec_all(it.lt.add_lcancel);
+    Thm? l1 = sym(int_inst("p m n", int_tms(ctx, "d; a + y; x + b"), lc));
+    Thm? left = trans(trans(int_ring(it, "d + (a + y) = (a + d) + y"), ap_thm(ap_term_opt(const_named(ctx, "+"), hol_assume(hn)), y)), int_ring(it, "(c + b) + y = b + (c + y)"));
+    Thm? mid = int_cong_eq(it, left, int_ring(it, "d + (x + b) = b + (x + d)"));
+    Thm? l2 = int_inst("p m n", int_tms(ctx, "b; c + y; x + d"), lc);
+    Thm? body = trans(trans(l1, mid), l2);
+    Thm? fxy = trans(trans(unfold_norm(it.rel_def, atm(ctx, "INT_REL a b x y")), body), sym(unfold_norm(it.rel_def, atm(ctx, "INT_REL c d x y"))));
+    Thm? fx = int_ext(ctx, y, "INT_REL a b x", "INT_REL c d x", fxy);
+    Thm? fr = int_ext(ctx, x, "INT_REL a b", "INT_REL c d", fx);
+    Thm? bwd = trans(trans(unfold_norm(it.int_def, atm(ctx, "INT a b")), ap_term_opt(const_named(ctx, "ABS_int"), fr)), sym(unfold_norm(it.int_def, atm(ctx, "INT c d"))));
+    it.int_eq = gen(a, gen(b, gen(c, gen(d, deduct_antisym(bwd, fwd)))));
+    // every integer is some INT a b
+    Thm? ar_i = int_inst1(hol_mk_var("a", hol_type_of(i)), i, it.abs_rep);
+    Thm? ra = int_inst1(rv, atm(ctx, "REP_int i"), it.rep_abs);
+    Thm? p_rep = eq_mp(sym(ra), ap_term_opt(const_named(ctx, "REP_int"), ar_i));
+    Thm? p_rep2 = none;
+    if (let pr = hol_mk_comb(pred, atm(ctx, "REP_int i"))) { p_rep2 = eq_mp(beta_norm(pr), p_rep); }
+    HolTerm hin = atm(ctx, "REP_int i = INT_REL a b");
+    Thm? i_int = trans(trans(sym(ar_i), ap_term_opt(const_named(ctx, "ABS_int"), hol_assume(hin))), sym(unfold_norm(it.int_def, atm(ctx, "INT a b"))));
+    Thm? ex_ab = exists_intro(atm(ctx, "?a b. i = INT a b"), a, exists_intro(atm(ctx, "?b. i = INT a b"), b, i_int));
+    Thm? got_b = choose(b, hol_assume(atm(ctx, "?b. REP_int i = INT_REL a b")), ex_ab);
+    it.cases = gen(i, choose(a, p_rep2, got_b));
+    // int_p i and int_q i: a representing pair, by choice
+    it.p_def = hol_new_definition("int_p", atm(ctx, "\\i. @a. ?b. i = INT a b"));
+    ctx_add_const(ctx, "int_p", defined(it.p_def));
+    it.q_def = hol_new_definition("int_q", atm(ctx, "\\i. @b. i = INT (int_p i) b"));
+    ctx_add_const(ctx, "int_q", defined(it.q_def));
+    Thm? s1 = select_rule_ex(spec(i, it.cases));
+    Thm? s1p = rewrite_rule(thms(sym(unfold_norm(it.p_def, atm(ctx, "int_p i"))), none, none, none), s1);
+    Thm? s2 = select_rule_ex(s1p);
+    Thm? sp = trans(s2, ap_term(atm(ctx, "INT (int_p i)"), sym(unfold_norm(it.q_def, atm(ctx, "int_q i")))));
+    it.split = gen(i, sp);
+    it.unsplit = gen(i, sym(sp));
+    // a + int_q (INT a b) = int_p (INT a b) + b
+    Thm? sab = spec(atm(ctx, "INT a b"), it.split);
+    it.rep_eq = gen(a, gen(b, eq_mp(int_eq_at(it, "a", "b", "int_p (INT a b)", "int_q (INT a b)"), sab)));
+}
+
+// Facts about the natural numbers used below.
+void int_num_lemmas(IntTheory it) {
+    HolContext ctx = it.ctx;
+    LemmaTheory lt = it.lt;
+    Thm? lc = spec_all(lt.add_lcancel);
+    HolTerm m = atm(ctx, "m");
+    HolTerm n = atm(ctx, "n");
+    HolTerm k = atm(ctx, "k");
+    HolTerm d = atm(ctx, "d");
+    // (m + k <= n + k) = (m <= n)
+    Thm? lhs = spec(atm(ctx, "n + k"), spec(atm(ctx, "m + k"), lt.le_exists));
+    Thm? body = trans(int_cong_eq(it, int_ring(it, "n + k = k + n"), int_ring(it, "(m + k) + d = k + (m + d)")), int_inst("p m n", int_tms(ctx, "k; n; m + d"), lc));
+    Thm? ex = ap_term_opt(exists_const(hol_type_of(n)), hol_abs_rule_opt(d, body));
+    Thm? rhs = spec(n, spec(m, lt.le_exists));
+    it.le_cancel = gen(m, gen(n, gen(k, trans(trans(lhs, ex), sym(rhs)))));
+    // m <= n ==> a <= b ==> m + a <= n + b
+    HolTerm a = atm(ctx, "a");
+    HolTerm b = atm(ctx, "b");
+    HolTerm h1 = atm(ctx, "m <= n");
+    HolTerm h2 = atm(ctx, "a <= b");
+    Thm? s1 = eq_mp(sym(int_inst("m n k", int_tms(ctx, "m; n; a"), spec_all(it.le_cancel))), hol_assume(h1));
+    Thm? s2a = eq_mp(sym(int_inst("m n k", int_tms(ctx, "a; b; n"), spec_all(it.le_cancel))), hol_assume(h2));
+    Thm? s2 = eq_mp(int_cong_le(it, int_ring(it, "a + n = n + a"), int_ring(it, "b + n = n + b")), s2a);
+    Thm? tr = mp(mp(int_inst("m n p", int_tms(ctx, "m + a; n + a; n + b"), spec_all(lt.le_trans)), s1), s2);
+    it.le_add2 = gen(m, gen(n, gen(a, gen(b, disch(h1, disch(h2, tr))))));
+    // a + f = e + b ==> (e*c + f*d) + (a*d + b*c) = (a*c + b*d) + (e*d + f*c)
+    HolTerm hw = atm(ctx, "a + f = e + b");
+    Thm? hwt = hol_assume(hw);
+    HolTerm? times = const_named(ctx, "*");
+    Thm? c1 = ap_term_opt(mk_comb(times, atm(ctx, "c")), sym(hwt));
+    Thm? c2 = ap_term_opt(mk_comb(times, atm(ctx, "d")), hwt);
+    Thm? cg = int_plus(it, c1, c2);
+    Thm? w = trans(trans(int_ring(it, "(e * c + f * d) + (a * d + b * c) = c * (e + b) + d * (a + f)"), cg), int_ring(it, "c * (a + f) + d * (e + b) = (a * c + b * d) + (e * d + f * c)"));
+    it.mul_wd = disch(hw, w);
+}
+
+// The operations, and how they compute on INT a b.
+void int_ops(IntTheory it) {
+    HolContext ctx = it.ctx;
+    it.add_def = hol_new_definition("int_add", atm(ctx, "\\i j. INT (int_p i + int_p j) (int_q i + int_q j)"));
+    ctx_add_const(ctx, "int_add", defined(it.add_def));
+    it.neg_def = hol_new_definition("int_neg", atm(ctx, "\\i. INT (int_q i) (int_p i)"));
+    ctx_add_const(ctx, "int_neg", defined(it.neg_def));
+    it.mul_def = hol_new_definition("int_mul", atm(ctx, "\\i j. INT (int_p i * int_p j + int_q i * int_q j) (int_p i * int_q j + int_q i * int_p j)"));
+    ctx_add_const(ctx, "int_mul", defined(it.mul_def));
+    it.num_def = hol_new_definition("int_of_num", atm(ctx, "\\n. INT n 0"));
+    ctx_add_const(ctx, "int_of_num", defined(it.num_def));
+    it.sub_def = hol_new_definition("int_sub", atm(ctx, "\\i j. int_add i (int_neg j)"));
+    ctx_add_const(ctx, "int_sub", defined(it.sub_def));
+    it.le_def = hol_new_definition("int_le", atm(ctx, "\\i j. int_p i + int_q j <= int_p j + int_q i"));
+    ctx_add_const(ctx, "int_le", defined(it.le_def));
+    it.lt_def = hol_new_definition("int_lt", atm(ctx, "\\i j. ~(int_le j i)"));
+    ctx_add_const(ctx, "int_lt", defined(it.lt_def));
+    string p1 = "int_p (INT a b)";
+    string q1 = "int_q (INT a b)";
+    string p2 = "int_p (INT c d)";
+    string q2 = "int_q (INT c d)";
+    HolTerm a = atm(ctx, "a");
+    HolTerm b = atm(ctx, "b");
+    HolTerm c = atm(ctx, "c");
+    HolTerm d = atm(ctx, "d");
+    HolTerm n = atm(ctx, "n");
+    HolTerm i = atm(ctx, "i");
+    HolTerm j = atm(ctx, "j");
+    Thm? h1 = spec(b, spec(a, it.rep_eq));
+    Thm? h2 = spec(d, spec(c, it.rep_eq));
+    // addition
+    Thm? ua = unfold_norm(it.add_def, atm(ctx, "int_add (INT a b) (INT c d)"));
+    Thm? ea = trans(trans(int_ring(it, "(" + p1 + " + " + p2 + ") + (b + d) = (" + p1 + " + b) + (" + p2 + " + d)"), int_plus(it, sym(h1), sym(h2))), int_ring(it, "(a + " + q1 + ") + (c + " + q2 + ") = (a + c) + (" + q1 + " + " + q2 + ")"));
+    it.add_int = gen(a, gen(b, gen(c, gen(d, trans(ua, int_eq_by(it, p1 + " + " + p2, q1 + " + " + q2, "a + c", "b + d", ea))))));
+    // negation
+    Thm? un = unfold_norm(it.neg_def, atm(ctx, "int_neg (INT a b)"));
+    Thm? en = trans(trans(int_ring(it, q1 + " + a = a + " + q1), h1), int_ring(it, p1 + " + b = b + " + p1));
+    it.neg_int = gen(a, gen(b, trans(un, int_eq_by(it, q1, p1, "b", "a", en))));
+    // multiplication, changing one argument's representative at a time
+    Thm? um = unfold_norm(it.mul_def, atm(ctx, "int_mul (INT a b) (INT c d)"));
+    Thm? w1 = mp(int_inst("a b e f c d", int_tms(ctx, "a; b; " + p1 + "; " + q1 + "; " + p2 + "; " + q2), it.mul_wd), h1);
+    Thm? st1 = int_eq_by(it, p1 + " * " + p2 + " + " + q1 + " * " + q2, p1 + " * " + q2 + " + " + q1 + " * " + p2, "a * " + p2 + " + b * " + q2, "a * " + q2 + " + b * " + p2, w1);
+    Thm? w2 = mp(int_inst("a b e f c d", int_tms(ctx, "c; d; " + p2 + "; " + q2 + "; a; b"), it.mul_wd), h2);
+    string nl = "(a * " + p2 + " + b * " + q2 + ") + (a * d + b * c)";
+    string nr = "(a * c + b * d) + (a * " + q2 + " + b * " + p2 + ")";
+    string wl = "(" + p2 + " * a + " + q2 + " * b) + (c * b + d * a)";
+    string wr = "(c * a + d * b) + (" + p2 + " * b + " + q2 + " * a)";
+    Thm? e2 = trans(trans(int_ring(it, nl + " = " + wl), w2), int_ring(it, wr + " = " + nr));
+    Thm? st2 = int_eq_by(it, "a * " + p2 + " + b * " + q2, "a * " + q2 + " + b * " + p2, "a * c + b * d", "a * d + b * c", e2);
+    it.mul_int = gen(a, gen(b, gen(c, gen(d, trans(trans(um, st1), st2)))));
+    // embedding, subtraction
+    it.num_int = gen(n, unfold_norm(it.num_def, atm(ctx, "int_of_num n")));
+    it.sub_int = gen(i, gen(j, unfold_norm(it.sub_def, atm(ctx, "int_sub i j"))));
+    // order: add b + d to both sides, use the representatives' equations, cancel
+    Thm? ul = unfold_norm(it.le_def, atm(ctx, "int_le (INT a b) (INT c d)"));
+    Thm? lc1 = sym(int_inst("m n k", int_tms(ctx, p1 + " + " + q2 + "; " + p2 + " + " + q1 + "; b + d"), spec_all(it.le_cancel)));
+    Thm? lhs = trans(trans(int_ring(it, "(" + p1 + " + " + q2 + ") + (b + d) = (" + p1 + " + b) + (" + q2 + " + d)"), int_plus(it, sym(h1), hol_refl(atm(ctx, q2 + " + d")))), int_ring(it, "(a + " + q1 + ") + (" + q2 + " + d) = (a + d) + (" + q1 + " + " + q2 + ")"));
+    Thm? rhs = trans(trans(int_ring(it, "(" + p2 + " + " + q1 + ") + (b + d) = (" + p2 + " + d) + (" + q1 + " + b)"), int_plus(it, sym(h2), hol_refl(atm(ctx, q1 + " + b")))), int_ring(it, "(c + " + q2 + ") + (" + q1 + " + b) = (c + b) + (" + q1 + " + " + q2 + ")"));
+    Thm? lc2 = int_inst("m n k", int_tms(ctx, "a + d; c + b; " + q1 + " + " + q2), spec_all(it.le_cancel));
+    it.le_int = gen(a, gen(b, gen(c, gen(d, trans(trans(trans(ul, lc1), int_cong_le(it, lhs, rhs)), lc2)))));
+}
+
+// Prove an equation between INT terms: compute both sides, compare by int_eq, normalise.
+Thm? int_rw(IntTheory it, string s) {
+    List<Thm> eqs = thms(it.add_int, it.neg_int, it.mul_int, it.num_int);
+    add_all(eqs, thms(it.sub_int, it.int_eq, none, none));
+    add_all(eqs, it.ring);
+    return rw_prove_ord(eqs, it.ac, atm(it.ctx, s));
+}
+
+// From a theorem about INT a b, INT c d and INT e f, the same about any i, j and h.
+Thm? int_lift(IntTheory it, Thm? th) {
+    HolContext ctx = it.ctx;
+    Thm? inst = int_inst("a b c d e f", int_tms(ctx, "int_p i; int_q i; int_p j; int_q j; int_p h; int_q h"), th);
+    Thm? back = rewrite_rule(thms(it.unsplit, none, none, none), inst);
+    // quantify over the integer variables that occur, i outermost
+    Thm? out = back;
+    List<string> names = new List<string>();
+    names.push("h");
+    names.push("j");
+    names.push("i");
+    for (int k = 0; k < names.len(); k += 1) {
+        HolTerm v = atm(ctx, names[k]);
+        if (let t = out) {
+            if (hol_free_in(v, hol_concl(t))) { out = gen(v, out); }
+        }
+    }
+    return out;
+}
+
+// The algebraic laws.
+void int_laws(IntTheory it) {
+    HolContext ctx = it.ctx;
+    it.int_diff = gen(atm(ctx, "a"), gen(atm(ctx, "b"), int_rw(it, "INT a b = int_sub (int_of_num a) (int_of_num b)")));
+    it.add_comm = int_lift(it, int_rw(it, "int_add (INT a b) (INT c d) = int_add (INT c d) (INT a b)"));
+    it.add_assoc = int_lift(it, int_rw(it, "int_add (INT a b) (int_add (INT c d) (INT e f)) = int_add (int_add (INT a b) (INT c d)) (INT e f)"));
+    it.add_0 = int_lift(it, int_rw(it, "int_add (int_of_num 0) (INT a b) = INT a b"));
+    it.add_inv = int_lift(it, int_rw(it, "int_add (int_neg (INT a b)) (INT a b) = int_of_num 0"));
+    it.neg_neg = int_lift(it, int_rw(it, "int_neg (int_neg (INT a b)) = INT a b"));
+    it.mul_comm = int_lift(it, int_rw(it, "int_mul (INT a b) (INT c d) = int_mul (INT c d) (INT a b)"));
+    it.mul_assoc = int_lift(it, int_rw(it, "int_mul (INT a b) (int_mul (INT c d) (INT e f)) = int_mul (int_mul (INT a b) (INT c d)) (INT e f)"));
+    it.mul_1 = int_lift(it, int_rw(it, "int_mul (int_of_num (SUC 0)) (INT a b) = INT a b"));
+    it.left_distrib = int_lift(it, int_rw(it, "int_mul (INT a b) (int_add (INT c d) (INT e f)) = int_add (int_mul (INT a b) (INT c d)) (int_mul (INT a b) (INT e f))"));
+    it.right_distrib = int_lift(it, int_rw(it, "int_mul (int_add (INT a b) (INT c d)) (INT e f) = int_add (int_mul (INT a b) (INT e f)) (int_mul (INT c d) (INT e f))"));
+    it.sub_refl = int_lift(it, int_rw(it, "int_sub (INT a b) (INT a b) = int_of_num 0"));
+    it.mul_0 = int_lift(it, int_rw(it, "int_mul (int_of_num 0) (INT a b) = int_of_num 0"));
+    it.neg_add = int_lift(it, int_rw(it, "int_neg (int_add (INT a b) (INT c d)) = int_add (int_neg (INT a b)) (int_neg (INT c d))"));
+    it.neg_mul = int_lift(it, int_rw(it, "int_mul (int_neg (INT a b)) (INT c d) = int_neg (int_mul (INT a b) (INT c d))"));
+    HolTerm m = atm(ctx, "m");
+    HolTerm n = atm(ctx, "n");
+    it.num_inj = gen(m, gen(n, int_rw(it, "(int_of_num m = int_of_num n) = (m = n)")));
+    it.num_add = gen(m, gen(n, int_rw(it, "int_of_num (m + n) = int_add (int_of_num m) (int_of_num n)")));
+    it.num_mul = gen(m, gen(n, int_rw(it, "int_of_num (m * n) = int_mul (int_of_num m) (int_of_num n)")));
+}
+
+// |- goal, from |- the goal rewritten with le_int (and the given equations).
+Thm? int_by_num(IntTheory it, List<Thm> eqs, string goal, Thm? fact) {
+    Thm? g = rewrite_with(eqs, atm(it.ctx, goal));
+    return eq_mp(sym(g), fact);
+}
+
+// The order laws.
+void int_order(IntTheory it) {
+    HolContext ctx = it.ctx;
+    LemmaTheory lt = it.lt;
+    OrderTheory ot = lt.nm.et.dt.ot;
+    HolTerm n = atm(ctx, "n");
+    List<Thm> le = thms(it.le_int, none, none, none);
+    Thm? refl_le = gen(n, eqt_intro(spec(n, ot.le_refl)));
+    List<Thm> lr = thms(it.le_int, refl_le, none, none);
+    it.le_refl = int_lift(it, rw_prove(lr, atm(ctx, "int_le (INT a b) (INT a b)")));
+    it.le_total = int_lift(it, int_by_num(it, le, "int_le (INT a b) (INT c d) \\/ int_le (INT c d) (INT a b)", int_inst("m n", int_tms(ctx, "a + d; c + b"), spec_all(lt.le_total))));
+    it.le_antisym = int_lift(it, int_by_num(it, thms(it.le_int, it.int_eq, none, none), "int_le (INT a b) (INT c d) ==> int_le (INT c d) (INT a b) ==> (INT a b = INT c d)", int_inst("m n", int_tms(ctx, "a + d; c + b"), spec_all(lt.le_antisym))));
+    // transitivity: add the two hypotheses, rearrange, cancel c + d
+    HolTerm t1 = atm(ctx, "a + d <= c + b");
+    HolTerm t2 = atm(ctx, "c + f <= e + d");
+    Thm? sum = mp(mp(int_inst("m n a b", int_tms(ctx, "a + d; c + b; c + f; e + d"), spec_all(it.le_add2)), hol_assume(t1)), hol_assume(t2));
+    Thm? re = eq_mp(int_cong_le(it, int_ring(it, "(a + d) + (c + f) = (a + f) + (c + d)"), int_ring(it, "(c + b) + (e + d) = (e + b) + (c + d)")), sum);
+    Thm? got = eq_mp(int_inst("m n k", int_tms(ctx, "a + f; e + b; c + d"), spec_all(it.le_cancel)), re);
+    it.le_trans = int_lift(it, int_by_num(it, le, "int_le (INT a b) (INT c d) ==> int_le (INT c d) (INT e f) ==> int_le (INT a b) (INT e f)", disch(t1, disch(t2, got))));
+    // adding the same integer to both sides
+    Thm? la = trans(int_cong_le(it, int_ring(it, "(a + e) + (d + f) = (a + d) + (e + f)"), int_ring(it, "(c + e) + (b + f) = (c + b) + (e + f)")), int_inst("m n k", int_tms(ctx, "a + d; c + b; e + f"), spec_all(it.le_cancel)));
+    it.le_add = int_lift(it, int_by_num(it, thms(it.add_int, it.le_int, none, none), "int_le (int_add (INT a b) (INT e f)) (int_add (INT c d) (INT e f)) = int_le (INT a b) (INT c d)", la));
+    HolTerm m = atm(ctx, "m");
+    it.num_le = gen(m, gen(n, rw_prove(thms(it.num_int, it.le_int, lt.nm.et.dt.ot.at.add_0_right, none), atm(ctx, "int_le (int_of_num m) (int_of_num n) = (m <= n)"))));
+}

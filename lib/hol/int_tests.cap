@@ -1,0 +1,48 @@
+import "int.cap";
+
+string show(Thm? th) {
+    if (let t = th) { return hol_thm_string(t); }
+    return "none";
+}
+
+test "integers" {
+    IntTheory it = int_theory();
+    // the type: equality of representatives, every integer is some INT a b
+    assert(show(it.int_eq) == " |- (! (\\a. (! (\\b. (! (\\c. (! (\\d. ((((INT a) b) = ((INT c) d)) = (((+ a) d) = ((+ c) b)))))))))))");
+    assert(show(it.cases) == " |- (! (\\i. (? (\\a. (? (\\b. (i = ((INT a) b))))))))");
+    assert(show(it.split) == " |- (! (\\i. (i = ((INT (int_p i)) (int_q i)))))");
+    // the operations compute on representatives
+    assert(show(it.add_int) == " |- (! (\\a. (! (\\b. (! (\\c. (! (\\d. (((int_add ((INT a) b)) ((INT c) d)) = ((INT ((+ a) c)) ((+ b) d)))))))))))");
+    assert(show(it.neg_int) == " |- (! (\\a. (! (\\b. ((int_neg ((INT a) b)) = ((INT b) a))))))");
+    assert(show(it.mul_int) == " |- (! (\\a. (! (\\b. (! (\\c. (! (\\d. (((int_mul ((INT a) b)) ((INT c) d)) = ((INT ((+ ((* a) c)) ((* b) d))) ((+ ((* a) d)) ((* b) c))))))))))))");
+    assert(show(it.num_int) == " |- (! (\\n. ((int_of_num n) = ((INT n) 0))))");
+    assert(show(it.sub_int) == " |- (! (\\i. (! (\\j. (((int_sub i) j) = ((int_add i) (int_neg j)))))))");
+    assert(show(it.le_int) == " |- (! (\\a. (! (\\b. (! (\\c. (! (\\d. (((int_le ((INT a) b)) ((INT c) d)) = ((<= ((+ a) d)) ((+ c) b)))))))))))");
+    assert(show(it.int_diff) == " |- (! (\\a. (! (\\b. (((INT a) b) = ((int_sub (int_of_num a)) (int_of_num b)))))))");
+    // ring laws
+    assert(show(it.add_comm) == " |- (! (\\i. (! (\\j. (((int_add i) j) = ((int_add j) i))))))");
+    assert(show(it.add_assoc) == " |- (! (\\i. (! (\\j. (! (\\h. (((int_add i) ((int_add j) h)) = ((int_add ((int_add i) j)) h))))))))");
+    assert(show(it.add_0) == " |- (! (\\i. (((int_add (int_of_num 0)) i) = i)))");
+    assert(show(it.add_inv) == " |- (! (\\i. (((int_add (int_neg i)) i) = (int_of_num 0))))");
+    assert(show(it.neg_neg) == " |- (! (\\i. ((int_neg (int_neg i)) = i)))");
+    assert(show(it.mul_comm) == " |- (! (\\i. (! (\\j. (((int_mul i) j) = ((int_mul j) i))))))");
+    assert(show(it.mul_assoc) == " |- (! (\\i. (! (\\j. (! (\\h. (((int_mul i) ((int_mul j) h)) = ((int_mul ((int_mul i) j)) h))))))))");
+    assert(show(it.mul_1) == " |- (! (\\i. (((int_mul (int_of_num (SUC 0))) i) = i)))");
+    assert(show(it.left_distrib) == " |- (! (\\i. (! (\\j. (! (\\h. (((int_mul i) ((int_add j) h)) = ((int_add ((int_mul i) j)) ((int_mul i) h)))))))))");
+    assert(show(it.right_distrib) == " |- (! (\\i. (! (\\j. (! (\\h. (((int_mul ((int_add i) j)) h) = ((int_add ((int_mul i) h)) ((int_mul j) h)))))))))");
+    assert(show(it.sub_refl) == " |- (! (\\i. (((int_sub i) i) = (int_of_num 0))))");
+    assert(show(it.mul_0) == " |- (! (\\i. (((int_mul (int_of_num 0)) i) = (int_of_num 0))))");
+    assert(show(it.neg_add) == " |- (! (\\i. (! (\\j. ((int_neg ((int_add i) j)) = ((int_add (int_neg i)) (int_neg j)))))))");
+    assert(show(it.neg_mul) == " |- (! (\\i. (! (\\j. (((int_mul (int_neg i)) j) = (int_neg ((int_mul i) j)))))))");
+    // the natural numbers embed
+    assert(show(it.num_inj) == " |- (! (\\m. (! (\\n. (((int_of_num m) = (int_of_num n)) = (m = n))))))");
+    assert(show(it.num_add) == " |- (! (\\m. (! (\\n. ((int_of_num ((+ m) n)) = ((int_add (int_of_num m)) (int_of_num n)))))))");
+    assert(show(it.num_mul) == " |- (! (\\m. (! (\\n. ((int_of_num ((* m) n)) = ((int_mul (int_of_num m)) (int_of_num n)))))))");
+    assert(show(it.num_le) == " |- (! (\\m. (! (\\n. (((int_le (int_of_num m)) (int_of_num n)) = ((<= m) n))))))");
+    // order: a total order compatible with addition
+    assert(show(it.le_refl) == " |- (! (\\i. ((int_le i) i)))");
+    assert(show(it.le_trans) == " |- (! (\\i. (! (\\j. (! (\\h. ((==> ((int_le i) j)) ((==> ((int_le j) h)) ((int_le i) h)))))))))");
+    assert(show(it.le_antisym) == " |- (! (\\i. (! (\\j. ((==> ((int_le i) j)) ((==> ((int_le j) i)) (i = j)))))))");
+    assert(show(it.le_total) == " |- (! (\\i. (! (\\j. ((\\/ ((int_le i) j)) ((int_le j) i))))))");
+    assert(show(it.le_add) == " |- (! (\\i. (! (\\j. (! (\\h. (((int_le ((int_add i) h)) ((int_add j) h)) = ((int_le i) j))))))))");
+}
