@@ -1,0 +1,231 @@
+// A formal semantics for a first subset of Capstan, from docs/SPEC.md.
+//
+// The subset: int variables in a store, integer literals, checked + - * (SPEC "Expressions":
+// "Addition, subtraction, multiplication ... are checked; an unrepresentable result stops the
+// program with CWE-190"), the comparisons < <= == (SPEC "Expressions": "== and != compare int,
+// bool and strings"; precedence and evaluation strictly left to right), and the statements
+// assignment, sequencing, if/else, while and return (SPEC "Statements").
+//
+// An int is a 64-bit word read through sval (sval.cap): its value is the true integer
+// sval w, and a checked operation is defined by whether the true integer result is in range:
+//
+//     CHK i w    = if in_range64 i then (T, w) else (F, n2w 0)          (F: the program stops)
+//     a + b      = CHK (sval a + sval b) (word_add a b)                  (likewise - and *)
+//
+// (sval.cap proves the word is then exactly the true result.) Comparisons give 1 or 0, and a
+// condition holds when its value is not 0.
+//
+// Programs are data: trees whose labels are (tag, (variable, literal)), built with tree.cap.
+//
+//     expressions  LIT w | VAR x | ADDE e1 e2 | SUBE | MULE | LTE | LEE | EQE
+//     statements   SKIP | ASSIGN x e | SEQ s1 s2 | IF c s1 s2 | WHILE c s | RETURN e
+//
+// EVAL e st : bool # word64 evaluates an expression in a store st : num -> word64 (left
+// operand first; a trap in either stops). EXEC n s st runs a statement with fuel n and gives
+// (status, (store, value)), status 0 normal, 1 returned, 2 stopped by a failed check, 3 out of
+// fuel. Fuel makes while total: each step into a sub-statement or around a loop uses one.
+// Untrusted, like the other libraries.
+
+import "sval.cap";
+import "treerec.cap";
+import "arith_dp.cap";
+
+struct CapSem {
+    SvalTheory sv;
+    TreeRec tr;
+    HolContext ctx;
+    List<Thm> rw;
+    Thm? chk_def;
+    Thm? b2w_def;
+    Thm? binop_def;
+    Thm? root_spec;
+    Thm? kid1_spec;
+    Thm? kid2_spec;
+    Thm? eval_spec;
+    Thm? upds_def;
+    Thm? step_def;
+    Thm? exec_spec;
+    Thm? lit_def;
+    Thm? var_def;
+    Thm? adde_def;
+    Thm? sube_def;
+    Thm? mule_def;
+    Thm? lte_def;
+    Thm? lee_def;
+    Thm? eqe_def;
+    Thm? skip_def;
+    Thm? assign_def;
+    Thm? seq_def;
+    Thm? if_def;
+    Thm? while_def;
+    Thm? return_def;
+    Thm? eval_lit;
+    Thm? eval_var;
+    Thm? eval_add;
+    Thm? eval_sub;
+    Thm? eval_mul;
+    Thm? eval_lt;
+    Thm? eval_le;
+    Thm? eval_eq;
+    Thm? eval_trap_l;
+    Thm? eval_trap_r;
+}
+
+void cs_copy(HolContext dst, HolContext src, string name) { ctx_add_const(dst, name, const_named(src, name)); }
+
+Thm? cs_inst_tys(List<string> names, List<HolType> tys, Thm? th) {
+    if (let t = th) { return hol_inst_type(names, tys, t); }
+    return none;
+}
+
+List<string> cs_names(string a, string b) {
+    List<string> out = new List<string>();
+    out.push(a);
+    if (b.len() > 0) { out.push(b); }
+    return out;
+}
+
+List<HolType> cs_tys(HolType a, HolType? b) {
+    List<HolType> out = new List<HolType>();
+    out.push(a);
+    if (let x = b) { out.push(x); }
+    return out;
+}
+
+HolTerm ct(CapSem cs, string s) { return atm(cs.ctx, s); }
+
+CapSem cap_sem() {
+    SvalTheory sv = sval_theory();
+    DivTheory dt = sv.it.lt.nm.et.dt;
+    TreeRec tr = tree_rec_from(tree_theory_from(list_theory_from(dt)));
+    HolContext ctx = ctx_with_vars(sv.ctx);
+    // the tree constants come from tr's context; the pair constants from the conditional theory
+    cs_copy(ctx, tr.ctx, "LEAF");
+    cs_copy(ctx, tr.ctx, "NODE");
+    cs_copy(ctx, sv.cond.ctx, ",");
+    cs_copy(ctx, sv.cond.ctx, "FST");
+    cs_copy(ctx, sv.cond.ctx, "SND");
+    HolType num = hol_type_of(atm(ctx, "0"));
+    HolType word = hol_type_of(atm(ctx, "n2w 0"));
+    HolType lab = hol_type_of(atm(ctx, "(0, (0, n2w 0))"));
+    HolType res = hol_type_of(atm(ctx, "(T, n2w 0)"));
+    HolType store = hol_ty_fun(num, word);
+    HolType tree_l = hol_type_of(atm(tr.tt.ctx, "tr"));
+    HolType tree = hol_ty_subst(cs_names("L", ""), cs_tys(lab, none), tree_l);
+    tdeclare(ctx, "x op tag", num);
+    tdeclare(ctx, "w v1 v2", word);
+    tdeclare(ctx, "c l", lab);
+    tdeclare(ctx, "st", store);
+    tdeclare(ctx, "e e1 e2 s s1 s2 t1 t2", tree);
+    tdeclare(ctx, "f1 f2", hol_ty_fun(store, res));
+    tdeclare(ctx, "y1 y2", lab);
+    tdeclare(ctx, "u1 u2", tree);
+    CapSem cs = new CapSem{sv: sv, tr: tr, ctx: ctx, rw: new List<Thm>(), chk_def: none, b2w_def: none, binop_def: none, root_spec: none, kid1_spec: none, kid2_spec: none, eval_spec: none, upds_def: none, step_def: none, exec_spec: none, lit_def: none, var_def: none, adde_def: none, sube_def: none, mule_def: none, lte_def: none, lee_def: none, eqe_def: none, skip_def: none, assign_def: none, seq_def: none, if_def: none, while_def: none, return_def: none, eval_lit: none, eval_var: none, eval_add: none, eval_sub: none, eval_mul: none, eval_lt: none, eval_le: none, eval_eq: none, eval_trap_l: none, eval_trap_r: none};
+    cs_exprs(cs, lab, res, store, tree, word, num);
+    return cs;
+}
+
+string sucs(int k) {
+    string s = "0";
+    for (int i = 0; i < k; i += 1) { s = "SUC (" + s + ")"; }
+    return s;
+}
+
+void cs_def(CapSem cs, string name, string body) {
+    Thm? d = hol_new_definition(name, ct(cs, body));
+    ctx_add_const(cs.ctx, name, defined(d));
+    if (name == "CHK") { cs.chk_def = d; }
+    if (name == "B2W") { cs.b2w_def = d; }
+    if (name == "BINOP") { cs.binop_def = d; }
+    if (name == "LIT") { cs.lit_def = d; }
+    if (name == "VAR") { cs.var_def = d; }
+    if (name == "ADDE") { cs.adde_def = d; }
+    if (name == "SUBE") { cs.sube_def = d; }
+    if (name == "MULE") { cs.mule_def = d; }
+    if (name == "LTE") { cs.lte_def = d; }
+    if (name == "LEE") { cs.lee_def = d; }
+    if (name == "EQE") { cs.eqe_def = d; }
+    if (name == "SKIP") { cs.skip_def = d; }
+    if (name == "ASSIGN") { cs.assign_def = d; }
+    if (name == "SEQ") { cs.seq_def = d; }
+    if (name == "IF") { cs.if_def = d; }
+    if (name == "WHILE") { cs.while_def = d; }
+    if (name == "RETURN") { cs.return_def = d; }
+    if (name == "UPDS") { cs.upds_def = d; }
+    if (name == "STEP") { cs.step_def = d; }
+}
+
+// Expressions: the constructors, BINOP, the tree destructors and EVAL.
+void cs_exprs(CapSem cs, HolType lab, HolType res, HolType store, HolType tree, HolType word, HolType num) {
+    HolContext ctx = cs.ctx;
+    TreeRec tr = cs.tr;
+    cs_def(cs, "CHK", "\\i w. COND (in_range64 i) (T, w) (F, n2w 0)");
+    cs_def(cs, "B2W", "\\b. COND b (n2w 1) (n2w 0)");
+    string bin = "\\op v1 v2. COND (op = " + sucs(2) + ") (CHK (int_add (sval v1) (sval v2)) (word_add v1 v2))";
+    bin = bin + " (COND (op = " + sucs(3) + ") (CHK (int_sub (sval v1) (sval v2)) (word_sub v1 v2))";
+    bin = bin + " (COND (op = " + sucs(4) + ") (CHK (int_mul (sval v1) (sval v2)) (word_mul v1 v2))";
+    bin = bin + " (COND (op = " + sucs(5) + ") (T, B2W (int_lt (sval v1) (sval v2)))";
+    bin = bin + " (COND (op = " + sucs(6) + ") (T, B2W (int_le (sval v1) (sval v2))) (T, B2W (v1 = v2))))))";
+    cs_def(cs, "BINOP", bin);
+    // ROOT, KID1, KID2 by tree recursion
+    List<string> lb = cs_names("L", "B");
+    Thm? rec_lab = cs_inst_tys(lb, cs_tys(lab, lab), tr.recursion);
+    cs.root_spec = new_spec(ctx, "ROOT", rewrite_rule(new List<Thm>(), spec(ct(cs, "\\y1 y2 c u1 u2. c"), spec(ct(cs, "\\l. l"), rec_lab))));
+    Thm? rec_tree = cs_inst_tys(lb, cs_tys(lab, tree), tr.recursion);
+    cs.kid1_spec = new_spec(ctx, "KID1", rewrite_rule(new List<Thm>(), spec(ct(cs, "\\u1 u2 c t1 t2. t1"), spec(ct(cs, "\\l. LEAF l"), rec_tree))));
+    cs.kid2_spec = new_spec(ctx, "KID2", rewrite_rule(new List<Thm>(), spec(ct(cs, "\\u1 u2 c t1 t2. t2"), spec(ct(cs, "\\l. LEAF l"), rec_tree))));
+    // EVAL by tree recursion into store -> bool # word64
+    Thm? rec_ev = cs_inst_tys(lb, cs_tys(lab, hol_ty_fun(store, res)), tr.recursion);
+    HolTerm lf = ct(cs, "\\l st. COND (FST l = 0) (T, SND (SND l)) (T, st (FST (SND l)))");
+    HolTerm nf = ct(cs, "\\f1 f2 c t1 t2 st. COND (FST (f1 st)) (COND (FST (f2 st)) (BINOP (FST c) (SND (f1 st)) (SND (f2 st))) (F, n2w 0)) (F, n2w 0)");
+    cs.eval_spec = new_spec(ctx, "EVAL", rewrite_rule(new List<Thm>(), spec(nf, spec(lf, rec_ev))));
+    // constructors
+    cs_def(cs, "LIT", "\\w. LEAF (0, (0, w))");
+    cs_def(cs, "VAR", "\\x. LEAF (" + sucs(1) + ", (x, n2w 0))");
+    cs_def(cs, "ADDE", "\\e1 e2. NODE (" + sucs(2) + ", (0, n2w 0)) e1 e2");
+    cs_def(cs, "SUBE", "\\e1 e2. NODE (" + sucs(3) + ", (0, n2w 0)) e1 e2");
+    cs_def(cs, "MULE", "\\e1 e2. NODE (" + sucs(4) + ", (0, n2w 0)) e1 e2");
+    cs_def(cs, "LTE", "\\e1 e2. NODE (" + sucs(5) + ", (0, n2w 0)) e1 e2");
+    cs_def(cs, "LEE", "\\e1 e2. NODE (" + sucs(6) + ", (0, n2w 0)) e1 e2");
+    cs_def(cs, "EQE", "\\e1 e2. NODE (" + sucs(7) + ", (0, n2w 0)) e1 e2");
+    // the rewrite set for evaluation
+    CondTheory cond = cs.sv.cond;
+    OrderTheory ot = cs.sv.it.lt.nm.et.dt.ot;
+    HolType boolt = hol_ty_bool();
+    List<string> ab = cs_names("A", "B");
+    List<string> a1 = cs_names("A", "");
+    add_all(cs.rw, thms(conjunct1(cs.eval_spec), conjunct2(cs.eval_spec), conjunct1(cs.root_spec), conjunct2(cs.root_spec)));
+    add_all(cs.rw, thms(conjunct1(cs.kid1_spec), conjunct2(cs.kid1_spec), conjunct1(cs.kid2_spec), conjunct2(cs.kid2_spec)));
+    // FST and SND at every pair type used
+    HolType wpair = hol_type_of(atm(ctx, "(0, n2w 0)"));
+    add_all(cs.rw, thms(cs_inst_tys(ab, cs_tys(num, wpair), cond.pt.fst), cs_inst_tys(ab, cs_tys(num, wpair), cond.pt.snd), cs_inst_tys(ab, cs_tys(num, word), cond.pt.fst), cs_inst_tys(ab, cs_tys(num, word), cond.pt.snd)));
+    add_all(cs.rw, thms(cs_inst_tys(ab, cs_tys(boolt, word), cond.pt.fst), cs_inst_tys(ab, cs_tys(boolt, word), cond.pt.snd), none, none));
+    add_all(cs.rw, thms(cs_inst_tys(a1, cs_tys(res, none), cond.cond_t), cs_inst_tys(a1, cs_tys(res, none), cond.cond_f), cs_inst_tys(a1, cs_tys(word, none), cond.cond_t), cs_inst_tys(a1, cs_tys(word, none), cond.cond_f)));
+    add_all(cs.rw, thms(refl_clause(), ot.suc_inj_eq, ot.suc_not_0, ot.zero_not_suc));
+    // the evaluation rules
+    HolTerm w = ct(cs, "w");
+    HolTerm x = ct(cs, "x");
+    HolTerm st = ct(cs, "st");
+    cs.eval_lit = gen(w, gen(st, rewrite_rule(cs.rw, ap_thm(ap_term_opt(const_named(ctx, "EVAL"), unfold_norm(cs.lit_def, ct(cs, "LIT w"))), st))));
+    cs.eval_var = gen(x, gen(st, rewrite_rule(cs.rw, ap_thm(ap_term_opt(const_named(ctx, "EVAL"), unfold_norm(cs.var_def, ct(cs, "VAR x"))), st))));
+    // binary operators: when both operands give values v1 and v2
+    HolTerm h1 = ct(cs, "EVAL e1 st = (T, v1)");
+    HolTerm h2 = ct(cs, "EVAL e2 st = (T, v2)");
+    List<Thm> rwb = new List<Thm>();
+    add_all(rwb, cs.rw);
+    add_all(rwb, thms(hol_assume(h1), hol_assume(h2), cs.binop_def, none));
+    cs.eval_add = cs_bin_rule(cs, "ADDE", cs.adde_def, rwb, h1, h2);
+    cs.eval_sub = cs_bin_rule(cs, "SUBE", cs.sube_def, rwb, h1, h2);
+    cs.eval_mul = cs_bin_rule(cs, "MULE", cs.mule_def, rwb, h1, h2);
+    cs.eval_lt = cs_bin_rule(cs, "LTE", cs.lte_def, rwb, h1, h2);
+    cs.eval_le = cs_bin_rule(cs, "LEE", cs.lee_def, rwb, h1, h2);
+    cs.eval_eq = cs_bin_rule(cs, "EQE", cs.eqe_def, rwb, h1, h2);
+}
+
+// |- EVAL e1 st = (T, v1) ==> EVAL e2 st = (T, v2) ==> EVAL (OP e1 e2) st = ...
+Thm? cs_bin_rule(CapSem cs, string name, Thm? def, List<Thm> rwb, HolTerm h1, HolTerm h2) {
+    HolTerm st = ct(cs, "st");
+    Thm? u = ap_thm(ap_term_opt(const_named(cs.ctx, "EVAL"), unfold_norm(def, ct(cs, name + " e1 e2"))), st);
+    Thm? r = rewrite_rule(rwb, u);
+    return disch(h1, disch(h2, r));
+}
