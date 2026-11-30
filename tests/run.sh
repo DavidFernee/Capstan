@@ -1308,6 +1308,15 @@ PYEOF
   then ok "native checked +, - and * are add/sub/imul rax, rcx then jno, the instructions modelled in lib/hol/x64.cap"
   else bad "native checked arithmetic" "the emitted bytes for checked +, - or * are not the modelled add/sub/imul rax, rcx; jno"; fi
 fi
+# Theorem 7 of docs/architecture/E2E-SLICE.md, by translation validation: for each program in
+# tests/native/e2e/, the bytes native.cap emits for f equal the model compiler's code for f, proved in
+# the HOL kernel by lib/hol/e2e_model.cap and encoded as native.cap encodes it.
+if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
+  mkdir -p "$tmp/e2e"
+  if out="$($PY "$ROOT/tests/native/e2e_tv.py" "$ROOT" "$C" "$ROOT/lib/native/rt.cap" "$tmp/e2e" 2>&1)"; then
+    ok "native code for the end-to-end corpus equals the proved model compiler's ($(grep -c 'bytes equal' <<<"$out") functions, byte for byte)"
+  else bad "end-to-end translation validation" "$(grep -v 'bytes equal' <<<"$out" | head -5)"; fi
+fi
 
 section "io: standard input and files, native and stage 0"
 for f in "$ROOT"/tests/io/*.cap; do

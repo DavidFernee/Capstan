@@ -1,0 +1,159 @@
+// The cap_sem tree of a Capstan function, for translation validation of the end-to-end slice
+// (docs/architecture/E2E-SLICE.md, theorem 7).
+//
+//     capstan run compiler/ast.cap compiler/lexer.cap compiler/parser.cap tools/e2e_tree.cap -- file.cap f
+//
+// prints "nv<TAB>tree": the number of slots and the function's body as a HOL term over cap_sem's
+// constructors (LIT, VAR, ADDE ... EQE, SKIP, ASSIGN, SEQ, IF, WHILE, RETURN). Variables are numbered
+// as compiler/native.cap numbers slots: one fresh slot per declaration, in order, allocated after its
+// initialiser (new_slot, nx_simple). Anything outside the subset (int literals and variables, + - *
+// < <= ==, declarations, plain assignment, if/else, while, return) is refused: exit status 1.
+
+struct Conv {
+    List<string> names;
+    List<int> slots;
+    List<int> marks;
+    int nslots;
+    string err;
+}
+
+void cv_fail(Conv c, string why) {
+    if (c.err == "") { c.err = why; }
+}
+
+int cv_lookup(Conv c, string name) {
+    for (int i = c.names.len() - 1; i >= 0; i -= 1) {
+        if (c.names[i] == name) { return c.slots[i]; }
+    }
+    cv_fail(c, "unknown variable " + name);
+    return 0;
+}
+
+string cv_expr(Conv c, Node e) {
+    if (e.k == N_INT) {
+        if (e.n < 0) { cv_fail(c, "negative literal"); }
+        return "(LIT (n2w " + int_to_str(e.n) + "))";
+    }
+    if (e.k == N_VAR) {
+        if (e.n == 1) { cv_fail(c, "global constant"); }
+        return "(VAR " + int_to_str(cv_lookup(c, e.s)) + ")";
+    }
+    if (e.k == N_BIN) {
+        string op = "";
+        if (e.s == "+") { op = "ADDE"; }
+        if (e.s == "-") { op = "SUBE"; }
+        if (e.s == "*") { op = "MULE"; }
+        if (e.s == "<") { op = "LTE"; }
+        if (e.s == "<=") { op = "LEE"; }
+        if (e.s == "==") { op = "EQE"; }
+        if (op == "") {
+            cv_fail(c, "operator " + e.s);
+            return "SKIP";
+        }
+        string a = cv_expr(c, e.kids[0]);
+        string b = cv_expr(c, e.kids[1]);
+        return "(" + op + " " + a + " " + b + ")";
+    }
+    cv_fail(c, "expression kind " + int_to_str(e.k));
+    return "SKIP";
+}
+
+string cv_seq(List<string> parts) {
+    if (parts.len() == 0) { return "SKIP"; }
+    string out = parts[parts.len() - 1];
+    for (int i = parts.len() - 2; i >= 0; i -= 1) { out = "(SEQ " + parts[i] + " " + out + ")"; }
+    return out;
+}
+
+string cv_block(Conv c, Node b) {
+    c.marks.push(c.names.len());
+    List<string> parts = new List<string>();
+    for (int i = 0; i < b.kids.len(); i += 1) { parts.push(cv_stmt(c, b.kids[i])); }
+    int mark = c.marks[c.marks.len() - 1];
+    c.marks.pop();
+    while (c.names.len() > mark) {
+        c.names.pop();
+        c.slots.pop();
+    }
+    return cv_seq(parts);
+}
+
+string cv_stmt(Conv c, Node s) {
+    if (s.k == N_BLOCK) { return cv_block(c, s); }
+    if (s.k == N_DECL) {
+        if (let ty = s.ty) {
+            if (ty.k != TY_INT) { cv_fail(c, "declaration of a non-int"); }
+        } else {
+            cv_fail(c, "declaration without a type");
+        }
+        string e = cv_expr(c, s.kids[0]);
+        int x = c.nslots;
+        c.nslots += 1;
+        c.names.push(s.s);
+        c.slots.push(x);
+        return "(ASSIGN " + int_to_str(x) + " " + e + ")";
+    }
+    if (s.k == N_ASSIGN) {
+        if (s.s != "=" || s.kids[0].k != N_VAR) {
+            cv_fail(c, "assignment form " + s.s);
+            return "SKIP";
+        }
+        string e = cv_expr(c, s.kids[1]);
+        return "(ASSIGN " + int_to_str(cv_lookup(c, s.kids[0].s)) + " " + e + ")";
+    }
+    if (s.k == N_IF) {
+        if (s.n == 1) { cv_fail(c, "if-let"); }
+        string e = cv_expr(c, s.kids[0]);
+        string a = cv_block(c, s.kids[1]);
+        string b = "SKIP";
+        if (s.kids.len() > 2) { b = cv_stmt(c, s.kids[2]); }
+        return "(IF " + e + " " + a + " " + b + ")";
+    }
+    if (s.k == N_WHILE) {
+        string e = cv_expr(c, s.kids[0]);
+        return "(WHILE " + e + " " + cv_block(c, s.kids[1]) + ")";
+    }
+    if (s.k == N_RETURN && s.kids.len() == 1) { return "(RETURN " + cv_expr(c, s.kids[0]) + ")"; }
+    cv_fail(c, "statement kind " + int_to_str(s.k));
+    return "SKIP";
+}
+
+int main() {
+    List<string> a = args(2, 4096, 8192);
+    if (a.len() != 2) {
+        println("usage: e2e_tree file.cap function");
+        return 2;
+    }
+    Ctx ctx = new Ctx{files: new List<string>(), sources: new List<Tainted>(), diags: new List<Diag>(), release: false, strict: false, keep_checks: false};
+    Tainted? src = read_file(a[0], 1048576);
+    if (let t = src) {
+        ctx.files.push(a[0]);
+        ctx.sources.push(t);
+        List<Node> decls = parse_program(ctx, lex(ctx, t, 0));
+        if (error_count(ctx) > 0) {
+            println("e2e_tree: the file does not parse");
+            return 1;
+        }
+        for (int i = 0; i < decls.len(); i += 1) {
+            Node f = decls[i];
+            if (f.k == N_FN && f.s == a[1]) {
+                if (f.n != 0) {
+                    println("e2e_tree: the function takes parameters");
+                    return 1;
+                }
+                Conv c = new Conv{names: new List<string>(), slots: new List<int>(), marks: new List<int>(), nslots: 0, err: ""};
+                string body = cv_block(c, f.kids[f.n]);
+                if (c.err != "") {
+                    println("e2e_tree: outside the subset: " + c.err);
+                    return 1;
+                }
+                println(int_to_str(c.nslots) + "\t" + body);
+                return 0;
+            }
+        }
+        println("e2e_tree: no function " + a[1]);
+        return 1;
+    }
+    println("e2e_tree: cannot read " + a[0]);
+    return 2;
+}

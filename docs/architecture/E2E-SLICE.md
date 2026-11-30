@@ -99,6 +99,16 @@ declares `x` (as in `new_slot`), and `rsp` is at or below the last slot. Values 
    test. Under RFC §22 D2, `native.cap`'s emitter is not proved as written: it is replaced by
    Capstan code produced from the proved definitions by a proof-producing translator, which needs
    a semantics only of the translation subset. The byte comparison is the link until then.
+   *Checked* by `tests/native/e2e_tv.py`, run by `tests/run.sh`, on the six programs in
+   `tests/native/e2e/` (arithmetic with a 64-bit literal, branches, the three comparisons, nested
+   loops, returns from inside a loop and a branch, scopes that reuse a name). `tools/e2e_tree.cap`
+   turns each function `f` into its `cap_sem` tree, numbering slots as `native.cap` allocates them;
+   `lib/hol/e2e_model.cap` proves `|- FNC desc data lim so nv tree 0 = [...]` in the kernel, each
+   sub-tree's code once with its position a variable, and encodes the list as `native.cap` would.
+   The bytes must be equal except where the model leaves a value open: the frame descriptor, the data
+   base and limit offset, the `jb` to the stack-overflow stop, and the panic sequence's three words and
+   call offset. Every jump inside the function is compared. The driver also checks that each model
+   fails against another program's bytes.
 
 What this does not cover yet: function calls, other types, the garbage collector's view of frames,
 `for`, `break` and `continue`, and the shape of the panic path beyond reaching it.

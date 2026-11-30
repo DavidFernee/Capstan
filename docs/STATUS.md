@@ -38,7 +38,7 @@ proofs so far cover model compilers for a first subset of the language (expressi
 
 ## Next, in order (RFC §22.4)
 
-1. The byte comparison between `native.cap` and the model compiler in CI (step 7).
+1. Step 7: corpus-based byte comparison implemented; CI acceptance remains required. This is not a universal production-compiler proof.
 2. Every release theorem replayed within CI resources (building `cap_sem.cap` with proof
    logging currently needs more than 7 GB).
 3. The slice re-based on CCAM v0.1, or related to it by proof.
