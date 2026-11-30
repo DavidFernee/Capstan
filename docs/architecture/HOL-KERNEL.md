@@ -136,6 +136,8 @@ seconds), the stack compiler with variables, the statement compiler, the registe
 compiler and the byte encoding of words. The first version of the file format, without
 sharing, ran out of memory on the stack compiler.
 
+The plan for proving native code correct for the `cap_sem.cap` subset, with the exact instruction templates read from `compiler/native.cap`, is in [E2E-SLICE.md](E2E-SLICE.md).
+
 ## Libraries built on it
 
 None of these is trusted: each builds its theorems only through the kernel's rules, so
