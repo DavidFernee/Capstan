@@ -74,6 +74,9 @@ declares `x` (as in `new_slot`), and `rsp` is at or below the last slot. Values 
    with `rax` holding the value of `EVAL e st`, the frame unchanged and `rsp` restored. When
    `EVAL e st` stops, it ends at the panic instead. By tree induction, with the results of
    `x64.cap` for each checked operation.
+   *Proved* in `lib/hol/ce_correct.cap` as `|- !tr. CORR tr`. The frame relation is `FR st s nv`
+   (slot `x` at `rbp + SLOT x`); "`rsp` restored" comes with memory unchanged outside the expression's
+   own pushes, and with the side condition that the slots are clear of those pushes (`SEP`).
 5. **Statements.** The same for `COMPILE_S s` and `EXEC n s st`, by induction on the fuel, with
    `while` as the case that uses it. This needs fuel monotonicity for `EXEC`: more fuel never changes
    a result that did not run out.

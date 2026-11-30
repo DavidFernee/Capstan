@@ -1,0 +1,136 @@
+// Group laws for 64-bit words: cancellation, negation and subtraction, and numerals.
+//
+//     word_add (word_neg u) u = n2w 0
+//     (word_add u a = word_add u b) = (a = b)
+//     word_neg (word_add a b) = word_add (word_neg a) (word_neg b)
+//     word_sub (word_sub r a) b = word_sub r (word_add a b)
+//     (word_sub r a = word_sub r b) = (a = b)
+//     word_add (n2w a) (n2w b) = n2w (a + b)
+//     a < 2^64 ==> b < 2^64 ==> ((n2w a = n2w b) = (a = b))
+//
+// Negation comes from (a - b) + b = a (sval.cap) at a = 0; cancellation from adding the negation
+// and associativity; the rest by cancellation. Used for stack addresses in the end-to-end slice.
+// Untrusted, like the other libraries.
+
+import "sval.cap";
+import "wordlaws.cap";
+
+struct WordRing {
+    SvalTheory sv;
+    HolContext ctx;
+    Thm? neg_add_zero;
+    Thm? add_lcancel;
+    Thm? add_rcancel;
+    Thm? neg_add;
+    Thm? sub_sub;
+    Thm? sub_lcancel;
+    Thm? n2w_add;
+    Thm? n2w_inj;
+}
+
+HolTerm wr(WordRing w, string s) { return atm(w.ctx, s); }
+
+WordRing word_ring_from(SvalTheory sv) {
+    HolContext ctx = ctx_with_vars(sv.ctx);
+    ctx_vars(ctx, "u a b r z", "word64");
+    ctx_vars(ctx, "m n", "num");
+    WordRing w = new WordRing{sv: sv, ctx: ctx, neg_add_zero: none, add_lcancel: none, add_rcancel: none, neg_add: none, sub_sub: none, sub_lcancel: none, n2w_add: none, n2w_inj: none};
+    WordTheory wt = sv.ct.wc.wt;
+    WordLaws wl = word_laws_from(wt);
+    HolTerm u = wr(w, "u");
+    HolTerm a = wr(w, "a");
+    HolTerm b = wr(w, "b");
+    HolTerm r = wr(w, "r");
+    HolTerm zero = wr(w, "n2w 0");
+    Thm? comm = wt.add_comm;
+    Thm? assoc = wl.add_assoc;
+    Thm? az = sv.ct.add_zero;
+    // 0 + a = a
+    Thm? za = gen(a, trans(spec(a, spec(zero, comm)), spec(a, az)));
+    // word_neg u + u = 0: from (0 - u) + u = 0, with 0 - u = 0 + neg u = neg u
+    Thm? inv0 = spec(u, spec(zero, sv.sub_inv));
+    Thm? zs = trans(unfold_norm(sv.ct.sub_def, wr(w, "word_sub (n2w 0) u")), spec(wr(w, "word_neg u"), za));
+    w.neg_add_zero = gen(u, trans(sym(ap_thm(ap_term_opt(const_named(ctx, "word_add"), zs), u)), inv0));
+    // u + a = u + b ==> a = b: add neg u on the left, reassociate
+    HolTerm h = wr(w, "word_add u a = word_add u b");
+    Thm? both = ap_term_opt(mk_comb(const_named(ctx, "word_add"), wr(w, "word_neg u")), hol_assume(h));
+    Thm? lhs = trans(sym(spec(a, spec(u, spec(wr(w, "word_neg u"), assoc)))), trans(ap_thm(ap_term_opt(const_named(ctx, "word_add"), spec(u, w.neg_add_zero)), a), spec(a, za)));
+    Thm? rhs = trans(sym(spec(b, spec(u, spec(wr(w, "word_neg u"), assoc)))), trans(ap_thm(ap_term_opt(const_named(ctx, "word_add"), spec(u, w.neg_add_zero)), b), spec(b, za)));
+    Thm? ab = trans(trans(sym(lhs), both), rhs);
+    HolTerm hab = wr(w, "a = b");
+    Thm? back = ap_term_opt(mk_comb(const_named(ctx, "word_add"), u), hol_assume(hab));
+    w.add_lcancel = gen(u, gen(a, gen(b, deduct_antisym(back, ab))));
+    // a + u = b + u is the same
+    Thm? flip = mk_comb_th(ap_term_opt(hol_mk_eq_const_opt(hol_type_of(a)), spec(u, spec(a, comm))), spec(u, spec(b, comm)));
+    w.add_rcancel = gen(u, gen(a, gen(b, trans(flip, spec(b, spec(a, spec(u, w.add_lcancel)))))));
+    // neg (a + b) = neg a + neg b: both added to (a + b) give 0
+    HolTerm s = wr(w, "word_add a b");
+    Thm? z1 = trans(spec(wr(w, "word_neg (word_add a b)"), spec(s, comm)), spec(s, w.neg_add_zero));
+    // (a + b) + (neg a + neg b) = 0, by reassociating to (neg a + a) + (neg b + b)
+    Thm? r1 = wr_rearrange(w, assoc, comm);
+    Thm? z2 = trans(r1, trans(mk_comb_th(ap_term_opt(const_named(ctx, "word_add"), spec(a, w.neg_add_zero)), spec(b, w.neg_add_zero)), spec(zero, az)));
+    Thm? eq_z = trans(z1, sym(z2));
+    // cancel (a + b) on the left
+    Thm? c1 = spec(wr(w, "word_add (word_neg a) (word_neg b)"), spec(wr(w, "word_neg (word_add a b)"), spec(s, w.add_lcancel)));
+    w.neg_add = gen(a, gen(b, eq_mp(c1, eq_z)));
+    // (r - a) - b = r - (a + b)
+    Thm? sd = sv.ct.sub_def;
+    Thm? l = trans(unfold_norm(sd, wr(w, "word_sub (word_sub r a) b")), ap_thm(ap_term_opt(const_named(ctx, "word_add"), unfold_norm(sd, wr(w, "word_sub r a"))), wr(w, "word_neg b")));
+    Thm? l2 = trans(l, spec(wr(w, "word_neg b"), spec(wr(w, "word_neg a"), spec(r, assoc))));
+    Thm? rr = trans(unfold_norm(sd, wr(w, "word_sub r (word_add a b)")), ap_term_opt(mk_comb(const_named(ctx, "word_add"), r), spec(b, spec(a, w.neg_add))));
+    w.sub_sub = gen(r, gen(a, gen(b, trans(l2, sym(rr)))));
+    // r - a = r - b ==> a = b: cancel r, then neg is injective (neg a + a = 0 = neg b + b)
+    HolTerm hs = wr(w, "word_sub r a = word_sub r b");
+    Thm? ss = trans(trans(sym(unfold_norm(sd, wr(w, "word_sub r a"))), hol_assume(hs)), unfold_norm(sd, wr(w, "word_sub r b")));
+    Thm? na = eq_mp(spec(wr(w, "word_neg b"), spec(wr(w, "word_neg a"), spec(r, w.add_lcancel))), ss);
+    // neg a = neg b: then neg a + a = 0 = neg a + b (as neg a = neg b), so a = b
+    Thm? za2 = trans(spec(a, w.neg_add_zero), sym(trans(ap_thm(ap_term_opt(const_named(ctx, "word_add"), na), b), spec(b, w.neg_add_zero))));
+    Thm? ab2 = eq_mp(spec(b, spec(a, spec(wr(w, "word_neg a"), w.add_lcancel))), za2);
+    HolTerm hab2 = wr(w, "a = b");
+    Thm? back2 = ap_term_opt(mk_comb(const_named(ctx, "word_sub"), r), hol_assume(hab2));
+    w.sub_lcancel = gen(r, gen(a, gen(b, deduct_antisym(back2, ab2))));
+    // n2w m + n2w n = n2w (m + n): both are ABS of MOD (m + n) N
+    string nn = "(EXP 2 64)";
+    HolTerm nt = wr(w, nn);
+    Thm? ad = unfold_norm(wt.add_def, wr(w, "word_add (n2w m) (n2w n)"));
+    Thm? ws = mk_comb_th(ap_term_opt(const_named(ctx, "+"), spec(wr(w, "m"), wt.w2n_n2w)), spec(wr(w, "n"), wt.w2n_n2w));
+    Thm? m1 = trans(sym(spec(wr(w, "MOD n " + nn), spec(wr(w, "m"), mp(spec(nt, wl.mod_add_l), wt.w_nz)))), sym(spec(wr(w, "n"), spec(wr(w, "m"), mp(spec(nt, wl.mod_add_r), wt.w_nz)))));
+    Thm? lhsn = trans(ad, trans(ap_term_opt(const_named(ctx, "n2w"), ws), unfold_norm(wt.n2w_def, wr(w, "n2w (MOD m " + nn + " + MOD n " + nn + ")"))));
+    Thm? rhsn = unfold_norm(wt.n2w_def, wr(w, "n2w (m + n)"));
+    Thm? abs_eq = ap_term_opt(const_named(ctx, "ABS_word64"), m1);
+    w.n2w_add = gen(wr(w, "m"), gen(wr(w, "n"), trans(trans(lhsn, abs_eq), sym(rhsn))));
+    // m < N ==> n < N ==> (n2w m = n2w n) = (m = n)
+    HolTerm hm = wr(w, "m < " + nn);
+    HolTerm hn = wr(w, "n < " + nn);
+    HolTerm he = wr(w, "n2w m = n2w n");
+    Thm? we = ap_term_opt(const_named(ctx, "w2n"), hol_assume(he));
+    Thm? mm = trans(sym(trans(spec(wr(w, "m"), wt.w2n_n2w), mp(spec(wr(w, "m"), wt.mod_small), hol_assume(hm)))), trans(we, trans(spec(wr(w, "n"), wt.w2n_n2w), mp(spec(wr(w, "n"), wt.mod_small), hol_assume(hn)))));
+    HolTerm hmn = wr(w, "m = n");
+    Thm? bk = ap_term_opt(const_named(ctx, "n2w"), hol_assume(hmn));
+    w.n2w_inj = gen(wr(w, "m"), gen(wr(w, "n"), disch(hm, disch(hn, deduct_antisym(bk, mm)))));
+    return w;
+}
+
+HolTerm? hol_mk_eq_const_opt(HolType t) { return hol_mk_eq_const(t); }
+
+// |- (a + b) + (neg a + neg b) = (neg a + a) + (neg b + b), by associativity and commutativity
+Thm? wr_rearrange(WordRing w, Thm? assoc, Thm? comm) {
+    HolContext ctx = w.ctx;
+    HolTerm a = wr(w, "a");
+    HolTerm b = wr(w, "b");
+    HolTerm na = wr(w, "word_neg a");
+    HolTerm nb = wr(w, "word_neg b");
+    HolTerm? plus = const_named(ctx, "word_add");
+    // (a + b) + (na + nb) = a + (b + (na + nb))
+    Thm? s1 = spec(wr(w, "word_add (word_neg a) (word_neg b)"), spec(b, spec(a, assoc)));
+    // b + (na + nb) = (b + na) + nb = (na + b) + nb = na + (b + nb)
+    Thm? t1 = sym(spec(nb, spec(na, spec(b, assoc))));
+    Thm? t2 = ap_thm(ap_term_opt(plus, spec(na, spec(b, comm))), nb);
+    Thm? t3 = spec(nb, spec(b, spec(na, assoc)));
+    Thm? inner = trans(trans(t1, t2), t3);
+    Thm? s2 = ap_term_opt(mk_comb(plus, a), inner);
+    // a + (na + (b + nb)) = (a + na) + (b + nb) = (na + a) + (nb + b)
+    Thm? s3 = sym(spec(wr(w, "word_add b (word_neg b)"), spec(na, spec(a, assoc))));
+    Thm? s4 = mk_comb_th(ap_term_opt(plus, spec(na, spec(a, comm))), spec(nb, spec(b, comm)));
+    return trans(trans(trans(s1, s2), s3), s4);
+}
