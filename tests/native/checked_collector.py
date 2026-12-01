@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""Checked memory in the native collector (lib/native/rt.cap, "checked memory").
+
+usage: checked_collector.py ROOT CAPSTANC WORKDIR
+
+1. Raw memory (rt_peek, rt_poke, rt_zero) is used only by the functions the section
+   names: every other function in rt.cap reaches memory through a checked accessor.
+2. Fault injection: each mutation below plants one collector bug in a copy of rt.cap.
+   The program built with it must stop with status 101 and the expected message,
+   never run on with corrupted memory. The unmutated runtime must give the expected
+   output, so a mutation that stops the program can only be the check firing.
+"""
+import os
+import re
+import subprocess
+import sys
+
+RAW_USERS = {
+    # the intrinsics' own declarations
+    "rt_peek", "rt_poke", "rt_zero",
+    # accessors, one region each
+    "rt_word", "rt_set_word", "rt_in_heap", "rt_hword", "rt_set_hword", "rt_bitmap_at",
+    "rt_mark_pop", "rt_mark_clear", "rt_table", "rt_stack_word",
+    # hot paths, checked inline
+    "rt_init_block", "rt_set_start", "rt_is_start", "rt_mark_word", "rt_trace",
+    "rt_safepoint", "rt_sweep",
+}
+
+PROGRAM = """
+struct Tree { int value; Tree? left; Tree? right; string tag; }
+
+Tree build(int depth, int base) {
+    string junk = "garbage " + int_to_str(base);
+    if (depth == 0) { return new Tree{value: base, left: none, right: none, tag: junk}; }
+    Tree l = build(depth - 1, base * 2);
+    Tree r = build(depth - 1, base * 2 + 1);
+    return new Tree{value: base, left: l, right: r, tag: junk + junk};
+}
+
+int sum(Tree? t) {
+    if (let n = t) { return n.value + sum(n.left) + sum(n.right); }
+    return 0;
+}
+
+int main() {
+    int total = 0;
+    for (int round = 0; round < 6; round += 1) {
+        Tree t = build(8, 1);
+        List<string> words = new List<string>();
+        for (int i = 0; i < 300; i += 1) { words.push("w" + int_to_str(i * round)); }
+        total += sum(t) + words.len();
+    }
+    println("total " + int_to_str(total));
+    return 0;
+}
+"""
+EXPECTED = "total 786696\n"
+
+# (name, text in rt.cap, replacement, environment, expected message)
+MUTATIONS = [
+    ("block size corrupted by the allocator",
+     "    rt_poke(block + 8, size);\n    rt_set_start(block, true);",
+     "    rt_poke(block + 8, size + 1048576);\n    rt_set_start(block, true);",
+     {"CAPSTAN_GC_STRESS": "1"}, "corrupted size"),
+    ("free-list link written outside the heap",
+     "    rt_set_hword(block + 16, rt_link(head));",
+     "    rt_set_hword(block - 1073741824, rt_link(head));",
+     {"CAPSTAN_GC_STRESS": "1"}, "a write outside the heap [CWE-787 prevented]"),
+    ("fixed word written past the collector's words",
+     "    if (run != 0) { rt_set_word(RT_D_HEAP, run); }\n    rt_set_word(RT_D_LIVE, live);",
+     "    if (run != 0) { rt_set_word(RT_D_HEAP, run); }\n    rt_set_word(RT_D_LIVE + RT_D_FIXED_END, live);",
+     {"CAPSTAN_GC_STRESS": "1"}, "outside the collector's fixed words [CWE-787 prevented]"),
+    ("frame walk that does not climb the stack",
+     "        top = f + 16;",
+     "        top = f + 1048576;",
+     {"CAPSTAN_GC_STRESS": "1"}, "a frame below the one it called [CWE-835 prevented]"),
+    ("layout descriptor read outside the compiler's tables",
+     "    int desc = rt_peek(block) & ~1;\n    int kind = rt_table(desc);",
+     "    int desc = rt_peek(block) & ~1;\n    int kind = rt_table(desc - 268435456);",
+     {"CAPSTAN_GC_STRESS": "1"}, "a read outside the compiler's tables [CWE-125 prevented]"),
+    ("sweep bounds corrupted",
+     "    rt_check_sweep(base, end);",
+     "    end = end + 1073741824;\n    rt_check_sweep(base, end);",
+     {"CAPSTAN_GC_STRESS": "1"}, "a sweep outside the heap [CWE-787 prevented]"),
+]
+
+FN = re.compile(r"^[A-Za-z][A-Za-z0-9_<>?]* +(rt_[a-z0-9_]+)\(")
+RAW = re.compile(r"\b(rt_peek|rt_poke|rt_zero)\(")
+
+
+def raw_users(text):
+    users = {}
+    current = None
+    for no, line in enumerate(text.splitlines(), 1):
+        m = FN.match(line)
+        if m:
+            current = m.group(1)
+        code = line.split("//", 1)[0]
+        if RAW.search(code):
+            users.setdefault(current, []).append(no)
+    return users
+
+
+def build_and_run(capstanc, rt, src, out, env):
+    b = subprocess.run([capstanc, "native", "-o", out, "--rt", rt, src],
+                       capture_output=True, text=True)
+    if b.returncode != 0:
+        return None, "build failed: " + (b.stdout + b.stderr)[:400]
+    os.chmod(out, 0o755)
+    r = subprocess.run([out], capture_output=True, text=True, timeout=120,
+                       env=dict(os.environ, **env))
+    return r, None
+
+
+def main():
+    root, capstanc, work = sys.argv[1], sys.argv[2], sys.argv[3]
+    os.makedirs(work, exist_ok=True)
+    with open(os.path.join(root, "lib/native/rt.cap")) as f:
+        rt_text = f.read()
+    failures = []
+
+    users = raw_users(rt_text)
+    for name, lines in sorted(users.items(), key=lambda kv: kv[1][0]):
+        if name not in RAW_USERS:
+            failures.append(f"{name} (lines {lines}) uses raw memory but is not a checked accessor")
+    for name in sorted(RAW_USERS - set(users)):
+        failures.append(f"{name} is listed as a raw-memory user but no longer is: update RAW_USERS")
+
+    src = os.path.join(work, "prog.cap")
+    with open(src, "w") as f:
+        f.write(PROGRAM)
+    rt_path = os.path.join(work, "rt.cap")
+    with open(rt_path, "w") as f:
+        f.write(rt_text)
+    for env in ({}, {"CAPSTAN_GC_STRESS": "1"}):
+        r, err = build_and_run(capstanc, rt_path, src, os.path.join(work, "prog"), env)
+        if err or r.returncode != 0 or r.stdout != EXPECTED:
+            failures.append(f"unmutated runtime {env}: {err or (r.returncode, r.stdout, r.stderr[:300])}")
+
+    for i, (name, old, new, env, message) in enumerate(MUTATIONS):
+        if rt_text.count(old) != 1:
+            failures.append(f"mutation '{name}': its target occurs {rt_text.count(old)} times in rt.cap")
+            continue
+        path = os.path.join(work, f"rt_m{i}.cap")
+        with open(path, "w") as f:
+            f.write(rt_text.replace(old, new))
+        r, err = build_and_run(capstanc, path, src, os.path.join(work, f"prog_m{i}"), env)
+        if err:
+            failures.append(f"mutation '{name}': {err}")
+        elif r.returncode != 101 or message not in r.stderr:
+            failures.append(f"mutation '{name}': expected status 101 and '{message}', "
+                            f"got status {r.returncode}: {r.stderr.strip()[:300]!r}")
+
+    if failures:
+        print("\n".join(failures))
+        return 1
+    print(f"raw memory confined to {len(RAW_USERS)} checked functions; "
+          f"{len(MUTATIONS)} injected collector faults each stopped with status 101")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -313,28 +313,176 @@ const int RT_KIND_ATOMIC = 1;
 const int RT_KIND_REFARRAY = 2;
 const int RT_KIND_FIXED = 3;
 
-int rt_word(int offset) { return rt_peek(rt_data_base() + offset); }
+// ---- checked memory ------------------------------------------------------------
+//
+// The collector and allocator work on raw words (rt_peek, rt_poke, rt_zero), which no
+// program can reach (native.cap refuses calls from outside this file). Inside this
+// file every raw access is checked before it is made, so a mistake in the collector
+// stops the program (status 101) instead of reading or writing outside its memory.
+// tests/native/checked_collector.py fails if any other function uses them, and
+// injects faults to show that each kind of check stops the program.
+//
+// The accessors below each serve one region:
+//
+//   rt_word, rt_set_word       the collector's fixed words: offsets 0 .. RT_D_FIXED_END
+//   rt_hword, rt_set_hword     the heap: [heap base, heap end); before the heap proper is
+//                              reserved, the start-up heap [end - RT_BOOT_HEAP, end)
+//   rt_link, rt_set_link       a free-list head (fixed words) or a free block's link
+//   rt_bitmap_at               the block-start bitmap, reached only from a heap address
+//   rt_mark_pop, rt_mark_clear the mark stack, its depth bounded by the bumped heap / 16
+//   rt_table, rt_root          the compiler's tables and globals in the data segment
+//   rt_stack_word              stack frames, above the stack limit
+//
+// The paths that run once per allocation, reference or block (rt_init_block,
+// rt_set_start, rt_is_start, rt_mark_word, rt_trace, rt_safepoint, rt_sweep) check
+// inline instead: each first shows the range it works in to lie in its region, then
+// accesses words inside that range. A call per word made collection several times
+// slower in the native backend.
+//
+// RT_D_FIXED_END, RT_D_STACK_LIMIT and RT_BOOT_HEAP are ND_FIXED_END, ND_STACK_LIMIT
+// and NX_BOOT_HEAP of native.cap.
 
-void rt_set_word(int offset, int v) { rt_poke(rt_data_base() + offset, v); }
+const int RT_D_STACK_LIMIT = 4176;
+const int RT_D_FIXED_END = 4888;
+const int RT_BOOT_HEAP = 1048576;
+
+// A failed check. No allocation: the heap may be what is wrong.
+void rt_mem_fault(string what, string cwe) {
+    rt_sys_write_err("capstan: runtime check failed in the collector: ");
+    rt_sys_write_err(what);
+    rt_sys_write_err(" [");
+    rt_sys_write_err(cwe);
+    rt_sys_write_err(" prevented]\n");
+    rt_sys_exit(101);
+}
+
+// One of the collector's fixed words, by offset.
+int rt_word(int offset) {
+    if (offset < 0 || offset >= RT_D_FIXED_END || (offset & 7) != 0) { rt_mem_fault("a data word outside the collector's fixed words", "CWE-125"); }
+    return rt_peek(rt_data_base() + offset);
+}
+
+void rt_set_word(int offset, int v) {
+    if (offset < 0 || offset >= RT_D_FIXED_END || (offset & 7) != 0) { rt_mem_fault("a data word outside the collector's fixed words", "CWE-787"); }
+    rt_poke(rt_data_base() + offset, v);
+}
+
+// Whether [a, a + n) is a word-aligned range inside the heap: the heap proper once
+// reserved, the start-up heap before. Reads the fixed words directly, as rt_word would,
+// because every heap access comes through here.
+bool rt_in_heap(int a, int n) {
+    int d = rt_data_base();
+    int lo = rt_peek(d + RT_D_HEAP_BASE);
+    int hi = rt_peek(d + RT_D_HEAP_END);
+    if (lo == 0) { lo = hi - RT_BOOT_HEAP; }
+    return (a & 7) == 0 && n >= 0 && a >= lo && a <= hi - n;
+}
+
+// A word of the heap.
+int rt_hword(int a) {
+    int d = rt_data_base();
+    int lo = rt_peek(d + RT_D_HEAP_BASE);
+    int hi = rt_peek(d + RT_D_HEAP_END);
+    if (lo == 0) { lo = hi - RT_BOOT_HEAP; }
+    if ((a & 7) != 0 || a < lo || a > hi - 8) { rt_mem_fault("a read outside the heap", "CWE-125"); }
+    return rt_peek(a);
+}
+
+void rt_set_hword(int a, int v) {
+    int d = rt_data_base();
+    int lo = rt_peek(d + RT_D_HEAP_BASE);
+    int hi = rt_peek(d + RT_D_HEAP_END);
+    if (lo == 0) { lo = hi - RT_BOOT_HEAP; }
+    if ((a & 7) != 0 || a < lo || a > hi - 8) { rt_mem_fault("a write outside the heap", "CWE-787"); }
+    rt_poke(a, v);
+}
+
+// A free-list link: a list head among the fixed words, or a free block's link word.
+int rt_link(int a) {
+    int heads = rt_data_base() + RT_D_FREE;
+    if (a >= heads && a <= heads + RT_SMALL_BLOCK) { return rt_word(a - rt_data_base()); }
+    return rt_hword(a);
+}
+
+void rt_set_link(int a, int v) {
+    int heads = rt_data_base() + RT_D_FREE;
+    if (a >= heads && a <= heads + RT_SMALL_BLOCK) {
+        rt_set_word(a - rt_data_base(), v);
+        return;
+    }
+    rt_set_hword(a, v);
+}
+
+// The bitmap word holding a block's start bit, which is bit (block - base) / 8 % 64.
+// The bitmap has a bit for every word of the reserved heap and its panic reserve.
+int rt_bitmap_at(int block) {
+    int d = rt_data_base();
+    int base = rt_peek(d + RT_D_HEAP_BASE);
+    if (base == 0 || block < base || (block & 7) != 0 || block >= rt_peek(d + RT_D_HEAP_END)) { rt_mem_fault("a block-start bit for an address outside the heap", "CWE-787"); }
+    return rt_peek(d + RT_D_BITMAP) + 8 * ((block - base) >>> 9);
+}
+
+// The mark stack: [depth][blocks]. Marked blocks are distinct blocks of at least 16
+// bytes (the header) below the bump pointer, so the depth never exceeds the bumped heap
+// over 16. The stack's reservation (native.cap) is half the heap limit plus a page, so
+// that depth fits: collection never runs once the heap is exhausted, so the bump pointer
+// is within the limit. The one push is in rt_mark_word.
+
+// The block on top of the mark stack, popped, or 0 if the stack is empty.
+int rt_mark_pop(int stack) {
+    int d = rt_data_base();
+    int n = rt_peek(stack);
+    if (n == 0) { return 0; }
+    if (n < 0 || 16 * n > rt_peek(d + RT_D_HEAP) - rt_peek(d + RT_D_HEAP_BASE)) { rt_mem_fault("mark stack corrupted", "CWE-125"); }
+    rt_poke(stack, n - 1);
+    return rt_peek(stack + 8 + 8 * (n - 1));
+}
+
+void rt_mark_clear(int stack) {
+    if (stack != rt_word(RT_D_MARKSTACK) || stack == 0) { rt_mem_fault("not the mark stack", "CWE-787"); }
+    rt_poke(stack, 0);
+}
+
+// A word the compiler wrote into the data segment past the fixed words: a layout or
+// frame descriptor, the roots table, a safepoint record, or a global.
+int rt_table(int a) {
+    if ((a & 7) != 0 || a < rt_data_base() + RT_D_FIXED_END) { rt_mem_fault("a read outside the compiler's tables", "CWE-125"); }
+    return rt_peek(a);
+}
+
+// A word that holds a root: one of the fixed words (the output and input buffers) or a
+// global in the data segment.
+int rt_root(int a) {
+    int base = rt_data_base();
+    if (a >= base && a < base + RT_D_FIXED_END) { return rt_word(a - base); }
+    return rt_table(a);
+}
+
+// A word of a stack frame, above the stack limit.
+int rt_stack_word(int a) {
+    if ((a & 7) != 0 || a < rt_word(RT_D_STACK_LIMIT)) { rt_mem_fault("a read outside the stack", "CWE-125"); }
+    return rt_peek(a);
+}
+
+// ---- the collector's blocks ----------------------------------------------------
 
 // The block-start bit of a block.
 bool rt_is_start(int block) {
-    int index = (block - rt_word(RT_D_HEAP_BASE)) / 8;
-    int w = rt_peek(rt_word(RT_D_BITMAP) + 8 * (index / 64));
-    return ((w >>> (index % 64)) & 1) == 1;
+    int w = rt_peek(rt_bitmap_at(block));
+    return ((w >>> (((block - rt_word(RT_D_HEAP_BASE)) >>> 3) & 63)) & 1) == 1;
 }
 
 void rt_set_start(int block, bool on) {
-    int bitmap = rt_word(RT_D_BITMAP);
-    if (bitmap == 0) { return; }
-    int index = (block - rt_word(RT_D_HEAP_BASE)) / 8;
-    int at = bitmap + 8 * (index / 64);
-    int bit = wrapping_shl(1, index % 64);
+    if (rt_word(RT_D_BITMAP) == 0) { return; }
+    int at = rt_bitmap_at(block);
+    int bit = wrapping_shl(1, ((block - rt_word(RT_D_HEAP_BASE)) >>> 3) & 63);
     if (on) { rt_poke(at, rt_peek(at) | bit); } else { rt_poke(at, rt_peek(at) & ~bit); }
 }
 
 // Initialise a block and return its payload.
 int rt_init_block(int block, int size, int desc) {
+    if (size < 16 || !rt_in_heap(block, size)) { rt_mem_fault("a new block that is not inside the heap", "CWE-787"); }
+    // [block, block + size) is in the heap: its words, and its start bit, may be written.
     rt_poke(block, desc);
     rt_poke(block + 8, size);
     rt_set_start(block, true);
@@ -350,7 +498,8 @@ void rt_free_run(int run, int stop) {
     }
     int q = run;
     while (q < stop) {
-        int size = rt_peek(q + 8);
+        int size = rt_hword(q + 8);
+        if (size < 16 || size % 8 != 0) { rt_mem_fault("a corrupted block size", "CWE-787"); }
         rt_free_block(q, size);
         q += size;
     }
@@ -363,11 +512,12 @@ int rt_free_head(int size) {
 }
 
 void rt_free_block(int block, int size) {
-    rt_poke(block, rt_word(RT_D_FREE_DESC));
-    rt_poke(block + 8, size);
+    if (size < RT_MIN_BLOCK || !rt_in_heap(block, size)) { rt_mem_fault("freeing a block that is not inside the heap", "CWE-787"); }
+    rt_set_hword(block, rt_word(RT_D_FREE_DESC));
+    rt_set_hword(block + 8, size);
     int head = rt_free_head(size);
-    rt_poke(block + 16, rt_peek(head));
-    rt_poke(head, block);
+    rt_set_hword(block + 16, rt_link(head));
+    rt_set_link(head, block);
 }
 
 // A free block for size bytes, or 0: an exact-size block, else part of a larger one
@@ -377,9 +527,9 @@ void rt_free_block(int block, int size) {
 int rt_take_free(int size) {
     if (size <= RT_SMALL_BLOCK) {
         int head = rt_free_head(size);
-        int b = rt_peek(head);
+        int b = rt_link(head);
         if (b != 0) {
-            rt_poke(head, rt_peek(b + 16));
+            rt_set_link(head, rt_hword(b + 16));
             return b;
         }
     }
@@ -388,11 +538,11 @@ int rt_take_free(int size) {
     if (size <= RT_SMALL_BLOCK) {
         for (int c = size + RT_MIN_BLOCK; c <= RT_SMALL_BLOCK; c += 8) {
             int head2 = rt_free_head(c);
-            int b2 = rt_peek(head2);
+            int b2 = rt_link(head2);
             if (b2 != 0) {
-                rt_poke(head2, rt_peek(b2 + 16));
+                rt_set_link(head2, rt_hword(b2 + 16));
                 rt_free_block(b2 + size, c - size);
-                rt_poke(b2 + 8, size);
+                rt_set_hword(b2 + 8, size);
                 return b2;
             }
         }
@@ -403,19 +553,19 @@ int rt_take_free(int size) {
 // First fit in the list at head, split when the rest can stand as a block of its own.
 int rt_take_fit(int head, int size) {
     int prev = head;
-    int cur = rt_peek(head);
+    int cur = rt_link(head);
     while (cur != 0) {
-        int have = rt_peek(cur + 8);
+        int have = rt_hword(cur + 8);
         if (have >= size) {
-            rt_poke(prev, rt_peek(cur + 16));
+            rt_set_link(prev, rt_hword(cur + 16));
             if (have - size >= RT_MIN_BLOCK) {
                 rt_free_block(cur + size, have - size);
-                rt_poke(cur + 8, size);
+                rt_set_hword(cur + 8, size);
             }
             return cur;
         }
         prev = cur + 16;
-        cur = rt_peek(cur + 16);
+        cur = rt_hword(cur + 16);
     }
     return 0;
 }
@@ -454,13 +604,13 @@ int rt_gc_alloc(int size, int desc, int frame, int ret, int sp) {
     // A free-list block keeps its own size (a large one may be bigger than asked); a
     // bumped block has exactly the size asked.
     int b = rt_take_free(size);
-    if (b != 0) { return rt_init_block(b, rt_peek(b + 8), desc); }
+    if (b != 0) { return rt_init_block(b, rt_hword(b + 8), desc); }
     b = rt_bump(size, rt_word(RT_D_HEAP_END));
     if (b != 0) { return rt_init_block(b, size, desc); }
     if (!collected) {
         rt_gc_collect(frame, ret, sp);
         b = rt_take_free(size);
-        if (b != 0) { return rt_init_block(b, rt_peek(b + 8), desc); }
+        if (b != 0) { return rt_init_block(b, rt_hword(b + 8), desc); }
         b = rt_bump(size, rt_word(RT_D_HEAP_END));
         if (b != 0) { return rt_init_block(b, size, desc); }
     }
@@ -468,12 +618,21 @@ int rt_gc_alloc(int size, int desc, int frame, int ret, int sp) {
     return 0;
 }
 
-// Mark the block a word refers to, if it is one.
+// Mark the block a word refers to, if it is one. This and rt_trace run for every
+// reference the collector meets, so they check their accesses inline rather than call
+// rt_hword: every address they read or write is first shown to lie in [base, top), the
+// blocks below the bump pointer, and top is checked to lie within the heap.
 void rt_mark_word(int v, int stack) {
-    int base = rt_word(RT_D_HEAP_BASE);
-    if (v < base + 16 || v >= rt_word(RT_D_HEAP) || (v - base) % 8 != 0) { return; }
+    int d = rt_data_base();
+    int base = rt_peek(d + RT_D_HEAP_BASE);
+    int top = rt_peek(d + RT_D_HEAP);
+    if (v < base + 16 || v >= top || ((v - base) & 7) != 0) { return; }
+    if (base == 0 || top > rt_peek(d + RT_D_HEAP_END)) { rt_mem_fault("marking outside the heap", "CWE-787"); }
     int block = v - 16;
-    if (!rt_is_start(block)) {
+    // The block-start bit: block is in the heap, so its bit is in the bitmap.
+    int index = (block - base) >>> 3;
+    int w = rt_peek(rt_peek(d + RT_D_BITMAP) + 8 * (index >>> 6));
+    if (((w >>> (index & 63)) & 1) != 1) {
         // Every reference is to the payload of a block; anything else in the heap is a
         // stale or corrupted reference.
         if (rt_word(RT_D_VERIFY) != 0) { rt_panic("collector found a reference into the middle of a block (CAPSTAN_GC_VERIFY)", "CWE-416", 0); }
@@ -486,21 +645,33 @@ void rt_mark_word(int v, int stack) {
     }
     if ((hdr & 1) == 1) { return; }
     rt_poke(block, hdr | 1);
+    // The mark stack, bounded as described above rt_mark_pop.
     int n = rt_peek(stack);
+    if (n < 0 || 16 * (n + 1) > top - base) { rt_mem_fault("mark stack overflow", "CWE-787"); }
     rt_poke(stack + 8 + 8 * n, block);
     rt_poke(stack, n + 1);
 }
 
 // Mark the references of one block.
 void rt_trace(int block, int stack) {
+    int d = rt_data_base();
+    int base = rt_peek(d + RT_D_HEAP_BASE);
+    int top = rt_peek(d + RT_D_HEAP);
+    if (base == 0 || block < base || ((block - base) & 7) != 0 || block > top - 16 || top > rt_peek(d + RT_D_HEAP_END)) { rt_mem_fault("tracing a block outside the heap", "CWE-125"); }
+    int size = rt_peek(block + 8);
+    if (size < 16 || size > top - block) { rt_mem_fault("tracing a block of corrupted size", "CWE-125"); }
     int desc = rt_peek(block) & ~1;
-    int kind = rt_peek(desc);
+    int kind = rt_table(desc);
     if (kind == RT_KIND_REFARRAY) {
-        int words = (rt_peek(block + 8) - 16) / 8;
-        for (int i = 0; i < words; i += 1) { rt_mark_word(rt_peek(block + 16 + 8 * i), stack); }
+        int end = block + size - 8;
+        for (int at = block + 16; at <= end; at += 8) { rt_mark_word(rt_peek(at), stack); }
     } else if (kind == RT_KIND_FIXED) {
-        int n = rt_peek(desc + 8);
-        for (int j = 0; j < n; j += 1) { rt_mark_word(rt_peek(block + 16 + 8 * rt_peek(desc + 16 + 8 * j)), stack); }
+        int n = rt_table(desc + 8);
+        for (int j = 0; j < n; j += 1) {
+            int off = 16 + 8 * rt_table(desc + 16 + 8 * j);
+            if (off < 16 || off > size - 8) { rt_mem_fault("a reference field outside its block", "CWE-125"); }
+            rt_mark_word(rt_peek(block + off), stack);
+        }
     }
 }
 
@@ -509,6 +680,8 @@ int rt_safepoint(int ret) {
     int table = rt_word(RT_D_SAFEPOINTS);
     int lo = 0;
     int hi = rt_word(RT_D_NSAFEPOINTS) - 1;
+    // The table is n pairs among the compiler's tables; mid stays in [0, n).
+    if ((table & 7) != 0 || table < rt_data_base() + RT_D_FIXED_END || hi < -1) { rt_mem_fault("a safepoint table outside the compiler's tables", "CWE-125"); }
     while (lo <= hi) {
         int mid = (lo + hi) / 2;
         int at = rt_peek(table + 16 * mid);
@@ -523,35 +696,42 @@ void rt_gc_collect(int frame, int ret, int sp) {
     rt_set_word(RT_D_COLLECTIONS, rt_word(RT_D_COLLECTIONS) + 1);
     rt_note_peak();
     int stack = rt_word(RT_D_MARKSTACK);
-    rt_poke(stack, 0);
+    rt_mark_clear(stack);
     // Roots: the data words that hold references.
     int roots = rt_word(RT_D_ROOTS);
-    int nroots = rt_peek(roots);
-    for (int r = 0; r < nroots; r += 1) { rt_mark_word(rt_peek(rt_peek(roots + 8 + 8 * r)), stack); }
+    int nroots = rt_table(roots);
+    for (int r = 0; r < nroots; r += 1) { rt_mark_word(rt_root(rt_table(roots + 8 + 8 * r)), stack); }
     // Roots: every frame, and what each pushed before its call.
     int f = frame;
     int at = ret;
     int top = sp;
     while (f != 0) {
+        // Each caller's frame is above its callee's: the walk climbs the stack and ends.
+        if (f < top) { rt_mem_fault("a frame below the one it called", "CWE-835"); }
         int rec = rt_safepoint(at);
         if (rec != 0) {
-            int n = rt_peek(rec);
-            for (int i = 0; i < n; i += 1) { rt_mark_word(rt_peek(top + 8 * rt_peek(rec + 8 + 8 * i)), stack); }
+            int n = rt_table(rec);
+            for (int i = 0; i < n; i += 1) { rt_mark_word(rt_stack_word(top + 8 * rt_table(rec + 8 + 8 * i)), stack); }
         }
-        int desc = rt_peek(f - 8);
-        int m = rt_peek(desc);
-        for (int j = 0; j < m; j += 1) { rt_mark_word(rt_peek(f + rt_peek(desc + 8 + 8 * j)), stack); }
-        at = rt_peek(f + 8);
+        int desc = rt_stack_word(f - 8);
+        int m = rt_table(desc);
+        for (int j = 0; j < m; j += 1) { rt_mark_word(rt_stack_word(f + rt_table(desc + 8 + 8 * j)), stack); }
+        at = rt_stack_word(f + 8);
         top = f + 16;
-        f = rt_peek(f);
+        f = rt_stack_word(f);
     }
-    while (rt_peek(stack) > 0) {
-        int n2 = rt_peek(stack) - 1;
-        rt_poke(stack, n2);
-        rt_trace(rt_peek(stack + 8 + 8 * n2), stack);
+    int block = rt_mark_pop(stack);
+    while (block != 0) {
+        rt_trace(block, stack);
+        block = rt_mark_pop(stack);
     }
     rt_sweep();
     rt_set_word(RT_D_INGC, 0);
+}
+
+// The range a sweep walks: aligned, inside the heap proper, below the bump pointer.
+void rt_check_sweep(int base, int end) {
+    if (base == 0 || base != rt_word(RT_D_HEAP_BASE) || end != rt_word(RT_D_HEAP) || !rt_in_heap(base, end - base)) { rt_mem_fault("a sweep outside the heap", "CWE-787"); }
 }
 
 // Free every unmarked block and rebuild the free lists. Dead blocks keep their sizes
@@ -570,9 +750,15 @@ void rt_sweep() {
         rt_sweep_quarantine();
         return;
     }
+    rt_check_sweep(base, end);
+    int bitmap = rt_word(RT_D_BITMAP);
     while (p < end) {
+        // p is a block start in [base, end): base and end were checked against the heap
+        // (rt_check_sweep), and each size is checked to stay within [p, end).
+        if (end - p < 16) { rt_mem_fault("a corrupted block size", "CWE-787"); }
         int hdr = rt_peek(p);
         int size = rt_peek(p + 8);
+        if (size < 16 || (size & 7) != 0 || size > end - p) { rt_mem_fault("a corrupted block size", "CWE-787"); }
         if (hdr != free && (hdr & 1) == 1) {
             rt_poke(p, hdr - 1);
             live += size;
@@ -583,7 +769,10 @@ void rt_sweep() {
         } else {
             if (hdr != free) {
                 // Wipe what it held: a freed block never keeps a program's data.
-                rt_set_start(p, false);
+                // [p, p + size) is in the heap proper, so its start bit is in the bitmap.
+                int index = (p - base) >>> 3;
+                int at = bitmap + 8 * (index >>> 6);
+                rt_poke(at, rt_peek(at) & ~wrapping_shl(1, index & 63));
                 rt_zero(p + 16, size - 16);
             }
             if (run == 0) { run = p; }
@@ -612,15 +801,16 @@ void rt_sweep_quarantine() {
     int live = 0;
     int p = base;
     while (p < end) {
-        int hdr = rt_peek(p);
-        int size = rt_peek(p + 8);
+        int hdr = rt_hword(p);
+        int size = rt_hword(p + 8);
+        if (size < 16 || size % 8 != 0) { rt_mem_fault("a corrupted block size", "CWE-787"); }
         if (hdr != free && hdr != RT_QUARANTINED) {
             if ((hdr & 1) == 1) {
-                rt_poke(p, hdr - 1);
+                rt_set_hword(p, hdr - 1);
                 live += size;
             } else {
-                rt_poke(p, RT_QUARANTINED);
-                for (int w = p + 16; w < p + size; w += 8) { rt_poke(w, RT_POISON); }
+                rt_set_hword(p, RT_QUARANTINED);
+                for (int w = p + 16; w < p + size; w += 8) { rt_set_hword(w, RT_POISON); }
             }
         }
         p += size;
