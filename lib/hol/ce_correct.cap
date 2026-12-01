@@ -70,8 +70,10 @@ Thm? cc_reg(CeCorrect k, List<Thm> eqs, string r, Thm? run) {
     return xm_rhs(eqs, ap_thm(ap_term_opt(const_named(k.ctx, "REGS"), run), cct(k, r)));
 }
 
-CeCorrect ce_correct() {
-    CompileE c = compile_e();
+CeCorrect ce_correct() { return ce_correct_from(compile_e()); }
+
+// From an already-built expression compiler (so a replay harness can check and seal it first).
+CeCorrect ce_correct_from(CompileE c) {
     CeCorrect k = new CeCorrect{c: c, ctx: c.ctx, dp: arith_dp_from(c.cs.sv.it.lt), neq45: none, push_ok: none, movpop_ok: none, cmp_ok: none, fr_keep: none, corr_def: none, leaf_ok: none, node_ok: none, correct: none};
     HolType num = hol_type_of(cct(k, "0"));
     tdeclare(k.ctx, "n n1 n2 len1 len2 d2 dd", num);
