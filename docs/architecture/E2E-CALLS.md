@@ -56,9 +56,12 @@ more fuel never changes a result that did not run out.
 - Step 2, expressions: **proved** (`ev_mono`): if `g2` agrees with `g` wherever `g` has fuel enough,
   then `EV e P g2 ... = EV e P g ...` wherever the latter has fuel enough. By tree induction, each call,
   list cell and operator split on whether a sub-result ran out of fuel (then so did the whole).
-- Next: step 2, statements: `stepc_mono` (the same for one `STEPC`, by the statement's tag, using
-  `ev_mono` for its expression), then `|- !n m P s st. ~(FST (EXECC n P s st) = 3) ==> EXECC (n + m) P s st
-  = EXECC n P s st` by induction on `n`, and `DIVERGES`.
+- Step 2, statements: **proved**. `stepc_mono` handles one `STEPC` by the statement's tag, using
+  `ev_mono` for its expression. Then by induction on the fuel:
+  `|- !n m P s st. ~(FST (EXECC n P s st) = 3) ==> EXECC (n + m) P s st = EXECC n P s st` (`exec_mono`).
+  `DIVERGES P s st` is defined as running out of fuel for every amount of fuel. **Step 2 is complete.**
+- Next: step 3, the machine side: `call rel32` and the callee frame in `x64m`, and the frame lemmas
+  of `fn_frame.cap` for a frame above another frame.
 
 ## The machine side
 

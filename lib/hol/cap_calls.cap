@@ -49,6 +49,11 @@ struct CapCalls {
     Thm? exec_agree;
     // |- !e P g g2 st i acc. (g2 agrees with g where g has fuel) ==> ~(EV e .. g .. out of fuel) ==> EV e P g2 st i acc = EV e P g st i acc
     Thm? ev_mono;
+    Thm? stepc_mono;
+    // |- !n m P s st. ~(FST (EXECC n P s st) = 3) ==> EXECC (n + m) P s st = EXECC n P s st
+    Thm? exec_mono;
+    // DIVERGES P s st: s runs out of fuel for every amount of fuel
+    Thm? diverges_def;
     List<Thm> rw;
 }
 
@@ -64,7 +69,7 @@ CapCalls cap_calls() { return cap_calls_from(cap_sem()); }
 
 CapCalls cap_calls_from(CapSem cs) {
     HolContext ctx = cs.ctx;
-    CapCalls k = new CapCalls{cs: cs, ctx: ctx, callr_def: none, ev_spec: none, evc_def: none, stepc_def: none, execc_spec: none, call_def: none, acons_def: none, anil_def: none, nc_spec: none, ev_agree: none, nc_kids: none, step_cong: none, exec_agree: none, ev_mono: none, rw: new List<Thm>()};
+    CapCalls k = new CapCalls{cs: cs, ctx: ctx, callr_def: none, ev_spec: none, evc_def: none, stepc_def: none, execc_spec: none, call_def: none, acons_def: none, anil_def: none, nc_spec: none, ev_agree: none, nc_kids: none, step_cong: none, exec_agree: none, ev_mono: none, stepc_mono: none, exec_mono: none, diverges_def: none, rw: new List<Thm>()};
     HolType num = hol_type_of(atm(ctx, "0"));
     HolType word = hol_type_of(atm(ctx, "n2w 0"));
     HolType lab = hol_type_of(atm(ctx, "(0, (0, n2w 0))"));
@@ -129,6 +134,9 @@ CapCalls cap_calls_from(CapSem cs) {
     cc_ev_agree(k, lab);
     cc_exec_agree(k, lab, out);
     cc_ev_mono(k, lab);
+    cc_stepc_mono(k);
+    cc_exec_mono(k);
+    k.diverges_def = cc_def(k, "DIVERGES", "\\P s st. !n. FST (EXECC n P s st) = " + cc_out());
     return k;
 }
 
@@ -473,4 +481,140 @@ void cc_ev_mono(CapCalls k, HolType lab) {
 // Generalise P g g2 st i acc.
 Thm? cc_gen_mono(CapCalls k, Thm? th) {
     return gen(cc_t(k, "P"), gen(cc_t(k, "g"), gen(cc_t(k, "g2"), gen(cc_t(k, "st"), gen(cc_t(k, "i"), gen(cc_t(k, "acc"), th))))));
+}
+
+// |- !P g g2. (!s st. ~(FST (g s st) = 3) ==> g2 s st = g s st) ==>
+//      !s st. ~(FST (STEPC P g s st) = 3) ==> STEPC P g2 s st = STEPC P g s st
+// by the statement's tag; the expression by ev_mono, each use of g by the hypothesis, and every
+// sub-result that ran out of fuel contradicting the hypothesis that the whole did not.
+void cc_stepc_mono(CapCalls k) {
+    string out = cc_out();
+    List<Thm> rw = new List<Thm>();
+    add_all(rw, k.rw);
+    add_all(rw, thms(k.stepc_def, k.evc_def, taut(cc_t(k, "(~T) = F")), none));
+    string hgs = "!s st. ~(FST (g s st) = " + out + ") ==> g2 s st = g s st";
+    HolTerm hg_t = cc_t(k, hgs);
+    Thm? hg = hol_assume(hg_t);
+    HolTerm hn = cc_t(k, "~(FST (STEPC P g s st) = " + out + ")");
+    Thm? hh = hol_assume(hn);
+    HolTerm goal = cc_t(k, "STEPC P g2 s st = STEPC P g s st");
+    string ev = "(EV (KID1 s) P g st 0 (\\i. n2w 0))";
+    // the expression with g2 is the expression with g, unless it ran out of fuel
+    Thm? evm = spec(cc_t(k, "\\i. n2w 0"), spec(cc_t(k, "0"), spec(cc_t(k, "st"), spec(cc_t(k, "g2"), spec(cc_t(k, "g"), spec(cc_t(k, "P"), spec(cc_t(k, "KID1 s"), k.ev_mono)))))));
+    Thm? ev_eq = mp(mp(evm, hg), hol_assume(cc_t(k, "~(FST " + ev + " = " + out + ")")));
+    // case t for t = 0 .. 5 assumes FST (ROOT s) = t and no earlier tag; case 6 assumes none of 0 .. 5
+    Thm? acc_th = cc_stepc_case(k, 6, cc_tag_rules(k, rw, 6), hg, hh, goal, ev, ev_eq);
+    for (int t = 5; t >= 0; t -= 1) {
+        Thm? ct = cc_stepc_case(k, t, cc_tag_rules(k, rw, t), hg, hh, goal, ev, ev_eq);
+        acc_th = cc_split(k, cc_t(k, "FST (ROOT s) = " + sucs(t)), ct, acc_th);
+    }
+    k.stepc_mono = gen(cc_t(k, "P"), gen(cc_t(k, "g"), gen(cc_t(k, "g2"), disch(hg_t, gen(cc_t(k, "s"), gen(cc_t(k, "st"), disch(hn, acc_th)))))));
+}
+
+// The rewrites for tag case t: the tag is t (if t <= 5) and none of the earlier ones.
+List<Thm> cc_tag_rules(CapCalls k, List<Thm> rw, int t) {
+    List<Thm> r = new List<Thm>();
+    add_all(r, rw);
+    for (int u = 0; u < t; u += 1) { add_all(r, thms(eqf_intro(hol_assume(cc_t(k, "~(FST (ROOT s) = " + sucs(u) + ")"))), none, none, none)); }
+    if (t <= 5) { add_all(r, thms(eqt_intro(hol_assume(cc_t(k, "FST (ROOT s) = " + sucs(t)))), none, none, none)); }
+    return r;
+}
+
+// |- g2 x st' = g x st', when H rewritten with r says g x st' did not run out of fuel.
+Thm? cc_g_eq(CapCalls k, List<Thm> r, Thm? hg, Thm? hh, string x, string st) {
+    return mp(spec(cc_t(k, st), spec(cc_t(k, x), hg)), rewrite_rule(r, hh));
+}
+
+// |- goal under r, given that an expression or sub-result r_t may have run out of fuel: split on it.
+Thm? cc_or_out(CapCalls k, List<Thm> r, Thm? hh, string r_t, HolTerm goal, Thm? if_not_out) {
+    return cc_split(k, cc_t(k, "FST " + r_t + " = " + cc_out()), cc_out_contr(k, r, hh, r_t, goal), if_not_out);
+}
+
+List<Thm> cc_with(List<Thm> r, Thm? a, Thm? b) {
+    List<Thm> o = new List<Thm>();
+    add_all(o, r);
+    add_all(o, thms(a, b, none, none));
+    return o;
+}
+
+Thm? cc_by_rw(List<Thm> r, HolTerm goal) { return eqt_elim(rewrite_with(r, goal)); }
+
+Thm? cc_stepc_case(CapCalls k, int t, List<Thm> r, Thm? hg, Thm? hh, HolTerm goal, string ev, Thm? ev_eq) {
+    string out = cc_out();
+    if (t == 0 || t == 6) { return cc_by_rw(r, goal); }
+    // the tags that read the expression: it either ran out (contradiction) or agrees under g2
+    List<Thm> re = cc_with(r, ev_eq, none);
+    HolTerm e0 = cc_t(k, "FST " + ev + " = 0");
+    if (t == 1 || t == 5) { return cc_or_out(k, r, hh, ev, goal, cc_by_rw(re, goal)); }
+    if (t == 3) {
+        List<Thm> rbad = cc_with(re, eqf_intro(hol_assume(cc_t(k, "~(FST " + ev + " = 0)"))), none);
+        List<Thm> rok = cc_with(re, eqt_intro(hol_assume(e0)), none);
+        HolTerm z = cc_t(k, "FST (SND " + ev + ") = n2w 0");
+        List<Thm> rz = cc_with(rok, eqt_intro(hol_assume(z)), none);
+        List<Thm> rnz = cc_with(rok, eqf_intro(hol_assume(cc_t(k, "~(FST (SND " + ev + ") = n2w 0)"))), none);
+        Thm? zc = cc_by_rw(cc_with(rz, cc_g_eq(k, rz, hg, hh, "KID2 (KID2 s)", "st"), none), goal);
+        Thm? nzc = cc_by_rw(cc_with(rnz, cc_g_eq(k, rnz, hg, hh, "KID1 (KID2 s)", "st"), none), goal);
+        Thm? okc = cc_split(k, z, zc, nzc);
+        return cc_or_out(k, r, hh, ev, goal, cc_split(k, e0, okc, cc_by_rw(rbad, goal)));
+    }
+    if (t == 2) {
+        string r1 = "(g (KID1 s) st)";
+        List<Thm> r1e = cc_with(r, cc_g_eq(k, r, hg, hh, "KID1 s", "st"), none);
+        HolTerm z1 = cc_t(k, "FST " + r1 + " = 0");
+        // H, once r1 is known not to have run out, says nothing yet: get r1's equation from the case split
+        Thm? r1eq = mp(spec(cc_t(k, "st"), spec(cc_t(k, "KID1 s"), hg)), hol_assume(cc_t(k, "~(FST " + r1 + " = " + out + ")")));
+        List<Thm> ra = cc_with(r, r1eq, none);
+        List<Thm> rz = cc_with(ra, eqt_intro(hol_assume(z1)), none);
+        List<Thm> rnz = cc_with(ra, eqf_intro(hol_assume(cc_t(k, "~(FST " + r1 + " = 0)"))), none);
+        Thm? zc = cc_by_rw(cc_with(rz, cc_g_eq(k, rz, hg, hh, "KID2 s", "FST (SND " + r1 + ")"), none), goal);
+        Thm? nzc = cc_by_rw(rnz, goal);
+        return cc_or_out(k, r, hh, r1, goal, cc_split(k, z1, zc, nzc));
+    }
+    // t == 4, while
+    List<Thm> rbad = cc_with(re, eqf_intro(hol_assume(cc_t(k, "~(FST " + ev + " = 0)"))), none);
+    List<Thm> rok = cc_with(re, eqt_intro(hol_assume(e0)), none);
+    HolTerm z = cc_t(k, "FST (SND " + ev + ") = n2w 0");
+    List<Thm> rdone = cc_with(rok, eqt_intro(hol_assume(z)), none);
+    List<Thm> rgo = cc_with(rok, eqf_intro(hol_assume(cc_t(k, "~(FST (SND " + ev + ") = n2w 0)"))), none);
+    string b = "(g (KID2 s) st)";
+    Thm? beq = mp(spec(cc_t(k, "st"), spec(cc_t(k, "KID2 s"), hg)), hol_assume(cc_t(k, "~(FST " + b + " = " + out + ")")));
+    List<Thm> rb = cc_with(rgo, beq, none);
+    HolTerm zb = cc_t(k, "FST " + b + " = 0");
+    List<Thm> rbz = cc_with(rb, eqt_intro(hol_assume(zb)), none);
+    List<Thm> rbn = cc_with(rb, eqf_intro(hol_assume(cc_t(k, "~(FST " + b + " = 0)"))), none);
+    Thm? again = cc_by_rw(cc_with(rbz, cc_g_eq(k, rbz, hg, hh, "s", "FST (SND " + b + ")"), none), goal);
+    Thm? stop = cc_by_rw(rbn, goal);
+    Thm? body = cc_or_out(k, rgo, hh, b, goal, cc_split(k, zb, again, stop));
+    Thm? okc = cc_split(k, z, cc_by_rw(rdone, goal), body);
+    return cc_or_out(k, r, hh, ev, goal, cc_split(k, e0, okc, cc_by_rw(rbad, goal)));
+}
+
+// By induction on n, with g = EXECC n P and g2 = EXECC (n + m) P (as lib/hol/fuel.cap does for EXEC).
+void cc_exec_mono(CapCalls k) {
+    CapSem cs = k.cs;
+    string out = cc_out();
+    ArithTheory at = cs.sv.it.lt.nm.et.dt.ot.at;
+    Thm? e0 = conjunct1(k.execc_spec);
+    Thm? es = conjunct2(k.execc_spec);
+    tdeclare(k.ctx, "m", hol_type_of(cc_t(k, "0")));
+    Thm? execc_suc = gen(cc_t(k, "n"), gen(cc_t(k, "P"), rewrite_with(thms(e0, es, none, none), cc_t(k, "EXECC (SUC n) P"))));
+    string body = "!m P s st. ~(FST (EXECC n P s st) = " + out + ") ==> EXECC (n + m) P s st = EXECC n P s st";
+    Thm? ind = rewrite_rule(new List<Thm>(), spec(cc_t(k, "\\n. " + body), at.nt.induction));
+    HolTerm h0 = cc_t(k, "~(FST (EXECC 0 P s st) = " + out + ")");
+    List<Thm> r0 = new List<Thm>();
+    add_all(r0, k.rw);
+    add_all(r0, thms(e0, taut(cc_t(k, "(~T) = F")), none, none));
+    Thm? f0 = rewrite_rule(r0, hol_assume(h0));
+    Thm? base = gen(cc_t(k, "m"), gen(cc_t(k, "P"), gen(cc_t(k, "s"), gen(cc_t(k, "st"), disch(h0, contr(cc_t(k, "EXECC (0 + m) P s st = EXECC 0 P s st"), f0))))));
+    HolTerm ih = cc_t(k, body);
+    Thm? agree = spec(cc_t(k, "P"), spec(cc_t(k, "m"), hol_assume(ih)));
+    Thm? sm = mp(spec(cc_t(k, "EXECC (n + m) P"), spec(cc_t(k, "EXECC n P"), spec(cc_t(k, "P"), k.stepc_mono))), agree);
+    HolTerm hs = cc_t(k, "~(FST (EXECC (SUC n) P s st) = " + out + ")");
+    Thm? su = spec(cc_t(k, "P"), spec(cc_t(k, "n"), execc_suc));
+    Thm? hs2 = rewrite_rule(thms(su, none, none, none), hol_assume(hs));
+    Thm? stp = mp(spec(cc_t(k, "st"), spec(cc_t(k, "s"), sm)), hs2);
+    Thm? lhs = rewrite_with(thms(at.add_suc, spec(cc_t(k, "P"), spec(cc_t(k, "n + m"), execc_suc)), none, none), cc_t(k, "EXECC (SUC n + m) P s st"));
+    Thm? rhs = ap_thm(ap_thm(su, cc_t(k, "s")), cc_t(k, "st"));
+    Thm? step = gen(cc_t(k, "n"), disch(ih, gen(cc_t(k, "m"), gen(cc_t(k, "P"), gen(cc_t(k, "s"), gen(cc_t(k, "st"), disch(hs, trans(trans(lhs, stp), sym(rhs)))))))));
+    k.exec_mono = mp(ind, conj(base, step));
 }
