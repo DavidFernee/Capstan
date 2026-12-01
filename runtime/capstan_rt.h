@@ -31,6 +31,10 @@
 #include <sys/stat.h>
 #include <fcntl.h>
 #include <unistd.h>
+#include <time.h>
+#include <poll.h>
+#include <sys/socket.h>
+#include <sys/un.h>
 #if defined(__linux__)
 #include <sys/syscall.h>
 /* openat2's stable 24-byte userspace ABI; avoid requiring recent kernel headers. */
@@ -1743,6 +1747,323 @@ static bool cap_needs_rehash(CapStr *tagged) {
     cap_wipe(salt, sizeof salt);
     cap_wipe(want, sizeof want);
     return !current;
+}
+
+/* ------------------------------------------------------------------ */
+/* Host I/O for platform embedders (capstan-host-io/0.1, interim)       */
+/* ------------------------------------------------------------------ */
+/* Opaque owned handles for the Shroud Linux/Wayland host profile
+   (docs/proposals/CAPABILITY-IO-HOST-API-V0.1.md). Capstan code never sees a
+   descriptor number or pointer: a handle is a runtime object, and a closed or
+   poisoned handle can never reach a reused descriptor. Errors are the stable
+   negative HostError codes of lib/shroud/host_errors.cap; errno never leaks.
+   Interim differences from the contract (no Result or affine types yet) are
+   listed in docs/SHROUD-LINUX-HOST.md. Everything here is Linux-only; other
+   platforms get no handles (issuers return none). */
+#define CAP_HE_INVALID_ARGUMENT    (-1)
+#define CAP_HE_INVALID_CAPABILITY  (-2)
+#define CAP_HE_RESOURCE_EXHAUSTED  (-7)
+#define CAP_HE_LIMIT_EXCEEDED      (-8)
+#define CAP_HE_TIMED_OUT           (-11)
+#define CAP_HE_PEER_CLOSED         (-13)
+#define CAP_HE_PROTOCOL_VIOLATION  (-14)
+#define CAP_HE_UNSUPPORTED         (-15)
+#define CAP_HE_PLATFORM_FAILURE    (-16)
+#define CAP_HOST_MAX_SEND          (1 << 20)
+#define CAP_HOST_MAX_RECEIVE       (1 << 20)
+#define CAP_HOST_MAX_TIMEOUT_MS    60000
+#define CAP_HOST_MAX_SHM           ((int64_t)1 << 30)
+
+enum { CAP_HK_DISPLAY = 1, CAP_HK_SHM_AUTH, CAP_HK_SHM, CAP_HK_CLOCK };
+typedef struct CapHost {
+    int kind;
+    int fd;              /* -1 once closed; never exposed */
+    int64_t status;      /* 0, or the HostError that poisoned the handle */
+    int64_t size;        /* SharedMemory: exact byte length; ShmAuthority: ceiling */
+    int64_t live;        /* ShmAuthority: bytes in live objects */
+    int64_t last_ms;     /* MonotonicClock: last value returned */
+    struct CapHost *auth;/* SharedMemory: issuing authority */
+} CapHost;
+
+static CapHost *cap_host_new(int kind) {
+    CapHost *h = (CapHost *)cap_alloc(sizeof(CapHost));
+    h->kind = kind; h->fd = -1; h->status = 0; h->auth = NULL;
+    return h;
+}
+
+/* Stop on a handle of the wrong kind: the checker makes this unreachable. */
+static void cap_host_kind(CapHost *h, int kind) {
+    if (!h || h->kind != kind) cap_panic("host handle of the wrong kind", "CWE-843", 0);
+}
+
+static void cap_host_close(CapHost *h) {
+    if (!h) return;
+    if (h->fd >= 0) { close(h->fd); h->fd = -1; }
+    if (h->kind == CAP_HK_SHM && h->auth) {   /* release the reservation exactly once */
+        h->auth->live -= h->size;
+        h->auth = NULL;
+    }
+    h->status = CAP_HE_INVALID_CAPABILITY;
+}
+
+static void cap_host_poison(CapHost *h, int64_t err) {
+    if (h->fd >= 0) { close(h->fd); h->fd = -1; }
+    h->status = err;
+}
+
+/* Monotonic milliseconds, or a negative HostError. */
+static int64_t cap_host_mono_ms(void) {
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0 || ts.tv_sec < 0) return CAP_HE_PLATFORM_FAILURE;
+    if ((int64_t)ts.tv_sec > INT64_MAX / 1000 - 1) return CAP_HE_LIMIT_EXCEEDED;
+    return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+static CapHost *cap_host_clock(void) {
+#if defined(__linux__)
+    if (cap_host_mono_ms() < 0) return NULL;
+    CapHost *h = cap_host_new(CAP_HK_CLOCK);
+    h->last_ms = 0;
+    return h;
+#else
+    return NULL;
+#endif
+}
+
+static int64_t cap_clock_now_ms(CapHost *h) {
+    cap_host_kind(h, CAP_HK_CLOCK);
+    if (h->status) return h->status;
+    int64_t now = cap_host_mono_ms();
+    if (now < 0) return now;
+    if (now < h->last_ms) { cap_host_poison(h, CAP_HE_PLATFORM_FAILURE); return h->status; }
+    h->last_ms = now;
+    return now;
+}
+
+/* The display endpoint is resolved here, by the issuer, from the session
+   ($WAYLAND_DISPLAY, relative to $XDG_RUNTIME_DIR unless absolute). Only main
+   and tests may call the issuer (checker rule), so library code cannot choose
+   an endpoint or read the environment. */
+static CapHost *cap_host_display(void) {
+#if defined(__linux__)
+    const char *name = getenv("WAYLAND_DISPLAY");
+    if (!name || !*name) name = "wayland-0";
+    char path[sizeof(((struct sockaddr_un *)0)->sun_path)];
+    int n;
+    if (name[0] == '/') {
+        n = snprintf(path, sizeof path, "%s", name);
+    } else {
+        const char *dir = getenv("XDG_RUNTIME_DIR");
+        if (!dir || dir[0] != '/') return NULL;
+        n = snprintf(path, sizeof path, "%s/%s", dir, name);
+    }
+    if (n <= 0 || (size_t)n >= sizeof path) return NULL;
+    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (fd < 0) return NULL;
+    struct sockaddr_un addr;
+    memset(&addr, 0, sizeof addr);
+    addr.sun_family = AF_UNIX;
+    memcpy(addr.sun_path, path, (size_t)n + 1);
+    int r;
+    do { r = connect(fd, (struct sockaddr *)&addr, sizeof addr); } while (r != 0 && errno == EINTR);
+    if (r != 0) { close(fd); return NULL; }
+    int fl = fcntl(fd, F_GETFL);
+    if (fl < 0 || fcntl(fd, F_SETFL, fl | O_NONBLOCK) != 0) { close(fd); return NULL; }
+    CapHost *h = cap_host_new(CAP_HK_DISPLAY);
+    h->fd = fd;
+    return h;
+#else
+    return NULL;
+#endif
+}
+
+static int64_t cap_host_errno(int e) {
+    if (e == EPIPE || e == ECONNRESET || e == ENOTCONN) return CAP_HE_PEER_CLOSED;
+    if (e == ENOMEM || e == ENOBUFS || e == EMFILE || e == ENFILE) return CAP_HE_RESOURCE_EXHAUSTED;
+    return CAP_HE_PLATFORM_FAILURE;
+}
+
+/* Wait until fd is ready or the absolute deadline passes: 1 ready, or a negative HostError. */
+static int64_t cap_host_wait(int fd, short events, int64_t deadline) {
+    for (;;) {
+        int64_t now = cap_host_mono_ms();
+        if (now < 0) return now;
+        if (now >= deadline) return CAP_HE_TIMED_OUT;
+        struct pollfd p = { fd, events, 0 };
+        int r = poll(&p, 1, (int)(deadline - now));
+        if (r < 0 && errno == EINTR) continue;
+        if (r < 0) return cap_host_errno(errno);
+        if (r == 0) return CAP_HE_TIMED_OUT;
+        if (p.revents & POLLNVAL) return CAP_HE_PLATFORM_FAILURE;
+        if (p.revents & events) return 1;
+        if (p.revents & (POLLHUP | POLLERR)) return CAP_HE_PEER_CLOSED;
+    }
+}
+
+static int64_t cap_host_deadline(int64_t timeout_ms) {
+    if (timeout_ms < 0 || timeout_ms > CAP_HOST_MAX_TIMEOUT_MS) return CAP_HE_INVALID_ARGUMENT;
+    int64_t now = cap_host_mono_ms();
+    return now < 0 ? now : now + timeout_ms;
+}
+
+/* Send all of data, attaching shm's descriptor to the first sendmsg that makes
+   progress. Either every byte is sent (0), or the connection is poisoned and a
+   HostError returned: partial bytes and committed descriptors are never resent,
+   because the connection can no longer be used. */
+static int64_t cap_display_send(CapHost *c, CapStr *data, CapHost *shm, int64_t timeout_ms) {
+    cap_host_kind(c, CAP_HK_DISPLAY);
+    if (c->status) return c->status;
+    if (shm) { cap_host_kind(shm, CAP_HK_SHM); if (shm->status || shm->fd < 0) return CAP_HE_INVALID_CAPABILITY; }
+    if (data->len <= 0 || data->len > CAP_HOST_MAX_SEND) return CAP_HE_LIMIT_EXCEEDED;
+    int64_t deadline = cap_host_deadline(timeout_ms);
+    if (deadline < 0) return deadline;
+#if defined(__linux__)
+    int64_t off = 0;
+    bool fd_sent = (shm == NULL);
+    while (off < data->len) {
+        struct iovec iov = { data->data + off, (size_t)(data->len - off) };
+        struct msghdr m;
+        memset(&m, 0, sizeof m);
+        m.msg_iov = &iov; m.msg_iovlen = 1;
+        union { char buf[CMSG_SPACE(sizeof(int))]; struct cmsghdr align; } ctl;
+        if (!fd_sent) {
+            memset(&ctl, 0, sizeof ctl);
+            m.msg_control = ctl.buf; m.msg_controllen = sizeof ctl.buf;
+            struct cmsghdr *cm = CMSG_FIRSTHDR(&m);
+            cm->cmsg_level = SOL_SOCKET; cm->cmsg_type = SCM_RIGHTS; cm->cmsg_len = CMSG_LEN(sizeof(int));
+            memcpy(CMSG_DATA(cm), &shm->fd, sizeof(int));
+        }
+        ssize_t r = sendmsg(c->fd, &m, MSG_NOSIGNAL | MSG_DONTWAIT);
+        if (r > 0) { off += r; fd_sent = true; continue; }
+        if (r == 0) { cap_host_poison(c, CAP_HE_PLATFORM_FAILURE); return c->status; }
+        if (errno == EINTR) continue;
+        if (errno == EAGAIN || errno == EWOULDBLOCK) {
+            int64_t w = cap_host_wait(c->fd, POLLOUT, deadline);
+            if (w < 0) { cap_host_poison(c, w); return c->status; }
+            continue;
+        }
+        cap_host_poison(c, cap_host_errno(errno));
+        return c->status;
+    }
+    return 0;
+#else
+    return CAP_HE_UNSUPPORTED;
+#endif
+}
+
+/* Receive up to max_bytes: the bytes (untrusted), "" if none arrived before the
+   timeout, or none once the peer has closed or the connection is poisoned
+   (display_status() says why). A descriptor from the peer is a protocol
+   violation in this profile: it is closed and the connection poisoned. */
+static CapStr *cap_display_receive(CapHost *c, int64_t max_bytes, int64_t timeout_ms) {
+    cap_host_kind(c, CAP_HK_DISPLAY);
+    if (c->status) return NULL;
+    if (max_bytes <= 0 || max_bytes > CAP_HOST_MAX_RECEIVE) { cap_host_poison(c, CAP_HE_LIMIT_EXCEEDED); return NULL; }
+    int64_t deadline = cap_host_deadline(timeout_ms);
+    if (deadline < 0) { cap_host_poison(c, deadline); return NULL; }
+#if defined(__linux__)
+    CapStr *out = (CapStr *)cap_alloc_atomic(cap_rt_checked_string_bytes(max_bytes, 1, 1, 0));
+    for (;;) {
+        struct iovec iov = { out->data, (size_t)max_bytes };
+        struct msghdr m;
+        memset(&m, 0, sizeof m);
+        union { char buf[CMSG_SPACE(sizeof(int) * 28)]; struct cmsghdr align; } ctl;
+        m.msg_iov = &iov; m.msg_iovlen = 1;
+        m.msg_control = ctl.buf; m.msg_controllen = sizeof ctl.buf;
+        ssize_t r = recvmsg(c->fd, &m, MSG_DONTWAIT | MSG_CMSG_CLOEXEC);
+        if (r < 0 && errno == EINTR) continue;
+        if (r < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+            if (timeout_ms == 0) { out->len = 0; out->data[0] = 0; return out; }
+            int64_t w = cap_host_wait(c->fd, POLLIN, deadline);
+            if (w == CAP_HE_TIMED_OUT) { out->len = 0; out->data[0] = 0; return out; }
+            if (w < 0) { cap_host_poison(c, w); return NULL; }
+            continue;
+        }
+        if (r < 0) { cap_host_poison(c, cap_host_errno(errno)); return NULL; }
+        bool fds = false;
+        for (struct cmsghdr *cm = CMSG_FIRSTHDR(&m); cm; cm = CMSG_NXTHDR(&m, cm)) {
+            if (cm->cmsg_level == SOL_SOCKET && cm->cmsg_type == SCM_RIGHTS) {
+                size_t k = (cm->cmsg_len - CMSG_LEN(0)) / sizeof(int);
+                for (size_t i = 0; i < k; i++) { int fd; memcpy(&fd, CMSG_DATA(cm) + i * sizeof(int), sizeof fd); close(fd); }
+                fds = true;
+            }
+        }
+        if (fds || (m.msg_flags & (MSG_CTRUNC | MSG_TRUNC))) { cap_host_poison(c, CAP_HE_PROTOCOL_VIOLATION); return NULL; }
+        if (r == 0) { cap_host_poison(c, CAP_HE_PEER_CLOSED); return NULL; }
+        out->len = r;
+        out->data[r] = 0;
+        return out;
+    }
+#else
+    cap_host_poison(c, CAP_HE_UNSUPPORTED);
+    return NULL;
+#endif
+}
+
+static int64_t cap_display_status(CapHost *c) { cap_host_kind(c, CAP_HK_DISPLAY); return c->status; }
+
+static CapHost *cap_host_shm(int64_t ceiling) {
+#if defined(__linux__)
+    if (ceiling <= 0 || ceiling > CAP_HOST_MAX_SHM) return NULL;
+    CapHost *h = cap_host_new(CAP_HK_SHM_AUTH);
+    h->size = ceiling; h->live = 0;
+    return h;
+#else
+    (void)ceiling;
+    return NULL;
+#endif
+}
+
+/* An anonymous, sealed (no grow, no shrink) backing object of exactly n bytes. */
+static CapHost *cap_shm_create(CapHost *a, int64_t n) {
+    cap_host_kind(a, CAP_HK_SHM_AUTH);
+    if (a->status || n <= 0 || n > a->size - a->live) return NULL;
+#if defined(__linux__)
+    int fd = (int)syscall(SYS_memfd_create, "capstan-shm", 0x0001U /* MFD_CLOEXEC */ | 0x0002U /* MFD_ALLOW_SEALING */);
+    if (fd < 0) return NULL;
+    int r;
+    do { r = ftruncate(fd, (off_t)n); } while (r != 0 && errno == EINTR);
+    if (r != 0 || fcntl(fd, 1033 /* F_ADD_SEALS */, 0x0002 | 0x0004 | 0x0001 /* SHRINK|GROW|SEAL */) != 0) { close(fd); return NULL; }
+    CapHost *h = cap_host_new(CAP_HK_SHM);
+    h->fd = fd; h->size = n; h->auth = a;
+    a->live += n;
+    return h;
+#else
+    return NULL;
+#endif
+}
+
+/* Write px[first .. first+count) as 32-bit little-endian words (Wayland
+   ARGB8888 on little-endian targets) at byte offset `offset`: 0 or a HostError. */
+static int64_t cap_shm_write_pixels(CapHost *m, int64_t offset, CapList *px, int64_t first, int64_t count) {
+    cap_host_kind(m, CAP_HK_SHM);
+    if (m->status || m->fd < 0) return CAP_HE_INVALID_CAPABILITY;
+    if (offset < 0 || first < 0 || count <= 0 || first > px->len || count > px->len - first) return CAP_HE_INVALID_ARGUMENT;
+    if (count > m->size / 4 || offset > m->size - count * 4) return CAP_HE_LIMIT_EXCEEDED;
+#if defined(__linux__)
+    unsigned char buf[16384];
+    int64_t done = 0;
+    while (done < count) {
+        int64_t k = count - done;
+        if (k > (int64_t)(sizeof buf / 4)) k = (int64_t)(sizeof buf / 4);
+        for (int64_t i = 0; i < k; i++) {
+            uint32_t v = (uint32_t)px->items[first + done + i].i;
+            buf[i * 4] = (unsigned char)v; buf[i * 4 + 1] = (unsigned char)(v >> 8);
+            buf[i * 4 + 2] = (unsigned char)(v >> 16); buf[i * 4 + 3] = (unsigned char)(v >> 24);
+        }
+        size_t want = (size_t)k * 4, put = 0;
+        while (put < want) {
+            ssize_t r = pwrite(m->fd, buf + put, want - put, (off_t)(offset + done * 4 + (int64_t)put));
+            if (r < 0 && errno == EINTR) continue;
+            if (r <= 0) return r < 0 ? cap_host_errno(errno) : CAP_HE_PLATFORM_FAILURE;
+            put += (size_t)r;
+        }
+        done += k;
+    }
+    return 0;
+#else
+    return CAP_HE_UNSUPPORTED;
+#endif
 }
 
 /* ------------------------------------------------------------------ */
