@@ -1,7 +1,8 @@
 # RFC: default authentication, forms from one definition, and the Anchor one-click app
 
-**Status:** proposed, 2 December 2026. Design only: this RFC adds no code. **It needs David's own
-approval** before any implementation work starts.
+**Status:** proposed, 2 December 2026. Design only: this RFC adds no code. **David approves it once
+the native-path lead has reviewed it and the lead's findings are addressed** (David, 2 December).
+Decisions already taken are in §11.
 **Requested by:** David (2 December 2026).
 **Author:** Claude (Worker 6, docs).
 **Reviewers asked:** the native-path lead session (compiler and checker changes) and the Codex Anchor
@@ -25,6 +26,9 @@ Capstan should give every application safe defaults for four things:
 Bosun's Locker gets a hard rule from David (section 7): **it never accepts a password database
 without salts.** A password column has its own type. Every value in it must be a valid record under
 the #754 scheme table, with its 16-byte salt. Legacy hashes can enter only through re-enrolment.
+
+A companion RFC, [VAULT-RFC.md](VAULT-RFC.md), proposes the third default: a password vault
+library, also available in Anchor with one click.
 
 ## 2. What exists today
 
@@ -61,7 +65,7 @@ templates.
 
 ## 4. The authentication library (Gangway)
 
-Proposed home: `lib/gangway/`. All of its public state is in `opaque struct` types, so callers
+Proposed home: `lib/gangway/` ("Gangway" is the working name, D3). All of its public state is in `opaque struct` types, so callers
 cannot forge accounts, sessions or grants. Storage goes through an interface (a "store adapter").
 Bosun's Locker is the default store; an in-memory store is used for tests.
 
@@ -265,6 +269,12 @@ The same `Form` renders as a Shroud `View`:
 Anchor belongs to the Codex Anchor session. This section states **what the click must produce**;
 how Anchor presents it is Anchor's design.
 
+**Decision D1 (David, 2 December):** the first template is **GUI-only**: a Shroud window with a
+local, in-process Gangway and store, needing no HTTP. The web version follows once Topsail's HTTP
+server exists (A5). The list below is the full target; the first template delivers the Shroud
+window, the in-process store, recovery through the development outbox, and the generated tests that
+do not need HTTP.
+
 One click ("New app with accounts") produces a project that builds and runs with no further steps:
 
 - **Source:** `main.cap`, the form definitions, the policies, a store configuration (Bosun's
@@ -298,7 +308,8 @@ One click ("New app with accounts") produces a project that builds and runs with
   password scheme table** (#754):
   - `cap1$<scheme>$<salt>$<key>`;
   - `<scheme>` exactly equal to an entry in the table (any accepted entry, including older ones
-    that report `needs_rehash`, so users are not locked out);
+    that report `needs_rehash`, so users are not locked out). **Restore** also accepts entries
+    retired from the table (D2);
   - a salt of exactly 16 bytes (32 lower-case hex digits);
   - a key of the length the scheme defines, in canonical lower-case hex.
 - **One parser.** Validation uses the same parser as `verify_password`, called from Capstan, so
@@ -328,7 +339,7 @@ The following are rejected:
 | Bare hex of 32, 40, 64 or 128 digits (unsalted MD5, SHA-1, SHA-256, SHA-512) | Fast and unsalted (CWE-759, CWE-916) |
 | `cap1$sha256$…` | An integrity hash, not a password record |
 | A PBKDF2 record with no salt, an empty salt, or a salt that is not exactly 16 bytes | Missing or short salt (CWE-759, CWE-760) |
-| A scheme or cost not in the table, including a lower cost, a non-canonical cost (`02000`), or a retired scheme | The table is the only authority (#754) |
+| A scheme or cost not in the table, including a lower cost or a non-canonical cost (`02000`). A retired scheme is rejected on insert, update and import, but accepted on restore (D2) | The table is the only authority (#754) |
 | Upper-case or malformed hex, or extra or missing fields | Not canonical |
 | Other formats (`$1$`, `$2b$`, `$argon2id$`, `{SSHA}` and so on) | Not in the table; they can only come in through re-enrolment (7.3) |
 
@@ -339,6 +350,19 @@ re-enrolment and never echoes the value, which is a credential:
 BOSUN-E-PWHASH: column users.password, record 1042: not a salted password record from the
 scheme table (salt missing). Legacy password hashes can enter only through re-enrolment.
 ```
+
+**Restore of retired schemes (decision D2, David, 2 December).** A restore keeps records whose
+scheme has been retired from the table and marks them `needs_rehash`. Users can still sign in, and
+are upgraded to the newest scheme at sign-in. The salt rule is unchanged: unsalted, fast-hash or
+short-salt records are rejected on restore as everywhere else.
+
+- **A retired-schemes list.** For this to work, the scheme table needs a list of retired entries
+  that are still salted and slow. They are accepted only for verification followed by an immediate
+  re-hash, and never for new hashes.
+- **This changes #754's rule** that a retired entry's records stop verifying. It is a handoff to
+  Worker 3, and a point for the native-path lead's review.
+- **Rejected entries.** An entry that is unsalted or below the cost floor can never enter the
+  retired list.
 
 **No override:** there is no flag, pragma or administrator option that turns the check off.
 
@@ -424,14 +448,14 @@ The requirement therefore lands in two steps:
 | A4 | Gangway core: accounts, sessions, policies, CSRF, rate limits, audit, in-memory store | Worker 3; native-path lead for any policy-model change | Section 8 tests for each threat |
 | A5 | HTTP server (P4) and web wiring | Assigned by David | TOPSAIL T0 and T1 |
 | A6 | Recovery and development outbox (P6) | Worker 3 | Single-use, expiry and enumeration tests |
-| A7 | Anchor one-click template | Codex (Anchor) | A fresh project builds, runs and passes its generated tests |
+| A7 | Anchor one-click template, GUI-only first (D1) | Codex (Anchor) | A fresh project builds, runs and passes its generated tests |
 | A8 | TOTP and recovery codes (M1) | Worker 3 | RFC 6238 vectors; replay test |
 | A9 | WebAuthn and passkeys (M2) | Worker 3 | Conformance vectors; origin and RP ID negative tests |
 | — | Documentation at each stage (SPEC, STATUS, this RFC's status) | Worker 6 | Docs train |
 
 A2, A3 and A3s can proceed in parallel after A1. A4 needs A1 and can use the in-memory store
-before Bosun is durable. A5 is the main blocker for the web half. A7 needs A4, and A5 or a
-GUI-only first template.
+before Bosun is durable. A5 is the main blocker for the web half. A7 needs A4 only, because the
+first template is GUI-only (D1). The web template needs A5.
 
 ## 11. Open questions for David
 
@@ -444,10 +468,14 @@ GUI-only first template.
   updated?
 - **Q5.** Should the first Shroud deployment be local only, or also a remote client?
 - **Q6.** Who owns Topsail's minimal HTTP server (P4) and Bosun (P7)?
-- **Q7.** Names: "Gangway" for the authentication library, and `lib/forms/` or `lib/gangway/forms`
-  for forms?
-- **Q8.** Should the first Anchor template be GUI-only (it needs no HTTP), with the web template
-  following A5?
-- **Q9.** Restoring a backup whose records use a scheme since retired from the table: reject them
-  (as proposed in 7.2), or restore those accounts as `must-reset` with the records moved to
-  quarantine?
+- **Q7.** Final names: "Gangway" for the authentication library (working name, D3), and
+  `lib/forms/` or `lib/gangway/forms` for forms.
+
+### Decisions (David, 2 December 2026)
+
+- **D1 (was Q8).** The first Anchor template is GUI-only: a Shroud window and a local store. The web
+  version follows once Topsail's HTTP server exists.
+- **D2 (was Q9).** A restore keeps records whose scheme has been retired, marked `needs_rehash`, so
+  users can sign in and are upgraded at sign-in. Unsalted and fast-hash records are rejected
+  regardless (§7.2).
+- **D3 (part of Q7).** "Gangway" stays as the working name, pending David's final word.
