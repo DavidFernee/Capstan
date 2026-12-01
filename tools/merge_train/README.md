@@ -53,6 +53,8 @@ Each run takes one step:
 | failed, one member | the failure is that pull request's. Comment on it with the failing checks (and a marker that keeps it out until its head changes or the lead approves it again), tell #25, and close the train. |
 | only cancelled jobs | re-run them, at most twice, then wait |
 
+**Changelog.** If `CHANGELOG.md` is a member's only conflict, both sides are kept, as CLAUDE.md asks (`git merge-file --union`). The train PR says which members this applied to. Any other conflict leaves the member out.
+
 **Generated files.** CLAUDE.md requires `docs/CONFORMANCE.md` and `docs/CWE-ATLAS.md` to be
 regenerated after merging. A train of two or more members bootstraps the compiler and runs
 `tests/spec_coverage.py` and `tests/cwe/atlas.py --write-doc`. Any change goes into a separate

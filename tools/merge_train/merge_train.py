@@ -230,6 +230,10 @@ def train_body(state, members, regen_note, conflicts, skipped_note=""):
     lines.append("Each row is merged with `--no-ff` in this order. Landing this pull request lands "
                  "each of them: GitHub marks a pull request merged once its head commit is on "
                  "`main`.")
+    unioned = [m["pr"] for m in members if m.get("union")]
+    if unioned:
+        lines += ["", "`CHANGELOG.md` conflicted for %s; both sides were kept (entries are only ever "
+                  "added), as CLAUDE.md asks." % ", ".join("#%d" % p for p in unioned)]
     if regen_note:
         lines += ["", "**Regenerated files** (a separate commit, `%s`): %s" % (
             regen_note["commit"], ", ".join("`%s`" % f for f in regen_note["files"]))]
@@ -386,6 +390,37 @@ REGENERATORS = (
 )
 
 
+UNION_FILES = ("CHANGELOG.md",)
+
+
+def union_resolve(wt):
+    """If the only conflicts are in UNION_FILES, keep both sides there (CLAUDE.md: changelog
+    entries keep both sides when merging) and stage the result. True if resolved."""
+    unmerged = git(wt, "diff", "--name-only", "--diff-filter=U", check=False).stdout.split()
+    if not unmerged or any(f not in UNION_FILES for f in unmerged):
+        return False
+    for f in unmerged:
+        stages = {}
+        for n in (1, 2, 3):
+            r = subprocess.run(["git", "show", ":%d:%s" % (n, f)], cwd=wt, capture_output=True)
+            if r.returncode != 0:
+                return False  # added or deleted on one side: not a plain text conflict
+            fd, path = tempfile.mkstemp(prefix="merge-train-union-")
+            os.close(fd)
+            with open(path, "wb") as fh:
+                fh.write(r.stdout)
+            stages[n] = path
+        try:
+            subprocess.run(["git", "merge-file", "--union", stages[2], stages[1], stages[3]],
+                           cwd=wt, capture_output=True)
+            shutil.copyfile(stages[2], os.path.join(wt, f))
+        finally:
+            for p in stages.values():
+                os.unlink(p)
+        git(wt, "add", "--", f)
+    return True
+
+
 def build_train_locally(repo_dir, main_sha, members, log, regen=True):
     """Merge members onto main in a temporary worktree. Returns (worktree, merged, conflicts,
     regen_note). The caller removes the worktree."""
@@ -406,6 +441,12 @@ def build_train_locally(repo_dir, main_sha, members, log, regen=True):
         msg = "Merge #%d (approved at %s): %s\n\nMerge train: head %s.\n\n%s" % (
             m["pr"], m["approved"][:12], m["title"], m["sha"], AGENT_TRAILER)
         r = git(wt, "merge", "--no-ff", "--no-edit", "-m", msg, m["sha"], check=False)
+        if r.returncode != 0 and union_resolve(wt):
+            git(wt, "commit", "--quiet", "--no-edit")
+            m["union"] = True
+            log("  #%d: kept both sides of %s" % (m["pr"], ", ".join(UNION_FILES)))
+            merged.append(m)
+            continue
         if r.returncode != 0:
             git(wt, "merge", "--abort", check=False)
             conflicts.append(m)

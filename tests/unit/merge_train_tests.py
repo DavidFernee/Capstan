@@ -472,9 +472,13 @@ class LocalBuild(unittest.TestCase):
             git(seed, "add", name)
             git(seed, "commit", "-q", "-m", msg)
             return git(seed, "rev-parse", "HEAD")
+        commit("CHANGELOG.md", "# Changelog\n\n## 0.4.0 (unreleased)\n- old entry\n", "log")
         self.main = commit("a.txt", "base\n", "base")
         heads = {}
-        for n, (name, text) in {1: ("b.txt", "one\n"), 2: ("c.txt", "two\n"), 3: ("b.txt", "clash\n")}.items():
+        log = "# Changelog\n\n## 0.4.0 (unreleased)\n- %s\n- old entry\n"
+        for n, (name, text) in {1: ("b.txt", "one\n"), 2: ("c.txt", "two\n"), 3: ("b.txt", "clash\n"),
+                                4: ("CHANGELOG.md", log % "entry four"),
+                                5: ("CHANGELOG.md", log % "entry five")}.items():
             git(seed, "checkout", "-q", "-b", "pr%d" % n, self.main)
             heads[n] = commit(name, text, "pr %d" % n)
             git(seed, "push", "-q", self.origin, "HEAD:refs/pull/%d/head" % n)
@@ -506,6 +510,31 @@ class LocalBuild(unittest.TestCase):
             body = git(wt, "log", "-1", "--format=%B")
             self.assertIn(mt.AGENT_TRAILER, body)
             self.assertEqual(git(wt, "status", "--porcelain"), "")
+        finally:
+            git(self.clone, "worktree", "remove", "--force", wt)
+
+    def test_changelog_conflicts_keep_both_sides(self):
+        wt, merged, conflicts, _ = mt.build_train_locally(
+            self.clone, self.main, self.members([4, 5]), log=lambda *a: None, regen=False)
+        try:
+            self.assertEqual(([m["pr"] for m in merged], conflicts), ([4, 5], []))
+            self.assertTrue(merged[1].get("union"))
+            with open(os.path.join(wt, "CHANGELOG.md")) as f:
+                text = f.read()
+            for line in ("- entry four", "- entry five", "- old entry"):
+                self.assertEqual(text.count(line + "\n"), 1, text)
+            self.assertNotIn("<<<<", text)
+            self.assertEqual(git(wt, "status", "--porcelain"), "")
+            self.assertEqual(git(wt, "log", "-1", "--format=%P").split()[1], self.heads[5])
+        finally:
+            git(self.clone, "worktree", "remove", "--force", wt)
+
+    def test_other_conflicts_with_changelog_are_left_out(self):
+        # #3 conflicts in b.txt with #1; union applies only when CHANGELOG.md is the only conflict.
+        wt, merged, conflicts, _ = mt.build_train_locally(
+            self.clone, self.main, self.members([1, 3]), log=lambda *a: None, regen=False)
+        try:
+            self.assertEqual([m["pr"] for m in conflicts], [3])
         finally:
             git(self.clone, "worktree", "remove", "--force", wt)
 
