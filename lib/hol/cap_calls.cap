@@ -1,0 +1,116 @@
+// End-to-end stage 2 (docs/architecture/E2E-CALLS.md): the semantics with calls.
+//
+// A program is a function table P : num -> tree, giving each function's body; a function's
+// parameters are the variables 0 .. m-1 of a fresh store. Expressions gain calls:
+//
+//     CALL f args      args built with ACONS e rest and ANIL; evaluated left to right into a
+//                      fresh store (argument i to variable i), then the body P f runs in it
+//
+// A call's value is what the callee returns (0 if its body ends without return); a trap or
+// running out of fuel in the callee is the caller's too.
+//
+// One tree recursion, EV, evaluates both expressions and argument lists:
+//
+//     EV t P g st i acc : num # (word64 # store)       (status, (value, arguments so far))
+//
+// status 0 is a value, 2 a failed check, 3 out of fuel. g runs a statement with the fuel that
+// is left (g s st : status # (store # value), as EXEC gives). For an expression, i and acc are
+// passed through unchanged; for an argument list, i is the next argument's index and acc the
+// store being built. EVC P g e st is the expression's (status, value).
+//
+// Statements: STEPC P g is STEP with EVC for EVAL, so an expression's status (a trap or out of
+// fuel) is the statement's. EXECC n P is by recursion on the fuel only:
+//
+//     EXECC 0 P s st       = (3, (st, 0))
+//     EXECC (SUC n) P      = STEPC P (EXECC n P)
+//
+// so a statement and every call inside it run on the fuel left after the step that reaches them.
+// Untrusted, like the other libraries.
+
+import "cap_sem.cap";
+
+struct CapCalls {
+    CapSem cs;
+    HolContext ctx;
+    Thm? callr_def;
+    Thm? ev_spec;
+    Thm? evc_def;
+    Thm? stepc_def;
+    Thm? execc_spec;
+    Thm? call_def;
+    Thm? acons_def;
+    Thm? anil_def;
+    List<Thm> rw;
+}
+
+HolTerm cc_t(CapCalls k, string s) { return atm(k.ctx, s); }
+
+Thm? cc_def(CapCalls k, string name, string body) {
+    Thm? d = hol_new_definition(name, cc_t(k, body));
+    ctx_add_const(k.ctx, name, defined(d));
+    return d;
+}
+
+CapCalls cap_calls() { return cap_calls_from(cap_sem()); }
+
+CapCalls cap_calls_from(CapSem cs) {
+    HolContext ctx = cs.ctx;
+    CapCalls k = new CapCalls{cs: cs, ctx: ctx, callr_def: none, ev_spec: none, evc_def: none, stepc_def: none, execc_spec: none, call_def: none, acons_def: none, anil_def: none, rw: new List<Thm>()};
+    HolType num = hol_type_of(atm(ctx, "0"));
+    HolType word = hol_type_of(atm(ctx, "n2w 0"));
+    HolType lab = hol_type_of(atm(ctx, "(0, (0, n2w 0))"));
+    HolType store = hol_ty_fun(num, word);
+    HolType tree = hol_type_of(atm(ctx, "s"));
+    HolType out = hol_type_of(atm(ctx, "(0, (st, n2w 0))"));
+    HolType evr = hol_type_of(atm(ctx, "(0, (n2w 0, st))"));
+    HolType prog = hol_ty_fun(num, tree);
+    HolType runner = hol_ty_fun(tree, hol_ty_fun(store, out));
+    tdeclare(ctx, "P", prog);
+    tdeclare(ctx, "g", runner);
+    tdeclare(ctx, "i", num);
+    tdeclare(ctx, "acc", store);
+    tdeclare(ctx, "o", out);
+    // A callee's outcome as the call's: returned v is v; ended is 0; a trap or no fuel is passed on.
+    k.callr_def = cc_def(k, "CALLR", "\\o acc. COND (FST o = " + sucs(1) + ") (0, (SND (SND o), acc)) (COND (FST o = 0) (0, (n2w 0, acc)) (FST o, (n2w 0, acc)))");
+    // EV by tree recursion into prog -> runner -> store -> num -> store -> status # (value # store)
+    HolType bt = hol_ty_fun(prog, hol_ty_fun(runner, hol_ty_fun(store, hol_ty_fun(num, hol_ty_fun(store, evr)))));
+    tdeclare(ctx, "h1 h2", bt);
+    Thm? rec_ev = cs_inst_tys(cs_names("L", "B"), cs_tys(lab, bt), cs.tr.recursion);
+    // leaves: LIT w (tag 0), VAR x (tag 1), ANIL (tag 2, the end of an argument list)
+    string lf = "\\l P g st i acc. COND (FST l = 0) (0, (SND (SND l), acc)) (COND (FST l = " + sucs(1) + ") (0, (st (FST (SND l)), acc)) (0, (n2w 0, acc)))";
+    // nodes: operators (tags 2 .. 7), CALL f args (tag 8), ACONS e rest (tag 9)
+    string r1 = "(h1 P g st 0 acc)";
+    string r2 = "(h2 P g st 0 acc)";
+    string op = "(COND (FST (BINOP (FST c) (FST (SND " + r1 + ")) (FST (SND " + r2 + ")))) (0, (SND (BINOP (FST c) (FST (SND " + r1 + ")) (FST (SND " + r2 + "))), acc)) (" + sucs(2) + ", (n2w 0, acc)))";
+    string binop = "(COND (FST " + r1 + " = 0) (COND (FST " + r2 + " = 0) " + op + " (FST " + r2 + ", (n2w 0, acc))) (FST " + r1 + ", (n2w 0, acc)))";
+    string args = "(h1 P g st 0 (\\i. n2w 0))";
+    string call = "(COND (FST " + args + " = 0) (CALLR (g (P (FST (SND c))) (SND (SND " + args + "))) acc) (FST " + args + ", (n2w 0, acc)))";
+    string hd = "(h1 P g st 0 acc)";
+    string acons = "(COND (FST " + hd + " = 0) (h2 P g st (SUC i) (UPDS i (FST (SND " + hd + ")) acc)) (FST " + hd + ", (n2w 0, acc)))";
+    string nf = "\\h1 h2 c t1 t2 P g st i acc. COND (FST c = " + sucs(8) + ") " + call + " (COND (FST c = " + sucs(9) + ") " + acons + " " + binop + ")";
+    k.ev_spec = new_spec(ctx, "EV", rewrite_rule(new List<Thm>(), spec(cc_t(k, nf), spec(cc_t(k, lf), rec_ev))));
+    k.evc_def = cc_def(k, "EVC", "\\P g e st. (FST (EV e P g st 0 (\\i. n2w 0)), FST (SND (EV e P g st 0 (\\i. n2w 0))))");
+    // constructors
+    k.call_def = cc_def(k, "CALL", "\\x e. NODE (" + sucs(8) + ", (x, n2w 0)) e (LEAF (0, (0, n2w 0)))");
+    k.acons_def = cc_def(k, "ACONS", "\\e1 e2. NODE (" + sucs(9) + ", (0, n2w 0)) e1 e2");
+    k.anil_def = cc_def(k, "ANIL", "LEAF (" + sucs(2) + ", (0, n2w 0))");
+    // STEPC: STEP with EVC, passing an expression's status on
+    string ev = "(EVC P g (KID1 s) st)";
+    string nrm = "(0, (st, n2w 0))";
+    string bad = "(FST " + ev + ", (st, n2w 0))";
+    string body = "\\P g s st. COND (FST (ROOT s) = 0) " + nrm;
+    body = body + " (COND (FST (ROOT s) = " + sucs(1) + ") (COND (FST " + ev + " = 0) (0, (UPDS (FST (SND (ROOT s))) (SND " + ev + ") st, n2w 0)) " + bad + ")";
+    body = body + " (COND (FST (ROOT s) = " + sucs(2) + ") (COND (FST (g (KID1 s) st) = 0) (g (KID2 s) (FST (SND (g (KID1 s) st)))) (g (KID1 s) st))";
+    body = body + " (COND (FST (ROOT s) = " + sucs(3) + ") (COND (FST " + ev + " = 0) (COND (SND " + ev + " = n2w 0) (g (KID2 (KID2 s)) st) (g (KID1 (KID2 s)) st)) " + bad + ")";
+    body = body + " (COND (FST (ROOT s) = " + sucs(4) + ") (COND (FST " + ev + " = 0) (COND (SND " + ev + " = n2w 0) " + nrm + " (COND (FST (g (KID2 s) st) = 0) (g s (FST (SND (g (KID2 s) st)))) (g (KID2 s) st))) " + bad + ")";
+    body = body + " (COND (FST (ROOT s) = " + sucs(5) + ") (COND (FST " + ev + " = 0) (" + sucs(1) + ", (st, SND " + ev + ")) " + bad + ") (" + sucs(2) + ", (st, n2w 0)))))))";
+    k.stepc_def = cc_def(k, "STEPC", body);
+    // EXECC by recursion on the fuel
+    HolType et = hol_ty_fun(prog, runner);
+    Thm? rec = cs_inst_tys(cs_names("A", ""), cs_tys(et, none), cs.sv.it.lt.nm.et.dt.ot.at.nt.recursion);
+    tdeclare(ctx, "q", et);
+    HolTerm e0 = cc_t(k, "\\P s st. (" + sucs(3) + ", (st, n2w 0))");
+    HolTerm fs = cc_t(k, "\\q n P. STEPC P (q P)");
+    k.execc_spec = new_spec(ctx, "EXECC", rewrite_rule(new List<Thm>(), spec(fs, spec(e0, rec))));
+    return k;
+}
