@@ -56,8 +56,17 @@ ok()  { pass=$((pass+1)); printf '  pass  %s\n' "$1"; }
 bad() { fail=$((fail+1)); printf '  FAIL  %s: %s\n' "$1" "$2"; }
 section() { echo; echo "== $1"; }
 
+# Shards. CI runs the pull-request suite as three parallel jobs: CAPSTAN_SHARD=hol, native or rest.
+# Together they are exactly the whole suite: every section is in one shard block (`if in_shard X`
+# ... `fi  # shard X`), which tests/unit/run_shards.py checks. The default, all, runs everything
+# (the nightly --full run, releases and local runs).
+SHARD="${CAPSTAN_SHARD:-all}"
+case "$SHARD" in all|hol|native|rest) ;; *) echo "CAPSTAN_SHARD must be all, hol, native or rest, not $SHARD" >&2; exit 2 ;; esac
+in_shard() { [[ "$SHARD" == all || "$SHARD" == "$1" ]]; }
+
 [[ -x "$C" ]] || make -s -C "$ROOT" bootstrap
 
+if in_shard rest; then  # shard rest
 section "agent instructions: AGENTS.md (Codex), CLAUDE.md (Claude) and .github/copilot-instructions.md (Copilot) are identical"
 if cmp -s "$ROOT/AGENTS.md" "$ROOT/CLAUDE.md"; then ok "AGENTS.md and CLAUDE.md match"; else bad "AGENTS.md and CLAUDE.md differ; change all three together" "$(diff "$ROOT/AGENTS.md" "$ROOT/CLAUDE.md" | head -20)"; fi
 if cmp -s "$ROOT/.github/copilot-instructions.md" "$ROOT/CLAUDE.md"; then ok ".github/copilot-instructions.md and CLAUDE.md match"; else bad ".github/copilot-instructions.md and CLAUDE.md differ; change all three together" "$(diff "$ROOT/.github/copilot-instructions.md" "$ROOT/CLAUDE.md" | head -20)"; fi
@@ -624,6 +633,8 @@ else
   bad "CCAM source-to-IR lowering" "$out"
 fi
 
+fi  # shard rest
+if in_shard native; then  # shard native
 section "Capstan-native verification: direct machine-code encoding"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/native_rel32.cap" "$ROOT/verification/native_register_encoding.cap" "$ROOT/verification/native_relocation.cap" "$ROOT/verification/native_binary_fields.cap" "$ROOT/verification/native_elf64.cap" "$ROOT/verification/native_exit_image.cap" "$ROOT/verification/native_link_model.cap" "$ROOT/verification/native_alu_encoding.cap" "$ROOT/verification/native_checked_alu.cap" "$ROOT/verification/native_mul_frame.cap" 2>&1)"; then
   ok "direct native machine-code and ELF encoding regression tests"
@@ -807,6 +818,8 @@ else
   bad "CCAM native x86-64 backend" "$out"
 fi
 
+fi  # shard native
+if in_shard rest; then  # shard rest
 section "Helm H0-C0 x86-64 entry and ELF artifact contract"
 if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
   if out="$("$ROOT/tests/helm/check_boot_artifacts.sh" 2>&1)"; then ok "$out"; else bad "Helm H0-C0 boot artifact contract" "$out"; fi
@@ -865,6 +878,7 @@ if out="$($PY "$ROOT/tests/unit/lint_table.py" 2>&1)"; then ok "$out"; else bad 
 if out="$($PY "$ROOT/tests/unit/grant_reference.py" 2>&1)"; then ok "$out"; else bad "grant reference semantics" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/assurance_freshness.py" 2>&1)"; then ok "$out"; else bad "assurance evidence freshness" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/cwe_attempt_records.py" 2>&1)"; then ok "$out"; else bad "CWE attempt-record JSON output" "$out"; fi
+if out="$($PY "$ROOT/tests/unit/run_shards.py" --self-test 2>&1)"; then ok "$out"; else bad "test shards" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/merge_train_tests.py" 2>&1)" && grep -q '^OK' <<<"$out"; then ok "merge train tool: $(grep '^Ran ' <<<"$out")"; else bad "merge train tool" "$(tail -20 <<<"$out")"; fi
 section "private struct fields: module boundary and factory invariants"
 if "$C" test -o "$tmp/private_fields.c" "$ROOT/tests/unit/private_fields/tests.cap" >"$tmp/log" 2>&1 \
@@ -1015,6 +1029,8 @@ for f in "$ROOT"/tests/accept/*.cap "$ROOT"/tests/gc/integrity.cap "$ROOT"/tests
 done
 (( pfail )) || ok "$pn programs behave identically at -O0, -O2 and -O3 with: $COMPILERS"
 
+fi  # shard rest
+if in_shard hol; then  # shard hol
 section "HOL proof kernel: inference rules, refusals and unforgeable theorems"
 if out="$("$ROOT/bin/capstan" test "$ROOT/lib/hol/kernel_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
   ok "$(tail -1 <<<"$out"): derivations succeed and every unsound step is refused"
@@ -1022,11 +1038,24 @@ else bad "HOL kernel" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
 if out="$("$ROOT/bin/capstan" test "$ROOT/lib/hol/bool_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
   ok "basic logic (lib/hol/bool.cap) $(tail -1 <<<"$out"): derived rules, and a first theorem proved from scratch"
 else bad "HOL basic logic" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
-for lib in rewrite:"rewriting (matching, instantiation, depth rewriting, beta)" classical:"classical logic (excluded middle derived from the choice axiom)" taut:"tautology checker" parse:"term parser with type inference" quant:"existential reasoning" nums:"natural numbers from the axiom of infinity: the Peano properties" arith:"arithmetic: addition and multiplication by recursion, their laws by induction" order:"order, predecessor and subtraction" pairs:"pairs: the product type, equality, FST and SND" div:"division with remainder, DIV and MOD" exp:"exponentiation and its laws" numeral:"binary numerals: 2 EXP 64 computed by proof" lemmas:"order lemmas, uniqueness of quotient and remainder" word:"64-bit words: modular addition and multiplication" wordlaws:"remainder laws; word addition and multiplication associate and distribute" wordcmp:"unsigned and signed word comparison" checked:"checked arithmetic: the overflow rules and their laws" int:"the integers: a new type of equivalence classes, its ring and order laws" sval:"signed values of words; checked +, - and * exact unless the true result is out of range" x64:"x86-64 add, sub and imul: OF is exactly overflow of the true result" arith_dp:"a proof-producing decision procedure for linear arithmetic over num" cap_sem:"the semantics of a Capstan subset: checked int expressions, assignment, if, while, return" x64cmp:"x86-64 cmp with setl/setle/sete is the true signed comparison" x64m:"an x86-64 machine model; the checked + - * blocks native code emits" compile_e:"the model compiler for expressions, with native.cap's templates" wordring:"group laws for 64-bit words" ce_correct:"correctness of the model compiler for every expression" fuel:"fuel monotonicity for statement execution" compile_s:"the model compiler for statements, with native.cap's templates" cs_correct:"correctness of the model compiler for every well-formed statement" fn_frame:"the function frame: prologue, epilogue and frame addresses" fn_correct:"correctness of the model compiler for a function" manifest:"the key-theorem manifest: specification closures, same-named definitions told apart" list:"lists: NIL and CONS distinct, CONS injective, induction" listrec:"list recursion, LENGTH and APPEND" cond:"the conditional and pair surjectivity" tree:"binary trees: LEAF and NODE distinct and injective, induction" treerec:"recursion on binary trees" expr:"expressions over 64-bit words and their evaluator" stack:"a verified compiler from expressions to a stack machine" stackv:"the verified compiler with variables" stmt:"verified compilation of assignment programs over a store" regs:"a verified compiler to a register machine" bytes:"little-endian bytes: the eight bytes of a word decode to it"; do
+HOL_LIBS=(rewrite:"rewriting (matching, instantiation, depth rewriting, beta)" classical:"classical logic (excluded middle derived from the choice axiom)" taut:"tautology checker" parse:"term parser with type inference" quant:"existential reasoning" nums:"natural numbers from the axiom of infinity: the Peano properties" arith:"arithmetic: addition and multiplication by recursion, their laws by induction" order:"order, predecessor and subtraction" pairs:"pairs: the product type, equality, FST and SND" div:"division with remainder, DIV and MOD" exp:"exponentiation and its laws" numeral:"binary numerals: 2 EXP 64 computed by proof" lemmas:"order lemmas, uniqueness of quotient and remainder" word:"64-bit words: modular addition and multiplication" wordlaws:"remainder laws; word addition and multiplication associate and distribute" wordcmp:"unsigned and signed word comparison" checked:"checked arithmetic: the overflow rules and their laws" int:"the integers: a new type of equivalence classes, its ring and order laws" sval:"signed values of words; checked +, - and * exact unless the true result is out of range" x64:"x86-64 add, sub and imul: OF is exactly overflow of the true result" arith_dp:"a proof-producing decision procedure for linear arithmetic over num" cap_sem:"the semantics of a Capstan subset: checked int expressions, assignment, if, while, return" x64cmp:"x86-64 cmp with setl/setle/sete is the true signed comparison" x64m:"an x86-64 machine model; the checked + - * blocks native code emits" compile_e:"the model compiler for expressions, with native.cap's templates" wordring:"group laws for 64-bit words" ce_correct:"correctness of the model compiler for every expression" fuel:"fuel monotonicity for statement execution" compile_s:"the model compiler for statements, with native.cap's templates" cs_correct:"correctness of the model compiler for every well-formed statement" fn_frame:"the function frame: prologue, epilogue and frame addresses" fn_correct:"correctness of the model compiler for a function" manifest:"the key-theorem manifest: specification closures, same-named definitions told apart" list:"lists: NIL and CONS distinct, CONS injective, induction" listrec:"list recursion, LENGTH and APPEND" cond:"the conditional and pair surjectivity" tree:"binary trees: LEAF and NODE distinct and injective, induction" treerec:"recursion on binary trees" expr:"expressions over 64-bit words and their evaluator" stack:"a verified compiler from expressions to a stack machine" stackv:"the verified compiler with variables" stmt:"verified compilation of assignment programs over a store" regs:"a verified compiler to a register machine" bytes:"little-endian bytes: the eight bytes of a word decode to it")
+# The libraries are independent `capstan test` runs (each re-proves the libraries it imports), so
+# they run in parallel, CAPSTAN_JOBS at a time (default: the number of CPUs), the longest first.
+# Results are reported in the order above, with the same pass condition as one at a time.
+HOL_JOBS="${CAPSTAN_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)}"
+# macOS runners have 7 GB: at most two of the large libraries (~0.8 GB each, more on macOS) at once.
+[[ -z "${CAPSTAN_JOBS:-}" && "$(uname -s)" == Darwin && "$HOL_JOBS" -gt 2 ]] && HOL_JOBS=2
+HOL_FIRST=" fn_correct cs_correct compile_s ce_correct fn_frame compile_e x64m "
+mkdir -p "$tmp/holpar"
+{ for lib in "${HOL_LIBS[@]}"; do n="${lib%%:*}"; [[ "$HOL_FIRST" != *" $n "* ]] || echo "$n"; done
+  for lib in "${HOL_LIBS[@]}"; do n="${lib%%:*}"; [[ "$HOL_FIRST" == *" $n "* ]] || echo "$n"; done; } |
+  xargs -P "$HOL_JOBS" -I{} bash -c '"$1/bin/capstan" test "$1/lib/hol/$2_tests.cap" >"$3/$2.out" 2>&1; echo $? >"$3/$2.rc"' _ "$ROOT" {} "$tmp/holpar"
+for lib in "${HOL_LIBS[@]}"; do
   name="${lib%%:*}"; what="${lib#*:}"
-  if out="$("$ROOT/bin/capstan" test "$ROOT/lib/hol/${name}_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
+  out="$(cat "$tmp/holpar/$name.out" 2>/dev/null)"
+  if [[ "$(cat "$tmp/holpar/$name.rc" 2>/dev/null)" == 0 ]] && grep -q ', 0 failed' <<<"$out"; then
     ok "$what: $(tail -1 <<<"$out")"
-  else bad "HOL $name" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
+  else bad "HOL $name" "$(grep -E 'FAIL|error|Killed' <<<"$out" | head -5)"; fi
 done
 # A theorem can come only from the kernel's rules: code outside lib/hol/kernel.cap cannot
 # construct a Thm, or read or change the fields of a Thm, HolTerm or HolType.
@@ -1078,6 +1107,8 @@ if (( FULL )) && grep -q '^const bool K_LOG = true;' "$tmp/hollog/kernel.cap"; t
   else bad "HOL replay (the end-to-end slice)" "$(head -6 <<<"$out")"; fi
 fi
 
+fi  # shard hol
+if in_shard native; then  # shard native
 section "native backend: x86-64 executables with no C compiler, differential against the C backend"
 # compiler/native.cap. Each program is built by both backends; standard output,
 # standard error and status must be identical. Programs using what the native
@@ -1337,6 +1368,8 @@ if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
   else bad "end-to-end translation validation" "$(grep -v 'bytes equal' <<<"$out" | head -5)"; fi
 fi
 
+fi  # shard native
+if in_shard rest; then  # shard rest
 section "io: standard input and files, native and stage 0"
 for f in "$ROOT"/tests/io/*.cap; do
   n="io/$(basename "$f")"; in="${f%.cap}.in"; d1="$(mktemp -d)"; d2="$(mktemp -d)"
@@ -1697,6 +1730,7 @@ else
   bad "80-module research batch integration" "$out"
 fi
 
-echo "$pass passed, $fail failed"
+fi  # shard rest
+echo "$pass passed, $fail failed$([[ "$SHARD" != all ]] && echo " (shard $SHARD)")"
 [[ $fail -eq 0 ]]
 
