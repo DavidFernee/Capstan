@@ -836,6 +836,12 @@ class LocalBuild(unittest.TestCase):
         try:
             self.assertEqual([m["pr"] for m in merged], [1, 2])
             self.assertEqual([m["pr"] for m in conflicts], [3])
+            self.assertEqual(conflicts[0]["conflict_files"], ["b.txt"])
+            self.assertEqual(mt.conflict_tally(conflicts), [("b.txt", 1)])
+            self.assertIn("#3 (`b.txt`)", mt.train_body({"branch": "train/x-1", "base": MAIN, "head": MAIN,
+                                                          "members": []}, [], None, conflicts))
+            self.assertIn("Conflicts by file: `b.txt` 1.", mt.train_body(
+                {"branch": "train/x-1", "base": MAIN, "head": MAIN, "members": []}, [], None, conflicts))
             self.assertIsNone(regen)
             log = git(wt, "log", "--first-parent", "--format=%P|%s", "%s..HEAD" % self.main).splitlines()
             self.assertEqual(len(log), 2)  # two --no-ff merge commits on the first-parent line
