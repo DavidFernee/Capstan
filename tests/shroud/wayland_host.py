@@ -17,7 +17,10 @@ descriptor passing and real memfd shared memory. Scenarios:
 
 If weston is installed, also opens the window in a headless Weston and checks
 a real screenshot (skipped otherwise; the scripted compositor is the gate).
-Usage: wayland_host.py capstanc cc [cflags...]
+Every scenario runs against both the C build and the C-free native build (Linux
+x86-64). With --gc-stress the native click scenario is repeated collecting at
+every allocation with freed blocks quarantined (minutes; tests/run.sh --full).
+Usage: wayland_host.py [--gc-stress] capstanc cc [cflags...]
 """
 import array, os, shutil, socket, struct, subprocess, sys, tempfile, time
 
@@ -164,7 +167,7 @@ def find_accent(frame):
     return (min(xs) + max(xs)) // 2, (min(ys) + max(ys)) // 2
 
 
-def run_scenario(exe, scenario):
+def run_scenario(exe, scenario, extra_env=None):
     """Run the window program against the scripted compositor. Returns (exit code, output, compositor)."""
     with tempfile.TemporaryDirectory() as rt:
         os.chmod(rt, 0o700)
@@ -172,11 +175,14 @@ def run_scenario(exe, scenario):
         srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         srv.bind(path)
         srv.listen(1)
-        env = dict(os.environ, XDG_RUNTIME_DIR=rt, WAYLAND_DISPLAY="wayland-test")
-        p = subprocess.Popen([exe, "--exit-after", "8000"], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        env = dict(os.environ, XDG_RUNTIME_DIR=rt, WAYLAND_DISPLAY="wayland-test", **(extra_env or {}))
+        slow = 40 if extra_env else 1
+        argv = [exe, "--exit-after", str(8000 * slow)] + (["--size", "640", "400"] if extra_env else [])
+        p = subprocess.Popen(argv, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         srv.settimeout(10)
         conn, _ = srv.accept()
         comp = Compositor(conn, scenario)
+        comp.slow = slow
         try:
             script(comp, scenario)
         except (EOFError, ConnectionResetError, BrokenPipeError):
@@ -186,7 +192,7 @@ def run_scenario(exe, scenario):
             out, _ = p.communicate()
             return -2, f"{e}\n{out}", comp
         try:
-            out, _ = p.communicate(timeout=15)
+            out, _ = p.communicate(timeout=15 * slow)
         except subprocess.TimeoutExpired:
             p.kill()
             out, _ = p.communicate()
@@ -197,7 +203,7 @@ def run_scenario(exe, scenario):
 
 
 def wait_for(comp, cond, timeout=5.0):
-    end = time.monotonic() + timeout
+    end = time.monotonic() + timeout * getattr(comp, "slow", 1)
     while not cond() and time.monotonic() < end:
         comp.pump(0.2)
     return cond()
@@ -283,17 +289,45 @@ def weston_smoke(exe):
             w.wait(timeout=10)
 
 
+def build_native(capstanc, tmp, main_files, name):
+    """The same program from the C-free native backend (Linux x86-64), or None elsewhere."""
+    if os.uname().machine != "x86_64":
+        return None
+    exe = os.path.join(tmp, name + ".n")
+    r = subprocess.run([capstanc, "native", "-o", exe, "--rt", "lib/native/rt.cap"] + main_files, cwd=ROOT, capture_output=True, text=True)
+    if r.returncode != 0 or not os.path.exists(exe):
+        sys.exit(f"{name}: the native backend did not build it:\n{r.stdout}{r.stderr}")
+    os.chmod(exe, 0o755)
+    return exe
+
+
+def check_scenarios(exe, label):
+    for scenario, (code, needle) in EXPECT.items():
+        rc, out, comp = run_scenario(exe, scenario)
+        if rc != code or needle not in out:
+            sys.exit(f"wayland host ({label}) {scenario}: exit {rc}, expected {code} with '{needle}':\n{out}")
+        if scenario == "click":
+            w, h, px = comp.frames[0]
+            if (w, h) != (640, 480) or px[0] != 0xFFF3F3F3:
+                sys.exit(f"wayland host ({label}) click: first frame {w}x{h}, top-left {px[0]:08x}")
+
+
 def main():
     if len(sys.argv) < 3:
         sys.exit(__doc__)
     if not sys.platform.startswith("linux"):
         print("wayland host: Linux only, skipped")
         return
-    capstanc, cc, cflags = sys.argv[1], sys.argv[2], sys.argv[3:]
+    argv = sys.argv[1:]
+    gc_stress = "--gc-stress" in argv
+    if gc_stress:
+        argv.remove("--gc-stress")
+    capstanc, cc, cflags = argv[0], argv[1], argv[2:]
     with tempfile.TemporaryDirectory() as tmp:
         capstanc = os.path.abspath(capstanc) if os.sep in capstanc else capstanc
         c, io = os.path.join(tmp, "host_io.c"), os.path.join(tmp, "host_io")
-        r = subprocess.run([capstanc, "build", "--strict", "-o", c, "lib/shroud/host_errors.cap", "tests/shroud/host_io.cap"], cwd=ROOT, capture_output=True, text=True)
+        io_files = ["lib/shroud/host_errors.cap", "tests/shroud/host_io.cap"]
+        r = subprocess.run([capstanc, "build", "--strict", "-o", c] + io_files, cwd=ROOT, capture_output=True, text=True)
         if r.returncode != 0 or subprocess.run([cc] + cflags + ["-I", os.path.join(ROOT, "runtime"), c, "-o", io]).returncode != 0:
             sys.exit(f"host_io.cap does not build:\n{r.stdout}{r.stderr}")
         r = subprocess.run([io], capture_output=True, text=True)
@@ -301,16 +335,26 @@ def main():
             sys.exit(f"host io: exit {r.returncode}\n{r.stdout}{r.stderr}")
         print(r.stdout.strip())
         exe = build(capstanc, cc, cflags, tmp)
-        for scenario, (code, needle) in EXPECT.items():
-            rc, out, comp = run_scenario(exe, scenario)
-            if rc != code or needle not in out:
-                sys.exit(f"wayland host {scenario}: exit {rc}, expected {code} with '{needle}':\n{out}")
-            if scenario == "click":
-                w, h, px = comp.frames[0]
-                if (w, h) != (640, 480) or px[0] != 0xFFF3F3F3:
-                    sys.exit(f"wayland host click: first frame {w}x{h}, top-left {px[0]:08x}")
-        print(f"wayland host: {len(EXPECT)} scripted-compositor scenarios (frame in wl_shm, pointer click, focus, resize, close; "
-              "unexpected descriptor, malformed frame, display error, bad interface name and hang-up all fail closed)")
+        check_scenarios(exe, "C backend")
+        summary = (f"wayland host: {len(EXPECT)} scripted-compositor scenarios (frame in wl_shm, pointer click, focus, resize, close; "
+                   "unexpected descriptor, malformed frame, display error, bad interface name and hang-up all fail closed)")
+        # The native backend is checked only from the normal run: sanitizer flags do not apply to it.
+        if not any(f.startswith("-fsanitize") for f in cflags):
+            nio = build_native(capstanc, tmp, io_files, "host_io")
+            if nio:
+                nr = subprocess.run([nio], capture_output=True, text=True)
+                if nr.returncode != 0 or nr.stdout != r.stdout:
+                    sys.exit(f"host io (native): exit {nr.returncode}, differs from the C build:\n{nr.stdout}{nr.stderr}")
+                nexe = build_native(capstanc, tmp, LIB + ["examples/shroud/window.cap"], "window")
+                check_scenarios(nexe, "native backend")
+                summary += "; every scenario passes from both the C backend and the C-free native backend"
+                if gc_stress:
+                    # Slow (minutes): collecting at every allocation, every freed block quarantined.
+                    rc, out, _comp = run_scenario(nexe, "click", {"CAPSTAN_GC_STRESS": "1", "CAPSTAN_GC_VERIFY": "1"})
+                    if rc != 0 or "clicks 1" not in out:
+                        sys.exit(f"wayland host (native, collecting at every allocation) click: exit {rc}:\n{out}")
+                    summary += ", and the native click scenario also passes collecting at every allocation with freed blocks quarantined"
+        print(summary)
         print(weston_smoke(exe))
 
 
