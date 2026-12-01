@@ -1,0 +1,65 @@
+# Merge train
+
+`merge_train.py` lands approved pull requests in batches. GitHub's merge queue is only available to
+organisation-owned repositories, so the tool does the same job with an ordinary pull request
+(the *train*) that CI tests through `pull_request`. It uses only `gh api` (REST) and Python's
+standard library, plus `git` for the merges.
+
+```
+python3 -I tools/merge_train/merge_train.py --dry-run --no-local   # who is eligible, and why not
+python3 -I tools/merge_train/merge_train.py --dry-run              # also trial-merge locally
+python3 -I tools/merge_train/merge_train.py                        # act (one step per run)
+```
+
+Tests: `tests/unit/merge_train_tests.py`, which `tests/run.sh` runs. They use a fake GitHub and
+real git repositories in a temporary directory, and need no network.
+
+## Who rides
+
+A pull request is eligible when it meets all of the following:
+
+- It is open, not a draft, and targets `main`. It is authored by `DavidFernee`, and its body starts
+  with an agent's bold name (`**Claude (...):**`, `**Codex:**`). Copilot's pull requests stay with
+  the merge worker: whether one links an issue David opened or assigned can't be checked here.
+- It is not held. Holds come from a label, a bracketed or `Hold:`-style title prefix, a status line
+  in the body (proposed, for review, on hold, do not merge, WIP), the phrases *do not merge*,
+  *not to merge* or *on hold* anywhere in the body, or David's own comment asking to hold or
+  wait. A later comment from David saying go ahead releases his hold.
+- The native-path lead session has approved it: a comment from `DavidFernee` that starts with
+  `**Claude (native-path lead session):**` and contains `OK to merge at <sha>`. The latest
+  approval counts. A later comment from the lead withdrawing approval cancels it.
+- The approval covers the head. The head is either the approved commit itself, or every commit on
+  the branch's first-parent line after the approval is a merge whose second parent is already on
+  `main` (a merge of `main` into the branch).
+- It touches none of `lib/hol/kernel.cap`, `lib/hol/replay.cap`, `CLAUDE.md`, `AGENTS.md`,
+  `.github/copilot-instructions.md` or `.github/workflows/`. Those still need David himself.
+- Every check on its head has completed and passed (success, neutral or skipped), and the `ci`
+  workflow is among them (`supply-chain` is present).
+- A one-member train with it has not failed at this head since its latest approval.
+
+Candidates ride oldest approval first, at most four to a train.
+
+## One run
+
+Each run takes one step:
+
+| state of the open train | action |
+|---|---|
+| none | build one: `train/<UTC date>-<n>` off current `main`, each member merged with `--no-ff` in order. A member that conflicts is left out, with one comment per head commit. Push the new branch and open the train PR. |
+| checks pending | wait |
+| green, `main` unchanged, train head is the commit the tool pushed, every member still eligible at the same head | merge the train PR (`merge_method=merge`, `sha=<head>`), check that GitHub shows every member as merged (it does once a member's head commit is on `main`), comment on #25, delete the train branch, then build the next train |
+| green, but `main` moved, a member changed or lost eligibility, or someone else pushed to the train | close it, delete its branch, build afresh |
+| failed, several members | close it. The next train carries the first half (bisection), and the rest rejoin later in the usual order. |
+| failed, one member | the failure is that pull request's. Comment on it with the failing checks (and a marker that keeps it out until its head changes or the lead approves it again), tell #25, and close the train. |
+| only cancelled jobs | re-run them, at most twice, then wait |
+
+**Generated files.** CLAUDE.md requires `docs/CONFORMANCE.md` and `docs/CWE-ATLAS.md` to be
+regenerated after merging. A train of two or more members bootstraps the compiler and runs
+`tests/spec_coverage.py` and `tests/cwe/atlas.py --write-doc`. Any change goes into a separate
+commit that the train PR names. `docs/K0-KERNEL-CVES.md` needs a full CVE checkout, so it is not
+regenerated here. That stays with the author's handoff (`tools/k0/study.py`).
+
+**Safety.** The tool never pushes to `main`, never force-pushes and never changes settings. It
+deletes no branch except its own `train/*` ones. It never edits a member's code: a failure is
+reported to the member's author. `--dry-run` prints what it would push, comment and merge. It may
+still fetch and trial-merge in a temporary local worktree, which `--no-local` skips.

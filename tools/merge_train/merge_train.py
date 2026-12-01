@@ -1,0 +1,676 @@
+#!/usr/bin/env python3
+"""Merge train for DavidFernee/Capstan: batch approved, green pull requests and land them together.
+
+GitHub's merge queue needs an organisation-owned repository, so this tool does the same job with
+an ordinary pull request (the "train") that CI tests through `pull_request`. One run takes one
+step and exits; the merge worker runs it each hour.
+
+    python3 -I tools/merge_train/merge_train.py --dry-run    # print the plan; change nothing
+    python3 -I tools/merge_train/merge_train.py              # act
+
+Each run does the following:
+  1. If a train pull request is open, look at its checks.
+       pending        wait
+       green          land it, provided main has not moved since the train was built, its head
+                      is the commit the tool pushed, and every member is still eligible at the
+                      same head. Otherwise close it and build again.
+       failed         close it. A train of several halves: the first half rides next (bisect).
+                      A train of one: the failure is that pull request's. Comment on it, and leave
+                      it out until its head changes or the lead session approves it again.
+       cancelled only re-run the cancelled jobs (at most twice), then wait.
+  2. If no train is open (or one has just landed or closed), build the next: up to 4 eligible pull
+     requests, oldest approval first, each merged with --no-ff onto current main. One that
+     conflicts is skipped, with one comment per head commit.
+
+Eligible means everything the merge worker requires (see README.md). The tool talks to GitHub
+only through `gh api` (REST), and never pushes to main, force-pushes, changes settings or deletes
+any branch other than its own train/* branches.
+"""
+import argparse
+import datetime
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+REPO = "DavidFernee/Capstan"
+OWNER_LOGIN = "DavidFernee"
+COPILOT_LOGINS = ("Copilot", "copilot-swe-agent[bot]")
+COORDINATION_ISSUE = 25
+LEAD_PREFIX = "**Claude (native-path lead session):**"
+WORKER_PREFIX = "**Claude (merge worker):**"
+AGENT_TRAILER = "Agent: Claude (merge worker)"
+BATCH = 4
+MAX_RERUNS = 2  # run_attempt limit for re-running cancelled jobs
+
+EXCLUDED_FILES = frozenset({
+    "lib/hol/kernel.cap", "lib/hol/replay.cap",
+    "CLAUDE.md", "AGENTS.md", ".github/copilot-instructions.md",
+})
+EXCLUDED_PREFIXES = (".github/workflows/",)
+
+AGENT_BODY = re.compile(r"^\s*\*\*(Claude|Codex|Copilot)\b[^*\n]*:\*\*")
+APPROVAL = re.compile(r"\bOK to merge at\s+`?([0-9a-f]{7,40})\b", re.IGNORECASE)
+WITHDRAWAL = re.compile(r"\b(not OK to merge|withdraw\w*|revok\w*|approval (is )?void)\b",
+                        re.IGNORECASE)
+# Phrases that hold a pull request wherever they appear in its body or title.
+HOLD_STRONG = re.compile(r"\b(do not merge|don'?t merge|not to merge|on hold|hold off)\b",
+                         re.IGNORECASE)
+# Words that hold it only as a marking: a label, a bracketed title prefix, or a status line.
+HOLD_MARK = r"(proposed|for review|on hold|hold|wip|do not merge|don'?t merge|not to merge|draft)"
+HOLD_LABEL = re.compile(HOLD_MARK, re.IGNORECASE)
+HOLD_TITLE = re.compile(r"^\s*[\[(]\s*" + HOLD_MARK + r"\s*[\])]|^\s*" + HOLD_MARK + r"\s*:",
+                        re.IGNORECASE)
+HOLD_BODY_MARK = re.compile(
+    r"(^|\n)\s*(\*\*)?\s*(status|merge)\s*:?\s*(\*\*)?\s*:?\s*[^\n]*\b" + HOLD_MARK + r"\b"
+    r"|^\s*\*\*[^*\n]*:\*\*\s*(\*\*)?\s*" + HOLD_MARK + r"\b",
+    re.IGNORECASE)
+# David's own words (his account, without an agent's bold name at the start).
+DAVID_HOLD = re.compile(r"\b(hold|wait|do not merge|don'?t merge|not yet|stop)\b", re.IGNORECASE)
+DAVID_RELEASE = re.compile(r"\b(ok to merge|go ahead|merge it|release the hold|unhold)\b",
+                           re.IGNORECASE)
+TRAIN_MARKER = re.compile(r"<!-- merge-train-state: (\{.*?\}) -->")
+FAILED_MARKER = "<!-- merge-train-failed:{sha} -->"
+CONFLICT_MARKER = "<!-- merge-train-conflict:{sha}:{base} -->"
+OK_CONCLUSIONS = frozenset({"success", "neutral", "skipped"})
+REQUIRED_CHECKS = ("supply-chain",)  # proves the `ci` workflow ran on the commit
+
+
+# ----------------------------------------------------------------------------------------------
+# Pure decisions (tested in tests/unit/merge_train_tests.py)
+
+def is_agent_body(body):
+    return bool(AGENT_BODY.match(body or ""))
+
+
+def is_agent_comment(body):
+    return is_agent_body(body)
+
+
+def touches_excluded(paths):
+    """The paths of a pull request that only David may approve, sorted."""
+    return sorted(p for p in paths if p in EXCLUDED_FILES or p.startswith(EXCLUDED_PREFIXES))
+
+
+def hold_reason(pr, comments):
+    """Why a pull request is held, or None. `comments` are its issue comments, oldest first."""
+    if pr.get("draft"):
+        return "draft"
+    for label in pr.get("labels", []):
+        if HOLD_LABEL.search(re.sub(r"[-_]+", " ", label.get("name", ""))):
+            return "label '%s'" % label["name"]
+    title, body = pr.get("title") or "", pr.get("body") or ""
+    if HOLD_TITLE.search(title) or HOLD_STRONG.search(title):
+        return "title marks it held"
+    if HOLD_STRONG.search(body) or HOLD_BODY_MARK.search(body):
+        return "body marks it held"
+    held = False
+    for c in comments:
+        if c["user"]["login"] != OWNER_LOGIN or is_agent_comment(c.get("body")):
+            continue
+        text = c.get("body") or ""
+        if DAVID_RELEASE.search(text):
+            held = False
+        elif DAVID_HOLD.search(text):
+            held = True
+    return "David asked to hold it" if held else None
+
+
+def latest_approval(comments):
+    """The lead session's latest standing approval: (sha, created_at, comment) or None.
+
+    Only comments from the owner's account that start with the lead session's name count. A later
+    lead comment withdrawing approval cancels it."""
+    found = None
+    for c in comments:
+        if c["user"]["login"] != OWNER_LOGIN:
+            continue
+        body = (c.get("body") or "").lstrip()
+        if not body.startswith(LEAD_PREFIX):
+            continue
+        shas = APPROVAL.findall(body)
+        if shas and not re.search(r"\bnot OK to merge at", body, re.IGNORECASE):
+            found = (shas[-1].lower(), c["created_at"], c)
+        elif WITHDRAWAL.search(body):
+            found = None
+    return found
+
+
+def failure_marked(comments, head_sha, approved_at):
+    """True if this tool recorded a train failure for head_sha after the latest approval."""
+    marker = FAILED_MARKER.format(sha=head_sha)
+    return any(marker in (c.get("body") or "") and c["created_at"] > approved_at
+               and c["user"]["login"] == OWNER_LOGIN for c in comments)
+
+
+def checks_state(check_runs, statuses, required=REQUIRED_CHECKS):
+    """'green', 'pending', 'red', 'cancelled' (only cancelled failures) or 'missing'."""
+    names = {r["name"] for r in check_runs}
+    if not check_runs or any(n not in names for n in required):
+        return "missing"
+    if any(r["status"] != "completed" for r in check_runs):
+        return "pending"
+    if any(s["state"] == "pending" for s in statuses):
+        return "pending"
+    bad = [r for r in check_runs if r["conclusion"] not in OK_CONCLUSIONS]
+    bad_status = [s for s in statuses if s["state"] in ("failure", "error")]
+    if not bad and not bad_status:
+        return "green"
+    if not bad_status and all(r["conclusion"] == "cancelled" for r in bad):
+        return "cancelled"
+    return "red"
+
+
+def failing_checks(check_runs, statuses):
+    out = ["%s (%s)" % (r["name"], r["conclusion"]) for r in check_runs
+           if r.get("status") == "completed" and r["conclusion"] not in OK_CONCLUSIONS]
+    out += ["%s (%s)" % (s["context"], s["state"]) for s in statuses
+            if s["state"] in ("failure", "error")]
+    return sorted(set(out))
+
+
+def order_candidates(cands):
+    return sorted(cands, key=lambda c: (c["approved_at"], c["pr"]))
+
+
+def bisect_half(members):
+    """The half of a failed train that rides next."""
+    return members[:max(1, len(members) // 2)]
+
+
+def encode_state(state):
+    return "<!-- merge-train-state: %s -->" % json.dumps(state, sort_keys=True, separators=(",", ":"))
+
+
+def decode_state(body):
+    m = TRAIN_MARKER.search(body or "")
+    return json.loads(m.group(1)) if m else None
+
+
+def train_branch(date, existing_refs):
+    """train/<date>-<n>, n one more than the highest already used that day."""
+    used = [int(m.group(1)) for r in existing_refs
+            for m in [re.fullmatch(r"train/%s-(\d+)" % re.escape(date), r)] if m]
+    return "train/%s-%d" % (date, max(used, default=0) + 1)
+
+
+def train_action(state, pr_head, main_sha, checks, members_ok):
+    """What to do with an open train pull request.
+
+    Returns 'wait', 'rerun', 'land', 'rebuild' (close it and build afresh) or 'failed'."""
+    if state is None or pr_head != state.get("head"):
+        return "rebuild"
+    if checks in ("pending", "missing"):
+        return "wait"
+    if checks == "cancelled":
+        return "rerun"
+    if checks == "red":
+        return "failed"
+    if main_sha != state["base"] or not members_ok:
+        return "rebuild"
+    return "land"
+
+
+def train_body(state, members, regen_note, conflicts, skipped_note=""):
+    lines = [WORKER_PREFIX + " Merge train `%s`, built on `main` at `%s`. **Do not merge by hand**: "
+             "the merge train tool lands it when every check here has passed and `main` has not "
+             "moved." % (state["branch"], state["base"]), ""]
+    if state.get("bisect_of"):
+        lines += ["This is a bisection of train #%d, which failed: it carries the first half of "
+                  "that train's pull requests." % state["bisect_of"], ""]
+    lines += ["| pull request | approved at | merged here |", "|---|---|---|"]
+    for m in members:
+        lines.append("| #%d %s | `%s` | `%s` |" % (m["pr"], m["title"].replace("|", "\\|"),
+                                                   m["approved"], m["sha"]))
+    lines.append("")
+    lines.append("Each row is merged with `--no-ff` in this order. Landing this pull request lands "
+                 "each of them: GitHub marks a pull request merged once its head commit is on "
+                 "`main`.")
+    if regen_note:
+        lines += ["", "**Regenerated files** (a separate commit, `%s`): %s" % (
+            regen_note["commit"], ", ".join("`%s`" % f for f in regen_note["files"]))]
+    if conflicts:
+        lines += ["", "Left out because they conflict with `main` or with a pull request ahead of "
+                  "them: " + ", ".join("#%d" % c for c in conflicts) + "."]
+    if skipped_note:
+        lines += ["", skipped_note]
+    lines += ["", encode_state(state), "", "---", "_Generated by [Claude Code](https://claude.ai/code)_"]
+    return "\n".join(lines)
+
+
+# ----------------------------------------------------------------------------------------------
+# GitHub REST through gh
+
+class GitHub:
+    def __init__(self, repo=REPO, dry_run=False, log=print):
+        self.repo, self.dry_run, self.log = repo, dry_run, log
+
+    def _call(self, method, path, body=None):
+        cmd = ["gh", "api", "-X", method, path, "-H", "Accept: application/vnd.github+json"]
+        if body is not None:
+            cmd += ["--input", "-"]
+        r = subprocess.run(cmd, input=json.dumps(body) if body is not None else None,
+                           capture_output=True, text=True)
+        if r.returncode != 0:
+            raise RuntimeError("gh api %s %s failed: %s" % (method, path, (r.stderr or r.stdout).strip()[:500]))
+        return json.loads(r.stdout) if r.stdout.strip() else None
+
+    def get(self, path):
+        return self._call("GET", "repos/%s/%s" % (self.repo, path))
+
+    def get_all(self, path, key=None, limit=3000):
+        out, page = [], 1
+        sep = "&" if "?" in path else "?"
+        while len(out) < limit:
+            data = self.get("%s%sper_page=100&page=%d" % (path, sep, page))
+            items = data[key] if key else data
+            out += items
+            if len(items) < 100:
+                break
+            page += 1
+        return out
+
+    def write(self, method, path, body=None, what=""):
+        if self.dry_run:
+            self.log("  [dry run] would %s %s%s" % (method, path, (": " + what) if what else ""))
+            return None
+        return self._call(method, "repos/%s/%s" % (self.repo, path), body)
+
+    # Convenience
+    def comments(self, n):
+        return self.get_all("issues/%d/comments" % n)
+
+    def checks(self, sha):
+        runs = self.get_all("commits/%s/check-runs" % sha, key="check_runs")
+        statuses = self.get("commits/%s/status" % sha).get("statuses", [])
+        return runs, statuses
+
+    def is_ancestor(self, ancestor, descendant):
+        if ancestor == descendant:
+            return True
+        st = self.get("compare/%s...%s" % (ancestor, descendant))["status"]
+        return st in ("ahead", "identical")
+
+    def comment(self, n, body):
+        return self.write("POST", "issues/%d/comments" % n, {"body": body}, "comment on #%d" % n)
+
+
+def approval_covers_head(gh, approved, head, main_sha):
+    """The approval stands at head: head is the approved commit, or every commit after it is a
+    merge whose second parent is already on main (a merge of main into the branch)."""
+    if head.startswith(approved) or approved.startswith(head):
+        return True, ""
+    cmp = gh.get("compare/%s...%s" % (approved, head))
+    if cmp["status"] != "ahead":
+        return False, "the approved commit %s is not an ancestor of the head" % approved[:12]
+    # Walk the branch's own line (first parents) from the head back to the approved commit. Each
+    # commit on it must merge in a commit already on main; what those merges bring in is main's.
+    known = {c["sha"]: [p["sha"] for p in c["parents"]] for c in cmp.get("commits", [])}
+    cur, steps = head, 0
+    while not cur.startswith(approved):
+        steps += 1
+        if steps > 500:
+            return False, "too many commits after the approval to check"
+        parents = known.get(cur)
+        if parents is None:
+            parents = [p["sha"] for p in gh.get("commits/%s" % cur)["parents"]]
+        if len(parents) != 2 or not gh.is_ancestor(parents[1], main_sha):
+            return False, "commit %s after the approval is not a merge of main" % cur[:12]
+        cur = parents[0]
+    return True, ""
+
+
+def evaluate(gh, pr, main_sha, comments=None):
+    """(candidate dict, None) if the pull request is eligible, else (None, reason)."""
+    n = pr["number"]
+    if pr.get("state") != "open":
+        return None, "not open"
+    if pr["base"]["ref"] != "main":
+        return None, "base is %s, not main" % pr["base"]["ref"]
+    if pr["head"]["ref"].startswith("train/"):
+        return None, "a train"
+    login = pr["user"]["login"]
+    if login in COPILOT_LOGINS:
+        # CLAUDE.md: Copilot's work counts only if it links an issue opened or assigned by David;
+        # the tool cannot check that through REST alone, so these stay with the merge worker.
+        return None, "a Copilot pull request (left to the merge worker's own checks)"
+    if login != OWNER_LOGIN:
+        return None, "author %s is not the agents' account" % login
+    if not is_agent_body(pr.get("body")):
+        return None, "body does not start with an agent's name"
+    comments = gh.comments(n) if comments is None else comments
+    held = hold_reason(pr, comments)
+    if held:
+        return None, "held: " + held
+    appr = latest_approval(comments)
+    if not appr:
+        return None, "no standing 'OK to merge at <sha>' from the lead session"
+    approved, approved_at, _ = appr
+    head = pr["head"]["sha"]
+    ok, why = approval_covers_head(gh, approved, head, main_sha)
+    if not ok:
+        return None, "approval at %s does not cover head %s: %s" % (approved[:12], head[:12], why)
+    if failure_marked(comments, head, approved_at):
+        return None, "a train with only this pull request failed at this head; waiting for a new head or approval"
+    files = [f["filename"] for f in gh.get_all("pulls/%d/files" % n)]
+    excl = touches_excluded(files)
+    if excl:
+        return None, "touches files only David approves: " + ", ".join(excl)
+    runs, statuses = gh.checks(head)
+    st = checks_state(runs, statuses)
+    if st != "green":
+        return None, "checks on head are %s" % st
+    return {"pr": n, "sha": head, "approved": approved, "approved_at": approved_at,
+            "title": pr["title"], "comments": comments}, None
+
+
+# ----------------------------------------------------------------------------------------------
+# Local git
+
+def git(cwd, *args, check=True):
+    r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    if check and r.returncode != 0:
+        raise RuntimeError("git %s failed: %s" % (" ".join(args), (r.stderr or r.stdout).strip()[:500]))
+    return r
+
+
+REGENERATORS = (
+    # (files, command): commands are run from the train worktree only when one of the members
+    # changed something they read; each is the generator CLAUDE.md names for that file.
+    (("docs/CONFORMANCE.md",), ["python3", "-I", "tests/spec_coverage.py"]),
+    (("docs/CWE-ATLAS.md",), ["python3", "-I", "tests/cwe/atlas.py", "--write-doc"]),
+)
+
+
+def build_train_locally(repo_dir, main_sha, members, log, regen=True):
+    """Merge members onto main in a temporary worktree. Returns (worktree, merged, conflicts,
+    regen_note). The caller removes the worktree."""
+    wt = tempfile.mkdtemp(prefix="merge-train-")
+    shutil.rmtree(wt)
+    git(repo_dir, "fetch", "--quiet", "origin", "main",
+        *["pull/%d/head" % m["pr"] for m in members])
+    if git(repo_dir, "rev-parse", "--is-shallow-repository").stdout.strip() == "true":
+        git(repo_dir, "fetch", "--quiet", "--unshallow", "origin", "main")
+    git(repo_dir, "worktree", "add", "--quiet", "--detach", wt, main_sha)
+    git(wt, "config", "user.name", OWNER_LOGIN)
+    git(wt, "config", "user.email", git(repo_dir, "config", "user.email", check=False).stdout.strip()
+        or "%s@users.noreply.github.com" % OWNER_LOGIN)
+    merged, conflicts = [], []
+    for m in members:
+        if git(wt, "cat-file", "-e", m["sha"] + "^{commit}", check=False).returncode != 0:
+            git(repo_dir, "fetch", "--quiet", "origin", "pull/%d/head" % m["pr"])
+        msg = "Merge #%d (approved at %s): %s\n\nMerge train: head %s.\n\n%s" % (
+            m["pr"], m["approved"][:12], m["title"], m["sha"], AGENT_TRAILER)
+        r = git(wt, "merge", "--no-ff", "--no-edit", "-m", msg, m["sha"], check=False)
+        if r.returncode != 0:
+            git(wt, "merge", "--abort", check=False)
+            conflicts.append(m)
+            log("  #%d conflicts; left out" % m["pr"])
+        else:
+            merged.append(m)
+    regen_note = None
+    if regen and merged and len(merged) > 1:
+        # Each member was current on its own (CI checks both files for drift); only a combination
+        # can leave them stale, so a train of one needs no regeneration.
+        ran = []
+        mk = subprocess.run(["make", "-s", "bootstrap"], cwd=wt, capture_output=True, text=True)
+        if mk.returncode != 0:
+            log("  bootstrap failed; generators not run (CI will report drift): " + mk.stderr[-300:])
+        for _files, cmd in (REGENERATORS if mk.returncode == 0 else ()):
+            r = subprocess.run(cmd, cwd=wt, capture_output=True, text=True,
+                               env=dict(os.environ, CAPSTANC=os.path.join(wt, "build", "capstanc")))
+            if r.returncode != 0:
+                log("  regenerator %s failed (left to CI): %s" % (" ".join(cmd), r.stdout[-300:] + r.stderr[-300:]))
+            ran.append(" ".join(cmd))
+        # Only the generated files themselves are committed; build/ is ignored by git.
+        generated = [f for files, _ in REGENERATORS for f in files]
+        diff = git(wt, "status", "--porcelain", "--", *generated).stdout.split("\n")
+        files = sorted(line[3:] for line in diff if line.strip())
+        if files:
+            git(wt, "add", "--", *files)
+            git(wt, "commit", "--quiet", "-m",
+                "Regenerate generated files after merging the train\n\nRan: %s\n\n%s" % (
+                    "; ".join(ran), AGENT_TRAILER))
+            regen_note = {"files": files, "commit": git(wt, "rev-parse", "HEAD").stdout.strip()[:12]}
+    return wt, merged, conflicts, regen_note
+
+
+# ----------------------------------------------------------------------------------------------
+# The run
+
+class Run:
+    def __init__(self, gh, repo_dir, log=print, regen=True, today=None, wait_merged=60):
+        self.gh, self.repo_dir, self.log, self.regen = gh, repo_dir, log, regen
+        self.today = today or datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+        self.wait_merged = wait_merged
+
+    def main_sha(self):
+        return self.gh.get("branches/main")["commit"]["sha"]
+
+    def open_trains(self):
+        prs = self.gh.get_all("pulls?state=open&base=main", limit=300)
+        return [p for p in prs if p["head"]["ref"].startswith("train/")
+                and p["user"]["login"] == OWNER_LOGIN
+                and (p.get("body") or "").lstrip().startswith(WORKER_PREFIX)]
+
+    def close_train(self, train, why):
+        self.gh.comment(train["number"], WORKER_PREFIX + " Closing this train: " + why)
+        self.gh.write("PATCH", "pulls/%d" % train["number"], {"state": "closed"}, "close train")
+        self.delete_branch(train["head"]["ref"])
+
+    def delete_branch(self, ref):
+        assert ref.startswith("train/"), ref  # the tool deletes only its own branches
+        try:
+            self.gh.write("DELETE", "git/refs/heads/%s" % ref, None, "delete branch " + ref)
+        except RuntimeError as e:
+            self.log("  could not delete %s: %s" % (ref, e))
+
+    def members_still_ok(self, state, main_sha):
+        for m in state["members"]:
+            pr = self.gh.get("pulls/%d" % m["pr"])
+            if pr["head"]["sha"] != m["sha"]:
+                self.log("  #%d has moved to %s" % (m["pr"], pr["head"]["sha"][:12]))
+                return False
+            cand, why = evaluate(self.gh, pr, main_sha)
+            if not cand:
+                self.log("  #%d is no longer eligible: %s" % (m["pr"], why))
+                return False
+        return True
+
+    def handle_train(self, train, main_sha):
+        """Returns (done, next_members): done means stop this run; next_members forces the next
+        train's membership (bisection)."""
+        n, head = train["number"], train["head"]["sha"]
+        state = decode_state(train.get("body"))
+        runs, statuses = self.gh.checks(head)
+        st = checks_state(runs, statuses)
+        members_ok = True
+        if state and st == "green":
+            members_ok = self.members_still_ok(state, main_sha)
+        action = train_action(state, head, main_sha, st, members_ok)
+        self.log("train #%d (%s): checks %s -> %s" % (n, train["head"]["ref"], st, action))
+        if action == "wait":
+            return True, None
+        if action == "rerun":
+            run_ids = self.cancelled_runs(head)
+            if not run_ids:
+                self.close_train(train, "cancelled jobs could not be re-run (%d attempts)." % MAX_RERUNS)
+                return False, None
+            for rid in run_ids:
+                self.gh.write("POST", "actions/runs/%d/rerun-failed-jobs" % rid, None,
+                              "re-run cancelled jobs of run %d" % rid)
+            return True, None
+        if action == "rebuild":
+            why = ("its head is not the commit this tool pushed" if not state or head != state.get("head")
+                   else "`main` has moved since it was built" if main_sha != state["base"]
+                   else "a member pull request changed or is no longer eligible")
+            self.close_train(train, why + "; building a new train.")
+            return False, None
+        if action == "failed":
+            failing = failing_checks(runs, statuses)
+            members = state["members"]
+            if len(members) == 1:
+                m = members[0]
+                main_runs, main_statuses = self.gh.checks(state["base"])
+                main_st = checks_state(main_runs, main_statuses)
+                if main_st != "green":
+                    # Don't blame a pull request for a base that is not itself known good.
+                    self.gh.comment(COORDINATION_ISSUE, "%s Train #%d (#%d alone) failed, but `main` "
+                                    "`%s`, its base, is %s, so no pull request is blamed: %s." % (
+                                        WORKER_PREFIX, n, m["pr"], state["base"][:12], main_st,
+                                        ", ".join(failing)))
+                    self.close_train(train, "failed on a base whose own checks are %s." % main_st)
+                    return True, None
+                self.gh.comment(m["pr"], "%s Train #%d, which carried only this pull request "
+                                "(head `%s`) on top of `main` `%s`, failed: %s. Left out of trains "
+                                "until its head changes or it is approved again. Nothing here was "
+                                "changed by the merge worker.\n\n%s" % (
+                                    WORKER_PREFIX, n, m["sha"], state["base"], ", ".join(failing),
+                                    FAILED_MARKER.format(sha=m["sha"])))
+                self.gh.comment(COORDINATION_ISSUE, "%s Train #%d isolated a failure in #%d: %s." % (
+                    WORKER_PREFIX, n, m["pr"], ", ".join(failing)))
+                self.close_train(train, "failed (%s); the failure is #%d's." % (", ".join(failing), m["pr"]))
+                return False, None
+            half = bisect_half(members)
+            self.close_train(train, "failed (%s). Bisecting: the next train carries %s." % (
+                ", ".join(failing), ", ".join("#%d" % m["pr"] for m in half)))
+            return False, {"bisect_of": n, "prs": [m["pr"] for m in half]}
+        # land
+        r = self.gh.write("PUT", "pulls/%d/merge" % n, {
+            "merge_method": "merge", "sha": head,
+            "commit_title": "Merge train #%d: %s" % (n, ", ".join("#%d" % m["pr"] for m in state["members"])),
+            "commit_message": "%s\n\nMembers:\n%s" % (AGENT_TRAILER, "\n".join(
+                "#%d at %s" % (m["pr"], m["sha"]) for m in state["members"]))}, "merge train #%d at %s" % (n, head))
+        if self.gh.dry_run:
+            return True, None
+        self.log("  landed train #%d: %s" % (n, (r or {}).get("sha", "?")))
+        missing = self.verify_merged(state["members"])
+        for pr in missing:
+            self.gh.comment(pr, "%s Train #%d landed with this pull request's head, but GitHub does "
+                            "not show it as merged. Please check it by hand." % (WORKER_PREFIX, n))
+        self.gh.comment(COORDINATION_ISSUE, "%s Landed train #%d: %s.%s" % (
+            WORKER_PREFIX, n, ", ".join("#%d" % m["pr"] for m in state["members"]),
+            (" Not shown as merged: %s." % ", ".join("#%d" % p for p in missing)) if missing else ""))
+        self.delete_branch(train["head"]["ref"])
+        return False, None
+
+    def cancelled_runs(self, sha):
+        runs = self.gh.get("actions/runs?head_sha=%s&per_page=100" % sha)["workflow_runs"]
+        return [r["id"] for r in runs if r.get("conclusion") == "cancelled"
+                and r.get("run_attempt", 1) <= MAX_RERUNS]
+
+    def verify_merged(self, members):
+        deadline = time.time() + self.wait_merged
+        pending = [m["pr"] for m in members]
+        while pending:
+            pending = [p for p in pending if not self.gh.get("pulls/%d" % p).get("merged")]
+            if not pending or time.time() > deadline:
+                break
+            time.sleep(5)
+        return pending
+
+    def candidates(self, main_sha, only=None):
+        prs = self.gh.get_all("pulls?state=open&base=main&sort=created&direction=asc", limit=300)
+        cands = []
+        for pr in prs:
+            if only is not None and pr["number"] not in only:
+                continue
+            cand, why = evaluate(self.gh, pr, main_sha)
+            self.log("  #%d: %s" % (pr["number"], "eligible" if cand else why))
+            if cand:
+                cands.append(cand)
+        return order_candidates(cands)
+
+    def build(self, main_sha, forced=None):
+        main_st = checks_state(*self.gh.checks(main_sha))
+        if main_st == "red":
+            self.log("main %s is red (%s); no train until it is fixed" % (
+                main_sha[:12], ", ".join(failing_checks(*self.gh.checks(main_sha)))))
+            return
+        only = set(forced["prs"]) if forced else None
+        cands = self.candidates(main_sha, only)
+        if not cands:
+            self.log("no eligible pull requests; no train built")
+            return
+        batch = cands[:BATCH]
+        self.log("train plan on main %s: %s" % (main_sha[:12], ", ".join(
+            "#%d@%s" % (c["pr"], c["sha"][:12]) for c in batch)))
+        if self.repo_dir is None:
+            return
+        wt, merged, conflicts, regen_note = build_train_locally(
+            self.repo_dir, main_sha, batch, self.log, regen=self.regen)
+        try:
+            for c in conflicts:
+                marker = CONFLICT_MARKER.format(sha=c["sha"], base=main_sha)
+                if not any(marker in (x.get("body") or "") for x in c["comments"]):
+                    self.gh.comment(c["pr"], "%s This pull request (head `%s`) does not merge cleanly "
+                                    "onto `main` `%s` together with the pull requests ahead of it in the "
+                                    "train, so it was left out. Merging `main` into it would help.\n\n%s" % (
+                                        WORKER_PREFIX, c["sha"], main_sha, marker))
+            if not merged:
+                self.log("every candidate conflicted; no train built")
+                return
+            refs = [p["head"]["ref"] for p in self.gh.get_all(
+                "pulls?state=all&sort=created&direction=desc", limit=200)]
+            refs += [r["ref"][len("refs/heads/"):] for r in self.gh.get_all(
+                "git/matching-refs/heads/train/%s-" % self.today, limit=200)]
+            branch = train_branch(self.today, refs)
+            head = git(wt, "rev-parse", "HEAD").stdout.strip()
+            state = {"branch": branch, "base": main_sha, "head": head,
+                     "members": [{"pr": m["pr"], "sha": m["sha"], "approved": m["approved"]} for m in merged]}
+            if forced:
+                state["bisect_of"] = forced["bisect_of"]
+            body = train_body(state, merged, regen_note, [c["pr"] for c in conflicts])
+            if self.gh.dry_run:
+                self.log("  [dry run] would push %s as %s and open the train pull request:\n%s" % (
+                    head[:12], branch, body))
+                return
+            # A new branch: plain push, never forced.
+            git(wt, "push", "--quiet", "origin", "%s:refs/heads/%s" % (head, branch))
+            pr = self.gh.write("POST", "pulls", {
+                "title": "Merge train %s: %s" % (branch[len("train/"):], ", ".join("#%d" % m["pr"] for m in merged)),
+                "head": branch, "base": "main", "body": body})
+            self.log("  opened train #%d" % pr["number"])
+        finally:
+            git(self.repo_dir, "worktree", "remove", "--force", wt, check=False)
+
+    def run(self):
+        main_sha = self.main_sha()
+        self.log("main is at %s" % main_sha[:12])
+        trains = self.open_trains()
+        forced = None
+        if len(trains) > 1:
+            self.log("more than one train is open (%s); handling the oldest only" % ", ".join(
+                "#%d" % t["number"] for t in trains))
+        if trains:
+            done, forced = self.handle_train(sorted(trains, key=lambda t: t["number"])[0], main_sha)
+            if done or len(trains) > 1:
+                return
+            main_sha = self.main_sha()
+        self.build(main_sha, forced)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--dry-run", action="store_true", help="print the plan; push, comment and merge nothing")
+    ap.add_argument("--repo-dir", default=".", help="a clone of the repository with an 'origin' remote")
+    ap.add_argument("--no-local", action="store_true", help="with --dry-run: skip the local trial merge")
+    ap.add_argument("--no-regen", action="store_true", help="do not run the generators")
+    ap.add_argument("--repo", default=REPO)
+    args = ap.parse_args(argv)
+    gh = GitHub(args.repo, dry_run=args.dry_run)
+    repo_dir = None if (args.dry_run and args.no_local) else os.path.abspath(args.repo_dir)
+    try:
+        Run(gh, repo_dir, regen=not args.no_regen).run()
+    except RuntimeError as e:
+        print("merge train: %s" % e, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
