@@ -80,8 +80,13 @@ theorem.
    independent checker. It is filled in only when the constant `K_LOG` is true (false by
    default), no rule reads it, and it is as private as the rest of the theorem: the
    tests check that clearing it or changing a record is refused (CAP-PRIVATE). The
-   read-only `hol_proof_*` accessors expose it to an untrusted serialiser. This is a
-   change to the trusted kernel, made small so it can be reviewed on its own.
+   read-only `hol_why` and `hol_pf_*` accessors expose it to an untrusted serialiser. A
+   record points to its premises' records, not to the premise theorems, so an intermediate
+   theorem's statement is freed once nothing else holds it (replay re-derives every
+   statement). `hol_seal` and `hol_seal_record` replace a record with a reference to a
+   certificate the checker has already accepted; they change only the record, never a
+   statement, and a type definition's theorems are not sealed. This is a change to the
+   trusted kernel, made small so it can be reviewed on its own.
 
 ## Assumptions
 
@@ -138,6 +143,32 @@ All five compiler theorems replay: the stack compiler (about 606,000 steps in ab
 seconds), the stack compiler with variables, the statement compiler, the register
 compiler and the byte encoding of words. The first version of the file format, without
 sharing, ran out of memory on the stack compiler.
+
+### Replay library by library
+
+The end-to-end slice is too large to hold in one proof record. It replays in stages
+(`lib/hol/replay_slice_tests.cap`, RFC D5). After each library is built, every theorem its
+theory keeps is written, re-derived by the checker and **sealed**: its record becomes a
+reference to the checked certificate, so later proofs refer to it and its own records can be
+freed. Inside each certificate, every step whose sub-proof has at least 2,000 steps (counting
+a step already kept below it as one) is kept by the checker and sealed in place, so a helper
+lemma that many theorems use is checked once rather than once per theorem.
+
+- `lib/hol/checkpoint.cap` (untrusted) writes, checks and seals.
+- `lib/hol/seal_gen.cap` seals every theorem a theory struct holds, nested theories first.
+  It is generated from the structs by `tools/hol_seal_gen.py`, and `tests/run.sh` checks
+  that it is current.
+- The checker (`replay_cert`) keeps only the statements it has accepted, with the
+  definition and type entries. It re-derives each certificate in a fresh working table and
+  copies what it needs into it, structure for structure. It accepts a reference only to a
+  name it has itself checked, with exactly that statement.
+
+Theorems 1 to 6 replay in about 17 minutes with a peak of 3.9 GB: 657 certificates, 4.7
+million steps and 5,490 kept sub-proofs, none rejected. `tests/run.sh --full` (nightly and for
+releases) runs this with a budget of 40 minutes and 6 GB, enforced by
+`tests/hol_replay_budget.py`. Before these changes, building `cap_sem` with logging on was
+killed above 6 GB: each record held its premise theorems, a theory's records were never freed,
+and each certificate repeated the proofs of the helper lemmas it used.
 
 The plan for proving native code correct for the `cap_sem.cap` subset, with the exact instruction templates read from `compiler/native.cap`, is in [E2E-SLICE.md](E2E-SLICE.md).
 
