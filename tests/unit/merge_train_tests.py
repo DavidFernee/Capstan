@@ -181,6 +181,13 @@ class PureDecisions(unittest.TestCase):
         tout = green() + [{"name": "x", "status": "completed", "conclusion": "timed_out"}]
         self.assertEqual(mt.checks_state(tout, []), "red")
 
+    def test_batch_option(self):
+        self.assertEqual((mt.BATCH, mt.MAX_BATCH), (6, 8))
+        import contextlib, io
+        for bad in ("0", "9"):
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                mt.main(["--dry-run", "--no-local", "--batch", bad])
+
     def test_order_bisect_branch_state(self):
         c = [{"pr": 3, "approved_at": "2"}, {"pr": 2, "approved_at": "1"}, {"pr": 1, "approved_at": "2"}]
         self.assertEqual([x["pr"] for x in mt.order_candidates(c)], [2, 1, 3])
@@ -537,6 +544,19 @@ class LocalBuild(unittest.TestCase):
             self.assertEqual([m["pr"] for m in conflicts], [3])
         finally:
             git(self.clone, "worktree", "remove", "--force", wt)
+
+    def test_batch_limits_train_size(self):
+        gh = FakeGitHub(main=self.main, dry_run=True)
+        for batch, want in ((1, [1]), (2, [1, 2])):
+            logs = []
+            run = mt.Run(gh, self.clone, log=logs.append, regen=False, batch=batch)
+            run.candidates = lambda main_sha, only=None: self.members([1, 2, 4])
+            run.build(self.main)
+            plan = [l for l in logs if l.startswith("train plan")][0]
+            self.assertEqual(plan.count("#"), len(want), plan)
+        for bad in (0, 9):
+            with self.assertRaises(ValueError):
+                mt.Run(gh, None, batch=bad)
 
     def test_dry_run_build_plans_without_pushing(self):
         gh = FakeGitHub(main=self.main, dry_run=True)

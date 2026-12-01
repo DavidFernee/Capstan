@@ -18,8 +18,9 @@ Each run does the following:
                       A train of one: the failure is that pull request's. Comment on it, and leave
                       it out until its head changes or the lead session approves it again.
        cancelled only re-run the cancelled jobs (at most twice), then wait.
-  2. If no train is open (or one has just landed or closed), build the next: up to 4 eligible pull
-     requests, oldest approval first, each merged with --no-ff onto current main. One that
+  2. If no train is open (or one has just landed or closed), build the next: up to --batch eligible
+     pull requests (default 6, at most 8), oldest approval first, each merged with --no-ff onto
+     current main. One that
      conflicts is skipped, with one comment per head commit.
 
 Eligible means everything the merge worker requires (see README.md). The tool talks to GitHub
@@ -44,7 +45,8 @@ COORDINATION_ISSUE = 25
 LEAD_PREFIX = "**Claude (native-path lead session):**"
 WORKER_PREFIX = "**Claude (merge worker):**"
 AGENT_TRAILER = "Agent: Claude (merge worker)"
-BATCH = 4
+BATCH = 6       # default train size
+MAX_BATCH = 8
 MAX_RERUNS = 2  # run_attempt limit for re-running cancelled jobs
 
 EXCLUDED_FILES = frozenset({
@@ -484,8 +486,11 @@ def build_train_locally(repo_dir, main_sha, members, log, regen=True):
 # The run
 
 class Run:
-    def __init__(self, gh, repo_dir, log=print, regen=True, today=None, wait_merged=60):
+    def __init__(self, gh, repo_dir, log=print, regen=True, today=None, wait_merged=60, batch=BATCH):
+        if not 1 <= batch <= MAX_BATCH:
+            raise ValueError("batch must be between 1 and %d" % MAX_BATCH)
         self.gh, self.repo_dir, self.log, self.regen = gh, repo_dir, log, regen
+        self.batch = batch
         self.today = today or datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
         self.wait_merged = wait_merged
 
@@ -637,7 +642,7 @@ class Run:
         if not cands:
             self.log("no eligible pull requests; no train built")
             return
-        batch = cands[:BATCH]
+        batch = cands[:self.batch]
         self.log("train plan on main %s: %s" % (main_sha[:12], ", ".join(
             "#%d@%s" % (c["pr"], c["sha"][:12]) for c in batch)))
         if self.repo_dir is None:
@@ -702,11 +707,15 @@ def main(argv=None):
     ap.add_argument("--no-local", action="store_true", help="with --dry-run: skip the local trial merge")
     ap.add_argument("--no-regen", action="store_true", help="do not run the generators")
     ap.add_argument("--repo", default=REPO)
+    ap.add_argument("--batch", type=int, default=BATCH,
+                    help="pull requests per train (default %d, at most %d)" % (BATCH, MAX_BATCH))
     args = ap.parse_args(argv)
+    if not 1 <= args.batch <= MAX_BATCH:
+        ap.error("--batch must be between 1 and %d" % MAX_BATCH)
     gh = GitHub(args.repo, dry_run=args.dry_run)
     repo_dir = None if (args.dry_run and args.no_local) else os.path.abspath(args.repo_dir)
     try:
-        Run(gh, repo_dir, regen=not args.no_regen).run()
+        Run(gh, repo_dir, regen=not args.no_regen, batch=args.batch).run()
     except RuntimeError as e:
         print("merge train: %s" % e, file=sys.stderr)
         return 1

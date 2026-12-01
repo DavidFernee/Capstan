@@ -8,7 +8,7 @@ standard library, plus `git` for the merges.
 ```
 python3 -I tools/merge_train/merge_train.py --dry-run --no-local   # who is eligible, and why not
 python3 -I tools/merge_train/merge_train.py --dry-run              # also trial-merge locally
-python3 -I tools/merge_train/merge_train.py                        # act (one step per run)
+python3 -I tools/merge_train/merge_train.py --batch 6              # act (one step per run)
 ```
 
 Tests: `tests/unit/merge_train_tests.py`, which `tests/run.sh` runs. They use a fake GitHub and
@@ -37,7 +37,7 @@ A pull request is eligible when it meets all of the following:
   workflow is among them (`supply-chain` is present).
 - A one-member train with it has not failed at this head since its latest approval.
 
-Candidates ride oldest approval first, at most four to a train.
+Candidates ride oldest approval first, at most `--batch` to a train (default 6, at most 8).
 
 ## One run
 
