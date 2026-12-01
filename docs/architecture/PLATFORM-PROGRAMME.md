@@ -209,6 +209,12 @@ The first implementation must not attempt to solve every database problem at onc
 - Safe parameterised query interfaces.
 - Backup, restore, online migration and audit log.
 - Resource quotas and tenant isolation.
+- **No password database without salts** (David, 2 December 2026; [AUTH-FORMS-RFC.md §7](AUTH-FORMS-RFC.md#7-bosuns-locker-no-password-database-without-salts)):
+  - password columns use a dedicated `PasswordHash` type;
+  - every value must be a valid record under the password scheme table (#754), with its 16-byte salt;
+  - insert, update, import, restore, migration and replication apply reject anything else, all or nothing, with an error that names the column, the record and the reason and never echoes the value. This covers bare MD5, SHA-1 or SHA-256 hex, unsalted PBKDF2, records with missing or short salts, and schemes or costs not in the table;
+  - there is no override;
+  - legacy hashes can enter only through re-enrolment: a `LegacyCredential` quarantine that can never be verified, followed by a password reset through account recovery.
 
 **BOSUN-5 — Replication**
 - Define replication consistency model and failure assumptions.
@@ -223,6 +229,7 @@ The first implementation must not attempt to solve every database problem at onc
 - **B2 Isolation:** adversarial histories satisfy the declared serialisability/isolation guarantee.
 - **B3 Correctness:** storage, index and recovery invariants have property tests and formal results where claimed.
 - **B4 Security:** capability and tenant isolation tests reject undeclared access.
+- **B4-P Password storage:** every write path that exists (insert, update, bulk import, backup restore, schema migration and, once built, replication apply) rejects the AUTH-FORMS-RFC §7.2 negative corpus with `BOSUN-E-PWHASH`, all or nothing. Valid records from all three runtimes are accepted. No error, log or query plan contains a rejected value. A legacy import lands only in quarantine, and no option disables the check. Until Bosun has schemas, B4-P applies to `lib/bosun/password_column.cap` and every import path built on it.
 - **B5 Performance:** independently reproducible throughput, latency, memory and recovery benchmarks against named competitors.
 - **B6 Replication:** fault-injection evidence for the declared consistency and availability assumptions.
 
@@ -272,6 +279,7 @@ Build a secure, composable web application platform for server-side applications
 - Origin and CORS policy.
 - Capability-scoped application services.
 - Secure password and token handling through reviewed cryptographic primitives.
+- Proposed design for the default authentication library, forms and the Anchor starter: [AUTH-FORMS-RFC.md](AUTH-FORMS-RFC.md) (awaiting David's approval).
 
 **TOPSAIL-3 — Async execution and resource control**
 - Structured task scopes for each request.

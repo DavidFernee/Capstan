@@ -1,0 +1,453 @@
+# RFC: default authentication, forms from one definition, and the Anchor one-click app
+
+**Status:** proposed, 2 December 2026. Design only: this RFC adds no code. **It needs David's own
+approval** before any implementation work starts.
+**Requested by:** David (2 December 2026).
+**Author:** Claude (Worker 6, docs).
+**Reviewers asked:** the native-path lead session (compiler and checker changes) and the Codex Anchor
+session (section 6).
+**Depends on:** #754, the hash and password scheme tables (open when this RFC was written);
+`docs/architecture/PLATFORM-PROGRAMME.md` (BOSUN-4, TOPSAIL-0 to TOPSAIL-2).
+
+## 1. Summary
+
+Capstan should give every application safe defaults for four things:
+
+- **Authentication.** A standard library, proposed name **Gangway**, covering accounts, sessions,
+  CSRF protection, rate limiting, account recovery, audit events and later MFA. It is built on
+  `authorize`, `Grant<P>` and `protected(P)`, so a handler that needs a signed-in user cannot be
+  compiled without that proof.
+- **Web forms.** Generated from a form definition, with server-side validation and output escaped
+  for its context.
+- **GUI windows.** The same form definition rendered as a Shroud window, using the same validation.
+- **Anchor.** One click in Anchor produces a running app with sign-up, sign-in and an account page.
+
+Bosun's Locker gets a hard rule from David (section 7): **it never accepts a password database
+without salts.** A password column has its own type. Every value in it must be a valid record under
+the #754 scheme table, with its 16-byte salt. Legacy hashes can enter only through re-enrolment.
+
+## 2. What exists today
+
+| Piece | State on `main` | Used for |
+|---|---|---|
+| `hash_password`, `verify_password`, `needs_rehash` | Built in; PBKDF2-SHA256, 600,000 iterations, record `cap1$<scheme>$<salt>$<key>` | Password storage |
+| Scheme table (#754, open) | One table per primitive, newest first, identical in the C runtime, native runtime and stage 0. A record verifies only if its scheme is exactly a table entry. The cost comes from the table, never from the record. Every record has exactly 16 bytes of salt from the OS CSPRNG | Upgrades without lockouts; the Bosun rule |
+| `Secret`, `secret_eq`, `secret_env` | Cannot be printed, joined, compared with `==` or read; comparison independent of content for equal lengths | Passwords, tokens, keys |
+| `Tainted` | Untrusted input; joins stay `Tainted`; printing it is CWE-117 | All request and form input |
+| `Html`, `escape_html`, `LogText`, `escape_log` | Contextual output types; misuse is a compile error (CWE-79, CWE-116) | Web rendering, audit logs |
+| `authorize P(args)` → `Grant<P>?`; `protected(P)` | A `Grant<P>` can only come from `authorize`, cannot be stored, and must be the first parameter of a `protected(P)` function | Compiler-enforced access checks |
+| `lib/crypto.cap` | SHA-256, HMAC-SHA256, PBKDF2 in Capstan | CSRF token MAC, TOTP (HMAC-SHA1 to add) |
+| Shroud | Views, layout, keyboard, accessibility tree; `password_field` (dots on screen, no copying, screen readers hear only the length); first Wayland window (#725) | GUI forms |
+| `lib/bosun/storage.cap` | BL1 prototype: bounded in-memory byte regions, generation-checked references. No schema, columns, files, WAL or transactions | Basis for the password column validator |
+| HTTP server | **None.** Topsail (TOPSAIL-0 to 2) is planned, not started | Web forms need it |
+| Random tokens for programs | **None.** The runtimes have a CSPRNG for salts, but no builtin gives programs random bytes | Session, CSRF and recovery tokens |
+| Wall-clock time | **None** for programs; `host_clock()` is monotonic and callable only in `main` | Session expiry, audit timestamps |
+| Mail | **None** | Account recovery |
+
+The last four rows are prerequisites (section 9).
+
+## 3. Goals and non-goals
+
+**Goals.** Safe by default with no configuration. Hard to misuse, through types the checker
+enforces. One form definition for web and GUI. Upgrades that never lock users out. Every security
+choice visible in the generated code and in Anchor, as `docs/ANCHOR.md` asks for authentication
+templates.
+
+**Non-goals for the first version.**
+- Federated identity: OAuth 2.0, OpenID Connect, SAML.
+- SMS or e-mail one-time codes as a second factor.
+- Multi-tenant administration.
+- Bespoke cryptography. Gangway uses only the reviewed primitives in the runtime and `lib/crypto.cap`.
+
+## 4. The authentication library (Gangway)
+
+Proposed home: `lib/gangway/`. All of its public state is in `opaque struct` types, so callers
+cannot forge accounts, sessions or grants. Storage goes through an interface (a "store adapter").
+Bosun's Locker is the default store; an in-memory store is used for tests.
+
+### 4.1 Accounts and passwords
+
+- **Account:** an opaque id (128 random bits), a login identifier, a `PasswordHash`
+  (section 7.1), status (active, must-reset, disabled), created and updated times, and an MFA list
+  (empty in the first version).
+- **Login identifier:** an e-mail address by default. It is stored normalised: trimmed, and the
+  domain lower-cased. The local part is kept as entered and compared case-insensitively
+  (open question Q3). Input arrives as `Tainted` and becomes a trusted identifier only after
+  validation.
+- **Password rules**, following NIST SP 800-63B-4:
+  - at least 15 characters for an account without MFA, and 8 once MFA is on;
+  - accept at least 64 characters; reject more than 1,024 bytes before hashing, which bounds the
+    PBKDF2 cost;
+  - no composition rules and no forced periodic change;
+  - check against a list of known-breached and common passwords, shipped with the library and
+    updatable (Q4).
+- **Hashing:** only `hash_password()`, which uses the newest scheme in the table. The library never
+  chooses a scheme, cost or salt.
+- **Sign-in:** call `verify_password()`. On success, if `needs_rehash()` is true, re-hash with the
+  newest scheme and store the new record in the same transaction that records the sign-in. This is
+  the upgrade path #754 provides; users are never locked out by a cost change.
+- **Unknown identifier:** verify against a fixed dummy record of the newest scheme, so an unknown
+  account takes the same time as a wrong password.
+- **Hashing load:** expensive verification runs only after the rate limiter (4.5) admits the
+  attempt. A concurrency cap on simultaneous PBKDF2 runs stops a flood of sign-ins from exhausting
+  the CPU.
+
+### 4.2 Sessions
+
+- **Token:** 256 bits from the CSPRNG, held as `Secret`. The server stores only `sha256(token)`, so
+  a stolen session table yields no usable tokens. Look-up is by the hash; comparison uses
+  `secret_eq`.
+- **Creation:** on sign-in and on sign-up. **No pre-authentication session id is ever promoted**,
+  which prevents session fixation.
+- **Rotation:** a new token, and the old one revoked, on sign-in, privilege change (MFA added or
+  removed, role change), password change and step-up re-authentication.
+- **Expiry:** server-side. By default the idle timeout is 30 minutes and the absolute lifetime
+  12 hours; both are configurable within fixed bounds. "Remember me" is off by default; when on, it
+  allows at most 30 days and requires re-authentication for sensitive actions.
+- **Revocation:**
+  - sign-out revokes the current session;
+  - the account page lists sessions (created, last used, coarse device description) and can revoke
+    any one;
+  - a password change or reset revokes every other session.
+- **Cookie:** name `__Host-session`, with `Secure; HttpOnly; SameSite=Lax; Path=/` and no `Domain`.
+  `SameSite=Strict` is available as an option. The token never appears in URLs, logs or audit
+  events.
+
+### 4.3 Access checks through the policy model
+
+Gangway defines policies that applications use directly:
+
+| Policy | Holds when |
+|---|---|
+| `SignedIn(session)` | the session is live: not expired, not revoked, account active |
+| `RecentlyAuthenticated(session)` | `SignedIn`, and a password (or MFA) check happened within 10 minutes |
+| `OwnsAccount(session, account)` | `SignedIn`, and the session's account is `account` |
+
+Handlers are written as `protected(SignedIn) View account_page(Grant<SignedIn> g, ...)`. Because a
+`Grant` cannot be constructed, stored or kept between requests, the checker guarantees that every
+call to a protected handler follows a successful `authorize` in the same request. Changing the
+password or e-mail, managing MFA and deleting the account require `RecentlyAuthenticated`.
+
+*Question for the native-path lead (Q1):* policies need to read the session store, which means
+calling into a capability-holding adapter. Is that within what `authorize` may do today, or does the
+policy model need an extension?
+
+### 4.4 CSRF
+
+- **Main defence:** `SameSite=Lax` cookies, plus an `Origin` check on every state-changing request.
+  If `Origin` is absent, fall back to `Sec-Fetch-Site`. Cross-site requests are rejected.
+- **Token:** a per-session synchroniser token, `HMAC-SHA256(server_key, session_id || form_name)`.
+  The form renderer inserts it automatically and checks it with `secret_eq`. `server_key` is a
+  `Secret` loaded with `secret_env`.
+- **Method rule:** only `POST` changes state. `GET` handlers cannot take a `Grant` for a
+  state-changing policy (Q2: can the checker enforce this, or only the router?).
+- **Framing:** responses send `frame-ancestors 'none'` against clickjacking.
+
+### 4.5 Rate limiting and lockout without user enumeration
+
+- **Limits:** token buckets keyed by account, by client address (an IPv6 address is keyed by its
+  /64) and globally. Defaults: 10 failures per account per 15 minutes, then exponential backoff
+  capped at 15 minutes.
+- **No permanent lockout:** an attacker must not be able to lock a victim out (DoS). Backoff
+  applies to the attempts, not to the account's other sessions.
+- **The same response everywhere:** unknown account, wrong password and a throttled account return
+  the same message, status code and (through 4.1's dummy check) the same timing. A throttled
+  attempt does no PBKDF2 work, so it also returns the "try again later" response after the same
+  minimum delay.
+- **Sign-up:** when the identifier is taken, the page says "check your e-mail" as for a new
+  account, and the existing owner gets a notice. The page never says "this address is
+  registered".
+- **Recovery:** always "if an account exists, we have sent a link".
+
+### 4.6 Account recovery
+
+- **The link:** e-mail only in the first version. It carries a single-use 256-bit token; only its
+  hash is stored. It expires after 30 minutes. It is invalidated when used, when another link is
+  issued and when the password changes.
+- **After a reset:** every session is revoked, a notice goes to the account's address, and an audit
+  event is written.
+- **Not offered:** security questions, and hints of any kind.
+- **With MFA (once it exists):** recovery also needs a second factor or a recovery code.
+- **Mail:** a `Mailer` interface. In development it writes to a local outbox that Anchor shows; in
+  production it is an operator-configured SMTP submission (a prerequisite).
+
+### 4.7 MFA roadmap
+
+1. **M1 TOTP** (RFC 6238):
+   - HMAC-SHA1 for authenticator-app compatibility, 30-second steps, 6 digits, one step of drift
+     either way;
+   - the last accepted step is stored, so a code cannot be replayed;
+   - enrolment shows the secret once, as a QR code (Shroud) or text;
+   - the secret is encrypted at rest, which needs an AEAD primitive (prerequisite);
+   - ten single-use recovery codes, each stored as a `PasswordHash`.
+2. **M2 WebAuthn and passkeys:**
+   - registration and assertion with RP ID and origin checks, user verification required, and
+     signature-counter handling;
+   - needs ECDSA P-256 verification and a bounded CBOR/COSE parser (Ed25519 optional);
+   - passkeys can be the only factor, for passwordless accounts.
+3. **Not offered:** SMS codes.
+
+### 4.8 Audit events
+
+The library writes append-only events for: sign-up, sign-in success and failure, throttling,
+sign-out, session revocation, password change, recovery requested and completed, MFA enrolled and
+removed, `needs_rehash` upgrades, and account disabled or deleted.
+
+- **Fields:** time, event type, account id (when known), session id hash, client address, outcome.
+- **Never recorded:** passwords, tokens, `Secret` values, or the raw identifier of a failed sign-in.
+  Enumeration through the logs is a risk, so a failed sign-in records a keyed hash of the
+  identifier.
+- **Rendering:** `Tainted` values go through `escape_log` (CWE-117).
+- **Store:** Bosun's audit log (BOSUN-4).
+
+## 5. Forms from one definition
+
+### 5.1 The definition
+
+A form is Capstan data: a name and a list of fields, built by library functions. The first version
+needs no new syntax:
+
+```
+Form sign_up_form() {
+    return form("sign_up", [
+        email_field("email", "E-mail address", required()),
+        new_password_field("password", "Password"),
+        submit("Create account")]);
+}
+```
+
+- **Field kinds:** text (bounded length), e-mail, current password, new password, integer (range),
+  choice (closed list), checkbox, and one-time code.
+- **No hidden fields:** the CSRF token is the only hidden field, and the renderer adds it.
+- **Validation:** `validate(form, Tainted input)` gives either a typed result or per-field errors.
+  - Text fields stay `Tainted` until a validator for that field accepts them.
+  - Password and code fields become `Secret` directly. This needs a builtin to move `Tainted`
+    input into a `Secret` without exposing it (prerequisite P2).
+  - Validation is the only path from input to typed values. Web and GUI submissions both go
+    through it.
+
+### 5.2 Web rendering
+
+- **Escaping:** the renderer produces `Html` only through `escape_html`, so labels, values and
+  errors cannot inject markup (CWE-79).
+- **Markup:** each field has a `<label for>`, `autocomplete` values (`username`,
+  `current-password`, `new-password`, `one-time-code`), `method="post"` and the CSRF token.
+- **Hints only:** client-side attributes (`required`, `maxlength`) are hints. Server-side
+  validation is authoritative.
+- **Errors:** pages re-render with the errors and the entered non-secret values. Password fields
+  are never echoed back.
+- **Response headers:**
+  - `Content-Security-Policy: default-src 'self'; form-action 'self'; frame-ancestors 'none'`,
+    with no inline script;
+  - `Cache-Control: no-store` on forms with secrets;
+  - `Referrer-Policy: same-origin`.
+- **Redirects:** the redirect after sign-in accepts only same-origin relative paths, preventing open
+  redirects (CWE-601).
+
+### 5.3 Shroud rendering
+
+The same `Form` renders as a Shroud `View`:
+
+- **Fields:** text fields; `password_field` for secrets, which already refuses copying and announces
+  only length.
+- **Labels and errors:** labels are tied to fields in the accessibility tree, and errors are
+  announced.
+- **Keyboard:** focus follows the definition's order, and Enter submits.
+- **Validation:** submitting calls the same `validate` function.
+- **Where the data goes:** two deployments, decided per app (Q5):
+  - **Local app:** an in-process Gangway with a local Bosun store. There are no cookies, so CSRF
+    does not apply. The session is an in-memory `Secret`.
+  - **Remote client:** talks to a Gangway server over HTTPS. It uses a bearer session token held
+    as `Secret`, never written to disk unencrypted. This needs an HTTPS client (prerequisite).
+
+## 6. Anchor one-click app
+
+Anchor belongs to the Codex Anchor session. This section states **what the click must produce**;
+how Anchor presents it is Anchor's design.
+
+One click ("New app with accounts") produces a project that builds and runs with no further steps:
+
+- **Source:** `main.cap`, the form definitions, the policies, a store configuration (Bosun's
+  Locker, or the in-memory store until Bosun is durable) and a `server_key` generated into a local
+  secrets file outside the source tree.
+- **Pages:** sign-up, sign-in, sign-out, recovery (with the development outbox visible in Anchor),
+  and an account page: change password and e-mail, list and revoke sessions, delete account.
+  Later: MFA enrolment.
+- **A Shroud window** with the same sign-in and account forms.
+- **Generated tests,** including negative tests:
+  - a missing or wrong CSRF token is rejected;
+  - unknown and wrong-password responses are the same;
+  - throttling engages;
+  - a revoked session is refused;
+  - a `needs_rehash` upgrade happens on sign-in;
+  - Bosun refuses an unsalted import (section 7).
+- **Run:** Anchor starts the development server on loopback only, and the window. Production use
+  requires TLS, terminated by Topsail when it exists or by a reverse proxy, which the template
+  documents.
+- **Security choices listed in Anchor:** session lifetimes, password length, the throttling limits
+  and the mail transport, each with its default and what changing it means. This is what
+  `docs/ANCHOR.md` asks templates to show.
+
+## 7. Bosun's Locker: no password database without salts
+
+### 7.1 The `PasswordHash` column type
+
+- **A dedicated type.** A password column is declared with type `PasswordHash`; it is not a string
+  column.
+- **Valid values:** a value is valid only if it parses as a password record **under the current
+  password scheme table** (#754):
+  - `cap1$<scheme>$<salt>$<key>`;
+  - `<scheme>` exactly equal to an entry in the table (any accepted entry, including older ones
+    that report `needs_rehash`, so users are not locked out);
+  - a salt of exactly 16 bytes (32 lower-case hex digits);
+  - a key of the length the scheme defines, in canonical lower-case hex.
+- **One parser.** Validation uses the same parser as `verify_password`, called from Capstan, so
+  Bosun and the runtimes cannot disagree about what is valid. If they must be separate
+  implementations, a differential test keeps them equal.
+- **No value operations:** values cannot be compared, ordered, indexed, searched with `LIKE`,
+  grouped, or returned as text by a general query. Only the authentication library's store adapter
+  can read them, through a capability-scoped handle (BOSUN-4).
+- **No logging:** values never appear in Bosun's logs, error messages, query plans or audit
+  entries.
+
+### 7.2 What is rejected, and where
+
+Every path that writes a `PasswordHash` checks it, all or nothing:
+
+- insert and update;
+- bulk import (CSV, JSON or any loader);
+- restore from backup;
+- schema migration, including converting an existing column to `PasswordHash`, where every row is
+  checked and one failure aborts the whole migration;
+- replication apply, when BOSUN-5 exists.
+
+The following are rejected:
+
+| Input | Why |
+|---|---|
+| Bare hex of 32, 40, 64 or 128 digits (unsalted MD5, SHA-1, SHA-256, SHA-512) | Fast and unsalted (CWE-759, CWE-916) |
+| `cap1$sha256$…` | An integrity hash, not a password record |
+| A PBKDF2 record with no salt, an empty salt, or a salt that is not exactly 16 bytes | Missing or short salt (CWE-759, CWE-760) |
+| A scheme or cost not in the table, including a lower cost, a non-canonical cost (`02000`), or a retired scheme | The table is the only authority (#754) |
+| Upper-case or malformed hex, or extra or missing fields | Not canonical |
+| Other formats (`$1$`, `$2b$`, `$argon2id$`, `{SSHA}` and so on) | Not in the table; they can only come in through re-enrolment (7.3) |
+
+**The error** names the column, the row or record number and the reason. It points to
+re-enrolment and never echoes the value, which is a credential:
+
+```
+BOSUN-E-PWHASH: column users.password, record 1042: not a salted password record from the
+scheme table (salt missing). Legacy password hashes can enter only through re-enrolment.
+```
+
+**No override:** there is no flag, pragma or administrator option that turns the check off.
+
+### 7.3 Re-enrolment: the only way in for legacy data
+
+- **Import into quarantine:** a legacy import loads the old values into a quarantine table of type
+  `LegacyCredential`, never into a `PasswordHash` column. `LegacyCredential` values cannot be
+  verified, compared or read back. The import marks each account `must-reset`.
+- **Proving control:** the user proves control of the account through recovery (4.6) and sets a
+  new password, which is hashed under the newest scheme. The legacy value is then deleted.
+- **Expiry:** the quarantine expires after a configured period (default 90 days), after which the
+  remaining legacy values are deleted.
+- **Rejected alternatives:**
+  - wrapping legacy hashes (for example PBKDF2 over a stored MD5);
+  - verifying legacy hashes at sign-in.
+
+  Both would make an unsalted or fast-hash value a working credential inside Bosun. David's rule
+  excludes that.
+
+### 7.4 Where this lands in `lib/bosun/`
+
+`lib/bosun/storage.cap` today is a bounded in-memory byte store (BL1) with no schema or columns.
+The requirement therefore lands in two steps:
+
+1. **Now:** `lib/bosun/password_column.cap`, a validator (`password_hash_valid(bytes)` giving the
+   reason on failure), used by Gangway's store adapter and by every Bosun write and import path as
+   it is built. It comes with positive vectors from all three runtimes and the negative corpus
+   above.
+2. **With BOSUN-3 and BOSUN-4:** `PasswordHash` becomes a schema column type. The check runs in the
+   storage layer, below the query engine, so no path can bypass it.
+
+`PLATFORM-PROGRAMME.md` gains this requirement under BOSUN-4 and an acceptance gate, **B4-P**
+(added in the same PR as this RFC).
+
+## 8. Threat model
+
+| Threat | Defence |
+|---|---|
+| Online guessing, credential stuffing | 4.5 rate limits; breached-password list; MFA (4.7) |
+| Theft of the database | Salted PBKDF2 at the table's cost; Bosun refuses weaker records (7); session and recovery tokens stored only as hashes |
+| Theft of a backup or an import file | The same; restore rejects weak records |
+| Session fixation or hijacking | No promotion of pre-authentication ids; rotation; `HttpOnly`, `Secure`, `__Host-` cookie; server-side expiry and revocation |
+| CSRF | SameSite, Origin check, synchroniser token (4.4) |
+| XSS | `Html` type, CSP with no inline script; session cookie not readable by script |
+| User enumeration | 4.5; dummy verification; uniform recovery and sign-up responses; keyed identifier hash in failure logs |
+| Timing side channels on comparison | `secret_eq`, constant-time key comparison (#754) |
+| DoS through costly hashing | Rate limit before PBKDF2; concurrency cap; 1,024-byte password bound |
+| Lockout DoS against a victim | Backoff only; no permanent lockout |
+| Phishing | Passkeys (M2) are origin-bound; TOTP is not |
+| Open redirect after sign-in | Same-origin relative paths only |
+| Leaks through logs | `Secret` cannot be printed; audit fields exclude secrets; `escape_log` |
+| An insider importing weak hashes | No override (7.2) |
+| Clickjacking | `frame-ancestors 'none'` |
+
+**Out of scope:**
+- a compromised host or runtime;
+- TLS configuration of a reverse proxy;
+- compromise of the user's e-mail account (MFA reduces this);
+- microarchitectural side channels beyond constant-time comparison;
+- application-specific authorisation mistakes outside Gangway's policies.
+
+## 9. Prerequisites
+
+| Id | Needed | Owner (proposed) |
+|---|---|---|
+| P1 | #754 merged (scheme tables, 16-byte salts) | Worker 3 (runtime) |
+| P2 | A builtin for CSPRNG bytes as `Secret` (`random_secret(n)`), and one moving `Tainted` input into `Secret` | Native-path lead (checker) with Worker 3 (both runtimes) |
+| P3 | Wall-clock time for programs (expiry, audit) | Native-path lead and Worker 3 |
+| P4 | A minimal HTTP/1.1 server with strict parsing (TOPSAIL-0 and 1) | Unassigned: David to decide |
+| P5 | HMAC-SHA1 (TOTP), an AEAD (TOTP secrets at rest), and later ECDSA P-256 and CBOR (WebAuthn) | Worker 3 |
+| P6 | Mail submission (development outbox first) | Worker 3 |
+| P7 | Durable Bosun storage with schemas (BOSUN-1 to 4). Until then, the in-memory store plus the validator | Bosun owner: unassigned |
+
+## 10. Staged plan
+
+| Stage | Work | Lane | Gate |
+|---|---|---|---|
+| A0 | This RFC approved | David; Worker 6 | David's approval |
+| A1 | P1, P2, P3 | Worker 3; native-path lead | Checker tests for the new builtins; both runtimes agree |
+| A2 | `lib/bosun/password_column.cap` and the B4-P vectors | Bosun owner (Worker 3 until assigned) | B4-P negative corpus passes |
+| A3 | Form definitions, validation, HTML renderer | Worker 3 | XSS and validation negative tests |
+| A3s | Shroud form renderer | Worker 4 (Shroud) | Accessibility tree and secure-field tests |
+| A4 | Gangway core: accounts, sessions, policies, CSRF, rate limits, audit, in-memory store | Worker 3; native-path lead for any policy-model change | Section 8 tests for each threat |
+| A5 | HTTP server (P4) and web wiring | Assigned by David | TOPSAIL T0 and T1 |
+| A6 | Recovery and development outbox (P6) | Worker 3 | Single-use, expiry and enumeration tests |
+| A7 | Anchor one-click template | Codex (Anchor) | A fresh project builds, runs and passes its generated tests |
+| A8 | TOTP and recovery codes (M1) | Worker 3 | RFC 6238 vectors; replay test |
+| A9 | WebAuthn and passkeys (M2) | Worker 3 | Conformance vectors; origin and RP ID negative tests |
+| — | Documentation at each stage (SPEC, STATUS, this RFC's status) | Worker 6 | Docs train |
+
+A2, A3 and A3s can proceed in parallel after A1. A4 needs A1 and can use the in-memory store
+before Bosun is durable. A5 is the main blocker for the web half. A7 needs A4, and A5 or a
+GUI-only first template.
+
+## 11. Open questions for David
+
+- **Q1.** Can policies call a capability-holding session store, or must the policy model be
+  extended? (Native-path lead.)
+- **Q2.** Should "only `POST` changes state" be enforced by the checker, or by the router alone?
+- **Q3.** Should the local part of an e-mail address be compared case-insensitively? (The default
+  proposed is yes, for sign-in only.)
+- **Q4.** Which breached-password list ships with the library, how large is it, and how is it
+  updated?
+- **Q5.** Should the first Shroud deployment be local only, or also a remote client?
+- **Q6.** Who owns Topsail's minimal HTTP server (P4) and Bosun (P7)?
+- **Q7.** Names: "Gangway" for the authentication library, and `lib/forms/` or `lib/gangway/forms`
+  for forms?
+- **Q8.** Should the first Anchor template be GUI-only (it needs no HTTP), with the web template
+  following A5?
+- **Q9.** Restoring a backup whose records use a scheme since retired from the table: reject them
+  (as proposed in 7.2), or restore those accounts as `must-reset` with the records moved to
+  quarantine?
