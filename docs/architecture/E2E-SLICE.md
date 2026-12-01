@@ -113,11 +113,11 @@ declares `x` (as in `new_slot`), and `rsp` is at or below the last slot. Values 
 What this does not cover yet: function calls, other types, the garbage collector's view of frames,
 `for`, `break` and `continue`, and the shape of the panic path beyond reaching it.
 
-## An infrastructure task this raises
+## Replay within CI resources
 
-With proof logging on (`K_LOG`), building `cap_sem.cap` needs more than the 7 GB available, so its
-theorems are not yet replayed by the independent checker. Each proof step keeps its full record, and
-the theories keep every theorem they build. Before the slice grows, logging memory has to come down.
-Options: share identical subterms in the records, as the serialiser already does; let a theory drop
-the records of intermediate theorems once their consumers exist; or replay in parts, one library at a
-time, using already-checked theorems as axioms of the replay at the library boundaries.
+Theorems 1 to 6 are re-derived by the independent checker (`lib/hol/replay.cap`), library by
+library (RFC D5). Each library's theorems are checked and then sealed, and large sub-proofs are
+checked once and referred to afterwards. This takes about 17 minutes with a peak of 3.9 GB, within
+a budget of 40 minutes and 6 GB that `tests/run.sh --full` enforces (nightly and for releases).
+[HOL-KERNEL.md](HOL-KERNEL.md#replay-library-by-library) describes how. Before this, building
+`cap_sem.cap` with proof logging on was killed above 6 GB.
