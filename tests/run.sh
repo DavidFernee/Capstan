@@ -1413,6 +1413,7 @@ if out="$($PY "$ROOT/tests/shroud/check_png_budget.py" "$C" "$CC" $WFLAGS 2>&1)"
 if out="$($PY "$ROOT/tests/shroud/gpu_backend_model.py" 2>&1)"; then ok "$out"; else bad "shroud GPU backend contract model" "$out"; fi
 if out="$($PY "$ROOT/tests/shroud/wayland_host.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$(tr '\n' ';' <<<"$out")"; else bad "shroud Wayland host" "$out"; fi
 if out="$($PY "$ROOT/tests/shroud/check_xkb.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "shroud keyboard: $out"; else bad "shroud keyboard (XKB)" "$out"; fi
+if out="$($PY "$ROOT/tests/shroud/check_compose.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "shroud dead keys and Compose: $out"; else bad "shroud Compose" "$out"; fi
 printf 'int main(void) { return 0; }\n' > "$tmp/san.c"
 if "$CC" $SAN "$tmp/san.c" -o "$tmp/san" 2>/dev/null; then
   if out="$($PY "$ROOT/tests/shroud/check.py" "$C" "$CC" $SAN 2>&1)"; then ok "shroud under ASan+UBSan, damaged fonts included: no reports"; else bad "shroud (sanitizers)" "$out"; fi
@@ -1421,6 +1422,7 @@ if "$CC" $SAN "$tmp/san.c" -o "$tmp/san" 2>/dev/null; then
   if out="$($PY "$ROOT/tests/shroud/check_png_budget.py" "$C" "$CC" $SAN 2>&1)"; then ok "shroud PNG export budget under ASan+UBSan: $out"; else bad "shroud PNG export budget (sanitizers)" "$out"; fi
   if out="$($PY "$ROOT/tests/shroud/wayland_host.py" "$C" "$CC" $SAN 2>&1)"; then ok "shroud Wayland host under ASan+UBSan: no reports"; else bad "shroud Wayland host (sanitizers)" "$out"; fi
   if out="$($PY "$ROOT/tests/shroud/check_xkb.py" "$C" "$CC" $SAN 2>&1)"; then ok "shroud keyboard under ASan+UBSan, hostile keymaps included: no reports"; else bad "shroud keyboard (sanitizers)" "$out"; fi
+  if out="$($PY "$ROOT/tests/shroud/check_compose.py" "$C" "$CC" $SAN 2>&1)"; then ok "shroud dead keys and Compose under ASan+UBSan: no reports"; else bad "shroud Compose (sanitizers)" "$out"; fi
 else
   echo "  skip  sanitizers not available for $CC"
 fi

@@ -1,0 +1,104 @@
+// Shroud keyboard: dead keys and Compose sequences through a Keyboard, with the
+// German and French keymaps from libxkbcommon.
+
+struct Tally { int passed; int failed; }
+
+void expect(Tally t, bool ok, string what) {
+    if (ok) {
+        t.passed += 1;
+    } else {
+        t.failed += 1;
+        println("FAIL: " + what);
+    }
+}
+
+Tainted load(string path) {
+    if (let data = read_file(path, 2097152)) { return data; }
+    return taint("");
+}
+
+List<Event> press(Keyboard kb, int evdev) {
+    List<Event> out = new List<Event>();
+    kbd_key(kb, evdev, 1, 0, out);
+    kbd_key(kb, evdev, 0, 0, out);
+    return out;
+}
+
+bool is_text(List<Event> evs, string want) {
+    return evs.len() == 1 && evs[0].kind == EV_TEXT && evs[0].text == want;
+}
+
+Keyboard composing_keyboard(XkbKeysymTable table, ComposeTable compose, string path) {
+    Keyboard kb = keyboard_new(table);
+    kbd_set_keymap(kb, load(path));
+    kbd_enable_compose(kb, compose);
+    kbd_enter(kb);
+    return kb;
+}
+
+int main() {
+    Tally t = new Tally{passed: 0, failed: 0};
+    XkbKeysymTable table = xkb_keysym_table();
+    ComposeTable compose = compose_table();
+    expect(t, compose.results.len() > COMPOSE_TABLE_ENTRIES, "Compose trie built");
+
+    // German: dead acute (key 13) and dead circumflex (key 41).
+    Keyboard de = composing_keyboard(table, compose, "tests/shroud/xkb/de.xkb");
+    expect(t, press(de, 13).len() == 0, "dead acute alone types nothing");
+    expect(t, is_text(press(de, 18), "é"), "dead acute, e");
+    press(de, 13);
+    kbd_set_modifiers(de, XKB_MOD_SHIFT, 0, 0, 0);
+    expect(t, press(de, 42).len() == 0, "Shift during a sequence is ignored");
+    expect(t, is_text(press(de, 18), "É"), "dead acute, Shift+E");
+    kbd_set_modifiers(de, 0, 0, 0, 0);
+    press(de, 41);
+    expect(t, is_text(press(de, 22), "û"), "dead circumflex, u");
+    press(de, 41);
+    expect(t, is_text(press(de, 57), "^"), "dead circumflex, space");
+    press(de, 13);
+    expect(t, is_text(press(de, 13), "´"), "dead acute twice");
+    press(de, 13);
+    expect(t, press(de, 105).len() == 0, "Left arrow cancels a sequence and is swallowed");
+    expect(t, is_text(press(de, 30), "a"), "typing resumes after a cancel");
+    press(de, 13);
+    kbd_leave(de);
+    kbd_enter(de);
+    expect(t, is_text(press(de, 18), "e"), "leaving the window resets the sequence");
+    List<Event> rep = new List<Event>();
+    kbd_set_repeat(de, 25, 600);
+    kbd_key(de, 13, 1, 1000, rep);
+    kbd_key(de, 13, 0, 1001, rep);
+    kbd_key(de, 18, 1, 1002, rep);
+    expect(t, rep.len() == 1 && kbd_next_deadline(de) == -1, "a composed key does not repeat");
+    kbd_key(de, 18, 0, 1003, rep);
+
+    // French: dead circumflex (key 26), dead diaeresis on Shift.
+    Keyboard fr = composing_keyboard(table, compose, "tests/shroud/xkb/fr.xkb");
+    press(fr, 26);
+    expect(t, is_text(press(fr, 18), "ê"), "French dead circumflex, e");
+    kbd_set_modifiers(fr, XKB_MOD_SHIFT, 0, 0, 0);
+    press(fr, 26);
+    kbd_set_modifiers(fr, 0, 0, 0, 0);
+    expect(t, is_text(press(fr, 23), "ï"), "French dead diaeresis, i");
+
+    // The Compose key (Multi_key), fed directly.
+    ComposeState st = compose_state(compose);
+    expect(t, compose_feed(st, 0xFF20) == COMPOSE_COMPOSING, "Multi_key starts a sequence");
+    expect(t, compose_feed(st, 0x6F) == COMPOSE_COMPOSING, "Multi_key o");
+    expect(t, compose_feed(st, 0x63) == COMPOSE_COMPOSED && st.composed == "©", "Multi_key o c is the copyright sign");
+    expect(t, compose_feed(st, 0x61) == COMPOSE_NOTHING, "after a result the state starts again");
+    expect(t, compose_feed(st, 0xFFE1) == COMPOSE_IGNORED, "modifier keysyms are ignored");
+
+    // Without kbd_enable_compose, dead keys type nothing and do not swallow keys.
+    Keyboard plain = keyboard_new(table);
+    kbd_set_keymap(plain, load("tests/shroud/xkb/de.xkb"));
+    kbd_enter(plain);
+    expect(t, press(plain, 13).len() == 0 && is_text(press(plain, 18), "e"), "compose off: dead key ignored");
+
+    if (t.failed > 0) {
+        println(int_to_str(t.failed) + " failed");
+        return 1;
+    }
+    println("Compose keyboard: " + int_to_str(t.passed) + " assertions passed");
+    return 0;
+}
