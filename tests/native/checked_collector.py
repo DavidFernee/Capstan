@@ -106,7 +106,7 @@ def build_and_run(capstanc, rt, src, out, env):
                        capture_output=True, text=True)
     if b.returncode != 0:
         return None, "build failed: " + (b.stdout + b.stderr)[:400]
-    os.chmod(out, 0o755)
+    os.chmod(out, 0o700)
     r = subprocess.run([out], capture_output=True, text=True, timeout=120,
                        env=dict(os.environ, **env))
     return r, None
