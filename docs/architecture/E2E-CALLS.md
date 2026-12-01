@@ -165,7 +165,12 @@ at a lower `rsp`).
   tree induction from `VD 0 x = SLOT x` (`vd_zero`).
 - The call equations: **proved** (`cec_call`, `cec_acons`, and `NARGS`/`ISLEAF` on `ACONS` and `ANIL`),
   the layout that theorem 4' walks.
-- Next: theorem 4' for `CEC`, then `CSXC` and 5'.
+- Statements and functions with calls: **defined and agreeing with stage 1** (`lib/hol/compile_sc.cap`).
+  `CSXC t b pm E k` is `CSX` with `CEC` for expressions and `VD pm` for stores. `FNCC` is `FNC` with
+  `CSXC` for the body; the prologue and epilogue are unchanged, since the caller pushes the arguments
+  and the callee reads them in place. Proved: `NC t ==> CSXC t b 0 E k = CSX t b k` (`csxc_agree`)
+  and `NC tq ==> FNCC desc data lim so nv 0 E tq k = FNC desc data lim so nv tq k` (`fncc_agree`).
+- Next: theorem 4' for `CEC`, then 5' for `CSXC` and 6' for `FNCC`.
 
 #### Theorem 4', as it will be stated
 

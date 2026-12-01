@@ -331,7 +331,7 @@ Thm? cc_t_eq_rule(CapCalls k, Thm? th, HolTerm want, List<Thm> rw) {
 string cc_out() { return "SUC (SUC (SUC 0))"; }
 
 // |- goal, by cases on b: yes and no prove goal under b and under ~b.
-Thm? cc_split(CapCalls k, HolTerm b, Thm? yes, Thm? no) { return disj_cases(spec(b, excluded_middle()), yes, no); }
+Thm? ccl_split(CapCalls k, HolTerm b, Thm? yes, Thm? no) { return disj_cases(spec(b, excluded_middle()), yes, no); }
 
 // Under the assumption that r ran out of fuel, H (the whole result did not) rewrites to F: |- goal.
 Thm? cc_out_contr(CapCalls k, List<Thm> rw, Thm? hh, string r, HolTerm goal) {
@@ -407,9 +407,9 @@ void cc_ev_mono(CapCalls k, HolType lab) {
             add_all(rg, ry);
             add_all(rg, thms(geq, none, none, none));
             Thm? o_ok = eqt_elim(rewrite_with(rg, goal_n));
-            Thm? a_good = cc_split(k, oout, o_out, o_ok);
-            Thm? a_ok = cc_split(k, a0, a_good, a_bad);
-            call = cc_split(k, aout, c_out, a_ok);
+            Thm? a_good = ccl_split(k, oout, o_out, o_ok);
+            Thm? a_ok = ccl_split(k, a0, a_good, a_bad);
+            call = ccl_split(k, aout, c_out, a_ok);
         }
         // ACONS: the head, then the rest of the list
         Thm? acons = none;
@@ -439,7 +439,7 @@ void cc_ev_mono(CapCalls k, HolType lab) {
             add_all(rt, rok);
             add_all(rt, thms(teq, none, none, none));
             Thm? h_good = eqt_elim(rewrite_with(rt, goal_n));
-            acons = cc_split(k, hout, h_out, cc_split(k, h0, h_good, h_bad));
+            acons = ccl_split(k, hout, h_out, ccl_split(k, h0, h_good, h_bad));
         }
         // an operator: the left operand, then the right
         Thm? binop = none;
@@ -467,11 +467,11 @@ void cc_ev_mono(CapCalls k, HolType lab) {
             add_all(rb2, rby);
             add_all(rb2, thms(e2, none, none, none));
             Thm? r_ok = eqt_elim(rewrite_with(rb2, goal_n));
-            Thm? l_ok = cc_split(k, cc_t(k, "FST " + r2 + " = " + out), o2, r_ok);
-            binop = cc_split(k, cc_t(k, "FST " + r1 + " = " + out), o1, cc_split(k, cc_t(k, "FST " + r1 + " = 0"), l_ok, l_bad));
+            Thm? l_ok = ccl_split(k, cc_t(k, "FST " + r2 + " = " + out), o2, r_ok);
+            binop = ccl_split(k, cc_t(k, "FST " + r1 + " = " + out), o1, ccl_split(k, cc_t(k, "FST " + r1 + " = 0"), l_ok, l_bad));
         }
-        Thm? not8 = cc_split(k, is9, acons, binop);
-        Thm? all = cc_split(k, is8, call, not8);
+        Thm? not8 = ccl_split(k, is9, acons, binop);
+        Thm? all = ccl_split(k, is8, call, not8);
         node = gen(cc_t(k, "c"), gen(cc_t(k, "t1"), gen(cc_t(k, "t2"), disch(hyp, cc_gen_mono(k, disch(hg_t, disch(hn, all)))))));
     }
     Thm? ind = cs_inst_tys(cs_names("L", ""), cs_tys(lab, none), cs.tr.tt.induction);
@@ -506,7 +506,7 @@ void cc_stepc_mono(CapCalls k) {
     Thm? acc_th = cc_stepc_case(k, 6, cc_tag_rules(k, rw, 6), hg, hh, goal, ev, ev_eq);
     for (int t = 5; t >= 0; t -= 1) {
         Thm? ct = cc_stepc_case(k, t, cc_tag_rules(k, rw, t), hg, hh, goal, ev, ev_eq);
-        acc_th = cc_split(k, cc_t(k, "FST (ROOT s) = " + sucs(t)), ct, acc_th);
+        acc_th = ccl_split(k, cc_t(k, "FST (ROOT s) = " + sucs(t)), ct, acc_th);
     }
     k.stepc_mono = gen(cc_t(k, "P"), gen(cc_t(k, "g"), gen(cc_t(k, "g2"), disch(hg_t, gen(cc_t(k, "s"), gen(cc_t(k, "st"), disch(hn, acc_th)))))));
 }
@@ -527,7 +527,7 @@ Thm? cc_g_eq(CapCalls k, List<Thm> r, Thm? hg, Thm? hh, string x, string st) {
 
 // |- goal under r, given that an expression or sub-result r_t may have run out of fuel: split on it.
 Thm? cc_or_out(CapCalls k, List<Thm> r, Thm? hh, string r_t, HolTerm goal, Thm? if_not_out) {
-    return cc_split(k, cc_t(k, "FST " + r_t + " = " + cc_out()), cc_out_contr(k, r, hh, r_t, goal), if_not_out);
+    return ccl_split(k, cc_t(k, "FST " + r_t + " = " + cc_out()), cc_out_contr(k, r, hh, r_t, goal), if_not_out);
 }
 
 List<Thm> cc_with(List<Thm> r, Thm? a, Thm? b) {
@@ -554,8 +554,8 @@ Thm? cc_stepc_case(CapCalls k, int t, List<Thm> r, Thm? hg, Thm? hh, HolTerm goa
         List<Thm> rnz = cc_with(rok, eqf_intro(hol_assume(cc_t(k, "~(FST (SND " + ev + ") = n2w 0)"))), none);
         Thm? zc = cc_by_rw(cc_with(rz, cc_g_eq(k, rz, hg, hh, "KID2 (KID2 s)", "st"), none), goal);
         Thm? nzc = cc_by_rw(cc_with(rnz, cc_g_eq(k, rnz, hg, hh, "KID1 (KID2 s)", "st"), none), goal);
-        Thm? okc = cc_split(k, z, zc, nzc);
-        return cc_or_out(k, r, hh, ev, goal, cc_split(k, e0, okc, cc_by_rw(rbad, goal)));
+        Thm? okc = ccl_split(k, z, zc, nzc);
+        return cc_or_out(k, r, hh, ev, goal, ccl_split(k, e0, okc, cc_by_rw(rbad, goal)));
     }
     if (t == 2) {
         string r1 = "(g (KID1 s) st)";
@@ -568,7 +568,7 @@ Thm? cc_stepc_case(CapCalls k, int t, List<Thm> r, Thm? hg, Thm? hh, HolTerm goa
         List<Thm> rnz = cc_with(ra, eqf_intro(hol_assume(cc_t(k, "~(FST " + r1 + " = 0)"))), none);
         Thm? zc = cc_by_rw(cc_with(rz, cc_g_eq(k, rz, hg, hh, "KID2 s", "FST (SND " + r1 + ")"), none), goal);
         Thm? nzc = cc_by_rw(rnz, goal);
-        return cc_or_out(k, r, hh, r1, goal, cc_split(k, z1, zc, nzc));
+        return cc_or_out(k, r, hh, r1, goal, ccl_split(k, z1, zc, nzc));
     }
     // t == 4, while
     List<Thm> rbad = cc_with(re, eqf_intro(hol_assume(cc_t(k, "~(FST " + ev + " = 0)"))), none);
@@ -584,9 +584,9 @@ Thm? cc_stepc_case(CapCalls k, int t, List<Thm> r, Thm? hg, Thm? hh, HolTerm goa
     List<Thm> rbn = cc_with(rb, eqf_intro(hol_assume(cc_t(k, "~(FST " + b + " = 0)"))), none);
     Thm? again = cc_by_rw(cc_with(rbz, cc_g_eq(k, rbz, hg, hh, "s", "FST (SND " + b + ")"), none), goal);
     Thm? stop = cc_by_rw(rbn, goal);
-    Thm? body = cc_or_out(k, rgo, hh, b, goal, cc_split(k, zb, again, stop));
-    Thm? okc = cc_split(k, z, cc_by_rw(rdone, goal), body);
-    return cc_or_out(k, r, hh, ev, goal, cc_split(k, e0, okc, cc_by_rw(rbad, goal)));
+    Thm? body = cc_or_out(k, rgo, hh, b, goal, ccl_split(k, zb, again, stop));
+    Thm? okc = ccl_split(k, z, cc_by_rw(rdone, goal), body);
+    return cc_or_out(k, r, hh, ev, goal, ccl_split(k, e0, okc, cc_by_rw(rbad, goal)));
 }
 
 // By induction on n, with g = EXECC n P and g2 = EXECC (n + m) P (as lib/hol/fuel.cap does for EXEC).
