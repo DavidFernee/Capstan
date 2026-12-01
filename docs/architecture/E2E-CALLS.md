@@ -40,6 +40,16 @@ Divergence is defined from fuel alone: `DIVERGES P s st` holds when `EXECC n P s
 fuel for every `n`. Fuel monotonicity (`lib/hol/fuel.cap`, proved in stage 1) extends to `EXECC`:
 more fuel never changes a result that did not run out.
 
+### Progress
+
+- Step 1, definitions: done (`lib/hol/cap_calls.cap`). `EV`, `EVC`, `STEPC`, `EXECC`, `CALLR`, and the
+  constructors `CALL`, `ACONS` and `ANIL`. `EV` reads leaves exactly as `EVAL` does, so that the
+  agreement theorem below holds for every tree without calls, not only well-formed ones.
+- Step 1, agreement (next): with `NC t` (no node tagged `CALL` or `ACONS` in `t`), prove
+  `NC e ==> EV e P g st i acc = (COND (FST (EVAL e st)) 0 2, (SND (EVAL e st), acc))` by tree induction;
+  then `NC s ==> EXECC n P s st = EXEC n s st` by induction on `n`, from a congruence for `STEPC`
+  against `STEP` on trees without calls.
+
 ## The machine side
 
 - The machine model (`x64m`) gains `call rel32`, the callee's prologue and the caller's argument

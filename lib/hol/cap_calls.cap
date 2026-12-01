@@ -76,8 +76,10 @@ CapCalls cap_calls_from(CapSem cs) {
     HolType bt = hol_ty_fun(prog, hol_ty_fun(runner, hol_ty_fun(store, hol_ty_fun(num, hol_ty_fun(store, evr)))));
     tdeclare(ctx, "h1 h2", bt);
     Thm? rec_ev = cs_inst_tys(cs_names("L", "B"), cs_tys(lab, bt), cs.tr.recursion);
-    // leaves: LIT w (tag 0), VAR x (tag 1), ANIL (tag 2, the end of an argument list)
-    string lf = "\\l P g st i acc. COND (FST l = 0) (0, (SND (SND l), acc)) (COND (FST l = " + sucs(1) + ") (0, (st (FST (SND l)), acc)) (0, (n2w 0, acc)))";
+    // leaves: LIT w (tag 0), and otherwise a variable, exactly as EVAL reads them, so EV agrees
+    // with EVAL on every tree without calls. ANIL (tag 2) ends an argument list; its value is
+    // not used.
+    string lf = "\\l P g st i acc. COND (FST l = 0) (0, (SND (SND l), acc)) (0, (st (FST (SND l)), acc))";
     // nodes: operators (tags 2 .. 7), CALL f args (tag 8), ACONS e rest (tag 9)
     string r1 = "(h1 P g st 0 acc)";
     string r2 = "(h2 P g st 0 acc)";
