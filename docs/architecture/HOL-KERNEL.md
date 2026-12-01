@@ -80,8 +80,13 @@ theorem.
    independent checker. It is filled in only when the constant `K_LOG` is true (false by
    default), no rule reads it, and it is as private as the rest of the theorem: the
    tests check that clearing it or changing a record is refused (CAP-PRIVATE). The
-   read-only `hol_proof_*` accessors expose it to an untrusted serialiser. This is a
-   change to the trusted kernel, made small so it can be reviewed on its own.
+   read-only `hol_why` and `hol_pf_*` accessors expose it to an untrusted serialiser. A
+   record points to its premises' records, not to the premise theorems, so an intermediate
+   theorem's statement is freed once nothing else holds it (replay re-derives every
+   statement). `hol_seal` and `hol_seal_record` replace a record with a reference to a
+   certificate the checker has already accepted; they change only the record, never a
+   statement, and a type definition's theorems are not sealed. This is a change to the
+   trusted kernel, made small so it can be reviewed on its own.
 
 ## Assumptions
 
@@ -139,6 +144,32 @@ seconds), the stack compiler with variables, the statement compiler, the registe
 compiler and the byte encoding of words. The first version of the file format, without
 sharing, ran out of memory on the stack compiler.
 
+### Replay library by library
+
+The end-to-end slice is too large to hold in one proof record. It replays in stages
+(`lib/hol/replay_slice_tests.cap`, RFC D5). After each library is built, every theorem its
+theory keeps is written, re-derived by the checker and **sealed**: its record becomes a
+reference to the checked certificate, so later proofs refer to it and its own records can be
+freed. Inside each certificate, every step whose sub-proof has at least 2,000 steps (counting
+a step already kept below it as one) is kept by the checker and sealed in place, so a helper
+lemma that many theorems use is checked once rather than once per theorem.
+
+- `lib/hol/checkpoint.cap` (untrusted) writes, checks and seals.
+- `lib/hol/seal_gen.cap` seals every theorem a theory struct holds, nested theories first.
+  It is generated from the structs by `tools/hol_seal_gen.py`, and `tests/run.sh` checks
+  that it is current.
+- The checker (`replay_cert`) keeps only the statements it has accepted, with the
+  definition and type entries. It re-derives each certificate in a fresh working table and
+  copies what it needs into it, structure for structure. It accepts a reference only to a
+  name it has itself checked, with exactly that statement.
+
+Theorems 1 to 6 replay in about 17 minutes with a peak of 3.9 GB: 657 certificates, 4.7
+million steps and 5,490 kept sub-proofs, none rejected. `tests/run.sh --full` (nightly and for
+releases) runs this with a budget of 40 minutes and 6 GB, enforced by
+`tests/hol_replay_budget.py`. Before these changes, building `cap_sem` with logging on was
+killed above 6 GB: each record held its premise theorems, a theory's records were never freed,
+and each certificate repeated the proofs of the helper lemmas it used.
+
 The plan for proving native code correct for the `cap_sem.cap` subset, with the exact instruction templates read from `compiler/native.cap`, is in [E2E-SLICE.md](E2E-SLICE.md).
 
 ## Libraries built on it
@@ -176,6 +207,7 @@ final check rejected it.)
 | `lib/hol/cs_correct.cap` | **Correctness of the model compiler for statements** (theorem 5 of [E2E-SLICE.md](E2E-SLICE.md)): `|- !n. SC n`. For every well-formed statement `t`, from code placed at `k`, pc `k`, a frame holding the store, slots clear of `d` pushes and everything fitting in the address space, some run reaches, when `EXEC n t st` ends normally, `k + LENGTH (CSX t 0 k)` with the new store in the frame, `rsp` and `rbp` kept and `MFR`; when it returns, the epilogue with the value in `rax`; when a check fails, the panic. By induction on the fuel, with cases on the statement: assignment and `return` use theorem 4 for their expression; sequencing, `if` and `while` the induction hypothesis (`while` for the loop itself after `jmp top`); a malformed tree contradicts `OKS` |
 | `lib/hol/fn_frame.cap` | **The function frame** for theorem 6 of [E2E-SLICE.md](E2E-SLICE.md): `native.cap`'s prologue for an int-only function (`push rbp; mov rbp, rsp; push desc; mov r11, data; cmp rsp, [r11 + lim]; jb so; sub rsp, 8 nv; nop`) and epilogue (`mov rsp, rbp; pop rbp; ret`, after `mov rax, 0` at the end of the body), run on the machine model by a straight-line runner that keeps each state flat. Proved: the prologue reaches the body with `rbp = R - 8` and `rsp = R - 16 - 8 nv`, the caller's `rbp` and the descriptor pushed, or reaches the stack-overflow stop when the limit check fails; the epilogue in both forms; and every frame address as a push address below the entry `rsp` (`PA 0 R` the saved `rbp`, `PA (x + 2) R` slot `x`, the body's pushes after them) |
 | `lib/hol/fn_correct.cap` | **Correctness of the model compiler for a function** (theorem 6 of [E2E-SLICE.md](E2E-SLICE.md)). `FNC` is the code `native.cap` emits for an int-only function: prologue, the body's `CSX`, `mov rax, 0` and the epilogue. Proved (`fn_ok`): entered with `rsp = R` and `rbp = B` and the limit check passing, for every fuel `n` and the store `st0` the slots hold, the code reaches `ret` with `rax` holding the returned value (0 when the body ends), `rsp = R`, `rbp = B` and memory outside the frame unchanged, or reaches the panic, as `EXEC n t st0` says; and (`fn_ovf`) with the check failing, the stack-overflow stop. From theorem 5, with `SEP` and `FR` established at the body's start |
+| `lib/hol/manifest.cap`, `lib/hol/key_theorems.cap` | **The key-theorem manifest** ([KEY-THEOREMS.md](KEY-THEOREMS.md), RFC §22 D4). It lists the release theorems and computes each one's specification closure: the statement, its hypotheses, and every defined type and constant it reaches, with its definition, in dependency order. The closures are pinned in the generated `key_theorems.cap` (`tools/hol_key_theorems.py`), and `kt_check` compares them in `fn_correct`'s tests and after the replay. Uses only the kernel's read-only views and sets no marks. Untrusted |
 | `lib/hol/e2e_model.cap` | **The model compiler's code for a function, proved and encoded**, for theorem 7 of [E2E-SLICE.md](E2E-SLICE.md). Given a function's `cap_sem` tree (from `tools/e2e_tree.cap`), proves `|- FNC desc data lim so nv tree 0 = [instructions]` by unfolding `FNC`, then each `CE`/`CSX` sub-tree once with its position `k` a variable, instantiated where it occurs and substituted along the list by congruence; encodes the list as `native.cap` does, leaving `??` for the values the model keeps open. Used by `tests/native/e2e_tv.py`, which compares the result with `native.cap`'s bytes |
 | `lib/hol/arith_dp.cap` | **A decision procedure for linear arithmetic over `num`**, producing proofs. `arith_prove(dp, goal)` proves goals `H1 ==> ... ==> C` whose hypotheses are conjunctions of `s <= t`, `s < t`, `s = t`, `~(s <= t)` and `~(s < t)`, and whose conclusion is one such atom (or `F`), over linear terms: numerals, `SUC`, `+`, numeral multiples, and anything else (`x * y`, `MOD`, `DIV`, `EXP 2 64`, `w2n w`) as an opaque atom. The negated conclusion and the hypotheses become `L <= R`; Fourier-Motzkin elimination outside the logic, using that every atom is at least 0, finds non-negative multipliers; the logic replays that certificate (adding the facts with `le_add2`, proving the resulting identity by normalisation, cancelling, refuting `SUC n = 0`). The search is untrusted: a bug in it can make the procedure fail but never prove a false statement. It is complete for goals whose negation is infeasible over the rationals once `s < t` is read as `s + 1 <= t`; it does not use further integrality, disjunctions, quantifiers or nonlinear facts. The tests include the inequalities `sval.cap` proved by hand, and false goals that must be refused; the replay test re-derives one of its theorems independently |
 | `lib/hol/cap_sem.cap` | **A formal semantics for a first Capstan subset**, from `docs/SPEC.md` (Types, Statements, Expressions): `int` variables in a store `st : num -> word64`, literals, checked `+ - *`, `< <= ==`, assignment, sequencing, `if`/`else`, `while` and `return`. Programs are data, trees with labels `(tag, (variable, literal))` (`LIT`, `VAR`, `ADDE`, `SUBE`, `MULE`, `LTE`, `LEE`, `EQE`; `SKIP`, `ASSIGN`, `SEQ`, `IF`, `WHILE`, `RETURN`). `EVAL e st : bool # word64` (by tree recursion; left operand first; `F` means the program stops) defines a checked operation by the true integer result, `CHK i w = if in_range64 i then (T, w) else (F, n2w 0)` with `ADDE` giving `CHK (sval v1 + sval v2) (word_add v1 v2)`; a comparison gives 1 or 0 and a condition holds when it is not 0. `EXEC n s st` runs a statement with fuel `n` (by recursion on `n`) to `(status, (store, value))`: 0 normal, 1 returned, 2 stopped by a failed check, 3 out of fuel. Proved: the evaluation rule of every expression form and the execution rule of every statement form, read off the definitions; the store update laws; checked `+` of two literals is the true sum when in range (and `sval` of the word is that sum) and otherwise stops; and `while (x0 < x1) { x0 = x1; }` from a store with `x0 < x1` runs one iteration and ends with `x0 = x1`. `EXEC` is a function, so the semantics is deterministic. Not yet: fuel monotonicity (more fuel never changes a result that did not run out), `for`, functions, and other types. Not yet replayed independently: with proof logging on, building this theory needs more than the 7 GB available, so logging memory has to come down first |

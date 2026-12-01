@@ -35,6 +35,11 @@ NAMES = ("ast", "lexer", "parser", "checker", "ranges", "codegen", "native", "ma
 RT = os.path.join(ROOT, "runtime")
 CF = ["-O1", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-Wno-unused-parameter", "-Wno-unused-variable",
       "-Wno-unused-but-set-variable", "-Wno-infinite-recursion", "-Wno-for-loop-analysis", "-I" + RT]   # as in tests/run.sh
+try:   # tests/run.sh adds these for clang, whose -Wall covers idioms of the generated C
+    if "clang" in subprocess.run([CC, "--version"], capture_output=True, text=True).stdout:
+        CF += ["-Wno-parentheses-equality", "-Wno-gnu-statement-expression", "-Wno-gnu-auto-type"]
+except OSError:
+    pass
 
 # (pattern, replacement) pairs applied at one match each.
 OPERATORS = [

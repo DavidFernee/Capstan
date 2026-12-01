@@ -1,0 +1,47 @@
+// Run only in a logging build (see tests/run.sh), on its own. Replays the end-to-end slice
+// (docs/architecture/E2E-SLICE.md, theorems 1 to 6) library by library: each stage's theorems
+// are re-derived by the independent checker and sealed before the next stage's proofs begin,
+// so the next stage refers to them by certificate and their proofs are not held again.
+
+import "manifest.cap";
+import "seal_gen.cap";
+
+void stage(Checkpoint c, string name) {
+    println("replay " + name + ": " + int_to_str(c.certs) + " certificates, " + int_to_str(c.steps) + " steps, " + int_to_str(c.kept) + " sub-proofs kept, " + int_to_str(c.failures.len()) + " rejected");
+    for (int i = 0; i < c.failures.len(); i += 1) { println("  rejected " + c.failures[i]); }
+}
+
+test "replay library by library: the end-to-end slice, theorems 1 to 6" {
+    assert(hol_logging());
+    Checkpoint c = checkpoint_new();
+    SvalTheory sv = sval_theory();
+    seal_SvalTheory(c, sv, "sval");
+    stage(c, "signed values");
+    CompileE ce = compile_e_from(sv);
+    seal_CompileE(c, ce, "compile_e");
+    stage(c, "the semantics, the machine and the expression compiler");
+    CeCorrect k = ce_correct_from(ce);
+    seal_CeCorrect(c, k, "ce_correct");
+    stage(c, "theorem 4");
+    CompileS x = compile_s_from(k);
+    seal_CompileS(c, x, "compile_s");
+    stage(c, "the statement compiler");
+    CsCorrect q = cs_correct_from(x);
+    seal_CsCorrect(c, q, "cs_correct");
+    stage(c, "theorem 5");
+    FnFrame f = fn_frame_from(q.x.c);
+    seal_FnFrame(c, f, "fn_frame");
+    stage(c, "the function frame");
+    FnCorrect g = fn_correct_from(q, f);
+    seal_FnCorrect(c, g, "fn_correct");
+    stage(c, "theorem 6");
+    assert(c.failures.len() == 0);
+    if (let a = q.correct) { assert(sealed(a)); } else { assert(false); }
+    if (let b = g.fn_ok) { assert(sealed(b)); } else { assert(false); }
+    if (let d = g.fn_ovf) { assert(sealed(d)); } else { assert(false); }
+    // the replayed theorems are the pinned release theorems (RFC D1, D4): no hypotheses, and
+    // the statements and the definitions they rest on are exactly those in lib/hol/key_theorems.cap
+    string kt = kt_check(g);
+    if (kt != "ok") { println("key theorems: " + kt); }
+    assert(kt == "ok");
+}
