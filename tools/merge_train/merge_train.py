@@ -149,6 +149,21 @@ def failure_marked(comments, head_sha, approved_at):
                and c["user"]["login"] == OWNER_LOGIN for c in comments)
 
 
+# A train must pass `ci` on every platform: ordinary pull requests may test only one (#740), trains
+# test all. Before #740 a platform's job is `test (<os>, <cc>)`; after it, three shard jobs
+# `test (<os>, <cc>, hol|native|rest)`. Either form counts.
+TRAIN_PLATFORMS = ("ubuntu-latest, gcc", "ubuntu-latest, clang", "macos-latest, clang")
+TRAIN_SHARDS = ("hol", "native", "rest")
+
+
+def missing_train_platforms(check_runs):
+    """The platforms whose `ci` test jobs are absent from a train's checks."""
+    names = {r["name"] for r in check_runs}
+    return [p for p in TRAIN_PLATFORMS
+            if "test (%s)" % p not in names
+            and not all("test (%s, %s)" % (p, s) in names for s in TRAIN_SHARDS)]
+
+
 def checks_state(check_runs, statuses, required=REQUIRED_CHECKS):
     """'green', 'pending', 'red', 'cancelled' (only cancelled failures) or 'missing'."""
     names = {r["name"] for r in check_runs}
@@ -534,6 +549,16 @@ class Run:
         state = decode_state(train.get("body"))
         runs, statuses = self.gh.checks(head)
         st = checks_state(runs, statuses)
+        missing = missing_train_platforms(runs)
+        if missing and st in ("green", "red", "cancelled"):
+            # Every check that started has finished, but not every platform ran: the train was not
+            # fully tested. Blame no pull request; close it so the next run builds afresh.
+            self.log("train #%d: checks finished without %s" % (n, "; ".join(missing)))
+            self.gh.comment(COORDINATION_ISSUE, "%s Train #%d finished its checks without the `ci` "
+                            "test jobs for %s, so it was not landed. Is the workflow's train matrix "
+                            "intact?" % (WORKER_PREFIX, n, "; ".join(missing)))
+            self.close_train(train, "its checks did not include every platform (%s)." % "; ".join(missing))
+            return True, None
         members_ok = True
         if state and st == "green":
             members_ok = self.members_still_ok(state, main_sha)

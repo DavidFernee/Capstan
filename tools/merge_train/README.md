@@ -48,6 +48,7 @@ Each run takes one step:
 | none | build one: `train/<UTC date>-<n>` off current `main`, each member merged with `--no-ff` in order. A member that conflicts is left out, with one comment per head commit. Push the new branch and open the train PR. |
 | checks pending | wait |
 | green, `main` unchanged, train head is the commit the tool pushed, every member still eligible at the same head | merge the train PR (`merge_method=merge`, `sha=<head>`), check that GitHub shows every member as merged (it does once a member's head commit is on `main`), comment on #25, delete the train branch, then build the next train |
+| checks finished, but the `ci` test jobs of some platform are absent (ordinary PRs test only ubuntu-latest/gcc after #740; trains must test ubuntu-latest/gcc, ubuntu-latest/clang and macos-latest/clang) | close it without blaming anyone and tell #25 |
 | green, but `main` moved, a member changed or lost eligibility, or someone else pushed to the train | close it, delete its branch, build afresh |
 | failed, several members | close it. The next train carries the first half (bisection), and the rest rejoin later in the usual order. |
 | failed, one member | the failure is that pull request's. Comment on it with the failing checks (and a marker that keeps it out until its head changes or the lead approves it again), tell #25, and close the train. |

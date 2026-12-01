@@ -33,6 +33,10 @@ def pr(n, head, body="**Claude (test session):** change", base="main", login="Da
             "base": {"ref": base}, "head": {"sha": head, "ref": ref or "claude/pr-%d" % n}}
 
 
+FULL = tuple("test (%s, %s)" % (p, sh) for p in ("ubuntu-latest, gcc", "ubuntu-latest, clang",
+                                                  "macos-latest, clang") for sh in ("hol", "native", "rest"))
+
+
 def green(names=("test (ubuntu-latest, gcc)", "supply-chain")):
     return [{"name": n, "status": "completed", "conclusion": "success"} for n in names]
 
@@ -334,7 +338,9 @@ def train_pr(n, members, head=sha("h"), base=MAIN, bisect_of=None):
 
 
 class TrainHandling(unittest.TestCase):
-    def setup(self, members, train_checks, main=MAIN, head=sha("h")):
+    def setup(self, members, train_checks, main=MAIN, head=sha("h"), full=True):
+        if full:  # the train ran every platform's ci jobs
+            train_checks = (green(FULL) + train_checks[0], train_checks[1])
         prs = [train_pr(100, members, head=sha("h"))]
         comments = {}
         checks = {head: train_checks, main: (green(), [])}
@@ -442,6 +448,28 @@ class TrainHandling(unittest.TestCase):
         mt.Run(gh, None, log=logs.append).run()
         self.assertTrue(any("is red" in l for l in logs))
         self.assertEqual(gh.writes, [])
+
+    def test_train_without_every_platform_is_not_landed(self):
+        gh, run = self.setup([1, 2], (green(), []), full=False)
+        run.run()
+        self.assertFalse(any(w[0] == "PUT" for w in gh.writes))
+        self.assertIn(("PATCH", "pulls/100", {"state": "closed"}), gh.writes)
+        self.assertTrue(any(w[1] == "issues/25/comments" and "macos-latest, clang" in w[2]["body"]
+                            for w in gh.writes))
+        self.assertFalse(any(w[1] in ("issues/1/comments", "issues/2/comments") for w in gh.writes))
+
+    def test_train_platforms_pending_waits(self):
+        pend = [{"name": "test (macos-latest, clang, hol)", "status": "queued", "conclusion": None}]
+        gh, run = self.setup([1], (green() + pend, []), full=False)
+        run.run()
+        self.assertEqual(gh.writes, [])
+
+    def test_train_platforms_either_naming(self):
+        old = green(("test (ubuntu-latest, gcc)", "test (ubuntu-latest, clang)", "test (macos-latest, clang)"))
+        self.assertEqual(mt.missing_train_platforms(old), [])
+        self.assertEqual(mt.missing_train_platforms(green(FULL)), [])
+        self.assertEqual(mt.missing_train_platforms(green(FULL[:-1])), ["macos-latest, clang"])
+        self.assertEqual(len(mt.missing_train_platforms(green(FULL[:3]))), 2)
 
     def test_cancelled_reruns(self):
         canc = green() + [{"name": "test (macos-latest, clang)", "status": "completed", "conclusion": "cancelled"}]
