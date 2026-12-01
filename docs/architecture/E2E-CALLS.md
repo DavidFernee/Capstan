@@ -123,6 +123,40 @@ the machine does. Review welcome before step 3 starts.
   at the depth limit). Because `STEPM` is a function, the target is deterministic, and the forward
   simulation gives refinement in both directions (G2(c)).
 
+## Step 4: the compiler model with calls
+
+What `native.cap` emits, and so what the model compiler must emit:
+
+- **Variables.** A function with `m` parameters reads parameter `x < m` in place, at
+  `[rbp + 16 + 8(m-1-x)]` (`arg_disp`), and local `x >= m` at slot `x - m`, `[rbp - (16 + 8(x-m))]`
+  (`new_slot`). The model gets `VD m x = COND (x < m) (n2w (16 + 8 (m-1-x))) (SLOT (x - m))`, so
+  `VD 0 x = SLOT x`: stage 1 is the case `m = 0`.
+- **A call** `CALL f [e1 .. en]` at depth `d`: for each argument, its code then `push rax`
+  (the argument is at depth `d + i` while the next is computed); then `call (ENT f)`; then
+  `add rsp, 8n` when `n > 0` (`tdrop`). The value is in `rax`. `ENT : num -> num` is where each
+  function's code starts, a parameter of the theorems: they assume `AT code (ENT f) (FNC .. (P f) ..)`
+  for every `f` the program calls, as theorem 6 assumes its own code is in place.
+- **The compilers** `CEC m ENT` and `CSXC m ENT` are new constants. Rather than restating stage 1, the
+  agreement lemma `NC e ==> CEC 0 ENT e k = CE e k` (and the same for statements) is proved by tree
+  induction, as `ev_agree` was, so the stage-1 compilers stay as they are.
+
+The theorems, stated per fuel `n` as theorem 6 is, with `FNOK n` meaning "every function, entered
+at its `ENT` with arguments on the stack and enough stack, ends as `EXECC n` says or reaches the
+stack-overflow stop":
+
+- **4'.** `FNOK n` ==> the code of an expression with calls, run from a state matching the store,
+  ends with `rax` the value when `EV` (at fuel `n`) gives a value, at a panic when it traps, at the
+  stack-overflow stop, or (when `EV` is out of fuel) runs at least as many steps as calls made.
+- **5'.** The same for statements, as theorem 5 with `EXECC`.
+- **6'.** `FNOK n` for every `n`, by induction on `n`: the body of each function is a statement
+  whose calls use fuel `n - 1`, so 5' at `n - 1` gives 6' at `n`. Divergence follows: if
+  `DIVERGES P s st`, then for every `n` the machine runs past `n` steps without `ret`, panic or
+  halt, unless it reaches the stack-overflow stop.
+
+Built on step 3's `call_run` for the return, and `fn_frame.cap` for the callee's frame above the
+caller's pushes (the frame lemmas take the entry `rsp`, so a frame above another is the same lemma
+at a lower `rsp`).
+
 ## Order of work
 
 1. `EVALC`/`EXECC` with calls, and the lemma that they agree with stage 1 on call-free programs.
