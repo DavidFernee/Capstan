@@ -60,8 +60,30 @@ more fuel never changes a result that did not run out.
   `ev_mono` for its expression. Then by induction on the fuel:
   `|- !n m P s st. ~(FST (EXECC n P s st) = 3) ==> EXECC (n + m) P s st = EXECC n P s st` (`exec_mono`).
   `DIVERGES P s st` is defined as running out of fuel for every amount of fuel. **Step 2 is complete.**
-- Next: step 3, the machine side: `call rel32` and the callee frame in `x64m`, and the frame lemmas
-  of `fn_frame.cap` for a frame above another frame.
+- Next: step 3, the machine side. **A decision is needed first (see below).**
+
+### Step 3: what `ret` means in the model
+
+`native.cap` evaluates and pushes each argument in order, then `call`s; parameter `i` of `n` is read at
+`[rbp + 16 + 8(n-1-i)]` (above the frame, in the caller's pushes), and the caller drops them with
+`add rsp, 8n`. In stage 1, `I_RET` steps to itself: reaching `ret` ends the run, and theorems 4 to 6
+use that (a run that has reached `ret` stays there for any larger step count). With calls, `ret` must
+pop the return address and continue the caller. Two ways:
+
+1. **Change `I_RET` to pop and jump, with a sentinel return address for the outermost function**
+   (an index holding a halting instruction, so a whole program's run still ends). Theorems 4 and 5
+   never execute `ret`; theorem 6's statement is about reaching `ret` and needs restating as "reaches
+   the `ret` at the epilogue's end", with stability coming from the halting instruction after the
+   outermost return. Cost: re-checking theorem 6 and the `ff_run` frame proofs against the new step.
+2. **Keep `I_RET` and add `I_RETP` (pop and jump)**, both encoded as `c3`. Stage 1 stands untouched;
+   stage 2's compiler emits `I_RETP`. Cost: two model instructions with one encoding, so translation
+   validation and the in-logic encoder (G3) must treat them as the same bytes, and the model's
+   `ret` has two meanings that a reviewer must keep apart.
+
+**Recommendation: option 1.** One instruction, one meaning, matching the hardware; the re-checking
+is mechanical (theorem 6's runs already stop at the `ret`, and `RUNM`'s step count up to it does not
+change). Option 2 is cheaper now but leaves a permanent ambiguity in the trusted statement of what
+the machine does. Review welcome before step 3 starts.
 
 ## The machine side
 
