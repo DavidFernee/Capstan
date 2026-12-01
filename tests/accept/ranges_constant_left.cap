@@ -1,0 +1,42 @@
+// spec: compiler.ranges
+// Comparisons with the constant on the left teach the range analysis the same
+// facts as the usual order: `0 <= i` is `i >= 0`, `5 > i` is `i < 5`, and so
+// on. Each operation marked below is proved safe and its check left out; with
+// the comparison read the wrong way round it would not be.
+// expect-proved: 14
+
+int at_le(List<int> xs, int i) {
+    if (0 <= i && i < xs.len()) { return xs[i]; }   // proved
+    return -1;
+}
+
+int at_lt(List<int> xs, int i) {
+    if (-1 < i && xs.len() > i) { return xs[i]; }   // proved
+    return -1;
+}
+
+int scale_ge(int i) {
+    if (1000 >= i && i >= -1000) { return i * 1000000; }   // the multiplication is proved
+    return 0;
+}
+
+int scale_gt(int i) {
+    if (1000 > i && i > -1000) { return i * 1000000; }   // the multiplication is proved
+    return 0;
+}
+
+int ratio_eq(int i) {
+    if (0 == i) { return 10 / (i + 1); }   // the division (and i + 1) are proved
+    return 0;
+}
+
+int main() {
+    List<int> xs = new List<int>();
+    xs.push(10); xs.push(20); xs.push(30);
+    // The loop bound is not a constant, so the calls tell the analysis nothing
+    // about i's upper end: every fact used above comes from the comparisons.
+    for (int i = -1; i < xs.len() + 2; i += 1) {
+        println(int_to_str(at_le(xs, i)) + " " + int_to_str(at_lt(xs, i)) + " " + int_to_str(scale_ge(i)) + " " + int_to_str(scale_gt(i)) + " " + int_to_str(ratio_eq(i)));
+    }
+    return 0;
+}

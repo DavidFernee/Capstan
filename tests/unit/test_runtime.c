@@ -1256,6 +1256,26 @@ static void test_gc_release(void) {
     CHECK(ok);
 }
 
+/* Pages released to the operating system are taken back, and counted, when the
+   unreleased spares run out: allocate more than the reserve and keep it live. */
+__attribute__((noinline)) static void test_gc_reuse_released(void) {
+    fill_and_drop();
+    collect_clean();
+    size_t released = 0;
+    for (size_t i = 0; i < cap_gc.nspare; i++) released += cap_gc.spare[i]->released;
+    CHECK(released > 0);
+    size_t reused_before = cap_gc.reused_total, heap_before = cap_gc.heap;
+    CapList *keep = cap_list_new();
+    for (int i = 0; i < 700000; i++) cap_list_push(keep, cap_vp(cap_str_new("0123456789012345678901234567890123456789", 40)));
+    CHECK(cap_gc.reused_total > reused_before);               /* released pages came back */
+    CHECK(cap_gc.heap > heap_before);                         /* and were charged again */
+    int ok = 1;
+    for (int i = 0; i < 700000; i += 997) if (((CapStr *)keep->items[i].p)->len != 40) ok = 0;
+    CHECK(ok);
+    keep = NULL;
+    collect_clean();
+}
+
 /* Collected secrets must be wiped (CWE-244). The test keeps only disguised
    addresses, so the collector cannot see references to the secrets. A conservative
    collector may retain a few through stale register values, so the test creates
@@ -1355,10 +1375,225 @@ static void test_secret_page_free_stack(void) {
         CHECK(unique);
         free(seen);
     }
+    /* Reformatted for ordinary objects, the page drops its secret free-slot stack
+       and threads its slots onto the free list instead. */
+    void *saved_freelist = cap_gc.freelist[0][0];
+    cap_gc.freelist[0][0] = NULL;
+    cap_gc_format_page(&page, 0, 0);
+    CHECK(page.free_slots == NULL && page.free_cap == 0 && page.free_count == 0);
+    CHECK(page.atomic == 0 && !page.spare && !page.released);
+    size_t threaded = 0;
+    for (void **slot = (void **)cap_gc.freelist[0][0]; slot; slot = (void **)*slot) {
+        CHECK((char *)slot >= page.base && (char *)slot < page.base + CAP_PAGE_SIZE);
+        threaded++;
+        if (threaded > page.nobj) break;
+    }
+    CHECK(threaded == page.nobj);
+    cap_gc.freelist[0][0] = saved_freelist;                   /* the page was never registered */
     free(page.free_slots);
     free(page.alloc);
     free(page.mark);
     free(memory);
+}
+
+/* Invariant and bound checks that ordinary programs cannot reach: corrupt the
+   state directly and confirm that each check stops the program. */
+static void trigger_gc_zero_element(void) { (void)cap_gc_next_capacity(0, 1, 8, 0); }
+static void trigger_gc_initial_capacity(void) { (void)cap_gc_next_capacity(0, 1, SIZE_MAX, 16); }
+static void trigger_heap_limit_range(void) { (void)cap_gc_parse_heap_limit("99999999999999999999999"); }
+static void trigger_page_table_insert(void) {
+    CapPage pg = {.base = (char *)(uintptr_t)0x50000};
+    cap_gc_ptab_insert(&pg);
+}
+static void trigger_page_lookup(void) { (void)cap_gc_page_of((uintptr_t)0x50000); }
+static void trigger_page_release_underflow(void) {
+    CapPage pg = {.released = 0};
+    cap_gc_account_release(&pg, 1);
+}
+static void trigger_spare_page_invariant(void) {
+    CapPage pg = {.spare = 0};
+    cap_gc_spare_page(&pg, 0);
+}
+static void trigger_new_page_spare_invariant(void) { cap_gc_new_page(0, 0); }
+static void trigger_small_alloc(void) { (void)cap_gc_alloc(8, 0); }
+static void trigger_large_alloc(void) { (void)cap_gc_alloc(CAP_PAGE_SIZE * 2, 0); }
+static void trigger_invalid_alloc_kind(void) { (void)cap_gc_alloc(8, -1); }
+static void trigger_oversized_alloc(void) { (void)cap_gc_alloc((size_t)CAP_MAX_LEN + 1, 0); }
+static void trigger_mark_push(void) { int x = 0; cap_gc_push(&x, sizeof x); }
+static void trigger_secret_page_search(void) { (void)cap_gc_find_secret_page(0); }
+static int gc_root_probe;
+static void trigger_root_invariant(void) { cap_gc_root((void **)&gc_root_probe); }
+
+static void test_gc_invariant_checks(void) {
+    CHECK(expect_runtime_panic(trigger_gc_zero_element));
+    CHECK(expect_runtime_panic(trigger_gc_initial_capacity));
+    CHECK(expect_runtime_panic(trigger_heap_limit_range));
+    CapPage **saved_table = cap_gc.ptab;
+    size_t saved_cap = cap_gc.ptab_cap, saved_pages = cap_gc.npages;
+    cap_gc.ptab = NULL; cap_gc.ptab_cap = 4; cap_gc.npages = 0;           /* storage missing */
+    CHECK(expect_runtime_panic(trigger_page_table_insert));
+    {
+        CapPage *table[3] = {NULL, NULL, NULL};
+        cap_gc.ptab = table; cap_gc.ptab_cap = 3; cap_gc.npages = 0;      /* not a power of two */
+        CHECK(expect_runtime_panic(trigger_page_table_insert));
+        CHECK(expect_runtime_panic(trigger_page_lookup));
+    }
+    {
+        CapPage nobase = {.base = NULL};
+        CapPage *table[2] = {&nobase, NULL};
+        cap_gc.ptab = table; cap_gc.ptab_cap = 2; cap_gc.npages = 1;      /* rehash meets a page without a base */
+        CHECK(expect_runtime_panic(trigger_page_table_insert));
+        CapPage *one[1] = {&nobase};
+        cap_gc.ptab = one; cap_gc.ptab_cap = 1; cap_gc.npages = 0;        /* lookup meets a page without a base */
+        CHECK(expect_runtime_panic(trigger_page_lookup));
+    }
+    {
+        CapPage a = {.base = (char *)(uintptr_t)0x70000}, b = {.base = (char *)(uintptr_t)0x70000};
+        CapPage *table[2] = {&a, &b};
+        cap_gc.ptab = table; cap_gc.ptab_cap = 2; cap_gc.npages = 1;      /* rehash meets a duplicate page */
+        CHECK(expect_runtime_panic(trigger_page_table_insert));
+    }
+    cap_gc.ptab = saved_table; cap_gc.ptab_cap = saved_cap; cap_gc.npages = saved_pages;
+
+    size_t saved_heap = cap_gc.heap;
+    cap_gc.heap = CAP_PAGE_SIZE - 1;
+    CHECK(expect_runtime_panic(trigger_page_release_underflow));
+    cap_gc.heap = saved_heap;
+
+    size_t saved_nspare = cap_gc.nspare, saved_capspare = cap_gc.capspare;
+    cap_gc.nspare = cap_gc.capspare + 1;
+    CHECK(expect_runtime_panic(trigger_spare_page_invariant));
+    CHECK(expect_runtime_panic(trigger_new_page_spare_invariant));
+    CHECK(expect_runtime_panic(trigger_small_alloc));
+    cap_gc.nspare = saved_nspare; cap_gc.capspare = saved_capspare;
+
+    size_t saved_npages = cap_gc.npages, saved_cappages = cap_gc.cappages, saved_spare_count = cap_gc.nspare;
+    void *saved_freelist = cap_gc.freelist[0][0];
+    cap_gc.nspare = 0;
+    cap_gc.npages = cap_gc.cappages + 1;                                    /* page metadata corrupt */
+    CHECK(expect_runtime_panic(trigger_new_page_spare_invariant));
+    cap_gc.freelist[0][0] = saved_freelist;                                 /* forget the unregistered page */
+    cap_gc.npages = saved_npages; cap_gc.cappages = saved_cappages; cap_gc.nspare = saved_spare_count;
+
+    size_t saved_nlarge = cap_gc.nlarge;
+    cap_gc.nlarge = cap_gc.caplarge + 1;
+    CHECK(expect_runtime_panic(trigger_large_alloc));
+    cap_gc.nlarge = saved_nlarge;
+
+    CHECK(expect_runtime_panic(trigger_invalid_alloc_kind));
+    CHECK(expect_runtime_panic(trigger_oversized_alloc));
+
+    size_t saved_msp = cap_gc.msp;
+    cap_gc.msp = cap_gc.mcap + 1;
+    CHECK(expect_runtime_panic(trigger_mark_push));
+    cap_gc.msp = saved_msp;
+
+    {
+        CapPage secret = {.atomic = 2, .objsize = cap_class_size[0], .free_slots = NULL};
+        CapPage *pages[1] = {&secret};
+        CapPage **saved_list = cap_gc.pages;
+        size_t saved_count = cap_gc.npages;
+        cap_gc.pages = pages; cap_gc.npages = 1;
+        CHECK(expect_runtime_panic(trigger_secret_page_search));
+        cap_gc.pages = saved_list; cap_gc.npages = saved_count;
+    }
+
+    size_t saved_nroots = cap_gc.nroots;
+    cap_gc.nroots = cap_gc.caproots + 1;
+    CHECK(expect_runtime_panic(trigger_root_invariant));
+    cap_gc.nroots = saved_nroots;
+}
+
+static void trigger_perm_null_source(void) { (void)cap_str_perm(NULL, 1); }
+static void trigger_zero_element_count(void) { (void)cap_rt_max_count(0, 0, 0); }
+static void trigger_initial_container_capacity(void) { (void)cap_rt_growth_capacity(0, 1, INT64_MAX, (size_t)1 << 20, 0, 0); }
+static void trigger_checked_bytes(void) { (void)cap_rt_checked_bytes(SIZE_MAX, 1, 0, 0); }
+static CapVal full_list_item;
+static void trigger_full_list(void) {
+    CapList l = {.len = INT64_MAX, .cap = INT64_MAX, .items = &full_list_item};
+    cap_list_push(&l, full_list_item);
+}
+static bool full_blist_item;
+static void trigger_full_blist(void) {
+    CapBList l = {.len = INT64_MAX, .cap = INT64_MAX, .items = &full_blist_item};
+    cap_blist_push(&l, true);
+}
+static void trigger_join_null_part(void) {
+    CapVal item = {.p = NULL};
+    CapList parts = {.len = 1, .cap = 1, .items = &item};
+    (void)cap_join(&parts, CAP_LIT(",", 1), 0);
+}
+static CapMap *corrupt_map;
+static void trigger_map_null_key(void) { (void)cap_map_find(corrupt_map, CAP_LIT("a", 1)); }
+static void trigger_map_reindex(void) { cap_map_reindex(cap_map_new(), 3); }
+static void trigger_args_bounds(void) { (void)cap_args_bounded(-1, 0, 0, 0); }
+static void trigger_args_count(void) { (void)cap_args_bounded(0, 16, 16, 0); }
+static void trigger_args_bytes(void) { (void)cap_args_bounded(4, 2, 16, 0); }
+static void trigger_buffer_limit(void) {
+    CapBuf b = cap_buf_new(8);
+    cap_buf_put(&b, "x", (int64_t)CAP_MAX_LEN);
+}
+static void trigger_workspace_limit(void) { (void)cap_workspace_read_file(-1, CAP_LIT("a", 1), -1, 0); }
+static void trigger_read_line_limit(void) { (void)cap_read_line_max(-1, 0); }
+static void trigger_secret_env_limit(void) { (void)cap_secret_env_bounded(CAP_LIT("PATH", 4), -1, 0); }
+static void trigger_null_password(void) { (void)cap_hash_password(NULL); }
+static void trigger_secret_env_value(void) { (void)cap_secret_env_bounded(CAP_LIT("CAPSTAN_UNIT_SECRET", 19), 2, 0); }
+
+static void test_runtime_bound_checks(void) {
+    CHECK(expect_runtime_panic(trigger_perm_null_source));
+    CHECK(expect_runtime_panic(trigger_zero_element_count));
+    CHECK(expect_runtime_panic(trigger_initial_container_capacity));
+    CHECK(expect_runtime_panic(trigger_checked_bytes));
+    CHECK(expect_runtime_panic(trigger_full_list));
+    CHECK(expect_runtime_panic(trigger_full_blist));
+    CHECK(expect_runtime_panic(trigger_join_null_part));
+    corrupt_map = cap_map_new();
+    cap_map_set(corrupt_map, CAP_LIT("a", 1), (CapVal){.i = 1});
+    corrupt_map->keys[0] = NULL;
+    CHECK(expect_runtime_panic(trigger_map_null_key));
+    corrupt_map = NULL;
+    CHECK(expect_runtime_panic(trigger_map_reindex));
+    CHECK(expect_runtime_panic(trigger_args_bounds));
+    {
+        int saved_argc = cap_argc;
+        char **saved_argv = cap_argv;
+        char *argv[] = {"unit", "abcdef", NULL};
+        cap_argc = 2; cap_argv = argv;
+        CHECK(expect_runtime_panic(trigger_args_count));
+        CHECK(expect_runtime_panic(trigger_args_bytes));
+        cap_argc = saved_argc; cap_argv = saved_argv;
+    }
+    CHECK(expect_runtime_panic(trigger_buffer_limit));
+    CHECK(expect_runtime_panic(trigger_workspace_limit));
+    CHECK(expect_runtime_panic(trigger_read_line_limit));
+    CHECK(expect_runtime_panic(trigger_secret_env_limit));
+    CHECK(expect_runtime_panic(trigger_null_password));
+    setenv("CAPSTAN_UNIT_SECRET", "abcdef", 1);
+    CHECK(expect_runtime_panic(trigger_secret_env_value));
+    unsetenv("CAPSTAN_UNIT_SECRET");
+
+    /* Ordering of strings where one is a prefix of the other. */
+    CapVal ab = {.p = CAP_LIT("ab", 2)}, abc = {.p = CAP_LIT("abc", 3)};
+    CHECK(cap_cmp_s(ab, abc) < 0 && cap_cmp_s(abc, ab) > 0 && cap_cmp_s(ab, ab) == 0);
+    CapBList *bl = cap_blist_new();
+    cap_blist_push(bl, true);
+    cap_blist_clear(bl);
+    CHECK(bl->len == 0);
+
+    /* Workspace paths: absolute and relative forms, dot segments rejected. */
+    CHECK(cap_workspace_components_ok(CAP_LIT("/", 1), true));
+    CHECK(cap_workspace_components_ok(CAP_LIT("/a/b.cap", 8), true));
+    CHECK(!cap_workspace_components_ok(CAP_LIT("a/b", 3), true));
+    CHECK(!cap_workspace_components_ok(CAP_LIT("/a/../b", 7), true));
+    CHECK(!cap_workspace_components_ok(CAP_LIT("/a", 2), false));
+    CHECK(!cap_workspace_components_ok(CAP_LIT("a//b", 4), false));
+    CHECK(!cap_workspace_components_ok(CAP_LIT("./a", 3), false));
+    CHECK(cap_workspace_components_ok(CAP_LIT("a/b.cap", 7), false));
+    int fd = open("/dev/null", O_RDONLY | O_CLOEXEC);
+    CHECK(fd >= 0);
+    cap_workspace_close(fd);
+    CHECK(fcntl(fd, F_GETFD) == -1 && errno == EBADF);
+    cap_workspace_close(-1);
 }
 
 int main(void) {
@@ -1383,6 +1618,8 @@ int main(void) {
     test_bitwise();
     test_string_allocation_bounds();
     test_gc_allocator_arithmetic();
+    test_gc_invariant_checks();
+    test_runtime_bound_checks();
     test_runtime_growth_arithmetic();
     test_collections();
     test_collection_slot_clearing();
@@ -1394,6 +1631,7 @@ int main(void) {
     test_gc_stack_bounds();
     test_secret_page_free_stack();
     test_gc_release();
+    test_gc_reuse_released();
     test_secret_env_name();
     test_secret_wipe();
     test_gc_secret_free_slots();
