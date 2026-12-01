@@ -250,6 +250,11 @@ def train_body(state, members, regen_note, conflicts, skipped_note=""):
     lines.append("Each row is merged with `--no-ff` in this order. Landing this pull request lands "
                  "each of them: GitHub marks a pull request merged once its head commit is on "
                  "`main`.")
+    moved = [m for m in members if m.get("changelog_fragment")]
+    if moved:
+        lines += ["", "Changelog entries added to `CHANGELOG.md` by pull requests written before "
+                  "changelog fragments were moved, unchanged, to " + ", ".join(
+                      "`%s` (#%d)" % (m["changelog_fragment"], m["pr"]) for m in moved) + "."]
     unioned = [m["pr"] for m in members if m.get("union")]
     if unioned:
         lines += ["", "`CHANGELOG.md` conflicted for %s; both sides were kept (entries are only ever "
@@ -447,11 +452,77 @@ def git(cwd, *args, check=True):
 
 
 REGENERATORS = (
-    # (files, command): commands are run from the train worktree only when one of the members
-    # changed something they read; each is the generator CLAUDE.md names for that file.
+    # (files, command): the generator CLAUDE.md names for each generated report. Pull requests leave
+    # these files alone (their CI defers the byte-for-byte check to the train), so every train
+    # regenerates them, in its own commit, and its CI checks them exactly.
     (("docs/CONFORMANCE.md",), ["python3", "-I", "tests/spec_coverage.py"]),
     (("docs/CWE-ATLAS.md",), ["python3", "-I", "tests/cwe/atlas.py", "--write-doc"]),
+    (("docs/CWE-CATALOGUE.md",), ["python3", "-I", "tests/cwe/catalogue.py", "--write-doc"]),
 )
+
+CHANGELOG_DIR = "changelog.d"
+UNRELEASED = re.compile(r"^## [^\n]*\(unreleased\)[^\n]*\n", re.MULTILINE)
+
+
+def changelog_entries(text):
+    """The entries of a Markdown list: each '- ' line with its indented continuation lines."""
+    entries, cur = [], None
+    for line in text.split("\n"):
+        if line.startswith("- "):
+            cur = [line]
+            entries.append(cur)
+        elif line.startswith("  ") and cur is not None:
+            cur.append(line)
+        else:
+            cur = None
+    return ["\n".join(e) + "\n" for e in entries]
+
+
+def legacy_changelog_fragment(main_log, merged_log, fragment_texts):
+    """A member written before changelog fragments adds its entries to an '(unreleased)' section
+    of CHANGELOG.md. If that section is the only difference from main's CHANGELOG.md, return the
+    entries it adds (those not already in main's CHANGELOG.md or a fragment), as fragment text;
+    else None (CI's changelog check will then report the member)."""
+    m = UNRELEASED.search(merged_log)
+    if not m:
+        return None
+    n = re.search(r"^## ", merged_log[m.end():], re.MULTILINE)
+    end = m.end() + (n.start() if n else len(merged_log) - m.end())
+    section, rest = merged_log[m.end():end], merged_log[:m.start()] + merged_log[end:]
+    if rest != main_log:
+        return None
+    known = set(changelog_entries(main_log))
+    for t in fragment_texts:
+        known.update(changelog_entries(t))
+    new = [e for e in changelog_entries(section) if e not in known]
+    return "".join(new)
+
+
+def convert_legacy_changelog(wt, main_sha, member):
+    """Move a legacy member's CHANGELOG.md entries to changelog.d/pr-<N>.md in a mechanical commit.
+    Returns the fragment path, or None if there was nothing to convert."""
+    merged_log = open(os.path.join(wt, "CHANGELOG.md"), encoding="utf-8").read()
+    main_log = git(wt, "show", "%s:CHANGELOG.md" % main_sha).stdout
+    if merged_log == main_log:
+        return None
+    d = os.path.join(wt, CHANGELOG_DIR)
+    texts = [open(os.path.join(d, f), encoding="utf-8").read() for f in sorted(os.listdir(d))
+             if f.endswith(".md") and f != "README.md"] if os.path.isdir(d) else []
+    body = legacy_changelog_fragment(main_log, merged_log, texts)
+    if body is None:
+        return None
+    path = "%s/pr-%d.md" % (CHANGELOG_DIR, member["pr"])
+    with open(os.path.join(wt, "CHANGELOG.md"), "w", encoding="utf-8") as f:
+        f.write(main_log)
+    if body:
+        with open(os.path.join(wt, path), "a", encoding="utf-8") as f:
+            f.write(body)
+    git(wt, "add", "-A", "--", "CHANGELOG.md", CHANGELOG_DIR)
+    git(wt, "commit", "--quiet", "-m",
+        "Changelog: move #%d's entries to %s\n\nThe pull request predates changelog fragments and "
+        "added them to CHANGELOG.md; moved unchanged, by the merge train.\n\n%s" % (
+            member["pr"], path, AGENT_TRAILER))
+    return path
 
 
 UNION_FILES = ("CHANGELOG.md",)
@@ -509,18 +580,19 @@ def build_train_locally(repo_dir, main_sha, members, log, regen=True):
             git(wt, "commit", "--quiet", "--no-edit")
             m["union"] = True
             log("  #%d: kept both sides of %s" % (m["pr"], ", ".join(UNION_FILES)))
-            merged.append(m)
-            continue
-        if r.returncode != 0:
+            r = None
+        if r is not None and r.returncode != 0:
             git(wt, "merge", "--abort", check=False)
             conflicts.append(m)
             log("  #%d conflicts; left out" % m["pr"])
-        else:
-            merged.append(m)
+            continue
+        merged.append(m)
+        fragment = convert_legacy_changelog(wt, main_sha, m)
+        if fragment:
+            m["changelog_fragment"] = fragment
+            log("  #%d: moved its CHANGELOG.md entries to %s" % (m["pr"], fragment))
     regen_note = None
-    if regen and merged and len(merged) > 1:
-        # Each member was current on its own (CI checks both files for drift); only a combination
-        # can leave them stale, so a train of one needs no regeneration.
+    if regen and merged:
         ran = []
         mk = subprocess.run(["make", "-s", "bootstrap"], cwd=wt, capture_output=True, text=True)
         if mk.returncode != 0:

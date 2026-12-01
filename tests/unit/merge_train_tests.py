@@ -653,6 +653,74 @@ class MergeIsClean(unittest.TestCase):
             subprocess.run(["rm", "-rf", origin, clone])
 
 
+class LegacyChangelog(unittest.TestCase):
+    """Pull requests written before changelog fragments: the train moves their entries, unchanged."""
+    OLD = "# Changelog\n\nIntro.\n\n## 0.4.0 (unreleased)\n- migrated one\n  continued\n- migrated two\n\n## 0.3.0\n- old\n"
+    NEW = "# Changelog\n\nIntro.\n\n## 0.3.0\n- old\n"
+    FRAGMENT = "- migrated one\n  continued\n- migrated two\n"
+
+    def test_entries(self):
+        self.assertEqual(mt.changelog_entries("- a\n  b\n- c\nprose\n  not a continuation\n"),
+                         ["- a\n  b\n", "- c\n"])
+
+    def test_fragment_from_legacy_section(self):
+        merged = self.OLD.replace("## 0.4.0 (unreleased)\n", "## 0.4.0 (unreleased)\n- mine\n  too\n")
+        self.assertEqual(mt.legacy_changelog_fragment(self.NEW, merged, [self.FRAGMENT]), "- mine\n  too\n")
+        # Nothing new: an empty fragment body (the section is still removed).
+        self.assertEqual(mt.legacy_changelog_fragment(self.NEW, self.OLD, [self.FRAGMENT]), "")
+        # Anything else changed in CHANGELOG.md: not converted; CI reports it.
+        other = merged.replace("- old", "- old, edited")
+        self.assertIsNone(mt.legacy_changelog_fragment(self.NEW, other, [self.FRAGMENT]))
+        self.assertIsNone(mt.legacy_changelog_fragment(self.NEW, self.NEW, []))
+
+    def test_train_moves_a_legacy_entry(self):
+        with tempfile.TemporaryDirectory() as t:
+            origin, seed = os.path.join(t, "origin.git"), os.path.join(t, "seed")
+            git(t, "init", "-q", "--bare", "-b", "main", origin)
+            git(t, "init", "-q", "-b", "main", seed)
+            for k, v in (("user.name", "t"), ("user.email", "t@example.invalid")):
+                git(seed, "config", k, v)
+
+            def commit(files, msg):
+                for name, text in files.items():
+                    os.makedirs(os.path.dirname(os.path.join(seed, name)) or seed, exist_ok=True)
+                    with open(os.path.join(seed, name), "w") as f:
+                        f.write(text)
+                git(seed, "add", "-A")
+                git(seed, "commit", "-q", "-m", msg)
+                return git(seed, "rev-parse", "HEAD")
+            base = commit({"CHANGELOG.md": self.OLD}, "base")
+            git(seed, "checkout", "-q", "-b", "pr")
+            head = commit({"CHANGELOG.md": self.OLD.replace("## 0.4.0 (unreleased)\n",
+                                                            "## 0.4.0 (unreleased)\n- mine\n"),
+                           "x.txt": "x\n"}, "legacy PR")
+            git(seed, "checkout", "-q", "main")
+            os.remove(os.path.join(seed, "CHANGELOG.md"))
+            main = commit({"CHANGELOG.md": self.NEW,
+                           "changelog.d/0.4.0-before-fragments.md": self.FRAGMENT}, "fragments")
+            git(seed, "push", "-q", origin, "%s:refs/heads/main" % main, "%s:refs/pull/9/head" % head)
+            clone = os.path.join(t, "clone")
+            git(t, "clone", "-q", origin, clone)
+            m = {"pr": 9, "sha": head, "approved": head, "title": "legacy", "approved_at": "1", "comments": []}
+            wt, merged, conflicts, _ = mt.build_train_locally(clone, main, [m], log=lambda *a: None, regen=False)
+            try:
+                self.assertEqual(([x["pr"] for x in merged], conflicts), ([9], []))
+                self.assertEqual(merged[0]["changelog_fragment"], "changelog.d/pr-9.md")
+                with open(os.path.join(wt, "CHANGELOG.md")) as f:
+                    self.assertEqual(f.read(), self.NEW)
+                with open(os.path.join(wt, "changelog.d/pr-9.md")) as f:
+                    self.assertEqual(f.read(), "- mine\n")
+                with open(os.path.join(wt, "x.txt")) as f:
+                    self.assertEqual(f.read(), "x\n")
+                self.assertEqual(git(wt, "status", "--porcelain"), "")
+                self.assertIn("Changelog: move #9", git(wt, "log", "-1", "--format=%s"))
+                # The member's own merge commit is the plain merge; the move is a separate commit.
+                self.assertEqual(git(wt, "rev-parse", "HEAD^^2"), head)
+            finally:
+                git(clone, "worktree", "remove", "--force", wt)
+            del base
+
+
 class LocalBuild(unittest.TestCase):
     """build_train_locally and Run.build against a real bare 'origin' with refs/pull/N/head."""
 
