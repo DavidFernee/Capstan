@@ -18,7 +18,10 @@
      keysym; Shroud gives Greek_MU (0x7CC, U+039C);
    - libxkbcommon 1.6 upper-cases LATIN SMALL LETTER LONG S to the Unicode-form
      keysym 0x1000053; Shroud gives the canonical keysym S (0x53), the same character.
-4. 300 seeded mutations of the keymaps (truncation, byte flips, insertions,
+4. Where the X11 keysym headers are installed (/usr/include/X11, or $X11_INCLUDE),
+   lib/shroud/xkb_keysyms.cap must be exactly what tests/shroud/gen_xkb_keysyms.py
+   generates from them.
+5. 300 seeded mutations of the keymaps (truncation, byte flips, insertions,
    deletions, duplicated spans) must each be accepted or rejected cleanly: exit 0
    with "ok" or "rejected", never a runtime stop, under the given flags (the test
    suite also runs this with ASan and UBSan).
@@ -135,6 +138,20 @@ def mutate(data, rng):
     return bytes(b[:at] + span * rng.randrange(2, 6) + b[at:])
 
 
+def check_table():
+    headers = os.environ.get("X11_INCLUDE", "/usr/include/X11")
+    if not all(os.path.isfile(os.path.join(headers, h)) for h in ("keysymdef.h", "XF86keysym.h", "Sunkeysym.h")):
+        return "X11 keysym headers not installed: generated-table check skipped"
+    r = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tests/shroud/gen_xkb_keysyms.py"), headers], capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.exit(f"xkb: gen_xkb_keysyms.py failed:\n{r.stderr}")
+    with open(os.path.join(ROOT, "lib/shroud/xkb_keysyms.cap")) as f:
+        if f.read() != r.stdout:
+            sys.exit("xkb: lib/shroud/xkb_keysyms.cap differs from what tests/shroud/gen_xkb_keysyms.py generates from " + headers +
+                     "; regenerate it (or the installed headers differ from the ones it was generated from)")
+    return "generated keysym table matches the installed X11 headers"
+
+
 def main():
     args = [a for a in sys.argv[1:] if a != "--update"]
     update = "--update" in sys.argv
@@ -144,7 +161,7 @@ def main():
     cc, cflags = args[1], args[2:]
     if not any(f.startswith("-O") for f in cflags):
         cflags = ["-O2"] + cflags
-    report = []
+    report = [check_table()]
     with tempfile.TemporaryDirectory() as tmp:
         beh = build(capstanc, cc, cflags, tmp, "tests/shroud/xkb_keyboard.cap", "xkb-keyboard")
         r = subprocess.run([beh], cwd=ROOT, capture_output=True, text=True, timeout=300)
