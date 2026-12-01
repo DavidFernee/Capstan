@@ -487,6 +487,8 @@ class TrainHandling(unittest.TestCase):
         self.assertEqual(mt.missing_train_platforms(green(FULL)), [])
         self.assertEqual(mt.missing_train_platforms(green(FULL[:-1])), ["macos-latest, clang"])
         self.assertEqual(len(mt.missing_train_platforms(green(FULL[:3]))), 2)
+        skipped = [{"name": "test (macos-latest, clang)", "status": "completed", "conclusion": "skipped"}]
+        self.assertEqual(mt.missing_train_platforms(green(FULL[:-3]) + skipped), ["macos-latest, clang"])
 
     def test_cancelled_reruns(self):
         canc = green() + [{"name": "test (macos-latest, clang)", "status": "completed", "conclusion": "cancelled"}]

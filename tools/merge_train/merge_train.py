@@ -159,8 +159,11 @@ TRAIN_SHARDS = ("hol", "native", "rest")
 def missing_train_platforms(check_runs):
     """The platforms whose `ci` test jobs are absent from a train's checks."""
     names = {r["name"] for r in check_runs}
+    # A gate under the old name counts only if it actually ran and passed (a skipped job would
+    # otherwise stand in for a platform that never ran).
+    gates = {r["name"] for r in check_runs if r.get("conclusion") == "success"}
     return [p for p in TRAIN_PLATFORMS
-            if "test (%s)" % p not in names
+            if "test (%s)" % p not in gates
             and not all("test (%s, %s)" % (p, s) in names for s in TRAIN_SHARDS)]
 
 
