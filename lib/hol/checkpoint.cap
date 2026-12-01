@@ -1,0 +1,111 @@
+// Replay library by library (RFC D5). A Checkpoint holds one independent checker
+// (lib/hol/replay.cap) across many certificates. checkpoint() writes a theorem's proof
+// (lib/hol/serialise.cap), has the checker re-derive it and record it under a name, and only
+// then seals the theorem (hol_seal): later proofs that use it refer to the certificate, and
+// its own proof records can be freed. Untrusted: a mistake here can only make the checker
+// reject a proof, since it accepts a reference only to a certificate it has itself checked.
+//
+// Requires a build with K_LOG on.
+
+import "serialise.cap";
+import "replay.cap";
+
+struct Checkpoint {
+    Replay rp;
+    // the next serialisation's mark base: above every mark an earlier one used
+    int base;
+    // certificates checked, and the lines and steps written for them
+    int certs;
+    int lines;
+    int steps;
+    // sub-proofs kept and sealed on their own
+    int kept;
+    // theorems the checker rejected, with its reasons
+    List<string> failures;
+}
+
+Checkpoint checkpoint_new() { return new Checkpoint{rp: replay_new(), base: 0, certs: 0, lines: 0, steps: 0, kept: 0, failures: new List<string>()}; }
+
+// A sub-proof this large (in steps, counting a kept step below it as one) is kept and sealed
+// on its own, so that other theorems using it refer to it instead of repeating it.
+const int KEEP_STEPS = 2000;
+
+// The steps of a written proof to keep: those whose sub-proof, cut at the steps already chosen
+// below them, has at least KEEP_STEPS steps. The theorem's own step is not among them.
+List<int> keep_steps(Ser s) {
+    List<int> size = new List<int>();
+    List<bool> chosen = new List<bool>();
+    List<int> out = new List<int>();
+    int n = s.recs.len();
+    for (int i = 0; i < n; i += 1) {
+        int z = 1;
+        int a = s.prem1[i];
+        int b = s.prem2[i];
+        if (a > 0) {
+            if (chosen[a - 1]) { z += 1; } else { z += size[a - 1]; }
+        }
+        if (b > 0) {
+            if (chosen[b - 1]) { z += 1; } else { z += size[b - 1]; }
+        }
+        if (z > 1000000000) { z = 1000000000; }
+        size.push(z);
+        bool c = z >= KEEP_STEPS && i + 1 != s.root;
+        chosen.push(c);
+        if (c) { out.push(i + 1); }
+    }
+    return out;
+}
+
+// Write th's proof, check it, record it as name and seal th, and keep and seal its large
+// sub-proofs (as name#step). "ok" or the checker's reason (nothing is then sealed).
+string checkpoint(Checkpoint c, Thm th, string name) {
+    Ser ser = serialise_full(th, c.base);
+    List<string> lines = ser.out;
+    c.base = c.base + lines.len() + 1;
+    c.lines = c.lines + lines.len();
+    c.steps = c.steps + ser.recs.len();
+    List<int> keep = keep_steps(ser);
+    List<string> names = new List<string>();
+    for (int i = 0; i < keep.len(); i += 1) { names.push(name + "#" + int_to_str(keep[i])); }
+    string r = replay_cert_keep(c.rp, lines, name, keep, names);
+    if (r == "ok") {
+        for (int i = 0; i < keep.len(); i += 1) { hol_seal_record(ser.recs[keep[i] - 1], names[i]); }
+        hol_seal(th, name);
+        c.certs = c.certs + 1;
+        c.kept = c.kept + keep.len();
+    }
+    return r;
+}
+
+// checkpoint() for an optional theorem; a missing one is reported.
+string checkpoint_opt(Checkpoint c, Thm? th, string name) {
+    if (let t = th) { return checkpoint(c, t, name); }
+    return name + ": no theorem";
+}
+
+// Whether th is already sealed (its record is a reference to a certificate).
+bool sealed(Thm th) {
+    if (let w = hol_why(th)) { return hol_pf_rule(w) == 16; }
+    return false;
+}
+
+// Whether th is a type definition's theorem, which the kernel does not seal (later proofs carry
+// its small record instead).
+bool type_definition(Thm th) {
+    if (let w = hol_why(th)) { return hol_pf_rule(w) == 12 || hol_pf_rule(w) == 13; }
+    return false;
+}
+
+// Check and seal th as name unless it is absent, already sealed or a type definition's theorem;
+// a rejection is recorded.
+void seal_thm(Checkpoint c, Thm? th, string name) {
+    if (let t = th) {
+        if (sealed(t) || type_definition(t)) { return; }
+        string r = checkpoint(c, t, name);
+        if (r != "ok") { c.failures.push(name + ": " + r); }
+    }
+}
+
+void seal_list(Checkpoint c, List<Thm> l, string name) {
+    for (int i = 0; i < l.len(); i += 1) { seal_thm(c, l[i], name + "." + int_to_str(i)); }
+}
