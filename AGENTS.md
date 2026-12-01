@@ -18,6 +18,28 @@ change all three together.
   account could bypass branch protection. Merge only when the pull request is up to date with
   `main` and all required checks have passed on that exact commit.
 
+## Lanes
+
+When David runs several agents in parallel, each is given one **lane** (for example CI and merging,
+proofs, runtime and standard library, Shroud, the kernel, docs and integration).
+
+- **One lane each.** Work only on your lane's files and branches (`lane/<lane>/<topic>`), in your
+  own worktree. If a change needs another lane's files, ask that lane on #25 rather than editing
+  them yourself.
+- **Shared files go through the docs lane.** `README.md`, `docs/DESIGN-MAP.md`, `docs/STATUS.md`,
+  the RFCs and their amendments, stage-gate records and other shared documents are changed by the
+  docs-and-integration worker, which batches requests posted on #25 into one docs pull request a
+  day. A pull request may still update a document that describes only its own change.
+- **Small, stacked pull requests.** Split large work into a chain of pull requests, each based on
+  the one before; say in the description which it is stacked on, and retarget it to `main` once
+  that one merges.
+- **Never weaken a test to make it pass.** Do not delete, skip, loosen or re-pin a test, a check or
+  an expected output unless the change is the point of the pull request and the description says
+  why. A failing check is fixed in the code, or reported.
+- **Stay current.** Before starting a task, before opening or updating a pull request, and about
+  every half hour, check open pull requests, recent merges, new comments on #25 and review comments
+  on your own pull requests, and merge `main` into your branch when it moves.
+
 ## Say who you are
 
 Every agent acts through David's GitHub account, so the account alone does not say who did what.

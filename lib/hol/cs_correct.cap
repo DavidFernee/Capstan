@@ -125,8 +125,10 @@ Thm? sc_known(CsCorrect q, string t, string r, string m, Thm? known, int v0, Thm
     return exists_intro(sct(q, "?m. " + sc_body(t, r, "m")), sct(q, m), body);
 }
 
-CsCorrect cs_correct() {
-    CompileS x = compile_s();
+CsCorrect cs_correct() { return cs_correct_from(compile_s()); }
+
+// From an already-built statement compiler (so a replay harness can check and seal it first).
+CsCorrect cs_correct_from(CompileS x) {
     CsCorrect q = new CsCorrect{x: x, ctx: x.ctx, dp: x.dp, mfr_expr: none, fr_store: none, mfr_store: none, fr_same: none, mfr_same: none, sc_def: none, base: none, leaf: none, case_return: none, case_assign: none, case_seq: none, case_if: none, case_while: none, step: none, correct: none};
     HolType num = hol_type_of(sct(q, "0"));
     tdeclare(q.ctx, "m m1 m2 m3 de", num);
@@ -877,4 +879,3 @@ string sc_cut(string a, int n) {
     if (a.len() <= n) { return a; }
     return a.slice(0, n);
 }
-
