@@ -112,3 +112,24 @@ test "replay library by library: a sealed theorem is used through its certificat
         } else { assert(false); }
     } else { assert(false); }
 }
+
+// Large sub-proofs are kept and sealed by record, so a later proof that shares them refers to
+// them instead of repeating them, and only the checker that kept them accepts it.
+test "replay library by library: shared sub-proofs are checked once" {
+    IntTheory it = int_theory();
+    Checkpoint c = checkpoint_new();
+    assert(checkpoint_opt(c, it.left_distrib, "left_distrib") == "ok");
+    assert(c.kept > 0);
+    if (let th = it.le_trans) {
+        Ser s = serialise_full(th, c.base);
+        c.base = c.base + s.out.len() + 1;
+        bool refers = false;
+        for (int i = 0; i < s.out.len(); i += 1) {
+            List<string> w = fields(s.out[i]);
+            if (w.len() == 6 && w[0] == "S" && w[2] == "16") { refers = true; }
+        }
+        assert(refers);
+        assert(replay_cert(c.rp, s.out, "le_trans") == "ok");
+        assert(replay_check(s.out) != "ok");
+    } else { assert(false); }
+}

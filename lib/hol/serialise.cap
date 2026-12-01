@@ -34,10 +34,12 @@ struct Ser {
     List<Proof> recs;
     List<int> prem1;
     List<int> prem2;
+    // the step number of the theorem's own proof (written in the F line)
+    int root;
 }
 
 Ser ser_new(int base) {
-    return new Ser{out: new List<string>(), base: base, next_thm: 0, next_ty: 0, next_tm: 0, ty_keys: new Map<int>(), tm_keys: new Map<int>(), def_names: new List<string>(), def_bodies: new List<HolTerm>(), ty_names: new List<string>(), ty_preds: new List<HolTerm>(), recs: new List<Proof>(), prem1: new List<int>(), prem2: new List<int>()};
+    return new Ser{out: new List<string>(), base: base, next_thm: 0, next_ty: 0, next_tm: 0, ty_keys: new Map<int>(), tm_keys: new Map<int>(), def_names: new List<string>(), def_bodies: new List<HolTerm>(), ty_names: new List<string>(), ty_preds: new List<HolTerm>(), recs: new List<Proof>(), prem1: new List<int>(), prem2: new List<int>(), root: 0};
 }
 
 int ser_id(Ser s, Proof w) {
@@ -301,6 +303,37 @@ Ser serialise_full(Thm th, int base) {
     } else {
         s.out.push("! theorem without a proof record (was logging off?)");
     }
+    write_steps(s, stack);
+    // The statement may need entries the proof did not (a defined type in a theorem proved by
+    // reference): write what they need, then the statement.
+    int c = 0;
+    List<int> hs = new List<int>();
+    for (int round = 0; round < 100; round += 1) {
+        List<Proof> deps = new List<Proof>();
+        c = em_term(s, hol_concl(th), deps);
+        hs = new List<int>();
+        bool ok = c > 0;
+        for (int h = 0; h < hol_hyp_count(th); h += 1) {
+            if (let ht = hol_hyp(th, h)) {
+                int hi = em_term(s, ht, deps);
+                if (hi == 0) { ok = false; }
+                hs.push(hi);
+            }
+        }
+        if (ok || deps.len() == 0) { break; }
+        write_steps(s, deps);
+    }
+    int fid = 0;
+    if (let r = root) { fid = ser_id(s, r); }
+    s.root = fid;
+    s.out.push("F " + int_to_str(fid));
+    s.out.push("C " + int_to_str(c));
+    for (int i = 0; i < hs.len(); i += 1) { s.out.push("H " + int_to_str(hs[i])); }
+    return s;
+}
+
+// Write the steps on the stack, and everything they need first.
+void write_steps(Ser s, List<Proof> stack) {
     int guard = 0;
     while (stack.len() > 0 && guard < 500000000) {
         guard += 1;
@@ -333,16 +366,4 @@ Ser serialise_full(Thm th, int base) {
             }
         }
     }
-    List<Proof> none_deps = new List<Proof>();
-    int c = em_term(s, hol_concl(th), none_deps);
-    List<int> hs = new List<int>();
-    for (int h = 0; h < hol_hyp_count(th); h += 1) {
-        if (let ht = hol_hyp(th, h)) { hs.push(em_term(s, ht, none_deps)); }
-    }
-    int fid = 0;
-    if (let r = root) { fid = ser_id(s, r); }
-    s.out.push("F " + int_to_str(fid));
-    s.out.push("C " + int_to_str(c));
-    for (int i = 0; i < hs.len(); i += 1) { s.out.push("H " + int_to_str(hs[i])); }
-    return s;
 }
