@@ -144,7 +144,7 @@ def coverage_cc(d):
     with open(cc, "w") as stream:
         stream.write(f"#!{sys.executable} -I\nimport os, sys, uuid\n"
                      f"os.execvp({GCC!r}, [{GCC!r}, '--coverage', '-dumpdir', os.path.join({d!r}, 'k' + uuid.uuid4().hex + '-')] + sys.argv[1:])\n")
-    os.chmod(cc, 0o755)
+    os.chmod(cc, 0o700)   # owner only: the wrapper is run by this process alone
     return cc
 
 
