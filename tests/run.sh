@@ -1059,6 +1059,19 @@ if grep -q '^const bool K_LOG = true;' "$tmp/hollog/kernel.cap"; then
     ok "independent replay: checked subtraction stated with true integers (and through it checked addition) re-derived by the separate checker"
   else bad "HOL replay (checked arithmetic)" "$(grep -E 'FAIL|error|Killed' <<<"$out" | head -5)"; fi
 fi
+# Library-by-library replay seals every theorem a theory keeps; the sealing functions are
+# generated from the theory structs, so they must match them (and type-check).
+if $PY "$ROOT/tools/hol_seal_gen.py" "$ROOT" --check >"$tmp/sealgen.out" 2>&1 && "$C" check "$ROOT/lib/hol/seal_gen.cap" >>"$tmp/sealgen.out" 2>&1; then
+  ok "lib/hol/seal_gen.cap matches the theory structs (tools/hol_seal_gen.py) and type-checks"
+else bad "HOL replay" "$(head -3 "$tmp/sealgen.out")"; fi
+# The end-to-end slice (theorems 1 to 6), replayed library by library within its budget (RFC D5):
+# every theorem the theories keep is re-derived by the separate checker and sealed before the next
+# library's proofs begin. Long, so in the full run (nightly and for releases).
+if (( FULL )) && grep -q '^const bool K_LOG = true;' "$tmp/hollog/kernel.cap"; then
+  if out="$($PY "$ROOT/tests/hol_replay_budget.py" "$ROOT/bin/capstan" "$tmp/hollog/replay_slice_tests.cap" 6 40 2>&1)"; then
+    ok "independent replay of theorems 1 to 6, library by library: $(head -1 <<<"$out"); $(grep '^replay theorem 6' <<<"$out" | sed 's/^replay theorem 6: //')"
+  else bad "HOL replay (the end-to-end slice)" "$(head -6 <<<"$out")"; fi
+fi
 
 section "native backend: x86-64 executables with no C compiler, differential against the C backend"
 # compiler/native.cap. Each program is built by both backends; standard output,

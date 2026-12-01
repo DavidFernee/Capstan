@@ -23,7 +23,7 @@ proofs so far cover model compilers for a first subset of the language (expressi
 | Default build | Capstan → generated C → GCC/Clang; C runtime with a conservative collector | [DESIGN-MAP.md §3.1](DESIGN-MAP.md#31-current-integrated-execution-path) |
 | Native backend (`compiler/native.cap`) | Milestones N1–N6 done: all 86 conformance programs and examples behave identically to the C build; the compiler rebuilds itself natively to an identical executable; precise collector in Capstan. Not the default; Linux x86-64 only (N7 open); lowers from the checked tree, not yet through CCAM | [NATIVE-BACKEND.md](NATIVE-BACKEND.md), [NATIVE-BACKEND-ASSURANCE.md](assurance/NATIVE-BACKEND-ASSURANCE.md) |
 | CCAM (core IR and abstract machine) | v0.1 normative; evaluator, validator and checked scalar lowering integrated, not yet a conforming v0.1 machine; native-vs-CCAM differential test for the scalar subset. v0.2-M (managed profile) proposed in RFC Amendment 1, not implemented | [CCAM.md](architecture/CCAM.md), [CCAM-V02-MANAGED.md](architecture/CCAM-V02-MANAGED.md) |
-| Proof of record: HOL in Capstan | Kernel (`lib/hol/kernel.cap`), independent replay checker, libraries (numbers, integers, 64-bit words, lists, trees, linear arithmetic), a semantics of a first subset (`cap_sem`), an x86-64 machine model, and the model compiler proved correct for every expression (theorem 4) and every well-formed statement (theorem 5). Theorem 6 (int-only functions) proved in `fn_correct.cap` | [HOL-KERNEL.md](architecture/HOL-KERNEL.md), [E2E-SLICE.md](architecture/E2E-SLICE.md) |
+| Proof of record: HOL in Capstan | Kernel (`lib/hol/kernel.cap`), independent replay checker, libraries (numbers, integers, 64-bit words, lists, trees, linear arithmetic), a semantics of a first subset (`cap_sem`), an x86-64 machine model, and the model compiler proved correct for every expression (theorem 4) and every well-formed statement (theorem 5). Theorem 6 (int-only functions) proved in `fn_correct.cap`; theorem 7 checked by translation validation on a corpus. Theorems 1 to 6 replayed by the independent checker, library by library | [HOL-KERNEL.md](architecture/HOL-KERNEL.md), [E2E-SLICE.md](architecture/E2E-SLICE.md) |
 | Lean | Models of CCAM fragments and runtime properties. Role from now on: restate the key theorem statements independently | [formal/README.md](../formal/README.md) |
 | Executable models | CCAM evaluator and aggregate/heap prototypes. Role: test oracle | `tools/ccam_eval.cap`, `verification/` |
 
@@ -38,9 +38,12 @@ proofs so far cover model compilers for a first subset of the language (expressi
 
 ## Next, in order (RFC §22.4)
 
-1. Step 7: corpus-based byte comparison implemented; CI acceptance remains required. This is not a universal production-compiler proof.
-2. Every release theorem replayed within CI resources (building `cap_sem.cap` with proof
-   logging currently needs more than 7 GB).
+1. Step 7: corpus-based byte comparison, done (#723) and run by `tests/run.sh`. This is test
+   evidence, not a universal production-compiler proof.
+2. Every release theorem replayed within CI resources: theorems 1 to 6 replay library by library
+   in about 17 minutes with a 3.9 GB peak, within a 40-minute, 6 GB budget enforced by
+   `tests/run.sh --full` (nightly and for releases). See
+   [HOL-KERNEL.md](architecture/HOL-KERNEL.md#replay-library-by-library).
 3. The slice re-based on CCAM v0.1, or related to it by proof.
 4. The key-theorem manifest and the Lean restatements.
 5. A proof-producing translator, and the scalar emitter produced from the proved
