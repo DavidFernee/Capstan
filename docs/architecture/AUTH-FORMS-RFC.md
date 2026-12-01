@@ -222,8 +222,8 @@ policy model need an extension?
   account is deleted.
 - **Sign-in:** every sign-in requires both factors.
 - **No opt-out:** there is no single-factor mode, no setting to disable MFA, and no "remember this
-  device" that skips the factor. A bounded trusted-device credential is open question Q10, not a
-  default.
+  device" that skips a factor. A trusted device (§4.7a, D5) is a **possession factor**: it
+  replaces the code, never the password.
 
 **Factors in the first release.**
 1. **TOTP** (RFC 6238):
@@ -247,6 +247,9 @@ policy model need an extension?
    - a code replaces a second factor only within the recovery rules of §4.6.
 4. **Not offered:** SMS and e-mail codes.
 
+**Factor proofs.** `SecondFactorPassed` can come from TOTP, a passkey, a recovery code (within
+§4.6), or a `DeviceProof` (§4.7a). Every second factor goes through the same `issue_session`.
+
 **First template (D1, GUI-only):** it ships with **TOTP, enrolled by QR code** in the Shroud
 window, plus recovery codes. Passkeys follow at A9.
 
@@ -262,6 +265,61 @@ removed, `needs_rehash` upgrades, and account disabled or deleted.
   identifier.
 - **Rendering:** `Tainted` values go through `escape_log` (CWE-117).
 - **Store:** Bosun's audit log (BOSUN-4).
+
+### 4.7a Trusted devices (D5)
+
+Gangway provides device verification itself; applications never write their own. A trusted device
+is a possession factor bound to a key, not a cookie and not a bypass.
+
+**Enrolment**
+- **When:** only inside a session created with full MFA (password and second factor), and only
+  under `RecentlyAuthenticated`.
+- **The key pair** is generated on the device and is non-exportable. The server stores only the
+  public key, an opaque device id, a user-visible label, the enrolment time, the last use, the
+  expiry and the assurance tier.
+
+| Tier | Key held in | Assurance |
+|---|---|---|
+| T1 hardware | Secure Enclave, TPM 2.0 or a platform authenticator; non-exportable by hardware | Resists copying by malware without the hardware; recorded as the device's tier |
+| T2 software | A key file readable only by its owner, sealed under a key derived from the OS user's credentials where available | Malware running as the user, or a disk image taken while the device is unlocked, can copy it. Shown as "software key" on the account page |
+
+**Verification:** `gangway_verify_device(pending, challenge_response) → DeviceProof?`.
+- The server issues a fresh 256-bit nonce, single use, valid for 60 seconds, recorded with the
+  pending token.
+- The device signs `("gangway-device-v1", origin, account id, device id, pending token hash,
+  nonce)`. The server checks the signature against the stored public key and consumes the nonce.
+- **On success** it gives a `DeviceProof`, an opaque, single-use proof that counts as
+  `SecondFactorPassed`.
+
+**Rules**
+- **Never the device alone:** `issue_session` still needs `FirstFactorPassed` from the password
+  step. Password plus trusted device makes two factors; a device proof without the password step
+  is rejected.
+- **Expiry is set by the library, not the application.** The default is 30 days and the maximum is
+  90 days for T1 and 30 days for T2. When a device expires, it must be enrolled again after full
+  MFA.
+- **Rotation:** the device key is replaced at each re-enrolment, and at least every 30 days for T1
+  (signed by the old key, then the old key is revoked).
+- **Revocation:** per device, or "revoke all" from the account page. Both are also automatic on a
+  password change, a factor change and recovery.
+- **Sensitive actions always need the full second factor** (TOTP, passkey or recovery code). A
+  device proof is never accepted for them. They are: factor changes, password and e-mail changes,
+  recovery, device enrolment, vault export (VAULT-RFC) and account deletion.
+- **Rate limits:** device checks share the factor limits in §4.5, and a failed signature counts as
+  a failed factor.
+- **Audit events:** device enrolled, verified, failed, rotated, expired and revoked.
+- **No cookie-only "remember me".** A cookie or token without the key signature never counts as a
+  factor.
+- **The only issuer:** `DeviceProof` and the device-trust record can be created only by this API.
+  The source check that enforces `issue_session` (§4.3) covers it as well.
+
+**Acceptance tests**
+- no session from a device proof without the password step;
+- revoked, expired and unknown devices are rejected;
+- a replayed signature or nonce, a nonce from another pending token, a signature over another
+  origin or account, and a late nonce are all rejected;
+- sensitive actions refuse a device proof;
+- "revoke all" takes effect immediately for every pending token.
 
 ## 5. Forms from one definition
 
@@ -470,6 +528,7 @@ The requirement therefore lands in two steps:
 | Second-factor guessing | Separate factor limits; pending token voided after 5 failures; TOTP replay rejected |
 | Real-time phishing of a password and TOTP code | Passkeys (A9) are origin-bound; TOTP is not, so it is stated as phishable |
 | Recovery used to bypass MFA | Recovery needs two independent proofs (4.6); no support override; audited |
+| Stolen or cloned trusted-device key | Needs the password as well; T1 keys are non-exportable; expiry, rotation and revocation; sensitive actions need the full factor | A T2 key copied by malware running as the user, plus a phished password, gives a session until it is revoked |
 | A path that issues a session after the password alone | `issue_session` needs both proofs; acceptance test (4.3) |
 | Theft of the database | Salted PBKDF2 at the table's cost; Bosun refuses weaker records (7); session and recovery tokens stored only as hashes |
 | Theft of a backup or an import file | The same; restore rejects weak records |
@@ -500,7 +559,7 @@ The requirement therefore lands in two steps:
 | P2 | A builtin for CSPRNG bytes as `Secret` (`random_secret(n)`), and one moving `Tainted` input into `Secret` | Native-path lead (checker) with Worker 3 (both runtimes) |
 | P3 | Wall-clock time for programs (expiry, audit) | Native-path lead and Worker 3 |
 | P4 | A minimal HTTP/1.1 server with strict parsing (TOPSAIL-0 and 1) | Unassigned: David to decide |
-| P5 | HMAC-SHA1 (TOTP), an AEAD (TOTP secrets at rest), and a QR encoder: **blockers at A1**, because MFA is required. Later: ECDSA P-256 and CBOR (WebAuthn, A9) | Worker 3; QR encoder with Worker 4 |
+| P5 | HMAC-SHA1 (TOTP), an AEAD (TOTP secrets at rest), a QR encoder, and a signature primitive for trusted devices (Ed25519 for T2; P-256 ECDSA for T1, which hardware keys use): **blockers at A1**, because MFA is required. Later: ECDSA P-256 and CBOR (WebAuthn, A9) | Worker 3; QR encoder with Worker 4 |
 | P6 | Mail submission (development outbox first) | Worker 3 |
 | P7 | Durable Bosun storage with schemas (BOSUN-1 to 4). Until then, the in-memory store plus the validator | Bosun owner: unassigned |
 
@@ -509,11 +568,11 @@ The requirement therefore lands in two steps:
 | Stage | Work | Lane | Gate |
 |---|---|---|---|
 | A0 | This RFC approved | David; Worker 6 | David's approval |
-| A1 | P1, P2 (random bytes as `Secret`), P3 (wall-clock time), and P5's MFA blockers: HMAC-SHA1, AEAD, QR encoder | Worker 3; native-path lead; Worker 4 (QR) | Checker tests for the new builtins; both runtimes agree; RFC 2104, RFC 6238 and AEAD vectors |
+| A1 | P1, P2 (random bytes as `Secret`), P3 (wall-clock time), and P5's MFA blockers: HMAC-SHA1, AEAD, QR encoder, Ed25519 (and P-256 for hardware keys) | Worker 3; native-path lead; Worker 4 (QR) | Checker tests for the new builtins; both runtimes agree; RFC 2104, RFC 6238 and AEAD vectors |
 | A2 | `lib/bosun/password_column.cap` and the B4-P vectors | Bosun owner (Worker 3 until assigned) | B4-P negative corpus passes |
 | A3 | Form definitions, validation, HTML renderer | Worker 3 | XSS and validation negative tests |
 | A3s | Shroud form renderer | Worker 4 (Shroud) | Accessibility tree and secure-field tests |
-| A4 | Gangway core: accounts, sessions, policies, CSRF, rate limits, audit, in-memory store, **TOTP and recovery codes** (MFA is required from the first release) | Worker 3; native-path lead for any policy-model change | Section 8 tests for each threat; the "no session after the password alone" acceptance test; RFC 6238 vectors; TOTP replay test |
+| A4 | Gangway core: accounts, sessions, policies, CSRF, rate limits, audit, in-memory store, **TOTP, recovery codes and trusted devices (T2)** (MFA is required from the first release) | Worker 3; native-path lead for any policy-model change | Section 8 tests for each threat; the "no session after the password alone" acceptance test; RFC 6238 vectors; TOTP replay test |
 | A5 | HTTP server (P4) and web wiring | Assigned by David | TOPSAIL T0 and T1 |
 | A6 | Recovery and development outbox (P6) | Worker 3 | Single-use, expiry and enumeration tests |
 | A7 | Anchor one-click template, GUI-only first (D1) | Codex (Anchor) | A fresh project builds, runs and passes its generated tests |
@@ -538,10 +597,9 @@ first template is GUI-only (D1). The web template needs A5.
 - **Q7.** Final names: "Gangway" for the authentication library (working name, D3), and
   `lib/forms/` or `lib/gangway/forms` for forms.
 
-- **Q10.** Trusted devices: should there be a trusted-device period at all? If so, it would be a
-  device-bound credential (a key held on the device, not a cookie flag) that is bounded (at most
-  30 days), listed on the account page, revocable, and never usable for `RecentlyAuthenticated`.
-  It is **not proposed as a default.**
+- **Q12.** Should the T1 hardware tier, which needs a platform interface for the Secure Enclave or
+  TPM, be in the first release or follow it? (The first template would then ship T2 only.)
+- **Q13.** Are the expiry bounds right: 30 days by default, at most 90 for T1 and 30 for T2?
 - **Q11.** May a passkey with user verification count as both factors (passwordless), or must a
   password always be one of the two?
 
@@ -556,3 +614,6 @@ first template is GUI-only (D1). The web template needs A5.
 - **D4.** MFA is required for every account. It is not a roadmap item and not opt-in, and there is
   no setting to turn it off. Recovery never bypasses it, and the library enforces it by construction
   (§4.3, §4.6, §4.7).
+- **D5 (was Q10).** Trusted devices are allowed as a possession factor, and Gangway provides the
+  verification function so applications never write their own. A device proof replaces the second
+  factor, never the password, and never for sensitive actions (§4.7a).
