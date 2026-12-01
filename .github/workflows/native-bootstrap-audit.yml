@@ -37,6 +37,12 @@ on:
 permissions:
   contents: read
 
+# A newer commit on a pull request cancels the run for the older one; runs on main are never
+# cancelled.
+concurrency:
+  group: native-bootstrap-audit-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   inspect-freestanding-elf:
     runs-on: ubuntu-24.04

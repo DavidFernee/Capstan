@@ -17,17 +17,24 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  # Pull requests and pushes run the suite as three shards per platform in parallel (hol, native,
+  # rest: tests/run.sh, CAPSTAN_SHARD), which together are exactly the whole suite
+  # (tests/unit/run_shards.py checks that every section is in one shard and that this matrix runs
+  # all three). The nightly run is unsharded and adds --full.
   test:
+    name: test (${{ matrix.target.os }}, ${{ matrix.target.cc }}, ${{ matrix.shard }})
     strategy:
       fail-fast: false
       matrix:
-        include:
+        target:
           - { os: ubuntu-latest, cc: gcc }
           - { os: ubuntu-latest, cc: clang }
           - { os: macos-latest,  cc: clang }
-    runs-on: ${{ matrix.os }}
+        shard: ${{ fromJSON(github.event_name == 'schedule' && '["all"]' || '["hol","native","rest"]') }}
+    runs-on: ${{ matrix.target.os }}
     env:
-      CC: ${{ matrix.cc }}
+      CC: ${{ matrix.target.cc }}
+      CAPSTAN_SHARD: ${{ matrix.shard }}
       EVENT: ${{ github.event_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -54,7 +61,7 @@ jobs:
       - name: Retain baseline evidence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: g0-baseline-${{ matrix.os }}-${{ matrix.cc }}
+          name: g0-baseline-${{ matrix.target.os }}-${{ matrix.target.cc }}-${{ matrix.shard }}
           path: |
             ${{ runner.temp }}/g0-tree.txt
             ${{ runner.temp }}/g0-digests.txt
@@ -66,14 +73,14 @@ jobs:
         if: success() && github.event_name == 'schedule' && runner.os == 'Linux'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: coverage-evidence-${{ matrix.os }}-${{ matrix.cc }}
+          name: coverage-evidence-${{ matrix.target.os }}-${{ matrix.target.cc }}
           path: build/coverage-evidence.json
           if-no-files-found: error
       - name: Keep fuzz failures
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: fuzz-failures-${{ matrix.os }}-${{ matrix.cc }}
+          name: fuzz-failures-${{ matrix.target.os }}-${{ matrix.target.cc }}-${{ matrix.shard }}
           path: |
             tests/fuzz/failures/
             tests/fmt/failures/
