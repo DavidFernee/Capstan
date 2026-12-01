@@ -57,6 +57,7 @@ string ctype(Type t) {
     }
     if (k == TY_MAP) { return "CapMap*"; }
     if (k == TY_GRANT) { return "CapGrant*"; }
+    if (k == TY_HOST) { return "CapHost*"; }
     if (k == TY_OPT) {
         if (is_scalar(t.args[0])) { return "int64_t*"; }
         return ctype(t.args[0]);
@@ -346,6 +347,16 @@ string builtin_c(string f) {
     if (f == "workspace_open") { return "cap_workspace_open"; }
     if (f == "workspace_read_file") { return "cap_workspace_read_file"; }
     if (f == "workspace_close") { return "cap_workspace_close"; }
+    if (f == "host_display") { return "cap_host_display"; }
+    if (f == "host_shm") { return "cap_host_shm"; }
+    if (f == "host_clock") { return "cap_host_clock"; }
+    if (f == "host_close") { return "cap_host_close"; }
+    if (f == "clock_now_ms") { return "cap_clock_now_ms"; }
+    if (f == "display_send") { return "cap_display_send"; }
+    if (f == "display_receive") { return "cap_display_receive"; }
+    if (f == "display_status") { return "cap_display_status"; }
+    if (f == "shm_create") { return "cap_shm_create"; }
+    if (f == "shm_write_pixels") { return "cap_shm_write_pixels"; }
     if (f == "read_line") { return "cap_read_line_max"; }
     if (f == "read_bytes") { return "cap_read_bytes"; }
     if (f == "flush") { return "cap_flush"; }
@@ -757,7 +768,7 @@ string grant_value_equal(Gen g, Type t, string x, string y) {
         return "cap_str_eq(" + x + ", " + y + ")";
     }
     // Secret values are opaque capabilities; compare their identity, never their contents.
-    if (t.k == TY_SECRET) { return "(" + x + " == " + y + ")"; }
+    if (t.k == TY_SECRET || t.k == TY_HOST) { return "(" + x + " == " + y + ")"; }
     if (t.k == TY_ENUM) {
         if (let en = g.c.enums.get(t.name)) {
             string equal = "((" + x + ")->tag == (" + y + ")->tag && (" + x + ")->tag >= 0 && (" + x + ")->tag < " + int_to_str(en.n);
