@@ -26,11 +26,16 @@ A pull request is eligible when it meets all of the following:
   *not to merge* or *on hold* anywhere in the body, or David's own comment asking to hold or
   wait. A later comment from David saying go ahead releases his hold.
 - The native-path lead session has approved it: a comment from `DavidFernee` that starts with
-  `**Claude (native-path lead session):**` and contains `OK to merge at <sha>`. The latest
-  approval counts. A later comment from the lead withdrawing approval cancels it.
+  `**Claude (native-path lead session):**` and contains `OK to merge at <sha>`, with the full
+  40-character SHA. The latest approval counts. A later comment from the lead withdrawing approval
+  cancels it.
 - The approval covers the head. The head is either the approved commit itself, or every commit on
-  the branch's first-parent line after the approval is a merge whose second parent is already on
-  `main` (a merge of `main` into the branch).
+  the branch's first-parent line after the approval is a merge of `main` into the branch that adds
+  nothing of its own. Its second parent must already be on `main`, and its tree must be exactly
+  what `git merge-tree --write-tree` makes from its two parents. The one exception is a conflict
+  confined to `CHANGELOG.md`, resolved by keeping both sides (`merge_is_clean`). A conflict
+  resolution or an "evil merge" that edits code therefore needs a fresh approval. This check needs
+  the local clone. With `--no-local`, an approval covers only the exact approved head.
 - It touches none of `lib/hol/kernel.cap`, `lib/hol/replay.cap`, `CLAUDE.md`, `AGENTS.md`,
   `.github/copilot-instructions.md` or `.github/workflows/`. Those still need David himself.
 - Every check on its head has completed and passed (success, neutral or skipped), and the `ci`
@@ -54,13 +59,18 @@ Each run takes one step:
 | failed, one member | the failure is that pull request's. Comment on it with the failing checks (and a marker that keeps it out until its head changes or the lead approves it again), tell #25, and close the train. |
 | only cancelled jobs | re-run them, at most twice, then wait |
 
-**Changelog.** If `CHANGELOG.md` is a member's only conflict, both sides are kept, as CLAUDE.md asks (`git merge-file --union`). The train PR says which members this applied to. Any other conflict leaves the member out.
+**The train's own changes are mechanical.** Apart from the merges themselves, a train can carry two changes that no one reviewed. Both are made by the tool, and both stay mechanical:
 
-**Generated files.** CLAUDE.md requires `docs/CONFORMANCE.md` and `docs/CWE-ATLAS.md` to be
-regenerated after merging. A train of two or more members bootstraps the compiler and runs
-`tests/spec_coverage.py` and `tests/cwe/atlas.py --write-doc`. Any change goes into a separate
-commit that the train PR names. `docs/K0-KERNEL-CVES.md` needs a full CVE checkout, so it is not
-regenerated here. That stays with the author's handoff (`tools/k0/study.py`).
+- **Changelog.** If `CHANGELOG.md` is a member's only conflict, both sides are kept, as CLAUDE.md asks (`git merge-file --union`): every line of both sides, and nothing else. The train PR says which members this applied to. Any other conflict leaves the member out.
+
+- **Generated files.** CLAUDE.md requires `docs/CONFORMANCE.md` and `docs/CWE-ATLAS.md` to be
+  regenerated after merging. A train of two or more members bootstraps the compiler and runs
+  `tests/spec_coverage.py` and `tests/cwe/atlas.py --write-doc`. These are the repository's own
+  scripts, as merged in the train, so the members' changes to them are covered by the lead
+  session's review of those members. Only their outputs are committed, in a separate commit that
+  the train PR names, and CI then checks the train as a whole. `docs/K0-KERNEL-CVES.md` needs a
+  full CVE checkout, so it is not regenerated here. That stays with the author's handoff
+  (`tools/k0/study.py`).
 
 **Safety.** The tool never pushes to `main`, never force-pushes and never changes settings. It
 deletes no branch except its own `train/*` ones. It never edits a member's code: a failure is

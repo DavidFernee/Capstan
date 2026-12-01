@@ -56,7 +56,7 @@ EXCLUDED_FILES = frozenset({
 EXCLUDED_PREFIXES = (".github/workflows/",)
 
 AGENT_BODY = re.compile(r"^\s*\*\*(Claude|Codex|Copilot)\b[^*\n]*:\*\*")
-APPROVAL = re.compile(r"\bOK to merge at\s+`?([0-9a-f]{7,40})\b", re.IGNORECASE)
+APPROVAL = re.compile(r"\bOK to merge at\s+`?([0-9a-f]{40})\b", re.IGNORECASE)   # full SHAs only
 WITHDRAWAL = re.compile(r"\b(not OK to merge|withdraw\w*|revok\w*|approval (is )?void)\b",
                         re.IGNORECASE)
 # Phrases that hold a pull request wherever they appear in its body or title.
@@ -320,19 +320,59 @@ class GitHub:
         return self.write("POST", "issues/%d/comments" % n, {"body": body}, "comment on #%d" % n)
 
 
-def approval_covers_head(gh, approved, head, main_sha):
-    """The approval stands at head: head is the approved commit, or every commit after it is a
-    merge whose second parent is already on main (a merge of main into the branch)."""
-    if head.startswith(approved) or approved.startswith(head):
+def merge_is_clean(repo_dir, commit, p1, p2):
+    """commit (parents p1, p2) is exactly the merge git would make, apart from keeping both
+    sides of a CHANGELOG.md conflict."""
+    r = subprocess.run(["git", "-C", repo_dir, "merge-tree", "--write-tree", "--name-only", p1, p2],
+                       capture_output=True, text=True)
+    lines = r.stdout.splitlines()
+    if not lines:
+        return False
+    tree = lines[0].strip()
+    actual = git(repo_dir, "rev-parse", commit + "^{tree}").stdout.strip()
+    if r.returncode == 0:
+        return tree == actual
+    # The conflicted paths come before the first blank line; informational messages follow it.
+    names = []
+    for line in lines[1:]:
+        if not line.strip():
+            break
+        names.append(line)
+    conflicted = [l for l in names if not l.startswith(" ")]
+    if r.returncode != 1 or set(conflicted) != {"CHANGELOG.md"}:
+        return False
+    differ = git(repo_dir, "diff", "--name-only", tree, actual).stdout.split()
+    if differ not in ([], ["CHANGELOG.md"]):
+        return False
+    merged = git(repo_dir, "show", tree + ":CHANGELOG.md").stdout.splitlines()
+    kept = [l for l in merged if not re.match(r"^(<{7}|={7}|>{7})( |$)", l)]
+    return kept == git(repo_dir, "show", commit + ":CHANGELOG.md").stdout.splitlines()
+
+
+def ensure_local(repo_dir, pr_number, head):
+    """Fetch a pull request's head (with enough history for merge-tree) into the local clone."""
+    if git(repo_dir, "cat-file", "-e", head + "^{commit}", check=False).returncode != 0:
+        git(repo_dir, "fetch", "--quiet", "origin", "main", "pull/%d/head" % pr_number)
+    if git(repo_dir, "rev-parse", "--is-shallow-repository").stdout.strip() == "true":
+        git(repo_dir, "fetch", "--quiet", "--unshallow", "origin", "main", "pull/%d/head" % pr_number)
+
+
+def approval_covers_head(gh, approved, head, main_sha, repo_dir=None):
+    """The approval stands at head: head is the approved commit, or every commit after it on the
+    branch's own line is a merge of main (second parent on main) that is exactly the merge git
+    would make (merge_is_clean). Without a local clone (--no-local), only the approved commit."""
+    if head == approved:
         return True, ""
+    if repo_dir is None:
+        return False, "without a local clone (--no-local) an approval covers only the exact approved head"
     cmp = gh.get("compare/%s...%s" % (approved, head))
     if cmp["status"] != "ahead":
         return False, "the approved commit %s is not an ancestor of the head" % approved[:12]
     # Walk the branch's own line (first parents) from the head back to the approved commit. Each
-    # commit on it must merge in a commit already on main; what those merges bring in is main's.
+    # commit on it must merge in a commit already on main, and add nothing of its own.
     known = {c["sha"]: [p["sha"] for p in c["parents"]] for c in cmp.get("commits", [])}
     cur, steps = head, 0
-    while not cur.startswith(approved):
+    while cur != approved:
         steps += 1
         if steps > 500:
             return False, "too many commits after the approval to check"
@@ -341,11 +381,13 @@ def approval_covers_head(gh, approved, head, main_sha):
             parents = [p["sha"] for p in gh.get("commits/%s" % cur)["parents"]]
         if len(parents) != 2 or not gh.is_ancestor(parents[1], main_sha):
             return False, "commit %s after the approval is not a merge of main" % cur[:12]
+        if not merge_is_clean(repo_dir, cur, parents[0], parents[1]):
+            return False, "merge %s after the approval is not the plain merge of its parents" % cur[:12]
         cur = parents[0]
     return True, ""
 
 
-def evaluate(gh, pr, main_sha, comments=None):
+def evaluate(gh, pr, main_sha, comments=None, repo_dir=None):
     """(candidate dict, None) if the pull request is eligible, else (None, reason)."""
     n = pr["number"]
     if pr.get("state") != "open":
@@ -372,7 +414,9 @@ def evaluate(gh, pr, main_sha, comments=None):
         return None, "no standing 'OK to merge at <sha>' from the lead session"
     approved, approved_at, _ = appr
     head = pr["head"]["sha"]
-    ok, why = approval_covers_head(gh, approved, head, main_sha)
+    if head != approved and repo_dir is not None:
+        ensure_local(repo_dir, n, head)
+    ok, why = approval_covers_head(gh, approved, head, main_sha, repo_dir)
     if not ok:
         return None, "approval at %s does not cover head %s: %s" % (approved[:12], head[:12], why)
     if failure_marked(comments, head, approved_at):
@@ -536,7 +580,7 @@ class Run:
             if pr["head"]["sha"] != m["sha"]:
                 self.log("  #%d has moved to %s" % (m["pr"], pr["head"]["sha"][:12]))
                 return False
-            cand, why = evaluate(self.gh, pr, main_sha)
+            cand, why = evaluate(self.gh, pr, main_sha, repo_dir=self.repo_dir)
             if not cand:
                 self.log("  #%d is no longer eligible: %s" % (m["pr"], why))
                 return False
@@ -650,7 +694,7 @@ class Run:
         for pr in prs:
             if only is not None and pr["number"] not in only:
                 continue
-            cand, why = evaluate(self.gh, pr, main_sha)
+            cand, why = evaluate(self.gh, pr, main_sha, repo_dir=self.repo_dir)
             self.log("  #%d: %s" % (pr["number"], "eligible" if cand else why))
             if cand:
                 cands.append(cand)

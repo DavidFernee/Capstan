@@ -163,6 +163,9 @@ class PureDecisions(unittest.TestCase):
         self.assertIsNone(mt.latest_approval([comment(LEAD + " OK to merge at " + h, "1"),
                                               comment(LEAD + " I withdraw my approval.", "2")]))
         self.assertIsNone(mt.latest_approval([comment(LEAD + " not OK to merge at " + h)]))
+        # Only full 40-character SHAs.
+        self.assertIsNone(mt.latest_approval([comment(LEAD + " OK to merge at " + h[:12])]))
+        self.assertIsNone(mt.latest_approval([comment(LEAD + " OK to merge at " + h + "0")]))
         # The latest approval wins.
         h2 = sha("b")
         self.assertEqual(mt.latest_approval([comment(LEAD + " OK to merge at " + h, "1"),
@@ -250,6 +253,14 @@ class Eligibility(unittest.TestCase):
         _, why = mt.evaluate(self.fake(p, []).gh, p, MAIN)
         self.assertIn("no standing", why)
 
+    def covers(self, gh, approved, head, clean=True):
+        real = mt.merge_is_clean
+        mt.merge_is_clean = lambda *a: clean
+        try:
+            return mt.approval_covers_head(gh, approved, head, MAIN, repo_dir="(stubbed)")
+        finally:
+            mt.merge_is_clean = real
+
     def test_main_merges_after_approval_are_allowed(self):
         a, h, m = sha("a"), sha("h"), sha("c")  # approved a; h merges main (m) into the branch
         p = pr(7, h)
@@ -257,9 +268,15 @@ class Eligibility(unittest.TestCase):
         compares = {(a, h): {"status": "ahead", "total_commits": 1,
                              "commits": [{"sha": h, "parents": [{"sha": a}, {"sha": m}]}]},
                     (m, MAIN): {"status": "ahead"}}
-        cand, why = mt.evaluate(self.fake(p, cs, compares=compares).gh, p, MAIN)
-        self.assertIsNone(why)
-        self.assertEqual(cand["approved"], a)
+        ok, why = self.covers(self.fake(p, cs, compares=compares).gh, a, h)
+        self.assertTrue(ok, why)
+        # Without a local clone, only the exact approved head is covered.
+        _, why = mt.evaluate(self.fake(p, cs, compares=compares).gh, p, MAIN)
+        self.assertIn("only the exact approved head", why)
+        # A merge of main that is not the plain merge of its parents is not covered.
+        ok, why = self.covers(self.fake(p, cs, compares=compares).gh, a, h, clean=False)
+        self.assertFalse(ok)
+        self.assertIn("not the plain merge", why)
 
     def test_main_side_commits_brought_in_by_a_merge_are_fine(self):
         # The shape of a real branch: main gained a PR merge (with its own non-merge commits)
@@ -273,8 +290,8 @@ class Eligibility(unittest.TestCase):
             {"sha": m, "parents": [{"sha": base}, {"sha": f2}]},
             {"sha": h, "parents": [{"sha": a}, {"sha": m}]}]},
             (m, MAIN): {"status": "identical"}}
-        cand, why = mt.evaluate(self.fake(p, cs, compares=compares).gh, p, MAIN)
-        self.assertIsNone(why)
+        ok, why = self.covers(self.fake(p, cs, compares=compares).gh, a, h)
+        self.assertTrue(ok, why)
         # Two main merges in a row, the older one's commit fetched on its own.
         h2 = sha("9")
         compares[(a, h2)] = {"status": "ahead", "total_commits": 1,
@@ -285,8 +302,8 @@ class Eligibility(unittest.TestCase):
         real = gh.get
         gh.get = lambda path: ({"parents": [{"sha": x} for x in gh.get_commit[path[8:]]]}
                                if path.startswith("commits/") else real(path))
-        cand, why = mt.evaluate(gh, p2, MAIN)
-        self.assertIsNone(why)
+        ok, why = self.covers(gh, a, h2)
+        self.assertTrue(ok, why)
 
     def test_other_commits_after_approval_are_not(self):
         a, h, x = sha("a"), sha("h"), sha("x")
@@ -294,17 +311,17 @@ class Eligibility(unittest.TestCase):
         cs = [comment(LEAD + " OK to merge at " + a)]
         plain = {(a, h): {"status": "ahead", "total_commits": 1,
                           "commits": [{"sha": h, "parents": [{"sha": a}]}]}}
-        _, why = mt.evaluate(self.fake(p, cs, compares=plain).gh, p, MAIN)
+        _, why = self.covers(self.fake(p, cs, compares=plain).gh, a, h)
         self.assertIn("not a merge of main", why)
         # A merge of something that is not on main.
         side = {(a, h): {"status": "ahead", "total_commits": 1,
                          "commits": [{"sha": h, "parents": [{"sha": a}, {"sha": x}]}]},
                 (x, MAIN): {"status": "diverged"}}
-        _, why = mt.evaluate(self.fake(p, cs, compares=side).gh, p, MAIN)
+        _, why = self.covers(self.fake(p, cs, compares=side).gh, a, h)
         self.assertIn("not a merge of main", why)
         # Approved commit not an ancestor (force-pushed branch).
         gone = {(a, h): {"status": "diverged", "commits": []}}
-        _, why = mt.evaluate(self.fake(p, cs, compares=gone).gh, p, MAIN)
+        _, why = self.covers(self.fake(p, cs, compares=gone).gh, a, h)
         self.assertIn("not an ancestor", why)
 
     def test_excluded_files_and_checks(self):
@@ -487,6 +504,151 @@ class TrainHandling(unittest.TestCase):
 
 def git(cwd, *args):
     return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+
+
+class GitCompare:
+    """The REST calls approval_covers_head makes, answered from a real repository."""
+
+    def __init__(self, repo, main):
+        self.repo, self.main = repo, main
+
+    def get(self, path):
+        a, b = path[len("compare/"):].split("...")
+        if subprocess.run(["git", "merge-base", "--is-ancestor", a, b], cwd=self.repo).returncode:
+            return {"status": "diverged", "commits": []}
+        rows = git(self.repo, "rev-list", "--parents", "%s..%s" % (a, b)).splitlines()
+        commits = [{"sha": r.split()[0], "parents": [{"sha": x} for x in r.split()[1:]]} for r in rows]
+        return {"status": "ahead", "total_commits": len(commits), "commits": commits}
+
+    def is_ancestor(self, a, d):
+        return subprocess.run(["git", "merge-base", "--is-ancestor", a, d], cwd=self.repo).returncode == 0
+
+
+class MergeIsClean(unittest.TestCase):
+    """A merge of main after the approval must be exactly the merge git would make (the lead
+    session's review of #732), apart from keeping both sides of a CHANGELOG.md conflict."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.r = r = self.tmp.name
+        git(r, "init", "-q", "-b", "main")
+        for k, v in (("user.name", "t"), ("user.email", "t@example.invalid")):
+            git(r, "config", k, v)
+        self.write("CHANGELOG.md", "# Changelog\n\n## 0.4.0 (unreleased)\n- old entry\n")
+        self.write("a.txt", "a\n")
+        self.base = self.commit("base")
+        git(r, "checkout", "-q", "-b", "pr")
+        self.write("b.txt", "reviewed\n")
+        self.approved = self.commit("the reviewed change")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def write(self, name, text):
+        with open(os.path.join(self.r, name), "w") as f:
+            f.write(text)
+
+    def commit(self, msg):
+        git(self.r, "add", "-A")
+        git(self.r, "commit", "-q", "-m", msg)
+        return git(self.r, "rev-parse", "HEAD")
+
+    def advance_main(self, name, text):
+        git(self.r, "checkout", "-q", "main")
+        self.write(name, text)
+        main = self.commit("main moves")
+        git(self.r, "checkout", "-q", "pr")
+        return main
+
+    def merge_main(self):
+        r = subprocess.run(["git", "merge", "--no-ff", "--no-edit", "main"], cwd=self.r, capture_output=True)
+        return r.returncode
+
+    def covered(self, main):
+        head = git(self.r, "rev-parse", "HEAD")
+        return mt.approval_covers_head(GitCompare(self.r, main), self.approved, head, main, self.r)
+
+    def test_plain_merge_of_main_is_covered(self):
+        main = self.advance_main("c.txt", "main\n")
+        self.assertEqual(self.merge_main(), 0)
+        head = git(self.r, "rev-parse", "HEAD")
+        self.assertTrue(mt.merge_is_clean(self.r, head, self.approved, main))
+        self.assertEqual(self.covered(main), (True, ""))
+
+    def test_merge_that_sneaks_in_one_extra_line_is_rejected(self):
+        main = self.advance_main("c.txt", "main\n")
+        self.assertEqual(self.merge_main(), 0)
+        self.write("b.txt", "reviewed\nunreviewed\n")
+        git(self.r, "commit", "-q", "-a", "--amend", "--no-edit")
+        head = git(self.r, "rev-parse", "HEAD")
+        self.assertEqual(len(git(self.r, "rev-parse", "HEAD^@").split()), 2)  # still a merge of main
+        self.assertFalse(mt.merge_is_clean(self.r, head, self.approved, main))
+        ok, why = self.covered(main)
+        self.assertFalse(ok)
+        self.assertIn("not the plain merge", why)
+
+    def changelog_conflict(self):
+        log = "# Changelog\n\n## 0.4.0 (unreleased)\n- %s\n- old entry\n"
+        main = self.advance_main("CHANGELOG.md", log % "main's entry")
+        self.write("CHANGELOG.md", log % "this PR's entry")
+        self.approved = self.commit("changelog entry")
+        self.assertEqual(self.merge_main(), 1)  # conflicts
+        return main
+
+    def test_changelog_only_conflict_kept_on_both_sides_is_covered(self):
+        main = self.changelog_conflict()
+        self.write("CHANGELOG.md", "# Changelog\n\n## 0.4.0 (unreleased)\n- this PR's entry\n"
+                   "- main's entry\n- old entry\n")
+        git(self.r, "add", "CHANGELOG.md")
+        git(self.r, "commit", "-q", "--no-edit")
+        self.assertEqual(self.covered(main), (True, ""))
+
+    def test_changelog_conflict_resolved_otherwise_is_rejected(self):
+        main = self.changelog_conflict()
+        # One side dropped.
+        self.write("CHANGELOG.md", "# Changelog\n\n## 0.4.0 (unreleased)\n- this PR's entry\n- old entry\n")
+        git(self.r, "add", "CHANGELOG.md")
+        git(self.r, "commit", "-q", "--no-edit")
+        self.assertFalse(self.covered(main)[0])
+        # Both sides kept, but another file changed in the merge.
+        git(self.r, "reset", "-q", "--hard", self.approved)
+        self.assertEqual(self.merge_main(), 1)
+        self.write("CHANGELOG.md", "# Changelog\n\n## 0.4.0 (unreleased)\n- this PR's entry\n"
+                   "- main's entry\n- old entry\n")
+        self.write("b.txt", "edited in the merge\n")
+        git(self.r, "add", "-A")
+        git(self.r, "commit", "-q", "--no-edit")
+        self.assertFalse(self.covered(main)[0])
+
+    def test_other_conflicts_are_rejected(self):
+        main = self.advance_main("b.txt", "main's version\n")
+        self.assertEqual(self.merge_main(), 1)
+        self.write("b.txt", "reviewed\nmain's version\n")
+        git(self.r, "add", "b.txt")
+        git(self.r, "commit", "-q", "--no-edit")
+        self.assertFalse(self.covered(main)[0])
+
+    def test_evaluate_fetches_and_checks_locally(self):
+        main = self.advance_main("c.txt", "main\n")
+        self.assertEqual(self.merge_main(), 0)
+        head = git(self.r, "rev-parse", "HEAD")
+        origin = os.path.join(self.r, "..", os.path.basename(self.r) + "-origin.git")
+        git(self.r, "clone", "-q", "--bare", self.r, origin)
+        git(self.r, "push", "-q", origin, "%s:refs/pull/7/head" % head)
+        clone = origin[:-len(".git")] + "-clone"
+        git(self.r, "clone", "-q", "--depth=1", "file://" + os.path.abspath(origin), clone)
+        try:
+            p = pr(7, head)
+            gh = FakeGitHub([p], {7: [comment(LEAD + " OK to merge at " + self.approved)]},
+                            checks={head: (green(), [])}, main=main)
+            real = GitCompare(self.r, main)
+            gh.get = lambda path: real.get(path) if path.startswith("compare/") else FakeGitHub.get(gh, path)
+            gh.is_ancestor = real.is_ancestor
+            cand, why = mt.evaluate(gh, p, main, repo_dir=clone)
+            self.assertIsNone(why)
+            self.assertEqual(cand["approved"], self.approved)
+        finally:
+            subprocess.run(["rm", "-rf", origin, clone])
 
 
 class LocalBuild(unittest.TestCase):
