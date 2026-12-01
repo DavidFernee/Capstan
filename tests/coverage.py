@@ -8,14 +8,17 @@ them and reads the results back with gcov. The generated C carries #line
 directives, so coverage is reported against the Capstan source lines themselves.
 
   compiler   build/stage3.c, run on every test program, every example, its own sources,
-             the CWE atlas and short differential and mutation fuzzing campaigns
+             the native backend (test programs, tools and itself), the import-graph
+             budgets, the CWE atlas and short differential and mutation fuzzing campaigns;
+             plus the interval property tests' driver, which runs the range analysis
   formatter  build/fmt.c, run on the formatter tests and the repository's sources
-  runtime    runtime/*.h, through the runtime unit tests and every program that runs
+  runtime    runtime/*.h, through the runtime unit tests, every program that runs, the
+             library checkers (shroud, crypto, keel) and the native CLI's workspace loading
 
 Writes docs/COVERAGE.md (per-file totals and the lines no test reaches). With
 --check, fails if any file falls below its floor in tests/coverage_floors.txt.
 """
-import glob, json, math, os, re, shutil, subprocess, sys, tempfile
+import glob, json, math, os, platform, re, shutil, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GCC = os.environ.get("COVERAGE_CC", "gcc")
@@ -64,7 +67,8 @@ def branch_counts(report):
         if not m:
             continue
         value = m.group(1)
-        if value == "never executed":
+        # gcov may annotate either form, e.g. "never executed (fallthrough)" (GCC 13+).
+        if re.fullmatch(r"never executed(?:\s+\([^)]*\))*", value):
             count = 0
         else:
             taken = re.fullmatch(r"taken\s+(\d+)(?:\s+\([^)]*\))*", value)
@@ -74,6 +78,23 @@ def branch_counts(report):
         total += 1
         hit += count > 0
     return {"branches": total, "covered": hit}
+
+
+def self_test():
+    """Pin branch_counts to the gcov record forms seen in practice, before any long workload runs."""
+    sample = "\n".join([
+        "branch  0 taken 5", "branch  1 taken 0 (fallthrough)", "branch  2 never executed",
+        "branch  3 never executed (fallthrough)", "branch  4 taken 2 (fallthrough) (throw)",
+        "        1:   12:  int x = 0;", "call    0 returned 1"])
+    got = branch_counts(sample)
+    if got != {"branches": 5, "covered": 2}:
+        raise AssertionError(f"branch_counts self-test: {got}")
+    for bad in ("branch  0 taken", "branch  0 never executed sometimes", "branch  0 taken 3%"):
+        try:
+            branch_counts(bad)
+        except ValueError:
+            continue
+        raise AssertionError(f"branch_counts self-test: accepted {bad!r}")
 
 
 def gcov_lines(objdir, counts, branches=None):
@@ -116,6 +137,17 @@ def gcov_lines(objdir, counts, branches=None):
         os.remove(gcda)
 
 
+def coverage_cc(d):
+    """A C compiler command that instruments what it builds, with its profile files in d
+    under unique names, for workloads that build and run programs of their own."""
+    cc = os.path.join(d, "coverage-cc")
+    with open(cc, "w") as stream:
+        stream.write(f"#!{sys.executable} -I\nimport os, sys, uuid\n"
+                     f"os.execvp({GCC!r}, [{GCC!r}, '--coverage', '-dumpdir', os.path.join({d!r}, 'k' + uuid.uuid4().hex + '-')] + sys.argv[1:])\n")
+    os.chmod(cc, 0o755)
+    return cc
+
+
 def compiler(work, counts, branches=None):
     d = os.path.join(work, "compiler")
     os.makedirs(d)
@@ -133,6 +165,15 @@ def compiler(work, counts, branches=None):
     jobs += [["build", "-o", out] + SRC, ["check", "--strict", "--release"] + SRC, ["build", "--keep-checks", "-o", out] + SRC,
              ["build", "-o", out] + SRC[:-1] + [os.path.join(ROOT, "tests/unit/ranges_props.cap")],
              [], ["version"], ["bogus"], ["build"], ["build", "-o"], ["check", os.path.join(work, "missing.cap")]]
+    # The native backend, as tests/run.sh drives it: test programs, the tools, the compiler itself.
+    nrt = os.path.join(ROOT, "lib/native/rt.cap")
+    native_jobs = [["native", "-o", out, "--rt", nrt, f] for f in tests("tests/native", "tests/accept", "tests/io", "examples")]
+    native_jobs += [["native", "-o", out, "--map", os.path.join(work, "out.sym"), "--rt", nrt] + SRC,
+                    ["native", "-o", out, "--rt", nrt] + SRC[:-2] + [os.path.join(ROOT, "tools/lsp.cap")],
+                    ["native", "-o", out, "--rt", nrt, os.path.join(ROOT, "tools/fmt.cap")]]
+    usage_jobs = [["native", "-o", out, os.path.join(ROOT, "tests/fixtures/native_return_42.cap")],
+                  ["build", os.path.join(ROOT, "tests/fixtures/native_return_42.cap")]]
+    jobs += native_jobs + usage_jobs
     for j in jobs:
         # These deliberately mixed check/build/test invocations include
         # incomplete modules and strict-mode probes. Only normal compiler
@@ -141,14 +182,22 @@ def compiler(work, counts, branches=None):
         if j == ["version"]: allowed = (0,)
         elif j in ([], ["bogus"], ["build"], ["build", "-o"]): allowed = (2,)
         elif j == ["check", os.path.join(work, "missing.cap")]: allowed = (1,)
+        elif j in usage_jobs: allowed = (2,)
         checked_workload("compiler probe: " + " ".join(j), [exe] + j,
                          allowed=allowed, cwd=ROOT)
     env = dict(os.environ, CAPSTANC=exe, FUZZ_FAILURES=os.path.join(work, "fuzz-failures"))
     deep = os.path.join(work, "deep.cap")
     open(deep, "w").write("int main() { return " + "(" * 2000 + "1" + ")" * 2000 + "; }\n")
     checked_workload("compiler nesting probe", [exe, "check", deep], allowed=(0, 1))
+    # The interval property tests run the compiler's own range analysis as a program;
+    # instrument that program too, so the analysis code they exercise is counted.
+    props_env = dict(env, CC=coverage_cc(d))
+    checked_workload("tests/unit/ranges_props.py (instrumented driver)",
+                     [sys.executable, "-I", os.path.join(ROOT, "tests/unit/ranges_props.py")],
+                     timeout=3000, env=props_env, cwd=ROOT)
     for script, args in (("tests/cwe/atlas.py", []), ("tests/fuzz/gen.py", ["40", "7"]), ("tests/fuzz/mutate.py", ["600", "7"]),
-                         ("tests/unit/lint_table.py", []), ("tests/unit/ranges_props.py", [])):
+                         ("tests/unit/lint_table.py", []), ("tests/unit/ranges_props.py", []),
+                         ("tests/unit/import_graph_budget.py", [exe])):
         checked_workload(script, [sys.executable, "-I", os.path.join(ROOT, script)] + args, timeout=3000, env=env, cwd=ROOT)
     gcov_lines(d, counts, branches)
 
@@ -175,6 +224,11 @@ def formatter(work, counts, branches=None):
     checked_workload("formatter whitespace fuzz", [sys.executable, "-I", os.path.join(ROOT, "tests/fmt/perturb.py"), exe, "2", "1"] + tests("compiler"), cwd=ROOT)
     checked_workload("formatter corruption fuzz", [sys.executable, "-I", os.path.join(ROOT, "tests/fmt/perturb.py"), "--corrupt", exe, "3", "1"] + tests("tests/accept"), cwd=ROOT)
     gcov_lines(d, counts, branches)
+
+
+# Checkers that tests/run.sh runs as `checker.py CAPSTANC CC CFLAGS...`.
+RUNTIME_CHECKERS = ("tests/shroud/check.py", "tests/shroud/wayland_host.py", "tests/crypto/check.py",
+                    "tests/keel/check.py", "tests/keel/mesh_check.py")
 
 
 def runtime(work, counts, branches=None):
@@ -220,7 +274,48 @@ def runtime(work, counts, branches=None):
     unit = os.path.join(d, "unit")
     checked_workload("runtime unit build", [GCC] + FLAGS + [os.path.join(ROOT, "tests/unit/test_runtime.c"), "-o", unit], cwd=d)
     checked_workload("runtime unit execution", [unit], cwd=d)
+    # The suite's library checkers build and run their own programs.
+    cc = coverage_cc(d)
+    for script in RUNTIME_CHECKERS:
+        checked_workload(script, [sys.executable, "-I", os.path.join(ROOT, script), capstanc, cc] + FLAGS,
+                         timeout=3000, cwd=ROOT)
+    native_workspace(work, cc)
     gcov_lines(d, counts, branches)
+
+
+def native_workspace(work, cc):
+    """The native CLI's workspace-confined source loading, as tests/run.sh drives it."""
+    if platform.system() != "Linux" or platform.machine() != "x86_64":
+        WORKLOADS.append({"label": "native CLI workspace", "status": "excluded", "reason": "Linux x86-64 only"})
+        return
+    capstan = os.path.join(ROOT, "bin/capstan")
+    env = dict(os.environ, CC=cc)
+    ws, outside = os.path.join(work, "native-workspace"), os.path.join(work, "native-outside")
+    os.makedirs(ws)
+    os.makedirs(outside)
+    with open(os.path.join(outside, "secret.cap"), "w") as f:
+        f.write("fn secret() -> int { return 42; }\n")
+    with open(os.path.join(ws, "main.cap"), "w") as f:
+        f.write('import "linked/secret.cap";\nfn main() -> int { return 0; }\n')
+    with open(os.path.join(ws, "main-file-link.cap"), "w") as f:
+        f.write('import "file-link.cap";\nfn main() -> int { return 0; }\n')
+    os.symlink(outside, os.path.join(ws, "linked"))
+    os.symlink(os.path.join(outside, "secret.cap"), os.path.join(ws, "file-link.cap"))
+    exe = os.path.join(work, "native-42")
+    checked_workload("native CLI build", [capstan, "native", "--root", ROOT,
+                     os.path.join(ROOT, "tests/fixtures/native_return_42.cap"), "-o", exe], env=env, cwd=ROOT)
+    checked_workload("native CLI execution", [exe], allowed=(42,))
+    for label, root, src, marker in (
+            ("parent-directory import", ROOT, os.path.join(ROOT, "tests/fixtures/native_reject_parent_import.cap"),
+             "relative .cap path without absolute or dot-segment traversal"),
+            ("symlinked import directory", ws, "main.cap", "cannot read imported file"),
+            ("symlinked import file", ws, "main-file-link.cap", "cannot read imported file")):
+        r = checked_workload("native CLI rejects " + label, [capstan, "native", "--root", root, src, "-o", os.path.join(work, "rejected")],
+                             allowed=(1, 2), env=env, cwd=ROOT)
+        if marker.encode() not in r.stdout + r.stderr:
+            raise ValueError(f"native CLI rejects {label}: expected {marker!r}")
+    checked_workload("native import-graph budget", [sys.executable, "-I", os.path.join(ROOT, "tests/unit/native_import_graph_budget.py"), capstan],
+                     timeout=3000, env=env, cwd=ROOT)
 
 
 def ranges_of(nums):
@@ -258,6 +353,7 @@ def parse_floors(lines):
 
 
 def main():
+    self_test()
     WORKLOADS.clear()
     check = "--check" in sys.argv
     report_path = os.path.join(ROOT, "build", "coverage-evidence.json")
