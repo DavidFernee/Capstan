@@ -40,6 +40,9 @@ struct CapCalls {
     Thm? call_def;
     Thm? acons_def;
     Thm? anil_def;
+    // NC t: no CALL or ACONS node in t; EV agrees with EVAL on such trees
+    Thm? nc_spec;
+    Thm? ev_agree;
     List<Thm> rw;
 }
 
@@ -55,7 +58,7 @@ CapCalls cap_calls() { return cap_calls_from(cap_sem()); }
 
 CapCalls cap_calls_from(CapSem cs) {
     HolContext ctx = cs.ctx;
-    CapCalls k = new CapCalls{cs: cs, ctx: ctx, callr_def: none, ev_spec: none, evc_def: none, stepc_def: none, execc_spec: none, call_def: none, acons_def: none, anil_def: none, rw: new List<Thm>()};
+    CapCalls k = new CapCalls{cs: cs, ctx: ctx, callr_def: none, ev_spec: none, evc_def: none, stepc_def: none, execc_spec: none, call_def: none, acons_def: none, anil_def: none, nc_spec: none, ev_agree: none, rw: new List<Thm>()};
     HolType num = hol_type_of(atm(ctx, "0"));
     HolType word = hol_type_of(atm(ctx, "n2w 0"));
     HolType lab = hol_type_of(atm(ctx, "(0, (0, n2w 0))"));
@@ -83,7 +86,9 @@ CapCalls cap_calls_from(CapSem cs) {
     // nodes: operators (tags 2 .. 7), CALL f args (tag 8), ACONS e rest (tag 9)
     string r1 = "(h1 P g st 0 acc)";
     string r2 = "(h2 P g st 0 acc)";
-    string op = "(COND (FST (BINOP (FST c) (FST (SND " + r1 + ")) (FST (SND " + r2 + ")))) (0, (SND (BINOP (FST c) (FST (SND " + r1 + ")) (FST (SND " + r2 + "))), acc)) (" + sucs(2) + ", (n2w 0, acc)))";
+    // an operator's result as EVAL gives it: status 0 or 2 from its flag, and its value as is
+    string bo = "(BINOP (FST c) (FST (SND " + r1 + ")) (FST (SND " + r2 + ")))";
+    string op = "(COND (FST " + bo + ") 0 (" + sucs(2) + "), (SND " + bo + ", acc))";
     string binop = "(COND (FST " + r1 + " = 0) (COND (FST " + r2 + " = 0) " + op + " (FST " + r2 + ", (n2w 0, acc))) (FST " + r1 + ", (n2w 0, acc)))";
     string args = "(h1 P g st 0 (\\i. n2w 0))";
     string call = "(COND (FST " + args + " = 0) (CALLR (g (P (FST (SND c))) (SND (SND " + args + "))) acc) (FST " + args + ", (n2w 0, acc)))";
@@ -114,5 +119,112 @@ CapCalls cap_calls_from(CapSem cs) {
     HolTerm e0 = cc_t(k, "\\P s st. (" + sucs(3) + ", (st, n2w 0))");
     HolTerm fs = cc_t(k, "\\q n P. STEPC P (q P)");
     k.execc_spec = new_spec(ctx, "EXECC", rewrite_rule(new List<Thm>(), spec(fs, spec(e0, rec))));
+    cc_rules(k, num, word, store, out, evr);
+    cc_ev_agree(k, lab);
     return k;
+}
+
+// The rewrite set: cap_sem's, with EV, NC, and FST, SND and the conditional at the new types.
+void cc_rules(CapCalls k, HolType num, HolType word, HolType store, HolType out, HolType evr) {
+    CapSem cs = k.cs;
+    CondTheory cond = cs.sv.cond;
+    List<string> ab = cs_names("A", "B");
+    List<string> a1 = cs_names("A", "");
+    HolType ws = hol_type_of(atm(k.ctx, "(n2w 0, st)"));
+    add_all(k.rw, cs.rw);
+    add_all(k.rw, thms(cs_inst_tys(ab, cs_tys(num, ws), cond.pt.fst), cs_inst_tys(ab, cs_tys(num, ws), cond.pt.snd), cs_inst_tys(ab, cs_tys(word, store), cond.pt.fst), cs_inst_tys(ab, cs_tys(word, store), cond.pt.snd)));
+    add_all(k.rw, thms(cs_inst_tys(a1, cs_tys(num, none), cond.cond_t), cs_inst_tys(a1, cs_tys(num, none), cond.cond_f), cs_inst_tys(a1, cs_tys(evr, none), cond.cond_t), cs_inst_tys(a1, cs_tys(evr, none), cond.cond_f)));
+    add_all(k.rw, thms(conjunct1(k.ev_spec), conjunct2(k.ev_spec), none, none));
+}
+
+// |- !e P g st i acc. NC e ==> EV e P g st i acc = (COND (FST (EVAL e st)) 0 2, (SND (EVAL e st), acc))
+// by tree induction. A leaf reads as EVAL reads it; a node without CALL or ACONS is an operator,
+// and each operand's status is 0 exactly when EVAL's flag is T.
+void cc_ev_agree(CapCalls k, HolType lab) {
+    CapSem cs = k.cs;
+    HolContext ctx = k.ctx;
+    HolType tree = hol_type_of(atm(ctx, "s"));
+    Thm? rec_nc = cs_inst_tys(cs_names("L", "B"), cs_tys(lab, hol_ty_bool()), cs.tr.recursion);
+    tdeclare(ctx, "b1 b2", hol_ty_bool());
+    HolTerm nlf = cc_t(k, "\\l. T");
+    HolTerm nnf = cc_t(k, "\\b1 b2 c t1 t2. ~(FST c = " + sucs(8) + ") /\\ ~(FST c = " + sucs(9) + ") /\\ b1 /\\ b2");
+    k.nc_spec = new_spec(ctx, "NC", rewrite_rule(new List<Thm>(), spec(nnf, spec(nlf, rec_nc))));
+    List<Thm> rw = new List<Thm>();
+    add_all(rw, k.rw);
+    add_all(rw, thms(conjunct1(cs.eval_spec), conjunct2(cs.eval_spec), conjunct1(k.nc_spec), conjunct2(k.nc_spec)));
+    string goal = "!P g st i acc. NC e ==> EV e P g st i acc = (COND (FST (EVAL e st)) 0 (" + sucs(2) + "), (SND (EVAL e st), acc))";
+    HolTerm agree_t = cc_t(k, "\\e. " + goal);
+    Thm? em = excluded_middle();
+    // leaf: split on FST l = 0
+    HolTerm lz = cc_t(k, "FST l = 0");
+    Thm? leaf = none;
+    {
+        HolTerm g = cc_t(k, "EV (LEAF l) P g st i acc = (COND (FST (EVAL (LEAF l) st)) 0 (" + sucs(2) + "), (SND (EVAL (LEAF l) st), acc))");
+        List<Thm> r1 = new List<Thm>();
+        add_all(r1, rw);
+        add_all(r1, thms(eqt_intro(hol_assume(lz)), none, none, none));
+        List<Thm> r2 = new List<Thm>();
+        add_all(r2, rw);
+        add_all(r2, thms(eqf_intro(hol_assume(cc_t(k, "~(FST l = 0)"))), none, none, none));
+        Thm? both = disj_cases(spec(lz, em), eqt_elim(rewrite_with(r1, g)), eqt_elim(rewrite_with(r2, g)));
+        HolTerm ncl = cc_t(k, "NC (LEAF l)");
+        leaf = gen(cc_t(k, "l"), cc_gen_all(k, disch(ncl, both)));
+    }
+    // node: NC gives the two exclusions and NC of each child; split on each operand's flag
+    Thm? node = none;
+    {
+        HolTerm hyp = cc_t(k, "(" + cc_sub(goal, "t1") + ") /\\ (" + cc_sub(goal, "t2") + ")");
+        HolTerm ncn = cc_t(k, "NC (NODE c t1 t2)");
+        Thm? nc_eq = rewrite_rule(rw, hol_assume(ncn));
+        Thm? n8 = conjunct1(nc_eq);
+        Thm? n9 = conjunct1(conjunct2(nc_eq));
+        Thm? nc1 = conjunct1(conjunct2(conjunct2(nc_eq)));
+        Thm? nc2 = conjunct2(conjunct2(conjunct2(nc_eq)));
+        Thm? ih1 = mp(spec(cc_t(k, "acc"), spec(cc_t(k, "0"), spec(cc_t(k, "st"), spec(cc_t(k, "g"), spec(cc_t(k, "P"), conjunct1(hol_assume(hyp))))))), nc1);
+        Thm? ih2 = mp(spec(cc_t(k, "acc"), spec(cc_t(k, "0"), spec(cc_t(k, "st"), spec(cc_t(k, "g"), spec(cc_t(k, "P"), conjunct2(hol_assume(hyp))))))), nc2);
+        List<Thm> base = new List<Thm>();
+        add_all(base, rw);
+        add_all(base, thms(eqf_intro(n8), eqf_intro(n9), ih1, ih2));
+        HolTerm g = cc_t(k, "EV (NODE c t1 t2) P g st i acc = (COND (FST (EVAL (NODE c t1 t2) st)) 0 (" + sucs(2) + "), (SND (EVAL (NODE c t1 t2) st), acc))");
+        HolTerm a1 = cc_t(k, "FST (EVAL t1 st)");
+        HolTerm a2 = cc_t(k, "FST (EVAL t2 st)");
+        Thm? c11 = cc_case(base, g, eqt_intro(hol_assume(a1)), eqt_intro(hol_assume(a2)));
+        Thm? c10 = cc_case(base, g, eqt_intro(hol_assume(a1)), eqf_intro(hol_assume(cc_t(k, "~(FST (EVAL t2 st))"))));
+        Thm? c0x = cc_case(base, g, eqf_intro(hol_assume(cc_t(k, "~(FST (EVAL t1 st))"))), none);
+        Thm? t1ok = disj_cases(spec(a2, em), c11, c10);
+        Thm? all = disj_cases(spec(a1, em), t1ok, c0x);
+        Thm? body = gen(cc_t(k, "c"), gen(cc_t(k, "t1"), gen(cc_t(k, "t2"), disch(hyp, cc_gen_all(k, disch(ncn, all))))));
+        node = body;
+    }
+    Thm? ind = cs_inst_tys(cs_names("L", ""), cs_tys(lab, none), cs.tr.tt.induction);
+    Thm? ind_a = rewrite_rule(new List<Thm>(), spec(agree_t, ind));
+    k.ev_agree = mp(ind_a, conj(leaf, node));
+}
+
+// The goal with e replaced by a child's name.
+string cc_sub(string goal, string t) {
+    string out = "";
+    int i = 0;
+    while (i < goal.len()) {
+        if (goal.at(i) == 101 && (i + 1 == goal.len() || goal.at(i + 1) == 32) && (i == 0 || goal.at(i - 1) == 32 || goal.at(i - 1) == 40)) {
+            out = out + t;
+        } else {
+            out = out + goal.slice(i, i + 1);
+        }
+        i += 1;
+    }
+    return out;
+}
+
+// |- goal under the case assumptions, by rewriting.
+Thm? cc_case(List<Thm> base, HolTerm g, Thm? a, Thm? b) {
+    List<Thm> r = new List<Thm>();
+    add_all(r, base);
+    add_all(r, thms(a, b, none, none));
+    return eqt_elim(rewrite_with(r, g));
+}
+
+// Generalise P g st i acc, innermost last.
+Thm? cc_gen_all(CapCalls k, Thm? th) {
+    return gen(cc_t(k, "P"), gen(cc_t(k, "g"), gen(cc_t(k, "st"), gen(cc_t(k, "i"), gen(cc_t(k, "acc"), th)))));
 }

@@ -17,3 +17,13 @@ test "the semantics with calls: definitions and their statements" {
     assert(cc_defined(k.anil_def));
     if (let x = k.execc_spec) { println(hol_thm_string(x)); }
 }
+
+test "EV agrees with EVAL on every tree without calls" {
+    CapCalls k = cap_calls();
+    assert(cc_defined(k.nc_spec));
+    if (let a = k.ev_agree) {
+        assert(hol_hyp_count(a) == 0);
+        HolTerm want = atm(k.ctx, "!e P g st i acc. NC e ==> EV e P g st i acc = (COND (FST (EVAL e st)) 0 (SUC (SUC 0)), (SND (EVAL e st), acc))");
+        assert(hol_tm_eq(hol_concl(a), want));
+    } else { assert(false); }
+}
