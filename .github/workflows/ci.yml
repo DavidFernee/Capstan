@@ -17,8 +17,8 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  # Pull requests and pushes run the suite as three shards per platform in parallel (hol, native,
-  # rest: tests/run.sh, CAPSTAN_SHARD), which together are exactly the whole suite
+  # Pull requests and pushes run the suite as three shards in parallel (hol, native, rest:
+  # tests/run.sh, CAPSTAN_SHARD), which together are exactly the whole suite
   # (tests/unit/run_shards.py checks that every section is in one shard and that this matrix runs
   # all three). The nightly run is unsharded and adds --full.
   test:
@@ -26,10 +26,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target:
-          - { os: ubuntu-latest, cc: gcc }
-          - { os: ubuntu-latest, cc: clang }
-          - { os: macos-latest,  cc: clang }
+        # Ordinary pull requests: ubuntu-latest/gcc only. Merge-train pull requests (head branch
+        # train/*), pushes, workflow_dispatch and the nightly: all three platforms. Every platform
+        # still tests every change before it reaches main, through the train.
+        target: ${{ fromJSON((github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/')) && '[{"os":"ubuntu-latest","cc":"gcc"},{"os":"ubuntu-latest","cc":"clang"},{"os":"macos-latest","cc":"clang"}]' || '[{"os":"ubuntu-latest","cc":"gcc"}]') }}
         shard: ${{ fromJSON(github.event_name == 'schedule' && '["all"]' || '["hol","native","rest"]') }}
     runs-on: ${{ matrix.target.os }}
     env:

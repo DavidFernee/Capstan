@@ -8,7 +8,10 @@ checks, without running anything, that:
   - between the first block and the summary line, nothing outside a block runs (only blank lines
     and comments), so no test runs only when CAPSTAN_SHARD=all;
   - the shards are hol, native and rest, and the `ci` workflow's pull-request matrix runs each of
-    them, for every OS and compiler it tests.
+    them, for every OS and compiler it tests;
+  - in ci.yml, portable-assurance.yml and anchor-smoke.yml, ordinary pull requests may run a subset
+    of the platforms, but merge-train pull requests (train/*) and every other event run all three
+    (ubuntu-latest/gcc, ubuntu-latest/clang, macos-latest/clang), so no platform is dropped.
 With --self-test it also checks that these rules reject a section outside a block, a nested block,
 mismatched ends, code between blocks and a shard missing from the workflow.
 """
@@ -68,6 +71,32 @@ def check_run_sh(text):
     return errors, sections
 
 
+PLATFORMS = [{"os": "ubuntu-latest", "cc": "gcc"}, {"os": "ubuntu-latest", "cc": "clang"},
+             {"os": "macos-latest", "cc": "clang"}]
+PLATFORM_WORKFLOWS = ("ci.yml", "portable-assurance.yml", "anchor-smoke.yml")
+TARGET = re.compile(r"""^\s*target: \$\{\{ fromJSON\(\(github\.event_name != 'pull_request' \|\| """
+                    r"""startsWith\(github\.head_ref, 'train/'\)\) && '(\[[^']*\])' \|\| '(\[[^']*\])'\) \}\}\s*$""",
+                    re.MULTILINE)
+
+
+def check_platforms(name, text):
+    import json
+    m = TARGET.findall(text)
+    if len(m) != 1:
+        return ["%s: expected one platform matrix 'target: ${{ fromJSON((github.event_name != "
+                "'pull_request' || startsWith(github.head_ref, 'train/')) && '<all>' || '<subset>') }}'"
+                % name]
+    full, light = (json.loads(x) for x in m[0])
+    errors = []
+    if sorted(map(json.dumps, full)) != sorted(map(json.dumps, PLATFORMS)):
+        errors.append("%s: trains and main must run all platforms %s, not %s" % (name, PLATFORMS, full))
+    if not light or any(t not in full for t in light):
+        errors.append("%s: the pull-request platforms %s must be a non-empty subset of %s" % (name, light, full))
+    if re.search(r"matrix\.(os|cc)\b", text):
+        errors.append("%s: uses matrix.os/matrix.cc; use matrix.target.os/matrix.target.cc" % name)
+    return errors
+
+
 def check_workflow(text):
     m = MATRIX.search(text)
     if not m:
@@ -99,6 +128,16 @@ def self_test():
     assert check_workflow(wf) == []
     assert check_workflow(wf.replace(',"rest"', ""))
     assert check_workflow("shard: [hol]")
+    full = '[{"os":"ubuntu-latest","cc":"gcc"},{"os":"ubuntu-latest","cc":"clang"},{"os":"macos-latest","cc":"clang"}]'
+    tgt = ("        target: ${{ fromJSON((github.event_name != 'pull_request' || startsWith(github.head_ref, "
+           "'train/')) && '%s' || '%s') }}\n")
+    light = '[{"os":"ubuntu-latest","cc":"gcc"}]'
+    assert check_platforms("w", tgt % (full, light)) == []
+    assert check_platforms("w", tgt % (light, light)), "a platform dropped from trains"
+    assert check_platforms("w", tgt % (full, '[{"os":"windows-latest","cc":"msvc"}]')), "PR platform not in full"
+    assert check_platforms("w", tgt % (full, "[]")), "empty PR set"
+    assert check_platforms("w", (tgt % (full, light)).replace("train/", "release/")), "wrong condition"
+    assert check_platforms("w", tgt % (full, light) + "runs-on: ${{ matrix.os }}\n"), "stale matrix.os"
 
 
 def main(argv):
@@ -108,11 +147,14 @@ def main(argv):
         errors, sections = check_run_sh(f.read())
     with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
         errors += check_workflow(f.read())
+    for name in PLATFORM_WORKFLOWS:
+        with open(os.path.join(ROOT, ".github", "workflows", name), encoding="utf-8") as f:
+            errors += check_platforms(name, f.read())
     if errors:
         print("\n".join(errors))
         return 1
-    print("tests/run.sh shards cover the suite: %s sections, each in one shard; ci.yml runs all three%s"
-          % (", ".join("%s %d" % (s, sections[s]) for s in SHARDS),
+    print("tests/run.sh shards cover the suite: %s sections, each in one shard; ci.yml runs all three; trains and main run every platform in %s%s"
+          % (", ".join("%s %d" % (s, sections[s]) for s in SHARDS), ", ".join(PLATFORM_WORKFLOWS),
              "; negative controls rejected" if "--self-test" in argv else ""))
     return 0
 

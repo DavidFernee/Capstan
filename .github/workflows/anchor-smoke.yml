@@ -20,16 +20,17 @@ concurrency:
 
 jobs:
   anchor:
+    name: anchor (${{ matrix.target.os }}, ${{ matrix.target.cc }})
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: ubuntu-latest, cc: gcc }
-          - { os: ubuntu-latest, cc: clang }
-          - { os: macos-latest, cc: clang }
-    runs-on: ${{ matrix.os }}
+        # Ordinary pull requests: ubuntu-latest/gcc only. Merge-train pull requests (head branch
+        # train/*), pushes, workflow_dispatch and the nightly: all three platforms. Every platform
+        # still tests every change before it reaches main, through the train.
+        target: ${{ fromJSON((github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/')) && '[{"os":"ubuntu-latest","cc":"gcc"},{"os":"ubuntu-latest","cc":"clang"},{"os":"macos-latest","cc":"clang"}]' || '[{"os":"ubuntu-latest","cc":"gcc"}]') }}
+    runs-on: ${{ matrix.target.os }}
     env:
-      CC: ${{ matrix.cc }}
+      CC: ${{ matrix.target.cc }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
