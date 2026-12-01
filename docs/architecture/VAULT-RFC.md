@@ -28,6 +28,39 @@ properties one by one. For each, it says what the vault does and how that is che
 where Apple is stronger today. The comparison may be stated publicly only for the claims whose
 gates have passed (section 9), and only after an independent review.
 
+## 1a. Design principle: beyond best practice, easier than it (David, 2 December)
+
+- **Best practice baseline:**
+  - **Apple Passwords** (section 3);
+  - NIST SP 800-63B-4 **AAL3** for the unlock: a hardware, phishing-resistant factor with
+    non-exportable keys;
+  - OWASP ASVS 5.0 **Level 3** for storage cryptography and secret handling.
+- **The vault must exceed that baseline:** a compulsory hardware factor, hybrid post-quantum
+  sharing and sync, no vendor escrow, and exact-origin autofill.
+- **The vault must also be easier to use.** Measured targets, tested with scripted usability tests
+  (at least 12 participants per round, instrumented, against Apple Passwords on the same tasks) and
+  with action counts asserted in CI:
+
+| Measure | Target |
+|---|---|
+| Daily unlock | One touch of the hardware key with UV (PIN or biometric); median under 3 seconds (N-V1) |
+| Fill a login on a known origin | At most 2 actions |
+| Create a vault, including hardware enrolment and the recovery kit | At least 95 % complete unaided; median under 3 minutes |
+| Recover after losing the hardware key, with no support | At least 90 % succeed |
+| Phishing look-alike origins filled | Zero |
+
+## 1b. Novel mechanisms (proposed, pending David's approval)
+
+These follow AUTH-FORMS-RFC §3a. N1–N7 apply to the vault's sync sign-in. Vault-specific
+candidates follow; none is adopted yet.
+
+| # | Mechanism | Security gain | Usability gain | Approved-algorithm status | Maturity and risk | Recommendation |
+|---|---|---|---|---|---|---|
+| N-V1 | **Daily unlock by hardware key with UV**; the master password only on a new device, after recovery, or every 14 days | Still two factors (the key, plus its PIN or biometric); the PBKDF2 weakness matters less because the password is rarely the gate | No typing day to day | CTAP2 `hmac-secret` uses ECDH P-256, AES-256 and HMAC-SHA-256, all approved; conventional only (O1) | Depends on authenticator support for UV with `hmac-secret` | **Prototype** |
+| N-V2 | **Time-delayed recovery with a cancel window** (as N3), plus threshold recovery across the user's devices (N3b) | Stops a stolen recovery kit being used silently | No support desk needed | As N3 and N3b | As N3 and N3b | **Adopt** N-V2's delay; prototype the threshold part |
+| N-V3 | **Key transparency for sharing:** recipients' public keys published in an append-only, signed log that clients audit (in the style of CONIKS, or Apple's Contact Key Verification) | A server cannot substitute a recipient's key unnoticed | No manual fingerprint checks on the common path | Hybrid signatures (ECDSA P-384 plus ML-DSA-87) and SHA-384 Merkle trees | Research-grade in open source; operational cost of the log | **Research**, then decide |
+| N-V4 | **Compiler-enforced secret egress:** a decrypted item is a `Secret` that can reach only the autofill sink for its exact origin, the clipboard with expiry, or an export; any other flow is a compile error | Leaks through logs, accessibility or the wrong origin become impossible states | Nothing for the user to do | — | Needs checker support (native-path lead) | **Adopt** as the direction |
+
 ## 2. Scope
 
 **In scope:**
@@ -385,6 +418,7 @@ the unlock KDF is not memory-hard.
   messaging, or Shroud-only autofill.
 - **Q5.** Should a duress or decoy vault be offered, given its usability and legal trade-offs?
 - **Q6.** Is an atomic, durable file write available to programs today, or is it a prerequisite?
+- **Q9.** Which of the vault mechanisms N-V1 to N-V4 to adopt (§1b).
 - **O1 (open item, tracked).** Post-quantum support in FIDO2, WebAuthn and the Secure Enclave or
   TPM. Adopt it as hybrid scheme entries when the platforms offer it.
 

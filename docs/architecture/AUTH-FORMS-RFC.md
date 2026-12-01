@@ -32,6 +32,40 @@ the #754 scheme table, with its 16-byte salt. Legacy hashes can enter only throu
 A companion RFC, [VAULT-RFC.md](VAULT-RFC.md), proposes the third default: a password vault
 library, also available in Anchor with one click.
 
+## 1a. Design principle: beyond best practice, easier than it (David, 2 December)
+
+**Security beyond current best practice.**
+- **The baseline is:**
+  - NIST SP 800-63B-4 at **AAL2** (MFA required) as the floor, and **AAL3** (a hardware-based,
+    phishing-resistant authenticator with non-exportable keys) as the target wherever the platform
+    allows it;
+  - OWASP ASVS 5.0 **Level 3** for the authentication, session and cryptography chapters.
+- **Going beyond it means:** a property the baseline leaves optional is compulsory and enforced
+  by the compiler or library (MFA, hybrid post-quantum algorithms, no unsalted storage, no
+  application override).
+- **Where Gangway meets AAL3 and where it does not:**
+  - synced passkeys and T2 software device keys are AAL2, not AAL3, because their keys can be
+    exported;
+  - hardware passkeys and T1 devices can reach AAL3.
+
+**Usability better than best practice, measured.** These are targets, not opinions:
+
+| Measure | Target | Baseline compared against |
+|---|---|---|
+| Common sign-in (passkey with UV, or password plus T1 device) | At most 2 user actions; median under 5 seconds | Password plus TOTP at AAL2 (typically 4 or more actions) |
+| Fallback sign-in (password plus TOTP-SHA-256) | Median under 20 seconds | The same flow in a reference implementation |
+| Sign-up including compulsory MFA enrolment | At least 95 % complete unaided; median under 2 minutes | Reference sign-up with TOTP enrolment |
+| Recovery after losing a factor, with no support | At least 90 % succeed | No support desk exists (D4), so this must be met |
+| User-error failures | At most 5 % of sign-in attempts; an incompatible TOTP app always caught at enrolment | — |
+| Accessibility | Every flow completable by keyboard alone and by screen reader (Shroud accessibility tree); WCAG 2.2 AA | — |
+
+**How the targets are tested.**
+- **Scripted usability tests:** fixed tasks, at least 12 participants per round, timings and
+  actions recorded by an instrumented harness, and the same tasks run against the baseline. The
+  results go to David with the raw data.
+- **Automated in CI:** the number of user actions in each flow is asserted, so a change that adds
+  a step fails a test.
+
 ## 2. What exists today
 
 | Piece | State on `main` | Used for |
@@ -64,6 +98,23 @@ templates.
 - SMS or e-mail one-time codes as a second factor.
 - Multi-tenant administration.
 - Bespoke cryptography. Gangway uses only the reviewed primitives in the runtime and `lib/crypto.cap`.
+
+## 3a. Novel mechanisms (proposed, pending David's approval)
+
+These are candidates that go past standard practice while reducing friction. **None is adopted
+yet;** the design above does not depend on any of them. "Approved" refers to D10: NIST and/or ASD,
+and hybrid post-quantum for asymmetric operations.
+
+| # | Mechanism | Security gain | Usability gain | Approved-algorithm status | Maturity and risk | Recommendation |
+|---|---|---|---|---|---|---|
+| N1 | **Passkey plus trusted device as the default path; TOTP-SHA-256 only as fallback** | Phishing-resistant on the common path; AAL3 with hardware keys | One touch or one biometric; no codes | ES256 and ECDSA P-256 approved; passkeys are conventional only (O1), device proofs hybrid | Standard building blocks; risk in platform passkey support | **Adopt** as the default flow, once A9 lands |
+| N2 | **Phishing-proof by construction:** every credential and proof bound to the origin; no typed codes on the common path; a code-entry page only after an explicit "use another method" | Removes real-time relay phishing from the common path | Fewer steps | No new algorithms | Low; TOTP stays phishable on the fallback | **Adopt** |
+| N3 | **Time-delayed recovery:** a recovery request starts a waiting period (proposed 72 hours), notifies every enrolled device and the e-mail address, and any signed-in device can cancel it with one tap | An attacker who steals the recovery codes and the e-mail account is detected and stopped in the window | Recovery without a support desk; legitimate users wait but do nothing more | No new algorithms | Proven in some consumer services; the risk is users locked out while travelling | **Adopt**, with the delay as Q14 |
+| N3b | **Threshold recovery:** a recovery secret split k-of-n (Shamir) across the user's own devices and chosen contacts, each share sealed with hybrid ECDH+ML-KEM | No single lost or stolen share helps; no server ever holds enough | Recover with "any two of my devices" instead of a paper code | Shamir sharing is information-theoretic, not a NIST or ASD algorithm; the shares' encryption is approved | Implementation and user-understanding risk | **Prototype**, then decide |
+| N4 | **Augmented PAKE (OPAQUE, RFC 9807):** the server never sees the password or stores anything password-equivalent | A server breach yields nothing to guess offline without an online OPRF query per guess | Invisible to the user | Its OPRF suites (RFC 9497) include P-256-SHA256 and P-384-SHA384. But the OPRF, hash-to-curve (RFC 9380) and OPAQUE's 3DH key exchange are **not NIST- or ASD-approved schemes**, and there is **no post-quantum OPAQUE**, so it cannot meet D10's hybrid rule | RFC since July 2025; few audited implementations | **Do not adopt now.** Research only; revisit if a hybrid PQ aPAKE is standardised or approved |
+| N5 | **Compiler-enforced impossible states:** no session without two factor proofs (§4.3); no plaintext leaving a `Secret`; no unsalted password record type; single-use proofs as linear types (Q1b) | Whole bug classes become compile errors rather than test failures | Developers cannot get it wrong; nothing to configure | No new algorithms | Needs checker work (native-path lead); K1.1's linear types help | **Adopt** as the direction; scope with the lead |
+| N6 | **Secure defaults that applications cannot weaken:** limits, lifetimes, algorithms and cookie flags are library constants with bounded tuning only toward stricter values; the checker rejects attempts to loosen them | No insecure deployment by configuration | No security settings to understand; Anchor shows what is fixed | — | Some legitimate needs may be blocked; an escape hatch would need David's approval | **Adopt** |
+| N7 | **Continuous session verification without prompts:** the session is bound to the device key (in the style of Chrome's Device Bound Session Credentials proposal); the device silently re-signs a fresh challenge every few minutes; risk signals (new network or ASN, impossible travel, a failing signature) trigger a step-up only when needed | A stolen session cookie is useless on another device; hijacking is detected within minutes | No routine re-authentication prompts | Hybrid device signatures (ECDSA plus ML-DSA-87) | Emerging; risk signals raise privacy questions (what is logged, and for how long) | **Prototype** the device binding; risk signals as Q15 |
 
 ## 4. The authentication library (Gangway)
 
@@ -645,6 +696,9 @@ first template is GUI-only (D1). The web template needs A5.
 - **Q5.** Should the first Shroud deployment be local only, or also a remote client?
 - **Q7.** Final names: "Gangway" for the authentication library (working name, D3), and
   `lib/forms/` or `lib/gangway/forms` for forms.
+- **Q14.** The time-delay recovery window (N3): 72 hours is proposed.
+- **Q15.** Continuous session risk signals (N7): which signals may be used, what is logged, and how long it is kept.
+- **Q16.** Which of the novel mechanisms N1–N7 to adopt; recommendations are in §3a.
 - **O1 (open item, tracked).** Post-quantum support in WebAuthn and in Secure Enclave or TPM keys
   (§4.9).
 
