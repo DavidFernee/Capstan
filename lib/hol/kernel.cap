@@ -1197,8 +1197,13 @@ void hol_pf_set_mark(Proof w, int m) { w.mark = m; }
 // certificate it has checked (lib/hol/replay.cap), so a wrong reference makes replay fail,
 // never succeed. Records of later steps that use th then point to the reference, and the
 // sealed proof's records can be freed: this is how replay works library by library.
+// A type definition's theorems are not sealed: the type keeps them as its definition, and
+// writing the type needs their record (the witness).
 void hol_seal(Thm th, string cert) {
     if (!K_LOG) { return; }
+    if (let w = th.why) {
+        if (w.rule == R_TYDEF_AR || w.rule == R_TYDEF_RA) { return; }
+    }
     th.why = new Proof{rule: R_IMPORT, p1: none, p2: none, t1: none, more: none, label: cert, mark: 0};
 }
 

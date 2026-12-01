@@ -53,10 +53,18 @@ bool sealed(Thm th) {
     return false;
 }
 
-// Check and seal th as name unless it is absent or already sealed; a rejection is recorded.
+// Whether th is a type definition's theorem, which the kernel does not seal (later proofs carry
+// its small record instead).
+bool type_definition(Thm th) {
+    if (let w = hol_why(th)) { return hol_pf_rule(w) == 12 || hol_pf_rule(w) == 13; }
+    return false;
+}
+
+// Check and seal th as name unless it is absent, already sealed or a type definition's theorem;
+// a rejection is recorded.
 void seal_thm(Checkpoint c, Thm? th, string name) {
     if (let t = th) {
-        if (sealed(t)) { return; }
+        if (sealed(t) || type_definition(t)) { return; }
         string r = checkpoint(c, t, name);
         if (r != "ok") { c.failures.push(name + ": " + r); }
     }
