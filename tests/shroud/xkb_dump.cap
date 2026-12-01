@@ -1,0 +1,51 @@
+// Prints the keysym libxkbcommon's xkb_state_key_get_one_sym would give for
+// every key of a keymap, under a fixed set of modifier masks and layouts, so that
+// tests/shroud/check_xkb.py can compare Shroud's XKB reader with libxkbcommon.
+//
+//     xkb_dump <keymap file>
+//
+// Output: "ok" or "rejected", then one line per key: keycode, repeat flag and
+// the keysyms (hex) for each (layout, mask) pair in order.
+int main() {
+    List<string> a = args(1, 4096, 4096);
+    if (a.len() != 1) { return 2; }
+    XkbKeysymTable table = xkb_keysym_table();
+    if (let text = read_file(a[0], 2097152)) {
+        XkbKeymap km = xkb_parse_keymap(table, text);
+        if (!km.ok) {
+            println("rejected");
+            return 0;
+        }
+        println("ok");
+        List<int> masks = new List<int>();
+        masks.push(0);
+        masks.push(XKB_MOD_SHIFT);
+        masks.push(XKB_MOD_LOCK);
+        masks.push(XKB_MOD_SHIFT | XKB_MOD_LOCK);
+        masks.push(XKB_MOD_CONTROL);
+        masks.push(XKB_MOD_MOD1);
+        masks.push(XKB_MOD_MOD2);
+        masks.push(XKB_MOD_MOD2 | XKB_MOD_SHIFT);
+        masks.push(XKB_MOD_MOD5);
+        masks.push(XKB_MOD_MOD5 | XKB_MOD_SHIFT);
+        masks.push(XKB_MOD_MOD5 | XKB_MOD_LOCK);
+        masks.push(XKB_MOD_CONTROL | XKB_MOD_MOD1);
+        masks.push(XKB_MOD_MOD3);
+        masks.push(XKB_MOD_MOD4);
+        for (int kc = 0; kc <= XKB_MAX_KEYCODE; kc += 1) {
+            if (let key = xkb_find_key(km, kc)) {
+                List<string> parts = new List<string>();
+                parts.push(int_to_str(kc));
+                if (key.repeats) { parts.push("r"); } else { parts.push("-"); }
+                for (int layout = 0; layout < 2; layout += 1) {
+                    for (int m = 0; m < masks.len(); m += 1) {
+                        parts.push(int_to_str(xkb_keysym_for(km, kc, masks[m], layout)));
+                    }
+                }
+                println(join(parts, " "));
+            }
+        }
+        return 0;
+    }
+    return 3;
+}
