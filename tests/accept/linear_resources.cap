@@ -1,0 +1,91 @@
+// spec: decl.linear
+// K1.1 linear resources: each reference taken is given back exactly once on every
+// path, including early error returns, loops, optional acquisition and moves.
+
+struct Obj { string name; int count; int peak; }
+
+linear struct Ref {
+    Obj obj;
+    int count() { return self.obj.count; }
+    string name() { return self.obj.name; }
+}
+
+Obj new_obj(string name) { return new Obj{name: name, count: 0, peak: 0}; }
+
+Ref get(Obj o) {
+    o.count += 1;
+    if (o.count > o.peak) { o.peak = o.count; }
+    return new Ref{obj: o};
+}
+
+Ref? try_get(Obj o, int limit) {
+    if (o.count >= limit) { return none; }
+    return get(o);
+}
+
+void put(Ref r) {
+    r.obj.count -= 1;
+    destroy(r);
+}
+
+// The kernel's goto-unwind ladder: every error path gives back what it took, in
+// reverse order, or the function does not compile.
+int setup(Obj a, Obj b, int size) {
+    Ref ra = get(a);
+    if (size <= 0) {
+        put(ra);
+        return -22;
+    }
+    Ref rb = get(b);
+    if (size > 4096) {
+        put(rb);
+        put(ra);
+        return -12;
+    }
+    int total = ra.count() + rb.count();
+    put(rb);
+    put(ra);
+    return total;
+}
+
+// Ownership moves: into another variable, out through a return value.
+Ref pass_on(Ref r) {
+    Ref moved = r;
+    return moved;
+}
+
+int main() {
+    Obj a = new_obj("a");
+    Obj b = new_obj("b");
+    println(int_to_str(setup(a, b, 0)));
+    println(int_to_str(setup(a, b, 9000)));
+    println(int_to_str(setup(a, b, 64)));
+    println($"after setup: a={a.count} b={b.count}");
+
+    // A reference acquired and released within each iteration.
+    for (int i = 0; i < 3; i += 1) {
+        Ref r = get(a);
+        if (r.count() > 1) {
+            put(r);
+            break;
+        }
+        put(r);
+    }
+
+    // Optional acquisition: a reference exists only where the acquisition succeeded.
+    Ref held = get(b);
+    int refused = 0;
+    for (int j = 0; j < 4; j += 1) {
+        if (let extra = try_get(b, j)) {
+            println($"extra reference to {extra.name()}");
+            put(extra);
+        } else {
+            refused += 1;
+        }
+    }
+    Ref back = pass_on(held);
+    println($"held: {back.count()}, refused: {refused}");
+    put(back);
+    println($"after all: a={a.count} b={b.count} peak a={a.peak} b={b.peak}");
+    return 0;
+}
