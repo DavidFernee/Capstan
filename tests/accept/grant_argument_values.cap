@@ -1,0 +1,35 @@
+// spec: auth.policy auth.grant types.enum types.optional
+// A grant pins the policy's argument values, compared structurally: optional
+// values (present or absent) and enum variants together with their payloads.
+enum Shape { Circle(int r), Label(int size, string text), Blank }
+struct User { int id; }
+
+int weight(Shape s) {
+    match (s) {
+        case Circle(r) { return r; }
+        case Label(size, text) { return size + text.len(); }
+        case Blank { return 0; }
+    }
+}
+
+policy Draw(User u, int? limit, Shape s) {
+    if (let l = limit) { return u.id > 0 && weight(s) <= l; }
+    return u.id > 0;
+}
+protected(Draw) string draw(Grant<Draw> g, User u, int? limit, Shape s) { return "drew " + int_to_str(weight(s)); }
+
+void attempt(User u, int? limit, Shape s) {
+    if (let g = authorize Draw(u, limit, s)) { println(draw(g, u, limit, s)); } else { println("denied"); }
+}
+
+void main() {
+    User u = new User{id: 1};
+    int? unlimited = none;
+    attempt(u, 10, Shape.Label(2, "ab"));
+    attempt(u, unlimited, Shape.Circle(7));
+    attempt(u, 3, Shape.Blank);
+    attempt(u, 1, Shape.Label(5, "long"));
+}
+
+test "a small label is drawn" { assert_granted Draw(new User{id: 1}, 10, Shape.Label(1, "x")); }
+test "an oversized shape is denied" { assert_denied Draw(new User{id: 1}, 1, Shape.Circle(5)); }
