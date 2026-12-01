@@ -297,7 +297,7 @@ def build_native(capstanc, tmp, main_files, name):
     r = subprocess.run([capstanc, "native", "-o", exe, "--rt", "lib/native/rt.cap"] + main_files, cwd=ROOT, capture_output=True, text=True)
     if r.returncode != 0 or not os.path.exists(exe):
         sys.exit(f"{name}: the native backend did not build it:\n{r.stdout}{r.stderr}")
-    os.chmod(exe, 0o755)
+    os.chmod(exe, 0o700)
     return exe
 
 
