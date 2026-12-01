@@ -1,0 +1,85 @@
+import "manifest.cap";
+
+// The specification closure (lib/hol/manifest.cap) on small theorems, so that what it pins is
+// checked without building the slice. kt_check on the release theorems themselves runs in
+// fn_correct_tests.cap and in the library-by-library replay.
+
+Thm mt_must(Thm? th) {
+    if (let t = th) { return t; }
+    assert(false);
+    return hol_axiom_select();
+}
+
+// The constant a definition |- c = t introduces.
+HolTerm mt_lhs(Thm def) {
+    if (let e = hol_dest_eq(hol_concl(def))) { return e.var; }
+    assert(false);
+    return hol_mk_var("?", hol_ty_bool());
+}
+
+HolTerm mt_tm(HolTerm? t) {
+    if (let x = t) { return x; }
+    assert(false);
+    return hol_mk_var("?", hol_ty_bool());
+}
+
+bool mt_has(List<string> l, string s) {
+    for (int i = 0; i < l.len(); i += 1) {
+        if (l[i] == s) { return true; }
+    }
+    return false;
+}
+
+test "two constants with one name: the statements print alike, the closures differ" {
+    HolTerm p = hol_mk_var("p", hol_ty_bool());
+    // K := \p. p   and   K := \p. p = p: the kernel keeps them apart (a constant is its name
+    // with its definition), but both print as K
+    Thm d1 = mt_must(hol_new_definition("K", mt_tm(hol_mk_abs(p, p))));
+    Thm d2 = mt_must(hol_new_definition("K", mt_tm(hol_mk_abs(p, mt_tm(hol_mk_eq(p, p))))));
+    Thm a = mt_must(hol_refl(mt_lhs(d1)));
+    Thm b = mt_must(hol_refl(mt_lhs(d2)));
+    assert(hol_thm_string(a) == hol_thm_string(b));
+    List<string> ca = spec_closure("x", a);
+    List<string> cb = spec_closure("x", b);
+    assert(ca.len() == cb.len());
+    assert(ca[2] == cb[2]);
+    assert(mt_has(ca, "const K : (bool -> bool) := (\\p. p)"));
+    assert(mt_has(cb, "const K : (bool -> bool) := (\\p. (p = p))"));
+    assert(!mt_has(ca, "const K : (bool -> bool) := (\\p. (p = p))"));
+    // both in one statement: the second is marked, so a reader sees two
+    Thm both = mt_must(hol_refl(mt_tm(hol_mk_eq(mt_lhs(d1), mt_lhs(d2)))));
+    List<string> cc = spec_closure("y", both);
+    assert(mt_has(cc, "const K : (bool -> bool) := (\\p. p)"));
+    assert(mt_has(cc, "const K [another definition, 2] : (bool -> bool) := (\\p. (p = p))"));
+}
+
+test "the closure lists hypotheses, the statement, and definitions before their users" {
+    HolTerm p = hol_mk_var("p", hol_ty_bool());
+    Thm d1 = mt_must(hol_new_definition("ID", mt_tm(hol_mk_abs(p, p))));
+    HolTerm id = mt_lhs(d1);
+    Thm d2 = mt_must(hol_new_definition("TWICE", mt_tm(hol_mk_abs(p, mt_tm(hol_mk_comb(id, mt_tm(hol_mk_comb(id, p))))))));
+    Thm h = mt_must(hol_assume(mt_tm(hol_mk_comb(mt_lhs(d2), p))));
+    List<string> c = spec_closure("z", h);
+    assert(c[0] == "theorem z");
+    assert(c[1] == "hypotheses 1");
+    assert(c[2] == "statement " + hol_thm_string(h));
+    // ID before TWICE, each once; = is primitive
+    assert(c.len() == 5);
+    assert(c[3] == "const ID : (bool -> bool) := (\\p. p)");
+    assert(c[4] == "const TWICE : (bool -> bool) := (\\p. (ID (ID p)))");
+    List<string> e = spec_closure("e", d2);
+    assert(mt_has(e, "primitive ="));
+}
+
+test "the pinned manifest lists the release theorems in the manifest's order, with no hypotheses" {
+    List<string> ids = kt_ids();
+    List<string> pinned = kt_pinned_ids();
+    assert(ids.len() == pinned.len());
+    for (int i = 0; i < ids.len(); i += 1) {
+        assert(ids[i] == pinned[i]);
+        List<string> l = kt_pinned(ids[i]);
+        assert(l[0] == "theorem " + ids[i]);
+        assert(l[1] == "hypotheses 0");
+    }
+    assert(kt_pinned("no such theorem").len() == 0);
+}
