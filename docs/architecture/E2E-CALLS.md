@@ -60,7 +60,18 @@ more fuel never changes a result that did not run out.
   `ev_mono` for its expression. Then by induction on the fuel:
   `|- !n m P s st. ~(FST (EXECC n P s st) = 3) ==> EXECC (n + m) P s st = EXECC n P s st` (`exec_mono`).
   `DIVERGES P s st` is defined as running out of fuel for every amount of fuel. **Step 2 is complete.**
-- Next: step 3, the machine side. **A decision is needed first (see below).**
+- Step 3, the instructions: **done** (`lib/hol/x64m.cap`), option 1 below, as no one objected on #741.
+  `I_RET` pops a word and continues at its `w2n`; `I_CALL t` pushes `n2w` of the index after it and
+  jumps to `t`; `I_ADDI r w` is `add r, imm32` (the caller's `add rsp, 8n`); `I_HALT` steps to itself
+  and stands for the runtime's caller (the outermost function's return address points at it; the
+  compiler never emits it). Code addresses in the model are instruction indices; the byte-level
+  link is translation validation's (`e2e_model.cap` will encode `I_CALL` and `I_ADDI` when the model
+  compiler first emits them, so that the encoding is tested when it is added). The step rule of each
+  is proved (`x64m_tests.cap`). No theorem of stage 1 used `ret` stepping to itself: theorems 5 and 6
+  state that the run reaches a state whose instruction is `ret`, which still holds, so they stand
+  unchanged; the CI run of this branch re-checks them against the new `STEPM`.
+- Next: step 3, the frames: the callee's prologue after a `call`, parameters at
+  `[rbp + 16 + 8(n-1-i)]`, and the epilogue's `ret` returning to the caller with `rsp` restored.
 
 ### Step 3: what `ret` means in the model
 

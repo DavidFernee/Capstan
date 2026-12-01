@@ -19,13 +19,18 @@
 //     I_PUSHI w       push imm                 I_SUBI r w     sub r, imm
 //     I_CMPM r b d    cmp r, [b + d]           I_NOP          nop
 //     I_STKOVF        call stack_overflow (the stack limit was reached)
+//     I_CALL t        call t (rel32)           I_ADDI r w     add r, imm
+//     I_HALT          the end of the program (not emitted by the compiler: the return address of
+//                     the outermost function points at it, standing for the runtime's caller)
 //
 // with the condition codes of native.cap: O 0, NO 1, B 2, E 4, NE 5, L 12, LE 14. CF is the
 // unsigned carry or borrow of add, sub and cmp, OF for imul, and cleared by test. OF is defined by the
 // true result as in x64.cap; SF and ZF are the sign and zero of the result (imul leaves them
-// undefined on Intel; here they follow the result, and no code depends on them). STEPM code s runs
-// one instruction; ret, the panic and the stack-overflow stop step to themselves, so RUNM n code s (n steps) stays where it
-// stopped. Proved: the step rule of each instruction; push then pop gives back the value and rsp;
+// undefined on Intel; here they follow the result, and no code depends on them). Code addresses
+// are instruction indices: call pushes n2w of the index after it and jumps; ret pops a word and
+// continues at its w2n (docs/architecture/E2E-CALLS.md, step 3). STEPM code s runs one
+// instruction; the halt, the panic and the stack-overflow stop step to themselves, so RUNM n code s
+// (n steps) stays where it stopped. Proved: the step rule of each instruction; push then pop gives back the value and rsp;
 // and the block native.cap emits for checked + - * (op rax, rcx; jno ok; panic) reaches ok with
 // the true result in rax exactly when it is in range, leaving the other registers and the memory
 // unchanged, and otherwise stops at the panic. Untrusted, like the other libraries.
@@ -234,6 +239,12 @@ void xm_step(X64M m) {
     args.push("(" + su(19) + ", (0, (0, n2w 0)))");
     names.push("I_STKOVF");
     args.push("(" + su(20) + ", (0, (0, n2w 0)))");
+    names.push("I_HALT");
+    args.push("(" + su(21) + ", (0, (0, n2w 0)))");
+    names.push("I_CALL");
+    args.push("\\t. (" + su(22) + ", (t, (0, n2w 0)))");
+    names.push("I_ADDI");
+    args.push("\\r w. (" + su(23) + ", (r, (0, w)))");
     for (int i = 0; i < names.len(); i += 1) {
         Thm? d = hol_new_definition(names[i], xm(m, args[i]));
         ctx_add_const(ctx, names[i], defined(d));
@@ -269,12 +280,16 @@ void xm_step(X64M m) {
     cases.push("MKST " + R + " " + M + " F (word_msb " + a + ") (" + a + " = n2w 0) F " + nx);
     cases.push("COND (CCOND " + r2 + " " + fl + ") (MKST " + R + " " + M + " " + fl + " " + r1 + ") (MKST " + R + " " + M + " " + fl + " " + nx + ")");
     cases.push("MKST " + R + " " + M + " " + fl + " " + r1);
-    cases.push("s");
+    cases.push("MKST (UPD (" + su(4) + ") (word_add " + sp + " (n2w 8)) " + R + ") " + M + " " + fl + " (w2n (" + M + " " + sp + "))");
     cases.push("s");
     cases.push("MKST (UPD (" + su(4) + ") " + spm + " " + R + ") (MUPD " + spm + " " + im + " " + M + ") " + fl + " " + nx);
     cases.push(xm_alu("word_sub", "OF_SUB", "(w2n " + a + " < w2n " + im + ")", R, M, r1, a, im, nx));
     cases.push(xm_cmp(R, M, a, "(" + M + " (word_add " + b + " " + im + "))", nx));
     cases.push("MKST " + R + " " + M + " " + fl + " " + nx);
+    cases.push("s");   // I_STKOVF
+    cases.push("s");   // I_HALT
+    cases.push("MKST (UPD (" + su(4) + ") " + spm + " " + R + ") (MUPD " + spm + " (n2w " + nx + ") " + M + ") " + fl + " " + r1);
+    cases.push(xm_alu("word_add", "OF_ADD", "(EXP 2 64 <= w2n " + a + " + w2n " + im + ")", R, M, r1, a, im, nx));
     string body = "s";
     for (int i = cases.len() - 1; i >= 0; i -= 1) { body = "COND (" + op + " = " + su(i) + ") (" + cases[i] + ") (" + body + ")"; }
     Thm? sd = hol_new_definition("STEPM", xm(m, "\\code s. " + body));
@@ -377,6 +392,9 @@ void xm_rules(X64M m) {
     ins.push("I_CMPM r r2 d");
     ins.push("I_NOP");
     ins.push("I_STKOVF");
+    ins.push("I_HALT");
+    ins.push("I_CALL t");
+    ins.push("I_ADDI r w");
     // CCOND stays folded in the rules, so a jump is stated with its condition
     List<Thm> run_nc = new List<Thm>();
     for (int i = 0; i < run.len(); i += 1) {
