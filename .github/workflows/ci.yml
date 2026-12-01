@@ -88,6 +88,24 @@ jobs:
             tests/ci-failures/
           if-no-files-found: ignore
 
+  # Gates under the pre-sharding job names, `test (<os>, <cc>)`, for anything that requires those
+  # names: one per platform this event tests, passing only if every shard job above passed.
+  test-gate:
+    name: test (${{ matrix.target.os }}, ${{ matrix.target.cc }})
+    needs: test
+    if: always()
+    strategy:
+      matrix:
+        target: ${{ fromJSON((github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/')) && '[{"os":"ubuntu-latest","cc":"gcc"},{"os":"ubuntu-latest","cc":"clang"},{"os":"macos-latest","cc":"clang"}]' || '[{"os":"ubuntu-latest","cc":"gcc"}]') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every shard job passed
+        env:
+          RESULT: ${{ needs.test.result }}
+        run: |
+          echo "shard jobs: ${RESULT}"
+          test "${RESULT}" = success
+
   # The release pipeline's evidence, checked on every change: the workflows lint clean, and the
   # SBOMs of the current tree are valid against the official CycloneDX and SPDX schemas.
   # (tests/run.sh already checks SBOM generation, reproducibility reports and the verifier.)

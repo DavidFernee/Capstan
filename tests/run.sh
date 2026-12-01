@@ -1042,6 +1042,8 @@ HOL_LIBS=(rewrite:"rewriting (matching, instantiation, depth rewriting, beta)" c
 # they run in parallel, CAPSTAN_JOBS at a time (default: the number of CPUs), the longest first.
 # Results are reported in the order above, with the same pass condition as one at a time.
 HOL_JOBS="${CAPSTAN_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)}"
+# macOS runners have 7 GB: at most two of the large libraries (~0.8 GB each, more on macOS) at once.
+[[ -z "${CAPSTAN_JOBS:-}" && "$(uname -s)" == Darwin && "$HOL_JOBS" -gt 2 ]] && HOL_JOBS=2
 HOL_FIRST=" fn_correct cs_correct compile_s ce_correct fn_frame compile_e x64m "
 mkdir -p "$tmp/holpar"
 { for lib in "${HOL_LIBS[@]}"; do n="${lib%%:*}"; [[ "$HOL_FIRST" != *" $n "* ]] || echo "$n"; done

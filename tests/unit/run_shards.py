@@ -82,10 +82,11 @@ TARGET = re.compile(r"""^\s*target: \$\{\{ fromJSON\(\(github\.event_name != 'pu
 def check_platforms(name, text):
     import json
     m = TARGET.findall(text)
-    if len(m) != 1:
-        return ["%s: expected one platform matrix 'target: ${{ fromJSON((github.event_name != "
-                "'pull_request' || startsWith(github.head_ref, 'train/')) && '<all>' || '<subset>') }}'"
-                % name]
+    targets = len(re.findall(r"^\s*target:", text, re.MULTILINE))
+    if not m or len(m) != targets or len(set(m)) != 1:
+        return ["%s: every platform matrix must be 'target: ${{ fromJSON((github.event_name != "
+                "'pull_request' || startsWith(github.head_ref, 'train/')) && '<all>' || '<subset>') }}', "
+                "the same in each job" % name]
     full, light = (json.loads(x) for x in m[0])
     errors = []
     if sorted(map(json.dumps, full)) != sorted(map(json.dumps, PLATFORMS)):
@@ -138,6 +139,9 @@ def self_test():
     assert check_platforms("w", tgt % (full, "[]")), "empty PR set"
     assert check_platforms("w", (tgt % (full, light)).replace("train/", "release/")), "wrong condition"
     assert check_platforms("w", tgt % (full, light) + "runs-on: ${{ matrix.os }}\n"), "stale matrix.os"
+    assert check_platforms("w", tgt % (full, light) * 2) == [], "two jobs, same rule"
+    assert check_platforms("w", tgt % (full, light) + tgt % (light, light)), "two jobs, one drops a platform"
+    assert check_platforms("w", tgt % (full, light) + "        target:\n          - {os: x}\n"), "a job with a plain list"
 
 
 def main(argv):
