@@ -69,6 +69,14 @@ Each run takes one step:
   to `changelog.d/pr-<N>.md` and restores `CHANGELOG.md`. The train PR names both steps. Any other
   conflict leaves the member out.
 
+- **Boundary register.** The register records a sha256 per evidence file, so members that change
+  different evidence don't conflict. A member written before that bumped the old shared
+  `baseline_commit`, its record that it reviewed the register against the evidence it changed. If
+  that bump is its only change to the register, and the register (with `CHANGELOG.md`) is its only
+  conflict, the merge takes `main`'s register and records the digests of the evidence files that
+  member changed, as merged. The train PR lists them. Any other change to the register leaves the
+  member out.
+
 - **Generated reports.** `docs/CONFORMANCE.md`, `docs/CWE-ATLAS.md` and `docs/CWE-CATALOGUE.md`
   are not committed by pull requests (CLAUDE.md). Every train bootstraps the compiler and runs
   `tests/spec_coverage.py`, `tests/cwe/atlas.py --write-doc` and `tests/cwe/catalogue.py

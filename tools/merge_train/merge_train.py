@@ -29,6 +29,7 @@ any branch other than its own train/* branches.
 """
 import argparse
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -255,6 +256,13 @@ def train_body(state, members, regen_note, conflicts, skipped_note=""):
         lines += ["", "Changelog entries added to `CHANGELOG.md` by pull requests written before "
                   "changelog fragments were moved, unchanged, to " + ", ".join(
                       "`%s` (#%d)" % (m["changelog_fragment"], m["pr"]) for m in moved) + "."]
+    reg = [m for m in members if m.get("register_recorded") is not None]
+    if reg:
+        lines += ["", "Pull requests written before per-file boundary digests bumped the old shared "
+                  "`baseline_commit` of `%s`; their merges take `main`'s register and record the "
+                  "digests of the evidence files each changed: " % REGISTER + "; ".join(
+                      "#%d: %s" % (m["pr"], ", ".join("`%s`" % p for p in m["register_recorded"]) or "none")
+                      for m in reg) + "."]
     unioned = [m["pr"] for m in members if m.get("union")]
     if unioned:
         lines += ["", "`CHANGELOG.md` conflicted for %s; both sides were kept (entries are only ever "
@@ -528,13 +536,77 @@ def convert_legacy_changelog(wt, main_sha, member):
 UNION_FILES = ("CHANGELOG.md",)
 
 
-def union_resolve(wt):
-    """If the only conflicts are in UNION_FILES, keep both sides there (CLAUDE.md: changelog
-    entries keep both sides when merging) and stage the result. True if resolved."""
+REGISTER = "docs/assurance/execution-boundaries.json"
+
+
+def legacy_register_bump(wt, member_sha):
+    """The evidence files a member written before per-file digests changed, if its only change to
+    the boundary register is the old shared baseline_commit (its record that it reviewed the
+    register against the evidence it changed); else None."""
+    mb = git(wt, "merge-base", "HEAD", member_sha).stdout.strip()
+    old = git(wt, "show", "%s:%s" % (mb, REGISTER), check=False)
+    mine = git(wt, "show", "%s:%s" % (member_sha, REGISTER), check=False)
+    if old.returncode or mine.returncode:
+        return None
+    try:
+        a, b = json.loads(old.stdout), json.loads(mine.stdout)
+    except ValueError:
+        return None
+    if "baseline_commit" not in b:
+        return None
+    a.pop("baseline_commit", None)
+    b.pop("baseline_commit", None)
+    if a != b:
+        return None
+    return git(wt, "diff", "--name-only", "--no-renames", mb, member_sha).stdout.split()
+
+
+def record_register_digests(wt, paths):
+    """Record the current sha256 of each listed evidence file in the (new-format) register."""
+    path = os.path.join(wt, REGISTER)
+    with open(path, encoding="utf-8") as f:
+        reg = json.load(f)
+    entries = list(reg.get("production_path", [])) + list(reg.get("target_path", []))
+    for b in reg.get("boundaries", []):
+        entries += b.get("artifacts", [])
+    if any(not isinstance(e, dict) for e in entries):
+        return None  # not the per-file-digest format
+    recorded = set()
+    for e in entries:
+        if e.get("path") in paths:
+            with open(os.path.join(wt, e["path"]), "rb") as fh:
+                e["sha256"] = hashlib.sha256(fh.read()).hexdigest()
+            recorded.add(e["path"])
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(json.dumps(reg, indent=2, ensure_ascii=False) + "\n")
+    return sorted(recorded)
+
+
+def union_resolve(wt, member_sha=None, member=None):
+    """Resolve a member's merge when its only conflicts are mechanical, and stage the result.
+
+    CHANGELOG.md keeps both sides (CLAUDE.md: changelog entries keep both sides). The boundary
+    register, for a member written before per-file digests whose only change to it is the old
+    baseline_commit: main's register, with the digests of the evidence files the member changed
+    recorded, which is what that member's baseline bump attested. True if resolved."""
     unmerged = git(wt, "diff", "--name-only", "--diff-filter=U", check=False).stdout.split()
-    if not unmerged or any(f not in UNION_FILES for f in unmerged):
+    allowed = set(UNION_FILES) | ({REGISTER} if member_sha else set())
+    if not unmerged or any(f not in allowed for f in unmerged):
         return False
+    if REGISTER in unmerged:
+        changed = legacy_register_bump(wt, member_sha)
+        if changed is None:
+            return False
+        git(wt, "checkout", "--ours", "--", REGISTER)
+        recorded = record_register_digests(wt, set(changed))
+        if recorded is None:
+            return False
+        git(wt, "add", "--", REGISTER)
+        if member is not None:
+            member["register_recorded"] = recorded
     for f in unmerged:
+        if f == REGISTER:
+            continue
         stages = {}
         for n in (1, 2, 3):
             r = subprocess.run(["git", "show", ":%d:%s" % (n, f)], cwd=wt, capture_output=True)
@@ -553,6 +625,8 @@ def union_resolve(wt):
             for p in stages.values():
                 os.unlink(p)
         git(wt, "add", "--", f)
+        if member is not None:
+            member["union"] = True
     return True
 
 
@@ -576,10 +650,13 @@ def build_train_locally(repo_dir, main_sha, members, log, regen=True):
         msg = "Merge #%d (approved at %s): %s\n\nMerge train: head %s.\n\n%s" % (
             m["pr"], m["approved"][:12], m["title"], m["sha"], AGENT_TRAILER)
         r = git(wt, "merge", "--no-ff", "--no-edit", "-m", msg, m["sha"], check=False)
-        if r.returncode != 0 and union_resolve(wt):
+        if r.returncode != 0 and union_resolve(wt, m["sha"], m):
             git(wt, "commit", "--quiet", "--no-edit")
-            m["union"] = True
-            log("  #%d: kept both sides of %s" % (m["pr"], ", ".join(UNION_FILES)))
+            if m.get("union"):
+                log("  #%d: kept both sides of %s" % (m["pr"], ", ".join(UNION_FILES)))
+            if m.get("register_recorded") is not None:
+                log("  #%d: recorded the digests of %s in the boundary register" % (
+                    m["pr"], ", ".join(m["register_recorded"]) or "no listed file"))
             r = None
         if r is not None and r.returncode != 0:
             git(wt, "merge", "--abort", check=False)

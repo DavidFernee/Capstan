@@ -721,6 +721,75 @@ class LegacyChangelog(unittest.TestCase):
             del base
 
 
+class LegacyRegister(unittest.TestCase):
+    """A member written before per-file digests bumped the shared baseline_commit; the train takes
+    main's register and records the digests of the evidence files the member changed."""
+
+    def run_train(self, member_register):
+        import hashlib
+        import json
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        t = tmp.name
+        origin, seed = os.path.join(t, "origin.git"), os.path.join(t, "seed")
+        git(t, "init", "-q", "--bare", "-b", "main", origin)
+        git(t, "init", "-q", "-b", "main", seed)
+        for k, v in (("user.name", "t"), ("user.email", "t@example.invalid")):
+            git(seed, "config", k, v)
+
+        def commit(files, msg):
+            for name, text in files.items():
+                os.makedirs(os.path.dirname(os.path.join(seed, name)), exist_ok=True)
+                with open(os.path.join(seed, name), "w") as f:
+                    f.write(text)
+            git(seed, "add", "-A")
+            git(seed, "commit", "-q", "-m", msg)
+            return git(seed, "rev-parse", "HEAD")
+        reg = "docs/assurance/execution-boundaries.json"
+        old = {"schema_version": "1.0.0", "baseline_commit": "a" * 40, "production_path": ["src/a.c"],
+               "target_path": ["src/b.c"], "boundaries": [{"id": "X", "artifacts": ["src/a.c", "src/b.c"]}]}
+        dump = lambda d: json.dumps(d, indent=2) + "\n"
+        commit({reg: dump(old), "src/a.c": "a\n", "src/b.c": "b\n", "CHANGELOG.md": "# Changelog\n"}, "base")
+        git(seed, "checkout", "-q", "-b", "pr")
+        head = commit({reg: dump(member_register(old)), "src/a.c": "a\nchanged by the PR\n"}, "PR")
+        git(seed, "checkout", "-q", "main")
+        sha = lambda text: hashlib.sha256(text.encode()).hexdigest()
+        ev = lambda p, text: {"path": p, "sha256": sha(text)}
+        new = {"schema_version": "2.0.0", "production_path": [ev("src/a.c", "a\n")],
+               "target_path": [ev("src/b.c", "b\nchanged on main\n")],
+               "boundaries": [{"id": "X", "artifacts": [ev("src/a.c", "a\n"), ev("src/b.c", "b\nchanged on main\n")]}]}
+        main = commit({reg: dump(new), "src/b.c": "b\nchanged on main\n"}, "per-file digests")
+        git(seed, "push", "-q", origin, "%s:refs/heads/main" % main, "%s:refs/pull/5/head" % head)
+        clone = os.path.join(t, "clone")
+        git(t, "clone", "-q", origin, clone)
+        m = {"pr": 5, "sha": head, "approved": head, "title": "legacy", "approved_at": "1", "comments": []}
+        wt, merged, conflicts, _ = mt.build_train_locally(clone, main, [m], log=lambda *a: None, regen=False)
+        self.addCleanup(git, clone, "worktree", "remove", "--force", wt)
+        return wt, merged, conflicts, sha
+
+    def test_baseline_bump_becomes_recorded_digests(self):
+        import json
+        def bump(old):
+            return dict(old, baseline_commit="b" * 40)
+        wt, merged, conflicts, sha = self.run_train(bump)
+        self.assertEqual(([x["pr"] for x in merged], conflicts), ([5], []))
+        self.assertEqual(merged[0]["register_recorded"], ["src/a.c"])
+        with open(os.path.join(wt, "docs/assurance/execution-boundaries.json")) as f:
+            reg = json.load(f)
+        self.assertNotIn("baseline_commit", reg)
+        want = {"src/a.c": sha("a\nchanged by the PR\n"), "src/b.c": sha("b\nchanged on main\n")}
+        entries = reg["production_path"] + reg["target_path"] + reg["boundaries"][0]["artifacts"]
+        self.assertEqual({e["path"]: e["sha256"] for e in entries}, want)
+        self.assertTrue(all(e["sha256"] == want[e["path"]] for e in entries))
+        self.assertEqual(git(wt, "status", "--porcelain"), "")
+
+    def test_other_register_changes_are_left_out(self):
+        def restructure(old):
+            return dict(old, baseline_commit="b" * 40, target_path=["src/b.c", "src/a.c"])
+        _, merged, conflicts, _ = self.run_train(restructure)
+        self.assertEqual(([x["pr"] for x in merged], [c["pr"] for c in conflicts]), ([], [5]))
+
+
 class LocalBuild(unittest.TestCase):
     """build_train_locally and Run.build against a real bare 'origin' with refs/pull/N/head."""
 
