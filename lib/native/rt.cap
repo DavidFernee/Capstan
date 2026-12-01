@@ -1630,21 +1630,79 @@ bool rt_ct_eq(string a, string b) {
     return d == 0;
 }
 
-// cap_hash: algorithm-tagged SHA-256.
-string rt_hash(string data) { return "cap1$sha256$" + rt_c_to_hex(rt_c_sha256(rt_c_bytes_of(data))); }
+// Accepted integrity-hash schemes (docs/SPEC.md, "Hash and password schemes"), newest
+// first; runtime/capstan_rt.h has the same table. hash() uses the first; hash_verify()
+// accepts exactly these tags.
+List<string> rt_hash_schemes() {
+    List<string> t = new List<string>();
+    t.push("sha256");
+    return t;
+}
 
-// cap_hash_verify: unknown or retired algorithm tags never verify.
+// The record of data under hash scheme k, or none if this runtime lacks its algorithm.
+string? rt_hash_scheme(int k, string data) {
+    List<string> t = rt_hash_schemes();
+    if (k < 0 || k >= t.len() || t[k] != "sha256") { return none; }
+    return "cap1$sha256$" + rt_c_to_hex(rt_c_sha256(rt_c_bytes_of(data)));
+}
+
+// cap_hash.
+string rt_hash(string data) {
+    if (let h = rt_hash_scheme(0, data)) { return h; }
+    rt_panic("hash scheme table names an algorithm this runtime lacks", "CWE-327", 0);
+    return "";
+}
+
+// cap_hash_verify: the tag selects a table entry by exact match; any other tag, an
+// unknown or retired algorithm, never verifies.
 bool rt_hash_verify(string data, string tagged) {
-    if (tagged.len() > 12 && tagged.slice(0, 12) == "cap1$sha256$") { return rt_ct_eq(rt_hash(data), tagged); }
+    List<string> t = rt_hash_schemes();
+    for (int k = 0; k < t.len(); k += 1) {
+        int tn = t[k].len();
+        if (tagged.len() > tn + 6 && tagged.slice(0, 5) == "cap1$" && tagged.slice(5, 5 + tn) == t[k] && tagged.at(5 + tn) == '$') {
+            if (let h = rt_hash_scheme(k, data)) { return rt_ct_eq(h, tagged); }
+            return false;
+        }
+    }
     return false;
 }
 
-// cap_hash_password: PBKDF2-HMAC-SHA256, 600,000 iterations, a random 16-byte salt.
+// Accepted password schemes (docs/SPEC.md, "Hash and password schemes"), newest first;
+// runtime/capstan_rt.h has the same table. hash_password() uses the first;
+// verify_password() accepts a record only if its scheme is exactly one of these, never a
+// cost the record chooses; needs_rehash() is true for every record not made with the
+// first. Each entry is "pbkdf2-sha256$<iterations>", 1..rt_c_PBKDF2_MAX_WORK, canonical
+// decimal. Removing an entry retires it: its records stop verifying.
+List<string> rt_password_schemes() {
+    List<string> t = new List<string>();
+    t.push("pbkdf2-sha256$600000");
+    return t;
+}
+
+// The iteration count of table entry k. A malformed entry is a runtime defect.
+int rt_password_scheme_iter(int k) {
+    List<string> t = rt_password_schemes();
+    if (k < 0 || k >= t.len() || t[k].len() < 15 || t[k].slice(0, 14) != "pbkdf2-sha256$") {
+        rt_panic("password scheme table names an algorithm this runtime lacks", "CWE-327", 0);
+    }
+    string e = t[k];
+    if (e.at(14) < '1' || e.at(14) > '9') { rt_panic("malformed password scheme table", "CWE-1188", 0); }
+    int iter = 0;
+    for (int i = 14; i < e.len(); i += 1) {
+        if (e.at(i) < '0' || e.at(i) > '9' || iter > rt_c_PBKDF2_MAX_WORK) { rt_panic("malformed password scheme table", "CWE-1188", 0); }
+        iter = iter * 10 + (e.at(i) - '0');
+    }
+    if (iter > rt_c_PBKDF2_MAX_WORK) { rt_panic("malformed password scheme table", "CWE-1188", 0); }
+    return iter;
+}
+
+// cap_hash_password: the newest scheme, a random 16-byte salt.
 string rt_hash_password(string pw) {
     if (pw.len() > 256) { rt_panic("password exceeds the 256-byte limit", "CWE-789", 0); }
+    int iter = rt_password_scheme_iter(0);
     List<int> salt = rt_c_bytes_of(rt_random16());
-    List<int> dk = rt_c_pbkdf2_sha256(rt_c_bytes_of(pw), salt, 600000, 32);
-    return "cap1$pbkdf2-sha256$600000$" + rt_c_to_hex(salt) + "$" + rt_c_to_hex(dk);
+    List<int> dk = rt_c_pbkdf2_sha256(rt_c_bytes_of(pw), salt, iter, 32);
+    return "cap1$" + rt_password_schemes()[0] + "$" + rt_c_to_hex(salt) + "$" + rt_c_to_hex(dk);
 }
 
 // cap_unhex: lowercase hexadecimal only; an empty list if any digit is not one.
@@ -1668,46 +1726,46 @@ List<int> rt_unhex(string t, int from, int n) {
     return out;
 }
 
-// cap_parse_password_record: the canonical 123-byte record, or an empty list; otherwise
-// the 16 salt bytes followed by the 32 verifier bytes.
+// cap_parse_password_record: "cap1$<scheme>$<32 hex salt>$<64 hex key>" with <scheme>
+// exactly a table entry. The result is [k] followed by the 16 salt bytes and the 32
+// verifier bytes, where k is the entry's index, or an empty list.
 List<int> rt_password_record(string t) {
     List<int> none_l = new List<int>();
-    if (t.len() != 123 || t.slice(0, 19) != "cap1$pbkdf2-sha256$") { return none_l; }
-    int i = 19;
-    if (t.at(i) < '1' || t.at(i) > '9') { return none_l; }
-    int iter = 0;
-    while (i < 123 && t.at(i) >= '0' && t.at(i) <= '9') {
-        int digit = t.at(i) - '0';
-        if (iter > (600000 - digit) / 10) { return none_l; }
-        iter = iter * 10 + digit;
-        i += 1;
+    List<string> schemes = rt_password_schemes();
+    for (int k = 0; k < schemes.len(); k += 1) {
+        int i = 5 + schemes[k].len();
+        if (t.len() == i + 98 && t.slice(0, 5) == "cap1$" && t.slice(5, i) == schemes[k] && t.at(i) == '$' && t.at(i + 33) == '$') {
+            List<int> salt = rt_unhex(t, i + 1, 16);
+            List<int> want = rt_unhex(t, i + 34, 32);
+            if (salt.len() != 16 || want.len() != 32) { return none_l; }
+            List<int> rec = new List<int>();
+            rec.push(k);
+            for (int s = 0; s < 16; s += 1) { rec.push(salt[s]); }
+            for (int w = 0; w < 32; w += 1) { rec.push(want[w]); }
+            return rec;
+        }
     }
-    if (iter != 600000) { return none_l; }
-    if (i >= 123 || t.at(i) != '$') { return none_l; }
-    i += 1;
-    if (123 - i != 97 || t.at(i + 32) != '$') { return none_l; }
-    List<int> salt = rt_unhex(t, i, 16);
-    List<int> want = rt_unhex(t, i + 33, 32);
-    if (salt.len() != 16 || want.len() != 32) { return none_l; }
-    for (int w = 0; w < 32; w += 1) { salt.push(want[w]); }
-    return salt;
+    return none_l;
 }
 
 // cap_verify_password.
 bool rt_verify_password(string pw, string tagged) {
     if (pw.len() > 256) { return false; }
     List<int> rec = rt_password_record(tagged);
-    if (rec.len() != 48) { return false; }
+    if (rec.len() != 49) { return false; }
     List<int> salt = new List<int>();
-    for (int i = 0; i < 16; i += 1) { salt.push(rec[i]); }
-    List<int> got = rt_c_pbkdf2_sha256(rt_c_bytes_of(pw), salt, 600000, 32);
+    for (int i = 0; i < 16; i += 1) { salt.push(rec[1 + i]); }
+    List<int> got = rt_c_pbkdf2_sha256(rt_c_bytes_of(pw), salt, rt_password_scheme_iter(rec[0]), 32);
     int d = 0;
-    for (int j = 0; j < 32; j += 1) { d = d | (got[j] ^ rec[16 + j]); }
+    for (int j = 0; j < 32; j += 1) { d = d | (got[j] ^ rec[17 + j]); }
     return d == 0;
 }
 
-// cap_needs_rehash: anything but a current canonical record.
-bool rt_needs_rehash(string tagged) { return rt_password_record(tagged).len() != 48; }
+// cap_needs_rehash: true unless the record is well formed and made with the newest scheme.
+bool rt_needs_rehash(string tagged) {
+    List<int> rec = rt_password_record(tagged);
+    return rec.len() != 49 || rec[0] != 0;
+}
 
 // cap_secret_env_bounded: the value of NAME, copied straight into a new string (no other
 // copy of it is made), or none.

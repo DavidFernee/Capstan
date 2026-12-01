@@ -1609,7 +1609,16 @@ static void cap_hex(const unsigned char *p, size_t n, char *out) {
     out[2*n] = 0;
 }
 
-static CapStr *cap_hash(CapStr *data) {
+/* Accepted integrity-hash schemes (docs/SPEC.md, "Hash and password schemes"),
+   newest first. hash() uses the first; hash_verify() accepts exactly these tags
+   and nothing else. Every entry must name an algorithm cap_hash_scheme() computes. */
+static const char *const cap_hash_schemes[] = { "sha256" };
+#define CAP_HASH_SCHEMES (sizeof cap_hash_schemes / sizeof cap_hash_schemes[0])
+
+/* The record "cap1$<scheme>$<hex digest>" of data under scheme k, or NULL if
+   the scheme names no algorithm this runtime computes. */
+static CapStr *cap_hash_scheme(size_t k, CapStr *data) {
+    if (k >= CAP_HASH_SCHEMES || strcmp(cap_hash_schemes[k], "sha256") != 0) return NULL;
     unsigned char dg[32];
     char out[12 + 65];
     CapSha256 s;
@@ -1621,17 +1630,57 @@ static CapStr *cap_hash(CapStr *data) {
     return cap_str_new(out, (int64_t)strlen(out));
 }
 
-static bool cap_hash_verify(CapStr *data, CapStr *tagged) {
-    if (tagged->len > 12 && memcmp(tagged->data, "cap1$sha256$", 12) == 0) {
-        CapStr *h = cap_hash(data);
-        return cap_ct_eq(h->data, h->len, tagged->data, tagged->len);
-    }
-    return false;   /* unknown or retired algorithm tag */
+static CapStr *cap_hash(CapStr *data) {
+    CapStr *h = cap_hash_scheme(0, data);
+    if (!h) cap_panic("hash scheme table names an algorithm this runtime lacks", "CWE-327", 0);
+    return h;
 }
 
+static bool cap_hash_verify(CapStr *data, CapStr *tagged) {
+    /* The tag selects an entry of the table by exact match; any other tag, an
+       unknown or retired algorithm, never verifies. */
+    for (size_t k = 0; k < CAP_HASH_SCHEMES; k++) {
+        size_t tn = strlen(cap_hash_schemes[k]);
+        if (tagged->len > (int64_t)(tn + 6) && memcmp(tagged->data, "cap1$", 5) == 0 &&
+            memcmp(tagged->data + 5, cap_hash_schemes[k], tn) == 0 && tagged->data[5 + tn] == '$') {
+            CapStr *h = cap_hash_scheme(k, data);
+            if (!h) return false;
+            return cap_ct_eq(h->data, h->len, tagged->data, tagged->len);
+        }
+    }
+    return false;
+}
+
+/* The PBKDF2 work bound: no table entry, and no call, may exceed it. */
 #define CAP_PBKDF2_ITER 600000
 #define CAP_PASSWORD_MAX_BYTES 256
-#define CAP_PASSWORD_RECORD_LEN 123
+
+/* Accepted password schemes (docs/SPEC.md, "Hash and password schemes"), newest
+   first. hash_password() uses the first; verify_password() accepts a record only
+   if its scheme is exactly one of these (never a cost the record chooses, so a
+   stored record cannot lower the cost or raise it to exhaust the verifier);
+   needs_rehash() is true for every record not made with the first. Each entry is
+   "pbkdf2-sha256$<iterations>", iterations in 1..CAP_PBKDF2_ITER, canonical
+   decimal. Removing an entry retires it: its records stop verifying. */
+static const char *const cap_password_schemes[] = { "pbkdf2-sha256$600000" };
+#define CAP_PASSWORD_SCHEMES (sizeof cap_password_schemes / sizeof cap_password_schemes[0])
+
+/* The iteration count of table entry k. A malformed entry is a runtime defect. */
+static int cap_password_scheme_iter(size_t k) {
+    static const char alg[] = "pbkdf2-sha256$";
+    const char *e = k < CAP_PASSWORD_SCHEMES ? cap_password_schemes[k] : NULL;
+    if (!e || strncmp(e, alg, sizeof alg - 1) != 0)
+        cap_panic("password scheme table names an algorithm this runtime lacks", "CWE-327", 0);
+    const char *d = e + sizeof alg - 1;
+    long iter = 0;
+    if (*d < '1' || *d > '9') cap_panic("malformed password scheme table", "CWE-1188", 0);
+    for (; *d; d++) {
+        if (*d < '0' || *d > '9' || iter > CAP_PBKDF2_ITER) cap_panic("malformed password scheme table", "CWE-1188", 0);
+        iter = iter * 10 + (*d - '0');
+    }
+    if (iter < 1 || iter > CAP_PBKDF2_ITER) cap_panic("malformed password scheme table", "CWE-1188", 0);
+    return (int)iter;
+}
 
 static void cap_pbkdf2(const char *pw, size_t pn, const unsigned char *salt, size_t sn, int iter, unsigned char out[32]) {
     if (!pw || !salt || !out || pn > CAP_PASSWORD_MAX_BYTES || sn > 64 ||
@@ -1662,15 +1711,16 @@ static CapStr *cap_hash_password(CapStr *pw) {
         cap_panic("invalid password input", "CWE-476", 0);
     if (pw->len > CAP_PASSWORD_MAX_BYTES)
         cap_panic("password exceeds the 256-byte limit", "CWE-789", 0);
+    int iter = cap_password_scheme_iter(0);
     unsigned char salt[16], dk[32];
-    char shex[33], dhex[65], out[128];
+    char shex[33], dhex[65], out[160];
     FILE *r = fopen("/dev/urandom", "rb");
     if (!r || fread(salt, 1, 16, r) != 16) { fprintf(stderr, "capstan: no secure randomness available\n"); exit(103); }
     fclose(r);
-    cap_pbkdf2(pw->data, (size_t)pw->len, salt, 16, CAP_PBKDF2_ITER, dk);
+    cap_pbkdf2(pw->data, (size_t)pw->len, salt, 16, iter, dk);
     cap_hex(salt, 16, shex); cap_hex(dk, 32, dhex);
     cap_wipe(dk, sizeof dk);
-    int n = snprintf(out, sizeof out, "cap1$pbkdf2-sha256$%d$%s$%s", CAP_PBKDF2_ITER, shex, dhex);
+    int n = snprintf(out, sizeof out, "cap1$%s$%s$%s", cap_password_schemes[0], shex, dhex);
     /* dhex is a second stack copy of the password-derived verifier key. */
     cap_wipe(dhex, sizeof dhex);
     CapStr *record = cap_str_new(out, n);
@@ -1696,44 +1746,40 @@ static int cap_unhex(const char *h, size_t n, unsigned char *out) {
     return 1;
 }
 
-/* Parse the complete, canonical current password-record format. Stored records
-   are untrusted input: no C-string operation may read beyond CapStr.len, and
-   the cost is fixed to the current generation profile until a legacy migration
-   policy is explicitly approved. */
-static bool cap_parse_password_record(CapStr *tagged,
-                                      unsigned char salt[16],
-                                      unsigned char want[32]) {
-    static const char prefix[] = "cap1$pbkdf2-sha256$";
-    const size_t prefix_len = sizeof prefix - 1;
-    if (!tagged || tagged->len != CAP_PASSWORD_RECORD_LEN) return false;
-    size_t n = CAP_PASSWORD_RECORD_LEN;
-    if (memcmp(tagged->data, prefix, prefix_len) != 0) return false;
-    size_t i = prefix_len;
-    if (tagged->data[i] < '1' || tagged->data[i] > '9') return false;
-    unsigned iter = 0;
-    while (i < n && tagged->data[i] >= '0' && tagged->data[i] <= '9') {
-        unsigned digit = (unsigned)(tagged->data[i] - '0');
-        if (iter > ((unsigned)CAP_PBKDF2_ITER - digit) / 10u) return false;
-        iter = iter * 10u + digit;
-        i++;
+/* Parse a stored password record: "cap1$<scheme>$<32 hex salt>$<64 hex key>"
+   where <scheme> is exactly an entry of cap_password_schemes. Returns the entry's
+   index, or -1. Stored records are untrusted input: nothing reads beyond
+   CapStr.len, the cost is the table's and never the record's, and hex digits
+   are lowercase only, so each verifier has exactly one record form. */
+static int cap_parse_password_record(CapStr *tagged,
+                                     unsigned char salt[16],
+                                     unsigned char want[32]) {
+    if (!tagged || tagged->len < 0) return -1;
+    size_t n = (size_t)tagged->len;
+    for (size_t k = 0; k < CAP_PASSWORD_SCHEMES; k++) {
+        size_t sn = strlen(cap_password_schemes[k]);
+        size_t i = 5 + sn;
+        if (n != i + 1 + 32 + 1 + 64) continue;
+        if (memcmp(tagged->data, "cap1$", 5) != 0 ||
+            memcmp(tagged->data + 5, cap_password_schemes[k], sn) != 0 ||
+            tagged->data[i] != '$' || tagged->data[i + 33] != '$') continue;
+        if (!cap_unhex(tagged->data + i + 1, 16, salt) ||
+            !cap_unhex(tagged->data + i + 34, 32, want)) return -1;
+        return (int)k;
     }
-    if (iter != (unsigned)CAP_PBKDF2_ITER) return false;
-    if (i >= n || tagged->data[i++] != '$') return false;
-    if (n - i != 32 + 1 + 64 || tagged->data[i + 32] != '$') return false;
-    if (!cap_unhex(tagged->data + i, 16, salt)) return false;
-    if (!cap_unhex(tagged->data + i + 33, 32, want)) return false;
-    return true;
+    return -1;
 }
 
 static bool cap_verify_password(CapStr *pw, CapStr *tagged) {
     if (!pw || pw->len < 0 || pw->len > CAP_PASSWORD_MAX_BYTES) return false;
     unsigned char salt[16] = {0}, want[32] = {0}, got[32] = {0};
-    if (!cap_parse_password_record(tagged, salt, want)) {
+    int k = cap_parse_password_record(tagged, salt, want);
+    if (k < 0) {
         cap_wipe(salt, sizeof salt);
         cap_wipe(want, sizeof want);
         return false;
     }
-    cap_pbkdf2(pw->data, (size_t)pw->len, salt, 16, CAP_PBKDF2_ITER, got);
+    cap_pbkdf2(pw->data, (size_t)pw->len, salt, 16, cap_password_scheme_iter((size_t)k), got);
     bool ok = cap_ct_eq((const char *)got, 32, (const char *)want, 32);
     cap_wipe(salt, sizeof salt);
     cap_wipe(want, sizeof want);
@@ -1741,9 +1787,10 @@ static bool cap_verify_password(CapStr *pw, CapStr *tagged) {
     return ok;
 }
 
+/* True unless the record is well formed and made with the newest scheme. */
 static bool cap_needs_rehash(CapStr *tagged) {
     unsigned char salt[16] = {0}, want[32] = {0};
-    bool current = cap_parse_password_record(tagged, salt, want);
+    bool current = cap_parse_password_record(tagged, salt, want) == 0;
     cap_wipe(salt, sizeof salt);
     cap_wipe(want, sizeof want);
     return !current;

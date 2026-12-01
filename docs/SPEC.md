@@ -185,8 +185,8 @@ explicitly. Their meaning therefore never depends on precedence.
 | `sql_query("literal", params...)` | query text must be a literal; values are bound parameters |
 | `run("program", args...)` | program must be a literal; no shell; arguments are passed separately; every computed (non-literal) argument must follow a literal `"--"` (CWE-88). If the program is a shell, interpreter or launcher (`sh`, `bash`, `env`, `xargs`, `sudo`, `ssh`, `python…`, `perl…`, `node` and others, matched without directory or `.exe`), every argument must be a literal (CWE-78) |
 | `secret_env("NAME")` → `Secret?`, `secret_eq(secret, other)` | environment variable names must be string literals without embedded NUL (CWE-158); `secret_env` copies the value into a managed Secret but does not remove the host process-environment copy; `secret_eq` comparison is content-independent for equal-length inputs, with operand lengths public |
-| `hash(x)`, `hash_verify(x, h)` | integrity hashing; output tagged `cap1$sha256$…`; not for passwords (CWE-916); `hash()` of a `Secret` is an error (CWE-532), `hash_verify()` of one is allowed |
-| `hash_password(p)`, `verify_password(p, h)`, `needs_rehash(h)` | PBKDF2-SHA256 with 600,000 iterations; output carries its algorithm and cost |
+| `hash(x)`, `hash_verify(x, h)` | integrity hashing with the newest hash scheme (see [Hash and password schemes](#hash-and-password-schemes)); output tagged `cap1$sha256$…`; `hash_verify` accepts only tags in the scheme table; not for passwords (CWE-916); `hash()` of a `Secret` is an error (CWE-532), `hash_verify()` of one is allowed |
+| `hash_password(p)`, `verify_password(p, h)`, `needs_rehash(h)` | `hash_password` uses the newest password scheme (today PBKDF2-SHA256, 600,000 iterations) and the record carries it; `verify_password` accepts any scheme still in the table; `needs_rehash` is true unless the record uses the newest. See [Hash and password schemes](#hash-and-password-schemes) |
 | `host_display()` → `DisplayConnection?`, `host_shm(ceiling)` → `ShmAuthority?`, `host_clock()` → `MonotonicClock?` | host-authority issuers, callable only in `main` or a test (CWE-250). `host_display` connects to the session's Wayland socket (`$WAYLAND_DISPLAY`, relative to `$XDG_RUNTIME_DIR` unless absolute); `host_shm` grants a live shared-memory budget of 1..2^30 bytes. Linux only; elsewhere they give `none` |
 | `display_send(c, bytes, shm?, timeout_ms)` → `int`, `display_receive(c, max, timeout_ms)` → `Tainted?`, `display_status(c)` → `int` | `display_send` sends all of 1..2^20 bytes, attaching `shm`'s descriptor once, and gives 0; on any failure it gives a negative HostError and poisons the connection, so partial bytes or a committed descriptor are never resent. `display_receive` gives up to `max` (1..2^20) bytes, `""` on timeout, or `none` once the peer closed or the connection is poisoned; a descriptor from the peer is a protocol violation (closed, connection poisoned). Timeouts are 0..60,000 ms, measured against an absolute monotonic deadline |
 | `shm_create(auth, n)` → `SharedMemory?`, `shm_write_pixels(m, offset, px, first, count)` → `int` | an anonymous, sealed (no grow, no shrink) object of exactly `n` bytes within the authority's remaining budget; `shm_write_pixels` writes the low 32 bits of each `int` as little-endian words, range-checked before any write; 0 or a negative HostError |
@@ -194,6 +194,37 @@ explicitly. Their meaning therefore never depends on precedence.
 
 In v0.1, `sql_query` and `run` are demonstration sinks: they print what they would execute.
 
+
+## Hash and password schemes
+
+Each language version fixes two tables of accepted schemes, newest first. The
+runtimes (`runtime/capstan_rt.h`, `lib/native/rt.cap` and stage 0) hold identical
+copies.
+
+| Table | Entries, newest first |
+|---|---|
+| hash schemes | `sha256` |
+| password schemes | `pbkdf2-sha256$600000` |
+
+- `hash()` and `hash_password()` always use the newest entry. A record names its
+  scheme: `cap1$<scheme>$<digest>`, or `cap1$<scheme>$<salt>$<key>` for passwords
+  (16-byte salt and 32-byte key, lowercase hexadecimal).
+- `hash_verify()` and `verify_password()` accept a record only if its scheme is
+  **exactly** an entry of the table. The cost comes from the table, never from the
+  record, so a stored or attacker-supplied record can neither lower the cost
+  (downgrade) nor raise it (CWE-400). Unknown algorithms, costs not in the table and
+  malformed records never verify.
+- `needs_rehash(h)` is true for every record that is not well formed under the newest
+  password scheme. The intended use: after a successful `verify_password`, if
+  `needs_rehash` holds, store `hash_password()` of the same password.
+- **Upgrading.** A language version that strengthens a scheme puts the new entry first
+  and keeps the old one below it. Existing records keep verifying, report
+  `needs_rehash`, and are replaced at the next log-in, with no change to user code.
+  A later version may retire the old entry; records still using it then stop
+  verifying. An entry is added only if it is at least as strong as the one it
+  succeeds, and is retired once it is weaker than current guidance.
+- Every entry's cost is bounded (PBKDF2 at most 600,000 iterations per output block
+  today), and the key comparison is constant-time for equal-length operands.
 
 ## Secret comparison
 

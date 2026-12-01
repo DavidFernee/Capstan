@@ -803,17 +803,34 @@ def b_secret_env(n, mx):
     return value
 def b_secret_eq(a, b):
     import hmac; return hmac.compare_digest(a.encode("latin-1"), b.encode("latin-1"))
+# Hash and password scheme tables (docs/SPEC.md), newest first, as in both runtimes.
+HASH_SCHEMES = ["sha256"]
+PASSWORD_SCHEMES = ["pbkdf2-sha256$600000"]
 def b_hash(d): return "cap1$sha256$" + hashlib.sha256(d.encode("latin-1")).hexdigest()
-def b_hash_verify(d, t): return t.startswith("cap1$sha256$") and b_secret_eq(b_hash(d), t)
+def b_hash_verify(d, t):
+    return any(t.startswith("cap1$" + k + "$") for k in HASH_SCHEMES) and b_secret_eq(b_hash(d), t)
+def _pw_iter(k): return int(PASSWORD_SCHEMES[k].split("$")[1])
 def b_hash_password(p):
     s = os.urandom(16)
-    return "cap1$pbkdf2-sha256$600000$%s$%s" % (s.hex(), hashlib.pbkdf2_hmac("sha256", p.encode("latin-1"), s, 600000).hex())
+    dk = hashlib.pbkdf2_hmac("sha256", p.encode("latin-1"), s, _pw_iter(0)).hex()
+    return "cap1$%s$%s$%s" % (PASSWORD_SCHEMES[0], s.hex(), dk)
+def _pw_record(t):
+    # The cost is the table's, never the record's: only an exact table entry is accepted.
+    for k, sch in enumerate(PASSWORD_SCHEMES):
+        head = "cap1$" + sch + "$"
+        if len(t) == len(head) + 97 and t.startswith(head) and t[len(head) + 32] == "$":
+            salt, want = t[len(head):len(head) + 32], t[len(head) + 33:]
+            if all(c in "0123456789abcdef" for c in salt + want): return k, bytes.fromhex(salt), want
+            return None
+    return None
 def b_verify_password(p, t):
-    parts = t.split("$")
-    if len(parts) != 5 or parts[1] != "pbkdf2-sha256": return False
-    dk = hashlib.pbkdf2_hmac("sha256", p.encode("latin-1"), bytes.fromhex(parts[3]), int(parts[2])).hex()
-    return b_secret_eq(dk, parts[4])
-def b_needs_rehash(t): return not t.startswith("cap1$pbkdf2-sha256$600000$")
+    r = _pw_record(t)
+    if r is None or len(p.encode("latin-1")) > 256: return False
+    dk = hashlib.pbkdf2_hmac("sha256", p.encode("latin-1"), r[1], _pw_iter(r[0])).hex()
+    return b_secret_eq(dk, r[2])
+def b_needs_rehash(t):
+    r = _pw_record(t)
+    return r is None or r[0] != 0
 '''
 
 METHODS = {
