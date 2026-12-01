@@ -157,6 +157,14 @@ Built on step 3's `call_run` for the return, and `fn_frame.cap` for the callee's
 caller's pushes (the frame lemmas take the entry `rsp`, so a frame above another is the same lemma
 at a lower `rsp`).
 
+### Step 4 progress
+
+- The compiler with calls: **defined** (`lib/hol/compile_c.cap`): `VD`, `ISLEAF`, `NARGS` and `CEC`,
+  as above (an empty argument list, `ANIL`, emits no code; `add rsp` only when there are arguments).
+- Agreement with stage 1: **proved**, `|- !e E k. NC e ==> CEC e 0 E k = CE e k` (`cec_agree`), by
+  tree induction from `VD 0 x = SLOT x` (`vd_zero`).
+- Next: theorem 4' for `CEC`, then `CSXC` and 5'.
+
 ## Order of work
 
 1. `EVALC`/`EXECC` with calls, and the lemma that they agree with stage 1 on call-free programs.
