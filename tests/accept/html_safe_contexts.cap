@@ -1,0 +1,26 @@
+// spec: types.html
+// escape_html() is accepted where HTML escaping is enough: element text and
+// quoted attribute values that are neither URLs, styles nor event handlers.
+Html line(string label, Html body) { return escape_html(label) + ": " + body + "<br>"; }
+
+Html page(Tainted name) {
+    Html out = "<p>" + escape_html(name) + "</p>";
+    out += line("title", "<a title=\"" + escape_html(name) + "\">x</a>");
+    out += line("single", "<a title='" + escape_html(name) + "'>x</a>");
+    out += line("spaced", "<a title = \"" + escape_html(name) + "\">x</a>");
+    out += line("other quote", "<a title=\"it's " + escape_html(name) + "\">x</a>");
+    out += line("data attribute", "<a data-user=\"" + escape_html(name) + "\">x</a>");
+    out += line("short on", "<a on=\"" + escape_html(name) + "\">x</a>");
+    out += line("second attribute", "<a href=\"/home\" title=\"" + escape_html(name) + "\">x</a>");
+    out += line("closed tag", "<a href=\"/home\">" + escape_html(name) + "</a>");
+    out += line("closed script", "<SCRIPT src=\"/a.js\"></script><p>" + escape_html(name) + "</p>");
+    out += line("closed style", "<style>p {}</style><p>" + escape_html(name) + "</p>");
+    out += line("closed comment", "<!-- note --><p>" + escape_html(name) + "</p>");
+    return out;
+}
+
+int main() {
+    if (!write_html_file("/dev/null", page(taint("<b>\"Bo\" & 'Al'</b>")))) { return 1; }
+    println("escape_html() accepted in element text and quoted plain attributes");
+    return 0;
+}
