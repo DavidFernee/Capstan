@@ -83,12 +83,15 @@ Capstan has its own proof checker, written in Capstan: an LCF-style kernel for h
 | Capstan statements to x86-64 (theorem 5) | for every well-formed statement (assignment, sequencing, `if`, `while`, `return`), the code does what the formal semantics says |
 | Capstan int-only functions to x86-64 (theorem 6) | model prologue, body and epilogue correctness, subject to the stated frame and stack conditions |
 
+Alongside them, a translation-validation test (theorem 7 of [E2E-SLICE.md](docs/architecture/E2E-SLICE.md)) checks, for six test programs, that the bytes `compiler/native.cap` emits equal the encoding of the model compiler's proved code, apart from values the model leaves open. It is test evidence for those programs, not a proof about `native.cap`.
+
 These theorems are about a **model** compiler that emits the same instructions as `compiler/native.cap`, for a subset of the language (64-bit integers and the statements above). They do not yet cover the production compiler's own code, function calls, other types, memory or the collector, and the kernel itself is trusted. The route from here is set by RFC Amendment 2:
 
 - the verified compiler is defined and proved in the logic, and the production emitter is generated from those definitions with a proof that the code computes them (the CakeML approach), instead of proving the hand-written emitter after the fact;
 - theorems are stated from frozen versions of CCAM, so new language features do not reopen them;
 - three methods with distinct roles: the HOL proofs are the proof of record, Lean restates the key theorem statements independently as a check on the specification, and the executable CCAM models are the test oracle;
 - the kernel is itself to be proved sound (as the Candle project did for HOL Light), and the compiler bootstrapped inside the logic (as CakeML is).
+- every release theorem must be re-derived by the independent checker within a declared CI budget before the formal proof is widened, and CWE claims, optimisations and the trusted base are traced to the theorem manifest ([RFC §22.7](docs/architecture/NATIVE-COMPILER-ARCHITECTURE-RFC.md#227-assurance-traceability-and-engineering-acceptance)).
 
 See [HOL-KERNEL.md](docs/architecture/HOL-KERNEL.md) for the trust argument and the libraries, and [FORMAL-VERIFICATION.md](docs/architecture/FORMAL-VERIFICATION.md) for the strategy.
 

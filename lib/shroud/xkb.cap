@@ -1,0 +1,1616 @@
+// Shroud: a bounded, fail-closed reader for XKB text keymaps (format v1).
+//
+// A Wayland compositor sends the keyboard layout as an XKB keymap in text form
+// (wl_keyboard.keymap, format xkb_v1): normally the fully resolved output of
+// libxkbcommon's xkb_keymap_get_as_string, with no include statements. This file
+// turns those bytes into a table from (keycode, modifiers, layout group) to keysym,
+// in Capstan, so that no C keyboard library sits in Shroud's trusted base.
+//
+// The keymap comes from the compositor and is untrusted (Tainted). Every budget is
+// fixed: bytes, tokens, nesting, key codes, keys, levels, groups, types, virtual
+// modifiers and interpretations. Anything outside them, any include statement and
+// any syntax error rejects the whole keymap; no partial keymap is ever used.
+//
+// What is modelled, following libxkbcommon's semantics:
+// - xkb_keycodes: key names, aliases;
+// - xkb_types: virtual modifier declarations, modifiers, map[] and preserve[];
+// - xkb_compat: interpret statements (keysym, predicate, virtualModifier,
+//   useModMapMods, repeat) to derive virtual modifier mappings and key repeat;
+// - xkb_symbols: key symbols per group, explicit and automatic key types,
+//   virtualMods, repeat, modifier_map.
+// Actions are skipped: the compositor runs the state machine and sends the
+// resulting modifier masks and group (wl_keyboard.modifiers). Geometry is skipped.
+// A level holding more than one keysym ({ a, b }) gives NoSymbol, as libxkbcommon's
+// "one sym" lookup does.
+
+const int XKB_MAX_KEYMAP_BYTES = 1048576;
+const int XKB_MAX_TOKENS = 262144;
+const int XKB_MAX_DEPTH = 16;
+const int XKB_MAX_KEYCODE = 4095;
+const int XKB_MAX_KEY_NAMES = 2048;
+const int XKB_MAX_ALIASES = 2048;
+const int XKB_MAX_KEYS = 2048;
+const int XKB_MAX_TYPES = 128;
+const int XKB_MAX_TYPE_ENTRIES = 64;
+const int XKB_MAX_LEVELS = 16;
+const int XKB_MAX_GROUPS = 4;
+const int XKB_MAX_VMODS = 24;
+const int XKB_MAX_INTERPRETS = 1024;
+const int XKB_MAX_MODMAP_ENTRIES = 2048;
+
+const int XKB_T_EOF = 0;
+const int XKB_T_IDENT = 1;
+const int XKB_T_NUM = 2;
+const int XKB_T_STR = 3;
+const int XKB_T_KEYNAME = 4;
+const int XKB_T_PUNCT = 5;
+
+// Real modifier bits, in libxkbcommon's index order.
+const int XKB_MOD_SHIFT = 1;
+const int XKB_MOD_LOCK = 2;
+const int XKB_MOD_CONTROL = 4;
+const int XKB_MOD_MOD1 = 8;
+const int XKB_MOD_MOD2 = 16;
+const int XKB_MOD_MOD3 = 32;
+const int XKB_MOD_MOD4 = 64;
+const int XKB_MOD_MOD5 = 128;
+const int XKB_REAL_MODS = 255;
+
+// Interpretation predicates.
+const int XKB_MATCH_NONE = 0;
+const int XKB_MATCH_ANY_OR_NONE = 1;
+const int XKB_MATCH_ANY = 2;
+const int XKB_MATCH_ALL = 3;
+const int XKB_MATCH_EXACTLY = 4;
+
+const int XKB_KEY_NOSYMBOL = 0;
+
+// ---- keysyms ---------------------------------------------------------------------------
+
+struct XkbKeysymTable {
+    Map<int> by_name;   // keysym name -> keysym
+    Map<int> ucs_of;    // legacy keysym (decimal) -> Unicode code point
+    Map<int> sym_of;    // Unicode code point (decimal) -> first legacy keysym
+}
+
+int xkb_hex_digit(int c) {
+    if (c >= 48 && c <= 57) { return c - 48; }
+    if (c >= 97 && c <= 102) { return c - 87; }
+    if (c >= 65 && c <= 70) { return c - 55; }
+    return -1;
+}
+
+int xkb_trusted_hex(string s, int a, int b) {
+    int v = 0;
+    for (int i = a; i < b; i += 1) { v = v * 16 + xkb_hex_digit(s.at(i)); }
+    return v;
+}
+
+// Builds the name table from the generated list in xkb_keysyms.cap (trusted).
+XkbKeysymTable xkb_keysym_table() {
+    XkbKeysymTable t = new XkbKeysymTable{by_name: new Map<int>(), ucs_of: new Map<int>(), sym_of: new Map<int>()};
+    string text = xkb_keysym_table_text();
+    int n = text.len();
+    int i = 0;
+    while (i < n) {
+        int a = i;
+        while (text.at(i) != 32) { i += 1; }
+        string name = text.slice(a, i);
+        i += 1;
+        int b = i;
+        while (text.at(i) != 32) { i += 1; }
+        int sym = xkb_trusted_hex(text, b, i);
+        i += 1;
+        int c = i;
+        while (text.at(i) != 10) { i += 1; }
+        int ucs = xkb_trusted_hex(text, c, i);
+        i += 1;
+        if (!t.by_name.has(name)) { t.by_name.set(name, sym); }
+        if (ucs != 0) {
+            string sk = int_to_str(sym);
+            if (!t.ucs_of.has(sk)) { t.ucs_of.set(sk, ucs); }
+            string uk = int_to_str(ucs);
+            if (!t.sym_of.has(uk)) { t.sym_of.set(uk, sym); }
+        }
+    }
+    return t;
+}
+
+// The Unicode code point a keysym stands for, or 0 if none. Control keys
+// (BackSpace, Tab, Return, Escape, Delete) have none here: Shroud reports them as
+// keys, not text.
+int xkb_keysym_to_ucs(XkbKeysymTable t, int sym) {
+    if ((sym >= 0x20 && sym <= 0x7E) || (sym >= 0xA0 && sym <= 0xFF)) { return sym; }
+    if (sym >= 0x01000100 && sym <= 0x0110FFFF) { return sym - 0x01000000; }
+    if (sym == 0xFF80) { return 0x20; }           // KP_Space
+    if (sym >= 0xFFAA && sym <= 0xFFB9) {         // KP_Multiply .. KP_9
+        if (sym == 0xFFAA) { return 0x2A; }
+        if (sym == 0xFFAB) { return 0x2B; }
+        if (sym == 0xFFAC) { return 0x2C; }
+        if (sym == 0xFFAD) { return 0x2D; }
+        if (sym == 0xFFAE) { return 0x2E; }
+        if (sym == 0xFFAF) { return 0x2F; }
+        if (sym >= 0xFFB0) { return sym - 0xFFB0 + 0x30; }
+        return 0;
+    }
+    if (sym == 0xFFBD) { return 0x3D; }           // KP_Equal
+    if (let u = t.ucs_of.get(int_to_str(sym))) { return u; }
+    return 0;
+}
+
+int xkb_ucs_to_keysym(XkbKeysymTable t, int ucs) {
+    if ((ucs >= 0x20 && ucs <= 0x7E) || (ucs >= 0xA0 && ucs <= 0xFF)) { return ucs; }
+    if (let s = t.sym_of.get(int_to_str(ucs))) { return s; }
+    if (ucs >= 0x100 && ucs <= 0x10FFFF) { return ucs + 0x01000000; }
+    return XKB_KEY_NOSYMBOL;
+}
+
+// Simple one-to-one case mappings for the scripts keyboards commonly type.
+int xkb_ucs_upper(int c) {
+    if (c >= 0x61 && c <= 0x7A) { return c - 0x20; }
+    if (c >= 0xE0 && c <= 0xFE && c != 0xF7) { return c - 0x20; }
+    if (c == 0xFF) { return 0x178; }
+    if (c == 0xDF) { return 0x1E9E; }
+    if (c == 0xB5) { return 0x39C; }
+    if (c == 0x17F) { return 0x53; }
+    if ((c >= 0x100 && c <= 0x137) || (c >= 0x14A && c <= 0x177)) {
+        if (c % 2 == 1) { return c - 1; }
+        return c;
+    }
+    if ((c >= 0x139 && c <= 0x148) || (c >= 0x179 && c <= 0x17E)) {
+        if (c % 2 == 0) { return c - 1; }
+        return c;
+    }
+    if (c >= 0x3B1 && c <= 0x3C9 && c != 0x3C2) { return c - 0x20; }
+    if (c == 0x3C2) { return 0x3A3; }
+    if (c == 0x3AC) { return 0x386; }
+    if (c >= 0x3AD && c <= 0x3AF) { return c - 0x25; }
+    if (c == 0x3CC) { return 0x38C; }
+    if (c == 0x3CD || c == 0x3CE) { return c - 0x3F; }
+    if (c >= 0x430 && c <= 0x44F) { return c - 0x20; }
+    if (c >= 0x450 && c <= 0x45F) { return c - 0x50; }
+    if ((c >= 0x460 && c <= 0x481) || (c >= 0x48A && c <= 0x4BF) || (c >= 0x4D0 && c <= 0x52F)) {
+        if (c % 2 == 1) { return c - 1; }
+        return c;
+    }
+    if (c >= 0x561 && c <= 0x586) { return c - 0x30; }
+    if ((c >= 0x1E00 && c <= 0x1E95) || (c >= 0x1EA0 && c <= 0x1EFF)) {
+        if (c % 2 == 1) { return c - 1; }
+        return c;
+    }
+    return c;
+}
+
+int xkb_ucs_lower(int c) {
+    if (c >= 0x41 && c <= 0x5A) { return c + 0x20; }
+    if (c >= 0xC0 && c <= 0xDE && c != 0xD7) { return c + 0x20; }
+    if (c == 0x178) { return 0xFF; }
+    if (c == 0x1E9E) { return 0xDF; }
+    if ((c >= 0x100 && c <= 0x137) || (c >= 0x14A && c <= 0x177)) {
+        if (c % 2 == 0) { return c + 1; }
+        return c;
+    }
+    if ((c >= 0x139 && c <= 0x148) || (c >= 0x179 && c <= 0x17E)) {
+        if (c % 2 == 1) { return c + 1; }
+        return c;
+    }
+    if (c >= 0x391 && c <= 0x3A9 && c != 0x3A2) { return c + 0x20; }
+    if (c == 0x386) { return 0x3AC; }
+    if (c >= 0x388 && c <= 0x38A) { return c + 0x25; }
+    if (c == 0x38C) { return 0x3CC; }
+    if (c == 0x38E || c == 0x38F) { return c + 0x3F; }
+    if (c >= 0x410 && c <= 0x42F) { return c + 0x20; }
+    if (c >= 0x400 && c <= 0x40F) { return c + 0x50; }
+    if ((c >= 0x460 && c <= 0x481) || (c >= 0x48A && c <= 0x4BF) || (c >= 0x4D0 && c <= 0x52F)) {
+        if (c % 2 == 0) { return c + 1; }
+        return c;
+    }
+    if (c >= 0x531 && c <= 0x556) { return c + 0x30; }
+    if ((c >= 0x1E00 && c <= 0x1E95) || (c >= 0x1EA0 && c <= 0x1EFF)) {
+        if (c % 2 == 0) { return c + 1; }
+        return c;
+    }
+    return c;
+}
+
+int xkb_keysym_upper(XkbKeysymTable t, int sym) {
+    int u = xkb_keysym_to_ucs(t, sym);
+    if (u == 0 || (sym >= 0xFF00 && sym <= 0xFFFF)) { return sym; }
+    int up = xkb_ucs_upper(u);
+    if (up == u) { return sym; }
+    return xkb_ucs_to_keysym(t, up);
+}
+
+int xkb_keysym_lower(XkbKeysymTable t, int sym) {
+    int u = xkb_keysym_to_ucs(t, sym);
+    if (u == 0 || (sym >= 0xFF00 && sym <= 0xFFFF)) { return sym; }
+    int lo = xkb_ucs_lower(u);
+    if (lo == u) { return sym; }
+    return xkb_ucs_to_keysym(t, lo);
+}
+
+bool xkb_keysym_is_lower(XkbKeysymTable t, int sym) {
+    return xkb_keysym_upper(t, sym) != sym;
+}
+
+bool xkb_keysym_is_upper(XkbKeysymTable t, int sym) {
+    return xkb_keysym_lower(t, sym) != sym;
+}
+
+bool xkb_keysym_is_keypad(int sym) { return sym >= 0xFF80 && sym <= 0xFFBD; }
+
+// ---- data model ------------------------------------------------------------------------
+
+struct XkbType {
+    int name_start;     // span of the type name in the keymap source
+    int name_end;
+    int mods;           // declared modifiers (real bits 0..7, virtual bits 8..)
+    List<int> entry_mods;
+    List<int> entry_level;     // 0-based
+    List<int> entry_preserve;
+    int num_levels;
+    // resolved to real modifiers once the virtual modifier mapping is known
+    int mask;
+    List<int> entry_mask;
+    List<int> entry_preserve_mask;
+    List<bool> entry_active;
+}
+
+struct XkbGroup {
+    bool defined;
+    int type_start;     // explicit type name span, or -1
+    int type_end;
+    List<int> syms;
+    int type_index;     // resolved; -1 means a single level
+}
+
+struct XkbKey {
+    int keycode;
+    List<XkbGroup> groups;
+    int type_start;     // explicit type for every group, or -1
+    int type_end;
+    int explicit_vmods;  // -1 if not given
+    int explicit_repeat; // -1 if not given, else 0 or 1
+    int modmap;          // real modifiers from modifier_map
+    int vmodmap;         // virtual modifier bits (bit 8 + index)
+    bool repeats;
+}
+
+struct XkbInterp {
+    bool any_sym;
+    int sym;
+    int op;
+    int mods;
+    int vmod;           // index, or -1
+    bool level_one;
+    bool repeat;
+}
+
+struct XkbKeymap {
+    bool ok;
+    string error;
+    XkbKeysymTable table;
+    // tokens (released after parsing)
+    Tainted src;
+    List<int> kinds;
+    List<int> starts;
+    List<int> ends;
+    List<int> vals;
+    int p;
+    // keycodes
+    Map<int> keycodes;
+    Map<string> aliases;
+    int name_count;
+    int alias_count;
+    // modifiers
+    Map<int> vmod_index;
+    List<int> vmod_explicit;
+    List<int> vmod_mask;
+    // types, compat, symbols
+    List<XkbType> types;
+    List<XkbInterp> interps;
+    bool interp_level_one_default;
+    bool interp_repeat_default;
+    List<XkbKey> keys;
+    Map<int> key_index;
+    List<int> modmap_keycode;
+    List<int> modmap_keycode_bit;
+    List<int> modmap_sym;
+    List<int> modmap_sym_bit;
+    // derived real masks for well-known virtual modifiers
+    int alt_mask;
+    int super_mask;
+    int level3_mask;
+    int num_lock_mask;
+}
+
+bool xkb_fail(XkbKeymap k, string why) {
+    if (k.error == "") {
+        k.error = why;
+    }
+    return false;
+}
+
+// ---- lexer -----------------------------------------------------------------------------
+
+bool xkb_is_alpha(int c) { return (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95; }
+
+bool xkb_is_digit(int c) { return c >= 48 && c <= 57; }
+
+int xkb_lower_byte(int c) {
+    if (c >= 65 && c <= 90) { return c + 32; }
+    return c;
+}
+
+bool xkb_push_token(XkbKeymap k, int kind, int start, int end, int value) {
+    if (k.kinds.len() >= XKB_MAX_TOKENS) { return xkb_fail(k, "keymap has too many tokens"); }
+    k.kinds.push(kind);
+    k.starts.push(start);
+    k.ends.push(end);
+    k.vals.push(value);
+    return true;
+}
+
+bool xkb_lex(XkbKeymap k) {
+    Tainted s = k.src;
+    int n = s.len();
+    int i = 0;
+    while (i < n) {
+        int c = s.at(i);
+        if (c == 32 || c == 9 || c == 10 || c == 13 || c == 11 || c == 12) {
+            i += 1;
+            continue;
+        }
+        if (c == 35 || (c == 47 && i + 1 < n && s.at(i + 1) == 47)) {
+            while (i < n && s.at(i) != 10) { i += 1; }
+            continue;
+        }
+        if (c == 47 && i + 1 < n && s.at(i + 1) == 42) {
+            i += 2;
+            bool closed = false;
+            while (i + 1 < n && !closed) {
+                if (s.at(i) == 42 && s.at(i + 1) == 47) {
+                    closed = true;
+                }
+                i += 1;
+            }
+            if (!closed) { return xkb_fail(k, "unterminated comment"); }
+            i += 1;
+            continue;
+        }
+        int start = i;
+        if (xkb_is_alpha(c)) {
+            while (i < n && (xkb_is_alpha(s.at(i)) || xkb_is_digit(s.at(i)))) { i += 1; }
+            if (!xkb_push_token(k, XKB_T_IDENT, start, i, 0)) { return false; }
+            continue;
+        }
+        if (xkb_is_digit(c)) {
+            int v = 0;
+            if (c == 48 && i + 1 < n && (s.at(i + 1) == 120 || s.at(i + 1) == 88)) {
+                i += 2;
+                int digits = 0;
+                while (i < n && xkb_hex_digit(s.at(i)) >= 0) {
+                    if (v > 0x7FFFFFF) { return xkb_fail(k, "number out of range"); }
+                    v = v * 16 + xkb_hex_digit(s.at(i));
+                    i += 1;
+                    digits += 1;
+                }
+                if (digits == 0) { return xkb_fail(k, "malformed number"); }
+            } else {
+                while (i < n && xkb_is_digit(s.at(i))) {
+                    if (v > 99999999) { return xkb_fail(k, "number out of range"); }
+                    v = v * 10 + (s.at(i) - 48);
+                    i += 1;
+                }
+            }
+            if (i < n && xkb_is_alpha(s.at(i))) { return xkb_fail(k, "malformed number"); }
+            if (!xkb_push_token(k, XKB_T_NUM, start, i, v)) { return false; }
+            continue;
+        }
+        if (c == 34) {
+            i += 1;
+            while (i < n && s.at(i) != 34) {
+                if (s.at(i) == 92) { i += 1; }
+                i += 1;
+            }
+            if (i >= n) { return xkb_fail(k, "unterminated string"); }
+            if (!xkb_push_token(k, XKB_T_STR, start + 1, i, 0)) { return false; }
+            i += 1;
+            continue;
+        }
+        if (c == 60) {
+            i += 1;
+            while (i < n && s.at(i) != 62) {
+                int d = s.at(i);
+                if (d <= 32 || d >= 127) { return xkb_fail(k, "malformed key name"); }
+                i += 1;
+                if (i - start > 65) { return xkb_fail(k, "key name too long"); }
+            }
+            if (i >= n) { return xkb_fail(k, "unterminated key name"); }
+            if (!xkb_push_token(k, XKB_T_KEYNAME, start + 1, i, 0)) { return false; }
+            i += 1;
+            continue;
+        }
+        if (c >= 33 && c <= 126) {
+            if (!xkb_push_token(k, XKB_T_PUNCT, start, i + 1, c)) { return false; }
+            i += 1;
+            continue;
+        }
+        return xkb_fail(k, "unexpected byte in keymap");
+    }
+    return xkb_push_token(k, XKB_T_EOF, n, n, 0);
+}
+
+// ---- token helpers ---------------------------------------------------------------------
+
+int xkb_kind(XkbKeymap k) { return k.kinds[k.p]; }
+
+void xkb_next(XkbKeymap k) {
+    if (k.kinds[k.p] != XKB_T_EOF) {
+        k.p += 1;
+    }
+}
+
+bool xkb_is_punct(XkbKeymap k, int c) { return k.kinds[k.p] == XKB_T_PUNCT && k.vals[k.p] == c; }
+
+bool xkb_accept(XkbKeymap k, int c) {
+    if (xkb_is_punct(k, c)) {
+        k.p += 1;
+        return true;
+    }
+    return false;
+}
+
+bool xkb_expect(XkbKeymap k, int c, string what) {
+    if (xkb_accept(k, c)) { return true; }
+    return xkb_fail(k, "expected " + what);
+}
+
+// Case-insensitive comparison of a source span with a trusted ASCII word.
+bool xkb_span_word(Tainted s, int a, int b, string w) {
+    if (b - a != w.len()) { return false; }
+    for (int i = 0; i < w.len(); i += 1) {
+        if (xkb_lower_byte(s.at(a + i)) != xkb_lower_byte(w.at(i))) { return false; }
+    }
+    return true;
+}
+
+bool xkb_span_exact(Tainted s, int a, int b, string w) {
+    if (b - a != w.len()) { return false; }
+    for (int i = 0; i < w.len(); i += 1) {
+        if (s.at(a + i) != w.at(i)) { return false; }
+    }
+    return true;
+}
+
+bool xkb_span_eq(Tainted s, int a, int b, int c, int d) {
+    if (b - a != d - c) { return false; }
+    for (int i = 0; i < b - a; i += 1) {
+        if (s.at(a + i) != s.at(c + i)) { return false; }
+    }
+    return true;
+}
+
+bool xkb_is_kw(XkbKeymap k, string w) {
+    return k.kinds[k.p] == XKB_T_IDENT && xkb_span_word(k.src, k.starts[k.p], k.ends[k.p], w);
+}
+
+// The current token as a validated identifier, for use as a table key.
+string? xkb_tok_ident(XkbKeymap k) {
+    return validate_ident(k.src.slice(k.starts[k.p], k.ends[k.p]));
+}
+
+// Skips one balanced value or statement remainder without consuming the
+// terminator: ';' (or also ',', '}' and ']' when in_list) at depth zero.
+bool xkb_skip(XkbKeymap k, bool in_list) {
+    List<int> open = new List<int>();
+    while (true) {
+        int kind = k.kinds[k.p];
+        if (kind == XKB_T_EOF) { return xkb_fail(k, "unexpected end of keymap"); }
+        if (kind == XKB_T_PUNCT) {
+            int c = k.vals[k.p];
+            if (open.len() == 0) {
+                if (c == 59) { return true; }
+                if (in_list && (c == 44 || c == 125 || c == 93)) { return true; }
+            }
+            if (c == 123 || c == 91 || c == 40) {
+                if (open.len() >= XKB_MAX_DEPTH) { return xkb_fail(k, "keymap nested too deeply"); }
+                open.push(c);
+            } else if (c == 125 || c == 93 || c == 41) {
+                if (open.len() == 0) { return xkb_fail(k, "unbalanced brackets"); }
+                int want = 123;
+                if (c == 93) { want = 91; }
+                if (c == 41) { want = 40; }
+                if (open[open.len() - 1] != want) { return xkb_fail(k, "unbalanced brackets"); }
+                List<int> rest = new List<int>();
+                for (int i = 0; i + 1 < open.len(); i += 1) { rest.push(open[i]); }
+                open = rest;
+            }
+        }
+        k.p += 1;
+    }
+}
+
+bool xkb_skip_statement(XkbKeymap k) {
+    if (!xkb_skip(k, false)) { return false; }
+    return xkb_expect(k, 59, "';'");
+}
+
+bool xkb_skip_merge_mode(XkbKeymap k) {
+    while (xkb_is_kw(k, "augment") || xkb_is_kw(k, "override") || xkb_is_kw(k, "replace") || xkb_is_kw(k, "alternate")) {
+        xkb_next(k);
+    }
+    if (xkb_is_kw(k, "include")) { return xkb_fail(k, "include statements are not supported in a resolved keymap"); }
+    return true;
+}
+
+// ---- modifiers -------------------------------------------------------------------------
+
+int xkb_real_mod_bit(Tainted s, int a, int b) {
+    if (xkb_span_word(s, a, b, "shift")) { return XKB_MOD_SHIFT; }
+    if (xkb_span_word(s, a, b, "lock")) { return XKB_MOD_LOCK; }
+    if (xkb_span_word(s, a, b, "control") || xkb_span_word(s, a, b, "ctrl")) { return XKB_MOD_CONTROL; }
+    if (xkb_span_word(s, a, b, "mod1")) { return XKB_MOD_MOD1; }
+    if (xkb_span_word(s, a, b, "mod2")) { return XKB_MOD_MOD2; }
+    if (xkb_span_word(s, a, b, "mod3")) { return XKB_MOD_MOD3; }
+    if (xkb_span_word(s, a, b, "mod4")) { return XKB_MOD_MOD4; }
+    if (xkb_span_word(s, a, b, "mod5")) { return XKB_MOD_MOD5; }
+    return 0;
+}
+
+int xkb_all_mods(XkbKeymap k) {
+    int m = XKB_REAL_MODS;
+    for (int i = 0; i < k.vmod_explicit.len(); i += 1) { m = m | (1 << (8 + i)); }
+    return m;
+}
+
+int xkb_vmod_lookup(XkbKeymap k) {
+    if (let name = xkb_tok_ident(k)) {
+        if (let i = k.vmod_index.get(name)) { return i; }
+    }
+    return -1;
+}
+
+// One modifier name or number; -1 (with an error) if unknown.
+int xkb_mod_term(XkbKeymap k) {
+    int kind = xkb_kind(k);
+    if (kind == XKB_T_NUM) {
+        int v = k.vals[k.p];
+        xkb_next(k);
+        if (v > XKB_REAL_MODS) {
+            xkb_fail(k, "modifier mask out of range");
+            return -1;
+        }
+        return v;
+    }
+    if (kind != XKB_T_IDENT) {
+        xkb_fail(k, "expected a modifier");
+        return -1;
+    }
+    int a = k.starts[k.p];
+    int b = k.ends[k.p];
+    int real = xkb_real_mod_bit(k.src, a, b);
+    if (real != 0) {
+        xkb_next(k);
+        return real;
+    }
+    if (xkb_span_word(k.src, a, b, "none")) {
+        xkb_next(k);
+        return 0;
+    }
+    if (xkb_span_word(k.src, a, b, "all")) {
+        xkb_next(k);
+        return xkb_all_mods(k);
+    }
+    int v = xkb_vmod_lookup(k);
+    if (v < 0) {
+        xkb_fail(k, "unknown modifier");
+        return -1;
+    }
+    xkb_next(k);
+    return 1 << (8 + v);
+}
+
+int xkb_mod_expr(XkbKeymap k) {
+    int m = xkb_mod_term(k);
+    if (m < 0) { return -1; }
+    while (xkb_accept(k, 43) || xkb_accept(k, 124)) {
+        int t = xkb_mod_term(k);
+        if (t < 0) { return -1; }
+        m = m | t;
+    }
+    return m;
+}
+
+// virtual_modifiers A, B = Mod5, C;
+bool xkb_virtual_modifiers(XkbKeymap k) {
+    xkb_next(k);
+    while (true) {
+        if (xkb_kind(k) != XKB_T_IDENT) { return xkb_fail(k, "expected a virtual modifier name"); }
+        int index = -1;
+        if (let name = xkb_tok_ident(k)) {
+            if (xkb_real_mod_bit(k.src, k.starts[k.p], k.ends[k.p]) != 0) { return xkb_fail(k, "a real modifier cannot be virtual"); }
+            if (let i = k.vmod_index.get(name)) {
+                index = i;
+            } else {
+                if (k.vmod_explicit.len() >= XKB_MAX_VMODS) { return xkb_fail(k, "too many virtual modifiers"); }
+                index = k.vmod_explicit.len();
+                k.vmod_index.set(name, index);
+                k.vmod_explicit.push(0);
+            }
+        } else {
+            return xkb_fail(k, "malformed virtual modifier name");
+        }
+        xkb_next(k);
+        if (xkb_accept(k, 61)) {
+            int m = xkb_mod_expr(k);
+            if (m < 0) { return false; }
+            k.vmod_explicit[index] = k.vmod_explicit[index] | (m & XKB_REAL_MODS);
+        }
+        if (!xkb_accept(k, 44)) { break; }
+    }
+    return xkb_expect(k, 59, "';'");
+}
+
+// ---- xkb_keycodes ----------------------------------------------------------------------
+
+string? xkb_keyname(XkbKeymap k) {
+    if (xkb_kind(k) != XKB_T_KEYNAME) { return none; }
+    return validate_ident(k.src.slice(k.starts[k.p], k.ends[k.p]));
+}
+
+bool xkb_keycodes_statement(XkbKeymap k) {
+    if (xkb_kind(k) == XKB_T_KEYNAME) {
+        string? name = xkb_keyname(k);
+        xkb_next(k);
+        if (!xkb_expect(k, 61, "'='")) { return false; }
+        if (xkb_kind(k) != XKB_T_NUM) { return xkb_fail(k, "expected a key code"); }
+        int code = k.vals[k.p];
+        xkb_next(k);
+        if (code > XKB_MAX_KEYCODE) { return xkb_fail(k, "key code out of range"); }
+        if (let nm = name) {
+            if (!k.keycodes.has(nm)) {
+                if (k.name_count >= XKB_MAX_KEY_NAMES) { return xkb_fail(k, "too many key names"); }
+                k.name_count += 1;
+            }
+            k.keycodes.set(nm, code);
+        }
+        return xkb_expect(k, 59, "';'");
+    }
+    if (xkb_is_kw(k, "alias")) {
+        xkb_next(k);
+        string? from = xkb_keyname(k);
+        if (xkb_kind(k) != XKB_T_KEYNAME) { return xkb_fail(k, "expected a key name"); }
+        xkb_next(k);
+        if (!xkb_expect(k, 61, "'='")) { return false; }
+        string? to = xkb_keyname(k);
+        if (xkb_kind(k) != XKB_T_KEYNAME) { return xkb_fail(k, "expected a key name"); }
+        xkb_next(k);
+        if (let f = from) {
+            if (let t = to) {
+                if (!k.aliases.has(f)) {
+                    if (k.alias_count >= XKB_MAX_ALIASES) { return xkb_fail(k, "too many key aliases"); }
+                    k.alias_count += 1;
+                }
+                k.aliases.set(f, t);
+            }
+        }
+        return xkb_expect(k, 59, "';'");
+    }
+    return xkb_skip_statement(k);
+}
+
+int xkb_resolve_keyname(XkbKeymap k, string name) {
+    if (let c = k.keycodes.get(name)) { return c; }
+    if (let target = k.aliases.get(name)) {
+        if (let c2 = k.keycodes.get(target)) { return c2; }
+    }
+    return -1;
+}
+
+// ---- xkb_types -------------------------------------------------------------------------
+
+int xkb_level(XkbKeymap k) {
+    if (xkb_kind(k) == XKB_T_NUM) {
+        int v = k.vals[k.p];
+        xkb_next(k);
+        if (v < 1 || v > XKB_MAX_LEVELS) {
+            xkb_fail(k, "level out of range");
+            return -1;
+        }
+        return v - 1;
+    }
+    if (xkb_kind(k) == XKB_T_IDENT) {
+        int a = k.starts[k.p];
+        int b = k.ends[k.p];
+        if (b - a >= 6 && b - a <= 7 && xkb_span_word(k.src, a, a + 5, "level")) {
+            int v = 0;
+            for (int i = a + 5; i < b; i += 1) {
+                int d = k.src.at(i);
+                if (!xkb_is_digit(d)) {
+                    xkb_fail(k, "malformed level");
+                    return -1;
+                }
+                v = v * 10 + (d - 48);
+            }
+            xkb_next(k);
+            if (v < 1 || v > XKB_MAX_LEVELS) {
+                xkb_fail(k, "level out of range");
+                return -1;
+            }
+            return v - 1;
+        }
+    }
+    xkb_fail(k, "expected a level");
+    return -1;
+}
+
+int xkb_type_entry(XkbType t, int mods) {
+    for (int i = 0; i < t.entry_mods.len(); i += 1) {
+        if (t.entry_mods[i] == mods) { return i; }
+    }
+    return -1;
+}
+
+bool xkb_type_statement(XkbKeymap k, XkbType t) {
+    if (!xkb_skip_merge_mode(k)) { return false; }
+    if (xkb_is_kw(k, "modifiers")) {
+        xkb_next(k);
+        if (!xkb_expect(k, 61, "'='")) { return false; }
+        int m = xkb_mod_expr(k);
+        if (m < 0) { return false; }
+        t.mods = m;
+        return xkb_expect(k, 59, "';'");
+    }
+    if (xkb_is_kw(k, "map") || xkb_is_kw(k, "preserve")) {
+        bool is_map = xkb_is_kw(k, "map");
+        xkb_next(k);
+        if (!xkb_expect(k, 91, "'['")) { return false; }
+        int m = xkb_mod_expr(k);
+        if (m < 0) { return false; }
+        if (!xkb_expect(k, 93, "']'")) { return false; }
+        if (!xkb_expect(k, 61, "'='")) { return false; }
+        int e = xkb_type_entry(t, m);
+        if (e < 0) {
+            if (t.entry_mods.len() >= XKB_MAX_TYPE_ENTRIES) { return xkb_fail(k, "too many entries in a key type"); }
+            t.entry_mods.push(m);
+            t.entry_level.push(0);
+            t.entry_preserve.push(0);
+            e = t.entry_mods.len() - 1;
+        }
+        if (is_map) {
+            int level = xkb_level(k);
+            if (level < 0) { return false; }
+            t.entry_level[e] = level;
+        } else {
+            int pm = xkb_mod_expr(k);
+            if (pm < 0) { return false; }
+            t.entry_preserve[e] = pm;
+        }
+        return xkb_expect(k, 59, "';'");
+    }
+    return xkb_skip_statement(k);
+}
+
+bool xkb_types_statement(XkbKeymap k) {
+    if (xkb_is_kw(k, "virtual_modifiers")) { return xkb_virtual_modifiers(k); }
+    if (xkb_is_kw(k, "type") && k.kinds[k.p + 1] == XKB_T_STR) {
+        xkb_next(k);
+        int a = k.starts[k.p];
+        int b = k.ends[k.p];
+        xkb_next(k);
+        if (!xkb_expect(k, 123, "'{'")) { return false; }
+        XkbType t = new XkbType{name_start: a, name_end: b, mods: 0, entry_mods: new List<int>(), entry_level: new List<int>(), entry_preserve: new List<int>(), num_levels: 1, mask: 0, entry_mask: new List<int>(), entry_preserve_mask: new List<int>(), entry_active: new List<bool>()};
+        while (!xkb_is_punct(k, 125)) {
+            if (xkb_kind(k) == XKB_T_EOF) { return xkb_fail(k, "unexpected end of keymap"); }
+            if (!xkb_type_statement(k, t)) { return false; }
+        }
+        xkb_next(k);
+        if (!xkb_expect(k, 59, "';'")) { return false; }
+        for (int i = 0; i < t.entry_level.len(); i += 1) {
+            if (t.entry_level[i] + 1 > t.num_levels) { t.num_levels = t.entry_level[i] + 1; }
+        }
+        // A later definition of the same name replaces the earlier one.
+        for (int j = 0; j < k.types.len(); j += 1) {
+            if (xkb_span_eq(k.src, k.types[j].name_start, k.types[j].name_end, a, b)) {
+                k.types[j] = t;
+                return true;
+            }
+        }
+        if (k.types.len() >= XKB_MAX_TYPES) { return xkb_fail(k, "too many key types"); }
+        k.types.push(t);
+        return true;
+    }
+    return xkb_skip_statement(k);
+}
+
+// ---- xkb_compat ------------------------------------------------------------------------
+
+// A keysym name or number at the current token; -1 (no error) if it is unknown.
+int xkb_keysym_token(XkbKeymap k) {
+    int kind = xkb_kind(k);
+    if (kind == XKB_T_NUM) {
+        int v = k.vals[k.p];
+        if (v <= 9) { return 0x30 + v; }
+        if (v > 0x1FFFFFFF) { return -1; }
+        return v;
+    }
+    if (kind != XKB_T_IDENT) { return -1; }
+    int a = k.starts[k.p];
+    int b = k.ends[k.p];
+    if (xkb_span_exact(k.src, a, b, "NoSymbol")) { return XKB_KEY_NOSYMBOL; }
+    if (let name = xkb_tok_ident(k)) {
+        if (let sym = k.table.by_name.get(name)) { return sym; }
+    }
+    // Unicode form: U followed by 4 to 6 hex digits.
+    int c0 = k.src.at(a);
+    if ((c0 == 85 || c0 == 117) && b - a >= 5 && b - a <= 7) {
+        int v = 0;
+        for (int i = a + 1; i < b; i += 1) {
+            int d = xkb_hex_digit(k.src.at(i));
+            if (d < 0) { return -1; }
+            v = v * 16 + d;
+        }
+        if (v < 0x20 || (v > 0x7E && v < 0xA0) || v > 0x10FFFF) { return -1; }
+        if (v < 0x100) { return v; }
+        return v + 0x01000000;
+    }
+    return -1;
+}
+
+bool xkb_bool_value(XkbKeymap k) {
+    return xkb_is_kw(k, "true") || xkb_is_kw(k, "yes") || xkb_is_kw(k, "on");
+}
+
+bool xkb_is_bool(XkbKeymap k) {
+    return xkb_bool_value(k) || xkb_is_kw(k, "false") || xkb_is_kw(k, "no") || xkb_is_kw(k, "off");
+}
+
+// useModMapMods = level1 | AnyLevel
+int xkb_level_one_value(XkbKeymap k) {
+    if (xkb_is_kw(k, "level1") || xkb_is_kw(k, "levelone")) { return 1; }
+    if (xkb_is_kw(k, "anylevel") || xkb_is_kw(k, "any")) { return 0; }
+    return -1;
+}
+
+int xkb_match_op(XkbKeymap k) {
+    if (xkb_is_kw(k, "noneof")) { return XKB_MATCH_NONE; }
+    if (xkb_is_kw(k, "anyofornone")) { return XKB_MATCH_ANY_OR_NONE; }
+    if (xkb_is_kw(k, "anyof")) { return XKB_MATCH_ANY; }
+    if (xkb_is_kw(k, "allof")) { return XKB_MATCH_ALL; }
+    if (xkb_is_kw(k, "exactly")) { return XKB_MATCH_EXACTLY; }
+    return -1;
+}
+
+bool xkb_interp_field(XkbKeymap k, XkbInterp it) {
+    if (xkb_is_kw(k, "virtualmodifier") || xkb_is_kw(k, "virtualmod")) {
+        xkb_next(k);
+        if (!xkb_expect(k, 61, "'='")) { return false; }
+        int v = xkb_vmod_lookup(k);
+        if (v < 0) { return xkb_fail(k, "unknown virtual modifier"); }
+        xkb_next(k);
+        it.vmod = v;
+        return xkb_expect(k, 59, "';'");
+    }
+    if (xkb_is_kw(k, "usemodmapmods") || xkb_is_kw(k, "usemodmap")) {
+        xkb_next(k);
+        if (!xkb_expect(k, 61, "'='")) { return false; }
+        int l1 = xkb_level_one_value(k);
+        if (l1 < 0) { return xkb_fail(k, "malformed useModMapMods"); }
+        xkb_next(k);
+        it.level_one = l1 == 1;
+        return xkb_expect(k, 59, "';'");
+    }
+    if (xkb_is_kw(k, "repeat")) {
+        xkb_next(k);
+        if (!xkb_expect(k, 61, "'='")) { return false; }
+        if (!xkb_is_bool(k)) { return xkb_fail(k, "malformed repeat"); }
+        it.repeat = xkb_bool_value(k);
+        xkb_next(k);
+        return xkb_expect(k, 59, "';'");
+    }
+    return xkb_skip_statement(k);
+}
+
+bool xkb_interpret(XkbKeymap k) {
+    xkb_next(k);
+    if (xkb_accept(k, 46)) {
+        // interpret.field = value; sets the default for later statements.
+        if (xkb_is_kw(k, "usemodmapmods") || xkb_is_kw(k, "usemodmap")) {
+            xkb_next(k);
+            if (!xkb_expect(k, 61, "'='")) { return false; }
+            int l1 = xkb_level_one_value(k);
+            if (l1 < 0) { return xkb_fail(k, "malformed useModMapMods"); }
+            xkb_next(k);
+            k.interp_level_one_default = l1 == 1;
+            return xkb_expect(k, 59, "';'");
+        }
+        if (xkb_is_kw(k, "repeat")) {
+            xkb_next(k);
+            if (!xkb_expect(k, 61, "'='")) { return false; }
+            if (!xkb_is_bool(k)) { return xkb_fail(k, "malformed repeat"); }
+            k.interp_repeat_default = xkb_bool_value(k);
+            xkb_next(k);
+            return xkb_expect(k, 59, "';'");
+        }
+        return xkb_skip_statement(k);
+    }
+    XkbInterp it = new XkbInterp{any_sym: false, sym: 0, op: XKB_MATCH_ANY_OR_NONE, mods: XKB_REAL_MODS, vmod: -1, level_one: k.interp_level_one_default, repeat: k.interp_repeat_default};
+    bool known = true;
+    if (xkb_is_kw(k, "any")) {
+        it.any_sym = true;
+    } else {
+        int sym = xkb_keysym_token(k);
+        if (xkb_kind(k) != XKB_T_IDENT && xkb_kind(k) != XKB_T_NUM) { return xkb_fail(k, "expected a keysym"); }
+        if (sym <= 0) {
+            known = false;
+        }
+        it.sym = sym;
+    }
+    xkb_next(k);
+    if (xkb_accept(k, 43)) {
+        int op = xkb_match_op(k);
+        if (op >= 0 && k.kinds[k.p + 1] == XKB_T_PUNCT && k.vals[k.p + 1] == 40) {
+            xkb_next(k);
+            xkb_next(k);
+            int m = xkb_mod_expr(k);
+            if (m < 0) { return false; }
+            if (!xkb_expect(k, 41, "')'")) { return false; }
+            it.op = op;
+            it.mods = m & XKB_REAL_MODS;
+        } else {
+            int m2 = xkb_mod_expr(k);
+            if (m2 < 0) { return false; }
+            it.op = XKB_MATCH_EXACTLY;
+            it.mods = m2 & XKB_REAL_MODS;
+        }
+    }
+    if (!xkb_expect(k, 123, "'{'")) { return false; }
+    while (!xkb_is_punct(k, 125)) {
+        if (xkb_kind(k) == XKB_T_EOF) { return xkb_fail(k, "unexpected end of keymap"); }
+        if (!xkb_interp_field(k, it)) { return false; }
+    }
+    xkb_next(k);
+    if (!xkb_expect(k, 59, "';'")) { return false; }
+    if (known) {
+        if (k.interps.len() >= XKB_MAX_INTERPRETS) { return xkb_fail(k, "too many interpret statements"); }
+        k.interps.push(it);
+    }
+    return true;
+}
+
+bool xkb_compat_statement(XkbKeymap k) {
+    if (!xkb_skip_merge_mode(k)) { return false; }
+    if (xkb_is_kw(k, "virtual_modifiers")) { return xkb_virtual_modifiers(k); }
+    if (xkb_is_kw(k, "interpret")) { return xkb_interpret(k); }
+    return xkb_skip_statement(k);
+}
+
+// ---- xkb_symbols -----------------------------------------------------------------------
+
+XkbKey xkb_new_key(int keycode) {
+    return new XkbKey{keycode: keycode, groups: new List<XkbGroup>(), type_start: -1, type_end: -1, explicit_vmods: -1, explicit_repeat: -1, modmap: 0, vmodmap: 0, repeats: true};
+}
+
+XkbGroup xkb_group_of(XkbKey key, int gi) {
+    while (key.groups.len() <= gi) {
+        key.groups.push(new XkbGroup{defined: false, type_start: -1, type_end: -1, syms: new List<int>(), type_index: -1});
+    }
+    return key.groups[gi];
+}
+
+// [Group2] or [2]: returns the 0-based group index, or -1 with an error.
+int xkb_group_index(XkbKeymap k) {
+    if (!xkb_expect(k, 91, "'['")) { return -1; }
+    int g = -1;
+    if (xkb_kind(k) == XKB_T_NUM) {
+        g = k.vals[k.p];
+    } else if (xkb_kind(k) == XKB_T_IDENT) {
+        int a = k.starts[k.p];
+        int b = k.ends[k.p];
+        if (b - a == 6 && xkb_span_word(k.src, a, a + 5, "group") && xkb_is_digit(k.src.at(a + 5))) {
+            g = k.src.at(a + 5) - 48;
+        }
+    }
+    if (g < 1 || g > XKB_MAX_GROUPS) {
+        xkb_fail(k, "group out of range");
+        return -1;
+    }
+    xkb_next(k);
+    if (!xkb_expect(k, 93, "']'")) { return -1; }
+    return g - 1;
+}
+
+// [ sym, sym, { sym, sym }, ... ]
+bool xkb_symbol_list(XkbKeymap k, List<int> out) {
+    if (!xkb_expect(k, 91, "'['")) { return false; }
+    if (xkb_accept(k, 93)) { return true; }
+    while (true) {
+        if (out.len() >= XKB_MAX_LEVELS) { return xkb_fail(k, "too many levels"); }
+        if (xkb_accept(k, 123)) {
+            int count = 0;
+            int first = 0;
+            while (!xkb_is_punct(k, 125)) {
+                int s = xkb_keysym_token(k);
+                if (xkb_kind(k) != XKB_T_IDENT && xkb_kind(k) != XKB_T_NUM) { return xkb_fail(k, "expected a keysym"); }
+                xkb_next(k);
+                if (count == 0 && s > 0) {
+                    first = s;
+                }
+                count += 1;
+                if (count > XKB_MAX_LEVELS) { return xkb_fail(k, "too many keysyms in one level"); }
+                if (!xkb_accept(k, 44)) { break; }
+            }
+            if (!xkb_expect(k, 125, "'}'")) { return false; }
+            if (count == 1) {
+                out.push(first);
+            } else {
+                out.push(XKB_KEY_NOSYMBOL);
+            }
+        } else {
+            int s2 = xkb_keysym_token(k);
+            if (xkb_kind(k) != XKB_T_IDENT && xkb_kind(k) != XKB_T_NUM) { return xkb_fail(k, "expected a keysym"); }
+            xkb_next(k);
+            if (s2 < 0) { s2 = XKB_KEY_NOSYMBOL; }
+            out.push(s2);
+        }
+        if (!xkb_accept(k, 44)) { break; }
+    }
+    return xkb_expect(k, 93, "']'");
+}
+
+bool xkb_key_body_item(XkbKeymap k, XkbKey key, List<int> implicit_group) {
+    if (xkb_is_punct(k, 91)) {
+        int gi = implicit_group[0];
+        if (gi >= XKB_MAX_GROUPS) { return xkb_fail(k, "too many groups"); }
+        implicit_group[0] = gi + 1;
+        XkbGroup g = xkb_group_of(key, gi);
+        List<int> syms = new List<int>();
+        if (!xkb_symbol_list(k, syms)) { return false; }
+        g.syms = syms;
+        g.defined = true;
+        return true;
+    }
+    if (xkb_is_kw(k, "symbols")) {
+        xkb_next(k);
+        int gi = xkb_group_index(k);
+        if (gi < 0) { return false; }
+        if (!xkb_expect(k, 61, "'='")) { return false; }
+        XkbGroup g = xkb_group_of(key, gi);
+        List<int> syms = new List<int>();
+        if (!xkb_symbol_list(k, syms)) { return false; }
+        g.syms = syms;
+        g.defined = true;
+        if (gi + 1 > implicit_group[0]) { implicit_group[0] = gi + 1; }
+        return true;
+    }
+    if (xkb_is_kw(k, "type")) {
+        xkb_next(k);
+        int gi = -1;
+        if (xkb_is_punct(k, 91)) {
+            gi = xkb_group_index(k);
+            if (gi < 0) { return false; }
+        }
+        if (!xkb_expect(k, 61, "'='")) { return false; }
+        if (xkb_kind(k) != XKB_T_STR) { return xkb_fail(k, "expected a type name"); }
+        int a = k.starts[k.p];
+        int b = k.ends[k.p];
+        xkb_next(k);
+        if (gi < 0) {
+            key.type_start = a;
+            key.type_end = b;
+        } else {
+            XkbGroup g = xkb_group_of(key, gi);
+            g.type_start = a;
+            g.type_end = b;
+        }
+        return true;
+    }
+    if (xkb_is_kw(k, "virtualmods") || xkb_is_kw(k, "virtualmodifiers") || xkb_is_kw(k, "vmods")) {
+        xkb_next(k);
+        if (!xkb_expect(k, 61, "'='")) { return false; }
+        int m = xkb_mod_expr(k);
+        if (m < 0) { return false; }
+        key.explicit_vmods = m & ~XKB_REAL_MODS;
+        return true;
+    }
+    if (xkb_is_kw(k, "repeat") || xkb_is_kw(k, "repeats")) {
+        xkb_next(k);
+        if (!xkb_expect(k, 61, "'='")) { return false; }
+        if (xkb_is_kw(k, "default")) {
+            key.explicit_repeat = -1;
+        } else {
+            if (!xkb_is_bool(k)) { return xkb_fail(k, "malformed repeat"); }
+            key.explicit_repeat = 0;
+            if (xkb_bool_value(k)) { key.explicit_repeat = 1; }
+        }
+        xkb_next(k);
+        return true;
+    }
+    // actions[...] = [...], locks = ..., and other fields: not used.
+    return xkb_skip(k, true);
+}
+
+bool xkb_key_statement(XkbKeymap k) {
+    xkb_next(k);
+    if (xkb_kind(k) != XKB_T_KEYNAME) { return xkb_fail(k, "expected a key name"); }
+    int code = -1;
+    if (let name = xkb_keyname(k)) { code = xkb_resolve_keyname(k, name); }
+    xkb_next(k);
+    XkbKey key = xkb_new_key(code);
+    if (code >= 0) {
+        if (let idx = k.key_index.get(int_to_str(code))) {
+            key = k.keys[idx];
+        } else {
+            if (k.keys.len() >= XKB_MAX_KEYS) { return xkb_fail(k, "too many keys"); }
+            k.key_index.set(int_to_str(code), k.keys.len());
+            k.keys.push(key);
+        }
+    }
+    if (!xkb_expect(k, 123, "'{'")) { return false; }
+    List<int> implicit_group = new List<int>();
+    implicit_group.push(0);
+    while (!xkb_is_punct(k, 125)) {
+        if (xkb_kind(k) == XKB_T_EOF) { return xkb_fail(k, "unexpected end of keymap"); }
+        if (!xkb_key_body_item(k, key, implicit_group)) { return false; }
+        if (!xkb_accept(k, 44)) { break; }
+    }
+    if (!xkb_expect(k, 125, "'}'")) { return false; }
+    return xkb_expect(k, 59, "';'");
+}
+
+bool xkb_modifier_map(XkbKeymap k) {
+    xkb_next(k);
+    if (xkb_kind(k) != XKB_T_IDENT) { return xkb_fail(k, "expected a modifier"); }
+    int bit = xkb_real_mod_bit(k.src, k.starts[k.p], k.ends[k.p]);
+    bool none_mod = xkb_is_kw(k, "none");
+    if (bit == 0 && !none_mod) { return xkb_fail(k, "modifier_map needs a real modifier"); }
+    xkb_next(k);
+    if (!xkb_expect(k, 123, "'{'")) { return false; }
+    while (!xkb_is_punct(k, 125)) {
+        if (k.modmap_keycode.len() + k.modmap_sym.len() >= XKB_MAX_MODMAP_ENTRIES) { return xkb_fail(k, "too many modifier_map entries"); }
+        if (xkb_kind(k) == XKB_T_KEYNAME) {
+            if (let name = xkb_keyname(k)) {
+                int code = xkb_resolve_keyname(k, name);
+                if (code >= 0) {
+                    k.modmap_keycode.push(code);
+                    k.modmap_keycode_bit.push(bit);
+                }
+            }
+        } else if (xkb_kind(k) == XKB_T_IDENT || xkb_kind(k) == XKB_T_NUM) {
+            int sym = xkb_keysym_token(k);
+            if (sym > 0) {
+                k.modmap_sym.push(sym);
+                k.modmap_sym_bit.push(bit);
+            }
+        } else {
+            return xkb_fail(k, "expected a key name or keysym");
+        }
+        xkb_next(k);
+        if (!xkb_accept(k, 44)) { break; }
+    }
+    if (!xkb_expect(k, 125, "'}'")) { return false; }
+    return xkb_expect(k, 59, "';'");
+}
+
+bool xkb_symbols_statement(XkbKeymap k) {
+    if (!xkb_skip_merge_mode(k)) { return false; }
+    if (xkb_is_kw(k, "virtual_modifiers")) { return xkb_virtual_modifiers(k); }
+    if (xkb_is_kw(k, "key") && k.kinds[k.p + 1] == XKB_T_KEYNAME) { return xkb_key_statement(k); }
+    if (xkb_is_kw(k, "modifier_map") || xkb_is_kw(k, "modmap") || xkb_is_kw(k, "mod_map")) { return xkb_modifier_map(k); }
+    return xkb_skip_statement(k);
+}
+
+// ---- sections --------------------------------------------------------------------------
+
+const int XKB_SEC_KEYCODES = 1;
+const int XKB_SEC_TYPES = 2;
+const int XKB_SEC_COMPAT = 4;
+const int XKB_SEC_SYMBOLS = 8;
+const int XKB_SEC_GEOMETRY = 16;
+
+bool xkb_skip_flags(XkbKeymap k) {
+    while (xkb_is_kw(k, "default") || xkb_is_kw(k, "partial") || xkb_is_kw(k, "hidden") || xkb_is_kw(k, "alphanumeric_keys") || xkb_is_kw(k, "modifier_keys") || xkb_is_kw(k, "keypad_keys") || xkb_is_kw(k, "function_keys") || xkb_is_kw(k, "alternate_group")) {
+        xkb_next(k);
+    }
+    return true;
+}
+
+int xkb_section_kind(XkbKeymap k) {
+    if (xkb_is_kw(k, "xkb_keycodes")) { return XKB_SEC_KEYCODES; }
+    if (xkb_is_kw(k, "xkb_types")) { return XKB_SEC_TYPES; }
+    if (xkb_is_kw(k, "xkb_compatibility") || xkb_is_kw(k, "xkb_compat") || xkb_is_kw(k, "xkb_compatibility_map")) { return XKB_SEC_COMPAT; }
+    if (xkb_is_kw(k, "xkb_symbols")) { return XKB_SEC_SYMBOLS; }
+    if (xkb_is_kw(k, "xkb_geometry")) { return XKB_SEC_GEOMETRY; }
+    return 0;
+}
+
+bool xkb_section(XkbKeymap k, int kind) {
+    xkb_next(k);
+    if (xkb_kind(k) == XKB_T_STR) { xkb_next(k); }
+    if (!xkb_expect(k, 123, "'{'")) { return false; }
+    while (!xkb_is_punct(k, 125)) {
+        if (xkb_kind(k) == XKB_T_EOF) { return xkb_fail(k, "unexpected end of keymap"); }
+        bool ok = true;
+        if (kind == XKB_SEC_KEYCODES) {
+            ok = xkb_skip_merge_mode(k) && xkb_keycodes_statement(k);
+        } else if (kind == XKB_SEC_TYPES) {
+            ok = xkb_skip_merge_mode(k) && xkb_types_statement(k);
+        } else if (kind == XKB_SEC_COMPAT) {
+            ok = xkb_compat_statement(k);
+        } else {
+            ok = xkb_symbols_statement(k);
+        }
+        if (!ok) { return false; }
+    }
+    xkb_next(k);
+    xkb_accept(k, 59);
+    return true;
+}
+
+// Geometry is skipped as one balanced block: '{' ... '}'.
+bool xkb_skip_block(XkbKeymap k) {
+    List<int> depth = new List<int>();
+    depth.push(0);
+    while (true) {
+        int kind = xkb_kind(k);
+        if (kind == XKB_T_EOF) { return xkb_fail(k, "unexpected end of keymap"); }
+        if (kind == XKB_T_PUNCT) {
+            int c = k.vals[k.p];
+            if (c == 123) {
+                depth[0] = depth[0] + 1;
+                if (depth[0] > XKB_MAX_DEPTH) { return xkb_fail(k, "keymap nested too deeply"); }
+            }
+            if (c == 125) {
+                depth[0] = depth[0] - 1;
+                if (depth[0] == 0) {
+                    xkb_next(k);
+                    return true;
+                }
+            }
+        }
+        xkb_next(k);
+    }
+}
+
+bool xkb_keymap_body(XkbKeymap k) {
+    xkb_skip_flags(k);
+    if (!xkb_is_kw(k, "xkb_keymap")) { return xkb_fail(k, "expected xkb_keymap"); }
+    xkb_next(k);
+    if (xkb_kind(k) == XKB_T_STR) { xkb_next(k); }
+    if (!xkb_expect(k, 123, "'{'")) { return false; }
+    int seen = 0;
+    while (!xkb_is_punct(k, 125)) {
+        xkb_skip_flags(k);
+        int kind = xkb_section_kind(k);
+        if (kind == 0) { return xkb_fail(k, "expected a keymap section"); }
+        if ((seen & kind) != 0) { return xkb_fail(k, "duplicate keymap section"); }
+        seen = seen | kind;
+        if (kind == XKB_SEC_GEOMETRY) {
+            xkb_next(k);
+            if (xkb_kind(k) == XKB_T_STR) { xkb_next(k); }
+            if (!xkb_is_punct(k, 123)) { return xkb_fail(k, "expected '{'"); }
+            if (!xkb_skip_block(k)) { return false; }
+            xkb_accept(k, 59);
+        } else {
+            if (!xkb_section(k, kind)) { return false; }
+        }
+    }
+    xkb_next(k);
+    xkb_accept(k, 59);
+    if (xkb_kind(k) != XKB_T_EOF) { return xkb_fail(k, "trailing data after keymap"); }
+    if ((seen & (XKB_SEC_KEYCODES | XKB_SEC_TYPES | XKB_SEC_COMPAT | XKB_SEC_SYMBOLS)) != (XKB_SEC_KEYCODES | XKB_SEC_TYPES | XKB_SEC_COMPAT | XKB_SEC_SYMBOLS)) {
+        return xkb_fail(k, "keymap is missing a required section");
+    }
+    return true;
+}
+
+// ---- resolution ------------------------------------------------------------------------
+
+int xkb_type_named(XkbKeymap k, string name) {
+    for (int i = 0; i < k.types.len(); i += 1) {
+        if (xkb_span_exact(k.src, k.types[i].name_start, k.types[i].name_end, name)) { return i; }
+    }
+    return -1;
+}
+
+int xkb_type_by_span(XkbKeymap k, int a, int b) {
+    for (int i = 0; i < k.types.len(); i += 1) {
+        if (xkb_span_eq(k.src, k.types[i].name_start, k.types[i].name_end, a, b)) { return i; }
+    }
+    return -1;
+}
+
+int xkb_sym_at(List<int> syms, int i) {
+    if (i < syms.len()) { return syms[i]; }
+    return XKB_KEY_NOSYMBOL;
+}
+
+// libxkbcommon's automatic key type for a group without an explicit type.
+string xkb_auto_type(XkbKeymap k, List<int> syms) {
+    int width = syms.len();
+    if (width <= 1) { return "ONE_LEVEL"; }
+    int s0 = xkb_sym_at(syms, 0);
+    int s1 = xkb_sym_at(syms, 1);
+    bool alpha = xkb_keysym_is_lower(k.table, s0) && xkb_keysym_is_upper(k.table, s1);
+    if (width == 2) {
+        if (alpha) { return "ALPHABETIC"; }
+        if (xkb_keysym_is_keypad(s0) || xkb_keysym_is_keypad(s1)) { return "KEYPAD"; }
+        return "TWO_LEVEL";
+    }
+    if (width <= 4) {
+        int s2 = xkb_sym_at(syms, 2);
+        int s3 = xkb_sym_at(syms, 3);
+        if (alpha) {
+            if (xkb_keysym_is_lower(k.table, s2) && xkb_keysym_is_upper(k.table, s3)) { return "FOUR_LEVEL_ALPHABETIC"; }
+            return "FOUR_LEVEL_SEMIALPHABETIC";
+        }
+        if (xkb_keysym_is_keypad(s0) || xkb_keysym_is_keypad(s1)) { return "FOUR_LEVEL_KEYPAD"; }
+        return "FOUR_LEVEL";
+    }
+    return "";
+}
+
+int xkb_resolve_mask(XkbKeymap k, int mods) {
+    int m = mods & XKB_REAL_MODS;
+    for (int i = 0; i < k.vmod_mask.len(); i += 1) {
+        if ((mods & (1 << (8 + i))) != 0) {
+            m = m | k.vmod_mask[i];
+        }
+    }
+    return m;
+}
+
+int xkb_vmod_mask_named(XkbKeymap k, string name) {
+    if (let i = k.vmod_index.get(name)) { return k.vmod_mask[i]; }
+    return 0;
+}
+
+// The first interpretation that matches the keysym at (group, level) of a key.
+int xkb_find_interp(XkbKeymap k, XkbKey key, int sym, int level, List<int> order) {
+    if (sym == XKB_KEY_NOSYMBOL) { return -1; }
+    for (int oi = 0; oi < order.len(); oi += 1) {
+        XkbInterp it = k.interps[order[oi]];
+        if (!it.any_sym && it.sym != sym) { continue; }
+        int mods = key.modmap;
+        if (it.level_one && level != 0) { mods = 0; }
+        bool hit = false;
+        if (it.op == XKB_MATCH_NONE) { hit = (it.mods & mods) == 0; }
+        if (it.op == XKB_MATCH_ANY_OR_NONE) { hit = mods == 0 || (it.mods & mods) != 0; }
+        if (it.op == XKB_MATCH_ANY) { hit = (it.mods & mods) != 0; }
+        if (it.op == XKB_MATCH_ALL) { hit = (it.mods & mods) == it.mods; }
+        if (it.op == XKB_MATCH_EXACTLY) { hit = it.mods == mods; }
+        if (hit) { return order[oi]; }
+    }
+    return -1;
+}
+
+bool xkb_resolve(XkbKeymap k) {
+    // Key types: explicit names first, then libxkbcommon's automatic choice.
+    for (int ki = 0; ki < k.keys.len(); ki += 1) {
+        XkbKey key = k.keys[ki];
+        for (int gi = 0; gi < key.groups.len(); gi += 1) {
+            XkbGroup g = key.groups[gi];
+            int t = -1;
+            if (g.type_start >= 0) {
+                t = xkb_type_by_span(k, g.type_start, g.type_end);
+            } else if (key.type_start >= 0) {
+                t = xkb_type_by_span(k, key.type_start, key.type_end);
+            }
+            if (t < 0) {
+                string auto_name = xkb_auto_type(k, g.syms);
+                if (auto_name != "") { t = xkb_type_named(k, auto_name); }
+            }
+            g.type_index = t;
+        }
+    }
+    // Real modifier map, by key name and then by keysym (the lowest key code
+    // carrying the keysym).
+    for (int i = 0; i < k.modmap_keycode.len(); i += 1) {
+        if (let idx = k.key_index.get(int_to_str(k.modmap_keycode[i]))) {
+            k.keys[idx].modmap = k.keys[idx].modmap | k.modmap_keycode_bit[i];
+        }
+    }
+    for (int i = 0; i < k.modmap_sym.len(); i += 1) {
+        int best = -1;
+        for (int ki = 0; ki < k.keys.len(); ki += 1) {
+            XkbKey key = k.keys[ki];
+            bool has = false;
+            for (int gi = 0; gi < key.groups.len(); gi += 1) {
+                for (int li = 0; li < key.groups[gi].syms.len(); li += 1) {
+                    if (key.groups[gi].syms[li] == k.modmap_sym[i]) {
+                        has = true;
+                    }
+                }
+            }
+            if (has && (best < 0 || key.keycode < k.keys[best].keycode)) { best = ki; }
+        }
+        if (best >= 0) { k.keys[best].modmap = k.keys[best].modmap | k.modmap_sym_bit[i]; }
+    }
+    // Interpretations, in libxkbcommon's order: keysym-specific before Any, and
+    // within each, Exactly, AllOf, NoneOf, AnyOf, AnyOfOrNone.
+    List<int> order = new List<int>();
+    List<int> ops = new List<int>();
+    ops.push(XKB_MATCH_EXACTLY);
+    ops.push(XKB_MATCH_ALL);
+    ops.push(XKB_MATCH_NONE);
+    ops.push(XKB_MATCH_ANY);
+    ops.push(XKB_MATCH_ANY_OR_NONE);
+    for (int pass = 0; pass < 2; pass += 1) {
+        for (int oi = 0; oi < ops.len(); oi += 1) {
+            for (int ii = 0; ii < k.interps.len(); ii += 1) {
+                XkbInterp it = k.interps[ii];
+                if (it.op == ops[oi] && it.any_sym == (pass == 1)) { order.push(ii); }
+            }
+        }
+    }
+    for (int ki = 0; ki < k.keys.len(); ki += 1) {
+        XkbKey key = k.keys[ki];
+        int vmodmap = 0;
+        bool repeats = true;
+        bool decided = false;
+        for (int gi = 0; gi < key.groups.len(); gi += 1) {
+            List<int> syms = key.groups[gi].syms;
+            for (int li = 0; li < syms.len(); li += 1) {
+                int ii = xkb_find_interp(k, key, syms[li], li, order);
+                if (ii >= 0) {
+                    XkbInterp it = k.interps[ii];
+                    // The repeat behaviour comes from the first level, in group 1,
+                    // that an interpretation matches.
+                    if (gi == 0 && !decided) {
+                        repeats = it.repeat;
+                        decided = true;
+                    }
+                    if ((gi == 0 && li == 0) || !it.level_one) {
+                        if (it.vmod >= 0) { vmodmap = vmodmap | (1 << (8 + it.vmod)); }
+                    }
+                }
+            }
+        }
+        if (key.explicit_vmods >= 0) {
+            key.vmodmap = key.explicit_vmods;
+        } else {
+            key.vmodmap = vmodmap;
+        }
+        if (key.explicit_repeat >= 0) {
+            key.repeats = key.explicit_repeat == 1;
+        } else {
+            key.repeats = repeats;
+        }
+    }
+    // Virtual modifier mapping: the explicit mapping plus the real modifiers of
+    // every key that carries the virtual modifier.
+    k.vmod_mask = new List<int>();
+    for (int vi = 0; vi < k.vmod_explicit.len(); vi += 1) {
+        int m = k.vmod_explicit[vi];
+        for (int ki = 0; ki < k.keys.len(); ki += 1) {
+            if ((k.keys[ki].vmodmap & (1 << (8 + vi))) != 0) { m = m | k.keys[ki].modmap; }
+        }
+        k.vmod_mask.push(m);
+    }
+    for (int ti = 0; ti < k.types.len(); ti += 1) {
+        XkbType t = k.types[ti];
+        t.mask = xkb_resolve_mask(k, t.mods);
+        t.entry_mask = new List<int>();
+        t.entry_preserve_mask = new List<int>();
+        t.entry_active = new List<bool>();
+        for (int e = 0; e < t.entry_mods.len(); e += 1) {
+            int em = xkb_resolve_mask(k, t.entry_mods[e]);
+            t.entry_mask.push(em);
+            t.entry_preserve_mask.push(xkb_resolve_mask(k, t.entry_preserve[e]));
+            t.entry_active.push(t.entry_mods[e] == 0 || em != 0);
+        }
+    }
+    k.alt_mask = xkb_vmod_mask_named(k, "Alt");
+    k.super_mask = xkb_vmod_mask_named(k, "Super");
+    k.level3_mask = xkb_vmod_mask_named(k, "LevelThree");
+    k.num_lock_mask = xkb_vmod_mask_named(k, "NumLock");
+    return true;
+}
+
+// ---- entry points ----------------------------------------------------------------------
+
+XkbKeymap xkb_empty_keymap(XkbKeysymTable table, Tainted src) {
+    return new XkbKeymap{ok: false, error: "", table: table, src: src, kinds: new List<int>(), starts: new List<int>(), ends: new List<int>(), vals: new List<int>(), p: 0, keycodes: new Map<int>(), aliases: new Map<string>(), name_count: 0, alias_count: 0, vmod_index: new Map<int>(), vmod_explicit: new List<int>(), vmod_mask: new List<int>(), types: new List<XkbType>(), interps: new List<XkbInterp>(), interp_level_one_default: false, interp_repeat_default: true, keys: new List<XkbKey>(), key_index: new Map<int>(), modmap_keycode: new List<int>(), modmap_keycode_bit: new List<int>(), modmap_sym: new List<int>(), modmap_sym_bit: new List<int>(), alt_mask: 0, super_mask: 0, level3_mask: 0, num_lock_mask: 0};
+}
+
+// Parses a keymap. The result's ok is false, with a reason in error, if the
+// keymap is malformed or exceeds a budget; such a keymap maps every key to
+// NoSymbol. A trailing NUL byte, which Wayland compositors include in the size
+// they send, is accepted.
+XkbKeymap xkb_parse_keymap(XkbKeysymTable table, Tainted text) {
+    Tainted body = text;
+    if (body.len() > 0 && body.at(body.len() - 1) == 0) { body = body.slice(0, body.len() - 1); }
+    XkbKeymap k = xkb_empty_keymap(table, body);
+    if (body.len() > XKB_MAX_KEYMAP_BYTES) {
+        xkb_fail(k, "keymap exceeds the size budget");
+        return k;
+    }
+    bool ok = xkb_lex(k) && xkb_keymap_body(k) && xkb_resolve(k);
+    k.kinds = new List<int>();
+    k.starts = new List<int>();
+    k.ends = new List<int>();
+    k.vals = new List<int>();
+    k.p = 0;
+    if (!ok) {
+        xkb_fail(k, "malformed keymap");
+        k.keys = new List<XkbKey>();
+        k.key_index = new Map<int>();
+        return k;
+    }
+    k.ok = true;
+    return k;
+}
+
+// Resolves a modifier mask as sent in wl_keyboard.modifiers (real modifier
+// bits, plus virtual modifier bits from newer compositors) to real modifiers.
+int xkb_effective_mods(XkbKeymap k, int mask) {
+    return xkb_resolve_mask(k, mask & 0xFFFFFFFF);
+}
+
+XkbKey? xkb_find_key(XkbKeymap k, int keycode) {
+    if (let idx = k.key_index.get(int_to_str(keycode))) { return k.keys[idx]; }
+    return none;
+}
+
+int xkb_key_groups(XkbKey key) { return key.groups.len(); }
+
+// The group a layout index selects, wrapping as libxkbcommon does by default.
+int xkb_key_group(XkbKey key, int layout) {
+    int n = key.groups.len();
+    if (n == 0) { return -1; }
+    if (layout < 0) { return 0; }
+    return layout % n;
+}
+
+// The matching type entry for real modifiers, or -1 (level 1, nothing preserved).
+int xkb_type_match(XkbType t, int mods) {
+    for (int e = 0; e < t.entry_mask.len(); e += 1) {
+        if (t.entry_active[e] && (mods & t.mask) == t.entry_mask[e]) { return e; }
+    }
+    return -1;
+}
+
+int xkb_key_level(XkbKeymap k, XkbKey key, int gi, int mods) {
+    int ti = key.groups[gi].type_index;
+    if (ti < 0) { return 0; }
+    XkbType t = k.types[ti];
+    int e = xkb_type_match(t, mods);
+    if (e < 0) { return 0; }
+    return t.entry_level[e];
+}
+
+// Real modifiers the key's type uses to choose the level (less any preserved).
+int xkb_key_consumed(XkbKeymap k, XkbKey key, int gi, int mods) {
+    int ti = key.groups[gi].type_index;
+    if (ti < 0) { return 0; }
+    XkbType t = k.types[ti];
+    int e = xkb_type_match(t, mods);
+    int preserve = 0;
+    if (e >= 0) { preserve = t.entry_preserve_mask[e]; }
+    return t.mask & ~preserve;
+}
+
+// The keysym for an XKB key code (evdev code + 8) under a modifier mask and
+// layout index, as libxkbcommon's xkb_state_key_get_one_sym gives it, including
+// the Caps Lock transformation.
+int xkb_keysym_for(XkbKeymap k, int keycode, int mask, int layout) {
+    if (!k.ok) { return XKB_KEY_NOSYMBOL; }
+    if (let key = xkb_find_key(k, keycode)) {
+        int gi = xkb_key_group(key, layout);
+        if (gi < 0) { return XKB_KEY_NOSYMBOL; }
+        int mods = xkb_effective_mods(k, mask);
+        int level = xkb_key_level(k, key, gi, mods);
+        int sym = xkb_sym_at(key.groups[gi].syms, level);
+        if ((mods & XKB_MOD_LOCK) != 0 && (xkb_key_consumed(k, key, gi, mods) & XKB_MOD_LOCK) == 0) {
+            sym = xkb_keysym_upper(k.table, sym);
+        }
+        return sym;
+    }
+    return XKB_KEY_NOSYMBOL;
+}
+
+bool xkb_key_repeats(XkbKeymap k, int keycode) {
+    if (let key = xkb_find_key(k, keycode)) { return key.repeats; }
+    return false;
+}
