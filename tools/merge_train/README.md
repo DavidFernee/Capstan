@@ -82,7 +82,9 @@ Each run takes one step:
   `tests/spec_coverage.py`, `tests/cwe/atlas.py --write-doc` and `tests/cwe/catalogue.py
   --write-doc`. These are the repository's own scripts, as merged in the train, so the lead
   session's review of the members covers any changes to them. Only their outputs are committed, in
-  a separate commit that the train PR names. The train's CI (`CAPSTAN_GENERATED=check`) then
+  a separate commit that the train PR names. A member that conflicts only in a report (or with
+  `CHANGELOG.md` and the register as above) keeps `main`'s version until that commit regenerates
+  it. The train's CI (`CAPSTAN_GENERATED=check`) then
   requires each report to equal its generator's output exactly. `docs/K0-KERNEL-CVES.md` needs a
   full CVE checkout, so it is not regenerated here. That stays with the author's handoff
   (`tools/k0/study.py`).

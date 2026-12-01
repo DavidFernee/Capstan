@@ -865,6 +865,34 @@ class LocalBuild(unittest.TestCase):
         finally:
             git(self.clone, "worktree", "remove", "--force", wt)
 
+    def test_generated_report_conflicts_are_left_to_regeneration(self):
+        t = self.tmp.name
+        seed = os.path.join(t, "seed2")
+        git(t, "clone", "-q", self.origin, seed)
+        for k, v in (("user.name", "t"), ("user.email", "t@example.invalid")):
+            git(seed, "config", k, v)
+        heads = {}
+        for n, text in ((6, "report from six\n"), (7, "report from seven\n")):
+            git(seed, "checkout", "-q", "-B", "r%d" % n, self.main)
+            os.makedirs(os.path.join(seed, "docs"), exist_ok=True)
+            with open(os.path.join(seed, "docs/CONFORMANCE.md"), "w") as f:
+                f.write(text)
+            git(seed, "add", "-A")
+            git(seed, "commit", "-q", "-m", "report %d" % n)
+            heads[n] = git(seed, "rev-parse", "HEAD")
+            git(seed, "push", "-q", self.origin, "HEAD:refs/pull/%d/head" % n)
+        self.heads.update(heads)
+        wt, merged, conflicts, _ = mt.build_train_locally(
+            self.clone, self.main, self.members([6, 7]), log=lambda *a: None, regen=False)
+        try:
+            self.assertEqual(([m["pr"] for m in merged], conflicts), ([6, 7], []))
+            self.assertEqual(merged[1]["reports_regenerated"], ["docs/CONFORMANCE.md"])
+            with open(os.path.join(wt, "docs/CONFORMANCE.md")) as f:
+                self.assertEqual(f.read(), "report from six\n")  # until the regeneration commit
+            self.assertEqual(git(wt, "status", "--porcelain"), "")
+        finally:
+            git(self.clone, "worktree", "remove", "--force", wt)
+
     def test_other_conflicts_with_changelog_are_left_out(self):
         # #3 conflicts in b.txt with #1; union applies only when CHANGELOG.md is the only conflict.
         wt, merged, conflicts, _ = mt.build_train_locally(

@@ -256,6 +256,11 @@ def train_body(state, members, regen_note, conflicts, skipped_note=""):
         lines += ["", "Changelog entries added to `CHANGELOG.md` by pull requests written before "
                   "changelog fragments were moved, unchanged, to " + ", ".join(
                       "`%s` (#%d)" % (m["changelog_fragment"], m["pr"]) for m in moved) + "."]
+    rep = [m for m in members if m.get("reports_regenerated")]
+    if rep:
+        lines += ["", "Generated reports that a member conflicted on were left to the regeneration "
+                  "commit: " + "; ".join("#%d: %s" % (m["pr"], ", ".join("`%s`" % f for f in m["reports_regenerated"]))
+                                          for m in rep) + "."]
     reg = [m for m in members if m.get("register_recorded") is not None]
     if reg:
         lines += ["", "Pull requests written before per-file boundary digests bumped the old shared "
@@ -590,7 +595,8 @@ def union_resolve(wt, member_sha=None, member=None):
     baseline_commit: main's register, with the digests of the evidence files the member changed
     recorded, which is what that member's baseline bump attested. True if resolved."""
     unmerged = git(wt, "diff", "--name-only", "--diff-filter=U", check=False).stdout.split()
-    allowed = set(UNION_FILES) | ({REGISTER} if member_sha else set())
+    reports = {f for files, _ in REGENERATORS for f in files}
+    allowed = set(UNION_FILES) | reports | ({REGISTER} if member_sha else set())
     if not unmerged or any(f not in allowed for f in unmerged):
         return False
     if REGISTER in unmerged:
@@ -604,8 +610,16 @@ def union_resolve(wt, member_sha=None, member=None):
         git(wt, "add", "--", REGISTER)
         if member is not None:
             member["register_recorded"] = recorded
+    for f in sorted(reports & set(unmerged)):
+        # A generated report: the train regenerates it after merging, in its own commit, and the
+        # train's CI checks it exactly; until then keep main's version.
+        if git(wt, "checkout", "--ours", "--", f, check=False).returncode:
+            return False
+        git(wt, "add", "--", f)
+        if member is not None:
+            member.setdefault("reports_regenerated", []).append(f)
     for f in unmerged:
-        if f == REGISTER:
+        if f == REGISTER or f in reports:
             continue
         stages = {}
         for n in (1, 2, 3):
@@ -654,6 +668,8 @@ def build_train_locally(repo_dir, main_sha, members, log, regen=True):
             git(wt, "commit", "--quiet", "--no-edit")
             if m.get("union"):
                 log("  #%d: kept both sides of %s" % (m["pr"], ", ".join(UNION_FILES)))
+            if m.get("reports_regenerated"):
+                log("  #%d: left %s to the regeneration commit" % (m["pr"], ", ".join(m["reports_regenerated"])))
             if m.get("register_recorded") is not None:
                 log("  #%d: recorded the digests of %s in the boundary register" % (
                     m["pr"], ", ".join(m["register_recorded"]) or "no listed file"))
