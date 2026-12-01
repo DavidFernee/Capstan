@@ -26,6 +26,8 @@ def structs(root):
         if name.endswith("_tests.cap") or name in SKIP_FILES:
             continue
         src = open(path).read()
+        if re.search(r"^int main\(", src, re.M):
+            continue  # a tool, not a theory
         for m in re.finditer(r"^struct (\w+) \{(.*?)^\}", src, re.S | re.M):
             fields = re.findall(r"^\s+([\w<>?]+)\s+(\w+);", m.group(2), re.M)
             out[m.group(1)] = (name, fields)
