@@ -1,0 +1,59 @@
+// spec: builtins.host
+// Host-I/O builtins without a display: shared-memory budgets and bounds, close
+// semantics and the monotonic clock. Run by tests/shroud/wayland_host.py.
+struct Count { int n; }
+
+void check(Count c, bool ok, string what) {
+    if (!ok) {
+        println("FAIL " + what);
+        exit(1);
+    }
+    c.n += 1;
+}
+
+int main() {
+    Count c = new Count{n: 0};
+    if (let clock = host_clock()) {
+        int a = clock_now_ms(clock);
+        int b = clock_now_ms(clock);
+        check(c, a >= 0 && b >= a, "monotonic clock does not go backwards");
+        host_close(clock);
+        check(c, clock_now_ms(clock) == HOST_INVALID_CAPABILITY, "closed clock is refused");
+    } else {
+        check(c, false, "monotonic clock issued");
+    }
+    if (let _z = host_shm(0)) { check(c, false, "zero budget refused"); } else { c.n += 1; }
+    if (let _g = host_shm(1073741825)) { check(c, false, "budget over 1 GiB refused"); } else { c.n += 1; }
+    if (let auth = host_shm(8192)) {
+        if (let m = shm_create(auth, 4096)) {
+            List<int> px = new List<int>();
+            for (int i = 0; i < 1024; i += 1) { px.push(i * 65793); }
+            check(c, shm_write_pixels(m, 0, px, 0, 1024) == 0, "write exactly the object");
+            check(c, shm_write_pixels(m, 4, px, 0, 1024) == HOST_LIMIT_EXCEEDED, "write one word past the end");
+            check(c, shm_write_pixels(m, 0, px, 1000, 25) == HOST_INVALID_ARGUMENT, "read past the pixel list");
+            check(c, shm_write_pixels(m, -4, px, 0, 1) == HOST_INVALID_ARGUMENT, "negative offset");
+            check(c, shm_write_pixels(m, 0, px, 0, 0) == HOST_INVALID_ARGUMENT, "empty write");
+            if (let _m2 = shm_create(auth, 4097)) { check(c, false, "budget enforced"); } else { c.n += 1; }
+            if (let m3 = shm_create(auth, 4096)) {
+                c.n += 1;
+                if (let _m4 = shm_create(auth, 1)) { check(c, false, "budget exhausted"); } else { c.n += 1; }
+                host_close(m3);
+            }
+            host_close(m);
+            host_close(m);
+            check(c, shm_write_pixels(m, 0, px, 0, 1) == HOST_INVALID_CAPABILITY, "closed object is refused");
+            if (let m5 = shm_create(auth, 8192)) {
+                check(c, true, "closing released the reservation exactly once");
+                host_close(m5);
+            } else {
+                check(c, false, "closing released the reservation");
+            }
+            if (let _m6 = shm_create(auth, 0)) { check(c, false, "zero-byte object refused"); } else { c.n += 1; }
+        }
+    } else {
+        check(c, false, "shared-memory authority issued");
+    }
+    println("host io: " + int_to_str(c.n) + " checks passed");
+    return 0;
+}
+
