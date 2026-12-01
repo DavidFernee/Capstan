@@ -177,6 +177,7 @@ including what Capstan does **not** prevent.
 - [docs/K0-KERNEL-CVES.md](docs/K0-KERNEL-CVES.md): the Linux kernel's 2025 CVEs measured against Capstan (roadmap K0)
 - [docs/CHALLENGE.md](docs/CHALLENGE.md): draft rules for the Capstan Challenge, a planned yearly prize for writing a vulnerability Capstan says is impossible, subject to funding for a foundation to administer the language
 - [docs/SHROUD.md](docs/SHROUD.md): Shroud, the cross-platform GUI library written in Capstan
+- [docs/SHROUD-LINUX-HOST.md](docs/SHROUD-LINUX-HOST.md): Shroud's first native window, on Linux under Wayland
 - [docs/TESTING.md](docs/TESTING.md): how the language is tested
 - [docs/assurance/](docs/assurance/README.md): memory-safety statement, threat model, and ISM and SSDF mapping
 

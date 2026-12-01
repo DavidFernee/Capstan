@@ -26,6 +26,7 @@ struct Checker {
     Map<Node> enums;
     bool privileged;            // inside a protected function, policy or test
     int next_binding_id;        // unique within this checked compilation
+    string fn_name;             // the function being checked; "" in tests and policies
 }
 
 Type ty_of(Node n) {
@@ -914,6 +915,9 @@ List<string> builtin_names() {
     b.push("wrapping_add"); b.push("wrapping_sub"); b.push("wrapping_mul"); b.push("wrapping_shl");
     b.push("read_bytes"); b.push("flush"); b.push("escape_json"); b.push("taint_char");
     b.push("workspace_open"); b.push("workspace_read_file"); b.push("workspace_close");
+    b.push("host_display"); b.push("host_shm"); b.push("host_clock"); b.push("host_close");
+    b.push("clock_now_ms"); b.push("display_send"); b.push("display_receive"); b.push("display_status");
+    b.push("shm_create"); b.push("shm_write_pixels");
     return b;
 }
 
@@ -1049,6 +1053,76 @@ Type check_call(Checker c, Node e) {
             expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "read_file() explicit byte limit");
         }
         return mk_wrap(TY_OPT, mk_type(TY_TAINT));
+    }
+    if (f == "host_display" || f == "host_shm" || f == "host_clock") {
+        // Issuers: host authority is handed out only by main (or a test), never
+        // fetched by library code (docs/SHROUD-LINUX-HOST.md).
+        if (c.fn_name != "main" && !c.in_test) {
+            error_at(c.ctx, e, "CWE-250", f + "() issues host authority and may only be called in main or a test; pass the handle to the code that needs it");
+        }
+        if (f == "host_shm") {
+            want_args(c, e, 0, 1, f);
+            if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "host_shm() byte ceiling"); }
+            return mk_wrap(TY_OPT, mk_named(TY_HOST, "ShmAuthority"));
+        }
+        want_args(c, e, 0, 0, f);
+        if (f == "host_display") { return mk_wrap(TY_OPT, mk_named(TY_HOST, "DisplayConnection")); }
+        return mk_wrap(TY_OPT, mk_named(TY_HOST, "MonotonicClock"));
+    }
+    if (f == "host_close") {
+        want_args(c, e, 0, 1, f);
+        if (n == 1 && ty_of(e.kids[0]).k != TY_HOST && ty_of(e.kids[0]).k != TY_ERR) {
+            error_at(c.ctx, e, "", "host_close() expects a host handle, found " + type_str(ty_of(e.kids[0])));
+        }
+        return mk_type(TY_VOID);
+    }
+    if (f == "clock_now_ms") {
+        want_args(c, e, 0, 1, f);
+        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "MonotonicClock"), "clock_now_ms()"); }
+        return mk_type(TY_INT);
+    }
+    if (f == "display_send") {
+        want_args(c, e, 0, 4, f);
+        if (n == 4) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "DisplayConnection"), "display_send() connection");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), "display_send() bytes");
+            expect_type(c, e, ty_of(e.kids[2]), mk_wrap(TY_OPT, mk_named(TY_HOST, "SharedMemory")), "display_send() descriptor to transfer");
+            expect_type(c, e, ty_of(e.kids[3]), mk_type(TY_INT), "display_send() timeout in milliseconds");
+        }
+        return mk_type(TY_INT);
+    }
+    if (f == "display_receive") {
+        want_args(c, e, 0, 3, f);
+        if (n == 3) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "DisplayConnection"), "display_receive() connection");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "display_receive() byte limit");
+            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), "display_receive() timeout in milliseconds");
+        }
+        return mk_wrap(TY_OPT, mk_type(TY_TAINT));
+    }
+    if (f == "display_status") {
+        want_args(c, e, 0, 1, f);
+        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "DisplayConnection"), "display_status()"); }
+        return mk_type(TY_INT);
+    }
+    if (f == "shm_create") {
+        want_args(c, e, 0, 2, f);
+        if (n == 2) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "ShmAuthority"), "shm_create() authority");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "shm_create() byte length");
+        }
+        return mk_wrap(TY_OPT, mk_named(TY_HOST, "SharedMemory"));
+    }
+    if (f == "shm_write_pixels") {
+        want_args(c, e, 0, 5, f);
+        if (n == 5) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "SharedMemory"), "shm_write_pixels() object");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "shm_write_pixels() byte offset");
+            expect_type(c, e, ty_of(e.kids[2]), mk_wrap(TY_LIST, mk_type(TY_INT)), "shm_write_pixels() pixels");
+            expect_type(c, e, ty_of(e.kids[3]), mk_type(TY_INT), "shm_write_pixels() first pixel");
+            expect_type(c, e, ty_of(e.kids[4]), mk_type(TY_INT), "shm_write_pixels() pixel count");
+        }
+        return mk_type(TY_INT);
     }
     if (f == "workspace_open") {
         want_args(c, e, 0, 1, f);
@@ -1691,7 +1765,7 @@ Checker new_checker(Ctx ctx) {
         policy_ids: new Map<int>(), consts: new Map<Node>(), const_types: new Map<Type>(),
         scopes: new List<Map<Type>>(), depth: 0, ret: mk_type(TY_VOID), loops: 0,
         in_test: false, in_policy: false, denials: new Map<int>(), asserts: 0,
-        used: new List<Map<int>>(), decl_at: new List<Map<Node>>(), enums: new Map<Node>(), privileged: false, next_binding_id: 1
+        used: new List<Map<int>>(), decl_at: new List<Map<Node>>(), enums: new Map<Node>(), privileged: false, next_binding_id: 1, fn_name: ""
     };
 }
 
@@ -1797,6 +1871,7 @@ void check_fn(Checker c, Node f) {
     c.ret = rt;
     c.depth = 0;
     c.privileged = f.s2 != "";
+    c.fn_name = f.s;
     push_scope(c);
     bind_params(c, f);
     Node body = f.kids[f.n];
@@ -1867,6 +1942,7 @@ void check_program(Checker c, List<Node> decls, bool need_main) {
         Node d4 = decls[i4];
         if (d4.k == N_FN) { check_fn(c, d4); }
         if (d4.k == N_POLICY) {
+            c.fn_name = "";
             check_params(c, d4);
             c.ret = mk_type(TY_BOOL);
             c.depth = 0;
@@ -1880,6 +1956,7 @@ void check_program(Checker c, List<Node> decls, bool need_main) {
             check_policy(c, d4);
         }
         if (d4.k == N_TEST) {
+            c.fn_name = "";
             c.ret = mk_type(TY_VOID);
             c.depth = 0;
             c.in_test = true;

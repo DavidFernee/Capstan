@@ -1,5 +1,7 @@
 # Shroud v0.6 architecture, security and integration assessment
 
+**Status, 1 December 2026:** the findings below describe the review baseline and are kept as written. Since then PRs #70, #72 and #79 have merged, so findings K, L and N are fixed, and the S1 host contract is merged as `docs/SHROUD-HOST.md`. Findings whose headings still say *pending* or *follow-up required* have not been rechecked here; see `docs/SHROUD.md` for the current state.
+
 **Review baseline:** `main` at `457b9c54699404da3e1c2517059ca6d714b31365` (24 November 2026). This is a historical implementation snapshot, including the merged destructive-action clock hardening in PR #54. Subsequent changes integrated after that baseline include PRs #57 (duplicate view identities), #58 (accessibility-text sanitisation), #63 (disabled-control hit blocking), #65 (linear caret placement), and #73 (NUL-safe secret environment names, bounded `read_line()`, and fail-closed local taint analysis); these are merged into `main`. PR #72 (Unicode line-control sanitisation) remains open and draft; its changes are not counted as delivered. PR #79 (aggregate raster/font resource budgets) remains open and draft pending the nested-composite cumulative-budget regression and exact-head validation. PR #92 addresses PNG export amplification with a bounded preflight and a standard-runner independent verifier, but its current 2 MiB scanline ceiling and non-atomic file-write limitation remain explicit. PR #82 tracks the separate streaming/bounded-byte-sink follow-up. PR #51's runtime/GC work remains draft pending collection backing-slot hygiene and complete validation. This document assesses the historical Shroud baseline and should not be read as a claim that pending changes are delivered.
 
 **Scope:** Shroud only. This assessment does not propose changes to compiler or runtime internals and does not implement Anchor.
@@ -98,11 +100,11 @@ On the review baseline, `hit_id()` treats a disabled button as a hit blocker, bu
 
 The field limit is 65,536 bytes, but the original `place_caret()` loop decoded and measured every prefix independently. Clicking in a maximum-sized field could therefore require quadratic CPU work on the UI thread. PR #65 adds byte-end offsets to the existing strict maximal-subpart UTF-8 decoder and accumulates glyph advances in one pass, retaining malformed-input and secure-field semantics. The pre-sync head passed the complete CI matrix. The current PR #65 head has a successful complete CI run; it remains unmerged and is not counted as delivered on `main`.
 
-**K. Non-ASCII line separators in single-line fields — pending PR #72**
+**K. Non-ASCII line separators in single-line fields — fixed by PR #72 (merged 24 November 2026)**
 
 `single_line()` on the review baseline removes raw C0 bytes and DEL, but it does not decode Unicode before filtering. UTF-8 encoded C1 controls such as U+0085 NEXT LINE and U+2028/U+2029 LINE/PARAGRAPH SEPARATOR therefore remain in the `Tainted` value sent to the application, even though the display path replaces them with a visible mark. A downstream log, header or record consumer may interpret those code points as line boundaries. The existing “smuggled line breaks” claim is consequently incomplete. PR #72, stacked on PR #65 because both touch `ui.cap` text editing, proposes filtering decoded C0/C1 controls and U+2028/U+2029 using strict decoder byte-end offsets, preserving retained source bytes, rejecting raw paste events over `MAX_FIELD_BYTES` before decoding, and testing both the helper and resulting `Msg.text`. The current PR #72 head fails the formatter/house-style checks for `lib/shroud/ui.cap` on all three platform jobs; the functional, sanitizer, bootstrap, supply-chain and LSP checks passed on Ubuntu/Clang. It remains stacked on #65 and needs formatting correction, a fresh CI run, and retargeting after #65 is integrated.
 
-**L. Pixmap allocation amplification — pending PR #79**
+**L. Pixmap allocation amplification — fixed by PR #79 (merged 24 November 2026)**
 
 On the review baseline, `new_pixmap()` limits each side to 16,384 but does not limit the product. A request for 16,384 × 16,384 can therefore attempt 268,435,456 list elements (about 2 GiB of 64-bit pixel payload before collection overhead). PR #79 adds a 16,777,216-pixel per-pixmap budget and checks `w <= MAX_PIXMAP_PIXELS / h` after validating positive dimensions, avoiding overflow in the area check. Its regression tests cover exact-budget and over-budget dimensions and verify that the constructor rejects an oversized request before allocation. This is a per-pixmap pixel-payload bound, not a process-wide or aggregate memory limit; multiple pixmaps, list metadata, staging copies and native buffers need separate accounting.
 
@@ -110,7 +112,7 @@ On the review baseline, `new_pixmap()` limits each side to 16,384 but does not l
 
 `png_encode()` builds the uncompressed scanlines in `raw`, copies them into a stored-DEFLATE stream in `z`, then copies that stream into the final `out` list. These image-sized lists coexist. `png_write()` then calls `bytes_text()`, which builds a further list of one-character strings before joining them into the file contents. Consequently, the pixmap's per-instance pixel cap does not bound PNG export peak memory to the pixmap size; the encoder has multiple full-image copies and no independent output budget. This is currently the deterministic screenshot/golden backend, not the native S1 presentation path, but large or untrusted render dimensions can still amplify memory consumption. Follow-up options are a bounded PNG export contract and a streaming/chunked writer that avoids retaining `raw` and `z` simultaneously. Do not claim the pixmap cap resolves this issue.
 
-**N. Recursive composite-font expansion and glyph-cache amplification — pending PR #79**
+**N. Recursive composite-font expansion and glyph-cache amplification — fixed by PR #79 (merged 24 November 2026)**
 
 The font parser previously bounded recursion depth and the number of components in each composite glyph, but those local limits did not bound the total expansion across the recursive tree. A malicious font could place composites inside composites and multiply the work at each level. The glyph cache also had a 4,096-entry limit but no aggregate alpha-mask pixel budget, and a single glyph could request a large scratch pixmap. PR #79 introduces a shared per-outline budget of 16,384 points and 256 composite components across all recursive levels, a 262,144-pixel per-mask cap, and a 1,048,576-pixel aggregate cache budget per font. These bounds reduce this parser's CPU and memory amplification surfaces; they do not establish a global process-memory limit or replace fuzzing with adversarial composite-font fixtures.
 
@@ -149,7 +151,8 @@ However, the current suite does not yet demonstrate:
 - Real screen-reader behaviour on any platform.
 - Accessibility bounds/scroll/focus equivalence for partially visible and fully offscreen descendants.
 - Adversarial duplicate-key routing on the merged baseline (covered by pending PR #57).
-- C1 and Unicode line/paragraph-separator removal from one-line pasted input on the review baseline (proposed by PR #72; current head needs formatter correction and a fresh CI run).\n- Per-field initial-value and aggregate layout-text limits before decoding; no such aggregate budget is currently implemented.
+- C1 and Unicode line/paragraph-separator removal from one-line pasted input on the review baseline (proposed by PR #72; current head needs formatter correction and a fresh CI run).
+- Per-field initial-value and aggregate layout-text limits before decoding; no such aggregate budget is currently implemented.
 - Accessibility bidi/invisible-text equivalence on the merged baseline (covered by pending PR #58).
 - Full Unicode bidi, shaping, grapheme and IME conformance.
 - Multi-window isolation, device loss, clipboard security or destructive confirmation flows.
@@ -167,7 +170,8 @@ The current behaviour assertion count should be read from the latest CI log, not
 - Add property tests for accessibility tree consistency, clipping and focus visibility.
 - Clarify that `.danger()` is a guard/style, not confirmation.
 - Add adversarial tests for Unicode format characters not currently in the filter.
-- Remove C0/C1 controls and U+2028/U+2029 from one-line field values, with tests against the exact `Msg.text` bytes.\n- Add per-field initial-value and aggregate layout-text byte/code-point budgets before decoding; coordinate with #57, #65 and #72 because they touch the same layout/UI surfaces.
+- Remove C0/C1 controls and U+2028/U+2029 from one-line field values, with tests against the exact `Msg.text` bytes.
+- Add per-field initial-value and aggregate layout-text byte/code-point budgets before decoding; coordinate with #57, #65 and #72 because they touch the same layout/UI surfaces.
 
 ### S1 platform boundary
 
@@ -247,9 +251,9 @@ Shroud should not be described as production-ready on a platform until all of th
 - [PR #58 — merged accessibility text sanitisation](https://github.com/DavidFernee/Capstan/pull/58)
 - [PR #63 — merged disabled-control hit blocking](https://github.com/DavidFernee/Capstan/pull/63)
 - [PR #65 — merged linear-time caret placement](https://github.com/DavidFernee/Capstan/pull/65)
-- [PR #72 — open draft for Unicode single-line input sanitisation; not yet delivered](https://github.com/DavidFernee/Capstan/pull/72)
-- [PR #70 — draft S1 native host contract](https://github.com/DavidFernee/Capstan/pull/70)
+- [PR #72 — merged Unicode single-line input sanitisation](https://github.com/DavidFernee/Capstan/pull/72)
+- [PR #70 — merged S1 native host contract](https://github.com/DavidFernee/Capstan/pull/70)
 - [PR #73 — merged runtime input and local-taint hardening](https://github.com/DavidFernee/Capstan/pull/73)
-- [PR #79 — draft aggregate raster/font resource budgets](https://github.com/DavidFernee/Capstan/pull/79)
+- [PR #79 — merged aggregate raster/font resource budgets](https://github.com/DavidFernee/Capstan/pull/79)
 - [PR #92 — PNG export budget and verifier](https://github.com/DavidFernee/Capstan/pull/92)
 - [Issue #82 — bounded streaming byte-sink follow-up](https://github.com/DavidFernee/Capstan/issues/82)

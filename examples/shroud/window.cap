@@ -1,0 +1,127 @@
+// A Shroud example in a real window: the first Linux/Wayland embedder (S1).
+//
+// Build together with the library and run it from the repository root inside a
+// Wayland session (GNOME, KDE Plasma, Sway, Weston ...):
+//
+//     capstanc build -o window.c lib/shroud/*.cap examples/shroud/window.cap
+//     cc -O2 -Iruntime window.c -o window && ./window
+//
+// Optional arguments: `--exit-after MS` closes the window after MS milliseconds
+// (used by the tests), `--dark` uses the dark theme.
+//
+// main is the only place that obtains host authority: the display connection,
+// a shared-memory budget and the monotonic clock. Everything below receives
+// those handles and can do nothing else with the operating system.
+
+struct Model {
+    int clicks;
+    bool subscribe;
+    int volume;
+    Tainted name;
+    string status;
+}
+
+View view_of(Model m, int width_px) {
+    View form = column().spacing(12).padding(24).align(ALIGN_START, ALIGN_STRETCH);
+    form.add(text("Shroud on Wayland").font_size(24).bold());
+    form.add(text("This window is drawn by Capstan code, from the font parser to the pixels, and shown through the Wayland protocol, also written in Capstan."));
+    form.add(text_field("name", m.name, "Your name").key("name").label("Your name"));
+    form.add(row().spacing(24)
+        .add(checkbox("Subscribe to updates", m.subscribe, "subscribe").key("subscribe")));
+    form.add(row().spacing(12)
+        .add(text("Volume"))
+        .add(slider(m.volume, 0, 100, "volume").key("volume").label("Volume").grow(1))
+        .add(text($"{m.volume}%").min_width(40)));
+    form.add(divider());
+    form.add(text($"Clicked {m.clicks} times. Window width {width_px} px."));
+    if (m.status != "") { form.add(text(m.status)); }
+    form.add(row().spacing(8)
+        .add(spacer())
+        .add(button("Reset", "reset").key("reset"))
+        .add(button("Click me", "click").accent().key("click")));
+    return form;
+}
+
+void update(Model m, Msg msg) {
+    string a = msg.action;
+    if (a == "click") { m.clicks += 1; }
+    if (a == "reset") { m.clicks = 0; m.status = "Reset."; }
+    if (a == "subscribe") { m.subscribe = msg.value != 0; }
+    if (a == "volume") { m.volume = msg.value; }
+    if (a == "name") { m.name = msg.text; }
+}
+
+int run(WaylandWindow w, Font font, Font bold, bool dark, int exit_after_ms) {
+    if (!wayland_open(w, "Shroud on Wayland", "dev.capstan.shroud.window", 640, 480)) {
+        println("could not open a window: " + w.error_text);
+        return 1;
+    }
+    Theme theme = light_theme();
+    if (dark) { theme = dark_theme(); }
+    Ui ui = new_ui(font, bold, theme, w.width, w.height, 256);
+    Model m = new Model{clicks: 0, subscribe: false, volume: 40, name: taint(""), status: ""};
+    int started = wayland_now(w);
+    bool dirty = true;
+    int frames = 0;
+    while (!w.closed && w.error == 0) {
+        if (w.resized) {
+            w.resized = false;
+            if (!ui.resize(w.width, w.height, 256)) { println("window size refused"); return 1; }
+            dirty = true;
+        }
+        if (dirty) {
+            ui.render(view_of(m, w.width), wayland_now(w));
+            if (wayland_present(w, ui.pixmap)) {
+                dirty = false;
+                frames += 1;
+            }
+        }
+        List<Event> events = wayland_poll(w, 16);
+        for (int i = 0; i < events.len(); i += 1) {
+            List<Msg> msgs = ui.handle(events[i]);
+            for (int j = 0; j < msgs.len(); j += 1) { update(m, msgs[j]); }
+            dirty = true;
+        }
+        if (exit_after_ms > 0 && wayland_now(w) - started >= exit_after_ms) { break; }
+    }
+    if (w.error != 0 && !w.closed) {
+        println("window failed: " + w.error_text);
+        return 1;
+    }
+    println($"frames {frames}, clicks {m.clicks}, volume {m.volume}, subscribe {m.subscribe}");
+    wayland_close(w);
+    return 0;
+}
+
+int main() {
+    List<string> a = args(4, 64, 256);
+    bool dark = false;
+    int exit_after_ms = 0;
+    for (int i = 0; i < a.len(); i += 1) {
+        if (a[i] == "--dark") { dark = true; }
+        if (a[i] == "--exit-after" && i + 1 < a.len()) {
+            if (let ms = validate_int(taint(a[i + 1]))) { exit_after_ms = ms; }
+        }
+    }
+    Font? regular = none;
+    Font? bold = none;
+    if (let r = read_file("lib/shroud/fonts/DejaVuSans-Latin.ttf", 16777216)) { regular = font_load(r); }
+    if (let b = read_file("lib/shroud/fonts/DejaVuSans-Bold-Latin.ttf", 16777216)) { bold = font_load(b); }
+    if (let f = regular) {
+        if (let fb = bold) {
+            if (let conn = host_display()) {
+                if (let shm = host_shm(268435456)) {
+                    if (let clock = host_clock()) {
+                        return run(wayland_window(conn, shm, clock), f, fb, dark, exit_after_ms);
+                    }
+                }
+                println("no shared memory or monotonic clock");
+                return 1;
+            }
+            println("no Wayland display: run inside a Wayland session (WAYLAND_DISPLAY)");
+            return 1;
+        }
+    }
+    println("could not load the fonts; run from the repository root");
+    return 1;
+}
