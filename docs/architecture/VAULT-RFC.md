@@ -49,17 +49,18 @@ gates have passed (section 9), and only after an independent review.
 | Recover after losing the hardware key, with no support | At least 90 % succeed |
 | Phishing look-alike origins filled | Zero |
 
-## 1b. Novel mechanisms (proposed, pending David's approval)
+## 1b. Novel mechanisms (approved by David, D5)
 
-These follow AUTH-FORMS-RFC §3a. N1–N7 apply to the vault's sync sign-in. Vault-specific
-candidates follow; none is adopted yet.
+These follow AUTH-FORMS-RFC §3a. N1–N7 apply to the vault's sync sign-in. The vault-specific
+mechanisms below are all approved, and are still bound by D2–D4: algorithms approved by NIST and/or
+ASD, no SHA-1, and hybrid post-quantum.
 
-| # | Mechanism | Security gain | Usability gain | Approved-algorithm status | Maturity and risk | Recommendation |
+| # | Mechanism | Security gain | Usability gain | Approved-algorithm status | Maturity and risk | Status |
 |---|---|---|---|---|---|---|
-| N-V1 | **Daily unlock by hardware key with UV**; the master password only on a new device, after recovery, or every 14 days | Still two factors (the key, plus its PIN or biometric); the PBKDF2 weakness matters less because the password is rarely the gate | No typing day to day | CTAP2 `hmac-secret` uses ECDH P-256, AES-256 and HMAC-SHA-256, all approved; conventional only (O1) | Depends on authenticator support for UV with `hmac-secret` | **Prototype** |
-| N-V2 | **Time-delayed recovery with a cancel window** (as N3), plus threshold recovery across the user's devices (N3b) | Stops a stolen recovery kit being used silently | No support desk needed | As N3 and N3b | As N3 and N3b | **Adopt** N-V2's delay; prototype the threshold part |
-| N-V3 | **Key transparency for sharing:** recipients' public keys published in an append-only, signed log that clients audit (in the style of CONIKS, or Apple's Contact Key Verification) | A server cannot substitute a recipient's key unnoticed | No manual fingerprint checks on the common path | Hybrid signatures (ECDSA P-384 plus ML-DSA-87) and SHA-384 Merkle trees | Research-grade in open source; operational cost of the log | **Research**, then decide |
-| N-V4 | **Compiler-enforced secret egress:** a decrypted item is a `Secret` that can reach only the autofill sink for its exact origin, the clipboard with expiry, or an export; any other flow is a compile error | Leaks through logs, accessibility or the wrong origin become impossible states | Nothing for the user to do | — | Needs checker support (native-path lead) | **Adopt** as the direction |
+| N-V1 | **Daily unlock by hardware key with UV**; the master password only on a new device, after recovery, or every 14 days | Still two factors (the key, plus its PIN or biometric); the PBKDF2 weakness matters less because the password is rarely the gate | No typing day to day | CTAP2 `hmac-secret` uses ECDH P-256, AES-256 and HMAC-SHA-256, all approved; conventional only (O1) | Depends on authenticator support for UV with `hmac-secret` | **Approved** (V3) |
+| N-V2 | **Time-delayed recovery with a cancel window** (as N3), plus threshold recovery across the user's devices (N3b) | Stops a stolen recovery kit being used silently | No support desk needed | As N3 and N3b | As N3 and N3b | **Approved** (V6) |
+| N-V3 | **Key transparency for sharing:** recipients' public keys published in an append-only, signed log that clients audit (in the style of CONIKS, or Apple's Contact Key Verification) | A server cannot substitute a recipient's key unnoticed | No manual fingerprint checks on the common path | Hybrid signatures (ECDSA P-384 plus ML-DSA-87) and SHA-384 Merkle trees | Research-grade in open source; operational cost of the log | **Approved** (V9) |
+| N-V4 | **Compiler-enforced secret egress:** a decrypted item is a `Secret` that can reach only the autofill sink for its exact origin, the clipboard with expiry, or an export; any other flow is a compile error | Leaks through logs, accessibility or the wrong origin become impossible states | Nothing for the user to do | — | Needs checker support (native-path lead) | **Approved** (V2, with AUTH-FORMS-RFC A13) |
 
 ## 2. Scope
 
@@ -375,13 +376,15 @@ entries, then retire the hybrids without locking anyone out (§4.2).
 |---|---|---|---|
 | V0 | This RFC approved | David; Worker 6 | Approval |
 | V1 | P1, P2, P3, P4, P5: SHA-512, PBKDF2-SHA-512, AES-256-GCM, HKDF, ECDH and ECDSA, ML-KEM-1024, ML-DSA-87, random `Secret` | Worker 3 (crypto and runtime); native-path lead for builtins | NIST CAVP/ACVP vectors (AES-GCM, SHA-2, HMAC, ECDSA, ECDH, ML-KEM, ML-DSA); hybrid tests that fail when either half is altered; differential tests across runtimes; constant-time review; independent review of each primitive |
-| V2 | Vault format, scheme table, key hierarchy, items, local file store, **compulsory hardware factor** (P6: FIDO2 `hmac-secret` and/or TPM) | Worker 3; platform interfaces with the native-path lead | Format tests: tamper, swap, rollback within history, missing or short salt or nonce, table floors, refusal of excluded algorithms, `needs_reseal`; no unlock without the hardware factor |
-| V3 | Shroud vault app: create, unlock, lock, items, generator, copy with expiry, recovery kit PNG, export and import | Worker 4 (Shroud) | Accessibility and secure-field tests; recovery-kit round trip |
+| V2 | Vault format, scheme table, key hierarchy, items, local file store, N-V4 checker-enforced secret egress (with AUTH-FORMS-RFC A13), **compulsory hardware factor** (P6: FIDO2 `hmac-secret` and/or TPM) | Worker 3; platform interfaces with the native-path lead | Format tests: tamper, swap, rollback within history, missing or short salt or nonce, table floors, refusal of excluded algorithms, `needs_reseal`; no unlock without the hardware factor; negative compile tests: a decrypted item cannot reach any sink other than its exact-origin autofill, the clipboard with expiry, or export |
+| V3 | N-V1 daily unlock by hardware key with UV (master password only on a new device, after recovery, or every 14 days); Shroud vault app: create, unlock, lock, items, generator, copy with expiry, recovery kit PNG, export and import | Worker 4 (Shroud) | Accessibility and secure-field tests; recovery-kit round trip; daily unlock in one touch with UV (CI action count); the master password is requested exactly when the N-V1 rules say |
 | V4 | Anchor one-click: a working **local** vault app | Codex (Anchor) | A fresh project builds, runs and passes its generated tests |
 | V5 | Origin-exact autofill for Shroud apps; breach checking (range query) | Worker 3 and Worker 4 | Phishing corpus (A4); network-capture test (A3) |
-| V6 | Sharing (ECDH P-384); sync with a signed manifest, on P10; sync sign-in through Gangway with mandatory MFA | Worker 3; the coordinating session (Topsail and Bosun owner) | Server-compromise and rollback tests (A1); sharing tests (A6) |
+| V6 | Sharing (hybrid ECDH P-384 plus ML-KEM-1024); N-V2 time-delayed recovery with notices to every device and a cancel window, and threshold recovery (AUTH-FORMS-RFC A11); sync with a signed manifest, on P10; sync sign-in through Gangway with mandatory MFA | Worker 3; the coordinating session (Topsail and Bosun owner) | Server-compromise and rollback tests (A1); sharing tests (A6); recovery cannot finish inside the delay and any device can cancel it; k−1 shares reveal nothing |
 | V7 | Passkeys (ES256); social recovery; approved PSI breach checking | Worker 3 | WebAuthn vectors (A8); PSI closes A3 |
 | V8 | P7 zeroisation; post-quantum-only scheme entries, ready for the conventional algorithms' deprecation | Native-path lead and Worker 3 | Memory-disclosure tests |
+| V9 | N-V3: key transparency for sharing keys (append-only log with SHA-384 Merkle trees and hybrid-signed heads; clients audit) | Coordinating session (server side); Worker 3 (client) | A substituted recipient key is detected by an auditing client; a log fork is detected; inclusion and consistency proof tests |
+| — | Usability rounds against §1a targets, compared with Apple Passwords | Worker 4, with Worker 6 for reporting | Every §1a target met before a release claims it |
 | — | Documentation and the comparison table kept current | Worker 6 | Docs train |
 
 **What Anchor's one click produces (V4).** A Shroud desktop app that:
@@ -418,7 +421,6 @@ the unlock KDF is not memory-hard.
   messaging, or Shroud-only autofill.
 - **Q5.** Should a duress or decoy vault be offered, given its usability and legal trade-offs?
 - **Q6.** Is an atomic, durable file write available to programs today, or is it a prerequisite?
-- **Q9.** Which of the vault mechanisms N-V1 to N-V4 to adopt (§1b).
 - **O1 (open item, tracked).** Post-quantum support in FIDO2, WebAuthn and the Secure Enclave or
   TPM. Adopt it as hybrid scheme entries when the platforms offer it.
 
@@ -432,5 +434,7 @@ the unlock KDF is not memory-hard.
   checking.
 - **D3.** Hybrid by default: every asymmetric operation runs a conventional algorithm and a
   post-quantum one together until the conventional one is deprecated and PQC is standard (§4.12).
+- **D5.** The design principle and usability targets of §1a, and the mechanisms N-V1 to N-V4 of
+  §1b, are approved, still bound by D2–D4.
 - **D4.** No SHA-1 anywhere. Breach checking is SHA-256 based only, and the remote check ships
   when such a service exists or is built (§4.6).
