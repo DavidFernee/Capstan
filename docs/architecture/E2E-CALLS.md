@@ -70,6 +70,11 @@ more fuel never changes a result that did not run out.
   is proved (`x64m_tests.cap`). No theorem of stage 1 used `ret` stepping to itself: theorems 5 and 6
   state that the run reaches a state whose instruction is `ret`, which still holds, so they stand
   unchanged; the CI run of this branch re-checks them against the new `STEPM`.
+- Step 3, call and return: **proved** (`x64m.cap`). `call_step`: after `I_CALL t`, the pc is `t`,
+  `rsp` is 8 lower and the new top of the stack holds `n2w (SUC pc)`. `ret_step`: with `n2w k` at
+  the top of the stack and `k < 2^64`, `ret` continues at `k` with `rsp` 8 higher. `call_return`:
+  a callee that reaches its `ret` with `rsp` and the return slot as the call left them continues the
+  caller at the instruction after the call, with `rsp` as it was before the call.
 - Next: step 3, the frames: the callee's prologue after a `call`, parameters at
   `[rbp + 16 + 8(n-1-i)]`, and the epilogue's `ret` returning to the caller with `rsp` restored.
 
