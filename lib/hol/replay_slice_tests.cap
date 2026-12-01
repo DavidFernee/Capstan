@@ -3,7 +3,7 @@
 // are re-derived by the independent checker and sealed before the next stage's proofs begin,
 // so the next stage refers to them by certificate and their proofs are not held again.
 
-import "fn_correct.cap";
+import "manifest.cap";
 import "seal_gen.cap";
 
 void stage(Checkpoint c, string name) {
@@ -39,4 +39,9 @@ test "replay library by library: the end-to-end slice, theorems 1 to 6" {
     if (let a = q.correct) { assert(sealed(a)); } else { assert(false); }
     if (let b = g.fn_ok) { assert(sealed(b)); } else { assert(false); }
     if (let d = g.fn_ovf) { assert(sealed(d)); } else { assert(false); }
+    // the replayed theorems are the pinned release theorems (RFC D1, D4): no hypotheses, and
+    // the statements and the definitions they rest on are exactly those in lib/hol/key_theorems.cap
+    string kt = kt_check(g);
+    if (kt != "ok") { println("key theorems: " + kt); }
+    assert(kt == "ok");
 }

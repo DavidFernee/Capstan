@@ -48,3 +48,28 @@ Run `python3 tests/k0/check.py` (also part of `tests/run.sh`) to verify that:
 - memory-safety consequences in the CNA body outrank non-memory causes in the title;
 - teardown and data-race phrases match the K0 projection rule without matching ordinary prose;
 - use-after-free and double-free remain outside today's kernel capability and project only conditionally on K1.1.
+
+## AI blind relabel of the reviewed 2025 population (not independent human review)
+
+`relabel-ai-2025.csv` holds a second labelling of all 588 CVEs in `tools/k0/data/reviewed-2025.csv`,
+made on 1 December 2026 by a Claude session (Worker 5, kernel lane) that had not seen the existing
+labels, the automatic classes or the outcomes. It saw only each record's CVE ID, CNA title and the
+first 380 characters of its English description, fetched from `CVEProject/cvelistV5` `main` on that
+date (not the pinned commit), and chose one class from the study's vocabulary per CVE. The labels
+were frozen before comparison. It is a consistency check, not the two-human relabel step 2 above
+requires, and it is not used by the study.
+
+Against the existing review labels:
+
+| Measure | Result |
+|---|---|
+| Same class | 392 of 588 (66.7%), Cohen's kappa 0.60 |
+| Same class, excluding the 82 CVEs the relabel classed as "assertion or warning reached" | 392 of 506 (77.5%) |
+| Same present-day outcome (class mapped to its modal outcome in the 2025 data) | 425 of 588 (72.3%) |
+
+The largest disagreement is method, not judgement: the relabel classed 82 CVEs by their symptom
+(a WARN or BUG reached), where the review classed 64 of them as logic errors and 9 as insufficient
+validation. Other recurring differences: resource leak versus logic error (11), hardware fault
+versus logic error (9), insufficient validation versus logic error (8). The headline shares are
+close on prevented-at-compile-time (16.0% relabel, 16.2% review) and stopped-at-run-time (5.6%,
+6.0%). Step 4 of the protocol (adjudication) applies to these disagreements as to any reviewer's.
