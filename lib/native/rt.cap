@@ -1672,7 +1672,13 @@ bool rt_hash_verify(string data, string tagged) {
 // verify_password() accepts a record only if its scheme is exactly one of these, never a
 // cost the record chooses; needs_rehash() is true for every record not made with the
 // first. Each entry is "pbkdf2-sha256$<iterations>", 1..rt_c_PBKDF2_MAX_WORK, canonical
-// decimal. Removing an entry retires it: its records stop verifying.
+// decimal. Removing an entry retires it: its records stop verifying. Salting is an
+// invariant of every entry: each record carries exactly RT_PASSWORD_SALT_BYTES (16) of
+// salt, drawn fresh from getrandom by hash_password() (rt_random16) and never supplied
+// by the caller; a record whose salt is missing, shorter or longer never parses. No
+// unsalted or fast-hash scheme may enter this table (tests/crypto/password_schemes.py).
+const int RT_PASSWORD_SALT_BYTES = 16;
+
 List<string> rt_password_schemes() {
     List<string> t = new List<string>();
     t.push("pbkdf2-sha256$600000");
@@ -1701,6 +1707,7 @@ string rt_hash_password(string pw) {
     if (pw.len() > 256) { rt_panic("password exceeds the 256-byte limit", "CWE-789", 0); }
     int iter = rt_password_scheme_iter(0);
     List<int> salt = rt_c_bytes_of(rt_random16());
+    if (salt.len() != RT_PASSWORD_SALT_BYTES) { rt_panic("password salt is not 16 bytes", "CWE-760", 0); }
     List<int> dk = rt_c_pbkdf2_sha256(rt_c_bytes_of(pw), salt, iter, 32);
     return "cap1$" + rt_password_schemes()[0] + "$" + rt_c_to_hex(salt) + "$" + rt_c_to_hex(dk);
 }
@@ -1734,10 +1741,11 @@ List<int> rt_password_record(string t) {
     List<string> schemes = rt_password_schemes();
     for (int k = 0; k < schemes.len(); k += 1) {
         int i = 5 + schemes[k].len();
-        if (t.len() == i + 98 && t.slice(0, 5) == "cap1$" && t.slice(5, i) == schemes[k] && t.at(i) == '$' && t.at(i + 33) == '$') {
-            List<int> salt = rt_unhex(t, i + 1, 16);
-            List<int> want = rt_unhex(t, i + 34, 32);
-            if (salt.len() != 16 || want.len() != 32) { return none_l; }
+        int sh = 2 * RT_PASSWORD_SALT_BYTES;
+        if (t.len() == i + 1 + sh + 1 + 64 && t.slice(0, 5) == "cap1$" && t.slice(5, i) == schemes[k] && t.at(i) == '$' && t.at(i + 1 + sh) == '$') {
+            List<int> salt = rt_unhex(t, i + 1, RT_PASSWORD_SALT_BYTES);
+            List<int> want = rt_unhex(t, i + 2 + sh, 32);
+            if (salt.len() != RT_PASSWORD_SALT_BYTES || want.len() != 32) { return none_l; }
             List<int> rec = new List<int>();
             rec.push(k);
             for (int s = 0; s < 16; s += 1) { rec.push(salt[s]); }

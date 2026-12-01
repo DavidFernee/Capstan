@@ -66,9 +66,22 @@ def check_tables(root, failures):
         if alg not in HASH_ALGS:
             failures.append(f"hash scheme {alg!r} names an algorithm the runtimes do not compute")
     for e in t["password"][0] or []:
+        # Only salted, slow schemes: pbkdf2-sha256 at the floor or above. An unsalted or
+        # fast hash (a hash-table entry such as sha256) can never be a password scheme.
         m = re.fullmatch(r"pbkdf2-sha256\$([1-9][0-9]*)", e)
-        if not m or int(m.group(1)) < FLOOR:
-            failures.append(f"password scheme {e!r} is malformed or weaker than {FLOOR} iterations")
+        if not m or int(m.group(1)) < FLOOR or e.split("$")[0] in HASH_ALGS:
+            failures.append(f"password scheme {e!r} is malformed, unsalted or weaker than {FLOOR} iterations")
+    # The salt: 16 bytes, fresh from the OS for each record, never from the caller.
+    for what, text, needles in (
+            ("C", rt, ["#define CAP_PASSWORD_SALT_BYTES 16", 'fopen("/dev/urandom", "rb")',
+                       "fread(salt, 1, CAP_PASSWORD_SALT_BYTES, r) != CAP_PASSWORD_SALT_BYTES",
+                       "static CapStr *cap_hash_password(CapStr *pw) {"]),
+            ("native", nt, ["const int RT_PASSWORD_SALT_BYTES = 16;",
+                            "List<int> salt = rt_c_bytes_of(rt_random16());",
+                            "string rt_hash_password(string pw) {"])):
+        for n in needles:
+            if n not in text:
+                failures.append(f"{what} runtime: salt invariant text missing: {n!r}")
     if "cap_ct_eq((const char *)got, 32, (const char *)want, 32)" not in rt:
         failures.append("C verify_password no longer compares keys with cap_ct_eq")
     if "for (int j = 0; j < 32; j += 1) { d = d | (got[j] ^ rec[17 + j]); }" not in nt:
@@ -157,12 +170,25 @@ def main():
         expect(f"{be} V2 accepts the same forgery at a listed cost", call(v["v2"][be], "verify", pw, forged(pw, 1000)), "true true")
         expect(f"{be} V2 rejects a non-canonical cost", call(v["v2"][be], "verify", pw, forged(pw, 2000, "02000")), "false true")
         expect(f"{be} V2 rejects upper-case hex", call(v["v2"][be], "verify", pw, forged(pw, 2000).upper().replace("CAP1$PBKDF2-SHA256$", "cap1$pbkdf2-sha256$")), "false true")
+        # Salt: two records of one password differ; missing, short or long salts never verify.
+        r2b = call(v["v2"][be], "make", pw)
+        expect(f"{be} two hashes of one password differ (fresh salt)", r2b != r2 and r2b[:24] == r2[:24] and r2b[24:56] != r2[24:56], True)
+        # Each with its key correctly derived from that salt, so only the salt is wrong.
+        head = "cap1$pbkdf2-sha256$2000$"
+
+        def keyed(salt):
+            return hashlib.pbkdf2_hmac("sha256", pw.encode(), salt, 2000).hex()
+        for name, rec in (("empty salt", head + "$" + keyed(b"")),
+                          ("no salt field", head + keyed(b"")),
+                          ("15-byte salt", head + SALT[:15].hex() + "$" + keyed(SALT[:15])),
+                          ("17-byte salt", head + (SALT + b"\0").hex() + "$" + keyed(SALT + b"\0"))):
+            expect(f"{be} V2 rejects a record with {name}", call(v["v2"][be], "verify", pw, rec), "false true")
         expect(f"{be} V2 rejects an unknown algorithm", call(v["v2"][be], "verify", pw, forged(pw, 2000).replace("pbkdf2-sha256", "pbkdf2-sha1")), "false true")
 
     if failures:
         print("\n".join(failures))
         return 1
-    print(f"scheme tables identical in three runtimes, floor {FLOOR}; upgrade V1->V2->V3 and "
+    print(f"scheme tables identical in three runtimes, floor {FLOOR}; upgrade V1->V2->V3, fresh 16-byte salts (missing, short, long rejected) and "
           f"downgrade/cost forgeries checked in {' and '.join(v['v1'])}")
     return 0
 

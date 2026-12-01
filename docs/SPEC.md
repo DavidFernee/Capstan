@@ -214,6 +214,13 @@ copies.
   record, so a stored or attacker-supplied record can neither lower the cost
   (downgrade) nor raise it (CWE-400). Unknown algorithms, costs not in the table and
   malformed records never verify.
+- **Every password scheme is salted.** Each record carries exactly 16 bytes of salt,
+  drawn fresh from the operating system's cryptographically secure generator by
+  `hash_password()` for every call. The salt is never supplied by the caller, fixed
+  or empty, so hashing the same password twice gives different records. A record
+  whose salt is missing, shorter or longer never verifies. No unsalted or fast-hash
+  scheme (such as plain `sha256`) may ever enter the password table; `hash()` is
+  integrity hashing and is rejected for passwords (CWE-916).
 - `needs_rehash(h)` is true for every record that is not well formed under the newest
   password scheme. The intended use: after a successful `verify_password`, if
   `needs_rehash` holds, store `hash_password()` of the same password.

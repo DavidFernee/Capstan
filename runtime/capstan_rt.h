@@ -1661,7 +1661,13 @@ static bool cap_hash_verify(CapStr *data, CapStr *tagged) {
    stored record cannot lower the cost or raise it to exhaust the verifier);
    needs_rehash() is true for every record not made with the first. Each entry is
    "pbkdf2-sha256$<iterations>", iterations in 1..CAP_PBKDF2_ITER, canonical
-   decimal. Removing an entry retires it: its records stop verifying. */
+   decimal. Removing an entry retires it: its records stop verifying.
+   Salting is an invariant of every entry, not a property of one: each record
+   carries exactly CAP_PASSWORD_SALT_BYTES (16) of salt, drawn fresh from the OS
+   CSPRNG by hash_password() and never supplied by the caller; a record whose salt
+   is missing, shorter or longer never parses. No unsalted or fast-hash scheme may
+   enter this table (tests/crypto/password_schemes.py). */
+#define CAP_PASSWORD_SALT_BYTES 16
 static const char *const cap_password_schemes[] = { "pbkdf2-sha256$600000" };
 #define CAP_PASSWORD_SCHEMES (sizeof cap_password_schemes / sizeof cap_password_schemes[0])
 
@@ -1712,13 +1718,13 @@ static CapStr *cap_hash_password(CapStr *pw) {
     if (pw->len > CAP_PASSWORD_MAX_BYTES)
         cap_panic("password exceeds the 256-byte limit", "CWE-789", 0);
     int iter = cap_password_scheme_iter(0);
-    unsigned char salt[16], dk[32];
-    char shex[33], dhex[65], out[160];
+    unsigned char salt[CAP_PASSWORD_SALT_BYTES], dk[32];
+    char shex[2 * CAP_PASSWORD_SALT_BYTES + 1], dhex[65], out[160];
     FILE *r = fopen("/dev/urandom", "rb");
-    if (!r || fread(salt, 1, 16, r) != 16) { fprintf(stderr, "capstan: no secure randomness available\n"); exit(103); }
+    if (!r || fread(salt, 1, CAP_PASSWORD_SALT_BYTES, r) != CAP_PASSWORD_SALT_BYTES) { fprintf(stderr, "capstan: no secure randomness available\n"); exit(103); }
     fclose(r);
-    cap_pbkdf2(pw->data, (size_t)pw->len, salt, 16, iter, dk);
-    cap_hex(salt, 16, shex); cap_hex(dk, 32, dhex);
+    cap_pbkdf2(pw->data, (size_t)pw->len, salt, CAP_PASSWORD_SALT_BYTES, iter, dk);
+    cap_hex(salt, CAP_PASSWORD_SALT_BYTES, shex); cap_hex(dk, 32, dhex);
     cap_wipe(dk, sizeof dk);
     int n = snprintf(out, sizeof out, "cap1$%s$%s$%s", cap_password_schemes[0], shex, dhex);
     /* dhex is a second stack copy of the password-derived verifier key. */
@@ -1752,19 +1758,19 @@ static int cap_unhex(const char *h, size_t n, unsigned char *out) {
    CapStr.len, the cost is the table's and never the record's, and hex digits
    are lowercase only, so each verifier has exactly one record form. */
 static int cap_parse_password_record(CapStr *tagged,
-                                     unsigned char salt[16],
+                                     unsigned char salt[CAP_PASSWORD_SALT_BYTES],
                                      unsigned char want[32]) {
     if (!tagged || tagged->len < 0) return -1;
     size_t n = (size_t)tagged->len;
     for (size_t k = 0; k < CAP_PASSWORD_SCHEMES; k++) {
         size_t sn = strlen(cap_password_schemes[k]);
         size_t i = 5 + sn;
-        if (n != i + 1 + 32 + 1 + 64) continue;
+        if (n != i + 1 + 2 * CAP_PASSWORD_SALT_BYTES + 1 + 64) continue;
         if (memcmp(tagged->data, "cap1$", 5) != 0 ||
             memcmp(tagged->data + 5, cap_password_schemes[k], sn) != 0 ||
-            tagged->data[i] != '$' || tagged->data[i + 33] != '$') continue;
-        if (!cap_unhex(tagged->data + i + 1, 16, salt) ||
-            !cap_unhex(tagged->data + i + 34, 32, want)) return -1;
+            tagged->data[i] != '$' || tagged->data[i + 1 + 2 * CAP_PASSWORD_SALT_BYTES] != '$') continue;
+        if (!cap_unhex(tagged->data + i + 1, CAP_PASSWORD_SALT_BYTES, salt) ||
+            !cap_unhex(tagged->data + i + 2 + 2 * CAP_PASSWORD_SALT_BYTES, 32, want)) return -1;
         return (int)k;
     }
     return -1;
@@ -1772,14 +1778,14 @@ static int cap_parse_password_record(CapStr *tagged,
 
 static bool cap_verify_password(CapStr *pw, CapStr *tagged) {
     if (!pw || pw->len < 0 || pw->len > CAP_PASSWORD_MAX_BYTES) return false;
-    unsigned char salt[16] = {0}, want[32] = {0}, got[32] = {0};
+    unsigned char salt[CAP_PASSWORD_SALT_BYTES] = {0}, want[32] = {0}, got[32] = {0};
     int k = cap_parse_password_record(tagged, salt, want);
     if (k < 0) {
         cap_wipe(salt, sizeof salt);
         cap_wipe(want, sizeof want);
         return false;
     }
-    cap_pbkdf2(pw->data, (size_t)pw->len, salt, 16, cap_password_scheme_iter((size_t)k), got);
+    cap_pbkdf2(pw->data, (size_t)pw->len, salt, CAP_PASSWORD_SALT_BYTES, cap_password_scheme_iter((size_t)k), got);
     bool ok = cap_ct_eq((const char *)got, 32, (const char *)want, 32);
     cap_wipe(salt, sizeof salt);
     cap_wipe(want, sizeof want);
@@ -1789,7 +1795,7 @@ static bool cap_verify_password(CapStr *pw, CapStr *tagged) {
 
 /* True unless the record is well formed and made with the newest scheme. */
 static bool cap_needs_rehash(CapStr *tagged) {
-    unsigned char salt[16] = {0}, want[32] = {0};
+    unsigned char salt[CAP_PASSWORD_SALT_BYTES] = {0}, want[32] = {0};
     bool current = cap_parse_password_record(tagged, salt, want) == 0;
     cap_wipe(salt, sizeof salt);
     cap_wipe(want, sizeof want);
