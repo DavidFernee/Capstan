@@ -53,7 +53,12 @@ more fuel never changes a result that did not run out.
   (`step_cong`: `STEPC P g s st = STEP g2 s st` when `NC s` and `g`, `g2` agree on trees without calls)
   and `nc_kids` (both children of a tree without calls have none). **Step 1 is complete**: on programs
   without calls the semantics with calls is stage 1's, so theorems 4 to 6 carry over unchanged.
-- Next: step 2, fuel monotonicity for `EXECC` and `DIVERGES`.
+- Step 2, expressions: **proved** (`ev_mono`): if `g2` agrees with `g` wherever `g` has fuel enough,
+  then `EV e P g2 ... = EV e P g ...` wherever the latter has fuel enough. By tree induction, each call,
+  list cell and operator split on whether a sub-result ran out of fuel (then so did the whole).
+- Next: step 2, statements: `stepc_mono` (the same for one `STEPC`, by the statement's tag, using
+  `ev_mono` for its expression), then `|- !n m P s st. ~(FST (EXECC n P s st) = 3) ==> EXECC (n + m) P s st
+  = EXECC n P s st` by induction on `n`, and `DIVERGES`.
 
 ## The machine side
 
