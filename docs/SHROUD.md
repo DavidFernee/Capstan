@@ -115,8 +115,11 @@ do. Shroud takes the second approach, for three reasons:
 | `lib/shroud/paint.cap` | Draws every widget in every state (hover, pressed, focused, disabled, checked), focus rings after keyboard use, and scroll bars |
 | `lib/shroud/ui.cap` | The window: rendering, hit testing against the frame the user saw, pointer and wheel input, keyboard navigation (Tab and Shift+Tab, Enter, Space, arrows, Home, End, Page Up and Page Down), text editing on UTF-8 boundaries, and activation guards |
 | `lib/shroud/a11y.cap` | The accessibility tree (roles, names, values, states, bounds) as JSON, and accessibility checks |
+| `lib/shroud/wayland_client.cap` | The first platform embedder (S1, Linux/Wayland): registry, xdg-shell window, `wl_shm` buffers, pointer input, activation, resize and close, all in Capstan over the host-I/O builtins ([SHROUD-LINUX-HOST.md](SHROUD-LINUX-HOST.md)) |
+| `lib/shroud/host_errors.cap` | Stable error codes of the host-I/O builtins |
 | `lib/shroud/fonts/` | DejaVu Sans and DejaVu Sans Bold, subset to Latin (about 16 KB each), under the Bitstream Vera licence |
 
+`examples/shroud/window.cap` opens a real window on Linux under Wayland and runs a small form in it.
 `examples/shroud/gallery.cap` shows every control in a small form, driven by a script of input
 events. It writes each frame as a PNG, in both themes, plus the accessibility tree.
 
@@ -171,7 +174,7 @@ Flutter showed that this can be done well, and that it is easy to leave out. In 
 
 | | WinUI 3 | SwiftUI | Qt 6 | Flutter | Shroud today |
 |---|---|---|---|---|---|
-| Platforms | Windows | Apple only | Windows, macOS, Linux, mobile, embedded | Windows, macOS, Linux, iOS, Android, web | Headless (PNG). Windows, macOS and Linux embedders are next (S1) |
+| Platforms | Windows | Apple only | Windows, macOS, Linux, mobile, embedded | Windows, macOS, Linux, iOS, Android, web | Headless (PNG), and a first Linux/Wayland window (pointer only). Keyboard, then Windows and macOS, are next (S1) |
 | Language memory safety | C# app; C++ framework | Swift app; Objective-C, C++ framework | C++ | Dart app; C++ engine (Skia/Impeller) | Capstan throughout, including fonts and rasterising |
 | Untrusted input typed | No | No | No | No | Yes (`Tainted`) |
 | Deceptive-text defence | No | No | No | No | Yes |
@@ -274,7 +277,7 @@ one-line-over rejection across multiple views, soft wrapping, explicit line trun
 and peak GC heap under normal and ASan+UBSan runs.
 `tests/shroud/check.py` also runs the 29-assertion resource-budget fixture: it checks exact pixmap-area boundaries, per-glyph and per-font cache limits, and a recursive composite glyph whose 325 aggregate component visits exceed the 256-component root budget. A separate executable confirms a 16,781,312-pixel request exits before allocation. These checks run in both normal and ASan+UBSan paths.
 
-- **behaviour**: 78 assertions on layout, buttons, guards, keyboard and focus, text editing,
+- **behaviour**: over 14,000 assertions on layout, buttons, guards, keyboard and focus, text editing,
   untrusted text, accessibility, themes, scrolling, compositing and high-DPI scaling
   (`tests/shroud/behaviour.cap`);
 - **rasteriser**: 200 random polygons compared pixel by pixel with their exact area coverage,
@@ -292,7 +295,7 @@ and peak GC heap under normal and ASan+UBSan runs.
 
 ## 10. Known limitations of S0
 
-- No platform embedder yet: interfaces render to PNG and are driven by scripted events.
+- One platform embedder so far, Linux/Wayland, without keyboard, text input, clipboard, accessibility bridge or fractional scaling ([SHROUD-LINUX-HOST.md](SHROUD-LINUX-HOST.md)). Elsewhere interfaces render to PNG and are driven by scripted events.
 - Latin text only in practice: no shaping, kerning, bidi or input-method composition. Other
   scripts display only if the font has the glyphs, without shaping.
 - One font family, bundled. TrueType outlines only; no hinting.

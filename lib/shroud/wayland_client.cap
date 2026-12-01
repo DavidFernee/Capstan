@@ -1,0 +1,510 @@
+// Shroud: a Wayland client that shows a Shroud window (S1, Linux first slice).
+//
+// Everything here is Capstan: message encoding, the bounded wire parser
+// (wayland_wire.cap), object lifecycle, xdg-shell configure handshakes, wl_shm
+// buffers and pointer input. The only host operations are the capability
+// builtins (docs/SHROUD-LINUX-HOST.md): main hands in a DisplayConnection, an
+// ShmAuthority and a MonotonicClock; nothing here chooses a socket, reads the
+// environment or sees a descriptor number.
+//
+// Scope of this slice: one toplevel window, full-frame presentation from the
+// software pixmap through two wl_shm buffers, pointer input, activation as
+// focus, resize and close. No keyboard yet (wl_keyboard sends its keymap as a
+// descriptor, which the host profile does not accept yet), no fractional
+// scaling, no decorations.
+const int WLC_DISPLAY_ID = 1;
+const int WLC_MAX_INBUF = 1048576;
+const int WLC_MAX_SIDE = 8192;
+const int WLC_SEND_TIMEOUT_MS = 2000;
+const int WLC_SHM_FORMAT_ARGB8888 = 0;
+const int WLC_BTN_LEFT = 272;           // linux/input-event-codes.h BTN_LEFT
+const int WLC_TOPLEVEL_ACTIVATED = 4;   // xdg_toplevel.state.activated
+const int WLC_WHEEL_STEP_FX = 2560;     // one wheel notch is 10 px (24.8 fixed)
+
+// Interfaces this client binds. The compositor's interface names are
+// untrusted text; they are only ever compared with these trusted names.
+const int WLC_IF_COMPOSITOR = 1;
+const int WLC_IF_SHM = 2;
+const int WLC_IF_WM_BASE = 3;
+const int WLC_IF_SEAT = 4;
+
+struct WaylandBuffer {
+    SharedMemory? memory;
+    int pool_id;
+    int buffer_id;
+    int w;
+    int h;
+    bool busy;     // attached and not yet released by the compositor
+    bool live;
+}
+
+struct WaylandWindow {
+    DisplayConnection conn;
+    ShmAuthority shm_authority;
+    MonotonicClock clock;
+    Tainted inbuf;
+    int next_id;
+    int registry_id;
+    int sync_id;
+    bool synced;
+    int compositor_id;
+    int shm_id;
+    int wm_base_id;
+    int seat_id;
+    int seat_name;
+    int pointer_id;
+    int surface_id;
+    int xdg_surface_id;
+    int toplevel_id;
+    int width;
+    int height;
+    int pending_w;
+    int pending_h;
+    bool pending_active;
+    bool configured;     // the first xdg_surface.configure has been acknowledged
+    bool active;
+    bool resized;        // size changed since the application last looked
+    bool closed;         // the user asked to close the window
+    int error;           // 0, or why the window failed (negative HostError, or -100 protocol)
+    string error_text;
+    int pointer_x;
+    int pointer_y;
+    bool pointer_inside;
+    List<WaylandBuffer> buffers;
+    List<Event> events;
+}
+
+// ---- message encoding -------------------------------------------------------
+
+void wlc_put_u32(List<string> out, int v) {
+    int w = v;
+    if (w < 0) { w += 4294967296; }
+    out.push(char_str(w & 255));
+    out.push(char_str((w >> 8) & 255));
+    out.push(char_str((w >> 16) & 255));
+    out.push(char_str((w >> 24) & 255));
+}
+
+void wlc_put_string(List<string> out, string s) {
+    wlc_put_u32(out, s.len() + 1);
+    for (int i = 0; i < s.len(); i += 1) { out.push(char_str(s.at(i))); }
+    out.push(char_str(0));
+    int pad = (4 - (s.len() + 1) % 4) % 4;
+    for (int p = 0; p < pad; p += 1) { out.push(char_str(0)); }
+}
+
+int wlc_string_words(string s) { return 1 + (s.len() + 4) / 4; }
+
+// A message is a header (object, size << 16 | opcode) and 32-bit arguments.
+List<string> wlc_begin(int object_id, int opcode, int arg_bytes) {
+    List<string> out = new List<string>();
+    wlc_put_u32(out, object_id);
+    wlc_put_u32(out, ((arg_bytes + 8) << 16) | opcode);
+    return out;
+}
+
+bool wlc_fail(WaylandWindow w, int code, string why) {
+    if (w.error == 0) {
+        w.error = code;
+        w.error_text = why;
+    }
+    return false;
+}
+
+bool wlc_send(WaylandWindow w, List<string> msg, SharedMemory? fd) {
+    if (w.error != 0) { return false; }
+    int r = display_send(w.conn, join(msg, ""), fd, WLC_SEND_TIMEOUT_MS);
+    if (r < 0) { return wlc_fail(w, r, "send failed: " + host_error_name(r)); }
+    return true;
+}
+
+int wlc_new_id(WaylandWindow w) {
+    int id = w.next_id;
+    w.next_id += 1;
+    return id;
+}
+
+bool wlc_request0(WaylandWindow w, int object_id, int opcode) {
+    return wlc_send(w, wlc_begin(object_id, opcode, 0), none);
+}
+
+bool wlc_request1(WaylandWindow w, int object_id, int opcode, int a) {
+    List<string> m = wlc_begin(object_id, opcode, 4);
+    wlc_put_u32(m, a);
+    return wlc_send(w, m, none);
+}
+
+bool wlc_bind(WaylandWindow w, int name, string iface, int version, int id) {
+    List<string> m = wlc_begin(w.registry_id, 0, 4 + 4 * wlc_string_words(iface) + 8);
+    wlc_put_u32(m, name);
+    wlc_put_string(m, iface);
+    wlc_put_u32(m, version);
+    wlc_put_u32(m, id);
+    return wlc_send(w, m, none);
+}
+
+bool wlc_set_string(WaylandWindow w, int object_id, int opcode, string s) {
+    List<string> m = wlc_begin(object_id, opcode, 4 * wlc_string_words(s));
+    wlc_put_string(m, s);
+    return wlc_send(w, m, none);
+}
+
+// ---- event decoding ---------------------------------------------------------
+
+int wlc_word(WaylandWindow w, WaylandFrameHeader f, int at) {
+    WaylandPayloadWord v = wayland_payload_word(w.inbuf, at, f.end_offset);
+    if (v.status != 1) {
+        wlc_fail(w, -100, "malformed event");
+        return 0;
+    }
+    return v.value;
+}
+
+int wlc_int(WaylandWindow w, WaylandFrameHeader f, int at) {
+    WaylandPayloadWord v = wayland_payload_i32(w.inbuf, at, f.end_offset);
+    if (v.status != 1) {
+        wlc_fail(w, -100, "malformed event");
+        return 0;
+    }
+    return v.value;
+}
+
+int wlc_interface_of(Tainted name) {
+    if (name == "wl_compositor") { return WLC_IF_COMPOSITOR; }
+    if (name == "wl_shm") { return WLC_IF_SHM; }
+    if (name == "xdg_wm_base") { return WLC_IF_WM_BASE; }
+    if (name == "wl_seat") { return WLC_IF_SEAT; }
+    return 0;
+}
+
+int wlc_min(int a, int b) {
+    if (a < b) { return a; }
+    return b;
+}
+
+void wlc_on_global(WaylandWindow w, WaylandFrameHeader f) {
+    int at = f.end_offset - f.size + WAYLAND_HEADER_BYTES;
+    int name = wlc_word(w, f, at);
+    WaylandPayloadSpan iface = wayland_frame_string(w.inbuf, f, at + 4);
+    if (iface.status != 1 || iface.length < 1) {
+        wlc_fail(w, -100, "malformed wl_registry.global");
+        return;
+    }
+    int version = wlc_word(w, f, iface.end_offset);
+    if (w.error != 0 || version < 1) { return; }
+    int kind = wlc_interface_of(w.inbuf.slice(iface.data_offset, iface.data_offset + iface.length - 1));
+    if (kind == WLC_IF_COMPOSITOR && w.compositor_id == 0 && version >= 4) {
+        w.compositor_id = wlc_new_id(w);
+        wlc_bind(w, name, "wl_compositor", 4, w.compositor_id);
+    } else if (kind == WLC_IF_SHM && w.shm_id == 0) {
+        w.shm_id = wlc_new_id(w);
+        wlc_bind(w, name, "wl_shm", 1, w.shm_id);
+    } else if (kind == WLC_IF_WM_BASE && w.wm_base_id == 0) {
+        w.wm_base_id = wlc_new_id(w);
+        wlc_bind(w, name, "xdg_wm_base", 1, w.wm_base_id);
+    } else if (kind == WLC_IF_SEAT && w.seat_id == 0) {
+        w.seat_id = wlc_new_id(w);
+        w.seat_name = name;
+        wlc_bind(w, name, "wl_seat", wlc_min(version, 5), w.seat_id);
+    }
+}
+
+int wlc_now(WaylandWindow w) {
+    int t = clock_now_ms(w.clock);
+    if (t < 0) {
+        wlc_fail(w, t, "monotonic clock failed");
+        return 0;
+    }
+    return t;
+}
+
+void wlc_on_pointer(WaylandWindow w, WaylandFrameHeader f) {
+    int at = f.end_offset - f.size + WAYLAND_HEADER_BYTES;
+    int now = wlc_now(w);
+    if (f.opcode == 0) {          // enter(serial, surface, x, y)
+        if (wlc_word(w, f, at + 4) != w.surface_id) { return; }
+        w.pointer_inside = true;
+        w.pointer_x = wlc_int(w, f, at + 8);
+        w.pointer_y = wlc_int(w, f, at + 12);
+        w.events.push(pointer_event(EV_POINTER_MOVE, w.pointer_x, w.pointer_y, now));
+    } else if (f.opcode == 1) {   // leave(serial, surface)
+        if (w.pointer_inside) { w.events.push(new_event(EV_POINTER_LEAVE, now)); }
+        w.pointer_inside = false;
+    } else if (f.opcode == 2) {   // motion(time, x, y); event timestamps are not trusted
+        if (!w.pointer_inside) { return; }
+        w.pointer_x = wlc_int(w, f, at + 4);
+        w.pointer_y = wlc_int(w, f, at + 8);
+        w.events.push(pointer_event(EV_POINTER_MOVE, w.pointer_x, w.pointer_y, now));
+    } else if (f.opcode == 3) {   // button(serial, time, button, state)
+        if (!w.pointer_inside || wlc_word(w, f, at + 8) != WLC_BTN_LEFT) { return; }
+        int kind = EV_POINTER_UP;
+        if (wlc_word(w, f, at + 12) == 1) { kind = EV_POINTER_DOWN; }
+        w.events.push(pointer_event(kind, w.pointer_x, w.pointer_y, now));
+    } else if (f.opcode == 4) {   // axis(time, axis, value): vertical scroll only
+        if (!w.pointer_inside || wlc_word(w, f, at + 4) != 0) { return; }
+        int v = wlc_int(w, f, at + 8);
+        int notches = v / WLC_WHEEL_STEP_FX;
+        if (notches == 0 && v > 0) { notches = 1; }
+        if (notches == 0 && v < 0) { notches = -1; }
+        w.events.push(wheel_event(w.pointer_x, w.pointer_y, notches, now));
+    }
+}
+
+void wlc_on_toplevel_configure(WaylandWindow w, WaylandFrameHeader f) {
+    int at = f.end_offset - f.size + WAYLAND_HEADER_BYTES;
+    int cw = wlc_int(w, f, at);
+    int ch = wlc_int(w, f, at + 4);
+    WaylandPayloadSpan states = wayland_frame_array(w.inbuf, f, at + 8);
+    if (w.error != 0 || states.status != 1 || states.length % 4 != 0 || cw < 0 || ch < 0) {
+        wlc_fail(w, -100, "malformed xdg_toplevel.configure");
+        return;
+    }
+    bool active = false;
+    for (int i = 0; i < states.length; i += 4) {
+        if (wlc_word(w, f, states.data_offset + i) == WLC_TOPLEVEL_ACTIVATED) { active = true; }
+    }
+    // 0 means "client chooses"; keep the current size. Clamp what the compositor asks for.
+    if (cw > 0) { w.pending_w = wlc_min(cw, WLC_MAX_SIDE); }
+    if (ch > 0) { w.pending_h = wlc_min(ch, WLC_MAX_SIDE); }
+    w.pending_active = active;
+}
+
+void wlc_apply_configure(WaylandWindow w, int serial) {
+    if (!wlc_request1(w, w.xdg_surface_id, 4, serial)) { return; }   // ack_configure
+    if (w.pending_w != w.width || w.pending_h != w.height) {
+        w.width = w.pending_w;
+        w.height = w.pending_h;
+        w.resized = true;
+    }
+    if (w.pending_active != w.active && w.configured) {
+        int now = wlc_now(w);
+        if (w.pending_active) { w.events.push(new_event(EV_FOCUS_GAINED, now)); }
+        else { w.events.push(new_event(EV_FOCUS_LOST, now)); }
+    }
+    w.active = w.pending_active;
+    w.configured = true;
+}
+
+void wlc_dispatch(WaylandWindow w, WaylandFrameHeader f) {
+    int at = f.end_offset - f.size + WAYLAND_HEADER_BYTES;
+    int id = f.object_id;
+    if (id == WLC_DISPLAY_ID) {
+        if (f.opcode == 0) {
+            wlc_fail(w, -100, "compositor reported a protocol error " + int_to_str(wlc_word(w, f, at + 4)) + " on object " + int_to_str(wlc_word(w, f, at)));
+        }
+        return;   // delete_id: this client never reuses ids
+    }
+    if (id == w.registry_id && f.opcode == 0) { wlc_on_global(w, f); return; }
+    if (id == w.registry_id && f.opcode == 1) {
+        if (wlc_word(w, f, at) == w.seat_name && w.seat_name != 0) {
+            w.seat_id = 0;
+            w.pointer_id = 0;
+            w.pointer_inside = false;
+        }
+        return;
+    }
+    if (id == w.sync_id && f.opcode == 0) { w.synced = true; return; }
+    if (id == w.wm_base_id && f.opcode == 0) { wlc_request1(w, w.wm_base_id, 3, wlc_word(w, f, at)); return; }  // ping -> pong
+    if (id == w.xdg_surface_id && f.opcode == 0) { wlc_apply_configure(w, wlc_word(w, f, at)); return; }
+    if (id == w.toplevel_id && f.opcode == 0) { wlc_on_toplevel_configure(w, f); return; }
+    if (id == w.toplevel_id && f.opcode == 1) { w.closed = true; return; }
+    if (id == w.seat_id && id != 0 && f.opcode == 0) {
+        bool has_pointer = (wlc_word(w, f, at) & 1) != 0;
+        if (has_pointer && w.pointer_id == 0) {
+            w.pointer_id = wlc_new_id(w);
+            wlc_request1(w, w.seat_id, 0, w.pointer_id);
+        }
+        return;
+    }
+    if (id == w.pointer_id && id != 0) { wlc_on_pointer(w, f); return; }
+    for (int i = 0; i < w.buffers.len(); i += 1) {
+        if (w.buffers[i].live && w.buffers[i].buffer_id == id && f.opcode == 0) { w.buffers[i].busy = false; }
+    }
+}
+
+// Receive whatever is waiting (up to timeout_ms) and dispatch every complete event.
+bool wlc_pump(WaylandWindow w, int timeout_ms) {
+    if (w.error != 0) { return false; }
+    if (let got = display_receive(w.conn, 65536, timeout_ms)) {
+        if (w.inbuf.len() + got.len() > WLC_MAX_INBUF) { return wlc_fail(w, HOST_LIMIT_EXCEEDED, "compositor sent too much at once"); }
+        w.inbuf = w.inbuf + got;
+    } else {
+        int s = display_status(w.conn);
+        return wlc_fail(w, s, "display connection lost: " + host_error_name(s));
+    }
+    int at = 0;
+    while (w.error == 0) {
+        WaylandFrameHeader f = wayland_frame_header(w.inbuf, at);
+        if (f.status == 0) { break; }
+        if (f.status < 0) { return wlc_fail(w, HOST_PROTOCOL_VIOLATION, "malformed frame from the compositor"); }
+        wlc_dispatch(w, f);
+        at = f.end_offset;
+    }
+    w.inbuf = w.inbuf.slice(at, w.inbuf.len());
+    return w.error == 0;
+}
+
+// Wait until `done` (sync, or first configure) or the deadline.
+bool wlc_roundtrip(WaylandWindow w, int timeout_ms) {
+    w.sync_id = wlc_new_id(w);
+    w.synced = false;
+    if (!wlc_request1(w, WLC_DISPLAY_ID, 0, w.sync_id)) { return false; }
+    int deadline = wlc_now(w) + timeout_ms;
+    while (!w.synced && w.error == 0) {
+        int left = deadline - wlc_now(w);
+        if (left <= 0) { return wlc_fail(w, HOST_TIMED_OUT, "compositor did not answer"); }
+        wlc_pump(w, left);
+    }
+    return w.error == 0;
+}
+
+// ---- public API -------------------------------------------------------------
+
+WaylandWindow wayland_window(DisplayConnection conn, ShmAuthority shm, MonotonicClock clock) {
+    return new WaylandWindow{conn: conn, shm_authority: shm, clock: clock, inbuf: taint(""), next_id: 2,
+        registry_id: 0, sync_id: 0, synced: false, compositor_id: 0, shm_id: 0, wm_base_id: 0,
+        seat_id: 0, seat_name: 0, pointer_id: 0, surface_id: 0, xdg_surface_id: 0, toplevel_id: 0,
+        width: 0, height: 0, pending_w: 0, pending_h: 0, pending_active: false, configured: false,
+        active: false, resized: false, closed: false, error: 0, error_text: "",
+        pointer_x: 0, pointer_y: 0, pointer_inside: false,
+        buffers: new List<WaylandBuffer>(), events: new List<Event>()};
+}
+
+// Open a toplevel window of the given size and wait for the compositor's first
+// configure. Returns false (and sets w.error) if anything required is missing.
+bool wayland_open(WaylandWindow w, string title, string app_id, int width, int height) {
+    if (width < 1 || height < 1 || width > WLC_MAX_SIDE || height > WLC_MAX_SIDE) {
+        return wlc_fail(w, HOST_INVALID_ARGUMENT, "window size out of range");
+    }
+    w.width = width;
+    w.height = height;
+    w.pending_w = width;
+    w.pending_h = height;
+    w.registry_id = wlc_new_id(w);
+    if (!wlc_request1(w, WLC_DISPLAY_ID, 1, w.registry_id)) { return false; }     // get_registry
+    if (!wlc_roundtrip(w, 2000)) { return false; }                                // globals arrive, binds sent
+    if (w.compositor_id == 0) { return wlc_fail(w, HOST_UNSUPPORTED, "compositor has no wl_compositor v4"); }
+    if (w.shm_id == 0) { return wlc_fail(w, HOST_UNSUPPORTED, "compositor has no wl_shm"); }
+    if (w.wm_base_id == 0) { return wlc_fail(w, HOST_UNSUPPORTED, "compositor has no xdg_wm_base"); }
+    if (!wlc_roundtrip(w, 2000)) { return false; }                                // seat capabilities
+    w.surface_id = wlc_new_id(w);
+    wlc_request1(w, w.compositor_id, 0, w.surface_id);                            // create_surface
+    w.xdg_surface_id = wlc_new_id(w);
+    List<string> m = wlc_begin(w.wm_base_id, 2, 8);                               // get_xdg_surface
+    wlc_put_u32(m, w.xdg_surface_id);
+    wlc_put_u32(m, w.surface_id);
+    wlc_send(w, m, none);
+    w.toplevel_id = wlc_new_id(w);
+    wlc_request1(w, w.xdg_surface_id, 1, w.toplevel_id);                          // get_toplevel
+    wlc_set_string(w, w.toplevel_id, 2, title);                                   // set_title
+    wlc_set_string(w, w.toplevel_id, 3, app_id);                                  // set_app_id
+    wlc_request0(w, w.surface_id, 6);                                             // commit, no buffer
+    int deadline = wlc_now(w) + 2000;
+    while (!w.configured && w.error == 0) {
+        int left = deadline - wlc_now(w);
+        if (left <= 0) { return wlc_fail(w, HOST_TIMED_OUT, "compositor did not configure the window"); }
+        wlc_pump(w, left);
+    }
+    w.resized = false;
+    return w.error == 0;
+}
+
+void wlc_drop_buffer(WaylandWindow w, WaylandBuffer b) {
+    if (!b.live) { return; }
+    wlc_request0(w, b.buffer_id, 0);    // wl_buffer.destroy
+    wlc_request0(w, b.pool_id, 1);      // wl_shm_pool.destroy
+    if (let mem = b.memory) { host_close(mem); }
+    b.memory = none;
+    b.live = false;
+}
+
+// A buffer of the window's current size that the compositor is not using.
+WaylandBuffer? wlc_free_buffer(WaylandWindow w) {
+    for (int i = 0; i < w.buffers.len(); i += 1) {
+        WaylandBuffer b = w.buffers[i];
+        if (b.live && !b.busy && (b.w != w.width || b.h != w.height)) { wlc_drop_buffer(w, b); }
+    }
+    List<WaylandBuffer> keep = new List<WaylandBuffer>();
+    for (int j = 0; j < w.buffers.len(); j += 1) {
+        if (w.buffers[j].live) { keep.push(w.buffers[j]); }
+    }
+    w.buffers = keep;
+    for (int k = 0; k < w.buffers.len(); k += 1) {
+        if (!w.buffers[k].busy) { return w.buffers[k]; }
+    }
+    if (w.buffers.len() >= 3) { return none; }
+    int stride = w.width * 4;
+    int size = stride * w.height;
+    if (let mem = shm_create(w.shm_authority, size)) {
+        WaylandBuffer b = new WaylandBuffer{memory: mem, pool_id: wlc_new_id(w), buffer_id: 0, w: w.width, h: w.height, busy: false, live: true};
+        List<string> pool = wlc_begin(w.shm_id, 0, 8);    // create_pool(new_id, fd, size): the fd travels out of band
+        wlc_put_u32(pool, b.pool_id);
+        wlc_put_u32(pool, size);
+        if (!wlc_send(w, pool, mem)) { return none; }
+        b.buffer_id = wlc_new_id(w);
+        List<string> buf = wlc_begin(b.pool_id, 0, 24);   // create_buffer
+        wlc_put_u32(buf, b.buffer_id);
+        wlc_put_u32(buf, 0);
+        wlc_put_u32(buf, w.width);
+        wlc_put_u32(buf, w.height);
+        wlc_put_u32(buf, stride);
+        wlc_put_u32(buf, WLC_SHM_FORMAT_ARGB8888);
+        if (!wlc_send(w, buf, none)) { return none; }
+        w.buffers.push(b);
+        return b;
+    }
+    wlc_fail(w, HOST_RESOURCE_EXHAUSTED, "no shared memory for a frame buffer");
+    return none;
+}
+
+// Show a frame. The pixmap must match the window's current size (after a
+// resize, call ui.resize first). Returns false if no buffer is free yet (try
+// again after wayland_poll) or the window has failed.
+bool wayland_present(WaylandWindow w, Pixmap frame) {
+    if (w.error != 0 || !w.configured || w.closed) { return false; }
+    if (frame.w != w.width || frame.h != w.height) { return false; }
+    if (let b = wlc_free_buffer(w)) {
+        if (let mem = b.memory) {
+            int r = shm_write_pixels(mem, 0, frame.px, 0, frame.w * frame.h);
+            if (r < 0) { return wlc_fail(w, r, "could not write the frame: " + host_error_name(r)); }
+        }
+        List<string> attach = wlc_begin(w.surface_id, 1, 12);
+        wlc_put_u32(attach, b.buffer_id);
+        wlc_put_u32(attach, 0);
+        wlc_put_u32(attach, 0);
+        wlc_send(w, attach, none);
+        List<string> damage = wlc_begin(w.surface_id, 9, 16);   // damage_buffer: the whole frame
+        wlc_put_u32(damage, 0);
+        wlc_put_u32(damage, 0);
+        wlc_put_u32(damage, frame.w);
+        wlc_put_u32(damage, frame.h);
+        wlc_send(w, damage, none);
+        b.busy = true;
+        return wlc_request0(w, w.surface_id, 6) && w.error == 0;   // commit
+    }
+    return false;
+}
+
+// Wait up to timeout_ms for the compositor, then return the input events that
+// arrived, already in Shroud's vocabulary and stamped from the trusted clock.
+List<Event> wayland_poll(WaylandWindow w, int timeout_ms) {
+    wlc_pump(w, timeout_ms);
+    List<Event> out = w.events;
+    w.events = new List<Event>();
+    return out;
+}
+
+// The trusted monotonic time to pass to Ui.render.
+int wayland_now(WaylandWindow w) { return wlc_now(w); }
+
+void wayland_close(WaylandWindow w) {
+    for (int i = 0; i < w.buffers.len(); i += 1) { wlc_drop_buffer(w, w.buffers[i]); }
+    if (w.toplevel_id != 0) { wlc_request0(w, w.toplevel_id, 0); }
+    if (w.xdg_surface_id != 0) { wlc_request0(w, w.xdg_surface_id, 0); }
+    if (w.surface_id != 0) { wlc_request0(w, w.surface_id, 0); }
+    host_close(w.conn);
+    if (w.error == 0) {
+        w.error = HOST_INVALID_CAPABILITY;
+        w.error_text = "closed";
+    }
+}
