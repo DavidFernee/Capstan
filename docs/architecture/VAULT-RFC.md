@@ -186,11 +186,35 @@ There is no server-side or vendor recovery, by design (row A2).
   an export passphrase by default. A plaintext export requires explicit confirmation with a
   warning. Import accepts the common CSV formats and the vault's own format.
 
+### 4.11 MFA and the vault (AUTH-FORMS-RFC D4)
+
+MFA is required for all Capstan authentication. For the vault, the honest position is as follows.
+
+- **Local unlock combines a master password and the device secret key.** That is two secrets, but
+  **not two independent factors against someone who holds the device.** The key file sits on the
+  same device as the vault, so a thief with the device needs only the password; this unlock is
+  effectively single-factor.
+- **What the device key does give:** a copy of the vault taken from the sync server, a backup or
+  an export is useless without it. Against that attacker it is a real second factor (something
+  you have, alongside something you know).
+- **Anything that leaves the device requires full MFA.** Signing in to the sync server, enrolling
+  a new device and accepting a share all require Gangway sign-in with both factors (TOTP or a
+  passkey). A new device also needs the device secret key, either from the recovery kit or from an
+  existing device, so it holds three proofs.
+- **Local unlock as genuine MFA** needs a second factor that is not stored with the vault: a
+  hardware security key (FIDO2 `hmac-secret`) or a TPM-sealed key, mixed into the unlock key. That
+  is stage V8. Until then the vault is described as "password plus device key", **not** as MFA for
+  local unlock. Whether V8 makes the hardware factor compulsory is Q7.
+- **Recovery never bypasses MFA:** the recovery kit holds the device key and a recovery code, and
+  restoring sync access also needs a Gangway factor or one of its recovery codes (AUTH-FORMS-RFC
+  §4.6).
+
 ## 5. Threat model
 
 | Adversary | Defence | Residual risk |
 |---|---|---|
-| Stolen device, locked | Argon2id plus device key; nothing decrypted at rest; costs from the table | Weak master password on a device whose key file is taken: offline guessing at Argon2id cost (A7 until V8) |
+| Stolen device, locked | Argon2id plus device key; nothing decrypted at rest; costs from the table | The device key travels with the device, so local unlock is effectively single-factor (§4.11): offline guessing at Argon2id cost until V8's hardware factor |
+| Stolen password, no device | Device key needed locally; Gangway MFA needed for sync | — |
 | Stolen device, unlocked | Auto-lock; re-entering the master password to reveal or export | Data visible while unlocked |
 | Compromised sync server | Ciphertext only; signed, hash-chained manifest; rollback and fork detection; verifier as `PasswordHash` | Denial of service; metadata (timing, padded sizes, item count up to padding) |
 | Malicious or phishing page | Exact-origin fill; user action; no cross-origin frames; passkeys bound to the RP ID | A compromised legitimate origin receives its own credential |
@@ -225,9 +249,9 @@ There is no server-side or vendor recovery, by design (row A2).
 | V3 | Shroud vault app: create, unlock, lock, items, generator, copy with expiry, recovery kit PNG, export and import | Worker 4 (Shroud) | Accessibility and secure-field tests; recovery-kit round trip |
 | V4 | Anchor one-click: a working **local** vault app | Codex (Anchor) | A fresh project builds, runs and passes its generated tests |
 | V5 | Origin-exact autofill for Shroud apps; breach checking (range query) | Worker 3 and Worker 4 | Phishing corpus (A4); network-capture test (A3) |
-| V6 | P5; sharing; sync with a signed manifest, on P10 | Worker 3; HTTP and Bosun owners (unassigned) | Server-compromise and rollback tests (A1); sharing tests (A6) |
+| V6 | P5; sharing; sync with a signed manifest, on P10; sync sign-in through Gangway with mandatory MFA | Worker 3; HTTP and Bosun owners (unassigned) | Server-compromise and rollback tests (A1); sharing tests (A6) |
 | V7 | P6; passkeys; social recovery; PSI breach checking | Worker 3 | WebAuthn vectors (A8); PSI closes A3 |
-| V8 | P7 zeroisation; hardware binding (TPM or security key) | Native-path lead and Worker 3; platform owner | Memory-disclosure tests; closes A7 |
+| V8 | P7 zeroisation; hardware binding (TPM or FIDO2 `hmac-secret` security key) as a genuine second factor for local unlock | Native-path lead and Worker 3; platform owner | Memory-disclosure tests; closes A7 |
 | — | Documentation and the comparison table kept current | Worker 6 | Docs train |
 
 **What Anchor's one click produces (V4).** A Shroud desktop app that:
@@ -262,4 +286,5 @@ Rows A3 and A7 must be reported as "Apple stronger" until V7 and V8.
   Capstan-only rule. Options: a minimal extension that talks to a Capstan host over native
   messaging, or Shroud-only autofill.
 - **Q5.** Should a duress or decoy vault be offered, given its usability and legal trade-offs?
+- **Q7.** Once V8 exists, should a hardware factor be compulsory for local unlock, which would make local unlock true MFA but means a lost key requires the recovery kit?
 - **Q6.** Is an atomic, durable file write available to programs today, or is it a prerequisite?

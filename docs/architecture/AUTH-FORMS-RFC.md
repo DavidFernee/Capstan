@@ -15,7 +15,9 @@ session (section 6).
 Capstan should give every application safe defaults for four things:
 
 - **Authentication.** A standard library, proposed name **Gangway**, covering accounts, sessions,
-  CSRF protection, rate limiting, account recovery, audit events and later MFA. It is built on
+  CSRF protection, rate limiting, account recovery and audit events. **Multi-factor authentication
+  is required for every account** (decision D4). There is no single-factor mode and no setting to
+  turn MFA off. It is built on
   `authorize`, `Grant<P>` and `protected(P)`, so a handler that needs a signed-in user cannot be
   compiled without that proof.
 - **Web forms.** Generated from a form definition, with server-side validation and output escaped
@@ -72,14 +74,15 @@ Bosun's Locker is the default store; an in-memory store is used for tests.
 ### 4.1 Accounts and passwords
 
 - **Account:** an opaque id (128 random bits), a login identifier, a `PasswordHash`
-  (section 7.1), status (active, must-reset, disabled), created and updated times, and an MFA list
-  (empty in the first version).
+  (section 7.1), status (`pending-mfa`, active, must-reset, disabled), created and updated times,
+  and a list of enrolled factors that is never empty once the account is active (§4.7).
 - **Login identifier:** an e-mail address by default. It is stored normalised: trimmed, and the
   domain lower-cased. The local part is kept as entered and compared case-insensitively
   (open question Q3). Input arrives as `Tainted` and becomes a trusted identifier only after
   validation.
 - **Password rules**, following NIST SP 800-63B-4:
-  - at least 15 characters for an account without MFA, and 8 once MFA is on;
+  - at least 12 characters by default, never configurable below 8. NIST's minimum is 8 when
+    the password is one factor of MFA, and every Gangway account has MFA (D4);
   - accept at least 64 characters; reject more than 1,024 bytes before hashing, which bounds the
     PBKDF2 cost;
   - no composition rules and no forced periodic change;
@@ -101,8 +104,13 @@ Bosun's Locker is the default store; an in-memory store is used for tests.
 - **Token:** 256 bits from the CSPRNG, held as `Secret`. The server stores only `sha256(token)`, so
   a stolen session table yields no usable tokens. Look-up is by the hash; comparison uses
   `secret_eq`.
-- **Creation:** on sign-in and on sign-up. **No pre-authentication session id is ever promoted**,
-  which prevents session fixation.
+- **Creation:** only after **both** factors have been verified (§4.7), at sign-in, and at sign-up
+  once the second factor is enrolled.
+  - Between the password step and the factor step, the user holds a short-lived **pending
+    token**: 5 minutes, single use, bound to the account, and good for nothing except the factor
+    step.
+  - **No pending or pre-authentication id is ever promoted:** a new session token is issued.
+    This prevents session fixation.
 - **Rotation:** a new token, and the old one revoked, on sign-in, privilege change (MFA added or
   removed, role change), password change and step-up re-authentication.
 - **Expiry:** server-side. By default the idle timeout is 30 minutes and the absolute lifetime
@@ -123,14 +131,32 @@ Gangway defines policies that applications use directly:
 
 | Policy | Holds when |
 |---|---|
-| `SignedIn(session)` | the session is live: not expired, not revoked, account active |
-| `RecentlyAuthenticated(session)` | `SignedIn`, and a password (or MFA) check happened within 10 minutes |
+| `SignedIn(session)` | the session is live (not expired, not revoked), the account is active, and the session records that both factors were verified |
+| `RecentlyAuthenticated(session)` | `SignedIn`, and both factors were verified again within the last 10 minutes |
 | `OwnsAccount(session, account)` | `SignedIn`, and the session's account is `account` |
 
 Handlers are written as `protected(SignedIn) View account_page(Grant<SignedIn> g, ...)`. Because a
 `Grant` cannot be constructed, stored or kept between requests, the checker guarantees that every
 call to a protected handler follows a successful `authorize` in the same request. Changing the
-password or e-mail, managing MFA and deleting the account require `RecentlyAuthenticated`.
+password or e-mail, managing factors and deleting the account require `RecentlyAuthenticated`.
+
+**MFA enforced by construction (D4).**
+- **The only way to create a session** is
+  `issue_session(FirstFactorPassed, SecondFactorPassed) → Session`.
+- **Proof values:**
+  - `FirstFactorPassed` and `SecondFactorPassed` are `opaque` proof values;
+  - only Gangway's password check and factor check can create them, and only for the same account
+    and the same pending token;
+  - a proof cannot be stored and is used up once.
+- **`Grant<SignedIn>`** can come only from a session made that way.
+- **Acceptance test:**
+  - every path in Gangway that writes to the session store is enumerated by a source check, and the
+    test asserts that `issue_session` is the only one;
+  - negative tests show that no request sequence produces a session or a `Grant<SignedIn>` after
+    the password step alone: a skipped factor step, a replayed or expired pending token, a pending
+    token from another account, sign-up without enrolment, and recovery (§4.6).
+- **Question for the native-path lead (Q1b):** can the checker enforce single use of a proof value
+  (an affine or linear type, as K1.1 proposes), or must the library check it at run time?
 
 *Question for the native-path lead (Q1):* policies need to read the session store, which means
 calling into a capability-holding adapter. Is that within what `authorize` may do today, or does the
@@ -154,6 +180,11 @@ policy model need an extension?
   capped at 15 minutes.
 - **No permanent lockout:** an attacker must not be able to lock a victim out (DoS). Backoff
   applies to the attempts, not to the account's other sessions.
+- **Second factors are limited separately** from passwords: 5 failed codes per pending token, after
+  which the pending token is void and the password step must be repeated. On top of that, 10 failed
+  factor checks per account per 15 minutes, with exponential backoff, and an audit event and a
+  notice to the account after repeated failures. A correct password followed by failing codes
+  indicates the password has leaked, so the notice says so.
 - **The same response everywhere:** unknown account, wrong password and a throttled account return
   the same message, status code and (through 4.1's dummy check) the same timing. A throttled
   attempt does no PBKDF2 work, so it also returns the "try again later" response after the same
@@ -171,25 +202,53 @@ policy model need an extension?
 - **After a reset:** every session is revoked, a notice goes to the account's address, and an audit
   event is written.
 - **Not offered:** security questions, and hints of any kind.
-- **With MFA (once it exists):** recovery also needs a second factor or a recovery code.
+- **Recovery never bypasses MFA (D4):**
+  - **A forgotten password** is reset only after the e-mail link **and** a second factor (or one
+    recovery code).
+  - **A lost second factor** is re-enrolled only with a recovery code **and** proof through the
+    e-mail link (or a second recovery code).
+  - **The result:** re-enrolment revokes every session, invalidates every unused recovery code
+    and issues new ones.
+  - **Audit and notice:** every step is audited, and the account gets a notice.
+  - **No override:** there is no support-desk or administrator path to disable or replace a factor.
 - **Mail:** a `Mailer` interface. In development it writes to a local outbox that Anchor shows; in
   production it is an operator-configured SMTP submission (a prerequisite).
 
-### 4.7 MFA roadmap
+### 4.7 MFA: required for every account (D4)
 
-1. **M1 TOTP** (RFC 6238):
-   - HMAC-SHA1 for authenticator-app compatibility, 30-second steps, 6 digits, one step of drift
-     either way;
-   - the last accepted step is stored, so a code cannot be replayed;
-   - enrolment shows the secret once, as a QR code (Shroud) or text;
-   - the secret is encrypted at rest, which needs an AEAD primitive (prerequisite);
-   - ten single-use recovery codes, each stored as a `PasswordHash`.
-2. **M2 WebAuthn and passkeys:**
-   - registration and assertion with RP ID and origin checks, user verification required, and
-     signature-counter handling;
-   - needs ECDSA P-256 verification and a bounded CBOR/COSE parser (Ed25519 optional);
-   - passkeys can be the only factor, for passwordless accounts.
-3. **Not offered:** SMS codes.
+**Required.**
+- **Sign-up:** a new account is `pending-mfa` and can do nothing until it enrols a second factor
+  and proves it with one valid code. The enrolment window is 15 minutes; after that, the pending
+  account is deleted.
+- **Sign-in:** every sign-in requires both factors.
+- **No opt-out:** there is no single-factor mode, no setting to disable MFA, and no "remember this
+  device" that skips the factor. A bounded trusted-device credential is open question Q10, not a
+  default.
+
+**Factors in the first release.**
+1. **TOTP** (RFC 6238):
+   - **Parameters:** 30-second steps, 6 digits, one step of drift either way. Authenticator apps
+     expect **HMAC-SHA1**, which Capstan does not have yet (A1 blocker).
+   - **Replay protection:** the last accepted time step is stored per factor. A code at or before
+     it is rejected, so a code cannot be reused within its window.
+   - **The secret:** 160 random bits (needs random bytes for programs, A1 blocker), shown once at
+     enrolment as a QR code and as text. It is stored sealed with an AEAD (A1 blocker), never as
+     plaintext. Checking it needs wall-clock time (A1 blocker).
+   - **QR codes** need a QR encoder in Capstan (A1, for the Shroud template).
+2. **Passkeys and WebAuthn**, the phishing-resistant option:
+   - offered once P-256 verification and a bounded CBOR/COSE parser exist (stage A9);
+   - RP ID and origin checks, user verification required, signature-counter handling;
+   - a passkey with user verification may later satisfy both factors on its own (Q11).
+3. **Recovery codes:**
+   - ten single-use codes, each with at least 80 random bits, generated at enrolment and shown
+     once;
+   - each is stored as a `PasswordHash` record under the #754 scheme rules (salted, slow), and
+     deleted when used;
+   - a code replaces a second factor only within the recovery rules of §4.6.
+4. **Not offered:** SMS and e-mail codes.
+
+**First template (D1, GUI-only):** it ships with **TOTP, enrolled by QR code** in the Shroud
+window, plus recovery codes. Passkeys follow at A9.
 
 ### 4.8 Audit events
 
@@ -280,15 +339,21 @@ One click ("New app with accounts") produces a project that builds and runs with
 - **Source:** `main.cap`, the form definitions, the policies, a store configuration (Bosun's
   Locker, or the in-memory store until Bosun is durable) and a `server_key` generated into a local
   secrets file outside the source tree.
-- **Pages:** sign-up, sign-in, sign-out, recovery (with the development outbox visible in Anchor),
-  and an account page: change password and e-mail, list and revoke sessions, delete account.
-  Later: MFA enrolment.
+- **Pages:**
+  - sign-up, with compulsory TOTP enrolment by QR code and recovery codes shown once;
+  - sign-in (password, then code);
+  - sign-out;
+  - recovery (with the development outbox visible in Anchor);
+  - an account page: change password and e-mail, manage factors, list and revoke sessions, delete
+    account.
 - **A Shroud window** with the same sign-in and account forms.
 - **Generated tests,** including negative tests:
   - a missing or wrong CSRF token is rejected;
   - unknown and wrong-password responses are the same;
   - throttling engages;
   - a revoked session is refused;
+  - no session is issued after the password step alone, and a TOTP code cannot be reused;
+  - recovery cannot complete without two proofs;
   - a `needs_rehash` upgrade happens on sign-in;
   - Bosun refuses an unsalted import (section 7).
 - **Run:** Anchor starts the development server on loopback only, and the window. Production use
@@ -401,7 +466,11 @@ The requirement therefore lands in two steps:
 
 | Threat | Defence |
 |---|---|
-| Online guessing, credential stuffing | 4.5 rate limits; breached-password list; MFA (4.7) |
+| Online guessing, credential stuffing | Mandatory MFA (4.7): a correct password alone gives no session; 4.5 rate limits; breached-password list |
+| Second-factor guessing | Separate factor limits; pending token voided after 5 failures; TOTP replay rejected |
+| Real-time phishing of a password and TOTP code | Passkeys (A9) are origin-bound; TOTP is not, so it is stated as phishable |
+| Recovery used to bypass MFA | Recovery needs two independent proofs (4.6); no support override; audited |
+| A path that issues a session after the password alone | `issue_session` needs both proofs; acceptance test (4.3) |
 | Theft of the database | Salted PBKDF2 at the table's cost; Bosun refuses weaker records (7); session and recovery tokens stored only as hashes |
 | Theft of a backup or an import file | The same; restore rejects weak records |
 | Session fixation or hijacking | No promotion of pre-authentication ids; rotation; `HttpOnly`, `Secure`, `__Host-` cookie; server-side expiry and revocation |
@@ -411,7 +480,6 @@ The requirement therefore lands in two steps:
 | Timing side channels on comparison | `secret_eq`, constant-time key comparison (#754) |
 | DoS through costly hashing | Rate limit before PBKDF2; concurrency cap; 1,024-byte password bound |
 | Lockout DoS against a victim | Backoff only; no permanent lockout |
-| Phishing | Passkeys (M2) are origin-bound; TOTP is not |
 | Open redirect after sign-in | Same-origin relative paths only |
 | Leaks through logs | `Secret` cannot be printed; audit fields exclude secrets; `escape_log` |
 | An insider importing weak hashes | No override (7.2) |
@@ -432,7 +500,7 @@ The requirement therefore lands in two steps:
 | P2 | A builtin for CSPRNG bytes as `Secret` (`random_secret(n)`), and one moving `Tainted` input into `Secret` | Native-path lead (checker) with Worker 3 (both runtimes) |
 | P3 | Wall-clock time for programs (expiry, audit) | Native-path lead and Worker 3 |
 | P4 | A minimal HTTP/1.1 server with strict parsing (TOPSAIL-0 and 1) | Unassigned: David to decide |
-| P5 | HMAC-SHA1 (TOTP), an AEAD (TOTP secrets at rest), and later ECDSA P-256 and CBOR (WebAuthn) | Worker 3 |
+| P5 | HMAC-SHA1 (TOTP), an AEAD (TOTP secrets at rest), and a QR encoder: **blockers at A1**, because MFA is required. Later: ECDSA P-256 and CBOR (WebAuthn, A9) | Worker 3; QR encoder with Worker 4 |
 | P6 | Mail submission (development outbox first) | Worker 3 |
 | P7 | Durable Bosun storage with schemas (BOSUN-1 to 4). Until then, the in-memory store plus the validator | Bosun owner: unassigned |
 
@@ -441,16 +509,15 @@ The requirement therefore lands in two steps:
 | Stage | Work | Lane | Gate |
 |---|---|---|---|
 | A0 | This RFC approved | David; Worker 6 | David's approval |
-| A1 | P1, P2, P3 | Worker 3; native-path lead | Checker tests for the new builtins; both runtimes agree |
+| A1 | P1, P2 (random bytes as `Secret`), P3 (wall-clock time), and P5's MFA blockers: HMAC-SHA1, AEAD, QR encoder | Worker 3; native-path lead; Worker 4 (QR) | Checker tests for the new builtins; both runtimes agree; RFC 2104, RFC 6238 and AEAD vectors |
 | A2 | `lib/bosun/password_column.cap` and the B4-P vectors | Bosun owner (Worker 3 until assigned) | B4-P negative corpus passes |
 | A3 | Form definitions, validation, HTML renderer | Worker 3 | XSS and validation negative tests |
 | A3s | Shroud form renderer | Worker 4 (Shroud) | Accessibility tree and secure-field tests |
-| A4 | Gangway core: accounts, sessions, policies, CSRF, rate limits, audit, in-memory store | Worker 3; native-path lead for any policy-model change | Section 8 tests for each threat |
+| A4 | Gangway core: accounts, sessions, policies, CSRF, rate limits, audit, in-memory store, **TOTP and recovery codes** (MFA is required from the first release) | Worker 3; native-path lead for any policy-model change | Section 8 tests for each threat; the "no session after the password alone" acceptance test; RFC 6238 vectors; TOTP replay test |
 | A5 | HTTP server (P4) and web wiring | Assigned by David | TOPSAIL T0 and T1 |
 | A6 | Recovery and development outbox (P6) | Worker 3 | Single-use, expiry and enumeration tests |
 | A7 | Anchor one-click template, GUI-only first (D1) | Codex (Anchor) | A fresh project builds, runs and passes its generated tests |
-| A8 | TOTP and recovery codes (M1) | Worker 3 | RFC 6238 vectors; replay test |
-| A9 | WebAuthn and passkeys (M2) | Worker 3 | Conformance vectors; origin and RP ID negative tests |
+| A9 | WebAuthn and passkeys (needs P-256 and CBOR) | Worker 3 | Conformance vectors; origin and RP ID negative tests |
 | — | Documentation at each stage (SPEC, STATUS, this RFC's status) | Worker 6 | Docs train |
 
 A2, A3 and A3s can proceed in parallel after A1. A4 needs A1 and can use the in-memory store
@@ -471,6 +538,13 @@ first template is GUI-only (D1). The web template needs A5.
 - **Q7.** Final names: "Gangway" for the authentication library (working name, D3), and
   `lib/forms/` or `lib/gangway/forms` for forms.
 
+- **Q10.** Trusted devices: should there be a trusted-device period at all? If so, it would be a
+  device-bound credential (a key held on the device, not a cookie flag) that is bounded (at most
+  30 days), listed on the account page, revocable, and never usable for `RecentlyAuthenticated`.
+  It is **not proposed as a default.**
+- **Q11.** May a passkey with user verification count as both factors (passwordless), or must a
+  password always be one of the two?
+
 ### Decisions (David, 2 December 2026)
 
 - **D1 (was Q8).** The first Anchor template is GUI-only: a Shroud window and a local store. The web
@@ -479,3 +553,6 @@ first template is GUI-only (D1). The web template needs A5.
   users can sign in and are upgraded at sign-in. Unsalted and fast-hash records are rejected
   regardless (§7.2).
 - **D3 (part of Q7).** "Gangway" stays as the working name, pending David's final word.
+- **D4.** MFA is required for every account. It is not a roadmap item and not opt-in, and there is
+  no setting to turn it off. Recovery never bypasses it, and the library enforces it by construction
+  (§4.3, §4.6, §4.7).
