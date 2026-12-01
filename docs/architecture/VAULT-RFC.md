@@ -14,7 +14,9 @@ its sync server sees only ciphertext.
 
 - **Unlocking.** A memory-hard KDF over the master password is combined with a secret key bound to
   the device.
-- **Items.** Each item is sealed with an AEAD, and its metadata is authenticated.
+- **Items.** Each item is sealed with AES-256-GCM, and its metadata is authenticated.
+- **Algorithms.** Only algorithms approved by NIST and/or ASD (D2, §4.12).
+- **Hardware unlock factor.** Compulsory (D1).
 - **Formats.** Formats and costs are versioned through a scheme table, as #754 does for password
   hashes.
 - **Other features.** Origin-exact autofill, passkeys as items, breach checking that never sends a
@@ -37,8 +39,7 @@ gates have passed (section 9), and only after an independent review.
 
 **Out of scope for the first version:**
 - browser extensions (Q4);
-- enterprise administration;
-- hardware-key unlocking (planned later, stage V8).
+- enterprise administration.
 
 ## 3. Apple Passwords' published properties, and what the vault must do
 
@@ -54,7 +55,7 @@ summarises it.
 | A4 | Password AutoFill gives an app credentials directly only when the app is associated with the website; no credential reaches an app until the user consents ([Password AutoFill security](https://support.apple.com/guide/security/password-autofill-security-sec7aefe77c3/web)). The guide does not state the domain-matching rule for websites | **Exact-origin matching** (scheme, host, port). No subdomain, registrable-domain or look-alike matching; extra origins only by explicit user choice. HTTPS only. A user action is needed for each fill, and nothing fills into a cross-origin frame (§4.5) | Phishing corpus of near-miss origins (subdomain, sibling domain, IDN homograph, `http`, a different port, path tricks, `user@host`): zero fills. Origin parsing fuzzed |
 | A5 | Automatic strong passwords: generated passwords ([Automatic strong passwords](https://support.apple.com/guide/security/automatic-strong-passwords-secc84c811c4/web)) | Generator from the CSPRNG, at least 128 bits of entropy by default, with per-site rules for character sets | Entropy computed from the rule set and asserted; statistical tests on output; the generator draws only from the CSPRNG builtin |
 | A6 | Sending passwords: credentials sent to a nearby device ([Sending passwords](https://support.apple.com/guide/security/sending-passwords-sec8839a8de2/web)) | Sharing by public key, per recipient: each shared item's key is sealed to the recipient's X25519 key and signed with the sender's Ed25519 key. Fingerprints are verified out of band. Revoking access rotates the item key (§4.8) | Known-answer vectors; a test that a non-recipient cannot open; a test that after revocation the next version cannot be opened |
-| A7 | Keychain items are protected on the device by Data Protection, with hardware-backed key protection (Secure Enclave), described in the guide's encryption and keychain sections | On Linux there is no Secure Enclave. The device secret key sits in a file readable only by its owner, wrapped by the unlock key. A TPM or hardware-token binding is stage V8 | **Apple is stronger on hardware binding** until V8. No parity claim before then |
+| A7 | Keychain items are protected on the device by Data Protection, with hardware-backed key protection (Secure Enclave), described in the guide's encryption and keychain sections | **A hardware unlock factor is compulsory (D1).** A FIDO2 security key's `hmac-secret` output, or a key sealed in the TPM or Secure Enclave, is mixed into the unlock key. A vault cannot be created without one | Tests: unlock fails without the hardware factor; there is no software-only path; the recovery path (§4.9) also needs two factors. Parity with Apple is claimed only once V2's hardware gate passes |
 | A8 | Passkeys sync as keychain items (Apple Platform Security; [About the security of passkeys](https://support.apple.com/en-gb/102195)) | Passkeys are first-class items: P-256 private key, RP ID, user handle and signature counter, sealed like any item. Assertions are made only for an exact RP ID match (§4.4) | WebAuthn conformance vectors; RP ID mismatch tests |
 
 **What "more secure" can mean, concretely.** The claim is the set of rows where the vault's
@@ -65,8 +66,12 @@ behaviour is strictly stronger and its gate has passed:
 - **A4:** an exact-origin rule that is published and tested;
 - **all items:** a documented open export format (§4.10).
 
-The table also shows the rows where Apple is stronger today (**A3** until PSI, **A7** until V8). A
-public statement must list both.
+The table also shows where Apple is stronger:
+- **A3**, until a breach check approved by NIST or ASD exists (§4.6);
+- **A7**, until the hardware gate in V2 passes;
+- **the unlock KDF:** PBKDF2 is not memory-hard (§4.1).
+
+A public statement must list them.
 
 ## 4. Design
 
@@ -74,16 +79,30 @@ public statement must list both.
 
 - **Master password:** entered by the user, held as `Secret`.
 - **Unlock key:**
-  - stretched key = `Argon2id(master password, salt)`, with salt and costs from the scheme table;
-  - unlock key = `HKDF-SHA256(stretched key || device secret key, "lazarette unlock v1")`.
+  - stretched key = `PBKDF2-HMAC-SHA-512(master password, salt, c)`, with salt and `c` from the
+    scheme table;
+  - unlock key = `HKDF-SHA-512(stretched key || device secret key || hardware factor output,
+    "lazarette unlock v1")`, a two-step key derivation per SP 800-56C;
+  - the hardware factor output is a FIDO2 `hmac-secret` response, or a value unsealed by the TPM
+    or Secure Enclave; it is compulsory (D1).
+- **The KDF is not memory-hard, and that is a known weakness.** Argon2id is approved by neither
+  NIST nor ASD, so D2 excludes it. PBKDF2 is approved in SP 800-132 and named in SP 800-63B-4, but
+  it is cheap to attack with GPUs and ASICs compared with a memory-hard function.
+  - **What compensates:** the compulsory hardware factor and the 128-bit device secret key. A
+    stolen copy of the vault cannot be attacked by guessing passwords at all without both. A
+    thief who has the device still lacks the hardware factor.
+  - **The iteration floor:** `c` ≥ 1,000,000 with HMAC-SHA-512 (Q3). This is higher than the
+    600,000 that #754 uses for sign-in passwords, because unlocking is rare.
 - **Device secret key:** 128 random bits, created when the vault is created. It is stored on each
   enrolled device and printed in the recovery kit, never on the server. A stolen server copy of the
   vault therefore cannot be attacked by guessing the password alone.
 - **Vault keyring:**
   - a random vault key, sealed by the unlock key;
   - a random key for each item, sealed by the vault key;
-  - X25519 and Ed25519 key pairs for sharing and signing, sealed by the vault key.
-- **Sync authentication:** a separate key derived from the unlock key with HKDF, so the server never
+  - **hybrid key pairs (D3), sealed by the vault key:**
+    - for sharing: ECDH P-384 together with ML-KEM-1024;
+    - for signing: ECDSA P-384 together with ML-DSA-87.
+- **Sync authentication:** a separate key derived from the unlock key with HKDF-SHA-512, so the server never
   sees anything that can decrypt the vault.
 
 ### 4.2 Scheme table: upgrades without lockout
@@ -91,22 +110,25 @@ public statement must list both.
 This follows #754's model.
 
 - **A table of accepted schemes, newest first.** Each entry fixes the KDF and its costs, the AEAD
-  and the nonce size, for example `vault1$argon2id$m=65536,t=3,p=4$xchacha20poly1305`.
+  and the nonce size, for example `vault1$pbkdf2-sha512$1000000$aes256gcm`.
 - **New vaults and every re-seal use the newest entry.** A record names its scheme, and a record is
   accepted only if its scheme is *exactly* a table entry.
 - **Costs come from the table, never from the record**, so a forged header cannot lower or inflate
   them.
 - **Upgrading:** on unlock, `needs_reseal` re-derives the unlock key under the newest entry. Old
   entries are retired one release later, as in #754.
-- **Floor for the Argon2id costs:** RFC 9106's second recommended option (64 MiB, 3 passes,
-  4 lanes). The test refuses a table entry below that floor.
-- **Mandatory randomness:** salts (16 bytes) and nonces (24 bytes for XChaCha20-Poly1305) come from
-  the CSPRNG and are never supplied by the caller. A record with a missing or short salt or nonce
+- **Floors:** at least 1,000,000 iterations of PBKDF2-HMAC-SHA-512, and AES-256 only. The test
+  refuses a table entry below either floor, or one using an algorithm outside §4.12.
+- **Mandatory randomness:** salts (16 bytes) and GCM nonces (96 bits) come from the CSPRNG and are
+  never supplied by the caller. Random 96-bit nonces stay within SP 800-38D's limit of 2^32
+  encryptions per key, because every item has its own key and each re-seal of an item draws a
+  fresh key. A record with a missing or short salt or nonce
   never parses. A fast hash (SHA-x, an unsalted KDF) can never appear in the table.
 
 ### 4.3 Items
 
-- **Sealing:** each item is sealed with an AEAD under its own key.
+- **Sealing:** each item is sealed with AES-256-GCM (SP 800-38D) under its own key, with a 128-bit
+  tag.
 - **Associated data:** vault id, item id, item version, scheme id and item type, so an item cannot
   be moved, rolled back within its history, or re-labelled without detection.
 - **Encrypted inside the item:** origins, usernames, titles and notes. The server learns only
@@ -118,6 +140,8 @@ This follows #754's model.
 - **Stored as items:** passkeys are stored and synced like other items.
 - **Signing:** assertions are signed in the client and only for an exact RP ID match. User
   verification is required by default, and the signature counter is kept.
+- **Algorithms:** ES256 (ECDSA P-256) only, the WebAuthn algorithm approved by both NIST and ASD.
+  EdDSA and RSA passkeys are not created.
 - **Prerequisites:** P-256 ECDSA signing, and the bounded CBOR/COSE parser shared with
   AUTH-FORMS-RFC's WebAuthn stage.
 
@@ -133,14 +157,20 @@ This follows #754's model.
 ### 4.6 Breach checking
 
 - **Local first:** check against a local list of common passwords.
-- **Then a range query:** send only a hash prefix of at most 15 bits, padded to a constant batch on
-  a fixed schedule, and compare locally.
+- **Then a SHA-256 range query (D4):**
+  - send a SHA-256 hash prefix of at most 15 bits, padded to a constant batch on a fixed schedule,
+    and compare locally;
+  - **no SHA-1 lookups.** The widely used public range API is keyed by SHA-1 (and NTLM) prefixes,
+    so the vault does not use it;
+  - the remote check ships when a SHA-256 range service exists, or when the project builds one;
+  - until then only the local list is checked, and row A3 is reported as Apple stronger.
 - **Never sent:** passwords, full hashes, and the number of items.
-- **Later:** a stage replaces the range query with PSI (Apple's approach) to close row A3.
+- **Later:** a PSI built on approved primitives (ECDH P-384 based) to close row A3.
 
 ### 4.7 Sync with an untrusted server
 
-- **Storage:** the server stores sealed items and a **manifest** signed by the vault's Ed25519 key.
+- **Storage:** the server stores sealed items and a **manifest** signed with the vault's hybrid key: ECDSA P-384 **and** ML-DSA-87, and both signatures must
+verify.
 - **Manifest contents:** a monotonic version, the hash of the previous manifest, and each item's id,
   version and ciphertext hash.
 - **Client checks:**
@@ -156,8 +186,17 @@ This follows #754's model.
 
 ### 4.8 Sharing
 
-- **Sealing:** the item key is sealed to each recipient's X25519 public key, and the sender signs
-  with Ed25519.
+- **Sealing, hybrid by default (D3):**
+  - **key agreement:** the item key is sealed to each recipient with ECDH P-384 (SP 800-56A
+    Rev. 3, one-pass, with the sender's ephemeral key) **and** ML-KEM-1024 (FIPS 203);
+  - **combining:** the two shared secrets are joined as `Z′ = Z_ECDH ∥ K_ML-KEM` and fed to the
+    two-step key derivation of SP 800-56C Rev. 2. The wrapping key therefore stays secret if
+    either algorithm holds;
+  - **wrapping:** with AES-256-GCM;
+  - **signing:** the sender signs with ECDSA P-384 **and** ML-DSA-87, and both signatures must
+    verify.
+- **X25519 is not used:** it is not in SP 800-56A Rev. 3. NIST announced a revision on
+  6 January 2026, but none is final.
 - **Recipient keys:** trusted on first use, with a fingerprint comparison offered (a safety
   number).
 - **Revocation:** re-seal the item under a new key for the remaining recipients. Revocation cannot
@@ -190,30 +229,88 @@ There is no server-side or vendor recovery, by design (row A2).
 
 MFA is required for all Capstan authentication. For the vault, the honest position is as follows.
 
-- **Local unlock combines a master password and the device secret key.** That is two secrets, but
-  **not two independent factors against someone who holds the device.** The key file sits on the
-  same device as the vault, so a thief with the device needs only the password; this unlock is
-  effectively single-factor.
-- **What the device key does give:** a copy of the vault taken from the sync server, a backup or
-  an export is useless without it. Against that attacker it is a real second factor (something
-  you have, alongside something you know).
+- **Local unlock is genuine MFA (D1).** It takes the master password (something you know) and a
+  compulsory hardware factor (something you have, kept apart from the vault file). The device
+  secret key is a third input. On its own it would **not** count as a factor against a device
+  thief, because it sits on the same device as the vault.
+- **What the device key adds:** a copy of the vault taken from the sync server, a backup or an
+  export is useless without it.
 - **Anything that leaves the device requires full MFA.** Signing in to the sync server, enrolling
   a new device and accepting a share all require Gangway sign-in with both factors (TOTP or a
   passkey). A new device also needs the device secret key, either from the recovery kit or from an
   existing device, so it holds three proofs.
-- **Local unlock as genuine MFA** needs a second factor that is not stored with the vault: a
-  hardware security key (FIDO2 `hmac-secret`) or a TPM-sealed key, mixed into the unlock key. That
-  is stage V8. Until then the vault is described as "password plus device key", **not** as MFA for
-  local unlock. Whether V8 makes the hardware factor compulsory is Q7.
-- **Recovery never bypasses MFA:** the recovery kit holds the device key and a recovery code, and
-  restoring sync access also needs a Gangway factor or one of its recovery codes (AUTH-FORMS-RFC
-  §4.6).
+- **Hardware factors accepted:** a FIDO2 security key with `hmac-secret`, or a key sealed in the
+  TPM or Secure Enclave. A software-only vault cannot be created. Enrolling a second hardware key is
+  strongly encouraged at creation, because losing the only one means using the recovery kit.
+- **Recovery never bypasses MFA:**
+  - the recovery kit (something you have, on paper) plus the master password opens a
+    recovery-sealed copy of the vault key;
+  - the user must then enrol a new hardware factor before the vault opens normally;
+  - restoring sync access also needs a Gangway factor or one of its recovery codes
+    (AUTH-FORMS-RFC §4.6).
+
+### 4.12 Approved algorithms (normative, D2)
+
+Only algorithms approved by NIST and/or ASD may be used. The ASD sources are the ISM's *Guidelines
+for cryptography* (September 2026) and its ASD-Approved Cryptographic Algorithms (AACA). Anything not
+listed here is refused by the scheme tables' tests.
+
+| Use | Algorithm | NIST | ASD (ISM) |
+|---|---|---|---|
+| Item encryption, key wrapping, export | AES-256-GCM, 96-bit random nonce, 128-bit tag | FIPS 197, SP 800-38D | AACA; AES-256 preferred (ISM-1769) |
+| Password stretching | PBKDF2-HMAC-SHA-512, c ≥ 1,000,000, 16-byte salt | SP 800-132; named in SP 800-63B-4 | **Not listed.** Allowed under "and/or" |
+| Key derivation | HKDF-SHA-512 (two-step) | SP 800-56C Rev. 2 | HMAC-SHA-2 is listed only inside protocols. Allowed under "and/or" |
+| Hashing | SHA-512 / SHA-384 (SHA-256 only where an external format requires it) | FIPS 180-4 | AACA; SHA-384/512 preferred; SHA-256 not approved beyond 2030 (ISM-1766) |
+| Signatures | ECDSA P-384 (vault keys); ECDSA P-256 (WebAuthn ES256, Secure Enclave) | FIPS 186-5, SP 800-186 | AACA; P-384 preferred; ECDSA not approved beyond 2030 (ISM-0475) |
+| Key agreement | ECDH P-384 | SP 800-56A Rev. 3 | AACA; P-384 preferred; not approved beyond 2030 (ISM-0474) |
+| Post-quantum | ML-KEM-1024, ML-DSA-87 (hedged) | FIPS 203, FIPS 204 | AACA; preferred sets (ISM-1995, ISM-1991, ISM-1992) |
+| Random bits | OS CSPRNG | SP 800-90A/B/C conformance is a platform assumption | — |
+| **Excluded** | Argon2id, ChaCha20 and XChaCha20-Poly1305, X25519, SHA-1 | Argon2id, ChaCha20 and XChaCha20: not approved. X25519: not in SP 800-56A Rev. 3. SHA-1: being retired by 2030 | None is in the AACA |
+
+**Hybrid by default (D3).** Every asymmetric operation the vault controls runs a conventional
+algorithm **and** a post-quantum one together:
+- **key agreement:** ECDH P-384 plus ML-KEM-1024, combined through SP 800-56C Rev. 2 so the result
+  is secure if either holds;
+- **signatures:** ECDSA P-384 plus ML-DSA-87, and both must verify.
+
+Each hybrid is **one entry** in the scheme table. Moving to post-quantum only, once the conventional
+algorithm is deprecated and PQC is standard, is a table change: the hybrid entry goes from current,
+to deprecated, to removed (§4.2).
+
+- **Symmetric algorithms already suffice against quantum attack.** Grover's algorithm at best
+  halves the effective strength of a symmetric key or a hash's preimage resistance. AES-256 keeps
+  about 128 bits, and SHA-384 or SHA-512 keep at least that. NIST's transition plan (IR 8547,
+  draft) and ASD's ISM-1917 both keep AES-256 and SHA-384/512 for after 2030.
+
+**Approval of the post-quantum algorithms:**
+- **NIST:** FIPS 203 (ML-KEM) and FIPS 204 (ML-DSA), published 13 August 2024.
+- **ASD:** both are in the AACA in the ISM's *Guidelines for cryptography* (September 2026). The
+  ISM accepts ML-KEM-768 or 1024 (1024 preferred, ISM-1995) and ML-DSA-65 or 87 (87 preferred,
+  ISM-1991), with the hedged variant preferred (ISM-1992).
+
+**Known limitation: hardware and passkeys are conventional only.** FIDO2 authenticators (including
+`hmac-secret`), WebAuthn passkeys, and keys in the Secure Enclave or TPM offer only ECDSA and ECDH
+today.
+- **Effect:** the hardware unlock factor and passkeys are conventional-only until those platforms
+  support post-quantum algorithms. This is open item O1, tracked in the scheme table.
+- **Mitigation:** everything the project controls is hybrid (sharing, manifest signatures, sync).
+  The hardware factor's output is one input to a symmetric key derivation together with the
+  password and the device key, so a quantum attack on the factor's ECDH alone does not reveal the
+  vault key.
+
+**Ed25519** is NIST-approved (FIPS 186-5) but not in the AACA. It would be allowed under "and/or",
+but the vault does not use it, so that one ECDSA family serves both lists.
+
+**After 2030.** For products used beyond 2030, ISM-1917 requires support for ML-KEM-1024,
+ML-DSA-87, SHA-384/512 and AES-256. ASD will stop approving ECDH and ECDSA after 2030. Because the hybrid
+entries are already the defaults, that cut-off needs only a table change: add post-quantum-only
+entries, then retire the hybrids without locking anyone out (§4.2).
 
 ## 5. Threat model
 
 | Adversary | Defence | Residual risk |
 |---|---|---|
-| Stolen device, locked | Argon2id plus device key; nothing decrypted at rest; costs from the table | The device key travels with the device, so local unlock is effectively single-factor (§4.11): offline guessing at Argon2id cost until V8's hardware factor |
+| Stolen device, locked | Compulsory hardware factor (kept apart from the device), plus the password and device key; nothing decrypted at rest | A thief with both the device and the hardware key can guess offline at PBKDF2 cost, which is not memory-hard (§4.1) |
 | Stolen password, no device | Device key needed locally; Gangway MFA needed for sync | — |
 | Stolen device, unlocked | Auto-lock; re-entering the master password to reveal or export | Data visible while unlocked |
 | Compromised sync server | Ciphertext only; signed, hash-chained manifest; rollback and fork detection; verifier as `PasswordHash` | Denial of service; metadata (timing, padded sizes, item count up to padding) |
@@ -229,11 +326,11 @@ MFA is required for all Capstan authentication. For the vault, the honest positi
 | Id | Needed | Today |
 |---|---|---|
 | P1 | Secure random bytes for programs as `Secret` | Missing (AUTH-FORMS-RFC P2) |
-| P2 | Argon2id | Missing from `lib/crypto.cap` and the runtimes |
-| P3 | AEAD: XChaCha20-Poly1305 (proposed), or AES-256-GCM | Missing |
-| P4 | HKDF-SHA256 | Easy to build on `hmac_sha256` in `lib/crypto.cap` |
-| P5 | X25519 and Ed25519 | Missing |
-| P6 | P-256 ECDSA signing, and CBOR/COSE | Missing (shared with AUTH-FORMS-RFC M2) |
+| P2 | PBKDF2-HMAC-SHA-512 (SHA-512 is needed; `lib/crypto.cap` has SHA-256, HMAC-SHA-256 and PBKDF2-SHA-256) | SHA-512 missing |
+| P3 | AES-256-GCM, constant-time (no table lookups) | Missing |
+| P4 | HKDF-SHA-512 | Easy to build once SHA-512 exists |
+| P5 | ECDH and ECDSA on P-384 (and P-256), **and** ML-KEM-1024 and ML-DSA-87, all needed from the start because hybrid is the default (D3) | Missing |
+| P6 | CBOR/COSE parser; a FIDO2 (CTAP2) client for `hmac-secret`; a TPM or Secure Enclave interface | Missing; the hardware factor is compulsory, so these are V2 blockers |
 | P7 | Runtime zeroisation of `Secret` buffers, and secrets kept out of collector copies | Missing |
 | P8 | Shroud: list and detail views, clipboard with expiry, secure fields (present), PNG export (present), a native window (#725) | Partly present |
 | P9 | Local storage: an atomic, durable file write for the vault file | To confirm (Q6) |
@@ -244,18 +341,20 @@ MFA is required for all Capstan authentication. For the vault, the honest positi
 | Stage | Work | Lane | Gate |
 |---|---|---|---|
 | V0 | This RFC approved | David; Worker 6 | Approval |
-| V1 | P1, P2, P3, P4: Argon2id, AEAD, HKDF, random `Secret` | Worker 3 (crypto and runtime); native-path lead for builtins | RFC 9106, RFC 8439 / XChaCha draft and RFC 5869 vectors; differential tests across runtimes; independent review of each primitive |
-| V2 | Vault format, scheme table, key hierarchy, items, local file store | Worker 3 | Format tests: tamper, swap, rollback within history, missing or short salt or nonce, table floor, `needs_reseal` upgrade without lockout |
+| V1 | P1, P2, P3, P4, P5: SHA-512, PBKDF2-SHA-512, AES-256-GCM, HKDF, ECDH and ECDSA, ML-KEM-1024, ML-DSA-87, random `Secret` | Worker 3 (crypto and runtime); native-path lead for builtins | NIST CAVP/ACVP vectors (AES-GCM, SHA-2, HMAC, ECDSA, ECDH, ML-KEM, ML-DSA); hybrid tests that fail when either half is altered; differential tests across runtimes; constant-time review; independent review of each primitive |
+| V2 | Vault format, scheme table, key hierarchy, items, local file store, **compulsory hardware factor** (P6: FIDO2 `hmac-secret` and/or TPM) | Worker 3; platform interfaces with the native-path lead | Format tests: tamper, swap, rollback within history, missing or short salt or nonce, table floors, refusal of excluded algorithms, `needs_reseal`; no unlock without the hardware factor |
 | V3 | Shroud vault app: create, unlock, lock, items, generator, copy with expiry, recovery kit PNG, export and import | Worker 4 (Shroud) | Accessibility and secure-field tests; recovery-kit round trip |
 | V4 | Anchor one-click: a working **local** vault app | Codex (Anchor) | A fresh project builds, runs and passes its generated tests |
 | V5 | Origin-exact autofill for Shroud apps; breach checking (range query) | Worker 3 and Worker 4 | Phishing corpus (A4); network-capture test (A3) |
-| V6 | P5; sharing; sync with a signed manifest, on P10; sync sign-in through Gangway with mandatory MFA | Worker 3; HTTP and Bosun owners (unassigned) | Server-compromise and rollback tests (A1); sharing tests (A6) |
-| V7 | P6; passkeys; social recovery; PSI breach checking | Worker 3 | WebAuthn vectors (A8); PSI closes A3 |
-| V8 | P7 zeroisation; hardware binding (TPM or FIDO2 `hmac-secret` security key) as a genuine second factor for local unlock | Native-path lead and Worker 3; platform owner | Memory-disclosure tests; closes A7 |
+| V6 | Sharing (ECDH P-384); sync with a signed manifest, on P10; sync sign-in through Gangway with mandatory MFA | Worker 3; the coordinating session (Topsail and Bosun owner) | Server-compromise and rollback tests (A1); sharing tests (A6) |
+| V7 | Passkeys (ES256); social recovery; approved PSI breach checking | Worker 3 | WebAuthn vectors (A8); PSI closes A3 |
+| V8 | P7 zeroisation; post-quantum-only scheme entries, ready for the conventional algorithms' deprecation | Native-path lead and Worker 3 | Memory-disclosure tests |
 | — | Documentation and the comparison table kept current | Worker 6 | Docs train |
 
 **What Anchor's one click produces (V4).** A Shroud desktop app that:
-- creates a vault, printing a recovery kit;
+- creates a vault, which **requires a hardware factor** (a FIDO2 security key, or a TPM where
+  present) and prints a recovery kit. Without a hardware factor, the app explains what is needed
+  and creates nothing;
 - unlocks and locks;
 - adds, generates, edits and copies items;
 - exports and imports.
@@ -272,19 +371,32 @@ on A1, A2 and A4" only when:
 2. the primitives under them have passed independent review;
 3. an external security review of the vault has been done.
 
-Rows A3 and A7 must be reported as "Apple stronger" until V7 and V8.
+Row A3 must be reported as "Apple stronger" until an approved breach-check service exists (V7).
+Row A7 is reported the same way until V2's hardware gate passes. Every statement must also say that
+the unlock KDF is not memory-hard.
 
 ## 9. Open questions for David
 
 - **Q1.** The name: Lazarette (a ship's locked stores compartment) or another?
-- **Q2.** AEAD: XChaCha20-Poly1305 (large random nonces, simple constant-time code in Capstan) or
-  AES-256-GCM (hardware acceleration, but needs constant-time AES without table lookups)?
-  XChaCha20-Poly1305 is proposed.
-- **Q3.** Is the default Argon2id cost (64 MiB, 3 passes, 4 lanes) acceptable on the slowest
-  supported device, or should it be raised?
+- **Q3.** Is the PBKDF2-HMAC-SHA-512 floor of 1,000,000 iterations acceptable on the slowest
+  supported device, or should it be higher?
 - **Q4.** Browser autofill: a browser extension needs JavaScript, which conflicts with the
   Capstan-only rule. Options: a minimal extension that talks to a Capstan host over native
   messaging, or Shroud-only autofill.
 - **Q5.** Should a duress or decoy vault be offered, given its usability and legal trade-offs?
-- **Q7.** Once V8 exists, should a hardware factor be compulsory for local unlock, which would make local unlock true MFA but means a lost key requires the recovery kit?
 - **Q6.** Is an atomic, durable file write available to programs today, or is it a prerequisite?
+- **O1 (open item, tracked).** Post-quantum support in FIDO2, WebAuthn and the Secure Enclave or
+  TPM. Adopt it as hybrid scheme entries when the platforms offer it.
+
+### Decisions (David, 2 December 2026)
+
+- **D1 (was Q7).** A hardware unlock factor is **compulsory**: FIDO2 `hmac-secret` or a key sealed
+  in the TPM or Secure Enclave. It is not optional and not deferred.
+- **D2.** Only algorithms approved by NIST and/or ASD (§4.12). This removed Argon2id (replaced by
+  PBKDF2 with a stated weakness), XChaCha20-Poly1305 (replaced by AES-256-GCM, which also resolves
+  the former Q2), X25519 and Ed25519 (replaced by ECDH and ECDSA on P-384), and SHA-1 breach
+  checking.
+- **D3.** Hybrid by default: every asymmetric operation runs a conventional algorithm and a
+  post-quantum one together until the conventional one is deprecated and PQC is standard (§4.12).
+- **D4.** No SHA-1 anywhere. Breach checking is SHA-256 based only, and the remote check ships
+  when such a service exists or is built (§4.6).

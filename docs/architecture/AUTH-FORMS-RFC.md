@@ -42,7 +42,7 @@ library, also available in Anchor with one click.
 | `Tainted` | Untrusted input; joins stay `Tainted`; printing it is CWE-117 | All request and form input |
 | `Html`, `escape_html`, `LogText`, `escape_log` | Contextual output types; misuse is a compile error (CWE-79, CWE-116) | Web rendering, audit logs |
 | `authorize P(args)` → `Grant<P>?`; `protected(P)` | A `Grant<P>` can only come from `authorize`, cannot be stored, and must be the first parameter of a `protected(P)` function | Compiler-enforced access checks |
-| `lib/crypto.cap` | SHA-256, HMAC-SHA256, PBKDF2 in Capstan | CSRF token MAC, TOTP (HMAC-SHA1 to add) |
+| `lib/crypto.cap` | SHA-256, HMAC-SHA256, PBKDF2 in Capstan | CSRF token MAC, TOTP (HMAC-SHA-256) |
 | Shroud | Views, layout, keyboard, accessibility tree; `password_field` (dots on screen, no copying, screen readers hear only the length); first Wayland window (#725) | GUI forms |
 | `lib/bosun/storage.cap` | BL1 prototype: bounded in-memory byte regions, generation-checked references. No schema, columns, files, WAL or transactions | Basis for the password column validator |
 | HTTP server | **None.** Topsail (TOPSAIL-0 to 2) is planned, not started | Web forms need it |
@@ -227,18 +227,29 @@ policy model need an extension?
 
 **Factors in the first release.**
 1. **TOTP** (RFC 6238):
-   - **Parameters:** 30-second steps, 6 digits, one step of drift either way. Authenticator apps
-     expect **HMAC-SHA1**, which Capstan does not have yet (A1 blocker).
+   - **Parameters:** RFC 6238's **HMAC-SHA-256** mode (D9; no SHA-1 anywhere), 30-second steps,
+     6 digits, one step of drift either way.
+   - **Compatibility:** many authenticator apps implement only SHA-1, and some ignore the
+     algorithm parameter and silently compute SHA-1 codes, which then never match. The enrolment
+     URI and QR code therefore always state it (`otpauth://totp/...?algorithm=SHA256&digits=6&period=30`).
+     Enrolment must succeed with one code before the factor is accepted, which catches an
+     incompatible app at once, and the page tells the user to pick an app that supports SHA-256.
    - **Replay protection:** the last accepted time step is stored per factor. A code at or before
      it is rejected, so a code cannot be reused within its window.
-   - **The secret:** 160 random bits (needs random bytes for programs, A1 blocker), shown once at
+   - **The secret:** 256 random bits (needs random bytes for programs, A1 blocker), shown once at
      enrolment as a QR code and as text. It is stored sealed with an AEAD (A1 blocker), never as
      plaintext. Checking it needs wall-clock time (A1 blocker).
    - **QR codes** need a QR encoder in Capstan (A1, for the Shroud template).
 2. **Passkeys and WebAuthn**, the phishing-resistant option:
    - offered once P-256 verification and a bounded CBOR/COSE parser exist (stage A9);
    - RP ID and origin checks, user verification required, signature-counter handling;
-   - a passkey with user verification may later satisfy both factors on its own (Q11).
+   - **algorithm:** ES256 (ECDSA P-256) only. WebAuthn offers no post-quantum algorithm today, so
+     passkeys are **conventional only**, a known limitation (§4.9, O1);
+   - **passkey-only sign-in is allowed (D8)**, but only with user verification required
+     (`userVerification: "required"`, with the UV flag checked in every assertion). The
+     authenticator holds the key (something you have) and checks a biometric or PIN (something
+     you are or know), so this is still two factors. An assertion without UV is never a sign-in
+     on its own; it can count only as a second factor after a password.
 3. **Recovery codes:**
    - ten single-use codes, each with at least 80 random bits, generated at enrolment and shown
      once;
@@ -280,8 +291,11 @@ is a possession factor bound to a key, not a cookie and not a bypass.
 
 | Tier | Key held in | Assurance |
 |---|---|---|
-| T1 hardware | Secure Enclave, TPM 2.0 or a platform authenticator; non-exportable by hardware | Resists copying by malware without the hardware; recorded as the device's tier |
-| T2 software | A key file readable only by its owner, sealed under a key derived from the OS user's credentials where available | Malware running as the user, or a disk image taken while the device is unlocked, can copy it. Shown as "software key" on the account page |
+| T1 hardware (**default whenever available**, D6) | Secure Enclave, TPM 2.0 or a platform authenticator; non-exportable by hardware. ECDSA P-256 (the Secure Enclave's only curve), plus a software-held ML-DSA-87 key sealed by the hardware where possible; both signatures must verify (D10) | Resists copying by malware without the hardware; recorded as the device's tier |
+| T2 software (fallback only, 30-day cap) | A key file readable only by its owner, sealed under a key derived from the OS user's credentials where available. Hybrid ECDSA P-384 plus ML-DSA-87; both must verify | Malware running as the user, or a disk image taken while the device is unlocked, can copy it. Shown as "software key" on the account page |
+
+**Tier choice (D6).** Both tiers ship. Gangway uses T1 whenever the platform offers it, and T2
+only as a fallback, with its 30-day cap. The expiry bounds below are confirmed (D7).
 
 **Verification:** `gangway_verify_device(pending, challenge_response) → DeviceProof?`.
 - The server issues a fresh 256-bit nonce, single use, valid for 60 seconds, recorded with the
@@ -320,6 +334,42 @@ is a possession factor bound to a key, not a cookie and not a bypass.
   origin or account, and a late nonce are all rejected;
 - sensitive actions refuse a device proof;
 - "revoke all" takes effect immediately for every pending token.
+
+### 4.9 Approved algorithms (normative, D10)
+
+Gangway uses only algorithms approved by NIST and/or ASD. The ASD source is the ISM's *Guidelines
+for cryptography* (September 2026), whose list is the ASD-Approved Cryptographic Algorithms (AACA).
+Every asymmetric operation that Gangway controls is **hybrid**: conventional and post-quantum
+together, until the conventional algorithm is deprecated and PQC is standard. Each hybrid is one
+scheme-table entry, so moving to PQC only is a table change (current, then deprecated, then
+removed).
+
+| Use | Algorithm | NIST | ASD (ISM) |
+|---|---|---|---|
+| Password storage | PBKDF2-HMAC-SHA-256 under the #754 table; a SHA-512 entry to be added before 2030 | SP 800-132; named in SP 800-63B-4 | PBKDF2 not listed (allowed under "and/or"); SHA-256 not approved beyond 2030 (ISM-1766) |
+| Session, recovery and pending token hashes; CSRF MAC; keyed identifier hash | SHA-256 and HMAC-SHA-256, moving to SHA-384 by table | FIPS 180-4, FIPS 198-1 | AACA; SHA-384/512 preferred |
+| TOTP | HMAC-SHA-256 (RFC 6238 SHA256 mode) | FIPS 198-1 | HMAC-SHA-2 within protocols |
+| TOTP secrets at rest | AES-256-GCM | FIPS 197, SP 800-38D | AACA, AES-256 preferred (ISM-1769) |
+| Device-trust signatures | T1: ECDSA P-256 plus ML-DSA-87; T2: ECDSA P-384 plus ML-DSA-87; both must verify | FIPS 186-5, FIPS 204 | AACA (ISM-0475, ISM-1991) |
+| Passkeys | ES256 (ECDSA P-256), **conventional only** | FIPS 186-5 | AACA |
+| Any key agreement Gangway adds | ECDH P-384 plus ML-KEM-1024, combined as `Z′ = Z ∥ K` in SP 800-56C Rev. 2's two-step derivation, secure if either holds | SP 800-56A Rev. 3, FIPS 203, SP 800-56C Rev. 2 | AACA (ISM-0474, ISM-1995) |
+| **Excluded** | SHA-1 (including HMAC-SHA-1 TOTP), Ed25519, X25519, ChaCha20, Argon2id | SHA-1 is being retired by 2030; X25519 is not in SP 800-56A Rev. 3 | Not in the AACA |
+
+- **Ed25519** is NIST-approved (FIPS 186-5) but not in the AACA. It would be allowed under
+  "and/or", but it is not used, so a single ECDSA family serves both lists.
+- **Post-quantum approval:**
+  - NIST: FIPS 203 (ML-KEM) and FIPS 204 (ML-DSA), published 13 August 2024;
+  - ASD: ML-KEM-768/1024 (1024 preferred, ISM-1995) and ML-DSA-65/87 (87 preferred, ISM-1991,
+    hedged variant preferred, ISM-1992).
+- **Symmetric algorithms and hashes need no hybrid.** Grover's algorithm at best halves effective
+  strength, so AES-256 and SHA-384 keep at least 128 bits. ISM-1917 keeps AES-256 and SHA-384/512
+  for products used after 2030.
+- **Known limitation O1.** WebAuthn passkeys and keys in the Secure Enclave or TPM are
+  ECDSA-only today. These factors are conventional only until the platforms support PQC.
+  - **Mitigation:** everything Gangway controls is hybrid. T1 device proofs also carry an
+    ML-DSA-87 signature from a software-held key.
+  - **Tracking:** O1 stays open until the platforms offer PQC, which will then be added as hybrid
+    scheme entries.
 
 ## 5. Forms from one definition
 
@@ -558,25 +608,25 @@ The requirement therefore lands in two steps:
 | P1 | #754 merged (scheme tables, 16-byte salts) | Worker 3 (runtime) |
 | P2 | A builtin for CSPRNG bytes as `Secret` (`random_secret(n)`), and one moving `Tainted` input into `Secret` | Native-path lead (checker) with Worker 3 (both runtimes) |
 | P3 | Wall-clock time for programs (expiry, audit) | Native-path lead and Worker 3 |
-| P4 | A minimal HTTP/1.1 server with strict parsing (TOPSAIL-0 and 1) | Unassigned: David to decide |
-| P5 | HMAC-SHA1 (TOTP), an AEAD (TOTP secrets at rest), a QR encoder, and a signature primitive for trusted devices (Ed25519 for T2; P-256 ECDSA for T1, which hardware keys use): **blockers at A1**, because MFA is required. Later: ECDSA P-256 and CBOR (WebAuthn, A9) | Worker 3; QR encoder with Worker 4 |
+| P4 | A minimal HTTP/1.1 server with strict parsing (TOPSAIL-0 and 1) | Coordinating session (D11) |
+| P5 | HMAC-SHA-256 TOTP, AES-256-GCM (TOTP secrets at rest), a QR encoder, ECDSA P-256 and P-384, and ML-DSA-87 (hybrid device trust; ML-KEM-1024 when key agreement is needed): **blockers at A1**, because MFA is required. Later: ECDSA P-256 and CBOR (WebAuthn, A9) | Worker 3; QR encoder with Worker 4 |
 | P6 | Mail submission (development outbox first) | Worker 3 |
-| P7 | Durable Bosun storage with schemas (BOSUN-1 to 4). Until then, the in-memory store plus the validator | Bosun owner: unassigned |
+| P7 | Durable Bosun storage with schemas (BOSUN-1 to 4). Until then, the in-memory store plus the validator | Coordinating session (D11) |
 
 ## 10. Staged plan
 
 | Stage | Work | Lane | Gate |
 |---|---|---|---|
 | A0 | This RFC approved | David; Worker 6 | David's approval |
-| A1 | P1, P2 (random bytes as `Secret`), P3 (wall-clock time), and P5's MFA blockers: HMAC-SHA1, AEAD, QR encoder, Ed25519 (and P-256 for hardware keys) | Worker 3; native-path lead; Worker 4 (QR) | Checker tests for the new builtins; both runtimes agree; RFC 2104, RFC 6238 and AEAD vectors |
-| A2 | `lib/bosun/password_column.cap` and the B4-P vectors | Bosun owner (Worker 3 until assigned) | B4-P negative corpus passes |
+| A1 | P1, P2 (random bytes as `Secret`), P3 (wall-clock time), and P5's MFA blockers: AES-256-GCM, QR encoder, ECDSA P-256/P-384, ML-DSA-87 | Worker 3; native-path lead; Worker 4 (QR) | Checker tests for the new builtins; both runtimes agree; RFC 2104, RFC 6238 and AEAD vectors |
+| A2 | `lib/bosun/password_column.cap` and the B4-P vectors | Coordinating session (D11), with Worker 3 | B4-P negative corpus passes |
 | A3 | Form definitions, validation, HTML renderer | Worker 3 | XSS and validation negative tests |
 | A3s | Shroud form renderer | Worker 4 (Shroud) | Accessibility tree and secure-field tests |
 | A4 | Gangway core: accounts, sessions, policies, CSRF, rate limits, audit, in-memory store, **TOTP, recovery codes and trusted devices (T2)** (MFA is required from the first release) | Worker 3; native-path lead for any policy-model change | Section 8 tests for each threat; the "no session after the password alone" acceptance test; RFC 6238 vectors; TOTP replay test |
-| A5 | HTTP server (P4) and web wiring | Assigned by David | TOPSAIL T0 and T1 |
+| A5 | HTTP server (P4) and web wiring | Coordinating session (D11) | TOPSAIL T0 and T1 |
 | A6 | Recovery and development outbox (P6) | Worker 3 | Single-use, expiry and enumeration tests |
 | A7 | Anchor one-click template, GUI-only first (D1) | Codex (Anchor) | A fresh project builds, runs and passes its generated tests |
-| A9 | WebAuthn and passkeys (needs P-256 and CBOR) | Worker 3 | Conformance vectors; origin and RP ID negative tests |
+| A9 | WebAuthn and passkeys, ES256, UV required (needs P-256 and CBOR); conventional only (O1) | Worker 3 | Conformance vectors; origin and RP ID negative tests |
 | — | Documentation at each stage (SPEC, STATUS, this RFC's status) | Worker 6 | Docs train |
 
 A2, A3 and A3s can proceed in parallel after A1. A4 needs A1 and can use the in-memory store
@@ -593,15 +643,10 @@ first template is GUI-only (D1). The web template needs A5.
 - **Q4.** Which breached-password list ships with the library, how large is it, and how is it
   updated?
 - **Q5.** Should the first Shroud deployment be local only, or also a remote client?
-- **Q6.** Who owns Topsail's minimal HTTP server (P4) and Bosun (P7)?
 - **Q7.** Final names: "Gangway" for the authentication library (working name, D3), and
   `lib/forms/` or `lib/gangway/forms` for forms.
-
-- **Q12.** Should the T1 hardware tier, which needs a platform interface for the Secure Enclave or
-  TPM, be in the first release or follow it? (The first template would then ship T2 only.)
-- **Q13.** Are the expiry bounds right: 30 days by default, at most 90 for T1 and 30 for T2?
-- **Q11.** May a passkey with user verification count as both factors (passwordless), or must a
-  password always be one of the two?
+- **O1 (open item, tracked).** Post-quantum support in WebAuthn and in Secure Enclave or TPM keys
+  (§4.9).
 
 ### Decisions (David, 2 December 2026)
 
@@ -617,3 +662,13 @@ first template is GUI-only (D1). The web template needs A5.
 - **D5 (was Q10).** Trusted devices are allowed as a possession factor, and Gangway provides the
   verification function so applications never write their own. A device proof replaces the second
   factor, never the password, and never for sensitive actions (§4.7a).
+- **D6 (was Q12).** Both device tiers ship. T1 (hardware) is the default whenever it is available;
+  T2 is the fallback, with its 30-day cap.
+- **D7 (was Q13).** The expiry bounds stay as drafted.
+- **D8 (was Q11).** Passkey-only sign-in is allowed, only with user verification required, so it
+  remains two factors.
+- **D9.** No SHA-1 anywhere: TOTP uses HMAC-SHA-256. Breach checking (Q4's list aside) uses only a
+  SHA-256-based design, as in VAULT-RFC §4.6.
+- **D10.** Only algorithms approved by NIST and/or ASD, and hybrid (conventional plus PQC) by
+  default for every asymmetric operation until the conventional one is deprecated (§4.9).
+- **D11 (was Q6).** The coordinating Claude session owns Topsail (P4) and Bosun's Locker (P7).
