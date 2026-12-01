@@ -75,6 +75,10 @@ more fuel never changes a result that did not run out.
   the top of the stack and `k < 2^64`, `ret` continues at `k` with `rsp` 8 higher. `call_return`:
   a callee that reaches its `ret` with `rsp` and the return slot as the call left them continues the
   caller at the instruction after the call, with `rsp` as it was before the call.
+- Step 3, the return slot: **proved** (`lib/hol/call_frame.cap`, `ret_slot`):
+  `|- 8 * SUC j < EXP 2 64 ==> ~(rr = PA j rr)`. The return address a call leaves at the callee's
+  entry `rsp` is none of the push addresses below it, so theorem 6's "memory outside the frame is
+  unchanged" keeps it, and `call_return` applies when the callee reaches its `ret`.
 - Next: step 3, the frames: the callee's prologue after a `call`, parameters at
   `[rbp + 16 + 8(n-1-i)]`, and the epilogue's `ret` returning to the caller with `rsp` restored.
 

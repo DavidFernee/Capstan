@@ -1,0 +1,49 @@
+// Calls on the machine model (docs/architecture/E2E-CALLS.md, stage 2 step 3): the frame facts a
+// call needs on top of the stage-1 function frame (fn_frame.cap).
+//
+// ret_slot: the return address a call leaves at the callee's entry rsp R is not any push address
+// PA j R below it, so the callee's frame never overwrites it:
+//
+//     |- 8 * SUC j < EXP 2 64 ==> ~(rr = PA j rr)
+//
+// Untrusted, like the other libraries.
+
+import "fn_frame.cap";
+
+struct CallFrame {
+    FnFrame f;
+    HolContext ctx;
+    Thm? ret_slot;
+}
+
+HolTerm cft(CallFrame k, string s) { return atm(k.ctx, s); }
+
+CallFrame call_frame() { return call_frame_from(fn_frame()); }
+
+CallFrame call_frame_from(FnFrame f) {
+    CallFrame k = new CallFrame{f: f, ctx: f.ctx, ret_slot: none};
+    cf_ret_slot(k);
+    return k;
+}
+
+// rr = PA j rr = rr - 8 (j + 1) gives rr + 8 (j + 1) = rr = rr + 0, so 8 (j + 1) = 0 in words, and
+// below 2^64 in numbers: impossible.
+void cf_ret_slot(CallFrame k) {
+    CompileE c = k.f.c;
+    WordRing w = c.wr;
+    SvalTheory sv = c.cs.sv;
+    HolContext ctx = k.ctx;
+    string cn = "n2w (8 * SUC j)";
+    HolTerm hl = cft(k, "8 * SUC j < EXP 2 64");
+    HolTerm he = cft(k, "rr = PA j rr");
+    HolTerm rr = cft(k, "rr");
+    Thm? pc = spec(rr, spec(cft(k, "j"), c.pa_closed));
+    Thm? e1 = trans(hol_assume(he), pc);
+    Thm? e2 = ap_thm(ap_term_opt(const_named(ctx, "word_add"), e1), cft(k, cn));
+    Thm? e3 = trans(e2, spec(cft(k, cn), spec(rr, sv.sub_inv)));
+    Thm? e4 = trans(e3, sym(spec(rr, sv.ct.add_zero)));
+    Thm? e5 = eq_mp(spec(cft(k, "n2w 0"), spec(cft(k, cn), spec(rr, w.add_lcancel))), e4);
+    Thm? zl = mp(arith_prove(k.f.dp, cft(k, "8 * SUC j < EXP 2 64 ==> 0 < EXP 2 64")), hol_assume(hl));
+    Thm? e6 = eq_mp(mp(mp(spec(cft(k, "0"), spec(cft(k, "8 * SUC j"), w.n2w_inj)), hol_assume(hl)), zl), e5);
+    k.ret_slot = disch(hl, not_intro(disch(he, mp(arith_prove(k.f.dp, cft(k, "8 * SUC j = 0 ==> F")), e6))));
+}
