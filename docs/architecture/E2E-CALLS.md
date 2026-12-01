@@ -1,0 +1,69 @@
+# End-to-end slice, stage 2: calls and divergence (design)
+
+**Status:** design, 1 December 2026, native-path lead session (claim G2(a), G2(d) and G5 on #25).
+Stage 1 is [E2E-SLICE.md](E2E-SLICE.md) (theorems 1 to 7, merged; replay within CI resources,
+RFC D5, merged as #727). This page fixes what stage 2 proves and how, before the proofs are
+written, so that the statements can be reviewed first.
+
+## What stage 2 adds
+
+1. **Calls.** A program is a list of functions `f0 .. fk`, each with parameters and a body in the
+   current subset. Expressions gain `CALL f [e1 .. em]`: arguments evaluated left to right, then
+   the callee runs in a fresh store holding its parameters (Capstan has no globals in this
+   subset), and the call's value is what the callee returns (0 if its body ends). Recursion,
+   mutual recursion included, is allowed.
+2. **Divergence (G2(a)).** Theorem 6 says nothing when fuel runs out. Stage 2 states the
+   function theorem so that a program that runs forever in the semantics also runs forever on the
+   machine: it never reaches `ret`, a panic or the stack-overflow stop.
+3. **The call-depth limit.** Native code checks the stack limit in every prologue. The semantics
+   gains no depth limit of its own; instead the theorem allows the machine to stop at the
+   stack-overflow stop at any call, as the RFC's profile allows for `call_depth_exceeded`. This is
+   the one place where the machine may do less than the semantics, and it is stated, not hidden.
+4. **`OKS` from the checker (G2(d)).** A program the checker accepts, in the subset, is well formed
+   (`OKS`): proved per program by the same translation-validation route as theorem 7 first, then
+   in general.
+
+## The semantics
+
+Fuel stays, because it keeps every definition total and every proof an induction on a number:
+
+```
+EVALC n P e st : (status, (value, steps))      status 0 value, 2 stopped, 3 out of fuel
+EXECC n P s st : (status, (store, value))      as EXEC, with P the function table
+```
+
+`EVALC` and `EXECC` are defined together by recursion on `n`. A call uses one unit of fuel and
+runs the callee's body with what is left. `EXEC` of stage 1 is `EXECC n P s st` for a program
+with no calls, proved as a lemma, so theorems 4 to 6 carry over rather than being re-proved.
+
+Divergence is defined from fuel alone: `DIVERGES P s st` holds when `EXECC n P s st` is out of
+fuel for every `n`. Fuel monotonicity (`lib/hol/fuel.cap`, proved in stage 1) extends to `EXECC`:
+more fuel never changes a result that did not run out.
+
+## The machine side
+
+- The machine model (`x64m`) gains `call rel32`, the callee's prologue and the caller's argument
+  pushes, as `native.cap` emits them (SysV is not used inside a Capstan program; arguments are on
+  the stack, as today). `RUNM k` already counts steps.
+- **Simulation with a measure.** Theorem 6 is a forward simulation per fuel `n`. Stage 2 states, for
+  every `n`: if `EXECC n` ends (status 0, 1 or 2), the machine reaches the matching outcome; and if
+  it is out of fuel, the machine runs at least `n` steps without reaching `ret`, a panic or the
+  stop, or reaches the stack-overflow stop. Taking this for every `n` gives divergence
+  preservation: a program that diverges in the semantics runs for ever on the machine (or stops
+  at the depth limit). Because `STEPM` is a function, the target is deterministic, and the forward
+  simulation gives refinement in both directions (G2(c)).
+
+## Order of work
+
+1. `EVALC`/`EXECC` with calls, and the lemma that they agree with stage 1 on call-free programs.
+2. Fuel monotonicity for `EXECC`; `DIVERGES`.
+3. The machine model's `call` and the callee frame; the frame lemmas of `fn_frame.cap` for a frame
+   above another frame.
+4. Expression correctness with calls (theorem 4'), statements (5'), functions with divergence (6').
+5. Translation validation (theorem 7') on a corpus with calls and recursion, including a program
+   that diverges (checked to run past a step bound) and one that reaches the depth limit.
+6. Library-by-library replay of the new theorems within the D5 budget, and their entries in the
+   key-theorem manifest (#736).
+
+`for`, `break`, `continue`, `bool` values and `div`/`rem` (with the zero-divisor and `MIN / -1`
+checks) follow as stage 3; they change no proof structure, only the cases.
