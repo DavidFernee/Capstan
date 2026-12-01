@@ -14,7 +14,8 @@
 //
 //     |- !e. NC e ==> !E k. CEC e 0 E k = CE e k        (cec_agree)
 //
-// so theorem 4 holds for CEC on such trees as stated. Untrusted, like the other libraries.
+// so theorem 4 holds for CEC on such trees as stated; and the equations for CALL, ACONS and ANIL
+// (cec_call, cec_acons, NARGS and ISLEAF on them). Untrusted, like the other libraries.
 
 import "compile_e.cap";
 import "cap_calls.cap";
@@ -30,6 +31,13 @@ struct CompileC {
     Thm? cec_spec;
     Thm? vd_zero;
     Thm? cec_agree;
+    // the equations on the call constructors
+    Thm? cec_call;
+    Thm? cec_acons;
+    Thm? nargs_acons;
+    Thm? nargs_anil;
+    Thm? isleaf_acons;
+    Thm? isleaf_anil;
 }
 
 HolTerm cct2(CompileC q, string s) { return atm(q.ctx, s); }
@@ -47,9 +55,10 @@ CompileC compile_c_from(CompileE c, CapCalls k) {
     names.push("ACONS");
     names.push("ANIL");
     for (int i = 0; i < names.len(); i += 1) { ctx_add_const(ctx, names[i], const_named(k.ctx, names[i])); }
-    CompileC q = new CompileC{c: c, k: k, ctx: ctx, dp: arith_dp_from(c.cs.sv.it.lt), isleaf_spec: none, nargs_spec: none, vd_def: none, cec_spec: none, vd_zero: none, cec_agree: none};
+    CompileC q = new CompileC{c: c, k: k, ctx: ctx, dp: arith_dp_from(c.cs.sv.it.lt), isleaf_spec: none, nargs_spec: none, vd_def: none, cec_spec: none, vd_zero: none, cec_agree: none, cec_call: none, cec_acons: none, nargs_acons: none, nargs_anil: none, isleaf_acons: none, isleaf_anil: none};
     cc2_define(q);
     cc2_agree(q);
+    cc2_eqns(q);
     return q;
 }
 
@@ -128,4 +137,29 @@ void cc2_agree(CompileC q) {
     Thm? ind = hol_inst_type_opt(ce_nm("L", ""), ce_ty1(lab), cs.tr.tt.induction);
     Thm? ind_a = rewrite_rule(new List<Thm>(), spec(agree_t, ind));
     q.cec_agree = mp(ind_a, conj(leaf, node));
+}
+
+// CEC, NARGS and ISLEAF on CALL, ACONS and ANIL, by unfolding the constructors.
+void cc2_eqns(CompileC q) {
+    CapCalls k = q.k;
+    List<Thm> rw = new List<Thm>();
+    add_all(rw, q.c.rw);
+    add_all(rw, thms(conjunct1(q.cec_spec), conjunct2(q.cec_spec), conjunct1(q.nargs_spec), conjunct2(q.nargs_spec)));
+    add_all(rw, thms(conjunct1(q.isleaf_spec), conjunct2(q.isleaf_spec), k.call_def, k.acons_def));
+    add_all(rw, thms(k.anil_def, none, none, none));
+    add_all(rw, k.rw);
+    HolContext ctx = q.ctx;
+    tdeclare(ctx, "f", hol_type_of(cct2(q, "0")));
+    tdeclare(ctx, "args r", hol_type_of(cct2(q, "e")));
+    q.cec_call = cc2_eq(q, rw, "CEC (CALL f args) pm E k = APPEND (COND (ISLEAF args) NIL (CEC args pm E k)) (CONS (I_CALL (E f)) (COND (NARGS args = 0) NIL (CONS (I_ADDI (" + ce_su(4) + ") (n2w (8 * NARGS args))) NIL)))");
+    q.cec_acons = cc2_eq(q, rw, "CEC (ACONS e r) pm E k = APPEND (CEC e pm E k) (CONS (I_PUSH 0) (COND (ISLEAF r) NIL (CEC r pm E (SUC (k + LENGTH (CEC e pm E k))))))");
+    q.nargs_acons = cc2_eq(q, rw, "NARGS (ACONS e r) = SUC (NARGS r)");
+    q.nargs_anil = cc2_eq(q, rw, "NARGS ANIL = 0");
+    q.isleaf_acons = cc2_eq(q, rw, "ISLEAF (ACONS e r) = F");
+    q.isleaf_anil = cc2_eq(q, rw, "ISLEAF ANIL = T");
+}
+
+// |- goal, proved by rewriting both sides to the same term.
+Thm? cc2_eq(CompileC q, List<Thm> rw, string goal) {
+    return eqt_elim(rewrite_with(rw, cct2(q, goal)));
 }

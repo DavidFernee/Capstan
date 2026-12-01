@@ -163,6 +163,8 @@ at a lower `rsp`).
   as above (an empty argument list, `ANIL`, emits no code; `add rsp` only when there are arguments).
 - Agreement with stage 1: **proved**, `|- !e E k. NC e ==> CEC e 0 E k = CE e k` (`cec_agree`), by
   tree induction from `VD 0 x = SLOT x` (`vd_zero`).
+- The call equations: **proved** (`cec_call`, `cec_acons`, and `NARGS`/`ISLEAF` on `ACONS` and `ANIL`),
+  the layout that theorem 4' walks.
 - Next: theorem 4' for `CEC`, then `CSXC` and 5'.
 
 ## Order of work
