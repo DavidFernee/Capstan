@@ -37,3 +37,12 @@ test "EXECC agrees with EXEC on every statement without calls, at every fuel" {
         assert(hol_tm_eq(hol_concl(a), atm(k.ctx, "!n P s st. NC s ==> EXECC n P s st = EXEC n s st")));
     } else { assert(false); }
 }
+
+test "fuel monotonicity for expressions with calls" {
+    CapCalls k = cap_calls();
+    if (let a = k.ev_mono) {
+        assert(hol_hyp_count(a) == 0);
+        HolTerm want = atm(k.ctx, "!e P g g2 st i acc. (!s st. ~(FST (g s st) = SUC (SUC (SUC 0))) ==> g2 s st = g s st) ==> ~(FST (EV e P g st i acc) = SUC (SUC (SUC 0))) ==> EV e P g2 st i acc = EV e P g st i acc");
+        assert(hol_tm_eq(hol_concl(a), want));
+    } else { assert(false); }
+}
