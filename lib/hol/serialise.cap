@@ -30,10 +30,14 @@ struct Ser {
     List<HolTerm> def_bodies;
     List<string> ty_names;
     List<HolTerm> ty_preds;
+    // each step written: its record, and its premises' step numbers (0 if none)
+    List<Proof> recs;
+    List<int> prem1;
+    List<int> prem2;
 }
 
 Ser ser_new(int base) {
-    return new Ser{out: new List<string>(), base: base, next_thm: 0, next_ty: 0, next_tm: 0, ty_keys: new Map<int>(), tm_keys: new Map<int>(), def_names: new List<string>(), def_bodies: new List<HolTerm>(), ty_names: new List<string>(), ty_preds: new List<HolTerm>()};
+    return new Ser{out: new List<string>(), base: base, next_thm: 0, next_ty: 0, next_tm: 0, ty_keys: new Map<int>(), tm_keys: new Map<int>(), def_names: new List<string>(), def_bodies: new List<HolTerm>(), ty_names: new List<string>(), ty_preds: new List<HolTerm>(), recs: new List<Proof>(), prem1: new List<int>(), prem2: new List<int>()};
 }
 
 int ser_id(Ser s, Proof w) {
@@ -285,7 +289,10 @@ int tydef_entry(Ser s, HolTerm concl, int rule) {
 
 // Write the proof of th. base must exceed every mark an earlier serialisation in the same
 // run used (each call uses at most base + the number of nodes it writes).
-List<string> serialise(Thm th, int base) {
+List<string> serialise(Thm th, int base) { return serialise_full(th, base).out; }
+
+// serialise(), keeping the record and premises of each step written (Ser.recs, prem1, prem2).
+Ser serialise_full(Thm th, int base) {
     Ser s = ser_new(base);
     List<Proof> stack = new List<Proof>();
     Proof? root = hol_why(th);
@@ -310,6 +317,13 @@ List<string> serialise(Thm th, int base) {
                 s.next_thm += 1;
                 hol_pf_set_mark(top, s.base + s.next_thm);
                 s.out.push("S " + int_to_str(s.next_thm) + " " + body);
+                s.recs.push(top);
+                int q1 = 0;
+                int q2 = 0;
+                if (let a = hol_pf_prem(top, 0)) { q1 = ser_id(s, a); }
+                if (let b = hol_pf_prem(top, 1)) { q2 = ser_id(s, b); }
+                s.prem1.push(q1);
+                s.prem2.push(q2);
                 stack.pop();
             } else if (deps.len() == 0) {
                 s.out.push("! a step that can be written neither now nor after anything else");
@@ -330,5 +344,5 @@ List<string> serialise(Thm th, int base) {
     s.out.push("F " + int_to_str(fid));
     s.out.push("C " + int_to_str(c));
     for (int i = 0; i < hs.len(); i += 1) { s.out.push("H " + int_to_str(hs[i])); }
-    return s.out;
+    return s;
 }

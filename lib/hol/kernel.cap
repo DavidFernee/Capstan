@@ -1207,6 +1207,20 @@ void hol_seal(Thm th, string cert) {
     th.why = new Proof{rule: R_IMPORT, p1: none, p2: none, t1: none, more: none, label: cert, mark: 0};
 }
 
+// The same for one step of a proof, inside it: the record becomes a reference to cert, and every
+// theorem or record that used it now uses the reference. Sealing large sub-proofs this way means
+// a sub-proof shared by many theorems is checked once, not once per theorem that uses it.
+void hol_seal_record(Proof w, string cert) {
+    if (!K_LOG) { return; }
+    if (w.rule == R_TYDEF_AR || w.rule == R_TYDEF_RA || w.rule == R_IMPORT) { return; }
+    w.rule = R_IMPORT;
+    w.p1 = none;
+    w.p2 = none;
+    w.t1 = none;
+    w.more = none;
+    w.label = cert;
+}
+
 bool hol_logging() { return K_LOG; }
 
 // Read-only views of definitions, for the serialiser. Terms and types are opaque, so

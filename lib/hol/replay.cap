@@ -678,17 +678,13 @@ RThm? step(Replay rp, int rule, RThm? p1, RThm? p2, List<string> args) {
 
 List<string> fields(string line) {
     List<string> out = new List<string>();
-    string cur = "";
-    for (int i = 0; i < line.len(); i += 1) {
-        string ch = line.slice(i, i + 1);
-        if (ch == " ") {
-            if (cur.len() > 0) { out.push(cur); }
-            cur = "";
-        } else {
-            cur = cur + ch;
+    int start = 0;
+    for (int i = 0; i <= line.len(); i += 1) {
+        if (i == line.len() || line.at(i) == 32) {
+            if (i > start) { out.push(line.slice(start, i)); }
+            start = i + 1;
         }
     }
-    if (cur.len() > 0) { out.push(cur); }
     return out;
 }
 
@@ -873,7 +869,25 @@ string replay_check(List<string> lines) { return replay_cert(replay_new(), lines
 
 // Check a serialised proof with this checker, which keeps the certificates it has checked;
 // if it is accepted and name is not empty, record its theorem under name. "ok" or the reason.
-string replay_cert(Replay st, List<string> lines, string name) {
+string replay_cert(Replay st, List<string> lines, string name) { return replay_cert_keep(st, lines, name, new List<int>(), new List<string>()); }
+
+// Record a checked theorem under name in the store; "ok", or the reason if name was already
+// checked with another statement.
+string keep_thm(Replay st, Replay rp, RThm th, string name, Map<int> memo) {
+    RThm kept = copy_thm(rp, st, th, memo);
+    if (let old = st.certs.get(name)) {
+        RThm o = st.cert_thms[old];
+        if (o.concl != kept.concl || !hyps_same(o.hyps, kept.hyps)) { return "certificate " + name + " was already checked with another statement"; }
+        return "ok";
+    }
+    st.certs.set(name, st.cert_thms.len());
+    st.cert_thms.push(kept);
+    return "ok";
+}
+
+// replay_cert(), also recording the theorems of steps keep[i] under keep_names[i], so that later
+// certificates may use those steps by reference (a sealed sub-proof).
+string replay_cert_keep(Replay st, List<string> lines, string name, List<int> keep, List<string> keep_names) {
     Replay rp = replay_new();
     rp.store = st;
     copy_entries(st, rp, 0, 0, rp.imported);
@@ -884,16 +898,12 @@ string replay_cert(Replay st, List<string> lines, string name) {
     RThm ft = rp.thms[rp.final_thm];
     Map<int> memo = new Map<int>();
     copy_entries(rp, st, ndefs, ntys, memo);
-    if (name.len() > 0) {
-        RThm kept = copy_thm(rp, st, ft, memo);
-        if (let old = st.certs.get(name)) {
-            RThm o = st.cert_thms[old];
-            if (o.concl != kept.concl || !hyps_same(o.hyps, kept.hyps)) { return "certificate " + name + " was already checked with another statement"; }
-        } else {
-            st.certs.set(name, st.cert_thms.len());
-            st.cert_thms.push(kept);
-        }
+    for (int i = 0; i < keep.len(); i += 1) {
+        if (keep[i] < 1 || keep[i] > rp.thms.len()) { return "no step " + int_to_str(keep[i]) + " to keep"; }
+        string kr = keep_thm(st, rp, rp.thms[keep[i] - 1], keep_names[i], memo);
+        if (kr != "ok") { return kr; }
     }
+    if (name.len() > 0) { return keep_thm(st, rp, ft, name, memo); }
     return "ok";
 }
 

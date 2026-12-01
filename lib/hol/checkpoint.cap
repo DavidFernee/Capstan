@@ -18,25 +18,61 @@ struct Checkpoint {
     int certs;
     int lines;
     int steps;
+    // sub-proofs kept and sealed on their own
+    int kept;
     // theorems the checker rejected, with its reasons
     List<string> failures;
 }
 
-Checkpoint checkpoint_new() { return new Checkpoint{rp: replay_new(), base: 0, certs: 0, lines: 0, steps: 0, failures: new List<string>()}; }
+Checkpoint checkpoint_new() { return new Checkpoint{rp: replay_new(), base: 0, certs: 0, lines: 0, steps: 0, kept: 0, failures: new List<string>()}; }
 
-// Write th's proof, check it, record it as name and seal th. "ok" or the checker's reason (th is
-// then left as it was).
+// A sub-proof this large (in steps, counting a kept step below it as one) is kept and sealed
+// on its own, so that other theorems using it refer to it instead of repeating it.
+const int KEEP_STEPS = 2000;
+
+// The steps of a written proof to keep: those whose sub-proof, cut at the steps already chosen
+// below them, has at least KEEP_STEPS steps. The last step (the theorem itself) is not among them.
+List<int> keep_steps(Ser s) {
+    List<int> size = new List<int>();
+    List<bool> chosen = new List<bool>();
+    List<int> out = new List<int>();
+    int n = s.recs.len();
+    for (int i = 0; i < n; i += 1) {
+        int z = 1;
+        int a = s.prem1[i];
+        int b = s.prem2[i];
+        if (a > 0) {
+            if (chosen[a - 1]) { z += 1; } else { z += size[a - 1]; }
+        }
+        if (b > 0) {
+            if (chosen[b - 1]) { z += 1; } else { z += size[b - 1]; }
+        }
+        if (z > 1000000000) { z = 1000000000; }
+        size.push(z);
+        bool c = z >= KEEP_STEPS && i < n - 1;
+        chosen.push(c);
+        if (c) { out.push(i + 1); }
+    }
+    return out;
+}
+
+// Write th's proof, check it, record it as name and seal th, and keep and seal its large
+// sub-proofs (as name#step). "ok" or the checker's reason (nothing is then sealed).
 string checkpoint(Checkpoint c, Thm th, string name) {
-    List<string> lines = serialise(th, c.base);
+    Ser ser = serialise_full(th, c.base);
+    List<string> lines = ser.out;
     c.base = c.base + lines.len() + 1;
     c.lines = c.lines + lines.len();
-    for (int i = 0; i < lines.len(); i += 1) {
-        if (lines[i].len() > 1 && lines[i].slice(0, 2) == "S ") { c.steps = c.steps + 1; }
-    }
-    string r = replay_cert(c.rp, lines, name);
+    c.steps = c.steps + ser.recs.len();
+    List<int> keep = keep_steps(ser);
+    List<string> names = new List<string>();
+    for (int i = 0; i < keep.len(); i += 1) { names.push(name + "#" + int_to_str(keep[i])); }
+    string r = replay_cert_keep(c.rp, lines, name, keep, names);
     if (r == "ok") {
+        for (int i = 0; i < keep.len(); i += 1) { hol_seal_record(ser.recs[keep[i] - 1], names[i]); }
         hol_seal(th, name);
         c.certs = c.certs + 1;
+        c.kept = c.kept + keep.len();
     }
     return r;
 }
