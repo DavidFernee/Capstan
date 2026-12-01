@@ -24,6 +24,7 @@ cc -O2 -Iruntime window.c -o window && ./window
 | Example application (model, view, update, event loop) | `examples/shroud/window.cap` | Capstan |
 | Wayland client: message encoding, registry and binding, xdg-shell configure handshake, `wl_shm` buffers, pointer input, activation, resize, close | `lib/shroud/wayland_client.cap` | Capstan |
 | Wire framing and bounded argument decoding (existing) | `lib/shroud/wayland_wire.cap` | Capstan |
+| Keyboard: XKB text keymap reader (keycodes, types, compat interpretations, symbols, modifier maps) and `wl_keyboard` state, key and text events, key repeat on the host clock. Not yet connected to the window: the keymap arrives as a descriptor | `lib/shroud/xkb.cap`, `lib/shroud/keyboard.cap`, generated keysym names in `lib/shroud/xkb_keysyms.cap` | Capstan |
 | Stable error codes | `lib/shroud/host_errors.cap` | Capstan |
 | Host-I/O builtins: kernel entry and result marshalling only | `runtime/capstan_rt.h`, section "Host I/O for platform embedders" | C (trusted base, below) |
 | Type checking of handles and issuers | `compiler/checker.cap` (`TY_HOST`) | Capstan |
@@ -120,8 +121,10 @@ the scripted compositor is the gate. Compile-time rules are covered by
 
 ## 5. Next
 
-In order: inbound descriptors as `ReceivedHandle` and the keyboard (keymap
-parsing in Capstan, committed text as `Tainted`); `text-input-v3`;
+In order: inbound descriptors as `ReceivedHandle`, then connecting the keyboard
+(the keymap reader and `wl_keyboard` handling are in `lib/shroud/xkb.cap` and
+`lib/shroud/keyboard.cap`, tested by `tests/shroud/check_xkb.py` against
+libxkbcommon; Compose and dead keys remain); `text-input-v3`;
 `fractional-scale-v1` and `wp_viewporter`; damage tracking and frame callbacks;
 `xdg-decoration` or client-side decorations; the AT-SPI accessibility bridge;
 Weston in CI; then the native backend's implementation of the builtins.
