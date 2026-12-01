@@ -167,6 +167,31 @@ at a lower `rsp`).
   the layout that theorem 4' walks.
 - Next: theorem 4' for `CEC`, then `CSXC` and 5'.
 
+#### Theorem 4', as it will be stated
+
+`CORRC n P E pm e` extends theorem 4's `CORR e` with fuel `n`, the program `P` and its entries `E`:
+
+- **Hypotheses:** `CORR`'s hypotheses (code `CEC e pm E k` at `k`, the pc at `k`, `FR`, `SEP`,
+  the pushes fit), plus `FNOK n P E`: every function `f`, entered at `E f` by a call with its
+  arguments pushed, behaves as `EXECC n P (P f)` says on the store of its arguments, or reaches the
+  stack-overflow stop.
+- **Conclusion,** by the status of `EV e P (EXECC n P) st 0 acc` (the semantics at the same fuel):
+  - `0`: the pc is `k + LENGTH (CEC e pm E k)`, `rax` holds the value, and `rsp` and `rbp` are as
+    before.
+  - `2`: the instruction at the pc is the panic.
+  - `3` (out of fuel): no claim at this `n`. Divergence comes from 6' at every `n`, not from 4'.
+  - Or, at any call: the pc is at the stack-overflow stop.
+- **Memory:** unlike stage 1, a call's frame writes below the caller's pushes. So the memory clause
+  is "unchanged at every address that is not a push address `PA j rsp` with `j` below the stack's
+  depth bound". The bound is the one the prologue's limit check (`rsp` against `[data + lim]`)
+  guarantees. Stating that bound as a hypothesis on the entry `rsp`, rather than as a fixed `DEPTH`,
+  is the one real change from theorem 4.
+
+The proof is one tree induction, as for theorem 4. The `CALL` case runs the argument list (each
+`ACONS` is theorem 4' for the head, a push, then the tail at depth + 1), then `I_CALL`, then
+`FNOK` for the callee, and `call_run` brings it back after the call. `NC` subtrees reuse theorem 4
+through `cec_agree`.
+
 ## Order of work
 
 1. `EVALC`/`EXECC` with calls, and the lemma that they agree with stage 1 on call-free programs.
