@@ -9,10 +9,13 @@ usage: password_schemes.py ROOT CAPSTANC CC WORKDIR [--native]
    compares keys with the constant-time primitive.
 2. Language-version upgrade, simulated by rewriting the password table in copies of
    the runtimes (small costs, so the test is quick):
-     V1 = [1000]   V2 = [2000, 1000]   V3 = [2000]
-   A V1 record verifies under V2 and needs rehash; V2 makes 2000-cost records; V3
-   (1000 retired) rejects the V1 record. Records move between the C and native
-   builds.
+     V1 = [current 1000]
+     V2 = [current 2000, deprecated 1000]
+     V3 = [current 2000, removed 1000]
+   A V1 record verifies under V2 and needs rehash (it is re-hashed at the next
+   sign-in); V2 makes 2000-cost records; V3 rejects the V1 record. Records move
+   between the C and native builds. A table whose first entry is not current stops
+   the program.
 3. Downgrade and cost attacks: under V2, a record whose key is correctly derived at
    a cost not in the table (weaker or stronger), or with a non-canonical cost, never
    verifies.
@@ -25,8 +28,8 @@ import sys
 
 FLOOR = 600000      # PBKDF2-HMAC-SHA256 iterations: the weakest entry production may accept
 HASH_ALGS = {"sha256"}
-C_TABLE = 'static const char *const cap_password_schemes[] = { "pbkdf2-sha256$600000" };'
-N_TABLE = '    t.push("pbkdf2-sha256$600000");\n    return t;'
+C_TABLE = 'static const char *const cap_password_schemes[] = { "current:pbkdf2-sha256$600000" };'
+N_TABLE = '    t.push("current:pbkdf2-sha256$600000");\n    return t;'
 SALT = bytes(range(16))
 
 
@@ -62,14 +65,22 @@ def check_tables(root, failures):
     for kind, (c, n, s0) in t.items():
         if not c or c != n or c != s0:
             failures.append(f"{kind} scheme tables differ: C {c}, native {n}, stage 0 {s0}")
-    for alg in t["hash"][0] or []:
+    for kind, (c, _n, _s0) in t.items():
+        states = [e.partition(":")[0] for e in c or []]
+        if not states or states[0] != "current" or "current" in states[1:] \
+                or any(st not in ("current", "deprecated", "removed") for st in states):
+            failures.append(f"{kind} scheme table must have exactly one current entry, first: {c}")
+    for entry in t["hash"][0] or []:
+        st, _, alg = entry.partition(":")
         if alg not in HASH_ALGS:
             failures.append(f"hash scheme {alg!r} names an algorithm the runtimes do not compute")
-    for e in t["password"][0] or []:
-        # Only salted, slow schemes: pbkdf2-sha256 at the floor or above. An unsalted or
-        # fast hash (a hash-table entry such as sha256) can never be a password scheme.
+    for entry in t["password"][0] or []:
+        # Only salted, slow schemes: pbkdf2-sha256 at the floor or above, for every entry
+        # that still verifies. An unsalted or fast hash (a hash-table entry such as sha256)
+        # can never be a password scheme, in any state.
+        st, _, e = entry.partition(":")
         m = re.fullmatch(r"pbkdf2-sha256\$([1-9][0-9]*)", e)
-        if not m or int(m.group(1)) < FLOOR or e.split("$")[0] in HASH_ALGS:
+        if not m or (st != "removed" and int(m.group(1)) < FLOOR) or e.split("$")[0] in HASH_ALGS:
             failures.append(f"password scheme {e!r} is malformed, unsalted or weaker than {FLOOR} iterations")
     # The salt: 16 bytes, fresh from the OS for each record, never from the caller.
     for what, text, needles in (
@@ -94,8 +105,8 @@ def build(root, capstanc, cc, work, tag, entries, rt, nt, native):
     d = os.path.join(work, tag)
     os.makedirs(d, exist_ok=True)
     c_rt = rt.replace(C_TABLE, "static const char *const cap_password_schemes[] = { "
-                      + ", ".join(f'"pbkdf2-sha256${e}"' for e in entries) + " };")
-    n_rt = nt.replace(N_TABLE, "".join(f'    t.push("pbkdf2-sha256${e}");\n' for e in entries) + "    return t;")
+                      + ", ".join(f'"{st}:pbkdf2-sha256${e}"' for st, e in entries) + " };")
+    n_rt = nt.replace(N_TABLE, "".join(f'    t.push("{st}:pbkdf2-sha256${e}");\n' for st, e in entries) + "    return t;")
     with open(os.path.join(d, "capstan_rt.h"), "w") as f:
         f.write(c_rt)
     with open(os.path.join(root, "runtime/capstan_gc.h")) as src, open(os.path.join(d, "capstan_gc.h"), "w") as f:
@@ -144,7 +155,10 @@ def main():
         return 1
 
     v = {tag: build(root, capstanc, cc, work, tag, entries, rt, nt, native)
-         for tag, entries in (("v1", [1000]), ("v2", [2000, 1000]), ("v3", [2000]))}
+         for tag, entries in (("v1", [("current", 1000)]),
+                              ("v2", [("current", 2000), ("deprecated", 1000)]),
+                              ("v3", [("current", 2000), ("removed", 1000)]),
+                              ("bad", [("deprecated", 1000)]))}
     pw = "correct horse"
 
     def expect(what, got, want):
@@ -161,13 +175,16 @@ def main():
             expect(f"{be}->{be2} V2 accepts the V1 record, needs rehash", call(v["v2"][be2], "verify", pw, r1), "true true")
             expect(f"{be}->{be2} V2 wrong password", call(v["v2"][be2], "verify", "Correct horse", r1), "false true")
             expect(f"{be}->{be2} V2 verifies its own record", call(v["v2"][be2], "verify", pw, r2), "true false")
-            expect(f"{be}->{be2} V3 rejects the retired V1 record", call(v["v3"][be2], "verify", pw, r1), "false true")
+            expect(f"{be}->{be2} V3 rejects the V1 record (scheme removed)", call(v["v3"][be2], "verify", pw, r1), "false true")
             expect(f"{be}->{be2} V3 verifies the V2 record", call(v["v3"][be2], "verify", pw, r2), "true false")
             expect(f"{be}->{be2} V1 rejects a cost not in its table", call(v["v1"][be2], "verify", pw, r2), "false true")
         # Correct keys at costs the V2 table does not list: weaker, between, stronger.
         for cost in (1, 999, 1500, 4000):
             expect(f"{be} V2 rejects a correct key at cost {cost}", call(v["v2"][be], "verify", pw, forged(pw, cost)), "false true")
-        expect(f"{be} V2 accepts the same forgery at a listed cost", call(v["v2"][be], "verify", pw, forged(pw, 1000)), "true true")
+        expect(f"{be} V2 accepts the same forgery at a deprecated cost, needing rehash", call(v["v2"][be], "verify", pw, forged(pw, 1000)), "true true")
+        expect(f"{be} V3 rejects the same forgery at a removed cost", call(v["v3"][be], "verify", pw, forged(pw, 1000)), "false true")
+        expect(f"{be} a table whose first entry is not current stops the program",
+               call(v["bad"][be], "make", pw).startswith("status 101"), True)
         expect(f"{be} V2 rejects a non-canonical cost", call(v["v2"][be], "verify", pw, forged(pw, 2000, "02000")), "false true")
         expect(f"{be} V2 rejects upper-case hex", call(v["v2"][be], "verify", pw, forged(pw, 2000).upper().replace("CAP1$PBKDF2-SHA256$", "cap1$pbkdf2-sha256$")), "false true")
         # Salt: two records of one password differ; missing, short or long salts never verify.
@@ -188,7 +205,7 @@ def main():
     if failures:
         print("\n".join(failures))
         return 1
-    print(f"scheme tables identical in three runtimes, floor {FLOOR}; upgrade V1->V2->V3, fresh 16-byte salts (missing, short, long rejected) and "
+    print(f"scheme tables identical in three runtimes, one current entry, floor {FLOOR}; upgrade V1->V2 (deprecated)->V3 (removed), fresh 16-byte salts (missing, short, long rejected) and "
           f"downgrade/cost forgeries checked in {' and '.join(v['v1'])}")
     return 0
 

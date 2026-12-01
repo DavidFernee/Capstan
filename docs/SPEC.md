@@ -197,23 +197,29 @@ In v0.1, `sql_query` and `run` are demonstration sinks: they print what they wou
 
 ## Hash and password schemes
 
-Each language version fixes two tables of accepted schemes, newest first. The
-runtimes (`runtime/capstan_rt.h`, `lib/native/rt.cap` and stage 0) hold identical
-copies.
+Each language version fixes two tables of schemes. The runtimes
+(`runtime/capstan_rt.h`, `lib/native/rt.cap` and stage 0) hold identical copies.
+Every entry has one of three states:
 
-| Table | Entries, newest first |
+| State | New hashes | Verifies | `needs_rehash` |
+|---|---|---|---|
+| **current** (exactly one, listed first) | yes | yes | false |
+| **deprecated** | no | yes | true |
+| **removed** | no | never | true |
+
+| Table | Entries |
 |---|---|
-| hash schemes | `sha256` |
-| password schemes | `pbkdf2-sha256$600000` |
+| hash schemes | `sha256` (current) |
+| password schemes | `pbkdf2-sha256$600000` (current) |
 
-- `hash()` and `hash_password()` always use the newest entry. A record names its
+- `hash()` and `hash_password()` always use the current entry. A record names its
   scheme: `cap1$<scheme>$<digest>`, or `cap1$<scheme>$<salt>$<key>` for passwords
   (16-byte salt and 32-byte key, lowercase hexadecimal).
 - `hash_verify()` and `verify_password()` accept a record only if its scheme is
-  **exactly** an entry of the table. The cost comes from the table, never from the
-  record, so a stored or attacker-supplied record can neither lower the cost
-  (downgrade) nor raise it (CWE-400). Unknown algorithms, costs not in the table and
-  malformed records never verify.
+  **exactly** a current or deprecated entry. The cost comes from the table, never
+  from the record, so a stored or attacker-supplied record can neither lower the
+  cost (downgrade) nor raise it (CWE-400). Removed schemes, unknown algorithms,
+  costs not in the table and malformed records never verify.
 - **Every password scheme is salted.** Each record carries exactly 16 bytes of salt,
   drawn fresh from the operating system's cryptographically secure generator by
   `hash_password()` for every call. The salt is never supplied by the caller, fixed
@@ -221,15 +227,20 @@ copies.
   whose salt is missing, shorter or longer never verifies. No unsalted or fast-hash
   scheme (such as plain `sha256`) may ever enter the password table; `hash()` is
   integrity hashing and is rejected for passwords (CWE-916).
-- `needs_rehash(h)` is true for every record that is not well formed under the newest
+- `needs_rehash(h)` is true for every record that is not well formed under the current
   password scheme. The intended use: after a successful `verify_password`, if
   `needs_rehash` holds, store `hash_password()` of the same password.
-- **Upgrading.** A language version that strengthens a scheme puts the new entry first
-  and keeps the old one below it. Existing records keep verifying, report
-  `needs_rehash`, and are replaced at the next log-in, with no change to user code.
-  A later version may retire the old entry; records still using it then stop
-  verifying. An entry is added only if it is at least as strong as the one it
-  succeeds, and is retired once it is weaker than current guidance.
+- **Upgrading.** A language version that strengthens a scheme adds the new entry as
+  current and marks the old one deprecated. Existing records keep verifying, report
+  `needs_rehash`, and are re-hashed at the next successful sign-in, with no change
+  to user code. A later version may mark the deprecated entry removed; records
+  still using it then never verify, and their users must reset their password. A
+  scheme becomes current only if it is at least as strong as the one it succeeds.
+  It is removed once it is weaker than current guidance. A deprecated entry must
+  itself still meet the floor for its algorithm (600,000 PBKDF2-SHA256 iterations
+  today).
+- A table whose first entry is not current, with more than one current entry, or
+  with a malformed entry stops the program (CWE-1188); it is a runtime defect.
 - Every entry's cost is bounded (PBKDF2 at most 600,000 iterations per output block
   today), and the key comparison is constant-time for equal-length operands.
 

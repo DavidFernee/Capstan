@@ -1609,16 +1609,41 @@ static void cap_hex(const unsigned char *p, size_t n, char *out) {
     out[2*n] = 0;
 }
 
-/* Accepted integrity-hash schemes (docs/SPEC.md, "Hash and password schemes"),
-   newest first. hash() uses the first; hash_verify() accepts exactly these tags
-   and nothing else. Every entry must name an algorithm cap_hash_scheme() computes. */
-static const char *const cap_hash_schemes[] = { "sha256" };
+/* Scheme tables (docs/SPEC.md, "Hash and password schemes"). Each entry is
+   "<state>:<scheme>". The first entry, and only the first, is "current": new
+   hashes use it. A "deprecated" entry still verifies, but needs_rehash() is true
+   for its records, so they are replaced at the next successful sign-in. A
+   "removed" entry never verifies: it records what a version has withdrawn. */
+enum { CAP_SCHEME_CURRENT, CAP_SCHEME_DEPRECATED, CAP_SCHEME_REMOVED };
+
+/* The scheme name of entry k of a table, and its state. A malformed table is a
+   runtime defect and stops the program. */
+static const char *cap_scheme_entry(const char *const *table, size_t n, size_t k, int *state) {
+    static const char *const names[] = { "current:", "deprecated:", "removed:" };
+    if (k >= n || !table[k]) cap_panic("malformed scheme table", "CWE-1188", 0);
+    for (int st = 0; st < 3; st++) {
+        size_t ln = strlen(names[st]);
+        if (strncmp(table[k], names[st], ln) == 0 && table[k][ln] != 0) {
+            if ((k == 0) != (st == CAP_SCHEME_CURRENT)) cap_panic("scheme table: exactly the first entry must be current", "CWE-1188", 0);
+            *state = st;
+            return table[k] + ln;
+        }
+    }
+    cap_panic("malformed scheme table", "CWE-1188", 0);
+    return NULL;
+}
+
+/* Integrity-hash schemes. hash() uses the current one; hash_verify() accepts the
+   current and deprecated tags and nothing else. Every entry must name an
+   algorithm cap_hash_scheme() computes. */
+static const char *const cap_hash_schemes[] = { "current:sha256" };
 #define CAP_HASH_SCHEMES (sizeof cap_hash_schemes / sizeof cap_hash_schemes[0])
 
 /* The record "cap1$<scheme>$<hex digest>" of data under scheme k, or NULL if
    the scheme names no algorithm this runtime computes. */
 static CapStr *cap_hash_scheme(size_t k, CapStr *data) {
-    if (k >= CAP_HASH_SCHEMES || strcmp(cap_hash_schemes[k], "sha256") != 0) return NULL;
+    int st;
+    if (strcmp(cap_scheme_entry(cap_hash_schemes, CAP_HASH_SCHEMES, k, &st), "sha256") != 0) return NULL;
     unsigned char dg[32];
     char out[12 + 65];
     CapSha256 s;
@@ -1637,12 +1662,15 @@ static CapStr *cap_hash(CapStr *data) {
 }
 
 static bool cap_hash_verify(CapStr *data, CapStr *tagged) {
-    /* The tag selects an entry of the table by exact match; any other tag, an
-       unknown or retired algorithm, never verifies. */
+    /* The tag selects a current or deprecated entry by exact match; any other
+       tag, an unknown or removed algorithm, never verifies. */
     for (size_t k = 0; k < CAP_HASH_SCHEMES; k++) {
-        size_t tn = strlen(cap_hash_schemes[k]);
+        int st;
+        const char *name = cap_scheme_entry(cap_hash_schemes, CAP_HASH_SCHEMES, k, &st);
+        if (st == CAP_SCHEME_REMOVED) continue;
+        size_t tn = strlen(name);
         if (tagged->len > (int64_t)(tn + 6) && memcmp(tagged->data, "cap1$", 5) == 0 &&
-            memcmp(tagged->data + 5, cap_hash_schemes[k], tn) == 0 && tagged->data[5 + tn] == '$') {
+            memcmp(tagged->data + 5, name, tn) == 0 && tagged->data[5 + tn] == '$') {
             CapStr *h = cap_hash_scheme(k, data);
             if (!h) return false;
             return cap_ct_eq(h->data, h->len, tagged->data, tagged->len);
@@ -1655,27 +1683,29 @@ static bool cap_hash_verify(CapStr *data, CapStr *tagged) {
 #define CAP_PBKDF2_ITER 600000
 #define CAP_PASSWORD_MAX_BYTES 256
 
-/* Accepted password schemes (docs/SPEC.md, "Hash and password schemes"), newest
-   first. hash_password() uses the first; verify_password() accepts a record only
-   if its scheme is exactly one of these (never a cost the record chooses, so a
-   stored record cannot lower the cost or raise it to exhaust the verifier);
-   needs_rehash() is true for every record not made with the first. Each entry is
+/* Password schemes (docs/SPEC.md, "Hash and password schemes"), in the
+   "<state>:<scheme>" form above. hash_password() uses the current entry;
+   verify_password() accepts a record only if its scheme is exactly a current or
+   deprecated entry (never a cost the record chooses, so a stored record cannot
+   lower the cost or raise it to exhaust the verifier); needs_rehash() is true for
+   every record not made with the current entry. Each scheme is
    "pbkdf2-sha256$<iterations>", iterations in 1..CAP_PBKDF2_ITER, canonical
-   decimal. Removing an entry retires it: its records stop verifying.
+   decimal.
    Salting is an invariant of every entry, not a property of one: each record
    carries exactly CAP_PASSWORD_SALT_BYTES (16) of salt, drawn fresh from the OS
    CSPRNG by hash_password() and never supplied by the caller; a record whose salt
    is missing, shorter or longer never parses. No unsalted or fast-hash scheme may
    enter this table (tests/crypto/password_schemes.py). */
 #define CAP_PASSWORD_SALT_BYTES 16
-static const char *const cap_password_schemes[] = { "pbkdf2-sha256$600000" };
+static const char *const cap_password_schemes[] = { "current:pbkdf2-sha256$600000" };
 #define CAP_PASSWORD_SCHEMES (sizeof cap_password_schemes / sizeof cap_password_schemes[0])
 
 /* The iteration count of table entry k. A malformed entry is a runtime defect. */
 static int cap_password_scheme_iter(size_t k) {
     static const char alg[] = "pbkdf2-sha256$";
-    const char *e = k < CAP_PASSWORD_SCHEMES ? cap_password_schemes[k] : NULL;
-    if (!e || strncmp(e, alg, sizeof alg - 1) != 0)
+    int st;
+    const char *e = cap_scheme_entry(cap_password_schemes, CAP_PASSWORD_SCHEMES, k, &st);
+    if (strncmp(e, alg, sizeof alg - 1) != 0)
         cap_panic("password scheme table names an algorithm this runtime lacks", "CWE-327", 0);
     const char *d = e + sizeof alg - 1;
     long iter = 0;
@@ -1717,7 +1747,8 @@ static CapStr *cap_hash_password(CapStr *pw) {
         cap_panic("invalid password input", "CWE-476", 0);
     if (pw->len > CAP_PASSWORD_MAX_BYTES)
         cap_panic("password exceeds the 256-byte limit", "CWE-789", 0);
-    int iter = cap_password_scheme_iter(0);
+    int iter = cap_password_scheme_iter(0), st;
+    const char *scheme = cap_scheme_entry(cap_password_schemes, CAP_PASSWORD_SCHEMES, 0, &st);
     unsigned char salt[CAP_PASSWORD_SALT_BYTES], dk[32];
     char shex[2 * CAP_PASSWORD_SALT_BYTES + 1], dhex[65], out[160];
     FILE *r = fopen("/dev/urandom", "rb");
@@ -1726,7 +1757,7 @@ static CapStr *cap_hash_password(CapStr *pw) {
     cap_pbkdf2(pw->data, (size_t)pw->len, salt, CAP_PASSWORD_SALT_BYTES, iter, dk);
     cap_hex(salt, CAP_PASSWORD_SALT_BYTES, shex); cap_hex(dk, 32, dhex);
     cap_wipe(dk, sizeof dk);
-    int n = snprintf(out, sizeof out, "cap1$%s$%s$%s", cap_password_schemes[0], shex, dhex);
+    int n = snprintf(out, sizeof out, "cap1$%s$%s$%s", scheme, shex, dhex);
     /* dhex is a second stack copy of the password-derived verifier key. */
     cap_wipe(dhex, sizeof dhex);
     CapStr *record = cap_str_new(out, n);
@@ -1753,8 +1784,8 @@ static int cap_unhex(const char *h, size_t n, unsigned char *out) {
 }
 
 /* Parse a stored password record: "cap1$<scheme>$<32 hex salt>$<64 hex key>"
-   where <scheme> is exactly an entry of cap_password_schemes. Returns the entry's
-   index, or -1. Stored records are untrusted input: nothing reads beyond
+   where <scheme> is exactly a current or deprecated entry of cap_password_schemes.
+   Returns the entry's index, or -1 (removed entries included). Stored records are untrusted input: nothing reads beyond
    CapStr.len, the cost is the table's and never the record's, and hex digits
    are lowercase only, so each verifier has exactly one record form. */
 static int cap_parse_password_record(CapStr *tagged,
@@ -1763,11 +1794,14 @@ static int cap_parse_password_record(CapStr *tagged,
     if (!tagged || tagged->len < 0) return -1;
     size_t n = (size_t)tagged->len;
     for (size_t k = 0; k < CAP_PASSWORD_SCHEMES; k++) {
-        size_t sn = strlen(cap_password_schemes[k]);
+        int st;
+        const char *name = cap_scheme_entry(cap_password_schemes, CAP_PASSWORD_SCHEMES, k, &st);
+        if (st == CAP_SCHEME_REMOVED) continue;
+        size_t sn = strlen(name);
         size_t i = 5 + sn;
         if (n != i + 1 + 2 * CAP_PASSWORD_SALT_BYTES + 1 + 64) continue;
         if (memcmp(tagged->data, "cap1$", 5) != 0 ||
-            memcmp(tagged->data + 5, cap_password_schemes[k], sn) != 0 ||
+            memcmp(tagged->data + 5, name, sn) != 0 ||
             tagged->data[i] != '$' || tagged->data[i + 1 + 2 * CAP_PASSWORD_SALT_BYTES] != '$') continue;
         if (!cap_unhex(tagged->data + i + 1, CAP_PASSWORD_SALT_BYTES, salt) ||
             !cap_unhex(tagged->data + i + 2 + 2 * CAP_PASSWORD_SALT_BYTES, 32, want)) return -1;

@@ -803,20 +803,30 @@ def b_secret_env(n, mx):
     return value
 def b_secret_eq(a, b):
     import hmac; return hmac.compare_digest(a.encode("latin-1"), b.encode("latin-1"))
-# Hash and password scheme tables (docs/SPEC.md), newest first, as in both runtimes.
-HASH_SCHEMES = ["sha256"]
-PASSWORD_SCHEMES = ["pbkdf2-sha256$600000"]
+# Hash and password scheme tables (docs/SPEC.md), "<state>:<scheme>", as in both
+# runtimes: the first and only "current" entry makes new hashes; "deprecated" entries
+# still verify (needs_rehash); "removed" entries never verify.
+HASH_SCHEMES = ["current:sha256"]
+PASSWORD_SCHEMES = ["current:pbkdf2-sha256$600000"]
+def _scheme(table, k):
+    state, _, name = table[k].partition(":")
+    if state not in ("current", "deprecated", "removed") or not name or (k == 0) != (state == "current"):
+        _panic("malformed scheme table", "CWE-1188")
+    return state, name
 def b_hash(d): return "cap1$sha256$" + hashlib.sha256(d.encode("latin-1")).hexdigest()
 def b_hash_verify(d, t):
-    return any(t.startswith("cap1$" + k + "$") for k in HASH_SCHEMES) and b_secret_eq(b_hash(d), t)
-def _pw_iter(k): return int(PASSWORD_SCHEMES[k].split("$")[1])
+    live = [_scheme(HASH_SCHEMES, k) for k in range(len(HASH_SCHEMES))]
+    return any(st != "removed" and t.startswith("cap1$" + n + "$") for st, n in live) and b_secret_eq(b_hash(d), t)
+def _pw_iter(k): return int(_scheme(PASSWORD_SCHEMES, k)[1].split("$")[1])
 def b_hash_password(p):
     s = os.urandom(16)
     dk = hashlib.pbkdf2_hmac("sha256", p.encode("latin-1"), s, _pw_iter(0)).hex()
-    return "cap1$%s$%s$%s" % (PASSWORD_SCHEMES[0], s.hex(), dk)
+    return "cap1$%s$%s$%s" % (_scheme(PASSWORD_SCHEMES, 0)[1], s.hex(), dk)
 def _pw_record(t):
     # The cost is the table's, never the record's: only an exact table entry is accepted.
-    for k, sch in enumerate(PASSWORD_SCHEMES):
+    for k in range(len(PASSWORD_SCHEMES)):
+        state, sch = _scheme(PASSWORD_SCHEMES, k)
+        if state == "removed": continue
         head = "cap1$" + sch + "$"
         if len(t) == len(head) + 97 and t.startswith(head) and t[len(head) + 32] == "$":
             salt, want = t[len(head):len(head) + 32], t[len(head) + 33:]
