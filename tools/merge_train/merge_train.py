@@ -250,10 +250,14 @@ def train_body(state, members, regen_note, conflicts, skipped_note=""):
     lines.append("Each row is merged with `--no-ff` in this order. Landing this pull request lands "
                  "each of them: GitHub marks a pull request merged once its head commit is on "
                  "`main`.")
-    unioned = [m["pr"] for m in members if m.get("union")]
-    if unioned:
-        lines += ["", "`CHANGELOG.md` conflicted for %s; both sides were kept (entries are only ever "
-                  "added), as CLAUDE.md asks." % ", ".join("#%d" % p for p in unioned)]
+    what = {"union": "`CHANGELOG.md`: both sides kept (entries are only ever added), as CLAUDE.md asks",
+            "generated": "a generated file: taken from `main` and regenerated below",
+            "boundaries": "`%s`: only `baseline_commit` conflicted; the register's text is the member's, "
+                          "and the baseline moves to the train's merge" % BOUNDARIES}
+    for m in members:
+        if m.get("union"):
+            lines += ["", "#%d had mechanical conflicts, resolved by the tool: %s." % (
+                m["pr"], "; ".join(what[k] for k in m.get("resolved", ["union"])))]
     if regen_note:
         lines += ["", "**Regenerated files** (a separate commit, `%s`): %s" % (
             regen_note["commit"], ", ".join("`%s`" % f for f in regen_note["files"]))]
@@ -455,20 +459,75 @@ REGENERATORS = (
 
 
 UNION_FILES = ("CHANGELOG.md",)
+# Generated files: a conflict in one is resolved by taking either side, then regenerating (the
+# train always regenerates when one was resolved this way).
+GENERATED_FILES = tuple(f for files, _ in REGENERATORS for f in files)
+# The execution-boundary register: every PR that touches the production path moves its
+# baseline_commit to its own commit, so two such PRs always conflict on that one line. A conflict
+# is resolved only when at most one side changed anything else; the train then moves the
+# baseline to its own merge (see move_baseline).
+BOUNDARIES = "docs/assurance/execution-boundaries.json"
+BASELINE_RE = re.compile(r'("baseline_commit"\s*:\s*")([0-9a-f]{40})(")')
+
+
+def _stage(wt, n, f):
+    r = subprocess.run(["git", "show", ":%d:%s" % (n, f)], cwd=wt, capture_output=True)
+    return r.stdout if r.returncode == 0 else None
+
+
+def resolve_boundaries(base, ours, theirs):
+    """The merged register text, or None. Each argument is the file's text. Apart from
+    baseline_commit, the result is the side that changed (or ours if neither did); if both
+    changed something else, None (a person must merge them)."""
+    def strip(t):
+        return BASELINE_RE.sub(r"\1-\3", t)
+    b, o, t = strip(base), strip(ours), strip(theirs)
+    if o == b:
+        pick = theirs
+    elif t == b or t == o:
+        pick = ours
+    else:
+        return None
+    m = BASELINE_RE.search(ours)
+    if not m:
+        return None
+    return BASELINE_RE.sub(lambda x: x.group(1) + m.group(2) + x.group(3), pick, count=1)
 
 
 def union_resolve(wt):
-    """If the only conflicts are in UNION_FILES, keep both sides there (CLAUDE.md: changelog
-    entries keep both sides when merging) and stage the result. True if resolved."""
+    """Resolve a merge whose only conflicts are mechanical, and stage the result: CHANGELOG.md
+    keeps both sides (CLAUDE.md); a generated file takes ours (regenerated later); the
+    execution-boundary register as resolve_boundaries says. Returns the set of kinds resolved
+    ({"union", "generated", "boundaries"}), or None if any conflict is not mechanical."""
     unmerged = git(wt, "diff", "--name-only", "--diff-filter=U", check=False).stdout.split()
-    if not unmerged or any(f not in UNION_FILES for f in unmerged):
-        return False
+    allowed = set(UNION_FILES) | set(GENERATED_FILES) | {BOUNDARIES}
+    if not unmerged or any(f not in allowed for f in unmerged):
+        return None
+    kinds = set()
     for f in unmerged:
+        if f in GENERATED_FILES or f == BOUNDARIES:
+            st = [_stage(wt, n, f) for n in (1, 2, 3)]
+            if None in st:
+                return None
+            if f == BOUNDARIES:
+                text = resolve_boundaries(*[x.decode() for x in st])
+                if text is None:
+                    return None
+                with open(os.path.join(wt, f), "w") as fh:
+                    fh.write(text)
+                kinds.add("boundaries")
+            else:
+                with open(os.path.join(wt, f), "wb") as fh:
+                    fh.write(st[1])
+                kinds.add("generated")
+            git(wt, "add", "--", f)
+            continue
+        kinds.add("union")
         stages = {}
         for n in (1, 2, 3):
             r = subprocess.run(["git", "show", ":%d:%s" % (n, f)], cwd=wt, capture_output=True)
             if r.returncode != 0:
-                return False  # added or deleted on one side: not a plain text conflict
+                return None  # added or deleted on one side: not a plain text conflict
             fd, path = tempfile.mkstemp(prefix="merge-train-union-")
             os.close(fd)
             with open(path, "wb") as fh:
@@ -482,7 +541,32 @@ def union_resolve(wt):
             for p in stages.values():
                 os.unlink(p)
         git(wt, "add", "--", f)
-    return True
+    return kinds
+
+
+def move_baseline(wt, log):
+    """Point the register's baseline_commit at the train's last member merge (HEAD) and commit,
+    if it is elsewhere. Each member's own review of the register covered its change; merging
+    them changes no boundary's text (resolve_boundaries refuses otherwise). Returns the commit or
+    None."""
+    path = os.path.join(wt, BOUNDARIES)
+    if not os.path.exists(path):
+        return None
+    head = git(wt, "rev-parse", "HEAD").stdout.strip()
+    with open(path) as fh:
+        text = fh.read()
+    m = BASELINE_RE.search(text)
+    if not m or m.group(2) == head:
+        return None
+    with open(path, "w") as fh:
+        fh.write(BASELINE_RE.sub(lambda x: x.group(1) + head + x.group(3), text, count=1))
+    git(wt, "add", "--", BOUNDARIES)
+    git(wt, "commit", "--quiet", "-m",
+        "Move the execution-boundary baseline to the train's merge\n\nEach member reviewed the "
+        "register for its own change; the train combines them without changing any boundary's "
+        "text.\n\n%s" % AGENT_TRAILER)
+    log("  moved the execution-boundary baseline to %s" % head[:12])
+    return git(wt, "rev-parse", "HEAD").stdout.strip()
 
 
 def build_train_locally(repo_dir, main_sha, members, log, regen=True):
@@ -499,16 +583,21 @@ def build_train_locally(repo_dir, main_sha, members, log, regen=True):
     git(wt, "config", "user.email", git(repo_dir, "config", "user.email", check=False).stdout.strip()
         or "%s@users.noreply.github.com" % OWNER_LOGIN)
     merged, conflicts = [], []
+    force_regen = False
     for m in members:
         if git(wt, "cat-file", "-e", m["sha"] + "^{commit}", check=False).returncode != 0:
             git(repo_dir, "fetch", "--quiet", "origin", "pull/%d/head" % m["pr"])
         msg = "Merge #%d (approved at %s): %s\n\nMerge train: head %s.\n\n%s" % (
             m["pr"], m["approved"][:12], m["title"], m["sha"], AGENT_TRAILER)
         r = git(wt, "merge", "--no-ff", "--no-edit", "-m", msg, m["sha"], check=False)
-        if r.returncode != 0 and union_resolve(wt):
+        kinds = union_resolve(wt) if r.returncode != 0 else None
+        if r.returncode != 0 and kinds:
             git(wt, "commit", "--quiet", "--no-edit")
             m["union"] = True
-            log("  #%d: kept both sides of %s" % (m["pr"], ", ".join(UNION_FILES)))
+            m["resolved"] = sorted(kinds)
+            if "generated" in kinds:
+                force_regen = True
+            log("  #%d: resolved mechanical conflicts (%s)" % (m["pr"], ", ".join(sorted(kinds))))
             merged.append(m)
             continue
         if r.returncode != 0:
@@ -518,7 +607,10 @@ def build_train_locally(repo_dir, main_sha, members, log, regen=True):
         else:
             merged.append(m)
     regen_note = None
-    if regen and merged and len(merged) > 1:
+    if merged and any(BOUNDARIES in git(wt, "diff", "--name-only", "%s...%s" % (main_sha, m["sha"])).stdout.split()
+                      for m in merged):
+        move_baseline(wt, log)
+    if regen and merged and (len(merged) > 1 or force_regen):
         # Each member was current on its own (CI checks both files for drift); only a combination
         # can leave them stale, so a train of one needs no regeneration.
         ran = []

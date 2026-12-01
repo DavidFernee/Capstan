@@ -653,6 +653,25 @@ class MergeIsClean(unittest.TestCase):
             subprocess.run(["rm", "-rf", origin, clone])
 
 
+class Boundaries(unittest.TestCase):
+    R = '{\n  "baseline_commit": "%s",\n  "x": "%s"\n}\n'
+
+    def test_resolve_boundaries(self):
+        r, a, b, c = self.R, "a" * 40, "b" * 40, "c" * 40
+        base, ours = r % (a, "v"), r % (b, "v")
+        # theirs changed only the baseline: ours (with our baseline)
+        self.assertEqual(mt.resolve_boundaries(base, ours, r % (c, "v")), ours)
+        # theirs changed the text: theirs' text, our baseline
+        self.assertEqual(mt.resolve_boundaries(base, ours, r % (c, "w")), r % (b, "w"))
+        # ours changed the text, theirs only the baseline: ours
+        self.assertEqual(mt.resolve_boundaries(base, r % (b, "u"), r % (c, "v")), r % (b, "u"))
+        # both changed the text the same way: fine; differently: None
+        self.assertEqual(mt.resolve_boundaries(base, r % (b, "w"), r % (c, "w")), r % (b, "w"))
+        self.assertIsNone(mt.resolve_boundaries(base, r % (b, "u"), r % (c, "w")))
+        # no baseline line to keep: None
+        self.assertIsNone(mt.resolve_boundaries("{}", "{ }", '{"x": 1}'))
+
+
 class LocalBuild(unittest.TestCase):
     """build_train_locally and Run.build against a real bare 'origin' with refs/pull/N/head."""
 
@@ -672,12 +691,19 @@ class LocalBuild(unittest.TestCase):
             git(seed, "commit", "-q", "-m", msg)
             return git(seed, "rev-parse", "HEAD")
         commit("CHANGELOG.md", "# Changelog\n\n## 0.4.0 (unreleased)\n- old entry\n", "log")
+        os.makedirs(os.path.join(seed, "docs/assurance"))
+        reg = '{\n  "baseline_commit": "%s",\n  "boundaries": [\n    {"id": "A", "limits": "%s"}\n  ]\n}\n'
+        self.reg = reg
+        commit(mt.BOUNDARIES, reg % ("a" * 40, "old"), "register")
         self.main = commit("a.txt", "base\n", "base")
         heads = {}
         log = "# Changelog\n\n## 0.4.0 (unreleased)\n- %s\n- old entry\n"
         for n, (name, text) in {1: ("b.txt", "one\n"), 2: ("c.txt", "two\n"), 3: ("b.txt", "clash\n"),
                                 4: ("CHANGELOG.md", log % "entry four"),
-                                5: ("CHANGELOG.md", log % "entry five")}.items():
+                                5: ("CHANGELOG.md", log % "entry five"),
+                                6: (mt.BOUNDARIES, reg % ("6" * 40, "old")),
+                                7: (mt.BOUNDARIES, reg % ("7" * 40, "seven")),
+                                8: (mt.BOUNDARIES, reg % ("8" * 40, "eight"))}.items():
             git(seed, "checkout", "-q", "-b", "pr%d" % n, self.main)
             heads[n] = commit(name, text, "pr %d" % n)
             git(seed, "push", "-q", self.origin, "HEAD:refs/pull/%d/head" % n)
@@ -725,6 +751,41 @@ class LocalBuild(unittest.TestCase):
             self.assertNotIn("<<<<", text)
             self.assertEqual(git(wt, "status", "--porcelain"), "")
             self.assertEqual(git(wt, "log", "-1", "--format=%P").split()[1], self.heads[5])
+        finally:
+            git(self.clone, "worktree", "remove", "--force", wt)
+
+    def test_baseline_only_conflicts_are_resolved_and_the_baseline_moves(self):
+        # #6 moves only the baseline; #7 moves it and changes a boundary's text. They conflict on
+        # the baseline line alone, so the train keeps #7's text and moves the baseline to itself.
+        wt, merged, conflicts, _ = mt.build_train_locally(
+            self.clone, self.main, self.members([6, 7]), log=lambda *a: None, regen=False)
+        try:
+            self.assertEqual(([m["pr"] for m in merged], conflicts), ([6, 7], []))
+            self.assertEqual(merged[1].get("resolved"), ["boundaries"])
+            with open(os.path.join(wt, mt.BOUNDARIES)) as f:
+                text = f.read()
+            last_merge = git(wt, "rev-parse", "HEAD~1")
+            self.assertEqual(text, self.reg % (last_merge, "seven"))
+            self.assertIn("Move the execution-boundary baseline", git(wt, "log", "-1", "--format=%s"))
+            self.assertEqual(git(wt, "status", "--porcelain"), "")
+        finally:
+            git(self.clone, "worktree", "remove", "--force", wt)
+
+    def test_register_text_conflicts_are_left_out(self):
+        # #7 and #8 both change the same boundary's text: a person must merge that.
+        wt, merged, conflicts, _ = mt.build_train_locally(
+            self.clone, self.main, self.members([7, 8]), log=lambda *a: None, regen=False)
+        try:
+            self.assertEqual(([m["pr"] for m in merged], [m["pr"] for m in conflicts]), ([7], [8]))
+        finally:
+            git(self.clone, "worktree", "remove", "--force", wt)
+
+    def test_no_baseline_move_without_a_register_change(self):
+        wt, merged, _, _ = mt.build_train_locally(
+            self.clone, self.main, self.members([1, 2]), log=lambda *a: None, regen=False)
+        try:
+            self.assertEqual(len(merged), 2)
+            self.assertTrue(git(wt, "log", "-1", "--format=%s").startswith("Merge #2 "))
         finally:
             git(self.clone, "worktree", "remove", "--force", wt)
 

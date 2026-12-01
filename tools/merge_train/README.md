@@ -62,6 +62,11 @@ Each run takes one step:
 **The train's own changes are mechanical.** Apart from the merges themselves, a train can carry two changes that no one reviewed. Both are made by the tool, and both stay mechanical:
 
 - **Changelog.** If `CHANGELOG.md` is a member's only conflict, both sides are kept, as CLAUDE.md asks (`git merge-file --union`): every line of both sides, and nothing else. The train PR says which members this applied to. Any other conflict leaves the member out.
+- **Mechanical conflicts.** Two more kinds of conflict are resolved, and only when every conflict in a member's merge is one of these three kinds (any other conflict leaves the member out):
+  - **A generated file** (`docs/CONFORMANCE.md`, `docs/CWE-ATLAS.md`): `main`'s side is taken and the train regenerates it.
+  - **The execution-boundary register** (`docs/assurance/execution-boundaries.json`): resolved only when the two sides differ in `baseline_commit` alone, or one side changed nothing else. The register's text is then that side's. Every PR on the production path moves `baseline_commit` to its own commit, so any two of them conflict on that one line.
+
+  When a member changed the register, the train finishes with a commit moving `baseline_commit` to its own last member merge. Each member's author reviewed the register for that member's change, and the train changes no boundary's text. CI's `assurance-validate.py --require-fresh` checks the result on the train head.
 
 - **Generated files.** CLAUDE.md requires `docs/CONFORMANCE.md` and `docs/CWE-ATLAS.md` to be
   regenerated after merging. A train of two or more members bootstraps the compiler and runs
