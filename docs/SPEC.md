@@ -12,7 +12,7 @@
   Java (`0xFFFFFFFFFFFFFFFF` is `-1`, `0x8000000000000000` is the smallest int).
 - Character literals: `'a'`, `'\n'`, `'\''`; they are `int` values 0–255.
 - String literals: `"..."` with escapes `\n \t \r \0 \\ \" \'`. Strings are byte sequences.
-- Keywords: `struct const if else while for return break continue true false none new let protected policy public private opaque linear test authorize assert_denied assert_granted`.
+- Keywords: `struct const if else while for return break continue true false none new let protected policy public private opaque linear lockable locking test authorize assert_denied assert_granted`.
 
 ## Types
 
@@ -83,6 +83,17 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   `destroy(v)`, which generates no code. Linear values live only in local variables, parameters,
   results and optionals; struct fields, enum values, constants and collections cannot hold them.
   This is a compile-time discipline: values remain collected references at run time.
+- `lockable struct Stats { int rx; }` declares data guarded by its own lock (K1.2). Its fields
+  can be read or changed only inside `locking (s) { ... }` on the same variable or field path
+  `s`; anywhere else, including under another object's lock, is `error[CWE-667]`. The lock is
+  released on every way out of the block, so a missing or unbalanced unlock cannot be written.
+  Taking a lock already held on the same path is `error[CWE-833]`; reassigning the locked path
+  inside its own section is `error[CWE-667]`; an empty section is warning `CWE-585`. Fields of a
+  lockable struct are plain values (`int`, `bool`, strings, enums) or other lockable structs, so
+  no reference to protected data leaves the lock. Methods take `locking (self)` like any other
+  code. Capstan has no threads yet: the lock has no run-time effect and the section compiles to
+  its body. Aliases are not tracked, so two names for one object are two paths (taking both can
+  still deadlock at run time; lock ordering is K1.4).
 - `enum Shape { Circle(int r), Empty }`; values are written `Shape.Circle(3)` and `Shape.Empty`.
   `match (s) { case Circle(r) { ... } case Empty { ... } }` must handle every variant or end with
   `else { ... }` (CWE-478). Enums without values can be compared with `==`.
@@ -381,6 +392,7 @@ When the language gains a feature, add its area here and its tests together.
 | `decl.struct` | struct declarations and complete initialisation |
 | `decl.sensitive` | sensitive structs |
 | `decl.method` | struct methods |
+| `decl.lockable` | lockable structs: fields reached only inside `locking`, self-deadlock |
 | `decl.linear` | linear structs: released exactly once on every path, `destroy` |
 | `decl.import` | modules and import path rules |
 | `stmt.control` | `if`, `while`, `for`, `break`, `continue` |
