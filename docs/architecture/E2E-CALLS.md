@@ -48,10 +48,12 @@ more fuel never changes a result that did not run out.
 - Step 1, agreement for expressions: **proved** (`ev_agree`):
   `|- !e P g st i acc. NC e ==> EV e P g st i acc = (COND (FST (EVAL e st)) 0 2, (SND (EVAL e st), acc))`,
   by tree induction. `EV` takes an operator's result as `EVAL` gives it (flag to status, value as is).
-- Step 1, agreement for statements (next): with `NC t` (no node tagged `CALL` or `ACONS` in `t`), prove
-  `NC e ==> EV e P g st i acc = (COND (FST (EVAL e st)) 0 2, (SND (EVAL e st), acc))` by tree induction;
-  then `NC s ==> EXECC n P s st = EXEC n s st` by induction on `n`, from a congruence for `STEPC`
-  against `STEP` on trees without calls.
+- Step 1, agreement for statements: **proved** (`exec_agree`):
+  `|- !n P s st. NC s ==> EXECC n P s st = EXEC n s st`, by induction on the fuel from a congruence
+  (`step_cong`: `STEPC P g s st = STEP g2 s st` when `NC s` and `g`, `g2` agree on trees without calls)
+  and `nc_kids` (both children of a tree without calls have none). **Step 1 is complete**: on programs
+  without calls the semantics with calls is stage 1's, so theorems 4 to 6 carry over unchanged.
+- Next: step 2, fuel monotonicity for `EXECC` and `DIVERGES`.
 
 ## The machine side
 

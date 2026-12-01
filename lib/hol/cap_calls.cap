@@ -43,6 +43,10 @@ struct CapCalls {
     // NC t: no CALL or ACONS node in t; EV agrees with EVAL on such trees
     Thm? nc_spec;
     Thm? ev_agree;
+    Thm? nc_kids;
+    Thm? step_cong;
+    // |- !n P s st. NC s ==> EXECC n P s st = EXEC n s st
+    Thm? exec_agree;
     List<Thm> rw;
 }
 
@@ -58,7 +62,7 @@ CapCalls cap_calls() { return cap_calls_from(cap_sem()); }
 
 CapCalls cap_calls_from(CapSem cs) {
     HolContext ctx = cs.ctx;
-    CapCalls k = new CapCalls{cs: cs, ctx: ctx, callr_def: none, ev_spec: none, evc_def: none, stepc_def: none, execc_spec: none, call_def: none, acons_def: none, anil_def: none, nc_spec: none, ev_agree: none, rw: new List<Thm>()};
+    CapCalls k = new CapCalls{cs: cs, ctx: ctx, callr_def: none, ev_spec: none, evc_def: none, stepc_def: none, execc_spec: none, call_def: none, acons_def: none, anil_def: none, nc_spec: none, ev_agree: none, nc_kids: none, step_cong: none, exec_agree: none, rw: new List<Thm>()};
     HolType num = hol_type_of(atm(ctx, "0"));
     HolType word = hol_type_of(atm(ctx, "n2w 0"));
     HolType lab = hol_type_of(atm(ctx, "(0, (0, n2w 0))"));
@@ -121,6 +125,7 @@ CapCalls cap_calls_from(CapSem cs) {
     k.execc_spec = new_spec(ctx, "EXECC", rewrite_rule(new List<Thm>(), spec(fs, spec(e0, rec))));
     cc_rules(k, num, word, store, out, evr);
     cc_ev_agree(k, lab);
+    cc_exec_agree(k, lab, out);
     return k;
 }
 
@@ -227,4 +232,85 @@ Thm? cc_case(List<Thm> base, HolTerm g, Thm? a, Thm? b) {
 // Generalise P g st i acc, innermost last.
 Thm? cc_gen_all(CapCalls k, Thm? th) {
     return gen(cc_t(k, "P"), gen(cc_t(k, "g"), gen(cc_t(k, "st"), gen(cc_t(k, "i"), gen(cc_t(k, "acc"), th)))));
+}
+
+// Statements without calls: EXECC agrees with EXEC at every fuel.
+void cc_exec_agree(CapCalls k, HolType lab, HolType out) {
+    CapSem cs = k.cs;
+    HolContext ctx = k.ctx;
+    HolType tree = hol_type_of(atm(ctx, "s"));
+    HolType store = hol_type_of(atm(ctx, "st"));
+    tdeclare(ctx, "g2", hol_ty_fun(tree, hol_ty_fun(store, out)));
+    tdeclare(ctx, "t", tree);
+    List<Thm> rw = new List<Thm>();
+    add_all(rw, k.rw);
+    add_all(rw, thms(conjunct1(k.nc_spec), conjunct2(k.nc_spec), conjunct1(cs.kid1_spec), conjunct2(cs.kid1_spec)));
+    add_all(rw, thms(conjunct1(cs.kid2_spec), conjunct2(cs.kid2_spec), none, none));
+    tdeclare(ctx, "p", hol_ty_bool());
+    add_all(rw, thms(taut(cc_t(k, "(T /\\ p) = p")), taut(cc_t(k, "(p /\\ T) = p")), taut(cc_t(k, "(T ==> p) = p")), none));
+    // NC passes to both children (KID1 and KID2 of a leaf are the leaf itself)
+    HolTerm kids_t = cc_t(k, "\\s. NC s ==> NC (KID1 s) /\\ NC (KID2 s)");
+    Thm? leaf = gen(cc_t(k, "l"), eqt_elim(rewrite_with(rw, cc_t(k, "NC (LEAF l) ==> NC (KID1 (LEAF l)) /\\ NC (KID2 (LEAF l))"))));
+    Thm? node = none;
+    {
+        HolTerm ncn = cc_t(k, "NC (NODE c t1 t2)");
+        Thm? parts = rewrite_rule(rw, hol_assume(ncn));
+        Thm? both = conj(conjunct1(conjunct2(conjunct2(parts))), conjunct2(conjunct2(conjunct2(parts))));
+        Thm? goal = rewrite_rule(thms(conjunct2(cs.kid1_spec), conjunct2(cs.kid2_spec), none, none), both);
+        HolTerm hyp = cc_t(k, "(NC t1 ==> NC (KID1 t1) /\\ NC (KID2 t1)) /\\ (NC t2 ==> NC (KID1 t2) /\\ NC (KID2 t2))");
+        Thm? want = cc_t_eq_rule(k, both, cc_t(k, "NC (KID1 (NODE c t1 t2)) /\\ NC (KID2 (NODE c t1 t2))"), rw);
+        node = gen(cc_t(k, "c"), gen(cc_t(k, "t1"), gen(cc_t(k, "t2"), disch(hyp, disch(ncn, want)))));
+    }
+    Thm? ind = cs_inst_tys(cs_names("L", ""), cs_tys(lab, none), cs.tr.tt.induction);
+    k.nc_kids = mp(rewrite_rule(new List<Thm>(), spec(kids_t, ind)), conj(leaf, node));
+    // the congruence: STEPC P g s st = STEP g2 s st when NC s and g, g2 agree on trees without calls
+    HolTerm ncs = cc_t(k, "NC s");
+    HolTerm hg = cc_t(k, "!t st. NC t ==> g t st = g2 t st");
+    Thm? kids = mp(spec(cc_t(k, "s"), k.nc_kids), hol_assume(ncs));
+    Thm? kids2 = mp(spec(cc_t(k, "KID2 s"), k.nc_kids), conjunct2(kids));
+    List<Thm> eqs = new List<Thm>();
+    add_all(eqs, thms(cc_agree_at(k, hg, "s", hol_assume(ncs)), cc_agree_at(k, hg, "KID1 s", conjunct1(kids)), cc_agree_at(k, hg, "KID2 s", conjunct2(kids)), cc_agree_at(k, hg, "KID1 (KID2 s)", conjunct1(kids2))));
+    add_all(eqs, thms(cc_agree_at(k, hg, "KID2 (KID2 s)", conjunct2(kids2)), none, none, none));
+    Thm? eva = mp(spec(cc_t(k, "\\i. n2w 0"), spec(cc_t(k, "0"), spec(cc_t(k, "st"), spec(cc_t(k, "g"), spec(cc_t(k, "P"), spec(cc_t(k, "KID1 s"), k.ev_agree)))))), conjunct1(kids));
+    List<Thm> base = new List<Thm>();
+    add_all(base, rw);
+    add_all(base, eqs);
+    add_all(base, thms(k.stepc_def, cs.step_def, k.evc_def, eva));
+    HolTerm g = cc_t(k, "STEPC P g s st = STEP g2 s st");
+    HolTerm b = cc_t(k, "FST (EVAL (KID1 s) st)");
+    Thm? em = excluded_middle();
+    Thm? yes = cc_case(base, g, eqt_intro(hol_assume(b)), none);
+    Thm? no = cc_case(base, g, eqf_intro(hol_assume(cc_t(k, "~(FST (EVAL (KID1 s) st))"))), none);
+    Thm? cong = disj_cases(spec(b, em), yes, no);
+    k.step_cong = gen(cc_t(k, "P"), gen(cc_t(k, "g"), gen(cc_t(k, "g2"), gen(cc_t(k, "s"), gen(cc_t(k, "st"), disch(ncs, disch(hg, cong)))))));
+    // by induction on the fuel
+    List<Thm> ex = new List<Thm>();
+    add_all(ex, rw);
+    add_all(ex, thms(conjunct1(k.execc_spec), conjunct2(k.execc_spec), conjunct1(cs.exec_spec), conjunct2(cs.exec_spec)));
+    HolTerm agree_n = cc_t(k, "\\n. !P s st. NC s ==> EXECC n P s st = EXEC n s st");
+    Thm? base0 = gen(cc_t(k, "P"), gen(cc_t(k, "s"), gen(cc_t(k, "st"), disch(ncs, eqt_elim(rewrite_with(ex, cc_t(k, "EXECC 0 P s st = EXEC 0 s st")))))));
+    HolTerm ih = cc_t(k, "!P s st. NC s ==> EXECC n P s st = EXEC n s st");
+    // the hypothesis of the congruence, for g = EXECC n P and g2 = EXEC n, from the induction hypothesis
+    Thm? hgn = gen(cc_t(k, "t"), gen(cc_t(k, "st"), spec(cc_t(k, "st"), spec(cc_t(k, "t"), spec(cc_t(k, "P"), hol_assume(ih))))));
+    Thm? cg = spec(cc_t(k, "st"), spec(cc_t(k, "s"), spec(cc_t(k, "EXEC n"), spec(cc_t(k, "EXECC n P"), spec(cc_t(k, "P"), k.step_cong)))));
+    Thm? stepn = mp(mp(cg, hol_assume(ncs)), hgn);
+    Thm? lhs = rewrite_with(ex, cc_t(k, "EXECC (SUC n) P s st"));
+    Thm? rhs = rewrite_with(ex, cc_t(k, "EXEC (SUC n) s st"));
+    Thm? sucn = trans(trans(lhs, stepn), sym(rhs));
+    Thm? stepcase = gen(cc_t(k, "n"), disch(ih, gen(cc_t(k, "P"), gen(cc_t(k, "s"), gen(cc_t(k, "st"), disch(ncs, sucn))))));
+    Thm? nind = cs.sv.it.lt.nm.et.dt.ot.at.nt.induction;
+    k.exec_agree = mp(rewrite_rule(new List<Thm>(), spec(agree_n, nind)), conj(base0, stepcase));
+}
+
+// |- !st. g t st = g2 t st, for one tree t without calls.
+Thm? cc_agree_at(CapCalls k, HolTerm hg, string t, Thm? nc) {
+    return gen(cc_t(k, "st"), mp(spec(cc_t(k, "st"), spec(cc_t(k, t), hol_assume(hg))), nc));
+}
+
+// |- want, from th, when rewriting want with rw and th's conjuncts proves it.
+Thm? cc_t_eq_rule(CapCalls k, Thm? th, HolTerm want, List<Thm> rw) {
+    List<Thm> r = new List<Thm>();
+    add_all(r, rw);
+    add_all(r, thms(eqt_intro(conjunct1(th)), eqt_intro(conjunct2(th)), none, none));
+    return eqt_elim(rewrite_with(r, want));
 }
