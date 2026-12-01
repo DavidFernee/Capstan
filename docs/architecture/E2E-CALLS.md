@@ -79,6 +79,11 @@ more fuel never changes a result that did not run out.
   `|- 8 * SUC j < EXP 2 64 ==> ~(rr = PA j rr)`. The return address a call leaves at the callee's
   entry `rsp` is none of the push addresses below it, so theorem 6's "memory outside the frame is
   unchanged" keeps it, and `call_return` applies when the callee reaches its `ret`.
+- Step 3, a whole call: **proved** (`call_frame.cap`, `call_run`). After `I_CALL k`, any run `m` of
+  the callee that reaches `ret` with `rsp` as on entry and memory unchanged outside its `L` push
+  addresses (`8 L < 2^64`), which is what theorem 6 gives, brings `RUNM (SUC (SUC m))` to the
+  instruction after the call, with `rsp` as before the call and every other register and all of
+  memory as the callee left them. Composing it with theorem 6 is then a matter of instantiating.
 - Next: step 3, the frames: the callee's prologue after a `call`, parameters at
   `[rbp + 16 + 8(n-1-i)]`, and the epilogue's `ret` returning to the caller with `rsp` restored.
 
