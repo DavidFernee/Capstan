@@ -1,0 +1,15 @@
+// expect: CWE-789
+// spec: builtins.host
+// The byte limit of display_read_fd() must be fixed and visible in review: a computed
+// bound that input could raise is rejected.
+int main() {
+    if (let c = host_display()) {
+        int limit = 1024 * 1024;
+        int status = display_expect_fd(c);
+        if (status == 0) {
+            if (let km = display_read_fd(c, 10, limit)) { println(int_to_str(km.len())); }
+        }
+        host_close(c);
+    }
+    return 0;
+}

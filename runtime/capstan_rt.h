@@ -1870,11 +1870,13 @@ typedef struct CapHost {
     int64_t live;        /* ShmAuthority: bytes in live objects */
     int64_t last_ms;     /* MonotonicClock: last value returned */
     struct CapHost *auth;/* SharedMemory: issuing authority */
+    int held_fd;         /* DisplayConnection: an announced inbound descriptor, or -1 */
+    bool expect_fd;      /* DisplayConnection: display_expect_fd() armed one descriptor */
 } CapHost;
 
 static CapHost *cap_host_new(int kind) {
     CapHost *h = (CapHost *)cap_alloc(sizeof(CapHost));
-    h->kind = kind; h->fd = -1; h->status = 0; h->auth = NULL;
+    h->kind = kind; h->fd = -1; h->status = 0; h->auth = NULL; h->held_fd = -1; h->expect_fd = false;
     return h;
 }
 
@@ -1883,9 +1885,16 @@ static void cap_host_kind(CapHost *h, int kind) {
     if (!h || h->kind != kind) cap_panic("host handle of the wrong kind", "CWE-843", 0);
 }
 
+/* Close a held inbound descriptor exactly once. */
+static void cap_host_drop_held(CapHost *h) {
+    if (h->held_fd >= 0) { close(h->held_fd); h->held_fd = -1; }
+    h->expect_fd = false;
+}
+
 static void cap_host_close(CapHost *h) {
     if (!h) return;
     if (h->fd >= 0) { close(h->fd); h->fd = -1; }
+    cap_host_drop_held(h);
     if (h->kind == CAP_HK_SHM && h->auth) {   /* release the reservation exactly once */
         h->auth->live -= h->size;
         h->auth = NULL;
@@ -1895,6 +1904,7 @@ static void cap_host_close(CapHost *h) {
 
 static void cap_host_poison(CapHost *h, int64_t err) {
     if (h->fd >= 0) { close(h->fd); h->fd = -1; }
+    cap_host_drop_held(h);
     h->status = err;
 }
 
@@ -2041,7 +2051,9 @@ static int64_t cap_display_send(CapHost *c, CapStr *data, CapHost *shm, int64_t 
 /* Receive up to max_bytes: the bytes (untrusted), "" if none arrived before the
    timeout, or none once the peer has closed or the connection is poisoned
    (display_status() says why). A descriptor from the peer is a protocol
-   violation in this profile: it is closed and the connection poisoned. */
+   violation, closed with the connection poisoned, unless display_expect_fd()
+   announced it: then exactly one descriptor, arriving while none is held, is
+   kept (close-on-exec, never visible to the program) for display_read_fd(). */
 static CapStr *cap_display_receive(CapHost *c, int64_t max_bytes, int64_t timeout_ms) {
     cap_host_kind(c, CAP_HK_DISPLAY);
     if (c->status) return NULL;
@@ -2067,15 +2079,23 @@ static CapStr *cap_display_receive(CapHost *c, int64_t max_bytes, int64_t timeou
             continue;
         }
         if (r < 0) { cap_host_poison(c, cap_host_errno(errno)); return NULL; }
-        bool fds = false;
+        size_t nfds = 0;
+        int first = -1;
         for (struct cmsghdr *cm = CMSG_FIRSTHDR(&m); cm; cm = CMSG_NXTHDR(&m, cm)) {
             if (cm->cmsg_level == SOL_SOCKET && cm->cmsg_type == SCM_RIGHTS) {
                 size_t k = (cm->cmsg_len - CMSG_LEN(0)) / sizeof(int);
-                for (size_t i = 0; i < k; i++) { int fd; memcpy(&fd, CMSG_DATA(cm) + i * sizeof(int), sizeof fd); close(fd); }
-                fds = true;
+                for (size_t i = 0; i < k; i++) {
+                    int fd; memcpy(&fd, CMSG_DATA(cm) + i * sizeof(int), sizeof fd);
+                    if (nfds == 0) first = fd; else close(fd);
+                    nfds++;
+                }
             }
         }
-        if (fds || (m.msg_flags & (MSG_CTRUNC | MSG_TRUNC))) { cap_host_poison(c, CAP_HE_PROTOCOL_VIOLATION); return NULL; }
+        /* Keep it only if announced, alone, and nothing is held; else fail closed. */
+        bool keep = nfds == 1 && c->expect_fd && c->held_fd < 0 && !(m.msg_flags & (MSG_CTRUNC | MSG_TRUNC));
+        if (nfds > 0 && !keep) { close(first); first = -1; }
+        if ((nfds > 0 && !keep) || (m.msg_flags & (MSG_CTRUNC | MSG_TRUNC))) { cap_host_poison(c, CAP_HE_PROTOCOL_VIOLATION); return NULL; }
+        if (keep) { c->held_fd = first; c->expect_fd = false; }
         if (r == 0) { cap_host_poison(c, CAP_HE_PEER_CLOSED); return NULL; }
         out->len = r;
         out->data[r] = 0;
@@ -2088,6 +2108,58 @@ static CapStr *cap_display_receive(CapHost *c, int64_t max_bytes, int64_t timeou
 }
 
 static int64_t cap_display_status(CapHost *c) { cap_host_kind(c, CAP_HK_DISPLAY); return c->status; }
+
+/* Announce that the peer will send one descriptor (for example the keymap of
+   wl_keyboard.keymap): 0, the connection's status if it is poisoned or closed,
+   or HOST_INVALID_ARGUMENT if one is already expected or held. */
+static int64_t cap_display_expect_fd(CapHost *c) {
+    cap_host_kind(c, CAP_HK_DISPLAY);
+    if (c->status) return c->status;
+    if (c->expect_fd || c->held_fd >= 0) return CAP_HE_INVALID_ARGUMENT;
+    c->expect_fd = true;
+    return 0;
+}
+
+/* The first size bytes (0 <= size <= max <= 2^20) of the held descriptor, read
+   with pread from offset 0, as untrusted bytes. The descriptor is closed exactly
+   once, on every path that has one. none if no descriptor is held (connection
+   not poisoned), or if size/max are out of range (HOST_LIMIT_EXCEEDED) or the
+   descriptor is not a regular file of at least size bytes, or a read fails or
+   ends early (HOST_PROTOCOL_VIOLATION; a pipe or socket is refused, never read,
+   so this never blocks). */
+static CapStr *cap_display_read_fd(CapHost *c, int64_t size, int64_t max) {
+    cap_host_kind(c, CAP_HK_DISPLAY);
+    if (c->status || c->held_fd < 0) return NULL;
+    int fd = c->held_fd;
+    c->held_fd = -1;
+    if (max <= 0 || max > CAP_HOST_MAX_RECEIVE || size < 0 || size > max) {
+        close(fd);
+        cap_host_poison(c, CAP_HE_LIMIT_EXCEEDED);
+        return NULL;
+    }
+    struct stat st;
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < size) {
+        close(fd);
+        cap_host_poison(c, CAP_HE_PROTOCOL_VIOLATION);
+        return NULL;
+    }
+    CapStr *out = (CapStr *)cap_alloc_atomic(cap_rt_checked_string_bytes(size, 1, 1, 0));
+    int64_t got = 0;
+    while (got < size) {
+        ssize_t r = pread(fd, out->data + got, (size_t)(size - got), (off_t)got);
+        if (r < 0 && errno == EINTR) continue;
+        if (r <= 0) {
+            close(fd);
+            cap_host_poison(c, CAP_HE_PROTOCOL_VIOLATION);
+            return NULL;
+        }
+        got += r;
+    }
+    close(fd);
+    out->len = size;
+    out->data[size] = 0;
+    return out;
+}
 
 static CapHost *cap_host_shm(int64_t ceiling) {
 #if defined(__linux__)

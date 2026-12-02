@@ -10,14 +10,14 @@ variants not yet written as attempts) is assessed in the [CWE catalogue](CWE-CAT
 the test suite checks covers all 956. Attempts are written from the CWE descriptions; this atlas
 is not an official MITRE mapping.
 
-**344 weaknesses, 390 attempts.** Counting each weakness once, by its weakest attempt:
+**345 weaknesses, 394 attempts.** Counting each weakness once, by its weakest attempt:
 
 | Outcome | Weaknesses |
 |---|---|
-| Prevented: rejected at compile time | 94 |
+| Prevented: rejected at compile time | 97 |
 | Prevented: stopped safely at run time | 28 |
 | Prevented: attempt compiles but has no effect | 50 |
-| Inexpressible: the construct does not exist | 107 |
+| Inexpressible: the construct does not exist | 105 |
 | Possible only through an audited escape hatch | 2 |
 | Logic or design decision: beyond any language | 22 |
 | **Gap: can be written** | 8 |
@@ -276,6 +276,7 @@ wrong. No compiler can tell them from intended behaviour. Each attempt still com
 | [400](https://cwe.mitre.org/data/definitions/400.html) | Uncontrolled resource consumption | Prevented: stopped safely at run time | `CWE-400`. The heap limit (CAPSTAN_MAX_HEAP; 64 MB in this test) stops runaway allocation safely. validate_range() bounds input values. |
 | [401](https://cwe.mitre.org/data/definitions/401.html) | Missing release of memory after effective lifetime (leak) | Prevented: attempt compiles but has no effect | Unreachable memory is collected. Memory still reachable from live data (a growing global list) is retained by design. |
 | [404](https://cwe.mitre.org/data/definitions/404.html) | Improper resource shutdown or release | Inexpressible: the construct does not exist | Files are read and written whole; there are no handles to leak. |
+| [404](https://cwe.mitre.org/data/definitions/404.html) | Improper resource shutdown or release | Prevented: rejected at compile time | `CWE-772`. A linear resource released on one branch only. |
 | [405](https://cwe.mitre.org/data/definitions/405.html) | Asymmetric resource consumption (amplification) | Not applicable (yet) | Network concern. |
 | [407](https://cwe.mitre.org/data/definitions/407.html) | Inefficient algorithmic complexity | Logic or design decision: beyond any language | Algorithm choice is a design decision. |
 | [415](https://cwe.mitre.org/data/definitions/415.html) | Double free | Prevented: rejected at compile time | `CWE-415`. |
@@ -358,6 +359,7 @@ wrong. No compiler can tell them from intended behaviour. Each attempt still com
 | [652](https://cwe.mitre.org/data/definitions/652.html) | XQuery injection | Not applicable (yet) | No XQuery facility. |
 | [667](https://cwe.mitre.org/data/definitions/667.html) | Improper locking | Inexpressible: the construct does not exist |  |
 | [670](https://cwe.mitre.org/data/definitions/670.html) | Always-incorrect control flow implementation | Logic or design decision: beyond any language | Control-flow intent. |
+| [672](https://cwe.mitre.org/data/definitions/672.html) | Operation on a resource after expiration or release | Prevented: rejected at compile time | `CWE-672`. A linear resource used after release. |
 | [674](https://cwe.mitre.org/data/definitions/674.html) | Uncontrolled recursion | Prevented: stopped safely at run time | `CWE-674`. |
 | [676](https://cwe.mitre.org/data/definitions/676.html) | Use of potentially dangerous function | Prevented: rejected at compile time | `CWE-120`. |
 | [680](https://cwe.mitre.org/data/definitions/680.html) | Integer overflow to buffer overflow | Prevented: stopped safely at run time | `CWE-190`. |
@@ -378,6 +380,7 @@ wrong. No compiler can tell them from intended behaviour. Each attempt still com
 | [764](https://cwe.mitre.org/data/definitions/764.html) | Multiple locks of a critical resource | Inexpressible: the construct does not exist |  |
 | [770](https://cwe.mitre.org/data/definitions/770.html) | Allocation of resources without limits or throttling | Prevented: stopped safely at run time | `CWE-400`. |
 | [772](https://cwe.mitre.org/data/definitions/772.html) | Missing release of resource after effective lifetime | Inexpressible: the construct does not exist |  |
+| [772](https://cwe.mitre.org/data/definitions/772.html) | Missing release of resource after effective lifetime | Prevented: rejected at compile time | `CWE-772`. A linear resource kept past an early return. |
 | [775](https://cwe.mitre.org/data/definitions/775.html) | Missing release of file descriptor or handle | Inexpressible: the construct does not exist |  |
 | [776](https://cwe.mitre.org/data/definitions/776.html) | XML entity expansion (billion laughs) | Inexpressible: the construct does not exist |  |
 | [780](https://cwe.mitre.org/data/definitions/780.html) | Use of RSA algorithm without OAEP | Inexpressible: the construct does not exist |  |
@@ -457,6 +460,7 @@ wrong. No compiler can tell them from intended behaviour. Each attempt still com
 | [1335](https://cwe.mitre.org/data/definitions/1335.html) | Incorrect bitwise shift of integer (computed count) | Prevented: stopped safely at run time | `CWE-1335`. |
 | [1339](https://cwe.mitre.org/data/definitions/1339.html) | Insufficient precision or accuracy of a real number | Inexpressible: the construct does not exist |  |
 | [1341](https://cwe.mitre.org/data/definitions/1341.html) | Multiple releases of same resource | Prevented: rejected at compile time | `CWE-415`. |
+| [1341](https://cwe.mitre.org/data/definitions/1341.html) | Multiple releases of same resource | Prevented: rejected at compile time | `CWE-1341`. A linear resource released twice. |
 | [1386](https://cwe.mitre.org/data/definitions/1386.html) | Insecure operation on Windows junction / mount point | Not applicable (yet) | Platform file-system concern. |
 | [1389](https://cwe.mitre.org/data/definitions/1389.html) | Incorrect parsing of numbers with different radices (leading zero) | **Gap: can be written** | validate_int() accepts leading zeros ('010' is 10, '-0' is 0). Capstan itself reads decimal, but a component that parses '010' as octal (8) sees a different value, so a checked number can change meaning downstream. Accept only the canonical decimal form (no leading zeros, no '-0'). |
 | [1390](https://cwe.mitre.org/data/definitions/1390.html) | Weak authentication | Not applicable (yet) | Design concern. |
