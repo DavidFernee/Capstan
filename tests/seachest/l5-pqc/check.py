@@ -28,6 +28,10 @@ def build(capstanc, cc, flags, d, name, sources):
 def run(exe, requests, want, what):
     p = subprocess.run([exe], input="".join(r + "\n" for r in requests), capture_output=True, text=True, timeout=900)
     got = p.stdout.splitlines()
+    # An expected line "sha256:H" stands for any line whose SHA-256 is H (vectors/ stores
+    # long outputs, such as key pairs, that way).
+    got = [("sha256:" + hashlib.sha256(g.encode()).hexdigest()) if i < len(want) and want[i].startswith("sha256:") else g
+           for i, g in enumerate(got)]
     if p.returncode != 0 or got != want:
         i = next((i for i, (g, w) in enumerate(zip(got, want)) if g != w), None)
         bad = f"line {i}: expected {want[i][:120]!r} but got {got[i][:120]!r}" if i is not None else f"{len(got)} lines, expected {len(want)}"
@@ -68,7 +72,7 @@ def mlkem_cases():
     for v in lines("mlkem.txt"):
         op, P, exp = v[0], v[1], v[-1]
         req.append(" ".join(v[:-1]))
-        want.append(exp.replace("|", " "))
+        want.append(exp)
         key = f"ML-KEM-{P} {names[op]}"
         counts[key] = counts.get(key, 0) + 1
         if op == "3" and P == "1024" and dk1024 is None:

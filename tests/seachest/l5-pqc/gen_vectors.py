@@ -27,6 +27,12 @@ def fetch(alg):
         return url, json.load(r)
 
 
+def digest(line):
+    # Long expected outputs are stored as the SHA-256 of the expected output line, which
+    # check.py compares with the SHA-256 of the line the test program prints.
+    return "sha256:" + hashlib.sha256(line.encode()).hexdigest()
+
+
 def header(f, url, note):
     f.write(f"# source: {url}\n# ACVP-Server commit {COMMIT}\n")
     for line in note.strip().splitlines():
@@ -117,12 +123,13 @@ def mlkem():
     path = os.path.join(OUT, "mlkem.txt")
     # How many cases of each group to keep, by parameter set: ML-KEM-1024 is the one
     # Seachest offers; two of each for 512 and 768 show the parameters are not hard-wired.
-    keep = {"1024": {"keyGen": 6, "encapsulation": 10, "decapsulation": 10,
+    keep = {"1024": {"keyGen": 25, "encapsulation": 25, "decapsulation": 10,
                      "decapsulationKeyCheck": 10, "encapsulationKeyCheck": 10}}
     other = 2
     with open(path, "w") as f:
         f.write("# op P fields... expected   (P: parameter set 512/768/1024)\n")
-        f.write("# 1 P d z ek|dk   keyGen;  2 P ek m c|k   encapsulation;  3 P dk c k   decapsulation\n")
+        f.write("# 1 P d z sha256:H   keyGen, H = SHA-256 of the output line 'ek dk' (lowercase hex)\n")
+        f.write("# 2 P ek m sha256:H   encapsulation, H = SHA-256 of 'c k';  3 P dk c k   decapsulation\n")
         f.write("# 4 P ek true|false   encapsulation-key check;  5 P dk true|false   decapsulation-key check\n")
         f.write("# 6 P d z c k   cross-check: KeyGen(d, z) then Decaps(c) against Python cryptography\n")
         for alg in ("ML-KEM-keyGen-FIPS203", "ML-KEM-encapDecap-FIPS203"):
@@ -137,12 +144,12 @@ def mlkem():
                 for t in sel:
                     L = {k: str(v).lower() for k, v in t.items()}
                     if fn == "keyGen":
-                        f.write(f"1 {P} {L['d']} {L['z']} {L['ek']}|{L['dk']}\n")
+                        f.write(f"1 {P} {L['d']} {L['z']} {digest(L['ek'] + ' ' + L['dk'])}\n")
                         if P == "1024":
                             key = cmlkem.MLKEM1024PrivateKey.from_seed_bytes(bytes.fromhex(L["d"] + L["z"]))
                             assert key.public_key().public_bytes_raw().hex() == L["ek"]
                     elif fn == "encapsulation":
-                        f.write(f"2 {P} {L['ek']} {L['m']} {L['c']}|{L['k']}\n")
+                        f.write(f"2 {P} {L['ek']} {L['m']} {digest(L['c'] + ' ' + L['k'])}\n")
                     elif fn == "decapsulation":
                         f.write(f"3 {P} {L['dk']} {L['c']} {L['k']}\n")
                     elif fn == "encapsulationKeyCheck":
