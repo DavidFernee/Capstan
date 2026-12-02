@@ -1172,6 +1172,20 @@ if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
   if "$C" native -o "$tmp/unsup" --rt "$NRT" "$ROOT/tests/native/unsupported.cap" >"$tmp/unsup.err" 2>&1 || [[ -e "$tmp/unsup" ]] || ! grep -q "internal to the native runtime" "$tmp/unsup.err"; then
     bad "native refusal" "a program calling the runtime's raw memory access was not refused"
   else ok "programs cannot call the native runtime's internal functions (CWE-284): refused, no executable"; fi
+  # Frame bound (CWE-121): the prologue checks only a frame's top against the stack limit, so a
+  # frame must fit in the margin below it. 8192 words exactly is accepted and runs; one more is refused.
+  nx_frame() {   # nx_frame n file : a function with n + 1 slots and one temporary
+    { echo "int f() {"; echo "    int v0 = 0;"; for i in $(seq 1 "$1"); do echo "    int _v$i = $i;"; done
+      echo "    return v0 + 7;"; echo "}"; echo "void main() { println(int_to_str(f())); }"; } >"$2"
+  }
+  nx_frame 8190 "$tmp/frame_ok.cap"; nx_frame 8191 "$tmp/frame_big.cap"
+  rm -f "$tmp/frame_big"
+  if "$C" native -o "$tmp/frame_ok" --rt "$NRT" "$tmp/frame_ok.cap" >"$tmp/frame_ok.err" 2>&1 && chmod +x "$tmp/frame_ok" &&
+     [[ "$("$tmp/frame_ok")" == 7 ]] &&
+     ! "$C" native -o "$tmp/frame_big" --rt "$NRT" "$tmp/frame_big.cap" >"$tmp/frame_big.err" 2>&1 && [[ ! -e "$tmp/frame_big" ]] &&
+     grep -q 'error\[CWE-121\]: this function needs 8193 words' "$tmp/frame_big.err"; then
+    ok "a frame of 8192 words runs natively; 8193 is refused at compile time (CWE-121), no executable"
+  else bad "native frame bound" "$(head -2 "$tmp/frame_big.err")"; fi
   # Secrets and the crypto builtins: hashes identical, records made by either build verify
   # in the other, and both agree on malformed records.
   if native_pair cry "$ROOT/tests/native/crypto.cap"; then
