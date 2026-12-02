@@ -101,6 +101,23 @@ string shk_check_envelope(JsonObject o, Tainted raw_id) {
     return "";
 }
 
+// Reads through SH1's checked accessors. Each check below tests the node's kind first; these
+// give -1 or empty bytes otherwise, which every comparison then rejects.
+int shk_count(CborDoc d, int n) {
+    if (let c = cbor_get_count(d, n)) { return c; }
+    return -1;
+}
+
+int shk_int(CborDoc d, int n) {
+    if (let v = cbor_get_int(d, n)) { return v; }
+    return 0;
+}
+
+Tainted shk_cbytes(CborDoc d, int n) {
+    if (let b = cbor_get_bytes(d, n)) { return b; }
+    return taint("");
+}
+
 // ---- registration ----------------------------------------------------------------------
 
 RegistrationOutcome verify_registration(RpPolicy rp, Tainted challenge, bool require_uv, List<int> algs, Tainted response) {
@@ -124,7 +141,7 @@ RegistrationOutcome verify_registration(RpPolicy rp, Tainted challenge, bool req
     Tainted client_hash = shk_sha256(cdj);
     // The attestation object: exactly fmt (text), attStmt (map), authData (bytes).
     CborDoc ao = cbor_decode(att);
-    if (!ao.ok || cbor_kind(ao, 0) != CBOR_MAP || cbor_count(ao, 0) != 3) { return reg_reject("parse"); }
+    if (!cbor_ok(ao) || cbor_kind(ao, 0) != CBOR_MAP || shk_count(ao, 0) != 3) { return reg_reject("parse"); }
     int fmt = cbor_map_text(ao, 0, "fmt");
     int stmt = cbor_map_text(ao, 0, "attStmt");
     int ad = cbor_map_text(ao, 0, "authData");
@@ -134,7 +151,7 @@ RegistrationOutcome verify_registration(RpPolicy rp, Tainted challenge, bool req
     if (cbor_text_is(ao, fmt, "packed")) { format = "packed"; }
     if (cbor_text_is(ao, fmt, "fido-u2f")) { format = "fido-u2f"; }
     if (format == "") { return reg_reject("format"); }
-    Tainted auth_bytes = cbor_bytes(ao, ad);
+    Tainted auth_bytes = shk_cbytes(ao, ad);
     AuthData a = authdata_parse(auth_bytes);
     if (!a.ok) { return reg_reject("parse"); }
     if (!shk_ct_equal(a.rp_id_hash, rp.rp_id_hash)) { return reg_reject("rp-id"); }
@@ -155,30 +172,30 @@ RegistrationOutcome verify_registration(RpPolicy rp, Tainted challenge, bool req
     CoseKey signer = a.key;
     Tainted signed = taint("");
     if (format == "none") {
-        if (cbor_count(ao, stmt) != 0) { return reg_reject("attestation"); }
+        if (shk_count(ao, stmt) != 0) { return reg_reject("attestation"); }
     } else if (format == "packed") {
         int alg = cbor_map_text(ao, stmt, "alg");
         int sg = cbor_map_text(ao, stmt, "sig");
         int x5c = cbor_map_text(ao, stmt, "x5c");
         int expect = 2;
         if (x5c >= 0) { expect = 3; }
-        if (alg < 0 || sg < 0 || cbor_count(ao, stmt) != expect || cbor_kind(ao, sg) != CBOR_BYTES) { return reg_reject("attestation"); }
+        if (alg < 0 || sg < 0 || shk_count(ao, stmt) != expect || cbor_kind(ao, sg) != CBOR_BYTES) { return reg_reject("attestation"); }
         int ak = cbor_kind(ao, alg);
         if (ak != CBOR_UINT && ak != CBOR_NEGINT) { return reg_reject("attestation"); }
-        int salg = cbor_int(ao, alg);
+        int salg = shk_int(ao, alg);
         if (cose_size_of(salg) == 0) { return reg_reject("attestation"); }
         if (x5c < 0) {
             if (salg != a.key.alg) { return reg_reject("attestation"); }
             kind = "packed-self";
         } else {
-            if (cbor_kind(ao, x5c) != CBOR_ARRAY || cbor_count(ao, x5c) < 1) { return reg_reject("attestation"); }
-            for (int i = 0; i < cbor_count(ao, x5c); i += 1) {
+            if (cbor_kind(ao, x5c) != CBOR_ARRAY || shk_count(ao, x5c) < 1) { return reg_reject("attestation"); }
+            for (int i = 0; i < shk_count(ao, x5c); i += 1) {
                 int cert = cbor_array_item(ao, x5c, i);
-                if (cbor_kind(ao, cert) != CBOR_BYTES || cbor_len(ao, cert) < 1) { return reg_reject("attestation"); }
+                if (cbor_kind(ao, cert) != CBOR_BYTES || shk_cbytes(ao, cert).len() < 1) { return reg_reject("attestation"); }
             }
             kind = "packed-x5c";
         }
-        sig = ecdsa_sig_from_der(cbor_bytes(ao, sg), cose_size_of(salg));
+        sig = ecdsa_sig_from_der(shk_cbytes(ao, sg), cose_size_of(salg));
         if (!sig.ok) { return reg_reject("attestation"); }
         signed = auth_bytes + client_hash;
     } else {
@@ -186,12 +203,12 @@ RegistrationOutcome verify_registration(RpPolicy rp, Tainted challenge, bool req
         // 0x00 | rpIdHash | clientDataHash | credentialId | 0x04 | x | y.
         int sg = cbor_map_text(ao, stmt, "sig");
         int x5c = cbor_map_text(ao, stmt, "x5c");
-        if (sg < 0 || x5c < 0 || cbor_count(ao, stmt) != 2 || cbor_kind(ao, sg) != CBOR_BYTES) { return reg_reject("attestation"); }
-        if (cbor_kind(ao, x5c) != CBOR_ARRAY || cbor_count(ao, x5c) != 1) { return reg_reject("attestation"); }
+        if (sg < 0 || x5c < 0 || shk_count(ao, stmt) != 2 || cbor_kind(ao, sg) != CBOR_BYTES) { return reg_reject("attestation"); }
+        if (cbor_kind(ao, x5c) != CBOR_ARRAY || shk_count(ao, x5c) != 1) { return reg_reject("attestation"); }
         int cert = cbor_array_item(ao, x5c, 0);
-        if (cbor_kind(ao, cert) != CBOR_BYTES || cbor_len(ao, cert) < 1) { return reg_reject("attestation"); }
+        if (cbor_kind(ao, cert) != CBOR_BYTES || shk_cbytes(ao, cert).len() < 1) { return reg_reject("attestation"); }
         if (a.key.alg != COSE_ALG_ES256) { return reg_reject("attestation"); }
-        sig = ecdsa_sig_from_der(cbor_bytes(ao, sg), 32);
+        sig = ecdsa_sig_from_der(shk_cbytes(ao, sg), 32);
         if (!sig.ok) { return reg_reject("attestation"); }
         signed = taint_char(0) + a.rp_id_hash + client_hash + a.credential_id + taint_char(4) + a.key.x + a.key.y;
         kind = "fido-u2f";
