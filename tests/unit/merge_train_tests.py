@@ -653,6 +653,143 @@ class MergeIsClean(unittest.TestCase):
             subprocess.run(["rm", "-rf", origin, clone])
 
 
+class LegacyChangelog(unittest.TestCase):
+    """Pull requests written before changelog fragments: the train moves their entries, unchanged."""
+    OLD = "# Changelog\n\nIntro.\n\n## 0.4.0 (unreleased)\n- migrated one\n  continued\n- migrated two\n\n## 0.3.0\n- old\n"
+    NEW = "# Changelog\n\nIntro.\n\n## 0.3.0\n- old\n"
+    FRAGMENT = "- migrated one\n  continued\n- migrated two\n"
+
+    def test_entries(self):
+        self.assertEqual(mt.changelog_entries("- a\n  b\n- c\nprose\n  not a continuation\n"),
+                         ["- a\n  b\n", "- c\n"])
+
+    def test_fragment_from_legacy_section(self):
+        merged = self.OLD.replace("## 0.4.0 (unreleased)\n", "## 0.4.0 (unreleased)\n- mine\n  too\n")
+        self.assertEqual(mt.legacy_changelog_fragment(self.NEW, merged, [self.FRAGMENT]), "- mine\n  too\n")
+        # Nothing new: an empty fragment body (the section is still removed).
+        self.assertEqual(mt.legacy_changelog_fragment(self.NEW, self.OLD, [self.FRAGMENT]), "")
+        # Anything else changed in CHANGELOG.md: not converted; CI reports it.
+        other = merged.replace("- old", "- old, edited")
+        self.assertIsNone(mt.legacy_changelog_fragment(self.NEW, other, [self.FRAGMENT]))
+        self.assertIsNone(mt.legacy_changelog_fragment(self.NEW, self.NEW, []))
+
+    def test_train_moves_a_legacy_entry(self):
+        with tempfile.TemporaryDirectory() as t:
+            origin, seed = os.path.join(t, "origin.git"), os.path.join(t, "seed")
+            git(t, "init", "-q", "--bare", "-b", "main", origin)
+            git(t, "init", "-q", "-b", "main", seed)
+            for k, v in (("user.name", "t"), ("user.email", "t@example.invalid")):
+                git(seed, "config", k, v)
+
+            def commit(files, msg):
+                for name, text in files.items():
+                    os.makedirs(os.path.dirname(os.path.join(seed, name)) or seed, exist_ok=True)
+                    with open(os.path.join(seed, name), "w") as f:
+                        f.write(text)
+                git(seed, "add", "-A")
+                git(seed, "commit", "-q", "-m", msg)
+                return git(seed, "rev-parse", "HEAD")
+            base = commit({"CHANGELOG.md": self.OLD}, "base")
+            git(seed, "checkout", "-q", "-b", "pr")
+            head = commit({"CHANGELOG.md": self.OLD.replace("## 0.4.0 (unreleased)\n",
+                                                            "## 0.4.0 (unreleased)\n- mine\n"),
+                           "x.txt": "x\n"}, "legacy PR")
+            git(seed, "checkout", "-q", "main")
+            os.remove(os.path.join(seed, "CHANGELOG.md"))
+            main = commit({"CHANGELOG.md": self.NEW,
+                           "changelog.d/0.4.0-before-fragments.md": self.FRAGMENT}, "fragments")
+            git(seed, "push", "-q", origin, "%s:refs/heads/main" % main, "%s:refs/pull/9/head" % head)
+            clone = os.path.join(t, "clone")
+            git(t, "clone", "-q", origin, clone)
+            m = {"pr": 9, "sha": head, "approved": head, "title": "legacy", "approved_at": "1", "comments": []}
+            wt, merged, conflicts, _ = mt.build_train_locally(clone, main, [m], log=lambda *a: None, regen=False)
+            try:
+                self.assertEqual(([x["pr"] for x in merged], conflicts), ([9], []))
+                self.assertEqual(merged[0]["changelog_fragment"], "changelog.d/pr-9.md")
+                with open(os.path.join(wt, "CHANGELOG.md")) as f:
+                    self.assertEqual(f.read(), self.NEW)
+                with open(os.path.join(wt, "changelog.d/pr-9.md")) as f:
+                    self.assertEqual(f.read(), "- mine\n")
+                with open(os.path.join(wt, "x.txt")) as f:
+                    self.assertEqual(f.read(), "x\n")
+                self.assertEqual(git(wt, "status", "--porcelain"), "")
+                self.assertIn("Changelog: move #9", git(wt, "log", "-1", "--format=%s"))
+                # The member's own merge commit is the plain merge; the move is a separate commit.
+                self.assertEqual(git(wt, "rev-parse", "HEAD^^2"), head)
+            finally:
+                git(clone, "worktree", "remove", "--force", wt)
+            del base
+
+
+class LegacyRegister(unittest.TestCase):
+    """A member written before per-file digests bumped the shared baseline_commit; the train takes
+    main's register and records the digests of the evidence files the member changed."""
+
+    def run_train(self, member_register):
+        import hashlib
+        import json
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        t = tmp.name
+        origin, seed = os.path.join(t, "origin.git"), os.path.join(t, "seed")
+        git(t, "init", "-q", "--bare", "-b", "main", origin)
+        git(t, "init", "-q", "-b", "main", seed)
+        for k, v in (("user.name", "t"), ("user.email", "t@example.invalid")):
+            git(seed, "config", k, v)
+
+        def commit(files, msg):
+            for name, text in files.items():
+                os.makedirs(os.path.dirname(os.path.join(seed, name)), exist_ok=True)
+                with open(os.path.join(seed, name), "w") as f:
+                    f.write(text)
+            git(seed, "add", "-A")
+            git(seed, "commit", "-q", "-m", msg)
+            return git(seed, "rev-parse", "HEAD")
+        reg = "docs/assurance/execution-boundaries.json"
+        old = {"schema_version": "1.0.0", "baseline_commit": "a" * 40, "production_path": ["src/a.c"],
+               "target_path": ["src/b.c"], "boundaries": [{"id": "X", "artifacts": ["src/a.c", "src/b.c"]}]}
+        dump = lambda d: json.dumps(d, indent=2) + "\n"
+        commit({reg: dump(old), "src/a.c": "a\n", "src/b.c": "b\n", "CHANGELOG.md": "# Changelog\n"}, "base")
+        git(seed, "checkout", "-q", "-b", "pr")
+        head = commit({reg: dump(member_register(old)), "src/a.c": "a\nchanged by the PR\n"}, "PR")
+        git(seed, "checkout", "-q", "main")
+        sha = lambda text: hashlib.sha256(text.encode()).hexdigest()
+        ev = lambda p, text: {"path": p, "sha256": sha(text)}
+        new = {"schema_version": "2.0.0", "production_path": [ev("src/a.c", "a\n")],
+               "target_path": [ev("src/b.c", "b\nchanged on main\n")],
+               "boundaries": [{"id": "X", "artifacts": [ev("src/a.c", "a\n"), ev("src/b.c", "b\nchanged on main\n")]}]}
+        main = commit({reg: dump(new), "src/b.c": "b\nchanged on main\n"}, "per-file digests")
+        git(seed, "push", "-q", origin, "%s:refs/heads/main" % main, "%s:refs/pull/5/head" % head)
+        clone = os.path.join(t, "clone")
+        git(t, "clone", "-q", origin, clone)
+        m = {"pr": 5, "sha": head, "approved": head, "title": "legacy", "approved_at": "1", "comments": []}
+        wt, merged, conflicts, _ = mt.build_train_locally(clone, main, [m], log=lambda *a: None, regen=False)
+        self.addCleanup(git, clone, "worktree", "remove", "--force", wt)
+        return wt, merged, conflicts, sha
+
+    def test_baseline_bump_becomes_recorded_digests(self):
+        import json
+        def bump(old):
+            return dict(old, baseline_commit="b" * 40)
+        wt, merged, conflicts, sha = self.run_train(bump)
+        self.assertEqual(([x["pr"] for x in merged], conflicts), ([5], []))
+        self.assertEqual(merged[0]["register_recorded"], ["src/a.c"])
+        with open(os.path.join(wt, "docs/assurance/execution-boundaries.json")) as f:
+            reg = json.load(f)
+        self.assertNotIn("baseline_commit", reg)
+        want = {"src/a.c": sha("a\nchanged by the PR\n"), "src/b.c": sha("b\nchanged on main\n")}
+        entries = reg["production_path"] + reg["target_path"] + reg["boundaries"][0]["artifacts"]
+        self.assertEqual({e["path"]: e["sha256"] for e in entries}, want)
+        self.assertTrue(all(e["sha256"] == want[e["path"]] for e in entries))
+        self.assertEqual(git(wt, "status", "--porcelain"), "")
+
+    def test_other_register_changes_are_left_out(self):
+        def restructure(old):
+            return dict(old, baseline_commit="b" * 40, target_path=["src/b.c", "src/a.c"])
+        _, merged, conflicts, _ = self.run_train(restructure)
+        self.assertEqual(([x["pr"] for x in merged], [c["pr"] for c in conflicts]), ([], [5]))
+
+
 class LocalBuild(unittest.TestCase):
     """build_train_locally and Run.build against a real bare 'origin' with refs/pull/N/head."""
 
@@ -699,6 +836,12 @@ class LocalBuild(unittest.TestCase):
         try:
             self.assertEqual([m["pr"] for m in merged], [1, 2])
             self.assertEqual([m["pr"] for m in conflicts], [3])
+            self.assertEqual(conflicts[0]["conflict_files"], ["b.txt"])
+            self.assertEqual(mt.conflict_tally(conflicts), [("b.txt", 1)])
+            self.assertIn("#3 (`b.txt`)", mt.train_body({"branch": "train/x-1", "base": MAIN, "head": MAIN,
+                                                          "members": []}, [], None, conflicts))
+            self.assertIn("Conflicts by file: `b.txt` 1.", mt.train_body(
+                {"branch": "train/x-1", "base": MAIN, "head": MAIN, "members": []}, [], None, conflicts))
             self.assertIsNone(regen)
             log = git(wt, "log", "--first-parent", "--format=%P|%s", "%s..HEAD" % self.main).splitlines()
             self.assertEqual(len(log), 2)  # two --no-ff merge commits on the first-parent line
@@ -725,6 +868,34 @@ class LocalBuild(unittest.TestCase):
             self.assertNotIn("<<<<", text)
             self.assertEqual(git(wt, "status", "--porcelain"), "")
             self.assertEqual(git(wt, "log", "-1", "--format=%P").split()[1], self.heads[5])
+        finally:
+            git(self.clone, "worktree", "remove", "--force", wt)
+
+    def test_generated_report_conflicts_are_left_to_regeneration(self):
+        t = self.tmp.name
+        seed = os.path.join(t, "seed2")
+        git(t, "clone", "-q", self.origin, seed)
+        for k, v in (("user.name", "t"), ("user.email", "t@example.invalid")):
+            git(seed, "config", k, v)
+        heads = {}
+        for n, text in ((6, "report from six\n"), (7, "report from seven\n")):
+            git(seed, "checkout", "-q", "-B", "r%d" % n, self.main)
+            os.makedirs(os.path.join(seed, "docs"), exist_ok=True)
+            with open(os.path.join(seed, "docs/CONFORMANCE.md"), "w") as f:
+                f.write(text)
+            git(seed, "add", "-A")
+            git(seed, "commit", "-q", "-m", "report %d" % n)
+            heads[n] = git(seed, "rev-parse", "HEAD")
+            git(seed, "push", "-q", self.origin, "HEAD:refs/pull/%d/head" % n)
+        self.heads.update(heads)
+        wt, merged, conflicts, _ = mt.build_train_locally(
+            self.clone, self.main, self.members([6, 7]), log=lambda *a: None, regen=False)
+        try:
+            self.assertEqual(([m["pr"] for m in merged], conflicts), ([6, 7], []))
+            self.assertEqual(merged[1]["reports_regenerated"], ["docs/CONFORMANCE.md"])
+            with open(os.path.join(wt, "docs/CONFORMANCE.md")) as f:
+                self.assertEqual(f.read(), "report from six\n")  # until the regeneration commit
+            self.assertEqual(git(wt, "status", "--porcelain"), "")
         finally:
             git(self.clone, "worktree", "remove", "--force", wt)
 

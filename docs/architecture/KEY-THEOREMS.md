@@ -6,6 +6,10 @@ This is the manifest of [RFC §22 D4](NATIVE-COMPILER-ARCHITECTURE-RFC.md#22-ame
 
 A statement means what its constants mean. For each theorem, the *specification closure* is the statement, together with every defined type and constant the statement reaches and its definition, down to the kernel's primitives (`lib/hol/manifest.cap`). Reviewing a release theorem means reviewing its closure. The closures are pinned: `kt_check` compares them with the theorems the kernel proves, in `lib/hol/fn_correct_tests.cap` and after the library-by-library replay (`lib/hol/replay_slice_tests.cap`, in `tests/run.sh --full`). So a change to a definition that changes what a release theorem says fails CI until the closure is regenerated, and the regenerated `lib/hol/key_theorems.cap` shows the change for review.
 
+Printed terms omit the types of variables and of polymorphic constant instances, so each `statement`, `type` and `const` line of a closure ends with a fingerprint of the raw structure (`[fp a.b]`: every node's kind, name, de Bruijn index and full type, and which same-named definition a constant is). Equal lines then mean equal terms, up to an accidental collision of the two 31-bit hashes.
+
+**Axioms.** Below the closures sit the kernel's three standard axioms and nothing else: eta (extensionality, the `ETA` rule), choice (`hol_axiom_select`) and infinity (`hol_axiom_infinity`). The kernel has no rule that adds an axiom, and the independent checker re-derives these three itself. Every release theorem rests on them.
+
 Regenerate with `python3 tools/hol_key_theorems.py .` (it builds the slice, about 10 minutes).
 
 ## Release theorems
@@ -29,7 +33,7 @@ Theorems 2 and 3 of the slice are definitions (the machine `STEPM`/`RUNM` and th
 ### `T1.cmp_lt`
 
 ```
- |- (! (\a. (! (\b. (((SETL_C a) b) = ((int_lt (sval a)) (sval b)))))))
+ |- (! (\a. (! (\b. (((SETL_C a) b) = ((int_lt (sval a)) (sval b))))))) [fp 1687717028.2092179624]
 ```
 
 Rests on 3 defined types (`num`, `word64`, `int`), 46 defined constants and the primitives `=`, `@`. In dependency order:
@@ -39,7 +43,7 @@ Rests on 3 defined types (`num`, `word64`, `int`), 46 defined constants and the 
 ### `T1.cmp_le`
 
 ```
- |- (! (\a. (! (\b. (((SETLE_C a) b) = ((int_le (sval a)) (sval b)))))))
+ |- (! (\a. (! (\b. (((SETLE_C a) b) = ((int_le (sval a)) (sval b))))))) [fp 836186989.1787869560]
 ```
 
 Rests on 3 defined types (`num`, `word64`, `int`), 46 defined constants and the primitives `=`, `@`. In dependency order:
@@ -49,7 +53,7 @@ Rests on 3 defined types (`num`, `word64`, `int`), 46 defined constants and the 
 ### `T1.cmp_eq`
 
 ```
- |- (! (\a. (! (\b. (((SETE_C a) b) = (a = b))))))
+ |- (! (\a. (! (\b. (((SETE_C a) b) = (a = b)))))) [fp 309239080.345168193]
 ```
 
 Rests on 2 defined types (`num`, `word64`), 33 defined constants and the primitives `=`, `@`. In dependency order:
@@ -59,7 +63,7 @@ Rests on 2 defined types (`num`, `word64`), 33 defined constants and the primiti
 ### `T4.ce_correct`
 
 ```
- |- (! (\tr. (CORR tr)))
+ |- (! (\tr. (CORR tr))) [fp 564490256.1552679265]
 ```
 
 Rests on 6 defined types (`num`, `word64`, `prod`, `list`, `tree`, `int`), 109 defined constants and the primitives `=`, `@`. In dependency order:
@@ -69,7 +73,7 @@ Rests on 6 defined types (`num`, `word64`, `prod`, `list`, `tree`, `int`), 109 d
 ### `T5.cs_correct`
 
 ```
- |- (! (\n. (SC n)))
+ |- (! (\n. (SC n))) [fp 2013965182.612264922]
 ```
 
 Rests on 6 defined types (`num`, `word64`, `prod`, `list`, `tree`, `int`), 122 defined constants and the primitives `=`, `@`. In dependency order:
@@ -79,7 +83,7 @@ Rests on 6 defined types (`num`, `word64`, `prod`, `list`, `tree`, `int`), 122 d
 ### `T6.fn_ok`
 
 ```
- |- (! (\n. (! (\tq. (! (\code. (! (\k. (! (\s. (! (\desc. (! (\data. (! (\lim. (! (\so. (! (\nv. (! (\d. ((==> ((((OKS tq) 0) nv) d)) ((==> (((AT code) k) (((((((FNC desc) data) lim) so) nv) tq) k))) ((==> ((PC s) = k)) ((==> ((< ((* (BIT0 (BIT0 (BIT0 (BIT1 0))))) ((+ ((+ nv) d)) (BIT1 (BIT1 0))))) ((EXP (BIT0 (BIT1 0))) (BIT0 (BIT0 (BIT0 (BIT0 (BIT0 (BIT0 (BIT1 0)))))))))) ((==> (~ ((< (REP_word64 ((word_sub ((word_sub ((REGS s) (SUC (SUC (SUC (SUC 0)))))) (n2w (BIT0 (BIT0 (BIT0 (BIT1 0))))))) (n2w (BIT0 (BIT0 (BIT0 (BIT1 0)))))))) (REP_word64 ((((MUPD ((word_sub ((word_sub ((REGS s) (SUC (SUC (SUC (SUC 0)))))) (n2w (BIT0 (BIT0 (BIT0 (BIT1 0))))))) (n2w (BIT0 (BIT0 (BIT0 (BIT1 0))))))) desc) (((MUPD ((word_sub ((REGS s) (SUC (SUC (SUC (SUC 0)))))) (n2w (BIT0 (BIT0 (BIT0 (BIT1 0))))))) ((REGS s) (SUC (SUC (SUC (SUC (SUC 0))))))) (MEM s))) ((word_add data) lim)))))) (? (\m. ((/\ ((==> ((FST (((EXEC n) tq) (\x. ((MEM s) ((PA (SUC (SUC x))) ((REGS s) (SUC (SUC (SUC (SUC 0)))))))))) = 0)) ((/\ ((code (PC (((RUNM m) code) s))) = I_RET)) ((/\ (((REGS (((RUNM m) code) s)) 0) = (n2w 0))) ((/\ (((REGS (((RUNM m) code) s)) (SUC (SUC (SUC (SUC 0))))) = ((REGS s) (SUC (SUC (SUC (SUC 0))))))) ((/\ (((REGS (((RUNM m) code) s)) (SUC (SUC (SUC (SUC (SUC 0)))))) = ((REGS s) (SUC (SUC (SUC (SUC (SUC 0)))))))) (! (\a1. ((==> (! (\j. ((==> ((< j) ((+ ((+ nv) d)) (BIT0 (BIT1 0))))) (~ (a1 = ((PA j) ((REGS s) (SUC (SUC (SUC (SUC 0)))))))))))) (((MEM (((RUNM m) code) s)) a1) = ((MEM s) a1))))))))))) ((/\ ((==> ((FST (((EXEC n) tq) (\x. ((MEM s) ((PA (SUC (SUC x))) ((REGS s) (SUC (SUC (SUC (SUC 0)))))))))) = (SUC 0))) ((/\ ((code (PC (((RUNM m) code) s))) = I_RET)) ((/\ (((REGS (((RUNM m) code) s)) 0) = (SND (SND (((EXEC n) tq) (\x. ((MEM s) ((PA (SUC (SUC x))) ((REGS s) (SUC (SUC (SUC (SUC 0))))))))))))) ((/\ (((REGS (((RUNM m) code) s)) (SUC (SUC (SUC (SUC 0))))) = ((REGS s) (SUC (SUC (SUC (SUC 0))))))) ((/\ (((REGS (((RUNM m) code) s)) (SUC (SUC (SUC (SUC (SUC 0)))))) = ((REGS s) (SUC (SUC (SUC (SUC (SUC 0)))))))) (! (\a1. ((==> (! (\j. ((==> ((< j) ((+ ((+ nv) d)) (BIT0 (BIT1 0))))) (~ (a1 = ((PA j) ((REGS s) (SUC (SUC (SUC (SUC 0)))))))))))) (((MEM (((RUNM m) code) s)) a1) = ((MEM s) a1))))))))))) ((==> ((FST (((EXEC n) tq) (\x. ((MEM s) ((PA (SUC (SUC x))) ((REGS s) (SUC (SUC (SUC (SUC 0)))))))))) = (SUC (SUC 0)))) ((code (PC (((RUNM m) code) s))) = I_PANIC)))))))))))))))))))))))))))))))))
+ |- (! (\n. (! (\tq. (! (\code. (! (\k. (! (\s. (! (\desc. (! (\data. (! (\lim. (! (\so. (! (\nv. (! (\d. ((==> ((((OKS tq) 0) nv) d)) ((==> (((AT code) k) (((((((FNC desc) data) lim) so) nv) tq) k))) ((==> ((PC s) = k)) ((==> ((< ((* (BIT0 (BIT0 (BIT0 (BIT1 0))))) ((+ ((+ nv) d)) (BIT1 (BIT1 0))))) ((EXP (BIT0 (BIT1 0))) (BIT0 (BIT0 (BIT0 (BIT0 (BIT0 (BIT0 (BIT1 0)))))))))) ((==> (~ ((< (REP_word64 ((word_sub ((word_sub ((REGS s) (SUC (SUC (SUC (SUC 0)))))) (n2w (BIT0 (BIT0 (BIT0 (BIT1 0))))))) (n2w (BIT0 (BIT0 (BIT0 (BIT1 0)))))))) (REP_word64 ((((MUPD ((word_sub ((word_sub ((REGS s) (SUC (SUC (SUC (SUC 0)))))) (n2w (BIT0 (BIT0 (BIT0 (BIT1 0))))))) (n2w (BIT0 (BIT0 (BIT0 (BIT1 0))))))) desc) (((MUPD ((word_sub ((REGS s) (SUC (SUC (SUC (SUC 0)))))) (n2w (BIT0 (BIT0 (BIT0 (BIT1 0))))))) ((REGS s) (SUC (SUC (SUC (SUC (SUC 0))))))) (MEM s))) ((word_add data) lim)))))) (? (\m. ((/\ ((==> ((FST (((EXEC n) tq) (\x. ((MEM s) ((PA (SUC (SUC x))) ((REGS s) (SUC (SUC (SUC (SUC 0)))))))))) = 0)) ((/\ ((code (PC (((RUNM m) code) s))) = I_RET)) ((/\ (((REGS (((RUNM m) code) s)) 0) = (n2w 0))) ((/\ (((REGS (((RUNM m) code) s)) (SUC (SUC (SUC (SUC 0))))) = ((REGS s) (SUC (SUC (SUC (SUC 0))))))) ((/\ (((REGS (((RUNM m) code) s)) (SUC (SUC (SUC (SUC (SUC 0)))))) = ((REGS s) (SUC (SUC (SUC (SUC (SUC 0)))))))) (! (\a1. ((==> (! (\j. ((==> ((< j) ((+ ((+ nv) d)) (BIT0 (BIT1 0))))) (~ (a1 = ((PA j) ((REGS s) (SUC (SUC (SUC (SUC 0)))))))))))) (((MEM (((RUNM m) code) s)) a1) = ((MEM s) a1))))))))))) ((/\ ((==> ((FST (((EXEC n) tq) (\x. ((MEM s) ((PA (SUC (SUC x))) ((REGS s) (SUC (SUC (SUC (SUC 0)))))))))) = (SUC 0))) ((/\ ((code (PC (((RUNM m) code) s))) = I_RET)) ((/\ (((REGS (((RUNM m) code) s)) 0) = (SND (SND (((EXEC n) tq) (\x. ((MEM s) ((PA (SUC (SUC x))) ((REGS s) (SUC (SUC (SUC (SUC 0))))))))))))) ((/\ (((REGS (((RUNM m) code) s)) (SUC (SUC (SUC (SUC 0))))) = ((REGS s) (SUC (SUC (SUC (SUC 0))))))) ((/\ (((REGS (((RUNM m) code) s)) (SUC (SUC (SUC (SUC (SUC 0)))))) = ((REGS s) (SUC (SUC (SUC (SUC (SUC 0)))))))) (! (\a1. ((==> (! (\j. ((==> ((< j) ((+ ((+ nv) d)) (BIT0 (BIT1 0))))) (~ (a1 = ((PA j) ((REGS s) (SUC (SUC (SUC (SUC 0)))))))))))) (((MEM (((RUNM m) code) s)) a1) = ((MEM s) a1))))))))))) ((==> ((FST (((EXEC n) tq) (\x. ((MEM s) ((PA (SUC (SUC x))) ((REGS s) (SUC (SUC (SUC (SUC 0)))))))))) = (SUC (SUC 0)))) ((code (PC (((RUNM m) code) s))) = I_PANIC))))))))))))))))))))))))))))))))) [fp 2130411715.1159898487]
 ```
 
 Rests on 6 defined types (`num`, `word64`, `prod`, `list`, `tree`, `int`), 123 defined constants and the primitives `=`, `@`. In dependency order:
@@ -89,7 +93,7 @@ Rests on 6 defined types (`num`, `word64`, `prod`, `list`, `tree`, `int`), 123 d
 ### `T6.fn_ovf`
 
 ```
- |- (! (\nv. (! (\tq. (! (\code. (! (\k. (! (\s. (! (\desc. (! (\data. (! (\lim. (! (\so. ((==> (((AT code) k) (((((((FNC desc) data) lim) so) nv) tq) k))) ((==> ((PC s) = k)) ((==> ((code so) = I_STKOVF)) ((==> ((< (REP_word64 ((word_sub ((word_sub ((REGS s) (SUC (SUC (SUC (SUC 0)))))) (n2w (BIT0 (BIT0 (BIT0 (BIT1 0))))))) (n2w (BIT0 (BIT0 (BIT0 (BIT1 0)))))))) (REP_word64 ((((MUPD ((word_sub ((word_sub ((REGS s) (SUC (SUC (SUC (SUC 0)))))) (n2w (BIT0 (BIT0 (BIT0 (BIT1 0))))))) (n2w (BIT0 (BIT0 (BIT0 (BIT1 0))))))) desc) (((MUPD ((word_sub ((REGS s) (SUC (SUC (SUC (SUC 0)))))) (n2w (BIT0 (BIT0 (BIT0 (BIT1 0))))))) ((REGS s) (SUC (SUC (SUC (SUC (SUC 0))))))) (MEM s))) ((word_add data) lim))))) ((code (PC (((RUNM (SUC (SUC (SUC (SUC (SUC (SUC 0))))))) code) s))) = I_STKOVF)))))))))))))))))))))))
+ |- (! (\nv. (! (\tq. (! (\code. (! (\k. (! (\s. (! (\desc. (! (\data. (! (\lim. (! (\so. ((==> (((AT code) k) (((((((FNC desc) data) lim) so) nv) tq) k))) ((==> ((PC s) = k)) ((==> ((code so) = I_STKOVF)) ((==> ((< (REP_word64 ((word_sub ((word_sub ((REGS s) (SUC (SUC (SUC (SUC 0)))))) (n2w (BIT0 (BIT0 (BIT0 (BIT1 0))))))) (n2w (BIT0 (BIT0 (BIT0 (BIT1 0)))))))) (REP_word64 ((((MUPD ((word_sub ((word_sub ((REGS s) (SUC (SUC (SUC (SUC 0)))))) (n2w (BIT0 (BIT0 (BIT0 (BIT1 0))))))) (n2w (BIT0 (BIT0 (BIT0 (BIT1 0))))))) desc) (((MUPD ((word_sub ((REGS s) (SUC (SUC (SUC (SUC 0)))))) (n2w (BIT0 (BIT0 (BIT0 (BIT1 0))))))) ((REGS s) (SUC (SUC (SUC (SUC (SUC 0))))))) (MEM s))) ((word_add data) lim))))) ((code (PC (((RUNM (SUC (SUC (SUC (SUC (SUC (SUC 0))))))) code) s))) = I_STKOVF))))))))))))))))))))))) [fp 1985766762.1293014367]
 ```
 
 Rests on 6 defined types (`num`, `word64`, `prod`, `list`, `tree`, `int`), 105 defined constants and the primitives `=`, `@`. In dependency order:
