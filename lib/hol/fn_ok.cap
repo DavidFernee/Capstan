@@ -1,0 +1,88 @@
+// The statements of theorems 4', 5' and 6' (docs/architecture/E2E-CALLS.md): where the
+// functions are, a callee's arguments on the stack, and what it means for every function to
+// behave as the semantics says at fuel n.
+//
+//     PROGAT code P E NP NV DS data lim so
+//         every function f's code, FNCC with NP f parameters, NV f slots and descriptor DS f,
+//         is in place at its entry E f; data, lim and so are shared by the whole program.
+//
+//     ARGST mem R np st
+//         the callee's store st holds its np arguments as the caller pushed them (argument x
+//         at R + 8 (np - i), above the return address at R), and zero elsewhere, as EV's call
+//         case builds it.
+//
+//     FNOK n P E code NP D FM L so
+//         every function f, entered at E f with rsp = R inside the budget STKB R D FM L and its
+//         arguments on the stack, either reaches the stack-overflow stop, or runs to where
+//         EXECC n P (P f) on its arguments' store says: ret with rax holding the value (0 when
+//         the body just ends) and rsp, rbp and every address outside the D push addresses below
+//         R unchanged, or the panic. Out of fuel (status 3) claims nothing at this n.
+//
+// Proved here: progat_at, that PROGAT puts each function's code at its entry. The theorems
+// that use FNOK follow. Untrusted, like the other libraries.
+
+import "compile_sc.cap";
+import "stack_budget.cap";
+
+struct FnOk {
+    CompileSC z;
+    StackBudget b;
+    HolContext ctx;
+    Thm? progat_def;
+    Thm? argst_def;
+    Thm? fnok_def;
+    Thm? progat_at;
+}
+
+HolTerm fot(FnOk o, string s) { return atm(o.ctx, s); }
+
+FnOk fn_ok() {
+    CompileSC z = compile_sc();
+    return fn_ok_from(z, stack_budget_from(call_frame_from(fn_frame_from(z.x.c))));
+}
+
+FnOk fn_ok_from(CompileSC z, StackBudget b) {
+    FnOk o = new FnOk{z: z, b: b, ctx: z.ctx, progat_def: none, argst_def: none, fnok_def: none, progat_at: none};
+    HolType num = hol_type_of(fot(o, "0"));
+    HolType word = hol_type_of(fot(o, "n2w 0"));
+    tdeclare(o.ctx, "NP NV", hol_ty_fun(num, num));
+    tdeclare(o.ctx, "DS", hol_ty_fun(num, word));
+    tdeclare(o.ctx, "np D FM", num);
+    tdeclare(o.ctx, "R L", word);
+    tdeclare(o.ctx, "mem", hol_ty_fun(word, word));
+    fo_define(o);
+    fo_progat_at(o);
+    return o;
+}
+
+// The callee returned: ret is next, rax holds v, rsp and rbp are as at entry, and nothing
+// outside the D push addresses below the entry rsp changed.
+string fo_ret(string f, string v) {
+    string r4 = ff_r(4);
+    string r5 = ff_r(5);
+    return "code (PC " + f + ") = I_RET /\\ REGS " + f + " 0 = " + v + " /\\ REGS " + f + " " + r4 + " = REGS s " + r4 + " /\\ REGS " + f + " " + r5 + " = REGS s " + r5 + " /\\ (!a1. (!j. j < D ==> ~(a1 = PA j (REGS s " + r4 + "))) ==> MEM " + f + " a1 = MEM s a1)";
+}
+
+void fo_define(FnOk o) {
+    string at = "\\code P E NP NV DS data lim so. !f. AT code (E f) (FNCC (DS f) data lim so (NV f) (NP f) E (P f) (E f))";
+    o.progat_def = hol_new_definition("PROGAT", fot(o, at));
+    ctx_add_const(o.ctx, "PROGAT", defined(o.progat_def));
+    string args = "\\mem R np st. (!x. x < np ==> mem (word_add R (n2w (8 * (np - x)))) = st x) /\\ (!x. np <= x ==> st x = n2w 0)";
+    o.argst_def = hol_new_definition("ARGST", fot(o, args));
+    ctx_add_const(o.ctx, "ARGST", defined(o.argst_def));
+    string r4 = ff_r(4);
+    string r = "(EXECC n P (P f) st)";
+    string f1 = "(RUNM m code s)";
+    string ok = "(FST " + r + " = 0 ==> " + fo_ret(f1, "n2w 0") + ") /\\ (FST " + r + " = SUC 0 ==> " + fo_ret(f1, "SND (SND " + r + ")") + ") /\\ (FST " + r + " = SUC (SUC 0) ==> code (PC " + f1 + ") = I_PANIC)";
+    string hyp = "PC s = E f /\\ STKB (REGS s " + r4 + ") D FM L /\\ ARGST (MEM s) (REGS s " + r4 + ") (NP f) st";
+    string body = "\\n P E code NP D FM L so. !f s st. " + hyp + " ==> ?m. PC " + f1 + " = so \\/ (" + ok + ")";
+    o.fnok_def = hol_new_definition("FNOK", fot(o, body));
+    ctx_add_const(o.ctx, "FNOK", defined(o.fnok_def));
+}
+
+// PROGAT code P E NP NV DS data lim so ==> AT code (E f) (FNCC (DS f) data lim so (NV f) (NP f) E (P f) (E f))
+void fo_progat_at(FnOk o) {
+    HolTerm h = fot(o, "PROGAT code P E NP NV DS data lim so");
+    Thm? unf = rewrite_rule(thms(o.progat_def, none, none, none), hol_assume(h));
+    o.progat_at = disch(h, spec(fot(o, "f"), unf));
+}

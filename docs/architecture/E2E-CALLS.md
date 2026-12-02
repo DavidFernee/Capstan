@@ -243,6 +243,11 @@ Working the statement through against `fn_correct.cap` and `native.cap` settles 
    when it ends normally, stores agreeing on what it assigned (`RESEQ`), at every fuel. Clearing the slots instead would also work, but it would add a
    store per local to every call to make up for a guarantee the checker already gives.
 
+**Defined** (`lib/hol/fn_ok.cap`): `PROGAT code P E NP NV DS data lim so` (point 1), `ARGST mem R np st`
+(the callee's store holds argument `x` at `R + 8 (np - x)` and zero above `np`), and
+`FNOK n P E code NP D FM L so` as below; proved so far, `progat_at` (PROGAT puts each function's
+code at its entry).
+
 `FNOK n P E code layout F` is then: for every `f` and every entry state `s` (pc at `E f`, rsp `R`,
 the arguments at `[R + 8 + 8 (NP f - 1 - i)]`, `STKB R D F L` for the limit word `L`), some run
 reaches the stack-overflow stop, or reaches `ret` with `rsp = R`, `rbp` kept, memory unchanged
