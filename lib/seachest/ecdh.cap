@@ -1,0 +1,119 @@
+// Seachest internal: key-pair generation for P-256 and P-384 (FIPS 186-5 Appendix A.4.2,
+// shared with ECDSA), key-pair consistency, and the ECC CDH primitive of SP 800-56A
+// Rev. 3 §5.7.1.2 with full validation of the peer's public key (§5.6.2.3.3). Not part
+// of the public API: the API layer supplies candidate bytes from the DRBG, runs the
+// consistency test on every generated pair, and passes the shared secret only to a KDF.
+//
+// Secret here: the candidate bytes, the private key d, the shared point d*Q and the
+// shared secret Z until it is returned. Range checks on d and on a candidate run in
+// constant time; the one branch that follows them depends only on the accept/reject
+// result, which FIPS 186-5's rejection method makes public anyway (a rejected
+// candidate is discarded and a new one drawn). Public keys are public and are checked
+// with ordinary branches. Working values are wiped before returning.
+
+import "ecpoint.cap";
+
+// A generated key pair, or a rejected candidate (accepted false, every list empty).
+struct ScEcKeyPair {
+    bool accepted;
+    List<int> d;     // private key, c.bytes big-endian bytes: secret
+    List<int> qx;    // public key Q = d*G, affine, c.bytes bytes each
+    List<int> qy;
+}
+
+// The result of the CDH primitive: ok with Z (c.bytes bytes, the x-coordinate of d*Q),
+// or not ok with a reason and Z empty.
+struct ScEcdhResult {
+    bool ok;
+    string reason;
+    List<int> z;     // secret
+}
+
+// -1 if every element of b is a byte 0..255, else 0, without a branch on the values.
+int sc_ec_all_bytes(List<int> b) {
+    int bad = 0;
+    for (int i = 0; i < b.len(); i += 1) { bad = bad | (b[i] >> 8); }
+    return sc_ec_ct_eq(bad, 0);
+}
+
+// FIPS 186-5 A.4.2, key-pair generation by testing candidates. `candidate` is
+// c.bytes bytes of DRBG output, read as an integer c of len(n) bits (both curves have
+// a whole number of bytes). If c > n - 2 the candidate is rejected and the caller draws
+// another; otherwise d = c + 1 and Q = d*G.
+ScEcKeyPair sc_ec_keypair_from_candidate(ScEcCurve c, List<int> candidate) {
+    ScEcKeyPair rejected = new ScEcKeyPair{accepted: false, d: new List<int>(), qx: new List<int>(), qy: new List<int>()};
+    if (candidate.len() != c.bytes) { return rejected; }
+    if (sc_ec_all_bytes(candidate) == 0) { return rejected; }
+    // v = c + 1; 28k bits leave room for the carry.
+    List<int> v = sc_ec_bytes_limbs(candidate, c.n.k);
+    int carry = 1;
+    for (int i = 0; i < c.n.k; i += 1) {
+        int s = v[i] + carry;
+        v[i] = s & SC_EC_LIMB_MASK;
+        carry = s >> SC_EC_LIMB_BITS;
+    }
+    // c <= n - 2 exactly when c + 1 < n.
+    int ok = sc_ec_lt(v, c.n.m);
+    if (ok == 0) {
+        sc_ec_wipe(v);
+        return rejected;
+    }
+    List<int> d = sc_ec_limbs_bytes(v, c.bytes);
+    sc_ec_wipe(v);
+    ScEcPoint q = sc_ec_point_base(c);
+    sc_ec_scalar_mul(c, q, q, d);
+    List<int> x = sc_ec_zero(c.p.k);
+    List<int> y = sc_ec_zero(c.p.k);
+    sc_ec_point_affine(c, x, y, q);
+    sc_ec_point_wipe(q);
+    return new ScEcKeyPair{accepted: true, d: d, qx: sc_ec_limbs_bytes(x, c.bytes), qy: sc_ec_limbs_bytes(y, c.bytes)};
+}
+
+// Key-pair consistency (SP 800-56A Rev. 3 §5.6.2.1.4, FIPS 186-5 / SP 800-89 style):
+// d is in [1, n - 1], Q passes full public-key validation, and d*G = Q. This is the
+// pairwise consistency test the module runs on every ECDH key pair it generates, and
+// the owner's check of an imported pair. The comparison is constant time.
+bool sc_ec_keypair_consistent(ScEcCurve c, List<int> d, List<int> qx, List<int> qy) {
+    if (d.len() != c.bytes || sc_ec_all_bytes(d) == 0) { return false; }
+    if (!sc_ec_public_key_valid(c, qx, qy)) { return false; }
+    if (sc_ec_scalar_in_range(c, d) == 0) { return false; }
+    ScEcPoint q = sc_ec_point_base(c);
+    sc_ec_scalar_mul(c, q, q, d);
+    List<int> x = sc_ec_zero(c.p.k);
+    List<int> y = sc_ec_zero(c.p.k);
+    sc_ec_point_affine(c, x, y, q);
+    int same = sc_ec_eq(x, sc_ec_bytes_limbs(qx, c.p.k)) & sc_ec_eq(y, sc_ec_bytes_limbs(qy, c.p.k));
+    sc_ec_point_wipe(q);
+    sc_ec_wipe(x);
+    sc_ec_wipe(y);
+    return same == -1;
+}
+
+// The ECC CDH primitive (SP 800-56A Rev. 3 §5.7.1.2) with our private key d (c.bytes
+// bytes, in [1, n - 1]) and the peer's public key (qx, qy) (c.bytes bytes each):
+// the peer key gets full public-key validation (§5.6.2.3.3) and an invalid one is
+// rejected; P = d*Q; P = O is an error; Z is P's x-coordinate as c.bytes bytes.
+// Z is secret: the API must feed it to a KDF and never return it.
+ScEcdhResult sc_ecdh_shared_secret(ScEcCurve c, List<int> d, List<int> qx, List<int> qy) {
+    if (!sc_ec_public_key_valid(c, qx, qy)) {
+        return new ScEcdhResult{ok: false, reason: "invalid public key", z: new List<int>()};
+    }
+    if (d.len() != c.bytes || sc_ec_all_bytes(d) == 0 || sc_ec_scalar_in_range(c, d) == 0) {
+        return new ScEcdhResult{ok: false, reason: "invalid private key", z: new List<int>()};
+    }
+    ScEcPoint pt = sc_ec_point_from_affine(c, sc_ec_bytes_limbs(qx, c.p.k), sc_ec_bytes_limbs(qy, c.p.k));
+    sc_ec_scalar_mul(c, pt, pt, d);
+    // With a valid Q (order n) and d in [1, n - 1], d*Q is never O; checked anyway.
+    if (sc_ec_point_is_identity(pt) == -1) {
+        sc_ec_point_wipe(pt);
+        return new ScEcdhResult{ok: false, reason: "shared point is the identity", z: new List<int>()};
+    }
+    List<int> x = sc_ec_zero(c.p.k);
+    List<int> y = sc_ec_zero(c.p.k);
+    sc_ec_point_affine(c, x, y, pt);
+    List<int> z = sc_ec_limbs_bytes(x, c.bytes);
+    sc_ec_point_wipe(pt);
+    sc_ec_wipe(x);
+    sc_ec_wipe(y);
+    return new ScEcdhResult{ok: true, reason: "", z: z};
+}

@@ -1,0 +1,166 @@
+// Seachest internal: HMAC_DRBG with HMAC-SHA-512 (SP 800-90A Rev. 1 §10.1.2). Not part of
+// the public API; the API layer owns one instance, feeds it entropy from entropy.cap and
+// serves the random-bytes service from it.
+//
+// Parameters (SP 800-90A Table 2, and the module's own tighter bounds):
+// - security strength 256 bits; the internal state is Key and V (64 bytes each) and the
+//   reseed counter;
+// - entropy input 32..SC_DRBG_MAX_INPUT bytes (at least the security strength), nonce
+//   16..SC_DRBG_MAX_INPUT bytes (at least half of it, §8.6.7), personalisation string and
+//   additional input 0..SC_DRBG_MAX_INPUT bytes;
+// - at most SC_DRBG_MAX_REQUEST (65,536) bytes per generate request (the limit is
+//   2^19 bits);
+// - at most SC_DRBG_RESEED_INTERVAL generate requests between reseeds (SP 800-90A allows
+//   2^48); after that, generate answers ReseedRequired until the owner reseeds.
+// - Prediction resistance: a generate request that asks for it carries fresh entropy;
+//   the DRBG reseeds with that entropy and the additional input, then generates with no
+//   additional input (§9.3.1 steps 7-9).
+// Randomness is never drawn here: entropy and nonces are byte arguments, so the DRBG is
+// deterministic and testable (and is tested with NIST's ACVP hmacDRBG vectors).
+//
+// Secret: Key, V, entropy input, nonce, personalisation string, additional input and
+// output. Public: lengths, the reseed counter and the request sizes. Every branch and
+// loop bound depends on public values only; secrets flow through HMAC. The state is held
+// in an opaque struct, wiped on uninstantiate, and every temporary is wiped.
+
+import "hmac.cap";
+import "ct.cap";
+
+const int SC_DRBG_OUT = 64;
+const int SC_DRBG_MIN_ENTROPY = 32;
+const int SC_DRBG_MIN_NONCE = 16;
+const int SC_DRBG_MAX_INPUT = 4096;
+const int SC_DRBG_MAX_REQUEST = 65536;
+const int SC_DRBG_RESEED_INTERVAL = 1048576;
+
+opaque struct ScDrbg {
+    List<int> key;
+    List<int> v;
+    int counter;
+    int interval;
+    bool live;
+}
+
+enum ScDrbgResult { Ok(List<int> bytes), ReseedRequired, Error(string reason) }
+
+List<int> sc_drbg_fill(int n, int b) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < n; i += 1) { out.push(b); }
+    return out;
+}
+
+List<int> sc_drbg_cat(List<int> a, List<int> b) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < a.len(); i += 1) { out.push(a[i]); }
+    for (int j = 0; j < b.len(); j += 1) { out.push(b[j]); }
+    return out;
+}
+
+// HMAC_DRBG_Update (§10.1.2.2): fold provided_data into Key and V.
+void sc_drbg_update(ScDrbg d, List<int> data) {
+    for (int round = 0; round < 2; round += 1) {
+        if (round == 1 && data.len() == 0) { return; }
+        // K = HMAC(K, V || round || provided_data); V = HMAC(K, V).
+        List<int> msg = sc_drbg_cat(d.v, sc_drbg_fill(1, round));
+        List<int> full = sc_drbg_cat(msg, data);
+        ScHmac c = sc_hmac_init(SC_HMAC_SHA512, d.key);
+        List<int> k2 = sc_hmac_mac(c, full);
+        sc_hmac_wipe(c);
+        sc_ct_wipe(msg);
+        sc_ct_wipe(full);
+        sc_ct_wipe(d.key);
+        d.key = k2;
+        ScHmac c2 = sc_hmac_init(SC_HMAC_SHA512, d.key);
+        List<int> v2 = sc_hmac_mac(c2, d.v);
+        sc_hmac_wipe(c2);
+        sc_ct_wipe(d.v);
+        d.v = v2;
+    }
+}
+
+bool sc_drbg_len_ok(List<int> xs, int lo) {
+    return xs.len() >= lo && xs.len() <= SC_DRBG_MAX_INPUT;
+}
+
+// Instantiate (§10.1.2.3) with the default reseed interval. The result is not live (and
+// every later call errs) if an input is outside its bounds.
+ScDrbg sc_drbg_instantiate(List<int> entropy, List<int> nonce, List<int> perso) {
+    return sc_drbg_instantiate_with_interval(entropy, nonce, perso, SC_DRBG_RESEED_INTERVAL);
+}
+
+// Instantiate with a shorter reseed interval (1..SC_DRBG_RESEED_INTERVAL requests), so
+// tests can reach the limit. A longer one is refused.
+ScDrbg sc_drbg_instantiate_with_interval(List<int> entropy, List<int> nonce, List<int> perso, int interval) {
+    ScDrbg d = new ScDrbg{key: sc_drbg_fill(SC_DRBG_OUT, 0), v: sc_drbg_fill(SC_DRBG_OUT, 1), counter: 0, interval: interval, live: false};
+    if (!sc_drbg_len_ok(entropy, SC_DRBG_MIN_ENTROPY) || !sc_drbg_len_ok(nonce, SC_DRBG_MIN_NONCE) || !sc_drbg_len_ok(perso, 0)) { return d; }
+    if (interval < 1 || interval > SC_DRBG_RESEED_INTERVAL) { return d; }
+    List<int> seed = sc_drbg_cat(sc_drbg_cat(entropy, nonce), perso);
+    sc_drbg_update(d, seed);
+    sc_ct_wipe(seed);
+    d.counter = 1;
+    d.live = true;
+    return d;
+}
+
+// Reseed (§10.1.2.4) with fresh entropy and optional additional input. False, with the
+// state unchanged, if the DRBG is not live or an input is outside its bounds.
+bool sc_drbg_reseed(ScDrbg d, List<int> entropy, List<int> addl) {
+    if (!d.live) { return false; }
+    if (!sc_drbg_len_ok(entropy, SC_DRBG_MIN_ENTROPY) || !sc_drbg_len_ok(addl, 0)) { return false; }
+    List<int> seed = sc_drbg_cat(entropy, addl);
+    sc_drbg_update(d, seed);
+    sc_ct_wipe(seed);
+    d.counter = 1;
+    return true;
+}
+
+// Generate (§10.1.2.5, with §9.3.1's prediction resistance): n bytes, 1..65,536.
+// predictionResistance asks for a reseed with prEntropy (and addl) first; otherwise
+// prEntropy is ignored. ReseedRequired once the reseed interval is used up and no
+// prediction resistance was asked for.
+ScDrbgResult sc_drbg_generate(ScDrbg d, int n, List<int> addl, bool predictionResistance, List<int> prEntropy) {
+    if (!d.live) { return ScDrbgResult.Error("DRBG not instantiated"); }
+    if (n < 1 || n > SC_DRBG_MAX_REQUEST) { return ScDrbgResult.Error("request outside 1..65536 bytes"); }
+    if (!sc_drbg_len_ok(addl, 0)) { return ScDrbgResult.Error("additional input too long"); }
+    List<int> extra = addl;
+    if (predictionResistance) {
+        if (!sc_drbg_reseed(d, prEntropy, addl)) { return ScDrbgResult.Error("prediction-resistance entropy outside bounds"); }
+        extra = new List<int>();
+    }
+    if (d.counter > d.interval) { return ScDrbgResult.ReseedRequired; }
+    if (extra.len() > 0) { sc_drbg_update(d, extra); }
+    ScHmac c = sc_hmac_init(SC_HMAC_SHA512, d.key);
+    List<int> out = new List<int>();
+    while (out.len() < n) {
+        List<int> v2 = sc_hmac_mac(c, d.v);
+        sc_ct_wipe(d.v);
+        d.v = v2;
+        for (int i = 0; i < SC_DRBG_OUT && out.len() < n; i += 1) { out.push(d.v[i]); }
+    }
+    sc_hmac_wipe(c);
+    sc_drbg_update(d, extra);
+    d.counter = d.counter + 1;
+    return ScDrbgResult.Ok(out);
+}
+
+// Uninstantiate (§9.4): wipe the state. Every later call errs.
+void sc_drbg_uninstantiate(ScDrbg d) {
+    sc_ct_wipe(d.key);
+    sc_ct_wipe(d.v);
+    d.counter = 0;
+    d.live = false;
+}
+
+// True while the DRBG is instantiated.
+bool sc_drbg_live(ScDrbg d) {
+    return d.live;
+}
+
+// True when every byte of Key and V is zero: the state was wiped (for tests of
+// uninstantiation; it reveals nothing else).
+bool sc_drbg_state_wiped(ScDrbg d) {
+    int acc = 0;
+    for (int i = 0; i < d.key.len(); i += 1) { acc = acc | d.key[i]; }
+    for (int j = 0; j < d.v.len(); j += 1) { acc = acc | d.v[j]; }
+    return acc == 0 && d.counter == 0;
+}

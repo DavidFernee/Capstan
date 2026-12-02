@@ -23,7 +23,7 @@ KEYWORDS = {
     "struct", "const", "if", "else", "while", "for", "return", "break", "continue",
     "true", "false", "none", "new", "let", "protected", "policy", "public", "test",
     "authorize", "assert_denied", "assert_granted", "enum", "match", "case", "import", "sensitive",
-    "linear", "lockable", "locking", "lock_order",
+    "linear", "lockable", "locking", "lock_order", "opaque",
 }
 PUNCT = ["&&", "||", "==", "!=", "<=", ">=", "+=", "-=", "++", "--", "<<",
          "{", "}", "(", ")", "[", "]", ";", ",", ".", ":", "?", "<", ">", "=",
@@ -295,7 +295,7 @@ class Parser:
                     self.eat(",")
             self.eat("}")
             return ("enum", name, variants)
-        while self.at("sensitive") or self.at("linear") or self.at("lockable"):
+        while self.at("sensitive") or self.at("linear") or self.at("lockable") or self.at("opaque"):
             self.p += 1
         if self.at("struct"):
             self.p += 1
@@ -576,7 +576,7 @@ BUILTINS = {
     "print", "println", "int_to_str", "char_str", "read_file", "read_line", "write_file", "write_html_file", "write_log_file", "write_csv_file",
     "args", "exit", "join", "assert", "validate_ident", "validate_int", "escape_c",
     "escape_html", "escape_log", "trust", "taint", "sql_query", "run", "secret_env",
-    "secret_eq", "hash", "hash_verify", "hash_password", "verify_password", "needs_rehash",
+    "secret_eq", "hash", "hash_verify", "hash_password", "verify_password", "needs_rehash", "os_random_bytes",
     "escape_csv", "validate_path", "validate_range", "to_text",
     "wrapping_add", "wrapping_sub", "wrapping_mul", "wrapping_shl", "read_bytes", "flush", "escape_json", "taint_char",
     "destroy",
@@ -838,6 +838,9 @@ def b_hash_verify(d, t):
     live = [_scheme(HASH_SCHEMES, k) for k in range(len(HASH_SCHEMES))]
     return any(st != "removed" and t.startswith("cap1$" + n + "$") for st, n in live) and b_secret_eq(b_hash(d), t)
 def _pw_iter(k): return int(_scheme(PASSWORD_SCHEMES, k)[1].split("$")[1])
+def b_os_random_bytes(n):
+    if n < 1 or n > 256: _panic("os_random_bytes() count outside 1..256", "CWE-789")
+    return list(os.urandom(n))
 def b_hash_password(p):
     s = os.urandom(16)
     dk = hashlib.pbkdf2_hmac("sha256", p.encode("latin-1"), s, _pw_iter(0)).hex()

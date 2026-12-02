@@ -1,0 +1,123 @@
+// spec: builtins.crypto
+// Built with lib/seachest/mldsa.cap (and keccak.cap) and run by
+// tests/seachest/l5-pqc/check.py. Reads one request per line on standard input, fields
+// separated by spaces; P is the parameter set (44, 65 or 87). One line out each:
+//   1 P XI                 KeyGen_internal(xi)                 -> "PK SK"
+//   2 P SK MSG RND         Sign_internal(sk, M' = MSG, rnd)    -> "SIG", or "reject"
+//   3 P SK MU RND          Sign_internal with external mu      -> "SIG", or "reject"
+//   4 P SK MSG CTX RND     Sign of the pure encoding of MSG, CTX -> "SIG", or "reject"
+//   5 P PK MSG SIG         Verify_internal(pk, M' = MSG, sig)  -> "true" / "false"
+//   6 P PK MU SIG          Verify_internal with external mu    -> "true" / "false"
+//   7 P PK MSG CTX SIG     Verify of the pure encoding          -> "true" / "false"
+//   8 P XI MSG CTX RND     KeyGen, Sign (pure), then Verify of: the signature; another
+//                          context; another message; the signature under another key
+//                          -> "true false false false", or "reject"
+//   9 P XI                 KeyGen_internal(xi)                 -> "PK"
+//   10 P XI MSG CTX SIG    KeyGen_internal(xi), then Verify (pure) with its pk -> "true" / "false"
+// Hex "-" is the empty byte string. The requests come from committed ACVP vectors and
+// check.py; this file holds no algorithm constants.
+
+int digit(int c) {
+    if (c >= 48 && c <= 57) { return c - 48; }
+    if (c >= 97 && c <= 102) { return c - 87; }
+    if (c >= 65 && c <= 70) { return c - 55; }
+    return 0;
+}
+
+struct Fields {
+    List<int> start;
+    List<int> end;
+}
+
+Fields split(Tainted line) {
+    Fields f = new Fields{start: new List<int>(), end: new List<int>()};
+    int s = 0;
+    for (int i = 0; i <= line.len(); i += 1) {
+        if (i == line.len() || line.at(i) == 32) {
+            if (i > s) {
+                f.start.push(s);
+                f.end.push(i);
+            }
+            s = i + 1;
+        }
+    }
+    return f;
+}
+
+int dec(Tainted line, Fields f, int k) {
+    int v = 0;
+    for (int i = f.start[k]; i < f.end[k]; i += 1) { v = v * 10 + digit(line.at(i)); }
+    return v;
+}
+
+List<int> hexb(Tainted line, Fields f, int k) {
+    List<int> out = new List<int>();
+    for (int i = f.start[k]; i + 1 < f.end[k]; i += 2) { out.push(digit(line.at(i)) * 16 + digit(line.at(i + 1))); }
+    return out;
+}
+
+string hex(List<int> bytes) {
+    string digits = "0123456789abcdef";
+    string out = "";
+    for (int i = 0; i < bytes.len(); i += 1) {
+        out = out + digits.slice(bytes[i] >>> 4, (bytes[i] >>> 4) + 1) + digits.slice(bytes[i] & 15, (bytes[i] & 15) + 1);
+    }
+    return out;
+}
+
+ScMldsaParams params(int p) {
+    if (p == 44) { return sc_mldsa_44(); }
+    if (p == 65) { return sc_mldsa_65(); }
+    return sc_mldsa_87();
+}
+
+string sig_text(ScMldsaSig s) {
+    if (s.ok) { return hex(s.sig); }
+    return "reject";
+}
+
+void round_trip(ScMldsaParams p, List<int> xi, List<int> msg, List<int> ctx, List<int> rnd) {
+    ScMldsaKeys keys = sc_mldsa_keygen(p, xi);
+    ScMldsaSig s = sc_mldsa_sign_pure(p, keys.sk, msg, ctx, rnd);
+    if (!s.ok) {
+        println("reject");
+        return;
+    }
+    List<int> ctx2 = new List<int>();
+    for (int i = 0; i < ctx.len(); i += 1) { ctx2.push(ctx[i]); }
+    ctx2.push(0);
+    List<int> msg2 = new List<int>();
+    for (int i = 0; i < msg.len(); i += 1) { msg2.push(msg[i]); }
+    msg2.push(1);
+    List<int> xi2 = new List<int>();
+    for (int i = 0; i < xi.len(); i += 1) { xi2.push(xi[i] ^ 1); }
+    ScMldsaKeys other = sc_mldsa_keygen(p, xi2);
+    println(to_text(sc_mldsa_verify_pure(p, keys.pk, msg, ctx, s.sig)) + " " + to_text(sc_mldsa_verify_pure(p, keys.pk, msg, ctx2, s.sig)) + " "
+        + to_text(sc_mldsa_verify_pure(p, keys.pk, msg2, ctx, s.sig)) + " " + to_text(sc_mldsa_verify_pure(p, other.pk, msg, ctx, s.sig)));
+}
+
+void main() {
+    while (true) {
+        if (let line = read_line(1048576)) {
+            Fields f = split(line);
+            int op = dec(line, f, 0);
+            ScMldsaParams p = params(dec(line, f, 1));
+            List<int> x = hexb(line, f, 2);
+            if (op == 1) {
+                ScMldsaKeys keys = sc_mldsa_keygen(p, x);
+                println(hex(keys.pk) + " " + hex(keys.sk));
+            }
+            if (op == 2) { println(sig_text(sc_mldsa_sign(p, x, hexb(line, f, 3), hexb(line, f, 4)))); }
+            if (op == 3) { println(sig_text(sc_mldsa_sign_mu(p, x, hexb(line, f, 3), hexb(line, f, 4)))); }
+            if (op == 4) { println(sig_text(sc_mldsa_sign_pure(p, x, hexb(line, f, 3), hexb(line, f, 4), hexb(line, f, 5)))); }
+            if (op == 5) { println(to_text(sc_mldsa_verify(p, x, hexb(line, f, 3), hexb(line, f, 4)))); }
+            if (op == 6) { println(to_text(sc_mldsa_verify_mu(p, x, hexb(line, f, 3), hexb(line, f, 4)))); }
+            if (op == 7) { println(to_text(sc_mldsa_verify_pure(p, x, hexb(line, f, 3), hexb(line, f, 4), hexb(line, f, 5)))); }
+            if (op == 8) { round_trip(p, x, hexb(line, f, 3), hexb(line, f, 4), hexb(line, f, 5)); }
+            if (op == 10) { println(to_text(sc_mldsa_verify_pure(p, sc_mldsa_keygen(p, x).pk, hexb(line, f, 3), hexb(line, f, 4), hexb(line, f, 5)))); }
+            if (op == 9) { println(hex(sc_mldsa_keygen(p, x).pk)); }
+        } else {
+            return;
+        }
+    }
+}

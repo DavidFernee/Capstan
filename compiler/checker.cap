@@ -909,6 +909,16 @@ void check_args(Checker c, Node e, Node callee, int first, string what) {
     }
 }
 
+// True for a source file in Seachest's directory, lib/seachest/ (the path as given on the
+// command line or reached by import).
+bool path_in_seachest(string path) {
+    string dir = "lib/seachest/";
+    for (int i = 0; i + dir.len() <= path.len(); i += 1) {
+        if (path.slice(i, i + dir.len()) == dir && (i == 0 || path.at(i - 1) == '/')) { return true; }
+    }
+    return false;
+}
+
 List<string> builtin_names() {
     List<string> b = new List<string>();
     b.push("print"); b.push("println"); b.push("int_to_str"); b.push("char_str"); b.push("read_file");
@@ -916,6 +926,7 @@ List<string> builtin_names() {
     b.push("validate_ident"); b.push("validate_int"); b.push("escape_c"); b.push("escape_html"); b.push("escape_log");
     b.push("trust"); b.push("taint"); b.push("sql_query"); b.push("run"); b.push("secret_env"); b.push("secret_eq");
     b.push("hash"); b.push("hash_verify"); b.push("hash_password"); b.push("verify_password"); b.push("needs_rehash");
+    b.push("os_random_bytes");
     b.push("escape_csv"); b.push("validate_path"); b.push("validate_range"); b.push("to_text");
     b.push("wrapping_add"); b.push("wrapping_sub"); b.push("wrapping_mul"); b.push("wrapping_shl");
     b.push("read_bytes"); b.push("flush"); b.push("escape_json"); b.push("taint_char");
@@ -1389,6 +1400,18 @@ Type check_call(Checker c, Node e) {
         if (n == 2) { expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), f + "() stored hash"); }
         if (want == 2) { return mk_type(TY_BOOL); }
         return mk_type(TY_STR);
+    }
+    if (f == "os_random_bytes") {
+        // The operating system's randomness, the interim noise source of Seachest's DRBG
+        // (docs/architecture/SEACHEST-CRYPTO-MODULE.md §12 L2). Only Seachest may call it:
+        // everything else draws from seachest_random(), which runs the DRBG's self-test,
+        // the SP 800-90B health tests and the module's error state.
+        want_args(c, e, 0, 1, f);
+        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "os_random_bytes() count"); }
+        if (!path_in_seachest(c.ctx.files[e.file])) {
+            error_at(c.ctx, e, "CWE-330", "os_random_bytes() is reserved for Seachest; draw random bytes with seachest_random() from lib/seachest/api.cap");
+        }
+        return mk_wrap(TY_LIST, mk_type(TY_INT));
     }
     if (f == "needs_rehash") {
         want_args(c, e, 0, 1, f);
@@ -2037,6 +2060,7 @@ void check_program(Checker c, List<Node> decls, bool need_main) {
         }
     }
     if (error_count(c.ctx) == 0) { check_laundering(c, decls); }
+    if (error_count(c.ctx) == 0) { check_password_flow(c, decls); }
     if (error_count(c.ctx) == 0) { check_linear(c, decls); }
     check_lock_order(c, decls);
     List<string> pols = c.policies.keys();
@@ -2762,6 +2786,92 @@ void check_lock_order(Checker c, List<Node> decls) {
         if (f.k == N_FN || f.k == N_POLICY) { body = f.kids[f.n]; }
         if (f.k == N_TEST) { body = f.kids[0]; }
         if (let b = body) { lo_walk(c, pairs, sums, types, b, new List<string>()); }
+    }
+}
+
+// ---- password provenance (CWE-916) ----------------------------------------------
+//
+// hash() and hash_verify() are fast, unsalted hashes. check_builtin rejects an
+// argument that names a password (mentions_name kind 2); this pass follows passwords
+// through locals, so that string s = password; hash(s) is rejected too. A local is
+// password-derived if it is declared or assigned (anywhere in the body: the pass runs
+// to a fixpoint, so statement order and loops do not matter) from an expression that
+// mentions a password-like name, a password-derived local, or secret_env(). Facts are
+// keyed by binding identity, never by spelling. Not followed: aggregates (a password
+// pushed into a list or stored in a struct field with an innocent name) and calls into
+// other functions; mentions_name still catches a password named inside the argument.
+
+bool pw_derived(Map<int> d, Node e) {
+    if ((e.k == N_VAR || e.k == N_GETF) && looks_password(e.s)) { return true; }
+    if (e.k == N_VAR && e.binding_id > 0 && d.has(int_to_str(e.binding_id))) { return true; }
+    if (e.k == N_CALL && e.s == "secret_env") { return true; }
+    for (int i = 0; i < e.kids.len(); i += 1) {
+        if (pw_derived(d, e.kids[i])) { return true; }
+    }
+    return false;
+}
+
+void pw_mark(Map<int> d, int binding_id, Map<int> changed) {
+    string key = int_to_str(binding_id);
+    if (binding_id > 0 && !d.has(key)) {
+        d.set(key, 1);
+        changed.set("changed", 1);
+    }
+}
+
+bool pw_texty(Type t) {
+    if (t.k == TY_OPT && t.args.len() > 0) { return pw_texty(t.args[0]); }
+    return t.k == TY_STR || t.k == TY_TAINT;
+}
+
+void pw_walk(Map<int> d, Node n, Map<int> changed) {
+    if (n.k == N_DECL && pw_texty(ty_of(n)) && pw_derived(d, n.kids[0])) { pw_mark(d, n.binding_id, changed); }
+    if (n.k == N_ASSIGN && n.kids[0].k == N_VAR && pw_texty(ty_of(n.kids[0])) && pw_derived(d, n.kids[1])) {
+        pw_mark(d, n.kids[0].binding_id, changed);
+    }
+    if (n.k == N_IF && n.n == 1 && pw_derived(d, n.kids[0])) { pw_mark(d, n.binding_id, changed); }
+    for (int k = 0; k < n.kids.len(); k += 1) { pw_walk(d, n.kids[k], changed); }
+}
+
+void pw_report(Checker c, Map<int> d, Node n) {
+    if (n.k == N_CALL && (n.s == "hash" || n.s == "hash_verify") && n.kids.len() > 0) {
+        Node a = n.kids[0];
+        Type at = ty_of(a);
+        // Already reported by check_builtin: Secret, Tainted, or a password named in a.
+        if (at.k != TY_SECRET && at.k != TY_TAINT && !mentions_name(a, 2) && pw_derived(d, a)) {
+            error_at(c.ctx, n, "CWE-916", n.s + "() of a value assigned from a password: it is a fast, unsalted hash and must not be used for passwords; use hash_password() and verify_password()");
+        }
+    }
+    for (int k = 0; k < n.kids.len(); k += 1) { pw_report(c, d, n.kids[k]); }
+}
+
+void pw_body(Checker c, Node body) {
+    Map<int> d = new Map<int>();
+    Map<int> changed = new Map<int>();
+    changed.set("changed", 1);
+    // Each round marks at least one more binding, so this ends within the body's
+    // binding count; the bound only guards against a defect.
+    int rounds = 0;
+    while (changed.has("changed") && rounds < 4096) {
+        changed = new Map<int>();
+        pw_walk(d, body, changed);
+        rounds += 1;
+    }
+    if (changed.has("changed")) {
+        error_at(c.ctx, body, "CWE-916", "password provenance analysis did not reach a fixpoint; refusing to compile");
+        return;
+    }
+    pw_report(c, d, body);
+}
+
+// Every executable body: functions, policies and tests. Struct methods are included,
+// because the parser lifts each one to a top-level N_FN named Struct__method
+// (tests/reject/password_method_*.cap pin this).
+void check_password_flow(Checker c, List<Node> decls) {
+    for (int j = 0; j < decls.len(); j += 1) {
+        Node d = decls[j];
+        if (d.k == N_FN || d.k == N_POLICY) { pw_body(c, d.kids[d.n]); }
+        if (d.k == N_TEST) { pw_body(c, d.kids[0]); }
     }
 }
 

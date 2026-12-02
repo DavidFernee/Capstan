@@ -1,0 +1,340 @@
+// Seachest internal: the NIST curves P-256 and P-384 (FIPS 186-5, SP 800-186 §3.2.1.3
+// and §3.2.1.4), y^2 = x^3 - 3x + b over GF(p), with points in projective coordinates
+// (X:Y:Z), x = X/Z, y = Y/Z, and the identity (0:1:0). Not part of the public API.
+//
+// Addition and doubling use the complete formulas of Renes, Costello and Batina
+// ("Complete addition formulas for prime order elliptic curves", 2016, Algorithms 4
+// and 6, for a = -3). They are correct for every pair of inputs, the identity and
+// equal points included, so no input needs a special case or a branch.
+//
+// Scalar multiplication is a fixed 4-bit window: 4 doublings and one addition per
+// nibble, for every nibble of the full-length scalar. The table entry is selected by
+// scanning all 16 entries with masks, so the scalar's nibbles never become an index.
+//
+// Constant time. Secret here: the scalar (a private key or per-message secret) and
+// every intermediate point derived from it. Control flow and list indices depend only
+// on the curve and the scalar's public length. Checks of public inputs (a peer's public
+// key) may branch. Working points that held secret-derived values are wiped before
+// the functions return.
+
+import "ecfield.cap";
+
+struct ScEcPoint {
+    List<int> x;
+    List<int> y;
+    List<int> z;
+}
+
+// Temporaries for the addition formulas, kept on the curve so that hot loops do not
+// allocate.
+struct ScEcScratch {
+    List<int> t0;
+    List<int> t1;
+    List<int> t2;
+    List<int> t3;
+    List<int> t4;
+    List<int> x3;
+    List<int> y3;
+    List<int> z3;
+}
+
+struct ScEcCurve {
+    string name;
+    int bytes;       // length of a coordinate, a scalar and a private key: 32 or 48
+    ScEcMod p;       // the field
+    ScEcMod n;       // the group order (the cofactor is 1)
+    List<int> b;     // the coefficient b, in Montgomery form
+    List<int> gx;    // the base point, affine, Montgomery form
+    List<int> gy;
+    ScEcScratch s;
+}
+
+ScEcScratch sc_ec_scratch_new(int k) {
+    return new ScEcScratch{t0: sc_ec_zero(k), t1: sc_ec_zero(k), t2: sc_ec_zero(k), t3: sc_ec_zero(k), t4: sc_ec_zero(k), x3: sc_ec_zero(k), y3: sc_ec_zero(k), z3: sc_ec_zero(k)};
+}
+
+ScEcCurve sc_ec_curve_new(string name, int k, int bytes, string p, string n, string b, string gx, string gy) {
+    ScEcMod mp = sc_ec_mod_new(p, k, bytes);
+    ScEcMod mn = sc_ec_mod_new(n, k, bytes);
+    List<int> bm = sc_ec_zero(k);
+    sc_ec_mod_to_mont(mp, bm, sc_ec_hex_limbs(b, k));
+    List<int> gxm = sc_ec_zero(k);
+    sc_ec_mod_to_mont(mp, gxm, sc_ec_hex_limbs(gx, k));
+    List<int> gym = sc_ec_zero(k);
+    sc_ec_mod_to_mont(mp, gym, sc_ec_hex_limbs(gy, k));
+    return new ScEcCurve{name: name, bytes: bytes, p: mp, n: mn, b: bm, gx: gxm, gy: gym, s: sc_ec_scratch_new(k)};
+}
+
+// P-256 (SP 800-186 §3.2.1.3).
+ScEcCurve sc_p256_curve() {
+    return sc_ec_curve_new("P-256", 10, 32,
+        "ffffffff00000001000000000000000000000000ffffffffffffffffffffffff",
+        "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551",
+        "5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b",
+        "6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296",
+        "4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5");
+}
+
+// P-384 (SP 800-186 §3.2.1.4).
+ScEcCurve sc_p384_curve() {
+    return sc_ec_curve_new("P-384", 14, 48,
+        "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffff0000000000000000ffffffff",
+        "ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973",
+        "b3312fa7e23ee7e4988e056be3f82d19181d9c6efe8141120314088f5013875ac656398d8a2ed19d2a85c8edd3ec2aef",
+        "aa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b9859f741e082542a385502f25dbf55296c3a545e3872760ab7",
+        "3617de4a96262c6f5d9e98bf9292dc29f8f41dbd289a147ce9da3113b5f0b8c00a60b1ce1d7e819d7a431d7c90ea0e5f");
+}
+
+// The identity (0:1:0), in Montgomery form.
+ScEcPoint sc_ec_point_identity(ScEcCurve c) {
+    ScEcPoint pt = new ScEcPoint{x: sc_ec_zero(c.p.k), y: sc_ec_zero(c.p.k), z: sc_ec_zero(c.p.k)};
+    sc_ec_copy(pt.y, c.p.one);
+    return pt;
+}
+
+// The base point G, projective with Z = 1.
+ScEcPoint sc_ec_point_base(ScEcCurve c) {
+    ScEcPoint pt = new ScEcPoint{x: sc_ec_zero(c.p.k), y: sc_ec_zero(c.p.k), z: sc_ec_zero(c.p.k)};
+    sc_ec_copy(pt.x, c.gx);
+    sc_ec_copy(pt.y, c.gy);
+    sc_ec_copy(pt.z, c.p.one);
+    return pt;
+}
+
+void sc_ec_point_copy(ScEcPoint r, ScEcPoint a) {
+    sc_ec_copy(r.x, a.x);
+    sc_ec_copy(r.y, a.y);
+    sc_ec_copy(r.z, a.z);
+}
+
+void sc_ec_point_cmov(ScEcPoint r, ScEcPoint a, int mask) {
+    sc_ec_cmov(r.x, a.x, mask);
+    sc_ec_cmov(r.y, a.y, mask);
+    sc_ec_cmov(r.z, a.z, mask);
+}
+
+void sc_ec_point_wipe(ScEcPoint r) {
+    sc_ec_wipe(r.x);
+    sc_ec_wipe(r.y);
+    sc_ec_wipe(r.z);
+}
+
+void sc_ec_scratch_wipe(ScEcScratch s) {
+    sc_ec_wipe(s.t0);
+    sc_ec_wipe(s.t1);
+    sc_ec_wipe(s.t2);
+    sc_ec_wipe(s.t3);
+    sc_ec_wipe(s.t4);
+    sc_ec_wipe(s.x3);
+    sc_ec_wipe(s.y3);
+    sc_ec_wipe(s.z3);
+}
+
+// r = a + b: Renes-Costello-Batina Algorithm 4 (complete addition, a = -3).
+// r may be a or b.
+void sc_ec_point_add(ScEcCurve c, ScEcPoint r, ScEcPoint a, ScEcPoint b) {
+    ScEcMod f = c.p;
+    ScEcScratch s = c.s;
+    sc_ec_mod_mul(f, s.t0, a.x, b.x);      // t0 = X1 X2
+    sc_ec_mod_mul(f, s.t1, a.y, b.y);      // t1 = Y1 Y2
+    sc_ec_mod_mul(f, s.t2, a.z, b.z);      // t2 = Z1 Z2
+    sc_ec_mod_add(f, s.t3, a.x, a.y);      // t3 = X1 + Y1
+    sc_ec_mod_add(f, s.t4, b.x, b.y);      // t4 = X2 + Y2
+    sc_ec_mod_mul(f, s.t3, s.t3, s.t4);    // t3 = t3 t4
+    sc_ec_mod_add(f, s.t4, s.t0, s.t1);    // t4 = t0 + t1
+    sc_ec_mod_sub(f, s.t3, s.t3, s.t4);    // t3 = t3 - t4
+    sc_ec_mod_add(f, s.t4, a.y, a.z);      // t4 = Y1 + Z1
+    sc_ec_mod_add(f, s.x3, b.y, b.z);      // X3 = Y2 + Z2
+    sc_ec_mod_mul(f, s.t4, s.t4, s.x3);    // t4 = t4 X3
+    sc_ec_mod_add(f, s.x3, s.t1, s.t2);    // X3 = t1 + t2
+    sc_ec_mod_sub(f, s.t4, s.t4, s.x3);    // t4 = t4 - X3
+    sc_ec_mod_add(f, s.x3, a.x, a.z);      // X3 = X1 + Z1
+    sc_ec_mod_add(f, s.y3, b.x, b.z);      // Y3 = X2 + Z2
+    sc_ec_mod_mul(f, s.x3, s.x3, s.y3);    // X3 = X3 Y3
+    sc_ec_mod_add(f, s.y3, s.t0, s.t2);    // Y3 = t0 + t2
+    sc_ec_mod_sub(f, s.y3, s.x3, s.y3);    // Y3 = X3 - Y3
+    sc_ec_mod_mul(f, s.z3, c.b, s.t2);     // Z3 = b t2
+    sc_ec_mod_sub(f, s.x3, s.y3, s.z3);    // X3 = Y3 - Z3
+    sc_ec_mod_add(f, s.z3, s.x3, s.x3);    // Z3 = X3 + X3
+    sc_ec_mod_add(f, s.x3, s.x3, s.z3);    // X3 = X3 + Z3
+    sc_ec_mod_sub(f, s.z3, s.t1, s.x3);    // Z3 = t1 - X3
+    sc_ec_mod_add(f, s.x3, s.t1, s.x3);    // X3 = t1 + X3
+    sc_ec_mod_mul(f, s.y3, c.b, s.y3);     // Y3 = b Y3
+    sc_ec_mod_add(f, s.t1, s.t2, s.t2);    // t1 = t2 + t2
+    sc_ec_mod_add(f, s.t2, s.t1, s.t2);    // t2 = t1 + t2
+    sc_ec_mod_sub(f, s.y3, s.y3, s.t2);    // Y3 = Y3 - t2
+    sc_ec_mod_sub(f, s.y3, s.y3, s.t0);    // Y3 = Y3 - t0
+    sc_ec_mod_add(f, s.t1, s.y3, s.y3);    // t1 = Y3 + Y3
+    sc_ec_mod_add(f, s.y3, s.t1, s.y3);    // Y3 = t1 + Y3
+    sc_ec_mod_add(f, s.t1, s.t0, s.t0);    // t1 = t0 + t0
+    sc_ec_mod_add(f, s.t0, s.t1, s.t0);    // t0 = t1 + t0
+    sc_ec_mod_sub(f, s.t0, s.t0, s.t2);    // t0 = t0 - t2
+    sc_ec_mod_mul(f, s.t1, s.t4, s.y3);    // t1 = t4 Y3
+    sc_ec_mod_mul(f, s.t2, s.t0, s.y3);    // t2 = t0 Y3
+    sc_ec_mod_mul(f, s.y3, s.x3, s.z3);    // Y3 = X3 Z3
+    sc_ec_mod_add(f, s.y3, s.y3, s.t2);    // Y3 = Y3 + t2
+    sc_ec_mod_mul(f, s.x3, s.t3, s.x3);    // X3 = t3 X3
+    sc_ec_mod_sub(f, s.x3, s.x3, s.t1);    // X3 = X3 - t1
+    sc_ec_mod_mul(f, s.z3, s.t4, s.z3);    // Z3 = t4 Z3
+    sc_ec_mod_mul(f, s.t1, s.t3, s.t0);    // t1 = t3 t0
+    sc_ec_mod_add(f, s.z3, s.z3, s.t1);    // Z3 = Z3 + t1
+    sc_ec_copy(r.x, s.x3);
+    sc_ec_copy(r.y, s.y3);
+    sc_ec_copy(r.z, s.z3);
+}
+
+// r = 2a: Renes-Costello-Batina Algorithm 6 (complete doubling, a = -3). r may be a.
+void sc_ec_point_double(ScEcCurve c, ScEcPoint r, ScEcPoint a) {
+    ScEcMod f = c.p;
+    ScEcScratch s = c.s;
+    sc_ec_mod_mul(f, s.t0, a.x, a.x);      // t0 = X^2
+    sc_ec_mod_mul(f, s.t1, a.y, a.y);      // t1 = Y^2
+    sc_ec_mod_mul(f, s.t2, a.z, a.z);      // t2 = Z^2
+    sc_ec_mod_mul(f, s.t3, a.x, a.y);      // t3 = X Y
+    sc_ec_mod_add(f, s.t3, s.t3, s.t3);    // t3 = t3 + t3
+    sc_ec_mod_mul(f, s.z3, a.x, a.z);      // Z3 = X Z
+    sc_ec_mod_add(f, s.z3, s.z3, s.z3);    // Z3 = Z3 + Z3
+    sc_ec_mod_mul(f, s.y3, c.b, s.t2);     // Y3 = b t2
+    sc_ec_mod_sub(f, s.y3, s.y3, s.z3);    // Y3 = Y3 - Z3
+    sc_ec_mod_add(f, s.x3, s.y3, s.y3);    // X3 = Y3 + Y3
+    sc_ec_mod_add(f, s.y3, s.x3, s.y3);    // Y3 = X3 + Y3
+    sc_ec_mod_sub(f, s.x3, s.t1, s.y3);    // X3 = t1 - Y3
+    sc_ec_mod_add(f, s.y3, s.t1, s.y3);    // Y3 = t1 + Y3
+    sc_ec_mod_mul(f, s.y3, s.x3, s.y3);    // Y3 = X3 Y3
+    sc_ec_mod_mul(f, s.x3, s.x3, s.t3);    // X3 = X3 t3
+    sc_ec_mod_add(f, s.t3, s.t2, s.t2);    // t3 = t2 + t2
+    sc_ec_mod_add(f, s.t2, s.t2, s.t3);    // t2 = t2 + t3
+    sc_ec_mod_mul(f, s.z3, c.b, s.z3);     // Z3 = b Z3
+    sc_ec_mod_sub(f, s.z3, s.z3, s.t2);    // Z3 = Z3 - t2
+    sc_ec_mod_sub(f, s.z3, s.z3, s.t0);    // Z3 = Z3 - t0
+    sc_ec_mod_add(f, s.t3, s.z3, s.z3);    // t3 = Z3 + Z3
+    sc_ec_mod_add(f, s.z3, s.z3, s.t3);    // Z3 = Z3 + t3
+    sc_ec_mod_add(f, s.t3, s.t0, s.t0);    // t3 = t0 + t0
+    sc_ec_mod_add(f, s.t0, s.t3, s.t0);    // t0 = t3 + t0
+    sc_ec_mod_sub(f, s.t0, s.t0, s.t2);    // t0 = t0 - t2
+    sc_ec_mod_mul(f, s.t0, s.t0, s.z3);    // t0 = t0 Z3
+    sc_ec_mod_add(f, s.y3, s.y3, s.t0);    // Y3 = Y3 + t0
+    sc_ec_mod_mul(f, s.t0, a.y, a.z);      // t0 = Y Z
+    sc_ec_mod_add(f, s.t0, s.t0, s.t0);    // t0 = t0 + t0
+    sc_ec_mod_mul(f, s.z3, s.t0, s.z3);    // Z3 = t0 Z3
+    sc_ec_mod_sub(f, s.x3, s.x3, s.z3);    // X3 = X3 - Z3
+    sc_ec_mod_mul(f, s.z3, s.t0, s.t1);    // Z3 = t0 t1
+    sc_ec_mod_add(f, s.z3, s.z3, s.z3);    // Z3 = Z3 + Z3
+    sc_ec_mod_add(f, s.z3, s.z3, s.z3);    // Z3 = Z3 + Z3
+    sc_ec_copy(r.x, s.x3);
+    sc_ec_copy(r.y, s.y3);
+    sc_ec_copy(r.z, s.z3);
+}
+
+// r = scalar * a, for a scalar given as big-endian bytes (each 0..255; any length,
+// usually c.bytes). The scalar is secret: every nibble costs the same 4 doublings, one
+// full-table scan and one addition, whatever its value. r may be a.
+void sc_ec_scalar_mul(ScEcCurve c, ScEcPoint r, ScEcPoint a, List<int> scalar) {
+    // table[i] = i * a, for i = 0..15.
+    List<ScEcPoint> table = new List<ScEcPoint>();
+    table.push(sc_ec_point_identity(c));
+    ScEcPoint a1 = sc_ec_point_identity(c);
+    sc_ec_point_copy(a1, a);
+    table.push(a1);
+    for (int i = 2; i < 16; i += 1) {
+        ScEcPoint next = sc_ec_point_identity(c);
+        if ((i & 1) == 0) {
+            sc_ec_point_double(c, next, table[i / 2]);
+        } else {
+            sc_ec_point_add(c, next, table[i - 1], a1);
+        }
+        table.push(next);
+    }
+    ScEcPoint acc = sc_ec_point_identity(c);
+    ScEcPoint sel = sc_ec_point_identity(c);
+    int n = scalar.len();
+    for (int w = 0; w < 2 * n; w += 1) {
+        for (int d = 0; d < 4; d += 1) { sc_ec_point_double(c, acc, acc); }
+        int byte = scalar[w / 2];
+        int nib = (byte >>> (4 * (1 - (w % 2)))) & 15;
+        sc_ec_point_copy(sel, table[0]);
+        for (int j = 1; j < 16; j += 1) { sc_ec_point_cmov(sel, table[j], sc_ec_ct_eq(j, nib)); }
+        sc_ec_point_add(c, acc, acc, sel);
+    }
+    sc_ec_point_copy(r, acc);
+    sc_ec_point_wipe(acc);
+    sc_ec_point_wipe(sel);
+    for (int q = 0; q < 16; q += 1) { sc_ec_point_wipe(table[q]); }
+    sc_ec_scratch_wipe(c.s);
+    sc_ec_mod_wipe_scratch(c.p);
+}
+
+// -1 if a is the identity (Z = 0), else 0.
+int sc_ec_point_is_identity(ScEcPoint a) {
+    return sc_ec_is_zero(a.z);
+}
+
+// The affine coordinates of a non-identity point, out of Montgomery form: x and y each
+// k limbs, fully reduced. For the identity both are 0 (Z^-1 is then 0); callers check
+// sc_ec_point_is_identity first. Constant time (the inversion's exponent is public).
+void sc_ec_point_affine(ScEcCurve c, List<int> x, List<int> y, ScEcPoint a) {
+    List<int> zi = sc_ec_zero(c.p.k);
+    sc_ec_mod_inv(c.p, zi, a.z);
+    sc_ec_mod_mul(c.p, x, a.x, zi);
+    sc_ec_mod_from_mont(c.p, x, x);
+    sc_ec_mod_mul(c.p, y, a.y, zi);
+    sc_ec_mod_from_mont(c.p, y, y);
+    sc_ec_wipe(zi);
+    sc_ec_mod_wipe_scratch(c.p);
+}
+
+// The point with affine coordinates (x, y), given as limbs below p (plain form), with
+// Z = 1. Does not check that it is on the curve; see sc_ec_on_curve.
+ScEcPoint sc_ec_point_from_affine(ScEcCurve c, List<int> x, List<int> y) {
+    ScEcPoint pt = sc_ec_point_identity(c);
+    sc_ec_mod_to_mont(c.p, pt.x, x);
+    sc_ec_mod_to_mont(c.p, pt.y, y);
+    sc_ec_copy(pt.z, c.p.one);
+    return pt;
+}
+
+// True if (x, y), given as limbs below p (plain form), satisfies y^2 = x^3 - 3x + b.
+bool sc_ec_on_curve(ScEcCurve c, List<int> x, List<int> y) {
+    ScEcMod f = c.p;
+    List<int> xm = sc_ec_zero(f.k);
+    List<int> ym = sc_ec_zero(f.k);
+    List<int> lhs = sc_ec_zero(f.k);
+    List<int> rhs = sc_ec_zero(f.k);
+    List<int> t = sc_ec_zero(f.k);
+    sc_ec_mod_to_mont(f, xm, x);
+    sc_ec_mod_to_mont(f, ym, y);
+    sc_ec_mod_mul(f, lhs, ym, ym);
+    sc_ec_mod_mul(f, rhs, xm, xm);
+    sc_ec_mod_mul(f, rhs, rhs, xm);
+    sc_ec_mod_add(f, t, xm, xm);
+    sc_ec_mod_add(f, t, t, xm);
+    sc_ec_mod_sub(f, rhs, rhs, t);
+    sc_ec_mod_add(f, rhs, rhs, c.b);
+    return sc_ec_eq(lhs, rhs) == -1;
+}
+
+// Public-key validation of an affine point given as big-endian coordinate bytes
+// (SP 800-56A Rev. 3 §5.6.2.3.3, FIPS 186-5 / SP 800-186 Appendix D.1.1): each
+// coordinate is exactly c.bytes bytes 0..255 and below p (an affine encoding is never
+// the identity), and the point is on the curve. The order check n*Q = O is not needed:
+// the cofactor of P-256 and P-384 is 1, so every curve point other than the identity
+// has order n. The key is public, so this function may branch.
+bool sc_ec_public_key_valid(ScEcCurve c, List<int> qx, List<int> qy) {
+    if (qx.len() != c.bytes || qy.len() != c.bytes) { return false; }
+    for (int i = 0; i < c.bytes; i += 1) {
+        if (qx[i] < 0 || qx[i] > 255 || qy[i] < 0 || qy[i] > 255) { return false; }
+    }
+    List<int> x = sc_ec_bytes_limbs(qx, c.p.k);
+    List<int> y = sc_ec_bytes_limbs(qy, c.p.k);
+    if (sc_ec_lt(x, c.p.m) == 0 || sc_ec_lt(y, c.p.m) == 0) { return false; }
+    return sc_ec_on_curve(c, x, y);
+}
+
+// -1 if the big-endian scalar d (c.bytes bytes 0..255) is in [1, n - 1], else 0,
+// in constant time.
+int sc_ec_scalar_in_range(ScEcCurve c, List<int> d) {
+    List<int> v = sc_ec_bytes_limbs(d, c.n.k);
+    int ok = sc_ec_lt(v, c.n.m) & (~sc_ec_is_zero(v));
+    sc_ec_wipe(v);
+    return ok;
+}

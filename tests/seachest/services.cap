@@ -1,0 +1,95 @@
+// spec: builtins.crypto
+// Built together with lib/seachest/api.cap and run by tests/seachest/check.py, natively
+// and under stage 0. Each line is "<what> <result>"; check.py computes the expected
+// lines with Python's hashlib. Inputs come from a generator (xorshift64*) that check.py
+// repeats, so nothing here is untrusted input.
+
+struct Gen {
+    int s;
+}
+
+int next(Gen g) {
+    int x = g.s;
+    x = x ^ (x >>> 12);
+    x = x ^ wrapping_shl(x, 25);
+    x = x ^ (x >>> 27);
+    g.s = x;
+    return (wrapping_mul(x, 2685821657736338717) >>> 33) & 0x7FFFFFFF;
+}
+
+List<int> gen_bytes(Gen g, int n) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < n; i += 1) { out.push(next(g) & 0xFF); }
+    return out;
+}
+
+List<int> text_bytes(string s) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < s.len(); i += 1) { out.push(s.at(i)); }
+    return out;
+}
+
+string hex(List<int> bytes) {
+    string digits = "0123456789abcdef";
+    string out = "";
+    for (int i = 0; i < bytes.len(); i += 1) {
+        out = out + digits.slice(bytes[i] >>> 4, (bytes[i] >>> 4) + 1) + digits.slice(bytes[i] & 15, (bytes[i] & 15) + 1);
+    }
+    return out;
+}
+
+string digest(SeachestModule m, List<int> msg) {
+    match (seachest_sha256(m, msg)) {
+        case Ok(d, approved) { return hex(d) + " " + to_text(approved); }
+        case Error(reason) { return "error " + reason; }
+    }
+}
+
+string status(SeachestModule m) {
+    SeachestStatus s = seachest_status(m);
+    return s.name + " " + s.version + " " + to_text(s.operational) + " [" + s.reason + "]";
+}
+
+void main() {
+    SeachestModule m = seachest_open();
+    println("status-open " + status(m));
+    println("sha256-empty " + digest(m, new List<int>()));
+    println("sha256-abc " + digest(m, text_bytes("abc")));
+    println("sha256-448 " + digest(m, text_bytes("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")));
+    println("sha256-896 " + digest(m, text_bytes("abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu")));
+    Gen g = new Gen{s: 88172645463325252};
+    for (int n = 0; n < 140; n += 1) { println("sha256-" + to_text(n) + " " + digest(m, gen_bytes(g, n))); }
+    for (int r = 0; r < 6; r += 1) {
+        int n2 = 200 + next(g) % 2000;
+        println("sha256-long-" + to_text(n2) + " " + digest(m, gen_bytes(g, n2)));
+    }
+
+    // Invalid input is refused; the module stays operational.
+    List<int> bad = text_bytes("ab");
+    bad.push(256);
+    println("refuse-256 " + digest(m, bad));
+    List<int> neg = new List<int>();
+    neg.push(-1);
+    println("refuse-negative " + digest(m, neg));
+    println("status-after-refusals " + status(m));
+    println("self-test " + to_text(seachest_self_test(m).operational));
+
+    // A failing self-test puts the module in the error state for good.
+    SeachestModule broken = seachest_open_for_failure_test(SEACHEST_CAST_SHA256);
+    println("status-broken-before-use " + status(broken));
+    println("broken-first " + digest(broken, text_bytes("abc")));
+    println("broken-again " + digest(broken, text_bytes("abc")));
+    println("status-broken " + status(broken));
+    println("broken-self-test " + to_text(seachest_self_test(broken).operational));
+    SeachestModule broken2 = seachest_open_for_failure_test(SEACHEST_CAST_ALL);
+    println("broken-on-demand " + to_text(seachest_self_test(broken2).operational));
+    println("broken-on-demand-then " + digest(broken2, text_bytes("abc")));
+
+    // Zeroisation refuses every later service.
+    SeachestModule z = seachest_open();
+    println("before-zeroise " + digest(z, text_bytes("abc")));
+    seachest_zeroise(z);
+    println("after-zeroise " + digest(z, text_bytes("abc")));
+    println("status-zeroised " + status(z));
+    println("zeroised-self-test " + to_text(seachest_self_test(z).operational));
+}

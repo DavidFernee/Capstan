@@ -1,0 +1,276 @@
+// Seachest internal: SHA-3 and SHAKE (FIPS 202). Not part of the public API; callers use
+// lib/seachest/api.cap, and ML-KEM (mlkem.cap) and ML-DSA (mldsa.cap) use the sponge
+// directly for their hashing and sampling.
+//
+// Lanes are 64-bit values held in Capstan's 64-bit ints: XOR, AND and NOT act on all 64
+// bits, and a rotation is wrapping_shl (which drops the high bits instead of trapping)
+// joined with the logical shift >>>. The permutation has no branches or indices that
+// depend on the state: the round constants, rotation offsets and lane positions are
+// fixed, so its timing does not depend on the data. Absorbing and squeezing index the
+// state by the byte position, which depends only on public lengths. Input bytes and
+// output bytes flow only through arithmetic, so a sponge may hold secrets (ML-KEM and
+// ML-DSA seeds); sc_keccak_wipe clears it, and the one-shot functions wipe before they
+// return. Callers that read squeezed bytes and branch on them (rejection sampling of
+// public matrices) do so on public data only.
+
+// SHA-3 domain bits "01" followed by the first padding bit, least significant bit
+// first (FIPS 202 §6.1 and B.2): 0b110, three bits. SHAKE: "1111" then 1, five bits.
+const int SC_KECCAK_PAD_SHA3 = 0x06;
+const int SC_KECCAK_PAD_SHA3_BITS = 3;
+const int SC_KECCAK_PAD_SHAKE = 0x1F;
+const int SC_KECCAK_PAD_SHAKE_BITS = 5;
+
+// Rates in bytes: (1600 - 2 * capacity) / 8.
+const int SC_KECCAK_RATE_SHA3_256 = 136;
+const int SC_KECCAK_RATE_SHA3_512 = 72;
+const int SC_KECCAK_RATE_SHAKE128 = 168;
+const int SC_KECCAK_RATE_SHAKE256 = 136;
+
+// The longest output one call may squeeze: 1 MiB. Callers bound their own lengths far
+// below this.
+const int SC_KECCAK_MAX_SQUEEZE = 1048576;
+
+// A sponge: 25 lanes, the rate in bytes, the byte position within the current block,
+// the domain padding, and whether it has been padded and is now squeezing.
+opaque struct ScKeccak {
+    List<int> s;
+    List<int> rc;
+    List<int> b;
+    int rate;
+    int pos;
+    int pad;
+    int pad_bits;
+    bool squeezing;
+}
+
+List<int> sc_keccak_rc() {
+    List<int> k = new List<int>();
+    k.push(0x0000000000000001); k.push(0x0000000000008082); k.push(0x800000000000808A); k.push(0x8000000080008000);
+    k.push(0x000000000000808B); k.push(0x0000000080000001); k.push(0x8000000080008081); k.push(0x8000000000008009);
+    k.push(0x000000000000008A); k.push(0x0000000000000088); k.push(0x0000000080008009); k.push(0x000000008000000A);
+    k.push(0x000000008000808B); k.push(0x800000000000008B); k.push(0x8000000000008089); k.push(0x8000000000008003);
+    k.push(0x8000000000008002); k.push(0x8000000000000080); k.push(0x000000000000800A); k.push(0x800000008000000A);
+    k.push(0x8000000080008081); k.push(0x8000000000008080); k.push(0x0000000080000001); k.push(0x8000000080008008);
+    return k;
+}
+
+// x rotated left by n, 1 <= n <= 63.
+int sc_keccak_rol(int x, int n) {
+    return wrapping_shl(x, n) | (x >>> (64 - n));
+}
+
+// Keccak-f[1600] (FIPS 202 §3.3, 24 rounds) on the 25 lanes a, lane (x, y) at a[x + 5y].
+// b is 25 lanes of scratch; rc the round constants. rho and pi are written out lane by
+// lane: B[y, 2x + 3y] = rot(A[x, y], r[x, y]).
+void sc_keccak_f(List<int> a, List<int> b, List<int> rc) {
+    for (int round = 0; round < 24; round += 1) {
+        int c0 = a[0] ^ a[5] ^ a[10] ^ a[15] ^ a[20];
+        int c1 = a[1] ^ a[6] ^ a[11] ^ a[16] ^ a[21];
+        int c2 = a[2] ^ a[7] ^ a[12] ^ a[17] ^ a[22];
+        int c3 = a[3] ^ a[8] ^ a[13] ^ a[18] ^ a[23];
+        int c4 = a[4] ^ a[9] ^ a[14] ^ a[19] ^ a[24];
+        int d0 = c4 ^ sc_keccak_rol(c1, 1);
+        int d1 = c0 ^ sc_keccak_rol(c2, 1);
+        int d2 = c1 ^ sc_keccak_rol(c3, 1);
+        int d3 = c2 ^ sc_keccak_rol(c4, 1);
+        int d4 = c3 ^ sc_keccak_rol(c0, 1);
+        b[0] = a[0] ^ d0;
+        b[10] = sc_keccak_rol(a[1] ^ d1, 1);
+        b[20] = sc_keccak_rol(a[2] ^ d2, 62);
+        b[5] = sc_keccak_rol(a[3] ^ d3, 28);
+        b[15] = sc_keccak_rol(a[4] ^ d4, 27);
+        b[16] = sc_keccak_rol(a[5] ^ d0, 36);
+        b[1] = sc_keccak_rol(a[6] ^ d1, 44);
+        b[11] = sc_keccak_rol(a[7] ^ d2, 6);
+        b[21] = sc_keccak_rol(a[8] ^ d3, 55);
+        b[6] = sc_keccak_rol(a[9] ^ d4, 20);
+        b[7] = sc_keccak_rol(a[10] ^ d0, 3);
+        b[17] = sc_keccak_rol(a[11] ^ d1, 10);
+        b[2] = sc_keccak_rol(a[12] ^ d2, 43);
+        b[12] = sc_keccak_rol(a[13] ^ d3, 25);
+        b[22] = sc_keccak_rol(a[14] ^ d4, 39);
+        b[23] = sc_keccak_rol(a[15] ^ d0, 41);
+        b[8] = sc_keccak_rol(a[16] ^ d1, 45);
+        b[18] = sc_keccak_rol(a[17] ^ d2, 15);
+        b[3] = sc_keccak_rol(a[18] ^ d3, 21);
+        b[13] = sc_keccak_rol(a[19] ^ d4, 8);
+        b[14] = sc_keccak_rol(a[20] ^ d0, 18);
+        b[24] = sc_keccak_rol(a[21] ^ d1, 2);
+        b[9] = sc_keccak_rol(a[22] ^ d2, 61);
+        b[19] = sc_keccak_rol(a[23] ^ d3, 56);
+        b[4] = sc_keccak_rol(a[24] ^ d4, 14);
+        for (int y = 0; y < 25; y += 5) {
+            int b0 = b[y];
+            int b1 = b[y + 1];
+            int b2 = b[y + 2];
+            int b3 = b[y + 3];
+            int b4 = b[y + 4];
+            a[y] = b0 ^ (~b1 & b2);
+            a[y + 1] = b1 ^ (~b2 & b3);
+            a[y + 2] = b2 ^ (~b3 & b4);
+            a[y + 3] = b3 ^ (~b4 & b0);
+            a[y + 4] = b4 ^ (~b0 & b1);
+        }
+        a[0] = a[0] ^ rc[round];
+    }
+    for (int z = 0; z < 25; z += 1) { b[z] = 0; }
+}
+
+// A new sponge with the given rate (bytes, a multiple of 8, 8..168) and domain padding
+// (one of the SC_KECCAK_PAD_* pairs).
+ScKeccak sc_keccak_new(int rate, int pad, int pad_bits) {
+    List<int> s = new List<int>();
+    List<int> b = new List<int>();
+    for (int i = 0; i < 25; i += 1) {
+        s.push(0);
+        b.push(0);
+    }
+    return new ScKeccak{s: s, rc: sc_keccak_rc(), b: b, rate: rate, pos: 0, pad: pad, pad_bits: pad_bits, squeezing: false};
+}
+
+ScKeccak sc_shake128_new() { return sc_keccak_new(SC_KECCAK_RATE_SHAKE128, SC_KECCAK_PAD_SHAKE, SC_KECCAK_PAD_SHAKE_BITS); }
+
+ScKeccak sc_shake256_new() { return sc_keccak_new(SC_KECCAK_RATE_SHAKE256, SC_KECCAK_PAD_SHAKE, SC_KECCAK_PAD_SHAKE_BITS); }
+
+ScKeccak sc_sha3_256_new() { return sc_keccak_new(SC_KECCAK_RATE_SHA3_256, SC_KECCAK_PAD_SHA3, SC_KECCAK_PAD_SHA3_BITS); }
+
+ScKeccak sc_sha3_512_new() { return sc_keccak_new(SC_KECCAK_RATE_SHA3_512, SC_KECCAK_PAD_SHA3, SC_KECCAK_PAD_SHA3_BITS); }
+
+// XOR one byte (0..255) into the state at the current position, permuting when a block
+// is full. Only before squeezing.
+void sc_keccak_absorb_byte(ScKeccak k, int v) {
+    int lane = k.pos >>> 3;
+    k.s[lane] = k.s[lane] ^ wrapping_shl(v & 0xFF, (k.pos & 7) * 8);
+    k.pos += 1;
+    if (k.pos == k.rate) {
+        sc_keccak_f(k.s, k.b, k.rc);
+        k.pos = 0;
+    }
+}
+
+// Absorb bytes (each 0..255). Only before the first squeeze: a sponge that has started
+// squeezing ignores further input.
+void sc_keccak_absorb(ScKeccak k, List<int> data) {
+    if (k.squeezing) { return; }
+    for (int i = 0; i < data.len(); i += 1) { sc_keccak_absorb_byte(k, data[i]); }
+}
+
+// Absorb the bytes data[from .. to), 0 <= from <= to <= data.len().
+void sc_keccak_absorb_range(ScKeccak k, List<int> data, int from, int to) {
+    if (k.squeezing) { return; }
+    for (int i = from; i < to; i += 1) { sc_keccak_absorb_byte(k, data[i]); }
+}
+
+// Absorb a final partial byte of nbits bits (0..7), the low nbits bits of v, then pad
+// (FIPS 202 pad10*1 after the domain bits) and switch to squeezing. For a bit string
+// written as bytes with the last bits in the high end of the last byte (the ACVP and
+// CAVP convention), pass that byte shifted right by 8 - nbits.
+void sc_keccak_finish_bits(ScKeccak k, int v, int nbits) {
+    if (k.squeezing) { return; }
+    int n = nbits & 7;
+    int bits = (v & ((1 << n) - 1)) | (k.pad << n);
+    int left = n + k.pad_bits;
+    while (left > 0) {
+        int lane = k.pos >>> 3;
+        k.s[lane] = k.s[lane] ^ wrapping_shl(bits & 0xFF, (k.pos & 7) * 8);
+        bits = bits >>> 8;
+        if (left >= 8) {
+            left -= 8;
+            k.pos += 1;
+            if (k.pos == k.rate) {
+                sc_keccak_f(k.s, k.b, k.rc);
+                k.pos = 0;
+            }
+        } else {
+            left = 0;
+        }
+    }
+    int last = (k.rate - 1) >>> 3;
+    k.s[last] = k.s[last] ^ wrapping_shl(0x80, ((k.rate - 1) & 7) * 8);
+    sc_keccak_f(k.s, k.b, k.rc);
+    k.pos = 0;
+    k.squeezing = true;
+}
+
+// The next output byte. Pads first if the sponge is still absorbing.
+int sc_keccak_squeeze_byte(ScKeccak k) {
+    if (!k.squeezing) { sc_keccak_finish_bits(k, 0, 0); }
+    if (k.pos == k.rate) {
+        sc_keccak_f(k.s, k.b, k.rc);
+        k.pos = 0;
+    }
+    int v = (k.s[k.pos >>> 3] >>> ((k.pos & 7) * 8)) & 0xFF;
+    k.pos += 1;
+    return v;
+}
+
+// The next n output bytes, 0 <= n <= SC_KECCAK_MAX_SQUEEZE (larger n gives an empty list).
+List<int> sc_keccak_squeeze(ScKeccak k, int n) {
+    List<int> out = new List<int>();
+    if (n < 0 || n > SC_KECCAK_MAX_SQUEEZE) { return out; }
+    for (int i = 0; i < n; i += 1) { out.push(sc_keccak_squeeze_byte(k)); }
+    return out;
+}
+
+// Clear the state; the sponge must not be used again.
+void sc_keccak_wipe(ScKeccak k) {
+    for (int i = 0; i < 25; i += 1) {
+        k.s[i] = 0;
+        k.b[i] = 0;
+    }
+    k.pos = 0;
+    k.squeezing = true;
+}
+
+// One-shot sponge over a message of nbits bits (0 <= nbits <= 8 * msg.len()); the bits
+// beyond whole bytes are the high bits of msg[nbits / 8]. Gives n output bytes.
+List<int> sc_keccak_bits(int rate, int pad, int pad_bits, List<int> msg, int nbits, int n) {
+    ScKeccak k = sc_keccak_new(rate, pad, pad_bits);
+    int full = nbits >>> 3;
+    int extra = nbits & 7;
+    sc_keccak_absorb_range(k, msg, 0, full);
+    int last = 0;
+    if (extra != 0) { last = (msg[full] & 0xFF) >>> (8 - extra); }
+    sc_keccak_finish_bits(k, last, extra);
+    List<int> out = sc_keccak_squeeze(k, n);
+    sc_keccak_wipe(k);
+    return out;
+}
+
+// SHA3-256 of msg (bytes): 32 bytes.
+List<int> sc_sha3_256(List<int> msg) {
+    return sc_keccak_bits(SC_KECCAK_RATE_SHA3_256, SC_KECCAK_PAD_SHA3, SC_KECCAK_PAD_SHA3_BITS, msg, msg.len() * 8, 32);
+}
+
+// SHA3-512 of msg (bytes): 64 bytes.
+List<int> sc_sha3_512(List<int> msg) {
+    return sc_keccak_bits(SC_KECCAK_RATE_SHA3_512, SC_KECCAK_PAD_SHA3, SC_KECCAK_PAD_SHA3_BITS, msg, msg.len() * 8, 64);
+}
+
+// SHAKE128 of msg (bytes): n output bytes, 0 <= n <= SC_KECCAK_MAX_SQUEEZE.
+List<int> sc_shake128(List<int> msg, int n) {
+    return sc_keccak_bits(SC_KECCAK_RATE_SHAKE128, SC_KECCAK_PAD_SHAKE, SC_KECCAK_PAD_SHAKE_BITS, msg, msg.len() * 8, n);
+}
+
+// SHAKE256 of msg (bytes): n output bytes, 0 <= n <= SC_KECCAK_MAX_SQUEEZE.
+List<int> sc_shake256(List<int> msg, int n) {
+    return sc_keccak_bits(SC_KECCAK_RATE_SHAKE256, SC_KECCAK_PAD_SHAKE, SC_KECCAK_PAD_SHAKE_BITS, msg, msg.len() * 8, n);
+}
+
+// Bit-oriented forms (the message is nbits bits; see sc_keccak_bits), for the ACVP
+// bit-oriented test groups.
+List<int> sc_sha3_256_bits(List<int> msg, int nbits) {
+    return sc_keccak_bits(SC_KECCAK_RATE_SHA3_256, SC_KECCAK_PAD_SHA3, SC_KECCAK_PAD_SHA3_BITS, msg, nbits, 32);
+}
+
+List<int> sc_sha3_512_bits(List<int> msg, int nbits) {
+    return sc_keccak_bits(SC_KECCAK_RATE_SHA3_512, SC_KECCAK_PAD_SHA3, SC_KECCAK_PAD_SHA3_BITS, msg, nbits, 64);
+}
+
+List<int> sc_shake128_bits(List<int> msg, int nbits, int n) {
+    return sc_keccak_bits(SC_KECCAK_RATE_SHAKE128, SC_KECCAK_PAD_SHAKE, SC_KECCAK_PAD_SHAKE_BITS, msg, nbits, n);
+}
+
+List<int> sc_shake256_bits(List<int> msg, int nbits, int n) {
+    return sc_keccak_bits(SC_KECCAK_RATE_SHAKE256, SC_KECCAK_PAD_SHAKE, SC_KECCAK_PAD_SHAKE_BITS, msg, nbits, n);
+}
