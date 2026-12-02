@@ -1440,6 +1440,13 @@ if out="$($PY "$ROOT/tests/crypto/password_schemes.py" "$ROOT" "$C" "$CC" "$tmp/
 section "Seachest: the cryptographic module's services, error state and boundary"
 if out="$($PY "$ROOT/tests/seachest/check.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "seachest" "$out"; fi
 if out="$($PY "$ROOT/tests/seachest/inventory.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "seachest inventory" "$out"; fi
+# Each Seachest algorithm stage has its own tests/seachest/<stage>/check.py, run with the same
+# arguments as check.py above.
+for sc in "$ROOT"/tests/seachest/*/check.py; do
+  [[ -f "$sc" ]] || continue
+  scn="$(basename "$(dirname "$sc")")"
+  if out="$($PY "$sc" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "seachest $scn" "$out"; fi
+done
 
 section "Keel: bounded exact geometry predicates against Python arbitrary-precision integers"
 if out="$($PY "$ROOT/tests/keel/check.py" "$C" "$CC" $WFLAGS 2>&1)"; then
