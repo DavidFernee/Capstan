@@ -8,7 +8,7 @@ A *lazarette* is the locked store in the stern of a ship. **Lazarette** (`lib/la
 
 ## 1. What validation is, and what it is not
 
-These points shape the design, so they come first. David should read §1.1 before anything else.
+These points shape the design, so they come first. David should read §1.1 and §1.2 before anything else.
 
 ### 1.1 Honest notes for David
 
@@ -24,7 +24,37 @@ These points shape the design, so they come first. David should read §1.1 befor
 - **The compiler is part of the story.** The module's tested image is the machine code the Capstan compiler produces. A compiler change that alters those bytes changes the module. Validated builds must therefore pin the compiler version (§3.3).
 - **Validation is not proof.** A certificate says that a laboratory tested the module against the standard. It says nothing about the rest of an application. Capstan's own proofs (§9) are complementary to it.
 
-### 1.2 Target security level: overall Level 1, with Level 2 practices where they cost little
+### 1.2 Validation routes: FIPS 140-3 (CMVP) and the Australian route (AISEP)
+
+**Route 1: FIPS 140-3 through the CMVP.**
+- Testing must be done by a laboratory accredited under NIST's NVLAP Cryptographic and Security Testing (CST) Laboratory Accreditation Program: ISO/IEC 17025 accreditation, maintained for the CST programme ([NIST CSRC: Testing Laboratories](https://csrc.nist.gov/projects/testing-laboratories); [NIST Handbook 150-17](https://nvlpubs.nist.gov/nistpubs/hb/2022/NIST.HB.150-17e2022.pdf)).
+- **NATA accreditation does not qualify.**
+- The laboratory need not be in the United States: only the separate NPIVP scope requires a US-based laboratory (same page).
+
+**Route 2: Common Criteria through ASD's AISEP**, if Capstan becomes a research language in Australia.
+- **Who evaluates:** an Australian Information Security Evaluation Facility (AISEF), a commercial facility licensed by ASD and accredited by NATA.
+- **Who certifies:** ASD's Australian Certification Authority (ACA).
+- **Recognition abroad:** certificates are mutually recognised under the Common Criteria Recognition Arrangement (CCRA) ([AISEP](https://www.cyber.gov.au/resources-business-and-government/assessment-and-evaluation-programs/australian-information-security-evaluation-program); [AISEP FAQ](https://www.cyber.gov.au/australian-information-security-evaluation-program/frequently-asked-questions)).
+- **Evaluation level:** where no suitable Protection Profile exists, AISEP caps EAL-based evaluations at EAL2 (same pages).
+- **Which Protection Profile applies:**
+  - No Protection Profile for a cryptographic *library* is on the ACA's list. The ACA endorses the Protection Profile for Application Software v1.4, and has the Functional Package for TLS v2.0 "under consideration"; other NIAP profiles are considered case by case ([AISEP: Protection Profiles](https://www.cyber.gov.au/australian-information-security-evaluation-program/protection-profiles)).
+  - So there are two practical scopes:
+    - **(a) Lazarette alone:** an EAL2 evaluation against a Security Target whose security functions are the cryptographic ones (CC Part 2 class FCS: key generation, cryptographic operation, random bit generation) plus self-tests (FPT_TST). The ST would be written to the CCDB's [Specification of Functional Requirements for Cryptography (CCDB-018, 2025)](https://commoncriteriaportal.org/files/ccfiles/CCDB-018-v1.0-2025-Jan-31-Final-Specification_of_Functional_Requirements_for_Cryptography.pdf).
+    - **(b) A Capstan application with Lazarette inside it,** evaluated against the Application Software Protection Profile, its cryptography claimed through Lazarette.
+  - (b) is the usual route for a library and avoids the EAL2 cap.
+  - NIAP-style profiles expect CAVP algorithm certificates for the claimed algorithms. Whether the ACA does the same must be confirmed with an AISEF.
+
+**One set of artefacts for both routes.** The design keeps the following route-neutral:
+- the defined boundary (§2);
+- the self-tests and error state (§6);
+- the key and secret management, and zeroisation (§7);
+- the CAVP/ACVP algorithm certificates (§10), which the CMVP requires and Common Criteria evaluations rely on;
+- the Security Policy (§11), which maps onto a Security Target's TOE summary specification;
+- the pinned, reproducible build (§3.3), which serves Common Criteria's life-cycle (ALC) evidence as well.
+
+Doing route 1 first gives route 2 most of its evidence.
+
+### 1.3 Target security level: overall Level 1, with Level 2 practices where they cost little
 
 FIPS 140-3 has four levels.
 
@@ -235,7 +265,7 @@ Proofs do not replace CMVP testing, which the certificate requires. They reduce 
 
 FIPS 140-3 requires a non-proprietary Security Policy, in the format of SP 800-140B (ISO/IEC 19790 Annex B). Its sections, with the source in this design:
 
-1. General: module name and version, overall Level 1 and the level per area (§1.2).
+1. General: module name and version, overall Level 1 and the level per area (§1.3).
 2. Cryptographic module specification: the boundary, tested operational environments, and approved algorithms with their CAVP certificate numbers (§2, §3, §4).
 3. Cryptographic module interfaces: data input and output, control input, status output (§5).
 4. Roles, services and authentication (§5).
@@ -263,7 +293,7 @@ Each stage is a pull request stacked on the one before:
 | L4 | ECDSA and ECDH P-256/P-384, with PCTs | L2 |
 | L5 | ML-KEM-1024 and ML-DSA-87, then the hybrids | L4 |
 | L6 | The contiguous module region, the build-time digest and the integrity test. **Needs the native-path lead.** | L1 |
-| L7 | The full Security Policy, a gap assessment against FIPS 140-3 and the SP 800-140 series, and choosing a laboratory. **Needs David:** cost and the choice of laboratory | L1–L6 |
+| L7 | The full Security Policy, a gap assessment against FIPS 140-3 and the SP 800-140 series, choosing a CST laboratory and, if the Australian route is taken, an AISEF and the Security Target scope (§1.2). **Needs David:** cost and the choice of route and laboratory | L1–L6 |
 
 ## 13. Open questions for review
 
