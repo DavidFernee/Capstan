@@ -1,0 +1,248 @@
+// Seachest internal: AES-256-GCM authenticated encryption (NIST SP 800-38D) with 96-bit IVs
+// and 128-bit tags only. Not part of the public API: the API layer generates the IV (a
+// deterministic construction or 96 random bits from the DRBG, §8.2), enforces the per-key
+// invocation limit, checks the module state and calls sc_gcm_seal / sc_gcm_open with the
+// IV as 12 bytes.
+//
+// Bounds (refused with ScGcmResult.Fail, never a trap): the key is 32 bytes, the IV 12
+// bytes, the plaintext at most SC_GCM_MAX_TEXT bytes (64 MiB; the standard allows 2^36 - 32)
+// and the associated data at most SC_GCM_MAX_AAD bytes (64 MiB; the standard allows 2^61 - 1);
+// every element is a byte 0..255. 64 MiB is 2^22 blocks, so the 32-bit block counter never
+// wraps.
+//
+// Secret data: the key, the hash key H = E(K, 0^128), E(K, J0), the keystream, the
+// plaintext, the GHASH accumulator, and the computed tag until it is compared. Public data:
+// the IV, the lengths, the ciphertext and the received tag.
+//
+// Constant time. AES is bitsliced (aes.cap). GHASH multiplies in GF(2^128) bit by bit
+// (SP 800-38D Algorithm 1) with masks instead of branches: each of the 128 steps does the
+// same XORs and shifts whatever the bits are, so there is no table indexed by H or by the
+// data. open compares the tag by OR-ing the XOR of every byte, then branches once on the
+// result (pass or fail is public), and only then decrypts: a failing open returns no
+// plaintext and computes none.
+//
+// Wiping: the expanded key, H, E(K, J0), the accumulator and the keystream buffer are
+// cleared before every return.
+
+import "aes.cap";
+
+const int SC_GCM_KEY_BYTES = 32;
+const int SC_GCM_IV_BYTES = 12;
+const int SC_GCM_TAG_BYTES = 16;
+const int SC_GCM_MAX_TEXT = 67108864;
+const int SC_GCM_MAX_AAD = 67108864;
+// R = 11100001 || 0^120 (SP 800-38D §6.3): the high word of the reduction constant.
+const int SC_GCM_R = 0xE100000000000000;
+
+// The result of seal (ciphertext || tag) or open (plaintext), or why it was refused.
+enum ScGcmResult { Ok(List<int> bytes), Fail(string reason) }
+
+// y <- y * H in GF(2^128), with GCM's bit order: y = [hi, lo] and H = (hhi, hlo) are 128-bit
+// blocks as two 64-bit words, most significant (first) byte at the top of hi.
+void sc_gcm_mul(List<int> y, int hhi, int hlo) {
+    int xhi = y[0];
+    int xlo = y[1];
+    int zhi = 0;
+    int zlo = 0;
+    int vhi = hhi;
+    int vlo = hlo;
+    for (int i = 0; i < 128; i += 1) {
+        int bit = 0;
+        if (i < 64) { bit = (xhi >>> (63 - i)) & 1; } else { bit = (xlo >>> (127 - i)) & 1; }
+        int m = 0 - bit;
+        zhi = zhi ^ (vhi & m);
+        zlo = zlo ^ (vlo & m);
+        int lsb = vlo & 1;
+        vlo = (vlo >>> 1) | wrapping_shl(vhi, 63);
+        vhi = (vhi >>> 1) ^ (SC_GCM_R & (0 - lsb));
+    }
+    y[0] = zhi;
+    y[1] = zlo;
+}
+
+// The 8 bytes b[at..at+8) as a 64-bit word, big-endian; bytes past n read as zero.
+int sc_gcm_load64(List<int> b, int at, int n) {
+    int w = 0;
+    for (int i = 0; i < 8; i += 1) {
+        int v = 0;
+        if (at + i < n) { v = b[at + i]; }
+        w = wrapping_shl(w, 8) | v;
+    }
+    return w;
+}
+
+void sc_gcm_store64(List<int> b, int at, int w) {
+    for (int i = 0; i < 8; i += 1) { b[at + i] = (w >>> (56 - 8 * i)) & 0xFF; }
+}
+
+// Fold data[0..n) into the GHASH accumulator y, zero-padded to whole blocks.
+void sc_gcm_ghash(List<int> y, int hhi, int hlo, List<int> data, int n) {
+    for (int at = 0; at < n; at += 16) {
+        y[0] = y[0] ^ sc_gcm_load64(data, at, n);
+        y[1] = y[1] ^ sc_gcm_load64(data, at + 8, n);
+        sc_gcm_mul(y, hhi, hlo);
+    }
+}
+
+// CTR (SP 800-38D §6.5, GCTR) from counter block inc32(J0) = IV || 0x00000002: dst[i] =
+// src[i] ^ keystream for i < n. buf (64 bytes) holds counter blocks and keystream.
+// False if the context refused (it was wiped).
+bool sc_gcm_ctr(ScAes256 ctx, List<int> iv, List<int> src, List<int> dst, int n, List<int> buf) {
+    int blocks = (n + 15) / 16;
+    bool ok = true;
+    for (int first = 0; first < blocks; first += SC_AES_MAX_PARALLEL) {
+        int k = blocks - first;
+        if (k > SC_AES_MAX_PARALLEL) { k = SC_AES_MAX_PARALLEL; }
+        for (int j = 0; j < k; j += 1) {
+            int ctr = (first + j + 2) & 0xFFFFFFFF;
+            for (int i = 0; i < 12; i += 1) { buf[16 * j + i] = iv[i]; }
+            buf[16 * j + 12] = (ctr >>> 24) & 0xFF;
+            buf[16 * j + 13] = (ctr >>> 16) & 0xFF;
+            buf[16 * j + 14] = (ctr >>> 8) & 0xFF;
+            buf[16 * j + 15] = ctr & 0xFF;
+        }
+        ok = sc_aes256_encrypt_blocks(ctx, buf, 0, buf, 0, k) && ok;
+        int base = first * 16;
+        int end = base + 16 * k;
+        if (end > n) { end = n; }
+        for (int p = base; p < end; p += 1) { dst[p] = src[p] ^ buf[p - base]; }
+    }
+    for (int z = 0; z < buf.len(); z += 1) { buf[z] = 0; }
+    return ok;
+}
+
+// 0 if every element of b is a byte 0..255, without branching on the contents.
+int sc_gcm_not_bytes(List<int> b) {
+    int bad = 0;
+    for (int i = 0; i < b.len(); i += 1) { bad = bad | (b[i] & ~0xFF); }
+    return bad;
+}
+
+// Why key, iv and aad (with a text of text_len bytes) are refused, or "" if they are not.
+string sc_gcm_refusal(List<int> key, List<int> iv, List<int> aad, int text_len) {
+    if (key.len() != SC_GCM_KEY_BYTES) { return "key is not 32 bytes"; }
+    if (iv.len() != SC_GCM_IV_BYTES) { return "IV is not 12 bytes"; }
+    if (aad.len() > SC_GCM_MAX_AAD) { return "associated data longer than 64 MiB"; }
+    if (text_len > SC_GCM_MAX_TEXT) { return "text longer than 64 MiB"; }
+    if ((sc_gcm_not_bytes(key) | sc_gcm_not_bytes(iv) | sc_gcm_not_bytes(aad)) != 0) { return "input is not a list of bytes"; }
+    return "";
+}
+
+// The tag (SP 800-38D §7.1 steps 5-6) over aad and ciphertext c[0..n), into tag[0..16).
+// ctx must hold the key; h holds H = E(K, 0^128) as two words. False if the context
+// refused (it was wiped).
+bool sc_gcm_tag(ScAes256 ctx, List<int> h, List<int> iv, List<int> aad, List<int> c, int n, List<int> tag) {
+    List<int> y = new List<int>();
+    y.push(0);
+    y.push(0);
+    sc_gcm_ghash(y, h[0], h[1], aad, aad.len());
+    sc_gcm_ghash(y, h[0], h[1], c, n);
+    y[0] = y[0] ^ (aad.len() * 8);
+    y[1] = y[1] ^ (n * 8);
+    sc_gcm_mul(y, h[0], h[1]);
+    // J0 = IV || 0x00000001, enciphered, XOR the hash.
+    List<int> j0 = new List<int>();
+    for (int i = 0; i < 12; i += 1) { j0.push(iv[i]); }
+    j0.push(0);
+    j0.push(0);
+    j0.push(0);
+    j0.push(1);
+    bool ok = sc_aes256_encrypt_blocks(ctx, j0, 0, j0, 0, 1);
+    sc_gcm_store64(tag, 0, y[0]);
+    sc_gcm_store64(tag, 8, y[1]);
+    for (int i2 = 0; i2 < 16; i2 += 1) {
+        tag[i2] = tag[i2] ^ j0[i2];
+        j0[i2] = 0;
+    }
+    y[0] = 0;
+    y[1] = 0;
+    return ok;
+}
+
+// The key expanded and H = E(K, 0^128) as two words in h. If the key is refused the
+// context comes back wiped, so every later step refuses too.
+ScAes256 sc_gcm_setup(List<int> key, List<int> h) {
+    ScAes256 ctx = sc_aes256_init(key);
+    List<int> zero = new List<int>();
+    for (int i = 0; i < 16; i += 1) { zero.push(0); }
+    if (!sc_aes256_encrypt_blocks(ctx, zero, 0, zero, 0, 1)) { sc_aes256_wipe(ctx); }
+    h.push(sc_gcm_load64(zero, 0, 16));
+    h.push(sc_gcm_load64(zero, 8, 16));
+    for (int z = 0; z < 16; z += 1) { zero[z] = 0; }
+    return ctx;
+}
+
+List<int> sc_gcm_zeros(int n) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < n; i += 1) { out.push(0); }
+    return out;
+}
+
+// Authenticated encryption (SP 800-38D §7.1): ciphertext || 16-byte tag, the ciphertext as
+// long as the plaintext. key: 32 secret bytes. iv: 12 bytes, never reused under one key
+// (the API layer guarantees it). aad and plaintext within the bounds above.
+ScGcmResult sc_gcm_seal(List<int> key, List<int> iv, List<int> aad, List<int> plaintext) {
+    string why = sc_gcm_refusal(key, iv, aad, plaintext.len());
+    if (why != "") { return ScGcmResult.Fail(why); }
+    if (sc_gcm_not_bytes(plaintext) != 0) { return ScGcmResult.Fail("input is not a list of bytes"); }
+    int n = plaintext.len();
+    List<int> h = new List<int>();
+    ScAes256 ctx = sc_gcm_setup(key, h);
+    List<int> buf = sc_gcm_zeros(16 * SC_AES_MAX_PARALLEL);
+    List<int> out = sc_gcm_zeros(n + SC_GCM_TAG_BYTES);
+    bool ok = sc_gcm_ctr(ctx, iv, plaintext, out, n, buf);
+    List<int> tag = sc_gcm_zeros(SC_GCM_TAG_BYTES);
+    ok = sc_gcm_tag(ctx, h, iv, aad, out, n, tag) && ok;
+    for (int i = 0; i < SC_GCM_TAG_BYTES; i += 1) {
+        out[n + i] = tag[i];
+        tag[i] = 0;
+    }
+    h[0] = 0;
+    h[1] = 0;
+    sc_aes256_wipe(ctx);
+    if (!ok) {
+        for (int z = 0; z < out.len(); z += 1) { out[z] = 0; }
+        return ScGcmResult.Fail("key schedule refused the key");
+    }
+    return ScGcmResult.Ok(out);
+}
+
+// Authenticated decryption (SP 800-38D §7.2) of sealed = ciphertext || 16-byte tag. Gives
+// the plaintext only if the tag verifies; otherwise Fail("authentication failed") and no
+// plaintext is computed. Same key, IV and aad bounds as sc_gcm_seal; sealed is at least
+// 16 bytes and at most SC_GCM_MAX_TEXT + 16.
+ScGcmResult sc_gcm_open(List<int> key, List<int> iv, List<int> aad, List<int> sealed) {
+    if (sealed.len() < SC_GCM_TAG_BYTES) { return ScGcmResult.Fail("sealed text shorter than the tag"); }
+    int n = sealed.len() - SC_GCM_TAG_BYTES;
+    string why = sc_gcm_refusal(key, iv, aad, n);
+    if (why != "") { return ScGcmResult.Fail(why); }
+    if (sc_gcm_not_bytes(sealed) != 0) { return ScGcmResult.Fail("input is not a list of bytes"); }
+    List<int> h = new List<int>();
+    ScAes256 ctx = sc_gcm_setup(key, h);
+    List<int> tag = sc_gcm_zeros(SC_GCM_TAG_BYTES);
+    bool ok = sc_gcm_tag(ctx, h, iv, aad, sealed, n, tag);
+    int diff = 0;
+    for (int i = 0; i < SC_GCM_TAG_BYTES; i += 1) {
+        diff = diff | (tag[i] ^ sealed[n + i]);
+        tag[i] = 0;
+    }
+    h[0] = 0;
+    h[1] = 0;
+    if (!ok) {
+        sc_aes256_wipe(ctx);
+        return ScGcmResult.Fail("key schedule refused the key");
+    }
+    if (diff != 0) {
+        sc_aes256_wipe(ctx);
+        return ScGcmResult.Fail("authentication failed");
+    }
+    List<int> buf = sc_gcm_zeros(16 * SC_AES_MAX_PARALLEL);
+    List<int> out = sc_gcm_zeros(n);
+    bool decrypted = sc_gcm_ctr(ctx, iv, sealed, out, n, buf);
+    sc_aes256_wipe(ctx);
+    if (!decrypted) {
+        for (int z = 0; z < out.len(); z += 1) { out[z] = 0; }
+        return ScGcmResult.Fail("key schedule refused the key");
+    }
+    return ScGcmResult.Ok(out);
+}

@@ -1,0 +1,290 @@
+// Seachest internal: arithmetic modulo the primes of the NIST curves P-256 and P-384
+// (FIPS 186-5, SP 800-186 §3.2.1), for both the field prime p and the group order n.
+// Not part of the public API; lib/seachest/ecpoint.cap, ecdh.cap and ecdsa.cap use it.
+//
+// Representation. A residue is a List<int> of k limbs of 28 bits, least significant
+// first (k = 10 for 256-bit moduli, 14 for 384-bit ones, so 28k >= the modulus size).
+// Every function here takes and returns fully reduced residues (each limb 0..2^28-1,
+// value < m), so equal values have equal limbs.
+//
+// Limb bounds. Capstan ints are 64-bit signed and + - * trap on overflow, so every
+// intermediate must stay below 2^63:
+// - a limb product is below 2^56;
+// - a column of the Montgomery product collects at most k <= 14 products from a*b and
+//   at most 14 more from the reduction, plus a carry below 2^35: below 29 * 2^56 < 2^61;
+// - additions and subtractions carry limb by limb, so their limbs stay below 2^29.
+//
+// Multiplication is Montgomery's (R = 2^(28k)), in separated-operand-scanning form,
+// for any odd modulus. Inversion is Fermat's little theorem with the public exponent
+// m - 2, so it runs the same squarings and multiplications for every input.
+//
+// Constant time. Residues may be secret (private keys, per-message secrets, the
+// coordinates of a secret multiple). No branch, loop bound or list index here depends
+// on a residue's value: loops run over the public limb count, carries and borrows are
+// arithmetic, and every conditional subtraction or copy selects with a mask
+// (0 or -1) built from the sign of a borrow. Only the modulus and the exponent of an
+// inversion, both public, steer control flow.
+
+const int SC_EC_LIMB_BITS = 28;
+const int SC_EC_LIMB_MASK = 0xFFFFFFF;
+
+// A modulus and its Montgomery constants, with scratch space for the product.
+struct ScEcMod {
+    int k;            // number of limbs
+    int bytes;        // length of a big-endian encoding: 32 or 48
+    List<int> m;      // the modulus, k limbs
+    int m0inv;        // -m^-1 mod 2^28
+    List<int> one;    // R mod m: 1 in Montgomery form
+    List<int> r2;     // R^2 mod m: converts into Montgomery form
+    List<int> plain1; // the integer 1, to convert out of Montgomery form
+    List<int> t;      // scratch: the double-length product, 2k + 1 limbs
+    List<int> u;      // scratch: k limbs
+}
+
+// k zero limbs.
+List<int> sc_ec_zero(int k) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < k; i += 1) { out.push(0); }
+    return out;
+}
+
+// The value of one hexadecimal digit (public constants only).
+int sc_ec_hex_digit(int c) {
+    if (c >= 48 && c <= 57) { return c - 48; }
+    if (c >= 97 && c <= 102) { return c - 87; }
+    if (c >= 65 && c <= 70) { return c - 55; }
+    return -1;
+}
+
+// A public hexadecimal constant as k limbs. The constant must fit in 28k bits.
+List<int> sc_ec_hex_limbs(string hex, int k) {
+    List<int> out = sc_ec_zero(k);
+    int n = hex.len();
+    for (int i = 0; i < n; i += 1) {
+        int bit = (n - 1 - i) * 4;
+        int limb = bit / SC_EC_LIMB_BITS;
+        int shift = bit % SC_EC_LIMB_BITS;
+        int v = sc_ec_hex_digit(hex.at(i));
+        out[limb] = out[limb] | ((v << shift) & SC_EC_LIMB_MASK);
+        if (shift > 24) { out[limb + 1] = out[limb + 1] | (v >>> (SC_EC_LIMB_BITS - shift)); }
+    }
+    return out;
+}
+
+// Big-endian bytes (each 0..255, as the caller has checked) as k limbs. The byte
+// positions, not their values, decide where each byte goes, so a secret converts in
+// constant time. bytes.len() * 8 must not exceed 28k.
+List<int> sc_ec_bytes_limbs(List<int> bytes, int k) {
+    List<int> out = sc_ec_zero(k);
+    int n = bytes.len();
+    for (int i = 0; i < n; i += 1) {
+        int bit = (n - 1 - i) * 8;
+        int limb = bit / SC_EC_LIMB_BITS;
+        int shift = bit % SC_EC_LIMB_BITS;
+        int v = bytes[i];
+        out[limb] = out[limb] | ((v << shift) & SC_EC_LIMB_MASK);
+        if (shift > 20) { out[limb + 1] = out[limb + 1] | (v >>> (SC_EC_LIMB_BITS - shift)); }
+    }
+    return out;
+}
+
+// The low `nbytes` bytes of a limb vector, big-endian.
+List<int> sc_ec_limbs_bytes(List<int> a, int nbytes) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < nbytes; i += 1) {
+        int bit = (nbytes - 1 - i) * 8;
+        int limb = bit / SC_EC_LIMB_BITS;
+        int shift = bit % SC_EC_LIMB_BITS;
+        int v = a[limb] >>> shift;
+        if (shift > 20) { v = v | wrapping_shl(a[limb + 1], SC_EC_LIMB_BITS - shift); }
+        out.push(v & 0xFF);
+    }
+    return out;
+}
+
+// -1 if x == y, else 0, for 0 <= x, y < 2^62, without a branch.
+int sc_ec_ct_eq(int x, int y) {
+    return ((x ^ y) - 1) >> 63;
+}
+
+// r = a where mask is -1; r unchanged where mask is 0.
+void sc_ec_cmov(List<int> r, List<int> a, int mask) {
+    int k = r.len();
+    for (int i = 0; i < k; i += 1) { r[i] = r[i] ^ (mask & (r[i] ^ a[i])); }
+}
+
+void sc_ec_copy(List<int> r, List<int> a) {
+    int k = r.len();
+    for (int i = 0; i < k; i += 1) { r[i] = a[i]; }
+}
+
+void sc_ec_wipe(List<int> r) {
+    int k = r.len();
+    for (int i = 0; i < k; i += 1) { r[i] = 0; }
+}
+
+// -1 if every limb of a is zero, else 0.
+int sc_ec_is_zero(List<int> a) {
+    int acc = 0;
+    int k = a.len();
+    for (int i = 0; i < k; i += 1) { acc = acc | a[i]; }
+    return sc_ec_ct_eq(acc, 0);
+}
+
+// -1 if a == b (same length, reduced), else 0.
+int sc_ec_eq(List<int> a, List<int> b) {
+    int acc = 0;
+    int k = a.len();
+    for (int i = 0; i < k; i += 1) { acc = acc | (a[i] ^ b[i]); }
+    return sc_ec_ct_eq(acc, 0);
+}
+
+// -1 if a < b as integers (same limb count), else 0.
+int sc_ec_lt(List<int> a, List<int> b) {
+    int borrow = 0;
+    int k = a.len();
+    for (int i = 0; i < k; i += 1) { borrow = (a[i] - b[i] + borrow) >> SC_EC_LIMB_BITS; }
+    return borrow;
+}
+
+// r = a mod m for an a below 2m (one conditional subtraction).
+void sc_ec_mod_reduce_once(ScEcMod md, List<int> r, List<int> a) {
+    int borrow = 0;
+    for (int i = 0; i < md.k; i += 1) {
+        int d = a[i] - md.m[i] + borrow;
+        md.u[i] = d & SC_EC_LIMB_MASK;
+        borrow = d >> SC_EC_LIMB_BITS;
+    }
+    // borrow is -1 when a < m: keep a; otherwise take a - m.
+    for (int j = 0; j < md.k; j += 1) { r[j] = md.u[j] ^ (borrow & (md.u[j] ^ a[j])); }
+}
+
+// r = a + b mod m. r may be a or b.
+void sc_ec_mod_add(ScEcMod md, List<int> r, List<int> a, List<int> b) {
+    int carry = 0;
+    for (int i = 0; i < md.k; i += 1) {
+        int s = a[i] + b[i] + carry;
+        r[i] = s & SC_EC_LIMB_MASK;
+        carry = s >> SC_EC_LIMB_BITS;
+    }
+    int borrow = 0;
+    for (int j = 0; j < md.k; j += 1) {
+        int d = r[j] - md.m[j] + borrow;
+        md.u[j] = d & SC_EC_LIMB_MASK;
+        borrow = d >> SC_EC_LIMB_BITS;
+    }
+    // The sum is below 2m. keep is -1 when carry + borrow < 0, i.e. the sum is below m.
+    int keep = (carry + borrow) >> 63;
+    for (int q = 0; q < md.k; q += 1) { r[q] = md.u[q] ^ (keep & (md.u[q] ^ r[q])); }
+}
+
+// r = a - b mod m. r may be a or b.
+void sc_ec_mod_sub(ScEcMod md, List<int> r, List<int> a, List<int> b) {
+    int borrow = 0;
+    for (int i = 0; i < md.k; i += 1) {
+        int d = a[i] - b[i] + borrow;
+        r[i] = d & SC_EC_LIMB_MASK;
+        borrow = d >> SC_EC_LIMB_BITS;
+    }
+    // Add m back when the difference was negative (borrow is then -1).
+    int carry = 0;
+    for (int j = 0; j < md.k; j += 1) {
+        int s = r[j] + (md.m[j] & borrow) + carry;
+        r[j] = s & SC_EC_LIMB_MASK;
+        carry = s >> SC_EC_LIMB_BITS;
+    }
+}
+
+// r = a * b * R^-1 mod m (Montgomery product), for a, b < m. r may be a or b.
+void sc_ec_mod_mul(ScEcMod md, List<int> r, List<int> a, List<int> b) {
+    int k = md.k;
+    List<int> t = md.t;
+    List<int> m = md.m;
+    for (int z = 0; z <= 2 * k; z += 1) { t[z] = 0; }
+    for (int i = 0; i < k; i += 1) {
+        int ai = a[i];
+        for (int j = 0; j < k; j += 1) { t[i + j] = t[i + j] + ai * b[j]; }
+    }
+    for (int i2 = 0; i2 < k; i2 += 1) {
+        int q = ((t[i2] & SC_EC_LIMB_MASK) * md.m0inv) & SC_EC_LIMB_MASK;
+        for (int j2 = 0; j2 < k; j2 += 1) { t[i2 + j2] = t[i2 + j2] + q * m[j2]; }
+        // The low 28 bits of t[i2] are now zero; move the rest up.
+        t[i2 + 1] = t[i2 + 1] + (t[i2] >> SC_EC_LIMB_BITS);
+        t[i2] = 0;
+    }
+    for (int c = k; c < 2 * k; c += 1) {
+        t[c + 1] = t[c + 1] + (t[c] >> SC_EC_LIMB_BITS);
+        t[c] = t[c] & SC_EC_LIMB_MASK;
+    }
+    // The result t[k..2k] is below 2m; subtract m unless that borrows.
+    int borrow = 0;
+    for (int j3 = 0; j3 < k; j3 += 1) {
+        int d = t[k + j3] - m[j3] + borrow;
+        md.u[j3] = d & SC_EC_LIMB_MASK;
+        borrow = d >> SC_EC_LIMB_BITS;
+    }
+    int keep = (t[2 * k] + borrow) >> 63;
+    for (int j4 = 0; j4 < k; j4 += 1) { r[j4] = md.u[j4] ^ (keep & (md.u[j4] ^ t[k + j4])); }
+    for (int z2 = 0; z2 <= 2 * k; z2 += 1) { t[z2] = 0; }
+}
+
+// Clear a modulus's scratch space, which holds the last product's intermediates.
+// Callers do this before returning from an operation on secret values.
+void sc_ec_mod_wipe_scratch(ScEcMod md) {
+    sc_ec_wipe(md.t);
+    sc_ec_wipe(md.u);
+}
+
+// r = a * R mod m: into Montgomery form. a must be below m.
+void sc_ec_mod_to_mont(ScEcMod md, List<int> r, List<int> a) {
+    sc_ec_mod_mul(md, r, a, md.r2);
+}
+
+// r = a * R^-1 mod m: out of Montgomery form.
+void sc_ec_mod_from_mont(ScEcMod md, List<int> r, List<int> a) {
+    sc_ec_mod_mul(md, r, a, md.plain1);
+}
+
+// r = a^-1 in Montgomery form, for a in Montgomery form (a = 0 gives 0), as
+// a^(m-2) by Fermat's little theorem. The exponent is public; the work is the same
+// for every a. r may be a.
+void sc_ec_mod_inv(ScEcMod md, List<int> r, List<int> a) {
+    List<int> e = sc_ec_zero(md.k);
+    sc_ec_copy(e, md.m);
+    // e = m - 2. The low limb of every modulus used here is at least 3 (sc_ec_mod_new
+    // requires it), so no borrow.
+    e[0] = e[0] - 2;
+    List<int> base = sc_ec_zero(md.k);
+    sc_ec_copy(base, a);
+    List<int> acc = sc_ec_zero(md.k);
+    sc_ec_copy(acc, md.one);
+    for (int bit = md.k * SC_EC_LIMB_BITS - 1; bit >= 0; bit -= 1) {
+        sc_ec_mod_mul(md, acc, acc, acc);
+        if (((e[bit / SC_EC_LIMB_BITS] >>> (bit % SC_EC_LIMB_BITS)) & 1) == 1) { sc_ec_mod_mul(md, acc, acc, base); }
+    }
+    sc_ec_copy(r, acc);
+    sc_ec_wipe(acc);
+    sc_ec_wipe(base);
+}
+
+// A modulus from its public hexadecimal value: an odd number of at most 28k bits whose
+// low 28-bit limb is at least 3 (true of the P-256 and P-384 p and n). Computes -m^-1 mod 2^28 by Newton's iteration, and R, R^2 mod m by doubling.
+ScEcMod sc_ec_mod_new(string hex, int k, int bytes) {
+    List<int> m = sc_ec_hex_limbs(hex, k);
+    // x = m0^-1 mod 2^28: m0 * m0 = 1 mod 8, and each step doubles the correct bits.
+    int x = m[0];
+    for (int s = 0; s < 4; s += 1) {
+        x = wrapping_mul(x, wrapping_sub(2, wrapping_mul(m[0], x))) & SC_EC_LIMB_MASK;
+    }
+    List<int> plain1 = sc_ec_zero(k);
+    plain1[0] = 1;
+    ScEcMod md = new ScEcMod{k: k, bytes: bytes, m: m, m0inv: (0 - x) & SC_EC_LIMB_MASK, one: sc_ec_zero(k), r2: sc_ec_zero(k), plain1: plain1, t: sc_ec_zero(2 * k + 1), u: sc_ec_zero(k)};
+    // R mod m = 2^(28k) mod m, then R^2 mod m = R * 2^(28k) mod m, by doubling 1.
+    List<int> v = sc_ec_zero(k);
+    v[0] = 1;
+    for (int d = 0; d < k * SC_EC_LIMB_BITS; d += 1) { sc_ec_mod_add(md, v, v, v); }
+    sc_ec_copy(md.one, v);
+    for (int d2 = 0; d2 < k * SC_EC_LIMB_BITS; d2 += 1) { sc_ec_mod_add(md, v, v, v); }
+    sc_ec_copy(md.r2, v);
+    return md;
+}

@@ -1,0 +1,161 @@
+// Seachest internal: SHA-384 and SHA-512 (FIPS 180-4 §6.4, §6.5). Not part of the public
+// API; callers use lib/seachest/api.cap, which checks the module state, runs the
+// known-answer test and validates the input before it calls here.
+//
+// Word arithmetic: a SHA-512 word is a 64-bit value held in one Capstan int, read as
+// two's complement. Addition modulo 2^64 uses the wrapping_add builtin (SPEC.md,
+// "Expressions"), because ordinary `+` is overflow-checked and would trap. Rotations
+// use `>>>` (logical shift) and wrapping_shl. AND, OR, XOR and NOT need no care: they
+// act on all 64 bits. This is the direct reading of FIPS 180-4, with no split into
+// 32-bit halves.
+//
+// Constant time: the message and the chaining state may be secret (HMAC keys, PBKDF2
+// passwords, DRBG state). They only flow through arithmetic; no branch, loop bound or
+// list index depends on them. Only the lengths (the message length and the length
+// already hashed) are public and steer the loops. Working state (the schedule, the
+// tail block, the chaining value) is wiped before return.
+
+const int SC_SHA512_BLOCK = 128;
+
+// The 80 round constants of FIPS 180-4 §4.2.3.
+List<int> sc_sha512_k() {
+    List<int> k = new List<int>();
+    k.push(0x428a2f98d728ae22); k.push(0x7137449123ef65cd); k.push(0xb5c0fbcfec4d3b2f); k.push(0xe9b5dba58189dbbc);
+    k.push(0x3956c25bf348b538); k.push(0x59f111f1b605d019); k.push(0x923f82a4af194f9b); k.push(0xab1c5ed5da6d8118);
+    k.push(0xd807aa98a3030242); k.push(0x12835b0145706fbe); k.push(0x243185be4ee4b28c); k.push(0x550c7dc3d5ffb4e2);
+    k.push(0x72be5d74f27b896f); k.push(0x80deb1fe3b1696b1); k.push(0x9bdc06a725c71235); k.push(0xc19bf174cf692694);
+    k.push(0xe49b69c19ef14ad2); k.push(0xefbe4786384f25e3); k.push(0x0fc19dc68b8cd5b5); k.push(0x240ca1cc77ac9c65);
+    k.push(0x2de92c6f592b0275); k.push(0x4a7484aa6ea6e483); k.push(0x5cb0a9dcbd41fbd4); k.push(0x76f988da831153b5);
+    k.push(0x983e5152ee66dfab); k.push(0xa831c66d2db43210); k.push(0xb00327c898fb213f); k.push(0xbf597fc7beef0ee4);
+    k.push(0xc6e00bf33da88fc2); k.push(0xd5a79147930aa725); k.push(0x06ca6351e003826f); k.push(0x142929670a0e6e70);
+    k.push(0x27b70a8546d22ffc); k.push(0x2e1b21385c26c926); k.push(0x4d2c6dfc5ac42aed); k.push(0x53380d139d95b3df);
+    k.push(0x650a73548baf63de); k.push(0x766a0abb3c77b2a8); k.push(0x81c2c92e47edaee6); k.push(0x92722c851482353b);
+    k.push(0xa2bfe8a14cf10364); k.push(0xa81a664bbc423001); k.push(0xc24b8b70d0f89791); k.push(0xc76c51a30654be30);
+    k.push(0xd192e819d6ef5218); k.push(0xd69906245565a910); k.push(0xf40e35855771202a); k.push(0x106aa07032bbd1b8);
+    k.push(0x19a4c116b8d2d0c8); k.push(0x1e376c085141ab53); k.push(0x2748774cdf8eeb99); k.push(0x34b0bcb5e19b48a8);
+    k.push(0x391c0cb3c5c95a63); k.push(0x4ed8aa4ae3418acb); k.push(0x5b9cca4f7763e373); k.push(0x682e6ff3d6b2b8a3);
+    k.push(0x748f82ee5defb2fc); k.push(0x78a5636f43172f60); k.push(0x84c87814a1f0ab72); k.push(0x8cc702081a6439ec);
+    k.push(0x90befffa23631e28); k.push(0xa4506cebde82bde9); k.push(0xbef9a3f7b2c67915); k.push(0xc67178f2e372532b);
+    k.push(0xca273eceea26619c); k.push(0xd186b8c721c0c207); k.push(0xeada7dd6cde0eb1e); k.push(0xf57d4f7fee6ed178);
+    k.push(0x06f067aa72176fba); k.push(0x0a637dc5a2c898a6); k.push(0x113f9804bef90dae); k.push(0x1b710b35131c471b);
+    k.push(0x28db77f523047d84); k.push(0x32caab7b40c72493); k.push(0x3c9ebe0a15c9bebc); k.push(0x431d67c49c100d4c);
+    k.push(0x4cc5d4becb3e42b6); k.push(0x597f299cfc657e2a); k.push(0x5fcb6fab3ad6faec); k.push(0x6c44198c4a475817);
+    return k;
+}
+
+// The initial hash value: SHA-512 (§5.3.5) or SHA-384 (§5.3.4).
+List<int> sc_sha512_iv(bool sha384) {
+    List<int> h = new List<int>();
+    if (sha384) {
+        h.push(0xcbbb9d5dc1059ed8); h.push(0x629a292a367cd507); h.push(0x9159015a3070dd17); h.push(0x152fecd8f70e5939);
+        h.push(0x67332667ffc00b31); h.push(0x8eb44a8768581511); h.push(0xdb0c2e0d64f98fa7); h.push(0x47b5481dbefa4fa4);
+    } else {
+        h.push(0x6a09e667f3bcc908); h.push(0xbb67ae8584caa73b); h.push(0x3c6ef372fe94f82b); h.push(0xa54ff53a5f1d36f1);
+        h.push(0x510e527fade682d1); h.push(0x9b05688c2b3e6c1f); h.push(0x1f83d9abfb41bd6b); h.push(0x5be0cd19137e2179);
+    }
+    return h;
+}
+
+int sc_sha512_rotr(int x, int n) {
+    return (x >>> n) | wrapping_shl(x, 64 - n);
+}
+
+// A list of n zeros.
+List<int> sc_sha512_zeros(int n) {
+    List<int> z = new List<int>();
+    for (int i = 0; i < n; i += 1) { z.push(0); }
+    return z;
+}
+
+// Fold the 128-byte block data[at .. at+127] into the chaining value h (8 words). k is
+// sc_sha512_k() and w an 80-word scratch list, wiped on return.
+void sc_sha512_block(List<int> h, List<int> k, List<int> w, List<int> data, int at) {
+    for (int t = 0; t < 16; t += 1) {
+        int p = at + t * 8;
+        w[t] = wrapping_shl(data[p], 56) | (data[p + 1] << 48) | (data[p + 2] << 40) | (data[p + 3] << 32)
+            | (data[p + 4] << 24) | (data[p + 5] << 16) | (data[p + 6] << 8) | data[p + 7];
+    }
+    for (int t2 = 16; t2 < 80; t2 += 1) {
+        int x = w[t2 - 15];
+        int y = w[t2 - 2];
+        int s0 = sc_sha512_rotr(x, 1) ^ sc_sha512_rotr(x, 8) ^ (x >>> 7);
+        int s1 = sc_sha512_rotr(y, 19) ^ sc_sha512_rotr(y, 61) ^ (y >>> 6);
+        w[t2] = wrapping_add(wrapping_add(w[t2 - 16], s0), wrapping_add(w[t2 - 7], s1));
+    }
+    int a = h[0];
+    int b = h[1];
+    int c = h[2];
+    int d = h[3];
+    int e = h[4];
+    int f = h[5];
+    int g = h[6];
+    int hh = h[7];
+    for (int r = 0; r < 80; r += 1) {
+        int big1 = sc_sha512_rotr(e, 14) ^ sc_sha512_rotr(e, 18) ^ sc_sha512_rotr(e, 41);
+        int ch = (e & f) ^ ((~e) & g);
+        int t1 = wrapping_add(wrapping_add(wrapping_add(hh, big1), wrapping_add(ch, k[r])), w[r]);
+        int big0 = sc_sha512_rotr(a, 28) ^ sc_sha512_rotr(a, 34) ^ sc_sha512_rotr(a, 39);
+        int maj = (a & b) ^ (a & c) ^ (b & c);
+        hh = g;
+        g = f;
+        f = e;
+        e = wrapping_add(d, t1);
+        d = c;
+        c = b;
+        b = a;
+        a = wrapping_add(t1, wrapping_add(big0, maj));
+    }
+    h[0] = wrapping_add(h[0], a);
+    h[1] = wrapping_add(h[1], b);
+    h[2] = wrapping_add(h[2], c);
+    h[3] = wrapping_add(h[3], d);
+    h[4] = wrapping_add(h[4], e);
+    h[5] = wrapping_add(h[5], f);
+    h[6] = wrapping_add(h[6], g);
+    h[7] = wrapping_add(h[7], hh);
+    for (int z = 0; z < 80; z += 1) { w[z] = 0; }
+}
+
+// Finish a hash whose chaining value h already covers `prefix` bytes (a multiple of
+// 128; 0 for a plain hash): hash msg after them, pad (§5.1.2) and return the first
+// outLen bytes of the result (64 for SHA-512, 48 for SHA-384). h is wiped. HMAC uses a
+// nonzero prefix to start from its precomputed keyed state.
+//
+// Bounds: msg holds bytes 0..255 (the caller validates them); prefix + msg.len() is
+// below 2^60 bytes, so the bit length fits in the low 64 bits of the length field;
+// 1 <= outLen <= 64.
+List<int> sc_sha512_finish(List<int> h, List<int> k, int prefix, List<int> msg, int outLen) {
+    int n = msg.len();
+    List<int> w = sc_sha512_zeros(80);
+    int full = n / SC_SHA512_BLOCK;
+    for (int b = 0; b < full; b += 1) { sc_sha512_block(h, k, w, msg, b * SC_SHA512_BLOCK); }
+    int rest = n - full * SC_SHA512_BLOCK;
+    int tailLen = SC_SHA512_BLOCK;
+    if (rest + 17 > SC_SHA512_BLOCK) { tailLen = 2 * SC_SHA512_BLOCK; }
+    List<int> tail = sc_sha512_zeros(tailLen);
+    for (int i = 0; i < rest; i += 1) { tail[i] = msg[full * SC_SHA512_BLOCK + i]; }
+    tail[rest] = 0x80;
+    int bits = (prefix + n) * 8;
+    for (int j = 0; j < 8; j += 1) { tail[tailLen - 1 - j] = (bits >>> (j * 8)) & 0xFF; }
+    sc_sha512_block(h, k, w, tail, 0);
+    if (tailLen > SC_SHA512_BLOCK) { sc_sha512_block(h, k, w, tail, SC_SHA512_BLOCK); }
+    for (int z = 0; z < tailLen; z += 1) { tail[z] = 0; }
+    List<int> out = new List<int>();
+    for (int q = 0; q < 8; q += 1) {
+        for (int s = 56; s >= 0; s -= 8) {
+            if (out.len() < outLen) { out.push((h[q] >>> s) & 0xFF); }
+        }
+        h[q] = 0;
+    }
+    return out;
+}
+
+// The SHA-512 digest of msg: 64 bytes. Bounds as sc_sha512_finish.
+List<int> sc_sha512(List<int> msg) {
+    return sc_sha512_finish(sc_sha512_iv(false), sc_sha512_k(), 0, msg, 64);
+}
+
+// The SHA-384 digest of msg: 48 bytes. Bounds as sc_sha512_finish.
+List<int> sc_sha384(List<int> msg) {
+    return sc_sha512_finish(sc_sha512_iv(true), sc_sha512_k(), 0, msg, 48);
+}

@@ -1,0 +1,156 @@
+// Seachest internal: ECDSA over P-256 and P-384 (FIPS 186-5 §6.4): signature
+// generation with a caller-supplied per-message secret k, verification, and the
+// pairwise consistency test. Not part of the public API. Hashing happens outside: these
+// functions take the message digest as bytes. The API layer draws k from the DRBG by
+// the same testing-candidates method as private keys (FIPS 186-5 A.3.2), and draws a
+// new k if signing reports r = 0 or s = 0. Deterministic k (RFC 6979 / FIPS 186-5
+// §6.3.2) needs HMAC, which Seachest does not have yet.
+//
+// Secret here: the private key d, the per-message secret k, k^-1 and the point k*G.
+// They pass only through the constant-time field and point code; range checks on them
+// are masked, and the branches that follow depend only on the verdict (a key or k out
+// of range is an error, r = 0 or s = 0 makes the caller retry; both are public
+// events). Verification handles only public values and may branch. Secret working
+// values are wiped before returning.
+
+import "ecdh.cap";
+
+// The largest digest accepted: 64 bytes (SHA-512, SHA3-512, SHAKE256 at 512 bits).
+const int SC_ECDSA_MAX_DIGEST = 64;
+
+// A signature (r, s), each c.bytes big-endian bytes, or an error with r and s empty.
+struct ScEcdsaSig {
+    bool ok;
+    string reason;
+    List<int> r;
+    List<int> s;
+}
+
+ScEcdsaSig sc_ecdsa_error(string reason) {
+    return new ScEcdsaSig{ok: false, reason: reason, r: new List<int>(), s: new List<int>()};
+}
+
+// The integer e of FIPS 186-5 §6.4.1 step 3-4, reduced mod n, as limbs: the leftmost
+// min(8 * digest.len(), len(n)) bits of the digest. len(n) is 256 or 384, a whole
+// number of bytes, so this is the first c.bytes bytes of a longer digest. e < 2^len(n)
+// < 2n, so one conditional subtraction reduces it. The digest is public.
+List<int> sc_ecdsa_digest_scalar(ScEcCurve c, List<int> digest) {
+    List<int> head = new List<int>();
+    int take = digest.len();
+    if (take > c.bytes) { take = c.bytes; }
+    for (int i = 0; i < take; i += 1) { head.push(digest[i]); }
+    List<int> e = sc_ec_bytes_limbs(head, c.n.k);
+    sc_ec_mod_reduce_once(c.n, e, e);
+    return e;
+}
+
+// True if the digest is 1..SC_ECDSA_MAX_DIGEST bytes 0..255.
+bool sc_ecdsa_digest_ok(List<int> digest) {
+    if (digest.len() < 1 || digest.len() > SC_ECDSA_MAX_DIGEST) { return false; }
+    return sc_ec_all_bytes(digest) == -1;
+}
+
+// ECDSA signature generation (FIPS 186-5 §6.4.1) of a message digest with private key
+// d and per-message secret k, both c.bytes bytes in [1, n - 1]:
+// R = k*G, r = x(R) mod n, s = k^-1 (e + r d) mod n. Errors: a digest, d or k out of
+// bounds; r = 0 or s = 0, after which the caller draws a new k (probability ~2^-256).
+ScEcdsaSig sc_ecdsa_sign(ScEcCurve c, List<int> d, List<int> digest, List<int> k) {
+    if (!sc_ecdsa_digest_ok(digest)) { return sc_ecdsa_error("digest is not 1..64 bytes"); }
+    if (d.len() != c.bytes || sc_ec_all_bytes(d) == 0 || sc_ec_scalar_in_range(c, d) == 0) {
+        return sc_ecdsa_error("invalid private key");
+    }
+    if (k.len() != c.bytes || sc_ec_all_bytes(k) == 0 || sc_ec_scalar_in_range(c, k) == 0) {
+        return sc_ecdsa_error("invalid per-message secret");
+    }
+    ScEcMod fn = c.n;
+    // R = k*G and r = x(R) mod n (x < p < 2n).
+    ScEcPoint pt = sc_ec_point_base(c);
+    sc_ec_scalar_mul(c, pt, pt, k);
+    List<int> x = sc_ec_zero(c.p.k);
+    List<int> y = sc_ec_zero(c.p.k);
+    sc_ec_point_affine(c, x, y, pt);
+    sc_ec_point_wipe(pt);
+    sc_ec_wipe(y);
+    List<int> r = sc_ec_zero(fn.k);
+    sc_ec_mod_reduce_once(fn, r, x);
+    sc_ec_wipe(x);
+    if (sc_ec_is_zero(r) == -1) { return sc_ecdsa_error("r is zero; draw a new k"); }
+    // In Montgomery form mod n: s = k^-1 (e + r d).
+    List<int> kl = sc_ec_bytes_limbs(k, fn.k);
+    List<int> km = sc_ec_zero(fn.k);
+    sc_ec_mod_to_mont(fn, km, kl);
+    sc_ec_wipe(kl);
+    sc_ec_mod_inv(fn, km, km);
+    List<int> dl = sc_ec_bytes_limbs(d, fn.k);
+    List<int> dm = sc_ec_zero(fn.k);
+    sc_ec_mod_to_mont(fn, dm, dl);
+    sc_ec_wipe(dl);
+    List<int> rm = sc_ec_zero(fn.k);
+    sc_ec_mod_to_mont(fn, rm, r);
+    List<int> em = sc_ec_zero(fn.k);
+    sc_ec_mod_to_mont(fn, em, sc_ecdsa_digest_scalar(c, digest));
+    List<int> s = sc_ec_zero(fn.k);
+    sc_ec_mod_mul(fn, s, rm, dm);
+    sc_ec_mod_add(fn, s, s, em);
+    sc_ec_mod_mul(fn, s, s, km);
+    sc_ec_mod_from_mont(fn, s, s);
+    sc_ec_wipe(km);
+    sc_ec_wipe(dm);
+    sc_ec_wipe(rm);
+    sc_ec_wipe(em);
+    sc_ec_mod_wipe_scratch(fn);
+    if (sc_ec_is_zero(s) == -1) { return sc_ecdsa_error("s is zero; draw a new k"); }
+    return new ScEcdsaSig{ok: true, reason: "", r: sc_ec_limbs_bytes(r, c.bytes), s: sc_ec_limbs_bytes(s, c.bytes)};
+}
+
+// ECDSA signature verification (FIPS 186-5 §6.4.2) of (r, s) on a message digest under
+// the public key (qx, qy). False for an invalid public key (full validation,
+// SP 800-56A §5.6.2.3.3), a digest out of bounds, r or s not c.bytes bytes or outside
+// [1, n - 1], R = u1*G + u2*Q = O, or x(R) mod n != r. All inputs are public.
+bool sc_ecdsa_verify(ScEcCurve c, List<int> qx, List<int> qy, List<int> digest, List<int> r, List<int> s) {
+    if (!sc_ecdsa_digest_ok(digest)) { return false; }
+    if (!sc_ec_public_key_valid(c, qx, qy)) { return false; }
+    if (r.len() != c.bytes || s.len() != c.bytes) { return false; }
+    if (sc_ec_all_bytes(r) == 0 || sc_ec_all_bytes(s) == 0) { return false; }
+    if (sc_ec_scalar_in_range(c, r) == 0 || sc_ec_scalar_in_range(c, s) == 0) { return false; }
+    ScEcMod fn = c.n;
+    List<int> rl = sc_ec_bytes_limbs(r, fn.k);
+    // w = s^-1, u1 = e w, u2 = r w (mod n).
+    List<int> w = sc_ec_zero(fn.k);
+    sc_ec_mod_to_mont(fn, w, sc_ec_bytes_limbs(s, fn.k));
+    sc_ec_mod_inv(fn, w, w);
+    List<int> u1 = sc_ec_zero(fn.k);
+    sc_ec_mod_to_mont(fn, u1, sc_ecdsa_digest_scalar(c, digest));
+    sc_ec_mod_mul(fn, u1, u1, w);
+    sc_ec_mod_from_mont(fn, u1, u1);
+    List<int> u2 = sc_ec_zero(fn.k);
+    sc_ec_mod_to_mont(fn, u2, rl);
+    sc_ec_mod_mul(fn, u2, u2, w);
+    sc_ec_mod_from_mont(fn, u2, u2);
+    // R = u1*G + u2*Q.
+    ScEcPoint a = sc_ec_point_base(c);
+    sc_ec_scalar_mul(c, a, a, sc_ec_limbs_bytes(u1, c.bytes));
+    ScEcPoint b = sc_ec_point_from_affine(c, sc_ec_bytes_limbs(qx, c.p.k), sc_ec_bytes_limbs(qy, c.p.k));
+    sc_ec_scalar_mul(c, b, b, sc_ec_limbs_bytes(u2, c.bytes));
+    sc_ec_point_add(c, a, a, b);
+    if (sc_ec_point_is_identity(a) == -1) { return false; }
+    List<int> x = sc_ec_zero(c.p.k);
+    List<int> y = sc_ec_zero(c.p.k);
+    sc_ec_point_affine(c, x, y, a);
+    List<int> v = sc_ec_zero(fn.k);
+    sc_ec_mod_reduce_once(fn, v, x);
+    return sc_ec_eq(v, rl) == -1;
+}
+
+// The pairwise consistency test for an ECDSA key pair (FIPS 140-3 IG 10.3.A, FIPS 186-5
+// §6.4): sign a fixed digest with d and the per-message secret k (from the DRBG; the
+// caller retries with a new k if signing reports r = 0 or s = 0, so a false here is a
+// failure), then verify the signature under Q. The module enters the error state if it
+// fails.
+bool sc_ecdsa_pct(ScEcCurve c, List<int> d, List<int> qx, List<int> qy, List<int> k) {
+    List<int> digest = new List<int>();
+    for (int i = 0; i < c.bytes; i += 1) { digest.push((i * 37 + 11) & 0xFF); }
+    ScEcdsaSig sig = sc_ecdsa_sign(c, d, digest, k);
+    if (!sig.ok) { return false; }
+    return sc_ecdsa_verify(c, qx, qy, digest, sig.r, sig.s);
+}
