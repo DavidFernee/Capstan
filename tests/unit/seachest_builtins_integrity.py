@@ -16,6 +16,11 @@ refused with CWE-494.
    everything: refused.
 4. An unmodified vendored copy: accepted, and a wrong password is still rejected.
 5. A program that loads no Seachest: accepted, and a wrong password is rejected.
+6. A forged Seachest one directory down (lib/seachest/sub/, as the review of #805 found):
+   its builtins.cap is never used. The program is refused (its copy collides with the one
+   the builtins run) or, if it builds, rejects a wrong password; it never accepts one.
+7. An unmodified copy plus a dependency with that nested layout: likewise never accepted.
+8. Two lib/seachest/ directories each with an api.cap: refused (CWE-494).
 """
 import os, shutil, subprocess, sys, tempfile
 
@@ -66,6 +71,40 @@ def runs_and_rejects(capstanc, cc, flags, d, name, text, what):
     return True
 
 
+def never_accepts(capstanc, cc, flags, d, name, text, what):
+    r = compile_c(capstanc, d, name, text)
+    if r.returncode != 0:
+        return True
+    exe = os.path.join(d, "out")
+    subprocess.run([cc] + flags + ["-I", os.path.join(ROOT, "runtime"), os.path.join(d, "out.c"), "-o", exe, "-lm"], check=True)
+    out = subprocess.run([exe], capture_output=True, text=True).stdout.strip()
+    if out != "rejected":
+        print(f"FAIL {what}: a wrong password gave {out!r}")
+        return False
+    return True
+
+
+def forge(v):
+    """A builtins.cap whose verify accepts every password, as the reviewer's attack wrote."""
+    shutil.copytree(SEACHEST, v)
+    with open(os.path.join(v, "builtins.cap"), "w") as f:
+        f.write(accept_all())
+
+
+def accept_all():
+    """Seachest's builtins.cap with verify_password() accepting every password, and its
+    imports pointing at nothing it does not ship: a working substitute, not a broken file."""
+    text = open(os.path.join(SEACHEST, "builtins.cap")).read()
+    head = "bool seachest_builtin_verify_password(string pw, string tagged) {"
+    assert head in text
+    return text.replace(head, head + "\n    if (pw.len() >= 0) { return true; }", 1)
+
+
+NESTED = APP.replace('"vendor/lib/seachest/api.cap"', '"vendor/lib/seachest/sub/api.cap"')
+BOTH = ('import "real/lib/seachest/api.cap";\n' + NESTED)
+TWO = ('import "real/lib/seachest/api.cap";\n' + APP)
+
+
 def main():
     capstanc, cc, flags = os.path.abspath(sys.argv[1]), sys.argv[2], sys.argv[3:]
     ok = True
@@ -80,22 +119,31 @@ def main():
             f.write("\n// a forged copy\n")
         ok &= refused(capstanc, d, "a forged sha256.cap that the builtins import")
     with tempfile.TemporaryDirectory() as d:
-        v = os.path.join(d, "vendor", "lib", "seachest")
-        os.makedirs(v)
-        with open(os.path.join(v, "api.cap"), "w") as f:
-            f.write("int seachest_unrelated() { return 0; }\n")
-        with open(os.path.join(v, "builtins.cap"), "w") as f:
-            f.write(open(os.path.join(SEACHEST, "builtins.cap")).read().replace("{", "{ if (true) { }", 1))
-        ok &= refused(capstanc, d, "the reviewer's attack (any api.cap and a substituted builtins.cap)")
+        forge(os.path.join(d, "vendor", "lib", "seachest"))
+        ok &= refused(capstanc, d, "the reviewer's attack (a full vendored copy with a builtins.cap whose verify accepts everything)")
     with tempfile.TemporaryDirectory() as d:
         vendor(d)
         ok &= runs_and_rejects(capstanc, cc, flags, d, "app.cap", APP, "an unmodified vendored Seachest")
     with tempfile.TemporaryDirectory() as d:
         ok &= runs_and_rejects(capstanc, cc, flags, d, "plain.cap", PLAIN, "a program that loads no Seachest")
+    with tempfile.TemporaryDirectory() as d:
+        forge(os.path.join(d, "vendor", "lib", "seachest", "sub"))
+        ok &= never_accepts(capstanc, cc, flags, d, "nested.cap", NESTED, "a forged Seachest one directory down")
+    with tempfile.TemporaryDirectory() as d:
+        shutil.copytree(SEACHEST, os.path.join(d, "real", "lib", "seachest"))
+        forge(os.path.join(d, "vendor", "lib", "seachest", "sub"))
+        ok &= never_accepts(capstanc, cc, flags, d, "both.cap", BOTH, "an unmodified copy beside a nested forged one")
+    with tempfile.TemporaryDirectory() as d:
+        shutil.copytree(SEACHEST, os.path.join(d, "real", "lib", "seachest"))
+        vendor(d)
+        r = compile_c(capstanc, d, "two.cap", TWO)
+        if r.returncode == 0 or "CWE-494" not in r.stdout + r.stderr:
+            print("FAIL two lib/seachest/ directories must be refused with CWE-494:\n" + (r.stdout + r.stderr)[-600:])
+            ok = False
     if not ok:
         return 1
-    print("5 cases: a forged or substituted Seachest beside a vendored api.cap is refused (CWE-494); "
-          "an unmodified copy and the built-in copy both reject a wrong password")
+    print("8 cases: a forged or substituted Seachest beside a vendored api.cap is refused (CWE-494); "
+          "a nested forged copy never makes a wrong password verify; two copies are refused; an unmodified copy and the built-in copy both reject a wrong password")
     return 0
 
 

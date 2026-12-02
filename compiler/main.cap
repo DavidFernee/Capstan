@@ -71,12 +71,20 @@ bool uses_seachest_builtins(List<Node> decls) {
 // builtins.cap that some other file brought in: if one was loaded from elsewhere, both
 // define the builtins' functions and the program does not compile (a dependency cannot
 // replace them). "" if exactly the chosen file is already loaded.
+//
+// Only an api.cap that sits directly in a lib/seachest/ directory counts (not one in a
+// subdirectory such as lib/seachest/sub/, whose files are not checked against the built-in
+// copy), and a program that loads two such directories is refused (CWE-494): which copy the
+// builtins ran would otherwise depend on the order of the imports. "!" marks that refusal.
 string seachest_builtins_path(List<string> files) {
     string dir = SEACHEST_EMBED_DIR;
     for (int i = 0; i < files.len(); i += 1) {
         string p = files[i];
-        string d = dir_of(p);
-        if (path_in_seachest(p) && p.slice(d.len(), p.len()) == "api.cap") { dir = d; }
+        if (path_in_seachest(p) && seachest_rel(p) == "api.cap") {
+            string d = dir_of(p);
+            if (dir != SEACHEST_EMBED_DIR && dir != d) { return "!"; }
+            dir = d;
+        }
     }
     string want = dir + "builtins.cap";
     for (int j = 0; j < files.len(); j += 1) {
@@ -209,7 +217,9 @@ int main() {
             seachest_added = true;
             if (error_count(ctx) == 0 && !budget.exhausted && uses_seachest_builtins(decls)) {
                 string bp = seachest_builtins_path(ctx.files);
-                if (bp != "") {
+                if (bp == "!") {
+                    report(ctx, 0, 0, true, "CWE-494", "the program loads Seachest's api.cap from two different lib/seachest/ directories; load one copy of Seachest");
+                } else if (bp != "") {
                     queue.push(bp);
                     from_file.push(-1);
                     from_line.push(0);
