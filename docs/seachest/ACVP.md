@@ -21,7 +21,7 @@ the limits `lib/seachest/` enforces:
 | PBKDF | HMAC-SHA2-256 and HMAC-SHA2-512; at least 1,000 iterations; output 112–4,096 bits | `seachest_pbkdf2`, `SC_PBKDF2_*` |
 | KDA HKDF (SP 800-56C r2) | HMAC-SHA2-256/384/512, default or random salt, hybrid shared secret Z ‖ T | `seachest_hkdf` |
 | ECDSA (FIPS 186-5) | keyGen by testing candidates, keyVer, sigGen and sigVer: P-256 with SHA2-256, P-384 with SHA2-384 | `seachest_sign`, `seachest_verify` |
-| KAS-ECC-SSC (SP 800-56A r3) | ephemeral unified, P-256 and P-384, initiator and responder | `seachest_kem_*` (the ECDH kinds and the hybrid's ECDH half) |
+| KAS-ECC-SSC (SP 800-56A r3) | One-Pass DH, C(1e, 1s): the module's ephemeral-static key establishment; P-256 and P-384, initiator (ephemeral key) and responder (static key) | `seachest_kem_*` (the ECDH kinds and the hybrid's ECDH half) |
 | ML-KEM (FIPS 203) | ML-KEM-1024: keyGen, encapsulation, decapsulation, both key checks | `seachest_kem_*` |
 | ML-DSA (FIPS 204) | ML-DSA-87: keyGen; hedged signing and verification, pure, with a context of 0–255 bytes | `seachest_sign`, `seachest_verify` |
 
@@ -70,7 +70,7 @@ within Seachest's scope, and the local gap sets described below, with no failure
 | ML-KEM keyGen, encapDecap (all three parameter sets) | 75, 165 |
 | ML-DSA keyGen, sigGen, sigVer (all three parameter sets) | 75, 270, 135 |
 | KDA HKDF (SHA2-256/384/512 groups) | 300 |
-| Local: AES-256-GCM, KAS-ECC-SSC P-256/P-384, PBKDF2 SHA2-256/512 | 64, 48, 12 |
+| Local: AES-256-GCM, KAS-ECC-SSC One-Pass DH P-256/P-384, PBKDF2 SHA2-256/512 | 64, 48, 12 |
 | **Total** | **3,698** |
 
 Hedged ML-DSA signing was run both ways: replaying NIST's rnd (the signature must match
@@ -78,7 +78,7 @@ exactly) and with the module drawing rnd from its DRBG (the signature verified b
 pyca/cryptography, which rejects a corrupted signature).
 
 NIST's sample draw happens to contain no AES-256-GCM, no PBKDF2 with SHA2-256 or SHA2-512
-and no ephemeral-unified ECDH on P-256 or P-384. [`local_vectors.py`](../../tools/seachest/acvp/local_vectors.py)
+and no One-Pass DH ECDH on P-256 or P-384. [`local_vectors.py`](../../tools/seachest/acvp/local_vectors.py)
 writes those sets in the ACVP layout from a fixed seed, with every answer computed by
 pyca/cryptography, including tampered GCM ciphertexts, tags and AAD, and wrong shared
 secrets. They are a cross-check, not NIST's vectors.

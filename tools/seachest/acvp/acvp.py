@@ -244,21 +244,43 @@ def ecdsa_sigver_group(g, run):
     return {"tgId": g["tgId"], "tests": out}
 
 
+KAS_SCHEMES = ("ephemeralUnified", "onePassDh")
+
+
+def kas_iut_key(g):
+    """The IUT's own key in a KAS-ECC-SSC group: ephemeral, except the One-Pass DH
+    responder, which holds the static key (SP 800-56A r3 §6.2.2.2)."""
+    if g["scheme"] == "onePassDh" and g["kasRole"] == "responder":
+        return "static"
+    return "ephemeral"
+
+
+def kas_server_public(t):
+    for kind in ("ephemeral", "static"):
+        if kind + "PublicServerX" in t:
+            return t[kind + "PublicServerX"], t[kind + "PublicServerY"]
+    raise Skip("no server public key")
+
+
 def kas_group(g, run):
-    if g["scheme"] != "ephemeralUnified":
+    # Seachest's key establishment is ephemeral-static (One-Pass DH, C(1e, 1s)), which is
+    # what it registers; ephemeral unified uses the same shared-secret computation.
+    if g["scheme"] not in KAS_SCHEMES:
         raise Skip("KAS scheme " + g["scheme"])
     bits = curve_bits(g, "domainParameterGenerationMode")
-    if g.get("hashFunctionZ"):
+    if g.get("hashFunctionZ") not in (None, "none"):
         raise Skip("hashed Z")
+    own = kas_iut_key(g)
     out = []
     for t in g["tests"]:
+        sx, sy = kas_server_public(t)
         if g["testType"] == "AFT":
-            r = run.ask(14, bits, h(t["ephemeralPublicServerX"]), h(t["ephemeralPublicServerY"]))
+            r = run.ask(14, bits, h(sx), h(sy))
             if failed(r):
                 raise RuntimeError(" ".join(r))
-            out.append({"tcId": t["tcId"], "ephemeralPublicIutX": r[0].upper(), "ephemeralPublicIutY": r[1].upper(), "z": r[2].upper()})
+            out.append({"tcId": t["tcId"], own + "PublicIutX": r[0].upper(), own + "PublicIutY": r[1].upper(), "z": r[2].upper()})
         else:
-            r = run.ask(15, bits, h(t["ephemeralPrivateIut"]), h(t["ephemeralPublicServerX"]), h(t["ephemeralPublicServerY"]))
+            r = run.ask(15, bits, h(t[own + "PrivateIut"]), h(sx), h(sy))
             out.append({"tcId": t["tcId"], "testPassed": not failed(r) and r[0].upper() == t["z"].upper()})
     return {"tgId": g["tgId"], "tests": out}
 
@@ -516,7 +538,7 @@ def check_dir(exe, d):
             eg, et = want.get(key, ({}, {}))
             ok = None
             randomised = ((alg == "ECDSA" and mode in ("keyGen", "sigGen")) or (alg == "ACVP-AES-GCM" and "iv" in t)
-                          or (alg == "KAS-ECC" and "ephemeralPublicIutX" in t)
+                          or (alg == "KAS-ECC" and "z" in t)
                           or (alg == "ML-DSA" and mode == "sigGen" and not truthy(pg["deterministic"]) and not replay.get(t["tcId"])))
             if randomised and not independent:
                 unchecked += 1
@@ -527,9 +549,11 @@ def check_dir(exe, d):
                 ok = check_ecdsa_sig(pg["curve"], g["qx"], g["qy"], pg["hashAlg"], pt["message"], t["r"], t["s"])
             elif alg == "ACVP-AES-GCM" and "iv" in t:
                 ok = check_gcm_seal(pt["key"], t["iv"], pt["aad"], pt["pt"], t["ct"], t["tag"]) and len(t["iv"]) == 24
-            elif alg == "KAS-ECC" and "ephemeralPublicIutX" in t:
+            elif alg == "KAS-ECC" and "z" in t:
                 _ig, it = ip_tests[key]
-                ok = check_ecdh(pg["domainParameterGenerationMode"], it["ephemeralPrivateServer"], t["ephemeralPublicIutX"], t["ephemeralPublicIutY"], t["z"])
+                own = kas_iut_key(pg)
+                server_d = it.get("ephemeralPrivateServer") or it.get("staticPrivateServer")
+                ok = check_ecdh(pg["domainParameterGenerationMode"], server_d, t[own + "PublicIutX"], t[own + "PublicIutY"], t["z"])
             elif alg == "ML-DSA" and mode == "sigGen" and not truthy(pg["deterministic"]) and not replay.get(t["tcId"]):
                 _ig, it = ip_tests[key]
                 ok = check_mldsa(MLDSA[pg["parameterSet"]], mldsa_mode(pg), it["pk"], pt, t["signature"])

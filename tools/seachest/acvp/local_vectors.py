@@ -103,24 +103,27 @@ def pbkdf(out):
 
 
 def kas(out):
+    """One-Pass DH (C(1e, 1s), SP 800-56A r3 §6.2.2.2), Seachest's ephemeral-static key
+    establishment: the initiator has only an ephemeral key, the responder only a static one."""
     pg, eg, ig = [], [], []
     tc = 1
     tg = 0
     curves = {"P-256": (ec.SECP256R1(), 32), "P-384": (ec.SECP384R1(), 48)}
     for cname, (curve, n) in curves.items():
         for role in ("initiator", "responder"):
+            own = "ephemeral" if role == "initiator" else "static"
+            peer = "static" if role == "initiator" else "ephemeral"
             for ttype in ("AFT", "VAL"):
                 tg += 1
-                g = {"tgId": tg, "testType": ttype, "domainParameterGenerationMode": cname, "scheme": "ephemeralUnified",
-                     "kasRole": role, "tests": []}
+                head = {"tgId": tg, "testType": ttype, "domainParameterGenerationMode": cname, "scheme": "onePassDh",
+                        "kasRole": role, "hashFunctionZ": "none"}
+                g, i_g = dict(head, tests=[]), dict(head, tests=[])
                 e = {"tgId": tg, "tests": []}
-                i_g = {"tgId": tg, "testType": ttype, "domainParameterGenerationMode": cname, "scheme": "ephemeralUnified",
-                       "kasRole": role, "tests": []}
                 for i in range(6):
                     server = ec.derive_private_key(R.randrange(1, 1 << (8 * n - 1)), curve)
                     sp = server.public_key().public_numbers()
-                    t = {"tcId": tc, "ephemeralPublicServerX": H(sp.x.to_bytes(n, "big")), "ephemeralPublicServerY": H(sp.y.to_bytes(n, "big"))}
-                    it = dict(t, ephemeralPrivateServer=H(server.private_numbers().private_value.to_bytes(n, "big")))
+                    t = {"tcId": tc, peer + "PublicServerX": H(sp.x.to_bytes(n, "big")), peer + "PublicServerY": H(sp.y.to_bytes(n, "big"))}
+                    it = dict(t, **{peer + "PrivateServer": H(server.private_numbers().private_value.to_bytes(n, "big"))})
                     if ttype == "AFT":
                         e["tests"].append({"tcId": tc})
                     else:
@@ -130,8 +133,8 @@ def kas(out):
                         good = i % 3 != 1
                         if not good:
                             z = bytes([z[0] ^ 1]) + z[1:]
-                        t.update({"ephemeralPrivateIut": H(iut.private_numbers().private_value.to_bytes(n, "big")),
-                                  "ephemeralPublicIutX": H(ip.x.to_bytes(n, "big")), "ephemeralPublicIutY": H(ip.y.to_bytes(n, "big")),
+                        t.update({own + "PrivateIut": H(iut.private_numbers().private_value.to_bytes(n, "big")),
+                                  own + "PublicIutX": H(ip.x.to_bytes(n, "big")), own + "PublicIutY": H(ip.y.to_bytes(n, "big")),
                                   "z": H(z)})
                         it.update(t)
                         e["tests"].append({"tcId": tc, "testPassed": good})
