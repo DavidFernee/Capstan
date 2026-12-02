@@ -235,7 +235,10 @@ Working the statement through against `fn_correct.cap` and `native.cap` settles 
    path", as a hypothesis on each function body, and proves once that
    `DA t pm ==> (!x. x < pm ==> st1 x = st2 x) ==> EXECC n P t st1` and `EXECC n P t st2` agree on
    their status and value. The front-end proof (item 3 of the plan) discharges `DA` for every
-   program the checker accepts. Clearing the slots instead would also work, but it would add a
+   program the checker accepts. **Expressions proved** (`lib/hol/da.cap`, `da_ev`): with `DAX e md AA`
+   (e reads only variables in `AA`; `md` is 0 for an expression, 1 for an argument list), two stores
+   agreeing on `AA` give the same `EV` result (in an argument list, the same status and arguments).
+   The statement lemma over `EXECC` is next. Clearing the slots instead would also work, but it would add a
    store per local to every call to make up for a guarantee the checker already gives.
 
 `FNOK n P E code layout F` is then: for every `f` and every entry state `s` (pc at `E f`, rsp `R`,

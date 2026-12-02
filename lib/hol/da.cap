@@ -1,0 +1,246 @@
+// Definite assignment for the semantics with calls (docs/architecture/E2E-CALLS.md, theorem
+// 4', point 3).
+//
+// A callee's locals start, on the machine, with whatever was on the stack; in the semantics,
+// with zero. The two runs agree because no local is read before it is assigned, which the
+// checker guarantees (every variable is initialised where it is declared). This library states
+// that as a predicate on trees and proves what it buys.
+//
+// DAX e md AA says e reads only variables in AA. md is the position: 0 for an expression, 1 for
+// an argument list (ACONS e rest and ANIL), where EV's value is not used, only its status and the
+// arguments built. Proved, by tree induction:
+//
+//     da_ev:  |- !e md AA P g sa sb i acc. DAX e md AA ==> (!x. AA x ==> sa x = sb x) ==>
+//                COND (md = 0) (EV e P g sa i acc = EV e P g sb i acc)
+//                     (FST (EV e P g sa i acc) = FST (EV e P g sb i acc) /\
+//                      SND (SND (EV e P g sa i acc)) = SND (SND (EV e P g sb i acc)))
+//
+// A call's callee runs on the store built from the arguments alone, so it needs nothing of the
+// caller's store. Untrusted, like the other libraries.
+
+import "cap_calls.cap";
+
+struct DefAssign {
+    CapCalls k;
+    HolContext ctx;
+    Thm? dax_spec;
+    Thm? da_ev;
+    List<Thm> rw;
+    List<Thm> condb;
+}
+
+HolTerm dat(DefAssign d, string s) { return atm(d.ctx, s); }
+
+DefAssign def_assign() { return def_assign_from(cap_calls()); }
+
+DefAssign def_assign_from(CapCalls k) {
+    DefAssign d = new DefAssign{k: k, ctx: k.ctx, dax_spec: none, da_ev: none, rw: new List<Thm>(), condb: new List<Thm>()};
+    CapSem cs = k.cs;
+    HolContext ctx = d.ctx;
+    HolType num = hol_type_of(dat(d, "0"));
+    HolType word = hol_type_of(dat(d, "n2w 0"));
+    HolType lab = hol_type_of(dat(d, "(0, (0, n2w 0))"));
+    HolType set = hol_ty_fun(num, hol_ty_bool());
+    HolType store = hol_ty_fun(num, word);
+    HolType bt = hol_ty_fun(num, hol_ty_fun(set, hol_ty_bool()));
+    tdeclare(ctx, "md", num);
+    tdeclare(ctx, "AA", set);
+    tdeclare(ctx, "sa sb", store);
+    tdeclare(ctx, "q1 q2", bt);
+    // DAX by tree recursion
+    Thm? rec = cs_inst_tys(cs_names("L", "B"), cs_tys(lab, bt), cs.tr.recursion);
+    string lf = "\\l md AA. COND (md = 0) (~(FST l = 0) ==> AA (FST (SND l))) (FST l = " + sucs(2) + ")";
+    string e0 = "~(FST c = " + sucs(9) + ") /\\ COND (FST c = " + sucs(8) + ") (q1 (SUC 0) AA) (q1 0 AA /\\ q2 0 AA)";
+    string e1 = "(FST c = " + sucs(9) + ") /\\ q1 0 AA /\\ q2 (SUC 0) AA";
+    string nf = "\\q1 q2 c t1 t2 md AA. COND (md = 0) (" + e0 + ") (" + e1 + ")";
+    d.dax_spec = new_spec(ctx, "DAX", rewrite_rule(new List<Thm>(), spec(dat(d, nf), spec(dat(d, lf), rec))));
+    CondTheory cond = cs.sv.cond;
+    List<string> a1 = cs_names("A", "");
+    add_all(d.condb, thms(cs_inst_tys(a1, cs_tys(hol_ty_bool(), none), cond.cond_t), cs_inst_tys(a1, cs_tys(hol_ty_bool(), none), cond.cond_f), none, none));
+    add_all(d.rw, k.rw);
+    add_all(d.rw, thms(conjunct1(d.dax_spec), conjunct2(d.dax_spec), cs_inst_tys(a1, cs_tys(hol_ty_bool(), none), cond.cond_t), cs_inst_tys(a1, cs_tys(hol_ty_bool(), none), cond.cond_f)));
+    da_ev(d, lab);
+    return d;
+}
+
+string da_goal(string e) {
+    string r1 = "(EV " + e + " P g sa i acc)";
+    string r2 = "(EV " + e + " P g sb i acc)";
+    return "!md AA P g sa sb i acc. DAX " + e + " md AA ==> (!x. AA x ==> sa x = sb x) ==> COND (md = 0) (" + r1 + " = " + r2 + ") (FST " + r1 + " = FST " + r2 + " /\\ SND (SND " + r1 + ") = SND (SND " + r2 + "))";
+}
+
+// |- goal under extra rewrites
+Thm? da_by(DefAssign d, List<Thm> extra, string goal) {
+    List<Thm> r = new List<Thm>();
+    add_all(r, d.rw);
+    add_all(r, extra);
+    return eqt_elim(rewrite_with(r, dat(d, goal)));
+}
+
+List<Thm> da_list(Thm? a, Thm? b, Thm? c, Thm? e) { return thms(a, b, c, e); }
+
+List<Thm> da_plus(List<Thm> r, Thm? a) {
+    List<Thm> out = new List<Thm>();
+    add_all(out, r);
+    add_all(out, thms(a, none, none, none));
+    return out;
+}
+
+// The conclusion for e in mode md, with the hypotheses discharged and everything generalised.
+Thm? da_close(DefAssign d, string e, Thm? body) {
+    HolTerm hd = dat(d, "DAX " + e + " md AA");
+    HolTerm ha = dat(d, "!x. AA x ==> sa x = sb x");
+    Thm? th = disch(hd, disch(ha, body));
+    List<string> vs = new List<string>();
+    vs.push("acc"); vs.push("i"); vs.push("sb"); vs.push("sa"); vs.push("g"); vs.push("P"); vs.push("AA"); vs.push("md");
+    for (int j = 0; j < vs.len(); j += 1) { th = gen(dat(d, vs[j]), th); }
+    return th;
+}
+
+// The COND conclusion from its two sides: in mode 0 the equation, otherwise the two parts.
+string da_concl(string e) {
+    string r1 = "(EV " + e + " P g sa i acc)";
+    string r2 = "(EV " + e + " P g sb i acc)";
+    return "COND (md = 0) (" + r1 + " = " + r2 + ") (FST " + r1 + " = FST " + r2 + " /\\ SND (SND " + r1 + ") = SND (SND " + r2 + "))";
+}
+
+Thm? da_mode0(DefAssign d, string e, Thm? hb, Thm? eq) {
+    List<Thm> r = new List<Thm>();
+    add_all(r, d.condb);
+    add_all(r, thms(eqt_intro(hb), none, none, none));
+    return eq_mp(sym(rewrite_with(r, dat(d, da_concl(e)))), eq);
+}
+
+Thm? da_mode1(DefAssign d, string e, Thm? nb, Thm? f, Thm? s) {
+    List<Thm> r = new List<Thm>();
+    add_all(r, d.condb);
+    add_all(r, thms(eqf_intro(nb), none, none, none));
+    return eq_mp(sym(rewrite_with(r, dat(d, da_concl(e)))), conj(f, s));
+}
+
+void da_ev(DefAssign d, HolType lab) {
+    CapSem cs = d.k.cs;
+    Thm? em = excluded_middle();
+    HolTerm hb = dat(d, "md = 0");
+    HolTerm nb = dat(d, "~(md = 0)");
+    HolTerm ha = dat(d, "!x. AA x ==> sa x = sb x");
+    // leaf
+    Thm? leaf = none;
+    {
+        string e = "(LEAF l)";
+        HolTerm hd = dat(d, "DAX " + e + " md AA");
+        HolTerm lz = dat(d, "FST l = 0");
+        HolTerm nlz = dat(d, "~(FST l = 0)");
+        string r1 = "(EV " + e + " P g sa i acc)";
+        string r2 = "(EV " + e + " P g sb i acc)";
+        // mode 0, a literal: both sides read no store
+        Thm? m0l = da_by(d, da_list(eqt_intro(hol_assume(lz)), none, none, none), r1 + " = " + r2);
+        // mode 0, a variable: DAX says it is in AA, where the stores agree
+        Thm? agree = mp(spec(dat(d, "FST (SND l)"), hol_assume(ha)), da_leaf_in(d, hd, hb, nlz));
+        Thm? m0v = da_by(d, da_list(eqf_intro(hol_assume(nlz)), agree, none, none), r1 + " = " + r2);
+        Thm? m0 = disj_cases(spec(lz, em), m0l, m0v);
+        // mode 1: the status is 0 and the arguments are acc, whatever the store
+        Thm? f1 = disj_cases(spec(lz, em), da_by(d, da_list(eqt_intro(hol_assume(lz)), none, none, none), "FST " + r1 + " = FST " + r2), da_by(d, da_list(eqf_intro(hol_assume(nlz)), none, none, none), "FST " + r1 + " = FST " + r2));
+        Thm? s1 = disj_cases(spec(lz, em), da_by(d, da_list(eqt_intro(hol_assume(lz)), none, none, none), "SND (SND " + r1 + ") = SND (SND " + r2 + ")"), da_by(d, da_list(eqf_intro(hol_assume(nlz)), none, none, none), "SND (SND " + r1 + ") = SND (SND " + r2 + ")"));
+        Thm? both = disj_cases(spec(hb, em), da_mode0(d, e, hol_assume(hb), m0), da_mode1(d, e, hol_assume(nb), f1, s1));
+        leaf = gen(dat(d, "l"), da_close(d, e, both));
+    }
+    // node
+    Thm? node = none;
+    {
+        string e = "(NODE c t1 t2)";
+        HolTerm hyp = dat(d, "(" + da_goal("t1") + ") /\\ (" + da_goal("t2") + ")");
+        Thm? ih1 = conjunct1(hol_assume(hyp));
+        Thm? ih2 = conjunct2(hol_assume(hyp));
+        HolTerm hd = dat(d, "DAX " + e + " md AA");
+        string r1 = "(EV " + e + " P g sa i acc)";
+        string r2 = "(EV " + e + " P g sb i acc)";
+        HolTerm c8 = dat(d, "FST c = " + sucs(8));
+        HolTerm c9 = dat(d, "FST c = " + sucs(9));
+        // mode 0: not ACONS; a call evaluates its arguments in mode 1, an operator its operands in mode 0
+        Thm? dn0 = rewrite_rule(da_plus(d.condb, eqt_intro(hol_assume(hb))), rewrite_rule(d.rw, hol_assume(hd)));
+        Thm? n9 = conjunct1(dn0);
+        Thm? rest0 = conjunct2(dn0);
+        // a call
+        Thm? call = none;
+        {
+            Thm? dk = rewrite_rule(da_plus(d.condb, eqt_intro(hol_assume(c8))), rest0);
+            Thm? a = da_ih1(d, ih1, "t1", "SUC 0", "(\\i. n2w 0)", dk);
+            Thm? fa = conjunct1(a);
+            Thm? sa2 = conjunct2(a);
+            call = da_by(d, da_list(eqt_intro(hol_assume(c8)), eqf_intro(n9), fa, sa2), r1 + " = " + r2);
+        }
+        // an operator
+        Thm? op = none;
+        {
+            HolTerm n8 = dat(d, "~(FST c = " + sucs(8) + ")");
+            Thm? dk = rewrite_rule(da_plus(d.condb, eqf_intro(hol_assume(n8))), rest0);
+            Thm? e1 = da_ih0(d, ih1, "t1", conjunct1(dk));
+            Thm? e2 = da_ih0(d, ih2, "t2", conjunct2(dk));
+            op = da_by(d, da_list(eqf_intro(hol_assume(n8)), eqf_intro(n9), e1, e2), r1 + " = " + r2);
+        }
+        Thm? m0 = disj_cases(spec(c8, em), call, op);
+        // mode 1: ACONS, the head in mode 0 and the rest in mode 1 at the next index
+        Thm? dn1 = rewrite_rule(da_plus(d.condb, eqf_intro(hol_assume(nb))), rewrite_rule(d.rw, hol_assume(hd)));
+        Thm? y9 = conjunct1(dn1);
+        Thm? hh = da_ih0(d, ih1, "t1", conjunct1(conjunct2(dn1)));
+        Thm? tl = da_ih1g(d, ih2, "t2", conjunct2(conjunct2(dn1)));
+        Thm? n8b = da_ne89(d, y9);
+        List<Thm> r = da_list(eqt_intro(y9), eqf_intro(n8b), hh, conjunct1(tl));
+        add_all(r, thms(conjunct2(tl), none, none, none));
+        HolTerm h0 = dat(d, "FST (EV t1 P g sb 0 acc) = 0");
+        HolTerm nh0 = dat(d, "~(FST (EV t1 P g sb 0 acc) = 0)");
+        Thm? f1 = disj_cases(spec(h0, em), da_by(d, da_plus(r, eqt_intro(hol_assume(h0))), "FST " + r1 + " = FST " + r2), da_by(d, da_plus(r, eqf_intro(hol_assume(nh0))), "FST " + r1 + " = FST " + r2));
+        Thm? s1 = disj_cases(spec(h0, em), da_by(d, da_plus(r, eqt_intro(hol_assume(h0))), "SND (SND " + r1 + ") = SND (SND " + r2 + ")"), da_by(d, da_plus(r, eqf_intro(hol_assume(nh0))), "SND (SND " + r1 + ") = SND (SND " + r2 + ")"));
+        Thm? both = disj_cases(spec(hb, em), da_mode0(d, e, hol_assume(hb), m0), da_mode1(d, e, hol_assume(nb), f1, s1));
+        node = gen(dat(d, "c"), gen(dat(d, "t1"), gen(dat(d, "t2"), disch(hyp, da_close(d, e, both)))));
+    }
+    Thm? ind = cs_inst_tys(cs_names("L", ""), cs_tys(lab, none), cs.tr.tt.induction);
+    HolTerm goal_t = dat(d, "\\e. " + da_goal("e"));
+    Thm? ind_a = rewrite_rule(new List<Thm>(), spec(goal_t, ind));
+    d.da_ev = mp(ind_a, conj(leaf, node));
+}
+
+
+
+// In mode 0 a variable leaf's DAX says its variable is in AA.
+Thm? da_leaf_in(DefAssign d, HolTerm hd, HolTerm hb, HolTerm nlz) {
+    List<Thm> r = new List<Thm>();
+    add_all(r, d.rw);
+    add_all(r, thms(eqt_intro(hol_assume(hb)), none, none, none));
+    return mp(rewrite_rule(r, hol_assume(hd)), hol_assume(nlz));
+}
+
+// From the induction hypothesis for a child in mode 0: |- !P g i acc. EV t P g sa i acc = EV t P g sb i acc
+Thm? da_ih0(DefAssign d, Thm? ih, string t, Thm? dk) {
+    Thm? s = spec(dat(d, "acc"), spec(dat(d, "i"), spec(dat(d, "sb"), spec(dat(d, "sa"), spec(dat(d, "g"), spec(dat(d, "P"), spec(dat(d, "AA"), spec(dat(d, "0"), ih))))))));
+    Thm? m = mp(mp(s, dk), hol_assume(dat(d, "!x. AA x ==> sa x = sb x")));
+    Thm? eq = rewrite_rule(d.rw, m);
+    return gen(dat(d, "P"), gen(dat(d, "g"), gen(dat(d, "i"), gen(dat(d, "acc"), eq))));
+}
+
+// In mode 1 at fixed index and arguments: |- FST .. = FST .. /\ SND (SND ..) = SND (SND ..)
+Thm? da_ih1(DefAssign d, Thm? ih, string t, string m1, string acc, Thm? dk) {
+    Thm? s = spec(dat(d, acc), spec(dat(d, "0"), spec(dat(d, "sb"), spec(dat(d, "sa"), spec(dat(d, "g"), spec(dat(d, "P"), spec(dat(d, "AA"), spec(dat(d, m1), ih))))))));
+    Thm? m = mp(mp(s, dk), hol_assume(dat(d, "!x. AA x ==> sa x = sb x")));
+    List<Thm> r = new List<Thm>();
+    add_all(r, d.rw);
+    return rewrite_rule(r, m);
+}
+
+// In mode 1, generalised over the index and the arguments, as two rewrite rules.
+Thm? da_ih1g(DefAssign d, Thm? ih, string t, Thm? dk) {
+    Thm? s = spec(dat(d, "acc"), spec(dat(d, "i"), spec(dat(d, "sb"), spec(dat(d, "sa"), spec(dat(d, "g"), spec(dat(d, "P"), spec(dat(d, "AA"), spec(dat(d, "SUC 0"), ih))))))));
+    Thm? m = rewrite_rule(d.rw, mp(mp(s, dk), hol_assume(dat(d, "!x. AA x ==> sa x = sb x"))));
+    Thm? f = gen(dat(d, "P"), gen(dat(d, "g"), gen(dat(d, "i"), gen(dat(d, "acc"), conjunct1(m)))));
+    Thm? sn = gen(dat(d, "P"), gen(dat(d, "g"), gen(dat(d, "i"), gen(dat(d, "acc"), conjunct2(m)))));
+    return conj(f, sn);
+}
+
+// FST c = 9 ==> ~(FST c = 8)
+Thm? da_ne89(DefAssign d, Thm? y9) {
+    HolTerm h8 = dat(d, "FST c = " + sucs(8));
+    Thm? both = trans(sym(hol_assume(h8)), y9);
+    Thm? f = rewrite_rule(d.rw, both);
+    return not_intro(disch(h8, f));
+}
