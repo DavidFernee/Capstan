@@ -1,0 +1,146 @@
+// spec: builtins.crypto
+// Built together with lib/seachest/ecpoint.cap and run by tests/seachest/l4-ecc/check.py,
+// which sends one request per line on standard input and compares each answer line
+// with the expected one. Requests and answers are hexadecimal; the curve parameters stay
+// in lib/seachest/, so this file holds none of them.
+//
+//   <curve> fadd|fsub|fmul p|n <a> <b>   field or scalar arithmetic: a + b, a - b, a * b
+//   <curve> finv p|n <a>                 a^-1 (0 for 0)
+//   <curve> base <d>                     the affine coordinates of d*G, or "identity"
+//   <curve> mul <d> <qx> <qy>            d*Q for a valid public key Q, or "invalid"
+//   <curve> valid <qx> <qy>              public-key validation: "true" or "false"
+//   <curve> dbl <d>                      2(d*G) by doubling and by adding: equal or not
+
+int hex_value(int c) {
+    if (c >= 48 && c <= 57) { return c - 48; }
+    if (c >= 97 && c <= 102) { return c - 87; }
+    if (c >= 65 && c <= 70) { return c - 55; }
+    return 0;
+}
+
+// Big-endian bytes of a hex word (an odd length gets a leading zero nibble).
+List<int> hex_bytes(Tainted t) {
+    List<int> out = new List<int>();
+    int n = t.len();
+    int i = 0;
+    if ((n % 2) == 1) {
+        out.push(hex_value(t.at(0)));
+        i = 1;
+    }
+    while (i + 1 < n) {
+        out.push((hex_value(t.at(i)) * 16) + hex_value(t.at(i + 1)));
+        i += 2;
+    }
+    return out;
+}
+
+// The bytes, left-padded with zeros (or cut from the left) to exactly n bytes.
+List<int> fit(List<int> b, int n) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < n; i += 1) {
+        int j = b.len() - n + i;
+        if (j >= 0) { out.push(b[j]); } else { out.push(0); }
+    }
+    return out;
+}
+
+string hex(List<int> bytes) {
+    string digits = "0123456789abcdef";
+    string out = "";
+    for (int i = 0; i < bytes.len(); i += 1) {
+        out = out + digits.slice(bytes[i] >>> 4, (bytes[i] >>> 4) + 1) + digits.slice(bytes[i] & 15, (bytes[i] & 15) + 1);
+    }
+    return out;
+}
+
+List<Tainted> words(Tainted line) {
+    List<Tainted> out = new List<Tainted>();
+    int start = 0;
+    for (int i = 0; i <= line.len(); i += 1) {
+        if (i == line.len() || line.at(i) == 32) {
+            if (i > start) { out.push(line.slice(start, i)); }
+            start = i + 1;
+        }
+    }
+    return out;
+}
+
+string point_text(ScEcCurve c, ScEcPoint pt) {
+    if (sc_ec_point_is_identity(pt) == -1) { return "identity"; }
+    List<int> x = sc_ec_zero(c.p.k);
+    List<int> y = sc_ec_zero(c.p.k);
+    sc_ec_point_affine(c, x, y, pt);
+    return hex(sc_ec_limbs_bytes(x, c.bytes)) + " " + hex(sc_ec_limbs_bytes(y, c.bytes));
+}
+
+string field_op(ScEcCurve c, Tainted op, Tainted which, List<Tainted> w) {
+    ScEcMod md = c.p;
+    if (which.len() == 1 && which.at(0) == 110) { md = c.n; }
+    List<int> a = sc_ec_zero(md.k);
+    sc_ec_mod_to_mont(md, a, sc_ec_bytes_limbs(fit(hex_bytes(w[3]), md.bytes), md.k));
+    List<int> r = sc_ec_zero(md.k);
+    if (op.at(1) == 105) {
+        sc_ec_mod_inv(md, r, a);
+    } else {
+        List<int> b = sc_ec_zero(md.k);
+        sc_ec_mod_to_mont(md, b, sc_ec_bytes_limbs(fit(hex_bytes(w[4]), md.bytes), md.k));
+        if (op.at(1) == 97) { sc_ec_mod_add(md, r, a, b); }
+        if (op.at(1) == 115) { sc_ec_mod_sub(md, r, a, b); }
+        if (op.at(1) == 109) { sc_ec_mod_mul(md, r, a, b); }
+    }
+    sc_ec_mod_from_mont(md, r, r);
+    return hex(sc_ec_limbs_bytes(r, md.bytes));
+}
+
+string request(ScEcCurve p256, ScEcCurve p384, List<Tainted> w) {
+    ScEcCurve c = p256;
+    if (w[0].at(2) == 51) { c = p384; }
+    Tainted op = w[1];
+    int o = op.at(0);
+    if (o == 102) { return field_op(c, op, w[2], w); }
+    if (o == 98) {
+        ScEcPoint r = sc_ec_point_base(c);
+        sc_ec_scalar_mul(c, r, r, fit(hex_bytes(w[2]), c.bytes));
+        return point_text(c, r);
+    }
+    if (o == 109) {
+        List<int> qx = fit(hex_bytes(w[3]), c.bytes);
+        List<int> qy = fit(hex_bytes(w[4]), c.bytes);
+        if (!sc_ec_public_key_valid(c, qx, qy)) { return "invalid"; }
+        ScEcPoint q = sc_ec_point_from_affine(c, sc_ec_bytes_limbs(qx, c.p.k), sc_ec_bytes_limbs(qy, c.p.k));
+        sc_ec_scalar_mul(c, q, q, fit(hex_bytes(w[2]), c.bytes));
+        return point_text(c, q);
+    }
+    if (o == 118) {
+        List<int> vx = hex_bytes(w[2]);
+        List<int> vy = hex_bytes(w[3]);
+        return to_text(sc_ec_public_key_valid(c, vx, vy));
+    }
+    if (o == 100) {
+        ScEcPoint g = sc_ec_point_base(c);
+        sc_ec_scalar_mul(c, g, g, fit(hex_bytes(w[2]), c.bytes));
+        ScEcPoint d1 = sc_ec_point_identity(c);
+        sc_ec_point_double(c, d1, g);
+        ScEcPoint d2 = sc_ec_point_identity(c);
+        sc_ec_point_add(c, d2, g, g);
+        return point_text(c, d1) + " " + point_text(c, d2);
+    }
+    return "unknown request";
+}
+
+void main() {
+    ScEcCurve p256 = sc_p256_curve();
+    ScEcCurve p384 = sc_p384_curve();
+    while (true) {
+        if (let line = read_line(4096)) {
+            List<Tainted> w = words(line);
+            if (w.len() >= 2) {
+                println(request(p256, p384, w));
+            } else {
+                println("empty request");
+            }
+        } else {
+            break;
+        }
+    }
+}
