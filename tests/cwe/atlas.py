@@ -504,6 +504,23 @@ add(543, "Use of singleton pattern without synchronization", "absent", THREAD)
 add(567, "Unsynchronized access to shared data", "absent", THREAD)
 add(667, "Improper locking", "absent", THREAD)
 add(833, "Deadlock", "absent", THREAD)
+# K1.2: data guarded by its lock. Capstan has no threads yet; these attempts show the
+# compile-time discipline that kernel code will rely on.
+LOCKABLE = "lockable struct Stats { int rx; }\n"
+add(667, "Improper locking", "reject",
+    LOCKABLE + "void bump(Stats s) { s.rx += 1; }\nint main() { Stats s = new Stats{rx: 0}; bump(s); return 0; }", "CWE-667",
+    "Lockable data changed without its lock.")
+add(567, "Unsynchronized access to shared data", "reject",
+    LOCKABLE + "int main() { Stats a = new Stats{rx: 0}; Stats b = new Stats{rx: 0}; locking (a) { b.rx += 1; } return 0; }", "CWE-667",
+    "Lockable data changed under another object's lock.")
+add(833, "Deadlock", "reject",
+    LOCKABLE + "int main() { Stats s = new Stats{rx: 0}; locking (s) { locking (s) { s.rx += 1; } } return 0; }", "CWE-833",
+    "A lock taken again while held (self-deadlock).")
+add(764, "Multiple locks of a critical resource", "reject",
+    LOCKABLE + "int main() { Stats s = new Stats{rx: 0}; locking (s) { locking (s) { s.rx += 1; } } return 0; }", "CWE-833")
+add(585, "Empty synchronized block", "reject",
+    LOCKABLE + "int main() { Stats s = new Stats{rx: 0}; locking (s) { } return 0; }", "CWE-585",
+    "--strict: an empty critical section is a warning, an error under --strict.")
 add(820, "Missing synchronization", "absent", THREAD)
 add(821, "Incorrect synchronization", "absent", THREAD)
 add(1265, "Unintended reentrant invocation of non-reentrant code", "absent", SIGNAL)
