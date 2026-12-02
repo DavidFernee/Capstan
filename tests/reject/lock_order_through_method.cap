@@ -1,0 +1,25 @@
+// expect: calls Cache__touch(), which takes a Inode lock while a Page lock is held
+// spec: decl.lockable
+// K1.4: the lock order is followed through struct methods too (each is lifted to a
+// function named Struct__method), not only through plain calls.
+
+lockable struct Inode { int size; }
+lockable struct Page { int dirty; }
+
+lock_order Inode < Page;
+
+struct Cache {
+    int hits;
+    void touch(Inode i) {
+        locking (i) { i.size += 1; }
+    }
+}
+
+void flush(Cache c, Page p, Inode i) {
+    locking (p) {
+        p.dirty = 0;
+        c.touch(i);
+    }
+}
+
+int main() { return 0; }

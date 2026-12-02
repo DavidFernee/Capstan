@@ -2643,10 +2643,22 @@ List<string> split_lt(string pair) {
     return out;
 }
 
+// The function a call node reaches, or "": a call to a declared function, or a method call on
+// a struct, which reaches the lifted function Struct__method.
+string lo_callee(Checker c, Node n) {
+    if (n.k == N_CALL && c.fns.has(n.s)) { return n.s; }
+    if (n.k == N_METHOD && n.kids.len() > 0) {
+        Type rt = ty_of(n.kids[0]);
+        if (rt.k == TY_STRUCT && c.fns.has(rt.name + "__" + n.s)) { return rt.name + "__" + n.s; }
+    }
+    return "";
+}
+
 // Direct facts for one body: "T" for each lockable type locked, ">g" for each call.
 void lo_collect(Checker c, Node n, string owner, Map<int> facts) {
     if (n.k == N_BLOCK && n.s2 == "locking") { facts.set(owner + "|" + n.s, 1); }
-    if (n.k == N_CALL && c.fns.has(n.s)) { facts.set(owner + ">" + n.s, 1); }
+    string callee = lo_callee(c, n);
+    if (callee != "") { facts.set(owner + ">" + callee, 1); }
     for (int i = 0; i < n.kids.len(); i += 1) { lo_collect(c, n.kids[i], owner, facts); }
 }
 
@@ -2704,9 +2716,10 @@ void lo_walk(Checker c, Map<int> pairs, Map<int> sums, List<string> types, Node 
         held.pop();
         return;
     }
-    if (n.k == N_CALL && held.len() > 0 && c.fns.has(n.s)) {
+    string callee = lo_callee(c, n);
+    if (callee != "" && held.len() > 0) {
         for (int t = 0; t < types.len(); t += 1) {
-            if (sums.has(n.s + "|" + types[t])) { lo_order_ok(c, pairs, held, types[t], n, "calls " + n.s + "(), which takes"); }
+            if (sums.has(callee + "|" + types[t])) { lo_order_ok(c, pairs, held, types[t], n, "calls " + callee + "(), which takes"); }
         }
     }
     for (int k = 0; k < n.kids.len(); k += 1) { lo_walk(c, pairs, sums, types, n.kids[k], held); }
