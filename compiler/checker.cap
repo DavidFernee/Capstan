@@ -998,6 +998,16 @@ string seachest_builtin_fn(string f) {
     return "";
 }
 
+// The part of path after its last "lib/seachest/", the name of the file within Seachest.
+string seachest_rel(string path) {
+    string dir = "lib/seachest/";
+    int cut = 0;
+    for (int i = 0; i + dir.len() <= path.len(); i += 1) {
+        if (path.slice(i, i + dir.len()) == dir && (i == 0 || path.at(i - 1) == '/')) { cut = i + dir.len(); }
+    }
+    return path.slice(cut, path.len());
+}
+
 List<string> builtin_names() {
     List<string> b = new List<string>();
     b.push("print"); b.push("println"); b.push("int_to_str"); b.push("char_str"); b.push("read_file");
@@ -1508,12 +1518,12 @@ Type check_call(Checker c, Node e) {
     if (f == "seachest_clock_ns") {
         // A monotonic clock in nanoseconds, for Seachest's own use: the timing of its
         // operations (the constant-time measurements in tests/seachest/timing/) and a
-        // future CPU-jitter noise source. Only Seachest may read it, and Seachest's tests in
-        // a build that passes --seachest-tests: a file's location alone grants nothing, so
-        // no program gains a fine-grained timer through the module by where it puts a file.
+        // CPU-jitter noise source. For now only Seachest's tests may read it, in a build that
+        // passes --seachest-tests: a file's location alone grants nothing, so no program gains
+        // a fine-grained timer by where it puts a file.
         want_args(c, e, 0, 0, f);
         string at = c.ctx.files[e.file];
-        if (!path_in_seachest(at) && !(c.ctx.seachest_tests && path_in_dir(at, "tests/seachest/"))) {
+        if (!(c.ctx.seachest_tests && path_in_dir(at, "tests/seachest/"))) {
             error_at(c.ctx, e, "CWE-284", "seachest_clock_ns() is internal to Seachest");
         }
         return mk_type(TY_INT);
