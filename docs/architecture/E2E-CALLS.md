@@ -212,13 +212,17 @@ Working the statement through against `fn_correct.cap` and `native.cap` settles 
    saved `rbp`, descriptor and margin, as theorem 6's memory clause has them). With `F` a bound on
    every `FR f`, the budget is:
 
-   `STKB R D F L` = `8 * D < 2^64`, `8 * D <= w2n R`, `F <= D`, and `w2n R <= w2n L + 8 * (D - F)`.
+   `STKB R D F L` = `8 * D < 2^64`, `8 * D <= w2n R`, `F <= D`, and `w2n R + 8 * F <= w2n L + 8 * D`
+   (stated without subtraction so that the arithmetic decision procedure decides its consequences;
+   in the logic the frame bound is named `FM`, since `F` is falsity).
 
    So any frame that passes the check at a push address `PA c R` has `c + F <= D`, and every
    address the whole call tree writes is some `PA j R` with `j < D`. The memory clause of 4', 5'
    and 6' is "unchanged outside `PA j R`, `j < D`". A call made at push depth `c` passes the budget
    `D - SUC c` to the callee (the return address is the `SUC`), and `pa_add` turns the callee's
-   clause into the caller's. `F` and `D` are parameters of the theorems. `native.cap` leaves at least 256 KiB below the
+   clause into the caller's. **Proved** (`lib/hol/stack_budget.cap`): `stkb_call`,
+   `|- STKB R (SUC c + D) FM L ==> FM <= D ==> STKB (PA c R) D FM L`, on `w2n_sub`,
+   `|- bb + d = w2n rr ==> w2n (word_sub rr (n2w bb)) = d`. `F` and `D` are parameters of the theorems. `native.cap` leaves at least 256 KiB below the
    limit and refuses any frame above 8,192 words (64 KiB, CWE-121), so `F = 8192` is sound for
    every program it compiles; before this bound, a frame larger than the margin could pass the
    check and run past the guard page.
