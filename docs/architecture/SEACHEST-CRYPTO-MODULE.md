@@ -1,10 +1,10 @@
-# Lazarette: Capstan's cryptographic module, designed for FIPS 140-3 validation
+# Seachest: Capstan's cryptographic module, designed for FIPS 140-3 validation
 
 **Status:** design, proposed for review. Nothing here is implemented yet.
 **Owner:** Worker 3 (runtime and standard library), at David's request (2 December 2026).
 **Related:** [#756](https://github.com/DavidFernee/Capstan/pull/756) (authentication and vault RFCs: the algorithm policy, hybrid by default), [#754](https://github.com/DavidFernee/Capstan/pull/754) (scheme tables), `lib/crypto.cap`, `docs/SPEC.md` ("Hash and password schemes").
 
-A *lazarette* is the locked store in the stern of a ship. **Lazarette** (`lib/lazarette/`) is the one place in Capstan where cryptography is implemented. It is built so that a testing laboratory can take it to the NIST/CCCS Cryptographic Module Validation Program (CMVP) for a FIPS 140-3 certificate. The Australian ISM accepts FIPS 140-3 evaluated modules.
+A *sea chest* is a sailor's locked chest, the one place their valuables are kept. **Seachest** (`lib/seachest/`) is the one place in Capstan where cryptography is implemented. It is built so that a testing laboratory can take it to the NIST/CCCS Cryptographic Module Validation Program (CMVP) for a FIPS 140-3 certificate. The Australian ISM accepts FIPS 140-3 evaluated modules.
 
 ## 1. What validation is, and what it is not
 
@@ -39,8 +39,8 @@ These points shape the design, so they come first. David should read §1.1 and �
 - **Which Protection Profile applies:**
   - No Protection Profile for a cryptographic *library* is on the ACA's list. The ACA endorses the Protection Profile for Application Software v1.4, and has the Functional Package for TLS v2.0 "under consideration"; other NIAP profiles are considered case by case ([AISEP: Protection Profiles](https://www.cyber.gov.au/australian-information-security-evaluation-program/protection-profiles)).
   - So there are two practical scopes:
-    - **(a) Lazarette alone:** an EAL2 evaluation against a Security Target whose security functions are the cryptographic ones (CC Part 2 class FCS: key generation, cryptographic operation, random bit generation) plus self-tests (FPT_TST). The ST would be written to the CCDB's [Specification of Functional Requirements for Cryptography (CCDB-018, 2025)](https://commoncriteriaportal.org/files/ccfiles/CCDB-018-v1.0-2025-Jan-31-Final-Specification_of_Functional_Requirements_for_Cryptography.pdf).
-    - **(b) A Capstan application with Lazarette inside it,** evaluated against the Application Software Protection Profile, its cryptography claimed through Lazarette.
+    - **(a) Seachest alone:** an EAL2 evaluation against a Security Target whose security functions are the cryptographic ones (CC Part 2 class FCS: key generation, cryptographic operation, random bit generation) plus self-tests (FPT_TST). The ST would be written to the CCDB's [Specification of Functional Requirements for Cryptography (CCDB-018, 2025)](https://commoncriteriaportal.org/files/ccfiles/CCDB-018-v1.0-2025-Jan-31-Final-Specification_of_Functional_Requirements_for_Cryptography.pdf).
+    - **(b) A Capstan application with Seachest inside it,** evaluated against the Application Software Protection Profile, its cryptography claimed through Seachest.
   - (b) is the usual route for a library and avoids the EAL2 cap.
   - NIAP-style profiles expect CAVP algorithm certificates for the claimed algorithms. Whether the ACA does the same must be confirmed with an AISEF.
 
@@ -58,7 +58,7 @@ Doing route 1 first gives route 2 most of its evidence.
 
 FIPS 140-3 has four levels.
 
-- **Why Level 1:** Lazarette is a **software module** running on a general-purpose operating system.
+- **Why Level 1:** Seachest is a **software module** running on a general-purpose operating system.
   - Level 1 is the level software-only modules on general-purpose systems normally reach.
   - Level 2 adds role-based operator authentication and requirements on the operating environment that a portable library cannot meet by itself.
 - **Level 2 practices we adopt anyway**, because they cost little:
@@ -102,15 +102,15 @@ Exactly these, all in Capstan, compiled by the native backend:
 
 ### 2.3 Everything goes through the module
 
-- **Builtins.** `hash()`, `hash_verify()`, `hash_password()`, `verify_password()`, `needs_rehash()` and the random source for salts are re-implemented as calls into Lazarette. The scheme tables of #754 become Lazarette's tables.
-- **Old copies retired.** `lib/crypto.cap` and the runtime's own copies (`rt_c_*` in `lib/native/rt.cap`, the C functions in `runtime/capstan_rt.h`) move into Lazarette or are retired.
+- **Builtins.** `hash()`, `hash_verify()`, `hash_password()`, `verify_password()`, `needs_rehash()` and the random source for salts are re-implemented as calls into Seachest. The scheme tables of #754 become Seachest's tables.
+- **Old copies retired.** `lib/crypto.cap` and the runtime's own copies (`rt_c_*` in `lib/native/rt.cap`, the C functions in `runtime/capstan_rt.h`) move into Seachest or are retired.
 - **Enforcement:**
-  - **A CI inventory test** (the one #756 asks for) fails if any `.cap` file outside `lib/lazarette/` implements a cryptographic primitive. It recognises primitives by their round constants and characteristic operations, plus a list of names. This test can be built now.
-  - **The checker:** an `import` of a Lazarette internal file from outside the boundary is an error.
+  - **A CI inventory test** (the one #756 asks for) fails if any `.cap` file outside `lib/seachest/` implements a cryptographic primitive. It recognises primitives by their round constants and characteristic operations, plus a list of names. This test can be built now.
+  - **The checker:** an `import` of a Seachest internal file from outside the boundary is an error.
     - The language today has file-level `opaque` and `private` fields, but not private *functions*.
-    - Stage L1 therefore needs either module-private functions (a small language feature, for the compiler owner to decide) or a checker rule that only `lib/lazarette/api.cap` may be imported from outside.
+    - Stage L1 therefore needs either module-private functions (a small language feature, for the compiler owner to decide) or a checker rule that only `lib/seachest/api.cap` may be imported from outside.
     - I propose the checker rule first; it is smaller.
-  - **Keys.** Keys and other critical security parameters (CSPs) are `opaque` structs defined in Lazarette, so callers can hold them but never read their bytes (§7).
+  - **Keys.** Keys and other critical security parameters (CSPs) are `opaque` structs defined in Seachest, so callers can hold them but never read their bytes (§7).
 
 ## 3. How a Capstan program carries a validated module
 
@@ -120,7 +120,7 @@ A FIPS 140-3 software module is a defined set of executable code that its integr
 
 ### 3.2 The approach (as BoringSSL's FIPS module does for C)
 
-1. The native backend places all of Lazarette's functions and constant tables in **one contiguous region** of the executable, in a fixed order, with no relocations that depend on the rest of the program. Calls from outside the region use a fixed entry table.
+1. The native backend places all of Seachest's functions and constant tables in **one contiguous region** of the executable, in a fixed order, with no relocations that depend on the rest of the program. Calls from outside the region use a fixed entry table.
 2. At build time, the compiler computes a signature over that region, or an HMAC under a published key; the standard allows either. It records the result in the executable.
 3. Before the first cryptographic service, the module's pre-operational integrity test recomputes the value over the region in memory and compares it (§6.1).
 4. Because the region's bytes do not depend on the application, every application built with the same compiler version contains **byte-identical module code**. That identical code is what the laboratory tests.
@@ -129,7 +129,7 @@ This needs native-backend work (a region, an entry table, a build-time digest). 
 
 ### 3.3 Pinning
 
-- A validated release names one compiler version and one Lazarette version, and the tested operating environments (Linux x86-64 first).
+- A validated release names one compiler version and one Seachest version, and the tested operating environments (Linux x86-64 first).
 - The C backend's build is not the validated module: the module's tested image is the native backend's output.
 - Default builds would carry the module, but only native builds made with the pinned compiler can say "FIPS 140-3 validated module".
 
@@ -162,7 +162,7 @@ This needs native-backend work (a region, an entry table, a build-time digest). 
 - **Roles.** At Level 1 there is no operator authentication. FIPS 140-3 still requires the roles to be documented, and the Security Policy documents two:
   - the **Crypto Officer**, who installs the module and initiates self-tests;
   - the **User**, who calls cryptographic services.
-- **Services.** The public API is one file, `lib/lazarette/api.cap`, with one function per service. Each service returns its result together with an **approved-service indicator**.
+- **Services.** The public API is one file, `lib/seachest/api.cap`, with one function per service. Each service returns its result together with an **approved-service indicator**.
   - Because the module contains no non-approved algorithm, the indicator is always "approved". The Implementation Guidance still requires the indicator, so it is part of the type: every result type carries `approved: bool`, set by the module.
   - There is also a status service returning the module's name, version and state (operational or error).
 
@@ -220,11 +220,11 @@ This needs native-backend work (a region, an entry table, a build-time digest). 
 ## 7. Keys, CSPs and zeroisation
 
 - **CSPs** include secret and private keys, DRBG state, entropy input, PBKDF2 intermediate values and shared secrets.
-  - They live only inside `opaque` structs defined in Lazarette. Callers can pass them but cannot read them, print them, compare them with `==` or serialise them.
+  - They live only inside `opaque` structs defined in Seachest. Callers can pass them but cannot read them, print them, compare them with `==` or serialise them.
   - Export is a deliberate service (wrapping under another key) and is not offered in the first version.
 - **Memory.**
   - CSP storage is a dedicated allocation kind: pointer-free, never moved, and wiped on free. The collector already wipes every freed block in the native runtime, and the C runtime has `cap_alloc_secret`.
-  - Lazarette also zeroises explicitly: every CSP has a `zeroise` service, and the module zeroises its internal state on error.
+  - Seachest also zeroises explicitly: every CSP has a `zeroise` service, and the module zeroises its internal state on error.
   - The design ties CSPs to the language's `Secret` type, so the checker's existing rules apply: no hashing, no printing, no writing out, comparison only through constant-time operations.
 - **Zeroisation of the whole module** (the zeroise service with no argument) clears the DRBG state and every cached key, then enters a state that requires re-instantiation.
 
@@ -235,7 +235,7 @@ This needs native-backend work (a region, an entry table, a build-time digest). 
   - Table-free AES, bitsliced or with constant-time S-box evaluation, because hardware AES instructions are not available to Capstan yet.
   - Constant-time field arithmetic for P-256/P-384.
   - Constant-time NTT for ML-KEM/ML-DSA.
-  - A Lazarette-only checker mode (stage L1) rejects `if`, `while` and indexing whose condition or index depends on a `Secret`-typed value inside the boundary. This is the start of §9's formal work.
+  - A Seachest-only checker mode (stage L1) rejects `if`, `while` and indexing whose condition or index depends on a `Secret`-typed value inside the boundary. This is the start of §9's formal work.
 - **Bounds.** Every input has an explicit length bound, as Capstan builtins already do.
 - **No allocation in hot paths** where it can be avoided, so that CSP copies are few and known.
 
@@ -287,7 +287,7 @@ Each stage is a pull request stacked on the one before:
 | Stage | Content | Depends on |
 |---|---|---|
 | L0 | This design | review |
-| L1 | `lib/lazarette/` skeleton: the API file, the error state, the status service, the checker import rule, the CI inventory test; SHA-256/384/512, HMAC, HKDF, PBKDF2 moved in with ACVP vectors and CASTs; the builtins rerouted | L0 |
+| L1 | `lib/seachest/` skeleton: the API file, the error state, the status service, the checker import rule, the CI inventory test; SHA-256/384/512, HMAC, HKDF, PBKDF2 moved in with ACVP vectors and CASTs; the builtins rerouted | L0 |
 | L2 | The SP 800-90A DRBG and the entropy source: a CPU-jitter noise source in Capstan, with SP 800-90B health tests and raw-sample capture for an ESV submission. In the interim, `getrandom` serves as the noise source, with that dependency stated | L1 |
 | L3 | AES-256-GCM, constant-time, with module-generated IVs | L2 |
 | L4 | ECDSA and ECDH P-256/P-384, with PCTs | L2 |
@@ -297,7 +297,7 @@ Each stage is a pull request stacked on the one before:
 
 ## 13. Open questions for review
 
-1. **The name.** Lazarette, or another?
+1. **The name.** Seachest. It was renamed from Lazarette, which is the vault's name in #756.
 2. **Module-private functions:** a language feature or a checker rule (§2.3)? This is the compiler owner's call.
 3. **CTR_DRBG (AES-256) or HMAC_DRBG (SHA-512)?** CTR_DRBG needs AES first (L3 before L2); HMAC_DRBG can come right after L1. I lean to HMAC_DRBG, for that ordering.
 4. **The entropy source:** our own noise source, which means our own ESV certificate and more work, or relying on the operating system's source and stating that dependency? David asked to plan for ESV, so the plan is our own, with the operating system's as the interim.
