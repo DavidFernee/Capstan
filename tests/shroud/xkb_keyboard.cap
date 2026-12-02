@@ -1,0 +1,298 @@
+// Shroud keyboard: XKB keymaps from libxkbcommon (US, German, French, US+Russian)
+// turned into Shroud key and text events; key repeat on the host clock; hostile
+// keymaps and malformed wl_keyboard frames rejected.
+
+struct Tally { int passed; int failed; }
+
+void expect(Tally t, bool ok, string what) {
+    if (ok) {
+        t.passed += 1;
+    } else {
+        t.failed += 1;
+        println("FAIL: " + what);
+    }
+}
+
+Tainted load(string path) {
+    if (let data = read_file(path, 2097152)) { return data; }
+    return taint("");
+}
+
+// The events one key press produces, with the keyboard focused.
+List<Event> press(Keyboard kb, int evdev) {
+    List<Event> out = new List<Event>();
+    kbd_key(kb, evdev, 1, 0, out);
+    kbd_key(kb, evdev, 0, 0, out);
+    return out;
+}
+
+bool is_text(List<Event> evs, string want) {
+    return evs.len() == 1 && evs[0].kind == EV_TEXT && evs[0].text == want;
+}
+
+bool is_key(List<Event> evs, int key, int mods) {
+    return evs.len() == 1 && evs[0].kind == EV_KEY && evs[0].key == key && evs[0].mods == mods;
+}
+
+Keyboard keyboard_with(XkbKeysymTable table, Tainted keymap) {
+    Keyboard kb = keyboard_new(table);
+    kbd_set_keymap(kb, keymap);
+    kbd_enter(kb);
+    return kb;
+}
+
+bool rejects(XkbKeysymTable table, Tainted text) {
+    XkbKeymap km = xkb_parse_keymap(table, text);
+    return !km.ok && km.error != "" && km.keys.len() == 0;
+}
+
+void kbt_put_u32(List<Tainted> out, int v) {
+    out.push(taint_char(v & 0xFF));
+    out.push(taint_char((v >>> 8) & 0xFF));
+    out.push(taint_char((v >>> 16) & 0xFF));
+    out.push(taint_char((v >>> 24) & 0xFF));
+}
+
+Tainted frame(int object_id, int opcode, List<int> words) {
+    List<Tainted> out = new List<Tainted>();
+    kbt_put_u32(out, object_id);
+    kbt_put_u32(out, ((8 + words.len() * 4) << 16) | opcode);
+    for (int i = 0; i < words.len(); i += 1) { kbt_put_u32(out, words[i]); }
+    return join(out, "");
+}
+
+bool wl_event(Keyboard kb, int opcode, List<int> words, List<Event> out) {
+    Tainted bytes = frame(7, opcode, words);
+    WaylandFrameHeader f = wayland_frame_header(bytes, 0);
+    return kbd_wayland_event(kb, bytes, f, 42, 5000, out);
+}
+
+List<int> words2(int a, int b) {
+    List<int> w = new List<int>();
+    w.push(a);
+    w.push(b);
+    return w;
+}
+
+List<int> words4(int a, int b, int c, int d) {
+    List<int> w = words2(a, b);
+    w.push(c);
+    w.push(d);
+    return w;
+}
+
+int main() {
+    Tally t = new Tally{passed: 0, failed: 0};
+    XkbKeysymTable table = xkb_keysym_table();
+    expect(t, table.by_name.has("adiaeresis") && table.by_name.has("XF86AudioMute"), "keysym table loaded");
+
+    // ---- US layout -------------------------------------------------------------------
+    Tainted us_text = load("tests/shroud/xkb/us.xkb");
+    XkbKeymap us = xkb_parse_keymap(table, us_text);
+    expect(t, us.ok, "US keymap parses: " + us.error);
+    expect(t, us.alt_mask == XKB_MOD_MOD1 && us.super_mask == XKB_MOD_MOD4 && us.level3_mask == XKB_MOD_MOD5 && us.num_lock_mask == XKB_MOD_MOD2, "virtual modifiers derived from interpret and modifier_map");
+    Keyboard kb = keyboard_with(table, us_text);
+    expect(t, is_text(press(kb, 30), "a"), "a");
+    expect(t, is_text(press(kb, 2), "1"), "1");
+    kbd_set_modifiers(kb, XKB_MOD_SHIFT, 0, 0, 0);
+    expect(t, is_text(press(kb, 30), "A"), "Shift+a");
+    expect(t, is_text(press(kb, 2), "!"), "Shift+1");
+    expect(t, is_key(press(kb, 15), KEY_TAB, MOD_SHIFT), "Shift+Tab");
+    kbd_set_modifiers(kb, 0, 0, XKB_MOD_LOCK, 0);
+    expect(t, is_text(press(kb, 30), "A"), "Caps Lock+a");
+    expect(t, is_text(press(kb, 2), "1"), "Caps Lock+1 stays a digit");
+    kbd_set_modifiers(kb, XKB_MOD_SHIFT, 0, XKB_MOD_LOCK, 0);
+    expect(t, is_text(press(kb, 30), "a"), "Shift+Caps Lock+a");
+    kbd_set_modifiers(kb, XKB_MOD_CONTROL, 0, 0, 0);
+    expect(t, press(kb, 30).len() == 0, "Ctrl+a types nothing");
+    expect(t, is_key(press(kb, 105), KEY_LEFT, MOD_CTRL), "Ctrl+Left");
+    kbd_set_modifiers(kb, XKB_MOD_MOD1, 0, 0, 0);
+    expect(t, press(kb, 30).len() == 0, "Alt+a types nothing");
+    expect(t, is_key(press(kb, 28), KEY_ENTER, MOD_ALT), "Alt+Enter");
+    kbd_set_modifiers(kb, XKB_MOD_MOD4, 0, 0, 0);
+    expect(t, is_key(press(kb, 1), KEY_ESCAPE, MOD_META), "Super+Escape");
+    kbd_set_modifiers(kb, 0, 0, 0, 0);
+    List<Event> sp = press(kb, 57);
+    expect(t, sp.len() == 2 && sp[0].kind == EV_KEY && sp[0].key == KEY_SPACE && sp[1].kind == EV_TEXT && sp[1].text == " ", "Space is a key and the text \" \"");
+    expect(t, is_key(press(kb, 28), KEY_ENTER, 0), "Enter");
+    expect(t, is_key(press(kb, 14), KEY_BACKSPACE, 0), "Backspace");
+    expect(t, is_key(press(kb, 111), KEY_DELETE, 0), "Delete");
+    expect(t, is_key(press(kb, 103), KEY_UP, 0), "Up");
+    expect(t, is_key(press(kb, 108), KEY_DOWN, 0), "Down");
+    expect(t, is_key(press(kb, 106), KEY_RIGHT, 0), "Right");
+    expect(t, is_key(press(kb, 102), KEY_HOME, 0), "Home");
+    expect(t, is_key(press(kb, 107), KEY_END, 0), "End");
+    expect(t, is_key(press(kb, 104), KEY_PAGE_UP, 0), "Page Up");
+    expect(t, is_key(press(kb, 109), KEY_PAGE_DOWN, 0), "Page Down");
+    expect(t, press(kb, 42).len() == 0 && press(kb, 59).len() == 0, "Shift and F1 make no event");
+    expect(t, is_key(press(kb, 79), KEY_END, 0), "keypad 1 without Num Lock is End");
+    kbd_set_modifiers(kb, 0, 0, XKB_MOD_MOD2, 0);
+    expect(t, is_text(press(kb, 79), "1"), "keypad 1 with Num Lock");
+    expect(t, is_key(press(kb, 96), KEY_ENTER, 0), "keypad Enter");
+    kbd_set_modifiers(kb, 0, 0, 0, 0);
+    expect(t, press(kb, 600).len() == 0 && press(kb, -5).len() == 0 && press(kb, 5000).len() == 0, "unknown and out-of-range key codes are ignored");
+    kbd_leave(kb);
+    expect(t, press(kb, 30).len() == 0, "no events without keyboard focus");
+    kbd_enter(kb);
+
+    // ---- German: QWERTZ, AltGr, umlauts, euro ----------------------------------------
+    Keyboard de = keyboard_with(table, load("tests/shroud/xkb/de.xkb"));
+    expect(t, de.keymap.ok, "German keymap parses");
+    expect(t, is_text(press(de, 21), "z"), "German key at US y is z");
+    expect(t, is_text(press(de, 39), "ö"), "German o-umlaut");
+    kbd_set_modifiers(de, XKB_MOD_SHIFT, 0, 0, 0);
+    expect(t, is_text(press(de, 39), "Ö"), "German Shift o-umlaut");
+    kbd_set_modifiers(de, XKB_MOD_MOD5, 0, 0, 0);
+    expect(t, is_text(press(de, 16), "@"), "German AltGr+q is @");
+    expect(t, is_text(press(de, 18), "€"), "German AltGr+e is the euro sign");
+    kbd_set_modifiers(de, 0, 0, 0, 0);
+    expect(t, press(de, 13).len() == 0, "German dead acute types nothing (no Compose yet)");
+
+    // ---- French: AZERTY, digits on Shift ---------------------------------------------
+    Keyboard fr = keyboard_with(table, load("tests/shroud/xkb/fr.xkb"));
+    expect(t, fr.keymap.ok, "French keymap parses");
+    expect(t, is_text(press(fr, 16), "a") && is_text(press(fr, 3), "é"), "French a and e-acute");
+    kbd_set_modifiers(fr, XKB_MOD_SHIFT, 0, 0, 0);
+    expect(t, is_text(press(fr, 3), "2"), "French Shift+e-acute is 2");
+
+    // ---- US + Russian: layout groups -------------------------------------------------
+    Keyboard ru = keyboard_with(table, load("tests/shroud/xkb/us_ru.xkb"));
+    expect(t, ru.keymap.ok, "US+Russian keymap parses");
+    expect(t, is_text(press(ru, 16), "q"), "layout 1 q");
+    kbd_set_modifiers(ru, 0, 0, 0, 1);
+    expect(t, is_text(press(ru, 16), "й"), "layout 2 short i");
+    kbd_set_modifiers(ru, XKB_MOD_SHIFT, 0, 0, 1);
+    expect(t, is_text(press(ru, 16), "Й"), "layout 2 Shift short I");
+    kbd_set_modifiers(ru, 0, 0, 0, 5);
+    expect(t, is_text(press(ru, 16), "й"), "layout index wraps");
+
+    // ---- key repeat on the host clock ------------------------------------------------
+    Keyboard r = keyboard_with(table, us_text);
+    expect(t, kbd_set_repeat(r, 25, 600), "repeat_info accepted");
+    List<Event> out = new List<Event>();
+    kbd_key(r, 30, 1, 1000, out);
+    expect(t, out.len() == 1 && kbd_next_deadline(r) == 1600, "press arms repeat after the delay");
+    kbd_tick(r, 1599, out);
+    expect(t, out.len() == 1, "no repeat before the delay");
+    kbd_tick(r, 1600, out);
+    expect(t, out.len() == 2 && out[1].time_ms == 1600 && out[1].text == "a", "first repeat at the delay");
+    kbd_tick(r, 1680, out);
+    expect(t, out.len() == 4 && out[2].time_ms == 1640 && out[3].time_ms == 1680, "repeats every 1000/rate ms");
+    kbd_set_modifiers(r, XKB_MOD_SHIFT, 0, 0, 0);
+    kbd_tick(r, 1720, out);
+    expect(t, out.len() == 5 && out[4].text == "A", "repeats follow the current modifiers");
+    List<Event> stall = new List<Event>();
+    kbd_tick(r, 100000, stall);
+    expect(t, stall.len() == KBD_MAX_REPEATS_PER_TICK && kbd_next_deadline(r) == 100040, "a stalled host gets a bounded burst, then resynchronises");
+    kbd_key(r, 30, 0, 100001, stall);
+    expect(t, kbd_next_deadline(r) == -1, "release stops repeat");
+    kbd_set_modifiers(r, 0, 0, 0, 0);
+    kbd_key(r, 42, 1, 0, out);
+    expect(t, kbd_next_deadline(r) == -1, "modifier keys do not repeat");
+    kbd_key(r, 42, 0, 0, out);
+    kbd_key(r, 30, 1, 0, out);
+    kbd_leave(r);
+    expect(t, kbd_next_deadline(r) == -1, "leave stops repeat");
+    kbd_enter(r);
+    expect(t, kbd_set_repeat(r, 0, 600), "rate 0 accepted");
+    kbd_key(r, 30, 1, 0, out);
+    expect(t, kbd_next_deadline(r) == -1, "rate 0 disables repeat");
+    expect(t, !kbd_set_repeat(r, -1, 600) && !kbd_set_repeat(r, 25, -1), "negative repeat_info rejected");
+    expect(t, kbd_set_repeat(r, 1000000, 1000000) && r.rate == KBD_MAX_RATE && r.delay_ms == KBD_MAX_DELAY_MS, "repeat_info clamped");
+
+    // ---- hostile keymaps -------------------------------------------------------------
+    expect(t, rejects(table, taint("")), "empty keymap");
+    expect(t, rejects(table, taint("xkb_keymap {")), "truncated keymap");
+    expect(t, rejects(table, taint("xkb_keymap { xkb_keycodes { include \"evdev\" }; };")), "include statements");
+    expect(t, rejects(table, taint("xkb_keymap { xkb_keycodes { <A> = 99999999999; }; };")), "number overflow");
+    expect(t, rejects(table, taint("xkb_keymap { xkb_keycodes { <A> = 5000; }; };")), "key code out of range");
+    expect(t, rejects(table, taint("xkb_keymap { xkb_keycodes { }; xkb_types { }; xkb_symbols { }; };")), "missing compat section");
+    expect(t, rejects(table, taint("xkb_keymap { xkb_keycodes { }; xkb_keycodes { }; };")), "duplicate section");
+    expect(t, rejects(table, taint("xkb_keymap { xkb_keycodes { <A> = 9; }; xkb_types { }; xkb_compat { }; xkb_symbols { key <A> { [ a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q ] }; }; };")), "too many levels");
+    expect(t, rejects(table, taint("xkb_keymap { xkb_keycodes { <A> = 9; }; xkb_types { type \"T\" { modifiers = Bogus; }; }; xkb_compat { }; xkb_symbols { }; };")), "unknown modifier");
+    expect(t, rejects(table, taint("xkb_keymap { xkb_keycodes { <A> = 9; }; xkb_types { }; xkb_compat { }; xkb_symbols { key <A> { [ a ] }; }; }; trailing")), "trailing data");
+    expect(t, rejects(table, taint("xkb_keymap { xkb_keycodes { ÿ }; };")), "non-ASCII outside strings");
+    expect(t, rejects(table, taint("xkb_keymap { xkb_keycodes { /* never closed")), "unterminated comment");
+    expect(t, rejects(table, taint("xkb_keymap { xkb_keycodes { <AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA> = 9; }; };")), "over-long key name");
+    List<string> deep = new List<string>();
+    deep.push("xkb_keymap { xkb_keycodes { indicator 1 = ");
+    for (int i = 0; i < XKB_MAX_DEPTH + 1; i += 1) { deep.push("("); }
+    for (int i = 0; i < XKB_MAX_DEPTH + 1; i += 1) { deep.push(")"); }
+    deep.push("; }; };");
+    expect(t, rejects(table, taint(join(deep, ""))), "nesting beyond the depth budget");
+    expect(t, rejects(table, taint("xkb_keymap { xkb_keycodes { indicator 1 = ( ]; }; };")), "mismatched brackets");
+    List<string> big = new List<string>();
+    big.push("xkb_keymap { xkb_keycodes { ");
+    for (int i = 0; i < 70000; i += 1) { big.push("// padding padding\n"); }
+    big.push("}; };");
+    expect(t, rejects(table, taint(join(big, ""))), "keymap over the byte budget");
+    List<string> many = new List<string>();
+    many.push("xkb_keymap { xkb_keycodes { ");
+    for (int i = 0; i < XKB_MAX_TOKENS / 4 + 1; i += 1) { many.push("a=1;"); }
+    many.push("}; };");
+    expect(t, rejects(table, taint(join(many, ""))), "keymap over the token budget");
+    int truncated_rejected = 0;
+    int truncated_tried = 0;
+    for (int cut = 0; cut + 8 < us_text.len(); cut += 997) {
+        truncated_tried += 1;
+        if (rejects(table, us_text.slice(0, cut))) { truncated_rejected += 1; }
+    }
+    expect(t, truncated_tried > 60 && truncated_rejected == truncated_tried, "every truncation of the US keymap is rejected");
+    Keyboard bad = keyboard_with(table, taint("xkb_keymap {"));
+    expect(t, !bad.keymap.ok && press(bad, 30).len() == 0, "a rejected keymap makes no events");
+    expect(t, !kbd_set_keymap(kb, taint("garbage")) && press(kb, 30).len() == 0, "a rejected keymap replaces the old one");
+    expect(t, kbd_set_keymap(kb, us_text) && is_text(press(kb, 30), "a"), "a good keymap can be installed again");
+    // Wayland sends the keymap with a terminating NUL.
+    expect(t, xkb_parse_keymap(table, us_text + taint_char(0)).ok, "trailing NUL accepted");
+    expect(t, rejects(table, us_text + taint_char(0) + taint_char(0)), "a second NUL is rejected");
+    // Interpretations, aliases and explicit types in a minimal hand-written keymap.
+    XkbKeymap mini = xkb_parse_keymap(table, taint("xkb_keymap { xkb_keycodes \"k\" { <LFSH> = 50; <AC01> = 38; alias <QQ> = <AC01>; }; xkb_types { virtual_modifiers LevelThree; type \"ONE_LEVEL\" { modifiers = none; }; type \"TWO_LEVEL\" { modifiers = Shift; map[Shift] = Level2; }; type \"ALPHABETIC\" { modifiers = Shift+Lock; map[Shift] = 2; map[Lock] = 2; }; }; xkb_compat { interpret.repeat = False; interpret Shift_L+AnyOf(all) { action = SetMods(modifiers=modMapMods); }; }; xkb_symbols { key <LFSH> { [ Shift_L ] }; key <QQ> { type = \"TWO_LEVEL\", symbols[Group1] = [ U0101, 0x1000100 ] }; modifier_map Shift { <LFSH> }; }; };"));
+    expect(t, mini.ok, "hand-written keymap parses: " + mini.error);
+    expect(t, xkb_keysym_for(mini, 38, 0, 0) == 0x1000101 && xkb_keysym_for(mini, 38, XKB_MOD_SHIFT, 0) == 0x1000100, "alias, explicit type and Unicode keysyms");
+    expect(t, xkb_keysym_to_ucs(table, xkb_keysym_for(mini, 38, XKB_MOD_LOCK, 0)) == 0x100, "Caps Lock upper-cases an unconsumed level");
+    expect(t, !xkb_key_repeats(mini, 50) && xkb_key_repeats(mini, 38), "repeat from interpretations");
+
+    // ---- wl_keyboard frames ----------------------------------------------------------
+    Keyboard w = keyboard_new(table);
+    List<Event> wev = new List<Event>();
+    expect(t, wl_event(w, KBD_WL_KEYMAP, words2(1, us_text.len() + 1), wev) && w.keymap_size == us_text.len() + 1, "keymap event records the size");
+    expect(t, !wl_event(w, KBD_WL_KEYMAP, words2(1, 0), wev) && w.keymap_size == -1, "zero-size keymap rejected");
+    expect(t, !wl_event(w, KBD_WL_KEYMAP, words2(2, 100), wev), "unknown keymap format rejected");
+    expect(t, !wl_event(w, KBD_WL_KEYMAP, words2(1, XKB_MAX_KEYMAP_BYTES + 2), wev), "over-budget keymap size rejected");
+    kbd_set_keymap(w, us_text);
+    List<int> enter = new List<int>();
+    enter.push(1);
+    enter.push(99);
+    enter.push(0);
+    expect(t, wl_event(w, KBD_WL_ENTER, enter, wev) && !w.focused, "enter for another surface ignored");
+    enter[1] = 42;
+    expect(t, wl_event(w, KBD_WL_ENTER, enter, wev) && w.focused, "enter");
+    expect(t, wl_event(w, KBD_WL_KEY, words4(1, 123, 30, 1), wev) && wev.len() == 1 && wev[0].text == "a" && wev[0].time_ms == 5000, "key event uses the host clock, not the event time");
+    List<int> mods = words4(2, XKB_MOD_SHIFT, 0, 0);
+    mods.push(0);
+    expect(t, wl_event(w, KBD_WL_MODIFIERS, mods, wev), "modifiers");
+    expect(t, wl_event(w, KBD_WL_KEY, words4(1, 123, 30, 1), wev) && wev.len() == 2 && wev[1].text == "A", "key after modifiers");
+    expect(t, !wl_event(w, KBD_WL_KEY, words4(1, 123, 30, 3), wev), "invalid key state rejected");
+    expect(t, !wl_event(w, KBD_WL_KEY, words2(1, 2), wev), "short key event rejected");
+    List<int> long_key = words4(1, 123, 30, 0);
+    long_key.push(7);
+    expect(t, !wl_event(w, KBD_WL_KEY, long_key, wev), "trailing bytes rejected");
+    expect(t, !wl_event(w, KBD_WL_REPEAT_INFO, words2(0xFFFFFFFF, 600), wev), "negative repeat rate rejected");
+    expect(t, wl_event(w, KBD_WL_REPEAT_INFO, words2(30, 400), wev) && w.rate == 30 && w.delay_ms == 400, "repeat_info");
+    List<int> bad_enter = new List<int>();
+    bad_enter.push(1);
+    bad_enter.push(42);
+    bad_enter.push(3);
+    bad_enter.push(0);
+    expect(t, !wl_event(w, KBD_WL_ENTER, bad_enter, wev), "enter with a key array not a multiple of 4 rejected");
+    expect(t, !wl_event(w, 9, words2(0, 0), wev), "unknown opcode rejected");
+    expect(t, wl_event(w, KBD_WL_LEAVE, words2(1, 42), wev) && !w.focused, "leave");
+    expect(t, wl_event(w, KBD_WL_KEYMAP, words2(0, 0), wev) && !w.keymap.ok, "no_keymap format drops the keymap");
+
+    if (t.failed > 0) {
+        println(int_to_str(t.failed) + " failed");
+        return 1;
+    }
+    println("XKB keyboard: " + int_to_str(t.passed) + " assertions passed");
+    return 0;
+}

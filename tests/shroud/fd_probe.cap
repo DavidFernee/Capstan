@@ -1,0 +1,52 @@
+// spec: builtins.host
+// Driven by tests/shroud/inbound_fd.py, which plays the compositor: inbound descriptors
+// on a display connection (display_expect_fd, display_read_fd).
+//   fd_probe SCENARIO
+const int KEYMAP_MAX = 65536;
+const int SMALL_MAX = 64;
+
+void show(string what, Tainted? t) {
+    if (let v = t) {
+        println(what + " " + int_to_str(v.len()) + " " + trust(v, "test output: bytes from the test's own memfd"));
+    } else {
+        println(what + " none");
+    }
+}
+
+int main() {
+    List<string> a = args(1, 64, 256);
+    if (a.len() != 1) { return 2; }
+    string sc = a[0];
+    if (let c = host_display()) {
+        if (sc != "unannounced") { println("expect " + int_to_str(display_expect_fd(c))); }
+        if (sc == "expect_twice") { println("again " + int_to_str(display_expect_fd(c))); }
+        Tainted? got = display_receive(c, 64, 5000);
+        if (let g = got) { println("receive " + int_to_str(g.len())); } else { println("receive none"); }
+        println("status " + int_to_str(display_status(c)));
+        if (sc == "oversize") {
+            show("read", display_read_fd(c, 100, SMALL_MAX));
+        } else {
+            show("read", display_read_fd(c, 10, KEYMAP_MAX));
+        }
+        if (sc == "double") { show("again", display_read_fd(c, 10, KEYMAP_MAX)); }
+        println("status " + int_to_str(display_status(c)));
+        // Tell the test we are done, so it can count our descriptors, then wait for it.
+        // Let the test count our descriptors, then wait for it: over the connection if it
+        // is still open (the test sees "R"), else on standard input (the test sees the
+        // connection close).
+        if (display_status(c) == 0) {
+            int sent = display_send(c, "R", none, 5000);
+            if (sent == 0) {
+                Tainted? end = display_receive(c, 8, 5000);
+                if (let e = end) { println("end " + int_to_str(e.len())); }
+            }
+        } else {
+            Tainted? line = read_line(16);
+            if (let l = line) { println("end " + int_to_str(l.len())); }
+        }
+        host_close(c);
+        return 0;
+    }
+    println("no display");
+    return 1;
+}

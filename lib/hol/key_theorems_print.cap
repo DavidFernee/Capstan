@@ -1,0 +1,23 @@
+// Prints the specification closure of every release theorem in the key-theorem manifest
+// (lib/hol/manifest.cap), for tools/hol_key_theorems.py to pin in lib/hol/key_theorems.cap.
+//
+//     capstan run lib/hol/key_theorems_print.cap
+//
+// Builds the end-to-end slice (theorems 1 to 6), so it takes as long as fn_correct's tests.
+
+import "manifest.cap";
+
+int main() {
+    FnCorrect g = fn_correct();
+    List<string> ids = kt_ids();
+    for (int i = 0; i < ids.len(); i += 1) {
+        if (let th = kt_thm(g, ids[i])) {
+            List<string> l = spec_closure(ids[i], th);
+            for (int j = 0; j < l.len(); j += 1) { println(l[j]); }
+        } else {
+            println("missing " + ids[i]);
+            return 1;
+        }
+    }
+    return 0;
+}
