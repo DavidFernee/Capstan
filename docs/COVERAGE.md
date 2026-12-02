@@ -6,23 +6,27 @@ lines for the compiler and formatter, through the generated C's `#line` mapping.
 
 | File | Lines | Covered | Coverage |
 |---|---|---|---|
-| `compiler/ast.cap` | 124 | 124 | 100.0% |
-| `compiler/checker.cap` | 1123 | 1112 | 99.0% |
-| `compiler/codegen.cap` | 583 | 574 | 98.5% |
-| `compiler/lexer.cap` | 250 | 250 | 100.0% |
-| `compiler/main.cap` | 104 | 100 | 96.2% |
-| `compiler/parser.cap` | 497 | 497 | 100.0% |
-| `compiler/ranges.cap` | 282 | 276 | 97.9% |
-| `tools/fmt.cap` | 362 | 348 | 96.1% |
-| `runtime/capstan_gc.h` | 256 | 241 | 94.1% |
-| `runtime/capstan_rt.h` | 610 | 597 | 97.9% |
+| `compiler/ast.cap` | 143 | 143 | 100.0% |
+| `compiler/checker.cap` | 1547 | 1518 | 98.1% |
+| `compiler/codegen.cap` | 701 | 694 | 99.0% |
+| `compiler/lexer.cap` | 283 | 281 | 99.3% |
+| `compiler/main.cap` | 146 | 144 | 98.6% |
+| `compiler/native.cap` | 2401 | 2376 | 99.0% |
+| `compiler/parser.cap` | 565 | 561 | 99.3% |
+| `compiler/ranges.cap` | 346 | 339 | 98.0% |
+| `tools/fmt.cap` | 362 | 347 | 95.9% |
+| `runtime/capstan_gc.h` | 549 | 515 | 93.8% |
+| `runtime/capstan_rt.h` | 1266 | 1224 | 96.7% |
 
 ## Lines no test reaches
 
-- `compiler/checker.cap`: 30, 334, 421–422, 432–433, 583, 811, 1026, 1194, 1604
-- `compiler/codegen.cap`: 65, 206, 308, 329, 363, 454–456, 807
-- `compiler/main.cap`: 87–88, 156–157
-- `compiler/ranges.cap`: 120, 195, 204–205, 229, 248
-- `tools/fmt.cap`: 160–161, 185–186, 204–205, 211, 344, 434, 583–585, 592–593
-- `runtime/capstan_gc.h`: 95–97, 117, 119, 121–123, 125–126, 128, 130, 418–420
-- `runtime/capstan_rt.h`: 55–56, 100, 258–260, 274, 298, 356, 530, 958, 1004–1005
+- `compiler/checker.cap`: 34, 106–107, 179, 365, 470–471, 481–482, 546–547, 564–565, 606, 627, 782, 1039, 1075, 1236, 1338, 1386, 1598, 2130, 2153, 2180–2181, 2271–2272, 2275
+- `compiler/codegen.cap`: 66, 209, 338, 389, 523–524, 536
+- `compiler/lexer.cap`: 225, 368
+- `compiler/main.cap`: 211–212
+- `compiler/native.cap`: 1524, 1532–1533, 1535, 1581, 1613, 1835, 1867, 1985, 2018, 2023, 2047, 2054, 2100, 2115–2116, 2177, 2288, 2758–2759, 2765–2766, 2809, 2854, 2927
+- `compiler/parser.cap`: 668–669, 675–676
+- `compiler/ranges.cap`: 137, 246, 265, 543–545, 607
+- `tools/fmt.cap`: 160–161, 185–186, 197–198, 204–205, 211, 344, 583–585, 592–593
+- `runtime/capstan_gc.h`: 104, 213, 215–218, 223–229, 231, 233, 243, 250, 339, 346, 393, 536, 564, 698, 746, 754, 834–839, 851, 854, 886
+- `runtime/capstan_rt.h`: 77–78, 302, 602–604, 609–611, 679, 682, 697, 701, 977, 1015–1019, 1021, 1029, 1036, 1215, 1374, 1645, 1854, 1880–1883, 1888, 1899, 1938–1943, 1945–1946, 2082–2083

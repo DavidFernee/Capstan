@@ -1,0 +1,940 @@
+#!/usr/bin/env python3
+"""Unit tests for the merge train (tools/merge_train/merge_train.py), against a fake GitHub and,
+for the build step, real git repositories in a temporary directory. No network."""
+import importlib.util
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+SPEC = importlib.util.spec_from_file_location(
+    "merge_train", os.path.join(ROOT, "tools", "merge_train", "merge_train.py"))
+mt = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(mt)
+
+LEAD = mt.LEAD_PREFIX
+MAIN = "m" * 40
+
+
+def sha(c):
+    return (c * 40)[:40]
+
+
+def comment(body, at="2026-12-01T01:00:00Z", login="DavidFernee"):
+    return {"body": body, "created_at": at, "user": {"login": login}}
+
+
+def pr(n, head, body="**Claude (test session):** change", base="main", login="DavidFernee",
+       title="A change", labels=(), draft=False, ref=None):
+    return {"number": n, "state": "open", "draft": draft, "title": title, "body": body,
+            "labels": [{"name": l} for l in labels], "user": {"login": login},
+            "base": {"ref": base}, "head": {"sha": head, "ref": ref or "claude/pr-%d" % n}}
+
+
+FULL = tuple("test (%s, %s)" % (p, sh) for p in ("ubuntu-latest, gcc", "ubuntu-latest, clang",
+                                                  "macos-latest, clang") for sh in ("hol", "native", "rest"))
+
+
+def green(names=("test (ubuntu-latest, gcc)", "supply-chain")):
+    return [{"name": n, "status": "completed", "conclusion": "success"} for n in names]
+
+
+class FakeGitHub:
+    """Answers the REST paths the tool uses from dictionaries; records every write."""
+
+    def __init__(self, prs=(), comments=None, files=None, checks=None, compares=None,
+                 main=MAIN, dry_run=False):
+        self.prs = {p["number"]: p for p in prs}
+        self.comments_ = comments or {}
+        self.files = files or {}
+        self.checks_ = checks or {}
+        self.compares = compares or {}
+        self.main = main
+        self.dry_run = dry_run
+        self.writes = []
+        self.merged = set()
+        self.runs = {}
+
+    # reads
+    def get(self, path):
+        if path == "branches/main":
+            return {"commit": {"sha": self.main}}
+        if path.startswith("pulls/") and path.count("/") == 1:
+            p = dict(self.prs[int(path.split("/")[1])])
+            p["merged"] = p["number"] in self.merged
+            return p
+        if path.startswith("compare/"):
+            a, b = path[len("compare/"):].split("...")
+            return self.compares.get((a, b), {"status": "diverged", "commits": []})
+        if path.startswith("commits/"):
+            return {"parents": []}
+        if path.startswith("actions/runs?"):
+            return {"workflow_runs": self.runs.get(path.split("head_sha=")[1].split("&")[0], [])}
+        raise KeyError(path)
+
+    def get_all(self, path, key=None, limit=3000):
+        if path.startswith("pulls?"):
+            return [p for p in self.prs.values() if p["state"] == "open" or "state=all" in path]
+        if path.startswith("pulls/") and path.endswith("/files"):
+            return [{"filename": f} for f in self.files.get(int(path.split("/")[1]), ["README.md"])]
+        if path.startswith("git/matching-refs/"):
+            return []
+        raise KeyError(path)
+
+    def write(self, method, path, body=None, what=""):
+        self.writes.append((method, path, body))
+        if self.dry_run:
+            return None
+        if method == "PUT" and path.endswith("/merge"):
+            n = int(path.split("/")[1])
+            self.merged.add(n)
+            for m in (mt.decode_state(self.prs[n]["body"]) or {}).get("members", []):
+                self.merged.add(m["pr"])
+            return {"sha": "landed"}
+        if method == "PATCH":
+            self.prs[int(path.split("/")[1])]["state"] = body["state"]
+        if method == "POST" and path == "pulls":
+            return {"number": 999}
+        return {}
+
+    # conveniences, as in mt.GitHub
+    def comments(self, n):
+        return self.comments_.get(n, [])
+
+    def checks(self, s):
+        return self.checks_.get(s, ([], []))
+
+    def is_ancestor(self, a, d):
+        return self.compares.get((a, d), {"status": "behind"})["status"] in ("ahead", "identical")
+
+    def comment(self, n, body):
+        return self.write("POST", "issues/%d/comments" % n, {"body": body})
+
+
+def approved_pr(n, head, at="2026-12-01T01:00:00Z", **kw):
+    """A fake with one eligible pull request approved at its head."""
+    return pr(n, head, **kw), [comment(LEAD + " Review.\n\nOK to merge at " + head, at)]
+
+
+class PureDecisions(unittest.TestCase):
+    def test_agent_body(self):
+        self.assertTrue(mt.is_agent_body("**Claude (Shroud session):** text"))
+        self.assertTrue(mt.is_agent_body("  **Codex:** text"))
+        self.assertFalse(mt.is_agent_body("Fixes a bug"))
+        self.assertFalse(mt.is_agent_body("**Note:** Claude did it"))
+        self.assertFalse(mt.is_agent_body(None))
+
+    def test_excluded_paths(self):
+        self.assertEqual(mt.touches_excluded(["lib/hol/kernel.cap", "lib/hol/bool.cap"]),
+                         ["lib/hol/kernel.cap"])
+        self.assertEqual(mt.touches_excluded([".github/workflows/ci.yml"]), [".github/workflows/ci.yml"])
+        for f in ("CLAUDE.md", "AGENTS.md", ".github/copilot-instructions.md", "lib/hol/replay.cap"):
+            self.assertEqual(mt.touches_excluded([f]), [f])
+        self.assertEqual(mt.touches_excluded(["docs/CLAUDE.md.txt", ".github/dependabot.yml"]), [])
+
+    def test_holds(self):
+        self.assertEqual(mt.hold_reason(pr(1, "a", draft=True), []), "draft")
+        self.assertIn("label", mt.hold_reason(pr(1, "a", labels=["on hold"]), []))
+        self.assertIn("label", mt.hold_reason(pr(1, "a", labels=["do-not-merge"]), []))
+        self.assertIsNotNone(mt.hold_reason(pr(1, "a", title="[WIP] thing"), []))
+        self.assertIsNotNone(mt.hold_reason(pr(1, "a", title="Proposed: thing"), []))
+        self.assertIsNotNone(mt.hold_reason(
+            pr(1, "a", body="**Claude (Worker 6, docs):** **Proposed, not to merge until David approves"), []))
+        self.assertIsNotNone(mt.hold_reason(pr(1, "a", body="**Codex:** x\n\nStatus: for review"), []))
+        self.assertIsNotNone(mt.hold_reason(pr(1, "a", body="**Codex:** x. Please do not merge yet."), []))
+        self.assertIsNone(mt.hold_reason(pr(1, "a", body="**Codex:** reviewed the proposed RFC text"), []))
+        # David's own words hold it; an agent's do not; David can release it.
+        self.assertIsNotNone(mt.hold_reason(pr(1, "a"), [comment("Please hold this one")]))
+        self.assertIsNone(mt.hold_reason(pr(1, "a"), [comment("**Claude (x):** hold on, checking")]))
+        self.assertIsNone(mt.hold_reason(pr(1, "a"), [comment("Please hold this one", "1"),
+                                                      comment("Go ahead now", "2")]))
+        self.assertIsNone(mt.hold_reason(pr(1, "a"), [comment("Please hold", login="someone")]))
+
+    def test_approvals(self):
+        h = sha("a")
+        self.assertEqual(mt.latest_approval([comment(LEAD + " fine.\nOK to merge at " + h)])[0], h)
+        self.assertEqual(mt.latest_approval([comment(LEAD + " OK to merge at `%s`." % h)])[0], h)
+        # Wrong author, wrong agent name, withdrawn, negated.
+        self.assertIsNone(mt.latest_approval([comment(LEAD + " OK to merge at " + h, login="mallory")]))
+        self.assertIsNone(mt.latest_approval([comment("**Claude (other):** OK to merge at " + h)]))
+        self.assertIsNone(mt.latest_approval([comment("OK to merge at " + h)]))
+        self.assertIsNone(mt.latest_approval([comment(LEAD + " OK to merge at " + h, "1"),
+                                              comment(LEAD + " I withdraw my approval.", "2")]))
+        self.assertIsNone(mt.latest_approval([comment(LEAD + " not OK to merge at " + h)]))
+        # Only full 40-character SHAs.
+        self.assertIsNone(mt.latest_approval([comment(LEAD + " OK to merge at " + h[:12])]))
+        self.assertIsNone(mt.latest_approval([comment(LEAD + " OK to merge at " + h + "0")]))
+        # The latest approval wins.
+        h2 = sha("b")
+        self.assertEqual(mt.latest_approval([comment(LEAD + " OK to merge at " + h, "1"),
+                                             comment(LEAD + " OK to merge at " + h2, "2")])[0], h2)
+
+    def test_checks_state(self):
+        self.assertEqual(mt.checks_state(green(), []), "green")
+        self.assertEqual(mt.checks_state([], []), "missing")
+        self.assertEqual(mt.checks_state(green(("CodeQL",)), []), "missing")
+        pend = green() + [{"name": "x", "status": "in_progress", "conclusion": None}]
+        self.assertEqual(mt.checks_state(pend, []), "pending")
+        self.assertEqual(mt.checks_state(green(), [{"state": "pending", "context": "c"}]), "pending")
+        red = green() + [{"name": "x", "status": "completed", "conclusion": "failure"}]
+        self.assertEqual(mt.checks_state(red, []), "red")
+        self.assertEqual(mt.failing_checks(red, []), ["x (failure)"])
+        canc = green() + [{"name": "x", "status": "completed", "conclusion": "cancelled"}]
+        self.assertEqual(mt.checks_state(canc, []), "cancelled")
+        self.assertEqual(mt.checks_state(canc + red[-1:], []), "red")
+        self.assertEqual(mt.checks_state(green(), [{"state": "error", "context": "c"}]), "red")
+        tout = green() + [{"name": "x", "status": "completed", "conclusion": "timed_out"}]
+        self.assertEqual(mt.checks_state(tout, []), "red")
+
+    def test_batch_option(self):
+        self.assertEqual((mt.BATCH, mt.MAX_BATCH), (6, 8))
+        import contextlib, io
+        for bad in ("0", "9"):
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                mt.main(["--dry-run", "--no-local", "--batch", bad])
+
+    def test_order_bisect_branch_state(self):
+        c = [{"pr": 3, "approved_at": "2"}, {"pr": 2, "approved_at": "1"}, {"pr": 1, "approved_at": "2"}]
+        self.assertEqual([x["pr"] for x in mt.order_candidates(c)], [2, 1, 3])
+        self.assertEqual(mt.bisect_half([1, 2, 3, 4]), [1, 2])
+        self.assertEqual(mt.bisect_half([1, 2, 3]), [1])
+        self.assertEqual(mt.bisect_half([1, 2]), [1])
+        self.assertEqual(mt.train_branch("2026-12-01", []), "train/2026-12-01-1")
+        self.assertEqual(mt.train_branch("2026-12-01", ["train/2026-12-01-1", "train/2026-12-01-3",
+                                                        "train/2026-11-30-9", "main"]), "train/2026-12-01-4")
+        st = {"branch": "train/x-1", "base": MAIN, "head": sha("h"), "members": [{"pr": 1, "sha": sha("a")}]}
+        self.assertEqual(mt.decode_state("text\n" + mt.encode_state(st) + "\nmore"), st)
+        self.assertIsNone(mt.decode_state("no marker"))
+
+    def test_train_action(self):
+        st = {"base": MAIN, "head": sha("h")}
+        self.assertEqual(mt.train_action(st, sha("h"), MAIN, "green", True), "land")
+        self.assertEqual(mt.train_action(st, sha("h"), sha("n"), "green", True), "rebuild")
+        self.assertEqual(mt.train_action(st, sha("h"), MAIN, "green", False), "rebuild")
+        self.assertEqual(mt.train_action(st, sha("x"), MAIN, "green", True), "rebuild")
+        self.assertEqual(mt.train_action(None, sha("h"), MAIN, "green", True), "rebuild")
+        self.assertEqual(mt.train_action(st, sha("h"), MAIN, "pending", True), "wait")
+        self.assertEqual(mt.train_action(st, sha("h"), MAIN, "missing", True), "wait")
+        self.assertEqual(mt.train_action(st, sha("h"), MAIN, "red", True), "failed")
+        self.assertEqual(mt.train_action(st, sha("h"), sha("n"), "red", True), "failed")
+        self.assertEqual(mt.train_action(st, sha("h"), MAIN, "cancelled", True), "rerun")
+
+
+class Eligibility(unittest.TestCase):
+    def fake(self, p, comments, **kw):
+        kw.setdefault("checks", {p["head"]["sha"]: (green(), [])})
+        return mt.Run(FakeGitHub([p], {p["number"]: comments}, **kw), None, log=lambda *a: None)
+
+    def test_eligible_at_head(self):
+        p, cs = approved_pr(7, sha("a"))
+        cand, why = mt.evaluate(self.fake(p, cs).gh, p, MAIN)
+        self.assertIsNone(why)
+        self.assertEqual((cand["pr"], cand["sha"], cand["approved"]), (7, sha("a"), sha("a")))
+
+    def test_rejections(self):
+        h = sha("a")
+        cases = [
+            (pr(7, h, base="other"), "base is other"),
+            (pr(7, h, login="Copilot"), "Copilot"),
+            (pr(7, h, login="mallory"), "not the agents' account"),
+            (pr(7, h, body="no agent name"), "agent's name"),
+            (pr(7, h, draft=True), "held: draft"),
+            (pr(7, h, ref="train/2026-12-01-1"), "a train"),
+        ]
+        for p, expect in cases:
+            _, cs = approved_pr(7, h)
+            _, why = mt.evaluate(self.fake(p, cs).gh, p, MAIN)
+            self.assertIn(expect, why or "", p)
+
+    def test_no_approval_or_stale(self):
+        p = pr(7, sha("a"))
+        _, why = mt.evaluate(self.fake(p, []).gh, p, MAIN)
+        self.assertIn("no standing", why)
+
+    def covers(self, gh, approved, head, clean=True):
+        real = mt.merge_is_clean
+        mt.merge_is_clean = lambda *a: clean
+        try:
+            return mt.approval_covers_head(gh, approved, head, MAIN, repo_dir="(stubbed)")
+        finally:
+            mt.merge_is_clean = real
+
+    def test_main_merges_after_approval_are_allowed(self):
+        a, h, m = sha("a"), sha("h"), sha("c")  # approved a; h merges main (m) into the branch
+        p = pr(7, h)
+        cs = [comment(LEAD + " OK to merge at " + a)]
+        compares = {(a, h): {"status": "ahead", "total_commits": 1,
+                             "commits": [{"sha": h, "parents": [{"sha": a}, {"sha": m}]}]},
+                    (m, MAIN): {"status": "ahead"}}
+        ok, why = self.covers(self.fake(p, cs, compares=compares).gh, a, h)
+        self.assertTrue(ok, why)
+        # Without a local clone, only the exact approved head is covered.
+        _, why = mt.evaluate(self.fake(p, cs, compares=compares).gh, p, MAIN)
+        self.assertIn("only the exact approved head", why)
+        # A merge of main that is not the plain merge of its parents is not covered.
+        ok, why = self.covers(self.fake(p, cs, compares=compares).gh, a, h, clean=False)
+        self.assertFalse(ok)
+        self.assertIn("not the plain merge", why)
+
+    def test_main_side_commits_brought_in_by_a_merge_are_fine(self):
+        # The shape of a real branch: main gained a PR merge (with its own non-merge commits)
+        # after the approval, and main was then merged into the branch.
+        a, h, base, f1, f2, m = sha("a"), sha("h"), sha("0"), sha("1"), sha("2"), sha("3")
+        p = pr(7, h)
+        cs = [comment(LEAD + " OK to merge at " + a)]
+        compares = {(a, h): {"status": "ahead", "total_commits": 4, "commits": [
+            {"sha": f1, "parents": [{"sha": base}]},
+            {"sha": f2, "parents": [{"sha": f1}]},
+            {"sha": m, "parents": [{"sha": base}, {"sha": f2}]},
+            {"sha": h, "parents": [{"sha": a}, {"sha": m}]}]},
+            (m, MAIN): {"status": "identical"}}
+        ok, why = self.covers(self.fake(p, cs, compares=compares).gh, a, h)
+        self.assertTrue(ok, why)
+        # Two main merges in a row, the older one's commit fetched on its own.
+        h2 = sha("9")
+        compares[(a, h2)] = {"status": "ahead", "total_commits": 1,
+                             "commits": [{"sha": h2, "parents": [{"sha": h}, {"sha": m}]}]}
+        p2 = pr(7, h2)
+        gh = self.fake(p2, cs, compares=compares, checks={h2: (green(), [])}).gh
+        gh.get_commit = {h: [a, m]}
+        real = gh.get
+        gh.get = lambda path: ({"parents": [{"sha": x} for x in gh.get_commit[path[8:]]]}
+                               if path.startswith("commits/") else real(path))
+        ok, why = self.covers(gh, a, h2)
+        self.assertTrue(ok, why)
+
+    def test_other_commits_after_approval_are_not(self):
+        a, h, x = sha("a"), sha("h"), sha("x")
+        p = pr(7, h)
+        cs = [comment(LEAD + " OK to merge at " + a)]
+        plain = {(a, h): {"status": "ahead", "total_commits": 1,
+                          "commits": [{"sha": h, "parents": [{"sha": a}]}]}}
+        _, why = self.covers(self.fake(p, cs, compares=plain).gh, a, h)
+        self.assertIn("not a merge of main", why)
+        # A merge of something that is not on main.
+        side = {(a, h): {"status": "ahead", "total_commits": 1,
+                         "commits": [{"sha": h, "parents": [{"sha": a}, {"sha": x}]}]},
+                (x, MAIN): {"status": "diverged"}}
+        _, why = self.covers(self.fake(p, cs, compares=side).gh, a, h)
+        self.assertIn("not a merge of main", why)
+        # Approved commit not an ancestor (force-pushed branch).
+        gone = {(a, h): {"status": "diverged", "commits": []}}
+        _, why = self.covers(self.fake(p, cs, compares=gone).gh, a, h)
+        self.assertIn("not an ancestor", why)
+
+    def test_excluded_files_and_checks(self):
+        p, cs = approved_pr(7, sha("a"))
+        _, why = mt.evaluate(self.fake(p, cs, files={7: ["lib/hol/kernel.cap"]}).gh, p, MAIN)
+        self.assertIn("only David approves", why)
+        _, why = mt.evaluate(self.fake(p, cs, checks={}).gh, p, MAIN)
+        self.assertIn("checks on head are missing", why)
+        red = green() + [{"name": "t", "status": "completed", "conclusion": "failure"}]
+        _, why = mt.evaluate(self.fake(p, cs, checks={sha("a"): (red, [])}).gh, p, MAIN)
+        self.assertIn("red", why)
+
+    def test_failure_marker_excludes_until_reapproved(self):
+        p, cs = approved_pr(7, sha("a"), at="2026-12-01T01:00:00Z")
+        fail = comment(mt.WORKER_PREFIX + " failed " + mt.FAILED_MARKER.format(sha=sha("a")),
+                       "2026-12-01T02:00:00Z")
+        _, why = mt.evaluate(self.fake(p, cs + [fail]).gh, p, MAIN)
+        self.assertIn("failed at this head", why)
+        again = comment(LEAD + " re-run was a flake. OK to merge at " + sha("a"), "2026-12-01T03:00:00Z")
+        cand, why = mt.evaluate(self.fake(p, cs + [fail, again]).gh, p, MAIN)
+        self.assertIsNone(why)
+
+
+def train_pr(n, members, head=sha("h"), base=MAIN, bisect_of=None):
+    st = {"branch": "train/2026-12-01-1", "base": base, "head": head,
+          "members": [{"pr": m, "sha": sha(str(m)), "approved": sha(str(m))} for m in members]}
+    if bisect_of:
+        st["bisect_of"] = bisect_of
+    body = mt.train_body(st, [dict(x, title="t") for x in st["members"]], None, [])
+    return pr(n, head, body=body, ref=st["branch"])
+
+
+class TrainHandling(unittest.TestCase):
+    def setup(self, members, train_checks, main=MAIN, head=sha("h"), full=True):
+        if full:  # the train ran every platform's ci jobs
+            train_checks = (green(FULL) + train_checks[0], train_checks[1])
+        prs = [train_pr(100, members, head=sha("h"))]
+        comments = {}
+        checks = {head: train_checks, main: (green(), [])}
+        for m in members:
+            p, cs = approved_pr(m, sha(str(m)))
+            prs.append(p)
+            comments[m] = cs
+            checks[sha(str(m))] = (green(), [])
+        gh = FakeGitHub(prs, comments, checks=checks, main=main)
+        prs[0]["head"]["sha"] = head
+        run = mt.Run(gh, None, log=lambda *a: None, wait_merged=0)
+        return gh, run
+
+    def writes(self, gh, method=None):
+        return [w for w in gh.writes if method is None or w[0] == method]
+
+    def test_pending_waits(self):
+        gh, run = self.setup([1, 2], (green() + [{"name": "x", "status": "queued", "conclusion": None}], []))
+        run.run()
+        self.assertEqual(gh.writes, [])
+
+    def test_green_lands_and_verifies(self):
+        gh, run = self.setup([1, 2], (green(), []))
+        run.run()
+        merge = [w for w in gh.writes if w[0] == "PUT"]
+        self.assertEqual(merge[0][1], "pulls/100/merge")
+        self.assertEqual(merge[0][2]["sha"], sha("h"))
+        self.assertEqual(merge[0][2]["merge_method"], "merge")
+        self.assertTrue(any(w[1] == "issues/25/comments" and "Landed train #100" in w[2]["body"]
+                            for w in gh.writes))
+        self.assertIn(("DELETE", "git/refs/heads/train/2026-12-01-1", None), gh.writes)
+        self.assertFalse(any("not show it as merged" in (w[2] or {}).get("body", "") for w in gh.writes))
+
+    def test_unmarked_member_is_reported(self):
+        gh, run = self.setup([1, 2], (green(), []))
+        real = gh.write
+
+        def write(method, path, body=None, what=""):
+            r = real(method, path, body, what)
+            if method == "PUT":
+                gh.merged.discard(2)
+            return r
+        gh.write = write
+        run.run()
+        self.assertTrue(any(w[1] == "issues/2/comments" and "not show it as merged" in w[2]["body"]
+                            for w in gh.writes))
+
+    def test_main_moved_rebuilds(self):
+        gh, run = self.setup([1, 2], (green(), []), main=sha("n"))
+        run.run()
+        self.assertFalse(any(w[0] == "PUT" for w in gh.writes))
+        self.assertIn(("PATCH", "pulls/100", {"state": "closed"}), gh.writes)
+        self.assertTrue(any("`main` has moved" in (w[2] or {}).get("body", "") for w in gh.writes))
+
+    def test_member_changed_rebuilds(self):
+        gh, run = self.setup([1, 2], (green(), []))
+        gh.prs[2]["head"]["sha"] = sha("z")
+        run.run()
+        self.assertFalse(any(w[0] == "PUT" for w in gh.writes))
+        self.assertIn(("PATCH", "pulls/100", {"state": "closed"}), gh.writes)
+
+    def test_foreign_push_to_train_rebuilds(self):
+        gh, run = self.setup([1, 2], (green(), []), head=sha("q"))
+        run.run()
+        self.assertFalse(any(w[0] == "PUT" for w in gh.writes))
+        self.assertTrue(any("not the commit this tool pushed" in (w[2] or {}).get("body", "")
+                            for w in gh.writes))
+
+    def test_failed_train_bisects(self):
+        red = green() + [{"name": "test (macos-latest, clang)", "status": "completed", "conclusion": "failure"}]
+        gh, run = self.setup([1, 2, 3, 4], (red, []))
+        seen = {}
+        run.build = lambda main_sha, forced=None: seen.update(forced=forced)
+        run.run()
+        self.assertEqual(seen["forced"], {"bisect_of": 100, "prs": [1, 2]})
+        self.assertIn(("PATCH", "pulls/100", {"state": "closed"}), gh.writes)
+        self.assertFalse(any(w[1].startswith("issues/1/") for w in gh.writes))
+
+    def test_failed_single_isolates(self):
+        red = green() + [{"name": "test (ubuntu-latest, gcc)", "status": "completed", "conclusion": "failure"}]
+        gh, run = self.setup([3], (red[1:], []))
+        run.run()
+        c = [w for w in gh.writes if w[1] == "issues/3/comments"]
+        self.assertEqual(len(c), 1)
+        self.assertIn(mt.FAILED_MARKER.format(sha=sha("3")), c[0][2]["body"])
+        self.assertIn("test (ubuntu-latest, gcc) (failure)", c[0][2]["body"])
+        self.assertTrue(any(w[1] == "issues/25/comments" for w in gh.writes))
+        # Next run: #3 is no longer a candidate at this head.
+        gh.comments_[3].append(dict(c[0][2], created_at="2026-12-01T09:00:00Z", user={"login": "DavidFernee"}))
+        self.assertEqual(run.candidates(MAIN), [])
+
+    def test_failed_single_on_unproven_base_blames_nobody(self):
+        red = green() + [{"name": "t", "status": "completed", "conclusion": "failure"}]
+        gh, run = self.setup([3], (red, []))
+        gh.checks_[MAIN] = (green() + [{"name": "t", "status": "in_progress", "conclusion": None}], [])
+        run.run()
+        self.assertFalse(any(w[1] == "issues/3/comments" for w in gh.writes))
+        self.assertIn(("PATCH", "pulls/100", {"state": "closed"}), gh.writes)
+
+    def test_red_main_builds_nothing(self):
+        red = green() + [{"name": "t", "status": "completed", "conclusion": "failure"}]
+        p, cs = approved_pr(1, sha("1"))
+        gh = FakeGitHub([p], {1: cs}, checks={sha("1"): (green(), []), MAIN: (red, [])})
+        logs = []
+        mt.Run(gh, None, log=logs.append).run()
+        self.assertTrue(any("is red" in l for l in logs))
+        self.assertEqual(gh.writes, [])
+
+    def test_train_without_every_platform_is_not_landed(self):
+        gh, run = self.setup([1, 2], (green(), []), full=False)
+        run.run()
+        self.assertFalse(any(w[0] == "PUT" for w in gh.writes))
+        self.assertIn(("PATCH", "pulls/100", {"state": "closed"}), gh.writes)
+        self.assertTrue(any(w[1] == "issues/25/comments" and "macos-latest, clang" in w[2]["body"]
+                            for w in gh.writes))
+        self.assertFalse(any(w[1] in ("issues/1/comments", "issues/2/comments") for w in gh.writes))
+
+    def test_train_platforms_pending_waits(self):
+        pend = [{"name": "test (macos-latest, clang, hol)", "status": "queued", "conclusion": None}]
+        gh, run = self.setup([1], (green() + pend, []), full=False)
+        run.run()
+        self.assertEqual(gh.writes, [])
+
+    def test_train_platforms_either_naming(self):
+        old = green(("test (ubuntu-latest, gcc)", "test (ubuntu-latest, clang)", "test (macos-latest, clang)"))
+        self.assertEqual(mt.missing_train_platforms(old), [])
+        self.assertEqual(mt.missing_train_platforms(green(FULL)), [])
+        self.assertEqual(mt.missing_train_platforms(green(FULL[:-1])), ["macos-latest, clang"])
+        self.assertEqual(len(mt.missing_train_platforms(green(FULL[:3]))), 2)
+        skipped = [{"name": "test (macos-latest, clang)", "status": "completed", "conclusion": "skipped"}]
+        self.assertEqual(mt.missing_train_platforms(green(FULL[:-3]) + skipped), ["macos-latest, clang"])
+
+    def test_cancelled_reruns(self):
+        canc = green() + [{"name": "test (macos-latest, clang)", "status": "completed", "conclusion": "cancelled"}]
+        gh, run = self.setup([1], (canc, []))
+        gh.runs[sha("h")] = [{"id": 42, "conclusion": "cancelled", "run_attempt": 1}]
+        run.run()
+        self.assertEqual([w[1] for w in gh.writes], ["actions/runs/42/rerun-failed-jobs"])
+
+    def test_dry_run_writes_nothing_real(self):
+        gh, run = self.setup([1, 2], (green(), []))
+        gh.dry_run = True
+        run.run()
+        self.assertEqual(gh.merged, set())  # recorded as intended writes only
+
+
+def git(cwd, *args):
+    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+
+
+class GitCompare:
+    """The REST calls approval_covers_head makes, answered from a real repository."""
+
+    def __init__(self, repo, main):
+        self.repo, self.main = repo, main
+
+    def get(self, path):
+        a, b = path[len("compare/"):].split("...")
+        if subprocess.run(["git", "merge-base", "--is-ancestor", a, b], cwd=self.repo).returncode:
+            return {"status": "diverged", "commits": []}
+        rows = git(self.repo, "rev-list", "--parents", "%s..%s" % (a, b)).splitlines()
+        commits = [{"sha": r.split()[0], "parents": [{"sha": x} for x in r.split()[1:]]} for r in rows]
+        return {"status": "ahead", "total_commits": len(commits), "commits": commits}
+
+    def is_ancestor(self, a, d):
+        return subprocess.run(["git", "merge-base", "--is-ancestor", a, d], cwd=self.repo).returncode == 0
+
+
+class MergeIsClean(unittest.TestCase):
+    """A merge of main after the approval must be exactly the merge git would make (the lead
+    session's review of #732), apart from keeping both sides of a CHANGELOG.md conflict."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.r = r = self.tmp.name
+        git(r, "init", "-q", "-b", "main")
+        for k, v in (("user.name", "t"), ("user.email", "t@example.invalid")):
+            git(r, "config", k, v)
+        self.write("CHANGELOG.md", "# Changelog\n\n## 0.4.0 (unreleased)\n- old entry\n")
+        self.write("a.txt", "a\n")
+        self.base = self.commit("base")
+        git(r, "checkout", "-q", "-b", "pr")
+        self.write("b.txt", "reviewed\n")
+        self.approved = self.commit("the reviewed change")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def write(self, name, text):
+        with open(os.path.join(self.r, name), "w") as f:
+            f.write(text)
+
+    def commit(self, msg):
+        git(self.r, "add", "-A")
+        git(self.r, "commit", "-q", "-m", msg)
+        return git(self.r, "rev-parse", "HEAD")
+
+    def advance_main(self, name, text):
+        git(self.r, "checkout", "-q", "main")
+        self.write(name, text)
+        main = self.commit("main moves")
+        git(self.r, "checkout", "-q", "pr")
+        return main
+
+    def merge_main(self):
+        r = subprocess.run(["git", "merge", "--no-ff", "--no-edit", "main"], cwd=self.r, capture_output=True)
+        return r.returncode
+
+    def covered(self, main):
+        head = git(self.r, "rev-parse", "HEAD")
+        return mt.approval_covers_head(GitCompare(self.r, main), self.approved, head, main, self.r)
+
+    def test_plain_merge_of_main_is_covered(self):
+        main = self.advance_main("c.txt", "main\n")
+        self.assertEqual(self.merge_main(), 0)
+        head = git(self.r, "rev-parse", "HEAD")
+        self.assertTrue(mt.merge_is_clean(self.r, head, self.approved, main))
+        self.assertEqual(self.covered(main), (True, ""))
+
+    def test_merge_that_sneaks_in_one_extra_line_is_rejected(self):
+        main = self.advance_main("c.txt", "main\n")
+        self.assertEqual(self.merge_main(), 0)
+        self.write("b.txt", "reviewed\nunreviewed\n")
+        git(self.r, "commit", "-q", "-a", "--amend", "--no-edit")
+        head = git(self.r, "rev-parse", "HEAD")
+        self.assertEqual(len(git(self.r, "rev-parse", "HEAD^@").split()), 2)  # still a merge of main
+        self.assertFalse(mt.merge_is_clean(self.r, head, self.approved, main))
+        ok, why = self.covered(main)
+        self.assertFalse(ok)
+        self.assertIn("not the plain merge", why)
+
+    def changelog_conflict(self):
+        log = "# Changelog\n\n## 0.4.0 (unreleased)\n- %s\n- old entry\n"
+        main = self.advance_main("CHANGELOG.md", log % "main's entry")
+        self.write("CHANGELOG.md", log % "this PR's entry")
+        self.approved = self.commit("changelog entry")
+        self.assertEqual(self.merge_main(), 1)  # conflicts
+        return main
+
+    def test_changelog_only_conflict_kept_on_both_sides_is_covered(self):
+        main = self.changelog_conflict()
+        self.write("CHANGELOG.md", "# Changelog\n\n## 0.4.0 (unreleased)\n- this PR's entry\n"
+                   "- main's entry\n- old entry\n")
+        git(self.r, "add", "CHANGELOG.md")
+        git(self.r, "commit", "-q", "--no-edit")
+        self.assertEqual(self.covered(main), (True, ""))
+
+    def test_changelog_conflict_resolved_otherwise_is_rejected(self):
+        main = self.changelog_conflict()
+        # One side dropped.
+        self.write("CHANGELOG.md", "# Changelog\n\n## 0.4.0 (unreleased)\n- this PR's entry\n- old entry\n")
+        git(self.r, "add", "CHANGELOG.md")
+        git(self.r, "commit", "-q", "--no-edit")
+        self.assertFalse(self.covered(main)[0])
+        # Both sides kept, but another file changed in the merge.
+        git(self.r, "reset", "-q", "--hard", self.approved)
+        self.assertEqual(self.merge_main(), 1)
+        self.write("CHANGELOG.md", "# Changelog\n\n## 0.4.0 (unreleased)\n- this PR's entry\n"
+                   "- main's entry\n- old entry\n")
+        self.write("b.txt", "edited in the merge\n")
+        git(self.r, "add", "-A")
+        git(self.r, "commit", "-q", "--no-edit")
+        self.assertFalse(self.covered(main)[0])
+
+    def test_other_conflicts_are_rejected(self):
+        main = self.advance_main("b.txt", "main's version\n")
+        self.assertEqual(self.merge_main(), 1)
+        self.write("b.txt", "reviewed\nmain's version\n")
+        git(self.r, "add", "b.txt")
+        git(self.r, "commit", "-q", "--no-edit")
+        self.assertFalse(self.covered(main)[0])
+
+    def test_evaluate_fetches_and_checks_locally(self):
+        main = self.advance_main("c.txt", "main\n")
+        self.assertEqual(self.merge_main(), 0)
+        head = git(self.r, "rev-parse", "HEAD")
+        origin = os.path.join(self.r, "..", os.path.basename(self.r) + "-origin.git")
+        git(self.r, "clone", "-q", "--bare", self.r, origin)
+        git(self.r, "push", "-q", origin, "%s:refs/pull/7/head" % head)
+        clone = origin[:-len(".git")] + "-clone"
+        git(self.r, "clone", "-q", "--depth=1", "file://" + os.path.abspath(origin), clone)
+        try:
+            p = pr(7, head)
+            gh = FakeGitHub([p], {7: [comment(LEAD + " OK to merge at " + self.approved)]},
+                            checks={head: (green(), [])}, main=main)
+            real = GitCompare(self.r, main)
+            gh.get = lambda path: real.get(path) if path.startswith("compare/") else FakeGitHub.get(gh, path)
+            gh.is_ancestor = real.is_ancestor
+            cand, why = mt.evaluate(gh, p, main, repo_dir=clone)
+            self.assertIsNone(why)
+            self.assertEqual(cand["approved"], self.approved)
+        finally:
+            subprocess.run(["rm", "-rf", origin, clone])
+
+
+class LegacyChangelog(unittest.TestCase):
+    """Pull requests written before changelog fragments: the train moves their entries, unchanged."""
+    OLD = "# Changelog\n\nIntro.\n\n## 0.4.0 (unreleased)\n- migrated one\n  continued\n- migrated two\n\n## 0.3.0\n- old\n"
+    NEW = "# Changelog\n\nIntro.\n\n## 0.3.0\n- old\n"
+    FRAGMENT = "- migrated one\n  continued\n- migrated two\n"
+
+    def test_entries(self):
+        self.assertEqual(mt.changelog_entries("- a\n  b\n- c\nprose\n  not a continuation\n"),
+                         ["- a\n  b\n", "- c\n"])
+
+    def test_fragment_from_legacy_section(self):
+        merged = self.OLD.replace("## 0.4.0 (unreleased)\n", "## 0.4.0 (unreleased)\n- mine\n  too\n")
+        self.assertEqual(mt.legacy_changelog_fragment(self.NEW, merged, [self.FRAGMENT]), "- mine\n  too\n")
+        # Nothing new: an empty fragment body (the section is still removed).
+        self.assertEqual(mt.legacy_changelog_fragment(self.NEW, self.OLD, [self.FRAGMENT]), "")
+        # Anything else changed in CHANGELOG.md: not converted; CI reports it.
+        other = merged.replace("- old", "- old, edited")
+        self.assertIsNone(mt.legacy_changelog_fragment(self.NEW, other, [self.FRAGMENT]))
+        self.assertIsNone(mt.legacy_changelog_fragment(self.NEW, self.NEW, []))
+
+    def test_train_moves_a_legacy_entry(self):
+        with tempfile.TemporaryDirectory() as t:
+            origin, seed = os.path.join(t, "origin.git"), os.path.join(t, "seed")
+            git(t, "init", "-q", "--bare", "-b", "main", origin)
+            git(t, "init", "-q", "-b", "main", seed)
+            for k, v in (("user.name", "t"), ("user.email", "t@example.invalid")):
+                git(seed, "config", k, v)
+
+            def commit(files, msg):
+                for name, text in files.items():
+                    os.makedirs(os.path.dirname(os.path.join(seed, name)) or seed, exist_ok=True)
+                    with open(os.path.join(seed, name), "w") as f:
+                        f.write(text)
+                git(seed, "add", "-A")
+                git(seed, "commit", "-q", "-m", msg)
+                return git(seed, "rev-parse", "HEAD")
+            base = commit({"CHANGELOG.md": self.OLD}, "base")
+            git(seed, "checkout", "-q", "-b", "pr")
+            head = commit({"CHANGELOG.md": self.OLD.replace("## 0.4.0 (unreleased)\n",
+                                                            "## 0.4.0 (unreleased)\n- mine\n"),
+                           "x.txt": "x\n"}, "legacy PR")
+            git(seed, "checkout", "-q", "main")
+            os.remove(os.path.join(seed, "CHANGELOG.md"))
+            main = commit({"CHANGELOG.md": self.NEW,
+                           "changelog.d/0.4.0-before-fragments.md": self.FRAGMENT}, "fragments")
+            git(seed, "push", "-q", origin, "%s:refs/heads/main" % main, "%s:refs/pull/9/head" % head)
+            clone = os.path.join(t, "clone")
+            git(t, "clone", "-q", origin, clone)
+            m = {"pr": 9, "sha": head, "approved": head, "title": "legacy", "approved_at": "1", "comments": []}
+            wt, merged, conflicts, _ = mt.build_train_locally(clone, main, [m], log=lambda *a: None, regen=False)
+            try:
+                self.assertEqual(([x["pr"] for x in merged], conflicts), ([9], []))
+                self.assertEqual(merged[0]["changelog_fragment"], "changelog.d/pr-9.md")
+                with open(os.path.join(wt, "CHANGELOG.md")) as f:
+                    self.assertEqual(f.read(), self.NEW)
+                with open(os.path.join(wt, "changelog.d/pr-9.md")) as f:
+                    self.assertEqual(f.read(), "- mine\n")
+                with open(os.path.join(wt, "x.txt")) as f:
+                    self.assertEqual(f.read(), "x\n")
+                self.assertEqual(git(wt, "status", "--porcelain"), "")
+                self.assertIn("Changelog: move #9", git(wt, "log", "-1", "--format=%s"))
+                # The member's own merge commit is the plain merge; the move is a separate commit.
+                self.assertEqual(git(wt, "rev-parse", "HEAD^^2"), head)
+            finally:
+                git(clone, "worktree", "remove", "--force", wt)
+            del base
+
+
+class LegacyRegister(unittest.TestCase):
+    """A member written before per-file digests bumped the shared baseline_commit; the train takes
+    main's register and records the digests of the evidence files the member changed."""
+
+    def run_train(self, member_register):
+        import hashlib
+        import json
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        t = tmp.name
+        origin, seed = os.path.join(t, "origin.git"), os.path.join(t, "seed")
+        git(t, "init", "-q", "--bare", "-b", "main", origin)
+        git(t, "init", "-q", "-b", "main", seed)
+        for k, v in (("user.name", "t"), ("user.email", "t@example.invalid")):
+            git(seed, "config", k, v)
+
+        def commit(files, msg):
+            for name, text in files.items():
+                os.makedirs(os.path.dirname(os.path.join(seed, name)), exist_ok=True)
+                with open(os.path.join(seed, name), "w") as f:
+                    f.write(text)
+            git(seed, "add", "-A")
+            git(seed, "commit", "-q", "-m", msg)
+            return git(seed, "rev-parse", "HEAD")
+        reg = "docs/assurance/execution-boundaries.json"
+        old = {"schema_version": "1.0.0", "baseline_commit": "a" * 40, "production_path": ["src/a.c"],
+               "target_path": ["src/b.c"], "boundaries": [{"id": "X", "artifacts": ["src/a.c", "src/b.c"]}]}
+        dump = lambda d: json.dumps(d, indent=2) + "\n"
+        commit({reg: dump(old), "src/a.c": "a\n", "src/b.c": "b\n", "CHANGELOG.md": "# Changelog\n"}, "base")
+        git(seed, "checkout", "-q", "-b", "pr")
+        head = commit({reg: dump(member_register(old)), "src/a.c": "a\nchanged by the PR\n"}, "PR")
+        git(seed, "checkout", "-q", "main")
+        sha = lambda text: hashlib.sha256(text.encode()).hexdigest()
+        ev = lambda p, text: {"path": p, "sha256": sha(text)}
+        new = {"schema_version": "2.0.0", "production_path": [ev("src/a.c", "a\n")],
+               "target_path": [ev("src/b.c", "b\nchanged on main\n")],
+               "boundaries": [{"id": "X", "artifacts": [ev("src/a.c", "a\n"), ev("src/b.c", "b\nchanged on main\n")]}]}
+        main = commit({reg: dump(new), "src/b.c": "b\nchanged on main\n"}, "per-file digests")
+        git(seed, "push", "-q", origin, "%s:refs/heads/main" % main, "%s:refs/pull/5/head" % head)
+        clone = os.path.join(t, "clone")
+        git(t, "clone", "-q", origin, clone)
+        m = {"pr": 5, "sha": head, "approved": head, "title": "legacy", "approved_at": "1", "comments": []}
+        wt, merged, conflicts, _ = mt.build_train_locally(clone, main, [m], log=lambda *a: None, regen=False)
+        self.addCleanup(git, clone, "worktree", "remove", "--force", wt)
+        return wt, merged, conflicts, sha
+
+    def test_baseline_bump_becomes_recorded_digests(self):
+        import json
+        def bump(old):
+            return dict(old, baseline_commit="b" * 40)
+        wt, merged, conflicts, sha = self.run_train(bump)
+        self.assertEqual(([x["pr"] for x in merged], conflicts), ([5], []))
+        self.assertEqual(merged[0]["register_recorded"], ["src/a.c"])
+        with open(os.path.join(wt, "docs/assurance/execution-boundaries.json")) as f:
+            reg = json.load(f)
+        self.assertNotIn("baseline_commit", reg)
+        want = {"src/a.c": sha("a\nchanged by the PR\n"), "src/b.c": sha("b\nchanged on main\n")}
+        entries = reg["production_path"] + reg["target_path"] + reg["boundaries"][0]["artifacts"]
+        self.assertEqual({e["path"]: e["sha256"] for e in entries}, want)
+        self.assertTrue(all(e["sha256"] == want[e["path"]] for e in entries))
+        self.assertEqual(git(wt, "status", "--porcelain"), "")
+
+    def test_other_register_changes_are_left_out(self):
+        def restructure(old):
+            return dict(old, baseline_commit="b" * 40, target_path=["src/b.c", "src/a.c"])
+        _, merged, conflicts, _ = self.run_train(restructure)
+        self.assertEqual(([x["pr"] for x in merged], [c["pr"] for c in conflicts]), ([], [5]))
+
+
+class LocalBuild(unittest.TestCase):
+    """build_train_locally and Run.build against a real bare 'origin' with refs/pull/N/head."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        t = self.tmp.name
+        self.origin = os.path.join(t, "origin.git")
+        seed = os.path.join(t, "seed")
+        git(t, "init", "-q", "--bare", "-b", "main", self.origin)
+        git(t, "init", "-q", "-b", "main", seed)
+        for k, v in (("user.name", "t"), ("user.email", "t@example.invalid")):
+            git(seed, "config", k, v)
+        def commit(name, text, msg):
+            with open(os.path.join(seed, name), "w") as f:
+                f.write(text)
+            git(seed, "add", name)
+            git(seed, "commit", "-q", "-m", msg)
+            return git(seed, "rev-parse", "HEAD")
+        commit("CHANGELOG.md", "# Changelog\n\n## 0.4.0 (unreleased)\n- old entry\n", "log")
+        self.main = commit("a.txt", "base\n", "base")
+        heads = {}
+        log = "# Changelog\n\n## 0.4.0 (unreleased)\n- %s\n- old entry\n"
+        for n, (name, text) in {1: ("b.txt", "one\n"), 2: ("c.txt", "two\n"), 3: ("b.txt", "clash\n"),
+                                4: ("CHANGELOG.md", log % "entry four"),
+                                5: ("CHANGELOG.md", log % "entry five")}.items():
+            git(seed, "checkout", "-q", "-b", "pr%d" % n, self.main)
+            heads[n] = commit(name, text, "pr %d" % n)
+            git(seed, "push", "-q", self.origin, "HEAD:refs/pull/%d/head" % n)
+        git(seed, "push", "-q", self.origin, "%s:refs/heads/main" % self.main)
+        self.heads = heads
+        self.clone = os.path.join(t, "clone")
+        git(t, "clone", "-q", self.origin, self.clone)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def members(self, ns):
+        return [{"pr": n, "sha": self.heads[n], "approved": self.heads[n], "title": "pr %d" % n,
+                 "approved_at": str(n), "comments": []} for n in ns]
+
+    def test_merges_in_order_and_skips_conflicts(self):
+        wt, merged, conflicts, regen = mt.build_train_locally(
+            self.clone, self.main, self.members([1, 2, 3]), log=lambda *a: None, regen=False)
+        try:
+            self.assertEqual([m["pr"] for m in merged], [1, 2])
+            self.assertEqual([m["pr"] for m in conflicts], [3])
+            self.assertEqual(conflicts[0]["conflict_files"], ["b.txt"])
+            self.assertEqual(mt.conflict_tally(conflicts), [("b.txt", 1)])
+            self.assertIn("#3 (`b.txt`)", mt.train_body({"branch": "train/x-1", "base": MAIN, "head": MAIN,
+                                                          "members": []}, [], None, conflicts))
+            self.assertIn("Conflicts by file: `b.txt` 1.", mt.train_body(
+                {"branch": "train/x-1", "base": MAIN, "head": MAIN, "members": []}, [], None, conflicts))
+            self.assertIsNone(regen)
+            log = git(wt, "log", "--first-parent", "--format=%P|%s", "%s..HEAD" % self.main).splitlines()
+            self.assertEqual(len(log), 2)  # two --no-ff merge commits on the first-parent line
+            for line, n in zip(reversed(log), (1, 2)):
+                parents, subject = line.split("|")
+                self.assertEqual(parents.split()[1], self.heads[n])
+                self.assertTrue(subject.startswith("Merge #%d " % n))
+            body = git(wt, "log", "-1", "--format=%B")
+            self.assertIn(mt.AGENT_TRAILER, body)
+            self.assertEqual(git(wt, "status", "--porcelain"), "")
+        finally:
+            git(self.clone, "worktree", "remove", "--force", wt)
+
+    def test_changelog_conflicts_keep_both_sides(self):
+        wt, merged, conflicts, _ = mt.build_train_locally(
+            self.clone, self.main, self.members([4, 5]), log=lambda *a: None, regen=False)
+        try:
+            self.assertEqual(([m["pr"] for m in merged], conflicts), ([4, 5], []))
+            self.assertTrue(merged[1].get("union"))
+            with open(os.path.join(wt, "CHANGELOG.md")) as f:
+                text = f.read()
+            for line in ("- entry four", "- entry five", "- old entry"):
+                self.assertEqual(text.count(line + "\n"), 1, text)
+            self.assertNotIn("<<<<", text)
+            self.assertEqual(git(wt, "status", "--porcelain"), "")
+            self.assertEqual(git(wt, "log", "-1", "--format=%P").split()[1], self.heads[5])
+        finally:
+            git(self.clone, "worktree", "remove", "--force", wt)
+
+    def test_generated_report_conflicts_are_left_to_regeneration(self):
+        t = self.tmp.name
+        seed = os.path.join(t, "seed2")
+        git(t, "clone", "-q", self.origin, seed)
+        for k, v in (("user.name", "t"), ("user.email", "t@example.invalid")):
+            git(seed, "config", k, v)
+        heads = {}
+        for n, text in ((6, "report from six\n"), (7, "report from seven\n")):
+            git(seed, "checkout", "-q", "-B", "r%d" % n, self.main)
+            os.makedirs(os.path.join(seed, "docs"), exist_ok=True)
+            with open(os.path.join(seed, "docs/CONFORMANCE.md"), "w") as f:
+                f.write(text)
+            git(seed, "add", "-A")
+            git(seed, "commit", "-q", "-m", "report %d" % n)
+            heads[n] = git(seed, "rev-parse", "HEAD")
+            git(seed, "push", "-q", self.origin, "HEAD:refs/pull/%d/head" % n)
+        self.heads.update(heads)
+        wt, merged, conflicts, _ = mt.build_train_locally(
+            self.clone, self.main, self.members([6, 7]), log=lambda *a: None, regen=False)
+        try:
+            self.assertEqual(([m["pr"] for m in merged], conflicts), ([6, 7], []))
+            self.assertEqual(merged[1]["reports_regenerated"], ["docs/CONFORMANCE.md"])
+            with open(os.path.join(wt, "docs/CONFORMANCE.md")) as f:
+                self.assertEqual(f.read(), "report from six\n")  # until the regeneration commit
+            self.assertEqual(git(wt, "status", "--porcelain"), "")
+        finally:
+            git(self.clone, "worktree", "remove", "--force", wt)
+
+    def test_other_conflicts_with_changelog_are_left_out(self):
+        # #3 conflicts in b.txt with #1; union applies only when CHANGELOG.md is the only conflict.
+        wt, merged, conflicts, _ = mt.build_train_locally(
+            self.clone, self.main, self.members([1, 3]), log=lambda *a: None, regen=False)
+        try:
+            self.assertEqual([m["pr"] for m in conflicts], [3])
+        finally:
+            git(self.clone, "worktree", "remove", "--force", wt)
+
+    def test_batch_limits_train_size(self):
+        gh = FakeGitHub(main=self.main, dry_run=True)
+        for batch, want in ((1, [1]), (2, [1, 2])):
+            logs = []
+            run = mt.Run(gh, self.clone, log=logs.append, regen=False, batch=batch)
+            run.candidates = lambda main_sha, only=None: self.members([1, 2, 4])
+            run.build(self.main)
+            plan = [l for l in logs if l.startswith("train plan")][0]
+            self.assertEqual(plan.count("#"), len(want), plan)
+        for bad in (0, 9):
+            with self.assertRaises(ValueError):
+                mt.Run(gh, None, batch=bad)
+
+    def test_dry_run_build_plans_without_pushing(self):
+        gh = FakeGitHub(main=self.main, dry_run=True)
+        logs = []
+        run = mt.Run(gh, self.clone, log=logs.append, regen=False, today="2026-12-01")
+        run.candidates = lambda main_sha, only=None: self.members([1, 3, 2])
+        run.build(self.main)
+        out = "\n".join(logs)
+        self.assertIn("would push", out)
+        self.assertIn("train/2026-12-01-1", out)
+        self.assertIn("#3", out)  # reported as conflicting
+        self.assertNotIn("train/", git(self.origin, "for-each-ref", "--format=%(refname)"))
+        self.assertTrue(all(w[0] == "POST" and w[1] == "issues/3/comments" for w in gh.writes))
+        self.assertEqual(git(self.clone, "worktree", "list").count("\n"), 0)  # worktree removed
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)

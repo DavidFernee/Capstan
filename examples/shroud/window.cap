@@ -7,7 +7,8 @@
 //     cc -O2 -Iruntime window.c -o window && ./window
 //
 // Optional arguments: `--exit-after MS` closes the window after MS milliseconds
-// (used by the tests), `--dark` uses the dark theme.
+// (used by the tests), `--size W H` sets the initial size (64..4096), and `--dark`
+// uses the dark theme.
 //
 // main is the only place that obtains host authority: the display connection,
 // a shared-memory budget and the monotonic clock. Everything below receives
@@ -51,8 +52,8 @@ void update(Model m, Msg msg) {
     if (a == "name") { m.name = msg.text; }
 }
 
-int run(WaylandWindow w, Font font, Font bold, bool dark, int exit_after_ms) {
-    if (!wayland_open(w, "Shroud on Wayland", "dev.capstan.shroud.window", 640, 480)) {
+int run(WaylandWindow w, Font font, Font bold, bool dark, int exit_after_ms, int width, int height) {
+    if (!wayland_open(w, "Shroud on Wayland", "dev.capstan.shroud.window", width, height)) {
         println("could not open a window: " + w.error_text);
         return 1;
     }
@@ -94,10 +95,20 @@ int run(WaylandWindow w, Font font, Font bold, bool dark, int exit_after_ms) {
 }
 
 int main() {
-    List<string> a = args(4, 64, 256);
+    List<string> a = args(8, 64, 256);
     bool dark = false;
     int exit_after_ms = 0;
+    int width = 640;
+    int height = 480;
     for (int i = 0; i < a.len(); i += 1) {
+        if (a[i] == "--size" && i + 2 < a.len()) {
+            if (let w = validate_range(taint(a[i + 1]), 64, 4096)) {
+                if (let h = validate_range(taint(a[i + 2]), 64, 4096)) {
+                    width = w;
+                    height = h;
+                }
+            }
+        }
         if (a[i] == "--dark") { dark = true; }
         if (a[i] == "--exit-after" && i + 1 < a.len()) {
             if (let ms = validate_int(taint(a[i + 1]))) { exit_after_ms = ms; }
@@ -112,7 +123,7 @@ int main() {
             if (let conn = host_display()) {
                 if (let shm = host_shm(268435456)) {
                     if (let clock = host_clock()) {
-                        return run(wayland_window(conn, shm, clock), f, fb, dark, exit_after_ms);
+                        return run(wayland_window(conn, shm, clock), f, fb, dark, exit_after_ms, width, height);
                     }
                 }
                 println("no shared memory or monotonic clock");
