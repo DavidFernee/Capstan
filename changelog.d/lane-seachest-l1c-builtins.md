@@ -13,3 +13,6 @@
   native builds (hash() of 231 lines up to one million 'a's, hashlib password records at full
   cost, 14 malformed records each with a fixed outcome), since comparing the two builds now
   compares one Seachest with itself.
+- Shackle's SHA-256 goes through Seachest's API with the relying party's module handle
+  (`rp_policy(m, rp_id, origins)`); a module in its error state rejects the ceremony at a new
+  "crypto" step (tested with a zeroised module in `tests/shackle/check_verify.py`).
