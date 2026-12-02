@@ -200,7 +200,7 @@ SeachestModule seachest_open() {
 
 // Start the entropy source with startup (its start-up test samples) and instantiate the
 // DRBG from conditioned entropy; a health-test failure enters the error state.
-void seachest_seed(SeachestModule m, List<int> startup) {
+private void seachest_seed(SeachestModule m, List<int> startup) {
     if (!seachest_ready(m, SEACHEST_CAST_DRBG | SEACHEST_CAST_HMAC | SEACHEST_CAST_SHA512)) { return; }
     bool started = sc_entropy_startup(m.entropy, startup);
     sc_ct_wipe(startup);
@@ -214,7 +214,7 @@ void seachest_seed(SeachestModule m, List<int> startup) {
 
 // 64 bytes of full-entropy input for a reseed. An empty list after a health-test
 // failure, which enters the error state.
-List<int> seachest_conditioned(SeachestModule m) {
+private List<int> seachest_conditioned(SeachestModule m) {
     List<int> out = sc_os_conditioned(m.entropy);
     if (out.len() != 64) {
         seachest_fail(m, "entropy source failed a health test: " + sc_entropy_reason(m.entropy));
@@ -708,55 +708,55 @@ void seachest_kem_key_zeroise(SeachestKemKey key) {
 
 // Whether a and b hold the same bytes (lengths public; contents compared without an
 // early exit).
-bool seachest_same_bytes(List<int> a, List<int> b) {
+private bool seachest_same_bytes(List<int> a, List<int> b) {
     return sc_same_bytes(a, b);
 }
 
 // Why a key may not be used, or "" if it may. A key is bound to the handle that made or
 // imported it: once that handle is in the error state or zeroised, its keys are refused
 // on every handle.
-string seachest_key_refusal(SeachestModule owner, bool live) {
+private string seachest_key_refusal(SeachestModule owner, bool live) {
     if (owner.failed) { return "the module that made this key is in the error state"; }
     if (owner.zeroised) { return "the module that made this key was zeroised"; }
     if (!live) { return "key has been zeroised"; }
     return "";
 }
 
-bool seachest_bytes_valid(List<int> bytes) {
+private bool seachest_bytes_valid(List<int> bytes) {
     int bad = 0;
     for (int i = 0; i < bytes.len(); i += 1) { bad = bad | (bytes[i] & ~0xFF); }
     return bad == 0;
 }
 
-List<int> seachest_text_bytes(string s) {
+private List<int> seachest_text_bytes(string s) {
     List<int> out = new List<int>();
     for (int i = 0; i < s.len(); i += 1) { out.push(s.at(i)); }
     return out;
 }
 
-List<int> seachest_concat(List<int> a, List<int> b) {
+private List<int> seachest_concat(List<int> a, List<int> b) {
     List<int> out = new List<int>();
     for (int i = 0; i < a.len(); i += 1) { out.push(a[i]); }
     for (int j = 0; j < b.len(); j += 1) { out.push(b[j]); }
     return out;
 }
 
-List<int> seachest_slice(List<int> a, int from, int to) {
+private List<int> seachest_slice(List<int> a, int from, int to) {
     List<int> out = new List<int>();
     for (int i = from; i < to; i += 1) { out.push(a[i]); }
     return out;
 }
 
-bool seachest_sha2_alg(int alg) {
+private bool seachest_sha2_alg(int alg) {
     return alg == SEACHEST_SHA256 || alg == SEACHEST_SHA384 || alg == SEACHEST_SHA512;
 }
 
-int seachest_sha2_cast(int alg) {
+private int seachest_sha2_cast(int alg) {
     if (alg == SEACHEST_SHA256) { return SEACHEST_CAST_SHA256; }
     return SEACHEST_CAST_SHA512;
 }
 
-List<int> seachest_hash(int alg, List<int> msg) {
+private List<int> seachest_hash(int alg, List<int> msg) {
     if (alg == SEACHEST_SHA256) { return sc_sha256(msg); }
     if (alg == SEACHEST_SHA384) { return sc_sha384(msg); }
     if (alg == SEACHEST_SHA512) { return sc_sha512(msg); }
@@ -765,7 +765,7 @@ List<int> seachest_hash(int alg, List<int> msg) {
 }
 
 // Enter the error state. There is no way back. The DRBG state is wiped.
-void seachest_fail(SeachestModule m, string why) {
+private void seachest_fail(SeachestModule m, string why) {
     m.failed = true;
     m.passed = 0;
     m.reason = "error state: " + why;
@@ -775,7 +775,7 @@ void seachest_fail(SeachestModule m, string why) {
 // n bytes from the DRBG, or an empty list (see seachest_draw_reason). When the reseed
 // interval has run out, the DRBG is reseeded from the entropy source first. A DRBG or
 // entropy-source error puts the module in the error state.
-List<int> seachest_draw(SeachestModule m, int n) {
+private List<int> seachest_draw(SeachestModule m, int n) {
     for (int attempt = 0; attempt < 2; attempt += 1) {
         if (m.failed || m.zeroised || !sc_drbg_live(m.drbg)) { return new List<int>(); }
         match (sc_drbg_generate(m.drbg, n, new List<int>(), false, new List<int>())) {
@@ -800,7 +800,7 @@ List<int> seachest_draw(SeachestModule m, int n) {
     return new List<int>();
 }
 
-string seachest_draw_reason(SeachestModule m) {
+private string seachest_draw_reason(SeachestModule m) {
     if (m.failed || m.zeroised) { return m.reason; }
     if (m.test_mode) { return "the test handle's DRBG needs reseeding, and a test handle has no entropy source"; }
     return "the DRBG is not seeded";
@@ -809,7 +809,7 @@ string seachest_draw_reason(SeachestModule m) {
 // A key pair on curve c by FIPS 186-5 A.4.2 (testing candidates from the DRBG). Also
 // used for ECDSA's per-message secret k. accepted is false if the DRBG gave no bytes or
 // every try was rejected.
-ScEcKeyPair seachest_ec_keypair(SeachestModule m, ScEcCurve c) {
+private ScEcKeyPair seachest_ec_keypair(SeachestModule m, ScEcCurve c) {
     for (int t = 0; t < SEACHEST_KEYGEN_TRIES; t += 1) {
         List<int> cand = seachest_draw(m, c.bytes);
         if (cand.len() != c.bytes) { break; }
@@ -822,7 +822,7 @@ ScEcKeyPair seachest_ec_keypair(SeachestModule m, ScEcCurve c) {
 
 // --- Signature internals ---
 
-int seachest_sig_casts(int kind) {
+private int seachest_sig_casts(int kind) {
     if (kind == SEACHEST_ECDSA_P256) { return SEACHEST_CAST_ECDSA | SEACHEST_CAST_SHA256; }
     if (kind == SEACHEST_ECDSA_P384) { return SEACHEST_CAST_ECDSA | SEACHEST_CAST_SHA512; }
     if (kind == SEACHEST_MLDSA_87) { return SEACHEST_CAST_MLDSA | SEACHEST_CAST_SHA3; }
@@ -830,25 +830,25 @@ int seachest_sig_casts(int kind) {
     return 0;
 }
 
-ScEcCurve seachest_sig_curve(int kind) {
+private ScEcCurve seachest_sig_curve(int kind) {
     if (kind == SEACHEST_ECDSA_P256) { return sc_p256_curve(); }
     return sc_p384_curve();
 }
 
-int seachest_sig_ec_pub_len(int kind) {
+private int seachest_sig_ec_pub_len(int kind) {
     if (kind == SEACHEST_ECDSA_P256) { return 64; }
     if (kind == SEACHEST_MLDSA_87) { return 0; }
     return 96;
 }
 
-int seachest_sig_public_len(int kind) {
+private int seachest_sig_public_len(int kind) {
     int pq = 0;
     if (kind == SEACHEST_MLDSA_87 || kind == SEACHEST_SIG_HYBRID) { pq = 2592; }
     return seachest_sig_ec_pub_len(kind) + pq;
 }
 
 // The label that binds the hybrid's two signatures to each other and to the key.
-List<int> seachest_hybrid_sig_label() {
+private List<int> seachest_hybrid_sig_label() {
     return seachest_text_bytes("Seachest hybrid signature v2: ECDSA P-384 + ML-DSA-87");
 }
 
@@ -856,14 +856,14 @@ List<int> seachest_hybrid_sig_label() {
 // label || SHA-384(public key) || len(context) (1 byte) || context || msg. Binding the
 // context into the ECDSA half too means a signature under one context cannot be turned
 // into one under another by forging only the ML-DSA half.
-List<int> seachest_hybrid_sig_message(List<int> public_key, List<int> context, List<int> msg) {
+private List<int> seachest_hybrid_sig_message(List<int> public_key, List<int> context, List<int> msg) {
     List<int> head = seachest_concat(seachest_hybrid_sig_label(), sc_sha384(public_key));
     head.push(context.len());
     return seachest_concat(seachest_concat(head, context), msg);
 }
 
 // ECDSA over digest with a fresh k from the DRBG, retried on r = 0 or s = 0.
-SeachestBytes seachest_ecdsa_sign(SeachestModule m, ScEcCurve c, List<int> d, List<int> digest) {
+private SeachestBytes seachest_ecdsa_sign(SeachestModule m, ScEcCurve c, List<int> d, List<int> digest) {
     for (int t = 0; t < SEACHEST_KEYGEN_TRIES; t += 1) {
         ScEcKeyPair k = seachest_ec_keypair(m, c);
         if (!k.accepted) { return SeachestBytes.Error(seachest_draw_reason(m)); }
@@ -874,7 +874,7 @@ SeachestBytes seachest_ecdsa_sign(SeachestModule m, ScEcCurve c, List<int> d, Li
     return SeachestBytes.Error("ECDSA signing failed");
 }
 
-SeachestBytes seachest_sign_raw(SeachestModule m, SeachestSigningKey key, List<int> msg, List<int> context) {
+private SeachestBytes seachest_sign_raw(SeachestModule m, SeachestSigningKey key, List<int> msg, List<int> context) {
     int kind = key.kind;
     string refused = seachest_key_refusal(key.owner, key.live);
     if (refused != "") { return SeachestBytes.Error(refused); }
@@ -915,7 +915,7 @@ SeachestBytes seachest_sign_raw(SeachestModule m, SeachestSigningKey key, List<i
     return SeachestBytes.Ok(seachest_concat(ec_sig, pq.sig), approved);
 }
 
-bool seachest_verify_raw(int kind, List<int> public_key, List<int> msg, List<int> context, List<int> sig) {
+private bool seachest_verify_raw(int kind, List<int> public_key, List<int> msg, List<int> context, List<int> sig) {
     if (public_key.len() != seachest_sig_public_len(kind)) { return false; }
     int eb = seachest_sig_ec_pub_len(kind);
     if (kind == SEACHEST_ECDSA_P256 || kind == SEACHEST_ECDSA_P384) {
@@ -938,7 +938,7 @@ bool seachest_verify_raw(int kind, List<int> public_key, List<int> msg, List<int
 
 // --- Key-establishment internals ---
 
-int seachest_kem_casts(int kind) {
+private int seachest_kem_casts(int kind) {
     int kdf = SEACHEST_CAST_HKDF | SEACHEST_CAST_HMAC | SEACHEST_CAST_SHA512;
     if (kind == SEACHEST_ECDH_P256) { return SEACHEST_CAST_ECDH | SEACHEST_CAST_HKDF | SEACHEST_CAST_HMAC | SEACHEST_CAST_SHA256; }
     if (kind == SEACHEST_ECDH_P384) { return SEACHEST_CAST_ECDH | kdf; }
@@ -947,28 +947,28 @@ int seachest_kem_casts(int kind) {
     return 0;
 }
 
-ScEcCurve seachest_kem_curve(int kind) {
+private ScEcCurve seachest_kem_curve(int kind) {
     if (kind == SEACHEST_ECDH_P256) { return sc_p256_curve(); }
     return sc_p384_curve();
 }
 
-int seachest_kem_ec_pub_len(int kind) {
+private int seachest_kem_ec_pub_len(int kind) {
     if (kind == SEACHEST_ECDH_P256) { return 64; }
     if (kind == SEACHEST_MLKEM_1024) { return 0; }
     return 96;
 }
 
-int seachest_kem_public_len(int kind) {
+private int seachest_kem_public_len(int kind) {
     int pq = 0;
     if (kind == SEACHEST_MLKEM_1024 || kind == SEACHEST_KEM_HYBRID) { pq = 1568; }
     return seachest_kem_ec_pub_len(kind) + pq;
 }
 
-int seachest_kem_ct_len(int kind) {
+private int seachest_kem_ct_len(int kind) {
     return seachest_kem_public_len(kind);
 }
 
-string seachest_kem_params_refusal(List<int> info, int length) {
+private string seachest_kem_params_refusal(List<int> info, int length) {
     if (info.len() > SEACHEST_MAX_INFO) { return "info longer than 1024 bytes"; }
     if (length < SEACHEST_MIN_DERIVED || length > SEACHEST_MAX_DERIVED) { return "derived key length must be 16..1024 bytes"; }
     if (!seachest_bytes_valid(info)) { return "info is not a list of bytes"; }
@@ -978,7 +978,7 @@ string seachest_kem_params_refusal(List<int> info, int length) {
 // The SP 800-56C two-step KDF over Z (and K): HKDF with a salt naming the scheme, and
 // fixed info = L (2 bytes, big-endian) || public key || ciphertext || caller info, so
 // keys of different lengths are unrelated.
-List<int> seachest_kem_kdf(int kind, List<int> secret, List<int> public_key, List<int> ct, List<int> info, int length) {
+private List<int> seachest_kem_kdf(int kind, List<int> secret, List<int> public_key, List<int> ct, List<int> info, int length) {
     int alg = SEACHEST_SHA384;
     if (kind == SEACHEST_ECDH_P256) { alg = SEACHEST_SHA256; }
     List<int> salt = seachest_text_bytes("Seachest key establishment v1");
@@ -994,7 +994,7 @@ List<int> seachest_kem_kdf(int kind, List<int> secret, List<int> public_key, Lis
 
 // True when the module may serve: not failed, not zeroised, and every self-test in
 // `casts` has passed (running any that have not run yet).
-bool seachest_ready(SeachestModule m, int casts) {
+private bool seachest_ready(SeachestModule m, int casts) {
     if (m.failed) { return false; }
     if (m.zeroised) { return false; }
     for (int i = 0; i < SEACHEST_CAST_COUNT; i += 1) {
@@ -1010,7 +1010,7 @@ bool seachest_ready(SeachestModule m, int casts) {
     return true;
 }
 
-string seachest_cast_name(int bit) {
+private string seachest_cast_name(int bit) {
     if (bit == SEACHEST_CAST_SHA256) { return "SHA-256"; }
     if (bit == SEACHEST_CAST_SHA512) { return "SHA-384/512"; }
     if (bit == SEACHEST_CAST_SHA3) { return "SHA-3"; }
@@ -1025,7 +1025,7 @@ string seachest_cast_name(int bit) {
     return "ML-DSA";
 }
 
-bool seachest_run_cast(int bit, bool corrupt) {
+private bool seachest_run_cast(int bit, bool corrupt) {
     if (bit == SEACHEST_CAST_SHA256) { return sc_cast_sha256(corrupt); }
     if (bit == SEACHEST_CAST_SHA512) { return sc_cast_sha512(corrupt); }
     if (bit == SEACHEST_CAST_SHA3) { return seachest_cast_sha3(corrupt); }
@@ -1041,13 +1041,13 @@ bool seachest_run_cast(int bit, bool corrupt) {
     return false;
 }
 
-bool seachest_cast_sha3(bool corrupt) {
+private bool seachest_cast_sha3(bool corrupt) {
     List<int> abc = seachest_text_bytes("abc");
     return seachest_same_bytes(sc_sha3_256(abc), sc_kat(sc_kat_sha3_256_abc(), corrupt))
         && seachest_same_bytes(sc_sha3_512(abc), sc_kat(sc_kat_sha3_512_abc(), false));
 }
 
-bool seachest_cast_gcm(bool corrupt) {
+private bool seachest_cast_gcm(bool corrupt) {
     List<int> key = sc_hex_bytes(sc_kat_gcm_key());
     List<int> iv = sc_hex_bytes(sc_kat_gcm_iv());
     List<int> aad = sc_hex_bytes(sc_kat_gcm_aad());
@@ -1067,7 +1067,7 @@ bool seachest_cast_gcm(bool corrupt) {
     return sealed_ok && opened_ok;
 }
 
-bool seachest_cast_ecdsa(bool corrupt) {
+private bool seachest_cast_ecdsa(bool corrupt) {
     ScEcCurve c = sc_p384_curve();
     List<int> digest = sc_sha384(sc_hex_bytes(sc_kat_ecdsa_msg()));
     List<int> qx = sc_hex_bytes(sc_kat_ecdsa_qx());
@@ -1081,14 +1081,14 @@ bool seachest_cast_ecdsa(bool corrupt) {
     return signed_ok && verified;
 }
 
-bool seachest_cast_ecdh(bool corrupt) {
+private bool seachest_cast_ecdh(bool corrupt) {
     ScEcdhResult z = sc_ecdh_shared_secret(sc_p384_curve(), sc_hex_bytes(sc_kat_ecdh_d()), sc_hex_bytes(sc_kat_ecdh_qx()), sc_hex_bytes(sc_kat_ecdh_qy()));
     bool ok = z.ok && seachest_same_bytes(z.z, sc_kat(sc_kat_ecdh_z(), corrupt));
     sc_ct_wipe(z.z);
     return ok;
 }
 
-bool seachest_cast_mlkem(bool corrupt) {
+private bool seachest_cast_mlkem(bool corrupt) {
     ScMlkemParams p = sc_mlkem_1024();
     ScMlkemKeys keys = sc_mlkem_keygen(p, sc_hex_bytes(sc_kat_mlkem_d()), sc_hex_bytes(sc_kat_mlkem_z()));
     bool keygen_ok = seachest_same_bytes(sc_sha256(seachest_concat(keys.ek, keys.dk)), sc_kat(sc_kat_mlkem_keygen_sha256(), corrupt));
@@ -1100,7 +1100,7 @@ bool seachest_cast_mlkem(bool corrupt) {
     return keygen_ok && encaps_ok && decaps_ok;
 }
 
-bool seachest_cast_mldsa(bool corrupt) {
+private bool seachest_cast_mldsa(bool corrupt) {
     ScMldsaParams p = sc_mldsa_87();
     ScMldsaKeys keys = sc_mldsa_keygen(p, sc_hex_bytes(sc_kat_mldsa_xi()));
     bool keygen_ok = seachest_same_bytes(sc_sha256(seachest_concat(keys.pk, keys.sk)), sc_kat(sc_kat_mldsa_keygen_sha256(), corrupt));

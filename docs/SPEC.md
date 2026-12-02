@@ -61,6 +61,13 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   `sensitive` and `opaque` may both modify a struct declaration, in either order. An opaque
   struct is still a reference type; this modifier does not provide unique ownership, borrowing
   or lifetime safety.
+- A function or constant may be prefixed with `private`, for example
+  `private int helper(int x) { ... }` or `private const int LIMIT = 8;`. It is visible only
+  in the file (module) that declares it; a use from another file is `error[CAP-PRIVATE]`.
+- Seachest's boundary: a function or constant declared in `lib/seachest/` outside its
+  public API file, `api.cap`, is visible only to Seachest's own files and its tests
+  (`tests/seachest/`); a use from anywhere else is `error[CWE-284]`. The hash and password
+  builtins reach Seachest through code generation, not through a call the program wrote.
 - A struct field may be prefixed with `private`, for example
   `struct Vault { private int key; int label; }`. A private field may be read, written or
   initialised only by source code in the same defining file (module). Imported callers cannot

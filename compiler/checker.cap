@@ -385,6 +385,7 @@ Type check_expr(Checker c, Node e) {
             return typed(e, lt);
         }
         if (let ct = c.const_types.get(e.s)) {
+            if (let cdecl = c.consts.get(e.s)) { check_module_access(c, e, cdecl, "'" + e.s + "'"); }
             e.n = 1;
             return typed(e, ct);
         }
@@ -904,14 +905,52 @@ void check_args(Checker c, Node e, Node callee, int first, string what) {
     }
 }
 
-// True for a source file in Seachest's directory, lib/seachest/ (the path as given on the
-// command line or reached by import).
-bool path_in_seachest(string path) {
-    string dir = "lib/seachest/";
+// Module boundaries for functions and constants (design §2.3 of
+// docs/architecture/SEACHEST-CRYPTO-MODULE.md, open question 2):
+// - a `private` function or constant is visible only in the file that declares it;
+// - a function or constant declared in Seachest (lib/seachest/) outside its public API
+//   file, api.cap, is visible only to Seachest's own files and to its tests
+//   (tests/seachest/), so a program can reach the module only through api.cap, where the
+//   self-tests, the error state and the key handles are enforced. The hash and password
+//   builtins reach builtins.cap through code generation, not through a call the program
+//   wrote. This is a compile-time guard on which code may call what; the module's
+//   validated boundary is its build and its integrity test.
+void check_module_access(Checker c, Node use, Node decl, string what) {
+    if (decl.s3 == "private" && use.file != decl.file) {
+        error_at(c.ctx, use, "CAP-PRIVATE", what + " is private to " + c.ctx.files[decl.file]);
+        return;
+    }
+    string dp = c.ctx.files[decl.file];
+    if (path_in_seachest(dp) && dp.slice(dir_end(dp), dp.len()) != "api.cap") {
+        string up = c.ctx.files[use.file];
+        if (!path_in_seachest(up) && !path_in_dir(up, "tests/seachest/")) {
+            error_at(c.ctx, use, "CWE-284", what + " is internal to Seachest, Capstan's cryptographic module; use the services in lib/seachest/api.cap");
+        }
+    }
+}
+
+// The index just past the last '/' of path (0 if there is none).
+int dir_end(string path) {
+    int cut = 0;
+    for (int i = 0; i < path.len(); i += 1) {
+        if (path.at(i) == '/') { cut = i + 1; }
+    }
+    return cut;
+}
+
+// True when path lies under a directory dir (written with a trailing '/'), given at the
+// start of the path or after a '/'.
+bool path_in_dir(string path, string dir) {
     for (int i = 0; i + dir.len() <= path.len(); i += 1) {
         if (path.slice(i, i + dir.len()) == dir && (i == 0 || path.at(i - 1) == '/')) { return true; }
     }
     return false;
+}
+
+// True for a source file in Seachest's directory, lib/seachest/ (the path as given on the
+// command line or reached by import).
+bool path_in_seachest(string path) {
+    return path_in_dir(path, "lib/seachest/");
 }
 
 // The Seachest function a hash or password builtin compiles to (lib/seachest/builtins.cap),
@@ -1010,6 +1049,7 @@ void sink_string(Checker c, Node arg, string what, bool allow_tainted) {
 Type check_call(Checker c, Node e) {
     string f = e.s;
     if (let fnode = c.fns.get(f)) {
+        check_module_access(c, e, fnode, f + "()");
         if (fnode.s2 != "") {
             bool granted = false;
             if (e.kids.len() > 0) {

@@ -726,8 +726,18 @@ Node parse_decl(Parser p) {
         expect(p, "}");
         return st;
     }
+    bool private_decl = false;
+    if (at(p, "private")) {
+        // A private function or constant: visible only in its own file (module).
+        private_decl = true;
+        advance(p);
+        if (!at(p, "const") && (at(p, "struct") || at(p, "enum") || at(p, "import") || at(p, "test") || at(p, "policy") || at(p, "public"))) {
+            parse_fail(p, "only a function or a constant can be private");
+        }
+    }
     if (at(p, "const")) {
         Node cn = node_here(p, N_CONST);
+        if (private_decl) { cn.s3 = "private"; }
         advance(p);
         cn.ty = parse_type(p);
         cn.s = expect_ident(p);
@@ -763,6 +773,7 @@ Node parse_decl(Parser p) {
         return pn;
     }
     Node fn = node_here(p, N_FN);
+    if (private_decl) { fn.s3 = "private"; }
     if (at(p, "protected")) {
         advance(p);
         expect(p, "(");
