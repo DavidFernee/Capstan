@@ -75,7 +75,7 @@ void cl_ty(Closure c, HolType t) {
         int v = cl_variant(c, "t " + hol_ty_name(t), p);
         if (v >= 0) {
             cl_tm(c, hol_raw(p));
-            c.lines.push("type " + cl_name(hol_ty_name(t), v) + " " + int_to_str(hol_ty_arity(t)) + " := " + hol_tm_string(p));
+            c.lines.push("type " + cl_name(hol_ty_name(t), v) + " " + int_to_str(hol_ty_arity(t)) + " := " + hol_tm_string(p) + fp_of(c, fp_one(p)));
         }
     } else if (cl_first(c, "t? " + hol_ty_name(t))) {
         c.lines.push("type " + hol_ty_name(t) + " " + int_to_str(hol_ty_arity(t)) + " := (no definition)");
@@ -104,7 +104,7 @@ void cl_tm(Closure c, RawTm r) {
             if (v >= 0) {
                 cl_ty(c, hol_type_of(body));
                 cl_tm(c, hol_raw(body));
-                c.lines.push("const " + cl_name(name, v) + " : " + hol_ty_string(hol_type_of(body)) + " := " + hol_tm_string(body));
+                c.lines.push("const " + cl_name(name, v) + " : " + hol_ty_string(hol_type_of(body)) + " := " + hol_tm_string(body) + fp_of(c, fp_one(body)));
             }
         }
     } else if (ck == 2 || ck == 3) {
@@ -112,6 +112,106 @@ void cl_tm(Closure c, RawTm r) {
     } else if (cl_first(c, "p " + name)) {
         c.lines.push("primitive " + name);
     }
+}
+
+// ---- structural fingerprints --------------------------------------------------------------
+// hol_tm_string prints neither the types of variables nor the instance types of polymorphic
+// constants, so two different terms can print alike (a bound variable of type num or word64).
+// Each statement, type and const line therefore ends with a fingerprint of the raw structure:
+// every node's kind, name, de Bruijn index and full type, and for a defined constant which of
+// the definitions met under its name it is. Two polynomial hashes modulo primes below 2^31
+// (so no product overflows), about 62 bits together: a check against accidental change, not
+// against a forger, who would have to get the change past review of the regenerated file.
+
+struct Fp {
+    int a;
+    int b;
+}
+
+void fp_int(Fp h, int x) {
+    int v = x % 2147483647;
+    if (v < 0) { v = v + 2147483647; }
+    h.a = (h.a * 1000003 + v) % 2147483647;
+    int w = x % 2147483629;
+    if (w < 0) { w = w + 2147483629; }
+    h.b = (h.b * 916901 + w) % 2147483629;
+}
+
+void fp_str(Fp h, string s) {
+    fp_int(h, s.len());
+    for (int i = 0; i < s.len(); i += 1) { fp_int(h, s.at(i)); }
+}
+
+void fp_ty(Fp h, HolType t) {
+    if (hol_ty_is_var(t)) {
+        fp_int(h, 1);
+        fp_str(h, hol_ty_name(t));
+        return;
+    }
+    fp_int(h, 2);
+    fp_str(h, hol_ty_name(t));
+    fp_int(h, hol_ty_arity(t));
+    for (int i = 0; i < hol_ty_arity(t); i += 1) {
+        if (let a = hol_ty_arg(t, i)) { fp_ty(h, a); }
+    }
+}
+
+// Which of the definitions recorded under key body is (0 for the first); -1 if none.
+int cl_index(Closure c, string key, HolTerm body) {
+    if (let k = c.seen.get(key)) {
+        if (k < 0) { return -1; }
+        List<HolTerm> l = c.bodies[k];
+        for (int i = 0; i < l.len(); i += 1) {
+            if (hol_tm_eq(l[i], body)) { return i; }
+        }
+    }
+    return -1;
+}
+
+void fp_tm(Closure c, Fp h, RawTm r) {
+    int k = raw_kind(r);
+    fp_int(h, 10 + k);
+    if (k == 3) {
+        if (let f = raw_left(r)) { fp_tm(c, h, f); }
+        if (let x = raw_right(r)) { fp_tm(c, h, x); }
+        return;
+    }
+    if (k == 4) {
+        if (let b = raw_binder_type(r)) { fp_ty(h, b); }
+        if (let body = raw_left(r)) { fp_tm(c, h, body); }
+        return;
+    }
+    fp_ty(h, raw_type(r));
+    if (k == 1) {
+        fp_int(h, raw_index(r));
+        return;
+    }
+    fp_str(h, raw_name(r));
+    if (k == 2) {
+        int ck = raw_const_kind(r);
+        fp_int(h, ck);
+        if (ck == 1) {
+            if (let body = raw_const_definition(r)) { fp_int(h, cl_index(c, "c " + raw_name(r), body)); }
+        } else if (ck == 2 || ck == 3) {
+            if (let dt = raw_const_type_of_def(r)) {
+                fp_str(h, hol_ty_name(dt));
+                if (let p = hol_ty_definition(dt)) { fp_int(h, cl_index(c, "t " + hol_ty_name(dt), p)); }
+            }
+        }
+    }
+}
+
+// " [fp a.b]" for the terms ts.
+string fp_of(Closure c, List<HolTerm> ts) {
+    Fp h = new Fp{a: 0, b: 0};
+    for (int i = 0; i < ts.len(); i += 1) { fp_tm(c, h, hol_raw(ts[i])); }
+    return " [fp " + int_to_str(h.a) + "." + int_to_str(h.b) + "]";
+}
+
+List<HolTerm> fp_one(HolTerm t) {
+    List<HolTerm> l = new List<HolTerm>();
+    l.push(t);
+    return l;
 }
 
 // The specification closure of th, named id.
@@ -124,6 +224,14 @@ List<string> spec_closure(string id, Thm th) {
         if (let h = hol_hyp(th, i)) { cl_tm(c, hol_raw(h)); }
     }
     cl_tm(c, hol_raw(hol_concl(th)));
+    // the statement's fingerprint, once every constant in it has been met: hypotheses, then
+    // the conclusion
+    List<HolTerm> all = new List<HolTerm>();
+    for (int i = 0; i < hol_hyp_count(th); i += 1) {
+        if (let h = hol_hyp(th, i)) { all.push(h); }
+    }
+    all.push(hol_concl(th));
+    c.lines[2] = c.lines[2] + fp_of(c, all);
     return c.lines;
 }
 
