@@ -256,6 +256,20 @@ def main():
         got = r.stdout.splitlines()
     if len(got) != len(lines):
         sys.exit(f"verify: {len(got)} results for {len(lines)} inputs")
+    # The sign-count rule is unreachable end to end until a signature can verify (Seachest
+    # L4), so pin in the source that verify_assertion applies it, and only after the
+    # signature check. Restore the end-to-end sign-count cases, including the second-candidate
+    # "cloned=1" case, when L4 lands.
+    src = open(os.path.join(ROOT, "lib/shackle/verify.cap"), encoding="utf-8").read()
+    start = src.find("AssertionOutcome verify_assertion(")
+    end = src.find("\n}\n", start)
+    body = src[start:end] if start >= 0 and end > start else ""
+    sig_at = body.find("shk_ecdsa_verify(")
+    count_at = body.find("shk_sign_count_ok(a.sign_count, cred.sign_count)")
+    if sig_at < 0 or count_at < 0 or body.count("shk_sign_count_ok(") != 1:
+        sys.exit("verify: verify_assertion must verify the signature and apply shk_sign_count_ok exactly once")
+    if count_at < sig_at:
+        sys.exit("verify: the sign count must be checked after the assertion signature (WebAuthn L3 7.2 steps 20, 21)")
     steps = set()
     for i, ((line, want), out) in enumerate(zip(fixed, got)):
         if out != want:

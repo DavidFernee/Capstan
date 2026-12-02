@@ -234,9 +234,12 @@ ResetOutcome reset(Authenticator a, ResetConfirmation confirm, UserPrompt ui)
 ### 5.2 Registration (WebAuthn L3 §7.1)
 
 The lists in §5.2 and §5.3 are checklists: every step must pass. The implementation
-(`lib/shackle/verify.cap`, SH3) runs the signature checks **last**, after every other step. The
-expensive work then happens only for otherwise valid responses, and each step can be tested on
-its own while Seachest's ECDSA (stage L4) is pending. Until then the signature step always
+(`lib/shackle/verify.cap`, SH3) runs the signature checks after every other step, with one
+exception: an assertion's sign count (§5.3 step 12) is compared only after its signature has
+verified, because an unsigned count is no evidence of cloning and must not raise the flag. The
+expensive work then happens only for otherwise valid responses, and every other step can be
+tested on its own while Seachest's ECDSA (stage L4) is pending; the sign-count rule is tested
+directly until then. Until then the signature step always
 rejects. Global uniqueness of a new credential ID (step 13) is checked by the credential store,
 in SH4.
 
