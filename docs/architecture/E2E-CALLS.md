@@ -251,7 +251,7 @@ its caller's), and theorem 4' itself as the predicate `CORRC e`, with `ARITY e N
 arguments, as `DAX`'s position has it: for a list, `EV`'s value is not the one left in `rax`, so
 the statement would be false there), `FRC st s pm nt` (the frame holds the store at `rbp + VD pm x`) and `SEPC s D pm nt`
 (no variable's address is a push address within the budget). Proved so far: `progat_at` (PROGAT puts
-each function's code at its entry). Next: `CORRC e` for every `e`, by tree induction.
+each function's code at its entry). `lib/hol/ce_calls.cap` proves it case by case: so far the leaves, `|- !cl. CORRC (LEAF cl)` (a literal, or a variable read at `rbp + VD pm x`, which `FRC` gives). Next: the operators, then the call case with its argument lists.
 
 `FNOK n P E code layout F` is then: for every `f` and every entry state `s` (pc at `E f`, rsp `R`,
 the arguments at `[R + 8 + 8 (NP f - 1 - i)]`, `STKB R D F L` for the limit word `L`), some run
