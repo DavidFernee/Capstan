@@ -15,7 +15,7 @@ import hashlib, os, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 M64 = (1 << 64) - 1
-STATUS = "Seachest 0.1.0-L1a"
+STATUS = "Seachest 0.2.0"
 ERROR = "error error state: SHA-256 self-test failed"
 
 
@@ -51,7 +51,7 @@ def expected():
             "refuse-negative error input is not a list of bytes",
             f"status-after-refusals {STATUS} true []",
             "self-test true",
-            f"status-broken-before-use {STATUS} true []",
+            f"status-broken-before-use {STATUS} true [test handle: not approved]",
             "broken-first " + ERROR, "broken-again " + ERROR,
             f"status-broken {STATUS} false [error state: SHA-256 self-test failed]",
             "broken-self-test false", "broken-on-demand false",
