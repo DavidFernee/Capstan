@@ -1,0 +1,28 @@
+// expect: policy Small takes a Inode lock (directly or through a call)
+// spec: decl.lockable
+// K1.4: a policy runs under its caller's locks wherever it is checked (authorize, or a call to a
+// protected function), so a lock taken in it could be out of order or taken twice unseen.
+
+lockable struct Inode { int size; }
+lockable struct Page { int dirty; }
+
+lock_order Inode < Page;
+
+policy Small(Inode i) {
+    bool ok = false;
+    locking (i) { ok = i.size < 10; }
+    return ok;
+}
+test "deny" { assert_denied Small(new Inode{size: 20}); }
+
+protected(Small) void grow(Grant<Small> g, Inode i) {
+    locking (i) { i.size += 1; }
+}
+
+void writeback(Page p, Inode i) {
+    locking (p) {
+        if (let g = authorize Small(i)) { p.dirty = 0; }
+    }
+}
+
+int main() { return 0; }

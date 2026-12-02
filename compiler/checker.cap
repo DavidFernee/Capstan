@@ -2668,6 +2668,7 @@ Map<int> lo_summaries(Checker c, List<Node> decls) {
     for (int d = 0; d < decls.len(); d += 1) {
         Node f = decls[d];
         if (f.k == N_FN) { lo_collect(c, f.kids[f.n], f.s, facts); }
+        if (f.k == N_POLICY && f.kids.len() > f.n) { lo_collect(c, f.kids[f.n], "policy:" + f.s, facts); }
     }
     bool grew = true;
     while (grew) {
@@ -2743,6 +2744,18 @@ void check_lock_order(Checker c, List<Node> decls) {
     }
     if (types.len() == 0 || error_count(c.ctx) > 0) { return; }
     Map<int> sums = lo_summaries(c, decls);
+    // A policy is evaluated by every authorize and every call of a protected function, under
+    // whatever locks the caller holds, so a lock taken in it (or in anything it calls) could be
+    // taken out of order or twice without appearing in the caller's code. Policies take none.
+    for (int d1 = 0; d1 < decls.len(); d1 += 1) {
+        Node pol = decls[d1];
+        if (pol.k != N_POLICY) { continue; }
+        for (int t = 0; t < types.len(); t += 1) {
+            if (sums.has("policy:" + pol.s + "|" + types[t])) {
+                error_at(c.ctx, pol, "CWE-833", "policy " + pol.s + " takes a " + types[t] + " lock (directly or through a call): a policy runs under its caller's locks wherever it is checked, so it must not take locks");
+            }
+        }
+    }
     for (int d2 = 0; d2 < decls.len(); d2 += 1) {
         Node f = decls[d2];
         Node? body = none;

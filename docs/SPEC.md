@@ -96,9 +96,11 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   still deadlock at run time).
 - `lock_order Inode < Page < Stats;` declares the order in which locks of lockable types may be
   taken (K1.4). While a lock is held, another may be taken only if every held type is declared
-  before it; this applies through calls too, since each function's summary lists every lockable
-  type it or its callees may lock. Taking two locks of the same type, or of types with no declared
-  order, or against the order, is `error[CWE-833]`, as is a cycle among the declarations.
+  before it; this applies through calls and struct method calls too, since each function's
+  summary lists every lockable type it or its callees may lock. Taking two locks of the same type,
+  or of types with no declared order, or against the order, is `error[CWE-833]`, as is a cycle
+  among the declarations. A policy may not take locks, directly or through calls (CWE-833): it is
+  evaluated under its caller's locks wherever it is checked.
 - `enum Shape { Circle(int r), Empty }`; values are written `Shape.Circle(3)` and `Shape.Empty`.
   `match (s) { case Circle(r) { ... } case Empty { ... } }` must handle every variant or end with
   `else { ... }` (CWE-478). Enums without values can be compared with `==`.
