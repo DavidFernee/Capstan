@@ -247,7 +247,9 @@ Working the statement through against `fn_correct.cap` and `native.cap` settles 
 (the callee's store holds argument `x` at `R + 8 (np - x)` and zero above `np`), and
 `FNOK n P E code NP FM L so` as below (for every budget `D`, since a callee gets a smaller share of
 its caller's), and theorem 4' itself as the predicate `CORRC e`, with `ARITY e NP` (every call passes
-`NP f` arguments), `FRC st s pm nt` (the frame holds the store at `rbp + VD pm x`) and `SEPC s D pm nt`
+`NP f` arguments), `SHP e 0` (`e` is an expression, with argument lists only as a call's
+arguments, as `DAX`'s position has it: for a list, `EV`'s value is not the one left in `rax`, so
+the statement would be false there), `FRC st s pm nt` (the frame holds the store at `rbp + VD pm x`) and `SEPC s D pm nt`
 (no variable's address is a push address within the budget). Proved so far: `progat_at` (PROGAT puts
 each function's code at its entry). Next: `CORRC e` for every `e`, by tree induction.
 

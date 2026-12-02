@@ -34,6 +34,7 @@ struct FnOk {
     Thm? fnok_def;
     Thm? progat_at;
     Thm? arity_spec;
+    Thm? shp_spec;
     Thm? frc_def;
     Thm? sepc_def;
     Thm? corrc_def;
@@ -47,7 +48,7 @@ FnOk fn_ok() {
 }
 
 FnOk fn_ok_from(CompileSC z, StackBudget b) {
-    FnOk o = new FnOk{z: z, b: b, ctx: z.ctx, progat_def: none, argst_def: none, fnok_def: none, progat_at: none, arity_spec: none, frc_def: none, sepc_def: none, corrc_def: none};
+    FnOk o = new FnOk{z: z, b: b, ctx: z.ctx, progat_def: none, argst_def: none, fnok_def: none, progat_at: none, arity_spec: none, shp_spec: none, frc_def: none, sepc_def: none, corrc_def: none};
     HolType num = hol_type_of(fot(o, "0"));
     HolType word = hol_type_of(fot(o, "n2w 0"));
     tdeclare(o.ctx, "NP NV", hol_ty_fun(num, num));
@@ -98,6 +99,7 @@ void fo_progat_at(FnOk o) {
 // e, with calls, behaves as EV says at fuel n.
 //
 //     ARITY e NP     every call CALL f args in e passes NARGS args = NP f arguments
+//     SHP e 0        e is an expression: argument lists appear only as a call's arguments
 //     FRC st s pm nt  the frame holds the store: variable x < nt at rbp + VD pm x (a parameter in
 //                     the caller's pushes, a local in its slot)
 //     SEPC s D pm nt  no variable's address is one of the D push addresses below rsp
@@ -120,6 +122,18 @@ void fo_corrc_define(FnOk o) {
     Thm? rec = hol_inst_type_opt(ce_nm("L", "B"), ce_ty2(lab, arity), c.cs.tr.recursion);
     string nf = "\\ar1 ar2 cl t1 t2 NP. (FST cl = " + ce_su(8) + " ==> NARGS t1 = NP (FST (SND cl))) /\\ ar1 NP /\\ ar2 NP";
     o.arity_spec = new_spec(o.ctx, "ARITY", rewrite_rule(new List<Thm>(), spec(fot(o, nf), spec(fot(o, "\\cl NP. T"), rec))));
+    // SHP e md: the shape, as da.cap's DAX has it. md 0 is an expression (never ACONS; a call's
+    // arguments are a list), md 1 an argument list (ACONS head rest, ending in ANIL). CORRC is
+    // about expressions: for an argument list EV's value is not the one left in rax.
+    HolType shp = hol_ty_fun(num, hol_ty_bool());
+    tdeclare(o.ctx, "sh1 sh2", shp);
+    tdeclare(o.ctx, "md", num);
+    Thm? rs = hol_inst_type_opt(ce_nm("L", "B"), ce_ty2(lab, shp), c.cs.tr.recursion);
+    string lf = "\\cl md. COND (md = 0) T (FST cl = " + ce_su(2) + ")";
+    string e0 = "~(FST cl = " + ce_su(9) + ") /\\ COND (FST cl = " + ce_su(8) + ") (sh1 (SUC 0)) (sh1 0 /\\ sh2 0)";
+    string e1 = "(FST cl = " + ce_su(9) + ") /\\ sh1 0 /\\ sh2 (SUC 0)";
+    string snf = "\\sh1 sh2 cl t1 t2 md. COND (md = 0) (" + e0 + ") (" + e1 + ")";
+    o.shp_spec = new_spec(o.ctx, "SHP", rewrite_rule(new List<Thm>(), spec(fot(o, snf), spec(fot(o, lf), rs))));
     string r4 = ff_r(4);
     string r5 = ff_r(5);
     o.frc_def = hol_new_definition("FRC", fot(o, "\\st s pm nt. !x. x < nt ==> MEM s (word_add (REGS s " + r5 + ") (VD pm x)) = st x"));
@@ -137,6 +151,7 @@ void fo_corrc_define(FnOk o) {
     h.push("PC s = k");
     h.push("VARS_LT e nt");
     h.push("ARITY e NP");
+    h.push("SHP e 0");
     h.push("FRC st s pm nt");
     h.push("SEPC s D pm nt");
     h.push("STKB (REGS s " + r4 + ") D FM L");
