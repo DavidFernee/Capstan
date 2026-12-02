@@ -2037,6 +2037,7 @@ void check_program(Checker c, List<Node> decls, bool need_main) {
         }
     }
     if (error_count(c.ctx) == 0) { check_laundering(c, decls); }
+    if (error_count(c.ctx) == 0) { check_password_flow(c, decls); }
     if (error_count(c.ctx) == 0) { check_linear(c, decls); }
     List<string> pols = c.policies.keys();
     for (int i5 = 0; i5 < pols.len(); i5 += 1) {
@@ -2573,6 +2574,92 @@ void check_locking(Checker c, Node s) {
     s.k = N_BLOCK;
     s.kids = new List<Node>();
     s.kids.push(body);
+}
+
+// ---- password provenance (CWE-916) ----------------------------------------------
+//
+// hash() and hash_verify() are fast, unsalted hashes. check_builtin rejects an
+// argument that names a password (mentions_name kind 2); this pass follows passwords
+// through locals, so that string s = password; hash(s) is rejected too. A local is
+// password-derived if it is declared or assigned (anywhere in the body: the pass runs
+// to a fixpoint, so statement order and loops do not matter) from an expression that
+// mentions a password-like name, a password-derived local, or secret_env(). Facts are
+// keyed by binding identity, never by spelling. Not followed: aggregates (a password
+// pushed into a list or stored in a struct field with an innocent name) and calls into
+// other functions; mentions_name still catches a password named inside the argument.
+
+bool pw_derived(Map<int> d, Node e) {
+    if ((e.k == N_VAR || e.k == N_GETF) && looks_password(e.s)) { return true; }
+    if (e.k == N_VAR && e.binding_id > 0 && d.has(int_to_str(e.binding_id))) { return true; }
+    if (e.k == N_CALL && e.s == "secret_env") { return true; }
+    for (int i = 0; i < e.kids.len(); i += 1) {
+        if (pw_derived(d, e.kids[i])) { return true; }
+    }
+    return false;
+}
+
+void pw_mark(Map<int> d, int binding_id, Map<int> changed) {
+    string key = int_to_str(binding_id);
+    if (binding_id > 0 && !d.has(key)) {
+        d.set(key, 1);
+        changed.set("changed", 1);
+    }
+}
+
+bool pw_texty(Type t) {
+    if (t.k == TY_OPT && t.args.len() > 0) { return pw_texty(t.args[0]); }
+    return t.k == TY_STR || t.k == TY_TAINT;
+}
+
+void pw_walk(Map<int> d, Node n, Map<int> changed) {
+    if (n.k == N_DECL && pw_texty(ty_of(n)) && pw_derived(d, n.kids[0])) { pw_mark(d, n.binding_id, changed); }
+    if (n.k == N_ASSIGN && n.kids[0].k == N_VAR && pw_texty(ty_of(n.kids[0])) && pw_derived(d, n.kids[1])) {
+        pw_mark(d, n.kids[0].binding_id, changed);
+    }
+    if (n.k == N_IF && n.n == 1 && pw_derived(d, n.kids[0])) { pw_mark(d, n.binding_id, changed); }
+    for (int k = 0; k < n.kids.len(); k += 1) { pw_walk(d, n.kids[k], changed); }
+}
+
+void pw_report(Checker c, Map<int> d, Node n) {
+    if (n.k == N_CALL && (n.s == "hash" || n.s == "hash_verify") && n.kids.len() > 0) {
+        Node a = n.kids[0];
+        Type at = ty_of(a);
+        // Already reported by check_builtin: Secret, Tainted, or a password named in a.
+        if (at.k != TY_SECRET && at.k != TY_TAINT && !mentions_name(a, 2) && pw_derived(d, a)) {
+            error_at(c.ctx, n, "CWE-916", n.s + "() of a value assigned from a password: it is a fast, unsalted hash and must not be used for passwords; use hash_password() and verify_password()");
+        }
+    }
+    for (int k = 0; k < n.kids.len(); k += 1) { pw_report(c, d, n.kids[k]); }
+}
+
+void pw_body(Checker c, Node body) {
+    Map<int> d = new Map<int>();
+    Map<int> changed = new Map<int>();
+    changed.set("changed", 1);
+    // Each round marks at least one more binding, so this ends within the body's
+    // binding count; the bound only guards against a defect.
+    int rounds = 0;
+    while (changed.has("changed") && rounds < 4096) {
+        changed = new Map<int>();
+        pw_walk(d, body, changed);
+        rounds += 1;
+    }
+    if (changed.has("changed")) {
+        error_at(c.ctx, body, "CWE-916", "password provenance analysis did not reach a fixpoint; refusing to compile");
+        return;
+    }
+    pw_report(c, d, body);
+}
+
+// Every executable body: functions, policies and tests. Struct methods are included,
+// because the parser lifts each one to a top-level N_FN named Struct__method
+// (tests/reject/password_method_*.cap pin this).
+void check_password_flow(Checker c, List<Node> decls) {
+    for (int j = 0; j < decls.len(); j += 1) {
+        Node d = decls[j];
+        if (d.k == N_FN || d.k == N_POLICY) { pw_body(c, d.kids[d.n]); }
+        if (d.k == N_TEST) { pw_body(c, d.kids[0]); }
+    }
 }
 
 // ---- laundering analysis (CWE-20) ---------------------------------------------

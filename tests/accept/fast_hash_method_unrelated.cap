@@ -1,0 +1,17 @@
+// A struct method may fast-hash a field that is not a password, even in a struct that
+// also holds a password record.
+// spec: builtins.crypto
+struct Account {
+    string user;
+    string record;
+    string user_tag() {
+        string u = self.user;
+        return hash(u);
+    }
+}
+int main() {
+    Account a = new Account{user: "alice", record: ""};
+    string tag = a.user_tag();
+    if (hash_verify("alice", tag)) { println("user tag ok"); }
+    return 0;
+}
