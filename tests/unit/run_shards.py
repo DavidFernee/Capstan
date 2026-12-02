@@ -98,6 +98,18 @@ def check_platforms(name, text):
     return errors
 
 
+GENERATED = ("CAPSTAN_GENERATED: ${{ (github.event_name == 'pull_request' && "
+             "!startsWith(github.head_ref, 'train/')) && 'defer' || 'check' }}")
+
+
+def check_generated(text):
+    """ci.yml defers generated-report freshness only on ordinary pull requests."""
+    found = re.findall(r"^\s*CAPSTAN_GENERATED:.*$", text, re.MULTILINE)
+    if [l.strip() for l in found] != [GENERATED]:
+        return ["ci.yml: the test job must set exactly %s" % GENERATED]
+    return []
+
+
 def check_workflow(text):
     m = MATRIX.search(text)
     if not m:
@@ -129,6 +141,10 @@ def self_test():
     assert check_workflow(wf) == []
     assert check_workflow(wf.replace(',"rest"', ""))
     assert check_workflow("shard: [hol]")
+    assert check_generated("      " + GENERATED + "\n") == []
+    assert check_generated("      CAPSTAN_GENERATED: defer\n"), "always deferred"
+    assert check_generated(""), "not set"
+    assert check_generated(("      " + GENERATED + "\n") * 2), "set twice"
     full = '[{"os":"ubuntu-latest","cc":"gcc"},{"os":"ubuntu-latest","cc":"clang"},{"os":"macos-latest","cc":"clang"}]'
     tgt = ("        target: ${{ fromJSON((github.event_name != 'pull_request' || startsWith(github.head_ref, "
            "'train/')) && '%s' || '%s') }}\n")
@@ -150,7 +166,8 @@ def main(argv):
     with open(os.path.join(ROOT, "tests", "run.sh"), encoding="utf-8") as f:
         errors, sections = check_run_sh(f.read())
     with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
-        errors += check_workflow(f.read())
+        text = f.read()
+        errors += check_workflow(text) + check_generated(text)
     for name in PLATFORM_WORKFLOWS:
         with open(os.path.join(ROOT, ".github", "workflows", name), encoding="utf-8") as f:
             errors += check_platforms(name, f.read())

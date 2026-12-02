@@ -61,14 +61,31 @@ Each run takes one step:
 
 **The train's own changes are mechanical.** Apart from the merges themselves, a train can carry two changes that no one reviewed. Both are made by the tool, and both stay mechanical:
 
-- **Changelog.** If `CHANGELOG.md` is a member's only conflict, both sides are kept, as CLAUDE.md asks (`git merge-file --union`): every line of both sides, and nothing else. The train PR says which members this applied to. Any other conflict leaves the member out.
+- **Changelog.** Entries live in `changelog.d/` fragments, one per pull request, so members don't
+  conflict over the changelog. A member written before fragments adds its entries to an
+  `(unreleased)` section of `CHANGELOG.md`. If `CHANGELOG.md` is its only conflict, both sides are
+  kept (`git merge-file --union`): every line of both sides, and nothing else. If that section is
+  then its only change to `CHANGELOG.md`, a separate commit moves the entries it added, unchanged,
+  to `changelog.d/pr-<N>.md` and restores `CHANGELOG.md`. The train PR names both steps. Any other
+  conflict leaves the member out.
 
-- **Generated files.** CLAUDE.md requires `docs/CONFORMANCE.md` and `docs/CWE-ATLAS.md` to be
-  regenerated after merging. A train of two or more members bootstraps the compiler and runs
-  `tests/spec_coverage.py` and `tests/cwe/atlas.py --write-doc`. These are the repository's own
-  scripts, as merged in the train, so the members' changes to them are covered by the lead
-  session's review of those members. Only their outputs are committed, in a separate commit that
-  the train PR names, and CI then checks the train as a whole. `docs/K0-KERNEL-CVES.md` needs a
+- **Boundary register.** The register records a sha256 per evidence file, so members that change
+  different evidence don't conflict. A member written before that bumped the old shared
+  `baseline_commit`, its record that it reviewed the register against the evidence it changed. If
+  that bump is its only change to the register, and the register (with `CHANGELOG.md`) is its only
+  conflict, the merge takes `main`'s register and records the digests of the evidence files that
+  member changed, as merged. The train PR lists them. Any other change to the register leaves the
+  member out.
+
+- **Generated reports.** `docs/CONFORMANCE.md`, `docs/CWE-ATLAS.md` and `docs/CWE-CATALOGUE.md`
+  are not committed by pull requests (CLAUDE.md). Every train bootstraps the compiler and runs
+  `tests/spec_coverage.py`, `tests/cwe/atlas.py --write-doc` and `tests/cwe/catalogue.py
+  --write-doc`. These are the repository's own scripts, as merged in the train, so the lead
+  session's review of the members covers any changes to them. Only their outputs are committed, in
+  a separate commit that the train PR names. A member that conflicts only in a report (or with
+  `CHANGELOG.md` and the register as above) keeps `main`'s version until that commit regenerates
+  it. The train's CI (`CAPSTAN_GENERATED=check`) then
+  requires each report to equal its generator's output exactly. `docs/K0-KERNEL-CVES.md` needs a
   full CVE checkout, so it is not regenerated here. That stays with the author's handoff
   (`tools/k0/study.py`).
 

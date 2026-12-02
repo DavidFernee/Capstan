@@ -1,0 +1,19 @@
+// expect: CWE-672
+// spec: decl.linear
+import "linear/kref.cap";
+
+// A method moves its non-receiver linear arguments, like any function.
+struct Pool {
+    int taken;
+    void take(Ref r) {
+        self.taken += 1;
+        put(r);
+    }
+}
+
+int main() {
+    Pool p = new Pool{taken: 0};
+    Ref r = get(new_obj());
+    p.take(r);
+    return r.count();
+}
