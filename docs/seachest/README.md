@@ -48,12 +48,14 @@ public file is `api.cap`.
 - **The approved-service indicator** is on every result. It is never true for a test
   handle, a C build, or a key made by another handle.
 - **Zeroisation** of keys and of the whole module.
-- **Keys are opaque.** The language prevents callers from reading key bytes, and internal
-  functions are unreachable from outside the module; both rules are enforced by the
-  compiler.
+- **Keys are opaque.** The language prevents callers from reading key bytes, and the
+  compiler refuses calls to the module's internal functions from outside it. That boundary
+  is drawn by file location: code in any directory named `lib/seachest/` counts as the
+  module, so the rule keeps honest programs out rather than stopping a determined one.
 - **An integrity test.** The native backend seals a SHA-256 digest of the executable's
   code and the module's constant data at build time, and the module checks it before
-  serving.
+  serving. A changed byte of code, a changed seal or a preset "already checked" flag all
+  fail closed. The ELF header and program headers are outside the sealed region.
 
 **Entropy.**
 
@@ -73,15 +75,20 @@ public file is `api.cap`.
   independent library.
 - **NIST's IID tests** reject the IID hypothesis for the noise source's samples, as
   expected for a timing source; Seachest makes no IID claim.
-- **Timing:** the largest |t| across nine secret-dependent operations is 2.30. A positive
-  control that leaks shows 1,327, so the method can see a leak.
+- **Timing:** the largest |t| across nine secret-dependent operations is 2.31, so no leak
+  was seen. What each test could see is limited: from a few nanoseconds for the comparison
+  to 1.78 ms for ECDH P-384 ([TIMING.md](TIMING.md) gives the limit for each). A positive
+  control that leaks shows 554, so the method can see a leak in fast code.
 - **Audits:** two independent code audits, each run by a separate reviewer that had not
-  seen the code. Every finding was fixed:
+  seen the code. Their findings were fixed, including:
   - a type confusion in how the hash builtins were compiled;
   - keys usable through another module handle;
   - an approved indicator reported too generously.
 
-  A third audit was started on 3 December 2026 and not completed.
+  A third review, on 2 and 3 December 2026, found a way for a dependency to substitute the
+  builtins, integrity-test bypasses and overclaiming documents. Those are fixed in #791,
+  #792, #798, #799, #801, #805 and this page. Its remaining notes are listed under
+  "Not done".
 - **Continuous integration:** every check above runs on every change, against both the C
   build and the native build.
 
@@ -110,8 +117,14 @@ public file is `api.cap`.
   secret-dependent branches and indexing at compile time, is not built; timing evidence is
   statistical only.
 - **One measured platform.** Entropy and timing were measured on one x86-64 virtual
-  machine. The entropy source needs a nanosecond-resolution clock; elsewhere it fails its
-  health tests and the module fails closed.
+  machine. The entropy source needs a nanosecond-resolution clock. Where the clock is coarse,
+  the health tests fail and the module fails closed. A platform whose clock is fine-grained
+  but less noisy could pass them with less entropy than H = 3 assumes, so each platform
+  needs its own assessment.
+- **Path-based trust.** The module boundary, the module-only builtins and the test-only
+  clock are all granted by file location (and, for the clock, a build flag). That is
+  enough to keep honest programs out, but not a security boundary against a malicious
+  dependency in the same program.
 - **Only the native build is the module meant for validation.** The C build works and
   agrees with it, but it can't run the integrity test, so it reports every result as not
   approved.

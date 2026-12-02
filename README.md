@@ -251,7 +251,8 @@ CAVP, ESV or CMVP certificate, and no laboratory has assessed it.**
   - the native build answers all 3,698 in-scope tests of NIST's published ACVP sample
     vectors;
   - NIST's SP 800-90B tool gives the entropy source 3.58 bits per sample on one platform;
-  - statistical timing tests find no secret-dependent timing.
+  - statistical timing tests saw no secret-dependent timing, down to limits that range from
+    nanoseconds for fast operations to milliseconds for the elliptic-curve ones.
 - **Not done yet:**
   - CAVP and ESV certificates;
   - laboratory assessment;
