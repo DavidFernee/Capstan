@@ -676,6 +676,22 @@ Node parse_decl(Parser p) {
         expect(p, ";");
         return im;
     }
+    if (at(p, "lock_order")) {
+        // K1.4: lock_order A < B < C; lockable types taken only in this order.
+        Node lo = node_here(p, N_LOCK_ORDER);
+        advance(p);
+        Node first = node_here(p, N_VAR);
+        first.s = expect_ident(p);
+        lo.kids.push(first);
+        while (at(p, "<")) {
+            advance(p);
+            Node next = node_here(p, N_VAR);
+            next.s = expect_ident(p);
+            lo.kids.push(next);
+        }
+        expect(p, ";");
+        return lo;
+    }
     if (at(p, "enum")) {
         Node en = node_here(p, N_ENUM);
         advance(p);
