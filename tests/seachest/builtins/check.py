@@ -4,9 +4,10 @@
     check.py CAPSTANC CC [CFLAGS...]
 
 Found by an independent audit of the compiler's lowering of the builtins to Seachest:
-1. A program's own function named like a builtin (`int hash(int)`) is the program's
-   function: it is called, not Seachest's (before the fix the call was lowered to
-   Seachest with an int argument, a type confusion that crashed the program).
+1. A program cannot declare its own function named like a builtin (`int hash(int)`): the
+   checker refuses it (CWE-694, #800), so a call can never be lowered to Seachest with the
+   wrong argument type (before #800 that was a type confusion that crashed the program; the
+   lowering's guard against it stays as defence in depth).
 2. A dependency cannot replace the builtins with its own `lib/seachest/builtins.cap`, or by
    defining Seachest's builtin functions beside the real Seachest: the program does not
    compile.
@@ -36,13 +37,8 @@ def main():
                     'int main() { if (let pin = secret_env("CAPSTAN_TEST_PIN", 64)) { println(needs_rehash(pin)); }\n'
                     '    println(int_to_str(hash(4198400))); return 0; }\n')
         r = build(capstanc, [own], os.path.join(d, "own.c"))
-        if r.returncode != 0:
-            print("FAIL a program's own function named like a builtin must compile:\n" + r.stdout[-800:])
-            return 1
-        subprocess.run([cc] + flags + [os.path.join(d, "own.c"), "-o", os.path.join(d, "own"), "-lm"], check=True)
-        p = subprocess.run([os.path.join(d, "own")], capture_output=True, text=True, env={"CAPSTAN_TEST_PIN": "1234"})
-        if p.returncode != 0 or p.stdout.splitlines() != ["unused", "4198401"]:
-            print(f"FAIL a program's own hash()/needs_rehash() must be called (exit {p.returncode}): {p.stdout!r}")
+        if r.returncode == 0 or "CWE-694" not in r.stdout:
+            print("FAIL a program's own function named like a builtin must be refused (CWE-694):\n" + r.stdout[-800:])
             return 1
         # A dependency's own lib/seachest/builtins.cap.
         dep = os.path.join(d, "dep", "lib", "seachest")
@@ -53,7 +49,8 @@ def main():
         with open(main1, "w") as f:
             f.write('import "dep/lib/seachest/builtins.cap";\nvoid main() { println(hash("secret-data")); }\n')
         r = build(capstanc, [main1], os.path.join(d, "m1.c"))
-        if r.returncode == 0 or "declared more than once" not in r.stdout:
+        # Refused when the file is loaded: it differs from the compiler's copy (CWE-494).
+        if r.returncode == 0 or "CWE-494" not in r.stdout:
             print("FAIL a dependency's builtins.cap must not replace the builtins:\n" + r.stdout[-800:])
             return 1
         # Builtin functions defined beside the real Seachest.
@@ -100,7 +97,7 @@ def main():
             if r.returncode == 0 or why not in r.stdout:
                 print(f"FAIL {via} must not reach Seachest's internals:\n" + r.stdout[-800:])
                 return 1
-    print("seachest builtins: a program's own hash()/needs_rehash() is its own; a dependency cannot replace the builtins; hash() beside Seachest's API agrees with hashlib; the module boundary matches normalised paths")
+    print("seachest builtins: a program's own hash()/needs_rehash() is refused (CWE-694); a dependency cannot replace the builtins; hash() beside Seachest's API agrees with hashlib; the module boundary matches normalised paths")
     return 0
 
 

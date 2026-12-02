@@ -16,8 +16,10 @@ Every set must have no failing test, and at least one test passed or (random ans
 without pyca/cryptography) reported unchecked. Answers that depend on the
 module's own randomness (ECDSA keys and signatures, GCM's IV, KAS AFT, hedged ML-DSA without
 a replayed rnd) are checked with pyca/cryptography where it is installed and are otherwise
-reported as unchecked, never as passed. The native build (Linux x86-64) is the validated
-module; elsewhere only the C build runs, with a note.
+reported as unchecked, never as passed. On Linux CI runners (which have the library) an unchecked
+answer fails the test, so a missing library cannot silently thin the evidence. The native build (Linux
+x86-64) is the build intended for validation (nothing is validated yet); elsewhere only the
+C build runs, with a note.
 """
 import os, platform, re, subprocess, sys, tempfile
 
@@ -83,6 +85,9 @@ def main():
             if results["native"] is None:
                 return 1
     n = len(sets())
+    if os.environ.get("GITHUB_ACTIONS") and platform.system() == "Linux" and any(v[1] for v in results.values()):
+        print("FAIL random answers went unchecked in CI: install pyca/cryptography so that they are checked")
+        return 1
     parts = ["%s %d passed%s" % (k, v[0], " (%d random answers unchecked: no pyca/cryptography)" % v[1] if v[1] else "")
              for k, v in results.items()]
     note = "" if native else "; native build not run (not Linux x86-64)"

@@ -71,18 +71,53 @@ bool uses_seachest_builtins(List<Node> decls) {
 // builtins.cap that some other file brought in: if one was loaded from elsewhere, both
 // define the builtins' functions and the program does not compile (a dependency cannot
 // replace them). "" if exactly the chosen file is already loaded.
+//
+// Only an api.cap that sits directly in a lib/seachest/ directory counts (not one in a
+// subdirectory such as lib/seachest/sub/, whose files are not checked against the built-in
+// copy), and a program that loads two such directories is refused (CWE-494): which copy the
+// builtins ran would otherwise depend on the order of the imports. "!" marks that refusal.
 string seachest_builtins_path(List<string> files) {
     string dir = SEACHEST_EMBED_DIR;
     for (int i = 0; i < files.len(); i += 1) {
         string p = files[i];
-        string d = dir_of(p);
-        if (path_in_seachest(p) && p.slice(d.len(), p.len()) == "api.cap") { dir = d; }
+        if (path_in_seachest(p) && seachest_rel(p) == "api.cap") {
+            string d = dir_of(p);
+            if (dir != SEACHEST_EMBED_DIR && dir != d) { return "!"; }
+            dir = d;
+        }
     }
     string want = dir + "builtins.cap";
     for (int j = 0; j < files.len(); j += 1) {
         if (files[j] == want) { return ""; }
     }
     return want;
+}
+
+// True if path is a file of some lib/seachest/ directory on disk that the hash and password
+// builtins run (a file of the compiler's built-in copy, compiler/seachest_embed.cap) and its text
+// differs from that copy. The builtins then always run exactly the compiler's Seachest: a
+// dependency that ships its own lib/seachest/ next to an api.cap cannot substitute any of it,
+// and a program that loads the real lib/seachest/ shares one copy with the builtins.
+bool seachest_copy_differs(string path, Tainted src) {
+    int pre = SEACHEST_EMBED_DIR.len();
+    if (path.len() > pre && path.slice(0, pre) == SEACHEST_EMBED_DIR) { return false; }
+    if (!path_in_seachest(path)) { return false; }
+    if (let want = seachest_embedded(seachest_rel(path))) {
+        return src != taint(want);
+    }
+    return false;
+}
+
+string base_name(string path) { return path.slice(dir_of(path).len(), path.len()); }
+
+// The part of path after its last "lib/seachest/", the name of the file within Seachest.
+string seachest_rel(string path) {
+    string dir = "lib/seachest/";
+    int cut = 0;
+    for (int i = 0; i + dir.len() <= path.len(); i += 1) {
+        if (path.slice(i, i + dir.len()) == dir && (i == 0 || path.at(i - 1) == '/')) { cut = i + dir.len(); }
+    }
+    return path.slice(cut, path.len());
 }
 
 string dir_of(string path) {
@@ -114,7 +149,7 @@ int main() {
         usage();
         return 2;
     }
-    Ctx ctx = new Ctx{files: new List<string>(), sources: new List<Tainted>(), diags: new List<Diag>(), release: false, strict: false, keep_checks: false};
+    Ctx ctx = new Ctx{files: new List<string>(), sources: new List<Tainted>(), diags: new List<Diag>(), release: false, strict: false, keep_checks: false, seachest_tests: false};
     string out = "";
     string rt_path = "";
     string map_path = "";
@@ -125,6 +160,10 @@ int main() {
             ctx.strict = true;
         } else if (arg == "--release") {
             ctx.release = true;
+        } else if (arg == "--seachest-tests") {
+            // Seachest's own timing tests read its nanosecond clock; only a build that asks
+            // for it lets a file outside lib/seachest/ do so.
+            ctx.seachest_tests = true;
         } else if (arg == "--keep-checks") {
             ctx.keep_checks = true;
         } else if (arg == "--map") {
@@ -182,7 +221,9 @@ int main() {
             seachest_added = true;
             if (error_count(ctx) == 0 && !budget.exhausted && uses_seachest_builtins(decls)) {
                 string bp = seachest_builtins_path(ctx.files);
-                if (bp != "") {
+                if (bp == "!") {
+                    report(ctx, 0, 0, true, "CWE-494", "the program loads Seachest's api.cap from two different lib/seachest/ directories; load one copy of Seachest");
+                } else if (bp != "") {
                     queue.push(bp);
                     from_file.push(-1);
                     from_line.push(0);
@@ -212,6 +253,10 @@ int main() {
         if (let src = read_source(path, file_limit)) {
             budget.source_bytes += src.len();
             ctx.sources.push(src);
+            if (seachest_copy_differs(path, src)) {
+                report(ctx, index, 0, true, "CWE-494", "this file is part of the code the hash and password builtins run (lib/seachest/" + seachest_rel(path) + ") but differs from the compiler's built-in copy; a modified or substituted Seachest is refused");
+                continue;
+            }
             List<Token> toks = lex_bounded(ctx, src, index, budget);
             if (error_count(ctx) == 0 && !budget.exhausted) {
                 List<Node> part = parse_program(ctx, toks);

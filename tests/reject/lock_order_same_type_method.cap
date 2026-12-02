@@ -1,0 +1,20 @@
+// expect: calls Cache__touch(), which takes a Inode lock while a Inode lock is held
+// spec: decl.lockable
+// K1.4: taking a second lock of one type through a struct method is refused, as it is directly.
+
+lockable struct Inode { int size; }
+
+struct Cache {
+    int hits;
+    void touch(Inode i) {
+        locking (i) { i.size += 1; }
+    }
+}
+
+void copy(Cache c, Inode a, Inode b) {
+    locking (a) {
+        c.touch(b);
+    }
+}
+
+int main() { return 0; }

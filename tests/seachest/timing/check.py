@@ -4,12 +4,14 @@
     check.py CAPSTANC CC [CFLAGS...]                  (CI: a quick run)
     check.py CAPSTANC CC [CFLAGS...] --samples N      (evidence: a long run, with a report)
 
-Builds tests/seachest/timing/timing.cap (natively on Linux x86-64, the validated module;
-with the C backend elsewhere) and applies dudect's test to each operation: Welch's t-test
+Builds tests/seachest/timing/timing.cap (natively on Linux x86-64, the build intended for
+validation; with the C backend elsewhere) and applies dudect's test to each operation: Welch's t-test
 between the timings of the two input classes, on all samples and on samples cropped at the
 50th, 75th, 90th, 95th and 99th percentiles (which removes interrupts and other outliers),
 taking the largest |t|. dudect reads |t| > 4.5 as evidence of a leak and |t| > 10 as a
-definite one.
+definite one. The report also gives, per operation, the smallest shift in mean time that
+would have reached |t| = 4.5 in this run: a quiet result says only that no leak of at
+least that size was seen.
 
 - The positive control (an early-exit comparison) must show |t| > 10, or the measurement
   is too coarse to mean anything and the check fails.
@@ -37,6 +39,25 @@ def welch(a, b):
     return 0.0 if den == 0 else (ma - mb) / den
 
 
+def detectable(samples):
+    """The smallest shift in mean time between the classes that would give |t| = 4.5 at the
+    best of the crops: how large a leak this run could have seen, in nanoseconds."""
+    pooled = sorted(t for _c, t in samples)
+    best = None
+    for p in CROPS:
+        cut = pooled[min(len(pooled) - 1, len(pooled) * p // 100)] if p else None
+        a = [t for c, t in samples if c == 0 and (cut is None or t <= cut)]
+        b = [t for c, t in samples if c == 1 and (cut is None or t <= cut)]
+        if len(a) < 10 or len(b) < 10:
+            continue
+        ma, mb = sum(a) / len(a), sum(b) / len(b)
+        va = sum((x - ma) ** 2 for x in a) / (len(a) - 1)
+        vb = sum((x - mb) ** 2 for x in b) / (len(b) - 1)
+        d = 4.5 * math.sqrt(va / len(a) + vb / len(b))
+        best = d if best is None else min(best, d)
+    return best or 0.0
+
+
 def max_t(samples):
     pooled = sorted(t for _c, t in samples)
     worst = 0.0
@@ -62,10 +83,10 @@ def main():
     with tempfile.TemporaryDirectory() as d:
         exe = os.path.join(d, "timing")
         if native:
-            r = subprocess.run([capstanc, "native", "-o", exe, "--rt", os.path.join(ROOT, "lib", "native", "rt.cap"), api, prog],
+            r = subprocess.run([capstanc, "native", "--seachest-tests", "-o", exe, "--rt", os.path.join(ROOT, "lib", "native", "rt.cap"), api, prog],
                                capture_output=True, text=True)
         else:
-            r = subprocess.run([capstanc, "build", "--strict", "-o", exe + ".c", api, prog], capture_output=True, text=True)
+            r = subprocess.run([capstanc, "build", "--strict", "--seachest-tests", "-o", exe + ".c", api, prog], capture_output=True, text=True)
             if r.returncode == 0:
                 r = subprocess.run([cc] + flags + [exe + ".c", "-o", exe, "-lm"], capture_output=True, text=True)
         if r.returncode != 0:
@@ -85,7 +106,7 @@ def main():
     for name, s in ops.items():
         t = max_t(s)
         med = sorted(x for _c, x in s)[len(s) // 2]
-        report.append("  %-24s n=%-7d median %9d ns  max|t| %6.2f" % (name, len(s), med, t))
+        report.append("  %-24s n=%-7d median %9d ns  max|t| %6.2f  detectable %9.0f ns" % (name, len(s), med, t, detectable(s)))
         if name == CONTROL:
             if t <= 10:
                 bad.append("the positive control shows |t| = %.2f, not > 10: the measurement cannot see a leak" % t)
