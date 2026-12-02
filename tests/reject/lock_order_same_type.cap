@@ -1,0 +1,16 @@
+// expect: CWE-833
+// spec: decl.lockable
+
+lockable struct Account { int balance; }
+
+// Two locks of one type: transfer(a, b) and transfer(b, a) deadlock (ABBA).
+void transfer(Account from, Account to, int amount) {
+    locking (from) {
+        locking (to) {
+            from.balance -= amount;
+            to.balance += amount;
+        }
+    }
+}
+
+int main() { return 0; }

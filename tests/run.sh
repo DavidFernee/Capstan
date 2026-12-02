@@ -1439,9 +1439,11 @@ section "crypto: the hash and password builtins, compiled to Seachest"
 # forged at costs not in the table, in the C build and, on Linux x86-64, the native one.
 PWN=""; [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]] && PWN="--native"
 if out="$($PY "$ROOT/tests/crypto/password_schemes.py" "$ROOT" "$C" "$CC" "$tmp/pwschemes" $PWN 2>&1)"; then ok "$out"; else bad "password schemes" "$out"; fi
+if out="$($PY "$ROOT/tests/crypto/builtins_reference.py" "$C" "$CC" "$tmp/builtinsref" $PWN 2>&1)"; then ok "$out"; else bad "builtins against hashlib" "$out"; fi
 
 section "Seachest: the cryptographic module's services, error state and boundary"
 if out="$($PY "$ROOT/tests/seachest/check.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "seachest" "$out"; fi
+if out="$($PY "$ROOT/tests/unit/seachest_builtins_integrity.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "seachest builtins integrity: $out"; else bad "seachest builtins integrity" "$out"; fi
 if out="$($PY "$ROOT/tests/seachest/inventory.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "seachest inventory" "$out"; fi
 if out="$($PY "$ROOT/tools/seachest/embed.py" --check 2>&1)"; then ok "$out"; else bad "seachest embedded copy" "$out"; fi
 # Each Seachest algorithm stage has its own tests/seachest/<stage>/check.py, run with the same
@@ -1490,16 +1492,22 @@ else
   echo "  skip  sanitizers not available for $CC"
 fi
 
-section "shackle: FIDO2 and U2F (CBOR, COSE, authenticator data, client data)"
+section "shackle: FIDO2 and U2F (CBOR, COSE, authenticator data, client data, relying-party verification)"
 if out="$($PY "$ROOT/tests/shackle/check_cbor.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "shackle CBOR: $out"; else bad "shackle CBOR" "$out"; fi
 if "$C" test --strict -o "$tmp/cbor_acc.c" "$ROOT/lib/shackle/cbor.cap" "$ROOT/tests/shackle/cbor_accessors.cap" >"$tmp/log" 2>&1 \
    && "$CC" $CFLAGS "$tmp/cbor_acc.c" -o "$tmp/cbor_acc" && "$tmp/cbor_acc" >>"$tmp/log" 2>&1; then
   ok "shackle CBOR: checked accessors give none for a missing key, another kind or a failed document; the encoder stays within the decoder's budgets"
 else bad "shackle CBOR accessors" "$(tail -3 "$tmp/log")"; fi
 if out="$($PY "$ROOT/tests/shackle/check_sh2.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "shackle parsers: $out"; else bad "shackle parsers" "$out"; fi
+if out="$($PY "$ROOT/tests/shackle/check_verify.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "shackle verification: $out"; else bad "shackle verification" "$out"; fi
+if "$C" test --strict -o "$tmp/sign_count.c" "$ROOT/lib/crypto.cap" "$ROOT"/lib/shackle/*.cap "$ROOT/tests/shackle/verify_sign_count.cap" >"$tmp/log" 2>&1 \
+   && "$CC" $CFLAGS "$tmp/sign_count.c" -o "$tmp/sign_count" && "$tmp/sign_count" >>"$tmp/log" 2>&1; then
+  ok "shackle verification: the sign-count rule (WebAuthn L3 7.2 step 21), applied only after a valid signature"
+else bad "shackle sign count" "$(tail -3 "$tmp/log")"; fi
 if "$CC" $SAN "$tmp/san.c" -o "$tmp/san" 2>/dev/null; then
   if out="$($PY "$ROOT/tests/shackle/check_cbor.py" "$C" "$CC" $SAN 2>&1)"; then ok "shackle CBOR under ASan+UBSan, mutations included: no reports"; else bad "shackle CBOR (sanitizers)" "$out"; fi
   if out="$($PY "$ROOT/tests/shackle/check_sh2.py" "$C" "$CC" $SAN 2>&1)"; then ok "shackle parsers under ASan+UBSan, mutations included: no reports"; else bad "shackle parsers (sanitizers)" "$out"; fi
+  if out="$($PY "$ROOT/tests/shackle/check_verify.py" "$C" "$CC" $SAN 2>&1)"; then ok "shackle verification under ASan+UBSan, mutations included: no reports"; else bad "shackle verification (sanitizers)" "$out"; fi
 fi
 
 section "halyard: Capstan-native Media Core, Shanty and Deadeye"

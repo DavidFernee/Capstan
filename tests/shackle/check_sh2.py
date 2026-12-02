@@ -12,7 +12,7 @@ the reference's.
 import base64, importlib.util, json, os, random, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-LIB = sorted(os.path.join("lib/shackle", f) for f in os.listdir(os.path.join(ROOT, "lib/shackle")) if f.endswith(".cap"))
+LIB = ["lib/crypto.cap"] + sorted(os.path.join("lib/shackle", f) for f in os.listdir(os.path.join(ROOT, "lib/shackle")) if f.endswith(".cap"))
 spec = importlib.util.spec_from_file_location("check_cbor", os.path.join(ROOT, "tests/shackle/check_cbor.py"))
 cbor = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cbor)
