@@ -1130,25 +1130,36 @@ private bool seachest_cast_gcm(bool corrupt) {
     return sealed_ok && opened_ok;
 }
 
+// ECDSA: sign with a fixed k and compare r and s, then verify, on both curves the module
+// offers (P-384 with SHA-384, P-256 with SHA-256; ACVP SigGen known answers).
 private bool seachest_cast_ecdsa(bool corrupt) {
-    ScEcCurve c = sc_p384_curve();
-    List<int> digest = sc_sha384(sc_hex_bytes(sc_kat_ecdsa_msg()));
-    List<int> qx = sc_hex_bytes(sc_kat_ecdsa_qx());
-    List<int> qy = sc_hex_bytes(sc_kat_ecdsa_qy());
-    ScEcdsaSig sig = sc_ecdsa_sign(c, sc_hex_bytes(sc_kat_ecdsa_d()), digest, sc_hex_bytes(sc_kat_ecdsa_k()));
+    bool p384 = seachest_cast_ecdsa_one(sc_p384_curve(), sc_sha384(sc_hex_bytes(sc_kat_ecdsa_msg())), sc_kat_ecdsa_d(),
+        sc_kat_ecdsa_qx(), sc_kat_ecdsa_qy(), sc_kat_ecdsa_k(), sc_kat_ecdsa_r(), sc_kat_ecdsa_s(), corrupt);
+    bool p256 = seachest_cast_ecdsa_one(sc_p256_curve(), sc_sha256(sc_hex_bytes(sc_kat_ecdsa256_msg())), sc_kat_ecdsa256_d(),
+        sc_kat_ecdsa256_qx(), sc_kat_ecdsa256_qy(), sc_kat_ecdsa256_k(), sc_kat_ecdsa256_r(), sc_kat_ecdsa256_s(), corrupt);
+    return p384 && p256;
+}
+
+private bool seachest_cast_ecdsa_one(ScEcCurve c, List<int> digest, string d, string qx, string qy, string k, string r, string s, bool corrupt) {
+    ScEcdsaSig sig = sc_ecdsa_sign(c, sc_hex_bytes(d), digest, sc_hex_bytes(k));
     if (!sig.ok) { return false; }
-    List<int> want_r = sc_kat(sc_kat_ecdsa_r(), corrupt);
-    List<int> want_s = sc_hex_bytes(sc_kat_ecdsa_s());
+    List<int> want_r = sc_kat(r, corrupt);
+    List<int> want_s = sc_hex_bytes(s);
     bool signed_ok = seachest_same_bytes(sig.r, want_r) && seachest_same_bytes(sig.s, want_s);
-    bool verified = sc_ecdsa_verify(c, qx, qy, digest, sc_hex_bytes(sc_kat_ecdsa_r()), want_s);
+    bool verified = sc_ecdsa_verify(c, sc_hex_bytes(qx), sc_hex_bytes(qy), digest, sc_hex_bytes(r), want_s);
     return signed_ok && verified;
 }
 
+// ECDH: the shared secret Z = x(d * Q) on P-384 and P-256 (known answers from the
+// cryptography package).
 private bool seachest_cast_ecdh(bool corrupt) {
     ScEcdhResult z = sc_ecdh_shared_secret(sc_p384_curve(), sc_hex_bytes(sc_kat_ecdh_d()), sc_hex_bytes(sc_kat_ecdh_qx()), sc_hex_bytes(sc_kat_ecdh_qy()));
     bool ok = z.ok && seachest_same_bytes(z.z, sc_kat(sc_kat_ecdh_z(), corrupt));
     sc_ct_wipe(z.z);
-    return ok;
+    ScEcdhResult z2 = sc_ecdh_shared_secret(sc_p256_curve(), sc_hex_bytes(sc_kat_ecdh256_d()), sc_hex_bytes(sc_kat_ecdh256_qx()), sc_hex_bytes(sc_kat_ecdh256_qy()));
+    bool ok2 = z2.ok && seachest_same_bytes(z2.z, sc_kat(sc_kat_ecdh256_z(), corrupt));
+    sc_ct_wipe(z2.z);
+    return ok && ok2;
 }
 
 private bool seachest_cast_mlkem(bool corrupt) {

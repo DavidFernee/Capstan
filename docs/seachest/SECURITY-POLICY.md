@@ -240,8 +240,8 @@ them.
 | PBKDF2 | HMAC-SHA-512 and HMAC-SHA-256 known answers |
 | AES-256-GCM | encrypt and decrypt known answers |
 | HMAC_DRBG | instantiate, reseed, generate, generate; second output compared (SP 800-90A §11.3) |
-| ECDSA | P-384: sign with a fixed k and compare; verify |
-| ECDH | P-384 shared-secret known answer |
+| ECDSA | P-384 with SHA-384 and P-256 with SHA-256: sign with a fixed k and compare; verify |
+| ECDH | P-384 and P-256 shared-secret known answers |
 | ML-KEM | ML-KEM-1024 key generation, encapsulation and decapsulation known answers |
 | ML-DSA | ML-DSA-87 key generation, deterministic signature and verification known answers |
 
@@ -309,8 +309,8 @@ These are known gaps, stated so a laboratory and NIST see them up front.
    confirm whether that meets ISO/IEC 19790 §7.10.2 at Level 1 for this module, or whether
    an approved MAC (HMAC-SHA-256 with a build-time key) or a digital signature is needed.
    The native backend can seal either.
-4. **CAST coverage of P-256.** The ECDSA and ECDH CASTs use P-384. Implementation
-   Guidance permits one curve per algorithm; the laboratory should confirm.
+4. **CAST coverage of P-256.** Resolved: the ECDSA and ECDH CASTs test both P-384 and
+   P-256, so the question of one curve per algorithm does not arise.
 5. **Operational environment.** The tested OS, processor and pinned compiler version must
    be fixed and named (§6).
 6. **Non-invasive evidence.** Statistical timing tests exist ([TIMING.md](TIMING.md)), on one
