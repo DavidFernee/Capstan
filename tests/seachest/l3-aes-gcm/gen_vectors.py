@@ -45,8 +45,10 @@ def fetch(url):
 
 
 def aes(key, block):
-    e = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
-    return e.update(block) + e.finalize()
+    # The AES block function E_k(block), the reference for the ACVP single-block vectors:
+    # the first CTR keystream block with initial counter `block`, applied to zeros.
+    e = Cipher(algorithms.AES(key), modes.CTR(block)).encryptor()
+    return e.update(bytes(16)) + e.finalize()
 
 
 def ecb():
