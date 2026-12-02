@@ -14,12 +14,17 @@ listed entry that no longer matches, which must then be removed from the list.
 
 Comments are not searched, so prose and references that name a constant are allowed;
 test vectors are hex strings, not these constants, and do not match.
+
+compiler/seachest_embed.cap, the compiler's built-in copy of the Seachest files the hash
+and password builtins need, is part of the boundary, not outside it: it is accepted only
+while tools/seachest/embed.py confirms it is exactly what lib/seachest/ generates.
 """
 import os, re, subprocess, sys
 
 ROOT = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 LEGACY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "inventory-legacy.txt")
 BOUNDARY = "lib/seachest/"
+EMBEDDED_COPY = "compiler/seachest_embed.cap"
 EXTENSIONS = (".cap", ".c", ".h", ".s", ".S")
 
 # primitive -> patterns (case-insensitive) over source with comments removed
@@ -47,7 +52,8 @@ def strip_comments(text, ext):
 
 def tracked_files():
     out = subprocess.run(["git", "-C", ROOT, "ls-files", "-z"], capture_output=True, check=True).stdout
-    return sorted(p for p in out.decode().split("\0") if p.endswith(EXTENSIONS) and not p.startswith(BOUNDARY))
+    return sorted(p for p in out.decode().split("\0")
+                  if p.endswith(EXTENSIONS) and not p.startswith(BOUNDARY) and p != EMBEDDED_COPY)
 
 
 def scan():
@@ -90,6 +96,11 @@ def main():
         if not any(re.search(p, SAMPLES[prim], re.I) for p in pats):
             print(f"FAIL seachest inventory: the {prim} signatures do not recognise their sample")
             return 1
+    embed = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tools/seachest/embed.py"), "--check"],
+                           capture_output=True, text=True)
+    if embed.returncode != 0:
+        print("FAIL seachest inventory: " + EMBEDDED_COPY + " is not an exact copy of lib/seachest/:\n" + embed.stdout[-500:])
+        return 1
     hits, allowed = scan(), legacy()
     errors = []
     for path, prim in sorted(hits - allowed):

@@ -54,15 +54,17 @@ def main():
         if got.get(key) != value:
             errors.append(f"{key}: expected {value!r}, got {got.get(key)!r}")
 
-    want("open", "Seachest 0.3.0 operational=true approved=true random=true []")
-    want("open-random", "16 true")
-    want("open-digest", hashlib.sha3_256(b"abc").hexdigest() + " true")
+    # The open handle is a C build here: not the validated module (no sealed image), so
+    # its results are not approved; tests/seachest/integrity checks approval natively.
+    want("open", "Seachest 0.3.0 operational=true approved=false random=true []")
+    want("open-random", "16 false")
+    want("open-digest", hashlib.sha3_256(b"abc").hexdigest() + " false")
     want("open-self-test", "true")
-    want("open-hybrid-sign", "true true true true")
-    want("open-hybrid-kem", "true true true")
-    want("open-aead", "true true true")
+    want("open-hybrid-sign", "false false true false")
+    want("open-hybrid-kem", "false false true")
+    want("open-aead", "false false true")
     want("open-two-handles-differ", "true")
-    want("open-after", "Seachest 0.3.0 operational=true approved=true random=true []")
+    want("open-after", "Seachest 0.3.0 operational=true approved=false random=true []")
     want("entropy-stuck", "Seachest 0.3.0 operational=false approved=false random=false [error state: entropy source failed its start-up health test: repetition count test failed] error error state: entropy source failed its start-up health test: repetition count test failed")
     names = ["SHA-256", "SHA-384/512", "SHA-3", "HMAC", "HKDF", "PBKDF2", "AES-256-GCM", "HMAC_DRBG", "ECDSA", "ECDH", "ML-KEM", "ML-DSA"]
     for i, n in enumerate(names):
@@ -74,7 +76,11 @@ def main():
         want(f"pct-{which}-after", f"Seachest 0.3.0 operational=false approved=false random=false [{e}]")
     want("owner-before", "32")
     want("owner-fail", "error error state: HMAC_DRBG self-test failed")
-    want("owner-key-on-other-handle", "error the module that made this key is in the error state")
+    want("owner-key-on-own-handle", "error error state: HMAC_DRBG self-test failed")
+    want("owner-key-on-other-handle", "error the key belongs to another module handle")
+    want("bound-same-handle", "29")
+    want("bound-other-test-handle", "error the key belongs to another module handle")
+    want("bound-real-handle", "error the key belongs to another module handle")
     want("zeroised", "Seachest 0.3.0 operational=false approved=false random=false [zeroised] error zeroised")
     want("kat-handle-short-entropy", "Seachest 0.3.0 operational=false approved=false random=false [error state: known-answer handle: entropy must be 32..4096 bytes and nonce 16..4096 bytes]")
     want("kat", "Seachest 0.3.0 operational=true approved=false random=true [test handle: not approved]")

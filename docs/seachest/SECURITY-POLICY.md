@@ -1,0 +1,330 @@
+# Seachest FIPS 140-3 Non-Proprietary Security Policy (draft)
+
+> **Draft for review: not submitted.** This draft follows the section order of NIST SP
+> 800-140B (ISO/IEC 19790:2012 Annex B). It describes Seachest 0.3.0 as built today.
+> Bracketed items such as "[CAVP A-number]" are filled in when they exist. Section 13
+> lists what must be resolved before a laboratory could submit it. Design rationale is in
+> [SEACHEST-CRYPTO-MODULE.md](../architecture/SEACHEST-CRYPTO-MODULE.md); the programmer's
+> view is in [GUIDE.md](GUIDE.md).
+
+## 1. General
+
+Seachest is the cryptographic module of the Capstan programming language. It is a
+**software module**, written in Capstan and compiled by Capstan's native x86-64 backend
+into the executable of every program that uses it.
+
+| ISO/IEC 19790 area | Security level |
+| --- | --- |
+| 1 Cryptographic module specification | 1 |
+| 2 Cryptographic module interfaces | 1 |
+| 3 Roles, services and authentication | 1 |
+| 4 Software/firmware security | 1 |
+| 5 Operational environment | 1 |
+| 6 Physical security | not applicable (software module) |
+| 7 Non-invasive security | not applicable (no claim; see §8) |
+| 8 Sensitive security parameter management | 1 |
+| 9 Self-tests | 1 |
+| 10 Life-cycle assurance | 1 |
+| 11 Mitigation of other attacks | not applicable (no claim) |
+| **Overall** | **1** |
+
+## 2. Cryptographic module specification
+
+### 2.1 Module and boundary
+
+- **Name and version:** Seachest 0.3.0.
+- **Type:** software; multi-chip standalone embodiment (the general-purpose computer that
+  runs it).
+- **Cryptographic boundary:** the machine code and constant data that Capstan's native
+  backend emits for the source files in `lib/seachest/`. That is one contiguous code
+  region and one contiguous data region of the program's executable, which the backend
+  emits as a unit. The integrity test (§5) covers exactly these regions, together with the
+  rest of the executable's code.
+- **Tested operational environment's physical perimeter (TOEPP):** the general-purpose
+  computer.
+- **Outside the boundary:** the rest of the Capstan program, the Capstan runtime
+  (allocation and collection, input/output), the operating system and its random-number
+  interface, and every caller.
+
+The module contains no non-approved algorithm (§2.3). It has one non-approved service: the
+known-answer-test handle, `seachest_open_known_answer_test(entropy, nonce)`, which seeds
+the DRBG from caller-supplied bytes so that tests are reproducible. Every result from that
+handle reports `approved = false` (§4). Whether a production build may keep it is open
+item 8 in §13.
+
+### 2.2 Approved algorithms
+
+| Algorithm | Standard | Modes, sizes, use | CAVP |
+| --- | --- | --- | --- |
+| SHA-256, SHA-384, SHA-512 | FIPS 180-4 | digest; byte-oriented | [A-number] |
+| SHA3-256, SHA3-512 | FIPS 202 | digest; byte-oriented | [A-number] |
+| SHAKE128, SHAKE256 | FIPS 202 | inside ML-KEM and ML-DSA only | (with ML-KEM/ML-DSA) |
+| HMAC-SHA-256/384/512 | FIPS 198-1 | MAC; keys of 112–8,192 bits; tags of 128 bits to full length | [A-number] |
+| AES-256-GCM | FIPS 197, SP 800-38D | authenticated encryption; 96-bit IV generated inside the module from the DRBG (SP 800-38D §8.2.2); 128-bit tag | [A-number] |
+| HMAC_DRBG (HMAC-SHA-512) | SP 800-90A Rev. 1 | random bits; no derivation function; reseed; prediction resistance available | [A-number] |
+| KDA, HKDF (two-step) | SP 800-56C Rev. 2 | key derivation with HMAC-SHA-256/384/512; also used for hybrid Z ‖ T | [A-number] |
+| PBKDF2 | SP 800-132 | HMAC-SHA-256/512; at least 1,000 iterations; salt at least 128 bits | [A-number] |
+| ECDSA | FIPS 186-5 | P-256 with SHA-256, P-384 with SHA-384: key generation (testing candidates), public-key validation, signature generation and verification | [A-number] |
+| KAS-ECC-SSC | SP 800-56A Rev. 3 | One-Pass Diffie-Hellman, C(1e, 1s), P-256 and P-384, with full public-key validation; the shared secret only ever enters the KDF | [A-number] |
+| ML-KEM-1024 | FIPS 203 | key generation, encapsulation, decapsulation, encapsulation- and decapsulation-key checks | [A-number] |
+| ML-DSA-87 | FIPS 204 | key generation; hedged signing and verification, pure, with a context of 0–255 bytes | [A-number] |
+
+The algorithms and parameters above are those in Seachest's ACVP registration
+([`tools/seachest/acvp/registration.json`](../../tools/seachest/acvp/registration.json));
+how they were tested before any CAVP session is recorded in [ACVP.md](ACVP.md).
+
+**Key establishment.** Two schemes, each in key-encapsulation form:
+
+- **One-Pass DH** (P-256 or P-384) followed by the SP 800-56C KDF.
+- **ML-KEM-1024** followed by the same KDF.
+- **The default, a hybrid:** P-384 One-Pass DH and ML-KEM-1024. The ECDH shared secret is Z
+  and the ML-KEM shared secret is T, both inputs to one SP 800-56C KDF (Z ‖ T). The KDF is
+  HKDF with SHA-384, with salt "Seachest key establishment v1" ‖ kind, and fixed info
+  L ‖ recipient public key ‖ ciphertext ‖ caller info.
+
+**Hybrid signatures.** The default signature is ECDSA P-384 together with ML-DSA-87.
+
+- Both halves sign one bound message: a label ‖ SHA-384(public key) ‖ the context length
+  ‖ the context ‖ the message.
+- The composite verifies only if both halves do.
+
+### 2.3 Non-approved algorithms
+
+None. SipHash, used by the Capstan runtime for hash-table keys, is outside the boundary
+and is not a security function.
+
+## 3. Cryptographic module interfaces
+
+The module is a library inside the calling program's process. Its interfaces are the
+functions of [`lib/seachest/api.cap`](../../lib/seachest/api.cap), with these logical
+roles:
+
+| ISO/IEC 19790 interface | Seachest |
+| --- | --- |
+| Data input | the byte-list arguments of service calls: messages, plaintext, ciphertext, associated data, public keys, salts, info |
+| Data output | the byte lists in `Ok` results: digests, tags, ciphertexts, signatures, plaintexts, derived keys, random bytes |
+| Control input | the service called, the module handle, algorithm and key-kind constants, opaque key values, lengths |
+| Status output | `Error(reason)` results, the approved-service indicator in every `Ok`, and `seachest_status` |
+| Control output | none |
+
+The language enforces the interfaces:
+
+- **Results must be handled.** Every service result is an enum with an `Error` variant,
+  and the checker rejects a `match` that does not handle every variant.
+- **Internals are unreachable.** Only `lib/seachest/api.cap` may be used from outside
+  `lib/seachest/`. Its helpers are `private`, and the checker rejects any call into the
+  other files from outside (CWE-284).
+- **Restricted builtins.** The ones that serve the module (`os_random_bytes` and the
+  process-flag and integrity builtins) may be called only from `lib/seachest/`.
+
+## 4. Roles, services and authentication
+
+**Roles.** There is no operator authentication (Level 1). Two roles are implicit in the
+call:
+
+- the **Crypto Officer**, who builds and installs the program carrying the module, and
+  may call the self-test and zeroise services;
+- the **User**, who calls the cryptographic services.
+
+**Approved-service indicator.** Every `Ok` result carries `approved: bool`. It is true when
+all of the following hold:
+
+- the algorithm is approved (all are);
+- the handle came from `seachest_open()`, not a test constructor;
+- the key, if any, was made or imported by that same handle;
+- the integrity test has verified the sealed image (native build).
+
+A C build, which carries no sealed image, could never be the validated module, so its
+results always report `approved = false`.
+
+| Service | Function | Approved security functions | SSPs (G generate, R read, W write, E execute, Z zeroise) |
+| --- | --- | --- | --- |
+| Open / pre-operational self-test | `seachest_open` | integrity test, DRBG instantiate | DRBG state: G; entropy input: G, Z |
+| Show status | `seachest_status` | none | none |
+| Self-test on demand | `seachest_self_test` | all CASTs, integrity test | none |
+| Zeroise | `seachest_zeroise`, `seachest_*_key_zeroise` | none | DRBG state, keys: Z |
+| Digest | `seachest_digest`, `hash()`, `hash_verify()` | SHA-2, SHA-3 | none |
+| Random bits | `seachest_random` | HMAC_DRBG | DRBG state: E, W |
+| MAC key generate/import | `seachest_mac_key_generate`, `_import`, `_import_truncated` | HMAC_DRBG | HMAC key: G or W |
+| MAC generate/verify | `seachest_mac`, `seachest_mac_verify` | HMAC | HMAC key: E |
+| AEAD key generate/import | `seachest_aead_key_generate`, `_import` | HMAC_DRBG | AES key: G or W |
+| AEAD seal/open | `seachest_aead_seal`, `seachest_aead_open` | AES-256-GCM, HMAC_DRBG (IV) | AES key: E |
+| Key derivation | `seachest_hkdf` | KDA HKDF | input keying material: E (caller-held) |
+| Password-based derivation | `seachest_pbkdf2`, `hash_password()`, `verify_password()`, `needs_rehash()` | PBKDF2, HMAC_DRBG (salt) | password: E |
+| Signing key generate | `seachest_signing_key_generate` | ECDSA, ML-DSA, HMAC_DRBG, PCT | private keys, seeds: G |
+| Sign | `seachest_sign` | ECDSA, ML-DSA, HMAC_DRBG | private keys: E; ML-DSA rnd: G, Z |
+| Verify | `seachest_verify` | ECDSA, ML-DSA | none (public keys) |
+| Key-establishment key generate | `seachest_kem_key_generate` | ECDSA key generation (ECC keys), ML-KEM, HMAC_DRBG, PCT | private keys, seeds: G |
+| Encapsulate | `seachest_kem_encapsulate` | KAS-ECC-SSC, ML-KEM, KDA HKDF, HMAC_DRBG | ephemeral key, Z, T: G, Z; derived key: G (output) |
+| Decapsulate | `seachest_kem_decapsulate` | KAS-ECC-SSC, ML-KEM, KDA HKDF | private keys: E; Z, T: G, Z; derived key: G (output) |
+
+## 5. Software/firmware security
+
+- **Integrity test.** When Capstan's native backend builds a program, it computes a
+  SHA-256 digest over the executable's code and Seachest's constant data, and seals the
+  digest into a fixed data word of the executable. `seachest_open()` recomputes the digest
+  through bounds-checked reads before it provides any service, and enters the error state
+  if the two differ. A changed byte in the module's code is detected; the test suite
+  checks this by flipping bytes in Seachest functions after the build.
+- `seachest_self_test` reruns the integrity test.
+- **The form of the code** is executable machine code produced by the Capstan compiler
+  from the source in `lib/seachest/`; it is not modified after the build.
+
+## 6. Operational environment
+
+- **Type:** modifiable (a general-purpose operating system).
+- **Tested configuration:** [operating system and version], x86-64 processor [model],
+  Capstan native backend [compiler commit, pinned].
+- **Single operator:** the module runs inside one process and serves only that process.
+  Its error state is process-wide.
+- **Who may use it:** only the process that contains it; other processes have no
+  interface to it.
+
+## 7. Physical security
+
+Not applicable: Seachest is a software module.
+
+## 8. Non-invasive security
+
+No claim is made. For information:
+
+- Seachest is written to execute in constant time with respect to secret data:
+  - table-free AES (no secret-indexed lookups);
+  - constant-time field arithmetic for P-256 and P-384, and a fixed-sequence scalar
+    multiplication;
+  - constant-time number-theoretic transforms for ML-KEM and ML-DSA;
+  - constant-time comparisons for tags and keys.
+- Statistical timing measurements (dudect's method, native build, with a positive control)
+  found no dependence on the secret in AES-256, the GCM and HMAC tag checks, ECDH P-256
+  and P-384, ECDSA P-384 signing, ML-KEM-1024 decapsulation or PBKDF2: the largest |t| was
+  2.30, against 4.5 for evidence of a leak. See [TIMING.md](TIMING.md) for the method, the
+  results and their limits.
+
+## 9. Sensitive security parameter management
+
+| SSP | Kind | Generated | Entered / output | Stored | Zeroised |
+| --- | --- | --- | --- | --- | --- |
+| Entropy input (OS samples, conditioned output) | CSP | read from the OS, conditioned with SHA-512 | never output | transient | after seeding |
+| DRBG state (Key, V) | CSP | SP 800-90A instantiate/reseed | never output | module handle | `seachest_zeroise`; process exit |
+| AES-256 keys | CSP | DRBG, or imported | entered in plaintext by import; never output | opaque key value | `seachest_aead_key_zeroise` |
+| HMAC keys | CSP | DRBG, or imported | entered in plaintext by import; never output | opaque key value | `seachest_mac_key_zeroise` |
+| ECDSA and ECDH private keys | CSP | FIPS 186-5 A.4.2 from DRBG candidates | never output | opaque key value | `seachest_signing_key_zeroise`, `seachest_kem_key_zeroise` |
+| ECDH ephemeral private keys | CSP | as above | never output | transient | after use |
+| ML-KEM decapsulation key; seeds d, z; message m | CSP | DRBG | never output | opaque key value; seeds transient | zeroise service; seeds after use |
+| ML-DSA private key; seed ξ; rnd | CSP | DRBG | never output | opaque key value; seed and rnd transient | zeroise service; seed and rnd after use |
+| Shared secrets Z (ECDH) and T (ML-KEM) | CSP | key establishment | never output: only into the KDF | transient | after the KDF |
+| Derived keys | CSP | KDF, HKDF, PBKDF2 | output to the caller | caller | caller's responsibility |
+| Passwords and PBKDF2 intermediate values | CSP | entered by the caller | never output | transient | after use |
+| Public keys (ECDSA, ECDH, ML-KEM, ML-DSA) | PSP | with their private keys | output | opaque key value | with the key |
+
+- **Storage.** Keys live in `opaque` structs whose fields the language makes unreadable
+  outside the module. The runtime clears every freed allocation, so copies that the
+  collector frees are wiped too.
+- **Zeroisation.** Explicit (`sc_ct_wipe`) for transient values and on every failure
+  path. Each key has a zeroise service; `seachest_zeroise` wipes the DRBG state and puts
+  the handle out of service.
+- **Key binding.** A key is bound to the handle that made it (a random 16-byte handle
+  identity) and is refused on any other handle.
+
+## 10. Self-tests
+
+**Pre-operational.** The integrity test (§5), when the module is opened.
+
+**Conditional cryptographic algorithm self-tests (CASTs).** Each runs before its
+algorithm's first use and is remembered on the handle. `seachest_self_test` reruns all of
+them.
+
+| CAST | Test |
+| --- | --- |
+| SHA-256 | known answer, FIPS 180-4 "abc" |
+| SHA-384/512 | known answers |
+| SHA-3 | SHA3-256 and SHA3-512 known answers |
+| HMAC | HMAC-SHA-256/384/512 known answers |
+| HKDF | known answer (SHA-384) |
+| PBKDF2 | HMAC-SHA-512 and HMAC-SHA-256 known answers |
+| AES-256-GCM | encrypt and decrypt known answers |
+| HMAC_DRBG | instantiate, reseed, generate, generate; second output compared (SP 800-90A §11.3) |
+| ECDSA | P-384 with SHA-384 and P-256 with SHA-256: sign with a fixed k and compare; verify |
+| ECDH | P-384 and P-256 shared-secret known answers |
+| ML-KEM | ML-KEM-1024 key generation, encapsulation and decapsulation known answers |
+| ML-DSA | ML-DSA-87 key generation, deterministic signature and verification known answers |
+
+**Conditional pairwise-consistency tests (PCTs).** Every generated key pair is tested
+before it is returned:
+
+- signature keys: sign a fixed message and verify it;
+- ECDH keys: recompute Q = dG;
+- ML-KEM keys: encapsulate to the new key and decapsulate.
+
+**Entropy-source health tests** (SP 800-90B §4.4), with min-entropy H = 4 bits per 8-bit
+sample and α = 2^-20:
+
+- repetition count test (cutoff 6);
+- adaptive proportion test (window 1,024, cutoff 105);
+- a start-up test over the first 1,024 samples.
+
+**Error state.** Any failure enters the error state, which is process-wide:
+
+- every service on every handle returns `Error`;
+- the `hash()` and password builtins stop the program;
+- nothing leaves the error state except a new process, which repeats the pre-operational
+  test.
+
+`seachest_status` reports the reason.
+
+**Finite-state model (summary).**
+
+| State | Entered by | Services | Left by |
+| --- | --- | --- | --- |
+| Power-on / pre-operational | `seachest_open()` | none | integrity test passes, then DRBG seeded: operational; any failure: error |
+| Operational | the above | all | any self-test, PCT, health-test or integrity failure: error; `seachest_zeroise`: zeroised |
+| Zeroised | `seachest_zeroise` | status only (every other service returns `Error`) | a new handle (`seachest_open()`) |
+| Error | any failure | status only | process exit |
+
+## 11. Life-cycle assurance
+
+- **Configuration management:** Git; every change is a reviewed pull request with
+  continuous integration. The module's version is `SEACHEST_VERSION` in `api.cap`.
+- **The pinned build:** the module submitted for validation would be the code the pinned
+  Capstan native backend emits from `lib/seachest/` at the submitted version.
+- **Delivery:** as source, compiled into each program. The integrity test checks the result.
+- **Guidance:** [GUIDE.md](GUIDE.md) for Users; this document for the Crypto Officer.
+- **Testing:**
+  - known-answer and ACVP vectors in CI ([ACVP.md](ACVP.md));
+  - error-state, boundary, integrity and process-wide tests in `tests/seachest/`.
+
+## 12. Mitigation of other attacks
+
+None claimed.
+
+## 13. Open items before submission
+
+These are known gaps, stated so a laboratory and NIST see them up front.
+
+1. **CAVP certificates.** The ACVP harness and registration are ready (ACVP.md). NIST
+   demo-server credentials, an upload client, and production runs through the laboratory
+   remain.
+2. **The entropy source.** The interim noise source is the operating system's random
+   interface, with H = 4 asserted per sample. That figure needs an SP 800-90B assessment:
+   either Seachest's own noise source with an ESV certificate (the design's goal), or
+   reliance on an ESV-certified OS source named in this policy. The routes, and the
+   recommendation, are in [ENTROPY.md](ENTROPY.md).
+3. **The integrity technique.** The test compares a SHA-256 digest. It covers all of the
+   executable's code and Seachest's constant data, but not the ELF header or program headers
+   (a changed entry point is not detected). The test detects corruption or modification of
+   the sealed image; it is not a defence against an attacker who rewrites the executable.
+   The laboratory should confirm this is acceptable at Level 1. The laboratory should
+   confirm whether that meets ISO/IEC 19790 §7.10.2 at Level 1 for this module, or whether
+   an approved MAC (HMAC-SHA-256 with a build-time key) or a digital signature is needed.
+   The native backend can seal either.
+4. **CAST coverage of P-256.** Resolved: the ECDSA and ECDH CASTs test both P-384 and
+   P-256, so the question of one curve per algorithm does not arise.
+5. **Operational environment.** The tested OS, processor and pinned compiler version must
+   be fixed and named (§6).
+6. **Non-invasive evidence.** Statistical timing tests exist ([TIMING.md](TIMING.md)), on one
+   machine. They should be repeated on the tested platform. The compile-time
+   constant-time checker of the design (§8) is not yet built. No claim is made at Level 1.
+7. **A third independent review** of the module, then a frozen candidate version.
+8. **The known-answer-test handle.** It is a non-approved service (§2.1). The laboratory
+   should confirm whether it may stay in a production build, reporting `approved = false`,
+   or must be compiled out.

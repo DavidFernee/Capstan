@@ -36,7 +36,9 @@ class Gen:
 
 
 def expected():
-    sha = lambda b: hashlib.sha256(b).hexdigest() + " true"
+    # A C build is not the validated module (it carries no sealed image for the integrity
+    # test), so its results are never approved.
+    sha = lambda b: hashlib.sha256(b).hexdigest() + " false"
     out = [f"status-open {STATUS} true []",
            "sha256-empty " + sha(b""), "sha256-abc " + sha(b"abc"),
            "sha256-448 " + sha(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),

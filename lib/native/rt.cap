@@ -87,6 +87,78 @@ string rt_env_slice(int i, int from, int n) { if (i + from + n < 0) { return "";
 // status 103, as the C runtime does.
 string rt_random16() { return ""; }
 
+// seachest_process_flags(set): Seachest's process-wide state, a fixed data word whose bits
+// (0..3) are only ever set; bit 0 means the module is in the error state. As in the C
+// runtime.
+int rt_seachest_process_flags(int set, int loc) {
+    if (set < 0 || set > 3) { rt_panic("seachest_process_flags() bits outside 0..3", "CWE-682", loc); }
+    int now = rt_word(RT_D_SEACHEST) | set;
+    rt_set_word(RT_D_SEACHEST, now);
+    return now;
+}
+
+// seachest_code_block(): the image Seachest's integrity test hashes: all of this
+// executable's code, then Seachest's literal range, as the backend sealed them
+// (ND_SEACHEST_CODE, ND_SEACHEST_DATA: [start][end]). Read
+// a word at a time through the checked accessors for the text segment and the
+// compiler's tables.
+//
+// Only Seachest calls this, and a native build that links Seachest always seals it, so a
+// missing or out-of-range seal can only be corruption: stop rather than report the test as not
+// applicable (a single changed bit in these words must not switch the integrity test off).
+// The C build has its own unsealed answer (cap_seachest_unsealed in the C runtime).
+List<int> rt_seachest_code_block() {
+    List<int> out = new List<int>();
+    int start = rt_word(RT_D_SEACHEST_CODE);
+    int end = rt_word(RT_D_SEACHEST_CODE + 8);
+    if (start <= 0 || end <= start) { rt_mem_fault("Seachest's sealed code range is missing or corrupt", "CWE-354"); }
+    int a = start - (start & 7);
+    while (a < end) {
+        int w = rt_text_word(a, start, end);
+        for (int b = 0; b < 8; b += 1) {
+            if (a + b >= start && a + b < end) { out.push((w >>> (8 * b)) & 255); }
+        }
+        a += 8;
+    }
+    int ds = rt_word(RT_D_SEACHEST_DATA);
+    int de = rt_word(RT_D_SEACHEST_DATA + 8);
+    for (int d = ds; d < de; d += 8) {
+        int w2 = rt_table(d);
+        for (int b2 = 0; b2 < 8; b2 += 1) { out.push((w2 >>> (8 * b2)) & 255); }
+    }
+    return out;
+}
+
+// A word of the text segment, at an 8-byte aligned address in the 8-byte aligned span
+// covering [start, end): the sealed code. Anything else stops the program.
+int rt_text_word(int a, int start, int end) {
+    if ((a & 7) != 0 || a < start - (start & 7) || a >= end || start < 4194304 || end > rt_data_base()) {
+        rt_mem_fault("a read outside the sealed code", "CWE-125");
+    }
+    return rt_peek(a);
+}
+
+// seachest_clock_ns(): CLOCK_MONOTONIC in nanoseconds, for Seachest and its tests only
+// (the checker enforces that); 0 if the clock cannot be read.
+int rt_seachest_clock_ns() {
+    int t = rt_sys_clock_ns();
+    if (t < 0) { return 0; }
+    return t;
+}
+
+// seachest_code_digest(): the 32-byte SHA-256 of Seachest's code block, sealed into the
+// data segment by the backend.
+List<int> rt_seachest_code_digest() {
+    List<int> out = new List<int>();
+    // As in rt_seachest_code_block: a native build with Seachest is always sealed.
+    if (rt_word(RT_D_SEACHEST_CODE) <= 0) { rt_mem_fault("Seachest's sealed code range is missing or corrupt", "CWE-354"); }
+    for (int i = 0; i < 4; i += 1) {
+        int w = rt_word(RT_D_SEACHEST_DIGEST + 8 * i);
+        for (int b = 0; b < 8; b += 1) { out.push((w >>> (8 * b)) & 255); }
+    }
+    return out;
+}
+
 // os_random_bytes(n): n (1..256) bytes of operating-system randomness, for Seachest's
 // DRBG only (the checker refuses other callers). Drawn 16 bytes at a time with
 // rt_random16, which stops the program with status 103 if no secure randomness is
@@ -357,7 +429,11 @@ const int RT_KIND_FIXED = 3;
 // and NX_BOOT_HEAP of native.cap.
 
 const int RT_D_STACK_LIMIT = 4176;
-const int RT_D_FIXED_END = 4888;
+const int RT_D_SEACHEST = 4888;
+const int RT_D_SEACHEST_CODE = 4896;
+const int RT_D_SEACHEST_DATA = 4912;
+const int RT_D_SEACHEST_DIGEST = 4928;
+const int RT_D_FIXED_END = 4960;
 const int RT_BOOT_HEAP = 1048576;
 
 // A failed check. No allocation: the heap may be what is wrong.
@@ -1562,267 +1638,12 @@ List<string> rt_map_keys(RtMap m) {
 // INTRINSIC: the same list, seen as words (the identity in a native program).
 List<int> rt_as_words(List<string> l) { if (l.len() < 0) { return new List<int>(); } return new List<int>(); }
 
-// ---- cryptography ---------------------------------------------------------------
-//
-// lib/crypto.cap (SHA-256, HMAC-SHA256, PBKDF2-HMAC-SHA256 in Capstan, checked against
-// the published vectors and hashlib), with every name prefixed rt_c_ so that it cannot
-// collide with a program that imports lib/crypto.cap itself. tests/run.sh checks this
-// copy against hashlib, so it cannot drift silently.
-const int rt_c_MASK32 = 0xFFFFFFFF;
-
-List<int> rt_c_sha256_constants() {
-    List<int> k = new List<int>();
-    List<int> v = new List<int>();
-    v.push(0x428a2f98); v.push(0x71374491); v.push(0xb5c0fbcf); v.push(0xe9b5dba5);
-    v.push(0x3956c25b); v.push(0x59f111f1); v.push(0x923f82a4); v.push(0xab1c5ed5);
-    v.push(0xd807aa98); v.push(0x12835b01); v.push(0x243185be); v.push(0x550c7dc3);
-    v.push(0x72be5d74); v.push(0x80deb1fe); v.push(0x9bdc06a7); v.push(0xc19bf174);
-    v.push(0xe49b69c1); v.push(0xefbe4786); v.push(0x0fc19dc6); v.push(0x240ca1cc);
-    v.push(0x2de92c6f); v.push(0x4a7484aa); v.push(0x5cb0a9dc); v.push(0x76f988da);
-    v.push(0x983e5152); v.push(0xa831c66d); v.push(0xb00327c8); v.push(0xbf597fc7);
-    v.push(0xc6e00bf3); v.push(0xd5a79147); v.push(0x06ca6351); v.push(0x14292967);
-    v.push(0x27b70a85); v.push(0x2e1b2138); v.push(0x4d2c6dfc); v.push(0x53380d13);
-    v.push(0x650a7354); v.push(0x766a0abb); v.push(0x81c2c92e); v.push(0x92722c85);
-    v.push(0xa2bfe8a1); v.push(0xa81a664b); v.push(0xc24b8b70); v.push(0xc76c51a3);
-    v.push(0xd192e819); v.push(0xd6990624); v.push(0xf40e3585); v.push(0x106aa070);
-    v.push(0x19a4c116); v.push(0x1e376c08); v.push(0x2748774c); v.push(0x34b0bcb5);
-    v.push(0x391c0cb3); v.push(0x4ed8aa4a); v.push(0x5b9cca4f); v.push(0x682e6ff3);
-    v.push(0x748f82ee); v.push(0x78a5636f); v.push(0x84c87814); v.push(0x8cc70208);
-    v.push(0x90befffa); v.push(0xa4506ceb); v.push(0xbef9a3f7); v.push(0xc67178f2);
-    for (int i = 0; i < v.len(); i += 1) { k.push(v[i]); }
-    return k;
-}
-
-int rt_c_rotr32(int x, int n) {
-    return ((x >>> n) | wrapping_shl(x, 32 - n)) & rt_c_MASK32;
-}
-
-// One 64-byte block of msg, starting at byte `at`, folded into the state h.
-void rt_c_sha256_block(List<int> h, List<int> k, List<int> w, List<int> msg, int at) {
-    for (int t = 0; t < 16; t += 1) {
-        int p = at + t * 4;
-        w[t] = (msg[p] << 24) | (msg[p + 1] << 16) | (msg[p + 2] << 8) | msg[p + 3];
-    }
-    for (int t2 = 16; t2 < 64; t2 += 1) {
-        int x = w[t2 - 15];
-        int y = w[t2 - 2];
-        int s0 = rt_c_rotr32(x, 7) ^ rt_c_rotr32(x, 18) ^ (x >>> 3);
-        int s1 = rt_c_rotr32(y, 17) ^ rt_c_rotr32(y, 19) ^ (y >>> 10);
-        w[t2] = (w[t2 - 16] + s0 + w[t2 - 7] + s1) & rt_c_MASK32;
-    }
-    int a = h[0];
-    int b = h[1];
-    int c = h[2];
-    int d = h[3];
-    int e = h[4];
-    int f = h[5];
-    int g = h[6];
-    int hh = h[7];
-    for (int r = 0; r < 64; r += 1) {
-        int big1 = rt_c_rotr32(e, 6) ^ rt_c_rotr32(e, 11) ^ rt_c_rotr32(e, 25);
-        int ch = (e & f) ^ ((~e) & rt_c_MASK32 & g);
-        int t1 = (hh + big1 + ch + k[r] + w[r]) & rt_c_MASK32;
-        int big0 = rt_c_rotr32(a, 2) ^ rt_c_rotr32(a, 13) ^ rt_c_rotr32(a, 22);
-        int maj = (a & b) ^ (a & c) ^ (b & c);
-        int t2b = (big0 + maj) & rt_c_MASK32;
-        hh = g;
-        g = f;
-        f = e;
-        e = (d + t1) & rt_c_MASK32;
-        d = c;
-        c = b;
-        b = a;
-        a = (t1 + t2b) & rt_c_MASK32;
-    }
-    h[0] = (h[0] + a) & rt_c_MASK32;
-    h[1] = (h[1] + b) & rt_c_MASK32;
-    h[2] = (h[2] + c) & rt_c_MASK32;
-    h[3] = (h[3] + d) & rt_c_MASK32;
-    h[4] = (h[4] + e) & rt_c_MASK32;
-    h[5] = (h[5] + f) & rt_c_MASK32;
-    h[6] = (h[6] + g) & rt_c_MASK32;
-    h[7] = (h[7] + hh) & rt_c_MASK32;
-}
-
-// The SHA-256 digest of msg: 32 bytes.
-List<int> rt_c_sha256(List<int> msg) {
-    List<int> padded = new List<int>();
-    for (int i = 0; i < msg.len(); i += 1) { padded.push(msg[i] & 0xFF); }
-    padded.push(0x80);
-    while (padded.len() % 64 != 56) { padded.push(0); }
-    int bits = msg.len() * 8;
-    for (int j = 7; j >= 0; j -= 1) { padded.push((bits >>> (j * 8)) & 0xFF); }
-    List<int> h = new List<int>();
-    h.push(0x6a09e667); h.push(0xbb67ae85); h.push(0x3c6ef372); h.push(0xa54ff53a);
-    h.push(0x510e527f); h.push(0x9b05688c); h.push(0x1f83d9ab); h.push(0x5be0cd19);
-    List<int> k = rt_c_sha256_constants();
-    List<int> w = new List<int>();
-    for (int z = 0; z < 64; z += 1) { w.push(0); }
-    for (int at = 0; at < padded.len(); at += 64) { rt_c_sha256_block(h, k, w, padded, at); }
-    List<int> out = new List<int>();
-    for (int q = 0; q < 8; q += 1) {
-        out.push((h[q] >>> 24) & 0xFF);
-        out.push((h[q] >>> 16) & 0xFF);
-        out.push((h[q] >>> 8) & 0xFF);
-        out.push(h[q] & 0xFF);
-    }
-    return out;
-}
-
-List<int> rt_c_concat_bytes(List<int> a, List<int> b) {
-    List<int> out = new List<int>();
-    for (int i = 0; i < a.len(); i += 1) { out.push(a[i]); }
-    for (int j = 0; j < b.len(); j += 1) { out.push(b[j]); }
-    return out;
-}
-
-// HMAC-SHA256 of msg under key: 32 bytes.
-List<int> rt_c_hmac_sha256(List<int> key, List<int> msg) {
-    List<int> k = key;
-    if (k.len() > 64) { k = rt_c_sha256(key); }
-    List<int> ipad = new List<int>();
-    List<int> opad = new List<int>();
-    for (int i = 0; i < 64; i += 1) {
-        int b = 0;
-        if (i < k.len()) { b = k[i]; }
-        ipad.push(b ^ 0x36);
-        opad.push(b ^ 0x5c);
-    }
-    return rt_c_sha256(rt_c_concat_bytes(opad, rt_c_sha256(rt_c_concat_bytes(ipad, msg))));
-}
-
-// The SHA-256 state after one 64-byte block from the initial value: HMAC's keyed
-// inner and outer states, computed once and reused for every PBKDF2 iteration.
-List<int> rt_c_sha256_after_block(List<int> k, List<int> w, List<int> block) {
-    List<int> h = new List<int>();
-    h.push(0x6a09e667); h.push(0xbb67ae85); h.push(0x3c6ef372); h.push(0xa54ff53a);
-    h.push(0x510e527f); h.push(0x9b05688c); h.push(0x1f83d9ab); h.push(0x5be0cd19);
-    rt_c_sha256_block(h, k, w, block, 0);
-    return h;
-}
-
-// Finish a hash whose first 64 bytes gave `state` and whose last 32 bytes are
-// in32: one more block (in32, padding, total length 96 bytes). The digest goes
-// to out32; blk and h are scratch lists of 64 and 8 entries.
-void rt_c_sha256_finish_96(List<int> k, List<int> w, List<int> state, List<int> in32, List<int> blk, List<int> h, List<int> out32) {
-    for (int i = 0; i < 32; i += 1) { blk[i] = in32[i]; }
-    blk[32] = 0x80;
-    for (int z = 33; z < 62; z += 1) { blk[z] = 0; }
-    blk[62] = 3;        // 96 bytes = 768 bits = 0x0300
-    blk[63] = 0;
-    for (int j = 0; j < 8; j += 1) { h[j] = state[j]; }
-    rt_c_sha256_block(h, k, w, blk, 0);
-    for (int q = 0; q < 8; q += 1) {
-        out32[q * 4] = (h[q] >>> 24) & 0xFF;
-        out32[q * 4 + 1] = (h[q] >>> 16) & 0xFF;
-        out32[q * 4 + 2] = (h[q] >>> 8) & 0xFF;
-        out32[q * 4 + 3] = h[q] & 0xFF;
-    }
-}
-
-List<int> rt_c_zeros(int n) {
-    List<int> out = new List<int>();
-    for (int i = 0; i < n; i += 1) { out.push(0); }
-    return out;
-}
-
-// PBKDF2 resource policy. The work budget is expressed in PBKDF2 output-block
-// iterations: one block at 600,000 iterations is the password-verifier profile.
-// The public API deliberately uses the same upper budget rather than allowing
-// output length and iteration count to multiply without a bound.
-const int rt_c_PBKDF2_MAX_PASSWORD_BYTES = 256;
-const int rt_c_PBKDF2_MAX_SALT_BYTES = 1024;
-const int rt_c_PBKDF2_MAX_DK_BYTES = 1024;
-const int rt_c_PBKDF2_MAX_WORK = 600000;
-
-bool rt_c_pbkdf2_bytes_valid(List<int> bytes) {
-    for (int i = 0; i < bytes.len(); i += 1) {
-        if (bytes[i] < 0 || bytes[i] > 255) { return false; }
-    }
-    return true;
-}
-
-// PBKDF2-HMAC-SHA256. Returns an empty list for invalid parameters; otherwise
-// returns exactly dklen bytes. Empty password and salt are valid RFC 8018 inputs.
-// Bounds: password <=256 bytes, salt <=1024 bytes, dklen <=1024 bytes, and
-// iterations * ceil(dklen/32) <=600,000. Callers must check the returned length.
-List<int> rt_c_pbkdf2_sha256(List<int> password, List<int> salt, int iterations, int dklen) {
-    List<int> out = new List<int>();
-    if (password.len() > rt_c_PBKDF2_MAX_PASSWORD_BYTES ||
-        salt.len() > rt_c_PBKDF2_MAX_SALT_BYTES ||
-        dklen < 1 || dklen > rt_c_PBKDF2_MAX_DK_BYTES || iterations < 1) { return out; }
-    int blocks = (dklen + 31) / 32;
-    if (iterations > rt_c_PBKDF2_MAX_WORK / blocks) { return out; }
-    if (!rt_c_pbkdf2_bytes_valid(password) || !rt_c_pbkdf2_bytes_valid(salt)) { return out; }
-
-    // Normalise a long password once. Reuse it for every output block rather
-    // than re-hashing the original long password for each U1 computation.
-    List<int> key = password;
-    if (key.len() > 64) { key = rt_c_sha256(password); }
-
-    // The salt || INT(block) message is invariant in length and salt content.
-    // Allocate/copy it once and update only the four-byte block counter.
-    List<int> first = rt_c_concat_bytes(salt, rt_c_zeros(4));
-    int counter = salt.len();
-    List<int> k = rt_c_sha256_constants();
-    List<int> w = rt_c_zeros(64);
-    List<int> inner = new List<int>();
-    List<int> outer = new List<int>();
-    List<int> ipad = rt_c_zeros(64);
-    List<int> opad = rt_c_zeros(64);
-    for (int i = 0; i < 64; i += 1) {
-        int b = 0;
-        if (i < key.len()) { b = key[i]; }
-        ipad[i] = b ^ 0x36;
-        opad[i] = b ^ 0x5c;
-    }
-    inner = rt_c_sha256_after_block(k, w, ipad);
-    outer = rt_c_sha256_after_block(k, w, opad);
-    List<int> blk = rt_c_zeros(64);
-    List<int> h = rt_c_zeros(8);
-    List<int> mid = rt_c_zeros(32);
-    int block = 1;
-    while (out.len() < dklen) {
-        first[counter] = (block >>> 24) & 0xFF;
-        first[counter + 1] = (block >>> 16) & 0xFF;
-        first[counter + 2] = (block >>> 8) & 0xFF;
-        first[counter + 3] = block & 0xFF;
-        // U1 uses the pre-normalised key; subsequent U values reuse the
-        // already-computed keyed SHA-256 states.
-        List<int> u = rt_c_hmac_sha256(key, first);
-        List<int> t = rt_c_concat_bytes(u, new List<int>());
-        for (int it = 1; it < iterations; it += 1) {
-            rt_c_sha256_finish_96(k, w, inner, u, blk, h, mid);
-            rt_c_sha256_finish_96(k, w, outer, mid, blk, h, u);
-            for (int x = 0; x < 32; x += 1) { t[x] = t[x] ^ u[x]; }
-        }
-        for (int y = 0; y < 32 && out.len() < dklen; y += 1) { out.push(t[y]); }
-        block += 1;
-    }
-    return out;
-}
-
-// The bytes of a string, and bytes as lowercase hexadecimal.
-List<int> rt_c_bytes_of(string s) {
-    List<int> out = new List<int>();
-    for (int i = 0; i < s.len(); i += 1) { out.push(s.at(i)); }
-    return out;
-}
-
-string rt_c_to_hex(List<int> bytes) {
-    string digits = "0123456789abcdef";
-    List<string> parts = new List<string>();
-    for (int i = 0; i < bytes.len(); i += 1) {
-        int b = bytes[i] & 0xFF;
-        parts.push(digits.slice(b >>> 4, (b >>> 4) + 1) + digits.slice(b & 15, (b & 15) + 1));
-    }
-    return join(parts, "");
-}
-
-// ---- secrets and the crypto builtins -------------------------------------------
+// ---- secrets ---------------------------------------------------------------------
 //
 // Each mirrors the C runtime function named beside it. Every block the collector frees
 // is wiped (rt_sweep), so password and key material does not linger in freed memory.
+// The hash and password builtins compile to calls into Seachest (lib/seachest/
+// builtins.cap), as in the C backend; the runtime holds no cryptographic primitive.
 
 // cap_ct_eq: compares every byte, whatever differs first (constant time in the content).
 bool rt_ct_eq(string a, string b) {
@@ -1832,179 +1653,6 @@ bool rt_ct_eq(string a, string b) {
     if (b.len() < n) { n = b.len(); }
     for (int i = 0; i < n; i += 1) { d = d | (a.at(i) ^ b.at(i)); }
     return d == 0;
-}
-
-// Scheme tables (docs/SPEC.md, "Hash and password schemes"; runtime/capstan_rt.h has
-// the same tables). Each entry is "<state>:<scheme>". The first entry, and only the
-// first, is "current": new hashes use it. A "deprecated" entry still verifies, but
-// needs_rehash() is true for its records, so they are replaced at the next successful
-// sign-in. A "removed" entry never verifies.
-const int RT_SCHEME_CURRENT = 0;
-const int RT_SCHEME_DEPRECATED = 1;
-const int RT_SCHEME_REMOVED = 2;
-
-// The state of entry k. A malformed table is a runtime defect and stops the program.
-int rt_scheme_state(List<string> t, int k) {
-    if (k < 0 || k >= t.len()) { rt_panic("malformed scheme table", "CWE-1188", 0); }
-    int st = -1;
-    if (t[k].len() > 8 && t[k].slice(0, 8) == "current:") { st = RT_SCHEME_CURRENT; }
-    if (t[k].len() > 11 && t[k].slice(0, 11) == "deprecated:") { st = RT_SCHEME_DEPRECATED; }
-    if (t[k].len() > 8 && t[k].slice(0, 8) == "removed:") { st = RT_SCHEME_REMOVED; }
-    if (st < 0) { rt_panic("malformed scheme table", "CWE-1188", 0); }
-    if ((k == 0) != (st == RT_SCHEME_CURRENT)) { rt_panic("scheme table: exactly the first entry must be current", "CWE-1188", 0); }
-    return st;
-}
-
-// The scheme name of entry k, without its state.
-string rt_scheme_name(List<string> t, int k) {
-    int st = rt_scheme_state(t, k);
-    int skip = 8;
-    if (st == RT_SCHEME_DEPRECATED) { skip = 11; }
-    return t[k].slice(skip, t[k].len());
-}
-
-// Integrity-hash schemes. hash() uses the current one; hash_verify() accepts the current
-// and deprecated tags and nothing else.
-List<string> rt_hash_schemes() {
-    List<string> t = new List<string>();
-    t.push("current:sha256");
-    return t;
-}
-
-// The record of data under hash scheme k, or none if this runtime lacks its algorithm.
-string? rt_hash_scheme(int k, string data) {
-    List<string> t = rt_hash_schemes();
-    if (rt_scheme_name(t, k) != "sha256") { return none; }
-    return "cap1$sha256$" + rt_c_to_hex(rt_c_sha256(rt_c_bytes_of(data)));
-}
-
-// cap_hash.
-string rt_hash(string data) {
-    if (let h = rt_hash_scheme(0, data)) { return h; }
-    rt_panic("hash scheme table names an algorithm this runtime lacks", "CWE-327", 0);
-    return "";
-}
-
-// cap_hash_verify: the tag selects a current or deprecated entry by exact match; any
-// other tag, an unknown or removed algorithm, never verifies.
-bool rt_hash_verify(string data, string tagged) {
-    List<string> t = rt_hash_schemes();
-    for (int k = 0; k < t.len(); k += 1) {
-        string name = rt_scheme_name(t, k);
-        int tn = name.len();
-        if (rt_scheme_state(t, k) != RT_SCHEME_REMOVED && tagged.len() > tn + 6 && tagged.slice(0, 5) == "cap1$" && tagged.slice(5, 5 + tn) == name && tagged.at(5 + tn) == '$') {
-            if (let h = rt_hash_scheme(k, data)) { return rt_ct_eq(h, tagged); }
-            return false;
-        }
-    }
-    return false;
-}
-
-// Password schemes, in the "<state>:<scheme>" form above. hash_password() uses the
-// current entry; verify_password() accepts a record only if its scheme is exactly a
-// current or deprecated entry, never a cost the record chooses; needs_rehash() is true
-// for every record not made with the current entry. Each scheme is
-// "pbkdf2-sha256$<iterations>", 1..rt_c_PBKDF2_MAX_WORK, canonical decimal. Salting is an
-// invariant of every entry: each record carries exactly RT_PASSWORD_SALT_BYTES (16) of
-// salt, drawn fresh from getrandom by hash_password() (rt_random16) and never supplied
-// by the caller; a record whose salt is missing, shorter or longer never parses. No
-// unsalted or fast-hash scheme may enter this table (tests/crypto/password_schemes.py).
-const int RT_PASSWORD_SALT_BYTES = 16;
-
-List<string> rt_password_schemes() {
-    List<string> t = new List<string>();
-    t.push("current:pbkdf2-sha256$600000");
-    return t;
-}
-
-// The iteration count of table entry k. A malformed entry is a runtime defect.
-int rt_password_scheme_iter(int k) {
-    string e = rt_scheme_name(rt_password_schemes(), k);
-    if (e.len() < 15 || e.slice(0, 14) != "pbkdf2-sha256$") {
-        rt_panic("password scheme table names an algorithm this runtime lacks", "CWE-327", 0);
-    }
-    if (e.at(14) < '1' || e.at(14) > '9') { rt_panic("malformed password scheme table", "CWE-1188", 0); }
-    int iter = 0;
-    for (int i = 14; i < e.len(); i += 1) {
-        if (e.at(i) < '0' || e.at(i) > '9' || iter > rt_c_PBKDF2_MAX_WORK) { rt_panic("malformed password scheme table", "CWE-1188", 0); }
-        iter = iter * 10 + (e.at(i) - '0');
-    }
-    if (iter > rt_c_PBKDF2_MAX_WORK) { rt_panic("malformed password scheme table", "CWE-1188", 0); }
-    return iter;
-}
-
-// cap_hash_password: the newest scheme, a random 16-byte salt.
-string rt_hash_password(string pw) {
-    if (pw.len() > 256) { rt_panic("password exceeds the 256-byte limit", "CWE-789", 0); }
-    int iter = rt_password_scheme_iter(0);
-    List<int> salt = rt_c_bytes_of(rt_random16());
-    if (salt.len() != RT_PASSWORD_SALT_BYTES) { rt_panic("password salt is not 16 bytes", "CWE-760", 0); }
-    List<int> dk = rt_c_pbkdf2_sha256(rt_c_bytes_of(pw), salt, iter, 32);
-    return "cap1$" + rt_scheme_name(rt_password_schemes(), 0) + "$" + rt_c_to_hex(salt) + "$" + rt_c_to_hex(dk);
-}
-
-// cap_unhex: lowercase hexadecimal only; an empty list if any digit is not one.
-List<int> rt_unhex(string t, int from, int n) {
-    List<int> out = new List<int>();
-    for (int i = 0; i < n; i += 1) {
-        int v = 0;
-        for (int k = 0; k < 2; k += 1) {
-            int c = t.at(from + 2 * i + k);
-            v = v * 16;
-            if (c >= '0' && c <= '9') {
-                v = v + (c - '0');
-            } else if (c >= 'a' && c <= 'f') {
-                v = v + (c - 'a' + 10);
-            } else {
-                return new List<int>();
-            }
-        }
-        out.push(v);
-    }
-    return out;
-}
-
-// cap_parse_password_record: "cap1$<scheme>$<32 hex salt>$<64 hex key>" with <scheme>
-// exactly a current or deprecated table entry. The result is [k] followed by the 16 salt bytes and the 32
-// verifier bytes, where k is the entry's index, or an empty list.
-List<int> rt_password_record(string t) {
-    List<int> none_l = new List<int>();
-    List<string> schemes = rt_password_schemes();
-    for (int k = 0; k < schemes.len(); k += 1) {
-        string name = rt_scheme_name(schemes, k);
-        int i = 5 + name.len();
-        int sh = 2 * RT_PASSWORD_SALT_BYTES;
-        if (rt_scheme_state(schemes, k) != RT_SCHEME_REMOVED && t.len() == i + 1 + sh + 1 + 64 && t.slice(0, 5) == "cap1$" && t.slice(5, i) == name && t.at(i) == '$' && t.at(i + 1 + sh) == '$') {
-            List<int> salt = rt_unhex(t, i + 1, RT_PASSWORD_SALT_BYTES);
-            List<int> want = rt_unhex(t, i + 2 + sh, 32);
-            if (salt.len() != RT_PASSWORD_SALT_BYTES || want.len() != 32) { return none_l; }
-            List<int> rec = new List<int>();
-            rec.push(k);
-            for (int s = 0; s < 16; s += 1) { rec.push(salt[s]); }
-            for (int w = 0; w < 32; w += 1) { rec.push(want[w]); }
-            return rec;
-        }
-    }
-    return none_l;
-}
-
-// cap_verify_password.
-bool rt_verify_password(string pw, string tagged) {
-    if (pw.len() > 256) { return false; }
-    List<int> rec = rt_password_record(tagged);
-    if (rec.len() != 49) { return false; }
-    List<int> salt = new List<int>();
-    for (int i = 0; i < 16; i += 1) { salt.push(rec[1 + i]); }
-    List<int> got = rt_c_pbkdf2_sha256(rt_c_bytes_of(pw), salt, rt_password_scheme_iter(rec[0]), 32);
-    int d = 0;
-    for (int j = 0; j < 32; j += 1) { d = d | (got[j] ^ rec[17 + j]); }
-    return d == 0;
-}
-
-// cap_needs_rehash: true unless the record is well formed and made with the newest scheme.
-bool rt_needs_rehash(string tagged) {
-    List<int> rec = rt_password_record(tagged);
-    return rec.len() != 49 || rec[0] != 0;
 }
 
 // cap_secret_env_bounded: the value of NAME, copied straight into a new string (no other

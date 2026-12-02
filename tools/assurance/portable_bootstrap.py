@@ -14,8 +14,9 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
-SRC = [f"compiler/{n}.cap" for n in
-       ("ast", "lexer", "parser", "checker", "ranges", "codegen", "native", "main")]
+# The compiler's sources, read from the Makefile so this list cannot drift from the build.
+SRC = next(line.split("=", 1)[1].split() for line in (ROOT / "Makefile").read_text().splitlines()
+           if line.startswith("SRC ") or line.startswith("SRC="))
 FIXTURES = [
     "accept/basics", "accept/compound_assignment_order",
     "accept/operand_evaluation_order", "accept/short_circuit",

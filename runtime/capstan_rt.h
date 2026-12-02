@@ -333,7 +333,13 @@ static inline void cap_list_push(CapList *l, CapVal v) {
         int64_t nc = cap_rt_growth_capacity(l->cap, l->len + 1, 8, sizeof(CapVal), 0, 0);
         size_t bytes = cap_rt_checked_bytes((size_t)nc, sizeof(CapVal), 0, 0);
         CapVal *ni = (CapVal *)cap_alloc(bytes);
-        if (l->len) memcpy(ni, l->items, cap_rt_checked_bytes((size_t)l->len, sizeof(CapVal), 0, 0));
+        if (l->len) {
+            size_t used = cap_rt_checked_bytes((size_t)l->len, sizeof(CapVal), 0, 0);
+            memcpy(ni, l->items, used);
+            /* The old storage is garbage now; clear it at once rather than at the next
+               collection, so a list holding a key leaves no stale copy behind. */
+            cap_gc_clear(l->items, used);
+        }
         l->items = ni;
         l->cap = nc;
     }
@@ -598,6 +604,7 @@ static void cap_wipe(void *p, size_t n);
 static void cap_map_key_init(void) {
     unsigned char k[16] = {0};
     FILE *r = fopen("/dev/urandom", "rb");
+    if (r) setvbuf(r, NULL, _IONBF, 0);   /* no stdio buffer holding a copy of the key */
     if (!r) {
         cap_wipe(k, sizeof k);
         fprintf(stderr, "capstan: no secure randomness available\n");
@@ -624,6 +631,9 @@ static CapList *cap_os_random_bytes(int64_t n, int64_t loc) {
     if (CAP_UNLIKELY(n < 1 || n > 256)) cap_panic("os_random_bytes() count outside 1..256", "CWE-789", loc);
     unsigned char buf[256];
     FILE *r = fopen("/dev/urandom", "rb");
+    /* Unbuffered: stdio would otherwise read ahead into a buffer of its own, which the
+       C library frees without wiping. */
+    if (r) setvbuf(r, NULL, _IONBF, 0);
     size_t got = r ? fread(buf, 1, (size_t)n, r) : 0;
     if (r) fclose(r);
     if (got != (size_t)n) {
@@ -638,6 +648,45 @@ static CapList *cap_os_random_bytes(int64_t n, int64_t loc) {
     l->len = n;
     cap_wipe(buf, sizeof buf);
     return l;
+}
+
+/* seachest_process_flags(set): Seachest's process-wide state. Bits (0..3) are only ever
+   set, never cleared; bit 0 means the module is in the error state, so a failure in one
+   handle fails the module for the whole process. Returns the bits after setting. */
+static int64_t cap_seachest_flags;
+static int64_t cap_seachest_process_flags(int64_t set, int64_t loc) {
+    if (CAP_UNLIKELY(set < 0 || set > 3)) cap_panic("seachest_process_flags() bits outside 0..3", "CWE-682", loc);
+    cap_seachest_flags |= set;
+    return cap_seachest_flags;
+}
+
+/* seachest_clock_ns(): CLOCK_MONOTONIC in nanoseconds, for Seachest and its tests only
+   (the checker enforces that); 0 if the clock cannot be read. */
+static int64_t cap_seachest_clock_ns(void) {
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0 || ts.tv_sec < 0) return 0;
+    return (int64_t)ts.tv_sec * 1000000000 + (int64_t)ts.tv_nsec;
+}
+
+/* seachest_code_block() and seachest_code_digest(): a C build carries no sealed Seachest
+   code block (only the native backend's executable is the validated module), so both are
+   empty and Seachest reports its integrity test as not applicable. */
+static CapList *cap_seachest_unsealed(void) {
+    return cap_list_new();
+}
+
+/* seachest_fail_closed(what, cwe): Seachest stops the program after a self-test,
+   entropy-source or scheme-table failure (only lib/seachest/ may call it). */
+__attribute__((noreturn)) static void cap_seachest_fail_closed(CapStr *what, CapStr *cwe, int64_t loc) {
+    char w[512], c[64];
+    size_t wn = what && what->len > 0 ? (size_t)what->len : 0, cn = cwe && cwe->len > 0 ? (size_t)cwe->len : 0;
+    if (wn > sizeof w - 1) wn = sizeof w - 1;
+    if (cn > sizeof c - 1) cn = sizeof c - 1;
+    if (wn) memcpy(w, what->data, wn);
+    if (cn) memcpy(c, cwe->data, cn);
+    w[wn] = 0;
+    c[cn] = 0;
+    cap_panic(w, c, loc);
 }
 
 static uint64_t cap_hash_str(CapStr *s) {
@@ -1461,404 +1510,15 @@ static bool cap_ct_eq(const char *a, int64_t an, const char *b, int64_t bn) {
 static bool cap_secret_eq(CapStr *a, CapStr *b) { return cap_ct_eq(a->data, a->len, b->data, b->len); }
 
 /* ------------------------------------------------------------------ */
-/* Cryptography: algorithm-agile, self-describing outputs (CWE-327/916) */
-/* Every output carries its algorithm tag, so a later Capstan version   */
-/* can change the default while still verifying older values.           */
+/* Cryptography                                                         */
 /* ------------------------------------------------------------------ */
-
-typedef struct { uint32_t h[8]; uint64_t bits; unsigned char buf[64]; size_t n; } CapSha256;
-
-/* One contiguous, explicitly destroyed region for native PBKDF2 intermediates. */
-typedef struct CapPbkdf2Scratch {
-    unsigned char msg[64 + 4];
-    unsigned char u[32];
-    unsigned char t[32];
-    CapSha256 inner;
-    CapSha256 outer;
-} CapPbkdf2Scratch;
-
-static const uint32_t cap_k256[64] = {
-    0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
-    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
-    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
-    0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
-    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
-    0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
-    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
-    0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2};
-
-#define CAP_ROR(x, n) (((x) >> (n)) | ((x) << (32 - (n))))
-
-static void cap_sha256_block(CapSha256 *s, const unsigned char *p) {
-    uint32_t w[64], a, b, c, d, e, f, g, h;
-    for (int i = 0; i < 16; i++) w[i] = (uint32_t)p[4*i] << 24 | (uint32_t)p[4*i+1] << 16 | (uint32_t)p[4*i+2] << 8 | p[4*i+3];
-    for (int i = 16; i < 64; i++) {
-        uint32_t s0 = CAP_ROR(w[i-15], 7) ^ CAP_ROR(w[i-15], 18) ^ (w[i-15] >> 3);
-        uint32_t s1 = CAP_ROR(w[i-2], 17) ^ CAP_ROR(w[i-2], 19) ^ (w[i-2] >> 10);
-        w[i] = w[i-16] + s0 + w[i-7] + s1;
-        cap_wipe(&s0, sizeof s0);
-        cap_wipe(&s1, sizeof s1);
-#ifdef CAP_SHA256_SCALAR_WIPE_TEST_HOOK
-        cap_sha256_scalar_wipe_test_observe((const volatile unsigned char *)&s0, sizeof s0);
-        cap_sha256_scalar_wipe_test_observe((const volatile unsigned char *)&s1, sizeof s1);
-#endif
-    }
-    a = s->h[0]; b = s->h[1]; c = s->h[2]; d = s->h[3]; e = s->h[4]; f = s->h[5]; g = s->h[6]; h = s->h[7];
-    for (int i = 0; i < 64; i++) {
-        uint32_t t1 = h + (CAP_ROR(e, 6) ^ CAP_ROR(e, 11) ^ CAP_ROR(e, 25)) + ((e & f) ^ (~e & g)) + cap_k256[i] + w[i];
-        uint32_t t2 = (CAP_ROR(a, 2) ^ CAP_ROR(a, 13) ^ CAP_ROR(a, 22)) + ((a & b) ^ (a & c) ^ (b & c));
-        h = g; g = f; f = e; e = d + t1; d = c; c = b; b = a; a = t1 + t2;
-        cap_wipe(&t1, sizeof t1);
-        cap_wipe(&t2, sizeof t2);
-#ifdef CAP_SHA256_SCALAR_WIPE_TEST_HOOK
-        cap_sha256_scalar_wipe_test_observe((const volatile unsigned char *)&t1, sizeof t1);
-        cap_sha256_scalar_wipe_test_observe((const volatile unsigned char *)&t2, sizeof t2);
-#endif
-    }
-    s->h[0] += a; s->h[1] += b; s->h[2] += c; s->h[3] += d; s->h[4] += e; s->h[5] += f; s->h[6] += g; s->h[7] += h;
-    /* The message schedule and working state contain password-derived material. */
-    cap_wipe(w, sizeof w);
-    cap_wipe(&a, sizeof a); cap_wipe(&b, sizeof b);
-    cap_wipe(&c, sizeof c); cap_wipe(&d, sizeof d);
-    cap_wipe(&e, sizeof e); cap_wipe(&f, sizeof f);
-    cap_wipe(&g, sizeof g); cap_wipe(&h, sizeof h);
-#ifdef CAP_SHA256_WIPE_TEST_HOOK
-    cap_sha256_wipe_test_observe((const volatile unsigned char *)w, sizeof w);
-    cap_sha256_wipe_test_observe((const volatile unsigned char *)&a, sizeof a);
-    cap_sha256_wipe_test_observe((const volatile unsigned char *)&b, sizeof b);
-    cap_sha256_wipe_test_observe((const volatile unsigned char *)&c, sizeof c);
-    cap_sha256_wipe_test_observe((const volatile unsigned char *)&d, sizeof d);
-    cap_sha256_wipe_test_observe((const volatile unsigned char *)&e, sizeof e);
-    cap_sha256_wipe_test_observe((const volatile unsigned char *)&f, sizeof f);
-    cap_sha256_wipe_test_observe((const volatile unsigned char *)&g, sizeof g);
-    cap_sha256_wipe_test_observe((const volatile unsigned char *)&h, sizeof h);
-#endif
-}
-
-static void cap_sha256_init(CapSha256 *s) {
-    static const uint32_t iv[8] = {0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19};
-    memcpy(s->h, iv, sizeof iv); s->bits = 0; s->n = 0;
-}
-
-static void cap_sha256_update(CapSha256 *s, const unsigned char *p, size_t n) {
-    if (n > (UINT64_MAX - s->bits) / 8)
-        cap_panic("SHA-256 message length overflow", "CWE-190", 0);
-    for (size_t i = 0; i < n; i++) {
-        s->buf[s->n++] = p[i];
-        if (s->n == 64) { cap_sha256_block(s, s->buf); s->n = 0; }
-    }
-    s->bits += (uint64_t)n * 8;
-}
-
-static void cap_sha256_final(CapSha256 *s, unsigned char out[32]) {
-    uint64_t bits = s->bits;
-    unsigned char pad = 0x80, zero = 0, len[8];
-    cap_sha256_update(s, &pad, 1);
-    while (s->n != 56) cap_sha256_update(s, &zero, 1);
-    for (int i = 0; i < 8; i++) len[i] = (unsigned char)(bits >> (56 - 8 * i));
-    cap_sha256_update(s, len, 8);
-    for (int i = 0; i < 8; i++) { out[4*i] = s->h[i] >> 24; out[4*i+1] = s->h[i] >> 16; out[4*i+2] = s->h[i] >> 8; out[4*i+3] = s->h[i]; }
-    cap_wipe(len, sizeof len);
-    cap_wipe(s, sizeof *s);
-    cap_wipe(&bits, sizeof bits);
-    cap_wipe(&pad, sizeof pad);
-    cap_wipe(&zero, sizeof zero);
-}
-
-static void cap_hmac_sha256(const unsigned char *key, size_t kn, const unsigned char *msg, size_t mn, unsigned char out[32]) {
-    unsigned char k[64] = {0}, ipad[64], opad[64], inner[32];
-    CapSha256 s;
-    if (kn > 64) { cap_sha256_init(&s); cap_sha256_update(&s, key, kn); cap_sha256_final(&s, k); }
-    else memcpy(k, key, kn);
-    for (int i = 0; i < 64; i++) { ipad[i] = k[i] ^ 0x36; opad[i] = k[i] ^ 0x5c; }
-    cap_sha256_init(&s); cap_sha256_update(&s, ipad, 64); cap_sha256_update(&s, msg, mn); cap_sha256_final(&s, inner);
-    cap_sha256_init(&s); cap_sha256_update(&s, opad, 64); cap_sha256_update(&s, inner, 32); cap_sha256_final(&s, out);
-    cap_wipe(k, sizeof k); cap_wipe(ipad, sizeof ipad); cap_wipe(opad, sizeof opad); cap_wipe(inner, sizeof inner); cap_wipe(&s, sizeof s);
-}
-
-#ifdef CAP_PBKDF2_TEST_HOOK
-static unsigned cap_pbkdf2_test_calls;
-static unsigned cap_pbkdf2_prepare_calls;
-#endif
-
-/* Prepare the keyed SHA-256 states once for a PBKDF2 derivation. Each state
-   includes exactly one 64-byte HMAC pad block (512 bits). Per-message calls
-   copy these states, finish the inner/outer hashes, and wipe the copies. */
-static void cap_hmac_sha256_prepare(const unsigned char *key, size_t kn,
-                                    CapSha256 *inner, CapSha256 *outer) {
-#ifdef CAP_PBKDF2_TEST_HOOK
-    cap_pbkdf2_prepare_calls++;
-#endif
-    unsigned char k[64] = {0}, ipad[64], opad[64];
-    CapSha256 s;
-    if (kn > 64) {
-        cap_sha256_init(&s);
-        cap_sha256_update(&s, key, kn);
-        cap_sha256_final(&s, k);
-    } else {
-        memcpy(k, key, kn);
-    }
-    for (int i = 0; i < 64; i++) {
-        ipad[i] = k[i] ^ 0x36;
-        opad[i] = k[i] ^ 0x5c;
-    }
-    cap_sha256_init(inner);
-    cap_sha256_update(inner, ipad, sizeof ipad);
-    cap_sha256_init(outer);
-    cap_sha256_update(outer, opad, sizeof opad);
-    cap_wipe(k, sizeof k);
-    cap_wipe(ipad, sizeof ipad);
-    cap_wipe(opad, sizeof opad);
-    cap_wipe(&s, sizeof s);
-}
-
-static void cap_hmac_sha256_prepared(const CapSha256 *inner_state,
-                                     const CapSha256 *outer_state,
-                                     const unsigned char *msg, size_t mn,
-                                     unsigned char out[32]) {
-    CapSha256 inner = *inner_state, outer = *outer_state;
-    unsigned char digest[32];
-    cap_sha256_update(&inner, msg, mn);
-    cap_sha256_final(&inner, digest);
-    cap_sha256_update(&outer, digest, sizeof digest);
-    cap_sha256_final(&outer, out);
-    cap_wipe(digest, sizeof digest);
-    cap_wipe(&inner, sizeof inner);
-    cap_wipe(&outer, sizeof outer);
-}
-
-static void cap_hex(const unsigned char *p, size_t n, char *out) {
-    static const char *d = "0123456789abcdef";
-    for (size_t i = 0; i < n; i++) { out[2*i] = d[p[i] >> 4]; out[2*i+1] = d[p[i] & 15]; }
-    out[2*n] = 0;
-}
-
-/* Scheme tables (docs/SPEC.md, "Hash and password schemes"). Each entry is
-   "<state>:<scheme>". The first entry, and only the first, is "current": new
-   hashes use it. A "deprecated" entry still verifies, but needs_rehash() is true
-   for its records, so they are replaced at the next successful sign-in. A
-   "removed" entry never verifies: it records what a version has withdrawn. */
-enum { CAP_SCHEME_CURRENT, CAP_SCHEME_DEPRECATED, CAP_SCHEME_REMOVED };
-
-/* The scheme name of entry k of a table, and its state. A malformed table is a
-   runtime defect and stops the program. */
-static const char *cap_scheme_entry(const char *const *table, size_t n, size_t k, int *state) {
-    static const char *const names[] = { "current:", "deprecated:", "removed:" };
-    if (k >= n || !table[k]) cap_panic("malformed scheme table", "CWE-1188", 0);
-    for (int st = 0; st < 3; st++) {
-        size_t ln = strlen(names[st]);
-        if (strncmp(table[k], names[st], ln) == 0 && table[k][ln] != 0) {
-            if ((k == 0) != (st == CAP_SCHEME_CURRENT)) cap_panic("scheme table: exactly the first entry must be current", "CWE-1188", 0);
-            *state = st;
-            return table[k] + ln;
-        }
-    }
-    cap_panic("malformed scheme table", "CWE-1188", 0);
-    return NULL;
-}
-
-/* Integrity-hash schemes. hash() uses the current one; hash_verify() accepts the
-   current and deprecated tags and nothing else. Every entry must name an
-   algorithm cap_hash_scheme() computes. */
-static const char *const cap_hash_schemes[] = { "current:sha256" };
-#define CAP_HASH_SCHEMES (sizeof cap_hash_schemes / sizeof cap_hash_schemes[0])
-
-/* The record "cap1$<scheme>$<hex digest>" of data under scheme k, or NULL if
-   the scheme names no algorithm this runtime computes. */
-static CapStr *cap_hash_scheme(size_t k, CapStr *data) {
-    int st;
-    if (strcmp(cap_scheme_entry(cap_hash_schemes, CAP_HASH_SCHEMES, k, &st), "sha256") != 0) return NULL;
-    unsigned char dg[32];
-    char out[12 + 65];
-    CapSha256 s;
-    cap_sha256_init(&s); cap_sha256_update(&s, (const unsigned char *)data->data, (size_t)data->len); cap_sha256_final(&s, dg);
-    memcpy(out, "cap1$sha256$", 12);
-    cap_hex(dg, 32, out + 12);
-    cap_wipe(dg, sizeof dg);
-    cap_wipe(&s, sizeof s);
-    return cap_str_new(out, (int64_t)strlen(out));
-}
-
-static CapStr *cap_hash(CapStr *data) {
-    CapStr *h = cap_hash_scheme(0, data);
-    if (!h) cap_panic("hash scheme table names an algorithm this runtime lacks", "CWE-327", 0);
-    return h;
-}
-
-static bool cap_hash_verify(CapStr *data, CapStr *tagged) {
-    /* The tag selects a current or deprecated entry by exact match; any other
-       tag, an unknown or removed algorithm, never verifies. */
-    for (size_t k = 0; k < CAP_HASH_SCHEMES; k++) {
-        int st;
-        const char *name = cap_scheme_entry(cap_hash_schemes, CAP_HASH_SCHEMES, k, &st);
-        if (st == CAP_SCHEME_REMOVED) continue;
-        size_t tn = strlen(name);
-        if (tagged->len > (int64_t)(tn + 6) && memcmp(tagged->data, "cap1$", 5) == 0 &&
-            memcmp(tagged->data + 5, name, tn) == 0 && tagged->data[5 + tn] == '$') {
-            CapStr *h = cap_hash_scheme(k, data);
-            if (!h) return false;
-            return cap_ct_eq(h->data, h->len, tagged->data, tagged->len);
-        }
-    }
-    return false;
-}
-
-/* The PBKDF2 work bound: no table entry, and no call, may exceed it. */
-#define CAP_PBKDF2_ITER 600000
-#define CAP_PASSWORD_MAX_BYTES 256
-
-/* Password schemes (docs/SPEC.md, "Hash and password schemes"), in the
-   "<state>:<scheme>" form above. hash_password() uses the current entry;
-   verify_password() accepts a record only if its scheme is exactly a current or
-   deprecated entry (never a cost the record chooses, so a stored record cannot
-   lower the cost or raise it to exhaust the verifier); needs_rehash() is true for
-   every record not made with the current entry. Each scheme is
-   "pbkdf2-sha256$<iterations>", iterations in 1..CAP_PBKDF2_ITER, canonical
-   decimal.
-   Salting is an invariant of every entry, not a property of one: each record
-   carries exactly CAP_PASSWORD_SALT_BYTES (16) of salt, drawn fresh from the OS
-   CSPRNG by hash_password() and never supplied by the caller; a record whose salt
-   is missing, shorter or longer never parses. No unsalted or fast-hash scheme may
-   enter this table (tests/crypto/password_schemes.py). */
-#define CAP_PASSWORD_SALT_BYTES 16
-static const char *const cap_password_schemes[] = { "current:pbkdf2-sha256$600000" };
-#define CAP_PASSWORD_SCHEMES (sizeof cap_password_schemes / sizeof cap_password_schemes[0])
-
-/* The iteration count of table entry k. A malformed entry is a runtime defect. */
-static int cap_password_scheme_iter(size_t k) {
-    static const char alg[] = "pbkdf2-sha256$";
-    int st;
-    const char *e = cap_scheme_entry(cap_password_schemes, CAP_PASSWORD_SCHEMES, k, &st);
-    if (strncmp(e, alg, sizeof alg - 1) != 0)
-        cap_panic("password scheme table names an algorithm this runtime lacks", "CWE-327", 0);
-    const char *d = e + sizeof alg - 1;
-    long iter = 0;
-    if (*d < '1' || *d > '9') cap_panic("malformed password scheme table", "CWE-1188", 0);
-    for (; *d; d++) {
-        if (*d < '0' || *d > '9' || iter > CAP_PBKDF2_ITER) cap_panic("malformed password scheme table", "CWE-1188", 0);
-        iter = iter * 10 + (*d - '0');
-    }
-    if (iter < 1 || iter > CAP_PBKDF2_ITER) cap_panic("malformed password scheme table", "CWE-1188", 0);
-    return (int)iter;
-}
-
-static void cap_pbkdf2(const char *pw, size_t pn, const unsigned char *salt, size_t sn, int iter, unsigned char out[32]) {
-    if (!pw || !salt || !out || pn > CAP_PASSWORD_MAX_BYTES || sn > 64 ||
-        iter < 1 || iter > CAP_PBKDF2_ITER)
-        cap_panic("invalid PBKDF2 parameters", "CWE-789", 0);
-#ifdef CAP_PBKDF2_TEST_HOOK
-    cap_pbkdf2_test_calls++;
-#endif
-    CapSecretScratch allocation = {0};
-    if (!cap_secret_scratch_init(&allocation, sizeof(CapPbkdf2Scratch)))
-        cap_panic("unable to allocate PBKDF2 secret scratch", "CWE-400", 0);
-    CapPbkdf2Scratch *work = (CapPbkdf2Scratch *)allocation.data;
-    cap_hmac_sha256_prepare((const unsigned char *)pw, pn, &work->inner, &work->outer);
-    memcpy(work->msg, salt, sn);
-    work->msg[sn] = 0; work->msg[sn+1] = 0; work->msg[sn+2] = 0; work->msg[sn+3] = 1;
-    cap_hmac_sha256_prepared(&work->inner, &work->outer, work->msg, sn + 4, work->u);
-    memcpy(work->t, work->u, 32);
-    for (int i = 1; i < iter; i++) {
-        cap_hmac_sha256_prepared(&work->inner, &work->outer, work->u, 32, work->u);
-        for (int j = 0; j < 32; j++) work->t[j] ^= work->u[j];
-    }
-    memcpy(out, work->t, 32);
-    cap_secret_scratch_destroy(&allocation);
-}
-
-static CapStr *cap_hash_password(CapStr *pw) {
-    if (!pw || pw->len < 0)
-        cap_panic("invalid password input", "CWE-476", 0);
-    if (pw->len > CAP_PASSWORD_MAX_BYTES)
-        cap_panic("password exceeds the 256-byte limit", "CWE-789", 0);
-    int iter = cap_password_scheme_iter(0), st;
-    const char *scheme = cap_scheme_entry(cap_password_schemes, CAP_PASSWORD_SCHEMES, 0, &st);
-    unsigned char salt[CAP_PASSWORD_SALT_BYTES], dk[32];
-    char shex[2 * CAP_PASSWORD_SALT_BYTES + 1], dhex[65], out[160];
-    FILE *r = fopen("/dev/urandom", "rb");
-    if (!r || fread(salt, 1, CAP_PASSWORD_SALT_BYTES, r) != CAP_PASSWORD_SALT_BYTES) { fprintf(stderr, "capstan: no secure randomness available\n"); exit(103); }
-    fclose(r);
-    cap_pbkdf2(pw->data, (size_t)pw->len, salt, CAP_PASSWORD_SALT_BYTES, iter, dk);
-    cap_hex(salt, CAP_PASSWORD_SALT_BYTES, shex); cap_hex(dk, 32, dhex);
-    cap_wipe(dk, sizeof dk);
-    int n = snprintf(out, sizeof out, "cap1$%s$%s$%s", scheme, shex, dhex);
-    /* dhex is a second stack copy of the password-derived verifier key. */
-    cap_wipe(dhex, sizeof dhex);
-    CapStr *record = cap_str_new(out, n);
-    /* The returned CapStr owns the persistent record; clear temporary stack copies. */
-    cap_wipe(salt, sizeof salt);
-    cap_wipe(shex, sizeof shex);
-    cap_wipe(out, sizeof out);
-    return record;
-}
-
-static int cap_unhex(const char *h, size_t n, unsigned char *out) {
-    for (size_t i = 0; i < n; i++) {
-        int v = 0;
-        for (int k = 0; k < 2; k++) {
-            char c = h[2*i+k];
-            v <<= 4;
-            if (c >= '0' && c <= '9') v |= c - '0';
-            else if (c >= 'a' && c <= 'f') v |= c - 'a' + 10;
-            else return 0;
-        }
-        out[i] = (unsigned char)v;
-    }
-    return 1;
-}
-
-/* Parse a stored password record: "cap1$<scheme>$<32 hex salt>$<64 hex key>"
-   where <scheme> is exactly a current or deprecated entry of cap_password_schemes.
-   Returns the entry's index, or -1 (removed entries included). Stored records are untrusted input: nothing reads beyond
-   CapStr.len, the cost is the table's and never the record's, and hex digits
-   are lowercase only, so each verifier has exactly one record form. */
-static int cap_parse_password_record(CapStr *tagged,
-                                     unsigned char salt[CAP_PASSWORD_SALT_BYTES],
-                                     unsigned char want[32]) {
-    if (!tagged || tagged->len < 0) return -1;
-    size_t n = (size_t)tagged->len;
-    for (size_t k = 0; k < CAP_PASSWORD_SCHEMES; k++) {
-        int st;
-        const char *name = cap_scheme_entry(cap_password_schemes, CAP_PASSWORD_SCHEMES, k, &st);
-        if (st == CAP_SCHEME_REMOVED) continue;
-        size_t sn = strlen(name);
-        size_t i = 5 + sn;
-        if (n != i + 1 + 2 * CAP_PASSWORD_SALT_BYTES + 1 + 64) continue;
-        if (memcmp(tagged->data, "cap1$", 5) != 0 ||
-            memcmp(tagged->data + 5, name, sn) != 0 ||
-            tagged->data[i] != '$' || tagged->data[i + 1 + 2 * CAP_PASSWORD_SALT_BYTES] != '$') continue;
-        if (!cap_unhex(tagged->data + i + 1, CAP_PASSWORD_SALT_BYTES, salt) ||
-            !cap_unhex(tagged->data + i + 2 + 2 * CAP_PASSWORD_SALT_BYTES, 32, want)) return -1;
-        return (int)k;
-    }
-    return -1;
-}
-
-static bool cap_verify_password(CapStr *pw, CapStr *tagged) {
-    if (!pw || pw->len < 0 || pw->len > CAP_PASSWORD_MAX_BYTES) return false;
-    unsigned char salt[CAP_PASSWORD_SALT_BYTES] = {0}, want[32] = {0}, got[32] = {0};
-    int k = cap_parse_password_record(tagged, salt, want);
-    if (k < 0) {
-        cap_wipe(salt, sizeof salt);
-        cap_wipe(want, sizeof want);
-        return false;
-    }
-    cap_pbkdf2(pw->data, (size_t)pw->len, salt, CAP_PASSWORD_SALT_BYTES, cap_password_scheme_iter((size_t)k), got);
-    bool ok = cap_ct_eq((const char *)got, 32, (const char *)want, 32);
-    cap_wipe(salt, sizeof salt);
-    cap_wipe(want, sizeof want);
-    cap_wipe(got, sizeof got);
-    return ok;
-}
-
-/* True unless the record is well formed and made with the newest scheme. */
-static bool cap_needs_rehash(CapStr *tagged) {
-    unsigned char salt[CAP_PASSWORD_SALT_BYTES] = {0}, want[32] = {0};
-    bool current = cap_parse_password_record(tagged, salt, want) == 0;
-    cap_wipe(salt, sizeof salt);
-    cap_wipe(want, sizeof want);
-    return !current;
-}
+/* hash(), hash_verify(), hash_password(), verify_password() and
+   needs_rehash() compile to calls into Seachest, Capstan's cryptographic
+   module (lib/seachest/builtins.cap), in both backends; the runtime holds no
+   cryptographic primitive (tests/seachest/inventory.py). Its only part is
+   the operating-system randomness Seachest's DRBG is seeded from
+   (cap_os_random_bytes) and the program stop Seachest calls when a
+   self-test fails (cap_seachest_fail_closed). */
 
 /* ------------------------------------------------------------------ */
 /* Host I/O for platform embedders (capstan-host-io/0.1, interim)       */

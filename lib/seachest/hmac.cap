@@ -154,6 +154,57 @@ List<int> sc_hmac_mac(ScHmac c, List<int> msg) {
     return tag;
 }
 
+// PBKDF2-HMAC-SHA-256's chain for one output block (SP 800-132 / RFC 8018 F): given
+// U_1 (32 bytes), compute U_2 .. U_iterations, each the HMAC of the one before, and
+// return T = U_1 ^ ... ^ U_iterations (32 bytes). c must be keyed for SC_HMAC_SHA256.
+// Each HMAC of a 32-byte message after the precomputed pads is two compressions of a
+// fixed-layout block (the message words, 0x80000000, zeros, and the bit length 768),
+// so the loop works on words with no byte conversion or allocation. All of it is
+// secret; the loop count is public.
+List<int> sc_hmac_sha256_pbkdf2_chain(ScHmac c, List<int> u1, int iterations) {
+    List<int> u = sc_sha512_zeros(8);
+    for (int q = 0; q < 8; q += 1) {
+        u[q] = (u1[4 * q] << 24) | (u1[4 * q + 1] << 16) | (u1[4 * q + 2] << 8) | u1[4 * q + 3];
+    }
+    List<int> t = sc_hmac_copy(u);
+    List<int> st = sc_sha512_zeros(8);
+    List<int> w = sc_sha512_zeros(64);
+    for (int j = 1; j < iterations; j += 1) {
+        for (int q = 0; q < 8; q += 1) {
+            st[q] = c.inner[q];
+            w[q] = u[q];
+        }
+        w[8] = 0x80000000;
+        for (int z = 9; z < 15; z += 1) { w[z] = 0; }
+        w[15] = 768;
+        sc_sha256_compress(st, c.k, w);
+        for (int q2 = 0; q2 < 8; q2 += 1) {
+            w[q2] = st[q2];
+            st[q2] = c.outer[q2];
+        }
+        w[8] = 0x80000000;
+        for (int z2 = 9; z2 < 15; z2 += 1) { w[z2] = 0; }
+        w[15] = 768;
+        sc_sha256_compress(st, c.k, w);
+        for (int q3 = 0; q3 < 8; q3 += 1) {
+            u[q3] = st[q3];
+            t[q3] = t[q3] ^ st[q3];
+        }
+    }
+    List<int> out = new List<int>();
+    for (int q4 = 0; q4 < 8; q4 += 1) {
+        out.push((t[q4] >>> 24) & 0xFF);
+        out.push((t[q4] >>> 16) & 0xFF);
+        out.push((t[q4] >>> 8) & 0xFF);
+        out.push(t[q4] & 0xFF);
+    }
+    sc_ct_wipe(u);
+    sc_ct_wipe(t);
+    sc_ct_wipe(st);
+    sc_ct_wipe(w);
+    return out;
+}
+
 // HMAC of the concatenation a || b, without the caller building it.
 List<int> sc_hmac_mac2(ScHmac c, List<int> a, List<int> b) {
     List<int> m = sc_hmac_copy(a);

@@ -1,0 +1,457 @@
+// spec: builtins.crypto
+// The ACVP test harness's module side. tools/seachest/acvp/acvp.py turns an ACVP vector
+// set (prompt.json) into one request per line on standard input; this program answers each
+// with one line on standard output, and acvp.py assembles the ACVP response JSON.
+//
+// A request is space-separated fields: an operation number, then decimal integers or hex
+// byte strings ("-" is the empty string). A reply is hex fields, "1"/"0" for a verdict, or
+// "FAIL <why>" when the module refused the input.
+//
+// Wherever an answer needs nothing secret, the request goes through the module's public
+// services in lib/seachest/api.cap, so the harness tests the code paths programs use. The
+// internals are called only where ACVP needs what the services rightly never give out or
+// take in: a private key (ECDSA keyGen, KAS VAL), caller-chosen randomness (the DRBG's
+// entropy, ML-KEM's seeds and m, ML-DSA's seed and rnd), and the ML-DSA internal interface.
+// This file lives in tests/seachest/, which the module boundary lets reach the internals.
+
+// --- Fields ------------------------------------------------------------------------------
+
+List<List<int>> fields(Tainted line) {
+    List<List<int>> out = new List<List<int>>();
+    List<int> cur = new List<int>();
+    for (int i = 0; i < line.len(); i += 1) {
+        int c = line.at(i);
+        if (c == ' ') {
+            out.push(cur);
+            cur = new List<int>();
+        } else {
+            cur.push(c);
+        }
+    }
+    out.push(cur);
+    return out;
+}
+
+int num(List<int> f) {
+    int v = 0;
+    for (int i = 0; i < f.len(); i += 1) {
+        int d = f[i] - '0';
+        if (d < 0 || d > 9 || v > 100000000000) { return -1; }
+        v = v * 10 + d;
+    }
+    return v;
+}
+
+int hexval(int c) {
+    if (c >= '0' && c <= '9') { return c - '0'; }
+    if (c >= 'a' && c <= 'f') { return c - 'a' + 10; }
+    if (c >= 'A' && c <= 'F') { return c - 'A' + 10; }
+    return -1;
+}
+
+// The bytes a hex field spells, or an empty list for "-". A malformed field gives the
+// empty list too; acvp.py never writes one.
+List<int> unhex(List<int> f) {
+    List<int> out = new List<int>();
+    if (f.len() == 1 && f[0] == '-') { return out; }
+    if (f.len() % 2 != 0) { return out; }
+    for (int i = 0; i < f.len(); i += 2) {
+        int hi = hexval(f[i]);
+        int lo = hexval(f[i + 1]);
+        if (hi < 0 || lo < 0) { return new List<int>(); }
+        out.push(hi * 16 + lo);
+    }
+    return out;
+}
+
+string hex(List<int> b) {
+    if (b.len() == 0) { return "-"; }
+    string digits = "0123456789abcdef";
+    List<string> parts = new List<string>();
+    for (int i = 0; i < b.len(); i += 1) {
+        parts.push(digits.slice(b[i] >>> 4, (b[i] >>> 4) + 1));
+        parts.push(digits.slice(b[i] & 15, (b[i] & 15) + 1));
+    }
+    return join(parts, "");
+}
+
+List<int> part(List<int> a, int from, int to) {
+    List<int> out = new List<int>();
+    for (int i = from; i < to; i += 1) { out.push(a[i]); }
+    return out;
+}
+
+List<int> cat(List<int> a, List<int> b) {
+    List<int> out = part(a, 0, a.len());
+    for (int i = 0; i < b.len(); i += 1) { out.push(b[i]); }
+    return out;
+}
+
+string verdict(bool ok) {
+    if (ok) { return "1"; }
+    return "0";
+}
+
+// --- Through the public services --------------------------------------------------------
+
+List<int> digest(SeachestModule m, int alg, List<int> msg) {
+    match (seachest_digest(m, alg, msg)) {
+        case Ok(md, _a) { return md; }
+        case Error(_why) { return new List<int>(); }
+    }
+}
+
+string op_digest(SeachestModule m, List<List<int>> f) {
+    match (seachest_digest(m, num(f[1]), unhex(f[2]))) {
+        case Ok(md, _a) { return hex(md); }
+        case Error(why) { return "FAIL " + why; }
+    }
+}
+
+// Monte Carlo tests. SHA-2 (ACVP SHA spec §6.2): the standard version hashes the last
+// three digests; the alternate version, used when the seed is not one digest long, cuts or
+// zero-pads that concatenation to the seed's length. SHA-3 (ACVP SHA-3 spec §6.2) hashes
+// the previous digest. One reply field per outer iteration.
+string op_digest_mct(SeachestModule m, List<List<int>> f) {
+    int alg = num(f[1]);
+    int version = num(f[2]);
+    List<int> seed = unhex(f[3]);
+    int seed_len = seed.len();
+    List<string> out = new List<string>();
+    bool sha3 = alg == SEACHEST_SHA3_256 || alg == SEACHEST_SHA3_512;
+    for (int j = 0; j < 100; j += 1) {
+        if (sha3) {
+            List<int> md = seed;
+            for (int i = 0; i < 1000; i += 1) { md = digest(m, alg, md); }
+            seed = md;
+        } else {
+            List<int> a = seed;
+            List<int> b = seed;
+            List<int> c = seed;
+            List<int> md = seed;
+            for (int i = 0; i < 1000; i += 1) {
+                List<int> msg = cat(cat(a, b), c);
+                if (version == 1) {
+                    if (msg.len() >= seed_len) {
+                        msg = part(msg, 0, seed_len);
+                    } else {
+                        while (msg.len() < seed_len) { msg.push(0); }
+                    }
+                }
+                md = digest(m, alg, msg);
+                a = b;
+                b = c;
+                c = md;
+            }
+            seed = md;
+        }
+        if (seed.len() == 0) { return "FAIL the digest service refused"; }
+        out.push(hex(seed));
+    }
+    return join(out, " ");
+}
+
+string op_hmac(SeachestModule m, List<List<int>> f) {
+    int alg = num(f[1]);
+    int tag_len = num(f[2]);
+    SeachestMacKeyResult kr = seachest_mac_key_import_truncated(m, alg, unhex(f[3]), tag_len);
+    match (kr) {
+        case Ok(key, _a) {
+            match (seachest_mac(m, key, unhex(f[4]))) {
+                case Ok(tag, _b) { return hex(tag); }
+                case Error(why) { return "FAIL " + why; }
+            }
+        }
+        case Error(why) { return "FAIL " + why; }
+    }
+}
+
+string op_pbkdf2(SeachestModule m, List<List<int>> f) {
+    match (seachest_pbkdf2(m, num(f[1]), unhex(f[4]), unhex(f[5]), num(f[2]), num(f[3]))) {
+        case Ok(dk, _a) { return hex(dk); }
+        case Error(why) { return "FAIL " + why; }
+    }
+}
+
+string op_hkdf(SeachestModule m, List<List<int>> f) {
+    match (seachest_hkdf(m, num(f[1]), unhex(f[3]), unhex(f[4]), unhex(f[5]), num(f[2]))) {
+        case Ok(okm, _a) { return hex(okm); }
+        case Error(why) { return "FAIL " + why; }
+    }
+}
+
+// AES-256-GCM encryption with the module's own 96-bit IV (ACVP ivGen "internal"): reply
+// iv ct tag.
+string op_gcm_seal(SeachestModule m, List<List<int>> f) {
+    match (seachest_aead_key_import(m, unhex(f[1]))) {
+        case Ok(key, _a) {
+            List<int> pt = unhex(f[3]);
+            match (seachest_aead_seal(m, key, unhex(f[2]), pt)) {
+                case Ok(sealed, _b) {
+                    int n = sealed.len();
+                    return hex(part(sealed, 0, 12)) + " " + hex(part(sealed, 12, n - 16)) + " " + hex(part(sealed, n - 16, n));
+                }
+                case Error(why) { return "FAIL " + why; }
+            }
+        }
+        case Error(why) { return "FAIL " + why; }
+    }
+}
+
+string op_gcm_open(SeachestModule m, List<List<int>> f) {
+    match (seachest_aead_key_import(m, unhex(f[1]))) {
+        case Ok(key, _a) {
+            List<int> sealed = cat(cat(unhex(f[2]), unhex(f[4])), unhex(f[5]));
+            match (seachest_aead_open(m, key, unhex(f[3]), sealed)) {
+                case Ok(pt, _b) { return "1 " + hex(pt); }
+                case Error(why) { return "0 " + why; }
+            }
+        }
+        case Error(why) { return "FAIL " + why; }
+    }
+}
+
+int sig_kind(int curve) {
+    if (curve == 256) { return SEACHEST_ECDSA_P256; }
+    return SEACHEST_ECDSA_P384;
+}
+
+// ECDSA sigGen: generate one key per test group through the service and keep it for the
+// group's messages. Reply qx qy.
+string op_ecdsa_key(SeachestModule m, List<SeachestSigningKey> held, List<List<int>> f) {
+    int curve = num(f[1]);
+    match (seachest_signing_key_generate(m, sig_kind(curve))) {
+        case Ok(key, _a) {
+            while (held.len() > 0) { held.pop(); }
+            held.push(key);
+            List<int> pub = seachest_signing_public_key(key);
+            int half = pub.len() / 2;
+            return hex(part(pub, 0, half)) + " " + hex(part(pub, half, pub.len()));
+        }
+        case Error(why) { return "FAIL " + why; }
+    }
+}
+
+string op_ecdsa_sign(SeachestModule m, List<SeachestSigningKey> held, List<List<int>> f) {
+    if (held.len() != 1) { return "FAIL no key"; }
+    match (seachest_sign(m, held[0], unhex(f[1]), new List<int>())) {
+        case Ok(sig, _a) {
+            int half = sig.len() / 2;
+            return hex(part(sig, 0, half)) + " " + hex(part(sig, half, sig.len()));
+        }
+        case Error(why) { return "FAIL " + why; }
+    }
+}
+
+// Left-pads b with zeros to n bytes; a longer b is left alone (and so rejected later).
+List<int> pad(List<int> b, int n) {
+    List<int> out = new List<int>();
+    for (int i = b.len(); i < n; i += 1) { out.push(0); }
+    return cat(out, b);
+}
+
+string op_ecdsa_verify(SeachestModule m, List<List<int>> f) {
+    int curve = num(f[1]);
+    int n = curve / 8;
+    List<int> pub = cat(pad(unhex(f[2]), n), pad(unhex(f[3]), n));
+    List<int> sig = cat(pad(unhex(f[5]), n), pad(unhex(f[6]), n));
+    match (seachest_verify(m, sig_kind(curve), pub, unhex(f[4]), new List<int>(), sig)) {
+        case Ok(valid, _a) { return verdict(valid); }
+        case Error(why) { return "0 " + why; }
+    }
+}
+
+// --- Internals: what the services never reveal or accept --------------------------------
+
+ScEcCurve curve_of(int bits) {
+    if (bits == 256) { return sc_p256_curve(); }
+    return sc_p384_curve();
+}
+
+// A key pair by testing candidates (FIPS 186-5 A.4.2), each candidate drawn from the
+// module's DRBG through seachest_random. Reply d qx qy.
+string op_ec_keygen(SeachestModule m, List<List<int>> f) {
+    ScEcCurve c = curve_of(num(f[1]));
+    int nbytes = num(f[1]) / 8;
+    for (int tries = 0; tries < 64; tries += 1) {
+        match (seachest_random(m, nbytes)) {
+            case Ok(candidate, _a) {
+                ScEcKeyPair pair = sc_ec_keypair_from_candidate(c, candidate);
+                if (pair.accepted) { return hex(pair.d) + " " + hex(pair.qx) + " " + hex(pair.qy); }
+            }
+            case Error(why) { return "FAIL " + why; }
+        }
+    }
+    return "FAIL no candidate accepted";
+}
+
+string op_ec_keyver(List<List<int>> f) {
+    int n = num(f[1]) / 8;
+    List<int> qx = unhex(f[2]);
+    List<int> qy = unhex(f[3]);
+    if (qx.len() > n || qy.len() > n) { return "0"; }
+    return verdict(sc_ec_public_key_valid(curve_of(num(f[1])), pad(qx, n), pad(qy, n)));
+}
+
+// KAS-ECC-SSC ephemeral unified, AFT: a fresh key pair and Z with the peer's public key.
+// Reply qx qy z.
+string op_ecdh_aft(SeachestModule m, List<List<int>> f) {
+    int bits = num(f[1]);
+    int n = bits / 8;
+    string pair = op_ec_keygen(m, f);
+    if (pair.len() >= 4 && pair.slice(0, 4) == "FAIL") { return pair; }
+    // Re-derive from the hex reply: d is the first field.
+    List<List<int>> got = new List<List<int>>();
+    List<int> cur = new List<int>();
+    for (int i = 0; i < pair.len(); i += 1) {
+        if (pair.at(i) == ' ') { got.push(cur); cur = new List<int>(); } else { cur.push(pair.at(i)); }
+    }
+    got.push(cur);
+    List<int> d = unhex(got[0]);
+    ScEcdhResult z = sc_ecdh_shared_secret(curve_of(bits), d, pad(unhex(f[2]), n), pad(unhex(f[3]), n));
+    sc_ct_wipe(d);
+    if (!z.ok) { return "FAIL " + z.reason; }
+    return hex(unhex(got[1])) + " " + hex(unhex(got[2])) + " " + hex(z.z);
+}
+
+// KAS-ECC-SSC VAL: Z from the given private key and the peer's public key, or FAIL.
+string op_ecdh_val(List<List<int>> f) {
+    int bits = num(f[1]);
+    int n = bits / 8;
+    ScEcdhResult z = sc_ecdh_shared_secret(curve_of(bits), pad(unhex(f[2]), n), pad(unhex(f[3]), n), pad(unhex(f[4]), n));
+    if (!z.ok) { return "FAIL " + z.reason; }
+    return hex(z.z);
+}
+
+ScMlkemParams mlkem_of(int k) {
+    if (k == 512) { return sc_mlkem_512(); }
+    if (k == 768) { return sc_mlkem_768(); }
+    return sc_mlkem_1024();
+}
+
+string op_mlkem(List<List<int>> f) {
+    int what = num(f[1]);
+    ScMlkemParams p = mlkem_of(num(f[2]));
+    if (what == 0) {
+        ScMlkemKeys keys = sc_mlkem_keygen(p, unhex(f[3]), unhex(f[4]));
+        return hex(keys.ek) + " " + hex(keys.dk);
+    }
+    if (what == 1) {
+        ScMlkemEncaps e = sc_mlkem_encaps(p, unhex(f[3]), unhex(f[4]));
+        if (!e.ok) { return "FAIL encapsulation key rejected"; }
+        return hex(e.c) + " " + hex(e.k);
+    }
+    if (what == 2) {
+        ScMlkemDecaps d = sc_mlkem_decaps(p, unhex(f[3]), unhex(f[4]));
+        if (!d.ok) { return "FAIL input rejected"; }
+        return hex(d.k);
+    }
+    if (what == 3) { return verdict(sc_mlkem_ek_check(p, unhex(f[3]))); }
+    return verdict(sc_mlkem_dk_check(p, unhex(f[3])));
+}
+
+ScMldsaParams mldsa_of(int k) {
+    if (k == 44) { return sc_mldsa_44(); }
+    if (k == 65) { return sc_mldsa_65(); }
+    return sc_mldsa_87();
+}
+
+// ML-DSA. what 0: keyGen seed. 1: sign (mode 0 pure with context, 1 internal M', 2 external
+// mu) sk msg ctx rnd ("-": drawn from the DRBG). 2: verify, same modes, pk msg ctx sig.
+string op_mldsa(SeachestModule m, List<List<int>> f) {
+    int what = num(f[1]);
+    ScMldsaParams p = mldsa_of(num(f[2]));
+    if (what == 0) {
+        ScMldsaKeys keys = sc_mldsa_keygen(p, unhex(f[3]));
+        return hex(keys.pk) + " " + hex(keys.sk);
+    }
+    int mode = num(f[3]);
+    List<int> key = unhex(f[4]);
+    List<int> msg = unhex(f[5]);
+    List<int> ctx = unhex(f[6]);
+    if (what == 1) {
+        // rnd: 32 zero bytes for the deterministic variant, the vector's own for replay,
+        // or "-" for the hedged variant, which draws it from the module's DRBG.
+        List<int> rnd = unhex(f[7]);
+        if (rnd.len() == 0) {
+            match (seachest_random(m, 32)) {
+                case Ok(r, _a) { rnd = r; }
+                case Error(why) { return "FAIL " + why; }
+            }
+        }
+        ScMldsaSig s = sc_mldsa_sign_pure(p, key, msg, ctx, rnd);
+        if (mode == 1) { s = sc_mldsa_sign(p, key, msg, rnd); }
+        if (mode == 2) { s = sc_mldsa_sign_mu(p, key, msg, rnd); }
+        if (!s.ok) { return "FAIL signing refused"; }
+        return hex(s.sig);
+    }
+    List<int> sig = unhex(f[7]);
+    if (mode == 1) { return verdict(sc_mldsa_verify(p, key, msg, sig)); }
+    if (mode == 2) { return verdict(sc_mldsa_verify_mu(p, key, msg, sig)); }
+    return verdict(sc_mldsa_verify_pure(p, key, msg, ctx, sig));
+}
+
+// HMAC_DRBG (SHA-512) with caller-supplied entropy: nbytes entropy nonce perso, then steps
+// "R entropy addl" (reseed) or "G addl prEntropy" (generate; prediction resistance when
+// prEntropy is given). Reply: the last generate's output.
+string op_drbg(List<List<int>> f) {
+    int n = num(f[1]);
+    ScDrbg d = sc_drbg_instantiate(unhex(f[2]), unhex(f[3]), unhex(f[4]));
+    if (!sc_drbg_live(d)) { return "FAIL instantiate refused"; }
+    List<int> last = new List<int>();
+    int i = 5;
+    while (i + 2 < f.len()) {
+        if (f[i].len() == 1 && f[i][0] == 'R') {
+            if (!sc_drbg_reseed(d, unhex(f[i + 1]), unhex(f[i + 2]))) { return "FAIL reseed refused"; }
+        } else {
+            List<int> pr = unhex(f[i + 2]);
+            match (sc_drbg_generate(d, n, unhex(f[i + 1]), pr.len() > 0, pr)) {
+                case Ok(bytes) { last = bytes; }
+                case ReseedRequired { return "FAIL reseed required"; }
+                case Error(why) { return "FAIL " + why; }
+            }
+        }
+        i += 3;
+    }
+    sc_drbg_uninstantiate(d);
+    return hex(last);
+}
+
+// --- Main ---------------------------------------------------------------------------------
+
+string answer(SeachestModule m, List<SeachestSigningKey> held, List<List<int>> f) {
+    int op = num(f[0]);
+    if (op == 1) { return op_digest(m, f); }
+    if (op == 2) { return op_digest_mct(m, f); }
+    if (op == 3) { return op_hmac(m, f); }
+    if (op == 4) { return op_pbkdf2(m, f); }
+    if (op == 5) { return op_hkdf(m, f); }
+    if (op == 6) { return op_gcm_seal(m, f); }
+    if (op == 7) { return op_gcm_open(m, f); }
+    if (op == 8) { return op_drbg(f); }
+    if (op == 9) { return op_ec_keygen(m, f); }
+    if (op == 10) { return op_ec_keyver(f); }
+    if (op == 11) { return op_ecdsa_key(m, held, f); }
+    if (op == 12) { return op_ecdsa_sign(m, held, f); }
+    if (op == 13) { return op_ecdsa_verify(m, f); }
+    if (op == 14) { return op_ecdh_aft(m, f); }
+    if (op == 15) { return op_ecdh_val(f); }
+    if (op == 16) { return op_mlkem(f); }
+    if (op == 17) { return op_mldsa(m, f); }
+    return "FAIL unknown operation";
+}
+
+void main() {
+    SeachestModule m = seachest_open();
+    List<SeachestSigningKey> held = new List<SeachestSigningKey>();
+    while (true) {
+        if (let line = read_line(1048576)) {
+            println(answer(m, held, fields(line)));
+            flush();
+        } else {
+            break;
+        }
+    }
+    SeachestStatus s = seachest_status(m);
+    if (!s.operational) { println("FAIL module not operational: " + s.reason); }
+}
