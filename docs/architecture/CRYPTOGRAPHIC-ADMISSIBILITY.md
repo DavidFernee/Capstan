@@ -14,6 +14,14 @@ Capstan's trusted cryptographic services SHALL use Seachest's release-specific a
 - Test-only deterministic entropy and other non-approved test services must be unavailable in production profiles, or explicitly isolated in non-production artifacts that cannot claim approved operation.
 - All failures of policy admission, integrity, required self-tests or entropy health checks fail closed. No fallback to weaker services. Key lifecycle, nonce uniqueness, secret disposal and authorization constraints are enforced independently of algorithm selection.
 
+### 1.1 Where the current tree does not yet conform
+
+This policy is the target. These parts of Seachest as it stands on `main` (3 December 2026) do not yet meet it:
+
+- **Test-only entropy ships in every build.** `seachest_open_known_answer_test()` and `seachest_open_for_failure_test()` are in every build today. Both report `approved = false`, and the Security Policy keeps whether they may remain as its open item 8. This policy answers that item: production profiles must not contain them. Builds do not yet conform; the planned change compiles them out of production builds.
+- **Deprecated password schemes.** The password-scheme table can hold "deprecated" entries that still verify. They fit this policy only in one sense: a deprecated entry is still admitted by the release policy, kept so that existing records can be verified, and `needs_rehash()` is true for every record that uses it. An entry the policy no longer admits must be removed, not kept as deprecated. Today the table holds only the current entry.
+- **The C build.** A C build runs Seachest's code without the integrity test. It always reports `approved = false` and is never the validated module. It belongs to no production profile: it is a non-production artifact in the sense of §1, for development and for checking the native build against.
+
 ## 2. Release policy and agility
 
 Maintain a canonical, reviewable policy manifest for each release: standards references and revisions, algorithm and implementation identities, permitted services and parameters, minimum security strengths, key purposes, composition rules, effective dates and retirement dispositions. Bind its identity to compiler, module, executable and assurance evidence. Changes require security review, regression tests and reassessment of affected proofs and validation scope.
@@ -37,7 +45,7 @@ Quantify over traces, including calls through dependencies, generated code and n
 | ID | Required evidence | Initial disposition |
 | --- | --- | --- |
 | CA-01 | Closed policy schema, deterministic admission, rejection of unknown algorithms, modes and parameters | Open |
-| CA-02 | Reserved builtin names, authenticated module and dependency identities, privileged operations bound to identity rather than paths | Open |
+| CA-02 | Reserved builtin names, authenticated module and dependency identities, privileged operations bound to identity rather than paths | Open. Partly addressed: builtin shadowing is refused (#800, CWE-694), and a substituted or modified Seachest beside the builtins is refused (#805, CWE-494). The module boundary and the privileged builtins are still granted by path |
 | CA-03 | Complete mediation and encapsulation across imports, dynamic dispatch, FFI and supported backends | Open |
 | CA-04 | Key purpose, strength, lifecycle and service authorization invariants; no downgrade | Open |
 | CA-05 | Fail-closed integrity, self-tests, entropy failures and error-state propagation | Open |
