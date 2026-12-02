@@ -16,9 +16,9 @@
 // modifiers, and a stalled host gets at most KBD_MAX_REPEATS_PER_TICK events
 // before the schedule is resynchronised, so a long pause cannot flood the UI.
 //
-// Not yet modelled: dead keys and Compose sequences (dead_* keysyms produce no
-// text), input methods (text-input-v3), and keys whose level carries several
-// keysyms.
+// Dead keys and the Compose key work once kbd_enable_compose() is called
+// (compose.cap); without it dead_* keysyms produce no text. Not yet modelled:
+// input methods (text-input-v3), and keys whose level carries several keysyms.
 
 const int KBD_MAX_REPEATS_PER_TICK = 8;
 const int KBD_MAX_RATE = 1000;          // characters per second
@@ -42,10 +42,11 @@ struct Keyboard {
     int repeat_next_ms;
     bool focused;
     int keymap_size;        // size announced by the last keymap event, or -1
+    ComposeState? compose;  // dead keys and the Compose key, if enabled
 }
 
 Keyboard keyboard_new(XkbKeysymTable table) {
-    return new Keyboard{table: table, keymap: xkb_empty_keymap(table, taint("")), depressed: 0, latched: 0, locked: 0, layout: 0, rate: KBD_DEFAULT_RATE, delay_ms: KBD_DEFAULT_DELAY_MS, repeat_key: -1, repeat_next_ms: 0, focused: false, keymap_size: -1};
+    return new Keyboard{table: table, keymap: xkb_empty_keymap(table, taint("")), depressed: 0, latched: 0, locked: 0, layout: 0, rate: KBD_DEFAULT_RATE, delay_ms: KBD_DEFAULT_DELAY_MS, repeat_key: -1, repeat_next_ms: 0, focused: false, keymap_size: -1, compose: none};
 }
 
 // Installs a keymap (the bytes the compositor's keymap descriptor holds). On
@@ -54,7 +55,15 @@ Keyboard keyboard_new(XkbKeysymTable table) {
 bool kbd_set_keymap(Keyboard kb, Tainted text) {
     kb.keymap = xkb_parse_keymap(kb.table, text);
     kb.repeat_key = -1;
+    kbd_compose_reset(kb);
     return kb.keymap.ok;
+}
+
+// Turns on dead keys and Compose sequences, with a table from compose_table().
+void kbd_enable_compose(Keyboard kb, ComposeTable table) { kb.compose = compose_state(table); }
+
+void kbd_compose_reset(Keyboard kb) {
+    if (let c = kb.compose) { compose_reset(c); }
 }
 
 string kbd_keymap_error(Keyboard kb) { return kb.keymap.error; }
@@ -81,11 +90,13 @@ bool kbd_set_repeat(Keyboard kb, int rate, int delay_ms) {
 void kbd_enter(Keyboard kb) {
     kb.focused = true;
     kb.repeat_key = -1;
+    kbd_compose_reset(kb);
 }
 
 void kbd_leave(Keyboard kb) {
     kb.focused = false;
     kb.repeat_key = -1;
+    kbd_compose_reset(kb);
 }
 
 int kbd_mask(Keyboard kb) { return kb.depressed | kb.latched | kb.locked; }
@@ -188,6 +199,21 @@ bool kbd_key(Keyboard kb, int evdev, int state, int now_ms, List<Event> out) {
     if (state == 0) {
         if (evdev == kb.repeat_key) { kb.repeat_key = -1; }
         return true;
+    }
+    if (state == 1) {
+        if (let c = kb.compose) {
+            int st = compose_feed(c, kbd_keysym(kb, evdev));
+            if (st == COMPOSE_COMPOSING || st == COMPOSE_CANCELLED) {
+                // Part of a sequence, or the key that broke one: swallowed.
+                kb.repeat_key = -1;
+                return true;
+            }
+            if (st == COMPOSE_COMPOSED) {
+                out.push(text_event(c.composed, now_ms));
+                kb.repeat_key = -1;
+                return true;
+            }
+        }
     }
     int n = kbd_emit(kb, evdev, now_ms, out);
     if (state == 1) {
