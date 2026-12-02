@@ -1416,7 +1416,8 @@ if out="$($PY "$ROOT/tests/shroud/check_a11y_utf8_budget.py" "$C" "$CC" $WFLAGS 
 if out="$($PY "$ROOT/tests/shroud/check_frame_line_budget.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "shroud frame line budget" "$out"; fi
 if out="$($PY "$ROOT/tests/shroud/check_png_budget.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "shroud PNG export budget" "$out"; fi
 if out="$($PY "$ROOT/tests/shroud/gpu_backend_model.py" 2>&1)"; then ok "$out"; else bad "shroud GPU backend contract model" "$out"; fi
-if out="$($PY "$ROOT/tests/shroud/wayland_host.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$(tr '\n' ';' <<<"$out")"; else bad "shroud Wayland host" "$out"; fi
+WL_STRESS=""; (( FULL )) && WL_STRESS="--gc-stress"
+if out="$($PY "$ROOT/tests/shroud/wayland_host.py" $WL_STRESS "$C" "$CC" $WFLAGS 2>&1)"; then ok "$(tr '\n' ';' <<<"$out")"; else bad "shroud Wayland host" "$out"; fi
 if out="$($PY "$ROOT/tests/shroud/check_xkb.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "shroud keyboard: $out"; else bad "shroud keyboard (XKB)" "$out"; fi
 printf 'int main(void) { return 0; }\n' > "$tmp/san.c"
 if "$CC" $SAN "$tmp/san.c" -o "$tmp/san" 2>/dev/null; then
