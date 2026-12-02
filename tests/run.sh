@@ -18,9 +18,9 @@
 #                and warning-free generated C (-Wall -Wextra -Werror)
 #   portability  every conformance program and safety stop at -O0, -O2 and -O3, with each
 #                C compiler available, behaves identically
-#   crypto       lib/crypto.cap (SHA-256, HMAC, PBKDF2 in Capstan) against hashlib, the
-#                published vectors and the runtime's C implementation, native and stage 0;
-#                Seachest (lib/seachest/) services, error state and the primitive inventory
+#   crypto       the hash and password builtins (compiled to Seachest) and their scheme
+#                tables; Seachest (lib/seachest/) services, error state, the primitive
+#                inventory and the compiler's built-in copy of Seachest
 #   gc           bounded memory under churn, integrity when collecting on every allocation
 #   limits       pathological input (deep nesting) gives diagnostics, not crashes
 #   cwe atlas    an attempt to write every code-level CWE in Capstan, with its verdict
@@ -50,7 +50,7 @@ WFLAGS="-O2 -std=gnu11 $HARDEN_FLAGS -Wall -Wextra -Werror -Wno-unused-function 
 SAN="-O1 -g -std=gnu11 $HARDEN_FLAGS -w -fsanitize=address,undefined -fno-sanitize-recover=all -I$ROOT/runtime"
 export ASAN_OPTIONS=detect_leaks=0:detect_stack_use_after_return=0
 PY="python3 -I"
-SRC=$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,native,main}.cap)
+SRC=$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,native,seachest_embed,main}.cap)
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 pass=0; fail=0
 ok()  { pass=$((pass+1)); printf '  pass  %s\n' "$1"; }
@@ -1429,8 +1429,7 @@ if out="$($PY "$ROOT/tests/unit/input_api_bounds.py" "$C" "$CC" $WFLAGS 2>&1)"; 
 if out="$($PY "$ROOT/tests/unit/import_graph_budget.py" "$C" 2>&1)"; then ok "$out"; else bad "compiler: import graph budgets" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/stage0_import_graph_budget.py" "$ROOT/bootstrap/capstan0.py" 2>&1)"; then ok "$out"; else bad "bootstrap: stage-0 import graph budgets" "$out"; fi
 
-section "crypto: lib/crypto.cap against hashlib, the published vectors and the runtime"
-if out="$($PY "$ROOT/tests/crypto/check.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "crypto" "$out"; fi
+section "crypto: the hash and password builtins, compiled to Seachest"
 # Hash and password scheme tables: identical in the three runtimes, no entry below the
 # floor; a simulated upgrade (new scheme first, old one kept, then retired) and records
 # forged at costs not in the table, in the C build and, on Linux x86-64, the native one.
@@ -1440,6 +1439,7 @@ if out="$($PY "$ROOT/tests/crypto/password_schemes.py" "$ROOT" "$C" "$CC" "$tmp/
 section "Seachest: the cryptographic module's services, error state and boundary"
 if out="$($PY "$ROOT/tests/seachest/check.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "seachest" "$out"; fi
 if out="$($PY "$ROOT/tests/seachest/inventory.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "seachest inventory" "$out"; fi
+if out="$($PY "$ROOT/tools/seachest/embed.py" --check 2>&1)"; then ok "$out"; else bad "seachest embedded copy" "$out"; fi
 # Each Seachest algorithm stage has its own tests/seachest/<stage>/check.py, run with the same
 # arguments as check.py above.
 for sc in "$ROOT"/tests/seachest/*/check.py; do

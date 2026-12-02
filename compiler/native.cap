@@ -2074,12 +2074,8 @@ string prelude_builtin(string f) {
     if (f == "read_line") { return "rt_read_line"; }
     if (f == "read_bytes") { return "rt_read_bytes"; }
     if (f == "flush") { return "rt_flush"; }
-    if (f == "hash") { return "rt_hash"; }
-    if (f == "hash_verify") { return "rt_hash_verify"; }
-    if (f == "hash_password") { return "rt_hash_password"; }
-    if (f == "verify_password") { return "rt_verify_password"; }
-    if (f == "needs_rehash") { return "rt_needs_rehash"; }
     if (f == "os_random_bytes") { return "rt_os_random_bytes"; }
+    if (f == "seachest_fail_closed") { return "rt_panic"; }
     if (f == "secret_env") { return "rt_secret_env"; }
     if (f == "secret_eq") { return "rt_ct_eq"; }
     if (f == "assert") { return "rt_assert"; }
@@ -2089,6 +2085,17 @@ string prelude_builtin(string f) {
 
 void nx_call(NGen g, Node e) {
     string f = e.s;
+    string sb = seachest_builtin_fn(f);
+    if (sb != "") {
+        if (let bnode = g.c.fns.get(sb)) {
+            for (int bi = 0; bi < e.kids.len(); bi += 1) {
+                gen_coerced(g, e.kids[bi], ty_of(bnode.kids[bi]));
+                tpush(g, nx_ref(ty_of(bnode.kids[bi])));
+            }
+            tcall(g, fn_label(g, sb), e.kids.len());
+            return;
+        }
+    }
     if (let fnode = g.c.fns.get(f)) {
         if (fnode.file == g.rt_file && e.file != g.rt_file) {
             // The runtime's own functions include raw memory access: not for programs.
@@ -2195,7 +2202,7 @@ void nx_call(NGen g, Node e) {
             tpush(g, nx_ref(ty_of(e.kids[i])));
         }
         int n2 = e.kids.len();
-        if (f == "read_file" || f == "args" || f == "taint_char" || f == "read_line" || f == "read_bytes" || f == "secret_env" || f == "assert" || f == "os_random_bytes") {
+        if (f == "read_file" || f == "args" || f == "taint_char" || f == "read_line" || f == "read_bytes" || f == "secret_env" || f == "assert" || f == "os_random_bytes" || f == "seachest_fail_closed") {
             push_loc(g, e);
             n2 += 1;
         }

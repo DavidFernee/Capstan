@@ -379,12 +379,8 @@ string builtin_c(string f) {
     if (f == "validate_range") { return "cap_validate_range"; }
     if (f == "secret_env") { return "cap_secret_env_bounded"; }
     if (f == "secret_eq") { return "cap_secret_eq"; }
-    if (f == "hash") { return "cap_hash"; }
-    if (f == "hash_verify") { return "cap_hash_verify"; }
-    if (f == "hash_password") { return "cap_hash_password"; }
-    if (f == "verify_password") { return "cap_verify_password"; }
-    if (f == "needs_rehash") { return "cap_needs_rehash"; }
     if (f == "os_random_bytes") { return "cap_os_random_bytes"; }
+    if (f == "seachest_fail_closed") { return "cap_seachest_fail_closed"; }
     if (f == "wrapping_add") { return "cap_wrapping_add"; }
     if (f == "wrapping_sub") { return "cap_wrapping_sub"; }
     if (f == "wrapping_mul") { return "cap_wrapping_mul"; }
@@ -393,11 +389,25 @@ string builtin_c(string f) {
 }
 
 bool builtin_needs_loc(string f) {
-    return f == "char_str" || f == "join" || f == "assert" || f == "wrapping_shl" || f == "read_bytes" || f == "taint_char" || f == "workspace_read_file" || f == "read_file" || f == "read_line" || f == "args" || f == "secret_env" || f == "os_random_bytes";
+    return f == "char_str" || f == "join" || f == "assert" || f == "wrapping_shl" || f == "read_bytes" || f == "taint_char" || f == "workspace_read_file" || f == "read_file" || f == "read_line" || f == "args" || f == "secret_env" || f == "os_random_bytes" || f == "seachest_fail_closed";
 }
 
 string gen_call(Gen g, Node e) {
     string f = e.s;
+    string sb = seachest_builtin_fn(f);
+    if (sb != "") {
+        if (let bnode = g.c.fns.get(sb)) {
+            note_call(g.r, bnode, e);
+            List<string> bcodes = new List<string>();
+            List<bool> bsimple = new List<bool>();
+            for (int bi = 0; bi < e.kids.len(); bi += 1) {
+                bcodes.push(coerce(gen_expr(g, e.kids[bi]), ty_of(e.kids[bi]), ty_of(bnode.kids[bi])));
+                bsimple.push(is_simple(e.kids[bi]));
+            }
+            Seq bs = hoist(g, bcodes, bsimple);
+            return wrap(bs, "fn_" + sb + "(" + call_list(bs.names, 0, "") + ")");
+        }
+    }
     if (let fnode = g.c.fns.get(f)) {
         note_call(g.r, fnode, e);
         List<string> codes = new List<string>();

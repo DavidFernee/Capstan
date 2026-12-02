@@ -213,8 +213,12 @@ In v0.1, `sql_query` and `run` are demonstration sinks: they print what they wou
 
 ## Hash and password schemes
 
-Each language version fixes two tables of schemes. The runtimes
-(`runtime/capstan_rt.h`, `lib/native/rt.cap` and stage 0) hold identical copies.
+Each language version fixes two tables of schemes. Both backends compile the hash and
+password builtins to calls into Seachest, Capstan's cryptographic module
+(`lib/seachest/builtins.cap`, which the compiler adds to every program that calls them,
+from a built-in copy if the program does not load Seachest itself). Seachest and stage 0
+hold identical copies of the tables. Every call runs the known-answer self-tests of the
+algorithms it uses, and stops the program if one fails.
 Every entry has one of three states:
 
 | State | New hashes | Verifies | `needs_rehash` |
@@ -237,8 +241,8 @@ Every entry has one of three states:
   cost (downgrade) nor raise it (CWE-400). Removed schemes, unknown algorithms,
   costs not in the table and malformed records never verify.
 - **Every password scheme is salted.** Each record carries exactly 16 bytes of salt,
-  drawn fresh from the operating system's cryptographically secure generator by
-  `hash_password()` for every call. The salt is never supplied by the caller, fixed
+  drawn fresh for every call by `hash_password()` from Seachest's HMAC_DRBG, seeded from
+  the operating system's generator through the SP 800-90B health tests. The salt is never supplied by the caller, fixed
   or empty, so hashing the same password twice gives different records. A record
   whose salt is missing, shorter or longer never verifies. No unsalted or fast-hash
   scheme (such as plain `sha256`) may ever enter the password table; `hash()` is

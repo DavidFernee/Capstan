@@ -914,6 +914,14 @@ bool path_in_seachest(string path) {
     return false;
 }
 
+// The Seachest function a hash or password builtin compiles to (lib/seachest/builtins.cap),
+// or "" for any other name. The checker still checks these calls under the builtins' own
+// rules (CWE-916, CWE-532, ...); only code generation calls the function.
+string seachest_builtin_fn(string f) {
+    if (f == "hash" || f == "hash_verify" || f == "hash_password" || f == "verify_password" || f == "needs_rehash") { return "seachest_builtin_" + f; }
+    return "";
+}
+
 List<string> builtin_names() {
     List<string> b = new List<string>();
     b.push("print"); b.push("println"); b.push("int_to_str"); b.push("char_str"); b.push("read_file");
@@ -921,7 +929,7 @@ List<string> builtin_names() {
     b.push("validate_ident"); b.push("validate_int"); b.push("escape_c"); b.push("escape_html"); b.push("escape_log");
     b.push("trust"); b.push("taint"); b.push("sql_query"); b.push("run"); b.push("secret_env"); b.push("secret_eq");
     b.push("hash"); b.push("hash_verify"); b.push("hash_password"); b.push("verify_password"); b.push("needs_rehash");
-    b.push("os_random_bytes");
+    b.push("os_random_bytes"); b.push("seachest_fail_closed");
     b.push("escape_csv"); b.push("validate_path"); b.push("validate_range"); b.push("to_text");
     b.push("wrapping_add"); b.push("wrapping_sub"); b.push("wrapping_mul"); b.push("wrapping_shl");
     b.push("read_bytes"); b.push("flush"); b.push("escape_json"); b.push("taint_char");
@@ -1407,6 +1415,20 @@ Type check_call(Checker c, Node e) {
             error_at(c.ctx, e, "CWE-330", "os_random_bytes() is reserved for Seachest; draw random bytes with seachest_random() from lib/seachest/api.cap");
         }
         return mk_wrap(TY_LIST, mk_type(TY_INT));
+    }
+    if (f == "seachest_fail_closed") {
+        // Stop the program after a Seachest self-test, entropy-source or scheme-table
+        // failure, so that a builtin never returns a result from a failed algorithm.
+        // Only Seachest may call it.
+        want_args(c, e, 0, 2, f);
+        if (n == 2) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_STR), "seachest_fail_closed() reason");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), "seachest_fail_closed() CWE");
+        }
+        if (!path_in_seachest(c.ctx.files[e.file])) {
+            error_at(c.ctx, e, "CWE-284", "seachest_fail_closed() is internal to Seachest");
+        }
+        return mk_type(TY_VOID);
     }
     if (f == "needs_rehash") {
         want_args(c, e, 0, 1, f);

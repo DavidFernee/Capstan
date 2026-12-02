@@ -1,35 +1,17 @@
 /*
  * Unit tests for the Capstan runtime (runtime/capstan_rt.h, capstan_gc.h).
  *
- * Cryptographic expectations are published test vectors:
- *   SHA-256       FIPS 180-2 / NIST CAVP examples
- *   HMAC-SHA256   RFC 4231 test cases 1, 2 and 6
- *   PBKDF2-SHA256 RFC 7914 section 11
+ * The runtime holds no cryptographic primitive: the hash and password builtins compile
+ * to calls into Seachest (lib/seachest/), whose algorithms are tested against NIST ACVP
+ * and RFC vectors in tests/seachest/.
  */
 #define CAP_GC_TESTING 1
-#define CAP_PBKDF2_TEST_HOOK 1
 #define CAP_SECRET_SCRATCH_TEST_HOOK 1
 #define CAP_SIPHASH_TEST_HOOK 1
-#define CAP_SHA256_WIPE_TEST_HOOK 1
-#define CAP_SHA256_SCALAR_WIPE_TEST_HOOK 1
 #include <stddef.h>
-static void cap_sha256_wipe_test_observe(const volatile unsigned char *p, size_t n);
-static void cap_sha256_scalar_wipe_test_observe(const volatile unsigned char *p, size_t n);
 #include "capstan_rt.h"
 #include <sys/wait.h>
 
-static unsigned sha256_wipe_observations = 0;
-static unsigned sha256_wipe_failures = 0;
-static unsigned sha256_scalar_wipe_observations = 0;
-static unsigned sha256_scalar_wipe_failures = 0;
-static void cap_sha256_wipe_test_observe(const volatile unsigned char *p, size_t n) {
-    sha256_wipe_observations++;
-    for (size_t i = 0; i < n; i++) if (p[i] != 0) sha256_wipe_failures++;
-}
-static void cap_sha256_scalar_wipe_test_observe(const volatile unsigned char *p, size_t n) {
-    sha256_scalar_wipe_observations++;
-    for (size_t i = 0; i < n; i++) if (p[i] != 0) sha256_scalar_wipe_failures++;
-}
 
 static int failures = 0, checks = 0;
 static const char *unit_files[] = {"unit"};
@@ -97,272 +79,9 @@ static void test_secret_scratch_lifecycle(void) {
     cap_secret_scratch_destroy(&scratch);
     CHECK(secret_scratch_wipe_calls == 1);
 
-    /* PBKDF2 intermediates are wiped as one region immediately before free. */
-    unsigned char salt[16] = {0}, derived[32];
-    secret_scratch_wipe_calls = 0;
-    secret_scratch_wipe_last_len = 0;
-    secret_scratch_wipe_clean = 1;
-    cap_pbkdf2("pw", 2, salt, sizeof salt, 1, derived);
-    CHECK(secret_scratch_wipe_calls == 1 && secret_scratch_wipe_clean);
-    CHECK(secret_scratch_wipe_last_len == sizeof(CapPbkdf2Scratch));
-    cap_wipe(derived, sizeof derived);
-
     CHECK(!cap_secret_scratch_init(NULL, 8));
     CHECK(!cap_secret_scratch_init(&scratch, CAP_MAX_LEN + (size_t)1));
     cap_secret_scratch_test_wipe_hook = NULL;
-}
-
-static void hexof(const unsigned char *p, size_t n, char *out) { cap_hex(p, n, out); }
-
-static int sha_hex_is(const void *data, size_t n, const char *want) {
-    CapSha256 s;
-    unsigned char d[32];
-    char h[65];
-    cap_sha256_init(&s);
-    cap_sha256_update(&s, (const unsigned char *)data, n);
-    cap_sha256_final(&s, d);
-    hexof(d, 32, h);
-    return strcmp(h, want) == 0;
-}
-
-static void test_sha256(void) {
-    unsigned wipe_observations_before = sha256_wipe_observations;
-    unsigned wipe_failures_before = sha256_wipe_failures;
-    unsigned scalar_wipe_observations_before = sha256_scalar_wipe_observations;
-    unsigned scalar_wipe_failures_before = sha256_scalar_wipe_failures;
-    CHECK(sha_hex_is("", 0, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"));
-    CHECK(sha_hex_is("abc", 3, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
-    const char *m448 = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
-    CHECK(sha_hex_is(m448, strlen(m448), "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"));
-    char *million = (char *)malloc(1000000);
-    memset(million, 'a', 1000000);
-    CHECK(sha_hex_is(million, 1000000, "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"));
-    /* the same million bytes fed in uneven pieces */
-    CapSha256 s; unsigned char d[32]; char h[65]; size_t off = 0, step = 1;
-    cap_sha256_init(&s);
-    while (off < 1000000) { size_t n = step > 1000000 - off ? 1000000 - off : step; cap_sha256_update(&s, (unsigned char *)million + off, n); off += n; step = step * 3 % 977 + 1; }
-    cap_sha256_final(&s, d); hexof(d, 32, h);
-    CHECK(strcmp(h, "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0") == 0);
-    free(million);
-    CHECK(strcmp(cap_hash(CAP_LIT("abc", 3))->data, "cap1$sha256$ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad") == 0);
-    CapSha256 state;
-    unsigned char state_digest[32];
-    cap_sha256_init(&state);
-    cap_sha256_update(&state, (const unsigned char *)"secret-derived-state", 20);
-    cap_sha256_final(&state, state_digest);
-    int state_wiped = 1;
-    const volatile unsigned char *state_bytes = (const volatile unsigned char *)&state;
-    for (size_t i = 0; i < sizeof state; i++) if (state_bytes[i] != 0) state_wiped = 0;
-    CHECK(state_wiped);
-    CHECK(sha256_wipe_observations > wipe_observations_before);
-    CHECK(sha256_wipe_failures == wipe_failures_before);
-
-    /* One compression block has 48 schedule pairs and 64 round pairs. */
-    CapSha256 probe;
-    unsigned char probe_block[64] = {0};
-    cap_sha256_init(&probe);
-    unsigned scalar_before_block = sha256_scalar_wipe_observations;
-    unsigned scalar_failures_before_block = sha256_scalar_wipe_failures;
-    cap_sha256_block(&probe, probe_block);
-    CHECK(sha256_scalar_wipe_observations - scalar_before_block == 224);
-    CHECK(sha256_scalar_wipe_failures == scalar_failures_before_block);
-    cap_wipe(&probe, sizeof probe);
-    cap_wipe(probe_block, sizeof probe_block);
-
-    CHECK(sha256_scalar_wipe_observations > scalar_wipe_observations_before);
-    CHECK(sha256_scalar_wipe_failures == scalar_wipe_failures_before);
-    cap_wipe(state_digest, sizeof state_digest);
-}
-
-static int hmac_is(const void *k, size_t kn, const void *m, size_t mn, const char *want) {
-    unsigned char out[32];
-    char h[65];
-    cap_hmac_sha256((const unsigned char *)k, kn, (const unsigned char *)m, mn, out);
-    hexof(out, 32, h);
-    return strcmp(h, want) == 0;
-}
-
-static void test_hmac(void) {
-    unsigned char k1[20], k6[131];
-    memset(k1, 0x0b, sizeof k1);
-    memset(k6, 0xaa, sizeof k6);
-    CHECK(hmac_is(k1, 20, "Hi There", 8, "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7"));
-    CHECK(hmac_is("Jefe", 4, "what do ya want for nothing?", 28, "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"));
-    const char *m6 = "Test Using Larger Than Block-Size Key - Hash Key First";
-    CHECK(hmac_is(k6, 131, m6, strlen(m6), "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54"));
-}
-
-static void test_pbkdf2(void) {
-    unsigned char dk[32];
-    char h[65];
-    unsigned prepared = cap_pbkdf2_prepare_calls;
-    cap_pbkdf2("passwd", 6, (const unsigned char *)"salt", 4, 1, dk);
-    CHECK(cap_pbkdf2_prepare_calls == prepared + 1);
-    hexof(dk, 32, h);
-    CHECK(strcmp(h, "55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc") == 0);
-    cap_pbkdf2("Password", 8, (const unsigned char *)"NaCl", 4, 80000, dk);
-    CHECK(cap_pbkdf2_prepare_calls == prepared + 2);
-    hexof(dk, 32, h);
-    CHECK(strcmp(h, "4ddcd8f60b98be21830cee5ef22701f9641a4418d04c0414aeff08876b34ab56") == 0);
-    char long_password[100];
-    memset(long_password, 'p', sizeof long_password);
-    cap_pbkdf2(long_password, sizeof long_password, (const unsigned char *)"salt", 4, 20, dk);
-    CHECK(cap_pbkdf2_prepare_calls == prepared + 3);
-    hexof(dk, 32, h);
-    CHECK(strcmp(h, "2eb89ef29f89f8343421877ca538a4bc793824f7b375aaafbb53b46a352d75c8") == 0);
-}
-
-static void test_passwords(void) {
-    CapStr *pw = CAP_LIT("correct horse", 13);
-    CapStr *h1 = cap_hash_password(pw);
-    CapStr *h2 = cap_hash_password(pw);
-    CHECK(!cap_str_eq(h1, h2));                         /* random salt */
-    CHECK(cap_verify_password(pw, h1));
-    CHECK(cap_verify_password(pw, h2));
-    CHECK(!cap_verify_password(CAP_LIT("correct horsf", 13), h1));
-    CHECK(!cap_needs_rehash(h1));
-    CHECK(cap_needs_rehash(CAP_LIT("cap1$pbkdf2-sha256$1000$00$00", 30)));
-    CHECK(cap_needs_rehash(CAP_LIT("md5$abc", 7)));
-    /* tampering with any field must fail closed */
-    CapStr *t = cap_str_new(h1->data, h1->len);
-    t->data[t->len - 1] = t->data[t->len - 1] == '0' ? '1' : '0';
-    CHECK(!cap_verify_password(pw, t));
-    CHECK(!cap_verify_password(pw, CAP_LIT("", 0)));
-    CHECK(!cap_verify_password(pw, CAP_LIT("cap1$pbkdf2-sha256$", 19)));
-    CHECK(!cap_verify_password(pw, CAP_LIT("cap1$pbkdf2-sha256$0$x$y", 24)));
-    CHECK(!cap_verify_password(pw, CAP_LIT("cap1$pbkdf2-sha256$999999999999$00$00", 37)));
-    CHECK(!cap_verify_password(pw, NULL));
-    CHECK(!cap_verify_password(NULL, h1));
-    char current_record[124];
-    const char current_prefix[] = "cap1$pbkdf2-sha256$600000$";
-    memcpy(current_record, current_prefix, sizeof current_prefix - 1);
-    memset(current_record + 26, '0', 32);
-    current_record[58] = '$';
-    memset(current_record + 59, '0', 64);
-    current_record[123] = '\0';
-    CapStr *canonical = cap_str_new(current_record, 123);
-    CHECK(!cap_needs_rehash(canonical));
-    unsigned calls_before_rejected_records = cap_pbkdf2_test_calls;
-    char noncanonical[124];
-    memcpy(noncanonical, current_record, sizeof noncanonical);
-    noncanonical[19] = '0';
-    CHECK(cap_needs_rehash(cap_str_new(noncanonical, 123)));
-    CHECK(!cap_verify_password(pw, cap_str_new(noncanonical, 123)));
-    memcpy(noncanonical, current_record, sizeof noncanonical);
-    noncanonical[26] = 'A';
-    CHECK(cap_needs_rehash(cap_str_new(noncanonical, 123)));
-    CHECK(!cap_verify_password(pw, cap_str_new(noncanonical, 123)));
-    char embedded_nul[126];
-    memcpy(embedded_nul, current_record, 123);
-    embedded_nul[123] = '\0';
-    embedded_nul[124] = 'x';
-    embedded_nul[125] = '\0';
-    CapStr *nul_suffix = cap_str_new(embedded_nul, 125);
-    CHECK(cap_needs_rehash(nul_suffix));
-    CHECK(!cap_verify_password(pw, nul_suffix));
-    char trailing[125];
-    memcpy(trailing, current_record, 123);
-    trailing[123] = 'x';
-    trailing[124] = '\0';
-    CapStr *trailing_suffix = cap_str_new(trailing, 124);
-    CHECK(cap_needs_rehash(trailing_suffix));
-    CHECK(!cap_verify_password(pw, trailing_suffix));
-    char excessive[127];
-    const char excessive_prefix[] = "cap1$pbkdf2-sha256$100000000$";
-    memcpy(excessive, excessive_prefix, sizeof excessive_prefix - 1);
-    memset(excessive + 29, '0', 32);
-    excessive[61] = '$';
-    memset(excessive + 62, '0', 64);
-    excessive[126] = '\0';
-    CapStr *excessive_record = cap_str_new(excessive, 126);
-    CHECK(cap_needs_rehash(excessive_record));
-    CHECK(!cap_verify_password(pw, excessive_record));
-    CHECK(cap_pbkdf2_test_calls == calls_before_rejected_records);
-    CapStr *negative_record = cap_str_new(current_record, 123);
-    negative_record->len = -1;
-    CHECK(cap_needs_rehash(negative_record));
-    CHECK(!cap_verify_password(pw, negative_record));
-    CapStr *negative_password = cap_str_new("pw", 2);
-    negative_password->len = -1;
-    CHECK(!cap_verify_password(negative_password, h1));
-    CHECK(cap_pbkdf2_test_calls == calls_before_rejected_records);
-    char just_over_limit[124];
-    memcpy(just_over_limit, current_record, sizeof just_over_limit);
-    just_over_limit[24] = '1';
-    CapStr *over_limit_record = cap_str_new(just_over_limit, 123);
-    CHECK(cap_needs_rehash(over_limit_record));
-    CHECK(!cap_verify_password(pw, over_limit_record));
-    CHECK(cap_pbkdf2_test_calls == calls_before_rejected_records);
-    char non_ascii_cost[124];
-    memcpy(non_ascii_cost, current_record, sizeof non_ascii_cost);
-    non_ascii_cost[19] = (char)0xD9;
-    CapStr *non_ascii_record = cap_str_new(non_ascii_cost, 123);
-    CHECK(cap_needs_rehash(non_ascii_record));
-    CHECK(!cap_verify_password(pw, non_ascii_record));
-    CHECK(cap_pbkdf2_test_calls == calls_before_rejected_records);
-
-    char overlong_password_bytes[CAP_PASSWORD_MAX_BYTES + 1];
-    memset(overlong_password_bytes, 'p', sizeof overlong_password_bytes);
-    CapStr *overlong_password = cap_str_new(overlong_password_bytes, sizeof overlong_password_bytes);
-    unsigned calls_before_overlong = cap_pbkdf2_test_calls;
-    CHECK(!cap_verify_password(overlong_password, canonical));
-    CHECK(cap_pbkdf2_test_calls == calls_before_overlong);
-    cap_test_mode = 1;
-    if (setjmp(cap_test_jmp) == 0) {
-        (void)cap_hash_password(overlong_password);
-        CHECK(false);
-    } else {
-        CHECK(true);
-    }
-    cap_test_mode = 0;
-    CHECK(cap_pbkdf2_test_calls == calls_before_overlong);
-    CHECK(!cap_hash_verify(CAP_LIT("abc", 3), CAP_LIT("md5$900150983cd24fb0d6963f7d28e17f72", 36)));
-}
-
-static bool cap_pbkdf2_rejects(const char *pw, size_t pn,
-                                   const unsigned char *salt, size_t sn,
-                                   int iter) {
-    int old_test_mode = cap_test_mode;
-    cap_test_mode = 1;
-    if (setjmp(cap_test_jmp) == 0) {
-        unsigned char out[32];
-        cap_pbkdf2(pw, pn, salt, sn, iter, out);
-        cap_test_mode = old_test_mode;
-        return false;
-    }
-    cap_test_mode = old_test_mode;
-    return true;
-}
-
-static void test_pbkdf2_parameter_bounds(void) {
-    unsigned char salt[65] = {0};
-    char password[CAP_PASSWORD_MAX_BYTES + 1];
-    memset(password, 'p', sizeof password);
-    unsigned before = cap_pbkdf2_test_calls;
-    CHECK(cap_pbkdf2_rejects("pw", 2, salt, 16, 0));
-    CHECK(cap_pbkdf2_rejects("pw", 2, salt, 16, CAP_PBKDF2_ITER + 1));
-    CHECK(cap_pbkdf2_rejects("pw", 2, salt, sizeof salt, 1));
-    CHECK(cap_pbkdf2_rejects(password, sizeof password, salt, 16, 1));
-    CHECK(cap_pbkdf2_test_calls == before);
-}
-
-static bool cap_sha256_update_rejects(void) {
-    CapSha256 state;
-    cap_sha256_init(&state);
-    state.bits = UINT64_MAX - 7;
-    int old_test_mode = cap_test_mode;
-    cap_test_mode = 1;
-    if (setjmp(cap_test_jmp) == 0) {
-        cap_sha256_update(&state, (const unsigned char *)"x", 1);
-        cap_test_mode = old_test_mode;
-        return false;
-    }
-    cap_test_mode = old_test_mode;
-    return true;
-}
-
-static void test_sha256_length_bound(void) {
-    CHECK(cap_sha256_update_rejects());
 }
 
 static void test_validators(void) {
@@ -1536,7 +1255,6 @@ static void trigger_buffer_limit(void) {
 static void trigger_workspace_limit(void) { (void)cap_workspace_read_file(-1, CAP_LIT("a", 1), -1, 0); }
 static void trigger_read_line_limit(void) { (void)cap_read_line_max(-1, 0); }
 static void trigger_secret_env_limit(void) { (void)cap_secret_env_bounded(CAP_LIT("PATH", 4), -1, 0); }
-static void trigger_null_password(void) { (void)cap_hash_password(NULL); }
 static void trigger_secret_env_value(void) { (void)cap_secret_env_bounded(CAP_LIT("CAPSTAN_UNIT_SECRET", 19), 2, 0); }
 
 static void test_runtime_bound_checks(void) {
@@ -1567,7 +1285,6 @@ static void test_runtime_bound_checks(void) {
     CHECK(expect_runtime_panic(trigger_workspace_limit));
     CHECK(expect_runtime_panic(trigger_read_line_limit));
     CHECK(expect_runtime_panic(trigger_secret_env_limit));
-    CHECK(expect_runtime_panic(trigger_null_password));
     setenv("CAPSTAN_UNIT_SECRET", "abcdef", 1);
     CHECK(expect_runtime_panic(trigger_secret_env_value));
     unsetenv("CAPSTAN_UNIT_SECRET");
@@ -1601,12 +1318,6 @@ int main(void) {
     cap_files = unit_files;
     test_secret_scratch_lifecycle();
     test_siphash_wipe();
-    test_sha256();
-    test_hmac();
-    test_pbkdf2();
-    test_pbkdf2_parameter_bounds();
-    test_sha256_length_bound();
-    test_passwords();
     test_validators();
     test_escapers();
     test_escape_log();
