@@ -1,0 +1,450 @@
+// Shackle: a bounded, strict CBOR (RFC 8949) codec for FIDO messages.
+//
+// Library-internal. Applications never see CBOR: Shackle's public API takes and
+// returns whole ceremonies (docs/architecture/SHACKLE-FIDO-RFC.md, section 4).
+//
+// The decoder reads untrusted bytes (Tainted) into a flat array of nodes in
+// document order, each with its kind, value, content span and the index just
+// past its subtree, so navigation is constant time and nothing is copied. It
+// accepts only the CTAP2 subset and rejects everything else:
+// - definite lengths only; no tags; no floats; simple values false, true and
+//   null only;
+// - shortest-form integers and lengths (a non-shortest head is ambiguous);
+// - integers within 64-bit signed range;
+// - text strings must be valid UTF-8;
+// - map keys are integers or text strings, with no duplicates;
+// - fixed budgets on bytes, items, nesting and map size; every length is checked
+//   against the remaining input before it is used;
+// - exactly one item, with no trailing bytes (cbor_decode_prefix allows a
+//   suffix, for authenticator data, and reports where the item ends).
+// The first error rejects the whole document.
+//
+// The encoder writes CTAP2 canonical CBOR: shortest heads, definite lengths, and
+// map keys sorted by encoded length, then by encoded bytes (RFC 7049 section 3.9),
+// with duplicate keys refused.
+
+const int CBOR_MAX_BYTES = 65536;
+const int CBOR_MAX_ITEMS = 2048;
+const int CBOR_MAX_DEPTH = 4;          // containers nested inside the top item
+const int CBOR_MAX_MAP_PAIRS = 256;
+const int CBOR_MAX_ARRAY_ITEMS = 1024;
+
+const int CBOR_UINT = 0;
+const int CBOR_NEGINT = 1;
+const int CBOR_BYTES = 2;
+const int CBOR_TEXT = 3;
+const int CBOR_ARRAY = 4;
+const int CBOR_MAP = 5;
+const int CBOR_FALSE = 6;
+const int CBOR_TRUE = 7;
+const int CBOR_NULL = 8;
+
+struct CborDoc {
+    bool ok;
+    string error;
+    Tainted src;
+    int end_offset;          // where the top item ends
+    List<int> kinds;
+    List<int> values;        // integer value; for arrays and maps the number of items or pairs
+    List<int> starts;        // content span for byte and text strings
+    List<int> ends;
+    List<int> skips;         // index of the first node after this node's subtree
+}
+
+bool cbor_fail(CborDoc d, string why) {
+    if (d.error == "") {
+        d.error = why;
+    }
+    return false;
+}
+
+CborDoc cbor_empty(Tainted src) {
+    return new CborDoc{ok: false, error: "", src: src, end_offset: 0, kinds: new List<int>(), values: new List<int>(), starts: new List<int>(), ends: new List<int>(), skips: new List<int>()};
+}
+
+// ---- decoding --------------------------------------------------------------------------
+
+// Strict UTF-8: no overlong forms, no surrogates, nothing above U+10FFFF.
+bool cbor_utf8_valid(Tainted s, int a, int b) {
+    int i = a;
+    while (i < b) {
+        int c = s.at(i);
+        int need = 0;
+        int min = 0;
+        int cp = 0;
+        if (c < 0x80) {
+            i += 1;
+            continue;
+        }
+        if (c >= 0xC2 && c <= 0xDF) {
+            need = 1;
+            min = 0x80;
+            cp = c & 0x1F;
+        } else if (c >= 0xE0 && c <= 0xEF) {
+            need = 2;
+            min = 0x800;
+            cp = c & 0x0F;
+        } else if (c >= 0xF0 && c <= 0xF4) {
+            need = 3;
+            min = 0x10000;
+            cp = c & 0x07;
+        } else {
+            return false;
+        }
+        if (i + need >= b) { return false; }
+        for (int k = 1; k <= need; k += 1) {
+            int t = s.at(i + k);
+            if (t < 0x80 || t > 0xBF) { return false; }
+            cp = (cp << 6) | (t & 0x3F);
+        }
+        if (cp < min || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) { return false; }
+        i += need + 1;
+    }
+    return true;
+}
+
+// Reads a head's argument. Returns -1 (with an error) if it is malformed, not in
+// shortest form, or outside the signed 64-bit range; otherwise sets pos[0] past it.
+int cbor_argument(CborDoc d, int info, List<int> pos, int limit) {
+    int p = pos[0];
+    if (info < 24) { return info; }
+    int n = 0;
+    if (info == 24) { n = 1; }
+    if (info == 25) { n = 2; }
+    if (info == 26) { n = 4; }
+    if (info == 27) { n = 8; }
+    if (n == 0) {
+        if (info == 31) {
+            cbor_fail(d, "indefinite lengths are not accepted");
+        } else {
+            cbor_fail(d, "reserved additional information");
+        }
+        return -1;
+    }
+    if (limit - p < n) {
+        cbor_fail(d, "truncated head");
+        return -1;
+    }
+    if (n == 8 && d.src.at(p) >= 0x80) {
+        cbor_fail(d, "integer outside the signed 64-bit range");
+        return -1;
+    }
+    int v = 0;
+    for (int k = 0; k < n; k += 1) { v = (v << 8) | d.src.at(p + k); }
+    // Shortest form: the value must need this many bytes.
+    int smallest = 24;
+    if (n == 2) { smallest = 0x100; }
+    if (n == 4) { smallest = 0x10000; }
+    if (n == 8) { smallest = 0x100000000; }
+    if (v < smallest) {
+        cbor_fail(d, "integer or length not in shortest form");
+        return -1;
+    }
+    pos[0] = p + n;
+    return v;
+}
+
+int cbor_push(CborDoc d, int kind, int value, int start, int end) {
+    d.kinds.push(kind);
+    d.values.push(value);
+    d.starts.push(start);
+    d.ends.push(end);
+    d.skips.push(0);
+    return d.kinds.len() - 1;
+}
+
+bool cbor_same_key(CborDoc d, int a, int b) {
+    if (d.kinds[a] != d.kinds[b]) { return false; }
+    if (d.kinds[a] == CBOR_TEXT) {
+        int la = d.ends[a] - d.starts[a];
+        if (la != d.ends[b] - d.starts[b]) { return false; }
+        for (int i = 0; i < la; i += 1) {
+            if (d.src.at(d.starts[a] + i) != d.src.at(d.starts[b] + i)) { return false; }
+        }
+        return true;
+    }
+    return d.values[a] == d.values[b];
+}
+
+// Decodes one item at pos[0]; depth counts enclosing containers.
+bool cbor_item(CborDoc d, List<int> pos, int limit, int depth) {
+    if (d.kinds.len() >= CBOR_MAX_ITEMS) { return cbor_fail(d, "too many items"); }
+    if (pos[0] >= limit) { return cbor_fail(d, "truncated item"); }
+    int ib = d.src.at(pos[0]);
+    pos[0] = pos[0] + 1;
+    int major = ib >> 5;
+    int info = ib & 31;
+    if (major == 7) {
+        int code = -1;
+        if (info == 20) { code = CBOR_FALSE; }
+        if (info == 21) { code = CBOR_TRUE; }
+        if (info == 22) { code = CBOR_NULL; }
+        if (code < 0) { return cbor_fail(d, "floats, undefined and other simple values are not accepted"); }
+        int s = cbor_push(d, code, 0, 0, 0);
+        d.skips[s] = d.kinds.len();
+        return true;
+    }
+    if (major == 6) { return cbor_fail(d, "tags are not accepted"); }
+    int arg = cbor_argument(d, info, pos, limit);
+    if (arg < 0) { return false; }
+    if (major == 0 || major == 1) {
+        int v = arg;
+        int kind = CBOR_UINT;
+        if (major == 1) {
+            v = -1 - arg;
+            kind = CBOR_NEGINT;
+        }
+        int n = cbor_push(d, kind, v, 0, 0);
+        d.skips[n] = d.kinds.len();
+        return true;
+    }
+    if (major == 2 || major == 3) {
+        if (arg > limit - pos[0]) { return cbor_fail(d, "string longer than the input"); }
+        int a = pos[0];
+        int b = a + arg;
+        if (major == 3 && !cbor_utf8_valid(d.src, a, b)) { return cbor_fail(d, "text string is not valid UTF-8"); }
+        int kind = CBOR_BYTES;
+        if (major == 3) { kind = CBOR_TEXT; }
+        int n = cbor_push(d, kind, arg, a, b);
+        d.skips[n] = d.kinds.len();
+        pos[0] = b;
+        return true;
+    }
+    // Arrays and maps.
+    if (depth >= CBOR_MAX_DEPTH) { return cbor_fail(d, "nested too deeply"); }
+    if (major == 4) {
+        if (arg > CBOR_MAX_ARRAY_ITEMS) { return cbor_fail(d, "array too long"); }
+        // Every item needs at least one byte.
+        if (arg > limit - pos[0]) { return cbor_fail(d, "array longer than the input"); }
+        int n = cbor_push(d, CBOR_ARRAY, arg, 0, 0);
+        for (int i = 0; i < arg; i += 1) {
+            if (!cbor_item(d, pos, limit, depth + 1)) { return false; }
+        }
+        d.skips[n] = d.kinds.len();
+        return true;
+    }
+    // major == 5
+    if (arg > CBOR_MAX_MAP_PAIRS) { return cbor_fail(d, "map too large"); }
+    if (arg * 2 > limit - pos[0]) { return cbor_fail(d, "map longer than the input"); }
+    int m = cbor_push(d, CBOR_MAP, arg, 0, 0);
+    List<int> keys = new List<int>();
+    for (int i = 0; i < arg; i += 1) {
+        int key = d.kinds.len();
+        if (!cbor_item(d, pos, limit, depth + 1)) { return false; }
+        int kk = d.kinds[key];
+        if (kk != CBOR_UINT && kk != CBOR_NEGINT && kk != CBOR_TEXT) { return cbor_fail(d, "map keys must be integers or text"); }
+        for (int j = 0; j < keys.len(); j += 1) {
+            if (cbor_same_key(d, keys[j], key)) { return cbor_fail(d, "duplicate map key"); }
+        }
+        keys.push(key);
+        if (!cbor_item(d, pos, limit, depth + 1)) { return false; }
+    }
+    d.skips[m] = d.kinds.len();
+    return true;
+}
+
+CborDoc cbor_decode_span(Tainted bytes, int start, bool allow_trailing) {
+    CborDoc d = cbor_empty(bytes);
+    if (start < 0 || start > bytes.len()) {
+        cbor_fail(d, "bad offset");
+        return d;
+    }
+    if (bytes.len() - start > CBOR_MAX_BYTES && !allow_trailing) {
+        cbor_fail(d, "input exceeds the size budget");
+        return d;
+    }
+    int limit = bytes.len();
+    if (limit - start > CBOR_MAX_BYTES) { limit = start + CBOR_MAX_BYTES; }
+    List<int> pos = new List<int>();
+    pos.push(start);
+    bool ok = cbor_item(d, pos, limit, 0);
+    if (ok && !allow_trailing && pos[0] != bytes.len()) { ok = cbor_fail(d, "trailing bytes after the item"); }
+    if (!ok) {
+        d.kinds = new List<int>();
+        d.values = new List<int>();
+        d.starts = new List<int>();
+        d.ends = new List<int>();
+        d.skips = new List<int>();
+        return d;
+    }
+    d.ok = true;
+    d.end_offset = pos[0];
+    return d;
+}
+
+// Decodes exactly one item filling the whole input.
+CborDoc cbor_decode(Tainted bytes) { return cbor_decode_span(bytes, 0, false); }
+
+// Decodes one item at start, allowing bytes after it; end_offset tells where it ended.
+CborDoc cbor_decode_prefix(Tainted bytes, int start) { return cbor_decode_span(bytes, start, true); }
+
+// ---- navigation (node 0 is the top item) --------------------------------------------------
+
+int cbor_kind(CborDoc d, int n) {
+    if (!d.ok || n < 0 || n >= d.kinds.len()) { return -1; }
+    return d.kinds[n];
+}
+
+int cbor_int(CborDoc d, int n) { return d.values[n]; }
+
+int cbor_count(CborDoc d, int n) { return d.values[n]; }
+
+Tainted cbor_bytes(CborDoc d, int n) { return d.src.slice(d.starts[n], d.ends[n]); }
+
+int cbor_len(CborDoc d, int n) { return d.ends[n] - d.starts[n]; }
+
+// The i-th item of an array, or -1.
+int cbor_array_item(CborDoc d, int n, int i) {
+    if (cbor_kind(d, n) != CBOR_ARRAY || i < 0 || i >= d.values[n]) { return -1; }
+    int c = n + 1;
+    for (int k = 0; k < i; k += 1) { c = d.skips[c]; }
+    return c;
+}
+
+// The value for an integer key in a map, or -1.
+int cbor_map_int(CborDoc d, int n, int key) {
+    if (cbor_kind(d, n) != CBOR_MAP) { return -1; }
+    int c = n + 1;
+    for (int k = 0; k < d.values[n]; k += 1) {
+        int v = d.skips[c];
+        if ((d.kinds[c] == CBOR_UINT || d.kinds[c] == CBOR_NEGINT) && d.values[c] == key) { return v; }
+        c = d.skips[v];
+    }
+    return -1;
+}
+
+bool cbor_text_is(CborDoc d, int n, string want) {
+    if (cbor_kind(d, n) != CBOR_TEXT || d.ends[n] - d.starts[n] != want.len()) { return false; }
+    for (int i = 0; i < want.len(); i += 1) {
+        if (d.src.at(d.starts[n] + i) != want.at(i)) { return false; }
+    }
+    return true;
+}
+
+// The value for a text key in a map, or -1.
+int cbor_map_text(CborDoc d, int n, string key) {
+    if (cbor_kind(d, n) != CBOR_MAP) { return -1; }
+    int c = n + 1;
+    for (int k = 0; k < d.values[n]; k += 1) {
+        int v = d.skips[c];
+        if (cbor_text_is(d, c, key)) { return v; }
+        c = d.skips[v];
+    }
+    return -1;
+}
+
+// The i-th key and value of a map (as node indices), or -1.
+int cbor_map_key(CborDoc d, int n, int i) {
+    if (cbor_kind(d, n) != CBOR_MAP || i < 0 || i >= d.values[n]) { return -1; }
+    int c = n + 1;
+    for (int k = 0; k < i; k += 1) { c = d.skips[d.skips[c]]; }
+    return c;
+}
+
+int cbor_map_value(CborDoc d, int n, int i) {
+    int k = cbor_map_key(d, n, i);
+    if (k < 0) { return -1; }
+    return d.skips[k];
+}
+
+// ---- encoding (CTAP2 canonical) ---------------------------------------------------------
+
+Tainted cbor_head(int major, int arg) {
+    List<Tainted> out = new List<Tainted>();
+    int m = major << 5;
+    if (arg < 24) {
+        out.push(taint_char(m | arg));
+    } else if (arg < 0x100) {
+        out.push(taint_char(m | 24));
+        out.push(taint_char(arg));
+    } else if (arg < 0x10000) {
+        out.push(taint_char(m | 25));
+        out.push(taint_char(arg >> 8));
+        out.push(taint_char(arg & 0xFF));
+    } else if (arg < 0x100000000) {
+        out.push(taint_char(m | 26));
+        for (int s = 24; s >= 0; s -= 8) { out.push(taint_char((arg >> s) & 0xFF)); }
+    } else {
+        out.push(taint_char(m | 27));
+        for (int s = 56; s >= 0; s -= 8) { out.push(taint_char((arg >> s) & 0xFF)); }
+    }
+    return join(out, "");
+}
+
+Tainted cbor_enc_int(int v) {
+    if (v >= 0) { return cbor_head(0, v); }
+    return cbor_head(1, -1 - v);
+}
+
+Tainted cbor_enc_bytes(Tainted b) { return cbor_head(2, b.len()) + b; }
+
+Tainted cbor_enc_text(string s) { return cbor_head(3, s.len()) + taint(s); }
+
+Tainted cbor_enc_bool(bool b) {
+    if (b) { return taint_char(0xF5); }
+    return taint_char(0xF4);
+}
+
+Tainted cbor_enc_array(List<Tainted> items) {
+    List<Tainted> out = new List<Tainted>();
+    out.push(cbor_head(4, items.len()));
+    for (int i = 0; i < items.len(); i += 1) { out.push(items[i]); }
+    return join(out, "");
+}
+
+// A map under construction: encoded keys and values, sorted when finished.
+struct CborMap {
+    List<Tainted> keys;
+    List<Tainted> values;
+    bool ok;
+}
+
+CborMap cbor_map() { return new CborMap{keys: new List<Tainted>(), values: new List<Tainted>(), ok: true}; }
+
+void cbor_map_put(CborMap m, Tainted key, Tainted value) {
+    for (int i = 0; i < m.keys.len(); i += 1) {
+        if (m.keys[i] == key) {
+            m.ok = false;
+        }
+    }
+    m.keys.push(key);
+    m.values.push(value);
+}
+
+void cbor_put_int(CborMap m, int key, Tainted value) { cbor_map_put(m, cbor_enc_int(key), value); }
+
+void cbor_put_text(CborMap m, string key, Tainted value) { cbor_map_put(m, cbor_enc_text(key), value); }
+
+// Canonical order: shorter encoded key first, then bytewise.
+bool cbor_key_before(Tainted a, Tainted b) {
+    if (a.len() != b.len()) { return a.len() < b.len(); }
+    for (int i = 0; i < a.len(); i += 1) {
+        if (a.at(i) != b.at(i)) { return a.at(i) < b.at(i); }
+    }
+    return false;
+}
+
+// The encoded map, or none if a key was given twice.
+Tainted? cbor_enc_map(CborMap m) {
+    if (!m.ok) { return none; }
+    int n = m.keys.len();
+    List<int> order = new List<int>();
+    for (int i = 0; i < n; i += 1) { order.push(i); }
+    // Insertion sort: maps here are small (at most CBOR_MAX_MAP_PAIRS).
+    for (int i = 1; i < n; i += 1) {
+        int j = i;
+        while (j > 0 && cbor_key_before(m.keys[order[j]], m.keys[order[j - 1]])) {
+            int t = order[j];
+            order[j] = order[j - 1];
+            order[j - 1] = t;
+            j -= 1;
+        }
+    }
+    List<Tainted> out = new List<Tainted>();
+    out.push(cbor_head(5, n));
+    for (int i = 0; i < n; i += 1) {
+        out.push(m.keys[order[i]]);
+        out.push(m.values[order[i]]);
+    }
+    return join(out, "");
+}
