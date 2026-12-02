@@ -1457,6 +1457,10 @@ fi
 
 section "shackle: FIDO2 and U2F (CBOR, COSE, authenticator data, client data, relying-party verification)"
 if out="$($PY "$ROOT/tests/shackle/check_cbor.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "shackle CBOR: $out"; else bad "shackle CBOR" "$out"; fi
+if "$C" test --strict -o "$tmp/cbor_acc.c" "$ROOT/lib/shackle/cbor.cap" "$ROOT/tests/shackle/cbor_accessors.cap" >"$tmp/log" 2>&1 \
+   && "$CC" $CFLAGS "$tmp/cbor_acc.c" -o "$tmp/cbor_acc" && "$tmp/cbor_acc" >>"$tmp/log" 2>&1; then
+  ok "shackle CBOR: checked accessors give none for a missing key, another kind or a failed document; the encoder stays within the decoder's budgets"
+else bad "shackle CBOR accessors" "$(tail -3 "$tmp/log")"; fi
 if out="$($PY "$ROOT/tests/shackle/check_sh2.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "shackle parsers: $out"; else bad "shackle parsers" "$out"; fi
 if out="$($PY "$ROOT/tests/shackle/check_verify.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "shackle verification: $out"; else bad "shackle verification" "$out"; fi
 if "$CC" $SAN "$tmp/san.c" -o "$tmp/san" 2>/dev/null; then
