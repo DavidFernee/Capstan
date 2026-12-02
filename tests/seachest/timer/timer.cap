@@ -3,19 +3,24 @@
 // (tests/seachest/timer/check.py). It runs only in a build passed --seachest-tests. Nothing
 // is printed until every measurement is taken, so output does not disturb the timing.
 //
-// Line 1, "reads <n> zero <z> min <m> gcd <g> distinct <d>": n back-to-back clock reads.
-//   z deltas were 0. The smallest positive delta, m ns, is the clock's resolution as
-//   observed. g is the greatest common divisor of the positive deltas, the clock's
-//   quantum when it counts in a fixed unit (100 on a Hyper-V reference clock). d distinct
-//   positive deltas were seen.
-// Lines 2 on, "steps <s> median <md> mcv <c> of <k> distinct <dv>": k samples of the jitter
-//   walk (the same work as lib/seachest/jitter.cap) at s steps each. md is the median time
-//   of one sample in ns. A sample's value is (delta / g) & 255. c is the count of the
-//   most common value, and dv the number of distinct values.
+// Line 1, "reads <n> zero <z> min <m> median <r> gcd <g> distinct <d>": n back-to-back
+//   clock reads. z deltas were 0. m is the smallest positive delta and r the median delta
+//   (about the cost of one read), in ns; the observed resolution is the larger of the
+//   clock's unit and that cost. g is the greatest common divisor of the positive deltas,
+//   the clock's quantum when it counts in a fixed unit (100 on a Hyper-V reference
+//   clock). d distinct positive deltas were seen.
+// Lines 2 on, one per step count s, for k samples of the jitter walk (the same work as
+//   lib/seachest/jitter.cap; check.py pins it) at s steps each, md the median sample time
+//   in ns, then two sample definitions: "ns" (delta & 255, as #804's source first defined
+//   it) and "tick" ((delta / g) & 255):
+//   "steps <s> median <md> ns <mcv> <distinct> <longest> <runs8> tick <...same four>",
+//   where mcv is the most common value's count, distinct the number of values, longest
+//   the longest run of identical consecutive samples, and runs8 the number of runs of 8
+//   or more (what the repetition count test at H = 3 trips on).
 
 const int WORDS = 8192;
 const int READS = 20000;
-const int SAMPLES = 1024;
+const int SAMPLES = 4096;
 
 int gcd(int a, int b) {
     while (b != 0) {
@@ -24,6 +29,33 @@ int gcd(int a, int b) {
         b = t;
     }
     return a;
+}
+
+// "<mcv> <distinct> <longest> <runs8>" for samples v.
+string stats(List<int> v) {
+    List<int> count = new List<int>();
+    for (int i = 0; i < 256; i += 1) { count.push(0); }
+    int longest = 0;
+    int runs8 = 0;
+    int run = 0;
+    for (int k = 0; k < v.len(); k += 1) {
+        count[v[k]] = count[v[k]] + 1;
+        if (k > 0 && v[k] == v[k - 1]) {
+            run += 1;
+        } else {
+            if (run >= 8) { runs8 += 1; }
+            run = 1;
+        }
+        if (run > longest) { longest = run; }
+    }
+    if (run >= 8) { runs8 += 1; }
+    int mcv = 0;
+    int dv = 0;
+    for (int i = 0; i < 256; i += 1) {
+        if (count[i] > mcv) { mcv = count[i]; }
+        if (count[i] > 0) { dv += 1; }
+    }
+    return int_to_str(mcv) + " " + int_to_str(dv) + " " + int_to_str(longest) + " " + int_to_str(runs8);
 }
 
 int median(List<int> v) {
@@ -78,21 +110,17 @@ void main() {
     for (int i = 0; i < pos.len(); i += 1) {
         if (i == 0 || pos[i] != pos[i - 1]) { distinct += 1; }
     }
-    println("reads " + int_to_str(READS) + " zero " + int_to_str(zero) + " min " + int_to_str(least) + " gcd " + int_to_str(g) + " distinct " + int_to_str(distinct));
+    List<int> all = new List<int>();
+    for (int i = 1; i < t.len(); i += 1) { all.push(t[i] - t[i - 1]); }
+    println("reads " + int_to_str(READS) + " zero " + int_to_str(zero) + " min " + int_to_str(least) + " median " + int_to_str(median(all)) + " gcd " + int_to_str(g) + " distinct " + int_to_str(distinct));
     for (int r = 0; r < runs.len(); r += 1) {
         List<int> d = runs[r];
-        List<int> count = new List<int>();
-        for (int i = 0; i < 256; i += 1) { count.push(0); }
+        List<int> ns = new List<int>();
+        List<int> tick = new List<int>();
         for (int k = 0; k < d.len(); k += 1) {
-            int v = (d[k] / g) & 255;
-            count[v] = count[v] + 1;
+            ns.push(d[k] & 255);
+            tick.push((d[k] / g) & 255);
         }
-        int mcv = 0;
-        int dv = 0;
-        for (int i = 0; i < 256; i += 1) {
-            if (count[i] > mcv) { mcv = count[i]; }
-            if (count[i] > 0) { dv += 1; }
-        }
-        println("steps " + int_to_str(stepset[r]) + " median " + int_to_str(median(d)) + " mcv " + int_to_str(mcv) + " of " + int_to_str(d.len()) + " distinct " + int_to_str(dv));
+        println("steps " + int_to_str(stepset[r]) + " median " + int_to_str(median(d)) + " ns " + stats(ns) + " tick " + stats(tick));
     }
 }

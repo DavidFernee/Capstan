@@ -6,30 +6,75 @@
 Builds tests/seachest/timer/timer.cap with --seachest-tests: natively on Linux x86-64
 (the build intended for validation), with the C backend elsewhere. It reports:
 
-- the clock's observed resolution (smallest positive delta between two reads);
-- its quantum (the greatest common divisor of those deltas);
-- how often two reads are equal.
-
-For the jitter walk at 64 to 16,384 steps per sample, it also reports the median sample
-time and how concentrated the sample values are.
+- the machine: OS, processor, kernel clock source and whether it runs under a hypervisor
+  (Linux);
+- the clock: its observed resolution, the median cost of one read, its quantum (the
+  greatest common divisor of the deltas) and how often two reads are equal;
+- the jitter walk at 64 to 16,384 steps per sample, 4,096 samples each: the median sample
+  time and, for two sample definitions (nanoseconds & 255, and clock quanta & 255), a
+  most-common-value min-entropy estimate (SP 800-90B §6.3.1, 99% upper bound), the
+  number of distinct values, the longest run of identical samples and the number of runs
+  of 8 or more (what the repetition count test at H = 3 trips on).
 
 This is a measurement, so it has no pass mark of its own. It fails only if the probe does
-not build or run, or its output is malformed. CI logs keep the figures for each runner,
-which are the data for calibrating the noise source to the timer (docs/seachest/ENTROPY.md;
-#804). The entropy claims themselves are tested by the health tests and NIST's assessment.
+not build or run, its output is malformed, or its copy of the walk no longer matches
+lib/seachest/jitter.cap. CI logs keep the figures for each runner, which are the data for
+calibrating the noise source to the timer (#804). The entropy claims themselves are tested
+by the health tests and NIST's assessment.
 """
-import os, platform, re, subprocess, sys, tempfile
+import math, os, platform, re, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
-READS = re.compile(r"^reads (\d+) zero (\d+) min (\d+) gcd (\d+) distinct (\d+)$")
-STEPS = re.compile(r"^steps (\d+) median (-?\d+) mcv (\d+) of (\d+) distinct (\d+)$")
+READS = re.compile(r"^reads (\d+) zero (\d+) min (\d+) median (-?\d+) gcd (\d+) distinct (\d+)$")
+STEPS = re.compile(r"^steps (\d+) median (-?\d+) ns (\d+) (\d+) (\d+) (\d+) tick (\d+) (\d+) (\d+) (\d+)$")
+SAMPLES = 4096
+# The walk's defining lines, which timer.cap copies from lib/seachest/jitter.cap.
+WALK = ["wrapping_add(wrapping_mul(x, 6364136223846793005), 1442695040888963407)",
+        "(x >>> 40) & (", "] ^ (x & 0xFFFF)", "(i * 2654435761) & 0xFFFF"]
+
+
+def read(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def machine():
+    parts = [platform.system(), platform.machine()]
+    if platform.system() == "Linux":
+        info = read("/proc/cpuinfo")
+        cpu = re.search(r"^model name\s*:\s*(.+)$", info, re.MULTILINE)
+        if cpu:
+            parts.append(cpu.group(1).strip())
+        flags = re.search(r"^flags\s*:\s*(.+)$", info, re.MULTILINE)
+        parts.append("hypervisor" if flags and "hypervisor" in flags.group(1).split() else "no hypervisor flag")
+        src = read("/sys/devices/system/clocksource/clocksource0/current_clocksource").strip()
+        if src:
+            parts.append("clocksource " + src)
+    return ", ".join(parts)
+
+
+def h_mcv(mcv, n):
+    p = mcv / n
+    pu = min(1.0, p + 2.576 * math.sqrt(p * (1 - p) / (n - 1)))
+    return -math.log2(pu)
 
 
 def main():
     capstanc, cc, flags = sys.argv[1], sys.argv[2], sys.argv[3:]
     native = platform.system() == "Linux" and platform.machine() in ("x86_64", "AMD64")
     prog = os.path.join(HERE, "timer.cap")
+    jitter = read(os.path.join(ROOT, "lib", "seachest", "jitter.cap"))
+    probe = read(prog)
+    # The pin applies once the noise source is in the tree (#804); the probe's own copy is
+    # checked either way.
+    drift = [w for w in WALK if w not in probe or (jitter and w not in jitter)]
+    if drift:
+        print("FAIL the timer probe's walk no longer matches lib/seachest/jitter.cap: " + "; ".join(drift))
+        return 1
     with tempfile.TemporaryDirectory() as d:
         exe = os.path.join(d, "timer")
         if native:
@@ -43,7 +88,7 @@ def main():
             print("FAIL the timer probe does not build:\n" + (r.stdout + r.stderr)[-2000:])
             return 1
         os.chmod(exe, 0o700)
-        p = subprocess.run([exe], capture_output=True, text=True, timeout=600)
+        p = subprocess.run([exe], capture_output=True, text=True, timeout=900)
     lines = p.stdout.splitlines()
     if p.returncode != 0 or len(lines) != 10:
         print("FAIL the timer probe (exit %d): %s" % (p.returncode, (p.stdout + p.stderr)[-800:]))
@@ -53,10 +98,15 @@ def main():
     if not m or not all(rows):
         print("FAIL the timer probe's output is malformed:\n" + p.stdout[-800:])
         return 1
-    n, zero, least, g, distinct = (int(v) for v in m.groups())
-    sweep = "; ".join("%s steps %s ns mcv %s/%s (%s values)" % r.groups() for r in rows)
-    print("seachest timer (%s %s, %s build): %d reads, %d equal, resolution %d ns, quantum %d ns, %d distinct deltas; jitter walk: %s"
-          % (platform.system(), platform.machine(), "native" if native else "C", n, zero, least, g, distinct, sweep))
+    n, zero, least, med, g, distinct = (int(v) for v in m.groups())
+    sweep = []
+    for row in rows:
+        v = [int(x) for x in row.groups()]
+        sweep.append("%d steps %d ns: ns H %.2f, %d values, longest run %d, %d runs of 8+ | tick H %.2f, %d values, longest run %d, %d runs of 8+"
+                     % (v[0], v[1], h_mcv(v[2], SAMPLES), v[3], v[4], v[5], h_mcv(v[6], SAMPLES), v[7], v[8], v[9]))
+    print("seachest timer (%s; %s build): %d reads, %d equal, smallest delta %d ns, median read %d ns, quantum %d ns, %d distinct deltas; "
+          "jitter walk, %d samples per step count:\n    %s"
+          % (machine(), "native" if native else "C", n, zero, least, med, g, distinct, SAMPLES, "\n    ".join(sweep)))
     return 0
 
 
