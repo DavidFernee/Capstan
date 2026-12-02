@@ -1,0 +1,187 @@
+// Shackle: COSE public keys and ECDSA signatures (library-internal).
+//
+// Only the two key types Shackle's scheme table allows (RFC section 5.1, D10):
+// - ES256: COSE_Key {1: 2 (EC2), 3: -7, -1: 1 (P-256), -2: x (32 bytes), -3: y (32 bytes)}
+// - ES384: COSE_Key {1: 2 (EC2), 3: -35, -1: 2 (P-384), -2: x (48 bytes), -3: y (48 bytes)}
+// Any other label, type, algorithm, curve or length is rejected. Whether the point
+// is on the curve is checked by Seachest when the key is used (SH3).
+//
+// WebAuthn signatures are ASN.1 DER Ecdsa-Sig-Value: SEQUENCE { INTEGER r, INTEGER s }.
+// The reader accepts minimal DER only (short-form lengths, no superfluous leading
+// zero bytes, positive values), requires 1 <= r, s < n for the curve order n, and
+// gives r and s as fixed-width big-endian byte strings.
+
+const int COSE_ALG_ES256 = -7;
+const int COSE_ALG_ES384 = -35;
+const int COSE_KTY_EC2 = 2;
+const int COSE_CRV_P256 = 1;
+const int COSE_CRV_P384 = 2;
+
+struct CoseKey {
+    bool ok;
+    string error;
+    int alg;
+    int size;        // coordinate and scalar size in bytes: 32 or 48
+    Tainted x;
+    Tainted y;
+}
+
+CoseKey cose_bad(string why) { return new CoseKey{ok: false, error: why, alg: 0, size: 0, x: taint(""), y: taint("")}; }
+
+int cose_size_of(int alg) {
+    if (alg == COSE_ALG_ES256) { return 32; }
+    if (alg == COSE_ALG_ES384) { return 48; }
+    return 0;
+}
+
+// Reads a COSE_Key map at node n of a decoded CBOR document, through the checked accessors:
+// a missing member or one of the wrong kind is refused, never misread.
+CoseKey cose_key_from(CborDoc d, int n) {
+    if (cbor_kind(d, n) != CBOR_MAP) { return cose_bad("COSE key is not a map"); }
+    int pairs = 0;
+    if (let c = cbor_get_count(d, n)) { pairs = c; }
+    for (int i = 0; i < pairs; i += 1) {
+        if (let label = cbor_get_int(d, cbor_map_key(d, n, i))) {
+            if (label != 1 && label != 3 && label != -1 && label != -2 && label != -3) { return cose_bad("unexpected COSE key label"); }
+        } else {
+            return cose_bad("COSE key label is not an integer");
+        }
+    }
+    int kty = cbor_map_int(d, n, 1);
+    int alg = cbor_map_int(d, n, 3);
+    int crv = cbor_map_int(d, n, -1);
+    int x = cbor_map_int(d, n, -2);
+    int y = cbor_map_int(d, n, -3);
+    if (kty < 0 || alg < 0 || crv < 0 || x < 0 || y < 0) { return cose_bad("COSE key is missing a member"); }
+    if (cbor_kind(d, kty) != CBOR_UINT) { return cose_bad("COSE key type is not EC2"); }
+    if (let t = cbor_get_int(d, kty)) {
+        if (t != COSE_KTY_EC2) { return cose_bad("COSE key type is not EC2"); }
+    }
+    int a = 0;
+    if (let av = cbor_get_int(d, alg)) { a = av; } else { return cose_bad("COSE algorithm is not an integer"); }
+    int size = cose_size_of(a);
+    if (size == 0) { return cose_bad("COSE algorithm not allowed"); }
+    int want_crv = COSE_CRV_P256;
+    if (a == COSE_ALG_ES384) { want_crv = COSE_CRV_P384; }
+    bool crv_ok = false;
+    if (cbor_kind(d, crv) == CBOR_UINT) {
+        if (let cv = cbor_get_int(d, crv)) { crv_ok = cv == want_crv; }
+    }
+    if (!crv_ok) { return cose_bad("COSE curve does not match the algorithm"); }
+    if (let xb = cbor_get_bytes(d, x)) {
+        if (let yb = cbor_get_bytes(d, y)) {
+            if (xb.len() != size) { return cose_bad("COSE x coordinate has the wrong length"); }
+            if (yb.len() != size) { return cose_bad("COSE y coordinate has the wrong length"); }
+            return new CoseKey{ok: true, error: "", alg: a, size: size, x: xb, y: yb};
+        }
+        return cose_bad("COSE y coordinate has the wrong length");
+    }
+    return cose_bad("COSE x coordinate has the wrong length");
+}
+
+// A U2F public key: the 65-byte uncompressed P-256 point 0x04 || x || y.
+CoseKey cose_key_from_u2f(Tainted point) {
+    if (point.len() != 65 || point.at(0) != 4) { return cose_bad("U2F public key is not an uncompressed P-256 point"); }
+    return new CoseKey{ok: true, error: "", alg: COSE_ALG_ES256, size: 32, x: point.slice(1, 33), y: point.slice(33, 65)};
+}
+
+// ---- DER ECDSA signatures --------------------------------------------------------------
+
+struct EcdsaSig {
+    bool ok;
+    string error;
+    Tainted r;       // fixed width, big-endian
+    Tainted s;
+}
+
+EcdsaSig ecdsa_bad(string why) { return new EcdsaSig{ok: false, error: why, r: taint(""), s: taint("")}; }
+
+// The curve order n, big-endian, as hex (trusted constants from FIPS 186-5 / SP 800-186).
+string ecdsa_order_hex(int size) {
+    if (size == 32) { return "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551"; }
+    return "ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973";
+}
+
+int ecdsa_hex_digit(int c) {
+    if (c >= 48 && c <= 57) { return c - 48; }
+    return c - 87;
+}
+
+// Compares a fixed-width big-endian value with the curve order: true if v < n.
+bool ecdsa_below_order(Tainted v, int size) {
+    string n = ecdsa_order_hex(size);
+    for (int i = 0; i < size; i += 1) {
+        int nb = ecdsa_hex_digit(n.at(2 * i)) * 16 + ecdsa_hex_digit(n.at(2 * i + 1));
+        int vb = v.at(i);
+        if (vb != nb) { return vb < nb; }
+    }
+    return false;
+}
+
+// Reads one DER INTEGER at pos[0] within limit, as a fixed-width value; "" on error.
+Tainted ecdsa_der_integer(Tainted der, List<int> pos, int limit, int size, List<string> why) {
+    int p = pos[0];
+    if (limit - p < 2 || der.at(p) != 0x02) {
+        why[0] = "expected a DER INTEGER";
+        return taint("");
+    }
+    int len = der.at(p + 1);
+    if (len >= 0x80) {
+        why[0] = "long-form DER length";
+        return taint("");
+    }
+    if (len < 1 || len > limit - p - 2) {
+        why[0] = "DER INTEGER length out of range";
+        return taint("");
+    }
+    int a = p + 2;
+    int b = a + len;
+    if (der.at(a) >= 0x80) {
+        why[0] = "negative DER INTEGER";
+        return taint("");
+    }
+    if (len > 1 && der.at(a) == 0 && der.at(a + 1) < 0x80) {
+        why[0] = "non-minimal DER INTEGER";
+        return taint("");
+    }
+    // Drop the sign byte, then left-pad to the fixed width.
+    int start = a;
+    if (der.at(a) == 0 && len > 1) { start = a + 1; }
+    if (b - start > size) {
+        why[0] = "DER INTEGER larger than the curve";
+        return taint("");
+    }
+    List<Tainted> out = new List<Tainted>();
+    for (int i = 0; i < size - (b - start); i += 1) { out.push(taint_char(0)); }
+    out.push(der.slice(start, b));
+    pos[0] = b;
+    return join(out, "");
+}
+
+bool ecdsa_is_zero(Tainted v) {
+    for (int i = 0; i < v.len(); i += 1) {
+        if (v.at(i) != 0) { return false; }
+    }
+    return true;
+}
+
+// Parses a DER ECDSA signature for a curve with size-byte scalars (32 or 48).
+EcdsaSig ecdsa_sig_from_der(Tainted der, int size) {
+    if (size != 32 && size != 48) { return ecdsa_bad("unsupported curve"); }
+    if (der.len() < 8 || der.len() > 2 * size + 8 || der.at(0) != 0x30) { return ecdsa_bad("not a DER SEQUENCE of the right size"); }
+    int len = der.at(1);
+    if (len >= 0x80) { return ecdsa_bad("long-form DER length"); }
+    if (len != der.len() - 2) { return ecdsa_bad("DER SEQUENCE length does not match"); }
+    List<int> pos = new List<int>();
+    pos.push(2);
+    List<string> why = new List<string>();
+    why.push("");
+    Tainted r = ecdsa_der_integer(der, pos, der.len(), size, why);
+    if (why[0] != "") { return ecdsa_bad(why[0]); }
+    Tainted s = ecdsa_der_integer(der, pos, der.len(), size, why);
+    if (why[0] != "") { return ecdsa_bad(why[0]); }
+    if (pos[0] != der.len()) { return ecdsa_bad("trailing bytes in the signature"); }
+    if (ecdsa_is_zero(r) || ecdsa_is_zero(s)) { return ecdsa_bad("zero signature component"); }
+    if (!ecdsa_below_order(r, size) || !ecdsa_below_order(s, size)) { return ecdsa_bad("signature component not below the curve order"); }
+    return new EcdsaSig{ok: true, error: "", r: r, s: s};
+}
