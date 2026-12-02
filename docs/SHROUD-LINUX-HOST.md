@@ -54,9 +54,12 @@ matter for security:
   descriptor to the first `sendmsg` that makes progress, or poisons the
   connection. Partial bytes and committed descriptors are therefore never
   resent (contract §6.2).
-- **Inbound descriptors are refused.** A descriptor from the compositor is
-  closed and the connection poisoned (`protocol_violation`). This is why there
-  is no keyboard yet: `wl_keyboard.keymap` arrives as a descriptor.
+- **Inbound descriptors are refused unless announced.** A descriptor from the
+  compositor is closed and the connection poisoned (`protocol_violation`),
+  unless the program announced exactly one with `display_expect_fd` (for
+  `wl_keyboard.keymap`). That one is held by the runtime, never visible, and
+  `display_read_fd` copies at most a constant bound of its bytes (regular files
+  only, so it never blocks) and closes it exactly once.
 - **Time is trusted host time.** Events are stamped with `clock_now_ms` of the
   issued `MonotonicClock`; compositor timestamps are ignored, as
   [SHROUD-HOST.md](SHROUD-HOST.md) §4 requires for the activation guard.
@@ -86,7 +89,9 @@ parsing.
 |---|---|
 | `cap_host_display` | `socket`, `connect`, `fcntl` |
 | `cap_display_send` | `sendmsg` (`SCM_RIGHTS`, `MSG_NOSIGNAL`), `poll`, `clock_gettime` |
-| `cap_display_receive` | `recvmsg` (`MSG_CMSG_CLOEXEC`), `poll`, `close` of any received descriptor |
+| `cap_display_receive` | `recvmsg` (`MSG_CMSG_CLOEXEC`), `poll`, `close` of any received descriptor not announced |
+| `cap_display_expect_fd` | none |
+| `cap_display_read_fd` | `fstat`, `pread`, `close` |
 | `cap_shm_create` | `memfd_create`, `ftruncate`, `fcntl(F_ADD_SEALS)` |
 | `cap_shm_write_pixels` | `pwrite` |
 | `cap_host_clock`, `cap_clock_now_ms` | `clock_gettime(CLOCK_MONOTONIC)` |
