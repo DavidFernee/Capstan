@@ -17,14 +17,14 @@ classified honestly rather than counted as prevented, so the numbers below can b
 
 | Standing | Weaknesses |
 |---|---|
-| **Tested by the atlas** (an executable attempt, re-checked on every run) | **341** |
-| &nbsp;&nbsp;prevented: rejected, stopped, neutralised or inexpressible | 277 |
+| **Tested by the atlas** (an executable attempt, re-checked on every run) | **342** |
+| &nbsp;&nbsp;prevented: rejected, stopped, neutralised or inexpressible | 278 |
 | &nbsp;&nbsp;possible only through an audited `trust()` | 2 |
 | &nbsp;&nbsp;**gap: can still be written** | **8** |
 | &nbsp;&nbsp;logic or design: beyond any language | 22 |
 | &nbsp;&nbsp;facility not present yet (atlas `na`) | 32 |
 | Variant of a tested weakness; the parent's mechanism applies, variant attempt not yet written | 63 |
-| Construct or platform absent from Capstan; attempt not yet written | 88 |
+| Construct or platform absent from Capstan; attempt not yet written | 87 |
 | **Addressable**: a specific measure is proposed (below) | **278** |
 | Logic, design or policy: beyond any language | 84 |
 | Hardware or physical | 99 |
@@ -40,7 +40,7 @@ reduce the weakness (for logic and hardware entries, only reduce).
 
 | Lever | Entries | of which addressable |
 |---|---|---|
-| Language (type system, syntax) | 123 | 40 |
+| Language (type system, syntax) | 122 | 40 |
 | Compiler checks and warnings | 44 | 33 |
 | Standard library APIs | 136 | 99 |
 | Runtime | 10 | 7 |
@@ -418,7 +418,7 @@ The parent's mechanism applies; writing a variant-specific attempt in the atlas 
 | [1269](https://cwe.mitre.org/data/definitions/1269.html) | Product Released in Non-Release Configuration | [489](https://cwe.mitre.org/data/definitions/489.html) (reject) | Release in non-release configuration: --release rejects debug switches left on (CWE-489). |
 | [1419](https://cwe.mitre.org/data/definitions/1419.html) | Incorrect Initialization of Resource | [457](https://cwe.mitre.org/data/definitions/457.html) (reject) | Initialisation: every variable must be initialised where declared and every struct field given in new (CWE-457/908 tests). Insecure default values are still the programmer's choice. |
 
-## Constructs and platforms Capstan does not have (88)
+## Constructs and platforms Capstan does not have (87)
 
 Inexpressible today because the construct or platform does not exist. Each can be written as an atlas attempt; the assessment says what must stay true when related facilities arrive.
 
@@ -484,7 +484,6 @@ Inexpressible today because the construct or platform does not exist. Each can b
 | [662](https://cwe.mitre.org/data/definitions/662.html) | Improper Synchronization | language | Locks and shared-memory synchronisation do not exist yet (no threads). v0.7 plans tasks with ownership transfer and bounded channels first; typed locks, if added, should be held by scope so double-lock and unlock-without-lock are inexpressible. |
 | [663](https://cwe.mitre.org/data/definitions/663.html) | Use of a Non-reentrant Function in a Concurrent Context | language | Locks and shared-memory synchronisation do not exist yet (no threads). v0.7 plans tasks with ownership transfer and bounded channels first; typed locks, if added, should be held by scope so double-lock and unlock-without-lock are inexpressible. |
 | [666](https://cwe.mitre.org/data/definitions/666.html) | Operation on Resource in Wrong Phase of Lifetime | language | Resource lifetime errors: memory is garbage-collected and files are opened and closed inside each call (CWE-772/775 tests); no handles reach ordinary code. v0.6 capability handles should be scope-closed. |
-| [672](https://cwe.mitre.org/data/definitions/672.html) | Operation on a Resource after Expiration or Release | language | Resource lifetime errors: memory is garbage-collected and files are opened and closed inside each call (CWE-772/775 tests); no handles reach ordinary code. v0.6 capability handles should be scope-closed. |
 | [675](https://cwe.mitre.org/data/definitions/675.html) | Multiple Operations on Resource in Single-Operation Context | language | Resource lifetime errors: memory is garbage-collected and files are opened and closed inside each call (CWE-772/775 tests); no handles reach ordinary code. v0.6 capability handles should be scope-closed. |
 | [765](https://cwe.mitre.org/data/definitions/765.html) | Multiple Unlocks of a Critical Resource | language | Locks and shared-memory synchronisation do not exist yet (no threads). v0.7 plans tasks with ownership transfer and bounded channels first; typed locks, if added, should be held by scope so double-lock and unlock-without-lock are inexpressible. |
 | [771](https://cwe.mitre.org/data/definitions/771.html) | Missing Reference to Active Allocated Resource | language | Resource lifetime errors: memory is garbage-collected and files are opened and closed inside each call (CWE-772/775 tests); no handles reach ordinary code. v0.6 capability handles should be scope-closed. |
@@ -888,7 +887,7 @@ Outside what program code can express. Where a lever is named, software written 
 | [397](https://cwe.mitre.org/data/definitions/397.html) | Declaration of Throws for Generic Exception | Inexpressible: the construct does not exist |
 | [400](https://cwe.mitre.org/data/definitions/400.html) | Uncontrolled Resource Consumption | Prevented: stopped safely at run time |
 | [401](https://cwe.mitre.org/data/definitions/401.html) | Missing Release of Memory after Effective Lifetime | Prevented: attempt compiles but has no effect |
-| [404](https://cwe.mitre.org/data/definitions/404.html) | Improper Resource Shutdown or Release | Inexpressible: the construct does not exist |
+| [404](https://cwe.mitre.org/data/definitions/404.html) | Improper Resource Shutdown or Release | Prevented: rejected at compile time |
 | [405](https://cwe.mitre.org/data/definitions/405.html) | Asymmetric Resource Consumption (Amplification) | Not applicable (yet) |
 | [407](https://cwe.mitre.org/data/definitions/407.html) | Inefficient Algorithmic Complexity | Logic or design decision: beyond any language |
 | [415](https://cwe.mitre.org/data/definitions/415.html) | Double Free | Prevented: rejected at compile time |
@@ -967,6 +966,7 @@ Outside what program code can express. Where a lever is named, software written 
 | [652](https://cwe.mitre.org/data/definitions/652.html) | Improper Neutralization of Data within XQuery Expressions | Not applicable (yet) |
 | [667](https://cwe.mitre.org/data/definitions/667.html) | Improper Locking | Inexpressible: the construct does not exist |
 | [670](https://cwe.mitre.org/data/definitions/670.html) | Always-Incorrect Control Flow Implementation | Logic or design decision: beyond any language |
+| [672](https://cwe.mitre.org/data/definitions/672.html) | Operation on a Resource after Expiration or Release | Prevented: rejected at compile time |
 | [674](https://cwe.mitre.org/data/definitions/674.html) | Uncontrolled Recursion | Prevented: stopped safely at run time |
 | [676](https://cwe.mitre.org/data/definitions/676.html) | Use of Potentially Dangerous Function | Prevented: rejected at compile time |
 | [680](https://cwe.mitre.org/data/definitions/680.html) | Integer Overflow to Buffer Overflow | Prevented: stopped safely at run time |
@@ -986,7 +986,7 @@ Outside what program code can express. Where a lever is named, software written 
 | [763](https://cwe.mitre.org/data/definitions/763.html) | Release of Invalid Pointer or Reference | Prevented: rejected at compile time |
 | [764](https://cwe.mitre.org/data/definitions/764.html) | Multiple Locks of a Critical Resource | Inexpressible: the construct does not exist |
 | [770](https://cwe.mitre.org/data/definitions/770.html) | Allocation of Resources Without Limits or Throttling | Prevented: stopped safely at run time |
-| [772](https://cwe.mitre.org/data/definitions/772.html) | Missing Release of Resource after Effective Lifetime | Inexpressible: the construct does not exist |
+| [772](https://cwe.mitre.org/data/definitions/772.html) | Missing Release of Resource after Effective Lifetime | Prevented: rejected at compile time |
 | [775](https://cwe.mitre.org/data/definitions/775.html) | Missing Release of File Descriptor or Handle after Effective Lifetime | Inexpressible: the construct does not exist |
 | [776](https://cwe.mitre.org/data/definitions/776.html) | Improper Restriction of Recursive Entity References in DTDs | Inexpressible: the construct does not exist |
 | [780](https://cwe.mitre.org/data/definitions/780.html) | Use of RSA Algorithm without OAEP | Inexpressible: the construct does not exist |

@@ -8,6 +8,9 @@ from pathlib import Path
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--check", action="store_true", help="verify the committed matrix without rewriting it")
+parser.add_argument("--check-coverage", action="store_true",
+                    help="check coverage only (every area tested, no unknown areas); neither compare nor "
+                         "write the matrix, which the merge train regenerates")
 args = parser.parse_args()
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -35,6 +38,9 @@ for a in uncovered:
 print(f"spec coverage: {len(areas) - len(uncovered)}/{len(areas)} areas covered by {len(tests)} tagged tests")
 if uncovered or unknown:
     sys.exit(1)
+
+if args.check_coverage:
+    sys.exit(0)
 
 matrix = Path(ROOT) / "docs/CONFORMANCE.md"
 generated = ("\n".join(lines) + "\n").encode("utf-8")
