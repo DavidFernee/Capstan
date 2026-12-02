@@ -1434,6 +1434,7 @@ if out="$($PY "$ROOT/tests/shroud/check_png_budget.py" "$C" "$CC" $WFLAGS 2>&1)"
 if out="$($PY "$ROOT/tests/shroud/gpu_backend_model.py" 2>&1)"; then ok "$out"; else bad "shroud GPU backend contract model" "$out"; fi
 WL_STRESS=""; (( FULL )) && WL_STRESS="--gc-stress"
 if out="$($PY "$ROOT/tests/shroud/wayland_host.py" $WL_STRESS "$C" "$CC" $WFLAGS 2>&1)"; then ok "$(tr '\n' ';' <<<"$out")"; else bad "shroud Wayland host" "$out"; fi
+if out="$($PY "$ROOT/tests/shroud/inbound_fd.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "shroud inbound descriptors" "$out"; fi
 if out="$($PY "$ROOT/tests/shroud/check_xkb.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "shroud keyboard: $out"; else bad "shroud keyboard (XKB)" "$out"; fi
 if out="$($PY "$ROOT/tests/shroud/check_compose.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "shroud dead keys and Compose: $out"; else bad "shroud Compose" "$out"; fi
 printf 'int main(void) { return 0; }\n' > "$tmp/san.c"
