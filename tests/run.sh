@@ -63,6 +63,21 @@ section() { echo; echo "== $1"; }
 SHARD="${CAPSTAN_SHARD:-all}"
 case "$SHARD" in all|hol|native|rest) ;; *) echo "CAPSTAN_SHARD must be all, hol, native or rest, not $SHARD" >&2; exit 2 ;; esac
 in_shard() { [[ "$SHARD" == all || "$SHARD" == "$1" ]]; }
+# Generated reports (docs/CONFORMANCE.md, docs/CWE-ATLAS.md, docs/CWE-CATALOGUE.md) are regenerated
+# by the merge train in its own mechanical commit, so pull requests leave them alone and never
+# conflict over them. CAPSTAN_GENERATED=check (the default; trains, main, the nightly, releases and
+# local runs) requires each to equal its generator's output. CAPSTAN_GENERATED=defer (ordinary pull
+# requests, set by ci.yml) still runs every generator and every check it makes, and reports a
+# difference from the committed file as deferred to the train instead of failing.
+GENERATED="${CAPSTAN_GENERATED:-check}"
+case "$GENERATED" in check|defer) ;; *) echo "CAPSTAN_GENERATED must be check or defer, not $GENERATED" >&2; exit 2 ;; esac
+doc_current() {   # doc_current file label generator-output
+  if git -C "$ROOT" diff --quiet -- "$1"; then ok "$3; generated $1 is current"
+  elif [[ "$GENERATED" == defer ]]; then
+    echo "  defer $1 differs from the generator's output; the merge train regenerates it, and trains and main check it"
+    git -C "$ROOT" checkout -q -- "$1"
+  else bad "$2 documentation drift" "$(git -C "$ROOT" diff -- "$1" | head -40)"; fi
+}
 
 [[ -x "$C" ]] || make -s -C "$ROOT" bootstrap
 
@@ -75,7 +90,11 @@ section "K0: complete CVE population, race patterns and kernel-specific memory p
 if out="$($PY "$ROOT/tests/k0/check.py" 2>&1)"; then ok "$out"; else bad "K0 study checks" "$out"; fi
 
 section "spec coverage: every language area has tests"
-if out="$($PY "$ROOT/tests/spec_coverage.py" --check 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "spec coverage" "$out"; fi
+if [[ "$GENERATED" == defer ]]; then
+  if out="$($PY "$ROOT/tests/spec_coverage.py" --check-coverage 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "spec coverage" "$out"; fi
+  if $PY "$ROOT/tests/spec_coverage.py" --check >/dev/null 2>&1; then ok "docs/CONFORMANCE.md is current"
+  else echo "  defer docs/CONFORMANCE.md differs from the generator's output; the merge train regenerates it, and trains and main check it"; fi
+elif out="$($PY "$ROOT/tests/spec_coverage.py" --check 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "spec coverage" "$out"; fi
 
 section "Capstan-native verification: F1 compositional guarantee model"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/f1_guarantee_model.cap" 2>&1)"; then
@@ -880,6 +899,8 @@ if out="$($PY "$ROOT/tests/unit/assurance_freshness.py" 2>&1)"; then ok "$out"; 
 if out="$($PY "$ROOT/tests/unit/cwe_attempt_records.py" 2>&1)"; then ok "$out"; else bad "CWE attempt-record JSON output" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/run_shards.py" --self-test 2>&1)"; then ok "$out"; else bad "test shards" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/merge_train_tests.py" 2>&1)" && grep -q '^OK' <<<"$out"; then ok "merge train tool: $(grep '^Ran ' <<<"$out")"; else bad "merge train tool" "$(tail -20 <<<"$out")"; fi
+if out="$($PY "$ROOT/scripts/changelog.py" check 2>&1)"; then ok "$out"; else bad "changelog fragments" "$out"; fi
+if out="$($PY "$ROOT/tests/unit/changelog_tests.py" 2>&1)" && grep -q '^OK' <<<"$out"; then ok "changelog fragment tool: $(grep '^Ran ' <<<"$out")"; else bad "changelog fragment tool" "$(tail -20 <<<"$out")"; fi
 section "private struct fields: module boundary and factory invariants"
 if "$C" test -o "$tmp/private_fields.c" "$ROOT/tests/unit/private_fields/tests.cap" >"$tmp/log" 2>&1 \
    && "$CC" $CFLAGS "$tmp/private_fields.c" -o "$tmp/private_fields" >>"$tmp/log" 2>&1 \
@@ -1419,6 +1440,7 @@ if out="$($PY "$ROOT/tests/shroud/gpu_backend_model.py" 2>&1)"; then ok "$out"; 
 WL_STRESS=""; (( FULL )) && WL_STRESS="--gc-stress"
 if out="$($PY "$ROOT/tests/shroud/wayland_host.py" $WL_STRESS "$C" "$CC" $WFLAGS 2>&1)"; then ok "$(tr '\n' ';' <<<"$out")"; else bad "shroud Wayland host" "$out"; fi
 if out="$($PY "$ROOT/tests/shroud/check_xkb.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "shroud keyboard: $out"; else bad "shroud keyboard (XKB)" "$out"; fi
+if out="$($PY "$ROOT/tests/shroud/check_compose.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "shroud dead keys and Compose: $out"; else bad "shroud Compose" "$out"; fi
 printf 'int main(void) { return 0; }\n' > "$tmp/san.c"
 if "$CC" $SAN "$tmp/san.c" -o "$tmp/san" 2>/dev/null; then
   if out="$($PY "$ROOT/tests/shroud/check.py" "$C" "$CC" $SAN 2>&1)"; then ok "shroud under ASan+UBSan, damaged fonts included: no reports"; else bad "shroud (sanitizers)" "$out"; fi
@@ -1427,6 +1449,7 @@ if "$CC" $SAN "$tmp/san.c" -o "$tmp/san" 2>/dev/null; then
   if out="$($PY "$ROOT/tests/shroud/check_png_budget.py" "$C" "$CC" $SAN 2>&1)"; then ok "shroud PNG export budget under ASan+UBSan: $out"; else bad "shroud PNG export budget (sanitizers)" "$out"; fi
   if out="$($PY "$ROOT/tests/shroud/wayland_host.py" "$C" "$CC" $SAN 2>&1)"; then ok "shroud Wayland host under ASan+UBSan: no reports"; else bad "shroud Wayland host (sanitizers)" "$out"; fi
   if out="$($PY "$ROOT/tests/shroud/check_xkb.py" "$C" "$CC" $SAN 2>&1)"; then ok "shroud keyboard under ASan+UBSan, hostile keymaps included: no reports"; else bad "shroud keyboard (sanitizers)" "$out"; fi
+  if out="$($PY "$ROOT/tests/shroud/check_compose.py" "$C" "$CC" $SAN 2>&1)"; then ok "shroud dead keys and Compose under ASan+UBSan: no reports"; else bad "shroud Compose (sanitizers)" "$out"; fi
 else
   echo "  skip  sanitizers not available for $CC"
 fi
@@ -1561,22 +1584,14 @@ else bad "supply chain" "$(grep -A3 'FAIL' <<<"$out" | head -8)"; fi
 
 section "CWE red-team atlas"
 if out="$(CAPSTANC="$C" CC="$CC" $PY "$ROOT/tests/cwe/atlas.py" --write-doc 2>&1)"; then
-  if git -C "$ROOT" diff --quiet -- docs/CWE-ATLAS.md; then
-    ok "$out; generated atlas is current"
-  else
-    bad "CWE atlas documentation drift" "$(git -C "$ROOT" diff -- docs/CWE-ATLAS.md | head -40)"
-  fi
+  doc_current docs/CWE-ATLAS.md "CWE atlas" "$out"
 else
   bad "CWE red-team atlas" "$out"
 fi
 
 section "CWE catalogue: every CWE 5.0 weakness tested or assessed"
 if out="$($PY "$ROOT/tests/cwe/catalogue.py" --write-doc 2>&1)"; then
-  if git -C "$ROOT" diff --quiet -- docs/CWE-CATALOGUE.md; then
-    ok "$out; generated catalogue is current"
-  else
-    bad "CWE catalogue documentation drift" "$(git -C "$ROOT" diff -- docs/CWE-CATALOGUE.md | head -40)"
-  fi
+  doc_current docs/CWE-CATALOGUE.md "CWE catalogue" "$out"
 else
   bad "CWE catalogue" "$out"
 fi
