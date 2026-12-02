@@ -2594,9 +2594,10 @@ string rt_effect_builtin(string f) {
     return f;
 }
 
-bool rt_mutating_method(string m) {
-    return m == "push" || m == "pop" || m == "set" || m == "remove" || m == "insert" || m == "clear"
-        || m == "sort" || m == "reverse" || m == "swap" || m == "truncate" || m == "extend" || m == "append" || m == "put";
+// The built-in collection and string methods that only read: an allow-list, like the builtins,
+// so a mutating method (push, set, remove_at, ...) or one added later is refused.
+bool rt_read_method(string m) {
+    return m == "len" || m == "at" || m == "get" || m == "has" || m == "keys" || m == "slice";
 }
 
 string rt_effect_fn(Checker c, Node f, Map<int> seen) {
@@ -2629,7 +2630,19 @@ string rt_effect_node(Checker c, Node n, Map<int> seen) {
                 if (r != "") { return r; }
             }
         }
-        if (!user && rt_mutating_method(n.s)) { return "a ." + n.s + "() that changes a collection"; }
+        if (!user && !rt_read_method(n.s)) { return "a ." + n.s + "() that may change a collection"; }
+    }
+    // authorize Q(...) evaluates Q's body, which must meet the same rule
+    if (n.k == N_AUTHORIZE) {
+        if (let q = c.policies.get(n.s)) {
+            if (!seen.has("policy:" + q.s)) {
+                seen.set("policy:" + q.s, 1);
+                if (q.kids.len() > q.n) {
+                    string r = rt_effect_node(c, q.kids[q.n], seen);
+                    if (r != "") { return r; }
+                }
+            }
+        }
     }
     if (n.k == N_ASSIGN && n.kids.len() > 0 && n.kids[0].k != N_VAR) {
         return "an assignment to a field or element";

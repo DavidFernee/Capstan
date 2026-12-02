@@ -263,8 +263,9 @@ claimed to provide that property.
     access decision, so neither may act on the world or change state that outlives the request:
     through every function and method they reach, they may call only builtins that read or compute
     (an allow-list: `read_file`, the `escape_*` and `validate_*` functions, hashing and password
-    verification, `clock_now_ms` and pure conversions), and may not assign to a field or element or
-    call a collection's mutating methods;
+    verification, `clock_now_ms` and pure conversions) and only the reading methods of built-in
+    collections (`len`, `at`, `get`, `has`, `keys`, `slice`), may not assign to a field or element,
+    and are followed through `authorize` into the policies they evaluate;
   - the handler is `protected(P)` for the route's policy `P` and takes `Grant<P>` and then `P`'s
     parameters; every handler returns the same type;
   - `route ... public policy P ...` requires `P` to be a `public policy`, and its handler is

@@ -88,8 +88,10 @@ whole-program pass that has had blind spots this week (methods, aggregates).
 - The loader runs before the policy is evaluated, and the policy before the access decision, so
   neither may act on the world or change state that outlives the request. Through every function
   and method they reach, they may call only builtins on an allow-list of reads and pure
-  computation (so a builtin added later is refused until it is classified), and may not assign to
-  a field or element or call a collection's mutating methods: a constant can hold a struct, list
+  computation (so a builtin added later is refused until it is classified), and may call only the
+  reading methods of built-in collections and strings (`len`, `at`, `get`, `has`, `keys`,
+  `slice`); they may not assign to a field or element, and `authorize Q(...)` is followed into
+  `Q`'s body: a constant can hold a struct, list
   or map, and a change to it would survive a denial. Locals may be assigned. (Found by the
   coordinating session's review and by an independent reviewer: a loader with effects would act
   before a denial, and one that rewrote stored data could make the policy pass.)
@@ -101,15 +103,15 @@ whole-program pass that has had blind spots this week (methods, aggregates).
 ## Tests
 
 Accept (`tests/accept/routes.cap`): a protected route and a public route, dispatched by hand in
-the test, since there is no server yet. Reject (`tests/reject/route_*.cap`, 28 tests): the shape
+the test, since there is no server yet. Reject (`tests/reject/route_*.cap`, 30 tests): the shape
 of a route (an unprotected handler, a handler under another policy, a mismatched loader, a public
 route naming a non-public policy, a public policy on a route not marked public, an unknown policy,
 loader or handler, a bad method); duplicates and overlaps (the same pattern, other parameter
 names, other letter case, a static route under a parameter route); patterns (no leading `/`, `.`
 and `..`, empty segments, a trailing `/`, `%`, partial and repeated parameters, escapes and
 backslashes); and effects (a loader that prints, writes through a helper, reaches an unlisted
-builtin, changes a constant's collection or assigns a stored field, and a policy that writes a
-file).
+builtin, changes a constant's collection (`set`, `remove_at`) or assigns a stored field, or
+authorizes a policy that writes a file, and a policy that writes a file).
 
 ## Open, for the coordinating session (Topsail)
 
