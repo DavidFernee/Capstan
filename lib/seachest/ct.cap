@@ -13,8 +13,9 @@ bool sc_ct_equal(List<int> a, List<int> b) {
     int diff = 0;
     for (int i = 0; i < a.len(); i += 1) { diff = diff | (a[i] ^ b[i]); }
     // diff is zero exactly when every byte matched. Fold it to one bit without a
-    // data-dependent branch: (diff | -diff) has its sign bit set iff diff != 0.
-    int nonzero = (diff | (0 - diff)) >>> 63;
+    // data-dependent branch: (diff | -diff) has its sign bit set iff diff != 0. The
+    // negation wraps, so a non-byte element (which the API refuses earlier) cannot trap.
+    int nonzero = (diff | wrapping_sub(0, diff)) >>> 63;
     return nonzero == 0;
 }
 

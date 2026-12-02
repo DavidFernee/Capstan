@@ -130,7 +130,7 @@ def plan_generated(p):
     p.add("PBKDF2 at the edge of every bound", f"pbkdf2 512 {h(rb(256))} {h(rb(1024))} 1 1024", None)
     for a, b, eq in ((b"", b"", True), (b"\x01", b"\x01", True), (rb(64), None, True),
                      (b"abc", b"abd", False), (b"abc", b"bbc", False), (b"abc", b"ab", False),
-                     (b"", b"\x00", False), (b"\x80", b"\x00", False)):
+                     (b"", b"\x00", False), (b"\x80", b"\x00", False), (b"\x00" * 31 + b"\x01", bytes(32), False)):
         b = a if b is None else b
         p.add("sc_ct_equal", f"ct {h(a)} {h(b)}", "true" if eq else "false")
 
