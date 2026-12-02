@@ -917,6 +917,7 @@ List<string> builtin_names() {
     b.push("workspace_open"); b.push("workspace_read_file"); b.push("workspace_close");
     b.push("host_display"); b.push("host_shm"); b.push("host_clock"); b.push("host_close");
     b.push("clock_now_ms"); b.push("display_send"); b.push("display_receive"); b.push("display_status");
+    b.push("display_expect_fd"); b.push("display_read_fd");
     b.push("shm_create"); b.push("shm_write_pixels");
     return b;
 }
@@ -1097,6 +1098,27 @@ Type check_call(Checker c, Node e) {
             expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "DisplayConnection"), "display_receive() connection");
             expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "display_receive() byte limit");
             expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), "display_receive() timeout in milliseconds");
+        }
+        return mk_wrap(TY_OPT, mk_type(TY_TAINT));
+    }
+    if (f == "display_expect_fd") {
+        want_args(c, e, 0, 1, f);
+        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "DisplayConnection"), "display_expect_fd()"); }
+        return mk_type(TY_INT);
+    }
+    if (f == "display_read_fd") {
+        want_args(c, e, 0, 3, f);
+        if (n == 3) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "DisplayConnection"), "display_read_fd() connection");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "display_read_fd() byte count");
+            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), "display_read_fd() byte limit");
+            // The bound must be visible in review: a literal or a named constant, never a
+            // computed value that input could raise (CWE-789).
+            Node mx = e.kids[2];
+            bool constant = mx.k == N_INT || (mx.k == N_VAR && c.const_types.has(mx.s));
+            if (!constant) {
+                error_at(c.ctx, mx, "CWE-789", "display_read_fd() byte limit must be an integer literal or a named constant, so the bound is fixed and visible in review");
+            }
         }
         return mk_wrap(TY_OPT, mk_type(TY_TAINT));
     }
@@ -1508,6 +1530,9 @@ void check_stmt(Checker c, Node s) {
         }
         if (ex.k == N_CALL && (ex.s == "write_file" || ex.s == "write_html_file" || ex.s == "write_log_file" || ex.s == "write_csv_file")) {
             warn_at(c.ctx, s, "CWE-252", "result of " + ex.s + "() is ignored; check whether the write succeeded");
+        }
+        if (ex.k == N_CALL && ex.s == "display_expect_fd") {
+            warn_at(c.ctx, s, "CWE-252", "result of display_expect_fd() is ignored; a negative HostError means no descriptor will be accepted");
         }
         return;
     }
