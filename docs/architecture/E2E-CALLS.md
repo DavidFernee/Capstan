@@ -197,6 +197,49 @@ The proof is one tree induction, as for theorem 4. The `CALL` case runs the argu
 `FNOK` for the callee, and `call_run` brings it back after the call. `NC` subtrees reuse theorem 4
 through `cec_agree`.
 
+#### Theorem 4', the three things stage 1 did not need
+
+Working the statement through against `fn_correct.cap` and `native.cap` settles three points.
+
+1. **Where the functions are.** `PROGAT code P E NP NV DS data lim so` says every function's code is
+   in place: `!f. AT code (E f) (FNCC (DS f) data lim so (NV f) (NP f) E (P f) (E f))`, with `NP f`
+   parameters, `NV f` slots and descriptor `DS f`. The data block, the limit offset and the
+   stack-overflow stop are shared by the whole program, as `native.cap` emits them.
+2. **How much stack a call may write.** In stage 1 an expression writes only its own `DEPTH e`
+   pushes. With calls, recursion makes the depth a run-time quantity, and the only bound is the
+   prologue's check: a frame starts only if `R - 16` is not below the limit word `L`. A frame then
+   writes at most `FR f = NV f + D f + 6` words below its entry `rsp` (slots, the body's pushes,
+   saved `rbp`, descriptor and margin, as theorem 6's memory clause has them). With `F` a bound on
+   every `FR f`, the budget is:
+
+   `STKB R D F L` = `8 * D < 2^64`, `8 * D <= w2n R`, `F <= D`, and `w2n R <= w2n L + 8 * (D - F)`.
+
+   So any frame that passes the check at a push address `PA c R` has `c + F <= D`, and every
+   address the whole call tree writes is some `PA j R` with `j < D`. The memory clause of 4', 5'
+   and 6' is "unchanged outside `PA j R`, `j < D`". A call made at push depth `c` passes the budget
+   `D - SUC c` to the callee (the return address is the `SUC`), and `pa_add` turns the callee's
+   clause into the caller's. `F` and `D` are parameters of the theorems. `native.cap` leaves at least 256 KiB below the
+   limit and refuses any frame above 8,192 words (64 KiB, CWE-121), so `F = 8192` is sound for
+   every program it compiles; before this bound, a frame larger than the margin could pass the
+   check and run past the guard page.
+3. **A callee's store.** In the semantics a call runs its body on a fresh store: arguments in
+   `0 .. m-1`, zero elsewhere. On the machine the parameters are the caller's pushes, but the
+   slots are not cleared (only reference slots are), so a local starts with whatever was on the
+   stack. The two agree only because no local is read before it is assigned, which the checker
+   guarantees: every variable is initialised where it is declared (SPEC). The proof therefore
+   takes a predicate `DA t pm`, "every variable `>= pm` that `t` reads is assigned first on every
+   path", as a hypothesis on each function body, and proves once that
+   `DA t pm ==> (!x. x < pm ==> st1 x = st2 x) ==> EXECC n P t st1` and `EXECC n P t st2` agree on
+   their status and value. The front-end proof (item 3 of the plan) discharges `DA` for every
+   program the checker accepts. Clearing the slots instead would also work, but it would add a
+   store per local to every call to make up for a guarantee the checker already gives.
+
+`FNOK n P E code layout F` is then: for every `f` and every entry state `s` (pc at `E f`, rsp `R`,
+the arguments at `[R + 8 + 8 (NP f - 1 - i)]`, `STKB R D F L` for the limit word `L`), some run
+reaches the stack-overflow stop, or reaches `ret` with `rsp = R`, `rbp` kept, memory unchanged
+outside `PA j R` for `j < D`, and `rax`, the panic or nothing claimed as `EXECC n P (P f)` gives
+status `1`/`0`, `2` or `3` on the arguments' store.
+
 ## Order of work
 
 1. `EVALC`/`EXECC` with calls, and the lemma that they agree with stage 1 on call-free programs.
