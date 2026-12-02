@@ -2180,6 +2180,7 @@ void check_program(Checker c, List<Node> decls, bool need_main) {
     if (error_count(c.ctx) == 0) { check_laundering(c, decls); }
     if (error_count(c.ctx) == 0) { check_password_flow(c, decls); }
     if (error_count(c.ctx) == 0) { check_linear(c, decls); }
+    check_routes(c, decls);
     List<string> pols = c.policies.keys();
     for (int i5 = 0; i5 < pols.len(); i5 += 1) {
         if (let pn = c.policies.get(pols[i5])) {
@@ -2800,6 +2801,302 @@ void check_password_flow(Checker c, List<Node> decls) {
         Node d = decls[j];
         if (d.k == N_FN || d.k == N_POLICY) { pw_body(c, d.kids[d.n]); }
         if (d.k == N_TEST) { pw_body(c, d.kids[0]); }
+    }
+}
+
+// ---- routes (C1, docs/architecture/ROUTES-C1.md) -------------------------------------
+//
+// route METHOD "pattern" [public] policy P load L handle H;
+// The router calls L on the request, evaluates P on L's result and, if it holds, calls H with
+// the grant and those arguments; a route whose handler is not protected(P), or whose loader does
+// not supply exactly P's arguments, does not compile (CWE-862). So there is no way to write a
+// route that skips its access check: the application never writes the authorize call.
+
+// A pattern is "/" or "/" followed by segments separated by single "/": each segment is either
+// a parameter "{name}" or static text of printable ASCII without braces, "%", "?", "#" or spaces.
+// Patterns match the normalised request path, so "." and ".." segments, empty segments ("//")
+// and a trailing "/" are refused: a pattern must not depend on how a path is normalised.
+// Returns "" when the pattern is valid, or the reason.
+string rt_pattern_error(string pat) {
+    if (pat.len() == 0 || pat.at(0) != '/') { return "must start with /"; }
+    // The checker sees the literal's escaped form: any backslash is an escape (a control byte,
+    // a quote) or a literal backslash, which some servers read as "/". None belongs in a path.
+    for (int i = 0; i < pat.len(); i += 1) {
+        if (pat.at(i) == '\\') { return "must not contain escapes or backslashes"; }
+    }
+    if (pat == "/") { return ""; }
+    if (pat.at(pat.len() - 1) == '/') { return "must not end with /"; }
+    List<string> segs = rt_segments(pat);
+    Map<int> names = new Map<int>();
+    for (int i = 0; i < segs.len(); i += 1) {
+        string sg = segs[i];
+        if (sg.len() == 0) { return "must not contain an empty segment (//)"; }
+        if (sg == "." || sg == "..") { return "must not contain a . or .. segment"; }
+        if (sg.at(0) == '{') {
+            if (sg.len() < 3 || sg.at(sg.len() - 1) != '}') { return "names a parameter as {name}, filling the whole segment"; }
+            for (int j = 1; j < sg.len() - 1; j += 1) {
+                int d = sg.at(j);
+                bool ok = (d >= 'a' && d <= 'z') || (d >= 'A' && d <= 'Z') || d == '_' || (j > 1 && d >= '0' && d <= '9');
+                if (!ok) { return "has a parameter name that is not an identifier"; }
+            }
+            string nm = sg.slice(1, sg.len() - 1);
+            if (names.has(nm)) { return "names parameter {" + nm + "} twice"; }
+            names.set(nm, 1);
+        } else {
+            for (int j = 0; j < sg.len(); j += 1) {
+                int ch = sg.at(j);
+                if (ch == '{' || ch == '}') { return "names a parameter as {name}, filling the whole segment"; }
+                if (ch == '%' || ch == '?' || ch == '#' || ch < 33 || ch > 126) { return "must not contain spaces, %, ?, # or non-ASCII text"; }
+            }
+        }
+    }
+    return "";
+}
+
+// The segments of a pattern after its leading "/".
+List<string> rt_segments(string pat) {
+    List<string> out = new List<string>();
+    int start = 1;
+    for (int i = 1; i <= pat.len(); i += 1) {
+        if (i == pat.len() || pat.at(i) == '/') {
+            out.push(pat.slice(start, i));
+            start = i + 1;
+        }
+    }
+    return out;
+}
+
+string rt_lower(string t) {
+    string out = "";
+    for (int i = 0; i < t.len(); i += 1) {
+        int ch = t.at(i);
+        if (ch >= 'A' && ch <= 'Z') { ch = ch + 32; }
+        out = out + char_str(ch);
+    }
+    return out;
+}
+
+// Whether some request path could match both patterns: the same number of segments, and at
+// each position equal static text (ignoring letter case, since servers differ on it) or a
+// parameter on either side. Covers duplicates that differ only in parameter names or case, and a
+// static route shadowed by a parameter route.
+bool rt_overlap(string a, string b) {
+    if (a == "/" || b == "/") { return a == b; }
+    List<string> x = rt_segments(a);
+    List<string> y = rt_segments(b);
+    if (x.len() != y.len()) { return false; }
+    for (int i = 0; i < x.len(); i += 1) {
+        bool px = x[i].len() > 0 && x[i].at(0) == '{';
+        bool py = y[i].len() > 0 && y[i].at(0) == '{';
+        if (!px && !py && rt_lower(x[i]) != rt_lower(y[i])) { return false; }
+    }
+    return true;
+}
+
+// A loader runs before the policy is evaluated, and the policy itself before the decision, so
+// neither may act on the world or change state that outlives the request: through every
+// function and method they reach, they may call only the builtins listed here (reads and pure
+// computation), and may not assign to a field or element or call a collection's mutating
+// methods (a constant can hold a struct, list or map, and a change to it would survive a
+// denial). Locals may be assigned. An allow-list, so a builtin added later is refused until it
+// is classified. Returns "" when the builtin is allowed, or its name.
+string rt_effect_builtin(string f) {
+    if (f == "int_to_str" || f == "char_str" || f == "join" || f == "to_text" || f == "taint" || f == "taint_char") { return ""; }
+    if (f == "validate_ident" || f == "validate_int" || f == "validate_path" || f == "validate_range") { return ""; }
+    if (f == "escape_c" || f == "escape_html" || f == "escape_log" || f == "escape_csv" || f == "escape_json") { return ""; }
+    if (f == "wrapping_add" || f == "wrapping_sub" || f == "wrapping_mul" || f == "wrapping_shl") { return ""; }
+    if (f == "hash" || f == "hash_verify" || f == "verify_password" || f == "needs_rehash" || f == "secret_eq") { return ""; }
+    if (f == "read_file" || f == "clock_now_ms") { return ""; }
+    return f;
+}
+
+// The built-in collection and string methods that only read: an allow-list, like the builtins,
+// so a mutating method (push, set, remove_at, ...) or one added later is refused.
+bool rt_read_method(string m) {
+    return m == "len" || m == "at" || m == "get" || m == "has" || m == "keys" || m == "slice";
+}
+
+string rt_effect_fn(Checker c, Node f, Map<int> seen) {
+    if (seen.has(f.s)) { return ""; }
+    seen.set(f.s, 1);
+    if (f.s2 != "") { return "protected function '" + f.s + "'"; }
+    if (f.kids.len() <= f.n) { return ""; }
+    return rt_effect_node(c, f.kids[f.n], seen);
+}
+
+string rt_effect_node(Checker c, Node n, Map<int> seen) {
+    if (n.k == N_CALL) {
+        if (c.fns.has(n.s)) {
+            if (let g = c.fns.get(n.s)) {
+                string r = rt_effect_fn(c, g, seen);
+                if (r != "") { return r; }
+            }
+        } else {
+            string b = rt_effect_builtin(n.s);
+            if (b != "") { return b + "()"; }
+        }
+    }
+    if (n.k == N_METHOD && n.kids.len() > 0) {
+        Type rt = ty_of(n.kids[0]);
+        bool user = false;
+        if (rt.k == TY_STRUCT) {
+            if (let g = c.fns.get(rt.name + "__" + n.s)) {
+                user = true;
+                string r = rt_effect_fn(c, g, seen);
+                if (r != "") { return r; }
+            }
+        }
+        if (!user && !rt_read_method(n.s)) { return "a ." + n.s + "() that may change a collection"; }
+    }
+    // authorize Q(...) evaluates Q's body, which must meet the same rule
+    if (n.k == N_AUTHORIZE) {
+        if (let q = c.policies.get(n.s)) {
+            if (!seen.has("policy:" + q.s)) {
+                seen.set("policy:" + q.s, 1);
+                if (q.kids.len() > q.n) {
+                    string r = rt_effect_node(c, q.kids[q.n], seen);
+                    if (r != "") { return r; }
+                }
+            }
+        }
+    }
+    if (n.k == N_ASSIGN && n.kids.len() > 0 && n.kids[0].k != N_VAR) {
+        return "an assignment to a field or element";
+    }
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        string r = rt_effect_node(c, n.kids[i], seen);
+        if (r != "") { return r; }
+    }
+    return "";
+}
+
+// The parameter types of f from index start.
+List<Type> rt_params(Node f, int start) {
+    List<Type> out = new List<Type>();
+    for (int i = start; i < f.n; i += 1) { out.push(ty_of(f.kids[i])); }
+    return out;
+}
+
+bool rt_same(List<Type> a, List<Type> b) {
+    if (a.len() != b.len()) { return false; }
+    for (int i = 0; i < a.len(); i += 1) {
+        if (!type_eq(a[i], b[i])) { return false; }
+    }
+    return true;
+}
+
+string rt_list(List<Type> ts) {
+    string out = "";
+    for (int i = 0; i < ts.len(); i += 1) {
+        if (i > 0) { out = out + ", "; }
+        out = out + type_str(ts[i]);
+    }
+    return "(" + out + ")";
+}
+
+void check_routes(Checker c, List<Node> decls) {
+    List<Node> earlier = new List<Node>();
+    Type? req = none;
+    Type? resp = none;
+    for (int d = 0; d < decls.len(); d += 1) {
+        Node r = decls[d];
+        if (r.k != N_ROUTE || r.kids.len() != 3) { continue; }
+        string m = r.s;
+        if (m != "GET" && m != "POST" && m != "PUT" && m != "PATCH" && m != "DELETE") {
+            error_at(c.ctx, r, "", "route method must be GET, POST, PUT, PATCH or DELETE, not '" + m + "'");
+        }
+        string why = rt_pattern_error(r.s2);
+        if (why != "") {
+            error_at(c.ctx, r, "", "route pattern \"" + r.s2 + "\" " + why);
+        }
+        string key = m + " " + r.s2;
+        for (int e = 0; e < earlier.len(); e += 1) {
+            Node o = earlier[e];
+            if (o.s == m && rt_overlap(o.s2, r.s2)) {
+                if (o.s2 == r.s2) {
+                    error_at(c.ctx, r, "CWE-862", "route " + key + " is declared more than once");
+                } else {
+                    error_at(c.ctx, r, "CWE-862", "route " + key + " overlaps route " + m + " " + o.s2 + ": a request could match both, and the two may have different policies");
+                }
+            }
+        }
+        earlier.push(r);
+        Node pn = r.kids[0];
+        Node ln = r.kids[1];
+        Node hn = r.kids[2];
+        if (!c.policies.has(pn.s)) {
+            error_at(c.ctx, pn, "CWE-862", "route " + key + " names '" + pn.s + "', which is not a policy");
+            continue;
+        }
+        if (let p = c.policies.get(pn.s)) {
+            bool pub = p.s2 == "public";
+            if (r.n == 1 && !pub) {
+                error_at(c.ctx, pn, "CWE-862", "route " + key + " is declared public, but policy '" + p.s + "' is not a public policy");
+            }
+            if (r.n == 0 && pub) {
+                error_at(c.ctx, pn, "CWE-862", "route " + key + " uses public policy '" + p.s + "'; declare the route 'public policy' so its openness is visible");
+            }
+            List<Type> want = rt_params(p, 0);
+            string peff = "";
+            if (p.kids.len() > p.n) { peff = rt_effect_node(c, p.kids[p.n], new Map<int>()); }
+            if (peff != "") {
+                error_at(c.ctx, pn, "CWE-862", "route " + key + ": policy '" + p.s + "' runs before the access decision, so it must not act on the world or change shared state, but it reaches " + peff);
+            }
+            // the loader: X? L(R), with X's fields exactly P's parameters
+            if (!c.fns.has(ln.s)) { error_at(c.ctx, ln, "", "route " + key + ": loader '" + ln.s + "' is not a function"); }
+            if (let l = c.fns.get(ln.s)) {
+                if (l.s2 != "") {
+                    error_at(c.ctx, ln, "", "route " + key + ": loader '" + l.s + "' must not be protected");
+                } else {
+                    string eff = rt_effect_fn(c, l, new Map<int>());
+                    if (eff != "") {
+                        error_at(c.ctx, ln, "CWE-862", "route " + key + ": loader '" + l.s + "' runs before the access check, so it must not act on the world or change shared state, but it reaches " + eff);
+                    }
+                }
+                if (l.n != 1) {
+                    error_at(c.ctx, ln, "", "route " + key + ": loader '" + l.s + "' must take exactly one parameter, the request");
+                } else {
+                    Type rt0 = ty_of(l.kids[0]);
+                    if (let q = req) {
+                        if (!type_eq(q, rt0)) { error_at(c.ctx, ln, "", "route " + key + ": loader '" + l.s + "' takes " + type_str(rt0) + ", but other routes' loaders take " + type_str(q)); }
+                    } else {
+                        req = rt0;
+                    }
+                }
+                Type lt = ty_of(l);
+                bool ok = false;
+                if (lt.k == TY_OPT && lt.args.len() == 1 && lt.args[0].k == TY_STRUCT) {
+                    if (let st = c.structs.get(lt.args[0].name)) {
+                        List<Type> got = new List<Type>();
+                        for (int f = 0; f < st.kids.len(); f += 1) {
+                            if (st.kids[f].k == N_FIELD) { got.push(ty_of(st.kids[f])); }
+                        }
+                        ok = rt_same(got, want);
+                    }
+                }
+                if (!ok) {
+                    error_at(c.ctx, ln, "CWE-862", "route " + key + ": loader '" + l.s + "' must return an optional struct whose fields are policy " + p.s + "'s parameters " + rt_list(want) + " in order");
+                }
+            }
+            // the handler: protected(P) with Grant<P> then P's parameters, or, for a public
+            // route, unprotected with P's parameters
+            if (!c.fns.has(hn.s)) { error_at(c.ctx, hn, "CWE-862", "route " + key + ": handler '" + hn.s + "' is not a function"); }
+            if (let h = c.fns.get(hn.s)) {
+                if (r.n == 0 && h.s2 != p.s) {
+                    error_at(c.ctx, hn, "CWE-862", "route " + key + ": handler '" + h.s + "' must be protected(" + p.s + "), so that it runs only with a grant of the route's policy");
+                } else if (r.n == 0 && !rt_same(rt_params(h, 1), want)) {
+                    error_at(c.ctx, hn, "CWE-862", "route " + key + ": handler '" + h.s + "' must take Grant<" + p.s + "> and then policy " + p.s + "'s parameters " + rt_list(want));
+                }
+                if (r.n == 1 && (h.s2 != "" || !rt_same(rt_params(h, 0), want))) {
+                    error_at(c.ctx, hn, "CWE-862", "route " + key + ": the handler of a public route must be unprotected and take policy " + p.s + "'s parameters " + rt_list(want));
+                }
+                if (let q = resp) {
+                    if (!type_eq(q, ty_of(h))) { error_at(c.ctx, hn, "", "route " + key + ": handler '" + h.s + "' returns " + type_str(ty_of(h)) + ", but other routes' handlers return " + type_str(q)); }
+                } else {
+                    resp = ty_of(h);
+                }
+            }
+        }
     }
 }
 

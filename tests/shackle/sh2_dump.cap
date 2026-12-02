@@ -1,0 +1,89 @@
+// Reads "<kind> <hex>" lines and prints what Shackle's SH2 parsers make of the
+// bytes, for tests/shackle/check_sh2.py. Kinds: cose (a CBOR COSE_Key), u2fkey,
+// sig256, sig384, authdata, clientdata, b64 (base64url text). Byte strings are
+// printed as decimal byte values joined by "." (printing untrusted text is not
+// allowed); a rejection prints "error: " and the reason.
+
+string bl(Tainted t) {
+    List<string> out = new List<string>();
+    for (int i = 0; i < t.len(); i += 1) { out.push(int_to_str(t.at(i))); }
+    return join(out, ".");
+}
+
+string key_line(CoseKey k) {
+    if (!k.ok) { return "error: " + k.error; }
+    return "ok alg=" + int_to_str(k.alg) + " x=" + bl(k.x) + " y=" + bl(k.y);
+}
+
+int hexv(int c) {
+    if (c >= 48 && c <= 57) { return c - 48; }
+    if (c >= 97 && c <= 102) { return c - 87; }
+    return -1;
+}
+
+string run_kind(Tainted kind, Tainted b) {
+    if (kind == "cose") {
+        CborDoc d = cbor_decode(b);
+        if (!cbor_ok(d)) { return "error: " + cbor_error(d); }
+        return key_line(cose_key_from(d, 0));
+    }
+    if (kind == "u2fkey") { return key_line(cose_key_from_u2f(b)); }
+    if (kind == "sig256" || kind == "sig384") {
+        int size = 32;
+        if (kind == "sig384") { size = 48; }
+        EcdsaSig s = ecdsa_sig_from_der(b, size);
+        if (!s.ok) { return "error: " + s.error; }
+        return "ok r=" + bl(s.r) + " s=" + bl(s.s);
+    }
+    if (kind == "authdata") {
+        AuthData a = authdata_parse(b);
+        if (!a.ok) { return "error: " + a.error; }
+        string line = "ok rp=" + bl(a.rp_id_hash) + " flags=" + int_to_str(a.flags) + " count=" + int_to_str(a.sign_count);
+        if (a.has_credential) { line = line + " aaguid=" + bl(a.aaguid) + " cred=" + bl(a.credential_id) + " " + key_line(a.key); }
+        if (a.has_extensions) { line = line + " ext=" + int_to_str(sh2_count(a.extensions)); }
+        if (!authdata_flags_consistent(a)) { line = line + " inconsistent"; }
+        return line;
+    }
+    if (kind == "clientdata") {
+        ClientData c = clientdata_parse(b);
+        if (!c.ok) { return "error: " + c.error; }
+        string top = "-";
+        if (c.has_top_origin) { top = bl(c.top_origin); }
+        return "ok type=" + bl(c.type) + " challenge=" + bl(c.challenge) + " origin=" + bl(c.origin) + " cross=" + int_to_str(c.cross_origin) + " top=" + top;
+    }
+    if (kind == "b64") {
+        if (let d = b64url_decode(b, 0, b.len())) { return "ok " + bl(d); }
+        return "error: not base64url";
+    }
+    return "unknown kind";
+}
+
+int main() {
+    while (true) {
+        Tainted line = taint("");
+        if (let got = read_line(1048576)) {
+            line = got;
+        } else {
+            break;
+        }
+        int sp = -1;
+        for (int i = 0; i < line.len(); i += 1) {
+            if (sp < 0 && line.at(i) == 32) { sp = i; }
+        }
+        if (sp < 0 || (line.len() - sp - 1) % 2 != 0) { return 2; }
+        List<Tainted> raw = new List<Tainted>();
+        for (int i = sp + 1; i < line.len(); i += 2) {
+            int hi = hexv(line.at(i));
+            int lo = hexv(line.at(i + 1));
+            if (hi < 0 || lo < 0) { return 2; }
+            raw.push(taint_char(hi * 16 + lo));
+        }
+        println(run_kind(line.slice(0, sp), join(raw, "")));
+    }
+    return 0;
+}
+
+int sh2_count(CborDoc d) {
+    if (let c = cbor_get_count(d, 0)) { return c; }
+    return -1;
+}
