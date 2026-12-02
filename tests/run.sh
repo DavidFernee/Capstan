@@ -910,6 +910,10 @@ if "$C" test -o "$tmp/private_fields.c" "$ROOT/tests/unit/private_fields/tests.c
 else
   bad "private field encapsulation" "$(tail -8 "$tmp/log"; tail -8 "$tmp/private_fields.out" 2>/dev/null)"
 fi
+# C3: the sign-in proofs fixture is one file in two places (accept and reject tests import it).
+if cmp -s "$ROOT/tests/reject/auth/factors.cap" "$ROOT/tests/accept/lib/auth_factors.cap"; then
+  ok "sign-in proofs fixture identical for the accept and reject tests (C3)"
+else bad "C3 fixture" "tests/reject/auth/factors.cap and tests/accept/lib/auth_factors.cap differ"; fi
 
 section "experimental region heap: opaque state and reference boundaries"
 if out="$("$C" build -o "$tmp/ccam_heap_opaque_probe.c" "$ROOT/verification/ccam_heap_opaque_probe.cap" 2>&1)"; then
