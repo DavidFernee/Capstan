@@ -24,13 +24,20 @@
 //   runtime's CWE-400 check. The collector for native programs is milestone N2.
 // - Deep recursion: every function checks the stack pointer against a limit set
 //   from RLIMIT_STACK at start-up, and stops with the C runtime's CWE-674 message
-//   instead of running into the guard page.
+//   instead of running into the guard page. The check covers a frame's top, so a frame
+//   may use at most NX_MAX_FRAME_WORDS words (64 KiB); a larger one is refused (CWE-121).
 // - Code is mapped read+execute and data read+write: no page is both writable
 //   and executable, and the stack is not executable.
 
 const int NX_TEXT_BASE = 4194304;          // 0x400000
 const int NX_DATA_BASE = 268435456;        // 0x10000000
 const int NX_HDR = 232;                    // ELF header + 3 program headers
+// The most stack words one frame may use below its descriptor: slots plus the deepest run of
+// temporaries. The prologue checks only the frame's top against the stack limit, so the whole
+// frame must fit in the margin left below the limit (at least 256 KiB, see native_start);
+// 64 KiB leaves the rest for the runtime routines a body calls. A larger frame could pass the
+// check and still run past the guard page (stack clash), so it is refused at compile time.
+const int NX_MAX_FRAME_WORDS = 8192;
 const int NX_HEAP_BYTES = 4294967296;      // 4 GiB reserved, committed on use
 const int NX_OUT_CAP = 65536;              // standard-output buffer
 
@@ -127,6 +134,7 @@ struct NGen {
     // Precise collection (milestone N5): what the collector may treat as a reference.
     bool track;              // generating a Capstan function body: pushes and calls are recorded
     List<bool> tstack;       // the words pushed so far in this function, true for references
+    int tmax;                // the most words tstack has held in this function
     List<int> sp_at;         // safepoints: code offset of each call's return address
     List<List<int>> sp_refs; // ... and the reference words on the stack at that call (0 = top)
     List<int> slot_refs;     // frame offsets of this function's reference slots and parameters
@@ -502,7 +510,10 @@ void tpush(NGen g, bool ref) { tpush_r(g, RAX, ref); }
 
 void tpush_r(NGen g, int r, bool ref) {
     push_r(g, r);
-    if (g.track) { g.tstack.push(ref); }
+    if (g.track) {
+        g.tstack.push(ref);
+        if (g.tstack.len() > g.tmax) { g.tmax = g.tstack.len(); }
+    }
 }
 
 void tpop(NGen g, int r) {
@@ -2316,6 +2327,16 @@ void nx_function(NGen g, Node f) {
     mov_ri(g, RAX, 0);
     epilogue(g);
     frame_finish(g, patches, "frame:" + label);
+    frame_bound(g, f);
+}
+
+// Refuse a frame too large for the stack-limit margin (NX_MAX_FRAME_WORDS).
+void frame_bound(NGen g, Node at) {
+    int words = g.nslots + g.tmax;
+    if (words > NX_MAX_FRAME_WORDS) {
+        error_at(g.c.ctx, at, "CWE-121", "this function needs " + int_to_str(words) + " words of stack for its locals and temporaries; the native backend allows at most " + int_to_str(NX_MAX_FRAME_WORDS) + " (64 KiB) per frame, so that the stack-limit check covers the whole frame. Split the function");
+        g.failed = true;
+    }
 }
 
 // The prologue of a Capstan function: frame descriptor, stack check, slots zeroed (so a
@@ -2325,6 +2346,7 @@ List<int> frame_enter(NGen g) {
     List<int> at = new List<int>();
     g.track = true;
     g.tstack = new List<bool>();
+    g.tmax = 0;
     push_r(g, RBP);
     mov_rr(g, RBP, RSP);
     nb(g, 104);
@@ -2407,6 +2429,7 @@ void emit_init_globals(NGen g, List<Node> decls) {
             }
         }
     }
+    if (decls.len() > 0) { frame_bound(g, decls[0]); }
     epilogue(g);
     frame_finish(g, patches, "frame:init globals");
 }
@@ -2702,7 +2725,7 @@ string? native_generate(Checker c, List<Node> decls, int rt_file, string map_pat
         fn_lab: new Map<int>(), rt_lab: new Map<int>(), lits: new Map<int>(), globals: new Map<int>(),
         vnames: new List<string>(), vdisp: new List<int>(), scope_marks: new List<int>(), nslots: 0,
         brk: new List<int>(), cont: new List<int>(), ret: mk_type(TY_VOID), failed: false, nfiles: 0,
-        track: false, tstack: new List<bool>(), sp_at: new List<int>(), sp_refs: new List<List<int>>(),
+        track: false, tstack: new List<bool>(), tmax: 0, sp_at: new List<int>(), sp_refs: new List<List<int>>(),
         slot_refs: new List<int>(), descs: new Map<int>(), roots: new List<int>(), const_ints: new Map<int>()};
     // Fixed words, then the 256 one-byte strings.
     for (int i = 0; i < ND_CHARS; i += 1) { db(g, 0); }
