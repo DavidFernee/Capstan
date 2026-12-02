@@ -1,0 +1,23 @@
+// spec: decl.linear
+// C3 (AUTH-FORMS-RFC §3b): sign-in proofs are single-use and made only by the library. Every
+// path consumes each proof exactly once, and a session needs the second factor, which needs
+// the first. tests/reject/auth_*.cap are the mistakes this rules out.
+import "lib/auth_factors.cap";
+
+string sign_in(string account, bool password_ok, bool code_ok) {
+    if (let first = check_password(account, password_ok)) {
+        if (let second = check_totp(first, code_ok)) {
+            Session s = issue_session(second);
+            return "session for " + session_account(s);
+        }
+        return "second factor failed";
+    }
+    return "password failed";
+}
+
+int main() {
+    println(sign_in("ada", true, true));
+    println(sign_in("bob", true, false));
+    println(sign_in("eve", false, true));
+    return 0;
+}

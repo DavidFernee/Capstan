@@ -1,0 +1,15 @@
+// expect: CWE-1341
+// spec: decl.linear
+import "auth/factors.cap";
+
+// One second-factor proof used to issue two sessions.
+int main() {
+    if (let first = check_password("ada", true)) {
+        if (let second = check_totp(first, true)) {
+            Session a = issue_session(second);
+            Session b = issue_session(second);
+            println(session_account(a) + session_account(b));
+        }
+    }
+    return 0;
+}

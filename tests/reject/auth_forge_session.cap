@@ -1,0 +1,13 @@
+// expect: opaque struct Session may be constructed only within its defining module
+// spec: decl.struct
+import "auth/factors.cap";
+
+// A session made after the password alone, skipping the second factor.
+int main() {
+    if (let first = check_password("ada", true)) {
+        Session s = new Session{account: "ada"};
+        if (let second = check_totp(first, true)) { println(session_account(issue_session(second))); }
+        println(session_account(s));
+    }
+    return 0;
+}
