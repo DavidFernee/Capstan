@@ -103,9 +103,14 @@ class Reject(Exception):
     pass
 
 
-def ref_decode(data):
+def ref_decode(data, start=0, allow_trailing=False, ends=None):
+    """Decodes one item at start. Without allow_trailing it must fill the input.
+    With it, the item's end offset is appended to ends."""
+    data = data[start:]
     if len(data) > MAX_BYTES:
-        raise Reject("size")
+        if not allow_trailing:
+            raise Reject("size")
+        data = data[:MAX_BYTES]
     state = {"items": 0}
 
     def utf8(b):
@@ -189,8 +194,10 @@ def ref_decode(data):
         return ("map", pairs), p
 
     v, p = item(0, 0)
-    if p != len(data):
+    if not allow_trailing and p != len(data):
         raise Reject("trailing")
+    if ends is not None:
+        ends.append(start + p)
     return v
 
 
