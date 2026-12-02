@@ -144,6 +144,82 @@ acceptance tests are in §10.
 - **Acceptance test for the gate:** a list of the primitives in use, checked against §4.9's
   table, fails CI if any non-approved primitive appears in Gangway.
 
+## 3b. Misuse inventory: security mistakes made impossible (D14)
+
+**Governing principle (David, 2 December): "Any area that a programmer could make a security
+mistake should be impossible."** It applies to Gangway, to forms and windows, and to the vault
+(VAULT-RFC §1c). Every place an application programmer could get security wrong is made impossible
+in one of two ways:
+
+- **(a) The compiler rejects it.** The mistake cannot be written: the type system cannot express it,
+  or the checker refuses it. A *reject test*, a program containing the mistake, must fail to
+  compile with the named CWE.
+- **(b) The library decides it.** There is no API to change it. A *no-bypass test* proves there is
+  no way round. Each library's public API surface is pinned (§10, A16): a new public function, type
+  or parameter fails CI until it is reviewed. Tuning parameters accept only stricter values, and
+  checker rule C13 rejects lowering them.
+
+Checker rules C1–C14 are listed after the table.
+
+| Area | How it is made impossible | CWE | Proof |
+|---|---|---|---|
+| Password storage | (a) Only `hash_password` can make a `PasswordHash`, and it has no constructor (C5). Bosun columns accept only that type (§7). (b) Scheme, cost and salt come from the table | 256, 759, 760, 916 | Reject: building a `PasswordHash` from a string, storing a password in a `string` column. No-bypass: the scheme tests (#754), B4-P |
+| Password comparison | (a) A password is a `Secret`, which cannot be compared with `==` (already enforced); only `verify_password` compares, in constant time | 208, 697 | Reject: `==` on a `Secret`. Timing test on verification |
+| Algorithm, key size, mode | (b) No API takes an algorithm, key size or mode. Each library uses its scheme table (§4.9, VAULT §4.12); the table test refuses non-approved entries | 326, 327 | No-bypass: API-surface pin; table test; inventory of the primitives in use |
+| Nonce or IV | (a) `Nonce` values come only from the library's CSPRNG generator, are used once (linear, C3), and cannot be built from bytes (C4) | 323, 329 | Reject: building a `Nonce`, or using one twice |
+| Randomness source | (a) Keys, tokens and salts are `Secret` values made only by `random_secret` (OS CSPRNG). No seedable or non-cryptographic generator can produce them (C4) | 330, 338 | Reject: making a key from `int`s or a non-cryptographic generator |
+| Constant-time comparison | (a) Tokens and MACs are `Secret`; comparing them is possible only through `secret_eq` | 208 | Reject: `==` on tokens |
+| Session creation and rotation | (a) Only `issue_session(FirstFactorPassed, SecondFactorPassed)` makes a session. The proofs are linear (C3) and rotation is part of issuing. (b) No session-id API | 287, 308, 384 | Reject: making a `Session` or a proof. No-bypass: the §4.3 acceptance tests |
+| Expiry and clock | (a) `WallTime` and `MonotonicTime` are separate types (C10). (b) Expiry is computed and enforced only in the library, within fixed bounds | 613, 672 | Reject: mixing clock types. Expired-session tests |
+| Cookie flags | (b) The cookie is written only by Gangway: `__Host-`, `Secure`, `HttpOnly`, `SameSite`. No cookie API for session values | 614, 1004, 1275 | No-bypass: header tests on every response path |
+| CSRF | (b) The router accepts state-changing methods only through form handlers that check the token and `Origin`. (a) A `GET` handler cannot take a state-changing grant (C2, Q2) | 352 | Reject: a state-changing grant on `GET`. Requests with a missing or wrong token or a cross-origin request are rejected |
+| Output escaping | (a) Responses are `Html` only. `Tainted` values reach markup only through `escape_html`, and the existing context rules reject unsafe positions. Script and inline-style contexts cannot be expressed (C7) | 79, 116 | The existing CWE-79 reject tests, extended to the form renderer |
+| Header injection | (a) Headers are built only from typed values; a raw header string with CR or LF cannot be written (C12) | 113 | Reject: a `Tainted` value in a header |
+| Authorization on every route | (a) A route can be registered only with a `protected(P)` handler or an explicit `Public` policy; an unguarded handler does not compile (C1) | 862 | Reject: registering an unguarded handler |
+| Authorization *rules* (business logic) | **Cannot be made fully impossible.** Whether a policy is *right* (who may edit which record) is application logic. Mitigations: policies must be total (C11); resource policies follow the `OwnsAccount` pattern; Anchor generates negative tests for every policy (another user, signed out, an expired session, a missing grant) | 639, 863 | Residual risk stated; generated negative tests are required for release |
+| Secrets in logs, errors, telemetry | (a) A `Secret` cannot be printed, joined into text, serialised or put into an error or telemetry value (C2, which extends the existing CWE-532 rules) | 200, 209, 532 | Reject: each sink with a `Secret` |
+| User enumeration | (b) The library writes the messages, status codes and timing for sign-in, sign-up and recovery; apps cannot change them | 203, 204, 208 | Uniform-response test; timing test with unknown and known accounts |
+| Open redirect | (a) A redirect takes only a `LocalPath`, which can come only from validating a same-origin relative path (C6) | 601 | Reject: a redirect to a `string` or `Tainted` value |
+| Rate limits | (b) Applied by the library before verification; tuning only toward stricter values (C13) | 307, 770 | Throttle tests; reject: loosening a limit |
+| MFA and device-trust issuance | (a) Proofs and `DeviceProof` are linear and cannot be constructed (C3). (b) No API skips a factor | 287, 308 | The §4.3 and §4.7a acceptance tests |
+| Recovery | (b) The recovery flow belongs to the library, with two proofs, the time delay and notices (N3). Apps can only start it | 640 | Recovery tests (A6); the absence of an override API |
+| TLS and transport | (b) Topsail sets TLS versions and suites from the approved list, with no override; plain HTTP serves only loopback in development. (a) Only Topsail's server builtins can open listeners (C14) | 295, 319, 757 | No-bypass: a non-loopback plain listener is refused; downgrade tests |
+| CORS | (b) Off by default; allowed origins only as exact `Origin` values, never `*` with credentials | 942 | Reject: wildcard with credentials (C13); preflight tests |
+| Clickjacking | (b) `frame-ancestors 'none'` always set | 1021 | Header tests |
+| Server-side validation | (b) Handlers receive only the output of `validate(form, ...)`; client-side hints never replace it | 602 | Reject: reading raw form input in a handler (C9) |
+| Mass assignment | (b) Validation returns only the fields the form declares | 915 | Test: undeclared fields are dropped |
+| Injection into storage | (a) Bosun queries are parameterised by type; a query cannot be built from `Tainted` text (BOSUN-4) | 89 | Reject: `Tainted` in query text |
+| File upload and paths | (a) Uploads arrive as `Tainted` bytes with a library-made `SafeName` inside a capability directory; no path can be formed from `Tainted` text (C8). (b) Size and type limits | 22, 434 | Reject: a path from `Tainted` text. Traversal and oversize tests |
+| Deserialising untrusted input | (a) No generic deserialisation; untrusted input is decoded only by schema-specific, bounded decoders into `Tainted` fields (C9). Capstan has no reflection | 502 | Reject: decoding into an arbitrary type. Fuzzed decoders |
+| Vault export and sharing | See VAULT-RFC §1c | 200, 311 | — |
+
+**Residual risk that cannot be made impossible, stated plainly:**
+- application authorization *rules* (above);
+- what an application chooses to show to an authorised user;
+- denial of service caused by application logic;
+- social engineering of users;
+- deployment outside the code (for example a reverse proxy's TLS);
+- a compromised host, compiler or runtime.
+
+**Checker rules this needs** (native-path lead's lane, stage A16):
+
+| Rule | What it enforces |
+|---|---|
+| C1 | No route without a `protected(P)` handler or an explicit `Public` policy |
+| C2 | `Secret` reaches no sink: print, joining into text, serialisation, error or telemetry; no state-changing grant on `GET` |
+| C3 | Linear single-use values: factor proofs, `DeviceProof`, pending tokens, nonces (builds on K1.1) |
+| C4 | Opaque crypto types (`Key`, `Nonce`, `Secret` from `random_secret` only); no construction from bytes or `int`s |
+| C5 | `PasswordHash` and `LegacyCredential` can be made only by their library functions |
+| C6 | `LocalPath` only from same-origin validation |
+| C7 | No script or inline-style contexts in `Html` built from `Tainted` |
+| C8 | `SafeName` and capability directories for file paths |
+| C9 | Handlers receive only validated form output; no generic deserialiser |
+| C10 | `WallTime` and `MonotonicTime` are distinct types |
+| C11 | Policies are total: every path returns, and every case of an enum is handled |
+| C12 | Typed header values; no CR or LF from `Tainted` |
+| C13 | Library tuning parameters accept only stricter values: a bounded-literal check |
+| C14 | Network listeners only through Topsail |
+
 ## 4. The authentication library (Gangway)
 
 Proposed home: `lib/gangway/` ("Gangway" is the working name, D3). All of its public state is in `opaque struct` types, so callers
@@ -711,6 +787,7 @@ The requirement therefore lands in two steps:
 | A12 | N4: aPAKE, gated. Until then, path 2 (passkey-first) and path 3 (client-side PBKDF2-SHA-512 pre-hash) | Worker 3; Worker 2 (proofs) to assess candidate constructions | The approved-primitive inventory test; the server never receives the raw password (test double); gate review when an approved hybrid construction exists |
 | A13 | N5 and N6: checker rules for impossible states (session only from two proofs, single-use linear proofs, no plaintext out of `Secret`, no unsalted record type) and defaults that cannot be loosened | Native-path lead (checker); Worker 3 (library) | Negative compile tests for each impossible state; a test that every tunable default rejects looser values |
 | A14 | N7: device-bound sessions with silent hybrid re-signing every few minutes; step-up on a risk signal | Worker 3 | A stolen session token is rejected from another device; a failed re-signature ends the session; no prompt on the clean path (CI action count) |
+| A16 | §3b impossible-mistake rules: checker rules C1–C14; reject tests for every (a) row; no-bypass tests and a pinned public API surface for every (b) row; Anchor's generated negative tests for application policies | **Native-path lead** (C1–C14 in the checker); Worker 3 (library no-bypass tests and the API pin); Codex (Anchor generated tests); Worker 6 (keeping the inventory current) | Every row of §3b has a passing reject or no-bypass test; a new public symbol in `lib/gangway`, forms or the vault fails CI until reviewed |
 | A15 | §1a usability programme: harness, scripts, baseline comparison | Worker 4 (Shroud), with Worker 6 for reporting | Published rounds meeting every §1a target before a release claims them |
 | — | Documentation at each stage (SPEC, STATUS, this RFC's status) | Worker 6 | Docs train |
 
@@ -763,4 +840,7 @@ first template is GUI-only (D1). The web template needs A5.
   AAL2/AAL3 and OWASP ASVS 5.0 L3, and usability better than that baseline, measured.
 - **D13 (was Q16).** All the novel mechanisms N1–N7 are approved, still bound by D9 and D10. N4
   (OPAQUE) is gated on a conformant construction (§3a).
+- **D14.** "Any area that a programmer could make a security mistake should be impossible." It
+  is the governing principle for Gangway, forms, windows and the vault. The misuse inventory is in
+  §3b and VAULT-RFC §1c; the residual risk is stated there.
 - **D11 (was Q6).** The coordinating Claude session owns Topsail (P4) and Bosun's Locker (P7).

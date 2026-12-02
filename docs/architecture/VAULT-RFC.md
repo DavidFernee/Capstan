@@ -62,6 +62,27 @@ ASD, no SHA-1, and hybrid post-quantum.
 | N-V3 | **Key transparency for sharing:** recipients' public keys published in an append-only, signed log that clients audit (in the style of CONIKS, or Apple's Contact Key Verification) | A server cannot substitute a recipient's key unnoticed | No manual fingerprint checks on the common path | Hybrid signatures (ECDSA P-384 plus ML-DSA-87) and SHA-384 Merkle trees | Research-grade in open source; operational cost of the log | **Approved** (V9) |
 | N-V4 | **Compiler-enforced secret egress:** a decrypted item is a `Secret` that can reach only the autofill sink for its exact origin, the clipboard with expiry, or an export; any other flow is a compile error | Leaks through logs, accessibility or the wrong origin become impossible states | Nothing for the user to do | — | Needs checker support (native-path lead) | **Approved** (V2, with AUTH-FORMS-RFC A13) |
 
+## 1c. Misuse inventory for the vault (D6)
+
+The principle and method of AUTH-FORMS-RFC §3b apply: every mistake is either **(a)** rejected by
+the compiler, with a reject test, or **(b)** decided by the library, with a no-bypass test. The rows
+of §3b also apply (crypto choice, nonces, randomness, secrets in logs, deserialisation). The rows
+below are specific to the vault.
+
+| Area | How it is made impossible | CWE | Proof |
+|---|---|---|---|
+| Unlock without the hardware factor | (b) The unlock key needs the factor's output; no API accepts its absence (D1) | 308 | No-bypass: unlock fails with every combination that lacks the factor |
+| KDF and costs | (b) From the scheme table only; the table test refuses entries below the floor | 916 | Table tests |
+| Plaintext leaving the vault | (a) A decrypted item is a `Secret` that can reach only three sinks: exact-origin autofill, the clipboard with expiry, or export (N-V4, C2) | 200, 312, 532 | Reject: every other sink |
+| Autofill to the wrong origin | (a) A fill takes an `Origin` value that only the canonical exact-match function produces | 346 | Reject: filling with a `string`. The phishing corpus |
+| Export | (b) The export is sealed by default; a plaintext export needs the full second factor and an explicit confirmation through the library; no raw export API | 311 | No-bypass: the export API surface |
+| Sharing | (b) Only hybrid sealing to verified recipient keys (N-V3); no API to share in plaintext or to an unverified key | 311, 322 | Reject: sharing a plain `Secret`. Key-substitution test |
+| Sync | (b) The library verifies every manifest; no API accepts an unverified manifest | 345, 353 | Rollback and fork tests |
+| Zeroisation | (b) Zeroisation on lock or drop belongs to the runtime and library (P7); apps cannot keep a decrypted copy outside a `Secret` (a) | 226, 244 | Memory-disclosure tests (V8) |
+
+Residual risk: a user who exports in plaintext after confirming, or who shares with the wrong
+person. The confirmation step and the required second factor are the mitigation.
+
 ## 2. Scope
 
 **In scope:**
@@ -436,5 +457,6 @@ the unlock KDF is not memory-hard.
   post-quantum one together until the conventional one is deprecated and PQC is standard (§4.12).
 - **D5.** The design principle and usability targets of §1a, and the mechanisms N-V1 to N-V4 of
   §1b, are approved, still bound by D2–D4.
+- **D6.** Every security mistake an application programmer could make is made impossible (§1c; AUTH-FORMS-RFC §3b and D14).
 - **D4.** No SHA-1 anywhere. Breach checking is SHA-256 based only, and the remote check ships
   when such a service exists or is built (§4.6).
