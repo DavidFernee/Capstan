@@ -12,13 +12,18 @@ import "hmac.cap";
 import "kdf.cap";
 import "drbg.cap";
 import "entropy.cap";
+import "jitter.cap";
 import "core_kat.cap";
 
-// The min-entropy assumed per byte of operating-system randomness, for the health-test
-// cutoffs and the amount conditioned (design §12 L2). The operating system claims full
-// entropy (8 bits per byte); without our own SP 800-90B assessment of it, Seachest
-// assumes half that, so each 64-byte seed conditions 144 bytes.
-const int SC_OS_ENTROPY_H = 4;
+// The min-entropy per raw sample of the CPU-jitter noise source (jitter.cap), for the
+// health-test cutoffs and the number of samples conditioned (design §12 L2). NIST's
+// SP800-90B_EntropyAssessment (non-IID track, 1,000,000 samples, and the restart test,
+// 1,000 x 1,000; docs/seachest/ENTROPY.md) gave min(H_original, 8 x H_bitstring, H_r,
+// H_c) = 3.58 bits per 8-bit sample on the development platform. Seachest uses the whole
+// number below it: health-test cutoffs 8 (repetition count) and 182 (adaptive
+// proportion), and 192 samples per conditioned 64-byte block. Each tested platform's own
+// assessment must be at least this.
+const int SC_ENTROPY_H = 3;
 
 List<int> sc_text_bytes(string s) {
     List<int> out = new List<int>();
@@ -26,8 +31,9 @@ List<int> sc_text_bytes(string s) {
     return out;
 }
 
-// n samples of operating-system randomness, one per byte.
-List<int> sc_os_samples(int n) {
+// n bytes of operating-system randomness (os_random_bytes): mixed into the DRBG's
+// personalisation string, not credited as entropy.
+List<int> sc_os_bytes(int n) {
     List<int> out = new List<int>();
     while (out.len() < n) {
         int take = n - out.len();
@@ -39,16 +45,21 @@ List<int> sc_os_samples(int n) {
     return out;
 }
 
+// n raw samples from the noise source, from a fresh source (jitter.cap).
+List<int> sc_noise_samples(int n) {
+    return sc_jitter_samples(n);
+}
+
 // 64 bytes of full-entropy input: fresh samples through e's continuous health tests and
 // SHA-512 conditioning; an empty list once e has failed (sc_entropy_reason says why).
-List<int> sc_os_conditioned(ScEntropy e) {
-    List<int> samples = sc_os_samples(sc_entropy_samples_needed(e));
+List<int> sc_noise_conditioned(ScEntropy e) {
+    List<int> samples = sc_noise_samples(sc_entropy_samples_needed(e));
     List<int> out = sc_entropy_condition(e, samples);
     sc_ct_wipe(samples);
     return out;
 }
 
-// A DRBG seeded from the operating system through e: e's start-up test over startup (at
+// A DRBG seeded from the noise source through e: e's start-up test over startup (at
 // least 1,024 samples, then wiped), then conditioned entropy input and nonce. The DRBG is
 // not live (sc_drbg_live is false) if e fails; sc_entropy_reason(e) says why.
 ScDrbg sc_seed_drbg(ScEntropy e, List<int> startup, List<int> perso) {
@@ -70,9 +81,15 @@ ScDrbg sc_unseeded_drbg() {
 // As sc_seed_drbg, for a source that has already passed its start-up test.
 ScDrbg sc_seed_drbg_started(ScEntropy e, List<int> perso) {
     ScDrbg d = sc_unseeded_drbg();
-    List<int> input = sc_os_conditioned(e);
-    List<int> nonce = sc_os_conditioned(e);
-    if (input.len() == 64 && nonce.len() == 64) { d = sc_drbg_instantiate(input, nonce, perso); }
+    List<int> input = sc_noise_conditioned(e);
+    List<int> nonce = sc_noise_conditioned(e);
+    // The operating system's randomness goes into the personalisation string: mixed in,
+    // never credited as entropy (the entropy input and nonce come from the noise source).
+    List<int> os = sc_os_bytes(32);
+    List<int> tagged = sc_drbg_cat(perso, os);
+    sc_ct_wipe(os);
+    if (input.len() == 64 && nonce.len() == 64) { d = sc_drbg_instantiate(input, nonce, tagged); }
+    sc_ct_wipe(tagged);
     sc_ct_wipe(input);
     sc_ct_wipe(nonce);
     return d;

@@ -57,7 +57,7 @@ The module has **no non-approved mode** and contains no non-approved algorithm (
 | SHAKE128, SHAKE256 | FIPS 202 | inside ML-KEM and ML-DSA only | (with ML-KEM/ML-DSA) |
 | HMAC-SHA-256/384/512 | FIPS 198-1 | MAC; keys of 112–8,192 bits; tags of 128 bits to full length | [A-number] |
 | AES-256-GCM | FIPS 197, SP 800-38D | authenticated encryption; 96-bit IV generated inside the module from the DRBG (SP 800-38D §8.2.2); 128-bit tag | [A-number] |
-| HMAC_DRBG (HMAC-SHA-512) | SP 800-90A Rev. 1 | random bits; no derivation function; reseed; prediction resistance available | [A-number] |
+| HMAC_DRBG (HMAC-SHA-512) | SP 800-90A Rev. 1 | random bits; no derivation function; reseed; prediction resistance available; seeded from Seachest's own entropy source (SP 800-90B, [ESV number]) | [A-number] |
 | KDA, HKDF (two-step) | SP 800-56C Rev. 2 | key derivation with HMAC-SHA-256/384/512; also used for hybrid Z ‖ T | [A-number] |
 | PBKDF2 | SP 800-132 | HMAC-SHA-256/512; at least 1,000 iterations; salt at least 128 bits | [A-number] |
 | ECDSA | FIPS 186-5 | P-256 with SHA-256, P-384 with SHA-384: key generation (testing candidates), public-key validation, signature generation and verification | [A-number] |
@@ -200,7 +200,7 @@ No claim is made. For information:
 
 | SSP | Kind | Generated | Entered / output | Stored | Zeroised |
 | --- | --- | --- | --- | --- | --- |
-| Entropy input (OS samples, conditioned output) | CSP | read from the OS, conditioned with SHA-512 | never output | transient | after seeding |
+| Entropy input (raw noise samples, conditioned output) | CSP | Seachest's CPU-jitter noise source, health-tested, conditioned with SHA-512 | never output | transient | after seeding |
 | DRBG state (Key, V) | CSP | SP 800-90A instantiate/reseed | never output | module handle | `seachest_zeroise`; process exit |
 | AES-256 keys | CSP | DRBG, or imported | entered in plaintext by import; never output | opaque key value | `seachest_aead_key_zeroise` |
 | HMAC keys | CSP | DRBG, or imported | entered in plaintext by import; never output | opaque key value | `seachest_mac_key_zeroise` |
@@ -252,11 +252,12 @@ before it is returned:
 - ECDH keys: recompute Q = dG;
 - ML-KEM keys: encapsulate to the new key and decapsulate.
 
-**Entropy-source health tests** (SP 800-90B §4.4), with min-entropy H = 4 bits per 8-bit
-sample and α = 2^-20:
+**Entropy-source health tests** (SP 800-90B §4.4), on the raw samples of Seachest's
+CPU-jitter noise source, with min-entropy H = 3 bits per 8-bit sample (assessed:
+[ENTROPY.md](ENTROPY.md)) and α = 2^-20:
 
-- repetition count test (cutoff 6);
-- adaptive proportion test (window 1,024, cutoff 105);
+- repetition count test (cutoff 8);
+- adaptive proportion test (window 1,024, cutoff 182);
 - a start-up test over the first 1,024 samples.
 
 **Error state.** Any failure enters the error state, which is process-wide:
@@ -300,11 +301,15 @@ These are known gaps, stated so a laboratory and NIST see them up front.
 1. **CAVP certificates.** The ACVP harness and registration are ready (ACVP.md). NIST
    demo-server credentials, an upload client, and production runs through the laboratory
    remain.
-2. **The entropy source.** The interim noise source is the operating system's random
-   interface, with H = 4 asserted per sample. That figure needs an SP 800-90B assessment:
-   either Seachest's own noise source with an ESV certificate (the design's goal), or
-   reliance on an ESV-certified OS source named in this policy. The routes, and the
-   recommendation, are in [ENTROPY.md](ENTROPY.md).
+2. **The entropy source.** Seachest has its own CPU-jitter noise source.
+   - **Assessed so far:** with NIST's SP 800-90B tool on one development platform, giving
+     3.58 bits per sample; the module uses H = 3.
+   - **Still needed for an ESV certificate:**
+     - the laboratory's collection on each tested platform;
+     - the entropy justification;
+     - the ESV submission itself.
+
+   See [ENTROPY.md](ENTROPY.md).
 3. **The integrity technique.** The test compares a SHA-256 digest. The laboratory should
    confirm whether that meets ISO/IEC 19790 §7.10.2 at Level 1 for this module, or whether
    an approved MAC (HMAC-SHA-256 with a build-time key) or a digital signature is needed.

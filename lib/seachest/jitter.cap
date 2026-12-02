@@ -1,0 +1,59 @@
+// Seachest internal: the CPU-jitter noise source (design §12 L2; docs/seachest/ENTROPY.md,
+// route B). Not part of the public API.
+//
+// The noise is the variation in how long a fixed piece of work takes: a walk through
+// 64 KiB of memory driven by a linear congruential generator, with arithmetic on each
+// step. Caches, the memory system, pipelines, interrupts and frequency changes make the
+// time vary from one run to the next in ways no program controls. A raw sample is the
+// low 8 bits of the time, in nanoseconds (seachest_clock_ns), taken by one run of the
+// work. Only the low bits are used: the high bits change slowly and carry little entropy.
+//
+// The source is non-physical (SP 800-90B §2.2.1) and makes no IID claim. Its min-entropy
+// per sample, H, must come from an SP 800-90B assessment of raw samples on each tested
+// platform (tests/seachest/jitter/ captures them; NIST's SP800-90B_EntropyAssessment
+// estimates H). Until then Seachest assumes SC_ENTROPY_H (selftest.cap), well below the
+// prototype's estimates. The health tests (entropy.cap) watch every raw sample.
+//
+// The walk's pseudo-random addresses are not secret (they are a fixed function of a
+// counter); the secret is the timing. Raw samples are wiped once conditioned.
+
+struct ScJitter {
+    List<int> mem;  // the 64 KiB working set (8,192 words)
+    int x;          // the walk's state
+    int prev;       // the clock at the end of the previous sample
+}
+
+const int SC_JITTER_WORDS = 8192;
+const int SC_JITTER_STEPS = 64;
+
+ScJitter sc_jitter_new() {
+    List<int> mem = new List<int>();
+    for (int i = 0; i < SC_JITTER_WORDS; i += 1) { mem.push((i * 2654435761) & 0xFFFF); }
+    ScJitter j = new ScJitter{mem: mem, x: 1, prev: seachest_clock_ns()};
+    // One discarded sample, so the first kept sample times the work alone.
+    sc_jitter_sample(j);
+    return j;
+}
+
+// One raw sample: run the work, and take the low 8 bits of the time it took.
+int sc_jitter_sample(ScJitter j) {
+    int x = j.x;
+    for (int i = 0; i < SC_JITTER_STEPS; i += 1) {
+        x = wrapping_add(wrapping_mul(x, 6364136223846793005), 1442695040888963407);
+        int at = (x >>> 40) & (SC_JITTER_WORDS - 1);
+        j.mem[at] = j.mem[at] ^ (x & 0xFFFF);
+    }
+    j.x = x;
+    int now = seachest_clock_ns();
+    int delta = now - j.prev;
+    j.prev = now;
+    return delta & 0xFF;
+}
+
+// n raw samples from a fresh source.
+List<int> sc_jitter_samples(int n) {
+    ScJitter j = sc_jitter_new();
+    List<int> out = new List<int>();
+    for (int i = 0; i < n; i += 1) { out.push(sc_jitter_sample(j)); }
+    return out;
+}
