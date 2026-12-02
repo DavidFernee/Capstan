@@ -78,48 +78,79 @@ All of these are `opaque`, so an application cannot build, change or look inside
     registrable domain, or the origin's host when the application has no web side.
   - Until Topsail exists, `relying_party_local(app_id)` makes one for in-process GUI apps from a
     string literal, and only in `main`. This follows the same issuer rule as `host_display`, so
-    an RP ID can never be built from runtime text.
+    an RP ID can never be built from runtime text. A reject test covers a computed string.
 - **`RegistrationRequest` and `AuthenticationRequest`:** the options to send to a browser as
   JSON, or to give to the native client. They carry the challenge. An application can serialise
   them only to the response body (as `Html` or JSON, through Topsail).
-- **`PendingRegistration` and `PendingAuthentication`:** **linear** (K1.1). They are created only
-  by `begin_*` and released only by `finish_*` or `abandon_*`. That makes the challenge
-  single-use at compile time within one process.
+- **`PendingRegistration`, `PendingPasskeySignIn` and `PendingSecondFactor`:** **linear** (K1.1).
+  - They are created only by their `begin_*` function and released only by the matching
+    `finish_*` or `abandon_*`.
+  - That makes the challenge single-use at compile time within one process.
+  - The kind of authentication is fixed at `begin_*`, so it is a type, not a value: there is no
+    kind parameter to get wrong, and `finish_*` for one kind cannot take the other's pending
+    value.
 - **`Credential`:** what to store for an account: credential ID, COSE public key, sign count,
   backup flags, transports and the user handle. It is made only by `finish_registration` and is
   stored only through Bosun's `Credential` column type. It has no constructor from bytes.
 - **Factor proofs:** `PasskeySignIn` and `SecondFactorPassed`. These are Gangway's proofs (§4.7),
-  linear, and minted only by `finish_authentication`. Which one is minted is decided by the
-  library (§4.3).
+  linear, and minted only by `finish_passkey_sign_in` and `finish_second_factor` respectively.
+  Each is returned on its own, as a linear optional (`T?`), never inside an enum or a struct:
+  K1.1 (#731) lets linear values live only in locals, parameters, results and optionals.
 
 ### 4.2 Relying-party operations
 
 ```
 PendingRegistration begin_registration(RelyingParty rp, AccountHandle user, Session s, CredentialList existing)
-RegistrationRequest registration_request(PendingRegistration p)        // borrows p
-Credential? finish_registration(PendingRegistration p, Tainted response, Origin from)
-PendingAuthentication begin_authentication(RelyingParty rp, Session s, AuthenticationKind kind, CredentialList allowed)
-AuthenticationResult finish_authentication(PendingAuthentication p, Tainted response, Origin from, CredentialStore store)
+RegistrationRequest registration_request(PendingRegistration p)        // a method: borrows p
+Credential? finish_registration(PendingRegistration p, Tainted response, Origin from, CredentialStore store)
+
+PendingPasskeySignIn begin_passkey_sign_in(RelyingParty rp, Session s)
+PasskeySignIn? finish_passkey_sign_in(PendingPasskeySignIn p, Tainted response, Origin from, CredentialStore store)
+
+PendingSecondFactor begin_second_factor(RelyingParty rp, Session s, PasswordVerified account)
+SecondFactorPassed? finish_second_factor(PendingSecondFactor p, Tainted response, Origin from, CredentialStore store)
+
+AuthenticationRequest authentication_request(PendingPasskeySignIn p)   // methods: borrow p
+AuthenticationRequest second_factor_request(PendingSecondFactor p)
+
 void abandon_registration(PendingRegistration p)
-void abandon_authentication(PendingAuthentication p)
+void abandon_passkey_sign_in(PendingPasskeySignIn p)
+void abandon_second_factor(PendingSecondFactor p)
 ```
 
-- **`AuthenticationKind`** has exactly two values:
-  - `PasskeySignIn`: user verification is required, and no password comes first;
-  - `SecondFactorAfterPassword`: user presence is enough, so U2F keys qualify, and it needs
-    Gangway's `FirstFactorPassed` proof as an argument.
-  
-  There is no third value and no flags parameter.
-- **`AuthenticationResult`** is an enum: `SignedIn(PasskeySignIn)`, `SecondFactor(SecondFactorPassed)`
-  or `Rejected(RejectReason)`. `RejectReason` is for audit only. Gangway shows the user one
-  uniform message.
-- **Web flows** cross requests, and linear values cannot live in collections. For the web, the
-  pending value is therefore held by Gangway's server-side ceremony store, keyed to the session:
-  - `begin_*` stores it;
-  - `take_pending(session)` removes it and returns it (as a linear optional), so a second
-    `finish_*` for the same challenge finds nothing;
-  - the store expires entries after 5 minutes (a library constant, which can only be lowered,
-    by C13).
+- **Two kinds of authentication, two types.**
+  - **Passkey sign-in:** user verification is required, and no password comes first. Only
+    `finish_passkey_sign_in` can mint `PasskeySignIn`, and only when UV is set.
+  - **Second factor:** user presence is enough, so U2F keys qualify. It can begin only for an
+    account whose password was just checked: `PasswordVerified` is a non-linear opaque record
+    that only Gangway makes, naming the account and the session. `finish_second_factor` mints
+    only `SecondFactorPassed`. That proof is useless alone, because Gangway's `issue_session`
+    needs it together with `FirstFactorPassed`.
+  - There is no kind parameter and no flags parameter.
+- **Results.** Each `finish_*` returns a linear optional: the proof on success, `none` on any
+  rejection.
+  - The reason never reaches the application. The library writes it to Gangway's audit log
+    itself (AUTH-FORMS-RFC §4.8), and Gangway shows the user one uniform message.
+  - **Why no result enum:** under K1.1 an enum cannot hold a linear value. An earlier draft
+    returned `AuthenticationResult { SignedIn(PasskeySignIn), SecondFactor(SecondFactorPassed),
+    Rejected(...) }`, which would not compile.
+  - The native-path lead has proposed a K1.1 follow-up to the kernel lane: an enum with a linear
+    payload is itself linear, and `match` releases it. If that lands, a single result enum
+    could return, but this API does not depend on it.
+- **Web flows: the ceremony store.** Web ceremonies cross requests, and linear values cannot live
+  in collections.
+  - Gangway's server-side ceremony store therefore holds a **plain, non-linear record**: the
+    challenge, the RP, the session, the ceremony type and the expiry.
+  - `begin_*` writes the record.
+  - `take_pending_*(session)` **deletes the record and re-mints the linear pending value** from
+    it, in one atomic delete-and-return in Bosun. Only Shackle can mint a pending value; there
+    is no constructor.
+  - A second `finish_*` for the same challenge therefore finds nothing.
+  - Entries expire after 5 minutes (a library constant, which can only be lowered, by C13).
+- **What linear types guarantee here.** They make the challenge single-use only within one
+  process. Across processes or servers, single use rests on the store's atomic delete-and-return.
+  A test runs two concurrent `finish_*` calls racing for one challenge, and exactly one may
+  succeed.
 
 ### 4.3 What the library decides (no parameters)
 
@@ -127,26 +158,27 @@ void abandon_authentication(PendingAuthentication p)
 |---|---|
 | Challenge | 32 bytes from the CSPRNG, one per ceremony, bound to the session and the RP, single-use |
 | Algorithms offered (`pubKeyCredParams`) | ES256, then ES384. Nothing else is accepted at registration |
-| User verification | `required` for `PasskeySignIn` and for every registration of a passkey; `preferred` for `SecondFactorAfterPassword`, where an assertion without UV mints only `SecondFactorPassed` |
+| User verification | `required` for passkey sign-in and for every registration of a passkey; `preferred` for the second factor, where an assertion with or without UV mints only `SecondFactorPassed` |
 | Resident keys | `required` for passkeys, `discouraged` for second-factor keys |
 | Attestation | `none` requested by default; verified per §5.4 if present |
 | Timeout | 120 s for registration, 60 s for authentication (constants that can only be lowered) |
-| Sign-count regression | Rejected, and the credential is flagged for review (§5.3, step 14) |
+| Sign-count regression | When both the stored and the received counts are non-zero and the received one is not greater: rejected, and the credential is flagged for review (§5.3, step 12). A zero count means no counter and is accepted |
 | Excluded credentials | The account's existing credentials are always sent as `excludeCredentials` |
 
 ### 4.4 Client operations (native)
 
 ```
 AuthenticatorList enumerate(UsbFido usb)                                   // UsbFido: an authority issued only in main (§8.3)
-Credential? register_with(Authenticator a, PendingRegistration p, UserPrompt ui)
-AuthenticationResult authenticate_with(Authenticator a, PendingAuthentication p, UserPrompt ui, CredentialStore store)
+Credential? register_with(Authenticator a, PendingRegistration p, UserPrompt ui, CredentialStore store)
+PasskeySignIn? sign_in_with(Authenticator a, PendingPasskeySignIn p, UserPrompt ui, CredentialStore store)
+SecondFactorPassed? second_factor_with(Authenticator a, PendingSecondFactor p, UserPrompt ui, CredentialStore store)
 VaultUnlock? derive_vault_secret(Authenticator a, VaultCredential c, VaultSalt salt, UserPrompt ui)
 ResetOutcome reset(Authenticator a, ResetConfirmation confirm, UserPrompt ui)
 ```
 
 - **In-process use** is the Anchor GUI template and the vault. The native client and the RP
-  verifier run in the same process, and the client's output goes straight into
-  `finish_registration` or `finish_authentication`. The application cannot skip verification,
+  verifier run in the same process, and the client's output goes straight into the matching
+  `finish_*`. The application cannot skip verification,
   because the client returns no credential or proof by itself.
 - **`UserPrompt`** is Shroud's prompt surface. It asks for the PIN in a secure field, shows
   "touch your key", reports wrong-PIN retries and lock-out, and offers Cancel (which sends
@@ -241,9 +273,9 @@ Each step has a negative test (`tests/shackle/reject_*`) that fails exactly that
     counter and is accepted.
 13. The new sign count and BS are stored.
 14. The proof is minted:
-    - `PasskeySignIn` only if the kind was `PasskeySignIn` and UV was set;
-    - `SecondFactorPassed` for `SecondFactorAfterPassword` (and that path requires the
-      `FirstFactorPassed` proof).
+    - by `finish_passkey_sign_in`, `PasskeySignIn`, and only if UV was set;
+    - by `finish_second_factor`, `SecondFactorPassed`, for the account named by
+      `PasswordVerified`. Gangway's `issue_session` still needs `FirstFactorPassed` as well.
 
 ### 5.4 Attestation policy
 
@@ -276,10 +308,10 @@ The policy is a library-defined enum on the `RelyingParty`. It is set once, in `
 
 | Area | How it is made impossible | CWE | Proof |
 |---|---|---|---|
-| Challenge reuse or a predictable challenge | (a) Challenges exist only inside linear `Pending*` values made by `begin_*` from the CSPRNG; `finish_*` releases them; there is no challenge type or constructor (C3, C4) | 330, 294 | Reject: two `finish_*` with one pending value; building a pending value. Replay test: a second response to the same challenge is rejected |
+| Challenge reuse or a predictable challenge | (a) Challenges exist only inside linear `Pending*` values made by `begin_*` from the CSPRNG; `finish_*` releases them; there is no challenge type or constructor (C3, C4). (b) Across requests, the ceremony store's atomic delete-and-return (§4.2) | 330, 294 | Reject: two `finish_*` with one pending value; building a pending value. Replay test: a second response to the same challenge is rejected. Race test: two concurrent `finish_*` for one challenge, exactly one succeeds |
 | RP ID or origin from untrusted text | (a) `RelyingParty` is made only from Topsail's `Origin` or a literal in `main`; `finish_*` takes the request's `Origin`, typed by Topsail | 346, 1385 | Reject: a `RelyingParty` from a `string` or `Tainted`. Tests: wrong origin, wrong RP ID hash, cross-origin, a sub-domain |
-| Skipping user verification for passkey sign-in | (b) UV is decided by `AuthenticationKind`; only `PasskeySignIn` mints `PasskeySignIn`, only with UV set | 287, 308 | Test: an assertion without UV gives `Rejected` for `PasskeySignIn` |
-| U2F or a no-UV key as a single factor | (a) `SecondFactorAfterPassword` needs a `FirstFactorPassed` proof and mints only `SecondFactorPassed` | 308 | Reject: calling it without the proof. Test: no path from a U2F assertion to `issue_session` alone |
+| Skipping user verification for passkey sign-in | (a) The kind is a type (`PendingPasskeySignIn`); (b) only `finish_passkey_sign_in` mints `PasskeySignIn`, and only with UV set | 287, 308 | Reject: passing a `PendingSecondFactor` to `finish_passkey_sign_in`. Test: an assertion without UV gives `none` |
+| U2F or a no-UV key as a single factor | (a) `begin_second_factor` needs Gangway's `PasswordVerified`; `finish_second_factor` mints only `SecondFactorPassed`, and `issue_session` needs `FirstFactorPassed` too | 308 | Reject: `begin_second_factor` without `PasswordVerified`; `issue_session` with only `SecondFactorPassed`. Test: no path from a U2F assertion to a session alone |
 | Verification step skipped or reordered | (b) No partial API: one call does all steps | 347 | A test per step (§5.2, §5.3); API-surface pin |
 | Accepting a weak or unexpected algorithm | (b) Only ES256 and ES384, from the scheme table; no algorithm parameter | 327 | Tests: RS256, EdDSA, `alg` and `crv` mismatch, a point not on the curve |
 | Cloned authenticator (sign count) | (b) Regression always rejects and flags; no setting | 287 | Test: equal and lower counts rejected; zero counter accepted |
@@ -338,26 +370,37 @@ The policy is a library-defined enum on the `RelyingParty`. It is set once, in `
 - **`hmac-secret`:** one or two 32-byte salts, encrypted with the shared secret from protocol 2;
   the output is decrypted and authenticated, then wrapped as a `Secret`.
 - **CTAP1/U2F fallback:** `U2F_REGISTER` and `U2F_AUTHENTICATE` (check-only and enforce) for keys
-  that do not list `FIDO_2_0`. These keys can only be `SecondFactorAfterPassword` credentials.
+  that do not list `FIDO_2_0`. These keys can only be second-factor credentials (`PendingSecondFactor`).
 
 ### 8.3 USB HID host builtins (request to the native-path lead)
 
-The pattern is the same as the display and file-descriptor builtins: opaque handles, issuers
-only in `main`, all I/O bounded, all input `Tainted`, kernel entry only.
+The pattern is the one agreed for the display and inbound-descriptor builtins:
+- the issuer exists only in `main`;
+- handles are opaque;
+- all I/O is bounded, with `max` and `timeout_ms` as compile-time constants (as for the
+  inbound-fd builtins), and the library also caps every timeout (`FIDO_MAX_TIMEOUT_MS`);
+- everything read is `Tainted`;
+- the runtime only enters the kernel.
 
 | Builtin | Meaning |
 |---|---|
 | `host_usb_fido()` → `UsbFido` | An issuer, only in `main`. It grants access to FIDO HID devices only (usage page `0xF1D0`, usage 1) |
-| `fido_devices(u, max)` → `List<FidoDevice>` | Enumerates matching devices (Linux: `/dev/hidraw*` filtered by report descriptor; macOS: IOHIDManager matching; Windows: see below) |
-| `fido_open(d)` → `FidoHandle?` | Opens one device exclusively |
-| `fido_write(h, report64, timeout_ms)` → `int` | Writes exactly one 64-byte output report |
-| `fido_read(h, timeout_ms)` → `Tainted?` | Reads one 64-byte input report, or `""` on timeout |
-| `host_close(h)` | Released exactly once, like other host handles (linear once K1.1 lands) |
+| `fido_devices(u, max)` → `List<FidoDevice>` | Enumerates matching devices, at most `max` (a constant). On Linux it scans `/dev/hidraw*`, reading each report descriptor with `ioctl(HIDIOCGRDESCSIZE)` and `ioctl(HIDIOCGRDESC)` and keeping those whose usage page is `0xF1D0` |
+| `fido_open(d)` → `FidoHandle?` | Opens the device. **`FidoHandle` is linear (K1.1)** from the start and is released only by `host_close`. Isolation from other programs using the same key comes from CTAPHID channel allocation (`CTAPHID_INIT`, §8.1); `hidraw` has no exclusive open |
+| `fido_write(h, report, timeout_ms)` → `bool` | Writes exactly one 64-byte output report. The runtime prepends report ID 0, so 65 bytes go to `hidraw`. A report that is not exactly 64 bytes, or a short write, poisons the handle, and the result is `false` |
+| `fido_read(h, timeout_ms)` → `FidoRead` | `FidoRead` is an enum (not linear): `Report(Tainted)`, exactly 64 bytes; `Timeout`; or `Gone`. **Removing a key is a normal event** (`Gone`, from `POLLHUP` or `ENODEV`), not an error. An input report of any other length is a protocol violation and poisons the handle |
+| `host_close(h)` | Releases a `FidoHandle` exactly once |
 
+- **Native backend: Linux ELF only.** In native, the client is `hidraw` through direct system
+  calls: `openat`, `ioctl` (`HIDIOCGRDESCSIZE` and `HIDIOCGRDESC`), `poll`, `read` and `write`.
+- **macOS and Windows: C backend only for now.**
+  - The macOS path (IOHIDManager) and the Windows path (`webauthn.dll`, D3) need framework calls,
+    which the native backend has no route to.
+  - So on those platforms the *client* side is available only through the C backend.
+  - Relying-party verification is pure Capstan and runs everywhere.
 - **Windows.** Since Windows 10 1903, unelevated programs cannot open FIDO HID devices; Windows
-  routes them through `webauthn.dll`. On Windows the client side therefore needs a different
-  backend: the platform WebAuthn API, through one narrow builtin whose shape is agreed with the
-  native-path lead (D3). RP verification is unaffected.
+  routes them through `webauthn.dll`. The Windows client is therefore the platform WebAuthn API,
+  through one narrow builtin whose shape is agreed with the native-path lead (D3).
 - **macOS.** Access to FIDO HID devices through IOHIDManager works unprivileged.
 - **Linux.** It needs the usual `udev` rule (shipped by most distributions, as for libfido2).
 
@@ -432,7 +475,7 @@ become live when Seachest lands, so no stub ever accepts a signature in a releas
 | SH1 | CBOR decoder and canonical encoder over `Tainted`, with RFC 8949 vectors and fuzzing | — |
 | SH2 | COSE keys, DER ECDSA signature reader, authenticator data, `clientDataJSON` and response decoder | SH1 |
 | SH3 | RP verification (§5.2, §5.3, attestation `none`, `packed` self, `fido-u2f`) against vectors; signature checks through the Seachest interface, live when it lands | SH2; Seachest L1 for live signatures |
-| SH4 | Linear `Pending*`, `RelyingParty`, the factor-proof types and reject tests | K1.1 (#731); Gangway's proof types |
+| SH4 | Linear `Pending*`, `RelyingParty`, the factor-proof types, the ceremony store's atomic take and reject tests | K1.1 (#731); Gangway's proof types; Bosun for the store |
 | SH5 | CTAPHID framing and the software authenticator (CTAP2.1 and CTAP1) | SH1 |
 | SH6 | Native client: `GetInfo`, `MakeCredential`, `GetAssertion`, ClientPIN protocol 2, `hmac-secret`, reset; Shroud prompts | SH5; HID builtins (§8.3); Seachest ECDH, HKDF, AES-CBC |
 | SH7 | `Trusted` attestation policy: X.509 DER for `x5c`, trust anchors | SH3 |
@@ -461,3 +504,21 @@ These are David's decisions on the open questions of the first draft.
 - **Crypto module name:** Worker 3's cryptographic module is Seachest (#759); Lazarette remains
   the vault's name.
   when it is announced.
+
+### Review changes (native-path lead, 2 December)
+
+- **No enum carries a linear proof.** Under K1.1, linear values live only in locals, parameters,
+  results and optionals. Passkey sign-in and the second factor are now two types
+  (`PendingPasskeySignIn`, `PendingSecondFactor`), each with its own `finish_*` returning its proof
+  as a linear optional (§4.2). The proposed K1.1 follow-up (linear enums) is not needed.
+- **The ceremony store** holds plain records, and `take_pending_*` re-mints the linear value in an
+  atomic delete-and-return; there is a race test (§4.2).
+- **USB HID builtins** (§8.3):
+  - native is Linux `hidraw` only, and macOS and Windows clients are C-backend only;
+  - `fido_read` returns `FidoRead { Report, Timeout, Gone }`;
+  - writes are exactly 64 bytes (65 with the report ID) and return `bool`;
+  - `max` and timeouts are constants with a library ceiling;
+  - "exclusive" is dropped;
+  - `FidoHandle` is linear.
+- The sign-count summary says "both non-zero"; `relying_party_local` gets a reject test for a
+  computed string.
