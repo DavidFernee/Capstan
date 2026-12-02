@@ -1,0 +1,152 @@
+// spec: builtins.crypto
+// Stage L1b test driver, built with lib/seachest/{sha512,hmac,kdf,ct}.cap and run by
+// check.py, which writes one command per line on standard input and compares each
+// output line with the answer it expects (ACVP and RFC vectors, hashlib). Fields are
+// separated by one space; a byte string is lowercase hex, "-" for the empty string.
+//
+//   sha ALG MSG                          -> digest
+//   mct ALG ALTERNATE INITLEN SEED       -> 100 digests, one per line (ACVP SHA-2 MCT)
+//   hmac ALG KEY MSG TAGLEN              -> the leftmost TAGLEN bytes of the MAC
+//   hmacv ALG KEY MSG TAG                -> true / false (sc_hmac_verify)
+//   hkdf ALG SALT IKM INFO L             -> OKM
+//   extract ALG SALT IKM                 -> PRK
+//   expand ALG PRK INFO L                -> OKM
+//   pbkdf2 ALG PASSWORD SALT ITER DKLEN  -> DK (sc_pbkdf2, approved bounds)
+//   pbkdf2any ALG PASSWORD SALT ITER DKLEN -> DK (sc_pbkdf2_any_salt)
+//   ct A B                               -> true / false (sc_ct_equal)
+//
+// A function that refuses its parameters returns an empty list, printed as "-".
+
+// The line's space-separated fields, each as its list of byte values.
+List<List<int>> fields(Tainted line) {
+    List<List<int>> out = new List<List<int>>();
+    List<int> cur = new List<int>();
+    for (int i = 0; i < line.len(); i += 1) {
+        int c = line.at(i);
+        if (c == 32) {
+            out.push(cur);
+            cur = new List<int>();
+        } else {
+            cur.push(c);
+        }
+    }
+    out.push(cur);
+    return out;
+}
+
+// True when field f spells word.
+bool is(List<int> f, string word) {
+    if (f.len() != word.len()) { return false; }
+    for (int i = 0; i < f.len(); i += 1) {
+        if (f[i] != word.at(i)) { return false; }
+    }
+    return true;
+}
+
+int digit(int c) {
+    if (c >= 48 && c <= 57) { return c - 48; }
+    if (c >= 97 && c <= 102) { return c - 87; }
+    return 0;
+}
+
+List<int> unhex(List<int> s) {
+    List<int> out = new List<int>();
+    for (int i = 0; i + 1 < s.len(); i += 2) { out.push(digit(s[i]) * 16 + digit(s[i + 1])); }
+    return out;
+}
+
+int num(List<int> s) {
+    int v = 0;
+    for (int i = 0; i < s.len(); i += 1) { v = v * 10 + digit(s[i]); }
+    return v;
+}
+
+string hex(List<int> bytes) {
+    if (bytes.len() == 0) { return "-"; }
+    string digits = "0123456789abcdef";
+    List<string> parts = new List<string>();
+    for (int i = 0; i < bytes.len(); i += 1) {
+        parts.push(digits.slice(bytes[i] >>> 4, (bytes[i] >>> 4) + 1) + digits.slice(bytes[i] & 15, (bytes[i] & 15) + 1));
+    }
+    return join(parts, "");
+}
+
+List<int> digest(int alg, List<int> msg) {
+    if (alg == 384) { return sc_sha384(msg); }
+    return sc_sha512(msg);
+}
+
+// ACVP SHA-2 Monte Carlo test; the alternate version fixes every message at the seed's
+// length, truncating or zero-padding A || B || C.
+void mct(int alg, bool alternate, int initLen, List<int> seed) {
+    List<int> s = seed;
+    for (int j = 0; j < 100; j += 1) {
+        List<int> a = s;
+        List<int> b = s;
+        List<int> c = s;
+        List<int> md = s;
+        for (int i = 0; i < 1000; i += 1) {
+            List<int> msg = new List<int>();
+            for (int x = 0; x < a.len(); x += 1) { msg.push(a[x]); }
+            for (int y = 0; y < b.len(); y += 1) { msg.push(b[y]); }
+            for (int z = 0; z < c.len(); z += 1) { msg.push(c[z]); }
+            if (alternate) {
+                List<int> fixed = new List<int>();
+                for (int q = 0; q < initLen; q += 1) {
+                    if (q < msg.len()) { fixed.push(msg[q]); } else { fixed.push(0); }
+                }
+                msg = fixed;
+            }
+            md = digest(alg, msg);
+            a = b;
+            b = c;
+            c = md;
+        }
+        println(hex(md));
+        s = md;
+    }
+}
+
+List<int> prefix(List<int> xs, int n) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < n && i < xs.len(); i += 1) { out.push(xs[i]); }
+    return out;
+}
+
+void run(List<List<int>> f) {
+    List<int> op = f[0];
+    if (is(op, "sha")) {
+        println(hex(digest(num(f[1]), unhex(f[2]))));
+    } else if (is(op, "mct")) {
+        mct(num(f[1]), is(f[2], "1"), num(f[3]), unhex(f[4]));
+    } else if (is(op, "hmac")) {
+        println(hex(prefix(sc_hmac(num(f[1]), unhex(f[2]), unhex(f[3])), num(f[4]))));
+    } else if (is(op, "hmacv")) {
+        println(to_text(sc_hmac_verify(num(f[1]), unhex(f[2]), unhex(f[3]), unhex(f[4]))));
+    } else if (is(op, "hkdf")) {
+        println(hex(sc_hkdf(num(f[1]), unhex(f[2]), unhex(f[3]), unhex(f[4]), num(f[5]))));
+    } else if (is(op, "extract")) {
+        println(hex(sc_hkdf_extract(num(f[1]), unhex(f[2]), unhex(f[3]))));
+    } else if (is(op, "expand")) {
+        println(hex(sc_hkdf_expand(num(f[1]), unhex(f[2]), unhex(f[3]), num(f[4]))));
+    } else if (is(op, "pbkdf2")) {
+        println(hex(sc_pbkdf2(num(f[1]), unhex(f[2]), unhex(f[3]), num(f[4]), num(f[5]))));
+    } else if (is(op, "pbkdf2any")) {
+        println(hex(sc_pbkdf2_any_salt(num(f[1]), unhex(f[2]), unhex(f[3]), num(f[4]), num(f[5]))));
+    } else if (is(op, "ct")) {
+        println(to_text(sc_ct_equal(unhex(f[1]), unhex(f[2]))));
+    } else {
+        println("unknown command");
+    }
+}
+
+void main() {
+    bool more = true;
+    while (more) {
+        if (let line = read_line(1048576)) {
+            run(fields(line));
+        } else {
+            more = false;
+        }
+    }
+}

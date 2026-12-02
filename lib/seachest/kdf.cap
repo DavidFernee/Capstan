@@ -1,0 +1,124 @@
+// Seachest internal: key derivation. Not part of the public API; callers use
+// lib/seachest/api.cap.
+//
+// - HKDF (RFC 5869), which is the two-step key derivation of SP 800-56C Rev. 2 §5 with
+//   HMAC as the randomness extraction and HMAC in feedback mode (SP 800-108 with an
+//   empty IV and a one-byte counter) as the expansion: sc_hkdf_extract, sc_hkdf_expand
+//   and sc_hkdf, with HMAC-SHA-256, HMAC-SHA-384 or HMAC-SHA-512.
+// - PBKDF2 (SP 800-132 §5.3) with HMAC-SHA-256 or HMAC-SHA-512: sc_pbkdf2.
+//
+// Algorithms are named as in hmac.cap (SC_HMAC_SHA256 and so on). Every function returns
+// an empty list for a parameter outside its bounds, so a caller tells failure from a
+// result by the length (a valid result is never empty).
+//
+// Secret: input keying material, salts used as HKDF keys, PRKs, passwords and every
+// intermediate block. Public: algorithms, lengths and the PBKDF2 iteration count. Loops
+// and branches depend only on public values; secrets flow through HMAC and XOR, and
+// working copies are wiped before return.
+
+import "hmac.cap";
+import "ct.cap";
+
+// HKDF: the largest input keying material, salt or info accepted, in bytes. SP 800-56C
+// allows far more; the module bounds every input (design §8).
+const int SC_HKDF_MAX_INPUT = 65536;
+
+// PBKDF2 bounds, the same as lib/crypto.cap and the password scheme table: a password of
+// at most 256 bytes, a salt of 16 (128 bits, SP 800-132 §5.1) to 1024 bytes, a derived key
+// of 1 to 1024 bytes, and at most 600,000 iterations x output blocks of work.
+const int SC_PBKDF2_MAX_PASSWORD = 256;
+const int SC_PBKDF2_MIN_SALT = 16;
+const int SC_PBKDF2_MAX_SALT = 1024;
+const int SC_PBKDF2_MAX_DK = 1024;
+const int SC_PBKDF2_MAX_WORK = 600000;
+
+// HKDF-Extract(salt, IKM) = HMAC(salt, IKM): a PRK of sc_hmac_out_len(alg) bytes. An empty
+// salt means HashLen zero bytes (RFC 5869 §2.2), which HMAC's zero padding makes the same
+// key. Bounds: salt and ikm at most SC_HKDF_MAX_INPUT bytes; ikm may not be empty.
+List<int> sc_hkdf_extract(int alg, List<int> salt, List<int> ikm) {
+    if (!sc_hmac_alg_ok(alg)) { return new List<int>(); }
+    if (salt.len() > SC_HKDF_MAX_INPUT || ikm.len() > SC_HKDF_MAX_INPUT || ikm.len() == 0) { return new List<int>(); }
+    return sc_hmac(alg, salt, ikm);
+}
+
+// HKDF-Expand(PRK, info, L): L bytes of output keying material. Bounds: prk at least
+// HashLen bytes and at most SC_HKDF_MAX_INPUT; info at most SC_HKDF_MAX_INPUT bytes;
+// 1 <= L <= 255 x HashLen (RFC 5869 §2.3).
+List<int> sc_hkdf_expand(int alg, List<int> prk, List<int> info, int length) {
+    if (!sc_hmac_alg_ok(alg)) { return new List<int>(); }
+    int hl = sc_hmac_out_len(alg);
+    if (prk.len() < hl || prk.len() > SC_HKDF_MAX_INPUT || info.len() > SC_HKDF_MAX_INPUT) { return new List<int>(); }
+    if (length < 1 || length > 255 * hl) { return new List<int>(); }
+    ScHmac c = sc_hmac_init(alg, prk);
+    List<int> okm = new List<int>();
+    List<int> t = new List<int>();
+    List<int> input = new List<int>();
+    for (int i = 1; okm.len() < length; i += 1) {
+        // T(i) = HMAC(PRK, T(i-1) || info || i)
+        input = sc_hmac_copy(t);
+        for (int j = 0; j < info.len(); j += 1) { input.push(info[j]); }
+        input.push(i);
+        sc_ct_wipe(t);
+        t = sc_hmac_mac(c, input);
+        sc_ct_wipe(input);
+        for (int q = 0; q < hl && okm.len() < length; q += 1) { okm.push(t[q]); }
+    }
+    sc_ct_wipe(t);
+    sc_hmac_wipe(c);
+    return okm;
+}
+
+// Extract then expand. Bounds as the two steps.
+List<int> sc_hkdf(int alg, List<int> salt, List<int> ikm, List<int> info, int length) {
+    List<int> prk = sc_hkdf_extract(alg, salt, ikm);
+    if (prk.len() == 0) { return prk; }
+    List<int> okm = sc_hkdf_expand(alg, prk, info, length);
+    sc_ct_wipe(prk);
+    return okm;
+}
+
+// PBKDF2 with HMAC-SHA-256 or HMAC-SHA-512 (SP 800-132 §5.3): dkLen bytes, or an empty
+// list if a bound is not met. Bounds: alg is SC_HMAC_SHA256 or SC_HMAC_SHA512; password
+// 0..SC_PBKDF2_MAX_PASSWORD bytes; salt SC_PBKDF2_MIN_SALT..SC_PBKDF2_MAX_SALT bytes;
+// 1 <= dkLen <= SC_PBKDF2_MAX_DK; iterations >= 1 and iterations x ceil(dkLen / hLen) <=
+// SC_PBKDF2_MAX_WORK. The API chooses the approved iteration count (the scheme table).
+List<int> sc_pbkdf2(int alg, List<int> password, List<int> salt, int iterations, int dkLen) {
+    if (salt.len() < SC_PBKDF2_MIN_SALT) { return new List<int>(); }
+    return sc_pbkdf2_any_salt(alg, password, salt, iterations, dkLen);
+}
+
+// sc_pbkdf2 without the 128-bit minimum salt length, for published known-answer vectors
+// whose salts are shorter (RFC 7914 §11). Not for the API: SP 800-132 requires the
+// minimum for approved use.
+List<int> sc_pbkdf2_any_salt(int alg, List<int> password, List<int> salt, int iterations, int dkLen) {
+    if (alg != SC_HMAC_SHA256 && alg != SC_HMAC_SHA512) { return new List<int>(); }
+    if (password.len() > SC_PBKDF2_MAX_PASSWORD || salt.len() > SC_PBKDF2_MAX_SALT) { return new List<int>(); }
+    if (dkLen < 1 || dkLen > SC_PBKDF2_MAX_DK || iterations < 1) { return new List<int>(); }
+    int hl = sc_hmac_out_len(alg);
+    int blocks = (dkLen + hl - 1) / hl;
+    if (iterations > SC_PBKDF2_MAX_WORK / blocks) { return new List<int>(); }
+    ScHmac c = sc_hmac_init(alg, password);
+    List<int> dk = new List<int>();
+    for (int i = 1; i <= blocks; i += 1) {
+        // U_1 = HMAC(P, S || INT(i)); U_j = HMAC(P, U_{j-1}); T_i = U_1 ^ ... ^ U_c.
+        List<int> first = sc_hmac_copy(salt);
+        first.push((i >>> 24) & 0xFF);
+        first.push((i >>> 16) & 0xFF);
+        first.push((i >>> 8) & 0xFF);
+        first.push(i & 0xFF);
+        List<int> u = sc_hmac_mac(c, first);
+        sc_ct_wipe(first);
+        List<int> acc = sc_hmac_copy(u);
+        for (int j = 1; j < iterations; j += 1) {
+            List<int> next = sc_hmac_mac(c, u);
+            sc_ct_wipe(u);
+            u = next;
+            for (int q = 0; q < hl; q += 1) { acc[q] = acc[q] ^ u[q]; }
+        }
+        for (int q2 = 0; q2 < hl && dk.len() < dkLen; q2 += 1) { dk.push(acc[q2]); }
+        sc_ct_wipe(u);
+        sc_ct_wipe(acc);
+    }
+    sc_hmac_wipe(c);
+    return dk;
+}
