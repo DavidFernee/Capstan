@@ -23,7 +23,7 @@ KEYWORDS = {
     "struct", "const", "if", "else", "while", "for", "return", "break", "continue",
     "true", "false", "none", "new", "let", "protected", "policy", "public", "test",
     "authorize", "assert_denied", "assert_granted", "enum", "match", "case", "import", "sensitive",
-    "linear", "lockable", "locking",
+    "linear", "lockable", "locking", "opaque",
 }
 PUNCT = ["&&", "||", "==", "!=", "<=", ">=", "+=", "-=", "++", "--", "<<",
          "{", "}", "(", ")", "[", "]", ";", ",", ".", ":", "?", "<", ">", "=",
@@ -286,7 +286,7 @@ class Parser:
                     self.eat(",")
             self.eat("}")
             return ("enum", name, variants)
-        while self.at("sensitive") or self.at("linear") or self.at("lockable"):
+        while self.at("sensitive") or self.at("linear") or self.at("lockable") or self.at("opaque"):
             self.p += 1
         if self.at("struct"):
             self.p += 1
