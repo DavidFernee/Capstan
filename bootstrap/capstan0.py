@@ -23,6 +23,7 @@ KEYWORDS = {
     "struct", "const", "if", "else", "while", "for", "return", "break", "continue",
     "true", "false", "none", "new", "let", "protected", "policy", "public", "test",
     "authorize", "assert_denied", "assert_granted", "enum", "match", "case", "import", "sensitive",
+    "linear",
 }
 PUNCT = ["&&", "||", "==", "!=", "<=", ">=", "+=", "-=", "++", "--", "<<",
          "{", "}", "(", ")", "[", "]", ";", ",", ".", ":", "?", "<", ">", "=",
@@ -285,7 +286,7 @@ class Parser:
                     self.eat(",")
             self.eat("}")
             return ("enum", name, variants)
-        if self.at("sensitive"):
+        while self.at("sensitive") or self.at("linear"):
             self.p += 1
         if self.at("struct"):
             self.p += 1
@@ -562,6 +563,7 @@ BUILTINS = {
     "secret_eq", "hash", "hash_verify", "hash_password", "verify_password", "needs_rehash",
     "escape_csv", "validate_path", "validate_range", "to_text",
     "wrapping_add", "wrapping_sub", "wrapping_mul", "wrapping_shl", "read_bytes", "flush", "escape_json", "taint_char",
+    "destroy",
 }
 
 PRELUDE = r'''
@@ -595,6 +597,8 @@ def _count(n):
 def _shl(a, n): return _chk(a << _count(n))
 def _sar(a, n): return a >> _count(n)
 def _shr(a, n): return _signed((a & ((1 << 64) - 1)) >> _count(n))
+# destroy(r) ends a linear value (K1.1); the compiler removes the call, so it does nothing.
+def b_destroy(r): return None
 def b_wrapping_add(a, b): return _signed(a + b)
 def b_wrapping_sub(a, b): return _signed(a - b)
 def b_wrapping_mul(a, b): return _signed(a * b)

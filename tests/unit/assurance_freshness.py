@@ -155,6 +155,66 @@ class FreshnessTests(unittest.TestCase):
         self.assertEqual(MODULE.boundary_policy_errors(boundaries), [])
 
 
+    def boundary_register(self):
+        def ev(path):
+            return {"path": path, "sha256": MODULE.file_sha256(path, self.repo)}
+        return {"production_path": [ev("src/covered.c")], "target_path": [ev("evidence.txt")],
+                "boundaries": [{"id": "EVAL", "formal": "partial", "implementation_refinement": False,
+                                "artifacts": [ev("src/covered.c"), ev("evidence.txt")]}]}
+
+    def test_boundary_digests_match_reviewed_content(self):
+        self.assertEqual(MODULE.boundary_digest_errors(self.boundary_register(), self.repo), [])
+
+    def test_boundary_digest_detects_changed_evidence_everywhere_it_is_listed(self):
+        register = self.boundary_register()
+        with open(os.path.join(self.repo, "src", "covered.c"), "w", encoding="utf-8") as f:
+            f.write("int value = 2;\n")
+        errors = MODULE.boundary_digest_errors(register, self.repo)
+        self.assertEqual(len(errors), 2)
+        self.assertTrue(all("src/covered.c changed since the register was reviewed" in e for e in errors))
+        self.assertTrue(any(e.startswith("production_path:") for e in errors))
+        self.assertTrue(any(e.startswith("boundary EVAL:") for e in errors))
+        # An unrelated file changing stales nothing.
+        with open(os.path.join(self.repo, "unrelated.txt"), "w", encoding="utf-8") as f:
+            f.write("x\n")
+        self.assertEqual(len(MODULE.boundary_digest_errors(register, self.repo)), 2)
+
+    def test_boundary_digest_needs_no_history(self):
+        # Content hashes, not commits: a shallow or history-less copy validates the same way.
+        register = self.boundary_register()
+        with tempfile.TemporaryDirectory() as copy:
+            os.makedirs(os.path.join(copy, "src"))
+            for path in ("src/covered.c", "evidence.txt"):
+                with open(os.path.join(self.repo, path), "rb") as a, open(os.path.join(copy, path), "wb") as b:
+                    b.write(a.read())
+            self.assertEqual(MODULE.boundary_digest_errors(register, copy), [])
+
+    def test_record_review_updates_only_named_paths(self):
+        register = self.boundary_register()
+        for path in ("src/covered.c", "evidence.txt"):
+            with open(os.path.join(self.repo, path), "w", encoding="utf-8") as f:
+                f.write("changed\n")
+        MODULE.record_review(register, ["src/covered.c"], self.repo)
+        errors = MODULE.boundary_digest_errors(register, self.repo)
+        self.assertEqual(len(errors), 2)
+        self.assertTrue(all("evidence.txt" in e for e in errors))
+        with self.assertRaises(ValueError):
+            MODULE.record_review(register, ["not/listed.c"], self.repo)
+        with self.assertRaises(ValueError):
+            MODULE.record_review(register, ["../outside"], self.repo)
+
+    def test_boundary_digest_never_reads_unsafe_paths(self):
+        register = {"production_path": [{"path": "../outside", "sha256": "0" * 64},
+                                        {"path": "/etc/passwd", "sha256": "0" * 64}]}
+        self.assertEqual(MODULE.boundary_digest_errors(register, self.repo), [])
+
+    def test_boundary_register_rejects_duplicate_paths(self):
+        e = {"path": "a.c", "sha256": "0" * 64}
+        errors = MODULE.boundary_policy_errors({"production_path": [e, dict(e)], "boundaries": [
+            {"id": "X", "formal": "partial", "implementation_refinement": False, "artifacts": [e, dict(e)]}]})
+        self.assertTrue(any("production_path lists a.c more than once" in x for x in errors))
+        self.assertTrue(any("boundary X lists artifact a.c more than once" in x for x in errors))
+
     def test_unrelated_change_does_not_stale_covered_path(self):
         with open(os.path.join(self.repo, "unrelated.txt"), "w", encoding="utf-8") as f:
             f.write("unrelated\n")
@@ -189,7 +249,7 @@ class FreshnessTests(unittest.TestCase):
             with open(path, "w", encoding="utf-8") as f:
                 f.write("{}")
         with open(boundaries_path, "w", encoding="utf-8") as f:
-            f.write('{"baseline_commit": "%s", "production_path": [], "target_path": [], "boundaries": []}' % self.baseline)
+            f.write('{"schema_version": "2.0.0", "production_path": [], "target_path": [], "boundaries": []}')
         with open(manifest_path, "w", encoding="utf-8") as f:
             f.write('{"snapshot": [], "claims": []}')
 
@@ -242,7 +302,7 @@ class FreshnessTests(unittest.TestCase):
             with open(path, "w", encoding="utf-8") as f:
                 f.write("{}")
         with open(boundaries_path, "w", encoding="utf-8") as f:
-            f.write('{"baseline_commit": "%s", "production_path": [], "target_path": [], "boundaries": []}' % self.baseline)
+            f.write('{"schema_version": "2.0.0", "production_path": [], "target_path": [], "boundaries": []}')
         manifest = {
             "snapshot": {"commit": self.baseline},
             "claims": [{
