@@ -1281,6 +1281,11 @@ PYEOF
   if native_pair churn "$ROOT/tests/gc/churn.cap" && (cd "$tmp" && CAPSTAN_MAX_HEAP=16M ./churn.n >churn.out 2>&1) && grep -q '^checksum ' "$tmp/churn.out"; then
     ok "N5: about 1 GB of garbage collected within a 16 MiB heap (tests/gc/churn.cap)"
   else bad "N5 churn" "garbage not reclaimed within 16 MiB: $(head -2 "$tmp/churn.out" 2>/dev/null)"; fi
+  # The collector's raw memory accesses are checked: confined to the checked accessors,
+  # and planted collector bugs stop the program instead of corrupting memory.
+  if out="$($PY "$ROOT/tests/native/checked_collector.py" "$ROOT" "$C" "$tmp/checked-collector" 2>&1)"; then
+    ok "native collector: $out"
+  else bad "native collector checked memory" "$out"; fi
   # Milestones N2-N4: the whole compiler, compiled natively.
   if "$C" native -o "$tmp/capn1" --rt "$NRT" $SRC >"$tmp/capn.err" 2>&1 && chmod +x "$tmp/capn1"; then
     # N2: the same diagnostics, status and generated C as the C-built compiler on every source.
@@ -1448,6 +1453,7 @@ if out="$($PY "$ROOT/tests/shroud/check_png_budget.py" "$C" "$CC" $WFLAGS 2>&1)"
 if out="$($PY "$ROOT/tests/shroud/gpu_backend_model.py" 2>&1)"; then ok "$out"; else bad "shroud GPU backend contract model" "$out"; fi
 WL_STRESS=""; (( FULL )) && WL_STRESS="--gc-stress"
 if out="$($PY "$ROOT/tests/shroud/wayland_host.py" $WL_STRESS "$C" "$CC" $WFLAGS 2>&1)"; then ok "$(tr '\n' ';' <<<"$out")"; else bad "shroud Wayland host" "$out"; fi
+if out="$($PY "$ROOT/tests/shroud/inbound_fd.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "shroud inbound descriptors" "$out"; fi
 if out="$($PY "$ROOT/tests/shroud/check_xkb.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "shroud keyboard: $out"; else bad "shroud keyboard (XKB)" "$out"; fi
 if out="$($PY "$ROOT/tests/shroud/check_compose.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "shroud dead keys and Compose: $out"; else bad "shroud Compose" "$out"; fi
 printf 'int main(void) { return 0; }\n' > "$tmp/san.c"

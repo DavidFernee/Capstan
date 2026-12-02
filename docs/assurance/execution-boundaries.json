@@ -8,15 +8,15 @@
     },
     {
       "path": "compiler/checker.cap",
-      "sha256": "8b76684ef6310e4d652d99205262d6488a19230115577da1759b6debf3fe7f71"
+      "sha256": "79cea14c39dccd9196f1d5e22b18cf4e6c5a525c19dc5292d376dce9826ad3cd"
     },
     {
       "path": "compiler/codegen.cap",
-      "sha256": "9b4ca2c4df2683ca5b9b2930be57e50aeeba8376584c2c4c99563db28a1766a6"
+      "sha256": "3d83184e4c13fa056a6116715bac6cb2a62c57bb5b0ec69dcec93a194478cd63"
     },
     {
       "path": "runtime/capstan_rt.h",
-      "sha256": "9ac51f86c9c26d9abab4b2fdef1863fa2c3b267ec65669f8f1d69df71cb4b4c3"
+      "sha256": "2b2fe2e566b9ec6aa11401ce97972af73a982d5c5004febba51c479de8185829"
     },
     {
       "path": "runtime/capstan_gc.h",
@@ -28,7 +28,7 @@
     },
     {
       "path": "lib/native/rt.cap",
-      "sha256": "cbd470d52234e671b093329c206596fca6eac6e0c8bca77f5378be550d7fa056"
+      "sha256": "80b1598247e865cab0d6caa8a276096a5579f4598305075a1727a3d88d1a0309"
     },
     {
       "path": "Makefile",
@@ -76,7 +76,7 @@
       "artifacts": [
         {
           "path": "compiler/checker.cap",
-          "sha256": "8b76684ef6310e4d652d99205262d6488a19230115577da1759b6debf3fe7f71"
+          "sha256": "79cea14c39dccd9196f1d5e22b18cf4e6c5a525c19dc5292d376dce9826ad3cd"
         },
         {
           "path": "docs/assurance/C-FREE-TYPE-SAFETY.md",
@@ -274,7 +274,7 @@
         },
         {
           "path": "lib/native/rt.cap",
-          "sha256": "cbd470d52234e671b093329c206596fca6eac6e0c8bca77f5378be550d7fa056"
+          "sha256": "80b1598247e865cab0d6caa8a276096a5579f4598305075a1727a3d88d1a0309"
         },
         {
           "path": "docs/NATIVE-BACKEND.md",
@@ -331,12 +331,16 @@
         {
           "path": "tests/native/strip_roots.py",
           "sha256": "ff3008db21b5f7239bbdd1db5779e675f948c3f477666ac5da2af9f3479efdc7"
+        },
+        {
+          "path": "tests/native/checked_collector.py",
+          "sha256": "211350797e2249c07e7a6a21c9290fa18279438f40daf9480cf023c90147e225"
         }
       ],
       "open": [
         "The backend lowers the checked tree directly to machine code rather than through validated CCAM as the native compiler RFC requires; the deviation and the route to close it are in docs/assurance/NATIVE-BACKEND-ASSURANCE.md.",
         "Evidence is differential testing against the C backend (conformance programs, run-time checks, the compiler itself and its native fixpoint), not a proof of semantic correspondence. Within the CCAM scalar subset it is also tested against the CCAM evaluator on random programs (tests/native/ccam_fuzz.py).",
-        "The precise collector (lib/native/rt.cap) is evidenced by differential stress testing (collection at every allocation, with freed blocks quarantined by CAPSTAN_GC_VERIFY so that a missed root is reported) and bounded-heap runs, not by a proof of root completeness or of its allocator and sweep invariants; its frame and safepoint maps are emitted by the same backend it trusts.",
+        "The precise collector (lib/native/rt.cap) is evidenced by differential stress testing (collection at every allocation, with freed blocks quarantined by CAPSTAN_GC_VERIFY so that a missed root is reported) and bounded-heap runs, not by a proof of root completeness or of its allocator and sweep invariants; its frame and safepoint maps are emitted by the same backend it trusts. Its raw memory accesses are confined to named functions that check each address against its region at run time, so a collector bug stops the program instead of corrupting memory (tests/native/checked_collector.py, which plants collector bugs); that is a run-time containment, not a proof that the checks never fire, and reads of the compiler's tables are checked against a lower bound only.",
         "The machine-code routines emitted by compiler/native.cap are part of the trusted computing base and have had no independent review. tools/native_check.cap independently validates each executable's image (segment permissions, layout, entry) and collector metadata tables, but not that the recorded roots are complete.",
         "x86-64 Linux only; no macOS or Windows target.",
         "The cryptographic builtins reuse lib/crypto.cap under an rt_c_ prefix; equality with lib/crypto.cap is tested, not structurally enforced. Constant-time comparison is by construction in the source, not verified at the machine-code level."
@@ -352,7 +356,7 @@
       "artifacts": [
         {
           "path": "runtime/capstan_rt.h",
-          "sha256": "9ac51f86c9c26d9abab4b2fdef1863fa2c3b267ec65669f8f1d69df71cb4b4c3"
+          "sha256": "2b2fe2e566b9ec6aa11401ce97972af73a982d5c5004febba51c479de8185829"
         },
         {
           "path": "runtime/capstan_gc.h",
@@ -364,7 +368,7 @@
         },
         {
           "path": "docs/SHROUD-LINUX-HOST.md",
-          "sha256": "13b7d6cc72631f3733a0330125aaf352a544942c25815781e6337ff2a5049960"
+          "sha256": "ce0746718d567ef0ceb378ff5563efa76613e641f8fe28dd381bcff8713a785d"
         }
       ],
       "open": [
@@ -383,7 +387,7 @@
       "artifacts": [
         {
           "path": "bootstrap/capstan0.py",
-          "sha256": "102f78be04604853da1ab7d390a0bc9f82db9b6a011d050d93df357a645fa63c"
+          "sha256": "04cd94b23be4e2dc2bbb4d03cc1213c6b646151a0aae6d01942a6c3950245855"
         },
         {
           "path": "Makefile",
