@@ -28,6 +28,13 @@ struct DefAssign {
     Thm? ds_spec;
     Thm? ds_pair;
     Thm? ds_mono;
+    Thm? reseq_def;
+    Thm? rs_stop;
+    Thm? rs_norm;
+    Thm? rs_weaken;
+    Thm? rs_stopped;
+    Thm? rs_assign;
+    Thm? da_exec;
     List<Thm> rw;
     List<Thm> bools;
     List<Thm> condb;
@@ -38,7 +45,7 @@ HolTerm dat(DefAssign d, string s) { return atm(d.ctx, s); }
 DefAssign def_assign() { return def_assign_from(cap_calls()); }
 
 DefAssign def_assign_from(CapCalls k) {
-    DefAssign d = new DefAssign{k: k, ctx: k.ctx, dax_spec: none, da_ev: none, ds_spec: none, ds_pair: none, ds_mono: none, rw: new List<Thm>(), bools: new List<Thm>(), condb: new List<Thm>()};
+    DefAssign d = new DefAssign{k: k, ctx: k.ctx, dax_spec: none, da_ev: none, ds_spec: none, ds_pair: none, ds_mono: none, reseq_def: none, rs_stop: none, rs_norm: none, rs_weaken: none, rs_stopped: none, rs_assign: none, da_exec: none, rw: new List<Thm>(), bools: new List<Thm>(), condb: new List<Thm>()};
     CapSem cs = k.cs;
     HolContext ctx = d.ctx;
     HolType num = hol_type_of(dat(d, "0"));
@@ -67,6 +74,7 @@ DefAssign def_assign_from(CapCalls k) {
     da_bools(d);
     ds_define(d, lab, num, set);
     ds_pair_mono(d, lab);
+    rs_lemmas(d);
     return d;
 }
 
@@ -270,7 +278,7 @@ void da_bools(DefAssign d) {
     List<string> fs = new List<string>();
     fs.push("(p /\\ T) = p"); fs.push("(T /\\ p) = p"); fs.push("(p /\\ F) = F"); fs.push("(F /\\ p) = F");
     fs.push("(p \\/ T) = T"); fs.push("(T \\/ p) = T"); fs.push("(T ==> p) = p"); fs.push("(F ==> p) = T");
-    fs.push("(~T) = F"); fs.push("(~F) = T"); fs.push("(p ==> T) = T");
+    fs.push("(~T) = F"); fs.push("(~F) = T"); fs.push("(p ==> T) = T"); fs.push("(F \\/ p) = p"); fs.push("(p \\/ F) = p");
     for (int j = 0; j < fs.len(); j += 1) { add_all(d.bools, thms(taut(atm(bc, fs[j])), none, none, none)); }
 }
 
@@ -401,4 +409,60 @@ string ds_sub(string g, string t, bool body) {
     }
     if (body) { return out.slice(5, out.len()); }
     return out;
+}
+
+// ---- results that agree ---------------------------------------------------------------------
+//
+// RESEQ A r1 r2: the two statement results have the same status and value, and when the status
+// is 0 (ended normally) their stores agree on A.
+
+void rs_lemmas(DefAssign d) {
+    HolContext ctx = d.ctx;
+    HolType out = hol_type_of(dat(d, "(0, (sa, n2w 0))"));
+    HolType set = hol_type_of(dat(d, "AA"));
+    tdeclare(ctx, "o1 o2", out);
+    tdeclare(ctx, "A1 B1", set);
+    tdeclare(ctx, "xs ys", hol_type_of(dat(d, "sa")));
+    tdeclare(ctx, "vw", hol_type_of(dat(d, "n2w 0")));
+    tdeclare(ctx, "s0", hol_type_of(dat(d, "0")));
+    d.reseq_def = hol_new_definition("RESEQ", dat(d, "\\A1 o1 o2. (FST o1 = FST o2) /\\ (SND (SND o1) = SND (SND o2)) /\\ (FST o1 = 0 ==> !z. A1 z ==> FST (SND o1) z = FST (SND o2) z)"));
+    ctx_add_const(ctx, "RESEQ", defined(d.reseq_def));
+    List<Thm> r = ds_rw(d, thms(d.reseq_def, none, none, none));
+    // a stopped result with the same status and value: any stores
+    HolTerm h0 = dat(d, "~(s0 = 0)");
+    Thm? st = eqt_elim(rewrite_with(da_plus(r, eqf_intro(hol_assume(h0))), dat(d, "RESEQ A1 (s0, (xs, vw)) (s0, (ys, vw))")));
+    d.rs_stop = gen(dat(d, "s0"), disch(h0, gen(dat(d, "A1"), gen(dat(d, "xs"), gen(dat(d, "ys"), gen(dat(d, "vw"), st))))));
+    // ended normally, stores agreeing on A1
+    HolTerm ha = dat(d, "!z. A1 z ==> xs z = ys z");
+    Thm? nm = eq_mp(sym(rewrite_with(r, dat(d, "RESEQ A1 (0, (xs, vw)) (0, (ys, vw))"))), hol_assume(ha));
+    d.rs_norm = gen(dat(d, "A1"), gen(dat(d, "xs"), gen(dat(d, "ys"), disch(ha, gen(dat(d, "vw"), nm)))));
+    // a smaller set
+    HolTerm hs = dat(d, "!z. B1 z ==> A1 z");
+    HolTerm hr = dat(d, "RESEQ A1 o1 o2");
+    Thm? u = eq_mp(unfold_norm(d.reseq_def, hr), hol_assume(hr));
+    HolTerm p0 = dat(d, "FST o1 = 0");
+    HolTerm bz = dat(d, "B1 z");
+    Thm? agz = mp(spec(dat(d, "z"), mp(conjunct2(conjunct2(u)), hol_assume(p0))), mp(spec(dat(d, "z"), hol_assume(hs)), hol_assume(bz)));
+    Thm? third = disch(p0, gen(dat(d, "z"), disch(bz, agz)));
+    Thm? w = eq_mp(sym(unfold_norm(d.reseq_def, dat(d, "RESEQ B1 o1 o2"))), conj(conjunct1(u), conj(conjunct1(conjunct2(u)), third)));
+    d.rs_weaken = gen(dat(d, "A1"), gen(dat(d, "B1"), gen(dat(d, "o1"), gen(dat(d, "o2"), disch(hs, disch(hr, w))))));
+    // a stopped result agrees on any set
+    HolTerm hp = dat(d, "~(FST o1 = 0)");
+    Thm? third2 = disch(p0, contr(dat(d, "!z. B1 z ==> FST (SND o1) z = FST (SND o2) z"), mp(not_elim(hol_assume(hp)), hol_assume(p0))));
+    Thm? w2 = eq_mp(sym(unfold_norm(d.reseq_def, dat(d, "RESEQ B1 o1 o2"))), conj(conjunct1(u), conj(conjunct1(conjunct2(u)), third2)));
+    d.rs_stopped = gen(dat(d, "A1"), gen(dat(d, "B1"), gen(dat(d, "o1"), gen(dat(d, "o2"), disch(hp, disch(hr, w2))))));
+    // an assignment: the stores agree on A1 plus the variable assigned
+    HolTerm hx = dat(d, "!z. A1 z ==> xs z = ys z");
+    HolTerm zx = dat(d, "z = x");
+    HolTerm hz = dat(d, "(z = x) \\/ A1 z");
+    CapSem cs = d.k.cs;
+    List<Thm> ru = ds_rw(d, thms(cs.upds_def, none, none, none));
+    Thm? s1 = eqt_elim(rewrite_with(da_plus(ru, eqt_intro(hol_assume(zx))), dat(d, "UPDS x vw xs z = UPDS x vw ys z")));
+    Thm? inz = rewrite_rule(da_plus(ru, eqf_intro(hol_assume(dat(d, "~(z = x)")))), hol_assume(hz));
+    Thm? s2v = mp(spec(dat(d, "z"), hol_assume(hx)), inz);
+    Thm? s2 = eqt_elim(rewrite_with(da_plus(da_plus(ru, eqf_intro(hol_assume(dat(d, "~(z = x)")))), s2v), dat(d, "UPDS x vw xs z = UPDS x vw ys z")));
+    Thm? both = disj_cases(spec(zx, excluded_middle()), s1, s2);
+    Thm? agree = gen(dat(d, "z"), disch(hz, both));
+    Thm? asg = mp(rewrite_rule(new List<Thm>(), spec(dat(d, "UPDS x vw ys"), spec(dat(d, "UPDS x vw xs"), spec(dat(d, "\\z. (z = x) \\/ A1 z"), d.rs_norm)))), agree);
+    d.rs_assign = gen(dat(d, "A1"), gen(dat(d, "xs"), gen(dat(d, "ys"), disch(hx, gen(dat(d, "x"), gen(dat(d, "vw"), spec(dat(d, "n2w 0"), asg)))))));
 }
