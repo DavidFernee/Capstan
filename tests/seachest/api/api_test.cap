@@ -149,17 +149,30 @@ void failure_lines() {
         case Error(why) { println("pct-kem error " + why); }
     }
     println("pct-kem-after " + status(q));
-    // A key is bound to the handle that made it: once that handle fails, the key is
-    // refused on every handle.
+    // A key is bound to the handle that made it: once that handle fails the key is
+    // refused there, and it is refused on every other handle in any case.
     SeachestModule a = seachest_open_for_failure_test(SEACHEST_CAST_DRBG);
     match (seachest_mac_key_import(a, SEACHEST_SHA256, counting(32, 1))) {
         case Ok(k, _ap) {
             println("owner-before " + to_text(bytes_of(seachest_mac(a, k, text("x"))).len()));
             println("owner-fail " + bytes_result(seachest_random(a, 8)));
             SeachestModule b = seachest_open();
+            println("owner-key-on-own-handle " + bytes_result(seachest_mac(a, k, text("x"))));
             println("owner-key-on-other-handle " + bytes_result(seachest_mac(b, k, text("x"))));
         }
         case Error(why) { println("owner-import error " + why); }
+    }
+    // A key is bound to the exact handle that made it: refused on any other handle,
+    // including a test handle whose DRBG the caller seeded.
+    SeachestModule h1 = kat_handle();
+    SeachestModule h2 = kat_handle();
+    match (seachest_aead_key_import(h1, counting(32, 3))) {
+        case Ok(k, _ap) {
+            println("bound-same-handle " + to_text(bytes_of(seachest_aead_seal(h1, k, text("a"), text("p"))).len()));
+            println("bound-other-test-handle " + bytes_result(seachest_aead_seal(h2, k, text("a"), text("p"))));
+            println("bound-real-handle " + bytes_result(seachest_aead_seal(seachest_open(), k, text("a"), text("p"))));
+        }
+        case Error(why) { println("bound error " + why); }
     }
     SeachestModule z = kat_handle();
     seachest_zeroise(z);

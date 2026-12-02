@@ -97,24 +97,40 @@ int rt_seachest_process_flags(int set, int loc) {
     return now;
 }
 
-// seachest_code_block(): the bytes of Seachest's code block in this executable, which the
-// backend emitted contiguously and sealed (ND_SEACHEST_CODE: [start][end]); empty if the
-// program has none. Read a word at a time from the text segment.
+// seachest_code_block(): the image Seachest's integrity test hashes: all of this
+// executable's code, then Seachest's literal range, as the backend sealed them
+// (ND_SEACHEST_CODE, ND_SEACHEST_DATA: [start][end]); empty if the program has none. Read
+// a word at a time through the checked accessors for the text segment and the
+// compiler's tables.
 List<int> rt_seachest_code_block() {
+    List<int> out = new List<int>();
     int start = rt_word(RT_D_SEACHEST_CODE);
     int end = rt_word(RT_D_SEACHEST_CODE + 8);
-    List<int> out = new List<int>();
     if (start <= 0 || end <= start) { return out; }
     int a = start - (start & 7);
     while (a < end) {
-        int w = rt_peek(a);
+        int w = rt_text_word(a, start, end);
         for (int b = 0; b < 8; b += 1) {
-            int at = a + b;
-            if (at >= start && at < end) { out.push((w >>> (8 * b)) & 255); }
+            if (a + b >= start && a + b < end) { out.push((w >>> (8 * b)) & 255); }
         }
         a += 8;
     }
+    int ds = rt_word(RT_D_SEACHEST_DATA);
+    int de = rt_word(RT_D_SEACHEST_DATA + 8);
+    for (int d = ds; d < de; d += 8) {
+        int w2 = rt_table(d);
+        for (int b2 = 0; b2 < 8; b2 += 1) { out.push((w2 >>> (8 * b2)) & 255); }
+    }
     return out;
+}
+
+// A word of the text segment, at an 8-byte aligned address in the 8-byte aligned span
+// covering [start, end): the sealed code. Anything else stops the program.
+int rt_text_word(int a, int start, int end) {
+    if ((a & 7) != 0 || a < start - (start & 7) || a >= end || start < 4194304 || end > rt_data_base()) {
+        rt_mem_fault("a read outside the sealed code", "CWE-125");
+    }
+    return rt_peek(a);
 }
 
 // seachest_code_digest(): the 32-byte SHA-256 of Seachest's code block, sealed into the
@@ -401,8 +417,9 @@ const int RT_KIND_FIXED = 3;
 const int RT_D_STACK_LIMIT = 4176;
 const int RT_D_SEACHEST = 4888;
 const int RT_D_SEACHEST_CODE = 4896;
-const int RT_D_SEACHEST_DIGEST = 4912;
-const int RT_D_FIXED_END = 4944;
+const int RT_D_SEACHEST_DATA = 4912;
+const int RT_D_SEACHEST_DIGEST = 4928;
+const int RT_D_FIXED_END = 4960;
 const int RT_BOOT_HEAP = 1048576;
 
 // A failed check. No allocation: the heap may be what is wrong.

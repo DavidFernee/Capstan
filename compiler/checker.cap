@@ -910,13 +910,16 @@ void check_args(Checker c, Node e, Node callee, int first, string what) {
 // - a `private` function or constant is visible only in the file that declares it;
 // - a function or constant declared in Seachest (lib/seachest/) outside its public API
 //   file, api.cap, is visible only to Seachest's own files and to its tests
-//   (tests/seachest/) and to the compiler (compiler/), whose native backend hashes
-//   Seachest's code block for the integrity test; so a program can reach the module only
-//   through api.cap, where the
+//   (tests/seachest/) and to the compiler's native backend (compiler/native.cap), which
+//   hashes Seachest's sealed image for the integrity test; so a program can reach the
+//   module only through api.cap, where the
 //   self-tests, the error state and the key handles are enforced. The hash and password
 //   builtins reach builtins.cap through code generation, not through a call the program
-//   wrote. This is a compile-time guard on which code may call what; the module's
-//   validated boundary is its build and its integrity test.
+//   wrote. Paths are normalised (".." and "." resolved) before they are matched. This is
+//   a compile-time guard against code reaching into the module by mistake or casually:
+//   it rests on where files are, so code placed in a lib/seachest/ directory is part of
+//   the module. The module's validated boundary is its build (the files of
+//   lib/seachest/) and its integrity test.
 void check_module_access(Checker c, Node use, Node decl, string what) {
     if (decl.s3 == "private" && use.file != decl.file) {
         error_at(c.ctx, use, "CAP-PRIVATE", what + " is private to " + c.ctx.files[decl.file]);
@@ -925,7 +928,8 @@ void check_module_access(Checker c, Node use, Node decl, string what) {
     string dp = c.ctx.files[decl.file];
     if (path_in_seachest(dp) && dp.slice(dir_end(dp), dp.len()) != "api.cap") {
         string up = c.ctx.files[use.file];
-        if (!path_in_seachest(up) && !path_in_dir(up, "tests/seachest/") && !path_in_dir(up, "compiler/")) {
+        string un = normal_path(up);
+        if (!path_in_seachest(up) && !path_in_dir(up, "tests/seachest/") && !(path_in_dir(up, "compiler/") && un.slice(dir_end(un), un.len()) == "native.cap")) {
             error_at(c.ctx, use, "CWE-284", what + " is internal to Seachest, Capstan's cryptographic module; use the services in lib/seachest/api.cap");
         }
     }
@@ -940,13 +944,37 @@ int dir_end(string path) {
     return cut;
 }
 
-// True when path lies under a directory dir (written with a trailing '/'), given at the
-// start of the path or after a '/'.
-bool path_in_dir(string path, string dir) {
+// True when path, normalised, lies under a directory dir (written with a trailing '/'),
+// given at the start of the path or after a '/'.
+bool path_in_dir(string raw, string dir) {
+    string path = normal_path(raw);
     for (int i = 0; i + dir.len() <= path.len(); i += 1) {
         if (path.slice(i, i + dir.len()) == dir && (i == 0 || path.at(i - 1) == '/')) { return true; }
     }
     return false;
+}
+
+// path with "." segments dropped and each ".." removing the segment before it, so
+// "lib/seachest/../../x.cap" is "x.cap". Leading ".." segments that remove nothing stay.
+string normal_path(string path) {
+    List<string> segs = new List<string>();
+    int from = 0;
+    for (int i = 0; i <= path.len(); i += 1) {
+        if (i == path.len() || path.at(i) == '/') {
+            string seg = path.slice(from, i);
+            if (seg == "..") {
+                if (segs.len() > 0 && segs[segs.len() - 1] != ".." && segs[segs.len() - 1] != "") {
+                    segs.pop();
+                } else {
+                    segs.push(seg);
+                }
+            } else if (seg != "." && !(seg == "" && i > 0 && i < path.len())) {
+                segs.push(seg);
+            }
+            from = i + 1;
+        }
+    }
+    return join(segs, "/");
 }
 
 // True for a source file in Seachest's directory, lib/seachest/ (the path as given on the
@@ -957,7 +985,9 @@ bool path_in_seachest(string path) {
 
 // The Seachest function a hash or password builtin compiles to (lib/seachest/builtins.cap),
 // or "" for any other name. The checker still checks these calls under the builtins' own
-// rules (CWE-916, CWE-532, ...); only code generation calls the function.
+// rules (CWE-916, CWE-532, ...); only code generation calls the function. A call resolves
+// to the program's own function of the same name when it declares one (the checker checks
+// it against that function), so code generation lowers to Seachest only when it does not.
 string seachest_builtin_fn(string f) {
     if (f == "hash" || f == "hash_verify" || f == "hash_password" || f == "verify_password" || f == "needs_rehash") { return "seachest_builtin_" + f; }
     return "";

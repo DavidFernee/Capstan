@@ -46,35 +46,43 @@ Tainted? read_source(string path, int limit) {
     return read_file(path, limit);
 }
 
-// True if any declaration calls a hash or password builtin, which compile to calls into
-// Seachest (lib/seachest/builtins.cap). An explicit stack, so a deep tree cannot exhaust
-// the call stack.
+// True if any declaration calls a hash or password builtin that the program does not
+// declare itself; such a call compiles to a call into Seachest (lib/seachest/
+// builtins.cap). An explicit stack, so a deep tree cannot exhaust the call stack.
 bool uses_seachest_builtins(List<Node> decls) {
+    Map<int> own = new Map<int>();
+    for (int d = 0; d < decls.len(); d += 1) {
+        if (decls[d].k == N_FN) { own.set(decls[d].s, 1); }
+    }
     List<Node> stack = new List<Node>();
     for (int i = 0; i < decls.len(); i += 1) { stack.push(decls[i]); }
     while (stack.len() > 0) {
         Node n = stack[stack.len() - 1];
         stack.pop();
-        if (n.k == N_CALL && seachest_builtin_fn(n.s) != "") { return true; }
+        if (n.k == N_CALL && seachest_builtin_fn(n.s) != "" && !own.has(n.s)) { return true; }
         for (int k = 0; k < n.kids.len(); k += 1) { stack.push(n.kids[k]); }
     }
     return false;
 }
 
-// Where to load lib/seachest/builtins.cap from for a program that calls the builtins:
-// the directory of a Seachest file the program already loads (so the program and the
-// builtins share one copy of Seachest), else the compiler's built-in copy. "" if the
-// program already loads builtins.cap.
+// Where to load lib/seachest/builtins.cap from for a program that calls the builtins: the
+// directory of the Seachest API file (api.cap) the program loads, so the program and the
+// builtins share one copy of Seachest; otherwise the compiler's built-in copy. Never a
+// builtins.cap that some other file brought in: if one was loaded from elsewhere, both
+// define the builtins' functions and the program does not compile (a dependency cannot
+// replace them). "" if exactly the chosen file is already loaded.
 string seachest_builtins_path(List<string> files) {
-    string dir = "";
+    string dir = SEACHEST_EMBED_DIR;
     for (int i = 0; i < files.len(); i += 1) {
         string p = files[i];
         string d = dir_of(p);
-        if (path_in_seachest(p) && p.slice(d.len(), p.len()) == "builtins.cap") { return ""; }
-        if (dir == "" && path_in_seachest(p) && d.len() >= 13 && d.slice(d.len() - 13, d.len()) == "lib/seachest/") { dir = d; }
+        if (path_in_seachest(p) && p.slice(d.len(), p.len()) == "api.cap") { dir = d; }
     }
-    if (dir == "") { dir = SEACHEST_EMBED_DIR; }
-    return dir + "builtins.cap";
+    string want = dir + "builtins.cap";
+    for (int j = 0; j < files.len(); j += 1) {
+        if (files[j] == want) { return ""; }
+    }
+    return want;
 }
 
 string dir_of(string path) {

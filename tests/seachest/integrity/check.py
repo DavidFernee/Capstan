@@ -36,7 +36,7 @@ def main():
             return 1
         subprocess.run([cc] + flags + [c, "-o", cexe, "-lm"], check=True)
         p = run([cexe])
-        if p.returncode != 0 or p.stdout.splitlines()[:3] != ["integrity " + NOT_APPLICABLE, "operational true []", "digest ok 32 true"]:
+        if p.returncode != 0 or p.stdout.splitlines()[:3] != ["integrity " + NOT_APPLICABLE, "operational true []", "digest ok 32 false"]:
             print(f"FAIL C build: integrity must be not applicable and the module must serve:\n{p.stdout}{p.stderr[-300:]}")
             return 1
         if not (platform.system() == "Linux" and platform.machine() == "x86_64"):

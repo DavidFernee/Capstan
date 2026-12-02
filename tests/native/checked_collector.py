@@ -20,7 +20,7 @@ RAW_USERS = {
     "rt_peek", "rt_poke", "rt_zero",
     # accessors, one region each
     "rt_word", "rt_set_word", "rt_in_heap", "rt_hword", "rt_set_hword", "rt_bitmap_at",
-    "rt_mark_pop", "rt_mark_clear", "rt_table", "rt_stack_word",
+    "rt_mark_pop", "rt_mark_clear", "rt_table", "rt_stack_word", "rt_text_word",
     # hot paths, checked inline
     "rt_init_block", "rt_set_start", "rt_is_start", "rt_mark_word", "rt_trace",
     "rt_safepoint", "rt_sweep",

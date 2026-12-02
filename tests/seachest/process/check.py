@@ -23,7 +23,10 @@ STOP = "Seachest is in the error state for this process [CWE-1240 prevented]"
 
 def check(label, exe):
     p = subprocess.run([exe], capture_output=True, text=True, timeout=300)
-    if p.returncode != 0 or p.stdout.splitlines() != WANT:
+    # Approved only in the native build, the validated module (a C build has no sealed image).
+    approved = "true" if label == "native" else "false"
+    want = [w.replace("ok 32 true", "ok 32 " + approved) for w in WANT]
+    if p.returncode != 0 or p.stdout.splitlines() != want:
         return f"FAIL {label}: exit {p.returncode}\n{p.stdout}\n{p.stderr[-400:]}"
     q = subprocess.run([exe, "builtin"], capture_output=True, text=True, timeout=300)
     if q.returncode != 101 or STOP not in q.stderr or "builtin cap1" in q.stdout:
