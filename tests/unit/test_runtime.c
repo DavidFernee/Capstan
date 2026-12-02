@@ -1313,11 +1313,52 @@ static void test_runtime_bound_checks(void) {
     cap_workspace_close(-1);
 }
 
+/* Audit I4 (Seachest design §7): the C runtime keeps no stale copy of a program's data.
+   A list that grows clears its old storage at once, and the collector clears every block
+   it frees, as the native runtime does, so a key held in an ordinary list or string does
+   not linger in freed memory. */
+static void test_list_growth_clears_old_storage(void) {
+    CapList *l = cap_list_new();
+    for (int i = 0; i < 8; i++) cap_list_push(l, cap_vi(0x5eac4e57 + i));
+    CapVal *old = l->items;
+    int64_t oldcap = l->cap;
+    while (l->cap == oldcap) cap_list_push(l, cap_vi(1));
+    int clear = 1;
+    for (int64_t i = 0; i < oldcap; i++) if (old[i].i != 0) clear = 0;
+    CHECK(clear);
+    CHECK(l->items[0].i == 0x5eac4e57 && l->items[7].i == 0x5eac4e57 + 7);
+}
+
+static const char freed_marker[] = "Seachest-I4-freed-block-marker-7f3a";
+
+__attribute__((noinline)) static void make_marked_garbage(void) {
+    for (int i = 0; i < 1000; i++) (void)cap_str_new(freed_marker, (int64_t)sizeof freed_marker - 1);
+}
+
+static size_t count_marker_in_heap(void) {
+    size_t n = 0, m = sizeof freed_marker - 1;
+    for (size_t i = 0; i < cap_gc.npages; i++) {
+        const char *base = cap_gc.pages[i]->base;
+        for (size_t off = 0; off + m <= CAP_PAGE_SIZE; off++)
+            if (base[off] == freed_marker[0] && memcmp(base + off, freed_marker, m) == 0) n++;
+    }
+    return n;
+}
+
+static void test_collector_clears_freed_blocks(void) {
+    make_marked_garbage();
+    CHECK(count_marker_in_heap() >= 900);   /* the copies are in the heap before collection */
+    cap_gc_collect();
+    CHECK(count_marker_in_heap() <= 8);     /* a few may stay reachable from the stack */
+}
+
 int main(void) {
     cap_gc_init();
     cap_files = unit_files;
     test_secret_scratch_lifecycle();
     test_siphash_wipe();
+    test_list_growth_clears_old_storage();
+    test_collector_clears_freed_blocks();
     test_validators();
     test_escapers();
     test_escape_log();

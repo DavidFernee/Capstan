@@ -333,7 +333,13 @@ static inline void cap_list_push(CapList *l, CapVal v) {
         int64_t nc = cap_rt_growth_capacity(l->cap, l->len + 1, 8, sizeof(CapVal), 0, 0);
         size_t bytes = cap_rt_checked_bytes((size_t)nc, sizeof(CapVal), 0, 0);
         CapVal *ni = (CapVal *)cap_alloc(bytes);
-        if (l->len) memcpy(ni, l->items, cap_rt_checked_bytes((size_t)l->len, sizeof(CapVal), 0, 0));
+        if (l->len) {
+            size_t used = cap_rt_checked_bytes((size_t)l->len, sizeof(CapVal), 0, 0);
+            memcpy(ni, l->items, used);
+            /* The old storage is garbage now; clear it at once rather than at the next
+               collection, so a list holding a key leaves no stale copy behind. */
+            cap_gc_clear(l->items, used);
+        }
         l->items = ni;
         l->cap = nc;
     }
