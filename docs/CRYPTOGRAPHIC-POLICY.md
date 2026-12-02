@@ -105,15 +105,15 @@ FIPS 180-4 or RFC conformance is not FIPS 140-3 module validation. A self-implem
 
 ### Additional current implementation gaps
 
-- Runtime `hash_password()` and `verify_password()` enforce a 256-byte password limit. The native PBKDF2 implementation precomputes the keyed HMAC states once per derivation and reuses them for U1 and subsequent rounds.
-- Runtime `cap_sha256_block()` explicitly wipes its local message schedule and working-state scratch. Optimised machine-code inspection remains necessary before claiming compiler/target-level erasure.
-- Runtime `cap_verify_password()` now uses complete, canonical, length-aware record parsing and rejects embedded NULs and suffix bytes before PBKDF2.
+- `hash_password()` and `verify_password()` (Seachest's `lib/seachest/builtins.cap` since #791; previously C in `runtime/capstan_rt.h`) enforce a 256-byte password limit.
+- The removed C `cap_sha256_block()` wiped its local scratch; whether Seachest's SHA-256 working state is erased has not been established, and optimised machine-code inspection would still be needed before claiming compiler/target-level erasure.
+- The builtins parse records completely and canonically, and reject malformed records and suffix bytes before PBKDF2.
 
 ## 9. Current Capstan status
 
-- Runtime SHA-256, HMAC-SHA-256 and PBKDF2-HMAC-SHA-256 exist in `runtime/capstan_rt.h`; the runtime's password generation profile is 600,000 PBKDF2 iterations with a 16-byte salt and 32-byte derived key.
-- The runtime verifier accepts only the canonical 600,000-iteration profile and rejects malformed records and overlong passwords before PBKDF2.
-- `lib/crypto.cap` implements SHA-256, HMAC-SHA-256 and PBKDF2-HMAC-SHA-256 and is compared against Python `hashlib`/`hmac`, published examples and runtime outputs.
+- The `hash()`, `hash_password()` and `verify_password()` builtins run Seachest's code (`lib/seachest/builtins.cap`, embedded in the compiler) since #791; the C implementations in `runtime/capstan_rt.h` were removed. Password generation uses 600,000 PBKDF2-HMAC-SHA-256 iterations with a 16-byte salt from Seachest's HMAC_DRBG and a 32-byte derived key.
+- The verifier accepts records whose scheme is in the builtin scheme table (the current one or a deprecated one, 1 to 600,000 iterations), and rejects malformed records and overlong passwords before PBKDF2.
+- Seachest (`lib/seachest/`) implements SHA-256, HMAC-SHA-256 and PBKDF2-HMAC-SHA-256, among others, and is compared against Python `hashlib`/`hmac`, published examples and NIST ACVP vectors; `lib/crypto.cap` was retired in #791.
 - The public Capstan PBKDF2 API now has per-call input/output and aggregate-work bounds. It still uses ordinary GC-managed `List<int>` values and does not provide deterministic secret destruction; it must not be represented as a secret-lifecycle-safe API.
 - The current test suite does not establish constant-time machine code, complete scratch erasure, a maximum-cost policy or cryptographic-module validation.
 - There is no current public AEAD or general secure-random API in the language reference.

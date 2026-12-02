@@ -1,0 +1,313 @@
+// spec: builtins.crypto
+// Timing measurements for Seachest's secret-dependent code, in the style of dudect
+// (Reparaz, Balasch and Verbauwhede, "Dude, is my code constant time?", DATE 2017). Each
+// operation is timed many times with two classes of secret input, chosen at random for
+// every sample: class 0 a fixed secret (or a fixed relation between secret and input),
+// class 1 a fresh random one. tests/seachest/timing/check.py compares the two timing
+// distributions with Welch's t-test; code whose time does not depend on the secret gives
+// |t| near 0.
+//
+// Output: one line per sample, "<operation> <class> <nanoseconds>", then "done <checksum>".
+// Inputs are made a batch at a time before any of them is timed; only the operation is
+// timed. Randomness comes
+// from an HMAC_DRBG with fixed entropy, so a run is reproducible apart from the timings.
+//
+// Input: one line, the number of samples per operation (default 2000).
+
+List<int> bytes_from(ScDrbg d, int n) {
+    match (sc_drbg_generate(d, n, new List<int>(), false, new List<int>())) {
+        case Ok(b) { return b; }
+        case ReseedRequired { return new List<int>(); }
+        case Error(_why) { return new List<int>(); }
+    }
+}
+
+int coin(ScDrbg d) {
+    List<int> b = bytes_from(d, 1);
+    return b[0] & 1;
+}
+
+List<int> fill(int n, int v) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < n; i += 1) { out.push(v); }
+    return out;
+}
+
+List<int> copy_flip(List<int> a, int at) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < a.len(); i += 1) { out.push(a[i]); }
+    out[at] = out[at] ^ 1;
+    return out;
+}
+
+List<int> join_bytes(List<int> a, List<int> b) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < a.len(); i += 1) { out.push(a[i]); }
+    for (int i = 0; i < b.len(); i += 1) { out.push(b[i]); }
+    return out;
+}
+
+// A scalar in [1, n-1] for the curve: class 0 is the fixed scalar 1 (almost every bit
+// zero), class 1 a random one (drawn as a key-pair candidate, so in range).
+List<int> scalar(ScDrbg d, ScEcCurve c, int cls) {
+    if (cls == 0) {
+        List<int> one = fill(c.bytes, 0);
+        one[c.bytes - 1] = 1;
+        return one;
+    }
+    for (int i = 0; i < 64; i += 1) {
+        ScEcKeyPair p = sc_ec_keypair_from_candidate(c, bytes_from(d, c.bytes));
+        if (p.accepted) { return p.d; }
+    }
+    return fill(c.bytes, 1);
+}
+
+// The positive control: an ordinary early-exit comparison, which leaks where the first
+// difference is. check.py requires a large |t| here, so a quiet result elsewhere means the
+// code is constant-time, not that the measurement is too coarse to see a leak.
+bool leaky_equal(List<int> a, List<int> b) {
+    if (a.len() != b.len()) { return false; }
+    for (int i = 0; i < a.len(); i += 1) {
+        if (a[i] != b[i]) { return false; }
+    }
+    return true;
+}
+
+void main() {
+    int samples = 2000;
+    if (let line = read_line(16)) {
+        int v = 0;
+        for (int i = 0; i < line.len(); i += 1) {
+            int dg = line.at(i) - '0';
+            if (dg >= 0 && dg <= 9) { v = v * 10 + dg; }
+        }
+        if (v > 0 && v <= 1000000) { samples = v; }
+    }
+    ScDrbg d = sc_drbg_instantiate(fill(32, 7), fill(16, 9), new List<int>());
+    int check = 0;
+
+    // Inputs are prepared a batch at a time, before any is timed, so both classes see the
+    // same work (and the same cache state) between measurements, as dudect requires.
+    int batch = 64;
+
+    // AES-256 block encryption: the fixed all-zero key against random keys.
+    for (int b = 0; b < samples; b += batch) {
+        List<int> cls = new List<int>();
+        List<List<int>> keys = new List<List<int>>();
+        List<List<int>> blocks = new List<List<int>>();
+        for (int i = 0; i < batch; i += 1) {
+            int c = coin(d);
+            List<int> rk = bytes_from(d, 32);
+            if (c == 0) { rk = fill(32, 0); }
+            cls.push(c);
+            keys.push(rk);
+            blocks.push(bytes_from(d, 16));
+        }
+        for (int i = 0; i < batch; i += 1) {
+            int t0 = seachest_clock_ns();
+            List<int> out = sc_aes256_encrypt(keys[i], blocks[i]);
+            int t1 = seachest_clock_ns();
+            check = check ^ out[0];
+            println("aes256 " + to_text(cls[i]) + " " + to_text(t1 - t0));
+        }
+    }
+
+    // AES-256-GCM decryption with a wrong tag: wrong in the first byte against wrong in the
+    // last, so an early-exit tag comparison would show. Both fail: the outcome is the same.
+    List<int> gkey = bytes_from(d, 32);
+    List<int> giv = bytes_from(d, 12);
+    List<int> gaad = bytes_from(d, 16);
+    List<int> sealed = new List<int>();
+    match (sc_gcm_seal(gkey, giv, gaad, bytes_from(d, 64))) {
+        case Ok(sl) { sealed = sl; }
+        case Fail(_why) { sealed = fill(80, 0); }
+    }
+    for (int b = 0; b < samples; b += batch) {
+        List<int> cls = new List<int>();
+        List<List<int>> bads = new List<List<int>>();
+        for (int i = 0; i < batch; i += 1) {
+            int c = coin(d);
+            int at = sealed.len() - 16;
+            if (c == 1) { at = sealed.len() - 1; }
+            cls.push(c);
+            bads.push(copy_flip(sealed, at));
+        }
+        for (int i = 0; i < batch; i += 1) {
+            int t0 = seachest_clock_ns();
+            bool ok = false;
+            match (sc_gcm_open(gkey, giv, gaad, bads[i])) {
+                case Ok(_p) { ok = true; }
+                case Fail(_why) { ok = false; }
+            }
+            int t1 = seachest_clock_ns();
+            if (ok) { check = check + 1; }
+            println("gcm-open-bad-tag " + to_text(cls[i]) + " " + to_text(t1 - t0));
+        }
+    }
+
+    // HMAC-SHA-256 verification with a wrong tag: first byte against last byte.
+    List<int> hkey = bytes_from(d, 32);
+    List<int> hmsg = bytes_from(d, 64);
+    List<int> tag = sc_hmac(SC_HMAC_SHA256, hkey, hmsg);
+    for (int b = 0; b < samples; b += batch) {
+        List<int> cls = new List<int>();
+        List<List<int>> bads = new List<List<int>>();
+        for (int i = 0; i < batch; i += 1) {
+            int c = coin(d);
+            int at = 0;
+            if (c == 1) { at = 31; }
+            cls.push(c);
+            bads.push(copy_flip(tag, at));
+        }
+        for (int i = 0; i < batch; i += 1) {
+            int t0 = seachest_clock_ns();
+            bool ok = sc_hmac_verify(SC_HMAC_SHA256, hkey, hmsg, bads[i]);
+            int t1 = seachest_clock_ns();
+            if (ok) { check = check + 1; }
+            println("hmac-verify-bad-tag " + to_text(cls[i]) + " " + to_text(t1 - t0));
+        }
+    }
+
+    // Constant-time comparison of 64 bytes: differing in the first byte against differing
+    // in the last. Both compare unequal, so only where they differ changes.
+    List<int> x = bytes_from(d, 64);
+    for (int b = 0; b < samples; b += batch) {
+        List<int> cls = new List<int>();
+        List<List<int>> ys = new List<List<int>>();
+        for (int i = 0; i < batch; i += 1) {
+            int c = coin(d);
+            int at = 0;
+            if (c == 1) { at = 63; }
+            cls.push(c);
+            ys.push(copy_flip(x, at));
+        }
+        for (int i = 0; i < batch; i += 1) {
+            int t0 = seachest_clock_ns();
+            bool eq = sc_ct_equal(x, ys[i]);
+            int t1 = seachest_clock_ns();
+            if (eq) { check = check + 1; }
+            println("ct-equal " + to_text(cls[i]) + " " + to_text(t1 - t0));
+        }
+    }
+
+    // The positive control (not Seachest code): 1024 bytes differing in the first byte
+    // against differing in the last.
+    List<int> big = bytes_from(d, 1024);
+    for (int b = 0; b < samples; b += batch) {
+        List<int> cls = new List<int>();
+        List<List<int>> ys = new List<List<int>>();
+        for (int i = 0; i < batch; i += 1) {
+            int c = coin(d);
+            int at = 0;
+            if (c == 1) { at = 1023; }
+            cls.push(c);
+            ys.push(copy_flip(big, at));
+        }
+        for (int i = 0; i < batch; i += 1) {
+            int t0 = seachest_clock_ns();
+            bool eq = leaky_equal(big, ys[i]);
+            int t1 = seachest_clock_ns();
+            if (eq) { check = check + 1; }
+            println("control-leaky-equal " + to_text(cls[i]) + " " + to_text(t1 - t0));
+        }
+    }
+
+    // ECDH P-256 and P-384 shared secret (a full scalar multiplication): private key 1
+    // against random private keys, with a fixed valid peer key.
+    List<ScEcCurve> curves = new List<ScEcCurve>();
+    curves.push(sc_p256_curve());
+    curves.push(sc_p384_curve());
+    int slow = samples / 4;
+    int sbatch = 16;
+    for (int ci = 0; ci < curves.len(); ci += 1) {
+        ScEcCurve c = curves[ci];
+        ScEcKeyPair peer = sc_ec_keypair_from_candidate(c, fill(c.bytes, 5));
+        for (int b = 0; b < slow; b += sbatch) {
+            List<int> cls = new List<int>();
+            List<List<int>> ds = new List<List<int>>();
+            for (int i = 0; i < sbatch; i += 1) {
+                int k = coin(d);
+                List<int> rnd = scalar(d, c, 1);
+                if (k == 0) { rnd = scalar(d, c, 0); }
+                cls.push(k);
+                ds.push(rnd);
+            }
+            for (int i = 0; i < sbatch; i += 1) {
+                int t0 = seachest_clock_ns();
+                ScEcdhResult z = sc_ecdh_shared_secret(c, ds[i], peer.qx, peer.qy);
+                int t1 = seachest_clock_ns();
+                if (z.ok) { check = check ^ z.z[0]; }
+                println("ecdh-" + c.name + " " + to_text(cls[i]) + " " + to_text(t1 - t0));
+            }
+        }
+    }
+
+    // ECDSA P-384 signing: per-message secret k = 1 against random k, fixed key and digest.
+    ScEcCurve p384 = sc_p384_curve();
+    List<int> sk = scalar(d, p384, 1);
+    List<int> digest = bytes_from(d, 48);
+    for (int b = 0; b < slow; b += sbatch) {
+        List<int> cls = new List<int>();
+        List<List<int>> ks = new List<List<int>>();
+        for (int i = 0; i < sbatch; i += 1) {
+            int k = coin(d);
+            List<int> rnd = scalar(d, p384, 1);
+            if (k == 0) { rnd = scalar(d, p384, 0); }
+            cls.push(k);
+            ks.push(rnd);
+        }
+        for (int i = 0; i < sbatch; i += 1) {
+            int t0 = seachest_clock_ns();
+            ScEcdsaSig sig = sc_ecdsa_sign(p384, sk, digest, ks[i]);
+            int t1 = seachest_clock_ns();
+            if (sig.ok) { check = check ^ sig.r[0]; }
+            println("ecdsa-sign-P-384 " + to_text(cls[i]) + " " + to_text(t1 - t0));
+        }
+    }
+
+    // ML-KEM-1024 decapsulation: a valid ciphertext against a random one, which takes the
+    // implicit-rejection path (FIPS 203 §6.3). The two must take the same time.
+    ScMlkemParams mp = sc_mlkem_1024();
+    ScMlkemKeys keys = sc_mlkem_keygen(mp, bytes_from(d, 32), bytes_from(d, 32));
+    for (int b = 0; b < slow; b += sbatch) {
+        List<int> cls = new List<int>();
+        List<List<int>> cts = new List<List<int>>();
+        for (int i = 0; i < sbatch; i += 1) {
+            int k = coin(d);
+            ScMlkemEncaps e = sc_mlkem_encaps(mp, keys.ek, bytes_from(d, 32));
+            List<int> ct = bytes_from(d, sc_mlkem_ct_len(mp));
+            if (k == 0) { ct = e.c; }
+            cls.push(k);
+            cts.push(ct);
+        }
+        for (int i = 0; i < sbatch; i += 1) {
+            int t0 = seachest_clock_ns();
+            ScMlkemDecaps dec = sc_mlkem_decaps(mp, keys.dk, cts[i]);
+            int t1 = seachest_clock_ns();
+            if (dec.ok) { check = check ^ dec.k[0]; }
+            println("mlkem-decaps " + to_text(cls[i]) + " " + to_text(t1 - t0));
+        }
+    }
+
+    // PBKDF2-HMAC-SHA-256 over a fixed password against random passwords of the same length.
+    List<int> salt = bytes_from(d, 16);
+    for (int b = 0; b < slow; b += sbatch) {
+        List<int> cls = new List<int>();
+        List<List<int>> pws = new List<List<int>>();
+        for (int i = 0; i < sbatch; i += 1) {
+            int k = coin(d);
+            List<int> pw = bytes_from(d, 16);
+            if (k == 0) { pw = fill(16, 65); }
+            cls.push(k);
+            pws.push(pw);
+        }
+        for (int i = 0; i < sbatch; i += 1) {
+            int t0 = seachest_clock_ns();
+            List<int> dk = sc_pbkdf2(SC_HMAC_SHA256, pws[i], salt, 100, 32);
+            int t1 = seachest_clock_ns();
+            check = check ^ dk[0];
+            println("pbkdf2-sha256 " + to_text(cls[i]) + " " + to_text(t1 - t0));
+        }
+    }
+    println("done " + to_text(check & 0xFF) + " " + to_text(join_bytes(fill(1, 0), new List<int>()).len()));
+}

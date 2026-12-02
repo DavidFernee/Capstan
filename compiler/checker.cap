@@ -386,6 +386,7 @@ Type check_expr(Checker c, Node e) {
             return typed(e, lt);
         }
         if (let ct = c.const_types.get(e.s)) {
+            if (let cdecl = c.consts.get(e.s)) { check_module_access(c, e, cdecl, "'" + e.s + "'"); }
             e.n = 1;
             return typed(e, ct);
         }
@@ -909,14 +910,102 @@ void check_args(Checker c, Node e, Node callee, int first, string what) {
     }
 }
 
-// True for a source file in Seachest's directory, lib/seachest/ (the path as given on the
-// command line or reached by import).
-bool path_in_seachest(string path) {
-    string dir = "lib/seachest/";
+// Module boundaries for functions and constants (design §2.3 of
+// docs/architecture/SEACHEST-CRYPTO-MODULE.md, open question 2):
+// - a `private` function or constant is visible only in the file that declares it;
+// - a function or constant declared in Seachest (lib/seachest/) outside its public API
+//   file, api.cap, is visible only to Seachest's own files and to its tests
+//   (tests/seachest/) and to the compiler's native backend (compiler/native.cap), which
+//   hashes Seachest's sealed image for the integrity test; so a program can reach the
+//   module only through api.cap, where the
+//   self-tests, the error state and the key handles are enforced. The hash and password
+//   builtins reach builtins.cap through code generation, not through a call the program
+//   wrote. Paths are normalised (".." and "." resolved) before they are matched. This is
+//   a compile-time guard against code reaching into the module by mistake or casually:
+//   it rests on where files are, so code placed in a lib/seachest/ directory is part of
+//   the module. The module's validated boundary is its build (the files of
+//   lib/seachest/) and its integrity test.
+void check_module_access(Checker c, Node use, Node decl, string what) {
+    if (decl.s3 == "private" && use.file != decl.file) {
+        error_at(c.ctx, use, "CAP-PRIVATE", what + " is private to " + c.ctx.files[decl.file]);
+        return;
+    }
+    string dp = c.ctx.files[decl.file];
+    if (path_in_seachest(dp) && dp.slice(dir_end(dp), dp.len()) != "api.cap") {
+        string up = c.ctx.files[use.file];
+        string un = normal_path(up);
+        if (!path_in_seachest(up) && !path_in_dir(up, "tests/seachest/") && !(path_in_dir(up, "compiler/") && un.slice(dir_end(un), un.len()) == "native.cap")) {
+            error_at(c.ctx, use, "CWE-284", what + " is internal to Seachest, Capstan's cryptographic module; use the services in lib/seachest/api.cap");
+        }
+    }
+}
+
+// The index just past the last '/' of path (0 if there is none).
+int dir_end(string path) {
+    int cut = 0;
+    for (int i = 0; i < path.len(); i += 1) {
+        if (path.at(i) == '/') { cut = i + 1; }
+    }
+    return cut;
+}
+
+// True when path, normalised, lies under a directory dir (written with a trailing '/'),
+// given at the start of the path or after a '/'.
+bool path_in_dir(string raw, string dir) {
+    string path = normal_path(raw);
     for (int i = 0; i + dir.len() <= path.len(); i += 1) {
         if (path.slice(i, i + dir.len()) == dir && (i == 0 || path.at(i - 1) == '/')) { return true; }
     }
     return false;
+}
+
+// path with "." segments dropped and each ".." removing the segment before it, so
+// "lib/seachest/../../x.cap" is "x.cap". Leading ".." segments that remove nothing stay.
+string normal_path(string path) {
+    List<string> segs = new List<string>();
+    int from = 0;
+    for (int i = 0; i <= path.len(); i += 1) {
+        if (i == path.len() || path.at(i) == '/') {
+            string seg = path.slice(from, i);
+            if (seg == "..") {
+                if (segs.len() > 0 && segs[segs.len() - 1] != ".." && segs[segs.len() - 1] != "") {
+                    segs.pop();
+                } else {
+                    segs.push(seg);
+                }
+            } else if (seg != "." && !(seg == "" && i > 0 && i < path.len())) {
+                segs.push(seg);
+            }
+            from = i + 1;
+        }
+    }
+    return join(segs, "/");
+}
+
+// True for a source file in Seachest's directory, lib/seachest/ (the path as given on the
+// command line or reached by import).
+bool path_in_seachest(string path) {
+    return path_in_dir(path, "lib/seachest/");
+}
+
+// The Seachest function a hash or password builtin compiles to (lib/seachest/builtins.cap),
+// or "" for any other name. The checker still checks these calls under the builtins' own
+// rules (CWE-916, CWE-532, ...); only code generation calls the function. A call resolves
+// to the program's own function of the same name when it declares one (the checker checks
+// it against that function), so code generation lowers to Seachest only when it does not.
+string seachest_builtin_fn(string f) {
+    if (f == "hash" || f == "hash_verify" || f == "hash_password" || f == "verify_password" || f == "needs_rehash") { return "seachest_builtin_" + f; }
+    return "";
+}
+
+// The part of path after its last "lib/seachest/", the name of the file within Seachest.
+string seachest_rel(string path) {
+    string dir = "lib/seachest/";
+    int cut = 0;
+    for (int i = 0; i + dir.len() <= path.len(); i += 1) {
+        if (path.slice(i, i + dir.len()) == dir && (i == 0 || path.at(i - 1) == '/')) { cut = i + dir.len(); }
+    }
+    return path.slice(cut, path.len());
 }
 
 List<string> builtin_names() {
@@ -926,7 +1015,8 @@ List<string> builtin_names() {
     b.push("validate_ident"); b.push("validate_int"); b.push("escape_c"); b.push("escape_html"); b.push("escape_log");
     b.push("trust"); b.push("taint"); b.push("sql_query"); b.push("run"); b.push("secret_env"); b.push("secret_eq");
     b.push("hash"); b.push("hash_verify"); b.push("hash_password"); b.push("verify_password"); b.push("needs_rehash");
-    b.push("os_random_bytes");
+    b.push("os_random_bytes"); b.push("seachest_fail_closed"); b.push("seachest_process_flags");
+    b.push("seachest_code_block"); b.push("seachest_code_digest"); b.push("seachest_clock_ns");
     b.push("escape_csv"); b.push("validate_path"); b.push("validate_range"); b.push("to_text");
     b.push("wrapping_add"); b.push("wrapping_sub"); b.push("wrapping_mul"); b.push("wrapping_shl");
     b.push("read_bytes"); b.push("flush"); b.push("escape_json"); b.push("taint_char");
@@ -1007,6 +1097,7 @@ void sink_string(Checker c, Node arg, string what, bool allow_tainted) {
 Type check_call(Checker c, Node e) {
     string f = e.s;
     if (let fnode = c.fns.get(f)) {
+        check_module_access(c, e, fnode, f + "()");
         if (fnode.s2 != "") {
             bool granted = false;
             if (e.kids.len() > 0) {
@@ -1412,6 +1503,56 @@ Type check_call(Checker c, Node e) {
             error_at(c.ctx, e, "CWE-330", "os_random_bytes() is reserved for Seachest; draw random bytes with seachest_random() from lib/seachest/api.cap");
         }
         return mk_wrap(TY_LIST, mk_type(TY_INT));
+    }
+    if (f == "seachest_code_block" || f == "seachest_code_digest") {
+        // Seachest's integrity test: the bytes of Seachest's code block in this executable
+        // and the SHA-256 the native backend sealed into it when it was built. Both are
+        // empty in a build without a sealed block (the C backend). Only Seachest may call
+        // them.
+        want_args(c, e, 0, 0, f);
+        if (!path_in_seachest(c.ctx.files[e.file])) {
+            error_at(c.ctx, e, "CWE-284", f + "() is internal to Seachest");
+        }
+        return mk_wrap(TY_LIST, mk_type(TY_INT));
+    }
+    if (f == "seachest_clock_ns") {
+        // A monotonic clock in nanoseconds, for Seachest's own use: the timing of its
+        // operations (the constant-time measurements in tests/seachest/timing/) and a
+        // CPU-jitter noise source. For now only Seachest's tests may read it, in a build that
+        // passes --seachest-tests: a file's location alone grants nothing, so no program gains
+        // a fine-grained timer by where it puts a file.
+        want_args(c, e, 0, 0, f);
+        string at = c.ctx.files[e.file];
+        if (!(c.ctx.seachest_tests && path_in_dir(at, "tests/seachest/"))) {
+            error_at(c.ctx, e, "CWE-284", "seachest_clock_ns() is internal to Seachest");
+        }
+        return mk_type(TY_INT);
+    }
+    if (f == "seachest_process_flags") {
+        // Seachest's process-wide state: bits can be set (bit 0: the module is in the error
+        // state), never cleared, so one failed handle fails the module for the whole
+        // process. Returns the bits after setting `set` (0 reads them). Only Seachest may
+        // call it.
+        want_args(c, e, 0, 1, f);
+        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "seachest_process_flags() bits"); }
+        if (!path_in_seachest(c.ctx.files[e.file])) {
+            error_at(c.ctx, e, "CWE-284", "seachest_process_flags() is internal to Seachest");
+        }
+        return mk_type(TY_INT);
+    }
+    if (f == "seachest_fail_closed") {
+        // Stop the program after a Seachest self-test, entropy-source or scheme-table
+        // failure, so that a builtin never returns a result from a failed algorithm.
+        // Only Seachest may call it.
+        want_args(c, e, 0, 2, f);
+        if (n == 2) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_STR), "seachest_fail_closed() reason");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), "seachest_fail_closed() CWE");
+        }
+        if (!path_in_seachest(c.ctx.files[e.file])) {
+            error_at(c.ctx, e, "CWE-284", "seachest_fail_closed() is internal to Seachest");
+        }
+        return mk_type(TY_VOID);
     }
     if (f == "needs_rehash") {
         want_args(c, e, 0, 1, f);

@@ -767,7 +767,7 @@ for field in files sources diags; do
     {
         sed -n '/^struct Diag {/,/^void report(/{ /^void report(/!p; }' ../../compiler/ast.cap
         printf 'int _size(Ctx value){ return value.%s.len(); } ' "$field"
-        printf '%s' 'int main(){ Ctx item = new Ctx{files: new List<string>(), sources: new List<Tainted>(), diags: new List<Diag>(), release: false, strict: false, keep_checks: false}; return _size(item); }'
+        printf '%s' 'int main(){ Ctx item = new Ctx{files: new List<string>(), sources: new List<Tainted>(), diags: new List<Diag>(), release: false, strict: false, keep_checks: false, seachest_tests: false}; return _size(item); }'
     } | compile > "$scratch/context"
     chmod +x "$scratch/context"
     env -i PATH="$scratch/empty" "$scratch/context" 3>"$scratch/result"

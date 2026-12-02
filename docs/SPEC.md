@@ -66,6 +66,13 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   `sensitive` and `opaque` may both modify a struct declaration, in either order. An opaque
   struct is still a reference type; this modifier does not provide unique ownership, borrowing
   or lifetime safety.
+- A function or constant may be prefixed with `private`, for example
+  `private int helper(int x) { ... }` or `private const int LIMIT = 8;`. It is visible only
+  in the file (module) that declares it; a use from another file is `error[CAP-PRIVATE]`.
+- Seachest's boundary: a function or constant declared in `lib/seachest/` outside its
+  public API file, `api.cap`, is visible only to Seachest's own files and its tests
+  (`tests/seachest/`); a use from anywhere else is `error[CWE-284]`. The hash and password
+  builtins reach Seachest through code generation, not through a call the program wrote.
 - A struct field may be prefixed with `private`, for example
   `struct Vault { private int key; int label; }`. A private field may be read, written or
   initialised only by source code in the same defining file (module). Imported callers cannot
@@ -225,6 +232,7 @@ explicitly. Their meaning therefore never depends on precedence.
 | `hash(x)`, `hash_verify(x, h)` | integrity hashing with the newest hash scheme (see [Hash and password schemes](#hash-and-password-schemes)); output tagged `cap1$sha256$…`; `hash_verify` accepts only tags in the scheme table; not for passwords (CWE-916): an argument that is `Tainted`, names a password-like variable or field, or is a local assigned (directly or through other locals) from one or from `secret_env()` is rejected; `hash()` of a `Secret` is an error (CWE-532), `hash_verify()` of one is allowed |
 | `hash_password(p)`, `verify_password(p, h)`, `needs_rehash(h)` | `hash_password` uses the newest password scheme (today PBKDF2-SHA256, 600,000 iterations) and the record carries it; `verify_password` accepts any scheme still in the table; `needs_rehash` is true unless the record uses the newest. See [Hash and password schemes](#hash-and-password-schemes) |
 | `os_random_bytes(n)` → `List<int>` | `n` (1..256) bytes of operating-system randomness (`/dev/urandom`, `getrandom`), the interim noise source of Seachest's DRBG. Only source files in `lib/seachest/` may call it (CWE-330); programs use `seachest_random()` from `lib/seachest/api.cap`, which runs the DRBG's self-test and the SP 800-90B health tests. A count outside 1..256 stops the program (CWE-789); without secure randomness the program stops with status 103 |
+| `seachest_clock_ns()` → `int` | a monotonic clock in nanoseconds (`CLOCK_MONOTONIC`; 0 if it cannot be read), for Seachest's timing measurements and a future CPU-jitter noise source. Only source files in `lib/seachest/` and Seachest's tests in `tests/seachest/` may call it (CWE-284), so no program gains a fine-grained timer through the module |
 | `host_display()` → `DisplayConnection?`, `host_shm(ceiling)` → `ShmAuthority?`, `host_clock()` → `MonotonicClock?` | host-authority issuers, callable only in `main` or a test (CWE-250). `host_display` connects to the session's Wayland socket (`$WAYLAND_DISPLAY`, relative to `$XDG_RUNTIME_DIR` unless absolute); `host_shm` grants a live shared-memory budget of 1..2^30 bytes. Linux only; elsewhere they give `none` |
 | `display_send(c, bytes, shm?, timeout_ms)` → `int`, `display_receive(c, max, timeout_ms)` → `Tainted?`, `display_status(c)` → `int` | `display_send` sends all of 1..2^20 bytes, attaching `shm`'s descriptor once, and gives 0; on any failure it gives a negative HostError and poisons the connection, so partial bytes or a committed descriptor are never resent. `display_receive` gives up to `max` (1..2^20) bytes, `""` on timeout, or `none` once the peer closed or the connection is poisoned; a descriptor from the peer is a protocol violation (closed, connection poisoned). Timeouts are 0..60,000 ms, measured against an absolute monotonic deadline |
 | `display_expect_fd(c)` → `int`, `display_read_fd(c, size, max)` → `Tainted?` | inbound descriptors, such as the keymap of `wl_keyboard.keymap`. `display_expect_fd` announces exactly one descriptor: 0; the connection's status if it is poisoned or closed; or `HOST_INVALID_ARGUMENT` (-1) if one is already expected or held. A later `display_receive` keeps that one descriptor (close-on-exec, never visible to the program) if it arrives alone while none is held. Any other inbound descriptor is closed and poisons the connection (`HOST_PROTOCOL_VIOLATION`). `display_read_fd` gives the held descriptor's first `size` bytes, read from offset 0, as untrusted text, and closes the descriptor exactly once on every path. It needs `0 <= size <= max <= 2^20`, and `max` must be an integer literal or a named constant (CWE-789). It gives `none` with the connection unchanged if no descriptor is held (none announced, or already read). It gives `none` and poisons the connection with `HOST_LIMIT_EXCEEDED` if `size`/`max` are out of range, and with `HOST_PROTOCOL_VIOLATION` if the descriptor is not a regular file of at least `size` bytes, or a read fails or ends early: a pipe or socket is refused, never read, so it never blocks. Ignoring `display_expect_fd`'s result is warning CWE-252 |
@@ -236,8 +244,12 @@ In v0.1, `sql_query` and `run` are demonstration sinks: they print what they wou
 
 ## Hash and password schemes
 
-Each language version fixes two tables of schemes. The runtimes
-(`runtime/capstan_rt.h`, `lib/native/rt.cap` and stage 0) hold identical copies.
+Each language version fixes two tables of schemes. Both backends compile the hash and
+password builtins to calls into Seachest, Capstan's cryptographic module
+(`lib/seachest/builtins.cap`, which the compiler adds to every program that calls them,
+from a built-in copy if the program does not load Seachest itself). Seachest and stage 0
+hold identical copies of the tables. Every call runs the known-answer self-tests of the
+algorithms it uses, and stops the program if one fails.
 Every entry has one of three states:
 
 | State | New hashes | Verifies | `needs_rehash` |
@@ -260,8 +272,8 @@ Every entry has one of three states:
   cost (downgrade) nor raise it (CWE-400). Removed schemes, unknown algorithms,
   costs not in the table and malformed records never verify.
 - **Every password scheme is salted.** Each record carries exactly 16 bytes of salt,
-  drawn fresh from the operating system's cryptographically secure generator by
-  `hash_password()` for every call. The salt is never supplied by the caller, fixed
+  drawn fresh for every call by `hash_password()` from Seachest's HMAC_DRBG, seeded from
+  the operating system's generator through the SP 800-90B health tests. The salt is never supplied by the caller, fixed
   or empty, so hashing the same password twice gives different records. A record
   whose salt is missing, shorter or longer never verifies. No unsalted or fast-hash
   scheme (such as plain `sha256`) may ever enter the password table; `hash()` is

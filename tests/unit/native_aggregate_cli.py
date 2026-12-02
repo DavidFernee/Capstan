@@ -12,7 +12,7 @@ import tempfile
 SOURCE_FILES = (
     "compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap",
     "compiler/checker.cap", "compiler/ranges.cap", "compiler/codegen.cap", "compiler/native.cap",
-    "compiler/main.cap",
+    "compiler/seachest_embed.cap", "lib/seachest/sha256.cap", "compiler/main.cap",
 )
 
 def run(root, cli, output, *files):
@@ -51,7 +51,7 @@ def main():
         declarations = ast[ast.index("struct Diag {"):ast.index("void error_at(")]
         source.write_text(declarations + """
 int main() {
-    Ctx c = new Ctx{files: new List<string>(), sources: new List<Tainted>(), diags: new List<Diag>(), release: false, strict: true, keep_checks: false};
+    Ctx c = new Ctx{files: new List<string>(), sources: new List<Tainted>(), diags: new List<Diag>(), release: false, strict: true, keep_checks: false, seachest_tests: false};
     report(c, 2, 42, true, "FIRST", "message");
     report_at(c, 3, 7, 9, false, "SECOND", "another");
     if (c.diags.len() != 2) { return 1; }
@@ -75,7 +75,7 @@ int main() {
         assert excerpt.count("LogText? source_excerpt(") == 1
         source.write_text(declarations + excerpt + r"""
 int main() {
-    Ctx c = new Ctx{files: new List<string>(), sources: new List<Tainted>(), diags: new List<Diag>(), release: false, strict: true, keep_checks: false};
+    Ctx c = new Ctx{files: new List<string>(), sources: new List<Tainted>(), diags: new List<Diag>(), release: false, strict: true, keep_checks: false, seachest_tests: false};
     c.files.push("input.cap");
     c.sources.push(taint("first\n" + char_str(27) + "[31msecond\n"));
     Diag first = new Diag{file: 0, line: 1, col: 3, error: true, code: "FIRST", msg: "first"};
@@ -106,7 +106,7 @@ int main() {
         printer = ast[ast.index("int error_count("):ast.index("// ---- constructors")]
         source.write_text(declarations + excerpt + printer + r"""
 int main() {
-    Ctx c = new Ctx{files: new List<string>(), sources: new List<Tainted>(), diags: new List<Diag>(), release: false, strict: true, keep_checks: false};
+    Ctx c = new Ctx{files: new List<string>(), sources: new List<Tainted>(), diags: new List<Diag>(), release: false, strict: true, keep_checks: false, seachest_tests: false};
     c.files.push("input.cap");
     c.sources.push(taint("first\n" + char_str(27) + "[31msecond\n"));
     report_at(c, 0, 1, 3, true, "FIRST", "message");

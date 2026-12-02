@@ -108,12 +108,17 @@ List<int> sc_pbkdf2_any_salt(int alg, List<int> password, List<int> salt, int it
         first.push(i & 0xFF);
         List<int> u = sc_hmac_mac(c, first);
         sc_ct_wipe(first);
-        List<int> acc = sc_hmac_copy(u);
-        for (int j = 1; j < iterations; j += 1) {
-            List<int> next = sc_hmac_mac(c, u);
-            sc_ct_wipe(u);
-            u = next;
-            for (int q = 0; q < hl; q += 1) { acc[q] = acc[q] ^ u[q]; }
+        List<int> acc = new List<int>();
+        if (alg == SC_HMAC_SHA256) {
+            acc = sc_hmac_sha256_pbkdf2_chain(c, u, iterations);
+        } else {
+            acc = sc_hmac_copy(u);
+            for (int j = 1; j < iterations; j += 1) {
+                List<int> next = sc_hmac_mac(c, u);
+                sc_ct_wipe(u);
+                u = next;
+                for (int q = 0; q < hl; q += 1) { acc[q] = acc[q] ^ u[q]; }
+            }
         }
         for (int q2 = 0; q2 < hl && dk.len() < dkLen; q2 += 1) { dk.push(acc[q2]); }
         sc_ct_wipe(u);

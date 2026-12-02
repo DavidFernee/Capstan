@@ -520,7 +520,6 @@ bool ccam_x64_contains(string value, string needle) {
     return false;
 }
 
-
 bool ccam_x64_write_test_program(
     string source_text,
     string output_path,
@@ -533,7 +532,7 @@ bool ccam_x64_write_test_program(
         diags: new List<Diag>(),
         release: false,
         strict: false,
-        keep_checks: false
+        keep_checks: false, seachest_tests: false
     };
     context.files.push("native-backend-test.cap");
     Tainted source = taint(source_text);
@@ -558,7 +557,7 @@ test "CCAM x86-64 backend emits freestanding checked native assembly" {
         diags: new List<Diag>(),
         release: false,
         strict: false,
-        keep_checks: false
+        keep_checks: false, seachest_tests: false
     };
     context.files.push("native-x64.cap");
     Tainted source = taint("int add(int left, int right) { return left + right; } int main() { return add(19, 23); }");
@@ -591,13 +590,11 @@ test "CCAM x86-64 backend emits freestanding checked native assembly" {
     assert(write_file("build/ccam-native-x64.s", native.assembly));
 }
 
-
 test "CCAM x86-64 backend emits loop and conditional control flow" {
     assert(ccam_x64_write_test_program(
         "int main() { int value = 0; while (value < 42) { value += 6; } if (value == 42) { return value; } return 0; }",
         "build/ccam-native-x64-loop.s", 1000, 16));
 }
-
 
 test "CCAM x86-64 backend executes bounded recursive calls on its own stack" {
     assert(ccam_x64_write_test_program(
@@ -632,7 +629,6 @@ test "CCAM x86-64 backend emits step and call-depth guards" {
         "build/ccam-native-x64-depth-limit.s", 100, 1));
 }
 
-
 test "CCAM x86-64 backend preserves uninitialised register traps" {
     List<int> register_types = new List<int>();
     register_types.push(CCAM_TYPE_INT);
@@ -648,12 +644,11 @@ test "CCAM x86-64 backend preserves uninitialised register traps" {
         return_type: CCAM_RETURN_INT,
         instructions: instructions,
         call_sites: new List<CCAMCallSite>()
-    });
+        });
     CCAMNativeResult native = ccam_x64_emit_linux_elf(functions, 0, 100, 16);
     assert(native.ok);
     assert(write_file("build/ccam-native-x64-uninitialised.s", native.assembly));
 }
-
 
 test "CCAM x86-64 backend bounds native instruction expansion" {
     List<CCAMInstruction> instructions = new List<CCAMInstruction>();
@@ -668,7 +663,7 @@ test "CCAM x86-64 backend bounds native instruction expansion" {
         name: "main", register_types: new List<int>(),
         parameter_count: 0, return_type: CCAM_RETURN_VOID,
         instructions: instructions, call_sites: new List<CCAMCallSite>()
-    });
+        });
     CCAMNativeResult native = ccam_x64_emit_linux_elf(functions, 0, 100, 16);
     assert(!native.ok && native.error == "native_resource_limit");
     assert(native.assembly == "");
@@ -685,11 +680,10 @@ test "CCAM x86-64 backend rejects unsupported argument counts" {
         name: "main", register_types: types, parameter_count: 7,
         return_type: CCAM_RETURN_VOID, instructions: code,
         call_sites: new List<CCAMCallSite>()
-    });
+        });
     CCAMNativeResult native = ccam_x64_emit_linux_elf(functions, 0, 100, 16);
     assert(!native.ok && native.assembly == "");
 }
-
 
 test "CCAM x86-64 backend emits freestanding Hello World output" {
     assert(ccam_x64_write_test_program(
@@ -702,7 +696,6 @@ test "CCAM x86-64 backend preserves NUL and UTF-8 output bytes" {
         "int main() { print(\"A" + char_str(92) + "0éB\"); return 0; }",
         "build/ccam-native-x64-output-bytes.s", 100, 16));
 }
-
 
 test "CCAM x86-64 backend enforces dynamic output budget" {
     assert(ccam_x64_write_test_program(

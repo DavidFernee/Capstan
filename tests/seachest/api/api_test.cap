@@ -34,6 +34,26 @@ List<int> flipped(List<int> b, int at) {
     return out;
 }
 
+bool same_bytes(List<int> a, List<int> b) {
+    if (a.len() != b.len()) { return false; }
+    for (int i = 0; i < a.len(); i += 1) {
+        if (a[i] != b[i]) { return false; }
+    }
+    return true;
+}
+
+List<int> slice_of(List<int> a, int from, int to) {
+    List<int> out = new List<int>();
+    for (int i = from; i < to; i += 1) { out.push(a[i]); }
+    return out;
+}
+
+List<int> concat(List<int> a, List<int> b) {
+    List<int> out = slice_of(a, 0, a.len());
+    for (int i = 0; i < b.len(); i += 1) { out.push(b[i]); }
+    return out;
+}
+
 string bytes_result(SeachestBytes r) {
     match (r) {
         case Ok(b, approved) { return hex(b) + " " + to_text(approved); }
@@ -88,7 +108,7 @@ void fresh_handle_lines() {
     match (seachest_kem_key_generate(m, SEACHEST_KEM_HYBRID)) {
         case Ok(k, approved) {
             match (seachest_kem_encapsulate(m, SEACHEST_KEM_HYBRID, seachest_kem_public_key(k), msg, 32)) {
-                case Ok(ct, key, a2) { println("open-hybrid-kem " + to_text(approved) + " " + to_text(a2) + " " + to_text(seachest_same_bytes(key, bytes_of(seachest_kem_decapsulate(m, k, ct, msg, 32))))); }
+                case Ok(ct, key, a2) { println("open-hybrid-kem " + to_text(approved) + " " + to_text(a2) + " " + to_text(same_bytes(key, bytes_of(seachest_kem_decapsulate(m, k, ct, msg, 32))))); }
                 case Error(why) { println("open-hybrid-kem error " + why); }
             }
         }
@@ -98,14 +118,14 @@ void fresh_handle_lines() {
         case Ok(k, approved) {
             SeachestBytes opened = seachest_aead_open(m, k, msg, bytes_of(seachest_aead_seal(m, k, msg, msg)));
             match (opened) {
-                case Ok(pt, a2) { println("open-aead " + to_text(approved) + " " + to_text(a2) + " " + to_text(seachest_same_bytes(pt, msg))); }
+                case Ok(pt, a2) { println("open-aead " + to_text(approved) + " " + to_text(a2) + " " + to_text(same_bytes(pt, msg))); }
                 case Error(why) { println("open-aead error " + why); }
             }
         }
         case Error(why) { println("open-aead error " + why); }
     }
     SeachestModule other = seachest_open();
-    println("open-two-handles-differ " + to_text(!seachest_same_bytes(bytes_of(seachest_random(m, 32)), bytes_of(seachest_random(other, 32)))));
+    println("open-two-handles-differ " + to_text(!same_bytes(bytes_of(seachest_random(m, 32)), bytes_of(seachest_random(other, 32)))));
     println("open-after " + status(m));
     SeachestModule stuck = seachest_open_for_failure_test(SEACHEST_FAIL_ENTROPY);
     println("entropy-stuck " + status(stuck) + " " + bytes_result(seachest_random(stuck, 8)));
@@ -129,17 +149,30 @@ void failure_lines() {
         case Error(why) { println("pct-kem error " + why); }
     }
     println("pct-kem-after " + status(q));
-    // A key is bound to the handle that made it: once that handle fails, the key is
-    // refused on every handle.
+    // A key is bound to the handle that made it: once that handle fails the key is
+    // refused there, and it is refused on every other handle in any case.
     SeachestModule a = seachest_open_for_failure_test(SEACHEST_CAST_DRBG);
     match (seachest_mac_key_import(a, SEACHEST_SHA256, counting(32, 1))) {
         case Ok(k, _ap) {
             println("owner-before " + to_text(bytes_of(seachest_mac(a, k, text("x"))).len()));
             println("owner-fail " + bytes_result(seachest_random(a, 8)));
             SeachestModule b = seachest_open();
+            println("owner-key-on-own-handle " + bytes_result(seachest_mac(a, k, text("x"))));
             println("owner-key-on-other-handle " + bytes_result(seachest_mac(b, k, text("x"))));
         }
         case Error(why) { println("owner-import error " + why); }
+    }
+    // A key is bound to the exact handle that made it: refused on any other handle,
+    // including a test handle whose DRBG the caller seeded.
+    SeachestModule h1 = kat_handle();
+    SeachestModule h2 = kat_handle();
+    match (seachest_aead_key_import(h1, counting(32, 3))) {
+        case Ok(k, _ap) {
+            println("bound-same-handle " + to_text(bytes_of(seachest_aead_seal(h1, k, text("a"), text("p"))).len()));
+            println("bound-other-test-handle " + bytes_result(seachest_aead_seal(h2, k, text("a"), text("p"))));
+            println("bound-real-handle " + bytes_result(seachest_aead_seal(seachest_open(), k, text("a"), text("p"))));
+        }
+        case Error(why) { println("bound error " + why); }
     }
     SeachestModule z = kat_handle();
     seachest_zeroise(z);
@@ -173,7 +206,7 @@ void mac_lines(SeachestModule m) {
             List<int> tag = bytes_of(seachest_mac(m, k, msg));
             println("mac-sha512 " + hex(tag));
             println("mac-verify " + check_result(seachest_mac_verify(m, k, msg, tag)));
-            println("mac-verify-truncated-refused " + check_result(seachest_mac_verify(m, k, msg, seachest_slice(tag, 0, 16))));
+            println("mac-verify-truncated-refused " + check_result(seachest_mac_verify(m, k, msg, slice_of(tag, 0, 16))));
             println("mac-verify-flipped " + check_result(seachest_mac_verify(m, k, msg, flipped(tag, 63))));
             println("mac-verify-other-msg " + check_result(seachest_mac_verify(m, k, text("Seachest MAC messagf"), tag)));
             seachest_mac_key_zeroise(k);
@@ -190,7 +223,7 @@ void mac_lines(SeachestModule m) {
             List<int> short_tag = bytes_of(seachest_mac(m, t, msg));
             println("mac-truncated-20 " + hex(short_tag));
             println("mac-truncated-verify " + check_result(seachest_mac_verify(m, t, msg, short_tag)));
-            println("mac-truncated-16-refused " + check_result(seachest_mac_verify(m, t, msg, seachest_slice(short_tag, 0, 16))));
+            println("mac-truncated-16-refused " + check_result(seachest_mac_verify(m, t, msg, slice_of(short_tag, 0, 16))));
         }
         case Error(why) { println("mac-truncated error " + why); }
     }
@@ -229,9 +262,9 @@ void aead_lines(SeachestModule m) {
             println("aead-open-flipped-ct " + bytes_result(seachest_aead_open(m, k, aad, flipped(sealed, 20))));
             println("aead-open-flipped-tag " + bytes_result(seachest_aead_open(m, k, aad, flipped(sealed, sealed.len() - 1))));
             println("aead-open-other-aad " + bytes_result(seachest_aead_open(m, k, text("Seachest headex"), sealed)));
-            println("aead-open-short " + bytes_result(seachest_aead_open(m, k, aad, seachest_slice(sealed, 0, 27))));
+            println("aead-open-short " + bytes_result(seachest_aead_open(m, k, aad, slice_of(sealed, 0, 27))));
             List<int> again = bytes_of(seachest_aead_seal(m, k, aad, pt));
-            println("aead-fresh-iv " + to_text(!seachest_same_bytes(seachest_slice(again, 0, 12), seachest_slice(sealed, 0, 12))));
+            println("aead-fresh-iv " + to_text(!same_bytes(slice_of(again, 0, 12), slice_of(sealed, 0, 12))));
             seachest_aead_key_zeroise(k);
             println("aead-after-zeroise " + bytes_result(seachest_aead_open(m, k, aad, sealed)));
         }
@@ -262,7 +295,7 @@ void signature_lines(SeachestModule m, int kind, string name, List<int> ctx) {
             println("sig-" + name + "-other-msg " + check_result(seachest_verify(m, kind, pk, text("Seachest signs this messagf"), ctx, sig)));
             println("sig-" + name + "-flipped-first " + check_result(seachest_verify(m, kind, pk, msg, ctx, flipped(sig, 0))));
             println("sig-" + name + "-flipped-last " + check_result(seachest_verify(m, kind, pk, msg, ctx, flipped(sig, sig.len() - 1))));
-            println("sig-" + name + "-truncated " + check_result(seachest_verify(m, kind, pk, msg, ctx, seachest_slice(sig, 0, sig.len() - 1))));
+            println("sig-" + name + "-truncated " + check_result(seachest_verify(m, kind, pk, msg, ctx, slice_of(sig, 0, sig.len() - 1))));
             println("sig-" + name + "-other-key " + check_result(seachest_verify(m, kind, flipped(pk, pk.len() - 1), msg, ctx, sig)));
             if (ctx.len() > 0) { println("sig-" + name + "-other-context " + check_result(seachest_verify(m, kind, pk, msg, text("Seachest contexu"), sig))); }
             seachest_signing_key_zeroise(k);
@@ -279,12 +312,12 @@ void hybrid_halves_lines(SeachestModule m) {
         case Ok(k, _a) {
             List<int> pk = seachest_signing_public_key(k);
             List<int> sig = bytes_of(seachest_sign(m, k, msg, new List<int>()));
-            List<int> zero_ec = seachest_concat(counting(96, 0), seachest_slice(sig, 96, sig.len()));
+            List<int> zero_ec = concat(counting(96, 0), slice_of(sig, 96, sig.len()));
             println("hybrid-ecdsa-half-zeroed " + check_result(seachest_verify(m, SEACHEST_SIG_HYBRID, pk, msg, new List<int>(), zero_ec)));
             List<int> pq_flip = flipped(sig, 200);
             println("hybrid-mldsa-half-flipped " + check_result(seachest_verify(m, SEACHEST_SIG_HYBRID, pk, msg, new List<int>(), pq_flip)));
             // The ML-DSA half alone does not verify under the bare ML-DSA key: it is bound.
-            println("hybrid-mldsa-half-alone " + check_result(seachest_verify(m, SEACHEST_MLDSA_87, seachest_slice(pk, 96, pk.len()), msg, new List<int>(), seachest_slice(sig, 96, sig.len()))));
+            println("hybrid-mldsa-half-alone " + check_result(seachest_verify(m, SEACHEST_MLDSA_87, slice_of(pk, 96, pk.len()), msg, new List<int>(), slice_of(sig, 96, sig.len()))));
         }
         case Error(why) { println("hybrid-halves error " + why); }
     }
@@ -302,22 +335,22 @@ void kem_lines(SeachestModule m, int kind, string name) {
                 case Ok(ct, key, a2) {
                     println("kem-" + name + "-encapsulate " + to_text(a2) + " ct-bytes " + to_text(ct.len()) + " key-bytes " + to_text(key.len()));
                     List<int> back = bytes_of(seachest_kem_decapsulate(m, k, ct, info, 32));
-                    println("kem-" + name + "-agree " + to_text(seachest_same_bytes(key, back)));
+                    println("kem-" + name + "-agree " + to_text(same_bytes(key, back)));
                     List<int> other_info = bytes_of(seachest_kem_decapsulate(m, k, ct, text("Seachest session 2"), 32));
-                    println("kem-" + name + "-other-info-differs " + to_text(!seachest_same_bytes(key, other_info)));
+                    println("kem-" + name + "-other-info-differs " + to_text(!same_bytes(key, other_info)));
                     List<int> longer = bytes_of(seachest_kem_decapsulate(m, k, ct, info, 64));
-                    println("kem-" + name + "-length-64 " + to_text(longer.len()) + " differs " + to_text(!seachest_same_bytes(key, seachest_slice(longer, 0, 32))));
+                    println("kem-" + name + "-length-64 " + to_text(longer.len()) + " differs " + to_text(!same_bytes(key, slice_of(longer, 0, 32))));
                     SeachestBytes tampered = seachest_kem_decapsulate(m, k, flipped(ct, ct.len() - 1), info, 32);
                     match (tampered) {
-                        case Ok(t, _a) { println("kem-" + name + "-tampered key-differs " + to_text(!seachest_same_bytes(key, t))); }
+                        case Ok(t, _a) { println("kem-" + name + "-tampered key-differs " + to_text(!same_bytes(key, t))); }
                         case Error(why) { println("kem-" + name + "-tampered error " + why); }
                     }
-                    println("kem-" + name + "-short-ct " + bytes_result(seachest_kem_decapsulate(m, k, seachest_slice(ct, 0, ct.len() - 1), info, 32)));
+                    println("kem-" + name + "-short-ct " + bytes_result(seachest_kem_decapsulate(m, k, slice_of(ct, 0, ct.len() - 1), info, 32)));
                     println("kem-" + name + "-length-15 " + bytes_result(seachest_kem_decapsulate(m, k, ct, info, 15)));
                 }
                 case Error(why) { println("kem-" + name + "-encapsulate error " + why); }
             }
-            match (seachest_kem_encapsulate(m, kind, seachest_slice(pk, 0, pk.len() - 1), info, 32)) {
+            match (seachest_kem_encapsulate(m, kind, slice_of(pk, 0, pk.len() - 1), info, 32)) {
                 case Ok(_c, _k, _a) { println("kem-" + name + "-short-pk ok"); }
                 case Error(why) { println("kem-" + name + "-short-pk error " + why); }
             }

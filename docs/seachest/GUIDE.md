@@ -1,0 +1,301 @@
+# Seachest: a programmer's guide
+
+Seachest is Capstan's cryptographic module. Every cryptographic operation a Capstan program
+performs goes through it: the `hash()` and password builtins, and the services in
+[`lib/seachest/api.cap`](../../lib/seachest/api.cap). It is designed for FIPS 140-3
+validation ([design](../architecture/SEACHEST-CRYPTO-MODULE.md)); this guide is for the
+programmer using it. For the validation view, see the [Security Policy draft](SECURITY-POLICY.md)
+and [ACVP](ACVP.md).
+
+## In one minute
+
+```capstan
+import "lib/seachest/api.cap";
+
+void main() {
+    SeachestModule m = seachest_open();
+    match (seachest_digest(m, SEACHEST_SHA256, text_bytes("abc"))) {
+        case Ok(digest, approved) { println(to_text(digest.len()) + " bytes, approved " + to_text(approved)); }
+        case Error(why) { println("Seachest refused: " + why); }
+    }
+}
+```
+
+- **Open one module handle** in `main` and pass it to whatever needs cryptography.
+- **Every service returns an enum** with an `Error` variant. Capstan makes you handle every
+  variant, so an ignored failure is a compile error, not a silent bug.
+- **Every `Ok` carries `approved`**, the approved-service indicator (below).
+- **Keys are opaque.** You can hold a key, pass it to services and zeroise it, but you can
+  never read its bytes.
+
+Seachest works with bytes as `List<int>` (each element 0..255). The examples use this helper:
+
+```capstan
+List<int> text_bytes(string s) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < s.len(); i += 1) { out.push(s.at(i)); }
+    return out;
+}
+```
+
+## Which algorithm to use
+
+The defaults are the hybrids, which stay secure as long as either half does: one classical
+algorithm and one post-quantum algorithm.
+
+| You want to | Use | Notes |
+| --- | --- | --- |
+| Hash data | `seachest_digest` with `SEACHEST_SHA256`, `_SHA384`, `_SHA512`, `_SHA3_256` or `_SHA3_512` | Or the `hash()` builtin, which records its scheme. Not for passwords. |
+| Store a password | the `hash_password()`, `verify_password()` and `needs_rehash()` builtins | PBKDF2-HMAC-SHA-256, 600,000 iterations, fresh 16-byte salt. The record names its scheme, so it can be upgraded. |
+| Authenticate a message | `seachest_mac_key_generate` (or `_import`), `seachest_mac`, `seachest_mac_verify` | HMAC-SHA-256/384/512. Verification is constant-time. |
+| Encrypt | `seachest_aead_key_generate`, `seachest_aead_seal`, `seachest_aead_open` | AES-256-GCM. Seachest chooses the IV; you cannot. |
+| Sign | `seachest_signing_key_generate(m, SEACHEST_SIG_HYBRID)`, `seachest_sign`, `seachest_verify` | Hybrid ECDSA P-384 + ML-DSA-87 by default. |
+| Agree a key | `seachest_kem_key_generate(m, SEACHEST_KEM_HYBRID)`, `seachest_kem_encapsulate`, `seachest_kem_decapsulate` | Hybrid ECDH P-384 + ML-KEM-1024 by default. You get a derived key, never a raw shared secret. |
+| Derive keys | `seachest_hkdf` | HKDF with SHA-256/384/512 (SP 800-56C two-step). |
+| Derive a key from a password | `seachest_pbkdf2` | SHA-256 or SHA-512, at least 1,000 iterations. For storing passwords, use the builtins instead. |
+| Random bytes | `seachest_random` | From the module's HMAC_DRBG (SHA-512), up to 65,536 bytes a call. |
+
+P-256 (`SEACHEST_ECDSA_P256`, `SEACHEST_ECDH_P256`) is there for interoperability at 128-bit
+strength. The standalone P-384, ML-DSA-87 and ML-KEM-1024 kinds are available when a peer
+needs one algorithm only.
+
+## The module handle and its states
+
+`seachest_open()` returns a handle. Opening it:
+
+1. checks that the process is not already in the error state;
+2. runs the **integrity test** in the native build: the code and constant data of the
+   module are hashed and compared with the SHA-256 digest the compiler sealed into the
+   executable when it was built (in a C build there is no seal, and the status says so);
+3. seeds the DRBG from the entropy source, after the SP 800-90B start-up health tests.
+
+Each algorithm's **known-answer self-test** runs the first time that algorithm is used, and
+the result is remembered. `seachest_self_test(m)` reruns all of them, and the integrity test.
+
+`seachest_status(m)` reports:
+
+| Field | Meaning |
+| --- | --- |
+| `name`, `version` | `Seachest`, `0.3.0` |
+| `operational` | false once the module is in the error state or zeroised |
+| `approved_mode` | true for a handle from `seachest_open()` in a build whose integrity test verified |
+| `integrity` | `verified`, `not applicable: ...` (C build), or `failed` |
+| `random_available` | whether the DRBG is seeded |
+| `reason` | why the module is not operational, if it is not |
+
+### The error state
+
+If any self-test, pairwise-consistency test, entropy health test or the integrity test
+fails, **the whole process** enters the error state. From then on every service, on every
+handle, returns `Error`, and the `hash()` and password builtins stop the program. Nothing
+resets the error state: only a new process does. This is deliberate; FIPS 140-3 requires
+that a module that has failed a self-test gives no cryptographic output.
+
+What to do: report the reason (`seachest_status(m).reason`) and exit. Don't retry in a
+loop.
+
+### Zeroisation
+
+- `seachest_mac_key_zeroise(k)`, `seachest_aead_key_zeroise(k)`,
+  `seachest_signing_key_zeroise(k)` and `seachest_kem_key_zeroise(k)` wipe one key.
+  Afterwards the key is refused.
+- `seachest_zeroise(m)` wipes the DRBG state and puts the handle out of service. Keys made
+  by that handle are refused from then on.
+
+### The approved-service indicator
+
+Every `Ok` result carries `approved: bool`. It is true when the result came from an
+approved algorithm, in an approved handle, in a build whose integrity test verified. In
+practice:
+
+- **native build, `seachest_open()`:** approved;
+- **C build:** never approved. A C build could never be the validated module, because there
+  is no sealed image to check;
+- **`seachest_open_known_answer_test(entropy, nonce)`:** never approved. That handle seeds
+  its DRBG from caller bytes so tests are reproducible, and it reports itself as a test
+  handle.
+
+If your program must use only approved services, check `approved` and treat `false` as an
+error. `approved = true` means an approved algorithm in an approved handle of a build whose
+integrity test verified. It does not mean validated cryptography: Seachest has not been
+validated (see the Security Policy draft, §13).
+
+### Keys belong to the handle that made them
+
+Each handle has a random identity, and every key records the handle that made or imported
+it. A key used with another handle is refused ("the key belongs to another module
+handle"). This stops, for example, an approved key from being driven through a test
+handle whose DRBG the caller seeded.
+
+## Examples
+
+### Encrypting
+
+```capstan
+void encrypt_example(SeachestModule m) {
+    match (seachest_aead_key_generate(m)) {
+        case Ok(key, _approved) {
+            match (seachest_aead_seal(m, key, text_bytes("header"), text_bytes("secret message"))) {
+                case Ok(sealed, _a_seal) {
+                    // sealed = 12-byte IV || ciphertext || 16-byte tag. Store or send all of it.
+                    match (seachest_aead_open(m, key, text_bytes("header"), sealed)) {
+                        case Ok(plain, _a) { println("round trip: " + to_text(plain.len()) + " bytes"); }
+                        case Error(why) { println("open failed: " + why); }
+                    }
+                }
+                case Error(why) { println("seal failed: " + why); }
+            }
+            seachest_aead_key_zeroise(key);
+        }
+        case Error(why) { println("no key: " + why); }
+    }
+}
+```
+
+`seachest_aead_open` returns `Error` and no plaintext if anything was changed: the
+ciphertext, the tag, the IV or the associated data. Each key may seal at most 2^32
+messages (random 96-bit IVs, SP 800-38D §8.3); after that, seal is refused and you need a
+new key.
+
+### Signing and verifying
+
+```capstan
+void sign_example(SeachestModule m) {
+    match (seachest_signing_key_generate(m, SEACHEST_SIG_HYBRID)) {
+        case Ok(key, _approved) {
+            List<int> public_key = seachest_signing_public_key(key);
+            List<int> context = text_bytes("invoice v1");
+            match (seachest_sign(m, key, text_bytes("pay 10"), context)) {
+                case Ok(sig, _a) {
+                    match (seachest_verify(m, SEACHEST_SIG_HYBRID, public_key, text_bytes("pay 10"), context, sig)) {
+                        case Ok(valid, _b) { println("valid: " + to_text(valid)); }
+                        case Error(why) { println("verify refused: " + why); }
+                    }
+                }
+                case Error(why) { println("sign failed: " + why); }
+            }
+        }
+        case Error(why) { println("no key: " + why); }
+    }
+}
+```
+
+- The **context** (0–255 bytes) binds a signature to its purpose: a signature made with
+  one context does not verify with another. ECDSA alone takes no context; pass an empty list.
+- `seachest_verify` returns `Ok(false)` for a signature that does not verify, and `Error`
+  for input it cannot even check (a public key of the wrong length, say).
+- The hybrid signature is the ECDSA signature followed by the ML-DSA signature. Both sign
+  `"Seachest hybrid signature v2: ECDSA P-384 + ML-DSA-87" || SHA-384(public key) ||
+  len(context) || context || message`, so neither half can be lifted into another context
+  or onto another key.
+
+### Agreeing a key
+
+```capstan
+void kem_example(SeachestModule m) {
+    match (seachest_kem_key_generate(m, SEACHEST_KEM_HYBRID)) {
+        case Ok(recipient, _approved) {
+            List<int> public_key = seachest_kem_public_key(recipient);
+            // The sender: a ciphertext for the recipient, and a 32-byte key.
+            match (seachest_kem_encapsulate(m, SEACHEST_KEM_HYBRID, public_key, text_bytes("session"), 32)) {
+                case Ok(ciphertext, sender_key, _a) {
+                    // The recipient derives the same key from the ciphertext.
+                    match (seachest_kem_decapsulate(m, recipient, ciphertext, text_bytes("session"), 32)) {
+                        case Ok(recipient_key, _b) {
+                            // Equal to sender_key. Use it, then let it go out of scope.
+                            println("agreed " + to_text(recipient_key.len()) + " bytes; sender has " + to_text(sender_key.len()));
+                        }
+                        case Error(why) { println("decapsulate failed: " + why); }
+                    }
+                }
+                case Error(why) { println("encapsulate failed: " + why); }
+            }
+        }
+        case Error(why) { println("no key: " + why); }
+    }
+}
+```
+
+The derived key is HKDF over the shared secret(s): ECDH's and ML-KEM's together for the
+hybrid. The fixed info is the length, the recipient's public key, the ciphertext and your
+`info`, so keys for different purposes or lengths are unrelated. ECDH here is
+ephemeral-static: the sender's fresh key against the recipient's static key, with the
+recipient's public key fully validated.
+
+### Authenticating a message
+
+```capstan
+void mac_example(SeachestModule m) {
+    match (seachest_mac_key_generate(m, SEACHEST_SHA256)) {
+        case Ok(key, _approved) {
+            match (seachest_mac(m, key, text_bytes("amount=10"))) {
+                case Ok(tag, _a) {
+                    match (seachest_mac_verify(m, key, text_bytes("amount=10"), tag)) {
+                        case Ok(valid, _b) { println("tag valid: " + to_text(valid)); }
+                        case Error(why) { println("verify refused: " + why); }
+                    }
+                }
+                case Error(why) { println("mac failed: " + why); }
+            }
+        }
+        case Error(why) { println("no key: " + why); }
+    }
+}
+```
+
+Imported MAC keys must be 14–1024 bytes (at least 112 bits).
+`seachest_mac_key_import_truncated` gives shorter tags, of at least 16 bytes.
+
+### Passwords
+
+```capstan
+void password_example() {
+    if (let pw = secret_env("APP_PASSWORD", 256)) {
+        string record = hash_password(pw);
+        println("stored: " + to_text(record.len()) + " characters");
+        if (verify_password(pw, record) && needs_rehash(record)) {
+            // A record made under an older scheme: hash it again with the current one.
+            println("upgrade the record");
+        }
+    }
+}
+```
+
+A record looks like `cap1$pbkdf2-sha256$600000$<salt>$<key>`. `verify_password` accepts
+records of any scheme still in the table, and `needs_rehash` tells you when to upgrade.
+Never use `hash()` for passwords: it is fast and unsalted, and the compiler rejects it when
+it can see a password flowing in.
+
+## What you cannot do, by design
+
+- **Read a key's bytes.** Keys are `opaque`. To move a key between processes, agree a new
+  one with a KEM.
+- **Choose a GCM IV.** Reused IVs break GCM, so Seachest makes them.
+- **Get a raw ECDH or ML-KEM shared secret.** It goes through the KDF first.
+- **Call Seachest's internals.** Only `lib/seachest/api.cap` is public. Its own helpers are
+  `private`, and the other files' functions are refused outside `lib/seachest/` (CWE-284).
+- **Draw OS randomness yourself.** `os_random_bytes` is reserved for Seachest; use
+  `seachest_random`.
+- **Recover from the error state** without a new process.
+
+## Limits
+
+| Input | Limit |
+| --- | --- |
+| Digest input, signed message | 64 MiB |
+| AEAD plaintext and associated data | 64 MiB each; 2^32 seals per key |
+| MAC key | 14–1024 bytes; tag at least 16 bytes |
+| HKDF input, salt, info | up to 64 KiB each; output 16–1024 bytes |
+| KEM `info` | up to 1024 bytes; derived key 16–1024 bytes |
+| Signature context | up to 255 bytes |
+| Random bytes | up to 65,536 per call |
+| PBKDF2 | at least 1,000 iterations; salt 16–1024 bytes; password up to 256 bytes |
+
+Over a limit, the service returns `Error` with the reason. It doesn't truncate.
+
+## The C build and the native build
+
+Both compile Seachest from the same source, and the results agree (the test suite checks
+this). Only the **native** build is the module intended for validation: it carries the sealed
+digest the integrity test checks. A C build works, but its status reports integrity "not
+applicable" and every result carries `approved = false`.

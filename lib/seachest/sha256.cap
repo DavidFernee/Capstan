@@ -57,6 +57,12 @@ void sc_sha256_block(List<int> h, List<int> k, List<int> w, List<int> msg, int n
             | (sc_sha256_padded_byte(msg, n, total, p + 2) << 8)
             | sc_sha256_padded_byte(msg, n, total, p + 3);
     }
+    sc_sha256_compress(h, k, w);
+}
+
+// Compress the message block already loaded as 16 words in w[0..15] into h (FIPS 180-4
+// §6.2.2). w is the 64-word schedule; it is wiped afterwards.
+void sc_sha256_compress(List<int> h, List<int> k, List<int> w) {
     for (int t2 = 16; t2 < 64; t2 += 1) {
         int x = w[t2 - 15];
         int y = w[t2 - 2];
