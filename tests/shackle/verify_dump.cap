@@ -55,6 +55,10 @@ int main() {
     List<string> origins = new List<string>();
     origins.push("https://example.com");
     RpPolicy rp = rp_policy(seachest_open(), "example.com", origins);
+    // Lines starting "z" run against a module zeroised after its policy was built, so every
+    // hash it is asked for afterwards is refused.
+    RpPolicy rpz = rp_policy(seachest_open(), "example.com", origins);
+    seachest_zeroise(rpz.seachest);
     List<int> algs = new List<int>();
     algs.push(COSE_ALG_ES256);
     algs.push(COSE_ALG_ES384);
@@ -74,8 +78,14 @@ int main() {
             offered = new List<int>();
             offered.push(COSE_ALG_ES256);
         }
-        if (line.slice(0, 3) == "reg") {
-            RegistrationOutcome r = verify_registration(rp, unhex(line, f[2], f[3] - 1), uv, offered, unhex(line, f[3], f[4] - 1));
+        RpPolicy p = rp;
+        int k = 0;
+        if (line.at(0) == 122) {
+            p = rpz;
+            k = 1;
+        }
+        if (line.slice(k, k + 3) == "reg") {
+            RegistrationOutcome r = verify_registration(p, unhex(line, f[2], f[3] - 1), uv, offered, unhex(line, f[3], f[4] - 1));
             if (r.ok) {
                 println("ok " + r.attestation + " cred=" + bl(r.credential_id) + " alg=" + int_to_str(r.key.alg) + " count=" + int_to_str(r.sign_count) + " flags=" + int_to_str(r.flags));
             } else {
@@ -87,7 +97,7 @@ int main() {
             for (int i = 5; i + 1 < f.len(); i += 1) {
                 if (f[i + 1] - 1 > f[i]) { creds.push(credential(line, f[i], f[i + 1] - 1)); }
             }
-            AssertionOutcome r2 = verify_assertion(rp, unhex(line, f[3], f[4] - 1), uv, disc, creds, unhex(line, f[4], f[5] - 1));
+            AssertionOutcome r2 = verify_assertion(p, unhex(line, f[3], f[4] - 1), uv, disc, creds, unhex(line, f[4], f[5] - 1));
             if (r2.ok) {
                 println("ok credential=" + int_to_str(r2.credential) + " count=" + int_to_str(r2.sign_count));
             } else if (r2.possibly_cloned) {
