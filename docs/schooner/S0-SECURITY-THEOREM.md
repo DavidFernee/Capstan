@@ -177,6 +177,12 @@ consciously accepted.
 | A9 | No device DMA | Lifted only with an IOMMU model and HINV-DEV-01. Until then, DMA-capable devices are disabled. |
 | A10 | The compiler proof's own hypotheses hold for Helm | Today's x86-64 compiler theorems cover only an integer subset (with calls in progress), for programs assumed well formed. The stage-2 statements in progress (#741, not yet merged) add hypotheses: every variable is assigned before it is read (`DA`, to be discharged by a planned front-end proof), a stack budget `STKB` with every frame at most 8,192 words (#768), and the runtime's caller modelled by `I_HALT`. The RISC-V proof will state its own, which this row then lists. Its machine model has no caches, timing or concurrency, so P-NI carried through T7 says nothing about timing channels (see A7). |
 
+[RFC-schooner-driver-model.md](RFC-schooner-driver-model.md) sets out how the hardware rows
+are to be reduced: A9 through the driver model and IOMMU (its §5), A7 through instruction-level
+containment and time protection (its §6), and what cannot be contained through a published
+Trusted Hardware Base manifest (its §7.4). That RFC is a draft, and nothing in this ledger is
+discharged by it yet.
+
 ### Proof target hardware (decision D1)
 
 HELM-ADR-001 chooses x86-64 under QEMU for H0 boot work, with ARM64 next. That stays right for
