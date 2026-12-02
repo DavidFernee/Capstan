@@ -423,7 +423,7 @@ int ccam_lower_call_expression(CCAMLoweringContext context, Node expression) {
         argument_registers: arguments,
         destination_register: destination,
         has_destination: has_destination
-    });
+        });
     return destination;
 }
 
@@ -1036,7 +1036,7 @@ CCAMLoweringResult ccam_lower_checked_program(List<Node> declarations) {
             return_type: return_type,
             instructions: context.instructions,
             call_sites: context.call_sites
-        });
+            });
     }
 
     CCAMValidationResult validation = ccam_validate_multi_function(
@@ -1053,11 +1053,10 @@ CCAMLoweringResult ccam_lower_checked_program(List<Node> declarations) {
     };
 }
 
-
 test "CCAM source lowering preserves checked binding identities" {
     Ctx context = new Ctx{
         files: new List<string>(), sources: new List<Tainted>(),
-        diags: new List<Diag>(), release: false, strict: false, keep_checks: false
+        diags: new List<Diag>(), release: false, strict: false, keep_checks: false, seachest_tests: false
     };
     context.files.push("local-binding-lowering.cap");
     Tainted source = taint(
@@ -1088,7 +1087,7 @@ test "CCAM source lowering preserves checked binding identities" {
 test "CCAM source lowering evaluates boolean equality and inequality" {
     Ctx context = new Ctx{
         files: new List<string>(), sources: new List<Tainted>(),
-        diags: new List<Diag>(), release: false, strict: false, keep_checks: false
+        diags: new List<Diag>(), release: false, strict: false, keep_checks: false, seachest_tests: false
     };
     context.files.push("boolean-comparison.cap");
     Tainted source = taint(
@@ -1121,7 +1120,7 @@ test "CCAM source lowering executes while loops" {
         diags: new List<Diag>(),
         release: false,
         strict: false,
-        keep_checks: false
+        keep_checks: false, seachest_tests: false
     };
     context.files.push("while-lowering.cap");
     Tainted source = taint("int main() { int i = 0; int sum = 0; while (i < 5) { sum += i; i += 1; } return sum; }");
@@ -1154,7 +1153,7 @@ test "CCAM source lowering executes for loops and increment" {
         diags: new List<Diag>(),
         release: false,
         strict: false,
-        keep_checks: false
+        keep_checks: false, seachest_tests: false
     };
     context.files.push("for-lowering.cap");
     Tainted source = taint("int main() { int sum = 0; for (int i = 0; i < 5; i++) { sum += i; } return sum; }");
@@ -1187,7 +1186,7 @@ test "CCAM source lowering compiles scalar locals and executes 42" {
         diags: new List<Diag>(),
         release: false,
         strict: false,
-        keep_checks: false
+        keep_checks: false, seachest_tests: false
     };
     context.files.push("scalar-lowering.cap");
     Tainted source = taint("int main() { int a = 19; int b = 23; return a + b; }");
@@ -1213,10 +1212,6 @@ test "CCAM source lowering compiles scalar locals and executes 42" {
     assert(machine.trap_code == "");
 }
 
-
-
-
-
 test "CCAM source checker rejects entry functions with parameters" {
     Ctx context = new Ctx{
         files: new List<string>(),
@@ -1224,7 +1219,7 @@ test "CCAM source checker rejects entry functions with parameters" {
         diags: new List<Diag>(),
         release: false,
         strict: false,
-        keep_checks: false
+        keep_checks: false, seachest_tests: false
     };
     context.files.push("invalid-entry-lowering.cap");
     Tainted source = taint("int main(int value) { return value; }");
@@ -1243,7 +1238,7 @@ test "CCAM source lowering preserves checked integer overflow traps" {
         diags: new List<Diag>(),
         release: false,
         strict: false,
-        keep_checks: false
+        keep_checks: false, seachest_tests: false
     };
     context.files.push("overflow-lowering.cap");
     Tainted source = taint("int main() { return 9223372036854775807 + 1; }");
@@ -1276,7 +1271,7 @@ test "CCAM source lowering rejects constructs outside its declared subset" {
         diags: new List<Diag>(),
         release: false,
         strict: false,
-        keep_checks: false
+        keep_checks: false, seachest_tests: false
     };
     context.files.push("unsupported-lowering.cap");
     Tainted source = taint("int main() { string value = \"unsupported\"; return 0; }");
@@ -1299,7 +1294,7 @@ test "CCAM checker rejects lexical shadowing before lowering" {
         diags: new List<Diag>(),
         release: false,
         strict: false,
-        keep_checks: false
+        keep_checks: false, seachest_tests: false
     };
     context.files.push("shadowing-lowering.cap");
     Tainted source = taint("int main() { int value = 1; if (true) { int value = 2; } return value; }");
@@ -1318,7 +1313,7 @@ test "CCAM source lowering preserves local compound assignment" {
         diags: new List<Diag>(),
         release: false,
         strict: false,
-        keep_checks: false
+        keep_checks: false, seachest_tests: false
     };
     context.files.push("compound-lowering.cap");
     Tainted source = taint("int main() { int value = 19; value += 4; value -= 1; return value; }");
@@ -1344,7 +1339,6 @@ test "CCAM source lowering preserves local compound assignment" {
     assert(machine.trap_code == "");
 }
 
-
 test "CCAM source lowering patches nested break and continue targets" {
     Ctx context = new Ctx{
         files: new List<string>(),
@@ -1352,7 +1346,7 @@ test "CCAM source lowering patches nested break and continue targets" {
         diags: new List<Diag>(),
         release: false,
         strict: false,
-        keep_checks: false
+        keep_checks: false, seachest_tests: false
     };
     context.files.push("loop-control-lowering.cap");
     Tainted source = taint("int main() { int i = 0; int sum = 0; while (i < 10) { i += 1; if (i == 3) { continue; } if (i == 7) { break; } sum += i; } return sum; }");
@@ -1378,7 +1372,6 @@ test "CCAM source lowering patches nested break and continue targets" {
     assert(machine.trap_code == "");
 }
 
-
 test "CCAM source lowering supports recursive direct calls" {
     Ctx context = new Ctx{
         files: new List<string>(),
@@ -1386,7 +1379,7 @@ test "CCAM source lowering supports recursive direct calls" {
         diags: new List<Diag>(),
         release: false,
         strict: false,
-        keep_checks: false
+        keep_checks: false, seachest_tests: false
     };
     context.files.push("recursive-lowering.cap");
     Tainted source = taint("int countdown(int value) { if (value < 1) { return 42; } return countdown(value - 1); } int main() { return countdown(3); }");
@@ -1419,7 +1412,7 @@ test "CCAM source lowering emits direct calls and returns" {
         diags: new List<Diag>(),
         release: false,
         strict: false,
-        keep_checks: false
+        keep_checks: false, seachest_tests: false
     };
     context.files.push("call-lowering.cap");
     Tainted source = taint("int add(int x, int y) { return x + y; } int main() { return add(19, 23); }");
@@ -1445,8 +1438,6 @@ test "CCAM source lowering emits direct calls and returns" {
     assert(machine.trap_code == "");
 }
 
-
-
 test "CCAM source lowering emits void direct calls" {
     Ctx context = new Ctx{
         files: new List<string>(),
@@ -1454,7 +1445,7 @@ test "CCAM source lowering emits void direct calls" {
         diags: new List<Diag>(),
         release: false,
         strict: false,
-        keep_checks: false
+        keep_checks: false, seachest_tests: false
     };
     context.files.push("void-call-lowering.cap");
     Tainted source = taint("void noop() { return; } int main() { noop(); return 42; }");
@@ -1480,7 +1471,6 @@ test "CCAM source lowering emits void direct calls" {
     assert(machine.trap_code == "");
 }
 
-
 test "CCAM source lowering handles void direct calls" {
     Ctx context = new Ctx{
         files: new List<string>(),
@@ -1488,7 +1478,7 @@ test "CCAM source lowering handles void direct calls" {
         diags: new List<Diag>(),
         release: false,
         strict: false,
-        keep_checks: false
+        keep_checks: false, seachest_tests: false
     };
     context.files.push("void-call-lowering.cap");
     Tainted source = taint("void noop() { return; } int main() { noop(); return 42; }");
@@ -1521,7 +1511,7 @@ test "CCAM source lowering transfers boolean call results" {
         diags: new List<Diag>(),
         release: false,
         strict: false,
-        keep_checks: false
+        keep_checks: false, seachest_tests: false
     };
     context.files.push("boolean-call-lowering.cap");
     Tainted source = taint("bool positive(int value) { return value > 0; } int main() { if (positive(1)) { return 42; } return 0; }");
@@ -1554,7 +1544,7 @@ test "CCAM source lowering preserves short-circuit call suppression" {
         diags: new List<Diag>(),
         release: false,
         strict: false,
-        keep_checks: false
+        keep_checks: false, seachest_tests: false
     };
     context.files.push("short-circuit-lowering.cap");
     Tainted source = taint("int explode(int divisor) { return 1 / divisor; } int main() { if (false && (explode(0) == 1)) { return 0; } return 42; }");
@@ -1580,7 +1570,6 @@ test "CCAM source lowering preserves short-circuit call suppression" {
     assert(machine.trap_code == "");
 }
 
-
 test "CCAM source lowering emits literal print bytes in source order" {
     Ctx context = new Ctx{
         files: new List<string>(),
@@ -1588,7 +1577,7 @@ test "CCAM source lowering emits literal print bytes in source order" {
         diags: new List<Diag>(),
         release: false,
         strict: false,
-        keep_checks: false
+        keep_checks: false, seachest_tests: false
     };
     context.files.push("literal-print-lowering.cap");
     Tainted source = taint("int main() { print(\"Hello\"); println(\", World!\"); return 42; }");
@@ -1636,7 +1625,7 @@ test "CCAM source lowering rejects nonliteral print arguments" {
         diags: new List<Diag>(),
         release: false,
         strict: false,
-        keep_checks: false
+        keep_checks: false, seachest_tests: false
     };
     context.files.push("dynamic-print-lowering.cap");
     Tainted source = taint("int main() { print(\"a\" + \"b\"); return 0; }");
@@ -1669,7 +1658,7 @@ test "CCAM source lowering preserves argument evaluation order" {
         diags: new List<Diag>(),
         release: false,
         strict: false,
-        keep_checks: false
+        keep_checks: false, seachest_tests: false
     };
     context.files.push("order-lowering.cap");
     Tainted source = taint("int left() { print(\"L\"); return 4; } int right() { print(\"R\"); return 2; } int combine(int x, int y) { return x * 10 + y; } int main() { return combine(left(), right()); }");
@@ -1704,7 +1693,7 @@ test "CCAM source lowering preserves first argument trap suppresses later effect
         diags: new List<Diag>(),
         release: false,
         strict: false,
-        keep_checks: false
+        keep_checks: false, seachest_tests: false
     };
     context.files.push("order-lowering.cap");
     Tainted source = taint("int fail(int d) { return 1 / d; } int later() { print(\"X\"); return 2; } int combine(int x, int y) { return x + y; } int main() { return combine(fail(0), later()); }");
@@ -1738,7 +1727,7 @@ test "CCAM source lowering preserves or short circuit suppresses right call" {
         diags: new List<Diag>(),
         release: false,
         strict: false,
-        keep_checks: false
+        keep_checks: false, seachest_tests: false
     };
     context.files.push("order-lowering.cap");
     Tainted source = taint("int later() { print(\"X\"); return 1; } int main() { if (true || later() == 1) { return 42; } return 0; }");
@@ -1768,7 +1757,7 @@ test "CCAM source lowering preserves or short circuit suppresses right call" {
 test "CCAM source lowering rejects inconsistent scalar expression nodes" {
     Ctx context = new Ctx{
         files: new List<string>(), sources: new List<Tainted>(),
-        diags: new List<Diag>(), release: false, strict: false, keep_checks: false
+        diags: new List<Diag>(), release: false, strict: false, keep_checks: false, seachest_tests: false
     };
     context.files.push("invalid-expression-lowering.cap");
     Tainted source = taint("int main() { if (!false) { return -1 + 43; } return 0; }");
@@ -1812,7 +1801,7 @@ test "CCAM source lowering rejects inconsistent scalar expression nodes" {
 test "CCAM source lowering cannot use a void output call as a register" {
     Ctx context = new Ctx{
         files: new List<string>(), sources: new List<Tainted>(),
-        diags: new List<Diag>(), release: false, strict: false, keep_checks: false
+        diags: new List<Diag>(), release: false, strict: false, keep_checks: false, seachest_tests: false
     };
     context.files.push("void-call-value-lowering.cap");
     Tainted source = taint("int main() { int value = 42; print(\"ok\"); return value; }");

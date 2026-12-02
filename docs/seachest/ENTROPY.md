@@ -46,8 +46,8 @@ What Route A would take:
 3. **Name the certificate in the Security Policy** (§2, §13 item 2) and cite its caveat.
 
 - **For:** fast and inexpensive; no assessment of our own.
-- **Against:** the validated module is then tied to that OS release, and the claim is only
-  as good as the reuse terms.
+- **Against:** a module validated this way would be tied to that OS release, and the claim
+  is only as good as the reuse terms.
 
 ## Route B: Seachest's own noise source (the design's goal)
 

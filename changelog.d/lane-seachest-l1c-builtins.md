@@ -9,3 +9,7 @@
   `lib/native/rt.cap` and the C SHA-256/HMAC/PBKDF2 in `runtime/capstan_rt.h`; no
   cryptographic primitive remains outside `lib/seachest/`. PBKDF2-HMAC-SHA-256 gained a
   word-level inner loop, so password hashing is slightly faster than before in both backends.
+- `tests/crypto/builtins_reference.py` checks the builtins against Python's hashlib in the C and
+  native builds (hash() of 231 lines up to one million 'a's, hashlib password records at full
+  cost, 14 malformed records each with a fixed outcome), since comparing the two builds now
+  compares one Seachest with itself.
