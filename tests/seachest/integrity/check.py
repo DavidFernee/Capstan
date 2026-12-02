@@ -12,7 +12,9 @@ SHA-256 into the executable. This builds integrity_test.cap natively and checks:
 - the C build reports the test as not applicable (it carries no sealed block);
 - changing the seal itself fails closed too (found by the independent review of #792): zeroing
   the sealed code range's start word, setting its top bit, zeroing its end word, emptying the
-  sealed literal range or flipping a bit of the sealed digest never lets the module serve.
+  sealed literal range or flipping a bit of the sealed digest never lets the module serve;
+  nor does presetting the process-wide flags word in the file to "integrity passed" (2)
+  together with a changed code byte, for a handle or for hash().
 Skipped, with a note, where the native backend does not run (not Linux x86-64).
 """
 import os, platform, struct, subprocess, sys, tempfile
@@ -26,6 +28,7 @@ NOT_APPLICABLE = "not applicable: a C build carries no sealed code block (only t
 
 DATA_BASE = 0x10000000
 SEAL_CODE, SEAL_DATA, SEAL_DIGEST = 4896, 4912, 4928   # native.cap ND_SEACHEST_CODE, _DATA, _DIGEST
+FLAGS = 4888                                           # native.cap ND_SEACHEST: process-wide flags
 
 
 def file_offset(image, addr):
@@ -117,6 +120,25 @@ def main():
             if p.returncode == 0 and (not lines or lines[0] != "integrity failed"):
                 print(f"FAIL with {what}, the module must not serve:\n{p.stdout}{p.stderr[-300:]}")
                 return 1
+        # The flags word preset to "integrity passed", with a code byte changed (the review's
+        # one-bit bypass): the runtime clears the word at start-up, so the test still runs.
+        with open(bad, "rb") as f:
+            image = bytearray(f.read())
+        off = file_offset(image, DATA_BASE + FLAGS)
+        image[off:off + 8] = (2).to_bytes(8, "little")
+        fb = os.path.join(d, "in_flags")
+        with open(fb, "wb") as f:
+            f.write(image)
+        os.chmod(fb, 0o700)
+        p = run([fb])
+        lines = p.stdout.splitlines()
+        if p.returncode == 0 and (not lines or lines[0] != "integrity failed"):
+            print(f"FAIL with the flags word preset and a code byte changed, the module must not serve:\n{p.stdout}{p.stderr[-300:]}")
+            return 1
+        q = run([fb, "builtin"])
+        if q.returncode != 101:
+            print(f"FAIL with the flags word preset and a code byte changed, hash() must stop (exit {q.returncode})")
+            return 1
         q = run([bad, "builtin"])
         if q.returncode != 101 or "Seachest is in the error state for this process" not in q.stderr:
             print(f"FAIL with one byte changed, hash() must stop the program (exit {q.returncode}):\n{q.stderr[-300:]}")
@@ -150,7 +172,7 @@ def main():
         if q.returncode != 101 or "Seachest integrity test failed" not in q.stderr:
             print(f"FAIL a hash() program with one byte of Seachest changed must stop (exit {q.returncode}):\n{q.stderr[-300:]}")
             return 1
-    print("seachest integrity: native builds seal Seachest's code; one changed byte puts the module in the error state and stops the builtins; 5 changes to the seal itself fail closed; the C build reports not applicable")
+    print("seachest integrity: native builds seal Seachest's code; one changed byte puts the module in the error state and stops the builtins; 5 changes to the seal itself, and a preset flags word, fail closed; the C build reports not applicable")
     return 0
 
 
