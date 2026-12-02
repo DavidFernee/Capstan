@@ -640,6 +640,16 @@ static CapList *cap_os_random_bytes(int64_t n, int64_t loc) {
     return l;
 }
 
+/* seachest_process_flags(set): Seachest's process-wide state. Bits (0..3) are only ever
+   set, never cleared; bit 0 means the module is in the error state, so a failure in one
+   handle fails the module for the whole process. Returns the bits after setting. */
+static int64_t cap_seachest_flags;
+static int64_t cap_seachest_process_flags(int64_t set, int64_t loc) {
+    if (CAP_UNLIKELY(set < 0 || set > 3)) cap_panic("seachest_process_flags() bits outside 0..3", "CWE-682", loc);
+    cap_seachest_flags |= set;
+    return cap_seachest_flags;
+}
+
 /* seachest_fail_closed(what, cwe): Seachest stops the program after a self-test,
    entropy-source or scheme-table failure (only lib/seachest/ may call it). */
 __attribute__((noreturn)) static void cap_seachest_fail_closed(CapStr *what, CapStr *cwe, int64_t loc) {

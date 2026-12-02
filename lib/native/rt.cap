@@ -87,6 +87,16 @@ string rt_env_slice(int i, int from, int n) { if (i + from + n < 0) { return "";
 // status 103, as the C runtime does.
 string rt_random16() { return ""; }
 
+// seachest_process_flags(set): Seachest's process-wide state, a fixed data word whose bits
+// (0..3) are only ever set; bit 0 means the module is in the error state. As in the C
+// runtime.
+int rt_seachest_process_flags(int set, int loc) {
+    if (set < 0 || set > 3) { rt_panic("seachest_process_flags() bits outside 0..3", "CWE-682", loc); }
+    int now = rt_word(RT_D_SEACHEST) | set;
+    rt_set_word(RT_D_SEACHEST, now);
+    return now;
+}
+
 // os_random_bytes(n): n (1..256) bytes of operating-system randomness, for Seachest's
 // DRBG only (the checker refuses other callers). Drawn 16 bytes at a time with
 // rt_random16, which stops the program with status 103 if no secure randomness is
@@ -357,7 +367,8 @@ const int RT_KIND_FIXED = 3;
 // and NX_BOOT_HEAP of native.cap.
 
 const int RT_D_STACK_LIMIT = 4176;
-const int RT_D_FIXED_END = 4888;
+const int RT_D_SEACHEST = 4888;
+const int RT_D_FIXED_END = 4896;
 const int RT_BOOT_HEAP = 1048576;
 
 // A failed check. No allocation: the heap may be what is wrong.

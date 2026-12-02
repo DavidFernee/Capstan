@@ -78,7 +78,8 @@ const int ND_ALLOCATED = 4856;
 const int ND_PEAK = 4864;
 const int ND_STATS = 4872;
 const int ND_VERIFY = 4880;                // CAPSTAN_GC_VERIFY: quarantine freed blocks
-const int ND_FIXED_END = 4888;
+const int ND_SEACHEST = 4888;              // Seachest's process-wide flags (seachest_process_flags)
+const int ND_FIXED_END = 4896;
 const int NX_SMALL_BLOCK = 512;
 const int NX_PANIC_RESERVE = 65536;        // beyond the heap limit, for the CWE-400 message            // blocks up to this size have exact-size free lists
 const int NX_IN_CAP = 65536;
@@ -2076,6 +2077,7 @@ string prelude_builtin(string f) {
     if (f == "flush") { return "rt_flush"; }
     if (f == "os_random_bytes") { return "rt_os_random_bytes"; }
     if (f == "seachest_fail_closed") { return "rt_panic"; }
+    if (f == "seachest_process_flags") { return "rt_seachest_process_flags"; }
     if (f == "secret_env") { return "rt_secret_env"; }
     if (f == "secret_eq") { return "rt_ct_eq"; }
     if (f == "assert") { return "rt_assert"; }
@@ -2202,7 +2204,7 @@ void nx_call(NGen g, Node e) {
             tpush(g, nx_ref(ty_of(e.kids[i])));
         }
         int n2 = e.kids.len();
-        if (f == "read_file" || f == "args" || f == "taint_char" || f == "read_line" || f == "read_bytes" || f == "secret_env" || f == "assert" || f == "os_random_bytes" || f == "seachest_fail_closed") {
+        if (f == "read_file" || f == "args" || f == "taint_char" || f == "read_line" || f == "read_bytes" || f == "secret_env" || f == "assert" || f == "os_random_bytes" || f == "seachest_fail_closed" || f == "seachest_process_flags") {
             push_loc(g, e);
             n2 += 1;
         }

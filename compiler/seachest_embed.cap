@@ -81,6 +81,12 @@ string seachest_embedded_builtins() {
     l.push("    seachest_fail_closed(what, cwe);");
     l.push("}");
     l.push("");
+    l.push("// Stop the program if Seachest is in the error state for this process (a handle of the");
+    l.push("// module failed a self-test, a consistency test or a health test).");
+    l.push("void sc_builtin_check_process() {");
+    l.push("    if ((seachest_process_flags(0) & 1) != 0) { sc_builtin_stop(\"Seachest is in the error state for this process\", \"CWE-1240\"); }");
+    l.push("}");
+    l.push("");
     l.push("bool sc_builtin_starts(string s, string prefix) {");
     l.push("    return s.len() >= prefix.len() && s.slice(0, prefix.len()) == prefix;");
     l.push("}");
@@ -159,12 +165,14 @@ string seachest_embedded_builtins() {
     l.push("}");
     l.push("");
     l.push("string seachest_builtin_hash(string data) {");
+    l.push("    sc_builtin_check_process();");
     l.push("    if (let h = sc_builtin_hash_scheme(0, data)) { return h; }");
     l.push("    sc_builtin_stop(\"hash scheme table names an algorithm Seachest lacks\", \"CWE-327\");");
     l.push("    return \"\";");
     l.push("}");
     l.push("");
     l.push("bool seachest_builtin_hash_verify(string data, string tagged) {");
+    l.push("    sc_builtin_check_process();");
     l.push("    List<string> t = sc_builtin_hash_schemes();");
     l.push("    for (int k = 0; k < t.len(); k += 1) {");
     l.push("        string name = sc_builtin_scheme_name(t, k);");
@@ -230,6 +238,7 @@ string seachest_embedded_builtins() {
     l.push("}");
     l.push("");
     l.push("string seachest_builtin_hash_password(string pw) {");
+    l.push("    sc_builtin_check_process();");
     l.push("    if (pw.len() > SC_BUILTIN_PASSWORD_MAX) { sc_builtin_stop(\"password exceeds the 256-byte limit\", \"CWE-789\"); }");
     l.push("    int iter = sc_builtin_password_iter(0);");
     l.push("    sc_builtin_password_casts();");
@@ -265,6 +274,7 @@ string seachest_embedded_builtins() {
     l.push("}");
     l.push("");
     l.push("bool seachest_builtin_verify_password(string pw, string tagged) {");
+    l.push("    sc_builtin_check_process();");
     l.push("    if (pw.len() > SC_BUILTIN_PASSWORD_MAX) { return false; }");
     l.push("    List<int> rec = sc_builtin_password_record(tagged);");
     l.push("    if (rec.len() != 49) { return false; }");

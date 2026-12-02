@@ -5,8 +5,10 @@
 //
 // - Every service takes the module handle and checks its state first. Once any
 //   self-test fails the module is in the error state and every service returns an
-//   error, never cryptographic output (FIPS 140-3 / ISO/IEC 19790 §7.10.2). Only a new
-//   process leaves the error state; the handle has no reset.
+//   error, never cryptographic output (FIPS 140-3 / ISO/IEC 19790 §7.10.2). The error
+//   state is process-wide: it is recorded in a word only Seachest can set
+//   (seachest_process_flags), so every handle and every hash or password builtin in the
+//   process refuses to serve. Only a new process leaves it; nothing resets it.
 // - Each algorithm's known-answer test (CAST, §6.2) runs before its first use and is
 //   remembered on the handle. Every key pair the module generates passes a pairwise
 //   consistency test (PCT) before it is returned; a failed PCT enters the error state.
@@ -25,10 +27,9 @@
 //   a handle is never approved: its status says so and every result it gives carries
 //   approved = false.
 //
-// Capstan has no mutable globals, so the module's state lives on a handle. A program
-// should open one handle in main and pass it down. Enforcing a single handle per
-// process needs a compiler rule (handles issued only in main, as for host handles);
-// that is the compiler owner's decision (design §13, question 2).
+// Capstan has no mutable globals, so the module's state lives on a handle, except for
+// the error state, which is process-wide. A program should open one handle in main and
+// pass it down; a second handle is allowed and shares the error state.
 
 import "sha256.cap";
 import "sha512.cap";
@@ -113,6 +114,11 @@ const int SEACHEST_CAST_COUNT = 12;
 // test fail; feed a stuck noise source into the entropy start-up test.
 const int SEACHEST_FAIL_PCT = 4096;
 const int SEACHEST_FAIL_ENTROPY = 8192;
+// Test-only: when this handle fails, the failure is process-wide, as for a real handle.
+const int SEACHEST_FAIL_PROCESS = 16384;
+
+// Bit 0 of the process-wide flags (seachest_process_flags): the module is in the error state.
+const int SEACHEST_PROCESS_FAILED = 1;
 
 // --- Types ----------------------------------------------------------------------------
 
@@ -194,6 +200,10 @@ enum SeachestEncapsulation { Ok(List<int> ciphertext, List<int> shared_key, bool
 // in the error state.
 SeachestModule seachest_open() {
     SeachestModule m = new SeachestModule{failed: false, zeroised: false, test_mode: false, reason: "", passed: 0, corrupt: 0, drbg: sc_unseeded_drbg(), entropy: sc_entropy_new(SC_OS_ENTROPY_H)};
+    if ((seachest_process_flags(0) & SEACHEST_PROCESS_FAILED) != 0) {
+        seachest_fail(m, "the module is in the error state for this process");
+        return m;
+    }
     seachest_seed(m, sc_os_samples(1024));
     return m;
 }
@@ -250,7 +260,7 @@ SeachestModule seachest_open_for_failure_test(int casts) {
     List<int> e = new List<int>();
     for (int i = 0; i < 48; i += 1) { e.push(i); }
     SeachestModule m = seachest_open_known_answer_test(e, sc_hmac_copy(e));
-    m.corrupt = casts & (SEACHEST_CAST_ALL | SEACHEST_FAIL_PCT);
+    m.corrupt = casts & (SEACHEST_CAST_ALL | SEACHEST_FAIL_PCT | SEACHEST_FAIL_PROCESS);
     if ((casts & SEACHEST_FAIL_ENTROPY) != 0) {
         // A stuck noise source: 1,024 equal samples must fail the start-up test.
         List<int> stuck = new List<int>();
@@ -766,6 +776,10 @@ private List<int> seachest_hash(int alg, List<int> msg) {
 
 // Enter the error state. There is no way back. The DRBG state is wiped.
 private void seachest_fail(SeachestModule m, string why) {
+    // The error state is process-wide (design §6.3): every other handle, and every hash
+    // and password builtin, refuses to serve from now on. A test handle's deliberate
+    // failure stays its own unless the test asks for the process-wide behaviour.
+    if (!m.test_mode || (m.corrupt & SEACHEST_FAIL_PROCESS) != 0) { seachest_process_flags(SEACHEST_PROCESS_FAILED); }
     m.failed = true;
     m.passed = 0;
     m.reason = "error state: " + why;
@@ -996,6 +1010,10 @@ private List<int> seachest_kem_kdf(int kind, List<int> secret, List<int> public_
 // `casts` has passed (running any that have not run yet).
 private bool seachest_ready(SeachestModule m, int casts) {
     if (m.failed) { return false; }
+    if (!m.test_mode && (seachest_process_flags(0) & SEACHEST_PROCESS_FAILED) != 0) {
+        seachest_fail(m, "the module entered the error state elsewhere in this process");
+        return false;
+    }
     if (m.zeroised) { return false; }
     for (int i = 0; i < SEACHEST_CAST_COUNT; i += 1) {
         int bit = 1 << i;

@@ -968,7 +968,7 @@ List<string> builtin_names() {
     b.push("validate_ident"); b.push("validate_int"); b.push("escape_c"); b.push("escape_html"); b.push("escape_log");
     b.push("trust"); b.push("taint"); b.push("sql_query"); b.push("run"); b.push("secret_env"); b.push("secret_eq");
     b.push("hash"); b.push("hash_verify"); b.push("hash_password"); b.push("verify_password"); b.push("needs_rehash");
-    b.push("os_random_bytes"); b.push("seachest_fail_closed");
+    b.push("os_random_bytes"); b.push("seachest_fail_closed"); b.push("seachest_process_flags");
     b.push("escape_csv"); b.push("validate_path"); b.push("validate_range"); b.push("to_text");
     b.push("wrapping_add"); b.push("wrapping_sub"); b.push("wrapping_mul"); b.push("wrapping_shl");
     b.push("read_bytes"); b.push("flush"); b.push("escape_json"); b.push("taint_char");
@@ -1455,6 +1455,18 @@ Type check_call(Checker c, Node e) {
             error_at(c.ctx, e, "CWE-330", "os_random_bytes() is reserved for Seachest; draw random bytes with seachest_random() from lib/seachest/api.cap");
         }
         return mk_wrap(TY_LIST, mk_type(TY_INT));
+    }
+    if (f == "seachest_process_flags") {
+        // Seachest's process-wide state: bits can be set (bit 0: the module is in the error
+        // state), never cleared, so one failed handle fails the module for the whole
+        // process. Returns the bits after setting `set` (0 reads them). Only Seachest may
+        // call it.
+        want_args(c, e, 0, 1, f);
+        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "seachest_process_flags() bits"); }
+        if (!path_in_seachest(c.ctx.files[e.file])) {
+            error_at(c.ctx, e, "CWE-284", "seachest_process_flags() is internal to Seachest");
+        }
+        return mk_type(TY_INT);
     }
     if (f == "seachest_fail_closed") {
         // Stop the program after a Seachest self-test, entropy-source or scheme-table
