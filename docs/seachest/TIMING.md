@@ -15,8 +15,8 @@ percentiles, and takes the largest |t|.
 
 - **Thresholds:** dudect reads |t| > 4.5 as evidence of a leak and |t| > 10 as a definite one.
 - **The timer:** `seachest_clock_ns()`, CLOCK_MONOTONIC in nanoseconds, readable only by
-  Seachest, and by Seachest's tests in a build that passes `--seachest-tests` (a file's
-  location alone grants nothing).
+  Seachest's tests in a build that passes `--seachest-tests` (a file's location alone
+  grants nothing).
 - **The build:** the native build, which is the build intended for validation (nothing is
   validated yet).
 - **Preparation:** inputs are made a batch at a time before any is timed, so both classes
@@ -52,7 +52,7 @@ operations that size is large, so their evidence is weak.
 Native build, Linux x86-64, a shared cloud virtual machine, 3 December 2026: 8,000 samples
 for each fast operation and 2,000 for each slow one (`--samples 8000`).
 
-| Operation | Median time | Largest \|t\| | Detectable shift |
+| Operation | Median time | Largest \|t\| | Detectable shift (about) |
 | --- | ---: | ---: | ---: |
 | AES-256 block | 33.7 µs | 1.84 | 152 ns |
 | GCM decryption, wrong tag | 50.2 µs | 0.68 | 167 ns |
