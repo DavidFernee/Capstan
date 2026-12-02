@@ -1,0 +1,111 @@
+// Reads hex-encoded CBOR, one item per line, and prints Shackle's decoding in a
+// diagnostic form for tests/shackle/check_cbor.py: integers in decimal, byte
+// strings as b[..] and text strings as t[..] (byte values in decimal, since
+// printing untrusted text is not allowed), arrays [..], maps {k: v, ..}, then
+// " =" if re-encoding the tree canonically reproduces the input exactly, or
+// " ~" if not. A rejected item prints "error: " and the reason.
+
+string cbor_dump_bytes(Tainted b) {
+    List<string> out = new List<string>();
+    for (int i = 0; i < b.len(); i += 1) { out.push(int_to_str(b.at(i))); }
+    return join(out, ".");
+}
+
+// Each node is read only through the checked accessors. A none here would be a decoder
+// defect: it prints a marker line, which no expected output contains, so the check fails.
+int dump_int(CborDoc d, int n) {
+    if (let v = cbor_get_int(d, n)) { return v; }
+    println("accessor defect: int");
+    return 0;
+}
+
+int dump_count(CborDoc d, int n) {
+    if (let v = cbor_get_count(d, n)) { return v; }
+    println("accessor defect: count");
+    return 0;
+}
+
+Tainted dump_string(CborDoc d, int n) {
+    if (let v = cbor_get_bytes(d, n)) { return v; }
+    if (let v = cbor_get_text(d, n)) { return v; }
+    println("accessor defect: string");
+    return taint("");
+}
+
+string cbor_dump_node(CborDoc d, int n) {
+    int k = cbor_kind(d, n);
+    if (k == CBOR_UINT || k == CBOR_NEGINT) { return int_to_str(dump_int(d, n)); }
+    if (k == CBOR_BYTES) { return "b[" + cbor_dump_bytes(dump_string(d, n)) + "]"; }
+    if (k == CBOR_TEXT) { return "t[" + cbor_dump_bytes(dump_string(d, n)) + "]"; }
+    if (k == CBOR_FALSE) { return "false"; }
+    if (k == CBOR_TRUE) { return "true"; }
+    if (k == CBOR_NULL) { return "null"; }
+    List<string> parts = new List<string>();
+    if (k == CBOR_ARRAY) {
+        for (int i = 0; i < dump_count(d, n); i += 1) { parts.push(cbor_dump_node(d, cbor_array_item(d, n, i))); }
+        return "[" + join(parts, ", ") + "]";
+    }
+    for (int i = 0; i < dump_count(d, n); i += 1) {
+        parts.push(cbor_dump_node(d, cbor_map_key(d, n, i)) + ": " + cbor_dump_node(d, cbor_map_value(d, n, i)));
+    }
+    return "{" + join(parts, ", ") + "}";
+}
+
+// Re-encodes a decoded tree with the canonical encoder.
+Tainted cbor_reencode(CborDoc d, int n) {
+    int k = cbor_kind(d, n);
+    if (k == CBOR_UINT || k == CBOR_NEGINT) { return cbor_enc_int(dump_int(d, n)); }
+    if (k == CBOR_BYTES) { return cbor_enc_bytes(dump_string(d, n)); }
+    if (k == CBOR_TEXT) { Tainted t = dump_string(d, n);
+        return cbor_head(3, t.len()) + t; }
+    if (k == CBOR_FALSE) { return cbor_enc_bool(false); }
+    if (k == CBOR_TRUE) { return cbor_enc_bool(true); }
+    if (k == CBOR_NULL) { return taint_char(0xF6); }
+    if (k == CBOR_ARRAY) {
+        List<Tainted> items = new List<Tainted>();
+        for (int i = 0; i < dump_count(d, n); i += 1) { items.push(cbor_reencode(d, cbor_array_item(d, n, i))); }
+        return cbor_enc_array(items);
+    }
+    CborMap m = cbor_map();
+    for (int i = 0; i < dump_count(d, n); i += 1) {
+        cbor_map_put(m, cbor_reencode(d, cbor_map_key(d, n, i)), cbor_reencode(d, cbor_map_value(d, n, i)));
+    }
+    if (let enc = cbor_enc_map(m)) { return enc; }
+    return taint("");
+}
+
+int hex_value(int c) {
+    if (c >= 48 && c <= 57) { return c - 48; }
+    if (c >= 97 && c <= 102) { return c - 87; }
+    if (c >= 65 && c <= 70) { return c - 55; }
+    return -1;
+}
+
+int main() {
+    while (true) {
+        Tainted line = taint("");
+        if (let got = read_line(1048576)) {
+            line = got;
+        } else {
+            break;
+        }
+        if (line.len() % 2 != 0) { return 2; }
+        List<Tainted> raw = new List<Tainted>();
+        for (int i = 0; i < line.len(); i += 2) {
+            int hi = hex_value(line.at(i));
+            int lo = hex_value(line.at(i + 1));
+            if (hi < 0 || lo < 0) { return 2; }
+            raw.push(taint_char(hi * 16 + lo));
+        }
+        Tainted bytes = join(raw, "");
+        CborDoc d = cbor_decode(bytes);
+        if (!cbor_ok(d)) {
+            println("error: " + cbor_error(d));
+        } else {
+            string same = " ~";
+            if (cbor_reencode(d, 0) == bytes) { same = " ="; }
+            println(cbor_dump_node(d, 0) + same);
+        }
+    }
+    return 0;
+}

@@ -10,14 +10,14 @@ variants not yet written as attempts) is assessed in the [CWE catalogue](CWE-CAT
 the test suite checks covers all 956. Attempts are written from the CWE descriptions; this atlas
 is not an official MITRE mapping.
 
-**345 weaknesses, 394 attempts.** Counting each weakness once, by its weakest attempt:
+**345 weaknesses, 399 attempts.** Counting each weakness once, by its weakest attempt:
 
 | Outcome | Weaknesses |
 |---|---|
-| Prevented: rejected at compile time | 97 |
+| Prevented: rejected at compile time | 102 |
 | Prevented: stopped safely at run time | 28 |
 | Prevented: attempt compiles but has no effect | 50 |
-| Inexpressible: the construct does not exist | 105 |
+| Inexpressible: the construct does not exist | 100 |
 | Possible only through an audited escape hatch | 2 |
 | Logic or design decision: beyond any language | 22 |
 | **Gap: can be written** | 8 |
@@ -331,6 +331,7 @@ wrong. No compiler can tell them from intended behaviour. Each attempt still com
 | [564](https://cwe.mitre.org/data/definitions/564.html) | Hibernate/HQL query built from external input | Prevented: rejected at compile time | `CWE-89`. |
 | [565](https://cwe.mitre.org/data/definitions/565.html) | Reliance on cookies without validation | Prevented: rejected at compile time | `CWE-807`. |
 | [567](https://cwe.mitre.org/data/definitions/567.html) | Unsynchronized access to shared data | Inexpressible: the construct does not exist |  |
+| [567](https://cwe.mitre.org/data/definitions/567.html) | Unsynchronized access to shared data | Prevented: rejected at compile time | `CWE-667`. Lockable data changed under another object's lock. |
 | [570](https://cwe.mitre.org/data/definitions/570.html) | Expression is always false | Prevented: rejected at compile time | `CWE-570`. Warning; an error with --strict (tested that way). |
 | [571](https://cwe.mitre.org/data/definitions/571.html) | Expression is always true | Prevented: rejected at compile time | `CWE-571`. Warning; an error with --strict (tested that way). |
 | [572](https://cwe.mitre.org/data/definitions/572.html) | Call to thread run() instead of start() | Inexpressible: the construct does not exist |  |
@@ -338,6 +339,7 @@ wrong. No compiler can tell them from intended behaviour. Each attempt still com
 | [581](https://cwe.mitre.org/data/definitions/581.html) | Only one of equals() and hashCode() defined | Inexpressible: the construct does not exist |  |
 | [584](https://cwe.mitre.org/data/definitions/584.html) | Return inside finally block | Inexpressible: the construct does not exist |  |
 | [585](https://cwe.mitre.org/data/definitions/585.html) | Empty synchronized block | Inexpressible: the construct does not exist |  |
+| [585](https://cwe.mitre.org/data/definitions/585.html) | Empty synchronized block | Prevented: rejected at compile time | `CWE-585`. --strict: an empty critical section is a warning, an error under --strict. |
 | [587](https://cwe.mitre.org/data/definitions/587.html) | Assignment of a fixed address to a pointer | Inexpressible: the construct does not exist |  |
 | [590](https://cwe.mitre.org/data/definitions/590.html) | Free of memory not on the heap | Prevented: rejected at compile time | `CWE-415`. |
 | [595](https://cwe.mitre.org/data/definitions/595.html) | Comparison of object references instead of object contents | Prevented: rejected at compile time | `cannot compare`. |
@@ -358,6 +360,7 @@ wrong. No compiler can tell them from intended behaviour. Each attempt still com
 | [643](https://cwe.mitre.org/data/definitions/643.html) | XPath injection | Not applicable (yet) | No XPath facility. |
 | [652](https://cwe.mitre.org/data/definitions/652.html) | XQuery injection | Not applicable (yet) | No XQuery facility. |
 | [667](https://cwe.mitre.org/data/definitions/667.html) | Improper locking | Inexpressible: the construct does not exist |  |
+| [667](https://cwe.mitre.org/data/definitions/667.html) | Improper locking | Prevented: rejected at compile time | `CWE-667`. Lockable data changed without its lock. |
 | [670](https://cwe.mitre.org/data/definitions/670.html) | Always-incorrect control flow implementation | Logic or design decision: beyond any language | Control-flow intent. |
 | [672](https://cwe.mitre.org/data/definitions/672.html) | Operation on a resource after expiration or release | Prevented: rejected at compile time | `CWE-672`. A linear resource used after release. |
 | [674](https://cwe.mitre.org/data/definitions/674.html) | Uncontrolled recursion | Prevented: stopped safely at run time | `CWE-674`. |
@@ -378,6 +381,7 @@ wrong. No compiler can tell them from intended behaviour. Each attempt still com
 | [762](https://cwe.mitre.org/data/definitions/762.html) | Mismatched memory management routines | Prevented: rejected at compile time | `CWE-415`. |
 | [763](https://cwe.mitre.org/data/definitions/763.html) | Release of invalid pointer or reference | Prevented: rejected at compile time | `CWE-415`. |
 | [764](https://cwe.mitre.org/data/definitions/764.html) | Multiple locks of a critical resource | Inexpressible: the construct does not exist |  |
+| [764](https://cwe.mitre.org/data/definitions/764.html) | Multiple locks of a critical resource | Prevented: rejected at compile time | `CWE-833`. |
 | [770](https://cwe.mitre.org/data/definitions/770.html) | Allocation of resources without limits or throttling | Prevented: stopped safely at run time | `CWE-400`. |
 | [772](https://cwe.mitre.org/data/definitions/772.html) | Missing release of resource after effective lifetime | Inexpressible: the construct does not exist |  |
 | [772](https://cwe.mitre.org/data/definitions/772.html) | Missing release of resource after effective lifetime | Prevented: rejected at compile time | `CWE-772`. A linear resource kept past an early return. |
@@ -406,6 +410,7 @@ wrong. No compiler can tell them from intended behaviour. Each attempt still com
 | [829](https://cwe.mitre.org/data/definitions/829.html) | Inclusion of functionality from untrusted control sphere | Inexpressible: the construct does not exist |  |
 | [832](https://cwe.mitre.org/data/definitions/832.html) | Unlock of a resource that is not locked | Inexpressible: the construct does not exist |  |
 | [833](https://cwe.mitre.org/data/definitions/833.html) | Deadlock | Inexpressible: the construct does not exist |  |
+| [833](https://cwe.mitre.org/data/definitions/833.html) | Deadlock | Prevented: rejected at compile time | `CWE-833`. A lock taken again while held (self-deadlock). |
 | [834](https://cwe.mitre.org/data/definitions/834.html) | Excessive iteration | Logic or design decision: beyond any language | Loop bounds are a design decision. |
 | [835](https://cwe.mitre.org/data/definitions/835.html) | Loop with unreachable exit condition (infinite loop) | Logic or design decision: beyond any language | Whether a loop terminates is undecidable in general (the halting problem). |
 | [837](https://cwe.mitre.org/data/definitions/837.html) | Improper enforcement of a single, unique action | Logic or design decision: beyond any language | Business rule. |

@@ -12,7 +12,7 @@
   Java (`0xFFFFFFFFFFFFFFFF` is `-1`, `0x8000000000000000` is the smallest int).
 - Character literals: `'a'`, `'\n'`, `'\''`; they are `int` values 0–255.
 - String literals: `"..."` with escapes `\n \t \r \0 \\ \" \'`. Strings are byte sequences.
-- Keywords: `struct const if else while for return break continue true false none new let protected policy public private opaque linear test authorize assert_denied assert_granted`.
+- Keywords: `struct const if else while for return break continue true false none new let protected policy public private opaque linear lockable locking test authorize assert_denied assert_granted`.
 
 ## Types
 
@@ -90,6 +90,17 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   `destroy(v)`, which generates no code. Linear values live only in local variables, parameters,
   results and optionals; struct fields, enum values, constants and collections cannot hold them.
   This is a compile-time discipline: values remain collected references at run time.
+- `lockable struct Stats { int rx; }` declares data guarded by its own lock (K1.2). Its fields
+  can be read or changed only inside `locking (s) { ... }` on the same variable or field path
+  `s`; anywhere else, including under another object's lock, is `error[CWE-667]`. The lock is
+  released on every way out of the block, so a missing or unbalanced unlock cannot be written.
+  Taking a lock already held on the same path is `error[CWE-833]`; reassigning the locked path
+  inside its own section is `error[CWE-667]`; an empty section is warning `CWE-585`. Fields of a
+  lockable struct are plain values (`int`, `bool`, strings, enums) or other lockable structs, so
+  no reference to protected data leaves the lock. Methods take `locking (self)` like any other
+  code. Capstan has no threads yet: the lock has no run-time effect and the section compiles to
+  its body. Aliases are not tracked, so two names for one object are two paths (taking both can
+  still deadlock at run time; lock ordering is K1.4).
 - `enum Shape { Circle(int r), Empty }`; values are written `Shape.Circle(3)` and `Shape.Empty`.
   `match (s) { case Circle(r) { ... } case Empty { ... } }` must handle every variant or end with
   `else { ... }` (CWE-478). Enums without values can be compared with `==`.
@@ -206,7 +217,7 @@ explicitly. Their meaning therefore never depends on precedence.
 | `sql_query("literal", params...)` | query text must be a literal; values are bound parameters |
 | `run("program", args...)` | program must be a literal; no shell; arguments are passed separately; every computed (non-literal) argument must follow a literal `"--"` (CWE-88). If the program is a shell, interpreter or launcher (`sh`, `bash`, `env`, `xargs`, `sudo`, `ssh`, `python…`, `perl…`, `node` and others, matched without directory or `.exe`), every argument must be a literal (CWE-78) |
 | `secret_env("NAME")` → `Secret?`, `secret_eq(secret, other)` | environment variable names must be string literals without embedded NUL (CWE-158); `secret_env` copies the value into a managed Secret but does not remove the host process-environment copy; `secret_eq` comparison is content-independent for equal-length inputs, with operand lengths public |
-| `hash(x)`, `hash_verify(x, h)` | integrity hashing with the newest hash scheme (see [Hash and password schemes](#hash-and-password-schemes)); output tagged `cap1$sha256$…`; `hash_verify` accepts only tags in the scheme table; not for passwords (CWE-916); `hash()` of a `Secret` is an error (CWE-532), `hash_verify()` of one is allowed |
+| `hash(x)`, `hash_verify(x, h)` | integrity hashing with the newest hash scheme (see [Hash and password schemes](#hash-and-password-schemes)); output tagged `cap1$sha256$…`; `hash_verify` accepts only tags in the scheme table; not for passwords (CWE-916): an argument that is `Tainted`, names a password-like variable or field, or is a local assigned (directly or through other locals) from one or from `secret_env()` is rejected; `hash()` of a `Secret` is an error (CWE-532), `hash_verify()` of one is allowed |
 | `hash_password(p)`, `verify_password(p, h)`, `needs_rehash(h)` | `hash_password` uses the newest password scheme (today PBKDF2-SHA256, 600,000 iterations) and the record carries it; `verify_password` accepts any scheme still in the table; `needs_rehash` is true unless the record uses the newest. See [Hash and password schemes](#hash-and-password-schemes) |
 | `os_random_bytes(n)` → `List<int>` | `n` (1..256) bytes of operating-system randomness (`/dev/urandom`, `getrandom`), the interim noise source of Seachest's DRBG. Only source files in `lib/seachest/` may call it (CWE-330); programs use `seachest_random()` from `lib/seachest/api.cap`, which runs the DRBG's self-test and the SP 800-90B health tests. A count outside 1..256 stops the program (CWE-789); without secure randomness the program stops with status 103 |
 | `host_display()` → `DisplayConnection?`, `host_shm(ceiling)` → `ShmAuthority?`, `host_clock()` → `MonotonicClock?` | host-authority issuers, callable only in `main` or a test (CWE-250). `host_display` connects to the session's Wayland socket (`$WAYLAND_DISPLAY`, relative to `$XDG_RUNTIME_DIR` unless absolute); `host_shm` grants a live shared-memory budget of 1..2^30 bytes. Linux only; elsewhere they give `none` |
@@ -443,6 +454,7 @@ When the language gains a feature, add its area here and its tests together.
 | `decl.struct` | struct declarations and complete initialisation |
 | `decl.sensitive` | sensitive structs |
 | `decl.method` | struct methods |
+| `decl.lockable` | lockable structs: fields reached only inside `locking`, self-deadlock |
 | `decl.linear` | linear structs: released exactly once on every path, `destroy` |
 | `decl.import` | modules and import path rules |
 | `stmt.control` | `if`, `while`, `for`, `break`, `continue` |

@@ -911,6 +911,10 @@ if "$C" test -o "$tmp/private_fields.c" "$ROOT/tests/unit/private_fields/tests.c
 else
   bad "private field encapsulation" "$(tail -8 "$tmp/log"; tail -8 "$tmp/private_fields.out" 2>/dev/null)"
 fi
+# C3: the sign-in proofs fixture is one file in two places (accept and reject tests import it).
+if cmp -s "$ROOT/tests/reject/auth/factors.cap" "$ROOT/tests/accept/lib/auth_factors.cap"; then
+  ok "sign-in proofs fixture identical for the accept and reject tests (C3)"
+else bad "C3 fixture" "tests/reject/auth/factors.cap and tests/accept/lib/auth_factors.cap differ"; fi
 
 section "experimental region heap: opaque state and reference boundaries"
 if out="$("$C" build -o "$tmp/ccam_heap_opaque_probe.c" "$ROOT/verification/ccam_heap_opaque_probe.cap" 2>&1)"; then
@@ -1486,6 +1490,16 @@ else
   echo "  skip  sanitizers not available for $CC"
 fi
 
+section "shackle: FIDO2 and U2F (CBOR codec)"
+if out="$($PY "$ROOT/tests/shackle/check_cbor.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "shackle CBOR: $out"; else bad "shackle CBOR" "$out"; fi
+if "$C" test --strict -o "$tmp/cbor_acc.c" "$ROOT/lib/shackle/cbor.cap" "$ROOT/tests/shackle/cbor_accessors.cap" >"$tmp/log" 2>&1 \
+   && "$CC" $CFLAGS "$tmp/cbor_acc.c" -o "$tmp/cbor_acc" && "$tmp/cbor_acc" >>"$tmp/log" 2>&1; then
+  ok "shackle CBOR: checked accessors give none for a missing key, another kind or a failed document; the encoder stays within the decoder's budgets"
+else bad "shackle CBOR accessors" "$(tail -3 "$tmp/log")"; fi
+if "$CC" $SAN "$tmp/san.c" -o "$tmp/san" 2>/dev/null; then
+  if out="$($PY "$ROOT/tests/shackle/check_cbor.py" "$C" "$CC" $SAN 2>&1)"; then ok "shackle CBOR under ASan+UBSan, mutations included: no reports"; else bad "shackle CBOR (sanitizers)" "$out"; fi
+fi
+
 section "halyard: Capstan-native Media Core, Shanty and Deadeye"
 for media_file in "$ROOT/lib/halyard/core.cap" "$ROOT/lib/halyard/shanty.cap" "$ROOT/lib/halyard/deadeye.cap" "$ROOT/lib/halyard/mp4.cap" "$ROOT/lib/halyard/mp4_tables.cap" "$ROOT/lib/halyard/mp4_sample_entries.cap" "$ROOT/lib/halyard/mp4_tracks.cap"; do
   media_name="${media_file#$ROOT/}"
@@ -1586,7 +1600,7 @@ done
 # Every source file in the repository follows the house style, except the diagnostics
 # and recovery tests (their columns and lexical errors are what they test), formatter inputs and
 # files marked `// fmt: off` (a lexical test that needs tabs and CRLF).
-STYLED=$(cd "$ROOT" && grep -L '^// fmt: off' compiler/*.cap tools/*.cap lib/*.cap lib/shroud/*.cap examples/*.cap examples/shroud/*.cap bench/*.cap lib/seachest/*.cap tests/{accept,reject,runtime,gc,io,crypto,seachest,shroud}/*.cap 2>/dev/null)
+STYLED=$(cd "$ROOT" && grep -L '^// fmt: off' compiler/*.cap tools/*.cap lib/*.cap lib/shroud/*.cap lib/shackle/*.cap examples/*.cap examples/shroud/*.cap bench/*.cap lib/seachest/*.cap tests/{accept,reject,runtime,gc,io,crypto,seachest,shroud,shackle}/*.cap 2>/dev/null)
 if out="$(cd "$ROOT" && "$F" --check $STYLED)"; then
   ok "$(wc -w <<<"$STYLED") repository sources are formatted"
 else

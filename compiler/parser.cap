@@ -553,6 +553,15 @@ Node parse_stmt_inner(Parser p) {
         }
         return ifn;
     }
+    if (at(p, "locking")) {
+        Node ln = node_here(p, N_LOCKING);
+        advance(p);
+        expect(p, "(");
+        ln.kids.push(parse_expr(p));
+        expect(p, ")");
+        ln.kids.push(parse_block(p));
+        return ln;
+    }
     if (at(p, "while")) {
         Node wn = node_here(p, N_WHILE);
         advance(p);
@@ -658,15 +667,22 @@ Node parse_decl(Parser p) {
         expect(p, "}");
         return en;
     }
-    if (at(p, "sensitive") || at(p, "opaque") || at(p, "linear") || at(p, "struct")) {
+    if (at(p, "sensitive") || at(p, "opaque") || at(p, "linear") || at(p, "lockable") || at(p, "struct")) {
         Node st = node_here(p, N_STRUCT);
         bool saw_sensitive = false;
         bool saw_opaque = false;
-        while (at(p, "sensitive") || at(p, "opaque") || at(p, "linear")) {
-            if (at(p, "linear")) {
+        while (at(p, "sensitive") || at(p, "opaque") || at(p, "linear") || at(p, "lockable")) {
+            if (at(p, "lockable")) {
+                // K1.2: the fields can be reached only inside locking (value) { ... }.
+                if (st.n != 0) {
+                    parse_fail(p, "a struct may be either linear or lockable, once");
+                    return st;
+                }
+                st.n = 2;
+            } else if (at(p, "linear")) {
                 // K1.1: a value of a linear struct must be released exactly once.
-                if (st.n == 1) {
-                    parse_fail(p, "duplicate linear struct modifier");
+                if (st.n != 0) {
+                    parse_fail(p, "a struct may be either linear or lockable, once");
                     return st;
                 }
                 st.n = 1;
