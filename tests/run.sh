@@ -1500,7 +1500,7 @@ if "$C" test --strict -o "$tmp/cbor_acc.c" "$ROOT/lib/shackle/cbor.cap" "$ROOT/t
 else bad "shackle CBOR accessors" "$(tail -3 "$tmp/log")"; fi
 if out="$($PY "$ROOT/tests/shackle/check_sh2.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "shackle parsers: $out"; else bad "shackle parsers" "$out"; fi
 if out="$($PY "$ROOT/tests/shackle/check_verify.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "shackle verification: $out"; else bad "shackle verification" "$out"; fi
-if "$C" test --strict -o "$tmp/sign_count.c" "$ROOT/lib/crypto.cap" "$ROOT"/lib/shackle/*.cap "$ROOT/tests/shackle/verify_sign_count.cap" >"$tmp/log" 2>&1 \
+if "$C" test --strict -o "$tmp/sign_count.c" "$ROOT/lib/seachest/api.cap" "$ROOT"/lib/shackle/*.cap "$ROOT/tests/shackle/verify_sign_count.cap" >"$tmp/log" 2>&1 \
    && "$CC" $CFLAGS "$tmp/sign_count.c" -o "$tmp/sign_count" && "$tmp/sign_count" >>"$tmp/log" 2>&1; then
   ok "shackle verification: the sign-count rule (WebAuthn L3 7.2 step 21), applied only after a valid signature"
 else bad "shackle sign count" "$(tail -3 "$tmp/log")"; fi
