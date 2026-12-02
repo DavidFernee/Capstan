@@ -619,7 +619,41 @@ void parse_params(Parser p, Node into) {
     expect(p, ")");
 }
 
+// route METHOD "pattern" [public] policy P load L handle H;   (C1, docs/architecture/ROUTES-C1.md)
+// "load" and "handle" are read as names, so they stay usable as identifiers elsewhere.
+Node parse_route(Parser p) {
+    Node r = node_here(p, N_ROUTE);
+    advance(p);
+    r.s = expect_ident(p);
+    Token pat = cur(p);
+    if (pat.k != T_STR) {
+        parse_fail(p, "expected the route's path pattern as a string");
+        return r;
+    }
+    r.s2 = pat.s;
+    advance(p);
+    if (at(p, "public")) {
+        r.n = 1;
+        advance(p);
+    }
+    expect(p, "policy");
+    Node pol = node_here(p, N_VAR);
+    pol.s = expect_ident(p);
+    r.kids.push(pol);
+    if (expect_ident(p) != "load") { parse_fail(p, "expected 'load' and the route's loader function"); return r; }
+    Node ld = node_here(p, N_VAR);
+    ld.s = expect_ident(p);
+    r.kids.push(ld);
+    if (expect_ident(p) != "handle") { parse_fail(p, "expected 'handle' and the route's handler function"); return r; }
+    Node h = node_here(p, N_VAR);
+    h.s = expect_ident(p);
+    r.kids.push(h);
+    expect(p, ";");
+    return r;
+}
+
 Node parse_decl(Parser p) {
+    if (at(p, "route")) { return parse_route(p); }
     if (at(p, "import")) {
         Node im = node_here(p, N_IMPORT);
         advance(p);

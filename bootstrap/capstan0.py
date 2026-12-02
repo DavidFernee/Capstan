@@ -22,7 +22,7 @@ MAX_TOTAL_AST_NODES = 150_000
 KEYWORDS = {
     "struct", "const", "if", "else", "while", "for", "return", "break", "continue",
     "true", "false", "none", "new", "let", "protected", "policy", "public", "test",
-    "authorize", "assert_denied", "assert_granted", "enum", "match", "case", "import", "sensitive",
+    "authorize", "assert_denied", "assert_granted", "enum", "match", "case", "import", "sensitive", "route",
 }
 PUNCT = ["&&", "||", "==", "!=", "<=", ">=", "+=", "-=", "++", "--", "<<",
          "{", "}", "(", ")", "[", "]", ";", ",", ".", ":", "?", "<", ">", "=",
@@ -259,6 +259,19 @@ class Parser:
         return ps
 
     def decl(self):
+        if self.at("route"):
+            # C1: checked by the compiler; stage 0 only parses it.
+            self.p += 1
+            self.ident()
+            self.p += 1  # the path pattern
+            if self.at("public"):
+                self.p += 1
+            self.eat("policy")
+            self.ident()
+            self.ident(); self.ident()   # load L
+            self.ident(); self.ident()   # handle H
+            self.eat(";")
+            return ("route",)
         if self.at("import"):
             self.p += 1
             path = self.peek().text

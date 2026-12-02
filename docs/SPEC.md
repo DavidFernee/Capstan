@@ -228,6 +228,22 @@ claimed to provide that property.
   - `Tainted` parameters are an error (CWE-807).
   - An ignored parameter is a warning (CWE-639).
   - Comparing against a string literal is a warning (CAP-ROLE).
+- `route GET "/doc/{id}" policy CanView load load_view handle view;` declares a route (C1,
+  [ROUTES-C1](architecture/ROUTES-C1.md)). The router calls the loader on the request, evaluates
+  the policy on the loader's result and, if it holds, calls the handler with the grant; the
+  application never writes that `authorize`. So a route without an access check cannot be
+  written (CWE-862):
+  - the method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`, and the pattern starts with `/` and
+    names each parameter as `{name}`; a method and pattern are declared once;
+  - the loader is an unprotected function taking one parameter, the request (the same type for
+    every route), and returning `X?`, where `X` is a struct whose fields are the policy's
+    parameter types in order;
+  - the handler is `protected(P)` for the route's policy `P` and takes `Grant<P>` and then `P`'s
+    parameters; every handler returns the same type;
+  - `route ... public policy P ...` requires `P` to be a `public policy`, and its handler is
+    unprotected and takes `P`'s parameters; a public policy on a route not marked public is an
+    error, so a route's openness is always visible where it is declared.
+  The dispatch itself comes with the HTTP server (Topsail); until then routes are checked only.
 - Every non-public policy needs a test containing `assert_denied P(...)`. Without one it is a
   warning, and an error under `--release`.
 
@@ -366,6 +382,7 @@ When the language gains a feature, add its area here and its tests together.
 | `decl.const` | constants and their initialisation order |
 | `decl.struct` | struct declarations and complete initialisation |
 | `decl.sensitive` | sensitive structs |
+| `decl.route` | route declarations: a policy, a loader and a protected handler (C1) |
 | `decl.method` | struct methods |
 | `decl.import` | modules and import path rules |
 | `stmt.control` | `if`, `while`, `for`, `break`, `continue` |

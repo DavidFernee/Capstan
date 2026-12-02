@@ -1,0 +1,16 @@
+// expect: uses public policy 'Anyone'; declare the route 'public policy'
+// spec: decl.route
+// C1: an open route must say so where it is declared.
+struct Request { string user; int id; }
+struct Doc { int id; string owner; }
+struct ViewArgs { string user; Doc doc; }
+policy CanView(string user, Doc doc) { return doc.owner == user; }
+public policy Anyone(string user) { return true; }
+test "deny" { assert_denied CanView("bob", new Doc{id: 1, owner: "ada"}); }
+ViewArgs? load_view(Request r) { return new ViewArgs{user: r.user, doc: new Doc{id: r.id, owner: "ada"}}; }
+protected(CanView) string view(Grant<CanView> g, string user, Doc doc) { return user; }
+struct HomeArgs { string user; }
+HomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }
+string home(string user) { return user; }
+route GET "/" policy Anyone load load_home handle home;
+int main() { return 0; }
