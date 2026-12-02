@@ -381,7 +381,8 @@ int cbor_map_value(CborDoc d, int n, int i) {
 Tainted cbor_head(int major, int arg) {
     // Lengths and the encoded form of integers are never negative. A negative argument (a
     // defect in the caller) gives 0xFF, a break code that every strict decoder rejects, so a
-    // bad head can never decode as some other value (CWE-20).
+    // bad head can never decode as some other value (CWE-20). It cannot stop the program
+    // instead: assert() outside a test is refused in library code (CWE-617).
     if (arg < 0 || major < 0 || major > 7) { return taint_char(0xFF); }
     List<Tainted> out = new List<Tainted>();
     int m = major << 5;
@@ -418,8 +419,10 @@ Tainted cbor_enc_bool(bool b) {
     return taint_char(0xF4);
 }
 
-// The encoder stays within the decoder's budgets, so everything it writes decodes: an array
-// longer than the decoder accepts gives the rejected break code 0xFF instead.
+// An array longer than the decoder accepts gives the rejected break code 0xFF instead, as does
+// a map with too many pairs (cbor_enc_map gives none). The encoder does not check nesting
+// depth, the total item count, the total size or the UTF-8 of text: those depend on the whole
+// document, and Shackle's encoders build small fixed shapes (CTAP2 requests) well inside them.
 Tainted cbor_enc_array(List<Tainted> items) {
     if (items.len() > CBOR_MAX_ARRAY_ITEMS) { return taint_char(0xFF); }
     List<Tainted> out = new List<Tainted>();
