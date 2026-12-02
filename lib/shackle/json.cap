@@ -1,0 +1,123 @@
+// Shackle library: strict JSON objects (library-internal), for the response a browser sends.
+//
+// A browser sends a PublicKeyCredential as JSON (WebAuthn L3 toJSON). This reads
+// one object: members with decoded names (duplicates rejected), each value's
+// span and kind, with the budgets and strictness of clientdata.cap's reader.
+// Nested objects are read the same way from their span.
+
+const int JSON_MAX_BYTES = 65536;
+const int JSON_STRING = 1;
+const int JSON_NUMBER = 2;
+const int JSON_TRUE = 3;
+const int JSON_FALSE = 4;
+const int JSON_NULL = 5;
+const int JSON_ARRAY = 6;
+const int JSON_OBJECT = 7;
+
+struct JsonObject {
+    bool ok;
+    string error;
+    Tainted src;
+    List<Tainted> names;
+    List<int> starts;
+    List<int> ends;
+    List<int> kinds;
+}
+
+JsonObject json_bad(string why) {
+    return new JsonObject{ok: false, error: why, src: taint(""), names: new List<Tainted>(), starts: new List<int>(), ends: new List<int>(), kinds: new List<int>()};
+}
+
+int json_kind_at(Tainted s, int p) {
+    int ch = s.at(p);
+    if (ch == 34) { return JSON_STRING; }
+    if (ch == 116) { return JSON_TRUE; }
+    if (ch == 102) { return JSON_FALSE; }
+    if (ch == 110) { return JSON_NULL; }
+    if (ch == 91) { return JSON_ARRAY; }
+    if (ch == 123) { return JSON_OBJECT; }
+    return JSON_NUMBER;
+}
+
+// Reads text as exactly one JSON object (surrounding whitespace allowed).
+JsonObject json_object(Tainted text) {
+    if (text.len() > JSON_MAX_BYTES) { return json_bad("JSON too long"); }
+    if (!cbor_utf8_valid(text, 0, text.len())) { return json_bad("JSON is not valid UTF-8"); }
+    JsonCursor c = new JsonCursor{src: text, p: 0, error: ""};
+    JsonObject o = json_bad("");
+    o.src = text;
+    json_ws(c);
+    if (c.p >= text.len() || text.at(c.p) != 123) { return json_bad("not a JSON object"); }
+    c.p += 1;
+    json_ws(c);
+    bool empty = c.p < text.len() && text.at(c.p) == 125;
+    if (empty) { c.p += 1; }
+    while (!empty) {
+        if (o.names.len() >= CLIENTDATA_MAX_MEMBERS) { return json_bad("too many members"); }
+        json_ws(c);
+        Tainted name = taint("");
+        if (let k = json_string(c)) {
+            name = k;
+        } else {
+            return json_bad(c.error);
+        }
+        for (int i = 0; i < o.names.len(); i += 1) {
+            if (o.names[i] == name) { return json_bad("duplicate member"); }
+        }
+        json_ws(c);
+        if (c.p >= text.len() || text.at(c.p) != 58) { return json_bad("expected ':'"); }
+        c.p += 1;
+        json_ws(c);
+        if (c.p >= text.len()) { return json_bad("expected a value"); }
+        int start = c.p;
+        int kind = json_kind_at(text, start);
+        if (!json_skip_value(c, 1)) { return json_bad(c.error); }
+        o.names.push(name);
+        o.starts.push(start);
+        o.ends.push(c.p);
+        o.kinds.push(kind);
+        json_ws(c);
+        if (c.p >= text.len()) { return json_bad("unterminated object"); }
+        int t = text.at(c.p);
+        c.p += 1;
+        if (t == 125) { break; }
+        if (t != 44) { return json_bad("expected ',' or '}'"); }
+    }
+    json_ws(c);
+    if (c.p != text.len()) { return json_bad("trailing data after the object"); }
+    o.ok = true;
+    return o;
+}
+
+int json_member(JsonObject o, string name) {
+    for (int i = 0; i < o.names.len(); i += 1) {
+        if (o.names[i] == name) { return i; }
+    }
+    return -1;
+}
+
+int json_member_kind(JsonObject o, string name) {
+    int i = json_member(o, name);
+    if (i < 0) { return 0; }
+    return o.kinds[i];
+}
+
+// The decoded string value of a member, or none if absent or not a string.
+Tainted? json_get_string(JsonObject o, string name) {
+    int i = json_member(o, name);
+    if (i < 0 || o.kinds[i] != JSON_STRING) { return none; }
+    JsonCursor c = new JsonCursor{src: o.src, p: o.starts[i], error: ""};
+    return json_string(c);
+}
+
+// A member that is base64url text, decoded; none if absent, not a string or not canonical.
+Tainted? json_get_b64(JsonObject o, string name) {
+    if (let s = json_get_string(o, name)) { return b64url_decode(s, 0, s.len()); }
+    return none;
+}
+
+JsonObject json_get_object(JsonObject o, string name) {
+    int i = json_member(o, name);
+    if (i < 0 || o.kinds[i] != JSON_OBJECT) { return json_bad("member is not an object"); }
+    return json_object(o.src.slice(o.starts[i], o.ends[i]));
+}
