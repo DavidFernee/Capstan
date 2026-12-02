@@ -1,6 +1,6 @@
 # RFC: Shackle, native FIDO2 and U2F for Capstan
 
-**Status:** proposed design (stage SH0). This document only; it ships no code.
+**Status:** design (stage SH0), with David's decisions D1–D5 (§12). This document only; it ships no code.
 **Owner:** Claude (Worker 4), at David's request of 2 December 2026.
 **Library:** `lib/shackle/`. A shackle is the U-shaped fitting that locks with a pin, as a
 security key locks with its PIN.
@@ -267,8 +267,10 @@ The policy is a library-defined enum on the `RelyingParty`. It is set once, in `
     requirements of WebAuthn §8.2.1 are checked in `Trusted` mode.
   - **`fido-u2f`:** the credential key must be P-256. The verification data is
     `0x00 ‖ rpIdHash ‖ clientDataHash ‖ credentialId ‖ 0x04 ‖ x ‖ y`.
-  - `tpm`, `android-key`, `android-safetynet` and `apple` are rejected at registration in the
-    first release, with a clear reason. They are open question Q2.
+  - `apple`, `tpm` and `android-key` (D2): signatures are verified in full, and the device
+    provenance is recorded as untrusted on the credential. They come after SH7 and are rejected,
+    with a clear reason, until their parsers exist. `android-safetynet` (deprecated by Google) is
+    rejected.
 
 ## 6. Misuse inventory (Shackle's rows for AUTH-FORMS-RFC §3b)
 
@@ -354,8 +356,8 @@ only in `main`, all I/O bounded, all input `Tainted`, kernel entry only.
 
 - **Windows.** Since Windows 10 1903, unelevated programs cannot open FIDO HID devices; Windows
   routes them through `webauthn.dll`. On Windows the client side therefore needs a different
-  backend: the platform WebAuthn API, through a narrow builtin. RP verification is unaffected.
-  This is open question Q3.
+  backend: the platform WebAuthn API, through one narrow builtin whose shape is agreed with the
+  native-path lead (D3). RP verification is unaffected.
 - **macOS.** Access to FIDO HID devices through IOHIDManager works unprivileged.
 - **Linux.** It needs the usual `udev` rule (shipped by most distributions, as for libfido2).
 
@@ -398,8 +400,9 @@ become live when Lazarette lands, so no stub ever accepts a signature in a relea
   - COSE: RFC 9053 examples.
   - WebAuthn: registration and authentication examples from the W3C specification (W3C
     Software and Document License).
-  - CTAP: the CTAP 2.1 PIN protocol examples (FIDO Alliance specification, reproduction of the
-    examples to be checked; Q4).
+  - CTAP: no FIDO Alliance example values unless their licence clearly permits it (D4); PIN
+    protocol and CTAP vectors come from python-fido2 and libfido2, and from the software
+    authenticator.
   - Vectors from python-fido2 and libfido2's regression tests (both BSD-2-Clause), recorded with
     attribution.
   
@@ -436,17 +439,25 @@ become live when Lazarette lands, so no stub ever accepts a signature in a relea
 | SH8 | Gangway and vault integration; Anchor GUI template passkeys | Gangway A9; vault V2; Topsail for the web path |
 | Later | NFC (PC/SC), BLE, `credProtect`, `largeBlob`, credential management, MDS3 | — |
 
-## 12. Open questions for David
+## 12. Decisions (David, 2 December 2026, 11:15)
 
-- **Q1. Name.** Is "Shackle" acceptable? (Alternatives: "Hasp", "Lanyard".)
-- **Q2. Platform attestation formats.** Should `apple`, `tpm` and `android-key` be accepted in
-  `NoAttestation` mode, verified but untrusted, for passkeys created on phones and laptops?
-  Rejecting them blocks some platform passkeys. Recommendation: accept them in `NoAttestation`
-  mode but never as a trust claim, once their parsers exist (a stage after SH7).
-- **Q3. Windows client.** Should the Windows client use `webauthn.dll` through a narrow builtin?
-  Windows does not allow direct HID access.
-- **Q4. FIDO specification examples.** Can CTAP 2.1 example values be reproduced in tests, under
-  the FIDO Alliance licence, or must we generate our own with the software authenticator?
-- **Q5. Ownership.** AUTH-FORMS-RFC lists A9 (WebAuthn) and VAULT-RFC lists P6 (`hmac-secret`)
-  under Worker 3. With this RFC, Shackle (Worker 4) provides both libraries, and Gangway and the
-  vault call them. Please confirm.
+These are David's decisions on the open questions of the first draft.
+
+- **D1 (was Q1). Name:** Shackle (`lib/shackle/`).
+- **D2 (was Q2). Platform attestation formats:** `apple`, `tpm` and `android-key` are accepted
+  as **signature-verified but provenance-untrusted**:
+  - their attestation signatures are checked in full;
+  - only the device-provenance claim is untrusted;
+  - the credential records that state.
+  
+  They arrive with their parsers, after SH7.
+- **D3 (was Q3). Windows client:** it goes through `webauthn.dll`, by way of one narrow builtin
+  whose shape is agreed with the native-path lead.
+- **D4 (was Q4). Test vectors:** the FIDO Alliance CTAP example values are not reproduced unless
+  their licence clearly permits it. Tests use W3C, IETF RFC and BSD-licensed (python-fido2,
+  libfido2) vectors, plus values generated by the software authenticator.
+- **D5 (was Q5). Ownership:** Shackle owns WebAuthn (AUTH-FORMS-RFC A9) and the `hmac-secret`
+  client (VAULT-RFC P6). Gangway and the vault call it.
+- **Crypto module name:** Worker 3's cryptographic module is being renamed; Lazarette remains the
+  vault's name. This document's references to "Lazarette" for crypto will follow the new name
+  when it is announced.
