@@ -1,0 +1,300 @@
+// Shackle library: relying-party verification.
+// This follows WebAuthn L3 sections 7.1 and 7.2.
+//
+// Library-internal. The public API (SH4) wraps these in linear pending values and
+// typed relying parties; applications never call them directly. Each check has a
+// step code, recorded on rejection for the audit log and for the tests, which
+// fail each step on its own.
+//
+// Order: every check that needs no signature comes first, and the signature checks
+// come last, before anything is returned. The one exception is the assertion's sign
+// count, which comes after the signature because it is evidence only once the
+// authenticator data is known to be signed (see verify_assertion). All checks must pass either way; this
+// order makes each one testable while Seachest's ECDSA (stage L4) is pending, and
+// does the expensive work only for otherwise valid responses. Until then the
+// signature step always rejects (seachest_port.cap), so the only ceremony that can
+// complete is a registration with "none" attestation.
+
+const int SHK_MAX_RESPONSE_BYTES = 65536;
+
+// What a relying party accepts: the RP ID and its exact origins (trusted values,
+// made by the public API from Topsail's typed origin or a literal in main).
+struct RpPolicy {
+    string rp_id;
+    List<string> origins;
+    Tainted rp_id_hash;
+}
+
+RpPolicy rp_policy(string rp_id, List<string> origins) {
+    return new RpPolicy{rp_id: rp_id, origins: origins, rp_id_hash: shk_sha256_text(rp_id)};
+}
+
+struct RegistrationOutcome {
+    bool ok;
+    string step;              // "" when ok; otherwise the step that rejected
+    Tainted credential_id;
+    CoseKey key;
+    int sign_count;
+    int flags;
+    Tainted aaguid;
+    string attestation;       // "none", "packed-self", "packed-x5c" or "fido-u2f"
+}
+
+struct StoredCredential {
+    Tainted id;
+    CoseKey key;
+    int sign_count;
+    bool backup_eligible;
+    Tainted user_handle;
+}
+
+struct AssertionOutcome {
+    bool ok;
+    string step;
+    int credential;           // index into the candidates
+    int sign_count;
+    int flags;
+    bool possibly_cloned;     // the sign-count rule fired
+}
+
+RegistrationOutcome reg_reject(string step) {
+    return new RegistrationOutcome{ok: false, step: step, credential_id: taint(""), key: cose_bad(""), sign_count: 0, flags: 0, aaguid: taint(""), attestation: ""};
+}
+
+// WebAuthn L3 7.2 step 21: if either count is non-zero, the new count must be
+// greater than the stored one; otherwise the authenticator may have been cloned.
+// When both are zero the authenticator keeps no counter, and that is accepted.
+bool shk_sign_count_ok(int new_count, int stored) {
+    if (new_count == 0 && stored == 0) { return true; }
+    return new_count > stored;
+}
+
+AssertionOutcome assert_reject(string step) {
+    return new AssertionOutcome{ok: false, step: step, credential: -1, sign_count: 0, flags: 0, possibly_cloned: false};
+}
+
+bool shk_origin_allowed(RpPolicy rp, Tainted origin) {
+    for (int i = 0; i < rp.origins.len(); i += 1) {
+        if (origin == rp.origins[i]) { return true; }
+    }
+    return false;
+}
+
+// The common client-data checks: type, challenge (constant time), origin, crossOrigin.
+string shk_check_client_data(ClientData cd, string want_type, Tainted challenge, RpPolicy rp) {
+    if (!(cd.type == want_type)) { return "type"; }
+    if (!shk_ct_equal(cd.challenge, challenge)) { return "challenge"; }
+    if (!shk_origin_allowed(rp, cd.origin)) { return "origin"; }
+    if (cd.cross_origin == 1 || cd.has_top_origin) { return "cross-origin"; }
+    return "";
+}
+
+// The PublicKeyCredential JSON envelope: type, id = rawId, and no unsolicited
+// client extension results (Shackle requests none).
+string shk_check_envelope(JsonObject o, Tainted raw_id) {
+    if (let t = json_get_string(o, "type")) {
+        if (!(t == "public-key")) { return "credential-type"; }
+    } else {
+        return "credential-type";
+    }
+    if (let id = json_get_b64(o, "id")) {
+        if (!shk_ct_equal(id, raw_id)) { return "credential-id"; }
+    } else {
+        return "credential-id";
+    }
+    int k = json_member_kind(o, "clientExtensionResults");
+    if (k != JSON_OBJECT) { return "extensions"; }
+    JsonObject ext = json_get_object(o, "clientExtensionResults");
+    if (!ext.ok || ext.names.len() != 0) { return "extensions"; }
+    int a = json_member_kind(o, "authenticatorAttachment");
+    if (a != 0 && a != JSON_STRING && a != JSON_NULL) { return "parse"; }
+    return "";
+}
+
+// Reads through SH1's checked accessors. Each check below tests the node's kind first; these
+// give -1 or empty bytes otherwise, which every comparison then rejects.
+int shk_count(CborDoc d, int n) {
+    if (let c = cbor_get_count(d, n)) { return c; }
+    return -1;
+}
+
+int shk_int(CborDoc d, int n) {
+    if (let v = cbor_get_int(d, n)) { return v; }
+    return 0;
+}
+
+Tainted shk_cbytes(CborDoc d, int n) {
+    if (let b = cbor_get_bytes(d, n)) { return b; }
+    return taint("");
+}
+
+// ---- registration ----------------------------------------------------------------------
+
+RegistrationOutcome verify_registration(RpPolicy rp, Tainted challenge, bool require_uv, List<int> algs, Tainted response) {
+    if (response.len() > SHK_MAX_RESPONSE_BYTES) { return reg_reject("parse"); }
+    JsonObject o = json_object(response);
+    if (!o.ok) { return reg_reject("parse"); }
+    JsonObject r = json_get_object(o, "response");
+    if (!r.ok) { return reg_reject("parse"); }
+    Tainted raw_id = taint("");
+    Tainted cdj = taint("");
+    Tainted att = taint("");
+    if (let v = json_get_b64(o, "rawId")) { raw_id = v; } else { return reg_reject("parse"); }
+    if (let v2 = json_get_b64(r, "clientDataJSON")) { cdj = v2; } else { return reg_reject("parse"); }
+    if (let v3 = json_get_b64(r, "attestationObject")) { att = v3; } else { return reg_reject("parse"); }
+    string env = shk_check_envelope(o, raw_id);
+    if (env != "") { return reg_reject(env); }
+    ClientData cd = clientdata_parse(cdj);
+    if (!cd.ok) { return reg_reject("parse"); }
+    string cstep = shk_check_client_data(cd, "webauthn.create", challenge, rp);
+    if (cstep != "") { return reg_reject(cstep); }
+    Tainted client_hash = shk_sha256(cdj);
+    // The attestation object: exactly fmt (text), attStmt (map), authData (bytes).
+    CborDoc ao = cbor_decode(att);
+    if (!cbor_ok(ao) || cbor_kind(ao, 0) != CBOR_MAP || shk_count(ao, 0) != 3) { return reg_reject("parse"); }
+    int fmt = cbor_map_text(ao, 0, "fmt");
+    int stmt = cbor_map_text(ao, 0, "attStmt");
+    int ad = cbor_map_text(ao, 0, "authData");
+    if (fmt < 0 || stmt < 0 || ad < 0 || cbor_kind(ao, fmt) != CBOR_TEXT || cbor_kind(ao, stmt) != CBOR_MAP || cbor_kind(ao, ad) != CBOR_BYTES) { return reg_reject("parse"); }
+    string format = "";
+    if (cbor_text_is(ao, fmt, "none")) { format = "none"; }
+    if (cbor_text_is(ao, fmt, "packed")) { format = "packed"; }
+    if (cbor_text_is(ao, fmt, "fido-u2f")) { format = "fido-u2f"; }
+    if (format == "") { return reg_reject("format"); }
+    Tainted auth_bytes = shk_cbytes(ao, ad);
+    AuthData a = authdata_parse(auth_bytes);
+    if (!a.ok) { return reg_reject("parse"); }
+    if (!shk_ct_equal(a.rp_id_hash, rp.rp_id_hash)) { return reg_reject("rp-id"); }
+    if ((a.flags & AUTHDATA_UP) == 0) { return reg_reject("user-present"); }
+    if (require_uv && (a.flags & AUTHDATA_UV) == 0) { return reg_reject("user-verified"); }
+    if (!authdata_flags_consistent(a)) { return reg_reject("backup-flags"); }
+    if (!a.has_credential) { return reg_reject("parse"); }
+    if (a.has_extensions) { return reg_reject("extensions"); }
+    if (!shk_ct_equal(a.credential_id, raw_id)) { return reg_reject("credential-id"); }
+    bool offered = false;
+    for (int i = 0; i < algs.len(); i += 1) {
+        if (algs[i] == a.key.alg) { offered = true; }
+    }
+    if (!offered) { return reg_reject("algorithm"); }
+    // The attestation statement's structure, then (last) its signature.
+    string kind = "none";
+    EcdsaSig sig = ecdsa_bad("");
+    CoseKey signer = a.key;
+    Tainted signed = taint("");
+    if (format == "none") {
+        if (shk_count(ao, stmt) != 0) { return reg_reject("attestation"); }
+    } else if (format == "packed") {
+        int alg = cbor_map_text(ao, stmt, "alg");
+        int sg = cbor_map_text(ao, stmt, "sig");
+        int x5c = cbor_map_text(ao, stmt, "x5c");
+        int expect = 2;
+        if (x5c >= 0) { expect = 3; }
+        if (alg < 0 || sg < 0 || shk_count(ao, stmt) != expect || cbor_kind(ao, sg) != CBOR_BYTES) { return reg_reject("attestation"); }
+        int ak = cbor_kind(ao, alg);
+        if (ak != CBOR_UINT && ak != CBOR_NEGINT) { return reg_reject("attestation"); }
+        int salg = shk_int(ao, alg);
+        if (cose_size_of(salg) == 0) { return reg_reject("attestation"); }
+        if (x5c < 0) {
+            if (salg != a.key.alg) { return reg_reject("attestation"); }
+            kind = "packed-self";
+        } else {
+            if (cbor_kind(ao, x5c) != CBOR_ARRAY || shk_count(ao, x5c) < 1) { return reg_reject("attestation"); }
+            for (int i = 0; i < shk_count(ao, x5c); i += 1) {
+                int cert = cbor_array_item(ao, x5c, i);
+                if (cbor_kind(ao, cert) != CBOR_BYTES || shk_cbytes(ao, cert).len() < 1) { return reg_reject("attestation"); }
+            }
+            kind = "packed-x5c";
+        }
+        sig = ecdsa_sig_from_der(shk_cbytes(ao, sg), cose_size_of(salg));
+        if (!sig.ok) { return reg_reject("attestation"); }
+        signed = auth_bytes + client_hash;
+    } else {
+        // fido-u2f: a P-256 credential key, one certificate, a signature over
+        // 0x00 | rpIdHash | clientDataHash | credentialId | 0x04 | x | y.
+        int sg = cbor_map_text(ao, stmt, "sig");
+        int x5c = cbor_map_text(ao, stmt, "x5c");
+        if (sg < 0 || x5c < 0 || shk_count(ao, stmt) != 2 || cbor_kind(ao, sg) != CBOR_BYTES) { return reg_reject("attestation"); }
+        if (cbor_kind(ao, x5c) != CBOR_ARRAY || shk_count(ao, x5c) != 1) { return reg_reject("attestation"); }
+        int cert = cbor_array_item(ao, x5c, 0);
+        if (cbor_kind(ao, cert) != CBOR_BYTES || shk_cbytes(ao, cert).len() < 1) { return reg_reject("attestation"); }
+        if (a.key.alg != COSE_ALG_ES256) { return reg_reject("attestation"); }
+        sig = ecdsa_sig_from_der(shk_cbytes(ao, sg), 32);
+        if (!sig.ok) { return reg_reject("attestation"); }
+        signed = taint_char(0) + a.rp_id_hash + client_hash + a.credential_id + taint_char(4) + a.key.x + a.key.y;
+        kind = "fido-u2f";
+    }
+    if (kind != "none") {
+        // packed self-attestation is signed by the credential key; x5c and fido-u2f
+        // statements by the certificate's key, which SH7 extracts. Until then (and
+        // until Seachest L4) the check cannot succeed, so it rejects.
+        if (kind != "packed-self") { return reg_reject("signature"); }
+        if (shk_ecdsa_verify(signer, signed, sig) != SHK_SIG_VALID) { return reg_reject("signature"); }
+    }
+    return new RegistrationOutcome{ok: true, step: "", credential_id: a.credential_id, key: a.key, sign_count: a.sign_count, flags: a.flags, aaguid: a.aaguid, attestation: kind};
+}
+
+// ---- assertion -------------------------------------------------------------------------
+
+// candidates: the allowed credentials (allowCredentials), or for a discoverable
+// passkey sign-in, the credentials the user handle resolves to.
+AssertionOutcome verify_assertion(RpPolicy rp, Tainted challenge, bool require_uv, bool discoverable, List<StoredCredential> candidates, Tainted response) {
+    if (response.len() > SHK_MAX_RESPONSE_BYTES) { return assert_reject("parse"); }
+    JsonObject o = json_object(response);
+    if (!o.ok) { return assert_reject("parse"); }
+    JsonObject r = json_get_object(o, "response");
+    if (!r.ok) { return assert_reject("parse"); }
+    Tainted raw_id = taint("");
+    Tainted cdj = taint("");
+    Tainted ad = taint("");
+    Tainted der = taint("");
+    if (let v = json_get_b64(o, "rawId")) { raw_id = v; } else { return assert_reject("parse"); }
+    if (let v2 = json_get_b64(r, "clientDataJSON")) { cdj = v2; } else { return assert_reject("parse"); }
+    if (let v3 = json_get_b64(r, "authenticatorData")) { ad = v3; } else { return assert_reject("parse"); }
+    if (let v4 = json_get_b64(r, "signature")) { der = v4; } else { return assert_reject("parse"); }
+    int uh_kind = json_member_kind(r, "userHandle");
+    if (uh_kind != 0 && uh_kind != JSON_STRING && uh_kind != JSON_NULL) { return assert_reject("parse"); }
+    bool has_handle = uh_kind == JSON_STRING;
+    Tainted handle = taint("");
+    if (has_handle) {
+        if (let h = json_get_b64(r, "userHandle")) { handle = h; } else { return assert_reject("parse"); }
+        if (handle.len() < 1 || handle.len() > 64) { return assert_reject("parse"); }
+    }
+    string env = shk_check_envelope(o, raw_id);
+    if (env != "") { return assert_reject(env); }
+    // Which credential: it must be one of the candidates; the user handle, when
+    // given, must be that credential's; a discoverable sign-in needs it.
+    int which = -1;
+    for (int i = 0; i < candidates.len(); i += 1) {
+        if (shk_ct_equal(candidates[i].id, raw_id)) { which = i; }
+    }
+    if (which < 0) { return assert_reject("credential-unknown"); }
+    StoredCredential cred = candidates[which];
+    if (discoverable && !has_handle) { return assert_reject("user-handle"); }
+    if (has_handle && !shk_ct_equal(handle, cred.user_handle)) { return assert_reject("user-handle"); }
+    ClientData cd = clientdata_parse(cdj);
+    if (!cd.ok) { return assert_reject("parse"); }
+    string cstep = shk_check_client_data(cd, "webauthn.get", challenge, rp);
+    if (cstep != "") { return assert_reject(cstep); }
+    AuthData a = authdata_parse(ad);
+    if (!a.ok || a.has_credential) { return assert_reject("parse"); }
+    if (!shk_ct_equal(a.rp_id_hash, rp.rp_id_hash)) { return assert_reject("rp-id"); }
+    if ((a.flags & AUTHDATA_UP) == 0) { return assert_reject("user-present"); }
+    if (require_uv && (a.flags & AUTHDATA_UV) == 0) { return assert_reject("user-verified"); }
+    if (!authdata_flags_consistent(a)) { return assert_reject("backup-flags"); }
+    if (((a.flags & AUTHDATA_BE) != 0) != cred.backup_eligible) { return assert_reject("backup-flags"); }
+    if (a.has_extensions) { return assert_reject("extensions"); }
+    EcdsaSig sig = ecdsa_sig_from_der(der, cred.key.size);
+    if (!sig.ok) { return assert_reject("signature"); }
+    if (shk_ecdsa_verify(cred.key, ad + shk_sha256(cdj), sig) != SHK_SIG_VALID) { return assert_reject("signature"); }
+    // Sign count (WebAuthn L3 7.2 step 21), only after the signature (step 20) has
+    // proved the authenticator data came from the credential's key. Checked earlier,
+    // anyone who knows a credential ID could raise the "possibly cloned" flag
+    // without the private key, and so lock the credential out.
+    if (!shk_sign_count_ok(a.sign_count, cred.sign_count)) {
+        AssertionOutcome cloned = assert_reject("sign-count");
+        cloned.credential = which;
+        cloned.possibly_cloned = true;
+        return cloned;
+    }
+    return new AssertionOutcome{ok: true, step: "", credential: which, sign_count: a.sign_count, flags: a.flags, possibly_cloned: false};
+}

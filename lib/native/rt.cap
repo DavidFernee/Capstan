@@ -99,14 +99,19 @@ int rt_seachest_process_flags(int set, int loc) {
 
 // seachest_code_block(): the image Seachest's integrity test hashes: all of this
 // executable's code, then Seachest's literal range, as the backend sealed them
-// (ND_SEACHEST_CODE, ND_SEACHEST_DATA: [start][end]); empty if the program has none. Read
+// (ND_SEACHEST_CODE, ND_SEACHEST_DATA: [start][end]). Read
 // a word at a time through the checked accessors for the text segment and the
 // compiler's tables.
+//
+// Only Seachest calls this, and a native build that links Seachest always seals it, so a
+// missing or out-of-range seal can only be corruption: stop rather than report the test as not
+// applicable (a single changed bit in these words must not switch the integrity test off).
+// The C build has its own unsealed answer (cap_seachest_unsealed in the C runtime).
 List<int> rt_seachest_code_block() {
     List<int> out = new List<int>();
     int start = rt_word(RT_D_SEACHEST_CODE);
     int end = rt_word(RT_D_SEACHEST_CODE + 8);
-    if (start <= 0 || end <= start) { return out; }
+    if (start <= 0 || end <= start) { rt_mem_fault("Seachest's sealed code range is missing or corrupt", "CWE-354"); }
     int a = start - (start & 7);
     while (a < end) {
         int w = rt_text_word(a, start, end);
@@ -134,10 +139,11 @@ int rt_text_word(int a, int start, int end) {
 }
 
 // seachest_code_digest(): the 32-byte SHA-256 of Seachest's code block, sealed into the
-// data segment by the backend; empty if the program has no block.
+// data segment by the backend.
 List<int> rt_seachest_code_digest() {
     List<int> out = new List<int>();
-    if (rt_word(RT_D_SEACHEST_CODE) <= 0) { return out; }
+    // As in rt_seachest_code_block: a native build with Seachest is always sealed.
+    if (rt_word(RT_D_SEACHEST_CODE) <= 0) { rt_mem_fault("Seachest's sealed code range is missing or corrupt", "CWE-354"); }
     for (int i = 0; i < 4; i += 1) {
         int w = rt_word(RT_D_SEACHEST_DIGEST + 8 * i);
         for (int b = 0; b < 8; b += 1) { out.push((w >>> (8 * b)) & 255); }
