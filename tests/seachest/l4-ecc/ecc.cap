@@ -1,5 +1,5 @@
 // spec: builtins.crypto
-// Built together with lib/seachest/ecdh.cap (which imports ecpoint.cap) and run by tests/seachest/l4-ecc/check.py,
+// Built together with lib/seachest/ecdsa.cap (which imports ecdh.cap and ecpoint.cap) and run by tests/seachest/l4-ecc/check.py,
 // which sends one request per line on standard input and compares each answer line
 // with the expected one. Requests and answers are hexadecimal; the curve parameters stay
 // in lib/seachest/, so this file holds none of them.
@@ -16,6 +16,9 @@
 //   <curve> kas <d> <qx> <qy> <px> <py> <z>  a CAVP KAS validity case: our pair (d, q), the
 //                                        peer's key p and the claimed Z: "P" if the pair is
 //                                        consistent, p is valid and Z matches, else "F"
+//   <curve> sign <d> <digest> <k>        ECDSA: "<r> <s>" or "error <reason>"
+//   <curve> verify <qx> <qy> <digest> <r> <s>   "true" or "false"
+//   <curve> pct <d> <qx> <qy> <k>        the pairwise consistency test: "true" or "false"
 
 int hex_value(int c) {
     if (c >= 48 && c <= 57) { return c - 48; }
@@ -117,7 +120,7 @@ string request(ScEcCurve p256, ScEcCurve p384, List<Tainted> w) {
         sc_ec_scalar_mul(c, q, q, fit(hex_bytes(w[2]), c.bytes));
         return point_text(c, q);
     }
-    if (o == 118) {
+    if (o == 118 && op.at(1) == 97) {
         List<int> vx = hex_bytes(w[2]);
         List<int> vy = hex_bytes(w[3]);
         return to_text(sc_ec_public_key_valid(c, vx, vy));
@@ -136,7 +139,7 @@ string request(ScEcCurve p256, ScEcCurve p384, List<Tainted> w) {
         if (!kp.accepted) { return "rejected"; }
         return hex(kp.d) + " " + hex(kp.qx) + " " + hex(kp.qy);
     }
-    if (o == 112) { return to_text(sc_ec_keypair_consistent(c, hex_bytes(w[2]), hex_bytes(w[3]), hex_bytes(w[4]))); }
+    if (o == 112 && op.at(1) == 97) { return to_text(sc_ec_keypair_consistent(c, hex_bytes(w[2]), hex_bytes(w[3]), hex_bytes(w[4]))); }
     if (o == 101) {
         ScEcdhResult r2 = sc_ecdh_shared_secret(c, hex_bytes(w[2]), hex_bytes(w[3]), hex_bytes(w[4]));
         if (!r2.ok) { return "error " + r2.reason; }
@@ -148,6 +151,17 @@ string request(ScEcCurve p256, ScEcCurve p384, List<Tainted> w) {
         if (!r3.ok) { return "F"; }
         if (hex(r3.z) != hex(fit(hex_bytes(w[7]), c.bytes))) { return "F"; }
         return "P";
+    }
+    if (o == 115) {
+        ScEcdsaSig sig = sc_ecdsa_sign(c, hex_bytes(w[2]), hex_bytes(w[3]), hex_bytes(w[4]));
+        if (!sig.ok) { return "error " + sig.reason; }
+        return hex(sig.r) + " " + hex(sig.s);
+    }
+    if (o == 118 && op.at(1) == 101) {
+        return to_text(sc_ecdsa_verify(c, hex_bytes(w[2]), hex_bytes(w[3]), hex_bytes(w[4]), hex_bytes(w[5]), hex_bytes(w[6])));
+    }
+    if (o == 112 && op.at(1) == 99) {
+        return to_text(sc_ecdsa_pct(c, hex_bytes(w[2]), hex_bytes(w[3]), hex_bytes(w[4]), hex_bytes(w[5])));
     }
     return "unknown request";
 }
