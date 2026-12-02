@@ -121,10 +121,13 @@ public file is `api.cap`.
   the health tests fail and the module fails closed. A platform whose clock is fine-grained
   but less noisy could pass them with less entropy than H = 3 assumes, so each platform
   needs its own assessment.
-- **Path-based trust.** The module boundary, the module-only builtins and the test-only
-  clock are all granted by file location (and, for the clock, a build flag). That is
-  enough to keep honest programs out, but not a security boundary against a malicious
-  dependency in the same program.
+- **Path-based trust.** The module boundary and the module-only builtins
+  (`os_random_bytes`, `seachest_fail_closed`) are granted by file location. That is enough
+  to keep honest programs out, but not a security boundary against a malicious dependency in
+  the same program. Two things are not granted by location alone: the builtins'
+  own code is checked byte for byte against the compiler's copy, and the nanosecond clock
+  is readable only by that copy's verified `jitter.cap` or by tests built with
+  `--seachest-tests`.
 - **Only the native build is the module meant for validation.** The C build works and
   agrees with it, but it can't run the integrity test, so it reports every result as not
   approved.
