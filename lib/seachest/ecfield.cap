@@ -228,6 +228,13 @@ void sc_ec_mod_mul(ScEcMod md, List<int> r, List<int> a, List<int> b) {
     for (int z2 = 0; z2 <= 2 * k; z2 += 1) { t[z2] = 0; }
 }
 
+// Clear a modulus's scratch space, which holds the last product's intermediates.
+// Callers do this before returning from an operation on secret values.
+void sc_ec_mod_wipe_scratch(ScEcMod md) {
+    sc_ec_wipe(md.t);
+    sc_ec_wipe(md.u);
+}
+
 // r = a * R mod m: into Montgomery form. a must be below m.
 void sc_ec_mod_to_mont(ScEcMod md, List<int> r, List<int> a) {
     sc_ec_mod_mul(md, r, a, md.r2);
