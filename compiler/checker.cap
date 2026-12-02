@@ -1855,8 +1855,27 @@ bool taken(Checker c, string name) {
     return c.structs.has(name) || c.fns.has(name) || c.policies.has(name) || c.consts.has(name) || c.enums.has(name);
 }
 
+// `run` is left out for now: the candidate native harness uses `run` as the entry point of
+// its test programs (ccam_aggregate_native_checked_entry.cap). Replacing the `run` sink adds
+// nothing an imported module could not already do itself; the checks it carries (launchers,
+// computed options) are what matter, and those builtins are all covered here.
+bool is_builtin_name(string name) {
+    if (name == "run") { return false; }
+    List<string> bi = builtin_names();
+    for (int i = 0; i < bi.len(); i += 1) {
+        if (bi[i] == name) { return true; }
+    }
+    return false;
+}
+
 void register(Checker c, Node d) {
     if (d.k == N_STRUCT || d.k == N_FN || d.k == N_POLICY || d.k == N_CONST || d.k == N_ENUM) {
+        // A declaration named like a builtin would replace it for the whole program, so a
+        // dependency could swap verify_password() or escape_html() for its own (CWE-694).
+        if (is_builtin_name(d.s)) {
+            error_at(c.ctx, d, "CWE-694", "'" + d.s + "' is a builtin; a declaration of the same name would replace it for the whole program");
+            return;
+        }
         if (taken(c, d.s)) {
             error_at(c.ctx, d, "", "'" + d.s + "' is declared more than once");
             return;

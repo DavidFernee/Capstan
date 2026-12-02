@@ -50,6 +50,10 @@ protected(CanEdit) void edit(Grant<CanEdit> g, Doc d) { ... }
 test "owners can edit" { assert_granted CanEdit(owner, doc); }
 ```
 
+- No struct, function, policy, constant or enum may take a builtin's name (`hash`,
+  `verify_password`, `escape_html`, ...): it would replace the builtin for the whole program,
+  so a dependency could swap a check for its own (CWE-694). `run` is the one exception for now,
+  because the native test harness uses it as an entry point.
 - `sensitive struct Record { ... }`: fields of a sensitive struct can only be read or changed
   in protected functions, policies and tests, so every path to the data needs a grant (CWE-862).
   Values can be created and passed around anywhere.
