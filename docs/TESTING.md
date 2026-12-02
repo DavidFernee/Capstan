@@ -178,6 +178,11 @@ deliberate bug each and runs the suite's oracles against them. A surviving mutan
 test pins down: it becomes a test, or is recorded below as equivalent. `--replay REPORT` re-runs
 the survivors of an earlier report.
 
+Since 1 Dec 2026 a campaign is gated by a ratchet: known survivors in pre-existing code are
+listed in `tests/mutation/known-survivors.txt` and the list only shrinks. A survivor that is not
+listed fails the run, and so does a listed mutant that is now killed. See
+[tests/mutation/README.md](../tests/mutation/README.md).
+
 ```sh
 python3 -I tests/coverage.py --check              # report, and fail below the floors
 python3 -I tests/mutate_compiler.py 80 7          # 80 mutants of ranges.cap and checker.cap
