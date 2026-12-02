@@ -56,7 +56,7 @@ def tables(root):
 
     return {
         "hash": (c_list("cap_hash_schemes"), n_list("rt_hash_schemes"), s0_list("HASH_SCHEMES")),
-        "password": (c_list("cap_password_schemes"), n_list("rt_password_schemes"), s0_list("PASSWORD_SCHEMES")),
+        "password_hash": (c_list("cap_password_schemes"), n_list("rt_password_schemes"), s0_list("PASSWORD_SCHEMES")),
     }, rt, nt
 
 
@@ -74,7 +74,7 @@ def check_tables(root, failures):
         st, _, alg = entry.partition(":")
         if alg not in HASH_ALGS:
             failures.append(f"hash scheme {alg!r} names an algorithm the runtimes do not compute")
-    for entry in t["password"][0] or []:
+    for entry in t["password_hash"][0] or []:
         # Only salted, slow schemes: pbkdf2-sha256 at the floor or above, for every entry
         # that still verifies. An unsalted or fast hash (a hash-table entry such as sha256)
         # can never be a password scheme, in any state.
