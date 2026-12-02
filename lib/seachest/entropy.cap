@@ -1,0 +1,189 @@
+// Seachest internal: the SP 800-90B health tests and conditioning for the entropy source
+// (design §2.1, §6.2). Not part of the public API.
+//
+// Noise source. None is read here. Capstan has no builtin that returns operating-system
+// randomness to a program (the runtime reads getrandom / /dev/urandom only inside
+// hash_password() and for the map-hashing key), and its only clock, host_clock(), counts
+// milliseconds and is issued only in main, too coarse for a jitter source. So the raw
+// samples are a byte-list argument, and sc_entropy_from_os is not written: it needs a
+// runtime builtin first (design §12 stage L2: the operating system's source is the
+// interim noise source, our own CPU-jitter source the goal).
+//
+// Samples are 8-bit values (0..255). The tests assume a min-entropy of H bits per sample,
+// an integer from 1 to 8 chosen when the source is set up; the figure must come from the
+// noise source's SP 800-90B entropy assessment. The false-positive probability is
+// alpha = 2^-20 for both tests (§4.4).
+//
+// - Repetition count test (§4.4.1): cutoff C = 1 + ceil(-log2(alpha) / H)
+//   = 1 + ceil(20 / H). The source fails when one value repeats C times in a row.
+// - Adaptive proportion test (§4.4.2): windows of W = 1024 samples (the non-binary
+//   window); cutoff C = 1 + CRITBINOM(W, 2^-H, 1 - alpha), the smallest c such that a
+//   binomial(W, 2^-H) count reaches c with probability at most alpha. The source fails
+//   when the window's first value occurs C times in the window. The cutoffs, computed
+//   exactly with rational arithmetic (and recomputed by the test's check.py), are:
+//   H = 1..8 -> 589, 325, 182, 105, 63, 39, 26, 18.
+// - Start-up test (§4.3): both tests over the first 1024 samples, which are then
+//   discarded. Nothing is conditioned before it passes.
+// - Failure is permanent for the ScEntropy value: the owner must report the error and
+//   enter the module's error state.
+// - Conditioning (§3.1.5.1.1): the vetted function SHA-512 (a hash listed in §3.1.5.1.1).
+//   Its 512-bit output is treated as full entropy when the input carries at least
+//   512 + 64 = 576 bits (the full-entropy rule SP 800-90C applies to vetted conditioning
+//   functions: h_in >= n_out + 64), so sc_entropy_condition needs at least
+//   ceil(576 / H) samples.
+//
+// Secret: the samples and the conditioned output. Public: H, counts, positions and the
+// pass/fail result. The tests compare samples without branching on them: an equality is
+// computed arithmetically and folded into counters, and a counter is compared with its
+// cutoff arithmetically too; only the sticky failure flag is ever branched on.
+
+import "sha512.cap";
+
+const int SC_ENTROPY_WINDOW = 1024;
+const int SC_ENTROPY_STARTUP = 1024;
+const int SC_ENTROPY_FULL_BITS = 576;
+const int SC_ENTROPY_MAX_SAMPLES = 1048576;
+
+opaque struct ScEntropy {
+    int h;
+    int rctCutoff;
+    int aptCutoff;
+    int rctValue;
+    int rctCount;
+    int aptValue;
+    int aptCount;
+    int aptSeen;
+    int failBits;
+    bool started;
+    string reason;
+}
+
+// The repetition count test cutoff for H bits per sample (1..8), else 0.
+int sc_entropy_rct_cutoff(int h) {
+    if (h < 1 || h > 8) { return 0; }
+    return 1 + (20 + h - 1) / h;
+}
+
+// The adaptive proportion test cutoff for W = 1024 and H bits per sample (1..8), else 0.
+int sc_entropy_apt_cutoff(int h) {
+    if (h == 1) { return 589; }
+    if (h == 2) { return 325; }
+    if (h == 3) { return 182; }
+    if (h == 4) { return 105; }
+    if (h == 5) { return 63; }
+    if (h == 6) { return 39; }
+    if (h == 7) { return 26; }
+    if (h == 8) { return 18; }
+    return 0;
+}
+
+// A source that assumes H bits of min-entropy per sample. An H outside 1..8 gives a
+// source that has already failed.
+ScEntropy sc_entropy_new(int h) {
+    ScEntropy e = new ScEntropy{h: h, rctCutoff: sc_entropy_rct_cutoff(h), aptCutoff: sc_entropy_apt_cutoff(h),
+        rctValue: -1, rctCount: 0, aptValue: -1, aptCount: 0, aptSeen: 0, failBits: 0, started: false, reason: ""};
+    if (e.rctCutoff == 0) {
+        e.failBits = 4;
+        e.reason = "assumed min-entropy outside 1..8 bits per sample";
+    }
+    return e;
+}
+
+// 1 when x != 0, else 0, without a branch (the negation wraps, so it cannot trap).
+int sc_entropy_nonzero(int x) {
+    return (x | wrapping_sub(0, x)) >>> 63;
+}
+
+// 1 when a == b, else 0, without a branch.
+int sc_entropy_eq(int a, int b) {
+    return 1 - sc_entropy_nonzero(a ^ b);
+}
+
+// 1 when count >= cutoff (both small and non-negative), else 0, without a branch.
+int sc_entropy_reached(int count, int cutoff) {
+    return 1 - ((count - cutoff) >>> 63);
+}
+
+// Run both continuous tests on one sample (0..255). Out-of-range samples fail the
+// source.
+void sc_entropy_feed(ScEntropy e, int x) {
+    int bad = sc_entropy_nonzero(x & ~0xFF);
+    // Repetition count test: B = B + 1 when x repeats A, else B = 1; A = x either way.
+    int same = sc_entropy_eq(x, e.rctValue);
+    e.rctCount = (same * e.rctCount) + 1;
+    e.rctValue = x;
+    int rctFail = sc_entropy_reached(e.rctCount, e.rctCutoff);
+    // Adaptive proportion test: the window's first sample sets A (B = 1); the rest count
+    // matches of A. The window position is public.
+    if (e.aptSeen == 0) {
+        e.aptValue = x;
+        e.aptCount = 1;
+    } else {
+        e.aptCount = e.aptCount + sc_entropy_eq(x, e.aptValue);
+    }
+    int aptFail = sc_entropy_reached(e.aptCount, e.aptCutoff);
+    e.aptSeen = e.aptSeen + 1;
+    if (e.aptSeen == SC_ENTROPY_WINDOW) { e.aptSeen = 0; }
+    e.failBits = e.failBits | rctFail | (aptFail << 1) | (bad << 3);
+}
+
+// Record why the source failed, the first time it does.
+bool sc_entropy_check(ScEntropy e) {
+    if (e.failBits == 0) { return true; }
+    if (e.reason == "") {
+        if ((e.failBits & 1) != 0) {
+            e.reason = "repetition count test failed";
+        } else if ((e.failBits & 2) != 0) {
+            e.reason = "adaptive proportion test failed";
+        } else {
+            e.reason = "noise sample outside 0..255";
+        }
+    }
+    return false;
+}
+
+// The start-up test (§4.3): at least SC_ENTROPY_STARTUP samples through both tests. The
+// samples are discarded. True when the source may be used.
+bool sc_entropy_startup(ScEntropy e, List<int> samples) {
+    if (e.failBits != 0) { return sc_entropy_check(e); }
+    if (samples.len() < SC_ENTROPY_STARTUP || samples.len() > SC_ENTROPY_MAX_SAMPLES) {
+        e.failBits = e.failBits | 4;
+        e.reason = "start-up test needs 1024 to 1048576 samples";
+        return false;
+    }
+    for (int i = 0; i < samples.len(); i += 1) { sc_entropy_feed(e, samples[i]); }
+    e.started = sc_entropy_check(e);
+    return e.started;
+}
+
+// Health-test the samples and condition them into 64 bytes of full-entropy input for the
+// DRBG; an empty list if the source has not passed its start-up test, has failed (now or
+// before), or the samples carry fewer than 576 bits at H bits each. Bounds: at most
+// SC_ENTROPY_MAX_SAMPLES samples.
+List<int> sc_entropy_condition(ScEntropy e, List<int> samples) {
+    if (!e.started || e.failBits != 0) {
+        sc_entropy_check(e);
+        return new List<int>();
+    }
+    if (samples.len() * e.h < SC_ENTROPY_FULL_BITS || samples.len() > SC_ENTROPY_MAX_SAMPLES) { return new List<int>(); }
+    for (int i = 0; i < samples.len(); i += 1) { sc_entropy_feed(e, samples[i]); }
+    if (!sc_entropy_check(e)) { return new List<int>(); }
+    return sc_sha512(samples);
+}
+
+// True once the source has failed a health test (or was set up wrongly).
+bool sc_entropy_failed(ScEntropy e) {
+    return e.failBits != 0;
+}
+
+// Why the source failed; empty while it has not.
+string sc_entropy_reason(ScEntropy e) {
+    sc_entropy_check(e);
+    return e.reason;
+}
+
+// The number of samples sc_entropy_condition needs at this source's H.
+int sc_entropy_samples_needed(ScEntropy e) {
+    if (e.h < 1) { return 0; }
+    return (SC_ENTROPY_FULL_BITS + e.h - 1) / e.h;
+}

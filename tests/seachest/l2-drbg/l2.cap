@@ -1,0 +1,132 @@
+// spec: builtins.crypto
+// Stage L2 test driver, built with lib/seachest/{drbg,entropy}.cap and run by check.py,
+// which writes one command per line on standard input and compares each output line
+// with the one it expects (NIST ACVP hmacDRBG vectors, and Python models of HMAC_DRBG and
+// of the SP 800-90B health tests). Fields are separated by one space; a byte string is
+// lowercase hex, "-" for the empty string; numbers are decimal.
+//
+//   inst ENTROPY NONCE PERSO             -> live true|false
+//   insti ENTROPY NONCE PERSO INTERVAL   -> live true|false (shorter reseed interval)
+//   reseed ENTROPY ADDL                  -> true|false
+//   gen N ADDL PR PRENTROPY              -> hex | reseed-required | error REASON
+//   uninst                               -> wiped true|false live true|false
+//   ent H                                -> rct C apt C failed true|false
+//   startup SAMPLES [bad]                -> true|false [REASON] ("bad" appends 256)
+//   cond SAMPLES                         -> hex | - [REASON]
+//   need                                 -> samples needed for conditioning
+
+// The line's space-separated fields, each as its list of byte values.
+List<List<int>> fields(Tainted line) {
+    List<List<int>> out = new List<List<int>>();
+    List<int> cur = new List<int>();
+    for (int i = 0; i < line.len(); i += 1) {
+        int c = line.at(i);
+        if (c == 32) {
+            out.push(cur);
+            cur = new List<int>();
+        } else {
+            cur.push(c);
+        }
+    }
+    out.push(cur);
+    return out;
+}
+
+bool is(List<int> f, string word) {
+    if (f.len() != word.len()) { return false; }
+    for (int i = 0; i < f.len(); i += 1) {
+        if (f[i] != word.at(i)) { return false; }
+    }
+    return true;
+}
+
+int digit(int c) {
+    if (c >= 48 && c <= 57) { return c - 48; }
+    if (c >= 97 && c <= 102) { return c - 87; }
+    return 0;
+}
+
+List<int> unhex(List<int> s) {
+    List<int> out = new List<int>();
+    for (int i = 0; i + 1 < s.len(); i += 2) { out.push(digit(s[i]) * 16 + digit(s[i + 1])); }
+    return out;
+}
+
+int num(List<int> s) {
+    int v = 0;
+    for (int i = 0; i < s.len(); i += 1) { v = v * 10 + digit(s[i]); }
+    return v;
+}
+
+string hex(List<int> bytes) {
+    if (bytes.len() == 0) { return "-"; }
+    string digits = "0123456789abcdef";
+    List<string> parts = new List<string>();
+    for (int i = 0; i < bytes.len(); i += 1) {
+        parts.push(digits.slice(bytes[i] >>> 4, (bytes[i] >>> 4) + 1) + digits.slice(bytes[i] & 15, (bytes[i] & 15) + 1));
+    }
+    return join(parts, "");
+}
+
+struct World {
+    ScDrbg d;
+    ScEntropy e;
+}
+
+string generated(ScDrbgResult r) {
+    match (r) {
+        case Ok(bytes) { return hex(bytes); }
+        case ReseedRequired { return "reseed-required"; }
+        case Error(reason) { return "error " + reason; }
+    }
+}
+
+string reason(ScEntropy e) {
+    if (sc_entropy_failed(e)) { return " " + sc_entropy_reason(e); }
+    return "";
+}
+
+void run(World w, List<List<int>> f) {
+    List<int> op = f[0];
+    if (is(op, "inst")) {
+        w.d = sc_drbg_instantiate(unhex(f[1]), unhex(f[2]), unhex(f[3]));
+        println("live " + to_text(sc_drbg_live(w.d)));
+    } else if (is(op, "insti")) {
+        w.d = sc_drbg_instantiate_with_interval(unhex(f[1]), unhex(f[2]), unhex(f[3]), num(f[4]));
+        println("live " + to_text(sc_drbg_live(w.d)));
+    } else if (is(op, "reseed")) {
+        println(to_text(sc_drbg_reseed(w.d, unhex(f[1]), unhex(f[2]))));
+    } else if (is(op, "gen")) {
+        println(generated(sc_drbg_generate(w.d, num(f[1]), unhex(f[2]), is(f[3], "1"), unhex(f[4]))));
+    } else if (is(op, "uninst")) {
+        sc_drbg_uninstantiate(w.d);
+        println("wiped " + to_text(sc_drbg_state_wiped(w.d)) + " live " + to_text(sc_drbg_live(w.d)));
+    } else if (is(op, "ent")) {
+        int h = num(f[1]);
+        w.e = sc_entropy_new(h);
+        println("rct " + to_text(sc_entropy_rct_cutoff(h)) + " apt " + to_text(sc_entropy_apt_cutoff(h)) + " failed " + to_text(sc_entropy_failed(w.e)));
+    } else if (is(op, "startup")) {
+        List<int> samples = unhex(f[1]);
+        if (f.len() > 2) { samples.push(256); }
+        println(to_text(sc_entropy_startup(w.e, samples)) + reason(w.e));
+    } else if (is(op, "cond")) {
+        println(hex(sc_entropy_condition(w.e, unhex(f[1]))) + reason(w.e));
+    } else if (is(op, "need")) {
+        println(to_text(sc_entropy_samples_needed(w.e)));
+    } else {
+        println("unknown command");
+    }
+}
+
+void main() {
+    List<int> empty = new List<int>();
+    World w = new World{d: sc_drbg_instantiate(empty, empty, empty), e: sc_entropy_new(0)};
+    bool more = true;
+    while (more) {
+        if (let line = read_line(1048576)) {
+            run(w, fields(line));
+        } else {
+            more = false;
+        }
+    }
+}
