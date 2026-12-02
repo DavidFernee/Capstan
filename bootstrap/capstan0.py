@@ -23,7 +23,7 @@ KEYWORDS = {
     "struct", "const", "if", "else", "while", "for", "return", "break", "continue",
     "true", "false", "none", "new", "let", "protected", "policy", "public", "test",
     "authorize", "assert_denied", "assert_granted", "enum", "match", "case", "import", "sensitive",
-    "linear",
+    "linear", "lockable", "locking", "opaque",
 }
 PUNCT = ["&&", "||", "==", "!=", "<=", ">=", "+=", "-=", "++", "--", "<<",
          "{", "}", "(", ")", "[", "]", ";", ",", ".", ":", "?", "<", ">", "=",
@@ -286,7 +286,7 @@ class Parser:
                     self.eat(",")
             self.eat("}")
             return ("enum", name, variants)
-        while self.at("sensitive") or self.at("linear"):
+        while self.at("sensitive") or self.at("linear") or self.at("lockable") or self.at("opaque"):
             self.p += 1
         if self.at("struct"):
             self.p += 1
@@ -388,6 +388,13 @@ class Parser:
                 self.p += 1
                 els = [self.stmt()] if self.at("if") else self.block()
             return ("if", cond, then, els)
+        if self.at("locking"):
+            # K1.2: a critical section; with no threads yet the lock itself does nothing.
+            self.p += 1
+            self.eat("(")
+            self.expr()
+            self.eat(")")
+            return ("block", self.block())
         if self.at("while"):
             self.p += 1
             self.eat("(")

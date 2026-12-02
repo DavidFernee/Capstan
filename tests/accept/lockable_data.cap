@@ -1,0 +1,49 @@
+// spec: decl.lockable
+// K1.2 data guarded by its lock: a lockable struct's fields are reached only
+// inside locking (...) { ... } on the same value, and the lock is released on
+// every way out of the critical section, including an early return.
+
+lockable struct Stats {
+    int rx;
+    int dropped;
+    int rx_count() {
+        locking (self) { return self.rx; }
+    }
+}
+
+lockable struct Device {
+    string name;
+    bool up;
+    Stats stats;
+}
+
+// Returns early from inside the critical section: the lock is still released.
+bool receive(Device dev, int len) {
+    locking (dev) {
+        if (!dev.up) { return false; }
+        locking (dev.stats) {
+            if (len > 1500) {
+                dev.stats.dropped += 1;
+                return false;
+            }
+            dev.stats.rx += 1;
+        }
+    }
+    return true;
+}
+
+int main() {
+    Device dev = new Device{name: "eth0", up: true, stats: new Stats{rx: 0, dropped: 0}};
+    int ok = 0;
+    for (int len = 500; len <= 2500; len += 500) {
+        if (receive(dev, len)) { ok += 1; }
+    }
+    locking (dev) { dev.up = false; }
+    if (!receive(dev, 64)) { println("down: refused"); }
+    Stats st = new Stats{rx: 0, dropped: 0};
+    locking (dev) { st = dev.stats; }
+    int dropped = 0;
+    locking (st) { dropped = st.dropped; }
+    println($"accepted {ok}, rx {st.rx_count()}, dropped {dropped}");
+    return 0;
+}
