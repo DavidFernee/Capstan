@@ -26,7 +26,7 @@ struct ScJitter {
 const int SC_JITTER_WORDS = 8192;
 const int SC_JITTER_STEPS = 64;
 
-ScJitter sc_jitter_new() {
+private ScJitter sc_jitter_new() {
     List<int> mem = new List<int>();
     for (int i = 0; i < SC_JITTER_WORDS; i += 1) { mem.push((i * 2654435761) & 0xFFFF); }
     ScJitter j = new ScJitter{mem: mem, x: 1, prev: seachest_clock_ns()};
@@ -36,7 +36,7 @@ ScJitter sc_jitter_new() {
 }
 
 // One raw sample: run the work, and take the low 8 bits of the time it took.
-int sc_jitter_sample(ScJitter j) {
+private int sc_jitter_sample(ScJitter j) {
     int x = j.x;
     for (int i = 0; i < SC_JITTER_STEPS; i += 1) {
         x = wrapping_add(wrapping_mul(x, 6364136223846793005), 1442695040888963407);
@@ -50,7 +50,9 @@ int sc_jitter_sample(ScJitter j) {
     return delta & 0xFF;
 }
 
-// n raw samples from a fresh source.
+// n raw samples from a fresh source, taken back to back. This is the only entry point:
+// the per-sample functions are private, so no caller can run its own code between two
+// clock reads and use the source as a timer (CWE-208).
 List<int> sc_jitter_samples(int n) {
     ScJitter j = sc_jitter_new();
     List<int> out = new List<int>();
