@@ -11,8 +11,9 @@
 //         at R + 8 (np - i), above the return address at R), and zero elsewhere, as EV's call
 //         case builds it.
 //
-//     FNOK n P E code NP D FM L so
-//         every function f, entered at E f with rsp = R inside the budget STKB R D FM L and its
+//     FNOK n P E code NP FM L so
+//         every function f, entered at E f with rsp = R inside a budget STKB R D FM L (any D, so a
+//         callee's smaller share of its caller's budget is covered) and its
 //         arguments on the stack, either reaches the stack-overflow stop, or runs to where
 //         EXECC n P (P f) on its arguments' store says: ret with rax holding the value (0 when
 //         the body just ends) and rsp, rbp and every address outside the D push addresses below
@@ -32,6 +33,10 @@ struct FnOk {
     Thm? argst_def;
     Thm? fnok_def;
     Thm? progat_at;
+    Thm? arity_spec;
+    Thm? frc_def;
+    Thm? sepc_def;
+    Thm? corrc_def;
 }
 
 HolTerm fot(FnOk o, string s) { return atm(o.ctx, s); }
@@ -42,7 +47,7 @@ FnOk fn_ok() {
 }
 
 FnOk fn_ok_from(CompileSC z, StackBudget b) {
-    FnOk o = new FnOk{z: z, b: b, ctx: z.ctx, progat_def: none, argst_def: none, fnok_def: none, progat_at: none};
+    FnOk o = new FnOk{z: z, b: b, ctx: z.ctx, progat_def: none, argst_def: none, fnok_def: none, progat_at: none, arity_spec: none, frc_def: none, sepc_def: none, corrc_def: none};
     HolType num = hol_type_of(fot(o, "0"));
     HolType word = hol_type_of(fot(o, "n2w 0"));
     tdeclare(o.ctx, "NP NV", hol_ty_fun(num, num));
@@ -50,8 +55,10 @@ FnOk fn_ok_from(CompileSC z, StackBudget b) {
     tdeclare(o.ctx, "np D FM", num);
     tdeclare(o.ctx, "R L", word);
     tdeclare(o.ctx, "mem", hol_ty_fun(word, word));
+    tdeclare(o.ctx, "pm nt", num);
     fo_define(o);
     fo_progat_at(o);
+    fo_corrc_define(o);
     return o;
 }
 
@@ -75,7 +82,7 @@ void fo_define(FnOk o) {
     string f1 = "(RUNM m code s)";
     string ok = "(FST " + r + " = 0 ==> " + fo_ret(f1, "n2w 0") + ") /\\ (FST " + r + " = SUC 0 ==> " + fo_ret(f1, "SND (SND " + r + ")") + ") /\\ (FST " + r + " = SUC (SUC 0) ==> code (PC " + f1 + ") = I_PANIC)";
     string hyp = "PC s = E f /\\ STKB (REGS s " + r4 + ") D FM L /\\ ARGST (MEM s) (REGS s " + r4 + ") (NP f) st";
-    string body = "\\n P E code NP D FM L so. !f s st. " + hyp + " ==> ?m. PC " + f1 + " = so \\/ (" + ok + ")";
+    string body = "\\n P E code NP FM L so. !f s st D. " + hyp + " ==> ?m. PC " + f1 + " = so \\/ (" + ok + ")";
     o.fnok_def = hol_new_definition("FNOK", fot(o, body));
     ctx_add_const(o.ctx, "FNOK", defined(o.fnok_def));
 }
@@ -85,4 +92,59 @@ void fo_progat_at(FnOk o) {
     HolTerm h = fot(o, "PROGAT code P E NP NV DS data lim so");
     Thm? unf = rewrite_rule(thms(o.progat_def, none, none, none), hol_assume(h));
     o.progat_at = disch(h, spec(fot(o, "f"), unf));
+}
+
+// Theorem 4' (docs/architecture/E2E-CALLS.md), as a definition: CORRC e holds when the code for
+// e, with calls, behaves as EV says at fuel n.
+//
+//     ARITY e NP     every call CALL f args in e passes NARGS args = NP f arguments
+//     FRC st s pm nt  the frame holds the store: variable x < nt at rbp + VD pm x (a parameter in
+//                     the caller's pushes, a local in its slot)
+//     SEPC s D pm nt  no variable's address is one of the D push addresses below rsp
+//
+// CORRC e: with the program in place (PROGAT), every function behaving as the semantics says at
+// fuel n (FNOK), the code for e at k and the pc at k, e's variables below nt and its calls of the
+// right arity, the frame holding the store, the budget STKB rsp D FM L with the limit word L
+// at data + lim outside the pushes: some run reaches the stack-overflow stop, or, by EV's status
+// at fuel n, the end of e's code with its value in rax, rsp and rbp kept and memory unchanged
+// outside the D push addresses (status 0), or the panic (status 2). Out of fuel (status 3)
+// claims nothing at this n.
+void fo_corrc_define(FnOk o) {
+    CompileE c = o.z.x.c;
+    HolType num = hol_type_of(fot(o, "0"));
+    // the label type as compile_c.cap takes it: c itself is a number here (stack_budget.cap)
+    HolType lab = hol_type_of(fot(o, "(0, (0, n2w 0))"));
+    tdeclare(o.ctx, "cl", lab);
+    HolType arity = hol_ty_fun(hol_ty_fun(num, num), hol_ty_bool());
+    tdeclare(o.ctx, "ar1 ar2", arity);
+    Thm? rec = hol_inst_type_opt(ce_nm("L", "B"), ce_ty2(lab, arity), c.cs.tr.recursion);
+    string nf = "\\ar1 ar2 cl t1 t2 NP. (FST cl = " + ce_su(8) + " ==> NARGS t1 = NP (FST (SND cl))) /\\ ar1 NP /\\ ar2 NP";
+    o.arity_spec = new_spec(o.ctx, "ARITY", rewrite_rule(new List<Thm>(), spec(fot(o, nf), spec(fot(o, "\\cl NP. T"), rec))));
+    string r4 = ff_r(4);
+    string r5 = ff_r(5);
+    o.frc_def = hol_new_definition("FRC", fot(o, "\\st s pm nt. !x. x < nt ==> MEM s (word_add (REGS s " + r5 + ") (VD pm x)) = st x"));
+    ctx_add_const(o.ctx, "FRC", defined(o.frc_def));
+    o.sepc_def = hol_new_definition("SEPC", fot(o, "\\s D pm nt. !x j. x < nt ==> j < D ==> ~(word_add (REGS s " + r5 + ") (VD pm x) = PA j (REGS s " + r4 + "))"));
+    ctx_add_const(o.ctx, "SEPC", defined(o.sepc_def));
+    string fin = "(RUNM m code s)";
+    string ev = "(EVC P (EXECC n P) e st)";
+    string keep = "REGS " + fin + " " + r4 + " = REGS s " + r4 + " /\\ REGS " + fin + " " + r5 + " = REGS s " + r5 + " /\\ (!a1. (!j. j < D ==> ~(a1 = PA j (REGS s " + r4 + "))) ==> MEM " + fin + " a1 = MEM s a1)";
+    string ok = "(FST " + ev + " = 0 ==> PC " + fin + " = k + LENGTH (CEC e pm E k) /\\ REGS " + fin + " 0 = SND " + ev + " /\\ " + keep + ") /\\ (FST " + ev + " = SUC (SUC 0) ==> code (PC " + fin + ") = I_PANIC)";
+    List<string> h = new List<string>();
+    h.push("PROGAT code P E NP NV DS data lim so");
+    h.push("FNOK n P E code NP FM L so");
+    h.push("AT code k (CEC e pm E k)");
+    h.push("PC s = k");
+    h.push("VARS_LT e nt");
+    h.push("ARITY e NP");
+    h.push("FRC st s pm nt");
+    h.push("SEPC s D pm nt");
+    h.push("STKB (REGS s " + r4 + ") D FM L");
+    h.push("MEM s (word_add data lim) = L");
+    h.push("(!j. j < D ==> ~(word_add data lim = PA j (REGS s " + r4 + ")))");
+    string t = "\\e. !n P E NP NV DS data lim so FM L code k s st pm nt D. ";
+    for (int i = 0; i < h.len(); i += 1) { t = t + h[i] + " ==> "; }
+    t = t + "?m. PC " + fin + " = so \\/ (" + ok + ")";
+    o.corrc_def = hol_new_definition("CORRC", fot(o, t));
+    ctx_add_const(o.ctx, "CORRC", defined(o.corrc_def));
 }

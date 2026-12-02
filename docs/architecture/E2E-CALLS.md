@@ -245,8 +245,11 @@ Working the statement through against `fn_correct.cap` and `native.cap` settles 
 
 **Defined** (`lib/hol/fn_ok.cap`): `PROGAT code P E NP NV DS data lim so` (point 1), `ARGST mem R np st`
 (the callee's store holds argument `x` at `R + 8 (np - x)` and zero above `np`), and
-`FNOK n P E code NP D FM L so` as below; proved so far, `progat_at` (PROGAT puts each function's
-code at its entry).
+`FNOK n P E code NP FM L so` as below (for every budget `D`, since a callee gets a smaller share of
+its caller's), and theorem 4' itself as the predicate `CORRC e`, with `ARITY e NP` (every call passes
+`NP f` arguments), `FRC st s pm nt` (the frame holds the store at `rbp + VD pm x`) and `SEPC s D pm nt`
+(no variable's address is a push address within the budget). Proved so far: `progat_at` (PROGAT puts
+each function's code at its entry). Next: `CORRC e` for every `e`, by tree induction.
 
 `FNOK n P E code layout F` is then: for every `f` and every entry state `s` (pc at `E f`, rsp `R`,
 the arguments at `[R + 8 + 8 (NP f - 1 - i)]`, `STKB R D F L` for the limit word `L`), some run
