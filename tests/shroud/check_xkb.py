@@ -18,15 +18,16 @@
      keysym; Shroud gives Greek_MU (0x7CC, U+039C);
    - libxkbcommon 1.6 upper-cases LATIN SMALL LETTER LONG S to the Unicode-form
      keysym 0x1000053; Shroud gives the canonical keysym S (0x53), the same character.
-4. Where the X11 keysym headers are installed (/usr/include/X11, or $X11_INCLUDE),
-   lib/shroud/xkb_keysyms.cap must be exactly what tests/shroud/gen_xkb_keysyms.py
-   generates from them.
+4. Where the installed X11 keysym headers (/usr/include/X11, or $X11_INCLUDE) have
+   the SHA-256 values recorded in lib/shroud/xkb_keysyms.cap, the table must be
+   exactly what tests/shroud/gen_xkb_keysyms.py generates from them. Other headers
+   give a notice (a failure on scheduled runs): regenerate the table.
 5. 300 seeded mutations of the keymaps (truncation, byte flips, insertions,
    deletions, duplicated spans) must each be accepted or rejected cleanly: exit 0
    with "ok" or "rejected", never a runtime stop, under the given flags (the test
    suite also runs this with ASan and UBSan).
 """
-import ctypes, ctypes.util, hashlib, os, random, subprocess, sys, tempfile
+import ctypes, ctypes.util, hashlib, os, random, re, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 LIB = sorted(os.path.join("lib/shroud", f) for f in os.listdir(os.path.join(ROOT, "lib/shroud")) if f.endswith(".cap"))
@@ -139,17 +140,40 @@ def mutate(data, rng):
 
 
 def check_table():
+    """The table must be exactly what the generator makes from the pinned headers.
+
+    The headers' SHA-256 values are recorded in lib/shroud/xkb_keysyms.cap. Where the
+    installed headers have those hashes, the table is regenerated and compared byte
+    for byte. Where they differ (the runner image updated x11proto), ordinary runs
+    report it as a notice, so pull requests do not depend on the image; scheduled
+    (nightly) runs, or XKB_REQUIRE_PINNED_HEADERS=1, fail so that someone regenerates.
+    """
     headers = os.environ.get("X11_INCLUDE", "/usr/include/X11")
-    if not all(os.path.isfile(os.path.join(headers, h)) for h in ("keysymdef.h", "XF86keysym.h", "Sunkeysym.h")):
+    names = ("keysymdef.h", "XF86keysym.h", "Sunkeysym.h")
+    if not all(os.path.isfile(os.path.join(headers, h)) for h in names):
         return "X11 keysym headers not installed: generated-table check skipped"
+    table = os.path.join(ROOT, "lib/shroud/xkb_keysyms.cap")
+    with open(table) as f:
+        current = f.read()
+    pinned = dict(re.findall(r"^// source sha256 (\S+) ([0-9a-f]{64})$", current, re.M))
+    if sorted(pinned) != sorted(names):
+        sys.exit("xkb: lib/shroud/xkb_keysyms.cap does not record the SHA-256 of its three source headers; regenerate it")
+    changed = []
+    for h in names:
+        with open(os.path.join(headers, h), "rb") as f:
+            if hashlib.sha256(f.read()).hexdigest() != pinned[h]:
+                changed.append(h)
+    if changed:
+        notice = "X11 headers changed upstream (" + ", ".join(changed) + "): regenerate the table with tests/shroud/gen_xkb_keysyms.py; generated-table check skipped"
+        if os.environ.get("GITHUB_EVENT_NAME") == "schedule" or os.environ.get("XKB_REQUIRE_PINNED_HEADERS") == "1":
+            sys.exit("xkb: " + notice)
+        return notice
     r = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tests/shroud/gen_xkb_keysyms.py"), headers], capture_output=True, text=True)
     if r.returncode != 0:
         sys.exit(f"xkb: gen_xkb_keysyms.py failed:\n{r.stderr}")
-    with open(os.path.join(ROOT, "lib/shroud/xkb_keysyms.cap")) as f:
-        if f.read() != r.stdout:
-            sys.exit("xkb: lib/shroud/xkb_keysyms.cap differs from what tests/shroud/gen_xkb_keysyms.py generates from " + headers +
-                     "; regenerate it (or the installed headers differ from the ones it was generated from)")
-    return "generated keysym table matches the installed X11 headers"
+    if current != r.stdout:
+        sys.exit("xkb: lib/shroud/xkb_keysyms.cap differs from what tests/shroud/gen_xkb_keysyms.py generates from the pinned headers; regenerate it")
+    return "generated keysym table matches the pinned X11 headers"
 
 
 def main():
