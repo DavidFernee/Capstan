@@ -25,7 +25,8 @@ cc -O2 -Iruntime window.c -o window && ./window
 | Wayland client: message encoding, registry and binding, xdg-shell configure handshake, `wl_shm` buffers, pointer input, activation, resize, close | `lib/shroud/wayland_client.cap` | Capstan |
 | Wire framing and bounded argument decoding (existing) | `lib/shroud/wayland_wire.cap` | Capstan |
 | Stable error codes | `lib/shroud/host_errors.cap` | Capstan |
-| Host-I/O builtins: kernel entry and result marshalling only | `runtime/capstan_rt.h`, section "Host I/O for platform embedders" | C (trusted base, below) |
+| Host-I/O builtins, C backend: kernel entry and result marshalling only | `runtime/capstan_rt.h`, section "Host I/O for platform embedders" | C (trusted base, below) |
+| Host-I/O builtins, native backend: the same decisions | `lib/native/rt.cap`, section "host I/O for platform embedders" | Capstan, over one-call intrinsics emitted by `compiler/native.cap` |
 | Type checking of handles and issuers | `compiler/checker.cap` (`TY_HOST`) | Capstan |
 
 No Wayland message is built or parsed in C. The runtime knows nothing about
@@ -54,9 +55,12 @@ matter for security:
   descriptor to the first `sendmsg` that makes progress, or poisons the
   connection. Partial bytes and committed descriptors are therefore never
   resent (contract §6.2).
-- **Inbound descriptors are refused.** A descriptor from the compositor is
-  closed and the connection poisoned (`protocol_violation`). This is why there
-  is no keyboard yet: `wl_keyboard.keymap` arrives as a descriptor.
+- **Inbound descriptors are refused unless announced.** A descriptor from the
+  compositor is closed and the connection poisoned (`protocol_violation`),
+  unless the program announced exactly one with `display_expect_fd` (for
+  `wl_keyboard.keymap`). That one is held by the runtime, never visible, and
+  `display_read_fd` copies at most a constant bound of its bytes (regular files
+  only, so it never blocks) and closes it exactly once.
 - **Time is trusted host time.** Events are stamped with `clock_now_ms` of the
   issued `MonotonicClock`; compositor timestamps are ignored, as
   [SHROUD-HOST.md](SHROUD-HOST.md) §4 requires for the activation guard.
@@ -86,16 +90,23 @@ parsing.
 |---|---|
 | `cap_host_display` | `socket`, `connect`, `fcntl` |
 | `cap_display_send` | `sendmsg` (`SCM_RIGHTS`, `MSG_NOSIGNAL`), `poll`, `clock_gettime` |
-| `cap_display_receive` | `recvmsg` (`MSG_CMSG_CLOEXEC`), `poll`, `close` of any received descriptor |
+| `cap_display_receive` | `recvmsg` (`MSG_CMSG_CLOEXEC`), `poll`, `close` of any received descriptor not announced |
+| `cap_display_expect_fd` | none |
+| `cap_display_read_fd` | `fstat`, `pread`, `close` |
 | `cap_shm_create` | `memfd_create`, `ftruncate`, `fcntl(F_ADD_SEALS)` |
 | `cap_shm_write_pixels` | `pwrite` |
 | `cap_host_clock`, `cap_clock_now_ms` | `clock_gettime(CLOCK_MONOTONIC)` |
 | `cap_host_close` | `close` |
 
-The native (C-free) backend does not implement these builtins yet; it refuses a
-program that uses them with "the native backend does not support the builtin
-… yet". Porting them to `lib/native/rt.cap` belongs to the native-path
-programme.
+The native (C-free) backend implements the same builtins in Capstan
+(`lib/native/rt.cap`) over eleven intrinsics in `compiler/native.cap`, each one
+system call (`socket`, `connect`, `fcntl`, `sendmsg`, `recvmsg`, `poll`,
+`clock_gettime`, `memfd_create`, `ftruncate`, `pwrite64`) or one copy (packing
+pixels into little-endian words). Those routines are its trusted base for host
+I/O; everything around them (deadlines, retries, error mapping, parsing of
+received control messages and closing of unexpected descriptors) is checked
+Capstan. A native Shroud window needs no C compiler, C runtime or C library:
+the executable is static and makes its own system calls (Linux x86-64).
 
 ## 4. Tests
 
@@ -112,6 +123,10 @@ a real Unix socket, with real `SCM_RIGHTS` transfer and real memfd memory:
   make the program fail closed with the right reason;
 - `tests/shroud/host_io.cap`: shared-memory budgets, bounds, double close,
   release-once and the clock.
+- every scenario, and `host_io.cap`, also run from the native backend; with
+  `tests/run.sh --full`, the native click scenario is repeated collecting at
+  every allocation with freed blocks quarantined (`CAPSTAN_GC_STRESS=1
+  CAPSTAN_GC_VERIFY=1`; about four minutes).
 
 If Weston is installed, the same test also opens the window in a headless
 Weston and takes a real screenshot. CI does not install Weston yet, so there
@@ -124,4 +139,4 @@ In order: inbound descriptors as `ReceivedHandle` and the keyboard (keymap
 parsing in Capstan, committed text as `Tainted`); `text-input-v3`;
 `fractional-scale-v1` and `wp_viewporter`; damage tracking and frame callbacks;
 `xdg-decoration` or client-side decorations; the AT-SPI accessibility bridge;
-Weston in CI; then the native backend's implementation of the builtins.
+Weston in CI.

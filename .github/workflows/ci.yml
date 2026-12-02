@@ -35,6 +35,9 @@ jobs:
     env:
       CC: ${{ matrix.target.cc }}
       CAPSTAN_SHARD: ${{ matrix.shard }}
+      # Ordinary pull requests defer the byte-for-byte freshness of generated reports to the merge
+      # train, which regenerates them; trains, pushes, manual runs and the nightly check it.
+      CAPSTAN_GENERATED: ${{ (github.event_name == 'pull_request' && !startsWith(github.head_ref, 'train/')) && 'defer' || 'check' }}
       EVENT: ${{ github.event_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
