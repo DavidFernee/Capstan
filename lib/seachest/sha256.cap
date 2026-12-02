@@ -1,0 +1,123 @@
+// Seachest internal: SHA-256 (FIPS 180-4 §6.2). Not part of the public API; callers use
+// lib/seachest/api.cap, which checks the module state, runs the known-answer test and
+// validates the input before it calls here.
+//
+// Bytes are List<int> values 0..255, already validated by the caller. Words are 32-bit
+// values held in 64-bit ints and masked after every step; a rotation's left shift uses
+// wrapping_shl because its high bits are masked away. There are no data-dependent
+// branches or indices: the message length is public, the message content only flows
+// through arithmetic.
+
+const int SC_MASK32 = 0xFFFFFFFF;
+
+List<int> sc_sha256_k() {
+    List<int> k = new List<int>();
+    k.push(0x428a2f98); k.push(0x71374491); k.push(0xb5c0fbcf); k.push(0xe9b5dba5);
+    k.push(0x3956c25b); k.push(0x59f111f1); k.push(0x923f82a4); k.push(0xab1c5ed5);
+    k.push(0xd807aa98); k.push(0x12835b01); k.push(0x243185be); k.push(0x550c7dc3);
+    k.push(0x72be5d74); k.push(0x80deb1fe); k.push(0x9bdc06a7); k.push(0xc19bf174);
+    k.push(0xe49b69c1); k.push(0xefbe4786); k.push(0x0fc19dc6); k.push(0x240ca1cc);
+    k.push(0x2de92c6f); k.push(0x4a7484aa); k.push(0x5cb0a9dc); k.push(0x76f988da);
+    k.push(0x983e5152); k.push(0xa831c66d); k.push(0xb00327c8); k.push(0xbf597fc7);
+    k.push(0xc6e00bf3); k.push(0xd5a79147); k.push(0x06ca6351); k.push(0x14292967);
+    k.push(0x27b70a85); k.push(0x2e1b2138); k.push(0x4d2c6dfc); k.push(0x53380d13);
+    k.push(0x650a7354); k.push(0x766a0abb); k.push(0x81c2c92e); k.push(0x92722c85);
+    k.push(0xa2bfe8a1); k.push(0xa81a664b); k.push(0xc24b8b70); k.push(0xc76c51a3);
+    k.push(0xd192e819); k.push(0xd6990624); k.push(0xf40e3585); k.push(0x106aa070);
+    k.push(0x19a4c116); k.push(0x1e376c08); k.push(0x2748774c); k.push(0x34b0bcb5);
+    k.push(0x391c0cb3); k.push(0x4ed8aa4a); k.push(0x5b9cca4f); k.push(0x682e6ff3);
+    k.push(0x748f82ee); k.push(0x78a5636f); k.push(0x84c87814); k.push(0x8cc70208);
+    k.push(0x90befffa); k.push(0xa4506ceb); k.push(0xbef9a3f7); k.push(0xc67178f2);
+    return k;
+}
+
+int sc_rotr32(int x, int n) {
+    return ((x >>> n) | wrapping_shl(x, 32 - n)) & SC_MASK32;
+}
+
+// Byte `i` of the padded message (FIPS 180-4 §5.1.1) for a message of n bytes and a
+// padded length of total bytes, without building the padded copy.
+int sc_sha256_padded_byte(List<int> msg, int n, int total, int i) {
+    if (i < n) { return msg[i]; }
+    if (i == n) { return 0x80; }
+    if (i >= total - 8) {
+        int shift = (total - 1 - i) * 8;
+        if (shift >= 61) { return 0; }
+        return ((n * 8) >>> shift) & 0xFF;
+    }
+    return 0;
+}
+
+// Fold the 64-byte block starting at padded offset `at` into the state h.
+void sc_sha256_block(List<int> h, List<int> k, List<int> w, List<int> msg, int n, int total, int at) {
+    for (int t = 0; t < 16; t += 1) {
+        int p = at + t * 4;
+        w[t] = (sc_sha256_padded_byte(msg, n, total, p) << 24)
+            | (sc_sha256_padded_byte(msg, n, total, p + 1) << 16)
+            | (sc_sha256_padded_byte(msg, n, total, p + 2) << 8)
+            | sc_sha256_padded_byte(msg, n, total, p + 3);
+    }
+    for (int t2 = 16; t2 < 64; t2 += 1) {
+        int x = w[t2 - 15];
+        int y = w[t2 - 2];
+        int s0 = sc_rotr32(x, 7) ^ sc_rotr32(x, 18) ^ (x >>> 3);
+        int s1 = sc_rotr32(y, 17) ^ sc_rotr32(y, 19) ^ (y >>> 10);
+        w[t2] = (w[t2 - 16] + s0 + w[t2 - 7] + s1) & SC_MASK32;
+    }
+    int a = h[0];
+    int b = h[1];
+    int c = h[2];
+    int d = h[3];
+    int e = h[4];
+    int f = h[5];
+    int g = h[6];
+    int hh = h[7];
+    for (int r = 0; r < 64; r += 1) {
+        int big1 = sc_rotr32(e, 6) ^ sc_rotr32(e, 11) ^ sc_rotr32(e, 25);
+        int ch = (e & f) ^ ((~e) & SC_MASK32 & g);
+        int t1 = (hh + big1 + ch + k[r] + w[r]) & SC_MASK32;
+        int big0 = sc_rotr32(a, 2) ^ sc_rotr32(a, 13) ^ sc_rotr32(a, 22);
+        int maj = (a & b) ^ (a & c) ^ (b & c);
+        int t2b = (big0 + maj) & SC_MASK32;
+        hh = g;
+        g = f;
+        f = e;
+        e = (d + t1) & SC_MASK32;
+        d = c;
+        c = b;
+        b = a;
+        a = (t1 + t2b) & SC_MASK32;
+    }
+    h[0] = (h[0] + a) & SC_MASK32;
+    h[1] = (h[1] + b) & SC_MASK32;
+    h[2] = (h[2] + c) & SC_MASK32;
+    h[3] = (h[3] + d) & SC_MASK32;
+    h[4] = (h[4] + e) & SC_MASK32;
+    h[5] = (h[5] + f) & SC_MASK32;
+    h[6] = (h[6] + g) & SC_MASK32;
+    h[7] = (h[7] + hh) & SC_MASK32;
+    for (int z = 0; z < 64; z += 1) { w[z] = 0; }
+}
+
+// The SHA-256 digest of msg: 32 bytes. msg must hold bytes 0..255 and be shorter than
+// 2^61 bytes; the API bounds it far below that.
+List<int> sc_sha256(List<int> msg) {
+    int n = msg.len();
+    int total = ((n + 8) / 64 + 1) * 64;
+    List<int> h = new List<int>();
+    h.push(0x6a09e667); h.push(0xbb67ae85); h.push(0x3c6ef372); h.push(0xa54ff53a);
+    h.push(0x510e527f); h.push(0x9b05688c); h.push(0x1f83d9ab); h.push(0x5be0cd19);
+    List<int> k = sc_sha256_k();
+    List<int> w = new List<int>();
+    for (int z = 0; z < 64; z += 1) { w.push(0); }
+    for (int at = 0; at < total; at += 64) { sc_sha256_block(h, k, w, msg, n, total, at); }
+    List<int> out = new List<int>();
+    for (int q = 0; q < 8; q += 1) {
+        out.push((h[q] >>> 24) & 0xFF);
+        out.push((h[q] >>> 16) & 0xFF);
+        out.push((h[q] >>> 8) & 0xFF);
+        out.push(h[q] & 0xFF);
+        h[q] = 0;
+    }
+    return out;
+}
