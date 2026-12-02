@@ -113,6 +113,83 @@ def mlkem_cases():
     return req, want, counts
 
 
+def mldsa_cases():
+    req, want, counts = [], [], {}
+    names = {"1": "keyGen AFT", "2": "sigGen AFT internal", "3": "sigGen AFT external-mu", "4": "sigGen AFT external pure",
+             "5": "sigVer AFT internal", "6": "sigVer AFT external-mu", "7": "sigVer AFT external pure", "10": "cryptography cross-check"}
+    good = None
+    for v in lines("mldsa.txt"):
+        req.append(" ".join(v[:-1]))
+        want.append(v[-1])
+        key = f"ML-DSA-{v[1]} {names[v[0]]}"
+        counts[key] = counts.get(key, 0) + 1
+        if v[0] == "7" and v[1] == "87" and v[-1] == "true" and good is None:
+            good = v
+        if v[0] == "4" and v[1] == "87":
+            sk87 = v[2]
+    # Negative cases on a valid ML-DSA-87 signature (external pure interface). Layout:
+    # c-tilde 64 bytes, z 7 x 640 bytes, then the hint: 75 index bytes and 8 counts.
+    pk, msg, ctx, sig = good[2], good[3], good[4], bytes.fromhex(good[5])
+    hint, omega, k = 64 + 7 * 640, 75, 8
+    counts_ = list(sig[hint + omega:])
+    tampered = []
+
+    def change(at, value):
+        s = bytearray(sig)
+        s[at] = value
+        return bytes(s)
+
+    tampered.append(("c-tilde", change(0, sig[0] ^ 1)))
+    tampered.append(("z", change(100, sig[100] ^ 0x10)))
+    s = bytearray(sig)
+    s[64], s[65], s[66] = 0, 0, s[66] & 0xF0  # z[0] = gamma1: over the norm bound
+    tampered.append(("z out of range", bytes(s)))
+    tampered.append(("hint count above omega", change(hint + omega + k - 1, omega + 1)))
+    first = next(i for i in range(k) if counts_[i] > 0)
+    if first + 1 < k:
+        tampered.append(("hint counts decreasing", change(hint + omega + first + 1, counts_[first] - 1)))
+    if counts_[-1] < omega:
+        tampered.append(("hint padding not zero", change(hint + omega - 1, 1)))
+    lo = 0
+    for i in range(k):
+        if counts_[i] - lo >= 2:
+            s = bytearray(sig)
+            s[hint + lo], s[hint + lo + 1] = s[hint + lo + 1], s[hint + lo]
+            tampered.append(("hint indices not increasing", bytes(s)))
+            s = bytearray(sig)
+            s[hint + lo + 1] = s[hint + lo]
+            tampered.append(("hint index repeated", bytes(s)))
+            break
+        lo = counts_[i]
+    tampered += [("signature one byte short", sig[:-1]), ("signature one byte long", sig + b"\0"), ("empty signature", b"")]
+    if len(tampered) != 11:
+        raise SystemExit(f"FAIL ML-DSA: the chosen signature does not allow every hint test ({len(tampered)} cases)")
+    req.append(f"7 87 {pk} {msg} {ctx} {sig.hex()}")
+    want.append("true")
+    for _, t in tampered:
+        req.append(f"7 87 {pk} {msg} {ctx} {t.hex() or '-'}")
+        want.append("false")
+    big = "ab" * 256
+    req += [f"7 87 {pk[:-2]} {msg} {ctx} {sig.hex()}", f"7 87 {pk} {msg} {big} {sig.hex()}", f"7 44 {pk} {msg} {ctx} {sig.hex()}"]
+    want += ["false"] * 3
+    zero = "00" * 32
+    req += [f"4 87 {sk87[:-2]} {msg} {ctx} {zero}", f"4 87 {sk87} {msg} {big} {zero}", f"4 87 {sk87} {msg} {ctx} {zero[:-2]}",
+            f"3 87 {sk87} {'11' * 63} {zero}", f"2 65 {sk87} {msg} {zero}"]
+    want += ["reject"] * 5
+    counts["negative cases"] = 1 + len(tampered) + 8
+    # Round trips: KeyGen, Sign (pure), then Verify of the signature (true) and with another
+    # context, another message and another key (each false).
+    seeds = [hashlib.sha256(b"rt-%d" % i).hexdigest() for i in range(4)]
+    for P, xi, m, c, rnd in (("87", seeds[0], "-", "-", zero), ("87", seeds[1], "61" * 1000, "cd" * 255, seeds[2]),
+                             ("65", seeds[2], "00", "01", zero), ("44", seeds[3], "ff" * 77, "-", seeds[0])):
+        req.append(f"8 {P} {xi} {m} {c} {rnd}")
+        want.append("true false false false")
+    req.append(f"8 87 {seeds[0]} 00 {big} {zero}")
+    want.append("reject")
+    counts["round trips"] = 5
+    return req, want, counts
+
+
 def main():
     capstanc, cc, flags = sys.argv[1], sys.argv[2], sys.argv[3:]
     lib = os.path.join(ROOT, "lib/seachest")
@@ -126,6 +203,10 @@ def main():
         req, want, counts = mlkem_cases()
         run(exe, req, want, "ML-KEM")
         summary.append("ML-KEM " + ", ".join(f"{k} {v}" for k, v in counts.items()))
+        exe = build(capstanc, cc, flags, d, "mldsa", [os.path.join(lib, "mldsa.cap"), os.path.join(HERE, "mldsa_test.cap")])
+        req, want, counts = mldsa_cases()
+        run(exe, req, want, "ML-DSA")
+        summary.append("ML-DSA " + ", ".join(f"{k} {v}" for k, v in counts.items()))
     print("seachest l5-pqc: ACVP vectors pass: " + "; ".join(summary))
     return 0
 

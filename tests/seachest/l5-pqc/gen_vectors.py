@@ -174,6 +174,121 @@ def mlkem():
     print("wrote", path, os.path.getsize(path), "bytes")
 
 
+# --- ML-DSA -------------------------------------------------------------------------
+
+def mldsa_pick(tests, n, key):
+    # The n cases with the shortest messages, but first one of each distinct `key`
+    # (the verification outcome and reason), so every kind of case is represented.
+    tests = sorted(tests, key=lambda t: len(t.get("message", "")) + len(t.get("context", "")))
+    out, seen = [], set()
+    for t in tests:
+        if key(t) not in seen and len(out) < n:
+            seen.add(key(t))
+            out.append(t)
+    for t in tests:
+        if len(out) >= n:
+            break
+        if t not in out:
+            out.append(t)
+    return out
+
+
+def hx(v):
+    return str(v).lower() or "-"
+
+
+def mldsa():
+    from cryptography.hazmat.primitives.asymmetric import mldsa as cmldsa
+    classes = {"44": cmldsa.MLDSA44PrivateKey, "65": cmldsa.MLDSA65PrivateKey, "87": cmldsa.MLDSA87PrivateKey}
+    path = os.path.join(OUT, "mldsa.txt")
+    zero = "00" * 32
+    with open(path, "w") as f:
+        f.write("# op P fields... expected   (P: parameter set 44/65/87; '-' is the empty string)\n")
+        f.write("# 1 P xi sha256:H   keyGen, H = SHA-256 of the output line 'pk sk' (lowercase hex)\n")
+        f.write("# 2 P sk msg rnd sha256:H   sign, internal interface (M' = msg); H = SHA-256 of the signature hex\n")
+        f.write("# 3 P sk mu rnd sha256:H   sign, external mu;  4 P sk msg ctx rnd sha256:H   sign, external pure\n")
+        f.write("# 5 P pk msg sig true|false   verify, internal;  6 P pk mu sig   external mu;  7 P pk msg ctx sig   external pure\n")
+        f.write("# 10 P xi msg ctx sig true   cross-check: KeyGen(xi), then verify a Python cryptography signature\n")
+        f.write("# Pre-hash (HashML-DSA) groups are not selected: Seachest does not offer HashML-DSA.\n")
+        # keyGen
+        url, d = fetch("ML-DSA-keyGen-FIPS204")
+        f.write(f"# source: {url}\n")
+        counts = {}
+        for g in d["testGroups"]:
+            P = g["parameterSet"].split("-")[-1]
+            sel = g["tests"] if P == "87" else g["tests"][:3]
+            for t in sel:
+                f.write(f"1 {P} {hx(t['seed'])} {digest(hx(t['pk']) + ' ' + hx(t['sk']))}\n")
+                pub = classes[P].from_seed_bytes(bytes.fromhex(t["seed"])).public_key().public_bytes_raw()
+                assert pub.hex() == hx(t["pk"])
+            counts[f"{P} keyGen"] = f"{len(sel)} of {len(g['tests'])}"
+        f.write(f"# ML-DSA-keyGen-FIPS204: {counts}\n")
+        print(counts)
+        # sigGen
+        url, d = fetch("ML-DSA-sigGen-FIPS204")
+        f.write(f"# source: {url}\n")
+        counts = {}
+        for g in d["testGroups"]:
+            P = g["parameterSet"].split("-")[-1]
+            if g["preHash"] == "preHash":
+                continue
+            iface = "mu" if g["externalMu"] else g["signatureInterface"]
+            name = f"{P} {iface} {'deterministic' if g['deterministic'] else 'hedged'}"
+            n = 3 if P == "87" else (1 if (iface, g["deterministic"]) in (("internal", True), ("external", False)) else 0)
+            sel = mldsa_pick(g["tests"], n, lambda t: 0)
+            for t in sel:
+                rnd = hx(t.get("rnd", zero))
+                sig = digest(hx(t["signature"]))
+                if iface == "mu":
+                    f.write(f"3 {P} {hx(t['sk'])} {hx(t['mu'])} {rnd} {sig}\n")
+                elif iface == "internal":
+                    f.write(f"2 {P} {hx(t['sk'])} {hx(t['message'])} {rnd} {sig}\n")
+                else:
+                    f.write(f"4 {P} {hx(t['sk'])} {hx(t['message'])} {hx(t['context'])} {rnd} {sig}\n")
+            if sel:
+                counts[name] = f"{len(sel)} of {len(g['tests'])}"
+        f.write(f"# ML-DSA-sigGen-FIPS204: {counts}\n")
+        print(counts)
+        # sigVer
+        url, d = fetch("ML-DSA-sigVer-FIPS204")
+        f.write(f"# source: {url}\n")
+        counts = {}
+        for g in d["testGroups"]:
+            P = g["parameterSet"].split("-")[-1]
+            if g["preHash"] == "preHash":
+                continue
+            iface = "mu" if g["externalMu"] else g["signatureInterface"]
+            n = 6 if P == "87" else (2 if iface == "external" else 0)
+            sel = mldsa_pick(g["tests"], n, lambda t: t.get("reason"))
+            for t in sel:
+                ok = str(t["testPassed"]).lower()
+                if iface == "mu":
+                    f.write(f"6 {P} {hx(t['pk'])} {hx(t['mu'])} {hx(t['signature'])} {ok}\n")
+                elif iface == "internal":
+                    f.write(f"5 {P} {hx(t['pk'])} {hx(t['message'])} {hx(t['signature'])} {ok}\n")
+                else:
+                    f.write(f"7 {P} {hx(t['pk'])} {hx(t['message'])} {hx(t['context'])} {hx(t['signature'])} {ok}\n")
+                    pub = getattr(cmldsa, f"MLDSA{P}PublicKey").from_public_bytes(bytes.fromhex(t["pk"]))
+                    try:
+                        pub.verify(bytes.fromhex(t["signature"]), bytes.fromhex(t["message"]), bytes.fromhex(t["context"]))
+                        assert ok == "true", t["tcId"]
+                    except Exception as e:
+                        assert ok == "false" and type(e).__name__ == "InvalidSignature", (t["tcId"], e)
+            if sel:
+                counts[f"{P} {iface}"] = f"{len(sel)} of {len(g['tests'])}: " + ", ".join(sorted(set(str(t.get('reason')) for t in sel)))
+        f.write(f"# ML-DSA-sigVer-FIPS204: {counts}\n")
+        print(counts)
+        # Python cryptography: hedged signatures it makes over fixed messages and contexts.
+        f.write("# Python cryptography cross-check (ML-DSA-87): 3 signatures it made, verified with the key from the same seed\n")
+        for i, (mlen, clen) in enumerate(((0, 0), (33, 1), (200, 255))):
+            seed = hashlib.sha256(b"seachest-l5-mldsa-%d" % i).digest()
+            msg = hashlib.shake_256(b"msg-%d" % i).digest(mlen) if mlen else b""
+            ctx = hashlib.shake_256(b"ctx-%d" % i).digest(clen) if clen else b""
+            sig = cmldsa.MLDSA87PrivateKey.from_seed_bytes(seed).sign(msg, ctx)
+            f.write(f"10 87 {seed.hex()} {msg.hex() or '-'} {ctx.hex() or '-'} {sig.hex()} true\n")
+    print("wrote", path, os.path.getsize(path), "bytes")
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     which = sys.argv[1:] or ["keccak", "mlkem", "mldsa"]
