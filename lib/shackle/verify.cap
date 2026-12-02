@@ -7,7 +7,9 @@
 // fail each step on its own.
 //
 // Order: every check that needs no signature comes first, and the signature checks
-// come last, before anything is returned. All checks must pass either way; this
+// come last, before anything is returned. The one exception is the assertion's sign
+// count, which comes after the signature because it is evidence only once the
+// authenticator data is known to be signed (see verify_assertion). All checks must pass either way; this
 // order makes each one testable while Seachest's ECDSA (stage L4) is pending, and
 // does the expensive work only for otherwise valid responses. Until then the
 // signature step always rejects (seachest_port.cap), so the only ceremony that can
@@ -57,6 +59,14 @@ struct AssertionOutcome {
 
 RegistrationOutcome reg_reject(string step) {
     return new RegistrationOutcome{ok: false, step: step, credential_id: taint(""), key: cose_bad(""), sign_count: 0, flags: 0, aaguid: taint(""), attestation: ""};
+}
+
+// WebAuthn L3 7.2 step 21: if either count is non-zero, the new count must be
+// greater than the stored one; otherwise the authenticator may have been cloned.
+// When both are zero the authenticator keeps no counter, and that is accepted.
+bool shk_sign_count_ok(int new_count, int stored) {
+    if (new_count == 0 && stored == 0) { return true; }
+    return new_count > stored;
 }
 
 AssertionOutcome assert_reject(string step) {
@@ -273,16 +283,18 @@ AssertionOutcome verify_assertion(RpPolicy rp, Tainted challenge, bool require_u
     if (!authdata_flags_consistent(a)) { return assert_reject("backup-flags"); }
     if (((a.flags & AUTHDATA_BE) != 0) != cred.backup_eligible) { return assert_reject("backup-flags"); }
     if (a.has_extensions) { return assert_reject("extensions"); }
-    // Sign count (WebAuthn L3 7.2 step 21): if either count is non-zero, the new
-    // one must be greater; otherwise the authenticator may be cloned.
-    if ((a.sign_count != 0 || cred.sign_count != 0) && a.sign_count <= cred.sign_count) {
+    EcdsaSig sig = ecdsa_sig_from_der(der, cred.key.size);
+    if (!sig.ok) { return assert_reject("signature"); }
+    if (shk_ecdsa_verify(cred.key, ad + shk_sha256(cdj), sig) != SHK_SIG_VALID) { return assert_reject("signature"); }
+    // Sign count (WebAuthn L3 7.2 step 21), only after the signature (step 20) has
+    // proved the authenticator data came from the credential's key. Checked earlier,
+    // anyone who knows a credential ID could raise the "possibly cloned" flag
+    // without the private key, and so lock the credential out.
+    if (!shk_sign_count_ok(a.sign_count, cred.sign_count)) {
         AssertionOutcome cloned = assert_reject("sign-count");
         cloned.credential = which;
         cloned.possibly_cloned = true;
         return cloned;
     }
-    EcdsaSig sig = ecdsa_sig_from_der(der, cred.key.size);
-    if (!sig.ok) { return assert_reject("signature"); }
-    if (shk_ecdsa_verify(cred.key, ad + shk_sha256(cdj), sig) != SHK_SIG_VALID) { return assert_reject("signature"); }
     return new AssertionOutcome{ok: true, step: "", credential: which, sign_count: a.sign_count, flags: a.flags, possibly_cloned: false};
 }

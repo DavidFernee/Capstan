@@ -13,7 +13,9 @@ authenticator data) and runs tests/shackle/verify_dump.cap on them:
    valid, and must be rejected with that step's code.
 3. Signatures: until Seachest's ECDSA (stage L4), every check that needs one
    rejects at the "signature" step, which comes after every other check. A valid
-   assertion therefore ends there; a sign-count regression is caught first.
+   assertion therefore ends there. The sign count is checked only after a valid
+   signature, so here a sign-count regression also ends at "signature"; the
+   sign-count rule itself is tested directly in verify_sign_count.cap.
 4. 3,000 seeded mutations of valid responses must each be accepted or rejected
    cleanly (also under ASan and UBSan), and never accepted with a signature.
 """
@@ -194,10 +196,12 @@ def cases():
     G(assertion(ch, ad=authdata(0x0D, count=10)), "backup-flags")                       # BE changed
     G(assertion(ch, ad=authdata(0x05, count=10)), "backup-flags", creds=(stored(be=1),))
     G(assertion(ch, ad=authdata(0x85, count=10)), "extensions")
-    G(assertion(ch, ad=authdata(0x05, count=5)), "sign-count cloned=0")
-    G(assertion(ch, ad=authdata(0x05, count=4)), "sign-count cloned=0")
-    G(assertion(ch, ad=authdata(0x05, count=0)), "sign-count cloned=0")
-    G(assertion(ch, ad=authdata(0x05, count=0)), "sign-count cloned=1", creds=(stored(id_=b"\x99" * 16), cred))
+    # An unsigned sign-count regression must not raise the "possibly cloned" flag:
+    # anyone who knows a credential ID could otherwise lock it out.
+    G(assertion(ch, ad=authdata(0x05, count=5)), "signature")
+    G(assertion(ch, ad=authdata(0x05, count=4)), "signature")
+    G(assertion(ch, ad=authdata(0x05, count=0)), "signature")
+    G(assertion(ch, ad=authdata(0x05, count=0)), "signature", creds=(stored(id_=b"\x99" * 16), cred))
     G(assertion(ch, sig=b"\x30\x00"), "signature")
     G(assertion(ch, sig=der(r=0)), "signature")
     return c

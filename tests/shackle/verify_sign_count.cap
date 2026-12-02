@@ -1,0 +1,21 @@
+// SH3: WebAuthn L3 7.2 step 21, the sign-count rule, tested directly.
+// verify_assertion applies it only after a valid signature, and no assertion
+// signature verifies before Seachest stage L4, so the rule is exercised here.
+
+test "both counts zero: the authenticator keeps no counter, accepted" {
+    assert(shk_sign_count_ok(0, 0));
+}
+
+test "a greater count is accepted" {
+    assert(shk_sign_count_ok(11, 10));
+    assert(shk_sign_count_ok(1, 0));
+}
+
+test "an equal or smaller non-zero count is refused" {
+    assert(!shk_sign_count_ok(10, 10));
+    assert(!shk_sign_count_ok(4, 10));
+}
+
+test "a stored count followed by zero is refused" {
+    assert(!shk_sign_count_ok(0, 10));
+}
