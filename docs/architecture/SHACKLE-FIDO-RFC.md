@@ -56,7 +56,7 @@ behind the same high-level style; enterprise attestation.
 |---|---|---|
 | Untrusted bytes (`Tainted`) with bounded access | Exists | — |
 | Linear single-use values (K1.1, #731) | In review | Kernel lane |
-| SHA-256, HMAC-SHA-256 | Exist in `lib/crypto.cap`; to move behind Seachest | Worker 3 (#759) |
+| SHA-256, HMAC-SHA-256 | Through Seachest's API (`seachest_sha256`), with the relying party's module handle (#791) | Worker 3 (#759) |
 | ECDSA P-256 and P-384 verification; ECDSA P-256 signing (software authenticator only); ECDH P-256; HKDF-SHA-256; AES-256-CBC (PIN protocol 2 only); CSPRNG bytes | Missing; Seachest L1 and later | Worker 3 |
 | A bounded JSON reader for `clientDataJSON` | Missing as a library (a CCAM design exists). Shackle needs only one strict object form, so it ships its own decoder of that form (§5.1). A general decoder can replace it later | This lane, now |
 | X.509 DER parsing (for `x5c` attestation chains) | Missing. Needed only for the `trusted` attestation policy (§5.4) | This lane, stage SH7 |

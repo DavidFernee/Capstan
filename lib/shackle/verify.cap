@@ -19,14 +19,19 @@ const int SHK_MAX_RESPONSE_BYTES = 65536;
 
 // What a relying party accepts: the RP ID and its exact origins (trusted values,
 // made by the public API from Topsail's typed origin or a literal in main).
+// The relying party also holds the Seachest module handle its hashing goes through. If the
+// module cannot hash the RP ID, rp_id_hash is empty, and no authenticator data matches it.
 struct RpPolicy {
     string rp_id;
     List<string> origins;
     Tainted rp_id_hash;
+    SeachestModule seachest;
 }
 
-RpPolicy rp_policy(string rp_id, List<string> origins) {
-    return new RpPolicy{rp_id: rp_id, origins: origins, rp_id_hash: shk_sha256_text(rp_id)};
+RpPolicy rp_policy(SeachestModule m, string rp_id, List<string> origins) {
+    Tainted h = taint("");
+    if (let d = shk_sha256_text(m, rp_id)) { h = d; }
+    return new RpPolicy{rp_id: rp_id, origins: origins, rp_id_hash: h, seachest: m};
 }
 
 struct RegistrationOutcome {
@@ -148,7 +153,8 @@ RegistrationOutcome verify_registration(RpPolicy rp, Tainted challenge, bool req
     if (!cd.ok) { return reg_reject("parse"); }
     string cstep = shk_check_client_data(cd, "webauthn.create", challenge, rp);
     if (cstep != "") { return reg_reject(cstep); }
-    Tainted client_hash = shk_sha256(cdj);
+    Tainted client_hash = taint("");
+    if (let ch = shk_sha256(rp.seachest, cdj)) { client_hash = ch; } else { return reg_reject("crypto"); }
     // The attestation object: exactly fmt (text), attStmt (map), authData (bytes).
     CborDoc ao = cbor_decode(att);
     if (!cbor_ok(ao) || cbor_kind(ao, 0) != CBOR_MAP || shk_count(ao, 0) != 3) { return reg_reject("parse"); }
@@ -285,7 +291,9 @@ AssertionOutcome verify_assertion(RpPolicy rp, Tainted challenge, bool require_u
     if (a.has_extensions) { return assert_reject("extensions"); }
     EcdsaSig sig = ecdsa_sig_from_der(der, cred.key.size);
     if (!sig.ok) { return assert_reject("signature"); }
-    if (shk_ecdsa_verify(cred.key, ad + shk_sha256(cdj), sig) != SHK_SIG_VALID) { return assert_reject("signature"); }
+    Tainted cdh = taint("");
+    if (let ch = shk_sha256(rp.seachest, cdj)) { cdh = ch; } else { return assert_reject("crypto"); }
+    if (shk_ecdsa_verify(cred.key, ad + cdh, sig) != SHK_SIG_VALID) { return assert_reject("signature"); }
     // Sign count (WebAuthn L3 7.2 step 21), only after the signature (step 20) has
     // proved the authenticator data came from the credential's key. Checked earlier,
     // anyone who knows a credential ID could raise the "possibly cloned" flag
