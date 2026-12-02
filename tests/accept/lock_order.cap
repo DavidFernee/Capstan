@@ -1,0 +1,37 @@
+// spec: decl.lockable
+// K1.4 lock ordering: locks are taken only in the declared order, including
+// through calls to functions that take locks themselves.
+
+lockable struct Inode { int size; }
+lockable struct Page { int dirty; }
+lockable struct Stats { int writes; }
+
+lock_order Inode < Page < Stats;
+
+void count_write(Stats st) {
+    locking (st) { st.writes += 1; }
+}
+
+// Inode, then Page, then (inside count_write) Stats: always in declared order.
+void write_page(Inode ino, Page pg, Stats st, int len) {
+    locking (ino) {
+        ino.size += len;
+        locking (pg) {
+            pg.dirty = 1;
+            count_write(st);
+        }
+    }
+}
+
+int main() {
+    Inode ino = new Inode{size: 0};
+    Page pg = new Page{dirty: 0};
+    Stats st = new Stats{writes: 0};
+    for (int i = 1; i <= 3; i += 1) { write_page(ino, pg, st, i * 100); }
+    int size = 0;
+    int writes = 0;
+    locking (ino) { size = ino.size; }
+    locking (st) { writes = st.writes; }
+    println($"size {size}, writes {writes}");
+    return 0;
+}

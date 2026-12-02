@@ -1,0 +1,15 @@
+// expect: CWE-833
+// spec: decl.lockable
+
+lockable struct Inode { int size; }
+lockable struct Page { int dirty; }
+
+// Two lock types nested with no declared order: another path may take them the other way.
+int main() {
+    Inode i = new Inode{size: 0};
+    Page p = new Page{dirty: 0};
+    locking (i) {
+        locking (p) { p.dirty = i.size; }
+    }
+    return 0;
+}
