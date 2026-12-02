@@ -1,0 +1,348 @@
+// Seachest internal: the AES-256 block cipher, forward direction only (FIPS 197). Not part
+// of the public API: GCM (gcm.cap) and the API layer call it. GCM needs only the forward
+// cipher, so the inverse cipher is not implemented.
+//
+// Secret data: the key, the expanded round keys, and every block being enciphered (GCM's
+// counter blocks are public, but E(K, 0) is the hash key H and the keystream is secret).
+// Public data: the number of blocks and every loop bound and list index.
+//
+// Constant time. The cipher is bitsliced: there is no S-box table. A state of up to four
+// blocks is held as eight 64-bit planes, plane b holding bit b of every state byte (lane
+// 16k + i is byte i of block k, so lane i's row is i mod 4 and its column i div 4, as
+// FIPS 197 §3.4 numbers them). SubBytes is the Boyar-Peralta circuit (113 gates of XOR,
+// AND and NOT) evaluated on all 64 lanes at once; ShiftRows and MixColumns are fixed
+// shifts and masks of the planes; AddRoundKey is an XOR with planes prepared by the key
+// schedule. The key schedule's SubWord uses the same circuit. Secret values only ever
+// flow through & | ^ ~, >>> and wrapping_shl by public counts: no branch, loop bound or
+// index depends on them.
+//
+// Wiping: the expanded key lives in an opaque ScAes256 context; the caller wipes it with
+// sc_aes256_wipe when done. Scratch state is wiped before each function returns.
+
+// Masks repeated in each of the four 16-bit block groups of a plane.
+const int SC_AES_ROW0 = 0x1111111111111111;
+const int SC_AES_R1_HI = 0x2220222022202220;
+const int SC_AES_R1_LO = 0x0002000200020002;
+const int SC_AES_R2_HI = 0x4400440044004400;
+const int SC_AES_R2_LO = 0x0044004400440044;
+const int SC_AES_R3_HI = 0x8000800080008000;
+const int SC_AES_R3_LO = 0x0888088808880888;
+const int SC_AES_M7 = 0x7777777777777777;
+const int SC_AES_M8 = 0x8888888888888888;
+const int SC_AES_M3 = 0x3333333333333333;
+const int SC_AES_MC = 0xCCCCCCCCCCCCCCCC;
+const int SC_AES_ME = 0xEEEEEEEEEEEEEEEE;
+
+// AES-256: 32-byte key, 14 rounds, 15 round keys of 16 bytes.
+const int SC_AES256_KEY_BYTES = 32;
+const int SC_AES256_ROUNDS = 14;
+// The most blocks one call to sc_aes256_encrypt_blocks enciphers (one per 16-bit group).
+const int SC_AES_MAX_PARALLEL = 4;
+
+// An expanded AES-256 key: 15 round keys as 8 planes each (rk[8r + b]), every plane
+// already repeated across the four block groups, plus scratch planes (q: the state,
+// t: MixColumns' temporary).
+opaque struct ScAes256 {
+    List<int> rk;
+    List<int> q;
+    List<int> t;
+    bool wiped;
+}
+
+// SubBytes on all 64 lanes of the planes q[0..7] (q[b] is bit b of each lane), in place:
+// the S-box circuit of Boyar and Peralta, "A depth-16 circuit for the AES S-box" (2011),
+// in the form BearSSL's aes_ct uses. Checked against FIPS 197's S-box on all 256 inputs
+// by tests/seachest/l3-aes-gcm/check.py.
+void sc_aes_sbox_planes(List<int> q) {
+    int x0 = q[7];
+    int x1 = q[6];
+    int x2 = q[5];
+    int x3 = q[4];
+    int x4 = q[3];
+    int x5 = q[2];
+    int x6 = q[1];
+    int x7 = q[0];
+    // Top linear transformation.
+    int y14 = x3 ^ x5;
+    int y13 = x0 ^ x6;
+    int y9 = x0 ^ x3;
+    int y8 = x0 ^ x5;
+    int t0 = x1 ^ x2;
+    int y1 = t0 ^ x7;
+    int y4 = y1 ^ x3;
+    int y12 = y13 ^ y14;
+    int y2 = y1 ^ x0;
+    int y5 = y1 ^ x6;
+    int y3 = y5 ^ y8;
+    int t1 = x4 ^ y12;
+    int y15 = t1 ^ x5;
+    int y20 = t1 ^ x1;
+    int y6 = y15 ^ x7;
+    int y10 = y15 ^ t0;
+    int y11 = y20 ^ y9;
+    int y7 = x7 ^ y11;
+    int y17 = y10 ^ y11;
+    int y19 = y10 ^ y8;
+    int y16 = t0 ^ y11;
+    int y21 = y13 ^ y16;
+    int y18 = x0 ^ y16;
+    // Non-linear section.
+    int t2 = y12 & y15;
+    int t3 = y3 & y6;
+    int t4 = t3 ^ t2;
+    int t5 = y4 & x7;
+    int t6 = t5 ^ t2;
+    int t7 = y13 & y16;
+    int t8 = y5 & y1;
+    int t9 = t8 ^ t7;
+    int t10 = y2 & y7;
+    int t11 = t10 ^ t7;
+    int t12 = y9 & y11;
+    int t13 = y14 & y17;
+    int t14 = t13 ^ t12;
+    int t15 = y8 & y10;
+    int t16 = t15 ^ t12;
+    int t17 = t4 ^ t14;
+    int t18 = t6 ^ t16;
+    int t19 = t9 ^ t14;
+    int t20 = t11 ^ t16;
+    int t21 = t17 ^ y20;
+    int t22 = t18 ^ y19;
+    int t23 = t19 ^ y21;
+    int t24 = t20 ^ y18;
+    int t25 = t21 ^ t22;
+    int t26 = t21 & t23;
+    int t27 = t24 ^ t26;
+    int t28 = t25 & t27;
+    int t29 = t28 ^ t22;
+    int t30 = t23 ^ t24;
+    int t31 = t22 ^ t26;
+    int t32 = t31 & t30;
+    int t33 = t32 ^ t24;
+    int t34 = t23 ^ t33;
+    int t35 = t27 ^ t33;
+    int t36 = t24 & t35;
+    int t37 = t36 ^ t34;
+    int t38 = t27 ^ t36;
+    int t39 = t29 & t38;
+    int t40 = t25 ^ t39;
+    int t41 = t40 ^ t37;
+    int t42 = t29 ^ t33;
+    int t43 = t29 ^ t40;
+    int t44 = t33 ^ t37;
+    int t45 = t42 ^ t41;
+    int z0 = t44 & y15;
+    int z1 = t37 & y6;
+    int z2 = t33 & x7;
+    int z3 = t43 & y16;
+    int z4 = t40 & y1;
+    int z5 = t29 & y7;
+    int z6 = t42 & y11;
+    int z7 = t45 & y17;
+    int z8 = t41 & y10;
+    int z9 = t44 & y12;
+    int z10 = t37 & y3;
+    int z11 = t33 & y4;
+    int z12 = t43 & y13;
+    int z13 = t40 & y5;
+    int z14 = t29 & y2;
+    int z15 = t42 & y9;
+    int z16 = t45 & y14;
+    int z17 = t41 & y8;
+    // Bottom linear transformation.
+    int t46 = z15 ^ z16;
+    int t47 = z10 ^ z11;
+    int t48 = z5 ^ z13;
+    int t49 = z9 ^ z10;
+    int t50 = z2 ^ z12;
+    int t51 = z2 ^ z5;
+    int t52 = z7 ^ z8;
+    int t53 = z0 ^ z3;
+    int t54 = z6 ^ z7;
+    int t55 = z16 ^ z17;
+    int t56 = z12 ^ t48;
+    int t57 = t50 ^ t53;
+    int t58 = z4 ^ t46;
+    int t59 = z3 ^ t54;
+    int t60 = t46 ^ t57;
+    int t61 = z14 ^ t57;
+    int t62 = t52 ^ t58;
+    int t63 = t49 ^ t58;
+    int t64 = z4 ^ t59;
+    int t65 = t61 ^ t62;
+    int t66 = z1 ^ t63;
+    int s0 = t59 ^ t63;
+    int s6 = t56 ^ (~t62);
+    int s7 = t48 ^ (~t60);
+    int t67 = t64 ^ t65;
+    int s3 = t53 ^ t66;
+    int s4 = t51 ^ t66;
+    int s5 = t47 ^ t65;
+    int s1 = t64 ^ (~s3);
+    int s2 = t55 ^ (~t67);
+    q[7] = s0;
+    q[6] = s1;
+    q[5] = s2;
+    q[4] = s3;
+    q[3] = s4;
+    q[2] = s5;
+    q[1] = s6;
+    q[0] = s7;
+}
+
+// ShiftRows on one plane: row r of each block rotates left by r columns (FIPS 197 §5.1.2).
+int sc_aes_shift_rows_plane(int w) {
+    int r1 = ((w & SC_AES_R1_HI) >>> 4) | wrapping_shl(w & SC_AES_R1_LO, 12);
+    int r2 = ((w & SC_AES_R2_HI) >>> 8) | wrapping_shl(w & SC_AES_R2_LO, 8);
+    int r3 = ((w & SC_AES_R3_HI) >>> 12) | wrapping_shl(w & SC_AES_R3_LO, 4);
+    return (w & SC_AES_ROW0) | r1 | r2 | r3;
+}
+
+// The plane with each lane replaced by the lane k rows further down its column (mod 4).
+int sc_aes_rot1(int w) {
+    return ((w >>> 1) & SC_AES_M7) | (wrapping_shl(w, 3) & SC_AES_M8);
+}
+
+int sc_aes_rot2(int w) {
+    return ((w >>> 2) & SC_AES_M3) | (wrapping_shl(w, 2) & SC_AES_MC);
+}
+
+int sc_aes_rot3(int w) {
+    return ((w >>> 3) & SC_AES_ROW0) | (wrapping_shl(w, 1) & SC_AES_ME);
+}
+
+// MixColumns on the planes q[0..7] (FIPS 197 §5.1.3), in place, using t[0..7] as scratch:
+// b = 2(a + rot1 a) + rot1 a + rot2 a + rot3 a in GF(2^8), and multiplying by 2 (xtime) is
+// a fixed rewiring of the planes with the reduction polynomial x^8 + x^4 + x^3 + x + 1.
+void sc_aes_mix_columns(List<int> q, List<int> t) {
+    for (int b = 0; b < 8; b += 1) { t[b] = q[b] ^ sc_aes_rot1(q[b]); }
+    int hi = t[7];
+    for (int b2 = 0; b2 < 8; b2 += 1) {
+        int a = q[b2];
+        int rest = sc_aes_rot1(a) ^ sc_aes_rot2(a) ^ sc_aes_rot3(a);
+        int x = 0;
+        if (b2 == 0) { x = hi; }
+        if (b2 == 1 || b2 == 3 || b2 == 4) { x = t[b2 - 1] ^ hi; }
+        if (b2 == 2 || b2 >= 5) { x = t[b2 - 1]; }
+        q[b2] = x ^ rest;
+    }
+    for (int z = 0; z < 8; z += 1) { t[z] = 0; }
+}
+
+void sc_aes_add_round_key(List<int> q, List<int> rk, int round) {
+    for (int b = 0; b < 8; b += 1) { q[b] = q[b] ^ rk[round * 8 + b]; }
+}
+
+// The 4 bytes w[at..at+4) put through the S-box in place, using q[0..15] as scratch.
+void sc_aes_sub_word(List<int> w, int at, List<int> q) {
+    for (int b = 0; b < 8; b += 1) {
+        int p = 0;
+        for (int i = 0; i < 4; i += 1) { p = p | (((w[at + i] >>> b) & 1) << i); }
+        q[b] = p;
+    }
+    sc_aes_sbox_planes(q);
+    for (int i2 = 0; i2 < 4; i2 += 1) {
+        int v = 0;
+        for (int b2 = 0; b2 < 8; b2 += 1) { v = v | (((q[b2] >>> i2) & 1) << b2); }
+        w[at + i2] = v;
+    }
+    for (int z = 0; z < 16; z += 1) { q[z] = 0; }
+}
+
+// The AES-256 key schedule (FIPS 197 §5.2) for a 32-byte key of bytes 0..255. The caller
+// validates the key (the API and gcm.cap do); for a key of any other length the context
+// is born wiped, so it refuses to encipher. Returns a context the caller must wipe with
+// sc_aes256_wipe.
+ScAes256 sc_aes256_init(List<int> key) {
+    List<int> q = new List<int>();
+    for (int z = 0; z < 16; z += 1) { q.push(0); }
+    List<int> t = new List<int>();
+    for (int z3 = 0; z3 < 8; z3 += 1) { t.push(0); }
+    if (key.len() != SC_AES256_KEY_BYTES) { return new ScAes256{rk: new List<int>(), q: q, t: t, wiped: true}; }
+    // w: the 60 words of the expanded key, as 240 bytes.
+    List<int> w = new List<int>();
+    for (int i = 0; i < 32; i += 1) { w.push(key[i] & 0xFF); }
+    int rcon = 1;
+    for (int i2 = 8; i2 < 60; i2 += 1) {
+        int at = w.len();
+        for (int j = 0; j < 4; j += 1) { w.push(w[at - 4 + j]); }
+        if (i2 % 8 == 0) {
+            // RotWord, SubWord, then Rcon (public, from the word index).
+            int first = w[at];
+            w[at] = w[at + 1];
+            w[at + 1] = w[at + 2];
+            w[at + 2] = w[at + 3];
+            w[at + 3] = first;
+            sc_aes_sub_word(w, at, q);
+            w[at] = w[at] ^ rcon;
+            rcon = rcon * 2;
+        }
+        if (i2 % 8 == 4) { sc_aes_sub_word(w, at, q); }
+        for (int j2 = 0; j2 < 4; j2 += 1) { w[at + j2] = w[at + j2] ^ w[at - 32 + j2]; }
+    }
+    // Pack each round key into planes, repeated in all four block groups.
+    List<int> rk = new List<int>();
+    for (int r = 0; r <= SC_AES256_ROUNDS; r += 1) {
+        for (int b = 0; b < 8; b += 1) {
+            int p = 0;
+            for (int i3 = 0; i3 < 16; i3 += 1) { p = p | (((w[r * 16 + i3] >>> b) & 1) << i3); }
+            rk.push(p | (p << 16) | (p << 32) | wrapping_shl(p, 48));
+        }
+    }
+    for (int z2 = 0; z2 < w.len(); z2 += 1) { w[z2] = 0; }
+    return new ScAes256{rk: rk, q: q, t: t, wiped: false};
+}
+
+// Wipe an expanded key. A wiped context cannot encipher again.
+void sc_aes256_wipe(ScAes256 ctx) {
+    for (int i = 0; i < ctx.rk.len(); i += 1) { ctx.rk[i] = 0; }
+    for (int j = 0; j < ctx.q.len(); j += 1) { ctx.q[j] = 0; }
+    for (int k = 0; k < ctx.t.len(); k += 1) { ctx.t[k] = 0; }
+    ctx.wiped = true;
+}
+
+// Encipher n blocks (1 <= n <= 4) at once: src[sat .. sat + 16n) to dst[dat .. dat + 16n).
+// The bytes must be 0..255 and the ranges in bounds; src and dst may be the same list.
+// Returns false, writing nothing, if the context is wiped or n is out of range.
+bool sc_aes256_encrypt_blocks(ScAes256 ctx, List<int> src, int sat, List<int> dst, int dat, int n) {
+    if (ctx.wiped || n < 1 || n > SC_AES_MAX_PARALLEL) { return false; }
+    List<int> q = ctx.q;
+    // Load: lane 16k + i, bit b, is bit b of byte i of block k.
+    for (int b = 0; b < 8; b += 1) {
+        int p = 0;
+        for (int i = 0; i < 16 * n; i += 1) { p = p | wrapping_shl((src[sat + i] >>> b) & 1, i); }
+        q[b] = p;
+    }
+    sc_aes_add_round_key(q, ctx.rk, 0);
+    for (int round = 1; round < SC_AES256_ROUNDS; round += 1) {
+        sc_aes_sbox_planes(q);
+        for (int b2 = 0; b2 < 8; b2 += 1) { q[b2] = sc_aes_shift_rows_plane(q[b2]); }
+        sc_aes_mix_columns(q, ctx.t);
+        sc_aes_add_round_key(q, ctx.rk, round);
+    }
+    sc_aes_sbox_planes(q);
+    for (int b3 = 0; b3 < 8; b3 += 1) { q[b3] = sc_aes_shift_rows_plane(q[b3]); }
+    sc_aes_add_round_key(q, ctx.rk, SC_AES256_ROUNDS);
+    // Store.
+    for (int i2 = 0; i2 < 16 * n; i2 += 1) {
+        int v = 0;
+        for (int b4 = 0; b4 < 8; b4 += 1) { v = v | (((q[b4] >>> i2) & 1) << b4); }
+        dst[dat + i2] = v;
+    }
+    for (int z = 0; z < q.len(); z += 1) { q[z] = 0; }
+    return true;
+}
+
+// AES-256 of one 16-byte block under a 32-byte key: a convenience for tests and
+// known-answer self-tests. The expanded key is wiped before it returns. A key that is not
+// 32 bytes or a block that is not 16 gives an empty list.
+List<int> sc_aes256_encrypt(List<int> key, List<int> block) {
+    List<int> out = new List<int>();
+    if (key.len() != SC_AES256_KEY_BYTES || block.len() != 16) { return out; }
+    for (int i = 0; i < 16; i += 1) { out.push(0); }
+    ScAes256 ctx = sc_aes256_init(key);
+    bool done = sc_aes256_encrypt_blocks(ctx, block, 0, out, 0, 1);
+    sc_aes256_wipe(ctx);
+    if (!done) { return new List<int>(); }
+    return out;
+}

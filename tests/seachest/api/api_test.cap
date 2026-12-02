@@ -1,0 +1,315 @@
+// spec: builtins.crypto
+// Built together with lib/seachest/api.cap and run by tests/seachest/api/check.py,
+// which compares the output with expected.txt. gen_expected.py wrote expected.txt after
+// checking every line independently (hashlib, hmac and the cryptography package), so a
+// change in any output fails. The services run on a known-answer handle, whose DRBG is
+// seeded from fixed bytes, so the output is reproducible; every result from it must say
+// approved = false.
+
+string hex(List<int> bytes) {
+    string digits = "0123456789abcdef";
+    string out = "";
+    for (int i = 0; i < bytes.len(); i += 1) {
+        out = out + digits.slice(bytes[i] >>> 4, (bytes[i] >>> 4) + 1) + digits.slice(bytes[i] & 15, (bytes[i] & 15) + 1);
+    }
+    return out;
+}
+
+List<int> text(string s) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < s.len(); i += 1) { out.push(s.at(i)); }
+    return out;
+}
+
+List<int> counting(int n, int start) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < n; i += 1) { out.push((start + i * 7) & 0xFF); }
+    return out;
+}
+
+List<int> flipped(List<int> b, int at) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < b.len(); i += 1) { out.push(b[i]); }
+    out[at] = out[at] ^ 1;
+    return out;
+}
+
+string bytes_result(SeachestBytes r) {
+    match (r) {
+        case Ok(b, approved) { return hex(b) + " " + to_text(approved); }
+        case Error(why) { return "error " + why; }
+    }
+}
+
+List<int> bytes_of(SeachestBytes r) {
+    match (r) {
+        case Ok(b, _approved) { return b; }
+        case Error(_why) { return new List<int>(); }
+    }
+}
+
+string check_result(SeachestCheck r) {
+    match (r) {
+        case Ok(valid, approved) { return to_text(valid) + " " + to_text(approved); }
+        case Error(why) { return "error " + why; }
+    }
+}
+
+string status(SeachestModule m) {
+    SeachestStatus s = seachest_status(m);
+    return s.name + " " + s.version + " operational=" + to_text(s.operational) + " approved=" + to_text(s.approved_mode) + " random=" + to_text(s.random_available) + " [" + s.reason + "]";
+}
+
+SeachestModule kat_handle() {
+    return seachest_open_known_answer_test(counting(48, 1), counting(16, 200));
+}
+
+void fresh_handle_lines() {
+    SeachestModule m = seachest_open();
+    println("open " + status(m));
+    println("open-random " + bytes_result(seachest_random(m, 16)));
+    println("open-digest " + bytes_result(seachest_digest(m, SEACHEST_SHA3_256, text("abc"))));
+    println("open-self-test " + to_text(seachest_self_test(m).operational));
+    match (seachest_signing_key_generate(m, SEACHEST_SIG_HYBRID)) {
+        case Ok(_k, _a) { println("open-keygen ok"); }
+        case Error(why) { println("open-keygen error " + why); }
+    }
+    println("open-after " + status(m));
+}
+
+void failure_lines() {
+    for (int i = 0; i < SEACHEST_CAST_COUNT; i += 1) {
+        SeachestModule m = seachest_open_for_failure_test(1 << i);
+        SeachestStatus s = seachest_self_test(m);
+        println("cast-fail-" + to_text(i) + " " + to_text(s.operational) + " [" + s.reason + "] then " + bytes_result(seachest_digest(m, SEACHEST_SHA256, text("abc"))));
+    }
+    SeachestModule p = seachest_open_for_failure_test(SEACHEST_FAIL_PCT);
+    match (seachest_signing_key_generate(p, SEACHEST_ECDSA_P256)) {
+        case Ok(_k, _a) { println("pct-sig ok"); }
+        case Error(why) { println("pct-sig error " + why); }
+    }
+    println("pct-sig-after " + status(p));
+    SeachestModule q = seachest_open_for_failure_test(SEACHEST_FAIL_PCT);
+    match (seachest_kem_key_generate(q, SEACHEST_MLKEM_1024)) {
+        case Ok(_k, _a) { println("pct-kem ok"); }
+        case Error(why) { println("pct-kem error " + why); }
+    }
+    println("pct-kem-after " + status(q));
+    // A key is bound to the handle that made it: once that handle fails, the key is
+    // refused on every handle.
+    SeachestModule a = seachest_open_for_failure_test(SEACHEST_CAST_DRBG);
+    match (seachest_mac_key_import(a, SEACHEST_SHA256, counting(32, 1))) {
+        case Ok(k, _ap) {
+            println("owner-before " + to_text(bytes_of(seachest_mac(a, k, text("x"))).len()));
+            println("owner-fail " + bytes_result(seachest_random(a, 8)));
+            SeachestModule b = seachest_open();
+            println("owner-key-on-other-handle " + bytes_result(seachest_mac(b, k, text("x"))));
+        }
+        case Error(why) { println("owner-import error " + why); }
+    }
+    SeachestModule z = kat_handle();
+    seachest_zeroise(z);
+    println("zeroised " + status(z) + " " + bytes_result(seachest_random(z, 8)));
+    SeachestModule bad = seachest_open_known_answer_test(counting(8, 0), counting(16, 0));
+    println("kat-handle-short-entropy " + status(bad));
+}
+
+void digest_lines(SeachestModule m) {
+    List<int> msg = counting(200, 3);
+    println("digest-sha256 " + bytes_result(seachest_digest(m, SEACHEST_SHA256, msg)));
+    println("digest-sha384 " + bytes_result(seachest_digest(m, SEACHEST_SHA384, msg)));
+    println("digest-sha512 " + bytes_result(seachest_digest(m, SEACHEST_SHA512, msg)));
+    println("digest-sha3-256 " + bytes_result(seachest_digest(m, SEACHEST_SHA3_256, msg)));
+    println("digest-sha3-512 " + bytes_result(seachest_digest(m, SEACHEST_SHA3_512, msg)));
+    println("digest-unknown " + bytes_result(seachest_digest(m, 1, msg)));
+    List<int> bad = counting(3, 0);
+    bad.push(300);
+    println("digest-not-bytes " + bytes_result(seachest_digest(m, SEACHEST_SHA256, bad)));
+    println("random-0 " + bytes_result(seachest_random(m, 0)));
+    println("random-70000 " + bytes_result(seachest_random(m, 70000)));
+    println("random-32 " + to_text(bytes_of(seachest_random(m, 32)).len()));
+}
+
+void mac_lines(SeachestModule m) {
+    List<int> keyb = counting(32, 9);
+    List<int> msg = text("Seachest MAC message");
+    match (seachest_mac_key_import(m, SEACHEST_SHA512, keyb)) {
+        case Ok(k, approved) {
+            println("mac-import " + to_text(approved));
+            List<int> tag = bytes_of(seachest_mac(m, k, msg));
+            println("mac-sha512 " + hex(tag));
+            println("mac-verify " + check_result(seachest_mac_verify(m, k, msg, tag)));
+            println("mac-verify-truncated-refused " + check_result(seachest_mac_verify(m, k, msg, seachest_slice(tag, 0, 16))));
+            println("mac-verify-flipped " + check_result(seachest_mac_verify(m, k, msg, flipped(tag, 63))));
+            println("mac-verify-other-msg " + check_result(seachest_mac_verify(m, k, text("Seachest MAC messagf"), tag)));
+            seachest_mac_key_zeroise(k);
+            println("mac-after-zeroise " + bytes_result(seachest_mac(m, k, msg)));
+        }
+        case Error(why) { println("mac-import error " + why); }
+    }
+    match (seachest_mac_key_import(m, SEACHEST_SHA256, counting(13, 0))) {
+        case Ok(_k, _a) { println("mac-short-key ok"); }
+        case Error(why) { println("mac-short-key error " + why); }
+    }
+    match (seachest_mac_key_import_truncated(m, SEACHEST_SHA512, keyb, 20)) {
+        case Ok(t, _a) {
+            List<int> short_tag = bytes_of(seachest_mac(m, t, msg));
+            println("mac-truncated-20 " + hex(short_tag));
+            println("mac-truncated-verify " + check_result(seachest_mac_verify(m, t, msg, short_tag)));
+            println("mac-truncated-16-refused " + check_result(seachest_mac_verify(m, t, msg, seachest_slice(short_tag, 0, 16))));
+        }
+        case Error(why) { println("mac-truncated error " + why); }
+    }
+    match (seachest_mac_key_import_truncated(m, SEACHEST_SHA256, keyb, 15)) {
+        case Ok(_t, _a) { println("mac-truncated-15 ok"); }
+        case Error(why) { println("mac-truncated-15 error " + why); }
+    }
+    match (seachest_mac_key_generate(m, SEACHEST_SHA256)) {
+        case Ok(k2, _a) { println("mac-generate " + to_text(bytes_of(seachest_mac(m, k2, msg)).len())); }
+        case Error(why) { println("mac-generate error " + why); }
+    }
+}
+
+void kdf_lines(SeachestModule m) {
+    println("hkdf-sha256 " + bytes_result(seachest_hkdf(m, SEACHEST_SHA256, counting(22, 11), counting(13, 0), counting(10, 240), 42)));
+    println("hkdf-sha512 " + bytes_result(seachest_hkdf(m, SEACHEST_SHA512, counting(64, 1), new List<int>(), text("info"), 100)));
+    println("hkdf-short " + bytes_result(seachest_hkdf(m, SEACHEST_SHA256, counting(22, 11), counting(13, 0), counting(10, 240), 15)));
+    println("hkdf-empty-ikm " + bytes_result(seachest_hkdf(m, SEACHEST_SHA256, new List<int>(), counting(13, 0), counting(10, 240), 32)));
+    println("pbkdf2-sha256 " + bytes_result(seachest_pbkdf2(m, SEACHEST_SHA256, text("correct horse battery staple"), counting(16, 5), 1000, 32)));
+    println("pbkdf2-sha512 " + bytes_result(seachest_pbkdf2(m, SEACHEST_SHA512, text("correct horse battery staple"), counting(16, 5), 2000, 64)));
+    println("pbkdf2-few-iterations " + bytes_result(seachest_pbkdf2(m, SEACHEST_SHA256, text("pw"), counting(16, 5), 999, 32)));
+    println("pbkdf2-short-salt " + bytes_result(seachest_pbkdf2(m, SEACHEST_SHA256, text("pw"), counting(15, 5), 1000, 32)));
+    println("pbkdf2-sha384 " + bytes_result(seachest_pbkdf2(m, SEACHEST_SHA384, text("pw"), counting(16, 5), 1000, 32)));
+}
+
+void aead_lines(SeachestModule m) {
+    List<int> aad = text("Seachest header");
+    List<int> pt = text("Attack at dawn, said the Seachest test, in plain text.");
+    match (seachest_aead_key_import(m, counting(32, 77))) {
+        case Ok(k, approved) {
+            println("aead-import " + to_text(approved));
+            List<int> sealed = bytes_of(seachest_aead_seal(m, k, aad, pt));
+            println("aead-sealed " + hex(sealed));
+            println("aead-open " + bytes_result(seachest_aead_open(m, k, aad, sealed)));
+            println("aead-open-flipped-iv " + bytes_result(seachest_aead_open(m, k, aad, flipped(sealed, 0))));
+            println("aead-open-flipped-ct " + bytes_result(seachest_aead_open(m, k, aad, flipped(sealed, 20))));
+            println("aead-open-flipped-tag " + bytes_result(seachest_aead_open(m, k, aad, flipped(sealed, sealed.len() - 1))));
+            println("aead-open-other-aad " + bytes_result(seachest_aead_open(m, k, text("Seachest headex"), sealed)));
+            println("aead-open-short " + bytes_result(seachest_aead_open(m, k, aad, seachest_slice(sealed, 0, 27))));
+            List<int> again = bytes_of(seachest_aead_seal(m, k, aad, pt));
+            println("aead-fresh-iv " + to_text(!seachest_same_bytes(seachest_slice(again, 0, 12), seachest_slice(sealed, 0, 12))));
+            seachest_aead_key_zeroise(k);
+            println("aead-after-zeroise " + bytes_result(seachest_aead_open(m, k, aad, sealed)));
+        }
+        case Error(why) { println("aead-import error " + why); }
+    }
+    match (seachest_aead_key_import(m, counting(31, 0))) {
+        case Ok(_k, _a) { println("aead-short-key ok"); }
+        case Error(why) { println("aead-short-key error " + why); }
+    }
+    match (seachest_aead_key_generate(m)) {
+        case Ok(k3, _a) {
+            List<int> s3 = bytes_of(seachest_aead_seal(m, k3, new List<int>(), pt));
+            println("aead-generated-roundtrip " + bytes_result(seachest_aead_open(m, k3, new List<int>(), s3)));
+        }
+        case Error(why) { println("aead-generate error " + why); }
+    }
+}
+
+void signature_lines(SeachestModule m, int kind, string name, List<int> ctx) {
+    List<int> msg = text("Seachest signs this message.");
+    match (seachest_signing_key_generate(m, kind)) {
+        case Ok(k, approved) {
+            List<int> pk = seachest_signing_public_key(k);
+            println("sig-" + name + "-keygen " + to_text(approved) + " pk " + hex(pk));
+            List<int> sig = bytes_of(seachest_sign(m, k, msg, ctx));
+            println("sig-" + name + "-signature " + hex(sig));
+            println("sig-" + name + "-verify " + check_result(seachest_verify(m, kind, pk, msg, ctx, sig)));
+            println("sig-" + name + "-other-msg " + check_result(seachest_verify(m, kind, pk, text("Seachest signs this messagf"), ctx, sig)));
+            println("sig-" + name + "-flipped-first " + check_result(seachest_verify(m, kind, pk, msg, ctx, flipped(sig, 0))));
+            println("sig-" + name + "-flipped-last " + check_result(seachest_verify(m, kind, pk, msg, ctx, flipped(sig, sig.len() - 1))));
+            println("sig-" + name + "-truncated " + check_result(seachest_verify(m, kind, pk, msg, ctx, seachest_slice(sig, 0, sig.len() - 1))));
+            println("sig-" + name + "-other-key " + check_result(seachest_verify(m, kind, flipped(pk, pk.len() - 1), msg, ctx, sig)));
+            if (ctx.len() > 0) { println("sig-" + name + "-other-context " + check_result(seachest_verify(m, kind, pk, msg, text("Seachest contexu"), sig))); }
+            seachest_signing_key_zeroise(k);
+            println("sig-" + name + "-after-zeroise " + bytes_result(seachest_sign(m, k, msg, ctx)));
+        }
+        case Error(why) { println("sig-" + name + "-keygen error " + why); }
+    }
+}
+
+void hybrid_halves_lines(SeachestModule m) {
+    // Each half of a hybrid signature alone must not verify as the hybrid.
+    List<int> msg = text("hybrid halves");
+    match (seachest_signing_key_generate(m, SEACHEST_SIG_HYBRID)) {
+        case Ok(k, _a) {
+            List<int> pk = seachest_signing_public_key(k);
+            List<int> sig = bytes_of(seachest_sign(m, k, msg, new List<int>()));
+            List<int> zero_ec = seachest_concat(counting(96, 0), seachest_slice(sig, 96, sig.len()));
+            println("hybrid-ecdsa-half-zeroed " + check_result(seachest_verify(m, SEACHEST_SIG_HYBRID, pk, msg, new List<int>(), zero_ec)));
+            List<int> pq_flip = flipped(sig, 200);
+            println("hybrid-mldsa-half-flipped " + check_result(seachest_verify(m, SEACHEST_SIG_HYBRID, pk, msg, new List<int>(), pq_flip)));
+            // The ML-DSA half alone does not verify under the bare ML-DSA key: it is bound.
+            println("hybrid-mldsa-half-alone " + check_result(seachest_verify(m, SEACHEST_MLDSA_87, seachest_slice(pk, 96, pk.len()), msg, new List<int>(), seachest_slice(sig, 96, sig.len()))));
+        }
+        case Error(why) { println("hybrid-halves error " + why); }
+    }
+    println("sig-ecdsa-with-context " + check_result(seachest_verify(m, SEACHEST_ECDSA_P256, counting(64, 0), msg, text("x"), counting(64, 0))));
+    println("sig-unknown-kind " + check_result(seachest_verify(m, 99, counting(64, 0), msg, new List<int>(), counting(64, 0))));
+}
+
+void kem_lines(SeachestModule m, int kind, string name) {
+    List<int> info = text("Seachest session 1");
+    match (seachest_kem_key_generate(m, kind)) {
+        case Ok(k, approved) {
+            List<int> pk = seachest_kem_public_key(k);
+            println("kem-" + name + "-keygen " + to_text(approved) + " pk-bytes " + to_text(pk.len()));
+            match (seachest_kem_encapsulate(m, kind, pk, info, 32)) {
+                case Ok(ct, key, a2) {
+                    println("kem-" + name + "-encapsulate " + to_text(a2) + " ct-bytes " + to_text(ct.len()) + " key-bytes " + to_text(key.len()));
+                    List<int> back = bytes_of(seachest_kem_decapsulate(m, k, ct, info, 32));
+                    println("kem-" + name + "-agree " + to_text(seachest_same_bytes(key, back)));
+                    List<int> other_info = bytes_of(seachest_kem_decapsulate(m, k, ct, text("Seachest session 2"), 32));
+                    println("kem-" + name + "-other-info-differs " + to_text(!seachest_same_bytes(key, other_info)));
+                    List<int> longer = bytes_of(seachest_kem_decapsulate(m, k, ct, info, 64));
+                    println("kem-" + name + "-length-64 " + to_text(longer.len()) + " differs " + to_text(!seachest_same_bytes(key, seachest_slice(longer, 0, 32))));
+                    SeachestBytes tampered = seachest_kem_decapsulate(m, k, flipped(ct, ct.len() - 1), info, 32);
+                    match (tampered) {
+                        case Ok(t, _a) { println("kem-" + name + "-tampered key-differs " + to_text(!seachest_same_bytes(key, t))); }
+                        case Error(why) { println("kem-" + name + "-tampered error " + why); }
+                    }
+                    println("kem-" + name + "-short-ct " + bytes_result(seachest_kem_decapsulate(m, k, seachest_slice(ct, 0, ct.len() - 1), info, 32)));
+                    println("kem-" + name + "-length-15 " + bytes_result(seachest_kem_decapsulate(m, k, ct, info, 15)));
+                }
+                case Error(why) { println("kem-" + name + "-encapsulate error " + why); }
+            }
+            match (seachest_kem_encapsulate(m, kind, seachest_slice(pk, 0, pk.len() - 1), info, 32)) {
+                case Ok(_c, _k, _a) { println("kem-" + name + "-short-pk ok"); }
+                case Error(why) { println("kem-" + name + "-short-pk error " + why); }
+            }
+            seachest_kem_key_zeroise(k);
+        }
+        case Error(why) { println("kem-" + name + "-keygen error " + why); }
+    }
+}
+
+void main() {
+    fresh_handle_lines();
+    failure_lines();
+    SeachestModule m = kat_handle();
+    println("kat " + status(m));
+    digest_lines(m);
+    mac_lines(m);
+    kdf_lines(m);
+    aead_lines(m);
+    signature_lines(m, SEACHEST_ECDSA_P256, "p256", new List<int>());
+    signature_lines(m, SEACHEST_ECDSA_P384, "p384", new List<int>());
+    signature_lines(m, SEACHEST_MLDSA_87, "mldsa87", text("Seachest context"));
+    signature_lines(m, SEACHEST_SIG_HYBRID, "hybrid", text("Seachest context"));
+    hybrid_halves_lines(m);
+    kem_lines(m, SEACHEST_ECDH_P256, "p256");
+    kem_lines(m, SEACHEST_ECDH_P384, "p384");
+    kem_lines(m, SEACHEST_MLKEM_1024, "mlkem1024");
+    kem_lines(m, SEACHEST_KEM_HYBRID, "hybrid");
+    println("final " + status(m));
+}

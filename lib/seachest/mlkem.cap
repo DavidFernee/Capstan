@@ -1,0 +1,515 @@
+// Seachest internal: ML-KEM (FIPS 203), the internal algorithms ML-KEM.KeyGen_internal,
+// Encaps_internal and Decaps_internal, with the input checks of FIPS 203 §7.2 and §7.3.
+// Not part of the public API: lib/seachest/api.cap supplies the randomness (d, z, m) from
+// the DRBG and wraps the keys in opaque handles. The parameter set is a value
+// (sc_mlkem_1024(); sc_mlkem_512() and sc_mlkem_768() for interoperability tests), so
+// every function takes it.
+//
+// Secret: d, z, m, the decapsulation key dk (s-hat, z), r, the noise polynomials, the
+// decrypted message m' and the shared keys. Public: rho, the encapsulation key ek, the
+// matrix A-hat and the ciphertext c. Constant time:
+// - Arithmetic mod q = 3329 is Barrett-style multiply-and-shift (sc_mlkem_divq, exact
+//   for every input below 2^24; see there) and branch-free conditional subtraction
+//   (sc_mlkem_csub); there is no `%` or `/` on secret values. Compress_d divides by q
+//   the same way.
+// - The NTT, its inverse, the base-case products, CBD sampling, encoding and decoding
+//   have loop bounds and indices fixed by the parameter set.
+// - Only SampleNTT (rejection sampling of the public matrix from rho) branches on data,
+//   and that data is public.
+// - Decaps compares c with the re-encryption c' by OR-ing the XOR of every byte, and
+//   selects K' or K-bar with a mask, so whether the ciphertext was valid does not show in
+//   timing (FIPS 203 §6.3, implicit rejection).
+// - The checks on ek (modulus check) and dk (hash check) depend only on public data or on
+//   the integrity of dk, which a caller is told about; they may return early.
+// Secret working lists are overwritten with zeros before returning.
+
+import "keccak.cap";
+
+const int SC_MLKEM_Q = 3329;
+const int SC_MLKEM_N = 256;
+// floor(y / q) = (y * SC_MLKEM_DIV_M) >>> SC_MLKEM_DIV_K for 0 <= y < 2^24.
+const int SC_MLKEM_DIV_M = 20642679;
+const int SC_MLKEM_DIV_K = 36;
+// 128^-1 mod q, the scale of the inverse NTT.
+const int SC_MLKEM_NINV = 3303;
+// The primitive 256th root of unity mod q.
+const int SC_MLKEM_ZETA = 17;
+
+// A parameter set (FIPS 203 §8, Table 2).
+struct ScMlkemParams {
+    int k;
+    int eta1;
+    int eta2;
+    int du;
+    int dv;
+}
+
+ScMlkemParams sc_mlkem_1024() { return new ScMlkemParams{k: 4, eta1: 2, eta2: 2, du: 11, dv: 5}; }
+
+ScMlkemParams sc_mlkem_768() { return new ScMlkemParams{k: 3, eta1: 2, eta2: 2, du: 10, dv: 4}; }
+
+ScMlkemParams sc_mlkem_512() { return new ScMlkemParams{k: 2, eta1: 3, eta2: 2, du: 10, dv: 4}; }
+
+// Byte lengths (FIPS 203 Table 3).
+int sc_mlkem_ek_len(ScMlkemParams p) { return 384 * p.k + 32; }
+
+int sc_mlkem_dk_len(ScMlkemParams p) { return 768 * p.k + 96; }
+
+int sc_mlkem_ct_len(ScMlkemParams p) { return 32 * ((p.du * p.k) + p.dv); }
+
+// A key pair: ek (sc_mlkem_ek_len bytes, public) and dk (sc_mlkem_dk_len bytes, secret).
+struct ScMlkemKeys {
+    List<int> ek;
+    List<int> dk;
+}
+
+// The result of Encaps: ok is false, with empty k and c, if ek fails the input checks.
+// k (32 bytes) is secret; c (sc_mlkem_ct_len bytes) is public.
+struct ScMlkemEncaps {
+    bool ok;
+    List<int> k;
+    List<int> c;
+}
+
+// The result of Decaps: ok is false, with an empty k, if dk or c fails the input checks.
+// k (32 bytes) is secret. An invalid ciphertext of the right length is not an error: it
+// gives the implicit-rejection key.
+struct ScMlkemDecaps {
+    bool ok;
+    List<int> k;
+}
+
+// --- Arithmetic mod q -------------------------------------------------------------
+
+// x - q if x >= q, else x, for 0 <= x < 2q, without a branch.
+int sc_mlkem_csub(int x) {
+    int y = x - SC_MLKEM_Q;
+    return y + ((y >> 63) & SC_MLKEM_Q);
+}
+
+// floor(y / q) for 0 <= y < 2^24. With M = floor(2^36 / q) + 1, M q = 2^36 + e where
+// e = 1655, so y M / 2^36 = y / q + y e / (q 2^36), and the error term is below 1 / q
+// because y e < 2^24 * 2^11 = 2^35: the floor is exact. y M < 2^49 cannot overflow.
+int sc_mlkem_divq(int y) {
+    return (y * SC_MLKEM_DIV_M) >>> SC_MLKEM_DIV_K;
+}
+
+// a mod q for 0 <= a < 2^24.
+int sc_mlkem_reduce(int a) {
+    return a - (sc_mlkem_divq(a) * SC_MLKEM_Q);
+}
+
+int sc_mlkem_mul(int a, int b) { return sc_mlkem_reduce(a * b); }
+
+int sc_mlkem_add(int a, int b) { return sc_mlkem_csub(a + b); }
+
+int sc_mlkem_sub(int a, int b) { return sc_mlkem_csub(a - b + SC_MLKEM_Q); }
+
+int sc_mlkem_bitrev7(int i) {
+    int r = 0;
+    for (int b = 0; b < 7; b += 1) { r = r | (((i >>> b) & 1) << (6 - b)); }
+    return r;
+}
+
+// zeta^BitRev7(i) for i = 0..127 (FIPS 203 §4.3), then zeta^(2 BitRev7(i) + 1) for
+// i = 0..127 at offset 128 (the base-case multiplication's gammas, §4.3.1).
+List<int> sc_mlkem_zetas() {
+    List<int> pw = new List<int>();
+    int x = 1;
+    for (int i = 0; i < 256; i += 1) {
+        pw.push(x);
+        x = sc_mlkem_mul(x, SC_MLKEM_ZETA);
+    }
+    List<int> z = new List<int>();
+    for (int i = 0; i < 128; i += 1) { z.push(pw[sc_mlkem_bitrev7(i)]); }
+    for (int i = 0; i < 128; i += 1) { z.push(pw[(2 * sc_mlkem_bitrev7(i)) + 1]); }
+    return z;
+}
+
+// --- Polynomials: 256 coefficients in [0, q) at f[off .. off + 256) ---------------
+
+List<int> sc_mlkem_zeros(int n) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < n; i += 1) { out.push(0); }
+    return out;
+}
+
+void sc_mlkem_wipe(List<int> a) {
+    for (int i = 0; i < a.len(); i += 1) { a[i] = 0; }
+}
+
+// NTT in place (FIPS 203 Algorithm 9).
+void sc_mlkem_ntt(List<int> f, int off, List<int> zetas) {
+    int i = 1;
+    for (int len = 128; len >= 2; len = len / 2) {
+        for (int start = 0; start < 256; start += 2 * len) {
+            int zeta = zetas[i];
+            i += 1;
+            for (int j = off + start; j < off + start + len; j += 1) {
+                int t = sc_mlkem_mul(zeta, f[j + len]);
+                f[j + len] = sc_mlkem_sub(f[j], t);
+                f[j] = sc_mlkem_add(f[j], t);
+            }
+        }
+    }
+}
+
+// Inverse NTT in place (FIPS 203 Algorithm 10).
+void sc_mlkem_intt(List<int> f, int off, List<int> zetas) {
+    int i = 127;
+    for (int len = 2; len <= 128; len = len * 2) {
+        for (int start = 0; start < 256; start += 2 * len) {
+            int zeta = zetas[i];
+            i -= 1;
+            for (int j = off + start; j < off + start + len; j += 1) {
+                int t = f[j];
+                f[j] = sc_mlkem_add(t, f[j + len]);
+                f[j + len] = sc_mlkem_mul(zeta, sc_mlkem_sub(f[j + len], t));
+            }
+        }
+    }
+    for (int j = off; j < off + 256; j += 1) { f[j] = sc_mlkem_mul(f[j], SC_MLKEM_NINV); }
+}
+
+// acc[ao ..] += f[fo ..] * g[go ..] in the NTT domain (FIPS 203 Algorithms 11 and 12).
+void sc_mlkem_basemul_acc(List<int> acc, int ao, List<int> f, int fo, List<int> g, int go, List<int> zetas) {
+    for (int i = 0; i < 128; i += 1) {
+        int a0 = f[fo + (2 * i)];
+        int a1 = f[fo + (2 * i) + 1];
+        int b0 = g[go + (2 * i)];
+        int b1 = g[go + (2 * i) + 1];
+        int c0 = sc_mlkem_add(sc_mlkem_mul(a0, b0), sc_mlkem_mul(sc_mlkem_mul(a1, b1), zetas[128 + i]));
+        int c1 = sc_mlkem_add(sc_mlkem_mul(a0, b1), sc_mlkem_mul(a1, b0));
+        acc[ao + (2 * i)] = sc_mlkem_add(acc[ao + (2 * i)], c0);
+        acc[ao + (2 * i) + 1] = sc_mlkem_add(acc[ao + (2 * i) + 1], c1);
+    }
+}
+
+// --- Sampling ---------------------------------------------------------------------
+
+// SampleNTT (FIPS 203 Algorithm 7) from SHAKE128(rho || j || i), into a[off ..]. rho is
+// public, so the rejection loop may branch on the bytes.
+void sc_mlkem_sample_ntt(List<int> a, int off, List<int> rho, int j, int i) {
+    ScKeccak x = sc_shake128_new();
+    sc_keccak_absorb(x, rho);
+    sc_keccak_absorb_byte(x, j);
+    sc_keccak_absorb_byte(x, i);
+    int n = 0;
+    while (n < 256) {
+        int c0 = sc_keccak_squeeze_byte(x);
+        int c1 = sc_keccak_squeeze_byte(x);
+        int c2 = sc_keccak_squeeze_byte(x);
+        int d1 = c0 + (256 * (c1 & 15));
+        int d2 = (c1 >>> 4) + (16 * c2);
+        if (d1 < SC_MLKEM_Q) {
+            a[off + n] = d1;
+            n += 1;
+        }
+        if (d2 < SC_MLKEM_Q && n < 256) {
+            a[off + n] = d2;
+            n += 1;
+        }
+    }
+}
+
+// A-hat (FIPS 203 Algorithm 13 lines 3-7, Algorithm 14 lines 4-8): entry (i, j) at
+// offset 256 (k i + j).
+List<int> sc_mlkem_expand_a(ScMlkemParams p, List<int> rho) {
+    List<int> a = sc_mlkem_zeros(256 * p.k * p.k);
+    for (int i = 0; i < p.k; i += 1) {
+        for (int j = 0; j < p.k; j += 1) { sc_mlkem_sample_ntt(a, 256 * ((p.k * i) + j), rho, j, i); }
+    }
+    return a;
+}
+
+// SamplePolyCBD_eta(PRF_eta(s, b)) (FIPS 203 Algorithm 8 and §4.1) into f[off ..]. The
+// bits are secret: they only flow through arithmetic.
+void sc_mlkem_cbd_prf(List<int> f, int off, int eta, List<int> s, int b) {
+    ScKeccak x = sc_shake256_new();
+    sc_keccak_absorb(x, s);
+    sc_keccak_absorb_byte(x, b);
+    List<int> buf = sc_keccak_squeeze(x, 64 * eta);
+    sc_keccak_wipe(x);
+    for (int i = 0; i < 256; i += 1) {
+        int xs = 0;
+        int ys = 0;
+        for (int j = 0; j < eta; j += 1) {
+            int bx = (2 * i * eta) + j;
+            int by = bx + eta;
+            xs += (buf[bx >>> 3] >>> (bx & 7)) & 1;
+            ys += (buf[by >>> 3] >>> (by & 7)) & 1;
+        }
+        f[off + i] = sc_mlkem_csub(xs - ys + SC_MLKEM_Q);
+    }
+    sc_mlkem_wipe(buf);
+}
+
+// --- Encoding ---------------------------------------------------------------------
+
+// ByteEncode_d (FIPS 203 Algorithm 5) of count coefficients f[off ..], each below 2^d,
+// appended to out.
+void sc_mlkem_encode(List<int> out, List<int> f, int off, int count, int d) {
+    int acc = 0;
+    int bits = 0;
+    for (int i = 0; i < count; i += 1) {
+        acc = acc | (f[off + i] << bits);
+        bits += d;
+        while (bits >= 8) {
+            out.push(acc & 0xFF);
+            acc = acc >>> 8;
+            bits -= 8;
+        }
+    }
+}
+
+// ByteDecode_d (FIPS 203 Algorithm 6) of count coefficients from b[from ..] into
+// f[off ..]. For d = 12 the values are reduced mod q (branch-free); every whole number
+// of coefficients fills whole bytes here.
+void sc_mlkem_decode(List<int> f, int off, int count, int d, List<int> b, int from) {
+    int acc = 0;
+    int bits = 0;
+    int at = from;
+    int mask = (1 << d) - 1;
+    for (int i = 0; i < count; i += 1) {
+        while (bits < d) {
+            acc = acc | (b[at] << bits);
+            at += 1;
+            bits += 8;
+        }
+        int v = acc & mask;
+        acc = acc >>> d;
+        bits -= d;
+        if (d == 12) { v = sc_mlkem_csub(v); }
+        f[off + i] = v;
+    }
+}
+
+// Compress_d (FIPS 203 §4.2.1): round(2^d x / q) mod 2^d, for x in [0, q).
+int sc_mlkem_compress(int x, int d) {
+    return sc_mlkem_divq((x << d) + 1664) & ((1 << d) - 1);
+}
+
+// Decompress_d: round(q y / 2^d).
+int sc_mlkem_decompress(int y, int d) {
+    return ((y * SC_MLKEM_Q) + (1 << (d - 1))) >>> d;
+}
+
+// --- K-PKE (FIPS 203 §5) ----------------------------------------------------------
+
+// G(d || k) = SHA3-512, split into rho and sigma; keys appended to ek and dkp.
+void sc_mlkem_pke_keygen(ScMlkemParams p, List<int> d, List<int> zetas, List<int> ek, List<int> dkp) {
+    List<int> gin = new List<int>();
+    for (int i = 0; i < 32; i += 1) { gin.push(d[i]); }
+    gin.push(p.k);
+    List<int> g = sc_sha3_512(gin);
+    sc_mlkem_wipe(gin);
+    List<int> rho = new List<int>();
+    List<int> sigma = new List<int>();
+    for (int i = 0; i < 32; i += 1) {
+        rho.push(g[i]);
+        sigma.push(g[32 + i]);
+    }
+    sc_mlkem_wipe(g);
+    List<int> a = sc_mlkem_expand_a(p, rho);
+    List<int> s = sc_mlkem_zeros(256 * p.k);
+    List<int> e = sc_mlkem_zeros(256 * p.k);
+    for (int i = 0; i < p.k; i += 1) { sc_mlkem_cbd_prf(s, 256 * i, p.eta1, sigma, i); }
+    for (int i = 0; i < p.k; i += 1) { sc_mlkem_cbd_prf(e, 256 * i, p.eta1, sigma, p.k + i); }
+    for (int i = 0; i < p.k; i += 1) {
+        sc_mlkem_ntt(s, 256 * i, zetas);
+        sc_mlkem_ntt(e, 256 * i, zetas);
+    }
+    // t-hat = A-hat s-hat + e-hat, accumulated into e.
+    for (int i = 0; i < p.k; i += 1) {
+        for (int j = 0; j < p.k; j += 1) { sc_mlkem_basemul_acc(e, 256 * i, a, 256 * ((p.k * i) + j), s, 256 * j, zetas); }
+    }
+    sc_mlkem_encode(ek, e, 0, 256 * p.k, 12);
+    for (int i = 0; i < 32; i += 1) { ek.push(rho[i]); }
+    sc_mlkem_encode(dkp, s, 0, 256 * p.k, 12);
+    sc_mlkem_wipe(s);
+    sc_mlkem_wipe(e);
+    sc_mlkem_wipe(sigma);
+}
+
+// K-PKE.Encrypt(ek, m, r) (FIPS 203 Algorithm 14). ek must already have passed the
+// length check; its coefficients are reduced as they are decoded.
+List<int> sc_mlkem_pke_encrypt(ScMlkemParams p, List<int> ek, List<int> m, List<int> r, List<int> zetas) {
+    int k = p.k;
+    List<int> t = sc_mlkem_zeros(256 * k);
+    sc_mlkem_decode(t, 0, 256 * k, 12, ek, 0);
+    List<int> rho = new List<int>();
+    for (int i = 0; i < 32; i += 1) { rho.push(ek[(384 * k) + i]); }
+    List<int> a = sc_mlkem_expand_a(p, rho);
+    List<int> y = sc_mlkem_zeros(256 * k);
+    List<int> e1 = sc_mlkem_zeros(256 * k);
+    List<int> e2 = sc_mlkem_zeros(256);
+    for (int i = 0; i < k; i += 1) { sc_mlkem_cbd_prf(y, 256 * i, p.eta1, r, i); }
+    for (int i = 0; i < k; i += 1) { sc_mlkem_cbd_prf(e1, 256 * i, p.eta2, r, k + i); }
+    sc_mlkem_cbd_prf(e2, 0, p.eta2, r, 2 * k);
+    for (int i = 0; i < k; i += 1) { sc_mlkem_ntt(y, 256 * i, zetas); }
+    // u = NTT^-1(A-hat^T y-hat) + e1
+    List<int> u = sc_mlkem_zeros(256 * k);
+    for (int i = 0; i < k; i += 1) {
+        for (int j = 0; j < k; j += 1) { sc_mlkem_basemul_acc(u, 256 * i, a, 256 * ((k * j) + i), y, 256 * j, zetas); }
+        sc_mlkem_intt(u, 256 * i, zetas);
+    }
+    for (int i = 0; i < 256 * k; i += 1) { u[i] = sc_mlkem_add(u[i], e1[i]); }
+    // v = NTT^-1(t-hat^T y-hat) + e2 + Decompress_1(m)
+    List<int> v = sc_mlkem_zeros(256);
+    for (int j = 0; j < k; j += 1) { sc_mlkem_basemul_acc(v, 0, t, 256 * j, y, 256 * j, zetas); }
+    sc_mlkem_intt(v, 0, zetas);
+    for (int i = 0; i < 256; i += 1) {
+        int bit = (m[i >>> 3] >>> (i & 7)) & 1;
+        v[i] = sc_mlkem_add(sc_mlkem_add(v[i], e2[i]), bit * 1665);
+    }
+    for (int i = 0; i < 256 * k; i += 1) { u[i] = sc_mlkem_compress(u[i], p.du); }
+    for (int i = 0; i < 256; i += 1) { v[i] = sc_mlkem_compress(v[i], p.dv); }
+    List<int> c = new List<int>();
+    sc_mlkem_encode(c, u, 0, 256 * k, p.du);
+    sc_mlkem_encode(c, v, 0, 256, p.dv);
+    sc_mlkem_wipe(y);
+    sc_mlkem_wipe(e1);
+    sc_mlkem_wipe(e2);
+    sc_mlkem_wipe(u);
+    sc_mlkem_wipe(v);
+    return c;
+}
+
+// K-PKE.Decrypt(dk_pke, c) (FIPS 203 Algorithm 15), dk_pke = dk[0 .. 384k).
+List<int> sc_mlkem_pke_decrypt(ScMlkemParams p, List<int> dk, List<int> c, List<int> zetas) {
+    int k = p.k;
+    List<int> u = sc_mlkem_zeros(256 * k);
+    List<int> v = sc_mlkem_zeros(256);
+    sc_mlkem_decode(u, 0, 256 * k, p.du, c, 0);
+    sc_mlkem_decode(v, 0, 256, p.dv, c, 32 * p.du * k);
+    for (int i = 0; i < 256 * k; i += 1) { u[i] = sc_mlkem_decompress(u[i], p.du); }
+    for (int i = 0; i < 256; i += 1) { v[i] = sc_mlkem_decompress(v[i], p.dv); }
+    List<int> s = sc_mlkem_zeros(256 * k);
+    sc_mlkem_decode(s, 0, 256 * k, 12, dk, 0);
+    List<int> w = sc_mlkem_zeros(256);
+    for (int i = 0; i < k; i += 1) {
+        sc_mlkem_ntt(u, 256 * i, zetas);
+        sc_mlkem_basemul_acc(w, 0, s, 256 * i, u, 256 * i, zetas);
+    }
+    sc_mlkem_intt(w, 0, zetas);
+    for (int i = 0; i < 256; i += 1) { w[i] = sc_mlkem_compress(sc_mlkem_sub(v[i], w[i]), 1); }
+    List<int> m = new List<int>();
+    sc_mlkem_encode(m, w, 0, 256, 1);
+    sc_mlkem_wipe(s);
+    sc_mlkem_wipe(w);
+    return m;
+}
+
+// --- ML-KEM (FIPS 203 §6, §7) -----------------------------------------------------
+
+List<int> sc_mlkem_concat(List<int> a, List<int> b) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < a.len(); i += 1) { out.push(a[i]); }
+    for (int i = 0; i < b.len(); i += 1) { out.push(b[i]); }
+    return out;
+}
+
+List<int> sc_mlkem_slice(List<int> a, int from, int to) {
+    List<int> out = new List<int>();
+    for (int i = from; i < to; i += 1) { out.push(a[i]); }
+    return out;
+}
+
+bool sc_mlkem_bytes_ok(List<int> b) {
+    int bad = 0;
+    for (int i = 0; i < b.len(); i += 1) { bad = bad | (b[i] & ~0xFF); }
+    return bad == 0;
+}
+
+// ML-KEM.KeyGen_internal(d, z) (FIPS 203 Algorithm 16). d and z are 32 secret bytes
+// each (from the DRBG); any other length gives empty keys.
+ScMlkemKeys sc_mlkem_keygen(ScMlkemParams p, List<int> d, List<int> z) {
+    List<int> ek = new List<int>();
+    List<int> dk = new List<int>();
+    if (d.len() != 32 || z.len() != 32 || !sc_mlkem_bytes_ok(d) || !sc_mlkem_bytes_ok(z)) {
+        return new ScMlkemKeys{ek: ek, dk: dk};
+    }
+    List<int> zetas = sc_mlkem_zetas();
+    sc_mlkem_pke_keygen(p, d, zetas, ek, dk);
+    for (int i = 0; i < ek.len(); i += 1) { dk.push(ek[i]); }
+    List<int> h = sc_sha3_256(ek);
+    for (int i = 0; i < 32; i += 1) { dk.push(h[i]); }
+    for (int i = 0; i < 32; i += 1) { dk.push(z[i]); }
+    return new ScMlkemKeys{ek: ek, dk: dk};
+}
+
+// The encapsulation-key check of FIPS 203 §7.2: the length, and the modulus check
+// (every 12-bit coefficient of ek[0 .. 384k) is below q). ek is public.
+bool sc_mlkem_ek_check(ScMlkemParams p, List<int> ek) {
+    if (ek.len() != sc_mlkem_ek_len(p) || !sc_mlkem_bytes_ok(ek)) { return false; }
+    for (int i = 0; i < 384 * p.k; i += 3) {
+        int d1 = ek[i] | ((ek[i + 1] & 15) << 8);
+        int d2 = (ek[i + 1] >>> 4) | (ek[i + 2] << 4);
+        if (d1 >= SC_MLKEM_Q || d2 >= SC_MLKEM_Q) { return false; }
+    }
+    return true;
+}
+
+// The decapsulation-key check of FIPS 203 §7.3: the length, and the hash check
+// H(dk[384k .. 768k + 32]) = dk[768k + 32 .. 768k + 64]. Compared without an early exit.
+bool sc_mlkem_dk_check(ScMlkemParams p, List<int> dk) {
+    if (dk.len() != sc_mlkem_dk_len(p) || !sc_mlkem_bytes_ok(dk)) { return false; }
+    int k = p.k;
+    List<int> h = sc_sha3_256(sc_mlkem_slice(dk, 384 * k, (768 * k) + 32));
+    int diff = 0;
+    for (int i = 0; i < 32; i += 1) { diff = diff | (h[i] ^ dk[(768 * k) + 32 + i]); }
+    return diff == 0;
+}
+
+// ML-KEM.Encaps_internal(ek, m) (FIPS 203 Algorithm 17) after the §7.2 checks on ek. m
+// is 32 secret bytes (from the DRBG).
+ScMlkemEncaps sc_mlkem_encaps(ScMlkemParams p, List<int> ek, List<int> m) {
+    if (!sc_mlkem_ek_check(p, ek) || m.len() != 32 || !sc_mlkem_bytes_ok(m)) {
+        return new ScMlkemEncaps{ok: false, k: new List<int>(), c: new List<int>()};
+    }
+    List<int> zetas = sc_mlkem_zetas();
+    List<int> gin = sc_mlkem_concat(m, sc_sha3_256(ek));
+    List<int> g = sc_sha3_512(gin);
+    List<int> key = sc_mlkem_slice(g, 0, 32);
+    List<int> r = sc_mlkem_slice(g, 32, 64);
+    List<int> c = sc_mlkem_pke_encrypt(p, ek, m, r, zetas);
+    sc_mlkem_wipe(gin);
+    sc_mlkem_wipe(g);
+    sc_mlkem_wipe(r);
+    return new ScMlkemEncaps{ok: true, k: key, c: c};
+}
+
+// ML-KEM.Decaps_internal(dk, c) (FIPS 203 Algorithm 18) after the §7.3 checks
+// (ciphertext length, decapsulation-key length and hash check). c is public.
+ScMlkemDecaps sc_mlkem_decaps(ScMlkemParams p, List<int> dk, List<int> c) {
+    if (c.len() != sc_mlkem_ct_len(p) || !sc_mlkem_bytes_ok(c) || !sc_mlkem_dk_check(p, dk)) {
+        return new ScMlkemDecaps{ok: false, k: new List<int>()};
+    }
+    int k = p.k;
+    List<int> zetas = sc_mlkem_zetas();
+    List<int> ekp = sc_mlkem_slice(dk, 384 * k, (768 * k) + 32);
+    List<int> h = sc_mlkem_slice(dk, (768 * k) + 32, (768 * k) + 64);
+    List<int> z = sc_mlkem_slice(dk, (768 * k) + 64, (768 * k) + 96);
+    List<int> m2 = sc_mlkem_pke_decrypt(p, dk, c, zetas);
+    List<int> gin = sc_mlkem_concat(m2, h);
+    List<int> g = sc_sha3_512(gin);
+    List<int> r2 = sc_mlkem_slice(g, 32, 64);
+    List<int> zc = sc_mlkem_concat(z, c);
+    List<int> kbar = sc_shake256(zc, 32);
+    sc_mlkem_wipe(zc);
+    List<int> c2 = sc_mlkem_pke_encrypt(p, ekp, m2, r2, zetas);
+    // diff is 0 when c = c'; mask is all ones when they differ, without a branch.
+    int diff = 0;
+    for (int i = 0; i < c.len(); i += 1) { diff = diff | (c[i] ^ c2[i]); }
+    int mask = (0 - diff) >> 63;
+    List<int> key = new List<int>();
+    for (int i = 0; i < 32; i += 1) { key.push(g[i] ^ (mask & (g[i] ^ kbar[i]))); }
+    sc_mlkem_wipe(m2);
+    sc_mlkem_wipe(gin);
+    sc_mlkem_wipe(g);
+    sc_mlkem_wipe(r2);
+    sc_mlkem_wipe(kbar);
+    sc_mlkem_wipe(z);
+    sc_mlkem_wipe(c2);
+    return new ScMlkemDecaps{ok: true, k: key};
+}

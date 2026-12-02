@@ -1,0 +1,98 @@
+// spec: builtins.crypto
+// Built with lib/seachest/mlkem.cap (and keccak.cap) and run by
+// tests/seachest/l5-pqc/check.py. Reads one request per line on standard input, fields
+// separated by spaces; P is the parameter set (512, 768 or 1024). One line out each:
+//   1 P D Z     KeyGen_internal(d, z)         -> "EK DK"
+//   2 P EK M    Encaps_internal(ek, m)        -> "C K", or "reject"
+//   3 P DK C    Decaps_internal(dk, c)        -> "K", or "reject"
+//   4 P EK      encapsulation-key check       -> "true" / "false"
+//   5 P DK      decapsulation-key check       -> "true" / "false"
+//   6 P D Z C   KeyGen_internal(d, z), then Decaps_internal(dk, c) -> "K", or "reject"
+// Hex "-" is the empty byte string. The requests come from committed ACVP vectors and
+// check.py; this file holds no algorithm constants.
+
+int digit(int c) {
+    if (c >= 48 && c <= 57) { return c - 48; }
+    if (c >= 97 && c <= 102) { return c - 87; }
+    if (c >= 65 && c <= 70) { return c - 55; }
+    return 0;
+}
+
+struct Fields {
+    List<int> start;
+    List<int> end;
+}
+
+Fields split(Tainted line) {
+    Fields f = new Fields{start: new List<int>(), end: new List<int>()};
+    int s = 0;
+    for (int i = 0; i <= line.len(); i += 1) {
+        if (i == line.len() || line.at(i) == 32) {
+            if (i > s) {
+                f.start.push(s);
+                f.end.push(i);
+            }
+            s = i + 1;
+        }
+    }
+    return f;
+}
+
+int dec(Tainted line, Fields f, int k) {
+    int v = 0;
+    for (int i = f.start[k]; i < f.end[k]; i += 1) { v = v * 10 + digit(line.at(i)); }
+    return v;
+}
+
+List<int> hexb(Tainted line, Fields f, int k) {
+    List<int> out = new List<int>();
+    for (int i = f.start[k]; i + 1 < f.end[k]; i += 2) { out.push(digit(line.at(i)) * 16 + digit(line.at(i + 1))); }
+    return out;
+}
+
+string hex(List<int> bytes) {
+    string digits = "0123456789abcdef";
+    string out = "";
+    for (int i = 0; i < bytes.len(); i += 1) {
+        out = out + digits.slice(bytes[i] >>> 4, (bytes[i] >>> 4) + 1) + digits.slice(bytes[i] & 15, (bytes[i] & 15) + 1);
+    }
+    return out;
+}
+
+ScMlkemParams params(int p) {
+    if (p == 512) { return sc_mlkem_512(); }
+    if (p == 768) { return sc_mlkem_768(); }
+    return sc_mlkem_1024();
+}
+
+void main() {
+    while (true) {
+        if (let line = read_line(1048576)) {
+            Fields f = split(line);
+            int op = dec(line, f, 0);
+            ScMlkemParams p = params(dec(line, f, 1));
+            List<int> x = hexb(line, f, 2);
+            if (op == 1) {
+                ScMlkemKeys keys = sc_mlkem_keygen(p, x, hexb(line, f, 3));
+                println(hex(keys.ek) + " " + hex(keys.dk));
+            }
+            if (op == 2) {
+                ScMlkemEncaps e = sc_mlkem_encaps(p, x, hexb(line, f, 3));
+                if (e.ok) { println(hex(e.c) + " " + hex(e.k)); } else { println("reject"); }
+            }
+            if (op == 3) {
+                ScMlkemDecaps dd = sc_mlkem_decaps(p, x, hexb(line, f, 3));
+                if (dd.ok) { println(hex(dd.k)); } else { println("reject"); }
+            }
+            if (op == 4) { println(to_text(sc_mlkem_ek_check(p, x))); }
+            if (op == 6) {
+                ScMlkemKeys k6 = sc_mlkem_keygen(p, x, hexb(line, f, 3));
+                ScMlkemDecaps d6 = sc_mlkem_decaps(p, k6.dk, hexb(line, f, 4));
+                if (d6.ok) { println(hex(d6.k)); } else { println("reject"); }
+            }
+            if (op == 5) { println(to_text(sc_mlkem_dk_check(p, x))); }
+        } else {
+            return;
+        }
+    }
+}
