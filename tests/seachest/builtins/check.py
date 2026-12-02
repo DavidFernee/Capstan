@@ -50,7 +50,8 @@ def main():
         with open(main1, "w") as f:
             f.write('import "dep/lib/seachest/builtins.cap";\nvoid main() { println(hash("secret-data")); }\n')
         r = build(capstanc, [main1], os.path.join(d, "m1.c"))
-        if r.returncode == 0 or "declared more than once" not in r.stdout:
+        # Refused when the file is loaded: it differs from the compiler's copy (CWE-494).
+        if r.returncode == 0 or "CWE-494" not in r.stdout:
             print("FAIL a dependency's builtins.cap must not replace the builtins:\n" + r.stdout[-800:])
             return 1
         # Builtin functions defined beside the real Seachest.
