@@ -2082,6 +2082,7 @@ void check_program(Checker c, List<Node> decls, bool need_main) {
     if (error_count(c.ctx) == 0) { check_laundering(c, decls); }
     if (error_count(c.ctx) == 0) { check_password_flow(c, decls); }
     if (error_count(c.ctx) == 0) { check_linear(c, decls); }
+    check_lock_order(c, decls);
     check_routes(c, decls);
     List<string> pols = c.policies.keys();
     for (int i5 = 0; i5 < pols.len(); i5 += 1) {
@@ -2618,6 +2619,195 @@ void check_locking(Checker c, Node s) {
     s.k = N_BLOCK;
     s.kids = new List<Node>();
     s.kids.push(body);
+    // Remembered for the lock-order pass (K1.4); the backends ignore both.
+    if (is_guarded) {
+        s.s = lt.name;
+        s.s2 = "locking";
+    }
+}
+
+// ---- lock ordering (K1.4) ----------------------------------------------------
+//
+// `lock_order A < B < C;` declares the order in which locks of lockable types may
+// be taken. A lock may be taken while others are held only if every held type is
+// declared before it, so self-deadlock (AA) and ABBA cycles cannot be written:
+// taking two locks of the same type, or of types with no declared order, is
+// error[CWE-833]. The rule follows calls: each function's summary is every
+// lockable type it, or anything it calls, may lock, and calling it while holding
+// a lock is checked against that summary. Declarations must not form a cycle.
+
+bool lo_lockable(Checker c, string name) {
+    if (let st = c.structs.get(name)) { return st.n == 2; }
+    return false;
+}
+
+// Pairs "A<B" of the declared order, closed transitively.
+Map<int> lo_pairs(Checker c, List<Node> decls) {
+    Map<int> pairs = new Map<int>();
+    for (int d = 0; d < decls.len(); d += 1) {
+        Node lo = decls[d];
+        if (lo.k == N_LOCK_ORDER) {
+            for (int i = 0; i < lo.kids.len(); i += 1) {
+                if (!lo_lockable(c, lo.kids[i].s)) {
+                    error_at(c.ctx, lo.kids[i], "", "lock_order names '" + lo.kids[i].s + "', which is not a lockable struct");
+                }
+                for (int j = i + 1; j < lo.kids.len(); j += 1) { pairs.set(lo.kids[i].s + "<" + lo.kids[j].s, 1); }
+            }
+        }
+    }
+    bool grew = true;
+    while (grew) {
+        grew = false;
+        List<string> ks = pairs.keys();
+        for (int a = 0; a < ks.len(); a += 1) {
+            List<string> ab = split_lt(ks[a]);
+            for (int b = 0; b < ks.len(); b += 1) {
+                List<string> bc = split_lt(ks[b]);
+                string joined = ab[0] + "<" + bc[1];
+                if (ab[1] == bc[0] && !pairs.has(joined)) {
+                    pairs.set(joined, 1);
+                    grew = true;
+                }
+            }
+        }
+    }
+    return pairs;
+}
+
+List<string> split_lt(string pair) {
+    List<string> out = new List<string>();
+    for (int i = 0; i < pair.len(); i += 1) {
+        if (pair.at(i) == '<') {
+            out.push(pair.slice(0, i));
+            out.push(pair.slice(i + 1, pair.len()));
+            return out;
+        }
+    }
+    out.push(pair);
+    out.push("");
+    return out;
+}
+
+// The function a call node reaches, or "": a call to a declared function, or a method call on
+// a struct, which reaches the lifted function Struct__method.
+string lo_callee(Checker c, Node n) {
+    if (n.k == N_CALL && c.fns.has(n.s)) { return n.s; }
+    if (n.k == N_METHOD && n.kids.len() > 0) {
+        Type rt = ty_of(n.kids[0]);
+        if (rt.k == TY_STRUCT && c.fns.has(rt.name + "__" + n.s)) { return rt.name + "__" + n.s; }
+    }
+    return "";
+}
+
+// Direct facts for one body: "T" for each lockable type locked, ">g" for each call.
+void lo_collect(Checker c, Node n, string owner, Map<int> facts) {
+    if (n.k == N_BLOCK && n.s2 == "locking") { facts.set(owner + "|" + n.s, 1); }
+    string callee = lo_callee(c, n);
+    if (callee != "") { facts.set(owner + ">" + callee, 1); }
+    for (int i = 0; i < n.kids.len(); i += 1) { lo_collect(c, n.kids[i], owner, facts); }
+}
+
+// Every lockable type each function may lock, through calls, to a fixpoint.
+Map<int> lo_summaries(Checker c, List<Node> decls) {
+    Map<int> facts = new Map<int>();
+    for (int d = 0; d < decls.len(); d += 1) {
+        Node f = decls[d];
+        if (f.k == N_FN) { lo_collect(c, f.kids[f.n], f.s, facts); }
+        if (f.k == N_POLICY && f.kids.len() > f.n) { lo_collect(c, f.kids[f.n], "policy:" + f.s, facts); }
+    }
+    bool grew = true;
+    while (grew) {
+        grew = false;
+        List<string> ks = facts.keys();
+        for (int i = 0; i < ks.len(); i += 1) {
+            string edge = ks[i];
+            int at = -1;
+            for (int p = 0; p < edge.len(); p += 1) {
+                if (at < 0 && edge.at(p) == '>') { at = p; }
+            }
+            if (at > 0) {
+                string caller = edge.slice(0, at);
+                string callee = edge.slice(at + 1, edge.len());
+                for (int j = 0; j < ks.len(); j += 1) {
+                    string prefix = callee + "|";
+                    if (ks[j].len() > prefix.len() && ks[j].slice(0, prefix.len()) == prefix) {
+                        string key = caller + "|" + ks[j].slice(prefix.len(), ks[j].len());
+                        if (!facts.has(key)) {
+                            facts.set(key, 1);
+                            grew = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return facts;
+}
+
+void lo_order_ok(Checker c, Map<int> pairs, List<string> held, string taken, Node at, string how) {
+    for (int i = 0; i < held.len(); i += 1) {
+        if (held[i] == taken) {
+            error_at(c.ctx, at, "CWE-833", how + " a " + taken + " lock while a " + taken + " lock is held: two locks of one type can be taken in opposite orders (ABBA deadlock)");
+        } else if (!pairs.has(held[i] + "<" + taken)) {
+            error_at(c.ctx, at, "CWE-833", how + " a " + taken + " lock while a " + held[i] + " lock is held, but no lock_order puts " + held[i] + " before " + taken + "; declare lock_order " + held[i] + " < " + taken + "; or take them separately");
+        }
+    }
+}
+
+void lo_walk(Checker c, Map<int> pairs, Map<int> sums, List<string> types, Node n, List<string> held) {
+    if (n.k == N_BLOCK && n.s2 == "locking") {
+        lo_order_ok(c, pairs, held, n.s, n, "takes");
+        held.push(n.s);
+        for (int i = 0; i < n.kids.len(); i += 1) { lo_walk(c, pairs, sums, types, n.kids[i], held); }
+        held.pop();
+        return;
+    }
+    string callee = lo_callee(c, n);
+    if (callee != "" && held.len() > 0) {
+        for (int t = 0; t < types.len(); t += 1) {
+            if (sums.has(callee + "|" + types[t])) { lo_order_ok(c, pairs, held, types[t], n, "calls " + callee + "(), which takes"); }
+        }
+    }
+    for (int k = 0; k < n.kids.len(); k += 1) { lo_walk(c, pairs, sums, types, n.kids[k], held); }
+}
+
+void check_lock_order(Checker c, List<Node> decls) {
+    List<string> types = new List<string>();
+    List<string> sn = c.structs.keys();
+    for (int i = 0; i < sn.len(); i += 1) {
+        if (lo_lockable(c, sn[i])) { types.push(sn[i]); }
+    }
+    Map<int> pairs = lo_pairs(c, decls);
+    for (int t = 0; t < types.len(); t += 1) {
+        if (pairs.has(types[t] + "<" + types[t])) {
+            for (int d = 0; d < decls.len(); d += 1) {
+                if (decls[d].k == N_LOCK_ORDER && uses_var(decls[d], types[t])) {
+                    error_at(c.ctx, decls[d], "CWE-833", "lock_order declarations put " + types[t] + " before itself: the order has a cycle");
+                }
+            }
+        }
+    }
+    if (types.len() == 0 || error_count(c.ctx) > 0) { return; }
+    Map<int> sums = lo_summaries(c, decls);
+    // A policy is evaluated by every authorize and every call of a protected function, under
+    // whatever locks the caller holds, so a lock taken in it (or in anything it calls) could be
+    // taken out of order or twice without appearing in the caller's code. Policies take none.
+    for (int d1 = 0; d1 < decls.len(); d1 += 1) {
+        Node pol = decls[d1];
+        if (pol.k != N_POLICY) { continue; }
+        for (int t = 0; t < types.len(); t += 1) {
+            if (sums.has("policy:" + pol.s + "|" + types[t])) {
+                error_at(c.ctx, pol, "CWE-833", "policy " + pol.s + " takes a " + types[t] + " lock (directly or through a call): a policy runs under its caller's locks wherever it is checked, so it must not take locks");
+            }
+        }
+    }
+    for (int d2 = 0; d2 < decls.len(); d2 += 1) {
+        Node f = decls[d2];
+        Node? body = none;
+        if (f.k == N_FN || f.k == N_POLICY) { body = f.kids[f.n]; }
+        if (f.k == N_TEST) { body = f.kids[0]; }
+        if (let b = body) { lo_walk(c, pairs, sums, types, b, new List<string>()); }
+    }
 }
 
 // ---- password provenance (CWE-916) ----------------------------------------------
