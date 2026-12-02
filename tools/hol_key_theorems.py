@@ -154,6 +154,15 @@ def gen_md(closures):
          "to a definition that changes what a release theorem says fails CI until the closure is regenerated, and the "
          "regenerated `lib/hol/key_theorems.cap` shows the change for review.",
          "",
+         "Printed terms omit the types of variables and of polymorphic constant instances, so each `statement`, "
+         "`type` and `const` line of a closure ends with a fingerprint of the raw structure (`[fp a.b]`: every node's "
+         "kind, name, de Bruijn index and full type, and which same-named definition a constant is). Equal lines "
+         "then mean equal terms, up to an accidental collision of the two 31-bit hashes.",
+         "",
+         "**Axioms.** Below the closures sit the kernel's three standard axioms and nothing else: eta (extensionality, "
+         "the `ETA` rule), choice (`hol_axiom_select`) and infinity (`hol_axiom_infinity`). The kernel has no rule that "
+         "adds an axiom, and the independent checker re-derives these three itself. Every release theorem rests on them.",
+         "",
          "Regenerate with `python3 tools/hol_key_theorems.py .` (it builds the slice, about 10 minutes).",
          "",
          "## Release theorems",
