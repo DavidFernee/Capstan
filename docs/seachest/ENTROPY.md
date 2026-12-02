@@ -25,7 +25,7 @@ at commit `87c104d`, built locally. Its own self-test reproduces NIST's referenc
 on all 11 reference datasets (largest difference 1.0 × 10^-13).
 
 **Platform:** Ubuntu 24.04.5 LTS, Linux 6.18 x86-64, Intel Xeon @ 2.10 GHz, 2 virtual
-CPUs, under a hypervisor; Capstan's native backend (the validated build).
+CPUs, under a hypervisor; Capstan's native backend (the build intended for validation).
 
 **Data:** collected by [`tests/seachest/jitter/collect.py`](../../tests/seachest/jitter/collect.py)
 from [`capture.cap`](../../tests/seachest/jitter/capture.cap), which calls the module's
@@ -67,8 +67,8 @@ and at-the-cutoff streams for every H.
 3. **The ESV submission** through the laboratory, with its Public Use Document.
 
 **Known limit:** where the clock is coarse, the source's samples repeat and the health tests
-fail, so `seachest_open()` and the `hash_password()` family fail closed. This is correct
-behaviour for a validated module, but it means Seachest needs a nanosecond-resolution
+fail, so `seachest_open()` and the `hash_password()` family fail closed. This is the
+behaviour a validation requires, but it means Seachest needs a nanosecond-resolution
 monotonic clock. Linux on x86-64 has one; other platforms are not yet characterised.
 
 ## Route A, for the record

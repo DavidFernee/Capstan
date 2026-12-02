@@ -15,8 +15,10 @@ percentiles, and takes the largest |t|.
 
 - **Thresholds:** dudect reads |t| > 4.5 as evidence of a leak and |t| > 10 as a definite one.
 - **The timer:** `seachest_clock_ns()`, CLOCK_MONOTONIC in nanoseconds, readable only by
-  Seachest and its tests.
-- **The build:** the native build, which is the validated module.
+  Seachest, and by Seachest's tests in a build that passes `--seachest-tests` (a file's
+  location alone grants nothing).
+- **The build:** the native build, which is the build intended for validation (nothing is
+  validated yet).
 - **Preparation:** inputs are made a batch at a time before any is timed, so both classes
   do the same work between measurements.
 - **The classes differ only in the secret.** Where the two classes would give different
@@ -39,26 +41,37 @@ percentiles, and takes the largest |t|.
 | PBKDF2-HMAC-SHA-256 | fixed password | random password of the same length |
 | Control: early-exit comparison, 1,024 bytes | differing in the first byte | differing in the last byte |
 
-## Results, 2 December 2026
+## Results
 
-Native build, Linux x86-64, a shared cloud virtual machine: 40,000 samples for each fast
-operation and 10,000 for each slow one.
+**What a quiet result means.** A t-test finds a leak only if it is large enough to show in
+the samples taken. So each result below comes with the smallest shift in mean time between
+the two classes that would have reached |t| = 4.5 in that run ("detectable"). A quiet
+result says that no leak of at least that size was seen, nothing more. For the slow
+operations that size is large, so their evidence is weak.
 
-| Operation | Median time | Largest \|t\| |
-| --- | ---: | ---: |
-| AES-256 block | 32.5 µs | 1.58 |
-| GCM decryption, wrong tag | 49.9 µs | 1.50 |
-| HMAC verification, wrong tag | 37.1 µs | 1.86 |
-| Constant-time comparison | 0.45 µs | 0.80 |
-| ECDH P-256 | 8.6 ms | 1.52 |
-| ECDH P-384 | 21.7 ms | 1.14 |
-| ECDSA P-384 signing | 23.4 ms | 2.10 |
-| ML-KEM-1024 decapsulation | 1.6 ms | 1.86 |
-| PBKDF2-HMAC-SHA-256 (100 iterations) | 0.72 ms | 2.30 |
-| **Control (early-exit comparison)** | 3.1 µs | **1,327** |
+Native build, Linux x86-64, a shared cloud virtual machine, 3 December 2026: 8,000 samples
+for each fast operation and 2,000 for each slow one (`--samples 8000`).
 
-Every Seachest operation is below 4.5. The control shows that a leak of a few tens of
-nanoseconds is detected at once.
+| Operation | Median time | Largest \|t\| | Detectable shift |
+| --- | ---: | ---: | ---: |
+| AES-256 block | 33.7 µs | 1.84 | 152 ns |
+| GCM decryption, wrong tag | 50.2 µs | 0.68 | 167 ns |
+| HMAC verification, wrong tag | 37.5 µs | 0.78 | 409 ns |
+| Constant-time comparison | 0.57 µs | 1.38 | 7 ns |
+| ECDH P-256 | 12.7 ms | 2.31 | 0.31 ms |
+| ECDH P-384 | 41.3 ms | 0.99 | 1.78 ms |
+| ECDSA P-384 signing | 38.5 ms | 1.23 | 1.32 ms |
+| ML-KEM-1024 decapsulation | 1.73 ms | 1.57 | 21 µs |
+| PBKDF2-HMAC-SHA-256 (100 iterations) | 0.69 ms | 1.74 | 3.3 µs |
+| **Control (early-exit comparison)** | 1.06 µs | **554** | 26 ns |
+
+Every Seachest operation is below 4.5. The control shows that this machine and method see a
+leak in a fast operation: its first-byte and last-byte classes differ by a few hundred
+nanoseconds. That says nothing about leaks smaller than the detectable shift in the slow
+operations. To narrow the elliptic-curve and ML-KEM results, a laboratory would need many
+more samples on a quiet machine, or a per-operation analysis of the code. An earlier run of
+40,000 and 10,000 samples (2 December) was also quiet, but did not record its detectable
+shifts.
 
 **A false start, recorded so the method can be judged.** The first long run showed |t| of
 9.98 for the comparison and 5.14 for AES. Both came from flaws in the test, not in Seachest:

@@ -23,7 +23,7 @@ KEYWORDS = {
     "struct", "const", "if", "else", "while", "for", "return", "break", "continue",
     "true", "false", "none", "new", "let", "protected", "policy", "public", "test",
     "authorize", "assert_denied", "assert_granted", "enum", "match", "case", "import", "sensitive", "route",
-    "linear", "lockable", "locking", "opaque",
+    "linear", "lockable", "locking", "lock_order", "opaque",
 }
 PUNCT = ["&&", "||", "==", "!=", "<=", ">=", "+=", "-=", "++", "--", "<<",
          "{", "}", "(", ")", "[", "]", ";", ",", ".", ":", "?", "<", ">", "=",
@@ -260,6 +260,15 @@ class Parser:
         return ps
 
     def decl(self):
+        if self.at("lock_order"):
+            # K1.4: a compile-time declaration only.
+            self.p += 1
+            self.ident()
+            while self.at("<"):
+                self.p += 1
+                self.ident()
+            self.eat(";")
+            return ("lock_order",)
         if self.at("route"):
             # C1: checked by the compiler; stage 0 only parses it.
             self.p += 1

@@ -12,7 +12,7 @@
   Java (`0xFFFFFFFFFFFFFFFF` is `-1`, `0x8000000000000000` is the smallest int).
 - Character literals: `'a'`, `'\n'`, `'\''`; they are `int` values 0–255.
 - String literals: `"..."` with escapes `\n \t \r \0 \\ \" \'`. Strings are byte sequences.
-- Keywords: `struct const if else while for return break continue true false none new let protected policy public private opaque linear lockable locking test authorize assert_denied assert_granted`.
+- Keywords: `struct const if else while for return break continue true false none new let protected policy public private opaque linear lockable locking lock_order route test authorize assert_denied assert_granted`.
 
 ## Types
 
@@ -50,6 +50,11 @@ protected(CanEdit) void edit(Grant<CanEdit> g, Doc d) { ... }
 test "owners can edit" { assert_granted CanEdit(owner, doc); }
 ```
 
+- No struct, function, policy, constant or enum may take a builtin's name (`hash`,
+  `verify_password`, `escape_html`, ...): it would replace the builtin for the whole program,
+  so a dependency could swap a check for its own (CWE-694). `run` is the one exception for now,
+  because the native test harness and a few examples and tests use it as a function name; a
+  replaced `run` can start nothing, but its launcher checks no longer apply.
 - `sensitive struct Record { ... }`: fields of a sensitive struct can only be read or changed
   in protected functions, policies and tests, so every path to the data needs a grant (CWE-862).
   Values can be created and passed around anywhere.
@@ -100,7 +105,14 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   no reference to protected data leaves the lock. Methods take `locking (self)` like any other
   code. Capstan has no threads yet: the lock has no run-time effect and the section compiles to
   its body. Aliases are not tracked, so two names for one object are two paths (taking both can
-  still deadlock at run time; lock ordering is K1.4).
+  still deadlock at run time).
+- `lock_order Inode < Page < Stats;` declares the order in which locks of lockable types may be
+  taken (K1.4). While a lock is held, another may be taken only if every held type is declared
+  before it; this applies through calls and struct method calls too, since each function's
+  summary lists every lockable type it or its callees may lock. Taking two locks of the same type,
+  or of types with no declared order, or against the order, is `error[CWE-833]`, as is a cycle
+  among the declarations. A policy may not take locks, directly or through calls (CWE-833): it is
+  evaluated under its caller's locks wherever it is checked.
 - `enum Shape { Circle(int r), Empty }`; values are written `Shape.Circle(3)` and `Shape.Empty`.
   `match (s) { case Circle(r) { ... } case Empty { ... } }` must handle every variant or end with
   `else { ... }` (CWE-478). Enums without values can be compared with `==`.
@@ -485,7 +497,7 @@ When the language gains a feature, add its area here and its tests together.
 | `decl.sensitive` | sensitive structs |
 | `decl.route` | route declarations: a policy, a loader and a protected handler (C1) |
 | `decl.method` | struct methods |
-| `decl.lockable` | lockable structs: fields reached only inside `locking`, self-deadlock |
+| `decl.lockable` | lockable structs: fields reached only inside `locking`, self-deadlock, `lock_order` |
 | `decl.linear` | linear structs: released exactly once on every path, `destroy` |
 | `decl.import` | modules and import path rules |
 | `stmt.control` | `if`, `while`, `for`, `break`, `continue` |
