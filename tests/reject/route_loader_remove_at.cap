@@ -1,0 +1,16 @@
+// expect: but it reaches a .remove_at() that may change a collection
+// spec: decl.route
+// C1: only reading methods are allowed: remove_at on a constant list would survive a denial.
+struct Request { string user; int id; }
+struct Doc { int id; string owner; }
+struct ViewArgs { string user; Doc doc; }
+policy CanView(string user, Doc doc) { return doc.owner == user; }
+test "deny" { assert_denied CanView("bob", new Doc{id: 1, owner: "ada"}); }
+const List<Doc> DOCS = new List<Doc>();
+ViewArgs? load_view(Request r) {
+    if (DOCS.len() > 0) { Doc gone = DOCS.remove_at(0); }
+    return new ViewArgs{user: r.user, doc: new Doc{id: r.id, owner: "ada"}};
+}
+protected(CanView) string view(Grant<CanView> g, string user, Doc doc) { return user; }
+route GET "/doc/{id}" policy CanView load load_view handle view;
+int main() { return 0; }

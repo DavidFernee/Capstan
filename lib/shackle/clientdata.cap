@@ -1,0 +1,378 @@
+// Shackle library: base64url and client data.
+// The client data here is WebAuthn's clientDataJSON (library-internal).
+//
+// clientDataJSON (WebAuthn L3 section 5.8.1) is a UTF-8 JSON object made by the
+// browser. Shackle parses it fully and strictly: RFC 8259 JSON, valid UTF-8,
+// escapes decoded (surrogate pairs checked), duplicate member names rejected,
+// unknown members skipped (browsers add some), with budgets on size, members
+// and nesting. The members Shackle reads must have the right JSON type:
+// type, challenge and origin are strings; crossOrigin a boolean; topOrigin a
+// string. The signature covers the raw bytes, which are hashed as received.
+//
+// base64url (RFC 4648 section 5) is decoded strictly: no padding, no other
+// characters, and unused trailing bits must be zero (so each byte string has one
+// encoding).
+
+const int CLIENTDATA_MAX_BYTES = 4096;
+const int CLIENTDATA_MAX_MEMBERS = 32;
+const int CLIENTDATA_MAX_DEPTH = 4;
+
+// ---- base64url -------------------------------------------------------------------------
+
+int b64url_value(int c) {
+    if (c >= 65 && c <= 90) { return c - 65; }
+    if (c >= 97 && c <= 122) { return c - 71; }
+    if (c >= 48 && c <= 57) { return c + 4; }
+    if (c == 45) { return 62; }
+    if (c == 95) { return 63; }
+    return -1;
+}
+
+// Decodes s[a, b); none if it is not canonical unpadded base64url.
+Tainted? b64url_decode(Tainted s, int a, int b) {
+    int n = b - a;
+    if (n < 0 || n % 4 == 1) { return none; }
+    List<Tainted> out = new List<Tainted>();
+    int acc = 0;
+    int bits = 0;
+    for (int i = a; i < b; i += 1) {
+        int v = b64url_value(s.at(i));
+        if (v < 0) { return none; }
+        acc = ((acc << 6) | v) & 0xFFFFFF;
+        bits += 6;
+        if (bits >= 8) {
+            bits -= 8;
+            out.push(taint_char((acc >> bits) & 0xFF));
+        }
+    }
+    // Leftover bits (2 or 4) must be zero.
+    if ((acc & ((1 << bits) - 1)) != 0) { return none; }
+    return join(out, "");
+}
+
+// ---- strict JSON -----------------------------------------------------------------------
+
+struct JsonCursor {
+    Tainted src;
+    int p;
+    string error;
+}
+
+bool json_fail(JsonCursor c, string why) {
+    if (c.error == "") {
+        c.error = why;
+    }
+    return false;
+}
+
+void json_ws(JsonCursor c) {
+    while (c.p < c.src.len()) {
+        int ch = c.src.at(c.p);
+        if (ch != 32 && ch != 9 && ch != 10 && ch != 13) { return; }
+        c.p += 1;
+    }
+}
+
+int json_hex4(JsonCursor c, int at) {
+    if (c.src.len() - at < 4) { return -1; }
+    int v = 0;
+    for (int i = 0; i < 4; i += 1) {
+        int d = b64url_hex(c.src.at(at + i));
+        if (d < 0) { return -1; }
+        v = v * 16 + d;
+    }
+    return v;
+}
+
+int b64url_hex(int ch) {
+    if (ch >= 48 && ch <= 57) { return ch - 48; }
+    if (ch >= 97 && ch <= 102) { return ch - 87; }
+    if (ch >= 65 && ch <= 70) { return ch - 55; }
+    return -1;
+}
+
+void json_push_utf8(List<Tainted> out, int cp) {
+    if (cp < 0x80) {
+        out.push(taint_char(cp));
+    } else if (cp < 0x800) {
+        out.push(taint_char(0xC0 | (cp >> 6)));
+        out.push(taint_char(0x80 | (cp & 0x3F)));
+    } else if (cp < 0x10000) {
+        out.push(taint_char(0xE0 | (cp >> 12)));
+        out.push(taint_char(0x80 | ((cp >> 6) & 0x3F)));
+        out.push(taint_char(0x80 | (cp & 0x3F)));
+    } else {
+        out.push(taint_char(0xF0 | (cp >> 18)));
+        out.push(taint_char(0x80 | ((cp >> 12) & 0x3F)));
+        out.push(taint_char(0x80 | ((cp >> 6) & 0x3F)));
+        out.push(taint_char(0x80 | (cp & 0x3F)));
+    }
+}
+
+// Reads a JSON string at c.p (which is at the opening quote) and returns its
+// decoded UTF-8 bytes; none on error. The whole input was checked as UTF-8 first.
+Tainted? json_string(JsonCursor c) {
+    if (c.p >= c.src.len() || c.src.at(c.p) != 34) {
+        json_fail(c, "expected a string");
+        return none;
+    }
+    c.p += 1;
+    List<Tainted> out = new List<Tainted>();
+    int run = c.p;
+    while (true) {
+        if (c.p >= c.src.len()) {
+            json_fail(c, "unterminated string");
+            return none;
+        }
+        int ch = c.src.at(c.p);
+        if (ch == 34) {
+            out.push(c.src.slice(run, c.p));
+            c.p += 1;
+            return join(out, "");
+        }
+        if (ch < 0x20) {
+            json_fail(c, "control character in a string");
+            return none;
+        }
+        if (ch != 92) {
+            c.p += 1;
+            continue;
+        }
+        out.push(c.src.slice(run, c.p));
+        if (c.p + 1 >= c.src.len()) {
+            json_fail(c, "unterminated escape");
+            return none;
+        }
+        int e = c.src.at(c.p + 1);
+        c.p += 2;
+        if (e == 34 || e == 92 || e == 47) {
+            out.push(taint_char(e));
+        } else if (e == 98) {
+            out.push(taint_char(8));
+        } else if (e == 102) {
+            out.push(taint_char(12));
+        } else if (e == 110) {
+            out.push(taint_char(10));
+        } else if (e == 114) {
+            out.push(taint_char(13));
+        } else if (e == 116) {
+            out.push(taint_char(9));
+        } else if (e == 117) {
+            int u = json_hex4(c, c.p);
+            if (u < 0) {
+                json_fail(c, "malformed \\u escape");
+                return none;
+            }
+            c.p += 4;
+            if (u >= 0xD800 && u <= 0xDBFF) {
+                if (c.p + 1 >= c.src.len() || c.src.at(c.p) != 92 || c.src.at(c.p + 1) != 117) {
+                    json_fail(c, "unpaired surrogate escape");
+                    return none;
+                }
+                int lo = json_hex4(c, c.p + 2);
+                if (lo < 0xDC00 || lo > 0xDFFF) {
+                    json_fail(c, "unpaired surrogate escape");
+                    return none;
+                }
+                c.p += 6;
+                u = 0x10000 + ((u - 0xD800) << 10) + (lo - 0xDC00);
+            } else if (u >= 0xDC00 && u <= 0xDFFF) {
+                json_fail(c, "unpaired surrogate escape");
+                return none;
+            }
+            json_push_utf8(out, u);
+        } else {
+            json_fail(c, "unknown escape");
+            return none;
+        }
+        run = c.p;
+    }
+}
+
+bool json_literal(JsonCursor c, string word) {
+    if (c.src.len() - c.p < word.len()) { return json_fail(c, "malformed literal"); }
+    for (int i = 0; i < word.len(); i += 1) {
+        if (c.src.at(c.p + i) != word.at(i)) { return json_fail(c, "malformed literal"); }
+    }
+    c.p += word.len();
+    return true;
+}
+
+bool json_number(JsonCursor c) {
+    int start = c.p;
+    if (c.p < c.src.len() && c.src.at(c.p) == 45) { c.p += 1; }
+    if (c.p >= c.src.len()) { return json_fail(c, "malformed number"); }
+    if (c.src.at(c.p) == 48) {
+        c.p += 1;
+    } else if (c.src.at(c.p) >= 49 && c.src.at(c.p) <= 57) {
+        while (c.p < c.src.len() && c.src.at(c.p) >= 48 && c.src.at(c.p) <= 57) { c.p += 1; }
+    } else {
+        return json_fail(c, "malformed number");
+    }
+    if (c.p < c.src.len() && c.src.at(c.p) == 46) {
+        c.p += 1;
+        int d = c.p;
+        while (c.p < c.src.len() && c.src.at(c.p) >= 48 && c.src.at(c.p) <= 57) { c.p += 1; }
+        if (c.p == d) { return json_fail(c, "malformed number"); }
+    }
+    if (c.p < c.src.len() && (c.src.at(c.p) == 101 || c.src.at(c.p) == 69)) {
+        c.p += 1;
+        if (c.p < c.src.len() && (c.src.at(c.p) == 43 || c.src.at(c.p) == 45)) { c.p += 1; }
+        int d2 = c.p;
+        while (c.p < c.src.len() && c.src.at(c.p) >= 48 && c.src.at(c.p) <= 57) { c.p += 1; }
+        if (c.p == d2) { return json_fail(c, "malformed number"); }
+    }
+    return c.p > start;
+}
+
+// Skips any JSON value (checking it fully); depth counts enclosing containers.
+bool json_skip_value(JsonCursor c, int depth) {
+    json_ws(c);
+    if (c.p >= c.src.len()) { return json_fail(c, "expected a value"); }
+    int ch = c.src.at(c.p);
+    if (ch == 34) {
+        if (let _s = json_string(c)) { return true; }
+        return false;
+    }
+    if (ch == 116) { return json_literal(c, "true"); }
+    if (ch == 102) { return json_literal(c, "false"); }
+    if (ch == 110) { return json_literal(c, "null"); }
+    if (ch == 45 || (ch >= 48 && ch <= 57)) { return json_number(c); }
+    if (ch != 91 && ch != 123) { return json_fail(c, "unexpected character"); }
+    if (depth >= CLIENTDATA_MAX_DEPTH) { return json_fail(c, "nested too deeply"); }
+    bool obj = ch == 123;
+    int close = 93;
+    if (obj) { close = 125; }
+    c.p += 1;
+    json_ws(c);
+    if (c.p < c.src.len() && c.src.at(c.p) == close) {
+        c.p += 1;
+        return true;
+    }
+    int count = 0;
+    while (true) {
+        count += 1;
+        if (count > CLIENTDATA_MAX_MEMBERS) { return json_fail(c, "too many members"); }
+        if (obj) {
+            json_ws(c);
+            if (let _k = json_string(c)) {
+                json_ws(c);
+            } else {
+                return false;
+            }
+            json_ws(c);
+            if (c.p >= c.src.len() || c.src.at(c.p) != 58) { return json_fail(c, "expected ':'"); }
+            c.p += 1;
+        }
+        if (!json_skip_value(c, depth + 1)) { return false; }
+        json_ws(c);
+        if (c.p >= c.src.len()) { return json_fail(c, "unterminated container"); }
+        int t = c.src.at(c.p);
+        c.p += 1;
+        if (t == close) { return true; }
+        if (t != 44) { return json_fail(c, "expected ',' or the end of the container"); }
+    }
+}
+
+// ---- client data -----------------------------------------------------------------------
+
+struct ClientData {
+    bool ok;
+    string error;
+    Tainted type;
+    Tainted challenge;        // decoded bytes
+    Tainted origin;
+    int cross_origin;         // -1 absent, 0 false, 1 true
+    bool has_top_origin;
+    Tainted top_origin;
+}
+
+ClientData clientdata_bad(string why) {
+    return new ClientData{ok: false, error: why, type: taint(""), challenge: taint(""), origin: taint(""), cross_origin: -1, has_top_origin: false, top_origin: taint("")};
+}
+
+bool clientdata_name_is(Tainted name, string want) { return name == want; }
+
+ClientData clientdata_parse(Tainted json) {
+    if (json.len() > CLIENTDATA_MAX_BYTES) { return clientdata_bad("client data too long"); }
+    if (!cbor_utf8_valid(json, 0, json.len())) { return clientdata_bad("client data is not valid UTF-8"); }
+    JsonCursor c = new JsonCursor{src: json, p: 0, error: ""};
+    ClientData out = clientdata_bad("");
+    bool seen_type = false;
+    bool seen_challenge = false;
+    bool seen_origin = false;
+    List<Tainted> names = new List<Tainted>();
+    json_ws(c);
+    if (c.p >= json.len() || json.at(c.p) != 123) { return clientdata_bad("client data is not a JSON object"); }
+    c.p += 1;
+    json_ws(c);
+    bool empty = c.p < json.len() && json.at(c.p) == 125;
+    if (empty) { c.p += 1; }
+    while (!empty) {
+        if (names.len() >= CLIENTDATA_MAX_MEMBERS) { return clientdata_bad("too many members"); }
+        json_ws(c);
+        Tainted name = taint("");
+        if (let k = json_string(c)) {
+            name = k;
+        } else {
+            return clientdata_bad(c.error);
+        }
+        for (int i = 0; i < names.len(); i += 1) {
+            if (names[i] == name) { return clientdata_bad("duplicate member"); }
+        }
+        names.push(name);
+        json_ws(c);
+        if (c.p >= json.len() || json.at(c.p) != 58) { return clientdata_bad("expected ':'"); }
+        c.p += 1;
+        json_ws(c);
+        bool is_str = c.p < json.len() && json.at(c.p) == 34;
+        if (clientdata_name_is(name, "type") || clientdata_name_is(name, "challenge") || clientdata_name_is(name, "origin") || clientdata_name_is(name, "topOrigin")) {
+            if (!is_str) { return clientdata_bad("member has the wrong JSON type"); }
+            Tainted v = taint("");
+            if (let s = json_string(c)) {
+                v = s;
+            } else {
+                return clientdata_bad(c.error);
+            }
+            if (clientdata_name_is(name, "type")) {
+                out.type = v;
+                seen_type = true;
+            } else if (clientdata_name_is(name, "origin")) {
+                out.origin = v;
+                seen_origin = true;
+            } else if (clientdata_name_is(name, "topOrigin")) {
+                out.top_origin = v;
+                out.has_top_origin = true;
+            } else {
+                if (let bytes = b64url_decode(v, 0, v.len())) {
+                    out.challenge = bytes;
+                } else {
+                    return clientdata_bad("challenge is not base64url");
+                }
+                seen_challenge = true;
+            }
+        } else if (clientdata_name_is(name, "crossOrigin")) {
+            if (c.p < json.len() && json.at(c.p) == 116 && json_literal(c, "true")) {
+                out.cross_origin = 1;
+            } else if (c.p < json.len() && json.at(c.p) == 102 && json_literal(c, "false")) {
+                out.cross_origin = 0;
+            } else {
+                return clientdata_bad("crossOrigin is not a boolean");
+            }
+        } else {
+            if (!json_skip_value(c, 1)) { return clientdata_bad(c.error); }
+        }
+        json_ws(c);
+        if (c.p >= json.len()) { return clientdata_bad("unterminated object"); }
+        int t = json.at(c.p);
+        c.p += 1;
+        if (t == 125) { break; }
+        if (t != 44) { return clientdata_bad("expected ',' or '}'"); }
+    }
+    json_ws(c);
+    if (c.p != json.len()) { return clientdata_bad("trailing data after the object"); }
+    if (!seen_type || !seen_challenge || !seen_origin) { return clientdata_bad("type, challenge or origin missing"); }
+    out.ok = true;
+    out.error = "";
+    return out;
+}
