@@ -20,7 +20,7 @@ plus whether the canonical encoder reproduces the input exactly.
 import os, random, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-LIB = ["lib/crypto.cap"] + sorted(os.path.join("lib/shackle", f) for f in os.listdir(os.path.join(ROOT, "lib/shackle")) if f.endswith(".cap"))
+LIB = ["lib/seachest/api.cap"] + sorted(os.path.join("lib/shackle", f) for f in os.listdir(os.path.join(ROOT, "lib/shackle")) if f.endswith(".cap"))
 
 MAX_BYTES, MAX_ITEMS, MAX_DEPTH, MAX_PAIRS, MAX_ARRAY = 65536, 2048, 4, 256, 1024
 
