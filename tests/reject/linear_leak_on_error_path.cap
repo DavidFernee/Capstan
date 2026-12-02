@@ -1,0 +1,16 @@
+// expect: CWE-772
+// spec: decl.linear
+import "linear/kref.cap";
+
+// The kernel pattern: an error return between taking a reference and the unwind
+// ladder that would have dropped it.
+int setup(Obj o, int size) {
+    Ref r = get(o);
+    if (size > 4096) {
+        return -22;
+    }
+    put(r);
+    return 0;
+}
+
+int main() { return setup(new_obj(), 1); }
