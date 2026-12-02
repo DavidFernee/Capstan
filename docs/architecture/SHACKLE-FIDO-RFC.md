@@ -162,7 +162,7 @@ void abandon_second_factor(PendingSecondFactor p)
 | Resident keys | `required` for passkeys, `discouraged` for second-factor keys |
 | Attestation | `none` requested by default; verified per §5.4 if present |
 | Timeout | 120 s for registration, 60 s for authentication (constants that can only be lowered) |
-| Sign-count regression | When both the stored and the received counts are non-zero and the received one is not greater: rejected, and the credential is flagged for review (§5.3, step 12). A zero count means no counter and is accepted |
+| Sign-count regression | When either count is non-zero and the received one is not greater: rejected, and the credential is flagged for review (§5.3, step 12). Both zero means no counter and is accepted |
 | Excluded credentials | The account's existing credentials are always sent as `excludeCredentials` |
 
 ### 4.4 Client operations (native)
@@ -231,7 +231,14 @@ ResetOutcome reset(Authenticator a, ResetConfirmation confirm, UserPrompt ui)
   - then, if ED is set, an extensions CBOR map;
   - no trailing bytes.
 
-### 5.2 Registration (WebAuthn L3 §7.1), in this order
+### 5.2 Registration (WebAuthn L3 §7.1)
+
+The lists in §5.2 and §5.3 are checklists: every step must pass. The implementation
+(`lib/shackle/verify.cap`, SH3) runs the signature checks **last**, after every other step. The
+expensive work then happens only for otherwise valid responses, and each step can be tested on
+its own while Seachest's ECDSA (stage L4) is pending. Until then the signature step always
+rejects. Global uniqueness of a new credential ID (step 13) is checked by the credential store,
+in SH4.
 
 Each step has a negative test (`tests/shackle/reject_*`) that fails exactly that step.
 
@@ -252,7 +259,7 @@ Each step has a negative test (`tests/shackle/reject_*`) that fails exactly that
     uniqueness, checked through the credential store).
 14. The `Credential` is returned with its sign count, BE/BS, transports and AAGUID.
 
-### 5.3 Authentication (WebAuthn L3 §7.2), in this order
+### 5.3 Authentication (WebAuthn L3 §7.2)
 
 1. The response parses.
 2. The credential ID is in `allowCredentials`. For a discoverable passkey, the user handle
@@ -267,10 +274,11 @@ Each step has a negative test (`tests/shackle/reject_*`) that fails exactly that
 10. The signature over `authenticatorData ‖ SHA-256(clientDataJSON)` verifies with the stored key
     (ECDSA, DER signature at most 72 or 104 bytes, low-S not required, as WebAuthn allows).
 11. Extensions: only those requested may appear.
-12. Sign count: if both the stored and the received count are non-zero and the received count is
-    not greater than the stored one, the assertion is **rejected**. The credential is marked as
-    possibly cloned and an audit event is written. A zero count means the authenticator has no
-    counter and is accepted.
+12. Sign count (WebAuthn L3 §7.2 step 21): if **either** the stored or the received count is
+    non-zero and the received count is not greater than the stored one, the assertion is
+    **rejected**. The credential is marked as possibly cloned and an audit event is written. Only
+    when both are zero (an authenticator with no counter) is the count not compared. A key that
+    had a counter and now reports zero is therefore rejected.
 13. The new sign count and BS are stored.
 14. The proof is minted:
     - by `finish_passkey_sign_in`, `PasskeySignIn`, and only if UV was set;
@@ -520,5 +528,7 @@ These are David's decisions on the open questions of the first draft.
   - `max` and timeouts are constants with a library ceiling;
   - "exclusive" is dropped;
   - `FidoHandle` is linear.
-- The sign-count summary says "both non-zero"; `relying_party_local` gets a reject test for a
-  computed string.
+- `relying_party_local` gets a reject test for a computed string.
+- **Sign count (SH3):** it follows WebAuthn L3 §7.2 step 21. A regression is rejected when
+  *either* count is non-zero, not only when both are, so a key that had a counter and now
+  reports zero is rejected too. Both zero means no counter.

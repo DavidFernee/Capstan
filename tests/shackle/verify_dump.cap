@@ -1,0 +1,101 @@
+// Runs Shackle's relying-party verification on cases from tests/shackle/check_verify.py.
+// The relying party is "example.com" with origin "https://example.com"; ES256 and
+// ES384 are offered. Each input line is one of
+//   reg <uv> <challenge> <response>
+//   get <uv> <discoverable> <challenge> <response> <credential>...
+// with fields in hex (<uv> 2: UV required and only ES256 offered), and each credential as id:cosekey:signcount:be:userhandle
+// (hex, hex, decimal, 0 or 1, hex). The output is "ok ..." or "reject <step>".
+
+int hexv(int c) {
+    if (c >= 48 && c <= 57) { return c - 48; }
+    if (c >= 97 && c <= 102) { return c - 87; }
+    return -1;
+}
+
+Tainted unhex(Tainted s, int a, int b) {
+    List<Tainted> raw = new List<Tainted>();
+    for (int i = a; i + 1 < b; i += 2) { raw.push(taint_char(hexv(s.at(i)) * 16 + hexv(s.at(i + 1)))); }
+    return join(raw, "");
+}
+
+int decimal(Tainted s, int a, int b) {
+    int v = 0;
+    for (int i = a; i < b; i += 1) { v = v * 10 + (s.at(i) - 48); }
+    return v;
+}
+
+string bl(Tainted t) {
+    List<string> out = new List<string>();
+    for (int i = 0; i < t.len(); i += 1) { out.push(int_to_str(t.at(i))); }
+    return join(out, ".");
+}
+
+// Splits s[a, b) at separator c.
+List<int> cuts(Tainted s, int a, int b, int c) {
+    List<int> out = new List<int>();
+    out.push(a);
+    for (int i = a; i < b; i += 1) {
+        if (s.at(i) == c) { out.push(i + 1); }
+    }
+    out.push(b + 1);
+    return out;
+}
+
+StoredCredential credential(Tainted s, int a, int b) {
+    List<int> f = cuts(s, a, b, 58);
+    if (f.len() != 6) { exit(2); }
+    Tainted key_bytes = unhex(s, f[1], f[2] - 1);
+    CborDoc kd = cbor_decode(key_bytes);
+    CoseKey key = cose_bad("unparsed");
+    if (kd.ok) { key = cose_key_from(kd, 0); }
+    return new StoredCredential{id: unhex(s, f[0], f[1] - 1), key: key, sign_count: decimal(s, f[2], f[3] - 1), backup_eligible: s.at(f[3]) == 49, user_handle: unhex(s, f[4], f[5] - 1)};
+}
+
+int main() {
+    List<string> origins = new List<string>();
+    origins.push("https://example.com");
+    RpPolicy rp = rp_policy("example.com", origins);
+    List<int> algs = new List<int>();
+    algs.push(COSE_ALG_ES256);
+    algs.push(COSE_ALG_ES384);
+    while (true) {
+        Tainted line = taint("");
+        if (let got = read_line(1048576)) {
+            line = got;
+        } else {
+            break;
+        }
+        List<int> f = cuts(line, 0, line.len(), 32);
+        if (f.len() < 5) { return 2; }
+        // <uv> is 0 or 1; 2 means UV required with only ES256 offered.
+        bool uv = line.at(f[1]) != 48;
+        List<int> offered = algs;
+        if (line.at(f[1]) == 50) {
+            offered = new List<int>();
+            offered.push(COSE_ALG_ES256);
+        }
+        if (line.slice(0, 3) == "reg") {
+            RegistrationOutcome r = verify_registration(rp, unhex(line, f[2], f[3] - 1), uv, offered, unhex(line, f[3], f[4] - 1));
+            if (r.ok) {
+                println("ok " + r.attestation + " cred=" + bl(r.credential_id) + " alg=" + int_to_str(r.key.alg) + " count=" + int_to_str(r.sign_count) + " flags=" + int_to_str(r.flags));
+            } else {
+                println("reject " + r.step);
+            }
+        } else {
+            bool disc = line.at(f[2]) == 49;
+            List<StoredCredential> creds = new List<StoredCredential>();
+            for (int i = 5; i + 1 < f.len(); i += 1) {
+                if (f[i + 1] - 1 > f[i]) { creds.push(credential(line, f[i], f[i + 1] - 1)); }
+            }
+            AssertionOutcome r2 = verify_assertion(rp, unhex(line, f[3], f[4] - 1), uv, disc, creds, unhex(line, f[4], f[5] - 1));
+            if (r2.ok) {
+                println("ok credential=" + int_to_str(r2.credential) + " count=" + int_to_str(r2.sign_count));
+            } else if (r2.possibly_cloned) {
+                println("reject " + r2.step + " cloned=" + int_to_str(r2.credential));
+            } else {
+                println("reject " + r2.step);
+            }
+        }
+    }
+    return 0;
+}
