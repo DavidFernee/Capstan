@@ -1,0 +1,16 @@
+// expect: but it reaches a .set() that changes a collection
+// spec: decl.route
+// C1: a loader may not change state that outlives the request: a change to a constant would survive a denial.
+struct Request { string user; int id; }
+struct Doc { int id; string owner; }
+struct ViewArgs { string user; Doc doc; }
+policy CanView(string user, Doc doc) { return doc.owner == user; }
+test "deny" { assert_denied CanView("bob", new Doc{id: 1, owner: "ada"}); }
+const Map<int> PENDING = new Map<int>();
+ViewArgs? load_view(Request r) {
+    PENDING.set(r.user, r.id);
+    return new ViewArgs{user: r.user, doc: new Doc{id: r.id, owner: "ada"}};
+}
+protected(CanView) string view(Grant<CanView> g, string user, Doc doc) { return user; }
+route GET "/doc/{id}" policy CanView load load_view handle view;
+int main() { return 0; }

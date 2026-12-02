@@ -251,15 +251,20 @@ claimed to provide that property.
   - the method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. The pattern is `/` or `/` followed by
     segments, each either a parameter `{name}` filling the whole segment (each name once) or
     static text. Patterns match the normalised request path, so `.` and `..` segments, empty
-    segments, a trailing `/`, `%`, `?`, `#`, spaces and non-ASCII text are refused;
+    segments, a trailing `/`, `%`, `?`, `#`, spaces, non-ASCII text, escapes and backslashes are
+    refused;
   - no two routes of one method may match the same path: routes that differ only in parameter
-    names (`/doc/{id}`, `/doc/{x}`) and a static route under a parameter route (`/doc/new`,
-    `/doc/{id}`) are refused, so one route's policy can never shadow another's;
+    names (`/doc/{id}`, `/doc/{x}`) or in letter case (`/Doc`, `/doc`), and a static route under a
+    parameter route (`/doc/new`, `/doc/{id}`), are refused, so one route's policy can never shadow
+    another's;
   - the loader is an unprotected function taking one parameter, the request (the same type for
     every route), and returning `X?`, where `X` is a struct whose fields are the policy's
-    parameter types in order. It runs before the policy is evaluated, so it must not act on the
-    world: through every function and method it calls, it may not print, write files, run
-    programs, issue database statements (`sql_query`), use host I/O or destroy values;
+    parameter types in order. It runs before the policy is evaluated, and the policy before the
+    access decision, so neither may act on the world or change state that outlives the request:
+    through every function and method they reach, they may call only builtins that read or compute
+    (an allow-list: `read_file`, the `escape_*` and `validate_*` functions, hashing and password
+    verification, `clock_now_ms` and pure conversions), and may not assign to a field or element or
+    call a collection's mutating methods;
   - the handler is `protected(P)` for the route's policy `P` and takes `Grant<P>` and then `P`'s
     parameters; every handler returns the same type;
   - `route ... public policy P ...` requires `P` to be a `public policy`, and its handler is

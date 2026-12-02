@@ -74,18 +74,25 @@ whole-program pass that has had blind spots this week (methods, aggregates).
   function `X? L(Request)`, and `H` a `protected(P)` function whose parameters after the grant are
   exactly `P`'s, in order; `X` is a struct whose fields are `P`'s parameter types in order.
 - `route METHOD "pattern" public policy P load L handle H;` requires `P` to be `public`, and `H` to be unprotected and take `P`'s parameters.
-- The path pattern's `{name}` parameters are checked against what `Request` exposes (Topsail).
+- Not yet checked: that the pattern's `{name}` parameters are what `Request` exposes. That needs
+  Topsail's `Request` type.
 - Two routes of one method that could match the same request path are an error: identical
-  patterns, patterns that differ only in parameter names (`/doc/{id}`, `/doc/{x}`), and a static
-  route under a parameter route (`/doc/new`, `/doc/{id}`). So there is no precedence rule to get
+  patterns, patterns that differ only in parameter names (`/doc/{id}`, `/doc/{x}`) or in letter
+  case (`/Doc`, `/doc`, since servers differ on case), and a static route under a parameter route
+  (`/doc/new`, `/doc/{id}`). So there is no precedence rule to get
   wrong, and one route's policy cannot shadow another's.
 - Patterns match the normalised request path: a parameter fills its whole segment and each name
-  appears once; `.` and `..` segments, empty segments, a trailing `/` and `%` are refused, so no
-  pattern depends on how Topsail normalises a path.
-- The loader runs before the policy is evaluated, so it must not act on the world. Through
-  every function and method it calls, it may not print, write files, run programs, issue
-  database statements (`sql_query`), use host I/O or destroy values. Reads are allowed. (Found
-  by the coordinating session's review: a loader with effects would act before a denial.)
+  appears once; `.` and `..` segments, empty segments, a trailing `/`, `%`, and any escape or
+  backslash (a control byte, or a `\` that some servers read as `/`) are refused, so no pattern
+  depends on how Topsail normalises a path.
+- The loader runs before the policy is evaluated, and the policy before the access decision, so
+  neither may act on the world or change state that outlives the request. Through every function
+  and method they reach, they may call only builtins on an allow-list of reads and pure
+  computation (so a builtin added later is refused until it is classified), and may not assign to
+  a field or element or call a collection's mutating methods: a constant can hold a struct, list
+  or map, and a change to it would survive a denial. Locals may be assigned. (Found by the
+  coordinating session's review and by an independent reviewer: a loader with effects would act
+  before a denial, and one that rewrote stored data could make the policy pass.)
 - A state-changing method (`POST`, `PUT`, `PATCH`, `DELETE`) needs a form handler (C9) and a CSRF
   check by the library; `GET` cannot name a policy marked state-changing (C2's second half).
 - The backends emit one dispatch function from the declarations; nothing else can register a
@@ -93,9 +100,16 @@ whole-program pass that has had blind spots this week (methods, aggregates).
 
 ## Tests
 
-Reject: a route whose handler is not protected; a protected handler under a different policy; a
-loader whose result does not match the policy's parameters; a `public` route naming a non-public
-policy; duplicate routes. Accept: one of each kind, dispatched in a test without a server.
+Accept (`tests/accept/routes.cap`): a protected route and a public route, dispatched by hand in
+the test, since there is no server yet. Reject (`tests/reject/route_*.cap`, 28 tests): the shape
+of a route (an unprotected handler, a handler under another policy, a mismatched loader, a public
+route naming a non-public policy, a public policy on a route not marked public, an unknown policy,
+loader or handler, a bad method); duplicates and overlaps (the same pattern, other parameter
+names, other letter case, a static route under a parameter route); patterns (no leading `/`, `.`
+and `..`, empty segments, a trailing `/`, `%`, partial and repeated parameters, escapes and
+backslashes); and effects (a loader that prints, writes through a helper, reaches an unlisted
+builtin, changes a constant's collection or assigns a stored field, and a policy that writes a
+file).
 
 ## Open, for the coordinating session (Topsail)
 
