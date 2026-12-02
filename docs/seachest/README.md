@@ -1,0 +1,119 @@
+# Seachest: status for reviewers
+
+Seachest is the cryptographic module of the Capstan programming language. It is designed
+for FIPS 140-3 validation at overall Security Level 1. **It is not validated.** It holds
+no CAVP, ESV or CMVP certificate, and no laboratory has assessed it. This page states
+plainly what has been done and what has not, so that a reviewer at NIST, a laboratory or
+anywhere else knows where it stands. It was last updated on 3 December 2026, for Seachest 0.3.0.
+
+| Document | For |
+| --- | --- |
+| [Design](../architecture/SEACHEST-CRYPTO-MODULE.md) | why the module is built the way it is |
+| [Programmer's guide](GUIDE.md) | using the module from Capstan |
+| [Security Policy (draft)](SECURITY-POLICY.md) | the FIPS 140-3 view, in SP 800-140B order, with its open items |
+| [ACVP](ACVP.md) | algorithm testing: the registration, the harness, the results |
+| [Entropy](ENTROPY.md) | the noise source and its SP 800-90B assessment |
+| [Timing](TIMING.md) | statistical timing evidence for the secret-dependent code |
+
+## Done
+
+**The module.** All of it is written in Capstan and lives in `lib/seachest/`; the only
+public file is `api.cap`.
+
+- **Algorithms:**
+  - SHA-256/384/512 and SHA3-256/512;
+  - HMAC-SHA-256/384/512;
+  - HKDF;
+  - PBKDF2;
+  - AES-256-GCM, with the IV made inside the module;
+  - HMAC_DRBG (SHA-512);
+  - ECDSA and ECDH on P-256 and P-384;
+  - ML-KEM-1024 and ML-DSA-87;
+  - hybrid signatures (ECDSA P-384 + ML-DSA-87) and hybrid key establishment (ECDH P-384
+    + ML-KEM-1024), which are the defaults.
+- **No non-approved algorithm** is inside the boundary.
+- **The language's own builtins:** `hash()`, `hash_password()` and the rest go through
+  the module. The old copies are gone, and a CI inventory test fails if a cryptographic
+  primitive appears anywhere else.
+
+**FIPS 140-3 mechanisms.**
+
+- **Self-tests:**
+  - a known-answer self-test for every algorithm before its first use, with P-256 and
+    P-384 covered for ECDSA and ECDH;
+  - pairwise-consistency tests on every generated key pair;
+  - SP 800-90B health tests on every raw noise sample.
+- **The error state** is process-wide. Any self-test failure stops every service on every
+  handle, and nothing but a new process leaves it.
+- **The approved-service indicator** is on every result. It is never true for a test
+  handle, a C build, or a key made by another handle.
+- **Zeroisation** of keys and of the whole module.
+- **Keys are opaque.** The language prevents callers from reading key bytes, and internal
+  functions are unreachable from outside the module; both rules are enforced by the
+  compiler.
+- **An integrity test.** The native backend seals a SHA-256 digest of the executable's
+  code and the module's constant data at build time, and the module checks it before
+  serving.
+
+**Entropy.**
+
+- Seachest has its own CPU-jitter noise source, with SHA-512 conditioning.
+- **NIST's SP 800-90B assessment tool**, run on one development platform, gave **3.58
+  bits per 8-bit sample**. That covers the non-IID track on 1,000,000 samples and the
+  restart tests on 1,000 × 1,000 samples, with the sanity check and validation passed.
+- The module uses **H = 3**. The operating system's randomness is mixed in, never
+  credited.
+
+**Evidence.**
+
+- **ACVP:** Seachest's ACVP registration and test harness are complete. The native build
+  answers **all 3,698 tests** in NIST's published ACVP sample vector sets that fall within
+  its scope, plus locally generated sets for AES-256-GCM, PBKDF2 and One-Pass DH, with no
+  failures. Answers that depend on the module's own randomness are checked with an
+  independent library.
+- **NIST's IID tests** reject the IID hypothesis for the noise source's samples, as
+  expected for a timing source; Seachest makes no IID claim.
+- **Timing:** the largest |t| across nine secret-dependent operations is 2.30. A positive
+  control that leaks shows 1,327, so the method can see a leak.
+- **Audits:** two independent code audits, each run by a separate reviewer that had not
+  seen the code. Every finding was fixed:
+  - a type confusion in how the hash builtins were compiled;
+  - keys usable through another module handle;
+  - an approved indicator reported too generously.
+
+  A third audit was started on 3 December 2026 and not completed.
+- **Continuous integration:** every check above runs on every change, against both the C
+  build and the native build.
+
+## Not done
+
+**Certificates and laboratory work.**
+
+- **No CAVP certificates.** Running the registration against NIST's ACVP demo and
+  production servers needs credentials and an upload client.
+- **No ESV certificate.** It needs:
+  - data collected by the laboratory on each platform the certificate names;
+  - a written entropy justification;
+  - the submission itself.
+- **No CMVP validation.** No laboratory has been engaged yet: conversations with NIST and
+  Teron Labs began on 2 December 2026. The Security Policy is a draft, and its §13 lists
+  the open items.
+
+**Technical gaps.**
+
+- **No completed third audit.** It should finish, and its findings be dealt with,
+  before a version is frozen for submission.
+- **The integrity technique.** The integrity test compares a SHA-256 digest. Whether that
+  meets ISO/IEC 19790 §7.10.2 at Level 1, or whether an HMAC or a signature is needed, is a
+  question for the laboratory.
+- **No compile-time constant-time checker.** The design's checker mode, which would reject
+  secret-dependent branches and indexing at compile time, is not built; timing evidence is
+  statistical only.
+- **One measured platform.** Entropy and timing were measured on one x86-64 virtual
+  machine. The entropy source needs a nanosecond-resolution clock; elsewhere it fails its
+  health tests and the module fails closed.
+- **Only the native build is the module meant for validation.** The C build works and
+  agrees with it, but it can't run the integrity test, so it reports every result as not
+  approved.
+- **Features not offered:** deterministic ECDSA (RFC 6979), HashML-DSA, key export or
+  wrapping, and any non-approved mode.
