@@ -915,6 +915,7 @@ List<string> builtin_names() {
     b.push("wrapping_add"); b.push("wrapping_sub"); b.push("wrapping_mul"); b.push("wrapping_shl");
     b.push("read_bytes"); b.push("flush"); b.push("escape_json"); b.push("taint_char");
     b.push("workspace_open"); b.push("workspace_read_file"); b.push("workspace_close");
+    b.push("destroy");
     b.push("host_display"); b.push("host_shm"); b.push("host_clock"); b.push("host_close");
     b.push("clock_now_ms"); b.push("display_send"); b.push("display_receive"); b.push("display_status");
     b.push("shm_create"); b.push("shm_write_pixels");
@@ -1009,6 +1010,26 @@ Type check_call(Checker c, Node e) {
     }
     for (int i = 0; i < e.kids.len(); i += 1) { check_expr(c, e.kids[i]); }
     int n = e.kids.len();
+    if (f == "destroy") {
+        // K1.1: ends a linear value. Only the module that declares the linear struct
+        // may do so, as only it may create one; everywhere else a value is released by
+        // passing it to that module's release function.
+        want_args(c, e, 0, 1, f);
+        if (n == 1) {
+            Type dt = ty_of(e.kids[0]);
+            if (let st = linear_struct(c, dt)) {
+                if (e.file != st.file) {
+                    error_at(c.ctx, e, "CAP-PRIVATE", "only the module that declares linear struct " + dt.name + " may destroy its values; release it with that module's function");
+                }
+                if (e.kids[0].k != N_VAR) {
+                    error_at(c.ctx, e, "", "destroy() takes a variable holding the linear value");
+                }
+            } else if (dt.k != TY_ERR) {
+                error_at(c.ctx, e, "", "destroy() needs a value of a linear struct, found " + type_str(dt));
+            }
+        }
+        return mk_type(TY_VOID);
+    }
     if (f == "print" || f == "println") {
         want_args(c, e, 0, 1, f);
         if (n == 1) { sink_string(c, e.kids[0], f + "()", false); }
@@ -1366,6 +1387,9 @@ Type check_new(Checker c, Node e) {
         bool opaque_external = st.s3 == "opaque" && e.file != st.file;
         if (opaque_external) {
             error_at(c.ctx, e, "CAP-PRIVATE", "opaque struct " + e.s + " may be constructed only within its defining module");
+        }
+        if (st.n == 1 && e.file != st.file) {
+            error_at(c.ctx, e, "CAP-PRIVATE", "linear struct " + e.s + " may be created only within its defining module, so every value comes from its acquire function");
         }
         Map<int> seen = new Map<int>();
         for (int i = 0; i < e.kids.len(); i += 1) {
@@ -1898,6 +1922,7 @@ void check_program(Checker c, List<Node> decls, bool need_main) {
                     Type ft = ty_of(vn.kids[f]);
                     check_type(c, vn.kids[f], ft, false);
                     if (contains_grant(ft)) { error_at(c.ctx, vn.kids[f], "CWE-613", "grants cannot be stored in enum values"); }
+                    if (contains_linear(c, ft)) { error_at(c.ctx, vn.kids[f], "CWE-772", "linear values cannot be stored in enum values"); }
                 }
             }
         }
@@ -1913,6 +1938,9 @@ void check_program(Checker c, List<Node> decls, bool need_main) {
                 if (contains_grant(ft)) {
                     error_at(c.ctx, fd, "CWE-613", "grants cannot be stored in struct fields; a grant must not outlive the request that obtained it");
                 }
+                if (contains_linear(c, ft)) {
+                    error_at(c.ctx, fd, "CWE-772", "linear values cannot be stored in struct fields: the checker tracks each one through local variables, parameters and return values only");
+                }
                 if (seen.has(fd.s)) { error_at(c.ctx, fd, "", "duplicate field '" + fd.s + "'"); }
                 seen.set(fd.s, 1);
             }
@@ -1924,6 +1952,7 @@ void check_program(Checker c, List<Node> decls, bool need_main) {
             Type ct = ty_of(d3);
             check_type(c, d3, ct, false);
             if (contains_grant(ct)) { error_at(c.ctx, d3, "CWE-613", "grants cannot be constants"); }
+            if (contains_linear(c, ct)) { error_at(c.ctx, d3, "CWE-772", "linear values cannot be constants"); }
             c.depth = 0;
             push_scope(c);
             Type vt = check_expr(c, d3.kids[0]);
@@ -1970,6 +1999,7 @@ void check_program(Checker c, List<Node> decls, bool need_main) {
         }
     }
     if (error_count(c.ctx) == 0) { check_laundering(c, decls); }
+    if (error_count(c.ctx) == 0) { check_linear(c, decls); }
     List<string> pols = c.policies.keys();
     for (int i5 = 0; i5 < pols.len(); i5 += 1) {
         if (let pn = c.policies.get(pols[i5])) {
@@ -1988,6 +2018,447 @@ void check_program(Checker c, List<Node> decls, bool need_main) {
         } else {
             report(c.ctx, 0, 1, true, "", "program has no main() function");
         }
+    }
+}
+
+// ---- linear resources (K1.1) --------------------------------------------------
+//
+// A `linear struct` stands for something that must be given back exactly once: a
+// reference count taken, a device enabled, a DMA mapping or an interrupt requested.
+// Each value of one must be released exactly once on every path, including every
+// early return and every way out of a loop:
+//   - keeping one past the end of its scope, a return, a break or a continue, or
+//     discarding a call's result, is error[CWE-772] (missing release of a resource);
+//   - releasing one twice, or inside a loop that may run again, is error[CWE-1341];
+//   - using one after it has been released is error[CWE-672].
+// A value is released when it is moved: passed to a function parameter, returned,
+// or used to initialise or assign another variable. A method borrows its receiver.
+// The module that declares the struct ends a value's life with destroy(v).
+// The analysis is flow-sensitive and path-exact for if, match, loops, && and ||;
+// what it cannot prove (a value moved inside a loop, or on one branch only) does
+// not compile. Linear values live only in locals, parameters, results and
+// optionals: they cannot be stored in fields, collections, enum values or constants.
+
+const int LIN_LIVE = 1;       // held: must be released before it goes out of scope
+const int LIN_GONE = 2;       // released or moved
+const int LIN_BORROWED = 3;   // a method's receiver: usable, never released here
+const int LIN_REPORTED = 4;   // inconsistent; already reported, no further errors
+
+struct Lin {
+    Checker c;
+    Map<int> st;               // binding id -> state, for linear bindings in scope
+    Map<Node> decl;            // binding id -> declaring node
+    List<int> order;           // bindings in scope, in declaration order
+    List<int> loop_mark;       // order.len() at entry to each enclosing loop
+    List<Map<int>> loop_entry; // binding states at entry to each enclosing loop
+}
+
+Node? linear_struct(Checker c, Type t) {
+    if (t.k != TY_STRUCT) { return none; }
+    if (let st = c.structs.get(t.name)) {
+        if (st.n == 1) { return st; }
+    }
+    return none;
+}
+
+bool is_linear(Checker c, Type t) {
+    if (let _st = linear_struct(c, t)) { return true; }
+    return false;
+}
+
+// A type whose values carry a linear obligation: a linear struct or an optional one.
+bool holds_linear(Checker c, Type t) {
+    if (is_linear(c, t)) { return true; }
+    return t.k == TY_OPT && t.args.len() == 1 && is_linear(c, t.args[0]);
+}
+
+bool contains_linear(Checker c, Type t) {
+    if (is_linear(c, t)) { return true; }
+    for (int i = 0; i < t.args.len(); i += 1) {
+        if (contains_linear(c, t.args[i])) { return true; }
+    }
+    return false;
+}
+
+// Linear values may sit in a variable directly or as an optional, nowhere deeper.
+bool linear_misplaced(Checker c, Type t) {
+    if (holds_linear(c, t)) { return false; }
+    return contains_linear(c, t);
+}
+
+string lin_key(int id) { return int_to_str(id); }
+
+string lin_name(Node d) {
+    if (d.k == N_IF) { return d.s2; }
+    return d.s;
+}
+
+Map<int> lin_copy(Map<int> m) {
+    Map<int> out = new Map<int>();
+    List<string> ks = m.keys();
+    for (int i = 0; i < ks.len(); i += 1) {
+        if (let v = m.get(ks[i])) { out.set(ks[i], v); }
+    }
+    return out;
+}
+
+int lin_state(Lin l, int id) {
+    if (let v = l.st.get(lin_key(id))) { return v; }
+    return 0;
+}
+
+void lin_bind(Lin l, Node d, int state) {
+    if (d.binding_id <= 0) { return; }
+    string key = lin_key(d.binding_id);
+    l.st.set(key, state);
+    l.decl.set(key, d);
+    l.order.push(d.binding_id);
+}
+
+Type lin_type(Node d) {
+    if (d.k == N_IF) {
+        Type ot = ty_of(d.kids[0]);
+        if (ot.args.len() == 1) { return ot.args[0]; }
+    }
+    return ty_of(d);
+}
+
+string lin_desc(Lin l, int id) {
+    if (let d = l.decl.get(lin_key(id))) {
+        return "linear value '" + lin_name(d) + "' (" + type_str(lin_type(d)) + ")";
+    }
+    return "linear value";
+}
+
+// Report every binding declared since `mark` that is still held at `at`.
+void lin_held(Lin l, int mark, Node at, string where) {
+    for (int i = l.order.len() - 1; i >= mark; i -= 1) {
+        int id = l.order[i];
+        if (lin_state(l, id) == LIN_LIVE) {
+            error_at(l.c.ctx, at, "CWE-772", lin_desc(l, id) + " is still held " + where + "; release it on every path");
+            l.st.set(lin_key(id), LIN_REPORTED);
+        }
+    }
+}
+
+void lin_pop(Lin l, int mark) {
+    while (l.order.len() > mark) {
+        string key = lin_key(l.order[l.order.len() - 1]);
+        l.st.remove(key);
+        l.order.pop();
+    }
+}
+
+// Bindings whose state differs between `a` and `b`, compared over the keys of `a`.
+void lin_join(Lin l, Map<int> a, Map<int> b, Node at, string code, string what) {
+    List<string> ks = a.keys();
+    for (int i = 0; i < ks.len(); i += 1) {
+        int va = 0;
+        int vb = 0;
+        if (let x = a.get(ks[i])) { va = x; }
+        if (let y = b.get(ks[i])) { vb = y; }
+        if (va != vb && va != LIN_REPORTED && vb != LIN_REPORTED) {
+            if (let d = l.decl.get(ks[i])) {
+                error_at(l.c.ctx, at, code, "linear value '" + lin_name(d) + "' (" + type_str(lin_type(d)) + ") is released " + what);
+            }
+            a.set(ks[i], LIN_REPORTED);
+        }
+    }
+}
+
+// The expression's value is moved: a linear variable named here is released.
+void lin_move(Lin l, Node e) {
+    if (e.k == N_VAR && e.binding_id > 0 && holds_linear(l.c, ty_of(e))) {
+        int s = lin_state(l, e.binding_id);
+        if (s == LIN_LIVE) {
+            l.st.set(lin_key(e.binding_id), LIN_GONE);
+        } else if (s == LIN_GONE) {
+            error_at(l.c.ctx, e, "CWE-1341", lin_desc(l, e.binding_id) + " is released twice: it was already released or moved");
+            l.st.set(lin_key(e.binding_id), LIN_REPORTED);
+        } else if (s == LIN_BORROWED) {
+            error_at(l.c.ctx, e, "CWE-1341", "'" + e.s + "' is borrowed by this method and cannot be released here; its owner releases it");
+        }
+        return;
+    }
+    lin_parts(l, e);
+}
+
+// The expression's value is only looked at.
+void lin_use(Lin l, Node e) {
+    Type t = ty_of(e);
+    if (linear_misplaced(l.c, t)) {
+        error_at(l.c.ctx, e, "CWE-772", "linear values cannot be kept in " + type_str(t) + "; hold each one in its own variable");
+        return;
+    }
+    if (holds_linear(l.c, t)) {
+        if (e.k == N_VAR) {
+            if (e.binding_id > 0 && lin_state(l, e.binding_id) == LIN_GONE) {
+                error_at(l.c.ctx, e, "CWE-672", lin_desc(l, e.binding_id) + " is used after it was released");
+                l.st.set(lin_key(e.binding_id), LIN_REPORTED);
+            }
+            return;
+        }
+        if (e.k != N_NONE) {
+            error_at(l.c.ctx, e, "CWE-772", "the " + type_str(t) + " produced here is never released; hold it in a variable and release it");
+        }
+    }
+    lin_parts(l, e);
+}
+
+bool lin_is_method(Checker c, string name) {
+    List<string> sn = c.structs.keys();
+    for (int i = 0; i < sn.len(); i += 1) {
+        string prefix = sn[i] + "__";
+        if (name.len() > prefix.len() && name.slice(0, prefix.len()) == prefix) { return true; }
+    }
+    return false;
+}
+
+void lin_parts(Lin l, Node e) {
+    if (e.k == N_CALL) {
+        if (let f = l.c.fns.get(e.s)) {
+            bool method = lin_is_method(l.c, e.s);
+            for (int i = 0; i < e.kids.len(); i += 1) {
+                bool consumed = i < f.n && holds_linear(l.c, ty_of(f.kids[i])) && !(method && i == 0);
+                if (consumed) { lin_move(l, e.kids[i]); } else { lin_use(l, e.kids[i]); }
+            }
+            return;
+        }
+        if (e.s == "destroy" && e.kids.len() == 1) {
+            lin_move(l, e.kids[0]);
+            return;
+        }
+    }
+    if (e.k == N_BIN && (e.s == "&&" || e.s == "||") && e.kids.len() == 2) {
+        lin_use(l, e.kids[0]);
+        Map<int> before = lin_copy(l.st);
+        lin_use(l, e.kids[1]);
+        lin_join(l, before, l.st, e.kids[1], "CWE-772", "only when the right of " + e.s + " runs; release it outside the condition");
+        l.st = before;
+        return;
+    }
+    if (e.k == N_NEW) {
+        for (int j = 0; j < e.kids.len(); j += 1) {
+            if (e.kids[j].kids.len() > 0) { lin_use(l, e.kids[j].kids[0]); }
+        }
+        return;
+    }
+    for (int k = 0; k < e.kids.len(); k += 1) { lin_use(l, e.kids[k]); }
+}
+
+// Is `s` a call of the built-in destroy()? It is checked as a move and then removed:
+// the value it ends is a plain reference, so destroying it needs no code.
+bool lin_is_destroy(Lin l, Node s) {
+    if (s.k != N_EXPR || s.kids.len() != 1) { return false; }
+    Node e = s.kids[0];
+    return e.k == N_CALL && e.s == "destroy" && !l.c.fns.has("destroy") && e.kids.len() == 1 && e.kids[0].k == N_VAR;
+}
+
+bool lin_block(Lin l, Node b) {
+    int mark = l.order.len();
+    bool through = true;
+    for (int i = 0; i < b.kids.len(); i += 1) {
+        if (through) { through = lin_stmt(l, b.kids[i]); }
+    }
+    if (through) { lin_held(l, mark, b, "at the end of its block"); }
+    lin_pop(l, mark);
+    return through;
+}
+
+// Bindings that existed when the innermost loop began must be as they were then.
+void lin_loop_exit(Lin l, Node at, string how) {
+    int depth = l.loop_mark.len();
+    if (depth == 0) { return; }
+    int mark = l.loop_mark[depth - 1];
+    lin_held(l, mark, at, "at this " + how);
+    lin_join(l, l.loop_entry[depth - 1], l.st, at, "CWE-1341", "inside a loop that may run again; release it after the loop, or acquire and release it within each iteration");
+}
+
+bool lin_loop(Lin l, Node s, Node body, Node? step) {
+    l.loop_mark.push(l.order.len());
+    l.loop_entry.push(lin_copy(l.st));
+    bool through = lin_block(l, body);
+    if (through) {
+        if (let st = step) { lin_stmt(l, st); }
+        lin_loop_exit(l, s, "end of the loop body");
+    }
+    // Every way out of the loop leaves its bindings as they were on entry; one
+    // reported inside the loop is not reported again after it.
+    l.st = l.loop_entry[l.loop_entry.len() - 1];
+    l.loop_mark.pop();
+    l.loop_entry.pop();
+    return true;
+}
+
+bool lin_stmt(Lin l, Node s) {
+    int k = s.k;
+    if (k == N_BLOCK) { return lin_block(l, s); }
+    if (k == N_DECL) {
+        Type dt = ty_of(s);
+        if (linear_misplaced(l.c, dt)) {
+            error_at(l.c.ctx, s, "CWE-772", "linear values cannot be kept in " + type_str(dt) + "; hold each one in its own variable");
+        }
+        if (holds_linear(l.c, dt)) {
+            lin_move(l, s.kids[0]);
+            lin_bind(l, s, LIN_LIVE);
+        } else {
+            lin_use(l, s.kids[0]);
+        }
+        return true;
+    }
+    if (k == N_ASSIGN) {
+        Node target = s.kids[0];
+        if (holds_linear(l.c, ty_of(target)) && target.k == N_VAR && target.binding_id > 0) {
+            lin_move(l, s.kids[1]);
+            int ts = lin_state(l, target.binding_id);
+            if (ts == LIN_LIVE) {
+                error_at(l.c.ctx, s, "CWE-772", lin_desc(l, target.binding_id) + " is overwritten while still held; release it first");
+            } else if (ts == LIN_BORROWED) {
+                error_at(l.c.ctx, s, "CWE-1341", "'" + target.s + "' is borrowed by this method and cannot be replaced");
+                return true;
+            }
+            l.st.set(lin_key(target.binding_id), LIN_LIVE);
+            return true;
+        }
+        lin_use(l, target);
+        lin_use(l, s.kids[1]);
+        return true;
+    }
+    if (k == N_EXPR) {
+        if (lin_is_destroy(l, s)) {
+            lin_move(l, s.kids[0].kids[0]);
+            s.k = N_BLOCK;
+            s.kids = new List<Node>();
+            return true;
+        }
+        Node ex = s.kids[0];
+        if (holds_linear(l.c, ty_of(ex))) {
+            error_at(l.c.ctx, s, "CWE-772", "the result of this call is a " + type_str(ty_of(ex)) + " and is discarded; hold it in a variable and release it");
+            lin_parts(l, ex);
+        } else {
+            lin_use(l, ex);
+        }
+        return !(ex.k == N_CALL && ex.s == "exit" && !l.c.fns.has("exit"));
+    }
+    if (k == N_IF) {
+        Node cond = s.kids[0];
+        bool unwrap = s.n == 1 && holds_linear(l.c, ty_of(cond));
+        if (unwrap) { lin_move(l, cond); } else { lin_use(l, cond); }
+        Map<int> before = lin_copy(l.st);
+        bool then_through = false;
+        if (s.n == 1) {
+            int mark = l.order.len();
+            if (unwrap) { lin_bind(l, s, LIN_LIVE); }
+            then_through = lin_block(l, s.kids[1]);
+            if (then_through) { lin_held(l, mark, s.kids[1], "at the end of this if (let ...)"); }
+            lin_pop(l, mark);
+        } else {
+            then_through = lin_block(l, s.kids[1]);
+        }
+        Map<int> after_then = l.st;
+        l.st = before;
+        bool else_through = true;
+        if (s.kids.len() > 2) { else_through = lin_block(l, s.kids[2]); }
+        if (then_through && else_through) {
+            lin_join(l, after_then, l.st, s, "CWE-772", "on one branch of this if but not the other; release it on every path or on none");
+            l.st = after_then;
+        } else if (then_through) {
+            l.st = after_then;
+        }
+        return then_through || else_through;
+    }
+    if (k == N_WHILE) {
+        lin_use(l, s.kids[0]);
+        lin_loop(l, s, s.kids[1], none);
+        return !(s.kids[0].k == N_BOOL && s.kids[0].n == 1 && !breaks_out(s.kids[1]));
+    }
+    if (k == N_FOR) {
+        int mark = l.order.len();
+        lin_stmt(l, s.kids[0]);
+        lin_use(l, s.kids[1]);
+        lin_loop(l, s, s.kids[3], s.kids[2]);
+        lin_held(l, mark, s, "at the end of the loop");
+        lin_pop(l, mark);
+        return true;
+    }
+    if (k == N_RETURN) {
+        if (s.kids.len() > 0) {
+            if (holds_linear(l.c, ty_of(s.kids[0]))) { lin_move(l, s.kids[0]); } else { lin_use(l, s.kids[0]); }
+        }
+        lin_held(l, 0, s, "when the function returns here");
+        return false;
+    }
+    if (k == N_BREAK) {
+        lin_loop_exit(l, s, "break");
+        return false;
+    }
+    if (k == N_CONTINUE) {
+        lin_loop_exit(l, s, "continue");
+        return false;
+    }
+    if (k == N_MATCH) {
+        lin_use(l, s.kids[0]);
+        Map<int> start = lin_copy(l.st);
+        Map<int>? joined = none;
+        for (int i = 1; i < s.kids.len(); i += 1) {
+            Node cs = s.kids[i];
+            l.st = lin_copy(start);
+            if (lin_block(l, cs.kids[cs.kids.len() - 1])) {
+                if (let j = joined) {
+                    lin_join(l, j, l.st, cs, "CWE-772", "in some cases of this match but not others; release it in every case or in none");
+                } else {
+                    joined = l.st;
+                }
+            }
+        }
+        if (let fin = joined) {
+            l.st = fin;
+            return true;
+        }
+        l.st = start;
+        return false;
+    }
+    for (int a = 0; a < s.kids.len(); a += 1) { lin_use(l, s.kids[a]); }
+    return true;
+}
+
+void lin_body(Checker c, Node owner, int nparams, Node body, bool method) {
+    Lin l = new Lin{c: c, st: new Map<int>(), decl: new Map<Node>(), order: new List<int>(),
+        loop_mark: new List<int>(), loop_entry: new List<Map<int>>()};
+    for (int i = 0; i < nparams; i += 1) {
+        Node prm = owner.kids[i];
+        Type pt = ty_of(prm);
+        if (linear_misplaced(c, pt)) {
+            error_at(c.ctx, prm, "CWE-772", "linear values cannot be kept in " + type_str(pt) + "; pass each one as its own parameter");
+        }
+        if (holds_linear(c, pt)) {
+            int state = LIN_LIVE;
+            if ((method && i == 0) || owner.k == N_POLICY) { state = LIN_BORROWED; }
+            lin_bind(l, prm, state);
+        }
+    }
+    if (lin_block(l, body)) { lin_held(l, 0, body, "when the function ends"); }
+}
+
+void check_linear(Checker c, List<Node> decls) {
+    bool any = false;
+    List<string> sn = c.structs.keys();
+    for (int i = 0; i < sn.len(); i += 1) {
+        if (let st = c.structs.get(sn[i])) {
+            if (st.n == 1) { any = true; }
+        }
+    }
+    if (!any) { return; }
+    for (int d = 0; d < decls.len(); d += 1) {
+        Node n = decls[d];
+        if (n.k == N_FN) {
+            if (linear_misplaced(c, ty_of(n))) {
+                error_at(c.ctx, n, "CWE-772", "linear values cannot be returned inside " + type_str(ty_of(n)));
+            }
+            lin_body(c, n, n.n, n.kids[n.n], lin_is_method(c, n.s));
+        }
+        if (n.k == N_POLICY) { lin_body(c, n, n.n, n.kids[n.n], false); }
+        if (n.k == N_TEST) { lin_body(c, n, 0, n.kids[0], false); }
     }
 }
 

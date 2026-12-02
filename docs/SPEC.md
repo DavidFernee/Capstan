@@ -12,7 +12,7 @@
   Java (`0xFFFFFFFFFFFFFFFF` is `-1`, `0x8000000000000000` is the smallest int).
 - Character literals: `'a'`, `'\n'`, `'\''`; they are `int` values 0–255.
 - String literals: `"..."` with escapes `\n \t \r \0 \\ \" \'`. Strings are byte sequences.
-- Keywords: `struct const if else while for return break continue true false none new let protected policy public private opaque test authorize assert_denied assert_granted`.
+- Keywords: `struct const if else while for return break continue true false none new let protected policy public private opaque linear test authorize assert_denied assert_granted`.
 
 ## Types
 
@@ -69,6 +69,20 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   default for source compatibility; private methods and friend declarations are not supported.
   This is module encapsulation, not ownership or lifetime safety: a module's own code remains
   responsible for preserving its private invariants.
+- `linear struct Ref { Obj obj; }` declares a resource that must be given back exactly once
+  (K1.1): a reference count taken, a device enabled, a mapping or an interrupt requested. Every
+  value of a linear struct must be released exactly once on every path, including early returns,
+  `break` and `continue`. A value is released by moving it: passing it to a function parameter,
+  returning it, or using it to initialise or assign another variable. A method borrows its
+  receiver (`self`) and cannot release it. Keeping a value past the end of its scope or a return,
+  overwriting it, or discarding a call's result is `error[CWE-772]`; releasing it twice, or inside a
+  loop that may run again, is `error[CWE-1341]`; using it after release is `error[CWE-672]`. A
+  value released on one branch of an `if`, `match`, `&&` or `||` but not the other does not
+  compile. `T?` of a linear `T` is unwrapped with `if (let ...)`, which releases the optional.
+  Only the defining module may create a value with a struct literal or end one with the built-in
+  `destroy(v)`, which generates no code. Linear values live only in local variables, parameters,
+  results and optionals; struct fields, enum values, constants and collections cannot hold them.
+  This is a compile-time discipline: values remain collected references at run time.
 - `enum Shape { Circle(int r), Empty }`; values are written `Shape.Circle(3)` and `Shape.Empty`.
   `match (s) { case Circle(r) { ... } case Empty { ... } }` must handle every variant or end with
   `else { ... }` (CWE-478). Enums without values can be compared with `==`.
@@ -367,6 +381,7 @@ When the language gains a feature, add its area here and its tests together.
 | `decl.struct` | struct declarations and complete initialisation |
 | `decl.sensitive` | sensitive structs |
 | `decl.method` | struct methods |
+| `decl.linear` | linear structs: released exactly once on every path, `destroy` |
 | `decl.import` | modules and import path rules |
 | `stmt.control` | `if`, `while`, `for`, `break`, `continue` |
 | `stmt.assign` | assignment and compound assignment, `++`, `--` |
