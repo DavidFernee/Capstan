@@ -1,0 +1,274 @@
+# Lazarette: Capstan's cryptographic module, designed for FIPS 140-3 validation
+
+**Status:** design, proposed for review. Nothing here is implemented yet.
+**Owner:** Worker 3 (runtime and standard library), at David's request (2 December 2026).
+**Related:** [#756](https://github.com/DavidFernee/Capstan/pull/756) (authentication and vault RFCs: the algorithm policy, hybrid by default), [#754](https://github.com/DavidFernee/Capstan/pull/754) (scheme tables), `lib/crypto.cap`, `docs/SPEC.md` ("Hash and password schemes").
+
+A *lazarette* is the locked store in the stern of a ship. **Lazarette** (`lib/lazarette/`) is the one place in Capstan where cryptography is implemented. It is built so that a testing laboratory can take it to the NIST/CCCS Cryptographic Module Validation Program (CMVP) for a FIPS 140-3 certificate. The Australian ISM accepts FIPS 140-3 evaluated modules.
+
+## 1. What validation is, and what it is not
+
+These points shape the design, so they come first. David should read §1.1 before anything else.
+
+### 1.1 Honest notes for David
+
+- **NIST does not validate on request.** A module is tested by an accredited Cryptographic and Security Testing (CST) laboratory (NVLAP-accredited). The laboratory submits its report to the CMVP, and the CMVP reviews it, asks questions and issues a certificate. The project chooses and pays the laboratory, and the CMVP charges a cost-recovery fee per submission.
+- **There are two stages, plus an optional third.**
+  1. Every algorithm is tested first by the Cryptographic Algorithm Validation Program (CAVP), through the automated ACVP protocol. Each algorithm gets an algorithm certificate.
+  2. The module is then tested as a whole against FIPS 140-3.
+  3. An entropy source can be validated separately through the Entropy Source Validation (ESV) programme, against SP 800-90B, and receives its own certificate.
+- **Time.** The CMVP review queue is long, and its length changes. I could not find an authoritative current figure. The CMVP's own page lists the queue states (Pending Review, Review, Coordination, Finalization) but gives no durations ([CMVP: Modules In Process](https://csrc.nist.gov/projects/cryptographic-module-validation-program/modules-in-process)). Ask the chosen laboratory for its current estimate. Plan in quarters, not weeks: laboratory testing, then the CMVP queue, then rounds of questions.
+- **Cost.** The laboratory's fees plus the CMVP cost-recovery fee. Neither is published as a fixed figure; get a quote.
+- **A certificate covers specific builds on specific platforms.** It lists the *tested operational environments* (operating system and processor). Other platforms can sometimes be added by vendor affirmation, with the limits the CMVP's Implementation Guidance sets, but the claim weakens.
+- **Any change to the module after validation needs revalidation.** The CMVP has cheaper paths for changes that touch no security-relevant code, but every path costs time and money. So the boundary must be **small and stable**: only the cryptography, nothing that changes often.
+- **The compiler is part of the story.** The module's tested image is the machine code the Capstan compiler produces. A compiler change that alters those bytes changes the module. Validated builds must therefore pin the compiler version (§3.3).
+- **Validation is not proof.** A certificate says that a laboratory tested the module against the standard. It says nothing about the rest of an application. Capstan's own proofs (§9) are complementary to it.
+
+### 1.2 Target security level: overall Level 1, with Level 2 practices where they cost little
+
+FIPS 140-3 has four levels.
+
+- **Why Level 1:** Lazarette is a **software module** running on a general-purpose operating system.
+  - Level 1 is the level software-only modules on general-purpose systems normally reach.
+  - Level 2 adds role-based operator authentication and requirements on the operating environment that a portable library cannot meet by itself.
+- **Level 2 practices we adopt anyway**, because they cost little:
+  - a signature-based integrity test (§6.1);
+  - an approved-service indicator on every service (§5);
+  - documented roles (§5);
+  - non-invasive design (constant-time code, §8).
+- We can revisit Level 2 later, for example for a Helm kernel build where the platform is under our control.
+
+## 2. The boundary
+
+### 2.1 What is inside
+
+Exactly these, all in Capstan, compiled by the native backend:
+
+| Part | Standard |
+|---|---|
+| AES-256 block cipher, GCM mode | FIPS 197, SP 800-38D |
+| SHA-256, SHA-384, SHA-512 | FIPS 180-4 |
+| HMAC-SHA-256/384/512 | FIPS 198-1 |
+| HKDF (extract-then-expand) | SP 800-56C Rev. 2, two-step key derivation |
+| PBKDF2-HMAC-SHA-256/512 | SP 800-132 |
+| ECDSA P-256, P-384 (key generation, signing, verification) | FIPS 186-5 |
+| ECDH P-256, P-384 (shared-secret computation) | SP 800-56A Rev. 3 |
+| ML-KEM-1024 | FIPS 203 |
+| ML-DSA-87 | FIPS 204 |
+| Hybrid key establishment ECDH P-384 + ML-KEM-1024 | both shared secrets as inputs to one SP 800-56C KDF |
+| Hybrid signatures ECDSA P-384 + ML-DSA-87 | both must verify |
+| Deterministic random bit generator: CTR_DRBG with AES-256 (or HMAC_DRBG with SHA-512, decided in stage L2) | SP 800-90A Rev. 1 |
+| Entropy source, with health tests | SP 800-90B |
+| Self-tests, error state, zeroisation, integrity test | FIPS 140-3, ISO/IEC 19790, SP 800-140 series |
+
+### 2.2 What is outside
+
+- Everything else, including:
+  - SipHash for `Map` keys, which is not a security service and stays in the runtime;
+  - the collector;
+  - protocol code (TLS, WebAuthn, TOTP framing);
+  - Gangway, the vault, and every caller.
+- **No non-approved algorithm is inside the boundary at all.** That keeps the module approved-only: there is no non-approved mode, and no way to enter one. Anything that needs a non-approved algorithm (interoperability with a legacy system, say) lives outside and cannot claim the module's validation.
+
+### 2.3 Everything goes through the module
+
+- **Builtins.** `hash()`, `hash_verify()`, `hash_password()`, `verify_password()`, `needs_rehash()` and the random source for salts are re-implemented as calls into Lazarette. The scheme tables of #754 become Lazarette's tables.
+- **Old copies retired.** `lib/crypto.cap` and the runtime's own copies (`rt_c_*` in `lib/native/rt.cap`, the C functions in `runtime/capstan_rt.h`) move into Lazarette or are retired.
+- **Enforcement:**
+  - **A CI inventory test** (the one #756 asks for) fails if any `.cap` file outside `lib/lazarette/` implements a cryptographic primitive. It recognises primitives by their round constants and characteristic operations, plus a list of names. This test can be built now.
+  - **The checker:** an `import` of a Lazarette internal file from outside the boundary is an error.
+    - The language today has file-level `opaque` and `private` fields, but not private *functions*.
+    - Stage L1 therefore needs either module-private functions (a small language feature, for the compiler owner to decide) or a checker rule that only `lib/lazarette/api.cap` may be imported from outside.
+    - I propose the checker rule first; it is smaller.
+  - **Keys.** Keys and other critical security parameters (CSPs) are `opaque` structs defined in Lazarette, so callers can hold them but never read their bytes (§7).
+
+## 3. How a Capstan program carries a validated module
+
+### 3.1 The problem
+
+A FIPS 140-3 software module is a defined set of executable code that its integrity test can check. Today Capstan compiles a whole program, libraries included, into one executable. There is no shared library and no separate object file.
+
+### 3.2 The approach (as BoringSSL's FIPS module does for C)
+
+1. The native backend places all of Lazarette's functions and constant tables in **one contiguous region** of the executable, in a fixed order, with no relocations that depend on the rest of the program. Calls from outside the region use a fixed entry table.
+2. At build time, the compiler computes a signature over that region, or an HMAC under a published key; the standard allows either. It records the result in the executable.
+3. Before the first cryptographic service, the module's pre-operational integrity test recomputes the value over the region in memory and compares it (§6.1).
+4. Because the region's bytes do not depend on the application, every application built with the same compiler version contains **byte-identical module code**. That identical code is what the laboratory tests.
+
+This needs native-backend work (a region, an entry table, a build-time digest). It belongs to the native-path lead's lane, so I will raise it on #25 when stage L6 starts. Until then the module can be developed and tested functionally.
+
+### 3.3 Pinning
+
+- A validated release names one compiler version and one Lazarette version, and the tested operating environments (Linux x86-64 first).
+- The C backend's build is not the validated module: the module's tested image is the native backend's output.
+- Default builds would carry the module, but only native builds made with the pinned compiler can say "FIPS 140-3 validated module".
+
+## 4. Algorithms and approved-mode rules
+
+- **AES-256-GCM.**
+  - The module generates IVs internally, as a 96-bit deterministic construction (a fixed field plus a counter) or 96 random bits from the DRBG, as the Implementation Guidance requires for GCM.
+  - It enforces the per-key invocation limit, and caller-supplied IVs are not offered.
+  - Tag length is 128 bits, and decryption returns no plaintext unless the tag verifies.
+- **SHA-2 and HMAC.** HMAC keys must be at least 112 bits for any key-establishment or authentication use.
+- **HKDF** is offered as the SP 800-56C two-step KDF with HMAC-SHA-256/384/512. The salt and the fixed info (context) are explicit parameters.
+- **PBKDF2** (SP 800-132):
+  - the salt is at least 128 bits, from the DRBG; Capstan's password scheme uses 16 bytes, as #754 already requires;
+  - the iteration count is within the module's bound;
+  - the password length is at most 256 bytes.
+  - SP 800-132 approves PBKDF2 for deriving keys for storage applications, and the Security Policy states the password-verification use.
+- **ECDSA and ECDH.**
+  - Key generation is by the FIPS 186-5 method that tests candidates.
+  - ECDH validates the peer's public key (full validation, SP 800-56A §5.6.2.3.3).
+  - Shared secrets are only ever fed to a KDF, never returned raw.
+- **ML-KEM-1024 and ML-DSA-87** follow FIPS 203 and FIPS 204. Seeds come from the DRBG, and internal randomness from the DRBG or the deterministic variants the standards allow, decided in stage L5.
+- **Hybrids, the default (from #756):**
+  - **Key establishment:** both ECDH P-384 and ML-KEM-1024 run, and the two shared secrets go together into one SP 800-56C KDF, with the ECDH secret as Z and the ML-KEM secret as the additional secret. SP 800-56C Rev. 2 allows this form, so the hybrid stays approved.
+  - **Signatures:** one ECDSA P-384 and one ML-DSA-87 signature over the same message, and the composite verifies only if both do.
+  - Each hybrid is one entry in a scheme table, in the #754 form (`current`/`deprecated`/`removed`).
+- **Security strength.** The default hybrids give 192-bit classical strength (P-384) and NIST category 5 post-quantum strength. P-256 and SHA-256 are offered for interoperability, at 128-bit strength.
+
+## 5. Roles, services and the approved-service indicator
+
+- **Roles.** At Level 1 there is no operator authentication. FIPS 140-3 still requires the roles to be documented, and the Security Policy documents two:
+  - the **Crypto Officer**, who installs the module and initiates self-tests;
+  - the **User**, who calls cryptographic services.
+- **Services.** The public API is one file, `lib/lazarette/api.cap`, with one function per service. Each service returns its result together with an **approved-service indicator**.
+  - Because the module contains no non-approved algorithm, the indicator is always "approved". The Implementation Guidance still requires the indicator, so it is part of the type: every result type carries `approved: bool`, set by the module.
+  - There is also a status service returning the module's name, version and state (operational or error).
+
+| Service | Inputs | Outputs |
+|---|---|---|
+| Digest (SHA-2) | bytes | digest |
+| MAC (HMAC), generate and verify | key, bytes | tag, or ok |
+| AEAD seal and open (AES-256-GCM) | key, plaintext or ciphertext, associated data | ciphertext with IV and tag, or plaintext / failure |
+| Key derivation (HKDF) | secret, salt, info, length | key |
+| Password hashing and verification (PBKDF2, scheme table) | password, record | record, or ok and needs-rehash |
+| Key generation (ECDSA, ECDH, ML-KEM, ML-DSA, hybrids) | parameters | key pair (opaque) |
+| Sign and verify (ECDSA, ML-DSA, hybrid) | key, message | signature, or ok |
+| Key establishment (ECDH, ML-KEM, hybrid) | own key, peer key or ciphertext | derived key (never the raw shared secret) |
+| Random bytes (DRBG) | length (bounded) | bytes |
+| Zeroise | key or the whole module | none |
+| Self-test on demand, status | none | status |
+
+## 6. Self-tests and error states
+
+### 6.1 Pre-operational
+
+- **Integrity test.** Before the module provides any service, it verifies the signature or HMAC over its own code region (§3.2).
+- If the integrity test fails, the module enters the error state and never leaves it in that process.
+
+### 6.2 Conditional
+
+- **Cryptographic algorithm self-tests (CASTs).** A known-answer test for each algorithm runs before the algorithm's first use:
+  - AES-GCM: encrypt and decrypt;
+  - SHA-256/384/512;
+  - HMAC;
+  - HKDF;
+  - PBKDF2;
+  - ECDSA: sign and verify;
+  - ECDH: shared-secret computation;
+  - ML-KEM: encapsulate and decapsulate;
+  - ML-DSA: sign and verify;
+  - the DRBG: instantiate, generate and reseed.
+
+  Running them lazily, at first use, is allowed and keeps start-up fast. They can also all run at start-up in a "test everything" build.
+- **Pairwise-consistency tests (PCTs)** on every key pair the module generates:
+  - ECDSA and ML-DSA sign then verify;
+  - ECDH and ML-KEM perform a consistency check of the pair.
+
+  A failed PCT discards the pair and enters the error state.
+- **Entropy-source health tests,** continuous, as SP 800-90B §4.4 requires: the repetition count test and the adaptive proportion test, plus a start-up test.
+- **DRBG health checks** as SP 800-90A §11.3 requires.
+
+### 6.3 The error state
+
+- On any self-test failure the module enters an error state, and **no service returns cryptographic output**: every call returns the error.
+- The status service reports the error. The only way out is to restart the process, which repeats the pre-operational tests.
+- The error state is a module-wide flag checked at every service entry.
+- Every service's result type is an `enum` with an error variant, so a caller that ignores the error is a checker error (Capstan already requires every `match` to handle every variant, CWE-478).
+
+## 7. Keys, CSPs and zeroisation
+
+- **CSPs** include secret and private keys, DRBG state, entropy input, PBKDF2 intermediate values and shared secrets.
+  - They live only inside `opaque` structs defined in Lazarette. Callers can pass them but cannot read them, print them, compare them with `==` or serialise them.
+  - Export is a deliberate service (wrapping under another key) and is not offered in the first version.
+- **Memory.**
+  - CSP storage is a dedicated allocation kind: pointer-free, never moved, and wiped on free. The collector already wipes every freed block in the native runtime, and the C runtime has `cap_alloc_secret`.
+  - Lazarette also zeroises explicitly: every CSP has a `zeroise` service, and the module zeroises its internal state on error.
+  - The design ties CSPs to the language's `Secret` type, so the checker's existing rules apply: no hashing, no printing, no writing out, comparison only through constant-time operations.
+- **Zeroisation of the whole module** (the zeroise service with no argument) clears the DRBG state and every cached key, then enters a state that requires re-instantiation.
+
+## 8. Implementation rules inside the boundary
+
+- **Constant time.**
+  - Secret-dependent branches and secret-dependent memory addresses are not allowed.
+  - Table-free AES, bitsliced or with constant-time S-box evaluation, because hardware AES instructions are not available to Capstan yet.
+  - Constant-time field arithmetic for P-256/P-384.
+  - Constant-time NTT for ML-KEM/ML-DSA.
+  - A Lazarette-only checker mode (stage L1) rejects `if`, `while` and indexing whose condition or index depends on a `Secret`-typed value inside the boundary. This is the start of §9's formal work.
+- **Bounds.** Every input has an explicit length bound, as Capstan builtins already do.
+- **No allocation in hot paths** where it can be avoided, so that CSP copies are few and known.
+
+## 9. Fit with Capstan's proofs (optional, later)
+
+Two kinds of property can be proved in the HOL kernel:
+
+1. **Functional correctness against the standard.** Write the FIPS 180-4 / FIPS 197 / FIPS 203 functions as HOL definitions, and prove that the Capstan code computes them. This is CakeML/HACL*-style work. A sensible order:
+   1. SHA-256 compression;
+   2. HMAC;
+   3. HKDF;
+   4. field arithmetic for P-256;
+   5. the ML-KEM NTT.
+2. **Constant time.** Prove that the compiled code's branches and memory addresses do not depend on `Secret` inputs. The x86-64 machine model in `lib/hol/x64m.cap` already makes branches and addresses explicit, so this is a property of traces over that model.
+
+Proofs do not replace CMVP testing, which the certificate requires. They reduce the risk of a bug the laboratory's tests would not find. Worker 2 (proofs) would own any of this.
+
+## 10. Test vectors in CI
+
+- **CAVP/ACVP vectors** for every algorithm and mode in §2.1, from NIST's published ACVP JSON files (the `ACVP-Server` repository's generation/validation files) and the CAVP response files. Both are U.S. Government works.
+  - Each algorithm's test reads the vectors and requires every answer to match.
+  - The same harness will later drive the module through an ACVP client for the laboratory.
+- **Negative tests:** wrong tags, malformed points, invalid public keys, out-of-range lengths, and every self-test failure (forced by a test build that corrupts a known answer) entering the error state.
+- **Cross-checks** against Python's `hashlib`, `hmac` and `cryptography` packages where they implement the same algorithm, as `tests/crypto/check.py` does today.
+
+## 11. Draft Security Policy: outline
+
+FIPS 140-3 requires a non-proprietary Security Policy, in the format of SP 800-140B (ISO/IEC 19790 Annex B). Its sections, with the source in this design:
+
+1. General: module name and version, overall Level 1 and the level per area (§1.2).
+2. Cryptographic module specification: the boundary, tested operational environments, and approved algorithms with their CAVP certificate numbers (§2, §3, §4).
+3. Cryptographic module interfaces: data input and output, control input, status output (§5).
+4. Roles, services and authentication (§5).
+5. Software/firmware security: the integrity technique (§6.1).
+6. Operational environment: modifiable, with the tested platforms (§3.3).
+7. Physical security: not applicable (software module).
+8. Non-invasive security: constant-time design (§8). Not required at Level 1, and documented anyway.
+9. Sensitive security parameter management: every CSP and public security parameter, its generation, storage, entry and output, and zeroisation (§7).
+10. Self-tests (§6).
+11. Life-cycle assurance: configuration management, the pinned build (§3.3), delivery and guidance.
+12. Mitigation of other attacks: none claimed.
+
+The full Security Policy is written in stage L7 from this outline.
+
+## 12. Stages
+
+Each stage is a pull request stacked on the one before:
+
+| Stage | Content | Depends on |
+|---|---|---|
+| L0 | This design | review |
+| L1 | `lib/lazarette/` skeleton: the API file, the error state, the status service, the checker import rule, the CI inventory test; SHA-256/384/512, HMAC, HKDF, PBKDF2 moved in with ACVP vectors and CASTs; the builtins rerouted | L0 |
+| L2 | The SP 800-90A DRBG and the entropy source: a CPU-jitter noise source in Capstan, with SP 800-90B health tests and raw-sample capture for an ESV submission. In the interim, `getrandom` serves as the noise source, with that dependency stated | L1 |
+| L3 | AES-256-GCM, constant-time, with module-generated IVs | L2 |
+| L4 | ECDSA and ECDH P-256/P-384, with PCTs | L2 |
+| L5 | ML-KEM-1024 and ML-DSA-87, then the hybrids | L4 |
+| L6 | The contiguous module region, the build-time digest and the integrity test. **Needs the native-path lead.** | L1 |
+| L7 | The full Security Policy, a gap assessment against FIPS 140-3 and the SP 800-140 series, and choosing a laboratory. **Needs David:** cost and the choice of laboratory | L1–L6 |
+
+## 13. Open questions for review
+
+1. **The name.** Lazarette, or another?
+2. **Module-private functions:** a language feature or a checker rule (§2.3)? This is the compiler owner's call.
+3. **CTR_DRBG (AES-256) or HMAC_DRBG (SHA-512)?** CTR_DRBG needs AES first (L3 before L2); HMAC_DRBG can come right after L1. I lean to HMAC_DRBG, for that ordering.
+4. **The entropy source:** our own noise source, which means our own ESV certificate and more work, or relying on the operating system's source and stating that dependency? David asked to plan for ESV, so the plan is our own, with the operating system's as the interim.
+5. **Validating the C build too?** The proposal is no: the validated module is the native build.
