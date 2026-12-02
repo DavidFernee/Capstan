@@ -136,9 +136,11 @@ enum SeachestCheck { Ok(bool valid, bool approved), Error(string reason) }
 
 opaque struct SeachestMacKey {
     int alg;
+    int tag_len;
     List<int> key;
     bool live;
     bool approved;
+    SeachestModule owner;
 }
 
 opaque struct SeachestAeadKey {
@@ -146,6 +148,7 @@ opaque struct SeachestAeadKey {
     int uses;
     bool live;
     bool approved;
+    SeachestModule owner;
 }
 
 opaque struct SeachestSigningKey {
@@ -156,6 +159,7 @@ opaque struct SeachestSigningKey {
     List<int> pq_pk;
     bool live;
     bool approved;
+    SeachestModule owner;
 }
 
 opaque struct SeachestKemKey {
@@ -166,6 +170,7 @@ opaque struct SeachestKemKey {
     List<int> pq_ek;
     bool live;
     bool approved;
+    SeachestModule owner;
 }
 
 enum SeachestMacKeyResult { Ok(SeachestMacKey key, bool approved), Error(string reason) }
@@ -290,7 +295,22 @@ SeachestMacKeyResult seachest_mac_key_import(SeachestModule m, int alg, List<int
     if (!seachest_ready(m, SEACHEST_CAST_HMAC | seachest_sha2_cast(alg))) { return SeachestMacKeyResult.Error(m.reason); }
     if (key.len() < SEACHEST_MIN_MAC_KEY || key.len() > SEACHEST_MAX_MAC_KEY) { return SeachestMacKeyResult.Error("HMAC key must be 14..1024 bytes"); }
     if (!seachest_bytes_valid(key)) { return SeachestMacKeyResult.Error("key is not a list of bytes"); }
-    return SeachestMacKeyResult.Ok(new SeachestMacKey{alg: alg, key: sc_hmac_copy(key), live: true, approved: !m.test_mode}, !m.test_mode);
+    return SeachestMacKeyResult.Ok(new SeachestMacKey{alg: alg, tag_len: alg / 8, key: sc_hmac_copy(key), live: true, approved: !m.test_mode, owner: m}, !m.test_mode);
+}
+
+// Import an HMAC key whose tags are truncated to tag_len bytes (16 up to the hash's
+// output length; SP 800-107 §5.3.3). The length is fixed for the key: verification
+// accepts only tags of exactly this length, so a forger cannot choose a shorter one.
+SeachestMacKeyResult seachest_mac_key_import_truncated(SeachestModule m, int alg, List<int> key, int tag_len) {
+    if (!seachest_sha2_alg(alg)) { return SeachestMacKeyResult.Error("HMAC hash must be SHA-256, SHA-384 or SHA-512"); }
+    if (tag_len < SEACHEST_MIN_MAC_TAG || tag_len > alg / 8) { return SeachestMacKeyResult.Error("tag length must be 16 bytes up to the hash's output length"); }
+    match (seachest_mac_key_import(m, alg, key)) {
+        case Ok(k, approved) {
+            k.tag_len = tag_len;
+            return SeachestMacKeyResult.Ok(k, approved);
+        }
+        case Error(why) { return SeachestMacKeyResult.Error(why); }
+    }
 }
 
 // Generate an HMAC key as long as the hash's output, from the DRBG.
@@ -299,25 +319,31 @@ SeachestMacKeyResult seachest_mac_key_generate(SeachestModule m, int alg) {
     if (!seachest_ready(m, SEACHEST_CAST_HMAC | SEACHEST_CAST_DRBG | seachest_sha2_cast(alg))) { return SeachestMacKeyResult.Error(m.reason); }
     List<int> key = seachest_draw(m, alg / 8);
     if (key.len() != alg / 8) { return SeachestMacKeyResult.Error(seachest_draw_reason(m)); }
-    return SeachestMacKeyResult.Ok(new SeachestMacKey{alg: alg, key: key, live: true, approved: !m.test_mode}, !m.test_mode);
+    return SeachestMacKeyResult.Ok(new SeachestMacKey{alg: alg, tag_len: alg / 8, key: key, live: true, approved: !m.test_mode, owner: m}, !m.test_mode);
 }
 
 // The HMAC tag of msg (at most 64 MiB) under key.
 SeachestBytes seachest_mac(SeachestModule m, SeachestMacKey key, List<int> msg) {
     if (!seachest_ready(m, SEACHEST_CAST_HMAC | seachest_sha2_cast(key.alg))) { return SeachestBytes.Error(m.reason); }
-    if (!key.live) { return SeachestBytes.Error("key has been zeroised"); }
+    string refused = seachest_key_refusal(key.owner, key.live);
+    if (refused != "") { return SeachestBytes.Error(refused); }
     if (msg.len() > SEACHEST_MAX_MESSAGE) { return SeachestBytes.Error("message longer than 64 MiB"); }
     if (!seachest_bytes_valid(msg)) { return SeachestBytes.Error("message is not a list of bytes"); }
-    return SeachestBytes.Ok(sc_hmac(key.alg, key.key, msg), key.approved && !m.test_mode);
+    List<int> full = sc_hmac(key.alg, key.key, msg);
+    List<int> tag = seachest_slice(full, 0, key.tag_len);
+    sc_ct_wipe(full);
+    return SeachestBytes.Ok(tag, key.approved && !m.test_mode);
 }
 
-// Whether tag is the HMAC of msg under key, compared in constant time. A truncated tag
-// of at least 16 bytes is accepted (its leftmost bytes).
+// Whether tag is the HMAC of msg under key, compared in constant time. The tag must be
+// exactly the key's tag length (the full output unless the key was imported with
+// seachest_mac_key_import_truncated).
 SeachestCheck seachest_mac_verify(SeachestModule m, SeachestMacKey key, List<int> msg, List<int> tag) {
     if (!seachest_ready(m, SEACHEST_CAST_HMAC | seachest_sha2_cast(key.alg))) { return SeachestCheck.Error(m.reason); }
-    if (!key.live) { return SeachestCheck.Error("key has been zeroised"); }
+    string refused = seachest_key_refusal(key.owner, key.live);
+    if (refused != "") { return SeachestCheck.Error(refused); }
     if (msg.len() > SEACHEST_MAX_MESSAGE) { return SeachestCheck.Error("message longer than 64 MiB"); }
-    if (tag.len() < SEACHEST_MIN_MAC_TAG || tag.len() > key.alg / 8) { return SeachestCheck.Error("tag length out of range"); }
+    if (tag.len() != key.tag_len) { return SeachestCheck.Error("tag is not the key's tag length"); }
     if (!seachest_bytes_valid(msg) || !seachest_bytes_valid(tag)) { return SeachestCheck.Error("input is not a list of bytes"); }
     return SeachestCheck.Ok(sc_hmac_verify(key.alg, key.key, msg, tag), key.approved && !m.test_mode);
 }
@@ -364,7 +390,7 @@ SeachestAeadKeyResult seachest_aead_key_generate(SeachestModule m) {
     if (!seachest_ready(m, SEACHEST_CAST_GCM | SEACHEST_CAST_DRBG)) { return SeachestAeadKeyResult.Error(m.reason); }
     List<int> key = seachest_draw(m, 32);
     if (key.len() != 32) { return SeachestAeadKeyResult.Error(seachest_draw_reason(m)); }
-    return SeachestAeadKeyResult.Ok(new SeachestAeadKey{key: key, uses: 0, live: true, approved: !m.test_mode}, !m.test_mode);
+    return SeachestAeadKeyResult.Ok(new SeachestAeadKey{key: key, uses: 0, live: true, approved: !m.test_mode, owner: m}, !m.test_mode);
 }
 
 // Import a 32-byte AES-256 key, for example a key from seachest_kem_encapsulate.
@@ -372,15 +398,18 @@ SeachestAeadKeyResult seachest_aead_key_import(SeachestModule m, List<int> key) 
     if (!seachest_ready(m, SEACHEST_CAST_GCM)) { return SeachestAeadKeyResult.Error(m.reason); }
     if (key.len() != 32) { return SeachestAeadKeyResult.Error("AES-256 key must be 32 bytes"); }
     if (!seachest_bytes_valid(key)) { return SeachestAeadKeyResult.Error("key is not a list of bytes"); }
-    return SeachestAeadKeyResult.Ok(new SeachestAeadKey{key: sc_hmac_copy(key), uses: 0, live: true, approved: !m.test_mode}, !m.test_mode);
+    return SeachestAeadKeyResult.Ok(new SeachestAeadKey{key: sc_hmac_copy(key), uses: 0, live: true, approved: !m.test_mode, owner: m}, !m.test_mode);
 }
 
 // Encrypt and authenticate plaintext (at most 64 MiB) with associated data aad (at most
 // 64 MiB). The module chooses a random 96-bit IV. The result is IV (12 bytes) ||
-// ciphertext || tag (16 bytes). A key is refused after 2^32 uses.
+// ciphertext || tag (16 bytes). A key handle is refused after 2^32 uses. The count
+// belongs to the handle: importing the same key bytes again starts a new count, so a
+// caller must import each key once and keep the handle.
 SeachestBytes seachest_aead_seal(SeachestModule m, SeachestAeadKey key, List<int> aad, List<int> plaintext) {
     if (!seachest_ready(m, SEACHEST_CAST_GCM | SEACHEST_CAST_DRBG)) { return SeachestBytes.Error(m.reason); }
-    if (!key.live) { return SeachestBytes.Error("key has been zeroised"); }
+    string refused = seachest_key_refusal(key.owner, key.live);
+    if (refused != "") { return SeachestBytes.Error(refused); }
     if (key.uses >= SEACHEST_GCM_MAX_USES) { return SeachestBytes.Error("key has reached its 2^32 invocation limit"); }
     List<int> iv = seachest_draw(m, 12);
     if (iv.len() != 12) { return SeachestBytes.Error(seachest_draw_reason(m)); }
@@ -395,7 +424,8 @@ SeachestBytes seachest_aead_seal(SeachestModule m, SeachestAeadKey key, List<int
 // only if the tag verifies.
 SeachestBytes seachest_aead_open(SeachestModule m, SeachestAeadKey key, List<int> aad, List<int> sealed) {
     if (!seachest_ready(m, SEACHEST_CAST_GCM)) { return SeachestBytes.Error(m.reason); }
-    if (!key.live) { return SeachestBytes.Error("key has been zeroised"); }
+    string refused = seachest_key_refusal(key.owner, key.live);
+    if (refused != "") { return SeachestBytes.Error(refused); }
     if (sealed.len() < 28) { return SeachestBytes.Error("sealed text shorter than IV and tag"); }
     List<int> iv = seachest_slice(sealed, 0, 12);
     match (sc_gcm_open(key.key, iv, aad, seachest_slice(sealed, 12, sealed.len()))) {
@@ -417,7 +447,7 @@ SeachestSigningKeyResult seachest_signing_key_generate(SeachestModule m, int kin
     int need = seachest_sig_casts(kind);
     if (need == 0) { return SeachestSigningKeyResult.Error("unknown signature kind"); }
     if (!seachest_ready(m, need | SEACHEST_CAST_DRBG)) { return SeachestSigningKeyResult.Error(m.reason); }
-    SeachestSigningKey key = new SeachestSigningKey{kind: kind, ec_d: new List<int>(), ec_pub: new List<int>(), pq_sk: new List<int>(), pq_pk: new List<int>(), live: true, approved: !m.test_mode};
+    SeachestSigningKey key = new SeachestSigningKey{kind: kind, ec_d: new List<int>(), ec_pub: new List<int>(), pq_sk: new List<int>(), pq_pk: new List<int>(), live: true, approved: !m.test_mode, owner: m};
     if (kind != SEACHEST_MLDSA_87) {
         ScEcCurve c = seachest_sig_curve(kind);
         ScEcKeyPair pair = seachest_ec_keypair(m, c);
@@ -427,7 +457,10 @@ SeachestSigningKeyResult seachest_signing_key_generate(SeachestModule m, int kin
     }
     if (kind == SEACHEST_MLDSA_87 || kind == SEACHEST_SIG_HYBRID) {
         List<int> xi = seachest_draw(m, 32);
-        if (xi.len() != 32) { return SeachestSigningKeyResult.Error(seachest_draw_reason(m)); }
+        if (xi.len() != 32) {
+            seachest_signing_key_zeroise(key);
+            return SeachestSigningKeyResult.Error(seachest_draw_reason(m));
+        }
         ScMldsaKeys keys = sc_mldsa_keygen(sc_mldsa_87(), xi);
         sc_ct_wipe(xi);
         key.pq_sk = keys.sk;
@@ -438,7 +471,10 @@ SeachestSigningKeyResult seachest_signing_key_generate(SeachestModule m, int kin
     bool consistent = false;
     match (seachest_sign_raw(m, key, probe, new List<int>())) {
         case Ok(sig, _approved) { consistent = seachest_verify_raw(kind, seachest_signing_public_key(key), probe, new List<int>(), sig); }
-        case Error(why) { return SeachestSigningKeyResult.Error(why); }
+        case Error(why) {
+            seachest_signing_key_zeroise(key);
+            return SeachestSigningKeyResult.Error(why);
+        }
     }
     if ((m.corrupt & SEACHEST_FAIL_PCT) != 0) { consistent = false; }
     if (!consistent) {
@@ -462,7 +498,7 @@ int seachest_signing_key_kind(SeachestSigningKey key) {
 // Sign msg (at most 64 MiB). context (at most 255 bytes) is ML-DSA's context string; it
 // must be empty for ECDSA. ECDSA signs SHA-256(msg) on P-256 and SHA-384(msg) on P-384
 // and gives r || s. ML-DSA is hedged (fresh randomness from the DRBG). The hybrid binds
-// both signatures to the whole hybrid public key and gives ECDSA (96 bytes) || ML-DSA.
+// both signatures to the whole hybrid public key and the context, and gives ECDSA (96 bytes) || ML-DSA.
 SeachestBytes seachest_sign(SeachestModule m, SeachestSigningKey key, List<int> msg, List<int> context) {
     if (!seachest_ready(m, seachest_sig_casts(key.kind) | SEACHEST_CAST_DRBG)) { return SeachestBytes.Error(m.reason); }
     return seachest_sign_raw(m, key, msg, context);
@@ -497,7 +533,7 @@ SeachestKemKeyResult seachest_kem_key_generate(SeachestModule m, int kind) {
     int need = seachest_kem_casts(kind);
     if (need == 0) { return SeachestKemKeyResult.Error("unknown key-establishment kind"); }
     if (!seachest_ready(m, need | SEACHEST_CAST_DRBG)) { return SeachestKemKeyResult.Error(m.reason); }
-    SeachestKemKey key = new SeachestKemKey{kind: kind, ec_d: new List<int>(), ec_pub: new List<int>(), pq_dk: new List<int>(), pq_ek: new List<int>(), live: true, approved: !m.test_mode};
+    SeachestKemKey key = new SeachestKemKey{kind: kind, ec_d: new List<int>(), ec_pub: new List<int>(), pq_dk: new List<int>(), pq_ek: new List<int>(), live: true, approved: !m.test_mode, owner: m};
     bool consistent = true;
     if (kind != SEACHEST_MLKEM_1024) {
         ScEcCurve c = seachest_kem_curve(kind);
@@ -509,14 +545,24 @@ SeachestKemKeyResult seachest_kem_key_generate(SeachestModule m, int kind) {
     }
     if (kind == SEACHEST_MLKEM_1024 || kind == SEACHEST_KEM_HYBRID) {
         List<int> seed = seachest_draw(m, 64);
-        if (seed.len() != 64) { return SeachestKemKeyResult.Error(seachest_draw_reason(m)); }
-        ScMlkemKeys keys = sc_mlkem_keygen(sc_mlkem_1024(), seachest_slice(seed, 0, 32), seachest_slice(seed, 32, 64));
+        if (seed.len() != 64) {
+            seachest_kem_key_zeroise(key);
+            return SeachestKemKeyResult.Error(seachest_draw_reason(m));
+        }
+        List<int> d = seachest_slice(seed, 0, 32);
+        List<int> z = seachest_slice(seed, 32, 64);
+        ScMlkemKeys keys = sc_mlkem_keygen(sc_mlkem_1024(), d, z);
         sc_ct_wipe(seed);
+        sc_ct_wipe(d);
+        sc_ct_wipe(z);
         key.pq_dk = keys.dk;
         key.pq_ek = keys.ek;
         // Pairwise consistency test for ML-KEM: encapsulate, then decapsulate.
         List<int> probe = seachest_draw(m, 32);
-        if (probe.len() != 32) { return SeachestKemKeyResult.Error(seachest_draw_reason(m)); }
+        if (probe.len() != 32) {
+            seachest_kem_key_zeroise(key);
+            return SeachestKemKeyResult.Error(seachest_draw_reason(m));
+        }
         ScMlkemEncaps enc = sc_mlkem_encaps(sc_mlkem_1024(), keys.ek, probe);
         sc_ct_wipe(probe);
         ScMlkemDecaps dec = sc_mlkem_decaps(sc_mlkem_1024(), keys.dk, enc.c);
@@ -592,7 +638,8 @@ SeachestEncapsulation seachest_kem_encapsulate(SeachestModule m, int kind, List<
 SeachestBytes seachest_kem_decapsulate(SeachestModule m, SeachestKemKey key, List<int> ciphertext, List<int> info, int length) {
     int kind = key.kind;
     if (!seachest_ready(m, seachest_kem_casts(kind))) { return SeachestBytes.Error(m.reason); }
-    if (!key.live) { return SeachestBytes.Error("key has been zeroised"); }
+    string refused = seachest_key_refusal(key.owner, key.live);
+    if (refused != "") { return SeachestBytes.Error(refused); }
     string bad = seachest_kem_params_refusal(info, length);
     if (bad != "") { return SeachestBytes.Error(bad); }
     if (ciphertext.len() != seachest_kem_ct_len(kind) || !seachest_bytes_valid(ciphertext)) { return SeachestBytes.Error("ciphertext has the wrong length for its kind"); }
@@ -624,6 +671,16 @@ void seachest_kem_key_zeroise(SeachestKemKey key) {
 }
 
 // --- Inside the module only -------------------------------------------------------------
+
+// Why a key may not be used, or "" if it may. A key is bound to the handle that made or
+// imported it: once that handle is in the error state or zeroised, its keys are refused
+// on every handle.
+string seachest_key_refusal(SeachestModule owner, bool live) {
+    if (owner.failed) { return "the module that made this key is in the error state"; }
+    if (owner.zeroised) { return "the module that made this key was zeroised"; }
+    if (!live) { return "key has been zeroised"; }
+    return "";
+}
 
 bool seachest_bytes_valid(List<int> bytes) {
     int bad = 0;
@@ -738,12 +795,17 @@ int seachest_sig_public_len(int kind) {
 
 // The label that binds the hybrid's two signatures to each other and to the key.
 List<int> seachest_hybrid_sig_label() {
-    return seachest_text_bytes("Seachest hybrid signature v1: ECDSA P-384 + ML-DSA-87");
+    return seachest_text_bytes("Seachest hybrid signature v2: ECDSA P-384 + ML-DSA-87");
 }
 
-// The message both halves of a hybrid signature sign: label || SHA-384(public key) || msg.
-List<int> seachest_hybrid_sig_message(List<int> public_key, List<int> msg) {
-    return seachest_concat(seachest_concat(seachest_hybrid_sig_label(), sc_sha384(public_key)), msg);
+// The message both halves of a hybrid signature sign:
+// label || SHA-384(public key) || len(context) (1 byte) || context || msg. Binding the
+// context into the ECDSA half too means a signature under one context cannot be turned
+// into one under another by forging only the ML-DSA half.
+List<int> seachest_hybrid_sig_message(List<int> public_key, List<int> context, List<int> msg) {
+    List<int> head = seachest_concat(seachest_hybrid_sig_label(), sc_sha384(public_key));
+    head.push(context.len());
+    return seachest_concat(seachest_concat(head, context), msg);
 }
 
 // ECDSA over digest with a fresh k from the DRBG, retried on r = 0 or s = 0.
@@ -760,7 +822,8 @@ SeachestBytes seachest_ecdsa_sign(SeachestModule m, ScEcCurve c, List<int> d, Li
 
 SeachestBytes seachest_sign_raw(SeachestModule m, SeachestSigningKey key, List<int> msg, List<int> context) {
     int kind = key.kind;
-    if (!key.live) { return SeachestBytes.Error("key has been zeroised"); }
+    string refused = seachest_key_refusal(key.owner, key.live);
+    if (refused != "") { return SeachestBytes.Error(refused); }
     if (msg.len() > SEACHEST_MAX_MESSAGE) { return SeachestBytes.Error("message longer than 64 MiB"); }
     if (context.len() > SEACHEST_MAX_CONTEXT) { return SeachestBytes.Error("context longer than 255 bytes"); }
     if (kind != SEACHEST_MLDSA_87 && kind != SEACHEST_SIG_HYBRID && context.len() != 0) { return SeachestBytes.Error("ECDSA takes no context"); }
@@ -778,17 +841,22 @@ SeachestBytes seachest_sign_raw(SeachestModule m, SeachestSigningKey key, List<i
     if (rnd.len() != 32) { return SeachestBytes.Error(seachest_draw_reason(m)); }
     if (kind == SEACHEST_MLDSA_87) {
         ScMldsaSig sig = sc_mldsa_sign_pure(sc_mldsa_87(), key.pq_sk, msg, context, rnd);
+        sc_ct_wipe(rnd);
         if (!sig.ok) { return SeachestBytes.Error("ML-DSA signing failed"); }
         return SeachestBytes.Ok(sig.sig, approved);
     }
     // Hybrid: both halves sign the bound message; ML-DSA also takes the caller's context.
-    List<int> bound = seachest_hybrid_sig_message(seachest_signing_public_key(key), msg);
+    List<int> bound = seachest_hybrid_sig_message(seachest_signing_public_key(key), context, msg);
     List<int> ec_sig = new List<int>();
     match (seachest_ecdsa_sign(m, sc_p384_curve(), key.ec_d, sc_sha384(bound))) {
         case Ok(sig, _a) { ec_sig = sig; }
-        case Error(why) { return SeachestBytes.Error(why); }
+        case Error(why) {
+            sc_ct_wipe(rnd);
+            return SeachestBytes.Error(why);
+        }
     }
     ScMldsaSig pq = sc_mldsa_sign_pure(sc_mldsa_87(), key.pq_sk, bound, context, rnd);
+    sc_ct_wipe(rnd);
     if (!pq.ok) { return SeachestBytes.Error("ML-DSA signing failed"); }
     return SeachestBytes.Ok(seachest_concat(ec_sig, pq.sig), approved);
 }
@@ -808,7 +876,7 @@ bool seachest_verify_raw(int kind, List<int> public_key, List<int> msg, List<int
     }
     // Hybrid: ECDSA P-384 (96 bytes) then ML-DSA-87; both must verify.
     if (sig.len() <= 96) { return false; }
-    List<int> bound = seachest_hybrid_sig_message(public_key, msg);
+    List<int> bound = seachest_hybrid_sig_message(public_key, context, msg);
     bool ec_ok = sc_ecdsa_verify(sc_p384_curve(), seachest_slice(public_key, 0, 48), seachest_slice(public_key, 48, 96), sc_sha384(bound), seachest_slice(sig, 0, 48), seachest_slice(sig, 48, 96));
     bool pq_ok = sc_mldsa_verify_pure(sc_mldsa_87(), seachest_slice(public_key, 96, public_key.len()), bound, context, seachest_slice(sig, 96, sig.len()));
     return ec_ok && pq_ok;

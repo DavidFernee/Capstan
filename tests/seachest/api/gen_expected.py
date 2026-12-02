@@ -69,6 +69,9 @@ def main():
         e = f"error state: {what} pairwise consistency test failed"
         want(f"pct-{which}", "error " + e)
         want(f"pct-{which}-after", f"Seachest 0.2.0 operational=false approved=false random=false [{e}]")
+    want("owner-before", "32")
+    want("owner-fail", "error error state: HMAC_DRBG self-test failed")
+    want("owner-key-on-other-handle", "error the module that made this key is in the error state")
     want("zeroised", "Seachest 0.2.0 operational=false approved=false random=false [zeroised] error zeroised")
     want("kat-handle-short-entropy", "Seachest 0.2.0 operational=false approved=false random=false [error state: known-answer handle: entropy must be 32..4096 bytes and nonce 16..4096 bytes]")
     want("kat", "Seachest 0.2.0 operational=true approved=false random=true [test handle: not approved]")
@@ -86,8 +89,11 @@ def main():
 
     want("mac-import", "false")
     want("mac-sha512", hmac.new(counting(32, 9), b"Seachest MAC message", "sha512").hexdigest())
-    for k, v in (("mac-verify", "true false"), ("mac-verify-truncated", "true false"), ("mac-verify-flipped", "false false"),
-                 ("mac-verify-other-msg", "false false"), ("mac-verify-short-tag", "error tag length out of range"),
+    want("mac-truncated-20", hmac.new(counting(32, 9), b"Seachest MAC message", "sha512").hexdigest()[:40])
+    for k, v in (("mac-verify", "true false"), ("mac-verify-truncated-refused", "error tag is not the key's tag length"),
+                 ("mac-verify-flipped", "false false"), ("mac-verify-other-msg", "false false"),
+                 ("mac-truncated-verify", "true false"), ("mac-truncated-16-refused", "error tag is not the key's tag length"),
+                 ("mac-truncated-15", "error tag length must be 16 bytes up to the hash's output length"),
                  ("mac-after-zeroise", "error key has been zeroised"), ("mac-short-key", "error HMAC key must be 14..1024 bytes"),
                  ("mac-generate", "32")):
         want(k, v)
@@ -122,7 +128,7 @@ def main():
     want("aead-generated-roundtrip", pt.hex() + " false")
 
     smsg, ctx = b"Seachest signs this message.", b"Seachest context"
-    label = b"Seachest hybrid signature v1: ECDSA P-384 + ML-DSA-87"
+    label = b"Seachest hybrid signature v2: ECDSA P-384 + ML-DSA-87"
 
     def ec_verify(curve, h, pk, sig, data):
         n = len(pk) // 2
@@ -145,7 +151,7 @@ def main():
             elif name == "mldsa87":
                 mldsa.MLDSA87PublicKey.from_public_bytes(pk).verify(sig, smsg, ctx)
             else:
-                bound = label + hashlib.sha384(pk).digest() + smsg
+                bound = label + hashlib.sha384(pk).digest() + bytes([len(ctx)]) + ctx + smsg
                 ec_verify(ec.SECP384R1(), hashes.SHA384(), pk[:96], sig[:96], bound)
                 mldsa.MLDSA87PublicKey.from_public_bytes(pk[96:]).verify(sig[96:], bound, ctx)
         except Exception as e:
@@ -154,6 +160,8 @@ def main():
         for k in ("other-msg", "flipped-first", "flipped-last", "truncated", "other-key"):
             want(f"sig-{name}-{k}", "false false")
         want(f"sig-{name}-after-zeroise", "error key has been zeroised")
+        if name in ("mldsa87", "hybrid"):
+            want(f"sig-{name}-other-context", "false false")
     for k in ("hybrid-ecdsa-half-zeroed", "hybrid-mldsa-half-flipped", "hybrid-mldsa-half-alone"):
         want(k, "false false")
     want("sig-ecdsa-with-context", "error ECDSA takes no context")

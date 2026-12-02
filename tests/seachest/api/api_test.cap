@@ -95,6 +95,18 @@ void failure_lines() {
         case Error(why) { println("pct-kem error " + why); }
     }
     println("pct-kem-after " + status(q));
+    // A key is bound to the handle that made it: once that handle fails, the key is
+    // refused on every handle.
+    SeachestModule a = seachest_open_for_failure_test(SEACHEST_CAST_DRBG);
+    match (seachest_mac_key_import(a, SEACHEST_SHA256, counting(32, 1))) {
+        case Ok(k, _ap) {
+            println("owner-before " + to_text(bytes_of(seachest_mac(a, k, text("x"))).len()));
+            println("owner-fail " + bytes_result(seachest_random(a, 8)));
+            SeachestModule b = seachest_open();
+            println("owner-key-on-other-handle " + bytes_result(seachest_mac(b, k, text("x"))));
+        }
+        case Error(why) { println("owner-import error " + why); }
+    }
     SeachestModule z = kat_handle();
     seachest_zeroise(z);
     println("zeroised " + status(z) + " " + bytes_result(seachest_random(z, 8)));
@@ -127,10 +139,9 @@ void mac_lines(SeachestModule m) {
             List<int> tag = bytes_of(seachest_mac(m, k, msg));
             println("mac-sha512 " + hex(tag));
             println("mac-verify " + check_result(seachest_mac_verify(m, k, msg, tag)));
-            println("mac-verify-truncated " + check_result(seachest_mac_verify(m, k, msg, seachest_slice(tag, 0, 16))));
+            println("mac-verify-truncated-refused " + check_result(seachest_mac_verify(m, k, msg, seachest_slice(tag, 0, 16))));
             println("mac-verify-flipped " + check_result(seachest_mac_verify(m, k, msg, flipped(tag, 63))));
             println("mac-verify-other-msg " + check_result(seachest_mac_verify(m, k, text("Seachest MAC messagf"), tag)));
-            println("mac-verify-short-tag " + check_result(seachest_mac_verify(m, k, msg, seachest_slice(tag, 0, 15))));
             seachest_mac_key_zeroise(k);
             println("mac-after-zeroise " + bytes_result(seachest_mac(m, k, msg)));
         }
@@ -139,6 +150,19 @@ void mac_lines(SeachestModule m) {
     match (seachest_mac_key_import(m, SEACHEST_SHA256, counting(13, 0))) {
         case Ok(_k, _a) { println("mac-short-key ok"); }
         case Error(why) { println("mac-short-key error " + why); }
+    }
+    match (seachest_mac_key_import_truncated(m, SEACHEST_SHA512, keyb, 20)) {
+        case Ok(t, _a) {
+            List<int> short_tag = bytes_of(seachest_mac(m, t, msg));
+            println("mac-truncated-20 " + hex(short_tag));
+            println("mac-truncated-verify " + check_result(seachest_mac_verify(m, t, msg, short_tag)));
+            println("mac-truncated-16-refused " + check_result(seachest_mac_verify(m, t, msg, seachest_slice(short_tag, 0, 16))));
+        }
+        case Error(why) { println("mac-truncated error " + why); }
+    }
+    match (seachest_mac_key_import_truncated(m, SEACHEST_SHA256, keyb, 15)) {
+        case Ok(_t, _a) { println("mac-truncated-15 ok"); }
+        case Error(why) { println("mac-truncated-15 error " + why); }
     }
     match (seachest_mac_key_generate(m, SEACHEST_SHA256)) {
         case Ok(k2, _a) { println("mac-generate " + to_text(bytes_of(seachest_mac(m, k2, msg)).len())); }
@@ -206,6 +230,7 @@ void signature_lines(SeachestModule m, int kind, string name, List<int> ctx) {
             println("sig-" + name + "-flipped-last " + check_result(seachest_verify(m, kind, pk, msg, ctx, flipped(sig, sig.len() - 1))));
             println("sig-" + name + "-truncated " + check_result(seachest_verify(m, kind, pk, msg, ctx, seachest_slice(sig, 0, sig.len() - 1))));
             println("sig-" + name + "-other-key " + check_result(seachest_verify(m, kind, flipped(pk, pk.len() - 1), msg, ctx, sig)));
+            if (ctx.len() > 0) { println("sig-" + name + "-other-context " + check_result(seachest_verify(m, kind, pk, msg, text("Seachest contexu"), sig))); }
             seachest_signing_key_zeroise(k);
             println("sig-" + name + "-after-zeroise " + bytes_result(seachest_sign(m, k, msg, ctx)));
         }

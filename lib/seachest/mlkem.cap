@@ -494,7 +494,9 @@ ScMlkemDecaps sc_mlkem_decaps(ScMlkemParams p, List<int> dk, List<int> c) {
     List<int> gin = sc_mlkem_concat(m2, h);
     List<int> g = sc_sha3_512(gin);
     List<int> r2 = sc_mlkem_slice(g, 32, 64);
-    List<int> kbar = sc_shake256(sc_mlkem_concat(z, c), 32);
+    List<int> zc = sc_mlkem_concat(z, c);
+    List<int> kbar = sc_shake256(zc, 32);
+    sc_mlkem_wipe(zc);
     List<int> c2 = sc_mlkem_pke_encrypt(p, ekp, m2, r2, zetas);
     // diff is 0 when c = c'; mask is all ones when they differ, without a branch.
     int diff = 0;
