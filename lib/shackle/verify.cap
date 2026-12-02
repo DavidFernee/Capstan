@@ -20,7 +20,11 @@ const int SHK_MAX_RESPONSE_BYTES = 65536;
 // What a relying party accepts: the RP ID and its exact origins (trusted values,
 // made by the public API from Topsail's typed origin or a literal in main).
 // The relying party also holds the Seachest module handle its hashing goes through. If the
-// module cannot hash the RP ID, rp_id_hash is empty, and no authenticator data matches it.
+// module cannot hash the RP ID, rp_id_hash is empty, and no authenticator data matches it
+// (its rpIdHash is always 32 bytes, and shk_ct_equal is false for different lengths).
+// Shackle ignores the digest's "approved" flag and accepts a test-mode handle: it uses the
+// module only for SHA-256, which is deterministic, so neither can weaken a check. Revisit
+// both when Shackle draws from the module's DRBG (challenges or keys).
 struct RpPolicy {
     string rp_id;
     List<string> origins;
