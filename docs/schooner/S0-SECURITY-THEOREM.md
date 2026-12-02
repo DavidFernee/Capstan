@@ -244,7 +244,7 @@ noticing. The defences are mandatory and come before the main proofs:
 | S0-T2 | Policy P as HOL definitions, with traceability to S-xx and HINV-xx |
 | S0-T3 | Statements of T1–T9, in HOL and restated in Lean |
 | S0-T4 | Attack, mutation and usefulness obligations (section 7), stated |
-| S0-T5 | Decisions D1–D4 recorded |
+| S0-T5 | Decisions D1–D4 recorded (done, 2 December 2026, §10) |
 
 **Gate S0-T (specification frozen):** S0-T1 to S0-T5 reviewed and approved by David, with outside
 review of P. Only after this gate do the T1–T5 proofs begin at scale. T6 starts once the Helm
@@ -253,18 +253,17 @@ subset Helm uses (structs, the heap and the collector come after integers, contr
 calls), on the proof-producing translator (RFC Amendment 2, D2), and, if D1 is not x86-64, on a
 native backend and compiler proof for the proof ISA. Helm should pin its language subset early.
 
-## 10. Decisions for David
+## 10. Decisions (David, 2 December 2026)
 
-- **D1 Proof ISA:** RISC-V (Sail; CHERI-RISC-V option) or ARM64 (Arm's specification; Morello
-  option). x86-64 stays the H0 development target either way. RISC-V or ARM64 means a second
-  native backend and compiler proof for T7 (see "D1 and T7 are coupled").
-- **D2 Confidentiality from the start:** prove P-NI in the first round, which fixes the static
-  domain partition and the domain scheduler now. The alternative is to prove integrity first and
-  add confidentiality later, which is the order seL4 took. Doing it from the start costs more up
-  front but avoids redesigning the scheduler later.
-- **D3 Multiprocessor timing:** uniprocessor first (recommended), with the model designed so that
-  extending it is additive.
-- **D4 Outside reviewer** for P and the model before gate S0-T.
+- **D1 Proof ISA: RISC-V.** The proofs target RISC-V, with Sail's golden model as the ISA model for
+  A1 and CHERI-RISC-V kept as an option. x86-64 stays the H0 development target. Consequence for
+  T7: a RISC-V native backend and its compiler correctness proof join the plan, after the x86-64
+  stages that develop the method (see "D1 and T7 are coupled").
+- **D2 Confidentiality from the start: yes.** P-NI is proved in the first round, so the static
+  domain partition and the domain scheduler are fixed now.
+- **D3 Uniprocessor first: yes,** with the model designed so that extending it to several
+  processors is additive.
+- **D4 Outside reviewer: yes,** for P and the abstract model before gate S0-T.
 
 ## 11. Status
 
