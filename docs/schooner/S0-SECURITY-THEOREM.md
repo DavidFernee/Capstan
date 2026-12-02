@@ -136,8 +136,8 @@ itself a channel. This is a design constraint on Helm's scheduler, recorded as d
 | T4 | **Noninterference** (P-NI), by unwinding | Per transition, needs D2. |
 | T5 | **Bounded work** (P-WORK) | Structural bound on each transition's kernel steps first. A worst-case execution time on a specific processor comes later and depends on that processor's timing model. |
 | T6 | **Refinement 1:** the Capstan implementation of Helm refines the abstract model | Forward simulation, one transition at a time. This is R5. |
-| T7 | **Refinement 2:** the machine code produced by the Capstan native compiler refines the Capstan semantics of Helm | Supplied by the native compiler correctness proof (proof route of RFC Amendment 2), specialised to the kernel's code. |
-| T8 | **Platform boundary:** each assembly stub satisfies its written contract against the ISA model | The stubs are listed in an inventory, as ARCHITECTURE.md section 7 requires. A stub that calls or is called by compiled Capstan meets the native calling convention the compiler proof uses (arguments pushed in order, read at `[rbp + 16 + 8(n-1-i)]`, the stack limit read from the data block), not the SysV ABI. |
+| T7 | **Refinement 2:** the RISC-V machine code produced by the Capstan native compiler refines the Capstan semantics of Helm | Supplied by a RISC-V native backend's correctness proof (D1), built by the method now being developed on x86-64 (proof route of RFC Amendment 2), specialised to the kernel's code. |
+| T8 | **Platform boundary:** each assembly stub satisfies its written contract against the ISA model | The stubs are listed in an inventory, as ARCHITECTURE.md section 7 requires. A stub that calls or is called by compiled Capstan meets the calling convention that the RISC-V backend's compiler proof states (to be fixed with that backend; on x86-64 it is arguments pushed in order and read from the frame, with the stack limit in the data block), not a platform ABI. |
 | T9 | **Transfer:** T1–T5 hold of the machine code running on the ISA model | Composition of T1–T8. Safety and two-run properties carry across refinement. For P-NI this needs refinement that keeps observable behaviour deterministic, which T6–T7 must be stated to give. |
 
 ```text
@@ -148,10 +148,11 @@ policy P ──(T1..T5)── abstract model ──(T6)── Capstan Helm ─�
 seL4 reached the same shape. It had to validate each compiled binary separately, because its C
 compiler was not proved. T7 is meant to come from the compiler proof once, for every build, but
 that holds only after the proof-producing translator generates the native emitter from the proved
-definitions (RFC Amendment 2, D2). Until then, the link from the proved compiler model to
-`compiler/native.cap` is theorem 7 of the end-to-end slice, which is translation validation by
-test, per build: today the position is closer to seL4's per-binary validation than to a proved
-compiler.
+definitions (Amendment 2's decision D2, not this RFC's D2). Until then, the link from the proved
+compiler model to `compiler/native.cap` is theorem 7 of the end-to-end slice, which compares the
+real compiler's output with the proved model's on six fixed test programs. That is weaker than
+seL4's per-binary validation, which checks every build of the real kernel; T7 needs one of the
+two for Helm's own code.
 
 **Proof of record.** Every theorem is checked by the HOL kernel in Capstan, as for the compiler.
 Following the three-method decision of 30 November, the *statements* of T1–T9 and of P are also
@@ -165,7 +166,7 @@ consciously accepted.
 
 | ID | Assumption | Reduction path |
 |---|---|---|
-| A1 | The processor behaves as the ISA model says | Choose a proof ISA with an official machine-readable specification (decision D1). Test the model against hardware. Faults, Rowhammer and similar effects are outside this assumption. |
+| A1 | The processor behaves as the ISA model says | The proof ISA is RISC-V, with Sail's golden model as the ISA model (decision D1). Test the model against hardware. Faults, Rowhammer and similar effects are outside this assumption. |
 | A2 | The boot loader and firmware hand over the state that the boot contract describes | HINV-BOOT-01..02 for the parts Helm checks. Measured boot later (S-12). |
 | A3 | The HOL kernel in Capstan is sound | Its soundness proof against a semantics of HOL (HOL-KERNEL plan D6), plus export and re-checking in an independent checker. This is the most important artefact in the programme and gets the strictest external audit. |
 | A4 | The Capstan compiler that builds the HOL kernel compiles it faithfully | Same circularity HOL-KERNEL notes. It is broken by independent re-checking (A3). |
@@ -174,7 +175,7 @@ consciously accepted.
 | A7 | No timing, cache or speculative-execution channels | Excluded at first (HINV-SIDE-01). Later: a time-protection obligation (partitioned caches, flushing on domain switch, padded switches), with its own model of the hardware's timing state. |
 | A8 | Uniprocessor | Lifted by the multiprocessor extension of the model and HINV-SMP-01. |
 | A9 | No device DMA | Lifted only with an IOMMU model and HINV-DEV-01. Until then, DMA-capable devices are disabled. |
-| A10 | The compiler proof's own hypotheses hold for Helm | The native compiler theorems hold for programs the checker accepts, under stated hypotheses: every variable is assigned before it is read (`DA`, discharged by the front-end proof), the stack budget `STKB` with every frame at most 8,192 words (#768), and the runtime's caller modelled by `I_HALT`. The machine model has no caches, timing or concurrency, so P-NI carried through T7 says nothing about timing channels (see A7). |
+| A10 | The compiler proof's own hypotheses hold for Helm | Today's x86-64 compiler theorems cover only an integer subset (with calls in progress), for programs assumed well formed. The stage-2 statements in progress (#741, not yet merged) add hypotheses: every variable is assigned before it is read (`DA`, to be discharged by a planned front-end proof), a stack budget `STKB` with every frame at most 8,192 words (#768), and the runtime's caller modelled by `I_HALT`. The RISC-V proof will state its own, which this row then lists. Its machine model has no caches, timing or concurrency, so P-NI carried through T7 says nothing about timing channels (see A7). |
 
 ### Proof target hardware (decision D1)
 
@@ -187,15 +188,16 @@ official one. Two ISAs do:
 - **ARM64**, with Arm's own machine-readable architecture specification; Arm's Morello prototypes
   CHERI.
 
-**Proposal:** keep x86-64 for H0, and choose the proof ISA now so the abstract model never takes on
-x86 assumptions. The choice also bears on any future custom Schooner hardware.
+**Decided (D1, §10): RISC-V is the proof ISA.** x86-64 stays the H0 development target, and the
+abstract model takes on no x86 assumptions. The choice also bears on any future custom Schooner
+hardware. HELM-ADR-001's "ARM64 next" is superseded for the proofs (a handoff for the docs lane).
 
 **D1 and T7 are coupled.** The native compiler proof targets x86-64: its machine model (`x64m`),
 `compiler/native.cap` and its theorems so far. If the proof ISA is RISC-V or ARM64, T7 needs a
 native backend for that ISA and its own correctness proof, roughly stages 1 to 3 of the
 end-to-end proof again against a new machine model. Choosing x86-64 as the proof ISA avoids that
-cost but leaves A1 resting on an unofficial specification. The decision should be taken with both
-costs in view.
+cost but would have left A1 resting on an unofficial specification; D1 accepts the cost of the
+second backend and proof.
 
 ## 7. Guarding against a weak specification
 
@@ -250,8 +252,8 @@ noticing. The defences are mandatory and come before the main proofs:
 review of P. Only after this gate do the T1–T5 proofs begin at scale. T6 starts once the Helm
 implementation exists (H1 onward). T7 depends on the native compiler proof covering the language
 subset Helm uses (structs, the heap and the collector come after integers, control flow and
-calls), on the proof-producing translator (RFC Amendment 2, D2), and, if D1 is not x86-64, on a
-native backend and compiler proof for the proof ISA. Helm should pin its language subset early.
+calls), on the proof-producing translator (Amendment 2's D2), and, with D1 = RISC-V, on a RISC-V
+native backend and its compiler proof. Helm should pin its language subset early.
 
 ## 10. Decisions (David, 2 December 2026)
 
