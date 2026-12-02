@@ -15,7 +15,7 @@ import hashlib, os, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 M64 = (1 << 64) - 1
-STATUS = "Seachest 0.2.0"
+STATUS = "Seachest 0.3.0"
 ERROR = "error error state: SHA-256 self-test failed"
 
 
