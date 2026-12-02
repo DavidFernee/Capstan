@@ -61,21 +61,21 @@ AuthData authdata_parse(Tainted b) {
         a.credential_id = b.slice(p, p + n);
         p += n;
         CborDoc kd = cbor_decode_prefix(b, p);
-        if (!kd.ok) { return authdata_bad("credential public key: " + kd.error); }
+        if (!cbor_ok(kd)) { return authdata_bad("credential public key: " + cbor_error(kd)); }
         CoseKey key = cose_key_from(kd, 0);
         if (!key.ok) { return authdata_bad(key.error); }
         a.key = key;
         a.has_credential = true;
-        p = kd.end_offset;
+        p = cbor_end(kd);
     }
     if ((a.flags & AUTHDATA_ED) != 0) {
         if (p >= b.len()) { return authdata_bad("extensions missing"); }
         CborDoc ed = cbor_decode_prefix(b, p);
-        if (!ed.ok) { return authdata_bad("extensions: " + ed.error); }
+        if (!cbor_ok(ed)) { return authdata_bad("extensions: " + cbor_error(ed)); }
         if (cbor_kind(ed, 0) != CBOR_MAP) { return authdata_bad("extensions are not a map"); }
         a.extensions = ed;
         a.has_extensions = true;
-        p = ed.end_offset;
+        p = cbor_end(ed);
     }
     if (p != b.len()) { return authdata_bad("trailing bytes in authenticator data"); }
     a.ok = true;

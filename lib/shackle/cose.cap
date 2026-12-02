@@ -34,15 +34,18 @@ int cose_size_of(int alg) {
     return 0;
 }
 
-// Reads a COSE_Key map at node n of a decoded CBOR document.
+// Reads a COSE_Key map at node n of a decoded CBOR document, through the checked accessors:
+// a missing member or one of the wrong kind is refused, never misread.
 CoseKey cose_key_from(CborDoc d, int n) {
     if (cbor_kind(d, n) != CBOR_MAP) { return cose_bad("COSE key is not a map"); }
-    for (int i = 0; i < cbor_count(d, n); i += 1) {
-        int k = cbor_map_key(d, n, i);
-        int kk = cbor_kind(d, k);
-        if (kk != CBOR_UINT && kk != CBOR_NEGINT) { return cose_bad("COSE key label is not an integer"); }
-        int label = cbor_int(d, k);
-        if (label != 1 && label != 3 && label != -1 && label != -2 && label != -3) { return cose_bad("unexpected COSE key label"); }
+    int pairs = 0;
+    if (let c = cbor_get_count(d, n)) { pairs = c; }
+    for (int i = 0; i < pairs; i += 1) {
+        if (let label = cbor_get_int(d, cbor_map_key(d, n, i))) {
+            if (label != 1 && label != 3 && label != -1 && label != -2 && label != -3) { return cose_bad("unexpected COSE key label"); }
+        } else {
+            return cose_bad("COSE key label is not an integer");
+        }
     }
     int kty = cbor_map_int(d, n, 1);
     int alg = cbor_map_int(d, n, 3);
@@ -50,18 +53,30 @@ CoseKey cose_key_from(CborDoc d, int n) {
     int x = cbor_map_int(d, n, -2);
     int y = cbor_map_int(d, n, -3);
     if (kty < 0 || alg < 0 || crv < 0 || x < 0 || y < 0) { return cose_bad("COSE key is missing a member"); }
-    if (cbor_kind(d, kty) != CBOR_UINT || cbor_int(d, kty) != COSE_KTY_EC2) { return cose_bad("COSE key type is not EC2"); }
-    int ak = cbor_kind(d, alg);
-    if (ak != CBOR_UINT && ak != CBOR_NEGINT) { return cose_bad("COSE algorithm is not an integer"); }
-    int a = cbor_int(d, alg);
+    if (cbor_kind(d, kty) != CBOR_UINT) { return cose_bad("COSE key type is not EC2"); }
+    if (let t = cbor_get_int(d, kty)) {
+        if (t != COSE_KTY_EC2) { return cose_bad("COSE key type is not EC2"); }
+    }
+    int a = 0;
+    if (let av = cbor_get_int(d, alg)) { a = av; } else { return cose_bad("COSE algorithm is not an integer"); }
     int size = cose_size_of(a);
     if (size == 0) { return cose_bad("COSE algorithm not allowed"); }
     int want_crv = COSE_CRV_P256;
     if (a == COSE_ALG_ES384) { want_crv = COSE_CRV_P384; }
-    if (cbor_kind(d, crv) != CBOR_UINT || cbor_int(d, crv) != want_crv) { return cose_bad("COSE curve does not match the algorithm"); }
-    if (cbor_kind(d, x) != CBOR_BYTES || cbor_len(d, x) != size) { return cose_bad("COSE x coordinate has the wrong length"); }
-    if (cbor_kind(d, y) != CBOR_BYTES || cbor_len(d, y) != size) { return cose_bad("COSE y coordinate has the wrong length"); }
-    return new CoseKey{ok: true, error: "", alg: a, size: size, x: cbor_bytes(d, x), y: cbor_bytes(d, y)};
+    bool crv_ok = false;
+    if (cbor_kind(d, crv) == CBOR_UINT) {
+        if (let cv = cbor_get_int(d, crv)) { crv_ok = cv == want_crv; }
+    }
+    if (!crv_ok) { return cose_bad("COSE curve does not match the algorithm"); }
+    if (let xb = cbor_get_bytes(d, x)) {
+        if (let yb = cbor_get_bytes(d, y)) {
+            if (xb.len() != size) { return cose_bad("COSE x coordinate has the wrong length"); }
+            if (yb.len() != size) { return cose_bad("COSE y coordinate has the wrong length"); }
+            return new CoseKey{ok: true, error: "", alg: a, size: size, x: xb, y: yb};
+        }
+        return cose_bad("COSE y coordinate has the wrong length");
+    }
+    return cose_bad("COSE x coordinate has the wrong length");
 }
 
 // A U2F public key: the 65-byte uncompressed P-256 point 0x04 || x || y.

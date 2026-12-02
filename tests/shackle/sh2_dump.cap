@@ -24,7 +24,7 @@ int hexv(int c) {
 string run_kind(Tainted kind, Tainted b) {
     if (kind == "cose") {
         CborDoc d = cbor_decode(b);
-        if (!d.ok) { return "error: " + d.error; }
+        if (!cbor_ok(d)) { return "error: " + cbor_error(d); }
         return key_line(cose_key_from(d, 0));
     }
     if (kind == "u2fkey") { return key_line(cose_key_from_u2f(b)); }
@@ -40,7 +40,7 @@ string run_kind(Tainted kind, Tainted b) {
         if (!a.ok) { return "error: " + a.error; }
         string line = "ok rp=" + bl(a.rp_id_hash) + " flags=" + int_to_str(a.flags) + " count=" + int_to_str(a.sign_count);
         if (a.has_credential) { line = line + " aaguid=" + bl(a.aaguid) + " cred=" + bl(a.credential_id) + " " + key_line(a.key); }
-        if (a.has_extensions) { line = line + " ext=" + int_to_str(cbor_count(a.extensions, 0)); }
+        if (a.has_extensions) { line = line + " ext=" + int_to_str(sh2_count(a.extensions)); }
         if (!authdata_flags_consistent(a)) { line = line + " inconsistent"; }
         return line;
     }
@@ -81,4 +81,9 @@ int main() {
         println(run_kind(line.slice(0, sp), join(raw, "")));
     }
     return 0;
+}
+
+int sh2_count(CborDoc d) {
+    if (let c = cbor_get_count(d, 0)) { return c; }
+    return -1;
 }
