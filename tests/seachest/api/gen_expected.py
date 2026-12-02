@@ -54,13 +54,16 @@ def main():
         if got.get(key) != value:
             errors.append(f"{key}: expected {value!r}, got {got.get(key)!r}")
 
-    no_entropy = "error no entropy source: Capstan has no operating-system randomness builtin yet, so the DRBG is not seeded"
-    want("open", "Seachest 0.2.0 operational=true approved=true random=false []")
-    want("open-random", no_entropy)
+    want("open", "Seachest 0.3.0 operational=true approved=true random=true []")
+    want("open-random", "16 true")
     want("open-digest", hashlib.sha3_256(b"abc").hexdigest() + " true")
     want("open-self-test", "true")
-    want("open-keygen", no_entropy)
-    want("open-after", "Seachest 0.2.0 operational=true approved=true random=false []")
+    want("open-hybrid-sign", "true true true true")
+    want("open-hybrid-kem", "true true true")
+    want("open-aead", "true true true")
+    want("open-two-handles-differ", "true")
+    want("open-after", "Seachest 0.3.0 operational=true approved=true random=true []")
+    want("entropy-stuck", "Seachest 0.3.0 operational=false approved=false random=false [error state: entropy source failed its start-up health test: repetition count test failed] error error state: entropy source failed its start-up health test: repetition count test failed")
     names = ["SHA-256", "SHA-384/512", "SHA-3", "HMAC", "HKDF", "PBKDF2", "AES-256-GCM", "HMAC_DRBG", "ECDSA", "ECDH", "ML-KEM", "ML-DSA"]
     for i, n in enumerate(names):
         e = f"error state: {n} self-test failed"
@@ -68,14 +71,14 @@ def main():
     for which, what in (("sig", "signing key"), ("kem", "key-establishment key")):
         e = f"error state: {what} pairwise consistency test failed"
         want(f"pct-{which}", "error " + e)
-        want(f"pct-{which}-after", f"Seachest 0.2.0 operational=false approved=false random=false [{e}]")
+        want(f"pct-{which}-after", f"Seachest 0.3.0 operational=false approved=false random=false [{e}]")
     want("owner-before", "32")
     want("owner-fail", "error error state: HMAC_DRBG self-test failed")
     want("owner-key-on-other-handle", "error the module that made this key is in the error state")
-    want("zeroised", "Seachest 0.2.0 operational=false approved=false random=false [zeroised] error zeroised")
-    want("kat-handle-short-entropy", "Seachest 0.2.0 operational=false approved=false random=false [error state: known-answer handle: entropy must be 32..4096 bytes and nonce 16..4096 bytes]")
-    want("kat", "Seachest 0.2.0 operational=true approved=false random=true [test handle: not approved]")
-    want("final", "Seachest 0.2.0 operational=true approved=false random=true [test handle: not approved]")
+    want("zeroised", "Seachest 0.3.0 operational=false approved=false random=false [zeroised] error zeroised")
+    want("kat-handle-short-entropy", "Seachest 0.3.0 operational=false approved=false random=false [error state: known-answer handle: entropy must be 32..4096 bytes and nonce 16..4096 bytes]")
+    want("kat", "Seachest 0.3.0 operational=true approved=false random=true [test handle: not approved]")
+    want("final", "Seachest 0.3.0 operational=true approved=false random=true [test handle: not approved]")
 
     msg = counting(200, 3)
     for key, h in (("digest-sha256", hashlib.sha256), ("digest-sha384", hashlib.sha384), ("digest-sha512", hashlib.sha512),
