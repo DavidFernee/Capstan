@@ -1,0 +1,14 @@
+// expect: CWE-772
+// spec: decl.linear
+import "auth/factors.cap";
+
+// A proof kept in a struct field could outlive the request that obtained it.
+struct Pending { FirstFactorPassed proof; }
+
+int main() {
+    if (let first = check_password("ada", true)) {
+        Pending p = new Pending{proof: first};
+        println("kept");
+    }
+    return 0;
+}

@@ -939,14 +939,14 @@ Outside what program code can express. Where a lever is named, software written 
 | [563](https://cwe.mitre.org/data/definitions/563.html) | Assignment to Variable without Use | Prevented: rejected at compile time |
 | [564](https://cwe.mitre.org/data/definitions/564.html) | Use of Hibernate with HQL/SQL Query String Containing External Input | Prevented: rejected at compile time |
 | [565](https://cwe.mitre.org/data/definitions/565.html) | Reliance on Cookies without Validation and Integrity Checking | Prevented: rejected at compile time |
-| [567](https://cwe.mitre.org/data/definitions/567.html) | Unsynchronized Access to Shared Data in a Multithreaded Context | Inexpressible: the construct does not exist |
+| [567](https://cwe.mitre.org/data/definitions/567.html) | Unsynchronized Access to Shared Data in a Multithreaded Context | Prevented: rejected at compile time |
 | [570](https://cwe.mitre.org/data/definitions/570.html) | Expression is Always False | Prevented: rejected at compile time |
 | [571](https://cwe.mitre.org/data/definitions/571.html) | Expression is Always True | Prevented: rejected at compile time |
 | [572](https://cwe.mitre.org/data/definitions/572.html) | Call to Thread run() instead of start() | Inexpressible: the construct does not exist |
 | [580](https://cwe.mitre.org/data/definitions/580.html) | clone() Method Without super.clone() | Inexpressible: the construct does not exist |
 | [581](https://cwe.mitre.org/data/definitions/581.html) | Object Model Violation: Just One of Equals and Hashcode Defined | Inexpressible: the construct does not exist |
 | [584](https://cwe.mitre.org/data/definitions/584.html) | Return Inside Finally Block | Inexpressible: the construct does not exist |
-| [585](https://cwe.mitre.org/data/definitions/585.html) | Empty Synchronized Block | Inexpressible: the construct does not exist |
+| [585](https://cwe.mitre.org/data/definitions/585.html) | Empty Synchronized Block | Prevented: rejected at compile time |
 | [587](https://cwe.mitre.org/data/definitions/587.html) | Assignment of a Fixed Address to a Pointer | Inexpressible: the construct does not exist |
 | [590](https://cwe.mitre.org/data/definitions/590.html) | Free of Memory not on the Heap | Prevented: rejected at compile time |
 | [595](https://cwe.mitre.org/data/definitions/595.html) | Comparison of Object References Instead of Object Contents | Prevented: rejected at compile time |
@@ -964,7 +964,7 @@ Outside what program code can express. Where a lever is named, software written 
 | [640](https://cwe.mitre.org/data/definitions/640.html) | Weak Password Recovery Mechanism for Forgotten Password | Not applicable (yet) |
 | [643](https://cwe.mitre.org/data/definitions/643.html) | Improper Neutralization of Data within XPath Expressions | Not applicable (yet) |
 | [652](https://cwe.mitre.org/data/definitions/652.html) | Improper Neutralization of Data within XQuery Expressions | Not applicable (yet) |
-| [667](https://cwe.mitre.org/data/definitions/667.html) | Improper Locking | Inexpressible: the construct does not exist |
+| [667](https://cwe.mitre.org/data/definitions/667.html) | Improper Locking | Prevented: rejected at compile time |
 | [670](https://cwe.mitre.org/data/definitions/670.html) | Always-Incorrect Control Flow Implementation | Logic or design decision: beyond any language |
 | [672](https://cwe.mitre.org/data/definitions/672.html) | Operation on a Resource after Expiration or Release | Prevented: rejected at compile time |
 | [674](https://cwe.mitre.org/data/definitions/674.html) | Uncontrolled Recursion | Prevented: stopped safely at run time |
@@ -984,7 +984,7 @@ Outside what program code can express. Where a lever is named, software written 
 | [761](https://cwe.mitre.org/data/definitions/761.html) | Free of Pointer not at Start of Buffer | Prevented: rejected at compile time |
 | [762](https://cwe.mitre.org/data/definitions/762.html) | Mismatched Memory Management Routines | Prevented: rejected at compile time |
 | [763](https://cwe.mitre.org/data/definitions/763.html) | Release of Invalid Pointer or Reference | Prevented: rejected at compile time |
-| [764](https://cwe.mitre.org/data/definitions/764.html) | Multiple Locks of a Critical Resource | Inexpressible: the construct does not exist |
+| [764](https://cwe.mitre.org/data/definitions/764.html) | Multiple Locks of a Critical Resource | Prevented: rejected at compile time |
 | [770](https://cwe.mitre.org/data/definitions/770.html) | Allocation of Resources Without Limits or Throttling | Prevented: stopped safely at run time |
 | [772](https://cwe.mitre.org/data/definitions/772.html) | Missing Release of Resource after Effective Lifetime | Prevented: rejected at compile time |
 | [775](https://cwe.mitre.org/data/definitions/775.html) | Missing Release of File Descriptor or Handle after Effective Lifetime | Inexpressible: the construct does not exist |
@@ -1008,7 +1008,7 @@ Outside what program code can express. Where a lever is named, software written 
 | [825](https://cwe.mitre.org/data/definitions/825.html) | Expired Pointer Dereference | Inexpressible: the construct does not exist |
 | [829](https://cwe.mitre.org/data/definitions/829.html) | Inclusion of Functionality from Untrusted Control Sphere | Inexpressible: the construct does not exist |
 | [832](https://cwe.mitre.org/data/definitions/832.html) | Unlock of a Resource that is not Locked | Inexpressible: the construct does not exist |
-| [833](https://cwe.mitre.org/data/definitions/833.html) | Deadlock | Inexpressible: the construct does not exist |
+| [833](https://cwe.mitre.org/data/definitions/833.html) | Deadlock | Prevented: rejected at compile time |
 | [834](https://cwe.mitre.org/data/definitions/834.html) | Excessive Iteration | Logic or design decision: beyond any language |
 | [835](https://cwe.mitre.org/data/definitions/835.html) | Loop with Unreachable Exit Condition | Logic or design decision: beyond any language |
 | [837](https://cwe.mitre.org/data/definitions/837.html) | Improper Enforcement of a Single, Unique Action | Logic or design decision: beyond any language |

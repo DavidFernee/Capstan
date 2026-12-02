@@ -1,0 +1,139 @@
+// spec: builtins.crypto
+// Built with lib/seachest/keccak.cap and run by tests/seachest/l5-pqc/check.py. Reads one
+// request per line on standard input, fields separated by spaces, and prints one result
+// line per request (several for a Monte Carlo test):
+//   1 NBITS MSGHEX            SHA3-256 of an NBITS-bit message
+//   2 NBITS MSGHEX            SHA3-512
+//   3 NBITS MSGHEX OUTBITS    SHAKE128, ceil(OUTBITS/8) bytes with the unused high bits of
+//   4 NBITS MSGHEX OUTBITS    the last byte cleared (the ACVP convention); 4 is SHAKE256
+//   5 0 SEEDHEX               SHA3-256 Monte Carlo test: the 100 checkpoints
+//   6 0 SEEDHEX               SHA3-512 Monte Carlo test
+//   7 N MSGHEX CHUNK          SHAKE128 squeezed N bytes in chunks of CHUNK, one sponge
+//   8 0 MSGHEX                SHA3-256 of whole bytes through the byte interface
+//   9 MIN SEEDHEX MAX         SHAKE128 Monte Carlo test, output lengths MIN..MAX bytes
+//   10 MIN SEEDHEX MAX        SHAKE256 Monte Carlo test
+// The requests come from committed ACVP vectors and check.py; this file holds no
+// algorithm constants.
+
+int digit(int c) {
+    if (c >= 48 && c <= 57) { return c - 48; }
+    if (c >= 97 && c <= 102) { return c - 87; }
+    if (c >= 65 && c <= 70) { return c - 55; }
+    return 0;
+}
+
+struct Fields {
+    List<int> start;
+    List<int> end;
+}
+
+Fields split(Tainted line) {
+    Fields f = new Fields{start: new List<int>(), end: new List<int>()};
+    int s = 0;
+    for (int i = 0; i <= line.len(); i += 1) {
+        if (i == line.len() || line.at(i) == 32) {
+            if (i > s) {
+                f.start.push(s);
+                f.end.push(i);
+            }
+            s = i + 1;
+        }
+    }
+    return f;
+}
+
+int dec(Tainted line, Fields f, int k) {
+    int v = 0;
+    for (int i = f.start[k]; i < f.end[k]; i += 1) { v = v * 10 + digit(line.at(i)); }
+    return v;
+}
+
+List<int> hexb(Tainted line, Fields f, int k) {
+    List<int> out = new List<int>();
+    for (int i = f.start[k]; i + 1 < f.end[k]; i += 2) { out.push(digit(line.at(i)) * 16 + digit(line.at(i + 1))); }
+    return out;
+}
+
+string hex(List<int> bytes) {
+    string digits = "0123456789abcdef";
+    string out = "";
+    for (int i = 0; i < bytes.len(); i += 1) {
+        out = out + digits.slice(bytes[i] >>> 4, (bytes[i] >>> 4) + 1) + digits.slice(bytes[i] & 15, (bytes[i] & 15) + 1);
+    }
+    return out;
+}
+
+List<int> clip(List<int> out, int outbits) {
+    int extra = outbits & 7;
+    if (extra != 0) { out[out.len() - 1] = out[out.len() - 1] & ((1 << extra) - 1); }
+    return out;
+}
+
+void mct(int which, List<int> seed) {
+    List<int> md = seed;
+    for (int j = 0; j < 100; j += 1) {
+        for (int i = 0; i < 1000; i += 1) {
+            if (which == 5) { md = sc_sha3_256(md); } else { md = sc_sha3_512(md); }
+        }
+        println(hex(md));
+    }
+}
+
+// The ACVP SHAKE Monte Carlo test: each message is the first 16 bytes of the previous
+// output (zero-padded), and the next output length comes from its last two bytes.
+void shake_mct(int which, List<int> seed, int lo, int hi) {
+    List<int> out = seed;
+    int outlen = hi;
+    for (int j = 0; j < 100; j += 1) {
+        for (int i = 0; i < 1000; i += 1) {
+            List<int> m = new List<int>();
+            for (int q = 0; q < 16; q += 1) {
+                if (q < out.len()) { m.push(out[q]); } else { m.push(0); }
+            }
+            if (which == 9) { out = sc_shake128(m, outlen); } else { out = sc_shake256(m, outlen); }
+            int tail = (out[out.len() - 2] * 256) + out[out.len() - 1];
+            outlen = lo + (tail % (hi - lo + 1));
+        }
+        println(hex(out));
+    }
+}
+
+void main() {
+    while (true) {
+        if (let line = read_line(1048576)) {
+            Fields f = split(line);
+            int op = dec(line, f, 0);
+            int a = dec(line, f, 1);
+            List<int> msg = hexb(line, f, 2);
+            if (op == 1) { println(hex(sc_sha3_256_bits(msg, a))); }
+            if (op == 2) { println(hex(sc_sha3_512_bits(msg, a))); }
+            if (op == 3) {
+                int ob = dec(line, f, 3);
+                println(hex(clip(sc_shake128_bits(msg, a, (ob + 7) / 8), ob)));
+            }
+            if (op == 4) {
+                int ob2 = dec(line, f, 3);
+                println(hex(clip(sc_shake256_bits(msg, a, (ob2 + 7) / 8), ob2)));
+            }
+            if (op == 5 || op == 6) { mct(op, msg); }
+            if (op == 7) {
+                int chunk = dec(line, f, 3);
+                ScKeccak k = sc_shake128_new();
+                sc_keccak_absorb(k, msg);
+                List<int> out = new List<int>();
+                while (out.len() < a) {
+                    int take = chunk;
+                    if (a - out.len() < take) { take = a - out.len(); }
+                    List<int> part = sc_keccak_squeeze(k, take);
+                    for (int i = 0; i < part.len(); i += 1) { out.push(part[i]); }
+                }
+                sc_keccak_wipe(k);
+                println(hex(out));
+            }
+            if (op == 9 || op == 10) { shake_mct(op, msg, a, dec(line, f, 3)); }
+            if (op == 8) { println(hex(sc_sha3_256(msg))); }
+        } else {
+            return;
+        }
+    }
+}

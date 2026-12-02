@@ -87,6 +87,20 @@ string rt_env_slice(int i, int from, int n) { if (i + from + n < 0) { return "";
 // status 103, as the C runtime does.
 string rt_random16() { return ""; }
 
+// os_random_bytes(n): n (1..256) bytes of operating-system randomness, for Seachest's
+// DRBG only (the checker refuses other callers). Drawn 16 bytes at a time with
+// rt_random16, which stops the program with status 103 if no secure randomness is
+// available, as the C runtime does.
+List<int> rt_os_random_bytes(int n, int loc) {
+    if (n < 1 || n > 256) { rt_panic("os_random_bytes() count outside 1..256", "CWE-789", loc); }
+    List<int> out = new List<int>();
+    while (out.len() < n) {
+        string chunk = rt_random16();
+        for (int i = 0; i < chunk.len() && out.len() < n; i += 1) { out.push(chunk.at(i)); }
+    }
+    return out;
+}
+
 // INTRINSIC: open path read-only, non-blocking, close-on-exec; -1 on failure.
 int rt_open_ro(string path) { return path.len() - path.len() - 1; }
 
