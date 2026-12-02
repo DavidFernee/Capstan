@@ -99,7 +99,7 @@ Schooner is to run only native code produced by the Capstan compiler, whose corr
 
 - The language exposes no `clflush`, non-temporal stores, raw cycle counters or uncached mappings to untrusted code. This removes the cheapest Rowhammer and timing primitives.
 - *(Planned, S-C1; not yet in `compiler/native.cap`.)* The compiler applies **speculative load hardening** to every bounds check and refuses to emit known transient-execution gadget patterns.
-- Indirect branches use the hardware's strongest available protection (CET/IBT, BTI, retpolines where still needed).
+- *(Planned, S-C1; `compiler/native.cap` emits none of these today. Capstan has no function values, so its only indirect jumps are returns.)* Indirect branches and returns use the hardware's strongest available protection (CET/IBT and shadow stacks, BTI, retpolines where still needed, or the RISC-V equivalents).
 - *(Planned, S-C1.)* A generic `Secret<T>` type forbids branching on secret values, indexing memory with them and passing them to variable-time instructions, so constant-time code is compiler-enforced. The Capstan cryptographic module is to be written entirely with `Secret<T>`. Today Capstan has only a non-generic, unreadable `Secret`, without these rules, and `lib/crypto.cap` does not use it.
 - Any foreign or legacy native code runs only inside a hardware-virtualised compartment with reduced guarantees, labelled as such in the UI and in audit logs.
 
@@ -111,7 +111,7 @@ Schooner is to run only native code produced by the Capstan compiler, whose corr
 - **Kernel address-space isolation:** the kernel maps nothing secret into the address space of untrusted domains.
 
 ### 6.3 Rowhammer and memory integrity
-- These measures reduce Rowhammer risk; they are not a proof. Until a ledger row covers it, Rowhammer stays outside S0's assumption A1 and is listed in the Trusted Hardware Base as an uncontained risk.
+- These measures reduce Rowhammer risk; they are not a proof. S0's assumption A1 explicitly excludes Rowhammer and similar faults, so the manifest records it under A1 as a stated exclusion (an uncontained risk), not as an assumption the proofs rely on.
 - ECC memory is required on certified hardware (§10). ECC correction telemetry is monitored as an early Rowhammer indicator.
 - Page tables and kernel objects live in a physically isolated region with **guard rows** between it and memory that untrusted code can reach.
 - Kernel page tables carry integrity checks.
@@ -193,7 +193,7 @@ The counterpart of K0, run before implementation commitments are made.
 
 ## 14. Relation to the S0 decisions
 
-- **Platform (D1).** RISC-V is the proof ISA, so it is the first platform to certify (formerly open question 1). x86-64 stays the H0 development target.
+- **Platform (D1).** D1 chose RISC-V as the proof ISA. Certifying a RISC-V platform first follows naturally, but has not been decided separately (open question 1). x86-64 stays the H0 development target.
 - **Certification on RISC-V.** §10 requires an IOMMU with interrupt remapping, ECC and full memory encryption. RISC-V parts with all three are still scarce: the RISC-V IOMMU specification is recent, and memory encryption is not yet standard. Certification may therefore have to be staged, with a published list of which §10 requirements each certified platform meets, until full RISC-V platforms exist. This is to be settled before S-T1.
 - **Uniprocessor first (D3).** The SMT rules in §6.2 do not arise in the first, uniprocessor model (S0 A8). They apply from the multiprocessor extension onwards.
 - **DMA.** S0's first model has no device DMA (A9: DMA-capable devices disabled). §5.3 is the design for lifting A9.
@@ -206,7 +206,7 @@ The counterpart of K0, run before implementation commitments are made.
 
 ## 16. Open questions
 
-1. *(Answered by D1: RISC-V; see §14.)* Which first platform to certify?
+1. Which first platform to certify? D1 makes RISC-V the proof ISA, which points to RISC-V (see §14); not yet decided separately.
 2. Is reduced-assurance mode allowed at all on uncertified hardware, or does Schooner refuse to run?
 3. Source and format of the errata database: vendor feeds, manual curation, or both?
 4. Policy for GPUs and other accelerators that have their own MMUs and firmware.
