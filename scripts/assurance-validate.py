@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """Validate claim-scoped assurance records and enforce promotion requirements.
 
-Freshness is computed against the checked-out HEAD using Git history. Proposed and
+Claim freshness is computed against the checked-out HEAD using Git history. The execution
+boundary register records the sha256 of every evidence file as it was when the register was last
+reviewed against it; a file whose content has changed since then makes the register stale until
+it is reviewed again and recorded (--record-review PATH...). Proposed and
 withdrawn claims remain visible with stale-record diagnostics. Active and qualified
 claims are release-gated on fresh review, passed exact-commit evidence and independent
 review evidence; a green test alone cannot promote a claim.
 """
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -77,10 +81,68 @@ def promotion_errors(claim):
 
 
 
+def boundary_entries(boundaries):
+    """Every (place, entry) in the register, entry being {"path", "sha256"}."""
+    out = [("production_path", e) for e in boundaries.get("production_path", [])]
+    out += [("target_path", e) for e in boundaries.get("target_path", [])]
+    for boundary in boundaries.get("boundaries", []):
+        out += [("boundary %s" % boundary.get("id", "<missing>"), e)
+                for e in boundary.get("artifacts", [])]
+    return out
+
+
+def file_sha256(path, root=None):
+    h = hashlib.sha256()
+    with open(os.path.join(root or ROOT, path), "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 16), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def boundary_digest_errors(boundaries, root=None):
+    """Evidence files whose content differs from the content the register was reviewed against."""
+    errors = []
+    for place, entry in boundary_entries(boundaries):
+        path, recorded = entry.get("path"), entry.get("sha256")
+        if not inside_repo(path) or (root is None and not resolves_inside_repo(path)):
+            continue  # reported as an unsafe path, and never read
+        try:
+            actual = file_sha256(path, root)
+        except OSError:
+            continue  # reported as a missing artifact
+        if actual != recorded:
+            errors.append("%s: %s changed since the register was reviewed against it (recorded %s, "
+                          "now %s); review the boundary and record it with --record-review %s"
+                          % (place, path, (recorded or "none")[:12], actual[:12], path))
+    return errors
+
+
+def record_review(boundaries, paths, root=None):
+    """Record the current sha256 of each path everywhere it appears in the register."""
+    known = {e.get("path") for _, e in boundary_entries(boundaries)}
+    unknown = sorted(set(paths) - known)
+    if unknown:
+        raise ValueError("not in the boundary register: " + ", ".join(unknown))
+    for path in paths:
+        if not inside_repo(path) or (root is None and not resolves_inside_repo(path)):
+            raise ValueError("unsafe repository path: %r" % path)
+    for _, entry in boundary_entries(boundaries):
+        if entry.get("path") in paths:
+            entry["sha256"] = file_sha256(entry["path"], root)
+
+
 def boundary_policy_errors(boundaries):
     """Reject duplicate boundary IDs and unsupported proof/refinement combinations."""
     errors = []
     seen = set()
+    for place in ("production_path", "target_path"):
+        paths = [e.get("path") for e in boundaries.get(place, [])]
+        for p in sorted({p for p in paths if paths.count(p) > 1}):
+            errors.append("%s lists %s more than once" % (place, p))
+    for boundary in boundaries.get("boundaries", []):
+        paths = [e.get("path") for e in boundary.get("artifacts", [])]
+        for p in sorted({p for p in paths if paths.count(p) > 1}):
+            errors.append("boundary %s lists artifact %s more than once" % (boundary.get("id"), p))
     for boundary in boundaries.get("boundaries", []):
         bid = boundary.get("id", "<missing>")
         if bid in seen:
@@ -121,7 +183,21 @@ def main():
     ap.add_argument("--require-fresh", action="store_true",
                     help=("fail if active or qualified claims lack fresh review, "
                           "passed exact-commit evidence, or independent review"))
+    ap.add_argument("--record-review", nargs="+", metavar="PATH",
+                    help=("after reviewing the boundary register against these evidence files, "
+                          "record their current sha256 in it, and change nothing else"))
     args = ap.parse_args()
+    if args.record_review:
+        try:
+            with open(args.boundaries, encoding="utf-8") as f:
+                register = json.load(f)
+            record_review(register, args.record_review)
+        except (OSError, json.JSONDecodeError, ValueError) as e:
+            sys.exit("assurance-validate: " + str(e))
+        with open(args.boundaries, "w", encoding="utf-8") as f:
+            f.write(json.dumps(register, indent=2, ensure_ascii=False) + "\n")
+        print("assurance-validate: recorded the reviewed sha256 of %s" % ", ".join(args.record_review))
+        return 0
     try:
         import jsonschema
     except ImportError:
@@ -185,14 +261,10 @@ def main():
     # Validate the architecture register independently from the claim register.
     # A formal proof over a model is not an implementation proof unless the
     # boundary explicitly records a reviewed refinement link.
-    boundary_paths = set()
-    for path in boundaries.get("production_path", []) + boundaries.get("target_path", []):
-        boundary_paths.add(path)
+    boundary_paths = {e.get("path") for _, e in boundary_entries(boundaries)}
     for error in boundary_policy_errors(boundaries):
         print("  boundary: " + error)
         failed = True
-    for boundary in boundaries.get("boundaries", []):
-        boundary_paths.update(boundary.get("artifacts", []))
     for path in sorted(boundary_paths):
         if not inside_repo(path):
             print("  boundary: unsafe repository path %r" % path)
@@ -203,20 +275,9 @@ def main():
         elif not os.path.isfile(os.path.realpath(os.path.join(ROOT, path))):
             print("  boundary: artifact does not exist: %s" % path)
             failed = True
-    baseline = boundaries.get("baseline_commit", "")
-    if not re.fullmatch(r"[0-9a-f]{40}", baseline):
-        print("  boundary: missing full baseline commit SHA")
+    for error in boundary_digest_errors(boundaries):
+        print("  boundary: " + error)
         failed = True
-    else:
-        try:
-            changed = changed_paths(baseline, sorted(boundary_paths))
-            if changed:
-                print("  boundary: architecture evidence is stale since %s: %s" %
-                      (baseline, ", ".join(changed)))
-                failed = True
-        except ValueError as e:
-            print("  boundary: baseline is not in current history: %s" % e)
-            failed = True
 
     ids = set()
     stale_count = 0

@@ -156,7 +156,13 @@ The native runtime is in two parts.
    `insert`, `remove_at`, a stable merge sort, and `write_file`; `escape_html`,
    `escape_csv` (with the spreadsheet-formula guard, CWE-1236), `escape_json`,
    `validate_path`, `validate_range`, `taint_char`, `read_line`, `read_bytes`, and the
-   `sql_query` and `run` demonstration sinks.
+   `sql_query` and `run` demonstration sinks. The host-I/O builtins used by Shroud's
+   Wayland window (`host_display`, `display_send`, `shm_create` and the rest;
+   [SHROUD-LINUX-HOST.md](SHROUD-LINUX-HOST.md)) are here too, mirroring the C
+   runtime's host section: deadlines, retries, the HostError mapping and the
+   parsing of received control messages are Capstan, over eleven one-call
+   intrinsics (`socket`, `connect`, `fcntl`, `sendmsg`, `recvmsg`, `poll`,
+   `clock_gettime`, `memfd_create`, `ftruncate`, `pwrite64`, and a pixel-packing copy).
 2. **Machine-code routines, emitted by `compiler/native.cap`.** The small core that
    Capstan cannot express in itself: the bump allocator, string and list primitives
    (`concat`, equality, `slice`, `join`, `push`, `pop`, `clear`), `int_to_str`,
