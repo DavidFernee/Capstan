@@ -60,6 +60,55 @@ def keccak_cases():
     return req, want, counts
 
 
+def mlkem_cases():
+    req, want, counts = [], [], {}
+    names = {"1": "keyGen AFT", "2": "encapsulation AFT", "3": "decapsulation VAL", "4": "encapsulationKeyCheck VAL",
+             "5": "decapsulationKeyCheck VAL", "6": "cryptography cross-check"}
+    dk1024, c1024 = None, None
+    for v in lines("mlkem.txt"):
+        op, P, exp = v[0], v[1], v[-1]
+        req.append(" ".join(v[:-1]))
+        want.append(exp.replace("|", " "))
+        key = f"ML-KEM-{P} {names[op]}"
+        counts[key] = counts.get(key, 0) + 1
+        if op == "3" and P == "1024" and dk1024 is None:
+            dk1024, c1024 = v[2], v[3]
+        if op == "2" and P == "1024":
+            ek1024, m1024 = v[2], v[3]
+    # Negative cases. A ciphertext with one bit changed decapsulates to the implicit-
+    # rejection key J(z || c) = SHAKE256(z || c, 32), z the last 32 bytes of dk.
+    z = bytes.fromhex(dk1024[-64:])
+    c = bytes.fromhex(c1024)
+    for pos, bit in ((0, 1), (700, 4), (len(c) - 1, 128), (1407, 2)):
+        bad = bytearray(c)
+        bad[pos] ^= bit
+        req.append(f"3 1024 {dk1024} {bytes(bad).hex()}")
+        want.append(hashlib.shake_256(z + bytes(bad)).hexdigest(32))
+    dk, ek = bytes.fromhex(dk1024), bytes.fromhex(ek1024)
+    bad_dk = bytearray(dk)
+    bad_dk[3000] ^= 1  # inside the embedded ek: the hash check fails
+    bad_ek = bytearray(ek)
+    bad_ek[0], bad_ek[1] = 0x01, (bad_ek[1] & 0xF0) | 0x0D  # first coefficient 0xD01 = 3329 = q
+    rejects = [
+        ("3 1024", dk.hex(), c[:-1].hex()), ("3 1024", dk.hex(), (c + b"\0").hex()), ("3 1024", dk.hex(), "-"),
+        ("3 1024", dk[:-1].hex(), c.hex()), ("3 1024", (dk + b"\0").hex(), c.hex()), ("3 1024", bytes(bad_dk).hex(), c.hex()),
+        ("2 1024", ek[:-1].hex(), m1024), ("2 1024", (ek + b"\0").hex(), m1024), ("2 1024", bytes(bad_ek).hex(), m1024),
+        ("2 1024", ek.hex(), m1024[:-2]), ("2 1024", ek.hex(), m1024 + "00"),
+        ("1 1024", m1024[:-2], m1024), ("1 1024", m1024, "-"),
+        ("2 768", ek.hex(), m1024), ("3 512", dk.hex(), c.hex()),
+    ]
+    for head, a, b in rejects:
+        req.append(f"{head} {a} {b}")
+        want.append("reject" if head[0] != "1" else " ")
+    for head, a, w in (("4 1024", bytes(bad_ek).hex(), "false"), ("4 1024", ek[:-1].hex(), "false"),
+                       ("5 1024", bytes(bad_dk).hex(), "false"), ("5 1024", dk[:-1].hex(), "false"),
+                       ("4 1024", ek.hex(), "true"), ("5 1024", dk.hex(), "true")):
+        req.append(f"{head} {a}")
+        want.append(w)
+    counts["negative cases"] = 4 + len(rejects) + 6
+    return req, want, counts
+
+
 def main():
     capstanc, cc, flags = sys.argv[1], sys.argv[2], sys.argv[3:]
     lib = os.path.join(ROOT, "lib/seachest")
@@ -69,6 +118,10 @@ def main():
         req, want, counts = keccak_cases()
         run(exe, req, want, "SHA-3/SHAKE")
         summary.append("keccak " + ", ".join(f"{k} {v}" for k, v in counts.items()))
+        exe = build(capstanc, cc, flags, d, "mlkem", [os.path.join(lib, "mlkem.cap"), os.path.join(HERE, "mlkem_test.cap")])
+        req, want, counts = mlkem_cases()
+        run(exe, req, want, "ML-KEM")
+        summary.append("ML-KEM " + ", ".join(f"{k} {v}" for k, v in counts.items()))
     print("seachest l5-pqc: ACVP vectors pass: " + "; ".join(summary))
     return 0
 

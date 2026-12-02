@@ -110,6 +110,63 @@ def cross_shake_mct(shake, seed, mn, mx, results):
         assert out.hex() == results[j]["md"].lower()
 
 
+# --- ML-KEM -------------------------------------------------------------------------
+
+def mlkem():
+    from cryptography.hazmat.primitives.asymmetric import mlkem as cmlkem
+    path = os.path.join(OUT, "mlkem.txt")
+    # How many cases of each group to keep, by parameter set: ML-KEM-1024 is the one
+    # Seachest offers; two of each for 512 and 768 show the parameters are not hard-wired.
+    keep = {"1024": {"keyGen": 6, "encapsulation": 10, "decapsulation": 10,
+                     "decapsulationKeyCheck": 10, "encapsulationKeyCheck": 10}}
+    other = 2
+    with open(path, "w") as f:
+        f.write("# op P fields... expected   (P: parameter set 512/768/1024)\n")
+        f.write("# 1 P d z ek|dk   keyGen;  2 P ek m c|k   encapsulation;  3 P dk c k   decapsulation\n")
+        f.write("# 4 P ek true|false   encapsulation-key check;  5 P dk true|false   decapsulation-key check\n")
+        f.write("# 6 P d z c k   cross-check: KeyGen(d, z) then Decaps(c) against Python cryptography\n")
+        for alg in ("ML-KEM-keyGen-FIPS203", "ML-KEM-encapDecap-FIPS203"):
+            url, d = fetch(alg)
+            f.write(f"# source: {url}\n")
+            counts = {}
+            for g in d["testGroups"]:
+                P = g["parameterSet"].split("-")[-1]
+                fn = g.get("function", "keyGen")
+                n = keep.get(P, {}).get(fn, other)
+                sel = g["tests"][:n]
+                for t in sel:
+                    L = {k: str(v).lower() for k, v in t.items()}
+                    if fn == "keyGen":
+                        f.write(f"1 {P} {L['d']} {L['z']} {L['ek']}|{L['dk']}\n")
+                        if P == "1024":
+                            key = cmlkem.MLKEM1024PrivateKey.from_seed_bytes(bytes.fromhex(L["d"] + L["z"]))
+                            assert key.public_key().public_bytes_raw().hex() == L["ek"]
+                    elif fn == "encapsulation":
+                        f.write(f"2 {P} {L['ek']} {L['m']} {L['c']}|{L['k']}\n")
+                    elif fn == "decapsulation":
+                        f.write(f"3 {P} {L['dk']} {L['c']} {L['k']}\n")
+                    elif fn == "encapsulationKeyCheck":
+                        f.write(f"4 {P} {L['ek']} {L['testPassed']}\n")
+                    elif fn == "decapsulationKeyCheck":
+                        f.write(f"5 {P} {L['dk']} {L['testPassed']}\n")
+                counts[f"{P} {fn}"] = f"{len(sel)} of {len(g['tests'])}"
+            f.write(f"# {alg}: {counts}\n")
+            print(alg, counts)
+        # Cross-check with Python cryptography: keys from fixed seeds, ciphertexts from its
+        # encapsulation, and the same ciphertexts with one byte changed (implicit rejection).
+        f.write("# Python cryptography cross-check (ML-KEM-1024): 4 valid and 4 modified ciphertexts\n")
+        for i in range(4):
+            seed = hashlib.sha512(b"seachest-l5-mlkem-%d" % i).digest()
+            key = cmlkem.MLKEM1024PrivateKey.from_seed_bytes(seed)
+            shared, ct = key.public_key().encapsulate()
+            f.write(f"6 1024 {seed[:32].hex()} {seed[32:].hex()} {ct.hex()} {shared.hex()}\n")
+            bad = bytearray(ct)
+            bad[(i * 397) % len(bad)] ^= 1 << i
+            f.write(f"6 1024 {seed[:32].hex()} {seed[32:].hex()} {bytes(bad).hex()} {key.decapsulate(bytes(bad)).hex()}\n")
+            assert key.decapsulate(bytes(bad)) == hashlib.shake_256(seed[32:] + bytes(bad)).digest(32)
+    print("wrote", path, os.path.getsize(path), "bytes")
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     which = sys.argv[1:] or ["keccak", "mlkem", "mldsa"]
