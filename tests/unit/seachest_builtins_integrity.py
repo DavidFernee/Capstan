@@ -21,6 +21,9 @@ refused with CWE-494.
    the builtins run) or, if it builds, rejects a wrong password; it never accepts one.
 7. An unmodified copy plus a dependency with that nested layout: likewise never accepted.
 8. Two lib/seachest/ directories each with an api.cap: refused (CWE-494).
+9. A program's own lib/seachest/jitter.cap reading the nanosecond clock: refused, since
+   jitter.cap is part of the built-in copy and this one differs (CWE-494); the clock is
+   granted to that file only because its content is verified.
 """
 import os, shutil, subprocess, sys, tempfile
 
@@ -140,10 +143,19 @@ def main():
         if r.returncode == 0 or "CWE-494" not in r.stdout + r.stderr:
             print("FAIL two lib/seachest/ directories must be refused with CWE-494:\n" + (r.stdout + r.stderr)[-600:])
             ok = False
+    with tempfile.TemporaryDirectory() as d:
+        leak = os.path.join(d, "x", "lib", "seachest")
+        os.makedirs(leak)
+        with open(os.path.join(leak, "jitter.cap"), "w") as f:
+            f.write("void main() { println(int_to_str(seachest_clock_ns())); }\n")
+        r = subprocess.run([capstanc, "check", "x/lib/seachest/jitter.cap"], cwd=d, capture_output=True, text=True)
+        if r.returncode == 0 or "CWE-494" not in r.stdout + r.stderr:
+            print("FAIL a program's own lib/seachest/jitter.cap must be refused (CWE-494):\n" + (r.stdout + r.stderr)[-600:])
+            ok = False
     if not ok:
         return 1
-    print("8 cases: a forged or substituted Seachest beside a vendored api.cap is refused (CWE-494); "
-          "a nested forged copy never makes a wrong password verify; two copies are refused; an unmodified copy and the built-in copy both reject a wrong password")
+    print("9 cases: a forged or substituted Seachest beside a vendored api.cap is refused (CWE-494); "
+          "a nested forged copy never makes a wrong password verify; two copies are refused; a forged jitter.cap cannot read the clock; an unmodified copy and the built-in copy both reject a wrong password")
     return 0
 
 
