@@ -1,0 +1,152 @@
+// Seachest: Capstan's cryptographic module. This file is its public API, the only
+// Seachest file a caller outside lib/seachest/ uses (design:
+// docs/architecture/SEACHEST-CRYPTO-MODULE.md). Stage L1a: the module handle, the error
+// state, the status, self-test and zeroise services, and the SHA-256 digest service.
+//
+// - Every service takes the module handle and checks its state first. Once any
+//   self-test fails the module is in the error state and every service returns an
+//   error, never cryptographic output (FIPS 140-3 / ISO/IEC 19790 §7.10.2). Only a new
+//   process leaves the error state; the handle has no reset.
+// - Each algorithm's known-answer test (CAST) runs before its first use and is
+//   remembered on the handle.
+// - Every result is an enum with an Error variant, so a caller must handle the error
+//   (a match must cover every variant). Each Ok variant carries the approved-service
+//   indicator; Seachest contains no non-approved algorithm, so it is always true.
+//
+// Capstan has no mutable globals, so the module's state lives on a handle. A program
+// should open one handle in main and pass it down. Enforcing a single handle per
+// process needs a compiler rule (handles issued only in main, as for host handles);
+// that is the compiler owner's decision (design §13, question 2).
+
+import "sha256.cap";
+
+const string SEACHEST_NAME = "Seachest";
+const string SEACHEST_VERSION = "0.1.0-L1a";
+
+// The largest input the digest service accepts: 64 MiB.
+const int SEACHEST_MAX_DIGEST_INPUT = 67108864;
+
+// One bit per algorithm self-test.
+const int SEACHEST_CAST_SHA256 = 1;
+const int SEACHEST_CAST_ALL = 1;
+
+opaque struct SeachestModule {
+    bool failed;
+    bool zeroised;
+    string reason;
+    int passed;
+    int corrupt;
+}
+
+struct SeachestStatus {
+    string name;
+    string version;
+    bool operational;
+    string reason;
+}
+
+enum SeachestDigest { Ok(List<int> digest, bool approved), Error(string reason) }
+
+// A new module handle. Self-tests run lazily, before each algorithm's first use.
+SeachestModule seachest_open() {
+    return new SeachestModule{failed: false, zeroised: false, reason: "", passed: 0, corrupt: 0};
+}
+
+// A handle whose known answers for the self-tests in `casts` (SEACHEST_CAST_* bits)
+// are deliberately wrong, so tests can show that a failing self-test puts the module
+// in the error state. It can only make a module fail, never pass.
+SeachestModule seachest_open_for_failure_test(int casts) {
+    return new SeachestModule{failed: false, zeroised: false, reason: "", passed: 0, corrupt: casts & SEACHEST_CAST_ALL};
+}
+
+// The module's name, version and state.
+SeachestStatus seachest_status(SeachestModule m) {
+    return new SeachestStatus{name: SEACHEST_NAME, version: SEACHEST_VERSION, operational: !m.failed && !m.zeroised, reason: m.reason};
+}
+
+// Run every self-test now, whether or not it has run before, and report the state.
+SeachestStatus seachest_self_test(SeachestModule m) {
+    if (!m.failed && !m.zeroised) {
+        m.passed = 0;
+        seachest_ready(m, SEACHEST_CAST_ALL);
+    }
+    return seachest_status(m);
+}
+
+// Zeroise the whole module: clear its state and refuse every later service. A new
+// handle is needed afterwards.
+void seachest_zeroise(SeachestModule m) {
+    m.passed = 0;
+    m.zeroised = true;
+    if (!m.failed) { m.reason = "zeroised"; }
+}
+
+// The SHA-256 digest (FIPS 180-4) of msg, a list of bytes 0..255 no longer than
+// SEACHEST_MAX_DIGEST_INPUT. An invalid input is refused without changing the module's
+// state.
+SeachestDigest seachest_sha256(SeachestModule m, List<int> msg) {
+    if (!seachest_ready(m, SEACHEST_CAST_SHA256)) { return SeachestDigest.Error(m.reason); }
+    if (msg.len() > SEACHEST_MAX_DIGEST_INPUT) { return SeachestDigest.Error("input longer than 64 MiB"); }
+    if (!seachest_bytes_valid(msg)) { return SeachestDigest.Error("input is not a list of bytes"); }
+    return SeachestDigest.Ok(sc_sha256(msg), true);
+}
+
+// --- Inside the module only -------------------------------------------------------
+
+bool seachest_bytes_valid(List<int> bytes) {
+    int bad = 0;
+    for (int i = 0; i < bytes.len(); i += 1) { bad = bad | (bytes[i] & ~0xFF); }
+    return bad == 0;
+}
+
+// Enter the error state. There is no way back.
+void seachest_fail(SeachestModule m, string why) {
+    m.failed = true;
+    m.passed = 0;
+    m.reason = "error state: " + why;
+}
+
+// True when the module may serve: not failed, not zeroised, and every self-test in
+// `casts` has passed (running any that have not run yet).
+bool seachest_ready(SeachestModule m, int casts) {
+    if (m.failed) { return false; }
+    if (m.zeroised) { return false; }
+    if ((casts & SEACHEST_CAST_SHA256) != 0 && (m.passed & SEACHEST_CAST_SHA256) == 0) {
+        if (!seachest_cast_sha256((m.corrupt & SEACHEST_CAST_SHA256) != 0)) {
+            seachest_fail(m, "SHA-256 self-test failed");
+            return false;
+        }
+        m.passed = m.passed | SEACHEST_CAST_SHA256;
+    }
+    return true;
+}
+
+bool seachest_same_bytes(List<int> a, List<int> b) {
+    if (a.len() != b.len()) { return false; }
+    int diff = 0;
+    for (int i = 0; i < a.len(); i += 1) { diff = diff | (a[i] ^ b[i]); }
+    return diff == 0;
+}
+
+List<int> seachest_hex_bytes(string hex) {
+    List<int> out = new List<int>();
+    for (int i = 0; i + 1 < hex.len(); i += 2) {
+        out.push(seachest_hex_digit(hex.at(i)) * 16 + seachest_hex_digit(hex.at(i + 1)));
+    }
+    return out;
+}
+
+int seachest_hex_digit(int c) {
+    if (c >= 48 && c <= 57) { return c - 48; }
+    if (c >= 97 && c <= 102) { return c - 87; }
+    return 0;
+}
+
+// SHA-256 known-answer test: the FIPS 180-4 example "abc" (NIST CSRC examples).
+bool seachest_cast_sha256(bool corrupt) {
+    List<int> msg = new List<int>();
+    msg.push(0x61); msg.push(0x62); msg.push(0x63);
+    List<int> want = seachest_hex_bytes("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    if (corrupt) { want[0] = want[0] ^ 1; }
+    return seachest_same_bytes(sc_sha256(msg), want);
+}
