@@ -2728,6 +2728,11 @@ void emit_start(NGen g, List<Node> decls) {
     op_rr(g, 41, RAX, RCX);
     mov_ri(g, RDX, NX_DATA_BASE);
     store(g, RDX, ND_STACK_LIMIT, RAX);
+    // Seachest's process-wide flags start clear whatever the executable file holds: they
+    // record that the integrity test passed, so a value set in the file would skip it
+    // (independent review of #792). This code is inside the sealed, hashed region.
+    mov_ri(g, RCX, 0);
+    store(g, RDX, ND_SEACHEST, RCX);
     // A small start-up heap, enough to read the environment and choose the limit. No
     // collection yet: every allocation takes the slow path, which only bumps.
     mov_ri(g, RDX, NX_DATA_BASE);
