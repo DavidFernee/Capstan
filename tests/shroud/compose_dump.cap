@@ -1,0 +1,53 @@
+// Feeds keysym sequences to Shroud's Compose state, for tests/shroud/check_compose.py
+// to compare with libxkbcommon. Each input line is a sequence of hex keysyms
+// separated by spaces; each output line gives, per keysym, the status (0 nothing,
+// 1 composing, 2 composed, 3 cancelled, 4 ignored), with ":" and the UTF-8 bytes
+// in decimal, joined by ".", after a composed status. Each line starts from a reset state.
+// The bytes as decimal numbers joined by "." (printing them as text would
+// launder untrusted input).
+string byte_list(Tainted s) {
+    List<string> out = new List<string>();
+    for (int i = 0; i < s.len(); i += 1) { out.push(int_to_str(s.at(i))); }
+    return join(out, ".");
+}
+
+int main() {
+    ComposeState st = compose_state(compose_table());
+    while (true) {
+        Tainted line = taint("");
+        if (let got = read_line(4096)) {
+            line = got;
+        } else {
+            break;
+        }
+        compose_reset(st);
+        List<string> out = new List<string>();
+        int v = 0;
+        bool have = false;
+        for (int i = 0; i <= line.len(); i += 1) {
+            int c = 32;
+            if (i < line.len()) { c = line.at(i); }
+            int d = xkb_hex_digit(c);
+            if (d >= 0) {
+                if (v > 0x0FFFFFFF) { return 2; }
+                v = v * 16 + d;
+                have = true;
+            } else if (c == 32) {
+                if (have) {
+                    int r = compose_feed(st, v);
+                    if (r == COMPOSE_COMPOSED) {
+                        out.push(int_to_str(r) + ":" + byte_list(st.composed));
+                    } else {
+                        out.push(int_to_str(r));
+                    }
+                }
+                v = 0;
+                have = false;
+            } else {
+                return 2;
+            }
+        }
+        println(join(out, " "));
+    }
+    return 0;
+}
