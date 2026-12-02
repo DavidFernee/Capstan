@@ -22,7 +22,7 @@ authenticator data) and runs tests/shackle/verify_dump.cap on them:
 import base64, hashlib, json, os, random, subprocess, sys, tempfile, importlib.util
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-LIB = ["lib/crypto.cap"] + sorted(os.path.join("lib/shackle", f) for f in os.listdir(os.path.join(ROOT, "lib/shackle")) if f.endswith(".cap"))
+LIB = ["lib/seachest/api.cap"] + sorted(os.path.join("lib/shackle", f) for f in os.listdir(os.path.join(ROOT, "lib/shackle")) if f.endswith(".cap"))
 spec = importlib.util.spec_from_file_location("check_cbor", os.path.join(ROOT, "tests/shackle/check_cbor.py"))
 cbor = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cbor)
