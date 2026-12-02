@@ -1,0 +1,17 @@
+// expect: CWE-772
+// spec: decl.linear
+import "linear/kref.cap";
+
+bool release_if_last(Ref r) {
+    bool last = r.count() == 1;
+    put(r);
+    return last;
+}
+
+// The right of && runs only sometimes, so the reference is released only sometimes.
+int main() {
+    Obj o = new_obj();
+    Ref r = get(o);
+    if (o.count > 5 && release_if_last(r)) { return 1; }
+    return 0;
+}

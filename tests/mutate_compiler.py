@@ -3,6 +3,11 @@
 
     mutate_compiler.py COUNT SEED [file.cap[:FROM-TO] ...]
     mutate_compiler.py --replay REPORT      re-run the survivors listed in an earlier report
+    mutate_compiler.py --check-list         check tests/mutation/known-survivors.txt
+    mutate_compiler.py --key "file.cap line N"   list entries for that line's sites
+
+A campaign is gated by tests/mutation/known-survivors.txt (see tests/mutation/README.md):
+it fails on a survivor that is not listed or on a listed mutant that is killed.
 
 Makes COUNT mutants of the compiler, each with one small change of the kind a
 programmer might make by mistake (a flipped comparison, && for ||, an inverted
@@ -76,6 +81,141 @@ def sites(text):
             if re.search(pat, code) and code.rstrip().endswith((";", "}")) and code.count("{") == code.count("}"):
                 out.append((offsets[n], offsets[n] + len(line), "", f"line {n + 1}: deleted '{line.strip()[:70]}'"))
     return out
+
+
+# ---- known survivors: a ratchet that only shrinks -------------------------------------
+#
+# tests/mutation/known-survivors.txt lists mutants of pre-existing code that are known to
+# survive; tests/mutation/baseline-sites.txt is the frozen inventory of every mutation
+# site that existed when the list was created. See tests/mutation/README.md.
+KNOWN = os.path.join(ROOT, "tests/mutation/known-survivors.txt")
+BASELINE = os.path.join(ROOT, "tests/mutation/baseline-sites.txt")
+INVENTORY_FILES = ("ast", "lexer", "parser", "checker", "ranges", "codegen", "native", "main")
+
+
+def _norm(line):
+    return " ".join(line.split("//")[0].split()) if not line.lstrip().startswith("//") else ""
+
+
+def _h(text):
+    import hashlib
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def _line_of(text):
+    """offset -> 0-based line number, for many lookups."""
+    import bisect
+    starts = [0] + [i + 1 for i, c in enumerate(text) if c == "\n"]
+    return lambda off: bisect.bisect_right(starts, off) - 1
+
+
+def _op(site):
+    head, _, rest = site[3].partition(": ")
+    return rest if " col " in head else "deleted"
+
+
+def _keys(name, text, ss):
+    """Keys for the sites ss of one file, in order. A key survives line drift: the file,
+    the operator, the site's rank among same-operator sites on its line, a hash of the
+    line's normalised text and a hash of the two normalised lines either side."""
+    lines, line_of = text.split("\n"), _line_of(text)
+    every = sites(text)
+    by_line = {}
+    for x in every:
+        by_line.setdefault((line_of(x[0]), _op(x)), []).append(x[0])
+    out = []
+    for site in ss:
+        n, op = line_of(site[0]), _op(site)
+        rank = sorted(by_line.get((n, op), [site[0]])).index(site[0])
+        ctx = "\n".join(_norm(lines[i]) for i in range(max(0, n - 2), min(len(lines), n + 3)) if i != n)
+        out.append((name, op, rank, _h(_norm(lines[n])), _h(ctx)))
+    return out
+
+
+def site_key(name, text, site):
+    return _keys(name, text, [site])[0]
+
+
+def all_keys(texts, names=None):
+    """{key: description} for every site of the named files."""
+    out = {}
+    for name in names or texts:
+        ss = sites(texts[name])
+        for k, site in zip(_keys(name, texts[name], ss), ss):
+            out[k] = f"{name}.cap {site[3]}"
+    return out
+
+
+def format_key(key, note):
+    return "\t".join([key[0], key[1], str(key[2]), key[3], key[4], note])
+
+
+def parse_known(text):
+    """Entries of a known-survivors file: {key: note}. Raises ValueError on a bad line."""
+    entries = {}
+    for i, line in enumerate(text.split("\n"), 1):
+        if not line.strip() or line.startswith("#"):
+            continue
+        f = line.split("\t")
+        if len(f) != 6 or not f[2].isdecimal() or not f[5].strip():
+            raise ValueError(f"known-survivors line {i}: want file, operator, rank, line hash, context hash and a note, tab-separated")
+        key = (f[0], f[1], int(f[2]), f[3], f[4])
+        if key in entries:
+            raise ValueError(f"known-survivors line {i}: duplicate entry")
+        entries[key] = f[5]
+    return entries
+
+
+def parse_baseline(text):
+    return {tuple(l.split("\t")[:3]) + (l.split("\t")[3],) for l in text.split("\n") if l and not l.startswith("#")}
+
+
+def baseline_key(key):
+    return (key[0], key[1], str(key[2]), key[3])
+
+
+def list_problems(known, baseline, current):
+    """Problems with the list itself, found without running anything: entries whose site no
+    longer exists (stale) and entries for code that was not in the baseline inventory."""
+    out = []
+    for key, note in sorted(known.items()):
+        if key not in current:
+            out.append(f"STALE known survivor {format_key(key, note)!r}: no such mutation site in the current "
+                       f"sources (the code changed or was removed); delete this entry from tests/mutation/known-survivors.txt")
+        elif baseline_key(key) not in baseline:
+            out.append(f"NOT PRE-EXISTING known survivor {current[key]}: only code in the baseline inventory "
+                       f"may be listed; kill this mutant with a test and delete the entry")
+    return out
+
+
+def gate(results, known, baseline):
+    """Decide a campaign against the list. results: (key, description, why_killed_or_None).
+    Returns (messages, failed)."""
+    msgs, failed = [], False
+    for key, desc, why in results:
+        if why is None and key in known:
+            msgs.append(f"  known    {desc}  ({known[key]})")
+        elif why is None and baseline_key(key) in baseline:
+            failed = True
+            msgs.append(f"  SURVIVED {desc}: not on the known-survivors list. The code predates the list, so it may be "
+                        f"either killed by a new test (preferred) or, if it is equivalent or deliberately accepted, added "
+                        f"in a reviewed PR as: {format_key(key, '<why it survives>')}")
+        elif why is None:
+            failed = True
+            msgs.append(f"  SURVIVED {desc}: new or changed code since the list was created; its tests are too weak. "
+                        f"Kill this mutant with a test; it may not be added to the known-survivors list")
+        elif key in known:
+            failed = True
+            msgs.append(f"  KILLED   {desc} ({why}), but it is on the known-survivors list: delete "
+                        f"{format_key(key, known[key])!r} from tests/mutation/known-survivors.txt (the list only shrinks)")
+    return msgs, failed
+
+
+def load_list():
+    """(known, baseline), or None when the list has not been set up."""
+    if not os.path.exists(KNOWN) or not os.path.exists(BASELINE):
+        return None
+    return parse_known(open(KNOWN).read()), parse_baseline(open(BASELINE).read())
 
 
 class Ran:
@@ -223,10 +363,41 @@ def replay(log):
     return texts, items
 
 
+def list_tool(cmd, args):
+    """--key "file.cap line N[ col C: OP]": print list entries for the matching sites (to add a
+    reviewed, pre-existing survivor); --check-list: check the list against the sources;
+    --write-baseline: write the inventory once, when the list is created."""
+    texts = {n: open(os.path.join(ROOT, f"compiler/{n}.cap")).read() for n in NAMES}
+    current = all_keys(texts)
+    if cmd == "--key":
+        want = " ".join(args)
+        hits = [(k, d) for k, d in current.items() if d == want or d.startswith(want + " ") or d.startswith(want + ":")]
+        for k, d in hits:
+            print(f"{format_key(k, '<why it survives>')}\t# {d}")
+        return 0 if hits else 1
+    if cmd == "--write-baseline":
+        if os.path.exists(BASELINE):
+            print("the baseline inventory is frozen; it is written once, when the list is created", file=sys.stderr)
+            return 2
+        rows = sorted({"\t".join(baseline_key(k)) for k in all_keys(texts, INVENTORY_FILES)})
+        os.makedirs(os.path.dirname(BASELINE), exist_ok=True)
+        with open(BASELINE, "w") as f:
+            f.write("# Every compiler mutation site when tests/mutation/known-survivors.txt was created:\n"
+                    "# file, operator, rank on the line, hash of the normalised line. Frozen; see README.md.\n")
+            f.write("\n".join(rows) + "\n")
+        return 0
+    known, baseline = load_list()
+    problems = list_problems(known, baseline, current)
+    print("\n".join(problems) if problems else f"known-survivors list: {len(known)} entries, all present and pre-existing")
+    return 1 if problems else 0
+
+
 def main():
     # A mutant may loop while allocating; cap every compiler and program it builds
     # well below the machine's memory so that only the mutant fails.
     os.environ.setdefault("CAPSTAN_MAX_HEAP", "1G")
+    if sys.argv[1] in ("--key", "--check-list", "--write-baseline"):
+        return list_tool(sys.argv[1], sys.argv[2:])
     if sys.argv[1] == "--replay":
         try:
             texts, pool = replay(sys.argv[2])
@@ -238,6 +409,17 @@ def main():
     count, seed = int(sys.argv[1]), int(sys.argv[2])
     targets = sys.argv[3:] or ["compiler/ranges.cap", "compiler/checker.cap"]
     texts = {n: open(os.path.join(ROOT, f"compiler/{n}.cap")).read() for n in NAMES}
+    try:
+        known = load_list()
+    except ValueError as exc:
+        print(f"invalid known-survivors list: {exc}", file=sys.stderr)
+        return 2
+    if known is not None:
+        problems = list_problems(known[0], known[1], all_keys(texts))
+        if problems:
+            print("\n".join(problems))
+            print(f"known-survivors gate: FAILED: {len(problems)} problem(s) with tests/mutation/known-survivors.txt; run tests/mutate_compiler.py --check-list")
+            return 1
     r = random.Random(seed)
     pool = []
     for t in targets:        # file.cap, or file.cap:FROM-TO to mutate only those lines
@@ -249,10 +431,10 @@ def main():
             if not span or int(lo) <= line <= int(hi or lo):
                 pool.append((name, site))
     r.shuffle(pool)
-    return campaign(texts, pool, count, seed)
+    return campaign(texts, pool, count, seed, known)
 
 
-def campaign(texts, pool, count, seed):
+def campaign(texts, pool, count, seed, known=None):
     # Duplicate operator descriptions must not inflate the executed sample size.
     unique = {}
     for target, mutation in pool:
@@ -284,7 +466,7 @@ def campaign(texts, pool, count, seed):
             return None
         why = oracles(mc, d)
         shutil.rmtree(d, ignore_errors=True)
-        return (target, mutation[3], why)
+        return (target, mutation[3], why, mutation)
 
     jobs = int(os.environ.get("JOBS", "2"))
     with ThreadPoolExecutor(jobs) as ex:
@@ -294,15 +476,27 @@ def campaign(texts, pool, count, seed):
             for res in ex.map(one, batch):
                 if res is not None and len(results) < count:
                     results.append(res)
-                    status = "killed  " if res[2] else "SURVIVED"
+                    status = "killed  " if res[2] else ("SURVIVED" if known is None else "survived")
                     print(f"  {status} {res[0]}.cap {res[1]}" + (f"  ({res[2]})" if res[2] else ""), flush=True)
-    killed = sum(1 for _, _, why in results if why)
+    killed = sum(1 for _, _, why, _ in results if why)
     print(f"compiler mutation testing: {killed} of {len(results)} mutants killed ({100.0 * killed / max(1, len(results)):.0f}%), seed {seed}")
     shutil.rmtree(work, ignore_errors=True)
     if len(results) != count:
         print(f"incomplete mutation campaign: requested {count}, executed {len(results)}; candidates attempted {i}", file=sys.stderr)
         return 2
-    return 0 if killed == len(results) else 1
+    if known is None:
+        return 0 if killed == len(results) else 1
+    known_entries, baseline = known
+    keyed = [(site_key(t, texts[t], m), f"{t}.cap {desc}", why) for t, desc, why, m in results]
+    msgs, failed = gate(keyed, known_entries, baseline)
+    print("known-survivors gate:")
+    for m in msgs:
+        print(m)
+    unlisted = sum(1 for k, _, w in keyed if w is None and k not in known_entries)
+    relisted = sum(1 for k, _, w in keyed if w is not None and k in known_entries)
+    print("known-survivors gate: " + (f"FAILED: {unlisted} survivor(s) not on the list, {relisted} listed mutant(s) now killed (delete their entries)"
+                                      if failed else f"passed; {killed} of {len(keyed)} killed, {len(keyed) - killed} survivor(s) all on the list"))
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
