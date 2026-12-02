@@ -660,6 +660,14 @@ static int64_t cap_seachest_process_flags(int64_t set, int64_t loc) {
     return cap_seachest_flags;
 }
 
+/* seachest_clock_ns(): CLOCK_MONOTONIC in nanoseconds, for Seachest and its tests only
+   (the checker enforces that); 0 if the clock cannot be read. */
+static int64_t cap_seachest_clock_ns(void) {
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0 || ts.tv_sec < 0) return 0;
+    return (int64_t)ts.tv_sec * 1000000000 + (int64_t)ts.tv_nsec;
+}
+
 /* seachest_code_block() and seachest_code_digest(): a C build carries no sealed Seachest
    code block (only the native backend's executable is the validated module), so both are
    empty and Seachest reports its integrity test as not applicable. */

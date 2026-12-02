@@ -1006,7 +1006,7 @@ List<string> builtin_names() {
     b.push("trust"); b.push("taint"); b.push("sql_query"); b.push("run"); b.push("secret_env"); b.push("secret_eq");
     b.push("hash"); b.push("hash_verify"); b.push("hash_password"); b.push("verify_password"); b.push("needs_rehash");
     b.push("os_random_bytes"); b.push("seachest_fail_closed"); b.push("seachest_process_flags");
-    b.push("seachest_code_block"); b.push("seachest_code_digest");
+    b.push("seachest_code_block"); b.push("seachest_code_digest"); b.push("seachest_clock_ns");
     b.push("escape_csv"); b.push("validate_path"); b.push("validate_range"); b.push("to_text");
     b.push("wrapping_add"); b.push("wrapping_sub"); b.push("wrapping_mul"); b.push("wrapping_shl");
     b.push("read_bytes"); b.push("flush"); b.push("escape_json"); b.push("taint_char");
@@ -1504,6 +1504,18 @@ Type check_call(Checker c, Node e) {
             error_at(c.ctx, e, "CWE-284", f + "() is internal to Seachest");
         }
         return mk_wrap(TY_LIST, mk_type(TY_INT));
+    }
+    if (f == "seachest_clock_ns") {
+        // A monotonic clock in nanoseconds, for Seachest's own use: the timing of its
+        // operations (the constant-time measurements in tests/seachest/timing/) and a
+        // future CPU-jitter noise source. Only Seachest and its tests may read it, so no
+        // program gains a fine-grained timer through the module.
+        want_args(c, e, 0, 0, f);
+        string at = c.ctx.files[e.file];
+        if (!path_in_seachest(at) && !path_in_dir(at, "tests/seachest/")) {
+            error_at(c.ctx, e, "CWE-284", "seachest_clock_ns() is internal to Seachest");
+        }
+        return mk_type(TY_INT);
     }
     if (f == "seachest_process_flags") {
         // Seachest's process-wide state: bits can be set (bit 0: the module is in the error

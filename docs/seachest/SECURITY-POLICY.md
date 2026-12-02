@@ -190,7 +190,11 @@ No claim is made. For information:
     multiplication;
   - constant-time number-theoretic transforms for ML-KEM and ML-DSA;
   - constant-time comparisons for tags and keys.
-- Timing measurements of these properties are planned and not yet published.
+- Statistical timing measurements (dudect's method, native build, with a positive control)
+  found no dependence on the secret in AES-256, the GCM and HMAC tag checks, ECDH P-256
+  and P-384, ECDSA P-384 signing, ML-KEM-1024 decapsulation or PBKDF2: the largest |t| was
+  2.30, against 4.5 for evidence of a leak. See [TIMING.md](TIMING.md) for the method, the
+  results and their limits.
 
 ## 9. Sensitive security parameter management
 
@@ -309,6 +313,7 @@ These are known gaps, stated so a laboratory and NIST see them up front.
    Guidance permits one curve per algorithm; the laboratory should confirm.
 5. **Operational environment.** The tested OS, processor and pinned compiler version must
    be fixed and named (§6).
-6. **Non-invasive evidence.** Statistical timing tests are planned for the secret-dependent
-   code; no claim is made until they exist.
+6. **Non-invasive evidence.** Statistical timing tests exist ([TIMING.md](TIMING.md)), on one
+   machine. They should be repeated on the tested platform. The compile-time
+   constant-time checker of the design (§8) is not yet built. No claim is made at Level 1.
 7. **A third independent review** of the module, then a frozen candidate version.
