@@ -19,7 +19,8 @@
 #   portability  every conformance program and safety stop at -O0, -O2 and -O3, with each
 #                C compiler available, behaves identically
 #   crypto       lib/crypto.cap (SHA-256, HMAC, PBKDF2 in Capstan) against hashlib, the
-#                published vectors and the runtime's C implementation, native and stage 0
+#                published vectors and the runtime's C implementation, native and stage 0;
+#                Seachest (lib/seachest/) services, error state and the primitive inventory
 #   gc           bounded memory under churn, integrity when collecting on every allocation
 #   limits       pathological input (deep nesting) gives diagnostics, not crashes
 #   cwe atlas    an attempt to write every code-level CWE in Capstan, with its verdict
@@ -63,6 +64,21 @@ section() { echo; echo "== $1"; }
 SHARD="${CAPSTAN_SHARD:-all}"
 case "$SHARD" in all|hol|native|rest) ;; *) echo "CAPSTAN_SHARD must be all, hol, native or rest, not $SHARD" >&2; exit 2 ;; esac
 in_shard() { [[ "$SHARD" == all || "$SHARD" == "$1" ]]; }
+# Generated reports (docs/CONFORMANCE.md, docs/CWE-ATLAS.md, docs/CWE-CATALOGUE.md) are regenerated
+# by the merge train in its own mechanical commit, so pull requests leave them alone and never
+# conflict over them. CAPSTAN_GENERATED=check (the default; trains, main, the nightly, releases and
+# local runs) requires each to equal its generator's output. CAPSTAN_GENERATED=defer (ordinary pull
+# requests, set by ci.yml) still runs every generator and every check it makes, and reports a
+# difference from the committed file as deferred to the train instead of failing.
+GENERATED="${CAPSTAN_GENERATED:-check}"
+case "$GENERATED" in check|defer) ;; *) echo "CAPSTAN_GENERATED must be check or defer, not $GENERATED" >&2; exit 2 ;; esac
+doc_current() {   # doc_current file label generator-output
+  if git -C "$ROOT" diff --quiet -- "$1"; then ok "$3; generated $1 is current"
+  elif [[ "$GENERATED" == defer ]]; then
+    echo "  defer $1 differs from the generator's output; the merge train regenerates it, and trains and main check it"
+    git -C "$ROOT" checkout -q -- "$1"
+  else bad "$2 documentation drift" "$(git -C "$ROOT" diff -- "$1" | head -40)"; fi
+}
 
 [[ -x "$C" ]] || make -s -C "$ROOT" bootstrap
 
@@ -75,7 +91,11 @@ section "K0: complete CVE population, race patterns and kernel-specific memory p
 if out="$($PY "$ROOT/tests/k0/check.py" 2>&1)"; then ok "$out"; else bad "K0 study checks" "$out"; fi
 
 section "spec coverage: every language area has tests"
-if out="$($PY "$ROOT/tests/spec_coverage.py" --check 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "spec coverage" "$out"; fi
+if [[ "$GENERATED" == defer ]]; then
+  if out="$($PY "$ROOT/tests/spec_coverage.py" --check-coverage 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "spec coverage" "$out"; fi
+  if $PY "$ROOT/tests/spec_coverage.py" --check >/dev/null 2>&1; then ok "docs/CONFORMANCE.md is current"
+  else echo "  defer docs/CONFORMANCE.md differs from the generator's output; the merge train regenerates it, and trains and main check it"; fi
+elif out="$($PY "$ROOT/tests/spec_coverage.py" --check 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "spec coverage" "$out"; fi
 
 section "Capstan-native verification: F1 compositional guarantee model"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/f1_guarantee_model.cap" 2>&1)"; then
@@ -880,6 +900,8 @@ if out="$($PY "$ROOT/tests/unit/assurance_freshness.py" 2>&1)"; then ok "$out"; 
 if out="$($PY "$ROOT/tests/unit/cwe_attempt_records.py" 2>&1)"; then ok "$out"; else bad "CWE attempt-record JSON output" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/run_shards.py" --self-test 2>&1)"; then ok "$out"; else bad "test shards" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/merge_train_tests.py" 2>&1)" && grep -q '^OK' <<<"$out"; then ok "merge train tool: $(grep '^Ran ' <<<"$out")"; else bad "merge train tool" "$(tail -20 <<<"$out")"; fi
+if out="$($PY "$ROOT/scripts/changelog.py" check 2>&1)"; then ok "$out"; else bad "changelog fragments" "$out"; fi
+if out="$($PY "$ROOT/tests/unit/changelog_tests.py" 2>&1)" && grep -q '^OK' <<<"$out"; then ok "changelog fragment tool: $(grep '^Ran ' <<<"$out")"; else bad "changelog fragment tool" "$(tail -20 <<<"$out")"; fi
 section "private struct fields: module boundary and factory invariants"
 if "$C" test -o "$tmp/private_fields.c" "$ROOT/tests/unit/private_fields/tests.cap" >"$tmp/log" 2>&1 \
    && "$CC" $CFLAGS "$tmp/private_fields.c" -o "$tmp/private_fields" >>"$tmp/log" 2>&1 \
@@ -889,6 +911,10 @@ if "$C" test -o "$tmp/private_fields.c" "$ROOT/tests/unit/private_fields/tests.c
 else
   bad "private field encapsulation" "$(tail -8 "$tmp/log"; tail -8 "$tmp/private_fields.out" 2>/dev/null)"
 fi
+# C3: the sign-in proofs fixture is one file in two places (accept and reject tests import it).
+if cmp -s "$ROOT/tests/reject/auth/factors.cap" "$ROOT/tests/accept/lib/auth_factors.cap"; then
+  ok "sign-in proofs fixture identical for the accept and reject tests (C3)"
+else bad "C3 fixture" "tests/reject/auth/factors.cap and tests/accept/lib/auth_factors.cap differ"; fi
 
 section "experimental region heap: opaque state and reference boundaries"
 if out="$("$C" build -o "$tmp/ccam_heap_opaque_probe.c" "$ROOT/verification/ccam_heap_opaque_probe.cap" 2>&1)"; then
@@ -1151,6 +1177,20 @@ if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
   if "$C" native -o "$tmp/unsup" --rt "$NRT" "$ROOT/tests/native/unsupported.cap" >"$tmp/unsup.err" 2>&1 || [[ -e "$tmp/unsup" ]] || ! grep -q "internal to the native runtime" "$tmp/unsup.err"; then
     bad "native refusal" "a program calling the runtime's raw memory access was not refused"
   else ok "programs cannot call the native runtime's internal functions (CWE-284): refused, no executable"; fi
+  # Frame bound (CWE-121): the prologue checks only a frame's top against the stack limit, so a
+  # frame must fit in the margin below it. 8192 words exactly is accepted and runs; one more is refused.
+  nx_frame() {   # nx_frame n file : a function with n + 1 slots and one temporary
+    { echo "int f() {"; echo "    int v0 = 0;"; for i in $(seq 1 "$1"); do echo "    int _v$i = $i;"; done
+      echo "    return v0 + 7;"; echo "}"; echo "void main() { println(int_to_str(f())); }"; } >"$2"
+  }
+  nx_frame 8190 "$tmp/frame_ok.cap"; nx_frame 8191 "$tmp/frame_big.cap"
+  rm -f "$tmp/frame_big"
+  if "$C" native -o "$tmp/frame_ok" --rt "$NRT" "$tmp/frame_ok.cap" >"$tmp/frame_ok.err" 2>&1 && chmod +x "$tmp/frame_ok" &&
+     [[ "$("$tmp/frame_ok")" == 7 ]] &&
+     ! "$C" native -o "$tmp/frame_big" --rt "$NRT" "$tmp/frame_big.cap" >"$tmp/frame_big.err" 2>&1 && [[ ! -e "$tmp/frame_big" ]] &&
+     grep -q 'error\[CWE-121\]: this function needs 8193 words' "$tmp/frame_big.err"; then
+    ok "a frame of 8192 words runs natively; 8193 is refused at compile time (CWE-121), no executable"
+  else bad "native frame bound" "$(head -2 "$tmp/frame_big.err")"; fi
   # Secrets and the crypto builtins: hashes identical, records made by either build verify
   # in the other, and both agree on malformed records.
   if native_pair cry "$ROOT/tests/native/crypto.cap"; then
@@ -1246,6 +1286,11 @@ PYEOF
   if native_pair churn "$ROOT/tests/gc/churn.cap" && (cd "$tmp" && CAPSTAN_MAX_HEAP=16M ./churn.n >churn.out 2>&1) && grep -q '^checksum ' "$tmp/churn.out"; then
     ok "N5: about 1 GB of garbage collected within a 16 MiB heap (tests/gc/churn.cap)"
   else bad "N5 churn" "garbage not reclaimed within 16 MiB: $(head -2 "$tmp/churn.out" 2>/dev/null)"; fi
+  # The collector's raw memory accesses are checked: confined to the checked accessors,
+  # and planted collector bugs stop the program instead of corrupting memory.
+  if out="$($PY "$ROOT/tests/native/checked_collector.py" "$ROOT" "$C" "$tmp/checked-collector" 2>&1)"; then
+    ok "native collector: $out"
+  else bad "native collector checked memory" "$out"; fi
   # Milestones N2-N4: the whole compiler, compiled natively.
   if "$C" native -o "$tmp/capn1" --rt "$NRT" $SRC >"$tmp/capn.err" 2>&1 && chmod +x "$tmp/capn1"; then
     # N2: the same diagnostics, status and generated C as the C-built compiler on every source.
@@ -1390,6 +1435,22 @@ if out="$($PY "$ROOT/tests/unit/stage0_import_graph_budget.py" "$ROOT/bootstrap/
 
 section "crypto: lib/crypto.cap against hashlib, the published vectors and the runtime"
 if out="$($PY "$ROOT/tests/crypto/check.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "crypto" "$out"; fi
+# Hash and password scheme tables: identical in the three runtimes, no entry below the
+# floor; a simulated upgrade (new scheme first, old one kept, then retired) and records
+# forged at costs not in the table, in the C build and, on Linux x86-64, the native one.
+PWN=""; [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]] && PWN="--native"
+if out="$($PY "$ROOT/tests/crypto/password_schemes.py" "$ROOT" "$C" "$CC" "$tmp/pwschemes" $PWN 2>&1)"; then ok "$out"; else bad "password schemes" "$out"; fi
+
+section "Seachest: the cryptographic module's services, error state and boundary"
+if out="$($PY "$ROOT/tests/seachest/check.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "seachest" "$out"; fi
+if out="$($PY "$ROOT/tests/seachest/inventory.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "seachest inventory" "$out"; fi
+# Each Seachest algorithm stage has its own tests/seachest/<stage>/check.py, run with the same
+# arguments as check.py above.
+for sc in "$ROOT"/tests/seachest/*/check.py; do
+  [[ -f "$sc" ]] || continue
+  scn="$(basename "$(dirname "$sc")")"
+  if out="$($PY "$sc" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "seachest $scn" "$out"; fi
+done
 
 section "Keel: bounded exact geometry predicates against Python arbitrary-precision integers"
 if out="$($PY "$ROOT/tests/keel/check.py" "$C" "$CC" $WFLAGS 2>&1)"; then
@@ -1411,7 +1472,11 @@ if out="$($PY "$ROOT/tests/shroud/check_a11y_utf8_budget.py" "$C" "$CC" $WFLAGS 
 if out="$($PY "$ROOT/tests/shroud/check_frame_line_budget.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "shroud frame line budget" "$out"; fi
 if out="$($PY "$ROOT/tests/shroud/check_png_budget.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "shroud PNG export budget" "$out"; fi
 if out="$($PY "$ROOT/tests/shroud/gpu_backend_model.py" 2>&1)"; then ok "$out"; else bad "shroud GPU backend contract model" "$out"; fi
-if out="$($PY "$ROOT/tests/shroud/wayland_host.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$(tr '\n' ';' <<<"$out")"; else bad "shroud Wayland host" "$out"; fi
+WL_STRESS=""; (( FULL )) && WL_STRESS="--gc-stress"
+if out="$($PY "$ROOT/tests/shroud/wayland_host.py" $WL_STRESS "$C" "$CC" $WFLAGS 2>&1)"; then ok "$(tr '\n' ';' <<<"$out")"; else bad "shroud Wayland host" "$out"; fi
+if out="$($PY "$ROOT/tests/shroud/inbound_fd.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "shroud inbound descriptors" "$out"; fi
+if out="$($PY "$ROOT/tests/shroud/check_xkb.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "shroud keyboard: $out"; else bad "shroud keyboard (XKB)" "$out"; fi
+if out="$($PY "$ROOT/tests/shroud/check_compose.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "shroud dead keys and Compose: $out"; else bad "shroud Compose" "$out"; fi
 printf 'int main(void) { return 0; }\n' > "$tmp/san.c"
 if "$CC" $SAN "$tmp/san.c" -o "$tmp/san" 2>/dev/null; then
   if out="$($PY "$ROOT/tests/shroud/check.py" "$C" "$CC" $SAN 2>&1)"; then ok "shroud under ASan+UBSan, damaged fonts included: no reports"; else bad "shroud (sanitizers)" "$out"; fi
@@ -1419,8 +1484,28 @@ if "$CC" $SAN "$tmp/san.c" -o "$tmp/san" 2>/dev/null; then
   if out="$($PY "$ROOT/tests/shroud/check_frame_line_budget.py" "$C" "$CC" $SAN 2>&1)"; then ok "shroud frame line budget under ASan+UBSan: $out"; else bad "shroud frame line budget (sanitizers)" "$out"; fi
   if out="$($PY "$ROOT/tests/shroud/check_png_budget.py" "$C" "$CC" $SAN 2>&1)"; then ok "shroud PNG export budget under ASan+UBSan: $out"; else bad "shroud PNG export budget (sanitizers)" "$out"; fi
   if out="$($PY "$ROOT/tests/shroud/wayland_host.py" "$C" "$CC" $SAN 2>&1)"; then ok "shroud Wayland host under ASan+UBSan: no reports"; else bad "shroud Wayland host (sanitizers)" "$out"; fi
+  if out="$($PY "$ROOT/tests/shroud/check_xkb.py" "$C" "$CC" $SAN 2>&1)"; then ok "shroud keyboard under ASan+UBSan, hostile keymaps included: no reports"; else bad "shroud keyboard (sanitizers)" "$out"; fi
+  if out="$($PY "$ROOT/tests/shroud/check_compose.py" "$C" "$CC" $SAN 2>&1)"; then ok "shroud dead keys and Compose under ASan+UBSan: no reports"; else bad "shroud Compose (sanitizers)" "$out"; fi
 else
   echo "  skip  sanitizers not available for $CC"
+fi
+
+section "shackle: FIDO2 and U2F (CBOR, COSE, authenticator data, client data, relying-party verification)"
+if out="$($PY "$ROOT/tests/shackle/check_cbor.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "shackle CBOR: $out"; else bad "shackle CBOR" "$out"; fi
+if "$C" test --strict -o "$tmp/cbor_acc.c" "$ROOT/lib/shackle/cbor.cap" "$ROOT/tests/shackle/cbor_accessors.cap" >"$tmp/log" 2>&1 \
+   && "$CC" $CFLAGS "$tmp/cbor_acc.c" -o "$tmp/cbor_acc" && "$tmp/cbor_acc" >>"$tmp/log" 2>&1; then
+  ok "shackle CBOR: checked accessors give none for a missing key, another kind or a failed document; the encoder stays within the decoder's budgets"
+else bad "shackle CBOR accessors" "$(tail -3 "$tmp/log")"; fi
+if out="$($PY "$ROOT/tests/shackle/check_sh2.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "shackle parsers: $out"; else bad "shackle parsers" "$out"; fi
+if out="$($PY "$ROOT/tests/shackle/check_verify.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "shackle verification: $out"; else bad "shackle verification" "$out"; fi
+if "$C" test --strict -o "$tmp/sign_count.c" "$ROOT/lib/crypto.cap" "$ROOT"/lib/shackle/*.cap "$ROOT/tests/shackle/verify_sign_count.cap" >"$tmp/log" 2>&1 \
+   && "$CC" $CFLAGS "$tmp/sign_count.c" -o "$tmp/sign_count" && "$tmp/sign_count" >>"$tmp/log" 2>&1; then
+  ok "shackle verification: the sign-count rule (WebAuthn L3 7.2 step 21), applied only after a valid signature"
+else bad "shackle sign count" "$(tail -3 "$tmp/log")"; fi
+if "$CC" $SAN "$tmp/san.c" -o "$tmp/san" 2>/dev/null; then
+  if out="$($PY "$ROOT/tests/shackle/check_cbor.py" "$C" "$CC" $SAN 2>&1)"; then ok "shackle CBOR under ASan+UBSan, mutations included: no reports"; else bad "shackle CBOR (sanitizers)" "$out"; fi
+  if out="$($PY "$ROOT/tests/shackle/check_sh2.py" "$C" "$CC" $SAN 2>&1)"; then ok "shackle parsers under ASan+UBSan, mutations included: no reports"; else bad "shackle parsers (sanitizers)" "$out"; fi
+  if out="$($PY "$ROOT/tests/shackle/check_verify.py" "$C" "$CC" $SAN 2>&1)"; then ok "shackle verification under ASan+UBSan, mutations included: no reports"; else bad "shackle verification (sanitizers)" "$out"; fi
 fi
 
 section "halyard: Capstan-native Media Core, Shanty and Deadeye"
@@ -1523,7 +1608,7 @@ done
 # Every source file in the repository follows the house style, except the diagnostics
 # and recovery tests (their columns and lexical errors are what they test), formatter inputs and
 # files marked `// fmt: off` (a lexical test that needs tabs and CRLF).
-STYLED=$(cd "$ROOT" && grep -L '^// fmt: off' compiler/*.cap tools/*.cap lib/*.cap lib/shroud/*.cap examples/*.cap examples/shroud/*.cap bench/*.cap tests/{accept,reject,runtime,gc,io,crypto,shroud}/*.cap 2>/dev/null)
+STYLED=$(cd "$ROOT" && grep -L '^// fmt: off' compiler/*.cap tools/*.cap lib/*.cap lib/shroud/*.cap lib/shackle/*.cap examples/*.cap examples/shroud/*.cap bench/*.cap lib/seachest/*.cap tests/{accept,reject,runtime,gc,io,crypto,seachest,shroud,shackle}/*.cap 2>/dev/null)
 if out="$(cd "$ROOT" && "$F" --check $STYLED)"; then
   ok "$(wc -w <<<"$STYLED") repository sources are formatted"
 else
@@ -1553,22 +1638,14 @@ else bad "supply chain" "$(grep -A3 'FAIL' <<<"$out" | head -8)"; fi
 
 section "CWE red-team atlas"
 if out="$(CAPSTANC="$C" CC="$CC" $PY "$ROOT/tests/cwe/atlas.py" --write-doc 2>&1)"; then
-  if git -C "$ROOT" diff --quiet -- docs/CWE-ATLAS.md; then
-    ok "$out; generated atlas is current"
-  else
-    bad "CWE atlas documentation drift" "$(git -C "$ROOT" diff -- docs/CWE-ATLAS.md | head -40)"
-  fi
+  doc_current docs/CWE-ATLAS.md "CWE atlas" "$out"
 else
   bad "CWE red-team atlas" "$out"
 fi
 
 section "CWE catalogue: every CWE 5.0 weakness tested or assessed"
 if out="$($PY "$ROOT/tests/cwe/catalogue.py" --write-doc 2>&1)"; then
-  if git -C "$ROOT" diff --quiet -- docs/CWE-CATALOGUE.md; then
-    ok "$out; generated catalogue is current"
-  else
-    bad "CWE catalogue documentation drift" "$(git -C "$ROOT" diff -- docs/CWE-CATALOGUE.md | head -40)"
-  fi
+  doc_current docs/CWE-CATALOGUE.md "CWE catalogue" "$out"
 else
   bad "CWE catalogue" "$out"
 fi

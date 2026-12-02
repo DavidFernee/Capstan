@@ -24,13 +24,20 @@
 //   runtime's CWE-400 check. The collector for native programs is milestone N2.
 // - Deep recursion: every function checks the stack pointer against a limit set
 //   from RLIMIT_STACK at start-up, and stops with the C runtime's CWE-674 message
-//   instead of running into the guard page.
+//   instead of running into the guard page. The check covers a frame's top, so a frame
+//   may use at most NX_MAX_FRAME_WORDS words (64 KiB); a larger one is refused (CWE-121).
 // - Code is mapped read+execute and data read+write: no page is both writable
 //   and executable, and the stack is not executable.
 
 const int NX_TEXT_BASE = 4194304;          // 0x400000
 const int NX_DATA_BASE = 268435456;        // 0x10000000
 const int NX_HDR = 232;                    // ELF header + 3 program headers
+// The most stack words one frame may use below its descriptor: slots plus the deepest run of
+// temporaries. The prologue checks only the frame's top against the stack limit, so the whole
+// frame must fit in the margin left below the limit (at least 256 KiB, see native_start);
+// 64 KiB leaves the rest for the runtime routines a body calls. A larger frame could pass the
+// check and still run past the guard page (stack clash), so it is refused at compile time.
+const int NX_MAX_FRAME_WORDS = 8192;
 const int NX_HEAP_BYTES = 4294967296;      // 4 GiB reserved, committed on use
 const int NX_OUT_CAP = 65536;              // standard-output buffer
 
@@ -127,6 +134,7 @@ struct NGen {
     // Precise collection (milestone N5): what the collector may treat as a reference.
     bool track;              // generating a Capstan function body: pushes and calls are recorded
     List<bool> tstack;       // the words pushed so far in this function, true for references
+    int tmax;                // the most words tstack has held in this function
     List<int> sp_at;         // safepoints: code offset of each call's return address
     List<List<int>> sp_refs; // ... and the reference words on the stack at that call (0 = top)
     List<int> slot_refs;     // frame offsets of this function's reference slots and parameters
@@ -502,7 +510,10 @@ void tpush(NGen g, bool ref) { tpush_r(g, RAX, ref); }
 
 void tpush_r(NGen g, int r, bool ref) {
     push_r(g, r);
-    if (g.track) { g.tstack.push(ref); }
+    if (g.track) {
+        g.tstack.push(ref);
+        if (g.tstack.len() > g.tmax) { g.tmax = g.tstack.len(); }
+    }
 }
 
 void tpop(NGen g, int r) {
@@ -1495,6 +1506,201 @@ void emit_intrinsic(NGen g, string name) {
         load(g, RDI, RBP, arg_disp(0, 1));
         mov_ri(g, RAX, 3);
         syscall_i(g);
+    } else if (name == "rt_sys_socket_unix") {
+        mov_ri(g, RDI, 1);                      // AF_UNIX
+        mov_ri(g, RSI, 524289);                 // SOCK_STREAM|SOCK_CLOEXEC
+        mov_ri(g, RDX, 0);
+        mov_ri(g, RAX, 41);
+        syscall_i(g);
+    } else if (name == "rt_sys_connect_unix") {
+        // sockaddr_un on the stack: family 1, then the path (at most 107 bytes,
+        // checked by the caller in rt.cap), NUL-padded.
+        alu_ri(g, 5, RSP, 112);
+        mov_ri(g, RAX, 0);
+        for (int z = 0; z < 112; z += 8) { store(g, RSP, z, RAX); }
+        mov_ri(g, RCX, 1);
+        store(g, RSP, 0, RCX);
+        mov_rr(g, RDI, RSP);
+        alu_ri(g, 0, RDI, 2);
+        load(g, RSI, RBP, arg_disp(1, 2));
+        load(g, RCX, RSI, 0);
+        alu_ri(g, 0, RSI, 8);
+        rep_movsb(g);
+        load(g, RDI, RBP, arg_disp(0, 2));
+        mov_rr(g, RSI, RSP);
+        mov_ri(g, RDX, 110);
+        mov_ri(g, RAX, 42);
+        syscall_i(g);
+    } else if (name == "rt_sys_fcntl") {
+        load(g, RDI, RBP, arg_disp(0, 3));
+        load(g, RSI, RBP, arg_disp(1, 3));
+        load(g, RDX, RBP, arg_disp(2, 3));
+        mov_ri(g, RAX, 72);
+        syscall_i(g);
+    } else if (name == "rt_sys_sendmsg") {
+        // (fd, data, off, len, sendfd): iovec at rsp, one SCM_RIGHTS cmsg at
+        // rsp+16 when sendfd >= 0, msghdr at rsp+40. MSG_NOSIGNAL|MSG_DONTWAIT.
+        int nofd = new_label(g);
+        alu_ri(g, 5, RSP, 96);
+        mov_ri(g, RAX, 0);
+        for (int z = 16; z < 96; z += 8) { store(g, RSP, z, RAX); }
+        load(g, RAX, RBP, arg_disp(1, 5));
+        alu_ri(g, 0, RAX, 8);
+        load(g, RCX, RBP, arg_disp(2, 5));
+        op_rr(g, 1, RAX, RCX);
+        store(g, RSP, 0, RAX);
+        load(g, RCX, RBP, arg_disp(3, 5));
+        store(g, RSP, 8, RCX);
+        mov_rr(g, RAX, RSP);
+        store(g, RSP, 56, RAX);                 // msg_iov
+        mov_ri(g, RAX, 1);
+        store(g, RSP, 64, RAX);                 // msg_iovlen
+        load(g, RCX, RBP, arg_disp(4, 5));
+        alu_ri(g, 7, RCX, 0);
+        jcc_l(g, CC_L, nofd);
+        store(g, RSP, 32, RCX);                 // the descriptor
+        mov_ri(g, RAX, 20);
+        store(g, RSP, 16, RAX);                 // cmsg_len = CMSG_LEN(4)
+        mov_ri(g, RAX, 4294967297);
+        store(g, RSP, 24, RAX);                 // SOL_SOCKET, SCM_RIGHTS
+        mov_rr(g, RAX, RSP);
+        alu_ri(g, 0, RAX, 16);
+        store(g, RSP, 72, RAX);                 // msg_control
+        mov_ri(g, RAX, 24);
+        store(g, RSP, 80, RAX);                 // msg_controllen = CMSG_SPACE(4)
+        bind(g, nofd);
+        load(g, RDI, RBP, arg_disp(0, 5));
+        mov_rr(g, RSI, RSP);
+        alu_ri(g, 0, RSI, 40);
+        mov_ri(g, RDX, 16448);
+        mov_ri(g, RAX, 46);
+        syscall_i(g);
+    } else if (name == "rt_sys_recvmsg") {
+        // (fd, n) -> a string of n+160 bytes: result, msg_flags and msg_controllen
+        // as words at 0, 8 and 16; 128 bytes of control data at 32; the bytes at 160.
+        load(g, RDI, RBP, arg_disp(1, 2));
+        alu_ri(g, 0, RDI, 160);
+        call_l(g, rt_label(g, "stralloc"));
+        push_r(g, RAX);
+        alu_ri(g, 5, RSP, 80);
+        mov_ri(g, RCX, 0);
+        for (int z = 16; z < 80; z += 8) { store(g, RSP, z, RCX); }
+        mov_rr(g, RCX, RAX);
+        alu_ri(g, 0, RCX, 168);
+        store(g, RSP, 0, RCX);
+        load(g, RCX, RBP, arg_disp(1, 2));
+        store(g, RSP, 8, RCX);
+        mov_rr(g, RCX, RSP);
+        store(g, RSP, 32, RCX);                 // msg_iov
+        mov_ri(g, RCX, 1);
+        store(g, RSP, 40, RCX);                 // msg_iovlen
+        mov_rr(g, RCX, RAX);
+        alu_ri(g, 0, RCX, 40);
+        store(g, RSP, 48, RCX);                 // msg_control
+        mov_ri(g, RCX, 128);
+        store(g, RSP, 56, RCX);                 // msg_controllen
+        load(g, RDI, RBP, arg_disp(0, 2));
+        mov_rr(g, RSI, RSP);
+        alu_ri(g, 0, RSI, 16);
+        mov_ri(g, RDX, 1073741888);             // MSG_DONTWAIT|MSG_CMSG_CLOEXEC
+        mov_ri(g, RAX, 47);
+        syscall_i(g);
+        load(g, RDX, RBP, -16);
+        store(g, RDX, 8, RAX);
+        load(g, RCX, RSP, 64);
+        store(g, RDX, 16, RCX);
+        load(g, RCX, RSP, 56);
+        store(g, RDX, 24, RCX);
+        mov_rr(g, RAX, RDX);
+    } else if (name == "rt_sys_poll") {
+        // (fd, events, timeout_ms) -> revents if ready, 0 on timeout, or -errno.
+        int done = new_label(g);
+        alu_ri(g, 5, RSP, 16);
+        load(g, RAX, RBP, arg_disp(0, 3));
+        load(g, RCX, RBP, arg_disp(1, 3));
+        shift_ri(g, 4, RCX, 32);
+        op_rr(g, 9, RAX, RCX);
+        store(g, RSP, 0, RAX);
+        mov_rr(g, RDI, RSP);
+        mov_ri(g, RSI, 1);
+        load(g, RDX, RBP, arg_disp(2, 3));
+        mov_ri(g, RAX, 7);
+        syscall_i(g);
+        alu_ri(g, 7, RAX, 0);
+        jcc_l(g, CC_LE, done);
+        load(g, RAX, RSP, 0);
+        shift_ri(g, 5, RAX, 48);
+        bind(g, done);
+    } else if (name == "rt_sys_clock_ns") {
+        int done = new_label(g);
+        alu_ri(g, 5, RSP, 16);
+        mov_ri(g, RDI, 1);                      // CLOCK_MONOTONIC
+        mov_rr(g, RSI, RSP);
+        mov_ri(g, RAX, 228);
+        syscall_i(g);
+        alu_ri(g, 7, RAX, 0);
+        jcc_l(g, CC_L, done);
+        load(g, RAX, RSP, 0);
+        mov_ri(g, RCX, 1000000000);
+        imul_rr(g, RAX, RCX);
+        load(g, RCX, RSP, 8);
+        op_rr(g, 1, RAX, RCX);
+        bind(g, done);
+    } else if (name == "rt_sys_memfd") {
+        mov_ri(g, RDI, d_string(g, "capstan-shm"));
+        alu_ri(g, 0, RDI, 8);
+        mov_ri(g, RSI, 3);                      // MFD_CLOEXEC|MFD_ALLOW_SEALING
+        mov_ri(g, RAX, 319);
+        syscall_i(g);
+    } else if (name == "rt_sys_ftruncate") {
+        load(g, RDI, RBP, arg_disp(0, 2));
+        load(g, RSI, RBP, arg_disp(1, 2));
+        mov_ri(g, RAX, 77);
+        syscall_i(g);
+    } else if (name == "rt_sys_pwrite") {
+        // (fd, data, off, len, file_off): pwrite64 of data[off, off+len).
+        load(g, RDI, RBP, arg_disp(0, 5));
+        load(g, RSI, RBP, arg_disp(1, 5));
+        alu_ri(g, 0, RSI, 8);
+        load(g, RCX, RBP, arg_disp(2, 5));
+        op_rr(g, 1, RSI, RCX);
+        load(g, RDX, RBP, arg_disp(3, 5));
+        load(g, R10, RBP, arg_disp(4, 5));
+        mov_ri(g, RAX, 18);
+        syscall_i(g);
+    } else if (name == "rt_pack_px") {
+        // (list, first, count) -> the low 32 bits of each int, little-endian.
+        int top = new_label(g);
+        int done = new_label(g);
+        load(g, RDI, RBP, arg_disp(2, 3));
+        shift_ri(g, 4, RDI, 2);
+        call_l(g, rt_label(g, "stralloc"));
+        push_r(g, RAX);
+        mov_rr(g, RDX, RAX);
+        alu_ri(g, 0, RDX, 8);
+        load(g, R8, RBP, arg_disp(0, 3));
+        load(g, R8, R8, 16);
+        load(g, RCX, RBP, arg_disp(1, 3));
+        shift_ri(g, 4, RCX, 3);
+        op_rr(g, 1, R8, RCX);
+        load(g, RCX, RBP, arg_disp(2, 3));
+        bind(g, top);
+        op_rr(g, 133, RCX, RCX);
+        jcc_l(g, CC_E, done);
+        load(g, RAX, R8, 0);
+        storeb(g, RDX, 0, RAX);
+        shift_ri(g, 5, RAX, 8);
+        storeb(g, RDX, 1, RAX);
+        shift_ri(g, 5, RAX, 8);
+        storeb(g, RDX, 2, RAX);
+        shift_ri(g, 5, RAX, 8);
+        storeb(g, RDX, 3, RAX);
+        alu_ri(g, 0, R8, 8);
+        alu_ri(g, 0, RDX, 4);
+        alu_ri(g, 5, RCX, 1);
+        jmp_l(g, top);
+        bind(g, done);
+        load(g, RAX, RBP, -16);
     } else if (name == "rt_file_name") {
         int unknown = new_label(g);
         int fin4 = new_label(g);
@@ -1523,7 +1729,10 @@ bool is_intrinsic(string name) {
         || name == "rt_close" || name == "rt_file_name" || name == "rt_map_key" || name == "rt_open_wr"
         || name == "rt_write_fd" || name == "rt_close_ok" || name == "rt_list_drop_last" || name == "rt_as_words"
         || name == "rt_stdin_byte" || name == "rt_stdin_take" || name == "rt_flush" || name == "rt_zero"
-        || name == "rt_data_base" || name == "rt_list_set_refs" || name == "rt_env_slice" || name == "rt_random16";
+        || name == "rt_data_base" || name == "rt_list_set_refs" || name == "rt_env_slice" || name == "rt_random16"
+        || name == "rt_sys_socket_unix" || name == "rt_sys_connect_unix" || name == "rt_sys_fcntl" || name == "rt_sys_sendmsg"
+        || name == "rt_sys_recvmsg" || name == "rt_sys_poll" || name == "rt_sys_clock_ns" || name == "rt_sys_memfd"
+        || name == "rt_sys_ftruncate" || name == "rt_sys_pwrite" || name == "rt_pack_px";
 }
 
 // ---- code generation ----------------------------------------------------------
@@ -1844,6 +2053,16 @@ string prelude_builtin(string f) {
     if (f == "escape_c") { return "rt_escape_c"; }
     if (f == "escape_log") { return "rt_escape_log"; }
     if (f == "read_file") { return "rt_read_file"; }
+    if (f == "host_display") { return "rt_host_display"; }
+    if (f == "host_shm") { return "rt_host_shm"; }
+    if (f == "host_clock") { return "rt_host_clock"; }
+    if (f == "host_close") { return "rt_host_close"; }
+    if (f == "clock_now_ms") { return "rt_clock_now_ms"; }
+    if (f == "display_send") { return "rt_display_send"; }
+    if (f == "display_receive") { return "rt_display_receive"; }
+    if (f == "display_status") { return "rt_display_status"; }
+    if (f == "shm_create") { return "rt_shm_create"; }
+    if (f == "shm_write_pixels") { return "rt_shm_write_pixels"; }
     if (f == "args") { return "rt_args"; }
     if (f == "exit") { return "rt_exit"; }
     if (f == "escape_html") { return "rt_escape_html"; }
@@ -1860,6 +2079,7 @@ string prelude_builtin(string f) {
     if (f == "hash_password") { return "rt_hash_password"; }
     if (f == "verify_password") { return "rt_verify_password"; }
     if (f == "needs_rehash") { return "rt_needs_rehash"; }
+    if (f == "os_random_bytes") { return "rt_os_random_bytes"; }
     if (f == "secret_env") { return "rt_secret_env"; }
     if (f == "secret_eq") { return "rt_ct_eq"; }
     if (f == "assert") { return "rt_assert"; }
@@ -1975,7 +2195,7 @@ void nx_call(NGen g, Node e) {
             tpush(g, nx_ref(ty_of(e.kids[i])));
         }
         int n2 = e.kids.len();
-        if (f == "read_file" || f == "args" || f == "taint_char" || f == "read_line" || f == "read_bytes" || f == "secret_env" || f == "assert") {
+        if (f == "read_file" || f == "args" || f == "taint_char" || f == "read_line" || f == "read_bytes" || f == "secret_env" || f == "assert" || f == "os_random_bytes") {
             push_loc(g, e);
             n2 += 1;
         }
@@ -2316,6 +2536,16 @@ void nx_function(NGen g, Node f) {
     mov_ri(g, RAX, 0);
     epilogue(g);
     frame_finish(g, patches, "frame:" + label);
+    frame_bound(g, f);
+}
+
+// Refuse a frame too large for the stack-limit margin (NX_MAX_FRAME_WORDS).
+void frame_bound(NGen g, Node at) {
+    int words = g.nslots + g.tmax;
+    if (words > NX_MAX_FRAME_WORDS) {
+        error_at(g.c.ctx, at, "CWE-121", "this function needs " + int_to_str(words) + " words of stack for its locals and temporaries; the native backend allows at most " + int_to_str(NX_MAX_FRAME_WORDS) + " (64 KiB) per frame, so that the stack-limit check covers the whole frame. Split the function");
+        g.failed = true;
+    }
 }
 
 // The prologue of a Capstan function: frame descriptor, stack check, slots zeroed (so a
@@ -2325,6 +2555,7 @@ List<int> frame_enter(NGen g) {
     List<int> at = new List<int>();
     g.track = true;
     g.tstack = new List<bool>();
+    g.tmax = 0;
     push_r(g, RBP);
     mov_rr(g, RBP, RSP);
     nb(g, 104);
@@ -2407,6 +2638,7 @@ void emit_init_globals(NGen g, List<Node> decls) {
             }
         }
     }
+    if (decls.len() > 0) { frame_bound(g, decls[0]); }
     epilogue(g);
     frame_finish(g, patches, "frame:init globals");
 }
@@ -2702,7 +2934,7 @@ string? native_generate(Checker c, List<Node> decls, int rt_file, string map_pat
         fn_lab: new Map<int>(), rt_lab: new Map<int>(), lits: new Map<int>(), globals: new Map<int>(),
         vnames: new List<string>(), vdisp: new List<int>(), scope_marks: new List<int>(), nslots: 0,
         brk: new List<int>(), cont: new List<int>(), ret: mk_type(TY_VOID), failed: false, nfiles: 0,
-        track: false, tstack: new List<bool>(), sp_at: new List<int>(), sp_refs: new List<List<int>>(),
+        track: false, tstack: new List<bool>(), tmax: 0, sp_at: new List<int>(), sp_refs: new List<List<int>>(),
         slot_refs: new List<int>(), descs: new Map<int>(), roots: new List<int>(), const_ints: new Map<int>()};
     // Fixed words, then the 256 one-byte strings.
     for (int i = 0; i < ND_CHARS; i += 1) { db(g, 0); }

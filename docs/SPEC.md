@@ -12,7 +12,7 @@
   Java (`0xFFFFFFFFFFFFFFFF` is `-1`, `0x8000000000000000` is the smallest int).
 - Character literals: `'a'`, `'\n'`, `'\''`; they are `int` values 0–255.
 - String literals: `"..."` with escapes `\n \t \r \0 \\ \" \'`. Strings are byte sequences.
-- Keywords: `struct const if else while for return break continue true false none new let protected policy public private opaque test authorize assert_denied assert_granted`.
+- Keywords: `struct const if else while for return break continue true false none new let protected policy public private opaque linear lockable locking lock_order route test authorize assert_denied assert_granted`.
 
 ## Types
 
@@ -69,6 +69,38 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   default for source compatibility; private methods and friend declarations are not supported.
   This is module encapsulation, not ownership or lifetime safety: a module's own code remains
   responsible for preserving its private invariants.
+- `linear struct Ref { Obj obj; }` declares a resource that must be given back exactly once
+  (K1.1): a reference count taken, a device enabled, a mapping or an interrupt requested. Every
+  value of a linear struct must be released exactly once on every path, including early returns,
+  `break` and `continue`. A value is released by moving it: passing it to a function parameter,
+  returning it, or using it to initialise or assign another variable. A method borrows its
+  receiver (`self`) and cannot release it. Keeping a value past the end of its scope or a return,
+  overwriting it, or discarding a call's result is `error[CWE-772]`; releasing it twice, or inside a
+  loop that may run again, is `error[CWE-1341]`; using it after release is `error[CWE-672]`. A
+  value released on one branch of an `if`, `match`, `&&` or `||` but not the other does not
+  compile. `T?` of a linear `T` is unwrapped with `if (let ...)`, which releases the optional.
+  Only the defining module may create a value with a struct literal or end one with the built-in
+  `destroy(v)`, which generates no code. Linear values live only in local variables, parameters,
+  results and optionals; struct fields, enum values, constants and collections cannot hold them.
+  This is a compile-time discipline: values remain collected references at run time.
+- `lockable struct Stats { int rx; }` declares data guarded by its own lock (K1.2). Its fields
+  can be read or changed only inside `locking (s) { ... }` on the same variable or field path
+  `s`; anywhere else, including under another object's lock, is `error[CWE-667]`. The lock is
+  released on every way out of the block, so a missing or unbalanced unlock cannot be written.
+  Taking a lock already held on the same path is `error[CWE-833]`; reassigning the locked path
+  inside its own section is `error[CWE-667]`; an empty section is warning `CWE-585`. Fields of a
+  lockable struct are plain values (`int`, `bool`, strings, enums) or other lockable structs, so
+  no reference to protected data leaves the lock. Methods take `locking (self)` like any other
+  code. Capstan has no threads yet: the lock has no run-time effect and the section compiles to
+  its body. Aliases are not tracked, so two names for one object are two paths (taking both can
+  still deadlock at run time).
+- `lock_order Inode < Page < Stats;` declares the order in which locks of lockable types may be
+  taken (K1.4). While a lock is held, another may be taken only if every held type is declared
+  before it; this applies through calls and struct method calls too, since each function's
+  summary lists every lockable type it or its callees may lock. Taking two locks of the same type,
+  or of types with no declared order, or against the order, is `error[CWE-833]`, as is a cycle
+  among the declarations. A policy may not take locks, directly or through calls (CWE-833): it is
+  evaluated under its caller's locks wherever it is checked.
 - `enum Shape { Circle(int r), Empty }`; values are written `Shape.Circle(3)` and `Shape.Empty`.
   `match (s) { case Circle(r) { ... } case Empty { ... } }` must handle every variant or end with
   `else { ... }` (CWE-478). Enums without values can be compared with `==`.
@@ -185,15 +217,66 @@ explicitly. Their meaning therefore never depends on precedence.
 | `sql_query("literal", params...)` | query text must be a literal; values are bound parameters |
 | `run("program", args...)` | program must be a literal; no shell; arguments are passed separately; every computed (non-literal) argument must follow a literal `"--"` (CWE-88). If the program is a shell, interpreter or launcher (`sh`, `bash`, `env`, `xargs`, `sudo`, `ssh`, `python…`, `perl…`, `node` and others, matched without directory or `.exe`), every argument must be a literal (CWE-78) |
 | `secret_env("NAME")` → `Secret?`, `secret_eq(secret, other)` | environment variable names must be string literals without embedded NUL (CWE-158); `secret_env` copies the value into a managed Secret but does not remove the host process-environment copy; `secret_eq` comparison is content-independent for equal-length inputs, with operand lengths public |
-| `hash(x)`, `hash_verify(x, h)` | integrity hashing; output tagged `cap1$sha256$…`; not for passwords (CWE-916); `hash()` of a `Secret` is an error (CWE-532), `hash_verify()` of one is allowed |
-| `hash_password(p)`, `verify_password(p, h)`, `needs_rehash(h)` | PBKDF2-SHA256 with 600,000 iterations; output carries its algorithm and cost |
+| `hash(x)`, `hash_verify(x, h)` | integrity hashing with the newest hash scheme (see [Hash and password schemes](#hash-and-password-schemes)); output tagged `cap1$sha256$…`; `hash_verify` accepts only tags in the scheme table; not for passwords (CWE-916): an argument that is `Tainted`, names a password-like variable or field, or is a local assigned (directly or through other locals) from one or from `secret_env()` is rejected; `hash()` of a `Secret` is an error (CWE-532), `hash_verify()` of one is allowed |
+| `hash_password(p)`, `verify_password(p, h)`, `needs_rehash(h)` | `hash_password` uses the newest password scheme (today PBKDF2-SHA256, 600,000 iterations) and the record carries it; `verify_password` accepts any scheme still in the table; `needs_rehash` is true unless the record uses the newest. See [Hash and password schemes](#hash-and-password-schemes) |
+| `os_random_bytes(n)` → `List<int>` | `n` (1..256) bytes of operating-system randomness (`/dev/urandom`, `getrandom`), the interim noise source of Seachest's DRBG. Only source files in `lib/seachest/` may call it (CWE-330); programs use `seachest_random()` from `lib/seachest/api.cap`, which runs the DRBG's self-test and the SP 800-90B health tests. A count outside 1..256 stops the program (CWE-789); without secure randomness the program stops with status 103 |
 | `host_display()` → `DisplayConnection?`, `host_shm(ceiling)` → `ShmAuthority?`, `host_clock()` → `MonotonicClock?` | host-authority issuers, callable only in `main` or a test (CWE-250). `host_display` connects to the session's Wayland socket (`$WAYLAND_DISPLAY`, relative to `$XDG_RUNTIME_DIR` unless absolute); `host_shm` grants a live shared-memory budget of 1..2^30 bytes. Linux only; elsewhere they give `none` |
 | `display_send(c, bytes, shm?, timeout_ms)` → `int`, `display_receive(c, max, timeout_ms)` → `Tainted?`, `display_status(c)` → `int` | `display_send` sends all of 1..2^20 bytes, attaching `shm`'s descriptor once, and gives 0; on any failure it gives a negative HostError and poisons the connection, so partial bytes or a committed descriptor are never resent. `display_receive` gives up to `max` (1..2^20) bytes, `""` on timeout, or `none` once the peer closed or the connection is poisoned; a descriptor from the peer is a protocol violation (closed, connection poisoned). Timeouts are 0..60,000 ms, measured against an absolute monotonic deadline |
+| `display_expect_fd(c)` → `int`, `display_read_fd(c, size, max)` → `Tainted?` | inbound descriptors, such as the keymap of `wl_keyboard.keymap`. `display_expect_fd` announces exactly one descriptor: 0; the connection's status if it is poisoned or closed; or `HOST_INVALID_ARGUMENT` (-1) if one is already expected or held. A later `display_receive` keeps that one descriptor (close-on-exec, never visible to the program) if it arrives alone while none is held. Any other inbound descriptor is closed and poisons the connection (`HOST_PROTOCOL_VIOLATION`). `display_read_fd` gives the held descriptor's first `size` bytes, read from offset 0, as untrusted text, and closes the descriptor exactly once on every path. It needs `0 <= size <= max <= 2^20`, and `max` must be an integer literal or a named constant (CWE-789). It gives `none` with the connection unchanged if no descriptor is held (none announced, or already read). It gives `none` and poisons the connection with `HOST_LIMIT_EXCEEDED` if `size`/`max` are out of range, and with `HOST_PROTOCOL_VIOLATION` if the descriptor is not a regular file of at least `size` bytes, or a read fails or ends early: a pipe or socket is refused, never read, so it never blocks. Ignoring `display_expect_fd`'s result is warning CWE-252 |
 | `shm_create(auth, n)` → `SharedMemory?`, `shm_write_pixels(m, offset, px, first, count)` → `int` | an anonymous, sealed (no grow, no shrink) object of exactly `n` bytes within the authority's remaining budget; `shm_write_pixels` writes the low 32 bits of each `int` as little-endian words, range-checked before any write; 0 or a negative HostError |
 | `clock_now_ms(clock)` → `int`, `host_close(handle)` | monotonic milliseconds (a regression poisons the clock); `host_close` releases any host handle exactly once (and its shared-memory reservation); later operations give `HOST_INVALID_CAPABILITY` (-2). Error codes are in `lib/shroud/host_errors.cap` |
 
 In v0.1, `sql_query` and `run` are demonstration sinks: they print what they would execute.
 
+
+## Hash and password schemes
+
+Each language version fixes two tables of schemes. The runtimes
+(`runtime/capstan_rt.h`, `lib/native/rt.cap` and stage 0) hold identical copies.
+Every entry has one of three states:
+
+| State | New hashes | Verifies | `needs_rehash` |
+|---|---|---|---|
+| **current** (exactly one, listed first) | yes | yes | false |
+| **deprecated** | no | yes | true |
+| **removed** | no | never | true |
+
+| Table | Entries |
+|---|---|
+| hash schemes | `sha256` (current) |
+| password schemes | `pbkdf2-sha256$600000` (current) |
+
+- `hash()` and `hash_password()` always use the current entry. A record names its
+  scheme: `cap1$<scheme>$<digest>`, or `cap1$<scheme>$<salt>$<key>` for passwords
+  (16-byte salt and 32-byte key, lowercase hexadecimal).
+- `hash_verify()` and `verify_password()` accept a record only if its scheme is
+  **exactly** a current or deprecated entry. The cost comes from the table, never
+  from the record, so a stored or attacker-supplied record can neither lower the
+  cost (downgrade) nor raise it (CWE-400). Removed schemes, unknown algorithms,
+  costs not in the table and malformed records never verify.
+- **Every password scheme is salted.** Each record carries exactly 16 bytes of salt,
+  drawn fresh from the operating system's cryptographically secure generator by
+  `hash_password()` for every call. The salt is never supplied by the caller, fixed
+  or empty, so hashing the same password twice gives different records. A record
+  whose salt is missing, shorter or longer never verifies. No unsalted or fast-hash
+  scheme (such as plain `sha256`) may ever enter the password table; `hash()` is
+  integrity hashing and is rejected for passwords (CWE-916).
+- `needs_rehash(h)` is true for every record that is not well formed under the current
+  password scheme. The intended use: after a successful `verify_password`, if
+  `needs_rehash` holds, store `hash_password()` of the same password.
+- **Upgrading.** A language version that strengthens a scheme adds the new entry as
+  current and marks the old one deprecated. Existing records keep verifying, report
+  `needs_rehash`, and are re-hashed at the next successful sign-in, with no change
+  to user code. A later version may mark the deprecated entry removed; records
+  still using it then never verify, and their users must reset their password. A
+  scheme becomes current only if it is at least as strong as the one it succeeds.
+  It is removed once it is weaker than current guidance. A deprecated entry must
+  itself still meet the floor for its algorithm (600,000 PBKDF2-SHA256 iterations
+  today).
+- A table whose first entry is not current, with more than one current entry, or
+  with a malformed entry stops the program (CWE-1188); it is a runtime defect.
+- Every entry's cost is bounded (PBKDF2 at most 600,000 iterations per output block
+  today), and the key comparison is constant-time for equal-length operands.
 
 ## Secret comparison
 
@@ -228,6 +311,35 @@ claimed to provide that property.
   - `Tainted` parameters are an error (CWE-807).
   - An ignored parameter is a warning (CWE-639).
   - Comparing against a string literal is a warning (CAP-ROLE).
+- `route GET "/doc/{id}" policy CanView load load_view handle view;` declares a route (C1,
+  [ROUTES-C1](architecture/ROUTES-C1.md)). The router calls the loader on the request, evaluates
+  the policy on the loader's result and, if it holds, calls the handler with the grant; the
+  application never writes that `authorize`. So a route without an access check cannot be
+  written (CWE-862):
+  - the method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. The pattern is `/` or `/` followed by
+    segments, each either a parameter `{name}` filling the whole segment (each name once) or
+    static text. Patterns match the normalised request path, so `.` and `..` segments, empty
+    segments, a trailing `/`, `%`, `?`, `#`, spaces, non-ASCII text, escapes and backslashes are
+    refused;
+  - no two routes of one method may match the same path: routes that differ only in parameter
+    names (`/doc/{id}`, `/doc/{x}`) or in letter case (`/Doc`, `/doc`), and a static route under a
+    parameter route (`/doc/new`, `/doc/{id}`), are refused, so one route's policy can never shadow
+    another's;
+  - the loader is an unprotected function taking one parameter, the request (the same type for
+    every route), and returning `X?`, where `X` is a struct whose fields are the policy's
+    parameter types in order. It runs before the policy is evaluated, and the policy before the
+    access decision, so neither may act on the world or change state that outlives the request:
+    through every function and method they reach, they may call only builtins that read or compute
+    (an allow-list: `read_file`, the `escape_*` and `validate_*` functions, hashing and password
+    verification, `clock_now_ms` and pure conversions) and only the reading methods of built-in
+    collections (`len`, `at`, `get`, `has`, `keys`, `slice`), may not assign to a field or element,
+    and are followed through `authorize` into the policies they evaluate;
+  - the handler is `protected(P)` for the route's policy `P` and takes `Grant<P>` and then `P`'s
+    parameters; every handler returns the same type;
+  - `route ... public policy P ...` requires `P` to be a `public policy`, and its handler is
+    unprotected and takes `P`'s parameters; a public policy on a route not marked public is an
+    error, so a route's openness is always visible where it is declared.
+  The dispatch itself comes with the HTTP server (Topsail); until then routes are checked only.
 - Every non-public policy needs a test containing `assert_denied P(...)`. Without one it is a
   warning, and an error under `--release`.
 
@@ -366,7 +478,10 @@ When the language gains a feature, add its area here and its tests together.
 | `decl.const` | constants and their initialisation order |
 | `decl.struct` | struct declarations and complete initialisation |
 | `decl.sensitive` | sensitive structs |
+| `decl.route` | route declarations: a policy, a loader and a protected handler (C1) |
 | `decl.method` | struct methods |
+| `decl.lockable` | lockable structs: fields reached only inside `locking`, self-deadlock, `lock_order` |
+| `decl.linear` | linear structs: released exactly once on every path, `destroy` |
 | `decl.import` | modules and import path rules |
 | `stmt.control` | `if`, `while`, `for`, `break`, `continue` |
 | `stmt.assign` | assignment and compound assignment, `++`, `--` |

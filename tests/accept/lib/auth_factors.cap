@@ -1,0 +1,34 @@
+// The sign-in proofs of the authentication library (AUTH-FORMS-RFC §3b, C3), in the shape
+// Gangway will declare them. Each proof is opaque (no one outside this module can build or
+// read one) and linear (each must be used exactly once), and a session is issued only from
+// both factors. Shared by the tests/reject/auth_*.cap programs; tests/accept/lib/auth_factors.cap
+// is the same file for tests/accept/auth_factor_proofs.cap (kept identical by tests/run.sh).
+
+opaque linear struct FirstFactorPassed { string account; }
+
+opaque linear struct SecondFactorPassed { string account; }
+
+opaque struct Session { string account; }
+
+// Stand-ins for the password and second-factor checks: the outcome is given, since these
+// tests are about the proofs, not about checking credentials.
+FirstFactorPassed? check_password(string account, bool matches) {
+    if (matches) { return new FirstFactorPassed{account: account}; }
+    return none;
+}
+
+SecondFactorPassed? check_totp(FirstFactorPassed first, bool matches) {
+    string account = first.account;
+    destroy(first);
+    if (matches) { return new SecondFactorPassed{account: account}; }
+    return none;
+}
+
+// The second factor carries the account forward; the first was consumed in check_totp.
+Session issue_session(SecondFactorPassed second) {
+    string account = second.account;
+    destroy(second);
+    return new Session{account: account};
+}
+
+string session_account(Session s) { return s.account; }

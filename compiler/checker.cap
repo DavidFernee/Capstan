@@ -27,6 +27,7 @@ struct Checker {
     bool privileged;            // inside a protected function, policy or test
     int next_binding_id;        // unique within this checked compilation
     string fn_name;             // the function being checked; "" in tests and policies
+    List<Node> held;            // K1.2: paths whose lock is held (enclosing locking blocks)
 }
 
 Type ty_of(Node n) {
@@ -426,6 +427,10 @@ Type check_expr(Checker c, Node e) {
             return typed(e, mk_type(TY_ERR));
         }
         if (let sst = c.structs.get(ot.name)) {
+            if (sst.n == 2 && !lock_held(c, e.kids[0])) {
+                error_at(c.ctx, e, "CWE-667", ot.name + " is lockable: field '" + e.s + "' can be reached only inside locking (" + path_text(e.kids[0]) + ") { ... }");
+                return typed(e, mk_type(TY_ERR));
+            }
             if (sst.s2 == "sensitive" && !c.privileged) {
                 error_at(c.ctx, e, "CWE-862", ot.name + " is sensitive: its fields can only be read or changed in protected functions, policies and tests (field '" + e.s + "')");
                 return typed(e, mk_type(TY_ERR));
@@ -904,6 +909,16 @@ void check_args(Checker c, Node e, Node callee, int first, string what) {
     }
 }
 
+// True for a source file in Seachest's directory, lib/seachest/ (the path as given on the
+// command line or reached by import).
+bool path_in_seachest(string path) {
+    string dir = "lib/seachest/";
+    for (int i = 0; i + dir.len() <= path.len(); i += 1) {
+        if (path.slice(i, i + dir.len()) == dir && (i == 0 || path.at(i - 1) == '/')) { return true; }
+    }
+    return false;
+}
+
 List<string> builtin_names() {
     List<string> b = new List<string>();
     b.push("print"); b.push("println"); b.push("int_to_str"); b.push("char_str"); b.push("read_file");
@@ -911,12 +926,15 @@ List<string> builtin_names() {
     b.push("validate_ident"); b.push("validate_int"); b.push("escape_c"); b.push("escape_html"); b.push("escape_log");
     b.push("trust"); b.push("taint"); b.push("sql_query"); b.push("run"); b.push("secret_env"); b.push("secret_eq");
     b.push("hash"); b.push("hash_verify"); b.push("hash_password"); b.push("verify_password"); b.push("needs_rehash");
+    b.push("os_random_bytes");
     b.push("escape_csv"); b.push("validate_path"); b.push("validate_range"); b.push("to_text");
     b.push("wrapping_add"); b.push("wrapping_sub"); b.push("wrapping_mul"); b.push("wrapping_shl");
     b.push("read_bytes"); b.push("flush"); b.push("escape_json"); b.push("taint_char");
     b.push("workspace_open"); b.push("workspace_read_file"); b.push("workspace_close");
+    b.push("destroy");
     b.push("host_display"); b.push("host_shm"); b.push("host_clock"); b.push("host_close");
     b.push("clock_now_ms"); b.push("display_send"); b.push("display_receive"); b.push("display_status");
+    b.push("display_expect_fd"); b.push("display_read_fd");
     b.push("shm_create"); b.push("shm_write_pixels");
     return b;
 }
@@ -1009,6 +1027,26 @@ Type check_call(Checker c, Node e) {
     }
     for (int i = 0; i < e.kids.len(); i += 1) { check_expr(c, e.kids[i]); }
     int n = e.kids.len();
+    if (f == "destroy") {
+        // K1.1: ends a linear value. Only the module that declares the linear struct
+        // may do so, as only it may create one; everywhere else a value is released by
+        // passing it to that module's release function.
+        want_args(c, e, 0, 1, f);
+        if (n == 1) {
+            Type dt = ty_of(e.kids[0]);
+            if (let st = linear_struct(c, dt)) {
+                if (e.file != st.file) {
+                    error_at(c.ctx, e, "CAP-PRIVATE", "only the module that declares linear struct " + dt.name + " may destroy its values; release it with that module's function");
+                }
+                if (e.kids[0].k != N_VAR) {
+                    error_at(c.ctx, e, "", "destroy() takes a variable holding the linear value");
+                }
+            } else if (dt.k != TY_ERR) {
+                error_at(c.ctx, e, "", "destroy() needs a value of a linear struct, found " + type_str(dt));
+            }
+        }
+        return mk_type(TY_VOID);
+    }
     if (f == "print" || f == "println") {
         want_args(c, e, 0, 1, f);
         if (n == 1) { sink_string(c, e.kids[0], f + "()", false); }
@@ -1097,6 +1135,27 @@ Type check_call(Checker c, Node e) {
             expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "DisplayConnection"), "display_receive() connection");
             expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "display_receive() byte limit");
             expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), "display_receive() timeout in milliseconds");
+        }
+        return mk_wrap(TY_OPT, mk_type(TY_TAINT));
+    }
+    if (f == "display_expect_fd") {
+        want_args(c, e, 0, 1, f);
+        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "DisplayConnection"), "display_expect_fd()"); }
+        return mk_type(TY_INT);
+    }
+    if (f == "display_read_fd") {
+        want_args(c, e, 0, 3, f);
+        if (n == 3) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "DisplayConnection"), "display_read_fd() connection");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "display_read_fd() byte count");
+            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), "display_read_fd() byte limit");
+            // The bound must be visible in review: a literal or a named constant, never a
+            // computed value that input could raise (CWE-789).
+            Node mx = e.kids[2];
+            bool constant = mx.k == N_INT || (mx.k == N_VAR && c.const_types.has(mx.s));
+            if (!constant) {
+                error_at(c.ctx, mx, "CWE-789", "display_read_fd() byte limit must be an integer literal or a named constant, so the bound is fixed and visible in review");
+            }
         }
         return mk_wrap(TY_OPT, mk_type(TY_TAINT));
     }
@@ -1342,6 +1401,18 @@ Type check_call(Checker c, Node e) {
         if (want == 2) { return mk_type(TY_BOOL); }
         return mk_type(TY_STR);
     }
+    if (f == "os_random_bytes") {
+        // The operating system's randomness, the interim noise source of Seachest's DRBG
+        // (docs/architecture/SEACHEST-CRYPTO-MODULE.md §12 L2). Only Seachest may call it:
+        // everything else draws from seachest_random(), which runs the DRBG's self-test,
+        // the SP 800-90B health tests and the module's error state.
+        want_args(c, e, 0, 1, f);
+        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "os_random_bytes() count"); }
+        if (!path_in_seachest(c.ctx.files[e.file])) {
+            error_at(c.ctx, e, "CWE-330", "os_random_bytes() is reserved for Seachest; draw random bytes with seachest_random() from lib/seachest/api.cap");
+        }
+        return mk_wrap(TY_LIST, mk_type(TY_INT));
+    }
     if (f == "needs_rehash") {
         want_args(c, e, 0, 1, f);
         if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_STR), f + "()"); }
@@ -1366,6 +1437,9 @@ Type check_new(Checker c, Node e) {
         bool opaque_external = st.s3 == "opaque" && e.file != st.file;
         if (opaque_external) {
             error_at(c.ctx, e, "CAP-PRIVATE", "opaque struct " + e.s + " may be constructed only within its defining module");
+        }
+        if (st.n == 1 && e.file != st.file) {
+            error_at(c.ctx, e, "CAP-PRIVATE", "linear struct " + e.s + " may be created only within its defining module, so every value comes from its acquire function");
         }
         Map<int> seen = new Map<int>();
         for (int i = 0; i < e.kids.len(); i += 1) {
@@ -1494,6 +1568,9 @@ void check_stmt(Checker c, Node s) {
             return;
         }
         expect_type(c, s, rv, tt, "assignment");
+        if (rebinds_held(c, target)) {
+            error_at(c.ctx, s, "CWE-667", "'" + path_text(target) + "' names a value whose lock is held here; replacing it would leave this block working on data it has not locked");
+        }
         check_hardcoded(c, s, lvalue_name(target), s.kids[1]);
         if (pure_path(target) && same_path(target, s.kids[1])) {
             warn_at(c.ctx, s, "CWE-1164", "assignment of a value to itself has no effect");
@@ -1508,6 +1585,9 @@ void check_stmt(Checker c, Node s) {
         }
         if (ex.k == N_CALL && (ex.s == "write_file" || ex.s == "write_html_file" || ex.s == "write_log_file" || ex.s == "write_csv_file")) {
             warn_at(c.ctx, s, "CWE-252", "result of " + ex.s + "() is ignored; check whether the write succeeded");
+        }
+        if (ex.k == N_CALL && ex.s == "display_expect_fd") {
+            warn_at(c.ctx, s, "CWE-252", "result of display_expect_fd() is ignored; a negative HostError means no descriptor will be accepted");
         }
         return;
     }
@@ -1576,6 +1656,7 @@ void check_stmt(Checker c, Node s) {
         return;
     }
     if (k == N_MATCH) { check_match(c, s); return; }
+    if (k == N_LOCKING) { check_locking(c, s); return; }
     if (k == N_BREAK || k == N_CONTINUE) {
         if (c.loops == 0) { error_at(c.ctx, s, "", "break/continue outside a loop"); }
         return;
@@ -1765,7 +1846,8 @@ Checker new_checker(Ctx ctx) {
         policy_ids: new Map<int>(), consts: new Map<Node>(), const_types: new Map<Type>(),
         scopes: new List<Map<Type>>(), depth: 0, ret: mk_type(TY_VOID), loops: 0,
         in_test: false, in_policy: false, denials: new Map<int>(), asserts: 0,
-        used: new List<Map<int>>(), decl_at: new List<Map<Node>>(), enums: new Map<Node>(), privileged: false, next_binding_id: 1, fn_name: ""
+        used: new List<Map<int>>(), decl_at: new List<Map<Node>>(), enums: new Map<Node>(), privileged: false, next_binding_id: 1, fn_name: "",
+        held: new List<Node>()
     };
 }
 
@@ -1898,6 +1980,7 @@ void check_program(Checker c, List<Node> decls, bool need_main) {
                     Type ft = ty_of(vn.kids[f]);
                     check_type(c, vn.kids[f], ft, false);
                     if (contains_grant(ft)) { error_at(c.ctx, vn.kids[f], "CWE-613", "grants cannot be stored in enum values"); }
+                    if (contains_linear(c, ft)) { error_at(c.ctx, vn.kids[f], "CWE-772", "linear values cannot be stored in enum values"); }
                 }
             }
         }
@@ -1913,6 +1996,12 @@ void check_program(Checker c, List<Node> decls, bool need_main) {
                 if (contains_grant(ft)) {
                     error_at(c.ctx, fd, "CWE-613", "grants cannot be stored in struct fields; a grant must not outlive the request that obtained it");
                 }
+                if (d.n == 2 && !guarded_field_ok(c, ft)) {
+                    error_at(c.ctx, fd, "CWE-667", "a field of lockable struct " + d.s + " must be a plain value (int, bool, string, enum) or another lockable struct, so no reference to the protected data can leave its lock");
+                }
+                if (contains_linear(c, ft)) {
+                    error_at(c.ctx, fd, "CWE-772", "linear values cannot be stored in struct fields: the checker tracks each one through local variables, parameters and return values only");
+                }
                 if (seen.has(fd.s)) { error_at(c.ctx, fd, "", "duplicate field '" + fd.s + "'"); }
                 seen.set(fd.s, 1);
             }
@@ -1924,6 +2013,7 @@ void check_program(Checker c, List<Node> decls, bool need_main) {
             Type ct = ty_of(d3);
             check_type(c, d3, ct, false);
             if (contains_grant(ct)) { error_at(c.ctx, d3, "CWE-613", "grants cannot be constants"); }
+            if (contains_linear(c, ct)) { error_at(c.ctx, d3, "CWE-772", "linear values cannot be constants"); }
             c.depth = 0;
             push_scope(c);
             Type vt = check_expr(c, d3.kids[0]);
@@ -1970,6 +2060,10 @@ void check_program(Checker c, List<Node> decls, bool need_main) {
         }
     }
     if (error_count(c.ctx) == 0) { check_laundering(c, decls); }
+    if (error_count(c.ctx) == 0) { check_password_flow(c, decls); }
+    if (error_count(c.ctx) == 0) { check_linear(c, decls); }
+    check_lock_order(c, decls);
+    check_routes(c, decls);
     List<string> pols = c.policies.keys();
     for (int i5 = 0; i5 < pols.len(); i5 += 1) {
         if (let pn = c.policies.get(pols[i5])) {
@@ -1987,6 +2081,1093 @@ void check_program(Checker c, List<Node> decls, bool need_main) {
             }
         } else {
             report(c.ctx, 0, 1, true, "", "program has no main() function");
+        }
+    }
+}
+
+// ---- linear resources (K1.1) --------------------------------------------------
+//
+// A `linear struct` stands for something that must be given back exactly once: a
+// reference count taken, a device enabled, a DMA mapping or an interrupt requested.
+// Each value of one must be released exactly once on every path, including every
+// early return and every way out of a loop:
+//   - keeping one past the end of its scope, a return, a break or a continue, or
+//     discarding a call's result, is error[CWE-772] (missing release of a resource);
+//   - releasing one twice, or inside a loop that may run again, is error[CWE-1341];
+//   - using one after it has been released is error[CWE-672].
+// A value is released when it is moved: passed to a function parameter, returned,
+// or used to initialise or assign another variable. A method borrows its receiver.
+// The module that declares the struct ends a value's life with destroy(v).
+// The analysis is flow-sensitive and path-exact for if, match, loops, && and ||;
+// what it cannot prove (a value moved inside a loop, or on one branch only) does
+// not compile. Linear values live only in locals, parameters, results and
+// optionals: they cannot be stored in fields, collections, enum values or constants.
+
+const int LIN_LIVE = 1;       // held: must be released before it goes out of scope
+const int LIN_GONE = 2;       // released or moved
+const int LIN_BORROWED = 3;   // a method's receiver: usable, never released here
+const int LIN_REPORTED = 4;   // inconsistent; already reported, no further errors
+
+struct Lin {
+    Checker c;
+    Map<int> st;               // binding id -> state, for linear bindings in scope
+    Map<Node> decl;            // binding id -> declaring node
+    List<int> order;           // bindings in scope, in declaration order
+    List<int> loop_mark;       // order.len() at entry to each enclosing loop
+    List<Map<int>> loop_entry; // binding states at entry to each enclosing loop
+}
+
+Node? linear_struct(Checker c, Type t) {
+    if (t.k != TY_STRUCT) { return none; }
+    if (let st = c.structs.get(t.name)) {
+        if (st.n == 1) { return st; }
+    }
+    return none;
+}
+
+bool is_linear(Checker c, Type t) {
+    if (let _st = linear_struct(c, t)) { return true; }
+    return false;
+}
+
+// A type whose values carry a linear obligation: a linear struct or an optional one.
+bool holds_linear(Checker c, Type t) {
+    if (is_linear(c, t)) { return true; }
+    return t.k == TY_OPT && t.args.len() == 1 && is_linear(c, t.args[0]);
+}
+
+bool contains_linear(Checker c, Type t) {
+    if (is_linear(c, t)) { return true; }
+    for (int i = 0; i < t.args.len(); i += 1) {
+        if (contains_linear(c, t.args[i])) { return true; }
+    }
+    return false;
+}
+
+// Linear values may sit in a variable directly or as an optional, nowhere deeper.
+bool linear_misplaced(Checker c, Type t) {
+    if (holds_linear(c, t)) { return false; }
+    return contains_linear(c, t);
+}
+
+string lin_key(int id) { return int_to_str(id); }
+
+string lin_name(Node d) {
+    if (d.k == N_IF) { return d.s2; }
+    return d.s;
+}
+
+Map<int> lin_copy(Map<int> m) {
+    Map<int> out = new Map<int>();
+    List<string> ks = m.keys();
+    for (int i = 0; i < ks.len(); i += 1) {
+        if (let v = m.get(ks[i])) { out.set(ks[i], v); }
+    }
+    return out;
+}
+
+int lin_state(Lin l, int id) {
+    if (let v = l.st.get(lin_key(id))) { return v; }
+    return 0;
+}
+
+void lin_bind(Lin l, Node d, int state) {
+    if (d.binding_id <= 0) { return; }
+    string key = lin_key(d.binding_id);
+    l.st.set(key, state);
+    l.decl.set(key, d);
+    l.order.push(d.binding_id);
+}
+
+Type lin_type(Node d) {
+    if (d.k == N_IF) {
+        Type ot = ty_of(d.kids[0]);
+        if (ot.args.len() == 1) { return ot.args[0]; }
+    }
+    return ty_of(d);
+}
+
+string lin_desc(Lin l, int id) {
+    if (let d = l.decl.get(lin_key(id))) {
+        return "linear value '" + lin_name(d) + "' (" + type_str(lin_type(d)) + ")";
+    }
+    return "linear value";
+}
+
+// Report every binding declared since `mark` that is still held at `at`.
+void lin_held(Lin l, int mark, Node at, string where) {
+    for (int i = l.order.len() - 1; i >= mark; i -= 1) {
+        int id = l.order[i];
+        if (lin_state(l, id) == LIN_LIVE) {
+            error_at(l.c.ctx, at, "CWE-772", lin_desc(l, id) + " is still held " + where + "; release it on every path");
+            l.st.set(lin_key(id), LIN_REPORTED);
+        }
+    }
+}
+
+void lin_pop(Lin l, int mark) {
+    while (l.order.len() > mark) {
+        string key = lin_key(l.order[l.order.len() - 1]);
+        l.st.remove(key);
+        l.order.pop();
+    }
+}
+
+// Bindings whose state differs between `a` and `b`, compared over the keys of `a`.
+void lin_join(Lin l, Map<int> a, Map<int> b, Node at, string code, string what) {
+    List<string> ks = a.keys();
+    for (int i = 0; i < ks.len(); i += 1) {
+        int va = 0;
+        int vb = 0;
+        if (let x = a.get(ks[i])) { va = x; }
+        if (let y = b.get(ks[i])) { vb = y; }
+        if (va != vb && va != LIN_REPORTED && vb != LIN_REPORTED) {
+            if (let d = l.decl.get(ks[i])) {
+                error_at(l.c.ctx, at, code, "linear value '" + lin_name(d) + "' (" + type_str(lin_type(d)) + ") is released " + what);
+            }
+            a.set(ks[i], LIN_REPORTED);
+        }
+    }
+}
+
+// The expression's value is moved: a linear variable named here is released.
+void lin_move(Lin l, Node e) {
+    if (e.k == N_VAR && e.binding_id > 0 && holds_linear(l.c, ty_of(e))) {
+        int s = lin_state(l, e.binding_id);
+        if (s == LIN_LIVE) {
+            l.st.set(lin_key(e.binding_id), LIN_GONE);
+        } else if (s == LIN_GONE) {
+            error_at(l.c.ctx, e, "CWE-1341", lin_desc(l, e.binding_id) + " is released twice: it was already released or moved");
+            l.st.set(lin_key(e.binding_id), LIN_REPORTED);
+        } else if (s == LIN_BORROWED) {
+            error_at(l.c.ctx, e, "CWE-1341", "'" + e.s + "' is borrowed by this method and cannot be released here; its owner releases it");
+        }
+        return;
+    }
+    lin_parts(l, e);
+}
+
+// The expression's value is only looked at.
+void lin_use(Lin l, Node e) {
+    Type t = ty_of(e);
+    if (linear_misplaced(l.c, t)) {
+        error_at(l.c.ctx, e, "CWE-772", "linear values cannot be kept in " + type_str(t) + "; hold each one in its own variable");
+        return;
+    }
+    if (holds_linear(l.c, t)) {
+        if (e.k == N_VAR) {
+            if (e.binding_id > 0 && lin_state(l, e.binding_id) == LIN_GONE) {
+                error_at(l.c.ctx, e, "CWE-672", lin_desc(l, e.binding_id) + " is used after it was released");
+                l.st.set(lin_key(e.binding_id), LIN_REPORTED);
+            }
+            return;
+        }
+        if (e.k != N_NONE) {
+            error_at(l.c.ctx, e, "CWE-772", "the " + type_str(t) + " produced here is never released; hold it in a variable and release it");
+        }
+    }
+    lin_parts(l, e);
+}
+
+bool lin_is_method(Checker c, string name) {
+    List<string> sn = c.structs.keys();
+    for (int i = 0; i < sn.len(); i += 1) {
+        string prefix = sn[i] + "__";
+        if (name.len() > prefix.len() && name.slice(0, prefix.len()) == prefix) { return true; }
+    }
+    return false;
+}
+
+void lin_parts(Lin l, Node e) {
+    if (e.k == N_CALL) {
+        if (let f = l.c.fns.get(e.s)) {
+            bool method = lin_is_method(l.c, e.s);
+            for (int i = 0; i < e.kids.len(); i += 1) {
+                bool consumed = i < f.n && holds_linear(l.c, ty_of(f.kids[i])) && !(method && i == 0);
+                if (consumed) { lin_move(l, e.kids[i]); } else { lin_use(l, e.kids[i]); }
+            }
+            return;
+        }
+        if (e.s == "destroy" && e.kids.len() == 1) {
+            lin_move(l, e.kids[0]);
+            return;
+        }
+    }
+    if (e.k == N_BIN && (e.s == "&&" || e.s == "||") && e.kids.len() == 2) {
+        lin_use(l, e.kids[0]);
+        Map<int> before = lin_copy(l.st);
+        lin_use(l, e.kids[1]);
+        lin_join(l, before, l.st, e.kids[1], "CWE-772", "only when the right of " + e.s + " runs; release it outside the condition");
+        l.st = before;
+        return;
+    }
+    if (e.k == N_NEW) {
+        for (int j = 0; j < e.kids.len(); j += 1) {
+            if (e.kids[j].kids.len() > 0) { lin_use(l, e.kids[j].kids[0]); }
+        }
+        return;
+    }
+    for (int k = 0; k < e.kids.len(); k += 1) { lin_use(l, e.kids[k]); }
+}
+
+// Is `s` a call of the built-in destroy()? It is checked as a move and then removed:
+// the value it ends is a plain reference, so destroying it needs no code.
+bool lin_is_destroy(Lin l, Node s) {
+    if (s.k != N_EXPR || s.kids.len() != 1) { return false; }
+    Node e = s.kids[0];
+    return e.k == N_CALL && e.s == "destroy" && !l.c.fns.has("destroy") && e.kids.len() == 1 && e.kids[0].k == N_VAR;
+}
+
+bool lin_block(Lin l, Node b) {
+    int mark = l.order.len();
+    bool through = true;
+    for (int i = 0; i < b.kids.len(); i += 1) {
+        if (through) { through = lin_stmt(l, b.kids[i]); }
+    }
+    if (through) { lin_held(l, mark, b, "at the end of its block"); }
+    lin_pop(l, mark);
+    return through;
+}
+
+// Bindings that existed when the innermost loop began must be as they were then.
+void lin_loop_exit(Lin l, Node at, string how) {
+    int depth = l.loop_mark.len();
+    if (depth == 0) { return; }
+    int mark = l.loop_mark[depth - 1];
+    lin_held(l, mark, at, "at this " + how);
+    lin_join(l, l.loop_entry[depth - 1], l.st, at, "CWE-1341", "inside a loop that may run again; release it after the loop, or acquire and release it within each iteration");
+}
+
+bool lin_loop(Lin l, Node s, Node body, Node? step) {
+    l.loop_mark.push(l.order.len());
+    l.loop_entry.push(lin_copy(l.st));
+    bool through = lin_block(l, body);
+    if (through) {
+        if (let st = step) { lin_stmt(l, st); }
+        lin_loop_exit(l, s, "end of the loop body");
+    }
+    // Every way out of the loop leaves its bindings as they were on entry; one
+    // reported inside the loop is not reported again after it.
+    l.st = l.loop_entry[l.loop_entry.len() - 1];
+    l.loop_mark.pop();
+    l.loop_entry.pop();
+    return true;
+}
+
+bool lin_stmt(Lin l, Node s) {
+    int k = s.k;
+    if (k == N_BLOCK) { return lin_block(l, s); }
+    if (k == N_DECL) {
+        Type dt = ty_of(s);
+        if (linear_misplaced(l.c, dt)) {
+            error_at(l.c.ctx, s, "CWE-772", "linear values cannot be kept in " + type_str(dt) + "; hold each one in its own variable");
+        }
+        if (holds_linear(l.c, dt)) {
+            lin_move(l, s.kids[0]);
+            lin_bind(l, s, LIN_LIVE);
+        } else {
+            lin_use(l, s.kids[0]);
+        }
+        return true;
+    }
+    if (k == N_ASSIGN) {
+        Node target = s.kids[0];
+        if (holds_linear(l.c, ty_of(target)) && target.k == N_VAR && target.binding_id > 0) {
+            lin_move(l, s.kids[1]);
+            int ts = lin_state(l, target.binding_id);
+            if (ts == LIN_LIVE) {
+                error_at(l.c.ctx, s, "CWE-772", lin_desc(l, target.binding_id) + " is overwritten while still held; release it first");
+            } else if (ts == LIN_BORROWED) {
+                error_at(l.c.ctx, s, "CWE-1341", "'" + target.s + "' is borrowed by this method and cannot be replaced");
+                return true;
+            }
+            l.st.set(lin_key(target.binding_id), LIN_LIVE);
+            return true;
+        }
+        lin_use(l, target);
+        lin_use(l, s.kids[1]);
+        return true;
+    }
+    if (k == N_EXPR) {
+        if (lin_is_destroy(l, s)) {
+            lin_move(l, s.kids[0].kids[0]);
+            s.k = N_BLOCK;
+            s.kids = new List<Node>();
+            return true;
+        }
+        Node ex = s.kids[0];
+        if (holds_linear(l.c, ty_of(ex))) {
+            error_at(l.c.ctx, s, "CWE-772", "the result of this call is a " + type_str(ty_of(ex)) + " and is discarded; hold it in a variable and release it");
+            lin_parts(l, ex);
+        } else {
+            lin_use(l, ex);
+        }
+        return !(ex.k == N_CALL && ex.s == "exit" && !l.c.fns.has("exit"));
+    }
+    if (k == N_IF) {
+        Node cond = s.kids[0];
+        bool unwrap = s.n == 1 && holds_linear(l.c, ty_of(cond));
+        if (unwrap) { lin_move(l, cond); } else { lin_use(l, cond); }
+        Map<int> before = lin_copy(l.st);
+        bool then_through = false;
+        if (s.n == 1) {
+            int mark = l.order.len();
+            if (unwrap) { lin_bind(l, s, LIN_LIVE); }
+            then_through = lin_block(l, s.kids[1]);
+            if (then_through) { lin_held(l, mark, s.kids[1], "at the end of this if (let ...)"); }
+            lin_pop(l, mark);
+        } else {
+            then_through = lin_block(l, s.kids[1]);
+        }
+        Map<int> after_then = l.st;
+        l.st = before;
+        bool else_through = true;
+        if (s.kids.len() > 2) { else_through = lin_block(l, s.kids[2]); }
+        if (then_through && else_through) {
+            lin_join(l, after_then, l.st, s, "CWE-772", "on one branch of this if but not the other; release it on every path or on none");
+            l.st = after_then;
+        } else if (then_through) {
+            l.st = after_then;
+        }
+        return then_through || else_through;
+    }
+    if (k == N_WHILE) {
+        lin_use(l, s.kids[0]);
+        lin_loop(l, s, s.kids[1], none);
+        return !(s.kids[0].k == N_BOOL && s.kids[0].n == 1 && !breaks_out(s.kids[1]));
+    }
+    if (k == N_FOR) {
+        int mark = l.order.len();
+        lin_stmt(l, s.kids[0]);
+        lin_use(l, s.kids[1]);
+        lin_loop(l, s, s.kids[3], s.kids[2]);
+        lin_held(l, mark, s, "at the end of the loop");
+        lin_pop(l, mark);
+        return true;
+    }
+    if (k == N_RETURN) {
+        if (s.kids.len() > 0) {
+            if (holds_linear(l.c, ty_of(s.kids[0]))) { lin_move(l, s.kids[0]); } else { lin_use(l, s.kids[0]); }
+        }
+        lin_held(l, 0, s, "when the function returns here");
+        return false;
+    }
+    if (k == N_BREAK) {
+        lin_loop_exit(l, s, "break");
+        return false;
+    }
+    if (k == N_CONTINUE) {
+        lin_loop_exit(l, s, "continue");
+        return false;
+    }
+    if (k == N_MATCH) {
+        lin_use(l, s.kids[0]);
+        Map<int> start = lin_copy(l.st);
+        Map<int>? joined = none;
+        for (int i = 1; i < s.kids.len(); i += 1) {
+            Node cs = s.kids[i];
+            l.st = lin_copy(start);
+            if (lin_block(l, cs.kids[cs.kids.len() - 1])) {
+                if (let j = joined) {
+                    lin_join(l, j, l.st, cs, "CWE-772", "in some cases of this match but not others; release it in every case or in none");
+                } else {
+                    joined = l.st;
+                }
+            }
+        }
+        if (let fin = joined) {
+            l.st = fin;
+            return true;
+        }
+        l.st = start;
+        return false;
+    }
+    for (int a = 0; a < s.kids.len(); a += 1) { lin_use(l, s.kids[a]); }
+    return true;
+}
+
+void lin_body(Checker c, Node owner, int nparams, Node body, bool method) {
+    Lin l = new Lin{c: c, st: new Map<int>(), decl: new Map<Node>(), order: new List<int>(),
+        loop_mark: new List<int>(), loop_entry: new List<Map<int>>()};
+    for (int i = 0; i < nparams; i += 1) {
+        Node prm = owner.kids[i];
+        Type pt = ty_of(prm);
+        if (linear_misplaced(c, pt)) {
+            error_at(c.ctx, prm, "CWE-772", "linear values cannot be kept in " + type_str(pt) + "; pass each one as its own parameter");
+        }
+        if (holds_linear(c, pt)) {
+            int state = LIN_LIVE;
+            if ((method && i == 0) || owner.k == N_POLICY) { state = LIN_BORROWED; }
+            lin_bind(l, prm, state);
+        }
+    }
+    if (lin_block(l, body)) { lin_held(l, 0, body, "when the function ends"); }
+}
+
+void check_linear(Checker c, List<Node> decls) {
+    bool any = false;
+    List<string> sn = c.structs.keys();
+    for (int i = 0; i < sn.len(); i += 1) {
+        if (let st = c.structs.get(sn[i])) {
+            if (st.n == 1) { any = true; }
+        }
+    }
+    if (!any) { return; }
+    for (int d = 0; d < decls.len(); d += 1) {
+        Node n = decls[d];
+        if (n.k == N_FN) {
+            if (linear_misplaced(c, ty_of(n))) {
+                error_at(c.ctx, n, "CWE-772", "linear values cannot be returned inside " + type_str(ty_of(n)));
+            }
+            lin_body(c, n, n.n, n.kids[n.n], lin_is_method(c, n.s));
+        }
+        if (n.k == N_POLICY) { lin_body(c, n, n.n, n.kids[n.n], false); }
+        if (n.k == N_TEST) { lin_body(c, n, 0, n.kids[0], false); }
+    }
+}
+
+// ---- data guarded by its lock (K1.2) ------------------------------------------
+//
+// The fields of a `lockable struct` can be read or changed only inside
+// `locking (v) { ... }` for the same variable or field path `v`, so the lock is
+// held whenever the data is touched (CWE-667). The critical section is a block:
+// the lock is released on every way out of it, so a missing or unbalanced unlock
+// cannot be written. Taking a lock already held is a self-deadlock (CWE-833).
+// Fields hold only plain values or other lockable structs, so no reference to the
+// protected data outlives the lock, and the locked path cannot be reassigned
+// inside its own critical section. Capstan has no threads yet, so the lock does
+// nothing at run time: the block compiles to its body.
+
+bool guarded_field_ok(Checker c, Type t) {
+    if (t.k == TY_INT || t.k == TY_BOOL || t.k == TY_STR || t.k == TY_TAINT || t.k == TY_ENUM) { return true; }
+    if (t.k == TY_STRUCT) {
+        if (let st = c.structs.get(t.name)) { return st.n == 2; }
+    }
+    return false;
+}
+
+string path_text(Node e) {
+    if (e.k == N_VAR) { return e.s; }
+    if (e.k == N_GETF && e.kids.len() == 1) { return path_text(e.kids[0]) + "." + e.s; }
+    return "...";
+}
+
+bool lock_held(Checker c, Node path) {
+    if (!pure_path(path)) { return false; }
+    for (int i = 0; i < c.held.len(); i += 1) {
+        if (same_path(c.held[i], path)) { return true; }
+    }
+    return false;
+}
+
+// Is `target` a held path, or a prefix of one (so assigning it changes what is held)?
+bool rebinds_held(Checker c, Node target) {
+    if (!pure_path(target)) { return false; }
+    for (int i = 0; i < c.held.len(); i += 1) {
+        Node h = c.held[i];
+        bool walking = true;
+        while (walking) {
+            if (same_path(h, target)) { return true; }
+            if (h.k == N_GETF && h.kids.len() == 1) { h = h.kids[0]; } else { walking = false; }
+        }
+    }
+    return false;
+}
+
+void check_locking(Checker c, Node s) {
+    Node path = s.kids[0];
+    Type lt = check_expr(c, path);
+    bool is_guarded = false;
+    if (lt.k == TY_STRUCT) {
+        if (let st = c.structs.get(lt.name)) { is_guarded = st.n == 2; }
+    }
+    if (!is_guarded) {
+        if (lt.k != TY_ERR) { error_at(c.ctx, s, "", "locking needs a value of a lockable struct, found " + type_str(lt)); }
+    } else if (!pure_path(path) || path.k == N_INDEX) {
+        error_at(c.ctx, s, "CWE-667", "locking needs a variable or field path, so the compiler can tell which data the lock covers");
+    } else if (lock_held(c, path)) {
+        error_at(c.ctx, s, "CWE-833", "the lock of '" + path_text(path) + "' is already held here; taking it again deadlocks");
+    }
+    if (s.kids[1].kids.len() == 0) {
+        warn_at(c.ctx, s, "CWE-585", "empty critical section: taking a lock and doing nothing under it is a mistake or a missing statement");
+    }
+    c.held.push(path);
+    check_block(c, s.kids[1]);
+    c.held.pop();
+    // The lock has no run-time effect yet: the critical section is its body.
+    Node body = s.kids[1];
+    s.k = N_BLOCK;
+    s.kids = new List<Node>();
+    s.kids.push(body);
+    // Remembered for the lock-order pass (K1.4); the backends ignore both.
+    if (is_guarded) {
+        s.s = lt.name;
+        s.s2 = "locking";
+    }
+}
+
+// ---- lock ordering (K1.4) ----------------------------------------------------
+//
+// `lock_order A < B < C;` declares the order in which locks of lockable types may
+// be taken. A lock may be taken while others are held only if every held type is
+// declared before it, so self-deadlock (AA) and ABBA cycles cannot be written:
+// taking two locks of the same type, or of types with no declared order, is
+// error[CWE-833]. The rule follows calls: each function's summary is every
+// lockable type it, or anything it calls, may lock, and calling it while holding
+// a lock is checked against that summary. Declarations must not form a cycle.
+
+bool lo_lockable(Checker c, string name) {
+    if (let st = c.structs.get(name)) { return st.n == 2; }
+    return false;
+}
+
+// Pairs "A<B" of the declared order, closed transitively.
+Map<int> lo_pairs(Checker c, List<Node> decls) {
+    Map<int> pairs = new Map<int>();
+    for (int d = 0; d < decls.len(); d += 1) {
+        Node lo = decls[d];
+        if (lo.k == N_LOCK_ORDER) {
+            for (int i = 0; i < lo.kids.len(); i += 1) {
+                if (!lo_lockable(c, lo.kids[i].s)) {
+                    error_at(c.ctx, lo.kids[i], "", "lock_order names '" + lo.kids[i].s + "', which is not a lockable struct");
+                }
+                for (int j = i + 1; j < lo.kids.len(); j += 1) { pairs.set(lo.kids[i].s + "<" + lo.kids[j].s, 1); }
+            }
+        }
+    }
+    bool grew = true;
+    while (grew) {
+        grew = false;
+        List<string> ks = pairs.keys();
+        for (int a = 0; a < ks.len(); a += 1) {
+            List<string> ab = split_lt(ks[a]);
+            for (int b = 0; b < ks.len(); b += 1) {
+                List<string> bc = split_lt(ks[b]);
+                string joined = ab[0] + "<" + bc[1];
+                if (ab[1] == bc[0] && !pairs.has(joined)) {
+                    pairs.set(joined, 1);
+                    grew = true;
+                }
+            }
+        }
+    }
+    return pairs;
+}
+
+List<string> split_lt(string pair) {
+    List<string> out = new List<string>();
+    for (int i = 0; i < pair.len(); i += 1) {
+        if (pair.at(i) == '<') {
+            out.push(pair.slice(0, i));
+            out.push(pair.slice(i + 1, pair.len()));
+            return out;
+        }
+    }
+    out.push(pair);
+    out.push("");
+    return out;
+}
+
+// The function a call node reaches, or "": a call to a declared function, or a method call on
+// a struct, which reaches the lifted function Struct__method.
+string lo_callee(Checker c, Node n) {
+    if (n.k == N_CALL && c.fns.has(n.s)) { return n.s; }
+    if (n.k == N_METHOD && n.kids.len() > 0) {
+        Type rt = ty_of(n.kids[0]);
+        if (rt.k == TY_STRUCT && c.fns.has(rt.name + "__" + n.s)) { return rt.name + "__" + n.s; }
+    }
+    return "";
+}
+
+// Direct facts for one body: "T" for each lockable type locked, ">g" for each call.
+void lo_collect(Checker c, Node n, string owner, Map<int> facts) {
+    if (n.k == N_BLOCK && n.s2 == "locking") { facts.set(owner + "|" + n.s, 1); }
+    string callee = lo_callee(c, n);
+    if (callee != "") { facts.set(owner + ">" + callee, 1); }
+    for (int i = 0; i < n.kids.len(); i += 1) { lo_collect(c, n.kids[i], owner, facts); }
+}
+
+// Every lockable type each function may lock, through calls, to a fixpoint.
+Map<int> lo_summaries(Checker c, List<Node> decls) {
+    Map<int> facts = new Map<int>();
+    for (int d = 0; d < decls.len(); d += 1) {
+        Node f = decls[d];
+        if (f.k == N_FN) { lo_collect(c, f.kids[f.n], f.s, facts); }
+        if (f.k == N_POLICY && f.kids.len() > f.n) { lo_collect(c, f.kids[f.n], "policy:" + f.s, facts); }
+    }
+    bool grew = true;
+    while (grew) {
+        grew = false;
+        List<string> ks = facts.keys();
+        for (int i = 0; i < ks.len(); i += 1) {
+            string edge = ks[i];
+            int at = -1;
+            for (int p = 0; p < edge.len(); p += 1) {
+                if (at < 0 && edge.at(p) == '>') { at = p; }
+            }
+            if (at > 0) {
+                string caller = edge.slice(0, at);
+                string callee = edge.slice(at + 1, edge.len());
+                for (int j = 0; j < ks.len(); j += 1) {
+                    string prefix = callee + "|";
+                    if (ks[j].len() > prefix.len() && ks[j].slice(0, prefix.len()) == prefix) {
+                        string key = caller + "|" + ks[j].slice(prefix.len(), ks[j].len());
+                        if (!facts.has(key)) {
+                            facts.set(key, 1);
+                            grew = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return facts;
+}
+
+void lo_order_ok(Checker c, Map<int> pairs, List<string> held, string taken, Node at, string how) {
+    for (int i = 0; i < held.len(); i += 1) {
+        if (held[i] == taken) {
+            error_at(c.ctx, at, "CWE-833", how + " a " + taken + " lock while a " + taken + " lock is held: two locks of one type can be taken in opposite orders (ABBA deadlock)");
+        } else if (!pairs.has(held[i] + "<" + taken)) {
+            error_at(c.ctx, at, "CWE-833", how + " a " + taken + " lock while a " + held[i] + " lock is held, but no lock_order puts " + held[i] + " before " + taken + "; declare lock_order " + held[i] + " < " + taken + "; or take them separately");
+        }
+    }
+}
+
+void lo_walk(Checker c, Map<int> pairs, Map<int> sums, List<string> types, Node n, List<string> held) {
+    if (n.k == N_BLOCK && n.s2 == "locking") {
+        lo_order_ok(c, pairs, held, n.s, n, "takes");
+        held.push(n.s);
+        for (int i = 0; i < n.kids.len(); i += 1) { lo_walk(c, pairs, sums, types, n.kids[i], held); }
+        held.pop();
+        return;
+    }
+    string callee = lo_callee(c, n);
+    if (callee != "" && held.len() > 0) {
+        for (int t = 0; t < types.len(); t += 1) {
+            if (sums.has(callee + "|" + types[t])) { lo_order_ok(c, pairs, held, types[t], n, "calls " + callee + "(), which takes"); }
+        }
+    }
+    for (int k = 0; k < n.kids.len(); k += 1) { lo_walk(c, pairs, sums, types, n.kids[k], held); }
+}
+
+void check_lock_order(Checker c, List<Node> decls) {
+    List<string> types = new List<string>();
+    List<string> sn = c.structs.keys();
+    for (int i = 0; i < sn.len(); i += 1) {
+        if (lo_lockable(c, sn[i])) { types.push(sn[i]); }
+    }
+    Map<int> pairs = lo_pairs(c, decls);
+    for (int t = 0; t < types.len(); t += 1) {
+        if (pairs.has(types[t] + "<" + types[t])) {
+            for (int d = 0; d < decls.len(); d += 1) {
+                if (decls[d].k == N_LOCK_ORDER && uses_var(decls[d], types[t])) {
+                    error_at(c.ctx, decls[d], "CWE-833", "lock_order declarations put " + types[t] + " before itself: the order has a cycle");
+                }
+            }
+        }
+    }
+    if (types.len() == 0 || error_count(c.ctx) > 0) { return; }
+    Map<int> sums = lo_summaries(c, decls);
+    // A policy is evaluated by every authorize and every call of a protected function, under
+    // whatever locks the caller holds, so a lock taken in it (or in anything it calls) could be
+    // taken out of order or twice without appearing in the caller's code. Policies take none.
+    for (int d1 = 0; d1 < decls.len(); d1 += 1) {
+        Node pol = decls[d1];
+        if (pol.k != N_POLICY) { continue; }
+        for (int t = 0; t < types.len(); t += 1) {
+            if (sums.has("policy:" + pol.s + "|" + types[t])) {
+                error_at(c.ctx, pol, "CWE-833", "policy " + pol.s + " takes a " + types[t] + " lock (directly or through a call): a policy runs under its caller's locks wherever it is checked, so it must not take locks");
+            }
+        }
+    }
+    for (int d2 = 0; d2 < decls.len(); d2 += 1) {
+        Node f = decls[d2];
+        Node? body = none;
+        if (f.k == N_FN || f.k == N_POLICY) { body = f.kids[f.n]; }
+        if (f.k == N_TEST) { body = f.kids[0]; }
+        if (let b = body) { lo_walk(c, pairs, sums, types, b, new List<string>()); }
+    }
+}
+
+// ---- password provenance (CWE-916) ----------------------------------------------
+//
+// hash() and hash_verify() are fast, unsalted hashes. check_builtin rejects an
+// argument that names a password (mentions_name kind 2); this pass follows passwords
+// through locals, so that string s = password; hash(s) is rejected too. A local is
+// password-derived if it is declared or assigned (anywhere in the body: the pass runs
+// to a fixpoint, so statement order and loops do not matter) from an expression that
+// mentions a password-like name, a password-derived local, or secret_env(). Facts are
+// keyed by binding identity, never by spelling. Not followed: aggregates (a password
+// pushed into a list or stored in a struct field with an innocent name) and calls into
+// other functions; mentions_name still catches a password named inside the argument.
+
+bool pw_derived(Map<int> d, Node e) {
+    if ((e.k == N_VAR || e.k == N_GETF) && looks_password(e.s)) { return true; }
+    if (e.k == N_VAR && e.binding_id > 0 && d.has(int_to_str(e.binding_id))) { return true; }
+    if (e.k == N_CALL && e.s == "secret_env") { return true; }
+    for (int i = 0; i < e.kids.len(); i += 1) {
+        if (pw_derived(d, e.kids[i])) { return true; }
+    }
+    return false;
+}
+
+void pw_mark(Map<int> d, int binding_id, Map<int> changed) {
+    string key = int_to_str(binding_id);
+    if (binding_id > 0 && !d.has(key)) {
+        d.set(key, 1);
+        changed.set("changed", 1);
+    }
+}
+
+bool pw_texty(Type t) {
+    if (t.k == TY_OPT && t.args.len() > 0) { return pw_texty(t.args[0]); }
+    return t.k == TY_STR || t.k == TY_TAINT;
+}
+
+void pw_walk(Map<int> d, Node n, Map<int> changed) {
+    if (n.k == N_DECL && pw_texty(ty_of(n)) && pw_derived(d, n.kids[0])) { pw_mark(d, n.binding_id, changed); }
+    if (n.k == N_ASSIGN && n.kids[0].k == N_VAR && pw_texty(ty_of(n.kids[0])) && pw_derived(d, n.kids[1])) {
+        pw_mark(d, n.kids[0].binding_id, changed);
+    }
+    if (n.k == N_IF && n.n == 1 && pw_derived(d, n.kids[0])) { pw_mark(d, n.binding_id, changed); }
+    for (int k = 0; k < n.kids.len(); k += 1) { pw_walk(d, n.kids[k], changed); }
+}
+
+void pw_report(Checker c, Map<int> d, Node n) {
+    if (n.k == N_CALL && (n.s == "hash" || n.s == "hash_verify") && n.kids.len() > 0) {
+        Node a = n.kids[0];
+        Type at = ty_of(a);
+        // Already reported by check_builtin: Secret, Tainted, or a password named in a.
+        if (at.k != TY_SECRET && at.k != TY_TAINT && !mentions_name(a, 2) && pw_derived(d, a)) {
+            error_at(c.ctx, n, "CWE-916", n.s + "() of a value assigned from a password: it is a fast, unsalted hash and must not be used for passwords; use hash_password() and verify_password()");
+        }
+    }
+    for (int k = 0; k < n.kids.len(); k += 1) { pw_report(c, d, n.kids[k]); }
+}
+
+void pw_body(Checker c, Node body) {
+    Map<int> d = new Map<int>();
+    Map<int> changed = new Map<int>();
+    changed.set("changed", 1);
+    // Each round marks at least one more binding, so this ends within the body's
+    // binding count; the bound only guards against a defect.
+    int rounds = 0;
+    while (changed.has("changed") && rounds < 4096) {
+        changed = new Map<int>();
+        pw_walk(d, body, changed);
+        rounds += 1;
+    }
+    if (changed.has("changed")) {
+        error_at(c.ctx, body, "CWE-916", "password provenance analysis did not reach a fixpoint; refusing to compile");
+        return;
+    }
+    pw_report(c, d, body);
+}
+
+// Every executable body: functions, policies and tests. Struct methods are included,
+// because the parser lifts each one to a top-level N_FN named Struct__method
+// (tests/reject/password_method_*.cap pin this).
+void check_password_flow(Checker c, List<Node> decls) {
+    for (int j = 0; j < decls.len(); j += 1) {
+        Node d = decls[j];
+        if (d.k == N_FN || d.k == N_POLICY) { pw_body(c, d.kids[d.n]); }
+        if (d.k == N_TEST) { pw_body(c, d.kids[0]); }
+    }
+}
+
+// ---- routes (C1, docs/architecture/ROUTES-C1.md) -------------------------------------
+//
+// route METHOD "pattern" [public] policy P load L handle H;
+// The router calls L on the request, evaluates P on L's result and, if it holds, calls H with
+// the grant and those arguments; a route whose handler is not protected(P), or whose loader does
+// not supply exactly P's arguments, does not compile (CWE-862). So there is no way to write a
+// route that skips its access check: the application never writes the authorize call.
+
+// A pattern is "/" or "/" followed by segments separated by single "/": each segment is either
+// a parameter "{name}" or static text of printable ASCII without braces, "%", "?", "#" or spaces.
+// Patterns match the normalised request path, so "." and ".." segments, empty segments ("//")
+// and a trailing "/" are refused: a pattern must not depend on how a path is normalised.
+// Returns "" when the pattern is valid, or the reason.
+string rt_pattern_error(string pat) {
+    if (pat.len() == 0 || pat.at(0) != '/') { return "must start with /"; }
+    // The checker sees the literal's escaped form: any backslash is an escape (a control byte,
+    // a quote) or a literal backslash, which some servers read as "/". None belongs in a path.
+    for (int i = 0; i < pat.len(); i += 1) {
+        if (pat.at(i) == '\\') { return "must not contain escapes or backslashes"; }
+    }
+    if (pat == "/") { return ""; }
+    if (pat.at(pat.len() - 1) == '/') { return "must not end with /"; }
+    List<string> segs = rt_segments(pat);
+    Map<int> names = new Map<int>();
+    for (int i = 0; i < segs.len(); i += 1) {
+        string sg = segs[i];
+        if (sg.len() == 0) { return "must not contain an empty segment (//)"; }
+        if (sg == "." || sg == "..") { return "must not contain a . or .. segment"; }
+        if (sg.at(0) == '{') {
+            if (sg.len() < 3 || sg.at(sg.len() - 1) != '}') { return "names a parameter as {name}, filling the whole segment"; }
+            for (int j = 1; j < sg.len() - 1; j += 1) {
+                int d = sg.at(j);
+                bool ok = (d >= 'a' && d <= 'z') || (d >= 'A' && d <= 'Z') || d == '_' || (j > 1 && d >= '0' && d <= '9');
+                if (!ok) { return "has a parameter name that is not an identifier"; }
+            }
+            string nm = sg.slice(1, sg.len() - 1);
+            if (names.has(nm)) { return "names parameter {" + nm + "} twice"; }
+            names.set(nm, 1);
+        } else {
+            for (int j = 0; j < sg.len(); j += 1) {
+                int ch = sg.at(j);
+                if (ch == '{' || ch == '}') { return "names a parameter as {name}, filling the whole segment"; }
+                if (ch == '%' || ch == '?' || ch == '#' || ch < 33 || ch > 126) { return "must not contain spaces, %, ?, # or non-ASCII text"; }
+            }
+        }
+    }
+    return "";
+}
+
+// The segments of a pattern after its leading "/".
+List<string> rt_segments(string pat) {
+    List<string> out = new List<string>();
+    int start = 1;
+    for (int i = 1; i <= pat.len(); i += 1) {
+        if (i == pat.len() || pat.at(i) == '/') {
+            out.push(pat.slice(start, i));
+            start = i + 1;
+        }
+    }
+    return out;
+}
+
+string rt_lower(string t) {
+    string out = "";
+    for (int i = 0; i < t.len(); i += 1) {
+        int ch = t.at(i);
+        if (ch >= 'A' && ch <= 'Z') { ch = ch + 32; }
+        out = out + char_str(ch);
+    }
+    return out;
+}
+
+// Whether some request path could match both patterns: the same number of segments, and at
+// each position equal static text (ignoring letter case, since servers differ on it) or a
+// parameter on either side. Covers duplicates that differ only in parameter names or case, and a
+// static route shadowed by a parameter route.
+bool rt_overlap(string a, string b) {
+    if (a == "/" || b == "/") { return a == b; }
+    List<string> x = rt_segments(a);
+    List<string> y = rt_segments(b);
+    if (x.len() != y.len()) { return false; }
+    for (int i = 0; i < x.len(); i += 1) {
+        bool px = x[i].len() > 0 && x[i].at(0) == '{';
+        bool py = y[i].len() > 0 && y[i].at(0) == '{';
+        if (!px && !py && rt_lower(x[i]) != rt_lower(y[i])) { return false; }
+    }
+    return true;
+}
+
+// A loader runs before the policy is evaluated, and the policy itself before the decision, so
+// neither may act on the world or change state that outlives the request: through every
+// function and method they reach, they may call only the builtins listed here (reads and pure
+// computation), and may not assign to a field or element or call a collection's mutating
+// methods (a constant can hold a struct, list or map, and a change to it would survive a
+// denial). Locals may be assigned. An allow-list, so a builtin added later is refused until it
+// is classified. Returns "" when the builtin is allowed, or its name.
+string rt_effect_builtin(string f) {
+    if (f == "int_to_str" || f == "char_str" || f == "join" || f == "to_text" || f == "taint" || f == "taint_char") { return ""; }
+    if (f == "validate_ident" || f == "validate_int" || f == "validate_path" || f == "validate_range") { return ""; }
+    if (f == "escape_c" || f == "escape_html" || f == "escape_log" || f == "escape_csv" || f == "escape_json") { return ""; }
+    if (f == "wrapping_add" || f == "wrapping_sub" || f == "wrapping_mul" || f == "wrapping_shl") { return ""; }
+    if (f == "hash" || f == "hash_verify" || f == "verify_password" || f == "needs_rehash" || f == "secret_eq") { return ""; }
+    if (f == "read_file" || f == "clock_now_ms") { return ""; }
+    return f;
+}
+
+// The built-in collection and string methods that only read: an allow-list, like the builtins,
+// so a mutating method (push, set, remove_at, ...) or one added later is refused.
+bool rt_read_method(string m) {
+    return m == "len" || m == "at" || m == "get" || m == "has" || m == "keys" || m == "slice";
+}
+
+string rt_effect_fn(Checker c, Node f, Map<int> seen) {
+    if (seen.has(f.s)) { return ""; }
+    seen.set(f.s, 1);
+    if (f.s2 != "") { return "protected function '" + f.s + "'"; }
+    if (f.kids.len() <= f.n) { return ""; }
+    return rt_effect_node(c, f.kids[f.n], seen);
+}
+
+string rt_effect_node(Checker c, Node n, Map<int> seen) {
+    if (n.k == N_CALL) {
+        if (c.fns.has(n.s)) {
+            if (let g = c.fns.get(n.s)) {
+                string r = rt_effect_fn(c, g, seen);
+                if (r != "") { return r; }
+            }
+        } else {
+            string b = rt_effect_builtin(n.s);
+            if (b != "") { return b + "()"; }
+        }
+    }
+    if (n.k == N_METHOD && n.kids.len() > 0) {
+        Type rt = ty_of(n.kids[0]);
+        bool user = false;
+        if (rt.k == TY_STRUCT) {
+            if (let g = c.fns.get(rt.name + "__" + n.s)) {
+                user = true;
+                string r = rt_effect_fn(c, g, seen);
+                if (r != "") { return r; }
+            }
+        }
+        if (!user && !rt_read_method(n.s)) { return "a ." + n.s + "() that may change a collection"; }
+    }
+    // authorize Q(...) evaluates Q's body, which must meet the same rule
+    if (n.k == N_AUTHORIZE) {
+        if (let q = c.policies.get(n.s)) {
+            if (!seen.has("policy:" + q.s)) {
+                seen.set("policy:" + q.s, 1);
+                if (q.kids.len() > q.n) {
+                    string r = rt_effect_node(c, q.kids[q.n], seen);
+                    if (r != "") { return r; }
+                }
+            }
+        }
+    }
+    if (n.k == N_ASSIGN && n.kids.len() > 0 && n.kids[0].k != N_VAR) {
+        return "an assignment to a field or element";
+    }
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        string r = rt_effect_node(c, n.kids[i], seen);
+        if (r != "") { return r; }
+    }
+    return "";
+}
+
+// The parameter types of f from index start.
+List<Type> rt_params(Node f, int start) {
+    List<Type> out = new List<Type>();
+    for (int i = start; i < f.n; i += 1) { out.push(ty_of(f.kids[i])); }
+    return out;
+}
+
+bool rt_same(List<Type> a, List<Type> b) {
+    if (a.len() != b.len()) { return false; }
+    for (int i = 0; i < a.len(); i += 1) {
+        if (!type_eq(a[i], b[i])) { return false; }
+    }
+    return true;
+}
+
+string rt_list(List<Type> ts) {
+    string out = "";
+    for (int i = 0; i < ts.len(); i += 1) {
+        if (i > 0) { out = out + ", "; }
+        out = out + type_str(ts[i]);
+    }
+    return "(" + out + ")";
+}
+
+void check_routes(Checker c, List<Node> decls) {
+    List<Node> earlier = new List<Node>();
+    Type? req = none;
+    Type? resp = none;
+    for (int d = 0; d < decls.len(); d += 1) {
+        Node r = decls[d];
+        if (r.k != N_ROUTE || r.kids.len() != 3) { continue; }
+        string m = r.s;
+        if (m != "GET" && m != "POST" && m != "PUT" && m != "PATCH" && m != "DELETE") {
+            error_at(c.ctx, r, "", "route method must be GET, POST, PUT, PATCH or DELETE, not '" + m + "'");
+        }
+        string why = rt_pattern_error(r.s2);
+        if (why != "") {
+            error_at(c.ctx, r, "", "route pattern \"" + r.s2 + "\" " + why);
+        }
+        string key = m + " " + r.s2;
+        for (int e = 0; e < earlier.len(); e += 1) {
+            Node o = earlier[e];
+            if (o.s == m && rt_overlap(o.s2, r.s2)) {
+                if (o.s2 == r.s2) {
+                    error_at(c.ctx, r, "CWE-862", "route " + key + " is declared more than once");
+                } else {
+                    error_at(c.ctx, r, "CWE-862", "route " + key + " overlaps route " + m + " " + o.s2 + ": a request could match both, and the two may have different policies");
+                }
+            }
+        }
+        earlier.push(r);
+        Node pn = r.kids[0];
+        Node ln = r.kids[1];
+        Node hn = r.kids[2];
+        if (!c.policies.has(pn.s)) {
+            error_at(c.ctx, pn, "CWE-862", "route " + key + " names '" + pn.s + "', which is not a policy");
+            continue;
+        }
+        if (let p = c.policies.get(pn.s)) {
+            bool pub = p.s2 == "public";
+            if (r.n == 1 && !pub) {
+                error_at(c.ctx, pn, "CWE-862", "route " + key + " is declared public, but policy '" + p.s + "' is not a public policy");
+            }
+            if (r.n == 0 && pub) {
+                error_at(c.ctx, pn, "CWE-862", "route " + key + " uses public policy '" + p.s + "'; declare the route 'public policy' so its openness is visible");
+            }
+            List<Type> want = rt_params(p, 0);
+            string peff = "";
+            if (p.kids.len() > p.n) { peff = rt_effect_node(c, p.kids[p.n], new Map<int>()); }
+            if (peff != "") {
+                error_at(c.ctx, pn, "CWE-862", "route " + key + ": policy '" + p.s + "' runs before the access decision, so it must not act on the world or change shared state, but it reaches " + peff);
+            }
+            // the loader: X? L(R), with X's fields exactly P's parameters
+            if (!c.fns.has(ln.s)) { error_at(c.ctx, ln, "", "route " + key + ": loader '" + ln.s + "' is not a function"); }
+            if (let l = c.fns.get(ln.s)) {
+                if (l.s2 != "") {
+                    error_at(c.ctx, ln, "", "route " + key + ": loader '" + l.s + "' must not be protected");
+                } else {
+                    string eff = rt_effect_fn(c, l, new Map<int>());
+                    if (eff != "") {
+                        error_at(c.ctx, ln, "CWE-862", "route " + key + ": loader '" + l.s + "' runs before the access check, so it must not act on the world or change shared state, but it reaches " + eff);
+                    }
+                }
+                if (l.n != 1) {
+                    error_at(c.ctx, ln, "", "route " + key + ": loader '" + l.s + "' must take exactly one parameter, the request");
+                } else {
+                    Type rt0 = ty_of(l.kids[0]);
+                    if (let q = req) {
+                        if (!type_eq(q, rt0)) { error_at(c.ctx, ln, "", "route " + key + ": loader '" + l.s + "' takes " + type_str(rt0) + ", but other routes' loaders take " + type_str(q)); }
+                    } else {
+                        req = rt0;
+                    }
+                }
+                Type lt = ty_of(l);
+                bool ok = false;
+                if (lt.k == TY_OPT && lt.args.len() == 1 && lt.args[0].k == TY_STRUCT) {
+                    if (let st = c.structs.get(lt.args[0].name)) {
+                        List<Type> got = new List<Type>();
+                        for (int f = 0; f < st.kids.len(); f += 1) {
+                            if (st.kids[f].k == N_FIELD) { got.push(ty_of(st.kids[f])); }
+                        }
+                        ok = rt_same(got, want);
+                    }
+                }
+                if (!ok) {
+                    error_at(c.ctx, ln, "CWE-862", "route " + key + ": loader '" + l.s + "' must return an optional struct whose fields are policy " + p.s + "'s parameters " + rt_list(want) + " in order");
+                }
+            }
+            // the handler: protected(P) with Grant<P> then P's parameters, or, for a public
+            // route, unprotected with P's parameters
+            if (!c.fns.has(hn.s)) { error_at(c.ctx, hn, "CWE-862", "route " + key + ": handler '" + hn.s + "' is not a function"); }
+            if (let h = c.fns.get(hn.s)) {
+                if (r.n == 0 && h.s2 != p.s) {
+                    error_at(c.ctx, hn, "CWE-862", "route " + key + ": handler '" + h.s + "' must be protected(" + p.s + "), so that it runs only with a grant of the route's policy");
+                } else if (r.n == 0 && !rt_same(rt_params(h, 1), want)) {
+                    error_at(c.ctx, hn, "CWE-862", "route " + key + ": handler '" + h.s + "' must take Grant<" + p.s + "> and then policy " + p.s + "'s parameters " + rt_list(want));
+                }
+                if (r.n == 1 && (h.s2 != "" || !rt_same(rt_params(h, 0), want))) {
+                    error_at(c.ctx, hn, "CWE-862", "route " + key + ": the handler of a public route must be unprotected and take policy " + p.s + "'s parameters " + rt_list(want));
+                }
+                if (let q = resp) {
+                    if (!type_eq(q, ty_of(h))) { error_at(c.ctx, hn, "", "route " + key + ": handler '" + h.s + "' returns " + type_str(ty_of(h)) + ", but other routes' handlers return " + type_str(q)); }
+                } else {
+                    resp = ty_of(h);
+                }
+            }
         }
     }
 }

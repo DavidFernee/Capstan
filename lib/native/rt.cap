@@ -87,6 +87,20 @@ string rt_env_slice(int i, int from, int n) { if (i + from + n < 0) { return "";
 // status 103, as the C runtime does.
 string rt_random16() { return ""; }
 
+// os_random_bytes(n): n (1..256) bytes of operating-system randomness, for Seachest's
+// DRBG only (the checker refuses other callers). Drawn 16 bytes at a time with
+// rt_random16, which stops the program with status 103 if no secure randomness is
+// available, as the C runtime does.
+List<int> rt_os_random_bytes(int n, int loc) {
+    if (n < 1 || n > 256) { rt_panic("os_random_bytes() count outside 1..256", "CWE-789", loc); }
+    List<int> out = new List<int>();
+    while (out.len() < n) {
+        string chunk = rt_random16();
+        for (int i = 0; i < chunk.len() && out.len() < n; i += 1) { out.push(chunk.at(i)); }
+    }
+    return out;
+}
+
 // INTRINSIC: open path read-only, non-blocking, close-on-exec; -1 on failure.
 int rt_open_ro(string path) { return path.len() - path.len() - 1; }
 
@@ -313,28 +327,176 @@ const int RT_KIND_ATOMIC = 1;
 const int RT_KIND_REFARRAY = 2;
 const int RT_KIND_FIXED = 3;
 
-int rt_word(int offset) { return rt_peek(rt_data_base() + offset); }
+// ---- checked memory ------------------------------------------------------------
+//
+// The collector and allocator work on raw words (rt_peek, rt_poke, rt_zero), which no
+// program can reach (native.cap refuses calls from outside this file). Inside this
+// file every raw access is checked before it is made, so a mistake in the collector
+// stops the program (status 101) instead of reading or writing outside its memory.
+// tests/native/checked_collector.py fails if any other function uses them, and
+// injects faults to show that each kind of check stops the program.
+//
+// The accessors below each serve one region:
+//
+//   rt_word, rt_set_word       the collector's fixed words: offsets 0 .. RT_D_FIXED_END
+//   rt_hword, rt_set_hword     the heap: [heap base, heap end); before the heap proper is
+//                              reserved, the start-up heap [end - RT_BOOT_HEAP, end)
+//   rt_link, rt_set_link       a free-list head (fixed words) or a free block's link
+//   rt_bitmap_at               the block-start bitmap, reached only from a heap address
+//   rt_mark_pop, rt_mark_clear the mark stack, its depth bounded by the bumped heap / 16
+//   rt_table, rt_root          the compiler's tables and globals in the data segment
+//   rt_stack_word              stack frames, above the stack limit
+//
+// The paths that run once per allocation, reference or block (rt_init_block,
+// rt_set_start, rt_is_start, rt_mark_word, rt_trace, rt_safepoint, rt_sweep) check
+// inline instead: each first shows the range it works in to lie in its region, then
+// accesses words inside that range. A call per word made collection several times
+// slower in the native backend.
+//
+// RT_D_FIXED_END, RT_D_STACK_LIMIT and RT_BOOT_HEAP are ND_FIXED_END, ND_STACK_LIMIT
+// and NX_BOOT_HEAP of native.cap.
 
-void rt_set_word(int offset, int v) { rt_poke(rt_data_base() + offset, v); }
+const int RT_D_STACK_LIMIT = 4176;
+const int RT_D_FIXED_END = 4888;
+const int RT_BOOT_HEAP = 1048576;
+
+// A failed check. No allocation: the heap may be what is wrong.
+void rt_mem_fault(string what, string cwe) {
+    rt_sys_write_err("capstan: runtime check failed in the collector: ");
+    rt_sys_write_err(what);
+    rt_sys_write_err(" [");
+    rt_sys_write_err(cwe);
+    rt_sys_write_err(" prevented]\n");
+    rt_sys_exit(101);
+}
+
+// One of the collector's fixed words, by offset.
+int rt_word(int offset) {
+    if (offset < 0 || offset >= RT_D_FIXED_END || (offset & 7) != 0) { rt_mem_fault("a data word outside the collector's fixed words", "CWE-125"); }
+    return rt_peek(rt_data_base() + offset);
+}
+
+void rt_set_word(int offset, int v) {
+    if (offset < 0 || offset >= RT_D_FIXED_END || (offset & 7) != 0) { rt_mem_fault("a data word outside the collector's fixed words", "CWE-787"); }
+    rt_poke(rt_data_base() + offset, v);
+}
+
+// Whether [a, a + n) is a word-aligned range inside the heap: the heap proper once
+// reserved, the start-up heap before. Reads the fixed words directly, as rt_word would,
+// because every heap access comes through here.
+bool rt_in_heap(int a, int n) {
+    int d = rt_data_base();
+    int lo = rt_peek(d + RT_D_HEAP_BASE);
+    int hi = rt_peek(d + RT_D_HEAP_END);
+    if (lo == 0) { lo = hi - RT_BOOT_HEAP; }
+    return (a & 7) == 0 && n >= 0 && a >= lo && a <= hi - n;
+}
+
+// A word of the heap.
+int rt_hword(int a) {
+    int d = rt_data_base();
+    int lo = rt_peek(d + RT_D_HEAP_BASE);
+    int hi = rt_peek(d + RT_D_HEAP_END);
+    if (lo == 0) { lo = hi - RT_BOOT_HEAP; }
+    if ((a & 7) != 0 || a < lo || a > hi - 8) { rt_mem_fault("a read outside the heap", "CWE-125"); }
+    return rt_peek(a);
+}
+
+void rt_set_hword(int a, int v) {
+    int d = rt_data_base();
+    int lo = rt_peek(d + RT_D_HEAP_BASE);
+    int hi = rt_peek(d + RT_D_HEAP_END);
+    if (lo == 0) { lo = hi - RT_BOOT_HEAP; }
+    if ((a & 7) != 0 || a < lo || a > hi - 8) { rt_mem_fault("a write outside the heap", "CWE-787"); }
+    rt_poke(a, v);
+}
+
+// A free-list link: a list head among the fixed words, or a free block's link word.
+int rt_link(int a) {
+    int heads = rt_data_base() + RT_D_FREE;
+    if (a >= heads && a <= heads + RT_SMALL_BLOCK) { return rt_word(a - rt_data_base()); }
+    return rt_hword(a);
+}
+
+void rt_set_link(int a, int v) {
+    int heads = rt_data_base() + RT_D_FREE;
+    if (a >= heads && a <= heads + RT_SMALL_BLOCK) {
+        rt_set_word(a - rt_data_base(), v);
+        return;
+    }
+    rt_set_hword(a, v);
+}
+
+// The bitmap word holding a block's start bit, which is bit (block - base) / 8 % 64.
+// The bitmap has a bit for every word of the reserved heap and its panic reserve.
+int rt_bitmap_at(int block) {
+    int d = rt_data_base();
+    int base = rt_peek(d + RT_D_HEAP_BASE);
+    if (base == 0 || block < base || (block & 7) != 0 || block >= rt_peek(d + RT_D_HEAP_END)) { rt_mem_fault("a block-start bit for an address outside the heap", "CWE-787"); }
+    return rt_peek(d + RT_D_BITMAP) + 8 * ((block - base) >>> 9);
+}
+
+// The mark stack: [depth][blocks]. Marked blocks are distinct blocks of at least 16
+// bytes (the header) below the bump pointer, so the depth never exceeds the bumped heap
+// over 16. The stack's reservation (native.cap) is half the heap limit plus a page, so
+// that depth fits: collection never runs once the heap is exhausted, so the bump pointer
+// is within the limit. The one push is in rt_mark_word.
+
+// The block on top of the mark stack, popped, or 0 if the stack is empty.
+int rt_mark_pop(int stack) {
+    int d = rt_data_base();
+    int n = rt_peek(stack);
+    if (n == 0) { return 0; }
+    if (n < 0 || 16 * n > rt_peek(d + RT_D_HEAP) - rt_peek(d + RT_D_HEAP_BASE)) { rt_mem_fault("mark stack corrupted", "CWE-125"); }
+    rt_poke(stack, n - 1);
+    return rt_peek(stack + 8 + 8 * (n - 1));
+}
+
+void rt_mark_clear(int stack) {
+    if (stack != rt_word(RT_D_MARKSTACK) || stack == 0) { rt_mem_fault("not the mark stack", "CWE-787"); }
+    rt_poke(stack, 0);
+}
+
+// A word the compiler wrote into the data segment past the fixed words: a layout or
+// frame descriptor, the roots table, a safepoint record, or a global.
+int rt_table(int a) {
+    if ((a & 7) != 0 || a < rt_data_base() + RT_D_FIXED_END) { rt_mem_fault("a read outside the compiler's tables", "CWE-125"); }
+    return rt_peek(a);
+}
+
+// A word that holds a root: one of the fixed words (the output and input buffers) or a
+// global in the data segment.
+int rt_root(int a) {
+    int base = rt_data_base();
+    if (a >= base && a < base + RT_D_FIXED_END) { return rt_word(a - base); }
+    return rt_table(a);
+}
+
+// A word of a stack frame, above the stack limit.
+int rt_stack_word(int a) {
+    if ((a & 7) != 0 || a < rt_word(RT_D_STACK_LIMIT)) { rt_mem_fault("a read outside the stack", "CWE-125"); }
+    return rt_peek(a);
+}
+
+// ---- the collector's blocks ----------------------------------------------------
 
 // The block-start bit of a block.
 bool rt_is_start(int block) {
-    int index = (block - rt_word(RT_D_HEAP_BASE)) / 8;
-    int w = rt_peek(rt_word(RT_D_BITMAP) + 8 * (index / 64));
-    return ((w >>> (index % 64)) & 1) == 1;
+    int w = rt_peek(rt_bitmap_at(block));
+    return ((w >>> (((block - rt_word(RT_D_HEAP_BASE)) >>> 3) & 63)) & 1) == 1;
 }
 
 void rt_set_start(int block, bool on) {
-    int bitmap = rt_word(RT_D_BITMAP);
-    if (bitmap == 0) { return; }
-    int index = (block - rt_word(RT_D_HEAP_BASE)) / 8;
-    int at = bitmap + 8 * (index / 64);
-    int bit = wrapping_shl(1, index % 64);
+    if (rt_word(RT_D_BITMAP) == 0) { return; }
+    int at = rt_bitmap_at(block);
+    int bit = wrapping_shl(1, ((block - rt_word(RT_D_HEAP_BASE)) >>> 3) & 63);
     if (on) { rt_poke(at, rt_peek(at) | bit); } else { rt_poke(at, rt_peek(at) & ~bit); }
 }
 
 // Initialise a block and return its payload.
 int rt_init_block(int block, int size, int desc) {
+    if (size < 16 || !rt_in_heap(block, size)) { rt_mem_fault("a new block that is not inside the heap", "CWE-787"); }
+    // [block, block + size) is in the heap: its words, and its start bit, may be written.
     rt_poke(block, desc);
     rt_poke(block + 8, size);
     rt_set_start(block, true);
@@ -350,7 +512,8 @@ void rt_free_run(int run, int stop) {
     }
     int q = run;
     while (q < stop) {
-        int size = rt_peek(q + 8);
+        int size = rt_hword(q + 8);
+        if (size < 16 || size % 8 != 0) { rt_mem_fault("a corrupted block size", "CWE-787"); }
         rt_free_block(q, size);
         q += size;
     }
@@ -363,11 +526,12 @@ int rt_free_head(int size) {
 }
 
 void rt_free_block(int block, int size) {
-    rt_poke(block, rt_word(RT_D_FREE_DESC));
-    rt_poke(block + 8, size);
+    if (size < RT_MIN_BLOCK || !rt_in_heap(block, size)) { rt_mem_fault("freeing a block that is not inside the heap", "CWE-787"); }
+    rt_set_hword(block, rt_word(RT_D_FREE_DESC));
+    rt_set_hword(block + 8, size);
     int head = rt_free_head(size);
-    rt_poke(block + 16, rt_peek(head));
-    rt_poke(head, block);
+    rt_set_hword(block + 16, rt_link(head));
+    rt_set_link(head, block);
 }
 
 // A free block for size bytes, or 0: an exact-size block, else part of a larger one
@@ -377,9 +541,9 @@ void rt_free_block(int block, int size) {
 int rt_take_free(int size) {
     if (size <= RT_SMALL_BLOCK) {
         int head = rt_free_head(size);
-        int b = rt_peek(head);
+        int b = rt_link(head);
         if (b != 0) {
-            rt_poke(head, rt_peek(b + 16));
+            rt_set_link(head, rt_hword(b + 16));
             return b;
         }
     }
@@ -388,11 +552,11 @@ int rt_take_free(int size) {
     if (size <= RT_SMALL_BLOCK) {
         for (int c = size + RT_MIN_BLOCK; c <= RT_SMALL_BLOCK; c += 8) {
             int head2 = rt_free_head(c);
-            int b2 = rt_peek(head2);
+            int b2 = rt_link(head2);
             if (b2 != 0) {
-                rt_poke(head2, rt_peek(b2 + 16));
+                rt_set_link(head2, rt_hword(b2 + 16));
                 rt_free_block(b2 + size, c - size);
-                rt_poke(b2 + 8, size);
+                rt_set_hword(b2 + 8, size);
                 return b2;
             }
         }
@@ -403,19 +567,19 @@ int rt_take_free(int size) {
 // First fit in the list at head, split when the rest can stand as a block of its own.
 int rt_take_fit(int head, int size) {
     int prev = head;
-    int cur = rt_peek(head);
+    int cur = rt_link(head);
     while (cur != 0) {
-        int have = rt_peek(cur + 8);
+        int have = rt_hword(cur + 8);
         if (have >= size) {
-            rt_poke(prev, rt_peek(cur + 16));
+            rt_set_link(prev, rt_hword(cur + 16));
             if (have - size >= RT_MIN_BLOCK) {
                 rt_free_block(cur + size, have - size);
-                rt_poke(cur + 8, size);
+                rt_set_hword(cur + 8, size);
             }
             return cur;
         }
         prev = cur + 16;
-        cur = rt_peek(cur + 16);
+        cur = rt_hword(cur + 16);
     }
     return 0;
 }
@@ -454,13 +618,13 @@ int rt_gc_alloc(int size, int desc, int frame, int ret, int sp) {
     // A free-list block keeps its own size (a large one may be bigger than asked); a
     // bumped block has exactly the size asked.
     int b = rt_take_free(size);
-    if (b != 0) { return rt_init_block(b, rt_peek(b + 8), desc); }
+    if (b != 0) { return rt_init_block(b, rt_hword(b + 8), desc); }
     b = rt_bump(size, rt_word(RT_D_HEAP_END));
     if (b != 0) { return rt_init_block(b, size, desc); }
     if (!collected) {
         rt_gc_collect(frame, ret, sp);
         b = rt_take_free(size);
-        if (b != 0) { return rt_init_block(b, rt_peek(b + 8), desc); }
+        if (b != 0) { return rt_init_block(b, rt_hword(b + 8), desc); }
         b = rt_bump(size, rt_word(RT_D_HEAP_END));
         if (b != 0) { return rt_init_block(b, size, desc); }
     }
@@ -468,12 +632,21 @@ int rt_gc_alloc(int size, int desc, int frame, int ret, int sp) {
     return 0;
 }
 
-// Mark the block a word refers to, if it is one.
+// Mark the block a word refers to, if it is one. This and rt_trace run for every
+// reference the collector meets, so they check their accesses inline rather than call
+// rt_hword: every address they read or write is first shown to lie in [base, top), the
+// blocks below the bump pointer, and top is checked to lie within the heap.
 void rt_mark_word(int v, int stack) {
-    int base = rt_word(RT_D_HEAP_BASE);
-    if (v < base + 16 || v >= rt_word(RT_D_HEAP) || (v - base) % 8 != 0) { return; }
+    int d = rt_data_base();
+    int base = rt_peek(d + RT_D_HEAP_BASE);
+    int top = rt_peek(d + RT_D_HEAP);
+    if (v < base + 16 || v >= top || ((v - base) & 7) != 0) { return; }
+    if (base == 0 || top > rt_peek(d + RT_D_HEAP_END)) { rt_mem_fault("marking outside the heap", "CWE-787"); }
     int block = v - 16;
-    if (!rt_is_start(block)) {
+    // The block-start bit: block is in the heap, so its bit is in the bitmap.
+    int index = (block - base) >>> 3;
+    int w = rt_peek(rt_peek(d + RT_D_BITMAP) + 8 * (index >>> 6));
+    if (((w >>> (index & 63)) & 1) != 1) {
         // Every reference is to the payload of a block; anything else in the heap is a
         // stale or corrupted reference.
         if (rt_word(RT_D_VERIFY) != 0) { rt_panic("collector found a reference into the middle of a block (CAPSTAN_GC_VERIFY)", "CWE-416", 0); }
@@ -486,21 +659,33 @@ void rt_mark_word(int v, int stack) {
     }
     if ((hdr & 1) == 1) { return; }
     rt_poke(block, hdr | 1);
+    // The mark stack, bounded as described above rt_mark_pop.
     int n = rt_peek(stack);
+    if (n < 0 || 16 * (n + 1) > top - base) { rt_mem_fault("mark stack overflow", "CWE-787"); }
     rt_poke(stack + 8 + 8 * n, block);
     rt_poke(stack, n + 1);
 }
 
 // Mark the references of one block.
 void rt_trace(int block, int stack) {
+    int d = rt_data_base();
+    int base = rt_peek(d + RT_D_HEAP_BASE);
+    int top = rt_peek(d + RT_D_HEAP);
+    if (base == 0 || block < base || ((block - base) & 7) != 0 || block > top - 16 || top > rt_peek(d + RT_D_HEAP_END)) { rt_mem_fault("tracing a block outside the heap", "CWE-125"); }
+    int size = rt_peek(block + 8);
+    if (size < 16 || size > top - block) { rt_mem_fault("tracing a block of corrupted size", "CWE-125"); }
     int desc = rt_peek(block) & ~1;
-    int kind = rt_peek(desc);
+    int kind = rt_table(desc);
     if (kind == RT_KIND_REFARRAY) {
-        int words = (rt_peek(block + 8) - 16) / 8;
-        for (int i = 0; i < words; i += 1) { rt_mark_word(rt_peek(block + 16 + 8 * i), stack); }
+        int end = block + size - 8;
+        for (int at = block + 16; at <= end; at += 8) { rt_mark_word(rt_peek(at), stack); }
     } else if (kind == RT_KIND_FIXED) {
-        int n = rt_peek(desc + 8);
-        for (int j = 0; j < n; j += 1) { rt_mark_word(rt_peek(block + 16 + 8 * rt_peek(desc + 16 + 8 * j)), stack); }
+        int n = rt_table(desc + 8);
+        for (int j = 0; j < n; j += 1) {
+            int off = 16 + 8 * rt_table(desc + 16 + 8 * j);
+            if (off < 16 || off > size - 8) { rt_mem_fault("a reference field outside its block", "CWE-125"); }
+            rt_mark_word(rt_peek(block + off), stack);
+        }
     }
 }
 
@@ -509,6 +694,8 @@ int rt_safepoint(int ret) {
     int table = rt_word(RT_D_SAFEPOINTS);
     int lo = 0;
     int hi = rt_word(RT_D_NSAFEPOINTS) - 1;
+    // The table is n pairs among the compiler's tables; mid stays in [0, n).
+    if ((table & 7) != 0 || table < rt_data_base() + RT_D_FIXED_END || hi < -1) { rt_mem_fault("a safepoint table outside the compiler's tables", "CWE-125"); }
     while (lo <= hi) {
         int mid = (lo + hi) / 2;
         int at = rt_peek(table + 16 * mid);
@@ -523,35 +710,42 @@ void rt_gc_collect(int frame, int ret, int sp) {
     rt_set_word(RT_D_COLLECTIONS, rt_word(RT_D_COLLECTIONS) + 1);
     rt_note_peak();
     int stack = rt_word(RT_D_MARKSTACK);
-    rt_poke(stack, 0);
+    rt_mark_clear(stack);
     // Roots: the data words that hold references.
     int roots = rt_word(RT_D_ROOTS);
-    int nroots = rt_peek(roots);
-    for (int r = 0; r < nroots; r += 1) { rt_mark_word(rt_peek(rt_peek(roots + 8 + 8 * r)), stack); }
+    int nroots = rt_table(roots);
+    for (int r = 0; r < nroots; r += 1) { rt_mark_word(rt_root(rt_table(roots + 8 + 8 * r)), stack); }
     // Roots: every frame, and what each pushed before its call.
     int f = frame;
     int at = ret;
     int top = sp;
     while (f != 0) {
+        // Each caller's frame is above its callee's: the walk climbs the stack and ends.
+        if (f < top) { rt_mem_fault("a frame below the one it called", "CWE-835"); }
         int rec = rt_safepoint(at);
         if (rec != 0) {
-            int n = rt_peek(rec);
-            for (int i = 0; i < n; i += 1) { rt_mark_word(rt_peek(top + 8 * rt_peek(rec + 8 + 8 * i)), stack); }
+            int n = rt_table(rec);
+            for (int i = 0; i < n; i += 1) { rt_mark_word(rt_stack_word(top + 8 * rt_table(rec + 8 + 8 * i)), stack); }
         }
-        int desc = rt_peek(f - 8);
-        int m = rt_peek(desc);
-        for (int j = 0; j < m; j += 1) { rt_mark_word(rt_peek(f + rt_peek(desc + 8 + 8 * j)), stack); }
-        at = rt_peek(f + 8);
+        int desc = rt_stack_word(f - 8);
+        int m = rt_table(desc);
+        for (int j = 0; j < m; j += 1) { rt_mark_word(rt_stack_word(f + rt_table(desc + 8 + 8 * j)), stack); }
+        at = rt_stack_word(f + 8);
         top = f + 16;
-        f = rt_peek(f);
+        f = rt_stack_word(f);
     }
-    while (rt_peek(stack) > 0) {
-        int n2 = rt_peek(stack) - 1;
-        rt_poke(stack, n2);
-        rt_trace(rt_peek(stack + 8 + 8 * n2), stack);
+    int block = rt_mark_pop(stack);
+    while (block != 0) {
+        rt_trace(block, stack);
+        block = rt_mark_pop(stack);
     }
     rt_sweep();
     rt_set_word(RT_D_INGC, 0);
+}
+
+// The range a sweep walks: aligned, inside the heap proper, below the bump pointer.
+void rt_check_sweep(int base, int end) {
+    if (base == 0 || base != rt_word(RT_D_HEAP_BASE) || end != rt_word(RT_D_HEAP) || !rt_in_heap(base, end - base)) { rt_mem_fault("a sweep outside the heap", "CWE-787"); }
 }
 
 // Free every unmarked block and rebuild the free lists. Dead blocks keep their sizes
@@ -570,9 +764,15 @@ void rt_sweep() {
         rt_sweep_quarantine();
         return;
     }
+    rt_check_sweep(base, end);
+    int bitmap = rt_word(RT_D_BITMAP);
     while (p < end) {
+        // p is a block start in [base, end): base and end were checked against the heap
+        // (rt_check_sweep), and each size is checked to stay within [p, end).
+        if (end - p < 16) { rt_mem_fault("a corrupted block size", "CWE-787"); }
         int hdr = rt_peek(p);
         int size = rt_peek(p + 8);
+        if (size < 16 || (size & 7) != 0 || size > end - p) { rt_mem_fault("a corrupted block size", "CWE-787"); }
         if (hdr != free && (hdr & 1) == 1) {
             rt_poke(p, hdr - 1);
             live += size;
@@ -583,7 +783,10 @@ void rt_sweep() {
         } else {
             if (hdr != free) {
                 // Wipe what it held: a freed block never keeps a program's data.
-                rt_set_start(p, false);
+                // [p, p + size) is in the heap proper, so its start bit is in the bitmap.
+                int index = (p - base) >>> 3;
+                int at = bitmap + 8 * (index >>> 6);
+                rt_poke(at, rt_peek(at) & ~wrapping_shl(1, index & 63));
                 rt_zero(p + 16, size - 16);
             }
             if (run == 0) { run = p; }
@@ -612,15 +815,16 @@ void rt_sweep_quarantine() {
     int live = 0;
     int p = base;
     while (p < end) {
-        int hdr = rt_peek(p);
-        int size = rt_peek(p + 8);
+        int hdr = rt_hword(p);
+        int size = rt_hword(p + 8);
+        if (size < 16 || size % 8 != 0) { rt_mem_fault("a corrupted block size", "CWE-787"); }
         if (hdr != free && hdr != RT_QUARANTINED) {
             if ((hdr & 1) == 1) {
-                rt_poke(p, hdr - 1);
+                rt_set_hword(p, hdr - 1);
                 live += size;
             } else {
-                rt_poke(p, RT_QUARANTINED);
-                for (int w = p + 16; w < p + size; w += 8) { rt_poke(w, RT_POISON); }
+                rt_set_hword(p, RT_QUARANTINED);
+                for (int w = p + 16; w < p + size; w += 8) { rt_set_hword(w, RT_POISON); }
             }
         }
         p += size;
@@ -1630,21 +1834,113 @@ bool rt_ct_eq(string a, string b) {
     return d == 0;
 }
 
-// cap_hash: algorithm-tagged SHA-256.
-string rt_hash(string data) { return "cap1$sha256$" + rt_c_to_hex(rt_c_sha256(rt_c_bytes_of(data))); }
+// Scheme tables (docs/SPEC.md, "Hash and password schemes"; runtime/capstan_rt.h has
+// the same tables). Each entry is "<state>:<scheme>". The first entry, and only the
+// first, is "current": new hashes use it. A "deprecated" entry still verifies, but
+// needs_rehash() is true for its records, so they are replaced at the next successful
+// sign-in. A "removed" entry never verifies.
+const int RT_SCHEME_CURRENT = 0;
+const int RT_SCHEME_DEPRECATED = 1;
+const int RT_SCHEME_REMOVED = 2;
 
-// cap_hash_verify: unknown or retired algorithm tags never verify.
+// The state of entry k. A malformed table is a runtime defect and stops the program.
+int rt_scheme_state(List<string> t, int k) {
+    if (k < 0 || k >= t.len()) { rt_panic("malformed scheme table", "CWE-1188", 0); }
+    int st = -1;
+    if (t[k].len() > 8 && t[k].slice(0, 8) == "current:") { st = RT_SCHEME_CURRENT; }
+    if (t[k].len() > 11 && t[k].slice(0, 11) == "deprecated:") { st = RT_SCHEME_DEPRECATED; }
+    if (t[k].len() > 8 && t[k].slice(0, 8) == "removed:") { st = RT_SCHEME_REMOVED; }
+    if (st < 0) { rt_panic("malformed scheme table", "CWE-1188", 0); }
+    if ((k == 0) != (st == RT_SCHEME_CURRENT)) { rt_panic("scheme table: exactly the first entry must be current", "CWE-1188", 0); }
+    return st;
+}
+
+// The scheme name of entry k, without its state.
+string rt_scheme_name(List<string> t, int k) {
+    int st = rt_scheme_state(t, k);
+    int skip = 8;
+    if (st == RT_SCHEME_DEPRECATED) { skip = 11; }
+    return t[k].slice(skip, t[k].len());
+}
+
+// Integrity-hash schemes. hash() uses the current one; hash_verify() accepts the current
+// and deprecated tags and nothing else.
+List<string> rt_hash_schemes() {
+    List<string> t = new List<string>();
+    t.push("current:sha256");
+    return t;
+}
+
+// The record of data under hash scheme k, or none if this runtime lacks its algorithm.
+string? rt_hash_scheme(int k, string data) {
+    List<string> t = rt_hash_schemes();
+    if (rt_scheme_name(t, k) != "sha256") { return none; }
+    return "cap1$sha256$" + rt_c_to_hex(rt_c_sha256(rt_c_bytes_of(data)));
+}
+
+// cap_hash.
+string rt_hash(string data) {
+    if (let h = rt_hash_scheme(0, data)) { return h; }
+    rt_panic("hash scheme table names an algorithm this runtime lacks", "CWE-327", 0);
+    return "";
+}
+
+// cap_hash_verify: the tag selects a current or deprecated entry by exact match; any
+// other tag, an unknown or removed algorithm, never verifies.
 bool rt_hash_verify(string data, string tagged) {
-    if (tagged.len() > 12 && tagged.slice(0, 12) == "cap1$sha256$") { return rt_ct_eq(rt_hash(data), tagged); }
+    List<string> t = rt_hash_schemes();
+    for (int k = 0; k < t.len(); k += 1) {
+        string name = rt_scheme_name(t, k);
+        int tn = name.len();
+        if (rt_scheme_state(t, k) != RT_SCHEME_REMOVED && tagged.len() > tn + 6 && tagged.slice(0, 5) == "cap1$" && tagged.slice(5, 5 + tn) == name && tagged.at(5 + tn) == '$') {
+            if (let h = rt_hash_scheme(k, data)) { return rt_ct_eq(h, tagged); }
+            return false;
+        }
+    }
     return false;
 }
 
-// cap_hash_password: PBKDF2-HMAC-SHA256, 600,000 iterations, a random 16-byte salt.
+// Password schemes, in the "<state>:<scheme>" form above. hash_password() uses the
+// current entry; verify_password() accepts a record only if its scheme is exactly a
+// current or deprecated entry, never a cost the record chooses; needs_rehash() is true
+// for every record not made with the current entry. Each scheme is
+// "pbkdf2-sha256$<iterations>", 1..rt_c_PBKDF2_MAX_WORK, canonical decimal. Salting is an
+// invariant of every entry: each record carries exactly RT_PASSWORD_SALT_BYTES (16) of
+// salt, drawn fresh from getrandom by hash_password() (rt_random16) and never supplied
+// by the caller; a record whose salt is missing, shorter or longer never parses. No
+// unsalted or fast-hash scheme may enter this table (tests/crypto/password_schemes.py).
+const int RT_PASSWORD_SALT_BYTES = 16;
+
+List<string> rt_password_schemes() {
+    List<string> t = new List<string>();
+    t.push("current:pbkdf2-sha256$600000");
+    return t;
+}
+
+// The iteration count of table entry k. A malformed entry is a runtime defect.
+int rt_password_scheme_iter(int k) {
+    string e = rt_scheme_name(rt_password_schemes(), k);
+    if (e.len() < 15 || e.slice(0, 14) != "pbkdf2-sha256$") {
+        rt_panic("password scheme table names an algorithm this runtime lacks", "CWE-327", 0);
+    }
+    if (e.at(14) < '1' || e.at(14) > '9') { rt_panic("malformed password scheme table", "CWE-1188", 0); }
+    int iter = 0;
+    for (int i = 14; i < e.len(); i += 1) {
+        if (e.at(i) < '0' || e.at(i) > '9' || iter > rt_c_PBKDF2_MAX_WORK) { rt_panic("malformed password scheme table", "CWE-1188", 0); }
+        iter = iter * 10 + (e.at(i) - '0');
+    }
+    if (iter > rt_c_PBKDF2_MAX_WORK) { rt_panic("malformed password scheme table", "CWE-1188", 0); }
+    return iter;
+}
+
+// cap_hash_password: the newest scheme, a random 16-byte salt.
 string rt_hash_password(string pw) {
     if (pw.len() > 256) { rt_panic("password exceeds the 256-byte limit", "CWE-789", 0); }
+    int iter = rt_password_scheme_iter(0);
     List<int> salt = rt_c_bytes_of(rt_random16());
-    List<int> dk = rt_c_pbkdf2_sha256(rt_c_bytes_of(pw), salt, 600000, 32);
-    return "cap1$pbkdf2-sha256$600000$" + rt_c_to_hex(salt) + "$" + rt_c_to_hex(dk);
+    if (salt.len() != RT_PASSWORD_SALT_BYTES) { rt_panic("password salt is not 16 bytes", "CWE-760", 0); }
+    List<int> dk = rt_c_pbkdf2_sha256(rt_c_bytes_of(pw), salt, iter, 32);
+    return "cap1$" + rt_scheme_name(rt_password_schemes(), 0) + "$" + rt_c_to_hex(salt) + "$" + rt_c_to_hex(dk);
 }
 
 // cap_unhex: lowercase hexadecimal only; an empty list if any digit is not one.
@@ -1668,46 +1964,48 @@ List<int> rt_unhex(string t, int from, int n) {
     return out;
 }
 
-// cap_parse_password_record: the canonical 123-byte record, or an empty list; otherwise
-// the 16 salt bytes followed by the 32 verifier bytes.
+// cap_parse_password_record: "cap1$<scheme>$<32 hex salt>$<64 hex key>" with <scheme>
+// exactly a current or deprecated table entry. The result is [k] followed by the 16 salt bytes and the 32
+// verifier bytes, where k is the entry's index, or an empty list.
 List<int> rt_password_record(string t) {
     List<int> none_l = new List<int>();
-    if (t.len() != 123 || t.slice(0, 19) != "cap1$pbkdf2-sha256$") { return none_l; }
-    int i = 19;
-    if (t.at(i) < '1' || t.at(i) > '9') { return none_l; }
-    int iter = 0;
-    while (i < 123 && t.at(i) >= '0' && t.at(i) <= '9') {
-        int digit = t.at(i) - '0';
-        if (iter > (600000 - digit) / 10) { return none_l; }
-        iter = iter * 10 + digit;
-        i += 1;
+    List<string> schemes = rt_password_schemes();
+    for (int k = 0; k < schemes.len(); k += 1) {
+        string name = rt_scheme_name(schemes, k);
+        int i = 5 + name.len();
+        int sh = 2 * RT_PASSWORD_SALT_BYTES;
+        if (rt_scheme_state(schemes, k) != RT_SCHEME_REMOVED && t.len() == i + 1 + sh + 1 + 64 && t.slice(0, 5) == "cap1$" && t.slice(5, i) == name && t.at(i) == '$' && t.at(i + 1 + sh) == '$') {
+            List<int> salt = rt_unhex(t, i + 1, RT_PASSWORD_SALT_BYTES);
+            List<int> want = rt_unhex(t, i + 2 + sh, 32);
+            if (salt.len() != RT_PASSWORD_SALT_BYTES || want.len() != 32) { return none_l; }
+            List<int> rec = new List<int>();
+            rec.push(k);
+            for (int s = 0; s < 16; s += 1) { rec.push(salt[s]); }
+            for (int w = 0; w < 32; w += 1) { rec.push(want[w]); }
+            return rec;
+        }
     }
-    if (iter != 600000) { return none_l; }
-    if (i >= 123 || t.at(i) != '$') { return none_l; }
-    i += 1;
-    if (123 - i != 97 || t.at(i + 32) != '$') { return none_l; }
-    List<int> salt = rt_unhex(t, i, 16);
-    List<int> want = rt_unhex(t, i + 33, 32);
-    if (salt.len() != 16 || want.len() != 32) { return none_l; }
-    for (int w = 0; w < 32; w += 1) { salt.push(want[w]); }
-    return salt;
+    return none_l;
 }
 
 // cap_verify_password.
 bool rt_verify_password(string pw, string tagged) {
     if (pw.len() > 256) { return false; }
     List<int> rec = rt_password_record(tagged);
-    if (rec.len() != 48) { return false; }
+    if (rec.len() != 49) { return false; }
     List<int> salt = new List<int>();
-    for (int i = 0; i < 16; i += 1) { salt.push(rec[i]); }
-    List<int> got = rt_c_pbkdf2_sha256(rt_c_bytes_of(pw), salt, 600000, 32);
+    for (int i = 0; i < 16; i += 1) { salt.push(rec[1 + i]); }
+    List<int> got = rt_c_pbkdf2_sha256(rt_c_bytes_of(pw), salt, rt_password_scheme_iter(rec[0]), 32);
     int d = 0;
-    for (int j = 0; j < 32; j += 1) { d = d | (got[j] ^ rec[16 + j]); }
+    for (int j = 0; j < 32; j += 1) { d = d | (got[j] ^ rec[17 + j]); }
     return d == 0;
 }
 
-// cap_needs_rehash: anything but a current canonical record.
-bool rt_needs_rehash(string tagged) { return rt_password_record(tagged).len() != 48; }
+// cap_needs_rehash: true unless the record is well formed and made with the newest scheme.
+bool rt_needs_rehash(string tagged) {
+    List<int> rec = rt_password_record(tagged);
+    return rec.len() != 49 || rec[0] != 0;
+}
 
 // cap_secret_env_bounded: the value of NAME, copied straight into a new string (no other
 // copy of it is made), or none.
@@ -1732,4 +2030,354 @@ string? rt_secret_env(string name, int max, int loc) {
 // cap_assert.
 void rt_assert(bool ok, int loc) {
     if (!ok) { rt_panic("assertion failed", "test", loc); }
+}
+
+// ---- host I/O for platform embedders ------------------------------------------
+// Mirrors the "Host I/O for platform embedders" section of runtime/capstan_rt.h,
+// decision for decision, so a Shroud window behaves the same from either backend
+// (docs/SHROUD-LINUX-HOST.md). Each intrinsic below makes one system call and
+// returns the kernel's result (negative errno on failure); everything else,
+// bounds, retries, deadlines and the mapping to HostError, is checked Capstan.
+
+// INTRINSIC: socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0).
+int rt_sys_socket_unix() { return -1; }
+
+// INTRINSIC: connect(fd) to the Unix socket path (at most 107 bytes, no NUL).
+int rt_sys_connect_unix(int fd, string path) { return fd + path.len() - path.len(); }
+
+// INTRINSIC: fcntl(fd, cmd, arg).
+int rt_sys_fcntl(int fd, int cmd, int arg) { return fd + cmd + arg; }
+
+// INTRINSIC: sendmsg(fd) of data[off, off+len), with sendfd as one SCM_RIGHTS
+// descriptor when sendfd >= 0; MSG_NOSIGNAL | MSG_DONTWAIT.
+int rt_sys_sendmsg(int fd, string data, int off, int len, int sendfd) { return fd + data.len() + off + len + sendfd; }
+
+// INTRINSIC: recvmsg(fd) of up to n bytes, MSG_DONTWAIT | MSG_CMSG_CLOEXEC. Returns
+// n + 160 bytes: the result, msg_flags and msg_controllen as little-endian words
+// at 0, 8 and 16, 128 bytes of control data at 32, the received bytes at 160.
+string rt_sys_recvmsg(int fd, int n) { if (fd + n < 0) { return ""; } return ""; }
+
+// INTRINSIC: poll one descriptor: revents if ready, 0 on timeout, or -errno.
+int rt_sys_poll(int fd, int events, int timeout_ms) { return fd + events + timeout_ms; }
+
+// INTRINSIC: CLOCK_MONOTONIC in nanoseconds, or -errno.
+int rt_sys_clock_ns() { return 0; }
+
+// INTRINSIC: memfd_create("capstan-shm", MFD_CLOEXEC | MFD_ALLOW_SEALING).
+int rt_sys_memfd() { return -1; }
+
+// INTRINSIC: ftruncate(fd, n).
+int rt_sys_ftruncate(int fd, int n) { return fd + n; }
+
+// INTRINSIC: pwrite64(fd, data[off, off+len), file_off).
+int rt_sys_pwrite(int fd, string data, int off, int len, int file_off) { return fd + data.len() + off + len + file_off; }
+
+// INTRINSIC: the low 32 bits of px[first .. first+count), little-endian. The caller
+// has checked the range.
+string rt_pack_px(List<int> px, int first, int count) { if (px.len() + first + count < 0) { return ""; } return ""; }
+
+const int RT_HE_INVALID_ARGUMENT = -1;
+const int RT_HE_INVALID_CAPABILITY = -2;
+const int RT_HE_RESOURCE_EXHAUSTED = -7;
+const int RT_HE_LIMIT_EXCEEDED = -8;
+const int RT_HE_TIMED_OUT = -11;
+const int RT_HE_PEER_CLOSED = -13;
+const int RT_HE_PROTOCOL_VIOLATION = -14;
+const int RT_HE_PLATFORM_FAILURE = -16;
+const int RT_HK_DISPLAY = 1;
+const int RT_HK_SHM_AUTH = 2;
+const int RT_HK_SHM = 3;
+const int RT_HK_CLOCK = 4;
+const int RT_EINTR = 4;
+const int RT_EAGAIN = 11;
+
+struct RtHost {
+    int kind;
+    int fd;
+    int status;
+    int size;
+    int live;
+    int last_ms;
+    RtHost? auth;
+}
+
+RtHost rt_host_new(int kind) {
+    return new RtHost{kind: kind, fd: -1, status: 0, size: 0, live: 0, last_ms: 0, auth: none};
+}
+
+void rt_host_kind(RtHost h, int kind) {
+    if (h.kind != kind) { rt_panic("host handle of the wrong kind", "CWE-843", 0); }
+}
+
+// cap_host_close.
+void rt_host_close(RtHost h) {
+    if (h.fd >= 0) {
+        rt_close(h.fd);
+        h.fd = -1;
+    }
+    if (h.kind == RT_HK_SHM) {
+        if (let a = h.auth) { a.live -= h.size; }
+        h.auth = none;
+    }
+    h.status = RT_HE_INVALID_CAPABILITY;
+}
+
+void rt_host_poison(RtHost h, int err) {
+    if (h.fd >= 0) {
+        rt_close(h.fd);
+        h.fd = -1;
+    }
+    h.status = err;
+}
+
+int rt_host_mono_ms() {
+    int ns = rt_sys_clock_ns();
+    if (ns < 0) { return RT_HE_PLATFORM_FAILURE; }
+    return ns / 1000000;
+}
+
+// cap_host_errno: a negative kernel result as a HostError.
+int rt_host_errno(int r) {
+    int e = -r;
+    if (e == 32 || e == 104 || e == 107) { return RT_HE_PEER_CLOSED; }
+    if (e == 12 || e == 105 || e == 24 || e == 23) { return RT_HE_RESOURCE_EXHAUSTED; }
+    return RT_HE_PLATFORM_FAILURE;
+}
+
+RtHost? rt_host_clock() {
+    if (rt_host_mono_ms() < 0) { return none; }
+    return rt_host_new(RT_HK_CLOCK);
+}
+
+int rt_clock_now_ms(RtHost h) {
+    rt_host_kind(h, RT_HK_CLOCK);
+    if (h.status != 0) { return h.status; }
+    int now = rt_host_mono_ms();
+    if (now < 0) { return now; }
+    if (now < h.last_ms) {
+        rt_host_poison(h, RT_HE_PLATFORM_FAILURE);
+        return h.status;
+    }
+    h.last_ms = now;
+    return now;
+}
+
+RtHost? rt_host_display() {
+    string name = "wayland-0";
+    if (let n = rt_env("WAYLAND_DISPLAY")) {
+        if (n.len() > 0) { name = n; }
+    }
+    string path = name;
+    if (name.at(0) != 47) {
+        if (let dir = rt_env("XDG_RUNTIME_DIR")) {
+            if (dir.len() == 0 || dir.at(0) != 47) { return none; }
+            path = dir + "/" + name;
+        } else {
+            return none;
+        }
+    }
+    if (path.len() > 107) { return none; }
+    int fd = rt_sys_socket_unix();
+    if (fd < 0) { return none; }
+    int r = rt_sys_connect_unix(fd, path);
+    while (r == -RT_EINTR) { r = rt_sys_connect_unix(fd, path); }
+    if (r != 0) {
+        rt_close(fd);
+        return none;
+    }
+    int fl = rt_sys_fcntl(fd, 3, 0);
+    if (fl < 0 || rt_sys_fcntl(fd, 4, fl | 2048) != 0) {
+        rt_close(fd);
+        return none;
+    }
+    RtHost h = rt_host_new(RT_HK_DISPLAY);
+    h.fd = fd;
+    return h;
+}
+
+// cap_host_wait: 1 when ready, or a negative HostError.
+int rt_host_wait(int fd, int events, int deadline) {
+    while (true) {
+        int now = rt_host_mono_ms();
+        if (now < 0) { return now; }
+        if (now >= deadline) { return RT_HE_TIMED_OUT; }
+        int r = rt_sys_poll(fd, events, deadline - now);
+        if (r == -RT_EINTR) { continue; }
+        if (r < 0) { return rt_host_errno(r); }
+        if (r == 0) { return RT_HE_TIMED_OUT; }
+        if ((r & 32) != 0) { return RT_HE_PLATFORM_FAILURE; }        // POLLNVAL
+        if ((r & events) != 0) { return 1; }
+        if ((r & 24) != 0) { return RT_HE_PEER_CLOSED; }             // POLLHUP | POLLERR
+    }
+}
+
+int rt_host_deadline(int timeout_ms) {
+    if (timeout_ms < 0 || timeout_ms > 60000) { return RT_HE_INVALID_ARGUMENT; }
+    int now = rt_host_mono_ms();
+    if (now < 0) { return now; }
+    return now + timeout_ms;
+}
+
+// cap_display_send: every byte, or a poisoned connection.
+int rt_display_send(RtHost c, string data, RtHost? shm, int timeout_ms) {
+    rt_host_kind(c, RT_HK_DISPLAY);
+    if (c.status != 0) { return c.status; }
+    int sendfd = -1;
+    if (let m = shm) {
+        rt_host_kind(m, RT_HK_SHM);
+        if (m.status != 0 || m.fd < 0) { return RT_HE_INVALID_CAPABILITY; }
+        sendfd = m.fd;
+    }
+    if (data.len() <= 0 || data.len() > 1048576) { return RT_HE_LIMIT_EXCEEDED; }
+    int deadline = rt_host_deadline(timeout_ms);
+    if (deadline < 0) { return deadline; }
+    int off = 0;
+    while (off < data.len()) {
+        int r = rt_sys_sendmsg(c.fd, data, off, data.len() - off, sendfd);
+        if (r > 0) {
+            off += r;
+            sendfd = -1;
+            continue;
+        }
+        if (r == 0) {
+            rt_host_poison(c, RT_HE_PLATFORM_FAILURE);
+            return c.status;
+        }
+        if (r == -RT_EINTR) { continue; }
+        if (r == -RT_EAGAIN) {
+            int w = rt_host_wait(c.fd, 4, deadline);
+            if (w < 0) {
+                rt_host_poison(c, w);
+                return c.status;
+            }
+            continue;
+        }
+        rt_host_poison(c, rt_host_errno(r));
+        return c.status;
+    }
+    return 0;
+}
+
+// A little-endian word of the recvmsg header.
+int rt_le_word(string s, int at) {
+    int v = 0;
+    for (int i = 7; i >= 0; i -= 1) { v = wrapping_add(wrapping_shl(v, 8), s.at(at + i)); }
+    return v;
+}
+
+// cap_display_receive.
+string? rt_display_receive(RtHost c, int max_bytes, int timeout_ms) {
+    rt_host_kind(c, RT_HK_DISPLAY);
+    if (c.status != 0) { return none; }
+    if (max_bytes <= 0 || max_bytes > 1048576) {
+        rt_host_poison(c, RT_HE_LIMIT_EXCEEDED);
+        return none;
+    }
+    int deadline = rt_host_deadline(timeout_ms);
+    if (deadline < 0) {
+        rt_host_poison(c, deadline);
+        return none;
+    }
+    while (true) {
+        string got = rt_sys_recvmsg(c.fd, max_bytes);
+        int r = rt_le_word(got, 0);
+        if (r == -RT_EINTR) { continue; }
+        if (r == -RT_EAGAIN) {
+            if (timeout_ms == 0) { return ""; }
+            int w = rt_host_wait(c.fd, 1, deadline);
+            if (w == RT_HE_TIMED_OUT) { return ""; }
+            if (w < 0) {
+                rt_host_poison(c, w);
+                return none;
+            }
+            continue;
+        }
+        if (r < 0) {
+            rt_host_poison(c, rt_host_errno(r));
+            return none;
+        }
+        int flags = rt_le_word(got, 8);
+        int clen = rt_le_word(got, 16);
+        if (clen < 0 || clen > 128) { clen = 128; }
+        bool fds = false;
+        int at = 0;
+        while (at + 16 <= clen) {
+            int len = rt_le_word(got, 32 + at);
+            if (len < 16 || at + len > clen) { break; }
+            int kind = rt_le_word(got, 32 + at + 8);       // level (low half), type (high half)
+            if (kind == 4294967297) {
+                for (int k = 16; k + 4 <= len; k += 4) {
+                    int p = 32 + at + k;
+                    rt_close(got.at(p) | (got.at(p + 1) << 8) | (got.at(p + 2) << 16) | (got.at(p + 3) << 24));
+                }
+                fds = true;
+            }
+            at += (len + 7) / 8 * 8;
+        }
+        if (fds || (flags & 40) != 0) {                      // MSG_CTRUNC | MSG_TRUNC
+            rt_host_poison(c, RT_HE_PROTOCOL_VIOLATION);
+            return none;
+        }
+        if (r == 0) {
+            rt_host_poison(c, RT_HE_PEER_CLOSED);
+            return none;
+        }
+        return got.slice(160, 160 + r);
+    }
+}
+
+int rt_display_status(RtHost c) {
+    rt_host_kind(c, RT_HK_DISPLAY);
+    return c.status;
+}
+
+RtHost? rt_host_shm(int ceiling) {
+    if (ceiling <= 0 || ceiling > 1073741824) { return none; }
+    RtHost h = rt_host_new(RT_HK_SHM_AUTH);
+    h.size = ceiling;
+    return h;
+}
+
+// cap_shm_create: anonymous, sealed against growing and shrinking.
+RtHost? rt_shm_create(RtHost a, int n) {
+    rt_host_kind(a, RT_HK_SHM_AUTH);
+    if (a.status != 0 || n <= 0 || n > a.size - a.live) { return none; }
+    int fd = rt_sys_memfd();
+    if (fd < 0) { return none; }
+    int r = rt_sys_ftruncate(fd, n);
+    while (r == -RT_EINTR) { r = rt_sys_ftruncate(fd, n); }
+    if (r != 0 || rt_sys_fcntl(fd, 1033, 7) != 0) {     // F_ADD_SEALS: SEAL | SHRINK | GROW
+        rt_close(fd);
+        return none;
+    }
+    RtHost h = rt_host_new(RT_HK_SHM);
+    h.fd = fd;
+    h.size = n;
+    h.auth = a;
+    a.live += n;
+    return h;
+}
+
+// cap_shm_write_pixels.
+int rt_shm_write_pixels(RtHost m, int offset, List<int> px, int first, int count) {
+    rt_host_kind(m, RT_HK_SHM);
+    if (m.status != 0 || m.fd < 0) { return RT_HE_INVALID_CAPABILITY; }
+    if (offset < 0 || first < 0 || count <= 0 || first > px.len() || count > px.len() - first) { return RT_HE_INVALID_ARGUMENT; }
+    if (count > m.size / 4 || offset > m.size - count * 4) { return RT_HE_LIMIT_EXCEEDED; }
+    int done = 0;
+    while (done < count) {
+        int k = count - done;
+        if (k > 4096) { k = 4096; }
+        string bytes = rt_pack_px(px, first + done, k);
+        int put = 0;
+        while (put < bytes.len()) {
+            int r = rt_sys_pwrite(m.fd, bytes, put, bytes.len() - put, offset + done * 4 + put);
+            if (r == -RT_EINTR) { continue; }
+            if (r < 0) { return rt_host_errno(r); }
+            if (r == 0) { return RT_HE_PLATFORM_FAILURE; }
+            put += r;
+        }
+        done += k;
+    }
+    return 0;
 }

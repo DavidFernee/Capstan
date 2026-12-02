@@ -553,6 +553,15 @@ Node parse_stmt_inner(Parser p) {
         }
         return ifn;
     }
+    if (at(p, "locking")) {
+        Node ln = node_here(p, N_LOCKING);
+        advance(p);
+        expect(p, "(");
+        ln.kids.push(parse_expr(p));
+        expect(p, ")");
+        ln.kids.push(parse_block(p));
+        return ln;
+    }
     if (at(p, "while")) {
         Node wn = node_here(p, N_WHILE);
         advance(p);
@@ -619,7 +628,41 @@ void parse_params(Parser p, Node into) {
     expect(p, ")");
 }
 
+// route METHOD "pattern" [public] policy P load L handle H;   (C1, docs/architecture/ROUTES-C1.md)
+// "load" and "handle" are read as names, so they stay usable as identifiers elsewhere.
+Node parse_route(Parser p) {
+    Node r = node_here(p, N_ROUTE);
+    advance(p);
+    r.s = expect_ident(p);
+    Token pat = cur(p);
+    if (pat.k != T_STR) {
+        parse_fail(p, "expected the route's path pattern as a string");
+        return r;
+    }
+    r.s2 = pat.s;
+    advance(p);
+    if (at(p, "public")) {
+        r.n = 1;
+        advance(p);
+    }
+    expect(p, "policy");
+    Node pol = node_here(p, N_VAR);
+    pol.s = expect_ident(p);
+    r.kids.push(pol);
+    if (expect_ident(p) != "load") { parse_fail(p, "expected 'load' and the route's loader function"); return r; }
+    Node ld = node_here(p, N_VAR);
+    ld.s = expect_ident(p);
+    r.kids.push(ld);
+    if (expect_ident(p) != "handle") { parse_fail(p, "expected 'handle' and the route's handler function"); return r; }
+    Node h = node_here(p, N_VAR);
+    h.s = expect_ident(p);
+    r.kids.push(h);
+    expect(p, ";");
+    return r;
+}
+
 Node parse_decl(Parser p) {
+    if (at(p, "route")) { return parse_route(p); }
     if (at(p, "import")) {
         Node im = node_here(p, N_IMPORT);
         advance(p);
@@ -632,6 +675,22 @@ Node parse_decl(Parser p) {
         advance(p);
         expect(p, ";");
         return im;
+    }
+    if (at(p, "lock_order")) {
+        // K1.4: lock_order A < B < C; lockable types taken only in this order.
+        Node lo = node_here(p, N_LOCK_ORDER);
+        advance(p);
+        Node first = node_here(p, N_VAR);
+        first.s = expect_ident(p);
+        lo.kids.push(first);
+        while (at(p, "<")) {
+            advance(p);
+            Node next = node_here(p, N_VAR);
+            next.s = expect_ident(p);
+            lo.kids.push(next);
+        }
+        expect(p, ";");
+        return lo;
     }
     if (at(p, "enum")) {
         Node en = node_here(p, N_ENUM);
@@ -658,12 +717,26 @@ Node parse_decl(Parser p) {
         expect(p, "}");
         return en;
     }
-    if (at(p, "sensitive") || at(p, "opaque") || at(p, "struct")) {
+    if (at(p, "sensitive") || at(p, "opaque") || at(p, "linear") || at(p, "lockable") || at(p, "struct")) {
         Node st = node_here(p, N_STRUCT);
         bool saw_sensitive = false;
         bool saw_opaque = false;
-        while (at(p, "sensitive") || at(p, "opaque")) {
-            if (at(p, "sensitive")) {
+        while (at(p, "sensitive") || at(p, "opaque") || at(p, "linear") || at(p, "lockable")) {
+            if (at(p, "lockable")) {
+                // K1.2: the fields can be reached only inside locking (value) { ... }.
+                if (st.n != 0) {
+                    parse_fail(p, "a struct may be either linear or lockable, once");
+                    return st;
+                }
+                st.n = 2;
+            } else if (at(p, "linear")) {
+                // K1.1: a value of a linear struct must be released exactly once.
+                if (st.n != 0) {
+                    parse_fail(p, "a struct may be either linear or lockable, once");
+                    return st;
+                }
+                st.n = 1;
+            } else if (at(p, "sensitive")) {
                 if (saw_sensitive) {
                     parse_fail(p, "duplicate sensitive struct modifier");
                     return st;

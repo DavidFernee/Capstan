@@ -22,7 +22,8 @@ MAX_TOTAL_AST_NODES = 150_000
 KEYWORDS = {
     "struct", "const", "if", "else", "while", "for", "return", "break", "continue",
     "true", "false", "none", "new", "let", "protected", "policy", "public", "test",
-    "authorize", "assert_denied", "assert_granted", "enum", "match", "case", "import", "sensitive",
+    "authorize", "assert_denied", "assert_granted", "enum", "match", "case", "import", "sensitive", "route",
+    "linear", "lockable", "locking", "lock_order", "opaque",
 }
 PUNCT = ["&&", "||", "==", "!=", "<=", ">=", "+=", "-=", "++", "--", "<<",
          "{", "}", "(", ")", "[", "]", ";", ",", ".", ":", "?", "<", ">", "=",
@@ -259,6 +260,28 @@ class Parser:
         return ps
 
     def decl(self):
+        if self.at("lock_order"):
+            # K1.4: a compile-time declaration only.
+            self.p += 1
+            self.ident()
+            while self.at("<"):
+                self.p += 1
+                self.ident()
+            self.eat(";")
+            return ("lock_order",)
+        if self.at("route"):
+            # C1: checked by the compiler; stage 0 only parses it.
+            self.p += 1
+            self.ident()
+            self.p += 1  # the path pattern
+            if self.at("public"):
+                self.p += 1
+            self.eat("policy")
+            self.ident()
+            self.ident(); self.ident()   # load L
+            self.ident(); self.ident()   # handle H
+            self.eat(";")
+            return ("route",)
         if self.at("import"):
             self.p += 1
             path = self.peek().text
@@ -285,7 +308,7 @@ class Parser:
                     self.eat(",")
             self.eat("}")
             return ("enum", name, variants)
-        if self.at("sensitive"):
+        while self.at("sensitive") or self.at("linear") or self.at("lockable") or self.at("opaque"):
             self.p += 1
         if self.at("struct"):
             self.p += 1
@@ -387,6 +410,13 @@ class Parser:
                 self.p += 1
                 els = [self.stmt()] if self.at("if") else self.block()
             return ("if", cond, then, els)
+        if self.at("locking"):
+            # K1.2: a critical section; with no threads yet the lock itself does nothing.
+            self.p += 1
+            self.eat("(")
+            self.expr()
+            self.eat(")")
+            return ("block", self.block())
         if self.at("while"):
             self.p += 1
             self.eat("(")
@@ -559,9 +589,10 @@ BUILTINS = {
     "print", "println", "int_to_str", "char_str", "read_file", "read_line", "write_file", "write_html_file", "write_log_file", "write_csv_file",
     "args", "exit", "join", "assert", "validate_ident", "validate_int", "escape_c",
     "escape_html", "escape_log", "trust", "taint", "sql_query", "run", "secret_env",
-    "secret_eq", "hash", "hash_verify", "hash_password", "verify_password", "needs_rehash",
+    "secret_eq", "hash", "hash_verify", "hash_password", "verify_password", "needs_rehash", "os_random_bytes",
     "escape_csv", "validate_path", "validate_range", "to_text",
     "wrapping_add", "wrapping_sub", "wrapping_mul", "wrapping_shl", "read_bytes", "flush", "escape_json", "taint_char",
+    "destroy",
 }
 
 PRELUDE = r'''
@@ -595,6 +626,8 @@ def _count(n):
 def _shl(a, n): return _chk(a << _count(n))
 def _sar(a, n): return a >> _count(n)
 def _shr(a, n): return _signed((a & ((1 << 64) - 1)) >> _count(n))
+# destroy(r) ends a linear value (K1.1); the compiler removes the call, so it does nothing.
+def b_destroy(r): return None
 def b_wrapping_add(a, b): return _signed(a + b)
 def b_wrapping_sub(a, b): return _signed(a - b)
 def b_wrapping_mul(a, b): return _signed(a * b)
@@ -803,17 +836,47 @@ def b_secret_env(n, mx):
     return value
 def b_secret_eq(a, b):
     import hmac; return hmac.compare_digest(a.encode("latin-1"), b.encode("latin-1"))
+# Hash and password scheme tables (docs/SPEC.md), "<state>:<scheme>", as in both
+# runtimes: the first and only "current" entry makes new hashes; "deprecated" entries
+# still verify (needs_rehash); "removed" entries never verify.
+HASH_SCHEMES = ["current:sha256"]
+PASSWORD_SCHEMES = ["current:pbkdf2-sha256$600000"]
+def _scheme(table, k):
+    state, _, name = table[k].partition(":")
+    if state not in ("current", "deprecated", "removed") or not name or (k == 0) != (state == "current"):
+        _panic("malformed scheme table", "CWE-1188")
+    return state, name
 def b_hash(d): return "cap1$sha256$" + hashlib.sha256(d.encode("latin-1")).hexdigest()
-def b_hash_verify(d, t): return t.startswith("cap1$sha256$") and b_secret_eq(b_hash(d), t)
+def b_hash_verify(d, t):
+    live = [_scheme(HASH_SCHEMES, k) for k in range(len(HASH_SCHEMES))]
+    return any(st != "removed" and t.startswith("cap1$" + n + "$") for st, n in live) and b_secret_eq(b_hash(d), t)
+def _pw_iter(k): return int(_scheme(PASSWORD_SCHEMES, k)[1].split("$")[1])
+def b_os_random_bytes(n):
+    if n < 1 or n > 256: _panic("os_random_bytes() count outside 1..256", "CWE-789")
+    return list(os.urandom(n))
 def b_hash_password(p):
     s = os.urandom(16)
-    return "cap1$pbkdf2-sha256$600000$%s$%s" % (s.hex(), hashlib.pbkdf2_hmac("sha256", p.encode("latin-1"), s, 600000).hex())
+    dk = hashlib.pbkdf2_hmac("sha256", p.encode("latin-1"), s, _pw_iter(0)).hex()
+    return "cap1$%s$%s$%s" % (_scheme(PASSWORD_SCHEMES, 0)[1], s.hex(), dk)
+def _pw_record(t):
+    # The cost is the table's, never the record's: only an exact table entry is accepted.
+    for k in range(len(PASSWORD_SCHEMES)):
+        state, sch = _scheme(PASSWORD_SCHEMES, k)
+        if state == "removed": continue
+        head = "cap1$" + sch + "$"
+        if len(t) == len(head) + 97 and t.startswith(head) and t[len(head) + 32] == "$":
+            salt, want = t[len(head):len(head) + 32], t[len(head) + 33:]
+            if all(c in "0123456789abcdef" for c in salt + want): return k, bytes.fromhex(salt), want
+            return None
+    return None
 def b_verify_password(p, t):
-    parts = t.split("$")
-    if len(parts) != 5 or parts[1] != "pbkdf2-sha256": return False
-    dk = hashlib.pbkdf2_hmac("sha256", p.encode("latin-1"), bytes.fromhex(parts[3]), int(parts[2])).hex()
-    return b_secret_eq(dk, parts[4])
-def b_needs_rehash(t): return not t.startswith("cap1$pbkdf2-sha256$600000$")
+    r = _pw_record(t)
+    if r is None or len(p.encode("latin-1")) > 256: return False
+    dk = hashlib.pbkdf2_hmac("sha256", p.encode("latin-1"), r[1], _pw_iter(r[0])).hex()
+    return b_secret_eq(dk, r[2])
+def b_needs_rehash(t):
+    r = _pw_record(t)
+    return r is None or r[0] != 0
 '''
 
 METHODS = {

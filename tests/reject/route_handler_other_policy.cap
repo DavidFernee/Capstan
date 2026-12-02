@@ -1,0 +1,16 @@
+// expect: handler 'edit' must be protected(CanView)
+// spec: decl.route
+// C1: a handler guarded by another policy is not this route's check.
+struct Request { string user; int id; }
+struct Doc { int id; string owner; }
+struct ViewArgs { string user; Doc doc; }
+policy CanView(string user, Doc doc) { return doc.owner == user; }
+public policy Anyone(string user) { return true; }
+test "deny" { assert_denied CanView("bob", new Doc{id: 1, owner: "ada"}); }
+ViewArgs? load_view(Request r) { return new ViewArgs{user: r.user, doc: new Doc{id: r.id, owner: "ada"}}; }
+protected(CanView) string view(Grant<CanView> g, string user, Doc doc) { return user; }
+policy CanEdit(string user, Doc doc) { return doc.owner == user; }
+test "deny edit" { assert_denied CanEdit("bob", new Doc{id: 1, owner: "ada"}); }
+protected(CanEdit) string edit(Grant<CanEdit> g, string user, Doc doc) { return user; }
+route GET "/doc/{id}" policy CanView load load_view handle edit;
+int main() { return 0; }

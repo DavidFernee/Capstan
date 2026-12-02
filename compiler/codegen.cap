@@ -355,6 +355,8 @@ string builtin_c(string f) {
     if (f == "display_send") { return "cap_display_send"; }
     if (f == "display_receive") { return "cap_display_receive"; }
     if (f == "display_status") { return "cap_display_status"; }
+    if (f == "display_expect_fd") { return "cap_display_expect_fd"; }
+    if (f == "display_read_fd") { return "cap_display_read_fd"; }
     if (f == "shm_create") { return "cap_shm_create"; }
     if (f == "shm_write_pixels") { return "cap_shm_write_pixels"; }
     if (f == "read_line") { return "cap_read_line_max"; }
@@ -382,6 +384,7 @@ string builtin_c(string f) {
     if (f == "hash_password") { return "cap_hash_password"; }
     if (f == "verify_password") { return "cap_verify_password"; }
     if (f == "needs_rehash") { return "cap_needs_rehash"; }
+    if (f == "os_random_bytes") { return "cap_os_random_bytes"; }
     if (f == "wrapping_add") { return "cap_wrapping_add"; }
     if (f == "wrapping_sub") { return "cap_wrapping_sub"; }
     if (f == "wrapping_mul") { return "cap_wrapping_mul"; }
@@ -390,7 +393,7 @@ string builtin_c(string f) {
 }
 
 bool builtin_needs_loc(string f) {
-    return f == "char_str" || f == "join" || f == "assert" || f == "wrapping_shl" || f == "read_bytes" || f == "taint_char" || f == "workspace_read_file" || f == "read_file" || f == "read_line" || f == "args" || f == "secret_env";
+    return f == "char_str" || f == "join" || f == "assert" || f == "wrapping_shl" || f == "read_bytes" || f == "taint_char" || f == "workspace_read_file" || f == "read_file" || f == "read_line" || f == "args" || f == "secret_env" || f == "os_random_bytes";
 }
 
 string gen_call(Gen g, Node e) {
@@ -771,11 +774,11 @@ string grant_value_equal(Gen g, Type t, string x, string y) {
     if (t.k == TY_SECRET || t.k == TY_HOST) { return "(" + x + " == " + y + ")"; }
     if (t.k == TY_ENUM) {
         if (let en = g.c.enums.get(t.name)) {
-            string equal = "((" + x + ")->tag == (" + y + ")->tag && (" + x + ")->tag >= 0 && (" + x + ")->tag < " + int_to_str(en.n);
-            for (int i = 0; i < en.n; i += 1) {
+            string equal = "((" + x + ")->tag == (" + y + ")->tag && (" + x + ")->tag >= 0 && (" + x + ")->tag < " + int_to_str(en.kids.len());
+            for (int i = 0; i < en.kids.len(); i += 1) {
                 Node variant = en.kids[i];
                 string payload = "true";
-                for (int j = 0; j < variant.n; j += 1) {
+                for (int j = 0; j < variant.kids.len(); j += 1) {
                     Type ft = ty_of(variant.kids[j]);
                     string xv = "(" + x + ")->v_" + variant.s + "_" + int_to_str(j);
                     string yv = "(" + y + ")->v_" + variant.s + "_" + int_to_str(j);

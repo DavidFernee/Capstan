@@ -1,0 +1,168 @@
+// spec: builtins.crypto
+// Built with lib/seachest/api.cap and lib/seachest/gcm.cap (which imports aes.cap) and run
+// by tests/seachest/l3-aes-gcm/check.py, which writes one request per line on standard
+// input and checks one answer line per request (the M request answers with 100 lines).
+// Requests are a letter and fields of hex bytes separated by spaces ("-" is empty):
+//
+//   E key data            AES-256 of each 16-byte block of data, enciphered four at a time
+//   M key pt              the ACVP AES-ECB encrypt Monte Carlo test, one line per outer round
+//   S key iv aad pt       sc_gcm_seal
+//   O key iv aad sealed   sc_gcm_open
+//   X                     the S-box: SubWord over all 256 byte values
+//   W                     wiped and wrongly-sized keys refuse to encipher
+//   B                     lists holding values outside 0..255 are refused
+//
+// No primitive constant lives here: vectors arrive as hex on standard input.
+
+int hex_digit(int c) {
+    if (c >= 48 && c <= 57) { return c - 48; }
+    if (c >= 97 && c <= 102) { return c - 87; }
+    if (c >= 65 && c <= 70) { return c - 55; }
+    return 0;
+}
+
+string hex(List<int> bytes) {
+    string digits = "0123456789abcdef";
+    string out = "";
+    for (int i = 0; i < bytes.len(); i += 1) {
+        out = out + digits.slice(bytes[i] >>> 4, (bytes[i] >>> 4) + 1) + digits.slice(bytes[i] & 15, (bytes[i] & 15) + 1);
+    }
+    return out;
+}
+
+// The space-separated fields after the request letter, each decoded from hex.
+List<List<int>> fields(Tainted line) {
+    List<List<int>> out = new List<List<int>>();
+    int i = 1;
+    while (i < line.len()) {
+        while (i < line.len() && line.at(i) == 32) { i += 1; }
+        if (i < line.len()) {
+            int start = i;
+            while (i < line.len() && line.at(i) != 32) { i += 1; }
+            List<int> f = new List<int>();
+            for (int j = start; j + 1 < i; j += 2) { f.push(hex_digit(line.at(j)) * 16 + hex_digit(line.at(j + 1))); }
+            out.push(f);
+        }
+    }
+    return out;
+}
+
+string gcm_result(ScGcmResult r) {
+    match (r) {
+        case Ok(bytes) { return "ok " + hex(bytes); }
+        case Fail(reason) { return "fail " + reason; }
+    }
+}
+
+List<int> zeros(int n) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < n; i += 1) { out.push(0); }
+    return out;
+}
+
+string ecb(List<int> key, List<int> data) {
+    ScAes256 ctx = sc_aes256_init(key);
+    List<int> out = zeros(data.len());
+    int blocks = data.len() / 16;
+    bool ok = true;
+    for (int b = 0; b < blocks; b += 4) {
+        int n = blocks - b;
+        if (n > 4) { n = 4; }
+        ok = ok && sc_aes256_encrypt_blocks(ctx, data, 16 * b, out, 16 * b, n);
+    }
+    sc_aes256_wipe(ctx);
+    if (!ok) { return "refused"; }
+    return hex(out);
+}
+
+void mct(List<int> key0, List<int> pt0) {
+    List<int> key = key0;
+    List<int> pt = pt0;
+    for (int i = 0; i < 100; i += 1) {
+        string head = hex(key) + " " + hex(pt);
+        ScAes256 ctx = sc_aes256_init(key);
+        List<int> prev = zeros(16);
+        List<int> cur = zeros(16);
+        for (int c = 0; c < 16; c += 1) { cur[c] = pt[c]; }
+        bool ok = true;
+        for (int j = 0; j < 1000; j += 1) {
+            for (int c2 = 0; c2 < 16; c2 += 1) { prev[c2] = cur[c2]; }
+            ok = sc_aes256_encrypt_blocks(ctx, cur, 0, cur, 0, 1) && ok;
+        }
+        sc_aes256_wipe(ctx);
+        if (!ok) { head = "refused"; }
+        println(head + " " + hex(cur));
+        List<int> next = zeros(32);
+        for (int k = 0; k < 16; k += 1) {
+            next[k] = key[k] ^ prev[k];
+            next[16 + k] = key[16 + k] ^ cur[k];
+        }
+        key = next;
+        pt = cur;
+    }
+}
+
+void sbox() {
+    List<int> w = new List<int>();
+    for (int v = 0; v < 256; v += 1) { w.push(v); }
+    List<int> q = zeros(16);
+    for (int at = 0; at < 256; at += 4) { sc_aes_sub_word(w, at, q); }
+    println(hex(w));
+}
+
+void wiped() {
+    List<int> block = zeros(16);
+    ScAes256 ctx = sc_aes256_init(zeros(32));
+    bool before = sc_aes256_encrypt_blocks(ctx, block, 0, block, 0, 1);
+    bool five = sc_aes256_encrypt_blocks(ctx, zeros(80), 0, zeros(80), 0, 5);
+    bool none0 = sc_aes256_encrypt_blocks(ctx, block, 0, block, 0, 0);
+    sc_aes256_wipe(ctx);
+    bool after = sc_aes256_encrypt_blocks(ctx, block, 0, block, 0, 1);
+    ScAes256 short_key = sc_aes256_init(zeros(31));
+    bool short_ok = sc_aes256_encrypt_blocks(short_key, block, 0, block, 0, 1);
+    ScAes256 long_key = sc_aes256_init(zeros(33));
+    bool long_ok = sc_aes256_encrypt_blocks(long_key, block, 0, block, 0, 1);
+    println("wipe " + to_text(before) + " " + to_text(five) + " " + to_text(none0) + " " + to_text(after) + " "
+        + to_text(short_ok) + " " + to_text(long_ok) + " " + to_text(sc_aes256_encrypt(zeros(16), zeros(16)).len())
+        + " " + to_text(sc_aes256_encrypt(zeros(32), zeros(15)).len()));
+}
+
+List<int> with_value(int n, int v) {
+    List<int> out = zeros(n);
+    out[n - 1] = v;
+    return out;
+}
+
+void bad_bytes() {
+    List<int> k = zeros(32);
+    List<int> iv = zeros(12);
+    List<int> e = new List<int>();
+    println("bad-key " + gcm_result(sc_gcm_seal(with_value(32, 256), iv, e, e)));
+    println("bad-iv " + gcm_result(sc_gcm_seal(k, with_value(12, -1), e, e)));
+    println("bad-aad " + gcm_result(sc_gcm_seal(k, iv, with_value(5, 300), e)));
+    println("bad-pt " + gcm_result(sc_gcm_seal(k, iv, e, with_value(17, 256))));
+    println("bad-open-key " + gcm_result(sc_gcm_open(with_value(32, -5), iv, e, zeros(16))));
+    println("bad-open-aad " + gcm_result(sc_gcm_open(k, iv, with_value(1, 0x100), zeros(16))));
+    println("bad-sealed " + gcm_result(sc_gcm_open(k, iv, e, with_value(20, 0x1FF))));
+}
+
+void main() {
+    bool more = true;
+    while (more) {
+        if (let line = read_line(1048576)) {
+            if (line.len() > 0) {
+                int op = line.at(0);
+                List<List<int>> f = fields(line);
+                if (op == 69) { println(ecb(f[0], f[1])); }
+                if (op == 77) { mct(f[0], f[1]); }
+                if (op == 83) { println(gcm_result(sc_gcm_seal(f[0], f[1], f[2], f[3]))); }
+                if (op == 79) { println(gcm_result(sc_gcm_open(f[0], f[1], f[2], f[3]))); }
+                if (op == 88) { sbox(); }
+                if (op == 87) { wiped(); }
+                if (op == 66) { bad_bytes(); }
+            }
+        } else {
+            more = false;
+        }
+    }
+}

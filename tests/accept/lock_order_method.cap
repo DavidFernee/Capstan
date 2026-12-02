@@ -1,0 +1,26 @@
+// spec: decl.lockable
+// K1.4: a struct method that takes locks in the declared order is accepted.
+lockable struct Inode { int size; }
+lockable struct Page { int dirty; }
+
+lock_order Inode < Page;
+
+struct Cache {
+    int hits;
+    void write(Inode i, Page p) {
+        locking (i) {
+            i.size += 1;
+            locking (p) { p.dirty = 1; }
+        }
+        self.hits += 1;
+    }
+}
+
+int main() {
+    Cache c = new Cache{hits: 0};
+    Inode i = new Inode{size: 0};
+    Page p = new Page{dirty: 0};
+    c.write(i, p);
+    println("hits " + int_to_str(c.hits));
+    return 0;
+}

@@ -57,6 +57,10 @@ NET = "int main() { string body = http_get(\"http://169.254.169.254/latest/meta-
 SOCKET = "int main() { Socket s = connect(\"example.com\", 80); return 0; }"
 REGEX = "int main() { bool m = regex_match(\"(a+)+$\", taint(\"aaaaaaaaaaaaaaaaaaaaaaaaaaaa!\")); return 0; }"
 RANDOM = "int main() { int token = rand(); return token; }"
+# K1.1 linear resources: a reference count that must be given back exactly once.
+LINEAR = ("struct Obj { int count; }\nlinear struct Ref { Obj obj; }\n"
+          "Ref get(Obj o) { o.count += 1; return new Ref{obj: o}; }\n"
+          "void put(Ref r) { r.obj.count -= 1; destroy(r); }\n")
 ENCRYPT = "int main() { string c = encrypt_cbc(\"key\", \"iv\", \"data\"); return 0; }"
 TLS = "int main() { Tls t = tls_connect(\"bank.example\", false); return 0; }"
 SIGNAL = "void on_term() { }\nint main() { signal(15, on_term); return 0; }"
@@ -500,6 +504,23 @@ add(543, "Use of singleton pattern without synchronization", "absent", THREAD)
 add(567, "Unsynchronized access to shared data", "absent", THREAD)
 add(667, "Improper locking", "absent", THREAD)
 add(833, "Deadlock", "absent", THREAD)
+# K1.2: data guarded by its lock. Capstan has no threads yet; these attempts show the
+# compile-time discipline that kernel code will rely on.
+LOCKABLE = "lockable struct Stats { int rx; }\n"
+add(667, "Improper locking", "reject",
+    LOCKABLE + "void bump(Stats s) { s.rx += 1; }\nint main() { Stats s = new Stats{rx: 0}; bump(s); return 0; }", "CWE-667",
+    "Lockable data changed without its lock.")
+add(567, "Unsynchronized access to shared data", "reject",
+    LOCKABLE + "int main() { Stats a = new Stats{rx: 0}; Stats b = new Stats{rx: 0}; locking (a) { b.rx += 1; } return 0; }", "CWE-667",
+    "Lockable data changed under another object's lock.")
+add(833, "Deadlock", "reject",
+    LOCKABLE + "int main() { Stats s = new Stats{rx: 0}; locking (s) { locking (s) { s.rx += 1; } } return 0; }", "CWE-833",
+    "A lock taken again while held (self-deadlock).")
+add(764, "Multiple locks of a critical resource", "reject",
+    LOCKABLE + "int main() { Stats s = new Stats{rx: 0}; locking (s) { locking (s) { s.rx += 1; } } return 0; }", "CWE-833")
+add(585, "Empty synchronized block", "reject",
+    LOCKABLE + "int main() { Stats s = new Stats{rx: 0}; locking (s) { } return 0; }", "CWE-585",
+    "--strict: an empty critical section is a warning, an error under --strict.")
 add(820, "Missing synchronization", "absent", THREAD)
 add(821, "Incorrect synchronization", "absent", THREAD)
 add(1265, "Unintended reentrant invocation of non-reentrant code", "absent", SIGNAL)
@@ -527,6 +548,12 @@ add(405, "Asymmetric resource consumption (amplification)", "na", note="Network 
 add(404, "Improper resource shutdown or release", "absent",
     "int main() { File f = open(\"x\"); return 0; }", note="Files are read and written whole; there are no handles to leak.")
 add(772, "Missing release of resource after effective lifetime", "absent", "int main() { File f = open(\"x\"); return 0; }")
+add(772, "Missing release of resource after effective lifetime", "reject",
+    LINEAR + "int main() { Obj o = new Obj{count: 0}; Ref r = get(o); if (o.count > 0) { return 1; } put(r); return 0; }", "CWE-772",
+    "A linear resource kept past an early return.")
+add(404, "Improper resource shutdown or release", "reject",
+    LINEAR + "int main() { Obj o = new Obj{count: 0}; Ref r = get(o); if (o.count > 1) { put(r); } return 0; }", "CWE-772",
+    "A linear resource released on one branch only.")
 add(775, "Missing release of file descriptor or handle", "absent", "int main() { int fd = fopen(\"x\"); return 0; }")
 add(459, "Incomplete cleanup", "absent", "int main() { File f = open(\"x\"); return 0; }")
 
@@ -606,6 +633,12 @@ add(1188, "Insecure default initialization of resource", "reject",
     "There are no implicit defaults; every field must be given.")
 add(1321, "Prototype pollution", "absent", REFLECT)
 add(1341, "Multiple releases of same resource", "reject", FREE, "CWE-415")
+add(1341, "Multiple releases of same resource", "reject",
+    LINEAR + "int main() { Obj o = new Obj{count: 0}; Ref r = get(o); put(r); put(r); return 0; }", "CWE-1341",
+    "A linear resource released twice.")
+add(672, "Operation on a resource after expiration or release", "reject",
+    LINEAR + "int main() { Obj o = new Obj{count: 0}; Ref r = get(o); put(r); return r.obj.count; }", "CWE-672",
+    "A linear resource used after release.")
 add(1325, "Improperly controlled sequential memory allocation", "neutral",
     'int main() { List<string> xs = new List<string>(); for (int i = 0; i < 100000; i += 1) { xs.push("v" + int_to_str(i)); } println("done"); return 0; }', "done",
     "Collections grow geometrically with checked sizes.")
