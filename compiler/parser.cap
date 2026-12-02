@@ -692,12 +692,19 @@ Node parse_decl(Parser p) {
         expect(p, "}");
         return en;
     }
-    if (at(p, "sensitive") || at(p, "opaque") || at(p, "struct")) {
+    if (at(p, "sensitive") || at(p, "opaque") || at(p, "linear") || at(p, "struct")) {
         Node st = node_here(p, N_STRUCT);
         bool saw_sensitive = false;
         bool saw_opaque = false;
-        while (at(p, "sensitive") || at(p, "opaque")) {
-            if (at(p, "sensitive")) {
+        while (at(p, "sensitive") || at(p, "opaque") || at(p, "linear")) {
+            if (at(p, "linear")) {
+                // K1.1: a value of a linear struct must be released exactly once.
+                if (st.n == 1) {
+                    parse_fail(p, "duplicate linear struct modifier");
+                    return st;
+                }
+                st.n = 1;
+            } else if (at(p, "sensitive")) {
                 if (saw_sensitive) {
                     parse_fail(p, "duplicate sensitive struct modifier");
                     return st;

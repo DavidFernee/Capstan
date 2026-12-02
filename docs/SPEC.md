@@ -12,7 +12,7 @@
   Java (`0xFFFFFFFFFFFFFFFF` is `-1`, `0x8000000000000000` is the smallest int).
 - Character literals: `'a'`, `'\n'`, `'\''`; they are `int` values 0–255.
 - String literals: `"..."` with escapes `\n \t \r \0 \\ \" \'`. Strings are byte sequences.
-- Keywords: `struct const if else while for return break continue true false none new let protected policy public private opaque test authorize assert_denied assert_granted`.
+- Keywords: `struct const if else while for return break continue true false none new let protected policy public private opaque linear test authorize assert_denied assert_granted`.
 
 ## Types
 
@@ -69,6 +69,20 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   default for source compatibility; private methods and friend declarations are not supported.
   This is module encapsulation, not ownership or lifetime safety: a module's own code remains
   responsible for preserving its private invariants.
+- `linear struct Ref { Obj obj; }` declares a resource that must be given back exactly once
+  (K1.1): a reference count taken, a device enabled, a mapping or an interrupt requested. Every
+  value of a linear struct must be released exactly once on every path, including early returns,
+  `break` and `continue`. A value is released by moving it: passing it to a function parameter,
+  returning it, or using it to initialise or assign another variable. A method borrows its
+  receiver (`self`) and cannot release it. Keeping a value past the end of its scope or a return,
+  overwriting it, or discarding a call's result is `error[CWE-772]`; releasing it twice, or inside a
+  loop that may run again, is `error[CWE-1341]`; using it after release is `error[CWE-672]`. A
+  value released on one branch of an `if`, `match`, `&&` or `||` but not the other does not
+  compile. `T?` of a linear `T` is unwrapped with `if (let ...)`, which releases the optional.
+  Only the defining module may create a value with a struct literal or end one with the built-in
+  `destroy(v)`, which generates no code. Linear values live only in local variables, parameters,
+  results and optionals; struct fields, enum values, constants and collections cannot hold them.
+  This is a compile-time discipline: values remain collected references at run time.
 - `enum Shape { Circle(int r), Empty }`; values are written `Shape.Circle(3)` and `Shape.Empty`.
   `match (s) { case Circle(r) { ... } case Empty { ... } }` must handle every variant or end with
   `else { ... }` (CWE-478). Enums without values can be compared with `==`.
@@ -189,6 +203,7 @@ explicitly. Their meaning therefore never depends on precedence.
 | `hash_password(p)`, `verify_password(p, h)`, `needs_rehash(h)` | PBKDF2-SHA256 with 600,000 iterations; output carries its algorithm and cost |
 | `host_display()` → `DisplayConnection?`, `host_shm(ceiling)` → `ShmAuthority?`, `host_clock()` → `MonotonicClock?` | host-authority issuers, callable only in `main` or a test (CWE-250). `host_display` connects to the session's Wayland socket (`$WAYLAND_DISPLAY`, relative to `$XDG_RUNTIME_DIR` unless absolute); `host_shm` grants a live shared-memory budget of 1..2^30 bytes. Linux only; elsewhere they give `none` |
 | `display_send(c, bytes, shm?, timeout_ms)` → `int`, `display_receive(c, max, timeout_ms)` → `Tainted?`, `display_status(c)` → `int` | `display_send` sends all of 1..2^20 bytes, attaching `shm`'s descriptor once, and gives 0; on any failure it gives a negative HostError and poisons the connection, so partial bytes or a committed descriptor are never resent. `display_receive` gives up to `max` (1..2^20) bytes, `""` on timeout, or `none` once the peer closed or the connection is poisoned; a descriptor from the peer is a protocol violation (closed, connection poisoned). Timeouts are 0..60,000 ms, measured against an absolute monotonic deadline |
+| `display_expect_fd(c)` → `int`, `display_read_fd(c, size, max)` → `Tainted?` | inbound descriptors, such as the keymap of `wl_keyboard.keymap`. `display_expect_fd` announces exactly one descriptor: 0; the connection's status if it is poisoned or closed; or `HOST_INVALID_ARGUMENT` (-1) if one is already expected or held. A later `display_receive` keeps that one descriptor (close-on-exec, never visible to the program) if it arrives alone while none is held. Any other inbound descriptor is closed and poisons the connection (`HOST_PROTOCOL_VIOLATION`). `display_read_fd` gives the held descriptor's first `size` bytes, read from offset 0, as untrusted text, and closes the descriptor exactly once on every path. It needs `0 <= size <= max <= 2^20`, and `max` must be an integer literal or a named constant (CWE-789). It gives `none` with the connection unchanged if no descriptor is held (none announced, or already read). It gives `none` and poisons the connection with `HOST_LIMIT_EXCEEDED` if `size`/`max` are out of range, and with `HOST_PROTOCOL_VIOLATION` if the descriptor is not a regular file of at least `size` bytes, or a read fails or ends early: a pipe or socket is refused, never read, so it never blocks. Ignoring `display_expect_fd`'s result is warning CWE-252 |
 | `shm_create(auth, n)` → `SharedMemory?`, `shm_write_pixels(m, offset, px, first, count)` → `int` | an anonymous, sealed (no grow, no shrink) object of exactly `n` bytes within the authority's remaining budget; `shm_write_pixels` writes the low 32 bits of each `int` as little-endian words, range-checked before any write; 0 or a negative HostError |
 | `clock_now_ms(clock)` → `int`, `host_close(handle)` | monotonic milliseconds (a regression poisons the clock); `host_close` releases any host handle exactly once (and its shared-memory reservation); later operations give `HOST_INVALID_CAPABILITY` (-2). Error codes are in `lib/shroud/host_errors.cap` |
 
@@ -384,6 +399,7 @@ When the language gains a feature, add its area here and its tests together.
 | `decl.sensitive` | sensitive structs |
 | `decl.route` | route declarations: a policy, a loader and a protected handler (C1) |
 | `decl.method` | struct methods |
+| `decl.linear` | linear structs: released exactly once on every path, `destroy` |
 | `decl.import` | modules and import path rules |
 | `stmt.control` | `if`, `while`, `for`, `break`, `continue` |
 | `stmt.assign` | assignment and compound assignment, `++`, `--` |
