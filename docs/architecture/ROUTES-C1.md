@@ -75,7 +75,17 @@ whole-program pass that has had blind spots this week (methods, aggregates).
   exactly `P`'s, in order; `X` is a struct whose fields are `P`'s parameter types in order.
 - `route METHOD "pattern" public policy P load L handle H;` requires `P` to be `public`, and `H` to be unprotected and take `P`'s parameters.
 - The path pattern's `{name}` parameters are checked against what `Request` exposes (Topsail).
-- Two routes with the same method and pattern are an error.
+- Two routes of one method that could match the same request path are an error: identical
+  patterns, patterns that differ only in parameter names (`/doc/{id}`, `/doc/{x}`), and a static
+  route under a parameter route (`/doc/new`, `/doc/{id}`). So there is no precedence rule to get
+  wrong, and one route's policy cannot shadow another's.
+- Patterns match the normalised request path: a parameter fills its whole segment and each name
+  appears once; `.` and `..` segments, empty segments, a trailing `/` and `%` are refused, so no
+  pattern depends on how Topsail normalises a path.
+- The loader runs before the policy is evaluated, so it must not act on the world. Through
+  every function and method it calls, it may not print, write files, run programs, issue
+  database statements (`sql_query`), use host I/O or destroy values. Reads are allowed. (Found
+  by the coordinating session's review: a loader with effects would act before a denial.)
 - A state-changing method (`POST`, `PUT`, `PATCH`, `DELETE`) needs a form handler (C9) and a CSRF
   check by the library; `GET` cannot name a policy marked state-changing (C2's second half).
 - The backends emit one dispatch function from the declarations; nothing else can register a

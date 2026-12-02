@@ -1,0 +1,15 @@
+// expect: loader 'load_view' runs before the access check, so it must not act on the world, but it reaches println()
+// spec: decl.route
+// C1: a loader runs before the policy is checked, so it must not act on the world.
+struct Request { string user; int id; }
+struct Doc { int id; string owner; }
+struct ViewArgs { string user; Doc doc; }
+policy CanView(string user, Doc doc) { return doc.owner == user; }
+test "deny" { assert_denied CanView("bob", new Doc{id: 1, owner: "ada"}); }
+ViewArgs? load_view(Request r) {
+    println("loading");
+    return new ViewArgs{user: r.user, doc: new Doc{id: r.id, owner: "ada"}};
+}
+protected(CanView) string view(Grant<CanView> g, string user, Doc doc) { return user; }
+route GET "/doc/{id}" policy CanView load load_view handle view;
+int main() { return 0; }

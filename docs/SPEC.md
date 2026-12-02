@@ -248,11 +248,18 @@ claimed to provide that property.
   the policy on the loader's result and, if it holds, calls the handler with the grant; the
   application never writes that `authorize`. So a route without an access check cannot be
   written (CWE-862):
-  - the method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`, and the pattern starts with `/` and
-    names each parameter as `{name}`; a method and pattern are declared once;
+  - the method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. The pattern is `/` or `/` followed by
+    segments, each either a parameter `{name}` filling the whole segment (each name once) or
+    static text. Patterns match the normalised request path, so `.` and `..` segments, empty
+    segments, a trailing `/`, `%`, `?`, `#`, spaces and non-ASCII text are refused;
+  - no two routes of one method may match the same path: routes that differ only in parameter
+    names (`/doc/{id}`, `/doc/{x}`) and a static route under a parameter route (`/doc/new`,
+    `/doc/{id}`) are refused, so one route's policy can never shadow another's;
   - the loader is an unprotected function taking one parameter, the request (the same type for
     every route), and returning `X?`, where `X` is a struct whose fields are the policy's
-    parameter types in order;
+    parameter types in order. It runs before the policy is evaluated, so it must not act on the
+    world: through every function and method it calls, it may not print, write files, run
+    programs, issue database statements (`sql_query`), use host I/O or destroy values;
   - the handler is `protected(P)` for the route's policy `P` and takes `Grant<P>` and then `P`'s
     parameters; every handler returns the same type;
   - `route ... public policy P ...` requires `P` to be a `public policy`, and its handler is
