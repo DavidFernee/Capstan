@@ -1,0 +1,89 @@
+// Shackle library, internal part.
+// Authenticator data (WebAuthn L3 section 6.1).
+//
+//   rpIdHash (32) | flags (1) | signCount (4, big-endian)
+//   [ AAGUID (16) | credentialIdLength (2) | credentialId | credentialPublicKey (COSE) ]  if AT
+//   [ extensions (CBOR map) ]                                                            if ED
+//
+// Parsing is structural and strict: every part must be present exactly as the
+// flags say, the credential ID is 1..1023 bytes, the public key must be an
+// allowed COSE key (cose.cap), extensions must be a CBOR map, and nothing may
+// follow. Flag semantics (UP, UV, BE, BS) are checked by the verification steps
+// (SH3); authdata_flags_consistent() gives the BE/BS rule.
+
+const int AUTHDATA_UP = 0x01;
+const int AUTHDATA_UV = 0x04;
+const int AUTHDATA_BE = 0x08;
+const int AUTHDATA_BS = 0x10;
+const int AUTHDATA_AT = 0x40;
+const int AUTHDATA_ED = 0x80;
+const int AUTHDATA_MIN_BYTES = 37;
+const int AUTHDATA_MAX_CRED_ID = 1023;
+const int AUTHDATA_MAX_BYTES = 65536;
+
+struct AuthData {
+    bool ok;
+    string error;
+    Tainted rp_id_hash;
+    int flags;
+    int sign_count;
+    bool has_credential;
+    Tainted aaguid;
+    Tainted credential_id;
+    CoseKey key;
+    bool has_extensions;
+    CborDoc extensions;      // a map, when has_extensions
+}
+
+AuthData authdata_bad(string why) {
+    return new AuthData{ok: false, error: why, rp_id_hash: taint(""), flags: 0, sign_count: 0, has_credential: false, aaguid: taint(""), credential_id: taint(""), key: cose_bad(""), has_extensions: false, extensions: cbor_empty(taint(""))};
+}
+
+int authdata_u32(Tainted b, int at) {
+    return (b.at(at) << 24) | (b.at(at + 1) << 16) | (b.at(at + 2) << 8) | b.at(at + 3);
+}
+
+AuthData authdata_parse(Tainted b) {
+    if (b.len() < AUTHDATA_MIN_BYTES) { return authdata_bad("authenticator data too short"); }
+    if (b.len() > AUTHDATA_MAX_BYTES) { return authdata_bad("authenticator data too long"); }
+    AuthData a = authdata_bad("");
+    a.rp_id_hash = b.slice(0, 32);
+    a.flags = b.at(32);
+    a.sign_count = authdata_u32(b, 33);
+    int p = AUTHDATA_MIN_BYTES;
+    if ((a.flags & AUTHDATA_AT) != 0) {
+        if (b.len() - p < 18) { return authdata_bad("attested credential data truncated"); }
+        a.aaguid = b.slice(p, p + 16);
+        int n = (b.at(p + 16) << 8) | b.at(p + 17);
+        p += 18;
+        if (n < 1 || n > AUTHDATA_MAX_CRED_ID) { return authdata_bad("credential ID length out of range"); }
+        if (b.len() - p < n) { return authdata_bad("credential ID truncated"); }
+        a.credential_id = b.slice(p, p + n);
+        p += n;
+        CborDoc kd = cbor_decode_prefix(b, p);
+        if (!kd.ok) { return authdata_bad("credential public key: " + kd.error); }
+        CoseKey key = cose_key_from(kd, 0);
+        if (!key.ok) { return authdata_bad(key.error); }
+        a.key = key;
+        a.has_credential = true;
+        p = kd.end_offset;
+    }
+    if ((a.flags & AUTHDATA_ED) != 0) {
+        if (p >= b.len()) { return authdata_bad("extensions missing"); }
+        CborDoc ed = cbor_decode_prefix(b, p);
+        if (!ed.ok) { return authdata_bad("extensions: " + ed.error); }
+        if (cbor_kind(ed, 0) != CBOR_MAP) { return authdata_bad("extensions are not a map"); }
+        a.extensions = ed;
+        a.has_extensions = true;
+        p = ed.end_offset;
+    }
+    if (p != b.len()) { return authdata_bad("trailing bytes in authenticator data"); }
+    a.ok = true;
+    a.error = "";
+    return a;
+}
+
+// BS (backed up) is meaningful only for a backup-eligible credential.
+bool authdata_flags_consistent(AuthData a) {
+    return (a.flags & AUTHDATA_BS) == 0 || (a.flags & AUTHDATA_BE) != 0;
+}
