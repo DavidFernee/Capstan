@@ -25,7 +25,11 @@ struct DefAssign {
     HolContext ctx;
     Thm? dax_spec;
     Thm? da_ev;
+    Thm? ds_spec;
+    Thm? ds_pair;
+    Thm? ds_mono;
     List<Thm> rw;
+    List<Thm> bools;
     List<Thm> condb;
 }
 
@@ -34,7 +38,7 @@ HolTerm dat(DefAssign d, string s) { return atm(d.ctx, s); }
 DefAssign def_assign() { return def_assign_from(cap_calls()); }
 
 DefAssign def_assign_from(CapCalls k) {
-    DefAssign d = new DefAssign{k: k, ctx: k.ctx, dax_spec: none, da_ev: none, rw: new List<Thm>(), condb: new List<Thm>()};
+    DefAssign d = new DefAssign{k: k, ctx: k.ctx, dax_spec: none, da_ev: none, ds_spec: none, ds_pair: none, ds_mono: none, rw: new List<Thm>(), bools: new List<Thm>(), condb: new List<Thm>()};
     CapSem cs = k.cs;
     HolContext ctx = d.ctx;
     HolType num = hol_type_of(dat(d, "0"));
@@ -60,6 +64,9 @@ DefAssign def_assign_from(CapCalls k) {
     add_all(d.rw, k.rw);
     add_all(d.rw, thms(conjunct1(d.dax_spec), conjunct2(d.dax_spec), cs_inst_tys(a1, cs_tys(hol_ty_bool(), none), cond.cond_t), cs_inst_tys(a1, cs_tys(hol_ty_bool(), none), cond.cond_f)));
     da_ev(d, lab);
+    da_bools(d);
+    ds_define(d, lab, num, set);
+    ds_pair_mono(d, lab);
     return d;
 }
 
@@ -243,4 +250,155 @@ Thm? da_ne89(DefAssign d, Thm? y9) {
     Thm? both = trans(sym(hol_assume(h8)), y9);
     Thm? f = rewrite_rule(d.rw, both);
     return not_intro(disch(h8, f));
+}
+
+// ---- statements --------------------------------------------------------------------------
+//
+// DS t md AA = (ok, after): t is a statement (md = 0) or an if's branch pair (md = 1) that reads
+// only assigned variables when AA are assigned before it, and after are assigned when it ends
+// normally. Assignment adds its variable; a sequence threads the set; if takes what both
+// branches assign; while assigns nothing for certain (its body may not run); return ends the
+// function, so every variable counts as assigned after it.
+//
+//     ds_pair: |- !t AA. FST (DS t (SUC 0) AA) ==> the branches KID1 t and KID2 t are fine with AA,
+//              and SND (DS t (SUC 0) AA) is within what each assigns
+//     ds_mono: |- !t md AA. FST (DS t md AA) ==> !z. AA z ==> SND (DS t md AA) z
+
+void da_bools(DefAssign d) {
+    HolContext bc = ctx_with_vars(d.ctx);
+    ctx_vars(bc, "p", "bool");
+    List<string> fs = new List<string>();
+    fs.push("(p /\\ T) = p"); fs.push("(T /\\ p) = p"); fs.push("(p /\\ F) = F"); fs.push("(F /\\ p) = F");
+    fs.push("(p \\/ T) = T"); fs.push("(T \\/ p) = T"); fs.push("(T ==> p) = p"); fs.push("(F ==> p) = T");
+    fs.push("(~T) = F"); fs.push("(~F) = T"); fs.push("(p ==> T) = T");
+    for (int j = 0; j < fs.len(); j += 1) { add_all(d.bools, thms(taut(atm(bc, fs[j])), none, none, none)); }
+}
+
+void ds_define(DefAssign d, HolType lab, HolType num, HolType set) {
+    CapSem cs = d.k.cs;
+    HolContext ctx = d.ctx;
+    HolType res = hol_type_of(dat(d, "(T, AA)"));
+    HolType bt = hol_ty_fun(num, hol_ty_fun(set, res));
+    tdeclare(ctx, "r1 r2", bt);
+    tdeclare(ctx, "z", num);
+    Thm? rec = cs_inst_tys(cs_names("L", "B"), cs_tys(lab, bt), cs.tr.recursion);
+    string lf = "\\l md AA. COND (md = 0) ((FST l = 0), AA) (F, AA)";
+    string a1 = "(r1 0 AA)";
+    string body0 = "COND (FST c = " + sucs(1) + ") ((DAX t1 0 AA), (\\z. (z = FST (SND c)) \\/ AA z))";
+    body0 = body0 + " (COND (FST c = " + sucs(2) + ") ((FST " + a1 + " /\\ FST (r2 0 (SND " + a1 + "))), SND (r2 0 (SND " + a1 + ")))";
+    body0 = body0 + " (COND (FST c = " + sucs(3) + ") ((DAX t1 0 AA /\\ FST (r2 (SUC 0) AA)), SND (r2 (SUC 0) AA))";
+    body0 = body0 + " (COND (FST c = " + sucs(4) + ") ((DAX t1 0 AA /\\ FST (r2 0 AA)), AA)";
+    body0 = body0 + " (COND (FST c = " + sucs(5) + ") ((DAX t1 0 AA), (\\z. T)) (F, AA)))))";
+    string pair = "(((FST c = 0) /\\ FST (r1 0 AA) /\\ FST (r2 0 AA)), (\\z. SND (r1 0 AA) z /\\ SND (r2 0 AA) z))";
+    string nf = "\\r1 r2 c t1 t2 md AA. COND (md = 0) (" + body0 + ") " + pair;
+    d.ds_spec = new_spec(ctx, "DS", rewrite_rule(new List<Thm>(), spec(dat(d, nf), spec(dat(d, lf), rec))));
+    CondTheory cond = cs.sv.cond;
+    List<string> a1n = cs_names("A", "");
+    List<string> ab = cs_names("A", "B");
+    HolType boolt = hol_ty_bool();
+    add_all(d.rw, thms(conjunct1(d.ds_spec), conjunct2(d.ds_spec), cs_inst_tys(a1n, cs_tys(res, none), cond.cond_t), cs_inst_tys(a1n, cs_tys(res, none), cond.cond_f)));
+    add_all(d.rw, thms(cs_inst_tys(ab, cs_tys(boolt, set), cond.pt.fst), cs_inst_tys(ab, cs_tys(boolt, set), cond.pt.snd), none, none));
+    add_all(d.rw, d.bools);
+}
+
+List<Thm> ds_rw(DefAssign d, List<Thm> extra) {
+    List<Thm> r = new List<Thm>();
+    add_all(r, d.rw);
+    add_all(r, extra);
+    return r;
+}
+
+void ds_pair_mono(DefAssign d, HolType lab) {
+    CapSem cs = d.k.cs;
+    Thm? em = excluded_middle();
+    Thm? ind = cs_inst_tys(cs_names("L", ""), cs_tys(lab, none), cs.tr.tt.induction);
+    // ds_pair: no induction hypothesis is used, only the two forms
+    {
+        string gc = "FST (DS (KID1 t) 0 AA) /\\ FST (DS (KID2 t) 0 AA) /\\ (!z. SND (DS t (SUC 0) AA) z ==> SND (DS (KID1 t) 0 AA) z /\\ SND (DS (KID2 t) 0 AA) z)";
+        string g = "!AA. FST (DS t (SUC 0) AA) ==> " + gc;
+        HolTerm hl = dat(d, "FST (DS (LEAF l) (SUC 0) AA)");
+        Thm? fl = rewrite_rule(d.rw, hol_assume(hl));
+        Thm? leaf = gen(dat(d, "l"), gen(dat(d, "AA"), disch(hl, contr(dat(d, ds_sub(gc, "(LEAF l)", false)), fl))));
+        HolTerm hn = dat(d, "FST (DS (NODE c t1 t2) (SUC 0) AA)");
+        Thm? fn = rewrite_rule(d.rw, hol_assume(hn));
+        Thm? ok1 = conjunct1(conjunct2(fn));
+        Thm? ok2 = conjunct2(conjunct2(fn));
+        HolTerm hz = dat(d, "SND (DS (NODE c t1 t2) (SUC 0) AA) z");
+        Thm? zz = rewrite_rule(d.rw, hol_assume(hz));
+        Thm? zs = gen(dat(d, "z"), disch(hz, zz));
+        Thm? kids = rewrite_rule(d.rw, conj(ok1, conj(ok2, zs)));
+        Thm? goal_n = eq_mp(sym(rewrite_with(d.rw, dat(d, ds_sub(gc, "(NODE c t1 t2)", false)))), kids);
+        Thm? node = gen(dat(d, "c"), gen(dat(d, "t1"), gen(dat(d, "t2"), disch(dat(d, "(" + ds_sub(g, "t1", false) + ") /\\ (" + ds_sub(g, "t2", false) + ")"), gen(dat(d, "AA"), disch(hn, goal_n))))));
+        Thm? ia = rewrite_rule(new List<Thm>(), spec(dat(d, "\\t. " + g), ind));
+        d.ds_pair = mp(ia, conj(leaf, node));
+    }
+    // ds_mono, by tree induction
+    {
+        string g = "!md AA z. FST (DS t md AA) ==> AA z ==> SND (DS t md AA) z";
+        HolTerm hb = dat(d, "md = 0");
+        HolTerm nb = dat(d, "~(md = 0)");
+        HolTerm hz = dat(d, "AA z");
+        // leaf
+        HolTerm hl = dat(d, "FST (DS (LEAF l) md AA)");
+        Thm? l0 = eqt_elim(rewrite_with(ds_rw(d, thms(eqt_intro(hol_assume(hb)), eqt_intro(hol_assume(hz)), none, none)), dat(d, "SND (DS (LEAF l) md AA) z")));
+        Thm? fl1 = rewrite_rule(ds_rw(d, thms(eqf_intro(hol_assume(nb)), none, none, none)), hol_assume(hl));
+        Thm? l1 = contr(dat(d, "SND (DS (LEAF l) md AA) z"), fl1);
+        Thm? lb = disj_cases(spec(hb, em), l0, l1);
+        Thm? leaf = gen(dat(d, "l"), gen(dat(d, "md"), gen(dat(d, "AA"), gen(dat(d, "z"), disch(hl, disch(hz, lb))))));
+        // node
+        HolTerm hyp = dat(d, "(" + ds_sub(g, "t1", false) + ") /\\ (" + ds_sub(g, "t2", false) + ")");
+        Thm? ih1 = conjunct1(hol_assume(hyp));
+        Thm? ih2 = conjunct2(hol_assume(hyp));
+        HolTerm hn = dat(d, "FST (DS (NODE c t1 t2) md AA)");
+        string goal = "SND (DS (NODE c t1 t2) md AA) z";
+        // mode 1, the branch pair
+        Thm? f1 = rewrite_rule(ds_rw(d, thms(eqf_intro(hol_assume(nb)), none, none, none)), hol_assume(hn));
+        Thm? a1 = mp(mp(spec(dat(d, "z"), spec(dat(d, "AA"), spec(dat(d, "0"), ih1))), conjunct1(conjunct2(f1))), hol_assume(hz));
+        Thm? a2 = mp(mp(spec(dat(d, "z"), spec(dat(d, "AA"), spec(dat(d, "0"), ih2))), conjunct2(conjunct2(f1))), hol_assume(hz));
+        Thm? m1 = eqt_elim(rewrite_with(ds_rw(d, thms(eqf_intro(hol_assume(nb)), eqt_intro(a1), eqt_intro(a2), none)), dat(d, goal)));
+        // mode 0, by the label
+        List<Thm> negs = new List<Thm>();
+        for (int i = 1; i <= 5; i += 1) { add_all(negs, thms(eqf_intro(hol_assume(dat(d, "~(FST c = " + sucs(i) + ")"))), none, none, none)); }
+        List<Thm> r0 = ds_rw(d, negs);
+        add_all(r0, thms(eqt_intro(hol_assume(hb)), none, none, none));
+        Thm? fo = rewrite_rule(r0, hol_assume(hn));
+        Thm? acc = contr(dat(d, goal), fo);
+        for (int i = 5; i >= 1; i -= 1) {
+            HolTerm ht = dat(d, "FST c = " + sucs(i));
+            List<Thm> ri = ds_rw(d, thms(hol_assume(ht), eqt_intro(hol_assume(hb)), eqt_intro(hol_assume(hz)), none));
+            Thm? fi = rewrite_rule(ri, hol_assume(hn));
+            Thm? th = none;
+            if (i == 1 || i == 4 || i == 5) { th = eqt_elim(rewrite_with(ri, dat(d, goal))); }
+            if (i == 2) {
+                Thm? b1 = mp(mp(spec(dat(d, "z"), spec(dat(d, "AA"), spec(dat(d, "0"), ih1))), conjunct1(fi)), hol_assume(hz));
+                Thm? b2 = mp(mp(spec(dat(d, "z"), spec(dat(d, "SND (DS t1 0 AA)"), spec(dat(d, "0"), ih2))), conjunct2(fi)), b1);
+                th = eqt_elim(rewrite_with(da_plus(ri, eqt_intro(b2)), dat(d, goal)));
+            }
+            if (i == 3) {
+                Thm? b3 = mp(mp(spec(dat(d, "z"), spec(dat(d, "AA"), spec(dat(d, "SUC 0"), ih2))), conjunct2(fi)), hol_assume(hz));
+                th = eqt_elim(rewrite_with(da_plus(ri, eqt_intro(b3)), dat(d, goal)));
+            }
+            acc = disj_cases(spec(ht, em), th, acc);
+        }
+        Thm? nb2 = disj_cases(spec(hb, em), acc, m1);
+        Thm? node = gen(dat(d, "c"), gen(dat(d, "t1"), gen(dat(d, "t2"), disch(hyp, gen(dat(d, "md"), gen(dat(d, "AA"), gen(dat(d, "z"), disch(hn, disch(hz, nb2)))))))));
+        Thm? ia = rewrite_rule(new List<Thm>(), spec(dat(d, "\\t. " + g), ind));
+        d.ds_mono = mp(ia, conj(leaf, node));
+    }
+}
+
+// the goal with t replaced; strip "!AA. " when asked for the body only
+string ds_sub(string g, string t, bool body) {
+    string out = "";
+    int i = 0;
+    while (i < g.len()) {
+        if (g.at(i) == 116 && (i + 1 == g.len() || g.at(i + 1) == 32 || g.at(i + 1) == 41) && (i == 0 || g.at(i - 1) == 32 || g.at(i - 1) == 40)) {
+            out = out + t;
+        } else {
+            out = out + g.slice(i, i + 1);
+        }
+        i += 1;
+    }
+    if (body) { return out.slice(5, out.len()); }
+    return out;
 }
