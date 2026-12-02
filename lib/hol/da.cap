@@ -16,7 +16,13 @@
 //                      SND (SND (EV e P g sa i acc)) = SND (SND (EV e P g sb i acc)))
 //
 // A call's callee runs on the store built from the arguments alone, so it needs nothing of the
-// caller's store. Untrusted, like the other libraries.
+// caller's store. For statements, DS t md AA gives (ok, the variables assigned after t), and
+//
+//     da_exec: |- !n P s AA sa sb. FST (DS s 0 AA) ==> (!x. AA x ==> sa x = sb x) ==>
+//                 RESEQ (SND (DS s 0 AA)) (EXECC n P s sa) (EXECC n P s sb)
+//
+// so a function body that DS accepts with its parameters assigned gives the same result on a
+// store whose locals hold anything. Untrusted, like the other libraries.
 
 import "cap_calls.cap";
 
@@ -75,6 +81,7 @@ DefAssign def_assign_from(CapCalls k) {
     ds_define(d, lab, num, set);
     ds_pair_mono(d, lab);
     rs_lemmas(d);
+    da_exec(d, lab);
     return d;
 }
 
@@ -465,4 +472,207 @@ void rs_lemmas(DefAssign d) {
     Thm? agree = gen(dat(d, "z"), disch(hz, both));
     Thm? asg = mp(rewrite_rule(new List<Thm>(), spec(dat(d, "UPDS x vw ys"), spec(dat(d, "UPDS x vw xs"), spec(dat(d, "\\z. (z = x) \\/ A1 z"), d.rs_norm)))), agree);
     d.rs_assign = gen(dat(d, "A1"), gen(dat(d, "xs"), gen(dat(d, "ys"), disch(hx, gen(dat(d, "x"), gen(dat(d, "vw"), spec(dat(d, "n2w 0"), asg)))))));
+}
+
+// ---- statements: the fuel lemma ---------------------------------------------------------------
+//
+//     da_exec: |- !n P s AA sa sb. FST (DS s 0 AA) ==> (!x. AA x ==> sa x = sb x) ==>
+//                 RESEQ (SND (DS s 0 AA)) (EXECC n P s sa) (EXECC n P s sb)
+//
+// By induction on the fuel; each step by the statement's label. A while that loops comes back
+// to itself with fuel n, on stores that agree on AA because its body only adds variables.
+
+// spec a theorem at the terms named, in order
+Thm? dsp(DefAssign d, string names, Thm? th) {
+    List<HolTerm> ts = int_tms(d.ctx, names);
+    Thm? out = th;
+    for (int j = 0; j < ts.len(); j += 1) { out = spec(ts[j], out); }
+    return out;
+}
+
+// |- !vs. th = T, for rewriting, with vs left as pattern variables
+Thm? qeqt(DefAssign d, string vars, Thm? th) {
+    List<HolTerm> vs = int_tms(d.ctx, vars);
+    Thm? out = th;
+    for (int j = 0; j < vs.len(); j += 1) { out = spec(vs[j], out); }
+    out = eqt_intro(out);
+    for (int j = vs.len() - 1; j >= 0; j -= 1) { out = gen(vs[j], out); }
+    return out;
+}
+
+string dx_body(string n) {
+    return "!P s AA sa sb. FST (DS s 0 AA) ==> (!x. AA x ==> sa x = sb x) ==> RESEQ (SND (DS s 0 AA)) (EXECC " + n + " P s sa) (EXECC " + n + " P s sb)";
+}
+
+string dx_q(string s) {
+    return "RESEQ (SND (DS " + s + " 0 AA)) (STEPC P (EXECC n P) " + s + " sa) (STEPC P (EXECC n P) " + s + " sb)";
+}
+
+// |- goal by rewriting with the step rules and the facts given (each as an equation with T)
+Thm? dx_by(DefAssign d, List<Thm> rules, List<Thm> facts, string goal) {
+    List<Thm> r = new List<Thm>();
+    add_all(r, rules);
+    for (int j = 0; j < facts.len(); j += 1) { add_all(r, thms(facts[j], none, none, none)); }
+    return eqt_elim(rewrite_with(r, dat(d, goal)));
+}
+
+void da_exec(DefAssign d, HolType lab) {
+    CapCalls k = d.k;
+    CapSem cs = k.cs;
+    ArithTheory at = cs.sv.it.lt.nm.et.dt.ot.at;
+    Thm? em = excluded_middle();
+    tdeclare(d.ctx, "n", hol_type_of(dat(d, "0")));
+    Thm? e0 = conjunct1(k.execc_spec);
+    Thm? es = conjunct2(k.execc_spec);
+    Thm? execc_suc = gen(dat(d, "n"), gen(dat(d, "P"), rewrite_with(thms(e0, es, none, none), dat(d, "EXECC (SUC n) P"))));
+    HolTerm h1 = dat(d, "FST (DS s 0 AA)");
+    HolTerm ha = dat(d, "!x. AA x ==> sa x = sb x");
+    // base: no fuel, status 3 on both sides
+    Thm? three = eqt_elim(rewrite_with(d.rw, dat(d, "~(" + sucs(3) + " = 0)")));
+    Thm? st3 = qeqt(d, "A1; xs; ys; vw", mp(dsp(d, sucs(3), d.rs_stop), three));
+    Thm? b0 = dx_by(d, thms(e0, none, none, none), thms(st3, none, none, none), "RESEQ (SND (DS s 0 AA)) (EXECC 0 P s sa) (EXECC 0 P s sb)");
+    Thm? base = gen(dat(d, "P"), gen(dat(d, "s"), gen(dat(d, "AA"), gen(dat(d, "sa"), gen(dat(d, "sb"), disch(h1, disch(ha, b0)))))));
+    // step
+    HolTerm ih = dat(d, dx_body("n"));
+    List<Thm> r0 = new List<Thm>();
+    add_all(r0, d.rw);
+    add_all(r0, thms(k.stepc_def, k.evc_def, none, none));
+    string g = "(EXECC n P)";
+    string ev = "(EV t1 P " + g + " sb 0 (\\i. n2w 0))";
+    // leaf
+    Thm? leaf = none;
+    {
+        HolTerm hl = dat(d, "FST (DS (LEAF l) 0 AA)");
+        Thm? l0 = rewrite_rule(r0, hol_assume(hl));
+        Thm? nm = spec(dat(d, "n2w 0"), mp(dsp(d, "AA; sa; sb", d.rs_norm), hol_assume(ha)));
+        Thm? th = dx_by(d, r0, thms(eqt_intro(l0), eqt_intro(nm), none, none), dx_q("(LEAF l)"));
+        leaf = gen(dat(d, "l"), gen(dat(d, "AA"), gen(dat(d, "sa"), gen(dat(d, "sb"), disch(hl, disch(ha, th))))));
+    }
+    // node, by its label
+    Thm? node = none;
+    {
+        string nd = "(NODE c t1 t2)";
+        HolTerm hn = dat(d, "FST (DS " + nd + " 0 AA)");
+        string goal = dx_q(nd);
+        List<Thm> negs = new List<Thm>();
+        for (int i = 1; i <= 5; i += 1) { add_all(negs, thms(eqf_intro(hol_assume(dat(d, "~(FST c = " + sucs(i) + ")"))), none, none, none)); }
+        List<Thm> rn = new List<Thm>();
+        add_all(rn, r0);
+        add_all(rn, negs);
+        Thm? acc = contr(dat(d, goal), rewrite_rule(rn, hol_assume(hn)));
+        for (int i = 5; i >= 1; i -= 1) {
+            HolTerm ht = dat(d, "FST c = " + sucs(i));
+            List<Thm> ri = new List<Thm>();
+            add_all(ri, r0);
+            add_all(ri, thms(hol_assume(ht), none, none, none));
+            Thm? fi = rewrite_rule(ri, hol_assume(hn));
+            Thm? th = dx_case(d, i, ri, fi, ev, g, goal, hn, ha, ih);
+            acc = disj_cases(spec(ht, em), th, acc);
+        }
+        HolTerm hyp = dat(d, "(!AA sa sb. FST (DS t1 0 AA) ==> (!x. AA x ==> sa x = sb x) ==> " + dx_q("t1") + ") /\\ (!AA sa sb. FST (DS t2 0 AA) ==> (!x. AA x ==> sa x = sb x) ==> " + dx_q("t2") + ")");
+        node = gen(dat(d, "c"), gen(dat(d, "t1"), gen(dat(d, "t2"), disch(hyp, gen(dat(d, "AA"), gen(dat(d, "sa"), gen(dat(d, "sb"), disch(hn, disch(ha, acc)))))))));
+    }
+    Thm? tind = cs_inst_tys(cs_names("L", ""), cs_tys(lab, none), cs.tr.tt.induction);
+    Thm? tia = rewrite_rule(new List<Thm>(), spec(dat(d, "\\s. !AA sa sb. FST (DS s 0 AA) ==> (!x. AA x ==> sa x = sb x) ==> " + dx_q("s")), tind));
+    Thm? qall = mp(tia, conj(leaf, node));
+    Thm? stepg = eq_mp(sym(rewrite_with(thms(execc_suc, none, none, none), dat(d, dx_body("(SUC n)")))), gen(dat(d, "P"), qall));
+    Thm? step = gen(dat(d, "n"), disch(ih, stepg));
+    Thm? nind = rewrite_rule(new List<Thm>(), spec(dat(d, "\\n. " + dx_body("n")), at.nt.induction));
+    d.da_exec = mp(nind, conj(base, step));
+}
+
+Thm? dx_case(DefAssign d, int i, List<Thm> ri, Thm? fi, string ev, string g, string goal, HolTerm hn, HolTerm ha, HolTerm ih) {
+    Thm? em = excluded_middle();
+    // the expression's evaluation agrees, for the labels that evaluate t1
+    Thm? dax = fi;
+    if (i == 3 || i == 4) { dax = conjunct1(fi); }
+    HolTerm pv = dat(d, "FST " + ev + " = 0");
+    HolTerm npv = dat(d, "~(FST " + ev + " = 0)");
+    List<Thm> re = new List<Thm>();
+    add_all(re, ri);
+    if (i != 2) {
+        Thm? e1 = mp(mp(dsp(d, "t1; 0; AA; P; " + g + "; sa; sb; i; acc", d.da_ev), dax), hol_assume(ha));
+        Thm? e1r = rewrite_rule(d.condb, rewrite_rule(thms(refl_clause(), none, none, none), e1));
+        add_all(re, thms(gen(dat(d, "i"), gen(dat(d, "acc"), e1r)), none, none, none));
+    }
+    Thm? stopv = qeqt(d, "A1; xs; ys; vw", mp(dsp(d, "FST " + ev, d.rs_stop), hol_assume(npv)));
+    if (i == 1) {
+        Thm? asg = qeqt(d, "x; vw", mp(dsp(d, "AA; sa; sb", d.rs_assign), hol_assume(ha)));
+        Thm? t = dx_by(d, re, thms(eqt_intro(hol_assume(pv)), asg, none, none), goal);
+        Thm? f = dx_by(d, re, thms(eqf_intro(hol_assume(npv)), stopv, none, none), goal);
+        return disj_cases(spec(pv, em), t, f);
+    }
+    if (i == 5) {
+        Thm? one = eqt_elim(rewrite_with(d.rw, dat(d, "~(SUC 0 = 0)")));
+        Thm? st1 = qeqt(d, "A1; xs; ys; vw", mp(dsp(d, "SUC 0", d.rs_stop), one));
+        Thm? t = dx_by(d, re, thms(eqt_intro(hol_assume(pv)), st1, none, none), goal);
+        Thm? f = dx_by(d, re, thms(eqf_intro(hol_assume(npv)), stopv, none, none), goal);
+        return disj_cases(spec(pv, em), t, f);
+    }
+    if (i == 2) {
+        Thm? ih1 = mp(mp(dsp(d, "P; t1; AA; sa; sb", hol_assume(ih)), conjunct1(fi)), hol_assume(ha));
+        Thm? u1 = eq_mp(unfold_norm(d.reseq_def, dat(d, "RESEQ (SND (DS t1 0 AA)) (" + g + " t1 sa) (" + g + " t1 sb)")), ih1);
+        Thm? c1 = conjunct1(u1);
+        HolTerm pb = dat(d, "FST (" + g + " t1 sb) = 0");
+        HolTerm npb = dat(d, "~(FST (" + g + " t1 sb) = 0)");
+        Thm? pa = trans(c1, hol_assume(pb));
+        Thm? agr = mp(conjunct2(conjunct2(u1)), pa);
+        string a1 = "(SND (DS t1 0 AA))";
+        Thm? ih2 = mp(mp(dsp(d, "P; t2; " + a1 + "; FST (SND (" + g + " t1 sa)); FST (SND (" + g + " t1 sb))", hol_assume(ih)), conjunct2(fi)), agr);
+        Thm? t = dx_by(d, ri, thms(eqt_intro(pa), eqt_intro(hol_assume(pb)), eqt_intro(rewrite_rule(ri, ih2)), none), goal);
+        Thm? npa = rewrite_rule(thms(sym(c1), none, none, none), hol_assume(npb));
+        Thm? sp = mp(mp(dsp(d, a1 + "; SND (DS t2 0 " + a1 + "); " + g + " t1 sa; " + g + " t1 sb", d.rs_stopped), npa), ih1);
+        Thm? f = dx_by(d, ri, thms(eqf_intro(npa), eqf_intro(hol_assume(npb)), eqt_intro(rewrite_rule(ri, sp)), none), goal);
+        return disj_cases(spec(pb, em), t, f);
+    }
+    HolTerm qv = dat(d, "FST (SND " + ev + ") = n2w 0");
+    HolTerm nqv = dat(d, "~(FST (SND " + ev + ") = n2w 0)");
+    Thm? fstop = dx_by(d, re, thms(eqf_intro(hol_assume(npv)), stopv, none, none), goal);
+    if (i == 3) {
+        Thm? fp = mp(dsp(d, "t2; AA", d.ds_pair), conjunct2(fi));
+        Thm? sub = conjunct2(conjunct2(fp));
+        HolTerm bz = dat(d, "SND (DS t2 (SUC 0) AA) z");
+        // the else branch (value 0): KID2 t2; the then branch: KID1 t2
+        Thm? ibe = mp(mp(dsp(d, "P; KID2 t2; AA; sa; sb", hol_assume(ih)), conjunct1(conjunct2(fp))), hol_assume(ha));
+        Thm? sbe = gen(dat(d, "z"), disch(bz, conjunct2(mp(spec(dat(d, "z"), sub), hol_assume(bz)))));
+        Thm? we = mp(mp(dsp(d, "SND (DS (KID2 t2) 0 AA); SND (DS t2 (SUC 0) AA); " + g + " (KID2 t2) sa; " + g + " (KID2 t2) sb", d.rs_weaken), sbe), ibe);
+        Thm? ibt = mp(mp(dsp(d, "P; KID1 t2; AA; sa; sb", hol_assume(ih)), conjunct1(fp)), hol_assume(ha));
+        Thm? sbt = gen(dat(d, "z"), disch(bz, conjunct1(mp(spec(dat(d, "z"), sub), hol_assume(bz)))));
+        Thm? wt = mp(mp(dsp(d, "SND (DS (KID1 t2) 0 AA); SND (DS t2 (SUC 0) AA); " + g + " (KID1 t2) sa; " + g + " (KID1 t2) sb", d.rs_weaken), sbt), ibt);
+        Thm? te = dx_by(d, re, thms(eqt_intro(hol_assume(pv)), eqt_intro(hol_assume(qv)), eqt_intro(rewrite_rule(ri, we)), none), goal);
+        Thm? tt = dx_by(d, re, thms(eqt_intro(hol_assume(pv)), eqf_intro(hol_assume(nqv)), eqt_intro(rewrite_rule(ri, wt)), none), goal);
+        return disj_cases(spec(pv, em), disj_cases(spec(qv, em), te, tt), fstop);
+    }
+    // i == 4: while
+    Thm? nm = spec(dat(d, "n2w 0"), mp(dsp(d, "AA; sa; sb", d.rs_norm), hol_assume(ha)));
+    Thm? done = dx_by(d, re, thms(eqt_intro(hol_assume(pv)), eqt_intro(hol_assume(qv)), eqt_intro(nm), none), goal);
+    Thm? ihb = mp(mp(dsp(d, "P; t2; AA; sa; sb", hol_assume(ih)), conjunct2(fi)), hol_assume(ha));
+    Thm? ub = eq_mp(unfold_norm(d.reseq_def, dat(d, "RESEQ (SND (DS t2 0 AA)) (" + g + " t2 sa) (" + g + " t2 sb)")), ihb);
+    Thm? cb = conjunct1(ub);
+    HolTerm rb = dat(d, "FST (" + g + " t2 sb) = 0");
+    HolTerm nrb = dat(d, "~(FST (" + g + " t2 sb) = 0)");
+    Thm? ra = trans(cb, hol_assume(rb));
+    Thm? agb = mp(conjunct2(conjunct2(ub)), ra);
+    HolTerm az = dat(d, "AA z");
+    Thm? mono = mp(mp(dsp(d, "t2; 0; AA; z", d.ds_mono), conjunct2(fi)), hol_assume(az));
+    Thm? agA = gen(dat(d, "z"), disch(az, mp(spec(dat(d, "z"), agb), mono)));
+    Thm? ihw = mp(mp(dsp(d, "P; NODE c t1 t2; AA; FST (SND (" + g + " t2 sa)); FST (SND (" + g + " t2 sb))", hol_assume(ih)), hol_assume(hn)), agA);
+    Thm? loopf = none;
+    {
+        List<Thm> rl = new List<Thm>();
+        add_all(rl, re);
+        add_all(rl, thms(eqt_intro(hol_assume(pv)), eqf_intro(hol_assume(nqv)), eqt_intro(ra), eqt_intro(hol_assume(rb))));
+        loopf = dx_by(d, rl, thms(eqt_intro(rewrite_rule(ri, ihw)), none, none, none), goal);
+    }
+    Thm? nra = rewrite_rule(thms(sym(cb), none, none, none), hol_assume(nrb));
+    Thm? sp = mp(mp(dsp(d, "SND (DS t2 0 AA); AA; " + g + " t2 sa; " + g + " t2 sb", d.rs_stopped), nra), ihb);
+    Thm? stopb2 = none;
+    {
+        List<Thm> rl = new List<Thm>();
+        add_all(rl, re);
+        add_all(rl, thms(eqt_intro(hol_assume(pv)), eqf_intro(hol_assume(nqv)), eqf_intro(nra), eqf_intro(hol_assume(nrb))));
+        stopb2 = dx_by(d, rl, thms(eqt_intro(rewrite_rule(ri, sp)), none, none, none), goal);
+    }
+    Thm? body = disj_cases(spec(rb, em), loopf, stopb2);
+    return disj_cases(spec(pv, em), disj_cases(spec(qv, em), done, body), fstop);
 }
