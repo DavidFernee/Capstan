@@ -616,6 +616,30 @@ static void cap_map_key_init(void) {
     cap_map_keyed = true;
 }
 
+/* os_random_bytes(n): n (1..256) bytes from the operating system, for Seachest's DRBG
+   only (the checker refuses other callers). The list's storage is the secret
+   allocation kind, which the collector wipes when it is freed; the stack copy is
+   wiped here. Without secure randomness the program stops with status 103. */
+static CapList *cap_os_random_bytes(int64_t n, int64_t loc) {
+    if (CAP_UNLIKELY(n < 1 || n > 256)) cap_panic("os_random_bytes() count outside 1..256", "CWE-789", loc);
+    unsigned char buf[256];
+    FILE *r = fopen("/dev/urandom", "rb");
+    size_t got = r ? fread(buf, 1, (size_t)n, r) : 0;
+    if (r) fclose(r);
+    if (got != (size_t)n) {
+        cap_wipe(buf, sizeof buf);
+        fprintf(stderr, "capstan: no secure randomness available\n");
+        exit(103);
+    }
+    CapList *l = cap_list_new();
+    l->items = (CapVal *)cap_alloc_secret(cap_rt_checked_bytes((size_t)n, sizeof(CapVal), 0, loc));
+    l->cap = n;
+    for (int64_t i = 0; i < n; i++) l->items[i] = cap_vi(buf[i]);
+    l->len = n;
+    cap_wipe(buf, sizeof buf);
+    return l;
+}
+
 static uint64_t cap_hash_str(CapStr *s) {
     return cap_siphash((const unsigned char *)s->data, (size_t)s->len, cap_map_k0, cap_map_k1, 1, 3);
 }

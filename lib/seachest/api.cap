@@ -15,10 +15,12 @@
 // - Secret and private keys live only in opaque key structs. Callers can pass them to
 //   services and zeroise them, never read them. Shared secrets from key establishment
 //   only ever go through a KDF (§4); the caller receives the derived key.
-// - Randomness comes only from the module's HMAC_DRBG (SHA-512). The module seeds it
-//   from its entropy source. Capstan has no builtin that yields operating-system
-//   randomness yet (requested on #25), so a handle from seachest_open() has no seeded
-//   DRBG and every service that needs randomness returns an error saying so.
+// - Randomness comes only from the module's HMAC_DRBG (SHA-512). seachest_open() seeds
+//   it from the entropy source: operating-system randomness (the os_random_bytes
+//   builtin, which only lib/seachest/ may call) as the interim noise source of design
+//   §12 L2, through the SP 800-90B start-up and continuous health tests and SHA-512
+//   conditioning (entropy.cap). The DRBG is reseeded the same way when its reseed
+//   interval runs out. A health-test failure enters the error state.
 //   seachest_open_known_answer_test() seeds the DRBG from caller bytes for testing; such
 //   a handle is never approved: its status says so and every result it gives carries
 //   approved = false.
@@ -35,6 +37,7 @@ import "ct.cap";
 import "hmac.cap";
 import "kdf.cap";
 import "drbg.cap";
+import "entropy.cap";
 import "gcm.cap";
 import "ecdsa.cap";
 import "mlkem.cap";
@@ -42,7 +45,7 @@ import "mldsa.cap";
 import "cast_data.cap";
 
 const string SEACHEST_NAME = "Seachest";
-const string SEACHEST_VERSION = "0.2.0";
+const string SEACHEST_VERSION = "0.3.0";
 
 // --- Algorithm and key-kind names ---------------------------------------------------
 
@@ -88,6 +91,12 @@ const int SEACHEST_MAX_CONTEXT = 255;
 const int SEACHEST_GCM_MAX_USES = 4294967296;
 const int SEACHEST_KEYGEN_TRIES = 64;
 
+// The min-entropy assumed per byte of operating-system randomness, for the health-test
+// cutoffs and the amount conditioned (design §12 L2). The operating system claims full
+// entropy (8 bits per byte); without our own SP 800-90B assessment of it the module
+// assumes half that, so each DRBG seed conditions 144 bytes into 64.
+const int SEACHEST_OS_ENTROPY_H = 4;
+
 // --- Self-tests: one bit per algorithm ----------------------------------------------
 
 const int SEACHEST_CAST_SHA256 = 1;
@@ -105,9 +114,10 @@ const int SEACHEST_CAST_MLDSA = 2048;
 const int SEACHEST_CAST_ALL = 4095;
 const int SEACHEST_CAST_COUNT = 12;
 
-// A test-only flag for seachest_open_for_failure_test: make every pairwise consistency
-// test fail.
+// Test-only flags for seachest_open_for_failure_test: make every pairwise consistency
+// test fail; feed a stuck noise source into the entropy start-up test.
 const int SEACHEST_FAIL_PCT = 4096;
+const int SEACHEST_FAIL_ENTROPY = 8192;
 
 // --- Types ----------------------------------------------------------------------------
 
@@ -119,6 +129,7 @@ opaque struct SeachestModule {
     int passed;
     int corrupt;
     ScDrbg drbg;
+    ScEntropy entropy;
 }
 
 struct SeachestStatus {
@@ -190,9 +201,59 @@ ScDrbg seachest_unseeded_drbg() {
     return d;
 }
 
-// A new module handle. Self-tests run lazily, before each algorithm's first use.
+// A new module handle. Self-tests run lazily, before each algorithm's first use. The
+// DRBG is seeded here (its own self-test first): the entropy source's start-up test over
+// 1,024 samples, then conditioned entropy input and nonce. Any failure leaves the handle
+// in the error state.
 SeachestModule seachest_open() {
-    return new SeachestModule{failed: false, zeroised: false, test_mode: false, reason: "", passed: 0, corrupt: 0, drbg: seachest_unseeded_drbg()};
+    SeachestModule m = new SeachestModule{failed: false, zeroised: false, test_mode: false, reason: "", passed: 0, corrupt: 0, drbg: seachest_unseeded_drbg(), entropy: sc_entropy_new(SEACHEST_OS_ENTROPY_H)};
+    seachest_seed(m, seachest_os_samples(1024));
+    return m;
+}
+
+// n samples of operating-system randomness, one per byte.
+List<int> seachest_os_samples(int n) {
+    List<int> out = new List<int>();
+    while (out.len() < n) {
+        int take = n - out.len();
+        if (take > 256) { take = 256; }
+        List<int> chunk = os_random_bytes(take);
+        for (int i = 0; i < chunk.len(); i += 1) { out.push(chunk[i]); }
+        sc_ct_wipe(chunk);
+    }
+    return out;
+}
+
+// Start the entropy source with startup (its start-up test samples) and instantiate the
+// DRBG from conditioned entropy.
+void seachest_seed(SeachestModule m, List<int> startup) {
+    if (!seachest_ready(m, SEACHEST_CAST_DRBG | SEACHEST_CAST_HMAC | SEACHEST_CAST_SHA512)) { return; }
+    bool started = sc_entropy_startup(m.entropy, startup);
+    sc_ct_wipe(startup);
+    if (!started) {
+        seachest_fail(m, "entropy source failed its start-up health test: " + sc_entropy_reason(m.entropy));
+        return;
+    }
+    List<int> input = seachest_conditioned(m);
+    List<int> nonce = seachest_conditioned(m);
+    if (input.len() != 64 || nonce.len() != 64) { return; }
+    m.drbg = sc_drbg_instantiate(input, nonce, seachest_text_bytes("Seachest " + SEACHEST_VERSION));
+    sc_ct_wipe(input);
+    sc_ct_wipe(nonce);
+}
+
+// 64 bytes of full-entropy input: fresh samples through the continuous health tests and
+// SHA-512 conditioning. An empty list after a health-test failure, which enters the
+// error state.
+List<int> seachest_conditioned(SeachestModule m) {
+    List<int> samples = seachest_os_samples(sc_entropy_samples_needed(m.entropy));
+    List<int> out = sc_entropy_condition(m.entropy, samples);
+    sc_ct_wipe(samples);
+    if (out.len() != 64) {
+        seachest_fail(m, "entropy source failed a health test: " + sc_entropy_reason(m.entropy));
+        return new List<int>();
+    }
+    return out;
 }
 
 // A handle whose DRBG is seeded from the caller's bytes (32..4096 bytes of entropy
@@ -200,7 +261,7 @@ SeachestModule seachest_open() {
 // approved module: its status says so, and every result carries approved = false.
 // Never use it for real keys: the caller's bytes are the keys' only entropy.
 SeachestModule seachest_open_known_answer_test(List<int> entropy, List<int> nonce) {
-    SeachestModule m = new SeachestModule{failed: false, zeroised: false, test_mode: true, reason: "", passed: 0, corrupt: 0, drbg: seachest_unseeded_drbg()};
+    SeachestModule m = new SeachestModule{failed: false, zeroised: false, test_mode: true, reason: "", passed: 0, corrupt: 0, drbg: seachest_unseeded_drbg(), entropy: sc_entropy_new(SEACHEST_OS_ENTROPY_H)};
     if (entropy.len() < 32 || entropy.len() > 4096 || nonce.len() < 16 || nonce.len() > 4096) {
         seachest_fail(m, "known-answer handle: entropy must be 32..4096 bytes and nonce 16..4096 bytes");
         return m;
@@ -223,6 +284,12 @@ SeachestModule seachest_open_for_failure_test(int casts) {
     for (int i = 0; i < 48; i += 1) { e.push(i); }
     SeachestModule m = seachest_open_known_answer_test(e, sc_hmac_copy(e));
     m.corrupt = casts & (SEACHEST_CAST_ALL | SEACHEST_FAIL_PCT);
+    if ((casts & SEACHEST_FAIL_ENTROPY) != 0) {
+        // A stuck noise source: 1,024 equal samples must fail the start-up test.
+        List<int> stuck = new List<int>();
+        for (int i = 0; i < 1024; i += 1) { stuck.push(7); }
+        seachest_seed(m, stuck);
+    }
     return m;
 }
 
@@ -732,24 +799,38 @@ void seachest_fail(SeachestModule m, string why) {
     sc_drbg_uninstantiate(m.drbg);
 }
 
-// n bytes from the DRBG, or an empty list (see seachest_draw_reason). A DRBG error puts
-// the module in the error state.
+// n bytes from the DRBG, or an empty list (see seachest_draw_reason). When the reseed
+// interval has run out, the DRBG is reseeded from the entropy source first. A DRBG or
+// entropy-source error puts the module in the error state.
 List<int> seachest_draw(SeachestModule m, int n) {
-    if (m.failed || m.zeroised || !sc_drbg_live(m.drbg)) { return new List<int>(); }
-    match (sc_drbg_generate(m.drbg, n, new List<int>(), false, new List<int>())) {
-        case Ok(bytes) { return bytes; }
-        case ReseedRequired { return new List<int>(); }
-        case Error(why) {
-            seachest_fail(m, "DRBG: " + why);
-            return new List<int>();
+    for (int attempt = 0; attempt < 2; attempt += 1) {
+        if (m.failed || m.zeroised || !sc_drbg_live(m.drbg)) { return new List<int>(); }
+        match (sc_drbg_generate(m.drbg, n, new List<int>(), false, new List<int>())) {
+            case Ok(bytes) { return bytes; }
+            case ReseedRequired {
+                if (m.test_mode) { return new List<int>(); }
+                List<int> input = seachest_conditioned(m);
+                if (input.len() != 64) { return new List<int>(); }
+                bool reseeded = sc_drbg_reseed(m.drbg, input, new List<int>());
+                sc_ct_wipe(input);
+                if (!reseeded) {
+                    seachest_fail(m, "DRBG reseed failed");
+                    return new List<int>();
+                }
+            }
+            case Error(why) {
+                seachest_fail(m, "DRBG: " + why);
+                return new List<int>();
+            }
         }
     }
+    return new List<int>();
 }
 
 string seachest_draw_reason(SeachestModule m) {
     if (m.failed || m.zeroised) { return m.reason; }
-    if (sc_drbg_live(m.drbg)) { return "the DRBG needs reseeding and no entropy source is available"; }
-    return "no entropy source: Capstan has no operating-system randomness builtin yet, so the DRBG is not seeded";
+    if (m.test_mode) { return "the test handle's DRBG needs reseeding, and a test handle has no entropy source"; }
+    return "the DRBG is not seeded";
 }
 
 // A key pair on curve c by FIPS 186-5 A.4.2 (testing candidates from the DRBG). Also

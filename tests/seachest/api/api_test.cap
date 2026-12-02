@@ -67,14 +67,48 @@ SeachestModule kat_handle() {
 void fresh_handle_lines() {
     SeachestModule m = seachest_open();
     println("open " + status(m));
-    println("open-random " + bytes_result(seachest_random(m, 16)));
+    match (seachest_random(m, 16)) {
+        case Ok(b, approved) { println("open-random " + to_text(b.len()) + " " + to_text(approved)); }
+        case Error(why) { println("open-random error " + why); }
+    }
     println("open-digest " + bytes_result(seachest_digest(m, SEACHEST_SHA3_256, text("abc"))));
     println("open-self-test " + to_text(seachest_self_test(m).operational));
+    // An approved handle, seeded from the operating system: every service end to end.
+    List<int> msg = text("approved path");
     match (seachest_signing_key_generate(m, SEACHEST_SIG_HYBRID)) {
-        case Ok(_k, _a) { println("open-keygen ok"); }
-        case Error(why) { println("open-keygen error " + why); }
+        case Ok(k, approved) {
+            List<int> pk = seachest_signing_public_key(k);
+            match (seachest_sign(m, k, msg, text("ctx"))) {
+                case Ok(sig, a2) { println("open-hybrid-sign " + to_text(approved) + " " + to_text(a2) + " " + check_result(seachest_verify(m, SEACHEST_SIG_HYBRID, pk, msg, text("ctx"), sig))); }
+                case Error(why) { println("open-hybrid-sign error " + why); }
+            }
+        }
+        case Error(why) { println("open-hybrid-sign error " + why); }
     }
+    match (seachest_kem_key_generate(m, SEACHEST_KEM_HYBRID)) {
+        case Ok(k, approved) {
+            match (seachest_kem_encapsulate(m, SEACHEST_KEM_HYBRID, seachest_kem_public_key(k), msg, 32)) {
+                case Ok(ct, key, a2) { println("open-hybrid-kem " + to_text(approved) + " " + to_text(a2) + " " + to_text(seachest_same_bytes(key, bytes_of(seachest_kem_decapsulate(m, k, ct, msg, 32))))); }
+                case Error(why) { println("open-hybrid-kem error " + why); }
+            }
+        }
+        case Error(why) { println("open-hybrid-kem error " + why); }
+    }
+    match (seachest_aead_key_generate(m)) {
+        case Ok(k, approved) {
+            SeachestBytes opened = seachest_aead_open(m, k, msg, bytes_of(seachest_aead_seal(m, k, msg, msg)));
+            match (opened) {
+                case Ok(pt, a2) { println("open-aead " + to_text(approved) + " " + to_text(a2) + " " + to_text(seachest_same_bytes(pt, msg))); }
+                case Error(why) { println("open-aead error " + why); }
+            }
+        }
+        case Error(why) { println("open-aead error " + why); }
+    }
+    SeachestModule other = seachest_open();
+    println("open-two-handles-differ " + to_text(!seachest_same_bytes(bytes_of(seachest_random(m, 32)), bytes_of(seachest_random(other, 32)))));
     println("open-after " + status(m));
+    SeachestModule stuck = seachest_open_for_failure_test(SEACHEST_FAIL_ENTROPY);
+    println("entropy-stuck " + status(stuck) + " " + bytes_result(seachest_random(stuck, 8)));
 }
 
 void failure_lines() {
