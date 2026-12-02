@@ -13,8 +13,8 @@ import os, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
-LIBS = ["lib/seachest/ecpoint.cap"]
-FILES = ["field.txt", "points.txt", "keygen.txt", "keyver.txt"]
+LIBS = ["lib/seachest/ecdh.cap"]
+FILES = ["field.txt", "points.txt", "keygen.txt", "keyver.txt", "ecdh.txt", "kas.txt"]
 
 
 def load():

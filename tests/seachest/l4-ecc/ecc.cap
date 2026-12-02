@@ -1,5 +1,5 @@
 // spec: builtins.crypto
-// Built together with lib/seachest/ecpoint.cap and run by tests/seachest/l4-ecc/check.py,
+// Built together with lib/seachest/ecdh.cap (which imports ecpoint.cap) and run by tests/seachest/l4-ecc/check.py,
 // which sends one request per line on standard input and compares each answer line
 // with the expected one. Requests and answers are hexadecimal; the curve parameters stay
 // in lib/seachest/, so this file holds none of them.
@@ -10,6 +10,12 @@
 //   <curve> mul <d> <qx> <qy>            d*Q for a valid public key Q, or "invalid"
 //   <curve> valid <qx> <qy>              public-key validation: "true" or "false"
 //   <curve> dbl <d>                      2(d*G) by doubling and by adding: equal or not
+//   <curve> keygen <candidate>           FIPS 186-5 A.4.2: "<d> <qx> <qy>" or "rejected"
+//   <curve> pair <d> <qx> <qy>           key-pair consistency: "true" or "false"
+//   <curve> ecdh <d> <qx> <qy>           the shared secret Z, or "error <reason>"
+//   <curve> kas <d> <qx> <qy> <px> <py> <z>  a CAVP KAS validity case: our pair (d, q), the
+//                                        peer's key p and the claimed Z: "P" if the pair is
+//                                        consistent, p is valid and Z matches, else "F"
 
 int hex_value(int c) {
     if (c >= 48 && c <= 57) { return c - 48; }
@@ -124,6 +130,24 @@ string request(ScEcCurve p256, ScEcCurve p384, List<Tainted> w) {
         ScEcPoint d2 = sc_ec_point_identity(c);
         sc_ec_point_add(c, d2, g, g);
         return point_text(c, d1) + " " + point_text(c, d2);
+    }
+    if (o == 107 && op.at(1) == 101) {
+        ScEcKeyPair kp = sc_ec_keypair_from_candidate(c, hex_bytes(w[2]));
+        if (!kp.accepted) { return "rejected"; }
+        return hex(kp.d) + " " + hex(kp.qx) + " " + hex(kp.qy);
+    }
+    if (o == 112) { return to_text(sc_ec_keypair_consistent(c, hex_bytes(w[2]), hex_bytes(w[3]), hex_bytes(w[4]))); }
+    if (o == 101) {
+        ScEcdhResult r2 = sc_ecdh_shared_secret(c, hex_bytes(w[2]), hex_bytes(w[3]), hex_bytes(w[4]));
+        if (!r2.ok) { return "error " + r2.reason; }
+        return hex(r2.z);
+    }
+    if (o == 107 && op.at(1) == 97) {
+        if (!sc_ec_keypair_consistent(c, hex_bytes(w[2]), hex_bytes(w[3]), hex_bytes(w[4]))) { return "F"; }
+        ScEcdhResult r3 = sc_ecdh_shared_secret(c, hex_bytes(w[2]), hex_bytes(w[5]), hex_bytes(w[6]));
+        if (!r3.ok) { return "F"; }
+        if (hex(r3.z) != hex(fit(hex_bytes(w[7]), c.bytes))) { return "F"; }
+        return "P";
     }
     return "unknown request";
 }

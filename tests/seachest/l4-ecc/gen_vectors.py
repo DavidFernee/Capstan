@@ -9,6 +9,11 @@ committed files this script writes.
 Sources (U.S. Government works):
 - NIST ACVP-Server, gen-val/json-files/<ALG>/internalProjection.json, at the commit
   recorded below, for ECDSA-KeyGen-FIPS186-5 and ECDSA-KeyVer-FIPS186-5;
+- NIST CAVP "KASValidityTest_ECCStaticUnified_NOKC_ZZOnly" initiator and responder
+  response files (CAVS 11.0, SP 800-56A ECC CDH, parameter sets EC = P-256 and
+  ED = P-384), as mirrored unchanged in pyca/cryptography at the commit recorded below
+  (csrc.nist.gov is not reachable from the build machine). The ACVP KAS-ECC-SSC
+  sample file has no P-256/P-384 groups, so the CAVP file is the NIST source for ECDH;
 - arithmetic and point cases computed here with Python integers and cross-checked against
   the `cryptography` package (OpenSSL).
 
@@ -19,6 +24,9 @@ import json, os, random, sys, urllib.request
 
 ACVP_COMMIT = "c719d09ba78c58c8a2083f0967c23fafb2e088bc"  # ACVP-Server master, 2 December 2026
 ACVP_URL = "https://raw.githubusercontent.com/usnistgov/ACVP-Server/" + ACVP_COMMIT + "/gen-val/json-files/{}/internalProjection.json"
+PYCA_COMMIT = "c7eee4a82e8aaa7d835b894b3e0122d154a4254b"  # pyca/cryptography main, 2 December 2026
+CAVP_KAS_URL = ("https://raw.githubusercontent.com/pyca/cryptography/" + PYCA_COMMIT
+                + "/vectors/cryptography_vectors/asymmetric/ECDH/KASValidityTest_ECCStaticUnified_NOKC_ZZOnly_{}.fax")
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "vectors")
 
@@ -81,6 +89,21 @@ def cross_check_base(name, d, P):
     curve = {"P-256": ec.SECP256R1(), "P-384": ec.SECP384R1()}[name]
     nums = ec.derive_private_key(d, curve).public_key().public_numbers()
     assert P == (nums.x, nums.y), (name, d)
+
+
+def fetch_text(url, path):
+    if not os.path.exists(path):
+        with urllib.request.urlopen(url) as r:
+            data = r.read()
+        with open(path, "wb") as f:
+            f.write(data)
+    with open(path) as f:
+        return f.read()
+
+
+def cryptography_curve(name):
+    from cryptography.hazmat.primitives.asymmetric import ec
+    return {"P-256": ec.SECP256R1(), "P-384": ec.SECP384R1()}[name]
 
 
 def fetch(alg, cache):
@@ -199,6 +222,93 @@ def keyver_cases(cache):
     return cases
 
 
+def ecdh_cases(rng):
+    """Key generation from candidates, key-pair consistency and the CDH primitive,
+    each shared secret cross-checked against cryptography's ECDH."""
+    from cryptography.hazmat.primitives.asymmetric import ec
+    cases = []
+    for name, c in CURVES.items():
+        nb, n, p = c["bytes"], c["n"], c["p"]
+        G = (c["gx"], c["gy"])
+        curve = cryptography_curve(name)
+        # FIPS 186-5 A.4.2: accept c <= n - 2 with d = c + 1, reject c > n - 2.
+        for cand in [0, 1, n - 3, n - 2, n - 1, n, n + 1, (1 << (8 * nb)) - 1] + [rng.randrange(1 << (8 * nb)) for _ in range(4)]:
+            if cand <= n - 2:
+                Q = ec_mul(c, cand + 1, G)
+                cross_check_base(name, cand + 1, Q)
+                want = h(cand + 1, nb) + " " + pt_text(c, Q)
+            else:
+                want = "rejected"
+            cases.append((f"{name} keygen {h(cand, nb)}", want))
+        cases.append((f"{name} keygen {h(5, nb - 1)}", "rejected"))       # short candidate
+        cases.append((f"{name} keygen {h(5, nb + 1)}", "rejected"))       # long candidate
+        # Shared secrets against OpenSSL.
+        for _ in range(10):
+            a = ec.generate_private_key(curve)
+            b = ec.generate_private_key(curve)
+            d = a.private_numbers().private_value
+            Q = b.public_key().public_numbers()
+            z = a.exchange(ec.ECDH(), b.public_key())
+            assert ec_mul(c, d, (Q.x, Q.y))[0] == int.from_bytes(z, "big")
+            cases.append((f"{name} ecdh {h(d, nb)} {h(Q.x, nb)} {h(Q.y, nb)}", z.hex()))
+            mine = a.public_key().public_numbers()
+            cases.append((f"{name} pair {h(d, nb)} {h(mine.x, nb)} {h(mine.y, nb)}", "true"))
+            cases.append((f"{name} pair {h(d, nb)} {h(Q.x, nb)} {h(Q.y, nb)}", "false"))
+            cases.append((f"{name} pair {h(d, nb)} {h(mine.x, nb)} {h(p - mine.y, nb)}", "false"))
+        # Rejections: invalid peer keys and private keys out of range.
+        d = rng.randrange(1, n)
+        x, y = ec_mul(c, rng.randrange(1, n), G)
+        bad = "error invalid public key"
+        cases.append((f"{name} ecdh {h(d, nb)} {h(x, nb)} {h((y + 1) % p, nb)}", bad))   # off the curve
+        cases.append((f"{name} ecdh {h(d, nb)} {h(0, nb)} {h(0, nb)}", bad))             # (0, 0) for O
+        cases.append((f"{name} ecdh {h(d, nb)} {h(x + p, nb + 1)} {h(y, nb)}", bad))     # x + p
+        cases.append((f"{name} ecdh {h(d, nb)} {h(p, nb)} {h(y, nb)}", bad))             # x = p
+        cases.append((f"{name} ecdh {h(d, nb)} {h(x, nb)} {h(p, nb)}", bad))             # y = p
+        cases.append((f"{name} ecdh {h(d, nb)} {h(x, nb)[2:]} {h(y, nb)}", bad))         # short x
+        badd = "error invalid private key"
+        for dd in (0, n, n + 1, (1 << (8 * nb)) - 1):
+            cases.append((f"{name} ecdh {h(dd, nb)} {h(x, nb)} {h(y, nb)}", badd))
+        cases.append((f"{name} ecdh {h(d, nb)[2:]} {h(x, nb)} {h(y, nb)}", badd))       # short d
+        cases.append((f"{name} ecdh {h(n - 1, nb)} {h(x, nb)} {h(y, nb)}", h(x, nb)))    # (n-1)Q = -Q
+        cases.append((f"{name} pair {h(0, nb)} {h(c['gx'], nb)} {h(c['gy'], nb)}", "false"))
+        cases.append((f"{name} pair {h(n + 1, nb)} {h(c['gx'], nb)} {h(c['gy'], nb)}", "false"))
+        cases.append((f"{name} pair {h(1, nb)} {h(c['gx'], nb)} {h(c['gy'], nb)}", "true"))
+    return cases
+
+
+def kas_cases(cache):
+    """Every P-256/P-384 case of the CAVP KAS validity files (initiator and responder)."""
+    cases = []
+    sections = {"EC": "P-256", "ED": "P-384"}
+    for role in ("init", "resp"):
+        text = fetch_text(CAVP_KAS_URL.format(role), os.path.join(cache, f"KAS_ZZOnly_{role}.fax"))
+        name, case = None, {}
+        for line in text.splitlines():
+            line = line.strip()
+            if line.startswith("[") and " - " in line:
+                name = sections.get(line[1:3])
+                continue
+            if name is None or "=" not in line:
+                continue
+            key, val = [t.strip() for t in line.split("=", 1)]
+            case[key] = val
+            if key == "Result":
+                c = CURVES[name]
+                nb = c["bytes"]
+                want = val[0]
+                # Check the expected verdict with the reference before trusting it.
+                d, qx, qy = int(case["dsIUT"], 16), int(case["QsIUTx"], 16), int(case["QsIUTy"], 16)
+                px, py, z = int(case["QsCAVSx"], 16), int(case["QsCAVSy"], 16), int(case["Z"], 16)
+                on = lambda X, Y: X < c["p"] and Y < c["p"] and (Y * Y - X ** 3 + 3 * X - c["b"]) % c["p"] == 0
+                ok = (1 <= d < c["n"] and on(qx, qy) and ec_mul(c, d, (c["gx"], c["gy"])) == (qx, qy)
+                      and on(px, py) and ec_mul(c, d, (px, py))[0] == z)
+                assert ok == (want == "P"), (role, name, case)
+                cases.append((f"{name} kas {case['dsIUT']} {case['QsIUTx']} {case['QsIUTy']} "
+                              f"{case['QsCAVSx']} {case['QsCAVSy']} {case['Z']}", want))
+                case = {}
+    return cases
+
+
 def main():
     cache = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, ".download")
     os.makedirs(cache, exist_ok=True)
@@ -210,6 +320,11 @@ def main():
                          "and cross-checked against the cryptography package (OpenSSL)."], point_cases(rng))
     write("keygen.txt", ["d*G for every P-256/P-384 case of " + src.format("ECDSA-KeyGen-FIPS186-5")], keygen_cases(cache))
     write("keyver.txt", ["Every P-256/P-384 case of " + src.format("ECDSA-KeyVer-FIPS186-5")], keyver_cases(cache))
+    write("ecdh.txt", ["Key generation from candidates (FIPS 186-5 A.4.2), key-pair consistency and ECC CDH,",
+                       "cross-checked against the cryptography package (OpenSSL); random keys from OpenSSL."], ecdh_cases(rng))
+    write("kas.txt", ["Every P-256/P-384 case (parameter sets EC and ED) of the CAVP files",
+                      "KASValidityTest_ECCStaticUnified_NOKC_ZZOnly_{init,resp}.fax (CAVS 11.0),",
+                      "from pyca/cryptography " + PYCA_COMMIT + " vectors/cryptography_vectors/asymmetric/ECDH/."], kas_cases(cache))
 
 
 if __name__ == "__main__":
