@@ -598,6 +598,7 @@ static void cap_wipe(void *p, size_t n);
 static void cap_map_key_init(void) {
     unsigned char k[16] = {0};
     FILE *r = fopen("/dev/urandom", "rb");
+    if (r) setvbuf(r, NULL, _IONBF, 0);   /* no stdio buffer holding a copy of the key */
     if (!r) {
         cap_wipe(k, sizeof k);
         fprintf(stderr, "capstan: no secure randomness available\n");
@@ -624,6 +625,9 @@ static CapList *cap_os_random_bytes(int64_t n, int64_t loc) {
     if (CAP_UNLIKELY(n < 1 || n > 256)) cap_panic("os_random_bytes() count outside 1..256", "CWE-789", loc);
     unsigned char buf[256];
     FILE *r = fopen("/dev/urandom", "rb");
+    /* Unbuffered: stdio would otherwise read ahead into a buffer of its own, which the
+       C library frees without wiping. */
+    if (r) setvbuf(r, NULL, _IONBF, 0);
     size_t got = r ? fread(buf, 1, (size_t)n, r) : 0;
     if (r) fclose(r);
     if (got != (size_t)n) {

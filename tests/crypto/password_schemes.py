@@ -99,7 +99,7 @@ def build(root, capstanc, cc, work, tag, entries, nt, native):
              + "".join(f'    t.push("{st}:pbkdf2-sha256${e}");\n' for st, e in entries) + "    return t;")
     with open(os.path.join(sd, "builtins.cap"), "w") as f:
         f.write(nt.replace(S_TABLE, table))
-    builtins = os.path.join(sd, "builtins.cap")
+    builtins = os.path.join(sd, "api.cap")   # the compiler takes builtins.cap from beside it
     prog = os.path.join(root, "tests/native/crypto.cap")
     out = {}
     r = run([capstanc, "build", "-o", os.path.join(d, "crypto.c"), builtins, prog])
