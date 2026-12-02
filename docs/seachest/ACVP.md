@@ -57,7 +57,7 @@ that the shared code is right; they are not claimed.)
 
 NIST publishes one sample vector set per algorithm (`gen-val/json-files` in
 [usnistgov/ACVP-Server](https://github.com/usnistgov/ACVP-Server)). On 2 December 2026 the
-native build, which is the validated module, answered every test in those samples that is
+native build, which is the build intended for validation (nothing is validated yet), answered every test in those samples that is
 within Seachest's scope, and the local gap sets described below, with no failures:
 
 | Vector set | Tests passed |

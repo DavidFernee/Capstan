@@ -46,7 +46,11 @@ into the executable of every program that uses it.
   (allocation and collection, input/output), the operating system and its random-number
   interface, and every caller.
 
-The module has **no non-approved mode** and contains no non-approved algorithm (§2.3).
+The module contains no non-approved algorithm (§2.3). It has one non-approved service: the
+known-answer-test handle, `seachest_open_known_answer_test(entropy, nonce)`, which seeds
+the DRBG from caller-supplied bytes so that tests are reproducible. Every result from that
+handle reports `approved = false` (§4). Whether a production build may keep it is open
+item 8 in §13.
 
 ### 2.2 Approved algorithms
 
@@ -130,8 +134,8 @@ all of the following hold:
 - the key, if any, was made or imported by that same handle;
 - the integrity test has verified the sealed image (native build).
 
-A C build, which carries no sealed image, is not the validated module, so its results
-always report `approved = false`.
+A C build, which carries no sealed image, could never be the validated module, so its
+results always report `approved = false`.
 
 | Service | Function | Approved security functions | SSPs (G generate, R read, W write, E execute, Z zeroise) |
 | --- | --- | --- | --- |
@@ -322,3 +326,6 @@ These are known gaps, stated so a laboratory and NIST see them up front.
    machine. They should be repeated on the tested platform. The compile-time
    constant-time checker of the design (§8) is not yet built. No claim is made at Level 1.
 7. **A third independent review** of the module, then a frozen candidate version.
+8. **The known-answer-test handle.** It is a non-approved service (§2.1). The laboratory
+   should confirm whether it may stay in a production build, reporting `approved = false`,
+   or must be compiled out.

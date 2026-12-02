@@ -9,16 +9,35 @@ SHA-256 into the executable. This builds integrity_test.cap natively and checks:
 - with one byte changed inside a Seachest function the test never calls before the
   integrity test runs (sc_mldsa_verify_mu, located with --map), the module enters the
   error state and refuses every service, and hash() stops the program;
-- the C build reports the test as not applicable (it carries no sealed block).
+- the C build reports the test as not applicable (it carries no sealed block);
+- changing the seal itself fails closed too (found by the independent review of #792): zeroing
+  the sealed code range's start word, setting its top bit, zeroing its end word, emptying the
+  sealed literal range or flipping a bit of the sealed digest never lets the module serve.
 Skipped, with a note, where the native backend does not run (not Linux x86-64).
 """
-import os, platform, subprocess, sys, tempfile
+import os, platform, struct, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 TEXT_BASE = 0x400000
 FAILED = "error state: integrity test failed: Seachest's code does not match the digest sealed when it was built"
 NOT_APPLICABLE = "not applicable: a C build carries no sealed code block (only the native executable is the validated module)"
+
+
+DATA_BASE = 0x10000000
+SEAL_CODE, SEAL_DATA, SEAL_DIGEST = 4896, 4912, 4928   # native.cap ND_SEACHEST_CODE, _DATA, _DIGEST
+
+
+def file_offset(image, addr):
+    """The file offset of virtual address addr in a 64-bit ELF (its PT_LOAD segments)."""
+    phoff, = struct.unpack_from("<Q", image, 32)
+    phentsize, phnum = struct.unpack_from("<HH", image, 54)
+    for i in range(phnum):
+        o = phoff + i * phentsize
+        ptype, _, offset, vaddr, _, filesz = struct.unpack_from("<IIQQQQ", image, o)
+        if ptype == 1 and vaddr <= addr < vaddr + filesz:
+            return offset + (addr - vaddr)
+    raise ValueError(f"address {addr:#x} is not in a loaded segment")
 
 
 def run(cmd):
@@ -75,6 +94,29 @@ def main():
         if p.returncode != 0 or p.stdout.splitlines() != want:
             print(f"FAIL native build with one byte changed: the module must enter the error state:\n{p.stdout}{p.stderr[-300:]}")
             return 1
+        # The seal itself, changed: every change must fail closed (an error state or a stop).
+        with open(exe, "rb") as f:
+            clean = f.read()
+        for what, addr, change in (("the code range's start zeroed", DATA_BASE + SEAL_CODE, lambda b: bytes(8)),
+                                   ("the code range's start with its top bit set", DATA_BASE + SEAL_CODE, lambda b: b[:7] + bytes([b[7] | 0x80])),
+                                   ("the code range's end zeroed", DATA_BASE + SEAL_CODE + 8, lambda b: bytes(8)),
+                                   ("the literal range emptied", DATA_BASE + SEAL_DATA + 8, lambda b: clean[file_offset(clean, DATA_BASE + SEAL_DATA):][:8]),
+                                   ("a bit of the sealed digest flipped", DATA_BASE + SEAL_DIGEST, lambda b: bytes([b[0] ^ 1]) + b[1:])):
+            image = bytearray(clean)
+            off = file_offset(image, addr)
+            image[off:off + 8] = change(bytes(image[off:off + 8]))
+            if bytes(image) == clean:
+                print(f"FAIL the seal test made no change: {what}")
+                return 1
+            sb = os.path.join(d, "in_seal")
+            with open(sb, "wb") as f:
+                f.write(image)
+            os.chmod(sb, 0o700)
+            p = run([sb])
+            lines = p.stdout.splitlines()
+            if p.returncode == 0 and (not lines or lines[0] != "integrity failed"):
+                print(f"FAIL with {what}, the module must not serve:\n{p.stdout}{p.stderr[-300:]}")
+                return 1
         q = run([bad, "builtin"])
         if q.returncode != 101 or "Seachest is in the error state for this process" not in q.stderr:
             print(f"FAIL with one byte changed, hash() must stop the program (exit {q.returncode}):\n{q.stderr[-300:]}")
@@ -108,7 +150,7 @@ def main():
         if q.returncode != 101 or "Seachest integrity test failed" not in q.stderr:
             print(f"FAIL a hash() program with one byte of Seachest changed must stop (exit {q.returncode}):\n{q.stderr[-300:]}")
             return 1
-    print("seachest integrity: native builds seal Seachest's code; one changed byte puts the module in the error state and stops the builtins; the C build reports not applicable")
+    print("seachest integrity: native builds seal Seachest's code; one changed byte puts the module in the error state and stops the builtins; 5 changes to the seal itself fail closed; the C build reports not applicable")
     return 0
 
 

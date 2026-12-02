@@ -109,14 +109,16 @@ approved algorithm, in an approved handle, in a build whose integrity test verif
 practice:
 
 - **native build, `seachest_open()`:** approved;
-- **C build:** never approved. A C build is not the validated module, because there is no
-  sealed image to check;
+- **C build:** never approved. A C build could never be the validated module, because there
+  is no sealed image to check;
 - **`seachest_open_known_answer_test(entropy, nonce)`:** never approved. That handle seeds
   its DRBG from caller bytes so tests are reproducible, and it reports itself as a test
   handle.
 
-If your program must use only validated cryptography, check `approved` and treat `false`
-as an error.
+If your program must use only approved services, check `approved` and treat `false` as an
+error. `approved = true` means an approved algorithm in an approved handle of a build whose
+integrity test verified. It does not mean validated cryptography: Seachest has not been
+validated (see the Security Policy draft, §13).
 
 ### Keys belong to the handle that made them
 

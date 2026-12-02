@@ -2,7 +2,7 @@ import "ccam_aggregate_native_checked_entry.cap";
 
 AGSourceFunction? ag_nv_test_source(string text) {
     Ctx ctx = new Ctx{files: new List<string>(), sources: new List<Tainted>(),
-        diags: new List<Diag>(), release: false, strict: false, keep_checks: false};
+        diags: new List<Diag>(), release: false, strict: false, keep_checks: false, seachest_tests: false};
     ctx.files.push("native-entry.cap");
     Tainted source = taint(text); ctx.sources.push(source);
     List<Node> declarations = parse_program(ctx, lex(ctx, source, 0));
@@ -82,7 +82,7 @@ test "candidate native admission rejects invalid budgets and unsupported source"
 
 AGImage ag_nvc_test_source(string text, int fuel, int depth) {
     Ctx ctx = new Ctx{files: new List<string>(), sources: new List<Tainted>(),
-        diags: new List<Diag>(), release: false, strict: false, keep_checks: false};
+        diags: new List<Diag>(), release: false, strict: false, keep_checks: false, seachest_tests: false};
     ctx.files.push("native-calls.cap");
     Tainted source = taint(text); ctx.sources.push(source);
     List<Node> declarations = parse_program(ctx, lex(ctx, source, 0));
@@ -270,8 +270,8 @@ test "candidate native reserved string tag cannot be allocated by record opcode"
 }
 
 test "candidate native string copy preserves source alias and embedded NUL" {
-    string source = "string join(string a, string b) { return a + b; } " +
-        "int run() { string a = \"a\\0b\"; string b = join(a, \"cd\"); " +
+    string source = "string concat(string a, string b) { return a + b; } " +
+        "int run() { string a = \"a\\0b\"; string b = concat(a, \"cd\"); " +
         "string middle = b.slice(1, 4); if (a == \"a\\0b\") { " +
         "if (middle == \"\\0bc\") { return b.len() * 10 + middle.at(0); } } return 0; }";
     assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-bytes-copy.elf"));
@@ -539,7 +539,7 @@ test "candidate native source admits calls across old function index boundary" {
 
 AGImage ag_nv_test_process(string text) {
     Ctx ctx = new Ctx{files: new List<string>(), sources: new List<Tainted>(),
-        diags: new List<Diag>(), release: false, strict: false, keep_checks: false};
+        diags: new List<Diag>(), release: false, strict: false, keep_checks: false, seachest_tests: false};
     ctx.files.push("native-process.cap");
     Tainted source = taint(text); ctx.sources.push(source);
     List<Node> declarations = parse_program(ctx, lex(ctx, source, 0));
