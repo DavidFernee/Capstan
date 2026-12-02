@@ -50,7 +50,7 @@ WFLAGS="-O2 -std=gnu11 $HARDEN_FLAGS -Wall -Wextra -Werror -Wno-unused-function 
 SAN="-O1 -g -std=gnu11 $HARDEN_FLAGS -w -fsanitize=address,undefined -fno-sanitize-recover=all -I$ROOT/runtime"
 export ASAN_OPTIONS=detect_leaks=0:detect_stack_use_after_return=0
 PY="python3 -I"
-SRC=$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,native,seachest_embed,main}.cap)
+SRC=$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,native,seachest_embed}.cap "$ROOT"/lib/seachest/sha256.cap "$ROOT"/compiler/main.cap)
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 pass=0; fail=0
 ok()  { pass=$((pass+1)); printf '  pass  %s\n' "$1"; }

@@ -1,0 +1,21 @@
+// spec: builtins.crypto
+// Built natively with lib/seachest/api.cap by tests/seachest/integrity/check.py, which also
+// runs a copy with one byte of Seachest's code changed. Prints the integrity test's
+// result, the module's state, and a digest (a service that must be refused after a failed
+// integrity test); with the argument "builtin", also hash(), which must stop the program.
+
+int main() {
+    List<string> a = args(2, 16, 64);
+    SeachestModule m = seachest_open();
+    SeachestStatus s = seachest_status(m);
+    println("integrity " + s.integrity);
+    println("operational " + to_text(s.operational) + " [" + s.reason + "]");
+    List<int> abc = new List<int>();
+    abc.push(97); abc.push(98); abc.push(99);
+    match (seachest_digest(m, SEACHEST_SHA256, abc)) {
+        case Ok(d, approved) { println("digest ok " + to_text(d.len()) + " " + to_text(approved)); }
+        case Error(why) { println("digest error " + why); }
+    }
+    if (a.len() > 0 && a[a.len() - 1] == "builtin") { println("builtin " + hash("x")); }
+    return 0;
+}

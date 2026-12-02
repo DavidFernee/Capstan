@@ -79,7 +79,12 @@ const int ND_PEAK = 4864;
 const int ND_STATS = 4872;
 const int ND_VERIFY = 4880;                // CAPSTAN_GC_VERIFY: quarantine freed blocks
 const int ND_SEACHEST = 4888;              // Seachest's process-wide flags (seachest_process_flags)
-const int ND_FIXED_END = 4896;
+// Seachest's integrity test (design §3.2, §6.1, stage L6): Seachest's functions are emitted
+// as one contiguous block of code; these words hold its start and end addresses and the
+// SHA-256 of its bytes, computed here once every call has been patched.
+const int ND_SEACHEST_CODE = 4896;         // [start][end]
+const int ND_SEACHEST_DIGEST = 4912;       // 32 bytes
+const int ND_FIXED_END = 4944;
 const int NX_SMALL_BLOCK = 512;
 const int NX_PANIC_RESERVE = 65536;        // beyond the heap limit, for the CWE-400 message            // blocks up to this size have exact-size free lists
 const int NX_IN_CAP = 65536;
@@ -2078,6 +2083,8 @@ string prelude_builtin(string f) {
     if (f == "os_random_bytes") { return "rt_os_random_bytes"; }
     if (f == "seachest_fail_closed") { return "rt_panic"; }
     if (f == "seachest_process_flags") { return "rt_seachest_process_flags"; }
+    if (f == "seachest_code_block") { return "rt_seachest_code_block"; }
+    if (f == "seachest_code_digest") { return "rt_seachest_code_digest"; }
     if (f == "secret_env") { return "rt_secret_env"; }
     if (f == "secret_eq") { return "rt_ct_eq"; }
     if (f == "assert") { return "rt_assert"; }
@@ -2935,6 +2942,23 @@ string nx_hex(int v) {
     return join(out, "");
 }
 
+// True for a function declared in Seachest (lib/seachest/, including the compiler's
+// built-in copy).
+bool nx_in_seachest(NGen g, Node d) {
+    return path_in_seachest(g.c.ctx.files[d.file]);
+}
+
+// Record Seachest's code block and its SHA-256 for the integrity test (lib/seachest/
+// api.cap): every call target is patched by now, so these are the bytes that will run.
+void nx_seal_seachest(NGen g, int start, int end) {
+    d_set64(g, NX_DATA_BASE + ND_SEACHEST_CODE, NX_TEXT_BASE + NX_HDR + start);
+    d_set64(g, NX_DATA_BASE + ND_SEACHEST_CODE + 8, NX_TEXT_BASE + NX_HDR + end);
+    List<int> block = new List<int>();
+    for (int i = start; i < end; i += 1) { block.push(g.code[i]); }
+    List<int> digest = sc_sha256(block);
+    for (int k = 0; k < 32; k += 1) { g.data[ND_SEACHEST_DIGEST + k] = digest[k]; }
+}
+
 // The executable for a checked program, or none if it uses something this backend
 // does not support yet (each such use has been reported as an error).
 string? native_generate(Checker c, List<Node> decls, int rt_file, string map_path) {
@@ -2978,9 +3002,16 @@ string? native_generate(Checker c, List<Node> decls, int rt_file, string map_pat
     }
     emit_start(g, decls);
     emit_init_globals(g, decls);
+    // Every function outside Seachest, then Seachest's as one contiguous block (its
+    // integrity test hashes exactly that block).
     for (int i3 = 0; i3 < decls.len(); i3 += 1) {
-        if (decls[i3].k == N_FN || decls[i3].k == N_POLICY) { nx_function(g, decls[i3]); }
+        if ((decls[i3].k == N_FN || decls[i3].k == N_POLICY) && !nx_in_seachest(g, decls[i3])) { nx_function(g, decls[i3]); }
     }
+    int seachest_start = g.code.len();
+    for (int i4 = 0; i4 < decls.len(); i4 += 1) {
+        if (decls[i4].k == N_FN && nx_in_seachest(g, decls[i4])) { nx_function(g, decls[i4]); }
+    }
+    int seachest_end = g.code.len();
     emit_alloc(g);
     emit_stack_overflow(g);
     emit_stralloc(g);
@@ -3002,6 +3033,7 @@ string? native_generate(Checker c, List<Node> decls, int rt_file, string map_pat
         patch32(g.code, g.fix_at[q], target - (g.fix_at[q] + 4));
     }
     if (g.failed) { return none; }
+    if (seachest_end > seachest_start) { nx_seal_seachest(g, seachest_start, seachest_end); }
     if (map_path != "" && !write_file(map_path, native_symbol_map(g))) {
         report(c.ctx, 0, 0, true, "", "cannot write the symbol map " + map_path);
         return none;

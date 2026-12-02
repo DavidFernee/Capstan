@@ -910,7 +910,9 @@ void check_args(Checker c, Node e, Node callee, int first, string what) {
 // - a `private` function or constant is visible only in the file that declares it;
 // - a function or constant declared in Seachest (lib/seachest/) outside its public API
 //   file, api.cap, is visible only to Seachest's own files and to its tests
-//   (tests/seachest/), so a program can reach the module only through api.cap, where the
+//   (tests/seachest/) and to the compiler (compiler/), whose native backend hashes
+//   Seachest's code block for the integrity test; so a program can reach the module only
+//   through api.cap, where the
 //   self-tests, the error state and the key handles are enforced. The hash and password
 //   builtins reach builtins.cap through code generation, not through a call the program
 //   wrote. This is a compile-time guard on which code may call what; the module's
@@ -923,7 +925,7 @@ void check_module_access(Checker c, Node use, Node decl, string what) {
     string dp = c.ctx.files[decl.file];
     if (path_in_seachest(dp) && dp.slice(dir_end(dp), dp.len()) != "api.cap") {
         string up = c.ctx.files[use.file];
-        if (!path_in_seachest(up) && !path_in_dir(up, "tests/seachest/")) {
+        if (!path_in_seachest(up) && !path_in_dir(up, "tests/seachest/") && !path_in_dir(up, "compiler/")) {
             error_at(c.ctx, use, "CWE-284", what + " is internal to Seachest, Capstan's cryptographic module; use the services in lib/seachest/api.cap");
         }
     }
@@ -969,6 +971,7 @@ List<string> builtin_names() {
     b.push("trust"); b.push("taint"); b.push("sql_query"); b.push("run"); b.push("secret_env"); b.push("secret_eq");
     b.push("hash"); b.push("hash_verify"); b.push("hash_password"); b.push("verify_password"); b.push("needs_rehash");
     b.push("os_random_bytes"); b.push("seachest_fail_closed"); b.push("seachest_process_flags");
+    b.push("seachest_code_block"); b.push("seachest_code_digest");
     b.push("escape_csv"); b.push("validate_path"); b.push("validate_range"); b.push("to_text");
     b.push("wrapping_add"); b.push("wrapping_sub"); b.push("wrapping_mul"); b.push("wrapping_shl");
     b.push("read_bytes"); b.push("flush"); b.push("escape_json"); b.push("taint_char");
@@ -1453,6 +1456,17 @@ Type check_call(Checker c, Node e) {
         if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "os_random_bytes() count"); }
         if (!path_in_seachest(c.ctx.files[e.file])) {
             error_at(c.ctx, e, "CWE-330", "os_random_bytes() is reserved for Seachest; draw random bytes with seachest_random() from lib/seachest/api.cap");
+        }
+        return mk_wrap(TY_LIST, mk_type(TY_INT));
+    }
+    if (f == "seachest_code_block" || f == "seachest_code_digest") {
+        // Seachest's integrity test: the bytes of Seachest's code block in this executable
+        // and the SHA-256 the native backend sealed into it when it was built. Both are
+        // empty in a build without a sealed block (the C backend). Only Seachest may call
+        // them.
+        want_args(c, e, 0, 0, f);
+        if (!path_in_seachest(c.ctx.files[e.file])) {
+            error_at(c.ctx, e, "CWE-284", f + "() is internal to Seachest");
         }
         return mk_wrap(TY_LIST, mk_type(TY_INT));
     }

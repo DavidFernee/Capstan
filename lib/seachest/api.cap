@@ -117,8 +117,13 @@ const int SEACHEST_FAIL_ENTROPY = 8192;
 // Test-only: when this handle fails, the failure is process-wide, as for a real handle.
 const int SEACHEST_FAIL_PROCESS = 16384;
 
-// Bit 0 of the process-wide flags (seachest_process_flags): the module is in the error state.
+// Bits of the process-wide flags (seachest_process_flags): the module is in the error
+// state; the integrity test has passed in this process.
 const int SEACHEST_PROCESS_FAILED = 1;
+const int SEACHEST_PROCESS_INTEGRITY = 2;
+
+const string SEACHEST_INTEGRITY_VERIFIED = "verified";
+const string SEACHEST_INTEGRITY_NOT_APPLICABLE = "not applicable: a C build carries no sealed code block (only the native executable is the validated module)";
 
 // --- Types ----------------------------------------------------------------------------
 
@@ -131,11 +136,13 @@ opaque struct SeachestModule {
     int corrupt;
     ScDrbg drbg;
     ScEntropy entropy;
+    string integrity;
 }
 
 struct SeachestStatus {
     string name;
     string version;
+    string integrity;
     bool operational;
     bool approved_mode;
     bool random_available;
@@ -199,13 +206,41 @@ enum SeachestEncapsulation { Ok(List<int> ciphertext, List<int> shared_key, bool
 // 1,024 samples, then conditioned entropy input and nonce. Any failure leaves the handle
 // in the error state.
 SeachestModule seachest_open() {
-    SeachestModule m = new SeachestModule{failed: false, zeroised: false, test_mode: false, reason: "", passed: 0, corrupt: 0, drbg: sc_unseeded_drbg(), entropy: sc_entropy_new(SC_OS_ENTROPY_H)};
+    SeachestModule m = new SeachestModule{failed: false, zeroised: false, test_mode: false, reason: "", passed: 0, corrupt: 0, drbg: sc_unseeded_drbg(), entropy: sc_entropy_new(SC_OS_ENTROPY_H), integrity: "not run (test handle)"};
+    m.integrity = "not run";
     if ((seachest_process_flags(0) & SEACHEST_PROCESS_FAILED) != 0) {
         seachest_fail(m, "the module is in the error state for this process");
         return m;
     }
+    if (!seachest_integrity_test(m)) { return m; }
     seachest_seed(m, sc_os_samples(1024));
     return m;
+}
+
+// The pre-operational integrity test (design §6.1): the SHA-256 of Seachest's code block
+// in this executable must equal the digest the native backend sealed into it when it was
+// built. It runs once per process (a pass is recorded in the process-wide flags) after the
+// SHA-256 self-test; a mismatch enters the error state for the process. A C build has no
+// sealed block, so the test is not applicable there.
+private bool seachest_integrity_test(SeachestModule m) {
+    List<int> sealed = seachest_code_digest();
+    if (sealed.len() == 0) {
+        m.integrity = SEACHEST_INTEGRITY_NOT_APPLICABLE;
+        return true;
+    }
+    if ((seachest_process_flags(0) & SEACHEST_PROCESS_INTEGRITY) != 0) {
+        m.integrity = SEACHEST_INTEGRITY_VERIFIED;
+        return true;
+    }
+    if (!seachest_ready(m, SEACHEST_CAST_SHA256)) { return false; }
+    if (!sc_same_bytes(sc_sha256(seachest_code_block()), sealed)) {
+        m.integrity = "failed";
+        seachest_fail(m, "integrity test failed: Seachest's code does not match the digest sealed when it was built");
+        return false;
+    }
+    seachest_process_flags(SEACHEST_PROCESS_INTEGRITY);
+    m.integrity = SEACHEST_INTEGRITY_VERIFIED;
+    return true;
 }
 
 // Start the entropy source with startup (its start-up test samples) and instantiate the
@@ -238,7 +273,7 @@ private List<int> seachest_conditioned(SeachestModule m) {
 // approved module: its status says so, and every result carries approved = false.
 // Never use it for real keys: the caller's bytes are the keys' only entropy.
 SeachestModule seachest_open_known_answer_test(List<int> entropy, List<int> nonce) {
-    SeachestModule m = new SeachestModule{failed: false, zeroised: false, test_mode: true, reason: "", passed: 0, corrupt: 0, drbg: sc_unseeded_drbg(), entropy: sc_entropy_new(SC_OS_ENTROPY_H)};
+    SeachestModule m = new SeachestModule{failed: false, zeroised: false, test_mode: true, reason: "", passed: 0, corrupt: 0, drbg: sc_unseeded_drbg(), entropy: sc_entropy_new(SC_OS_ENTROPY_H), integrity: "not run (test handle)"};
     if (entropy.len() < 32 || entropy.len() > 4096 || nonce.len() < 16 || nonce.len() > 4096) {
         seachest_fail(m, "known-answer handle: entropy must be 32..4096 bytes and nonce 16..4096 bytes");
         return m;
@@ -274,7 +309,7 @@ SeachestModule seachest_open_for_failure_test(int casts) {
 SeachestStatus seachest_status(SeachestModule m) {
     string why = m.reason;
     if (why == "" && m.test_mode) { why = "test handle: not approved"; }
-    return new SeachestStatus{name: SEACHEST_NAME, version: SEACHEST_VERSION, operational: !m.failed && !m.zeroised, approved_mode: !m.test_mode, random_available: !m.failed && !m.zeroised && sc_drbg_live(m.drbg), reason: why};
+    return new SeachestStatus{name: SEACHEST_NAME, version: SEACHEST_VERSION, integrity: m.integrity, operational: !m.failed && !m.zeroised, approved_mode: !m.test_mode, random_available: !m.failed && !m.zeroised && sc_drbg_live(m.drbg), reason: why};
 }
 
 // Run every self-test now, whether or not it has run before, and report the state.

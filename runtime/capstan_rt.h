@@ -656,6 +656,13 @@ static int64_t cap_seachest_process_flags(int64_t set, int64_t loc) {
     return cap_seachest_flags;
 }
 
+/* seachest_code_block() and seachest_code_digest(): a C build carries no sealed Seachest
+   code block (only the native backend's executable is the validated module), so both are
+   empty and Seachest reports its integrity test as not applicable. */
+static CapList *cap_seachest_unsealed(void) {
+    return cap_list_new();
+}
+
 /* seachest_fail_closed(what, cwe): Seachest stops the program after a self-test,
    entropy-source or scheme-table failure (only lib/seachest/ may call it). */
 __attribute__((noreturn)) static void cap_seachest_fail_closed(CapStr *what, CapStr *cwe, int64_t loc) {

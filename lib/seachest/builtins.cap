@@ -58,8 +58,18 @@ void sc_builtin_stop(string what, string cwe) {
 
 // Stop the program if Seachest is in the error state for this process (a handle of the
 // module failed a self-test, a consistency test or a health test).
+// Also run the integrity test of Seachest's code block, once per process, as a module
+// handle does (lib/seachest/api.cap, seachest_integrity_test); a C build has no block.
 void sc_builtin_check_process() {
     if ((seachest_process_flags(0) & 1) != 0) { sc_builtin_stop("Seachest is in the error state for this process", "CWE-1240"); }
+    if ((seachest_process_flags(0) & 2) != 0) { return; }
+    List<int> sealed = seachest_code_digest();
+    if (sealed.len() == 0) { return; }
+    if (!sc_cast_sha256(false) || !sc_same_bytes(sc_sha256(seachest_code_block()), sealed)) {
+        seachest_process_flags(1);
+        sc_builtin_stop("Seachest integrity test failed: its code does not match the digest sealed when it was built", "CWE-1240");
+    }
+    seachest_process_flags(2);
 }
 
 bool sc_builtin_starts(string s, string prefix) {

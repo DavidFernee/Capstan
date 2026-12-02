@@ -97,6 +97,38 @@ int rt_seachest_process_flags(int set, int loc) {
     return now;
 }
 
+// seachest_code_block(): the bytes of Seachest's code block in this executable, which the
+// backend emitted contiguously and sealed (ND_SEACHEST_CODE: [start][end]); empty if the
+// program has none. Read a word at a time from the text segment.
+List<int> rt_seachest_code_block() {
+    int start = rt_word(RT_D_SEACHEST_CODE);
+    int end = rt_word(RT_D_SEACHEST_CODE + 8);
+    List<int> out = new List<int>();
+    if (start <= 0 || end <= start) { return out; }
+    int a = start - (start & 7);
+    while (a < end) {
+        int w = rt_peek(a);
+        for (int b = 0; b < 8; b += 1) {
+            int at = a + b;
+            if (at >= start && at < end) { out.push((w >>> (8 * b)) & 255); }
+        }
+        a += 8;
+    }
+    return out;
+}
+
+// seachest_code_digest(): the 32-byte SHA-256 of Seachest's code block, sealed into the
+// data segment by the backend; empty if the program has no block.
+List<int> rt_seachest_code_digest() {
+    List<int> out = new List<int>();
+    if (rt_word(RT_D_SEACHEST_CODE) <= 0) { return out; }
+    for (int i = 0; i < 4; i += 1) {
+        int w = rt_word(RT_D_SEACHEST_DIGEST + 8 * i);
+        for (int b = 0; b < 8; b += 1) { out.push((w >>> (8 * b)) & 255); }
+    }
+    return out;
+}
+
 // os_random_bytes(n): n (1..256) bytes of operating-system randomness, for Seachest's
 // DRBG only (the checker refuses other callers). Drawn 16 bytes at a time with
 // rt_random16, which stops the program with status 103 if no secure randomness is
@@ -368,7 +400,9 @@ const int RT_KIND_FIXED = 3;
 
 const int RT_D_STACK_LIMIT = 4176;
 const int RT_D_SEACHEST = 4888;
-const int RT_D_FIXED_END = 4896;
+const int RT_D_SEACHEST_CODE = 4896;
+const int RT_D_SEACHEST_DIGEST = 4912;
+const int RT_D_FIXED_END = 4944;
 const int RT_BOOT_HEAP = 1048576;
 
 // A failed check. No allocation: the heap may be what is wrong.
