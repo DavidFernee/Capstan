@@ -1,0 +1,17 @@
+// expect: but it reaches write_file()
+// spec: decl.route
+// C1: a loader's effects are found through the functions it calls.
+struct Request { string user; int id; }
+struct Doc { int id; string owner; }
+struct ViewArgs { string user; Doc doc; }
+policy CanView(string user, Doc doc) { return doc.owner == user; }
+test "deny" { assert_denied CanView("bob", new Doc{id: 1, owner: "ada"}); }
+void audit(string user) { write_file("audit.log", user); }
+Doc fetch(int id) { return new Doc{id: id, owner: "ada"}; }
+ViewArgs? load_view(Request r) {
+    audit(r.user);
+    return new ViewArgs{user: r.user, doc: fetch(r.id)};
+}
+protected(CanView) string view(Grant<CanView> g, string user, Doc doc) { return user; }
+route GET "/doc/{id}" policy CanView load load_view handle view;
+int main() { return 0; }

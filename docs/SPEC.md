@@ -12,7 +12,7 @@
   Java (`0xFFFFFFFFFFFFFFFF` is `-1`, `0x8000000000000000` is the smallest int).
 - Character literals: `'a'`, `'\n'`, `'\''`; they are `int` values 0–255.
 - String literals: `"..."` with escapes `\n \t \r \0 \\ \" \'`. Strings are byte sequences.
-- Keywords: `struct const if else while for return break continue true false none new let protected policy public private opaque linear lockable locking lock_order test authorize assert_denied assert_granted`.
+- Keywords: `struct const if else while for return break continue true false none new let protected policy public private opaque linear lockable locking lock_order route test authorize assert_denied assert_granted`.
 
 ## Types
 
@@ -311,6 +311,35 @@ claimed to provide that property.
   - `Tainted` parameters are an error (CWE-807).
   - An ignored parameter is a warning (CWE-639).
   - Comparing against a string literal is a warning (CAP-ROLE).
+- `route GET "/doc/{id}" policy CanView load load_view handle view;` declares a route (C1,
+  [ROUTES-C1](architecture/ROUTES-C1.md)). The router calls the loader on the request, evaluates
+  the policy on the loader's result and, if it holds, calls the handler with the grant; the
+  application never writes that `authorize`. So a route without an access check cannot be
+  written (CWE-862):
+  - the method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. The pattern is `/` or `/` followed by
+    segments, each either a parameter `{name}` filling the whole segment (each name once) or
+    static text. Patterns match the normalised request path, so `.` and `..` segments, empty
+    segments, a trailing `/`, `%`, `?`, `#`, spaces, non-ASCII text, escapes and backslashes are
+    refused;
+  - no two routes of one method may match the same path: routes that differ only in parameter
+    names (`/doc/{id}`, `/doc/{x}`) or in letter case (`/Doc`, `/doc`), and a static route under a
+    parameter route (`/doc/new`, `/doc/{id}`), are refused, so one route's policy can never shadow
+    another's;
+  - the loader is an unprotected function taking one parameter, the request (the same type for
+    every route), and returning `X?`, where `X` is a struct whose fields are the policy's
+    parameter types in order. It runs before the policy is evaluated, and the policy before the
+    access decision, so neither may act on the world or change state that outlives the request:
+    through every function and method they reach, they may call only builtins that read or compute
+    (an allow-list: `read_file`, the `escape_*` and `validate_*` functions, hashing and password
+    verification, `clock_now_ms` and pure conversions) and only the reading methods of built-in
+    collections (`len`, `at`, `get`, `has`, `keys`, `slice`), may not assign to a field or element,
+    and are followed through `authorize` into the policies they evaluate;
+  - the handler is `protected(P)` for the route's policy `P` and takes `Grant<P>` and then `P`'s
+    parameters; every handler returns the same type;
+  - `route ... public policy P ...` requires `P` to be a `public policy`, and its handler is
+    unprotected and takes `P`'s parameters; a public policy on a route not marked public is an
+    error, so a route's openness is always visible where it is declared.
+  The dispatch itself comes with the HTTP server (Topsail); until then routes are checked only.
 - Every non-public policy needs a test containing `assert_denied P(...)`. Without one it is a
   warning, and an error under `--release`.
 
@@ -449,6 +478,7 @@ When the language gains a feature, add its area here and its tests together.
 | `decl.const` | constants and their initialisation order |
 | `decl.struct` | struct declarations and complete initialisation |
 | `decl.sensitive` | sensitive structs |
+| `decl.route` | route declarations: a policy, a loader and a protected handler (C1) |
 | `decl.method` | struct methods |
 | `decl.lockable` | lockable structs: fields reached only inside `locking`, self-deadlock, `lock_order` |
 | `decl.linear` | linear structs: released exactly once on every path, `destroy` |

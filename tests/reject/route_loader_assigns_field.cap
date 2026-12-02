@@ -1,0 +1,16 @@
+// expect: but it reaches an assignment to a field or element
+// spec: decl.route
+// C1: a loader may not rewrite stored data, for example to make the policy pass.
+struct Request { string user; int id; }
+struct Doc { int id; string owner; }
+struct ViewArgs { string user; Doc doc; }
+policy CanView(string user, Doc doc) { return doc.owner == user; }
+test "deny" { assert_denied CanView("bob", new Doc{id: 1, owner: "ada"}); }
+const Doc STORED = new Doc{id: 1, owner: "ada"};
+ViewArgs? load_view(Request r) {
+    STORED.owner = r.user;
+    return new ViewArgs{user: r.user, doc: STORED};
+}
+protected(CanView) string view(Grant<CanView> g, string user, Doc doc) { return user; }
+route GET "/doc/{id}" policy CanView load load_view handle view;
+int main() { return 0; }
