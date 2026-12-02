@@ -4,7 +4,9 @@
 - **Author:** David Fernée (with Claude)
 - **Date:** 2 December 2026
 - **Area:** Schooner (operating system), Capstan language and compiler, Shroud
-- **Related:** K0/K1 kernel study (DESIGN-MAP §7), native compiler RFC, Capstan crypto/auth decisions
+- **Related:** S0 security theorem (S0-SECURITY-THEOREM.md, assumptions A1, A7, A8, A9), K0/K1 kernel study (DESIGN-MAP §7), native compiler RFC, Capstan crypto/auth decisions
+
+**Naming:** the hardware-vulnerability study is called **HW0**, because H0 already names Helm's boot stage (HELM-ADR-001).
 
 ## 1. Summary
 
@@ -13,7 +15,7 @@ Schooner aims to be an operating system in which an insecure state provably cann
 1. a driver model in which known hardware failure modes **cannot be expressed** by any driver;
 2. compiler and OS policies that **contain** microarchitectural attacks reachable from ordinary instructions;
 3. an explicit, minimal **trusted hardware base** for what remains;
-4. a measurement programme, **H0**, which classifies real hardware vulnerabilities against this design, in the same way K0 classified Linux kernel CVEs.
+4. a measurement programme, **HW0**, which classifies real hardware vulnerabilities against this design, in the same way K0 classified Linux kernel CVEs.
 
 ## 2. Motivation
 
@@ -33,7 +35,7 @@ For (a), Schooner can make the triggering behaviour unrepresentable. For (b), Ca
 - G2. A malicious device, or one with malicious firmware, cannot read or write memory outside the buffers explicitly granted to it, and cannot corrupt the kernel or any other driver.
 - G3. Security-relevant microarchitectural mitigations are **mandatory policy**, not configuration options.
 - G4. Every proof states its hardware assumptions explicitly. Category 1 (§4) proofs assume a *hostile* device and therefore do not depend on device correctness.
-- G5. Hardware-vulnerability coverage is measured (H0), not asserted.
+- G5. Hardware-vulnerability coverage is measured (HW0), not asserted.
 
 **Non-goals**
 
@@ -93,22 +95,23 @@ For (a), Schooner can make the triggering behaviour unrepresentable. For (b), Ca
 ## 6. Instruction-level containment (category 2)
 
 ### 6.1 Capstan owns the instruction stream
-Schooner runs native code produced by the verified Capstan compiler. Because the compiler, not the attacker, chooses the instructions, the system can withhold the tools most attacks need:
+Schooner is to run only native code produced by the Capstan compiler, whose correctness proof is in progress (S0 §5, A10). Because the compiler, not the attacker, chooses the instructions, the system can withhold the tools most attacks need:
 
 - The language exposes no `clflush`, non-temporal stores, raw cycle counters or uncached mappings to untrusted code. This removes the cheapest Rowhammer and timing primitives.
-- The compiler applies **speculative load hardening** to every bounds check and refuses to emit known transient-execution gadget patterns.
+- *(Planned, S-C1; not yet in `compiler/native.cap`.)* The compiler applies **speculative load hardening** to every bounds check and refuses to emit known transient-execution gadget patterns.
 - Indirect branches use the hardware's strongest available protection (CET/IBT, BTI, retpolines where still needed).
-- A `Secret<T>` type forbids branching on secret values, indexing memory with them and passing them to variable-time instructions, so constant-time code is compiler-enforced. The Capstan cryptographic module is written entirely with `Secret<T>`.
+- *(Planned, S-C1.)* A generic `Secret<T>` type forbids branching on secret values, indexing memory with them and passing them to variable-time instructions, so constant-time code is compiler-enforced. The Capstan cryptographic module is to be written entirely with `Secret<T>`. Today Capstan has only a non-generic, unreadable `Secret`, without these rules, and `lib/crypto.cap` does not use it.
 - Any foreign or legacy native code runs only inside a hardware-virtualised compartment with reduced guarantees, labelled as such in the UI and in audit logs.
 
 ### 6.2 Mandatory isolation policy
 - **SMT:** sibling hyperthreads are never shared between security domains (core scheduling). Where that cannot be guaranteed, SMT is disabled.
 - **Domain switches** flush microarchitectural state: L1D, store and fill buffers (VERW-class), branch predictors (IBPB) and the RSB.
-- **Time protection** (after seL4 research): cache colouring between domains, partitioning of shared caches where the hardware supports it, and padding of domain-switch time so switch latency leaks nothing.
+- **Time protection** (after seL4 research): cache colouring between domains, partitioning of shared caches where the hardware supports it, and padding of domain-switch time so that switch latency leaks nothing beyond what the timing contract (§9) permits.
 - **Timers:** untrusted code gets coarse, jittered time. High-resolution time is a capability.
 - **Kernel address-space isolation:** the kernel maps nothing secret into the address space of untrusted domains.
 
 ### 6.3 Rowhammer and memory integrity
+- These measures reduce Rowhammer risk; they are not a proof. Until a ledger row covers it, Rowhammer stays outside S0's assumption A1 and is listed in the Trusted Hardware Base as an uncontained risk.
 - ECC memory is required on certified hardware (§10). ECC correction telemetry is monitored as an early Rowhammer indicator.
 - Page tables and kernel objects live in a physically isolated region with **guard rows** between it and memory that untrusted code can reach.
 - Kernel page tables carry integrity checks.
@@ -134,7 +137,7 @@ Schooner runs native code produced by the verified Capstan compiler. Because the
 
 ### 7.4 Trusted hardware base
 - Every component that Schooner cannot contain is listed in a machine-readable **Trusted Hardware Base** manifest per platform: CPU core logic, IOMMU, root of trust, memory controller, and the management engine if present.
-- Every proof cites the manifest as its assumption set.
+- Every proof cites the manifest. The manifest is the per-platform expansion of the hardware rows of S0's assumption ledger (A1, A7, A8, A9): each manifest entry names the ledger row it refines, so there is one set of assumptions, not two.
 - The aim is to make this list shorter over time. It is published, never implicit.
 
 ## 8. Platform-level consequences
@@ -172,7 +175,7 @@ Uncertified hardware may run Schooner in a clearly labelled reduced-assurance mo
 - **CHERI** (for example Arm Morello and CHERI-RISC-V): hardware capabilities line up naturally with Capstan's capability model and give memory-safety enforcement that holds even against compiler bugs.
 - Devices with open or auditable firmware are preferred in certification.
 
-## 12. H0: hardware-vulnerability study
+## 12. HW0: hardware-vulnerability study
 
 The counterpart of K0, run before implementation commitments are made.
 
@@ -188,25 +191,32 @@ The counterpart of K0, run before implementation commitments are made.
 - Fuzzing is driven by the device specification: the generator produces both legal and illegal sequences, and illegal ones must be rejected.
 - The specification is checked against real hardware by differential testing where hardware is available.
 
-## 14. Costs and trade-offs
+## 14. Relation to the S0 decisions
+
+- **Platform (D1).** RISC-V is the proof ISA, so it is the first platform to certify (formerly open question 1). x86-64 stays the H0 development target.
+- **Certification on RISC-V.** §10 requires an IOMMU with interrupt remapping, ECC and full memory encryption. RISC-V parts with all three are still scarce: the RISC-V IOMMU specification is recent, and memory encryption is not yet standard. Certification may therefore have to be staged, with a published list of which §10 requirements each certified platform meets, until full RISC-V platforms exist. This is to be settled before S-T1.
+- **Uniprocessor first (D3).** The SMT rules in §6.2 do not arise in the first, uniprocessor model (S0 A8). They apply from the multiprocessor extension onwards.
+- **DMA.** S0's first model has no device DMA (A9: DMA-capable devices disabled). §5.3 is the design for lifting A9.
+
+## 15. Costs and trade-offs
 
 - **Performance:** flushing on domain switches, disabling SMT, cache colouring and bounce buffers all cost throughput. Each mitigation is benchmarked. Where a mitigation is expensive, the design prefers architectural avoidance (fewer domain switches, batching) over weakening the mitigation.
 - **Hardware support:** certification excludes some consumer hardware, notably systems without ECC.
 - **Specification effort:** writing device specifications is substantial work. Synthesis tools and a shared specification library reduce it over time.
 
-## 15. Open questions
+## 16. Open questions
 
-1. Which first platform to certify (x86-64 server, Arm, or RISC-V/CHERI)?
+1. *(Answered by D1: RISC-V; see §14.)* Which first platform to certify?
 2. Is reduced-assurance mode allowed at all on uncertified hardware, or does Schooner refuse to run?
 3. Source and format of the errata database: vendor feeds, manual curation, or both?
 4. Policy for GPUs and other accelerators that have their own MMUs and firmware.
-5. How should H0 handle vulnerabilities whose mitigations depend on microcode that has not yet been released?
+5. How should HW0 handle vulnerabilities whose mitigations depend on microcode that has not yet been released?
 
-## 16. Proposed workstreams
+## 17. Proposed workstreams
 
 | ID | Workstream |
 |---|---|
-| S-H0 | Hardware-vulnerability study (§12) |
+| S-HW0 | Hardware-vulnerability study (§12) |
 | S-D1 | Device specification language and generated MMIO types (§5.2) |
 | S-D2 | `DmaBuffer`, `Untrusted<T>`, single-fetch primitives (§5.3–5.4) |
 | S-D3 | Malicious device emulator and CI harness (§13) |

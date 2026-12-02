@@ -151,7 +151,7 @@ that holds only after the proof-producing translator generates the native emitte
 definitions (Amendment 2's decision D2, not this RFC's D2). Until then, the link from the proved
 compiler model to `compiler/native.cap` is theorem 7 of the end-to-end slice, which compares the
 real compiler's output with the proved model's on six fixed test programs. That is weaker than
-seL4's per-binary validation, which checks every build of the real kernel; T7 needs one of the
+seL4's binary validation, which checks the actual kernel binary of each verified configuration; T7 needs one of the
 two for Helm's own code.
 
 **Proof of record.** Every theorem is checked by the HOL kernel in Capstan, as for the compiler.
@@ -175,7 +175,7 @@ consciously accepted.
 | A7 | No timing, cache or speculative-execution channels | Excluded at first (HINV-SIDE-01). Later: a time-protection obligation (partitioned caches, flushing on domain switch, padded switches), with its own model of the hardware's timing state. |
 | A8 | Uniprocessor | Lifted by the multiprocessor extension of the model and HINV-SMP-01. |
 | A9 | No device DMA | Lifted only with an IOMMU model and HINV-DEV-01. Until then, DMA-capable devices are disabled. |
-| A10 | The compiler proof's own hypotheses hold for Helm | Today's x86-64 compiler theorems cover only an integer subset (with calls in progress), for programs assumed well formed. The stage-2 statements in progress (#741, not yet merged) add hypotheses: every variable is assigned before it is read (`DA`, to be discharged by a planned front-end proof), a stack budget `STKB` with every frame at most 8,192 words (#768), and the runtime's caller modelled by `I_HALT`. The RISC-V proof will state its own, which this row then lists. Its machine model has no caches, timing or concurrency, so P-NI carried through T7 says nothing about timing channels (see A7). |
+| A10 | The compiler proof's own hypotheses hold for Helm | Today's x86-64 compiler theorems cover only an integer subset (with calls in progress), for programs assumed well formed. The stage-2 statements in progress (#741, not yet merged) add hypotheses: every variable is assigned before it is read (`DA`, to be discharged by a planned front-end proof), a stack budget `STKB` with every frame at most 8,192 words (#768), and the runtime's caller modelled by `I_HALT`. The RISC-V proof will state its own, which this row then lists. The x86-64 proof's machine model has no caches, timing or concurrency, so P-NI carried through T7 says nothing about timing channels (see A7). |
 
 [RFC-schooner-driver-model.md](RFC-schooner-driver-model.md) sets out how the hardware rows
 are to be reduced: A9 through the driver model and IOMMU (its §5), A7 through instruction-level
