@@ -18,6 +18,8 @@ authenticator data) and runs tests/shackle/verify_dump.cap on them:
    sign-count rule itself is tested directly in verify_sign_count.cap.
 4. 3,000 seeded mutations of valid responses must each be accepted or rejected
    cleanly (also under ASan and UBSan), and never accepted with a signature.
+5. A Seachest module in its error state (zeroised) gives no digest: a valid
+   registration and an assertion each reject at the "crypto" step.
 """
 import base64, hashlib, json, os, random, subprocess, sys, tempfile, importlib.util
 
@@ -204,6 +206,11 @@ def cases():
     G(assertion(ch, ad=authdata(0x05, count=0)), "signature", creds=(stored(id_=b"\x99" * 16), cred))
     G(assertion(ch, sig=b"\x30\x00"), "signature")
     G(assertion(ch, sig=der(r=0)), "signature")
+    # A Seachest module in its error state gives no digest: a ceremony that would otherwise
+    # pass (or reach the signature step) rejects at "crypto". The "z" prefix makes the driver
+    # zeroise its module after the RP policy is built.
+    c.append(("z" + reg_line(1, ch, registration(ch)), "reject crypto"))
+    c.append(("z" + get_line(1, 0, ch, assertion(ch), [cred]), "reject crypto"))
     return c
 
 
