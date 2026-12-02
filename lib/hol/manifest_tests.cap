@@ -23,9 +23,15 @@ HolTerm mt_tm(HolTerm? t) {
     return hol_mk_var("?", hol_ty_bool());
 }
 
+// s is a line of l, up to the line's fingerprint " [fp a.b]"
+bool mt_is(string line, string s) {
+    if (line.len() < s.len() + 6) { return false; }
+    return line.slice(0, s.len()) == s && line.slice(s.len(), s.len() + 5) == " [fp " && line.at(line.len() - 1) == 93;
+}
+
 bool mt_has(List<string> l, string s) {
     for (int i = 0; i < l.len(); i += 1) {
-        if (l[i] == s) { return true; }
+        if (mt_is(l[i], s)) { return true; }
     }
     return false;
 }
@@ -42,7 +48,10 @@ test "two constants with one name: the statements print alike, the closures diff
     List<string> ca = spec_closure("x", a);
     List<string> cb = spec_closure("x", b);
     assert(ca.len() == cb.len());
-    assert(ca[2] == cb[2]);
+    // the statements print alike (each K is the first of its name in its own closure); the
+    // closures differ in K's definition
+    assert(mt_is(ca[2], "statement " + hol_thm_string(a)));
+    assert(mt_is(cb[2], "statement " + hol_thm_string(a)));
     assert(mt_has(ca, "const K : (bool -> bool) := (\\p. p)"));
     assert(mt_has(cb, "const K : (bool -> bool) := (\\p. (p = p))"));
     assert(!mt_has(ca, "const K : (bool -> bool) := (\\p. (p = p))"));
@@ -62,13 +71,56 @@ test "the closure lists hypotheses, the statement, and definitions before their 
     List<string> c = spec_closure("z", h);
     assert(c[0] == "theorem z");
     assert(c[1] == "hypotheses 1");
-    assert(c[2] == "statement " + hol_thm_string(h));
+    assert(mt_is(c[2], "statement " + hol_thm_string(h)));
     // ID before TWICE, each once; = is primitive
     assert(c.len() == 5);
-    assert(c[3] == "const ID : (bool -> bool) := (\\p. p)");
-    assert(c[4] == "const TWICE : (bool -> bool) := (\\p. (ID (ID p)))");
+    assert(mt_is(c[3], "const ID : (bool -> bool) := (\\p. p)"));
+    assert(mt_is(c[4], "const TWICE : (bool -> bool) := (\\p. (ID (ID p)))"));
     List<string> e = spec_closure("e", d2);
-    assert(mt_has(e, "primitive ="));
+    bool prim = false;
+    for (int i = 0; i < e.len(); i += 1) {
+        if (e[i] == "primitive =") { prim = true; }
+    }
+    assert(prim);
+}
+
+test "terms that print alike but differ in a type have different fingerprints" {
+    // (\x. x = x) = (\x. x = x), once with x : bool and once with x : ind: one text, two terms
+    HolTerm xb = hol_mk_var("x", hol_ty_bool());
+    HolTerm xi = hol_mk_var("x", hol_ty_ind());
+    HolTerm lb = mt_tm(hol_mk_abs(xb, mt_tm(hol_mk_eq(xb, xb))));
+    HolTerm li = mt_tm(hol_mk_abs(xi, mt_tm(hol_mk_eq(xi, xi))));
+    Thm a = mt_must(hol_refl(mt_tm(hol_mk_eq(lb, lb))));
+    Thm b = mt_must(hol_refl(mt_tm(hol_mk_eq(li, li))));
+    assert(hol_thm_string(a) == hol_thm_string(b));
+    List<string> ca = spec_closure("x", a);
+    List<string> cb = spec_closure("x", b);
+    assert(mt_is(ca[2], "statement " + hol_thm_string(a)));
+    assert(mt_is(cb[2], "statement " + hol_thm_string(a)));
+    assert(ca[2] != cb[2]);
+    // and the same term gives the same fingerprint
+    List<string> ca2 = spec_closure("x", mt_must(hol_refl(mt_tm(hol_mk_eq(lb, lb)))));
+    assert(ca[2] == ca2[2]);
+    // inside a definition: two constants D whose bodies print alike, of the same type
+    Thm d1 = mt_must(hol_new_definition("D", mt_tm(hol_mk_eq(lb, lb))));
+    Thm d2 = mt_must(hol_new_definition("D", mt_tm(hol_mk_eq(li, li))));
+    List<string> c1 = spec_closure("d", mt_must(hol_refl(mt_lhs(d1))));
+    List<string> c2 = spec_closure("d", mt_must(hol_refl(mt_lhs(d2))));
+    assert(c1.len() == c2.len());
+    bool same_text = false;
+    for (int i = 0; i < c1.len(); i += 1) {
+        if (c1[i].slice(0, 6) == "const ") {
+            // one printed body, two fingerprints
+            assert(c2[i].slice(0, 6) == "const ");
+            assert(c1[i] != c2[i]);
+            int f1 = c1[i].len() - 1;
+            while (c1[i].at(f1) != 91) { f1 -= 1; }
+            int f2 = c2[i].len() - 1;
+            while (c2[i].at(f2) != 91) { f2 -= 1; }
+            same_text = c1[i].slice(0, f1) == c2[i].slice(0, f2);
+        }
+    }
+    assert(same_text);
 }
 
 test "the pinned manifest lists the release theorems in the manifest's order, with no hypotheses" {
