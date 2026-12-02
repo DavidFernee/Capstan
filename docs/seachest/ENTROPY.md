@@ -42,7 +42,7 @@ own noise-source code and holds samples in memory until collection ends.
 | --- | --- | --- |
 | Non-IID track, initial entropy (§3.1.3, §6.3) | `ea_non_iid -i -a -v sequential.bin 8` | H_original = 3.780 (MultiMMC and LZ78Y predictors); H_bitstring = 0.448 (compression estimate); **H_I = min(H_original, 8 × H_bitstring) = 3.580 bits per sample** |
 | Restart tests (§3.1.4) | `ea_restart -n -v restart.bin 8 3.580450` | sanity check passed (X_max 120 < cutoff 129); validation test passed; H_r = 3.668, H_c = 5.918; **min(H_r, H_c, H_I) = 3.580** |
-| IID tests (§5) | `ea_iid -i -a -v sequential.bin 8` | see [`entropy/`](entropy/); Seachest makes no IID claim either way |
+| IID tests (§5) | `ea_iid -i -a -v sequential.bin 8` | **IID rejected**: 15 of the 19 permutation-test statistics fail (10,000 permutations), as expected for a timing source whose successive samples are correlated. Seachest makes no IID claim; the non-IID figure above is the one that applies |
 | Vetted conditioning (§3.1.5.1.2) | the Output_Entropy formula, exact arithmetic | n_in 1,536, n_out 512, nw 512, h_in 576: **h_out = 512.000 bits** (full entropy; also SP 800-90C's rule h_in ≥ n_out + 64) |
 
 **The module's figure:** H = 3 bits per sample (`SC_ENTROPY_H`), the whole number below
