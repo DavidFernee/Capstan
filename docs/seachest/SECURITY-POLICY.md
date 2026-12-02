@@ -309,7 +309,10 @@ These are known gaps, stated so a laboratory and NIST see them up front.
    either Seachest's own noise source with an ESV certificate (the design's goal), or
    reliance on an ESV-certified OS source named in this policy. The routes, and the
    recommendation, are in [ENTROPY.md](ENTROPY.md).
-3. **The integrity technique.** The test compares a SHA-256 digest. The laboratory should
+3. **The integrity technique.** The test compares a SHA-256 digest. It covers all of the
+   executable's code and Seachest's constant data, but not the ELF header or program headers
+   (a changed entry point is not detected); the laboratory should confirm that is acceptable
+   at Level 1. The laboratory should
    confirm whether that meets ISO/IEC 19790 §7.10.2 at Level 1 for this module, or whether
    an approved MAC (HMAC-SHA-256 with a build-time key) or a digital signature is needed.
    The native backend can seal either.
