@@ -299,7 +299,8 @@ These are known gaps, stated so a laboratory and NIST see them up front.
 2. **The entropy source.** The interim noise source is the operating system's random
    interface, with H = 4 asserted per sample. That figure needs an SP 800-90B assessment:
    either Seachest's own noise source with an ESV certificate (the design's goal), or
-   reliance on an ESV-certified OS source named in this policy.
+   reliance on an ESV-certified OS source named in this policy. The routes, and the
+   recommendation, are in [ENTROPY.md](ENTROPY.md).
 3. **The integrity technique.** The test compares a SHA-256 digest. The laboratory should
    confirm whether that meets ISO/IEC 19790 §7.10.2 at Level 1 for this module, or whether
    an approved MAC (HMAC-SHA-256 with a build-time key) or a digital signature is needed.
