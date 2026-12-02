@@ -1,0 +1,62 @@
+// Shackle CBOR: the checked accessors give none for a missing key, a node of another kind,
+// an index past the document, or a document that did not decode.
+
+bool no_int(int? v) {
+    if (let _x = v) { return false; }
+    return true;
+}
+
+bool no_bytes(Tainted? v) {
+    if (let _x = v) { return false; }
+    return true;
+}
+
+bool int_is(int? v, int want) {
+    if (let x = v) { return x == want; }
+    return false;
+}
+test "missing map key and wrong kind give none" {
+    // {1: h'0102', 2: "ab", 3: [7]}
+    List<int> hex = new List<int>();
+    hex.push(0xA3); hex.push(0x01); hex.push(0x42); hex.push(0x01); hex.push(0x02);
+    hex.push(0x02); hex.push(0x62); hex.push(0x61); hex.push(0x62);
+    hex.push(0x03); hex.push(0x81); hex.push(0x07);
+    List<Tainted> raw = new List<Tainted>();
+    for (int i = 0; i < hex.len(); i += 1) { raw.push(taint_char(hex[i])); }
+    CborDoc d = cbor_decode(join(raw, ""));
+    assert(cbor_ok(d));
+    int missing = cbor_map_int(d, 0, 9);
+    assert(missing == -1);
+    assert(no_int(cbor_get_int(d, missing)));
+    assert(no_bytes(cbor_get_bytes(d, missing)));
+    int b = cbor_map_int(d, 0, 1);
+    assert(no_int(cbor_get_int(d, b)));
+    assert(no_bytes(cbor_get_text(d, b)));
+    if (let got = cbor_get_bytes(d, b)) { assert(got.len() == 2); } else { assert(false); }
+    int t = cbor_map_int(d, 0, 2);
+    assert(no_bytes(cbor_get_bytes(d, t)));
+    int a = cbor_map_int(d, 0, 3);
+    assert(int_is(cbor_get_count(d, a), 1));
+    assert(no_int(cbor_get_int(d, a)));
+    assert(int_is(cbor_get_int(d, cbor_array_item(d, a, 0)), 7));
+    assert(no_int(cbor_get_int(d, 1000)));
+    assert(no_int(cbor_get_count(d, -5)));
+}
+
+test "a document that did not decode gives none everywhere" {
+    CborDoc d = cbor_decode(taint_char(0xFF));
+    assert(!cbor_ok(d));
+    assert(no_int(cbor_get_int(d, 0)));
+    assert(no_int(cbor_get_count(d, 0)));
+    assert(cbor_map_int(d, 0, 1) == -1);
+}
+
+test "the encoder refuses what the decoder would refuse" {
+    assert(cbor_head(0, -1) == taint_char(0xFF));
+    CborMap m = cbor_map();
+    for (int i = 0; i <= CBOR_MAX_MAP_PAIRS; i += 1) { cbor_put_int(m, i, cbor_enc_int(i)); }
+    assert(no_bytes(cbor_enc_map(m)));
+    List<Tainted> items = new List<Tainted>();
+    for (int i = 0; i <= CBOR_MAX_ARRAY_ITEMS; i += 1) { items.push(cbor_enc_int(0)); }
+    assert(!cbor_ok(cbor_decode(cbor_enc_array(items))));
+}
