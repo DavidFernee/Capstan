@@ -4,7 +4,7 @@
 zeroise.cap opens a known-answer handle (so its DRBG state is computable), imports an HMAC
 key and an AES-256 key and uses each, then pauses twice, blocked reading standard input.
 While it is blocked, this test reads every writable mapping of the process through
-/proc/<pid>/mem and looks for each secret, both as the program holds bytes (one 64-bit word
+/proc/<pid>/mem and looks for each target, both as the program holds bytes (one 64-bit word
 per byte) and packed:
 
 - at the first pause, the module's own copies (the HMAC key, the AES key, the DRBG's Key
@@ -46,8 +46,8 @@ def pattern(n, mul, add):
     return bytes((i * mul + add) & 255 for i in range(n))
 
 
-MAC_KEY = pattern(32, 73, 41)
-AEAD_KEY = pattern(32, 101, 13)
+MAC_BYTES = pattern(32, 73, 41)
+AEAD_BYTES = pattern(32, 101, 13)
 ENTROPY = pattern(48, 29, 7)
 NONCE = pattern(16, 53, 3)
 PERSO = b"Seachest known-answer test handle"
@@ -55,15 +55,15 @@ PERSO = b"Seachest known-answer test handle"
 
 def drbg_instantiate(seed):
     """SP 800-90A HMAC_DRBG (SHA-512, as lib/seachest/drbg.cap) instantiate: (Key, V)."""
-    key, v = bytes(64), b"\x01" * 64
-    key = hmac.new(key, v + b"\x00" + seed, hashlib.sha512).digest()
-    v = hmac.new(key, v, hashlib.sha512).digest()
-    key = hmac.new(key, v + b"\x01" + seed, hashlib.sha512).digest()
-    v = hmac.new(key, v, hashlib.sha512).digest()
-    return key, v
+    kk, v = bytes(64), b"\x01" * 64
+    kk = hmac.new(kk, v + b"\x00" + seed, hashlib.sha512).digest()
+    v = hmac.new(kk, v, hashlib.sha512).digest()
+    kk = hmac.new(kk, v + b"\x01" + seed, hashlib.sha512).digest()
+    v = hmac.new(kk, v, hashlib.sha512).digest()
+    return kk, v
 
 
-DRBG_KEY, DRBG_V = drbg_instantiate(ENTROPY + NONCE + PERSO)
+DRBG_KB, DRBG_VB = drbg_instantiate(ENTROPY + NONCE + PERSO)
 
 M32, M64 = (1 << 32) - 1, (1 << 64) - 1
 K256 = [int(x, 16) for x in """
@@ -93,25 +93,30 @@ def sha256_block(h, block):
     return [(x + y) & M32 for x, y in zip(h, (a, b, c, d, e, f, g, hh))]
 
 
+# The model checked against hashlib: one block holding "abc", padded.
+assert b"".join(x.to_bytes(4, "big") for x in sha256_block(H256, b"abc\x80" + bytes(52) + (24).to_bytes(8, "big"))) \
+    == hashlib.sha256(b"abc").digest()
+
+
 def words(values, size):
     """Word values as Capstan holds them (a 64-bit integer each), and packed big-endian."""
     return [b"".join(v.to_bytes(8, "little") for v in values), b"".join(v.to_bytes(size, "big") for v in values)]
 
 
-def forms(secret):
+def forms(target):
     """The forms searched for: a byte string as a Capstan List<int> of bytes holds it (a
     64-bit word each) and packed; a tuple (values, size) of 32- or 64-bit words as words()
     gives them."""
-    if isinstance(secret, tuple):
-        return words(*secret)
-    return [b"".join(b.to_bytes(8, "little") for b in secret), secret]
+    if isinstance(target, tuple):
+        return words(*target)
+    return [b"".join(b.to_bytes(8, "little") for b in target), target]
 
 
-MAC_IPAD = bytes(b ^ 0x36 for b in MAC_KEY.ljust(64, b"\0"))
-MAC_OPAD = bytes(b ^ 0x5C for b in MAC_KEY.ljust(64, b"\0"))
+MAC_IPAD = bytes(b ^ 0x36 for b in MAC_BYTES.ljust(64, b"\0"))
+MAC_OPAD = bytes(b ^ 0x5C for b in MAC_BYTES.ljust(64, b"\0"))
 
 
-MODULE_HELD = {"the HMAC key": MAC_KEY, "the AES-256 key": AEAD_KEY, "the DRBG's Key": DRBG_KEY, "the DRBG's V": DRBG_V}
+MODULE_HELD = {"the HMAC key": MAC_BYTES, "the AES-256 key": AEAD_BYTES, "the DRBG's Key": DRBG_KB, "the DRBG's V": DRBG_VB}
 CALLER_ONLY = {"the entropy input": ENTROPY, "the nonce": NONCE}
 # Key-equivalent values derived from the HMAC key: K0 XOR ipad and opad, as bytes and as the
 # big-endian 32-bit message words SHA-256 reads, and the inner and outer chaining values
@@ -132,11 +137,11 @@ CONTROL = {n: DERIVED[n] for n in ("the HMAC inner chaining value", "the HMAC ou
 READ_SYSCALL = {"x86_64": 0, "aarch64": 63}
 
 
-def scan(pid, secrets):
-    """The names of the secrets found in any readable, writable mapping of the process, in
+def scan(pid, targets):
+    """The names of the targets found in any readable, writable mapping of the process, in
     any form, and the number of bytes searched. Only pages the process has touched are read
     (/proc/<pid>/pagemap: present or swapped); the rest of a reservation is all zero."""
-    needles = [(name, f) for name, secret in secrets.items() for f in forms(secret)]
+    needles = [(name, f) for name, target in targets.items() for f in forms(target)]
     overlap = max(len(f) for _, f in needles)
     hits, searched, unread = set(), 0, 0
     page = os.sysconf("SC_PAGE_SIZE")
@@ -193,6 +198,8 @@ def wait_blocked(p):
         try:
             with open("/proc/%d/syscall" % p.pid) as f:
                 call = f.read().split()
+        except PermissionError:
+            raise
         except OSError:
             call = []
         if len(call) >= 2 and call[0] == str(READ_SYSCALL[platform.machine()]) and int(call[1], 16) == 0:
