@@ -137,20 +137,34 @@ all of the following hold:
 A C build, which carries no sealed image, could never be the validated module, so its
 results always report `approved = false`.
 
+**The builtins' indicator.** `hash()`, `hash_verify()`, `hash_password()`,
+`verify_password()` and `needs_rehash()` take no handle and return plain values, so their
+indicator is a call: `seachest_builtins_approved()`, made after the builtin. It is true when
+the process runs the validated configuration (a native build whose integrity test has
+verified, with the module not in the error state) and no builtin has served a request outside
+the CAVP registration. Each builtin uses only approved algorithms, runs their self-tests and
+the integrity test, and stops the program rather than return a result after any failure. A
+request outside the registration (a password shorter than 8 or longer than 128 bytes, more
+PBKDF2 iterations than registered for a 256-bit key, or a `hash()` input over 8,192 bytes) is
+still served, so stored records keep verifying, but it sets a sticky process flag and the
+indicator is false from then on. It is also false before any builtin or handle has run the
+integrity test, and always false in a C build. While the registration caps PBKDF2 at 10,000
+iterations, `hash_password()`'s 600,000 make it report false.
+
 | Service | Function | Approved security functions | SSPs (G generate, R read, W write, E execute, Z zeroise) |
 | --- | --- | --- | --- |
 | Open / pre-operational self-test | `seachest_open` | integrity test, DRBG instantiate | DRBG state: G; entropy input: G, Z |
-| Show status | `seachest_status` | none | none |
+| Show status | `seachest_status`, `seachest_builtins_approved` | none | none |
 | Self-test on demand | `seachest_self_test` | all CASTs, integrity test | none |
 | Zeroise | `seachest_zeroise`, `seachest_*_key_zeroise` | none | DRBG state, keys: Z |
-| Digest | `seachest_digest`, `hash()`, `hash_verify()` | SHA-2, SHA-3 | none |
+| Digest | `seachest_digest`, `hash()`, `hash_verify()` (indicator: `seachest_builtins_approved()`) | SHA-2, SHA-3 | none |
 | Random bits | `seachest_random` | HMAC_DRBG | DRBG state: E, W |
 | MAC key generate/import | `seachest_mac_key_generate`, `_import`, `_import_truncated` | HMAC_DRBG | HMAC key: G or W |
 | MAC generate/verify | `seachest_mac`, `seachest_mac_verify` | HMAC | HMAC key: E |
 | AEAD key generate/import | `seachest_aead_key_generate`, `_import` | HMAC_DRBG | AES key: G or W |
 | AEAD seal/open | `seachest_aead_seal`, `seachest_aead_open` | AES-256-GCM, HMAC_DRBG (IV) | AES key: E |
 | Key derivation | `seachest_hkdf` | KDA HKDF | input keying material: E (caller-held) |
-| Password-based derivation | `seachest_pbkdf2`, `hash_password()`, `verify_password()`, `needs_rehash()` | PBKDF2, HMAC_DRBG (salt) | password: E |
+| Password-based derivation | `seachest_pbkdf2`, `hash_password()`, `verify_password()`, `needs_rehash()` (builtins' indicator: `seachest_builtins_approved()`) | PBKDF2, HMAC_DRBG (salt) | password: E |
 | Signing key generate | `seachest_signing_key_generate` | ECDSA, ML-DSA, HMAC_DRBG, PCT | private keys, seeds: G |
 | Sign | `seachest_sign` | ECDSA, ML-DSA, HMAC_DRBG | private keys: E; ML-DSA rnd: G, Z |
 | Verify | `seachest_verify` | ECDSA, ML-DSA | none (public keys) |

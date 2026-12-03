@@ -123,6 +123,10 @@ const int SEACHEST_FAIL_PROCESS = 16384;
 // state; the integrity test has passed in this process.
 const int SEACHEST_PROCESS_FAILED = 1;
 const int SEACHEST_PROCESS_INTEGRITY = 2;
+// A builtin served a request outside the module's CAVP registration (a password length or
+// iteration count, or a hash() input, beyond the ranges registered in
+// tools/seachest/acvp/registration.json). Sticky: the builtins' indicator is false from then on.
+const int SEACHEST_PROCESS_UNREGISTERED = 4;
 
 const string SEACHEST_INTEGRITY_VERIFIED = "verified";
 const string SEACHEST_INTEGRITY_NOT_APPLICABLE = "not applicable: a C build carries no sealed code block (only the native executable is the validated module)";
@@ -315,6 +319,28 @@ SeachestStatus seachest_status(SeachestModule m) {
     string why = m.reason;
     if (why == "" && m.test_mode) { why = "test handle: not approved"; }
     return new SeachestStatus{name: SEACHEST_NAME, version: SEACHEST_VERSION, integrity: m.integrity, operational: !m.failed && !m.zeroised && (seachest_process_flags(0) & SEACHEST_PROCESS_FAILED) == 0, approved_mode: seachest_approved(m), random_available: !m.failed && !m.zeroised && sc_drbg_live(m.drbg), reason: why};
+}
+
+// The approved-service indicator for the hash and password builtins (FIPS 140-3 IG 2.4.C;
+// third audit, M-4). hash(), hash_verify(), hash_password(), verify_password() and
+// needs_rehash() take no handle and return plain values, so they cannot carry an `approved`
+// field. Each uses only approved algorithms with the release's scheme parameters, runs those
+// algorithms' self-tests and the integrity test, and stops the program rather than return a
+// result after any failure. A request outside the CAVP registration (a password shorter than 8
+// or longer than 128 bytes, an iteration count above the registered maximum, a hash() input
+// above the registered message length) is still served, so that stored records keep
+// verifying, but sets SEACHEST_PROCESS_UNREGISTERED. So the builtins' results are approved
+// while the process runs the validated configuration (a native build whose integrity test
+// has verified, not in the error state) and no builtin has served outside the registration.
+// Call it after the builtin. Before any
+// builtin or handle has run the integrity test in this process it is false, and in a C build
+// (no sealed image) it is always false.
+bool seachest_builtins_approved() {
+    int flags = seachest_process_flags(0);
+    if ((flags & SEACHEST_PROCESS_FAILED) != 0) { return false; }
+    if ((flags & SEACHEST_PROCESS_UNREGISTERED) != 0) { return false; }
+    if ((flags & SEACHEST_PROCESS_INTEGRITY) == 0) { return false; }
+    return seachest_code_digest().len() == 32;
 }
 
 // Run every self-test now, whether or not it has run before, and report the state.
