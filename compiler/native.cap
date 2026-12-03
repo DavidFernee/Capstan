@@ -2643,7 +2643,12 @@ void emit_mmap(NGen g) {
 
 // Constants, in declaration order (cap_init_globals), in a frame of their own so that
 // collection during their initialisers sees every temporary.
-void emit_init_globals(NGen g, List<Node> decls) {
+// Initialise the program's constants. Seachest's own constants are not set here: their
+// initialisers run in init_seachest_globals (emit_init_seachest_globals), which is emitted
+// inside Seachest's block so that their literals (its name, version, status strings) lie in
+// Seachest's sealed data range (third audit, L-1). It runs first, since Seachest's constants
+// depend on nothing outside it and the program's may use them.
+void emit_init_globals(NGen g, List<Node> decls, bool any_seachest) {
     bind(g, rt_label(g, "init_globals"));
     g.vnames = new List<string>();
     g.vdisp = new List<int>();
@@ -2651,9 +2656,10 @@ void emit_init_globals(NGen g, List<Node> decls) {
     g.nslots = 0;
     g.slot_refs = new List<int>();
     List<int> patches = frame_enter(g);
+    if (any_seachest) { call_l(g, rt_label(g, "init_seachest_globals")); }
     for (int i = 0; i < decls.len(); i += 1) {
         Node d = decls[i];
-        if (d.k == N_CONST) {
+        if (d.k == N_CONST && !nx_in_seachest(g, d)) {
             if (let addr = g.globals.get(d.s)) {
                 gen_coerced(g, d.kids[0], ty_of(d));
                 mov_ri(g, RCX, addr);
@@ -2665,6 +2671,34 @@ void emit_init_globals(NGen g, List<Node> decls) {
     if (decls.len() > 0) { frame_bound(g, decls[0]); }
     epilogue(g);
     frame_finish(g, patches, "frame:init globals");
+}
+
+// Seachest's constants, emitted while Seachest's literal table is active (see
+// emit_init_globals).
+void emit_init_seachest_globals(NGen g, List<Node> decls) {
+    bind(g, rt_label(g, "init_seachest_globals"));
+    g.vnames = new List<string>();
+    g.vdisp = new List<int>();
+    g.scope_marks = new List<int>();
+    g.nslots = 0;
+    g.slot_refs = new List<int>();
+    List<int> patches = frame_enter(g);
+    int first = -1;
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node d = decls[i];
+        if (d.k == N_CONST && nx_in_seachest(g, d)) {
+            if (first < 0) { first = i; }
+            if (let addr = g.globals.get(d.s)) {
+                gen_coerced(g, d.kids[0], ty_of(d));
+                mov_ri(g, RCX, addr);
+                store(g, RCX, 0, RAX);
+                if (nx_ref(ty_of(d))) { g.roots.push(addr); }
+            }
+        }
+    }
+    if (first >= 0) { frame_bound(g, decls[first]); }
+    epilogue(g);
+    frame_finish(g, patches, "frame:init Seachest globals");
 }
 
 void emit_start(NGen g, List<Node> decls) {
@@ -3019,8 +3053,12 @@ string? native_generate(Checker c, List<Node> decls, int rt_file, string map_pat
         }
 
     }
+    bool any_seachest_fn = false;
+    for (int i5 = 0; i5 < decls.len(); i5 += 1) {
+        if (decls[i5].k == N_FN && nx_in_seachest(g, decls[i5])) { any_seachest_fn = true; }
+    }
     emit_start(g, decls);
-    emit_init_globals(g, decls);
+    emit_init_globals(g, decls, any_seachest_fn);
     // Every function outside Seachest, then Seachest's as one contiguous block (its
     // integrity test hashes exactly that block).
     for (int i3 = 0; i3 < decls.len(); i3 += 1) {
@@ -3031,6 +3069,7 @@ string? native_generate(Checker c, List<Node> decls, int rt_file, string map_pat
     g.lits = new Map<int>();
     d_align8(g);
     int seachest_data_start = g.data.len();
+    if (any_seachest_fn) { emit_init_seachest_globals(g, decls); }
     bool any_seachest = false;
     for (int i4 = 0; i4 < decls.len(); i4 += 1) {
         if (decls[i4].k == N_FN && nx_in_seachest(g, decls[i4])) {
