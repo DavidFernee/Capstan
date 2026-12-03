@@ -1,0 +1,71 @@
+// spec: builtins.crypto
+// Raw-sample capture of a candidate CPU-jitter noise source, for NIST's SP 800-90B tool
+// (tests/seachest/timer/collect.py; .github/workflows/seachest-entropy.yml). Built with
+// --seachest-tests. Reads one line, "<words> <steps> <n>": the walk's working set in 64-bit
+// words (a power of two), its steps per sample, and how many samples to take. Each sample is
+// the low 8 bits of the time one walk takes, as tests/seachest/timer/variants.cap measures
+// it. The samples are held in memory and printed only when collection ends, 64 to a line as
+// hex, so output does not disturb the timing.
+
+int field(Tainted line, int k) {
+    int seen = 0;
+    int v = 0;
+    bool in = false;
+    for (int i = 0; i < line.len(); i += 1) {
+        int dg = line.at(i) - '0';
+        if (dg >= 0 && dg <= 9) {
+            if (!in) {
+                in = true;
+                v = 0;
+            }
+            v = v * 10 + dg;
+            if (v > 100000000) { return -1; }
+        } else if (in) {
+            if (seen == k) { return v; }
+            seen += 1;
+            in = false;
+        }
+    }
+    if (in && seen == k) { return v; }
+    return -1;
+}
+
+int main() {
+    int words = 8192;
+    int steps = 64;
+    int n = 1000;
+    if (let line = read_line(64)) {
+        words = field(line, 0);
+        steps = field(line, 1);
+        n = field(line, 2);
+    }
+    if (words < 1024 || words > 4194304 || (words & (words - 1)) != 0 || steps < 1 || steps > 1048576 || n < 1 || n > 10000000) {
+        println("bad parameters");
+        return 2;
+    }
+    List<int> mem = new List<int>();
+    for (int i = 0; i < words; i += 1) { mem.push((i * 2654435761) & 0xFFFF); }
+    int x = 1;
+    List<int> s = new List<int>();
+    int prev = seachest_clock_ns();
+    for (int k = 0; k < n; k += 1) {
+        for (int i = 0; i < steps; i += 1) {
+            x = wrapping_add(wrapping_mul(x, 6364136223846793005), 1442695040888963407);
+            int at = (x >>> 40) & (words - 1);
+            mem[at] = mem[at] ^ (x & 0xFFFF);
+        }
+        int now = seachest_clock_ns();
+        s.push((now - prev) & 255);
+        prev = now;
+    }
+    string digits = "0123456789abcdef";
+    for (int i = 0; i < s.len(); i += 64) {
+        List<string> parts = new List<string>();
+        for (int k = i; k < i + 64 && k < s.len(); k += 1) {
+            parts.push(digits.slice(s[k] >>> 4, (s[k] >>> 4) + 1));
+            parts.push(digits.slice(s[k] & 15, (s[k] & 15) + 1));
+        }
+        println(join(parts, ""));
+    }
+    return 0;
+}
