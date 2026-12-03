@@ -21,6 +21,17 @@ void show(string name, SeachestBytes r) {
     }
 }
 
+void show_kem(SeachestModule m, SeachestKemKey key, int length) {
+    string label = "kem-" + int_to_str(length);
+    match (seachest_kem_encapsulate(m, SEACHEST_ECDH_P256, seachest_kem_public_key(key), bytes(8, 1), length)) {
+        case Ok(ct, _derived, approved) {
+            println(label + "-encapsulate " + tf(approved));
+            show(label + "-decapsulate", seachest_kem_decapsulate(m, key, ct, bytes(8, 1), length));
+        }
+        case Error(why) { println(label + "-encapsulate error " + why); }
+    }
+}
+
 void main() {
     SeachestModule m = seachest_open();
     // HKDF: approved only with at least 224 bits of input key material (KDA registration).
@@ -50,6 +61,13 @@ void main() {
     show("pbkdf2-iter-37501-out-64", seachest_pbkdf2(m, SEACHEST_SHA256, bytes(8, 4), bytes(16, 5), 37501, 64));
     show("pbkdf2-sha512-iter-37501-out-64", seachest_pbkdf2(m, SEACHEST_SHA512, bytes(8, 4), bytes(16, 5), 37501, 64));
     show("pbkdf2-sha512-iter-600000-out-64", seachest_pbkdf2(m, SEACHEST_SHA512, bytes(8, 4), bytes(16, 5), 600000, 64));
+    match (seachest_kem_key_generate(m, SEACHEST_ECDH_P256)) {
+        case Ok(key, _approved) {
+            show_kem(m, key, 256);
+            show_kem(m, key, 257);
+        }
+        case Error(why) { println("kem-key error " + why); }
+    }
     // AES-GCM: sealing is approved only under a key the module generated and counts.
     match (seachest_aead_key_generate(m)) {
         case Ok(k, _a) { show("gcm-seal-generated-key", seachest_aead_seal(m, k, bytes(4, 6), bytes(16, 7))); }

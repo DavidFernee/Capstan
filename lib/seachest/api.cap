@@ -789,7 +789,8 @@ SeachestEncapsulation seachest_kem_encapsulate(SeachestModule m, int kind, List<
     }
     List<int> derived = seachest_kem_kdf(kind, secret, public_key, ct, info, length);
     sc_ct_wipe(secret);
-    return SeachestEncapsulation.Ok(ct, derived, seachest_approved(m));
+    bool registered = length <= SEACHEST_MAX_APPROVED_KDF_OUTPUT;
+    return SeachestEncapsulation.Ok(ct, derived, seachest_approved(m) && registered);
 }
 
 // The derived key for a ciphertext from seachest_kem_encapsulate, with the same info and
@@ -821,7 +822,8 @@ SeachestBytes seachest_kem_decapsulate(SeachestModule m, SeachestKemKey key, Lis
     }
     List<int> derived = seachest_kem_kdf(kind, secret, seachest_kem_public_key(key), ciphertext, info, length);
     sc_ct_wipe(secret);
-    return SeachestBytes.Ok(derived, key.approved && seachest_approved(m));
+    bool registered = length <= SEACHEST_MAX_APPROVED_KDF_OUTPUT;
+    return SeachestBytes.Ok(derived, key.approved && seachest_approved(m) && registered);
 }
 
 void seachest_kem_key_zeroise(SeachestKemKey key) {
