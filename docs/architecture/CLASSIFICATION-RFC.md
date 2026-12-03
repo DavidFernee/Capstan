@@ -30,6 +30,7 @@ The first scheme is the Australian Government's, as used by the ISM. Other natio
 | CL-D8 | Only the project's **Business Owner** role may approve lowering a project's classification. |
 | CL-D9 | The evidence pack uses ISM control identifiers and OSCAL. The project's ISM control library updates automatically from ASD's OSCAL releases (§7a). |
 | CL-D10 | Schooner itself runs in the ISM configuration for its classification. No operating-system control can be set below that level without first lowering the classification (§6a). |
+| CL-D11 | The Schooner Business Owner role may be held per machine or by an organisation for a whole fleet, provided either can be made secure (§6b sets the conditions). |
 
 ## 3. The levels
 
@@ -120,6 +121,22 @@ Schooner applies the same rule to itself: the operating system has a classificat
 - **Updates.** A new ISM release can tighten the baseline. Schooner applies tightened controls automatically through its signed update path (S-12). A release that relaxes a control is shown to the Business Owner but never relaxes a running system automatically.
 - **Proof.** Because the baseline is part of the policy *P* in the S0 theorem, "no reachable state violates *P*" then includes "no reachable state has a control below the system's classification", for the controls the OS enforces. Controls outside the machine (physical, personnel, gateways) remain in the evidence pack.
 
+## 6b. Who holds the Business Owner role for Schooner (CL-D11)
+
+Either arrangement is allowed. Both must meet the same conditions, so that neither is the weaker route.
+
+**Per machine.** The Business Owner is a person enrolled on that machine. Their approval is a signature from a hardware-bound key (their FIDO2 security key or the device's root of trust), given after their two factors.
+
+**Fleet (organisation).** The Business Owner role is held by the organisation and managed through its identity provider (Entra ID, Okta or another provider behind the identity RFC's interface). Conditions:
+
+- **The provider alone is never enough** (ID-D6). An approval is a statement signed with the organisation's own hardware-held key (an HSM or the Business Owner's security key). Each machine verifies it against the organisation's trust anchor, enrolled at install. A compromised provider tenant cannot lower any machine's classification.
+- **Two people for lowering.** Lowering the classification of fleet machines needs the Business Owner and a second authorised person, each signing with their own hardware key.
+- **Each machine still checks for itself.** A machine refuses a lowering approval while it holds data labelled above the new level, whatever the fleet approval says.
+- **Scope is explicit.** An approval names the machines or group it applies to and an expiry. It cannot be replayed on other machines or later.
+- **Tightening is unrestricted.** The fleet can raise a classification or tighten controls without the second signature.
+
+**Moving between arrangements.** Enrolling a per-machine system into a fleet needs the local Business Owner's approval. Releasing a machine from a fleet needs the fleet's approval. Neither move changes the classification.
+
 ## 7. What the compiler cannot enforce
 
 Being honest about the limits is part of the design:
@@ -164,4 +181,4 @@ The levels and their profiles are data, not syntax, so that more schemes can be 
 - **Q1.** *Decided as CL-D7: OFFICIAL: Sensitive.*
 - **Q2.** *Decided as CL-D8: the project's Business Owner role.*
 - **Q3.** *Decided as CL-D9: ISM control identifiers and OSCAL, with automatic updates.*
-- **Q4.** For Schooner, should the Business Owner role be held per machine, or by an organisation (managed through Entra ID or Okta) for a whole fleet?
+- **Q4.** *Decided as CL-D11: either, under the conditions in §6b.*
