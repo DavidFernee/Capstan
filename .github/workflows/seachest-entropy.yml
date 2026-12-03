@@ -8,10 +8,13 @@ name: seachest-entropy
 # (ea_restart). Each candidate runs twice per platform, since a job may land on different
 # hardware. It is run by hand, and weekly, so its results are evidence for choosing the
 # repair, not a gate on pull requests.
+# Each restart is a new process from the walk's start state; the machine itself stays warm
+# (caches, frequency, hypervisor), which a laboratory may want to complement with restarts
+# across reboots.
 on:
   workflow_dispatch:
   schedule:
-    - cron: "41 17 * * 0"      # Mondays 04:41 Melbourne time
+    - cron: "41 17 * * 0"      # Sundays 17:41 UTC (Mondays 04:41 Melbourne daylight time)
 permissions:
   contents: read
 jobs:
@@ -31,12 +34,12 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: build the compiler
         run: make
       - name: capture 1,000,000 sequential and 1,000 x 1,000 restart samples
         run: python3 -I tests/seachest/timer/collect.py build/capstanc cc out ${{ matrix.walk.words }} ${{ matrix.walk.steps }} --sequential 1000000 --restarts 1000 --per-restart 1000
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: samples-${{ matrix.os }}-${{ matrix.walk.words }}-${{ matrix.walk.steps }}-${{ matrix.run }}
           path: |
@@ -47,7 +50,7 @@ jobs:
   assess:
     name: assess (${{ matrix.os }}, ${{ matrix.walk.words }} words, ${{ matrix.walk.steps }} steps, run ${{ matrix.run }})
     needs: capture
-    if: ${{ always() }}
+    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
@@ -61,7 +64,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: samples-${{ matrix.os }}-${{ matrix.walk.words }}-${{ matrix.walk.steps }}-${{ matrix.run }}
           path: out
@@ -74,16 +77,30 @@ jobs:
           make -C nist/cpp -s non_iid restart
       - name: assess
         run: |
-          set -o pipefail
           cat out/machine.txt
-          nist/cpp/ea_non_iid -i -a out/sequential.bin 8 | tee noniid.txt
+          set +e
+          nist/cpp/ea_non_iid -i -a out/sequential.bin 8 > noniid.txt 2>&1; ni=$?
           h=$(sed -n 's/^min(H_original, 8 X H_bitstring): //p' noniid.txt)
-          nist/cpp/ea_restart -n out/restart.bin 8 "$h" | tee restart.txt
+          rs=1
+          if [ -n "$h" ]; then nist/cpp/ea_restart -n out/restart.bin 8 "$h" > restart.txt 2>&1; rs=$?; else echo "no H_I" > restart.txt; fi
+          cat noniid.txt restart.txt
+          # The summary is written whatever the result: a failed sanity check is the finding.
           {
             echo "### $(cat out/machine.txt)"
             echo
             echo '```'
             tail -4 noniid.txt
             tail -6 restart.txt
+            echo "ea_non_iid exit $ni, ea_restart exit $rs"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          [ "$ni" -eq 0 ] && [ "$rs" -eq 0 ]
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: assessment-${{ matrix.os }}-${{ matrix.walk.words }}-${{ matrix.walk.steps }}-${{ matrix.run }}
+          path: |
+            noniid.txt
+            restart.txt
+            out/machine.txt
+          retention-days: 90

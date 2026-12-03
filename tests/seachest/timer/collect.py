@@ -15,7 +15,7 @@ build intended for validation), with the C backend elsewhere. Then it writes, on
 The walk is WORDS 64-bit words (a power of two) at STEPS steps per sample. Used by
 .github/workflows/seachest-entropy.yml to assess the candidate repairs on GitHub's runners.
 """
-import os, platform, subprocess, sys
+import os, platform, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
@@ -69,10 +69,18 @@ def main(argv):
                 break
     except OSError:
         cpu = platform.processor()
+    # The clock's smallest observed step, from the timer probe's first line (CPython's monotonic
+    # clock is not the clock Seachest reads, so the probe is used rather than Python's).
+    resolution = "unknown"
+    probe = subprocess.run([sys.executable, "-I", os.path.join(HERE, "check.py"), capstanc, cc, "-I", os.path.join(ROOT, "runtime")],
+                           capture_output=True, text=True, timeout=1800)
+    m = re.search(r"smallest delta (\d+) ns, median read (\d+) ns, quantum (\d+) ns", probe.stdout)
+    if m:
+        resolution = "smallest step %s ns, read cost %s ns, quantum %s ns" % m.groups()
     with open(os.path.join(out, "machine.txt"), "w", encoding="utf-8") as f:
-        f.write("%s %s, %s; %s build; %d words (%d KiB), %d steps; %d sequential, %d x %d restart samples\n"
+        f.write("%s %s, %s; %s build; %d words (%d KiB), %d steps; %d sequential, %d x %d restart samples; clock: %s\n"
                 % (platform.system(), platform.machine(), cpu, "native" if native else "C", words, words * 8 // 1024, steps,
-                   len(seq), opts["--restarts"], opts["--per-restart"]))
+                   len(seq), opts["--restarts"], opts["--per-restart"], resolution))
     print(open(os.path.join(out, "machine.txt"), encoding="utf-8").read().strip())
     return 0
 
