@@ -1,0 +1,51 @@
+import "word32.cap";
+
+string show(Thm? th) {
+    if (let t = th) { return hol_thm_string(t); }
+    return "none";
+}
+
+int hyps(Thm? th) {
+    if (let t = th) { return hol_hyp_count(t); }
+    return -1;
+}
+
+// |- ev.t = binary(want), with no hypotheses.
+bool proves(Word32 w, Ev e, int want) {
+    if (let th = e.th) {
+        if (let eq = hol_mk_eq(e.t, atm(w.ctx, binary(want)))) { return e.v == want && hol_hyp_count(th) == 0 && hol_tm_eq(hol_concl(th), eq); }
+    }
+    return false;
+}
+
+test "32-bit word operations: bounds" {
+    Word32 w = word32();
+    string big = "((EXP (BIT0 (BIT1 0))) (BIT0 (BIT0 (BIT0 (BIT0 (BIT0 (BIT1 0)))))))";
+    assert(show(w.and_lt) == " |- (! (\\a. (! (\\b. ((< ((AND32 a) b)) " + big + ")))))");
+    assert(show(w.or_lt) == " |- (! (\\a. (! (\\b. ((< ((OR32 a) b)) " + big + ")))))");
+    assert(show(w.xor_lt) == " |- (! (\\a. (! (\\b. ((< ((XOR32 a) b)) " + big + ")))))");
+    assert(show(w.not_lt) == " |- (! (\\a. ((< (NOT32 a)) " + big + ")))");
+    assert(show(w.add_lt) == " |- (! (\\a. (! (\\b. ((< ((ADD32 a) b)) " + big + ")))))");
+}
+
+test "comparison, division and remainder of numerals" {
+    Word32 w = word32();
+    assert(hyps(lt_eval(w, 5, 9)) == 0);
+    assert(show(lt_eval(w, 9, 5)) == "none");
+    assert(hyps(divmod_eval(w, 1000, 7)) == 0);
+    assert(hyps(divmod_eval(w, 4294967295, 4294967296)) == 0);
+}
+
+test "SHA-256's word operations on numerals" {
+    Word32 w = word32();
+    Ev a = w32_num(w, 1779033703);   // 0x6a09e667
+    Ev b = w32_num(w, 3144134277);   // 0xbb67ae85
+    assert(proves(w, w32_bitwise(w, "XOR32", evs(a, b)), 3513665762));
+    assert(proves(w, w32_bitwise(w, "AND32", evs(a, b)), 704751109));
+    assert(proves(w, w32_bitwise(w, "NOT32", evs(a, none)), 2515933592));
+    assert(proves(w, w32_shr(w, 3, a), 222379212));
+    assert(proves(w, w32_rotr(w, 7, a), 3470005196));
+    assert(proves(w, w32_add(w, a, b), 628200684));
+    // nested: XOR32 (ROTR 2 a) (ROTR 13 a), part of SIGMA0
+    assert(proves(w, w32_bitwise(w, "XOR32", evs(w32_rotr(w, 2, a), w32_rotr(w, 13, a))), 3921226198));
+}
