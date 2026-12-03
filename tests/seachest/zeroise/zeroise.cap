@@ -9,6 +9,10 @@ struct Held {
     SeachestModule m;
     SeachestMacKey mac;
     SeachestAeadKey aead;
+    // A Seachest-internal HMAC context for the same key, held only so check.py can show its
+    // search finds the inner and outer chaining values (the services' own contexts live
+    // for one call).
+    ScHmac control;
 }
 
 List<int> pattern(int n, int mul, int add) {
@@ -33,7 +37,7 @@ Held? setup() {
                         case Ok(_pt, _d) { println("error: a forged text opened"); }
                         case Error(_why) {}
                     }
-                    return new Held{m: m, mac: mac, aead: aead};
+                    return new Held{m: m, mac: mac, aead: aead, control: sc_hmac_init(SC_HMAC_SHA256, pattern(32, 73, 41))};
                 }
                 case Error(why) { println("error " + why); }
             }
@@ -63,6 +67,7 @@ int main() {
         seachest_mac_key_zeroise(h.mac);
         seachest_aead_key_zeroise(h.aead);
         seachest_zeroise(h.m);
+        sc_hmac_wipe(h.control);
         churn();
         // Pause 2: zeroised.
         if (let _go2 = read_line(16)) {}

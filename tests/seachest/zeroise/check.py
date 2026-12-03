@@ -12,8 +12,15 @@ per byte) and packed:
   only by the caller's lists, which are garbage by then, must not be, because the runtime
   wipes every block it frees;
 - at the second pause, after seachest_mac_key_zeroise, seachest_aead_key_zeroise and
-  seachest_zeroise and one collection, none of them may be found anywhere, nor the HMAC
-  key's padded forms (key XOR ipad and opad).
+  seachest_zeroise and one collection, none of them may be found anywhere, nor values
+  derived from the HMAC key that would let a holder compute tags: K0 XOR ipad and opad (as
+  bytes and as SHA-256's big-endian message words) and the inner and outer chaining values.
+  A control HMAC context held by the program shows at the first pause that the search finds
+  chaining values in the form Seachest holds them.
+
+What it does not search for: AES-256's bitsliced round keys, GCM's hash key H, and the
+SHA-512 HMAC states inside the DRBG. Those are held only for one call and freed (and so
+wiped) after it; this test does not show it.
 
 The native build and the C build are both checked. The C build's collector scans the machine
 stack conservatively, so a stale word there can keep a caller's freed list alive: for it, only
@@ -58,15 +65,71 @@ def drbg_instantiate(seed):
 
 DRBG_KEY, DRBG_V = drbg_instantiate(ENTROPY + NONCE + PERSO)
 
+M32, M64 = (1 << 32) - 1, (1 << 64) - 1
+K256 = [int(x, 16) for x in """
+428a2f98 71374491 b5c0fbcf e9b5dba5 3956c25b 59f111f1 923f82a4 ab1c5ed5 d807aa98 12835b01 243185be 550c7dc3
+72be5d74 80deb1fe 9bdc06a7 c19bf174 e49b69c1 efbe4786 0fc19dc6 240ca1cc 2de92c6f 4a7484aa 5cb0a9dc 76f988da
+983e5152 a831c66d b00327c8 bf597fc7 c6e00bf3 d5a79147 06ca6351 14292967 27b70a85 2e1b2138 4d2c6dfc 53380d13
+650a7354 766a0abb 81c2c92e 92722c85 a2bfe8a1 a81a664b c24b8b70 c76c51a3 d192e819 d6990624 f40e3585 106aa070
+19a4c116 1e376c08 2748774c 34b0bcb5 391c0cb3 4ed8aa4a 5b9cca4f 682e6ff3 748f82ee 78a5636f 84c87814 8cc70208
+90befffa a4506ceb bef9a3f7 c67178f2""".split()]
+H256 = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]
+
+
+def sha256_block(h, block):
+    """FIPS 180-4 SHA-256 compression of one 64-byte block from chaining value h."""
+    def rotr(x, n):
+        return ((x >> n) | (x << (32 - n))) & M32
+    w = [int.from_bytes(block[4 * i:4 * i + 4], "big") for i in range(16)]
+    for t in range(16, 64):
+        s0 = rotr(w[t - 15], 7) ^ rotr(w[t - 15], 18) ^ (w[t - 15] >> 3)
+        s1 = rotr(w[t - 2], 17) ^ rotr(w[t - 2], 19) ^ (w[t - 2] >> 10)
+        w.append((w[t - 16] + s0 + w[t - 7] + s1) & M32)
+    a, b, c, d, e, f, g, hh = h
+    for t in range(64):
+        t1 = (hh + (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) + ((e & f) ^ (~e & g)) + K256[t] + w[t]) & M32
+        t2 = ((rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) & M32
+        a, b, c, d, e, f, g, hh = (t1 + t2) & M32, a, b, c, (d + t1) & M32, e, f, g
+    return [(x + y) & M32 for x, y in zip(h, (a, b, c, d, e, f, g, hh))]
+
+
+def words(values, size):
+    """Word values as Capstan holds them (a 64-bit integer each), and packed big-endian."""
+    return [b"".join(v.to_bytes(8, "little") for v in values), b"".join(v.to_bytes(size, "big") for v in values)]
+
 
 def forms(secret):
-    """The secret as a Capstan List<int> of bytes holds it (a 64-bit word each), and packed."""
+    """The forms searched for: a byte string as a Capstan List<int> of bytes holds it (a
+    64-bit word each) and packed; a tuple (values, size) of 32- or 64-bit words as words()
+    gives them."""
+    if isinstance(secret, tuple):
+        return words(*secret)
     return [b"".join(b.to_bytes(8, "little") for b in secret), secret]
+
+
+MAC_IPAD = bytes(b ^ 0x36 for b in MAC_KEY.ljust(64, b"\0"))
+MAC_OPAD = bytes(b ^ 0x5C for b in MAC_KEY.ljust(64, b"\0"))
 
 
 MODULE_HELD = {"the HMAC key": MAC_KEY, "the AES-256 key": AEAD_KEY, "the DRBG's Key": DRBG_KEY, "the DRBG's V": DRBG_V}
 CALLER_ONLY = {"the entropy input": ENTROPY, "the nonce": NONCE}
-DERIVED = {"the HMAC key XOR ipad": bytes(b ^ 0x36 for b in MAC_KEY), "the HMAC key XOR opad": bytes(b ^ 0x5C for b in MAC_KEY)}
+# Key-equivalent values derived from the HMAC key: K0 XOR ipad and opad, as bytes and as the
+# big-endian 32-bit message words SHA-256 reads, and the inner and outer chaining values
+# after their block (ScHmac.inner and .outer), any of which lets a holder compute tags.
+DERIVED = {
+    "the HMAC key XOR ipad": MAC_IPAD[:32],
+    "the HMAC key XOR opad": MAC_OPAD[:32],
+    "the HMAC key XOR ipad as message words": ([int.from_bytes(MAC_IPAD[i:i + 4], "big") for i in range(0, 64, 4)], 4),
+    "the HMAC key XOR opad as message words": ([int.from_bytes(MAC_OPAD[i:i + 4], "big") for i in range(0, 64, 4)], 4),
+    "the HMAC inner chaining value": (sha256_block(H256, MAC_IPAD), 4),
+    "the HMAC outer chaining value": (sha256_block(H256, MAC_OPAD), 4),
+}
+# The chaining values, held by zeroise.cap's control context at the first pause: finding them
+# there shows the search sees words in the form ScHmac holds them.
+CONTROL = {n: DERIVED[n] for n in ("the HMAC inner chaining value", "the HMAC outer chaining value")}
+
+
+READ_SYSCALL = {"x86_64": 0, "aarch64": 63}
 
 
 def scan(pid, secrets):
@@ -75,7 +138,7 @@ def scan(pid, secrets):
     (/proc/<pid>/pagemap: present or swapped); the rest of a reservation is all zero."""
     needles = [(name, f) for name, secret in secrets.items() for f in forms(secret)]
     overlap = max(len(f) for _, f in needles)
-    hits, searched = set(), 0
+    hits, searched, unread = set(), 0, 0
     page = os.sysconf("SC_PAGE_SIZE")
     with open("/proc/%d/maps" % pid) as maps, open("/proc/%d/mem" % pid, "rb", 0) as mem, \
             open("/proc/%d/pagemap" % pid, "rb", 0) as pm:
@@ -107,6 +170,7 @@ def scan(pid, secrets):
                         mem.seek(at)
                         buf = mem.read(n)
                     except OSError:
+                        unread += a1 - at
                         break
                     searched += len(buf)
                     window = tail + buf
@@ -115,6 +179,8 @@ def scan(pid, secrets):
                             hits.add(name)
                     tail = window[-overlap:]
                     at += n
+    if unread:
+        raise RuntimeError("%d bytes of touched, writable memory could not be read" % unread)
     return hits, searched
 
 
@@ -129,19 +195,20 @@ def wait_blocked(p):
                 call = f.read().split()
         except OSError:
             call = []
-        if len(call) >= 2 and call[0] == "0" and int(call[1], 16) == 0:
+        if len(call) >= 2 and call[0] == str(READ_SYSCALL[platform.machine()]) and int(call[1], 16) == 0:
             return True
         time.sleep(0.05)
     return False
 
 
 def check(exe, what, precise):
-    p = subprocess.Popen([exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("CAPSTAN_")}
+    p = subprocess.Popen([exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
     try:
         if not wait_blocked(p):
             return "FAIL %s: did not reach its first pause: %s" % (what, p.communicate(timeout=60))
-        hits, first = scan(p.pid, {**MODULE_HELD, **CALLER_ONLY})
-        missing = [n for n in MODULE_HELD if n not in hits]
+        hits, first = scan(p.pid, {**MODULE_HELD, **CONTROL, **CALLER_ONLY})
+        missing = [n for n in {**MODULE_HELD, **CONTROL} if n not in hits]
         if missing:
             return "FAIL %s: before zeroisation, %s not found in memory (the search cannot be trusted)" % (what, ", ".join(missing))
         stale = [n for n in CALLER_ONLY if n in hits] if precise else []
@@ -167,8 +234,8 @@ def check(exe, what, precise):
 
 def main():
     capstanc, cc, flags = sys.argv[1], sys.argv[2], sys.argv[3:]
-    if platform.system() != "Linux":
-        print("seachest zeroise: not run (reads /proc; Linux only)")
+    if platform.system() != "Linux" or platform.machine() not in READ_SYSCALL:
+        print("seachest zeroise: not run (reads /proc; Linux on x86-64 or AArch64 only)")
         return 0
     api, prog = os.path.join(ROOT, "lib/seachest/api.cap"), os.path.join(HERE, "zeroise.cap")
     results = []
@@ -182,7 +249,13 @@ def main():
         if r.returncode != 0:
             print("FAIL C compile:\n" + (r.stdout + r.stderr)[-1500:])
             return 1
-        results.append(check(cexe, "C build", False))
+        try:
+            results.append(check(cexe, "C build", False))
+        except PermissionError:
+            print("seachest zeroise: not run (this environment forbids reading a child's memory, e.g. ptrace_scope 3)")
+            return 0
+        except RuntimeError as e:
+            results.append("FAIL C build: %s" % e)
         if platform.machine() == "x86_64":
             exe = os.path.join(d, "zn")
             r = subprocess.run([capstanc, "native", "-o", exe, "--rt", os.path.join(ROOT, "lib/native/rt.cap"), api, prog],
@@ -191,13 +264,17 @@ def main():
                 print("FAIL native build:\n" + (r.stdout + r.stderr)[-1500:])
                 return 1
             os.chmod(exe, 0o700)
-            results.append(check(exe, "native build", True))
+            try:
+                results.append(check(exe, "native build", True))
+            except RuntimeError as e:
+                results.append("FAIL native build: %s" % e)
     for res in results:
         if res.startswith("FAIL"):
             print(res)
             return 1
-    print("seachest zeroise: the HMAC key, AES-256 key and DRBG Key and V are in memory while in use and nowhere after "
-          "the zeroise services and a collection; freed entropy and nonce lists are wiped (" + "; ".join(results) + ")")
+    print("seachest zeroise: the HMAC key, AES-256 key and DRBG Key and V are in memory while in use; after the zeroise "
+          "services and a collection, none of them, nor the HMAC key's padded forms and chaining values, is in memory in "
+          "the forms searched; freed entropy and nonce lists are wiped (" + "; ".join(results) + ")")
     return 0
 
 
