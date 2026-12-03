@@ -11,28 +11,32 @@ operating system's certified source, is kept below for the record.
 
 | Part | What it is | Where |
 | --- | --- | --- |
-| Noise source | CPU execution-time jitter, non-physical, no IID claim. A raw sample is the low 8 bits of the time a piece of work takes, counted in the clock's quantum. The work is a walk through 64 KiB of memory driven by a linear congruential generator, with arithmetic on each step. Its length is set by calibration (below). | [`lib/seachest/jitter.cap`](../../lib/seachest/jitter.cap) |
-| Calibration | Each source, when opened, measures the clock's quantum from 4,096 back-to-back reads (the gcd of the deltas; a reported resolution is never trusted). It then doubles the walk from 64 steps until no value occurs more than 64 times in 1,024 samples, up to 65,536 steps. A clock that never moves, or one still too concentrated at 65,536 steps, makes the source refuse to start. The module then fails closed: there is no other source. Calibration credits no entropy, and its rule is part of the noise source's definition. | `jitter.cap` |
+| Noise source | CPU execution-time jitter, non-physical, no IID claim. A raw sample is the low 8 bits of the time a piece of work takes, counted in the clock's quantum. The work is a walk through 16 MiB of memory (larger than the last-level cache of the machines assessed) driven by a linear congruential generator, with arithmetic on each step. Its length is at least 1,024 steps, and calibration (below) may lengthen it. | [`lib/seachest/jitter.cap`](../../lib/seachest/jitter.cap) |
+| Calibration | Each source, when opened, measures the clock's quantum from 4,096 back-to-back reads (the gcd of the deltas; a reported resolution is never trusted). It then doubles the walk from 1,024 steps until, in 2,048 samples, no value occurs more than 64 times and no run of 5 identical values occurs, up to 65,536 steps. The first source to calibrate keeps its walk length for the process (`seachest_jitter_steps`, write-once, cleared at native start-up); later sources reuse it. A clock that never moves, or one still too concentrated at 65,536 steps, makes the source refuse to start. The module then fails closed: there is no other source. Calibration credits no entropy, and its rule is part of the noise source's definition. | `jitter.cap` |
 | Timer | `seachest_clock_ns()`: CLOCK_MONOTONIC in nanoseconds, readable only by Seachest and its tests | the C and native runtimes |
 | Health tests | SP 800-90B §4: start-up test over 1,024 samples; continuous repetition count test (cutoff 8) and adaptive proportion test (window 1,024, cutoff 182), α = 2^-20, at H = 3 | [`lib/seachest/entropy.cap`](../../lib/seachest/entropy.cap) |
 | Conditioning | SHA-512, a vetted conditioning function (§3.1.5.1.1), over 192 samples per 64-byte output | `entropy.cap` |
 | Use | the HMAC_DRBG's entropy input and nonce, at instantiation and every reseed; a health-test failure puts the module in the error state | [`lib/seachest/selftest.cap`](../../lib/seachest/selftest.cap), `api.cap` |
 | Operating-system randomness | `getrandom` / `/dev/urandom`, mixed into the DRBG's personalisation string, **never credited as entropy** | `selftest.cap` |
 
-## The CI finding, 3 December 2026
+## The repair, 3 December 2026
 
-The first version of the source used a fixed walk of 64 steps. On GitHub's hosted Linux runners, native programs failed at random at start-up: the repetition count test tripped. The suspected cause was a coarse (100 ns) Hyper-V clock. The timer probe ([`tests/seachest/timer/`](../../tests/seachest/timer/), #809) showed otherwise. On an AMD EPYC 9V74 runner under a hypervisor, the clock source is `tsc` and its quantum is 1 ns, but one clock read costs about 640 ns. There is also little jitter at short walks:
+The first version of the source walked 64 KiB (which stays in the cache) for a fixed 64 steps. Once it was on main (#804), GitHub's hosted runners regularly refused it or tripped its repetition count test, on Linux and on macOS, and it was reverted (#810). Three things were wrong, and the timer probe ([`tests/seachest/timer/`](../../tests/seachest/timer/), #809, #811, #812) and NIST's tool on the runners themselves ([`seachest-entropy`](../../.github/workflows/seachest-entropy.yml), #813) measured each:
 
-| Steps per sample | Median sample time | MCV estimate | Runs of 8+ identical in 4,096 |
+- **Too little jitter in a cached walk.** NIST's tool gave the 64 KiB / 64-step walk 0.29 to 0.58 bits per sample on the AMD EPYC runners (7763, 9V45 and 9V74 models), and 3.2 on an Intel Xeon Platinum 8370C runner. A 16 MiB walk at 1,024 steps or more gave 6.6 to 7.3 bits on the AMD runners (runs 47036432581 and 47040894958), with the restart test passed.
+- **A coarse clock on macOS.** The C runtime read macOS's `CLOCK_MONOTONIC`, which counts whole microseconds there: every candidate scored under 0.4 bits. #815 reads the raw uptime clock instead (one tick of the 24 MHz counter, about 41 ns).
+- **Calibration chose too short a walk by chance.** Every handle and builtin call calibrated afresh, and a marginal walk was sometimes accepted. Calibration now starts at the assessed 1,024 steps, applies a stricter bar (no value more than 1/32 of the time, and no run of 5), and runs once per process.
+
+| Runner (seachest-entropy run 47040894958) | Walk | H_I (non-IID) | Restart test |
 | --- | --- | --- | --- |
-| 64 | 1.3 µs | 2.08 bits | 1 |
-| 256 | 2.1 µs | 1.06 bits | 2 |
-| 4,096 | 25 µs | 3.17 bits | 0 |
-| 16,384 | 98 µs | 4.39 bits | 0 |
+| Linux, AMD EPYC 7763 and 9V45, native | 16 MiB, 1,024 / 4,096 / 16,384 steps | 6.64 to 7.31 | passed |
+| macOS, Apple silicon, C build, 41 ns clock | 16 MiB, 1,024 steps | 3.78, 4.68 (final 3.78, 4.42) | passed |
+| macOS, Apple silicon, C build, 41 ns clock | 16 MiB, 4,096 steps | 2.39, 5.95 | one run failed |
+| macOS, Apple silicon, C build, 41 ns clock | 16 MiB, 16,384 steps | 5.31, 6.64 | both runs failed |
 
-So on that machine a 64-step source does not carry H = 3, and the health test was right to fail closed. Calibration replaces the fixed 64 steps. On such a runner it chooses a longer walk, and on the development machine it stays at 64 to 256 steps.
+**On Linux** (the native build, the one intended for validation) the repaired source is well above H = 3 on every runner measured. **On macOS** it is not settled: results swing between runs and the longer walks fail the restart test, plausibly from Apple's mix of performance and efficiency cores and its frequency scaling. A C build is never the validated module; macOS needs its own assessment before it is named as an environment. CI's gate is that 50 fresh starts of the module, each a new process, all succeed on every runner (`tests/seachest/jitter/check.py`); the full run 47042970372 passed it on Linux (gcc, clang) and macOS.
 
-**The assessment below is of the 64-step definition on the development machine.** Calibration changes the definition, so the assessment must be repeated for the calibrated source on every operating environment named for validation, GitHub's runners included. The step count each one chooses is part of the record (`sc_jitter_profile`). The count is not fixed for a machine: repeated runs on one machine have chosen from 64 to 2,048 steps. So each environment's assessment must cover the smallest step count calibration can choose there, for each build, since that is the weakest source it will run.
+**The assessment below is of the original 64 KiB / 64-step definition on the development machine.** It does not cover the repaired source, which must be assessed on every operating environment named for validation, at the smallest walk calibration can choose there (1,024 steps), for each build.
 
 ## The assessment, 3 December 2026 (64-step definition)
 
