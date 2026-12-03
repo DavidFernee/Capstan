@@ -112,11 +112,13 @@ int rt_seachest_jitter_steps(int steps, int loc) {
     return kept;
 }
 
-// seachest_code_block(): the image Seachest's integrity test hashes: all of this
-// executable's code, then Seachest's literal range, as the backend sealed them
-// (ND_SEACHEST_CODE, ND_SEACHEST_DATA: [start][end]). Read
-// a word at a time through the checked accessors for the text segment and the
-// compiler's tables.
+// seachest_code_block(): the image Seachest's integrity test hashes, as the backend sealed it
+// (nx_seal_seachest): the text segment from its first byte (the ELF header and program
+// headers, then all of the code), the one-byte strings, the file names
+// (ND_SEACHEST_PRE), the data from the end of the constant slots to the end
+// (ND_SEACHEST_DATA: every literal and descriptor), then the values of the fixed words
+// that hold build-time pointers. Ranges are [start][end] pairs. Read a word at a time
+// through the checked accessors for the text segment and the compiler's tables.
 //
 // Only Seachest calls this, and a native build that links Seachest always seals it, so a
 // missing or out-of-range seal can only be corruption: stop rather than report the test as not
@@ -135,11 +137,41 @@ List<int> rt_seachest_code_block() {
         }
         a += 8;
     }
+    // The 256 one-byte strings (in the fixed words, at RT_D_CHARS), then the file names and
+    // their table (RT_D_SEACHEST_PRE).
+    for (int c = RT_D_CHARS; c < RT_D_CHARS + 4096; c += 8) {
+        int w4 = rt_word(c);
+        for (int b4 = 0; b4 < 8; b4 += 1) { out.push((w4 >>> (8 * b4)) & 255); }
+    }
+    int ps = rt_word(RT_D_SEACHEST_PRE);
+    int pe = rt_word(RT_D_SEACHEST_PRE + 8);
+    if (ps != rt_data_base() + RT_D_FIXED_END || pe < ps) { rt_mem_fault("Seachest's sealed file-name range is missing or corrupt", "CWE-354"); }
+    for (int q = ps; q < pe; q += 8) {
+        int w5 = rt_table(q);
+        for (int b5 = 0; b5 < 8; b5 += 1) { out.push((w5 >>> (8 * b5)) & 255); }
+    }
     int ds = rt_word(RT_D_SEACHEST_DATA);
     int de = rt_word(RT_D_SEACHEST_DATA + 8);
     for (int d = ds; d < de; d += 8) {
         int w2 = rt_table(d);
         for (int b2 = 0; b2 < 8; b2 += 1) { out.push((w2 >>> (8 * b2)) & 255); }
+    }
+    // As nx_sealed_words in the backend, in the same order.
+    List<int> words = new List<int>();
+    words.push(RT_D_FILES);
+    words.push(RT_D_ROOTS);
+    words.push(RT_D_SAFEPOINTS);
+    words.push(RT_D_NSAFEPOINTS);
+    words.push(RT_D_FREE_DESC);
+    words.push(RT_D_SEACHEST_CODE);
+    words.push(RT_D_SEACHEST_CODE + 8);
+    words.push(RT_D_SEACHEST_DATA);
+    words.push(RT_D_SEACHEST_DATA + 8);
+    words.push(RT_D_SEACHEST_PRE);
+    words.push(RT_D_SEACHEST_PRE + 8);
+    for (int k = 0; k < words.len(); k += 1) {
+        int w3 = rt_word(words[k]);
+        for (int b3 = 0; b3 < 8; b3 += 1) { out.push((w3 >>> (8 * b3)) & 255); }
     }
     return out;
 }
@@ -385,6 +417,8 @@ void rt_heap_exhausted() {
 
 const int RT_D_HEAP = 0;
 const int RT_D_HEAP_END = 8;
+const int RT_D_FILES = 48;     // the file-name table (sealed with Seachest)
+const int RT_D_CHARS = 64;     // 256 one-byte strings, 16 bytes each (sealed with Seachest)
 const int RT_D_HEAP_BASE = 4232;
 const int RT_D_TRIGGER = 4240;
 const int RT_D_FREE = 4248;
@@ -449,7 +483,8 @@ const int RT_D_SEACHEST_CODE = 4896;
 const int RT_D_SEACHEST_DATA = 4912;
 const int RT_D_SEACHEST_DIGEST = 4928;
 const int RT_D_SEACHEST_JITTER = 4960;
-const int RT_D_FIXED_END = 4968;
+const int RT_D_SEACHEST_PRE = 4968;
+const int RT_D_FIXED_END = 4984;
 const int RT_BOOT_HEAP = 1048576;
 
 // A failed check. No allocation: the heap may be what is wrong.
