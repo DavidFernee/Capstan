@@ -29,6 +29,9 @@ NOT_APPLICABLE = "not applicable: a C build carries no sealed code block (only t
 DATA_BASE = 0x10000000
 SEAL_CODE, SEAL_DATA, SEAL_DIGEST = 4896, 4912, 4928   # native.cap ND_SEACHEST_CODE, _DATA, _DIGEST
 FLAGS = 4888                                           # native.cap ND_SEACHEST: process-wide flags
+SEAL_PRE = 4968                                        # native.cap ND_SEACHEST_PRE: file names, sealed
+FILES, CHARS = 48, 64                                  # ND_FILES, ND_CHARS (256 one-byte strings)
+ROOTS, SAFEPOINTS, NSAFEPOINTS, FREE_DESC = 4808, 4816, 4824, 4840   # the collector's build-time words
 
 
 def file_offset(image, addr):
@@ -116,6 +119,38 @@ def main():
         if p.returncode != 0 or p.stdout.splitlines()[:1] != ["integrity failed"]:
             print(f"FAIL with Seachest's version literal changed, the integrity test must fail:\n{p.stdout}{p.stderr[-300:]}")
             return 1
+        # Everything else the seal covers, changed one region at a time: each must fail closed
+        # (the integrity test fails, or the program stops) and never report "verified".
+        with open(exe, "rb") as f:
+            clean = bytes(f.read())
+
+        def word(addr):
+            off = file_offset(clean, addr)
+            return int.from_bytes(clean[off:off + 8], "little")
+        covered = [
+            ("an ELF identification padding byte", TEXT_BASE + 9),
+            ("a program-header byte (the data segment's alignment)", TEXT_BASE + 64 + 56 + 48),
+            ("a one-byte string ('A')", DATA_BASE + CHARS + 16 * 65 + 8),
+            ("a file-name byte", word(DATA_BASE + SEAL_PRE) + 8),
+            ("a root-list entry", word(DATA_BASE + ROOTS) + 8),
+            ("a safepoint-table entry", word(DATA_BASE + SAFEPOINTS) + 8),
+        ] + [("the fixed word at %d" % w, DATA_BASE + w) for w in (FILES, ROOTS, SAFEPOINTS, NSAFEPOINTS, FREE_DESC, SEAL_PRE, SEAL_PRE + 8)]
+        for what, addr in covered:
+            off = file_offset(clean, addr)
+            if off < 0:
+                print(f"FAIL {what}: address {addr:#x} is not in the executable's file image")
+                return 1
+            image = bytearray(clean)
+            image[off] ^= 0x01
+            cb = os.path.join(d, "in_cov")
+            with open(cb, "wb") as f:
+                f.write(image)
+            os.chmod(cb, 0o700)
+            p = run([cb])
+            lines = p.stdout.splitlines()
+            if p.returncode == 0 and (not lines or lines[0] != "integrity failed"):
+                print(f"FAIL with {what} changed, the module must not report its integrity verified:\n{p.stdout}{p.stderr[-300:]}")
+                return 1
         # The seal itself, changed: every change must fail closed (an error state or a stop).
         with open(exe, "rb") as f:
             clean = f.read()
@@ -191,7 +226,7 @@ def main():
         if q.returncode != 101 or "Seachest integrity test failed" not in q.stderr:
             print(f"FAIL a hash() program with one byte of Seachest changed must stop (exit {q.returncode}):\n{q.stderr[-300:]}")
             return 1
-    print("seachest integrity: native builds seal Seachest's code; one changed byte puts the module in the error state and stops the builtins; 5 changes to the seal itself, a changed constant literal, and a preset flags word, fail closed; the C build reports not applicable")
+    print("seachest integrity: native builds seal Seachest's code; one changed byte puts the module in the error state and stops the builtins; 5 changes to the seal itself, a changed constant literal, 13 changes to the ELF headers, one-byte strings, file names, collector tables and build-time words, and a preset flags word, fail closed; the C build reports not applicable")
     return 0
 
 
