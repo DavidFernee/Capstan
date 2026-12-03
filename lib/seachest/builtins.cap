@@ -208,8 +208,9 @@ List<int> sc_builtin_pbkdf2(string pw, List<int> salt, int iter) {
 // tests; the program stops if the DRBG or the entropy source fails.
 List<int> sc_builtin_salt() {
     if (!sc_cast_sha512(false) || !sc_cast_drbg(false)) { sc_builtin_stop("Seachest: HMAC_DRBG self-test failed", "CWE-1240"); }
-    ScEntropy e = sc_entropy_new(SC_OS_ENTROPY_H);
-    ScDrbg d = sc_seed_drbg(e, sc_os_samples(1024), sc_text_bytes("Seachest hash_password salt"));
+    ScEntropy e = sc_entropy_new(SC_ENTROPY_H);
+    ScJitter j = sc_jitter_open();
+    ScDrbg d = sc_seed_drbg(e, j, sc_noise_samples(j, 1024), sc_text_bytes("Seachest hash_password salt"));
     if (!sc_drbg_live(d)) { sc_builtin_stop("Seachest: entropy source failed a health test: " + sc_entropy_reason(e), "CWE-330"); }
     List<int> salt = new List<int>();
     match (sc_drbg_generate(d, SC_BUILTIN_SALT_BYTES, new List<int>(), false, new List<int>())) {
