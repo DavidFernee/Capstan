@@ -2,7 +2,7 @@
 // route B). Not part of the public API.
 //
 // The noise is the variation in how long a fixed piece of work takes: a walk through
-// 16 MiB of memory driven by a linear congruential generator, with arithmetic on each
+// 64 MiB of memory driven by a linear congruential generator, with arithmetic on each
 // step. Caches, the memory system, pipelines, interrupts and frequency changes make the
 // time vary from one run to the next in ways no program controls. A raw sample is the
 // low 8 bits of the time one run of the work takes, counted in the clock's quantum
@@ -29,18 +29,20 @@
 // counter); the secret is the timing. Raw samples are wiped once conditioned.
 
 opaque struct ScJitter {
-    List<int> mem;  // the 16 MiB working set (2,097,152 words)
+    List<int> mem;  // the 64 MiB working set (8,388,608 words)
     int x;          // the walk's state
     int prev;       // the clock at the end of the previous sample
     int quantum;    // the clock's unit in ns (1 unless it counts in a coarser fixed unit)
     int steps;      // walk steps per sample, chosen by calibration; 0 if the source refused
 }
 
-// The walk's working set: 16 MiB, larger than the last-level cache of the machines assessed,
+// The walk's working set: 64 MiB, larger than the last-level cache of the machines assessed,
 // so the walk's memory accesses miss the cache and their timing varies. NIST's SP 800-90B tool
 // on GitHub's AMD EPYC runners gave the original 64 KiB set 0.29 bits per sample at 64 steps,
-// and 16 MiB 5.5 to 6.0 bits at 1,024 (seachest-entropy run 47036432581).
-const int SC_JITTER_WORDS = 2097152;
+// and 16 MiB 5.5 to 6.0 bits at 1,024 (seachest-entropy run 47036432581). On Apple silicon a
+// probe at 16,384 steps gave 16 MiB 4.1 and 4.3 bits per sample, and 64 MiB 5.2 and 6.0, so
+// since 4 December 2026 the set is 64 MiB on every platform, with no smaller fallback.
+const int SC_JITTER_WORDS = 8388608;
 // Calibration never chooses fewer steps than the assessed walk (16 MiB, 1,024 steps): it
 // only lengthens the walk, for a coarser clock.
 const int SC_JITTER_MIN_STEPS = 1024;
