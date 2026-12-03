@@ -44,6 +44,7 @@ Being more secure has never, by itself, persuaded people to change browser. Peop
 | MM-D4 | Mainmast must be clearly better than the established browsers, or no one will switch (§1a). |
 | MM-D5 | The engine is written in Capstan from the start: no interim third-party engine. Work begins after the C-free path is finished, with a one-week sprint to see how far a full engine can get (§6a). |
 | MM-D6 | TLS: Tier 2 routes require the approved hybrid key exchange. Ordinary browsing uses the strongest suite the server offers **from among those Seachest implements**, and Mainmast shows the connection's strength. Mainmast implements no insecure or unapproved algorithm, so there is nothing to fall back to: a server that offers none of Seachest's algorithms gets a refused connection with a clear explanation (§5a). |
+| MM-D7 | To begin with, Seachest adds neither RSA verification nor ML-KEM-768 for Mainmast. Sites that need either are refused. The decision can be revisited once the everyday-site figures (§6a) are known. |
 
 Earlier decisions that bind Mainmast: the C-free rule (PLATFORM-PROGRAMME.md §1), approved algorithms only (#807, AUTH-FORMS-RFC §4.9), hybrid post-quantum by default, MFA for every account, and no downgrade path.
 
@@ -93,7 +94,7 @@ Measured against Seachest's algorithm list (SEACHEST-CRYPTO-MODULE.md §4):
 
 - **Cipher suite:** almost every TLS 1.3 server offers AES-256-GCM. No problem.
 - **Key exchange:** ECDH P-256 is near-universal. Post-quantum protection on the public web is rare for now: sites that offer it use ML-KEM-768 (usually with X25519), and Seachest implements only ML-KEM-1024. Most public connections will therefore be classical-only, and Mainmast says so.
-- **Certificates: the main gap.** Many sites, and many certificate authorities' intermediate certificates, are signed with **RSA**. Seachest has no RSA, so Mainmast cannot verify those chains and must refuse those sites. RSA signature *verification* is NIST-approved (FIPS 186-5), not insecure. Whether to add it is Q6.
+- **Certificates: the main gap.** Many sites, and many certificate authorities' intermediate certificates, are signed with **RSA**. Seachest has no RSA, so Mainmast cannot verify those chains and must refuse those sites. RSA signature *verification* is NIST-approved (FIPS 186-5), not insecure. For now it is not added (MM-D7).
 
 The fixed set of everyday sites in §6a gives the actual figure.
 
@@ -134,5 +135,5 @@ Once Tier 2 is working, the cookieless signing protocol (and the hybrid signatur
 - **Q3.** Is a script-free browser acceptable as the first release, with the JavaScript engine following in MM3?
 - **Q4.** Which session should own the Mainmast lane?
 - **Q5.** *Decided as MM-D6 (David, 4 December 2026).*
-- **Q6.** Should Seachest add RSA signature **verification only** (2048-bit and above, PSS and PKCS#1 v1.5, for certificate chains), so Mainmast can reach sites with RSA certificates? It would never be used to sign or for key exchange. Without it, a large share of the web is unreachable.
-- **Q7.** Should Seachest add ML-KEM-768 (FIPS 203), so that public sites offering post-quantum key exchange get it? The ISM currently names ML-KEM-1024, so this may conflict with the approved-only policy for Australian government use.
+- **Q6.** *Decided as MM-D7 (David, 4 December 2026): no RSA verification, to begin with.*
+- **Q7.** *Decided as MM-D7: no ML-KEM-768, to begin with.*
