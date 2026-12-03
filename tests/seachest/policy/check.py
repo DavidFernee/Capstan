@@ -35,6 +35,20 @@ manifest to state the same, rather than trusting what it states:
   (tools/seachest/acvp/registration.json) belongs to exactly one manifest algorithm, its
   ranges lie within the services' bounds, and its operational environment is the manifest's.
 
+- Hashes. A service taking a hash selector lists exactly the hashes its guard accepts;
+  otherwise every SHA-2 hash its api.cap code calls or names is listed, and its SHA-3
+  functions are exactly those its algorithms are specified to use (FIPS 203, 204).
+- Completeness of bounds. Every comparison a service's public function makes on a caller's
+  argument (a length, or an int other than a selector) is a stated bound.
+- Fixed tables. Standards' revisions, each algorithm's standards, each registration's owner,
+  the hybrids' kinds and bounds' units (from their names) are also recorded here, so a
+  change to the manifest alone is refused.
+
+Not derived, and so for review: the exact hash instances behind a self-test class that a
+service only reaches inside an algorithm's files; a bound's "when" condition beyond its
+presence on the comparison's line; and the call graph is read from source text (top-level
+functions, comments removed, calls found by name).
+
 Broken manifests, each with one mistake, must each be refused for the expected reason.
 
 Usage: check.py [capstanc cc flags...]   (the arguments are accepted and ignored)
@@ -59,12 +73,16 @@ STANDARD = {"title", "revision"}
 ALGORITHM = {"standards", "implementation", "cast", "strength", "registration", "uses"}
 SERVICE = {"functions", "algorithms", "keyPurpose", "bounds"}
 BOUND = {"subject", "refuse", "limit", "unit"}
+BOUND_OPTIONAL = {"when"}
 COMPOSITION = {"kind", "algorithms"}
 RETIRED = {"retired", "reason", "replacement"}
 
 # Vocabularies.
 ENVIRONMENTS = {"capstan-native-linux-x86-64": "Capstan native backend, Linux x86-64"}
-UNITS = {"bytes", "iterations", "invocations", "iterations-times-blocks"}
+UNITS = {"bytes", "iterations", "invocations"}
+# A bound's unit follows from its name.
+UNIT_OF_NAME = [(r"Bytes(Min|Max)?$", "bytes"), (r"^iterations(Min|Max)$", "iterations"), (r"^workMax$", "iterations"),
+                (r"^invocationsPerKeyMax$", "invocations")]
 REFUSALS = {"<", ">", "<=", ">=", "!=", "=="}
 PURPOSES = {"message-authentication", "authenticated-encryption", "digital-signature", "key-establishment",
             "key-derivation", "password-based-key-derivation"}
@@ -72,6 +90,36 @@ INFRASTRUCTURE_ROLES = {"service-interface", "builtin-lowering", "self-test-driv
                         "constant-time-and-zeroisation"}
 COMPOSITION_KINDS = {"all-must-verify", "one-kdf-over-both-secrets"}
 RETIREMENT_REASONS = {"standard-withdrawn", "strength-insufficient", "superseded"}
+# The algorithm each CAVP registration entry tests, and the standards each algorithm is
+# specified by: a second, independent record, so a change to either side is seen.
+REGISTRATION_OWNER = {"SHA2-256": "SHA2-256", "SHA2-384": "SHA2-384", "SHA2-512": "SHA2-512", "SHA3-256": "SHA3-256",
+                      "SHA3-512": "SHA3-512", "HMAC-SHA2-256": "HMAC-SHA2", "HMAC-SHA2-384": "HMAC-SHA2",
+                      "HMAC-SHA2-512": "HMAC-SHA2", "KDA": "HKDF", "PBKDF": "PBKDF2", "ACVP-AES-GCM": "AES-256-GCM",
+                      "hmacDRBG": "HMAC_DRBG", "ECDSA": "ECDSA", "KAS-ECC-SSC": "KAS-ECC-SSC", "ML-KEM": "ML-KEM-1024",
+                      "ML-DSA": "ML-DSA-87"}
+STANDARDS_OF = {"SHA2-256": ["FIPS180-4", "SP800-57p1r5"], "SHA2-384": ["FIPS180-4", "SP800-57p1r5"],
+                "SHA2-512": ["FIPS180-4", "SP800-57p1r5"], "SHA3-256": ["FIPS202", "SP800-57p1r5"],
+                "SHA3-512": ["FIPS202", "SP800-57p1r5"], "SHAKE128": ["FIPS202", "SP800-57p1r5"],
+                "SHAKE256": ["FIPS202", "SP800-57p1r5"], "HMAC-SHA2": ["FIPS198-1", "SP800-107r1"], "HKDF": ["SP800-56Cr2"],
+                "PBKDF2": ["SP800-132"], "AES-256-GCM": ["FIPS197", "SP800-38D"], "HMAC_DRBG": ["SP800-90Ar1"],
+                "ENTROPY": ["SP800-90B"], "ECDSA": ["FIPS186-5", "SP800-186"], "KAS-ECC-SSC": ["SP800-56Ar3", "SP800-186"],
+                "ML-KEM-1024": ["FIPS203"], "ML-DSA-87": ["FIPS204"]}
+REVISIONS = {"FIPS180-4": "FIPS 180-4 (2015)", "FIPS202": "FIPS 202 (2015)", "FIPS198-1": "FIPS 198-1 (2008)",
+             "SP800-107r1": "SP 800-107 Rev. 1 (2012)", "FIPS197": "FIPS 197-upd1 (2023)", "SP800-38D": "SP 800-38D (2007)",
+             "SP800-90Ar1": "SP 800-90A Rev. 1 (2015)", "SP800-90B": "SP 800-90B (2018)", "SP800-132": "SP 800-132 (2010)",
+             "SP800-56Cr2": "SP 800-56C Rev. 2 (2020)", "SP800-56Ar3": "SP 800-56A Rev. 3 (2018)",
+             "FIPS186-5": "FIPS 186-5 (2023)", "SP800-186": "SP 800-186 (2023)", "FIPS203": "FIPS 203 (2024)",
+             "FIPS204": "FIPS 204 (2024)", "SP800-57p1r5": "SP 800-57 Part 1 Rev. 5 (2020)"}
+COMPOSITION_KIND_OF = {"SEACHEST_SIG_HYBRID": "all-must-verify", "SEACHEST_KEM_HYBRID": "one-kdf-over-both-secrets"}
+# The SHA-3 family functions each algorithm is specified to use (FIPS 203 and 204), and the
+# constructors of the hashes.
+SHA3_FAMILY = {"SHA3-256", "SHA3-512", "SHAKE128", "SHAKE256"}
+SHA2_FAMILY = {"SHA2-256", "SHA2-384", "SHA2-512"}
+SPECIFIED_USES = {"ML-KEM-1024": {"SHA3-256", "SHA3-512", "SHAKE128", "SHAKE256"}, "ML-DSA-87": {"SHAKE128", "SHAKE256"}}
+CONSTRUCTORS = {"sc_sha256": "SHA2-256", "sc_sha384": "SHA2-384", "sc_sha512": "SHA2-512"}
+# Hash selectors: an api.cap constant naming a hash, and the algorithm it selects.
+SELECTORS = {"SEACHEST_SHA256": "SHA2-256", "SEACHEST_SHA384": "SHA2-384", "SEACHEST_SHA512": "SHA2-512",
+             "SEACHEST_SHA3_256": "SHA3-256", "SEACHEST_SHA3_512": "SHA3-512"}
 # Each indicator condition, and the function and source text that implement it.
 INDICATOR = {
     "handle-from-open": ("seachest_approved", "test_mode"),
@@ -130,9 +178,11 @@ def check_limit(e, where, lim):
     if not isinstance(lim, dict) or len(lim) == 0:
         e.append("%s: limit is not an object" % where)
         return
-    if set(lim) == {"constant", "value"}:
+    if set(lim) in ({"constant", "value"}, {"constant", "value", "per"}):
         if not is_str(lim["constant"]) or not is_int(lim["value"]):
             e.append("%s: a constant limit needs a name and an integer value" % where)
+        if "per" in lim and not is_str(lim["per"]):
+            e.append("%s: per must name the divisor" % where)
     elif set(lim) == {"literal"}:
         if not is_int(lim["literal"]):
             e.append("%s: a literal limit must be an integer" % where)
@@ -140,7 +190,7 @@ def check_limit(e, where, lim):
         if not is_str(lim["expression"]):
             e.append("%s: an expression limit must be source text" % where)
     else:
-        e.append("%s: limit must be {constant, value}, {literal} or {expression}" % where)
+        e.append("%s: limit must be {constant, value[, per]}, {literal} or {expression}" % where)
 
 
 def schema(m):
@@ -162,12 +212,18 @@ def schema(m):
                     e.append("unknown operational environment %r" % env)
         if not (is_str(r["effective"]) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", r["effective"])):
             e.append("release.effective is not a date")
+        elif r["effective"] < "2024-08-13":
+            e.append("release.effective %s is before FIPS 203 and 204 (2024-08-13), which the release implements" % r["effective"])
     stds = m["standards"] if isinstance(m["standards"], dict) else {}
     if not stds:
         e.append("standards is not a non-empty object")
     for k, s in stds.items():
         if fields(e, "standard " + k, s, STANDARD) and not (is_str(s["title"]) and is_str(s["revision"])):
             e.append("standard %s has an empty title or revision" % k)
+        elif k not in REVISIONS:
+            e.append("standard %s is not one this check knows" % k)
+        elif s["revision"] != REVISIONS[k]:
+            e.append("standard %s: revision %r is not %r" % (k, s["revision"], REVISIONS[k]))
     algs = m["algorithms"] if isinstance(m["algorithms"], dict) else {}
     if not algs:
         e.append("algorithms is not a non-empty object")
@@ -177,6 +233,8 @@ def schema(m):
             continue
         if not is_strs(a["standards"]) or not a["standards"]:
             e.append("algorithm %s: standards is not a non-empty list" % k)
+        elif k in STANDARDS_OF and sorted(a["standards"]) != sorted(STANDARDS_OF[k]):
+            e.append("algorithm %s: standards must be %s" % (k, STANDARDS_OF[k]))
         else:
             for s in a["standards"]:
                 used_std.add(s)
@@ -252,8 +310,15 @@ def schema(m):
             continue
         for bn, b in sv["bounds"].items():
             where = "bound %s.%s" % (k, bn)
-            if not fields(e, where, b, BOUND):
+            if not fields(e, where, b, BOUND, BOUND_OPTIONAL):
                 continue
+            if "when" in b and not is_str(b["when"]):
+                e.append("%s: when is not source text" % where)
+            want_unit = [u for pat, u in UNIT_OF_NAME if re.search(pat, bn)]
+            if not want_unit:
+                e.append("%s: its name does not say its unit" % where)
+            elif b["unit"] != want_unit[0]:
+                e.append("%s: unit must be %s" % (where, want_unit[0]))
             if not is_str(b["subject"]):
                 e.append("%s: subject is not source text" % where)
             if b["refuse"] not in REFUSALS:
@@ -266,6 +331,8 @@ def schema(m):
         if fields(e, "composition " + k, c, COMPOSITION):
             if c["kind"] not in COMPOSITION_KINDS:
                 e.append("composition %s: unknown kind %r" % (k, c["kind"]))
+            elif k in COMPOSITION_KIND_OF and c["kind"] != COMPOSITION_KIND_OF[k]:
+                e.append("composition %s: kind must be %s" % (k, COMPOSITION_KIND_OF[k]))
             if not is_strs(c["algorithms"]) or len(c["algorithms"]) < 2:
                 e.append("composition %s needs at least two algorithms" % k)
             else:
@@ -312,6 +379,13 @@ class Source:
             lines = text.split("\n")
             i = 0
             while i < len(lines):
+                one = re.match(r"^(private\s+)?[A-Za-z][A-Za-z0-9_<>, ?]*\s([a-z][a-z0-9_]*)\((.*)\)\s*\{.*\}\s*$", lines[i])
+                if one:
+                    self.funcs[one.group(2)] = (fn, re.sub(r"//.*", "", lines[i]))
+                    if fn == "api.cap" and not one.group(1) and one.group(2).startswith("seachest_"):
+                        self.public.add(one.group(2))
+                    i += 1
+                    continue
                 mt = re.match(r"^(private\s+)?[A-Za-z][A-Za-z0-9_<>, ?]*\s([a-z][a-z0-9_]*)\((.*)\)\s*\{\s*$", lines[i])
                 if mt:
                     j = i + 1
@@ -349,7 +423,7 @@ class Source:
 
 def limit_text(lim):
     if "constant" in lim:
-        return lim["constant"]
+        return lim["constant"] + (" / " + lim["per"] if "per" in lim else "")
     if "literal" in lim:
         return str(lim["literal"])
     return lim["expression"]
@@ -376,6 +450,8 @@ def against_module(m, src, registration):
         if a["cast"] is not None and a["cast"] not in src.consts:
             e.append("algorithm %s: self-test %s is not a constant of the module" % (k, a["cast"]))
         e += strength_errors(m, k, a, src)
+        if k in SPECIFIED_USES and set(a["uses"]) & SHA3_FAMILY != SPECIFIED_USES[k]:
+            e.append("algorithm %s must use the SHA-3 functions %s" % (k, sorted(SPECIFIED_USES[k])))
     for f in sorted(claimed - src.files):
         e.append("%s is claimed but is not a file of lib/seachest/" % f)
     for f in sorted(src.files - claimed):
@@ -427,6 +503,20 @@ def against_module(m, src, registration):
             own |= set(algs[a]["implementation"])
         for f in sorted(files - own):
             e.append("service %s reaches lib/seachest/%s, which is no implementation file of its algorithms" % (k, f))
+        # stateOnly: exactly the algorithms needed to cover what the run algorithms leave.
+        run = set(sv["algorithms"])
+        todo = list(run)
+        while todo:
+            for u in algs[todo.pop()]["uses"]:
+                if u not in run:
+                    run.add(u)
+                    todo.append(u)
+        covered = set(m["infrastructure"])
+        for a in run:
+            covered |= set(algs[a]["implementation"])
+        for a in sv.get("stateOnly", []):
+            if not set(algs[a]["implementation"]) & (files - covered):
+                e.append("service %s lists %s as stateOnly, but reaches none of its files beyond what it runs" % (k, a))
         if (ENTROPY in effective) != bool(files & ENTROPY_FILES):
             e.append("service %s must run %s, directly or through an algorithm it uses, exactly when it reaches the entropy source" % (k, ENTROPY))
         text = "\n".join(src.funcs[g][1] for g in reach)
@@ -437,10 +527,14 @@ def against_module(m, src, registration):
                     e.append("bound %s.%s names %s, which the module does not define" % (k, bn, lim["constant"]))
                 elif src.consts[lim["constant"]] != lim["value"]:
                     e.append("bound %s.%s is %d, but %s is %r" % (k, bn, lim["value"], lim["constant"], src.consts[lim["constant"]]))
-            pat = re.escape(b["subject"]) + r"\s*" + re.escape(b["refuse"]) + r"\s*" + re.escape(limit_text(lim)) + r"(?![A-Za-z0-9_])"
-            if not re.search(pat, text):
-                e.append("bound %s.%s: no function the service reaches refuses %s %s %s"
-                         % (k, bn, b["subject"], b["refuse"], limit_text(lim)))
+            pat = (r"(?<![A-Za-z0-9_.])" + re.escape(b["subject"]) + r"\s*" + re.escape(b["refuse"]) + r"\s*"
+                   + re.escape(limit_text(lim)) + r"\s*(\)|\|\||&&)")
+            lines = [ln for ln in text.split("\n") if re.search(pat, ln) and ("when" not in b or b["when"] in ln)]
+            if not lines:
+                e.append("bound %s.%s: no function the service reaches refuses %s %s %s%s"
+                         % (k, bn, b["subject"], b["refuse"], limit_text(lim), " when " + b["when"] if "when" in b else ""))
+        e += completeness_errors(k, sv, src)
+        e += hash_errors(k, sv, src)
         e += purpose_errors(k, sv, src)
     for f in sorted(src.public - listed):
         e.append("public function %s of api.cap is in no service" % f)
@@ -450,6 +544,87 @@ def against_module(m, src, registration):
         if fn not in src.funcs or not re.search(r"\b" + re.escape(token) + r"\b", src.funcs[fn][1]):
             e.append("indicator condition %s is not tested in %s" % (cond, fn))
     e += registration_errors(m, registration)
+    return e
+
+
+def params(header):
+    mt = re.search(r"\((.*)\)", header)
+    out = {}
+    if mt:
+        for p in mt.group(1).split(","):
+            parts = p.strip().split()
+            if len(parts) >= 2:
+                out[parts[-1]] = " ".join(parts[:-1])
+    return out
+
+
+def completeness_errors(k, sv, src):
+    """Every comparison a service's public function makes on a caller's argument (a length,
+    or an int) refuses it, so it must be a stated bound."""
+    e = []
+    stated = {(b["subject"], b["refuse"], limit_text(b["limit"])) for b in sv["bounds"].values()}
+    for f in sv["functions"]:
+        if f not in src.funcs:
+            continue
+        body = src.funcs[f][1]
+        header, rest = body.split("\n", 1) if "\n" in body else (body, body)
+        ps = params(header)
+        for mt in re.finditer(r"(?<![A-Za-z0-9_.])([a-z_][a-z0-9_]*)(\.len\(\))?\s*(<=|>=|<|>|!=)\s*([^()|&;{]+?(?:\([^()]*\))?[^()|&;{]*?)\s*(?=\)|\|\||&&)", rest):
+            name, dotlen, op, lim = mt.group(1), mt.group(2), mt.group(3), mt.group(4).strip()
+            if name not in ps:
+                continue
+            if dotlen is None and ps[name] != "int":
+                continue
+            if name in ("alg", "kind"):
+                continue
+            subject = name + (dotlen or "")
+            if (subject, op, lim) not in stated:
+                e.append("service %s: %s refuses %s %s %s, which is no stated bound" % (k, f, subject, op, lim))
+    return e
+
+
+def hash_errors(k, sv, src):
+    """A service whose functions take a hash selector lists exactly the hashes they accept."""
+    accepted = set()
+    takes = False
+    for f in sv["functions"]:
+        if f not in src.funcs:
+            continue
+        body = src.funcs[f][1]
+        if "int alg" not in body.split("\n", 1)[0]:
+            continue
+        takes = True
+        found = set(re.findall(r"\balg\s*[!=]=\s*(SEACHEST_SHA[0-9_]+)\b", body))
+        if "seachest_sha2_alg(alg)" in body:
+            found |= set(re.findall(r"\b(SEACHEST_SHA[0-9_]+)\b", src.funcs["seachest_sha2_alg"][1]))
+        accepted |= found
+    if takes:
+        want = {SELECTORS[c] for c in accepted if c in SELECTORS}
+        have = {a for a in sv["algorithms"] if a in SELECTORS.values()}
+        if want != have:
+            return ["service %s accepts the hashes %s, but lists %s" % (k, sorted(want), sorted(have))]
+        return []
+    e = []
+    # Without a selector: the SHA-3 family is what the listed algorithms are specified to use,
+    # and every SHA-2 hash the service's own api.cap code calls or names is listed.
+    sha3 = set()
+    for a in sv["algorithms"]:
+        sha3 |= SPECIFIED_USES.get(a, set())
+    listed3 = set(sv["algorithms"]) & SHA3_FAMILY
+    reach = src.closure([f for f in sv["functions"] if f in src.funcs])
+    if "ALL" in src.casts(reach):
+        return []
+    if listed3 != sha3:
+        e.append("service %s lists the SHA-3 functions %s, but its algorithms use %s" % (k, sorted(listed3), sorted(sha3)))
+    used2 = set()
+    for g in reach:
+        if src.funcs[g][0] != "api.cap":
+            continue
+        body = src.funcs[g][1]
+        used2 |= {CONSTRUCTORS[x] for x in re.findall(r"\b(sc_sha[0-9]+)\(", body) if x in CONSTRUCTORS}
+        used2 |= {SELECTORS[x] for x in re.findall(r"\b(SEACHEST_SHA[0-9]+)\b", body) if x in SELECTORS and SELECTORS[x] in SHA2_FAMILY}
+    for a in sorted(used2 - set(sv["algorithms"])):
+        e.append("service %s uses %s, which it does not list" % (k, a))
     return e
 
 
@@ -545,6 +720,9 @@ def registration_errors(m, registration):
             if name in owner:
                 e.append("registration algorithm %s belongs to both %s and %s" % (name, owner[name], k))
             owner[name] = k
+    for name, k in owner.items():
+        if REGISTRATION_OWNER.get(name) != k:
+            e.append("registration %s is %s's, not %s's" % (name, REGISTRATION_OWNER.get(name), k))
     names = {a["algorithm"] for a in registration["algorithms"]}
     for n in sorted(names - set(owner)):
         e.append("registration algorithm %s belongs to no manifest algorithm" % n)
@@ -579,8 +757,14 @@ def registration_errors(m, registration):
                     within("AES-GCM aadLen (bits)", rg["min"], rg["max"], 0, 8 * bound(m, "aead", "aadBytesMax"))
             elif name == "PBKDF":
                 for cap in a["capabilities"]:
+                    hashes = {"SHA2-" + h.split("-")[-1] for h in cap["hmacAlg"]}
+                    listed = {x for x in m["services"]["pbkdf2"]["algorithms"] if x in SELECTORS.values()}
+                    if hashes != listed:
+                        e.append("registration PBKDF hashes %s are not the policy's %s" % (sorted(hashes), sorted(listed)))
+                    max_key = max(rg["max"] for rg in cap["keyLen"]) // 8
+                    blocks = -(-max_key // 32)
                     for rg in cap["iterationCount"]:
-                        within("PBKDF iterationCount", rg["min"], rg["max"], bound(m, "pbkdf2", "iterationsMin"), bound(m, "pbkdf2", "workMax"))
+                        within("PBKDF iterationCount", rg["min"], rg["max"], bound(m, "pbkdf2", "iterationsMin"), bound(m, "pbkdf2", "workMax") // blocks)
                     for rg in cap["keyLen"]:
                         within("PBKDF keyLen (bits)", rg["min"], rg["max"], 8 * bound(m, "pbkdf2", "outputBytesMin"), 8 * bound(m, "pbkdf2", "outputBytesMax"))
                     for rg in cap["passwordLen"]:
@@ -622,7 +806,7 @@ def broken(m):
     mut("an unknown top-level field", "unknown fields extra", lambda c: c.__setitem__("extra", 1))
     mut("an unknown field in an algorithm", "unknown fields mode", lambda c: c[A]["SHA2-256"].__setitem__("mode", "x"))
     mut("a service using an unknown algorithm", "unknown algorithm MD5", lambda c: c[S]["digest"]["algorithms"].append("MD5"))
-    mut("an algorithm citing an unknown standard", "unknown standard FIPS180-2", lambda c: c[A]["SHA2-256"]["standards"].append("FIPS180-2"))
+    mut("an algorithm citing an unknown standard", "standards must be", lambda c: c[A]["SHA2-256"]["standards"].append("FIPS180-2"))
     mut("a bound off by its constant", "but SEACHEST_MIN_MAC_KEY is 14", lambda c: c[S]["mac-key"]["bounds"]["keyBytesMin"]["limit"].__setitem__("value", 8))
     mut("a bound naming another constant of the same value", "no function the service reaches refuses key.len() < SEACHEST_MIN_MAC_KEY_X",
         lambda c: c[S]["mac-key"]["bounds"]["keyBytesMin"]["limit"].__setitem__("constant", "SEACHEST_MIN_MAC_KEY_X"))
@@ -662,6 +846,26 @@ def broken(m):
     mut("a wrong min-entropy", "min-entropy 8 is not SC_ENTROPY_H", lambda c: c[A]["ENTROPY"]["strength"]["minEntropyPerSample"].__setitem__("value", 8))
     mut("a KDF with a claimed fixed strength", "takes its strength from the caller's input", lambda c: c[A]["HKDF"].__setitem__("strength", {"bits": 256}))
     mut("a curve the module does not offer", "are not the module's", lambda c: c[A]["ECDSA"].__setitem__("curves", ["P-384"]))
+    mut("a refusal left out of the bounds", "length > SEACHEST_MAX_DERIVED, which is no stated bound", lambda c: c[S]["hkdf"]["bounds"].pop("outputBytesMax"))
+    mut("a service's bounds all dropped", "msg.len() > SEACHEST_MAX_MESSAGE, which is no stated bound", lambda c: c[S]["mac"].__setitem__("bounds", {}))
+    mut("the test handles' bounds dropped", "entropy.len() < 32, which is no stated bound", lambda c: c[S]["test-handles"].__setitem__("bounds", {}))
+    mut("a wrong unit", "unit must be bytes", lambda c: c[S]["mac"]["bounds"]["messageBytesMax"].__setitem__("unit", "iterations"))
+    mut("SHA2-512 for SHA2-384 in sign", "uses SHA2-384, which it does not list",
+        lambda c: (c[S]["sign"]["algorithms"].remove("SHA2-384"), c[S]["sign"]["algorithms"].append("SHA2-512")))
+    mut("a SHA-3 function sign does not use", "lists the SHA-3 functions", lambda c: c[S]["sign"]["algorithms"].append("SHA3-512"))
+    mut("a hash digest accepts left out", "accepts the hashes", lambda c: c[S]["digest"]["algorithms"].remove("SHA3-512"))
+    mut("a hash pbkdf2 refuses listed", "accepts the hashes", lambda c: c[S]["pbkdf2"]["algorithms"].append("SHA2-384"))
+    mut("two registrations swapped", "registration SHA2-384 is SHA2-384's",
+        lambda c: (c[A]["SHA2-384"].__setitem__("registration", ["SHA2-512"]), c[A]["SHA2-512"].__setitem__("registration", ["SHA2-384"])))
+    mut("the HMAC registrations on SHA2-512", "is HMAC-SHA2's",
+        lambda c: (c[A]["SHA2-512"]["registration"].extend(c[A]["HMAC-SHA2"]["registration"]), c[A]["HMAC-SHA2"].__setitem__("registration", [])))
+    mut("an older revision of a standard", "revision", lambda c: c["standards"]["FIPS186-5"].__setitem__("revision", "FIPS 186-4 (2013)"))
+    mut("a stateOnly algorithm the service never touches", "lists ML-KEM-1024 as stateOnly", lambda c: c[S]["status"]["stateOnly"].append("ML-KEM-1024"))
+    mut("a SHA-3 function dropped from ML-KEM's uses", "must use the SHA-3 functions", lambda c: c[A]["ML-KEM-1024"]["uses"].remove("SHA3-512"))
+    mut("a hybrid of the wrong kind", "kind must be all-must-verify", lambda c: c["compositions"]["SEACHEST_SIG_HYBRID"].__setitem__("kind", "one-kdf-over-both-secrets"))
+    mut("an effective date before the standards", "is before FIPS 203", lambda c: c["release"].__setitem__("effective", "1999-01-01"))
+    mut("the work limit without its divisor", "refuses iterations > SC_PBKDF2_MAX_WORK",
+        lambda c: c[S]["pbkdf2"]["bounds"]["workMax"]["limit"].pop("per"))
     return out
 
 

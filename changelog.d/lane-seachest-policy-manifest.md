@@ -7,5 +7,5 @@
   demand, the files it reaches, each bound as a comparison the code makes, strengths from
   SP 800-57 and the key lengths, key purposes from the key types, the hybrids from
   `seachest_sig_casts`/`seachest_kem_casts`, and the CAVP registration within the bounds.
-  The file must be in canonical form, so its SHA-256 is its identity. Thirty-six broken
-  manifests must each be refused for their reason.
+  The file must be in canonical form, so its SHA-256 is its identity. Fifty-two broken
+  manifests must each be refused for their reason; the fixed tables and the completeness and hash rules catch edits to the manifest alone.
