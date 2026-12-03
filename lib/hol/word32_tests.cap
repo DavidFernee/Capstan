@@ -10,6 +10,12 @@ int hyps(Thm? th) {
     return -1;
 }
 
+// |- exactly the statement s, with no hypotheses.
+bool states(Word32 w, Thm? th, string s) {
+    if (let t = th) { return hol_hyp_count(t) == 0 && hol_tm_eq(hol_concl(t), atm(w.ctx, s)); }
+    return false;
+}
+
 // |- ev.t = binary(want), with no hypotheses.
 bool proves(Word32 w, Ev e, int want) {
     if (let th = e.th) {
@@ -26,14 +32,19 @@ test "32-bit word operations: bounds" {
     assert(show(w.xor_lt) == " |- (! (\\a. (! (\\b. ((< ((XOR32 a) b)) " + big + ")))))");
     assert(show(w.not_lt) == " |- (! (\\a. ((< (NOT32 a)) " + big + ")))");
     assert(show(w.add_lt) == " |- (! (\\a. (! (\\b. ((< ((ADD32 a) b)) " + big + ")))))");
+    assert(show(w.shl_lt) == " |- (! (\\n. (! (\\x. ((< ((SHL n) x)) " + big + ")))))");
+    assert(show(w.rotr_lt) == " |- (! (\\n. (! (\\x. ((< ((ROTR n) x)) " + big + ")))))");
 }
 
 test "comparison, division and remainder of numerals" {
     Word32 w = word32();
-    assert(hyps(lt_eval(w, 5, 9)) == 0);
+    assert(states(w, lt_eval(w, 5, 9), "(" + binary(5) + ") < (" + binary(9) + ")"));
     assert(show(lt_eval(w, 9, 5)) == "none");
-    assert(hyps(divmod_eval(w, 1000, 7)) == 0);
-    assert(hyps(divmod_eval(w, 4294967295, 4294967296)) == 0);
+    assert(show(lt_eval(w, 5, 5)) == "none");
+    assert(states(w, divmod_eval(w, 1000, 7), "DIV (" + binary(1000) + ") (" + binary(7) + ") = (" + binary(142) + ") /\\ MOD (" + binary(1000) + ") (" + binary(7) + ") = (" + binary(6) + ")"));
+    assert(states(w, divmod_eval(w, 4294967295, 4294967296), "DIV (" + binary(4294967295) + ") (" + binary(4294967296) + ") = 0 /\\ MOD (" + binary(4294967295) + ") (" + binary(4294967296) + ") = (" + binary(4294967295) + ")"));
+    assert(states(w, sub_eval(w, 32, 7), "(" + binary(32) + ") - (" + binary(7) + ") = (" + binary(25) + ")"));
+    assert(show(sub_eval(w, 7, 32)) == "none");
 }
 
 test "SHA-256's word operations on numerals" {
@@ -46,6 +57,7 @@ test "SHA-256's word operations on numerals" {
     assert(proves(w, w32_shr(w, 3, a), 222379212));
     assert(proves(w, w32_rotr(w, 7, a), 3470005196));
     assert(proves(w, w32_add(w, a, b), 628200684));
+    assert(proves(w, w32_shl(w, 10, a), 664378368));
     // nested: XOR32 (ROTR 2 a) (ROTR 13 a), part of SIGMA0
     assert(proves(w, w32_bitwise(w, "XOR32", evs(w32_rotr(w, 2, a), w32_rotr(w, 13, a))), 3921226198));
 }
