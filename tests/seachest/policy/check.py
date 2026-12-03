@@ -97,6 +97,9 @@ PURPOSES = {"message-authentication", "authenticated-encryption", "digital-signa
 INFRASTRUCTURE_ROLES = {"service-interface", "builtin-lowering", "self-test-driver", "known-answer-data",
                         "constant-time-and-zeroisation"}
 CONTROL_REASONS = {"selects-a-limit", "selects-a-failure-scope"}
+# The functions whose comparisons may choose how far a failure reaches (a test handle's own
+# deliberate failure stays local): reviewed here, not stated by the manifest alone.
+FAILURE_SCOPE_FUNCTIONS = {"seachest_fail_from"}
 COMPOSITION_KINDS = {"all-must-verify", "one-kdf-over-both-secrets"}
 RETIREMENT_REASONS = {"standard-withdrawn", "strength-insufficient", "superseded"}
 # The algorithm each CAVP registration entry tests, and the standards each algorithm is
@@ -602,7 +605,12 @@ def against_module(m, src, registration):
                 assigned = set()
                 for g in reach:
                     if src.funcs[g][0] == "api.cap":
-                        assigned |= set(re.findall(r"\b(?:int\s+)?" + re.escape(lim["local"]) + r"\s*=\s*([A-Za-z0-9_]+)\s*;", src.funcs[g][1]))
+                        for mt in re.finditer(r"\b" + re.escape(lim["local"]) + r"\s*([+\-*/%&|^]?=)(?!=)\s*([^;]*);", src.funcs[g][1]):
+                            op, rhs = mt.group(1), mt.group(2).strip()
+                            if op != "=" or not re.fullmatch(r"[A-Z][A-Z0-9_]*", rhs):
+                                assigned.add("<%s %s>" % (op, rhs))
+                            else:
+                                assigned.add(rhs)
                 named = {v["constant"] for v in lim["values"]}
                 if assigned != named:
                     e.append("approval %s.%s: %s is set to %s, not %s" % (k, an, lim["local"], sorted(assigned), sorted(named)))
@@ -619,18 +627,38 @@ def against_module(m, src, registration):
         e += completeness_errors(k, sv, src, m)
         e += hash_errors(k, sv, src)
         e += purpose_errors(k, sv, src)
+    limit_locals = set()
+    for sv in m["services"].values():
+        for b in list(sv["bounds"].values()) + list(sv.get("approval", {}).values()):
+            if "local" in b["limit"]:
+                limit_locals.add(b["limit"]["local"])
     for c in m["controlFlow"]:
+        where = "controlFlow: %s's %s %s %s" % (c["function"], c["subject"], c["compare"], c["limit"])
+        if c["reason"] == "selects-a-failure-scope" and c["function"] not in FAILURE_SCOPE_FUNCTIONS:
+            e.append("%s: only %s select a failure scope" % (where, sorted(FAILURE_SCOPE_FUNCTIONS)))
         body = src.funcs.get(c["function"], ("", ""))[1]
         pat = (r"(?<![A-Za-z0-9_.])" + re.escape(c["subject"]) + r"\s*" + re.escape(c["compare"]) + r"\s*"
                + re.escape(c["limit"]) + r"\s*(\)|\|\||&&|;|$)")
-        lines = body.split("\n")
+        lines = [ln for ln in body.split("\n") if ln.strip()]
         hits = [i for i, ln in enumerate(lines) if re.search(pat, ln)]
         if not hits:
-            e.append("controlFlow: %s makes no comparison %s %s %s" % (c["function"], c["subject"], c["compare"], c["limit"]))
+            e.append("%s: the function makes no such comparison" % where)
+        appr = " ".join(approval_segments(body))
+        if re.search(pat, appr):
+            e.append("%s decides approval, so it must be an approval condition" % where)
         for i in hits:
-            near = " ".join(lines[i:i + 2])
-            if re.search(r"\breturn\b", near):
-                e.append("controlFlow: %s's %s %s %s returns, so it is a refusal and must be a bound" % (c["function"], c["subject"], c["compare"], c["limit"]))
+            blk = if_block(lines, i)
+            if blk is None:
+                if c["reason"] == "selects-a-limit":
+                    e.append("%s: a comparison that selects a limit must be an if's condition" % where)
+                continue
+            if re.search(r"\breturn\b|\.Error\(|\.Ok\(|\bseachest_fail\(", blk):
+                e.append("%s: its if returns, fails or gives a result, so it is a refusal or an approval, not control flow" % where)
+            if c["reason"] == "selects-a-limit":
+                body_part = blk[blk.index("{"):] if "{" in blk else ""
+                set_names = set(re.findall(r"\b([a-z_][a-z0-9_]*)\s*=(?!=)", body_part))
+                if not set_names or not set_names <= limit_locals:
+                    e.append("%s: selects-a-limit must only set locals that a stated limit names" % where)
     for f in sorted(src.public - listed):
         e.append("public function %s of api.cap is in no service" % f)
     e += composition_errors(m, src)
@@ -651,6 +679,35 @@ def params(header):
             if len(parts) >= 2:
                 out[parts[-1]] = " ".join(parts[:-1])
     return out
+
+
+def if_block(lines, i):
+    """The text of the if statement whose condition is on lines[i]: its condition and its block
+    (with any else), as one string; None if lines[i] is not in an if condition."""
+    start = i
+    while start >= 0 and not re.search(r"\bif\s*\(", lines[start]):
+        if lines[start].rstrip().endswith((";", "{", "}")) and start != i:
+            return None
+        start -= 1
+    if start < 0:
+        return None
+    text, depth, opened = [], 0, False
+    for x in range(start, len(lines)):
+        text.append(lines[x])
+        for ch in lines[x]:
+            if ch == "{":
+                depth += 1
+                opened = True
+            elif ch == "}":
+                depth -= 1
+        if opened and depth <= 0:
+            # an else continues the statement
+            nxt = lines[x + 1].strip() if x + 1 < len(lines) else ""
+            if lines[x].strip().startswith("}") and "else" in lines[x] or nxt.startswith("else"):
+                opened = False
+                continue
+            break
+    return " ".join(t.strip() for t in text)
 
 
 def approval_segments(body):
@@ -682,6 +739,13 @@ def approval_segments(body):
                 out.append(st)
                 names.add(name)
                 changed = True
+        # an if whose block sets a followed bool decides approval through its condition
+        for idx, ln in enumerate(lines):
+            if re.search(r"\bif\s*\(", ln):
+                blk = if_block(lines, idx)
+                if blk and blk not in out and any(re.search(r"[{;]\s*" + n + r"\s*(=|&=|\|=)(?!=)", blk) for n in names):
+                    out.append(blk)
+                    changed = True
     return out
 
 
@@ -1051,13 +1115,18 @@ def broken(m):
     mut("the HMAC key minimum dropped", "keyBytesMin bound, which is missing", lambda c: c[S]["mac-key"]["bounds"].pop("keyBytesMin"))
     mut("an approval condition the code does not have", "no approval condition the service reaches is ikm.len() >= 28",
         lambda c: c[S]["hkdf"].__setitem__("approval", {"inputBytesMin": {"subject": "ikm.len()", "accept": ">=", "limit": {"literal": 28}, "unit": "bytes"}}))
-    mut("a control-flow comparison the code does not make", "makes no comparison",
+    mut("a control-flow comparison the code does not make", "makes no such comparison",
         lambda c: c["controlFlow"].append({"function": "seachest_random", "subject": "n", "compare": ">", "limit": "7", "reason": "selects-a-limit"}))
     mut("a control-flow comparison with an unknown reason", "reason must be one of",
         lambda c: c["controlFlow"].append({"function": "seachest_random", "subject": "n", "compare": "<", "limit": "1", "reason": "because"}))
-    mut("a refusal stated as control flow instead of a bound", "returns, so it is a refusal",
+    mut("a refusal stated as control flow instead of a bound", "so it is a refusal or an approval",
         lambda c: (c[S]["random"]["bounds"].pop("outputBytesMax"),
                    c["controlFlow"].append({"function": "seachest_random", "subject": "n", "compare": ">", "limit": "SEACHEST_MAX_RANDOM", "reason": "selects-a-limit"})))
+    mut("a test-handle refusal relabelled as control flow", "so it is a refusal or an approval",
+        lambda c: (c[S]["test-handles"]["bounds"].pop("entropyBytesMin"),
+                   c["controlFlow"].append({"function": "seachest_open_known_answer_test", "subject": "entropy.len()", "compare": "<", "limit": "32", "reason": "selects-a-limit"})))
+    mut("a failure scope chosen outside the reviewed functions", "only ['seachest_fail_from'] select a failure scope",
+        lambda c: c["controlFlow"].append({"function": "seachest_random", "subject": "n", "compare": "<", "limit": "1", "reason": "selects-a-failure-scope"}))
     mut("the work limit without its divisor", "refuses iterations > SC_PBKDF2_MAX_WORK",
         lambda c: c[S]["pbkdf2"]["bounds"]["workMax"]["limit"].pop("per"))
     return out
