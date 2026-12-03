@@ -114,11 +114,11 @@ int rt_seachest_jitter_steps(int steps, int loc) {
 
 // seachest_code_block(): the image Seachest's integrity test hashes, as the backend sealed it
 // (nx_seal_seachest): the text segment from its first byte (the ELF header and program
-// headers, then all of the code), the data from Seachest's literal range to the end
-// (ND_SEACHEST_CODE, ND_SEACHEST_DATA: [start][end]), then the values of the collector's
-// fixed words (its root list, safepoint table and count, free-block descriptor). Read
-// a word at a time through the checked accessors for the text segment and the
-// compiler's tables.
+// headers, then all of the code), the one-byte strings, the file names
+// (ND_SEACHEST_PRE), the data from the end of the constant slots to the end
+// (ND_SEACHEST_DATA: every literal and descriptor), then the values of the fixed words
+// that hold build-time pointers. Ranges are [start][end] pairs. Read a word at a time
+// through the checked accessors for the text segment and the compiler's tables.
 //
 // Only Seachest calls this, and a native build that links Seachest always seals it, so a
 // missing or out-of-range seal can only be corruption: stop rather than report the test as not

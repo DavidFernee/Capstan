@@ -336,17 +336,18 @@ These are known gaps, stated so a laboratory and NIST see them up front.
 
    See [ENTROPY.md](ENTROPY.md).
 3. **The integrity technique.** The test compares a SHA-256 digest. It covers the ELF header
-   and program headers, all of the executable's code, Seachest's constant data, everything
-   the backend emits after it (the runtime routines' literals and the collector's root list,
-   safepoint table and descriptors), the one-byte strings, the file names, and the fixed words
-   that hold build-time pointers. It does not cover run-time state (the heap, the collector's
-   state, the constant slots written at start-up) or the program's own data emitted before
-   Seachest's block. The test detects corruption or modification of the sealed image; it is
-   not a defence against an attacker who rewrites the executable, since the digest is
-   unkeyed. The laboratory should confirm this is acceptable at Level 1. The laboratory should
-   confirm whether that meets ISO/IEC 19790 §7.10.2 at Level 1 for this module, or whether
-   an approved MAC (HMAC-SHA-256 with a build-time key) or a digital signature is needed.
-   The native backend can seal either.
+   and program headers, all of the executable's code, and all of the data fixed at build
+   time: the one-byte strings, the file names, the fixed words that hold build-time pointers,
+   and everything emitted after the constant slots (every literal, every frame and safepoint
+   descriptor, and the collector's root list and safepoint table), whether it belongs to
+   Seachest, the runtime or the program. It does not cover run-time state: the heap, the
+   collector's state and settings, the stack limit, the process flags, the jitter
+   calibration, the digest itself, and the constant slots, which are written at start-up.
+   The test detects corruption or modification of the sealed image; it is not a defence
+   against an attacker who rewrites the executable, since the digest is unkeyed. The
+   laboratory should confirm whether that meets ISO/IEC 19790 §7.10.2 at Level 1 for this
+   module, or whether an approved MAC (HMAC-SHA-256 with a build-time key) or a digital
+   signature is needed. The native backend can seal either.
 4. **CAST coverage of P-256.** Resolved: the ECDSA and ECDH CASTs test both P-384 and
    P-256, so the question of one curve per algorithm does not arise.
 5. **Operational environment.** The tested OS, processor and pinned compiler version must

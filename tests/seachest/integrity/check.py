@@ -78,12 +78,17 @@ def main():
         if p.returncode != 0 or p.stdout.splitlines() != want:
             print(f"FAIL native build: unchanged, the integrity test must pass:\n{p.stdout}{p.stderr[-300:]}")
             return 1
-        addr = None
+        addr = main_addr = None
         with open(mp) as f:
             for line in f:
                 h, _, name = line.strip().partition(" ")
                 if name == "sc_mldsa_verify_mu":
                     addr = int(h, 16)
+                elif name == "main":
+                    main_addr = int(h, 16)
+        if main_addr is None:
+            print("FAIL the symbol map has no main")
+            return 1
         if addr is None:
             print("FAIL the symbol map has no sc_mldsa_verify_mu")
             return 1
@@ -127,6 +132,14 @@ def main():
         def word(addr):
             off = file_offset(clean, addr)
             return int.from_bytes(clean[off:off + 8], "little")
+        # The program's own main, outside Seachest: its prologue (push rbp; mov rbp, rsp;
+        # push imm32) pushes the address of its frame descriptor, whose first word is the
+        # number of reference slots the collector scans.
+        mo = file_offset(clean, main_addr)
+        if clean[mo:mo + 5] != bytes([0x55, 0x48, 0x89, 0xE5, 0x68]):
+            print(f"FAIL main does not start with the expected prologue: {clean[mo:mo + 5].hex()}")
+            return 1
+        main_desc = int.from_bytes(clean[mo + 5:mo + 9], "little")
         covered = [
             ("an ELF identification padding byte", TEXT_BASE + 9),
             ("a program-header byte (the data segment's alignment)", TEXT_BASE + 64 + 56 + 48),
@@ -134,6 +147,7 @@ def main():
             ("a file-name byte", word(DATA_BASE + SEAL_PRE) + 8),
             ("a root-list entry", word(DATA_BASE + ROOTS) + 8),
             ("a safepoint-table entry", word(DATA_BASE + SAFEPOINTS) + 8),
+            ("main's frame descriptor (outside Seachest)", main_desc),
         ] + [("the fixed word at %d" % w, DATA_BASE + w) for w in (FILES, ROOTS, SAFEPOINTS, NSAFEPOINTS, FREE_DESC, SEAL_PRE, SEAL_PRE + 8)]
         for what, addr in covered:
             off = file_offset(clean, addr)
@@ -230,7 +244,7 @@ def main():
         if q.returncode != 101 or "Seachest integrity test failed" not in q.stderr:
             print(f"FAIL a hash() program with one byte of Seachest changed must stop (exit {q.returncode}):\n{q.stderr[-300:]}")
             return 1
-    print("seachest integrity: native builds seal Seachest's code; one changed byte puts the module in the error state and stops the builtins; 5 changes to the seal itself, a changed constant literal, 13 changes to the ELF headers, one-byte strings, file names, collector tables and build-time words, and a preset flags word, fail closed; the C build reports not applicable")
+    print("seachest integrity: native builds seal Seachest's code; one changed byte puts the module in the error state and stops the builtins; 5 changes to the seal itself, a changed constant literal, 14 changes to the ELF headers, one-byte strings, file names, collector tables, a frame descriptor outside Seachest and build-time words, and a preset flags word, fail closed; the C build reports not applicable")
     return 0
 
 

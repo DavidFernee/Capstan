@@ -3040,14 +3040,13 @@ List<int> nx_sealed_words() {
 // - the text segment from its first byte: the ELF header and program headers, then all of
 //   the code, whose calls are all patched by now;
 // - the 256 one-byte strings (ND_CHARS) and the file names with their table (ND_SEACHEST_PRE);
-// - the data from the start of Seachest's literal range to the end: Seachest's literals and
-//   constants, then everything emitted after them (the runtime routines' literals, the
-//   collector's root list, safepoint table and descriptors), none of which changes at run time;
+// - the data from the end of the constant slots to the end: every literal (the program's,
+//   Seachest's and the runtime routines'), every frame and safepoint descriptor, and the
+//   collector's root list and safepoint table, none of which changes at run time;
 // - the values of the fixed words that hold build-time values (nx_sealed_words).
-// Not sealed: the fixed words that are run-time state (the heap, the collector's state and
-// settings, the stack limit, the process flags and jitter calibration, the digest itself), the
-// constant slots (written at start-up), and the program's own code-adjacent data emitted before
-// Seachest's block (its literals and frame descriptors).
+// Not sealed: only run-time state: the fixed words outside nx_sealed_words (the heap, the
+// collector's state and settings, the stack limit, the process flags and jitter calibration,
+// the digest itself) and the constant slots, which init_globals writes at start-up.
 void nx_seal_seachest(NGen g, int data_start, int entry) {
     int data_end = g.data.len();
     d_set64(g, NX_DATA_BASE + ND_SEACHEST_CODE, NX_TEXT_BASE);
@@ -3114,6 +3113,10 @@ string? native_generate(Checker c, List<Node> decls, int rt_file, string map_pat
         }
 
     }
+    // Everything after the constant slots is fixed at build time (literals, frame and
+    // safepoint descriptors, the collector's tables), so the seal covers it all.
+    d_align8(g);
+    int sealed_data_start = g.data.len();
     // Any Seachest function or constant: a Seachest file holding only constants still needs
     // them initialised (inside the sealed range).
     bool any_seachest_fn = false;
@@ -3127,11 +3130,10 @@ string? native_generate(Checker c, List<Node> decls, int rt_file, string map_pat
     for (int i3 = 0; i3 < decls.len(); i3 += 1) {
         if ((decls[i3].k == N_FN || decls[i3].k == N_POLICY) && !nx_in_seachest(g, decls[i3])) { nx_function(g, decls[i3]); }
     }
-    // Seachest's literals get a table of their own, so every one lies in one data range.
+    // Seachest's literals get a table of their own, emitted together after the program's code.
     Map<int> shared_lits = g.lits;
     g.lits = new Map<int>();
     d_align8(g);
-    int seachest_data_start = g.data.len();
     if (any_seachest_fn) { emit_init_seachest_globals(g, decls); }
     bool any_seachest = false;
     for (int i4 = 0; i4 < decls.len(); i4 += 1) {
@@ -3165,7 +3167,7 @@ string? native_generate(Checker c, List<Node> decls, int rt_file, string map_pat
     if (g.failed) { return none; }
     int entry = 0;
     if (let s = g.rt_lab.get("_start")) { entry = g.lab_pos[s]; }
-    if (any_seachest) { nx_seal_seachest(g, seachest_data_start, entry); }
+    if (any_seachest) { nx_seal_seachest(g, sealed_data_start, entry); }
     if (map_path != "" && !write_file(map_path, native_symbol_map(g))) {
         report(c.ctx, 0, 0, true, "", "cannot write the symbol map " + map_path);
         return none;
