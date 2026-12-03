@@ -97,9 +97,29 @@ def main():
         if p.returncode != 0 or p.stdout.splitlines() != want:
             print(f"FAIL native build with one byte changed: the module must enter the error state:\n{p.stdout}{p.stderr[-300:]}")
             return 1
+        # A constant's literal, changed (third audit, L-1): Seachest's version string also goes
+        # into the DRBG's personalisation input, so it must lie inside the sealed data range.
+        with open(exe, "rb") as f:
+            image = bytearray(f.read())
+        version = b"0.3.0"
+        hits = [i for i in range(len(image) - len(version) + 1) if image[i:i + len(version)] == version]
+        if not hits:
+            print("FAIL the version literal " + version.decode() + " is not in the executable")
+            return 1
+        for i in hits:
+            image[i:i + len(version)] = b"9.9.9"
+        vb = os.path.join(d, "in_version")
+        with open(vb, "wb") as f:
+            f.write(image)
+        os.chmod(vb, 0o700)
+        p = run([vb])
+        if p.returncode != 0 or p.stdout.splitlines()[:1] != ["integrity failed"]:
+            print(f"FAIL with Seachest's version literal changed, the integrity test must fail:\n{p.stdout}{p.stderr[-300:]}")
+            return 1
         # The seal itself, changed: every change must fail closed (an error state or a stop).
         with open(exe, "rb") as f:
             clean = f.read()
+        seal_case = 0
         for what, addr, change in (("the code range's start zeroed", DATA_BASE + SEAL_CODE, lambda b: bytes(8)),
                                    ("the code range's start with its top bit set", DATA_BASE + SEAL_CODE, lambda b: b[:7] + bytes([b[7] | 0x80])),
                                    ("the code range's end zeroed", DATA_BASE + SEAL_CODE + 8, lambda b: bytes(8)),
@@ -111,7 +131,10 @@ def main():
             if bytes(image) == clean:
                 print(f"FAIL the seal test made no change: {what}")
                 return 1
-            sb = os.path.join(d, "in_seal")
+            # A fresh name for each case: rewriting a file that was just executed can fail with
+            # "Text file busy" (ETXTBSY) on CI.
+            seal_case += 1
+            sb = os.path.join(d, "in_seal_%d" % seal_case)
             with open(sb, "wb") as f:
                 f.write(image)
             os.chmod(sb, 0o700)
@@ -172,7 +195,7 @@ def main():
         if q.returncode != 101 or "Seachest integrity test failed" not in q.stderr:
             print(f"FAIL a hash() program with one byte of Seachest changed must stop (exit {q.returncode}):\n{q.stderr[-300:]}")
             return 1
-    print("seachest integrity: native builds seal Seachest's code; one changed byte puts the module in the error state and stops the builtins; 5 changes to the seal itself, and a preset flags word, fail closed; the C build reports not applicable")
+    print("seachest integrity: native builds seal Seachest's code; one changed byte puts the module in the error state and stops the builtins; 5 changes to the seal itself, a changed constant literal, and a preset flags word, fail closed; the C build reports not applicable")
     return 0
 
 
