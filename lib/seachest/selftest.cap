@@ -45,15 +45,15 @@ List<int> sc_os_bytes(int n) {
     return out;
 }
 
-// n raw samples from the noise source, from a fresh source (jitter.cap).
-List<int> sc_noise_samples(int n) {
-    return sc_jitter_samples(n);
+// n raw samples from the calibrated noise source j (jitter.cap), taken back to back.
+List<int> sc_noise_samples(ScJitter j, int n) {
+    return sc_jitter_take(j, n);
 }
 
 // 64 bytes of full-entropy input: fresh samples through e's continuous health tests and
 // SHA-512 conditioning; an empty list once e has failed (sc_entropy_reason says why).
-List<int> sc_noise_conditioned(ScEntropy e) {
-    List<int> samples = sc_noise_samples(sc_entropy_samples_needed(e));
+List<int> sc_noise_conditioned(ScEntropy e, ScJitter j) {
+    List<int> samples = sc_noise_samples(j, sc_entropy_samples_needed(e));
     List<int> out = sc_entropy_condition(e, samples);
     sc_ct_wipe(samples);
     return out;
@@ -62,11 +62,11 @@ List<int> sc_noise_conditioned(ScEntropy e) {
 // A DRBG seeded from the noise source through e: e's start-up test over startup (at
 // least 1,024 samples, then wiped), then conditioned entropy input and nonce. The DRBG is
 // not live (sc_drbg_live is false) if e fails; sc_entropy_reason(e) says why.
-ScDrbg sc_seed_drbg(ScEntropy e, List<int> startup, List<int> perso) {
+ScDrbg sc_seed_drbg(ScEntropy e, ScJitter j, List<int> startup, List<int> perso) {
     bool started = sc_entropy_startup(e, startup);
     sc_ct_wipe(startup);
     if (!started) { return sc_unseeded_drbg(); }
-    return sc_seed_drbg_started(e, perso);
+    return sc_seed_drbg_started(e, j, perso);
 }
 
 // A DRBG that is not live, for a handle or builtin that has not seeded one.
@@ -79,10 +79,10 @@ ScDrbg sc_unseeded_drbg() {
 }
 
 // As sc_seed_drbg, for a source that has already passed its start-up test.
-ScDrbg sc_seed_drbg_started(ScEntropy e, List<int> perso) {
+ScDrbg sc_seed_drbg_started(ScEntropy e, ScJitter j, List<int> perso) {
     ScDrbg d = sc_unseeded_drbg();
-    List<int> input = sc_noise_conditioned(e);
-    List<int> nonce = sc_noise_conditioned(e);
+    List<int> input = sc_noise_conditioned(e, j);
+    List<int> nonce = sc_noise_conditioned(e, j);
     // The operating system's randomness goes into the personalisation string: mixed in,
     // never credited as entropy (the entropy input and nonce come from the noise source).
     List<int> os = sc_os_bytes(32);
