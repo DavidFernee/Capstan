@@ -356,16 +356,17 @@ Ev w32_bitwise(Word32 w, string op, List<Ev> args) {
     int b = 0;
     int v = 0;
     if (args.len() > 1) { b = args[1].v; }
-    if (op == "AND32") { v = a & b; }
+    // the value of BITW 32: the low 32 bits, whatever the operands' width
+    if (op == "AND32") { v = a & b & 0xFFFFFFFF; }
     if (op == "OR32") {
         def = w.or_def;
         f = "\\p q. p \\/ q";
-        v = a | b;
+        v = (a | b) & 0xFFFFFFFF;
     }
     if (op == "XOR32") {
         def = w.xor_def;
         f = "\\p q. ~(p = q)";
-        v = a ^ b;
+        v = (a ^ b) & 0xFFFFFFFF;
     }
     if (op == "NOT32") {
         def = w.not_def;

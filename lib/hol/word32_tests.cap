@@ -86,6 +86,10 @@ test "SHA-256's word operations on numerals" {
     assert(proves(w, w32_rotr(w, 31, w32_num(w, 2147483648)), 1));
     assert(proves(w, w32_bitwise(w, "NOT32", evs(w32_num(w, 4294967295), none)), 0));
     assert(!proves(w, w32_add(w, a, b), 628200685));
+    // an operand wider than 32 bits: BITW 32 keeps the low 32, and the result nests
+    Ev wide = w32_bitwise(w, "XOR32", evs(w32_num(w, 4294967301), w32_num(w, 3)));
+    assert(proves(w, wide, 6));
+    assert(proves(w, w32_bitwise(w, "XOR32", evs(wide, w32_num(w, 1))), 7));
     // nested: XOR32 (ROTR 2 a) (ROTR 13 a), part of SIGMA0
     assert(proves(w, w32_bitwise(w, "XOR32", evs(w32_rotr(w, 2, a), w32_rotr(w, 13, a))), 3921226198));
 }
