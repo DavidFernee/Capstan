@@ -154,6 +154,7 @@ def main():
         # The seal itself, changed: every change must fail closed (an error state or a stop).
         with open(exe, "rb") as f:
             clean = f.read()
+        seal_case = 0
         for what, addr, change in (("the code range's start zeroed", DATA_BASE + SEAL_CODE, lambda b: bytes(8)),
                                    ("the code range's start with its top bit set", DATA_BASE + SEAL_CODE, lambda b: b[:7] + bytes([b[7] | 0x80])),
                                    ("the code range's end zeroed", DATA_BASE + SEAL_CODE + 8, lambda b: bytes(8)),
@@ -165,7 +166,10 @@ def main():
             if bytes(image) == clean:
                 print(f"FAIL the seal test made no change: {what}")
                 return 1
-            sb = os.path.join(d, "in_seal")
+            # A fresh name for each case: rewriting a file that was just executed can fail with
+            # "Text file busy" (ETXTBSY) on CI.
+            seal_case += 1
+            sb = os.path.join(d, "in_seal_%d" % seal_case)
             with open(sb, "wb") as f:
                 f.write(image)
             os.chmod(sb, 0o700)
