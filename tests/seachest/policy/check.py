@@ -38,12 +38,14 @@ manifest to state the same, rather than trusting what it states:
 - Hashes. A service taking a hash selector lists exactly the hashes its guard accepts;
   otherwise every SHA-2 hash its api.cap code calls or names is listed, and its SHA-3
   functions are exactly those its algorithms are specified to use (FIPS 203, 204).
-- Completeness of bounds. Every refusal condition (the condition of an if whose block
-  returns) that an api.cap function the service reaches places on one of its own arguments
-  (a length, an int other than a selector, or an int field compared for order) is a stated
-  bound; every approval condition (a bool local that an Ok result's approval reads) on one is
-  a stated approval condition; and each stated one is in the code. Other comparisons decide
-  control flow inside the module and are neither.
+- Completeness. Every comparison that an api.cap function a service reaches makes on one of
+  its own arguments (a length, an int other than a selector, or an int field compared for
+  order) is stated, in one of three ways: a bound (a refusal); an approval condition (in a
+  statement that decides an Ok result's approval, which the check finds by following the bool
+  locals the Ok reads); or a control-flow comparison of that function ("controlFlow", with a
+  reason), which may not be one that returns. Each stated one must be in the code, an
+  approval condition in an approval statement, and a limit held in a local names every
+  constant the local is set to.
 - Fixed tables. Standards' revisions, each algorithm's standards, each registration's owner,
   the hybrids' kinds and bounds' units (from their names) are also recorded here, so a
   change to the manifest alone is refused.
@@ -72,7 +74,8 @@ LIB = os.path.join(ROOT, "lib", "seachest")
 REGISTRATION = os.path.join(ROOT, "tools", "seachest", "acvp", "registration.json")
 
 SCHEMA = "seachest-policy/2"
-TOP = {"schema", "release", "standards", "algorithms", "infrastructure", "services", "compositions", "indicator", "retired"}
+TOP = {"schema", "release", "standards", "algorithms", "infrastructure", "services", "compositions", "indicator", "retired",
+       "controlFlow"}
 RELEASE = {"module", "version", "operationalEnvironments", "effective"}
 STANDARD = {"title", "revision"}
 ALGORITHM = {"standards", "implementation", "cast", "strength", "registration", "uses"}
@@ -93,6 +96,7 @@ PURPOSES = {"message-authentication", "authenticated-encryption", "digital-signa
             "key-derivation", "password-based-key-derivation"}
 INFRASTRUCTURE_ROLES = {"service-interface", "builtin-lowering", "self-test-driver", "known-answer-data",
                         "constant-time-and-zeroisation"}
+CONTROL_REASONS = {"selects-a-limit", "selects-a-failure-scope"}
 COMPOSITION_KINDS = {"all-must-verify", "one-kdf-over-both-secrets"}
 RETIREMENT_REASONS = {"standard-withdrawn", "strength-insufficient", "superseded"}
 # The algorithm each CAVP registration entry tests, and the standards each algorithm is
@@ -199,6 +203,10 @@ def check_limit(e, where, lim):
             e.append("%s: a constant limit needs a name and an integer value" % where)
         if "per" in lim and not is_str(lim["per"]):
             e.append("%s: per must name the divisor" % where)
+    elif set(lim) == {"local", "values"}:
+        if not is_str(lim["local"]) or not isinstance(lim["values"], list) or len(lim["values"]) < 2 \
+                or not all(isinstance(v, dict) and set(v) == {"constant", "value"} and is_str(v["constant"]) and is_int(v["value"]) for v in lim["values"]):
+            e.append("%s: a local limit needs its name and every constant it is set to" % where)
     elif set(lim) == {"literal"}:
         if not is_int(lim["literal"]):
             e.append("%s: a literal limit must be an integer" % where)
@@ -206,7 +214,7 @@ def check_limit(e, where, lim):
         if not is_str(lim["expression"]):
             e.append("%s: an expression limit must be source text" % where)
     else:
-        e.append("%s: limit must be {constant, value[, per]}, {literal} or {expression}" % where)
+        e.append("%s: limit must be {constant, value[, per]}, {local, values}, {literal} or {expression}" % where)
 
 
 def schema(m):
@@ -336,6 +344,9 @@ def schema(m):
                         continue
                     if b["accept"] not in REFUSALS:
                         e.append("%s: accept must be one of %s" % (where, sorted(REFUSALS)))
+                    want_unit = [u for pat, u in UNIT_OF_NAME if re.search(pat, an)]
+                    if not want_unit or want_unit[0] != b["unit"]:
+                        e.append("%s: its name does not say its unit %s" % (where, b["unit"]))
                     if not is_str(b["subject"]) or unit_of_subject(b["subject"]) != b["unit"]:
                         e.append("%s: its subject is measured in %s" % (where, unit_of_subject(b["subject"]) if is_str(b["subject"]) else "?"))
                     check_limit(e, where, b["limit"])
@@ -375,6 +386,16 @@ def schema(m):
                         e.append("composition %s uses unknown algorithm %s" % (k, a))
     if not is_strs(m["indicator"]) or set(m["indicator"]) != set(INDICATOR):
         e.append("indicator must list exactly the conditions %s" % sorted(INDICATOR))
+    cf = m["controlFlow"]
+    if not isinstance(cf, list):
+        e.append("controlFlow is not a list")
+    else:
+        for i, c in enumerate(cf):
+            if fields(e, "controlFlow[%d]" % i, c, {"function", "subject", "compare", "limit", "reason"}):
+                if not all(is_str(c[x]) for x in ("function", "subject", "limit")) or c["compare"] not in REFUSALS:
+                    e.append("controlFlow[%d] must name a function, a subject, a comparison and a limit" % i)
+                if c["reason"] not in CONTROL_REASONS:
+                    e.append("controlFlow[%d]: reason must be one of %s" % (i, sorted(CONTROL_REASONS)))
     ret = m["retired"] if isinstance(m["retired"], dict) else None
     if ret is None:
         e.append("retired is not an object")
@@ -460,6 +481,8 @@ def limit_text(lim):
         return lim["constant"] + (" / " + lim["per"] if "per" in lim else "")
     if "literal" in lim:
         return str(lim["literal"])
+    if "local" in lim:
+        return lim["local"]
     return lim["expression"]
 
 
@@ -572,19 +595,42 @@ def against_module(m, src, registration):
         approval_text = []
         for g in reach:
             if src.funcs[g][0] == "api.cap":
-                approval_text += segments(src.funcs[g][1])[1]
+                approval_text += approval_segments(src.funcs[g][1])
         for an, b in sv.get("approval", {}).items():
             lim = b["limit"]
+            if "local" in lim:
+                assigned = set()
+                for g in reach:
+                    if src.funcs[g][0] == "api.cap":
+                        assigned |= set(re.findall(r"\b(?:int\s+)?" + re.escape(lim["local"]) + r"\s*=\s*([A-Za-z0-9_]+)\s*;", src.funcs[g][1]))
+                named = {v["constant"] for v in lim["values"]}
+                if assigned != named:
+                    e.append("approval %s.%s: %s is set to %s, not %s" % (k, an, lim["local"], sorted(assigned), sorted(named)))
+                for v in lim["values"]:
+                    if src.consts.get(v["constant"]) != v["value"]:
+                        e.append("approval %s.%s: %s is %r, not %r" % (k, an, v["constant"], src.consts.get(v["constant"]), v["value"]))
             if "constant" in lim and src.consts.get(lim["constant"]) != lim["value"]:
                 e.append("approval %s.%s: %s is %r, not %r" % (k, an, lim["constant"], src.consts.get(lim["constant"]), lim["value"]))
             pat = (r"(?<![A-Za-z0-9_.])" + re.escape(b["subject"]) + r"\s*" + re.escape(b["accept"]) + r"\s*"
                    + re.escape(limit_text(lim)) + r"\s*(\)|\|\||&&|;|$)")
-            if not any(re.search(pat, seg) for seg in approval_text):
+            if not any(re.search(pat, seg) and ("when" not in b or b["when"] in seg) for seg in approval_text):
                 e.append("approval %s.%s: no approval condition the service reaches is %s %s %s"
                          % (k, an, b["subject"], b["accept"], limit_text(lim)))
-        e += completeness_errors(k, sv, src)
+        e += completeness_errors(k, sv, src, m)
         e += hash_errors(k, sv, src)
         e += purpose_errors(k, sv, src)
+    for c in m["controlFlow"]:
+        body = src.funcs.get(c["function"], ("", ""))[1]
+        pat = (r"(?<![A-Za-z0-9_.])" + re.escape(c["subject"]) + r"\s*" + re.escape(c["compare"]) + r"\s*"
+               + re.escape(c["limit"]) + r"\s*(\)|\|\||&&|;|$)")
+        lines = body.split("\n")
+        hits = [i for i, ln in enumerate(lines) if re.search(pat, ln)]
+        if not hits:
+            e.append("controlFlow: %s makes no comparison %s %s %s" % (c["function"], c["subject"], c["compare"], c["limit"]))
+        for i in hits:
+            near = " ".join(lines[i:i + 2])
+            if re.search(r"\breturn\b", near):
+                e.append("controlFlow: %s's %s %s %s returns, so it is a refusal and must be a bound" % (c["function"], c["subject"], c["compare"], c["limit"]))
     for f in sorted(src.public - listed):
         e.append("public function %s of api.cap is in no service" % f)
     e += composition_errors(m, src)
@@ -607,48 +653,36 @@ def params(header):
     return out
 
 
-def segments(body):
-    """A function body's refusal conditions (the condition of an if whose block returns) and approval conditions (a bool local that an Ok result's approval reads), each as
-    one line of text. Other comparisons decide control flow inside the module and are neither."""
-    lines = body.split("\n")[1:]
-    ok_text = "\n".join(ln for ln in lines if ".Ok(" in ln)
-    refusals, approvals = [], []
+def approval_segments(body):
+    """The text that decides an Ok result's approval: the Ok lines themselves, and every
+    statement that sets a bool local they read, or that a bool so read is built from (followed
+    transitively), each statement as one line."""
+    lines = [ln for ln in body.split("\n")[1:] if ln.strip()]
+    stmts = []
     i = 0
     while i < len(lines):
-        ln = lines[i]
-        mt = re.match(r"\s*bool (\w+) = ", ln)
-        if mt:
-            j = i
-            while not lines[j].rstrip().endswith(";") and j + 1 < len(lines):
-                j += 1
-            if re.search(r"\b" + mt.group(1) + r"\b", ok_text):
-                approvals.append(" ".join(x.strip() for x in lines[i:j + 1]))
-            i = j + 1
-            continue
-        if re.search(r"\bif \(", ln):
-            j = i
-            while "{" not in lines[j] and j + 1 < len(lines):
-                j += 1
-            # The if's block: from its { to the matching }, on this line or the lines after.
-            block, depth, started = [], 0, False
-            for x in range(j, len(lines)):
-                text = lines[x][lines[x].index("{"):] if x == j and "{" in lines[x] else lines[x]
-                for ch in text:
-                    if ch == "{":
-                        depth += 1
-                        started = True
-                    elif ch == "}":
-                        depth -= 1
-                block.append(text)
-                if started and depth <= 0:
-                    break
-            if re.search(r"\breturn\b", " ".join(block)) and not re.search(r"\belse\b", " ".join(block)):
-                cond = " ".join(x.strip() for x in lines[i:j + 1])
-                refusals.append(cond[:cond.rindex("{")] if "{" in cond else cond)
-            i = j + 1
-            continue
-        i += 1
-    return refusals, approvals
+        j = i
+        while not lines[j].rstrip().endswith((";", "{", "}")) and j + 1 < len(lines):
+            j += 1
+        stmts.append(" ".join(x.strip() for x in lines[i:j + 1]).strip())
+        i = j + 1
+    out = [st for st in stmts if ".Ok(" in st]
+    names = set()
+    changed = True
+    while changed:
+        changed = False
+        text = " ".join(out)
+        for st in stmts:
+            mt = re.match(r"(?:bool\s+)?([a-z_][a-z0-9_]*)\s*(?:=|&=|\|=)(?!=)", st)
+            if not mt or st in out:
+                continue
+            name = mt.group(1)
+            declared = any(re.match(r"bool\s+" + name + r"\b", x) for x in stmts)
+            if declared and re.search(r"\b" + name + r"\b", text):
+                out.append(st)
+                names.add(name)
+                changed = True
+    return out
 
 
 COMPARISON = (r"(?<![A-Za-z0-9_.])([a-z_][a-z0-9_]*)(\.len\(\)|\.[a-z_]+)?\s*(<=|>=|<|>|!=)(?![<>=])\s*"
@@ -670,10 +704,11 @@ def caller_comparisons(text, ps):
     return out
 
 
-def completeness_errors(k, sv, src):
-    """Every refusal condition that a function of api.cap the service reaches places on one of
-    its own arguments (a length, an int other than a selector, or an int field compared for
-    order) must be a stated bound, and every approval condition on one a stated approval."""
+def completeness_errors(k, sv, src, m):
+    """Every comparison that a function of api.cap the service reaches makes on one of its own
+    arguments (a length, an int other than a selector, or an int field compared for order) is
+    stated: as a bound (a refusal), an approval condition, or a control-flow comparison of
+    that function (manifest "controlFlow"). A stated bound may not be an approval condition."""
     e = []
     stated = {(b["subject"], b["refuse"], limit_text(b["limit"])) for b in sv["bounds"].values()}
     approved = {(b["subject"], b["accept"], limit_text(b["limit"])) for b in sv.get("approval", {}).values()}
@@ -683,15 +718,14 @@ def completeness_errors(k, sv, src):
             continue
         body = src.funcs[f][1]
         ps = params(body.split("\n", 1)[0])
-        refusals, approvals = segments(body)
-        for seg in refusals:
-            for c in caller_comparisons(seg, ps):
-                if c not in stated:
-                    e.append("service %s: %s refuses %s %s %s, which is no stated bound" % ((k, f) + c))
-        for seg in approvals:
-            for c in caller_comparisons(seg, ps):
-                if c not in approved:
-                    e.append("service %s: %s approves only if %s %s %s, which is no stated approval condition" % ((k, f) + c))
+        controls = {(c["subject"], c["compare"], c["limit"]) for c in m["controlFlow"] if c["function"] == f}
+        appr = " ".join(approval_segments(body))
+        for c in caller_comparisons(body.split("\n", 1)[1] if "\n" in body else body, ps):
+            if c in stated or c in approved or c in controls:
+                if c in stated and c not in approved and c in caller_comparisons(appr, ps) and c not in controls:
+                    e.append("service %s: %s decides approval with %s %s %s, which is stated as a bound" % ((k, f) + c))
+                continue
+            e.append("service %s: %s compares %s %s %s, which is no stated bound, approval condition or control-flow comparison" % ((k, f) + c))
     return e
 
 
@@ -1017,6 +1051,13 @@ def broken(m):
     mut("the HMAC key minimum dropped", "keyBytesMin bound, which is missing", lambda c: c[S]["mac-key"]["bounds"].pop("keyBytesMin"))
     mut("an approval condition the code does not have", "no approval condition the service reaches is ikm.len() >= 28",
         lambda c: c[S]["hkdf"].__setitem__("approval", {"inputBytesMin": {"subject": "ikm.len()", "accept": ">=", "limit": {"literal": 28}, "unit": "bytes"}}))
+    mut("a control-flow comparison the code does not make", "makes no comparison",
+        lambda c: c["controlFlow"].append({"function": "seachest_random", "subject": "n", "compare": ">", "limit": "7", "reason": "selects-a-limit"}))
+    mut("a control-flow comparison with an unknown reason", "reason must be one of",
+        lambda c: c["controlFlow"].append({"function": "seachest_random", "subject": "n", "compare": "<", "limit": "1", "reason": "because"}))
+    mut("a refusal stated as control flow instead of a bound", "returns, so it is a refusal",
+        lambda c: (c[S]["random"]["bounds"].pop("outputBytesMax"),
+                   c["controlFlow"].append({"function": "seachest_random", "subject": "n", "compare": ">", "limit": "SEACHEST_MAX_RANDOM", "reason": "selects-a-limit"})))
     mut("the work limit without its divisor", "refuses iterations > SC_PBKDF2_MAX_WORK",
         lambda c: c[S]["pbkdf2"]["bounds"]["workMax"]["limit"].pop("per"))
     return out
