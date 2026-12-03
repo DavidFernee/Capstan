@@ -23,7 +23,7 @@ x86-64, the validated module; with the C backend elsewhere) and checks:
   with the module's reason. It never falls back to another source;
 - calibration runs once per process: the first source keeps its walk length
   (seachest_jitter_steps), a second source reuses it, the kept value cannot be rewritten,
-  and a value that is not a power of two from 64 to 65,536 stops the program (CWE-682).
+  and a value that is not a power of two from 1,024 to 65,536 stops the program (CWE-682).
   Natively, a value preset in the executable's data word is cleared at start-up, so it
   cannot set the walk length without calibrating;
 - the gate for this source: OPENS fresh starts of the module (opens.cap, each a new
@@ -139,7 +139,7 @@ def once_per_process(capstanc, cc, flags, native):
             return "FAIL the first source's walk length must be kept, reused by the second and never rewritten: %s" % "; ".join(lines)
         q = subprocess.run([exe, "bad"], capture_output=True, text=True, timeout=60)
         if q.returncode == 0 or "bad accepted" in q.stdout or "CWE-682" not in q.stderr:
-            return "FAIL seachest_jitter_steps(100) must stop the program (CWE-682), exit %d: %s" % (q.returncode, (q.stdout + q.stderr)[-300:])
+            return "FAIL seachest_jitter_steps(512) must stop the program (CWE-682), exit %d: %s" % (q.returncode, (q.stdout + q.stderr)[-300:])
         preset = "not applicable (C build)"
         if native:
             with open(exe, "rb") as f:
@@ -147,7 +147,7 @@ def once_per_process(capstanc, cc, flags, native):
             off = file_offset(image, DATA_BASE + JITTER_WORD)
             if off < 0:
                 return "FAIL the noise source's data word is not in the executable's file image"
-            image[off:off + 8] = (64).to_bytes(8, "little")
+            image[off:off + 8] = (4096).to_bytes(8, "little")
             pre = os.path.join(d, "preset")
             with open(pre, "wb") as f:
                 f.write(image)
@@ -156,7 +156,7 @@ def once_per_process(capstanc, cc, flags, native):
             if not q.stdout.startswith("start 0\n"):
                 return "FAIL a calibration preset in the executable must be cleared at start-up: %s" % (q.stdout + q.stderr)[-300:]
             preset = "a preset in the executable is cleared"
-        return "calibration kept for the process (%s steps, reused, write-once, 100 refused); %s" % (first, preset)
+        return "calibration kept for the process (%s steps, reused, write-once, 512 refused); %s" % (first, preset)
 
 
 def coarse_clock(capstanc, cc, flags, api):

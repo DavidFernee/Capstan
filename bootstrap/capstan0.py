@@ -861,8 +861,8 @@ def b_seachest_process_flags(bits):
     return _SEACHEST_FLAGS[0]
 _SEACHEST_JITTER = [0]
 def b_seachest_jitter_steps(steps):
-    if steps != 0 and (steps < 64 or steps > 65536 or steps & (steps - 1)):
-        _panic("seachest_jitter_steps() is not a power of two from 64 to 65536", "CWE-682")
+    if steps != 0 and (steps < 1024 or steps > 65536 or steps & (steps - 1)):
+        _panic("seachest_jitter_steps() is not a power of two from 1024 to 65536", "CWE-682")
     if _SEACHEST_JITTER[0] == 0: _SEACHEST_JITTER[0] = steps
     return _SEACHEST_JITTER[0]
 def b_seachest_code_block():
