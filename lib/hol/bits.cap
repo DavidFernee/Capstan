@@ -117,12 +117,13 @@ Thm? bitw_bound(BitsTheory bt, NumTheory nt, ExpTheory et, CondTheory cond) {
     HolType num = hol_type_of(atm(ctx, "0"));
     Thm? ct = inst_ty(num, cond.cond_t);
     Thm? cf = inst_ty(num, cond.cond_f);
-    // |- !t. COND t 1 0 <= 1, by cases on t.
-    ctx_vars(ctx, "t", "bool");
-    HolTerm t = atm(ctx, "t");
-    HolTerm cl = atm(ctx, "COND t 1 0 <= 1");
-    Thm? when_t = by_arith(dp, rewrite_with(thms(hol_assume(atm(ctx, "t = T")), ct, none, none), cl));
-    Thm? when_f = by_arith(dp, rewrite_with(thms(hol_assume(atm(ctx, "t = F")), cf, none, none), cl));
+    // |- !t. COND t 1 0 <= 1, by cases on t (in a context of its own, so bt.ctx is unchanged).
+    HolContext tctx = ctx_with_vars(ctx);
+    ctx_vars(tctx, "t", "bool");
+    HolTerm t = atm(tctx, "t");
+    HolTerm cl = atm(tctx, "COND t 1 0 <= 1");
+    Thm? when_t = by_arith(dp, rewrite_with(thms(hol_assume(atm(tctx, "t = T")), ct, none, none), cl));
+    Thm? when_f = by_arith(dp, rewrite_with(thms(hol_assume(atm(tctx, "t = F")), cf, none, none), cl));
     Thm? cond_le = gen(t, disj_cases(spec(t, bool_cases()), when_t, when_f));
     HolTerm goal = atm(ctx, "!k f a b. BITW k f a b < EXP 2 k");
     if (let lam = hol_rand(goal)) {
@@ -143,14 +144,10 @@ Thm? bitw_bound(BitsTheory bt, NumTheory nt, ExpTheory et, CondTheory cond) {
                 Goal g = strip_forall(bs);
                 Thm? rs = rewrite_with(thms(bt.bitw_suc, et.exp_suc, none, none), g.body);
                 HolTerm f = atm(ctx, "f");
-                HolTerm c = atm(ctx, "COND (f (ODD a) (ODD b)) 1 0");
-                HolTerm x = atm(ctx, "BITW k f (DIV a 2) (DIV b 2)");
                 Thm? c_le = spec(atm(ctx, "f (ODD a) (ODD b)"), cond_le);
                 Thm? ih = spec(atm(ctx, "DIV b 2"), spec(atm(ctx, "DIV a 2"), spec(f, hol_assume(body))));
                 Thm? lin = arith_prove(dp, atm(ctx, "COND (f (ODD a) (ODD b)) 1 0 <= 1 ==> BITW k f (DIV a 2) (DIV b 2) < EXP 2 k ==> COND (f (ODD a) (ODD b)) 1 0 + 2 * BITW k f (DIV a 2) (DIV b 2) < 2 * EXP 2 k"));
                 Thm? done = mp(mp(lin, c_le), ih);
-                if (let _c = hol_rand(c)) {}
-                if (let _x = hol_rand(x)) {}
                 step = gen(k, disch(body, as_goal(bs, gen_all(g.vars, eq_mp(sym(rs), done)))));
             }
             return as_goal(goal, mp(ind, conj(base, step)));
