@@ -15,7 +15,8 @@ x86-64, the validated module; with the C backend elsewhere) and checks:
 - the capture program builds, for that assessment;
 - calibration, on Linux, against timers this machine does not have: a C build of the
   health program runs with coarse_clock.c preloaded (a test-only clock_gettime shim that
-  no product build can reach). On a 100 ns clock the source must find that quantum, then
+  no product build can reach). A 2 ns clock must be measured as quantum 2, then calibrated,
+  and must pass the health tests. On a 100 ns clock the source must find that quantum, then
   either calibrate and pass the health tests or refuse to start cleanly: whether 100 ns
   ticks carry enough jitter depends on the machine, but a random health-test failure is
   never acceptable. A 2 ms clock and a frozen clock must make the source refuse to start,
@@ -59,7 +60,7 @@ def coarse_clock(capstanc, cc, flags, api):
         if why:
             return "FAIL C health program does not build:\n" + why
         out = {}
-        for quantum in ("100", "2000000", "0"):
+        for quantum in ("2", "100", "2000000", "0"):
             env = dict(os.environ, LD_PRELOAD=shim, SEACHEST_TEST_CLOCK_QUANTUM=quantum)
             p = subprocess.run([exe], input="64\n", capture_output=True, text=True, timeout=600, env=env)
             lines = p.stdout.splitlines()
@@ -67,6 +68,9 @@ def coarse_clock(capstanc, cc, flags, api):
                 return "FAIL health program under a %s ns clock (exit %d): %s" % (quantum, p.returncode, (p.stdout + p.stderr)[-500:])
             out[quantum] = (lines[0].split(), lines[1])
         refused = "health failed the noise source refused to start"
+        head2ns, result2ns = out["2"]
+        if field(head2ns, "quantum") != "2" or field(head2ns, "steps") == "0" or not result2ns.startswith("health passed "):
+            return "FAIL a 2 ns clock must be measured as quantum 2, calibrated, and pass the health tests: %s; %s" % (" ".join(head2ns), result2ns)
         head, result = out["100"]
         usable = field(head, "steps") != "0" and result.startswith("health passed ")
         declined = field(head, "steps") == "0" and result.startswith(refused)
@@ -77,7 +81,8 @@ def coarse_clock(capstanc, cc, flags, api):
             if field(head2, "steps") != "0" or not result2.startswith(refused):
                 return "FAIL %s must make the noise source refuse to start (steps 0): %s; %s" % (what, " ".join(head2), result2)
         hundred = "calibrated to %s steps and passed" % field(head, "steps") if usable else "refused cleanly"
-        return "simulated clocks: 100 ns measured as quantum 100 and %s; 2 ms and frozen refused" % hundred
+        return ("simulated clocks: 2 ns measured, calibrated to %s steps and passed; 100 ns measured as quantum 100 and %s; 2 ms and frozen refused"
+                % (field(head2ns, "steps"), hundred))
 
 
 def main():

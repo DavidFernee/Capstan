@@ -32,7 +32,7 @@ The first version of the source used a fixed walk of 64 steps. On GitHub's hoste
 
 So on that machine a 64-step source does not carry H = 3, and the health test was right to fail closed. Calibration replaces the fixed 64 steps. On such a runner it chooses a longer walk, and on the development machine it stays at 64 to 256 steps.
 
-**The assessment below is of the 64-step definition on the development machine.** Calibration changes the definition, so the assessment must be repeated for the calibrated source on every operating environment named for validation, GitHub's runners included. The step count each one chooses is part of the record (`sc_jitter_profile`).
+**The assessment below is of the 64-step definition on the development machine.** Calibration changes the definition, so the assessment must be repeated for the calibrated source on every operating environment named for validation, GitHub's runners included. The step count each one chooses is part of the record (`sc_jitter_profile`). The count is not fixed for a machine: repeated runs on one machine have chosen from 64 to 2,048 steps. So each environment's assessment must cover the smallest step count calibration can choose there, for each build, since that is the weakest source it will run.
 
 ## The assessment, 3 December 2026 (64-step definition)
 

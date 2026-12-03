@@ -18,11 +18,13 @@
 //   services and zeroise them, never read them. Shared secrets from key establishment
 //   only ever go through a KDF (§4); the caller receives the derived key.
 // - Randomness comes only from the module's HMAC_DRBG (SHA-512). seachest_open() seeds
-//   it from the entropy source: operating-system randomness (the os_random_bytes
-//   builtin, which only lib/seachest/ may call) as the interim noise source of design
-//   §12 L2, through the SP 800-90B start-up and continuous health tests and SHA-512
-//   conditioning (entropy.cap). The DRBG is reseeded the same way when its reseed
-//   interval runs out. A health-test failure enters the error state.
+//   it from the entropy source: Seachest's own CPU-jitter noise source (jitter.cap),
+//   calibrated to the timer when the handle opens, through the SP 800-90B start-up and
+//   continuous health tests and SHA-512 conditioning (entropy.cap). The DRBG is reseeded
+//   the same way, from the same calibrated source, when its reseed interval runs out. A
+//   noise source that refuses to start, or a health-test failure, enters the error state.
+//   Operating-system randomness (os_random_bytes) is mixed into the personalisation
+//   string only, never credited as entropy.
 //   seachest_open_known_answer_test() seeds the DRBG from caller bytes for testing; such
 //   a handle is never approved: its status says so and every result it gives carries
 //   approved = false.
