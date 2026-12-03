@@ -1,7 +1,7 @@
 # Proofs about Seachest's cryptography in the Capstan HOL kernel
 
-**Status:** started. Layer 1 (`lib/hol/bits.cap`) is implemented and tested; the later
-layers are planned. No theorem yet says anything about Seachest's own code.
+**Status:** started. Layer 1 (`lib/hol/bits.cap`) is implemented and tested, layer 2
+(`lib/hol/word32.cap`) is in progress, and the later layers are planned. No theorem yet says anything about Seachest's own code.
 
 ## Goal
 
@@ -17,10 +17,12 @@ libraries checked by the kernel, like the rest of `lib/hol/`.
    Proved: the numeral rules for `ODD` and `DIV _ 2`, the recursion clauses, and
    `BITW k f a b < 2^k`. `bitw_eval` proves `BITW k f a b = v` for numerals, one bit at a
    time, without the rewriter ever turning `SUC p` back into a numeral.
-2. **32-bit words.** AND, OR, XOR and NOT as `BITW 32`; right shift as `DIV x (2^n)`;
-   rotation as `(DIV x (2^n) + x * 2^(32-n)) MOD 2^32`; addition modulo `2^32`. Their laws:
-   each result is below `2^32`, XOR is associative and commutative with 0 as identity, and
-   rotations compose.
+2. **32-bit words** (`lib/hol/word32.cap`, started). AND, OR, XOR and NOT as `BITW 32`; right
+   shift as `DIV x (2^n)`; rotation as `DIV x (2^n) + MOD x (2^n) * 2^(32-n)`, exact for words
+   below `2^32`; addition modulo `2^32`. Done: the bitwise operations and addition are below
+   `2^32`, and the operations evaluate on numerals, nested, with `<`, `DIV`, `MOD` and `-` on
+   numerals proved along the way. To do: rotation below `2^32` for words below it, and the
+   algebraic laws (XOR associative and commutative with 0 as identity, rotations compose).
 3. **The SHA-256 specification** as HOL definitions, following FIPS 180-4 §4.1.2, §5 and §6.2:
    Ch, Maj, Σ0, Σ1, σ0 and σ1, the message schedule, one compression, padding and the hash
    of a message.
