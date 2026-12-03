@@ -26,6 +26,10 @@ The first scheme is the Australian Government's, as used by the ISM. Other natio
 | CL-D4 | Classification is enforced according to the data's source: data takes the level of the source it came from. |
 | CL-D5 | The first scheme is the ISM's. Other schemes, and organisation-defined levels, are added later. |
 | CL-D6 | Build order: the project classification first, then data labels. |
+| CL-D7 | A new project defaults to **OFFICIAL: Sensitive**, so data labels are on from the start. |
+| CL-D8 | Only the project's **Business Owner** role may approve lowering a project's classification. |
+| CL-D9 | The evidence pack uses ISM control identifiers and OSCAL. The project's ISM control library updates automatically from ASD's OSCAL releases (§7a). |
+| CL-D10 | Schooner itself runs in the ISM configuration for its classification. No operating-system control can be set below that level without first lowering the classification (§6a). |
 
 ## 3. The levels
 
@@ -45,9 +49,9 @@ They form a total order: NC < OS < P < S < TS. Caveats and information managemen
 
 ### 4.1 In Anchor
 
-The new-project flow asks for a classification, with the default being none (Capstan's defaults). The choice is written to the project manifest as a declarative field, for example `classification = "SECRET"`. Anchor shows, before the project is created, which controls the level will enforce and which ones are outside the compiler's reach (§7).
+The new-project flow asks for a classification. The default is OFFICIAL: Sensitive (CL-D7). The choice is written to the project manifest as a declarative field, for example `classification = "SECRET"`. Anchor shows, before the project is created, which controls the level will enforce and which ones are outside the compiler's reach (§7).
 
-Raising the classification later is a one-line change. **Lowering it is a reviewed change**: the checker refuses to build a project whose classification has dropped below the highest level recorded in its lock record until a reviewer has signed off. Existing data labelled at the old level stays at that level.
+Raising the classification later is a one-line change. **Lowering it needs the Business Owner's approval** (CL-D8): the project records who holds the Business Owner role, and the checker refuses to build a project whose classification has dropped below the highest level recorded in its lock record until that role has signed the change with a hardware-bound key. Lowering is also refused while the project still declares sources or types above the new level. Existing data labelled at the old level stays at that level.
 
 ### 4.2 What the checker enforces
 
@@ -105,6 +109,17 @@ There is no other route down. In particular, no `trust()`-like escape hatch exis
 - **The Anchor component manifest** already asks components to declare "data classifications"; this RFC defines what those declarations mean and how they are checked.
 - **Schooner:** S0's confidentiality theorem (P-NI) is the operating-system counterpart. A Schooner domain can carry the project's level, so that the OS refuses to connect domains across levels without a declassifying service.
 
+## 6a. Schooner at a classification (CL-D10)
+
+Schooner applies the same rule to itself: the operating system has a classification, and its configuration is the ISM's for that level.
+
+- **Set at install.** The installer asks for the system's classification as part of enrolment (Schooner identity RFC, §4), before anything is written to disk. The default is OFFICIAL: Sensitive, as for projects.
+- **The configuration is the ISM baseline.** The OS's security settings (sign-in policy, session locks, logging and audit, application control, update policy, device and media control, network and cryptographic settings) are generated from the ISM baseline for that level (§7a) and Capstan's own defaults, whichever is stricter. The baseline becomes part of the declarative initial configuration that S0 assumption A6 requires.
+- **Nothing below the level is representable.** Settings are changed only through the policy service, which holds the capability to change them. It accepts a change that tightens a control and refuses one that would take any control below the level's baseline. There is no setting, file or administrator override that bypasses this, because no other component holds that capability (S0, P-AUTH).
+- **Lowering the classification is the only way down.** It needs the Business Owner's approval, signed with a hardware-bound key, plus the local administrator's two factors, and is always audited. Schooner refuses to lower its classification while it still holds data labelled above the new level; that data must first be removed or properly declassified.
+- **Updates.** A new ISM release can tighten the baseline. Schooner applies tightened controls automatically through its signed update path (S-12). A release that relaxes a control is shown to the Business Owner but never relaxes a running system automatically.
+- **Proof.** Because the baseline is part of the policy *P* in the S0 theorem, "no reachable state violates *P*" then includes "no reachable state has a control below the system's classification", for the controls the OS enforces. Controls outside the machine (physical, personnel, gateways) remain in the evidence pack.
+
 ## 7. What the compiler cannot enforce
 
 Being honest about the limits is part of the design:
@@ -113,6 +128,18 @@ Being honest about the limits is part of the design:
 - **Choosing SECRET does not authorise an app for SECRET.** Authorisation needs an IRAP assessment and an authorising officer. What Capstan can claim is that the code-level controls for that level are enforced, with evidence.
 - **Data in transit at SECRET and TOP SECRET** over networks of a lower classification generally needs ASD-approved High Assurance Cryptographic Equipment, not software encryption. Anchor requires the deployment manifest to name it, and refuses to call a configuration complete without it.
 - **Covert and timing channels** are outside the flow rules, as in S0's assumption A7.
+
+## 7a. The ISM control library and automatic updates (CL-D9)
+
+ASD publishes the ISM in OSCAL, NIST's machine-readable format for security controls: a catalogue of every control, plus a baseline profile and resolved catalogue for each level (non-classified, OFFICIAL: Sensitive, PROTECTED, SECRET, TOP SECRET) and for the Essential Eight maturity levels. The authoritative source is cyber.gov.au; ASD also mirrors the files on GitHub (`AustralianCyberSecurityCentre/ism-oscal`).
+
+- **Control identifiers.** The evidence pack refers to controls by their ISM identifiers (for example ISM-1139) and is written as OSCAL: the project's classification selects ASD's baseline profile, and Anchor produces an OSCAL component definition and an OSCAL assessment-results document showing, per control, whether it is enforced by the compiler (with the test or proof), supported by Capstan (with what the organisation must still do) or outside scope.
+- **Automatic updates.** Anchor checks for new ISM OSCAL releases and updates the project's control library without anyone having to ask. Each update:
+  1. is downloaded only from the authoritative source, and checked against the published digest (and signature, if ASD signs releases);
+  2. is recorded in the project's lock record with its version and digest, so every build stays reproducible and says which ISM release it was assessed against;
+  3. shows what changed: new controls start as "not yet assessed", changed controls are re-assessed, and the evidence pack is regenerated;
+  4. **never weakens enforcement.** The compiler's control profile can only be tightened by an update. If an ISM release relaxes or withdraws a control that Capstan enforces, Capstan keeps enforcing it (CL-D3) and the change is shown to the Business Owner.
+- **Offline and classified environments.** Systems without internet access import the same OSCAL release from removable media through the same checks.
 
 ## 8. Other schemes and organisation-defined levels (CL-D5)
 
@@ -134,6 +161,7 @@ The levels and their profiles are data, not syntax, so that more schemes can be 
 
 ## 10. Open questions for David
 
-- **Q1.** Should Anchor's default for a new project be "no classification" (Capstan's defaults) or OFFICIAL: Sensitive, so that data labels are on from the start?
-- **Q2.** Who may approve lowering a project's classification (§4.1): any reviewer, or only a named role recorded in the project?
-- **Q3.** Should the evidence pack (§7) use the ISM's own control identifiers and the OSCAL format, so that it imports directly into compliance tools?
+- **Q1.** *Decided as CL-D7: OFFICIAL: Sensitive.*
+- **Q2.** *Decided as CL-D8: the project's Business Owner role.*
+- **Q3.** *Decided as CL-D9: ISM control identifiers and OSCAL, with automatic updates.*
+- **Q4.** For Schooner, should the Business Owner role be held per machine, or by an organisation (managed through Entra ID or Okta) for a whole fleet?
