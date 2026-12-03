@@ -257,12 +257,16 @@ before it is returned:
 - ML-KEM keys: encapsulate to the new key and decapsulate.
 
 **Entropy-source health tests** (SP 800-90B §4.4), on the raw samples of Seachest's
-CPU-jitter noise source, with min-entropy H = 3 bits per 8-bit sample (assessed:
-[ENTROPY.md](ENTROPY.md)) and α = 2^-20:
+CPU-jitter noise source, with min-entropy H = 3 bits per 8-bit sample and α = 2^-20. H was
+assessed for the source's first, fixed 64-step definition only; the calibrated source
+must be assessed again on each tested platform ([ENTROPY.md](ENTROPY.md)):
 
 - repetition count test (cutoff 8);
 - adaptive proportion test (window 1,024, cutoff 182);
-- a start-up test over the first 1,024 samples.
+- a start-up test over the first 1,024 samples;
+- calibration when a source opens: a clock that does not move, or a timer too coarse
+  for the walk at 65,536 steps, makes the noise source refuse to start, and the module
+  enters the error state (there is no other source).
 
 **Error state.** Any failure enters the error state, which is process-wide:
 
@@ -307,7 +311,9 @@ These are known gaps, stated so a laboratory and NIST see them up front.
    remain.
 2. **The entropy source.** Seachest has its own CPU-jitter noise source.
    - **Assessed so far:** with NIST's SP 800-90B tool on one development platform, giving
-     3.58 bits per sample; the module uses H = 3.
+     3.58 bits per sample, for the first, fixed 64-step definition. The source is now
+     calibrated to the timer, so that assessment no longer covers it: the calibrated source
+     must be assessed afresh. The module uses H = 3.
    - **Still needed for an ESV certificate:**
      - the laboratory's collection on each tested platform;
      - the entropy justification;

@@ -11,14 +11,30 @@ operating system's certified source, is kept below for the record.
 
 | Part | What it is | Where |
 | --- | --- | --- |
-| Noise source | CPU execution-time jitter, non-physical, no IID claim. A raw sample is the low 8 bits of the time, in nanoseconds, that a fixed piece of work takes: a walk of 64 steps through 64 KiB of memory driven by a linear congruential generator, with arithmetic on each step. | [`lib/seachest/jitter.cap`](../../lib/seachest/jitter.cap) |
+| Noise source | CPU execution-time jitter, non-physical, no IID claim. A raw sample is the low 8 bits of the time a piece of work takes, counted in the clock's quantum. The work is a walk through 64 KiB of memory driven by a linear congruential generator, with arithmetic on each step. Its length is set by calibration (below). | [`lib/seachest/jitter.cap`](../../lib/seachest/jitter.cap) |
+| Calibration | Each source, when opened, measures the clock's quantum from 4,096 back-to-back reads (the gcd of the deltas; a reported resolution is never trusted). It then doubles the walk from 64 steps until no value occurs more than 64 times in 1,024 samples, up to 65,536 steps. A clock that never moves, or one still too concentrated at 65,536 steps, makes the source refuse to start. The module then fails closed: there is no other source. Calibration credits no entropy, and its rule is part of the noise source's definition. | `jitter.cap` |
 | Timer | `seachest_clock_ns()`: CLOCK_MONOTONIC in nanoseconds, readable only by Seachest and its tests | the C and native runtimes |
 | Health tests | SP 800-90B §4: start-up test over 1,024 samples; continuous repetition count test (cutoff 8) and adaptive proportion test (window 1,024, cutoff 182), α = 2^-20, at H = 3 | [`lib/seachest/entropy.cap`](../../lib/seachest/entropy.cap) |
 | Conditioning | SHA-512, a vetted conditioning function (§3.1.5.1.1), over 192 samples per 64-byte output | `entropy.cap` |
 | Use | the HMAC_DRBG's entropy input and nonce, at instantiation and every reseed; a health-test failure puts the module in the error state | [`lib/seachest/selftest.cap`](../../lib/seachest/selftest.cap), `api.cap` |
 | Operating-system randomness | `getrandom` / `/dev/urandom`, mixed into the DRBG's personalisation string, **never credited as entropy** | `selftest.cap` |
 
-## The assessment, 3 December 2026
+## The CI finding, 3 December 2026
+
+The first version of the source used a fixed walk of 64 steps. On GitHub's hosted Linux runners, native programs failed at random at start-up: the repetition count test tripped. The suspected cause was a coarse (100 ns) Hyper-V clock. The timer probe ([`tests/seachest/timer/`](../../tests/seachest/timer/), #809) showed otherwise. On an AMD EPYC 9V74 runner under a hypervisor, the clock source is `tsc` and its quantum is 1 ns, but one clock read costs about 640 ns. There is also little jitter at short walks:
+
+| Steps per sample | Median sample time | MCV estimate | Runs of 8+ identical in 4,096 |
+| --- | --- | --- | --- |
+| 64 | 1.3 µs | 2.08 bits | 1 |
+| 256 | 2.1 µs | 1.06 bits | 2 |
+| 4,096 | 25 µs | 3.17 bits | 0 |
+| 16,384 | 98 µs | 4.39 bits | 0 |
+
+So on that machine a 64-step source does not carry H = 3, and the health test was right to fail closed. Calibration replaces the fixed 64 steps. On such a runner it chooses a longer walk, and on the development machine it stays at 64 to 256 steps.
+
+**The assessment below is of the 64-step definition on the development machine.** Calibration changes the definition, so the assessment must be repeated for the calibrated source on every operating environment named for validation, GitHub's runners included. The step count each one chooses is part of the record (`sc_jitter_profile`). The count is not fixed for a machine: repeated runs on one machine have chosen from 64 to 2,048 steps. So each environment's assessment must cover the smallest step count calibration can choose there, for each build, since that is the weakest source it will run.
+
+## The assessment, 3 December 2026 (64-step definition)
 
 **Tool:** NIST's [SP800-90B_EntropyAssessment](https://github.com/usnistgov/SP800-90B_EntropyAssessment)
 at commit `87c104d`, built locally. Its own self-test reproduces NIST's reference results

@@ -143,6 +143,11 @@ bool sc_entropy_check(ScEntropy e) {
 // samples are discarded. True when the source may be used.
 bool sc_entropy_startup(ScEntropy e, List<int> samples) {
     if (e.failBits != 0) { return sc_entropy_check(e); }
+    if (samples.len() == 0) {
+        e.failBits = e.failBits | 4;
+        e.reason = "the noise source refused to start: the clock is too coarse or does not move";
+        return false;
+    }
     if (samples.len() < SC_ENTROPY_STARTUP || samples.len() > SC_ENTROPY_MAX_SAMPLES) {
         e.failBits = e.failBits | 4;
         e.reason = "start-up test needs 1024 to 1048576 samples";
@@ -160,6 +165,11 @@ bool sc_entropy_startup(ScEntropy e, List<int> samples) {
 List<int> sc_entropy_condition(ScEntropy e, List<int> samples) {
     if (!e.started || e.failBits != 0) {
         sc_entropy_check(e);
+        return new List<int>();
+    }
+    if (samples.len() == 0) {
+        e.failBits = e.failBits | 4;
+        e.reason = "the noise source refused to start: the clock is too coarse or does not move";
         return new List<int>();
     }
     if (samples.len() * e.h < SC_ENTROPY_FULL_BITS || samples.len() > SC_ENTROPY_MAX_SAMPLES) { return new List<int>(); }

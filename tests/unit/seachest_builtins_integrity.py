@@ -26,7 +26,8 @@ refused with CWE-494.
    granted to that file only because its content is verified.
 10. An unmodified jitter.cap used as a timer by other code in a lib/seachest/ directory:
    refused, since sc_jitter_new and sc_jitter_sample are private to jitter.cap; only
-   sc_jitter_samples(n) is exported, and it takes its samples back to back.
+   the exported entry points (sc_jitter_take and sc_jitter_samples) take their samples back
+   to back, after a fresh clock read and a discarded sample.
 """
 import os, shutil, subprocess, sys, tempfile
 

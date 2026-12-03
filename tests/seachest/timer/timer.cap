@@ -1,0 +1,126 @@
+// spec: builtins.crypto
+// Measures this machine's monotonic clock as Seachest's CPU-jitter noise source sees it
+// (tests/seachest/timer/check.py). It runs only in a build passed --seachest-tests. Nothing
+// is printed until every measurement is taken, so output does not disturb the timing.
+//
+// Line 1, "reads <n> zero <z> min <m> median <r> gcd <g> distinct <d>": n back-to-back
+//   clock reads. z deltas were 0. m is the smallest positive delta and r the median delta
+//   (about the cost of one read), in ns; the observed resolution is the larger of the
+//   clock's unit and that cost. g is the greatest common divisor of the positive deltas,
+//   the clock's quantum when it counts in a fixed unit (100 on a Hyper-V reference
+//   clock). d distinct positive deltas were seen.
+// Lines 2 on, one per step count s, for k samples of the jitter walk (the same work as
+//   lib/seachest/jitter.cap; check.py pins it) at s steps each, md the median sample time
+//   in ns, then two sample definitions: "ns" (delta & 255, as #804's source first defined
+//   it) and "tick" ((delta / g) & 255):
+//   "steps <s> median <md> ns <mcv> <distinct> <longest> <runs8> tick <...same four>",
+//   where mcv is the most common value's count, distinct the number of values, longest
+//   the longest run of identical consecutive samples, and runs8 the number of runs of 8
+//   or more (what the repetition count test at H = 3 trips on).
+
+const int WORDS = 8192;
+const int READS = 20000;
+const int SAMPLES = 4096;
+
+int gcd(int a, int b) {
+    while (b != 0) {
+        int t = a % b;
+        a = b;
+        b = t;
+    }
+    return a;
+}
+
+// "<mcv> <distinct> <longest> <runs8>" for samples v.
+string stats(List<int> v) {
+    List<int> count = new List<int>();
+    for (int i = 0; i < 256; i += 1) { count.push(0); }
+    int longest = 0;
+    int runs8 = 0;
+    int run = 0;
+    for (int k = 0; k < v.len(); k += 1) {
+        count[v[k]] = count[v[k]] + 1;
+        if (k > 0 && v[k] == v[k - 1]) {
+            run += 1;
+        } else {
+            if (run >= 8) { runs8 += 1; }
+            run = 1;
+        }
+        if (run > longest) { longest = run; }
+    }
+    if (run >= 8) { runs8 += 1; }
+    int mcv = 0;
+    int dv = 0;
+    for (int i = 0; i < 256; i += 1) {
+        if (count[i] > mcv) { mcv = count[i]; }
+        if (count[i] > 0) { dv += 1; }
+    }
+    return int_to_str(mcv) + " " + int_to_str(dv) + " " + int_to_str(longest) + " " + int_to_str(runs8);
+}
+
+int median(List<int> v) {
+    List<int> s = new List<int>();
+    for (int i = 0; i < v.len(); i += 1) { s.push(v[i]); }
+    s.sort();
+    return s[s.len() / 2];
+}
+
+void main() {
+    List<int> t = new List<int>();
+    for (int i = 0; i < READS; i += 1) { t.push(seachest_clock_ns()); }
+    List<int> mem = new List<int>();
+    for (int i = 0; i < WORDS; i += 1) { mem.push((i * 2654435761) & 0xFFFF); }
+    int x = 1;
+    List<List<int>> runs = new List<List<int>>();
+    List<int> stepset = new List<int>();
+    for (int steps = 64; steps <= 16384; steps = steps * 2) {
+        stepset.push(steps);
+        List<int> d = new List<int>();
+        int prev = seachest_clock_ns();
+        for (int k = 0; k < SAMPLES; k += 1) {
+            for (int i = 0; i < steps; i += 1) {
+                x = wrapping_add(wrapping_mul(x, 6364136223846793005), 1442695040888963407);
+                int at = (x >>> 40) & (WORDS - 1);
+                mem[at] = mem[at] ^ (x & 0xFFFF);
+            }
+            int now = seachest_clock_ns();
+            d.push(now - prev);
+            prev = now;
+        }
+        runs.push(d);
+    }
+    // Everything is measured; now summarise and print.
+    int zero = 0;
+    int least = 0;
+    int g = 0;
+    List<int> pos = new List<int>();
+    for (int i = 1; i < t.len(); i += 1) {
+        int dt = t[i] - t[i - 1];
+        if (dt == 0) {
+            zero += 1;
+        } else if (dt > 0) {
+            if (least == 0 || dt < least) { least = dt; }
+            g = gcd(g, dt);
+            pos.push(dt);
+        }
+    }
+    if (g <= 0) { g = 1; }
+    pos.sort();
+    int distinct = 0;
+    for (int i = 0; i < pos.len(); i += 1) {
+        if (i == 0 || pos[i] != pos[i - 1]) { distinct += 1; }
+    }
+    List<int> all = new List<int>();
+    for (int i = 1; i < t.len(); i += 1) { all.push(t[i] - t[i - 1]); }
+    println("reads " + int_to_str(READS) + " zero " + int_to_str(zero) + " min " + int_to_str(least) + " median " + int_to_str(median(all)) + " gcd " + int_to_str(g) + " distinct " + int_to_str(distinct));
+    for (int r = 0; r < runs.len(); r += 1) {
+        List<int> d = runs[r];
+        List<int> ns = new List<int>();
+        List<int> tick = new List<int>();
+        for (int k = 0; k < d.len(); k += 1) {
+            ns.push(d[k] & 255);
+            tick.push((d[k] / g) & 255);
+        }
+        println("steps " + int_to_str(stepset[r]) + " median " + int_to_str(median(d)) + " ns " + stats(ns) + " tick " + stats(tick));
+    }
+}
