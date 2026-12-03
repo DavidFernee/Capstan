@@ -33,7 +33,7 @@ def build(capstanc, files, out):
     return subprocess.run([capstanc, "build", "-o", out] + files, capture_output=True, text=True)
 
 
-def registered_password_iterations():
+def registered_pbkdf_iterations():
     """The registered PBKDF iteration maximum for a 256-bit key, from the ACVP registration."""
     with open(os.path.join(ROOT, "tools", "seachest", "acvp", "registration.json"), encoding="utf-8") as f:
         reg = json.load(f)
@@ -63,15 +63,15 @@ def indicator(capstanc, cc, flags):
     with open(os.path.join(ROOT, "tools", "seachest", "acvp", "registration.json"), encoding="utf-8") as f:
         reg = f.read()
     pins = pinned_ranges()
-    iters = registered_password_iterations()
+    iters = registered_pbkdf_iterations()
     if pins["SC_BUILTIN_REG_PBKDF2_ITER_MAX"] != iters or '"passwordLen": [{"min": %d, "max": %d' % (pins["SC_BUILTIN_REG_PASSWORD_MIN"] or -1, pins["SC_BUILTIN_REG_PASSWORD_MAX"] or -1) not in reg \
             or '"messageLength": [{"min": 0, "max": %d,' % ((pins["SC_BUILTIN_REG_SHA256_MAX_BYTES"] or -1) * 8) not in reg:
         return "FAIL builtins.cap's registration ranges %r do not match tools/seachest/acvp/registration.json (PBKDF iterations for a 256-bit key: %d)" % (pins, iters)
     # hash_password uses 600,000 iterations: inside the registration only if it allows that many.
-    password_ok = "true" if iters >= 600000 else "false"
+    pbkdf_case = "true" if iters >= 600000 else "false"
     native_want = {
         "hash": ["before false", "hashed true", "after true"],
-        "password": ["before false", "verified true", "after " + password_ok],
+        "pbkdf2": ["before false", "verified true", "after " + pbkdf_case],
         "short": ["before false", "verified true", "after false"],
         "long": ["before false", "hashed true", "after false"],
         "failed": ["before false", "hashed true", "mid true", "handle false", "after false"],
