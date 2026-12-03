@@ -29,6 +29,7 @@ David's decisions of 3 December 2026:
 | ID-D4 | Facebook (Meta) identity is not accepted as a factor. |
 | ID-D5 | The identity provider is replaceable: Okta and other providers must be usable in place of Entra ID, Google or Apple, through one interface. |
 | ID-D6 | The on-device factor stays compulsory under any provider. Okta, or any other provider, cannot be used to recover or unlock a device unless multiple factors are used. |
+| ID-D7 | (4 December 2026) Seachest adds RSA signature **verification only**, so that identity-provider tokens signed with RSA can be checked. It is allowed because RSA is an ASD-Approved Cryptographic Algorithm until the end of 2030 (ISM-0476), and it must be removed when that approval ends. |
 
 These follow from earlier Capstan decisions: MFA is compulsory, there is no downgrade path (a refused factor fails closed rather than falling back to something weaker), and only ASD-Approved Cryptographic Algorithms (AACAs), as listed in the ISM's Guidelines for cryptography, may be used.
 
@@ -96,7 +97,11 @@ The interface speaks OpenID Connect, with SAML 2.0 for organisations that need i
 A provider is accepted only if:
 
 1. **It proves phishing-resistant sign-in.** The provider's token must carry authentication-method or authentication-context claims showing phishing-resistant authentication (for example FIDO2, Okta FastPass, or an Entra authentication-strength policy). Schooner checks those claims before releasing anything. A provider that cannot assert this is refused.
-2. **Its tokens are verified with ASD-approved algorithms.** Token signatures are checked against the provider's published keys using AACAs that Seachest implements. Mainstream providers do not yet sign tokens with post-quantum algorithms, so post-quantum protection is supplied on Schooner's side, by the hybrid wrapping in §6. **Gap:** Entra ID, Google, Apple and Okta sign ID tokens with RSA (RS256) by default, and Seachest has no RSA. Until that is resolved (Q6), only providers that can sign with ECDSA (ES256 or ES384) can serve as R2.
+2. **Its tokens are verified with ASD-approved algorithms.** Token signatures are checked against the provider's published keys using AACAs that Seachest implements. Mainstream providers do not yet sign tokens with post-quantum algorithms, so post-quantum protection is supplied on Schooner's side, by the hybrid wrapping in §6. Entra ID, Google, Apple and Okta sign ID tokens with RSA (RS256) by default, so Seachest adds RSA signature verification only (ID-D7):
+   - **Verification only.** No RSA signing, key generation, encryption or key transport.
+   - **Modulus:** at least 2048 bits for non-classified, OFFICIAL: Sensitive and PROTECTED deployments (ISM-0476); at least 3072 bits for SECRET and TOP SECRET deployments (ISM-1765).
+   - **Padding:** PKCS#1 v1.5 (as RS256 uses) and PSS, with SHA-2 (FIPS 186-5).
+   - **Sunset:** removed at the end of 2030 unless the ISM extends the approval. By then, providers that cannot sign with an algorithm Seachest keeps (ECDSA inside a hybrid, or ML-DSA) can no longer serve as R2.
 3. **It never holds the volume key or the recovery secret.** It authenticates; Schooner unwraps locally.
 4. **It is not on the exclusion list.** Facebook (Meta) identity is excluded (ID-D4).
 
@@ -135,4 +140,4 @@ A provider is accepted only if:
 - **Q3.** For individuals using Google or Apple, who operates the R2 escrow service: a Schooner-run service, the person's own end-to-end-encrypted cloud storage, or something else?
 - **Q4.** How long may R2 and R3 enrolment be deferred after installation (§4, stage 5)?
 - **Q5.** Should a second hardware security key be compulsory rather than recommended?
-- **Q6.** Federated identity needs RSA signature verification for most providers' tokens (§7). RSA with a modulus of at least 2048 bits is an AACA until 2030 (ISM-0476). Should Seachest add RSA signature verification only, for ID tokens, or should R2 be limited to providers that sign with ECDSA? This interacts with the Mainmast decision MM-D7 (no RSA, to begin with).
+- **Q6.** *Decided as ID-D7 (David, 4 December 2026): RSA signature verification only, until the end of 2030.*
