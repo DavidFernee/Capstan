@@ -605,6 +605,8 @@ def against_module(m, src, registration):
                 assigned = set()
                 for g in reach:
                     if src.funcs[g][0] == "api.cap":
+                        if re.search(r"\b" + re.escape(lim["local"]) + r"\s*(\+\+|--)", src.funcs[g][1]):
+                            assigned.add("<++ or -->")
                         for mt in re.finditer(r"\b" + re.escape(lim["local"]) + r"\s*([+\-*/%&|^]?=)(?!=)\s*([^;]*);", src.funcs[g][1]):
                             op, rhs = mt.group(1), mt.group(2).strip()
                             if op != "=" or not re.fullmatch(r"[A-Z][A-Z0-9_]*", rhs):
@@ -627,11 +629,16 @@ def against_module(m, src, registration):
         e += completeness_errors(k, sv, src, m)
         e += hash_errors(k, sv, src)
         e += purpose_errors(k, sv, src)
-    limit_locals = set()
+    # For each function, the locals that limit a bound or approval of a service reaching it,
+    # with the comparisons that use them.
+    limit_locals = {}
     for sv in m["services"].values():
+        reach_sv = src.closure([f for f in sv["functions"] if f in src.funcs])
         for b in list(sv["bounds"].values()) + list(sv.get("approval", {}).values()):
             if "local" in b["limit"]:
-                limit_locals.add(b["limit"]["local"])
+                op = b.get("refuse", b.get("accept"))
+                for g in reach_sv:
+                    limit_locals.setdefault(g, {}).setdefault(b["limit"]["local"], set()).add(b["subject"] + " " + op + " " + b["limit"]["local"])
     for c in m["controlFlow"]:
         where = "controlFlow: %s's %s %s %s" % (c["function"], c["subject"], c["compare"], c["limit"])
         if c["reason"] == "selects-a-failure-scope" and c["function"] not in FAILURE_SCOPE_FUNCTIONS:
@@ -657,8 +664,20 @@ def against_module(m, src, registration):
             if c["reason"] == "selects-a-limit":
                 body_part = blk[blk.index("{"):] if "{" in blk else ""
                 set_names = set(re.findall(r"\b([a-z_][a-z0-9_]*)\s*=(?!=)", body_part))
-                if not set_names or not set_names <= limit_locals:
-                    e.append("%s: selects-a-limit must only set locals that a stated limit names" % where)
+                mine = limit_locals.get(c["function"], {})
+                if not set_names or not set_names <= set(mine):
+                    e.append("%s: selects-a-limit must only set locals that limit a bound or approval of a service reaching %s" % (where, c["function"]))
+                    continue
+                for name in set_names:
+                    if not re.search(r"\bint\s+" + name + r"\s*=", body):
+                        e.append("%s: %s is not declared in %s" % (where, name, c["function"]))
+                    # read nowhere but in the stated limit comparisons
+                    rest = re.sub(r"\b" + name + r"\s*=(?!=)", "", body)
+                    rest = re.sub(r"\bint\s+" + name + r"\b", "", rest)
+                    for use in mine[name]:
+                        rest = re.sub(r"\s*".join(re.escape(t) for t in use.split(" ")), "", rest)
+                    if re.search(r"\b" + name + r"\b", rest):
+                        e.append("%s: %s is read other than in its stated limit" % (where, name))
     for f in sorted(src.public - listed):
         e.append("public function %s of api.cap is in no service" % f)
     e += composition_errors(m, src)
