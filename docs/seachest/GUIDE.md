@@ -115,8 +115,14 @@ practice:
   its DRBG from caller bytes so tests are reproducible, and it reports itself as a test
   handle.
 
-If your program must use only approved services, check `approved` and treat `false` as an
-error. `approved = true` means an approved algorithm in an approved handle of a build whose
+The hash and password builtins (`hash()`, `hash_verify()`, `hash_password()`,
+`verify_password()`, `needs_rehash()`) return plain values, so they have no `approved` field.
+Their indicator is `seachest_builtins_approved()`, from `lib/seachest/api.cap`, called after
+the builtin: true in a native build once the integrity test has verified and the module is
+not in the error state, false before any builtin has run it, and always false in a C build.
+
+If your program must use only approved services, check `approved` (or, after a builtin,
+`seachest_builtins_approved()`) and treat `false` as an error. `approved = true` means an approved algorithm in an approved handle of a build whose
 integrity test verified. It does not mean validated cryptography: Seachest has not been
 validated (see the Security Policy draft, §13).
 

@@ -317,6 +317,23 @@ SeachestStatus seachest_status(SeachestModule m) {
     return new SeachestStatus{name: SEACHEST_NAME, version: SEACHEST_VERSION, integrity: m.integrity, operational: !m.failed && !m.zeroised && (seachest_process_flags(0) & SEACHEST_PROCESS_FAILED) == 0, approved_mode: seachest_approved(m), random_available: !m.failed && !m.zeroised && sc_drbg_live(m.drbg), reason: why};
 }
 
+// The approved-service indicator for the hash and password builtins (FIPS 140-3 IG 2.4.C;
+// third audit, M-4). hash(), hash_verify(), hash_password(), verify_password() and
+// needs_rehash() take no handle and return plain values, so they cannot carry an `approved`
+// field. Each uses only approved algorithms with fixed parameters from the release's scheme
+// tables, runs those algorithms' self-tests and the integrity test, and stops the program
+// rather than return a result after any failure. So a builtin's result is approved exactly
+// when the process runs the validated configuration: a native build whose integrity test has
+// verified, with the module not in the error state. Call it after the builtin. Before any
+// builtin or handle has run the integrity test in this process it is false, and in a C build
+// (no sealed image) it is always false.
+bool seachest_builtins_approved() {
+    int flags = seachest_process_flags(0);
+    if ((flags & SEACHEST_PROCESS_FAILED) != 0) { return false; }
+    if ((flags & SEACHEST_PROCESS_INTEGRITY) == 0) { return false; }
+    return seachest_code_digest().len() == 32;
+}
+
 // Run every self-test now, whether or not it has run before, and report the state.
 SeachestStatus seachest_self_test(SeachestModule m) {
     if (!m.failed && !m.zeroised) {

@@ -16,8 +16,11 @@ Found by an independent audit of the compiler's lowering of the builtins to Seac
 4. The module boundary matches normalised paths: a file reached as
    "lib/seachest/../../x.cap" is not part of the module, and of the compiler's files only
    compiler/native.cap (which hashes the sealed image) may reach Seachest's internals.
+5. The builtins' approved-service indicator (seachest_builtins_approved, third audit M-4):
+   natively it is false before any builtin has run and true after hash() and after
+   verify_password(); in a C build it is false throughout.
 """
-import hashlib, os, shutil, subprocess, sys, tempfile
+import hashlib, os, platform, shutil, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
@@ -25,6 +28,32 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 
 def build(capstanc, files, out):
     return subprocess.run([capstanc, "build", "-o", out] + files, capture_output=True, text=True)
+
+
+def indicator(capstanc, cc, flags):
+    """Case 5: seachest_builtins_approved() in a C build, and natively on Linux x86-64."""
+    files = [os.path.join(ROOT, "lib", "seachest", "api.cap"), os.path.join(HERE, "indicator.cap")]
+    with tempfile.TemporaryDirectory() as d:
+        r = subprocess.run([capstanc, "build", "-o", os.path.join(d, "ind.c")] + files, capture_output=True, text=True)
+        if r.returncode == 0:
+            r = subprocess.run([cc] + flags + [os.path.join(d, "ind.c"), "-o", os.path.join(d, "ind_c"), "-lm"], capture_output=True, text=True)
+        if r.returncode != 0:
+            return "FAIL the indicator program does not build (C):\n" + (r.stdout + r.stderr)[-1500:]
+        p = subprocess.run([os.path.join(d, "ind_c")], capture_output=True, text=True, timeout=600)
+        want = ["before false", "hash true false", "password true false"]
+        if p.returncode != 0 or p.stdout.splitlines() != want:
+            return "FAIL in a C build the builtins' indicator must be false throughout: %r" % p.stdout
+        if platform.system() == "Linux" and platform.machine() in ("x86_64", "AMD64"):
+            exe = os.path.join(d, "ind_n")
+            r = subprocess.run([capstanc, "native", "-o", exe, "--rt", os.path.join(ROOT, "lib", "native", "rt.cap")] + files, capture_output=True, text=True)
+            if r.returncode != 0:
+                return "FAIL the indicator program does not build (native):\n" + (r.stdout + r.stderr)[-1500:]
+            os.chmod(exe, 0o700)
+            p = subprocess.run([exe], capture_output=True, text=True, timeout=600)
+            want = ["before false", "hash true true", "password true true"]
+            if p.returncode != 0 or p.stdout.splitlines() != want:
+                return "FAIL natively the builtins' indicator must be false before a builtin runs and true after: %r" % p.stdout
+    return ""
 
 
 def main():
@@ -97,7 +126,12 @@ def main():
             if r.returncode == 0 or why not in r.stdout:
                 print(f"FAIL {via} must not reach Seachest's internals:\n" + r.stdout[-800:])
                 return 1
-    print("seachest builtins: a program's own hash()/needs_rehash() is refused (CWE-694); a dependency cannot replace the builtins; hash() beside Seachest's API agrees with hashlib; the module boundary matches normalised paths")
+    why = indicator(capstanc, cc, flags)
+    if why:
+        print(why)
+        return 1
+    print("seachest builtins: a program's own hash()/needs_rehash() is refused (CWE-694); a dependency cannot replace the builtins; hash() beside Seachest's API agrees with hashlib; the module boundary matches normalised paths; "
+          "the builtins' indicator is true after a builtin in a native build, false before, and false in a C build")
     return 0
 
 
