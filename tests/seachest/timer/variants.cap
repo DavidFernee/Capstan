@@ -6,11 +6,45 @@
 // length, and compares two sample definitions: low 8 bits ("low") and all eight bytes of
 // the difference folded together by XOR ("fold"). Nothing is printed until everything is
 // measured. One line per case:
-//   "set <words> steps <s> median <ns> low <mcv> <distinct> <longest> <runs8> fold <same four>"
+//   "set <words> steps <s> median <ns> low <mcv> <distinct> <longest> <runs8> <lagc> <lagr>
+//    fold <same six>"
+// where lagc is how many samples the SP 800-90B lag predictor (§6.3.8, lags 1 to 128)
+// predicted correctly out of the samples after the first, and lagr its longest run of correct
+// predictions. Unlike the most-common-value count, it sees correlation between samples.
 
 const int SAMPLES = 4096;
 
-// "<mcv> <distinct> <longest> <runs8>" for samples v (each 0..255).
+const int LAGS = 128;
+
+// "<correct> <longest run of correct>" for the lag predictor (SP 800-90B §6.3.8) over v:
+// each sample is predicted to equal the sample d back, for the lag d with the most correct
+// predictions so far (the smallest such d on a tie).
+string lag_predictor(List<int> v) {
+    List<int> score = new List<int>();
+    for (int d = 0; d < LAGS; d += 1) { score.push(0); }
+    int best = 0;
+    int correct = 0;
+    int run = 0;
+    int longest = 0;
+    for (int i = 1; i < v.len(); i += 1) {
+        if (i > best && v[i - best - 1] == v[i]) {
+            correct += 1;
+            run += 1;
+            if (run > longest) { longest = run; }
+        } else {
+            run = 0;
+        }
+        for (int d = 0; d < LAGS && d < i; d += 1) {
+            if (v[i - d - 1] == v[i]) { score[d] = score[d] + 1; }
+        }
+        for (int d = 0; d < LAGS; d += 1) {
+            if (score[d] > score[best]) { best = d; }
+        }
+    }
+    return int_to_str(correct) + " " + int_to_str(longest);
+}
+
+// "<mcv> <distinct> <longest> <runs8> <lagc> <lagr>" for samples v (each 0..255).
 string stats(List<int> v) {
     List<int> count = new List<int>();
     for (int i = 0; i < 256; i += 1) { count.push(0); }
@@ -34,7 +68,7 @@ string stats(List<int> v) {
         if (count[i] > mcv) { mcv = count[i]; }
         if (count[i] > 0) { dv += 1; }
     }
-    return int_to_str(mcv) + " " + int_to_str(dv) + " " + int_to_str(longest) + " " + int_to_str(runs8);
+    return int_to_str(mcv) + " " + int_to_str(dv) + " " + int_to_str(longest) + " " + int_to_str(runs8) + " " + lag_predictor(v);
 }
 
 int median(List<int> v) {
