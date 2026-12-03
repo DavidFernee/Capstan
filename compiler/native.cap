@@ -88,7 +88,8 @@ const int ND_SEACHEST_CODE = 4896;         // [start][end]
 const int ND_SEACHEST_DATA = 4912;         // [start][end]
 const int ND_SEACHEST_DIGEST = 4928;       // 32 bytes
 const int ND_SEACHEST_JITTER = 4960;       // the noise source's calibration (seachest_jitter_steps)
-const int ND_FIXED_END = 4968;
+const int ND_SEACHEST_PRE = 4968;          // [start][end]: the file names and their table, sealed
+const int ND_FIXED_END = 4984;
 const int NX_SMALL_BLOCK = 512;
 const int NX_PANIC_RESERVE = 65536;        // beyond the heap limit, for the CWE-400 message            // blocks up to this size have exact-size free lists
 const int NX_IN_CAP = 65536;
@@ -203,6 +204,13 @@ int d_string(NGen g, string bytes) {
 void d_set64(NGen g, int addr, int v) {
     int off = addr - NX_DATA_BASE;
     for (int i = 0; i < 8; i += 1) { g.data[off + i] = nx_byte(v, i); }
+}
+
+// The 64-bit little-endian word at data offset off.
+int d_get64(NGen g, int off) {
+    int v = 0;
+    for (int i = 7; i >= 0; i -= 1) { v = (v << 8) | g.data[off + i]; }
+    return v;
 }
 
 // ---- labels ------------------------------------------------------------------
@@ -2643,7 +2651,12 @@ void emit_mmap(NGen g) {
 
 // Constants, in declaration order (cap_init_globals), in a frame of their own so that
 // collection during their initialisers sees every temporary.
-void emit_init_globals(NGen g, List<Node> decls) {
+// Initialise the program's constants. Seachest's own constants are not set here: their
+// initialisers run in init_seachest_globals (emit_init_seachest_globals), which is emitted
+// inside Seachest's block so that their literals (its name, version, status strings) lie in
+// Seachest's sealed data range (third audit, L-1). It runs first, since Seachest's constants
+// depend on nothing outside it and the program's may use them.
+void emit_init_globals(NGen g, List<Node> decls, bool any_seachest) {
     bind(g, rt_label(g, "init_globals"));
     g.vnames = new List<string>();
     g.vdisp = new List<int>();
@@ -2651,9 +2664,10 @@ void emit_init_globals(NGen g, List<Node> decls) {
     g.nslots = 0;
     g.slot_refs = new List<int>();
     List<int> patches = frame_enter(g);
+    if (any_seachest) { call_l(g, rt_label(g, "init_seachest_globals")); }
     for (int i = 0; i < decls.len(); i += 1) {
         Node d = decls[i];
-        if (d.k == N_CONST) {
+        if (d.k == N_CONST && !nx_in_seachest(g, d)) {
             if (let addr = g.globals.get(d.s)) {
                 gen_coerced(g, d.kids[0], ty_of(d));
                 mov_ri(g, RCX, addr);
@@ -2665,6 +2679,34 @@ void emit_init_globals(NGen g, List<Node> decls) {
     if (decls.len() > 0) { frame_bound(g, decls[0]); }
     epilogue(g);
     frame_finish(g, patches, "frame:init globals");
+}
+
+// Seachest's constants, emitted while Seachest's literal table is active (see
+// emit_init_globals).
+void emit_init_seachest_globals(NGen g, List<Node> decls) {
+    bind(g, rt_label(g, "init_seachest_globals"));
+    g.vnames = new List<string>();
+    g.vdisp = new List<int>();
+    g.scope_marks = new List<int>();
+    g.nslots = 0;
+    g.slot_refs = new List<int>();
+    List<int> patches = frame_enter(g);
+    int first = -1;
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node d = decls[i];
+        if (d.k == N_CONST && nx_in_seachest(g, d)) {
+            if (first < 0) { first = i; }
+            if (let addr = g.globals.get(d.s)) {
+                gen_coerced(g, d.kids[0], ty_of(d));
+                mov_ri(g, RCX, addr);
+                store(g, RCX, 0, RAX);
+                if (nx_ref(ty_of(d))) { g.roots.push(addr); }
+            }
+        }
+    }
+    if (first >= 0) { frame_bound(g, decls[first]); }
+    epilogue(g);
+    frame_finish(g, patches, "frame:init Seachest globals");
 }
 
 void emit_start(NGen g, List<Node> decls) {
@@ -2871,7 +2913,9 @@ void elf_phdr(List<int> o, int type, int flags, int off, int vaddr, int filesz, 
     elf_u64(o, 4096);
 }
 
-string elf_image(NGen g, int entry) {
+// The ELF header and program headers (NX_HDR bytes), as the file and the text segment hold
+// them. Sealed by nx_seal_seachest, which calls this with the same entry as elf_image.
+List<int> elf_header(NGen g, int entry) {
     List<int> o = new List<int>();
     int code_end = NX_HDR + g.code.len();
     int data_off = code_end;
@@ -2900,6 +2944,14 @@ string elf_image(NGen g, int entry) {
     elf_phdr(o, 1, 5, 0, NX_TEXT_BASE, code_end, code_end);
     elf_phdr(o, 1, 6, data_off, NX_DATA_BASE, g.data.len(), g.data.len());
     elf_phdr(o, 1685382481, 6, 0, 0, 0, 0);
+    return o;
+}
+
+string elf_image(NGen g, int entry) {
+    List<int> o = elf_header(g, entry);
+    int code_end = NX_HDR + g.code.len();
+    int data_off = code_end;
+    while (data_off % 4096 != 0) { data_off += 1; }
     List<string> parts = new List<string>();
     for (int j = 0; j < o.len(); j += 1) { parts.push(char_str(o[j])); }
     for (int j2 = 0; j2 < g.code.len(); j2 += 1) { parts.push(char_str(g.code[j2])); }
@@ -2964,18 +3016,56 @@ bool nx_in_seachest(NGen g, Node d) {
     return path_in_seachest(g.c.ctx.files[d.file]);
 }
 
+// The fixed words that hold build-time values and never change at run time: the file-name
+// table, the collector's root list, safepoint table and count, and free-block descriptor, and
+// the seal's own ranges. Sealed with the image, so that a patch cannot point the runtime at a
+// forged table elsewhere and leave the sealed copy untouched.
+List<int> nx_sealed_words() {
+    List<int> w = new List<int>();
+    w.push(ND_FILES);
+    w.push(ND_ROOTS);
+    w.push(ND_SAFEPOINTS);
+    w.push(ND_NSAFEPOINTS);
+    w.push(ND_FREE_DESC);
+    w.push(ND_SEACHEST_CODE);
+    w.push(ND_SEACHEST_CODE + 8);
+    w.push(ND_SEACHEST_DATA);
+    w.push(ND_SEACHEST_DATA + 8);
+    w.push(ND_SEACHEST_PRE);
+    w.push(ND_SEACHEST_PRE + 8);
+    return w;
+}
+
 // Record the sealed image and its SHA-256 for the integrity test (lib/seachest/api.cap):
-// all of the code, whose calls are all patched by now, then Seachest's literal range.
-void nx_seal_seachest(NGen g, int data_start, int data_end) {
-    d_set64(g, NX_DATA_BASE + ND_SEACHEST_CODE, NX_TEXT_BASE + NX_HDR);
+// - the text segment from its first byte: the ELF header and program headers, then all of
+//   the code, whose calls are all patched by now;
+// - the 256 one-byte strings (ND_CHARS) and the file names with their table (ND_SEACHEST_PRE);
+// - the data from the end of the constant slots to the end: every literal (the program's,
+//   Seachest's and the runtime routines'), every frame and safepoint descriptor, and the
+//   collector's root list and safepoint table, none of which changes at run time;
+// - the values of the fixed words that hold build-time values (nx_sealed_words).
+// Not sealed: only run-time state: the fixed words outside nx_sealed_words (the heap, the
+// collector's state and settings, the stack limit, the process flags and jitter calibration,
+// the digest itself) and the constant slots, which init_globals writes at start-up.
+void nx_seal_seachest(NGen g, int data_start, int entry) {
+    int data_end = g.data.len();
+    d_set64(g, NX_DATA_BASE + ND_SEACHEST_CODE, NX_TEXT_BASE);
     d_set64(g, NX_DATA_BASE + ND_SEACHEST_CODE + 8, NX_TEXT_BASE + NX_HDR + g.code.len());
     d_set64(g, NX_DATA_BASE + ND_SEACHEST_DATA, NX_DATA_BASE + data_start);
     d_set64(g, NX_DATA_BASE + ND_SEACHEST_DATA + 8, NX_DATA_BASE + data_end);
-    List<int> image = new List<int>();
+    List<int> image = elf_header(g, entry);
     for (int i = 0; i < g.code.len(); i += 1) { image.push(g.code[i]); }
+    for (int c = ND_CHARS; c < ND_CHARS + 4096; c += 1) { image.push(g.data[c]); }
+    int pre_start = d_get64(g, ND_SEACHEST_PRE) - NX_DATA_BASE;
+    int pre_end = d_get64(g, ND_SEACHEST_PRE + 8) - NX_DATA_BASE;
+    for (int p = pre_start; p < pre_end; p += 1) { image.push(g.data[p]); }
     for (int j = data_start; j < data_end; j += 1) { image.push(g.data[j]); }
+    List<int> words = nx_sealed_words();
+    for (int k = 0; k < words.len(); k += 1) {
+        for (int b = 0; b < 8; b += 1) { image.push(g.data[words[k] + b]); }
+    }
     List<int> digest = sc_sha256(image);
-    for (int k = 0; k < 32; k += 1) { g.data[ND_SEACHEST_DIGEST + k] = digest[k]; }
+    for (int k2 = 0; k2 < 32; k2 += 1) { g.data[ND_SEACHEST_DIGEST + k2] = digest[k2]; }
 }
 
 // The executable for a checked program, or none if it uses something this backend
@@ -3003,6 +3093,10 @@ string? native_generate(Checker c, List<Node> decls, int rt_file, string map_pat
     int table = d_here(g);
     for (int f2 = 0; f2 < names.len(); f2 += 1) { d64(g, names[f2]); }
     d_set64(g, NX_DATA_BASE + ND_FILES, table);
+    // The file names and their table are sealed with Seachest (nx_seal_seachest): they are
+    // fixed at build time and run-time check messages read them.
+    d_set64(g, NX_DATA_BASE + ND_SEACHEST_PRE, NX_DATA_BASE + ND_FIXED_END);
+    d_set64(g, NX_DATA_BASE + ND_SEACHEST_PRE + 8, NX_DATA_BASE + g.data.len());
     // ND_NFILES stays 0 until start-up validation is over: like the C runtime, a check
     // that fails before main names the file "?".
     g.nfiles = names.len();
@@ -3019,18 +3113,28 @@ string? native_generate(Checker c, List<Node> decls, int rt_file, string map_pat
         }
 
     }
+    // Everything after the constant slots is fixed at build time (literals, frame and
+    // safepoint descriptors, the collector's tables), so the seal covers it all.
+    d_align8(g);
+    int sealed_data_start = g.data.len();
+    // Any Seachest function or constant: a Seachest file holding only constants still needs
+    // them initialised (inside the sealed range).
+    bool any_seachest_fn = false;
+    for (int i5 = 0; i5 < decls.len(); i5 += 1) {
+        if ((decls[i5].k == N_FN || decls[i5].k == N_CONST) && nx_in_seachest(g, decls[i5])) { any_seachest_fn = true; }
+    }
     emit_start(g, decls);
-    emit_init_globals(g, decls);
+    emit_init_globals(g, decls, any_seachest_fn);
     // Every function outside Seachest, then Seachest's as one contiguous block (its
     // integrity test hashes exactly that block).
     for (int i3 = 0; i3 < decls.len(); i3 += 1) {
         if ((decls[i3].k == N_FN || decls[i3].k == N_POLICY) && !nx_in_seachest(g, decls[i3])) { nx_function(g, decls[i3]); }
     }
-    // Seachest's literals get a table of their own, so every one lies in one data range.
+    // Seachest's literals get a table of their own, emitted together after the program's code.
     Map<int> shared_lits = g.lits;
     g.lits = new Map<int>();
     d_align8(g);
-    int seachest_data_start = g.data.len();
+    if (any_seachest_fn) { emit_init_seachest_globals(g, decls); }
     bool any_seachest = false;
     for (int i4 = 0; i4 < decls.len(); i4 += 1) {
         if (decls[i4].k == N_FN && nx_in_seachest(g, decls[i4])) {
@@ -3039,7 +3143,6 @@ string? native_generate(Checker c, List<Node> decls, int rt_file, string map_pat
         }
     }
     d_align8(g);
-    int seachest_data_end = g.data.len();
     g.lits = shared_lits;
     emit_alloc(g);
     emit_stack_overflow(g);
@@ -3062,13 +3165,13 @@ string? native_generate(Checker c, List<Node> decls, int rt_file, string map_pat
         patch32(g.code, g.fix_at[q], target - (g.fix_at[q] + 4));
     }
     if (g.failed) { return none; }
-    if (any_seachest) { nx_seal_seachest(g, seachest_data_start, seachest_data_end); }
+    int entry = 0;
+    if (let s = g.rt_lab.get("_start")) { entry = g.lab_pos[s]; }
+    if (any_seachest) { nx_seal_seachest(g, sealed_data_start, entry); }
     if (map_path != "" && !write_file(map_path, native_symbol_map(g))) {
         report(c.ctx, 0, 0, true, "", "cannot write the symbol map " + map_path);
         return none;
     }
-    int entry = 0;
-    if (let s = g.rt_lab.get("_start")) { entry = g.lab_pos[s]; }
     return elf_image(g, entry);
 }
 
