@@ -32,6 +32,9 @@ MUST_FAIL_BOUNDARY = {
     "internal-gcm-iv": ("void main() { List<int> k = new List<int>(); println(to_text(sc_aes256_encrypt(k, k).len())); }", "CWE-284"),
     "internal-drbg": ("void main() { List<int> e = new List<int>(); println(to_text(sc_drbg_live(sc_drbg_instantiate(e, e, e)))); }", "CWE-284"),
     "internal-constant": ("void main() { println(to_text(SC_OS_ENTROPY_H)); }", "CWE-284"),
+    # The failure-test service can put the whole process in the error state: only a build
+    # of Seachest's own tests (--seachest-tests) may call it (third audit, L-5).
+    "failure-test-service": ("void main() { SeachestModule m = seachest_open_for_failure_test(1); println(seachest_status(m).reason); }", "CWE-489"),
 }
 
 
@@ -42,7 +45,7 @@ def main():
         want = f.read().splitlines()
     with tempfile.TemporaryDirectory() as d:
         c, exe = os.path.join(d, "a.c"), os.path.join(d, "a")
-        built = subprocess.run([capstanc, "build", "--strict", "-o", c, api, prog], capture_output=True, text=True)
+        built = subprocess.run([capstanc, "build", "--strict", "--seachest-tests", "-o", c, api, prog], capture_output=True, text=True)
         if built.returncode != 0:
             print("FAIL lib/seachest/api.cap does not compile with --strict:\n" + (built.stdout + built.stderr)[-2000:])
             return 1

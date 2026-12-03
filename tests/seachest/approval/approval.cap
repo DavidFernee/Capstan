@@ -1,0 +1,61 @@
+// spec: builtins.crypto
+// The approved-service indicator tracks what was validated (third audit, M-2, M-3, L-2):
+// one line per case, "<case> <approved>", or "<case> error <why>". In the native build (the
+// validated module) the expected values are in check.py; in a C build every one is false.
+
+List<int> bytes(int n, int v) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < n; i += 1) { out.push((v + i) & 0xFF); }
+    return out;
+}
+
+string tf(bool b) {
+    if (b) { return "true"; }
+    return "false";
+}
+
+void show(string name, SeachestBytes r) {
+    match (r) {
+        case Ok(_b, approved) { println(name + " " + tf(approved)); }
+        case Error(why) { println(name + " error " + why); }
+    }
+}
+
+void main() {
+    SeachestModule m = seachest_open();
+    // HKDF: approved only with at least 224 bits of input key material (KDA registration).
+    show("hkdf-ikm-27", seachest_hkdf(m, SEACHEST_SHA256, bytes(27, 1), bytes(16, 2), bytes(8, 3), 32));
+    show("hkdf-ikm-28", seachest_hkdf(m, SEACHEST_SHA256, bytes(28, 1), bytes(16, 2), bytes(8, 3), 32));
+    // ... and at most 2,048 bits of output.
+    show("hkdf-output-256", seachest_hkdf(m, SEACHEST_SHA256, bytes(28, 1), bytes(16, 2), bytes(8, 3), 256));
+    show("hkdf-output-257", seachest_hkdf(m, SEACHEST_SHA256, bytes(28, 1), bytes(16, 2), bytes(8, 3), 257));
+    // PBKDF2: approved only with an 8..128-byte password, a 16..512-byte salt and at most a
+    // 512-byte output (PBKDF registration).
+    show("pbkdf2-password-7", seachest_pbkdf2(m, SEACHEST_SHA256, bytes(7, 4), bytes(16, 5), 1000, 32));
+    show("pbkdf2-password-8", seachest_pbkdf2(m, SEACHEST_SHA256, bytes(8, 4), bytes(16, 5), 1000, 32));
+    show("pbkdf2-password-129", seachest_pbkdf2(m, SEACHEST_SHA256, bytes(129, 4), bytes(16, 5), 1000, 32));
+    show("pbkdf2-output-513", seachest_pbkdf2(m, SEACHEST_SHA512, bytes(16, 4), bytes(16, 5), 1000, 513));
+    // AES-GCM: sealing is approved only under a key the module generated and counts.
+    match (seachest_aead_key_generate(m)) {
+        case Ok(k, _a) { show("gcm-seal-generated-key", seachest_aead_seal(m, k, bytes(4, 6), bytes(16, 7))); }
+        case Error(why) { println("gcm-seal-generated-key error " + why); }
+    }
+    match (seachest_aead_key_import(m, bytes(32, 8))) {
+        case Ok(k, _a) {
+            match (seachest_aead_seal(m, k, bytes(4, 6), bytes(16, 7))) {
+                case Ok(sealed, approved) {
+                    println("gcm-seal-imported-key " + tf(approved));
+                    show("gcm-open-imported-key", seachest_aead_open(m, k, bytes(4, 6), sealed));
+                }
+                case Error(why) { println("gcm-seal-imported-key error " + why); }
+            }
+        }
+        case Error(why) { println("gcm-seal-imported-key error " + why); }
+    }
+    // Status: a zeroised handle is neither approved nor able to give random bytes.
+    SeachestStatus before = seachest_status(m);
+    println("status-open " + tf(before.approved_mode) + " " + tf(before.random_available));
+    seachest_zeroise(m);
+    SeachestStatus after = seachest_status(m);
+    println("status-zeroised " + tf(after.approved_mode) + " " + tf(after.random_available));
+}

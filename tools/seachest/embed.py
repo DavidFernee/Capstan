@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Write compiler/seachest_embed.cap, the compiler's built-in copy of the Seachest files the
-hash and password builtins need (lib/seachest/builtins.cap and its imports).
+hash and password builtins need (lib/seachest/builtins.cap and its imports), and the SHA-256
+of every file of Seachest, which the compiler pins (it refuses any other text under a
+lib/seachest/ directory).
 
     embed.py [--check]
 
@@ -13,7 +15,7 @@ this script would write, so the copy can never drift from lib/seachest/ (tests/r
 Each source line becomes its own string literal: the lexer builds a literal one character
 at a time, so one literal per file would cost quadratic time.
 """
-import os, re, sys
+import hashlib, os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SEACHEST = os.path.join(ROOT, "lib/seachest")
@@ -33,6 +35,11 @@ def closure():
             for m in re.finditer(r'^import "([A-Za-z0-9_.-]+)";', f.read(), re.M):
                 todo.append(m.group(1))
     return order
+
+
+def pinned():
+    """Every file of Seachest, in a stable order."""
+    return sorted(n for n in os.listdir(SEACHEST) if n.endswith(".cap"))
 
 
 def literal(line):
@@ -55,6 +62,15 @@ def render():
         fn = "seachest_embedded_" + re.sub(r"[^A-Za-z0-9]", "_", name[:-4])
         out.append(f'    if (name == "{name}") {{ return {fn}(); }}')
     out += ["    return none;", "}", ""]
+    out += ["// The SHA-256 of every file of Seachest (lib/seachest/*.cap), as lowercase hex, or \"\" for a",
+            "// name that is no file of Seachest. The compiler refuses a lib/seachest/ file whose text",
+            "// does not have the digest pinned for its name (compiler/main.cap, seachest_copy_differs).",
+            "string seachest_pinned_sha256(string name) {"]
+    for name in pinned():
+        with open(os.path.join(SEACHEST, name), "rb") as f:
+            digest = hashlib.sha256(f.read()).hexdigest()
+        out.append(f'    if (name == "{name}") {{ return "{digest}"; }}')
+    out += ['    return "";', "}", ""]
     for name in names:
         fn = "seachest_embedded_" + re.sub(r"[^A-Za-z0-9]", "_", name[:-4])
         with open(os.path.join(SEACHEST, name), encoding="utf-8") as f:
@@ -79,11 +95,11 @@ def main():
             if f.read() != text:
                 print("FAIL compiler/seachest_embed.cap differs from lib/seachest/: run tools/seachest/embed.py")
                 return 1
-        print(f"compiler/seachest_embed.cap matches lib/seachest/ ({len(closure())} files)")
+        print(f"compiler/seachest_embed.cap matches lib/seachest/ ({len(closure())} files embedded, {len(pinned())} pinned)")
         return 0
     with open(OUT, "w", encoding="utf-8") as f:
         f.write(text)
-    print(f"wrote compiler/seachest_embed.cap ({len(closure())} files)")
+    print(f"wrote compiler/seachest_embed.cap ({len(closure())} files embedded, {len(pinned())} pinned)")
     return 0
 
 

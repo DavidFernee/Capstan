@@ -35,7 +35,7 @@ def main():
     with tempfile.TemporaryDirectory() as d:
         c, exe = os.path.join(d, "ecc.c"), os.path.join(d, "ecc")
         srcs = [os.path.join(ROOT, p) for p in LIBS] + [os.path.join(HERE, "ecc.cap")]
-        built = subprocess.run([capstanc, "build", "--strict", "-o", c] + srcs, capture_output=True, text=True)
+        built = subprocess.run([capstanc, "build", "--strict", "--seachest-tests", "-o", c] + srcs, capture_output=True, text=True)
         if built.returncode != 0:
             print("FAIL the L4 files do not compile with --strict:\n" + (built.stdout + built.stderr)[-2000:])
             return 1

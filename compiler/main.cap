@@ -98,14 +98,35 @@ string seachest_builtins_path(List<string> files) {
 // differs from that copy. The builtins then always run exactly the compiler's Seachest: a
 // dependency that ships its own lib/seachest/ next to an api.cap cannot substitute any of it,
 // and a program that loads the real lib/seachest/ shares one copy with the builtins.
+//
+// Every other file of a lib/seachest/ directory is pinned too: its SHA-256 must be the one
+// compiler/seachest_embed.cap records for its name (seachest_pinned_sha256), and a name with
+// no pin is not part of Seachest. So a modified api.cap, algorithm file or extra file is
+// refused before it is compiled, and the integrity test, which checks the image against
+// what was compiled, then also attests that what was compiled is Seachest as released.
 bool seachest_copy_differs(string path, Tainted src) {
     int pre = SEACHEST_EMBED_DIR.len();
     if (path.len() > pre && path.slice(0, pre) == SEACHEST_EMBED_DIR) { return false; }
     if (!path_in_seachest(path)) { return false; }
-    if (let want = seachest_embedded(seachest_rel(path))) {
-        return src != taint(want);
+    string name = seachest_rel(path);
+    if (let want = seachest_embedded(name)) {
+        if (src != taint(want)) { return true; }
     }
-    return false;
+    string pin = seachest_pinned_sha256(name);
+    if (pin == "") { return true; }
+    List<int> bytes = new List<int>();
+    for (int i = 0; i < src.len(); i += 1) { bytes.push(src.at(i)); }
+    return seachest_hex(sc_sha256(bytes)) != pin;
+}
+
+string seachest_hex(List<int> b) {
+    string digits = "0123456789abcdef";
+    List<string> parts = new List<string>();
+    for (int i = 0; i < b.len(); i += 1) {
+        parts.push(digits.slice(b[i] >>> 4, (b[i] >>> 4) + 1));
+        parts.push(digits.slice(b[i] & 15, (b[i] & 15) + 1));
+    }
+    return join(parts, "");
 }
 
 string base_name(string path) { return path.slice(dir_of(path).len(), path.len()); }
@@ -151,8 +172,9 @@ int main() {
         } else if (arg == "--release") {
             ctx.release = true;
         } else if (arg == "--seachest-tests") {
-            // Seachest's own timing tests read its nanosecond clock; only a build that asks
-            // for it lets a file outside lib/seachest/ do so.
+            // A build of Seachest's own tests, or of the compiler: files in tests/seachest/
+            // or compiler/ may then reach Seachest's internals, its nanosecond clock and its
+            // failure-test service. Without the flag a file's location grants nothing.
             ctx.seachest_tests = true;
         } else if (arg == "--keep-checks") {
             ctx.keep_checks = true;
@@ -244,7 +266,7 @@ int main() {
             budget.source_bytes += src.len();
             ctx.sources.push(src);
             if (seachest_copy_differs(path, src)) {
-                report(ctx, index, 0, true, "CWE-494", "this file is part of the code the hash and password builtins run (lib/seachest/" + seachest_rel(path) + ") but differs from the compiler's built-in copy; a modified or substituted Seachest is refused");
+                report(ctx, index, 0, true, "CWE-494", "lib/seachest/" + seachest_rel(path) + " is not Seachest as this compiler pins it (its text differs from the compiler's copy or SHA-256, or it is no file of Seachest); a modified, substituted or added Seachest file is refused");
                 continue;
             }
             List<Token> toks = lex_bounded(ctx, src, index, budget);

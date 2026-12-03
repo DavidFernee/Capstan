@@ -92,7 +92,7 @@ def main():
             compiler = work / "compiler"
             generated = work / "compiler.c"
             require([cc, opt, *flags, reference, "-o", compiler])
-            require([compiler, "build", "-o", generated, *SRC])
+            require([compiler, "build", "--seachest-tests", "-o", generated, *SRC])
             if generated.read_bytes() != reference.read_bytes():
                 raise ValueError(f"bootstrap differs under {cc} {opt}")
             report["fixpoints"].append({"optimisation": opt, "sha256": digest(generated)})

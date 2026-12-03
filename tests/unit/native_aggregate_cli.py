@@ -167,7 +167,9 @@ int main() {
         # The complete checked compiler is the actual target. Do not prune
         # declarations, rename functions, or substitute a synthetic subset.
         probe = root / "compiler-probe"
-        p = run(repo, cli, probe, *SOURCE_FILES)
+        # The compiler reaches Seachest's internals (its loader pins Seachest's files, its
+        # native backend seals Seachest's image), which only a build that says so may do.
+        p = run(repo, cli, probe, "--seachest-tests", *SOURCE_FILES)
         print(p.stdout.decode(errors="replace"))
         if p.returncode != 0:
             assert not probe.exists(), "rejection must not publish executable"

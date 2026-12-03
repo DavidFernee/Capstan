@@ -1,7 +1,7 @@
 {
   "comment": [
     "Seachest's ACVP capability registration: the algorithms, with the parameters its approved services use, that it asks NIST's ACVP server to test.",
-    "Every range is within the limits lib/seachest/ enforces (cited per entry in docs/seachest/ACVP.md); the server sends nothing outside them.",
+    "Every range is within the limits lib/seachest/ enforces (cited per entry in docs/seachest/ACVP.md), so the module answers every vector the server can send; and the approved-service indicator is true only within these ranges (api.cap: seachest_hkdf, seachest_pbkdf2).",
     "Upload 'algorithms' as the session registration. acvp.py answers each vector set the server returns."
   ],
   "module": {"name": "Seachest", "version": "0.3.0", "operationalEnvironment": "Capstan native backend, Linux x86-64"},
@@ -21,8 +21,11 @@
      "capabilities": [{"mode": "SHA2-512", "derFuncEnabled": false, "entropyInputLen": [256, 512], "nonceLen": [128, 256],
                        "persoStringLen": [0, 256], "additionalInputLen": [0, 256], "returnedBitsLen": [512, 1024]}]},
     {"algorithm": "PBKDF", "revision": "1.0",
-     "capabilities": [{"iterationCount": [{"min": 1000, "max": 10000, "increment": 1}], "passwordLen": [{"min": 8, "max": 128, "increment": 1}],
-                       "saltLen": [{"min": 128, "max": 4096, "increment": 8}], "keyLen": [{"min": 112, "max": 4096, "increment": 8}],
+     "capabilities": [{"iterationCount": [{"min": 1000, "max": 600000, "increment": 1}], "passwordLen": [{"min": 8, "max": 128, "increment": 1}],
+                       "saltLen": [{"min": 128, "max": 4096, "increment": 8}], "keyLen": [{"min": 112, "max": 256, "increment": 8}],
+                       "hmacAlg": ["SHA2-256", "SHA2-512"]},
+                      {"iterationCount": [{"min": 1000, "max": 37500, "increment": 1}], "passwordLen": [{"min": 8, "max": 128, "increment": 1}],
+                       "saltLen": [{"min": 128, "max": 4096, "increment": 8}], "keyLen": [{"min": 264, "max": 4096, "increment": 8}],
                        "hmacAlg": ["SHA2-256", "SHA2-512"]}]},
     {"algorithm": "KDA", "mode": "HKDF", "revision": "Sp800-56Cr2", "fixedInfoPattern": "uPartyInfo||vPartyInfo||l", "encoding": ["concatenation"],
      "hmacAlg": ["SHA2-256", "SHA2-384", "SHA2-512"], "macSaltMethods": ["default", "random"], "l": 2048,

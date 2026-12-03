@@ -81,7 +81,7 @@ def main():
     want = expected()
     with tempfile.TemporaryDirectory() as d:
         c, exe = os.path.join(d, "s.c"), os.path.join(d, "s")
-        built = subprocess.run([capstanc, "build", "--strict", "-o", c, api, prog], capture_output=True, text=True)
+        built = subprocess.run([capstanc, "build", "--strict", "--seachest-tests", "-o", c, api, prog], capture_output=True, text=True)
         if built.returncode != 0:
             print("FAIL lib/seachest does not compile with --strict:\n" + (built.stdout + built.stderr)[-2000:])
             return 1
