@@ -13,8 +13,8 @@
 //
 // Each is a definition in the kernel. The tables are tries on the bits of the index:
 // K256 t = COND (ODD t) (...) (...) over DIV t 2, six levels down to the constants, so K256 t
-// reads t's low six bits (and H256 i its low three); the standard uses t from 0 to 63 and i
-// from 0 to 7. sha_fn proves the value of CH, MAJ or a sigma applied to numerals, by
+// reads t's low six bits (K256 t = K256 (MOD t 64), and H256 i reads its low three); the
+// standard uses t from 0 to 63 and i from 0 to 7, and the compression is to use exactly those. sha_fn proves the value of CH, MAJ or a sigma applied to numerals, by
 // unfolding it and evaluating the word operations (word32.cap); sha_const proves K256 t or
 // H256 i, walking the trie with ODD and DIV 2 on the index. The message schedule, the
 // compression function and padding come next.
@@ -130,7 +130,7 @@ Ev sha_sig(Word32 w, Ev x, int a, int b, int c, bool shift) {
 
 // |- K256 t = k (name "K256", t below 64) or |- H256 i = h (name "H256", i below 8): the
 // definition unfolded at the numeral, then at each level ODD of the index divided by 2 so far
-// decides the COND.
+// decides the COND. An index outside the table is refused (no theorem), not wrapped.
 Ev sha_const(Sha256Spec sp, string name, int i) {
     Word32 w = sp.w;
     BitsTheory bt = w.bt;
@@ -144,6 +144,7 @@ Ev sha_const(Sha256Spec sp, string name, int i) {
     }
     HolTerm it = num_tm(w.ctx, i);
     HolTerm t = w32_ap(w, name, it);
+    if (i < 0 || i >= vs.len() || (name != "K256" && name != "H256")) { return new Ev{t: t, v: 0, th: none}; }
     Thm? th = unfold_norm(def, t);
     Thm? ds = hol_refl(it);
     for (int j = 0; j < depth; j += 1) {
@@ -158,5 +159,5 @@ Ev sha_const(Sha256Spec sp, string name, int i) {
         // DIV s 2 = n'
         ds = trans(ap_thm(ap_term_opt(const_named(w.ctx, "DIV"), ds), num_tm(w.ctx, 2)), bits_div2(bt, bits_rhs(ds)));
     }
-    return new Ev{t: t, v: vs[i % vs.len()], th: th};
+    return new Ev{t: t, v: vs[i], th: th};
 }

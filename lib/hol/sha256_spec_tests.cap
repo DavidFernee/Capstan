@@ -23,6 +23,11 @@ bool gives(Sha256Spec sp, Ev e, int want) {
     return false;
 }
 
+bool show_none(Ev e) {
+    if (let _th = e.th) { return false; }
+    return true;
+}
+
 List<int> ints(int a, int b, int c) {
     List<int> out = new List<int>();
     out.push(a);
@@ -54,6 +59,10 @@ test "SHA-256's constants are the standard's" {
     // every round constant and initial hash word, proved from the definitions
     for (int t = 0; t < 64; t += 1) { assert(gives(sp, sha_const(sp, "K256", t), k[t])); }
     for (int i = 0; i < 8; i += 1) { assert(gives(sp, sha_const(sp, "H256", i), h[i])); }
+    // an index outside the table is refused rather than wrapped
+    assert(show_none(sha_const(sp, "K256", 64)));
+    assert(show_none(sha_const(sp, "H256", 8)));
+    assert(show_none(sha_const(sp, "K256", -1)));
     // a different constant is not what is proved
     Ev k5 = sha_const(sp, "K256", 5);
     if (let th = k5.th) {
