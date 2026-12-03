@@ -349,7 +349,22 @@
       "kind": "all-must-verify"
     }
   },
-  "controlFlow": [],
+  "controlFlow": [
+    {
+      "compare": ">",
+      "function": "seachest_fail_from",
+      "limit": "0",
+      "reason": "selects-a-failure-scope",
+      "subject": "cause"
+    },
+    {
+      "compare": "<=",
+      "function": "seachest_pbkdf2",
+      "limit": "SEACHEST_PBKDF2_REG_SHORT_OUTPUT",
+      "reason": "selects-a-limit",
+      "subject": "length"
+    }
+  ],
   "indicator": [
     "builtins-within-registration",
     "handle-from-open",
@@ -487,6 +502,35 @@
         "SHA2-384",
         "SHA2-512"
       ],
+      "approval": {
+        "inputBytesMax": {
+          "accept": "<=",
+          "limit": {
+            "constant": "SEACHEST_MAX_APPROVED_KDF_INPUT",
+            "value": 8192
+          },
+          "subject": "ikm.len()",
+          "unit": "bytes"
+        },
+        "inputBytesMin": {
+          "accept": ">=",
+          "limit": {
+            "constant": "SEACHEST_MIN_APPROVED_KDF_INPUT",
+            "value": 28
+          },
+          "subject": "ikm.len()",
+          "unit": "bytes"
+        },
+        "outputBytesMax": {
+          "accept": "<=",
+          "limit": {
+            "constant": "SEACHEST_MAX_APPROVED_KDF_OUTPUT",
+            "value": 256
+          },
+          "subject": "length",
+          "unit": "bytes"
+        }
+      },
       "bounds": {
         "infoBytesMax": {
           "limit": {
@@ -758,6 +802,67 @@
         "SHA2-256",
         "SHA2-512"
       ],
+      "approval": {
+        "iterationsMax": {
+          "accept": "<=",
+          "limit": {
+            "local": "registered_iterations",
+            "values": [
+              {
+                "constant": "SEACHEST_PBKDF2_REG_LONG_ITERATIONS",
+                "value": 37500
+              },
+              {
+                "constant": "SEACHEST_PBKDF2_REG_SHORT_ITERATIONS",
+                "value": 600000
+              }
+            ]
+          },
+          "subject": "iterations",
+          "unit": "iterations"
+        },
+        "outputBytesMax": {
+          "accept": "<=",
+          "limit": {
+            "constant": "SEACHEST_PBKDF2_REG_MAX_OUTPUT",
+            "value": 512
+          },
+          "subject": "length",
+          "unit": "bytes"
+        },
+        "passwordBytesMax": {
+          "accept": "<=",
+          "limit": {
+            "literal": 128
+          },
+          "subject": "password.len()",
+          "unit": "bytes"
+        },
+        "passwordBytesMin": {
+          "accept": ">=",
+          "limit": {
+            "literal": 8
+          },
+          "subject": "password.len()",
+          "unit": "bytes"
+        },
+        "saltBytesMax": {
+          "accept": "<=",
+          "limit": {
+            "literal": 512
+          },
+          "subject": "salt.len()",
+          "unit": "bytes"
+        },
+        "saltBytesMin": {
+          "accept": ">=",
+          "limit": {
+            "literal": 16
+          },
+          "subject": "salt.len()",
+          "unit": "bytes"
+        }
+      },
       "bounds": {
         "iterationsMin": {
           "limit": {

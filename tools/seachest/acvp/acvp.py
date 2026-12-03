@@ -140,7 +140,9 @@ def pbkdf_group(g, run):
     out = []
     for t in g["tests"]:
         n = int(t["keyLen"])
-        if n % 8 or not 16 <= n // 8 <= 1024 or int(t["iterationCount"]) < 1000:
+        it = int(t["iterationCount"])
+        blocks = -(-(n // 8) // (PBKDF_HASH[g["hmacAlg"]] // 8))
+        if n % 8 or not 14 <= n // 8 <= 512 or not 1000 <= it <= 600000 // blocks:
             raise Skip("key length or iteration count outside the registration")
         r = run.ask(4, PBKDF_HASH[g["hmacAlg"]], t["iterationCount"], n // 8, h(t["password"].encode().hex()), h(t["salt"]))
         if failed(r):

@@ -113,7 +113,8 @@ def test_compiler(root, capstanc, cc, d, nt, table):
     r = run([sys.executable, "-I", os.path.join(tr, "tools/seachest/embed.py")])
     if r.returncode != 0:
         raise RuntimeError(f"embed.py failed: {(r.stdout + r.stderr)[:400]}")
-    r = run([capstanc, "build", "-o", os.path.join(d, "tc.c")] + [os.path.join(tr, n) for n in compiler_sources(root)])
+    # The compiler reaches Seachest's internals, which only a build that says so may do.
+    r = run([capstanc, "build", "--seachest-tests", "-o", os.path.join(d, "tc.c")] + [os.path.join(tr, n) for n in compiler_sources(root)])
     if r.returncode == 0:
         r = run([cc, "-O1", "-std=gnu11", "-w", "-I", os.path.join(root, "runtime"), os.path.join(d, "tc.c"), "-o", os.path.join(d, "tcapstanc")])
     if r.returncode != 0:

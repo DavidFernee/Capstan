@@ -388,6 +388,14 @@ string op_mldsa(SeachestModule m, List<List<int>> f) {
     List<int> sig = unhex(f[7]);
     if (mode == 1) { return verdict(sc_mldsa_verify(p, key, msg, sig)); }
     if (mode == 2) { return verdict(sc_mldsa_verify_mu(p, key, msg, sig)); }
+    // Pure verification of ML-DSA-87, the parameter set Seachest offers, goes through the
+    // service; the unregistered sets (answered as extra evidence) through the internals.
+    if (num(f[2]) == 87) {
+        match (seachest_verify(m, SEACHEST_MLDSA_87, key, msg, ctx, sig)) {
+            case Ok(valid, _a) { return verdict(valid); }
+            case Error(_why) { return "0"; }
+        }
+    }
     return verdict(sc_mldsa_verify_pure(p, key, msg, ctx, sig));
 }
 

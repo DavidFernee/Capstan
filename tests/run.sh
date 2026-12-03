@@ -51,6 +51,9 @@ SAN="-O1 -g -std=gnu11 $HARDEN_FLAGS -w -fsanitize=address,undefined -fno-saniti
 export ASAN_OPTIONS=detect_leaks=0:detect_stack_use_after_return=0
 PY="python3 -I"
 SRC=$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,native,seachest_embed}.cap "$ROOT"/lib/seachest/sha256.cap "$ROOT"/compiler/main.cap)
+# The compiler reaches Seachest's internals (its loader pins Seachest's files by SHA-256 and its
+# native backend seals Seachest's image), which only a build that says so may do.
+SRCF="--seachest-tests $SRC"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 pass=0; fail=0
 ok()  { pass=$((pass+1)); printf '  pass  %s\n' "$1"; }
@@ -1024,7 +1027,7 @@ for f in $(grep -l '^// expect-proved: ' "$ROOT"/tests/*/*.cap); do
   if [[ "$got" == "$want" && "$kept" == 0 ]] && cmp -s <("$tmp/rg" 2>&1; echo "exit $?") <("$tmp/rk" 2>&1; echo "exit $?"); then ok "$n  ($got checks proved; same result with --keep-checks)"
   else bad "$n" "proved $got, expected $want; --keep-checks still proved $kept"; fi
 done
-"$C" build -o "$tmp/self_rg.c" $SRC && proved=$(grep -o 'cap_[a-z_]*_proved(' "$tmp/self_rg.c" | wc -l | tr -d ' ')
+"$C" build -o "$tmp/self_rg.c" $SRCF && proved=$(grep -o 'cap_[a-z_]*_proved(' "$tmp/self_rg.c" | wc -l | tr -d ' ')
 total=$(grep -oE 'cap_(add|sub|mul|div|mod|neg|list_get|list_set|blist_get|blist_set|str_at)(_proved)?\(' "$tmp/self_rg.c" | wc -l | tr -d ' ')
 ok "the compiler's own code: $proved of $total checks proved unnecessary"
 
@@ -1296,7 +1299,7 @@ PYEOF
     ok "$out"
   else bad "native run-time words" "$out"; fi
   # Milestones N2-N4: the whole compiler, compiled natively.
-  if "$C" native -o "$tmp/capn1" --rt "$NRT" $SRC >"$tmp/capn.err" 2>&1 && chmod +x "$tmp/capn1"; then
+  if "$C" native -o "$tmp/capn1" --rt "$NRT" $SRCF >"$tmp/capn.err" 2>&1 && chmod +x "$tmp/capn1"; then
     # N2: the same diagnostics, status and generated C as the C-built compiler on every source.
     n2runs=0; n2fail=0
     for f in "$ROOT"/tests/accept/*.cap "$ROOT"/tests/reject/*.cap "$ROOT"/tests/diagnostics/*.cap "$ROOT"/tests/runtime/*.cap \
@@ -1313,21 +1316,21 @@ PYEOF
     done
     (( n2fail )) || ok "N2: the natively compiled compiler matches the C-built one on $n2runs check/build runs (diagnostics, status, generated C)"
     # N3: it compiles its own source to C byte-identical with the C-built compiler's.
-    if "$tmp/capn1" build -o "$tmp/capn-stage.c" $SRC >/dev/null 2>&1 && "$C" build -o "$tmp/capc-stage.c" $SRC >/dev/null 2>&1 && cmp -s "$tmp/capn-stage.c" "$tmp/capc-stage.c"; then
+    if "$tmp/capn1" build -o "$tmp/capn-stage.c" $SRCF >/dev/null 2>&1 && "$C" build -o "$tmp/capc-stage.c" $SRCF >/dev/null 2>&1 && cmp -s "$tmp/capn-stage.c" "$tmp/capc-stage.c"; then
       ok "N3: the native compiler compiles itself to C identical to the C-built compiler's"
     else bad "N3" "native compiler's C output for its own source differs"; fi
     # N5: the compiler with every freed block quarantined (CAPSTAN_GC_VERIFY): a missed
     # root anywhere in a full self-compilation would stop it or change its output.
     VSTRESS=""; (( FULL )) && VSTRESS="CAPSTAN_GC_STRESS=20000"
-    if env CAPSTAN_GC_VERIFY=1 $VSTRESS CAPSTAN_MAX_HEAP=2G "$tmp/capn1" build -o "$tmp/capn-verify.c" $SRC >/dev/null 2>&1 && cmp -s "$tmp/capn-verify.c" "$tmp/capc-stage.c"; then
+    if env CAPSTAN_GC_VERIFY=1 $VSTRESS CAPSTAN_MAX_HEAP=2G "$tmp/capn1" build -o "$tmp/capn-verify.c" $SRCF >/dev/null 2>&1 && cmp -s "$tmp/capn-verify.c" "$tmp/capc-stage.c"; then
       ok "N5: the native compiler compiles itself with every freed block quarantined${VSTRESS:+ ($VSTRESS)}, output identical"
     else bad "N5 compiler verify" "differs or stops under CAPSTAN_GC_VERIFY"; fi
     # N5: the same, within a 64 MiB heap, and (with --full) collecting every 500 allocations.
-    if CAPSTAN_MAX_HEAP=64M "$tmp/capn1" build -o "$tmp/capn-small.c" $SRC >/dev/null 2>&1 && cmp -s "$tmp/capn-small.c" "$tmp/capc-stage.c"; then
+    if CAPSTAN_MAX_HEAP=64M "$tmp/capn1" build -o "$tmp/capn-small.c" $SRCF >/dev/null 2>&1 && cmp -s "$tmp/capn-small.c" "$tmp/capc-stage.c"; then
       ok "N5: the native compiler compiles itself within a 64 MiB heap, output identical"
     else bad "N5 compiler heap" "the native compiler does not compile itself within 64 MiB"; fi
     if (( FULL )); then
-      if CAPSTAN_GC_STRESS=500 "$tmp/capn1" build -o "$tmp/capn-stress.c" $SRC >/dev/null 2>&1 && cmp -s "$tmp/capn-stress.c" "$tmp/capc-stage.c"; then
+      if CAPSTAN_GC_STRESS=500 "$tmp/capn1" build -o "$tmp/capn-stress.c" $SRCF >/dev/null 2>&1 && cmp -s "$tmp/capn-stress.c" "$tmp/capc-stage.c"; then
         ok "N5: the native compiler compiles itself collecting every 500 allocations, output identical"
       else bad "N5 compiler stress" "output differs under CAPSTAN_GC_STRESS=500"; fi
     fi
@@ -1350,7 +1353,7 @@ PYEOF
     # Independent image validation (tools/native_check.cap): permissions, layout, entry and
     # collector metadata of the executables just built, and negative controls.
     if "$C" build -o "$tmp/nchk.c" "$ROOT/tools/native_check.cap" >/dev/null 2>&1 && "$CC" $CFLAGS "$tmp/nchk.c" -o "$tmp/nchk" 2>/dev/null &&
-       "$C" native -o "$tmp/capnm" --map "$tmp/capnm.sym" --rt "$NRT" $SRC >/dev/null 2>&1; then
+       "$C" native -o "$tmp/capnm" --map "$tmp/capnm.sym" --rt "$NRT" $SRCF >/dev/null 2>&1; then
       vfail=0
       out="$("$tmp/nchk" "$tmp/capnm" "$tmp/capnm.sym" 2>&1)" || { bad "native_check" "rejects the native compiler: $out"; vfail=1; }
       for exe in "$tmp"/feat.n "$tmp"/maps.n "$tmp"/lex.n "$tmp"/cry.n "$tmp"/lsp.n "$tmp"/fmt.n; do
@@ -1379,11 +1382,11 @@ PYEOF
       (( vfail )) || ok "native_check independently validates the native executables (${out#ok: }); tampered images are rejected"
     else bad "native_check" "build failed"; fi
     # N4: the native compiler compiles itself natively, and that reproduces itself exactly.
-    if "$tmp/capn1" native -o "$tmp/capn2" --rt "$NRT" $SRC >/dev/null 2>&1 && chmod +x "$tmp/capn2" &&
-       "$tmp/capn2" native -o "$tmp/capn3" --rt "$NRT" $SRC >/dev/null 2>&1 && cmp -s "$tmp/capn1" "$tmp/capn2" && cmp -s "$tmp/capn2" "$tmp/capn3"; then
+    if "$tmp/capn1" native -o "$tmp/capn2" --rt "$NRT" $SRCF >/dev/null 2>&1 && chmod +x "$tmp/capn2" &&
+       "$tmp/capn2" native -o "$tmp/capn3" --rt "$NRT" $SRCF >/dev/null 2>&1 && cmp -s "$tmp/capn1" "$tmp/capn2" && cmp -s "$tmp/capn2" "$tmp/capn3"; then
       ok "N4: native fixpoint: the compiler rebuilds itself with no C compiler, assembler, linker or C library ($(wc -c < "$tmp/capn3") bytes)"
     else bad "N4" "the native compiler does not reproduce itself exactly"; fi
-    if [[ -f "$ROOT/build/stage1.py" ]] && python3 "$ROOT/build/stage1.py" native -o "$tmp/capn0" --rt "$NRT" $SRC >/dev/null 2>&1 && cmp -s "$tmp/capn0" "$tmp/capn1"; then
+    if [[ -f "$ROOT/build/stage1.py" ]] && python3 "$ROOT/build/stage1.py" native -o "$tmp/capn0" --rt "$NRT" $SRCF >/dev/null 2>&1 && cmp -s "$tmp/capn0" "$tmp/capn1"; then
       ok "N4: the Python seed emits the native compiler directly, identical to the fixpoint (a bootstrap with no C compiler at any step)"
     else bad "N4 seed" "stage 1 under Python does not produce the native fixpoint"; fi
   else bad "native compiler" "the compiler does not compile natively: $(head -3 "$tmp/capn.err")"; fi
@@ -1534,7 +1537,7 @@ else bad "churn" "$stats"; fi
 if CAPSTAN_GC_STRESS=1 "$tmp/integ" | diff -q - "$ROOT/tests/gc/integrity.out" >/dev/null; then ok "integrity with a collection on every allocation"; else bad "integrity" "values changed under GC stress"; fi
 "$C" build -o "$tmp/grant_roots.c" "$ROOT/tests/gc/grant_roots.cap" >/dev/null && "$CC" $CFLAGS "$tmp/grant_roots.c" -o "$tmp/grant_roots"
 if CAPSTAN_GC_STRESS=1 "$tmp/grant_roots" | diff -q - "$ROOT/tests/gc/grant_roots.out" >/dev/null; then ok "grant and policy arguments remain rooted under GC stress"; else bad "grant GC roots" "grant or policy arguments did not survive collection"; fi
-if CAPSTAN_GC_STRESS=1000 "$C" build -o "$tmp/gcself.c" $SRC && "$C" build -o "$tmp/self.c" $SRC && cmp -s "$tmp/gcself.c" "$tmp/self.c"; then ok "compiler output identical under GC stress"; else bad "gc self-compile" "output differs"; fi
+if CAPSTAN_GC_STRESS=1000 "$C" build -o "$tmp/gcself.c" $SRCF && "$C" build -o "$tmp/self.c" $SRCF && cmp -s "$tmp/gcself.c" "$tmp/self.c"; then ok "compiler output identical under GC stress"; else bad "gc self-compile" "output differs"; fi
 
 section "limits"
 $PY -c "n=100000; open('$tmp/deep.cap','w').write('int main() { return ' + '('*n + '1' + ')'*n + '; }\n')"
@@ -1556,9 +1559,9 @@ if out="$($PY "$ROOT/tests/fuzz/gen.py" $DIFF_N "${FUZZ_SEED:-$RANDOM}" 2>&1)"; 
 if out="$($PY "$ROOT/tests/fuzz/mutate.py" $MUT_N "${FUZZ_SEED:-$RANDOM}" 2>&1)"; then ok "$out"; else bad "mutation fuzz" "$out"; fi
 
 section "sanitizers"
-"$C" build -o "$tmp/ref.c" $SRC    # reference output for this checkout's paths
+"$C" build -o "$tmp/ref.c" $SRCF    # reference output for this checkout's paths
 if "$CC" $SAN "$ROOT/build/stage3.c" -o "$tmp/san" 2>/dev/null; then
-  if CAPSTAN_GC_STRESS=3000 "$tmp/san" build -o "$tmp/san.c" $SRC && cmp -s "$tmp/san.c" "$tmp/ref.c"; then ok "compiler under ASan+UBSan (with GC stress) reproduces itself"; else bad "sanitized compiler" "failed"; fi
+  if CAPSTAN_GC_STRESS=3000 "$tmp/san" build -o "$tmp/san.c" $SRCF && cmp -s "$tmp/san.c" "$tmp/ref.c"; then ok "compiler under ASan+UBSan (with GC stress) reproduces itself"; else bad "sanitized compiler" "failed"; fi
   "$CC" $SAN "$ROOT/tests/unit/test_runtime.c" -o "$tmp/unit_san" && "$tmp/unit_san" >/dev/null && ok "runtime unit tests under ASan+UBSan" || bad "unit sanitized" "failed"
   sanfail=0
   for f in "$ROOT"/tests/accept/*.cap "$ROOT"/examples/*.cap "$ROOT"/tests/gc/integrity.cap; do
@@ -1572,14 +1575,14 @@ else
 fi
 
 section "bootstrap"
-if "$C" build -o "$tmp/self.c" $SRC && "$CC" $CFLAGS "$tmp/self.c" -o "$tmp/self" && "$tmp/self" build -o "$tmp/self2.c" $SRC && cmp -s "$tmp/self.c" "$tmp/self2.c"; then ok "compiler reproduces itself byte for byte"; else bad "fixpoint" "self-compilation differs"; fi
-if "$C" check --strict --release $SRC >"$tmp/log" 2>&1; then ok "compiler passes its own --strict --release checks"; else bad "strict" "$(head -3 "$tmp/log")"; fi
+if "$C" build -o "$tmp/self.c" $SRCF && "$CC" $CFLAGS "$tmp/self.c" -o "$tmp/self" && "$tmp/self" build -o "$tmp/self2.c" $SRCF && cmp -s "$tmp/self.c" "$tmp/self2.c"; then ok "compiler reproduces itself byte for byte"; else bad "fixpoint" "self-compilation differs"; fi
+if "$C" check --strict --release $SRCF >"$tmp/log" 2>&1; then ok "compiler passes its own --strict --release checks"; else bad "strict" "$(head -3 "$tmp/log")"; fi
 if "$CC" $WFLAGS "$ROOT/build/stage3.c" -o "$tmp/werror" 2>"$tmp/cc"; then ok "compiler's generated C is warning-free"; else bad "compiler -Werror" "$(head -3 "$tmp/cc")"; fi
 for alt in clang gcc; do
   command -v $alt >/dev/null && [[ "$($alt --version 2>&1)" != "$($CC --version 2>&1)" ]] || continue
-  if $alt $CFLAGS "$ROOT/build/stage3.c" -o "$tmp/alt" && "$tmp/alt" build -o "$tmp/alt.c" $SRC && cmp -s "$tmp/alt.c" "$tmp/ref.c"; then ok "compiler built with $alt reproduces itself"; else bad "$alt" "differs"; fi
+  if $alt $CFLAGS "$ROOT/build/stage3.c" -o "$tmp/alt" && "$tmp/alt" build -o "$tmp/alt.c" $SRCF && cmp -s "$tmp/alt.c" "$tmp/ref.c"; then ok "compiler built with $alt reproduces itself"; else bad "$alt" "differs"; fi
 done
-rm -f "$tmp/s0.py"; $PY "$ROOT/bootstrap/capstan0.py" "$tmp/s1.py" $SRC && $PY "$tmp/s1.py" build -o "$tmp/s1.c" $SRC && cmp -s "$tmp/s1.c" "$tmp/ref.c" \
+rm -f "$tmp/s0.py"; $PY "$ROOT/bootstrap/capstan0.py" "$tmp/s1.py" $SRC && $PY "$tmp/s1.py" build -o "$tmp/s1.c" $SRCF && cmp -s "$tmp/s1.c" "$tmp/ref.c" \
   && ok "stage 0 still bootstraps to the identical compiler" || bad "stage 0 bootstrap" "differs"
 
 section "examples"

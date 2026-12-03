@@ -17,9 +17,9 @@ the limits `lib/seachest/` enforces:
 | SHA3-256, SHA3-512 | byte-oriented messages, 0–65,536 bits; Monte Carlo test | `seachest_digest` |
 | HMAC-SHA2-256/384/512 | key 112–8,192 bits; tag 128 bits to the full length | `SEACHEST_MIN_MAC_KEY`, `SEACHEST_MAX_MAC_KEY`, `SEACHEST_MIN_MAC_TAG` |
 | ACVP-AES-GCM | AES-256, 96-bit IV made by the module (8.2.2), 128-bit tag; encrypt and decrypt | `sc_gcm_refusal`; the IV is never caller-chosen |
-| hmacDRBG (SP 800-90A r1) | HMAC-SHA-512, with and without prediction resistance, reseed | `SC_DRBG_MIN_ENTROPY` (256 bits), `SC_DRBG_MIN_NONCE` (128 bits) |
-| PBKDF | HMAC-SHA2-256 and HMAC-SHA2-512; at least 1,000 iterations; output 112–4,096 bits | `seachest_pbkdf2`, `SC_PBKDF2_*` |
-| KDA HKDF (SP 800-56C r2) | HMAC-SHA2-256/384/512, default or random salt, hybrid shared secret Z ‖ T | `seachest_hkdf` |
+| hmacDRBG (SP 800-90A r1) | HMAC-SHA-512, with and without prediction resistance, reseed | `SC_DRBG_MIN_ENTROPY` (256 bits), `SC_DRBG_MIN_NONCE` (128 bits). The module's own instantiation uses 512 bits of entropy input and of nonce and a personalisation string of at most 512 bits (`SC_DRBG_MAX_PERSO`), all registered; `vectors/local` checks those lengths |
+| PBKDF | HMAC-SHA2-256 and HMAC-SHA2-512; password 8–128 bytes, salt 128–4,096 bits; output 112–256 bits with 1,000–600,000 iterations (`hash_password()` uses 600,000), or 264–4,096 bits with 1,000–37,500 iterations | `seachest_pbkdf2`, `SEACHEST_PBKDF2_REG_*`; approved only in these ranges. The work limit (`SC_PBKDF2_MAX_WORK`) accepts more for some longer outputs (a SHA-512 output of 33–64 bytes is one block); those results are not approved |
+| KDA HKDF (SP 800-56C r2) | HMAC-SHA2-256/384/512, default or random salt, hybrid shared secret Z ‖ T; Z of 224–65,536 bits; L = 2,048 bits | `seachest_hkdf`; approved only with 224–65,536 bits of input (`SEACHEST_MIN_APPROVED_KDF_INPUT`, `SEACHEST_MAX_APPROVED_KDF_INPUT`) and at most 2,048 bits of output. The KEM's derivation uses its own fixed-info encoding (Security Policy §13, item 9) |
 | ECDSA (FIPS 186-5) | keyGen by testing candidates, keyVer, sigGen and sigVer: P-256 with SHA2-256, P-384 with SHA2-384 | `seachest_sign`, `seachest_verify` |
 | KAS-ECC-SSC (SP 800-56A r3) | One-Pass DH, C(1e, 1s): the module's ephemeral-static key establishment; P-256 and P-384, initiator (ephemeral key) and responder (static key) | `seachest_kem_*` (the ECDH kinds and the hybrid's ECDH half) |
 | ML-KEM (FIPS 203) | ML-KEM-1024: keyGen, encapsulation, decapsulation, both key checks | `seachest_kem_*` |
@@ -41,7 +41,10 @@ that the shared code is right; they are not claimed.)
   `lib/seachest/api.cap`, the code paths programs use. It calls the internals only where
   ACVP needs what the services rightly never give out or take in: a private key (ECDSA
   keyGen, KAS validation), caller-chosen randomness (the DRBG's entropy input, ML-KEM's
-  seeds and m, ML-DSA's seed), or ML-DSA's internal interface.
+  seeds and m, ML-DSA's seed), or ML-DSA's internal interface; and for the parameter sets
+  Seachest does not offer (ML-KEM-512/768, ML-DSA-44/65), which it answers as extra evidence
+  that the shared code is right. It is a build of Seachest's own tests, so it is compiled
+  with `--seachest-tests`.
 - [`tools/seachest/acvp/acvp.py`](../../tools/seachest/acvp/acvp.py) turns an ACVP prompt
   into requests and assembles the ACVP response (`acvp.py answer RUNNER prompt.json
   response.json`). As in libacvp's harness for OpenSSL, the KDA's fixed info is assembled
@@ -88,7 +91,7 @@ To repeat the run against the full samples:
 ```sh
 git clone --depth 1 --filter=blob:none --sparse https://github.com/usnistgov/ACVP-Server.git
 (cd ACVP-Server && git sparse-checkout set gen-val/json-files)
-build/capstanc native -o runner --rt lib/native/rt.cap lib/seachest/api.cap tests/seachest/acvp/runner.cap && chmod +x runner
+build/capstanc native --seachest-tests -o runner --rt lib/native/rt.cap lib/seachest/api.cap tests/seachest/acvp/runner.cap && chmod +x runner
 cd ACVP-Server/gen-val/json-files
 SEACHEST_ACVP_OWN_RANDOMNESS=1 python3 -I path/to/tools/seachest/acvp/acvp.py check path/to/runner SHA2-256-1.0 ...
 ```

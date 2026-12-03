@@ -132,7 +132,7 @@ def main():
     todo = cases()
     with tempfile.TemporaryDirectory() as d:
         c, exe = os.path.join(d, "p.c"), os.path.join(d, "p")
-        built = subprocess.run([capstanc, "build", "--strict", "-o", c] + srcs, capture_output=True, text=True)
+        built = subprocess.run([capstanc, "build", "--strict", "--seachest-tests", "-o", c] + srcs, capture_output=True, text=True)
         if built.returncode != 0:
             print("FAIL l3-aes-gcm does not compile with --strict:\n" + (built.stdout + built.stderr)[-2000:])
             return 1
