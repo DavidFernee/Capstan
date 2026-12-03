@@ -1291,6 +1291,10 @@ PYEOF
   if out="$($PY "$ROOT/tests/native/checked_collector.py" "$ROOT" "$C" "$tmp/checked-collector" 2>&1)"; then
     ok "native collector: $out"
   else bad "native collector checked memory" "$out"; fi
+  # Run-time state starts zero whatever the executable file holds (review of #821).
+  if out="$($PY "$ROOT/tests/native/runtime_words.py" "$ROOT" "$C" 2>&1)"; then
+    ok "$out"
+  else bad "native run-time words" "$out"; fi
   # Milestones N2-N4: the whole compiler, compiled natively.
   if "$C" native -o "$tmp/capn1" --rt "$NRT" $SRC >"$tmp/capn.err" 2>&1 && chmod +x "$tmp/capn1"; then
     # N2: the same diagnostics, status and generated C as the C-built compiler on every source.
