@@ -660,6 +660,17 @@ static int64_t cap_seachest_process_flags(int64_t set, int64_t loc) {
     return cap_seachest_flags;
 }
 
+/* seachest_jitter_steps(steps): the noise source's calibration, kept for the process.
+   Written once, by the first source to calibrate (a power of two from 64 to 65,536); 0
+   reads it, and 0 back means none has calibrated yet. */
+static int64_t cap_seachest_jitter;
+static int64_t cap_seachest_jitter_steps(int64_t steps, int64_t loc) {
+    if (CAP_UNLIKELY(steps != 0 && (steps < 64 || steps > 65536 || (steps & (steps - 1)) != 0)))
+        cap_panic("seachest_jitter_steps() is not a power of two from 64 to 65536", "CWE-682", loc);
+    if (cap_seachest_jitter == 0) cap_seachest_jitter = steps;
+    return cap_seachest_jitter;
+}
+
 /* seachest_clock_ns(): CLOCK_MONOTONIC in nanoseconds, for Seachest and its tests only
    (the checker enforces that); 0 if the clock cannot be read. */
 static int64_t cap_seachest_clock_ns(void) {

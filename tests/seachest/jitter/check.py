@@ -20,7 +20,12 @@ x86-64, the validated module; with the C backend elsewhere) and checks:
   either calibrate and pass the health tests or refuse to start cleanly: whether 100 ns
   ticks carry enough jitter depends on the machine, but a random health-test failure is
   never acceptable. A 2 ms clock and a frozen clock must make the source refuse to start,
-  with the module's reason. It never falls back to another source.
+  with the module's reason. It never falls back to another source;
+- calibration runs once per process: the first source keeps its walk length
+  (seachest_jitter_steps), a second source reuses it, the kept value cannot be rewritten,
+  and a value that is not a power of two from 64 to 65,536 stops the program (CWE-682).
+  Natively, a value preset in the executable's data word is cleared at start-up, so it
+  cannot set the walk length without calibrating.
 """
 import math, os, platform, subprocess, sys, tempfile
 
@@ -44,6 +49,69 @@ def build(capstanc, cc, flags, files, exe, native):
 
 def field(head, name):
     return head[head.index(name) + 1] if name in head else "?"
+
+
+JITTER_WORD = 4960   # compiler/native.cap ND_SEACHEST_JITTER
+DATA_BASE = 0x10000000
+
+
+def file_offset(image, vaddr):
+    """The file offset of virtual address vaddr in a 64-bit ELF executable's PT_LOAD segments."""
+    phoff = int.from_bytes(image[32:40], "little")
+    size, count = int.from_bytes(image[54:56], "little"), int.from_bytes(image[56:58], "little")
+    for i in range(count):
+        ph = image[phoff + i * size: phoff + (i + 1) * size]
+        if int.from_bytes(ph[0:4], "little") != 1:
+            continue
+        off, va, filesz = (int.from_bytes(ph[k:k + 8], "little") for k in (8, 16, 32))
+        if va <= vaddr < va + filesz:
+            return off + vaddr - va
+    return -1
+
+
+def once_per_process(capstanc, cc, flags, native):
+    """The kept calibration: reused, write-once, range-checked, cleared at start-up."""
+    prog = [os.path.join(ROOT, "lib", "seachest", "jitter.cap"), os.path.join(HERE, "once.cap")]
+    with tempfile.TemporaryDirectory() as d:
+        exe = os.path.join(d, "once")
+        if native:
+            r = subprocess.run([capstanc, "native", "--seachest-tests", "-o", exe, "--rt", os.path.join(ROOT, "lib", "native", "rt.cap")] + prog,
+                               capture_output=True, text=True)
+        else:
+            r = subprocess.run([capstanc, "build", "--strict", "--seachest-tests", "-o", exe + ".c"] + prog, capture_output=True, text=True)
+            if r.returncode == 0:
+                r = subprocess.run([cc] + flags + [exe + ".c", "-o", exe, "-lm"], capture_output=True, text=True)
+        if r.returncode != 0:
+            return "FAIL the once-per-process program does not build:\n" + (r.stdout + r.stderr)[-1500:]
+        os.chmod(exe, 0o700)
+        p = subprocess.run([exe], capture_output=True, text=True, timeout=600)
+        lines = p.stdout.splitlines()
+        got = dict((l.split()[0], l.split()[1:]) for l in lines if l.split())
+        if p.returncode != 0 or got.get("start") != ["0"] or "first" not in got or "second" not in got or "rewrite" not in got:
+            return "FAIL the once-per-process program (exit %d): %s" % (p.returncode, (p.stdout + p.stderr)[-500:])
+        first, kept = got["first"][0], got["first"][2]
+        if first == "0" or kept != first or got["second"] != [first] or got["rewrite"] != [first]:
+            return "FAIL the first source's walk length must be kept, reused by the second and never rewritten: %s" % "; ".join(lines)
+        q = subprocess.run([exe, "bad"], capture_output=True, text=True, timeout=60)
+        if q.returncode == 0 or "bad accepted" in q.stdout or "CWE-682" not in q.stderr:
+            return "FAIL seachest_jitter_steps(100) must stop the program (CWE-682), exit %d: %s" % (q.returncode, (q.stdout + q.stderr)[-300:])
+        preset = "not applicable (C build)"
+        if native:
+            with open(exe, "rb") as f:
+                image = bytearray(f.read())
+            off = file_offset(image, DATA_BASE + JITTER_WORD)
+            if off < 0:
+                return "FAIL the noise source's data word is not in the executable's file image"
+            image[off:off + 8] = (64).to_bytes(8, "little")
+            pre = os.path.join(d, "preset")
+            with open(pre, "wb") as f:
+                f.write(image)
+            os.chmod(pre, 0o700)
+            q = subprocess.run([pre], capture_output=True, text=True, timeout=600)
+            if not q.stdout.startswith("start 0\n"):
+                return "FAIL a calibration preset in the executable must be cleared at start-up: %s" % (q.stdout + q.stderr)[-300:]
+            preset = "a preset in the executable is cleared"
+        return "calibration kept for the process (%s steps, reused, write-once, 100 refused); %s" % (first, preset)
 
 
 def coarse_clock(capstanc, cc, flags, api):
@@ -118,14 +186,18 @@ def main():
     if h_mcv < h:
         print("FAIL most-common-value estimate %.2f bits per sample is below the module's H = %d" % (h_mcv, h))
         return 1
+    once = once_per_process(capstanc, cc, flags, native)
+    if once.startswith("FAIL"):
+        print(once)
+        return 1
     coarse = coarse_clock(capstanc, cc, flags, api)
     if coarse.startswith("FAIL"):
         print(coarse)
         return 1
     build_name = "native" if native else "C"
     print("seachest jitter: %d raw samples pass the module's health tests at H = %d (cutoffs %s and %s); "
-          "most-common-value estimate %.2f bits per sample; calibrated to quantum %s ns, %s steps; %s build; %s"
-          % (n, h, head[3], head[5], h_mcv, field(head, "quantum"), field(head, "steps"), build_name, coarse))
+          "most-common-value estimate %.2f bits per sample; calibrated to quantum %s ns, %s steps; %s build; %s; %s"
+          % (n, h, head[3], head[5], h_mcv, field(head, "quantum"), field(head, "steps"), build_name, once, coarse))
     return 0
 
 

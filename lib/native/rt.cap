@@ -97,6 +97,21 @@ int rt_seachest_process_flags(int set, int loc) {
     return now;
 }
 
+// seachest_jitter_steps(steps): the noise source's calibration, kept for the process in a
+// fixed data word (cleared at start-up). Written once, by the first source to calibrate: a
+// power of two from 64 to 65,536; 0 reads it. As in the C runtime.
+int rt_seachest_jitter_steps(int steps, int loc) {
+    if (steps != 0 && (steps < 64 || steps > 65536 || (steps & (steps - 1)) != 0)) {
+        rt_panic("seachest_jitter_steps() is not a power of two from 64 to 65536", "CWE-682", loc);
+    }
+    int kept = rt_word(RT_D_SEACHEST_JITTER);
+    if (kept == 0 && steps != 0) {
+        rt_set_word(RT_D_SEACHEST_JITTER, steps);
+        kept = steps;
+    }
+    return kept;
+}
+
 // seachest_code_block(): the image Seachest's integrity test hashes: all of this
 // executable's code, then Seachest's literal range, as the backend sealed them
 // (ND_SEACHEST_CODE, ND_SEACHEST_DATA: [start][end]). Read
@@ -433,7 +448,8 @@ const int RT_D_SEACHEST = 4888;
 const int RT_D_SEACHEST_CODE = 4896;
 const int RT_D_SEACHEST_DATA = 4912;
 const int RT_D_SEACHEST_DIGEST = 4928;
-const int RT_D_FIXED_END = 4960;
+const int RT_D_SEACHEST_JITTER = 4960;
+const int RT_D_FIXED_END = 4968;
 const int RT_BOOT_HEAP = 1048576;
 
 // A failed check. No allocation: the heap may be what is wrong.

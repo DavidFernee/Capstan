@@ -9,8 +9,9 @@
 // (seachest_clock_ns, divided by the unit it counts in). Only the low bits are used: the
 // high bits change slowly and carry little entropy.
 //
-// Calibration (sc_jitter_new) fits the work to the timer, as each fresh source starts:
-// it measures the clock's quantum from back-to-back reads (never trusting a reported
+// Calibration (sc_jitter_new) fits the work to the timer, once per process: the first
+// source to calibrate keeps its walk length (seachest_jitter_steps), and later sources
+// reuse it. It measures the clock's quantum from back-to-back reads (never trusting a reported
 // resolution), then doubles the walk from 64 steps until the samples are spread enough,
 // up to 65,536 steps. A clock that never moves, or one too coarse at 65,536 steps,
 // makes the source refuse to start, and the module fails closed: there is no other
@@ -122,9 +123,21 @@ private ScJitter sc_jitter_new() {
         j.quantum = 1;
         return j;
     }
+    // A walk length an earlier source chose in this process is kept (seachest_jitter_steps),
+    // so calibration runs once per process. The quantum is still measured afresh, and the
+    // health tests still check every sample, so a kept length that stops spreading the
+    // samples fails closed like any other.
+    int kept = seachest_jitter_steps(0);
+    if (kept != 0) {
+        j.steps = kept;
+        return j;
+    }
     for (int steps = SC_JITTER_MIN_STEPS; steps <= SC_JITTER_MAX_STEPS; steps = steps * 2) {
         j.steps = steps;
-        if (sc_jitter_spread(j)) { return j; }
+        if (sc_jitter_spread(j)) {
+            seachest_jitter_steps(steps);
+            return j;
+        }
     }
     j.steps = 0;
     return j;

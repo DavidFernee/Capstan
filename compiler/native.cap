@@ -87,7 +87,8 @@ const int ND_SEACHEST = 4888;              // Seachest's process-wide flags (sea
 const int ND_SEACHEST_CODE = 4896;         // [start][end]
 const int ND_SEACHEST_DATA = 4912;         // [start][end]
 const int ND_SEACHEST_DIGEST = 4928;       // 32 bytes
-const int ND_FIXED_END = 4960;
+const int ND_SEACHEST_JITTER = 4960;       // the noise source's calibration (seachest_jitter_steps)
+const int ND_FIXED_END = 4968;
 const int NX_SMALL_BLOCK = 512;
 const int NX_PANIC_RESERVE = 65536;        // beyond the heap limit, for the CWE-400 message            // blocks up to this size have exact-size free lists
 const int NX_IN_CAP = 65536;
@@ -2089,6 +2090,7 @@ string prelude_builtin(string f) {
     if (f == "seachest_code_block") { return "rt_seachest_code_block"; }
     if (f == "seachest_code_digest") { return "rt_seachest_code_digest"; }
     if (f == "seachest_clock_ns") { return "rt_seachest_clock_ns"; }
+    if (f == "seachest_jitter_steps") { return "rt_seachest_jitter_steps"; }
     if (f == "secret_env") { return "rt_secret_env"; }
     if (f == "secret_eq") { return "rt_ct_eq"; }
     if (f == "assert") { return "rt_assert"; }
@@ -2217,7 +2219,7 @@ void nx_call(NGen g, Node e) {
             tpush(g, nx_ref(ty_of(e.kids[i])));
         }
         int n2 = e.kids.len();
-        if (f == "read_file" || f == "args" || f == "taint_char" || f == "read_line" || f == "read_bytes" || f == "secret_env" || f == "assert" || f == "os_random_bytes" || f == "seachest_fail_closed" || f == "seachest_process_flags") {
+        if (f == "read_file" || f == "args" || f == "taint_char" || f == "read_line" || f == "read_bytes" || f == "secret_env" || f == "assert" || f == "os_random_bytes" || f == "seachest_fail_closed" || f == "seachest_process_flags" || f == "seachest_jitter_steps") {
             push_loc(g, e);
             n2 += 1;
         }
@@ -2734,6 +2736,9 @@ void emit_start(NGen g, List<Node> decls) {
     // (independent review of #792). This code is inside the sealed, hashed region.
     mov_ri(g, RCX, 0);
     store(g, RDX, ND_SEACHEST, RCX);
+    // Likewise the noise source's kept calibration: a value preset in the file would set the
+    // walk length without calibrating.
+    store(g, RDX, ND_SEACHEST_JITTER, RCX);
     // A small start-up heap, enough to read the environment and choose the limit. No
     // collection yet: every allocation takes the slow path, which only bumps.
     mov_ri(g, RDX, NX_DATA_BASE);
