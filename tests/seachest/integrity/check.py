@@ -142,7 +142,7 @@ def main():
                 return 1
             image = bytearray(clean)
             image[off] ^= 0x01
-            cb = os.path.join(d, "in_cov")
+            cb = os.path.join(d, "in_cov_%d" % off)
             with open(cb, "wb") as f:
                 f.write(image)
             os.chmod(cb, 0o700)
