@@ -115,9 +115,10 @@ practice:
   its DRBG from caller bytes so tests are reproducible, and it reports itself as a test
   handle;
 - **parameters outside those validated:** not approved, though the service still answers.
-  HKDF is approved with at least 28 bytes of input key material and at most 256 bytes of
-  output. PBKDF2 is approved with an 8–128-byte password, a 16–512-byte salt and at most
-  512 bytes of output (the ranges registered for algorithm testing:
+  HKDF is approved with 28 to 8,192 bytes of input key material and at most 256 bytes of
+  output. PBKDF2 is approved with an 8–128-byte password, a 16–512-byte salt, at most
+  512 bytes of output, and at most 600,000 iterations for an output of up to 32 bytes or
+  37,500 for a longer one (the ranges registered for algorithm testing:
   [ACVP.md](ACVP.md));
 - **sealing under an imported AEAD key:** not approved (below);
 - **a zeroised handle, or any handle once the process is in the error state:** its status

@@ -92,10 +92,21 @@ const int SEACHEST_MIN_PBKDF2_ITERATIONS = 1000;
 // The shortest HKDF input key material an approved result may have: 224 bits, the
 // smallest shared secret registered for CAVP testing (KDA HKDF).
 const int SEACHEST_MIN_APPROVED_KDF_INPUT = 28;
+// The longest HKDF input key material an approved result may have: 65,536 bits, the largest
+// shared secret registered (KDA HKDF, "z"). The service accepts up to SEACHEST_MAX_KDF_INPUT.
+const int SEACHEST_MAX_APPROVED_KDF_INPUT = 8192;
 // The longest HKDF output an approved result may have: 2,048 bits, the length registered for
 // CAVP testing (KDA HKDF, "l").
 const int SEACHEST_MAX_APPROVED_KDF_OUTPUT = 256;
 const int SEACHEST_MAX_INFO = 1024;
+// PBKDF2's registered iteration counts (PBKDF): up to 600,000 for an output of at most
+// 32 bytes, and up to 37,500 for a longer one (33..512 bytes), for either hash. The work limit
+// (sc_pbkdf2) accepts more than that for SHA-512 outputs of 33..64 bytes and for SHA-256
+// outputs of 33..37 bytes; those results are not approved.
+const int SEACHEST_PBKDF2_REG_SHORT_OUTPUT = 32;
+const int SEACHEST_PBKDF2_REG_SHORT_ITERATIONS = 600000;
+const int SEACHEST_PBKDF2_REG_LONG_ITERATIONS = 37500;
+const int SEACHEST_PBKDF2_REG_MAX_OUTPUT = 512;
 const int SEACHEST_MAX_CONTEXT = 255;
 // Random 96-bit IVs: at most 2^32 invocations per key (SP 800-38D §8.3).
 const int SEACHEST_GCM_MAX_USES = 4294967296;
@@ -473,10 +484,11 @@ SeachestBytes seachest_hkdf(SeachestModule m, int alg, List<int> ikm, List<int> 
     List<int> out = sc_hkdf(alg, salt, ikm, info, length);
     if (out.len() != length) { return SeachestBytes.Error("HKDF refused its parameters"); }
     // Approved only within the parameters registered for CAVP testing
-    // (tools/seachest/acvp/registration.json, KDA HKDF): a shared secret of at least 224
+    // (tools/seachest/acvp/registration.json, KDA HKDF): a shared secret of 224 to 65,536
     // bits and at most 2,048 bits of output. Outside them HKDF still derives, but the result
     // is not approved.
-    return SeachestBytes.Ok(out, seachest_approved(m) && ikm.len() >= SEACHEST_MIN_APPROVED_KDF_INPUT && length <= SEACHEST_MAX_APPROVED_KDF_OUTPUT);
+    bool registered = ikm.len() >= SEACHEST_MIN_APPROVED_KDF_INPUT && ikm.len() <= SEACHEST_MAX_APPROVED_KDF_INPUT && length <= SEACHEST_MAX_APPROVED_KDF_OUTPUT;
+    return SeachestBytes.Ok(out, seachest_approved(m) && registered);
 }
 
 // PBKDF2-HMAC-SHA-256/512 (SP 800-132): password at most 256 bytes, salt 16..1024 bytes,
@@ -491,11 +503,14 @@ SeachestBytes seachest_pbkdf2(SeachestModule m, int alg, List<int> password, Lis
     if (out.len() != length) { return SeachestBytes.Error("PBKDF2 parameters out of range"); }
     // Approved only within the parameters registered for CAVP testing
     // (tools/seachest/acvp/registration.json, PBKDF): a password of 8..128 bytes, a salt of
-    // 16..512 bytes and an output of at most 512 bytes; the iteration counts registered
-    // (up to 600,000 for one-block outputs, 37,500 for longer ones) are exactly those the
-    // work limit (sc_pbkdf2) accepts. Outside them the derivation still works, but the
-    // result is not approved.
-    bool registered = password.len() >= 8 && password.len() <= 128 && salt.len() >= 16 && salt.len() <= 512 && length <= 512;
+    // 16..512 bytes, an output of at most 512 bytes, and at most 600,000 iterations for an
+    // output of up to 32 bytes or 37,500 for a longer one. The work limit (sc_pbkdf2) accepts
+    // some combinations beyond those (a SHA-512 output of 33..64 bytes is one block, so up to
+    // 600,000 iterations): the derivation works, but the result is not approved.
+    int registered_iterations = SEACHEST_PBKDF2_REG_LONG_ITERATIONS;
+    if (length <= SEACHEST_PBKDF2_REG_SHORT_OUTPUT) { registered_iterations = SEACHEST_PBKDF2_REG_SHORT_ITERATIONS; }
+    bool registered = password.len() >= 8 && password.len() <= 128 && salt.len() >= 16 && salt.len() <= 512
+        && length <= SEACHEST_PBKDF2_REG_MAX_OUTPUT && iterations <= registered_iterations;
     return SeachestBytes.Ok(out, seachest_approved(m) && registered);
 }
 

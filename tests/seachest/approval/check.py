@@ -17,8 +17,13 @@ import os, platform, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
-WANT = ["hkdf-ikm-27 false", "hkdf-ikm-28 true", "hkdf-output-256 true", "hkdf-output-257 false",
+WANT = ["hkdf-ikm-27 false", "hkdf-ikm-28 true", "hkdf-ikm-8192 true", "hkdf-ikm-8193 false",
+        "hkdf-output-256 true", "hkdf-output-257 false",
         "pbkdf2-password-7 false", "pbkdf2-password-8 true", "pbkdf2-password-129 false", "pbkdf2-output-513 false",
+        "pbkdf2-salt-512 true", "pbkdf2-salt-513 false",
+        "pbkdf2-iter-600000-out-32 true", "pbkdf2-iter-37500-out-33 true", "pbkdf2-iter-37501-out-33 false",
+        "pbkdf2-iter-37500-out-64 true", "pbkdf2-iter-37501-out-64 false",
+        "pbkdf2-sha512-iter-37501-out-64 false", "pbkdf2-sha512-iter-600000-out-64 false",
         "gcm-seal-generated-key true", "gcm-seal-imported-key false", "gcm-open-imported-key true",
         "status-open true true", "status-zeroised false false"]
 
