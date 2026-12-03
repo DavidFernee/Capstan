@@ -1,0 +1,162 @@
+// SHA-256's functions and constants (FIPS 180-4 §4.1.2, §4.2.2) over 32-bit words, for the
+// Capstan HOL kernel: the first part of layer 3 of the proofs about Seachest's cryptography
+// (docs/architecture/HOL-CRYPTO.md).
+//
+//     CH x y z = (x AND y) XOR (NOT x AND z)
+//     MAJ x y z = (x AND y) XOR (x AND z) XOR (y AND z)
+//     BSIG0 x = ROTR 2 x XOR ROTR 13 x XOR ROTR 22 x       (Σ0)
+//     BSIG1 x = ROTR 6 x XOR ROTR 11 x XOR ROTR 25 x       (Σ1)
+//     SSIG0 x = ROTR 7 x XOR ROTR 18 x XOR SHR 3 x         (σ0)
+//     SSIG1 x = ROTR 17 x XOR ROTR 19 x XOR SHR 10 x       (σ1)
+//     K256 t = the t-th of the 64 round constants (§4.2.2), H256 i = the i-th initial hash
+//     word (§5.3.3)
+//
+// Each is a definition in the kernel. The tables are tries on the bits of the index:
+// K256 t = COND (ODD t) (...) (...) over DIV t 2, six levels down to the constants, so K256 t
+// reads t's low six bits (and H256 i its low three); the standard uses t from 0 to 63 and i
+// from 0 to 7. sha_fn proves the value of CH, MAJ or a sigma applied to numerals, by
+// unfolding it and evaluating the word operations (word32.cap); sha_const proves K256 t or
+// H256 i, walking the trie with ODD and DIV 2 on the index. The message schedule, the
+// compression function and padding come next.
+// Untrusted, like the other libraries.
+
+import "word32.cap";
+
+struct Sha256Spec {
+    Word32 w;
+    HolContext ctx;
+    Thm? ch_def;
+    Thm? maj_def;
+    Thm? bsig0_def;
+    Thm? bsig1_def;
+    Thm? ssig0_def;
+    Thm? ssig1_def;
+    Thm? k_def;
+    Thm? h_def;
+}
+
+// FIPS 180-4 §4.2.2: the first 32 bits of the fractional parts of the cube roots of the first
+// 64 primes.
+List<int> sha256_k_values() {
+    string hex = "428a2f98 71374491 b5c0fbcf e9b5dba5 3956c25b 59f111f1 923f82a4 ab1c5ed5 d807aa98 12835b01 243185be 550c7dc3 72be5d74 80deb1fe 9bdc06a7 c19bf174 e49b69c1 efbe4786 0fc19dc6 240ca1cc 2de92c6f 4a7484aa 5cb0a9dc 76f988da 983e5152 a831c66d b00327c8 bf597fc7 c6e00bf3 d5a79147 06ca6351 14292967 27b70a85 2e1b2138 4d2c6dfc 53380d13 650a7354 766a0abb 81c2c92e 92722c85 a2bfe8a1 a81a664b c24b8b70 c76c51a3 d192e819 d6990624 f40e3585 106aa070 19a4c116 1e376c08 2748774c 34b0bcb5 391c0cb3 4ed8aa4a 5b9cca4f 682e6ff3 748f82ee 78a5636f 84c87814 8cc70208 90befffa a4506ceb bef9a3f7 c67178f2";
+    return sha_hex_words(hex);
+}
+
+// FIPS 180-4 §5.3.3: the first 32 bits of the fractional parts of the square roots of the
+// first 8 primes.
+List<int> sha256_h_values() {
+    return sha_hex_words("6a09e667 bb67ae85 3c6ef372 a54ff53a 510e527f 9b05688c 1f83d9ab 5be0cd19");
+}
+
+List<int> sha_hex_words(string hex) {
+    List<int> out = new List<int>();
+    int v = 0;
+    int digits = 0;
+    for (int i = 0; i <= hex.len(); i += 1) {
+        int c = 32;
+        if (i < hex.len()) { c = hex.at(i); }
+        if (c == 32) {
+            if (digits > 0) { out.push(v); }
+            v = 0;
+            digits = 0;
+        } else {
+            int d = c - 48;
+            if (c >= 97) { d = c - 87; }
+            v = v * 16 + d;
+            digits += 1;
+        }
+    }
+    return out;
+}
+
+// \t. the trie on t's low `depth` bits whose leaves are vs: at level j, COND (ODD s) on the
+// entries with bit j set, else on those with it clear, where s is t divided by 2 j times.
+string sha_table(List<int> vs, int depth) { return "\\t. " + sha_trie(vs, depth, 0, 0, "t"); }
+
+string sha_trie(List<int> vs, int depth, int j, int base, string s) {
+    if (j == depth) { return "(" + binary(vs[base]) + ")"; }
+    string next = "(DIV (" + s + ") 2)";
+    return "(COND (ODD (" + s + ")) " + sha_trie(vs, depth, j + 1, base + (1 << j), next) + " " + sha_trie(vs, depth, j + 1, base, next) + ")";
+}
+
+Sha256Spec sha256_spec() { return sha256_spec_from(word32()); }
+
+Sha256Spec sha256_spec_from(Word32 w) {
+    HolContext ctx = ctx_with_vars(w.ctx);
+    ctx_vars(ctx, "x y z t", "num");
+    Sha256Spec sp = new Sha256Spec{w: w, ctx: ctx, ch_def: none, maj_def: none, bsig0_def: none, bsig1_def: none, ssig0_def: none, ssig1_def: none, k_def: none, h_def: none};
+    sp.ch_def = w32_define(ctx, "CH", "\\x y z. XOR32 (AND32 x y) (AND32 (NOT32 x) z)");
+    sp.maj_def = w32_define(ctx, "MAJ", "\\x y z. XOR32 (XOR32 (AND32 x y) (AND32 x z)) (AND32 y z)");
+    sp.bsig0_def = w32_define(ctx, "BSIG0", "\\x. XOR32 (XOR32 (ROTR 2 x) (ROTR 13 x)) (ROTR 22 x)");
+    sp.bsig1_def = w32_define(ctx, "BSIG1", "\\x. XOR32 (XOR32 (ROTR 6 x) (ROTR 11 x)) (ROTR 25 x)");
+    sp.ssig0_def = w32_define(ctx, "SSIG0", "\\x. XOR32 (XOR32 (ROTR 7 x) (ROTR 18 x)) (SHR 3 x)");
+    sp.ssig1_def = w32_define(ctx, "SSIG1", "\\x. XOR32 (XOR32 (ROTR 17 x) (ROTR 19 x)) (SHR 10 x)");
+    sp.k_def = w32_define(ctx, "K256", sha_table(sha256_k_values(), 6));
+    sp.h_def = w32_define(ctx, "H256", sha_table(sha256_h_values(), 3));
+    return sp;
+}
+
+// The value of CH, MAJ, BSIG0, BSIG1, SSIG0 or SSIG1 applied to numerals, proved: the
+// definition unfolded, then each word operation evaluated from the inside out.
+Ev sha_fn(Sha256Spec sp, string f, List<int> args) {
+    Word32 w = sp.w;
+    List<Ev> evs_in = new List<Ev>();
+    for (int i = 0; i < args.len(); i += 1) { evs_in.push(w32_num(w, args[i])); }
+    HolTerm t = w32_app(w, f, evs_in);
+    Ev r = w32_num(w, 0);
+    if (f == "CH") { r = w32_bitwise(w, "XOR32", evs(w32_bitwise(w, "AND32", evs(evs_in[0], evs_in[1])), w32_bitwise(w, "AND32", evs(w32_bitwise(w, "NOT32", evs(evs_in[0], none)), evs_in[2])))); }
+    if (f == "MAJ") { r = w32_bitwise(w, "XOR32", evs(w32_bitwise(w, "XOR32", evs(w32_bitwise(w, "AND32", evs(evs_in[0], evs_in[1])), w32_bitwise(w, "AND32", evs(evs_in[0], evs_in[2])))), w32_bitwise(w, "AND32", evs(evs_in[1], evs_in[2])))); }
+    if (f == "BSIG0") { r = sha_sig(w, evs_in[0], 2, 13, 22, false); }
+    if (f == "BSIG1") { r = sha_sig(w, evs_in[0], 6, 11, 25, false); }
+    if (f == "SSIG0") { r = sha_sig(w, evs_in[0], 7, 18, 3, true); }
+    if (f == "SSIG1") { r = sha_sig(w, evs_in[0], 17, 19, 10, true); }
+    Thm? def = sp.ch_def;
+    if (f == "MAJ") { def = sp.maj_def; }
+    if (f == "BSIG0") { def = sp.bsig0_def; }
+    if (f == "BSIG1") { def = sp.bsig1_def; }
+    if (f == "SSIG0") { def = sp.ssig0_def; }
+    if (f == "SSIG1") { def = sp.ssig1_def; }
+    // |- f args = body, where body is the expression r evaluated
+    Thm? th = trans(unfold_norm(def, t), r.th);
+    return new Ev{t: t, v: r.v, th: th};
+}
+
+// XOR32 (XOR32 (ROTR a x) (ROTR b x)) (ROTR c x), or with SHR c x when shift.
+Ev sha_sig(Word32 w, Ev x, int a, int b, int c, bool shift) {
+    Ev third = w32_rotr(w, c, x);
+    if (shift) { third = w32_shr(w, c, x); }
+    return w32_bitwise(w, "XOR32", evs(w32_bitwise(w, "XOR32", evs(w32_rotr(w, a, x), w32_rotr(w, b, x))), third));
+}
+
+// |- K256 t = k (name "K256", t below 64) or |- H256 i = h (name "H256", i below 8): the
+// definition unfolded at the numeral, then at each level ODD of the index divided by 2 so far
+// decides the COND.
+Ev sha_const(Sha256Spec sp, string name, int i) {
+    Word32 w = sp.w;
+    BitsTheory bt = w.bt;
+    Thm? def = sp.k_def;
+    int depth = 6;
+    List<int> vs = sha256_k_values();
+    if (name == "H256") {
+        def = sp.h_def;
+        depth = 3;
+        vs = sha256_h_values();
+    }
+    HolTerm it = num_tm(w.ctx, i);
+    HolTerm t = w32_ap(w, name, it);
+    Thm? th = unfold_norm(def, t);
+    Thm? ds = hol_refl(it);
+    for (int j = 0; j < depth; j += 1) {
+        HolTerm c = bits_rhs(th);
+        HolTerm on = bits_rand(bits_rator(c));
+        HolTerm off = bits_rand(c);
+        // ODD s = T or F, from s = n (n a numeral)
+        Thm? odd = trans(ap_term_opt(const_named(w.ctx, "ODD"), ds), bits_odd(bt, bits_rhs(ds)));
+        Thm? rule = bt.cond_num_f;
+        if (bits_is(bits_rhs(odd), "T")) { rule = bt.cond_num_t; }
+        th = trans(th, trans(ap_thm(ap_thm(ap_term(bits_rator(bits_rator(bits_rator(c))), odd), on), off), spec(off, spec(on, rule))));
+        // DIV s 2 = n'
+        ds = trans(ap_thm(ap_term_opt(const_named(w.ctx, "DIV"), ds), num_tm(w.ctx, 2)), bits_div2(bt, bits_rhs(ds)));
+    }
+    return new Ev{t: t, v: vs[i % vs.len()], th: th};
+}

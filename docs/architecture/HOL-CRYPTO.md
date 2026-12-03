@@ -26,7 +26,9 @@ libraries checked by the kernel, like the rest of `lib/hol/`.
    the algebraic laws (XOR associative and commutative with 0 as identity, rotations compose).
 3. **The SHA-256 specification** as HOL definitions, following FIPS 180-4 §4.1.2, §5 and §6.2:
    Ch, Maj, Σ0, Σ1, σ0 and σ1, the message schedule, one compression, padding and the hash
-   of a message.
+   of a message. Started (`lib/hol/sha256_spec.cap`): the six functions, and the round
+   constants and initial hash words as tables, each entry proved from the definition. To do:
+   the message schedule, the compression function, padding and the hash.
 4. **Known-answer theorems.** The FIPS 180-4 examples ("abc" and the two-block message)
    proved equal to their published digests, by evaluation in the kernel. Done: the word
    evaluators work by inference alone, with no rewriting and no numeral arithmetic (bar the
