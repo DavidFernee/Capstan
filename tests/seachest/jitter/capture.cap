@@ -1,0 +1,29 @@
+// spec: builtins.crypto
+// Raw-sample capture for the SP 800-90B assessment of Seachest's CPU-jitter noise source
+// (lib/seachest/jitter.cap). Reads one line: the number of samples. Collects them from a
+// fresh source, exactly as the module does, holding them in memory, and only then prints
+// them, 64 to a line as hex, so that output does not disturb the timing being sampled.
+// tests/seachest/jitter/collect.py turns the lines into the one-byte-per-sample binary
+// files NIST's SP800-90B_EntropyAssessment reads.
+
+void main() {
+    int n = 1000;
+    if (let line = read_line(16)) {
+        int v = 0;
+        for (int i = 0; i < line.len(); i += 1) {
+            int dg = line.at(i) - '0';
+            if (dg >= 0 && dg <= 9) { v = v * 10 + dg; }
+        }
+        if (v > 0 && v <= 10000000) { n = v; }
+    }
+    List<int> s = sc_jitter_samples(n);
+    string digits = "0123456789abcdef";
+    for (int i = 0; i < s.len(); i += 64) {
+        List<string> parts = new List<string>();
+        for (int k = i; k < i + 64 && k < s.len(); k += 1) {
+            parts.push(digits.slice(s[k] >>> 4, (s[k] >>> 4) + 1));
+            parts.push(digits.slice(s[k] & 15, (s[k] & 15) + 1));
+        }
+        println(join(parts, ""));
+    }
+}
