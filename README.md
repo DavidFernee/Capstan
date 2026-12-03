@@ -250,7 +250,9 @@ CAVP, ESV or CMVP certificate, and no laboratory has assessed it.**
 - **Tested:**
   - the native build answers all 3,698 in-scope tests of NIST's published ACVP sample
     vectors;
-  - NIST's SP 800-90B tool gives the entropy source 3.58 bits per sample on one platform;
+  - NIST's SP 800-90B tool gave the entropy source's first, fixed 64-step definition 3.58 bits
+    per sample on one platform; the source is now calibrated to the timer and must be assessed
+    again on each platform;
   - statistical timing tests saw no secret-dependent timing, down to limits that range from
     nanoseconds for fast operations to milliseconds for the elliptic-curve ones.
 - **Not done yet:**

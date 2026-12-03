@@ -51,7 +51,8 @@ public file is `api.cap`.
 - **Keys are opaque.** The language prevents callers from reading key bytes, and the
   compiler refuses calls to the module's internal functions from outside it. That boundary
   is drawn by file location: code in any directory named `lib/seachest/` counts as the
-  module, so the rule keeps honest programs out rather than stopping a determined one.
+  module, and any file under a `tests/seachest/` path may also call its internals, so the
+  rule keeps honest programs out rather than stopping a determined one.
 - **An integrity test.** The native backend seals a SHA-256 digest of the executable's
   code and the module's constant data at build time, and the module checks it before
   serving. A changed byte of code, a changed seal or a preset "already checked" flag all
@@ -119,12 +120,13 @@ public file is `api.cap`.
   secret-dependent branches and indexing at compile time, is not built; timing evidence is
   statistical only.
 - **One assessed platform.** Entropy and timing were assessed on one x86-64 virtual
-  machine. Each source calibrates its work to the timer when it opens. Where no amount of
-  work within its limit is enough, the source refuses to start and the module fails closed
-  (GitHub's hosted runners needed far more work than the development machine). A platform
-  whose samples pass calibration and the health tests could still carry less entropy than
-  H = 3 assumes, so each platform needs its own assessment, covering the smallest walk
-  calibration chooses there. On a slow-jitter machine, calibration also adds about 0.2 to
+  machine. Each source calibrates its work to the timer when it opens; GitHub's hosted
+  runners, for example, choose a far longer walk than the development machine. Where no
+  amount of work within its limit is enough, the source refuses to start (after about
+  0.8 s of calibration) and the module fails closed. A platform whose samples pass
+  calibration and the health tests could still carry less entropy than H = 3 assumes, so
+  each platform needs its own assessment, covering the smallest walk calibration chooses
+  there, for each build. On a slow-jitter machine, calibration also adds about 0.2 to
   0.35 s to each `seachest_open()` and `hash_password()` call.
 - **Path-based trust.** The module boundary and the module-only builtins
   (`os_random_bytes`, `seachest_fail_closed`) are granted by file location. That is enough
