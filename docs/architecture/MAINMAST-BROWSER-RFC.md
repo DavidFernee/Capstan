@@ -46,7 +46,7 @@ Being more secure has never, by itself, persuaded people to change browser. Peop
 | MM-D6 | TLS: Tier 2 routes require the approved hybrid key exchange. Ordinary browsing uses the strongest suite the server offers **from among those Seachest implements**, and Mainmast shows the connection's strength. Mainmast implements no insecure or unapproved algorithm, so there is nothing to fall back to: a server that offers none of Seachest's algorithms gets a refused connection with a clear explanation (§5a). |
 | MM-D7 | To begin with, Seachest adds neither RSA verification nor ML-KEM-768 for Mainmast. Sites that need either are refused. The decision can be revisited once the everyday-site figures (§6a) are known. |
 
-Earlier decisions that bind Mainmast: the C-free rule (PLATFORM-PROGRAMME.md §1), approved algorithms only (#807, AUTH-FORMS-RFC §4.9), hybrid post-quantum by default, MFA for every account, and no downgrade path.
+Earlier decisions that bind Mainmast: the C-free rule (PLATFORM-PROGRAMME.md §1), ASD-Approved Cryptographic Algorithms (AACAs) only, as set out in the ISM's Guidelines for cryptography (#807, AUTH-FORMS-RFC §4.9), hybrid post-quantum by default, MFA for every account, and no downgrade path.
 
 ## 3. Goals and non-goals
 
@@ -94,9 +94,18 @@ Measured against Seachest's algorithm list (SEACHEST-CRYPTO-MODULE.md §4):
 
 - **Cipher suite:** almost every TLS 1.3 server offers AES-256-GCM. No problem.
 - **Key exchange:** ECDH P-256 is near-universal. Post-quantum protection on the public web is rare for now: sites that offer it use ML-KEM-768 (usually with X25519), and Seachest implements only ML-KEM-1024. Most public connections will therefore be classical-only, and Mainmast says so.
-- **Certificates: the main gap.** Many sites, and many certificate authorities' intermediate certificates, are signed with **RSA**. Seachest has no RSA, so Mainmast cannot verify those chains and must refuse those sites. RSA signature *verification* is NIST-approved (FIPS 186-5), not insecure. For now it is not added (MM-D7).
+- **Certificates: the main gap.** Many sites, and many certificate authorities' intermediate certificates, are signed with **RSA**. Seachest has no RSA, so Mainmast cannot verify those chains and must refuse those sites. RSA with a modulus of at least 2048 bits is an AACA for non-classified, OFFICIAL: Sensitive and PROTECTED systems until 2030 (ISM-0476), so adding verification would stay within the ASD-only rule. For now it is not added (MM-D7); this is a choice, not an ISM requirement.
 
 The fixed set of everyday sites in §6a gives the actual figure.
+
+### ASD sunset dates that affect Mainmast
+
+The ISM (September 2026) approves several of the algorithms above **only until the end of 2030**:
+
+- **ECDH and ECDSA on their own** (ISM-0474, ISM-0475). After 2030, ECDH is acceptable only inside a hybrid whose other component is approved (ISM-1996), so the P-384 + ML-KEM-1024 hybrid stays compliant but classical-only TLS does not.
+- **P-256** is not approved for TOP SECRET at all (ISM-1762, ISM-1764).
+- **SHA-256 and HMAC-SHA-256** are not approved beyond 2030 (ISM-1766 note), and not for TOP SECRET.
+- **Tier 1** signs with ECDSA P-384 alone, because browsers do not offer ML-DSA. Unless browsers add ML-DSA before the end of 2030, Tier 1 stops being compliant then and only Tier 2 remains. ISM-1917 also requires new applications and libraries to support ML-DSA-87, ML-KEM-1024, SHA-384, SHA-512 and AES-256 by 2030, which Mainmast does from the start.
 
 ## 6. Staged plan
 
