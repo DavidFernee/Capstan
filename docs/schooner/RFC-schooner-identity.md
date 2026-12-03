@@ -4,7 +4,7 @@
 - **Author:** David Fernée (with Claude)
 - **Date:** 3 December 2026
 - **Area:** Schooner (operating system): boot and platform layer, system policy and identity service; Capstan auth libraries; Seachest
-- **Related:** ARCHITECTURE.md §3 ("System policy and identity") and S-12; S0 security theorem (assumptions A2 and A6); RFC-schooner-driver-model.md §7.4 (Trusted Hardware Base); Capstan auth decisions of 2 December 2026 (MFA compulsory, passkey-only sign-in allowed, trusted devices through a library function, hardware unlock factor for the vault, NIST/ASD-approved algorithms only, hybrid post-quantum by default); #807 (approved-only cryptographic policy)
+- **Related:** ARCHITECTURE.md §3 ("System policy and identity") and S-12; S0 security theorem (assumptions A2 and A6); RFC-schooner-driver-model.md §7.4 (Trusted Hardware Base); Capstan auth decisions of 2 December 2026 (MFA compulsory, passkey-only sign-in allowed, trusted devices through a library function, hardware unlock factor for the vault, ASD-Approved Cryptographic Algorithms only, hybrid post-quantum by default); #807 (approved-only cryptographic policy)
 
 ## 1. Summary
 
@@ -30,7 +30,7 @@ David's decisions of 3 December 2026:
 | ID-D5 | The identity provider is replaceable: Okta and other providers must be usable in place of Entra ID, Google or Apple, through one interface. |
 | ID-D6 | The on-device factor stays compulsory under any provider. Okta, or any other provider, cannot be used to recover or unlock a device unless multiple factors are used. |
 
-These follow from earlier Capstan decisions: MFA is compulsory, there is no downgrade path (a refused factor fails closed rather than falling back to something weaker), and only NIST- and/or ASD-approved algorithms may be used.
+These follow from earlier Capstan decisions: MFA is compulsory, there is no downgrade path (a refused factor fails closed rather than falling back to something weaker), and only ASD-Approved Cryptographic Algorithms (AACAs), as listed in the ISM's Guidelines for cryptography, may be used.
 
 ## 3. Goals and non-goals
 
@@ -96,7 +96,7 @@ The interface speaks OpenID Connect, with SAML 2.0 for organisations that need i
 A provider is accepted only if:
 
 1. **It proves phishing-resistant sign-in.** The provider's token must carry authentication-method or authentication-context claims showing phishing-resistant authentication (for example FIDO2, Okta FastPass, or an Entra authentication-strength policy). Schooner checks those claims before releasing anything. A provider that cannot assert this is refused.
-2. **Its tokens are verified with approved algorithms.** Token signatures are checked against the provider's published keys using approved algorithms only. Mainstream providers do not yet sign tokens with post-quantum algorithms, so post-quantum protection is supplied on Schooner's side, by the hybrid wrapping in §6.
+2. **Its tokens are verified with ASD-approved algorithms.** Token signatures are checked against the provider's published keys using AACAs that Seachest implements. Mainstream providers do not yet sign tokens with post-quantum algorithms, so post-quantum protection is supplied on Schooner's side, by the hybrid wrapping in §6. **Gap:** Entra ID, Google, Apple and Okta sign ID tokens with RSA (RS256) by default, and Seachest has no RSA. Until that is resolved (Q6), only providers that can sign with ECDSA (ES256 or ES384) can serve as R2.
 3. **It never holds the volume key or the recovery secret.** It authenticates; Schooner unwraps locally.
 4. **It is not on the exclusion list.** Facebook (Meta) identity is excluded (ID-D4).
 
@@ -135,3 +135,4 @@ A provider is accepted only if:
 - **Q3.** For individuals using Google or Apple, who operates the R2 escrow service: a Schooner-run service, the person's own end-to-end-encrypted cloud storage, or something else?
 - **Q4.** How long may R2 and R3 enrolment be deferred after installation (§4, stage 5)?
 - **Q5.** Should a second hardware security key be compulsory rather than recommended?
+- **Q6.** Federated identity needs RSA signature verification for most providers' tokens (§7). RSA with a modulus of at least 2048 bits is an AACA until 2030 (ISM-0476). Should Seachest add RSA signature verification only, for ID tokens, or should R2 be limited to providers that sign with ECDSA? This interacts with the Mainmast decision MM-D7 (no RSA, to begin with).
