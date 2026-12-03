@@ -69,7 +69,9 @@ public file is `api.cap`.
     from Seachest's own tests (`tests/seachest/`) and the compiler (`compiler/`). Of the
     module's services, the failure-test service is likewise only for such builds.
 - **An integrity test.** At build time, the native backend seals a SHA-256 digest of the
-  executable's code, the module's included. The module checks the digest before serving.
+  executable's code, the module's included, together with its ELF headers and its
+  build-time data, the module's constants among them (#821). The module checks the digest
+  before serving.
   A changed byte of code, a changed seal or a preset "already checked" flag all fail
   closed.
 
@@ -96,8 +98,8 @@ public file is `api.cap`.
     algorithms, the health tests and conditioning, the error state, key binding and the
     opaque-key rules all held up. It found 4 medium and 5 low findings, mostly about what
     the integrity test and the approved indicator attest to, and some places where the
-    documents overclaimed. One is still open and listed under "Not done". The others are
-    fixed: the builtins' indicator in #819, the rest in #814, as described above.
+    documents overclaimed. All are fixed: the builtins' indicator in #819, the sealed
+    region in #821, and the rest in #814, as described above.
 - **Continuous integration:** every check above runs on every change, against both the C
   build and the native build.
 
@@ -152,9 +154,6 @@ public file is `api.cap`.
 
 **Technical gaps.**
 
-- **One finding from the third audit is still open,** and in progress: some of the
-  module's constant data (its version string and the DRBG's personalisation input) is
-  outside the sealed region.
 - **The integrity technique.** The integrity test compares a SHA-256 digest. Whether that
   meets ISO/IEC 19790 §7.10.2 at Level 1, or whether an HMAC or a signature is needed, is a
   question for the laboratory.
