@@ -18,7 +18,7 @@ const int LAGS = 128;
 
 // "<correct> <longest run of correct>" for the lag predictor (SP 800-90B §6.3.8) over v:
 // each sample is predicted to equal the sample d back, for the lag d with the most correct
-// predictions so far (the smallest such d on a tie).
+// predictions so far (the standard's tie rule: the larger lag wins).
 string lag_predictor(List<int> v) {
     List<int> score = new List<int>();
     for (int d = 0; d < LAGS; d += 1) { score.push(0); }
@@ -34,11 +34,11 @@ string lag_predictor(List<int> v) {
         } else {
             run = 0;
         }
+        // As the standard: each lag's score is updated, then the winner is updated as the
+        // lags are scanned, so a later (larger) lag wins a tie.
         for (int d = 0; d < LAGS && d < i; d += 1) {
             if (v[i - d - 1] == v[i]) { score[d] = score[d] + 1; }
-        }
-        for (int d = 0; d < LAGS; d += 1) {
-            if (score[d] > score[best]) { best = d; }
+            if (score[d] >= score[best]) { best = d; }
         }
     }
     return int_to_str(correct) + " " + int_to_str(longest);

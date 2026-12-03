@@ -113,7 +113,7 @@ def h_pred(correct, longest, n):
             lo = mid
         else:
             hi = mid
-    return -math.log2(max(pg_u, lo, 1 / 256))
+    return max(0.0, -math.log2(max(pg_u, lo, 1 / 256)))
 
 
 def run_variants(capstanc, cc, flags, native):
