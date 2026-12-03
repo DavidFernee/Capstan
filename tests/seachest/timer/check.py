@@ -18,7 +18,9 @@ Builds tests/seachest/timer/timer.cap with --seachest-tests: natively on Linux x
 
 It also runs variants.cap, the candidate repairs to the noise source: the walk over a 64 KiB,
 2 MiB or 16 MiB working set at 64 to 4,096 steps, with each sample as the low 8 bits of the
-time difference or all its bytes folded by XOR, reporting the same figures.
+time difference or all its bytes folded by XOR, reporting the same figures plus the SP 800-90B
+lag-prediction estimate (§6.3.8), which sees correlation between samples that the
+most-common-value estimate does not.
 
 This is a measurement, so it has no pass mark of its own. It fails only if the probe does
 not build or run, its output is malformed, or its copy of the walk no longer matches
@@ -31,7 +33,7 @@ import math, os, platform, re, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 READS = re.compile(r"^reads (\d+) zero (\d+) min (\d+) median (-?\d+) gcd (\d+) distinct (\d+)$")
-VARIANT = re.compile(r"^set (\d+) steps (\d+) median (-?\d+) low (\d+) (\d+) (\d+) (\d+) fold (\d+) (\d+) (\d+) (\d+)$")
+VARIANT = re.compile(r"^set (\d+) steps (\d+) median (-?\d+) low (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) fold (\d+) (\d+) (\d+) (\d+) (\d+) (\d+)$")
 STEPS = re.compile(r"^steps (\d+) median (-?\d+) ns (\d+) (\d+) (\d+) (\d+) tick (\d+) (\d+) (\d+) (\d+)$")
 SAMPLES = 4096
 # The walk's defining lines, which timer.cap copies from lib/seachest/jitter.cap.
@@ -83,6 +85,37 @@ def build_run(capstanc, cc, flags, native, prog, d, name):
     return subprocess.run([exe], capture_output=True, text=True, timeout=900), ""
 
 
+def h_pred(correct, longest, n):
+    """SP 800-90B §6.3.7 (steps 3 to 5) predictor min-entropy, as -log2 of the larger of the
+    global probability's 99% upper bound and the local bound from the longest run."""
+    pg = correct / n
+    if pg == 0:
+        pg_u = 1 - 0.01 ** (1 / n)
+    else:
+        pg_u = min(1.0, pg + 2.576 * math.sqrt(pg * (1 - pg) / (n - 1)))
+    # Local: the p at which the probability of no run of more than `longest` correct
+    # predictions in n trials is 0.99, found by bisection; computed in logs to avoid overflow.
+    r = longest + 1
+
+    def no_longer_run(p):
+        q = 1 - p
+        x = 1.0
+        for _ in range(10):
+            x = 1 + q * p ** r * x ** (r + 1)
+        denom = (r + 1 - r * x) * q
+        if denom <= 0 or 1 - p * x <= 0:
+            return 0.0
+        return math.exp(math.log((1 - p * x) / denom) - (n + 1) * math.log(x))
+    lo, hi = 1e-9, 1 - 1e-9
+    for _ in range(80):
+        mid = (lo + hi) / 2
+        if no_longer_run(mid) > 0.99:
+            lo = mid
+        else:
+            hi = mid
+    return max(0.0, -math.log2(max(pg_u, lo, 1 / 256)))
+
+
 def run_variants(capstanc, cc, flags, native):
     with tempfile.TemporaryDirectory() as d:
         p, why = build_run(capstanc, cc, flags, native, os.path.join(HERE, "variants.cap"), d, "variants")
@@ -94,8 +127,9 @@ def run_variants(capstanc, cc, flags, native):
     lines = []
     for row in rows:
         v = [int(x) for x in row.groups()]
-        lines.append("%d KiB, %d steps, %d ns: low H %.2f, %d values, longest run %d, %d runs of 8+ | fold H %.2f, %d values, longest run %d, %d runs of 8+"
-                     % (v[0] * 8 // 1024, v[1], v[2], h_mcv(v[3], SAMPLES), v[4], v[5], v[6], h_mcv(v[7], SAMPLES), v[8], v[9], v[10]))
+        lines.append("%d KiB, %d steps, %d ns: low MCV %.2f lag %.2f, %d values, longest run %d, %d runs of 8+ | fold MCV %.2f lag %.2f, %d values, longest run %d, %d runs of 8+"
+                     % (v[0] * 8 // 1024, v[1], v[2], h_mcv(v[3], SAMPLES), h_pred(v[7], v[8], SAMPLES - 1), v[4], v[5], v[6],
+                        h_mcv(v[9], SAMPLES), h_pred(v[13], v[14], SAMPLES - 1), v[10], v[11], v[12]))
     return "\n    ".join(lines)
 
 
