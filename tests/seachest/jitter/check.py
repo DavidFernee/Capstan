@@ -25,7 +25,12 @@ x86-64, the validated module; with the C backend elsewhere) and checks:
   (seachest_jitter_steps), a second source reuses it, the kept value cannot be rewritten,
   and a value that is not a power of two from 64 to 65,536 stops the program (CWE-682).
   Natively, a value preset in the executable's data word is cleared at start-up, so it
-  cannot set the walk length without calibrating.
+  cannot set the walk length without calibrating;
+- the gate for this source: OPENS fresh starts of the module (opens.cap, each a new
+  process that calibrates, runs the start-up health test, seeds the DRBG and draws bytes)
+  must all succeed on this machine's real clock. Under a simulated 100 ns clock each start
+  must succeed or refuse cleanly ("the noise source refused to start"), never fail a health
+  test.
 """
 import math, os, platform, subprocess, sys, tempfile
 
@@ -67,6 +72,46 @@ def file_offset(image, vaddr):
         if va <= vaddr < va + filesz:
             return off + vaddr - va
     return -1
+
+
+OPENS = 50
+
+
+def fresh_starts(capstanc, cc, flags, native, api):
+    """OPENS fresh starts, each a new process: all must succeed on the real clock; under a
+    simulated 100 ns clock (Linux), each must succeed or refuse cleanly."""
+    with tempfile.TemporaryDirectory() as d:
+        exe = os.path.join(d, "opens")
+        why = build(capstanc, cc, flags, [api, os.path.join(HERE, "opens.cap")], exe, native)
+        if why:
+            return "FAIL the fresh-start program does not build:\n" + why
+        for i in range(OPENS):
+            p = subprocess.run([exe], capture_output=True, text=True, timeout=600)
+            if p.returncode != 0 or p.stdout.strip() != "ok 32":
+                return "FAIL fresh start %d of %d did not succeed (exit %d): %s" % (i + 1, OPENS, p.returncode, (p.stdout + p.stderr)[-400:])
+        simulated = "a simulated 100 ns clock not tried (needs LD_PRELOAD, Linux)"
+        if platform.system() == "Linux":
+            shim = os.path.join(d, "coarse_clock.so")
+            r = subprocess.run([cc, "-shared", "-fPIC", "-O2", os.path.join(HERE, "coarse_clock.c"), "-o", shim, "-ldl"], capture_output=True, text=True)
+            if r.returncode != 0:
+                return "FAIL the coarse-clock shim does not build:\n" + (r.stdout + r.stderr)[-1000:]
+            cexe = os.path.join(d, "opens_c")
+            why = build(capstanc, cc, flags, [api, os.path.join(HERE, "opens.cap")], cexe, False)
+            if why:
+                return "FAIL the C fresh-start program does not build:\n" + why
+            outcomes = {"ok": 0, "refused": 0}
+            env = dict(os.environ, LD_PRELOAD=shim, SEACHEST_TEST_CLOCK_QUANTUM="100")
+            for i in range(OPENS):
+                p = subprocess.run([cexe], capture_output=True, text=True, timeout=600, env=env)
+                out = p.stdout.strip()
+                if p.returncode == 0 and out == "ok 32":
+                    outcomes["ok"] += 1
+                elif p.returncode == 0 and out.startswith("refused") and "the noise source refused to start" in out:
+                    outcomes["refused"] += 1
+                else:
+                    return "FAIL under a 100 ns clock, fresh start %d must succeed or refuse cleanly, not fail a health test: %s" % (i + 1, (out + p.stderr)[-400:])
+            simulated = "under a simulated 100 ns clock %d succeeded and %d refused cleanly" % (outcomes["ok"], outcomes["refused"])
+        return "%d of %d fresh starts succeeded; %s" % (OPENS, OPENS, simulated)
 
 
 def once_per_process(capstanc, cc, flags, native):
@@ -186,6 +231,10 @@ def main():
     if h_mcv < h:
         print("FAIL most-common-value estimate %.2f bits per sample is below the module's H = %d" % (h_mcv, h))
         return 1
+    gate = fresh_starts(capstanc, cc, flags, native, api)
+    if gate.startswith("FAIL"):
+        print(gate)
+        return 1
     once = once_per_process(capstanc, cc, flags, native)
     if once.startswith("FAIL"):
         print(once)
@@ -197,7 +246,7 @@ def main():
     build_name = "native" if native else "C"
     print("seachest jitter: %d raw samples pass the module's health tests at H = %d (cutoffs %s and %s); "
           "most-common-value estimate %.2f bits per sample; calibrated to quantum %s ns, %s steps; %s build; %s; %s"
-          % (n, h, head[3], head[5], h_mcv, field(head, "quantum"), field(head, "steps"), build_name, once, coarse))
+          % (n, h, head[3], head[5], h_mcv, field(head, "quantum"), field(head, "steps"), build_name, once + "; " + gate, coarse))
     return 0
 
 
