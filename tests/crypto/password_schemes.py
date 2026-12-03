@@ -84,7 +84,7 @@ def check_tables(root, failures):
     # caller; keys compared in constant time.
     for n in ["const int SC_BUILTIN_SALT_BYTES = 16;", "List<int> salt = sc_builtin_salt();",
               "string seachest_builtin_hash_password(string pw) {",
-              "ScDrbg d = sc_seed_drbg(e, j, sc_noise_samples(j, 1024),", "bool ok = sc_ct_equal(got, want);"]:
+              "ScDrbg d = sc_seed_drbg(e, sc_os_samples(1024),", "bool ok = sc_ct_equal(got, want);"]:
         if n not in nt:
             failures.append(f"Seachest builtins: salt or comparison invariant text missing: {n!r}")
     return nt

@@ -10,18 +10,14 @@ program's own lib/seachest/ directory when it loads Seachest, otherwise from thi
 so a program needs no library path. --check fails if the committed copy differs from what
 this script would write, so the copy can never drift from lib/seachest/ (tests/run.sh).
 
-Every CHUNK source lines become one string literal (newlines escaped). The lexer builds a
-literal one character at a time, so one literal per file would cost quadratic time; one
-per line costs a call and a literal node per line when the compiler compiles itself, which
-pushed its self-compilation past the 64 MiB heap the N5 test allows. Eight lines per literal
-keeps both small.
+Each source line becomes its own string literal: the lexer builds a literal one character
+at a time, so one literal per file would cost quadratic time.
 """
 import os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SEACHEST = os.path.join(ROOT, "lib/seachest")
 OUT = os.path.join(ROOT, "compiler/seachest_embed.cap")
-CHUNK = 8
 
 
 def closure():
@@ -39,8 +35,8 @@ def closure():
     return order
 
 
-def literal(text):
-    return '"' + text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
+def literal(line):
+    return '"' + line.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
 def render():
@@ -68,8 +64,8 @@ def render():
         lines = text.split("\n")
         out.append(f"string {fn}() {{")
         out.append("    List<string> l = new List<string>();")
-        for i in range(0, len(lines), CHUNK):
-            out.append(f"    l.push({literal(chr(10).join(lines[i:i + CHUNK]))});")
+        for ln in lines:
+            out.append(f"    l.push({literal(ln)});")
         out.append('    return join(l, "\\n");')
         out.append("}")
         out.append("")
