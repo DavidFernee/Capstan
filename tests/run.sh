@@ -18,9 +18,9 @@
 #                and warning-free generated C (-Wall -Wextra -Werror)
 #   portability  every conformance program and safety stop at -O0, -O2 and -O3, with each
 #                C compiler available, behaves identically
-#   crypto       lib/crypto.cap (SHA-256, HMAC, PBKDF2 in Capstan) against hashlib, the
-#                published vectors and the runtime's C implementation, native and stage 0;
-#                Seachest (lib/seachest/) services, error state and the primitive inventory
+#   crypto       the hash and password builtins (compiled to Seachest) and their scheme
+#                tables; Seachest (lib/seachest/) services, error state, the primitive
+#                inventory and the compiler's built-in copy of Seachest
 #   gc           bounded memory under churn, integrity when collecting on every allocation
 #   limits       pathological input (deep nesting) gives diagnostics, not crashes
 #   cwe atlas    an attempt to write every code-level CWE in Capstan, with its verdict
@@ -50,7 +50,7 @@ WFLAGS="-O2 -std=gnu11 $HARDEN_FLAGS -Wall -Wextra -Werror -Wno-unused-function 
 SAN="-O1 -g -std=gnu11 $HARDEN_FLAGS -w -fsanitize=address,undefined -fno-sanitize-recover=all -I$ROOT/runtime"
 export ASAN_OPTIONS=detect_leaks=0:detect_stack_use_after_return=0
 PY="python3 -I"
-SRC=$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,native,main}.cap)
+SRC=$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,native,seachest_embed}.cap "$ROOT"/lib/seachest/sha256.cap "$ROOT"/compiler/main.cap)
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 pass=0; fail=0
 ok()  { pass=$((pass+1)); printf '  pass  %s\n' "$1"; }
@@ -1433,17 +1433,19 @@ if out="$($PY "$ROOT/tests/unit/input_api_bounds.py" "$C" "$CC" $WFLAGS 2>&1)"; 
 if out="$($PY "$ROOT/tests/unit/import_graph_budget.py" "$C" 2>&1)"; then ok "$out"; else bad "compiler: import graph budgets" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/stage0_import_graph_budget.py" "$ROOT/bootstrap/capstan0.py" 2>&1)"; then ok "$out"; else bad "bootstrap: stage-0 import graph budgets" "$out"; fi
 
-section "crypto: lib/crypto.cap against hashlib, the published vectors and the runtime"
-if out="$($PY "$ROOT/tests/crypto/check.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "crypto" "$out"; fi
+section "crypto: the hash and password builtins, compiled to Seachest"
 # Hash and password scheme tables: identical in the three runtimes, no entry below the
 # floor; a simulated upgrade (new scheme first, old one kept, then retired) and records
 # forged at costs not in the table, in the C build and, on Linux x86-64, the native one.
 PWN=""; [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]] && PWN="--native"
 if out="$($PY "$ROOT/tests/crypto/password_schemes.py" "$ROOT" "$C" "$CC" "$tmp/pwschemes" $PWN 2>&1)"; then ok "$out"; else bad "password schemes" "$out"; fi
+if out="$($PY "$ROOT/tests/crypto/builtins_reference.py" "$C" "$CC" "$tmp/builtinsref" $PWN 2>&1)"; then ok "$out"; else bad "builtins against hashlib" "$out"; fi
 
 section "Seachest: the cryptographic module's services, error state and boundary"
 if out="$($PY "$ROOT/tests/seachest/check.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "seachest" "$out"; fi
+if out="$($PY "$ROOT/tests/unit/seachest_builtins_integrity.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "seachest builtins integrity: $out"; else bad "seachest builtins integrity" "$out"; fi
 if out="$($PY "$ROOT/tests/seachest/inventory.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "seachest inventory" "$out"; fi
+if out="$($PY "$ROOT/tools/seachest/embed.py" --check 2>&1)"; then ok "$out"; else bad "seachest embedded copy" "$out"; fi
 # Each Seachest algorithm stage has its own tests/seachest/<stage>/check.py, run with the same
 # arguments as check.py above.
 for sc in "$ROOT"/tests/seachest/*/check.py; do
@@ -1498,7 +1500,7 @@ if "$C" test --strict -o "$tmp/cbor_acc.c" "$ROOT/lib/shackle/cbor.cap" "$ROOT/t
 else bad "shackle CBOR accessors" "$(tail -3 "$tmp/log")"; fi
 if out="$($PY "$ROOT/tests/shackle/check_sh2.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "shackle parsers: $out"; else bad "shackle parsers" "$out"; fi
 if out="$($PY "$ROOT/tests/shackle/check_verify.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "shackle verification: $out"; else bad "shackle verification" "$out"; fi
-if "$C" test --strict -o "$tmp/sign_count.c" "$ROOT/lib/crypto.cap" "$ROOT"/lib/shackle/*.cap "$ROOT/tests/shackle/verify_sign_count.cap" >"$tmp/log" 2>&1 \
+if "$C" test --strict -o "$tmp/sign_count.c" "$ROOT/lib/seachest/api.cap" "$ROOT"/lib/shackle/*.cap "$ROOT/tests/shackle/verify_sign_count.cap" >"$tmp/log" 2>&1 \
    && "$CC" $CFLAGS "$tmp/sign_count.c" -o "$tmp/sign_count" && "$tmp/sign_count" >>"$tmp/log" 2>&1; then
   ok "shackle verification: the sign-count rule (WebAuthn L3 7.2 step 21), applied only after a valid signature"
 else bad "shackle sign count" "$(tail -3 "$tmp/log")"; fi

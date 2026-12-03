@@ -1,0 +1,108 @@
+name: seachest-entropy
+# SP 800-90B assessment of candidate CPU-jitter noise sources on GitHub's runners (Seachest).
+# The jitter source was reverted (#810) after GitHub's runners refused it or tripped its
+# repetition count test. This workflow captures raw samples from each candidate walk
+# (tests/seachest/timer/capture.cap, through collect.py) on Linux and macOS runners and
+# assesses them with NIST's SP800-90B_EntropyAssessment, pinned to the commit
+# docs/seachest/ENTROPY.md records: the non-IID track (ea_non_iid) and the restart tests
+# (ea_restart). Each candidate runs twice per platform, since a job may land on different
+# hardware. It is run by hand, and weekly, so its results are evidence for choosing the
+# repair, not a gate on pull requests.
+# Each restart is a new process from the walk's start state; the machine itself stays warm
+# (caches, frequency, hypervisor), which a laboratory may want to complement with restarts
+# across reboots.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 17 * * 0"      # Sundays 17:41 UTC (Mondays 04:41 Melbourne daylight time)
+permissions:
+  contents: read
+jobs:
+  capture:
+    name: capture (${{ matrix.os }}, ${{ matrix.walk.words }} words, ${{ matrix.walk.steps }} steps, run ${{ matrix.run }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        # The 64 KiB, 64-step walk is #804's original definition, kept as the baseline.
+        walk:
+          - {words: 8192, steps: 64}
+          - {words: 262144, steps: 256}
+          - {words: 2097152, steps: 64}
+          - {words: 2097152, steps: 1024}
+        run: [1, 2]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: build the compiler
+        run: make
+      - name: capture 1,000,000 sequential and 1,000 x 1,000 restart samples
+        run: python3 -I tests/seachest/timer/collect.py build/capstanc cc out ${{ matrix.walk.words }} ${{ matrix.walk.steps }} --sequential 1000000 --restarts 1000 --per-restart 1000
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: samples-${{ matrix.os }}-${{ matrix.walk.words }}-${{ matrix.walk.steps }}-${{ matrix.run }}
+          path: |
+            out/sequential.bin
+            out/restart.bin
+            out/machine.txt
+          retention-days: 30
+  assess:
+    name: assess (${{ matrix.os }}, ${{ matrix.walk.words }} words, ${{ matrix.walk.steps }} steps, run ${{ matrix.run }})
+    needs: capture
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        walk:
+          - {words: 8192, steps: 64}
+          - {words: 262144, steps: 256}
+          - {words: 2097152, steps: 64}
+          - {words: 2097152, steps: 1024}
+        run: [1, 2]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: samples-${{ matrix.os }}-${{ matrix.walk.words }}-${{ matrix.walk.steps }}-${{ matrix.run }}
+          path: out
+      - name: build NIST's SP800-90B_EntropyAssessment (pinned)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libbz2-dev libdivsufsort-dev libjsoncpp-dev libssl-dev
+          git clone -q https://github.com/usnistgov/SP800-90B_EntropyAssessment nist
+          git -C nist checkout -q 87c104d0ed4cbc96103e7b8b38d6f2c7e0a6b289
+          make -C nist/cpp -s non_iid restart
+      - name: assess
+        run: |
+          cat out/machine.txt
+          set +e
+          nist/cpp/ea_non_iid -i -a out/sequential.bin 8 > noniid.txt 2>&1; ni=$?
+          h=$(sed -n 's/^min(H_original, 8 X H_bitstring): //p' noniid.txt)
+          rs=1
+          if [ -n "$h" ]; then nist/cpp/ea_restart -n out/restart.bin 8 "$h" > restart.txt 2>&1; rs=$?; else echo "no H_I" > restart.txt; fi
+          cat noniid.txt restart.txt
+          # The summary is written whatever the result: a failed sanity check is the finding.
+          {
+            echo "### $(cat out/machine.txt)"
+            echo
+            echo '```'
+            tail -4 noniid.txt
+            tail -6 restart.txt
+            echo "ea_non_iid exit $ni, ea_restart exit $rs"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$ni" -eq 0 ] && [ "$rs" -eq 0 ]
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: assessment-${{ matrix.os }}-${{ matrix.walk.words }}-${{ matrix.walk.steps }}-${{ matrix.run }}
+          path: |
+            noniid.txt
+            restart.txt
+            out/machine.txt
+          retention-days: 90

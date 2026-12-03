@@ -185,6 +185,15 @@ static void cap_gc_wipe(void *memory, size_t n) {
     while (n--) *p++ = 0;
 }
 
+/* Clearing for every other freed block (design §7 of the Seachest design, audit I4):
+   a freed block never keeps a program's data, as in the native runtime (rt_sweep), so
+   copies of keys held in ordinary lists and strings do not linger in freed memory.
+   memset, kept by the barrier, so it is fast enough for every block. */
+static void cap_gc_clear(void *memory, size_t n) {
+    memset(memory, 0, n);
+    __asm__ __volatile__("" : : "r"(memory) : "memory");
+}
+
 #ifdef CAP_GC_TESTING
 static void (*cap_gc_test_secret_wipe_hook)(const void *, size_t) = NULL;
 #endif
@@ -698,8 +707,9 @@ CAP_NO_SANITIZE static void cap_gc_collect(void) {
                     cap_panic("secret-page free-slot metadata overflow", "CWE-682", 0);
                 pg->free_slots[pg->free_count++] = j;
             } else {
-                pg->alloc[j] = 0;
                 void **slot = (void **)(pg->base + (size_t)j * pg->objsize);
+                if (pg->alloc[j]) cap_gc_clear(slot, pg->objsize);
+                pg->alloc[j] = 0;
                 *slot = cap_gc.freelist[pg->atomic][cls];
                 cap_gc.freelist[pg->atomic][cls] = slot;
             }
@@ -753,6 +763,7 @@ CAP_NO_SANITIZE static void cap_gc_collect(void) {
                 if (munmap(l.base, l.alloc_size) != 0)
                     cap_panic("unable to release wiped secret mapping", "CWE-244", 0);
             } else {
+                cap_gc_clear(l.base, l.alloc_size);
                 free(l.base);
             }
             cap_gc.heap -= l.alloc_size;

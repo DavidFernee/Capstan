@@ -2,7 +2,9 @@
 //
 // Every cryptographic operation Shackle uses goes through this file, so moving to
 // Seachest (docs/architecture/SEACHEST-CRYPTO-MODULE.md) changes only this file.
-// - SHA-256 comes from lib/crypto.cap today (Seachest stage L1 moves it in).
+// - SHA-256 comes from Seachest's API (lib/seachest/api.cap), through the module handle the
+//   relying party holds, so it runs the module's self-tests and error state. A failed module
+//   gives no digest, and every caller then rejects.
 // - ECDSA verification arrives with Seachest stage L4. Until then
 //   shk_ecdsa_verify reports SHK_SIG_UNAVAILABLE, and every caller treats any
 //   result other than SHK_SIG_VALID as a rejection: no build ever accepts an
@@ -24,11 +26,28 @@ Tainted shk_from_bytes(List<int> b) {
     return join(out, "");
 }
 
+// SHA-256 of bytes through the module, or none if the module refuses (its error state, or
+// an input it does not accept).
+List<int>? shk_sha256_bytes(SeachestModule m, List<int> b) {
+    match (seachest_sha256(m, b)) {
+        case Ok(d, _approved) { return d; }
+        case Error(_reason) { return none; }
+    }
+}
+
 // SHA-256 of untrusted bytes; the digest stays Tainted, like its input.
-Tainted shk_sha256(Tainted data) { return shk_from_bytes(sha256(shk_bytes(data))); }
+Tainted? shk_sha256(SeachestModule m, Tainted data) {
+    if (let d = shk_sha256_bytes(m, shk_bytes(data))) { return shk_from_bytes(d); }
+    return none;
+}
 
 // SHA-256 of trusted text (an RP ID), as bytes to compare with authenticator data.
-Tainted shk_sha256_text(string s) { return shk_from_bytes(sha256(bytes_of(s))); }
+Tainted? shk_sha256_text(SeachestModule m, string s) {
+    List<int> b = new List<int>();
+    for (int i = 0; i < s.len(); i += 1) { b.push(s.at(i)); }
+    if (let d = shk_sha256_bytes(m, b)) { return shk_from_bytes(d); }
+    return none;
+}
 
 // Equality whose time depends only on the lengths (which are public).
 bool shk_ct_equal(Tainted a, Tainted b) {

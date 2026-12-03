@@ -1,0 +1,54 @@
+// spec: builtins.crypto
+// Built with lib/seachest/api.cap and run by tests/seachest/process/check.py, in the C and
+// native builds. The error state is process-wide: once one handle fails, a handle opened
+// earlier, a handle opened later and a key made before the failure all refuse, and so do
+// the hash and password builtins (the program stops). A test handle's own deliberate
+// failures do not spread unless it asks (SEACHEST_FAIL_PROCESS).
+
+string status(SeachestModule m) {
+    SeachestStatus s = seachest_status(m);
+    return to_text(s.operational) + " [" + s.reason + "]";
+}
+
+string digest(SeachestModule m) {
+    List<int> abc = new List<int>();
+    abc.push(97); abc.push(98); abc.push(99);
+    match (seachest_digest(m, SEACHEST_SHA256, abc)) {
+        case Ok(d, approved) { return "ok " + to_text(d.len()) + " " + to_text(approved); }
+        case Error(why) { return "error " + why; }
+    }
+}
+
+int main() {
+    List<string> a = args(2, 16, 64);
+    SeachestModule early = seachest_open();
+    SeachestMacKey? kept = none;
+    List<int> key = new List<int>();
+    for (int i = 0; i < 32; i += 1) { key.push(i); }
+    match (seachest_mac_key_import(early, SEACHEST_SHA256, key)) {
+        case Ok(k, _ap) { kept = k; }
+        case Error(why) { println("import error " + why); }
+    }
+    println("early " + digest(early));
+    // A test handle's own failure stays its own.
+    SeachestModule local = seachest_open_for_failure_test(SEACHEST_CAST_SHA256);
+    println("local-fail " + digest(local));
+    println("early-after-local " + digest(early));
+    println("hash-after-local " + hash("x").slice(0, 12));
+    // Now a failure that is process-wide, as any real handle's is.
+    SeachestModule bad = seachest_open_for_failure_test(SEACHEST_CAST_SHA256 | SEACHEST_FAIL_PROCESS);
+    println("process-fail " + digest(bad));
+    println("early-after " + digest(early) + " / " + status(early));
+    SeachestModule late = seachest_open();
+    println("late " + status(late) + " " + digest(late));
+    if (let k = kept) {
+        match (seachest_mac(late, k, key)) {
+            case Ok(t, _a) { println("old-key ok " + to_text(t.len())); }
+            case Error(why) { println("old-key error " + why); }
+        }
+    }
+    if (a.len() > 0 && a[a.len() - 1] == "builtin") {
+        println("builtin " + hash("x"));
+    }
+    return 0;
+}

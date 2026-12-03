@@ -1,13 +1,10 @@
 // Seachest internal: the SP 800-90B health tests and conditioning for the entropy source
 // (design §2.1, §6.2). Not part of the public API.
 //
-// Noise source. None is read here. Capstan has no builtin that returns operating-system
-// randomness to a program (the runtime reads getrandom / /dev/urandom only inside
-// hash_password() and for the map-hashing key), and its only clock, host_clock(), counts
-// milliseconds and is issued only in main, too coarse for a jitter source. So the raw
-// samples are a byte-list argument, and sc_entropy_from_os is not written: it needs a
-// runtime builtin first (design §12 stage L2: the operating system's source is the
-// interim noise source, our own CPU-jitter source the goal).
+// Noise source. None is read here: the samples are a byte-list argument. The module's
+// interim noise source (design §12 L2) is the operating system's, read with the
+// os_random_bytes builtin (only lib/seachest/ may call it) by sc_os_samples in
+// selftest.cap; our own CPU-jitter source and its ESV assessment are the goal.
 //
 // Samples are 8-bit values (0..255). The tests assume a min-entropy of H bits per sample,
 // an integer from 1 to 8 chosen when the source is set up; the figure must come from the

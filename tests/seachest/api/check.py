@@ -22,6 +22,18 @@ MUST_FAIL = {
     "read-drbg": "void main() { SeachestModule m = seachest_open(); println(to_text(sc_drbg_live(m.drbg))); }",
 }
 
+# Programs that reach past the API into Seachest's internals (design §2.3): a private
+# helper of api.cap, an internal function, an internal constant, a builtin's
+# implementation. The guard applies to programs outside lib/seachest/ and tests/seachest/,
+# so these are compiled from a temporary directory.
+MUST_FAIL_BOUNDARY = {
+    "private-helper": ("void main() { SeachestModule m = seachest_open(); println(to_text(seachest_draw(m, 16).len())); }", "CAP-PRIVATE"),
+    "private-raw-sign": ("void main() { println(to_text(seachest_hybrid_sig_label().len())); }", "CAP-PRIVATE"),
+    "internal-gcm-iv": ("void main() { List<int> k = new List<int>(); println(to_text(sc_aes256_encrypt(k, k).len())); }", "CWE-284"),
+    "internal-drbg": ("void main() { List<int> e = new List<int>(); println(to_text(sc_drbg_live(sc_drbg_instantiate(e, e, e)))); }", "CWE-284"),
+    "internal-constant": ("void main() { println(to_text(SC_OS_ENTROPY_H)); }", "CWE-284"),
+}
+
 
 def main():
     capstanc, cc, flags = sys.argv[1], sys.argv[2], sys.argv[3:]
@@ -41,6 +53,14 @@ def main():
             bad = next((f"{w[:160]!r} but got {g[:160]!r}" for g, w in zip(got, want) if g != w), f"{len(got)} lines, expected {len(want)}")
             print(f"FAIL seachest api: exit {p.returncode}: expected {bad}\n{p.stderr[-500:]}")
             return 1
+        for name, (src, code) in MUST_FAIL_BOUNDARY.items():
+            bad_prog = os.path.join(d, name + ".cap")
+            with open(bad_prog, "w") as f:
+                f.write(src + "\n")
+            q = subprocess.run([capstanc, "build", "--strict", "-o", os.path.join(d, name + ".c"), api, bad_prog], capture_output=True, text=True)
+            if q.returncode == 0 or f"error[{code}]" not in q.stdout + q.stderr:
+                print(f"FAIL {name}: a program outside Seachest must be rejected with error[{code}]:\n" + (q.stdout + q.stderr)[-800:])
+                return 1
         for name, src in MUST_FAIL.items():
             bad_prog = os.path.join(d, name + ".cap")
             with open(bad_prog, "w") as f:
@@ -50,7 +70,7 @@ def main():
                 print(f"FAIL {name}: a caller program must be rejected with error[CAP-PRIVATE]:\n" + (q.stdout + q.stderr)[-800:])
                 return 1
     print(f"seachest api: {len(want)} service results match the independently checked expected output "
-          f"(12 self-tests forced to fail, both PCTs, every algorithm and hybrid); {len(MUST_FAIL)} programs that reach into keys or the module are rejected")
+          f"(12 self-tests forced to fail, both PCTs, every algorithm and hybrid); {len(MUST_FAIL)} programs that reach into keys or the module and {len(MUST_FAIL_BOUNDARY)} that reach past the API are rejected")
     return 0
 
 
