@@ -31,8 +31,8 @@ libraries checked by the kernel, like the rest of `lib/hol/`.
    the message schedule, the compression function, padding and the hash.
 4. **Known-answer theorems.** The FIPS 180-4 examples ("abc" and the two-block message)
    proved equal to their published digests, by evaluation in the kernel. Done: the word
-   evaluators work by inference alone, with no rewriting and no numeral arithmetic (bar the
-   sum in `ADD32`). `bitw_eval` instantiates `BITW`'s clause one bit at a time, reading `ODD`
+   evaluators work by inference, with no numeral arithmetic (bar the sum in `ADD32`) and no
+   rewriting beyond each bitwise operation's four-row truth table. `bitw_eval` instantiates `BITW`'s clause one bit at a time, reading `ODD`
    and `DIV 2` off the operands' outermost `BIT0` or `BIT1`, with `f` on two bits from a
    four-row truth table. The shifts and the reduction modulo `2^32` use the proved
    `DIV x (EXP 2 (SUC n)) = DIV (DIV x 2) (EXP 2 n)`, `MOD x (EXP 2 (SUC n)) = MOD x 2 +

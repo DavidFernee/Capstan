@@ -13,7 +13,8 @@
 //     |- !k f a b. BITW k f a b < EXP 2 k
 //     |- !n. 1 + 2 * n = BIT1 n      |- !n. 0 + 2 * n = BIT0 n
 // With them, bitw_eval proves what BITW is on numerals, a bit at a time, by instantiating
-// theorems and congruence alone: no rewriting and no numeral arithmetic.
+// theorems and congruence: no numeral arithmetic, and no rewriting beyond f's four-row truth
+// table, proved once per call.
 // Untrusted, like the other libraries.
 
 import "arith_dp.cap";
@@ -47,7 +48,7 @@ struct BitsTheory {
     Thm? cond_num_t;
     Thm? cond_num_f;
     Thm? bit0_zero;
-    // |- k = SUC p for the widths evaluated so far (entry i is width i + 1), proved once each.
+    // |- k = SUC p for the widths 1 to 32 (entry i is width i + 1), proved with the theory.
     List<Thm> widths;
 }
 
@@ -129,6 +130,9 @@ BitsTheory bits_theory_from(LemmaTheory lt) {
     bt.cond_num_f = inst_ty(num, cond.cond_f);
     bt.bit0_zero = num_prove(nm, "BIT0 0 = 0");
     add_all(bt.step, thms(bt.cond_num_t, bt.cond_num_f, none, none));
+    for (int w = 1; w <= 32; w += 1) {
+        if (let th = num_prove(nm, binary(w) + " = SUC (" + binary(w - 1) + ")")) { bt.widths.push(th); }
+    }
     add_all(bt.step, bs);
     return bt;
 }
@@ -280,13 +284,11 @@ Thm? bitw_eval_tm(BitsTheory bt, int k, HolTerm f, List<Thm> table, HolTerm a, H
     return th;
 }
 
-// |- k = SUC p for the numeral k > 0, proved the first time it is needed.
+// |- k = SUC p for the numeral k > 0: kept with the theory up to 32, proved afresh above.
 Thm? bitw_width(BitsTheory bt, int k) {
-    while (bt.widths.len() < k) {
-        int w = bt.widths.len() + 1;
-        if (let th = num_prove(bt.lt.nm, binary(w) + " = SUC (" + binary(w - 1) + ")")) { bt.widths.push(th); } else { return none; }
-    }
-    return bt.widths[k - 1];
+    if (k >= 1 && k <= bt.widths.len()) { return bt.widths[k - 1]; }
+    if (k < 1) { return none; }
+    return num_prove(bt.lt.nm, binary(k) + " = SUC (" + binary(k - 1) + ")");
 }
 
 // |- ODD n = T or F, n a numeral: 0, BIT0 m or BIT1 m.
