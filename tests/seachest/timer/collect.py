@@ -72,9 +72,12 @@ def main(argv):
     # The clock's smallest observed step, from the timer probe's first line (CPython's monotonic
     # clock is not the clock Seachest reads, so the probe is used rather than Python's).
     resolution = "unknown"
-    probe = subprocess.run([sys.executable, "-I", os.path.join(HERE, "check.py"), capstanc, cc, "-I", os.path.join(ROOT, "runtime")],
-                           capture_output=True, text=True, timeout=1800)
-    m = re.search(r"smallest delta (\d+) ns, median read (\d+) ns, quantum (\d+) ns", probe.stdout)
+    try:
+        probe = subprocess.run([sys.executable, "-I", os.path.join(HERE, "check.py"), capstanc, cc, "-I", os.path.join(ROOT, "runtime")],
+                               capture_output=True, text=True, timeout=1800).stdout
+    except subprocess.TimeoutExpired:
+        probe = ""   # keep the samples: the clock is recorded as unknown
+    m = re.search(r"smallest delta (\d+) ns, median read (\d+) ns, quantum (\d+) ns", probe)
     if m:
         resolution = "smallest step %s ns, read cost %s ns, quantum %s ns" % m.groups()
     with open(os.path.join(out, "machine.txt"), "w", encoding="utf-8") as f:
