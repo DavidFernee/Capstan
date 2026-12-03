@@ -178,6 +178,7 @@ including what Capstan does **not** prevent.
 - [docs/CHALLENGE.md](docs/CHALLENGE.md): draft rules for the Capstan Challenge, a planned yearly prize for writing a vulnerability Capstan says is impossible, subject to funding for a foundation to administer the language
 - [docs/SHROUD.md](docs/SHROUD.md): Shroud, the cross-platform GUI library written in Capstan
 - [docs/SHROUD-LINUX-HOST.md](docs/SHROUD-LINUX-HOST.md): Shroud's first native window, on Linux under Wayland
+- [docs/seachest/](docs/seachest/README.md): Seachest, the cryptographic module: its status for reviewers, programmer's guide, draft FIPS 140-3 Security Policy, ACVP, entropy and timing evidence
 - [docs/TESTING.md](docs/TESTING.md): how the language is tested
 - [docs/assurance/](docs/assurance/README.md): memory-safety statement, threat model, and ISM and SSDF mapping
 
@@ -232,6 +233,33 @@ compiler is proved correct. The proofs cover model compilers for a first subset 
 language and must not be read as an end-to-end proof of the production compiler. See
 [docs/STATUS.md](docs/STATUS.md), the [design map](docs/DESIGN-MAP.md) and the
 [assurance boundary](docs/assurance/README.md).
+
+## Seachest: the cryptographic module
+
+All of Capstan's cryptography goes through Seachest, including `hash()`, `hash_password()`
+and the services in `lib/seachest/api.cap`. Seachest is a module written in Capstan and
+designed for FIPS 140-3 validation at overall Security Level 1. **It is not validated: it
+holds no CAVP, ESV or CMVP certificate, and no laboratory has assessed it.**
+
+- **Built:**
+  - the module: SHA-2, SHA-3, HMAC, HKDF, PBKDF2, AES-256-GCM, HMAC_DRBG, ECDSA and ECDH
+    on P-256/P-384, ML-KEM-1024 and ML-DSA-87, with hybrid post-quantum defaults;
+  - self-tests, a process-wide error state, an approved-service indicator, an integrity
+    test, and a module boundary the compiler enforces.
+- **Tested:**
+  - the native build answers all 3,698 in-scope tests of NIST's published ACVP sample
+    vectors;
+  - statistical timing tests saw no secret-dependent timing, down to limits that range from
+    nanoseconds for fast operations to milliseconds for the elliptic-curve ones;
+  - three independent audits; the third found no critical or high findings.
+- **Not done yet:**
+  - a justified entropy source: the operating system's randomness is used in the interim,
+    and Seachest's own CPU-jitter source is being repaired;
+  - CAVP and ESV certificates, and laboratory assessment;
+  - a compile-time constant-time checker.
+
+[docs/seachest/README.md](docs/seachest/README.md) states exactly what has and has not been
+done.
 
 ## Performance
 
