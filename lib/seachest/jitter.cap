@@ -129,9 +129,13 @@ private bool sc_jitter_spread(ScJitter j) {
 
 // A calibrated source. Calibration measures the clock's quantum, then doubles the work per
 // sample from SC_JITTER_MIN_STEPS until the samples are spread enough, up to
-// SC_JITTER_MAX_STEPS. If the clock never moves, or no step count in range is enough
-// (a timer too coarse for this source), the source refuses: steps is 0 and it gives no
-// samples. There is no fallback to any other source.
+// SC_JITTER_MAX_STEPS. A step count must pass in two consecutive blocks of calibration
+// samples: a process's first fraction of a second can time more variably than what follows
+// (on a simulated 100 ns clock, 2 of 60 fresh starts passed one block at 1,024 steps and
+// then had a value in 15% to 42% of samples, tripping the repetition count test), so one
+// block is not evidence the spread will last. If the clock never moves, or no step count
+// in range is enough (a timer too coarse for this source), the source refuses: steps is 0
+// and it gives no samples. There is no fallback to any other source.
 private ScJitter sc_jitter_new() {
     List<int> mem = new List<int>();
     for (int i = 0; i < SC_JITTER_WORDS; i += 1) { mem.push((i * 2654435761) & 0xFFFF); }
@@ -151,7 +155,7 @@ private ScJitter sc_jitter_new() {
     }
     for (int steps = SC_JITTER_MIN_STEPS; steps <= SC_JITTER_MAX_STEPS; steps = steps * 2) {
         j.steps = steps;
-        if (sc_jitter_spread(j)) {
+        if (sc_jitter_spread(j) && sc_jitter_spread(j)) {
             seachest_jitter_steps(steps);
             return j;
         }
