@@ -1,15 +1,37 @@
 // spec: builtins.crypto
 // The builtins' approved-service indicator (seachest_builtins_approved, third audit M-4),
-// built with lib/seachest/api.cap by tests/seachest/builtins/check.py. Prints the indicator
-// before any builtin has run, after hash(), and after verify_password() on a record made by
-// hash_password(). Natively: false, true, true. In a C build: false throughout.
+// built with lib/seachest/api.cap by tests/seachest/builtins/check.py, which runs one case per
+// process (the argument). Each prints the indicator before and after:
+//   hash       hash("abc"), inside the registration
+//   password   hash_password and verify_password with a 13-byte password
+//   short      hash_password("abc"), a password shorter than the registered 8 bytes
+//   long       hash() of 8,193 bytes, more than the registered message length
+//   failed     hash("abc"), then a handle failing its self-test, which fails the process
+// check.py says what each must print, natively and in a C build.
 
 int main() {
+    List<string> a = args(2, 8, 16);
+    string mode = "hash";
+    if (a.len() > 0) { mode = a[a.len() - 1]; }
     println("before " + to_text(seachest_builtins_approved()));
-    string h = hash("abc");
-    println("hash " + to_text(h.len() > 0) + " " + to_text(seachest_builtins_approved()));
-    string r = hash_password("correct horse");
-    bool ok = verify_password("correct horse", r);
-    println("password " + to_text(ok) + " " + to_text(seachest_builtins_approved()));
+    if (mode == "password") {
+        string r = hash_password("correct horse");
+        println("verified " + to_text(verify_password("correct horse", r)));
+    } else if (mode == "short") {
+        string r = hash_password("abc");
+        println("verified " + to_text(verify_password("abc", r)));
+    } else if (mode == "long") {
+        List<string> parts = new List<string>();
+        for (int i = 0; i < 8193; i += 1) { parts.push("a"); }
+        println("hashed " + to_text(hash(join(parts, "")).len() > 0));
+    } else {
+        println("hashed " + to_text(hash("abc").len() > 0));
+        if (mode == "failed") {
+            println("mid " + to_text(seachest_builtins_approved()));
+            SeachestModule m = seachest_open_for_failure_test(SEACHEST_CAST_SHA256 | SEACHEST_FAIL_PROCESS);
+            println("handle " + to_text(seachest_self_test(m).operational));
+        }
+    }
+    println("after " + to_text(seachest_builtins_approved()));
     return 0;
 }

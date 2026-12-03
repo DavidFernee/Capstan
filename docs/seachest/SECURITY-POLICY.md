@@ -140,12 +140,16 @@ results always report `approved = false`.
 **The builtins' indicator.** `hash()`, `hash_verify()`, `hash_password()`,
 `verify_password()` and `needs_rehash()` take no handle and return plain values, so their
 indicator is a call: `seachest_builtins_approved()`, made after the builtin. It is true when
-the process runs the validated configuration: a native build whose integrity test has
-verified, with the module not in the error state. That is exactly when a builtin's result is
-approved, because each builtin uses only approved algorithms with the release's fixed scheme
-parameters, runs their self-tests and the integrity test, and stops the program rather than
-return a result after any failure. It is false before any builtin or handle has run the
-integrity test, and always false in a C build.
+the process runs the validated configuration (a native build whose integrity test has
+verified, with the module not in the error state) and no builtin has served a request outside
+the CAVP registration. Each builtin uses only approved algorithms, runs their self-tests and
+the integrity test, and stops the program rather than return a result after any failure. A
+request outside the registration (a password shorter than 8 or longer than 128 bytes, more
+PBKDF2 iterations than registered for a 256-bit key, or a `hash()` input over 8,192 bytes) is
+still served, so stored records keep verifying, but it sets a sticky process flag and the
+indicator is false from then on. It is also false before any builtin or handle has run the
+integrity test, and always false in a C build. While the registration caps PBKDF2 at 10,000
+iterations, `hash_password()`'s 600,000 make it report false.
 
 | Service | Function | Approved security functions | SSPs (G generate, R read, W write, E execute, Z zeroise) |
 | --- | --- | --- | --- |

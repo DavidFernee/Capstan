@@ -856,7 +856,7 @@ def b_os_random_bytes(n):
     return list(os.urandom(n))
 _SEACHEST_FLAGS = [0]
 def b_seachest_process_flags(bits):
-    if bits < 0 or bits > 3: _panic("seachest_process_flags() bits outside 0..3", "CWE-682")
+    if bits < 0 or bits > 7: _panic("seachest_process_flags() bits outside 0..7", "CWE-682")
     _SEACHEST_FLAGS[0] |= bits
     return _SEACHEST_FLAGS[0]
 _SEACHEST_JITTER = [0]

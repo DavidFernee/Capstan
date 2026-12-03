@@ -118,8 +118,11 @@ practice:
 The hash and password builtins (`hash()`, `hash_verify()`, `hash_password()`,
 `verify_password()`, `needs_rehash()`) return plain values, so they have no `approved` field.
 Their indicator is `seachest_builtins_approved()`, from `lib/seachest/api.cap`, called after
-the builtin: true in a native build once the integrity test has verified and the module is
-not in the error state, false before any builtin has run it, and always false in a C build.
+the builtin: true in a native build once the integrity test has verified, the module is not in
+the error state, and no builtin has served a request outside the module's CAVP registration
+(for example a password shorter than 8 bytes). It is false before any builtin has run the
+integrity test, and always false in a C build. Once false for being outside the registration,
+it stays false for the rest of the process.
 
 If your program must use only approved services, check `approved` (or, after a builtin,
 `seachest_builtins_approved()`) and treat `false` as an error. `approved = true` means an approved algorithm in an approved handle of a build whose
