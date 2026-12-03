@@ -8,10 +8,14 @@
 //     ROTR n x = OR32 (SHR n x) (SHL (32 - n) x)      (FIPS 180-4 §3.2: (x >> n) OR (x << 32 - n))
 //     ADD32 a b = MOD (a + b) (EXP 2 32)
 //
-// Proved: the bitwise operations, SHL, ROTR and ADD32 are below 2^32 for any arguments.
+// Proved: the bitwise operations, SHL, ROTR and ADD32 are below 2^32 for any arguments, and
+// the powers-of-two steps for DIV, MOD and * by EXP 2 n (see Word32).
 // Evaluation on numerals: lt_eval proves m < n, divmod_eval proves DIV and MOD by a numeral,
 // sub_eval proves m - n, and an evaluator per operation proves its value on numerals (an
-// operation's arguments may themselves be such applications).
+// operation's arguments may themselves be such applications). The evaluators work by
+// inference: bitw_eval for the bitwise operations, and pow_div, pow_mod and pow_mul, which
+// take a numeral apart bit by bit with the powers-of-two steps, for the shifts and the
+// reduction modulo 2^32. Only ADD32's sum is computed by rewriting with the numeral rules.
 // Untrusted, like the other libraries.
 
 import "bits.cap";
@@ -34,6 +38,18 @@ struct Word32 {
     Thm? add_lt;
     Thm? shl_lt;
     Thm? rotr_lt;
+    // Powers of two, for evaluating the shifts and the reduction modulo 2^32 by inference:
+    //     |- !n. ~(EXP 2 n = 0)
+    //     |- !x. DIV x (EXP 2 0) = x       |- !n x. DIV x (EXP 2 (SUC n)) = DIV (DIV x 2) (EXP 2 n)
+    //     |- !x. MOD x (EXP 2 0) = 0       |- !n x. MOD x (EXP 2 (SUC n)) = MOD x 2 + 2 * MOD (DIV x 2) (EXP 2 n)
+    //     |- !x. x * EXP 2 0 = x           |- !n x. x * EXP 2 (SUC n) = BIT0 (x * EXP 2 n)
+    Thm? exp_nz;
+    Thm? div_exp_0;
+    Thm? div_exp_suc;
+    Thm? mod_exp_0;
+    Thm? mod_exp_suc;
+    Thm? mul_exp_0;
+    Thm? mul_exp_suc;
 }
 
 Word32 word32() { return word32_from(bits_theory()); }
@@ -42,7 +58,7 @@ Word32 word32_from(BitsTheory bt) {
     HolContext ctx = ctx_with_vars(bt.ctx);
     ctx_vars(ctx, "a b n x", "num");
     ctx_vars(ctx, "p q", "bool");
-    Word32 w = new Word32{bt: bt, ctx: ctx, and_def: none, or_def: none, xor_def: none, not_def: none, shr_def: none, rotr_def: none, add_def: none, shl_def: none, and_lt: none, or_lt: none, xor_lt: none, not_lt: none, add_lt: none, shl_lt: none, rotr_lt: none};
+    Word32 w = new Word32{bt: bt, ctx: ctx, and_def: none, or_def: none, xor_def: none, not_def: none, shr_def: none, rotr_def: none, add_def: none, shl_def: none, and_lt: none, or_lt: none, xor_lt: none, not_lt: none, add_lt: none, shl_lt: none, rotr_lt: none, exp_nz: none, div_exp_0: none, div_exp_suc: none, mod_exp_0: none, mod_exp_suc: none, mul_exp_0: none, mul_exp_suc: none};
     w.and_def = w32_define(ctx, "AND32", "\\a b. BITW 32 (\\p q. p /\\ q) a b");
     w.or_def = w32_define(ctx, "OR32", "\\a b. BITW 32 (\\p q. p \\/ q) a b");
     w.xor_def = w32_define(ctx, "XOR32", "\\a b. BITW 32 (\\p q. ~(p = q)) a b");
@@ -70,7 +86,132 @@ Word32 word32_from(BitsTheory bt) {
     Thm? u3 = unfold_norm(w.rotr_def, atm(ctx, "ROTR n x"));
     Thm? or_b = spec(atm(ctx, "SHL (32 - n) x"), spec(atm(ctx, "SHR n x"), w.or_lt));
     w.rotr_lt = gen(atm(ctx, "n"), gen(atm(ctx, "x"), eq_mp(sym(ap_lt(w, u3, big)), or_b)));
+    w32_pow2(w);
     return w;
+}
+
+// The powers-of-two theorems (see Word32). The division ones by div_mod_unique: with
+// x = 2 * DIV x 2 + MOD x 2 and DIV x 2 = Q * E + r (E = 2^n, r < E), x = Q * (2 * E) + R
+// where R = MOD x 2 + 2 * r < 2 * E, all linear once Q * E is an atom.
+void w32_pow2(Word32 w) {
+    HolContext ctx = w.ctx;
+    BitsTheory bt = w.bt;
+    NumeralTheory nm = bt.lt.nm;
+    ExpTheory et = nm.et;
+    DivTheory dt = et.dt;
+    ArithDP dp = arith_dp_from(bt.lt);
+    HolTerm n = atm(ctx, "n");
+    HolTerm x = atm(ctx, "x");
+    HolTerm two = atm(ctx, "2");
+    HolTerm e = atm(ctx, "EXP 2 n");
+    // 0 < EXP 2 n by induction, so EXP 2 n is not 0
+    Thm? ind = rewrite_rule(new List<Thm>(), spec(atm(ctx, "\\n. 0 < EXP 2 n"), dt.ot.at.nt.induction));
+    Thm? base = by_arith(dp, rewrite_with(thms(et.exp_0, none, none, none), atm(ctx, "0 < EXP 2 0")));
+    HolTerm body = atm(ctx, "0 < EXP 2 n");
+    Thm? rs = rewrite_with(thms(et.exp_suc, none, none, none), atm(ctx, "0 < EXP 2 (SUC n)"));
+    Thm? up = mp(arith_prove(dp, atm(ctx, "0 < EXP 2 n ==> 0 < 2 * EXP 2 n")), hol_assume(body));
+    Thm? pos = mp(ind, conj(base, gen(n, disch(body, eq_mp(sym(rs), up)))));
+    w.exp_nz = gen(n, mp(arith_prove(dp, atm(ctx, "0 < EXP 2 n ==> ~(EXP 2 n = 0)")), spec(n, pos)));
+    // DIV and MOD by EXP 2 (SUC n)
+    string q = "DIV (DIV x 2) (EXP 2 n)";
+    string r = "MOD (DIV x 2) (EXP 2 n)";
+    Thm? d1 = mp(spec(two, spec(x, dt.div_mod)), arith_prove(dp, atm(ctx, "~(2 = 0)")));
+    Thm? d2 = mp(spec(e, spec(atm(ctx, "DIV x 2"), dt.div_mod)), spec(n, w.exp_nz));
+    Thm? c1 = spec(two, spec(atm(ctx, "DIV x 2"), dt.ot.at.mult_sym));
+    Thm? c2 = spec(e, spec(two, spec(atm(ctx, q), et.mult_left_comm)));
+    string lin1 = "x = DIV x 2 * 2 + MOD x 2 ==> DIV x 2 * 2 = 2 * DIV x 2 ==> DIV x 2 = " + q + " * EXP 2 n + " + r + " ==> " + q + " * (2 * EXP 2 n) = 2 * (" + q + " * EXP 2 n) ==> x = " + q + " * (2 * EXP 2 n) + (MOD x 2 + 2 * " + r + ")";
+    Thm? h_eq = mp(mp(mp(mp(arith_prove(dp, atm(ctx, lin1)), conjunct1(d1)), c1), conjunct1(d2)), c2);
+    Thm? h_lt = mp(mp(arith_prove(dp, atm(ctx, "MOD x 2 < 2 ==> " + r + " < EXP 2 n ==> MOD x 2 + 2 * " + r + " < 2 * EXP 2 n")), conjunct2(d1)), conjunct2(d2));
+    Thm? es = spec(n, spec(two, et.exp_suc));
+    Thm? hyp = rewrite_rule(thms(sym(es), none, none, none), conj(h_eq, h_lt));
+    Thm? res = mp(spec(atm(ctx, "MOD x 2 + 2 * " + r), spec(atm(ctx, q), spec(atm(ctx, "EXP 2 (SUC n)"), spec(x, bt.lt.div_mod_unique)))), hyp);
+    w.div_exp_suc = gen(n, gen(x, conjunct1(res)));
+    w.mod_exp_suc = gen(n, gen(x, conjunct2(res)));
+    // DIV and MOD by EXP 2 0 = 1
+    Thm? e0 = spec(two, et.exp_0);
+    Thm? m1 = spec(x, et.mult_1);
+    Thm? one = conj(mp(arith_prove(dp, atm(ctx, "x * 1 = x ==> x = x * 1 + 0")), m1), arith_prove(dp, atm(ctx, "0 < 1")));
+    Thm? res0 = mp(spec(atm(ctx, "0"), spec(x, spec(atm(ctx, "EXP 2 0"), spec(x, bt.lt.div_mod_unique)))), rewrite_rule(thms(sym(e0), none, none, none), one));
+    w.div_exp_0 = gen(x, conjunct1(res0));
+    w.mod_exp_0 = gen(x, conjunct2(res0));
+    // x * EXP 2 0 = x and x * EXP 2 (SUC n) = BIT0 (x * EXP 2 n)
+    HolTerm xm = bits_rator(atm(ctx, "x * 1"));
+    w.mul_exp_0 = gen(x, trans(ap_term(xm, e0), m1));
+    Thm? a2 = spec(e, spec(two, spec(x, et.mult_left_comm)));
+    Thm? a3 = arith_prove(dp, atm(ctx, "2 * (x * EXP 2 n) = x * EXP 2 n + x * EXP 2 n"));
+    Thm? b0 = unfold_norm(nm.bit0_def, atm(ctx, "BIT0 (x * EXP 2 n)"));
+    w.mul_exp_suc = gen(n, gen(x, trans(trans(trans(ap_term(xm, es), a2), a3), sym(b0))));
+}
+
+// EXP 2 p, as a term.
+HolTerm w32_exp2(Word32 w, HolTerm p) {
+    if (let c = const_named(w.ctx, "EXP")) {
+        if (let e2 = hol_mk_comb(c, num_tm(w.ctx, 2))) {
+            if (let t = hol_mk_comb(e2, p)) { return t; }
+        }
+    }
+    return atm(w.ctx, "EXP 2 0");
+}
+
+// The constant name applied to a, as a term.
+HolTerm w32_ap(Word32 w, string name, HolTerm a) {
+    if (let c = const_named(w.ctx, name)) {
+        if (let t = hol_mk_comb(c, a)) { return t; }
+    }
+    return a;
+}
+
+// |- DIV x (EXP 2 n) = v for a numeral x: n steps, each dropping x's low bit.
+Thm? pow_div(Word32 w, int n, HolTerm x) {
+    if (n == 0) { return spec(x, w.div_exp_0); }
+    Thm? ks = bitw_width(w.bt, n);
+    HolTerm p = bits_rand(bits_rhs(ks));
+    Thm? th = ap_term(w32_ap(w, "DIV", x), ap_term(w32_ap(w, "EXP", num_tm(w.ctx, 2)), ks));
+    th = trans(th, spec(x, spec(p, w.div_exp_suc)));
+    Thm? d = bits_div2(w.bt, x);
+    th = trans(th, ap_thm(ap_term_opt(const_named(w.ctx, "DIV"), d), w32_exp2(w, p)));
+    return trans(th, pow_div(w, n - 1, bits_rhs(d)));
+}
+
+// |- MOD x (EXP 2 n) = v for a numeral x: x's low n bits, one at a time.
+Thm? pow_mod(Word32 w, int n, HolTerm x) {
+    BitsTheory bt = w.bt;
+    if (n == 0) { return spec(x, w.mod_exp_0); }
+    Thm? ks = bitw_width(bt, n);
+    HolTerm p = bits_rand(bits_rhs(ks));
+    Thm? th = ap_term(w32_ap(w, "MOD", x), ap_term(w32_ap(w, "EXP", num_tm(w.ctx, 2)), ks));
+    th = trans(th, spec(x, spec(p, w.mod_exp_suc)));
+    HolTerm sum = bits_rhs(th);
+    Thm? m = bt.mod2_bit0;
+    bool one = false;
+    if (bits_is(x, "0")) { m = bt.mod2_0; } else {
+        if (bits_is(bits_rator(x), "BIT1")) {
+            m = spec(bits_rand(x), bt.mod2_bit1);
+            one = true;
+        } else { m = spec(bits_rand(x), bt.mod2_bit0); }
+    }
+    Thm? d = bits_div2(bt, x);
+    Thm? inner = trans(ap_thm(ap_term_opt(const_named(w.ctx, "MOD"), d), w32_exp2(w, p)), pow_mod(w, n - 1, bits_rhs(d)));
+    th = trans(th, mk_comb_th(ap_term(bits_rator(bits_rator(sum)), m), ap_term(bits_rator(bits_rand(sum)), inner)));
+    HolTerm v = bits_rhs(inner);
+    if (one) { return trans(th, spec(v, bt.bit1_step)); }
+    th = trans(th, spec(v, bt.bit0_step));
+    if (bits_is(v, "0")) { th = trans(th, bt.bit0_zero); }
+    return th;
+}
+
+// |- x * EXP 2 n = v for a numeral x: n zero bits put below x.
+Thm? pow_mul(Word32 w, int n, HolTerm x) {
+    if (n == 0) { return spec(x, w.mul_exp_0); }
+    Thm? ks = bitw_width(w.bt, n);
+    HolTerm p = bits_rand(bits_rhs(ks));
+    HolTerm xm = bits_rator(bits_lhs(spec(x, w.mul_exp_0)));
+    Thm? th = ap_term(xm, ap_term(w32_ap(w, "EXP", num_tm(w.ctx, 2)), ks));
+    th = trans(th, spec(x, spec(p, w.mul_exp_suc)));
+    Thm? inner = pow_mul(w, n - 1, x);
+    th = trans(th, ap_term_opt(const_named(w.ctx, "BIT0"), inner));
+    if (bits_is(bits_rhs(inner), "0")) { th = trans(th, w.bt.bit0_zero); }
+    return th;
 }
 
 // Define name := body (a closed lambda) and make name a constant of ctx.
@@ -176,7 +317,7 @@ struct Ev {
 
 // A numeral (a word): |- n = n.
 Ev w32_num(Word32 w, int v) {
-    HolTerm t = atm(w.ctx, binary(v));
+    HolTerm t = num_tm(w.ctx, v);
     return new Ev{t: t, v: v, th: hol_refl(t)};
 }
 
@@ -215,16 +356,17 @@ Ev w32_bitwise(Word32 w, string op, List<Ev> args) {
     int b = 0;
     int v = 0;
     if (args.len() > 1) { b = args[1].v; }
-    if (op == "AND32") { v = a & b; }
+    // the value of BITW 32: the low 32 bits, whatever the operands' width
+    if (op == "AND32") { v = a & b & 0xFFFFFFFF; }
     if (op == "OR32") {
         def = w.or_def;
         f = "\\p q. p \\/ q";
-        v = a | b;
+        v = (a | b) & 0xFFFFFFFF;
     }
     if (op == "XOR32") {
         def = w.xor_def;
         f = "\\p q. ~(p = q)";
-        v = a ^ b;
+        v = (a ^ b) & 0xFFFFFFFF;
     }
     if (op == "NOT32") {
         def = w.not_def;
@@ -244,8 +386,7 @@ Ev w32_shr(Word32 w, int n, Ev x) {
     HolTerm t = w32_app(w, "SHR", args);
     Thm? th = w32_args(w, "SHR", args);
     th = trans(th, unfold_norm(w.shr_def, bits_rhs(th)));
-    th = trans(th, num_eval(w.bt.lt.nm, bits_rhs(th)));
-    th = trans(th, rewrite_with(thms(conjunct1(divmod_eval(w, x.v, 1 << n)), none, none, none), bits_rhs(th)));
+    th = trans(th, pow_div(w, n, num_tm(w.ctx, x.v)));
     return new Ev{t: t, v: x.v >> n, th: th};
 }
 
@@ -257,8 +398,11 @@ Ev w32_shl(Word32 w, int n, Ev x) {
     HolTerm t = w32_app(w, "SHL", args);
     Thm? th = w32_args(w, "SHL", args);
     th = trans(th, unfold_norm(w.shl_def, bits_rhs(th)));
-    th = trans(th, num_eval(w.bt.lt.nm, bits_rhs(th)));
-    th = trans(th, rewrite_with(thms(conjunct2(divmod_eval(w, x.v << n, 4294967296)), none, none, none), bits_rhs(th)));
+    // MOD (x * EXP 2 n) (EXP 2 32): the product, then its low 32 bits
+    HolTerm big = bits_rand(bits_rhs(th));
+    Thm? prod = pow_mul(w, n, num_tm(w.ctx, x.v));
+    th = trans(th, ap_thm(ap_term_opt(const_named(w.ctx, "MOD"), prod), big));
+    th = trans(th, pow_mod(w, 32, bits_rhs(prod)));
     return new Ev{t: t, v: (x.v << n) & 0xFFFFFFFF, th: th};
 }
 
@@ -270,11 +414,14 @@ Ev w32_rotr(Word32 w, int n, Ev x) {
     HolTerm t = w32_app(w, "ROTR", args);
     Thm? th = w32_args(w, "ROTR", args);
     th = trans(th, unfold_norm(w.rotr_def, bits_rhs(th)));
-    th = trans(th, rewrite_with(thms(sub_eval(w, 32, n), none, none, none), bits_rhs(th)));
-    // the shifted parts, evaluated, then their OR
+    // OR32 (SHR n x) (SHL (32 - n) x), with 32 - n evaluated, then the shifted parts
+    HolTerm o = bits_rhs(th);
+    HolTerm shl = bits_rand(o);
+    Thm? lo_n = ap_thm(ap_term(bits_rator(bits_rator(shl)), sub_eval(w, 32, n)), bits_rand(shl));
+    th = trans(th, mk_comb_th(hol_refl(bits_rator(o)), lo_n));
     Ev hi = w32_shr(w, n, w32_num(w, x.v));
     Ev lo = w32_shl(w, 32 - n, w32_num(w, x.v));
-    th = trans(th, rewrite_with(thms(hi.th, lo.th, none, none), bits_rhs(th)));
+    th = trans(th, mk_comb_th(ap_term(bits_rator(bits_rator(bits_rhs(th))), hi.th), lo.th));
     Ev r = w32_bitwise(w, "OR32", evs(w32_num(w, hi.v), w32_num(w, lo.v)));
     th = trans(th, r.th);
     return new Ev{t: t, v: r.v, th: th};
@@ -288,8 +435,11 @@ Ev w32_add(Word32 w, Ev a, Ev b) {
     HolTerm t = w32_app(w, "ADD32", args);
     Thm? th = w32_args(w, "ADD32", args);
     th = trans(th, unfold_norm(w.add_def, bits_rhs(th)));
-    th = trans(th, num_eval(w.bt.lt.nm, bits_rhs(th)));
-    th = trans(th, rewrite_with(thms(conjunct2(divmod_eval(w, a.v + b.v, 4294967296)), none, none, none), bits_rhs(th)));
+    // MOD (a + b) (EXP 2 32): the sum by numeral arithmetic, then its low 32 bits
+    HolTerm m = bits_rhs(th);
+    Thm? sum = num_eval(w.bt.lt.nm, bits_rand(bits_rator(m)));
+    th = trans(th, ap_thm(ap_term_opt(const_named(w.ctx, "MOD"), sum), bits_rand(m)));
+    th = trans(th, pow_mod(w, 32, bits_rhs(sum)));
     return new Ev{t: t, v: (a.v + b.v) & 0xFFFFFFFF, th: th};
 }
 

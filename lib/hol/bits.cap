@@ -9,9 +9,12 @@
 // AND, OR and XOR of k-bit words are BITW k with (/\), (\/) and (\x y. ~(x = y)). Proved:
 //     |- !n. ODD (BIT0 n) = F        |- !n. ODD (BIT1 n) = T
 //     |- !n. DIV (BIT0 n) 2 = n      |- !n. DIV (BIT1 n) 2 = n      |- DIV 0 2 = 0
+//     |- !n. MOD (BIT0 n) 2 = 0      |- !n. MOD (BIT1 n) 2 = 1      |- MOD 0 2 = 0
 //     |- !k f a b. BITW k f a b < EXP 2 k
-// With them, bitw_eval proves what BITW is on numerals, a bit at a time, without the rewriter
-// ever turning a SUC back into a numeral (which would loop with the clauses).
+//     |- !n. 1 + 2 * n = BIT1 n      |- !n. 0 + 2 * n = BIT0 n
+// With them, bitw_eval proves what BITW is on numerals, a bit at a time, by instantiating
+// theorems and congruence: no numeral arithmetic, and no rewriting beyond f's four-row truth
+// table, proved once per call.
 // Untrusted, like the other libraries.
 
 import "arith_dp.cap";
@@ -28,12 +31,25 @@ struct BitsTheory {
     Thm? div2_bit0;
     Thm? div2_bit1;
     Thm? div2_0;
+    Thm? mod2_bit0;
+    Thm? mod2_bit1;
+    Thm? mod2_0;
     Thm? bitw_0;
     Thm? bitw_suc;
     Thm? bitw_lt;
     // Rewrite rules for one step of evaluation: ODD and DIV 2 on numerals, COND on T and F,
     // and the boolean simplifications. No SUC or numeral-arithmetic rules.
     List<Thm> step;
+    // |- !n. 1 + 2 * n = BIT1 n and |- !n. 0 + 2 * n = BIT0 n: one bit of BITW's value,
+    // put straight into the numeral, so evaluation does no arithmetic.
+    Thm? bit1_step;
+    Thm? bit0_step;
+    // |- !u v. COND T u v = u and |- !u v. COND F u v = v at type num, and |- BIT0 0 = 0.
+    Thm? cond_num_t;
+    Thm? cond_num_f;
+    Thm? bit0_zero;
+    // |- k = SUC p for the widths 1 to 32 (entry i is width i + 1), proved with the theory.
+    List<Thm> widths;
 }
 
 BitsTheory bits_theory() { return bits_theory_from(lemma_theory()); }
@@ -56,7 +72,7 @@ BitsTheory bits_theory_from(LemmaTheory lt) {
     ctx_vars(ctx, "x y", "bool");
     ctx_vars(ctx, "f", "bool->bool->bool");
     ctx_vars(ctx, "h", "(bool->bool->bool)->num->num->num");
-    BitsTheory bt = new BitsTheory{lt: lt, cond: cond, ctx: ctx, odd_0: none, odd_suc: none, odd_bit0: none, odd_bit1: none, div2_bit0: none, div2_bit1: none, div2_0: none, bitw_0: none, bitw_suc: none, bitw_lt: none, step: new List<Thm>()};
+    BitsTheory bt = new BitsTheory{lt: lt, cond: cond, ctx: ctx, odd_0: none, odd_suc: none, odd_bit0: none, odd_bit1: none, div2_bit0: none, div2_bit1: none, div2_0: none, mod2_bit0: none, mod2_bit1: none, mod2_0: none, bitw_0: none, bitw_suc: none, bitw_lt: none, step: new List<Thm>(), bit1_step: none, bit0_step: none, cond_num_t: none, cond_num_f: none, bit0_zero: none, widths: new List<Thm>()};
     HolTerm n = atm(ctx, "n");
     // ODD, by recursion at type bool.
     Thm? odd_ex = recursion_at(nt, hol_ty_bool(), atm(ctx, "F"), atm(ctx, "\\x n. ~x"));
@@ -87,10 +103,16 @@ BitsTheory bits_theory_from(LemmaTheory lt) {
     HolTerm two = atm(ctx, "2");
     Thm? q0 = mp(spec(atm(ctx, "0"), spec(n, spec(two, spec(atm(ctx, "BIT0 n"), lt.div_mod_unique)))), conj(spec(n, two0), lt02));
     bt.div2_bit0 = gen(n, conjunct1(q0));
+    bt.mod2_bit0 = gen(n, conjunct2(q0));
     Thm? q1 = mp(spec(atm(ctx, "1"), spec(n, spec(two, spec(atm(ctx, "BIT1 n"), lt.div_mod_unique)))), conj(spec(n, two1), lt12));
     bt.div2_bit1 = gen(n, conjunct1(q1));
+    bt.mod2_bit1 = gen(n, conjunct2(q1));
     Thm? z = rw_goal_ord(e, ac, atm(ctx, "0 = 0 * 2 + 0"));
-    bt.div2_0 = conjunct1(mp(spec(atm(ctx, "0"), spec(atm(ctx, "0"), spec(two, spec(atm(ctx, "0"), lt.div_mod_unique)))), conj(z, lt02)));
+    bt.bit1_step = rw_goal_ord(e, ac, atm(ctx, "!n. 1 + 2 * n = BIT1 n"));
+    bt.bit0_step = rw_goal_ord(e, ac, atm(ctx, "!n. 0 + 2 * n = BIT0 n"));
+    Thm? q00 = mp(spec(atm(ctx, "0"), spec(atm(ctx, "0"), spec(two, spec(atm(ctx, "0"), lt.div_mod_unique)))), conj(z, lt02));
+    bt.div2_0 = conjunct1(q00);
+    bt.mod2_0 = conjunct2(q00);
     // BITW, by recursion on the width at the function type.
     HolType ft = hol_type_of(atm(ctx, "h"));
     Thm? bw_ex = recursion_at(nt, ft, atm(ctx, "\\f a b. 0"), atm(ctx, "\\h k f a b. COND (f (ODD a) (ODD b)) 1 0 + 2 * h f (DIV a 2) (DIV b 2)"));
@@ -104,7 +126,13 @@ BitsTheory bits_theory_from(LemmaTheory lt) {
     add_all(bt.step, thms(bt.odd_0, bt.odd_bit0, bt.odd_bit1, bt.div2_bit0));
     add_all(bt.step, thms(bt.div2_bit1, bt.div2_0, none, none));
     HolType num = hol_type_of(atm(ctx, "0"));
-    add_all(bt.step, thms(inst_ty(num, cond.cond_t), inst_ty(num, cond.cond_f), none, none));
+    bt.cond_num_t = inst_ty(num, cond.cond_t);
+    bt.cond_num_f = inst_ty(num, cond.cond_f);
+    bt.bit0_zero = num_prove(nm, "BIT0 0 = 0");
+    add_all(bt.step, thms(bt.cond_num_t, bt.cond_num_f, none, none));
+    for (int w = 1; w <= 32; w += 1) {
+        if (let th = num_prove(nm, binary(w) + " = SUC (" + binary(w - 1) + ")")) { bt.widths.push(th); }
+    }
     add_all(bt.step, bs);
     return bt;
 }
@@ -183,27 +211,131 @@ Thm? inst_ty(HolType ty, Thm? th) {
 }
 
 // |- BITW k f a b = v for numerals k, a and b (a, b below 2^62), v the numeral the bits give.
-// One width step at a time: k = SUC p by numeral evaluation, the SUC clause, ODD and DIV 2 on
-// the numerals, then the inner BITW p f (a DIV 2) (b DIV 2) by recursion, and the numeral
-// arithmetic last, once no BITW is left (so no rule ever turns SUC p back into k).
+// By inference alone, one bit at a time, with no rewriting and no numeral arithmetic: the
+// width k = SUC p (proved once per width and kept), the SUC clause instantiated, ODD and
+// DIV 2 of each operand read off its outermost BIT0 or BIT1, f on the two bits from its truth
+// table (four rewrites per call), COND on T or F, the inner BITW by recursion, and then
+// 1 + 2 * n = BIT1 n or 0 + 2 * n = BIT0 n (with BIT0 0 = 0 for a leading zero).
 Thm? bitw_eval(BitsTheory bt, int k, HolTerm f, int a, int b) {
-    HolContext ctx = bt.ctx;
-    HolTerm at = atm(ctx, binary(a));
-    HolTerm bb = atm(ctx, binary(b));
-    if (k == 0) { return spec(bb, spec(at, spec(f, bt.bitw_0))); }
-    NumeralTheory nm = bt.lt.nm;
-    HolTerm pt = atm(ctx, binary(k - 1));
-    Thm? ks = num_prove(nm, binary(k) + " = SUC (" + binary(k - 1) + ")");
-    Thm? th1 = ap_thm(ap_thm(ap_thm(ap_term_opt(const_named(ctx, "BITW"), ks), f), at), bb);
-    Thm? th2 = spec(bb, spec(at, spec(f, spec(pt, bt.bitw_suc))));
-    Thm? th = trans(th1, th2);
+    List<Thm> table = bitw_table(bt, f);
+    if (table.len() != 4) { return none; }
+    return bitw_eval_tm(bt, k, f, table, num_tm(bt.ctx, a), num_tm(bt.ctx, b));
+}
+
+// |- f x y = v for x, y in T and F, in the order FF, FT, TF, TT.
+List<Thm> bitw_table(BitsTheory bt, HolTerm f) {
+    List<Thm> out = new List<Thm>();
     List<Thm> step = new List<Thm>();
     add_all(step, bt.step);
     if (let r = refl_clause()) { step.push(r); }
-    th = trans(th, rewrite_with(step, bits_rhs(th)));
-    Thm? inner = bitw_eval(bt, k - 1, f, a / 2, b / 2);
-    th = trans(th, rewrite_with(thms(inner, none, none, none), bits_rhs(th)));
-    return trans(th, num_eval(nm, bits_rhs(th)));
+    for (int i = 0; i < 4; i += 1) {
+        HolTerm x = atm(bt.ctx, "F");
+        HolTerm y = atm(bt.ctx, "F");
+        if (i >= 2) { x = atm(bt.ctx, "T"); }
+        if (i % 2 == 1) { y = atm(bt.ctx, "T"); }
+        if (let fx = hol_mk_comb(f, x)) {
+            if (let fxy = hol_mk_comb(fx, y)) {
+                if (let th = rewrite_with(step, fxy)) {
+                    if (let r = rhs_of(hol_concl(th))) {
+                        if (bits_is(r, "T") || bits_is(r, "F")) { out.push(th); }
+                    }
+                }
+            }
+        }
+    }
+    return out;
+}
+
+Thm? bitw_eval_tm(BitsTheory bt, int k, HolTerm f, List<Thm> table, HolTerm a, HolTerm b) {
+    if (k == 0) { return spec(b, spec(a, spec(f, bt.bitw_0))); }
+    Thm? ks = bitw_width(bt, k);
+    HolTerm p = bits_rand(bits_rhs(ks));
+    // BITW k f a b = BITW (SUC p) f a b = COND (f (ODD a) (ODD b)) 1 0 + 2 * BITW p f (DIV a 2) (DIV b 2)
+    Thm? th = ap_thm(ap_thm(ap_thm(ap_term_opt(const_named(bt.ctx, "BITW"), ks), f), a), b);
+    th = trans(th, spec(b, spec(a, spec(f, spec(p, bt.bitw_suc)))));
+    HolTerm sum = bits_rhs(th);
+    HolTerm cond = bits_rand(bits_rator(sum));
+    HolTerm twice = bits_rand(sum);
+    // f (ODD a) (ODD b) = T or F, then COND of it 1 0 = 1 or 0
+    Thm? oa = bits_odd(bt, a);
+    Thm? ob = bits_odd(bt, b);
+    int row = 0;
+    if (bits_is(bits_rhs(oa), "T")) { row += 2; }
+    if (bits_is(bits_rhs(ob), "T")) { row += 1; }
+    Thm? fv = trans(mk_comb_th(ap_term(f, oa), ob), table[row]);
+    bool one = bits_is(bits_rhs(fv), "T");
+    HolTerm c3 = bits_rator(bits_rator(bits_rator(cond)));
+    HolTerm on = bits_rand(bits_rator(cond));
+    HolTerm off = bits_rand(cond);
+    Thm? rule = bt.cond_num_f;
+    if (one) { rule = bt.cond_num_t; }
+    Thm? cv = trans(ap_thm(ap_thm(ap_term(c3, fv), on), off), spec(off, spec(on, rule)));
+    // BITW p f (DIV a 2) (DIV b 2) = BITW p f a' b' = v'
+    HolTerm inner = bits_rand(twice);
+    Thm? da = bits_div2(bt, a);
+    Thm? db = bits_div2(bt, b);
+    Thm? iv = mk_comb_th(ap_term(bits_rator(bits_rator(inner)), da), db);
+    iv = trans(iv, bitw_eval_tm(bt, k - 1, f, table, bits_rhs(da), bits_rhs(db)));
+    th = trans(th, mk_comb_th(ap_term(bits_rator(bits_rator(sum)), cv), ap_term(bits_rator(twice), iv)));
+    HolTerm v = bits_rhs(iv);
+    if (one) { return trans(th, spec(v, bt.bit1_step)); }
+    th = trans(th, spec(v, bt.bit0_step));
+    if (bits_is(v, "0")) { th = trans(th, bt.bit0_zero); }
+    return th;
+}
+
+// |- k = SUC p for the numeral k > 0: kept with the theory up to 32, proved afresh above.
+Thm? bitw_width(BitsTheory bt, int k) {
+    if (k >= 1 && k <= bt.widths.len()) { return bt.widths[k - 1]; }
+    if (k < 1) { return none; }
+    return num_prove(bt.lt.nm, binary(k) + " = SUC (" + binary(k - 1) + ")");
+}
+
+// |- ODD n = T or F, n a numeral: 0, BIT0 m or BIT1 m.
+Thm? bits_odd(BitsTheory bt, HolTerm n) {
+    if (bits_is(n, "0")) { return bt.odd_0; }
+    HolTerm m = bits_rand(n);
+    if (bits_is(bits_rator(n), "BIT1")) { return spec(m, bt.odd_bit1); }
+    return spec(m, bt.odd_bit0);
+}
+
+// |- DIV n 2 = m, n a numeral: 0, BIT0 m or BIT1 m.
+Thm? bits_div2(BitsTheory bt, HolTerm n) {
+    if (bits_is(n, "0")) { return bt.div2_0; }
+    HolTerm m = bits_rand(n);
+    if (bits_is(bits_rator(n), "BIT1")) { return spec(m, bt.div2_bit1); }
+    return spec(m, bt.div2_bit0);
+}
+
+// n as a numeral term, BIT0 and BIT1 over 0, built without the parser.
+HolTerm num_tm(HolContext ctx, int n) {
+    if (n == 0) { return atm(ctx, "0"); }
+    string bit = "BIT0";
+    if (n % 2 == 1) { bit = "BIT1"; }
+    if (let c = const_named(ctx, bit)) {
+        if (let t = hol_mk_comb(c, num_tm(ctx, n / 2))) { return t; }
+    }
+    return atm(ctx, binary(n));
+}
+
+// The left-hand side of an equation theorem (or a placeholder that no rule matches).
+HolTerm bits_lhs(Thm? th) {
+    if (let c = concl_of(th)) {
+        if (let l = lhs_of(c)) { return l; }
+    }
+    return hol_mk_var("<no lhs>", hol_ty_bool());
+}
+
+bool bits_is(HolTerm t, string name) { return hol_is_const(t) && hol_name(t) == name; }
+
+HolTerm bits_rator(HolTerm t) {
+    if (let r = hol_rator(t)) { return r; }
+    return hol_mk_var("<no rator>", hol_ty_bool());
+}
+
+HolTerm bits_rand(HolTerm t) {
+    if (let r = hol_rand(t)) { return r; }
+    return hol_mk_var("<no rand>", hol_ty_bool());
 }
 
 // n as a binary numeral in the kernel's form: 6 is BIT0 (BIT1 (BIT1 0)). (A decimal "1"

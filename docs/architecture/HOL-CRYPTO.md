@@ -28,10 +28,17 @@ libraries checked by the kernel, like the rest of `lib/hol/`.
    Ch, Maj, Σ0, Σ1, σ0 and σ1, the message schedule, one compression, padding and the hash
    of a message.
 4. **Known-answer theorems.** The FIPS 180-4 examples ("abc" and the two-block message)
-   proved equal to their published digests, by evaluation in the kernel. Bit-at-a-time
-   evaluation, as in layer 1, costs about 30,000 bit steps per block, so this layer needs a
-   faster evaluator: a proved byte-at-a-time split of `BITW`, `BITW (8 + k) f a b =
-   BITW 8 f a b + 256 * BITW k f (a DIV 256) (b DIV 256)`, with each byte's result cached.
+   proved equal to their published digests, by evaluation in the kernel. Done: the word
+   evaluators work by inference, with no numeral arithmetic (bar the sum in `ADD32`) and no
+   rewriting beyond each bitwise operation's four-row truth table. `bitw_eval` instantiates `BITW`'s clause one bit at a time, reading `ODD`
+   and `DIV 2` off the operands' outermost `BIT0` or `BIT1`, with `f` on two bits from a
+   four-row truth table. The shifts and the reduction modulo `2^32` use the proved
+   `DIV x (EXP 2 (SUC n)) = DIV (DIV x 2) (EXP 2 n)`, `MOD x (EXP 2 (SUC n)) = MOD x 2 +
+   2 * MOD (DIV x 2) (EXP 2 n)` and `x * EXP 2 (SUC n) = BIT0 (x * EXP 2 n)`. A 32-bit
+   operation now takes about a tenth of a second rather than seconds. That is still several
+   minutes a block, so to do: a proved byte-at-a-time split of `BITW`, `BITW (8 + k) f a b =
+   BITW 8 f a b + 256 * BITW k f (a DIV 256) (b DIV 256)`, with each byte's result cached,
+   and the same for the other operations.
 5. **The implementation.** `lib/seachest/sha256.cap` related to the specification through the
    semantics of the Capstan subset (`lib/hol/cap_sem.cap`), once that semantics covers the
    list and bitwise operations the code uses.
