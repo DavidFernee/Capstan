@@ -200,10 +200,10 @@ Thm? bitw_eval(BitsTheory bt, int k, HolTerm f, int a, int b) {
     List<Thm> step = new List<Thm>();
     add_all(step, bt.step);
     if (let r = refl_clause()) { step.push(r); }
-    th = trans(th, rewrite_with(step, rhs_or(th)));
+    th = trans(th, rewrite_with(step, bits_rhs(th)));
     Thm? inner = bitw_eval(bt, k - 1, f, a / 2, b / 2);
-    th = trans(th, rewrite_with(thms(inner, none, none, none), rhs_or(th)));
-    return trans(th, num_eval(nm, rhs_or(th)));
+    th = trans(th, rewrite_with(thms(inner, none, none, none), bits_rhs(th)));
+    return trans(th, num_eval(nm, bits_rhs(th)));
 }
 
 // n as a binary numeral in the kernel's form: 6 is BIT0 (BIT1 (BIT1 0)). (A decimal "1"
@@ -216,7 +216,7 @@ string binary(int n) {
 }
 
 // The right-hand side of an equation theorem (or a placeholder that no rule matches).
-HolTerm rhs_or(Thm? th) {
+HolTerm bits_rhs(Thm? th) {
     if (let c = concl_of(th)) {
         if (let r = rhs_of(c)) { return r; }
     }
