@@ -31,7 +31,7 @@ MUST_FAIL_BOUNDARY = {
     "private-raw-sign": ("void main() { println(to_text(seachest_hybrid_sig_label().len())); }", "CAP-PRIVATE"),
     "internal-gcm-iv": ("void main() { List<int> k = new List<int>(); println(to_text(sc_aes256_encrypt(k, k).len())); }", "CWE-284"),
     "internal-drbg": ("void main() { List<int> e = new List<int>(); println(to_text(sc_drbg_live(sc_drbg_instantiate(e, e, e)))); }", "CWE-284"),
-    "internal-constant": ("void main() { println(to_text(SC_OS_ENTROPY_H)); }", "CWE-284"),
+    "internal-constant": ("void main() { println(to_text(SC_ENTROPY_H)); }", "CWE-284"),
     # The failure-test service can put the whole process in the error state: only a build
     # of Seachest's own tests (--seachest-tests) may call it (third audit, L-5).
     "failure-test-service": ("void main() { SeachestModule m = seachest_open_for_failure_test(1); println(seachest_status(m).reason); }", "CWE-489"),

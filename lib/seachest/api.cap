@@ -18,11 +18,13 @@
 //   services and zeroise them, never read them. Shared secrets from key establishment
 //   only ever go through a KDF (§4); the caller receives the derived key.
 // - Randomness comes only from the module's HMAC_DRBG (SHA-512). seachest_open() seeds
-//   it from the entropy source: operating-system randomness (the os_random_bytes
-//   builtin, which only lib/seachest/ may call) as the interim noise source of design
-//   §12 L2, through the SP 800-90B start-up and continuous health tests and SHA-512
-//   conditioning (entropy.cap). The DRBG is reseeded the same way when its reseed
-//   interval runs out. A health-test failure enters the error state.
+//   it from the entropy source: Seachest's own CPU-jitter noise source (jitter.cap),
+//   calibrated to the timer when the handle opens, through the SP 800-90B start-up and
+//   continuous health tests and SHA-512 conditioning (entropy.cap). The DRBG is reseeded
+//   the same way, from the same calibrated source, when its reseed interval runs out. A
+//   noise source that refuses to start, or a health-test failure, enters the error state.
+//   Operating-system randomness (os_random_bytes) is mixed into the personalisation
+//   string only, never credited as entropy.
 //   seachest_open_known_answer_test() seeds the DRBG from caller bytes for testing; such
 //   a handle is never approved: its status says so and every result it gives carries
 //   approved = false.
@@ -90,10 +92,21 @@ const int SEACHEST_MIN_PBKDF2_ITERATIONS = 1000;
 // The shortest HKDF input key material an approved result may have: 224 bits, the
 // smallest shared secret registered for CAVP testing (KDA HKDF).
 const int SEACHEST_MIN_APPROVED_KDF_INPUT = 28;
+// The longest HKDF input key material an approved result may have: 65,536 bits, the largest
+// shared secret registered (KDA HKDF, "z"). The service accepts up to SEACHEST_MAX_KDF_INPUT.
+const int SEACHEST_MAX_APPROVED_KDF_INPUT = 8192;
 // The longest HKDF output an approved result may have: 2,048 bits, the length registered for
 // CAVP testing (KDA HKDF, "l").
 const int SEACHEST_MAX_APPROVED_KDF_OUTPUT = 256;
 const int SEACHEST_MAX_INFO = 1024;
+// PBKDF2's registered iteration counts (PBKDF): up to 600,000 for an output of at most
+// 32 bytes, and up to 37,500 for a longer one (33..512 bytes), for either hash. The work limit
+// (sc_pbkdf2) accepts more than that for SHA-512 outputs of 33..64 bytes and for SHA-256
+// outputs of 33..37 bytes; those results are not approved.
+const int SEACHEST_PBKDF2_REG_SHORT_OUTPUT = 32;
+const int SEACHEST_PBKDF2_REG_SHORT_ITERATIONS = 600000;
+const int SEACHEST_PBKDF2_REG_LONG_ITERATIONS = 37500;
+const int SEACHEST_PBKDF2_REG_MAX_OUTPUT = 512;
 const int SEACHEST_MAX_CONTEXT = 255;
 // Random 96-bit IVs: at most 2^32 invocations per key (SP 800-38D §8.3).
 const int SEACHEST_GCM_MAX_USES = 4294967296;
@@ -145,6 +158,7 @@ opaque struct SeachestModule {
     int corrupt;
     ScDrbg drbg;
     ScEntropy entropy;
+    ScJitter noise;   // the calibrated noise source (jitter.cap); refused in test handles
     string integrity;
     List<int> id;
 }
@@ -217,14 +231,15 @@ enum SeachestEncapsulation { Ok(List<int> ciphertext, List<int> shared_key, bool
 // 1,024 samples, then conditioned entropy input and nonce. Any failure leaves the handle
 // in the error state.
 SeachestModule seachest_open() {
-    SeachestModule m = new SeachestModule{failed: false, zeroised: false, test_mode: false, reason: "", passed: 0, corrupt: 0, drbg: sc_unseeded_drbg(), entropy: sc_entropy_new(SC_OS_ENTROPY_H), integrity: "not run (test handle)", id: os_random_bytes(16)};
+    SeachestModule m = new SeachestModule{failed: false, zeroised: false, test_mode: false, reason: "", passed: 0, corrupt: 0, drbg: sc_unseeded_drbg(), entropy: sc_entropy_new(SC_ENTROPY_H), noise: sc_jitter_none(), integrity: "not run (test handle)", id: os_random_bytes(16)};
     m.integrity = "not run";
     if ((seachest_process_flags(0) & SEACHEST_PROCESS_FAILED) != 0) {
         seachest_fail(m, "the module is in the error state for this process");
         return m;
     }
     if (!seachest_integrity_test(m, false)) { return m; }
-    seachest_seed(m, sc_os_samples(1024));
+    m.noise = sc_jitter_open();
+    seachest_seed(m, sc_noise_samples(m.noise, 1024));
     return m;
 }
 
@@ -264,14 +279,14 @@ private void seachest_seed(SeachestModule m, List<int> startup) {
         seachest_fail_from(m, "entropy source failed its start-up health test: " + sc_entropy_reason(m.entropy), SEACHEST_FAIL_ENTROPY);
         return;
     }
-    m.drbg = sc_seed_drbg_started(m.entropy, seachest_text_bytes("Seachest " + SEACHEST_VERSION));
+    m.drbg = sc_seed_drbg_started(m.entropy, m.noise, seachest_text_bytes("Seachest " + SEACHEST_VERSION));
     if (!sc_drbg_live(m.drbg)) { seachest_fail_from(m, "entropy source failed a health test: " + sc_entropy_reason(m.entropy), SEACHEST_FAIL_ENTROPY); }
 }
 
 // 64 bytes of full-entropy input for a reseed. An empty list after a health-test
 // failure, which enters the error state.
 private List<int> seachest_conditioned(SeachestModule m) {
-    List<int> out = sc_os_conditioned(m.entropy);
+    List<int> out = sc_noise_conditioned(m.entropy, m.noise);
     if (out.len() != 64) {
         seachest_fail_from(m, "entropy source failed a health test: " + sc_entropy_reason(m.entropy), SEACHEST_FAIL_ENTROPY);
         return new List<int>();
@@ -284,7 +299,7 @@ private List<int> seachest_conditioned(SeachestModule m) {
 // approved module: its status says so, and every result carries approved = false.
 // Never use it for real keys: the caller's bytes are the keys' only entropy.
 SeachestModule seachest_open_known_answer_test(List<int> entropy, List<int> nonce) {
-    SeachestModule m = new SeachestModule{failed: false, zeroised: false, test_mode: true, reason: "", passed: 0, corrupt: 0, drbg: sc_unseeded_drbg(), entropy: sc_entropy_new(SC_OS_ENTROPY_H), integrity: "not run (test handle)", id: os_random_bytes(16)};
+    SeachestModule m = new SeachestModule{failed: false, zeroised: false, test_mode: true, reason: "", passed: 0, corrupt: 0, drbg: sc_unseeded_drbg(), entropy: sc_entropy_new(SC_ENTROPY_H), noise: sc_jitter_none(), integrity: "not run (test handle)", id: os_random_bytes(16)};
     if (entropy.len() < 32 || entropy.len() > 4096 || nonce.len() < 16 || nonce.len() > 4096) {
         seachest_fail_from(m, "known-answer handle: entropy must be 32..4096 bytes and nonce 16..4096 bytes", SEACHEST_FAIL_LOCAL);
         return m;
@@ -345,6 +360,8 @@ SeachestStatus seachest_self_test(SeachestModule m) {
 // zeroise services.
 void seachest_zeroise(SeachestModule m) {
     sc_drbg_uninstantiate(m.drbg);
+    // Release the noise source's 16 MiB working set (it holds no secret, only memory).
+    m.noise = sc_jitter_none();
     m.passed = 0;
     m.zeroised = true;
     if (!m.failed) { m.reason = "zeroised"; }
@@ -467,10 +484,11 @@ SeachestBytes seachest_hkdf(SeachestModule m, int alg, List<int> ikm, List<int> 
     List<int> out = sc_hkdf(alg, salt, ikm, info, length);
     if (out.len() != length) { return SeachestBytes.Error("HKDF refused its parameters"); }
     // Approved only within the parameters registered for CAVP testing
-    // (tools/seachest/acvp/registration.json, KDA HKDF): a shared secret of at least 224
+    // (tools/seachest/acvp/registration.json, KDA HKDF): a shared secret of 224 to 65,536
     // bits and at most 2,048 bits of output. Outside them HKDF still derives, but the result
     // is not approved.
-    return SeachestBytes.Ok(out, seachest_approved(m) && ikm.len() >= SEACHEST_MIN_APPROVED_KDF_INPUT && length <= SEACHEST_MAX_APPROVED_KDF_OUTPUT);
+    bool registered = ikm.len() >= SEACHEST_MIN_APPROVED_KDF_INPUT && ikm.len() <= SEACHEST_MAX_APPROVED_KDF_INPUT && length <= SEACHEST_MAX_APPROVED_KDF_OUTPUT;
+    return SeachestBytes.Ok(out, seachest_approved(m) && registered);
 }
 
 // PBKDF2-HMAC-SHA-256/512 (SP 800-132): password at most 256 bytes, salt 16..1024 bytes,
@@ -485,11 +503,14 @@ SeachestBytes seachest_pbkdf2(SeachestModule m, int alg, List<int> password, Lis
     if (out.len() != length) { return SeachestBytes.Error("PBKDF2 parameters out of range"); }
     // Approved only within the parameters registered for CAVP testing
     // (tools/seachest/acvp/registration.json, PBKDF): a password of 8..128 bytes, a salt of
-    // 16..512 bytes and an output of at most 512 bytes; the iteration counts registered
-    // (up to 600,000 for one-block outputs, 37,500 for longer ones) are exactly those the
-    // work limit (sc_pbkdf2) accepts. Outside them the derivation still works, but the
-    // result is not approved.
-    bool registered = password.len() >= 8 && password.len() <= 128 && salt.len() >= 16 && salt.len() <= 512 && length <= 512;
+    // 16..512 bytes, an output of at most 512 bytes, and at most 600,000 iterations for an
+    // output of up to 32 bytes or 37,500 for a longer one. The work limit (sc_pbkdf2) accepts
+    // some combinations beyond those (a SHA-512 output of 33..64 bytes is one block, so up to
+    // 600,000 iterations): the derivation works, but the result is not approved.
+    int registered_iterations = SEACHEST_PBKDF2_REG_LONG_ITERATIONS;
+    if (length <= SEACHEST_PBKDF2_REG_SHORT_OUTPUT) { registered_iterations = SEACHEST_PBKDF2_REG_SHORT_ITERATIONS; }
+    bool registered = password.len() >= 8 && password.len() <= 128 && salt.len() >= 16 && salt.len() <= 512
+        && length <= SEACHEST_PBKDF2_REG_MAX_OUTPUT && iterations <= registered_iterations;
     return SeachestBytes.Ok(out, seachest_approved(m) && registered);
 }
 

@@ -589,7 +589,7 @@ BUILTINS = {
     "print", "println", "int_to_str", "char_str", "read_file", "read_line", "write_file", "write_html_file", "write_log_file", "write_csv_file",
     "args", "exit", "join", "assert", "validate_ident", "validate_int", "escape_c",
     "escape_html", "escape_log", "trust", "taint", "sql_query", "run", "secret_env",
-    "secret_eq", "hash", "hash_verify", "hash_password", "verify_password", "needs_rehash", "os_random_bytes", "seachest_fail_closed", "seachest_process_flags", "seachest_code_block", "seachest_code_digest", "seachest_clock_ns",
+    "secret_eq", "hash", "hash_verify", "hash_password", "verify_password", "needs_rehash", "os_random_bytes", "seachest_fail_closed", "seachest_process_flags", "seachest_code_block", "seachest_code_digest", "seachest_clock_ns", "seachest_jitter_steps",
     "escape_csv", "validate_path", "validate_range", "to_text",
     "wrapping_add", "wrapping_sub", "wrapping_mul", "wrapping_shl", "read_bytes", "flush", "escape_json", "taint_char",
     "destroy",
@@ -859,6 +859,12 @@ def b_seachest_process_flags(bits):
     if bits < 0 or bits > 3: _panic("seachest_process_flags() bits outside 0..3", "CWE-682")
     _SEACHEST_FLAGS[0] |= bits
     return _SEACHEST_FLAGS[0]
+_SEACHEST_JITTER = [0]
+def b_seachest_jitter_steps(steps):
+    if steps != 0 and (steps < 1024 or steps > 65536 or steps & (steps - 1)):
+        _panic("seachest_jitter_steps() is not a power of two from 1024 to 65536", "CWE-682")
+    if _SEACHEST_JITTER[0] == 0: _SEACHEST_JITTER[0] = steps
+    return _SEACHEST_JITTER[0]
 def b_seachest_code_block():
     return []
 def b_seachest_clock_ns():
