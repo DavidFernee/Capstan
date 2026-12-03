@@ -1,0 +1,21 @@
+// The program tests/native/runtime_words.py runs with each run-time word preset in the file:
+// it reads standard input, uses a map, allocates enough to collect several times, and writes
+// output, so every kind of run-time state is read.
+struct Cell { string name; int n; }
+int main() {
+    int got = -1;
+    if (let input = read_line(1024)) { got = input.len(); }
+    Map<int> m = new Map<int>();
+    for (int i = 0; i < 2000; i += 1) { m.set("k" + int_to_str((i * 7919) % 2003), i); }
+    int sum = 0;
+    for (int r = 0; r < 60; r += 1) {
+        List<Cell> cells = new List<Cell>();
+        for (int i = 0; i < 2000; i += 1) { cells.push(new Cell{name: "c" + int_to_str(i), n: i * r}); }
+        sum = sum + cells[r * 7].n + cells.len();
+    }
+    for (int j = 0; j < 2003; j += 5) {
+        if (let v = m.get("k" + int_to_str(j))) { sum = sum + v; }
+    }
+    println(int_to_str(got) + " " + int_to_str(m.keys().len()) + " " + int_to_str(sum));
+    return 0;
+}
