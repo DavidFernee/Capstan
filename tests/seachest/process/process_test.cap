@@ -3,7 +3,10 @@
 // native builds. The error state is process-wide: once one handle fails, a handle opened
 // earlier, a handle opened later and a key made before the failure all refuse, and so do
 // the hash and password builtins (the program stops). A test handle's own deliberate
-// failures do not spread unless it asks (SEACHEST_FAIL_PROCESS).
+// failures do not spread unless it asks (SEACHEST_FAIL_PROCESS). It is built with
+// --seachest-tests (the failure-test service is for Seachest's own tests), which is never the
+// validated module, so no result is approved; "validated" lines give
+// seachest_approved_for_test(), what a build of the validated module would report.
 
 string status(SeachestModule m) {
     SeachestStatus s = seachest_status(m);
@@ -29,11 +32,11 @@ int main() {
         case Ok(k, _ap) { kept = k; }
         case Error(why) { println("import error " + why); }
     }
-    println("early " + digest(early));
+    println("early " + digest(early) + " validated " + to_text(seachest_approved_for_test(early)));
     // A test handle's own failure stays its own.
     SeachestModule local = seachest_open_for_failure_test(SEACHEST_CAST_SHA256);
     println("local-fail " + digest(local));
-    println("early-after-local " + digest(early));
+    println("early-after-local " + digest(early) + " validated " + to_text(seachest_approved_for_test(early)));
     println("hash-after-local " + hash("x").slice(0, 12));
     // Now a failure that is process-wide, as any real handle's is.
     SeachestModule bad = seachest_open_for_failure_test(SEACHEST_CAST_SHA256 | SEACHEST_FAIL_PROCESS);

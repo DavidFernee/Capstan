@@ -11,7 +11,10 @@ Found by the third independent audit (docs/seachest/README.md):
 - L-2: a zeroised handle reports neither approved mode nor random bytes available.
 
 In the native build (the validated module, Linux x86-64) the values must be as WANT; in a C
-build, which is never the validated module, every value must be false.
+build, which is never the validated module, every value must be false. So must they be in a
+native build compiled with --seachest-tests, which can reach the module's internals and test
+services and so is never the validated module either (the program uses only the services, so
+it builds both ways).
 """
 import os, platform, subprocess, sys, tempfile
 
@@ -74,7 +77,16 @@ def main():
             os.chmod(nexe, 0o700)
             if not run(nexe, WANT, "native"):
                 return 1
-    where = "C and native builds" if native else "C build (native not run: not Linux x86-64)"
+            texe = os.path.join(d, "t")
+            r = subprocess.run([capstanc, "native", "--seachest-tests", "-o", texe, "--rt", os.path.join(ROOT, "lib", "native", "rt.cap"), api, prog],
+                               capture_output=True, text=True)
+            if r.returncode != 0:
+                print("FAIL approval program does not build natively with --seachest-tests:\n" + (r.stdout + r.stderr)[-2000:])
+                return 1
+            os.chmod(texe, 0o700)
+            if not run(texe, as_c(WANT), "native --seachest-tests"):
+                return 1
+    where = "C and native builds; every value false in a --seachest-tests build" if native else "C build (native not run: not Linux x86-64)"
     print("seachest approval: the indicator is false outside the registered HKDF and PBKDF2 ranges, for sealing under an imported key, and on a zeroised handle (%d cases; %s)" % (len(WANT), where))
     return 0
 

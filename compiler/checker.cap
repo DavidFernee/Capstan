@@ -932,13 +932,15 @@ void check_module_access(Checker c, Node use, Node decl, string what) {
         return;
     }
     string dp = c.ctx.files[decl.file];
-    if (path_in_seachest(dp) && what == "seachest_open_for_failure_test()") {
-        // The failure-test service exists for Seachest's tests: it corrupts self-tests on
-        // purpose and can put the whole process in the error state. Only a build that passes
-        // --seachest-tests may call it from its tests (CWE-489, debug code in production).
+    if (decl.k == N_FN && seachest_test_service(dp, decl.s)) {
+        // Seachest's test services exist for its own tests: seachest_open_for_failure_test
+        // corrupts self-tests on purpose and can put the whole process in the error state, and
+        // the *_for_test indicators report what a build of the validated module would. Only a
+        // build that passes --seachest-tests may call them, from its tests (CWE-489, debug code
+        // in production). The rule follows the declaration (its file and name), not a message.
         string tp = c.ctx.files[use.file];
         if (!path_in_seachest(tp) && !seachest_internals_granted(c, tp)) {
-            error_at(c.ctx, use, "CWE-489", "seachest_open_for_failure_test() is for Seachest's own tests; build them with --seachest-tests");
+            error_at(c.ctx, use, "CWE-489", decl.s + "() is for Seachest's own tests; build them with --seachest-tests");
         }
     }
     if (path_in_seachest(dp) && dp.slice(dir_end(dp), dp.len()) != "api.cap") {
@@ -947,6 +949,19 @@ void check_module_access(Checker c, Node use, Node decl, string what) {
             error_at(c.ctx, use, "CWE-284", what + " is internal to Seachest, Capstan's cryptographic module; use the services in lib/seachest/api.cap");
         }
     }
+}
+
+// A test service of Seachest: a function of lib/seachest/api.cap named seachest_..._for_...test
+// (seachest_open_for_failure_test, seachest_approved_for_test,
+// seachest_builtins_approved_for_test). Not seachest_self_test or
+// seachest_open_known_answer_test, which are services of the module.
+bool seachest_test_service(string path, string name) {
+    if (!path_in_seachest(path) || path.slice(dir_end(path), path.len()) != "api.cap") { return false; }
+    if (name.len() < 14 || name.slice(0, 9) != "seachest_" || name.slice(name.len() - 4, name.len()) != "test") { return false; }
+    for (int i = 9; i + 5 <= name.len(); i += 1) {
+        if (name.slice(i, i + 5) == "_for_") { return true; }
+    }
+    return false;
 }
 
 // Whether code at path may reach Seachest's internals although it is not part of the
@@ -1038,6 +1053,7 @@ List<string> builtin_names() {
     b.push("hash"); b.push("hash_verify"); b.push("hash_password"); b.push("verify_password"); b.push("needs_rehash");
     b.push("os_random_bytes"); b.push("seachest_fail_closed"); b.push("seachest_process_flags");
     b.push("seachest_code_block"); b.push("seachest_code_digest"); b.push("seachest_clock_ns"); b.push("seachest_jitter_steps");
+    b.push("seachest_test_build");
     b.push("escape_csv"); b.push("validate_path"); b.push("validate_range"); b.push("to_text");
     b.push("wrapping_add"); b.push("wrapping_sub"); b.push("wrapping_mul"); b.push("wrapping_shl");
     b.push("read_bytes"); b.push("flush"); b.push("escape_json"); b.push("taint_char");
@@ -1569,6 +1585,22 @@ Type check_call(Checker c, Node e) {
             error_at(c.ctx, e, "CWE-284", "seachest_jitter_steps() is internal to Seachest");
         }
         return mk_type(TY_INT);
+    }
+    if (f == "seachest_test_build") {
+        // Whether this program was compiled with --seachest-tests: a build of Seachest's own
+        // tests or of the compiler, which can reach the module's internals and its test
+        // services. Such a build is never the validated module, so Seachest reports none of
+        // its results as approved. The flag is known now, so the call becomes the constant:
+        // every backend sees a plain true or false. Only Seachest may call it.
+        want_args(c, e, 0, 0, f);
+        if (!path_in_seachest(c.ctx.files[e.file])) {
+            error_at(c.ctx, e, "CWE-284", "seachest_test_build() is internal to Seachest");
+        }
+        e.k = N_BOOL;
+        e.n = 0;
+        if (c.ctx.seachest_tests) { e.n = 1; }
+        e.kids = new List<Node>();
+        return mk_type(TY_BOOL);
     }
     if (f == "seachest_process_flags") {
         // Seachest's process-wide state: bits can be set (bit 0: the module is in the error
