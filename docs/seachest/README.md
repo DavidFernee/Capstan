@@ -5,7 +5,8 @@ for FIPS 140-3 validation at overall Security Level 1. **It is not validated.** 
 no CAVP, ESV or CMVP certificate, and no laboratory has assessed it. This page says
 plainly what has been done and what has not, so that a reviewer at NIST, a laboratory or
 anywhere else knows where it stands. It describes Seachest 0.3.0 as of 3 December 2026,
-with the third audit's fixes (#814) in place.
+with the third audit's fixes (#814) in place and the repaired entropy source (#817) on
+main.
 
 | Document | For |
 | --- | --- |
@@ -13,7 +14,7 @@ with the third audit's fixes (#814) in place.
 | [Programmer's guide](GUIDE.md) | using the module from Capstan |
 | [Security Policy (draft)](SECURITY-POLICY.md) | the FIPS 140-3 view, in SP 800-140B order, with its open items |
 | [ACVP](ACVP.md) | algorithm testing: the registration, the harness, the results |
-| [Entropy](ENTROPY.md) | the noise source today, and the routes to an SP 800-90B claim |
+| [Entropy](ENTROPY.md) | the noise source, its repair and its SP 800-90B data so far |
 | [Timing](TIMING.md) | statistical timing evidence for the secret-dependent code |
 
 ## Done
@@ -98,28 +99,35 @@ public file is `api.cap`.
 
 ## Entropy: where it stands
 
-- **Today's noise source is the operating system's**, used as an interim source:
-  `getrandom` or `/dev/urandom`.
-  - Seachest runs SP 800-90B start-up and continuous health tests on these bytes and
-    conditions them with SHA-512 into the HMAC_DRBG's seed.
-  - The health tests assume 4 bits of min-entropy per byte. **That figure is a
-    placeholder, not a justified claim.** The kernel's output has already passed through
-    the kernel's own DRBG, so testing it would measure that DRBG, not a noise source.
-  - [ENTROPY.md](ENTROPY.md) describes the two routes to a justified claim: reuse an
-    operating system's ESV certificate, or Seachest's own source.
-- **Seachest's own CPU-jitter source is being repaired.**
-  - It was merged (#804) and then reverted (#810) on 3 December. On GitHub's hosted
-    runners, Linux and macOS arm64, it often refused to start or tripped its repetition
-    count test.
-  - NIST's SP 800-90B tool had given an earlier, fixed definition of the source 3.58 bits
-    per sample on one development machine. **That definition is no longer in the module,
-    and the figure does not apply to any shipped code.**
-  - The repair is being measured on GitHub's runners with NIST's tool (#811 to #813).
-    These are measurements of candidate designs, not an assessment of the module:
-    - On AMD EPYC, a larger working set raises the estimate from 0.29 to about 5.5–6.0
-      bits per sample.
-    - On macOS, every candidate scored below 0.4 bits, because the C runtime's clock there
-      ticks only once a microsecond. A finer clock is the next fix.
+- **The noise source is Seachest's own CPU-jitter source** (`lib/seachest/jitter.cap`), the
+  route David chose on 3 December 2026 ([ENTROPY.md](ENTROPY.md) gives the design and the
+  data).
+  - A raw sample is the time a 16 MiB walk of at least 1,024 steps takes. The source
+    calibrates the walk once per process, and refuses to start, so the module fails
+    closed, on a clock or machine where no walk up to 65,536 steps gives enough variation.
+  - SP 800-90B start-up and continuous health tests run on every sample at H = 3 bits per
+    sample, and SHA-512 conditions the samples into the HMAC_DRBG's entropy input and
+    nonce.
+  - The operating system's randomness is mixed into the DRBG's personalisation string and
+    never credited as entropy.
+- **The source was repaired on 3 December.**
+  - Its first version (a 64 KiB walk of 64 steps) was merged (#804) and reverted (#810):
+    GitHub's hosted runners often refused it or tripped its repetition count test.
+  - NIST's SP 800-90B tool had given that first version 3.58 bits per sample on one
+    development machine. **That version is no longer in the module, and the figure does
+    not apply to the shipped source.**
+  - The repaired source (#817) was measured with NIST's tool on GitHub's runners. On the
+    AMD EPYC Linux runners, a 16 MiB walk at 1,024 steps or more gave 5.5 to 7.3 bits per
+    sample, with the restart test passed. The cached 64 KiB / 64-step walk had given about
+    0.3.
+  - On macOS, the C runtime's clock counted whole microseconds until #815, which reads the
+    raw uptime clock instead (about 41 ns). Even with that clock, macOS results vary from
+    run to run, and one run measured 2.39 bits, **below the H = 3 the module assumes**.
+  - CI requires 50 fresh starts of the module, each in a new process, to succeed on every
+    runner, Linux and macOS.
+
+  These are measurements on shared CI machines, not an assessment of the module for
+  validation.
 
 ## Not done
 
@@ -127,9 +135,10 @@ public file is `api.cap`.
 
 - **No CAVP certificates.** Running the registration against NIST's ACVP demo and
   production servers needs credentials and an upload client.
-- **No ESV certificate,** and no justified entropy figure yet (see above). An ESV
-  certificate needs:
-  - a chosen noise source;
+- **No ESV certificate,** and no assessment of the shipped source on any platform that
+  would be named for validation (see above). An ESV certificate needs:
+  - an SP 800-90B assessment of the repaired source on each such platform, at the shortest
+    walk calibration can choose there (1,024 steps), for each build;
   - data the laboratory collects on each platform the certificate names;
   - a written entropy justification;
   - the submission itself.
@@ -154,7 +163,8 @@ public file is `api.cap`.
   machine. Each tested platform needs its own runs.
 - **The boundary trusts whoever runs the build.** `--seachest-tests` is a build option,
   so whoever controls the build can grant the internals to Seachest's tests and the
-  compiler. Building without it is a matter for the operator's procedures. The pins
+  compiler. Building without it is a matter for the operator's procedures. A build compiled
+  with it still reports approved results; it should not, and that change is planned. The pins
   stop a dependency in the same program from replacing or extending the module, but they
   are not a defence against a modified compiler.
 - **Only the native build is the module meant for validation.** The C build works and

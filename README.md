@@ -245,7 +245,9 @@ holds no CAVP, ESV or CMVP certificate, and no laboratory has assessed it.**
   - the module: SHA-2, SHA-3, HMAC, HKDF, PBKDF2, AES-256-GCM, HMAC_DRBG, ECDSA and ECDH
     on P-256/P-384, ML-KEM-1024 and ML-DSA-87, with hybrid post-quantum defaults;
   - self-tests, a process-wide error state, an approved-service indicator, an integrity
-    test, and a module boundary the compiler enforces.
+    test, and a module boundary the compiler enforces;
+  - its own CPU-jitter entropy source, with the operating system's randomness mixed in but
+    never credited.
 - **Tested:**
   - the native build answers all 3,698 in-scope tests of NIST's published ACVP sample
     vectors;
@@ -253,8 +255,8 @@ holds no CAVP, ESV or CMVP certificate, and no laboratory has assessed it.**
     nanoseconds for fast operations to milliseconds for the elliptic-curve ones;
   - three independent audits; the third found no critical or high findings.
 - **Not done yet:**
-  - a justified entropy source: the operating system's randomness is used in the interim,
-    and Seachest's own CPU-jitter source is being repaired;
+  - an SP 800-90B assessment of Seachest's own CPU-jitter entropy source, repaired on
+    3 December, on each platform to be validated;
   - CAVP and ESV certificates, and laboratory assessment;
   - a compile-time constant-time checker.
 
