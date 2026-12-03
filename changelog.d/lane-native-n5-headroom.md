@@ -5,5 +5,5 @@
   its output after the compilation has returned, so the syntax tree and checker are
   unreachable while the output is joined, and the range analysis's probe passes no longer
   join output they discard. The native compiler now self-compiles in 53 to 55 MiB at path
-  roots of 20 to 50 characters, against 63 to 72 MiB before, restoring N5's margin under
-  64 MiB.
+  roots of 20 to 50 characters; before, it needed 59 to 72 MiB, depending on the machine
+  and path, against N5's 64 MiB limit.
