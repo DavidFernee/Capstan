@@ -17,7 +17,7 @@ Builds tests/seachest/timer/timer.cap with --seachest-tests: natively on Linux x
   of 8 or more (what the repetition count test at H = 3 trips on).
 
 It also runs variants.cap, the candidate repairs to the noise source: the walk over a 64 KiB,
-2 MiB or 16 MiB working set at 64 to 4,096 steps, with each sample as the low 8 bits of the
+2 MiB, 16 MiB or 64 MiB working set at 64 to 16,384 steps, with each sample as the low 8 bits of the
 time difference or all its bytes folded by XOR, reporting the same figures plus the SP 800-90B
 lag-prediction estimate (§6.3.8), which sees correlation between samples that the
 most-common-value estimate does not.
@@ -122,7 +122,7 @@ def run_variants(capstanc, cc, flags, native):
     if p is None:
         return "FAIL the variants probe does not build:\n" + why
     rows = [VARIANT.match(l) for l in p.stdout.splitlines()]
-    if p.returncode != 0 or len(rows) != 12 or not all(rows):
+    if p.returncode != 0 or len(rows) != 20 or not all(rows):
         return "FAIL the variants probe (exit %d): %s" % (p.returncode, (p.stdout + p.stderr)[-800:])
     lines = []
     for row in rows:

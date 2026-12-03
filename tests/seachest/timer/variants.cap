@@ -2,8 +2,8 @@
 // Candidate repairs to Seachest's CPU-jitter noise source, measured on this machine
 // (tests/seachest/timer/check.py, with --seachest-tests). The source as #804 defined it walks
 // 64 KiB (it stays in cache) and keeps the low 8 bits of each time difference. This probe
-// varies the working set (64 KiB, 2 MiB, 16 MiB: past most last-level caches) and the walk
-// length, and compares two sample definitions: low 8 bits ("low") and all eight bytes of
+// varies the working set (64 KiB, 2 MiB, 16 MiB, and 64 MiB for machines whose caches hold
+// 16 MiB, such as Apple silicon) and the walk length (64 to 16,384 steps), and compares two sample definitions: low 8 bits ("low") and all eight bytes of
 // the difference folded together by XOR ("fold"). Nothing is printed until everything is
 // measured. One line per case:
 //   "set <words> steps <s> median <ns> low <mcv> <distinct> <longest> <runs8> <lagc> <lagr>
@@ -89,13 +89,14 @@ void main() {
     sets.push(8192);
     sets.push(262144);
     sets.push(2097152);
+    sets.push(8388608);
     List<string> out = new List<string>();
     int x = 1;
     for (int si = 0; si < sets.len(); si += 1) {
         int words = sets[si];
         List<int> mem = new List<int>();
         for (int i = 0; i < words; i += 1) { mem.push((i * 2654435761) & 0xFFFF); }
-        for (int steps = 64; steps <= 4096; steps = steps * 4) {
+        for (int steps = 64; steps <= 16384; steps = steps * 4) {
             List<int> d = new List<int>();
             int prev = seachest_clock_ns();
             for (int k = 0; k < SAMPLES; k += 1) {
