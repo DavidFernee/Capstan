@@ -1016,7 +1016,7 @@ List<string> builtin_names() {
     b.push("trust"); b.push("taint"); b.push("sql_query"); b.push("run"); b.push("secret_env"); b.push("secret_eq");
     b.push("hash"); b.push("hash_verify"); b.push("hash_password"); b.push("verify_password"); b.push("needs_rehash");
     b.push("os_random_bytes"); b.push("seachest_fail_closed"); b.push("seachest_process_flags");
-    b.push("seachest_code_block"); b.push("seachest_code_digest"); b.push("seachest_clock_ns");
+    b.push("seachest_code_block"); b.push("seachest_code_digest"); b.push("seachest_clock_ns"); b.push("seachest_jitter_steps");
     b.push("escape_csv"); b.push("validate_path"); b.push("validate_range"); b.push("to_text");
     b.push("wrapping_add"); b.push("wrapping_sub"); b.push("wrapping_mul"); b.push("wrapping_shl");
     b.push("read_bytes"); b.push("flush"); b.push("escape_json"); b.push("taint_char");
@@ -1493,8 +1493,9 @@ Type check_call(Checker c, Node e) {
         return mk_type(TY_STR);
     }
     if (f == "os_random_bytes") {
-        // The operating system's randomness, the interim noise source of Seachest's DRBG
-        // (docs/architecture/SEACHEST-CRYPTO-MODULE.md §12 L2). Only Seachest may call it:
+        // The operating system's randomness, mixed into Seachest's DRBG personalisation
+        // string and never credited as entropy (the noise source is jitter.cap). Only
+        // Seachest may call it:
         // everything else draws from seachest_random(), which runs the DRBG's self-test,
         // the SP 800-90B health tests and the module's error state.
         want_args(c, e, 0, 1, f);
@@ -1518,13 +1519,33 @@ Type check_call(Checker c, Node e) {
     if (f == "seachest_clock_ns") {
         // A monotonic clock in nanoseconds, for Seachest's own use: the timing of its
         // operations (the constant-time measurements in tests/seachest/timing/) and a
-        // CPU-jitter noise source. For now only Seachest's tests may read it, in a build that
-        // passes --seachest-tests: a file's location alone grants nothing, so no program gains
+        // CPU-jitter noise source. Only that source may read it (lib/seachest/jitter.cap, which
+        // is part of the compiler's built-in copy, so main.cap's seachest_copy_differs loads it
+        // only if it is byte-identical to that copy), and Seachest's tests in a build that
+        // passes --seachest-tests. A file's location alone grants nothing, so no program gains
         // a fine-grained timer by where it puts a file.
         want_args(c, e, 0, 0, f);
         string at = c.ctx.files[e.file];
-        if (!(c.ctx.seachest_tests && path_in_dir(at, "tests/seachest/"))) {
+        bool source = path_in_seachest(at) && seachest_rel(at) == "jitter.cap";
+        if (!source && !(c.ctx.seachest_tests && path_in_dir(at, "tests/seachest/"))) {
             error_at(c.ctx, e, "CWE-284", "seachest_clock_ns() is internal to Seachest");
+        }
+        return mk_type(TY_INT);
+    }
+    if (f == "seachest_jitter_steps") {
+        // The noise source's calibration, kept for the process: written once by the first
+        // source that calibrates (a power of two from 64 to 65,536 walk steps), then read by
+        // every later one, so calibration runs once per process. 0 reads it; 0 back means
+        // no source has calibrated yet. The value is not secret, but a chosen value would
+        // set how much work each sample does, so only the noise source itself may call it
+        // (lib/seachest/jitter.cap, loaded only if byte-identical to the built-in copy), and
+        // Seachest's tests in a build that passes --seachest-tests.
+        want_args(c, e, 0, 1, f);
+        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "seachest_jitter_steps() steps"); }
+        string at = c.ctx.files[e.file];
+        bool source = path_in_seachest(at) && seachest_rel(at) == "jitter.cap";
+        if (!source && !(c.ctx.seachest_tests && path_in_dir(at, "tests/seachest/"))) {
+            error_at(c.ctx, e, "CWE-284", "seachest_jitter_steps() is internal to Seachest");
         }
         return mk_type(TY_INT);
     }
