@@ -2709,8 +2709,34 @@ void emit_init_seachest_globals(NGen g, List<Node> decls) {
     frame_finish(g, patches, "frame:init Seachest globals");
 }
 
+// The fixed words that are run-time state: every fixed word outside the one-byte strings
+// except those the backend sets at build time (nx_sealed_words) and the sealed digest. The
+// seal does not cover them, so _start zeroes them all before anything reads one: a value
+// preset in the executable file (a map hash key, a free-list head, an output length, the
+// process flags, a kept jitter calibration) must never take effect (independent review of
+// #821; for the flags, #792).
+List<int> nx_runtime_words() {
+    List<int> build = nx_sealed_words();
+    List<int> w = new List<int>();
+    for (int off = 0; off < ND_FIXED_END; off += 8) {
+        bool skip = (off >= ND_CHARS && off < ND_CHARS + 4096)
+            || (off >= ND_SEACHEST_DIGEST && off < ND_SEACHEST_DIGEST + 32);
+        for (int i = 0; i < build.len(); i += 1) {
+            if (build[i] == off) { skip = true; }
+        }
+        if (!skip) { w.push(off); }
+    }
+    return w;
+}
+
 void emit_start(NGen g, List<Node> decls) {
     bind(g, rt_label(g, "_start"));
+    // Run-time state starts zero whatever the executable file holds (nx_runtime_words).
+    // This code is inside the sealed, hashed region.
+    mov_ri(g, RDX, NX_DATA_BASE);
+    mov_ri(g, RCX, 0);
+    List<int> zero = nx_runtime_words();
+    for (int z = 0; z < zero.len(); z += 1) { store(g, RDX, zero[z], RCX); }
     int boot_ok = new_label(g);
     int env_loop = new_label(g);
     int env_done = new_label(g);
@@ -2773,14 +2799,9 @@ void emit_start(NGen g, List<Node> decls) {
     op_rr(g, 41, RAX, RCX);
     mov_ri(g, RDX, NX_DATA_BASE);
     store(g, RDX, ND_STACK_LIMIT, RAX);
-    // Seachest's process-wide flags start clear whatever the executable file holds: they
-    // record that the integrity test passed, so a value set in the file would skip it
-    // (independent review of #792). This code is inside the sealed, hashed region.
-    mov_ri(g, RCX, 0);
-    store(g, RDX, ND_SEACHEST, RCX);
-    // Likewise the noise source's kept calibration: a value preset in the file would set the
-    // walk length without calibrating.
-    store(g, RDX, ND_SEACHEST_JITTER, RCX);
+    // Seachest's process flags and the noise source's kept calibration were zeroed with the
+    // rest of the run-time words at entry: a preset flags word would skip the integrity test
+    // (#792), and a preset calibration would set the walk length without calibrating.
     // A small start-up heap, enough to read the environment and choose the limit. No
     // collection yet: every allocation takes the slow path, which only bumps.
     mov_ri(g, RDX, NX_DATA_BASE);
