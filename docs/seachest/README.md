@@ -148,9 +148,8 @@ public file is `api.cap`.
   - data the laboratory collects on each platform the certificate names;
   - a written entropy justification;
   - the submission itself.
-- **No CMVP validation.** No laboratory has been engaged yet: conversations with NIST and
-  Teron Labs began on 2 December 2026. The Security Policy is a draft, and its §13 lists
-  the open items.
+- **No CMVP validation.** No laboratory has been engaged yet. The Security Policy is a
+  draft, and its §13 lists the open items.
 
 **Technical gaps.**
 
