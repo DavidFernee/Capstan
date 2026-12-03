@@ -38,8 +38,12 @@ manifest to state the same, rather than trusting what it states:
 - Hashes. A service taking a hash selector lists exactly the hashes its guard accepts;
   otherwise every SHA-2 hash its api.cap code calls or names is listed, and its SHA-3
   functions are exactly those its algorithms are specified to use (FIPS 203, 204).
-- Completeness of bounds. Every comparison a service's public function makes on a caller's
-  argument (a length, or an int other than a selector) is a stated bound.
+- Completeness of bounds. Every refusal condition (the condition of an if whose block
+  returns) that an api.cap function the service reaches places on one of its own arguments
+  (a length, an int other than a selector, or an int field compared for order) is a stated
+  bound; every approval condition (a bool local that an Ok result's approval reads) on one is
+  a stated approval condition; and each stated one is in the code. Other comparisons decide
+  control flow inside the module and are neither.
 - Fixed tables. Standards' revisions, each algorithm's standards, each registration's owner,
   the hybrids' kinds and bounds' units (from their names) are also recorded here, so a
   change to the manifest alone is refused.
@@ -295,7 +299,7 @@ def schema(m):
         e.append("services is not a non-empty object")
     seen = {}
     for k, sv in svcs.items():
-        if not fields(e, "service " + k, sv, SERVICE, {"approved", "stateOnly"}):
+        if not fields(e, "service " + k, sv, SERVICE, {"approved", "stateOnly", "approval"}):
             continue
         if "approved" in sv and sv["approved"] is not False:
             e.append("service %s: approved may only be given as false" % k)
@@ -322,6 +326,19 @@ def schema(m):
         if not isinstance(sv["bounds"], dict):
             e.append("service %s: bounds is not an object" % k)
             continue
+        if "approval" in sv:
+            if not isinstance(sv["approval"], dict) or not sv["approval"]:
+                e.append("service %s: approval is not a non-empty object" % k)
+            else:
+                for an, b in sv["approval"].items():
+                    where = "approval %s.%s" % (k, an)
+                    if not fields(e, where, b, {"subject", "accept", "limit", "unit"}, BOUND_OPTIONAL):
+                        continue
+                    if b["accept"] not in REFUSALS:
+                        e.append("%s: accept must be one of %s" % (where, sorted(REFUSALS)))
+                    if not is_str(b["subject"]) or unit_of_subject(b["subject"]) != b["unit"]:
+                        e.append("%s: its subject is measured in %s" % (where, unit_of_subject(b["subject"]) if is_str(b["subject"]) else "?"))
+                    check_limit(e, where, b["limit"])
         for bn, b in sv["bounds"].items():
             where = "bound %s.%s" % (k, bn)
             if not fields(e, where, b, BOUND, BOUND_OPTIONAL):
@@ -552,6 +569,19 @@ def against_module(m, src, registration):
             if not lines:
                 e.append("bound %s.%s: no function the service reaches refuses %s %s %s%s"
                          % (k, bn, b["subject"], b["refuse"], limit_text(lim), " when " + b["when"] if "when" in b else ""))
+        approval_text = []
+        for g in reach:
+            if src.funcs[g][0] == "api.cap":
+                approval_text += segments(src.funcs[g][1])[1]
+        for an, b in sv.get("approval", {}).items():
+            lim = b["limit"]
+            if "constant" in lim and src.consts.get(lim["constant"]) != lim["value"]:
+                e.append("approval %s.%s: %s is %r, not %r" % (k, an, lim["constant"], src.consts.get(lim["constant"]), lim["value"]))
+            pat = (r"(?<![A-Za-z0-9_.])" + re.escape(b["subject"]) + r"\s*" + re.escape(b["accept"]) + r"\s*"
+                   + re.escape(limit_text(lim)) + r"\s*(\)|\|\||&&|;|$)")
+            if not any(re.search(pat, seg) for seg in approval_text):
+                e.append("approval %s.%s: no approval condition the service reaches is %s %s %s"
+                         % (k, an, b["subject"], b["accept"], limit_text(lim)))
         e += completeness_errors(k, sv, src)
         e += hash_errors(k, sv, src)
         e += purpose_errors(k, sv, src)
@@ -577,30 +607,91 @@ def params(header):
     return out
 
 
+def segments(body):
+    """A function body's refusal conditions (the condition of an if whose block returns) and approval conditions (a bool local that an Ok result's approval reads), each as
+    one line of text. Other comparisons decide control flow inside the module and are neither."""
+    lines = body.split("\n")[1:]
+    ok_text = "\n".join(ln for ln in lines if ".Ok(" in ln)
+    refusals, approvals = [], []
+    i = 0
+    while i < len(lines):
+        ln = lines[i]
+        mt = re.match(r"\s*bool (\w+) = ", ln)
+        if mt:
+            j = i
+            while not lines[j].rstrip().endswith(";") and j + 1 < len(lines):
+                j += 1
+            if re.search(r"\b" + mt.group(1) + r"\b", ok_text):
+                approvals.append(" ".join(x.strip() for x in lines[i:j + 1]))
+            i = j + 1
+            continue
+        if re.search(r"\bif \(", ln):
+            j = i
+            while "{" not in lines[j] and j + 1 < len(lines):
+                j += 1
+            # The if's block: from its { to the matching }, on this line or the lines after.
+            block, depth, started = [], 0, False
+            for x in range(j, len(lines)):
+                text = lines[x][lines[x].index("{"):] if x == j and "{" in lines[x] else lines[x]
+                for ch in text:
+                    if ch == "{":
+                        depth += 1
+                        started = True
+                    elif ch == "}":
+                        depth -= 1
+                block.append(text)
+                if started and depth <= 0:
+                    break
+            if re.search(r"\breturn\b", " ".join(block)) and not re.search(r"\belse\b", " ".join(block)):
+                cond = " ".join(x.strip() for x in lines[i:j + 1])
+                refusals.append(cond[:cond.rindex("{")] if "{" in cond else cond)
+            i = j + 1
+            continue
+        i += 1
+    return refusals, approvals
+
+
+COMPARISON = (r"(?<![A-Za-z0-9_.])([a-z_][a-z0-9_]*)(\.len\(\)|\.[a-z_]+)?\s*(<=|>=|<|>|!=)(?![<>=])\s*"
+              r"([^()|&;{]+?(?:\([^()]*\))?[^()|&;{]*?)\s*(?=\)|\|\||&&|;|$)")
+
+
+def caller_comparisons(text, ps):
+    """(subject, comparison, limit) for each comparison in text on a caller's argument."""
+    out = []
+    for mt in re.finditer(COMPARISON, text):
+        name, tail, op, lim = mt.group(1), mt.group(2), mt.group(3), mt.group(4).strip()
+        if name not in ps or name in ("alg", "kind"):
+            continue
+        if tail is None and ps[name] != "int":
+            continue
+        if tail not in (None, ".len()") and op in ("!=", "=="):
+            continue
+        out.append((name + (tail or ""), op, lim))
+    return out
+
+
 def completeness_errors(k, sv, src):
-    """Every comparison that a function of api.cap the service reaches makes on one of its own
-    arguments (a length, an int other than a selector, or an int field compared for order)
-    refuses it, so it must be a stated bound."""
+    """Every refusal condition that a function of api.cap the service reaches places on one of
+    its own arguments (a length, an int other than a selector, or an int field compared for
+    order) must be a stated bound, and every approval condition on one a stated approval."""
     e = []
     stated = {(b["subject"], b["refuse"], limit_text(b["limit"])) for b in sv["bounds"].values()}
+    approved = {(b["subject"], b["accept"], limit_text(b["limit"])) for b in sv.get("approval", {}).values()}
     reach = src.closure([f for f in sv["functions"] if f in src.funcs])
     for f in sorted(reach):
         if src.funcs[f][0] != "api.cap":
             continue
         body = src.funcs[f][1]
-        header, rest = body.split("\n", 1) if "\n" in body else (body, body)
-        ps = params(header)
-        for mt in re.finditer(r"(?<![A-Za-z0-9_.])([a-z_][a-z0-9_]*)(\.len\(\)|\.[a-z_]+)?\s*(<=|>=|<|>|!=)(?![<>=])\s*([^()|&;{]+?(?:\([^()]*\))?[^()|&;{]*?)\s*(?=\)|\|\||&&)", rest):
-            name, tail, op, lim = mt.group(1), mt.group(2), mt.group(3), mt.group(4).strip()
-            if name not in ps or name in ("alg", "kind"):
-                continue
-            if tail is None and ps[name] != "int":
-                continue
-            if tail not in (None, ".len()") and op in ("!=", "=="):
-                continue
-            subject = name + (tail or "")
-            if (subject, op, lim) not in stated:
-                e.append("service %s: %s refuses %s %s %s, which is no stated bound" % (k, f, subject, op, lim))
+        ps = params(body.split("\n", 1)[0])
+        refusals, approvals = segments(body)
+        for seg in refusals:
+            for c in caller_comparisons(seg, ps):
+                if c not in stated:
+                    e.append("service %s: %s refuses %s %s %s, which is no stated bound" % ((k, f) + c))
+        for seg in approvals:
+            for c in caller_comparisons(seg, ps):
+                if c not in approved:
+                    e.append("service %s: %s approves only if %s %s %s, which is no stated approval condition" % ((k, f) + c))
     return e
 
 
@@ -924,6 +1015,8 @@ def broken(m):
     mut("a bound in a private helper dropped", "info.len() > SEACHEST_MAX_INFO, which is no stated bound", lambda c: c[S]["kem"]["bounds"].pop("infoBytesMax"))
     mut("an effective date in the future", "is in the future", lambda c: c["release"].__setitem__("effective", "2099-01-01"))
     mut("the HMAC key minimum dropped", "keyBytesMin bound, which is missing", lambda c: c[S]["mac-key"]["bounds"].pop("keyBytesMin"))
+    mut("an approval condition the code does not have", "no approval condition the service reaches is ikm.len() >= 28",
+        lambda c: c[S]["hkdf"].__setitem__("approval", {"inputBytesMin": {"subject": "ikm.len()", "accept": ">=", "limit": {"literal": 28}, "unit": "bytes"}}))
     mut("the work limit without its divisor", "refuses iterations > SC_PBKDF2_MAX_WORK",
         lambda c: c[S]["pbkdf2"]["bounds"]["workMax"]["limit"].pop("per"))
     return out
