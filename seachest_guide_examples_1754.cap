@@ -1,0 +1,109 @@
+import "lib/seachest/api.cap";
+
+void main() {
+    SeachestModule m = seachest_open();
+    match (seachest_digest(m, SEACHEST_SHA256, text_bytes("abc"))) {
+        case Ok(digest, approved) { println(to_text(digest.len()) + " bytes, approved " + to_text(approved)); }
+        case Error(why) { println("Seachest refused: " + why); }
+    }
+    encrypt_example(m);
+    sign_example(m);
+    kem_example(m);
+    mac_example(m);
+    password_example();
+}
+
+List<int> text_bytes(string s) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < s.len(); i += 1) { out.push(s.at(i)); }
+    return out;
+}
+
+void encrypt_example(SeachestModule m) {
+    match (seachest_aead_key_generate(m)) {
+        case Ok(key, _approved) {
+            match (seachest_aead_seal(m, key, text_bytes("header"), text_bytes("secret message"))) {
+                case Ok(sealed, _a_seal) {
+                    // sealed = 12-byte IV || ciphertext || 16-byte tag. Store or send all of it.
+                    match (seachest_aead_open(m, key, text_bytes("header"), sealed)) {
+                        case Ok(plain, _a) { println("round trip: " + to_text(plain.len()) + " bytes"); }
+                        case Error(why) { println("open failed: " + why); }
+                    }
+                }
+                case Error(why) { println("seal failed: " + why); }
+            }
+            seachest_aead_key_zeroise(key);
+        }
+        case Error(why) { println("no key: " + why); }
+    }
+}
+
+void sign_example(SeachestModule m) {
+    match (seachest_signing_key_generate(m, SEACHEST_SIG_HYBRID)) {
+        case Ok(key, _approved) {
+            List<int> public_key = seachest_signing_public_key(key);
+            List<int> context = text_bytes("invoice v1");
+            match (seachest_sign(m, key, text_bytes("pay 10"), context)) {
+                case Ok(sig, _a) {
+                    match (seachest_verify(m, SEACHEST_SIG_HYBRID, public_key, text_bytes("pay 10"), context, sig)) {
+                        case Ok(valid, _b) { println("valid: " + to_text(valid)); }
+                        case Error(why) { println("verify refused: " + why); }
+                    }
+                }
+                case Error(why) { println("sign failed: " + why); }
+            }
+        }
+        case Error(why) { println("no key: " + why); }
+    }
+}
+
+void kem_example(SeachestModule m) {
+    match (seachest_kem_key_generate(m, SEACHEST_KEM_HYBRID)) {
+        case Ok(recipient, _approved) {
+            List<int> public_key = seachest_kem_public_key(recipient);
+            // The sender: a ciphertext for the recipient, and a 32-byte key.
+            match (seachest_kem_encapsulate(m, SEACHEST_KEM_HYBRID, public_key, text_bytes("session"), 32)) {
+                case Ok(ciphertext, sender_key, _a) {
+                    // The recipient derives the same key from the ciphertext.
+                    match (seachest_kem_decapsulate(m, recipient, ciphertext, text_bytes("session"), 32)) {
+                        case Ok(recipient_key, _b) {
+                            // Equal to sender_key. Use it, then let it go out of scope.
+                            println("agreed " + to_text(recipient_key.len()) + " bytes; sender has " + to_text(sender_key.len()));
+                        }
+                        case Error(why) { println("decapsulate failed: " + why); }
+                    }
+                }
+                case Error(why) { println("encapsulate failed: " + why); }
+            }
+        }
+        case Error(why) { println("no key: " + why); }
+    }
+}
+
+void mac_example(SeachestModule m) {
+    match (seachest_mac_key_generate(m, SEACHEST_SHA256)) {
+        case Ok(key, _approved) {
+            match (seachest_mac(m, key, text_bytes("amount=10"))) {
+                case Ok(tag, _a) {
+                    match (seachest_mac_verify(m, key, text_bytes("amount=10"), tag)) {
+                        case Ok(valid, _b) { println("tag valid: " + to_text(valid)); }
+                        case Error(why) { println("verify refused: " + why); }
+                    }
+                }
+                case Error(why) { println("mac failed: " + why); }
+            }
+        }
+        case Error(why) { println("no key: " + why); }
+    }
+}
+
+void password_example() {
+    if (let pw = secret_env("APP_PASSWORD", 256)) {
+        string record = hash_password(pw);
+        println("stored: " + to_text(record.len()) + " characters");
+        if (verify_password(pw, record) && needs_rehash(record)) {
+            // A record made under an older scheme: hash it again with the current one.
+            println("upgrade the record");
+        }
+    }
+}
