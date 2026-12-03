@@ -28,6 +28,18 @@ import "selftest.cap";
 const int SC_BUILTIN_SALT_BYTES = 16;
 const int SC_BUILTIN_PASSWORD_MAX = 256;
 const int SC_BUILTIN_PBKDF2_MAX = 600000;
+// The CAVP registration's ranges for what the builtins do (tools/seachest/acvp/registration.json;
+// tests/seachest/builtins/check.py checks these against it). A request outside them is served but
+// marked (process flag 4), so the builtins' indicator reports it.
+const int SC_BUILTIN_REG_PASSWORD_MIN = 8;
+const int SC_BUILTIN_REG_PASSWORD_MAX = 128;
+const int SC_BUILTIN_REG_PBKDF2_ITER_MAX = 10000;   // for a 256-bit key
+const int SC_BUILTIN_REG_SHA256_MAX_BYTES = 8192;   // 65,536 bits
+
+// Mark that a builtin served a request outside the registration.
+void sc_builtin_unregistered() {
+    seachest_process_flags(4);
+}
 const int SC_SCHEME_CURRENT = 0;
 const int SC_SCHEME_DEPRECATED = 1;
 const int SC_SCHEME_REMOVED = 2;
@@ -143,6 +155,7 @@ string? sc_builtin_hash_scheme(int k, string data) {
     List<string> t = sc_builtin_hash_schemes();
     if (sc_builtin_scheme_name(t, k) != "sha256") { return none; }
     if (!sc_cast_sha256(false)) { sc_builtin_stop("Seachest: SHA-256 self-test failed", "CWE-1240"); }
+    if (data.len() > SC_BUILTIN_REG_SHA256_MAX_BYTES) { sc_builtin_unregistered(); }
     List<int> bytes = sc_builtin_bytes(data);
     string record = "cap1$sha256$" + sc_builtin_hex(sc_sha256(bytes));
     sc_ct_wipe(bytes);
@@ -198,6 +211,7 @@ void sc_builtin_password_casts() {
 // PBKDF2-HMAC-SHA-256 of pw with salt, 32 bytes. The salt may be the record's (any 16
 // bytes), so the module's 128-bit minimum is met by construction.
 List<int> sc_builtin_pbkdf2(string pw, List<int> salt, int iter) {
+    if (pw.len() < SC_BUILTIN_REG_PASSWORD_MIN || pw.len() > SC_BUILTIN_REG_PASSWORD_MAX || iter > SC_BUILTIN_REG_PBKDF2_ITER_MAX) { sc_builtin_unregistered(); }
     List<int> p = sc_builtin_bytes(pw);
     List<int> dk = sc_pbkdf2(SC_HMAC_SHA256, p, salt, iter, 32);
     sc_ct_wipe(p);
@@ -208,8 +222,9 @@ List<int> sc_builtin_pbkdf2(string pw, List<int> salt, int iter) {
 // tests; the program stops if the DRBG or the entropy source fails.
 List<int> sc_builtin_salt() {
     if (!sc_cast_sha512(false) || !sc_cast_drbg(false)) { sc_builtin_stop("Seachest: HMAC_DRBG self-test failed", "CWE-1240"); }
-    ScEntropy e = sc_entropy_new(SC_OS_ENTROPY_H);
-    ScDrbg d = sc_seed_drbg(e, sc_os_samples(1024), sc_text_bytes("Seachest hash_password salt"));
+    ScEntropy e = sc_entropy_new(SC_ENTROPY_H);
+    ScJitter j = sc_jitter_open();
+    ScDrbg d = sc_seed_drbg(e, j, sc_noise_samples(j, 1024), sc_text_bytes("Seachest hash_password salt"));
     if (!sc_drbg_live(d)) { sc_builtin_stop("Seachest: entropy source failed a health test: " + sc_entropy_reason(e), "CWE-330"); }
     List<int> salt = new List<int>();
     match (sc_drbg_generate(d, SC_BUILTIN_SALT_BYTES, new List<int>(), false, new List<int>())) {

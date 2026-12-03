@@ -18,11 +18,13 @@
 //   services and zeroise them, never read them. Shared secrets from key establishment
 //   only ever go through a KDF (§4); the caller receives the derived key.
 // - Randomness comes only from the module's HMAC_DRBG (SHA-512). seachest_open() seeds
-//   it from the entropy source: operating-system randomness (the os_random_bytes
-//   builtin, which only lib/seachest/ may call) as the interim noise source of design
-//   §12 L2, through the SP 800-90B start-up and continuous health tests and SHA-512
-//   conditioning (entropy.cap). The DRBG is reseeded the same way when its reseed
-//   interval runs out. A health-test failure enters the error state.
+//   it from the entropy source: Seachest's own CPU-jitter noise source (jitter.cap),
+//   calibrated to the timer when the handle opens, through the SP 800-90B start-up and
+//   continuous health tests and SHA-512 conditioning (entropy.cap). The DRBG is reseeded
+//   the same way, from the same calibrated source, when its reseed interval runs out. A
+//   noise source that refuses to start, or a health-test failure, enters the error state.
+//   Operating-system randomness (os_random_bytes) is mixed into the personalisation
+//   string only, never credited as entropy.
 //   seachest_open_known_answer_test() seeds the DRBG from caller bytes for testing; such
 //   a handle is never approved: its status says so and every result it gives carries
 //   approved = false.
@@ -121,6 +123,10 @@ const int SEACHEST_FAIL_PROCESS = 16384;
 // state; the integrity test has passed in this process.
 const int SEACHEST_PROCESS_FAILED = 1;
 const int SEACHEST_PROCESS_INTEGRITY = 2;
+// A builtin served a request outside the module's CAVP registration (a password length or
+// iteration count, or a hash() input, beyond the ranges registered in
+// tools/seachest/acvp/registration.json). Sticky: the builtins' indicator is false from then on.
+const int SEACHEST_PROCESS_UNREGISTERED = 4;
 
 const string SEACHEST_INTEGRITY_VERIFIED = "verified";
 const string SEACHEST_INTEGRITY_NOT_APPLICABLE = "not applicable: a C build carries no sealed code block (only the native executable is the validated module)";
@@ -136,6 +142,7 @@ opaque struct SeachestModule {
     int corrupt;
     ScDrbg drbg;
     ScEntropy entropy;
+    ScJitter noise;   // the calibrated noise source (jitter.cap); refused in test handles
     string integrity;
     List<int> id;
 }
@@ -207,14 +214,15 @@ enum SeachestEncapsulation { Ok(List<int> ciphertext, List<int> shared_key, bool
 // 1,024 samples, then conditioned entropy input and nonce. Any failure leaves the handle
 // in the error state.
 SeachestModule seachest_open() {
-    SeachestModule m = new SeachestModule{failed: false, zeroised: false, test_mode: false, reason: "", passed: 0, corrupt: 0, drbg: sc_unseeded_drbg(), entropy: sc_entropy_new(SC_OS_ENTROPY_H), integrity: "not run (test handle)", id: os_random_bytes(16)};
+    SeachestModule m = new SeachestModule{failed: false, zeroised: false, test_mode: false, reason: "", passed: 0, corrupt: 0, drbg: sc_unseeded_drbg(), entropy: sc_entropy_new(SC_ENTROPY_H), noise: sc_jitter_none(), integrity: "not run (test handle)", id: os_random_bytes(16)};
     m.integrity = "not run";
     if ((seachest_process_flags(0) & SEACHEST_PROCESS_FAILED) != 0) {
         seachest_fail(m, "the module is in the error state for this process");
         return m;
     }
     if (!seachest_integrity_test(m, false)) { return m; }
-    seachest_seed(m, sc_os_samples(1024));
+    m.noise = sc_jitter_open();
+    seachest_seed(m, sc_noise_samples(m.noise, 1024));
     return m;
 }
 
@@ -254,14 +262,14 @@ private void seachest_seed(SeachestModule m, List<int> startup) {
         seachest_fail(m, "entropy source failed its start-up health test: " + sc_entropy_reason(m.entropy));
         return;
     }
-    m.drbg = sc_seed_drbg_started(m.entropy, seachest_text_bytes("Seachest " + SEACHEST_VERSION));
+    m.drbg = sc_seed_drbg_started(m.entropy, m.noise, seachest_text_bytes("Seachest " + SEACHEST_VERSION));
     if (!sc_drbg_live(m.drbg)) { seachest_fail(m, "entropy source failed a health test: " + sc_entropy_reason(m.entropy)); }
 }
 
 // 64 bytes of full-entropy input for a reseed. An empty list after a health-test
 // failure, which enters the error state.
 private List<int> seachest_conditioned(SeachestModule m) {
-    List<int> out = sc_os_conditioned(m.entropy);
+    List<int> out = sc_noise_conditioned(m.entropy, m.noise);
     if (out.len() != 64) {
         seachest_fail(m, "entropy source failed a health test: " + sc_entropy_reason(m.entropy));
         return new List<int>();
@@ -274,7 +282,7 @@ private List<int> seachest_conditioned(SeachestModule m) {
 // approved module: its status says so, and every result carries approved = false.
 // Never use it for real keys: the caller's bytes are the keys' only entropy.
 SeachestModule seachest_open_known_answer_test(List<int> entropy, List<int> nonce) {
-    SeachestModule m = new SeachestModule{failed: false, zeroised: false, test_mode: true, reason: "", passed: 0, corrupt: 0, drbg: sc_unseeded_drbg(), entropy: sc_entropy_new(SC_OS_ENTROPY_H), integrity: "not run (test handle)", id: os_random_bytes(16)};
+    SeachestModule m = new SeachestModule{failed: false, zeroised: false, test_mode: true, reason: "", passed: 0, corrupt: 0, drbg: sc_unseeded_drbg(), entropy: sc_entropy_new(SC_ENTROPY_H), noise: sc_jitter_none(), integrity: "not run (test handle)", id: os_random_bytes(16)};
     if (entropy.len() < 32 || entropy.len() > 4096 || nonce.len() < 16 || nonce.len() > 4096) {
         seachest_fail(m, "known-answer handle: entropy must be 32..4096 bytes and nonce 16..4096 bytes");
         return m;
@@ -313,6 +321,28 @@ SeachestStatus seachest_status(SeachestModule m) {
     return new SeachestStatus{name: SEACHEST_NAME, version: SEACHEST_VERSION, integrity: m.integrity, operational: !m.failed && !m.zeroised && (seachest_process_flags(0) & SEACHEST_PROCESS_FAILED) == 0, approved_mode: seachest_approved(m), random_available: !m.failed && !m.zeroised && sc_drbg_live(m.drbg), reason: why};
 }
 
+// The approved-service indicator for the hash and password builtins (FIPS 140-3 IG 2.4.C;
+// third audit, M-4). hash(), hash_verify(), hash_password(), verify_password() and
+// needs_rehash() take no handle and return plain values, so they cannot carry an `approved`
+// field. Each uses only approved algorithms with the release's scheme parameters, runs those
+// algorithms' self-tests and the integrity test, and stops the program rather than return a
+// result after any failure. A request outside the CAVP registration (a password shorter than 8
+// or longer than 128 bytes, an iteration count above the registered maximum, a hash() input
+// above the registered message length) is still served, so that stored records keep
+// verifying, but sets SEACHEST_PROCESS_UNREGISTERED. So the builtins' results are approved
+// while the process runs the validated configuration (a native build whose integrity test
+// has verified, not in the error state) and no builtin has served outside the registration.
+// Call it after the builtin. Before any
+// builtin or handle has run the integrity test in this process it is false, and in a C build
+// (no sealed image) it is always false.
+bool seachest_builtins_approved() {
+    int flags = seachest_process_flags(0);
+    if ((flags & SEACHEST_PROCESS_FAILED) != 0) { return false; }
+    if ((flags & SEACHEST_PROCESS_UNREGISTERED) != 0) { return false; }
+    if ((flags & SEACHEST_PROCESS_INTEGRITY) == 0) { return false; }
+    return seachest_code_digest().len() == 32;
+}
+
 // Run every self-test now, whether or not it has run before, and report the state.
 SeachestStatus seachest_self_test(SeachestModule m) {
     if (!m.failed && !m.zeroised) {
@@ -327,6 +357,8 @@ SeachestStatus seachest_self_test(SeachestModule m) {
 // zeroise services.
 void seachest_zeroise(SeachestModule m) {
     sc_drbg_uninstantiate(m.drbg);
+    // Release the noise source's 16 MiB working set (it holds no secret, only memory).
+    m.noise = sc_jitter_none();
     m.passed = 0;
     m.zeroised = true;
     if (!m.failed) { m.reason = "zeroised"; }

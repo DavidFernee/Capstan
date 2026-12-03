@@ -115,8 +115,17 @@ practice:
   its DRBG from caller bytes so tests are reproducible, and it reports itself as a test
   handle.
 
-If your program must use only approved services, check `approved` and treat `false` as an
-error. `approved = true` means an approved algorithm in an approved handle of a build whose
+The hash and password builtins (`hash()`, `hash_verify()`, `hash_password()`,
+`verify_password()`, `needs_rehash()`) return plain values, so they have no `approved` field.
+Their indicator is `seachest_builtins_approved()`, from `lib/seachest/api.cap`, called after
+the builtin: true in a native build once the integrity test has verified, the module is not in
+the error state, and no builtin has served a request outside the module's CAVP registration
+(for example a password shorter than 8 bytes). It is false before any builtin has run the
+integrity test, and always false in a C build. Once false for being outside the registration,
+it stays false for the rest of the process.
+
+If your program must use only approved services, check `approved` (or, after a builtin,
+`seachest_builtins_approved()`) and treat `false` as an error. `approved = true` means an approved algorithm in an approved handle of a build whose
 integrity test verified. It does not mean validated cryptography: Seachest has not been
 validated (see the Security Policy draft, §13).
 
@@ -292,6 +301,8 @@ it can see a password flowing in.
 | PBKDF2 | at least 1,000 iterations; salt 16–1024 bytes; password up to 256 bytes |
 
 Over a limit, the service returns `Error` with the reason. It doesn't truncate.
+
+**Memory.** Each module handle, and each call to `hash_password()`, holds a 16 MiB working set for its noise source (the CPU-jitter source walks memory larger than the cache). Starting the module needs more than 24 MiB of heap, so a program run with `CAPSTAN_MAX_HEAP` below about 32M cannot open it. `seachest_zeroise()` releases a handle's working set; prefer one long-lived handle to many.
 
 ## The C build and the native build
 

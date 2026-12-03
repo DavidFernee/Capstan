@@ -1,0 +1,22 @@
+// spec: builtins.crypto
+// Built with --seachest-tests by tests/seachest/jitter/check.py: the noise source's
+// calibration is kept for the process (seachest_jitter_steps), so the second source reuses
+// the first one's walk length, and the kept value cannot be rewritten. With the argument
+// "bad", it sets a value that is not a power of two from 1,024 to 65,536, which must stop the
+// program (CWE-682).
+
+int main() {
+    List<string> a = args(2, 8, 16);
+    println("start " + to_text(seachest_jitter_steps(0)));
+    if (a.len() > 0 && a[a.len() - 1] == "bad") {
+        seachest_jitter_steps(512);
+        println("bad accepted");
+        return 0;
+    }
+    List<int> first = sc_jitter_profile(sc_jitter_open());
+    println("first " + to_text(first[1]) + " kept " + to_text(seachest_jitter_steps(0)));
+    List<int> second = sc_jitter_profile(sc_jitter_open());
+    println("second " + to_text(second[1]));
+    println("rewrite " + to_text(seachest_jitter_steps(65536)));
+    return 0;
+}

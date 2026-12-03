@@ -1,0 +1,20 @@
+// spec: builtins.crypto
+// One fresh start of the module, as a program would make it: seachest_open() calibrates the
+// noise source, runs its start-up health test and seeds the DRBG, then the program draws
+// random bytes. tests/seachest/jitter/check.py runs it many times, each in a new process, and
+// every start must succeed: a source that passes calibration must not then fail its health
+// tests by chance.
+
+int main() {
+    SeachestModule m = seachest_open();
+    SeachestStatus s = seachest_status(m);
+    if (!s.operational) {
+        println("refused " + s.reason);
+        return 0;
+    }
+    match (seachest_random(m, 32)) {
+        case Ok(b, _approved) { println("ok " + to_text(b.len())); }
+        case Error(why) { println("error " + why); }
+    }
+    return 0;
+}

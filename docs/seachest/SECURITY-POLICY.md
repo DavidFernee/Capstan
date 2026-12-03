@@ -38,8 +38,9 @@ into the executable of every program that uses it.
 - **Cryptographic boundary:** the machine code and constant data that Capstan's native
   backend emits for the source files in `lib/seachest/`. That is one contiguous code
   region and one contiguous data region of the program's executable, which the backend
-  emits as a unit. The integrity test (§5) covers exactly these regions, together with the
-  rest of the executable's code.
+  emits as a unit. The integrity test (§5) covers these regions, together with the ELF
+  headers, the rest of the executable's code and its other build-time data (open item 3
+  lists exactly what).
 - **Tested operational environment's physical perimeter (TOEPP):** the general-purpose
   computer.
 - **Outside the boundary:** the rest of the Capstan program, the Capstan runtime
@@ -61,7 +62,7 @@ item 8 in §13.
 | SHAKE128, SHAKE256 | FIPS 202 | inside ML-KEM and ML-DSA only | (with ML-KEM/ML-DSA) |
 | HMAC-SHA-256/384/512 | FIPS 198-1 | MAC; keys of 112–8,192 bits; tags of 128 bits to full length | [A-number] |
 | AES-256-GCM | FIPS 197, SP 800-38D | authenticated encryption; 96-bit IV generated inside the module from the DRBG (SP 800-38D §8.2.2); 128-bit tag | [A-number] |
-| HMAC_DRBG (HMAC-SHA-512) | SP 800-90A Rev. 1 | random bits; no derivation function; reseed; prediction resistance available | [A-number] |
+| HMAC_DRBG (HMAC-SHA-512) | SP 800-90A Rev. 1 | random bits; no derivation function; reseed; prediction resistance available; seeded from Seachest's own entropy source (SP 800-90B, [ESV number]) | [A-number] |
 | KDA, HKDF (two-step) | SP 800-56C Rev. 2 | key derivation with HMAC-SHA-256/384/512; also used for hybrid Z ‖ T | [A-number] |
 | PBKDF2 | SP 800-132 | HMAC-SHA-256/512; at least 1,000 iterations; salt at least 128 bits | [A-number] |
 | ECDSA | FIPS 186-5 | P-256 with SHA-256, P-384 with SHA-384: key generation (testing candidates), public-key validation, signature generation and verification | [A-number] |
@@ -137,20 +138,34 @@ all of the following hold:
 A C build, which carries no sealed image, could never be the validated module, so its
 results always report `approved = false`.
 
+**The builtins' indicator.** `hash()`, `hash_verify()`, `hash_password()`,
+`verify_password()` and `needs_rehash()` take no handle and return plain values, so their
+indicator is a call: `seachest_builtins_approved()`, made after the builtin. It is true when
+the process runs the validated configuration (a native build whose integrity test has
+verified, with the module not in the error state) and no builtin has served a request outside
+the CAVP registration. Each builtin uses only approved algorithms, runs their self-tests and
+the integrity test, and stops the program rather than return a result after any failure. A
+request outside the registration (a password shorter than 8 or longer than 128 bytes, more
+PBKDF2 iterations than registered for a 256-bit key, or a `hash()` input over 8,192 bytes) is
+still served, so stored records keep verifying, but it sets a sticky process flag and the
+indicator is false from then on. It is also false before any builtin or handle has run the
+integrity test, and always false in a C build. While the registration caps PBKDF2 at 10,000
+iterations, `hash_password()`'s 600,000 make it report false.
+
 | Service | Function | Approved security functions | SSPs (G generate, R read, W write, E execute, Z zeroise) |
 | --- | --- | --- | --- |
 | Open / pre-operational self-test | `seachest_open` | integrity test, DRBG instantiate | DRBG state: G; entropy input: G, Z |
-| Show status | `seachest_status` | none | none |
+| Show status | `seachest_status`, `seachest_builtins_approved` | none | none |
 | Self-test on demand | `seachest_self_test` | all CASTs, integrity test | none |
 | Zeroise | `seachest_zeroise`, `seachest_*_key_zeroise` | none | DRBG state, keys: Z |
-| Digest | `seachest_digest`, `hash()`, `hash_verify()` | SHA-2, SHA-3 | none |
+| Digest | `seachest_digest`, `hash()`, `hash_verify()` (indicator: `seachest_builtins_approved()`) | SHA-2, SHA-3 | none |
 | Random bits | `seachest_random` | HMAC_DRBG | DRBG state: E, W |
 | MAC key generate/import | `seachest_mac_key_generate`, `_import`, `_import_truncated` | HMAC_DRBG | HMAC key: G or W |
 | MAC generate/verify | `seachest_mac`, `seachest_mac_verify` | HMAC | HMAC key: E |
 | AEAD key generate/import | `seachest_aead_key_generate`, `_import` | HMAC_DRBG | AES key: G or W |
 | AEAD seal/open | `seachest_aead_seal`, `seachest_aead_open` | AES-256-GCM, HMAC_DRBG (IV) | AES key: E |
 | Key derivation | `seachest_hkdf` | KDA HKDF | input keying material: E (caller-held) |
-| Password-based derivation | `seachest_pbkdf2`, `hash_password()`, `verify_password()`, `needs_rehash()` | PBKDF2, HMAC_DRBG (salt) | password: E |
+| Password-based derivation | `seachest_pbkdf2`, `hash_password()`, `verify_password()`, `needs_rehash()` (builtins' indicator: `seachest_builtins_approved()`) | PBKDF2, HMAC_DRBG (salt) | password: E |
 | Signing key generate | `seachest_signing_key_generate` | ECDSA, ML-DSA, HMAC_DRBG, PCT | private keys, seeds: G |
 | Sign | `seachest_sign` | ECDSA, ML-DSA, HMAC_DRBG | private keys: E; ML-DSA rnd: G, Z |
 | Verify | `seachest_verify` | ECDSA, ML-DSA | none (public keys) |
@@ -204,7 +219,7 @@ No claim is made. For information:
 
 | SSP | Kind | Generated | Entered / output | Stored | Zeroised |
 | --- | --- | --- | --- | --- | --- |
-| Entropy input (OS samples, conditioned output) | CSP | read from the OS, conditioned with SHA-512 | never output | transient | after seeding |
+| Entropy input (raw noise samples, conditioned output) | CSP | Seachest's CPU-jitter noise source, health-tested, conditioned with SHA-512 | never output | transient | after seeding |
 | DRBG state (Key, V) | CSP | SP 800-90A instantiate/reseed | never output | module handle | `seachest_zeroise`; process exit |
 | AES-256 keys | CSP | DRBG, or imported | entered in plaintext by import; never output | opaque key value | `seachest_aead_key_zeroise` |
 | HMAC keys | CSP | DRBG, or imported | entered in plaintext by import; never output | opaque key value | `seachest_mac_key_zeroise` |
@@ -256,12 +271,17 @@ before it is returned:
 - ECDH keys: recompute Q = dG;
 - ML-KEM keys: encapsulate to the new key and decapsulate.
 
-**Entropy-source health tests** (SP 800-90B §4.4), with min-entropy H = 4 bits per 8-bit
-sample and α = 2^-20:
+**Entropy-source health tests** (SP 800-90B §4.4), on the raw samples of Seachest's
+CPU-jitter noise source, with min-entropy H = 3 bits per 8-bit sample and α = 2^-20. H was
+assessed for the source's first, fixed 64-step definition only; the calibrated source
+must be assessed again on each tested platform ([ENTROPY.md](ENTROPY.md)):
 
-- repetition count test (cutoff 6);
-- adaptive proportion test (window 1,024, cutoff 105);
-- a start-up test over the first 1,024 samples.
+- repetition count test (cutoff 8);
+- adaptive proportion test (window 1,024, cutoff 182);
+- a start-up test over the first 1,024 samples;
+- calibration when a source opens: a clock that does not move, or a timer too coarse
+  for the walk at 65,536 steps, makes the noise source refuse to start, and the module
+  enters the error state (there is no other source).
 
 **Error state.** Any failure enters the error state, which is process-wide:
 
@@ -304,19 +324,30 @@ These are known gaps, stated so a laboratory and NIST see them up front.
 1. **CAVP certificates.** The ACVP harness and registration are ready (ACVP.md). NIST
    demo-server credentials, an upload client, and production runs through the laboratory
    remain.
-2. **The entropy source.** The interim noise source is the operating system's random
-   interface, with H = 4 asserted per sample. That figure needs an SP 800-90B assessment:
-   either Seachest's own noise source with an ESV certificate (the design's goal), or
-   reliance on an ESV-certified OS source named in this policy. The routes, and the
-   recommendation, are in [ENTROPY.md](ENTROPY.md).
-3. **The integrity technique.** The test compares a SHA-256 digest. It covers all of the
-   executable's code and Seachest's constant data, but not the ELF header or program headers
-   (a changed entry point is not detected). The test detects corruption or modification of
-   the sealed image; it is not a defence against an attacker who rewrites the executable.
-   The laboratory should confirm this is acceptable at Level 1. The laboratory should
-   confirm whether that meets ISO/IEC 19790 §7.10.2 at Level 1 for this module, or whether
-   an approved MAC (HMAC-SHA-256 with a build-time key) or a digital signature is needed.
-   The native backend can seal either.
+2. **The entropy source.** Seachest has its own CPU-jitter noise source.
+   - **Assessed so far:** with NIST's SP 800-90B tool on one development platform, giving
+     3.58 bits per sample, for the first, fixed 64-step definition. The source is now
+     calibrated to the timer, so that assessment no longer covers it: the calibrated source
+     must be assessed afresh. The module uses H = 3.
+   - **Still needed for an ESV certificate:**
+     - the laboratory's collection on each tested platform;
+     - the entropy justification;
+     - the ESV submission itself.
+
+   See [ENTROPY.md](ENTROPY.md).
+3. **The integrity technique.** The test compares a SHA-256 digest. It covers the ELF header
+   and program headers, all of the executable's code, and all of the data fixed at build
+   time: the one-byte strings, the file names, the fixed words that hold build-time pointers,
+   and everything emitted after the constant slots (every literal, every frame and safepoint
+   descriptor, and the collector's root list and safepoint table), whether it belongs to
+   Seachest, the runtime or the program. It does not cover run-time state: the heap, the
+   collector's state and settings, the stack limit, the process flags, the jitter
+   calibration, the digest itself, and the constant slots, which are written at start-up.
+   The test detects corruption or modification of the sealed image; it is not a defence
+   against an attacker who rewrites the executable, since the digest is unkeyed. The
+   laboratory should confirm whether that meets ISO/IEC 19790 §7.10.2 at Level 1 for this
+   module, or whether an approved MAC (HMAC-SHA-256 with a build-time key) or a digital
+   signature is needed. The native backend can seal either.
 4. **CAST coverage of P-256.** Resolved: the ECDSA and ECDH CASTs test both P-384 and
    P-256, so the question of one curve per algorithm does not arise.
 5. **Operational environment.** The tested OS, processor and pinned compiler version must
