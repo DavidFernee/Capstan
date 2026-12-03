@@ -43,6 +43,7 @@ Being more secure has never, by itself, persuaded people to change browser. Peop
 | MM-D3 | The browser is called **Mainmast**. |
 | MM-D4 | Mainmast must be clearly better than the established browsers, or no one will switch (§1a). |
 | MM-D5 | The engine is written in Capstan from the start: no interim third-party engine. Work begins after the C-free path is finished, with a one-week sprint to see how far a full engine can get (§6a). |
+| MM-D6 | TLS: Tier 2 routes require the approved hybrid key exchange. Ordinary browsing uses the strongest suite the server offers **from among those Seachest implements**, and Mainmast shows the connection's strength. Mainmast implements no insecure or unapproved algorithm, so there is nothing to fall back to: a server that offers none of Seachest's algorithms gets a refused connection with a clear explanation (§5a). |
 
 Earlier decisions that bind Mainmast: the C-free rule (PLATFORM-PROGRAMME.md §1), approved algorithms only (#807, AUTH-FORMS-RFC §4.9), hybrid post-quantum by default, MFA for every account, and no downgrade path.
 
@@ -53,7 +54,7 @@ Earlier decisions that bind Mainmast: the C-free rule (PLATFORM-PROGRAMME.md §1
 - G1. Every request Mainmast sends to a Gangway-protected origin carries a signature from a session key that cannot leave the device's root of trust.
 - G2. Session authentication works with JavaScript switched off.
 - G3. Each site runs in its own isolated process, holding only the capabilities it has been granted (network to its own origin, its own storage). No ambient authority, consistent with Schooner's architecture.
-- G4. Network connections use TLS 1.3 with a hybrid key exchange (ECDH P-384 plus ML-KEM-1024) and approved algorithms only.
+- G4. Network connections use TLS 1.3 only, with Seachest's algorithms only (MM-D6). Tier 2 routes require the hybrid key exchange (ECDH P-384 plus ML-KEM-1024).
 - G5. Web-platform coverage is measured, not asserted: progress is reported against the public web-platform-tests suite, in the way K0 measured kernel CVEs.
 
 **Non-goals (for now)**
@@ -81,9 +82,20 @@ Topsail lets an application require Tier 2 for some or all routes (for example t
 - **Process model.** A broker process holds the session keys, network and storage capabilities. Each site runs in its own renderer process with only the capabilities for its origin. On Schooner these are Schooner domains; on other systems, operating-system processes with the strictest sandbox the host offers.
 - **Network.** A Capstan HTTP/1.1 and HTTP/2 client and a Capstan TLS 1.3 implementation, both using Seachest. HTTP/3 comes later.
 - **Request signing.** In the broker. A renderer asks for a request to be sent; the broker adds the signature for that origin's session. Renderers never see keys.
+- **TLS profile (MM-D6).** TLS 1.3 only. Cipher suite `TLS_AES_256_GCM_SHA384`. Key exchange, strongest first: the hybrid ECDH P-384 + ML-KEM-1024, then ECDH P-384, then ECDH P-256. Certificate signatures: ECDSA P-256 and P-384 with SHA-256 or SHA-384. Nothing else is implemented, so nothing else can be negotiated. See §5a for what this means for reaching the web.
 - **Rendering.** HTML and CSS parsing, style, layout and painting, drawn through Shroud.
 - **Script.** A JavaScript engine in Capstan comes in a later stage (§6). Until then Mainmast runs pages without script, which is enough for Anchor's server-rendered apps.
 - **Shared code.** The HTML parser and sanitiser are shared with Topsail's renderer and Gangway's forms, so the server and the browser agree on how markup is parsed.
+
+## 5a. What MM-D6 means for reaching the web
+
+Measured against Seachest's algorithm list (SEACHEST-CRYPTO-MODULE.md §4):
+
+- **Cipher suite:** almost every TLS 1.3 server offers AES-256-GCM. No problem.
+- **Key exchange:** ECDH P-256 is near-universal. Post-quantum protection on the public web is rare for now: sites that offer it use ML-KEM-768 (usually with X25519), and Seachest implements only ML-KEM-1024. Most public connections will therefore be classical-only, and Mainmast says so.
+- **Certificates: the main gap.** Many sites, and many certificate authorities' intermediate certificates, are signed with **RSA**. Seachest has no RSA, so Mainmast cannot verify those chains and must refuse those sites. RSA signature *verification* is NIST-approved (FIPS 186-5), not insecure. Whether to add it is Q6.
+
+The fixed set of everyday sites in §6a gives the actual figure.
 
 ## 6. Staged plan
 
@@ -121,4 +133,6 @@ Once Tier 2 is working, the cookieless signing protocol (and the hybrid signatur
 - **Q2.** Should MM1 and MM2 aim only at Capstan apps (Topsail and Anchor), leaving the general web to MM3 and MM4 as proposed?
 - **Q3.** Is a script-free browser acceptable as the first release, with the JavaScript engine following in MM3?
 - **Q4.** Which session should own the Mainmast lane?
-- **Q5.** TLS on the public web. Most sites offer only the X25519 and P-256 key exchanges (with or without ML-KEM-768), not the P-384 and ML-KEM-1024 hybrid in G4. Strict G4 would leave Mainmast unable to reach most of the web. Proposal: Tier 2 routes require the approved hybrid; ordinary browsing uses the strongest approved suite the server offers, and Mainmast shows the connection's strength. The approved-only status of X25519 under #807 needs checking.
+- **Q5.** *Decided as MM-D6 (David, 4 December 2026).*
+- **Q6.** Should Seachest add RSA signature **verification only** (2048-bit and above, PSS and PKCS#1 v1.5, for certificate chains), so Mainmast can reach sites with RSA certificates? It would never be used to sign or for key exchange. Without it, a large share of the web is unreachable.
+- **Q7.** Should Seachest add ML-KEM-768 (FIPS 203), so that public sites offering post-quantum key exchange get it? The ISM currently names ML-KEM-1024, so this may conflict with the approved-only policy for Australian government use.
