@@ -629,7 +629,7 @@
         "KAS-ECC-SSC",
         "ML-KEM-1024",
         "SHA2-256",
-        "SHA2-384",
+        "SHA2-512",
         "SHA3-256",
         "SHA3-512",
         "SHAKE128",
@@ -912,6 +912,22 @@
           "unit": "bytes",
           "when": "kind != SEACHEST_MLDSA_87 && kind != SEACHEST_SIG_HYBRID"
         },
+        "ecdsaSignatureBytes": {
+          "limit": {
+            "expression": "eb"
+          },
+          "refuse": "!=",
+          "subject": "sig.len()",
+          "unit": "bytes"
+        },
+        "hybridSignatureBytesMin": {
+          "limit": {
+            "literal": 96
+          },
+          "refuse": "<=",
+          "subject": "sig.len()",
+          "unit": "bytes"
+        },
         "messageBytesMax": {
           "limit": {
             "constant": "SEACHEST_MAX_MESSAGE",
@@ -947,7 +963,59 @@
         "SHAKE128",
         "SHAKE256"
       ],
-      "bounds": {},
+      "bounds": {
+        "contextBytesMax": {
+          "limit": {
+            "constant": "SEACHEST_MAX_CONTEXT",
+            "value": 255
+          },
+          "refuse": ">",
+          "subject": "context.len()",
+          "unit": "bytes"
+        },
+        "ecdsaContextBytes": {
+          "limit": {
+            "literal": 0
+          },
+          "refuse": "!=",
+          "subject": "context.len()",
+          "unit": "bytes",
+          "when": "kind != SEACHEST_MLDSA_87 && kind != SEACHEST_SIG_HYBRID"
+        },
+        "ecdsaSignatureBytes": {
+          "limit": {
+            "expression": "eb"
+          },
+          "refuse": "!=",
+          "subject": "sig.len()",
+          "unit": "bytes"
+        },
+        "hybridSignatureBytesMin": {
+          "limit": {
+            "literal": 96
+          },
+          "refuse": "<=",
+          "subject": "sig.len()",
+          "unit": "bytes"
+        },
+        "messageBytesMax": {
+          "limit": {
+            "constant": "SEACHEST_MAX_MESSAGE",
+            "value": 67108864
+          },
+          "refuse": ">",
+          "subject": "msg.len()",
+          "unit": "bytes"
+        },
+        "publicKeyBytes": {
+          "limit": {
+            "expression": "seachest_sig_public_len(kind)"
+          },
+          "refuse": "!=",
+          "subject": "public_key.len()",
+          "unit": "bytes"
+        }
+      },
       "functions": [
         "seachest_signing_key_generate",
         "seachest_signing_public_key",

@@ -54,6 +54,7 @@ Broken manifests, each with one mistake, must each be refused for the expected r
 Usage: check.py [capstanc cc flags...]   (the arguments are accepted and ignored)
 """
 import copy
+import datetime
 import hashlib
 import json
 import os
@@ -117,6 +118,8 @@ SHA3_FAMILY = {"SHA3-256", "SHA3-512", "SHAKE128", "SHAKE256"}
 SHA2_FAMILY = {"SHA2-256", "SHA2-384", "SHA2-512"}
 SPECIFIED_USES = {"ML-KEM-1024": {"SHA3-256", "SHA3-512", "SHAKE128", "SHAKE256"}, "ML-DSA-87": {"SHAKE128", "SHAKE256"}}
 CONSTRUCTORS = {"sc_sha256": "SHA2-256", "sc_sha384": "SHA2-384", "sc_sha512": "SHA2-512"}
+# Key types whose hash is chosen when the key is made, and the service that makes them.
+KEY_HASH_CREATOR = {"SeachestMacKey": "mac-key"}
 # Hash selectors: an api.cap constant naming a hash, and the algorithm it selects.
 SELECTORS = {"SEACHEST_SHA256": "SHA2-256", "SEACHEST_SHA384": "SHA2-384", "SEACHEST_SHA512": "SHA2-512",
              "SEACHEST_SHA3_256": "SHA3-256", "SEACHEST_SHA3_512": "SHA3-512"}
@@ -147,6 +150,15 @@ ENTROPY_FILES = {"entropy.cap", "jitter.cap"}
 MIN_STRENGTH = 112
 # The self-test machinery: reached by every service, it runs self-tests, not services.
 MACHINERY = {"seachest_ready", "seachest_run_cast", "seachest_fail", "seachest_cast_name"}
+
+
+def unit_of_subject(subject):
+    """What a bound's subject counts: invocations of a key, iterations, else bytes."""
+    if subject.endswith(".uses"):
+        return "invocations"
+    if subject == "iterations":
+        return "iterations"
+    return "bytes"
 
 
 def is_str(x):
@@ -212,6 +224,8 @@ def schema(m):
                     e.append("unknown operational environment %r" % env)
         if not (is_str(r["effective"]) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", r["effective"])):
             e.append("release.effective is not a date")
+        elif r["effective"] > datetime.date.today().isoformat():
+            e.append("release.effective %s is in the future" % r["effective"])
         elif r["effective"] < "2024-08-13":
             e.append("release.effective %s is before FIPS 203 and 204 (2024-08-13), which the release implements" % r["effective"])
     stds = m["standards"] if isinstance(m["standards"], dict) else {}
@@ -315,10 +329,13 @@ def schema(m):
             if "when" in b and not is_str(b["when"]):
                 e.append("%s: when is not source text" % where)
             want_unit = [u for pat, u in UNIT_OF_NAME if re.search(pat, bn)]
+            by_subject = unit_of_subject(b["subject"]) if is_str(b["subject"]) else None
             if not want_unit:
                 e.append("%s: its name does not say its unit" % where)
             elif b["unit"] != want_unit[0]:
                 e.append("%s: unit must be %s" % (where, want_unit[0]))
+            elif by_subject != b["unit"]:
+                e.append("%s: its subject %s is measured in %s, not %s" % (where, b["subject"], by_subject, b["unit"]))
             if not is_str(b["subject"]):
                 e.append("%s: subject is not source text" % where)
             if b["refuse"] not in REFUSALS:
@@ -530,6 +547,8 @@ def against_module(m, src, registration):
             pat = (r"(?<![A-Za-z0-9_.])" + re.escape(b["subject"]) + r"\s*" + re.escape(b["refuse"]) + r"\s*"
                    + re.escape(limit_text(lim)) + r"\s*(\)|\|\||&&)")
             lines = [ln for ln in text.split("\n") if re.search(pat, ln) and ("when" not in b or b["when"] in ln)]
+            if lines and "when" not in b and all(re.search(r"\bkind\s*[!=]=", ln) for ln in lines):
+                e.append("bound %s.%s applies only for some kinds; state its condition with when" % (k, bn))
             if not lines:
                 e.append("bound %s.%s: no function the service reaches refuses %s %s %s%s"
                          % (k, bn, b["subject"], b["refuse"], limit_text(lim), " when " + b["when"] if "when" in b else ""))
@@ -559,39 +578,55 @@ def params(header):
 
 
 def completeness_errors(k, sv, src):
-    """Every comparison a service's public function makes on a caller's argument (a length,
-    or an int) refuses it, so it must be a stated bound."""
+    """Every comparison that a function of api.cap the service reaches makes on one of its own
+    arguments (a length, an int other than a selector, or an int field compared for order)
+    refuses it, so it must be a stated bound."""
     e = []
     stated = {(b["subject"], b["refuse"], limit_text(b["limit"])) for b in sv["bounds"].values()}
-    for f in sv["functions"]:
-        if f not in src.funcs:
+    reach = src.closure([f for f in sv["functions"] if f in src.funcs])
+    for f in sorted(reach):
+        if src.funcs[f][0] != "api.cap":
             continue
         body = src.funcs[f][1]
         header, rest = body.split("\n", 1) if "\n" in body else (body, body)
         ps = params(header)
-        for mt in re.finditer(r"(?<![A-Za-z0-9_.])([a-z_][a-z0-9_]*)(\.len\(\))?\s*(<=|>=|<|>|!=)\s*([^()|&;{]+?(?:\([^()]*\))?[^()|&;{]*?)\s*(?=\)|\|\||&&)", rest):
-            name, dotlen, op, lim = mt.group(1), mt.group(2), mt.group(3), mt.group(4).strip()
-            if name not in ps:
+        for mt in re.finditer(r"(?<![A-Za-z0-9_.])([a-z_][a-z0-9_]*)(\.len\(\)|\.[a-z_]+)?\s*(<=|>=|<|>|!=)(?![<>=])\s*([^()|&;{]+?(?:\([^()]*\))?[^()|&;{]*?)\s*(?=\)|\|\||&&)", rest):
+            name, tail, op, lim = mt.group(1), mt.group(2), mt.group(3), mt.group(4).strip()
+            if name not in ps or name in ("alg", "kind"):
                 continue
-            if dotlen is None and ps[name] != "int":
+            if tail is None and ps[name] != "int":
                 continue
-            if name in ("alg", "kind"):
+            if tail not in (None, ".len()") and op in ("!=", "=="):
                 continue
-            subject = name + (dotlen or "")
+            subject = name + (tail or "")
             if (subject, op, lim) not in stated:
                 e.append("service %s: %s refuses %s %s %s, which is no stated bound" % (k, f, subject, op, lim))
     return e
+
+
+src_manifest = [None]
+
+
+def algs_uses(m, a):
+    return m["algorithms"][a]["uses"] if a in m["algorithms"] else []
 
 
 def hash_errors(k, sv, src):
     """A service whose functions take a hash selector lists exactly the hashes they accept."""
     accepted = set()
     takes = False
+    m = src_manifest[0]
     for f in sv["functions"]:
         if f not in src.funcs:
             continue
         body = src.funcs[f][1]
-        if "int alg" not in body.split("\n", 1)[0]:
+        header = body.split("\n", 1)[0]
+        # A function taking a key whose hash its creator chose accepts what the creator does.
+        for ty, creator in KEY_HASH_CREATOR.items():
+            if re.search(r"\b" + ty + r"\s+key\b", header) and "key.alg" in body and creator in m["services"]:
+                takes = True
+                accepted |= {c for c, a in SELECTORS.items() if a in m["services"][creator]["algorithms"]}
+        if "int alg" not in header:
             continue
         takes = True
         found = set(re.findall(r"\balg\s*[!=]=\s*(SEACHEST_SHA[0-9_]+)\b", body))
@@ -600,7 +635,7 @@ def hash_errors(k, sv, src):
         accepted |= found
     if takes:
         want = {SELECTORS[c] for c in accepted if c in SELECTORS}
-        have = {a for a in sv["algorithms"] if a in SELECTORS.values()}
+        have = {a for a in sv["algorithms"] if a in SHA2_FAMILY | SHA3_FAMILY}
         if want != have:
             return ["service %s accepts the hashes %s, but lists %s" % (k, sorted(want), sorted(have))]
         return []
@@ -625,6 +660,19 @@ def hash_errors(k, sv, src):
         used2 |= {SELECTORS[x] for x in re.findall(r"\b(SEACHEST_SHA[0-9]+)\b", body) if x in SELECTORS and SELECTORS[x] in SHA2_FAMILY}
     for a in sorted(used2 - set(sv["algorithms"])):
         e.append("service %s uses %s, which it does not list" % (k, a))
+    # ...and every SHA-2 hash it lists is one it uses, directly or through its algorithms.
+    via = set()
+    todo = [x for x in sv["algorithms"] if x not in SHA2_FAMILY]
+    seen = set()
+    while todo:
+        x = todo.pop()
+        if x in seen:
+            continue
+        seen.add(x)
+        via |= set(algs_uses(src_manifest[0], x))
+        todo += list(algs_uses(src_manifest[0], x))
+    for a in sorted((set(sv["algorithms"]) & SHA2_FAMILY) - used2 - via):
+        e.append("service %s lists %s, which neither it nor its algorithms use" % (k, a))
     return e
 
 
@@ -653,7 +701,10 @@ def strength_errors(m, k, a, src):
             return ["algorithm %s: curves %s are not the module's %s" % (k, sorted(curves), sorted(offered))]
         want = min(CURVE_STRENGTH[c] for c in curves)
     elif k == "HMAC-SHA2":
-        want = 8 * m["services"]["mac-key"]["bounds"]["keyBytesMin"]["limit"]["value"]
+        try:
+            want = 8 * m["services"]["mac-key"]["bounds"]["keyBytesMin"]["limit"]["value"]
+        except (KeyError, TypeError):
+            return ["algorithm %s: its strength rests on the mac-key service's keyBytesMin bound, which is missing" % k]
     else:
         return ["algorithm %s has no rule for its strength" % k]
     if st != {"bits": want}:
@@ -787,6 +838,7 @@ def canonical(m):
 
 
 def admit(m, src, registration):
+    src_manifest[0] = m
     e = schema(m)
     if not e:
         e = against_module(m, src, registration)
@@ -864,6 +916,14 @@ def broken(m):
     mut("a SHA-3 function dropped from ML-KEM's uses", "must use the SHA-3 functions", lambda c: c[A]["ML-KEM-1024"]["uses"].remove("SHA3-512"))
     mut("a hybrid of the wrong kind", "kind must be all-must-verify", lambda c: c["compositions"]["SEACHEST_SIG_HYBRID"].__setitem__("kind", "one-kdf-over-both-secrets"))
     mut("an effective date before the standards", "is before FIPS 203", lambda c: c["release"].__setitem__("effective", "1999-01-01"))
+    mut("a SHA-2 hash open never uses", "lists SHA2-384, which neither it nor its algorithms use", lambda c: c[S]["open"]["algorithms"].append("SHA2-384"))
+    mut("a SHAKE function digest does not accept", "accepts the hashes", lambda c: c[S]["digest"]["algorithms"].append("SHAKE128"))
+    mut("a conditional bound without its condition", "state its condition with when", lambda c: c[S]["sign"]["bounds"]["ecdsaContextBytes"].pop("when"))
+    mut("a bound renamed to dodge its unit", "is measured in bytes", lambda c: c[S]["mac"]["bounds"].__setitem__("iterationsMax", dict(c[S]["mac"]["bounds"].pop("messageBytesMax"), unit="iterations")))
+    mut("the GCM invocation limit dropped", "key.uses >= SEACHEST_GCM_MAX_USES, which is no stated bound", lambda c: c[S]["aead"]["bounds"].pop("invocationsPerKeyMax"))
+    mut("a bound in a private helper dropped", "info.len() > SEACHEST_MAX_INFO, which is no stated bound", lambda c: c[S]["kem"]["bounds"].pop("infoBytesMax"))
+    mut("an effective date in the future", "is in the future", lambda c: c["release"].__setitem__("effective", "2099-01-01"))
+    mut("the HMAC key minimum dropped", "keyBytesMin bound, which is missing", lambda c: c[S]["mac-key"]["bounds"].pop("keyBytesMin"))
     mut("the work limit without its divisor", "refuses iterations > SC_PBKDF2_MAX_WORK",
         lambda c: c[S]["pbkdf2"]["bounds"]["workMax"]["limit"].pop("per"))
     return out
