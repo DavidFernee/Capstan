@@ -60,8 +60,9 @@ The installer is a minimal Schooner image, signed under the release keys covered
 3. **Create the device key.** The root of trust generates a non-exportable device key pair, bound to the measured boot state. The public half becomes the device's identity.
 4. **Enrol the biometric.** The biometric is enrolled on hardware that matches in place: a match-on-sensor reader, a secure element, or a biometric FIDO2 authenticator. The template is stored there and never reaches Schooner's ordinary memory. The installer refuses sensors that do not provide liveness (presentation-attack) detection.
 5. **Enrol the recovery factors** (§6). At least the hardware security key is enrolled at install. The federated identity and the third factor may be enrolled at install or within a bounded period afterwards; until both are, the setup screen says plainly that recovery is incomplete.
-6. **Install.** The volume key for full-disk encryption is generated in the installer and sealed to the device key, the boot measurements and user presence. An altered boot chain therefore cannot release it.
-7. **Provision authority.** The identity service receives its capabilities from the declarative initial-configuration description (S0 assumption A6). The enrolled person's first capabilities are derived from that description, never from a default account.
+6. **Choose the classification.** The installer asks for the system's classification (default OFFICIAL: Sensitive) and generates the OS configuration from the ISM baseline for that level. No control can later be set below that level without lowering the classification (CLASSIFICATION-RFC.md §6a, decision CL-D10).
+7. **Install.** The volume key for full-disk encryption is generated in the installer and sealed to the device key, the boot measurements and user presence. An altered boot chain therefore cannot release it.
+8. **Provision authority.** The identity service receives its capabilities from the declarative initial-configuration description (S0 assumption A6). The enrolled person's first capabilities are derived from that description, never from a default account.
 
 ## 5. Daily unlock
 
