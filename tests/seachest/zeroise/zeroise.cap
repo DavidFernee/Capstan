@@ -1,0 +1,78 @@
+// spec: builtins.crypto
+// Zeroisation, observed in memory. tests/seachest/zeroise/check.py runs this
+// program and reads its whole writable memory (/proc/<pid>/mem) at two pauses: after the
+// keys and the DRBG are in use, where each must be found, and after the zeroise services
+// and one collection, where none may be found anywhere. The secrets are computed at run
+// time, so no copy of them is in the executable.
+
+struct Held {
+    SeachestModule m;
+    SeachestMacKey mac;
+    SeachestAeadKey aead;
+    // A Seachest-internal HMAC context for the same key, held only so check.py can show its
+    // search finds the inner and outer chaining values (the services' own contexts live
+    // for one call).
+    ScHmac control;
+}
+
+List<int> pattern(int n, int mul, int add) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < n; i += 1) { out.push((i * mul + add) & 255); }
+    return out;
+}
+
+// The handle and both keys, used once. Every list this builds is unreachable after it
+// returns: the only copies left are the module's own.
+Held? setup() {
+    SeachestModule m = seachest_open_known_answer_test(pattern(48, 29, 7), pattern(16, 53, 3));
+    match (seachest_mac_key_import(m, SEACHEST_SHA256, pattern(32, 73, 41))) {
+        case Ok(mac, _a) {
+            match (seachest_aead_key_import(m, pattern(32, 101, 13))) {
+                case Ok(aead, _b) {
+                    match (seachest_mac(m, mac, pattern(100, 5, 1))) {
+                        case Ok(_tag, _c) {}
+                        case Error(why) { println("error " + why); }
+                    }
+                    match (seachest_aead_open(m, aead, new List<int>(), pattern(60, 7, 2))) {
+                        case Ok(_pt, _d) { println("error: a forged text opened"); }
+                        case Error(_why) {}
+                    }
+                    return new Held{m: m, mac: mac, aead: aead, control: sc_hmac_init(SC_HMAC_SHA256, pattern(32, 73, 41))};
+                }
+                case Error(why) { println("error " + why); }
+            }
+        }
+        case Error(why) { println("error " + why); }
+    }
+    return none;
+}
+
+// About 64 MiB of short-lived allocation: at least one collection, which wipes every
+// block it frees.
+int churn() {
+    int total = 0;
+    for (int r = 0; r < 64; r += 1) {
+        List<int> xs = new List<int>();
+        for (int i = 0; i < 131072; i += 1) { xs.push(i); }
+        total = total + xs.len();
+    }
+    return total;
+}
+
+int main() {
+    if (let h = setup()) {
+        churn();
+        // Pause 1: everything in use (check.py reads memory while this read blocks).
+        if (let _go = read_line(16)) {}
+        seachest_mac_key_zeroise(h.mac);
+        seachest_aead_key_zeroise(h.aead);
+        seachest_zeroise(h.m);
+        sc_hmac_wipe(h.control);
+        churn();
+        // Pause 2: zeroised.
+        if (let _go2 = read_line(16)) {}
+        println("done " + to_text(seachest_status(h.m).operational));
+        return 0;
+    }
+    return 1;
+}
