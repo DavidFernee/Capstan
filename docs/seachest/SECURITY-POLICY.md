@@ -38,8 +38,9 @@ into the executable of every program that uses it.
 - **Cryptographic boundary:** the machine code and constant data that Capstan's native
   backend emits for the source files in `lib/seachest/`. That is one contiguous code
   region and one contiguous data region of the program's executable, which the backend
-  emits as a unit. The integrity test (§5) covers exactly these regions, together with the
-  rest of the executable's code.
+  emits as a unit. The integrity test (§5) covers these regions, together with the ELF
+  headers, the rest of the executable's code and its other build-time data (open item 3
+  lists exactly what).
 - **Tested operational environment's physical perimeter (TOEPP):** the general-purpose
   computer.
 - **Outside the boundary:** the rest of the Capstan program, the Capstan runtime
@@ -362,14 +363,19 @@ These are known gaps, stated so a laboratory and NIST see them up front.
      - the ESV submission itself.
 
    See [ENTROPY.md](ENTROPY.md).
-3. **The integrity technique.** The test compares a SHA-256 digest. It covers all of the
-   executable's code and Seachest's constant data, but not the ELF header or program headers
-   (a changed entry point is not detected). The test detects corruption or modification of
-   the sealed image; it is not a defence against an attacker who rewrites the executable.
-   The laboratory should confirm this is acceptable at Level 1. The laboratory should
-   confirm whether that meets ISO/IEC 19790 §7.10.2 at Level 1 for this module, or whether
-   an approved MAC (HMAC-SHA-256 with a build-time key) or a digital signature is needed.
-   The native backend can seal either.
+3. **The integrity technique.** The test compares a SHA-256 digest. It covers the ELF header
+   and program headers, all of the executable's code, and all of the data fixed at build
+   time: the one-byte strings, the file names, the fixed words that hold build-time pointers,
+   and everything emitted after the constant slots (every literal, every frame and safepoint
+   descriptor, and the collector's root list and safepoint table), whether it belongs to
+   Seachest, the runtime or the program. It does not cover run-time state: the heap, the
+   collector's state and settings, the stack limit, the process flags, the jitter
+   calibration, the digest itself, and the constant slots, which are written at start-up.
+   The test detects corruption or modification of the sealed image; it is not a defence
+   against an attacker who rewrites the executable, since the digest is unkeyed. The
+   laboratory should confirm whether that meets ISO/IEC 19790 §7.10.2 at Level 1 for this
+   module, or whether an approved MAC (HMAC-SHA-256 with a build-time key) or a digital
+   signature is needed. The native backend can seal either.
 4. **CAST coverage of P-256.** Resolved: the ECDSA and ECDH CASTs test both P-384 and
    P-256, so the question of one curve per algorithm does not arise.
 5. **Operational environment.** The tested OS, processor and pinned compiler version must
