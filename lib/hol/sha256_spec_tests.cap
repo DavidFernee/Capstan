@@ -1,0 +1,84 @@
+import "sha256_spec.cap";
+
+// |- f args = want, exactly, with no hypotheses, and want the value computed here.
+bool proves(Sha256Spec sp, string f, List<int> args, int want) {
+    Ev e = sha_fn(sp, f, args);
+    if (let th = e.th) {
+        if (let eq = hol_mk_eq(e.t, atm(sp.ctx, binary(want)))) { return e.v == want && hol_hyp_count(th) == 0 && hol_tm_eq(hol_concl(th), eq); }
+    }
+    return false;
+}
+
+// |- exactly the statement st, with no hypotheses.
+bool states(Sha256Spec sp, Thm? th, string st) {
+    if (let t = th) { return hol_hyp_count(t) == 0 && hol_tm_eq(hol_concl(t), atm(sp.ctx, st)); }
+    return false;
+}
+
+// |- e.t = want, exactly.
+bool gives(Sha256Spec sp, Ev e, int want) {
+    if (let th = e.th) {
+        if (let eq = hol_mk_eq(e.t, num_tm(sp.ctx, want))) { return e.v == want && hol_hyp_count(th) == 0 && hol_tm_eq(hol_concl(th), eq); }
+    }
+    return false;
+}
+
+bool show_none(Ev e) {
+    if (let _th = e.th) { return false; }
+    return true;
+}
+
+List<int> ints(int a, int b, int c) {
+    List<int> out = new List<int>();
+    out.push(a);
+    if (b >= 0) { out.push(b); }
+    if (c >= 0) { out.push(c); }
+    return out;
+}
+
+test "SHA-256's functions are FIPS 180-4's" {
+    Sha256Spec sp = sha256_spec();
+    assert(states(sp, sp.ch_def, "CH = (\\x y z. XOR32 (AND32 x y) (AND32 (NOT32 x) z))"));
+    assert(states(sp, sp.maj_def, "MAJ = (\\x y z. XOR32 (XOR32 (AND32 x y) (AND32 x z)) (AND32 y z))"));
+    assert(states(sp, sp.bsig0_def, "BSIG0 = (\\x. XOR32 (XOR32 (ROTR 2 x) (ROTR 13 x)) (ROTR 22 x))"));
+    assert(states(sp, sp.bsig1_def, "BSIG1 = (\\x. XOR32 (XOR32 (ROTR 6 x) (ROTR 11 x)) (ROTR 25 x))"));
+    assert(states(sp, sp.ssig0_def, "SSIG0 = (\\x. XOR32 (XOR32 (ROTR 7 x) (ROTR 18 x)) (SHR 3 x))"));
+    assert(states(sp, sp.ssig1_def, "SSIG1 = (\\x. XOR32 (XOR32 (ROTR 17 x) (ROTR 19 x)) (SHR 10 x))"));
+    assert(states(sp, sp.h_def, "H256 = (" + sha_table(sha256_h_values(), 3) + ")"));
+}
+
+test "SHA-256's constants are the standard's" {
+    Sha256Spec sp = sha256_spec();
+    List<int> k = sha256_k_values();
+    List<int> h = sha256_h_values();
+    assert(k.len() == 64 && h.len() == 8);
+    assert(k[0] == 1116352408 && k[63] == 3329325298);
+    assert(h[0] == 1779033703 && h[7] == 1541459225);
+    if (let d = sp.k_def) { assert(hol_hyp_count(d) == 0); } else { assert(false); }
+    if (let d = sp.h_def) { assert(hol_hyp_count(d) == 0); } else { assert(false); }
+    // every round constant and initial hash word, proved from the definitions
+    for (int t = 0; t < 64; t += 1) { assert(gives(sp, sha_const(sp, "K256", t), k[t])); }
+    for (int i = 0; i < 8; i += 1) { assert(gives(sp, sha_const(sp, "H256", i), h[i])); }
+    // an index outside the table is refused rather than wrapped
+    assert(show_none(sha_const(sp, "K256", 64)));
+    assert(show_none(sha_const(sp, "H256", 8)));
+    assert(show_none(sha_const(sp, "K256", -1)));
+    // a different constant is not what is proved
+    Ev k5 = sha_const(sp, "K256", 5);
+    if (let th = k5.th) {
+        if (let eq = hol_mk_eq(k5.t, num_tm(sp.ctx, k[6]))) { assert(!hol_tm_eq(hol_concl(th), eq)); }
+    }
+}
+
+// The first round of SHA-256 on "abc" (FIPS 180-4 example): a..h are the initial hash words.
+test "SHA-256's functions on the first round's words" {
+    Sha256Spec sp = sha256_spec();
+    List<int> h = sha256_h_values();
+    assert(proves(sp, "CH", ints(h[4], h[5], h[6]), 528861580));
+    assert(proves(sp, "MAJ", ints(h[0], h[1], h[2]), 980412007));
+    assert(proves(sp, "BSIG0", ints(h[0], -1, -1), 3458249854));
+    assert(proves(sp, "BSIG1", ints(h[4], -1, -1), 898049835));
+    assert(proves(sp, "SSIG0", ints(1633837952, -1, -1), 2483982575));
+    assert(proves(sp, "SSIG1", ints(24, -1, -1), 983040));
+    assert(!proves(sp, "CH", ints(h[4], h[5], h[6]), 528861581));
+}
