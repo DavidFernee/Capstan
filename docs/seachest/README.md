@@ -63,6 +63,8 @@ public file is `api.cap`.
 - **NIST's SP 800-90B assessment tool**, run on one development platform, gave **3.58
   bits per 8-bit sample**. That covers the non-IID track on 1,000,000 samples and the
   restart tests on 1,000 × 1,000 samples, with the sanity check and validation passed.
+  It assessed the source's first, fixed 64-step definition. The source is now calibrated
+  to the timer (#804), so it has to be assessed again on each platform.
 - The module uses **H = 3**. The operating system's randomness is mixed in, never
   credited.
 
@@ -116,11 +118,14 @@ public file is `api.cap`.
 - **No compile-time constant-time checker.** The design's checker mode, which would reject
   secret-dependent branches and indexing at compile time, is not built; timing evidence is
   statistical only.
-- **One measured platform.** Entropy and timing were measured on one x86-64 virtual
-  machine. The entropy source needs a nanosecond-resolution clock. Where the clock is coarse,
-  the health tests fail and the module fails closed. A platform whose clock is fine-grained
-  but less noisy could pass them with less entropy than H = 3 assumes, so each platform
-  needs its own assessment.
+- **One assessed platform.** Entropy and timing were assessed on one x86-64 virtual
+  machine. Each source calibrates its work to the timer when it opens. Where no amount of
+  work within its limit is enough, the source refuses to start and the module fails closed
+  (GitHub's hosted runners needed far more work than the development machine). A platform
+  whose samples pass calibration and the health tests could still carry less entropy than
+  H = 3 assumes, so each platform needs its own assessment, covering the smallest walk
+  calibration chooses there. On a slow-jitter machine, calibration also adds about 0.2 to
+  0.35 s to each `seachest_open()` and `hash_password()` call.
 - **Path-based trust.** The module boundary and the module-only builtins
   (`os_random_bytes`, `seachest_fail_closed`) are granted by file location. That is enough
   to keep honest programs out, but not a security boundary against a malicious dependency in
