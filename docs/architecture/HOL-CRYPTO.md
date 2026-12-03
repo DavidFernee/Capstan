@@ -19,10 +19,11 @@ libraries checked by the kernel, like the rest of `lib/hol/`.
    time, without the rewriter ever turning `SUC p` back into a numeral.
 2. **32-bit words** (`lib/hol/word32.cap`). AND, OR, XOR and NOT as `BITW 32`; right shift
    as `DIV x (2^n)`; left shift as `(x * 2^n) MOD 2^32`; rotation as FIPS 180-4 §3.2 defines
-   it, `(x >> n) OR (x << 32 - n)`; addition modulo `2^32`. Done: every operation is below
-   `2^32` for any arguments, and the operations evaluate on numerals, nested, with `<`, `DIV`,
-   `MOD` and `-` on numerals proved along the way. To do, when the implementation proofs
-   need them: the algebraic laws (XOR associative and commutative with 0 as identity).
+   it, `(x >> n) OR (x << 32 - n)`; addition modulo `2^32`. Done: the bitwise operations, left
+   shift, rotation and addition are below `2^32` for any arguments (right shift is not:
+   `SHR 0 x` is `x`), and the operations evaluate on numerals, nested, with `<`, `DIV`, `MOD`
+   and `-` on numerals proved along the way. To do, when the implementation proofs need them:
+   the algebraic laws (XOR associative and commutative with 0 as identity, rotations compose).
 3. **The SHA-256 specification** as HOL definitions, following FIPS 180-4 §4.1.2, §5 and §6.2:
    Ch, Maj, Σ0, Σ1, σ0 and σ1, the message schedule, one compression, padding and the hash
    of a message.
