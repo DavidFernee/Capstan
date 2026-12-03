@@ -660,12 +660,33 @@ static int64_t cap_seachest_process_flags(int64_t set, int64_t loc) {
     return cap_seachest_flags;
 }
 
-/* seachest_clock_ns(): CLOCK_MONOTONIC in nanoseconds, for Seachest and its tests only
-   (the checker enforces that); 0 if the clock cannot be read. */
+/* seachest_jitter_steps(steps): the noise source's calibration, kept for the process.
+   Written once, by the first source to calibrate (a power of two from 1,024 to 65,536); 0
+   reads it, and 0 back means none has calibrated yet. */
+static int64_t cap_seachest_jitter;
+static int64_t cap_seachest_jitter_steps(int64_t steps, int64_t loc) {
+    if (CAP_UNLIKELY(steps != 0 && (steps < 1024 || steps > 65536 || (steps & (steps - 1)) != 0)))
+        cap_panic("seachest_jitter_steps() is not a power of two from 1024 to 65536", "CWE-682", loc);
+    if (cap_seachest_jitter == 0) cap_seachest_jitter = steps;
+    return cap_seachest_jitter;
+}
+
+/* seachest_clock_ns(): a monotonic clock in nanoseconds, for Seachest and its tests only
+   (the checker enforces that); 0 if the clock cannot be read. On macOS, CLOCK_MONOTONIC
+   counts in whole microseconds, too coarse for the CPU-jitter noise source (NIST's tool gave
+   it under 0.4 bits per sample on GitHub's Apple-silicon runners), so the raw uptime clock is
+   read there instead: nanoseconds, in the hardware counter's ticks (about 41.7 ns on Apple
+   silicon). Elsewhere CLOCK_MONOTONIC. */
 static int64_t cap_seachest_clock_ns(void) {
+#if defined(__APPLE__)
+    uint64_t t = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    if (t == 0 || t > (uint64_t)INT64_MAX) return 0;
+    return (int64_t)t;
+#else
     struct timespec ts;
     if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0 || ts.tv_sec < 0) return 0;
     return (int64_t)ts.tv_sec * 1000000000 + (int64_t)ts.tv_nsec;
+#endif
 }
 
 /* seachest_code_block() and seachest_code_digest(): a C build carries no sealed Seachest

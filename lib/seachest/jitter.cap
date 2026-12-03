@@ -1,0 +1,209 @@
+// Seachest internal: the CPU-jitter noise source (design §12 L2; docs/seachest/ENTROPY.md,
+// route B). Not part of the public API.
+//
+// The noise is the variation in how long a fixed piece of work takes: a walk through
+// 16 MiB of memory driven by a linear congruential generator, with arithmetic on each
+// step. Caches, the memory system, pipelines, interrupts and frequency changes make the
+// time vary from one run to the next in ways no program controls. A raw sample is the
+// low 8 bits of the time one run of the work takes, counted in the clock's quantum
+// (seachest_clock_ns, divided by the unit it counts in). Only the low bits are used: the
+// high bits change slowly and carry little entropy.
+//
+// Calibration (sc_jitter_new) fits the work to the timer, once per process: the first
+// source to calibrate keeps its walk length (seachest_jitter_steps), and later sources
+// reuse it. It measures the clock's quantum from back-to-back reads (never trusting a reported
+// resolution), then doubles the walk from 1,024 steps until the samples are spread enough,
+// up to 65,536 steps. A clock that never moves, or one too coarse at 65,536 steps,
+// makes the source refuse to start, and the module fails closed: there is no other
+// source to fall back on. The calibration rule is part of the noise source's definition,
+// so each platform's assessment covers the step count it chooses there
+// (sc_jitter_profile records it). Calibration credits no entropy.
+//
+// The source is non-physical (SP 800-90B §2.2.1) and makes no IID claim. Its min-entropy
+// per sample, H, must come from an SP 800-90B assessment of raw samples on each tested
+// platform (tests/seachest/jitter/ captures them; NIST's SP800-90B_EntropyAssessment
+// estimates H). Until then Seachest assumes SC_ENTROPY_H (selftest.cap), well below the
+// prototype's estimates. The health tests (entropy.cap) watch every raw sample.
+//
+// The walk's pseudo-random addresses are not secret (they are a fixed function of a
+// counter); the secret is the timing. Raw samples are wiped once conditioned.
+
+opaque struct ScJitter {
+    List<int> mem;  // the 16 MiB working set (2,097,152 words)
+    int x;          // the walk's state
+    int prev;       // the clock at the end of the previous sample
+    int quantum;    // the clock's unit in ns (1 unless it counts in a coarser fixed unit)
+    int steps;      // walk steps per sample, chosen by calibration; 0 if the source refused
+}
+
+// The walk's working set: 16 MiB, larger than the last-level cache of the machines assessed,
+// so the walk's memory accesses miss the cache and their timing varies. NIST's SP 800-90B tool
+// on GitHub's AMD EPYC runners gave the original 64 KiB set 0.29 bits per sample at 64 steps,
+// and 16 MiB 5.5 to 6.0 bits at 1,024 (seachest-entropy run 47036432581).
+const int SC_JITTER_WORDS = 2097152;
+// Calibration never chooses fewer steps than the assessed walk (16 MiB, 1,024 steps): it
+// only lengthens the walk, for a coarser clock.
+const int SC_JITTER_MIN_STEPS = 1024;
+const int SC_JITTER_MAX_STEPS = 65536;
+const int SC_JITTER_CLOCK_READS = 4096;
+const int SC_JITTER_CAL_SAMPLES = 2048;
+// Calibration accepts a step count when no value occurs more than this often in
+// SC_JITTER_CAL_SAMPLES samples (a most-common-value probability of at most 1/32), so a
+// source the health tests at H = 3 would fail only by chance is not accepted. That
+// only chooses the walk length; it is not an entropy estimate and gives no margin over
+// H = 3. The most-common-value estimator is not the binding one: in the 64-step
+// assessment it gave 5.74 bits where the final figure was 3.58. It credits nothing: the
+// health tests check every sample at H = 3, and H itself must come from the SP 800-90B
+// assessment of the calibrated source on each environment.
+const int SC_JITTER_CAL_MCV = 64;
+// Calibration also refuses a step count whose calibration samples hold a run of this many
+// identical values (the repetition count test fails at 8 for H = 3).
+const int SC_JITTER_CAL_RUN = 5;
+
+int sc_jitter_gcd(int a, int b) {
+    while (b != 0) {
+        int t = a % b;
+        a = b;
+        b = t;
+    }
+    return a;
+}
+
+// The clock's quantum: the greatest common divisor of the positive differences between
+// back-to-back reads. A clock that counts in a fixed unit (a Hyper-V reference clock
+// counts 100 ns) gives that unit; a fine or rate-converted clock gives 1. Dividing by it
+// loses no information, since every delta is a multiple of it. 0 if the clock never
+// moved (it cannot be read, or is frozen).
+private int sc_jitter_quantum() {
+    int g = 0;
+    int prev = seachest_clock_ns();
+    for (int i = 0; i < SC_JITTER_CLOCK_READS; i += 1) {
+        int now = seachest_clock_ns();
+        int d = now - prev;
+        if (d > 0) { g = sc_jitter_gcd(g, d); }
+        prev = now;
+    }
+    return g;
+}
+
+// One raw sample: run the work, and take the low 8 bits of the time it took, in clock
+// quanta.
+private int sc_jitter_sample(ScJitter j) {
+    int x = j.x;
+    for (int i = 0; i < j.steps; i += 1) {
+        x = wrapping_add(wrapping_mul(x, 6364136223846793005), 1442695040888963407);
+        int at = (x >>> 40) & (SC_JITTER_WORDS - 1);
+        j.mem[at] = j.mem[at] ^ (x & 0xFFFF);
+    }
+    j.x = x;
+    int now = seachest_clock_ns();
+    int delta = now - j.prev;
+    j.prev = now;
+    return (delta / j.quantum) & 0xFF;
+}
+
+// True when j's samples at its current step count are spread enough: no value more than
+// SC_JITTER_CAL_MCV times in SC_JITTER_CAL_SAMPLES, and no run of SC_JITTER_CAL_RUN identical
+// values. The samples are discarded.
+private bool sc_jitter_spread(ScJitter j) {
+    List<int> count = new List<int>();
+    for (int i = 0; i < 256; i += 1) { count.push(0); }
+    j.prev = seachest_clock_ns();
+    int last = -1;
+    int run = 0;
+    int longest = 0;
+    for (int k = 0; k < SC_JITTER_CAL_SAMPLES; k += 1) {
+        int v = sc_jitter_sample(j);
+        count[v] = count[v] + 1;
+        if (v == last) { run += 1; } else { run = 1; }
+        last = v;
+        if (run > longest) { longest = run; }
+    }
+    int most = 0;
+    for (int i = 0; i < 256; i += 1) {
+        if (count[i] > most) { most = count[i]; }
+        count[i] = 0;
+    }
+    return most <= SC_JITTER_CAL_MCV && longest < SC_JITTER_CAL_RUN;
+}
+
+// A calibrated source. Calibration measures the clock's quantum, then doubles the work per
+// sample from SC_JITTER_MIN_STEPS until the samples are spread enough, up to
+// SC_JITTER_MAX_STEPS. If the clock never moves, or no step count in range is enough
+// (a timer too coarse for this source), the source refuses: steps is 0 and it gives no
+// samples. There is no fallback to any other source.
+private ScJitter sc_jitter_new() {
+    List<int> mem = new List<int>();
+    for (int i = 0; i < SC_JITTER_WORDS; i += 1) { mem.push((i * 2654435761) & 0xFFFF); }
+    ScJitter j = new ScJitter{mem: mem, x: 1, prev: 0, quantum: sc_jitter_quantum(), steps: 0};
+    if (j.quantum <= 0) {
+        j.quantum = 1;
+        return j;
+    }
+    // A walk length an earlier source chose in this process is kept (seachest_jitter_steps),
+    // so calibration runs once per process. The quantum is still measured afresh, and the
+    // health tests still check every sample, so a kept length that stops spreading the
+    // samples fails closed like any other.
+    int kept = seachest_jitter_steps(0);
+    if (kept != 0) {
+        j.steps = kept;
+        return j;
+    }
+    for (int steps = SC_JITTER_MIN_STEPS; steps <= SC_JITTER_MAX_STEPS; steps = steps * 2) {
+        j.steps = steps;
+        if (sc_jitter_spread(j)) {
+            seachest_jitter_steps(steps);
+            return j;
+        }
+    }
+    j.steps = 0;
+    return j;
+}
+
+// n raw samples from a fresh source, taken back to back. This is the only entry point:
+// the per-sample functions are private, so no caller can run its own code between two
+// clock reads and use the source as a timer (CWE-208).
+// A calibrated noise source (see sc_jitter_new). Each module handle, and each builtin call
+// that needs randomness, opens one and keeps it, so calibration runs once per source.
+ScJitter sc_jitter_open() {
+    return sc_jitter_new();
+}
+
+// A source that never gives samples, for a handle that does not use the noise source
+// (the test handles). No clock is read.
+ScJitter sc_jitter_none() {
+    return new ScJitter{mem: new List<int>(), x: 1, prev: 0, quantum: 1, steps: 0};
+}
+
+// True if the source refused to start (the clock is too coarse or does not move).
+bool sc_jitter_refused(ScJitter j) {
+    return j.steps == 0;
+}
+
+// n raw samples, taken back to back; an empty list if the source refused (entropy.cap then
+// fails with the reason). The clock is read afresh and one sample is discarded first, so no
+// sample includes time spent outside this call: no caller can time its own code with the
+// source (CWE-208).
+List<int> sc_jitter_take(ScJitter j, int n) {
+    List<int> out = new List<int>();
+    if (j.steps == 0) { return out; }
+    j.prev = seachest_clock_ns();
+    sc_jitter_sample(j);
+    for (int i = 0; i < n; i += 1) { out.push(sc_jitter_sample(j)); }
+    return out;
+}
+
+// n raw samples from a fresh source (for the assessment's capture tool).
+List<int> sc_jitter_samples(int n) {
+    return sc_jitter_take(sc_jitter_open(), n);
+}
+
+// The calibration source j chose on this machine: [quantum in ns, steps per sample],
+// steps 0 if it refused. For the assessment record (tests/seachest/jitter/); it reveals the
+// machine's clock unit and speed class, never a timing of caller code.
+List<int> sc_jitter_profile(ScJitter j) {
+    List<int> out = new List<int>();
+    out.push(j.quantum);
+    out.push(j.steps);
+    return out;
+}

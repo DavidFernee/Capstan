@@ -16,7 +16,7 @@ Every CHUNK source lines become one string literal (newlines escaped). The lexer
 literal one character at a time, so one literal per file would cost quadratic time; one
 per line costs a call and a literal node per line when the compiler compiles itself, which
 pushed its self-compilation past the 64 MiB heap the N5 test allows. Eight lines per literal
-keeps both small (the native-path lead's cef39ab, for #804).
+keeps both small.
 """
 import hashlib, os, re, sys
 
