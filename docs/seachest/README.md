@@ -54,6 +54,10 @@ public file is `api.cap`.
   - for AES-GCM sealing under an imported key, because the module can count its 2^32
     invocations only for keys it generated (IG C.H);
   - on a zeroised or failed handle.
+- **The builtins report through `seachest_builtins_approved()`** (#819). It is false
+  before the integrity test has run, in a C build, after a process-wide failure, and from
+  the first builtin request outside the registration onwards (for example, a password
+  shorter than 8 bytes).
 - **Zeroisation** of keys and of the whole module.
 - **Keys are opaque.** The language prevents callers from reading key bytes.
 - **The module boundary is enforced at compile time:**
@@ -92,8 +96,8 @@ public file is `api.cap`.
     algorithms, the health tests and conditioning, the error state, key binding and the
     opaque-key rules all held up. It found 4 medium and 5 low findings, mostly about what
     the integrity test and the approved indicator attest to, and some places where the
-    documents overclaimed. All but two are fixed in #814, as described above; the two
-    still open are listed under "Not done".
+    documents overclaimed. One is still open and listed under "Not done". The others are
+    fixed: the builtins' indicator in #819, the rest in #814, as described above.
 - **Continuous integration:** every check above runs on every change, against both the C
   build and the native build.
 
@@ -148,11 +152,9 @@ public file is `api.cap`.
 
 **Technical gaps.**
 
-- **Two findings from the third audit are still open,** and both are in progress:
-  - The `hash()` and `hash_password()` builtins are approved services, but they report no
-    approved-service indicator.
-  - Some of the module's constant data (its version string and the DRBG's
-    personalisation input) is outside the sealed region.
+- **One finding from the third audit is still open,** and in progress: some of the
+  module's constant data (its version string and the DRBG's personalisation input) is
+  outside the sealed region.
 - **The integrity technique.** The integrity test compares a SHA-256 digest. Whether that
   meets ISO/IEC 19790 §7.10.2 at Level 1, or whether an HMAC or a signature is needed, is a
   question for the laboratory.
