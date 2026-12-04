@@ -1,4 +1,4 @@
-"""Both experimental workspace loaders fail closed on every Seachest source path."""
+"""Both experimental workspace loaders validate Seachest pins before lexing."""
 from pathlib import Path
 import subprocess
 import sys
@@ -45,7 +45,7 @@ def main():
             text = result.stdout.decode(errors="replace")
             assert result.returncode != 0, text
             assert not output.exists(), "rejected Seachest sources must not publish an executable"
-            assert text.count("Seachest sources are rejected by the native workspace loader") == 5, text
+            assert text.count("is not Seachest as this compiler pins it") == 4, text
             assert "modified.cap" in text, text
     print("scalar and aggregate native workspace loaders reject genuine, modified, substituted, added, normalized, and imported Seachest sources")
 

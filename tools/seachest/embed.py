@@ -68,7 +68,7 @@ def render():
     out += ["    return none;", "}", ""]
     out += ["// The SHA-256 of every file of Seachest (lib/seachest/*.cap), as lowercase hex, or \"\" for a",
             "// name that is no file of Seachest. The compiler refuses a lib/seachest/ file whose text",
-            "// does not have the digest pinned for its name (compiler/main.cap, seachest_copy_differs).",
+            "// does not have the digest pinned for its name (compiler/seachest_pin.cap, seachest_copy_differs).",
             "string seachest_pinned_sha256(string name) {"]
     for name in pinned():
         with open(os.path.join(SEACHEST, name), "rb") as f:
