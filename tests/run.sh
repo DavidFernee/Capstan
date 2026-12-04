@@ -677,6 +677,13 @@ else
   bad "direct native machine-code and ELF encoding regression tests" "$out"
 fi
 
+section "Native backend: production rel32 fixup range and rejection"
+if out="$( "$ROOT/bin/capstan" test --seachest-tests $SRC "$ROOT/verification/native_backend_fixup.cap" 2>&1)"; then
+  ok "production native fixups accept signed endpoints and reject out-of-range displacements atomically"
+else
+  bad "production native fixup range checks" "$out"
+fi
+
 if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_direct_elf_tests.cap" 2>&1)"; then
   ok "direct CCAM ELF validates branch joins and profile limits"
 else

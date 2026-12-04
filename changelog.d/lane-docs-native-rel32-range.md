@@ -1,0 +1,1 @@
+- Native code-label fixups reject out-of-range signed rel32 displacements before patching.

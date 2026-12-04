@@ -176,21 +176,43 @@ void patch32(List<int> buf, int at, int v) {
     for (int i = 0; i < 4; i += 1) { buf[at + i] = nx_byte(v, i); }
 }
 
-int? nx_code_displacement(Ctx ctx, int target, int next_ip) {
+struct NxFixupResult {
+    bool ok;
+    string diagnostic;
+}
+
+bool nx_displacement_in_range(int target, int next_ip) {
     int displacement = target - next_ip;
-    if (displacement < -2147483648 || displacement > 2147483647) {
+    return displacement >= -2147483648 && displacement <= 2147483647;
+}
+
+int? nx_code_displacement(Ctx ctx, int target, int next_ip) {
+    if (!nx_displacement_in_range(target, next_ip)) {
         report(ctx, 0, 0, true, "", "native backend: code label displacement is outside the signed 32-bit range");
         return none;
     }
-    return displacement;
+    return target - next_ip;
+}
+
+NxFixupResult nx_patch_rel32(List<int> code, int field_at, int target, int fix_at) {
+    int next_ip = fix_at + 4;
+    if (!nx_displacement_in_range(target, next_ip)) {
+        return new NxFixupResult{
+            ok: false,
+            diagnostic: "native backend: code label displacement is outside the signed 32-bit range"
+        };
+    }
+    patch32(code, field_at, target - next_ip);
+    return new NxFixupResult{ok: true, diagnostic: ""};
 }
 
 bool nx_patch_code_fixup(Ctx ctx, List<int> code, int at, int target, int next_ip) {
-    if (let displacement = nx_code_displacement(ctx, target, next_ip)) {
-        patch32(code, at, displacement);
-        return true;
+    NxFixupResult fixup = nx_patch_rel32(code, at, target, next_ip - 4);
+    if (!fixup.ok) {
+        report(ctx, 0, 0, true, "", fixup.diagnostic);
+        return false;
     }
-    return false;
+    return true;
 }
 
 bool nx_patch_code_fixups(Ctx ctx, List<int> code, List<int> fix_at, List<int> fix_lab, List<int> lab_pos) {
