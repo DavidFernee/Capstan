@@ -22,6 +22,7 @@ MAX_RETAINED_OUTPUT = 64 * 1024
 MAX_JSON_DEPTH = 64
 MAX_PENDING_REQUESTS = 256
 MAX_OPEN_DOCUMENTS = 1000
+MAX_DIAGNOSTICS = 1000
 MAX_ACTIVE_PROCESSES = 4
 MAX_ARG_COUNT = 128
 MAX_ARG_BYTES = 64 * 1024
@@ -129,6 +130,7 @@ class BoundedFrameDecoder:
             if not 1 <= len(lines) <= MAX_HEADER_FIELDS:
                 raise ContractError("invalid header field count")
             lengths = []
+            seen_content_type = False
             for line in lines:
                 if ":" not in line:
                     raise ContractError("malformed header field")
@@ -136,6 +138,9 @@ class BoundedFrameDecoder:
                 if name.lower() == "content-length":
                     lengths.append(value.strip())
                 elif name.lower() == "content-type":
+                    if seen_content_type:
+                        raise ContractError("duplicate Content-Type")
+                    seen_content_type = True
                     if value.strip().lower() not in ("application/vscode-jsonrpc; charset=utf-8",
                                                       "application/json; charset=utf-8",
                                                       "application/vscode-jsonrpc"):
@@ -215,27 +220,52 @@ class RequestTracker:
 
 
 class DiagnosticVersions:
-    """Prevents older compiler publications replacing newer open-buffer state."""
+    """Tracks editor versions and provenance for one workspace's LSP sessions."""
 
     def __init__(self, max_documents=MAX_OPEN_DOCUMENTS):
+        if type(max_documents) is not int or not 1 <= max_documents <= MAX_OPEN_DOCUMENTS:
+            raise ValueError("invalid document limit")
         self.max_documents = max_documents
-        self.latest = {}
+        self.documents = {}
+        self.generation = 0
+        self.next_instance = 0
 
-    def accept(self, uri, version):
+    def restart(self):
+        self.generation += 1
+        return self.generation
+
+    def open(self, uri, version):
         if not isinstance(uri, str) or not uri:
             raise ContractError("diagnostic URI must be non-empty")
-        if isinstance(version, bool) or not isinstance(version, int) or version < 0:
-            raise ContractError("diagnostic version must be a non-negative integer")
-        if uri not in self.latest and len(self.latest) >= self.max_documents:
+        self._validate_version(version)
+        if uri in self.documents:
+            raise ContractError("document is already open")
+        if len(self.documents) >= self.max_documents:
             raise ContractError("open-document diagnostic table is full")
-        previous = self.latest.get(uri, -1)
-        if version < previous:
-            return False
-        self.latest[uri] = version
-        return True
+        self.next_instance += 1
+        self.documents[uri] = (self.next_instance, version)
+        return self.next_instance
+
+    @staticmethod
+    def _validate_version(version):
+        if type(version) is not int or version < 0:
+            raise ContractError("diagnostic version must be a non-negative integer")
+
+    def edit(self, uri, version):
+        self._validate_version(version)
+        if uri not in self.documents or version <= self.documents[uri][1]:
+            raise ContractError("edit must advance an open document")
+        self.documents[uri] = (self.documents[uri][0], version)
+
+    def accept(self, uri, version, generation, instance, diagnostics):
+        self._validate_version(version)
+        if not isinstance(diagnostics, list) or len(diagnostics) > MAX_DIAGNOSTICS:
+            raise ContractError("diagnostic publication exceeds configured limit")
+        return (type(generation) is int and generation == self.generation and
+                type(instance) is int and self.documents.get(uri) == (instance, version))
 
     def close(self, uri):
-        self.latest.pop(uri, None)
+        self.documents.pop(uri, None)
 
 
 @dataclass(frozen=True)
@@ -709,6 +739,8 @@ class ContractTests(unittest.TestCase):
             b"Content-Length: -1\r\n\r\n",
             b"Content-Length: 99999999999\r\n\r\n",
             b"Content-Length: 33\r\n\r\n{}",
+            b"Content-Length: 2\r\nContent-Type: application/vscode-jsonrpc\r\n"
+            b"content-type: application/vscode-jsonrpc\r\n\r\n{}",
         ]
         for raw in cases:
             with self.subTest(raw=raw), self.assertRaises(ContractError):
@@ -796,18 +828,29 @@ class ContractTests(unittest.TestCase):
 
     def test_stale_diagnostics_do_not_replace_newer_buffer_version(self):
         versions = DiagnosticVersions()
-        self.assertTrue(versions.accept("file:///workspace/main.cap", 8))
-        self.assertFalse(versions.accept("file:///workspace/main.cap", 7))
-        self.assertEqual(versions.latest["file:///workspace/main.cap"], 8)
-        self.assertTrue(versions.accept("file:///workspace/main.cap", 9))
-        versions.close("file:///workspace/main.cap")
-        self.assertNotIn("file:///workspace/main.cap", versions.latest)
+        uri = "file:///workspace/main.cap"
+        instance = versions.open(uri, 8)
+        self.assertTrue(versions.accept(uri, 8, 0, instance, []))
+        versions.edit(uri, 9)
+        self.assertFalse(versions.accept(uri, 8, 0, instance, []))
+        self.assertFalse(versions.accept(uri, 10, 0, instance, []))
+        self.assertTrue(versions.accept(uri, 9, 0, instance, []))
+        versions.restart()
+        self.assertFalse(versions.accept(uri, 9, 0, instance, []))
+        versions.close(uri)
+        self.assertFalse(versions.accept(uri, 9, 1, instance, []))
+        new_instance = versions.open(uri, 9)
+        self.assertFalse(versions.accept(uri, 9, 1, instance, []))
+        self.assertTrue(versions.accept(uri, 9, 1, new_instance, []))
+        with self.assertRaises(ContractError):
+            versions.accept(uri, 9, 1, new_instance, [None] * (MAX_DIAGNOSTICS + 1))
+        self.assertTrue(versions.accept(uri, 9, 1, new_instance, []))
 
     def test_document_table_and_process_count_are_bounded(self):
         versions = DiagnosticVersions(max_documents=1)
-        self.assertTrue(versions.accept("file:///one.cap", 1))
+        versions.open("file:///one.cap", 1)
         with self.assertRaises(ContractError):
-            versions.accept("file:///two.cap", 1)
+            versions.open("file:///two.cap", 1)
         processes = [self.supervisor.start(self.request()) for _ in range(MAX_ACTIVE_PROCESSES)]
         with self.assertRaises(ContractError):
             self.supervisor.start(self.request())
