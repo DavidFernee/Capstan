@@ -1,0 +1,66 @@
+import "bits.cap";
+
+string show(Thm? th) {
+    if (let t = th) { return hol_thm_string(t); }
+    return "none";
+}
+
+int hyps(Thm? th) {
+    if (let t = th) { return hol_hyp_count(t); }
+    return -1;
+}
+
+test "ODD and DIV 2 on numerals, and the BITW clauses" {
+    BitsTheory bt = bits_theory();
+    assert(show(bt.odd_0) == " |- ((ODD 0) = F)");
+    assert(show(bt.odd_suc) == " |- (! (\\n. ((ODD (SUC n)) = (~ (ODD n)))))");
+    assert(show(bt.odd_bit0) == " |- (! (\\n. ((ODD (BIT0 n)) = F)))");
+    assert(show(bt.odd_bit1) == " |- (! (\\n. ((ODD (BIT1 n)) = T)))");
+    assert(show(bt.div2_bit0) == " |- (! (\\n. (((DIV (BIT0 n)) (BIT0 (BIT1 0))) = n)))");
+    assert(show(bt.div2_bit1) == " |- (! (\\n. (((DIV (BIT1 n)) (BIT0 (BIT1 0))) = n)))");
+    assert(show(bt.div2_0) == " |- (((DIV 0) (BIT0 (BIT1 0))) = 0)");
+    assert(show(bt.mod2_bit0) == " |- (! (\\n. (((MOD (BIT0 n)) (BIT0 (BIT1 0))) = 0)))");
+    assert(show(bt.mod2_bit1) == " |- (! (\\n. (((MOD (BIT1 n)) (BIT0 (BIT1 0))) = 1)))");
+    assert(show(bt.mod2_0) == " |- (((MOD 0) (BIT0 (BIT1 0))) = 0)");
+    assert(show(bt.bit1_step) == " |- (! (\\n. (((+ 1) ((* (BIT0 (BIT1 0))) n)) = (BIT1 n))))");
+    assert(show(bt.bit0_step) == " |- (! (\\n. (((+ 0) ((* (BIT0 (BIT1 0))) n)) = (BIT0 n))))");
+    assert(show(bt.bit0_zero) == " |- ((BIT0 0) = 0)");
+    assert(show(bt.bitw_0) == " |- (! (\\f. (! (\\a. (! (\\b. (((((BITW 0) f) a) b) = 0)))))))");
+    assert(show(bt.bitw_suc) == " |- (! (\\k. (! (\\f. (! (\\a. (! (\\b. (((((BITW (SUC k)) f) a) b) = ((+ (((COND ((f (ODD a)) (ODD b))) 1) 0)) ((* (BIT0 (BIT1 0))) ((((BITW k) f) ((DIV a) (BIT0 (BIT1 0)))) ((DIV b) (BIT0 (BIT1 0)))))))))))))))");
+}
+
+test "BITW k f a b is below 2^k" {
+    BitsTheory bt = bits_theory();
+    assert(show(bt.bitw_lt) == " |- (! (\\k. (! (\\f. (! (\\a. (! (\\b. ((< ((((BITW k) f) a) b)) ((EXP (BIT0 (BIT1 0))) k))))))))))");
+    assert(hyps(bt.bitw_lt) == 0);
+}
+
+// |- BITW k f a b = v, checked against the value computed here.
+bool evaluates(BitsTheory bt, int k, string f, int a, int b, int v) {
+    Thm? th = bitw_eval(bt, k, atm(bt.ctx, f), a, b);
+    if (let t = th) {
+        HolTerm want = atm(bt.ctx, "BITW (" + binary(k) + ") (" + f + ") (" + binary(a) + ") (" + binary(b) + ") = (" + binary(v) + ")");
+        return hol_hyp_count(t) == 0 && hol_tm_eq(hol_concl(t), want);
+    }
+    return false;
+}
+
+test "BITW on numerals: AND, OR, XOR and NOT of words" {
+    BitsTheory bt = bits_theory();
+    assert(evaluates(bt, 8, "\\x y. x /\\ y", 12, 10, 8));
+    assert(evaluates(bt, 8, "\\x y. x \\/ y", 12, 10, 14));
+    assert(evaluates(bt, 8, "\\x y. ~(x = y)", 12, 10, 6));
+    assert(evaluates(bt, 4, "\\x y. ~(x = y)", 255, 0, 15));
+    assert(evaluates(bt, 8, "\\x y. ~x", 165, 0, 90));
+    // a 32-bit word: 0x6a09e667 XOR 0xbb67ae85 = 0xd16e48e2
+    assert(evaluates(bt, 32, "\\x y. ~(x = y)", 1779033703, 3144134277, 3513665762));
+    // operands shorter or longer than the width, and all-zero results (no leading BIT0 0)
+    assert(evaluates(bt, 32, "\\x y. x /\\ y", 0, 4294967295, 0));
+    assert(evaluates(bt, 8, "\\x y. ~(x = y)", 5, 5, 0));
+    assert(evaluates(bt, 32, "\\x y. x \\/ y", 1, 2147483648, 2147483649));
+    assert(evaluates(bt, 3, "\\x y. x \\/ y", 255, 0, 7));
+    assert(evaluates(bt, 0, "\\x y. x \\/ y", 255, 1, 0));
+    assert(evaluates(bt, 32, "\\x y. ~x", 0, 0, 4294967295));
+    // a wrong value is not proved
+    assert(!evaluates(bt, 8, "\\x y. x /\\ y", 12, 10, 9));
+}

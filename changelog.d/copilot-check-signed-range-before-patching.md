@@ -1,0 +1,1 @@
+- Validate native code-label fixups before patching any bytes and test the signed displacement boundaries.

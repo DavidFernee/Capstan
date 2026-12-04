@@ -12,7 +12,8 @@ import tempfile
 SOURCE_FILES = (
     "compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap",
     "compiler/checker.cap", "compiler/ranges.cap", "compiler/codegen.cap", "compiler/native.cap",
-    "compiler/seachest_embed.cap", "lib/seachest/sha256.cap", "compiler/main.cap",
+    "compiler/seachest_embed.cap", "lib/seachest/sha256.cap", "compiler/seachest_pin.cap",
+    "compiler/main.cap",
 )
 
 def run(root, cli, output, *files):
@@ -173,8 +174,12 @@ int main() {
         print(p.stdout.decode(errors="replace"))
         if p.returncode != 0:
             assert not probe.exists(), "rejection must not publish executable"
-            assert b"candidate aggregate backend rejected complete checked module" in p.stdout, p.stdout
-            print("Complete compiler candidate admission: BLOCKED (see diagnostic above)")
+            if b"Seachest sources are rejected by the native workspace loader" in p.stdout:
+                assert b"lib/seachest/sha256.cap:0:" in p.stdout, p.stdout
+                print("Complete compiler candidate admission: BLOCKED (workspace loader rejects Seachest sources)")
+            else:
+                assert b"candidate aggregate backend rejected complete checked module" in p.stdout, p.stdout
+                print("Complete compiler candidate admission: BLOCKED (see diagnostic above)")
         else:
             # A produced ELF is still not acceptance: verify actual compiler CLI.
             q = subprocess.run([str(probe), "--version"], capture_output=True, timeout=5)

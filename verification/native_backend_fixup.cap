@@ -1,0 +1,30 @@
+test "production native fixup accepts both signed rel32 endpoints" {
+    List<int> code = new List<int>();
+    for (int i = 0; i < 8; i += 1) { code.push(170); }
+
+    NxFixupResult low = nx_patch_rel32(code, 0, 0, 2147483644);
+    assert(low.ok && low.diagnostic == "");
+    assert(code[0] == 0 && code[1] == 0 && code[2] == 0 && code[3] == 128);
+
+    NxFixupResult high = nx_patch_rel32(code, 4, 2147483651, 0);
+    assert(high.ok && high.diagnostic == "");
+    assert(code[4] == 255 && code[5] == 255 && code[6] == 255 && code[7] == 127);
+}
+
+test "production native fixup rejects out-of-range displacements without patching" {
+    List<int> code = new List<int>();
+    code.push(161);
+    code.push(178);
+    code.push(195);
+    code.push(212);
+
+    NxFixupResult under = nx_patch_rel32(code, 0, 0, 2147483645);
+    assert(!under.ok);
+    assert(under.diagnostic == "native backend: code label displacement is outside the signed 32-bit range");
+    assert(code[0] == 161 && code[1] == 178 && code[2] == 195 && code[3] == 212);
+
+    NxFixupResult over = nx_patch_rel32(code, 0, 2147483652, 0);
+    assert(!over.ok);
+    assert(over.diagnostic == "native backend: code label displacement is outside the signed 32-bit range");
+    assert(code[0] == 161 && code[1] == 178 && code[2] == 195 && code[3] == 212);
+}
