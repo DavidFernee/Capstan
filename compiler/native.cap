@@ -3183,7 +3183,12 @@ string? native_generate(Checker c, List<Node> decls, int rt_file, string map_pat
             report(c.ctx, 0, 0, true, "", "native backend: unresolved code label (internal error)");
             return none;
         }
-        patch32(g.code, g.fix_at[q], target - (g.fix_at[q] + 4));
+        int displacement = target - (g.fix_at[q] + 4);
+        if (displacement < -2147483648 || displacement > 2147483647) {
+            report(c.ctx, 0, 0, true, "", "native backend: code label displacement is outside the signed 32-bit range");
+            return none;
+        }
+        patch32(g.code, g.fix_at[q], displacement);
     }
     if (g.failed) { return none; }
     int entry = 0;
