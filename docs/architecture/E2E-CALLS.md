@@ -13,8 +13,9 @@ written, so that the statements can be reviewed first.
    subset), and the call's value is what the callee returns (0 if its body ends). Recursion,
    mutual recursion included, is allowed.
 2. **Divergence (G2(a)).** Theorem 6 says nothing when fuel runs out. Stage 2 states the
-   function theorem so that a program that runs forever in the semantics also runs forever on the
-   machine: it never reaches `ret`, a panic or the stack-overflow stop.
+   function theorem so that a program that runs forever in the semantics runs forever on the
+   machine, unless it reaches the permitted stack-overflow stop. Nested functions may reach and
+   execute `ret`; the terminal normal outcome is the outermost return to `I_HALT`.
 3. **The call-depth limit.** Native code checks the stack limit in every prologue. The semantics
    gains no depth limit of its own; instead the theorem allows the machine to stop at the
    stack-overflow stop at any call, as the RFC's profile allows for `call_depth_exceeded`. This is
@@ -117,8 +118,9 @@ the machine does. Review welcome before step 3 starts.
   the stack, as today). `RUNM k` already counts steps.
 - **Simulation with a measure.** Theorem 6 is a forward simulation per fuel `n`. Stage 2 states, for
   every `n`: if `EXECC n` ends (status 0, 1 or 2), the machine reaches the matching outcome; and if
-  it is out of fuel, the machine runs at least `n` steps without reaching `ret`, a panic or the
-  stop, or reaches the stack-overflow stop. Taking this for every `n` gives divergence
+  it is out of fuel, the machine runs at least `n` steps without reaching `I_HALT`, a panic or the
+  stack-overflow stop, or reaches the stack-overflow stop. A nested `ret` is not a terminal
+  outcome: it returns to its caller. Taking this for every `n` gives divergence
   preservation: a program that diverges in the semantics runs for ever on the machine (or stops
   at the depth limit). Because `STEPM` is a function, the target is deterministic, and the forward
   simulation gives refinement in both directions (G2(c)).
@@ -150,8 +152,9 @@ stack-overflow stop":
 - **5'.** The same for statements, as theorem 5 with `EXECC`.
 - **6'.** `FNOK n` for every `n`, by induction on `n`: the body of each function is a statement
   whose calls use fuel `n - 1`, so 5' at `n - 1` gives 6' at `n`. Divergence follows: if
-  `DIVERGES P s st`, then for every `n` the machine runs past `n` steps without `ret`, panic or
-  halt, unless it reaches the stack-overflow stop.
+  `DIVERGES P s st`, then for every `n` the machine runs at least `n` steps without `I_HALT`,
+  panic or the stack-overflow stop, unless it reaches the stack-overflow stop. Nested returns
+  can occur during those steps.
 
 Built on step 3's `call_run` for the return, and `fn_frame.cap` for the callee's frame above the
 caller's pushes (the frame lemmas take the entry `rsp`, so a frame above another is the same lemma
