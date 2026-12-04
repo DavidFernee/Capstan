@@ -663,11 +663,25 @@ fi
 
 fi  # shard rest
 if in_shard native; then  # shard native
+section "Production native code-label fixups"
+if out="$( "$ROOT/bin/capstan" test --seachest-tests "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/compiler/ranges.cap" "$ROOT/compiler/codegen.cap" "$ROOT/compiler/native.cap" "$ROOT/compiler/seachest_embed.cap" "$ROOT/lib/seachest/sha256.cap" "$ROOT/compiler/seachest_pin.cap" "$ROOT/tests/native/rel32_fixups.cap" 2>&1)"; then
+  ok "production rel32 boundaries and failure atomicity"
+else
+  bad "production rel32 fixups" "$out"
+fi
+
 section "Capstan-native verification: direct machine-code encoding"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/native_rel32.cap" "$ROOT/verification/native_register_encoding.cap" "$ROOT/verification/native_relocation.cap" "$ROOT/verification/native_binary_fields.cap" "$ROOT/verification/native_elf64.cap" "$ROOT/verification/native_exit_image.cap" "$ROOT/verification/native_link_model.cap" "$ROOT/verification/native_alu_encoding.cap" "$ROOT/verification/native_checked_alu.cap" "$ROOT/verification/native_mul_frame.cap" 2>&1)"; then
   ok "direct native machine-code and ELF encoding regression tests"
 else
   bad "direct native machine-code and ELF encoding regression tests" "$out"
+fi
+
+section "Native backend: production rel32 fixup range and rejection"
+if out="$( "$ROOT/bin/capstan" test --seachest-tests $SRC "$ROOT/verification/native_backend_fixup.cap" 2>&1)"; then
+  ok "production native fixups accept signed endpoints and reject out-of-range displacements atomically"
+else
+  bad "production native fixup range checks" "$out"
 fi
 
 if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_direct_elf_tests.cap" 2>&1)"; then
