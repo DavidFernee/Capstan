@@ -1,0 +1,104 @@
+import "bosun_wal_crash.cap";
+
+BWEvent bw_event(int kind, int value) {
+    return new BWEvent{kind: kind, value: value};
+}
+
+test "WAL crash after append and during an uncertain flush explores torn tails" {
+    List<BWEvent> events = new List<BWEvent>();
+    events.push(bw_event(BW_WRITE_0, 7));
+    events.push(bw_event(BW_CRASH, 0));
+    events.push(bw_event(BW_WRITE_1, 8));
+    events.push(bw_event(BW_COMMIT, 0));
+    events.push(bw_event(BW_FLUSH_UNCERTAIN, 0));
+    events.push(bw_event(BW_CRASH, 0));
+    BWResult result = bw_explore(events, 100);
+    assert(result.status == BW_ACCEPT && result.images == 10);
+    assert(bw_explore(events, 9).status == BW_INCONCLUSIVE);
+    assert(bw_explore(events, 10).status == BW_ACCEPT);
+}
+
+test "WAL durable commit before response and acknowledged commits survive" {
+    List<BWEvent> events = new List<BWEvent>();
+    events.push(bw_event(BW_WRITE_0, 7));
+    events.push(bw_event(BW_WRITE_1, 8));
+    events.push(bw_event(BW_COMMIT, 0));
+    events.push(bw_event(BW_FLUSH_STABLE, 0));
+    events.push(bw_event(BW_CRASH, 0));
+    events.push(bw_event(BW_ACK, 0));
+    events.push(bw_event(BW_CHECKPOINT, 0));
+    events.push(bw_event(BW_WRITE_0, 9));
+    events.push(bw_event(BW_WRITE_1, 10));
+    events.push(bw_event(BW_COMMIT, 0));
+    events.push(bw_event(BW_CRASH, 0));
+    events.push(bw_event(BW_FLUSH_STABLE, 0));
+    events.push(bw_event(BW_ACK, 0));
+    events.push(bw_event(BW_CRASH, 0));
+    BWResult result = bw_explore(events, 100);
+    assert(result.status == BW_ACCEPT && result.images == 11);
+}
+
+test "WAL page tears and repeated recovery preserve the recovered state" {
+    List<BWEvent> events = new List<BWEvent>();
+    events.push(bw_event(BW_WRITE_0, 4));
+    events.push(bw_event(BW_WRITE_1, 5));
+    events.push(bw_event(BW_COMMIT, 0));
+    events.push(bw_event(BW_FLUSH_STABLE, 0));
+    events.push(bw_event(BW_ACK, 0));
+    events.push(bw_event(BW_PAGE_WRITE, 0));
+    events.push(bw_event(BW_CRASH, 0));
+    events.push(bw_event(BW_CRASH, 0));
+    BWResult result = bw_explore(events, 8);
+    assert(result.status == BW_ACCEPT && result.images == 8);
+    assert(bw_explore(events, 7).status == BW_INCONCLUSIVE);
+}
+
+test "WAL oracle rejects partial visibility and missing acknowledgements" {
+    List<BWRecord> log = new List<BWRecord>();
+    log.push(new BWRecord{kind: BW_WRITE_0, value: 4});
+    log.push(new BWRecord{kind: BW_WRITE_1, value: 5});
+    log.push(new BWRecord{kind: BW_COMMIT, value: 0});
+    BWRecovered partial = new BWRecovered{value0: 4, value1: 0, commits: 1};
+    BWImage full = new BWImage{complete: 3, torn_tail: false, page0: 4, page1: 0};
+    BWImage torn = new BWImage{complete: 2, torn_tail: true, page0: 4, page1: 5};
+    assert(!bw_oracle(log, 3, 0, partial));
+    assert(!bw_oracle(log, 2, 1, bw_recover(log, torn)));
+    assert(bw_oracle(log, 3, 1, bw_recover(log, full)));
+    assert(bw_oracle(log, 2, 0, bw_recover(log, torn)));
+    BWRecovered recovered = bw_recover(log, full);
+    assert(recovered.value0 == 4 && recovered.value1 == 5);
+    full.page1 = 5;
+    BWRecovered again = bw_recover(log, full);
+    assert(again.value0 == recovered.value0 && again.value1 == recovered.value1);
+}
+
+test "WAL rejects uncertified acknowledgements and page ordering violations" {
+    List<BWEvent> events = new List<BWEvent>();
+    events.push(bw_event(BW_WRITE_0, 1));
+    events.push(bw_event(BW_WRITE_1, 2));
+    events.push(bw_event(BW_COMMIT, 0));
+    events.push(bw_event(BW_FLUSH_UNCERTAIN, 0));
+    events.push(bw_event(BW_ACK, 0));
+    events.push(bw_event(BW_CRASH, 0));
+    assert(bw_explore(events, 100).status == BW_INVALID);
+    List<BWEvent> page = new List<BWEvent>();
+    page.push(bw_event(BW_WRITE_0, 1));
+    page.push(bw_event(BW_PAGE_WRITE, 0));
+    page.push(bw_event(BW_CRASH, 0));
+    assert(bw_explore(page, 100).status == BW_INVALID);
+}
+
+test "WAL explorer rejects malformed and out of bounds traces" {
+    List<BWEvent> events = new List<BWEvent>();
+    assert(bw_explore(events, 1).status == BW_INVALID);
+    events.push(bw_event(BW_WRITE_1, 1));
+    events.push(bw_event(BW_CRASH, 0));
+    assert(bw_explore(events, 1).status == BW_INVALID);
+    assert(bw_explore(events, 0).status == BW_INVALID);
+    assert(bw_explore(events, BW_MAX_IMAGES + 1).status == BW_INVALID);
+    List<BWEvent> large = new List<BWEvent>();
+    for (int i = 0; i <= BW_MAX_EVENTS; i += 1) {
+        large.push(bw_event(BW_CRASH, 0));
+    }
+    assert(bw_explore(large, 100).status == BW_INVALID);
+}
