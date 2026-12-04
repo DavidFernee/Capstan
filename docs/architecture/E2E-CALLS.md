@@ -152,7 +152,7 @@ stack-overflow stop":
 - **5'.** The same for statements, as theorem 5 with `EXECC`.
 - **6'.** `FNOK n` for every `n`, by induction on `n`: the body of each function is a statement
   whose calls use fuel `n - 1`, so 5' at `n - 1` gives 6' at `n`. Divergence follows: if
-  `DIVERGES P s st`, then for every `n` the machine runs at least `n` steps without `I_HALT`,
+  `DIVERGES P s st`, then for every `n` the machine runs past `n` steps without `I_HALT`,
   panic or the stack-overflow stop, unless it reaches the stack-overflow stop. Nested returns
   can occur during those steps.
 
