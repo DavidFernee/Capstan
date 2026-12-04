@@ -20,6 +20,7 @@ MAX_HEADER_FIELDS = 16
 MAX_READ_CHUNK = 64 * 1024
 MAX_RETAINED_OUTPUT = 64 * 1024
 MAX_JSON_DEPTH = 64
+MAX_JSON_INTEGER_DIGITS = 128
 MAX_PENDING_REQUESTS = 256
 MAX_OPEN_DOCUMENTS = 1000
 MAX_DIAGNOSTICS = 1000
@@ -36,6 +37,12 @@ class ContractError(Exception):
 
 def _reject_json_constant(value):
     raise ContractError("non-standard JSON numeric constant")
+
+
+def _bounded_json_integer(value):
+    if len(value.lstrip("-")) > MAX_JSON_INTEGER_DIGITS:
+        raise ContractError("JSON integer exceeds configured limit")
+    return int(value)
 
 
 def _unique_object(pairs):
@@ -132,16 +139,17 @@ class BoundedFrameDecoder:
             lengths = []
             seen_content_type = False
             for line in lines:
-                if ":" not in line:
+                if ":" not in line or any(ord(char) < 32 and char != "\t" or
+                                           ord(char) == 127 for char in line):
                     raise ContractError("malformed header field")
                 name, value = line.split(":", 1)
                 if name.lower() == "content-length":
-                    lengths.append(value.strip())
+                    lengths.append(value.strip(" \t"))
                 elif name.lower() == "content-type":
                     if seen_content_type:
                         raise ContractError("duplicate Content-Type")
                     seen_content_type = True
-                    if value.strip().lower() not in ("application/vscode-jsonrpc; charset=utf-8",
+                    if value.strip(" \t").lower() not in ("application/vscode-jsonrpc; charset=utf-8",
                                                       "application/json; charset=utf-8",
                                                       "application/vscode-jsonrpc"):
                         raise ContractError("unsupported content type")
@@ -162,8 +170,9 @@ class BoundedFrameDecoder:
                 _check_json_depth(raw_body)
                 body = raw_body.decode("utf-8")
                 message = json.loads(body, object_pairs_hook=_unique_object,
-                                 parse_constant=_reject_json_constant)
-            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                                     parse_int=_bounded_json_integer,
+                                     parse_constant=_reject_json_constant)
+            except (UnicodeDecodeError, ValueError) as exc:
                 raise ContractError("invalid UTF-8 or JSON body") from exc
             messages.append(_valid_rpc_message(message))
         return messages
@@ -258,6 +267,8 @@ class DiagnosticVersions:
         self.documents[uri] = (self.documents[uri][0], version)
 
     def accept(self, uri, version, generation, instance, diagnostics):
+        if not isinstance(uri, str) or not uri:
+            raise ContractError("diagnostic URI must be non-empty")
         self._validate_version(version)
         if not isinstance(diagnostics, list) or len(diagnostics) > MAX_DIAGNOSTICS:
             raise ContractError("diagnostic publication exceeds configured limit")
@@ -741,6 +752,7 @@ class ContractTests(unittest.TestCase):
             b"Content-Length: 33\r\n\r\n{}",
             b"Content-Length: 2\r\nContent-Type: application/vscode-jsonrpc\r\n"
             b"content-type: application/vscode-jsonrpc\r\n\r\n{}",
+            b"Content-Length: 2\n\r\n\r\n{}",
         ]
         for raw in cases:
             with self.subTest(raw=raw), self.assertRaises(ContractError):
@@ -762,6 +774,12 @@ class ContractTests(unittest.TestCase):
                      b"\r\n\r\n" + body)
             with self.subTest(constant=constant), self.assertRaises(ContractError):
                 BoundedFrameDecoder().feed(frame)
+
+    def test_unrepresentable_json_integer_is_a_contract_error(self):
+        body = b'{"jsonrpc":"2.0","id":' + b"1" * 5000 + b',"result":null}'
+        raw = b"Content-Length: " + str(len(body)).encode("ascii") + b"\r\n\r\n" + body
+        with self.assertRaises(ContractError):
+            BoundedFrameDecoder().feed(raw)
 
     def test_request_correlation_duplicate_ids_late_reply_and_queue_limit(self):
         tracker = RequestTracker(max_pending=1)
