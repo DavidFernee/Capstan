@@ -78,6 +78,13 @@ ScDrbg sc_unseeded_drbg() {
     return d;
 }
 
+// The longest personalisation string the module instantiates its DRBG with: 512 bits, the
+// largest persoStringLen registered for CAVP testing (tools/seachest/acvp/registration.json,
+// hmacDRBG; tests/seachest/acvp/check.py checks the two agree). The nonce is always 512 bits,
+// which is registered too. A longer personalisation string (a longer label) leaves the DRBG
+// not live, so the module never runs an instantiation outside what was tested.
+const int SC_DRBG_MAX_PERSO = 64;
+
 // As sc_seed_drbg, for a source that has already passed its start-up test.
 ScDrbg sc_seed_drbg_started(ScEntropy e, ScJitter j, List<int> perso) {
     ScDrbg d = sc_unseeded_drbg();
@@ -88,7 +95,7 @@ ScDrbg sc_seed_drbg_started(ScEntropy e, ScJitter j, List<int> perso) {
     List<int> os = sc_os_bytes(32);
     List<int> tagged = sc_drbg_cat(perso, os);
     sc_ct_wipe(os);
-    if (input.len() == 64 && nonce.len() == 64) { d = sc_drbg_instantiate(input, nonce, tagged); }
+    if (input.len() == 64 && nonce.len() == 64 && tagged.len() <= SC_DRBG_MAX_PERSO) { d = sc_drbg_instantiate(input, nonce, tagged); }
     sc_ct_wipe(tagged);
     sc_ct_wipe(input);
     sc_ct_wipe(nonce);

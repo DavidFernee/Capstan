@@ -113,7 +113,16 @@ practice:
   is no sealed image to check;
 - **`seachest_open_known_answer_test(entropy, nonce)`:** never approved. That handle seeds
   its DRBG from caller bytes so tests are reproducible, and it reports itself as a test
-  handle.
+  handle;
+- **parameters outside those validated:** not approved, though the service still answers.
+  HKDF is approved with 28 to 8,192 bytes of input key material and at most 256 bytes of
+  output. PBKDF2 is approved with an 8–128-byte password, a 16–512-byte salt, at most
+  512 bytes of output, and at most 600,000 iterations for an output of up to 32 bytes or
+  37,500 for a longer one (the ranges registered for algorithm testing:
+  [ACVP.md](ACVP.md));
+- **sealing under an imported AEAD key:** not approved (below);
+- **a zeroised handle, or any handle once the process is in the error state:** its status
+  reports neither approved mode nor random bytes available.
 
 The hash and password builtins (`hash()`, `hash_verify()`, `hash_password()`,
 `verify_password()`, `needs_rehash()`) return plain values, so they have no `approved` field.
@@ -162,9 +171,17 @@ void encrypt_example(SeachestModule m) {
 ```
 
 `seachest_aead_open` returns `Error` and no plaintext if anything was changed: the
-ciphertext, the tag, the IV or the associated data. Each key may seal at most 2^32
-messages (random 96-bit IVs, SP 800-38D §8.3); after that, seal is refused and you need a
-new key.
+ciphertext, the tag, the IV or the associated data.
+
+A key may seal at most 2^32 messages (random 96-bit IVs, SP 800-38D §8.3), and the module
+can count only the seals it sees:
+
+- **A key from `seachest_aead_key_generate`:** the module counts every seal, refuses the
+  2^32+1th, and reports each seal approved.
+- **A key from `seachest_aead_key_import`:** it may already have sealed, in this process
+  under another import or in another process, where the module could not count. Its seals
+  work but report `approved = false`; opening under it is approved. If you seal under an
+  imported key, keeping it within 2^32 seals in all is your responsibility.
 
 ### Signing and verifying
 
@@ -191,8 +208,10 @@ void sign_example(SeachestModule m) {
 
 - The **context** (0–255 bytes) binds a signature to its purpose: a signature made with
   one context does not verify with another. ECDSA alone takes no context; pass an empty list.
-- `seachest_verify` returns `Ok(false)` for a signature that does not verify, and `Error`
-  for input it cannot even check (a public key of the wrong length, say).
+- `seachest_verify` returns `Ok(false)` for anything that does not verify, including a
+  public key or signature of the wrong length. It returns `Error` for an unknown kind or
+  when the module cannot serve, and also for invalid inputs: messages over 64 MiB, contexts
+  over 255 bytes, a nonempty ECDSA context, or lists containing values outside the byte range.
 - The hybrid signature is the ECDSA signature followed by the ML-DSA signature. Both sign
   `"Seachest hybrid signature v2: ECDSA P-384 + ML-DSA-87" || SHA-384(public key) ||
   len(context) || context || message`, so neither half can be lifted into another context
@@ -292,7 +311,7 @@ it can see a password flowing in.
 | Input | Limit |
 | --- | --- |
 | Digest input, signed message | 64 MiB |
-| AEAD plaintext and associated data | 64 MiB each; 2^32 seals per key |
+| AEAD plaintext and associated data | 64 MiB each; 2^32 seals per key (counted for generated keys) |
 | MAC key | 14–1024 bytes; tag at least 16 bytes |
 | HKDF input, salt, info | up to 64 KiB each; output 16–1024 bytes |
 | KEM `info` | up to 1024 bytes; derived key 16–1024 bytes |

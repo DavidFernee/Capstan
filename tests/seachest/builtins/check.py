@@ -14,9 +14,13 @@ Found by an independent audit of the compiler's lowering of the builtins to Seac
 3. hash() in a program that also loads Seachest's API uses that copy of Seachest, and
    agrees with hashlib.
 4. The module boundary matches normalised paths: a file reached as
-   "lib/seachest/../../x.cap" is not part of the module, and of the compiler's files only
-   compiler/native.cap (which hashes the sealed image) may reach Seachest's internals.
-5. The builtins' approved-service indicator (seachest_builtins_approved, third audit M-4).
+   "lib/seachest/../../x.cap" is not part of the module.
+5. Every file of Seachest is pinned by the compiler (third audit, M-1): a copy of
+   lib/seachest/ with its API, an algorithm file or a self-test file changed, or with an
+   extra file, is refused (CWE-494), however the path is spelt.
+6. A file's location alone grants no access to the internals (third audit, L-4): files in a
+   directory named tests/seachest/ or compiler/ reach them only with --seachest-tests.
+7. The builtins' approved-service indicator (seachest_builtins_approved, third audit M-4).
    Natively it is false before any builtin has run and true after hash(); after
    hash_password() and verify_password() it is true only if the ACVP registration covers
    600,000 iterations; it is false (and stays false) after a password shorter than 8 bytes,
@@ -171,11 +175,65 @@ def main():
             if r.returncode == 0 or why not in r.stdout:
                 print(f"FAIL {via} must not reach Seachest's internals:\n" + r.stdout[-800:])
                 return 1
+        # Every file of Seachest is pinned (third audit, M-1): a copy of lib/seachest/ with
+        # its API, an algorithm file or an extra file changed is refused before it compiles,
+        # however the path is spelt, so a modified module can never seal itself and report
+        # approved.
+        real = os.path.join(d, "real", "lib", "seachest")
+        user = os.path.join(d, "user.cap")
+        with open(user, "w") as f:
+            f.write('void main() { SeachestModule m = seachest_open(); println(seachest_status(m).version); }\n')
+        cases = [("api.cap", 'const string SEACHEST_VERSION = "0.3.0";', 'const string SEACHEST_VERSION = "9.9.9";', "api.cap"),
+                 ("aes.cap", "// ", "//  ", "aes.cap"),
+                 ("selftest.cap", "// ", "//  ", "selftest.cap")]
+        for i, (name, old_text, new_text, refused) in enumerate(cases):
+            copy = os.path.join(d, "tamper%d" % i, "lib", "seachest")
+            shutil.copytree(real, copy)
+            path = os.path.join(copy, name)
+            with open(path) as f:
+                text = f.read()
+            if old_text not in text:
+                print("FAIL test set-up: %r not in %s" % (old_text, name))
+                return 1
+            with open(path, "w") as f:
+                f.write(text.replace(old_text, new_text, 1))
+            for spelling in ("lib/seachest/api.cap", "lib/seachest/./api.cap"):
+                api_path = os.path.join(d, "tamper%d" % i, spelling)
+                r = build(capstanc, [api_path, user], os.path.join(d, "t.c"))
+                if r.returncode == 0 or "error[CWE-494]" not in r.stdout or "lib/seachest/" + refused not in r.stdout:
+                    print("FAIL a Seachest copy with %s changed, loaded as %s, must be refused (CWE-494):\n%s" % (name, spelling, r.stdout[-800:]))
+                    return 1
+        extra = os.path.join(d, "extra", "lib", "seachest")
+        shutil.copytree(real, extra)
+        with open(os.path.join(extra, "backdoor.cap"), "w") as f:
+            f.write("int sc_backdoor() { return 1; }\n")
+        r = build(capstanc, [os.path.join(extra, "api.cap"), os.path.join(extra, "backdoor.cap"), user], os.path.join(d, "t.c"))
+        if r.returncode == 0 or "error[CWE-494]" not in r.stdout or "backdoor.cap" not in r.stdout:
+            print("FAIL an extra file in lib/seachest/ must be refused (CWE-494):\n" + r.stdout[-800:])
+            return 1
+        # A file's location alone grants nothing (third audit, L-4): a directory named
+        # tests/seachest/ or a file named compiler/native.cap reaches the internals only in a
+        # build that passes --seachest-tests.
+        for rel in ("elsewhere/tests/seachest/peek.cap", "elsewhere/compiler/native.cap"):
+            path = os.path.join(d, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as f:
+                f.write('import "../../real/lib/seachest/api.cap";\nvoid main() { println(to_text(sc_sha256(new List<int>()).len())); }\n'.replace('import "../../real/lib/seachest/api.cap";\n', ''))
+            api_path = os.path.join(real, "api.cap")
+            r = build(capstanc, [api_path, path], os.path.join(d, "t.c"))
+            if r.returncode == 0 or "sc_sha256() is internal to Seachest" not in r.stdout:
+                print("FAIL %s must not reach Seachest's internals without --seachest-tests:\n%s" % (rel, r.stdout[-800:]))
+                return 1
+            r = subprocess.run([capstanc, "build", "--seachest-tests", "-o", os.path.join(d, "t.c"), api_path, path], capture_output=True, text=True)
+            if r.returncode != 0:
+                print("FAIL %s with --seachest-tests should build:\n%s" % (rel, r.stdout[-800:]))
+                return 1
     why = indicator(capstanc, cc, flags)
     if why:
         print(why)
         return 1
     print("seachest builtins: a program's own hash()/needs_rehash() is refused (CWE-694); a dependency cannot replace the builtins; hash() beside Seachest's API agrees with hashlib; the module boundary matches normalised paths; "
+          "every Seachest file is pinned (a changed API, algorithm or self-test file, or an extra file, is refused however its path is spelt); a file's location alone grants no access to the internals; "
           "the builtins' indicator follows the integrity test, the registration and the error state (5 cases, C and native)")
     return 0
 
