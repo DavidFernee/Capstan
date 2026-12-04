@@ -100,6 +100,7 @@ def verdict_regressions():
     }, runner)
     assert kas_val(StubRunner(["01"]))["tests"][0]["testPassed"] is False
     rejected(kas_val, ["FAIL", "invalid private key"])
+    rejected(kas_val, [""])
 
 
 def sets():

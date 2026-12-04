@@ -101,7 +101,7 @@ def hex_fields(r, count, operation):
     if failed(r):
         raise RuntimeError(" ".join(r))
     if len(r) != count or any(
-        value != "-" and (len(value) % 2 or any(c not in "0123456789abcdefABCDEF" for c in value))
+        value == "" or value != "-" and (len(value) % 2 or any(c not in "0123456789abcdefABCDEF" for c in value))
         for value in r
     ):
         raise RuntimeError("%s returned malformed hex fields: %r" % (operation, r))
