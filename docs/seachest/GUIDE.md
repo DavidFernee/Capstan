@@ -321,7 +321,7 @@ it can see a password flowing in.
 
 Over a limit, the service returns `Error` with the reason. It doesn't truncate.
 
-**Memory.** Each module handle, and each call to `hash_password()`, holds a 16 MiB working set for its noise source (the CPU-jitter source walks memory larger than the cache). Starting the module needs more than 24 MiB of heap, so a program run with `CAPSTAN_MAX_HEAP` below about 32M cannot open it. `seachest_zeroise()` releases a handle's working set; prefer one long-lived handle to many.
+**Memory.** Each module handle, and each call to `hash_password()`, holds a 64 MiB working set for its noise source. Starting the module needs additional heap for allocation growth and other objects; the required limit depends on the program and runtime. An insufficient `CAPSTAN_MAX_HEAP` stops the program rather than returning a Seachest error. `seachest_zeroise()` releases a handle's working set; prefer one long-lived handle to many.
 
 ## The C build and the native build
 
