@@ -42,7 +42,7 @@ while [[ $# -gt 0 ]]; do
     --direct-steps)
       [[ $# -ge 2 ]] || { echo "capstan native: --direct-steps requires a budget" >&2; exit 2; }
       direct_steps=("$1" "$2"); shift 2 ;;
-    --release|--strict|--keep-checks) flags+=("$1"); shift ;;
+    --release|--strict|--keep-checks|--seachest-tests) flags+=("$1"); shift ;;
     --) shift; progargs=("$@"); break ;;
     *) files+=("$1"); shift ;;
   esac
@@ -108,19 +108,25 @@ case "$cmd" in
       exit 0
     fi
     if [[ "$direct_aggregate" -gt 0 ]]; then
-      "$CAPSTANC" build -o "$tmp/native-driver.c" \
+      "$CAPSTANC" build --seachest-tests -o "$tmp/native-driver.c" \
         "$ROOT/compiler/ast.cap" \
         "$ROOT/compiler/lexer.cap" \
         "$ROOT/compiler/parser.cap" \
         "$ROOT/compiler/checker.cap" \
+        "$ROOT/compiler/seachest_embed.cap" \
+        "$ROOT/lib/seachest/sha256.cap" \
+        "$ROOT/compiler/seachest_pin.cap" \
         "$ROOT/verification/ccam_aggregate_native_checked_entry.cap" \
         "$ROOT/tools/native_aggregate_driver.cap"
     else
-    "$CAPSTANC" build -o "$tmp/native-driver.c" \
+    "$CAPSTANC" build --seachest-tests -o "$tmp/native-driver.c" \
       "$ROOT/compiler/ast.cap" \
       "$ROOT/compiler/lexer.cap" \
       "$ROOT/compiler/parser.cap" \
       "$ROOT/compiler/checker.cap" \
+      "$ROOT/compiler/seachest_embed.cap" \
+      "$ROOT/lib/seachest/sha256.cap" \
+      "$ROOT/compiler/seachest_pin.cap" \
       "$ROOT/verification/ccam_core.cap" \
       "$ROOT/verification/ccam_calls.cap" \
       "$ROOT/verification/ccam_lowering.cap" \

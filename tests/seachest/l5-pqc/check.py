@@ -18,7 +18,7 @@ VEC = os.path.join(HERE, "vectors")
 
 def build(capstanc, cc, flags, d, name, sources):
     c, exe = os.path.join(d, name + ".c"), os.path.join(d, name)
-    p = subprocess.run([capstanc, "build", "--strict", "-o", c] + sources, capture_output=True, text=True)
+    p = subprocess.run([capstanc, "build", "--strict", "--seachest-tests", "-o", c] + sources, capture_output=True, text=True)
     if p.returncode != 0:
         raise SystemExit(f"FAIL {name} does not compile with --strict:\n" + (p.stdout + p.stderr)[-2000:])
     subprocess.run([cc] + flags + [c, "-o", exe, "-lm"], check=True)
