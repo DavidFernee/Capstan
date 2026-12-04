@@ -2644,11 +2644,15 @@ void frame_finish(NGen g, List<int> at, string key) {
         g.code[at[2] + 2] = 0;
         g.code[at[2] + 3] = 0;
     } else {
-        patch32(g.code, at[2], g.code.len() - back);
+        int zero_locals = new_label(g);
+        bind(g, zero_locals);
+        g.fix_at.push(at[2]);
+        g.fix_lab.push(zero_locals);
         mov_ri(g, RAX, 0);
         for (int j = 0; j < locals.len(); j += 1) { store(g, RBP, locals[j], RAX); }
-        nb(g, 233);
-        nb32(g, back - (g.code.len() + 4));
+        int body_entry = new_label(g);
+        g.lab_pos[body_entry] = back;
+        jmp_l(g, body_entry);
     }
     g.track = false;
 }
