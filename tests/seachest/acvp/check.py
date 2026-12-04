@@ -69,6 +69,19 @@ def verdict_regressions():
     rejected(ecdsa_sigver, ["FAIL", "service unavailable"])
     rejected(ecdsa_sigver, ["0", "service unavailable"])
 
+    ecdsa_keyver = lambda runner: acvp.ecdsa_keyver_group({
+        "curve": "P-256", "tgId": 1, "tests": [{"tcId": 1, "qx": "00", "qy": "00"}],
+    }, runner)
+    assert ecdsa_keyver(StubRunner(["0"]))["tests"][0]["testPassed"] is False
+    rejected(ecdsa_keyver, ["FAIL", "service unavailable"])
+
+    mlkem_key_check = lambda runner: acvp.mlkem_group({
+        "parameterSet": "ML-KEM-512", "function": "encapsulationKeyCheck", "tgId": 1,
+        "tests": [{"tcId": 1, "ek": "00"}],
+    }, runner)
+    assert mlkem_key_check(StubRunner(["0"]))["tests"][0]["testPassed"] is False
+    rejected(mlkem_key_check, ["FAIL", "module error"])
+
     gcm_invalid = lambda runner: acvp.gcm_group({
         "keyLen": 256, "ivLen": 96, "tagLen": 128, "direction": "decrypt",
         "tgId": 1, "tests": [{"tcId": 1, "key": "00", "iv": "00", "aad": "", "ct": "", "tag": "00"}],
@@ -76,6 +89,17 @@ def verdict_regressions():
     assert gcm_invalid(StubRunner(["0"]))["tests"][0]["testPassed"] is False
     rejected(gcm_invalid, ["FAIL", "module error"])
     rejected(gcm_invalid, ["0", "bad input"])
+
+    kas_val = lambda runner: acvp.kas_group({
+        "scheme": "ephemeralUnified", "domainParameterGenerationMode": "P-256",
+        "hashFunctionZ": "none", "testType": "VAL", "tgId": 1,
+        "tests": [{
+            "tcId": 1, "ephemeralPublicServerX": "00", "ephemeralPublicServerY": "00",
+            "ephemeralPrivateIut": "00", "z": "00",
+        }],
+    }, runner)
+    assert kas_val(StubRunner(["01"]))["tests"][0]["testPassed"] is False
+    rejected(kas_val, ["FAIL", "invalid private key"])
 
 
 def sets():
