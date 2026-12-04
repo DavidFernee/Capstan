@@ -78,6 +78,7 @@ class Runner:
     def close(self):
         self.p.stdin.close()
         tail = self.p.stdout.read()
+        self.p.stdout.close()
         code = self.p.wait()
         if code != 0 or tail.strip():
             raise RuntimeError("runner ended badly: exit %d %r" % (code, tail[-400:]))
@@ -90,11 +91,14 @@ def failed(r):
 
 
 def verdict(r, operation):
+    if failed(r):
+        detail = " ".join(r[1:])
+        raise RuntimeError(detail or "%s failed" % operation)
     if r == ["1"]:
         return True
     if r == ["0"]:
         return False
-    raise RuntimeError("%s returned an invalid verdict: %r" % (operation, r))
+    raise RuntimeError("%s returned a malformed runner verdict: %r" % (operation, r))
 
 
 def hex_fields(r, count, operation):
