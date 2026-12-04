@@ -84,7 +84,28 @@ class Runner:
 
 
 def failed(r):
+    if not r:
+        raise RuntimeError("runner returned an empty response")
     return r[0] == "FAIL"
+
+
+def verdict(r, operation):
+    if r == ["1"]:
+        return True
+    if r == ["0"]:
+        return False
+    raise RuntimeError("%s returned an invalid verdict: %r" % (operation, r))
+
+
+def hex_fields(r, count, operation):
+    if failed(r):
+        raise RuntimeError(" ".join(r))
+    if len(r) != count or any(
+        value != "-" and (len(value) % 2 or any(c not in "0123456789abcdefABCDEF" for c in value))
+        for value in r
+    ):
+        raise RuntimeError("%s returned malformed hex fields: %r" % (operation, r))
+    return r
 
 
 # --- One function per ACVP algorithm: (group, runner) -> response group ---------------------
@@ -165,12 +186,15 @@ def gcm_group(g, run):
             out.append({"tcId": t["tcId"], "iv": r[0].upper(), "ct": r[1].replace("-", "").upper(), "tag": r[2].upper()})
         else:
             r = run.ask(7, h(t["key"]), h(t["iv"]), h(t["aad"]), h(t["ct"]), h(t["tag"]))
-            if failed(r):
-                raise RuntimeError(" ".join(r))
-            if r[0] == "1":
-                out.append({"tcId": t["tcId"], "pt": r[1].replace("-", "").upper()})
-            else:
+            if r == ["0"]:
                 out.append({"tcId": t["tcId"], "testPassed": False})
+            elif len(r) == 2 and r[0] == "1":
+                r = hex_fields(r[1:], 1, "AES-GCM open")
+                out.append({"tcId": t["tcId"], "pt": r[0].replace("-", "").upper()})
+            else:
+                if failed(r):
+                    raise RuntimeError(" ".join(r))
+                raise RuntimeError("AES-GCM open returned a malformed response: %r" % (r,))
     return {"tgId": g["tgId"], "tests": out}
 
 
@@ -215,7 +239,7 @@ def ecdsa_keygen_group(g, run):
 def ecdsa_keyver_group(g, run):
     bits = curve_bits(g)
     return {"tgId": g["tgId"], "tests": [
-        {"tcId": t["tcId"], "testPassed": run.ask(10, bits, h(t["qx"]), h(t["qy"]))[0] == "1"} for t in g["tests"]]}
+        {"tcId": t["tcId"], "testPassed": verdict(run.ask(10, bits, h(t["qx"]), h(t["qy"])), "ECDSA key verification")} for t in g["tests"]]}
 
 
 def ecdsa_siggen_group(g, run):
@@ -242,7 +266,7 @@ def ecdsa_sigver_group(g, run):
     for t in g["tests"]:
         qx, qy = t.get("qx", g.get("qx")), t.get("qy", g.get("qy"))
         r = run.ask(13, bits, h(qx), h(qy), h(t["message"]), h(t["r"]), h(t["s"]))
-        out.append({"tcId": t["tcId"], "testPassed": r[0] == "1"})
+        out.append({"tcId": t["tcId"], "testPassed": verdict(r, "ECDSA signature verification")})
     return {"tgId": g["tgId"], "tests": out}
 
 
@@ -283,7 +307,8 @@ def kas_group(g, run):
             out.append({"tcId": t["tcId"], own + "PublicIutX": r[0].upper(), own + "PublicIutY": r[1].upper(), "z": r[2].upper()})
         else:
             r = run.ask(15, bits, h(t[own + "PrivateIut"]), h(sx), h(sy))
-            out.append({"tcId": t["tcId"], "testPassed": not failed(r) and r[0].upper() == t["z"].upper()})
+            r = hex_fields(r, 1, "KAS-ECC VAL")
+            out.append({"tcId": t["tcId"], "testPassed": r[0].upper() == t["z"].upper()})
     return {"tgId": g["tgId"], "tests": out}
 
 
@@ -321,8 +346,7 @@ def kda_group(g, run):
         ikm = bytes.fromhex(k["z"]) + bytes.fromhex(k.get("t", "") or "")
         info = fixed_info(c["fixedInfoPattern"], t, l_bits, c["fixedInfoEncoding"])
         r = run.ask(5, KDF_HASH[c["hmacAlg"]], l_bits // 8, h(ikm.hex()), h(k.get("salt", "")), h(info.hex()))
-        if failed(r):
-            raise RuntimeError(" ".join(r))
+        r = hex_fields(r, 1, "KDA HKDF")
         if g["testType"] == "AFT":
             out.append({"tcId": t["tcId"], "dkm": r[0].upper()})
         else:
@@ -349,9 +373,9 @@ def mlkem_group(g, run):
                 raise RuntimeError(" ".join(r))
             out.append({"tcId": t["tcId"], "k": r[0].upper()})
         elif fn == "encapsulationKeyCheck":
-            out.append({"tcId": t["tcId"], "testPassed": run.ask(16, 3, k, h(t["ek"]))[0] == "1"})
+            out.append({"tcId": t["tcId"], "testPassed": verdict(run.ask(16, 3, k, h(t["ek"])), "ML-KEM encapsulation-key check")})
         elif fn == "decapsulationKeyCheck":
-            out.append({"tcId": t["tcId"], "testPassed": run.ask(16, 4, k, h(t["dk"]))[0] == "1"})
+            out.append({"tcId": t["tcId"], "testPassed": verdict(run.ask(16, 4, k, h(t["dk"])), "ML-KEM decapsulation-key check")})
         else:
             raise Skip("ML-KEM function " + fn)
     return {"tgId": g["tgId"], "tests": out}
@@ -387,7 +411,7 @@ def mldsa_group(kind, g, run, replay):
             out.append({"tcId": t["tcId"], "signature": r[0].upper()})
         else:
             r = run.ask(17, 2, p, mode, h(t.get("pk", g.get("pk"))), h(msg), h(ctx), h(t["signature"]))
-            out.append({"tcId": t["tcId"], "testPassed": r[0] == "1"})
+            out.append({"tcId": t["tcId"], "testPassed": verdict(r, "ML-DSA signature verification")})
     return {"tgId": g["tgId"], "tests": out}
 
 

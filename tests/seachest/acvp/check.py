@@ -26,10 +26,56 @@ x86-64) is the build intended for validation (nothing is validated yet); elsewhe
 C build runs, with a note.
 """
 import json, os, platform, re, subprocess, sys, tempfile
+import importlib.util
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 ACVP = os.path.join(ROOT, "tools", "seachest", "acvp", "acvp.py")
+
+
+def verdict_regressions():
+    spec = importlib.util.spec_from_file_location("seachest_acvp", ACVP)
+    acvp = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(acvp)
+
+    class StubRunner:
+        def __init__(self, response):
+            self.response = response
+
+        def ask(self, *_fields):
+            return self.response
+
+    def rejected(call, response):
+        try:
+            call(StubRunner(response))
+        except RuntimeError:
+            return
+        raise AssertionError("malformed or operational runner response was accepted: %r" % (response,))
+
+    invalid_mldsa = lambda runner: acvp.mldsa_group("sigVer", {
+        "parameterSet": "ML-DSA-87",
+        "tgId": 1,
+        "tests": [{"tcId": 1, "message": "00", "signature": "00"}],
+    }, runner, {})
+    assert invalid_mldsa(StubRunner(["0"]))["tests"][0]["testPassed"] is False
+    for response in (["FAIL", "self-test failed"], ["0", "self-test failed"], ["2"], []):
+        rejected(invalid_mldsa, response)
+
+    ecdsa_sigver = lambda runner: acvp.ecdsa_sigver_group({
+        "curve": "P-256", "hashAlg": "SHA2-256", "tgId": 1,
+        "tests": [{"tcId": 1, "qx": "00", "qy": "00", "message": "", "r": "00", "s": "00"}],
+    }, runner)
+    assert ecdsa_sigver(StubRunner(["0"]))["tests"][0]["testPassed"] is False
+    rejected(ecdsa_sigver, ["FAIL", "service unavailable"])
+    rejected(ecdsa_sigver, ["0", "service unavailable"])
+
+    gcm_invalid = lambda runner: acvp.gcm_group({
+        "keyLen": 256, "ivLen": 96, "tagLen": 128, "direction": "decrypt",
+        "tgId": 1, "tests": [{"tcId": 1, "key": "00", "iv": "00", "aad": "", "ct": "", "tag": "00"}],
+    }, runner)
+    assert gcm_invalid(StubRunner(["0"]))["tests"][0]["testPassed"] is False
+    rejected(gcm_invalid, ["FAIL", "module error"])
+    rejected(gcm_invalid, ["0", "bad input"])
 
 
 def sets():
@@ -115,6 +161,11 @@ def registration_problems():
 
 
 def main():
+    try:
+        verdict_regressions()
+    except (AssertionError, RuntimeError) as e:
+        print("FAIL ACVP verdict regressions: %s" % e)
+        return 1
     capstanc, cc, flags = sys.argv[1], sys.argv[2], sys.argv[3:]
     problems = registration_problems()
     if problems:

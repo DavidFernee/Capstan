@@ -204,7 +204,10 @@ string op_gcm_open(SeachestModule m, List<List<int>> f) {
             List<int> sealed = cat(cat(unhex(f[2]), unhex(f[4])), unhex(f[5]));
             match (seachest_aead_open(m, key, unhex(f[3]), sealed)) {
                 case Ok(pt, _b) { return "1 " + hex(pt); }
-                case Error(why) { return "0 " + why; }
+                case Error(why) {
+                    if (why == "authentication failed") { return "0"; }
+                    return "FAIL " + why;
+                }
             }
         }
         case Error(why) { return "FAIL " + why; }
@@ -257,7 +260,7 @@ string op_ecdsa_verify(SeachestModule m, List<List<int>> f) {
     List<int> sig = cat(pad(unhex(f[5]), n), pad(unhex(f[6]), n));
     match (seachest_verify(m, sig_kind(curve), pub, unhex(f[4]), new List<int>(), sig)) {
         case Ok(valid, _a) { return verdict(valid); }
-        case Error(why) { return "0 " + why; }
+        case Error(why) { return "FAIL " + why; }
     }
 }
 
@@ -393,7 +396,7 @@ string op_mldsa(SeachestModule m, List<List<int>> f) {
     if (num(f[2]) == 87) {
         match (seachest_verify(m, SEACHEST_MLDSA_87, key, msg, ctx, sig)) {
             case Ok(valid, _a) { return verdict(valid); }
-            case Error(_why) { return "0"; }
+            case Error(why) { return "FAIL " + why; }
         }
     }
     return verdict(sc_mldsa_verify_pure(p, key, msg, ctx, sig));

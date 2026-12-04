@@ -138,6 +138,12 @@ int main() {
         queue_index += 1;
         int file_index = context.files.len();
         context.files.push(path);
+        if (native_path_is_seachest(path)) {
+            context.sources.push(taint(""));
+            report(context, file_index, 0, true, "CWE-22",
+                "Seachest sources are rejected by the native workspace loader; use the pinned compiler loader");
+            continue;
+        }
         if (budget.files >= MAX_IMPORT_FILES) {
             context.sources.push(taint(""));
             budget.exhausted = true;

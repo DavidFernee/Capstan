@@ -418,6 +418,11 @@ if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
   else
     bad "candidate aggregate CLI and complete compiler admission probe" "$out"
   fi
+  if out="$($PY "$ROOT/tests/unit/native_workspace_seachest.py" "$ROOT" 2>&1)"; then
+    ok "scalar and aggregate workspace Seachest source rejection"
+  else
+    bad "native workspace Seachest source rejection" "$out"
+  fi
 fi
 
 section "Candidate native scalar record CFG lowering"
@@ -1819,4 +1824,3 @@ fi
 fi  # shard rest
 echo "$pass passed, $fail failed$([[ "$SHARD" != all ]] && echo " (shard $SHARD)")"
 [[ $fail -eq 0 ]]
-
