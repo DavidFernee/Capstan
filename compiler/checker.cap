@@ -914,16 +914,17 @@ void check_args(Checker c, Node e, Node callee, int first, string what) {
 // docs/architecture/SEACHEST-CRYPTO-MODULE.md, open question 2):
 // - a `private` function or constant is visible only in the file that declares it;
 // - a function or constant declared in Seachest (lib/seachest/) outside its public API
-//   file, api.cap, is visible only to Seachest's own files and to its tests
-//   (tests/seachest/) and to the compiler's native backend (compiler/native.cap), which
-//   hashes Seachest's sealed image for the integrity test; so a program can reach the
-//   module only through api.cap, where the
-//   self-tests, the error state and the key handles are enforced. The hash and password
-//   builtins reach builtins.cap through code generation, not through a call the program
-//   wrote. Paths are normalised (".." and "." resolved) before they are matched. This is
-//   a compile-time guard against code reaching into the module by mistake or casually:
-//   it rests on where files are, so code placed in a lib/seachest/ directory is part of
-//   the module. The module's validated boundary is its build (the files of
+//   file, api.cap, is visible only to Seachest's own files; and, in a build that passes
+//   --seachest-tests, to its tests (tests/seachest/) and the compiler (compiler/), whose
+//   native backend hashes Seachest's sealed image and whose loader pins Seachest's files
+//   (seachest_internals_granted). So a program can reach the module only through api.cap,
+//   where the self-tests, the error state and the key handles are enforced. The hash and
+//   password builtins reach builtins.cap through code generation, not through a call the
+//   program wrote. Paths are normalised (".." and "." resolved) before they are matched.
+//   Code in a lib/seachest/ directory is part of the module only if its text is Seachest's
+//   own: the compiler refuses a lib/seachest/ file whose SHA-256 is not the one pinned for
+//   its name (compiler/seachest_pin.cap, seachest_copy_differs), so a modified or extra file cannot
+//   join the module. The module's validated boundary is its build (the pinned files of
 //   lib/seachest/) and its integrity test.
 void check_module_access(Checker c, Node use, Node decl, string what) {
     if (decl.s3 == "private" && use.file != decl.file) {
@@ -931,13 +932,31 @@ void check_module_access(Checker c, Node use, Node decl, string what) {
         return;
     }
     string dp = c.ctx.files[decl.file];
+    if (path_in_seachest(dp) && what == "seachest_open_for_failure_test()") {
+        // The failure-test service exists for Seachest's tests: it corrupts self-tests on
+        // purpose and can put the whole process in the error state. Only a build that passes
+        // --seachest-tests may call it from its tests (CWE-489, debug code in production).
+        string tp = c.ctx.files[use.file];
+        if (!path_in_seachest(tp) && !seachest_internals_granted(c, tp)) {
+            error_at(c.ctx, use, "CWE-489", "seachest_open_for_failure_test() is for Seachest's own tests; build them with --seachest-tests");
+        }
+    }
     if (path_in_seachest(dp) && dp.slice(dir_end(dp), dp.len()) != "api.cap") {
         string up = c.ctx.files[use.file];
-        string un = normal_path(up);
-        if (!path_in_seachest(up) && !path_in_dir(up, "tests/seachest/") && !(path_in_dir(up, "compiler/") && un.slice(dir_end(un), un.len()) == "native.cap")) {
+        if (!path_in_seachest(up) && !seachest_internals_granted(c, up)) {
             error_at(c.ctx, use, "CWE-284", what + " is internal to Seachest, Capstan's cryptographic module; use the services in lib/seachest/api.cap");
         }
     }
+}
+
+// Whether code at path may reach Seachest's internals although it is not part of the
+// module: only in a build that asks for it with --seachest-tests (Seachest's own tests, and
+// the compiler, whose native backend hashes the sealed image and whose loader pins the
+// module's files), and then only from tests/seachest/ or compiler/. Without the flag, where
+// a file sits grants nothing, so no program reaches the internals by naming a directory
+// tests/seachest/ or a file compiler/native.cap.
+bool seachest_internals_granted(Checker c, string path) {
+    return c.ctx.seachest_tests && (path_in_dir(path, "tests/seachest/") || path_in_dir(path, "compiler/"));
 }
 
 // The index just past the last '/' of path (0 if there is none).
@@ -998,8 +1017,10 @@ string seachest_builtin_fn(string f) {
     return "";
 }
 
-// The part of path after its last "lib/seachest/", the name of the file within Seachest.
-string seachest_rel(string path) {
+// The part of path, normalised (".." and "." resolved, as path_in_seachest matches it),
+// after its last "lib/seachest/": the name of the file within Seachest.
+string seachest_rel(string raw) {
+    string path = normal_path(raw);
     string dir = "lib/seachest/";
     int cut = 0;
     for (int i = 0; i + dir.len() <= path.len(); i += 1) {
@@ -1520,7 +1541,7 @@ Type check_call(Checker c, Node e) {
         // A monotonic clock in nanoseconds, for Seachest's own use: the timing of its
         // operations (the constant-time measurements in tests/seachest/timing/) and a
         // CPU-jitter noise source. Only that source may read it (lib/seachest/jitter.cap, which
-        // is part of the compiler's built-in copy, so main.cap's seachest_copy_differs loads it
+        // is part of the compiler's built-in copy, so seachest_pin.cap's seachest_copy_differs loads it
         // only if it is byte-identical to that copy), and Seachest's tests in a build that
         // passes --seachest-tests. A file's location alone grants nothing, so no program gains
         // a fine-grained timer by where it puts a file.
