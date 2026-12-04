@@ -9,8 +9,12 @@ tools/seachest/acvp/acvp.py check over the vector sets in vectors/:
 - vectors/nist: a subset of NIST's ACVP sample vector sets (usnistgov/ACVP-Server), cut
   by tools/seachest/acvp/trim.py to what Seachest answers;
 - vectors/local: AES-256-GCM, PBKDF2 and P-256/P-384 ECDH sets, which NIST's sample draw
-  lacks, written by tools/seachest/acvp/local_vectors.py with answers from
-  pyca/cryptography.
+  lacks, and HMAC_DRBG at the module's own nonce and personalisation-string lengths, written
+  by tools/seachest/acvp/local_vectors.py with answers from pyca/cryptography (and, for the
+  DRBG, SP 800-90A written out in Python).
+
+Before running anything, it checks that the limits the approved indicator and the DRBG use
+(named constants in lib/seachest/) are the ones registration.json registers.
 
 Every set must have no failing test, and at least one test passed or (random answers
 without pyca/cryptography) reported unchecked. Answers that depend on the
@@ -21,11 +25,82 @@ answer fails the test, so a missing library cannot silently thin the evidence. T
 x86-64) is the build intended for validation (nothing is validated yet); elsewhere only the
 C build runs, with a note.
 """
-import os, platform, re, subprocess, sys, tempfile
+import json, os, platform, re, subprocess, sys, tempfile
+import importlib.util
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 ACVP = os.path.join(ROOT, "tools", "seachest", "acvp", "acvp.py")
+
+
+def verdict_regressions():
+    spec = importlib.util.spec_from_file_location("seachest_acvp", ACVP)
+    acvp = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(acvp)
+
+    class StubRunner:
+        def __init__(self, response):
+            self.response = response
+
+        def ask(self, *_fields):
+            return self.response
+
+    def rejected(call, response):
+        try:
+            call(StubRunner(response))
+        except RuntimeError:
+            return
+        raise AssertionError("malformed or operational runner response was accepted: %r" % (response,))
+
+    invalid_mldsa = lambda runner: acvp.mldsa_group("sigVer", {
+        "parameterSet": "ML-DSA-87",
+        "tgId": 1,
+        "tests": [{"tcId": 1, "message": "00", "signature": "00"}],
+    }, runner, {})
+    assert invalid_mldsa(StubRunner(["0"]))["tests"][0]["testPassed"] is False
+    for response in (["FAIL", "self-test failed"], ["0", "self-test failed"], ["2"], []):
+        rejected(invalid_mldsa, response)
+
+    ecdsa_sigver = lambda runner: acvp.ecdsa_sigver_group({
+        "curve": "P-256", "hashAlg": "SHA2-256", "tgId": 1,
+        "tests": [{"tcId": 1, "qx": "00", "qy": "00", "message": "", "r": "00", "s": "00"}],
+    }, runner)
+    assert ecdsa_sigver(StubRunner(["0"]))["tests"][0]["testPassed"] is False
+    rejected(ecdsa_sigver, ["FAIL", "service unavailable"])
+    rejected(ecdsa_sigver, ["0", "service unavailable"])
+
+    ecdsa_keyver = lambda runner: acvp.ecdsa_keyver_group({
+        "curve": "P-256", "tgId": 1, "tests": [{"tcId": 1, "qx": "00", "qy": "00"}],
+    }, runner)
+    assert ecdsa_keyver(StubRunner(["0"]))["tests"][0]["testPassed"] is False
+    rejected(ecdsa_keyver, ["FAIL", "service unavailable"])
+
+    mlkem_key_check = lambda runner: acvp.mlkem_group({
+        "parameterSet": "ML-KEM-512", "function": "encapsulationKeyCheck", "tgId": 1,
+        "tests": [{"tcId": 1, "ek": "00"}],
+    }, runner)
+    assert mlkem_key_check(StubRunner(["0"]))["tests"][0]["testPassed"] is False
+    rejected(mlkem_key_check, ["FAIL", "module error"])
+
+    gcm_invalid = lambda runner: acvp.gcm_group({
+        "keyLen": 256, "ivLen": 96, "tagLen": 128, "direction": "decrypt",
+        "tgId": 1, "tests": [{"tcId": 1, "key": "00", "iv": "00", "aad": "", "ct": "", "tag": "00"}],
+    }, runner)
+    assert gcm_invalid(StubRunner(["0"]))["tests"][0]["testPassed"] is False
+    rejected(gcm_invalid, ["FAIL", "module error"])
+    rejected(gcm_invalid, ["0", "bad input"])
+
+    kas_val = lambda runner: acvp.kas_group({
+        "scheme": "ephemeralUnified", "domainParameterGenerationMode": "P-256",
+        "hashFunctionZ": "none", "testType": "VAL", "tgId": 1,
+        "tests": [{
+            "tcId": 1, "ephemeralPublicServerX": "00", "ephemeralPublicServerY": "00",
+            "ephemeralPrivateIut": "00", "z": "00",
+        }],
+    }, runner)
+    assert kas_val(StubRunner(["01"]))["tests"][0]["testPassed"] is False
+    rejected(kas_val, ["FAIL", "invalid private key"])
+    rejected(kas_val, [""])
 
 
 def sets():
@@ -57,13 +132,75 @@ def run_check(label, exe):
     return total, unchecked
 
 
+def const(path, name):
+    m = re.search(r"^const int %s = (\d+);" % name, open(os.path.join(ROOT, "lib", "seachest", path)).read(), re.M)
+    if not m:
+        raise SystemExit("FAIL %s not found in lib/seachest/%s" % (name, path))
+    return int(m.group(1))
+
+
+def domain_max(dom):
+    return max(d["max"] if isinstance(d, dict) else d for d in dom)
+
+
+def domain_has(dom, v):
+    return any((d["min"] <= v <= d["max"] and (v - d["min"]) % d["increment"] == 0) if isinstance(d, dict) else d == v for d in dom)
+
+
+def registration_problems():
+    """Where the limits the approved indicator and the DRBG use differ from what
+    tools/seachest/acvp/registration.json registers for CAVP testing (third audit, M-2;
+    the DRBG instantiation). Each limit is a named constant in lib/seachest/."""
+    reg = json.load(open(os.path.join(ROOT, "tools", "seachest", "acvp", "registration.json")))
+    algs = reg if isinstance(reg, list) else reg.get("algorithms", [])
+    by = {}
+    for a in algs:
+        by.setdefault(a["algorithm"], []).append(a)
+    bad = []
+
+    def want(cond, what):
+        if not cond:
+            bad.append(what)
+
+    drbg = by["hmacDRBG"][0]["capabilities"][0]
+    want(domain_has(drbg["entropyInputLen"], 512), "hmacDRBG entropyInputLen must include 512 (the module's entropy input)")
+    want(domain_has(drbg["nonceLen"], 512), "hmacDRBG nonceLen must include 512 (the module's nonce)")
+    want(domain_max(drbg["persoStringLen"]) == 8 * const("selftest.cap", "SC_DRBG_MAX_PERSO"),
+         "hmacDRBG persoStringLen must reach exactly SC_DRBG_MAX_PERSO bits")
+    want(all(domain_has(drbg["persoStringLen"], b) for b in range(0, 8 * const("selftest.cap", "SC_DRBG_MAX_PERSO") + 1, 8)),
+         "hmacDRBG persoStringLen must cover every byte length up to SC_DRBG_MAX_PERSO")
+    kda = by["KDA"][0]
+    want(min(d["min"] for d in kda["z"]) == 8 * const("api.cap", "SEACHEST_MIN_APPROVED_KDF_INPUT"), "KDA z min must be SEACHEST_MIN_APPROVED_KDF_INPUT bits")
+    want(domain_max(kda["z"]) == 8 * const("api.cap", "SEACHEST_MAX_APPROVED_KDF_INPUT"), "KDA z max must be SEACHEST_MAX_APPROVED_KDF_INPUT bits")
+    want(kda["l"] == 8 * const("api.cap", "SEACHEST_MAX_APPROVED_KDF_OUTPUT"), "KDA l must be SEACHEST_MAX_APPROVED_KDF_OUTPUT bits")
+    caps = sorted(by["PBKDF"][0]["capabilities"], key=lambda c: domain_max(c["keyLen"]))
+    want(len(caps) == 2, "PBKDF must have two capabilities (short and long outputs)")
+    if len(caps) == 2:
+        short, long_ = caps
+        want(domain_max(short["keyLen"]) == 8 * const("api.cap", "SEACHEST_PBKDF2_REG_SHORT_OUTPUT"), "PBKDF short keyLen max must be SEACHEST_PBKDF2_REG_SHORT_OUTPUT bits")
+        want(domain_max(short["iterationCount"]) == const("api.cap", "SEACHEST_PBKDF2_REG_SHORT_ITERATIONS"), "PBKDF short iterationCount max must be SEACHEST_PBKDF2_REG_SHORT_ITERATIONS")
+        want(domain_max(long_["keyLen"]) == 8 * const("api.cap", "SEACHEST_PBKDF2_REG_MAX_OUTPUT"), "PBKDF long keyLen max must be SEACHEST_PBKDF2_REG_MAX_OUTPUT bits")
+        want(domain_max(long_["iterationCount"]) == const("api.cap", "SEACHEST_PBKDF2_REG_LONG_ITERATIONS"), "PBKDF long iterationCount max must be SEACHEST_PBKDF2_REG_LONG_ITERATIONS")
+        want(min(d["min"] for d in long_["keyLen"]) == domain_max(short["keyLen"]) + 8, "PBKDF long keyLen must start where the short one ends")
+    return bad
+
+
 def main():
+    try:
+        verdict_regressions()
+    except (AssertionError, RuntimeError) as e:
+        print("FAIL ACVP verdict regressions: %s" % e)
+        return 1
     capstanc, cc, flags = sys.argv[1], sys.argv[2], sys.argv[3:]
+    problems = registration_problems()
+    if problems:
+        print("FAIL the approved indicator's limits and registration.json disagree:\n  " + "\n  ".join(problems))
+        return 1
     api = os.path.join(ROOT, "lib", "seachest", "api.cap")
     prog = os.path.join(HERE, "runner.cap")
     with tempfile.TemporaryDirectory() as d:
         c = os.path.join(d, "runner.c")
-        r = subprocess.run([capstanc, "build", "--strict", "-o", c, api, prog], capture_output=True, text=True)
+        r = subprocess.run([capstanc, "build", "--strict", "--seachest-tests", "-o", c, api, prog], capture_output=True, text=True)
         if r.returncode != 0:
             print("FAIL runner does not compile:\n" + (r.stdout + r.stderr)[-2000:])
             return 1
@@ -75,7 +212,7 @@ def main():
         native = platform.system() == "Linux" and platform.machine() in ("x86_64", "AMD64")
         if native:
             nexe = os.path.join(d, "runner-native")
-            r = subprocess.run([capstanc, "native", "-o", nexe, "--rt", os.path.join(ROOT, "lib", "native", "rt.cap"), api, prog],
+            r = subprocess.run([capstanc, "native", "--seachest-tests", "-o", nexe, "--rt", os.path.join(ROOT, "lib", "native", "rt.cap"), api, prog],
                                capture_output=True, text=True)
             if r.returncode != 0:
                 print("FAIL native runner does not build:\n" + (r.stdout + r.stderr)[-2000:])

@@ -5,7 +5,7 @@ HARDEN_FLAGS = -fstack-protector-strong -fPIE
 ifeq ($(shell uname -s),Linux)
 HARDEN_FLAGS += -pie -D_FORTIFY_SOURCE=2
 endif
-SRC      = compiler/ast.cap compiler/lexer.cap compiler/parser.cap compiler/checker.cap compiler/ranges.cap compiler/codegen.cap compiler/native.cap compiler/seachest_embed.cap lib/seachest/sha256.cap compiler/main.cap
+SRC      = compiler/ast.cap compiler/lexer.cap compiler/parser.cap compiler/checker.cap compiler/ranges.cap compiler/codegen.cap compiler/native.cap compiler/seachest_embed.cap lib/seachest/sha256.cap compiler/seachest_pin.cap compiler/main.cap
 RT       = runtime/capstan_rt.h runtime/capstan_gc.h
 
 .PHONY: all bootstrap native fmt lsp test clean
@@ -19,14 +19,14 @@ build/stage1.py: bootstrap/capstan0.py $(SRC)
 
 # Stage 1 (the Capstan compiler, running under Python) compiles itself to C.
 build/stage2.c: build/stage1.py
-	python3 build/stage1.py build -o $@ $(SRC)
+	python3 build/stage1.py build --seachest-tests -o $@ $(SRC)
 
 build/capstanc2: build/stage2.c $(RT)
 	$(CC) $(CFLAGS) $(HARDEN_FLAGS) -Iruntime $< -o $@
 
 # Stage 2 (native) compiles itself again; the output must be identical.
 build/stage3.c: build/capstanc2 $(SRC)
-	./build/capstanc2 build -o $@ $(SRC)
+	./build/capstanc2 build --seachest-tests -o $@ $(SRC)
 
 build/capstanc: build/stage3.c $(RT)
 	@cmp build/stage2.c build/stage3.c && echo "fixpoint reached: the compiler reproduces itself exactly"
@@ -40,11 +40,11 @@ bootstrap: build/capstanc
 # assembler, linker or C library in the loop.
 NATIVE_RT = lib/native/rt.cap
 build/capstanc-native: build/capstanc $(SRC) $(NATIVE_RT)
-	./build/capstanc native -o build/capstanc-n1 --rt $(NATIVE_RT) $(SRC)
+	./build/capstanc native --seachest-tests -o build/capstanc-n1 --rt $(NATIVE_RT) $(SRC)
 	chmod 755 build/capstanc-n1
-	./build/capstanc-n1 native -o build/capstanc-n2 --rt $(NATIVE_RT) $(SRC)
+	./build/capstanc-n1 native --seachest-tests -o build/capstanc-n2 --rt $(NATIVE_RT) $(SRC)
 	chmod 755 build/capstanc-n2
-	./build/capstanc-n2 native -o build/capstanc-n3 --rt $(NATIVE_RT) $(SRC)
+	./build/capstanc-n2 native --seachest-tests -o build/capstanc-n3 --rt $(NATIVE_RT) $(SRC)
 	@cmp build/capstanc-n2 build/capstanc-n3 && echo "native fixpoint reached: the native compiler reproduces itself exactly"
 	mv -f build/capstanc-n3 build/capstanc-native
 	chmod 755 build/capstanc-native

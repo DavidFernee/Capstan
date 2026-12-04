@@ -157,7 +157,7 @@ def main():
     srcs = [os.path.join(LIB, n) for n in ("kdf.cap", "ct.cap")] + [os.path.join(HERE, "l1b.cap")]
     with tempfile.TemporaryDirectory() as d:
         c, exe = os.path.join(d, "l1b.c"), os.path.join(d, "l1b")
-        built = subprocess.run([capstanc, "build", "--strict", "-o", c] + srcs, capture_output=True, text=True)
+        built = subprocess.run([capstanc, "build", "--strict", "--seachest-tests", "-o", c] + srcs, capture_output=True, text=True)
         if built.returncode != 0:
             print("FAIL stage L1b does not compile with --strict:\n" + (built.stdout + built.stderr)[-2000:])
             return 1

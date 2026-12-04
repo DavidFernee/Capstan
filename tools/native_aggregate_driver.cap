@@ -72,6 +72,9 @@ int main() {
             context.release = true;
         } else if (arg == "--keep-checks") {
             context.keep_checks = true;
+        } else if (arg == "--seachest-tests") {
+            // As for capstanc: Seachest's tests and the compiler may reach its internals.
+            context.seachest_tests = true;
         } else if (arg == "--root") {
             if (i + 1 >= arguments.len()) {
                 native_usage();
@@ -149,6 +152,11 @@ int main() {
         if (let source = workspace_read_file(workspace, path, file_limit)) {
             budget.source_bytes += source.len();
             context.sources.push(source);
+            if (seachest_copy_differs(path, source)) {
+                report(context, file_index, 0, true, "CWE-494",
+                    "lib/seachest/" + seachest_rel(path) + " is not Seachest as this compiler pins it (its text differs from the compiler's copy or SHA-256, or it is no file of Seachest); a modified, substituted or added Seachest file is refused");
+                continue;
+            }
             List<Token> tokens = lex_bounded(context, source, file_index, budget);
             if (error_count(context) == 0 && !budget.exhausted) {
                 List<Node> part = parse_program(context, tokens);

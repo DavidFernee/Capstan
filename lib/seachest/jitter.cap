@@ -22,8 +22,9 @@
 // The source is non-physical (SP 800-90B §2.2.1) and makes no IID claim. Its min-entropy
 // per sample, H, must come from an SP 800-90B assessment of raw samples on each tested
 // platform (tests/seachest/jitter/ captures them; NIST's SP800-90B_EntropyAssessment
-// estimates H). Until then Seachest assumes SC_ENTROPY_H (selftest.cap), well below the
-// prototype's estimates. The health tests (entropy.cap) watch every raw sample.
+// estimates H). The 64 MiB walk has not yet been assessed; SC_ENTROPY_H (selftest.cap)
+// is an assumption, not an established entropy estimate. The health tests (entropy.cap)
+// watch every raw sample.
 //
 // The walk's pseudo-random addresses are not secret (they are a fixed function of a
 // counter); the secret is the timing. Raw samples are wiped once conditioned.
@@ -36,15 +37,15 @@ opaque struct ScJitter {
     int steps;      // walk steps per sample, chosen by calibration; 0 if the source refused
 }
 
-// The walk's working set: 64 MiB, larger than the last-level cache of the machines assessed,
-// so the walk's memory accesses miss the cache and their timing varies. NIST's SP 800-90B tool
+// The walk's working set: 64 MiB. The walk is intended to exceed the last-level cache so
+// memory access timing varies; this depends on the platform. NIST's SP 800-90B tool
 // on GitHub's AMD EPYC runners gave the original 64 KiB set 0.29 bits per sample at 64 steps,
 // and 16 MiB 5.5 to 6.0 bits at 1,024 (seachest-entropy run 47036432581). On Apple silicon a
 // probe at 16,384 steps gave 16 MiB 4.1 and 4.3 bits per sample, and 64 MiB 5.2 and 6.0, so
 // since 4 December 2026 the set is 64 MiB on every platform, with no smaller fallback.
 const int SC_JITTER_WORDS = 8388608;
-// Calibration never chooses fewer steps than the assessed walk (16 MiB, 1,024 steps): it
-// only lengthens the walk, for a coarser clock.
+// Calibration starts at 1,024 steps, as in the earlier 16 MiB assessment, and only
+// lengthens the walk for a coarser clock. The 64 MiB walk still needs its own assessment.
 const int SC_JITTER_MIN_STEPS = 1024;
 const int SC_JITTER_MAX_STEPS = 65536;
 const int SC_JITTER_CLOCK_READS = 4096;
