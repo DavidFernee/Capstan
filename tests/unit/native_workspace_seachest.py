@@ -13,12 +13,62 @@ def run(root, cli, output, aggregate, *files):
     return subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300)
 
 
+def expect_no_pin_rejection(result, aggregate, source):
+    if "CWE-494" in result.stdout.decode(errors="replace"):
+        raise AssertionError(
+            f"native loader rejected a genuine pinned source "
+            f"(aggregate={aggregate}, {source}):\n{result.stdout[-3000:]!r}"
+        )
+
+
+def expect_pin_rejected(root, cli, output, aggregate, source):
+    result = run(root, cli, output, aggregate, source)
+    text = result.stdout.decode(errors="replace")
+    diagnostic = "is not Seachest as this compiler pins it"
+    if result.returncode == 0 or text.count(diagnostic) != 1 or output.exists():
+        raise AssertionError(
+            f"native loader did not reject exactly the unpinned Seachest source "
+            f"(aggregate={aggregate}, {source}):\n{text[-3000:]}"
+        )
+
+
 def main():
     repo = Path(sys.argv[1]).resolve()
     cli = repo / "bin/capstan"
     api_dir = repo / "lib/seachest"
+    sha256 = (api_dir / "sha256.cap").read_bytes()
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
+        for aggregate in (False, True):
+            entry = "aggregate" if aggregate else "scalar"
+            genuine_root = root / f"genuine-{entry}"
+            genuine_sha256 = genuine_root / "lib/seachest/sha256.cap"
+            genuine_sha256.parent.mkdir(parents=True)
+            genuine_sha256.write_bytes(sha256)
+            genuine = run(
+                genuine_root, cli, root / f"genuine-{entry}-out",
+                aggregate, "lib/seachest/sha256.cap",
+            )
+            expect_no_pin_rejection(genuine, aggregate, "lib/seachest/sha256.cap")
+
+            altered_root = root / f"altered-{entry}"
+            altered_sha256 = altered_root / "lib/seachest/sha256.cap"
+            altered_sha256.parent.mkdir(parents=True)
+            altered_sha256.write_bytes(sha256 + b"\n// changed\n")
+            expect_pin_rejected(
+                altered_root, cli, root / f"altered-{entry}-out",
+                aggregate, "lib/seachest/sha256.cap",
+            )
+
+            nested_root = root / f"nested-{entry}"
+            nested_sha256 = nested_root / "vendor/lib/seachest/sha256.cap"
+            nested_sha256.parent.mkdir(parents=True)
+            nested_sha256.write_bytes(sha256 + b"\n// substituted\n")
+            expect_pin_rejected(
+                nested_root, cli, root / f"nested-{entry}-out",
+                aggregate, "vendor/lib/seachest/sha256.cap",
+            )
+
         seachest = root / "lib/seachest"
         seachest.mkdir(parents=True)
         (seachest / "api.cap").write_bytes((api_dir / "api.cap").read_bytes())
