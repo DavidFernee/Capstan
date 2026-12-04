@@ -176,6 +176,23 @@ void patch32(List<int> buf, int at, int v) {
     for (int i = 0; i < 4; i += 1) { buf[at + i] = nx_byte(v, i); }
 }
 
+struct NxFixupResult {
+    bool ok;
+    string diagnostic;
+}
+
+NxFixupResult nx_patch_rel32(List<int> code, int field_at, int target, int fix_at) {
+    int displacement = target - (fix_at + 4);
+    if (displacement < -2147483648 || displacement > 2147483647) {
+        return new NxFixupResult{
+            ok: false,
+            diagnostic: "native backend: code label displacement is outside the signed 32-bit range"
+        };
+    }
+    patch32(code, field_at, displacement);
+    return new NxFixupResult{ok: true, diagnostic: ""};
+}
+
 void db(NGen g, int x) { g.data.push(x & 255); }
 
 void d64(NGen g, int v) {
@@ -3183,12 +3200,11 @@ string? native_generate(Checker c, List<Node> decls, int rt_file, string map_pat
             report(c.ctx, 0, 0, true, "", "native backend: unresolved code label (internal error)");
             return none;
         }
-        int displacement = target - (g.fix_at[q] + 4);
-        if (displacement < -2147483648 || displacement > 2147483647) {
-            report(c.ctx, 0, 0, true, "", "native backend: code label displacement is outside the signed 32-bit range");
+        NxFixupResult fixup = nx_patch_rel32(g.code, g.fix_at[q], target, g.fix_at[q]);
+        if (!fixup.ok) {
+            report(c.ctx, 0, 0, true, "", fixup.diagnostic);
             return none;
         }
-        patch32(g.code, g.fix_at[q], displacement);
     }
     if (g.failed) { return none; }
     int entry = 0;
