@@ -176,6 +176,41 @@ void patch32(List<int> buf, int at, int v) {
     for (int i = 0; i < 4; i += 1) { buf[at + i] = nx_byte(v, i); }
 }
 
+int? nx_code_displacement(Ctx ctx, int target, int next_ip) {
+    int displacement = target - next_ip;
+    if (displacement < -2147483648 || displacement > 2147483647) {
+        report(ctx, 0, 0, true, "", "native backend: code label displacement is outside the signed 32-bit range");
+        return none;
+    }
+    return displacement;
+}
+
+bool nx_patch_code_fixup(Ctx ctx, List<int> code, int at, int target, int next_ip) {
+    if (let displacement = nx_code_displacement(ctx, target, next_ip)) {
+        patch32(code, at, displacement);
+        return true;
+    }
+    return false;
+}
+
+bool nx_patch_code_fixups(Ctx ctx, List<int> code, List<int> fix_at, List<int> fix_lab, List<int> lab_pos) {
+    for (int q = 0; q < fix_at.len(); q += 1) {
+        int target = lab_pos[fix_lab[q]];
+        if (target < 0) {
+            report(ctx, 0, 0, true, "", "native backend: unresolved code label (internal error)");
+            return false;
+        }
+        if (let _displacement = nx_code_displacement(ctx, target, fix_at[q] + 4)) {
+        } else {
+            return false;
+        }
+    }
+    for (int q2 = 0; q2 < fix_at.len(); q2 += 1) {
+        if (!nx_patch_code_fixup(ctx, code, fix_at[q2], lab_pos[fix_lab[q2]], fix_at[q2] + 4)) { return false; }
+    }
+    return true;
+}
+
 void db(NGen g, int x) { g.data.push(x & 255); }
 
 void d64(NGen g, int v) {
@@ -3177,19 +3212,7 @@ string? native_generate(Checker c, List<Node> decls, int rt_file, string map_pat
     emit_lists(g);
     emit_output(g);
     emit_gc_tables(g);
-    for (int q = 0; q < g.fix_at.len(); q += 1) {
-        int target = g.lab_pos[g.fix_lab[q]];
-        if (target < 0) {
-            report(c.ctx, 0, 0, true, "", "native backend: unresolved code label (internal error)");
-            return none;
-        }
-        int displacement = target - (g.fix_at[q] + 4);
-        if (displacement < -2147483648 || displacement > 2147483647) {
-            report(c.ctx, 0, 0, true, "", "native backend: code label displacement is outside the signed 32-bit range");
-            return none;
-        }
-        patch32(g.code, g.fix_at[q], displacement);
-    }
+    if (!nx_patch_code_fixups(c.ctx, g.code, g.fix_at, g.fix_lab, g.lab_pos)) { return none; }
     if (g.failed) { return none; }
     int entry = 0;
     if (let s = g.rt_lab.get("_start")) { entry = g.lab_pos[s]; }
