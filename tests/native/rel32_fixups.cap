@@ -1,0 +1,67 @@
+Ctx rel32_context() {
+    return new Ctx{files: new List<string>(), sources: new List<Tainted>(), diags: new List<Diag>(),
+        release: false, seachest_tests: false, strict: false, keep_checks: false};
+}
+
+List<int> rel32_bytes() {
+    List<int> code = new List<int>();
+    for (int i = 0; i < 10; i += 1) { code.push(170); }
+    return code;
+}
+
+bool rel32_unchanged(List<int> code) {
+    for (int i = 0; i < code.len(); i += 1) { if (code[i] != 170) { return false; } }
+    return true;
+}
+
+test "production rel32 patches signed endpoints" {
+    Ctx ctx = rel32_context();
+    List<int> low = rel32_bytes();
+    assert(nx_patch_code_fixup(ctx, low, 1, 0, 2147483648));
+    assert(low[0] == 170 && low[1] == 0 && low[2] == 0 && low[3] == 0 && low[4] == 128 && low[5] == 170);
+    List<int> high = rel32_bytes();
+    assert(nx_patch_code_fixup(ctx, high, 1, 2147483647, 0));
+    assert(high[0] == 170 && high[1] == 255 && high[2] == 255 && high[3] == 255 && high[4] == 127 && high[5] == 170);
+    assert(ctx.diags.len() == 0);
+}
+
+test "production rel32 rejects outside endpoints without patching" {
+    Ctx ctx = rel32_context();
+    List<int> code = rel32_bytes();
+    assert(!nx_patch_code_fixup(ctx, code, 1, 0, 2147483649));
+    assert(rel32_unchanged(code));
+    assert(!nx_patch_code_fixup(ctx, code, 1, 2147483648, 0));
+    assert(rel32_unchanged(code));
+    assert(ctx.diags.len() == 2);
+    for (int i = 0; i < ctx.diags.len(); i += 1) {
+        assert(ctx.diags[i].error);
+        assert(ctx.diags[i].msg == "native backend: code label displacement is outside the signed 32-bit range");
+    }
+}
+
+test "production fixup batch rejects late errors without partial patches" {
+    Ctx ctx = rel32_context();
+    List<int> code = rel32_bytes();
+    List<int> positions = new List<int>();
+    positions.push(1);
+    positions.push(5);
+    List<int> labels = new List<int>();
+    labels.push(0);
+    labels.push(1);
+    List<int> targets = new List<int>();
+    targets.push(10);
+    targets.push(2147483657);
+    assert(!nx_patch_code_fixups(ctx, code, positions, labels, targets));
+    assert(rel32_unchanged(code));
+    assert(ctx.diags.len() == 1 && ctx.diags[0].error);
+    assert(ctx.diags[0].msg == "native backend: code label displacement is outside the signed 32-bit range");
+    targets[1] = -1;
+    assert(!nx_patch_code_fixups(ctx, code, positions, labels, targets));
+    assert(rel32_unchanged(code));
+    assert(ctx.diags.len() == 2 && ctx.diags[1].error);
+    assert(ctx.diags[1].msg == "native backend: unresolved code label (internal error)");
+    targets[1] = 9;
+    assert(nx_patch_code_fixups(ctx, code, positions, labels, targets));
+    assert(code[0] == 170 && code[1] == 5 && code[2] == 0 && code[3] == 0 && code[4] == 0);
+    assert(code[5] == 0 && code[6] == 0 && code[7] == 0 && code[8] == 0 && code[9] == 170);
+}
