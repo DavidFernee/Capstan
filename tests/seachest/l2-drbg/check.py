@@ -397,7 +397,7 @@ def main():
     srcs = [os.path.join(LIB, n) for n in ("drbg.cap", "entropy.cap")] + [os.path.join(HERE, "l2.cap")]
     with tempfile.TemporaryDirectory() as d:
         c, exe = os.path.join(d, "l2.c"), os.path.join(d, "l2")
-        built = subprocess.run([capstanc, "build", "--strict", "-o", c] + srcs, capture_output=True, text=True)
+        built = subprocess.run([capstanc, "build", "--strict", "--seachest-tests", "-o", c] + srcs, capture_output=True, text=True)
         if built.returncode != 0:
             print("FAIL stage L2 does not compile with --strict:\n" + (built.stdout + built.stderr)[-2000:])
             return 1

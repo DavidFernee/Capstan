@@ -38,12 +38,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 
 
-def build(capstanc, cc, flags, files, exe, native):
+def build(capstanc, cc, flags, files, exe, native, internals=False):
+    # internals: the program reaches Seachest's internals (health.cap, capture.cap), which
+    # only a build of Seachest's own tests may do (--seachest-tests). The fresh-starts gate
+    # (opens.cap) uses only the public API and builds as an ordinary program would.
+    t = ["--seachest-tests"] if internals else []
     if native:
-        r = subprocess.run([capstanc, "native", "-o", exe, "--rt", os.path.join(ROOT, "lib", "native", "rt.cap")] + files,
+        r = subprocess.run([capstanc, "native"] + t + ["-o", exe, "--rt", os.path.join(ROOT, "lib", "native", "rt.cap")] + files,
                            capture_output=True, text=True)
     else:
-        r = subprocess.run([capstanc, "build", "--strict", "-o", exe + ".c"] + files, capture_output=True, text=True)
+        r = subprocess.run([capstanc, "build", "--strict"] + t + ["-o", exe + ".c"] + files, capture_output=True, text=True)
         if r.returncode == 0:
             r = subprocess.run([cc] + flags + [exe + ".c", "-o", exe, "-lm"], capture_output=True, text=True)
     if r.returncode != 0:
@@ -169,7 +173,7 @@ def coarse_clock(capstanc, cc, flags, api):
         if r.returncode != 0:
             return "FAIL the coarse-clock shim does not build:\n" + (r.stdout + r.stderr)[-1000:]
         exe = os.path.join(d, "health_c")
-        why = build(capstanc, cc, flags, [api, os.path.join(HERE, "health.cap")], exe, False)
+        why = build(capstanc, cc, flags, [api, os.path.join(HERE, "health.cap")], exe, False, internals=True)
         if why:
             return "FAIL C health program does not build:\n" + why
         out = {}
@@ -204,12 +208,12 @@ def main():
     api = os.path.join(ROOT, "lib", "seachest", "api.cap")
     with tempfile.TemporaryDirectory() as d:
         exe = os.path.join(d, "health")
-        why = build(capstanc, cc, flags, [api, os.path.join(HERE, "health.cap")], exe, native)
+        why = build(capstanc, cc, flags, [api, os.path.join(HERE, "health.cap")], exe, native, internals=True)
         if why:
             print("FAIL health program does not build:\n" + why)
             return 1
         cap = os.path.join(d, "capture")
-        why = build(capstanc, cc, flags, [os.path.join(ROOT, "lib", "seachest", "jitter.cap"), os.path.join(HERE, "capture.cap")], cap, native)
+        why = build(capstanc, cc, flags, [os.path.join(ROOT, "lib", "seachest", "jitter.cap"), os.path.join(HERE, "capture.cap")], cap, native, internals=True)
         if why:
             print("FAIL capture program does not build:\n" + why)
             return 1

@@ -156,24 +156,38 @@ def main():
         if r.returncode == 0 or "CWE-494" not in r.stdout + r.stderr:
             print("FAIL a program's own lib/seachest/jitter.cap must be refused (CWE-494):\n" + (r.stdout + r.stderr)[-600:])
             ok = False
+    # Other code must not time itself with an unmodified jitter.cap. Inside lib/seachest/,
+    # an added file is no file of Seachest, so the compiler refuses it outright (CWE-494,
+    # every Seachest file is pinned); outside, the same code may import jitter.cap but
+    # its per-sample functions are private to it (CAP-PRIVATE).
+    spy = lambda imp: ('import "%s";\n'
+                       'int main() {\n'
+                       '    ScJitter j = sc_jitter_new();\n'
+                       '    println(int_to_str(sc_jitter_sample(j)));\n'
+                       '    return 0;\n'
+                       '}\n' % imp)
     with tempfile.TemporaryDirectory() as d:
         v = vendor(d)
         with open(os.path.join(v, "spy.cap"), "w") as f:
-            f.write('import "jitter.cap";\n'
-                    'int main() {\n'
-                    '    ScJitter j = sc_jitter_new();\n'
-                    '    println(int_to_str(sc_jitter_sample(j)));\n'
-                    '    return 0;\n'
-                    '}\n')
+            f.write(spy("jitter.cap"))
         r = subprocess.run([capstanc, "check", "vendor/lib/seachest/spy.cap"], cwd=d, capture_output=True, text=True)
         out = r.stdout + r.stderr
-        if r.returncode == 0 or "sc_jitter_" not in out:
-            print("FAIL other code beside an unmodified jitter.cap must not reach its per-sample timer:\n" + out[-600:])
+        if r.returncode == 0 or "CWE-494" not in out or "lib/seachest/spy.cap" not in out:
+            print("FAIL a file added beside an unmodified jitter.cap must be refused as no file of Seachest (CWE-494):\n" + out[-600:])
+            ok = False
+    with tempfile.TemporaryDirectory() as d:
+        vendor(d)
+        with open(os.path.join(d, "spy.cap"), "w") as f:
+            f.write(spy("vendor/lib/seachest/jitter.cap"))
+        r = subprocess.run([capstanc, "check", "spy.cap"], cwd=d, capture_output=True, text=True)
+        out = r.stdout + r.stderr
+        if r.returncode == 0 or "CAP-PRIVATE" not in out or "sc_jitter_" not in out:
+            print("FAIL other code importing an unmodified jitter.cap must not reach its per-sample timer (CAP-PRIVATE):\n" + out[-600:])
             ok = False
     if not ok:
         return 1
-    print("10 cases: a forged or substituted Seachest beside a vendored api.cap is refused (CWE-494); "
-          "a nested forged copy never makes a wrong password verify; two copies are refused; a forged jitter.cap cannot read the clock, nor other code time itself with an unmodified one; an unmodified copy and the built-in copy both reject a wrong password")
+    print("11 cases: a forged or substituted Seachest beside a vendored api.cap is refused (CWE-494); "
+          "a nested forged copy never makes a wrong password verify; two copies are refused; a forged jitter.cap cannot read the clock; a file added beside an unmodified one is refused, and other code cannot time itself with it; an unmodified copy and the built-in copy both reject a wrong password")
     return 0
 
 

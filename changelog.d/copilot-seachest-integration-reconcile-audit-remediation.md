@@ -1,0 +1,1 @@
+- Fail closed on Seachest sources in native workspace loaders and keep ACVP verification service failures distinct from invalid signatures.
