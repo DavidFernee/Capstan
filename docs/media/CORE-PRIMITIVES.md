@@ -133,6 +133,15 @@ bind cumulative budget state to a non-forgeable capability. The cumulative budge
 lease ledger must eventually share one atomic admission/ownership model without
 confusing their different lifetimes. Cancellation and partial-work semantics remain open.
 
+For trusted single-owner code, `halyard_budget_and_ledger_acquire` combines a
+cumulative charge and a live reservation: rejection by either preflight leaves both
+sets of counters unchanged, and releasing the returned lease does not refund the
+cumulative charge. This is a sequential admission primitive, not a transaction around
+subsequent parsing or allocation: work already performed must be charged separately,
+and allocator exhaustion is not recoverable. Existing source, sink and parser entry
+points do not automatically use this primitive. It provides neither opaque ownership
+nor concurrent atomicity and does not resolve cancellation or deadline cleanup.
+
 ## 5. Failure and ownership rules
 
 - Validation must precede allocation and state mutation.

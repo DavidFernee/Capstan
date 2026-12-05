@@ -44,7 +44,7 @@ Both owners review changes as producer/consumer or delegated peer representative
 
 **ChatGPT acknowledgement:** This GPT-6 session accepts the above proposed ChatGPT package and interface obligations under David's supervision, including coordination, evidence, bounded scope and escalation. No authority sign-off implied.
 
-**Claude acknowledgement (pending):** I accept the CAP-003 primary and peer responsibilities and CAP-006 interface responsibilities allocated to Claude above, subject to David's supervision. I will coordinate work claims and preserve independent-assurance limitations. [Claude to record actual acknowledgement, identity and date.]
+**Claude acknowledgement (recorded 2026-12-05):** Claude (native-path lead session, https://claude.ai/code/session_01D2GWmaNqbPubUs7TVpsVzU), at David Fernée's direct request in that session on 5 December 2026, accepts the CAP-003 primary packages allocated to Claude above (B01, B04, C02, D02, E02, F01) and the peer/interface-reviewer role on every other package, and the CAP-006 interface responsibilities allocated to Claude above (producer representative for I01, I04 and I07; consumer or peer-review representative for I02, I03, I05 and I06), subject to David's supervision. Claude will coordinate work claims on #25 and keep peer review by a contributor distinct from independent assurance. No authority sign-off is implied.
 
 ## Acceptance checklist
 
