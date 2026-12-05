@@ -976,8 +976,23 @@ HalyardReservationResult halyard_ledger_acquire(
             ok: false, reservation: none, error: "reservation_rejected"
         };
     }
+    // A reusable caller charge is not the reservation's accounting record.
+    HalyardBudgetCharge admitted = new HalyardBudgetCharge{
+        input_bytes: charge.input_bytes,
+        retained_bytes: charge.retained_bytes,
+        output_bytes: charge.output_bytes,
+        decoded_units: charge.decoded_units,
+        work_units: charge.work_units,
+        allocation_units: charge.allocation_units,
+        metadata_entries: charge.metadata_entries,
+        queue_slots: charge.queue_slots,
+        worker_slots: charge.worker_slots,
+        nesting_slots: charge.nesting_slots,
+        track_slots: charge.track_slots,
+        chunk_slots: charge.chunk_slots
+    };
     HalyardReservation reservation = new HalyardReservation{
-        charge: charge, active: true
+        charge: admitted, active: true
     };
     return new HalyardReservationResult{
         ok: true, reservation: reservation, error: ""
@@ -2086,6 +2101,59 @@ test "Halyard reservation lease releases exactly once" {
             assert(ledger.used_output_bytes == 0);
             assert(ledger.used_decoded_units == 0);
             assert(ledger.used_work_units == 0);
+        } else { assert(false); }
+    } else { assert(false); }
+}
+
+test "Halyard reservation retains the admitted live charge" {
+    HalyardLedgerResult made = halyard_ledger_create_bounded(
+        4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4
+    );
+    assert(made.ok);
+    if (let ledger = made.ledger) {
+        HalyardBudgetCharge charge = new HalyardBudgetCharge{
+            input_bytes: 1,
+            retained_bytes: 1,
+            output_bytes: 1,
+            decoded_units: 1,
+            work_units: 1,
+            allocation_units: 1,
+            metadata_entries: 1,
+            queue_slots: 1,
+            worker_slots: 1,
+            nesting_slots: 1,
+            track_slots: 1,
+            chunk_slots: 1
+        };
+        HalyardReservationResult acquired = halyard_ledger_acquire(ledger, charge);
+        assert(acquired.ok);
+        if (let lease = acquired.reservation) {
+            charge.input_bytes = 2;
+            charge.retained_bytes = 2;
+            charge.output_bytes = 2;
+            charge.decoded_units = 2;
+            charge.work_units = 2;
+            charge.allocation_units = 2;
+            charge.metadata_entries = 2;
+            charge.queue_slots = 2;
+            charge.worker_slots = 2;
+            charge.nesting_slots = 2;
+            charge.track_slots = 2;
+            charge.chunk_slots = 2;
+            assert(halyard_reservation_release(ledger, lease));
+            assert(ledger.used_input_bytes == 0);
+            assert(ledger.used_retained_bytes == 0);
+            assert(ledger.used_output_bytes == 0);
+            assert(ledger.used_decoded_units == 0);
+            assert(ledger.used_work_units == 0);
+            assert(ledger.used_allocation_units == 0);
+            assert(ledger.used_metadata_entries == 0);
+            assert(ledger.used_queue_slots == 0);
+            assert(ledger.used_worker_slots == 0);
+            assert(ledger.used_nesting_slots == 0);
+            assert(ledger.used_track_slots == 0);
+            assert(ledger.used_chunk_slots == 0);
+            assert(!halyard_reservation_release(ledger, lease));
         } else { assert(false); }
     } else { assert(false); }
 }
