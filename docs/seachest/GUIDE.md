@@ -212,8 +212,9 @@ void sign_example(SeachestModule m) {
 - The **context** (0–255 bytes) binds a signature to its purpose: a signature made with
   one context does not verify with another. ECDSA alone takes no context; pass an empty list.
 - `seachest_verify` returns `Ok(false)` for anything that does not verify, including a
-  public key or signature of the wrong length, and `Error` only when the module cannot serve
-  (an unknown kind, the error state).
+  public key or signature of the wrong length. It returns `Error` for an unknown kind or
+  when the module cannot serve, and also for invalid inputs: messages over 64 MiB, contexts
+  over 255 bytes, a nonempty ECDSA context, or lists containing values outside the byte range.
 - The hybrid signature is the ECDSA signature followed by the ML-DSA signature. Both sign
   `"Seachest hybrid signature v2: ECDSA P-384 + ML-DSA-87" || SHA-384(public key) ||
   len(context) || context || message`, so neither half can be lifted into another context

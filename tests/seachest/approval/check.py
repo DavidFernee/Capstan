@@ -27,6 +27,8 @@ WANT = ["hkdf-ikm-27 false", "hkdf-ikm-28 true", "hkdf-ikm-8192 true", "hkdf-ikm
         "pbkdf2-iter-600000-out-32 true", "pbkdf2-iter-37500-out-33 true", "pbkdf2-iter-37501-out-33 false",
         "pbkdf2-iter-37500-out-64 true", "pbkdf2-iter-37501-out-64 false",
         "pbkdf2-sha512-iter-37501-out-64 false", "pbkdf2-sha512-iter-600000-out-64 false",
+        "kem-256-encapsulate true", "kem-256-decapsulate true",
+        "kem-257-encapsulate false", "kem-257-decapsulate false",
         "gcm-seal-generated-key true", "gcm-seal-imported-key false", "gcm-open-imported-key true",
         "status-open true true", "status-zeroised false false"]
 

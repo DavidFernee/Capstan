@@ -6,19 +6,27 @@
 import "checkpoint.cap";
 import "arith.cap";
 import "arith_dp.cap";
+import "bits.cap";
 import "bytes.cap";
+import "call_frame.cap";
+import "cap_calls.cap";
 import "cap_sem.cap";
+import "ce_calls.cap";
 import "ce_correct.cap";
 import "checked.cap";
+import "compile_c.cap";
 import "compile_e.cap";
 import "compile_s.cap";
+import "compile_sc.cap";
 import "cond.cap";
 import "cs_correct.cap";
+import "da.cap";
 import "div.cap";
 import "exp.cap";
 import "expr.cap";
 import "fn_correct.cap";
 import "fn_frame.cap";
+import "fn_ok.cap";
 import "fuel.cap";
 import "int.cap";
 import "lemmas.cap";
@@ -30,7 +38,9 @@ import "order.cap";
 import "pairs.cap";
 import "regs.cap";
 import "rewrite.cap";
+import "sha256_spec.cap";
 import "stack.cap";
+import "stack_budget.cap";
 import "stackv.cap";
 import "stmt.cap";
 import "sval.cap";
@@ -38,6 +48,7 @@ import "taut.cap";
 import "tree.cap";
 import "treerec.cap";
 import "word.cap";
+import "word32.cap";
 import "wordcmp.cap";
 import "wordlaws.cap";
 import "wordring.cap";
@@ -86,6 +97,31 @@ void seal_ArithTheory(Checkpoint c, ArithTheory t, string p) {
     seal_thm(c, t.mult_left_comm, p + ".mult_left_comm");
 }
 
+void seal_BitsTheory(Checkpoint c, BitsTheory t, string p) {
+    seal_LemmaTheory(c, t.lt, p + ".lt");
+    seal_CondTheory(c, t.cond, p + ".cond");
+    seal_thm(c, t.odd_0, p + ".odd_0");
+    seal_thm(c, t.odd_suc, p + ".odd_suc");
+    seal_thm(c, t.odd_bit0, p + ".odd_bit0");
+    seal_thm(c, t.odd_bit1, p + ".odd_bit1");
+    seal_thm(c, t.div2_bit0, p + ".div2_bit0");
+    seal_thm(c, t.div2_bit1, p + ".div2_bit1");
+    seal_thm(c, t.div2_0, p + ".div2_0");
+    seal_thm(c, t.mod2_bit0, p + ".mod2_bit0");
+    seal_thm(c, t.mod2_bit1, p + ".mod2_bit1");
+    seal_thm(c, t.mod2_0, p + ".mod2_0");
+    seal_thm(c, t.bitw_0, p + ".bitw_0");
+    seal_thm(c, t.bitw_suc, p + ".bitw_suc");
+    seal_thm(c, t.bitw_lt, p + ".bitw_lt");
+    seal_list(c, t.step, p + ".step");
+    seal_thm(c, t.bit1_step, p + ".bit1_step");
+    seal_thm(c, t.bit0_step, p + ".bit0_step");
+    seal_thm(c, t.cond_num_t, p + ".cond_num_t");
+    seal_thm(c, t.cond_num_f, p + ".cond_num_f");
+    seal_thm(c, t.bit0_zero, p + ".bit0_zero");
+    seal_list(c, t.widths, p + ".widths");
+}
+
 void seal_BytesTheory(Checkpoint c, BytesTheory t, string p) {
     seal_WordTheory(c, t.wt, p + ".wt");
     seal_ListRec(c, t.lr, p + ".lr");
@@ -100,6 +136,34 @@ void seal_BytesTheory(Checkpoint c, BytesTheory t, string p) {
     seal_thm(c, t.unle_def, p + ".unle_def");
     seal_thm(c, t.unle_len, p + ".unle_len");
     seal_thm(c, t.word_bytes, p + ".word_bytes");
+}
+
+void seal_CallFrame(Checkpoint c, CallFrame t, string p) {
+    seal_FnFrame(c, t.f, p + ".f");
+    seal_thm(c, t.ret_slot, p + ".ret_slot");
+    seal_thm(c, t.call_run, p + ".call_run");
+}
+
+void seal_CapCalls(Checkpoint c, CapCalls t, string p) {
+    seal_CapSem(c, t.cs, p + ".cs");
+    seal_thm(c, t.callr_def, p + ".callr_def");
+    seal_thm(c, t.ev_spec, p + ".ev_spec");
+    seal_thm(c, t.evc_def, p + ".evc_def");
+    seal_thm(c, t.stepc_def, p + ".stepc_def");
+    seal_thm(c, t.execc_spec, p + ".execc_spec");
+    seal_thm(c, t.call_def, p + ".call_def");
+    seal_thm(c, t.acons_def, p + ".acons_def");
+    seal_thm(c, t.anil_def, p + ".anil_def");
+    seal_thm(c, t.nc_spec, p + ".nc_spec");
+    seal_thm(c, t.ev_agree, p + ".ev_agree");
+    seal_thm(c, t.nc_kids, p + ".nc_kids");
+    seal_thm(c, t.step_cong, p + ".step_cong");
+    seal_thm(c, t.exec_agree, p + ".exec_agree");
+    seal_thm(c, t.ev_mono, p + ".ev_mono");
+    seal_thm(c, t.stepc_mono, p + ".stepc_mono");
+    seal_thm(c, t.exec_mono, p + ".exec_mono");
+    seal_thm(c, t.diverges_def, p + ".diverges_def");
+    seal_list(c, t.rw, p + ".rw");
 }
 
 void seal_CapSem(Checkpoint c, CapSem t, string p) {
@@ -175,6 +239,11 @@ void seal_CcN(Checkpoint c, CcN t, string p) {
     seal_thm(c, t.fst2, p + ".fst2");
 }
 
+void seal_CeCalls(Checkpoint c, CeCalls t, string p) {
+    seal_FnOk(c, t.o, p + ".o");
+    seal_thm(c, t.leaf_ok, p + ".leaf_ok");
+}
+
 void seal_CeCorrect(Checkpoint c, CeCorrect t, string p) {
     seal_CompileE(c, t.c, p + ".c");
     seal_ArithDP(c, t.dp, p + ".dp");
@@ -200,6 +269,24 @@ void seal_CheckedTheory(Checkpoint c, CheckedTheory t, string p) {
     seal_thm(c, t.sub_self, p + ".sub_self");
     seal_thm(c, t.add_zero, p + ".add_zero");
     seal_thm(c, t.add_zero_ok, p + ".add_zero_ok");
+}
+
+void seal_CompileC(Checkpoint c, CompileC t, string p) {
+    seal_CompileE(c, t.c, p + ".c");
+    seal_CapCalls(c, t.k, p + ".k");
+    seal_ArithDP(c, t.dp, p + ".dp");
+    seal_thm(c, t.isleaf_spec, p + ".isleaf_spec");
+    seal_thm(c, t.nargs_spec, p + ".nargs_spec");
+    seal_thm(c, t.vd_def, p + ".vd_def");
+    seal_thm(c, t.cec_spec, p + ".cec_spec");
+    seal_thm(c, t.vd_zero, p + ".vd_zero");
+    seal_thm(c, t.cec_agree, p + ".cec_agree");
+    seal_thm(c, t.cec_call, p + ".cec_call");
+    seal_thm(c, t.cec_acons, p + ".cec_acons");
+    seal_thm(c, t.nargs_acons, p + ".nargs_acons");
+    seal_thm(c, t.nargs_anil, p + ".nargs_anil");
+    seal_thm(c, t.isleaf_acons, p + ".isleaf_acons");
+    seal_thm(c, t.isleaf_anil, p + ".isleaf_anil");
 }
 
 void seal_CompileE(Checkpoint c, CompileE t, string p) {
@@ -274,6 +361,16 @@ void seal_CompileS(Checkpoint c, CompileS t, string p) {
     seal_thm(c, t.store_ok, p + ".store_ok");
 }
 
+void seal_CompileSC(Checkpoint c, CompileSC t, string p) {
+    seal_CompileS(c, t.x, p + ".x");
+    seal_CompileC(c, t.q, p + ".q");
+    seal_thm(c, t.csxc_spec, p + ".csxc_spec");
+    seal_thm(c, t.fnc_def, p + ".fnc_def");
+    seal_thm(c, t.fncc_def, p + ".fncc_def");
+    seal_thm(c, t.csxc_agree, p + ".csxc_agree");
+    seal_thm(c, t.fncc_agree, p + ".fncc_agree");
+}
+
 void seal_CondTheory(Checkpoint c, CondTheory t, string p) {
     seal_PairTheory(c, t.pt, p + ".pt");
     seal_thm(c, t.cond_def, p + ".cond_def");
@@ -303,6 +400,25 @@ void seal_CsCorrect(Checkpoint c, CsCorrect t, string p) {
     seal_thm(c, t.correct, p + ".correct");
 }
 
+void seal_DefAssign(Checkpoint c, DefAssign t, string p) {
+    seal_CapCalls(c, t.k, p + ".k");
+    seal_thm(c, t.dax_spec, p + ".dax_spec");
+    seal_thm(c, t.da_ev, p + ".da_ev");
+    seal_thm(c, t.ds_spec, p + ".ds_spec");
+    seal_thm(c, t.ds_pair, p + ".ds_pair");
+    seal_thm(c, t.ds_mono, p + ".ds_mono");
+    seal_thm(c, t.reseq_def, p + ".reseq_def");
+    seal_thm(c, t.rs_stop, p + ".rs_stop");
+    seal_thm(c, t.rs_norm, p + ".rs_norm");
+    seal_thm(c, t.rs_weaken, p + ".rs_weaken");
+    seal_thm(c, t.rs_stopped, p + ".rs_stopped");
+    seal_thm(c, t.rs_assign, p + ".rs_assign");
+    seal_thm(c, t.da_exec, p + ".da_exec");
+    seal_list(c, t.rw, p + ".rw");
+    seal_list(c, t.bools, p + ".bools");
+    seal_list(c, t.condb, p + ".condb");
+}
+
 void seal_DivTheory(Checkpoint c, DivTheory t, string p) {
     seal_OrderTheory(c, t.ot, p + ".ot");
     seal_thm(c, t.num_cases, p + ".num_cases");
@@ -318,6 +434,10 @@ void seal_DivTheory(Checkpoint c, DivTheory t, string p) {
     seal_thm(c, t.le_add_rcancel, p + ".le_add_rcancel");
     seal_thm(c, t.lt_add_rcancel, p + ".lt_add_rcancel");
     seal_thm(c, t.le_add, p + ".le_add");
+}
+
+void seal_Ev(Checkpoint c, Ev t, string p) {
+    seal_thm(c, t.th, p + ".th");
 }
 
 void seal_Eval(Checkpoint c, Eval t, string p) {
@@ -373,6 +493,20 @@ void seal_FnFrame(Checkpoint c, FnFrame t, string p) {
     seal_thm(c, t.pa_rsp, p + ".pa_rsp");
     seal_thm(c, t.pa_slot, p + ".pa_slot");
     seal_thm(c, t.pa_top, p + ".pa_top");
+}
+
+void seal_FnOk(Checkpoint c, FnOk t, string p) {
+    seal_CompileSC(c, t.z, p + ".z");
+    seal_StackBudget(c, t.b, p + ".b");
+    seal_thm(c, t.progat_def, p + ".progat_def");
+    seal_thm(c, t.argst_def, p + ".argst_def");
+    seal_thm(c, t.fnok_def, p + ".fnok_def");
+    seal_thm(c, t.progat_at, p + ".progat_at");
+    seal_thm(c, t.arity_spec, p + ".arity_spec");
+    seal_thm(c, t.shp_spec, p + ".shp_spec");
+    seal_thm(c, t.frc_def, p + ".frc_def");
+    seal_thm(c, t.sepc_def, p + ".sepc_def");
+    seal_thm(c, t.corrc_def, p + ".corrc_def");
 }
 
 void seal_Fuel(Checkpoint c, Fuel t, string p) {
@@ -579,6 +713,25 @@ void seal_ScN(Checkpoint c, ScN t, string p) {
     seal_list(c, t.rw, p + ".rw");
 }
 
+void seal_Sha256Spec(Checkpoint c, Sha256Spec t, string p) {
+    seal_Word32(c, t.w, p + ".w");
+    seal_thm(c, t.ch_def, p + ".ch_def");
+    seal_thm(c, t.maj_def, p + ".maj_def");
+    seal_thm(c, t.bsig0_def, p + ".bsig0_def");
+    seal_thm(c, t.bsig1_def, p + ".bsig1_def");
+    seal_thm(c, t.ssig0_def, p + ".ssig0_def");
+    seal_thm(c, t.ssig1_def, p + ".ssig1_def");
+    seal_thm(c, t.k_def, p + ".k_def");
+    seal_thm(c, t.h_def, p + ".h_def");
+}
+
+void seal_StackBudget(Checkpoint c, StackBudget t, string p) {
+    seal_CallFrame(c, t.k, p + ".k");
+    seal_thm(c, t.w2n_sub, p + ".w2n_sub");
+    seal_thm(c, t.stkb_def, p + ".stkb_def");
+    seal_thm(c, t.stkb_call, p + ".stkb_call");
+}
+
 void seal_StackTheory(Checkpoint c, StackTheory t, string p) {
     seal_ExprTheory(c, t.et, p + ".et");
     seal_ListRec(c, t.lr, p + ".lr");
@@ -705,6 +858,32 @@ void seal_Two(Checkpoint c, Two t, string p) {
     seal_thm(c, t.value, p + ".value");
 }
 
+void seal_Word32(Checkpoint c, Word32 t, string p) {
+    seal_BitsTheory(c, t.bt, p + ".bt");
+    seal_thm(c, t.and_def, p + ".and_def");
+    seal_thm(c, t.or_def, p + ".or_def");
+    seal_thm(c, t.xor_def, p + ".xor_def");
+    seal_thm(c, t.not_def, p + ".not_def");
+    seal_thm(c, t.shr_def, p + ".shr_def");
+    seal_thm(c, t.rotr_def, p + ".rotr_def");
+    seal_thm(c, t.add_def, p + ".add_def");
+    seal_thm(c, t.shl_def, p + ".shl_def");
+    seal_thm(c, t.and_lt, p + ".and_lt");
+    seal_thm(c, t.or_lt, p + ".or_lt");
+    seal_thm(c, t.xor_lt, p + ".xor_lt");
+    seal_thm(c, t.not_lt, p + ".not_lt");
+    seal_thm(c, t.add_lt, p + ".add_lt");
+    seal_thm(c, t.shl_lt, p + ".shl_lt");
+    seal_thm(c, t.rotr_lt, p + ".rotr_lt");
+    seal_thm(c, t.exp_nz, p + ".exp_nz");
+    seal_thm(c, t.div_exp_0, p + ".div_exp_0");
+    seal_thm(c, t.div_exp_suc, p + ".div_exp_suc");
+    seal_thm(c, t.mod_exp_0, p + ".mod_exp_0");
+    seal_thm(c, t.mod_exp_suc, p + ".mod_exp_suc");
+    seal_thm(c, t.mul_exp_0, p + ".mul_exp_0");
+    seal_thm(c, t.mul_exp_suc, p + ".mul_exp_suc");
+}
+
 void seal_WordCmp(Checkpoint c, WordCmp t, string p) {
     seal_WordTheory(c, t.wt, p + ".wt");
     seal_thm(c, t.lo_def, p + ".lo_def");
@@ -809,6 +988,9 @@ void seal_X64M(Checkpoint c, X64M t, string p) {
     seal_thm(c, t.step_jcc, p + ".step_jcc");
     seal_thm(c, t.step_panic, p + ".step_panic");
     seal_thm(c, t.push_pop, p + ".push_pop");
+    seal_thm(c, t.call_step, p + ".call_step");
+    seal_thm(c, t.ret_step, p + ".ret_step");
+    seal_thm(c, t.call_return, p + ".call_return");
     seal_thm(c, t.add_block_ok, p + ".add_block_ok");
     seal_thm(c, t.add_block_trap, p + ".add_block_trap");
     seal_thm(c, t.sub_block_ok, p + ".sub_block_ok");

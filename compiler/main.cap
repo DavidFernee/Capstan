@@ -93,42 +93,6 @@ string seachest_builtins_path(List<string> files) {
     return want;
 }
 
-// True if path is a file of some lib/seachest/ directory on disk that the hash and password
-// builtins run (a file of the compiler's built-in copy, compiler/seachest_embed.cap) and its text
-// differs from that copy. The builtins then always run exactly the compiler's Seachest: a
-// dependency that ships its own lib/seachest/ next to an api.cap cannot substitute any of it,
-// and a program that loads the real lib/seachest/ shares one copy with the builtins.
-//
-// Every other file of a lib/seachest/ directory is pinned too: its SHA-256 must be the one
-// compiler/seachest_embed.cap records for its name (seachest_pinned_sha256), and a name with
-// no pin is not part of Seachest. So a modified api.cap, algorithm file or extra file is
-// refused before it is compiled, and the integrity test, which checks the image against
-// what was compiled, then also attests that what was compiled is Seachest as released.
-bool seachest_copy_differs(string path, Tainted src) {
-    int pre = SEACHEST_EMBED_DIR.len();
-    if (path.len() > pre && path.slice(0, pre) == SEACHEST_EMBED_DIR) { return false; }
-    if (!path_in_seachest(path)) { return false; }
-    string name = seachest_rel(path);
-    if (let want = seachest_embedded(name)) {
-        if (src != taint(want)) { return true; }
-    }
-    string pin = seachest_pinned_sha256(name);
-    if (pin == "") { return true; }
-    List<int> bytes = new List<int>();
-    for (int i = 0; i < src.len(); i += 1) { bytes.push(src.at(i)); }
-    return seachest_hex(sc_sha256(bytes)) != pin;
-}
-
-string seachest_hex(List<int> b) {
-    string digits = "0123456789abcdef";
-    List<string> parts = new List<string>();
-    for (int i = 0; i < b.len(); i += 1) {
-        parts.push(digits.slice(b[i] >>> 4, (b[i] >>> 4) + 1));
-        parts.push(digits.slice(b[i] & 15, (b[i] & 15) + 1));
-    }
-    return join(parts, "");
-}
-
 string base_name(string path) { return path.slice(dir_of(path).len(), path.len()); }
 
 string dir_of(string path) {
@@ -212,7 +176,27 @@ int main() {
         println("capstanc: " + cmd + " needs -o out.c");
         return 2;
     }
+    // compile returns before the output is joined and written, so its syntax tree and
+    // checker are unreachable by then: the collector can reclaim them for the output.
+    Emitted em = new Emitted{parts: new List<string>()};
+    int status = compile(ctx, cmd, paths, rt_path, map_path, em);
+    if (status != 0 || cmd == "check") { return status; }
+    string data = "";
+    if (em.parts.len() == 1) { data = em.parts[0]; } else { data = join(em.parts, ""); }
+    em.parts = new List<string>();
+    if (!write_file(out, data)) {
+        println("capstanc: cannot write " + out);
+        return 1;
+    }
+    return 0;
+}
 
+// What compile produced: the output file's contents, in parts.
+struct Emitted { List<string> parts; }
+
+// Load, check and generate code for paths. Diagnostics go to standard output; the result
+// goes into em, for main to write. 0 on success.
+int compile(Ctx ctx, string cmd, List<string> paths, string rt_path, string map_path, Emitted em) {
     CompileBudget budget = new_compile_budget();
     List<Node> decls = new List<Node>();
     Map<int> loaded = new Map<int>();
@@ -320,20 +304,13 @@ int main() {
             if (ctx.files[f] == rt_path) { rt_file = f; }
         }
         if (let image = native_generate(c, decls, rt_file, map_path)) {
-            if (!write_file(out, image)) {
-                println("capstanc: cannot write " + out);
-                return 1;
-            }
+            em.parts.push(image);
             return 0;
         }
         print_diags(ctx);
         println(int_to_str(error_count(ctx)) + " error(s); no executable written");
         return 1;
     }
-    string code = generate(c, decls, cmd == "test");
-    if (!write_file(out, code)) {
-        println("capstanc: cannot write " + out);
-        return 1;
-    }
+    em.parts = generate_lines(c, decls, cmd == "test");
     return 0;
 }

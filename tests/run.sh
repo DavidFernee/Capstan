@@ -50,7 +50,7 @@ WFLAGS="-O2 -std=gnu11 $HARDEN_FLAGS -Wall -Wextra -Werror -Wno-unused-function 
 SAN="-O1 -g -std=gnu11 $HARDEN_FLAGS -w -fsanitize=address,undefined -fno-sanitize-recover=all -I$ROOT/runtime"
 export ASAN_OPTIONS=detect_leaks=0:detect_stack_use_after_return=0
 PY="python3 -I"
-SRC=$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,native,seachest_embed}.cap "$ROOT"/lib/seachest/sha256.cap "$ROOT"/compiler/main.cap)
+SRC=$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,native,seachest_embed}.cap "$ROOT"/lib/seachest/sha256.cap "$ROOT"/compiler/{seachest_pin,main}.cap)
 # The compiler reaches Seachest's internals (its loader pins Seachest's files by SHA-256 and its
 # native backend seals Seachest's image), which only a build that says so may do.
 SRCF="--seachest-tests $SRC"
@@ -418,6 +418,11 @@ if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
   else
     bad "candidate aggregate CLI and complete compiler admission probe" "$out"
   fi
+  if out="$($PY "$ROOT/tests/unit/native_workspace_seachest.py" "$ROOT" 2>&1)"; then
+    ok "scalar and aggregate workspace Seachest source rejection"
+  else
+    bad "native workspace Seachest source rejection" "$out"
+  fi
 fi
 
 section "Candidate native scalar record CFG lowering"
@@ -658,11 +663,25 @@ fi
 
 fi  # shard rest
 if in_shard native; then  # shard native
+section "Production native code-label fixups"
+if out="$( "$ROOT/bin/capstan" test --seachest-tests "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/compiler/ranges.cap" "$ROOT/compiler/codegen.cap" "$ROOT/compiler/native.cap" "$ROOT/compiler/seachest_embed.cap" "$ROOT/lib/seachest/sha256.cap" "$ROOT/compiler/seachest_pin.cap" "$ROOT/tests/native/rel32_fixups.cap" 2>&1)"; then
+  ok "production rel32 boundaries and failure atomicity"
+else
+  bad "production rel32 fixups" "$out"
+fi
+
 section "Capstan-native verification: direct machine-code encoding"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/native_rel32.cap" "$ROOT/verification/native_register_encoding.cap" "$ROOT/verification/native_relocation.cap" "$ROOT/verification/native_binary_fields.cap" "$ROOT/verification/native_elf64.cap" "$ROOT/verification/native_exit_image.cap" "$ROOT/verification/native_link_model.cap" "$ROOT/verification/native_alu_encoding.cap" "$ROOT/verification/native_checked_alu.cap" "$ROOT/verification/native_mul_frame.cap" 2>&1)"; then
   ok "direct native machine-code and ELF encoding regression tests"
 else
   bad "direct native machine-code and ELF encoding regression tests" "$out"
+fi
+
+section "Native backend: production rel32 fixup range and rejection"
+if out="$( "$ROOT/bin/capstan" test --seachest-tests $SRC "$ROOT/verification/native_backend_fixup.cap" 2>&1)"; then
+  ok "production native fixups accept signed endpoints and reject out-of-range displacements atomically"
+else
+  bad "production native fixup range checks" "$out"
 fi
 
 if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_direct_elf_tests.cap" 2>&1)"; then
@@ -803,6 +822,11 @@ if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lex
       ok "native CLI rejects lexical parent-directory import traversal"
     else
       bad "native CLI import confinement" "$(cat "$tmp/native-import.out")"
+    fi
+    if out="$($PY "$ROOT/tests/unit/native_seachest_loader.py" 2>&1)"; then
+      ok "$out"
+    else
+      bad "native Seachest source pinning" "$out"
     fi
 
     native_workspace="$tmp/native-workspace"
@@ -1067,14 +1091,14 @@ else bad "HOL kernel" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
 if out="$("$ROOT/bin/capstan" test "$ROOT/lib/hol/bool_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
   ok "basic logic (lib/hol/bool.cap) $(tail -1 <<<"$out"): derived rules, and a first theorem proved from scratch"
 else bad "HOL basic logic" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
-HOL_LIBS=(rewrite:"rewriting (matching, instantiation, depth rewriting, beta)" classical:"classical logic (excluded middle derived from the choice axiom)" taut:"tautology checker" parse:"term parser with type inference" quant:"existential reasoning" nums:"natural numbers from the axiom of infinity: the Peano properties" arith:"arithmetic: addition and multiplication by recursion, their laws by induction" order:"order, predecessor and subtraction" pairs:"pairs: the product type, equality, FST and SND" div:"division with remainder, DIV and MOD" exp:"exponentiation and its laws" numeral:"binary numerals: 2 EXP 64 computed by proof" lemmas:"order lemmas, uniqueness of quotient and remainder" word:"64-bit words: modular addition and multiplication" wordlaws:"remainder laws; word addition and multiplication associate and distribute" wordcmp:"unsigned and signed word comparison" checked:"checked arithmetic: the overflow rules and their laws" int:"the integers: a new type of equivalence classes, its ring and order laws" sval:"signed values of words; checked +, - and * exact unless the true result is out of range" x64:"x86-64 add, sub and imul: OF is exactly overflow of the true result" arith_dp:"a proof-producing decision procedure for linear arithmetic over num" cap_sem:"the semantics of a Capstan subset: checked int expressions, assignment, if, while, return" x64cmp:"x86-64 cmp with setl/setle/sete is the true signed comparison" x64m:"an x86-64 machine model; the checked + - * blocks native code emits" compile_e:"the model compiler for expressions, with native.cap's templates" wordring:"group laws for 64-bit words" ce_correct:"correctness of the model compiler for every expression" fuel:"fuel monotonicity for statement execution" compile_s:"the model compiler for statements, with native.cap's templates" cs_correct:"correctness of the model compiler for every well-formed statement" fn_frame:"the function frame: prologue, epilogue and frame addresses" fn_correct:"correctness of the model compiler for a function" manifest:"the key-theorem manifest: specification closures, same-named definitions told apart" list:"lists: NIL and CONS distinct, CONS injective, induction" listrec:"list recursion, LENGTH and APPEND" cond:"the conditional and pair surjectivity" tree:"binary trees: LEAF and NODE distinct and injective, induction" treerec:"recursion on binary trees" expr:"expressions over 64-bit words and their evaluator" stack:"a verified compiler from expressions to a stack machine" stackv:"the verified compiler with variables" stmt:"verified compilation of assignment programs over a store" regs:"a verified compiler to a register machine" bytes:"little-endian bytes: the eight bytes of a word decode to it")
+HOL_LIBS=(rewrite:"rewriting (matching, instantiation, depth rewriting, beta)" classical:"classical logic (excluded middle derived from the choice axiom)" taut:"tautology checker" parse:"term parser with type inference" quant:"existential reasoning" nums:"natural numbers from the axiom of infinity: the Peano properties" arith:"arithmetic: addition and multiplication by recursion, their laws by induction" order:"order, predecessor and subtraction" pairs:"pairs: the product type, equality, FST and SND" div:"division with remainder, DIV and MOD" exp:"exponentiation and its laws" numeral:"binary numerals: 2 EXP 64 computed by proof" lemmas:"order lemmas, uniqueness of quotient and remainder" word:"64-bit words: modular addition and multiplication" wordlaws:"remainder laws; word addition and multiplication associate and distribute" wordcmp:"unsigned and signed word comparison" checked:"checked arithmetic: the overflow rules and their laws" int:"the integers: a new type of equivalence classes, its ring and order laws" sval:"signed values of words; checked +, - and * exact unless the true result is out of range" x64:"x86-64 add, sub and imul: OF is exactly overflow of the true result" arith_dp:"a proof-producing decision procedure for linear arithmetic over num" cap_sem:"the semantics of a Capstan subset: checked int expressions, assignment, if, while, return" x64cmp:"x86-64 cmp with setl/setle/sete is the true signed comparison" x64m:"an x86-64 machine model; the checked + - * blocks native code emits" compile_e:"the model compiler for expressions, with native.cap's templates" wordring:"group laws for 64-bit words" ce_correct:"correctness of the model compiler for every expression" fuel:"fuel monotonicity for statement execution" compile_s:"the model compiler for statements, with native.cap's templates" cs_correct:"correctness of the model compiler for every well-formed statement" fn_frame:"the function frame: prologue, epilogue and frame addresses" fn_correct:"correctness of the model compiler for a function" compile_c:"the model compiler with calls: stage 1's on every tree without calls" compile_sc:"the statement and function compilers with calls: stage 1's on every program without calls" call_frame:"calls on the machine model: the return slot survives the callee, and a call returns to the instruction after it" da:"definite assignment: an expression depends only on the variables it reads (callee locals start anywhere)" stack_budget:"the stack budget for calls: a callee entered below its caller's pushes has the rest of the budget" fn_ok:"the statements of theorems 4' to 6': the program in place (PROGAT), a callee's arguments (ARGST) and every function behaving as the semantics says (FNOK)" ce_calls:"theorem 4' with calls, case by case: the leaves (a literal, a variable read through the frame)" cap_calls:"the semantics with calls (stage 2): it agrees with stage 1 on every program without calls" manifest:"the key-theorem manifest: specification closures, same-named definitions told apart" list:"lists: NIL and CONS distinct, CONS injective, induction" listrec:"list recursion, LENGTH and APPEND" cond:"the conditional and pair surjectivity" tree:"binary trees: LEAF and NODE distinct and injective, induction" treerec:"recursion on binary trees" expr:"expressions over 64-bit words and their evaluator" stack:"a verified compiler from expressions to a stack machine" stackv:"the verified compiler with variables" stmt:"verified compilation of assignment programs over a store" regs:"a verified compiler to a register machine" bytes:"little-endian bytes: the eight bytes of a word decode to it" bits:"bits: ODD, BITW for bitwise operations on k-bit words, its bound, and evaluation on numerals" word32:"32-bit words: SHA-256's operations, their bounds, and evaluation on numerals" sha256_spec:"SHA-256's functions and constants as FIPS 180-4 defines them, evaluated on numerals")
 # The libraries are independent `capstan test` runs (each re-proves the libraries it imports), so
 # they run in parallel, CAPSTAN_JOBS at a time (default: the number of CPUs), the longest first.
 # Results are reported in the order above, with the same pass condition as one at a time.
 HOL_JOBS="${CAPSTAN_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)}"
 # macOS runners have 7 GB: at most two of the large libraries (~0.8 GB each, more on macOS) at once.
 [[ -z "${CAPSTAN_JOBS:-}" && "$(uname -s)" == Darwin && "$HOL_JOBS" -gt 2 ]] && HOL_JOBS=2
-HOL_FIRST=" fn_correct cs_correct compile_s ce_correct fn_frame compile_e x64m "
+HOL_FIRST=" ce_calls fn_ok fn_correct cs_correct compile_sc compile_s ce_correct cap_calls compile_c da stack_budget call_frame fn_frame compile_e x64m "
 mkdir -p "$tmp/holpar"
 { for lib in "${HOL_LIBS[@]}"; do n="${lib%%:*}"; [[ "$HOL_FIRST" != *" $n "* ]] || echo "$n"; done
   for lib in "${HOL_LIBS[@]}"; do n="${lib%%:*}"; [[ "$HOL_FIRST" == *" $n "* ]] || echo "$n"; done; } |
@@ -1294,6 +1318,10 @@ PYEOF
   if out="$($PY "$ROOT/tests/native/checked_collector.py" "$ROOT" "$C" "$tmp/checked-collector" 2>&1)"; then
     ok "native collector: $out"
   else bad "native collector checked memory" "$out"; fi
+  # Run-time state starts zero whatever the executable file holds (review of #821).
+  if out="$($PY "$ROOT/tests/native/runtime_words.py" "$ROOT" "$C" 2>&1)"; then
+    ok "$out"
+  else bad "native run-time words" "$out"; fi
   # Milestones N2-N4: the whole compiler, compiled natively.
   if "$C" native -o "$tmp/capn1" --rt "$NRT" $SRCF >"$tmp/capn.err" 2>&1 && chmod +x "$tmp/capn1"; then
     # N2: the same diagnostics, status and generated C as the C-built compiler on every source.
@@ -1449,6 +1477,7 @@ if out="$($PY "$ROOT/tests/seachest/check.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok
 if out="$($PY "$ROOT/tests/unit/seachest_builtins_integrity.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "seachest builtins integrity: $out"; else bad "seachest builtins integrity" "$out"; fi
 if out="$($PY "$ROOT/tests/seachest/inventory.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "seachest inventory" "$out"; fi
 if out="$($PY "$ROOT/tools/seachest/embed.py" --check 2>&1)"; then ok "$out"; else bad "seachest embedded copy" "$out"; fi
+if out="$($PY "$ROOT/tests/unit/seachest_acvp_verdicts.py" 2>&1)"; then ok "$out"; else bad "seachest ACVP verdict handling" "$out"; fi
 # Each Seachest algorithm stage has its own tests/seachest/<stage>/check.py, run with the same
 # arguments as check.py above.
 for sc in "$ROOT"/tests/seachest/*/check.py; do
@@ -1815,4 +1844,3 @@ fi
 fi  # shard rest
 echo "$pass passed, $fail failed$([[ "$SHARD" != all ]] && echo " (shard $SHARD)")"
 [[ $fail -eq 0 ]]
-

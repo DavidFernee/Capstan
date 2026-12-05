@@ -801,7 +801,7 @@ SeachestEncapsulation seachest_kem_encapsulate(SeachestModule m, int kind, List<
         case Ok(ct, secret, _ok) {
             List<int> derived = seachest_kem_kdf(kind, SEACHEST_KEM_LABEL, secret, public_key, ct, info, length);
             sc_ct_wipe(secret);
-            return SeachestEncapsulation.Ok(ct, derived, seachest_approved(m));
+            return SeachestEncapsulation.Ok(ct, derived, seachest_approved(m) && length <= SEACHEST_MAX_APPROVED_KDF_OUTPUT);
         }
         case Error(why) { return SeachestEncapsulation.Error(why); }
     }
@@ -854,7 +854,7 @@ SeachestBytes seachest_kem_decapsulate(SeachestModule m, SeachestKemKey key, Lis
         case Ok(secret, _ok) {
             List<int> derived = seachest_kem_kdf(kind, SEACHEST_KEM_LABEL, secret, seachest_kem_public_key(key), ciphertext, info, length);
             sc_ct_wipe(secret);
-            return SeachestBytes.Ok(derived, key.approved && seachest_approved(m));
+            return SeachestBytes.Ok(derived, key.approved && seachest_approved(m) && length <= SEACHEST_MAX_APPROVED_KDF_OUTPUT);
         }
         case Error(why) { return SeachestBytes.Error(why); }
     }
