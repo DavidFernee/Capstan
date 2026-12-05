@@ -1,0 +1,165 @@
+// The model compiler with calls (docs/architecture/E2E-CALLS.md, stage 2 step 4).
+//
+// CEC e pm E k is the code native.cap emits for expression e (with calls) placed at k, in a function
+// with pm parameters, where E f is the index at which function f's code starts:
+//
+//     LIT w, VAR x     as CE, but a variable is read at VD pm x: parameter x < pm in place at
+//                      [rbp + 16 + 8 (pm-1-x)] (arg_disp), local x >= pm at slot x - pm (new_slot)
+//     operators        as CE
+//     CALL f args      each argument's code, then push rax (ACONS e rest); then call (E f); then
+//                      add rsp, 8n when there are n > 0 arguments (tdrop); the value is in rax
+//
+// ISLEAF and NARGS read an argument list's shape (ANIL, the empty list, is a leaf and emits no code).
+// Proved: on a tree without calls the compiler is stage 1's,
+//
+//     |- !e. NC e ==> !E k. CEC e 0 E k = CE e k        (cec_agree)
+//
+// so theorem 4 holds for CEC on such trees as stated; and the equations for CALL, ACONS and ANIL
+// (cec_call, cec_acons, NARGS and ISLEAF on them). Untrusted, like the other libraries.
+
+import "compile_e.cap";
+import "cap_calls.cap";
+
+struct CompileC {
+    CompileE c;
+    CapCalls k;
+    HolContext ctx;
+    ArithDP dp;
+    Thm? isleaf_spec;
+    Thm? nargs_spec;
+    Thm? vd_def;
+    Thm? cec_spec;
+    Thm? vd_zero;
+    Thm? cec_agree;
+    // the equations on the call constructors
+    Thm? cec_call;
+    Thm? cec_acons;
+    Thm? nargs_acons;
+    Thm? nargs_anil;
+    Thm? isleaf_acons;
+    Thm? isleaf_anil;
+}
+
+HolTerm cct2(CompileC q, string s) { return atm(q.ctx, s); }
+
+CompileC compile_c() {
+    CompileE c = compile_e();
+    return compile_c_from(c, cap_calls_from(c.cs));
+}
+
+CompileC compile_c_from(CompileE c, CapCalls k) {
+    HolContext ctx = c.ctx;   // its variables (c, t1, t2, k, x) are declared there
+    List<string> names = new List<string>();
+    names.push("NC");
+    names.push("CALL");
+    names.push("ACONS");
+    names.push("ANIL");
+    for (int i = 0; i < names.len(); i += 1) { ctx_add_const(ctx, names[i], const_named(k.ctx, names[i])); }
+    CompileC q = new CompileC{c: c, k: k, ctx: ctx, dp: arith_dp_from(c.cs.sv.it.lt), isleaf_spec: none, nargs_spec: none, vd_def: none, cec_spec: none, vd_zero: none, cec_agree: none, cec_call: none, cec_acons: none, nargs_acons: none, nargs_anil: none, isleaf_acons: none, isleaf_anil: none};
+    cc2_define(q);
+    cc2_agree(q);
+    cc2_eqns(q);
+    return q;
+}
+
+void cc2_define(CompileC q) {
+    HolContext ctx = q.ctx;
+    CapSem cs = q.c.cs;
+    HolType num = hol_type_of(cct2(q, "0"));
+    HolType lab = hol_type_of(cct2(q, "(0, (0, n2w 0))"));
+    HolType lst = hol_type_of(cct2(q, "CONS I_NOP NIL"));
+    HolType ent = hol_ty_fun(num, num);
+    tdeclare(ctx, "pm", num);
+    tdeclare(ctx, "E", ent);
+    tdeclare(ctx, "ib1 ib2", hol_ty_bool());
+    tdeclare(ctx, "na1 na2", num);
+    HolType cb = hol_ty_fun(num, hol_ty_fun(ent, hol_ty_fun(num, lst)));
+    tdeclare(ctx, "u1 u2", cb);
+    // ISLEAF, NARGS
+    Thm? rb = hol_inst_type_opt(ce_nm("L", "B"), ce_ty2(lab, hol_ty_bool()), cs.tr.recursion);
+    q.isleaf_spec = new_spec(ctx, "ISLEAF", rewrite_rule(new List<Thm>(), spec(cct2(q, "\\ib1 ib2 c t1 t2. F"), spec(cct2(q, "\\c. T"), rb))));
+    Thm? rn = hol_inst_type_opt(ce_nm("L", "B"), ce_ty2(lab, num), cs.tr.recursion);
+    q.nargs_spec = new_spec(ctx, "NARGS", rewrite_rule(new List<Thm>(), spec(cct2(q, "\\na1 na2 c t1 t2. COND (FST c = " + ce_su(9) + ") (SUC na2) 0"), spec(cct2(q, "\\c. 0"), rn))));
+    // VD
+    q.vd_def = hol_new_definition("VD", cct2(q, "\\pm x. COND (x < pm) (n2w (16 + 8 * (pm - SUC x))) (SLOT (x - pm))"));
+    ctx_add_const(ctx, "VD", defined(q.vd_def));
+    // CEC
+    Thm? rc = hol_inst_type_opt(ce_nm("L", "B"), ce_ty2(lab, cb), cs.tr.recursion);
+    HolTerm lf = cct2(q, "\\c pm E k. COND (FST c = 0) (CONS (I_MOVI 0 (SND (SND c))) NIL) (CONS (I_LOAD 0 (VD pm (FST (SND c)))) NIL)");
+    string a1 = "(u1 pm E k)";
+    string kb = "(SUC (k + LENGTH " + a1 + "))";
+    string b = "(u2 pm E " + kb + ")";
+    string os = "(SUC (SUC (" + kb + " + LENGTH " + b + ")))";
+    string bin = "APPEND " + a1 + " (CONS (I_PUSH 0) (APPEND " + b + " (CONS (I_MOVR (SUC 0) 0) (CONS (I_POP 0) (OPTAIL (FST c) " + os + ")))))";
+    string args = "(COND (ISLEAF t1) NIL " + a1 + ")";
+    string drop = "(COND (NARGS t1 = 0) NIL (CONS (I_ADDI (" + ce_su(4) + ") (n2w (8 * NARGS t1))) NIL))";
+    string call = "APPEND " + args + " (CONS (I_CALL (E (FST (SND c)))) " + drop + ")";
+    string acons = "APPEND " + a1 + " (CONS (I_PUSH 0) (COND (ISLEAF t2) NIL " + b + "))";
+    HolTerm nf = cct2(q, "\\u1 u2 c t1 t2 pm E k. COND (FST c = " + ce_su(8) + ") (" + call + ") (COND (FST c = " + ce_su(9) + ") (" + acons + ") (" + bin + "))");
+    q.cec_spec = new_spec(ctx, "CEC", rewrite_rule(new List<Thm>(), spec(nf, spec(lf, rc))));
+}
+
+// VD 0 x = SLOT x, then CEC e 0 E k = CE e k by tree induction.
+void cc2_agree(CompileC q) {
+    HolContext ctx = q.ctx;
+    CompileE c = q.c;
+    CapSem cs = c.cs;
+    HolType lab = hol_type_of(cct2(q, "(0, (0, n2w 0))"));
+    HolType lst = hol_type_of(cct2(q, "CONS I_NOP NIL"));
+    List<Thm> vz = thms(q.vd_def, eqf_intro(arith_prove(q.dp, cct2(q, "~(x < 0)"))), spec(cct2(q, "x"), cs.sv.it.lt.nm.et.dt.ot.sub_0), none);
+    add_all(vz, thms(hol_inst_type_opt(ce_nm("A", ""), ce_ty1(hol_type_of(cct2(q, "n2w 0"))), cs.sv.cond.cond_f), none, none, none));
+    q.vd_zero = gen(cct2(q, "x"), rewrite_with(vz, cct2(q, "VD 0 x")));
+    List<Thm> rw = new List<Thm>();
+    add_all(rw, c.rw);
+    add_all(rw, thms(conjunct1(q.cec_spec), conjunct2(q.cec_spec), conjunct1(q.k.nc_spec), conjunct2(q.k.nc_spec)));
+    add_all(rw, thms(q.vd_zero, none, none, none));
+    string goal = "!E k. NC e ==> CEC e 0 E k = CE e k";
+    HolTerm agree_t = cct2(q, "\\e. " + goal);
+    // leaf: the label's tag decides; both sides read it the same way once VD 0 = SLOT
+    HolTerm gl = cct2(q, "CEC (LEAF c) 0 E k = CE (LEAF c) k");
+    Thm? leaf = gen(cct2(q, "c"), gen(cct2(q, "E"), gen(cct2(q, "k"), disch(cct2(q, "NC (LEAF c)"), eqt_elim(rewrite_with(rw, gl))))));
+    // node: NC rules out CALL and ACONS, so both are the operator template on equal children
+    HolTerm hyp = cct2(q, "(!E k. NC t1 ==> CEC t1 0 E k = CE t1 k) /\\ (!E k. NC t2 ==> CEC t2 0 E k = CE t2 k)");
+    HolTerm ncn = cct2(q, "NC (NODE c t1 t2)");
+    Thm? nc_eq = rewrite_rule(rw, hol_assume(ncn));
+    Thm? n8 = conjunct1(nc_eq);
+    Thm? n9 = conjunct1(conjunct2(nc_eq));
+    Thm? nc1 = conjunct1(conjunct2(conjunct2(nc_eq)));
+    Thm? nc2 = conjunct2(conjunct2(conjunct2(nc_eq)));
+    Thm? ih1 = gen(cct2(q, "k"), mp(spec(cct2(q, "k"), spec(cct2(q, "E"), conjunct1(hol_assume(hyp)))), nc1));
+    Thm? ih2 = gen(cct2(q, "k"), mp(spec(cct2(q, "k"), spec(cct2(q, "E"), conjunct2(hol_assume(hyp)))), nc2));
+    List<Thm> nr = new List<Thm>();
+    add_all(nr, rw);
+    add_all(nr, thms(eqf_intro(n8), eqf_intro(n9), ih1, ih2));
+    HolTerm gn = cct2(q, "CEC (NODE c t1 t2) 0 E k = CE (NODE c t1 t2) k");
+    Thm? nd = eqt_elim(rewrite_with(nr, gn));
+    Thm? node = gen(cct2(q, "c"), gen(cct2(q, "t1"), gen(cct2(q, "t2"), disch(hyp, gen(cct2(q, "E"), gen(cct2(q, "k"), disch(ncn, nd)))))));
+    Thm? ind = hol_inst_type_opt(ce_nm("L", ""), ce_ty1(lab), cs.tr.tt.induction);
+    Thm? ind_a = rewrite_rule(new List<Thm>(), spec(agree_t, ind));
+    q.cec_agree = mp(ind_a, conj(leaf, node));
+}
+
+// CEC, NARGS and ISLEAF on CALL, ACONS and ANIL, by unfolding the constructors.
+void cc2_eqns(CompileC q) {
+    CapCalls k = q.k;
+    List<Thm> rw = new List<Thm>();
+    add_all(rw, q.c.rw);
+    add_all(rw, thms(conjunct1(q.cec_spec), conjunct2(q.cec_spec), conjunct1(q.nargs_spec), conjunct2(q.nargs_spec)));
+    add_all(rw, thms(conjunct1(q.isleaf_spec), conjunct2(q.isleaf_spec), k.call_def, k.acons_def));
+    add_all(rw, thms(k.anil_def, none, none, none));
+    add_all(rw, k.rw);
+    HolContext ctx = q.ctx;
+    tdeclare(ctx, "f", hol_type_of(cct2(q, "0")));
+    tdeclare(ctx, "args r", hol_type_of(cct2(q, "e")));
+    q.cec_call = cc2_eq(q, rw, "CEC (CALL f args) pm E k = APPEND (COND (ISLEAF args) NIL (CEC args pm E k)) (CONS (I_CALL (E f)) (COND (NARGS args = 0) NIL (CONS (I_ADDI (" + ce_su(4) + ") (n2w (8 * NARGS args))) NIL)))");
+    q.cec_acons = cc2_eq(q, rw, "CEC (ACONS e r) pm E k = APPEND (CEC e pm E k) (CONS (I_PUSH 0) (COND (ISLEAF r) NIL (CEC r pm E (SUC (k + LENGTH (CEC e pm E k))))))");
+    q.nargs_acons = cc2_eq(q, rw, "NARGS (ACONS e r) = SUC (NARGS r)");
+    q.nargs_anil = cc2_eq(q, rw, "NARGS ANIL = 0");
+    q.isleaf_acons = cc2_eq(q, rw, "ISLEAF (ACONS e r) = F");
+    q.isleaf_anil = cc2_eq(q, rw, "ISLEAF ANIL = T");
+}
+
+// |- goal, proved by rewriting both sides to the same term.
+Thm? cc2_eq(CompileC q, List<Thm> rw, string goal) {
+    return eqt_elim(rewrite_with(rw, cct2(q, goal)));
+}
