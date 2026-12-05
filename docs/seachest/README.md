@@ -49,13 +49,17 @@ public file is `api.cap`.
   handle, and only a new process leaves it.
 - **The approved-service indicator** is on every result of the module's API. It is false
   in these cases:
-  - for a test handle, a C build, or a key made by another handle;
-  - for HKDF or PBKDF2 outside the parameter ranges in the ACVP registration;
+  - for a test handle, a C build, a build with `--seachest-tests`, or a key made by another handle;
+  - for HKDF or PBKDF2 outside the parameter ranges in the ACVP registration, or for
+    byte-returning key establishment above the registered output limit;
   - for AES-GCM sealing under an imported key, because the module can count its 2^32
     invocations only for keys it generated (IG C.H);
   - on a zeroised or failed handle.
+- **KEM-derived AES-256-GCM keys stay within the module.** The sender gets a key with
+  sealing invocations counted by the module. The receiver gets an open-only key.
 - **The builtins report through `seachest_builtins_approved()`** (#819). It is false
-  before the integrity test has run, in a C build, after a process-wide failure, and from
+  before the integrity test has run, in a C build or a build with `--seachest-tests`,
+  after a process-wide failure, and from
   the first builtin request outside the registration onwards (for example, a password
   shorter than 8 bytes).
 - **Zeroisation** of keys and of the whole module.
@@ -67,7 +71,8 @@ public file is `api.cap`.
     module file is refused however its path is written;
   - only a build that passes `--seachest-tests` may reach the internals, and then only
     from Seachest's own tests (`tests/seachest/`) and the compiler (`compiler/`). Of the
-    module's services, the failure-test service is likewise only for such builds.
+    module's services, the failure-test service and the test-only indicators are limited
+    to such builds.
 - **An integrity test.** At build time, the native backend seals a SHA-256 digest of the
   executable's code, the module's included, together with its ELF headers and its
   build-time data, the module's constants among them (#821). The module checks the digest
@@ -108,7 +113,7 @@ public file is `api.cap`.
 - **The noise source is Seachest's own CPU-jitter source** (`lib/seachest/jitter.cap`), the
   route David chose on 3 December 2026 ([ENTROPY.md](ENTROPY.md) gives the design and the
   data).
-  - A raw sample is the time a 16 MiB walk of at least 1,024 steps takes. The source
+  - A raw sample is the time a walk of at least 1,024 steps takes. The source
     calibrates the walk once per process, and refuses to start, so the module fails
     closed, on a clock or machine where no walk up to 65,536 steps gives enough variation.
   - SP 800-90B start-up and continuous health tests run on every sample at H = 3 bits per
@@ -163,10 +168,9 @@ public file is `api.cap`.
   machine. Each tested platform needs its own runs.
 - **The boundary trusts whoever runs the build.** `--seachest-tests` is a build option,
   so whoever controls the build can grant the internals to Seachest's tests and the
-  compiler. Building without it is a matter for the operator's procedures. A build compiled
-  with it still reports approved results; it should not, and that change is planned. The pins
-  stop a dependency in the same program from replacing or extending the module, but they
-  are not a defence against a modified compiler.
+  compiler. Such builds report every service and builtin result as unapproved. The pins
+  stop a dependency in the same program from replacing or extending the module. Integrity
+  of the compiler itself is part of the trusted build boundary.
 - **Only the native build is the module meant for validation.** The C build works and
   agrees with it, but it can't run the integrity test, so it reports every result as not
   approved.

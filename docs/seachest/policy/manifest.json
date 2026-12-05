@@ -366,10 +366,12 @@
     }
   ],
   "indicator": [
+    "builtin-production-build",
     "builtins-within-registration",
     "handle-from-open",
     "integrity-verified",
-    "key-from-same-handle"
+    "key-from-same-handle",
+    "service-production-build"
   ],
   "infrastructure": {
     "api.cap": "service-interface",
@@ -675,6 +677,73 @@
         "seachest_kem_decapsulate"
       ],
       "keyPurpose": "key-establishment"
+    },
+    "kem-aead": {
+      "algorithms": [
+        "AES-256-GCM",
+        "ENTROPY",
+        "HKDF",
+        "HMAC-SHA2",
+        "HMAC_DRBG",
+        "KAS-ECC-SSC",
+        "ML-KEM-1024",
+        "SHA2-256",
+        "SHA2-384",
+        "SHA3-256",
+        "SHA3-512",
+        "SHAKE128",
+        "SHAKE256"
+      ],
+      "bounds": {
+        "ciphertextBytes": {
+          "limit": {
+            "expression": "seachest_kem_ct_len(kind)"
+          },
+          "refuse": "!=",
+          "subject": "ciphertext.len()",
+          "unit": "bytes"
+        },
+        "infoBytesMax": {
+          "limit": {
+            "constant": "SEACHEST_MAX_INFO",
+            "value": 1024
+          },
+          "refuse": ">",
+          "subject": "info.len()",
+          "unit": "bytes"
+        },
+        "outputBytesMax": {
+          "limit": {
+            "constant": "SEACHEST_MAX_DERIVED",
+            "value": 1024
+          },
+          "refuse": ">",
+          "subject": "length",
+          "unit": "bytes"
+        },
+        "outputBytesMin": {
+          "limit": {
+            "constant": "SEACHEST_MIN_DERIVED",
+            "value": 16
+          },
+          "refuse": "<",
+          "subject": "length",
+          "unit": "bytes"
+        },
+        "publicKeyBytes": {
+          "limit": {
+            "expression": "seachest_kem_public_len(kind)"
+          },
+          "refuse": "!=",
+          "subject": "public_key.len()",
+          "unit": "bytes"
+        }
+      },
+      "functions": [
+        "seachest_kem_encapsulate_aead",
+        "seachest_kem_decapsulate_aead"
+      ],
+      "keyPurpose": null
     },
     "kem-key": {
       "algorithms": [
@@ -1210,6 +1279,16 @@
       "functions": [
         "seachest_open_known_answer_test",
         "seachest_open_for_failure_test"
+      ],
+      "keyPurpose": null
+    },
+    "test-indicators": {
+      "algorithms": [],
+      "approved": false,
+      "bounds": {},
+      "functions": [
+        "seachest_approved_for_test",
+        "seachest_builtins_approved_for_test"
       ],
       "keyPurpose": null
     },

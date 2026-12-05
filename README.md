@@ -236,8 +236,8 @@ language and must not be read as an end-to-end proof of the production compiler.
 
 ## Seachest: the cryptographic module
 
-All of Capstan's cryptography goes through Seachest, including `hash()`, `hash_password()`
-and the services in `lib/seachest/api.cap`. Seachest is a module written in Capstan and
+Capstan's cryptographic builtins go through Seachest, including `hash()`, `hash_password()`
+alongside the services exposed by `lib/seachest/api.cap`. Seachest is written in Capstan and
 designed for FIPS 140-3 validation at overall Security Level 1. **It is not validated: it
 holds no CAVP, ESV or CMVP certificate, and no laboratory has assessed it.**
 
