@@ -176,6 +176,63 @@ void patch32(List<int> buf, int at, int v) {
     for (int i = 0; i < 4; i += 1) { buf[at + i] = nx_byte(v, i); }
 }
 
+struct NxFixupResult {
+    bool ok;
+    string diagnostic;
+}
+
+bool nx_displacement_in_range(int target, int next_ip) {
+    int displacement = target - next_ip;
+    return displacement >= -2147483648 && displacement <= 2147483647;
+}
+
+int? nx_code_displacement(Ctx ctx, int target, int next_ip) {
+    if (!nx_displacement_in_range(target, next_ip)) {
+        report(ctx, 0, 0, true, "", "native backend: code label displacement is outside the signed 32-bit range");
+        return none;
+    }
+    return target - next_ip;
+}
+
+NxFixupResult nx_patch_rel32(List<int> code, int field_at, int target, int fix_at) {
+    int next_ip = fix_at + 4;
+    if (!nx_displacement_in_range(target, next_ip)) {
+        return new NxFixupResult{
+            ok: false,
+            diagnostic: "native backend: code label displacement is outside the signed 32-bit range"
+        };
+    }
+    patch32(code, field_at, target - next_ip);
+    return new NxFixupResult{ok: true, diagnostic: ""};
+}
+
+bool nx_patch_code_fixup(Ctx ctx, List<int> code, int at, int target, int next_ip) {
+    NxFixupResult fixup = nx_patch_rel32(code, at, target, next_ip - 4);
+    if (!fixup.ok) {
+        report(ctx, 0, 0, true, "", fixup.diagnostic);
+        return false;
+    }
+    return true;
+}
+
+bool nx_patch_code_fixups(Ctx ctx, List<int> code, List<int> fix_at, List<int> fix_lab, List<int> lab_pos) {
+    for (int q = 0; q < fix_at.len(); q += 1) {
+        int target = lab_pos[fix_lab[q]];
+        if (target < 0) {
+            report(ctx, 0, 0, true, "", "native backend: unresolved code label (internal error)");
+            return false;
+        }
+        if (let _displacement = nx_code_displacement(ctx, target, fix_at[q] + 4)) {
+        } else {
+            return false;
+        }
+    }
+    for (int q2 = 0; q2 < fix_at.len(); q2 += 1) {
+        if (!nx_patch_code_fixup(ctx, code, fix_at[q2], lab_pos[fix_lab[q2]], fix_at[q2] + 4)) { return false; }
+    }
+    return true;
+}
+
 void db(NGen g, int x) { g.data.push(x & 255); }
 
 void d64(NGen g, int v) {
@@ -405,6 +462,7 @@ void syscall_i(NGen g) {
 }
 
 void rep_movsb(NGen g) {
+    nb(g, 252); // cld: copy toward increasing addresses
     nb(g, 243);
     nb(g, 164);
 }
@@ -462,6 +520,9 @@ void panic_with(NGen g, string what, string cwe, int loc, int loc_disp) {
         safepoint(g);
         for (int j = 0; j < 3; j += 1) { g.tstack.pop(); }
     }
+    // A returning panic handler must never reach the success continuation.
+    nb(g, 15);
+    nb(g, 11); // ud2
 }
 
 // Jump to a panic if condition cc holds.
@@ -2627,11 +2688,15 @@ void frame_finish(NGen g, List<int> at, string key) {
         g.code[at[2] + 2] = 0;
         g.code[at[2] + 3] = 0;
     } else {
-        patch32(g.code, at[2], g.code.len() - back);
+        int zero_locals = new_label(g);
+        bind(g, zero_locals);
+        g.fix_at.push(at[2]);
+        g.fix_lab.push(zero_locals);
         mov_ri(g, RAX, 0);
         for (int j = 0; j < locals.len(); j += 1) { store(g, RBP, locals[j], RAX); }
-        nb(g, 233);
-        nb32(g, back - (g.code.len() + 4));
+        int body_entry = new_label(g);
+        g.lab_pos[body_entry] = back;
+        jmp_l(g, body_entry);
     }
     g.track = false;
 }
@@ -3177,14 +3242,7 @@ string? native_generate(Checker c, List<Node> decls, int rt_file, string map_pat
     emit_lists(g);
     emit_output(g);
     emit_gc_tables(g);
-    for (int q = 0; q < g.fix_at.len(); q += 1) {
-        int target = g.lab_pos[g.fix_lab[q]];
-        if (target < 0) {
-            report(c.ctx, 0, 0, true, "", "native backend: unresolved code label (internal error)");
-            return none;
-        }
-        patch32(g.code, g.fix_at[q], target - (g.fix_at[q] + 4));
-    }
+    if (!nx_patch_code_fixups(c.ctx, g.code, g.fix_at, g.fix_lab, g.lab_pos)) { return none; }
     if (g.failed) { return none; }
     int entry = 0;
     if (let s = g.rt_lab.get("_start")) { entry = g.lab_pos[s]; }

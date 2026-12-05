@@ -1,0 +1,116 @@
+// Calls on the machine model (docs/architecture/E2E-CALLS.md, stage 2 step 3): the frame facts a
+// call needs on top of the stage-1 function frame (fn_frame.cap).
+//
+// ret_slot: the return address a call leaves at the callee's entry rsp R is not any push address
+// PA j R below it, so the callee's frame never overwrites it:
+//
+//     |- 8 * SUC j < EXP 2 64 ==> ~(rr = PA j rr)
+//
+// call_run: a call to k, then any run of the callee that reaches a ret with rsp as it was on entry
+// and memory unchanged outside its L push addresses (theorem 6 gives exactly this), continues the
+// caller at the instruction after the call, with rsp as before the call and the callee's other
+// registers and memory:
+//
+//     code (PC s) = I_CALL k ==> f = RUNM m code (STEPM code s) reaches I_RET, REGS f rsp = rsp on
+//     entry, MEM f = MEM on entry outside PA j (rsp on entry), j < L ==> 8 * L < 2^64 ==>
+//     SUC (PC s) < 2^64 ==> RUNM (SUC (SUC m)) code s is at SUC (PC s), rsp = REGS s rsp,
+//     other registers and memory as f has them.
+//
+// Untrusted, like the other libraries.
+
+import "fn_frame.cap";
+
+struct CallFrame {
+    FnFrame f;
+    HolContext ctx;
+    Thm? ret_slot;
+    Thm? call_run;
+}
+
+HolTerm cft(CallFrame k, string s) { return atm(k.ctx, s); }
+
+CallFrame call_frame() { return call_frame_from(fn_frame()); }
+
+CallFrame call_frame_from(FnFrame f) {
+    CallFrame k = new CallFrame{f: f, ctx: f.ctx, ret_slot: none, call_run: none};
+    cf_ret_slot(k);
+    cf_call_run(k);
+    return k;
+}
+
+// rr = PA j rr = rr - 8 (j + 1) gives rr + 8 (j + 1) = rr = rr + 0, so 8 (j + 1) = 0 in words, and
+// below 2^64 in numbers: impossible.
+void cf_ret_slot(CallFrame k) {
+    CompileE c = k.f.c;
+    WordRing w = c.wr;
+    SvalTheory sv = c.cs.sv;
+    HolContext ctx = k.ctx;
+    string cn = "n2w (8 * SUC j)";
+    HolTerm hl = cft(k, "8 * SUC j < EXP 2 64");
+    HolTerm he = cft(k, "rr = PA j rr");
+    HolTerm rr = cft(k, "rr");
+    Thm? pc = spec(rr, spec(cft(k, "j"), c.pa_closed));
+    Thm? e1 = trans(hol_assume(he), pc);
+    Thm? e2 = ap_thm(ap_term_opt(const_named(ctx, "word_add"), e1), cft(k, cn));
+    Thm? e3 = trans(e2, spec(cft(k, cn), spec(rr, sv.sub_inv)));
+    Thm? e4 = trans(e3, sym(spec(rr, sv.ct.add_zero)));
+    Thm? e5 = eq_mp(spec(cft(k, "n2w 0"), spec(cft(k, cn), spec(rr, w.add_lcancel))), e4);
+    Thm? zl = mp(arith_prove(k.f.dp, cft(k, "8 * SUC j < EXP 2 64 ==> 0 < EXP 2 64")), hol_assume(hl));
+    Thm? e6 = eq_mp(mp(mp(spec(cft(k, "0"), spec(cft(k, "8 * SUC j"), w.n2w_inj)), hol_assume(hl)), zl), e5);
+    k.ret_slot = disch(hl, not_intro(disch(he, mp(arith_prove(k.f.dp, cft(k, "8 * SUC j = 0 ==> F")), e6))));
+}
+
+void cf_call_run(CallFrame k) {
+    CompileE c = k.f.c;
+    X64M m = c.m;
+    HolContext ctx = k.ctx;
+    string r4 = ff_r(4);
+    string s1 = "(STEPM code s)";
+    string fs = "(RUNM m code " + s1 + ")";
+    string sp1 = "(REGS " + s1 + " " + r4 + ")";
+    string spm = "(word_sub (REGS s " + r4 + ") (n2w 8))";
+    tdeclare(ctx, "L", hol_type_of(cft(k, "0")));
+    HolTerm hc = cft(k, "code (PC s) = I_CALL k");
+    HolTerm hr = cft(k, "code (PC " + fs + ") = I_RET");
+    HolTerm h4 = cft(k, "REGS " + fs + " " + r4 + " = " + sp1);
+    HolTerm hm = cft(k, "!a1. (!j. j < L ==> ~(a1 = PA j " + sp1 + ")) ==> MEM " + fs + " a1 = MEM " + s1 + " a1");
+    HolTerm hl = cft(k, "8 * L < EXP 2 64");
+    HolTerm hp = cft(k, "SUC (PC s) < EXP 2 64");
+    // the call
+    Thm? cs = mp(int_inst("t", int_tms(ctx, "k"), m.call_step), hol_assume(hc));
+    Thm? sp_c = conjunct1(conjunct2(cs));
+    Thm? slot_c = conjunct2(conjunct2(cs));
+    // the return slot survives the callee
+    HolTerm hj = cft(k, "j < L");
+    Thm? bj = mp(mp(arith_prove(k.f.dp, cft(k, "j < L ==> 8 * L < EXP 2 64 ==> 8 * SUC j < EXP 2 64")), hol_assume(hj)), hol_assume(hl));
+    Thm? nj = mp(int_inst("rr", int_tms(ctx, sp1), k.ret_slot), bj);
+    Thm? keep = mp(spec(cft(k, sp1), hol_assume(hm)), gen(cft(k, "j"), disch(hj, nj)));
+    Thm? keep2 = trans(rewrite_rule(thms(sp_c, none, none, none), keep), slot_c);
+    // the callee's ret
+    Thm? cr = int_inst("q2", int_tms(ctx, fs), m.call_return);
+    Thm? back = mp(mp(mp(mp(cr, hol_assume(hr)), trans(hol_assume(h4), sp_c)), keep2), hol_assume(hp));
+    // everything else as f has it
+    List<string> sn = new List<string>();
+    sn.push("s");
+    List<HolTerm> sv = new List<HolTerm>();
+    sv.push(cft(k, fs));
+    Thm? st = xm_step_at(m, "I_RET", sn, sv, hol_assume(hr));
+    HolTerm ne = cft(k, "~(r = " + r4 + ")");
+    Thm? uo = mp(int_inst("r k", int_tms(ctx, r4 + "; r"), spec_all(m.xc.x.upd_other)), hol_assume(ne));
+    // the accessors on MKST only (m.rw would also unfold STEPM in f)
+    Thm? a5 = conjunct1(conjunct1(conjunct1(conjunct1(conjunct1(m.acc)))));
+    List<Thm> accs = thms(conjunct1(a5), conjunct2(a5), uo, none);
+    Thm? regs = gen(cft(k, "r"), disch(ne, xm_rhs(accs, ap_thm(ap_term_opt(const_named(ctx, "REGS"), st), cft(k, "r")))));
+    Thm? mem = xm_rhs(accs, ap_term_opt(const_named(ctx, "MEM"), st));
+    // the run: RUNM (SUC (SUC m)) code s = STEPM code f
+    Thm? two = arith_prove(k.f.dp, cft(k, "SUC (SUC m) = SUC m + SUC 0"));
+    List<Thm> rr = thms(spec(cft(k, "code"), spec(cft(k, "SUC 0"), c.run_add)), conjunct1(m.run_spec), conjunct2(m.run_spec), none);
+    Thm? run = trans(ap_thm(ap_thm(ap_term_opt(const_named(ctx, "RUNM"), two), cft(k, "code")), cft(k, "s")), rewrite_with(rr, cft(k, "RUNM (SUC m + SUC 0) code s")));
+    string fin = "(RUNM (SUC (SUC m)) code s)";
+    Thm? pc_fin = trans(ap_term_opt(const_named(ctx, "PC"), run), conjunct1(back));
+    Thm? sp_fin = trans(ap_thm(ap_term_opt(const_named(ctx, "REGS"), run), cft(k, r4)), conjunct2(back));
+    Thm? regs_fin = gen(cft(k, "r"), disch(ne, trans(ap_thm(ap_term_opt(const_named(ctx, "REGS"), run), cft(k, "r")), mp(spec(cft(k, "r"), regs), hol_assume(ne)))));
+    Thm? mem_fin = trans(ap_term_opt(const_named(ctx, "MEM"), run), mem);
+    Thm? out = conj(pc_fin, conj(sp_fin, conj(regs_fin, mem_fin)));
+    k.call_run = disch(hc, disch(hr, disch(h4, disch(hm, disch(hl, disch(hp, out))))));
+}

@@ -40,7 +40,7 @@ def main():
     builds = []
     with tempfile.TemporaryDirectory() as d:
         c, exe = os.path.join(d, "p.c"), os.path.join(d, "p")
-        r = subprocess.run([capstanc, "build", "--strict", "-o", c, api, prog], capture_output=True, text=True)
+        r = subprocess.run([capstanc, "build", "--strict", "--seachest-tests", "-o", c, api, prog], capture_output=True, text=True)
         if r.returncode != 0:
             print("FAIL build:\n" + (r.stdout + r.stderr)[-1500:])
             return 1
@@ -52,7 +52,7 @@ def main():
         builds.append("C")
         if platform.system() == "Linux" and platform.machine() == "x86_64":
             nexe = os.path.join(d, "pn")
-            r = subprocess.run([capstanc, "native", "-o", nexe, "--rt", os.path.join(ROOT, "lib/native/rt.cap"), api, prog], capture_output=True, text=True)
+            r = subprocess.run([capstanc, "native", "--seachest-tests", "-o", nexe, "--rt", os.path.join(ROOT, "lib/native/rt.cap"), api, prog], capture_output=True, text=True)
             if r.returncode != 0:
                 print("FAIL native build:\n" + (r.stdout + r.stderr)[-1500:])
                 return 1

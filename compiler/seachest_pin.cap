@@ -1,0 +1,26 @@
+// Verify a disk Seachest source against the compiler's built-in source and digest pins.
+// Shared by the compiler loader and the native workspace drivers.
+bool seachest_copy_differs(string path, Tainted src) {
+    int pre = SEACHEST_EMBED_DIR.len();
+    if (path.len() > pre && path.slice(0, pre) == SEACHEST_EMBED_DIR) { return false; }
+    if (!path_in_seachest(path)) { return false; }
+    string name = seachest_rel(path);
+    if (let want = seachest_embedded(name)) {
+        if (src != taint(want)) { return true; }
+    }
+    string pin = seachest_pinned_sha256(name);
+    if (pin == "") { return true; }
+    List<int> bytes = new List<int>();
+    for (int i = 0; i < src.len(); i += 1) { bytes.push(src.at(i)); }
+    return seachest_hex(sc_sha256(bytes)) != pin;
+}
+
+string seachest_hex(List<int> b) {
+    string digits = "0123456789abcdef";
+    List<string> parts = new List<string>();
+    for (int i = 0; i < b.len(); i += 1) {
+        parts.push(digits.slice(b[i] >>> 4, (b[i] >>> 4) + 1));
+        parts.push(digits.slice(b[i] & 15, (b[i] & 15) + 1));
+    }
+    return join(parts, "");
+}

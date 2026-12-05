@@ -5,13 +5,15 @@
 
 NIST's sample vector sets (usnistgov/ACVP-Server, gen-val/json-files) are one random draw
 per algorithm, and that draw has no AES-256-GCM, no PBKDF2 with SHA2-256 or SHA2-512 and no
-ephemeral-unified ECDH on P-256 or P-384, all of which Seachest registers. This writes those
+ephemeral-unified ECDH on P-256 or P-384, all of which Seachest registers, and no HMAC_DRBG
+at the nonce and personalisation-string lengths the module itself uses. This writes those
 sets, in the same layout (prompt.json, expectedResults.json, internalProjection.json), from
-a fixed seed, with every answer computed by pyca/cryptography. They are a cross-check
+a fixed seed, with every answer computed by pyca/cryptography (HMAC_DRBG: by the
+SP 800-90A algorithm written out below over Python's hmac module). They are a cross-check
 against a second implementation, not NIST's vectors: the authority is the ACVP server's
 own sessions.
 """
-import json, os, random, sys
+import hashlib, hmac, json, os, random, sys
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives import hashes
@@ -148,6 +150,84 @@ def kas(out):
     write(out, "LOCAL-KAS-ECC-SSC-P256-P384", dict(base, testGroups=pg), dict(base, testGroups=eg), dict(base, testGroups=ig))
 
 
+class HmacDrbg:
+    """HMAC_DRBG with SHA-512, SP 800-90A Rev. 1 §10.1.2, written from the standard (no
+    derivation function; reseed counter not enforced, since a test never reaches it)."""
+
+    def __init__(self, entropy, nonce, perso):
+        self.k, self.v = b"\x00" * 64, b"\x01" * 64
+        self.update(entropy + nonce + perso)
+
+    def mac(self, key, data):
+        return hmac.new(key, data, hashlib.sha512).digest()
+
+    def update(self, data):
+        self.k = self.mac(self.k, self.v + b"\x00" + data)
+        self.v = self.mac(self.k, self.v)
+        if data:
+            self.k = self.mac(self.k, self.v + b"\x01" + data)
+            self.v = self.mac(self.k, self.v)
+
+    def reseed(self, entropy, addl):
+        self.update(entropy + addl)
+
+    def generate(self, n, addl):
+        if addl:
+            self.update(addl)
+        out = b""
+        while len(out) < n:
+            self.v = self.mac(self.k, self.v)
+            out += self.v
+        self.update(addl)
+        return out[:n]
+
+
+def drbg(out):
+    """HMAC_DRBG (SHA-512) at the lengths Seachest's own instantiation uses
+    (lib/seachest/selftest.cap, sc_seed_drbg_started): 512 bits of entropy input and of
+    nonce, a personalisation string of up to 512 bits (the label plus 32 bytes of the
+    operating system's randomness), no additional input. Flow as ACVP's: instantiate,
+    optionally reseed, generate twice; the answer is the second output."""
+    rr = random.Random(20261203)
+
+    def rbd(n):
+        return bytes(rr.getrandbits(8) for _ in range(n))
+
+    pg, eg = [], []
+    tc = 1
+    tg = 0
+    for pr in (False, True):
+        for reseed in (False, True):
+            for perso_bits in (0, 368, 472, 512):
+                tg += 1
+                g = {"tgId": tg, "testType": "AFT", "mode": "SHA2-512", "derFunc": False, "predResistance": pr,
+                     "reSeed": reseed, "entropyInputLen": 512, "nonceLen": 512, "persoStringLen": perso_bits,
+                     "additionalInputLen": 0, "returnedBitsLen": 1024, "tests": []}
+                e = {"tgId": tg, "tests": []}
+                for _ in range(3):
+                    ent, nonce, perso = rbd(64), rbd(64), rbd(perso_bits // 8)
+                    d = HmacDrbg(ent, nonce, perso)
+                    other = []
+                    if reseed:
+                        re = rbd(64)
+                        d.reseed(re, b"")
+                        other.append({"intendedUse": "reSeed", "additionalInput": "", "entropyInput": H(re)})
+                    for _ in range(2):
+                        pe = rbd(64) if pr else b""
+                        if pr:
+                            d.reseed(pe, b"")
+                        bits = d.generate(128, b"")
+                        other.append({"intendedUse": "generate", "additionalInput": "", "entropyInput": H(pe)})
+                    g["tests"].append({"tcId": tc, "entropyInput": H(ent), "nonce": H(nonce), "persoString": H(perso),
+                                       "otherInput": other})
+                    e["tests"].append({"tcId": tc, "returnedBits": H(bits)})
+                    tc += 1
+                pg.append(g)
+                eg.append(e)
+    base = {"vsId": 900004, "algorithm": "hmacDRBG", "revision": "1.0", "isSample": True}
+    write(out, "LOCAL-hmacDRBG-SHA2-512", dict(base, testGroups=pg), dict(base, testGroups=eg), dict(base, testGroups=pg))
+
+
 def main(argv):
     if len(argv) != 2:
         print(__doc__)
@@ -155,6 +235,7 @@ def main(argv):
     gcm(argv[1])
     pbkdf(argv[1])
     kas(argv[1])
+    drbg(argv[1])
     return 0
 
 
