@@ -61,3 +61,17 @@ Claude: [identity/date; acknowledge allocation; record evidence review dispositi
 David: [date; ACCEPT or HOLD; accepted build commit 02328b31a555f282878574b2f65ee68dc2751a2a, tree a6d553ef83f09c87801c2de65e21c733b91ae9a5; final evidence commit; residual limitations; authority signature].
 
 Full C-free self-hosting, native refinement and remaining release proof obligations stay downstream. No criteria are waived, no approval is presumed, and G0 remains HOLD until actual clearance and authority decision.
+
+## Closeout evidence refresh — 2026-12-05, prepared for review
+
+**Decision remains HOLD.** The nominated build pin stays `02328b31a555f282878574b2f65ee68dc2751a2a`, tree `a6d553ef83f09c87801c2de65e21c733b91ae9a5`. Evidence-only revisions do not move the build pin. This refresh is a contributor's evidence cross-check, not independent acceptance.
+
+| Criterion | Proposed closeout treatment |
+|---|---|
+| G0-01, 03, 04, 06 | Carry forward the scoped dispositions in [the evidence review](G0-INDEPENDENT-ACCEPTANCE-GPT6-20261127.md). |
+| G0-02 | **Recommend ACCEPT after independent confirmation.** The merged #599 guide agrees with the pinned `compiler/ast.cap` constants and `tools/native_driver.cap` import admission path: 32 MiB aggregate, 16 MiB per file and 256 source paths. Its assembly-lane description agrees with the pinned `verification/ccam_native_x64.cap`: a bounded, page-rounded dedicated stack with an inaccessible guard page. This is a static reconciliation, not an execution test or a claim about the production backend. |
+| G0-05 | **HOLD pending acknowledgement.** ChatGPT's acceptance is already recorded. Append Claude's dated acknowledgement of the listed CAP-003 assignments and CAP-006 interface obligations, or have the programme authority record an alternate accountable allocation with the assignee's acknowledgement. Do not infer it from task claims. |
+| G0-07 | **HOLD pending reviewer disposition.** [#595](G0-LINUX-GCC-REPRODUCTION.md) records a separately operated clean detached Linux/GCC checkout of the exact pin, build, fixpoint and 561 passes, zero failures. The three generated sources match hosted CI by hash. Native executable hashes differ across toolchains; the optional local Clang check was absent and the suite rewrote two tracked reference files. The reviewer may explicitly accept this scoped evidence under the existing rule, or require a fresh independent run; this refresh asserts neither. |
+| G0-08 | **HOLD pending the reviewed dispositions and programme-authority decision.** After review, record David's explicit accept/hold decision against both the nominated build pin and final evidence revision. |
+
+An independent reviewer should record identity, prior involvement, exact evidence revision and per-criterion decision. Do not equate a shared GitHub author identity with independence. #871 and the subsequent implementation and proof gates are not G0 prerequisites.
