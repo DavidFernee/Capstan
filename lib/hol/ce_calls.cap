@@ -1,0 +1,177 @@
+// Theorem 4' (docs/architecture/E2E-CALLS.md): correctness of the model compiler with calls for
+// expressions, CORRC e (fn_ok.cap), proved by tree induction. This library has the cases one by
+// one; so far the leaves:
+//
+//     corrc_leaf:  |- !cl. CORRC (LEAF cl)
+//
+// A literal is mov rax, w; a variable is mov rax, [rbp + VD pm x], which the frame (FRC) says
+// holds the store's value: one step, ending after the leaf's code with rsp, rbp and memory as
+// they were. EV's status on a leaf is 0, so the panic side holds vacuously, and the
+// stack-overflow stop is not needed. Untrusted, like the other libraries.
+
+import "fn_ok.cap";
+
+struct CeCalls {
+    FnOk o;
+    HolContext ctx;
+    Thm? leaf_ok;
+}
+
+HolTerm ccl(CeCalls q, string s) { return atm(q.ctx, s); }
+
+CeCalls ce_calls() { return ce_calls_from(fn_ok()); }
+
+CeCalls ce_calls_from(FnOk o) {
+    CeCalls q = new CeCalls{o: o, ctx: o.ctx, leaf_ok: none};
+    // compile_c.cap declares r as a tree (an argument list); the machine model's helpers read r
+    // as a register number, as x64m.cap declares it.
+    tdeclare(q.ctx, "r", hol_type_of(ccl(q, "0")));
+    ccl_leaf(q);
+    return q;
+}
+
+// The hypotheses of CORRC for e, in the definition's order, and its bound variables.
+List<string> ccl_hyps(string e) {
+    string r4 = ff_r(4);
+    List<string> h = new List<string>();
+    h.push("PROGAT code P E NP NV DS data lim so");
+    h.push("FNOK n P E code NP FM L so");
+    h.push("AT code k (CEC " + e + " pm E k)");
+    h.push("PC s = k");
+    h.push("VARS_LT " + e + " nt");
+    h.push("ARITY " + e + " NP");
+    h.push("SHP " + e + " 0");
+    h.push("FRC st s pm nt");
+    h.push("SEPC s D pm nt");
+    h.push("STKB (REGS s " + r4 + ") D FM L");
+    h.push("MEM s (word_add data lim) = L");
+    h.push("(!j. j < D ==> ~(word_add data lim = PA j (REGS s " + r4 + ")))");
+    return h;
+}
+
+// |- ~(a = b) for two distinct numerals written as SUC chains
+Thm? ccl_neq(CeCalls q, string a, string b) {
+    HolTerm e = ccl(q, a + " = " + b);
+    Thm? r = rewrite_with(q.o.z.x.c.cs.rw, e);
+    return not_intro(disch(e, eq_mp(r, hol_assume(e))));
+}
+
+// From the body |- ?m. ... for e under the hypotheses: |- CORRC e.
+Thm? ccl_close(CeCalls q, string e, Thm? ex) {
+    Thm? out = ex;
+    List<string> h = ccl_hyps(e);
+    for (int i = h.len() - 1; i >= 0; i -= 1) { out = disch(ccl(q, h[i]), out); }
+    // Generalise over the definition's own bound variables, so each has its type: a name
+    // parsed on its own (P, the program) would not.
+    Thm? u = unfold_norm(q.o.corrc_def, ccl(q, "CORRC " + e));
+    List<HolTerm> vs = new List<HolTerm>();
+    if (let cu = concl_of(u)) {
+        if (let r = rhs_of(cu)) {
+            HolTerm cur = r;
+            bool more = true;
+            while (more) {
+                more = false;
+                if (hol_is_comb(cur)) {
+                    if (let f = hol_rator(cur)) {
+                        if (hol_is_const(f) && hol_name(f) == "!") {
+                            if (let ab = hol_rand(cur)) {
+                                if (let ob = hol_dest_abs(ab)) { vs.push(ob.var); cur = ob.body; more = true; }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for (int i = vs.len() - 1; i >= 0; i -= 1) { out = gen(vs[i], out); }
+    return eq_mp(sym(u), out);
+}
+
+void ccl_leaf(CeCalls q) {
+    FnOk o = q.o;
+    CompileE c = o.z.x.c;
+    CompileC cq = o.z.q;
+    CapCalls kc = cq.k;
+    X64M m = c.m;
+    string r4 = ff_r(4);
+    string r5 = ff_r(5);
+    string e = "(LEAF cl)";
+    List<string> h = ccl_hyps(e);
+    HolTerm hat = ccl(q, h[2]);
+    HolTerm hk = ccl(q, h[3]);
+    HolTerm hv = ccl(q, h[4]);
+    HolTerm hf = ccl(q, h[7]);
+    HolTerm z = ccl(q, "FST cl = 0");
+    HolTerm nz = ccl(q, "~(FST cl = 0)");
+    HolTerm ne = ccl(q, "~(r = 0)");
+    List<Thm> atr = thms(conjunct1(c.at_spec), conjunct2(c.at_spec), none, none);
+    List<Thm> base = xm_join(c.rw, thms(conjunct1(cq.cec_spec), conjunct2(cq.cec_spec), conjunct1(kc.ev_spec), conjunct2(kc.ev_spec)));
+    add_all(base, thms(conjunct1(c.vars_spec), conjunct2(c.vars_spec), kc.evc_def, none));
+    add_all(base, c.cs.rw);
+    add_all(base, kc.rw);
+    HolType ity = hol_type_of(ccl(q, "I_PANIC"));
+    Thm? len = hol_inst_type_opt(ce_nm("A", ""), ce_ty1(ity), c.lr.length);
+    add_all(base, thms(conjunct1(len), conjunct2(len), none, none));
+    List<Thm> run = thms(conjunct1(m.run_spec), conjunct2(m.run_spec), none, none);
+    Thm? run1 = rewrite_with(run, ccl(q, "RUNM (SUC 0) code s"));
+    Thm? r4ne = ccl_neq(q, r4, "0");
+    Thm? r5ne = ccl_neq(q, r5, "0");
+    Thm? arith1 = arith_prove(cq.dp, ccl(q, "SUC k = k + SUC 0"));
+    string fin = "(RUNM (SUC 0) code s)";
+    string ev = "(EVC P (EXECC n P) " + e + " st)";
+    Thm? out_lit = none;
+    Thm? out_var = none;
+    for (int pass = 0; pass < 2; pass += 1) {
+        Thm? ceq = eqt_intro(hol_assume(z));
+        string ins = "I_MOVI r w";
+        List<string> vn = xm_strs("r", "w");
+        HolTerm arg = ccl(q, "SND (SND cl)");
+        if (pass == 1) {
+            ceq = eqf_intro(hol_assume(nz));
+            ins = "I_LOAD r d";
+            vn = xm_strs("r", "d");
+            arg = ccl(q, "VD pm (FST (SND cl))");
+        }
+        List<Thm> eqs = xm_join(base, thms(ceq, none, none, none));
+        Thm? at1 = rewrite_rule(xm_join(eqs, atr), hol_assume(hat));
+        Thm? fetch = trans(ap_term(ccl(q, "code"), hol_assume(hk)), conjunct1(at1));
+        Thm? s1 = trans(run1, xm_step_at(m, ins, vn, xm_tms(ccl(q, "0"), arg), fetch));
+        Thm? facts = mp(mp(ce_leaf_facts(c, s1, hk, hat, ne), hol_assume(hat)), hol_assume(hk));
+        // pc: SUC k = k + LENGTH (CEC (LEAF cl) pm E k)
+        Thm? lce = rewrite_with(eqs, ccl(q, "LENGTH (CEC " + e + " pm E k)"));
+        Thm? pc = trans(trans(conjunct1(facts), arith1), sym(ap_term_opt(mk_comb(const_named(q.ctx, "+"), ccl(q, "k")), lce)));
+        // EV on a leaf: status 0 and the value
+        Thm? fst0 = rewrite_with(eqs, ccl(q, "FST " + ev));
+        Thm? sndv = rewrite_with(eqs, ccl(q, "SND " + ev));
+        Thm? rax = conjunct1(conjunct2(facts));
+        if (pass == 1) {
+            // MEM s (rbp + VD pm x) = st x, from FRC and x < nt
+            HolContext bc = ctx_with_vars(q.ctx);
+            ctx_vars(bc, "p", "bool");
+            Thm? vl = rewrite_rule(xm_join(eqs, thms(taut(atm(bc, "(F \\/ p) = p")), none, none, none)), hol_assume(hv));
+            Thm? fr0 = eq_mp(unfold_norm(o.frc_def, ccl(q, "FRC st s pm nt")), hol_assume(hf));
+            rax = trans(rax, mp(spec(ccl(q, "FST (SND cl)"), fr0), vl));
+        }
+        Thm? r0 = trans(rax, sym(sndv));
+        Thm? others = conjunct1(conjunct2(conjunct2(facts)));
+        Thm? r4k = mp(spec(ccl(q, r4), others), r4ne);
+        Thm? r5k = mp(spec(ccl(q, r5), others), r5ne);
+        Thm? memk = conjunct2(conjunct2(conjunct2(facts)));
+        HolTerm ha = ccl(q, "!j. j < D ==> ~(a1 = PA j (REGS s " + r4 + "))");
+        Thm? mk = gen(ccl(q, "a1"), disch(ha, ap_thm(memk, ccl(q, "a1"))));
+        Thm? ok0 = disch(ccl(q, "FST " + ev + " = 0"), conj(pc, conj(r0, conj(r4k, conj(r5k, mk)))));
+        // status 2 is impossible: the status is 0
+        HolTerm h2 = ccl(q, "FST " + ev + " = SUC (SUC 0)");
+        Thm? zz = trans(sym(fst0), hol_assume(h2));
+        Thm? fls = eq_mp(rewrite_with(c.cs.rw, ccl(q, "0 = SUC (SUC 0)")), zz);
+        Thm? ok2 = disch(h2, contr(ccl(q, "code (PC " + fin + ") = I_PANIC"), fls));
+        Thm? body = disj2(ccl(q, "PC " + fin + " = so"), conj(ok0, ok2));
+        string okt = "(FST " + ev + " = 0 ==> PC (RUNM m code s) = k + LENGTH (CEC " + e + " pm E k) /\\ REGS (RUNM m code s) 0 = SND " + ev + " /\\ REGS (RUNM m code s) " + r4 + " = REGS s " + r4 + " /\\ REGS (RUNM m code s) " + r5 + " = REGS s " + r5 + " /\\ (!a1. (!j. j < D ==> ~(a1 = PA j (REGS s " + r4 + "))) ==> MEM (RUNM m code s) a1 = MEM s a1)) /\\ (FST " + ev + " = SUC (SUC 0) ==> code (PC (RUNM m code s)) = I_PANIC)";
+        HolTerm ex = ccl(q, "?m. PC (RUNM m code s) = so \\/ (" + okt + ")");
+        Thm? whole = ccl_close(q, e, exists_intro(ex, ccl(q, "SUC 0"), body));
+        if (pass == 0) { out_lit = whole; } else { out_var = whole; }
+    }
+    Thm? a = disch(z, out_lit);
+    Thm? b = disch(nz, out_var);
+    q.leaf_ok = gen(ccl(q, "cl"), disj_cases(spec(z, excluded_middle()), mp(a, hol_assume(z)), mp(b, hol_assume(nz))));
+}

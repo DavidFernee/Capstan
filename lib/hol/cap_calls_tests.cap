@@ -1,0 +1,38 @@
+// The semantics with calls (stage 2): built once, then each result checked. One test, because
+// building the theory takes a while.
+import "cap_calls.cap";
+
+bool cc_defined(Thm? th) {
+    if (let t = th) { return hol_hyp_count(t) == 0; }
+    return false;
+}
+
+// th is proved with no hypotheses and states exactly want.
+bool cc_states(CapCalls k, Thm? th, string want) {
+    if (let t = th) { return hol_hyp_count(t) == 0 && hol_tm_eq(hol_concl(t), atm(k.ctx, want)); }
+    return false;
+}
+
+test "the semantics with calls: definitions, agreement with stage 1, fuel monotonicity" {
+    CapCalls k = cap_calls();
+    // definitions
+    assert(cc_defined(k.callr_def));
+    assert(cc_defined(k.ev_spec));
+    assert(cc_defined(k.evc_def));
+    assert(cc_defined(k.stepc_def));
+    assert(cc_defined(k.execc_spec));
+    assert(cc_defined(k.call_def));
+    assert(cc_defined(k.acons_def));
+    assert(cc_defined(k.anil_def));
+    assert(cc_defined(k.nc_spec));
+    assert(cc_defined(k.diverges_def));
+    // step 1: on every program without calls, the semantics is stage 1's
+    assert(cc_states(k, k.ev_agree, "!e P g st i acc. NC e ==> EV e P g st i acc = (COND (FST (EVAL e st)) 0 (SUC (SUC 0)), (SND (EVAL e st), acc))"));
+    assert(cc_defined(k.nc_kids));
+    assert(cc_defined(k.step_cong));
+    assert(cc_states(k, k.exec_agree, "!n P s st. NC s ==> EXECC n P s st = EXEC n s st"));
+    // step 2: more fuel never changes a result that did not run out
+    assert(cc_states(k, k.ev_mono, "!e P g g2 st i acc. (!s st. ~(FST (g s st) = SUC (SUC (SUC 0))) ==> g2 s st = g s st) ==> ~(FST (EV e P g st i acc) = SUC (SUC (SUC 0))) ==> EV e P g2 st i acc = EV e P g st i acc"));
+    assert(cc_defined(k.stepc_mono));
+    assert(cc_states(k, k.exec_mono, "!n m P s st. ~(FST (EXECC n P s st) = SUC (SUC (SUC 0))) ==> EXECC (n + m) P s st = EXECC n P s st"));
+}

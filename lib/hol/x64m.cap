@@ -19,13 +19,18 @@
 //     I_PUSHI w       push imm                 I_SUBI r w     sub r, imm
 //     I_CMPM r b d    cmp r, [b + d]           I_NOP          nop
 //     I_STKOVF        call stack_overflow (the stack limit was reached)
+//     I_CALL t        call t (rel32)           I_ADDI r w     add r, imm
+//     I_HALT          the end of the program (not emitted by the compiler: the return address of
+//                     the outermost function points at it, standing for the runtime's caller)
 //
 // with the condition codes of native.cap: O 0, NO 1, B 2, E 4, NE 5, L 12, LE 14. CF is the
 // unsigned carry or borrow of add, sub and cmp, OF for imul, and cleared by test. OF is defined by the
 // true result as in x64.cap; SF and ZF are the sign and zero of the result (imul leaves them
-// undefined on Intel; here they follow the result, and no code depends on them). STEPM code s runs
-// one instruction; ret, the panic and the stack-overflow stop step to themselves, so RUNM n code s (n steps) stays where it
-// stopped. Proved: the step rule of each instruction; push then pop gives back the value and rsp;
+// undefined on Intel; here they follow the result, and no code depends on them). Code addresses
+// are instruction indices: call pushes n2w of the index after it and jumps; ret pops a word and
+// continues at its w2n (docs/architecture/E2E-CALLS.md, step 3). STEPM code s runs one
+// instruction; the halt, the panic and the stack-overflow stop step to themselves, so RUNM n code s
+// (n steps) stays where it stopped. Proved: the step rule of each instruction; push then pop gives back the value and rsp;
 // and the block native.cap emits for checked + - * (op rax, rcx; jno ok; panic) reaches ok with
 // the true result in rax exactly when it is in range, leaving the other registers and the memory
 // unchanged, and otherwise stops at the panic. Untrusted, like the other libraries.
@@ -59,6 +64,9 @@ struct X64M {
     Thm? step_jcc;
     Thm? step_panic;
     Thm? push_pop;
+    Thm? call_step;
+    Thm? ret_step;
+    Thm? call_return;
     Thm? add_block_ok;
     Thm? add_block_trap;
     Thm? sub_block_ok;
@@ -123,7 +131,7 @@ X64M x64_machine_from(X64Cmp xc) {
     HolType ins = hol_type_of(atm(ctx, "(r, (r1, (r2, w)))"));
     tdeclare(ctx, "code", hol_ty_fun(num, ins));
     tdeclare(ctx, "ins", ins);
-    X64M m = new X64M{xc: xc, ctx: ctx, rw: new List<Thm>(), step_names: new List<string>(), steps: new List<Thm>(), defs: new List<string>(), def_thms: new List<Thm>(), dec: new List<Thm>(), mkst_def: none, regs_def: none, mem_def: none, ofl_def: none, sfl_def: none, zfl_def: none, pc_def: none, acc: none, mupd_def: none, xb_def: none, ccond_def: none, step_def: none, run_spec: none, mupd_same: none, step_add: none, step_jcc: none, step_panic: none, push_pop: none, add_block_ok: none, add_block_trap: none, sub_block_ok: none, sub_block_trap: none, imul_block_ok: none, imul_block_trap: none};
+    X64M m = new X64M{xc: xc, ctx: ctx, rw: new List<Thm>(), step_names: new List<string>(), steps: new List<Thm>(), defs: new List<string>(), def_thms: new List<Thm>(), dec: new List<Thm>(), mkst_def: none, regs_def: none, mem_def: none, ofl_def: none, sfl_def: none, zfl_def: none, pc_def: none, acc: none, mupd_def: none, xb_def: none, ccond_def: none, step_def: none, run_spec: none, mupd_same: none, step_add: none, step_jcc: none, step_panic: none, push_pop: none, call_step: none, ret_step: none, call_return: none, add_block_ok: none, add_block_trap: none, sub_block_ok: none, sub_block_trap: none, imul_block_ok: none, imul_block_trap: none};
     // FST and SND at every pair type of the state and of instructions
     CondTheory cond = sv.cond;
     List<string> ab = new List<string>();
@@ -234,6 +242,12 @@ void xm_step(X64M m) {
     args.push("(" + su(19) + ", (0, (0, n2w 0)))");
     names.push("I_STKOVF");
     args.push("(" + su(20) + ", (0, (0, n2w 0)))");
+    names.push("I_HALT");
+    args.push("(" + su(21) + ", (0, (0, n2w 0)))");
+    names.push("I_CALL");
+    args.push("\\t. (" + su(22) + ", (t, (0, n2w 0)))");
+    names.push("I_ADDI");
+    args.push("\\r w. (" + su(23) + ", (r, (0, w)))");
     for (int i = 0; i < names.len(); i += 1) {
         Thm? d = hol_new_definition(names[i], xm(m, args[i]));
         ctx_add_const(ctx, names[i], defined(d));
@@ -269,12 +283,16 @@ void xm_step(X64M m) {
     cases.push("MKST " + R + " " + M + " F (word_msb " + a + ") (" + a + " = n2w 0) F " + nx);
     cases.push("COND (CCOND " + r2 + " " + fl + ") (MKST " + R + " " + M + " " + fl + " " + r1 + ") (MKST " + R + " " + M + " " + fl + " " + nx + ")");
     cases.push("MKST " + R + " " + M + " " + fl + " " + r1);
-    cases.push("s");
+    cases.push("MKST (UPD (" + su(4) + ") (word_add " + sp + " (n2w 8)) " + R + ") " + M + " " + fl + " (w2n (" + M + " " + sp + "))");
     cases.push("s");
     cases.push("MKST (UPD (" + su(4) + ") " + spm + " " + R + ") (MUPD " + spm + " " + im + " " + M + ") " + fl + " " + nx);
     cases.push(xm_alu("word_sub", "OF_SUB", "(w2n " + a + " < w2n " + im + ")", R, M, r1, a, im, nx));
     cases.push(xm_cmp(R, M, a, "(" + M + " (word_add " + b + " " + im + "))", nx));
     cases.push("MKST " + R + " " + M + " " + fl + " " + nx);
+    cases.push("s");   // I_STKOVF
+    cases.push("s");   // I_HALT
+    cases.push("MKST (UPD (" + su(4) + ") " + spm + " " + R + ") (MUPD " + spm + " (n2w " + nx + ") " + M + ") " + fl + " " + r1);
+    cases.push(xm_alu("word_add", "OF_ADD", "(EXP 2 64 <= w2n " + a + " + w2n " + im + ")", R, M, r1, a, im, nx));
     string body = "s";
     for (int i = cases.len() - 1; i >= 0; i -= 1) { body = "COND (" + op + " = " + su(i) + ") (" + cases[i] + ") (" + body + ")"; }
     Thm? sd = hol_new_definition("STEPM", xm(m, "\\code s. " + body));
@@ -377,6 +395,9 @@ void xm_rules(X64M m) {
     ins.push("I_CMPM r r2 d");
     ins.push("I_NOP");
     ins.push("I_STKOVF");
+    ins.push("I_HALT");
+    ins.push("I_CALL t");
+    ins.push("I_ADDI r w");
     // CCOND stays folded in the rules, so a jump is stated with its condition
     List<Thm> run_nc = new List<Thm>();
     for (int i = 0; i < run.len(); i += 1) {
@@ -397,6 +418,7 @@ void xm_rules(X64M m) {
     Thm? mtrap = gen(xm(m, "a"), gen(xm(m, "b"), unfold_norm(sv.mul_ovf_def, xm(m, "mul_ovf a b"))));
     xm_block(m, "I_IMUL", "imul", "word_mul", "int_mul", x.of_imul, mtrap, sv.mul_value);
     xm_push_pop(m);
+    xm_call_ret(m);
 }
 
 Thm? xm_th(List<Thm> l, int i) {
@@ -540,4 +562,49 @@ Thm? xm_inst_upd_other(X64M m, string k, string r, HolTerm ne) {
 Thm? xm_rw_opt(List<Thm> eqs, HolTerm? t) {
     if (let x = t) { return rewrite_with(eqs, x); }
     return none;
+}
+
+// call t: the pc is t, rsp is 8 lower, and the new top of the stack holds the index after the call.
+// ret: from the word a at the top of the stack, the pc is w2n a (when it is an index below 2^64,
+// the word is n2w k and the pc is k) and rsp is 8 higher. Together (call_return): a callee that
+// reaches its ret with rsp and the return slot as the call left them continues the caller at the
+// instruction after the call, with rsp as it was before the call.
+void xm_call_ret(X64M m) {
+    HolContext ctx = m.ctx;
+    X64Theory x = m.xc.x;
+    WordTheory wt = m.xc.x.sv.ct.wc.wt;
+    string r4 = "SUC (SUC (SUC (SUC 0)))";
+    tdeclare(ctx, "q2", hol_type_of(xm(m, "s")));
+    HolTerm hc = xm(m, "code (PC s) = I_CALL t");
+    Thm? sc = xm_step_at(m, "I_CALL t", xm_strs("t", ""), xm_tms(xm(m, "t"), none), hol_assume(hc));
+    List<Thm> eqs = xm_join(m.rw, thms(x.upd_same, m.mupd_same, none, none));
+    Thm? pc_c = xm_rhs(eqs, ap_term_opt(const_named(ctx, "PC"), sc));
+    Thm? sp_c = xm_rhs(eqs, ap_thm(ap_term_opt(const_named(ctx, "REGS"), sc), xm(m, r4)));
+    Thm? slot_c = xm_rhs(eqs, ap_thm(ap_term_opt(const_named(ctx, "MEM"), sc), xm(m, "word_sub (REGS s (" + r4 + ")) (n2w 8)")));
+    m.call_step = disch(hc, conj(pc_c, conj(sp_c, slot_c)));
+    // ret
+    HolTerm hr = xm(m, "code (PC s) = I_RET");
+    HolTerm ha = xm(m, "REGS s (" + r4 + ") = a");
+    HolTerm hk = xm(m, "MEM s a = n2w k");
+    HolTerm hl = xm(m, "k < EXP 2 64");
+    Thm? sr = xm_step_at(m, "I_RET", new List<string>(), new List<HolTerm>(), hol_assume(hr));
+    Thm? back = trans(spec(xm(m, "k"), wt.w2n_n2w), mp(spec(xm(m, "k"), wt.mod_small), hol_assume(hl)));
+    List<Thm> req = xm_join(m.rw, thms(x.upd_same, hol_assume(ha), hol_assume(hk), back));
+    Thm? pc_r = xm_rhs(req, ap_term_opt(const_named(ctx, "PC"), sr));
+    Thm? sp_r = xm_rhs(req, ap_thm(ap_term_opt(const_named(ctx, "REGS"), sr), xm(m, r4)));
+    m.ret_step = disch(hr, disch(ha, disch(hk, disch(hl, conj(pc_r, sp_r)))));
+    // call, then any run to a ret that sees the stack as the call left it
+    HolTerm h2 = xm(m, "code (PC q2) = I_RET");
+    HolTerm h3 = xm(m, "REGS q2 (" + r4 + ") = word_sub (REGS s (" + r4 + ")) (n2w 8)");
+    HolTerm h4 = xm(m, "MEM q2 (word_sub (REGS s (" + r4 + ")) (n2w 8)) = n2w (SUC (PC s))");
+    HolTerm h5 = xm(m, "SUC (PC s) < EXP 2 64");
+    List<string> vn = new List<string>();
+    vn.push("s");
+    vn.push("a");
+    vn.push("k");
+    Thm? rq = int_inst(xm_names(vn), int_tms(ctx, "q2; word_sub (REGS s (" + r4 + ")) (n2w 8); SUC (PC s)"), m.ret_step);
+    Thm? got = mp(mp(mp(mp(rq, hol_assume(h2)), hol_assume(h3)), hol_assume(h4)), hol_assume(h5));
+    Thm? inv = spec(xm(m, "n2w 8"), spec(xm(m, "REGS s (" + r4 + ")"), m.xc.x.sv.sub_inv));
+    Thm? fin = conj(conjunct1(got), trans(conjunct2(got), inv));
+    m.call_return = disch(h2, disch(h3, disch(h4, disch(h5, fin))));
 }

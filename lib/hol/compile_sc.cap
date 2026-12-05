@@ -1,0 +1,128 @@
+// The model compiler with calls, for statements and functions (docs/architecture/E2E-CALLS.md,
+// stage 2 step 4).
+//
+// CSXC t b pm E k is CSX (compile_s.cap) with expressions compiled by CEC (compile_c.cap) and a
+// variable stored at VD pm x, in a function with pm parameters; FNCC desc data lim so nv pm E tq k
+// is FNC with CSXC for the body (the prologue and epilogue are the same: the caller pushes the
+// arguments, the callee reads them in place). Proved: on trees without calls both are stage 1's,
+//
+//     |- !t b E k. NC t ==> CSXC t b 0 E k = CSX t b k                       (csxc_agree)
+//     |- NC tq ==> FNCC desc data lim so nv 0 E tq k = FNC desc data lim so nv tq k   (fncc_agree)
+//
+// so theorems 5 and 6 hold for them on such programs as stated. Untrusted, like the other libraries.
+
+import "compile_s.cap";
+import "compile_c.cap";
+
+struct CompileSC {
+    CompileS x;
+    CompileC q;
+    HolContext ctx;
+    Thm? csxc_spec;
+    Thm? fnc_def;
+    Thm? fncc_def;
+    Thm? csxc_agree;
+    Thm? fncc_agree;
+}
+
+HolTerm csc(CompileSC z, string s) { return atm(z.ctx, s); }
+
+CompileSC compile_sc() {
+    CompileS x = compile_s();
+    return compile_sc_from(x, compile_c_from(x.c, cap_calls_from(x.c.cs)), fnc_define(x.ctx));
+}
+
+// fnc is FNC's definition (fn_correct.cap makes it; a harness that builds both passes its own).
+CompileSC compile_sc_from(CompileS x, CompileC q, Thm? fnc) {
+    CompileSC z = new CompileSC{x: x, q: q, ctx: x.ctx, fnc_def: fnc, csxc_spec: none, fncc_def: none, csxc_agree: none, fncc_agree: none};
+    csc_define(z);
+    csc_agree(z);
+    return z;
+}
+
+void csc_define(CompileSC z) {
+    CompileE c = z.x.c;
+    HolType num = hol_type_of(csc(z, "0"));
+    HolType lst = hol_type_of(csc(z, "CONS I_PANIC NIL"));
+    HolType lab = hol_type_of(csc(z, "c"));
+    HolType ent = hol_ty_fun(num, num);
+    HolType cb = hol_ty_fun(num, hol_ty_fun(num, hol_ty_fun(ent, hol_ty_fun(num, lst))));
+    tdeclare(z.ctx, "g1 g2", cb);
+    tdeclare(z.ctx, "desc data lim", hol_type_of(csc(z, "n2w 0")));
+    tdeclare(z.ctx, "so nv", num);
+    tdeclare(z.ctx, "tq", hol_type_of(csc(z, "t1")));
+    string nil = cs_nil();
+    string a = "(g1 0 pm E k)";
+    string pk = "(SUC (k + LENGTH " + a + "))";
+    string b2 = "(g2 0 pm E " + pk + ")";
+    string pair = "APPEND " + a + " (CONS (I_JMP (" + pk + " + LENGTH " + b2 + ")) " + b2 + ")";
+    string ce1 = "(CEC t1 pm E k)";
+    string k1 = "(k + LENGTH " + ce1 + ")";
+    string st = "(SUC (SUC " + k1 + "))";
+    string guard = "APPEND " + ce1 + " (CONS (I_TEST 0) (CONS (I_JCC (" + ce_su(4) + ") ";
+    string asg = "APPEND " + ce1 + " (CONS (I_STORE (VD pm (FST (SND c))) 0) NIL)";
+    string seq = "APPEND (g1 0 pm E k) (g2 0 pm E (k + LENGTH (g1 0 pm E k)))";
+    string ife = guard + "(SUC (" + st + " + LENGTH (g2 (" + ce_su(2) + ") pm E " + st + ")))) (g2 (" + ce_su(1) + ") pm E " + st + ")))";
+    string whl = guard + "(SUC (" + st + " + LENGTH (g2 0 pm E " + st + ")))) (APPEND (g2 0 pm E " + st + ") (CONS (I_JMP k) NIL))))";
+    string ret = "APPEND " + ce1 + " (CONS (I_MOVR (" + ce_su(4) + ") (" + ce_su(5) + ")) (CONS (I_POP (" + ce_su(5) + ")) (CONS I_RET NIL)))";
+    string lbl = "FST c";
+    string stmt = "COND (" + lbl + " = " + ce_su(1) + ") (" + asg + ") (COND (" + lbl + " = " + ce_su(2) + ") (" + seq + ") (COND (" + lbl + " = " + ce_su(3) + ") (" + ife + ")";
+    stmt = stmt + " (COND (" + lbl + " = " + ce_su(4) + ") (" + whl + ") (COND (" + lbl + " = " + ce_su(5) + ") (" + ret + ") " + nil + "))))";
+    string nf = "\\g1 g2 c t1 t2 bb pm E k. COND (bb = " + ce_su(2) + ") (g1 0 pm E k) (COND (bb = " + ce_su(1) + ") (" + pair + ") (" + stmt + "))";
+    string lf = "\\c bb pm E k. " + nil;
+    Thm? rec = hol_inst_type_opt(ce_nm("L", "B"), ce_ty2(lab, cb), c.cs.tr.recursion);
+    z.csxc_spec = new_spec(z.ctx, "CSXC", rewrite_rule(new List<Thm>(), spec(csc(z, nf), spec(csc(z, lf), rec))));
+    // FNCC: FNC's prologue and epilogue around CSXC
+    string k8 = "k";
+    for (int i = 0; i < 8; i += 1) { k8 = "SUC (" + k8 + ")"; }
+    k8 = "(" + k8 + ")";
+    string r4 = "(" + ce_su(4) + ")";
+    string r5 = "(" + ce_su(5) + ")";
+    string pro = "CONS (I_PUSH " + r5 + ") (CONS (I_MOVR " + r5 + " " + r4 + ") (CONS (I_PUSHI desc) (CONS (I_MOVI (" + ce_su(11) + ") data) (CONS (I_CMPM " + r4 + " (" + ce_su(11) + ") lim) (CONS (I_JCC (" + ce_su(2) + ") so) (CONS (I_SUBI " + r4 + " (n2w (8 * nv))) (CONS I_NOP ";
+    string tail = "(CONS (I_MOVI 0 (n2w 0)) (CONS (I_MOVR " + r4 + " " + r5 + ") (CONS (I_POP " + r5 + ") (CONS I_RET NIL))))";
+    string body = pro + "(APPEND (CSXC tq 0 pm E " + k8 + ") " + tail + "))))))))";
+    z.fncc_def = hol_new_definition("FNCC", csc(z, "\\desc data lim so nv pm E tq k. " + body));
+    ctx_add_const(z.ctx, "FNCC", defined(z.fncc_def));
+}
+
+// CSXC t b 0 E k = CSX t b k on trees without calls, by tree induction: CEC 0 = CE (cec_agree) on
+// each expression child, VD 0 = SLOT, and the same template otherwise. Then FNCC by unfolding.
+void csc_agree(CompileSC z) {
+    CompileE c = z.x.c;
+    CompileC q = z.q;
+    HolType lab = hol_type_of(csc(z, "c"));
+    List<Thm> rw = new List<Thm>();
+    add_all(rw, z.x.rw);
+    add_all(rw, thms(conjunct1(z.csxc_spec), conjunct2(z.csxc_spec), conjunct1(q.k.nc_spec), conjunct2(q.k.nc_spec)));
+    add_all(rw, thms(q.vd_zero, none, none, none));
+    string goal = "!bb E k. NC e ==> CSXC e bb 0 E k = CSX e bb k";
+    HolTerm agree_t = csc(z, "\\e. " + goal);
+    HolTerm gl = csc(z, "CSXC (LEAF c) bb 0 E k = CSX (LEAF c) bb k");
+    Thm? leaf = gen(csc(z, "c"), gen(csc(z, "bb"), gen(csc(z, "E"), gen(csc(z, "k"), disch(csc(z, "NC (LEAF c)"), eqt_elim(rewrite_with(rw, gl)))))));
+    HolTerm hyp = csc(z, "(!bb E k. NC t1 ==> CSXC t1 bb 0 E k = CSX t1 bb k) /\\ (!bb E k. NC t2 ==> CSXC t2 bb 0 E k = CSX t2 bb k)");
+    HolTerm ncn = csc(z, "NC (NODE c t1 t2)");
+    Thm? nc_eq = rewrite_rule(rw, hol_assume(ncn));
+    Thm? nc1 = conjunct1(conjunct2(conjunct2(nc_eq)));
+    Thm? nc2 = conjunct2(conjunct2(conjunct2(nc_eq)));
+    Thm? ih1 = gen(csc(z, "bb"), gen(csc(z, "k"), mp(spec(csc(z, "k"), spec(csc(z, "E"), spec(csc(z, "bb"), conjunct1(hol_assume(hyp))))), nc1)));
+    Thm? ih2 = gen(csc(z, "bb"), gen(csc(z, "k"), mp(spec(csc(z, "k"), spec(csc(z, "E"), spec(csc(z, "bb"), conjunct2(hol_assume(hyp))))), nc2)));
+    Thm? ce1 = gen(csc(z, "k"), mp(spec(csc(z, "k"), spec(csc(z, "E"), spec(csc(z, "t1"), q.cec_agree))), nc1));
+    List<Thm> nr = new List<Thm>();
+    add_all(nr, rw);
+    add_all(nr, thms(ih1, ih2, ce1, none));
+    HolTerm gn = csc(z, "CSXC (NODE c t1 t2) bb 0 E k = CSX (NODE c t1 t2) bb k");
+    Thm? nd = eqt_elim(rewrite_with(nr, gn));
+    Thm? node = gen(csc(z, "c"), gen(csc(z, "t1"), gen(csc(z, "t2"), disch(hyp, gen(csc(z, "bb"), gen(csc(z, "E"), gen(csc(z, "k"), disch(ncn, nd))))))));
+    Thm? ind = hol_inst_type_opt(ce_nm("L", ""), ce_ty1(lab), c.cs.tr.tt.induction);
+    Thm? ind_a = rewrite_rule(new List<Thm>(), spec(agree_t, ind));
+    z.csxc_agree = mp(ind_a, conj(leaf, node));
+    // FNCC
+    HolTerm nq = csc(z, "NC tq");
+    string k8 = "k";
+    for (int i = 0; i < 8; i += 1) { k8 = "SUC (" + k8 + ")"; }
+    Thm? body = mp(spec(csc(z, "(" + k8 + ")"), spec(csc(z, "E"), spec(csc(z, "0"), spec(csc(z, "tq"), z.csxc_agree)))), hol_assume(nq));
+    Thm? fnc_def = z.fnc_def;
+    HolTerm gf = csc(z, "FNCC desc data lim so nv 0 E tq k = FNC desc data lim so nv tq k");
+    Thm? lhs = unfold_norm(z.fncc_def, csc(z, "FNCC desc data lim so nv 0 E tq k"));
+    z.fncc_agree = disch(nq, trans(rewrite_rule(thms(body, none, none, none), lhs), sym(unfold_norm(fnc_def, csc(z, "FNC desc data lim so nv tq k")))));
+}
