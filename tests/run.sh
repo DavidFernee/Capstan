@@ -550,6 +550,13 @@ else
   bad "Bosun transaction lifecycle and WAL model" "$out"
 fi
 
+section "Capstan-native verification: Bosun bounded WAL crash explorer"
+if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/bosun_wal_crash_tests.cap" 2>&1)"; then
+  ok "bounded crash images, acknowledged commits and retained WAL replay"
+else
+  bad "Bosun bounded WAL crash explorer" "$out"
+fi
+
 section "Capstan-native verification: Bosun bounded transaction-history oracle"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/bosuns_locker_history.cap" 2>&1)"; then
   ok "serial-order witnesses, real-time constraints, write-skew rejection and bounded inconclusive results"
