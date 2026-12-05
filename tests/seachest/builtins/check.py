@@ -25,6 +25,9 @@ Found by an independent audit of the compiler's lowering of the builtins to Seac
    hash_password() and verify_password() it is true only if the ACVP registration covers
    600,000 iterations; it is false (and stays false) after a password shorter than 8 bytes,
    a hash() input over 8,192 bytes, or a process-wide failure. In a C build it is always false.
+   A failure can be caused only in a --seachest-tests build, where the indicator is always
+   false; there seachest_builtins_approved_for_test() must follow the same path (true after
+   hash(), false after the failure). The other cases build as ordinary programs.
    builtins.cap's registration constants must match tools/seachest/acvp/registration.json.
 """
 import hashlib, json, os, platform, re, shutil, subprocess, sys, tempfile
@@ -78,30 +81,50 @@ def indicator(capstanc, cc, flags):
         "pbkdf2": ["before false", "verified true", "after " + pbkdf_case],
         "short": ["before false", "verified true", "after false"],
         "long": ["before false", "hashed true", "after false"],
-        "failed": ["before false", "hashed true", "mid true", "handle false", "after false"],
     }
-    files = [os.path.join(ROOT, "lib", "seachest", "api.cap"), os.path.join(HERE, "indicator.cap")]
+    # A process-wide failure can be caused only in a --seachest-tests build, which is never the
+    # validated module: there the reported indicator is always false, and
+    # seachest_builtins_approved_for_test() gives what a validated build would report.
+    failed_want = ["before false false", "hashed true", "mid false true", "handle false", "after false false"]
+    api = os.path.join(ROOT, "lib", "seachest", "api.cap")
+    native = platform.system() == "Linux" and platform.machine() in ("x86_64", "AMD64")
     with tempfile.TemporaryDirectory() as d:
-        builds = [("C", os.path.join(d, "ind_c"))]
-        r = subprocess.run([capstanc, "build", "--seachest-tests", "-o", os.path.join(d, "ind.c")] + files, capture_output=True, text=True)
-        if r.returncode == 0:
-            r = subprocess.run([cc] + flags + [os.path.join(d, "ind.c"), "-o", builds[0][1], "-lm"], capture_output=True, text=True)
-        if r.returncode != 0:
-            return "FAIL the indicator program does not build (C):\n" + (r.stdout + r.stderr)[-1500:]
-        if platform.system() == "Linux" and platform.machine() in ("x86_64", "AMD64"):
-            exe = os.path.join(d, "ind_n")
-            r = subprocess.run([capstanc, "native", "--seachest-tests", "-o", exe, "--rt", os.path.join(ROOT, "lib", "native", "rt.cap")] + files, capture_output=True, text=True)
+        def make(prog, tests, name):
+            files = [api, os.path.join(HERE, prog)]
+            t = ["--seachest-tests"] if tests else []
+            out = [("C", os.path.join(d, name + "_c"))]
+            r = subprocess.run([capstanc, "build"] + t + ["-o", os.path.join(d, name + ".c")] + files, capture_output=True, text=True)
+            if r.returncode == 0:
+                r = subprocess.run([cc] + flags + [os.path.join(d, name + ".c"), "-o", out[0][1], "-lm"], capture_output=True, text=True)
             if r.returncode != 0:
-                return "FAIL the indicator program does not build (native):\n" + (r.stdout + r.stderr)[-1500:]
-            builds.append(("native", exe))
-        for kind, exe in builds:
-            os.chmod(exe, 0o700)
+                return "FAIL %s does not build (C):\n%s" % (prog, (r.stdout + r.stderr)[-1500:])
+            if native:
+                exe = os.path.join(d, name + "_n")
+                r = subprocess.run([capstanc, "native"] + t + ["-o", exe, "--rt", os.path.join(ROOT, "lib", "native", "rt.cap")] + files, capture_output=True, text=True)
+                if r.returncode != 0:
+                    return "FAIL %s does not build (native):\n%s" % (prog, (r.stdout + r.stderr)[-1500:])
+                out.append(("native", exe))
+            for _kind, exe in out:
+                os.chmod(exe, 0o700)
+            return out
+        plain = make("indicator.cap", False, "ind")
+        if isinstance(plain, str):
+            return plain
+        failing = make("indicator_failed.cap", True, "fail")
+        if isinstance(failing, str):
+            return failing
+        for kind, exe in plain:
             for case, want in native_want.items():
                 if kind == "C":
-                    want = [w.replace("mid true", "mid false").replace("after true", "after false") for w in want]
+                    want = [w.replace("after true", "after false") for w in want]
                 p = subprocess.run([exe, case], capture_output=True, text=True, timeout=600)
                 if p.returncode != 0 or p.stdout.splitlines() != want:
                     return "FAIL %s build, case %s: the builtins' indicator printed %r, want %r" % (kind, case, p.stdout.splitlines(), want)
+        for kind, exe in failing:
+            want = failed_want if kind == "native" else [w.replace("mid false true", "mid false false") for w in failed_want]
+            p = subprocess.run([exe], capture_output=True, text=True, timeout=600)
+            if p.returncode != 0 or p.stdout.splitlines() != want:
+                return "FAIL %s test build, case failed: the builtins' indicator (reported, validated build) printed %r, want %r" % (kind, p.stdout.splitlines(), want)
     return ""
 
 
@@ -234,7 +257,7 @@ def main():
         return 1
     print("seachest builtins: a program's own hash()/needs_rehash() is refused (CWE-694); a dependency cannot replace the builtins; hash() beside Seachest's API agrees with hashlib; the module boundary matches normalised paths; "
           "every Seachest file is pinned (a changed API, algorithm or self-test file, or an extra file, is refused however its path is spelt); a file's location alone grants no access to the internals; "
-          "the builtins' indicator follows the integrity test, the registration and the error state (5 cases, C and native)")
+          "the builtins' indicator follows the integrity test, the registration and the error state, and is false in a --seachest-tests build (5 cases, C and native)")
     return 0
 
 

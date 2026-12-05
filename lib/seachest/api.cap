@@ -376,12 +376,33 @@ SeachestStatus seachest_status(SeachestModule m) {
 // Call it after the builtin. Before any
 // builtin or handle has run the integrity test in this process it is false, and in a C build
 // (no sealed image) it is always false.
+// A build compiled with --seachest-tests (Seachest's own tests) is never the validated
+// module, so there it is always false.
 bool seachest_builtins_approved() {
+    return seachest_builtins_approved_core() && !seachest_test_build();
+}
+
+// For Seachest's own tests (a --seachest-tests build only, CWE-489): what
+// seachest_builtins_approved() would report in a build of the validated module, so that the
+// tests can follow it through a deliberate failure, which only such a build can cause.
+bool seachest_builtins_approved_for_test() {
+    return seachest_builtins_approved_core();
+}
+
+private bool seachest_builtins_approved_core() {
     int flags = seachest_process_flags(0);
     if ((flags & SEACHEST_PROCESS_FAILED) != 0) { return false; }
     if ((flags & SEACHEST_PROCESS_UNREGISTERED) != 0) { return false; }
     if ((flags & SEACHEST_PROCESS_INTEGRITY) == 0) { return false; }
     return seachest_code_digest().len() == 32;
+}
+
+// For Seachest's own tests (a --seachest-tests build only, CWE-489): whether m's results
+// would be approved in a build of the validated module, before each service's own
+// conditions (its key, its parameters). The approved values the services return are false in
+// such a build.
+bool seachest_approved_for_test(SeachestModule m) {
+    return seachest_approved_core(m);
 }
 
 // Run every self-test now, whether or not it has run before, and report the state.
@@ -920,9 +941,15 @@ void seachest_kem_key_zeroise(SeachestKemKey key) {
 // --- Inside the module only -------------------------------------------------------------
 
 // The approved-service indicator (design §5): an approved handle (not a test handle) of a
-// module whose integrity test has verified the sealed image. A C build, which carries no
-// seal, is not the validated module, so its results are never approved.
+// module whose integrity test has verified the sealed image, in a build that is not one of
+// Seachest's own tests. A C build, which carries no seal, is not the validated module, and
+// nor is a build compiled with --seachest-tests, which can reach the module's internals and
+// test services: neither's results are ever approved.
 private bool seachest_approved(SeachestModule m) {
+    return seachest_approved_core(m) && !seachest_test_build();
+}
+
+private bool seachest_approved_core(SeachestModule m) {
     return !m.test_mode && m.integrity == SEACHEST_INTEGRITY_VERIFIED;
 }
 

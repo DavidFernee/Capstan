@@ -9,9 +9,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 PROCESS = "error state: the module entered the error state elsewhere in this process"
 WANT = [
-    "early ok 32 true",
+    "early ok 32 false validated true",
     "local-fail error error state: SHA-256 self-test failed",
-    "early-after-local ok 32 true",
+    "early-after-local ok 32 false validated true",
     "hash-after-local cap1$sha256$",
     "process-fail error error state: SHA-256 self-test failed",
     "early-after error " + PROCESS + " / false [" + PROCESS + "]",
@@ -23,9 +23,10 @@ STOP = "Seachest is in the error state for this process [CWE-1240 prevented]"
 
 def check(label, exe):
     p = subprocess.run([exe], capture_output=True, text=True, timeout=300)
-    # Approved only in the native build, the validated module (a C build has no sealed image).
-    approved = "true" if label == "native" else "false"
-    want = [w.replace("ok 32 true", "ok 32 " + approved) for w in WANT]
+    # The program is a --seachest-tests build, so no result is approved in either build. What
+    # a build of the validated module would report ("validated") is true only natively (a C
+    # build has no sealed image).
+    want = WANT if label == "native" else [w.replace("validated true", "validated false") for w in WANT]
     if p.returncode != 0 or p.stdout.splitlines() != want:
         return f"FAIL {label}: exit {p.returncode}\n{p.stdout}\n{p.stderr[-400:]}"
     q = subprocess.run([exe, "builtin"], capture_output=True, text=True, timeout=300)

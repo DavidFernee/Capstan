@@ -6,8 +6,9 @@
 //   pbkdf2     hash_password and verify_password with a 13-byte password
 //   short      hash_password("abc"), a password shorter than the registered 8 bytes
 //   long       hash() of 8,193 bytes, more than the registered message length
-//   failed     hash("abc"), then a handle failing its self-test, which fails the process
-// check.py says what each must print, natively and in a C build.
+// check.py says what each must print, natively and in a C build. It uses only the services, so
+// it builds as an ordinary program (no --seachest-tests), as an application would; a failure
+// can be caused only in a test build (indicator_failed.cap).
 
 int main() {
     List<string> a = args(2, 8, 16);
@@ -26,11 +27,6 @@ int main() {
         println("hashed " + to_text(hash(join(parts, "")).len() > 0));
     } else {
         println("hashed " + to_text(hash("abc").len() > 0));
-        if (mode == "failed") {
-            println("mid " + to_text(seachest_builtins_approved()));
-            SeachestModule m = seachest_open_for_failure_test(SEACHEST_CAST_SHA256 | SEACHEST_FAIL_PROCESS);
-            println("handle " + to_text(seachest_self_test(m).operational));
-        }
     }
     println("after " + to_text(seachest_builtins_approved()));
     return 0;
