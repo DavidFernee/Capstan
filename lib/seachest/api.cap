@@ -872,7 +872,7 @@ SeachestAeadEncapsulation seachest_kem_encapsulate_aead(SeachestModule m, int ki
     int need = seachest_kem_casts(kind);
     if (need == 0) { return SeachestAeadEncapsulation.Error("unknown key-establishment kind"); }
     if (!seachest_ready(m, need | SEACHEST_CAST_DRBG | SEACHEST_CAST_GCM)) { return SeachestAeadEncapsulation.Error(m.reason); }
-    string bad = seachest_kem_params_refusal(info, 32);
+    string bad = seachest_kem_info_refusal(info);
     if (bad != "") { return SeachestAeadEncapsulation.Error(bad); }
     if (public_key.len() != seachest_kem_public_len(kind) || !seachest_bytes_valid(public_key)) { return SeachestAeadEncapsulation.Error("public key has the wrong length for its kind"); }
     match (seachest_kem_encaps_raw(m, kind, public_key)) {
@@ -896,7 +896,7 @@ SeachestAeadKeyResult seachest_kem_decapsulate_aead(SeachestModule m, SeachestKe
     if (!seachest_ready(m, seachest_kem_casts(kind) | SEACHEST_CAST_GCM)) { return SeachestAeadKeyResult.Error(m.reason); }
     string refused = seachest_key_refusal(m, key.owner, key.live);
     if (refused != "") { return SeachestAeadKeyResult.Error(refused); }
-    string bad = seachest_kem_params_refusal(info, 32);
+    string bad = seachest_kem_info_refusal(info);
     if (bad != "") { return SeachestAeadKeyResult.Error(bad); }
     if (ciphertext.len() != seachest_kem_ct_len(kind) || !seachest_bytes_valid(ciphertext)) { return SeachestAeadKeyResult.Error("ciphertext has the wrong length for its kind"); }
     match (seachest_kem_decaps_raw(key, ciphertext)) {
@@ -1206,6 +1206,14 @@ private int seachest_kem_ct_len(int kind) {
 private string seachest_kem_params_refusal(List<int> info, int length) {
     if (info.len() > SEACHEST_MAX_INFO) { return "info longer than 1024 bytes"; }
     if (length < SEACHEST_MIN_DERIVED || length > SEACHEST_MAX_DERIVED) { return "derived key length must be 16..1024 bytes"; }
+    if (!seachest_bytes_valid(info)) { return "info is not a list of bytes"; }
+    return "";
+}
+
+// The AEAD key-establishment services take no length: they always derive a 32-byte AES-256
+// key. Only their info is the caller's, so only info is checked here.
+private string seachest_kem_info_refusal(List<int> info) {
+    if (info.len() > SEACHEST_MAX_INFO) { return "info longer than 1024 bytes"; }
     if (!seachest_bytes_valid(info)) { return "info is not a list of bytes"; }
     return "";
 }
