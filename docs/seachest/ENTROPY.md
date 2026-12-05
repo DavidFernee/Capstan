@@ -33,7 +33,7 @@ The first version of the source walked 64 KiB (which stays in the cache) for a f
 | macOS, Apple silicon, C build, 41 ns clock | 16 MiB, 1,024 steps | 3.78, 4.68 (final 3.78, 4.42) | passed |
 | macOS, Apple silicon, C build, 41 ns clock | 16 MiB, 4,096 steps | 2.39, 5.95 | one run failed |
 | macOS, Apple silicon, C build, 41 ns clock | 16 MiB, 16,384 steps | 5.31, 6.64 | both runs failed |
-| macOS, Apple silicon, C build, 41 ns clock | 64 MiB, 16,384 steps (probe, `lane/seachest/jitter-macos-probe`) | 6.0, 5.2 | |
+| macOS, Apple silicon, C build, 41 ns clock | 64 MiB, 16,384 steps (probe, `lane/seachest/jitter-macos-probe`; not an assessment) | 6.0, 5.2 | |
 
 **64 MiB from 4 December 2026.** David chose a 64 MiB working set on every platform, with no downgrade path, after the probe above. The figures for 64 MiB are the probe's; a fresh SP 800-90B assessment of the 64 MiB walk on every platform is still to be done, and until then the estimates in this document are for 16 MiB.
 
