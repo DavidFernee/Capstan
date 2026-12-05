@@ -1,0 +1,106 @@
+// The stack budget for calls (docs/architecture/E2E-CALLS.md, theorem 4', point 2).
+//
+// With recursion, how deep the stack grows is a run-time quantity: the only bound is the
+// prologue's check of each frame's top against the limit word L, together with a bound FM on
+// every frame (compiler/native.cap refuses a frame above NX_MAX_FRAME_WORDS). The budget
+//
+//     STKB R D FM L  =  8 * D < 2^64 /\ 8 * D <= w2n R /\ FM <= D /\ w2n R + 8 * FM <= w2n L + 8 * D
+//
+// says D words below R are addressable without wrapping, and that a frame passing the check
+// below R stays within them. Stated without subtraction, so that the arithmetic decision
+// procedure decides its consequences. Proved here:
+//
+//     w2n_sub:    |- bb + d = w2n rr ==> w2n (word_sub rr (n2w bb)) = d
+//     stkb_call:  |- STKB R (SUC c + D) FM L ==> FM <= D ==> STKB (PA c R) D FM L
+//
+// stkb_call is a call made with c words pushed below R (the return address is the SUC): the
+// callee, entered at PA c R, has the rest of the budget. Untrusted, like the other libraries.
+
+import "call_frame.cap";
+
+struct StackBudget {
+    CallFrame k;
+    HolContext ctx;
+    Thm? w2n_sub;
+    Thm? stkb_def;
+    Thm? stkb_call;
+}
+
+HolTerm sbt(StackBudget b, string s) { return atm(b.ctx, s); }
+
+StackBudget stack_budget() { return stack_budget_from(call_frame()); }
+
+StackBudget stack_budget_from(CallFrame k) {
+    StackBudget b = new StackBudget{k: k, ctx: k.ctx, w2n_sub: none, stkb_def: none, stkb_call: none};
+    HolType num = hol_type_of(sbt(b, "0"));
+    HolType word = hol_type_of(sbt(b, "n2w 0"));
+    tdeclare(b.ctx, "bb d c D FM", num);
+    tdeclare(b.ctx, "R L", word);
+    sb_w2n_sub(b);
+    sb_define(b);
+    sb_call(b);
+    return b;
+}
+
+// bb + d = w2n rr: rr = n2w d + n2w bb, and rr - n2w bb + n2w bb = rr, so cancelling n2w bb,
+// rr - n2w bb = n2w d, whose value is d since d <= w2n rr < 2^64.
+void sb_w2n_sub(StackBudget b) {
+    CompileE c = b.k.f.c;
+    WordRing w = c.wr;
+    SvalTheory sv = c.cs.sv;
+    WordTheory wt = sv.ct.wc.wt;
+    ArithDP dp = b.k.f.dp;
+    HolContext ctx = b.ctx;
+    HolTerm h = sbt(b, "bb + d = w2n rr");
+    HolTerm rr = sbt(b, "rr");
+    HolTerm nb = sbt(b, "n2w bb");
+    HolTerm nd = sbt(b, "n2w d");
+    // n2w d + n2w bb = n2w (d + bb) = n2w (w2n rr) = rr
+    Thm? s1 = spec(sbt(b, "bb"), spec(sbt(b, "d"), w.n2w_add));
+    Thm? db = mp(arith_prove(dp, sbt(b, "bb + d = w2n rr ==> d + bb = w2n rr")), hol_assume(h));
+    Thm? e = trans(trans(s1, ap_term_opt(const_named(ctx, "n2w"), db)), spec(rr, wt.n2w_w2n));
+    // (rr - n2w bb) + n2w bb = rr = n2w d + n2w bb
+    Thm? f = trans(spec(nb, spec(rr, sv.sub_inv)), sym(e));
+    Thm? g = eq_mp(spec(nd, spec(sbt(b, "word_sub rr (n2w bb)"), spec(nb, w.add_rcancel))), f);
+    // w2n (n2w d) = MOD d 2^64 = d
+    Thm? lt = mp(arith_prove(dp, sbt(b, "bb + d = w2n rr ==> w2n rr < EXP 2 64 ==> d < EXP 2 64")), hol_assume(h));
+    Thm? dlt = mp(lt, spec(rr, wt.w2n_lt));
+    Thm? v = trans(spec(sbt(b, "d"), wt.w2n_n2w), mp(spec(sbt(b, "d"), wt.mod_small), dlt));
+    Thm? out = trans(ap_term_opt(const_named(ctx, "w2n"), g), v);
+    b.w2n_sub = disch(h, out);
+}
+
+void sb_define(StackBudget b) {
+    string body = "\\R D FM L. 8 * D < EXP 2 64 /\\ 8 * D <= w2n R /\\ FM <= D /\\ w2n R + 8 * FM <= w2n L + 8 * D";
+    b.stkb_def = hol_new_definition("STKB", sbt(b, body));
+    ctx_add_const(b.ctx, "STKB", defined(b.stkb_def));
+}
+
+// PA c R = R - 8 (SUC c). The budget gives 8 (SUC c) <= w2n R, so w2n R = 8 (SUC c) + d for
+// some d, and w2n (PA c R) = d by w2n_sub; each part of the callee's budget is then linear.
+void sb_call(StackBudget b) {
+    CompileE c = b.k.f.c;
+    ArithDP dp = b.k.f.dp;
+    LemmaTheory lt = dp.lt;
+    HolTerm h1 = sbt(b, "STKB R (SUC c + D) FM L");
+    HolTerm h2 = sbt(b, "FM <= D");
+    Thm? u1 = eq_mp(unfold_norm(b.stkb_def, h1), hol_assume(h1));
+    Thm? p1 = conjunct1(u1);
+    Thm? p2 = conjunct1(conjunct2(u1));
+    Thm? p4 = conjunct2(conjunct2(conjunct2(u1)));
+    // ?d. w2n R = 8 * SUC c + d
+    Thm? le = mp(arith_prove(dp, sbt(b, "8 * (SUC c + D) <= w2n R ==> 8 * SUC c <= w2n R")), p2);
+    Thm? ex = eq_mp(spec(sbt(b, "w2n R"), spec(sbt(b, "8 * SUC c"), lt.le_exists)), le);
+    HolTerm hd = sbt(b, "w2n R = 8 * SUC c + d");
+    // w2n (PA c R) = d
+    Thm? pc = spec(sbt(b, "R"), spec(sbt(b, "c"), c.pa_closed));
+    Thm? ws = int_inst("rr bb d", int_tms(b.ctx, "R; 8 * SUC c; d"), b.w2n_sub);
+    Thm? wd = trans(ap_term_opt(const_named(b.ctx, "w2n"), pc), mp(ws, sym(hol_assume(hd))));
+    // the callee's budget, part by part
+    Thm? q1 = mp(arith_prove(dp, sbt(b, "8 * (SUC c + D) < EXP 2 64 ==> 8 * D < EXP 2 64")), p1);
+    Thm? q2r = mp(mp(mp(arith_prove(dp, sbt(b, "w2n (PA c R) = d ==> w2n R = 8 * SUC c + d ==> 8 * (SUC c + D) <= w2n R ==> 8 * D <= w2n (PA c R)")), wd), hol_assume(hd)), p2);
+    Thm? q4r = mp(mp(mp(arith_prove(dp, sbt(b, "w2n (PA c R) = d ==> w2n R = 8 * SUC c + d ==> w2n R + 8 * FM <= w2n L + 8 * (SUC c + D) ==> w2n (PA c R) + 8 * FM <= w2n L + 8 * D")), wd), hol_assume(hd)), p4);
+    Thm? body = conj(q1, conj(q2r, conj(hol_assume(h2), q4r)));
+    Thm? goal = eq_mp(sym(unfold_norm(b.stkb_def, sbt(b, "STKB (PA c R) D FM L"))), body);
+    b.stkb_call = disch(h1, disch(h2, choose(sbt(b, "d"), ex, goal)));
+}

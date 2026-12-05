@@ -1,0 +1,16 @@
+import "compile_c.cap";
+
+test "the model compiler with calls: VD 0 is SLOT, on trees without calls it is stage 1's, and its call equations" {
+    CompileC q = compile_c();
+    assert(hol_thm_string_opt(q.vd_zero) == " |- (! (\\x. (((VD 0) x) = (SLOT x))))");
+    assert(hol_thm_string_opt(q.cec_agree) == " |- (! (\\tr. (! (\\E. (! (\\k. ((==> (NC tr)) (((((CEC tr) 0) E) k) = ((CE tr) k)))))))))");
+    assert(hol_thm_string_opt(q.isleaf_spec) != "none");
+    assert(hol_thm_string_opt(q.nargs_spec) != "none");
+    assert(hol_thm_string_opt(q.cec_spec) != "none");
+    assert(hol_thm_string_opt(q.cec_call) == " |- (((((CEC ((CALL f) args)) pm) E) k) = ((APPEND (((COND (ISLEAF args)) NIL) ((((CEC args) pm) E) k))) ((CONS (I_CALL (E f))) (((COND ((NARGS args) = 0)) NIL) ((CONS ((I_ADDI (SUC (SUC (SUC (SUC 0))))) (n2w ((* (BIT0 (BIT0 (BIT0 (BIT1 0))))) (NARGS args))))) NIL)))))");
+    assert(hol_thm_string_opt(q.cec_acons) == " |- (((((CEC ((ACONS e) r)) pm) E) k) = ((APPEND ((((CEC e) pm) E) k)) ((CONS (I_PUSH 0)) (((COND (ISLEAF r)) NIL) ((((CEC r) pm) E) (SUC ((+ k) (LENGTH ((((CEC e) pm) E) k)))))))))");
+    assert(hol_thm_string_opt(q.nargs_acons) == " |- ((NARGS ((ACONS e) r)) = (SUC (NARGS r)))");
+    assert(hol_thm_string_opt(q.nargs_anil) == " |- ((NARGS ANIL) = 0)");
+    assert(hol_thm_string_opt(q.isleaf_acons) == " |- ((ISLEAF ((ACONS e) r)) = F)");
+    assert(hol_thm_string_opt(q.isleaf_anil) == " |- ((ISLEAF ANIL) = T)");
+}
