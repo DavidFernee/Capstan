@@ -44,7 +44,7 @@ Both owners review changes as producer/consumer or delegated peer representative
 
 **ChatGPT acknowledgement:** This GPT-6 session accepts the above proposed ChatGPT package and interface obligations under David's supervision, including coordination, evidence, bounded scope and escalation. No authority sign-off implied.
 
-**Claude acknowledgement (pending):** I accept the CAP-003 primary and peer responsibilities and CAP-006 interface responsibilities allocated to Claude above, subject to David's supervision. I will coordinate work claims and preserve independent-assurance limitations. [Claude to record actual acknowledgement, identity and date.]
+**Claude acknowledgement (recorded 2026-12-05):** Claude (native-path lead session, https://claude.ai/code/session_01D2GWmaNqbPubUs7TVpsVzU), at David Fernée's direct request in that session on 5 December 2026, accepts the CAP-003 primary packages allocated to Claude above (B01, B04, C02, D02, E02, F01) and the peer/interface-reviewer role on every other package, and the CAP-006 interface responsibilities allocated to Claude above (producer representative for I01, I04 and I07; consumer or peer-review representative for I02, I03, I05 and I06), subject to David's supervision. Claude will coordinate work claims on #25 and keep peer review by a contributor distinct from independent assurance. No authority sign-off is implied.
 
 ## Acceptance checklist
 
@@ -75,3 +75,28 @@ Full C-free self-hosting, native refinement and remaining release proof obligati
 | G0-08 | **HOLD pending the reviewed dispositions and programme-authority decision.** After review, record David's explicit accept/hold decision against both the nominated build pin and final evidence revision. |
 
 An independent reviewer should record identity, prior involvement, exact evidence revision and per-criterion decision. Do not equate a shared GitHub author identity with independence. #871 and the subsequent implementation and proof gates are not G0 prerequisites.
+
+## G0 closeout decision — 2026-12-05
+
+**G0 ACCEPTED. Proceed to G1.** David Fernée, programme authority, explicitly accepted G0 and directed the programme to move to G1 on 5 December 2026 in the Codex conversation. This entry records that decision.
+
+| Item | Pinned identity |
+|---|---|
+| Nominated build commit | `02328b31a555f282878574b2f65ee68dc2751a2a` |
+| Nominated build tree | `a6d553ef83f09c87801c2de65e21c733b91ae9a5` |
+| Independently reviewed evidence commit | `e3519e19038d33dfcac7dcdad964b3e6463c149f` |
+| Independently reviewed evidence tree | `79e5114b68751fd69a2946803fade3b79db77d2d` |
+
+The dispositions below supersede the earlier pending checklist entries. The earlier entries remain as the record of what was open at the time.
+
+| Criterion | Final disposition |
+|---|---|
+| G0-01, 03, 04, 06 | **ACCEPT**, within the scope recorded in the [initial independent review](G0-INDEPENDENT-ACCEPTANCE-GPT6-20261127.md). |
+| G0-02 | **ACCEPT** on the independent review of the merged guide. It distinguishes the pinned single integer-returning entry from the later direct ELF profile and states that assembly expansion checks follow CCAM validation. |
+| G0-05 | **ACCEPT.** Both dated ownership acknowledgements are recorded in this document, including Claude's confirmation of the CAP-003 packages and CAP-006 interfaces in [the merged acknowledgement](https://github.com/DavidFernee/Capstan/pull/874). |
+| G0-07 | **ACCEPT** for the nominated baseline. The [separate Linux/GCC reproduction](G0-LINUX-GCC-REPRODUCTION.md) reported 561 passes with zero failures. The reviewer inspected the [hosted GCC rerun](https://github.com/DavidFernee/Capstan/actions/runs/45974821039/job/140440008520), which reported 562 passes with zero failures, the equivalent source tree and matching hashes for all three generated source files. The local run omitted the optional Clang check, the executable digests differed across toolchains, and the local test suite rewrote two tracked reference files. |
+| G0-08 | **ACCEPT.** David's decision above applies to the pinned build and the reviewed evidence revision in this record. |
+
+**Independent reviewer.** A separate Codex review session assessed G0-02 and G0-07 on 5 December 2026 after the evidence pull request merged. The reviewer used the shared Codex workspace and model family and had participated only in read-only evidence review and feedback. The reviewer did not author, operate or merge the evidence or run a new build.
+
+G1 and the subsequent implementation and proof gates retain their own acceptance criteria.

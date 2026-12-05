@@ -415,7 +415,7 @@ bool halyard_consumption_budget_valid(HalyardConsumptionBudget budget) {
 
 // Monotonic consumption: successful work is never refunded. All dimensions are
 // preflighted before any counter changes; there is deliberately no release API.
-bool halyard_consumption_budget_consume(
+bool halyard_consumption_budget_can_consume(
     HalyardConsumptionBudget budget, HalyardConsumptionCharge charge
 ) {
     if (!halyard_consumption_budget_valid(budget)) { return false; }
@@ -427,6 +427,13 @@ bool halyard_consumption_budget_consume(
         charge.work_units > budget.limit_work_units - budget.used_work_units) {
         return false;
     }
+    return true;
+}
+
+bool halyard_consumption_budget_consume(
+    HalyardConsumptionBudget budget, HalyardConsumptionCharge charge
+) {
+    if (!halyard_consumption_budget_can_consume(budget, charge)) { return false; }
     budget.used_input_bytes += charge.input_bytes;
     budget.used_output_bytes += charge.output_bytes;
     budget.used_decoded_units += charge.decoded_units;
@@ -702,7 +709,10 @@ bool halyard_ledger_release(HalyardLedger ledger, HalyardBudgetCharge charge) {
     if (!halyard_ledger_state_valid(ledger)) { return false; }
     if (charge.input_bytes < 0 || charge.retained_bytes < 0 ||
         charge.output_bytes < 0 || charge.decoded_units < 0 ||
-        charge.work_units < 0) { return false; }
+        charge.work_units < 0 || charge.allocation_units < 0 ||
+        charge.metadata_entries < 0 || charge.queue_slots < 0 ||
+        charge.worker_slots < 0 || charge.nesting_slots < 0 ||
+        charge.track_slots < 0 || charge.chunk_slots < 0) { return false; }
     if (charge.input_bytes > ledger.used_input_bytes ||
         charge.retained_bytes > ledger.used_retained_bytes ||
         charge.output_bytes > ledger.used_output_bytes ||
@@ -966,12 +976,44 @@ HalyardReservationResult halyard_ledger_acquire(
             ok: false, reservation: none, error: "reservation_rejected"
         };
     }
+    // A reusable caller charge is not the reservation's accounting record.
+    HalyardBudgetCharge admitted = new HalyardBudgetCharge{
+        input_bytes: charge.input_bytes,
+        retained_bytes: charge.retained_bytes,
+        output_bytes: charge.output_bytes,
+        decoded_units: charge.decoded_units,
+        work_units: charge.work_units,
+        allocation_units: charge.allocation_units,
+        metadata_entries: charge.metadata_entries,
+        queue_slots: charge.queue_slots,
+        worker_slots: charge.worker_slots,
+        nesting_slots: charge.nesting_slots,
+        track_slots: charge.track_slots,
+        chunk_slots: charge.chunk_slots
+    };
     HalyardReservation reservation = new HalyardReservation{
-        charge: charge, active: true
+        charge: admitted, active: true
     };
     return new HalyardReservationResult{
         ok: true, reservation: reservation, error: ""
     };
+}
+
+// Sequential joint admission. Live capacity is reserved only after the
+// cumulative charge has passed preflight; release never refunds consumption.
+HalyardReservationResult halyard_budget_and_ledger_acquire(
+    HalyardConsumptionBudget budget, HalyardConsumptionCharge consumption,
+    HalyardLedger ledger, HalyardBudgetCharge live
+) {
+    if (!halyard_consumption_budget_can_consume(budget, consumption)) {
+        return new HalyardReservationResult{
+            ok: false, reservation: none, error: "consumption_rejected"
+        };
+    }
+    HalyardReservationResult acquired = halyard_ledger_acquire(ledger, live);
+    if (!acquired.ok) { return acquired; }
+    halyard_consumption_budget_consume(budget, consumption);
+    return acquired;
 }
 
 // A normal handle can be released once. Failed or repeated release leaves the
@@ -1934,6 +1976,105 @@ test "Halyard cumulative budget rejects negative charges and corrupted state" {
     }
 }
 
+test "Halyard joint admission keeps cumulative and live charges independent" {
+    HalyardConsumptionBudgetResult made_budget = halyard_consumption_budget_create(2, 2, 2, 2);
+    HalyardLedgerResult made_ledger =
+        halyard_ledger_create_bounded(0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0);
+    assert(made_budget.ok && made_ledger.ok);
+    if (let budget = made_budget.budget) {
+        if (let ledger = made_ledger.ledger) {
+            HalyardConsumptionCharge consumption = new HalyardConsumptionCharge{
+                input_bytes: 1, output_bytes: 1, decoded_units: 1, work_units: 1
+            };
+            HalyardBudgetCharge live = new HalyardBudgetCharge{
+                input_bytes: 0, retained_bytes: 1, output_bytes: 0,
+                decoded_units: 0, work_units: 0, allocation_units: 1,
+                metadata_entries: 0, queue_slots: 0, worker_slots: 0,
+                nesting_slots: 0, track_slots: 0, chunk_slots: 0
+            };
+            HalyardReservationResult first =
+                halyard_budget_and_ledger_acquire(budget, consumption, ledger, live);
+            assert(first.ok);
+            assert(!halyard_budget_and_ledger_acquire(budget, consumption, ledger, live).ok);
+            assert(budget.used_input_bytes == 1 && budget.used_output_bytes == 1);
+            assert(budget.used_decoded_units == 1 && budget.used_work_units == 1);
+            assert(ledger.used_retained_bytes == 1 && ledger.used_allocation_units == 1);
+            if (let lease = first.reservation) {
+                assert(halyard_reservation_release(ledger, lease));
+                assert(!halyard_reservation_release(ledger, lease));
+            } else { assert(false); }
+            consumption.work_units = 2;
+            assert(!halyard_budget_and_ledger_acquire(budget, consumption, ledger, live).ok);
+            assert(ledger.used_retained_bytes == 0 && ledger.used_allocation_units == 0);
+            assert(budget.used_input_bytes == 1 && budget.used_output_bytes == 1);
+            assert(budget.used_decoded_units == 1 && budget.used_work_units == 1);
+            consumption.work_units = 1;
+            ledger.used_retained_bytes = -1;
+            assert(!halyard_budget_and_ledger_acquire(budget, consumption, ledger, live).ok);
+            assert(budget.used_input_bytes == 1 && budget.used_output_bytes == 1);
+            assert(budget.used_decoded_units == 1 && budget.used_work_units == 1);
+            ledger.used_retained_bytes = 0;
+            HalyardReservationResult second =
+                halyard_budget_and_ledger_acquire(budget, consumption, ledger, live);
+            assert(second.ok);
+            if (let lease = second.reservation) {
+                assert(halyard_reservation_release(ledger, lease));
+            } else { assert(false); }
+            assert(budget.used_output_bytes == 2 && budget.used_decoded_units == 2);
+            assert(!halyard_budget_and_ledger_acquire(budget, consumption, ledger, live).ok);
+            assert(ledger.used_retained_bytes == 0 && ledger.used_allocation_units == 0);
+            budget.used_work_units = -1;
+            assert(!halyard_budget_and_ledger_acquire(budget, consumption, ledger, live).ok);
+            assert(ledger.used_retained_bytes == 0 && ledger.used_allocation_units == 0);
+        } else { assert(false); }
+    } else { assert(false); }
+}
+
+test "Halyard release rejects negative extended dimensions" {
+    HalyardLedgerResult made = halyard_ledger_create_bounded(
+        0, 0, 0, 0, 0, HALYARD_I64_MAX, 1, 1, 1, 1, 1, 1
+    );
+    assert(made.ok);
+    if (let ledger = made.ledger) {
+        for (int i = 0; i < 7; i += 1) {
+            HalyardBudgetCharge charge = new HalyardBudgetCharge{
+                input_bytes: 0, retained_bytes: 0, output_bytes: 0,
+                decoded_units: 0, work_units: 0, allocation_units: 0,
+                metadata_entries: 0, queue_slots: 0, worker_slots: 0,
+                nesting_slots: 0, track_slots: 0, chunk_slots: 0
+            };
+            if (i == 0) { charge.allocation_units = -1; }
+            if (i == 1) { charge.metadata_entries = -1; }
+            if (i == 2) { charge.queue_slots = -1; }
+            if (i == 3) { charge.worker_slots = -1; }
+            if (i == 4) { charge.nesting_slots = -1; }
+            if (i == 5) { charge.track_slots = -1; }
+            if (i == 6) { charge.chunk_slots = -1; }
+            assert(!halyard_ledger_release(ledger, charge));
+            assert(ledger.used_allocation_units == 0 && ledger.used_metadata_entries == 0);
+            assert(ledger.used_queue_slots == 0 && ledger.used_worker_slots == 0);
+            assert(ledger.used_nesting_slots == 0 && ledger.used_track_slots == 0);
+            assert(ledger.used_chunk_slots == 0);
+        }
+        HalyardBudgetCharge full = new HalyardBudgetCharge{
+            input_bytes: 0, retained_bytes: 0, output_bytes: 0,
+            decoded_units: 0, work_units: 0, allocation_units: HALYARD_I64_MAX,
+            metadata_entries: 0, queue_slots: 0, worker_slots: 0,
+            nesting_slots: 0, track_slots: 0, chunk_slots: 0
+        };
+        assert(halyard_ledger_reserve(ledger, full));
+        HalyardBudgetCharge negative = new HalyardBudgetCharge{
+            input_bytes: 0, retained_bytes: 0, output_bytes: 0,
+            decoded_units: 0, work_units: 0, allocation_units: -1,
+            metadata_entries: 0, queue_slots: 0, worker_slots: 0,
+            nesting_slots: 0, track_slots: 0, chunk_slots: 0
+        };
+        assert(!halyard_ledger_release(ledger, negative));
+        assert(ledger.used_allocation_units == HALYARD_I64_MAX);
+        assert(halyard_ledger_release(ledger, full));
+    } else { assert(false); }
+}
+
 test "Halyard reservation lease releases exactly once" {
     HalyardLedgerResult made = halyard_ledger_create(4, 4, 4, 4, 4);
     assert(made.ok);
@@ -1960,6 +2101,59 @@ test "Halyard reservation lease releases exactly once" {
             assert(ledger.used_output_bytes == 0);
             assert(ledger.used_decoded_units == 0);
             assert(ledger.used_work_units == 0);
+        } else { assert(false); }
+    } else { assert(false); }
+}
+
+test "Halyard reservation retains the admitted live charge" {
+    HalyardLedgerResult made = halyard_ledger_create_bounded(
+        4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4
+    );
+    assert(made.ok);
+    if (let ledger = made.ledger) {
+        HalyardBudgetCharge charge = new HalyardBudgetCharge{
+            input_bytes: 1,
+            retained_bytes: 1,
+            output_bytes: 1,
+            decoded_units: 1,
+            work_units: 1,
+            allocation_units: 1,
+            metadata_entries: 1,
+            queue_slots: 1,
+            worker_slots: 1,
+            nesting_slots: 1,
+            track_slots: 1,
+            chunk_slots: 1
+        };
+        HalyardReservationResult acquired = halyard_ledger_acquire(ledger, charge);
+        assert(acquired.ok);
+        if (let lease = acquired.reservation) {
+            charge.input_bytes = 2;
+            charge.retained_bytes = 2;
+            charge.output_bytes = 2;
+            charge.decoded_units = 2;
+            charge.work_units = 2;
+            charge.allocation_units = 2;
+            charge.metadata_entries = 2;
+            charge.queue_slots = 2;
+            charge.worker_slots = 2;
+            charge.nesting_slots = 2;
+            charge.track_slots = 2;
+            charge.chunk_slots = 2;
+            assert(halyard_reservation_release(ledger, lease));
+            assert(ledger.used_input_bytes == 0);
+            assert(ledger.used_retained_bytes == 0);
+            assert(ledger.used_output_bytes == 0);
+            assert(ledger.used_decoded_units == 0);
+            assert(ledger.used_work_units == 0);
+            assert(ledger.used_allocation_units == 0);
+            assert(ledger.used_metadata_entries == 0);
+            assert(ledger.used_queue_slots == 0);
+            assert(ledger.used_worker_slots == 0);
+            assert(ledger.used_nesting_slots == 0);
+            assert(ledger.used_track_slots == 0);
+            assert(ledger.used_chunk_slots == 0);
+            assert(!halyard_reservation_release(ledger, lease));
         } else { assert(false); }
     } else { assert(false); }
 }
