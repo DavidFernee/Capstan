@@ -49,7 +49,7 @@ Each CCAM virtual register is assigned an eight-byte value slot and an eight-byt
 
 The emitted program maintains process-global step and call-depth counters. At startup it maps a dedicated stack sized from the largest function frame and configured maximum depth, rounds the usable region to 4 KiB, and keeps the page below it inaccessible. The stack starts 16-byte aligned. The backend applies a 32 MiB stack budget independently of the host process's default stack limit. It checks the step budget before dispatching each CCAM instruction and checks call depth before entering a callee. The initial frame counts as depth one, matching the reference evaluator.
 
-The legacy assembler-backed path maps dynamic trap classes to distinct process exit statuses and does not preserve full-width integer results or structured trap locations/details. Linux process status exposes only the low eight bits, so it is not a lossless encoding of CCAM `Halt(Int64)`. The separate direct ELF profile supports a bounded scalar call subset and parameterless integer or (record mode only) void entry. Raw-result mode writes an eight-byte signed integer result to fd 3; opt-in `--direct-record` writes an experimental CCAMRES v1 record carrying integer return or void return/trap outcome, charged steps, function index/name and PC (plus explicit-trap detail). This is useful execution evidence, not a stable public ABI or complete CCAM outcome equivalence. It uses one write to a regular file and treats short/interrupted writes as transport failure. The bounded retry protocol, production record consumer and whole-program refinement remain open. Unsupported instructions, argument counts, entry signatures, and invalid machine limits are rejected by the emitter before assembly is returned. The native backend also applies stricter expansion ceilings of 8,192 total instructions and 65,536 aggregate registers before validation or assembly allocation; these are backend resource limits, not changes to the CCAM language limits.
+The legacy assembler-backed path maps dynamic trap classes to distinct process exit statuses and does not preserve full-width integer results or structured trap locations/details. Linux process status exposes only the low eight bits, so it is not a lossless encoding of CCAM `Halt(Int64)`. The [later direct ELF profile](#g0-pinned-direct-elf-profile) supports a bounded scalar call subset and parameterless integer or (record mode only) void entry. Raw-result mode writes an eight-byte signed integer result to fd 3; opt-in `--direct-record` writes an experimental CCAMRES v1 record carrying integer return or void return/trap outcome, charged steps, function index/name and PC (plus explicit-trap detail). This is useful execution evidence, not a stable public ABI or complete CCAM outcome equivalence. It uses one write to a regular file and treats short/interrupted writes as transport failure. The bounded retry protocol, production record consumer and whole-program refinement remain open. Unsupported instructions, argument counts, entry signatures, and invalid machine limits are rejected by the emitter before assembly is returned. The native backend also applies stricter expansion ceilings of 8,192 total instructions and 65,536 aggregate registers after CCAM validation and before assembly emission; these are backend resource limits, not changes to the CCAM language limits.
 
 ## 4. Validation and testing
 
@@ -59,7 +59,7 @@ On Linux x86-64, the integration test assembles with `as --64`, links directly w
 
 ## 5. Explicit gaps
 
-This is not yet a production backend. The direct ELF profile supports bounded scalar direct calls to non-entry functions (including recursion) with a maximum depth of 16 frames, at most 15 registers per function, and at most 256 relocation labels. Calls to the entry function are rejected. Entry is parameterless; integer return is supported in raw and record modes, while void entry is admitted only in record mode. Byte output, heap objects, aggregates, globals and foreign calls remain outside this direct profile. The assembler-backed profile has a separate byte-output adapter but still lacks complete aggregate/runtime coverage and a stable public trap ABI. Neither profile supports Windows ABI, macOS Mach-O or AArch64. There is no Lean theorem proving that emitted machine code simulates CCAM, and no exhaustive differential conformance suite across the full supported machine semantics.
+This is not yet a production backend. The [later direct ELF profile](#g0-pinned-direct-elf-profile) supports bounded scalar direct calls to non-entry functions (including recursion) with a maximum depth of 16 frames, at most 15 registers per function, and at most 256 relocation labels. Calls to the entry function are rejected. Entry is parameterless; integer return is supported in raw and record modes, while void entry is admitted only in record mode. Byte output, heap objects, aggregates, globals and foreign calls remain outside this direct profile. The assembler-backed profile has a separate byte-output adapter but still lacks complete aggregate/runtime coverage and a stable public trap ABI. Neither profile supports Windows ABI, macOS Mach-O or AArch64. There is no Lean theorem proving that emitted machine code simulates CCAM, and no exhaustive differential conformance suite across the full supported machine semantics.
 
 Next work:
 
@@ -69,6 +69,12 @@ Next work:
 4. implement the minimum native runtime and output syscall interface for a C-free Hello World;
 5. wire a target-selecting native build command into the compiler CLI and keep generated-C as an explicit compatibility backend only;
 6. replace the C-dependent bootstrap and runtime, then demonstrate a reproducible self-hosting chain with no C compiler/runtime in the trusted path.
+
+## G0 pinned direct ELF profile
+
+The [G0 build pin](https://github.com/DavidFernee/Capstan/blob/02328b31a555f282878574b2f65ee68dc2751a2a/verification/ccam_direct_elf.cap#L273) admits exactly one parameterless, integer-returning function at entry index zero. It requires an empty call-site list in both raw and record modes. Its trap records identify the sole entry function at index zero.
+
+The direct ELF sections below describe the later prototype after [bounded calls and void records were added](https://github.com/DavidFernee/Capstan/commit/ae8af73388f986a0cb628a0c09d9495229ef9c79). Bounded calls, void entry in record mode and traps from non-entry functions apply to that later revision.
 
 ## Direct ELF prototype
 
@@ -80,7 +86,8 @@ The driver still builds through the C-backed toolchain. Generation and execution
 of the target ELF require neither an assembler nor a linker.
 
 The profile admits a parameterless entry function with at most 252 CCAM
-instructions per function and 256 typed registers per program. Bounded scalar
+instructions per function and up to 256 typed registers in the single-function
+profile. Bounded scalar
 direct calls to non-entry functions are supported, including recursion, with
 at most 15 registers per function, 16 frames including entry, and 256 relocation
 labels. Constants, moves, signed checked arithmetic, comparisons, boolean
