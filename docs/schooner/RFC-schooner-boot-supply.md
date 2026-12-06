@@ -1,6 +1,6 @@
 # RFC: Schooner Boot, Update and Supply Chain
 
-**Status:** draft for David's review; nothing here is implemented or proved
+**Status:** decisions BS-D1 to BS-D5 approved by David (7 December 2026); nothing here is implemented or proved
 **Date:** 2026-12-07
 **Programme:** Schooner
 **Suite position:** RFC 9 of the Schooner suite ([attack-class closure](RFC-schooner-attack-class-closure.md) §8)
@@ -126,15 +126,17 @@ came from.
 | Compiler backdoors | §4.2 proved compiler and diverse double-compilation |
 | Unsigned co-processor code (Samsung DSP, CVE-2021-25371) | §2.1 applied to every loaded image, including device firmware Schooner loads |
 
-## 6. Decisions for David
+## 6. Decisions (David, 7 December 2026)
 
-| ID | Question | Recommendation |
-|---|---|---|
-| BS-D1 | **A/B updates** with automatic fallback, raising the hardware counter only after a successful boot. | Yes |
-| BS-D2 | **A public transparency log** for every release; devices accept only logged releases. | Yes |
-| BS-D3 | **Source-only, reproducible builds** by two independent builders; no binary or generated build inputs. | Yes |
-| BS-D4 | **Two-party review and two-party release signing** for the trusted computing base, applying to people and AI agents alike. | Yes |
-| BS-D5 | **No unsigned recovery mode:** a device that fails verification recovers only from an allow-listed recovery image. | Yes |
+David approved all five decisions on 7 December 2026, and wants to revisit this RFC on another day to go further.
+
+| ID | Decision |
+|---|---|
+| BS-D1 | **A/B updates** with automatic fallback, raising the hardware counter only after a successful boot. |
+| BS-D2 | **A public transparency log** for every release; devices accept only logged releases. |
+| BS-D3 | **Source-only, reproducible builds** by two independent builders; no binary or generated build inputs. |
+| BS-D4 | **Two-party review and two-party release signing** for the trusted computing base, applying to people and AI agents alike. |
+| BS-D5 | **No unsigned recovery mode:** a device that fails verification recovers only from an allow-listed recovery image. |
 
 ## 7. Work packages
 
@@ -146,4 +148,4 @@ came from.
 
 ## 8. Status
 
-Draft. Nothing here is implemented or proved.
+Decisions approved; the rest is a draft. Nothing here is implemented or proved.
