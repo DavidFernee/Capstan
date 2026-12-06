@@ -87,11 +87,13 @@ R3 closes CWE-862 for every type an outside actor can reach. A `public struct` c
 outside data, so it is not an exemption from authorisation. The only route from labelled data to
 an unauthenticated actor is `declassify`, which itself needs a grant and writes an audit event.
 
-## 3a. Decisions: every input is classified (David, 6 December 2026)
+## 3a. Decisions: every input is classified and untrusted (David, 6 December 2026)
 
 | ID | Decision |
 | --- | --- |
 | D1 | **Every input is classified automatically.** Each input source gives its values a classification label: command-line arguments, standard input, environment variables, files, request bodies and database reads. There is no unlabelled input. |
+| D3 | **All input is untrusted.** Every value from outside the program is `Tainted`, whatever its source and however well its sender is authenticated. Authentication gives an actor authority (a grant); it never makes their data trusted. A signed-in user's form field, a verified local keystroke and a file of the program's own classification are all `Tainted` until validated. |
+| D4 | **Windows are entry points.** A Shroud window is an entry point (R1). Its default policy is the built-in **session policy**, which holds only for input from the physical seat (keyboard and pointer) of the user who launched the program. Remote display, injected or synthetic input, and input from another user all fail it, so a window driven that way cannot reach a critical effect or protected data unless the program declares its own policy (a kiosk declares a Gangway sign-in policy). Where the compositor cannot vouch for an input's origin, Shroud treats it as failing the session policy. |
 | D2 | **In Schooner, every file has a classification, and a file without one cannot exist.** Following the Unix idea that everything is a file, the classification is attached to the file itself (to every file-system object, including devices, pipes and sockets) and set when it is created. Schooner refuses to create an object without one. |
 
 What follows, for Capstan:
@@ -156,9 +158,12 @@ from an entry point".
    the CLASSIFICATION-RFC change above; and D2 for the Schooner design.
 4. **Atlas:** the new attempts in §4, with the existing ones reclassified.
 5. **Native backend:** nothing. The rules are checker-only, and both backends share the checker.
-6. **Schooner (D2):** a classification on every file-system object, required when it is created,
+6. **Shroud (D4):** windows as entry points; the session policy, fed by the host's report of
+   each input's origin (a seat device, synthetic, remote); unverifiable origin fails it. Window
+   input stays `Tainted` (D3), as text fields already are.
+7. **Schooner (D2):** a classification on every file-system object, required when it is created,
    for the Schooner lane. Capstan's file builtins read it there.
-7. **Proof:** the predicate for each row of the Top 25 plan is restated over entry points. The
+8. **Proof:** the predicate for each row of the Top 25 plan is restated over entry points. The
    HOL proof that the checker enforces R2 and R3 is part of the security-guarantee proofs, after
    #871.
 
@@ -168,7 +173,8 @@ checks, about a week. The spec text goes through the docs lane alongside.
 ## 6. Assumptions
 
 - **A1.** The operating system authenticates the local user who runs `main`. The program acts with
-  that user's authority.
+  that user's authority. A1 is about authority only: `main`'s input is still `Tainted` (D3). It does
+  not cover windows (D4).
 - **A2.** Capstan exposes no network listener or IPC endpoint except through a declared entry
   point. Enforced by R1, and by a test that the standard library offers no other listening API.
 
@@ -176,7 +182,7 @@ checks, about a week. The spec text goes through the docs lane alongside.
 
 1. ~~The keyword.~~ Settled (David, 6 December): `public struct`, matching `public policy` and
    `public route`.
-2. **Shroud.** Should Shroud windows count as entry points? A window is driven by the local user,
-   so under A1 it is like `main`. A window that shows remote data would still get its data through
-   an entry point.
+2. ~~Shroud.~~ Settled by D4: windows are entry points, with the session policy as the default.
+   A1 does not cover them, because remote display, injected input and shared screens all break the
+   assumption that the person at the screen launched the program.
 3. ~~Counting.~~ Settled by D1: 862 counts as prevented once input labels are enforced.
