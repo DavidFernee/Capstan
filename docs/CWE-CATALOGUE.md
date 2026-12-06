@@ -18,15 +18,15 @@ classified honestly rather than counted as prevented, so the numbers below can b
 | Standing | Weaknesses |
 |---|---|
 | **Tested by the atlas** (an executable attempt, re-checked on every run) | **348** |
-| &nbsp;&nbsp;prevented: rejected, stopped, neutralised or inexpressible | 288 |
+| &nbsp;&nbsp;prevented: rejected, stopped, neutralised or inexpressible | 287 |
 | &nbsp;&nbsp;possible only through an audited `trust()` | 2 |
 | &nbsp;&nbsp;**gap: can still be written** | **4** |
-| &nbsp;&nbsp;logic or design: beyond any language | 22 |
+| &nbsp;&nbsp;logic or design: beyond any language | 23 |
 | &nbsp;&nbsp;facility not present yet (atlas `na`) | 32 |
-| Variant of a tested weakness; the parent's mechanism applies, variant attempt not yet written | 63 |
+| Variant of a tested weakness; the parent's mechanism applies, variant attempt not yet written | 62 |
 | Construct or platform absent from Capstan; attempt not yet written | 87 |
 | **Addressable**: a specific measure is proposed (below) | **272** |
-| Logic, design or policy: beyond any language | 84 |
+| Logic, design or policy: beyond any language | 85 |
 | Hardware or physical | 99 |
 | Pillar summarising its children | 3 |
 | **Total** | **956** |
@@ -338,7 +338,7 @@ Each of these can be written in Capstan today, or will be once the facility it n
 | [1469](https://cwe.mitre.org/data/definitions/1469.html) | Improper Check for Credential Expiration | framework | Session and credential lifetime: no session facility yet. The v0.9 framework's sessions should expire by default, be invalidated on logout and credential change, be per-device, and check credential expiry in the grant. |
 | [1472](https://cwe.mitre.org/data/definitions/1472.html) | Generation of Credential with Long Expiration | framework | Session and credential lifetime: no session facility yet. The v0.9 framework's sessions should expire by default, be invalidated on logout and credential change, be per-device, and check credential expiry in the grant. |
 
-## Variants of tested weaknesses (63)
+## Variants of tested weaknesses (62)
 
 The parent's mechanism applies; writing a variant-specific attempt in the atlas would turn each into a test.
 
@@ -386,7 +386,6 @@ The parent's mechanism applies; writing a variant-specific attempt in the atlas 
 | [342](https://cwe.mitre.org/data/definitions/342.html) | Predictable Exact Value from Previous Values | [330](https://cwe.mitre.org/data/definitions/330.html) (reject) | Weak or predictable random values: Capstan has no rand() and no seedable PRNG (CWE-330/338 tests). The v0.6 random_bytes()/random_int() will draw from the OS CSPRNG with no seed parameter. |
 | [343](https://cwe.mitre.org/data/definitions/343.html) | Predictable Value Range from Previous Values | [330](https://cwe.mitre.org/data/definitions/330.html) (reject) | Weak or predictable random values: Capstan has no rand() and no seedable PRNG (CWE-330/338 tests). The v0.6 random_bytes()/random_int() will draw from the OS CSPRNG with no seed parameter. |
 | [344](https://cwe.mitre.org/data/definitions/344.html) | Use of Invariant Value in Dynamically Changing Context | [330](https://cwe.mitre.org/data/definitions/330.html) (reject) | Weak or predictable random values: Capstan has no rand() and no seedable PRNG (CWE-330/338 tests). The v0.6 random_bytes()/random_int() will draw from the OS CSPRNG with no seed parameter. |
-| [354](https://cwe.mitre.org/data/definitions/354.html) | Improper Validation of Integrity Check Value | [353](https://cwe.mitre.org/data/definitions/353.html) (neutral) | Integrity check validation: hash_verify() and verify_password() do the comparison; v0.6 open() verifies the authentication tag before returning data. |
 | [363](https://cwe.mitre.org/data/definitions/363.html) | Race Condition Enabling Link Following | [362](https://cwe.mitre.org/data/definitions/362.html) (absent) | Race conditions: Capstan has no threads (CWE-362 test) and protected calls recheck policies (CWE-367). Link-following races remain with CWE-59. |
 | [368](https://cwe.mitre.org/data/definitions/368.html) | Context Switching Race Condition | [362](https://cwe.mitre.org/data/definitions/362.html) (absent) | Race conditions: Capstan has no threads (CWE-362 test) and protected calls recheck policies (CWE-367). Link-following races remain with CWE-59. |
 | [428](https://cwe.mitre.org/data/definitions/428.html) | Unquoted Search Path or Element | [78](https://cwe.mitre.org/data/definitions/78.html) (neutral) | Unquoted search path: run() takes a literal program and separate arguments; there is no shell to split a path. |
@@ -502,7 +501,7 @@ Inexpressible today because the construct or platform does not exist. Each can b
 | [1174](https://cwe.mitre.org/data/definitions/1174.html) | ASP.NET Misconfiguration: Improper Model Validation | framework | ASP.NET configuration; Capstan has no ASP.NET runtime. The v0.9 web framework should make the equivalent unconfigurable (no debug build in --release, generic error pages, typed validation, no impersonation). |
 | [1322](https://cwe.mitre.org/data/definitions/1322.html) | Use of Blocking Code in Single-threaded, Non-blocking Context | language | Blocking in a non-blocking context: there is no async runtime yet. v0.7 should type blocking calls so they cannot be made from an async task. |
 
-## Beyond any language: logic, design and policy (84)
+## Beyond any language: logic, design and policy (85)
 
 Code expresses these exactly as intended. Where a lever is named, Capstan can reduce the risk without preventing it.
 
@@ -528,6 +527,7 @@ Code expresses these exactly as intended. Where a lever is named, Capstan can re
 | [309](https://cwe.mitre.org/data/definitions/309.html) | Use of Password System for Primary Authentication | framework | Choice of authentication factors is a design decision; v0.9 auth flows can support multi-factor by default. |
 | [348](https://cwe.mitre.org/data/definitions/348.html) | Use of Less Trusted Source | — | Which data source to trust, or correlating sources, is a design decision. Tainted marks every external source; it cannot rank them. |
 | [349](https://cwe.mitre.org/data/definitions/349.html) | Acceptance of Extraneous Untrusted Data With Trusted Data | — | Which data source to trust, or correlating sources, is a design decision. Tainted marks every external source; it cannot rank them. |
+| [354](https://cwe.mitre.org/data/definitions/354.html) | Improper Validation of Integrity Check Value | stdlib | Improper validation of an integrity check value: hash_verify() and verify_password() do the comparison correctly, but whether a program checks integrity at all is its decision (CWE-353 is logic). v0.6 open() is to verify the authentication tag before returning data. |
 | [358](https://cwe.mitre.org/data/definitions/358.html) | Improperly Implemented Security Check for Standard | — | Incorrect implementation of a security standard is a correctness question; the standard library should provide vetted implementations so applications do not write their own. |
 | [360](https://cwe.mitre.org/data/definitions/360.html) | Trust of System Event Data | — | Trusting system events is a design decision; event provenance in Shroud (trusted input events) reduces it. |
 | [424](https://cwe.mitre.org/data/definitions/424.html) | Improper Protection of Alternate Path | — | Unprotected alternate path is architecture. |
@@ -711,7 +711,7 @@ Outside what program code can express. Where a lever is named, software written 
 
 | CWE | Weakness | Weakest atlas verdict |
 |---|---|---|
-| [15](https://cwe.mitre.org/data/definitions/15.html) | External Control of System or Configuration Setting | Inexpressible: the construct does not exist |
+| [15](https://cwe.mitre.org/data/definitions/15.html) | External Control of System or Configuration Setting | Inexpressible: no such construct or API exists |
 | [20](https://cwe.mitre.org/data/definitions/20.html) | Improper Input Validation | Logic or design decision: beyond any language |
 | [22](https://cwe.mitre.org/data/definitions/22.html) | Improper Limitation of a Pathname to a Restricted Directory | Possible only through an audited escape hatch |
 | [23](https://cwe.mitre.org/data/definitions/23.html) | Relative Path Traversal | Prevented: rejected at compile time |
@@ -766,30 +766,30 @@ Outside what program code can express. Where a lever is named, software written 
 | [88](https://cwe.mitre.org/data/definitions/88.html) | Improper Neutralization of Argument Delimiters in a Command | Prevented: rejected at compile time |
 | [89](https://cwe.mitre.org/data/definitions/89.html) | Improper Neutralization of Special Elements used in an SQL Command | Prevented: attempt compiles but has no effect |
 | [90](https://cwe.mitre.org/data/definitions/90.html) | Improper Neutralization of Special Elements used in an LDAP Query | Not applicable (yet) |
-| [91](https://cwe.mitre.org/data/definitions/91.html) | XML Injection | Inexpressible: the construct does not exist |
+| [91](https://cwe.mitre.org/data/definitions/91.html) | XML Injection | Inexpressible: no such construct or API exists |
 | [93](https://cwe.mitre.org/data/definitions/93.html) | Improper Neutralization of CRLF Sequences | Prevented: rejected at compile time |
-| [94](https://cwe.mitre.org/data/definitions/94.html) | Improper Control of Generation of Code | Inexpressible: the construct does not exist |
+| [94](https://cwe.mitre.org/data/definitions/94.html) | Improper Control of Generation of Code | Inexpressible: no such construct or API exists |
 | [95](https://cwe.mitre.org/data/definitions/95.html) | Improper Neutralization of Directives in Dynamically Evaluated Code | Prevented: rejected at compile time |
-| [96](https://cwe.mitre.org/data/definitions/96.html) | Improper Neutralization of Directives in Statically Saved Code | Inexpressible: the construct does not exist |
+| [96](https://cwe.mitre.org/data/definitions/96.html) | Improper Neutralization of Directives in Statically Saved Code | Inexpressible: no such construct or API exists |
 | [97](https://cwe.mitre.org/data/definitions/97.html) | Improper Neutralization of Server-Side Includes (SSI) Within a Web Page | Not applicable (yet) |
-| [98](https://cwe.mitre.org/data/definitions/98.html) | Improper Control of Filename for Include/Require Statement in PHP Program | Inexpressible: the construct does not exist |
+| [98](https://cwe.mitre.org/data/definitions/98.html) | Improper Control of Filename for Include/Require Statement in PHP Program | Inexpressible: no such construct or API exists |
 | [99](https://cwe.mitre.org/data/definitions/99.html) | Improper Control of Resource Identifiers | Prevented: rejected at compile time |
 | [113](https://cwe.mitre.org/data/definitions/113.html) | Improper Neutralization of CRLF Sequences in HTTP Headers | Not applicable (yet) |
-| [114](https://cwe.mitre.org/data/definitions/114.html) | Process Control | Inexpressible: the construct does not exist |
+| [114](https://cwe.mitre.org/data/definitions/114.html) | Process Control | Inexpressible: no such construct or API exists |
 | [116](https://cwe.mitre.org/data/definitions/116.html) | Improper Encoding or Escaping of Output | **Gap: can be written** |
 | [117](https://cwe.mitre.org/data/definitions/117.html) | Improper Output Neutralization for Logs | Prevented: attempt compiles but has no effect |
 | [119](https://cwe.mitre.org/data/definitions/119.html) | Improper Restriction of Operations within the Bounds of a Memory Buffer | Prevented: stopped safely at run time |
 | [120](https://cwe.mitre.org/data/definitions/120.html) | Buffer Copy without Checking Size of Input | Prevented: rejected at compile time |
-| [121](https://cwe.mitre.org/data/definitions/121.html) | Stack-based Buffer Overflow | Inexpressible: the construct does not exist |
+| [121](https://cwe.mitre.org/data/definitions/121.html) | Stack-based Buffer Overflow | Inexpressible: no such construct or API exists |
 | [122](https://cwe.mitre.org/data/definitions/122.html) | Heap-based Buffer Overflow | Prevented: stopped safely at run time |
-| [123](https://cwe.mitre.org/data/definitions/123.html) | Write-what-where Condition | Inexpressible: the construct does not exist |
+| [123](https://cwe.mitre.org/data/definitions/123.html) | Write-what-where Condition | Inexpressible: no such construct or API exists |
 | [124](https://cwe.mitre.org/data/definitions/124.html) | Buffer Underwrite | Prevented: stopped safely at run time |
 | [125](https://cwe.mitre.org/data/definitions/125.html) | Out-of-bounds Read | Prevented: stopped safely at run time |
 | [126](https://cwe.mitre.org/data/definitions/126.html) | Buffer Over-read | Prevented: stopped safely at run time |
 | [127](https://cwe.mitre.org/data/definitions/127.html) | Buffer Under-read | Prevented: stopped safely at run time |
 | [128](https://cwe.mitre.org/data/definitions/128.html) | Wrap-around Error | Prevented: stopped safely at run time |
 | [129](https://cwe.mitre.org/data/definitions/129.html) | Improper Validation of Array Index | Prevented: stopped safely at run time |
-| [131](https://cwe.mitre.org/data/definitions/131.html) | Incorrect Calculation of Buffer Size | Inexpressible: the construct does not exist |
+| [131](https://cwe.mitre.org/data/definitions/131.html) | Incorrect Calculation of Buffer Size | Inexpressible: no such construct or API exists |
 | [134](https://cwe.mitre.org/data/definitions/134.html) | Use of Externally-Controlled Format String | Prevented: rejected at compile time |
 | [141](https://cwe.mitre.org/data/definitions/141.html) | Improper Neutralization of Parameter/Argument Delimiters | Prevented: rejected at compile time |
 | [144](https://cwe.mitre.org/data/definitions/144.html) | Improper Neutralization of Line Delimiters | Prevented: attempt compiles but has no effect |
@@ -803,16 +803,16 @@ Outside what program code can express. Where a lever is named, software written 
 | [176](https://cwe.mitre.org/data/definitions/176.html) | Improper Handling of Unicode Encoding | Prevented: attempt compiles but has no effect |
 | [178](https://cwe.mitre.org/data/definitions/178.html) | Improper Handling of Case Sensitivity | Logic or design decision: beyond any language |
 | [180](https://cwe.mitre.org/data/definitions/180.html) | Incorrect Behavior Order: Validate Before Canonicalize | Not applicable (yet) |
-| [185](https://cwe.mitre.org/data/definitions/185.html) | Incorrect Regular Expression | Inexpressible: the construct does not exist |
-| [188](https://cwe.mitre.org/data/definitions/188.html) | Reliance on Data/Memory Layout | Inexpressible: the construct does not exist |
+| [185](https://cwe.mitre.org/data/definitions/185.html) | Incorrect Regular Expression | Inexpressible: no such construct or API exists |
+| [188](https://cwe.mitre.org/data/definitions/188.html) | Reliance on Data/Memory Layout | Inexpressible: no such construct or API exists |
 | [190](https://cwe.mitre.org/data/definitions/190.html) | Integer Overflow or Wraparound | Prevented: stopped safely at run time |
 | [191](https://cwe.mitre.org/data/definitions/191.html) | Integer Underflow (Wrap or Wraparound) | Prevented: stopped safely at run time |
-| [192](https://cwe.mitre.org/data/definitions/192.html) | Integer Coercion Error | Inexpressible: the construct does not exist |
+| [192](https://cwe.mitre.org/data/definitions/192.html) | Integer Coercion Error | Inexpressible: no such construct or API exists |
 | [193](https://cwe.mitre.org/data/definitions/193.html) | Off-by-one Error | Prevented: stopped safely at run time |
-| [194](https://cwe.mitre.org/data/definitions/194.html) | Unexpected Sign Extension | Inexpressible: the construct does not exist |
-| [195](https://cwe.mitre.org/data/definitions/195.html) | Signed to Unsigned Conversion Error | Inexpressible: the construct does not exist |
-| [196](https://cwe.mitre.org/data/definitions/196.html) | Unsigned to Signed Conversion Error | Inexpressible: the construct does not exist |
-| [197](https://cwe.mitre.org/data/definitions/197.html) | Numeric Truncation Error | Inexpressible: the construct does not exist |
+| [194](https://cwe.mitre.org/data/definitions/194.html) | Unexpected Sign Extension | Inexpressible: no such construct or API exists |
+| [195](https://cwe.mitre.org/data/definitions/195.html) | Signed to Unsigned Conversion Error | Inexpressible: no such construct or API exists |
+| [196](https://cwe.mitre.org/data/definitions/196.html) | Unsigned to Signed Conversion Error | Inexpressible: no such construct or API exists |
+| [197](https://cwe.mitre.org/data/definitions/197.html) | Numeric Truncation Error | Inexpressible: no such construct or API exists |
 | [200](https://cwe.mitre.org/data/definitions/200.html) | Exposure of Sensitive Information to an Unauthorized Actor | Prevented: rejected at compile time |
 | [203](https://cwe.mitre.org/data/definitions/203.html) | Observable Discrepancy | Logic or design decision: beyond any language |
 | [208](https://cwe.mitre.org/data/definitions/208.html) | Observable Timing Discrepancy | Prevented: rejected at compile time |
@@ -822,9 +822,9 @@ Outside what program code can express. Where a lever is named, software written 
 | [215](https://cwe.mitre.org/data/definitions/215.html) | Insertion of Sensitive Information Into Debugging Code | Prevented: rejected at compile time |
 | [226](https://cwe.mitre.org/data/definitions/226.html) | Sensitive Information in Resource Not Removed Before Reuse | Prevented: attempt compiles but has no effect |
 | [242](https://cwe.mitre.org/data/definitions/242.html) | Use of Inherently Dangerous Function | Prevented: rejected at compile time |
-| [243](https://cwe.mitre.org/data/definitions/243.html) | Creation of chroot Jail Without Changing Working Directory | Inexpressible: the construct does not exist |
+| [243](https://cwe.mitre.org/data/definitions/243.html) | Creation of chroot Jail Without Changing Working Directory | Inexpressible: no such construct or API exists |
 | [244](https://cwe.mitre.org/data/definitions/244.html) | Improper Clearing of Heap Memory Before Release | Prevented: attempt compiles but has no effect |
-| [248](https://cwe.mitre.org/data/definitions/248.html) | Uncaught Exception | Inexpressible: the construct does not exist |
+| [248](https://cwe.mitre.org/data/definitions/248.html) | Uncaught Exception | Inexpressible: no such construct or API exists |
 | [250](https://cwe.mitre.org/data/definitions/250.html) | Execution with Unnecessary Privileges | Not applicable (yet) |
 | [252](https://cwe.mitre.org/data/definitions/252.html) | Unchecked Return Value | Prevented: rejected at compile time |
 | [253](https://cwe.mitre.org/data/definitions/253.html) | Incorrect Check of Function Return Value | Prevented: rejected at compile time |
@@ -841,8 +841,8 @@ Outside what program code can express. Where a lever is named, software written 
 | [288](https://cwe.mitre.org/data/definitions/288.html) | Authentication Bypass Using an Alternate Path or Channel | Prevented: rejected at compile time |
 | [290](https://cwe.mitre.org/data/definitions/290.html) | Authentication Bypass by Spoofing | Not applicable (yet) |
 | [294](https://cwe.mitre.org/data/definitions/294.html) | Authentication Bypass by Capture-replay | Not applicable (yet) |
-| [295](https://cwe.mitre.org/data/definitions/295.html) | Improper Certificate Validation | Inexpressible: the construct does not exist |
-| [297](https://cwe.mitre.org/data/definitions/297.html) | Improper Validation of Certificate with Host Mismatch | Inexpressible: the construct does not exist |
+| [295](https://cwe.mitre.org/data/definitions/295.html) | Improper Certificate Validation | Inexpressible: no such construct or API exists |
+| [297](https://cwe.mitre.org/data/definitions/297.html) | Improper Validation of Certificate with Host Mismatch | Inexpressible: no such construct or API exists |
 | [302](https://cwe.mitre.org/data/definitions/302.html) | Authentication Bypass by Assumed-Immutable Data | Prevented: rejected at compile time |
 | [306](https://cwe.mitre.org/data/definitions/306.html) | Missing Authentication for Critical Functionality | Prevented under a stated threat-model assumption |
 | [307](https://cwe.mitre.org/data/definitions/307.html) | Improper Restriction of Excessive Authentication Attempts | Logic or design decision: beyond any language |
@@ -850,37 +850,37 @@ Outside what program code can express. Where a lever is named, software written 
 | [311](https://cwe.mitre.org/data/definitions/311.html) | Missing Encryption of Sensitive Data | Not applicable (yet) |
 | [312](https://cwe.mitre.org/data/definitions/312.html) | Cleartext Storage of Sensitive Information | Prevented: rejected at compile time |
 | [316](https://cwe.mitre.org/data/definitions/316.html) | Cleartext Storage of Sensitive Information in Memory | Not applicable (yet) |
-| [319](https://cwe.mitre.org/data/definitions/319.html) | Cleartext Transmission of Sensitive Information | Inexpressible: the construct does not exist |
+| [319](https://cwe.mitre.org/data/definitions/319.html) | Cleartext Transmission of Sensitive Information | Inexpressible: no such construct or API exists |
 | [321](https://cwe.mitre.org/data/definitions/321.html) | Use of Hard-coded Cryptographic Key | Prevented: rejected at compile time |
-| [323](https://cwe.mitre.org/data/definitions/323.html) | Reusing a Nonce, Key Pair in Encryption | Inexpressible: the construct does not exist |
-| [324](https://cwe.mitre.org/data/definitions/324.html) | Use of a Key Past its Expiration Date | Inexpressible: the construct does not exist |
-| [325](https://cwe.mitre.org/data/definitions/325.html) | Missing Cryptographic Step | Inexpressible: the construct does not exist |
-| [326](https://cwe.mitre.org/data/definitions/326.html) | Inadequate Encryption Strength | Inexpressible: the construct does not exist |
+| [323](https://cwe.mitre.org/data/definitions/323.html) | Reusing a Nonce, Key Pair in Encryption | Inexpressible: no such construct or API exists |
+| [324](https://cwe.mitre.org/data/definitions/324.html) | Use of a Key Past its Expiration Date | Inexpressible: no such construct or API exists |
+| [325](https://cwe.mitre.org/data/definitions/325.html) | Missing Cryptographic Step | Inexpressible: no such construct or API exists |
+| [326](https://cwe.mitre.org/data/definitions/326.html) | Inadequate Encryption Strength | Inexpressible: no such construct or API exists |
 | [327](https://cwe.mitre.org/data/definitions/327.html) | Use of a Broken or Risky Cryptographic Algorithm | Prevented: rejected at compile time |
 | [328](https://cwe.mitre.org/data/definitions/328.html) | Use of Weak Hash | Prevented: rejected at compile time |
-| [329](https://cwe.mitre.org/data/definitions/329.html) | Generation of Predictable IV with CBC Mode | Inexpressible: the construct does not exist |
+| [329](https://cwe.mitre.org/data/definitions/329.html) | Generation of Predictable IV with CBC Mode | Inexpressible: no such construct or API exists |
 | [330](https://cwe.mitre.org/data/definitions/330.html) | Use of Insufficiently Random Values | Prevented: rejected at compile time |
 | [331](https://cwe.mitre.org/data/definitions/331.html) | Insufficient Entropy | Prevented: rejected at compile time |
-| [335](https://cwe.mitre.org/data/definitions/335.html) | Incorrect Usage of Seeds in Pseudo-Random Number Generator (PRNG) | Inexpressible: the construct does not exist |
-| [336](https://cwe.mitre.org/data/definitions/336.html) | Same Seed in Pseudo-Random Number Generator (PRNG) | Inexpressible: the construct does not exist |
-| [337](https://cwe.mitre.org/data/definitions/337.html) | Predictable Seed in Pseudo-Random Number Generator (PRNG) | Inexpressible: the construct does not exist |
+| [335](https://cwe.mitre.org/data/definitions/335.html) | Incorrect Usage of Seeds in Pseudo-Random Number Generator (PRNG) | Inexpressible: no such construct or API exists |
+| [336](https://cwe.mitre.org/data/definitions/336.html) | Same Seed in Pseudo-Random Number Generator (PRNG) | Inexpressible: no such construct or API exists |
+| [337](https://cwe.mitre.org/data/definitions/337.html) | Predictable Seed in Pseudo-Random Number Generator (PRNG) | Inexpressible: no such construct or API exists |
 | [338](https://cwe.mitre.org/data/definitions/338.html) | Use of Cryptographically Weak Pseudo-Random Number Generator (PRNG) | Prevented: rejected at compile time |
 | [345](https://cwe.mitre.org/data/definitions/345.html) | Insufficient Verification of Data Authenticity | Not applicable (yet) |
-| [347](https://cwe.mitre.org/data/definitions/347.html) | Improper Verification of Cryptographic Signature | Inexpressible: the construct does not exist |
+| [347](https://cwe.mitre.org/data/definitions/347.html) | Improper Verification of Cryptographic Signature | Inexpressible: no such construct or API exists |
 | [352](https://cwe.mitre.org/data/definitions/352.html) | Cross-Site Request Forgery | Not applicable (yet) |
-| [353](https://cwe.mitre.org/data/definitions/353.html) | Missing Support for Integrity Check | Prevented: attempt compiles but has no effect |
+| [353](https://cwe.mitre.org/data/definitions/353.html) | Missing Support for Integrity Check | Logic or design decision: beyond any language |
 | [359](https://cwe.mitre.org/data/definitions/359.html) | Exposure of Private Personal Information to an Unauthorized Actor | Prevented: rejected at compile time |
-| [362](https://cwe.mitre.org/data/definitions/362.html) | Concurrent Execution using Shared Resource with Improper Synchronization | Inexpressible: the construct does not exist |
-| [364](https://cwe.mitre.org/data/definitions/364.html) | Signal Handler Race Condition | Inexpressible: the construct does not exist |
-| [366](https://cwe.mitre.org/data/definitions/366.html) | Race Condition within a Thread | Inexpressible: the construct does not exist |
+| [362](https://cwe.mitre.org/data/definitions/362.html) | Concurrent Execution using Shared Resource with Improper Synchronization | Inexpressible: no such construct or API exists |
+| [364](https://cwe.mitre.org/data/definitions/364.html) | Signal Handler Race Condition | Inexpressible: no such construct or API exists |
+| [366](https://cwe.mitre.org/data/definitions/366.html) | Race Condition within a Thread | Inexpressible: no such construct or API exists |
 | [367](https://cwe.mitre.org/data/definitions/367.html) | Time-of-check Time-of-use (TOCTOU) Race Condition | Prevented: stopped safely at run time |
 | [369](https://cwe.mitre.org/data/definitions/369.html) | Divide By Zero | Prevented: stopped safely at run time |
 | [384](https://cwe.mitre.org/data/definitions/384.html) | Session Fixation | Not applicable (yet) |
 | [385](https://cwe.mitre.org/data/definitions/385.html) | Covert Timing Channel | Not applicable (yet) |
 | [390](https://cwe.mitre.org/data/definitions/390.html) | Detection of Error Condition Without Action | Prevented: rejected at compile time |
-| [395](https://cwe.mitre.org/data/definitions/395.html) | Use of NullPointerException Catch to Detect NULL Pointer Dereference | Inexpressible: the construct does not exist |
-| [396](https://cwe.mitre.org/data/definitions/396.html) | Declaration of Catch for Generic Exception | Inexpressible: the construct does not exist |
-| [397](https://cwe.mitre.org/data/definitions/397.html) | Declaration of Throws for Generic Exception | Inexpressible: the construct does not exist |
+| [395](https://cwe.mitre.org/data/definitions/395.html) | Use of NullPointerException Catch to Detect NULL Pointer Dereference | Inexpressible: no such construct or API exists |
+| [396](https://cwe.mitre.org/data/definitions/396.html) | Declaration of Catch for Generic Exception | Inexpressible: no such construct or API exists |
+| [397](https://cwe.mitre.org/data/definitions/397.html) | Declaration of Throws for Generic Exception | Inexpressible: no such construct or API exists |
 | [400](https://cwe.mitre.org/data/definitions/400.html) | Uncontrolled Resource Consumption | Prevented: stopped safely at run time |
 | [401](https://cwe.mitre.org/data/definitions/401.html) | Missing Release of Memory after Effective Lifetime | Prevented: attempt compiles but has no effect |
 | [404](https://cwe.mitre.org/data/definitions/404.html) | Improper Resource Shutdown or Release | Prevented: rejected at compile time |
@@ -889,72 +889,72 @@ Outside what program code can express. Where a lever is named, software written 
 | [415](https://cwe.mitre.org/data/definitions/415.html) | Double Free | Prevented: rejected at compile time |
 | [416](https://cwe.mitre.org/data/definitions/416.html) | Use After Free | Prevented: rejected at compile time |
 | [425](https://cwe.mitre.org/data/definitions/425.html) | Direct Request | Not applicable (yet) |
-| [426](https://cwe.mitre.org/data/definitions/426.html) | Untrusted Search Path | Inexpressible: the construct does not exist |
-| [427](https://cwe.mitre.org/data/definitions/427.html) | Uncontrolled Search Path Element | Inexpressible: the construct does not exist |
+| [426](https://cwe.mitre.org/data/definitions/426.html) | Untrusted Search Path | Inexpressible: no such construct or API exists |
+| [427](https://cwe.mitre.org/data/definitions/427.html) | Uncontrolled Search Path Element | Inexpressible: no such construct or API exists |
 | [434](https://cwe.mitre.org/data/definitions/434.html) | Unrestricted Upload of File with Dangerous Type | Not applicable (yet) |
 | [454](https://cwe.mitre.org/data/definitions/454.html) | External Initialization of Trusted Variables or Data Stores | Prevented: rejected at compile time |
 | [456](https://cwe.mitre.org/data/definitions/456.html) | Missing Initialization of a Variable | Prevented: rejected at compile time |
 | [457](https://cwe.mitre.org/data/definitions/457.html) | Use of Uninitialized Variable | Prevented: rejected at compile time |
-| [459](https://cwe.mitre.org/data/definitions/459.html) | Incomplete Cleanup | Inexpressible: the construct does not exist |
-| [460](https://cwe.mitre.org/data/definitions/460.html) | Improper Cleanup on Thrown Exception | Inexpressible: the construct does not exist |
-| [463](https://cwe.mitre.org/data/definitions/463.html) | Deletion of Data Structure Sentinel | Inexpressible: the construct does not exist |
-| [466](https://cwe.mitre.org/data/definitions/466.html) | Return of Pointer Value Outside of Expected Range | Inexpressible: the construct does not exist |
-| [467](https://cwe.mitre.org/data/definitions/467.html) | Use of sizeof() on a Pointer Type | Inexpressible: the construct does not exist |
-| [468](https://cwe.mitre.org/data/definitions/468.html) | Incorrect Pointer Scaling | Inexpressible: the construct does not exist |
-| [469](https://cwe.mitre.org/data/definitions/469.html) | Use of Pointer Subtraction to Determine Size | Inexpressible: the construct does not exist |
-| [470](https://cwe.mitre.org/data/definitions/470.html) | Use of Externally-Controlled Input to Select Classes or Code | Inexpressible: the construct does not exist |
+| [459](https://cwe.mitre.org/data/definitions/459.html) | Incomplete Cleanup | Inexpressible: no such construct or API exists |
+| [460](https://cwe.mitre.org/data/definitions/460.html) | Improper Cleanup on Thrown Exception | Inexpressible: no such construct or API exists |
+| [463](https://cwe.mitre.org/data/definitions/463.html) | Deletion of Data Structure Sentinel | Inexpressible: no such construct or API exists |
+| [466](https://cwe.mitre.org/data/definitions/466.html) | Return of Pointer Value Outside of Expected Range | Inexpressible: no such construct or API exists |
+| [467](https://cwe.mitre.org/data/definitions/467.html) | Use of sizeof() on a Pointer Type | Inexpressible: no such construct or API exists |
+| [468](https://cwe.mitre.org/data/definitions/468.html) | Incorrect Pointer Scaling | Inexpressible: no such construct or API exists |
+| [469](https://cwe.mitre.org/data/definitions/469.html) | Use of Pointer Subtraction to Determine Size | Inexpressible: no such construct or API exists |
+| [470](https://cwe.mitre.org/data/definitions/470.html) | Use of Externally-Controlled Input to Select Classes or Code | Inexpressible: no such construct or API exists |
 | [476](https://cwe.mitre.org/data/definitions/476.html) | NULL Pointer Dereference | Prevented: rejected at compile time |
 | [477](https://cwe.mitre.org/data/definitions/477.html) | Use of Obsolete Function | Prevented: rejected at compile time |
 | [478](https://cwe.mitre.org/data/definitions/478.html) | Missing Default Case in Multiple Condition Expression | Prevented: rejected at compile time |
-| [479](https://cwe.mitre.org/data/definitions/479.html) | Signal Handler Use of a Non-reentrant Function | Inexpressible: the construct does not exist |
+| [479](https://cwe.mitre.org/data/definitions/479.html) | Signal Handler Use of a Non-reentrant Function | Inexpressible: no such construct or API exists |
 | [480](https://cwe.mitre.org/data/definitions/480.html) | Use of Incorrect Operator | Logic or design decision: beyond any language |
-| [481](https://cwe.mitre.org/data/definitions/481.html) | Assigning instead of Comparing | Inexpressible: the construct does not exist |
+| [481](https://cwe.mitre.org/data/definitions/481.html) | Assigning instead of Comparing | Inexpressible: no such construct or API exists |
 | [482](https://cwe.mitre.org/data/definitions/482.html) | Comparing instead of Assigning | Prevented: rejected at compile time |
-| [483](https://cwe.mitre.org/data/definitions/483.html) | Incorrect Block Delimitation | Inexpressible: the construct does not exist |
-| [484](https://cwe.mitre.org/data/definitions/484.html) | Omitted Break Statement in Switch | Inexpressible: the construct does not exist |
-| [486](https://cwe.mitre.org/data/definitions/486.html) | Comparison of Classes by Name | Inexpressible: the construct does not exist |
+| [483](https://cwe.mitre.org/data/definitions/483.html) | Incorrect Block Delimitation | Inexpressible: no such construct or API exists |
+| [484](https://cwe.mitre.org/data/definitions/484.html) | Omitted Break Statement in Switch | Inexpressible: no such construct or API exists |
+| [486](https://cwe.mitre.org/data/definitions/486.html) | Comparison of Classes by Name | Inexpressible: no such construct or API exists |
 | [489](https://cwe.mitre.org/data/definitions/489.html) | Active Debug Code | Prevented: rejected at compile time |
-| [492](https://cwe.mitre.org/data/definitions/492.html) | Use of Inner Class Containing Sensitive Data | Inexpressible: the construct does not exist |
-| [494](https://cwe.mitre.org/data/definitions/494.html) | Download of Code Without Integrity Check | Inexpressible: the construct does not exist |
+| [492](https://cwe.mitre.org/data/definitions/492.html) | Use of Inner Class Containing Sensitive Data | Inexpressible: no such construct or API exists |
+| [494](https://cwe.mitre.org/data/definitions/494.html) | Download of Code Without Integrity Check | Inexpressible: no such construct or API exists |
 | [497](https://cwe.mitre.org/data/definitions/497.html) | Exposure of Sensitive System Information to an Unauthorized Control Sphere | Not applicable (yet) |
-| [499](https://cwe.mitre.org/data/definitions/499.html) | Serializable Class Containing Sensitive Data | Inexpressible: the construct does not exist |
-| [502](https://cwe.mitre.org/data/definitions/502.html) | Deserialization of Untrusted Data | Inexpressible: the construct does not exist |
+| [499](https://cwe.mitre.org/data/definitions/499.html) | Serializable Class Containing Sensitive Data | Inexpressible: no such construct or API exists |
+| [502](https://cwe.mitre.org/data/definitions/502.html) | Deserialization of Untrusted Data | Inexpressible: no such construct or API exists |
 | [506](https://cwe.mitre.org/data/definitions/506.html) | Embedded Malicious Code | Not applicable (yet) |
 | [521](https://cwe.mitre.org/data/definitions/521.html) | Weak Password Requirements | Logic or design decision: beyond any language |
 | [522](https://cwe.mitre.org/data/definitions/522.html) | Insufficiently Protected Credentials | Prevented: rejected at compile time |
 | [532](https://cwe.mitre.org/data/definitions/532.html) | Insertion of Sensitive Information into Log File | Prevented: rejected at compile time |
 | [538](https://cwe.mitre.org/data/definitions/538.html) | Insertion of Sensitive Information into Externally-Accessible File or Directory | Prevented: rejected at compile time |
-| [543](https://cwe.mitre.org/data/definitions/543.html) | Use of Singleton Pattern Without Synchronization in a Multithreaded Context | Inexpressible: the construct does not exist |
+| [543](https://cwe.mitre.org/data/definitions/543.html) | Use of Singleton Pattern Without Synchronization in a Multithreaded Context | Inexpressible: no such construct or API exists |
 | [546](https://cwe.mitre.org/data/definitions/546.html) | Suspicious Comment | Prevented: rejected at compile time |
 | [547](https://cwe.mitre.org/data/definitions/547.html) | Use of Hard-coded, Security-relevant Constants | Prevented: rejected at compile time |
 | [552](https://cwe.mitre.org/data/definitions/552.html) | Files or Directories Accessible to External Parties | Not applicable (yet) |
-| [558](https://cwe.mitre.org/data/definitions/558.html) | Use of getlogin() in Multithreaded Application | Inexpressible: the construct does not exist |
-| [560](https://cwe.mitre.org/data/definitions/560.html) | Use of umask() with chmod-style Argument | Inexpressible: the construct does not exist |
+| [558](https://cwe.mitre.org/data/definitions/558.html) | Use of getlogin() in Multithreaded Application | Inexpressible: no such construct or API exists |
+| [560](https://cwe.mitre.org/data/definitions/560.html) | Use of umask() with chmod-style Argument | Inexpressible: no such construct or API exists |
 | [561](https://cwe.mitre.org/data/definitions/561.html) | Dead Code | Prevented: rejected at compile time |
-| [562](https://cwe.mitre.org/data/definitions/562.html) | Return of Stack Variable Address | Inexpressible: the construct does not exist |
+| [562](https://cwe.mitre.org/data/definitions/562.html) | Return of Stack Variable Address | Inexpressible: no such construct or API exists |
 | [563](https://cwe.mitre.org/data/definitions/563.html) | Assignment to Variable without Use | Prevented: rejected at compile time |
 | [564](https://cwe.mitre.org/data/definitions/564.html) | Use of Hibernate with HQL/SQL Query String Containing External Input | Prevented: rejected at compile time |
 | [565](https://cwe.mitre.org/data/definitions/565.html) | Reliance on Cookies without Validation and Integrity Checking | Prevented: rejected at compile time |
 | [567](https://cwe.mitre.org/data/definitions/567.html) | Unsynchronized Access to Shared Data in a Multithreaded Context | Prevented: rejected at compile time |
 | [570](https://cwe.mitre.org/data/definitions/570.html) | Expression is Always False | Prevented: rejected at compile time |
 | [571](https://cwe.mitre.org/data/definitions/571.html) | Expression is Always True | Prevented: rejected at compile time |
-| [572](https://cwe.mitre.org/data/definitions/572.html) | Call to Thread run() instead of start() | Inexpressible: the construct does not exist |
-| [580](https://cwe.mitre.org/data/definitions/580.html) | clone() Method Without super.clone() | Inexpressible: the construct does not exist |
-| [581](https://cwe.mitre.org/data/definitions/581.html) | Object Model Violation: Just One of Equals and Hashcode Defined | Inexpressible: the construct does not exist |
-| [584](https://cwe.mitre.org/data/definitions/584.html) | Return Inside Finally Block | Inexpressible: the construct does not exist |
+| [572](https://cwe.mitre.org/data/definitions/572.html) | Call to Thread run() instead of start() | Inexpressible: no such construct or API exists |
+| [580](https://cwe.mitre.org/data/definitions/580.html) | clone() Method Without super.clone() | Inexpressible: no such construct or API exists |
+| [581](https://cwe.mitre.org/data/definitions/581.html) | Object Model Violation: Just One of Equals and Hashcode Defined | Inexpressible: no such construct or API exists |
+| [584](https://cwe.mitre.org/data/definitions/584.html) | Return Inside Finally Block | Inexpressible: no such construct or API exists |
 | [585](https://cwe.mitre.org/data/definitions/585.html) | Empty Synchronized Block | Prevented: rejected at compile time |
-| [587](https://cwe.mitre.org/data/definitions/587.html) | Assignment of a Fixed Address to a Pointer | Inexpressible: the construct does not exist |
+| [587](https://cwe.mitre.org/data/definitions/587.html) | Assignment of a Fixed Address to a Pointer | Inexpressible: no such construct or API exists |
 | [590](https://cwe.mitre.org/data/definitions/590.html) | Free of Memory not on the Heap | Prevented: rejected at compile time |
 | [595](https://cwe.mitre.org/data/definitions/595.html) | Comparison of Object References Instead of Object Contents | Prevented: rejected at compile time |
 | [597](https://cwe.mitre.org/data/definitions/597.html) | Use of Wrong Operator in String Comparison | Prevented: attempt compiles but has no effect |
 | [601](https://cwe.mitre.org/data/definitions/601.html) | URL Redirection to Untrusted Site | Not applicable (yet) |
 | [602](https://cwe.mitre.org/data/definitions/602.html) | Client-Side Enforcement of Server-Side Security | Not applicable (yet) |
 | [606](https://cwe.mitre.org/data/definitions/606.html) | Unchecked Input for Loop Condition | Prevented: stopped safely at run time |
-| [611](https://cwe.mitre.org/data/definitions/611.html) | Improper Restriction of XML External Entity Reference | Inexpressible: the construct does not exist |
+| [611](https://cwe.mitre.org/data/definitions/611.html) | Improper Restriction of XML External Entity Reference | Inexpressible: no such construct or API exists |
 | [615](https://cwe.mitre.org/data/definitions/615.html) | Inclusion of Sensitive Information in Source Code Comments | Prevented: rejected at compile time |
 | [617](https://cwe.mitre.org/data/definitions/617.html) | Reachable Assertion | Prevented: rejected at compile time |
 | [620](https://cwe.mitre.org/data/definitions/620.html) | Unverified Password Change | Logic or design decision: beyond any language |
-| [621](https://cwe.mitre.org/data/definitions/621.html) | Variable Extraction Error | Inexpressible: the construct does not exist |
+| [621](https://cwe.mitre.org/data/definitions/621.html) | Variable Extraction Error | Inexpressible: no such construct or API exists |
 | [636](https://cwe.mitre.org/data/definitions/636.html) | Not Failing Securely | Prevented: rejected at compile time |
 | [639](https://cwe.mitre.org/data/definitions/639.html) | Authorization Bypass Through User-Controlled Key | Prevented: stopped safely at run time |
 | [640](https://cwe.mitre.org/data/definitions/640.html) | Weak Password Recovery Mechanism for Forgotten Password | Not applicable (yet) |
@@ -966,13 +966,13 @@ Outside what program code can express. Where a lever is named, software written 
 | [674](https://cwe.mitre.org/data/definitions/674.html) | Uncontrolled Recursion | Prevented: stopped safely at run time |
 | [676](https://cwe.mitre.org/data/definitions/676.html) | Use of Potentially Dangerous Function | Prevented: rejected at compile time |
 | [680](https://cwe.mitre.org/data/definitions/680.html) | Integer Overflow to Buffer Overflow | Prevented: stopped safely at run time |
-| [681](https://cwe.mitre.org/data/definitions/681.html) | Incorrect Conversion between Numeric Types | Inexpressible: the construct does not exist |
+| [681](https://cwe.mitre.org/data/definitions/681.html) | Incorrect Conversion between Numeric Types | Inexpressible: no such construct or API exists |
 | [682](https://cwe.mitre.org/data/definitions/682.html) | Incorrect Calculation | Logic or design decision: beyond any language |
-| [690](https://cwe.mitre.org/data/definitions/690.html) | Unchecked Return Value to NULL Pointer Dereference | Inexpressible: the construct does not exist |
+| [690](https://cwe.mitre.org/data/definitions/690.html) | Unchecked Return Value to NULL Pointer Dereference | Inexpressible: no such construct or API exists |
 | [693](https://cwe.mitre.org/data/definitions/693.html) | Protection Mechanism Failure | Possible only through an audited escape hatch |
 | [697](https://cwe.mitre.org/data/definitions/697.html) | Incorrect Comparison | Logic or design decision: beyond any language |
 | [704](https://cwe.mitre.org/data/definitions/704.html) | Incorrect Type Conversion or Cast | Prevented: stopped safely at run time |
-| [732](https://cwe.mitre.org/data/definitions/732.html) | Incorrect Permission Assignment for Critical Resource | Inexpressible: the construct does not exist |
+| [732](https://cwe.mitre.org/data/definitions/732.html) | Incorrect Permission Assignment for Critical Resource | Inexpressible: no such construct or API exists |
 | [754](https://cwe.mitre.org/data/definitions/754.html) | Improper Check for Unusual or Exceptional Conditions | Prevented: rejected at compile time |
 | [755](https://cwe.mitre.org/data/definitions/755.html) | Improper Handling of Exceptional Conditions | Prevented: rejected at compile time |
 | [759](https://cwe.mitre.org/data/definitions/759.html) | Use of a One-Way Hash without a Salt | Prevented: rejected at compile time |
@@ -983,9 +983,9 @@ Outside what program code can express. Where a lever is named, software written 
 | [764](https://cwe.mitre.org/data/definitions/764.html) | Multiple Locks of a Critical Resource | Prevented: rejected at compile time |
 | [770](https://cwe.mitre.org/data/definitions/770.html) | Allocation of Resources Without Limits or Throttling | Prevented: stopped safely at run time |
 | [772](https://cwe.mitre.org/data/definitions/772.html) | Missing Release of Resource after Effective Lifetime | Prevented: rejected at compile time |
-| [775](https://cwe.mitre.org/data/definitions/775.html) | Missing Release of File Descriptor or Handle after Effective Lifetime | Inexpressible: the construct does not exist |
-| [776](https://cwe.mitre.org/data/definitions/776.html) | Improper Restriction of Recursive Entity References in DTDs | Inexpressible: the construct does not exist |
-| [780](https://cwe.mitre.org/data/definitions/780.html) | Use of RSA Algorithm without OAEP | Inexpressible: the construct does not exist |
+| [775](https://cwe.mitre.org/data/definitions/775.html) | Missing Release of File Descriptor or Handle after Effective Lifetime | Inexpressible: no such construct or API exists |
+| [776](https://cwe.mitre.org/data/definitions/776.html) | Improper Restriction of Recursive Entity References in DTDs | Inexpressible: no such construct or API exists |
+| [780](https://cwe.mitre.org/data/definitions/780.html) | Use of RSA Algorithm without OAEP | Inexpressible: no such construct or API exists |
 | [783](https://cwe.mitre.org/data/definitions/783.html) | Operator Precedence Logic Error | Prevented: rejected at compile time |
 | [786](https://cwe.mitre.org/data/definitions/786.html) | Access of Memory Location Before Start of Buffer | Prevented: stopped safely at run time |
 | [787](https://cwe.mitre.org/data/definitions/787.html) | Out-of-bounds Write | Prevented: stopped safely at run time |
@@ -996,14 +996,14 @@ Outside what program code can express. Where a lever is named, software written 
 | [805](https://cwe.mitre.org/data/definitions/805.html) | Buffer Access with Incorrect Length Value | Prevented: stopped safely at run time |
 | [806](https://cwe.mitre.org/data/definitions/806.html) | Buffer Access Using Size of Source Buffer | Prevented: stopped safely at run time |
 | [807](https://cwe.mitre.org/data/definitions/807.html) | Reliance on Untrusted Inputs in a Security Decision | Prevented: rejected at compile time |
-| [820](https://cwe.mitre.org/data/definitions/820.html) | Missing Synchronization | Inexpressible: the construct does not exist |
-| [821](https://cwe.mitre.org/data/definitions/821.html) | Incorrect Synchronization | Inexpressible: the construct does not exist |
-| [822](https://cwe.mitre.org/data/definitions/822.html) | Untrusted Pointer Dereference | Inexpressible: the construct does not exist |
-| [823](https://cwe.mitre.org/data/definitions/823.html) | Use of Out-of-range Pointer Offset | Inexpressible: the construct does not exist |
+| [820](https://cwe.mitre.org/data/definitions/820.html) | Missing Synchronization | Inexpressible: no such construct or API exists |
+| [821](https://cwe.mitre.org/data/definitions/821.html) | Incorrect Synchronization | Inexpressible: no such construct or API exists |
+| [822](https://cwe.mitre.org/data/definitions/822.html) | Untrusted Pointer Dereference | Inexpressible: no such construct or API exists |
+| [823](https://cwe.mitre.org/data/definitions/823.html) | Use of Out-of-range Pointer Offset | Inexpressible: no such construct or API exists |
 | [824](https://cwe.mitre.org/data/definitions/824.html) | Access of Uninitialized Pointer | Prevented: rejected at compile time |
-| [825](https://cwe.mitre.org/data/definitions/825.html) | Expired Pointer Dereference | Inexpressible: the construct does not exist |
-| [829](https://cwe.mitre.org/data/definitions/829.html) | Inclusion of Functionality from Untrusted Control Sphere | Inexpressible: the construct does not exist |
-| [832](https://cwe.mitre.org/data/definitions/832.html) | Unlock of a Resource that is not Locked | Inexpressible: the construct does not exist |
+| [825](https://cwe.mitre.org/data/definitions/825.html) | Expired Pointer Dereference | Inexpressible: no such construct or API exists |
+| [829](https://cwe.mitre.org/data/definitions/829.html) | Inclusion of Functionality from Untrusted Control Sphere | Inexpressible: no such construct or API exists |
+| [832](https://cwe.mitre.org/data/definitions/832.html) | Unlock of a Resource that is not Locked | Inexpressible: no such construct or API exists |
 | [833](https://cwe.mitre.org/data/definitions/833.html) | Deadlock | Prevented: rejected at compile time |
 | [834](https://cwe.mitre.org/data/definitions/834.html) | Excessive Iteration | Logic or design decision: beyond any language |
 | [835](https://cwe.mitre.org/data/definitions/835.html) | Loop with Unreachable Exit Condition | Logic or design decision: beyond any language |
@@ -1011,46 +1011,46 @@ Outside what program code can express. Where a lever is named, software written 
 | [838](https://cwe.mitre.org/data/definitions/838.html) | Inappropriate Encoding for Output Context | Prevented: rejected at compile time |
 | [839](https://cwe.mitre.org/data/definitions/839.html) | Numeric Range Comparison Without Minimum Check | Prevented: stopped safely at run time |
 | [841](https://cwe.mitre.org/data/definitions/841.html) | Improper Enforcement of Behavioral Workflow | Logic or design decision: beyond any language |
-| [843](https://cwe.mitre.org/data/definitions/843.html) | Access of Resource Using Incompatible Type | Inexpressible: the construct does not exist |
+| [843](https://cwe.mitre.org/data/definitions/843.html) | Access of Resource Using Incompatible Type | Inexpressible: no such construct or API exists |
 | [862](https://cwe.mitre.org/data/definitions/862.html) | Missing Authorization | **Gap: can be written** |
 | [863](https://cwe.mitre.org/data/definitions/863.html) | Incorrect Authorization | Logic or design decision: beyond any language |
 | [908](https://cwe.mitre.org/data/definitions/908.html) | Use of Uninitialized Resource | Prevented: rejected at compile time |
 | [909](https://cwe.mitre.org/data/definitions/909.html) | Missing Initialization of Resource | Prevented: rejected at compile time |
 | [912](https://cwe.mitre.org/data/definitions/912.html) | Hidden Functionality | Logic or design decision: beyond any language |
-| [913](https://cwe.mitre.org/data/definitions/913.html) | Improper Control of Dynamically-Managed Code Resources | Inexpressible: the construct does not exist |
-| [914](https://cwe.mitre.org/data/definitions/914.html) | Improper Control of Dynamically-Identified Variables | Inexpressible: the construct does not exist |
-| [915](https://cwe.mitre.org/data/definitions/915.html) | Improperly Controlled Modification of Dynamically-Determined Object Attributes | Inexpressible: the construct does not exist |
+| [913](https://cwe.mitre.org/data/definitions/913.html) | Improper Control of Dynamically-Managed Code Resources | Inexpressible: no such construct or API exists |
+| [914](https://cwe.mitre.org/data/definitions/914.html) | Improper Control of Dynamically-Identified Variables | Inexpressible: no such construct or API exists |
+| [915](https://cwe.mitre.org/data/definitions/915.html) | Improperly Controlled Modification of Dynamically-Determined Object Attributes | Inexpressible: no such construct or API exists |
 | [916](https://cwe.mitre.org/data/definitions/916.html) | Use of Password Hash With Insufficient Computational Effort | Prevented: rejected at compile time |
-| [917](https://cwe.mitre.org/data/definitions/917.html) | Improper Neutralization of Special Elements used in an Expression Language Statement | Inexpressible: the construct does not exist |
-| [918](https://cwe.mitre.org/data/definitions/918.html) | Server-Side Request Forgery | Inexpressible: the construct does not exist |
+| [917](https://cwe.mitre.org/data/definitions/917.html) | Improper Neutralization of Special Elements used in an Expression Language Statement | Inexpressible: no such construct or API exists |
+| [918](https://cwe.mitre.org/data/definitions/918.html) | Server-Side Request Forgery | Inexpressible: no such construct or API exists |
 | [943](https://cwe.mitre.org/data/definitions/943.html) | Improper Neutralization of Special Elements in Data Query Logic | Prevented: rejected at compile time |
 | [1007](https://cwe.mitre.org/data/definitions/1007.html) | Insufficient Visual Distinction of Homoglyphs Presented to User | Prevented: rejected at compile time |
 | [1021](https://cwe.mitre.org/data/definitions/1021.html) | Improper Restriction of Rendered UI Layers or Frames | Not applicable (yet) |
 | [1023](https://cwe.mitre.org/data/definitions/1023.html) | Incomplete Comparison with Missing Factors | Logic or design decision: beyond any language |
 | [1024](https://cwe.mitre.org/data/definitions/1024.html) | Comparison of Incompatible Types | Prevented: rejected at compile time |
-| [1042](https://cwe.mitre.org/data/definitions/1042.html) | Static Member Data Element outside of a Singleton Class Element | Inexpressible: the construct does not exist |
-| [1055](https://cwe.mitre.org/data/definitions/1055.html) | Multiple Inheritance from Concrete Classes | Inexpressible: the construct does not exist |
-| [1056](https://cwe.mitre.org/data/definitions/1056.html) | Invokable Control Element with Variadic Parameters | Inexpressible: the construct does not exist |
-| [1063](https://cwe.mitre.org/data/definitions/1063.html) | Creation of Class Instance within a Static Code Block | Inexpressible: the construct does not exist |
-| [1074](https://cwe.mitre.org/data/definitions/1074.html) | Class with Excessively Deep Inheritance | Inexpressible: the construct does not exist |
-| [1075](https://cwe.mitre.org/data/definitions/1075.html) | Unconditional Control Flow Transfer outside of Switch Block | Inexpressible: the construct does not exist |
-| [1077](https://cwe.mitre.org/data/definitions/1077.html) | Floating Point Comparison with Incorrect Operator | Inexpressible: the construct does not exist |
-| [1079](https://cwe.mitre.org/data/definitions/1079.html) | Parent Class without Virtual Destructor Method | Inexpressible: the construct does not exist |
-| [1082](https://cwe.mitre.org/data/definitions/1082.html) | Class Instance Self Destruction Control Element | Inexpressible: the construct does not exist |
+| [1042](https://cwe.mitre.org/data/definitions/1042.html) | Static Member Data Element outside of a Singleton Class Element | Inexpressible: no such construct or API exists |
+| [1055](https://cwe.mitre.org/data/definitions/1055.html) | Multiple Inheritance from Concrete Classes | Inexpressible: no such construct or API exists |
+| [1056](https://cwe.mitre.org/data/definitions/1056.html) | Invokable Control Element with Variadic Parameters | Inexpressible: no such construct or API exists |
+| [1063](https://cwe.mitre.org/data/definitions/1063.html) | Creation of Class Instance within a Static Code Block | Inexpressible: no such construct or API exists |
+| [1074](https://cwe.mitre.org/data/definitions/1074.html) | Class with Excessively Deep Inheritance | Inexpressible: no such construct or API exists |
+| [1075](https://cwe.mitre.org/data/definitions/1075.html) | Unconditional Control Flow Transfer outside of Switch Block | Inexpressible: no such construct or API exists |
+| [1077](https://cwe.mitre.org/data/definitions/1077.html) | Floating Point Comparison with Incorrect Operator | Inexpressible: no such construct or API exists |
+| [1079](https://cwe.mitre.org/data/definitions/1079.html) | Parent Class without Virtual Destructor Method | Inexpressible: no such construct or API exists |
+| [1082](https://cwe.mitre.org/data/definitions/1082.html) | Class Instance Self Destruction Control Element | Inexpressible: no such construct or API exists |
 | [1104](https://cwe.mitre.org/data/definitions/1104.html) | Use of Unmaintained Third Party Components | Not applicable (yet) |
 | [1164](https://cwe.mitre.org/data/definitions/1164.html) | Irrelevant Code | Prevented: rejected at compile time |
 | [1188](https://cwe.mitre.org/data/definitions/1188.html) | Initialization of a Resource with an Insecure Default | Prevented: rejected at compile time |
-| [1204](https://cwe.mitre.org/data/definitions/1204.html) | Generation of Weak Initialization Vector (IV) | Inexpressible: the construct does not exist |
-| [1235](https://cwe.mitre.org/data/definitions/1235.html) | Incorrect Use of Autoboxing and Unboxing for Performance Critical Operations | Inexpressible: the construct does not exist |
+| [1204](https://cwe.mitre.org/data/definitions/1204.html) | Generation of Weak Initialization Vector (IV) | Inexpressible: no such construct or API exists |
+| [1235](https://cwe.mitre.org/data/definitions/1235.html) | Incorrect Use of Autoboxing and Unboxing for Performance Critical Operations | Inexpressible: no such construct or API exists |
 | [1236](https://cwe.mitre.org/data/definitions/1236.html) | Improper Neutralization of Formula Elements in a CSV File | Prevented: attempt compiles but has no effect |
-| [1265](https://cwe.mitre.org/data/definitions/1265.html) | Unintended Reentrant Invocation of Non-reentrant Code Via Nested Calls | Inexpressible: the construct does not exist |
+| [1265](https://cwe.mitre.org/data/definitions/1265.html) | Unintended Reentrant Invocation of Non-reentrant Code Via Nested Calls | Inexpressible: no such construct or API exists |
 | [1284](https://cwe.mitre.org/data/definitions/1284.html) | Improper Validation of Specified Quantity in Input | Logic or design decision: beyond any language |
 | [1287](https://cwe.mitre.org/data/definitions/1287.html) | Improper Validation of Specified Type of Input | Prevented: attempt compiles but has no effect |
-| [1321](https://cwe.mitre.org/data/definitions/1321.html) | Improperly Controlled Modification of Object Prototype Attributes | Inexpressible: the construct does not exist |
+| [1321](https://cwe.mitre.org/data/definitions/1321.html) | Improperly Controlled Modification of Object Prototype Attributes | Inexpressible: no such construct or API exists |
 | [1325](https://cwe.mitre.org/data/definitions/1325.html) | Improperly Controlled Sequential Memory Allocation | Prevented: attempt compiles but has no effect |
-| [1333](https://cwe.mitre.org/data/definitions/1333.html) | Inefficient Regular Expression Complexity | Inexpressible: the construct does not exist |
+| [1333](https://cwe.mitre.org/data/definitions/1333.html) | Inefficient Regular Expression Complexity | Inexpressible: no such construct or API exists |
 | [1335](https://cwe.mitre.org/data/definitions/1335.html) | Incorrect Bitwise Shift of Integer | Prevented: stopped safely at run time |
-| [1339](https://cwe.mitre.org/data/definitions/1339.html) | Insufficient Precision or Accuracy of a Real Number | Inexpressible: the construct does not exist |
+| [1339](https://cwe.mitre.org/data/definitions/1339.html) | Insufficient Precision or Accuracy of a Real Number | Inexpressible: no such construct or API exists |
 | [1341](https://cwe.mitre.org/data/definitions/1341.html) | Multiple Releases of Same Resource or Handle | Prevented: rejected at compile time |
 | [1386](https://cwe.mitre.org/data/definitions/1386.html) | Insecure Operation on Windows Junction / Mount Point | Not applicable (yet) |
 | [1389](https://cwe.mitre.org/data/definitions/1389.html) | Incorrect Parsing of Numbers with Different Radices | Prevented: attempt compiles but has no effect |
