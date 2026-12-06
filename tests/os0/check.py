@@ -47,6 +47,19 @@ for cwes, text, want in cases:
     got, _ = classes.classify(cwes, text)
     check(got == want, f"classify({cwes}, {text!r}) = {got}, want {want}")
 
+# Traceability: every class with a known closure names the documents that design it, and they exist.
+trace = json.loads((ROOT / "tools" / "os0" / "traceability.json").read_text(encoding="utf-8"))
+for c in classes.CLASSES:
+    if c[0] == "U1":
+        continue
+    check(c[0] in trace and trace[c[0]], f"{c[0]}: no traceability entry")
+    for ref in trace.get(c[0], []):
+        path, _, section = ref.partition("#")
+        f = ROOT / path
+        check(f.exists(), f"{c[0]}: {path} does not exist")
+        if f.exists() and section:
+            check(section in f.read_text(encoding="utf-8"), f"{c[0]}: {path} has no section '{section}'")
+
 # Reviewed labels name real classes and real exploited records.
 kev = {r["cve"]: r for r in csv.DictReader(open(DATA / "kev-os.csv", encoding="utf-8"))}
 for r in csv.DictReader(open(DATA / "reviewed-kev.csv", encoding="utf-8")):

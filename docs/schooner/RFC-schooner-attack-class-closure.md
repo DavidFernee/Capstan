@@ -502,6 +502,74 @@ it implements. Order follows dependency.
 | 11 | [Session, Shroud and trusted path](RFC-schooner-session.md) | draft | C-TRUST, C-WEB |
 | 12 | [Audit and security response](RFC-schooner-audit.md) (isolation, investigation, tamper-evident log) | draft | C-NET response, all |
 
+## 8a. Final pass: every attack against the finished design (7 December 2026)
+
+David asked, once the suite was written, for every attack to be checked against the finished design
+rather than the plan. This section records that pass. `tools/os0/traceability.json` maps every OS0 class
+to the RFC sections that design its closure, and `tests/os0/check.py` fails if any class lacks one or
+any referenced section is missing.
+
+### By attack class
+
+| Classes | Designed in |
+|---|---|
+| M0–M7 memory safety | Capstan itself (CWE atlas); kernel core §4 typed memory, §10 no traps |
+| R1 races and TOCTOU | kernel core §5.4 check-and-use in one step, §10 no callbacks into user mode; files §2 capabilities, not names |
+| I1, I4, I7 injection and deserialisation | processes §3 typed start messages, no command line or shell; C-INJ |
+| I2 query injection | C-INJ; Bosun's Locker typed queries |
+| I3, I8 paths, links, dangerous files | files §2 local names, no links; §3 format validated on write; processes §3 no search path |
+| I5 web response injection | Topsail typed HTML (CWE Top 25 plan); session §6 no overlays |
+| I6 SSRF | networking §7 destinations by capability and manifest |
+| A1, A2 authentication | identity RFC (passwordless, MFA, no defaults); networking §3 enrolment and per-packet authentication |
+| A3 authorisation | kernel core §5 capabilities; processes §2 manifests; session §4 grants on the trusted path |
+| A4 confused deputy | kernel core §6.2 badges and client capabilities; files §5 privileged services; S0 P-AUTH |
+| A5 trust-decision bypass | session §3 trusted path, no heuristic prompts; files §3 provenance; boot §2 allow-list |
+| A6 information disclosure | kernel core §7.1 classified domains; files §6 per-classification keys; S0 P-NI; audit §2 classified events |
+| T1 cryptography | Seachest; C-CRYPTO sealed verification types; boot §2 measurements |
+| D2, D3 crash and exhaustion | §7a; networking §2; resources §6 clients pay; kernel core §4.3 no kernel heap |
+| D1 unstated denial of service | contained: resources §5, processes §4 |
+| H1–H3 hardware and firmware | kernel core §4.2 guard rows, §7.3 flushing; driver model; boot §2.3 |
+| L1 logic | C-SPEC: protected-by-default, declarative policies proved in HOL, contracts; S0 §7 |
+
+### Research attacks (section 4)
+
+| Attack | Designed in |
+|---|---|
+| Data-only kernel attacks after page UAF | kernel core §4.1 frame types fixed while referenced |
+| Cross-domain hypervisor pointers | kernel core §6.4 windows carry offsets, never pointers |
+| VMSCAPE, Training Solo, TSA | kernel core §7.3 mandatory flushing (AC-D4); Seachest constant time |
+| Phoenix Rowhammer | kernel core §4.2 guard rows (KC-D5); ECC (AC-D5) |
+| DMA attacks | driver model §5.3; IOSpace (kernel core §3) |
+| Eleven signed shims; bootkits | boot §2.2 allow-list by measurement, hardware counters |
+| Operation Triangulation | driver model §10 complete MMIO map; prerequisite kernel write closed |
+| BLASTPASS, FORCEDENTRY, zero-click parsers | files §4 (SF1–SF3); C-PARSE |
+| Mali and Adreno GPU drivers | driver model §5; kernel core §8 revocation before reuse |
+| Sploitlight and TCC bypasses | session §4 capabilities, not consent over ambient access |
+| CVE-2024-38063 and pre-auth stacks | networking §3 authenticate before parse |
+| NTLM reflection | networking §3 channel-bound enrolment keys |
+| xz-utils | boot §4.1 source-only reproducible builds; §4.3 two-party review |
+| Vulnerable signed drivers | driver model (no third-party kernel code); kernel core §9 no ioctl |
+| Machine-generated exploits | every mechanism: the primitives are absent |
+
+### Gaps found by the pass
+
+The pass found no class without a designed closure. It found these places where the design rests on
+something not yet settled, which are put to David as questions (section 9a):
+
+1. **Programs not written in Capstan.** Every memory-safety closure assumes Capstan code. SF1 says a
+   non-Capstan program runs only in a sandbox with declared outputs. Inside that sandbox its own memory
+   bugs remain; the sandbox contains them but does not remove them.
+2. **The authenticating gateway** (networking §5) must parse unauthenticated external protocols on its
+   outward side. It is a contained, budgeted Capstan domain, but NS5 does not hold on that side.
+3. **Multiprocessor and DMA** (S0 A8, A9) are deferred. Until they are modelled, the proofs cover one
+   processor and devices without DMA, which rules out most real hardware.
+4. **Time protection** (CO-TIME) needs a model of each processor's timing state, which vendors do not
+   publish in full.
+5. **The 12 undisclosed exploited cases** (section 3a) cannot be checked until their vendors say what
+   they were.
+6. **Specification correctness.** Every proof is only as good as its specification; the outside review
+   (D4) and the independent relabelling (AC-D6) are the guards, and neither has happened yet.
+
 ## 9. Decisions (David, 7 December 2026)
 
 David approved all six decisions proposed in this RFC, and set the order of software and hardware
@@ -522,6 +590,15 @@ work, on 7 December 2026.
 | AC-D11 | A Schooner endpoint must not be capable of being taken over, and if it were, it must not be able to do anything a person could not: no Slowloris or other abnormal-traffic techniques, only the load of a human visitor (DS11, CO-EGRESS). Further hardening of these areas will be considered when the networking RFC is written. |
 | AC-D12 | AI agents (Claude, ChatGPT or another model) may be installed on Schooner and do work. They may work much faster than people and use many websites at the same time; what they cannot do is exceed the human-scale envelope towards any one site, so they cannot be used to flood a particular website or perpetrate a denial-of-service attack (DS10, DS11). |
 | AC-D13 | **Every new vulnerability is reviewed individually**, once Schooner is production ready and from now on in OS0: each new operating-system vulnerability is analysed in detail, one at a time, to see whether any part of the Capstan ecosystem can be improved. David expects most to be moot in Schooner because of its design; the review confirms that case by case and records it (work package OS0-3). |
+
+## 9a. Questions from the final pass
+
+| ID | Question | Recommendation |
+|---|---|---|
+| FP-Q1 | Will Schooner run programs not written in Capstan at all? If yes, only in a sandbox with declared outputs (SF1), with their own memory bugs contained but not removed. If no, every program on Schooner gets the full guarantee, at the cost of compatibility. | Allow only in the SF1 sandbox, and never for system services |
+| FP-Q2 | Accept the authenticating gateway's outward side as the one place Schooner parses unauthenticated input, held to proved grammars and a fixed budget? | Yes |
+| FP-Q3 | Which comes first after the uniprocessor proofs: multiprocessor (A8) or DMA with the IOMMU (A9)? | DMA first: without it Schooner cannot drive real storage or network hardware |
+| FP-Q4 | Approach UNSW's Trustworthy Systems group (seL4) for the outside review of the kernel core and S0 before the specification freeze (D4)? | Yes |
 
 ## 10. Work packages
 
