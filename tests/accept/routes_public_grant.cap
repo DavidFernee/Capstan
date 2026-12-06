@@ -1,0 +1,42 @@
+// spec: decl.route
+// R2 (PROTECTED-BY-DEFAULT.md): a public route's handler may build its reply and log, read
+// constants down to plain values, change its own local values, and reach a critical effect through
+// a protected function whose policy is not public, because calling one needs a grant, so an
+// authorization check stands in between.
+struct Request { string user; int id; }
+struct HomeArgs { string user; }
+struct Staff { int id; bool admin; }
+public struct Page { string title; int views; }
+const string GREETING = "home for ";
+const Page HOME = new Page{title: "Home", views: 0};
+const List<string> MENU = new List<string>();
+const Map<int> LIMITS = new Map<int>();
+void Page__bump(Page self) { self.views = self.views + 1; }
+public policy Anyone(string user) { return true; }
+policy Admin(Staff s) { return s.admin; }
+HomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }
+protected(Admin) bool reset(Grant<Admin> g, Staff s) { return write_file("records.txt", ""); }
+string home(string user) {
+    List<string> parts = new List<string>();
+    // constants read down to plain values; a local struct changed through its own method
+    Page mine = new Page{title: HOME.title, views: MENU.len()};
+    mine.bump();
+    parts.push(GREETING);
+    // a constant map looked up to an optional plain value; a constant passed whole to join()
+    int limit = 3;
+    if (let l = LIMITS.get(user)) { limit = l; }
+    string menu = join(MENU, ",");
+    parts.push(user);
+    println("visit by " + user + " on " + mine.title + " " + int_to_str(mine.views) + " limit " + int_to_str(limit) + menu);
+    Staff me = new Staff{id: user.len(), admin: false};
+    if (let g = authorize Admin(me)) {
+        if (reset(g, me)) { parts.push(" (reset)"); }
+    }
+    return join(parts, "");
+}
+route GET "/" public policy Anyone load load_home handle home;
+test "only admins may reset" { assert_denied Admin(new Staff{id: 1, admin: false}); }
+int main() {
+    if (let h = load_home(new Request{user: "bob", id: 0})) { println(home(h.user)); }
+    return 0;
+}

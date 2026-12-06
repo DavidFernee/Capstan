@@ -63,8 +63,85 @@ bool src_has(Lexer lx, int from, int to, string needle) {
     return false;
 }
 
+// A credential prefix followed by at least 8 more characters (a bare prefix is not a key).
+bool starts(Tainted s, string p) {
+    return s.len() >= p.len() + 8 && s.slice(0, p.len()) == p;
+}
+
+bool all_in(Tainted s, int from, int to, string allowed) {
+    for (int i = from; i < to; i += 1) {
+        bool found = false;
+        for (int j = 0; j < allowed.len(); j += 1) {
+            if (s.at(i) == allowed.at(j)) { found = true; }
+        }
+        if (!found) { return false; }
+    }
+    return true;
+}
+
+// Known credential formats, as secret scanners recognise them.
+string credential_format(Tainted s) {
+    string upper_digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    if (starts(s, "sk_live_") || starts(s, "rk_live_")) { return "payment API key"; }
+    if (s.len() == 20 && (starts(s, "AKIA") || starts(s, "ASIA")) && all_in(s, 4, 20, upper_digits)) { return "cloud access key"; }
+    if (starts(s, "ghp_") || starts(s, "gho_") || starts(s, "ghs_") || starts(s, "github_pat_")) { return "source-hosting token"; }
+    if (starts(s, "xoxb-") || starts(s, "xoxp-") || starts(s, "xoxa-")) { return "chat-platform token"; }
+    if (s.len() == 39 && starts(s, "AIza")) { return "web API key"; }
+    if (s.len() > 10 && s.slice(0, 10) == "-----BEGIN" && tainted_has(s, "PRIVATE KEY")) { return "private key"; }
+    return "";
+}
+
+// needle occurs in s (text the compiler only compares, never trusts).
+bool tainted_has(Tainted s, string needle) {
+    for (int i = 0; i + needle.len() <= s.len(); i += 1) {
+        bool same = true;
+        for (int j = 0; j < needle.len() && same; j += 1) {
+            if (s.at(i + j) != needle.at(j)) { same = false; }
+        }
+        if (same) { return true; }
+    }
+    return false;
+}
+
+// A word of a comment, for the credential scan. Every recognised format is made of letters, digits,
+// '_' and '-', so any other byte ends a word: the comment marker, punctuation before or after a pasted
+// value (key:..., "...", ..., /...), a URL's separators and the bytes of non-ASCII punctuation.
+bool comment_delim(int c) {
+    return !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-');
+}
+
+// Credentials pasted into comments are as exposed as ones in string literals (CWE-615): the same
+// formats are recognised, word by word, and a private key by its armour lines. The report points at
+// the word itself, which in a long block comment can be many lines below the comment's start.
+void check_comment_credentials(Lexer lx, int from, int to, int line) {
+    int i = from;
+    while (i < to) {
+        while (i < to && comment_delim(lx.src.at(i))) { i += 1; }
+        int w = i;
+        while (i < to && !comment_delim(lx.src.at(i))) { i += 1; }
+        // only words long enough to be a credential, and bounded, are examined
+        if (i - w >= 12 && i - w <= 256) {
+            string kind = credential_format(lx.src.slice(w, i));
+            if (kind != "") {
+                int wline = line;
+                for (int k = from; k < w; k += 1) {
+                    if (lx.src.at(k) == 10) { wline += 1; }
+                }
+                int ls = w;
+                while (ls > 0 && lx.src.at(ls - 1) != 10) { ls -= 1; }
+                report_at(lx.ctx, lx.file, wline, w - ls + 1, true, "CWE-615", "comment contains what looks like a credential (" + kind + "); remove it, and treat the credential as exposed");
+                return;
+            }
+        }
+    }
+    if (src_has(lx, from, to, "-----begin") && src_has(lx, from, to, "private key")) {
+        report_at(lx.ctx, lx.file, line, 0, true, "CWE-615", "comment contains what looks like a credential (private key); remove it, and treat the key as exposed");
+    }
+}
+
 // Notes left in comments about unfinished security work deserve a reviewer (CWE-546).
 void check_comment(Lexer lx, int from, int to, int line) {
+    check_comment_credentials(lx, from, to, line);
     bool marker = src_has(lx, from, to, "todo") || src_has(lx, from, to, "fixme") || src_has(lx, from, to, "xxx") || src_has(lx, from, to, "hack");
     bool topic = src_has(lx, from, to, "password") || src_has(lx, from, to, "auth") || src_has(lx, from, to, "secur")
         || src_has(lx, from, to, "secret") || src_has(lx, from, to, "bypass") || src_has(lx, from, to, "remove before");
@@ -415,7 +492,12 @@ void lex_run(Lexer lx) {
         } else if (is_digit(c)) {
             int start2 = lx.pos;
             while (is_digit(peek_ch(lx, 0))) { lx.pos += 1; }
-            if (let v = validate_int(src.slice(start2, lx.pos))) {
+            // Source literals keep their meaning with leading zeros (007 is 7, as tests/accept/lexical.cap
+            // checks, and LANGUAGE-CORE's decimal value implies); validate_int() takes only the canonical form (CWE-1389),
+            // so the zeros are dropped first, keeping at least one digit.
+            int digits = start2;
+            while (digits + 1 < lx.pos && src.at(digits) == '0') { digits += 1; }
+            if (let v = validate_int(src.slice(digits, lx.pos))) {
                 add_tok(lx, T_INT, "", v);
             } else {
                 lex_error(lx, "integer literal does not fit in 64 bits [CWE-190]");

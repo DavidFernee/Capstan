@@ -22,6 +22,7 @@ import "cond.cap";
 import "cs_correct.cap";
 import "da.cap";
 import "div.cap";
+import "e2e_eval.cap";
 import "exp.cap";
 import "expr.cap";
 import "fn_correct.cap";
@@ -54,6 +55,8 @@ import "wordlaws.cap";
 import "wordring.cap";
 import "x64.cap";
 import "x64cmp.cap";
+import "x64enc.cap";
+import "x64enc_eval.cap";
 import "x64m.cap";
 
 void seal_AddCtx(Checkpoint c, AddCtx t, string p) {
@@ -434,6 +437,13 @@ void seal_DivTheory(Checkpoint c, DivTheory t, string p) {
     seal_thm(c, t.le_add_rcancel, p + ".le_add_rcancel");
     seal_thm(c, t.lt_add_rcancel, p + ".lt_add_rcancel");
     seal_thm(c, t.le_add, p + ".le_add");
+}
+
+void seal_E2E(Checkpoint c, E2E t, string p) {
+    seal_CompileS(c, t.x, p + ".x");
+    seal_TvEval(c, t.ev, p + ".ev");
+    seal_thm(c, t.fnc, p + ".fnc");
+    seal_list(c, t.cons, p + ".cons");
 }
 
 void seal_Ev(Checkpoint c, Ev t, string p) {
@@ -853,6 +863,15 @@ void seal_TreeTheory(Checkpoint c, TreeTheory t, string p) {
     seal_thm(c, t.induction, p + ".induction");
 }
 
+void seal_TvEval(Checkpoint c, TvEval t, string p) {
+    seal_list(c, t.local, p + ".local");
+    seal_thm(c, t.ce_l, p + ".ce_l");
+    seal_thm(c, t.ce_n, p + ".ce_n");
+    seal_thm(c, t.cx_l, p + ".cx_l");
+    seal_thm(c, t.cx_n, p + ".cx_n");
+    seal_list(c, t.vals, p + ".vals");
+}
+
 void seal_Two(Checkpoint c, Two t, string p) {
     seal_thm(c, t.trap, p + ".trap");
     seal_thm(c, t.value, p + ".value");
@@ -964,6 +983,18 @@ void seal_X64Cmp(Checkpoint c, X64Cmp t, string p) {
     seal_thm(c, t.cmp_eq, p + ".cmp_eq");
 }
 
+void seal_X64Enc(Checkpoint c, X64Enc t, string p) {
+    seal_CompileS(c, t.x, p + ".x");
+    seal_BytesTheory(c, t.bt, p + ".bt");
+    seal_thm(c, t.rel32_def, p + ".rel32_def");
+    seal_thm(c, t.isz_def, p + ".isz_def");
+    seal_thm(c, t.codeoff_def, p + ".codeoff_def");
+    seal_thm(c, t.tgt_def, p + ".tgt_def");
+    seal_thm(c, t.enci_def, p + ".enci_def");
+    seal_thm(c, t.encw_def, p + ".encw_def");
+    seal_thm(c, t.enc_def, p + ".enc_def");
+}
+
 void seal_X64M(Checkpoint c, X64M t, string p) {
     seal_X64Cmp(c, t.xc, p + ".xc");
     seal_list(c, t.rw, p + ".rw");
@@ -1022,4 +1053,42 @@ void seal_X64Theory(Checkpoint c, X64Theory t, string p) {
     seal_thm(c, t.imul_trap, p + ".imul_trap");
     seal_thm(c, t.imul_value, p + ".imul_value");
     seal_thm(c, t.imul_frame, p + ".imul_frame");
+}
+
+void seal_XV(Checkpoint c, XV t, string p) {
+    seal_X64Enc(c, t.e, p + ".e");
+    seal_NumeralTheory(c, t.nm, p + ".nm");
+    seal_LemmaTheory(c, t.lt, p + ".lt");
+    seal_OrderTheory(c, t.ot, p + ".ot");
+    seal_WordTheory(c, t.wt, p + ".wt");
+    seal_ArithDP(c, t.dp, p + ".dp");
+    if (let x_tv = t.tv) { seal_TvEval(c, x_tv, p + ".tv"); }
+    seal_list(c, t.enci, p + ".enci");
+    seal_list(c, t.isz, p + ".isz");
+    seal_thm(c, t.app_nil, p + ".app_nil");
+    seal_thm(c, t.app_cons, p + ".app_cons");
+    seal_thm(c, t.blen_nil, p + ".blen_nil");
+    seal_thm(c, t.blen_cons, p + ".blen_cons");
+    seal_thm(c, t.ilen_nil, p + ".ilen_nil");
+    seal_thm(c, t.ilen_cons, p + ".ilen_cons");
+    seal_thm(c, t.ilen_app, p + ".ilen_app");
+    seal_thm(c, t.iapp_nil, p + ".iapp_nil");
+    seal_thm(c, t.iapp_cons, p + ".iapp_cons");
+    seal_thm(c, t.cod_cons, p + ".cod_cons");
+    seal_thm(c, t.encw_nil, p + ".encw_nil");
+    seal_thm(c, t.encw_cons, p + ".encw_cons");
+    seal_thm(c, t.len0, p + ".len0");
+    seal_thm(c, t.lensuc, p + ".lensuc");
+    seal_list(c, t.cond_ts, p + ".cond_ts");
+    seal_list(c, t.cond_fs, p + ".cond_fs");
+    seal_thm(c, t.and_t, p + ".and_t");
+    seal_thm(c, t.and_f, p + ".and_f");
+    seal_thm(c, t.or_t, p + ".or_t");
+    seal_thm(c, t.or_f, p + ".or_f");
+    seal_thm(c, t.lt_ne, p + ".lt_ne");
+    seal_thm(c, t.lt_ne_sym, p + ".lt_ne_sym");
+    seal_thm(c, t.lt_asym, p + ".lt_asym");
+    seal_list(c, t.isz_of, p + ".isz_of");
+    seal_thm(c, t.length_l0, p + ".length_l0");
+    seal_list(c, t.cod_th, p + ".cod_th");
 }
