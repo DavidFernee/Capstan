@@ -787,6 +787,48 @@ def caller_comparisons(text, ps):
     return out
 
 
+def call_args(text, name):
+    """The argument lists (top-level comma-separated texts) of each call of name in text."""
+    out = []
+    for mt in re.finditer(r"\b" + re.escape(name) + r"\s*\(", text):
+        depth, i, start, args = 1, mt.end(), mt.end(), []
+        while i < len(text) and depth > 0:
+            ch = text[i]
+            if ch in "([{":
+                depth += 1
+            elif ch in ")]}":
+                depth -= 1
+                if depth == 0:
+                    args.append(text[start:i].strip())
+                    break
+            elif ch == "," and depth == 1:
+                args.append(text[start:i].strip())
+                start = i + 1
+            i += 1
+        out.append(args)
+    return out
+
+
+def fixed_params(src, reach, f):
+    """The parameters of the private function f that every call of it within reach passes a
+    literal or a named constant: no caller chooses them, so they are not a caller's argument."""
+    body = src.funcs[f][1]
+    if not body.lstrip().startswith("private"):
+        return set()
+    names = list(params(body.split("\n", 1)[0]).keys())
+    calls = []
+    for g in reach:
+        if g != f:
+            calls += call_args(src.funcs[g][1], f)
+    if not calls:
+        return set()
+    fixed = set()
+    for idx, nm in enumerate(names):
+        if all(idx < len(a) and re.fullmatch(r"-?(0x[0-9A-Fa-f]+|[0-9]+)|[A-Z][A-Z0-9_]*", a[idx]) for a in calls):
+            fixed.add(nm)
+    return fixed
+
+
 def completeness_errors(k, sv, src, m):
     """Every comparison that a function of api.cap the service reaches makes on one of its own
     arguments (a length, an int other than a selector, or an int field compared for order) is
@@ -801,6 +843,8 @@ def completeness_errors(k, sv, src, m):
             continue
         body = src.funcs[f][1]
         ps = params(body.split("\n", 1)[0])
+        for nm in fixed_params(src, reach, f):
+            ps.pop(nm, None)
         controls = {(c["subject"], c["compare"], c["limit"]) for c in m["controlFlow"] if c["function"] == f}
         appr = " ".join(approval_segments(body))
         for c in caller_comparisons(body.split("\n", 1)[1] if "\n" in body else body, ps):
@@ -1151,7 +1195,43 @@ def broken(m):
     return out
 
 
+HELPER_SOURCE = """
+private string sc_example_refusal(List<int> info, int length) {
+    if (info.len() > SEACHEST_MAX_INFO) { return "info too long"; }
+    if (length < SEACHEST_MIN_DERIVED || length > SEACHEST_MAX_DERIVED) { return "bad length"; }
+    return "";
+}
+"""
+
+
+def helper_param_errors():
+    """The rule that a private helper's parameter is a caller's argument only when some call site
+    passes it one, checked on a synthetic source: a service that fixes the helper's length with a
+    literal needs no length bound, and one that passes its own length still does."""
+    fixed = "SeachestOut seachest_fixed(List<int> info) {\n    string bad = sc_example_refusal(info, 32);\n}"
+    passed = "SeachestOut seachest_passed(List<int> info, int length) {\n    string bad = sc_example_refusal(info, length);\n}"
+    src = Source.__new__(Source)
+    src.consts, src.files = {}, {"api.cap"}
+    src.funcs = {"sc_example_refusal": ("api.cap", HELPER_SOURCE.strip()), "seachest_fixed": ("api.cap", fixed),
+                 "seachest_passed": ("api.cap", passed)}
+    src.public = {"seachest_fixed", "seachest_passed"}
+    info = {"subject": "info.len()", "refuse": ">", "limit": {"constant": "SEACHEST_MAX_INFO", "value": 1024}, "unit": "bytes"}
+    m = {"controlFlow": []}
+    out = []
+    e1 = completeness_errors("fixed", {"functions": ["seachest_fixed"], "bounds": {"info": info}}, src, m)
+    if e1:
+        out.append("a helper's length fixed by its only caller was read as a caller's argument: %s" % e1[:2])
+    e2 = completeness_errors("passed", {"functions": ["seachest_passed"], "bounds": {"info": info}}, src, m)
+    if not any("length" in x for x in e2):
+        out.append("a helper's length passed on from a caller's argument was not required to be stated")
+    return out
+
+
 def main():
+    bad_rule = helper_param_errors()
+    if bad_rule:
+        print("FAIL " + "; ".join(bad_rule))
+        return 1
     with open(MANIFEST, "rb") as f:
         raw = f.read()
     m = json.loads(raw)
@@ -1176,7 +1256,7 @@ def main():
             return 1
     print("seachest policy manifest %s: %d algorithms, %d services covering all %d public functions, their self-tests, "
           "files, bounds, strengths and key purposes derived from lib/seachest/ and the CAVP registration; %d broken "
-          "manifests refused, each for its reason" % (hashlib.sha256(raw).hexdigest()[:16], len(m["algorithms"]),
+          "manifests refused, each for its reason; a helper's literal argument is not a caller's" % (hashlib.sha256(raw).hexdigest()[:16], len(m["algorithms"]),
                                                       len(m["services"]), len(src.public), len(cases)))
     return 0
 
