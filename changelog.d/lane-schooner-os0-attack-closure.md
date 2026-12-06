@@ -13,3 +13,5 @@
   and the residue that no operating system can close.
 - Schooner: record David's decision that Schooner accepts authenticated connections only (DS2):
   every peer is enrolled beforehand, so an unknown sender's packet is dropped after one table lookup.
+- Schooner: botnet defence in the attack-class closure RFC (DS6 to DS9): the enrolled-endpoint
+  allow-list pushed upstream, moving keyed addresses, private links, and egress limits.
