@@ -133,8 +133,8 @@ These are recorded for later consideration, not decided:
    signal in the handshake ("at 80%, back off"; "full, retry in 30 seconds"), which cannot be forged.
    Schooner's client would be required to obey it, and gateways could enforce it for others.
 4. **Load-triggered address rotation** (a host rotates addresses only while under heavy load). David
-   doubts it is needed: an attack on the network should be detected and stopped by **isolating the
-   attacking hosts** (NS3 for authenticated senders; the gateways and switches, NS7, for traffic from
+   doubts it is needed. His order of preference is **prevention first** (AC-D14); where an attack is
+   still attempted, it should be detected and stopped by **isolating the attacking hosts** (NS3 for authenticated senders; the gateways and switches, NS7, for traffic from
    elsewhere). Where attack traffic carries forged source addresses, isolation by address cannot find
    the true source, which is why item 1 checks tags rather than addresses.
 

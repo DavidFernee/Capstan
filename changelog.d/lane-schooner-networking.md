@@ -7,3 +7,5 @@
 - Schooner: networking RFC records for consideration tag-checking edge gateways, optional moving
   addresses, a signed load signal and load-triggered rotation, with David's preference for isolating
   attacking hosts.
+- Schooner: AC-D14, prevention first: every NIST CSF 2.0 Protect outcome and preventive control is to
+  be switched on by design (work package AC-4).
