@@ -21,7 +21,7 @@ it mistakes for instructions.
 Schooner can do better on every count because it already has what agents lack elsewhere: typed
 interfaces to everything, capabilities instead of ambient authority, provenance and classification on
 every input, copy-on-write storage, a trusted path, budgets, and a complete audit record. This RFC
-assembles them into an agent component, provisionally named **Mate** (the name is David's to choose).
+assembles them into an agent component named **Mate** (David's choice, 7 December 2026).
 
 ## 2. What makes it better
 
@@ -160,7 +160,7 @@ can never modify its own manifest, its grant or any running system image.
 | AG-D3 | **The prompt-injection rules of §5:** instructions only from the principal, taint tracked into actions, no outward flow of private data after reading untrusted content without approval. | Yes |
 | AG-D4 | **Staged, reversible effects,** with irreversible external actions always queued for approval or explicit policy. | Yes |
 | AG-D5 | **System-written approval descriptions** on the trusted path. | Yes |
-| AG-D6 | The component's name. Provisionally **Mate**. | David to choose |
+| AG-D6 | The component's name. | **Decided by David (7 December 2026): Mate.** |
 
 ## 13. Work packages
 
