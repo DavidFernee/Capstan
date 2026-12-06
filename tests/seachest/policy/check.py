@@ -822,9 +822,18 @@ def fixed_params(src, reach, f):
             calls += call_args(src.funcs[g][1], f)
     if not calls:
         return set()
+    def literal(a):
+        # a number, or one of the module's own constants (a local merely spelt in capitals is not)
+        return bool(re.fullmatch(r"-?(0x[0-9A-Fa-f]+|[0-9]+)", a)) or a in src.consts
+
+    rest = body.split("\n", 1)[1] if "\n" in body else ""
     fixed = set()
     for idx, nm in enumerate(names):
-        if all(idx < len(a) and re.fullmatch(r"-?(0x[0-9A-Fa-f]+|[0-9]+)|[A-Z][A-Z0-9_]*", a[idx]) for a in calls):
+        # a parameter the helper assigns to is no longer the value its callers passed
+        assigned = re.search(r"(?<![A-Za-z0-9_.])" + nm + r"\s*([-+*/%&|^]|<<|>>|>>>)?=(?!=)|(\+\+|--)\s*" + nm + r"\b|\b" + nm + r"\s*(\+\+|--)", rest)
+        if assigned:
+            continue
+        if all(idx < len(a) and literal(a[idx]) for a in calls):
             fixed.add(nm)
     return fixed
 
@@ -1224,6 +1233,17 @@ def helper_param_errors():
     e2 = completeness_errors("passed", {"functions": ["seachest_passed"], "bounds": {"info": info}}, src, m)
     if not any("length" in x for x in e2):
         out.append("a helper's length passed on from a caller's argument was not required to be stated")
+    # a local spelt in capitals is not one of the module's constants
+    src.funcs["seachest_local"] = ("api.cap", "SeachestOut seachest_local(List<int> info, int length) {\n    int LEN = length;\n    string bad = sc_example_refusal(info, LEN);\n}")
+    src.public.add("seachest_local")
+    e3 = completeness_errors("local", {"functions": ["seachest_local"], "bounds": {"info": info}}, src, m)
+    if not any("length" in x for x in e3):
+        out.append("a helper's length passed an ALL_CAPS local was read as fixed")
+    # a helper that reassigns its parameter compares a value no caller fixed
+    src.funcs["sc_example_refusal"] = ("api.cap", HELPER_SOURCE.strip().replace("    if (info.len()", "    length = info.len();\n    if (info.len()"))
+    e4 = completeness_errors("fixed", {"functions": ["seachest_fixed"], "bounds": {"info": info}}, src, m)
+    if not any("length" in x for x in e4):
+        out.append("a helper parameter reassigned inside the helper was read as fixed")
     return out
 
 
