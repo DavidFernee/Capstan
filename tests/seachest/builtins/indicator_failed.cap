@@ -1,0 +1,25 @@
+// spec: builtins.crypto
+// The builtins' indicator through a process-wide failure, built with --seachest-tests (the
+// failure-test service is for Seachest's own tests) by tests/seachest/builtins/check.py. Such
+// a build is never the validated module, so seachest_builtins_approved() is always false in
+// it; seachest_builtins_approved_for_test() says what a build of the validated module would
+// report. Each line prints both: "<point> <reported> <validated build>".
+//   before     no builtin has run
+//   hashed     hash("abc") (prints only that it hashed)
+//   mid        after it
+//   handle     a handle failing its self-test, which fails the process (its status)
+//   after      after the failure
+
+string both() {
+    return to_text(seachest_builtins_approved()) + " " + to_text(seachest_builtins_approved_for_test());
+}
+
+int main() {
+    println("before " + both());
+    println("hashed " + to_text(hash("abc").len() > 0));
+    println("mid " + both());
+    SeachestModule m = seachest_open_for_failure_test(SEACHEST_CAST_SHA256 | SEACHEST_FAIL_PROCESS);
+    println("handle " + to_text(seachest_self_test(m).operational));
+    println("after " + both());
+    return 0;
+}
