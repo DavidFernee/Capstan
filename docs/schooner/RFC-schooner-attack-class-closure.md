@@ -445,7 +445,7 @@ it implements. Order follows dependency.
 | 0 | [Architecture](ARCHITECTURE.md) and [threat model](THREAT-MODEL.md) | proposal | all |
 | 1 | [S0 security theorem](S0-SECURITY-THEOREM.md) | proposal; decisions D1–D4 recorded | C-KERN, C-INFO, C-DEPUTY |
 | 2 | **Attack-class closure** (this RFC) | draft | index of all |
-| 3 | Kernel core: capabilities, typed frames, bounded IPC, revocation | to write | C-KERN, C-MEM, C-CONC, C-AUTHZ |
+| 3 | [Kernel core: capabilities, typed frames, bounded IPC, revocation](RFC-schooner-kernel-core.md) | draft | C-KERN, C-MEM, C-CONC, C-AUTHZ |
 | 4 | Memory and resource accounting | to write | C-RES, C-KERN |
 | 5 | Processes, supervision and scheduling (domain scheduler, D2) | to write | C-RES, C-INFO, C-TRUST (execution) |
 | 6 | Files and storage: capability file system, classification, format and provenance labels (D2, SF1–SF4) | to write | C-FS, C-INFO, C-TRUST |
