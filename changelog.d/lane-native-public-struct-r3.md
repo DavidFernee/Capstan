@@ -1,0 +1,6 @@
+- **R3 (protected by default behind an entry point, CWE-862):** behind a public route, a struct's fields can be read or changed only under a grant, unless the struct is declared `public struct`. That declaration records that a type's contents may be served to anyone.
+  - **What it covers:** the public route's handler, and also its loader, where reading the request is allowed. The rule follows calls, methods, constants' initialisers and protected functions whose policy is public, as R2 does. What a public handler returns may hold only public structs, looking through optionals, collections, enum payloads and fields.
+  - **Policies** are not followed: an access decision reads the data it decides on, and reveals one bit.
+  - `public sensitive struct` is refused, and the bootstrap seed parses `public struct`.
+  - **Tests:** `routes_public_grant.cap` now declares its `Page` a public struct, because its handler reads one; that's the point of the change. Eight reject tests and an accept test are added.
+  - **Atlas:** three refused CWE-862 attempts are added. The 862 gap stays a gap until D1's input labels land, so 862 is not counted as prevented.

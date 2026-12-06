@@ -1,0 +1,1086 @@
+// Evaluating the in-logic instruction encoding (lib/hol/x64enc.cap) by proof, for #871.
+//
+// xv_enc proves, for a function the model compiler compiles,
+//
+//     |- ENC B so pm pc pl prt (FNC desc data lim so nv tree 0) = [b0; b1; ...]
+//
+// with every parameter a closed term: the bytes of the function placed at address B, as the
+// encoding defines them. Plain rewriting is far too slow for this (each instruction's encoding is
+// a twenty-way conditional over the whole instruction list), so the evaluation is by inference:
+//
+//   - the model's instruction list is proved flat, with every jump target a numeral (xv_flat);
+//   - for each instruction form, one lemma, proved once with variables, gives its encoding and
+//     its size (xv_tag_lemmas); an instruction's bytes are that lemma instantiated, then
+//     evaluated (xv_ev);
+//   - numerals are compared, added, divided and taken apart into bytes by small proofs whose
+//     witnesses (quotients, differences) are computed outside the logic in decimal, so values
+//     up to 2^64 are exact; the kernel checks every step;
+//   - instruction offsets (CODEOFF) and list lengths are proved once per index and memoised.
+//
+// Untrusted, like the other libraries: a bug here can make a proof fail, never succeed falsely.
+
+import "x64enc.cap";
+import "e2e_eval.cap";
+import "taut.cap";
+
+// ------------------------------------------------------------------ decimal arithmetic
+// Witnesses for the proofs, computed outside the logic: decimal strings without leading zeros.
+
+string dec_strip(string s) {
+    int i = 0;
+    while (i < s.len() - 1 && s.at(i) == '0') { i += 1; }
+    return s.slice(i, s.len());
+}
+
+int dec_cmp(string a0, string b0) {
+    string a = dec_strip(a0);
+    string b = dec_strip(b0);
+    if (a.len() != b.len()) {
+        if (a.len() < b.len()) { return -1; }
+        return 1;
+    }
+    for (int i = 0; i < a.len(); i += 1) {
+        if (a.at(i) != b.at(i)) {
+            if (a.at(i) < b.at(i)) { return -1; }
+            return 1;
+        }
+    }
+    return 0;
+}
+
+string dec_digit(int d) { return "0123456789".slice(d, d + 1); }
+
+string dec_add(string a, string b) {
+    string out = "";
+    int i = a.len() - 1;
+    int j = b.len() - 1;
+    int carry = 0;
+    while (i >= 0 || j >= 0 || carry > 0) {
+        int s = carry;
+        if (i >= 0) { s += a.at(i) - '0'; }
+        if (j >= 0) { s += b.at(j) - '0'; }
+        out = dec_digit(s % 10) + out;
+        carry = s / 10;
+        i -= 1;
+        j -= 1;
+    }
+    if (out == "") { return "0"; }
+    return dec_strip(out);
+}
+
+// a - b for a >= b
+string dec_sub(string a, string b) {
+    string out = "";
+    int i = a.len() - 1;
+    int j = b.len() - 1;
+    int borrow = 0;
+    while (i >= 0) {
+        int s = (a.at(i) - '0') - borrow;
+        if (j >= 0) { s -= b.at(j) - '0'; }
+        if (s < 0) {
+            s += 10;
+            borrow = 1;
+        } else {
+            borrow = 0;
+        }
+        out = dec_digit(s) + out;
+        i -= 1;
+        j -= 1;
+    }
+    return dec_strip(out);
+}
+
+// a DIV d and a MOD d for 0 < d < 2^40, as "q r".
+string dec_divmod(string a, int d) {
+    string q = "";
+    int r = 0;
+    for (int i = 0; i < a.len(); i += 1) {
+        r = r * 10 + (a.at(i) - '0');
+        q = q + dec_digit(r / d);
+        r = r % d;
+    }
+    return dec_strip(q) + " " + int_to_str(r);
+}
+
+string dec_first(string s) {
+    for (int i = 0; i < s.len(); i += 1) {
+        if (s.at(i) == ' ') { return s.slice(0, i); }
+    }
+    return s;
+}
+
+string dec_second(string s) {
+    for (int i = 0; i < s.len(); i += 1) {
+        if (s.at(i) == ' ') { return s.slice(i + 1, s.len()); }
+    }
+    return "";
+}
+
+// ------------------------------------------------------------------ the evaluator
+
+struct XV {
+    X64Enc e;
+    HolContext ctx;
+    NumeralTheory nm;
+    LemmaTheory lt;
+    OrderTheory ot;
+    WordTheory wt;
+    ArithDP dp;
+    HolType num;
+    HolType ity;
+    // per instruction form, by tag 0..19: the encoding and the size, with variables
+    List<Thm> enci;
+    List<Thm> isz;
+    List<string> ctor;
+    // list equations at the byte and instruction types
+    Thm? app_nil;
+    Thm? app_cons;
+    Thm? blen_nil;
+    Thm? blen_cons;
+    Thm? ilen_nil;
+    Thm? ilen_cons;
+    Thm? ilen_app;
+    Thm? iapp_nil;
+    Thm? iapp_cons;
+    Thm? cod_cons;
+    Thm? encw_nil;
+    Thm? encw_cons;
+    Thm? len0;
+    Thm? lensuc;
+    // conditionals at num, byte list and bool
+    List<HolType> cond_tys;
+    List<Thm> cond_ts;
+    List<Thm> cond_fs;
+    Thm? and_t;
+    Thm? and_f;
+    Thm? or_t;
+    Thm? or_f;
+    Thm? lt_ne;
+    Thm? lt_ne_sym;
+    Thm? lt_asym;
+    // the flat instruction list being encoded, its suffixes, items and memoised facts
+    List<HolTerm> suffix;
+    List<HolTerm> items;
+    List<Thm> isz_of;
+    Thm? length_l0;
+    List<int> cod_k;
+    List<Thm> cod_th;
+    TvEval? tv;
+    string err;
+}
+
+string xv_cut(string s, int n) {
+    if (s.len() <= n) { return s; }
+    return s.slice(0, n);
+}
+
+void xv_fail(XV v, string what, HolTerm? t) {
+    if (v.err != "") { return; }
+    string s = "";
+    if (let x = t) { s = hol_tm_string(x); }
+    if (s.len() > 600) { s = s.slice(0, 600); }
+    v.err = what + ": " + s;
+}
+
+HolTerm xv_rhs(Thm? th) {
+    if (let c = concl_of(th)) {
+        if (let r = rhs_of(c)) { return r; }
+    }
+    return atm_false();
+}
+
+bool xv_ok(Thm? th) {
+    if (let _t = th) { return true; }
+    return false;
+}
+
+Thm? xv_chain(XV v, Thm? th) {
+    if (!xv_ok(th)) {
+        xv_fail(v, "a step gave no theorem", none);
+        return none;
+    }
+    Thm? r = xv_ev(v, xv_rhs(th));
+    if (!xv_ok(r)) {
+        xv_fail(v, "evaluation gave no theorem", xv_rhs(th));
+        return none;
+    }
+    Thm? out = trans(th, r);
+    if (!xv_ok(out)) { xv_fail(v, "chaining", xv_rhs(th)); }
+    return out;
+}
+
+Thm? xv_inst_ty(HolType ty, Thm? th) {
+    List<string> a = new List<string>();
+    a.push("A");
+    List<HolType> t = new List<HolType>();
+    t.push(ty);
+    return hol_inst_type_opt(a, t, th);
+}
+
+Thm? xv_spec_all_ty(HolType ty, Thm? th) { return xv_inst_ty(ty, th); }
+
+XV xv_new(X64Enc e) {
+    CompileS x = e.x;
+    WordTheory wt = x.c.m.xc.x.sv.ct.wc.wt;
+    LemmaTheory lt = wt.lt;
+    HolContext ctx = ctx_with_vars(e.ctx);
+    HolType num = hol_type_of(atm(ctx, "0"));
+    HolType ity = hol_type_of(atm(ctx, "I_PANIC"));
+    HolType wty = hol_type_of(atm(ctx, "n2w 0"));
+    ctx_vars(ctx, "r r1 r2 cc tt nv k a b B so prt t", "num");
+    ctx_vars(ctx, "p q", "bool");
+    ctx.var_names.push("wv");
+    ctx.var_types.push(wty);
+    ctx.var_names.push("dv");
+    ctx.var_types.push(wty);
+    XV v = new XV{e: e, ctx: ctx, nm: lt.nm, lt: lt, ot: lt.nm.et.dt.ot, wt: wt, dp: x.dp, num: num, ity: ity,
+        enci: new List<Thm>(), isz: new List<Thm>(), ctor: new List<string>(),
+        app_nil: none, app_cons: none, blen_nil: none, blen_cons: none, ilen_nil: none, ilen_cons: none, ilen_app: none, iapp_nil: none, iapp_cons: none,
+        cod_cons: none, encw_nil: none, encw_cons: none, len0: none, lensuc: none,
+        cond_tys: new List<HolType>(), cond_ts: new List<Thm>(), cond_fs: new List<Thm>(),
+        and_t: none, and_f: none, or_t: none, or_f: none, lt_ne: none, lt_ne_sym: none, lt_asym: none,
+        suffix: new List<HolTerm>(), items: new List<HolTerm>(), isz_of: new List<Thm>(), length_l0: none,
+        cod_k: new List<int>(), cod_th: new List<Thm>(), tv: none, err: ""};
+    ListRec lr = x.c.lr;
+    v.app_nil = xv_spec_all_ty(num, conjunct1(lr.append));
+    v.app_cons = xv_spec_all_ty(num, conjunct2(lr.append));
+    v.blen_nil = xv_spec_all_ty(num, conjunct1(lr.length));
+    v.blen_cons = xv_spec_all_ty(num, conjunct2(lr.length));
+    v.ilen_nil = xv_spec_all_ty(ity, conjunct1(lr.length));
+    v.ilen_cons = xv_spec_all_ty(ity, conjunct2(lr.length));
+    v.ilen_app = xv_spec_all_ty(ity, lr.length_append);
+    v.iapp_nil = xv_spec_all_ty(ity, conjunct1(lr.append));
+    v.iapp_cons = xv_spec_all_ty(ity, conjunct2(lr.append));
+    v.cod_cons = conjunct2(e.codeoff_def);
+    v.encw_nil = conjunct1(e.encw_def);
+    v.encw_cons = conjunct2(e.encw_def);
+    v.len0 = conjunct1(e.bt.len_def);
+    v.lensuc = conjunct2(e.bt.len_def);
+    HolType bl = hol_type_of(atm(ctx, "CONS 0 NIL"));
+    HolType bo = hol_type_of(atm(ctx, "T"));
+    CondTheory cond = x.c.cs.sv.cond;
+    List<HolType> tys = new List<HolType>();
+    tys.push(num);
+    tys.push(bl);
+    tys.push(bo);
+    for (int i = 0; i < tys.len(); i += 1) {
+        v.cond_tys.push(tys[i]);
+        if (let a = xv_spec_all_ty(tys[i], cond.cond_t)) { v.cond_ts.push(a); }
+        if (let b = xv_spec_all_ty(tys[i], cond.cond_f)) { v.cond_fs.push(b); }
+    }
+    HolTerm qv = atm(ctx, "q");
+    HolTerm x1 = atm(ctx, "r1");
+    HolTerm x2 = atm(ctx, "r2");
+    v.and_t = gen(qv, taut(atm(ctx, "(T /\\ q) = q")));
+    v.and_f = gen(qv, taut(atm(ctx, "(F /\\ q) = F")));
+    v.or_t = gen(qv, taut(atm(ctx, "(T \\/ q) = T")));
+    v.or_f = gen(qv, taut(atm(ctx, "(F \\/ q) = q")));
+    v.lt_ne = gen(x1, gen(x2, arith_prove(v.dp, atm(ctx, "r1 < r2 ==> ~(r1 = r2)"))));
+    v.lt_ne_sym = gen(x1, gen(x2, arith_prove(v.dp, atm(ctx, "r1 < r2 ==> ~(r2 = r1)"))));
+    v.lt_asym = gen(x1, gen(x2, arith_prove(v.dp, atm(ctx, "r1 < r2 ==> ~(r2 < r1)"))));
+    if (!xv_ok(v.and_t) || !xv_ok(v.and_f) || !xv_ok(v.or_t) || !xv_ok(v.or_f)) { xv_fail(v, "conjunction and disjunction rules", none); }
+    if (!xv_ok(v.lt_ne) || !xv_ok(v.lt_ne_sym) || !xv_ok(v.lt_asym)) { xv_fail(v, "order lemmas", none); }
+    if (v.cond_ts.len() != 3 || v.cond_fs.len() != 3) { xv_fail(v, "conditional rules", none); }
+    if (!xv_ok(v.app_cons) || !xv_ok(v.ilen_app) || !xv_ok(v.cod_cons) || !xv_ok(v.encw_cons) || !xv_ok(v.lensuc)) { xv_fail(v, "list equations", none); }
+    xv_tag_lemmas(v);
+    return v;
+}
+
+// ------------------------------------------------------------------ per-form lemmas
+
+// The constructor applications, by tag, with variables for their operands.
+List<string> xv_forms() {
+    List<string> f = new List<string>();
+    f.push("I_MOVI r wv");
+    f.push("I_MOVR r1 r2");
+    f.push("I_LOAD r dv");
+    f.push("I_STORE dv r");
+    f.push("I_PUSH r");
+    f.push("I_POP r");
+    f.push("I_ADD r1 r2");
+    f.push("I_SUB r1 r2");
+    f.push("I_IMUL r1 r2");
+    f.push("I_CMP r1 r2");
+    f.push("I_SETCC cc r");
+    f.push("I_TEST r");
+    f.push("I_JCC cc tt");
+    f.push("I_JMP tt");
+    f.push("I_RET");
+    f.push("I_PANIC");
+    f.push("I_PUSHI wv");
+    f.push("I_SUBI r wv");
+    f.push("I_CMPM r r2 dv");
+    f.push("I_NOP");
+    return f;
+}
+
+string xv_head(string form) {
+    for (int i = 0; i < form.len(); i += 1) {
+        if (form.at(i) == ' ') { return form.slice(0, i); }
+    }
+    return form;
+}
+
+// For each tag: |- ENCI B so pm pc pl prt l k (I_X ...) = bytes(...) and |- ISZ (I_X ...) = size(...).
+// The definition's body is a chain COND (tag = 0) F0 (COND (tag = 1) F1 ...): each condition is
+// decided on its own (a few rewrites), so the forms of the other tags are dropped untouched; only
+// the chosen form is then simplified. The operands stay variables.
+void xv_tag_lemmas(XV v) {
+    HolContext ctx = v.ctx;
+    List<Thm> rules = new List<Thm>();
+    List<Thm> idefs = v.e.x.c.m.dec;
+    add_all(rules, idefs);
+    PairTheory pt = v.e.x.c.cs.sv.cond.pt;
+    add_all(rules, thms(pt.fst, pt.snd, v.ot.suc_inj_eq, v.ot.suc_not_0));
+    add_all(rules, thms(v.ot.zero_not_suc, refl_clause(), none, none));
+    for (int i = 0; i < v.cond_ts.len(); i += 1) { add_all(rules, thms(v.cond_ts[i], v.cond_fs[i], none, none)); }
+    List<string> forms = xv_forms();
+    for (int t = 0; t < forms.len(); t += 1) {
+        v.ctor.push(xv_head(forms[t]));
+        HolTerm lhs = atm(ctx, "ENCI B so pm pc pl prt l k (" + forms[t] + ")");
+        Thm? th = xv_walk_chain(v, rules, unfold_norm(v.e.enci_def, lhs));
+        if (let a = th) { v.enci.push(a); } else { xv_fail(v, "ENCI lemma", lhs); }
+        HolTerm lz = atm(ctx, "ISZ (" + forms[t] + ")");
+        Thm? tz = xv_walk_chain(v, rules, unfold_norm(v.e.isz_def, lz));
+        if (let b = tz) { v.isz.push(b); } else { xv_fail(v, "ISZ lemma", lz); }
+    }
+}
+
+// From |- x = COND c0 a0 (COND c1 a1 ...): decide c0, c1, ... in turn by rewriting each alone,
+// following the branch taken, then simplify the first branch reached that is not decided F.
+Thm? xv_walk_chain(XV v, List<Thm> rules, Thm? th) {
+    if (!xv_ok(th)) {
+        xv_fail(v, "unfolding", none);
+        return none;
+    }
+    Thm? cur = th;
+    for (int guard = 0; guard < 64; guard += 1) {
+        HolTerm r = xv_rhs(cur);
+        if (tv_ins_name(r) != "COND" || tv_ins_args(r).len() != 3) { break; }
+        List<HolTerm> a = tv_ins_args(r);
+        Thm? dc = rewrite_with(rules, a[0]);
+        if (!xv_ok(dc)) {
+            xv_fail(v, "deciding", a[0]);
+            return none;
+        }
+        string res = tv_ins_name(xv_rhs(dc));
+        if (res != "T" && res != "F") { break; }
+        Thm? c = ap_thm(ap_thm(ap_term(xv_fn1(xv_fn2(r)), dc), a[1]), a[2]);
+        if (!xv_ok(c)) {
+            xv_fail(v, "congruence", r);
+            return none;
+        }
+        Thm? rule = xv_cond_rule(v, hol_type_of(r), res == "T");
+        if (!xv_ok(rule)) {
+            xv_fail(v, "no conditional rule at type " + hol_ty_string(hol_type_of(r)), none);
+            return none;
+        }
+        Thm? nx = trans(cur, trans(c, spec(a[2], spec(a[1], rule))));
+        if (!xv_ok(nx)) {
+            xv_fail(v, "choosing a branch", r);
+            return none;
+        }
+        cur = nx;
+        if (res == "T") { break; }
+    }
+    Thm? fin = rewrite_with(rules, xv_rhs(cur));
+    if (!xv_ok(fin)) {
+        xv_fail(v, "simplifying the form", xv_rhs(cur));
+        return none;
+    }
+    return trans(cur, fin);
+}
+
+int xv_tag_of(XV v, HolTerm ins) {
+    string n = tv_ins_name(ins);
+    for (int i = 0; i < v.ctor.len(); i += 1) {
+        if (v.ctor[i] == n) { return i; }
+    }
+    return -1;
+}
+
+// The lemma for instruction ins (a constructor applied to closed operands), its variables
+// replaced: the operands from ins, and the extra (variable, term) pairs given.
+Thm? xv_inst_form(XV v, Thm lemma, int tag, HolTerm ins, List<HolTerm> vars, List<HolTerm> terms) {
+    Tokens toks = tokenize(xv_forms()[tag]);
+    List<HolTerm> args = tv_ins_args(ins);
+    List<HolTerm> vs = new List<HolTerm>();
+    List<HolTerm> ts = new List<HolTerm>();
+    for (int i = 0; i < vars.len(); i += 1) {
+        vs.push(vars[i]);
+        ts.push(terms[i]);
+    }
+    for (int j = 1; j < toks.toks.len(); j += 1) {
+        if (j - 1 < args.len()) {
+            vs.push(atm(v.ctx, toks.toks[j]));
+            ts.push(args[j - 1]);
+        }
+    }
+    Thm? out = hol_inst(vs, ts, lemma);
+    if (!xv_ok(out)) { xv_fail(v, "instantiating the form lemma for", ins); }
+    return out;
+}
+
+// ------------------------------------------------------------------ numerals
+
+// The decimal value of a numeral term built from 0, BIT0, BIT1 and SUC; "" otherwise.
+string xv_val(HolTerm t) {
+    if (hol_is_const(t)) {
+        if (hol_name(t) == "0") { return "0"; }
+        if (hol_name(t) == "1") { return "1"; }
+        return "";
+    }
+    if (!hol_is_comb(t)) { return ""; }
+    HolTerm f = atm_false();
+    HolTerm a = atm_false();
+    if (let ff = hol_rator(t)) { f = ff; } else { return ""; }
+    if (let aa = hol_rand(t)) { a = aa; } else { return ""; }
+    if (!hol_is_const(f)) { return ""; }
+    string inner = xv_val(a);
+    if (inner == "") { return ""; }
+    if (hol_name(f) == "BIT0") { return dec_add(inner, inner); }
+    if (hol_name(f) == "BIT1") { return dec_add(dec_add(inner, inner), "1"); }
+    if (hol_name(f) == "SUC") { return dec_add(inner, "1"); }
+    return "";
+}
+
+bool xv_binary(HolTerm t) {
+    if (hol_is_const(t)) { return hol_name(t) == "0"; }
+    if (!hol_is_comb(t)) { return false; }
+    if (let f = hol_rator(t)) {
+        if (hol_is_const(f) && (hol_name(f) == "BIT0" || hol_name(f) == "BIT1")) {
+            if (let a = hol_rand(t)) { return xv_binary(a); }
+        }
+    }
+    return false;
+}
+
+// A decimal literal for the parser that always reads as a binary numeral: the context has a
+// constant named 1 (exp.cap), so "1" alone would read as that constant.
+string xv_lit(string d) {
+    if (d == "1") { return "(BIT1 0)"; }
+    return d;
+}
+
+HolTerm xv_num(XV v, string d) { return atm(v.ctx, xv_lit(d)); }
+
+// |- t = n, n the binary numeral of t's value.
+Thm? xv_canon(XV v, HolTerm t) {
+    if (xv_binary(t)) { return hol_refl(t); }
+    string d = xv_val(t);
+    if (d == "") {
+        xv_fail(v, "not a numeral", t);
+        return none;
+    }
+    if (let eq = hol_mk_eq(t, xv_num(v, d))) {
+        List<Thm> rs = new List<Thm>();
+        add_all(rs, v.nm.rules);
+        add_all(rs, thms(v.nm.et.one_def, none, none, none));
+        if (let r = refl_clause()) { rs.push(r); }
+        Thm? th = prove_by_rewriting(rs, eq);
+        if (!xv_ok(th)) { xv_fail(v, "canonical numeral", t); }
+        return th;
+    }
+    return none;
+}
+
+// |- m < n for decimal m < n: SUC m <= n, as n = SUC m + d.
+Thm? xv_lt(XV v, string m, string n) {
+    string d = dec_sub(dec_sub(n, m), "1");
+    HolContext ctx = v.ctx;
+    HolTerm mt = xv_num(v, m);
+    HolTerm nt = xv_num(v, n);
+    HolTerm sm = atm(ctx, "SUC " + xv_lit(m));
+    HolTerm dt = xv_num(v, d);
+    Thm? eq = num_prove(v.nm, xv_lit(n) + " = SUC " + xv_lit(m) + " + " + xv_lit(d));
+    HolTerm ex = atm(ctx, "?d. " + xv_lit(n) + " = SUC " + xv_lit(m) + " + d");
+    Thm? le = eq_mp(sym(spec(nt, spec(sm, v.lt.le_exists))), exists_intro(ex, dt, eq));
+    Thm? out = eq_mp(sym(spec(nt, spec(mt, v.ot.lt_unf))), le);
+    if (!xv_ok(out)) { xv_fail(v, "lt " + m + " " + n, none); }
+    return out;
+}
+
+// |- DIV a n = q /\ MOD a n = r for decimal a and n > 0.
+Thm? xv_divmod(XV v, string a, string n) {
+    string q = "0";
+    string r = a;
+    if (dec_cmp(a, n) >= 0) {
+        if (n.len() > 12) {
+            xv_fail(v, "division by a large numeral " + n, none);
+            return none;
+        }
+        string qr = dec_divmod(a, xv_int(n));
+        q = dec_first(qr);
+        r = dec_second(qr);
+    }
+    Thm? eq = num_prove(v.nm, xv_lit(a) + " = " + xv_lit(q) + " * " + xv_lit(n) + " + " + xv_lit(r));
+    Thm? inst = spec(xv_num(v, r), spec(xv_num(v, q), spec(xv_num(v, n), spec(xv_num(v, a), v.lt.div_mod_unique))));
+    Thm? out = mp(inst, conj(eq, xv_lt(v, r, n)));
+    if (!xv_ok(out)) { xv_fail(v, "divmod " + a + " " + n, none); }
+    return out;
+}
+
+int xv_int(string s) {
+    int n = 0;
+    for (int i = 0; i < s.len(); i += 1) { n = n * 10 + (s.at(i) - '0'); }
+    return n;
+}
+
+// |- m - n = d for decimal m >= n.
+Thm? xv_sub(XV v, string m, string n) {
+    if (dec_cmp(m, n) < 0) {
+        xv_fail(v, "subtraction below zero " + m + " - " + n, none);
+        return none;
+    }
+    string d = dec_sub(m, n);
+    // add_sub's first quantifier is the subtrahend (as in word32.cap's sub_eval)
+    Thm? th = spec(xv_num(v, d), spec(xv_num(v, n), v.ot.add_sub));
+    Thm? sum = num_eval(v.nm, atm(v.ctx, xv_lit(d) + " + " + xv_lit(n)));
+    Thm? out = rewrite_rule(thms(sum, none, none, none), th);
+    if (!xv_ok(out)) { xv_fail(v, "subtraction " + m + " - " + n + " (" + xv_cut(hol_thm_string_opt(v.ot.add_sub), 200) + ")", none); }
+    return out;
+}
+
+// |- (x = y) = T or F, x and y numerals already canonical.
+Thm? xv_dec_eq(XV v, HolTerm x, HolTerm y) {
+    string a = xv_val(x);
+    string b = xv_val(y);
+    int c = dec_cmp(a, b);
+    if (c == 0) { return eqt_intro(hol_refl(x)); }
+    if (c < 0) { return eqf_intro(mp(spec(y, spec(x, v.lt_ne)), xv_lt(v, a, b))); }
+    return eqf_intro(mp(spec(x, spec(y, v.lt_ne_sym)), xv_lt(v, b, a)));
+}
+
+// |- (x < y) = T or F, x and y canonical numerals.
+Thm? xv_dec_lt(XV v, HolTerm x, HolTerm y) {
+    string a = xv_val(x);
+    string b = xv_val(y);
+    int c = dec_cmp(a, b);
+    if (c < 0) { return eqt_intro(xv_lt(v, a, b)); }
+    if (c == 0) { return spec(x, v.ot.lt_refl); }
+    return eqf_intro(mp(spec(x, spec(y, v.lt_asym)), xv_lt(v, b, a)));
+}
+
+// ------------------------------------------------------------------ evaluation
+
+HolTerm xv_arg(HolTerm t, int i) {
+    List<HolTerm> a = tv_ins_args(t);
+    if (i < a.len()) { return a[i]; }
+    return atm_false();
+}
+
+HolTerm xv_fn2(HolTerm t) {
+    if (let f = hol_rator(t)) {
+        if (let g = hol_rator(f)) { return g; }
+    }
+    return atm_false();
+}
+
+HolTerm xv_fn1(HolTerm t) {
+    if (let f = hol_rator(t)) { return f; }
+    return atm_false();
+}
+
+// |- f a b = f a' b' from |- a = a' and |- b = b'.
+Thm? xv_cong2(HolTerm t, Thm? ta, Thm? tb) { return mk_comb_th(ap_term(xv_fn2(t), ta), tb); }
+
+Thm? xv_cond_rule(XV v, HolType ty, bool which) {
+    for (int i = 0; i < v.cond_tys.len(); i += 1) {
+        if (xv_type_eq(v.cond_tys[i], ty)) {
+            if (which) { return v.cond_ts[i]; }
+            return v.cond_fs[i];
+        }
+    }
+    return none;
+}
+
+bool xv_type_eq(HolType a, HolType b) { return hol_ty_string(a) == hol_ty_string(b); }
+
+Thm? xv_rewr(Thm? rule, HolTerm t) {
+    if (let r = rule) { return rewr_conv(r, t); }
+    return none;
+}
+
+// |- t = t', t' a numeral, T or F, or an explicit list of numerals.
+Thm? xv_ev(XV v, HolTerm t) {
+    Thm? r = xv_ev1(v, t);
+    if (!xv_ok(r)) { xv_fail(v, "evaluating", t); }
+    return r;
+}
+
+Thm? xv_ev1(XV v, HolTerm t) {
+    if (v.err != "") { return none; }
+    if (hol_is_comb(t)) {
+        if (let f = hol_rator(t)) {
+            if (hol_is_abs(f)) { return xv_chain(v, beta_conv(t)); }
+        }
+    }
+    if (xv_val(t) != "") { return xv_canon(v, t); }
+    string n = tv_ins_name(t);
+    if (n == "T" || n == "F" || n == "NIL") { return hol_refl(t); }
+    List<HolTerm> a = tv_ins_args(t);
+    if ((n == "+" || n == "*" || n == "EXP") && a.len() == 2) {
+        Thm? c = xv_cong2(t, xv_ev(v, a[0]), xv_ev(v, a[1]));
+        if (!xv_ok(c)) {
+            xv_fail(v, "arithmetic congruence", t);
+            return none;
+        }
+        Thm? s = trans(c, num_eval(v.nm, xv_rhs(c)));
+        if (!xv_binary(xv_rhs(s))) {
+            xv_fail(v, "arithmetic did not reach a numeral", t);
+            return none;
+        }
+        return s;
+    }
+    if (n == "-" && a.len() == 2) {
+        Thm? c = xv_cong2(t, xv_ev(v, a[0]), xv_ev(v, a[1]));
+        HolTerm r = xv_rhs(c);
+        return trans(c, xv_sub(v, xv_val(xv_arg(r, 0)), xv_val(xv_arg(r, 1))));
+    }
+    if ((n == "DIV" || n == "MOD") && a.len() == 2) {
+        Thm? c = xv_cong2(t, xv_ev(v, a[0]), xv_ev(v, a[1]));
+        HolTerm r = xv_rhs(c);
+        Thm? dm = xv_divmod(v, xv_val(xv_arg(r, 0)), xv_val(xv_arg(r, 1)));
+        if (n == "DIV") { return trans(c, conjunct1(dm)); }
+        return trans(c, conjunct2(dm));
+    }
+    if (n == "SUC" && a.len() == 1) {
+        Thm? c = ap_term(xv_fn1(t), xv_ev(v, a[0]));
+        return trans(c, xv_canon(v, xv_rhs(c)));
+    }
+    if (n == "PRE" && a.len() == 1) {
+        Thm? c = ap_term(xv_fn1(t), xv_ev(v, a[0]));
+        HolTerm x = xv_arg(xv_rhs(c), 0);
+        string d = xv_val(x);
+        if (d == "0") { return trans(c, v.ot.pre_0); }
+        // x = SUC (x - 1)
+        Thm? up = sym(xv_canon(v, atm(v.ctx, "SUC " + xv_lit(dec_sub(d, "1")))));
+        Thm? c2 = trans(c, ap_term(xv_fn1(t), up));
+        return trans(c2, spec(xv_num(v, dec_sub(d, "1")), v.ot.pre_suc));
+    }
+    if ((n == "=" || n == "<") && a.len() == 2) {
+        Thm? c = xv_cong2(t, xv_ev(v, a[0]), xv_ev(v, a[1]));
+        HolTerm r = xv_rhs(c);
+        if (n == "=") { return trans(c, xv_dec_eq(v, xv_arg(r, 0), xv_arg(r, 1))); }
+        return trans(c, xv_dec_lt(v, xv_arg(r, 0), xv_arg(r, 1)));
+    }
+    if (n == "/\\" && a.len() == 2) {
+        Thm? c = ap_thm(ap_term(xv_fn2(t), xv_ev(v, a[0])), a[1]);
+        HolTerm r = xv_rhs(c);
+        if (tv_ins_name(xv_arg(r, 0)) == "F") { return trans(c, spec(a[1], v.and_f)); }
+        return xv_chain(v, trans(c, spec(a[1], v.and_t)));
+    }
+    if (n == "\\/" && a.len() == 2) {
+        Thm? c = ap_thm(ap_term(xv_fn2(t), xv_ev(v, a[0])), a[1]);
+        HolTerm r = xv_rhs(c);
+        if (tv_ins_name(xv_arg(r, 0)) == "T") { return trans(c, spec(a[1], v.or_t)); }
+        return xv_chain(v, trans(c, spec(a[1], v.or_f)));
+    }
+    if (n == "COND" && a.len() == 3) {
+        Thm? c = ap_thm(ap_thm(ap_term(xv_fn1(xv_fn2(t)), xv_ev(v, a[0])), a[1]), a[2]);
+        HolTerm r = xv_rhs(c);
+        bool which = tv_ins_name(xv_arg(r, 0)) == "T";
+        Thm? rule = xv_cond_rule(v, hol_type_of(t), which);
+        return xv_chain(v, trans(c, spec(a[2], spec(a[1], rule))));
+    }
+    if (n == "CONS" && a.len() == 2) { return xv_cong2(t, xv_ev(v, a[0]), xv_ev(v, a[1])); }
+    if (n == "APPEND" && a.len() == 2) {
+        Thm? c = xv_cong2(t, xv_ev(v, a[0]), xv_ev(v, a[1]));
+        return trans(c, xv_append(v, xv_rhs(c)));
+    }
+    if (n == "LEN" && a.len() == 2) {
+        Thm? c = xv_cong2(t, xv_ev(v, a[0]), xv_ev(v, a[1]));
+        return trans(c, xv_len(v, xv_rhs(c)));
+    }
+    if (n == "REL32" || n == "TGT") {
+        Thm? d = v.e.rel32_def;
+        if (n == "TGT") { d = v.e.tgt_def; }
+        return xv_chain(v, unfold_norm(d, t));
+    }
+    if (n == "LENGTH" && a.len() == 1) { return xv_length(v, t); }
+    if (n == "CODEOFF" && a.len() == 2) {
+        if (v.suffix.len() > 0 && tm_cmp(a[0], v.suffix[0]) == 0) {
+            Thm? ck = ap_term(xv_fn1(t), xv_ev(v, a[1]));
+            return trans(ck, xv_codeoff(v, 0, xv_arg(xv_rhs(ck), 1)));
+        }
+        xv_fail(v, "CODEOFF of another list", t);
+        return none;
+    }
+    if (n == "ISZ" && a.len() == 1) {
+        int tag = xv_tag_of(v, a[0]);
+        if (tag < 0) {
+            xv_fail(v, "unknown instruction", a[0]);
+            return none;
+        }
+        return xv_chain(v, xv_inst_form(v, v.isz[tag], tag, a[0], new List<HolTerm>(), new List<HolTerm>()));
+    }
+    if ((n == "w2n" || n == "REP_word64") && a.len() == 1) {
+        HolTerm w = a[0];
+        string wn = tv_ins_name(w);
+        if (wn == "n2w") { return xv_chain(v, spec(xv_arg(w, 0), v.wt.w2n_n2w)); }
+        if (wn == "word_neg") { return xv_chain(v, spec(xv_arg(w, 0), v.wt.w2n_neg)); }
+        if (wn == "SLOT") { return xv_chain(v, ap_term(xv_fn1(t), unfold_norm(v.e.x.c.slot_def, w))); }
+        xv_fail(v, "w2n of an unknown word", t);
+        return none;
+    }
+    xv_fail(v, "no evaluation rule", t);
+    return none;
+}
+
+// |- APPEND x y = z for explicit lists x and y.
+Thm? xv_append(XV v, HolTerm t) {
+    HolTerm x = xv_arg(t, 0);
+    HolTerm y = xv_arg(t, 1);
+    if (tv_ins_name(x) == "NIL") { return spec(y, v.app_nil); }
+    if (tv_ins_name(x) != "CONS" || v.err != "") {
+        xv_fail(v, "APPEND of bytes that are not explicit", x);
+        return none;
+    }
+    // APPEND (CONS h tl) y = CONS h (APPEND tl y)
+    HolTerm h = xv_arg(x, 0);
+    HolTerm tl = xv_arg(x, 1);
+    Thm? step = spec(y, spec(tl, spec(h, v.app_cons)));
+    HolTerm r = xv_rhs(step);
+    Thm? rest = xv_append(v, xv_arg(r, 1));
+    return trans(step, ap_term(xv_fn1(r), rest));
+}
+
+// |- LEN n w = [bytes] for numerals n and w.
+Thm? xv_len(XV v, HolTerm t) {
+    HolTerm n = xv_arg(t, 0);
+    HolTerm w = xv_arg(t, 1);
+    string d = xv_val(n);
+    if (d == "" || v.err != "") {
+        xv_fail(v, "LEN of a length that is not a numeral", t);
+        return none;
+    }
+    if (d == "0") { return beta_rhs(ap_thm(v.len0, w)); }
+    string m = dec_sub(d, "1");
+    // n = SUC m, then LEN (SUC m) w = CONS (MOD w 256) (LEN m (DIV w 256))
+    Thm? up = sym(xv_canon(v, atm(v.ctx, "SUC " + xv_lit(m))));
+    Thm? c = ap_thm(ap_term(xv_fn2(t), up), w);
+    Thm? step = beta_rhs(ap_thm(spec(xv_num(v, m), v.lensuc), w));
+    return xv_chain(v, trans(c, step));
+}
+
+// |- LENGTH l = n for an instruction or byte list built from CONS, NIL, APPEND, CE and CSX.
+Thm? xv_length(XV v, HolTerm t) {
+    HolTerm l = xv_arg(t, 0);
+    if (let known = v.length_l0) {
+        if (v.suffix.len() > 0 && tm_cmp(l, v.suffix[0]) == 0) { return known; }
+    }
+    string n = tv_ins_name(l);
+    Thm? raw = none;
+    if (n == "NIL") {
+        raw = v.ilen_nil;
+    } else if (n == "CONS") {
+        Thm? step = spec(xv_arg(l, 1), spec(xv_arg(l, 0), v.ilen_cons));
+        if (!xv_ok(step)) {
+            xv_fail(v, "LENGTH CONS step (" + hol_thm_string_opt(v.ilen_cons) + ")", l);
+            return none;
+        }
+        HolTerm r = xv_rhs(step);
+        raw = trans(step, ap_term(xv_fn1(r), xv_length(v, xv_arg(r, 0))));
+    } else if (n == "APPEND") {
+        Thm? step = spec(xv_arg(l, 0), spec(xv_arg(l, 1), v.ilen_app));
+        if (!xv_ok(step)) {
+            xv_fail(v, "LENGTH APPEND step (" + hol_thm_string_opt(v.ilen_app) + ")", l);
+            return none;
+        }
+        HolTerm r = xv_rhs(step);
+        raw = trans(step, xv_cong2(r, xv_length(v, xv_arg(r, 0)), xv_length(v, xv_arg(r, 1))));
+    } else if (n == "CE" || n == "CSX") {
+        if (let tv = v.tv) {
+            Thm? code = tv_eval(tv, l);
+            if (!xv_ok(code)) {
+                xv_fail(v, "the code of", l);
+                return none;
+            }
+            Thm? ex = ap_term(xv_fn1(t), code);
+            if (!xv_ok(ex)) {
+                xv_fail(v, "LENGTH congruence for", l);
+                return none;
+            }
+            Thm? inner = xv_length(v, xv_rhs(ex));
+            if (!xv_ok(inner)) {
+                xv_fail(v, "LENGTH of the code (inner gave none)", xv_rhs(ex));
+                return none;
+            }
+            raw = trans(ex, inner);
+            if (!xv_ok(raw)) {
+                string a1 = hol_tm_string(xv_rhs(ex));
+                string b1 = hol_thm_string_opt(inner);
+                if (a1.len() > 300) { a1 = a1.slice(0, 300); }
+                if (b1.len() > 300) { b1 = b1.slice(0, 300); }
+                xv_fail(v, "LENGTH trans: ex rhs " + a1 + " | inner " + b1, none);
+                return none;
+            }
+        } else {
+            xv_fail(v, "no code evaluator for", l);
+            return none;
+        }
+    }
+    if (!xv_ok(raw)) {
+        xv_fail(v, "LENGTH", t);
+        return none;
+    }
+    HolTerm r = xv_rhs(raw);
+    if (xv_binary(r)) { return raw; }
+    return trans(raw, xv_ev(v, r));
+}
+
+// |- CODEOFF (suffix i) k = n, k a numeral; memoised for i = 0.
+Thm? xv_codeoff(XV v, int i, HolTerm k) {
+    string kd = xv_val(k);
+    if (kd == "" || v.err != "") {
+        xv_fail(v, "CODEOFF at an index that is not a numeral", k);
+        return none;
+    }
+    if (i == 0) {
+        for (int j = 0; j < v.cod_k.len(); j += 1) {
+            if (int_to_str(v.cod_k[j]) == kd) { return v.cod_th[j]; }
+        }
+    }
+    if (i >= v.items.len()) {
+        xv_fail(v, "CODEOFF beyond the list", k);
+        return none;
+    }
+    // CODEOFF (CONS h tl) k = COND (k = 0) 0 (ISZ h + CODEOFF tl (PRE k))
+    Thm? step = beta_rhs(ap_thm(spec(v.suffix[i + 1], spec(v.items[i], v.cod_cons)), k));
+    if (!xv_ok(step)) {
+        xv_fail(v, "CODEOFF step " + int_to_str(i) + " (" + hol_thm_string_opt(v.cod_cons) + ")", k);
+        return none;
+    }
+    Thm? out = none;
+    if (kd == "0") {
+        out = xv_chain(v, step);
+    } else {
+        // decide the condition, then ISZ h (memoised) + CODEOFF tl (PRE k)
+        HolTerm r = xv_rhs(step);
+        HolTerm cnd = xv_arg(r, 0);
+        Thm? c = ap_thm(ap_thm(ap_term(xv_fn1(xv_fn2(r)), xv_ev(v, cnd)), xv_arg(r, 1)), xv_arg(r, 2));
+        Thm? f = trans(step, trans(c, spec(xv_arg(r, 2), spec(xv_arg(r, 1), xv_cond_rule(v, v.num, false)))));
+        if (!xv_ok(f)) {
+            xv_fail(v, "CODEOFF condition", r);
+            return none;
+        }
+        HolTerm sum = xv_rhs(f);
+        HolTerm pk = xv_arg(xv_arg(sum, 1), 1);
+        Thm? pth = xv_ev(v, pk);
+        Thm? rest0 = ap_term(xv_fn1(xv_arg(sum, 1)), pth);
+        Thm? sub = xv_codeoff(v, i + 1, xv_rhs(pth));
+        Thm? rest = trans(rest0, sub);
+        if (!xv_ok(rest)) {
+            xv_fail(v, "CODEOFF rest " + int_to_str(i) + ": " + xv_cut(hol_thm_string_opt(rest0), 200) + " | " + xv_cut(hol_thm_string_opt(sub), 200), none);
+            return none;
+        }
+        Thm? both = xv_cong2(sum, v.isz_of[i], rest);
+        if (!xv_ok(both)) {
+            xv_fail(v, "CODEOFF sum " + int_to_str(i) + ": " + xv_cut(hol_thm_string_opt(v.isz_of[i]), 200), sum);
+            return none;
+        }
+        out = trans(f, trans(both, num_eval(v.nm, xv_rhs(both))));
+        if (!xv_ok(out)) { xv_fail(v, "CODEOFF total", xv_rhs(both)); }
+    }
+    if (i == 0) {
+        if (let o = out) {
+            v.cod_k.push(xv_int(kd));
+            v.cod_th.push(o);
+        }
+    }
+    return out;
+}
+
+// ------------------------------------------------------------------ the instruction list
+
+// |- l = l' with l' a flat CONS list whose instructions have numeral jump targets.
+Thm? xv_flat(XV v, HolTerm t) {
+    string n = tv_ins_name(t);
+    if (n == "NIL") { return hol_refl(t); }
+    if (n == "CONS") {
+        return xv_cong2(t, xv_ins(v, xv_arg(t, 0)), xv_flat(v, xv_arg(t, 1)));
+    }
+    if (n == "APPEND") {
+        Thm? c = xv_cong2(t, xv_flat(v, xv_arg(t, 0)), xv_flat(v, xv_arg(t, 1)));
+        return trans(c, xv_append_i(v, xv_rhs(c)));
+    }
+    xv_fail(v, "not a flat list", t);
+    return none;
+}
+
+// APPEND at the instruction type, for explicit lists.
+Thm? xv_append_i(XV v, HolTerm t) {
+    HolTerm x = xv_arg(t, 0);
+    HolTerm y = xv_arg(t, 1);
+    string xn = tv_ins_name(x);
+    if (xn == "NIL") { return spec(y, v.iapp_nil); }
+    if (xn != "CONS" || v.err != "") {
+        xv_fail(v, "APPEND of a list that is not explicit", x);
+        return none;
+    }
+    Thm? step = spec(y, spec(xv_arg(x, 1), spec(xv_arg(x, 0), v.iapp_cons)));
+    if (!xv_ok(step)) {
+        xv_fail(v, "APPEND step", t);
+        return none;
+    }
+    HolTerm r = xv_rhs(step);
+    return trans(step, ap_term(xv_fn1(r), xv_append_i(v, xv_arg(r, 1))));
+}
+
+// An instruction with its jump target (I_JCC, I_JMP) evaluated to a numeral; others unchanged.
+Thm? xv_ins(XV v, HolTerm ins) {
+    string n = tv_ins_name(ins);
+    if (n == "I_JCC" || n == "I_JMP") {
+        HolTerm tgt = xv_arg(ins, tv_ins_args(ins).len() - 1);
+        if (xv_val(tgt) != "" || hol_is_var(tgt)) { return hol_refl(ins); }
+        return ap_term(xv_fn1(ins), xv_ev(v, tgt));
+    }
+    return hol_refl(ins);
+}
+
+// Record the flat list l0 for CODEOFF, LENGTH and ISZ.
+void xv_set_list(XV v, HolTerm l0) {
+    v.suffix = new List<HolTerm>();
+    v.items = new List<HolTerm>();
+    v.isz_of = new List<Thm>();
+    v.cod_k = new List<int>();
+    v.cod_th = new List<Thm>();
+    v.length_l0 = none;
+    HolTerm cur = l0;
+    while (tv_ins_name(cur) == "CONS") {
+        v.suffix.push(cur);
+        v.items.push(xv_arg(cur, 0));
+        cur = xv_arg(cur, 1);
+    }
+    v.suffix.push(cur);
+    for (int i = 0; i < v.items.len(); i += 1) {
+        HolTerm ins = v.items[i];
+        int tag = xv_tag_of(v, ins);
+        if (tag < 0) {
+            xv_fail(v, "unknown instruction", ins);
+            return;
+        }
+        Thm? z = xv_chain(v, xv_inst_form(v, v.isz[tag], tag, ins, new List<HolTerm>(), new List<HolTerm>()));
+        if (let zz = z) { v.isz_of.push(zz); } else { return; }
+    }
+    v.length_l0 = xv_length(v, xv_length_tm(v, l0));
+}
+
+HolTerm xv_length_tm(XV v, HolTerm l) {
+    HolTerm f = atm(v.ctx, "LENGTH (CONS I_PANIC NIL)");
+    if (let g = hol_rator(f)) {
+        if (let a = hol_mk_comb(g, l)) { return a; }
+    }
+    return f;
+}
+
+// |- ENCW (suffix i) G k = bytes, G = ENCI B so pm pc pl prt l0, k the numeral i.
+Thm? xv_encw(XV v, HolTerm g, int i, List<HolTerm> pvars, List<HolTerm> pterms) {
+    HolTerm k = xv_num(v, int_to_str(i));
+    if (i >= v.items.len()) { return beta_rhs(ap_thm(beta_rhs(ap_thm(v.encw_nil, g)), k)); }
+    // ENCW (CONS h tl) G k = APPEND (G k h) (ENCW tl G (SUC k))
+    Thm? step = beta_rhs(ap_thm(beta_rhs(ap_thm(spec(v.suffix[i + 1], spec(v.items[i], v.encw_cons)), g)), k));
+    HolTerm r = xv_rhs(step);
+    HolTerm rest = xv_arg(r, 1);
+    // G k h by the form lemma
+    int tag = xv_tag_of(v, v.items[i]);
+    if (tag < 0) {
+        xv_fail(v, "unknown instruction " + int_to_str(i), v.items[i]);
+        return none;
+    }
+    // the lemma's own variables B so pm pc pl prt l k, from its left-hand side
+    List<HolTerm> vs = new List<HolTerm>();
+    List<HolTerm> ts = new List<HolTerm>();
+    HolTerm llhs = atm_false();
+    if (let lc = concl_of(v.enci[tag])) {
+        if (let ll = lhs_of(lc)) { llhs = ll; }
+    }
+    List<HolTerm> lv = tv_ins_args(llhs);
+    if (lv.len() != 9) {
+        xv_fail(v, "no form lemma for instruction " + int_to_str(i), v.items[i]);
+        return none;
+    }
+    for (int j = 0; j < pterms.len() && j < 6; j += 1) {
+        vs.push(lv[j]);
+        ts.push(pterms[j]);
+    }
+    vs.push(lv[6]);
+    ts.push(v.suffix[0]);
+    vs.push(lv[7]);
+    ts.push(k);
+    Thm? one = xv_chain(v, xv_inst_form(v, v.enci[tag], tag, v.items[i], vs, ts));
+    if (!xv_ok(one)) {
+        xv_fail(v, "instruction " + int_to_str(i), v.items[i]);
+        return none;
+    }
+    // ENCW tl G (SUC k) with SUC k = k + 1
+    Thm? sk = xv_canon(v, xv_arg(rest, 2));
+    Thm? rest1 = trans(ap_term(xv_fn1(rest), sk), xv_encw(v, g, i + 1, pvars, pterms));
+    Thm? both = xv_cong2(r, one, rest1);
+    return trans(step, trans(both, xv_append(v, xv_rhs(both))));
+}
+
+// |- ENC B so pm pc pl prt (FNC desc data lim so nv tree 0) = bytes. params: the values of
+// B so pm pc pl prt desc data lim, as terms (pm, pc, pl functions of the instruction index).
+Thm? xv_enc(XV v, E2E s, string nv, string tree, List<string> params) {
+    HolContext ctx = v.ctx;
+    if (v.err != "" || params.len() != 9 || v.enci.len() != 20 || v.isz.len() != 20) {
+        xv_fail(v, "the evaluator is not set up, or the parameters are not B so pm pc pl prt desc data lim", none);
+        return none;
+    }
+    v.tv = s.ev;
+    Thm? fnc = e2e_fnc(s, nv, tree);
+    if (!xv_ok(fnc)) {
+        xv_fail(v, "the model's code", none);
+        return none;
+    }
+    // the parameters
+    List<string> names = new List<string>();
+    names.push("B");
+    names.push("so");
+    names.push("pm");
+    names.push("pc");
+    names.push("pl");
+    names.push("prt");
+    List<HolTerm> pv = new List<HolTerm>();
+    List<HolTerm> pt = new List<HolTerm>();
+    for (int i = 0; i < names.len(); i += 1) {
+        pv.push(atm(ctx, names[i]));
+        pt.push(atm(ctx, params[i]));
+    }
+    // FNC's parameters: desc, data, lim (words) and so (the stack-overflow target)
+    List<HolTerm> fv = new List<HolTerm>();
+    List<HolTerm> ft = new List<HolTerm>();
+    HolTerm ftm = atm(s.ctx, "FNC desc data lim so " + nv + " " + tree + " 0");
+    List<HolTerm> fa = tv_ins_args(ftm);
+    fv.push(fa[0]);
+    ft.push(atm(ctx, params[6]));
+    fv.push(fa[1]);
+    ft.push(atm(ctx, params[7]));
+    fv.push(fa[2]);
+    ft.push(atm(ctx, params[8]));
+    fv.push(fa[3]);
+    ft.push(atm(ctx, params[1]));
+    Thm? fi = none;
+    if (let f = fnc) { fi = hol_inst(fv, ft, f); }
+    // flatten, evaluating jump targets
+    Thm? flat = trans(fi, xv_flat(v, xv_rhs(fi)));
+    if (!xv_ok(flat)) { return none; }
+    HolTerm l0 = xv_rhs(flat);
+    xv_set_list(v, l0);
+    if (v.err != "") { return none; }
+    // ENC B ... (FNC ...) = ENCW l0 (ENCI B ... l0) 0
+    HolTerm enc_head = atm(ctx, "ENC " + params[0] + " " + params[1] + " (" + params[2] + ") (" + params[3] + ") (" + params[4] + ") " + params[5]);
+    HolTerm lhs0 = atm_false();
+    if (let lc = concl_of(fi)) {
+        if (let l = lhs_of(lc)) {
+            if (let m = hol_mk_comb(enc_head, l)) { lhs0 = m; }
+        }
+    }
+    Thm? c1 = ap_term(enc_head, flat);
+    Thm? u = unfold_norm(v.e.enc_def, xv_rhs(c1));
+    HolTerm encw = xv_rhs(u);
+    HolTerm g = xv_arg(encw, 1);
+    Thm? body = xv_encw(v, g, 0, pv, pt);
+    return trans(c1, trans(u, body));
+}

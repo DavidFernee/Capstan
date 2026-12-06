@@ -29,6 +29,7 @@ the comparison in step 5 is executed here, not proved in the kernel.
 usage: artifact_evidence.py ROOT CAPSTANC TMPDIR
 """
 import hashlib
+import re
 import json
 import os
 import struct
@@ -126,8 +127,9 @@ def model_bytes(root, src, symbol, tmp):
     if r.returncode != 0:
         raise RuntimeError("tree conversion failed: " + r.stdout.strip()[-300:])
     tf = os.path.join(tmp, "a871_trees.txt")
+    tree_line = r.stdout.strip().splitlines()[-1]
     with open(tf, "w") as fh:
-        fh.write("a871\t" + r.stdout.strip().splitlines()[-1] + "\n")
+        fh.write("a871\t" + tree_line + "\n")
     r = subprocess.run([os.path.join(root, "bin", "capstan"), "run", os.path.join(root, "lib", "hol", "e2e_model.cap"), "--", tf],
                        capture_output=True, text=True)
     for line in r.stdout.splitlines():
@@ -135,7 +137,8 @@ def model_bytes(root, src, symbol, tmp):
             v = line.split("\t", 1)[1]
             if v.startswith("ERROR"):
                 raise RuntimeError("the model gave no code: " + v[:300])
-            return v.split()
+            nv, tree = tree_line.split("\t", 1)
+            return v.split(), nv, tree
     raise RuntimeError("the model printed nothing for a871")
 
 
@@ -199,6 +202,58 @@ def check(root, rec, image, syms, mb):
     return errs
 
 
+THEOREM_TEST = "lib/hol/x64enc_eval_tests.cap"
+
+
+def unescape(s):
+    return s.replace("\\\\", "\\")
+
+
+def theorem_constants(text, rec, image, syms, nv, tree):
+    """The constants of the in-logic theorem (THEOREM_TEST) are this record's: the covered bytes,
+    the source's tree, f's address, the rel32 targets and the open fields' values. [] when they are."""
+    errs = []
+    cov = rec["covered"]
+    start, _end, data = covered(image, syms, cov["symbol"])
+    def literal(name):
+        m = re.search(r'const string %s = "((?:[^"\\]|\\.)*)";' % name, text)
+        return unescape(m.group(1)) if m else None
+    if literal("A871_BYTES") != cov["bytes"]:
+        errs.append("the theorem's bytes are not the record's covered bytes")
+    if literal("A871_TREE") != tree:
+        errs.append("the theorem's tree is not the source's")
+    def field(word):
+        hits = [f for f in rec["open_fields"] if word in f["meaning"]]
+        return hits[0] if len(hits) == 1 else None
+    vals = {}
+    for key, word in (("desc", "frame descriptor"), ("data", "loaded into r11"), ("lim", "stack limit"), ("msg", "panic message"),
+                      ("cwe", "panic CWE"), ("line", "panic location"), ("so", "stack-overflow"), ("prt", "panic routine")):
+        f = field(word)
+        if f is None:
+            errs.append("no single open field for %s" % word)
+            return errs
+        raw, = struct.unpack_from("<I", data, f["offset"])
+        if f["kind"] == "rel32":
+            rel = raw - (1 << 32) if raw >= 1 << 31 else raw
+            vals[key] = start + f["offset"] + 4 + rel
+        else:
+            vals[key] = raw
+    want = [str(start), str(vals["so"]), "\\k. %d" % vals["msg"], "\\k. %d" % vals["cwe"], "\\k. %d" % vals["line"],
+            str(vals["prt"]), "n2w %d" % vals["desc"], "n2w %d" % vals["data"], "n2w %d" % vals["lim"]]
+    got = [unescape(x) for x in re.findall(r'p\.push\("((?:[^"\\]|\\.)*)"\);', text)]
+    if got != want:
+        errs.append("the theorem's parameters %s are not the record's %s" % (got, want))
+    m = re.search(r'xv_enc\(v, s, "(\d+)", A871_TREE, p\)', text)
+    if not m or m.group(1) != nv:
+        errs.append("the theorem's variable count is not the source's %s" % nv)
+    stmt = "ENC %s %s (%s) (%s) (%s) %s (FNC (%s) (%s) (%s) %s %s " % (want[0], want[1], want[2], want[3], want[4], want[5],
+                                                                    want[6], want[7], want[8], want[1], nv)
+    m = re.search(r'HolTerm want = atm\(v\.ctx, "((?:[^"\\]|\\.)*)" \+ A871_TREE \+ " 0\)"\);', text)
+    if not m or unescape(m.group(1)) != stmt:
+        errs.append("the theorem's statement is not %s... 0)" % stmt)
+    return errs
+
+
 def main():
     root, capstanc, tmp = sys.argv[1:4]
     with open(os.path.join(root, RECORD)) as fh:
@@ -212,8 +267,19 @@ def main():
             errs.append("%s %s has digest %s, not the recorded %s" % (key, path, got, want))
     src = rec["source"]["path"]
     exe, image, syms = build(root, capstanc, src, tmp)
-    mb = model_bytes(root, os.path.join(root, src), rec["covered"]["symbol"], tmp)
+    mb, nv, tree = model_bytes(root, os.path.join(root, src), rec["covered"]["symbol"], tmp)
     errs += check(root, rec, image, syms, mb)
+    with open(os.path.join(root, THEOREM_TEST)) as fh:
+        ttext = fh.read()
+    errs += theorem_constants(ttext, rec, image, syms, nv, tree)
+    # ... and a theorem about another artifact (one byte, one parameter) must be refused
+    first = re.search(r'const string A871_BYTES = "([0-9a-f])', ttext)
+    if first:
+        flipped = "0" if first.group(1) != "0" else "1"
+        if not theorem_constants(ttext[:first.start(1)] + flipped + ttext[first.end(1):], rec, image, syms, nv, tree):
+            errs.append("a theorem test with a changed byte was not refused")
+    if not theorem_constants(ttext.replace('p.push("4206784");', 'p.push("4206785");'), rec, image, syms, nv, tree):
+        errs.append("a theorem test with a changed parameter was not refused")
     # The check must be able to fail.
     start, _end, data = covered(image, syms, rec["covered"]["symbol"])
     fixed = min(i for i in range(len(data)) if mb[i] != "??")
@@ -251,7 +317,8 @@ def main():
             print("artifact_evidence: " + e)
         return 1
     print("artifact_evidence: %s: %d covered bytes of %s match the record and the model (%d open, each resolved); "
-          "a changed byte (with or without a matching digest), a downgraded or duplicated field and a stale record are refused" % (rec["artifact"]["sha256"][:16], len(data), rec["covered"]["symbol"], len(rec["open_fields"]) * 4))
+          "a changed byte (with or without a matching digest), a downgraded or duplicated field and a stale record are refused; "
+          "the in-logic theorem's constants are this record's" % (rec["artifact"]["sha256"][:16], len(data), rec["covered"]["symbol"], len(rec["open_fields"]) * 4))
     return 0
 
 

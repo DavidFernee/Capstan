@@ -308,6 +308,9 @@ class Parser:
                     self.eat(",")
             self.eat("}")
             return ("enum", name, variants)
+        # `public struct` (R3): skip `public` only when a struct declaration follows (`public policy` is below)
+        if self.at("public") and any(self.at(m, 1) for m in ("struct", "sensitive", "linear", "lockable", "opaque")):
+            self.p += 1
         while self.at("sensitive") or self.at("linear") or self.at("lockable") or self.at("opaque"):
             self.p += 1
         if self.at("struct"):
@@ -745,7 +748,8 @@ def b_assert(c):
 _ID = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 def b_validate_ident(t): return t if 0 < len(t) <= 255 and _ID.match(t) else None
 def b_validate_int(t):
-    if not re.fullmatch(r"-?[0-9]+", t): return None
+    # canonical decimal only: no leading zeros, no "-0" (CWE-1389)
+    if not re.fullmatch(r"0|-?[1-9][0-9]*", t): return None
     v = int(t)
     return v if I64MIN <= v <= I64MAX else None
 def b_escape_c(t):
@@ -818,9 +822,11 @@ def _csv_formula_prefix(t):
 def b_escape_csv(t):
     return '"' + ("'" if _csv_formula_prefix(t) else "") + t.replace('"', '""') + '"'
 def b_validate_path(t):
+    # each segment names exactly the file it spells on every target: see cap_path_segment_ok
     if not t or len(t) > 4096 or t[0] in ("/", "-"): return None
     for seg in t.split("/"):
-        if seg in ("", ".", "..") or not re.fullmatch(r"[A-Za-z0-9_.-]+", seg): return None
+        if not re.fullmatch(r"[A-Za-z0-9_.-]{1,255}", seg) or seg == "." or seg.startswith(("..", "._")) or seg.endswith("."): return None
+        if re.fullmatch(r"(?i:con|prn|aux|nul|com[0-9]|lpt[0-9])", seg.split(".")[0]): return None
     return t
 def b_validate_range(t, lo, hi):
     v = b_validate_int(t)

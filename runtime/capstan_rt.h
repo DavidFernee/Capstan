@@ -1219,6 +1219,9 @@ static int64_t *cap_validate_int(CapStr *t) {
     int neg = 0;
     if (t->len == 0) return NULL;
     if (t->data[0] == '-') { neg = 1; i = 1; if (t->len == 1) return NULL; }
+    /* canonical decimal only: no leading zeros and no "-0", so a component that reads "010" as
+       octal cannot see a different number from the one Capstan checked (CWE-1389) */
+    if (t->data[i] == '0' && (neg || t->len > i + 1)) return NULL;
     for (; i < t->len; i++) {
         unsigned char c = (unsigned char)t->data[i];
         if (c < '0' || c > '9') return NULL;
@@ -1266,18 +1269,45 @@ static CapStr *cap_escape_html(CapStr *t) {
     return r;
 }
 
+static int cap_upper_ascii(unsigned char c) { return (c >= 'a' && c <= 'z') ? c - 32 : c; }
+
+/* One segment of a validated path names exactly the file it spells on every target:
+   - never "." or "..", nor any name beginning "..", such as "...", which some Windows and FTP layers
+     collapse into "..\..", or "..namedfork", which macOS resolves to a file's resource fork
+     (CWE-32, CWE-33, CWE-72);
+   - not "._" followed by anything: macOS keeps a file's resource fork and extended attributes in
+     the AppleDouble file "._name" on volumes without native forks (SMB, FAT, exFAT), so writing it
+     changes another file (CWE-72);
+   - no trailing '.', which Windows strips, so that "file." would alias "file" (CWE-42, CWE-43);
+   - not a Windows device name (CON, PRN, AUX, NUL, COM0-9, LPT0-9, with or without an extension,
+     in any case), which opens the device rather than a file (CWE-66, CWE-67);
+   - at most 255 bytes, the longest component any supported filesystem stores. */
+static bool cap_path_segment_ok(const char *s, int64_t n) {
+    if (n == 0 || n > 255) return false;
+    if (s[0] == '.' && (n == 1 || s[1] == '.' || s[1] == '_')) return false;
+    if (s[n - 1] == '.') return false;
+    int64_t stem = 0;
+    while (stem < n && s[stem] != '.') stem++;
+    unsigned char a = (unsigned char)(stem > 0 ? cap_upper_ascii((unsigned char)s[0]) : 0);
+    unsigned char b = (unsigned char)(stem > 1 ? cap_upper_ascii((unsigned char)s[1]) : 0);
+    unsigned char c = (unsigned char)(stem > 2 ? cap_upper_ascii((unsigned char)s[2]) : 0);
+    if (stem == 3 && ((a == 'C' && b == 'O' && c == 'N') || (a == 'P' && b == 'R' && c == 'N') ||
+                      (a == 'A' && b == 'U' && c == 'X') || (a == 'N' && b == 'U' && c == 'L'))) return false;
+    if (stem == 4 && s[3] >= '0' && s[3] <= '9' &&
+        ((a == 'C' && b == 'O' && c == 'M') || (a == 'L' && b == 'P' && c == 'T'))) return false;
+    return true;
+}
+
 /* A relative path inside the current directory tree: segments of letters, digits,
-   '_', '-' and '.', never "." or "..", never absolute (CWE-22). */
+   '_', '-' and '.', each naming one ordinary file on every target (cap_path_segment_ok),
+   never absolute (CWE-22). */
 static CapStr *cap_validate_path(CapStr *t) {
     /* A leading '-' would be read as an option by most programs (CWE-88). */
     if (t->len == 0 || t->len > 4096 || t->data[0] == '/' || t->data[0] == '-') return NULL;
     int64_t seg = 0;
     for (int64_t i = 0; i <= t->len; i++) {
         if (i == t->len || t->data[i] == '/') {
-            int64_t n = i - seg;
-            if (n == 0) return NULL;
-            if (n == 1 && t->data[seg] == '.') return NULL;
-            if (n == 2 && t->data[seg] == '.' && t->data[seg + 1] == '.') return NULL;
+            if (!cap_path_segment_ok(t->data + seg, i - seg)) return NULL;
             seg = i + 1;
         } else {
             unsigned char c = (unsigned char)t->data[i];

@@ -1,0 +1,14 @@
+// expect: route GET / is public, so what its handler 'home' returns is served to anyone, but it can hold Record, which is not a public struct
+// spec: decl.route
+// R3: what a public route's handler returns is served to anyone, so it may hold only public structs (here inside an optional).
+struct Request { string user; int id; }
+struct HomeArgs { string user; }
+public policy Anyone(string user) { return true; }
+HomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }
+struct Record { int id; string owner; }
+Record? home(string user) { return new Record{id: 1, owner: user}; }
+route GET "/" public policy Anyone load load_home handle home;
+int main() {
+    if (let h = load_home(new Request{user: "bob", id: 0})) { if (let r = home(h.user)) { println(int_to_str(r.id)); } }
+    return 0;
+}

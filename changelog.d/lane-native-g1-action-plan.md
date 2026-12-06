@@ -1,0 +1,1 @@
+- Programme: `programme/native-compiler/G1-ACTION-PLAN.md`, a proposed plan from the G1 candidate contracts to a frozen specification (work packages WP1–WP9 in dependency order, six decisions for the programme authority, schedule and exit criteria). A plan only: no criterion, contract or baseline changes.

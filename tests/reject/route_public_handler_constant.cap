@@ -1,0 +1,14 @@
+// expect: route GET / is public, so its handler 'home' runs for anyone, without authentication, but it reaches a reference to constant 'VISITS', through which it could be changed; do that in a protected function, so it needs a grant
+// spec: decl.route
+// R2: state that outlives the request counts too: a constant's collection changed in place.
+struct Request { string user; int id; }
+struct HomeArgs { string user; }
+public policy Anyone(string user) { return true; }
+HomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }
+const List<string> VISITS = new List<string>();
+string home(string user) {
+    VISITS.push(user);
+    return "home for " + user;
+}
+route GET "/" public policy Anyone load load_home handle home;
+int main() { return 0; }

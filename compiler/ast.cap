@@ -174,22 +174,28 @@ void warn_at(Ctx c, Node at, string code, string msg) {
 // The source line a diagnostic points at, made safe for a terminal: source files
 // are untrusted, and a crafted file must not be able to inject escape sequences.
 LogText? source_excerpt(Ctx c, Diag d) {
-    if (d.file >= c.sources.len() || d.line <= 0) { return none; }
-    Tainted src = c.sources[d.file];
-    int line = 1;
-    int start = 0;
-    int i = 0;
-    while (i < src.len() && line < d.line) {
-        if (src.at(i) == '\n') {
-            line += 1;
-            start = i + 1;
-        }
-        i += 1;
+    if (d.file >= c.sources.len()) { return none; }
+    List<int> starts = new List<int>();
+    diag_index_file(c.sources[d.file], starts);
+    return source_excerpt_at(c, d, starts, 0, starts.len());
+}
+
+// Appends where each line of src starts to starts, so that a diagnostic's line is found by index
+// rather than by scanning the file from the top: printing many diagnostics takes linear time.
+void diag_index_file(Tainted src, List<int> starts) {
+    starts.push(0);
+    for (int i = 0; i < src.len(); i += 1) {
+        if (src.at(i) == '\n') { starts.push(i + 1); }
     }
-    if (line != d.line) { return none; }
+}
+
+// source_excerpt, given the line starts of d's file: starts[base] to starts[base + count - 1].
+LogText? source_excerpt_at(Ctx c, Diag d, List<int> starts, int base, int count) {
+    if (d.file >= c.sources.len() || d.line <= 0 || d.line > count) { return none; }
+    Tainted src = c.sources[d.file];
+    int start = starts[base + d.line - 1];
     int end = start;
-    while (end < src.len() && src.at(end) != '\n') { end += 1; }
-    if (end - start > 200) { end = start + 200; }
+    while (end < src.len() && end - start < 200 && src.at(end) != '\n') { end += 1; }
     LogText out = "    " + escape_log(src.slice(start, end));
     if (d.col > 0 && d.col <= end - start + 1) {
         List<string> pad = new List<string>();
@@ -208,6 +214,17 @@ int error_count(Ctx c) {
 }
 
 void print_diags(Ctx c) {
+    // every file's line starts in one list, built once, when there is a diagnostic to print
+    List<int> starts = new List<int>();
+    List<int> base = new List<int>();
+    List<int> count = new List<int>();
+    if (c.diags.len() > 0) {
+        for (int f = 0; f < c.sources.len(); f += 1) {
+            base.push(starts.len());
+            diag_index_file(c.sources[f], starts);
+            count.push(starts.len() - base[f]);
+        }
+    }
     for (int i = 0; i < c.diags.len(); i += 1) {
         Diag d = c.diags[i];
         string sev = "warning";
@@ -217,7 +234,9 @@ void print_diags(Ctx c) {
         string where = c.files[d.file] + ":" + int_to_str(d.line);
         if (d.col > 0) { where = where + ":" + int_to_str(d.col); }
         println(where + ": " + sev + code + ": " + d.msg);
-        if (let ex = source_excerpt(c, d)) { println(ex); }
+        if (d.file < c.sources.len()) {
+            if (let ex = source_excerpt_at(c, d, starts, base[d.file], count[d.file])) { println(ex); }
+        }
     }
 }
 
