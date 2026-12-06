@@ -17,3 +17,6 @@
   allow-list pushed upstream, moving keyed addresses, private links, and egress limits.
 - Schooner: public-internet egress limited to ports 80 and 443, with per-destination rate caps and
   isolation on burst behaviour (DS10, AC-D10).
+- Schooner: a hijacked endpoint can do nothing a person could not (DS11, AC-D11, CO-EGRESS): all
+  outgoing web traffic comes from the system HTTP and TLS client, as complete, well-formed requests
+  within human-scale limits, ruling out Slowloris, HTTP/2 rapid reset and similar techniques.
