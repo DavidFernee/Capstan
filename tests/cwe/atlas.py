@@ -393,9 +393,19 @@ add(862, "Missing authorization", "reject",
 add(862, "Missing authorization (record read with no grant)", "reject",
     SENS + "string read_any(Record r) { return r.body; }" + MAIN, "CWE-862",
     "Fields of a sensitive struct can only be read in protected functions, policies and tests.")
+PUBLIC_ROUTE = "struct Request { string user; int id; }\nstruct HomeArgs { string user; }\npublic policy Anyone(string user) { return true; }\nHomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }\n"
 add(862, "Missing authorization (data type not declared sensitive)", "gap",
     USERS + "string read_any(Record r) { return r.body; }" + MAIN,
-    note="Protection starts when the type is declared sensitive. It is declared once per type, not per function, but it can still be forgotten.")
+    note="Behind a public entry point R3 now protects every struct that is not a public struct (the attempts below), and run from main this is the local user reading their own data (assumption A1 of PROTECTED-BY-DEFAULT.md). It stays a gap, so that 862 is not counted as prevented, until D1's input labels keep outside data out of public structs (design section 4).")
+add(862, "Missing authorization (a public route returns a field of an undeclared record)", "reject",
+    PUBLIC_ROUTE + 'struct Record { int id; string owner; }\nconst Record FIRST = new Record{id: 1, owner: "ada"};\nstring home(string user) { return FIRST.owner; }\nroute GET "/" public policy Anyone load load_home handle home;' + MAIN,
+    "CWE-862", "R3 (docs/architecture/PROTECTED-BY-DEFAULT.md): behind a public entry point a struct's fields can be read only under a grant unless it is declared public struct, so forgetting to declare a type sensitive no longer exposes it.")
+add(862, "Missing authorization (the field read in a helper's method)", "reject",
+    PUBLIC_ROUTE + 'struct Record { int id; string owner; }\nstring Record__who(Record self) { return self.owner; }\nstring describe(Record r) { return r.who(); }\nstring home(string user) { return describe(new Record{id: 1, owner: user}); }\nroute GET "/" public policy Anyone load load_home handle home;' + MAIN,
+    "CWE-862", "The rule follows calls and methods, like R2.")
+add(862, "Missing authorization (a public route returns an undeclared record)", "reject",
+    PUBLIC_ROUTE + 'struct Record { int id; string owner; }\nRecord? home(string user) { return new Record{id: 1, owner: user}; }\nroute GET "/" public policy Anyone load load_home handle home;' + MAIN,
+    "CWE-862", "What a public route's handler returns is served to anyone, so it may hold only public structs.")
 add(285, "Improper authorization", "reject",
     USERS + "policy Read(User u, Record r) { return true; }" + MAIN, "CWE-862")
 add(284, "Improper access control", "reject",
@@ -421,7 +431,6 @@ add(602, "Client-side enforcement of server-side security", "na", note="Architec
 add(287, "Improper authentication", "logic",
     'bool authenticate(Tainted user, Tainted pw) { return user == "admin"; }' + MAIN,
     note="Authentication logic is a design decision; a session and authentication framework is on the roadmap.")
-PUBLIC_ROUTE = "struct Request { string user; int id; }\nstruct HomeArgs { string user; }\npublic policy Anyone(string user) { return true; }\nHomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }\n"
 add(306, "Missing authentication for critical function (a public route deletes records)", "reject",
     PUBLIC_ROUTE + 'string home(string user) { bool ok = write_file("records.txt", ""); return user; }\nroute GET "/" public policy Anyone load load_home handle home;' + MAIN,
     "CWE-306", "R2 (docs/architecture/PROTECTED-BY-DEFAULT.md): a public entry point is unauthenticated code, so it may act outside the program only through a protected function, which needs a grant.")

@@ -308,6 +308,9 @@ class Parser:
                     self.eat(",")
             self.eat("}")
             return ("enum", name, variants)
+        # `public struct` (R3): skip `public` only when a struct declaration follows (`public policy` is below)
+        if self.at("public") and any(self.at(m, 1) for m in ("struct", "sensitive", "linear", "lockable", "opaque")):
+            self.p += 1
         while self.at("sensitive") or self.at("linear") or self.at("lockable") or self.at("opaque"):
             self.p += 1
         if self.at("struct"):

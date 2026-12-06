@@ -717,10 +717,17 @@ Node parse_decl(Parser p) {
         expect(p, "}");
         return en;
     }
-    if (at(p, "sensitive") || at(p, "opaque") || at(p, "linear") || at(p, "lockable") || at(p, "struct")) {
+    // `public struct`: the recorded decision that a type's contents may be served without
+    // authorisation (R3, docs/architecture/PROTECTED-BY-DEFAULT.md). `public policy` is below.
+    bool public_struct = at(p, "public") && (at_k(p, 1, "struct") || at_k(p, 1, "opaque") || at_k(p, 1, "linear") || at_k(p, 1, "lockable") || at_k(p, 1, "sensitive"));
+    if (public_struct || at(p, "sensitive") || at(p, "opaque") || at(p, "linear") || at(p, "lockable") || at(p, "struct")) {
         Node st = node_here(p, N_STRUCT);
         bool saw_sensitive = false;
         bool saw_opaque = false;
+        if (public_struct) {
+            st.s2 = "public";
+            advance(p);
+        }
         while (at(p, "sensitive") || at(p, "opaque") || at(p, "linear") || at(p, "lockable")) {
             if (at(p, "lockable")) {
                 // K1.2: the fields can be reached only inside locking (value) { ... }.
@@ -737,6 +744,10 @@ Node parse_decl(Parser p) {
                 }
                 st.n = 1;
             } else if (at(p, "sensitive")) {
+                if (public_struct) {
+                    parse_fail(p, "a struct cannot be both public and sensitive");
+                    return st;
+                }
                 if (saw_sensitive) {
                     parse_fail(p, "duplicate sensitive struct modifier");
                     return st;

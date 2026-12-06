@@ -1,0 +1,27 @@
+// spec: decl.route
+// R3: a public route's handler may read and return a public struct, and reach other data only
+// through a protected function behind a policy that is not public, which holds a real grant.
+struct Request { string user; int id; }
+struct HomeArgs { string user; }
+public policy Anyone(string user) { return true; }
+HomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }
+public struct Page { string title; int views; }
+struct Record { int id; string owner; }
+policy Owner(string user, Record r) { return r.owner == user; }
+const Page HOME = new Page{title: "Home", views: 0};
+protected(Owner) int count(Grant<Owner> g, string user, Record r) { return r.id; }
+Page home(string user) {
+    Record mine = new Record{id: 3, owner: user};
+    int n = 0;
+    if (let g = authorize Owner(user, mine)) { n = count(g, user, mine); }
+    return new Page{title: HOME.title + " for " + user, views: n};
+}
+route GET "/" public policy Anyone load load_home handle home;
+test "only the owner may count" {
+    assert_granted Owner("ada", new Record{id: 1, owner: "ada"});
+    assert_denied Owner("bob", new Record{id: 1, owner: "ada"});
+}
+int main() {
+    if (let h = load_home(new Request{user: "bob", id: 0})) { Page p = home(h.user); println(p.title + " " + int_to_str(p.views)); }
+    return 0;
+}

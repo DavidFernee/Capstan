@@ -1,0 +1,18 @@
+// expect: route GET / is public, so its handler 'home' runs for anyone, without authorisation, but it reads or changes field 'owner' of Record, which is not a public struct; declare the type `public struct` if its contents may be served to anyone, or do this in a protected function
+// spec: decl.route
+// R3: a protected function whose policy is public is open to anyone, so the rule follows it.
+struct Request { string user; int id; }
+struct HomeArgs { string user; }
+public policy Anyone(string user) { return true; }
+HomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }
+struct Record { int id; string owner; }
+protected(Anyone) string peek(Grant<Anyone> g, string user, Record r) { return r.owner; }
+string home(string user) {
+    if (let g = authorize Anyone(user)) { return peek(g, user, new Record{id: 1, owner: user}); }
+    return "";
+}
+route GET "/" public policy Anyone load load_home handle home;
+int main() {
+    if (let h = load_home(new Request{user: "bob", id: 0})) { println(home(h.user)); }
+    return 0;
+}
