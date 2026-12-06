@@ -501,6 +501,7 @@ it implements. Order follows dependency.
 | 10 | [Identity](RFC-schooner-identity.md) | draft | C-AUTHN |
 | 11 | [Session, Shroud and trusted path](RFC-schooner-session.md) | draft | C-TRUST, C-WEB |
 | 12 | [Audit and security response](RFC-schooner-audit.md) (isolation, investigation, tamper-evident log) | draft | C-NET response, all |
+| 13 | [Agents](RFC-schooner-agents.md): AI agents as native, safe, first-class programs | draft | C-AUTHZ, C-INFO, C-TRUST, C-NET |
 
 ## 8a. Final pass: every attack against the finished design (7 December 2026)
 
