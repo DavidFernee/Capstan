@@ -93,6 +93,28 @@ if cmp -s "$ROOT/.github/copilot-instructions.md" "$ROOT/CLAUDE.md"; then ok ".g
 section "K0: complete CVE population, race patterns and kernel-specific memory projections"
 if out="$($PY "$ROOT/tests/k0/check.py" 2>&1)"; then ok "$out"; else bad "K0 study checks" "$out"; fi
 
+section "diagnostics: printing many of them takes linear time"
+# 30,000 errors and 30,000 warnings in one file: each source excerpt is found through line starts
+# indexed once, not by scanning the file from the top (which took minutes). The run must finish,
+# summary line included, within 20 s: about 0.5 s is usual, and main before this took about 55 s.
+# 30,000 declarations stay well inside the AST-node budget (MAX_TOTAL_AST_NODES).
+if out="$($PY - "$C" "$tmp/many_diags.cap" <<'PYEOF' 2>&1
+import subprocess, sys
+capstanc, path = sys.argv[1], sys.argv[2]
+with open(path, "w") as fh:
+    fh.write("int main() {\n" + "".join('    string k%d = "AKIAIOSFODNN7EXAMPLE";\n' % i for i in range(30000)) + "    return 0;\n}\n")
+try:
+    r = subprocess.run([capstanc, "check", path], capture_output=True, text=True, timeout=20)
+except subprocess.TimeoutExpired:
+    sys.exit("did not finish within 20 s")
+lines = r.stdout.splitlines() + r.stderr.splitlines()
+errors = sum("error[CWE-798]" in l for l in lines)
+warnings = sum("warning[" in l for l in lines)
+if errors != 30000 or warnings < 30000 or "30000 error(s); no code generated" not in lines:
+    sys.exit("expected 30000 CWE-798 errors, their warnings and the summary line; got %d errors, %d warnings" % (errors, warnings))
+PYEOF
+)"; then ok "60,000 diagnostics printed with their excerpts within 20 s"; else bad "many diagnostics" "$out"; fi
+
 section "spec coverage: every language area has tests"
 if [[ "$GENERATED" == defer ]]; then
   if out="$($PY "$ROOT/tests/spec_coverage.py" --check-coverage 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "spec coverage" "$out"; fi
