@@ -775,12 +775,12 @@ add(158, "Improper neutralisation of a NUL byte in a path", "neutral",
     'int main() { Tainted p = taint("secret.txt") + taint_char(0) + taint(".png"); '
     'if (let v = validate_path(p)) { println("accepted"); } else { println("rejected"); } return 0; }', "rejected")
 
-# Credentials in comments: string literals in known credential formats are rejected (CWE-798), but
-# comments are not scanned.
-add(615, "Inclusion of sensitive information in source code comments (cloud access key)", "gap",
-    "// deploy with key AKIAIOSFODNN7EXAMPLE\nint main() { return 0; }",
-    note="The same key is rejected as a string literal (CWE-798). Run the credential-format scanner over "
-         "comments too, as the CWE-546 comment check already does for backdoor notes.")
+# Credentials in comments: the formats rejected in string literals (CWE-798) are rejected in comments too.
+add(615, "Inclusion of sensitive information in source code comments (cloud access key)", "reject",
+    "// deploy with key AKIAIOSFODNN7EXAMPLE\nint main() { return 0; }", "CWE-615",
+    "The lexer runs the credential-format scanner over every comment, word by word, and looks for a private key's armour.")
+add(615, "Inclusion of sensitive information in source code comments (token in a block comment)", "reject",
+    '/* token="ghp_aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789" */\nint main() { return 0; }', "CWE-615")
 
 # XSS variants, through escape_html() and the context rules of CWE-79.
 add(82, "XSS in attributes of IMG tags", "reject",
