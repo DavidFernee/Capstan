@@ -94,12 +94,26 @@ section "K0: complete CVE population, race patterns and kernel-specific memory p
 if out="$($PY "$ROOT/tests/k0/check.py" 2>&1)"; then ok "$out"; else bad "K0 study checks" "$out"; fi
 
 section "diagnostics: printing many of them takes linear time"
-# 40,000 errors in one file: each source excerpt is found through a line index built once, not by
-# scanning the file from the top (which took minutes). The bound is generous for slow runners.
-diag_src="$tmp/many_diags.cap"
-{ echo "int main() {"; for ((d = 0; d < 40000; d++)); do echo "    string k$d = \"AKIAIOSFODNN7EXAMPLE\";"; done; echo "    return 0;"; echo "}"; } >"$diag_src"
-diag_n="$(timeout 60 "$C" check "$diag_src" 2>&1 | grep -c 'error\[CWE-798\]')"
-if [[ "$diag_n" == 40000 ]]; then ok "40,000 diagnostics printed with their excerpts within 60 s"; else bad "many diagnostics" "expected 40000 CWE-798 errors within 60 s, got ${diag_n:-none}"; fi
+# 30,000 errors and 30,000 warnings in one file: each source excerpt is found through line starts
+# indexed once, not by scanning the file from the top (which took minutes). The run must finish,
+# summary line included, within 20 s: about 0.5 s is usual, and main before this took about 55 s.
+# 30,000 declarations stay well inside the AST-node budget (MAX_TOTAL_AST_NODES).
+if out="$($PY - "$C" "$tmp/many_diags.cap" <<'PYEOF' 2>&1
+import subprocess, sys
+capstanc, path = sys.argv[1], sys.argv[2]
+with open(path, "w") as fh:
+    fh.write("int main() {\n" + "".join('    string k%d = "AKIAIOSFODNN7EXAMPLE";\n' % i for i in range(30000)) + "    return 0;\n}\n")
+try:
+    r = subprocess.run([capstanc, "check", path], capture_output=True, text=True, timeout=20)
+except subprocess.TimeoutExpired:
+    sys.exit("did not finish within 20 s")
+lines = r.stdout.splitlines() + r.stderr.splitlines()
+errors = sum("error[CWE-798]" in l for l in lines)
+warnings = sum("warning[" in l for l in lines)
+if errors != 30000 or warnings < 30000 or "30000 error(s); no code generated" not in lines:
+    sys.exit("expected 30000 CWE-798 errors, their warnings and the summary line; got %d errors, %d warnings" % (errors, warnings))
+PYEOF
+)"; then ok "60,000 diagnostics printed with their excerpts within 20 s"; else bad "many diagnostics" "$out"; fi
 
 section "spec coverage: every language area has tests"
 if [[ "$GENERATED" == defer ]]; then
