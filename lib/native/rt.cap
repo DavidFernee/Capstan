@@ -1210,16 +1210,37 @@ string rt_escape_json(string t) {
     return join(out, "");
 }
 
+int rt_upper_ascii(int c) {
+    if (c >= 'a' && c <= 'z') { return c - 32; }
+    return c;
+}
+
+// cap_path_segment_ok: a segment names exactly the file it spells on every target. Not "." or a
+// name beginning "..", no trailing '.', not a Windows device name, at most 255 bytes.
+bool rt_path_segment_ok(string t, int s, int n) {
+    if (n == 0 || n > 255) { return false; }
+    if (t.at(s) == '.' && (n == 1 || t.at(s + 1) == '.')) { return false; }
+    if (t.at(s + n - 1) == '.') { return false; }
+    int stem = 0;
+    while (stem < n && t.at(s + stem) != '.') { stem += 1; }
+    int a = 0;
+    int b = 0;
+    int c = 0;
+    if (stem > 0) { a = rt_upper_ascii(t.at(s)); }
+    if (stem > 1) { b = rt_upper_ascii(t.at(s + 1)); }
+    if (stem > 2) { c = rt_upper_ascii(t.at(s + 2)); }
+    if (stem == 3 && ((a == 'C' && b == 'O' && c == 'N') || (a == 'P' && b == 'R' && c == 'N') || (a == 'A' && b == 'U' && c == 'X') || (a == 'N' && b == 'U' && c == 'L'))) { return false; }
+    if (stem == 4 && t.at(s + 3) >= '0' && t.at(s + 3) <= '9' && ((a == 'C' && b == 'O' && c == 'M') || (a == 'L' && b == 'P' && c == 'T'))) { return false; }
+    return true;
+}
+
 // cap_validate_path: a relative path of plain segments; no leading '-' (CWE-88).
 string? rt_validate_path(string t) {
     if (t.len() == 0 || t.len() > 4096 || t.at(0) == '/' || t.at(0) == '-') { return none; }
     int seg = 0;
     for (int i = 0; i <= t.len(); i += 1) {
         if (i == t.len() || t.at(i) == '/') {
-            int n = i - seg;
-            if (n == 0) { return none; }
-            if (n == 1 && t.at(seg) == '.') { return none; }
-            if (n == 2 && t.at(seg) == '.' && t.at(seg + 1) == '.') { return none; }
+            if (!rt_path_segment_ok(t, seg, i - seg)) { return none; }
             seg = i + 1;
         } else {
             int c = t.at(i);

@@ -174,21 +174,34 @@ static void test_escape_log(void) {
     }
 }
 
-/* validate_path(): relative paths of safe segments only (CWE-22, CWE-158). */
+/* validate_path(): relative paths of safe segments only (CWE-22, CWE-158), each naming exactly the
+   file it spells on every target (CWE-32, CWE-33, CWE-42, CWE-43, CWE-66, CWE-67, CWE-72). */
 static void test_paths(void) {
-    const char *good[] = {"a", "dir/file.txt", "a-b_c.d", "x/y/z", "...", "a..b", ".hidden", "v1.2.3/notes"};
+    const char *good[] = {"a", "dir/file.txt", "a-b_c.d", "x/y/z", "a..b", ".hidden", "v1.2.3/notes", "file...name",
+                          "CONSOLE", "con1", "COM", "COMA", "LPT10", "nul_", "a.con", "x/.h.txt"};
     for (size_t i = 0; i < sizeof good / sizeof *good; i++) {
         CapStr *in = cap_str_new(good[i], (int64_t)strlen(good[i]));
         CHECK(str_is(cap_validate_path(in), good[i], in->len));
     }
     const char *bad[] = {"", "/etc/passwd", "..", ".", "../x", "a/../b", "a/..", "a/./b", "./a", "a//b", "a/", "/",
-                         "a b", "a\\b", "~root", "C:x", "a;b", "$HOME", "a\nb", "caf\xc3\xa9"};
+                         "a b", "a\\b", "~root", "C:x", "a;b", "$HOME", "a\nb", "caf\xc3\xa9",
+                         /* all-dot and ".."-prefixed names (CWE-32, CWE-33) and the resource fork (CWE-72) */
+                         "...", "....", "a/...", "..x", "file/..namedfork/rsrc", "..namedfork",
+                         /* trailing dots, which Windows strips (CWE-42, CWE-43) */
+                         "file.", "file....", "dir./x",
+                         /* Windows device names, in any case, with or without an extension (CWE-66, CWE-67) */
+                         "CON", "con", "Prn", "aux.txt", "NUL.tar.gz", "COM1", "com0", "LPT9", "lpt3.log", "a/CON/b"};
     for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) CHECK(cap_validate_path(cap_str_new(bad[i], (int64_t)strlen(bad[i]))) == NULL);
     CHECK(cap_validate_path(cap_str_new("a\0b", 3)) == NULL);
+    /* a whole path is at most 4096 bytes, and each segment at most 255 */
     char longp[5000];
     memset(longp, 'p', sizeof longp);
+    for (size_t i = 99; i < sizeof longp; i += 100) longp[i] = '/';
     CHECK(cap_validate_path(cap_str_new(longp, 4096)) != NULL);
     CHECK(cap_validate_path(cap_str_new(longp, 4097)) == NULL);
+    memset(longp, 'q', 300);
+    CHECK(cap_validate_path(cap_str_new(longp, 255)) != NULL);
+    CHECK(cap_validate_path(cap_str_new(longp, 256)) == NULL);
 }
 
 /* validate_range(): an integer inside [lo, hi] (CWE-1284). */

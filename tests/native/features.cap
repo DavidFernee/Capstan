@@ -34,6 +34,13 @@ int main() {
     if (let z = st.pop()) { println("popped " + int_to_str(z)); }
     if (let validated = validate_int(taint("-123"))) { println("vi " + int_to_str(validated)); }
     if (let id = validate_ident(taint("_ab9"))) { println("id " + id); }
+    // validate_path: names that alias another file or a device on some target are refused
+    List<string> paths = new List<string>();
+    paths.push("dir/a.txt"); paths.push(".h"); paths.push("a..b"); paths.push("LPT10"); paths.push("...");
+    paths.push("f/..namedfork/rsrc"); paths.push("f."); paths.push("aux.txt"); paths.push("Com7");
+    for (int pi = 0; pi < paths.len(); pi += 1) {
+        if (let vp = validate_path(taint(paths[pi]))) { println("vp " + vp); } else { println("vp refused"); }
+    }
     println(escape_c(taint("a\"b\\c?\n\t" + char_str(1))) + " " + escape_log(taint("x" + char_str(27) + "[31my\r\0z")));
     println(int_to_str(wrapping_add(9223372036854775807, 1)) + " " + int_to_str(wrapping_shl(1, 63)));
     return 3;
