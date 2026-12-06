@@ -1,6 +1,6 @@
 # RFC: Schooner Processes, Supervision and Scheduling
 
-**Status:** draft for David's review; nothing here is implemented or proved
+**Status:** decisions PR-D1 to PR-D4 approved by David (7 December 2026); nothing here is implemented or proved
 **Date:** 2026-12-07
 **Programme:** Schooner
 **Suite position:** RFC 5 of the Schooner suite ([attack-class closure](RFC-schooner-attack-class-closure.md) §8)
@@ -114,14 +114,16 @@ get as much CPU as their budget allows and no more.
 | D2/D3 crash loops and spinning programs | §4 rate-limited restart; §5 admission control |
 | Fail-open services | §4 fail closed |
 
-## 8. Decisions for David
+## 8. Decisions (David, 7 December 2026)
 
-| ID | Question | Recommendation |
-|---|---|---|
-| PR-D1 | **Programs carry a signed manifest** stating identity, requested capabilities, budgets, classification and entry points, and receive nothing beyond it. | Yes |
-| PR-D2 | **No inheritance and no `fork`:** a new program gets only what its typed start message gives it; no environment variables, inherited handles or current directory. | Yes |
-| PR-D3 | **Restart revokes first** and security services **fail closed.** | Yes |
-| PR-D4 | The default scheduling classes in §5, with admission control so CPU is never over-promised. | Yes |
+David approved all four decisions at a high level on 7 December 2026, noting that each needs more detailed work later.
+
+| ID | Decision |
+|---|---|
+| PR-D1 | **Programs carry a signed manifest** stating identity, requested capabilities, budgets, classification and entry points, and receive nothing beyond it. |
+| PR-D2 | **No inheritance and no `fork`:** a new program gets only what its typed start message gives it; no environment variables, inherited handles or current directory. |
+| PR-D3 | **Restart revokes first** and security services **fail closed.** |
+| PR-D4 | The default scheduling classes in §5, with admission control so CPU is never over-promised. |
 
 ## 9. Work packages
 
@@ -134,4 +136,4 @@ get as much CPU as their budget allows and no more.
 
 ## 10. Status
 
-Draft. Nothing here is implemented or proved.
+Decisions approved; the rest is a draft. Nothing here is implemented or proved.
