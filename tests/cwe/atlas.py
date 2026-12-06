@@ -764,11 +764,13 @@ add(72, "Apple HFS+ alternate data stream path ('..namedfork')", "gap", _vp("fil
     note="validate_path() accepts '..namedfork' as an ordinary name, but macOS resolves 'file/..namedfork/rsrc' "
          "to the resource fork of 'file', bypassing checks made on the file name. Reject the '..namedfork' "
          "component (and Windows reserved names, CWE-67) in validate_path() and the v0.6 Path type.")
-add(1389, "Incorrect parsing of numbers with different radices (leading zero)", "gap",
-    'int main() { if (let n = validate_int(taint("010"))) { println(int_to_str(n)); } return 0; }',
-    note="validate_int() accepts leading zeros ('010' is 10, '-0' is 0). Capstan itself reads decimal, but a "
-         "component that parses '010' as octal (8) sees a different value, so a checked number can change "
-         "meaning downstream. Accept only the canonical decimal form (no leading zeros, no '-0').")
+add(1389, "Incorrect parsing of numbers with different radices (leading zero)", "neutral",
+    'int main() { if (let n = validate_int(taint("010"))) { println(int_to_str(n)); } else { println("rejected"); } return 0; }', "rejected",
+    "validate_int() accepts only the canonical decimal form: no leading zeros and no '-0'. A component that parses '010' as octal (8) "
+    "would see a different value from the one Capstan checked. Before this, the attempt was recorded as a gap.")
+add(1389, "Incorrect parsing of numbers with different radices (negative zero)", "neutral",
+    'int main() { if (let n = validate_int(taint("-0"))) { println(int_to_str(n)); } else { println("rejected"); } return 0; }', "rejected",
+    "'-0' is a second spelling of zero, which some parsers treat as a distinct value; it is refused.")
 add(158, "Improper neutralisation of a NUL byte in a path", "neutral",
     'int main() { Tainted p = taint("secret.txt") + taint_char(0) + taint(".png"); '
     'if (let v = validate_path(p)) { println("accepted"); } else { println("rejected"); } return 0; }', "rejected")
