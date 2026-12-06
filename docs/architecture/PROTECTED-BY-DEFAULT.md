@@ -158,12 +158,19 @@ from an entry point".
    the CLASSIFICATION-RFC change above; and D2 for the Schooner design.
 4. **Atlas:** the new attempts in §4, with the existing ones reclassified.
 5. **Native backend:** nothing. The rules are checker-only, and both backends share the checker.
-6. **Shroud (D4):** windows as entry points; the session policy, fed by the host's report of
+6. **Untrusted input (D3):** nearly every input builtin already returns `Tainted` (`read_file`,
+   `read_line`, `read_bytes`, `workspace_read_file`, `display_receive`, `display_read_fd`, Shroud
+   text fields). The exception is `args()`, which returns `List<string>` because the operator
+   supplies it. Under D3 it returns `List<Tainted>`. That is a breaking change: the compiler, its
+   tools and every command-line program must validate their arguments before use, which the
+   migration does mechanically with `validate_path`, `validate_int` and so on, never `trust()`.
+   `secret_env` keeps returning `Secret`, which already cannot be used as text.
+7. **Shroud (D4):** windows as entry points; the session policy, fed by the host's report of
    each input's origin (a seat device, synthetic, remote); unverifiable origin fails it. Window
    input stays `Tainted` (D3), as text fields already are.
-7. **Schooner (D2):** a classification on every file-system object, required when it is created,
+8. **Schooner (D2):** a classification on every file-system object, required when it is created,
    for the Schooner lane. Capstan's file builtins read it there.
-8. **Proof:** the predicate for each row of the Top 25 plan is restated over entry points. The
+9. **Proof:** the predicate for each row of the Top 25 plan is restated over entry points. The
    HOL proof that the checker enforces R2 and R3 is part of the security-guarantee proofs, after
    #871.
 
