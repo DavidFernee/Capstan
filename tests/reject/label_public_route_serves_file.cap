@@ -1,0 +1,10 @@
+// expect: route GET / is public, so what its handler 'home' returns is served to anyone, but it carries data from outside the program; serve only what the program itself wrote
+// spec: decl.route
+// D1 (L2): what a public route's handler returns is served to anyone, so data read from a file never reaches it.
+struct Request { string user; int id; }
+struct HomeArgs { string user; }
+public policy Anyone(string user) { return true; }
+HomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }
+string home(string user) { if (let t = read_file("secrets.txt", 4096)) { if (let v = validate_ident(t)) { return v; } } return ""; }
+route GET "/" public policy Anyone load load_home handle home;
+int main() { return 0; }
