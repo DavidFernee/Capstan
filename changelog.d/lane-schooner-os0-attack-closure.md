@@ -20,3 +20,4 @@
 - Schooner: a hijacked endpoint can do nothing a person could not (DS11, AC-D11, CO-EGRESS): all
   outgoing web traffic comes from the system HTTP and TLS client, as complete, well-formed requests
   within human-scale limits, ruling out Slowloris, HTTP/2 rapid reset and similar techniques.
+- Schooner: AI agents may run on Schooner as ordinary applications under the egress limits (AC-D12).
