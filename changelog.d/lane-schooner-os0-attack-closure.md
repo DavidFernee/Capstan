@@ -4,3 +4,7 @@
   obligations and the order of the Schooner RFC suite; and the OS0 study (`tools/os0/`,
   `docs/schooner/OS0-ATTACK-STUDY.md`), which classifies every operating-system entry in CISA's
   Known Exploited Vulnerabilities catalogue and every operating-system CVE published since 2025.
+- Schooner: record David's decisions of 7 December 2026 (AC-D1 to AC-D7): no symbolic links or
+  junctions, no string-executing system interface, allow-list boot with hardware version counters,
+  mandatory flushing on domain switch, ECC in certified hardware, independent relabelling before
+  publishing OS0 figures, and software before hardware.
