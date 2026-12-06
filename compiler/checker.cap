@@ -3298,24 +3298,32 @@ string pe_builtin(string f) {
 
 // Values that cannot be changed through a reference: a constant of such a type is safe to use. An
 // enum is one only if no variant carries anything else (a match binding is a reference into the
-// payload), and an optional only if its value is one.
-bool pe_value_type_c(Checker c, Type t, int depth) {
+// payload), and an optional only if its value is one. Each enum is judged once and memoised, and
+// one under judgement counts as not a value, so recursive and deeply nested enums cost linear time
+// and come out conservatively.
+bool pe_value_type_c(Checker c, Type t, Map<int> memo) {
     if (t.k == TY_INT || t.k == TY_BOOL || t.k == TY_STR || t.k == TY_TAINT || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV) { return true; }
-    if (depth > 16) { return false; }
-    if (t.k == TY_OPT && t.args.len() == 1) { return pe_value_type_c(c, t.args[0], depth + 1); }
+    if (t.k == TY_OPT && t.args.len() == 1) { return pe_value_type_c(c, t.args[0], memo); }
     if (t.k == TY_ENUM) {
+        if (let known = memo.get(t.name)) { return known == 1; }
+        memo.set(t.name, 0);
+        bool plain = false;
         if (let en = c.enums.get(t.name)) {
-            for (int v = 0; v < en.kids.len(); v += 1) {
+            plain = true;
+            for (int v = 0; v < en.kids.len() && plain; v += 1) {
                 Node vn = en.kids[v];
-                for (int f = 0; f < vn.kids.len(); f += 1) {
-                    if (!pe_value_type_c(c, ty_of(vn.kids[f]), depth + 1)) { return false; }
+                for (int f = 0; f < vn.kids.len() && plain; f += 1) {
+                    if (!pe_value_type_c(c, ty_of(vn.kids[f]), memo)) { plain = false; }
                 }
             }
-            return true;
         }
+        if (plain) { memo.set(t.name, 1); }
+        return plain;
     }
     return false;
 }
+
+bool pe_value_type(Checker c, Type t) { return pe_value_type_c(c, t, new Map<int>()); }
 
 // The constant at the root of a chain of field reads, indexing and read-only methods (C in
 // C.a[i].len()), or "".
@@ -3355,7 +3363,7 @@ string pe_effect_node(Checker c, Node n, Map<int> seen) {
     }
     // a read of a constant down to a plain value: only the subscripts and arguments can act
     if ((n.k == N_GETF || n.k == N_INDEX || (n.k == N_METHOD && rt_read_method(n.s))) && n.kids.len() > 0
-        && pe_value_type_c(c, ty_of(n), 0) && pe_const_root(c, n) != "") {
+        && pe_value_type(c, ty_of(n)) && pe_const_root(c, n) != "") {
         Node cur = n;
         while (cur.kids.len() > 0 && (cur.k == N_GETF || cur.k == N_INDEX || (cur.k == N_METHOD && rt_read_method(cur.s)))) {
             for (int i = 1; i < cur.kids.len(); i += 1) {
@@ -3366,7 +3374,7 @@ string pe_effect_node(Checker c, Node n, Map<int> seen) {
         }
         return "";
     }
-    if (n.k == N_VAR && c.consts.has(n.s) && !pe_value_type_c(c, ty_of(n), 0)) {
+    if (n.k == N_VAR && c.consts.has(n.s) && !pe_value_type(c, ty_of(n))) {
         return "a reference to constant '" + n.s + "', through which it could be changed";
     }
     if (n.k == N_CALL) {
@@ -3378,10 +3386,12 @@ string pe_effect_node(Checker c, Node n, Map<int> seen) {
         } else {
             string b = pe_builtin(n.s);
             if (b != "") { return b + "()"; }
-            // the allowed builtins change none of their arguments, so a constant may be passed whole
+            // the allowed builtins change none of their arguments, so a constant may be passed whole,
+            // provided the result is a plain value and so cannot hand the constant back
+            bool plain_result = pe_value_type(c, ty_of(n)) || ty_of(n).k == TY_VOID;
             for (int i = 0; i < n.kids.len(); i += 1) {
                 Node a = n.kids[i];
-                if (a.k == N_VAR && c.consts.has(a.s)) { continue; }
+                if (plain_result && a.k == N_VAR && c.consts.has(a.s)) { continue; }
                 string r = pe_effect_node(c, a, seen);
                 if (r != "") { return r; }
             }
