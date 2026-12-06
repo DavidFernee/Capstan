@@ -3403,11 +3403,15 @@ string pe_effect_node(Checker c, Node n, Map<int> seen) {
 
 // R3: behind a public entry point, a struct's fields can be read or changed only under a grant,
 // unless the struct is a `public struct`, the recorded decision that its contents may be served
-// without authorisation. The walk follows the same code as R2: helpers, methods, and protected
-// functions whose policy is public (anyone can obtain that grant). Policies are decision code and
-// are not followed; a protected function behind any other policy holds a real grant. Returns a
-// description of the first field reached, or "".
-string pd_data_fn(Checker c, Node f, Map<int> seen) {
+// without authorisation. The walk follows the same code as R2: helpers, methods, constants'
+// initialisers, and protected functions whose policy is public (anyone can obtain that grant).
+// A public route's loader is walked too, since what it puts in the policy's arguments reaches the
+// handler; there, reads of the request (exempt, the loader's parameter type) are what a loader is for.
+// Policies are not followed: an access decision reads the data it decides on, and a handler learns
+// only whether the grant was given (one bit per request). That is inherent in authorisation, and
+// it is what the policy's author decided to reveal. A protected function behind any other policy
+// holds a real grant. Returns a description of the first field reached, or "".
+string pd_data_fn(Checker c, Node f, string exempt, Map<int> seen) {
     if (seen.has(f.s)) { return ""; }
     seen.set(f.s, 1);
     if (f.s2 != "") {
@@ -3416,19 +3420,29 @@ string pd_data_fn(Checker c, Node f, Map<int> seen) {
         if (!open) { return ""; }
     }
     if (f.kids.len() <= f.n) { return ""; }
-    return pd_data_node(c, f.kids[f.n], seen);
+    return pd_data_node(c, f.kids[f.n], exempt, seen);
 }
 
-string pd_data_node(Checker c, Node n, Map<int> seen) {
+string pd_data_node(Checker c, Node n, string exempt, Map<int> seen) {
     if (n.k == N_GETF && n.kids.len() > 0) {
         Type bt = ty_of(n.kids[0]);
-        if (bt.k == TY_STRUCT && !pd_public_struct(c, bt.name)) {
+        if (bt.k == TY_STRUCT && bt.name != exempt && !pd_public_struct(c, bt.name)) {
             return "field '" + n.s + "' of " + bt.name + ", which is not a public struct";
+        }
+    }
+    // a constant's initialiser runs before any request, but what it computes is served
+    if (n.k == N_VAR && !seen.has("const:" + n.s)) {
+        if (let k = c.consts.get(n.s)) {
+            seen.set("const:" + n.s, 1);
+            for (int i = 0; i < k.kids.len(); i += 1) {
+                string r = pd_data_node(c, k.kids[i], exempt, seen);
+                if (r != "") { return r; }
+            }
         }
     }
     if (n.k == N_CALL) {
         if (let g = c.fns.get(n.s)) {
-            string r = pd_data_fn(c, g, seen);
+            string r = pd_data_fn(c, g, exempt, seen);
             if (r != "") { return r; }
         }
     }
@@ -3436,13 +3450,13 @@ string pd_data_node(Checker c, Node n, Map<int> seen) {
         Type rt = ty_of(n.kids[0]);
         if (rt.k == TY_STRUCT) {
             if (let g = c.fns.get(rt.name + "__" + n.s)) {
-                string r = pd_data_fn(c, g, seen);
+                string r = pd_data_fn(c, g, exempt, seen);
                 if (r != "") { return r; }
             }
         }
     }
     for (int i = 0; i < n.kids.len(); i += 1) {
-        string r = pd_data_node(c, n.kids[i], seen);
+        string r = pd_data_node(c, n.kids[i], exempt, seen);
         if (r != "") { return r; }
     }
     return "";
@@ -3573,6 +3587,17 @@ void check_routes(Checker c, List<Node> decls) {
                     if (eff != "") {
                         error_at(c.ctx, ln, "CWE-862", "route " + key + ": loader '" + l.s + "' runs before the access check, so it must not act on the world or change shared state, but it reaches " + eff);
                     }
+                    // R3: a public route's loader runs for anyone, and what it builds reaches the
+                    // handler; reading the request is what it is for
+                    if (r.n == 1 && l.n == 1) {
+                        string exempt = "";
+                        Type rq = ty_of(l.kids[0]);
+                        if (rq.k == TY_STRUCT) { exempt = rq.name; }
+                        string dat = pd_data_fn(c, l, exempt, new Map<int>());
+                        if (dat != "") {
+                            error_at(c.ctx, ln, "CWE-862", "route " + key + " is public, so its loader '" + l.s + "' runs for anyone, without authorisation, and what it builds reaches the handler, but it reads or changes " + dat + "; declare the type `public struct` if its contents may be served to anyone");
+                        }
+                    }
                 }
                 if (l.n != 1) {
                     error_at(c.ctx, ln, "", "route " + key + ": loader '" + l.s + "' must take exactly one parameter, the request");
@@ -3617,7 +3642,7 @@ void check_routes(Checker c, List<Node> decls) {
                         error_at(c.ctx, hn, "CWE-306", "route " + key + " is public, so its handler '" + h.s + "' runs for anyone, without authentication, but it reaches " + eff + "; do that in a protected function, so it needs a grant");
                     }
                     // R3: and so its data is served to anyone
-                    string dat = pd_data_fn(c, h, new Map<int>());
+                    string dat = pd_data_fn(c, h, "", new Map<int>());
                     if (dat != "") {
                         error_at(c.ctx, hn, "CWE-862", "route " + key + " is public, so its handler '" + h.s + "' runs for anyone, without authorisation, but it reads or changes " + dat + "; declare the type `public struct` if its contents may be served to anyone, or do this in a protected function");
                     }

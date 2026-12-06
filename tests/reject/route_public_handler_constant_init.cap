@@ -1,0 +1,16 @@
+// expect: route GET / is public, so its handler 'home' runs for anyone, without authorisation, but it reads or changes field 'owner' of Record, which is not a public struct; declare the type `public struct` if its contents may be served to anyone, or do this in a protected function
+// spec: decl.route
+// R3: a constant computed from a field is walked too, so moving the read into an initialiser does not hide it.
+struct Request { string user; int id; }
+struct HomeArgs { string user; }
+public policy Anyone(string user) { return true; }
+HomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }
+struct Record { int id; string owner; }
+const Record K = new Record{id: 1, owner: "ada"};
+const string OWN = K.owner;
+string home(string user) { return OWN; }
+route GET "/" public policy Anyone load load_home handle home;
+int main() {
+    if (let h = load_home(new Request{user: "bob", id: 0})) { println(home(h.user)); }
+    return 0;
+}

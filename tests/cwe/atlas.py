@@ -394,9 +394,9 @@ add(862, "Missing authorization (record read with no grant)", "reject",
     SENS + "string read_any(Record r) { return r.body; }" + MAIN, "CWE-862",
     "Fields of a sensitive struct can only be read in protected functions, policies and tests.")
 PUBLIC_ROUTE = "struct Request { string user; int id; }\nstruct HomeArgs { string user; }\npublic policy Anyone(string user) { return true; }\nHomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }\n"
-add(862, "Missing authorization (data type not declared sensitive)", "assumed",
-    USERS + 'string read_any(Record r) { return r.body; }\nint main() { println(read_any(new Record{owner: 1, body: "own data"})); return 0; }', "own data",
-    note="No entry point reaches it: only main, run by the user the operating system authenticated (assumption A1 of PROTECTED-BY-DEFAULT.md), reads the record, with that user's own authority. Behind a public entry point R3 protects every struct that is not a public struct (the attempts below). 862 is not counted as prevented until D1's input labels keep outside data out of public structs. Before R3 this attempt was recorded as a gap.")
+add(862, "Missing authorization (data type not declared sensitive)", "gap",
+    USERS + "string read_any(Record r) { return r.body; }" + MAIN,
+    note="Behind a public entry point R3 now protects every struct that is not a public struct (the attempts below), and run from main this is the local user reading their own data (assumption A1 of PROTECTED-BY-DEFAULT.md). It stays a gap, so that 862 is not counted as prevented, until D1's input labels keep outside data out of public structs (design section 4).")
 add(862, "Missing authorization (a public route returns a field of an undeclared record)", "reject",
     PUBLIC_ROUTE + 'struct Record { int id; string owner; }\nconst Record FIRST = new Record{id: 1, owner: "ada"};\nstring home(string user) { return FIRST.owner; }\nroute GET "/" public policy Anyone load load_home handle home;' + MAIN,
     "CWE-862", "R3 (docs/architecture/PROTECTED-BY-DEFAULT.md): behind a public entry point a struct's fields can be read only under a grant unless it is declared public struct, so forgetting to declare a type sensitive no longer exposes it.")
