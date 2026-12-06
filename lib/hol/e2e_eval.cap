@@ -1,0 +1,449 @@
+// The model compiler's code for a function, proved in the HOL kernel: the evaluator behind
+// lib/hol/e2e_model.cap (translation validation, theorem 7 of docs/architecture/E2E-SLICE.md) and
+// lib/hol/x64enc_eval.cap (#871). e2e_fnc proves
+//     |- FNC desc data lim so nv tree 0 = [i0; i1; ...]
+// by rewriting with the definitions of the model compiler (compile_e.cap, compile_s.cap); jump
+// targets keep their LENGTH (CE ...) and LENGTH (CSX ...) terms (see TvEval). Untrusted, like the
+// other libraries.
+
+import "compile_s.cap";
+
+
+struct TvEnc {
+    List<string> bytes;
+    bool ok;
+    string err;
+}
+
+void tv_eb(TvEnc e, int b) {
+    string d = "0123456789abcdef";
+    int v = b & 255;
+    e.bytes.push(d.slice(v / 16, v / 16 + 1) + d.slice(v % 16, v % 16 + 1));
+}
+
+void tv_ebs(TvEnc e, List<int> bs) {
+    for (int i = 0; i < bs.len(); i += 1) { tv_eb(e, bs[i]); }
+}
+
+void tv_e32(TvEnc e, int v) {
+    for (int i = 0; i < 4; i += 1) { tv_eb(e, (v >> (8 * i)) & 255); }
+}
+
+void tv_e64(TvEnc e, int v) {
+    for (int i = 0; i < 8; i += 1) { tv_eb(e, (v >> (8 * i)) & 255); }
+}
+
+void tv_ewild(TvEnc e, int n) {
+    for (int i = 0; i < n; i += 1) { e.bytes.push("??"); }
+}
+
+List<int> tv_li(int a, int b, int c) {
+    List<int> l = new List<int>();
+    l.push(a);
+    if (b >= 0) { l.push(b); }
+    if (c >= 0) { l.push(c); }
+    return l;
+}
+
+// The length of a list term built from CONS, NIL and APPEND; -1 otherwise.
+int tv_len(TvEval ev, HolTerm t) {
+    string n = tv_ins_name(t);
+    List<HolTerm> a = tv_ins_args(t);
+    if (n == "NIL") { return 0; }
+    if (n == "CE" || n == "CSX") { return tv_code_len(ev, t); }
+    if (n == "CONS" && a.len() == 2) {
+        int r = tv_len(ev, a[1]);
+        if (r < 0) { return -1; }
+        return r + 1;
+    }
+    if (n == "APPEND" && a.len() == 2) {
+        int x = tv_len(ev, a[0]);
+        int y = tv_len(ev, a[1]);
+        if (x < 0 || y < 0) { return -1; }
+        return x + y;
+    }
+    return -1;
+}
+
+// The value of a numeral term: 0, SUC, BIT0, BIT1, +, *, n2w, LENGTH of an explicit list; -1 when
+// it is not one (a variable).
+int tv_ev(TvEval ev, HolTerm t) {
+    if (tv_ins_name(t) == "LENGTH") { return tv_len(ev, tv_ins_args(t)[0]); }
+    if (hol_is_const(t)) {
+        if (hol_name(t) == "0") { return 0; }
+        if (hol_name(t) == "1") { return 1; }
+        return -1;
+    }
+    if (let f = hol_rator(t)) {
+        if (let a = hol_rand(t)) {
+            if (hol_is_const(f)) {
+                string n = hol_name(f);
+                int x = tv_ev(ev, a);
+                if (x < 0) { return -1; }
+                if (n == "SUC") { return x + 1; }
+                if (n == "BIT0") { return 2 * x; }
+                if (n == "BIT1") { return 2 * x + 1; }
+                if (n == "n2w") { return x; }
+                return -1;
+            }
+            if (let g = hol_rator(f)) {
+                if (let b = hol_rand(f)) {
+                    if (hol_is_const(g)) {
+                        int x = tv_ev(ev, b);
+                        int y = tv_ev(ev, a);
+                        if (x < 0 || y < 0) { return -1; }
+                        if (hol_name(g) == "+") { return x + y; }
+                        if (hol_name(g) == "*") { return x * y; }
+                    }
+                }
+            }
+        }
+    }
+    return -1;
+}
+
+// An instruction term: its constructor's name and arguments.
+string tv_ins_name(HolTerm t) {
+    HolTerm cur = t;
+    while (hol_is_comb(cur)) {
+        if (let f = hol_rator(cur)) { cur = f; } else { return ""; }
+    }
+    if (hol_is_const(cur)) { return hol_name(cur); }
+    return "";
+}
+
+List<HolTerm> tv_ins_args(HolTerm t) {
+    List<HolTerm> rev = new List<HolTerm>();
+    HolTerm cur = t;
+    while (hol_is_comb(cur)) {
+        if (let a = hol_rand(cur)) { rev.push(a); }
+        if (let f = hol_rator(cur)) { cur = f; } else { break; }
+    }
+    List<HolTerm> out = new List<HolTerm>();
+    for (int i = rev.len() - 1; i >= 0; i -= 1) { out.push(rev[i]); }
+    return out;
+}
+
+bool tv_fits32(int v) { return v >= -2147483648 && v <= 2147483647; }
+
+int tv_ins_size(TvEval ev, HolTerm t) {
+    string n = tv_ins_name(t);
+    List<HolTerm> a = tv_ins_args(t);
+    if (n == "I_MOVI") {
+        int v = tv_ev(ev, a[1]);
+        if (v < 0 || tv_fits32(v)) { return 7; }
+        return 10;
+    }
+    if (n == "I_MOVR" || n == "I_ADD" || n == "I_SUB" || n == "I_CMP" || n == "I_TEST") { return 3; }
+    if (n == "I_LOAD" || n == "I_STORE" || n == "I_SETCC" || n == "I_CMPM" || n == "I_SUBI") { return 7; }
+    if (n == "I_PUSH" || n == "I_POP" || n == "I_RET") { return 1; }
+    if (n == "I_IMUL") { return 4; }
+    if (n == "I_JCC") { return 6; }
+    if (n == "I_JMP" || n == "I_PUSHI" || n == "I_NOP") { return 5; }
+    if (n == "I_PANIC") { return 31; }
+    return 0;
+}
+
+// The register field of native.cap's encodings for rax, rcx, rsp, rbp, r11.
+void tv_enc_ins(TvEval ev, TvEnc e, HolTerm t, int pos, List<int> offs) {
+    string n = tv_ins_name(t);
+    List<HolTerm> a = tv_ins_args(t);
+    int r1 = -1;
+    if (a.len() > 0) { r1 = tv_ev(ev, a[0]); }
+    if (n == "I_MOVI") {
+        int v = tv_ev(ev, a[1]);
+        if (r1 == 11) {
+            tv_ebs(e, tv_li(73, 199, 195));
+            if (v < 0) { tv_ewild(e, 4); } else { tv_e32(e, v); }
+        } else if (r1 == 0 && v >= 0 && !tv_fits32(v)) {
+            tv_ebs(e, tv_li(72, 184, -1));
+            tv_e64(e, v);
+        } else if (r1 == 0 && v >= 0) {
+            tv_ebs(e, tv_li(72, 199, 192));
+            tv_e32(e, v);
+        } else {
+            e.ok = false;
+            e.err = "mov imm";
+        }
+    } else if (n == "I_MOVR") {
+        int r2 = tv_ev(ev, a[1]);
+        if (r1 == 1 && r2 == 0) {
+            tv_ebs(e, tv_li(72, 137, 193));
+        } else if (r1 == 4 && r2 == 5) {
+            tv_ebs(e, tv_li(72, 137, 236));
+        } else if (r1 == 5 && r2 == 4) {
+            tv_ebs(e, tv_li(72, 137, 229));
+        } else {
+            e.ok = false;
+            e.err = "mov reg";
+        }
+    } else if (n == "I_LOAD" || n == "I_STORE") {
+        HolTerm d = a[1];
+        if (n == "I_STORE") { d = a[0]; }
+        int x = -1;
+        if (tv_ins_name(d) == "SLOT") { x = tv_ev(ev, tv_ins_args(d)[0]); }
+        if (x < 0) {
+            e.ok = false;
+            string ts = hol_tm_string(t);
+            if (ts.len() > 400) { ts = ts.slice(0, 400); }
+            e.err = "slot in " + ts;
+        }
+        if (n == "I_LOAD") { tv_ebs(e, tv_li(72, 139, 133)); } else { tv_ebs(e, tv_li(72, 137, 133)); }
+        tv_e32(e, 0 - 16 - 8 * x);
+    } else if (n == "I_PUSH") {
+        tv_eb(e, 80 + r1);
+    } else if (n == "I_POP") {
+        tv_eb(e, 88 + r1);
+    } else if (n == "I_ADD") {
+        tv_ebs(e, tv_li(72, 1, 200));
+    } else if (n == "I_SUB") {
+        tv_ebs(e, tv_li(72, 41, 200));
+    } else if (n == "I_IMUL") {
+        tv_ebs(e, tv_li(72, 15, 175));
+        tv_eb(e, 193);
+    } else if (n == "I_CMP") {
+        tv_ebs(e, tv_li(72, 57, 200));
+    } else if (n == "I_SETCC") {
+        tv_ebs(e, tv_li(15, 144 + r1, 192));
+        tv_ebs(e, tv_li(72, 15, 182));
+        tv_eb(e, 192);
+    } else if (n == "I_TEST") {
+        tv_ebs(e, tv_li(72, 133, 192));
+    } else if (n == "I_JCC" || n == "I_JMP") {
+        int tgt = tv_ev(ev, a[0]);
+        int size = 5;
+        if (n == "I_JCC") {
+            size = 6;
+            tgt = tv_ev(ev, a[1]);
+            tv_ebs(e, tv_li(15, 128 + r1, -1));
+        } else {
+            tv_eb(e, 233);
+        }
+        if (tgt < 0 || tgt >= offs.len()) { tv_ewild(e, 4); } else { tv_e32(e, offs[tgt] - (offs[pos] + size)); }
+    } else if (n == "I_RET") {
+        tv_eb(e, 195);
+    } else if (n == "I_PANIC") {
+        for (int i = 0; i < 3; i += 1) {
+            tv_ebs(e, tv_li(72, 199, 192));
+            tv_ewild(e, 4);
+            tv_eb(e, 80);
+        }
+        tv_eb(e, 232);
+        tv_ewild(e, 4);
+        tv_ebs(e, tv_li(15, 11, -1)); // ud2 after the panic call
+    } else if (n == "I_PUSHI") {
+        tv_eb(e, 104);
+        tv_ewild(e, 4);
+    } else if (n == "I_CMPM") {
+        tv_ebs(e, tv_li(73, 59, 163));
+        tv_ewild(e, 4);
+    } else if (n == "I_SUBI") {
+        tv_ebs(e, tv_li(72, 129, 236));
+        tv_e32(e, tv_ev(ev, a[1]));
+    } else if (n == "I_NOP") {
+        tv_ebs(e, tv_li(15, 31, 68));
+        tv_ebs(e, tv_li(0, 0, -1));
+    } else {
+        e.ok = false;
+        e.err = "instruction " + n;
+    }
+}
+
+// The instructions of a list term CONS i (CONS ...) NIL; anything else at the end is reported.
+List<HolTerm> tv_list_items(HolTerm t) {
+    List<HolTerm> out = new List<HolTerm>();
+    HolTerm cur = t;
+    while (tv_ins_name(cur) == "CONS") {
+        List<HolTerm> a = tv_ins_args(cur);
+        out.push(a[0]);
+        cur = a[1];
+    }
+    if (tv_ins_name(cur) == "APPEND") {
+        List<HolTerm> a = tv_ins_args(cur);
+        List<HolTerm> x = tv_list_items(a[0]);
+        List<HolTerm> y = tv_list_items(a[1]);
+        for (int i = 0; i < x.len(); i += 1) { out.push(x[i]); }
+        for (int i = 0; i < y.len(); i += 1) { out.push(y[i]); }
+        return out;
+    }
+    if (tv_ins_name(cur) != "NIL") {
+        string r = hol_tm_string(cur);
+        if (r.len() > 1500) { r = r.slice(0, 1500); }
+        println("REST " + r);
+    }
+    return out;
+}
+
+int tv_tab(string s, int from) {
+    for (int i = from; i < s.len(); i += 1) {
+        if (s.at(i) == 9) { return i; }
+    }
+    return -1;
+}
+
+// A memoising evaluator. For each distinct (tree, flag) it proves once, with k a variable,
+//     |- CE tree k = L(k)        or        |- CSX tree bb k = L(k)
+// from the node's pointwise equation (instantiated, not rewritten, so the children are not unfolded),
+// its conditions decided by local rules, and its children's code substituted along the list's
+// spine (APPEND and CONS), each child's equation instantiated at its position with INST. Jump
+// targets keep their LENGTH (CE ...) and LENGTH (CSX ...) terms; the encoder takes those lengths
+// from the same equations, since a list's length does not depend on k.
+struct TvEval {
+    List<Thm> local;
+    Thm? ce_l;
+    Thm? ce_n;
+    Thm? cx_l;
+    Thm? cx_n;
+    HolTerm kv;
+    List<string> keys;
+    List<Thm> vals;
+}
+
+string tv_key(HolTerm o) {
+    List<HolTerm> a = tv_ins_args(o);
+    string key = tv_ins_name(o) + " " + hol_tm_string(a[0]);
+    if (tv_ins_name(o) == "CSX") { key = key + " " + hol_tm_string(a[1]); }
+    return key;
+}
+
+// The occurrences of CE or CSX along the list spine of t.
+void tv_spine(HolTerm t, List<HolTerm> out) {
+    string n = tv_ins_name(t);
+    List<HolTerm> a = tv_ins_args(t);
+    if (n == "APPEND" && a.len() == 2) {
+        tv_spine(a[0], out);
+        tv_spine(a[1], out);
+    } else if (n == "CONS" && a.len() == 2) {
+        tv_spine(a[1], out);
+    } else if ((n == "CE" && a.len() == 2) || (n == "CSX" && a.len() == 3)) {
+        out.push(t);
+    }
+}
+
+// |- t = t' with the code occurrences on t's spine replaced by their code, by congruence along
+// the spine only: a position may mention LENGTH (CE ...) of a sibling at the same position, and a
+// rewriter working bottom-up would change that position before the occurrence itself could match.
+Thm? tv_eval(TvEval ev, HolTerm t) {
+    string n = tv_ins_name(t);
+    List<HolTerm> a = tv_ins_args(t);
+    if ((n == "APPEND" || n == "CONS") && a.len() == 2) {
+        HolTerm? f = hol_rator(t);
+        if (let ft = f) {
+            HolTerm? g = hol_rator(ft);
+            if (let gt = g) {
+                Thm? left = hol_refl(a[0]);
+                if (n == "APPEND") { left = tv_eval(ev, a[0]); }
+                return mk_comb_th(ap_term(gt, left), tv_eval(ev, a[1]));
+            }
+        }
+        return none;
+    }
+    if ((n == "CE" && a.len() == 2) || (n == "CSX" && a.len() == 3)) {
+        Thm? g = tv_generic(ev, t);
+        List<HolTerm> vs = new List<HolTerm>();
+        vs.push(ev.kv);
+        List<HolTerm> ts = new List<HolTerm>();
+        ts.push(a[a.len() - 1]);
+        if (let gt = g) { return hol_inst(vs, ts, gt); }
+        return none;
+    }
+    return hol_refl(t);
+}
+
+// The pointwise equation of CE or CSX at the node of o, with k the variable.
+Thm? tv_inst(TvEval ev, HolTerm o) {
+    string n = tv_ins_name(o);
+    List<HolTerm> a = tv_ins_args(o);
+    HolTerm tree = a[0];
+    string tn = tv_ins_name(tree);
+    List<HolTerm> ta = tv_ins_args(tree);
+    if (n == "CE") {
+        if (tn == "LEAF") { return spec(ev.kv, spec(ta[0], ev.ce_l)); }
+        return spec(ev.kv, spec(ta[2], spec(ta[1], spec(ta[0], ev.ce_n))));
+    }
+    if (tn == "LEAF") { return spec(ev.kv, spec(a[1], spec(ta[0], ev.cx_l))); }
+    return spec(ev.kv, spec(a[1], spec(ta[2], spec(ta[1], spec(ta[0], ev.cx_n)))));
+}
+
+// |- CE tree k = L(k) or |- CSX tree bb k = L(k), memoised on (tree, flag)
+Thm? tv_generic(TvEval ev, HolTerm o) {
+    string key = tv_key(o);
+    for (int i = 0; i < ev.keys.len(); i += 1) {
+        if (ev.keys[i] == key) { return ev.vals[i]; }
+    }
+    Thm? one = tv_inst(ev, o);
+    Thm? out = none;
+    if (let c = concl_of(one)) {
+        if (let r = rhs_of(c)) {
+            Thm? loc = trans(one, rewrite_with(ev.local, r));
+            if (let c2 = concl_of(loc)) {
+                if (let r2 = rhs_of(c2)) { out = trans(loc, tv_eval(ev, r2)); }
+            }
+        }
+    }
+    if (let th = out) {
+        ev.keys.push(key);
+        ev.vals.push(th);
+    }
+    return out;
+}
+
+// The length of CE tree k or CSX tree bb k, from its equation (proved here if it is not yet
+// memoised: a jump target can name code that no spine reaches, such as one half of a branch pair);
+// -1 if unknown.
+int tv_code_len(TvEval ev, HolTerm o) {
+    if (let g = tv_generic(ev, o)) {
+        if (let r = rhs_of(hol_concl(g))) { return tv_len(ev, r); }
+    }
+    return -1;
+}
+
+// What e2e_fnc needs: the compiler theories, FNC's definition, the tree constructors' unfolding
+// and the memoising evaluator.
+struct E2E {
+    CompileS x;
+    HolContext ctx;
+    Thm? fnc;
+    List<Thm> cons;
+    TvEval ev;
+}
+
+E2E e2e_setup() { return e2e_setup_from(compile_s()); }
+
+E2E e2e_setup_from(CompileS x) {
+    HolContext ctx = x.ctx;
+    CapSem cs = x.c.cs;
+    tdeclare(ctx, "desc data lim", hol_type_of(atm(ctx, "n2w 0")));
+    tdeclare(ctx, "so", hol_type_of(atm(ctx, "0")));
+    tdeclare(ctx, "tq", hol_type_of(atm(ctx, "LEAF c")));
+    Thm? fnc = fnc_define(ctx);
+    // CE and CSX applied to their arguments, so that rewriting makes no beta-redexes
+    Thm? ce_l = gen(atm(ctx, "c"), gen(atm(ctx, "k"), beta_rhs(ap_thm(spec(atm(ctx, "c"), conjunct1(x.c.ce_spec)), atm(ctx, "k")))));
+    Thm? ce_n = gen(atm(ctx, "c"), gen(atm(ctx, "t1"), gen(atm(ctx, "t2"), gen(atm(ctx, "k"), beta_rhs(ap_thm(spec(atm(ctx, "t2"), spec(atm(ctx, "t1"), spec(atm(ctx, "c"), conjunct2(x.c.ce_spec)))), atm(ctx, "k")))))));
+    Thm? cx_l = gen(atm(ctx, "c"), gen(atm(ctx, "bb"), gen(atm(ctx, "k"), beta_rhs(ap_thm(beta_rhs(ap_thm(spec(atm(ctx, "c"), conjunct1(x.csx_spec)), atm(ctx, "bb"))), atm(ctx, "k"))))));
+    Thm? cx_n = gen(atm(ctx, "c"), gen(atm(ctx, "t1"), gen(atm(ctx, "t2"), gen(atm(ctx, "bb"), gen(atm(ctx, "k"), beta_rhs(ap_thm(beta_rhs(ap_thm(spec(atm(ctx, "t2"), spec(atm(ctx, "t1"), spec(atm(ctx, "c"), conjunct2(x.csx_spec)))), atm(ctx, "bb"))), atm(ctx, "k"))))))));
+    CondTheory cond = cs.sv.cond;
+    HolType lty = hol_type_of(atm(ctx, "CONS I_PANIC NIL"));
+    // local rules: labels, conditions, OPTAIL; no CE or CSX equation, no arithmetic on lengths
+    List<Thm> local = new List<Thm>();
+    add_all(local, cs.rw);
+    add_all(local, thms(x.c.optail_def, hol_inst_type_opt(ce_nm("A", ""), ce_ty1(lty), cond.cond_t), hol_inst_type_opt(ce_nm("A", ""), ce_ty1(lty), cond.cond_f), none));
+    TvEval ev = new TvEval{local: local, ce_l: ce_l, ce_n: ce_n, cx_l: cx_l, cx_n: cx_n, kv: atm(ctx, "k"), keys: new List<string>(), vals: new List<Thm>()};
+    // the constructors unfolded to LEAF and NODE, once per tree
+    List<Thm> cons = thms(cs.skip_def, cs.assign_def, cs.seq_def, cs.if_def);
+    add_all(cons, thms(cs.while_def, cs.return_def, cs.lit_def, cs.var_def));
+    add_all(cons, thms(cs.adde_def, cs.sube_def, cs.mule_def, cs.lte_def));
+    add_all(cons, thms(cs.lee_def, cs.eqe_def, none, none));
+    return new E2E{x: x, ctx: ctx, fnc: fnc, cons: cons, ev: ev};
+}
+
+// |- FNC desc data lim so nv tree 0 = L, L built from CONS, NIL and APPEND with jump targets
+// still holding their LENGTH terms; none if rewriting fails.
+Thm? e2e_fnc(E2E s, string nv, string tree) {
+    Thm? u = unfold_norm(s.fnc, atm(s.ctx, "FNC desc data lim so " + nv + " " + tree + " 0"));
+    Thm? u2 = ce_rhs(s.cons, u);
+    if (let uc = concl_of(u2)) {
+        if (let ur = rhs_of(uc)) { return trans(u2, tv_eval(s.ev, ur)); }
+    }
+    return none;
+}
