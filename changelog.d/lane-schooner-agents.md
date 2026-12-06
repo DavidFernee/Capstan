@@ -5,3 +5,4 @@
 - Schooner: the agent component is named Mate (David, 7 December 2026).
 - Schooner: AG-D7, agent actions are attributable through the access model: agents act only through
   badged capabilities derived from the person's, never the person's own.
+- Schooner: record David's approval of agent decisions AG-D1 to AG-D5.

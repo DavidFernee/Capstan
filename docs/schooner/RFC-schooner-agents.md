@@ -1,6 +1,6 @@
 # RFC: Schooner Agents — AI agents as native, safe, first-class programs
 
-**Status:** draft for David's review; nothing here is implemented or proved
+**Status:** decisions AG-D1 to AG-D7 approved by David (7 December 2026); nothing here is implemented or proved
 **Date:** 2026-12-07
 **Programme:** Schooner
 **Suite position:** RFC 13 of the Schooner suite (added at David's request, 7 December 2026)
@@ -169,17 +169,19 @@ can never modify its own manifest, its grant or any running system image.
 | Agents used for floods or abuse | DS10, DS11 per-destination limits |
 | Runaway cost or resource use | §4 budgets |
 
-## 12. Decisions for David
+## 12. Decisions (David, 7 December 2026)
 
-| ID | Question | Recommendation |
-|---|---|---|
-| AG-D1 | **Typed action catalogue** for every service and opted-in application, with bridges for existing agent protocols such as MCP. | Yes |
-| AG-D2 | **Task grants** as an agent's only authority: capabilities, budgets, lifetime, classification ceiling and approval policy, revoked at task end. | Yes |
-| AG-D3 | **The prompt-injection rules of §5:** instructions only from the principal, taint tracked into actions, no outward flow of private data after reading untrusted content without approval. | Yes |
-| AG-D4 | **Staged, reversible effects,** with irreversible external actions always queued for approval or explicit policy. | Yes |
-| AG-D5 | **System-written approval descriptions** on the trusted path. | Yes |
-| AG-D6 | The component's name. | **Decided by David (7 December 2026): Mate.** |
-| AG-D7 | **Actions are attributable through the access model** (§4.1): agents act only through capabilities derived with their own badge, never the person's own; every service and the audit record distinguish the agent from the person it acts for. | **Decided by David (7 December 2026).** |
+David approved AG-D1 to AG-D5 on 7 December 2026 ("so far so good"), named the component (AG-D6) and added AG-D7.
+
+| ID | Decision |
+|---|---|
+| AG-D1 | **Typed action catalogue** for every service and opted-in application, with bridges for existing agent protocols such as MCP. |
+| AG-D2 | **Task grants** as an agent's only authority: capabilities, budgets, lifetime, classification ceiling and approval policy, revoked at task end. |
+| AG-D3 | **The prompt-injection rules of §5:** instructions only from the principal, taint tracked into actions, no outward flow of private data after reading untrusted content without approval. |
+| AG-D4 | **Staged, reversible effects,** with irreversible external actions always queued for approval or explicit policy. |
+| AG-D5 | **System-written approval descriptions** on the trusted path. |
+| AG-D6 | The component is named **Mate**. |
+| AG-D7 | **Actions are attributable through the access model** (§4.1): agents act only through capabilities derived with their own badge, never the person's own; every service and the audit record distinguish the agent from the person it acts for. |
 
 ## 13. Work packages
 
@@ -194,4 +196,4 @@ can never modify its own manifest, its grant or any running system image.
 
 ## 14. Status
 
-Draft. Nothing here is implemented or proved.
+Decisions approved; the rest is a draft. Nothing here is implemented or proved.
