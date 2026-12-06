@@ -35,6 +35,12 @@ MUST_FAIL_BOUNDARY = {
     # The failure-test service can put the whole process in the error state: only a build
     # of Seachest's own tests (--seachest-tests) may call it (third audit, L-5).
     "failure-test-service": ("void main() { SeachestModule m = seachest_open_for_failure_test(1); println(seachest_status(m).reason); }", "CWE-489"),
+    # So may the indicators that say what a validated build would report: an application
+    # reads the approved values the services return, which a test build never sets.
+    "approved-for-test": ("void main() { println(to_text(seachest_approved_for_test(seachest_open()))); }", "CWE-489"),
+    "builtins-approved-for-test": ("void main() { println(to_text(seachest_builtins_approved_for_test())); }", "CWE-489"),
+    # Whether the program is a test build is Seachest's to ask (it becomes a constant).
+    "test-build": ("void main() { println(to_text(seachest_test_build())); }", "CWE-284"),
 }
 
 

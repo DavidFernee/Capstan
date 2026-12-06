@@ -136,10 +136,12 @@ SELECTORS = {"SEACHEST_SHA256": "SHA2-256", "SEACHEST_SHA384": "SHA2-384", "SEAC
              "SEACHEST_SHA3_256": "SHA3-256", "SEACHEST_SHA3_512": "SHA3-512"}
 # Each indicator condition, and the function and source text that implement it.
 INDICATOR = {
-    "handle-from-open": ("seachest_approved", "test_mode"),
-    "integrity-verified": ("seachest_approved", "SEACHEST_INTEGRITY_VERIFIED"),
+    "builtin-production-build": ("seachest_builtins_approved", "seachest_test_build"),
+    "service-production-build": ("seachest_approved", "seachest_test_build"),
+    "handle-from-open": ("seachest_approved_core", "test_mode"),
+    "integrity-verified": ("seachest_approved_core", "SEACHEST_INTEGRITY_VERIFIED"),
     "key-from-same-handle": ("seachest_key_refusal", "owner"),
-    "builtins-within-registration": ("seachest_builtins_approved", "SEACHEST_PROCESS_UNREGISTERED"),
+    "builtins-within-registration": ("seachest_builtins_approved_core", "SEACHEST_PROCESS_UNREGISTERED"),
 }
 # Key handle types and the purpose a service that takes or returns one serves.
 KEY_TYPES = {"SeachestMacKey": "message-authentication", "SeachestAeadKey": "authenticated-encryption",
@@ -787,6 +789,57 @@ def caller_comparisons(text, ps):
     return out
 
 
+def call_args(text, name):
+    """The argument lists (top-level comma-separated texts) of each call of name in text."""
+    out = []
+    for mt in re.finditer(r"\b" + re.escape(name) + r"\s*\(", text):
+        depth, i, start, args = 1, mt.end(), mt.end(), []
+        while i < len(text) and depth > 0:
+            ch = text[i]
+            if ch in "([{":
+                depth += 1
+            elif ch in ")]}":
+                depth -= 1
+                if depth == 0:
+                    args.append(text[start:i].strip())
+                    break
+            elif ch == "," and depth == 1:
+                args.append(text[start:i].strip())
+                start = i + 1
+            i += 1
+        out.append(args)
+    return out
+
+
+def fixed_params(src, reach, f):
+    """The parameters of the private function f that every call of it within reach passes a
+    literal or a named constant: no caller chooses them, so they are not a caller's argument."""
+    body = src.funcs[f][1]
+    if not body.lstrip().startswith("private"):
+        return set()
+    names = list(params(body.split("\n", 1)[0]).keys())
+    calls = []
+    for g in reach:
+        if g != f:
+            calls += call_args(src.funcs[g][1], f)
+    if not calls:
+        return set()
+    def literal(a):
+        # a number, or one of the module's own constants (a local merely spelt in capitals is not)
+        return bool(re.fullmatch(r"-?(0x[0-9A-Fa-f]+|[0-9]+)", a)) or a in src.consts
+
+    rest = body.split("\n", 1)[1] if "\n" in body else ""
+    fixed = set()
+    for idx, nm in enumerate(names):
+        # a parameter the helper assigns to is no longer the value its callers passed
+        assigned = re.search(r"(?<![A-Za-z0-9_.])" + nm + r"\s*([-+*/%&|^]|<<|>>|>>>)?=(?!=)|(\+\+|--)\s*" + nm + r"\b|\b" + nm + r"\s*(\+\+|--)", rest)
+        if assigned:
+            continue
+        if all(idx < len(a) and literal(a[idx]) for a in calls):
+            fixed.add(nm)
+    return fixed
+
+
 def completeness_errors(k, sv, src, m):
     """Every comparison that a function of api.cap the service reaches makes on one of its own
     arguments (a length, an int other than a selector, or an int field compared for order) is
@@ -801,6 +854,8 @@ def completeness_errors(k, sv, src, m):
             continue
         body = src.funcs[f][1]
         ps = params(body.split("\n", 1)[0])
+        for nm in fixed_params(src, reach, f):
+            ps.pop(nm, None)
         controls = {(c["subject"], c["compare"], c["limit"]) for c in m["controlFlow"] if c["function"] == f}
         appr = " ".join(approval_segments(body))
         for c in caller_comparisons(body.split("\n", 1)[1] if "\n" in body else body, ps):
@@ -1151,7 +1206,54 @@ def broken(m):
     return out
 
 
+HELPER_SOURCE = """
+private string sc_example_refusal(List<int> info, int length) {
+    if (info.len() > SEACHEST_MAX_INFO) { return "info too long"; }
+    if (length < SEACHEST_MIN_DERIVED || length > SEACHEST_MAX_DERIVED) { return "bad length"; }
+    return "";
+}
+"""
+
+
+def helper_param_errors():
+    """The rule that a private helper's parameter is a caller's argument only when some call site
+    passes it one, checked on a synthetic source: a service that fixes the helper's length with a
+    literal needs no length bound, and one that passes its own length still does."""
+    fixed = "SeachestOut seachest_fixed(List<int> info) {\n    string bad = sc_example_refusal(info, 32);\n}"
+    passed = "SeachestOut seachest_passed(List<int> info, int length) {\n    string bad = sc_example_refusal(info, length);\n}"
+    src = Source.__new__(Source)
+    src.consts, src.files = {}, {"api.cap"}
+    src.funcs = {"sc_example_refusal": ("api.cap", HELPER_SOURCE.strip()), "seachest_fixed": ("api.cap", fixed),
+                 "seachest_passed": ("api.cap", passed)}
+    src.public = {"seachest_fixed", "seachest_passed"}
+    info = {"subject": "info.len()", "refuse": ">", "limit": {"constant": "SEACHEST_MAX_INFO", "value": 1024}, "unit": "bytes"}
+    m = {"controlFlow": []}
+    out = []
+    e1 = completeness_errors("fixed", {"functions": ["seachest_fixed"], "bounds": {"info": info}}, src, m)
+    if e1:
+        out.append("a helper's length fixed by its only caller was read as a caller's argument: %s" % e1[:2])
+    e2 = completeness_errors("passed", {"functions": ["seachest_passed"], "bounds": {"info": info}}, src, m)
+    if not any("length" in x for x in e2):
+        out.append("a helper's length passed on from a caller's argument was not required to be stated")
+    # a local spelt in capitals is not one of the module's constants
+    src.funcs["seachest_local"] = ("api.cap", "SeachestOut seachest_local(List<int> info, int length) {\n    int LEN = length;\n    string bad = sc_example_refusal(info, LEN);\n}")
+    src.public.add("seachest_local")
+    e3 = completeness_errors("local", {"functions": ["seachest_local"], "bounds": {"info": info}}, src, m)
+    if not any("length" in x for x in e3):
+        out.append("a helper's length passed an ALL_CAPS local was read as fixed")
+    # a helper that reassigns its parameter compares a value no caller fixed
+    src.funcs["sc_example_refusal"] = ("api.cap", HELPER_SOURCE.strip().replace("    if (info.len()", "    length = info.len();\n    if (info.len()"))
+    e4 = completeness_errors("fixed", {"functions": ["seachest_fixed"], "bounds": {"info": info}}, src, m)
+    if not any("length" in x for x in e4):
+        out.append("a helper parameter reassigned inside the helper was read as fixed")
+    return out
+
+
 def main():
+    bad_rule = helper_param_errors()
+    if bad_rule:
+        print("FAIL " + "; ".join(bad_rule))
+        return 1
     with open(MANIFEST, "rb") as f:
         raw = f.read()
     m = json.loads(raw)
@@ -1176,7 +1278,7 @@ def main():
             return 1
     print("seachest policy manifest %s: %d algorithms, %d services covering all %d public functions, their self-tests, "
           "files, bounds, strengths and key purposes derived from lib/seachest/ and the CAVP registration; %d broken "
-          "manifests refused, each for its reason" % (hashlib.sha256(raw).hexdigest()[:16], len(m["algorithms"]),
+          "manifests refused, each for its reason; a helper's literal argument is not a caller's" % (hashlib.sha256(raw).hexdigest()[:16], len(m["algorithms"]),
                                                       len(m["services"]), len(src.public), len(cases)))
     return 0
 

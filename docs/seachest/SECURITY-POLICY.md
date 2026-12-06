@@ -151,7 +151,14 @@ all of the following hold:
   same key.
 
 A C build, which carries no sealed image, could never be the validated module, so its
-results always report `approved = false`.
+results always report `approved = false`. Nor could a build compiled with `--seachest-tests`
+(Seachest's own tests, and the compiler): it may reach the module's internals and its test
+services, so every result it reports, the builtins' indicator included, is
+`approved = false`. The compiler fixes this when it compiles the program (the
+`seachest_test_build()` builtin becomes a constant), so no run-time setting changes it.
+Seachest's tests read what a validated build would report through
+`seachest_approved_for_test()` and `seachest_builtins_approved_for_test()`, which only such
+a build may call (CWE-489).
 
 **The builtins' indicator.** `hash()`, `hash_verify()`, `hash_password()`,
 `verify_password()` and `needs_rehash()` take no handle and return plain values, so their
@@ -381,8 +388,16 @@ These are known gaps, stated so a laboratory and NIST see them up front.
 8. **The known-answer-test handle.** It is a non-approved service (§2.1). The laboratory
    should confirm whether it may stay in a production build, reporting `approved = false`,
    or must be compiled out. The failure-test service (`seachest_open_for_failure_test`),
-   which corrupts self-tests on purpose and can put the process in the error state, can be
-   called only from a build that passes `--seachest-tests` (CWE-489).
+   which corrupts self-tests on purpose and can put the process in the error state, and the
+   two `*_for_test` indicators can be called only from a build that passes
+   `--seachest-tests` (CWE-489), whose results are never approved. The compiler recognises
+   these test services by their declaration in `api.cap`.
+   The prototype drivers that `capstan native` builds without `--x64`
+   (`tools/native_driver.cap`, `tools/native_aggregate_driver.cap`) load sources without the
+   compiler's pins of Seachest's files. They are not the build intended for validation and
+   are not part of the tested configuration. The build intended for validation is
+   `capstan native --x64`, which runs the compiler itself (`capstanc native`), whose loader
+   applies the pins.
 9. **The key-establishment KDF's fixed info.** The KEM derivation is HKDF with fixed info
    L (2 bytes) ‖ recipient public key ‖ ciphertext ‖ caller info. The KDA registration's
    pattern is "uPartyInfo||vPartyInfo||l", which tests HKDF itself but not that encoding.
