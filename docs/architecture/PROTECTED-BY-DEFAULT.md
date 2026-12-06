@@ -1,6 +1,7 @@
 # Design note: protected by default at the boundary (CWE-862, CWE-306)
 
-- **Status:** proposed for David's review, 6 December 2026. Design only: this note adds no code.
+- **Status:** proposed, 6 December 2026, with David's decisions D1 and D2 (§3a) recorded. Design
+  only: this note adds no code.
 - **Author:** Claude (native-path lead session).
 - **Requested by:** David (6 December 2026: prevent 19 of the 2025 CWE Top 25 before April 2027).
 - **Related:** #861 (Top 25 standing); `docs/CWE-TOP25-ASSURANCE-PLAN.md` (rows 862 and 306);
@@ -78,12 +79,43 @@ declared **`public struct`**. `sensitive struct` keeps its meaning everywhere, i
 
 - `public struct` is the recorded decision that a type's contents may be served without
   authorisation (a page title, a product listing). The assurance report lists every one.
-- When data labels land (CLASSIFICATION-RFC §5), a `public struct` cannot hold a value from a
-  labelled source: the label wins, and declaring it public is a compile error. Labelled data then
-  has no opt-out at all.
+- A `public struct` cannot hold a labelled value: the label wins, and storing one is a compile
+  error. Under D1 (§3a) every input is labelled, so a `public struct` can hold only data the
+  program itself wrote: literals, constants and values computed from them.
 
-R3 closes CWE-862 for every type an outside actor can reach. The only way through is a declared
-`public struct`, which the report lists and which labelled data cannot use.
+R3 closes CWE-862 for every type an outside actor can reach. A `public struct` cannot carry
+outside data, so it is not an exemption from authorisation. The only route from labelled data to
+an unauthenticated actor is `declassify`, which itself needs a grant and writes an audit event.
+
+## 3a. Decisions: every input is classified (David, 6 December 2026)
+
+| ID | Decision |
+| --- | --- |
+| D1 | **Every input is classified automatically.** Each input source gives its values a classification label: command-line arguments, standard input, environment variables, files, request bodies and database reads. There is no unlabelled input. |
+| D2 | **In Schooner, every file has a classification, and a file without one cannot exist.** Following the Unix idea that everything is a file, the classification is attached to the file itself (to every file-system object, including devices, pipes and sockets) and set when it is created. Schooner refuses to create an object without one. |
+
+What follows, for Capstan:
+
+- **The default label is the project's own level.** Unless a source declares a level, its values
+  take the project classification: OFFICIAL: Sensitive for a new project (CLASSIFICATION-RFC
+  CL-D7). If the default were the lowest level, labelling would protect nothing.
+- **Sources can be declared higher, never lower.** A value's label can only go down through
+  `declassify` (CLASSIFICATION-RFC §5.3).
+- **On Schooner, a file read takes the file's own classification** (D2), so a program needs no
+  declaration: the label comes from the file system. On other hosts, files take the project's
+  level under D1.
+- **Values the program writes itself** (literals, constants) are unclassified until combined with
+  labelled data. Combining two values takes the higher label.
+- **`main`'s own outputs are at the project's level.** The local user running `main` is cleared
+  for their own data (A1), so command-line tools, the compiler and existing programs need no
+  change. Writing labelled data to a sink below its level is refused (CLASSIFICATION-RFC §5.2).
+  That includes, on Schooner, a file whose classification is lower.
+- **Implicit flows.** Until research item F1-D04 is done, a write to a lower-level sink inside a
+  branch that depends on labelled data is refused (CLASSIFICATION-RFC §5.2's interim rule). That
+  is strict but sound.
+- **This changes the classification RFC.** §5.1 says undeclared input in a classified project is
+  rejected. Under D1 it is labelled at the project's level instead: equally safe, because labels
+  only rise. That change goes to the docs lane.
 
 ### What does not change
 
@@ -97,16 +129,15 @@ R3 closes CWE-862 for every type an outside actor can reach. The only way throug
 | CWE | New standing | New attempts (each must be refused) |
 | --- | --- | --- |
 | 306 | Prevented, under A1 and A2 | A public route whose handler deletes records (`write_file`) directly; the same through two helper calls; an unguarded entry point |
-| 862 | Prevented for types an outside actor can reach; the only exemption is a declared `public struct` | A public route returning a field of an undeclared `Record`; the same through a helper; a labelled value stored in a `public struct` (once labels land) |
+| 862 | Prevented for every type an outside actor can reach | A public route returning a field of an undeclared `Record`; the same through a helper; input stored in a `public struct`; input returned from a public route without `declassify` |
 
 The current gap attempts are kept and reclassified with a note. They run from `main`, so they are
 the local user acting on their own data (A1).
 
-Counting. **306 moves to prevented.** 862 is prevented in every attempt, but a reviewer may fairly
-count it with CWE-22, as "prevented except through a recorded exemption", because `public struct`
-is a programmer's declaration. That gives either **19 prevented**, or **18 prevented and 2 through
-an audited exemption**. The paper should state which counting it uses. I'd count 862 with 22 to be
-safe, unless labels have landed by April. With labels, labelled data has no exemption at all.
+Counting. **306 and 862 both move to prevented: 19 of the 2025 Top 25**, plus CWE-22 through the
+audited `trust()` escape. 862 counts as prevented only once D1's input labels are enforced. Before
+then, `public struct` could hold outside data, so the paper must not claim 862 until the label
+checks land.
 
 The claims for 284 and 639 widen with 862, from "declared sensitive types" to "types reachable
 from an entry point".
@@ -116,15 +147,23 @@ from an entry point".
 1. **Checker:** an entry-point table, built from routes now and extended as each new facility
    lands; a reachability pass reusing the call summaries; the critical-effect table; and R2 and R3
    as new diagnostics (CWE-306 and CWE-862).
-2. **Spec and RFC text,** through the docs lane: SPEC sections for `public struct`, R1 to R3, and
-   the critical-effect table; an amendment noting that AUTH-FORMS C1 becomes R1.
-3. **Atlas:** the new attempts in §4, with the existing ones reclassified.
-4. **Native backend:** nothing. The rules are checker-only, and both backends share the checker.
-5. **Proof:** the predicate for each row of the Top 25 plan is restated over entry points. The
+2. **Input labels (D1):** the label on every input builtin, at the project's level by default;
+   label propagation through expressions, calls and struct fields; the no-write-down check at
+   sinks; and the interim implicit-flow rule. This is CLASSIFICATION-RFC stage CL2, brought
+   forward because 862 depends on it.
+3. **Spec and RFC text,** through the docs lane: SPEC sections for `public struct`, R1 to R3,
+   input labels and the critical-effect table; an amendment noting that AUTH-FORMS C1 becomes R1;
+   the CLASSIFICATION-RFC change above; and D2 for the Schooner design.
+4. **Atlas:** the new attempts in §4, with the existing ones reclassified.
+5. **Native backend:** nothing. The rules are checker-only, and both backends share the checker.
+6. **Schooner (D2):** a classification on every file-system object, required when it is created,
+   for the Schooner lane. Capstan's file builtins read it there.
+7. **Proof:** the predicate for each row of the Top 25 plan is restated over entry points. The
    HOL proof that the checker enforces R2 and R3 is part of the security-guarantee proofs, after
    #871.
 
-Estimate: checker and atlas work about two days; spec text through the docs lane alongside.
+Estimate: R1 to R3 and the atlas, about two days; input labels with propagation and the sink
+checks, about a week. The spec text goes through the docs lane alongside.
 
 ## 6. Assumptions
 
@@ -140,4 +179,4 @@ Estimate: checker and atlas work about two days; spec text through the docs lane
 2. **Shroud.** Should Shroud windows count as entry points? A window is driven by the local user,
    so under A1 it is like `main`. A window that shows remote data would still get its data through
    an entry point.
-3. **Counting.** Should the paper count 862 as prevented, or with 22?
+3. ~~Counting.~~ Settled by D1: 862 counts as prevented once input labels are enforced.
