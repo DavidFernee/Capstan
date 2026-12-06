@@ -269,6 +269,11 @@ structure the kernel parses, and no operation that takes a user-supplied address
   with their progress recorded in the object, so an interrupt is never delayed beyond the bound.
 - **No parsing in interrupt context** (HINV-IRQ-01): an interrupt sets a notification flag and
   returns.
+- **No callbacks into user mode.** No kernel operation calls user code partway through and then
+  continues on state the user code could have changed. Win32k's long run of exploited bugs
+  (for example CVE-2015-1701 and CVE-2016-0167, found in the attack-class closure review, §3a) came
+  from exactly that pattern. A kernel operation either completes, or ends and returns a result the
+  user can act on with a new operation.
 
 ## 11. What this RFC asks of the proofs
 
