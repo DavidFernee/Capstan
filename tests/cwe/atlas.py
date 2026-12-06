@@ -35,8 +35,47 @@ MAIN = "\nint main() { return 0; }\n"
 E = []
 
 
-def add(cwe, name, verdict, code=None, expect=None, note=""):
-    E.append(dict(cwe=cwe, name=name, verdict=verdict, code=code, expect=expect, note=note))
+def add(cwe, name, verdict, code=None, expect=None, note="", layer=None):
+    E.append(dict(cwe=cwe, name=name, verdict=verdict, code=code, expect=expect, note=note, layer=layer))
+
+
+# Where each prevention lives (David, 7 December 2026: the claim must say what the language removes
+# and what the shipped libraries remove). A prevented attempt names exactly one layer:
+#   language   the checker and type system: refused at compile time, or the construct does not exist
+#   runtime    a check the compiler always emits, ending in a safe stop
+#   stdlib     the shipped builtins offer no API that can express the weakness (escapers, validators,
+#              parameterised queries, argument vectors, the file builtins, Seachest's approved-only
+#              cryptography, no XML, regex, network or dynamic-loading API)
+#   webserver  Topsail: the dispatcher and the upload and serving contract
+#   auth       Gangway and Mainmast: cookieless, signed, multi-factor authentication
+# Gaps, logic and design weaknesses and not-applicable entries have no layer: nothing removes them.
+LAYERS = ["language", "runtime", "stdlib", "webserver", "auth"]
+DEFAULT_LAYER = {"reject": "language", "absent": "language", "assumed": "language",
+                 "runtime": "runtime", "neutral": "stdlib", "audited": "stdlib"}
+# Attempts whose layer is not their verdict's default, keyed by (CWE, verdict).
+LAYER_OVERRIDE = {
+    # absent because the standard library offers no such API, not because the language lacks a construct
+    **{(c, "absent"): "stdlib" for c in (611, 776, 917, 1333, 185, 732, 367, 15, 114, 426, 427, 494, 319,
+                                         326, 329, 323, 324, 325, 780, 347, 295, 297, 335, 336, 337, 1204,
+                                         918, 243, 560, 558)},
+    # neutral because of the language's own values or the runtime, not a library API
+    (170, "neutral"): "language", (597, "neutral"): "language", (176, "neutral"): "language",
+    (401, "neutral"): "runtime", (210, "neutral"): "runtime", (226, "neutral"): "runtime",
+    (244, "neutral"): "runtime", (1325, "neutral"): "runtime",
+}
+
+
+def layer_of(e):
+    if e["layer"]:
+        return e["layer"]
+    if e["verdict"] not in DEFAULT_LAYER:
+        return None
+    return LAYER_OVERRIDE.get((e["cwe"], e["verdict"]), DEFAULT_LAYER[e["verdict"]])
+
+
+# The 2025 CWE Top 25, in MITRE's order, for the claim table in the generated atlas.
+TOP25_2025 = [79, 89, 352, 862, 787, 22, 416, 125, 78, 94, 120, 434, 476, 121, 502, 122, 863, 20, 284,
+              200, 306, 918, 77, 639, 770]
 
 
 # Reusable attempt shapes for constructs Capstan does not have.
@@ -1035,18 +1074,60 @@ def write_doc(results):
     for e in E:
         if e["verdict"] == "logic":
             lines.append(f"| [{e['cwe']}](https://cwe.mitre.org/data/definitions/{e['cwe']}.html) | {e['name']} | {e['note']} |")
-    lines += ["", "## Full atlas", "", "| CWE | Weakness | Outcome | Detail |", "|---|---|---|---|"]
+    lines += ["", "## The 2025 CWE Top 25: where each prevention lives", "",
+              "Each weakness is counted by its weakest attempt. The layers are those of its prevented attempts:",
+              "**language** (the checker and type system), **runtime** (a check the compiler always emits, ending",
+              "in a safe stop), **stdlib** (the shipped builtins offer no API that can express it), **webserver**",
+              "(Topsail) and **auth** (Gangway and Mainmast). Capstan offers no listening or serving API except",
+              "declared entry points (assumption A2 of PROTECTED-BY-DEFAULT.md), so a program cannot route",
+              "around the webserver and authentication layers except through the audited `trust()`.", "",
+              "| Rank | CWE | Standing | Layers |", "|---|---|---|---|"]
+    for rank, c in enumerate(TOP25_2025, 1):
+        mine = [e for e in E if e["cwe"] == c]
+        if not mine:
+            lines.append(f"| {rank} | [{c}](https://cwe.mitre.org/data/definitions/{c}.html) | not yet in the atlas | |")
+            continue
+        lays = [l for l in LAYERS if any(layer_of(e) == l for e in mine)]
+        lines.append(f"| {rank} | [{c}](https://cwe.mitre.org/data/definitions/{c}.html) | {LABEL[worst[c]]} | {', '.join(lays) or '—'} |")
+    lines += ["", "## Full atlas", "", "| CWE | Weakness | Outcome | Layer | Detail |", "|---|---|---|---|---|"]
     for e in sorted(E, key=lambda x: (x["cwe"], x["verdict"])):
         detail = e["note"]
         if e["verdict"] in ("reject", "runtime") and e["expect"]:
             detail = (f"`{e['expect']}`. " + detail).strip()
-        lines.append(f"| [{e['cwe']}](https://cwe.mitre.org/data/definitions/{e['cwe']}.html) | {e['name']} | {LABEL[e['verdict']]} | {detail} |")
+        lines.append(f"| [{e['cwe']}](https://cwe.mitre.org/data/definitions/{e['cwe']}.html) | {e['name']} | {LABEL[e['verdict']]} | {layer_of(e) or '—'} | {detail} |")
     lines.append("")
     open(os.path.join(ROOT, "docs/CWE-ATLAS.md"), "w").write("\n".join(lines))
 
 
+def layer_problems():
+    """Every prevented attempt names one known layer; nothing else names one; every override applies."""
+    out = []
+    for e in E:
+        lay = layer_of(e)
+        if e["verdict"] in DEFAULT_LAYER and lay not in LAYERS:
+            out.append(f"CWE-{e['cwe']} {e['name']}: prevented, but its layer {lay!r} is not one of {LAYERS}")
+        if e["verdict"] not in DEFAULT_LAYER and e["layer"]:
+            out.append(f"CWE-{e['cwe']} {e['name']}: a {e['verdict']} attempt names layer {e['layer']!r}, but nothing removes it")
+    for key in LAYER_OVERRIDE:
+        if not any(e["cwe"] == key[0] and e["verdict"] == key[1] for e in E):
+            out.append(f"layer override {key} matches no attempt")
+    return out
+
+
 def main():
     failures = 0
+    for problem in layer_problems():
+        failures += 1
+        print("  FAIL  " + problem)
+    # the layer check must be able to fail: an unknown layer, and a gap that names one, are refused
+    for bad in (dict(cwe=1, name="probe", verdict="reject", code=None, expect=None, note="", layer="framework"),
+                dict(cwe=1, name="probe", verdict="gap", code=None, expect=None, note="", layer="language")):
+        E.append(bad)
+        refused = len(layer_problems()) > 0
+        E.pop()
+        if not refused:
+            failures += 1
+            print(f"  FAIL  the layer check accepted a {bad['verdict']} attempt with layer {bad['layer']!r}")
     with tempfile.TemporaryDirectory() as d:
         for e in E:
             err = check(e, d)
