@@ -497,7 +497,7 @@ it implements. Order follows dependency.
 | 6 | [Files and storage](RFC-schooner-files.md): capability file system, classification, format and provenance labels (D2, SF1–SF4) | draft | C-FS, C-INFO, C-TRUST |
 | 7 | [Networking](RFC-schooner-networking.md): authenticated-only stack, isolation response | draft; decisions NS1–NS8 in DESIGN-DECISIONS.md (PR #896) | C-NET, C-PARSE |
 | 8 | [Driver model and hardware containment](RFC-schooner-driver-model.md) | draft | C-DEV, C-HW |
-| 9 | Boot, update and supply chain | to write | C-BOOT, C-SUPPLY |
+| 9 | [Boot, update and supply chain](RFC-schooner-boot-supply.md) | draft | C-BOOT, C-SUPPLY |
 | 10 | [Identity](RFC-schooner-identity.md) | draft | C-AUTHN |
 | 11 | Session, Shroud and trusted path | to write | C-TRUST, C-WEB |
 | 12 | Audit and security response (isolation, investigation, tamper-evident log) | to write | C-NET response, all |
