@@ -745,7 +745,8 @@ def b_assert(c):
 _ID = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 def b_validate_ident(t): return t if 0 < len(t) <= 255 and _ID.match(t) else None
 def b_validate_int(t):
-    if not re.fullmatch(r"-?[0-9]+", t): return None
+    # canonical decimal only: no leading zeros, no "-0" (CWE-1389)
+    if not re.fullmatch(r"0|-?[1-9][0-9]*", t): return None
     v = int(t)
     return v if I64MIN <= v <= I64MAX else None
 def b_escape_c(t):

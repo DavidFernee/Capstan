@@ -95,7 +95,14 @@ static void test_validators(void) {
     CHECK(cap_validate_int(CAP_LIT("+1", 2)) == NULL);
     CHECK(cap_validate_int(CAP_LIT("1 ", 2)) == NULL);
     CHECK(cap_validate_int(CAP_LIT("0x10", 4)) == NULL);
-    v = cap_validate_int(CAP_LIT("-0", 2)); CHECK(v && *v == 0);
+    /* canonical decimal only (CWE-1389): "0" is accepted, but no leading zeros and no "-0" */
+    v = cap_validate_int(CAP_LIT("0", 1)); CHECK(v && *v == 0);
+    CHECK(cap_validate_int(CAP_LIT("-0", 2)) == NULL);
+    CHECK(cap_validate_int(CAP_LIT("010", 3)) == NULL);
+    CHECK(cap_validate_int(CAP_LIT("00", 2)) == NULL);
+    CHECK(cap_validate_int(CAP_LIT("-010", 4)) == NULL);
+    v = cap_validate_int(CAP_LIT("100", 3)); CHECK(v && *v == 100);
+    v = cap_validate_int(CAP_LIT("-10", 3)); CHECK(v && *v == -10);
     CHECK(cap_validate_ident(CAP_LIT("_a9", 3)) != NULL);
     CHECK(cap_validate_ident(CAP_LIT("9a", 2)) == NULL);
     CHECK(cap_validate_ident(CAP_LIT("a-b", 3)) == NULL);
