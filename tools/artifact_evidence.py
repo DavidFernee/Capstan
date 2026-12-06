@@ -81,6 +81,14 @@ def read_va(image, segs, va, n):
     return None
 
 
+def file_offset(image, va, n):
+    """The file offset of n bytes at virtual address va, from the PT_LOAD program headers."""
+    for off, vaddr, filesz, _memsz in segments(image):
+        if vaddr <= va and va + n <= vaddr + filesz:
+            return off + va - vaddr
+    raise RuntimeError("%#x..%#x is in no loaded segment's file bytes" % (va, va + n))
+
+
 def covered(image, syms, symbol):
     start = [a for a, n in syms if n == symbol]
     if len(start) != 1:
@@ -88,7 +96,26 @@ def covered(image, syms, symbol):
     after = sorted(a for a, n in syms if a > start[0])
     if not after:
         raise RuntimeError("no symbol after %s" % symbol)
-    return start[0], after[0], image[start[0] - BASE:after[0] - BASE]
+    o = file_offset(image, start[0], after[0] - start[0])
+    return start[0], after[0], image[o:o + after[0] - start[0]]
+
+
+# The instruction forms whose 4-byte operand the model leaves open, by the bytes just before the
+# operand: a rel32 is a jump or call displacement; a data address is an imm32 that must lie in
+# the data segment; anything else is a plain immediate. The record's kind must be this one.
+REL32_PREFIXES = ("e8", "e9") + tuple("0f " + "%02x" % c for c in range(0x80, 0x90))
+ADDRESS_PREFIXES = ("68", "49 c7 c3", "48 c7 c0")
+
+
+def derived_kind(data, o, segs):
+    before = data[max(0, o - 3):o].hex(" ")
+    raw, = struct.unpack_from("<I", data, o)
+    if any(before.endswith(p) for p in REL32_PREFIXES):
+        return "rel32"
+    in_data = any(vaddr <= raw < vaddr + memsz for off, vaddr, filesz, memsz in segs if vaddr >= 0x10000000)
+    if any(before.endswith(p) for p in ADDRESS_PREFIXES) and in_data:
+        return "data_address"
+    return "immediate"
 
 
 def model_bytes(root, src, symbol, tmp):
@@ -136,6 +163,10 @@ def check(root, rec, image, syms, mb):
             errs.append("open field at %d lies outside the covered bytes" % o)
             continue
         raw, = struct.unpack_from("<I", data, o)
+        dk = derived_kind(data, o, segs)
+        if dk != fld["kind"]:
+            errs.append("open field at %d is recorded as %s, but its instruction makes it %s" % (o, fld["kind"], dk))
+            continue
         if fld["kind"] == "rel32":
             rel = raw - (1 << 32) if raw >= 1 << 31 else raw
             target = start + o + 4 + rel
@@ -186,6 +217,23 @@ def main():
     bad[start - BASE + fixed] ^= 0x01
     if not check(root, rec, bytes(bad), syms, mb):
         errs.append("a copy with covered byte %d changed was not refused" % fixed)
+    # The same changed copy, with the record's whole-image digest updated to match it: the
+    # byte-level and model checks must still refuse it.
+    consistent = json.loads(json.dumps(rec))
+    consistent["artifact"]["sha256"] = hashlib.sha256(bytes(bad)).hexdigest()
+    if not check(root, consistent, bytes(bad), syms, mb):
+        errs.append("a changed copy with a matching whole-image digest was not refused")
+    # An open field's kind downgraded to a plain immediate must be refused.
+    weak = json.loads(json.dumps(rec))
+    for fld in weak["open_fields"]:
+        if fld["kind"] != "immediate":
+            raw, = struct.unpack_from("<I", data, fld["offset"])
+            for key in ("target_symbol", "data_hex"):
+                fld.pop(key, None)
+            fld["kind"], fld["value"] = "immediate", "%#x" % raw
+            break
+    if not check(root, weak, image, syms, mb):
+        errs.append("a record that downgrades an open field to an immediate was not refused")
     stale = json.loads(json.dumps(rec))
     stale["artifact"]["sha256"] = "0" * 64
     if not check(root, stale, image, syms, mb):
@@ -195,7 +243,7 @@ def main():
             print("artifact_evidence: " + e)
         return 1
     print("artifact_evidence: %s: %d covered bytes of %s match the record and the model (%d open, each resolved); "
-          "a changed byte and a stale record are refused" % (rec["artifact"]["sha256"][:16], len(data), rec["covered"]["symbol"], len(rec["open_fields"]) * 4))
+          "a changed byte (with or without a matching digest), a downgraded field and a stale record are refused" % (rec["artifact"]["sha256"][:16], len(data), rec["covered"]["symbol"], len(rec["open_fields"]) * 4))
     return 0
 
 
