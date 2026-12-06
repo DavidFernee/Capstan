@@ -256,7 +256,7 @@ holds no CAVP, ESV or CMVP certificate, and no laboratory has assessed it.**
   - three independent audits; the third found no critical or high findings.
 - **Not done yet:**
   - an SP 800-90B assessment of Seachest's own CPU-jitter entropy source, repaired on
-    3 December, on each platform to be validated;
+    3 December and walking 64 MiB since 4 December, on each platform to be validated;
   - CAVP and ESV certificates, and laboratory assessment;
   - a compile-time constant-time checker.
 

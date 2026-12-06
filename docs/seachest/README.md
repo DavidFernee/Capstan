@@ -4,9 +4,9 @@ Seachest is the cryptographic module of the Capstan programming language. It is 
 for FIPS 140-3 validation at overall Security Level 1. **It is not validated.** It holds
 no CAVP, ESV or CMVP certificate, and no laboratory has assessed it. This page says
 plainly what has been done and what has not, so that a reviewer at NIST, a laboratory or
-anywhere else knows where it stands. It describes Seachest 0.3.0 as of 3 December 2026,
-with the third audit's fixes (#814) in place and the repaired entropy source (#817) on
-main.
+anywhere else knows where it stands. It describes Seachest 0.3.0 as of 6 December 2026,
+with the third audit's fixes (#841, which carried #814's changes) in place, the repaired
+entropy source (#817) and its 64 MiB working set (#838) on main.
 
 | Document | For |
 | --- | --- |
@@ -68,7 +68,8 @@ public file is `api.cap`.
   - the compiler refuses calls to the module's internal functions from outside
     `lib/seachest/`;
   - it pins every file of `lib/seachest/` by SHA-256, so a modified, substituted or extra
-    module file is refused however its path is written;
+    module file is refused however its path is written (by the compiler and `capstan native
+    --x64`; the prototype `capstan native` drivers without `--x64` do not apply the pins);
   - only a build that passes `--seachest-tests` may reach the internals, and then only
     from Seachest's own tests (`tests/seachest/`) and the compiler (`compiler/`). Of the
     module's services, the failure-test service and the test-only indicators are limited
@@ -104,9 +105,10 @@ public file is `api.cap`.
     opaque-key rules all held up. It found 4 medium and 5 low findings, mostly about what
     the integrity test and the approved indicator attest to, and some places where the
     documents overclaimed. All are fixed: the builtins' indicator in #819, the sealed
-    region in #821, and the rest in #814, as described above.
+    region in #821, and the rest in #841 (which carried #814's changes), as described above.
 - **Continuous integration:** every check above runs on every change, against both the C
-  build and the native build.
+  build and the native build, except the timing evidence, of which CI runs only a short
+  check.
 
 ## Entropy: where it stands
 
@@ -127,10 +129,15 @@ public file is `api.cap`.
   - NIST's SP 800-90B tool had given that first version 3.58 bits per sample on one
     development machine. **That version is no longer in the module, and the figure does
     not apply to the shipped source.**
-  - The repaired source (#817) was measured with NIST's tool on GitHub's runners. On the
-    AMD EPYC Linux runners, a 16 MiB walk at 1,024 steps or more gave 5.5 to 7.3 bits per
-    sample, with the restart test passed. The cached 64 KiB / 64-step walk had given about
-    0.3.
+  - The repaired source (#817), with a 16 MiB walk, was measured with NIST's tool on
+    GitHub's runners. On the AMD EPYC Linux runners, 1,024 steps or more gave 5.5 to 7.3
+    bits per sample, with the restart test passed. The cached 64 KiB / 64-step walk had
+    given about 0.3.
+  - **Since 4 December the walk is 64 MiB on every platform (#838)**, after a macOS probe
+    gave the 16 MiB walk 4.1 to 4.3 bits per sample at 16,384 steps and the 64 MiB walk 5.2
+    and 6.0. The 16 MiB figures above are not an assessment of the shipped 64 MiB source,
+    whose SP 800-90B assessment is pending. Opening a module now needs about 125 MiB of
+    memory at peak ([GUIDE.md](GUIDE.md)).
   - On macOS, the C runtime's clock counted whole microseconds until #815, which reads the
     raw uptime clock instead (about 41 ns). Even with that clock, macOS results vary from
     run to run, and one run measured 2.39 bits, **below the H = 3 the module assumes**.
