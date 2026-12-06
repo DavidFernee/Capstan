@@ -104,7 +104,7 @@ with tempfile.TemporaryDirectory() as tmp:
         r = run([CAPSTANC, "native", "-o", out] + args, cwd)
         if r.returncode != 0:
             return "build failed: " + r.stdout + r.stderr
-        os.chmod(out, 0o755)
+        os.chmod(out, 0o700)
         p = run([out], cwd)
         return "%d %s" % (p.returncode, (p.stdout + p.stderr).strip())
 
