@@ -4200,10 +4200,16 @@ LbVal lb_field(LbState s, LbVal v, string sel) {
 }
 
 void lb_store(LbState s, LbVal target, string sel, LbVal val, Node at) {
-    // a heap write made under labelled branches (the function's own or its callers') is labelled
-    int p = lb_pc_of(s, s.fname, true);
+    // a heap write made under labelled branches (the function's own or its callers'), or through a
+    // reference a label chose, is labelled
+    int b = val.bits | lb_pc_of(s, s.fname, true) | target.bits;
     List<string> os = target.objs.keys();
-    for (int i = 0; i < os.len(); i += 1) { lb_add(s, os[i] + lb_sel(os[i], sel), val.bits | p, val.objs, at); }
+    for (int i = 0; i < os.len(); i += 1) {
+        int ob = b;
+        // shared state outlives the request: what one requester writes there is other users' data
+        if (s.shared.has(os[i]) && (ob & LB_REQ) != 0) { ob = ob | LB_OTHER; }
+        lb_add(s, os[i] + lb_sel(os[i], sel), ob, val.objs, at);
+    }
 }
 
 // A write that changes a collection's contents as a whole (remove, clear, sort): every summary
@@ -4245,6 +4251,13 @@ bool lb_source(string f) {
         || f == "workspace_read_file" || f == "display_receive" || f == "display_read_fd";
 }
 
+// Types whose values are references to objects (structs, collections, enums, and optionals of them);
+// any other value is copied and points nowhere.
+bool lb_ref_type(Type t) {
+    if (t.k == TY_OPT && t.args.len() > 0) { return lb_ref_type(t.args[0]); }
+    return t.k == TY_STRUCT || t.k == TY_LIST || t.k == TY_MAP || t.k == TY_ENUM || t.k == TY_ERR;
+}
+
 bool lb_collection(Type t) {
     if (t.k == TY_OPT && t.args.len() > 0) { return lb_collection(t.args[0]); }
     return t.k == TY_LIST || t.k == TY_MAP;
@@ -4271,6 +4284,7 @@ LbVal lb_call(LbState s, Node fnode, List<LbVal> args, Node at) {
 
 LbVal lb_expr(LbState s, Node e) {
     LbVal v = lb_expr_inner(s, e);
+    if (!lb_ref_type(ty_of(e)) && v.objs.keys().len() > 0) { v.objs = new Map<int>(); }
     // every Tainted value is outside data (D3), even one the analysis did not see arrive
     if (ty_of(e).k == TY_TAINT && v.bits == 0) { v.bits = LB_OTHER; }
     return v;
@@ -4383,7 +4397,7 @@ LbVal lb_expr_inner(LbState s, Node e) {
         }
         if (m == "keys") {
             LbVal ks = lb_field(s, recv, ".{k}");
-            LbVal fresh = lb_fresh(s, e, ks.bits | out.bits);
+            LbVal fresh = lb_fresh(s, e, ks.bits | out.bits | recv.bits);
             return fresh;
         }
         if (m == "get") {
@@ -4562,6 +4576,8 @@ void lb_stmt(LbState s, Node n) {
         lb_branch(s, wc, n);
         int saved = s.cur;
         s.cur = s.cur | wc.bits;
+        // the condition runs again after each pass, under its own previous answer
+        lb_expr(s, n.kids[0]);
         lb_stmt(s, n.kids[1]);
         s.cur = saved;
         return;
@@ -4572,6 +4588,7 @@ void lb_stmt(LbState s, Node n) {
         lb_branch(s, fc, n);
         int saved = s.cur;
         s.cur = s.cur | fc.bits;
+        lb_expr(s, n.kids[1]);
         lb_stmt(s, n.kids[2]);
         lb_stmt(s, n.kids[3]);
         s.cur = saved;
