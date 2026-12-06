@@ -156,6 +156,9 @@ def check(root, rec, image, syms, mb):
     for a, n in syms:
         names.setdefault(a, n)
     open_offsets = set()
+    offsets = [fld["offset"] for fld in rec["open_fields"]]
+    if len(offsets) != len(set(offsets)):
+        errs.append("an open field is listed more than once")
     for fld in rec["open_fields"]:
         o = fld["offset"]
         open_offsets.update(range(o, o + 4))
@@ -234,6 +237,10 @@ def main():
             break
     if not check(root, weak, image, syms, mb):
         errs.append("a record that downgrades an open field to an immediate was not refused")
+    dup = json.loads(json.dumps(rec))
+    dup["open_fields"].append(dict(dup["open_fields"][0]))
+    if not check(root, dup, image, syms, mb):
+        errs.append("a record listing an open field twice was not refused")
     stale = json.loads(json.dumps(rec))
     stale["artifact"]["sha256"] = "0" * 64
     if not check(root, stale, image, syms, mb):
@@ -243,7 +250,7 @@ def main():
             print("artifact_evidence: " + e)
         return 1
     print("artifact_evidence: %s: %d covered bytes of %s match the record and the model (%d open, each resolved); "
-          "a changed byte (with or without a matching digest), a downgraded field and a stale record are refused" % (rec["artifact"]["sha256"][:16], len(data), rec["covered"]["symbol"], len(rec["open_fields"]) * 4))
+          "a changed byte (with or without a matching digest), a downgraded or duplicated field and a stale record are refused" % (rec["artifact"]["sha256"][:16], len(data), rec["covered"]["symbol"], len(rec["open_fields"]) * 4))
     return 0
 
 
