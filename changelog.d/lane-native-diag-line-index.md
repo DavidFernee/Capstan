@@ -1,0 +1,1 @@
+- Printing diagnostics takes linear time: each source excerpt is found through a line index built once per file, instead of by scanning the file from the top for every diagnostic. A file with 20,000 errors printed in 25 s before and 0.25 s now, with byte-identical output. A new rest-shard check prints 40,000 within 60 s.

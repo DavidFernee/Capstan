@@ -93,6 +93,14 @@ if cmp -s "$ROOT/.github/copilot-instructions.md" "$ROOT/CLAUDE.md"; then ok ".g
 section "K0: complete CVE population, race patterns and kernel-specific memory projections"
 if out="$($PY "$ROOT/tests/k0/check.py" 2>&1)"; then ok "$out"; else bad "K0 study checks" "$out"; fi
 
+section "diagnostics: printing many of them takes linear time"
+# 40,000 errors in one file: each source excerpt is found through a line index built once, not by
+# scanning the file from the top (which took minutes). The bound is generous for slow runners.
+diag_src="$tmp/many_diags.cap"
+{ echo "int main() {"; for ((d = 0; d < 40000; d++)); do echo "    string k$d = \"AKIAIOSFODNN7EXAMPLE\";"; done; echo "    return 0;"; echo "}"; } >"$diag_src"
+diag_n="$(timeout 60 "$C" check "$diag_src" 2>&1 | grep -c 'error\[CWE-798\]')"
+if [[ "$diag_n" == 40000 ]]; then ok "40,000 diagnostics printed with their excerpts within 60 s"; else bad "many diagnostics" "expected 40000 CWE-798 errors within 60 s, got ${diag_n:-none}"; fi
+
 section "spec coverage: every language area has tests"
 if [[ "$GENERATED" == defer ]]; then
   if out="$($PY "$ROOT/tests/spec_coverage.py" --check-coverage 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "spec coverage" "$out"; fi
