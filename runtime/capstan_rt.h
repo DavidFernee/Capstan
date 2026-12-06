@@ -1219,6 +1219,9 @@ static int64_t *cap_validate_int(CapStr *t) {
     int neg = 0;
     if (t->len == 0) return NULL;
     if (t->data[0] == '-') { neg = 1; i = 1; if (t->len == 1) return NULL; }
+    /* canonical decimal only: no leading zeros and no "-0", so a component that reads "010" as
+       octal cannot see a different number from the one Capstan checked (CWE-1389) */
+    if (t->data[i] == '0' && (neg || t->len > i + 1)) return NULL;
     for (; i < t->len; i++) {
         unsigned char c = (unsigned char)t->data[i];
         if (c < '0' || c > '9') return NULL;

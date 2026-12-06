@@ -492,7 +492,12 @@ void lex_run(Lexer lx) {
         } else if (is_digit(c)) {
             int start2 = lx.pos;
             while (is_digit(peek_ch(lx, 0))) { lx.pos += 1; }
-            if (let v = validate_int(src.slice(start2, lx.pos))) {
+            // Source literals keep their meaning with leading zeros (007 is 7, as tests/accept/lexical.cap
+            // checks, and LANGUAGE-CORE's decimal value implies); validate_int() takes only the canonical form (CWE-1389),
+            // so the zeros are dropped first, keeping at least one digit.
+            int digits = start2;
+            while (digits + 1 < lx.pos && src.at(digits) == '0') { digits += 1; }
+            if (let v = validate_int(src.slice(digits, lx.pos))) {
                 add_tok(lx, T_INT, "", v);
             } else {
                 lex_error(lx, "integer literal does not fit in 64 bits [CWE-190]");
