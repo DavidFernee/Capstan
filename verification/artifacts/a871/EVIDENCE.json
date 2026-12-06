@@ -7,7 +7,7 @@
   },
   "compiler": {
     "revision": "9ca49a12bde147b264f2c2ca2fc6ae6eebd7aec4",
-    "note": "re-pinned for #877, which changed only how compiler/native.cap names input files (normalised, prefix-mapped); this artifact's bytes and digest are unchanged. First recorded at main 27ad1360",
+    "note": "re-pinned for #877, which changed how input files are named in the image (compiler/main.cap computes the normalised, prefix-mapped names; compiler/native.cap now takes that list); this artifact's bytes and digest are unchanged. First recorded at main 27ad1360",
     "native_cap": {
       "path": "compiler/native.cap",
       "sha256": "e2600526bf93db2dc52ce605ca7e2cadbf3ef330afaffb251aefdc782091d1ea"
@@ -19,8 +19,8 @@
   },
   "build": {
     "command": "from the repository root: capstanc native -o checked_add --rt lib/native/rt.cap --map checked_add.map verification/artifacts/a871/checked_add.cap",
-    "driver": "capstan native --x64 runs the same compiler, but passes the runtime as an absolute path ($ROOT/lib/native/rt.cap). The image records input file names as given, and those strings come before f's data in the data segment, so the driver's output depends on where the repository is checked out and does not reproduce the recorded digest. f's fixed bytes are the same either way; its three data-address fields (offsets 5, 103 and 111) move in 8-byte steps with the length of the recorded paths.",
-    "path_spelling": "The recorded digest holds only for the command above, run from the repository root with exactly these relative paths.",
+    "driver": "capstan native --x64 from the repository root reproduces the recorded digest (since #877): it runs the same compiler and maps the runtime's recorded name to lib/native/rt.cap and absolute source paths relative to the current directory. The image records each input's file name for run-time check messages, and those strings come before f's data in the data segment, so a different recorded name (for example the source given relative to another directory) gives a different image: f's fixed bytes stay the same, but its three data-address fields (offsets 5, 103 and 111) move in 8-byte steps with the length of the recorded names.",
+    "path_spelling": "The recorded digest holds for the command above run from the repository root, for any spelling of the same relative paths (capstanc normalises them, so ./lib/native/rt.cap is the same as lib/native/rt.cap), and for absolute paths with --path-prefix-map ROOT= where ROOT is the repository root.",
     "host": "Linux x86-64"
   },
   "artifact": {

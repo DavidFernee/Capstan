@@ -81,6 +81,14 @@ with tempfile.TemporaryDirectory() as tmp:
             images[label] = read(out)
     check(len(images) == 4 and len(set(images.values())) == 1,
           "driver executables differ: %s" % sorted((k, hashlib.sha256(v).hexdigest()[:16]) for k, v in images.items()))
+    # From a symlinked checkout, with the source given by its physical path.
+    link = os.path.join(tmp, "link")
+    os.symlink(a, link)
+    out = os.path.join(tmp, "via-link")
+    r = subprocess.run([os.path.join(link, "bin/capstan"), "native", "--x64", os.path.join(a, "t/ok.cap"), "-o", out],
+                       cwd=link, capture_output=True, text=True, env=dict(os.environ, PWD=link))
+    check(r.returncode == 0 and read(out) == images.get("a relative"),
+          "driver from a symlinked checkout differs: %s" % (r.stdout + r.stderr))
     for label, image in images.items():
         check(tmp.encode() not in image, "executable (%s) contains the checkout path" % label)
 
@@ -124,6 +132,9 @@ with tempfile.TemporaryDirectory() as tmp:
         ("whole segments only", rt + ["--path-prefix-map", a + "/t/over=z", overflow], want % overflow),
         ("an exact file", rt + ["--path-prefix-map", overflow + "=renamed.cap", overflow], want % "renamed.cap"),
         ("relative paths are normalised", rt + ["./t/../t/overflow.cap"], want % "t/overflow.cap"),
+        ("a NEW that normalises to nothing gives '.'", rt + ["--path-prefix-map", overflow + "=t/..", overflow], want % "."),
+        ("a trailing '/' in NEW is dropped", rt + ["--path-prefix-map", overflow + "=x/", overflow], want % "x"),
+        ("of equal OLDs the last wins", rt + ["--path-prefix-map", a + "=first", "--path-prefix-map", a + "/=last", overflow], want % "last/t/overflow.cap"),
     ]
     for label, args, expected in cases:
         got = message(args)
@@ -141,4 +152,4 @@ with tempfile.TemporaryDirectory() as tmp:
 if failures:
     print("\n".join(failures))
     sys.exit(1)
-print("native executables are location-independent: 2 checkouts, 5 spellings, %d prefix-map cases, 5 refusals" % 8)
+print("native executables are location-independent: 2 checkouts and a symlinked one, 5 spellings, %d prefix-map cases, 5 refusals" % len(cases))

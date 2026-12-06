@@ -9,7 +9,8 @@
 //
 // The native executable records each input's name, for run-time check messages. The name is
 // the path as given, normalised ("." and ".." segments resolved), with the longest matching
-// --path-prefix-map OLD replaced by NEW (an empty NEW leaves the rest of the path, relative).
+// --path-prefix-map OLD replaced by NEW (an empty NEW leaves the rest of the path, relative; of
+// equal OLDs the last given wins).
 // The same sources and compiler then give the same executable wherever the checkout is.
 //
 // --keep-checks keeps every run-time check, including those the range analysis
@@ -169,7 +170,7 @@ int main() {
             string old = "";
             if (eq > 0) { old = prefix_root(spec.slice(0, eq)); }
             if (eq < 0 || old == "") {
-                println("capstanc: --path-prefix-map needs OLD=NEW with a non-empty OLD");
+                println("capstanc: --path-prefix-map needs OLD=NEW, where OLD is a directory or file path that is not empty once normalised (\".\" is not accepted)");
                 return 2;
             }
             prefix_old.push(old);
@@ -233,8 +234,9 @@ string prefix_root(string raw) {
 }
 
 // The name a native executable records for an input path: the path normalised, with the
-// longest prefix_old that matches whole segments replaced by its prefix_new. An empty NEW
-// leaves the rest of the path, relative ("." if nothing is left).
+// longest prefix_old that matches whole segments replaced by its prefix_new (of equal OLDs, the
+// last given wins, as with gcc's -ffile-prefix-map). An empty NEW leaves the rest of the path,
+// relative. The result is never empty ("." instead).
 string recorded_name(string path, List<string> prefix_old, List<string> prefix_new) {
     string p = normal_path(path);
     int best = -1;
@@ -244,7 +246,7 @@ string recorded_name(string path, List<string> prefix_old, List<string> prefix_n
         if (!matches && p.len() > o.len() && p.slice(0, o.len()) == o) {
             matches = o.at(o.len() - 1) == '/' || p.at(o.len()) == '/';
         }
-        if (matches && (best < 0 || o.len() > prefix_old[best].len())) { best = i; }
+        if (matches && (best < 0 || o.len() >= prefix_old[best].len())) { best = i; }
     }
     if (best < 0) { return p; }
     string rest = p.slice(prefix_old[best].len(), p.len());
@@ -254,8 +256,18 @@ string recorded_name(string path, List<string> prefix_old, List<string> prefix_n
         if (rest == "") { return "."; }
         return rest;
     }
-    if (rest == "") { return normal_path(nw); }
-    return normal_path(nw + "/" + rest);
+    string name = nw + "/" + rest;
+    if (rest == "") { name = nw; }
+    return name_or_dot(normal_path(name));
+}
+
+// A normalised name never empty and never ending in '/' (unless it is "/"), so a run-time check
+// message always names something: "." for an empty name.
+string name_or_dot(string p) {
+    string q = p;
+    while (q.len() > 1 && q.at(q.len() - 1) == '/') { q = q.slice(0, q.len() - 1); }
+    if (q == "") { return "."; }
+    return q;
 }
 
 // Load, check and generate code for paths. Diagnostics go to standard output; the result
