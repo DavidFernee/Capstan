@@ -770,7 +770,7 @@ add(1389, "Incorrect parsing of numbers with different radices (leading zero)", 
     "would see a different value from the one Capstan checked. Before this, the attempt was recorded as a gap.")
 add(1389, "Incorrect parsing of numbers with different radices (negative zero)", "neutral",
     'int main() { if (let n = validate_int(taint("-0"))) { println(int_to_str(n)); } else { println("rejected"); } return 0; }', "rejected",
-    "'-0' has a second spelling of zero, which some parsers treat as a distinct value; it is refused.")
+    "'-0' is a second spelling of zero, which some parsers treat as a distinct value; it is refused.")
 add(158, "Improper neutralisation of a NUL byte in a path", "neutral",
     'int main() { Tainted p = taint("secret.txt") + taint_char(0) + taint(".png"); '
     'if (let v = validate_path(p)) { println("accepted"); } else { println("rejected"); } return 0; }', "rejected")
