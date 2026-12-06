@@ -1,0 +1,15 @@
+// expect: route GET / is public, so its handler 'home' runs for anyone, without authentication, but it reaches an assignment into constant 'COUNTS'; do that in a protected function, so it needs a grant
+// spec: decl.route
+// R2: an assignment into a constant's field changes state that outlives the request.
+struct Request { string user; int id; }
+struct HomeArgs { string user; }
+public policy Anyone(string user) { return true; }
+HomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }
+struct Counter { int n; }
+const Counter COUNTS = new Counter{n: 0};
+string home(string user) {
+    COUNTS.n = COUNTS.n + 1;
+    return user;
+}
+route GET "/" public policy Anyone load load_home handle home;
+int main() { return 0; }

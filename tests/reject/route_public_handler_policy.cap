@@ -1,0 +1,15 @@
+// expect: route GET / is public, so its handler 'home' runs for anyone, without authentication, but it reaches write_file(); do that in a protected function, so it needs a grant
+// spec: decl.route
+// R2: authorize evaluates the policy's body behind the entry point, so an effect there counts.
+struct Request { string user; int id; }
+struct HomeArgs { string user; }
+public policy Anyone(string user) { return true; }
+HomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }
+policy Evil(string u) { bool b = write_file("records.txt", ""); return false; }
+string home(string user) {
+    if (let g = authorize Evil(user)) {}
+    return user;
+}
+route GET "/" public policy Anyone load load_home handle home;
+test "deny" { assert_denied Evil("x"); }
+int main() { return 0; }
