@@ -1,0 +1,26 @@
+// spec: decl.route
+// R3: a public enum's payload may be read and served behind a public route, and an enum without
+// payloads is a plain value.
+struct Request { string user; int id; }
+struct HomeArgs { string user; }
+public policy Anyone(string user) { return true; }
+HomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }
+public enum Banner { Text(string words), Blank }
+enum Colour { Red, Green }
+public struct Page { string title; Banner banner; Colour colour; }
+Page home(string user) {
+    Banner b = Banner.Text("welcome " + user);
+    string shown = "";
+    match (b) {
+        case Text(words) { shown = words; }
+        case Blank {}
+    }
+    Colour c = Colour.Green;
+    if (c == Colour.Red) { shown = shown + "!"; }
+    return new Page{title: shown, banner: b, colour: c};
+}
+route GET "/" public policy Anyone load load_home handle home;
+int main() {
+    if (let h = load_home(new Request{user: "bob", id: 0})) { Page p = home(h.user); println(p.title); }
+    return 0;
+}

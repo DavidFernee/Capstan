@@ -288,6 +288,8 @@ class Parser:
             self.p += 1
             self.eat(";")
             return ("import", path)
+        if self.at("public") and self.at("enum", 1):  # `public enum` (R3)
+            self.p += 1
         if self.at("enum"):
             self.p += 1
             name = self.ident()
