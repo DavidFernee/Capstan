@@ -66,10 +66,10 @@ def records_from_atlas():
                 "source": None
             },
             "known_bypasses": {"status": "pending", "items": []},
-            # the layer that removes the weakness (tests/cwe/atlas.py LAYERS); the exact checker rule,
-            # builtin or runtime check within it is still to be mapped
-            "enforcement_point": ({"status": "mapped", "value": "layer:" + layer} if layer
-                                  else {"status": "pending", "value": None}),
+            "enforcement_point": {"status": "pending", "value": None},
+            # the layer that removes the weakness (tests/cwe/atlas.py LAYERS), or null when nothing does;
+            # the exact checker rule, builtin or runtime check within it is the enforcement point above
+            "layer": layer,
             "assumptions": assumptions
         })
     return records

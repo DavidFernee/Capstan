@@ -41,35 +41,43 @@ def add(cwe, name, verdict, code=None, expect=None, note="", layer=None):
 
 # Where each prevention lives (David, 7 December 2026: the claim must say what the language removes
 # and what the shipped libraries remove). A prevented attempt names exactly one layer:
-#   language   the checker and type system: refused at compile time, or the construct does not exist
+#   language   the checker and type system, including each builtin's typed contract that the checker
+#              enforces (sql_query's literal query, run()'s argument rules, Secret, Tainted): refused at
+#              compile time, or the construct does not exist (pointers, exceptions, classes, eval,
+#              #include, reflection)
 #   runtime    a check the compiler always emits, ending in a safe stop
-#   stdlib     the shipped builtins offer no API that can express the weakness (escapers, validators,
-#              parameterised queries, argument vectors, the file builtins, Seachest's approved-only
-#              cryptography, no XML, regex, network or dynamic-loading API)
-#   webserver  Topsail: the dispatcher and the upload and serving contract
-#   auth       Gangway and Mainmast: cookieless, signed, multi-factor authentication
-# Gaps, logic and design weaknesses and not-applicable entries have no layer: nothing removes them.
+#   stdlib     what the shipped library offers, or does not: a builtin whose output is safe (escapers,
+#              validators), or no API at all (no XML, deserialiser, signal handlers, file handles,
+#              weak hashes or random numbers, unchecked copies, shell, network, Seachest's approved-only
+#              cryptography); the checker's message for a missing name is only a hint
+#   webserver  Topsail: the dispatcher and the upload and serving contract (planned)
+#   auth       Gangway and Mainmast: cookieless, signed, multi-factor authentication (planned)
+# Gaps, logic and design weaknesses, not-applicable entries and audited escapes (the weakness can be
+# written, through trust()) have no layer: nothing removes them.
 LAYERS = ["language", "runtime", "stdlib", "webserver", "auth"]
 DEFAULT_LAYER = {"reject": "language", "absent": "language", "assumed": "language",
-                 "runtime": "runtime", "neutral": "stdlib", "audited": "stdlib"}
-# Attempts whose layer is not their verdict's default, keyed by (CWE, verdict).
+                 "runtime": "runtime", "neutral": "stdlib"}
+# Attempts whose layer is not their verdict's default, keyed by (CWE, verdict); each must match
+# exactly one attempt (a second attempt with the same pair needs its own add(..., layer=...)).
 LAYER_OVERRIDE = {
     # absent because the standard library offers no such API, not because the language lacks a construct
     **{(c, "absent"): "stdlib" for c in (611, 776, 917, 1333, 185, 732, 367, 15, 114, 426, 427, 494, 319,
                                          326, 329, 323, 324, 325, 780, 347, 295, 297, 335, 336, 337, 1204,
-                                         918, 243, 560, 558)},
-    # neutral because of the language's own values or the runtime, not a library API
-    (170, "neutral"): "language", (597, "neutral"): "language", (176, "neutral"): "language",
+                                         918, 243, 560, 558, 91, 502, 499, 364, 479, 404, 772, 775, 459)},
+    # refused only because no such builtin exists (the checker's message is a hint)
+    **{(c, "reject"): "stdlib" for c in (327, 328, 477, 330, 331, 338, 120, 242, 676)},
+    # neutral because of the language's own values, its types, or the runtime, not a library API
+    (170, "neutral"): "language", (597, "neutral"): "language", (214, "neutral"): "language",
     (401, "neutral"): "runtime", (210, "neutral"): "runtime", (226, "neutral"): "runtime",
     (244, "neutral"): "runtime", (1325, "neutral"): "runtime",
 }
 
 
 def layer_of(e):
-    if e["layer"]:
-        return e["layer"]
     if e["verdict"] not in DEFAULT_LAYER:
         return None
+    if e["layer"]:
+        return e["layer"]
     return LAYER_OVERRIDE.get((e["cwe"], e["verdict"]), DEFAULT_LAYER[e["verdict"]])
 
 
@@ -239,7 +247,7 @@ add(74, "Injection (generic)", "reject",
 add(77, "Command injection", "reject",
     "int main() { Tainted f = taint(\"x; reboot\"); run(\"tar -czf \" + f); return 0; }", "CWE-78")
 add(78, "OS command injection", "reject",
-    "int main() { system(\"ping 127.0.0.1\"); return 0; }", "CWE-78")
+    "int main() { system(\"ping 127.0.0.1\"); return 0; }", "CWE-78", layer="stdlib")
 add(78, "OS command injection (via run with untrusted argument)", "neutral",
     'int main() { run("ping", "--", taint("127.0.0.1; cat /etc/shadow")); return 0; }', "argv[2]=127.0.0.1; cat /etc/shadow",
     "No shell exists: the whole value stays one argument.")
@@ -695,9 +703,9 @@ add(178, "Improper handling of case sensitivity", "logic",
     'bool blocked(Tainted name) { return name == "admin"; }' + MAIN, note="Whether 'Admin' and 'admin' are the same name is a design decision.")
 add(180, "Incorrect behaviour order: validate before canonicalize", "na", note="No canonicalisation API.")
 add(345, "Insufficient verification of data authenticity", "na", note="No signature API yet.")
-add(353, "Missing support for integrity check", "neutral",
-    'int main() { string tag = hash("payload"); if (hash_verify("payload", tag)) { println("verified"); } return 0; }', "verified",
-    "hash() and hash_verify() are available. Integrity is opt-in.")
+add(353, "Missing support for integrity check", "logic",
+    'int main() { string tag = hash("payload"); if (hash_verify("payload", tag)) { println("verified"); } return 0; }',
+    note="hash() and hash_verify() are available, but checking integrity is the program's decision: a protocol that never checks it can be written. Before the layer review this attempt was recorded as neutral.")
 add(841, "Improper enforcement of behavioral workflow", "logic",
     "void ship(int order) { }\nvoid pay(int order) { }" + MAIN, note="Workflow order is a design decision; typestate checking is a possible future feature.")
 add(837, "Improper enforcement of a single, unique action", "logic", "void redeem(int voucher) { }" + MAIN, note="Business rule.")
@@ -1015,7 +1023,7 @@ LABEL = {
     "runtime": "Prevented: stopped safely at run time",
     "neutral": "Prevented: attempt compiles but has no effect",
     "assumed": "Prevented under a stated threat-model assumption",
-    "absent": "Inexpressible: the construct does not exist",
+    "absent": "Inexpressible: no such construct or API exists",
     "gap": "**Gap: can be written**",
     "audited": "Possible only through an audited escape hatch",
     "logic": "Logic or design decision: beyond any language",
@@ -1078,9 +1086,10 @@ def write_doc(results):
               "Each weakness is counted by its weakest attempt. The layers are those of its prevented attempts:",
               "**language** (the checker and type system), **runtime** (a check the compiler always emits, ending",
               "in a safe stop), **stdlib** (the shipped builtins offer no API that can express it), **webserver**",
-              "(Topsail) and **auth** (Gangway and Mainmast). Capstan offers no listening or serving API except",
-              "declared entry points (assumption A2 of PROTECTED-BY-DEFAULT.md), so a program cannot route",
-              "around the webserver and authentication layers except through the audited `trust()`.", "",
+              "(Topsail, planned) and **auth** (Gangway and Mainmast, planned). Capstan offers no listening or",
+              "serving API except declared entry points (assumption A2 of PROTECTED-BY-DEFAULT.md, enforced by R1",
+              "and by tests/unit/no_listener_api.py), so a program cannot route around those layers. A weakness",
+              "that is not yet prevented lists the layers of its prevented attempts as partial.", "",
               "| Rank | CWE | Standing | Layers |", "|---|---|---|---|"]
     for rank, c in enumerate(TOP25_2025, 1):
         mine = [e for e in E if e["cwe"] == c]
@@ -1088,7 +1097,10 @@ def write_doc(results):
             lines.append(f"| {rank} | [{c}](https://cwe.mitre.org/data/definitions/{c}.html) | not yet in the atlas | |")
             continue
         lays = [l for l in LAYERS if any(layer_of(e) == l for e in mine)]
-        lines.append(f"| {rank} | [{c}](https://cwe.mitre.org/data/definitions/{c}.html) | {LABEL[worst[c]]} | {', '.join(lays) or '—'} |")
+        shown = ', '.join(lays) or '—'
+        if lays and worst[c] in ("gap", "logic", "na", "audited"):
+            shown = "partial: " + shown
+        lines.append(f"| {rank} | [{c}](https://cwe.mitre.org/data/definitions/{c}.html) | {LABEL[worst[c]]} | {shown} |")
     lines += ["", "## Full atlas", "", "| CWE | Weakness | Outcome | Layer | Detail |", "|---|---|---|---|---|"]
     for e in sorted(E, key=lambda x: (x["cwe"], x["verdict"])):
         detail = e["note"]
@@ -1108,9 +1120,14 @@ def layer_problems():
             out.append(f"CWE-{e['cwe']} {e['name']}: prevented, but its layer {lay!r} is not one of {LAYERS}")
         if e["verdict"] not in DEFAULT_LAYER and e["layer"]:
             out.append(f"CWE-{e['cwe']} {e['name']}: a {e['verdict']} attempt names layer {e['layer']!r}, but nothing removes it")
-    for key in LAYER_OVERRIDE:
-        if not any(e["cwe"] == key[0] and e["verdict"] == key[1] for e in E):
-            out.append(f"layer override {key} matches no attempt")
+    for key, lay in LAYER_OVERRIDE.items():
+        hits = sum(1 for e in E if e["cwe"] == key[0] and e["verdict"] == key[1])
+        if hits != 1:
+            out.append(f"layer override {key} matches {hits} attempts, not exactly one")
+        if key[1] not in DEFAULT_LAYER:
+            out.append(f"layer override {key} names a verdict that nothing removes")
+        if lay not in LAYERS:
+            out.append(f"layer override {key} names unknown layer {lay!r}")
     return out
 
 
@@ -1128,6 +1145,11 @@ def main():
         if not refused:
             failures += 1
             print(f"  FAIL  the layer check accepted a {bad['verdict']} attempt with layer {bad['layer']!r}")
+    LAYER_OVERRIDE[(1, "reject")] = "stdlib"
+    if not layer_problems():
+        failures += 1
+        print("  FAIL  the layer check accepted an override that matches no attempt")
+    del LAYER_OVERRIDE[(1, "reject")]
     with tempfile.TemporaryDirectory() as d:
         for e in E:
             err = check(e, d)
