@@ -3277,6 +3277,80 @@ string rt_effect_node(Checker c, Node n, Map<int> seen) {
     return "";
 }
 
+// ---- protected by default at the boundary (docs/architecture/PROTECTED-BY-DEFAULT.md) ---------
+// R1: every entry point another actor can invoke names a policy or says public. Routes are the
+// only entry points today, and check_routes enforces R1 for them; a new entry facility (an API
+// endpoint, a form handler, a listener, a window) must get the same checks, R1 and R2. R2: code reachable from a public entry point
+// may act outside the program only inside a protected function, so only with a grant: an
+// unauthenticated actor reaches no critical effect (CWE-306).
+
+// The builtins code behind a public entry point may call: pure computation, reads of the
+// program's own inputs, and output to its own log. An allow-list, so a builtin added later
+// (a file write, a process, a query, a host handle) is refused there until it is classified.
+// Returns "" when f is allowed, or its name.
+string pe_builtin(string f) {
+    if (rt_effect_builtin(f) == "") { return ""; }
+    if (f == "print" || f == "println" || f == "flush" || f == "assert") { return ""; }
+    return f;
+}
+
+// The variable at the root of an assignment target or method receiver (x in x.f[i].g).
+string pe_root(Node n) {
+    Node cur = n;
+    while ((cur.k == N_FIELD || cur.k == N_INDEX) && cur.kids.len() > 0) { cur = cur.kids[0]; }
+    if (cur.k == N_VAR) { return cur.s; }
+    return "";
+}
+
+// The first critical effect reachable from f, not following calls into protected functions (they
+// need a grant, so an authorization check stands between them and the caller); "" if none.
+string pe_effect_fn(Checker c, Node f, Map<int> seen) {
+    if (seen.has(f.s)) { return ""; }
+    seen.set(f.s, 1);
+    if (f.s2 != "") { return ""; }
+    if (f.kids.len() <= f.n) { return ""; }
+    return pe_effect_node(c, f.kids[f.n], seen);
+}
+
+string pe_effect_node(Checker c, Node n, Map<int> seen) {
+    if (n.k == N_CALL) {
+        if (c.fns.has(n.s)) {
+            if (let g = c.fns.get(n.s)) {
+                string r = pe_effect_fn(c, g, seen);
+                if (r != "") { return r; }
+            }
+        } else {
+            string b = pe_builtin(n.s);
+            if (b != "") { return b + "()"; }
+        }
+    }
+    if (n.k == N_METHOD && n.kids.len() > 0) {
+        Type rt = ty_of(n.kids[0]);
+        bool user = false;
+        if (rt.k == TY_STRUCT) {
+            if (let g = c.fns.get(rt.name + "__" + n.s)) {
+                user = true;
+                string r = pe_effect_fn(c, g, seen);
+                if (r != "") { return r; }
+            }
+        }
+        // state that outlives the request: a constant's collection changed in place
+        string root = pe_root(n.kids[0]);
+        if (!user && !rt_read_method(n.s) && root != "" && c.consts.has(root)) {
+            return "a ." + n.s + "() that changes constant '" + root + "'";
+        }
+    }
+    if (n.k == N_ASSIGN && n.kids.len() > 0 && n.kids[0].k != N_VAR) {
+        string root = pe_root(n.kids[0]);
+        if (root != "" && c.consts.has(root)) { return "an assignment into constant '" + root + "'"; }
+    }
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        string r = pe_effect_node(c, n.kids[i], seen);
+        if (r != "") { return r; }
+    }
+    return "";
+}
+
 // The parameter types of f from index start.
 List<Type> rt_params(Node f, int start) {
     List<Type> out = new List<Type>();
@@ -3396,6 +3470,12 @@ void check_routes(Checker c, List<Node> decls) {
                 }
                 if (r.n == 1 && (h.s2 != "" || !rt_same(rt_params(h, 0), want))) {
                     error_at(c.ctx, hn, "CWE-862", "route " + key + ": the handler of a public route must be unprotected and take policy " + p.s + "'s parameters " + rt_list(want));
+                } else if (r.n == 1) {
+                    // R2: anyone can reach a public route, authenticated or not
+                    string eff = pe_effect_fn(c, h, new Map<int>());
+                    if (eff != "") {
+                        error_at(c.ctx, hn, "CWE-306", "route " + key + " is public, so its handler '" + h.s + "' runs for anyone, without authentication, but it reaches " + eff + "; do that in a protected function, so it needs a grant");
+                    }
                 }
                 if (let q = resp) {
                     if (!type_eq(q, ty_of(h))) { error_at(c.ctx, hn, "", "route " + key + ": handler '" + h.s + "' returns " + type_str(ty_of(h)) + ", but other routes' handlers return " + type_str(q)); }

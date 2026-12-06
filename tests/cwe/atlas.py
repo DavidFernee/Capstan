@@ -419,8 +419,19 @@ add(602, "Client-side enforcement of server-side security", "na", note="Architec
 add(287, "Improper authentication", "logic",
     'bool authenticate(Tainted user, Tainted pw) { return user == "admin"; }' + MAIN,
     note="Authentication logic is a design decision; a session and authentication framework is on the roadmap.")
-add(306, "Missing authentication for critical function", "gap",
-    "void delete_all_records() { }" + MAIN, note="An operation that touches no sensitive data value cannot be recognised as critical; it must be declared protected.")
+PUBLIC_ROUTE = "struct Request { string user; int id; }\nstruct HomeArgs { string user; }\npublic policy Anyone(string user) { return true; }\nHomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }\n"
+add(306, "Missing authentication for critical function (a public route deletes records)", "reject",
+    PUBLIC_ROUTE + 'string home(string user) { bool ok = write_file("records.txt", ""); return user; }\nroute GET "/" public policy Anyone load load_home handle home;' + MAIN,
+    "CWE-306", "R2 (docs/architecture/PROTECTED-BY-DEFAULT.md): a public entry point is unauthenticated code, so it may act outside the program only through a protected function, which needs a grant.")
+add(306, "Missing authentication for critical function (the effect two calls down)", "reject",
+    PUBLIC_ROUTE + 'void wipe() { run("rm", "--", "records.db"); }\nvoid tidy() { wipe(); }\nstring home(string user) { tidy(); return user; }\nroute GET "/" public policy Anyone load load_home handle home;' + MAIN,
+    "CWE-306", "The rule follows calls through every function the handler reaches.")
+add(306, "Missing authentication for critical function (shared state changed)", "reject",
+    PUBLIC_ROUTE + 'const List<string> VISITS = new List<string>();\nstring home(string user) { VISITS.push(user); return user; }\nroute GET "/" public policy Anyone load load_home handle home;' + MAIN,
+    "CWE-306", "State that outlives the request counts as a critical effect: a constant's collection changed in place.")
+add(306, "Missing authentication for critical function (an operation only the local user can call)", "neutral",
+    'void delete_all_records() { println("deleted"); }\nint main() { delete_all_records(); return 0; }', "deleted",
+    "No entry point reaches it: only main, run by the user the operating system authenticated (assumption A1 of PROTECTED-BY-DEFAULT.md), calls it, with that user's own authority. Another actor reaches a program only through a declared entry point (A2), and behind a public one R2 refuses the effect. Before R2 this attempt was recorded as a gap.")
 add(307, "Improper restriction of excessive authentication attempts", "logic",
     'bool try_login(Tainted pw) { return verify_password(pw, "cap1$pbkdf2-sha256$600000$00$00"); }' + MAIN, note="Rate limiting is a design decision (the slow password hash already limits guessing speed).")
 add(308, "Use of single-factor authentication", "na", note="Design concern.")
