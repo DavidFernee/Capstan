@@ -1,6 +1,6 @@
 # RFC: Schooner Audit and Security Response
 
-**Status:** draft for David's review; nothing here is implemented or proved
+**Status:** decisions AU-D1 to AU-D4 approved by David (7 December 2026); nothing here is implemented or proved
 **Date:** 2026-12-07
 **Programme:** Schooner
 **Suite position:** RFC 12 of the Schooner suite ([attack-class closure](RFC-schooner-attack-class-closure.md) §8)
@@ -95,14 +95,16 @@ Responses are immediate, automatic, and bounded.
 | Locating a compromise | §5 provenance tracing |
 | Continuous improvement | §5 feedback into AC-D13 |
 
-## 7. Decisions for David
+## 7. Decisions (David, 7 December 2026)
 
-| ID | Question | Recommendation |
-|---|---|---|
-| AU-D1 | **Hash-chained, hardware-anchored, off-device-replicated audit,** with no authority anywhere to delete or rewrite entries. | Yes |
-| AU-D2 | **Fail closed when audit cannot record:** no new security-relevant actions until it can. | Yes |
-| AU-D3 | **Automatic, bounded response:** isolation only of authenticated senders, aggregated investigations, restoration only by a recorded administrator decision. | Yes |
-| AU-D4 | **Audit events are classified** at the level of what they concern, and reading them is audited. | Yes |
+David approved all four decisions on 7 December 2026.
+
+| ID | Decision |
+|---|---|
+| AU-D1 | **Hash-chained, hardware-anchored, off-device-replicated audit,** with no authority anywhere to delete or rewrite entries. |
+| AU-D2 | **Fail closed when audit cannot record:** no new security-relevant actions until it can. |
+| AU-D3 | **Automatic, bounded response:** isolation only of authenticated senders, aggregated investigations, restoration only by a recorded administrator decision. |
+| AU-D4 | **Audit events are classified** at the level of what they concern, and reading them is audited. |
 
 ## 8. Work packages
 
@@ -115,4 +117,4 @@ Responses are immediate, automatic, and bounded.
 
 ## 9. Status
 
-Draft. Nothing here is implemented or proved.
+Decisions approved; the rest is a draft. Nothing here is implemented or proved.
