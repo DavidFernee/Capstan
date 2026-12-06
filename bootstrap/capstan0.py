@@ -822,7 +822,7 @@ def b_validate_path(t):
     # each segment names exactly the file it spells on every target: see cap_path_segment_ok
     if not t or len(t) > 4096 or t[0] in ("/", "-"): return None
     for seg in t.split("/"):
-        if not re.fullmatch(r"[A-Za-z0-9_.-]{1,255}", seg) or seg == "." or seg.startswith("..") or seg.endswith("."): return None
+        if not re.fullmatch(r"[A-Za-z0-9_.-]{1,255}", seg) or seg == "." or seg.startswith(("..", "._")) or seg.endswith("."): return None
         if re.fullmatch(r"(?i:con|prn|aux|nul|com[0-9]|lpt[0-9])", seg.split(".")[0]): return None
     return t
 def b_validate_range(t, lo, hi):

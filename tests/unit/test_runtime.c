@@ -186,7 +186,7 @@ static void test_paths(void) {
     const char *bad[] = {"", "/etc/passwd", "..", ".", "../x", "a/../b", "a/..", "a/./b", "./a", "a//b", "a/", "/",
                          "a b", "a\\b", "~root", "C:x", "a;b", "$HOME", "a\nb", "caf\xc3\xa9",
                          /* all-dot and ".."-prefixed names (CWE-32, CWE-33) and the resource fork (CWE-72) */
-                         "...", "....", "a/...", "..x", "file/..namedfork/rsrc", "..namedfork",
+                         "...", "....", "a/...", "..x", "file/..namedfork/rsrc", "..namedfork", "._file", "dir/._x",
                          /* trailing dots, which Windows strips (CWE-42, CWE-43) */
                          "file.", "file....", "dir./x",
                          /* Windows device names, in any case, with or without an extension (CWE-66, CWE-67) */

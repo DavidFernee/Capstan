@@ -1275,13 +1275,16 @@ static int cap_upper_ascii(unsigned char c) { return (c >= 'a' && c <= 'z') ? c 
    - never "." or "..", nor any name beginning "..", such as "...", which some Windows and FTP layers
      collapse into "..\..", or "..namedfork", which macOS resolves to a file's resource fork
      (CWE-32, CWE-33, CWE-72);
+   - not "._" followed by anything: macOS keeps a file's resource fork and extended attributes in
+     the AppleDouble file "._name" on volumes without native forks (SMB, FAT, exFAT), so writing it
+     changes another file (CWE-72);
    - no trailing '.', which Windows strips, so that "file." would alias "file" (CWE-42, CWE-43);
    - not a Windows device name (CON, PRN, AUX, NUL, COM0-9, LPT0-9, with or without an extension,
      in any case), which opens the device rather than a file (CWE-66, CWE-67);
    - at most 255 bytes, the longest component any supported filesystem stores. */
 static bool cap_path_segment_ok(const char *s, int64_t n) {
     if (n == 0 || n > 255) return false;
-    if (s[0] == '.' && (n == 1 || s[1] == '.')) return false;
+    if (s[0] == '.' && (n == 1 || s[1] == '.' || s[1] == '_')) return false;
     if (s[n - 1] == '.') return false;
     int64_t stem = 0;
     while (stem < n && s[stem] != '.') stem++;
