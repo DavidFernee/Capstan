@@ -1,0 +1,109 @@
+{
+  "issue": "#871",
+  "status": "evidence inputs for the in-logic correspondence; not a theorem",
+  "source": {
+    "path": "verification/artifacts/a871/checked_add.cap",
+    "sha256": "e3c847df529958e50a7848dffeec5df37d403a1803d62f9cdc8c917a8784796f"
+  },
+  "compiler": {
+    "revision": "27ad136044529b1583c6f4299a12eebdd1f1538d",
+    "note": "main at the time of recording; this branch adds only the source, this record and the checker",
+    "native_cap": {
+      "path": "compiler/native.cap",
+      "sha256": "d01cc66f4ce9192ef73d12716689fd4cbce24d545d87b02498fa9cb35d23f573"
+    },
+    "runtime": {
+      "path": "lib/native/rt.cap",
+      "sha256": "095aed4ca4d6ff4aa26bbae3954efa404a0b8020e77f6cfe1a51596e53ef591e"
+    }
+  },
+  "build": {
+    "command": "from the repository root: capstanc native -o checked_add --rt lib/native/rt.cap --map checked_add.map verification/artifacts/a871/checked_add.cap",
+    "driver": "capstan native --x64 runs the same compiler, but passes the runtime as an absolute path ($ROOT/lib/native/rt.cap). The image records input file names as given, and those strings come before f's data in the data segment, so the driver's output depends on where the repository is checked out and does not reproduce the recorded digest. f's fixed bytes are the same either way; its three data-address fields (offsets 5, 103 and 111) move in 8-byte steps with the length of the recorded paths.",
+    "path_spelling": "The recorded digest holds only for the command above, run from the repository root with exactly these relative paths.",
+    "host": "Linux x86-64"
+  },
+  "artifact": {
+    "sha256": "d9c5070c5d4677a039a187ee5e1683bd139527d109d833151ba1283212dc4c5b",
+    "size": 133448,
+    "exit_status": 2
+  },
+  "covered": {
+    "symbol": "f",
+    "start": "0x400d6d",
+    "end": "0x400e46",
+    "length": 217,
+    "bytes": "554889e568f815001049c7c300000010493ba3501000000f82887b01004881ec180000000f1f44000048b8d8fcffffffffff7f488985f0ffffff48c7c020030000488985e8ffffff488b85f0ffffff50488b85e8ffffff4889c1584801c80f811f00000048c7c0d81500105048c7c0c01500105048c7c00700000050e8d22200000f0b488985e0ffffff488b85e0ffffff5048c7c0000000004889c1584839c80f9cc0480fb6c04885c00f841100000048c7c0010000004889ec5dc3e90000000048c7c0020000004889ec5dc348c7c0000000004889ec5dc3",
+    "sha256": "fbe7399997b31b5b9a6687553136fc1ea78d9f1b17ee08aa925d01c47b9af7ca",
+    "range_rule": "from f's address in the emitted map to the next symbol's address; the file offset is read from the PT_LOAD program headers"
+  },
+  "open_fields": [
+    {
+      "offset": 5,
+      "kind": "data_address",
+      "meaning": "frame descriptor pushed by the prologue (push imm32)",
+      "value": "0x100015f8",
+      "data_hex": "0000000000000000"
+    },
+    {
+      "offset": 12,
+      "kind": "data_address",
+      "meaning": "data base loaded into r11 for the stack-limit check (mov r11, imm32)",
+      "value": "0x10000000",
+      "data_hex": "0000000000000000"
+    },
+    {
+      "offset": 19,
+      "kind": "immediate",
+      "value": "0x1050",
+      "meaning": "offset of the stack limit from the data base (cmp rsp, [r11 + disp32])"
+    },
+    {
+      "offset": 25,
+      "kind": "rel32",
+      "target_symbol": "rt:stack_overflow",
+      "meaning": "jb to the stack-overflow stop"
+    },
+    {
+      "offset": 103,
+      "kind": "data_address",
+      "meaning": "panic message: length-prefixed 'integer overflow in +'",
+      "value": "0x100015d8",
+      "data_hex": "1500000000000000696e7465676572206f766572666c6f7720696e202b"
+    },
+    {
+      "offset": 111,
+      "kind": "data_address",
+      "meaning": "panic CWE: length-prefixed 'CWE-190'",
+      "value": "0x100015c0",
+      "data_hex": "07000000000000004357452d313930"
+    },
+    {
+      "offset": 119,
+      "kind": "immediate",
+      "value": "0x7",
+      "meaning": "panic location: source line 7, the checked addition"
+    },
+    {
+      "offset": 125,
+      "kind": "rel32",
+      "target_symbol": "rt_panic",
+      "meaning": "call to the runtime panic routine"
+    }
+  ],
+  "assumptions": [
+    "The Linux loader maps the first PT_LOAD segment (read, execute) at virtual address 0x400000 from file offset 0, and the data segment at 0x10000000, as the ELF program headers say; no position-independent relocation is applied at load.",
+    "Execution of f starts at its map address with a return address on the stack, as main's call provides; rbp, rsp and the stack limit at [data base + 0x1050] are as the runtime's _start sets them.",
+    "The frame descriptor at 0x100015f8 and the words at the data base 0x10000000 are zero in the file and written by the runtime at start-up; the correspondence treats them as values set before f runs, not as file contents.",
+    "rt_panic does not return: it flushes output and requests exit with status 101 through Linux exit_group. A trap follows every native panic call (#860), so a handler that returned would fault rather than continue into the success path.",
+    "rt:stack_overflow does not return into f: it writes its CWE-674 message to standard error and issues Linux exit_group(101) (compiler/native.cap, emit_stack_overflow). No trap follows that system call, so its non-return rests on the kernel honouring exit_group.",
+    "The covered slice is f alone. main, the runtime, the data segment beyond the recorded fields, and the ELF header are outside it."
+  ],
+  "path_note": "f has no inputs (and the source makes no calls; the covered bytes include the call to rt_panic on the overflow path), so this artifact's execution takes the normal path: 9223372036854775000 + 800 = 9223372036854775800 is representable, s < 0 is false, and f returns 2. The overflow panic sequence is part of the covered bytes, but this pinned function never reaches it; the theorem increment covers both outcomes of the checked addition at the instruction level.",
+  "not_claimed": [
+    "any property of other functions, other sources, other compiler revisions or other targets",
+    "that the comparison with the model is itself proved; it is executed by tools/artifact_evidence.py",
+    "correctness of main, the runtime, the loader or the kernel"
+  ],
+  "check": "python3 -I tools/artifact_evidence.py . build/capstanc <tmpdir>; it also checks each open field's kind against its instruction"
+}
