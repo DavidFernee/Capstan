@@ -468,7 +468,7 @@ work, on 7 December 2026.
 | AC-D6 | OS0's reviewed labels are relabelled independently before any figure from the study is published. |
 | AC-D7 | **Software first.** Schooner is a software operating system on existing hardware at first. Hardware work (CHERI, custom Schooner hardware) begins only once Capstan, Schooner and the rest of the ecosystem are production ready. Until then, hardware classes are handled by the software mitigations in C-HW and by choosing certified hardware. |
 | AC-D8 | The denial-of-service mechanisms DS1 to DS5 (section 7a) are approved, including authenticated-only connections (DS2). David asked to examine botnets further. |
-| AC-D9 | Botnet defence (section 7a): Schooner's allow-list is pushed upstream to switches and, by agreement, to the provider's edge routers (DS6), and hosts use moving, keyed addresses (DS7). The networking RFC works out the details with Capstan's networking libraries. |
+| AC-D9 | Botnet defence (section 7a): Schooner's allow-list is pushed upstream to switches and, by agreement, to the provider's edge routers (DS6), and hosts use moving, keyed addresses (DS7). Approved for now: David will revisit both when the networking RFC is written, and that RFC works out the details with Capstan's networking libraries. |
 
 ## 10. Work packages
 
