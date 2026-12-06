@@ -2,3 +2,5 @@
   DS1–DS11 into one stack design: enrolment and key schedule, authenticate-before-parse framing,
   layer-by-layer profiles, gateways for hosts outside Schooner, names, time and updates over
   authenticated channels, the egress policy and the security response, with open points for David.
+- Schooner: record networking decisions NW-D1 to NW-D3: port 80 closed entirely (egress on 443 only),
+  IPv6 only, and six connections per site as the starting limit.
