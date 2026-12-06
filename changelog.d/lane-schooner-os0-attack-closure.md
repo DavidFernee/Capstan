@@ -15,3 +15,5 @@
   every peer is enrolled beforehand, so an unknown sender's packet is dropped after one table lookup.
 - Schooner: botnet defence in the attack-class closure RFC (DS6 to DS9): the enrolled-endpoint
   allow-list pushed upstream, moving keyed addresses, private links, and egress limits.
+- Schooner: public-internet egress limited to ports 80 and 443, with per-destination rate caps and
+  isolation on burst behaviour (DS10, AC-D10).
