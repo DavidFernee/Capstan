@@ -440,6 +440,9 @@ add(306, "Missing authentication for critical function (a grant of a public poli
 add(306, "Missing authentication for critical function (a constant changed through an alias)", "reject",
     PUBLIC_ROUTE + 'const List<string> VISITS = new List<string>();\nvoid add(List<string> l, string u) { l.push(u); }\nstring home(string user) { add(VISITS, user); return user; }\nroute GET "/" public policy Anyone load load_home handle home;' + MAIN,
     "CWE-306", "A constant that is not a plain value may be used behind a public entry point only through reads that end in a plain value, so no alias, parameter, return value or method can change it.")
+add(306, "Missing authentication for critical function (a constant changed through an enum payload)", "reject",
+    PUBLIC_ROUTE + 'struct Ctr { int n; }\nenum Holder { Has(Ctr c), Nothing }\nconst Holder H = Holder.Has(new Ctr{n: 0});\nstring home(string user) { match (H) { case Has(c) { c.n = c.n + 1; } case Nothing { } } return user; }\nroute GET "/" public policy Anyone load load_home handle home;' + MAIN,
+    "CWE-306", "An enum whose variant carries a struct or a collection is a reference: a match binding reaches into the payload.")
 add(306, "Missing authentication for critical function (an entry point with no policy)", "reject",
     PUBLIC_ROUTE + 'string home(string user) { return user; }\nroute GET "/" load load_home handle home;' + MAIN,
     "expected 'policy'", "R1: a route must name a policy, or say public policy; there is no form without one.")

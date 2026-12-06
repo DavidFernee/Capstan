@@ -10,6 +10,7 @@ struct Page { string title; int views; }
 const string GREETING = "home for ";
 const Page HOME = new Page{title: "Home", views: 0};
 const List<string> MENU = new List<string>();
+const Map<int> LIMITS = new Map<int>();
 void Page__bump(Page self) { self.views = self.views + 1; }
 public policy Anyone(string user) { return true; }
 policy Admin(Staff s) { return s.admin; }
@@ -21,8 +22,12 @@ string home(string user) {
     Page mine = new Page{title: HOME.title, views: MENU.len()};
     mine.bump();
     parts.push(GREETING);
+    // a constant map looked up to an optional plain value; a constant passed whole to join()
+    int limit = 3;
+    if (let l = LIMITS.get(user)) { limit = l; }
+    string menu = join(MENU, ",");
     parts.push(user);
-    println("visit by " + user + " on " + mine.title + " " + int_to_str(mine.views));
+    println("visit by " + user + " on " + mine.title + " " + int_to_str(mine.views) + " limit " + int_to_str(limit) + menu);
     Staff me = new Staff{id: user.len(), admin: false};
     if (let g = authorize Admin(me)) {
         if (reset(g, me)) { parts.push(" (reset)"); }

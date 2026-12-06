@@ -3296,10 +3296,25 @@ string pe_builtin(string f) {
     return f;
 }
 
-// Values that cannot be changed through a reference: a constant of such a type is safe to use.
-bool pe_value_type(Type t) {
-    return t.k == TY_INT || t.k == TY_BOOL || t.k == TY_STR || t.k == TY_TAINT || t.k == TY_ENUM
-        || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV;
+// Values that cannot be changed through a reference: a constant of such a type is safe to use. An
+// enum is one only if no variant carries anything else (a match binding is a reference into the
+// payload), and an optional only if its value is one.
+bool pe_value_type_c(Checker c, Type t, int depth) {
+    if (t.k == TY_INT || t.k == TY_BOOL || t.k == TY_STR || t.k == TY_TAINT || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV) { return true; }
+    if (depth > 16) { return false; }
+    if (t.k == TY_OPT && t.args.len() == 1) { return pe_value_type_c(c, t.args[0], depth + 1); }
+    if (t.k == TY_ENUM) {
+        if (let en = c.enums.get(t.name)) {
+            for (int v = 0; v < en.kids.len(); v += 1) {
+                Node vn = en.kids[v];
+                for (int f = 0; f < vn.kids.len(); f += 1) {
+                    if (!pe_value_type_c(c, ty_of(vn.kids[f]), depth + 1)) { return false; }
+                }
+            }
+            return true;
+        }
+    }
+    return false;
 }
 
 // The constant at the root of a chain of field reads, indexing and read-only methods (C in
@@ -3340,7 +3355,7 @@ string pe_effect_node(Checker c, Node n, Map<int> seen) {
     }
     // a read of a constant down to a plain value: only the subscripts and arguments can act
     if ((n.k == N_GETF || n.k == N_INDEX || (n.k == N_METHOD && rt_read_method(n.s))) && n.kids.len() > 0
-        && pe_value_type(ty_of(n)) && pe_const_root(c, n) != "") {
+        && pe_value_type_c(c, ty_of(n), 0) && pe_const_root(c, n) != "") {
         Node cur = n;
         while (cur.kids.len() > 0 && (cur.k == N_GETF || cur.k == N_INDEX || (cur.k == N_METHOD && rt_read_method(cur.s)))) {
             for (int i = 1; i < cur.kids.len(); i += 1) {
@@ -3351,7 +3366,7 @@ string pe_effect_node(Checker c, Node n, Map<int> seen) {
         }
         return "";
     }
-    if (n.k == N_VAR && c.consts.has(n.s) && !pe_value_type(ty_of(n))) {
+    if (n.k == N_VAR && c.consts.has(n.s) && !pe_value_type_c(c, ty_of(n), 0)) {
         return "a reference to constant '" + n.s + "', through which it could be changed";
     }
     if (n.k == N_CALL) {
@@ -3363,6 +3378,14 @@ string pe_effect_node(Checker c, Node n, Map<int> seen) {
         } else {
             string b = pe_builtin(n.s);
             if (b != "") { return b + "()"; }
+            // the allowed builtins change none of their arguments, so a constant may be passed whole
+            for (int i = 0; i < n.kids.len(); i += 1) {
+                Node a = n.kids[i];
+                if (a.k == N_VAR && c.consts.has(a.s)) { continue; }
+                string r = pe_effect_node(c, a, seen);
+                if (r != "") { return r; }
+            }
+            return "";
         }
     }
     if (n.k == N_METHOD && n.kids.len() > 0) {

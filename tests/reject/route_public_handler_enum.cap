@@ -1,0 +1,20 @@
+// expect: route GET / is public, so its handler 'home' runs for anyone, without authentication, but it reaches a reference to constant 'H', through which it could be changed; do that in a protected function, so it needs a grant
+// spec: decl.route
+// R2: an enum whose variant carries a struct is a reference, since a match binding reaches into
+// the payload, so a constant of that enum may not be matched on behind a public entry point.
+struct Request { string user; int id; }
+struct HomeArgs { string user; }
+public policy Anyone(string user) { return true; }
+HomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }
+struct Ctr { int n; }
+enum Holder { Has(Ctr c), Nothing }
+const Holder H = Holder.Has(new Ctr{n: 0});
+string home(string user) {
+    match (H) {
+        case Has(c) { c.n = c.n + 1; }
+        case Nothing { }
+    }
+    return user;
+}
+route GET "/" public policy Anyone load load_home handle home;
+int main() { return 0; }
