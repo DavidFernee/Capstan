@@ -1,6 +1,6 @@
 # RFC: Schooner Memory and Resource Accounting
 
-**Status:** draft for David's review; nothing here is implemented or proved
+**Status:** decisions MR-D1 to MR-D6 approved by David (7 December 2026); nothing here is implemented or proved
 **Date:** 2026-12-07
 **Programme:** Schooner
 **Suite position:** RFC 4 of the Schooner suite ([attack-class closure](RFC-schooner-attack-class-closure.md) §8)
@@ -63,6 +63,26 @@ overcommit, so there is never a moment when the system has promised more memory 
 therefore **no out-of-memory killer** choosing a victim. A domain that wants more memory asks its
 supervisor, which grants it from its own budget or refuses. A refusal is an ordinary error the
 domain handles; nothing else is affected.
+
+### 4.1a Every program has a fixed memory budget, known in advance
+
+Every program starts with a fixed memory budget and can never draw more (David, 7 December 2026).
+The budget is set before the program runs, in one of two ways:
+
+1. **Computed.** Where a program's code has no unbounded recursion and no allocation whose size
+   depends on unbounded input, the Capstan compiler computes a worst-case memory bound, as tools for
+   safety-critical avionics software do. The budget is that bound. The approach follows the
+   dimensioned resource contract in the
+   [compositional resource analysis survey](../research/COMPOSITIONAL-RESOURCE-ANALYSIS-SURVEY.md).
+2. **Declared.** Where no bound can be computed (a program whose memory depends on the size of the
+   document it opens, say), the program declares its maximum in its manifest. Testing checks the
+   declaration against measured peak use, and a declaration below measured use fails the build.
+
+At run time the budget is a hard limit. An allocation that would exceed it is refused, and the
+refusal is an ordinary error the program must handle: Capstan's types require it, so it cannot be
+ignored. Nothing crashes and nothing outside the program is affected. A program may ask its supervisor
+for more, which the supervisor grants from its own budget or refuses (§4.1); the manifest can say
+whether a program is allowed to ask at all.
 
 ### 4.2 The memory service
 
@@ -143,15 +163,18 @@ wedges) by construction.
 | CO-DON | **Client pays:** every unit a service spends on a request is drawn from that request's client budget or donated memory |
 | CO-RECL | **Reclamation is complete:** after teardown, every unit the domain held is back in the budget it came from |
 
-## 9. Decisions for David
+## 9. Decisions (David, 7 December 2026)
 
-| ID | Question | Recommendation |
-|---|---|---|
-| MR-D1 | **No overcommit and no out-of-memory killer:** every byte is backed before use; a refused request is an ordinary error. | Yes |
-| MR-D2 | **Clients pay for service work,** including memory they donate for any per-client state a service keeps. | Yes |
-| MR-D3 | **Linear, hierarchical budgets** for every resource kind in §3, with conservation proved (P-BUD, CO-RES). | Yes |
-| MR-D4 | **No swap at first;** if added later, encrypted with a per-boot key and charged to the swapping domain. | Yes |
-| MR-D5 | **Budget figures are classified data,** readable only by the supervisor or by policy. | Yes |
+David approved all five proposed decisions on 7 December 2026, and added MR-D6.
+
+| ID | Decision |
+|---|---|
+| MR-D1 | **No overcommit and no out-of-memory killer:** every byte is backed before use; a refused request is an ordinary error. |
+| MR-D2 | **Clients pay for service work,** including memory they donate for any per-client state a service keeps. |
+| MR-D3 | **Linear, hierarchical budgets** for every resource kind in §3, with conservation proved (P-BUD, CO-RES). |
+| MR-D4 | **No swap at first;** if added later, encrypted with a per-boot key and charged to the swapping domain. |
+| MR-D5 | **Budget figures are classified data,** readable only by the supervisor or by policy. |
+| MR-D6 | **Every program has a fixed memory budget set in advance** (§4.1a): computed by the compiler where a worst-case bound exists, otherwise declared in the manifest and checked against measured use in testing, and never exceeded at run time. |
 
 ## 10. Work packages
 
@@ -162,9 +185,11 @@ wedges) by construction.
 3. **MR-3** Define the client-budget interface shared by storage, network, Shroud and decoder
    services, and the donated-memory pattern.
 4. **MR-4** Prove P-BUD in the kernel model (with KC-3) and CO-RES for the first service interface.
-5. **MR-5** Adversarial tests: repeated delegation, nested resets, cancellation mid-request, exhaustion
+5. **MR-6** Compiler worst-case memory bound for programs without unbounded recursion or input-sized
+   allocation, and the manifest declaration and test check for the rest (§4.1a).
+6. **MR-5** Adversarial tests: repeated delegation, nested resets, cancellation mid-request, exhaustion
    at every admission point, and the exploited exhaustion patterns from OS0 replayed against each service.
 
 ## 11. Status
 
-Draft. No mechanism here is implemented or proved.
+Decisions approved (§9); the rest is a draft. No mechanism here is implemented or proved.
