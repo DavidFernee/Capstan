@@ -1,6 +1,6 @@
 # RFC: Schooner Kernel Core — capabilities, typed memory, bounded IPC and revocation
 
-**Status:** draft for David's review; nothing here is implemented or proved
+**Status:** decisions KC-D1 to KC-D6 approved by David (7 December 2026); nothing here is implemented or proved
 **Date:** 2026-12-07
 **Programme:** Schooner / Helm kernel
 **Suite position:** RFC 3 of the Schooner suite ([attack-class closure](RFC-schooner-attack-class-closure.md) §8)
@@ -286,16 +286,18 @@ structure the kernel parses, and no operation that takes a user-supplied address
 New for this RFC: **CO-MEM**'s typed-frame invariant (§4.1) becomes part of P-OWN, and **CO-NOTRAP**
 (§10) applies to the whole kernel.
 
-## 12. Decisions for David
+## 12. Decisions (David, 7 December 2026)
 
-| ID | Question | Recommendation |
-|---|---|---|
-| KC-D1 | Typed memory from Untyped, with **no kernel heap** after boot: every kernel object is paid for by its creator (seL4's model). | Yes |
-| KC-D2 | **Synchronous IPC and notifications only**, with no kernel message queues; bulk data through shared windows that carry offsets, never pointers. | Yes |
-| KC-D3 | **Two revocation operations**: constant-time `Revoke` by epoch, and resumable `RevokeChildren` over the derivation tree. | Yes |
-| KC-D4 | **Static domains with a fixed schedule**, each carrying a classification label, and budgeted scheduling contexts inside each domain. | Yes |
-| KC-D5 | **Guard rows between domains' page-table memory** where the hardware record gives DRAM geometry. | Yes |
-| KC-D6 | Message size: at most 120 words in registers and four capabilities per message, as starting values to be set by measurement. | Yes, subject to benchmarks |
+David approved all six decisions on 7 December 2026.
+
+| ID | Decision |
+|---|---|
+| KC-D1 | Typed memory from Untyped, with **no kernel heap** after boot: every kernel object is paid for by its creator (seL4's model). |
+| KC-D2 | **Synchronous IPC and notifications only**, with no kernel message queues; bulk data through shared windows that carry offsets, never pointers. |
+| KC-D3 | **Two revocation operations**: constant-time `Revoke` by epoch, and resumable `RevokeChildren` over the derivation tree. |
+| KC-D4 | **Static domains with a fixed schedule**, each carrying a classification label, and budgeted scheduling contexts inside each domain. |
+| KC-D5 | **Guard rows between domains' page-table memory** where the hardware record gives DRAM geometry. |
+| KC-D6 | Message size: at most 120 words in registers and four capabilities per message, as starting values to be set by measurement (KC-5). |
 
 ## 13. Work packages
 
@@ -310,5 +312,5 @@ New for this RFC: **CO-MEM**'s typed-frame invariant (§4.1) becomes part of P-O
 
 ## 14. Status
 
-Draft. No object, operation or theorem here is implemented or proved, and no HINV entry changes
+Decisions approved (§12); the rest is a draft. No object, operation or theorem here is implemented or proved, and no HINV entry changes
 status because of this RFC.
