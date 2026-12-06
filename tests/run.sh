@@ -1208,6 +1208,7 @@ if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
     for i in $(seq 0 18); do native_same chk -- "$i" || { bad "native check $i" "message, CWE or status differs"; cfail=1; }; done
   else bad "native checks" "build failed"; cfail=1; fi
   (( cfail )) || ok "all 18 run-time checks stop with the C backend's message, CWE and status"
+  if out="$($PY "$ROOT/tests/unit/native_path_names.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "native executables independent of the checkout location (#877)" "$out"; fi
   if "$C" native -o "$tmp/unsup" --rt "$NRT" "$ROOT/tests/native/unsupported.cap" >"$tmp/unsup.err" 2>&1 || [[ -e "$tmp/unsup" ]] || ! grep -q "internal to the native runtime" "$tmp/unsup.err"; then
     bad "native refusal" "a program calling the runtime's raw memory access was not refused"
   else ok "programs cannot call the native runtime's internal functions (CWE-284): refused, no executable"; fi
