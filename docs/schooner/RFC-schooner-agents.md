@@ -67,6 +67,24 @@ When a person gives an agent a task, Schooner gives the agent a **task grant**, 
   keeps nothing between tasks except what the person lets it remember (§9).
 - Agents from any vendor get the same treatment. Mate is model-agnostic.
 
+### 4.1 Every action is attributable to the agent or to the person (David, 7 December 2026)
+
+David's requirement: **even when an agent acts with a person's permissions, what the person did and what
+the agent did must always be distinguishable, through the access model itself.**
+
+- An agent **never holds the person's own capabilities.** Every capability in a task grant is a new
+  capability derived from the person's (kernel core §5, `Mint`) and carries its own **badge**
+  identifying the agent, the person it acts for and the task. Rights can only be reduced in the
+  derivation.
+- Every service receives the badge with every call (kernel core §6.2), so it knows, on every request,
+  whether the person or an agent acting for them made it, and which agent and task.
+- The audit record (audit RFC §2) stores **actor and principal separately** for every action: "Mate
+  (vendor, model) for David, task T" is never recorded as "David".
+- Approvals given on the trusted path are recorded as the person's own act, linked to the agent request
+  they released, so the chain from request to approval to action is complete.
+- Because the badge comes from the derivation, not from anything the agent sends, an agent cannot pass
+  its actions off as the person's.
+
 ## 5. Prompt injection, closed by the system
 
 Prompt injection works because a model cannot reliably tell the person's instructions from text it
@@ -161,6 +179,7 @@ can never modify its own manifest, its grant or any running system image.
 | AG-D4 | **Staged, reversible effects,** with irreversible external actions always queued for approval or explicit policy. | Yes |
 | AG-D5 | **System-written approval descriptions** on the trusted path. | Yes |
 | AG-D6 | The component's name. | **Decided by David (7 December 2026): Mate.** |
+| AG-D7 | **Actions are attributable through the access model** (§4.1): agents act only through capabilities derived with their own badge, never the person's own; every service and the audit record distinguish the agent from the person it acts for. | **Decided by David (7 December 2026).** |
 
 ## 13. Work packages
 
