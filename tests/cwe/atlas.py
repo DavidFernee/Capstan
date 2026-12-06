@@ -766,13 +766,17 @@ for _cwe, _name, _payload in [
     (57, "Path equivalence: 'fakedir/../realdir/filename'", "fakedir/../realdir/filename"),
     (58, "Path equivalence: Windows 8.3 filename", "PROGRA~1"),
     (69, "Windows ::DATA alternate data stream", "file.txt::$DATA"),
+    # Each segment names exactly the file it spells on every target (cap_path_segment_ok):
+    (32, "Path traversal: '...' (triple dot)", "a/.../b"),
+    (33, "Path traversal: '....' (multiple dot)", "a/..../b"),
+    (42, "Path equivalence: 'filename.' (trailing dot)", "filename."),
+    (43, "Path equivalence: 'filename....' (multiple trailing dot)", "filename...."),
+    (66, "File name that identifies a virtual resource: a Windows device with an extension", "logs/aux.txt"),
+    (67, "Windows device name", "CON"),
+    (72, "Apple HFS+ alternate data stream path ('..namedfork')", "file/..namedfork/rsrc"),
 ]:
     add(_cwe, _name, "neutral", _vp(_payload), "rejected")
 
-add(72, "Apple HFS+ alternate data stream path ('..namedfork')", "gap", _vp("file/..namedfork/rsrc"),
-    note="validate_path() accepts '..namedfork' as an ordinary name, but macOS resolves 'file/..namedfork/rsrc' "
-         "to the resource fork of 'file', bypassing checks made on the file name. Reject the '..namedfork' "
-         "component (and Windows reserved names, CWE-67) in validate_path() and the v0.6 Path type.")
 add(1389, "Incorrect parsing of numbers with different radices (leading zero)", "neutral",
     'int main() { if (let n = validate_int(taint("010"))) { println(int_to_str(n)); } else { println("rejected"); } return 0; }', "rejected",
     "validate_int() accepts only the canonical decimal form: no leading zeros and no '-0'. A component that parses '010' as octal (8) "
