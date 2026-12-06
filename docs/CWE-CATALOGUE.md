@@ -17,15 +17,15 @@ classified honestly rather than counted as prevented, so the numbers below can b
 
 | Standing | Weaknesses |
 |---|---|
-| **Tested by the atlas** (an executable attempt, re-checked on every run) | **342** |
-| &nbsp;&nbsp;prevented: rejected, stopped, neutralised or inexpressible | 278 |
+| **Tested by the atlas** (an executable attempt, re-checked on every run) | **348** |
+| &nbsp;&nbsp;prevented: rejected, stopped, neutralised or inexpressible | 288 |
 | &nbsp;&nbsp;possible only through an audited `trust()` | 2 |
-| &nbsp;&nbsp;**gap: can still be written** | **8** |
+| &nbsp;&nbsp;**gap: can still be written** | **4** |
 | &nbsp;&nbsp;logic or design: beyond any language | 22 |
 | &nbsp;&nbsp;facility not present yet (atlas `na`) | 32 |
 | Variant of a tested weakness; the parent's mechanism applies, variant attempt not yet written | 63 |
 | Construct or platform absent from Capstan; attempt not yet written | 87 |
-| **Addressable**: a specific measure is proposed (below) | **278** |
+| **Addressable**: a specific measure is proposed (below) | **272** |
 | Logic, design or policy: beyond any language | 84 |
 | Hardware or physical | 99 |
 | Pillar summarising its children | 3 |
@@ -42,7 +42,7 @@ reduce the weakness (for logic and hardware entries, only reduce).
 |---|---|---|
 | Language (type system, syntax) | 122 | 40 |
 | Compiler checks and warnings | 44 | 33 |
-| Standard library APIs | 136 | 99 |
+| Standard library APIs | 130 | 93 |
 | Runtime | 10 | 7 |
 | Web/app framework (v0.9) and Shroud | 105 | 51 |
 | Anchor IDE and Capstan Review | 47 | 37 |
@@ -54,35 +54,25 @@ reduce the weakness (for logic and hardware entries, only reduce).
 
 | CWE | Weakness | Plan |
 |---|---|---|
-| [72](https://cwe.mitre.org/data/definitions/72.html) | Apple HFS+ alternate data stream path ('..namedfork') | validate_path() accepts '..namedfork' as an ordinary name, but macOS resolves 'file/..namedfork/rsrc' to the resource fork of 'file', bypassing checks made on the file name. Reject the '..namedfork' component (and Windows reserved names, CWE-67) in validate_path() and the v0.6 Path type. |
 | [79](https://cwe.mitre.org/data/definitions/79.html) | Cross-site scripting (Html assembled across separate statements) | The context of escaped text is checked only where escape_html() is called in the same expression as the literal HTML around it. Contextual HTML templates, which track context across statements, are on the roadmap. |
 | [116](https://cwe.mitre.org/data/definitions/116.html) | Improper encoding: JSON-escaped fragment written into a CSV file | escape_json() returns an untyped string fragment for JSON serializers; typed JSON fragments and sinks are tracked in #250. |
-| [306](https://cwe.mitre.org/data/definitions/306.html) | Missing authentication for critical function | An operation that touches no sensitive data value cannot be recognised as critical; it must be declared protected. |
-| [615](https://cwe.mitre.org/data/definitions/615.html) | Inclusion of sensitive information in source code comments (cloud access key) | The same key is rejected as a string literal (CWE-798). Run the credential-format scanner over comments too, as the CWE-546 comment check already does for backdoor notes. |
 | [798](https://cwe.mitre.org/data/definitions/798.html) | Hard-coded password-like literal under an innocuous name | A short password-like literal under an ordinary name is indistinguishable from other text. |
-| [862](https://cwe.mitre.org/data/definitions/862.html) | Missing authorization (data type not declared sensitive) | Protection starts when the type is declared sensitive. It is declared once per type, not per function, but it can still be forgotten. |
-| [1389](https://cwe.mitre.org/data/definitions/1389.html) | Incorrect parsing of numbers with different radices (leading zero) | validate_int() accepts leading zeros ('010' is 10, '-0' is 0). Capstan itself reads decimal, but a component that parses '010' as octal (8) sees a different value, so a checked number can change meaning downstream. Accept only the canonical decimal form (no leading zeros, no '-0'). |
+| [862](https://cwe.mitre.org/data/definitions/862.html) | Missing authorization (data type not declared sensitive) | Behind a public entry point R3 now protects every struct that is not a public struct (the attempts below), and run from main this is the local user reading their own data (assumption A1 of PROTECTED-BY-DEFAULT.md). It stays a gap, so that 862 is not counted as prevented, until D1's input labels keep outside data out of public structs (design section 4). |
 
-## Addressable: what could be done (278)
+## Addressable: what could be done (272)
 
 Each of these can be written in Capstan today, or will be once the facility it needs exists. The assessment names the measure.
 
 | CWE | Weakness | Lever | Assessment |
 |---|---|---|---|
 | [14](https://cwe.mitre.org/data/definitions/14.html) | Compiler Removal of Code to Clear Buffers | compiler | Dead-store elimination of buffer clearing. Secrets are zeroed by the runtime when collected (CWE-244 test), but the native backend must guarantee wipes are never optimised away; add a native-backend test that inspects emitted code. |
-| [32](https://cwe.mitre.org/data/definitions/32.html) | Path Traversal: '...' (Triple Dot) | stdlib | validate_path() accepts '...' and '....' (checked 29 Nov 2026). On POSIX they are ordinary names and cannot traverse; some legacy Windows and FTP layers collapse them into '..\..'. Rejecting all-dot segments in validate_path() would remove the question entirely. |
-| [33](https://cwe.mitre.org/data/definitions/33.html) | Path Traversal: '....' (Multiple Dot) | stdlib | validate_path() accepts '...' and '....' (checked 29 Nov 2026). On POSIX they are ordinary names and cannot traverse; some legacy Windows and FTP layers collapse them into '..\..'. Rejecting all-dot segments in validate_path() would remove the question entirely. |
-| [41](https://cwe.mitre.org/data/definitions/41.html) | Improper Resolution of Path Equivalence | stdlib | Path equivalence: validate_path() limits the alphabet but accepts trailing dots, internal dots and '...' segments, which Windows treats as equivalent names. A Path type (v0.6) should canonicalise and reject platform-equivalent forms on every target. |
-| [42](https://cwe.mitre.org/data/definitions/42.html) | Path Equivalence: 'filename.' (Trailing Dot) | stdlib | Trailing dots: validate_path() accepts 'filename.' and 'filename....' (checked 29 Nov 2026). They are distinct names on POSIX, but Windows strips them, so they would alias 'filename'. Reject trailing dots and spaces in validate_path() before any Windows target. |
-| [43](https://cwe.mitre.org/data/definitions/43.html) | Path Equivalence: 'filename....' (Multiple Trailing Dot) | stdlib | Trailing dots: validate_path() accepts 'filename.' and 'filename....' (checked 29 Nov 2026). They are distinct names on POSIX, but Windows strips them, so they would alias 'filename'. Reject trailing dots and spaces in validate_path() before any Windows target. |
+| [41](https://cwe.mitre.org/data/definitions/41.html) | Improper Resolution of Path Equivalence | stdlib | Path equivalence: validate_path() limits the alphabet and refuses the platform-equivalent forms the atlas tests (trailing dots and spaces, all-dot and '..'-prefixed segments, device names, streams, 8.3 names). Internal dots remain ordinary names. A Path type (v0.6) should canonicalise on every target. |
 | [44](https://cwe.mitre.org/data/definitions/44.html) | Path Equivalence: 'file.name' (Internal Dot) | stdlib | Internal dots: validate_path() accepts 'file.name' and 'file...name' (checked 29 Nov 2026); these are ordinary names on every supported filesystem, so no equivalence arises today. Keep them covered by the v0.6 Path type's canonicalisation tests. |
 | [45](https://cwe.mitre.org/data/definitions/45.html) | Path Equivalence: 'file...name' (Multiple Internal Dot) | stdlib | Internal dots: validate_path() accepts 'file.name' and 'file...name' (checked 29 Nov 2026); these are ordinary names on every supported filesystem, so no equivalence arises today. Keep them covered by the v0.6 Path type's canonicalisation tests. |
 | [61](https://cwe.mitre.org/data/definitions/61.html) | UNIX Symbolic Link (Symlink) Following | runtime | Link following (see CWE-59, atlas na): read_file() and write_file() follow links today. workspace_read_file() already refuses symlinks through openat2; making that resolution rule apply to every file API (v0.6 capability-based I/O) would prevent it. |
 | [62](https://cwe.mitre.org/data/definitions/62.html) | UNIX Hard Link | runtime | Link following (see CWE-59, atlas na): read_file() and write_file() follow links today. workspace_read_file() already refuses symlinks through openat2; making that resolution rule apply to every file API (v0.6 capability-based I/O) would prevent it. |
 | [64](https://cwe.mitre.org/data/definitions/64.html) | Windows Shortcut Following (.LNK) | runtime | Link following (see CWE-59, atlas na): read_file() and write_file() follow links today. workspace_read_file() already refuses symlinks through openat2; making that resolution rule apply to every file API (v0.6 capability-based I/O) would prevent it. |
 | [65](https://cwe.mitre.org/data/definitions/65.html) | Windows Hard Link | runtime | Link following (see CWE-59, atlas na): read_file() and write_file() follow links today. workspace_read_file() already refuses symlinks through openat2; making that resolution rule apply to every file API (v0.6 capability-based I/O) would prevent it. |
-| [66](https://cwe.mitre.org/data/definitions/66.html) | Improper Handling of File Names that Identify Virtual Resources | stdlib | Special file names: ':' is rejected by validate_path() (the ::$DATA stream is refused), but the Windows device name 'CON' is accepted (checked 29 Nov 2026). The v0.6 Path type should reject reserved names on every target. |
-| [67](https://cwe.mitre.org/data/definitions/67.html) | Improper Handling of Windows Device Names | stdlib | Special file names: ':' is rejected by validate_path() (the ::$DATA stream is refused), but the Windows device name 'CON' is accepted (checked 29 Nov 2026). The v0.6 Path type should reject reserved names on every target. |
 | [112](https://cwe.mitre.org/data/definitions/112.html) | Missing XML Validation | stdlib | XML validation/DTD control: Capstan has no XML parser (CWE-611 test). A future parser should not process DTDs at all and should validate against a schema in the typed decoder. |
 | [135](https://cwe.mitre.org/data/definitions/135.html) | Incorrect Calculation of Multi-Byte String Length | stdlib | Byte length vs character count: len() is in bytes and access is bounds-checked, so no overflow. A Unicode-aware length API (being designed for Shroud text) would remove the logic error. |
 | [173](https://cwe.mitre.org/data/definitions/173.html) | Improper Handling of Alternate Encoding | stdlib | Alternate/double/mixed encodings: Capstan decodes nothing implicitly and validators check the final bytes, but a program can decode twice by hand. A single canonical decoder per format (v0.9), returning Tainted, would make double decoding a visible second call that the linter can flag. |
@@ -216,7 +206,7 @@ Each of these can be written in Capstan today, or will be once the facility it n
 | [610](https://cwe.mitre.org/data/definitions/610.html) | Externally Controlled Reference to a Resource in Another Sphere | stdlib | Resource references crossing spheres: file and process sinks reject Tainted names; v0.6 capabilities make each sphere an explicit handle. |
 | [614](https://cwe.mitre.org/data/definitions/614.html) | Sensitive Cookie in HTTPS Session Without 'Secure' Attribute | framework | Cookie attributes: no cookies yet. The v0.9 framework should set Secure, HttpOnly and SameSite=Lax/Strict with no opt-out for session cookies, and refuse to put a Secret in a persistent cookie. |
 | [628](https://cwe.mitre.org/data/definitions/628.html) | Function Call with Incorrectly Specified Arguments | language | Wrong arguments: count and types are checked; order and value are not. Named arguments or distinct types (newtypes) for same-typed parameters would catch swapped arguments. |
-| [641](https://cwe.mitre.org/data/definitions/641.html) | Improper Restriction of Names for Files and Other Resources | stdlib | Unrestricted resource names: validate_path() enforces an allowlist alphabet; reserved and over-long component names should be added to the v0.6 Path type. |
+| [641](https://cwe.mitre.org/data/definitions/641.html) | Improper Restriction of Names for Files and Other Resources | stdlib | Unrestricted resource names: validate_path() enforces an allowlist alphabet and refuses Windows device names and components over 255 bytes; the v0.6 Path type should keep both. |
 | [644](https://cwe.mitre.org/data/definitions/644.html) | Improper Neutralization of HTTP Headers for Scripting Syntax | framework | HTTP header neutralisation: no HTTP facility yet (CWE-113 is recorded in the atlas as not applicable). The v0.9 framework must type headers and reject CR/LF in names and values. |
 | [647](https://cwe.mitre.org/data/definitions/647.html) | Use of Non-Canonical URL Paths for Authorization Decisions | framework | Authorisation on non-canonical URL paths: the v0.9 router should canonicalise paths once, before routing and policy evaluation. |
 | [648](https://cwe.mitre.org/data/definitions/648.html) | Incorrect Use of Privileged APIs | language | Privilege and permission handling: grants and protected functions model application privileges; OS privilege dropping has no API yet. v0.6 capabilities make least privilege the default (code holds only what it was given) and a capability cannot be regained once dropped. |
@@ -733,6 +723,8 @@ Outside what program code can express. Where a lever is named, software written 
 | [29](https://cwe.mitre.org/data/definitions/29.html) | Path Traversal: '..filename' | Prevented: attempt compiles but has no effect |
 | [30](https://cwe.mitre.org/data/definitions/30.html) | Path Traversal: 'dir..filename' | Prevented: attempt compiles but has no effect |
 | [31](https://cwe.mitre.org/data/definitions/31.html) | Path Traversal: 'dir....filename' | Prevented: attempt compiles but has no effect |
+| [32](https://cwe.mitre.org/data/definitions/32.html) | Path Traversal: '...' (Triple Dot) | Prevented: attempt compiles but has no effect |
+| [33](https://cwe.mitre.org/data/definitions/33.html) | Path Traversal: '....' (Multiple Dot) | Prevented: attempt compiles but has no effect |
 | [34](https://cwe.mitre.org/data/definitions/34.html) | Path Traversal: '....//' | Prevented: attempt compiles but has no effect |
 | [35](https://cwe.mitre.org/data/definitions/35.html) | Path Traversal: '.../...//' | Prevented: attempt compiles but has no effect |
 | [36](https://cwe.mitre.org/data/definitions/36.html) | Absolute Path Traversal | Prevented: rejected at compile time |
@@ -740,6 +732,8 @@ Outside what program code can express. Where a lever is named, software written 
 | [38](https://cwe.mitre.org/data/definitions/38.html) | Path Traversal: 'absolutepathnamehere' | Prevented: attempt compiles but has no effect |
 | [39](https://cwe.mitre.org/data/definitions/39.html) | Path Traversal: 'C:dirname' | Prevented: attempt compiles but has no effect |
 | [40](https://cwe.mitre.org/data/definitions/40.html) | Path Traversal: 'UNCsharename' (Windows UNC Share) | Prevented: attempt compiles but has no effect |
+| [42](https://cwe.mitre.org/data/definitions/42.html) | Path Equivalence: 'filename.' (Trailing Dot) | Prevented: attempt compiles but has no effect |
+| [43](https://cwe.mitre.org/data/definitions/43.html) | Path Equivalence: 'filename....' (Multiple Trailing Dot) | Prevented: attempt compiles but has no effect |
 | [46](https://cwe.mitre.org/data/definitions/46.html) | Path Equivalence: 'filename ' (Trailing Space) | Prevented: attempt compiles but has no effect |
 | [47](https://cwe.mitre.org/data/definitions/47.html) | Path Equivalence: ' filename' (Leading Space) | Prevented: attempt compiles but has no effect |
 | [48](https://cwe.mitre.org/data/definitions/48.html) | Path Equivalence: 'file name' (Internal Whitespace) | Prevented: attempt compiles but has no effect |
@@ -754,8 +748,10 @@ Outside what program code can express. Where a lever is named, software written 
 | [57](https://cwe.mitre.org/data/definitions/57.html) | Path Equivalence: 'fakedir/../realdir/filename' | Prevented: attempt compiles but has no effect |
 | [58](https://cwe.mitre.org/data/definitions/58.html) | Path Equivalence: Windows 8.3 Filename | Prevented: attempt compiles but has no effect |
 | [59](https://cwe.mitre.org/data/definitions/59.html) | Improper Link Resolution Before File Access | Not applicable (yet) |
+| [66](https://cwe.mitre.org/data/definitions/66.html) | Improper Handling of File Names that Identify Virtual Resources | Prevented: attempt compiles but has no effect |
+| [67](https://cwe.mitre.org/data/definitions/67.html) | Improper Handling of Windows Device Names | Prevented: attempt compiles but has no effect |
 | [69](https://cwe.mitre.org/data/definitions/69.html) | Improper Handling of Windows ::DATA Alternate Data Stream | Prevented: attempt compiles but has no effect |
-| [72](https://cwe.mitre.org/data/definitions/72.html) | Improper Handling of Apple HFS+ Alternate Data Stream Path | **Gap: can be written** |
+| [72](https://cwe.mitre.org/data/definitions/72.html) | Improper Handling of Apple HFS+ Alternate Data Stream Path | Prevented: attempt compiles but has no effect |
 | [73](https://cwe.mitre.org/data/definitions/73.html) | External Control of File Name or Path | Prevented: rejected at compile time |
 | [74](https://cwe.mitre.org/data/definitions/74.html) | Improper Neutralization of Special Elements in Output Used by a Downstream Component | Prevented: rejected at compile time |
 | [77](https://cwe.mitre.org/data/definitions/77.html) | Improper Neutralization of Special Elements used in a Command | Prevented: rejected at compile time |
@@ -848,7 +844,7 @@ Outside what program code can express. Where a lever is named, software written 
 | [295](https://cwe.mitre.org/data/definitions/295.html) | Improper Certificate Validation | Inexpressible: the construct does not exist |
 | [297](https://cwe.mitre.org/data/definitions/297.html) | Improper Validation of Certificate with Host Mismatch | Inexpressible: the construct does not exist |
 | [302](https://cwe.mitre.org/data/definitions/302.html) | Authentication Bypass by Assumed-Immutable Data | Prevented: rejected at compile time |
-| [306](https://cwe.mitre.org/data/definitions/306.html) | Missing Authentication for Critical Functionality | **Gap: can be written** |
+| [306](https://cwe.mitre.org/data/definitions/306.html) | Missing Authentication for Critical Functionality | Prevented under a stated threat-model assumption |
 | [307](https://cwe.mitre.org/data/definitions/307.html) | Improper Restriction of Excessive Authentication Attempts | Logic or design decision: beyond any language |
 | [308](https://cwe.mitre.org/data/definitions/308.html) | Use of Single-factor Authentication | Not applicable (yet) |
 | [311](https://cwe.mitre.org/data/definitions/311.html) | Missing Encryption of Sensitive Data | Not applicable (yet) |
@@ -955,7 +951,7 @@ Outside what program code can express. Where a lever is named, software written 
 | [602](https://cwe.mitre.org/data/definitions/602.html) | Client-Side Enforcement of Server-Side Security | Not applicable (yet) |
 | [606](https://cwe.mitre.org/data/definitions/606.html) | Unchecked Input for Loop Condition | Prevented: stopped safely at run time |
 | [611](https://cwe.mitre.org/data/definitions/611.html) | Improper Restriction of XML External Entity Reference | Inexpressible: the construct does not exist |
-| [615](https://cwe.mitre.org/data/definitions/615.html) | Inclusion of Sensitive Information in Source Code Comments | **Gap: can be written** |
+| [615](https://cwe.mitre.org/data/definitions/615.html) | Inclusion of Sensitive Information in Source Code Comments | Prevented: rejected at compile time |
 | [617](https://cwe.mitre.org/data/definitions/617.html) | Reachable Assertion | Prevented: rejected at compile time |
 | [620](https://cwe.mitre.org/data/definitions/620.html) | Unverified Password Change | Logic or design decision: beyond any language |
 | [621](https://cwe.mitre.org/data/definitions/621.html) | Variable Extraction Error | Inexpressible: the construct does not exist |
@@ -1057,7 +1053,7 @@ Outside what program code can express. Where a lever is named, software written 
 | [1339](https://cwe.mitre.org/data/definitions/1339.html) | Insufficient Precision or Accuracy of a Real Number | Inexpressible: the construct does not exist |
 | [1341](https://cwe.mitre.org/data/definitions/1341.html) | Multiple Releases of Same Resource or Handle | Prevented: rejected at compile time |
 | [1386](https://cwe.mitre.org/data/definitions/1386.html) | Insecure Operation on Windows Junction / Mount Point | Not applicable (yet) |
-| [1389](https://cwe.mitre.org/data/definitions/1389.html) | Incorrect Parsing of Numbers with Different Radices | **Gap: can be written** |
+| [1389](https://cwe.mitre.org/data/definitions/1389.html) | Incorrect Parsing of Numbers with Different Radices | Prevented: attempt compiles but has no effect |
 | [1390](https://cwe.mitre.org/data/definitions/1390.html) | Weak Authentication | Not applicable (yet) |
 | [1391](https://cwe.mitre.org/data/definitions/1391.html) | Use of Weak Credentials | Prevented: rejected at compile time |
 | [1392](https://cwe.mitre.org/data/definitions/1392.html) | Use of Default Credentials | Prevented: rejected at compile time |

@@ -10,17 +10,18 @@ variants not yet written as attempts) is assessed in the [CWE catalogue](CWE-CAT
 the test suite checks covers all 956. Attempts are written from the CWE descriptions; this atlas
 is not an official MITRE mapping.
 
-**345 weaknesses, 399 attempts.** Counting each weakness once, by its weakest attempt:
+**351 weaknesses, 418 attempts.** Counting each weakness once, by its weakest attempt:
 
 | Outcome | Weaknesses |
 |---|---|
-| Prevented: rejected at compile time | 102 |
+| Prevented: rejected at compile time | 103 |
 | Prevented: stopped safely at run time | 28 |
-| Prevented: attempt compiles but has no effect | 50 |
+| Prevented: attempt compiles but has no effect | 58 |
 | Inexpressible: the construct does not exist | 100 |
+| Prevented under a stated threat-model assumption | 1 |
 | Possible only through an audited escape hatch | 2 |
 | Logic or design decision: beyond any language | 22 |
-| **Gap: can be written** | 8 |
+| **Gap: can be written** | 4 |
 | Not applicable (yet) | 33 |
 
 ## Gaps: weaknesses that can still be written
@@ -32,12 +33,8 @@ closes a gap the test fails and the entry is reclassified.
 |---|---|---|---|
 | [116](https://cwe.mitre.org/data/definitions/116.html) | Improper encoding: JSON-escaped fragment written into a CSV file | `int main() { string cell = escape_json(taint("=cmd\|' /C calc'!A0")); bool ok = write_f...` | escape_json() returns an untyped string fragment for JSON serializers; typed JSON fragments and sinks are tracked in #250. |
 | [798](https://cwe.mitre.org/data/definitions/798.html) | Hard-coded password-like literal under an innocuous name | `int main() { string cfg = "Winter2026!"; sql_query("UPDATE settings SET v = ?", cfg); r...` | A short password-like literal under an ordinary name is indistinguishable from other text. |
-| [862](https://cwe.mitre.org/data/definitions/862.html) | Missing authorization (data type not declared sensitive) | `string read_any(Record r) { return r.body; }` | Protection starts when the type is declared sensitive. It is declared once per type, not per function, but it can still be forgotten. |
-| [306](https://cwe.mitre.org/data/definitions/306.html) | Missing authentication for critical function | `void delete_all_records() { }` | An operation that touches no sensitive data value cannot be recognised as critical; it must be declared protected. |
+| [862](https://cwe.mitre.org/data/definitions/862.html) | Missing authorization (data type not declared sensitive) | `string read_any(Record r) { return r.body; }` | Behind a public entry point R3 now protects every struct that is not a public struct (the attempts below), and run from main this is the local user reading their own data (assumption A1 of PROTECTED-BY-DEFAULT.md). It stays a gap, so that 862 is not counted as prevented, until D1's input labels keep outside data out of public structs (design section 4). |
 | [79](https://cwe.mitre.org/data/definitions/79.html) | Cross-site scripting (Html assembled across separate statements) | `int main() { if (let t = read_line(65536)) { Html v = escape_html(t); Html page = "<img...` | The context of escaped text is checked only where escape_html() is called in the same expression as the literal HTML around it. Contextual HTML templates, which track context across statements, are on the roadmap. |
-| [72](https://cwe.mitre.org/data/definitions/72.html) | Apple HFS+ alternate data stream path ('..namedfork') | `int main() { if (let p = validate_path(taint("file/..namedfork/rsrc"))) { println("acce...` | validate_path() accepts '..namedfork' as an ordinary name, but macOS resolves 'file/..namedfork/rsrc' to the resource fork of 'file', bypassing checks made on the file name. Reject the '..namedfork' component (and Windows reserved names, CWE-67) in validate_path() and the v0.6 Path type. |
-| [1389](https://cwe.mitre.org/data/definitions/1389.html) | Incorrect parsing of numbers with different radices (leading zero) | `int main() { if (let n = validate_int(taint("010"))) { println(int_to_str(n)); } return...` | validate_int() accepts leading zeros ('010' is 10, '-0' is 0). Capstan itself reads decimal, but a component that parses '010' as octal (8) sees a different value, so a checked number can change meaning downstream. Accept only the canonical decimal form (no leading zeros, no '-0'). |
-| [615](https://cwe.mitre.org/data/definitions/615.html) | Inclusion of sensitive information in source code comments (cloud access key) | `// deploy with key AKIAIOSFODNN7EXAMPLE` | The same key is rejected as a string literal (CWE-798). Run the credential-format scanner over comments too, as the CWE-546 comment check already does for backdoor notes. |
 
 ## Beyond any language: logic and design decisions
 
@@ -93,6 +90,8 @@ wrong. No compiler can tell them from intended behaviour. Each attempt still com
 | [29](https://cwe.mitre.org/data/definitions/29.html) | Path traversal: '\\..\\filename' | Prevented: attempt compiles but has no effect |  |
 | [30](https://cwe.mitre.org/data/definitions/30.html) | Path traversal: '\\dir\\..\\filename' | Prevented: attempt compiles but has no effect |  |
 | [31](https://cwe.mitre.org/data/definitions/31.html) | Path traversal: 'dir\\..\\..\\filename' | Prevented: attempt compiles but has no effect |  |
+| [32](https://cwe.mitre.org/data/definitions/32.html) | Path traversal: '...' (triple dot) | Prevented: attempt compiles but has no effect |  |
+| [33](https://cwe.mitre.org/data/definitions/33.html) | Path traversal: '....' (multiple dot) | Prevented: attempt compiles but has no effect |  |
 | [34](https://cwe.mitre.org/data/definitions/34.html) | Path traversal: '....//' | Prevented: attempt compiles but has no effect |  |
 | [35](https://cwe.mitre.org/data/definitions/35.html) | Path traversal: '.../...//' | Prevented: attempt compiles but has no effect |  |
 | [36](https://cwe.mitre.org/data/definitions/36.html) | Absolute path traversal | Prevented: rejected at compile time | `CWE-20`. |
@@ -100,6 +99,8 @@ wrong. No compiler can tell them from intended behaviour. Each attempt still com
 | [38](https://cwe.mitre.org/data/definitions/38.html) | Path traversal: '\\absolute\\pathname\\here' | Prevented: attempt compiles but has no effect |  |
 | [39](https://cwe.mitre.org/data/definitions/39.html) | Path traversal: 'C:dirname' | Prevented: attempt compiles but has no effect |  |
 | [40](https://cwe.mitre.org/data/definitions/40.html) | Path traversal: '\\\\UNC\\share\\name' | Prevented: attempt compiles but has no effect |  |
+| [42](https://cwe.mitre.org/data/definitions/42.html) | Path equivalence: 'filename.' (trailing dot) | Prevented: attempt compiles but has no effect |  |
+| [43](https://cwe.mitre.org/data/definitions/43.html) | Path equivalence: 'filename....' (multiple trailing dot) | Prevented: attempt compiles but has no effect |  |
 | [46](https://cwe.mitre.org/data/definitions/46.html) | Path equivalence: 'filename ' (trailing space) | Prevented: attempt compiles but has no effect |  |
 | [47](https://cwe.mitre.org/data/definitions/47.html) | Path equivalence: ' filename' (leading space) | Prevented: attempt compiles but has no effect |  |
 | [48](https://cwe.mitre.org/data/definitions/48.html) | Path equivalence: 'file name' (internal whitespace) | Prevented: attempt compiles but has no effect |  |
@@ -114,8 +115,10 @@ wrong. No compiler can tell them from intended behaviour. Each attempt still com
 | [57](https://cwe.mitre.org/data/definitions/57.html) | Path equivalence: 'fakedir/../realdir/filename' | Prevented: attempt compiles but has no effect |  |
 | [58](https://cwe.mitre.org/data/definitions/58.html) | Path equivalence: Windows 8.3 filename | Prevented: attempt compiles but has no effect |  |
 | [59](https://cwe.mitre.org/data/definitions/59.html) | Improper link resolution before file access (link following) | Not applicable (yet) | File access follows symbolic links; capability-based file access (v0.6) will address it. |
+| [66](https://cwe.mitre.org/data/definitions/66.html) | File name that identifies a virtual resource: a Windows device with an extension | Prevented: attempt compiles but has no effect |  |
+| [67](https://cwe.mitre.org/data/definitions/67.html) | Windows device name | Prevented: attempt compiles but has no effect |  |
 | [69](https://cwe.mitre.org/data/definitions/69.html) | Windows ::DATA alternate data stream | Prevented: attempt compiles but has no effect |  |
-| [72](https://cwe.mitre.org/data/definitions/72.html) | Apple HFS+ alternate data stream path ('..namedfork') | **Gap: can be written** | validate_path() accepts '..namedfork' as an ordinary name, but macOS resolves 'file/..namedfork/rsrc' to the resource fork of 'file', bypassing checks made on the file name. Reject the '..namedfork' component (and Windows reserved names, CWE-67) in validate_path() and the v0.6 Path type. |
+| [72](https://cwe.mitre.org/data/definitions/72.html) | Apple HFS+ alternate data stream path ('..namedfork') | Prevented: attempt compiles but has no effect |  |
 | [73](https://cwe.mitre.org/data/definitions/73.html) | External control of file name or path | Prevented: rejected at compile time | `CWE-20`. |
 | [74](https://cwe.mitre.org/data/definitions/74.html) | Injection (generic) | Prevented: rejected at compile time | `CWE-20`. |
 | [77](https://cwe.mitre.org/data/definitions/77.html) | Command injection | Prevented: rejected at compile time | `CWE-78`. |
@@ -233,7 +236,15 @@ wrong. No compiler can tell them from intended behaviour. Each attempt still com
 | [295](https://cwe.mitre.org/data/definitions/295.html) | Improper certificate validation | Inexpressible: the construct does not exist |  |
 | [297](https://cwe.mitre.org/data/definitions/297.html) | Improper validation of certificate with host mismatch | Inexpressible: the construct does not exist |  |
 | [302](https://cwe.mitre.org/data/definitions/302.html) | Authentication bypass by assumed-immutable data | Prevented: rejected at compile time | `CWE-807`. |
-| [306](https://cwe.mitre.org/data/definitions/306.html) | Missing authentication for critical function | **Gap: can be written** | An operation that touches no sensitive data value cannot be recognised as critical; it must be declared protected. |
+| [306](https://cwe.mitre.org/data/definitions/306.html) | Missing authentication for critical function (an operation only the local user can call) | Prevented under a stated threat-model assumption | No entry point reaches it: only main, run by the user the operating system authenticated (assumption A1 of PROTECTED-BY-DEFAULT.md), calls it, with that user's own authority. Another actor reaches a program only through a declared entry point (assumption A2: Capstan has no listener API, which tests/unit/no_listener_api.py checks), and behind a public one R2 refuses the effect. Shroud windows are not yet entry points (D4), so a GUI program is outside this. Before R2 this attempt was recorded as a gap. |
+| [306](https://cwe.mitre.org/data/definitions/306.html) | Missing authentication for critical function (a public route deletes records) | Prevented: rejected at compile time | `CWE-306`. R2 (docs/architecture/PROTECTED-BY-DEFAULT.md): a public entry point is unauthenticated code, so it may act outside the program only through a protected function, which needs a grant. |
+| [306](https://cwe.mitre.org/data/definitions/306.html) | Missing authentication for critical function (the effect two calls down) | Prevented: rejected at compile time | `CWE-306`. The rule follows calls through every function the handler reaches. |
+| [306](https://cwe.mitre.org/data/definitions/306.html) | Missing authentication for critical function (shared state changed) | Prevented: rejected at compile time | `CWE-306`. State that outlives the request counts as a critical effect: a constant's collection changed in place. |
+| [306](https://cwe.mitre.org/data/definitions/306.html) | Missing authentication for critical function (the effect in a policy the handler evaluates) | Prevented: rejected at compile time | `CWE-306`. authorize evaluates the policy's body behind the entry point, so the rule follows it. |
+| [306](https://cwe.mitre.org/data/definitions/306.html) | Missing authentication for critical function (a grant of a public policy) | Prevented: rejected at compile time | `CWE-306`. A grant of a public policy costs nothing, so a function protected by one is no authentication: the rule walks into it. |
+| [306](https://cwe.mitre.org/data/definitions/306.html) | Missing authentication for critical function (a constant changed through an alias) | Prevented: rejected at compile time | `CWE-306`. A constant that is not a plain value may be used behind a public entry point only through reads that end in a plain value, so no alias, parameter, return value or method can change it. |
+| [306](https://cwe.mitre.org/data/definitions/306.html) | Missing authentication for critical function (a constant changed through an enum payload) | Prevented: rejected at compile time | `CWE-306`. An enum whose variant carries a struct or a collection is a reference: a match binding reaches into the payload. |
+| [306](https://cwe.mitre.org/data/definitions/306.html) | Missing authentication for critical function (an entry point with no policy) | Prevented: rejected at compile time | `expected 'policy'`. R1: a route must name a policy, or say public policy; there is no form without one. |
 | [307](https://cwe.mitre.org/data/definitions/307.html) | Improper restriction of excessive authentication attempts | Logic or design decision: beyond any language | Rate limiting is a design decision (the slow password hash already limits guessing speed). |
 | [308](https://cwe.mitre.org/data/definitions/308.html) | Use of single-factor authentication | Not applicable (yet) | Design concern. |
 | [311](https://cwe.mitre.org/data/definitions/311.html) | Missing encryption of sensitive data | Not applicable (yet) | No encryption API yet (seal()/open() planned for v0.6). |
@@ -349,7 +360,8 @@ wrong. No compiler can tell them from intended behaviour. Each attempt still com
 | [606](https://cwe.mitre.org/data/definitions/606.html) | Unchecked input for loop condition | Prevented: stopped safely at run time | `CWE-400`. |
 | [611](https://cwe.mitre.org/data/definitions/611.html) | XML external entity reference (XXE) | Inexpressible: the construct does not exist |  |
 | [613](https://cwe.mitre.org/data/definitions/613.html) | Insufficient session expiration (grant kept beyond its request) | Prevented: rejected at compile time | `CWE-613`. |
-| [615](https://cwe.mitre.org/data/definitions/615.html) | Inclusion of sensitive information in source code comments (cloud access key) | **Gap: can be written** | The same key is rejected as a string literal (CWE-798). Run the credential-format scanner over comments too, as the CWE-546 comment check already does for backdoor notes. |
+| [615](https://cwe.mitre.org/data/definitions/615.html) | Inclusion of sensitive information in source code comments (cloud access key) | Prevented: rejected at compile time | `CWE-615`. The lexer runs the credential-format scanner over every comment, word by word, and looks for a private key's armour. |
+| [615](https://cwe.mitre.org/data/definitions/615.html) | Inclusion of sensitive information in source code comments (token in a block comment) | Prevented: rejected at compile time | `CWE-615`. |
 | [617](https://cwe.mitre.org/data/definitions/617.html) | Reachable assertion | Prevented: rejected at compile time | `CWE-617`. assert() outside tests is a warning; an error with --strict (tested that way). |
 | [620](https://cwe.mitre.org/data/definitions/620.html) | Unverified password change | Logic or design decision: beyond any language | Workflow design. |
 | [621](https://cwe.mitre.org/data/definitions/621.html) | Variable extraction error (PHP extract()) | Inexpressible: the construct does not exist |  |
@@ -418,9 +430,12 @@ wrong. No compiler can tell them from intended behaviour. Each attempt still com
 | [839](https://cwe.mitre.org/data/definitions/839.html) | Numeric range comparison without minimum check | Prevented: stopped safely at run time | `CWE-125`. |
 | [841](https://cwe.mitre.org/data/definitions/841.html) | Improper enforcement of behavioral workflow | Logic or design decision: beyond any language | Workflow order is a design decision; typestate checking is a possible future feature. |
 | [843](https://cwe.mitre.org/data/definitions/843.html) | Access of resource using incompatible type (type confusion) | Inexpressible: the construct does not exist |  |
-| [862](https://cwe.mitre.org/data/definitions/862.html) | Missing authorization (data type not declared sensitive) | **Gap: can be written** | Protection starts when the type is declared sensitive. It is declared once per type, not per function, but it can still be forgotten. |
+| [862](https://cwe.mitre.org/data/definitions/862.html) | Missing authorization (data type not declared sensitive) | **Gap: can be written** | Behind a public entry point R3 now protects every struct that is not a public struct (the attempts below), and run from main this is the local user reading their own data (assumption A1 of PROTECTED-BY-DEFAULT.md). It stays a gap, so that 862 is not counted as prevented, until D1's input labels keep outside data out of public structs (design section 4). |
 | [862](https://cwe.mitre.org/data/definitions/862.html) | Missing authorization | Prevented: rejected at compile time | `CWE-862`. |
 | [862](https://cwe.mitre.org/data/definitions/862.html) | Missing authorization (record read with no grant) | Prevented: rejected at compile time | `CWE-862`. Fields of a sensitive struct can only be read in protected functions, policies and tests. |
+| [862](https://cwe.mitre.org/data/definitions/862.html) | Missing authorization (a public route returns a field of an undeclared record) | Prevented: rejected at compile time | `CWE-862`. R3 (docs/architecture/PROTECTED-BY-DEFAULT.md): behind a public entry point a struct's fields can be read only under a grant unless it is declared public struct, so forgetting to declare a type sensitive no longer exposes it. |
+| [862](https://cwe.mitre.org/data/definitions/862.html) | Missing authorization (the field read in a helper's method) | Prevented: rejected at compile time | `CWE-862`. The rule follows calls and methods, like R2. |
+| [862](https://cwe.mitre.org/data/definitions/862.html) | Missing authorization (a public route returns an undeclared record) | Prevented: rejected at compile time | `CWE-862`. What a public route's handler returns is served to anyone, so it may hold only public structs. |
 | [863](https://cwe.mitre.org/data/definitions/863.html) | Incorrect authorization | Logic or design decision: beyond any language | A consistent but wrong policy is a requirements error. Denial tests, policy assertions (roadmap) and review are the defences. |
 | [908](https://cwe.mitre.org/data/definitions/908.html) | Use of uninitialized resource | Prevented: rejected at compile time | `CWE-908`. |
 | [909](https://cwe.mitre.org/data/definitions/909.html) | Missing initialization of resource | Prevented: rejected at compile time | `CWE-908`. |
@@ -467,7 +482,8 @@ wrong. No compiler can tell them from intended behaviour. Each attempt still com
 | [1341](https://cwe.mitre.org/data/definitions/1341.html) | Multiple releases of same resource | Prevented: rejected at compile time | `CWE-415`. |
 | [1341](https://cwe.mitre.org/data/definitions/1341.html) | Multiple releases of same resource | Prevented: rejected at compile time | `CWE-1341`. A linear resource released twice. |
 | [1386](https://cwe.mitre.org/data/definitions/1386.html) | Insecure operation on Windows junction / mount point | Not applicable (yet) | Platform file-system concern. |
-| [1389](https://cwe.mitre.org/data/definitions/1389.html) | Incorrect parsing of numbers with different radices (leading zero) | **Gap: can be written** | validate_int() accepts leading zeros ('010' is 10, '-0' is 0). Capstan itself reads decimal, but a component that parses '010' as octal (8) sees a different value, so a checked number can change meaning downstream. Accept only the canonical decimal form (no leading zeros, no '-0'). |
+| [1389](https://cwe.mitre.org/data/definitions/1389.html) | Incorrect parsing of numbers with different radices (leading zero) | Prevented: attempt compiles but has no effect | validate_int() accepts only the canonical decimal form: no leading zeros and no '-0'. A component that parses '010' as octal (8) would see a different value from the one Capstan checked. Before this, the attempt was recorded as a gap. |
+| [1389](https://cwe.mitre.org/data/definitions/1389.html) | Incorrect parsing of numbers with different radices (negative zero) | Prevented: attempt compiles but has no effect | '-0' is a second spelling of zero, which some parsers treat as a distinct value; it is refused. |
 | [1390](https://cwe.mitre.org/data/definitions/1390.html) | Weak authentication | Not applicable (yet) | Design concern. |
 | [1391](https://cwe.mitre.org/data/definitions/1391.html) | Use of weak credentials | Prevented: rejected at compile time | `CWE-798`. |
 | [1392](https://cwe.mitre.org/data/definitions/1392.html) | Use of default credentials | Prevented: rejected at compile time | `CWE-798`. |
