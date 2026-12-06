@@ -1,6 +1,6 @@
 # RFC: Schooner Session, Shroud and Trusted Path
 
-**Status:** draft for David's review; nothing here is implemented or proved
+**Status:** decisions SE-D1 to SE-D4 approved by David (7 December 2026); nothing here is implemented or proved
 **Date:** 2026-12-07
 **Programme:** Schooner
 **Suite position:** RFC 11 of the Schooner suite ([attack-class closure](RFC-schooner-attack-class-closure.md) §8)
@@ -93,14 +93,16 @@ session, and repeated requests are rate-limited and recorded.
 | I5 clickjacking and overlay attacks | §6 no overlays |
 | Synthetic input and remote control of windows | §5 session policy (D4) |
 
-## 9. Decisions for David
+## 9. Decisions (David, 7 December 2026)
 
-| ID | Question | Recommendation |
-|---|---|---|
-| SE-D1 | **Every security decision happens on the trusted path**, with a reserved region programs cannot draw on, and there are no heuristic "are you sure?" prompts. | Yes |
-| SE-D2 | **Device access (camera, microphone, location, screen) is a revocable capability** granted on the trusted path, with an always-visible Shroud indicator while in use. | Yes |
-| SE-D3 | **No overlays, no input injection, no reading other windows,** and focus changes only by user action. | Yes |
-| SE-D4 | **AI agents act through typed interfaces and never satisfy the session policy** for actions that need the user's own approval. | Yes |
+David approved all four decisions on 7 December 2026.
+
+| ID | Decision |
+|---|---|
+| SE-D1 | **Every security decision happens on the trusted path**, with a reserved region programs cannot draw on, and there are no heuristic "are you sure?" prompts. |
+| SE-D2 | **Device access (camera, microphone, location, screen) is a revocable capability** granted on the trusted path, with an always-visible Shroud indicator while in use. |
+| SE-D3 | **No overlays, no input injection, no reading other windows,** and focus changes only by user action. |
+| SE-D4 | **AI agents act through typed interfaces and never satisfy the session policy** for actions that need the user's own approval. |
 
 ## 10. Work packages
 
@@ -113,4 +115,4 @@ session, and repeated requests are rate-limited and recorded.
 
 ## 11. Status
 
-Draft. Nothing here is implemented or proved.
+Decisions approved; the rest is a draft. Nothing here is implemented or proved.
