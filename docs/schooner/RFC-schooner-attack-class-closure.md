@@ -493,7 +493,7 @@ it implements. Order follows dependency.
 | 2 | **Attack-class closure** (this RFC) | draft | index of all |
 | 3 | [Kernel core: capabilities, typed frames, bounded IPC, revocation](RFC-schooner-kernel-core.md) | draft | C-KERN, C-MEM, C-CONC, C-AUTHZ |
 | 4 | [Memory and resource accounting](RFC-schooner-resources.md) | draft | C-RES, C-KERN |
-| 5 | Processes, supervision and scheduling (domain scheduler, D2) | to write | C-RES, C-INFO, C-TRUST (execution) |
+| 5 | [Processes, supervision and scheduling](RFC-schooner-processes.md) | draft | C-RES, C-INFO, C-TRUST (execution) |
 | 6 | Files and storage: capability file system, classification, format and provenance labels (D2, SF1–SF4) | to write | C-FS, C-INFO, C-TRUST |
 | 7 | Networking: authenticated-only stack, isolation response | to write; decisions NS1–NS8 recorded in DESIGN-DECISIONS.md (PR #896) | C-NET, C-PARSE |
 | 8 | [Driver model and hardware containment](RFC-schooner-driver-model.md) | draft | C-DEV, C-HW |
