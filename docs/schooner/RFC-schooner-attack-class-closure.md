@@ -408,7 +408,7 @@ Capstan does not promise termination, so budgets contain them (C-RES).
 | ID | Mechanism | Effect |
 |---|---|---|
 | DS1 | **No run-time traps on untrusted-input paths.** Every component reachable by untrusted input carries a proof that no bounds check, arithmetic check or assertion can fail at run time, in the manner of SPARK's absence-of-runtime-errors proofs. | Moves crash-on-malformed-input from *contained* to *proof*. Today a Capstan bounds check stops safely, but a stop is still a crash. With DS1 there is no stop to trigger. |
-| DS2 | **Cheap work first.** Before any expensive cryptography, a sender must return a stateless cookie (proving its address is reachable) and pass a symmetric authentication check. Asymmetric handshakes are budgeted per source prefix, and a client puzzle is demanded under load. | Bounds what a flood of handshake attempts can cost, to a share the operator sets. |
+| DS2 | **Authenticated-only connections, cheapest check first** (David, 7 December 2026: Schooner accepts authenticated connections only). There are no anonymous handshakes. Every peer is enrolled beforehand (Gangway enrolment, or install-time device trust, ID-D2), so its very first packet carries a key identifier and a symmetric authentication tag under a key set up at enrolment. An unknown key identifier is dropped after one table lookup; a known identifier with a wrong tag is dropped after one symmetric check. Asymmetric work (re-keying, post-quantum key exchange) happens only for enrolled identities and is budgeted per identity. | A flood of junk costs one lookup or one symmetric check per packet, at line rate. No stranger can make Schooner do expensive work. |
 | DS3 | **No amplification.** Before authentication, Schooner never sends more bytes than it received, and an unauthenticated packet gets no response at all (NS6). | Schooner cannot be used to flood anyone else. |
 | DS4 | **The security response cannot be turned against the system.** Investigations triggered by NS3 and NS6 are aggregated per source and port and rate-limited. The audit log has reserved space and summarises floods instead of recording each packet. Deauthorisation follows only a refused packet that was itself authenticated (NS3, NS5), so nobody can get another endpoint banned. | Closes a denial of service that NS3 and NS6 would otherwise create: millions of junk packets each opening an investigation. |
 | DS5 | **Fair shares.** Every authenticated endpoint and every domain has its own budget and queue, and the domain scheduler (D2) guarantees each domain its time. | One endpoint, or one compromised domain, cannot starve the others. |
@@ -418,13 +418,15 @@ Capstan does not promise termination, so budgets contain them (C-RES).
 | Residue | Why | What Schooner does |
 |---|---|---|
 | **Flooding the link** | If the cable or radio is full before packets reach the machine, nothing on the machine can help. | Drops junk at line rate (NS7 at the switches in an approved network). Upstream filtering and capacity are a network service, not an OS property. |
-| **Handshakes from strangers on an open network** | A public server must do some work for each new, unknown client before it can tell good from bad. DS2 makes that work small and capped, but a large enough botnet can still fill the capped share and delay genuine newcomers. Clients already authenticated are unaffected. | DS2 cookies, puzzles and per-prefix budgets. In an approved network, switch-level authentication (NS7) removes the problem. |
+| **Floods from enrolled endpoints** | Once an endpoint is enrolled, its traffic is accepted until it misbehaves. A compromised or hostile enrolled endpoint can send heavy but well-formed traffic. | DS5 caps it at that endpoint's share; NS3 deauthorises it on any refused packet; enrolment can be revoked. The bound is the number of endpoints enrolled, which the operator controls. |
 | **Enough legitimate demand** | Any machine of finite capacity can be overwhelmed by enough genuine, authenticated users or a large authenticated botnet. | DS5 shares capacity fairly; NS3 deauthorises any endpoint that misbehaves. Capacity itself is an operational choice. |
 | **Physical and radio** | Radio jamming, cut cables, power loss. | Out of scope for any OS. Audit records the outage. |
 | **Hardware interference** | Thermal throttling, DRAM refresh stalls and contention for shared hardware a domain cannot see. | Time protection and certified hardware (C-HW) narrow it. |
 
-Everything in the first table can be closed. The residue is capacity and physics: the machine must
-receive a packet before it can refuse it, and a stranger must be answered before they can be known.
+Everything in the first table can be closed. Because Schooner accepts authenticated connections
+only, there are no strangers to answer: an unknown sender's packets are dropped after one table
+lookup. The residue is capacity and physics: the machine must receive a packet before it can refuse
+it, and finite capacity can be filled by enough enrolled users.
 
 ## 8. The Schooner RFC suite
 

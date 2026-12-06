@@ -11,3 +11,5 @@
 - Schooner: the attack-class closure RFC gains section 7a on denial of service: how the 30 exploited
   attacks worked, mechanisms DS1 to DS5 (including a no-run-time-trap proof obligation, CO-NOTRAP),
   and the residue that no operating system can close.
+- Schooner: record David's decision that Schooner accepts authenticated connections only (DS2):
+  every peer is enrolled beforehand, so an unknown sender's packet is dropped after one table lookup.
