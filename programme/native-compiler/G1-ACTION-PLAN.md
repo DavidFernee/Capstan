@@ -1,7 +1,7 @@
 # G1 action plan: from candidate contracts to a frozen specification
 
-- **Status:** proposed, 6 December 2026. A plan, not a gate record: it changes no criterion, contract or
-  baseline, and claims no G1 evidence.
+- **Status:** adopted by David, 6 December 2026, with his decisions D-G1-1 to D-G1-6 (§3). A plan, not
+  a gate record: it changes no criterion, contract or baseline, and claims no G1 evidence.
 - **Author:** Claude (native-path lead session), at David's request ("We're through G0, you can also
   prepare an action plan for G1").
 - **Inputs:** G0 accepted by David on 5 December 2026 (`G0-OWNER-ACKNOWLEDGEMENT-AND-SIGNOFF.md`, #875);
@@ -57,10 +57,11 @@ Evidence that already exists and can be cited, at a commit to be recorded:
 
 ## 3. Decisions only David can make
 
-These change normative semantics or claims, so the plan asks for them rather than assuming them. Each
-gets a recorded owner decision in `G1-DECISION-LEDGER.md`.
+These change normative semantics or claims, so the plan asked for them rather than assuming them.
+**David accepted every recommendation on 6 December 2026** ("Continue as recommended"). Each work
+package records its decision in `G1-DECISION-LEDGER.md` when it freezes the interface.
 
-| ID | Decision | Recommended |
+| ID | Decision | Decided (David, 6 December 2026) |
 | --- | --- | --- |
 | D-G1-1 | **Numeric admission (X01).** Keep v0.1's mathematical-integer reading of JSON numbers (1.0 and 1e0 mean 1), or adopt a strict lexical profile as a new version | Keep v0.1; any strict profile is a new, separately versioned profile |
 | D-G1-2 | **Platform record kind (X03).** Enable platform error records now, or reserve the kind until the code table is approved | Reserve; enable with the registry in a later version |
@@ -106,7 +107,8 @@ The April 2027 papers need G1 frozen well before then, so that G2 and G3 evidenc
 
 | By | Milestone |
 | --- | --- |
-| mid-December 2026 | David's decisions D-G1-1 to D-G1-6; WP1 merged |
+| 6 December 2026 | David's decisions D-G1-1 to D-G1-6 (done) |
+| mid-December 2026 | WP1 merged |
 | end of December | WP2 and WP3 merged |
 | mid-January 2027 | WP4 and WP5 merged |
 | end of January | WP6 and WP7 merged |
@@ -121,7 +123,7 @@ G1 is ready for David's decision when:
    ledger, security metadata, vectors and proof relation (or a not-applicable rationale);
 2. X01–X12 are each resolved, deferred by a recorded versioned decision, or rejected, with named
    producer and consumer acknowledgement;
-3. D-G1-1 to D-G1-6 are recorded as David's decisions;
+3. D-G1-1 to D-G1-6 are recorded as David's decisions in the ledger (taken 6 December 2026);
 4. the build-readiness matrix has run on the exact candidate commit, with results recorded;
 5. an independent review has assessed the frozen set and its findings are triaged.
 
