@@ -367,7 +367,7 @@ it can see a password flowing in.
 
 Over a limit, the service returns `Error` with the reason. It doesn't truncate.
 
-**Memory.** Each module handle, and each call to `hash_password()`, holds a 16 MiB working set for its noise source (the CPU-jitter source walks memory larger than the cache). Starting the module needs more than 24 MiB of heap, so a program run with `CAPSTAN_MAX_HEAP` below about 32M cannot open it. `seachest_zeroise()` releases a handle's working set; prefer one long-lived handle to many.
+**Memory.** Each module handle, and each call to `hash_password()`, builds its own 64 MiB working set for its noise source (the CPU-jitter source walks memory larger than the cache). While the set is filled, peak use is about twice that: opening the module measured 125 MiB peak resident memory in the native build and 131 MiB in a C build (one Linux machine; [ENTROPY.md](ENTROPY.md)). A program run with `CAPSTAN_MAX_HEAP` below 128M cannot open the module in the native build (112M fails, 128M succeeds; a C build needs about 112M). The default limit, three quarters of physical memory, is enough on any machine with 256 MiB or more. A server that calls `hash_password()` concurrently pays the 64 MiB for each call in flight, so serialise those calls or size the heap for them. `seachest_zeroise()` releases a handle's working set; prefer one long-lived handle to many.
 
 ## The C build and the native build
 
