@@ -495,7 +495,7 @@ it implements. Order follows dependency.
 | 4 | [Memory and resource accounting](RFC-schooner-resources.md) | draft | C-RES, C-KERN |
 | 5 | [Processes, supervision and scheduling](RFC-schooner-processes.md) | draft | C-RES, C-INFO, C-TRUST (execution) |
 | 6 | [Files and storage](RFC-schooner-files.md): capability file system, classification, format and provenance labels (D2, SF1–SF4) | draft | C-FS, C-INFO, C-TRUST |
-| 7 | Networking: authenticated-only stack, isolation response | to write; decisions NS1–NS8 recorded in DESIGN-DECISIONS.md (PR #896) | C-NET, C-PARSE |
+| 7 | [Networking](RFC-schooner-networking.md): authenticated-only stack, isolation response | draft; decisions NS1–NS8 in DESIGN-DECISIONS.md (PR #896) | C-NET, C-PARSE |
 | 8 | [Driver model and hardware containment](RFC-schooner-driver-model.md) | draft | C-DEV, C-HW |
 | 9 | Boot, update and supply chain | to write | C-BOOT, C-SUPPLY |
 | 10 | [Identity](RFC-schooner-identity.md) | draft | C-AUTHN |
