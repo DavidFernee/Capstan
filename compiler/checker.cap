@@ -4317,6 +4317,7 @@ LbVal lb_expr_inner(LbState s, Node e) {
         }
         LbVal out = lb_field(s, base, sel);
         out.bits = out.bits | idx.bits | base.bits;
+        if (ty_of(e.kids[0]).k == TY_MAP) { out.bits = out.bits | lb_field(s, base, ".{k}").bits; }
         return out;
     }
     if (e.k == N_NEW) {
@@ -4405,6 +4406,8 @@ LbVal lb_expr_inner(LbState s, Node e) {
             if (rt.k == TY_MAP) { sel = ".{v}"; }
             LbVal g2 = lb_field(s, recv, sel);
             g2.bits = g2.bits | out.bits | recv.bits;
+            // which value a map lookup finds, if any, depends on every key in it
+            if (rt.k == TY_MAP) { g2.bits = g2.bits | lb_field(s, recv, ".{k}").bits; }
             return g2;
         }
         if (m == "pop" || m == "remove_at" || m == "at") {
