@@ -1,0 +1,11 @@
+- **The CWE atlas names the layer that removes each weakness.** David decided on 7 December 2026 that the claim must say what the language removes and what the shipped libraries remove.
+  - **The layers:**
+    - **language:** the checker and type system, including each builtin's typed contract that the checker enforces;
+    - **runtime:** checks the compiler always emits, ending in a safe stop;
+    - **stdlib:** what the shipped library offers, such as escapers and validators, or doesn't offer, such as no deserialiser, shell, weak hashes or file handles;
+    - **webserver:** Topsail (planned);
+    - **auth:** Gangway and Mainmast (planned).
+  - **Who names a layer:** every prevented attempt names exactly one. Gaps, logic weaknesses, not-applicable entries and audited `trust()` escapes name none.
+  - **Checks:** the atlas run fails on an unknown layer, on a layer for an unprevented attempt, or on an override that doesn't match exactly one attempt, and it checks that it can fail.
+  - **Generated output:** the generated atlas gains a Layer column and a table of the 2025 Top 25, and each per-attempt record gains a `layer` field (schema updated).
+  - **Reclassified:** CWE-353 (missing integrity check) is now logic, since checking integrity is the program's choice, and the catalogue's CWE-354 follows it.

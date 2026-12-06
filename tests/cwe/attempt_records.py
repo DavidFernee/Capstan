@@ -47,6 +47,7 @@ def records_from_atlas():
         seen.add(record_id)
 
         verdict = attempt["verdict"]
+        layer = atlas.layer_of(attempt)
         note = attempt["note"].strip()
         assumptions = [
             "The fixture is an abstract Capstan attempt, not a reproduction of a real-world exploit."
@@ -66,6 +67,9 @@ def records_from_atlas():
             },
             "known_bypasses": {"status": "pending", "items": []},
             "enforcement_point": {"status": "pending", "value": None},
+            # the layer that removes the weakness (tests/cwe/atlas.py LAYERS), or null when nothing does;
+            # the exact checker rule, builtin or runtime check within it is the enforcement point above
+            "layer": layer,
             "assumptions": assumptions
         })
     return records
