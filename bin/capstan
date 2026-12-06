@@ -102,7 +102,12 @@ case "$cmd" in
     }
     [[ -n "$out" ]] || { echo "capstan native: needs -o program" >&2; exit 2; }
     if [[ "$x64" -gt 0 ]]; then
-      "$CAPSTANC" native -o "$tmp/prog" --rt "$ROOT/lib/native/rt.cap" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"}
+      # The executable records each input's name for run-time check messages (#877). Name
+      # the runtime by its place in the repository and absolute source paths relative to
+      # the current directory, so the executable does not depend on where the checkout is.
+      prefix_maps=(--path-prefix-map "$ROOT/lib/native/rt.cap=lib/native/rt.cap" --path-prefix-map "$(pwd)=")
+      if [[ "$(pwd -P)" != "$(pwd)" ]]; then prefix_maps+=(--path-prefix-map "$(pwd -P)="); fi
+      "$CAPSTANC" native -o "$tmp/prog" --rt "$ROOT/lib/native/rt.cap" "${prefix_maps[@]}" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"}
       chmod 755 "$tmp/prog"
       mv -f -- "$tmp/prog" "$out"
       exit 0
