@@ -136,10 +136,12 @@ SELECTORS = {"SEACHEST_SHA256": "SHA2-256", "SEACHEST_SHA384": "SHA2-384", "SEAC
              "SEACHEST_SHA3_256": "SHA3-256", "SEACHEST_SHA3_512": "SHA3-512"}
 # Each indicator condition, and the function and source text that implement it.
 INDICATOR = {
-    "handle-from-open": ("seachest_approved", "test_mode"),
-    "integrity-verified": ("seachest_approved", "SEACHEST_INTEGRITY_VERIFIED"),
+    "builtin-production-build": ("seachest_builtins_approved", "seachest_test_build"),
+    "service-production-build": ("seachest_approved", "seachest_test_build"),
+    "handle-from-open": ("seachest_approved_core", "test_mode"),
+    "integrity-verified": ("seachest_approved_core", "SEACHEST_INTEGRITY_VERIFIED"),
     "key-from-same-handle": ("seachest_key_refusal", "owner"),
-    "builtins-within-registration": ("seachest_builtins_approved", "SEACHEST_PROCESS_UNREGISTERED"),
+    "builtins-within-registration": ("seachest_builtins_approved_core", "SEACHEST_PROCESS_UNREGISTERED"),
 }
 # Key handle types and the purpose a service that takes or returns one serves.
 KEY_TYPES = {"SeachestMacKey": "message-authentication", "SeachestAeadKey": "authenticated-encryption",
