@@ -174,8 +174,8 @@ checks, about a week. The spec text goes through the docs lane alongside.
 
 ## 7. Questions for David
 
-1. **The keyword.** Is `public struct` the right name? It matches `public policy` and
-   `public route`, which also mark a deliberate absence of protection.
+1. ~~The keyword.~~ Settled (David, 6 December): `public struct`, matching `public policy` and
+   `public route`.
 2. **Shroud.** Should Shroud windows count as entry points? A window is driven by the local user,
    so under A1 it is like `main`. A window that shows remote data would still get its data through
    an entry point.
