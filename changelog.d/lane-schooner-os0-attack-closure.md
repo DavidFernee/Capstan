@@ -8,3 +8,6 @@
   junctions, no string-executing system interface, allow-list boot with hardware version counters,
   mandatory flushing on domain switch, ECC in certified hardware, independent relabelling before
   publishing OS0 figures, and software before hardware.
+- Schooner: the attack-class closure RFC gains section 7a on denial of service: how the 30 exploited
+  attacks worked, mechanisms DS1 to DS5 (including a no-run-time-trap proof obligation, CO-NOTRAP),
+  and the residue that no operating system can close.

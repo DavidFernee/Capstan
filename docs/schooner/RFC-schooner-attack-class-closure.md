@@ -350,7 +350,7 @@ build; human-bounded for the people trusted with review.
 
 ## 6. New proof obligations
 
-These join the S0 work packages. None is proved.
+These join the S0 work packages. None is proved. CO-NOTRAP comes from section 7a.
 
 | ID | Obligation | Mechanism |
 |---|---|---|
@@ -361,6 +361,7 @@ These join the S0 work packages. None is proved.
 | CO-DEP | Every service's actions on behalf of a request use only capabilities in that request or delegations the policy declares (a refinement of P-AUTH to the service layer) | C-DEPUTY |
 | CO-BOOT | The boot chain runs only allow-listed images with versions not below the hardware counter | C-BOOT |
 | CO-PARSE | Every decoder of untrusted input runs in a capability-less domain within a fixed budget | C-PARSE |
+| CO-NOTRAP | No run-time trap can fire in any component reachable by untrusted input (DS1) | C-RES, C-NET, C-PARSE |
 | CO-TIME | Time protection: domain switches leave no microarchitectural state observable by the next domain, relative to a model of the hardware's timing state (discharges part of A7) | C-HW |
 
 ## 7. What no operating system removes
@@ -380,6 +381,50 @@ These are stated so that nobody, including us, reads the closure table as a prom
   S0 §7, the outside reviewer (D4) and the independent relabelling of OS0 are the guards.
 - **Classes not yet discovered.** The closure is of the classes known today. The study is re-run
   each year, and any new class gets a mechanism or an honest entry here.
+
+## 7a. Denial of service in detail
+
+David asked (7 December 2026) how the successful denial-of-service attacks worked, and whether any
+could not be closed. This section answers both.
+
+### How the 30 exploited denial-of-service attacks worked
+
+| Pattern | Exploited | Examples | Closed in Schooner by |
+|---|---|---|---|
+| A malformed packet crashes or reloads the whole device | 20 | Cisco IOS BGP, CIP, PROFINET, IKEv1, DHCP option 82, Smart Install and Login Block reloads; PAN-OS DNS logging crash (CVE-2024-3393); ASA heap inspection (CVE-2026-20349) | NS5: no unauthenticated byte reaches a parser. NS2: parsers are total, proved functions. DS1 below: no run-time trap on any untrusted-input path. A fault in one service restarts that service, never the device |
+| A resource is exhausted: memory, sessions, queue slots, CPU | 7 | IOS XR IGMP memory exhaustion (CVE-2020-3566); ASA VPN session leak under brute force (CVE-2024-20481); IOS UDP input-queue wedge (CVE-2017-6627); IKEv2 high CPU (CVE-2017-12237) | Ownership (no leaks); P-BUD per-endpoint budgets; bounded queues (P-IPC); NS5, so unauthenticated senders cannot allocate anything; DS2 for the cost of authentication itself |
+| Crafted input causes an infinite loop | 1 | ASA and FTD (CVE-2024-20353) | P-WORK in the kernel; NS2 parsers proved terminating; DS1 for services |
+| Not stated by the vendor | 2 | Microsoft Defender (CVE-2026-45498); Mali GPU (CVE-2023-26083) | – |
+
+One more was classed elsewhere because the weakness is authorisation, not exhaustion: PAN-OS
+reflected amplification (CVE-2022-0028) used the firewall to flood a third party. DS3 closes it.
+
+The published population adds kernel hangs, deadlocks and memory leaks, mostly from Linux. Lock
+ordering (C-CONC), ownership (C-MEM) and P-WORK close these in the kernel. In applications,
+Capstan does not promise termination, so budgets contain them (C-RES).
+
+### Additional mechanisms
+
+| ID | Mechanism | Effect |
+|---|---|---|
+| DS1 | **No run-time traps on untrusted-input paths.** Every component reachable by untrusted input carries a proof that no bounds check, arithmetic check or assertion can fail at run time, in the manner of SPARK's absence-of-runtime-errors proofs. | Moves crash-on-malformed-input from *contained* to *proof*. Today a Capstan bounds check stops safely, but a stop is still a crash. With DS1 there is no stop to trigger. |
+| DS2 | **Cheap work first.** Before any expensive cryptography, a sender must return a stateless cookie (proving its address is reachable) and pass a symmetric authentication check. Asymmetric handshakes are budgeted per source prefix, and a client puzzle is demanded under load. | Bounds what a flood of handshake attempts can cost, to a share the operator sets. |
+| DS3 | **No amplification.** Before authentication, Schooner never sends more bytes than it received, and an unauthenticated packet gets no response at all (NS6). | Schooner cannot be used to flood anyone else. |
+| DS4 | **The security response cannot be turned against the system.** Investigations triggered by NS3 and NS6 are aggregated per source and port and rate-limited. The audit log has reserved space and summarises floods instead of recording each packet. Deauthorisation follows only a refused packet that was itself authenticated (NS3, NS5), so nobody can get another endpoint banned. | Closes a denial of service that NS3 and NS6 would otherwise create: millions of junk packets each opening an investigation. |
+| DS5 | **Fair shares.** Every authenticated endpoint and every domain has its own budget and queue, and the domain scheduler (D2) guarantees each domain its time. | One endpoint, or one compromised domain, cannot starve the others. |
+
+### What still cannot be closed
+
+| Residue | Why | What Schooner does |
+|---|---|---|
+| **Flooding the link** | If the cable or radio is full before packets reach the machine, nothing on the machine can help. | Drops junk at line rate (NS7 at the switches in an approved network). Upstream filtering and capacity are a network service, not an OS property. |
+| **Handshakes from strangers on an open network** | A public server must do some work for each new, unknown client before it can tell good from bad. DS2 makes that work small and capped, but a large enough botnet can still fill the capped share and delay genuine newcomers. Clients already authenticated are unaffected. | DS2 cookies, puzzles and per-prefix budgets. In an approved network, switch-level authentication (NS7) removes the problem. |
+| **Enough legitimate demand** | Any machine of finite capacity can be overwhelmed by enough genuine, authenticated users or a large authenticated botnet. | DS5 shares capacity fairly; NS3 deauthorises any endpoint that misbehaves. Capacity itself is an operational choice. |
+| **Physical and radio** | Radio jamming, cut cables, power loss. | Out of scope for any OS. Audit records the outage. |
+| **Hardware interference** | Thermal throttling, DRAM refresh stalls and contention for shared hardware a domain cannot see. | Time protection and certified hardware (C-HW) narrow it. |
+
+Everything in the first table can be closed. The residue is capacity and physics: the machine must
+receive a packet before it can refuse it, and a stranger must be answered before they can be known.
 
 ## 8. The Schooner RFC suite
 
