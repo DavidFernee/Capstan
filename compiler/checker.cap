@@ -223,36 +223,11 @@ bool mentions_name(Node e, int kind) {
     return false;
 }
 
-// A credential prefix followed by at least 8 more characters (a bare prefix is not a key).
-bool starts(string s, string p) {
-    return s.len() >= p.len() + 8 && s.slice(0, p.len()) == p;
-}
-
-bool all_in(string s, int from, int to, string allowed) {
-    for (int i = from; i < to; i += 1) {
-        bool found = false;
-        for (int j = 0; j < allowed.len(); j += 1) {
-            if (s.at(i) == allowed.at(j)) { found = true; }
-        }
-        if (!found) { return false; }
-    }
-    return true;
-}
-
-// Known credential formats, as secret scanners recognise them.
-string credential_format(string s) {
-    string upper_digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-    if (starts(s, "sk_live_") || starts(s, "rk_live_")) { return "payment API key"; }
-    if (s.len() == 20 && (starts(s, "AKIA") || starts(s, "ASIA")) && all_in(s, 4, 20, upper_digits)) { return "cloud access key"; }
-    if (starts(s, "ghp_") || starts(s, "gho_") || starts(s, "ghs_") || starts(s, "github_pat_")) { return "source-hosting token"; }
-    if (starts(s, "xoxb-") || starts(s, "xoxp-") || starts(s, "xoxa-")) { return "chat-platform token"; }
-    if (s.len() == 39 && starts(s, "AIza")) { return "web API key"; }
-    if (s.len() > 10 && s.slice(0, 10) == "-----BEGIN" && contains(s, "PRIVATE KEY")) { return "private key"; }
-    return "";
-}
+// starts, all_in and credential_format are in lexer.cap: comments are scanned for credentials too
+// (CWE-615), and the lexer is compiled without the checker in some tools.
 
 void check_literal(Checker c, Node e) {
-    string kind = credential_format(e.s);
+    string kind = credential_format(taint(e.s));
     if (kind != "") {
         error_at(c.ctx, e, "CWE-798", "string literal looks like a hard-coded credential (" + kind + "); load it with secret_env(\"NAME\")");
     }
