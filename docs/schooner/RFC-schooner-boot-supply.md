@@ -1,6 +1,6 @@
 # RFC: Schooner Boot, Update and Supply Chain
 
-**Status:** draft for David's review; nothing here is implemented or proved
+**Status:** decisions BS-D1 to BS-D6 approved by David (7 December 2026); nothing here is implemented or proved
 **Date:** 2026-12-07
 **Programme:** Schooner
 **Suite position:** RFC 9 of the Schooner suite ([attack-class closure](RFC-schooner-attack-class-closure.md) §8)
@@ -78,6 +78,40 @@ booted into anything else cannot decrypt its own storage or prove its identity.
   log, and devices accept only releases that appear in it, so a targeted, secret update to one device
   would be visible to everyone.
 
+### 3.1 Updates that cannot fail (David, 7 December 2026)
+
+David's requirement: **an update must never fail on a device under any circumstances. There must be
+no state a Schooner device can reach in which an update cannot be applied, and this must be proved.
+An update failure is the release process's problem, never the endpoint's.**
+
+The design makes the set of device states that matter small and fully defined, then proves the update
+from every one of them:
+
+1. **Identical system images.** The system is never modified in place; every device on a given version
+   holds byte-identical, measured images. An update meets no local variation of the system.
+2. **Reserved update space.** The inactive slot and download space come from a budget reserved for the
+   update service that no other domain can use (resources RFC, P-BUD). "Not enough space" cannot arise.
+3. **Proved migrations.** Configuration and stored data are Capstan types, so the set of valid old states
+   is defined exactly. Each release ships migrations from every supported earlier version's types to the
+   new ones, each proved total in HOL: it produces a valid new value for every valid old value.
+4. **Atomic switch and resumable work.** Downloads are content-addressed and resume where they stopped;
+   a lost network makes an update wait, not fail. Installation writes only the inactive slot and goes
+   live in one atomic step, so power loss at any point leaves the old version intact and the
+   installation resumes on next boot.
+5. **The release carries the burden.** Before a release is published, it is proved and tested against
+   every certified hardware profile (a finite list, driver-model RFC §10) and every supported earlier
+   version. A release that cannot be shown to succeed from every reachable state is not published.
+
+**Theorem (CO-UPD).** For every device state reachable by Schooner on certified hardware, and every
+release that passed the release checks, applying the update terminates with the device booted healthy
+into the new version.
+
+**Assumption.** The hardware is not physically failing (a dying disk, failing memory, a damaged board).
+No proof covers hardware that is breaking down. Even then, the update never corrupts the device: the
+atomic switch leaves it on the old version, and the device reports the hardware fault.
+
+The automatic A/B fallback (BS-D1) stays as defence in depth, not as the plan.
+
 ## 4. Supply chain
 
 ### 4.1 The build is the source
@@ -126,15 +160,18 @@ came from.
 | Compiler backdoors | §4.2 proved compiler and diverse double-compilation |
 | Unsigned co-processor code (Samsung DSP, CVE-2021-25371) | §2.1 applied to every loaded image, including device firmware Schooner loads |
 
-## 6. Decisions for David
+## 6. Decisions (David, 7 December 2026)
 
-| ID | Question | Recommendation |
-|---|---|---|
-| BS-D1 | **A/B updates** with automatic fallback, raising the hardware counter only after a successful boot. | Yes |
-| BS-D2 | **A public transparency log** for every release; devices accept only logged releases. | Yes |
-| BS-D3 | **Source-only, reproducible builds** by two independent builders; no binary or generated build inputs. | Yes |
-| BS-D4 | **Two-party review and two-party release signing** for the trusted computing base, applying to people and AI agents alike. | Yes |
-| BS-D5 | **No unsigned recovery mode:** a device that fails verification recovers only from an allow-listed recovery image. | Yes |
+David approved all five decisions on 7 December 2026, and wants to revisit this RFC on another day to go further.
+
+| ID | Decision |
+|---|---|
+| BS-D1 | **A/B updates** with automatic fallback, raising the hardware counter only after a successful boot. |
+| BS-D2 | **A public transparency log** for every release; devices accept only logged releases. |
+| BS-D3 | **Source-only, reproducible builds** by two independent builders; no binary or generated build inputs. |
+| BS-D4 | **Two-party review and two-party release signing** for the trusted computing base, applying to people and AI agents alike. |
+| BS-D5 | **No unsigned recovery mode:** a device that fails verification recovers only from an allow-listed recovery image. |
+| BS-D6 | **Updates cannot fail** (§3.1): no reachable device state on certified hardware can prevent an update from being applied, proved as CO-UPD; release failures are caught by the release process, never left to the endpoint. |
 
 ## 7. Work packages
 
@@ -143,7 +180,9 @@ came from.
 3. **BS-3** A/B update service with atomic install and fallback, and its fault-injection tests.
 4. **BS-4** Reproducible-build pipeline with two independent builders and a comparison gate in CI.
 5. **BS-5** Transparency log and device-side inclusion check.
+6. **BS-6** CO-UPD: the update model in HOL, migrations proved total, and the release gate that refuses to
+   publish a release without the proof and the per-hardware tests.
 
 ## 8. Status
 
-Draft. Nothing here is implemented or proved.
+Decisions approved; the rest is a draft. Nothing here is implemented or proved.

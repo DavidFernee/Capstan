@@ -1,6 +1,6 @@
 # RFC: Schooner Files and Storage
 
-**Status:** draft for David's review; nothing here is implemented or proved
+**Status:** decisions FS-D1 to FS-D4 approved by David (7 December 2026); nothing here is implemented or proved
 **Date:** 2026-12-07
 **Programme:** Schooner
 **Suite position:** RFC 6 of the Schooner suite ([attack-class closure](RFC-schooner-attack-class-closure.md) §8)
@@ -110,14 +110,16 @@ Bosun's Locker (Capstan's database) stores through the same service and inherits
 | M-classes through file parsers (fonts, images, documents) | §4: SF1–SF3 and C-PARSE |
 | R1 TOCTOU on files | §2: capabilities, not names, so nothing can be swapped between check and use |
 
-## 9. Decisions for David
+## 9. Decisions (David, 7 December 2026)
 
-| ID | Question | Recommendation |
-|---|---|---|
-| FS-D1 | **Every object carries classification, format and provenance**, kept by the storage service outside the file's bytes; provenance replaces Mark of the Web and cannot be removed. | Yes |
-| FS-D2 | **Local names only:** no `..`, no global path with authority; programs get directories and files by capability, and user-chosen files through the trusted picker. | Yes |
-| FS-D3 | **Copy-on-write, checksummed, authenticated and encrypted storage** with keys released only after measured boot and sign-in, and separate keys per classification. | Yes |
-| FS-D4 | **Removable media read-only by default**, imported through SF3, with writing an explicit, recorded grant. | Yes |
+David approved all four decisions on 7 December 2026.
+
+| ID | Decision |
+|---|---|
+| FS-D1 | **Every object carries classification, format and provenance**, kept by the storage service outside the file's bytes; provenance replaces Mark of the Web and cannot be removed. |
+| FS-D2 | **Local names only:** no `..`, no global path with authority; programs get directories and files by capability, and user-chosen files through the trusted picker. |
+| FS-D3 | **Copy-on-write, checksummed, authenticated and encrypted storage** with keys released only after measured boot and sign-in, and separate keys per classification. |
+| FS-D4 | **Removable media read-only by default**, imported through SF3, with writing an explicit, recorded grant. |
 
 ## 10. Work packages
 
@@ -132,4 +134,4 @@ Bosun's Locker (Capstan's database) stores through the same service and inherits
 
 ## 11. Status
 
-Draft. Nothing here is implemented or proved.
+Decisions approved; the rest is a draft. Nothing here is implemented or proved.
