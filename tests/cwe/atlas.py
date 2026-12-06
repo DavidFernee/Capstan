@@ -10,6 +10,8 @@ against the current compiler and regenerates docs/CWE-ATLAS.md.
 Verdicts:
   reject   the attempt does not compile; the diagnostic must contain `expect`
   runtime  the attempt compiles but stops safely (exit 101) with `expect`
+  assumed  the attempt compiles and runs, and is no weakness under a stated assumption of the
+           threat model (named in the note); the output must contain `expect`
   neutral  the attempt compiles and runs, but the attack has no effect;
            output must contain `expect`
   absent   the construct the weakness needs does not exist in Capstan;
@@ -419,8 +421,34 @@ add(602, "Client-side enforcement of server-side security", "na", note="Architec
 add(287, "Improper authentication", "logic",
     'bool authenticate(Tainted user, Tainted pw) { return user == "admin"; }' + MAIN,
     note="Authentication logic is a design decision; a session and authentication framework is on the roadmap.")
-add(306, "Missing authentication for critical function", "gap",
-    "void delete_all_records() { }" + MAIN, note="An operation that touches no sensitive data value cannot be recognised as critical; it must be declared protected.")
+PUBLIC_ROUTE = "struct Request { string user; int id; }\nstruct HomeArgs { string user; }\npublic policy Anyone(string user) { return true; }\nHomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }\n"
+add(306, "Missing authentication for critical function (a public route deletes records)", "reject",
+    PUBLIC_ROUTE + 'string home(string user) { bool ok = write_file("records.txt", ""); return user; }\nroute GET "/" public policy Anyone load load_home handle home;' + MAIN,
+    "CWE-306", "R2 (docs/architecture/PROTECTED-BY-DEFAULT.md): a public entry point is unauthenticated code, so it may act outside the program only through a protected function, which needs a grant.")
+add(306, "Missing authentication for critical function (the effect two calls down)", "reject",
+    PUBLIC_ROUTE + 'void wipe() { run("rm", "--", "records.db"); }\nvoid tidy() { wipe(); }\nstring home(string user) { tidy(); return user; }\nroute GET "/" public policy Anyone load load_home handle home;' + MAIN,
+    "CWE-306", "The rule follows calls through every function the handler reaches.")
+add(306, "Missing authentication for critical function (shared state changed)", "reject",
+    PUBLIC_ROUTE + 'const List<string> VISITS = new List<string>();\nstring home(string user) { VISITS.push(user); return user; }\nroute GET "/" public policy Anyone load load_home handle home;' + MAIN,
+    "CWE-306", "State that outlives the request counts as a critical effect: a constant's collection changed in place.")
+add(306, "Missing authentication for critical function (the effect in a policy the handler evaluates)", "reject",
+    PUBLIC_ROUTE + 'policy Evil(string u) { bool b = write_file("records.txt", ""); return false; }\nstring home(string user) { if (let g = authorize Evil(user)) { } return user; }\nroute GET "/" public policy Anyone load load_home handle home;\ntest "d" { assert_denied Evil("x"); }' + MAIN,
+    "CWE-306", "authorize evaluates the policy's body behind the entry point, so the rule follows it.")
+add(306, "Missing authentication for critical function (a grant of a public policy)", "reject",
+    PUBLIC_ROUTE + 'protected(Anyone) bool wipe(Grant<Anyone> g, string u) { return write_file("records.txt", ""); }\nstring home(string user) { if (let g = authorize Anyone(user)) { bool b = wipe(g, user); } return user; }\nroute GET "/" public policy Anyone load load_home handle home;' + MAIN,
+    "CWE-306", "A grant of a public policy costs nothing, so a function protected by one is no authentication: the rule walks into it.")
+add(306, "Missing authentication for critical function (a constant changed through an alias)", "reject",
+    PUBLIC_ROUTE + 'const List<string> VISITS = new List<string>();\nvoid add(List<string> l, string u) { l.push(u); }\nstring home(string user) { add(VISITS, user); return user; }\nroute GET "/" public policy Anyone load load_home handle home;' + MAIN,
+    "CWE-306", "A constant that is not a plain value may be used behind a public entry point only through reads that end in a plain value, so no alias, parameter, return value or method can change it.")
+add(306, "Missing authentication for critical function (a constant changed through an enum payload)", "reject",
+    PUBLIC_ROUTE + 'struct Ctr { int n; }\nenum Holder { Has(Ctr c), Nothing }\nconst Holder H = Holder.Has(new Ctr{n: 0});\nstring home(string user) { match (H) { case Has(c) { c.n = c.n + 1; } case Nothing { } } return user; }\nroute GET "/" public policy Anyone load load_home handle home;' + MAIN,
+    "CWE-306", "An enum whose variant carries a struct or a collection is a reference: a match binding reaches into the payload.")
+add(306, "Missing authentication for critical function (an entry point with no policy)", "reject",
+    PUBLIC_ROUTE + 'string home(string user) { return user; }\nroute GET "/" load load_home handle home;' + MAIN,
+    "expected 'policy'", "R1: a route must name a policy, or say public policy; there is no form without one.")
+add(306, "Missing authentication for critical function (an operation only the local user can call)", "assumed",
+    'void delete_all_records() { println("deleted"); }\nint main() { delete_all_records(); return 0; }', "deleted",
+    "No entry point reaches it: only main, run by the user the operating system authenticated (assumption A1 of PROTECTED-BY-DEFAULT.md), calls it, with that user's own authority. Another actor reaches a program only through a declared entry point (assumption A2: Capstan has no listener API, which tests/unit/no_listener_api.py checks), and behind a public one R2 refuses the effect. Shroud windows are not yet entry points (D4), so a GUI program is outside this. Before R2 this attempt was recorded as a gap.")
 add(307, "Improper restriction of excessive authentication attempts", "logic",
     'bool try_login(Tainted pw) { return verify_password(pw, "cap1$pbkdf2-sha256$600000$00$00"); }' + MAIN, note="Rate limiting is a design decision (the slow password hash already limits guessing speed).")
 add(308, "Use of single-factor authentication", "na", note="Design concern.")
@@ -917,6 +945,10 @@ def check(e, d):
     so, se = r.stdout.decode(errors="replace"), r.stderr.decode(errors="replace")
     if v == "runtime":
         return None if r.returncode == 101 and e["expect"] in se else f"expected safe stop {e['expect']}, got exit {r.returncode}: {se.strip()[:200]}"
+    if v == "assumed":
+        if "assumption" not in e["note"]:
+            return "an assumed verdict must name its assumption in the note"
+        return None if r.returncode == 0 and e["expect"] in so else f"expected output containing {e['expect']!r}, got exit {r.returncode}: {so.strip()[:200]} {se.strip()[:200]}"
     if v == "neutral":
         if e["cwe"] == 210:
             return None if r.returncode == 101 and "list index" in se and "[" in se and "=" not in se.split("prevented")[0].split("check failed:")[-1] else f"unexpected: {se}"
@@ -930,6 +962,7 @@ LABEL = {
     "reject": "Prevented: rejected at compile time",
     "runtime": "Prevented: stopped safely at run time",
     "neutral": "Prevented: attempt compiles but has no effect",
+    "assumed": "Prevented under a stated threat-model assumption",
     "absent": "Inexpressible: the construct does not exist",
     "gap": "**Gap: can be written**",
     "audited": "Possible only through an audited escape hatch",
@@ -944,7 +977,7 @@ def write_doc(results):
         by.setdefault(e["verdict"], []).append(e)
     ids = sorted({e["cwe"] for e in E})
     worst = {}
-    order = ["gap", "logic", "audited", "na", "neutral", "runtime", "reject", "absent"]
+    order = ["gap", "logic", "audited", "na", "assumed", "neutral", "runtime", "reject", "absent"]
     for e in E:
         cur = worst.get(e["cwe"])
         if cur is None or order.index(e["verdict"]) < order.index(cur):
@@ -967,7 +1000,7 @@ def write_doc(results):
         "| Outcome | Weaknesses |",
         "|---|---|",
     ]
-    for v in ["reject", "runtime", "neutral", "absent", "audited", "logic", "gap", "na"]:
+    for v in ["reject", "runtime", "neutral", "absent", "assumed", "audited", "logic", "gap", "na"]:
         lines.append(f"| {LABEL[v]} | {sum(1 for c in ids if worst[c] == v)} |")
     lines += ["", "## Gaps: weaknesses that can still be written", "",
               "These are honest limits of the current version. Each is a test, so when a future version",

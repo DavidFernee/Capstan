@@ -39,8 +39,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 STATUSES = ["inherits", "absent", "addressable", "logic", "hardware", "umbrella"]
 LEVERS = ["language", "compiler", "stdlib", "runtime", "framework", "ide", "toolchain", "keel", "firmware", ""]
-PREVENTED = ("reject", "runtime", "neutral", "absent")
-ATLAS_ORDER = ["gap", "logic", "audited", "na", "neutral", "runtime", "reject", "absent"]
+PREVENTED = ("reject", "runtime", "neutral", "absent", "assumed")
+ATLAS_ORDER = ["gap", "logic", "audited", "na", "assumed", "neutral", "runtime", "reject", "absent"]
 
 
 def load_atlas():

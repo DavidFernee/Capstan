@@ -1,0 +1,38 @@
+// spec: decl.route
+// R2: whether a constant of an enum type is a plain value is decided once per enum, so a chain of
+// enums each carrying four of the one before (4^20 paths) is checked in linear time. Before
+// memoisation this took longer than the test suite allows.
+struct Request { string user; int id; }
+struct HomeArgs { string user; }
+public policy Anyone(string user) { return true; }
+HomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }
+enum T0 { Z, P(int x) }
+enum T1 { Z, P(T0 a, T0 b, T0 c, T0 d) }
+enum T2 { Z, P(T1 a, T1 b, T1 c, T1 d) }
+enum T3 { Z, P(T2 a, T2 b, T2 c, T2 d) }
+enum T4 { Z, P(T3 a, T3 b, T3 c, T3 d) }
+enum T5 { Z, P(T4 a, T4 b, T4 c, T4 d) }
+enum T6 { Z, P(T5 a, T5 b, T5 c, T5 d) }
+enum T7 { Z, P(T6 a, T6 b, T6 c, T6 d) }
+enum T8 { Z, P(T7 a, T7 b, T7 c, T7 d) }
+enum T9 { Z, P(T8 a, T8 b, T8 c, T8 d) }
+enum T10 { Z, P(T9 a, T9 b, T9 c, T9 d) }
+enum T11 { Z, P(T10 a, T10 b, T10 c, T10 d) }
+enum T12 { Z, P(T11 a, T11 b, T11 c, T11 d) }
+enum T13 { Z, P(T12 a, T12 b, T12 c, T12 d) }
+enum T14 { Z, P(T13 a, T13 b, T13 c, T13 d) }
+enum T15 { Z, P(T14 a, T14 b, T14 c, T14 d) }
+enum T16 { Z, P(T15 a, T15 b, T15 c, T15 d) }
+enum T17 { Z, P(T16 a, T16 b, T16 c, T16 d) }
+enum T18 { Z, P(T17 a, T17 b, T17 c, T17 d) }
+enum T19 { Z, P(T18 a, T18 b, T18 c, T18 d) }
+enum T20 { Z, P(T19 a, T19 b, T19 c, T19 d) }
+const T20 K = T20.Z;
+string home(string user) {
+    match (K) {
+        case Z { return "home for " + user; }
+        case P(_a, _b, _c, _d) { return "?"; }
+    }
+}
+route GET "/" public policy Anyone load load_home handle home;
+int main() { println(home("ada")); return 0; }
