@@ -116,8 +116,27 @@ is set by the configuration and recorded in the audit RFC.
 | NW-D2 | **IPv6 only.** ARP and DHCPv4 do not exist on Schooner. |
 | NW-D3 | **Six connections per site** (or one multiplexed connection for HTTP/2 and HTTP/3) as the starting per-destination limit. David considers this rudimentary and wants the envelope revisited later. |
 
-Still open: the upstream allow-list (DS6) and moving addresses (DS7), approved for now and under
-discussion with David.
+### For consideration (discussed with David, 7 December 2026)
+
+These are recorded for later consideration, not decided:
+
+1. **Tag-checking edge gateways.** Instead of giving the provider a list of enrolled addresses (DS6),
+   Schooner gateways at the provider's edge or in data centres check each packet's authentication tag
+   and forward only valid traffic. A forged sender address does not help an attacker, the provider
+   learns nothing about who the peers are, and the gateways have far more capacity than a site's link.
+   The address allow-list would remain only as a fallback.
+2. **Moving addresses (DS7) may not be needed.** A Schooner host never answers an unenrolled sender, so a
+   scanner already finds nothing. Moving addresses would add protection against floods aimed at one
+   machine and against linking its traffic over time, at the cost of clock dependence and harder
+   investigation. One option is to make them optional, for high-value systems only.
+3. **A signed load signal.** Because every peer is authenticated, a host can include a signed capacity
+   signal in the handshake ("at 80%, back off"; "full, retry in 30 seconds"), which cannot be forged.
+   Schooner's client would be required to obey it, and gateways could enforce it for others.
+4. **Load-triggered address rotation** (a host rotates addresses only while under heavy load). David
+   doubts it is needed: an attack on the network should be detected and stopped by **isolating the
+   attacking hosts** (NS3 for authenticated senders; the gateways and switches, NS7, for traffic from
+   elsewhere). Where attack traffic carries forged source addresses, isolation by address cannot find
+   the true source, which is why item 1 checks tags rather than addresses.
 
 ## 10. What this closes
 

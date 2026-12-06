@@ -4,3 +4,6 @@
   authenticated channels, the egress policy and the security response, with open points for David.
 - Schooner: record networking decisions NW-D1 to NW-D3: port 80 closed entirely (egress on 443 only),
   IPv6 only, and six connections per site as the starting limit.
+- Schooner: networking RFC records for consideration tag-checking edge gateways, optional moving
+  addresses, a signed load signal and load-triggered rotation, with David's preference for isolating
+  attacking hosts.
