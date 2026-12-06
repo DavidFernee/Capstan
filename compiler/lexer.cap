@@ -103,15 +103,16 @@ bool tainted_has(Tainted s, string needle) {
     return false;
 }
 
-// A word of a comment, for the credential scan: split at whitespace, quotes and the punctuation
-// that surrounds a pasted value (key=..., "...", (...), <...>).
+// A word of a comment, for the credential scan. Every recognised format is made of letters, digits,
+// '_' and '-', so any other byte ends a word: the comment marker, punctuation before or after a pasted
+// value (key:..., "...", ..., /...), a URL's separators and the bytes of non-ASCII punctuation.
 bool comment_delim(int c) {
-    return c == ' ' || c == 9 || c == 10 || c == 13 || c == '"' || c == 39 || c == '`' || c == '=' || c == ','
-        || c == ';' || c == '(' || c == ')' || c == '[' || c == ']' || c == '{' || c == '}' || c == '<' || c == '>';
+    return !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-');
 }
 
 // Credentials pasted into comments are as exposed as ones in string literals (CWE-615): the same
-// formats are recognised, word by word, and a private key by its armour lines.
+// formats are recognised, word by word, and a private key by its armour lines. The report points at
+// the word itself, which in a long block comment can be many lines below the comment's start.
 void check_comment_credentials(Lexer lx, int from, int to, int line) {
     int i = from;
     while (i < to) {
@@ -122,7 +123,13 @@ void check_comment_credentials(Lexer lx, int from, int to, int line) {
         if (i - w >= 12 && i - w <= 256) {
             string kind = credential_format(lx.src.slice(w, i));
             if (kind != "") {
-                report_at(lx.ctx, lx.file, line, 0, true, "CWE-615", "comment contains what looks like a credential (" + kind + "); remove it, and treat the credential as exposed");
+                int wline = line;
+                for (int k = from; k < w; k += 1) {
+                    if (lx.src.at(k) == 10) { wline += 1; }
+                }
+                int ls = w;
+                while (ls > 0 && lx.src.at(ls - 1) != 10) { ls -= 1; }
+                report_at(lx.ctx, lx.file, wline, w - ls + 1, true, "CWE-615", "comment contains what looks like a credential (" + kind + "); remove it, and treat the credential as exposed");
                 return;
             }
         }
