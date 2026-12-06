@@ -1,0 +1,228 @@
+// The byte encoding of the end-to-end model's instructions, in the logic (#871).
+//
+// lib/hol/e2e_model.cap proves the model compiler's instruction list for a function, then
+// encodes it to bytes in Capstan code (tv_enc_ins), outside the logic. This library defines that
+// encoding as HOL functions, so that the bytes of a production artifact can be proved equal to
+// the encoding of the list the model proves correct:
+//
+//     ISZ i                    the byte size of instruction i, as compiler/native.cap emits it
+//     CODEOFF l k              the byte offset of instruction k in list l
+//     REL32 a b                the 32-bit displacement from b to a, (a + 2^32 - b) MOD 2^32
+//     ENCI B so pm pc pl prt l k i
+//                              the bytes of instruction i, at index k of list l, for a function
+//                              placed at address B; so is the address of the stack-overflow stop,
+//                              pm k, pc k and pl k the panic message, CWE and line words of the
+//                              panic at index k, prt the address of rt_panic
+//     ENCW l g k               the bytes of l's instructions from index k, each by g k i
+//     ENC B so pm pc pl prt l  the bytes of the whole list
+//
+// Each form follows native.cap's template for exactly the registers native.cap uses with it
+// (tv_enc_ins in e2e_model.cap); any other register pattern encodes to no bytes, so an equation
+// with a production artifact can only fail, never pass, on a form this encoding does not model.
+// Operands are little-endian (LEN, bytes.cap); a jump to an index beyond the list goes to so.
+// What remains outside the logic: that the processor decodes these bytes as the instructions
+// the model gives them (an ISA reading of native.cap's templates). Untrusted, like the other
+// libraries.
+
+import "compile_s.cap";
+import "bytes.cap";
+
+struct X64Enc {
+    CompileS x;
+    BytesTheory bt;
+    HolContext ctx;
+    Thm? rel32_def;
+    Thm? isz_def;
+    Thm? codeoff_def;
+    Thm? tgt_def;
+    Thm? enci_def;
+    Thm? encw_def;
+    Thm? enc_def;
+}
+
+string xe_su(int n) {
+    string s = "0";
+    for (int i = 0; i < n; i += 1) { s = "(SUC " + s + ")"; }
+    return s;
+}
+
+// [a; b; ...] as a CONS list of numerals.
+string xe_bytes(List<int> bs) {
+    string s = "NIL";
+    for (int i = bs.len() - 1; i >= 0; i -= 1) { s = "(CONS " + int_to_str(bs[i]) + " " + s + ")"; }
+    return s;
+}
+
+List<int> xe_b(int a, int b, int c) {
+    List<int> out = new List<int>();
+    out.push(a);
+    if (b >= 0) { out.push(b); }
+    if (c >= 0) { out.push(c); }
+    return out;
+}
+
+X64Enc x64enc() { return x64enc_from(compile_s()); }
+
+X64Enc x64enc_from(CompileS x) {
+    HolContext ctx = ctx_with_vars(x.ctx);
+    WordTheory wt = x.c.m.xc.x.sv.ct.wc.wt;
+    BytesTheory bt = bytes_theory_from(wt, x.c.lr);
+    X64Enc e = new X64Enc{x: x, bt: bt, ctx: ctx, rel32_def: none, isz_def: none, codeoff_def: none, tgt_def: none, enci_def: none, encw_def: none, enc_def: none};
+    HolType num = hol_type_of(atm(ctx, "0"));
+    HolType ins = hol_type_of(atm(ctx, "I_PANIC"));
+    HolType il = hol_type_of(atm(ctx, "CONS I_PANIC NIL"));
+    HolType bl = hol_type_of(atm(ctx, "CONS 0 NIL"));
+    ctx_vars(ctx, "a b B so prt k t", "num");
+    ctx.var_names.push("i");
+    ctx.var_types.push(ins);
+    ctx.var_names.push("h");
+    ctx.var_types.push(ins);
+    ctx.var_names.push("l");
+    ctx.var_types.push(il);
+    ctx.var_names.push("tl");
+    ctx.var_types.push(il);
+    for (int j = 0; j < 3; j += 1) {
+        ctx.var_names.push(xe_pick(j, "pm", "pc", "pl"));
+        ctx.var_types.push(hol_ty_fun(num, num));
+    }
+    ctx.var_names.push("g");
+    ctx.var_types.push(hol_ty_fun(num, hol_ty_fun(ins, bl)));
+    ctx.var_names.push("yo");
+    ctx.var_types.push(hol_ty_fun(num, num));
+    ctx.var_names.push("ye");
+    ctx.var_types.push(hol_ty_fun(hol_ty_fun(num, hol_ty_fun(ins, bl)), hol_ty_fun(num, bl)));
+
+    e.rel32_def = xe_define(ctx, "REL32", "\\a b. MOD ((a + 4294967296) - b) 4294967296");
+
+    // the fields of an instruction (tag, (r1, (r2, w)))
+    string tag = "(FST i)";
+    string r1 = "(FST (SND i))";
+    string r2 = "(FST (SND (SND i)))";
+    string w = "(w2n (SND (SND (SND i))))";
+    // sizes of tags 1..19 (tag 0, MOVI, depends on its register and value)
+    List<int> sizes = xe_list("0 3 7 7 1 1 3 3 4 3 7 3 6 5 1 31 5 7 7 5");
+    string isz = "0";
+    for (int t = 19; t >= 1; t -= 1) {
+        isz = "(COND (" + tag + " = " + xe_su(t) + ") " + int_to_str(sizes[t]) + " " + isz + ")";
+    }
+    isz = "\\i. COND (" + tag + " = 0) (COND (" + r1 + " = " + xe_su(11) + ") 7 (COND (" + w + " < 2147483648) 7 10)) " + isz;
+    e.isz_def = xe_define(ctx, "ISZ", isz);
+
+    // CODEOFF and ENCW by list recursion
+    e.codeoff_def = xe_listrec(e, "CODEOFF", hol_ty_fun(num, num), atm(ctx, "\\k. 0"), "\\yo h tl. \\k. COND (k = 0) 0 (ISZ h + yo (PRE k))");
+    e.tgt_def = xe_define(ctx, "TGT", "\\B so l t. COND (t < LENGTH l) (B + CODEOFF l t) so");
+    // the base case's NIL at the byte-list type, taken from a typed equation (a bare NIL has no
+    // element type)
+    ctx.var_names.push("bl0");
+    ctx.var_types.push(bl);
+    HolTerm bnil = hol_rand_or_b(atm(ctx, "bl0 = NIL"));
+    HolTerm ebase = bnil;
+    if (let a1 = hol_mk_abs(atm(ctx, "k"), bnil)) {
+        if (let a2 = hol_mk_abs(atm(ctx, "g"), a1)) { ebase = a2; }
+    }
+    e.encw_def = xe_listrec(e, "ENCW", hol_ty_fun(hol_ty_fun(num, hol_ty_fun(ins, bl)), hol_ty_fun(num, bl)), ebase, "\\ye h tl. \\g k. APPEND (g k h) (ye g (SUC k))");
+
+    string at = "(B + CODEOFF l k)";
+    string none_ = "NIL";
+    List<string> forms = new List<string>();
+    // 0 MOVI r w
+    forms.push("COND (" + r1 + " = " + xe_su(11) + ") (APPEND " + xe_bytes(xe_b(73, 199, 195)) + " (LEN 4 " + w + ")) (COND (" + r1 + " = 0) (COND (" + w + " < 2147483648) (APPEND " + xe_bytes(xe_b(72, 199, 192)) + " (LEN 4 " + w + ")) (APPEND " + xe_bytes(xe_b(72, 184, -1)) + " (LEN 8 " + w + "))) " + none_ + ")");
+    // 1 MOVR r1 r2
+    forms.push("COND ((" + r1 + " = " + xe_su(1) + ") /\\ (" + r2 + " = 0)) " + xe_bytes(xe_b(72, 137, 193)) + " (COND ((" + r1 + " = " + xe_su(4) + ") /\\ (" + r2 + " = " + xe_su(5) + ")) " + xe_bytes(xe_b(72, 137, 236)) + " (COND ((" + r1 + " = " + xe_su(5) + ") /\\ (" + r2 + " = " + xe_su(4) + ")) " + xe_bytes(xe_b(72, 137, 229)) + " " + none_ + "))");
+    // 2 LOAD r d, 3 STORE d r: r in r1, d in w
+    forms.push("COND (" + r1 + " = 0) (APPEND " + xe_bytes(xe_b(72, 139, 133)) + " (LEN 4 " + w + ")) " + none_);
+    forms.push("COND (" + r1 + " = 0) (APPEND " + xe_bytes(xe_b(72, 137, 133)) + " (LEN 4 " + w + ")) " + none_);
+    // 4 PUSH r, 5 POP r
+    forms.push("COND (" + r1 + " < 8) (CONS (80 + " + r1 + ") NIL) " + none_);
+    forms.push("COND (" + r1 + " < 8) (CONS (88 + " + r1 + ") NIL) " + none_);
+    // 6 ADD, 7 SUB, 8 IMUL, 9 CMP: rax, rcx
+    string rr = "((" + r1 + " = 0) /\\ (" + r2 + " = " + xe_su(1) + "))";
+    forms.push("COND " + rr + " " + xe_bytes(xe_b(72, 1, 200)) + " " + none_);
+    forms.push("COND " + rr + " " + xe_bytes(xe_b(72, 41, 200)) + " " + none_);
+    List<int> imul = xe_b(72, 15, 175);
+    imul.push(193);
+    forms.push("COND " + rr + " " + xe_bytes(imul) + " " + none_);
+    forms.push("COND " + rr + " " + xe_bytes(xe_b(72, 57, 200)) + " " + none_);
+    // 10 SETCC cc r: r in r1, cc in r2
+    forms.push("COND (" + r1 + " = 0) (CONS 15 (CONS (144 + " + r2 + ") " + xe_bytes(xe_list("192 72 15 182 192")) + ")) " + none_);
+    // 11 TEST r
+    forms.push("COND (" + r1 + " = 0) " + xe_bytes(xe_b(72, 133, 192)) + " " + none_);
+    // 12 JCC cc t: t in r1, cc in r2; 13 JMP t
+    forms.push("CONS 15 (CONS (128 + " + r2 + ") (LEN 4 (REL32 (TGT B so l " + r1 + ") (" + at + " + 6))))");
+    forms.push("CONS 233 (LEN 4 (REL32 (TGT B so l " + r1 + ") (" + at + " + 5)))");
+    // 14 RET
+    forms.push(xe_bytes(xe_b(195, -1, -1)));
+    // 15 PANIC: three words pushed, the call, then ud2
+    string mv = xe_bytes(xe_b(72, 199, 192));
+    string panic = "APPEND " + mv + " (APPEND (LEN 4 (pm k)) (CONS 80 (APPEND " + mv + " (APPEND (LEN 4 (pc k)) (CONS 80 (APPEND " + mv + " (APPEND (LEN 4 (pl k)) (CONS 80 (CONS 232 (APPEND (LEN 4 (REL32 prt (" + at + " + 29))) " + xe_bytes(xe_b(15, 11, -1)) + "))))))))))";
+    forms.push(panic);
+    // 16 PUSHI w
+    forms.push("CONS 104 (LEN 4 " + w + ")");
+    // 17 SUBI r w
+    forms.push("COND (" + r1 + " = " + xe_su(4) + ") (APPEND " + xe_bytes(xe_b(72, 129, 236)) + " (LEN 4 " + w + ")) " + none_);
+    // 18 CMPM r r2 d: cmp rsp, [r11 + d]
+    forms.push("COND ((" + r1 + " = " + xe_su(4) + ") /\\ (" + r2 + " = " + xe_su(11) + ")) (APPEND " + xe_bytes(xe_b(73, 59, 163)) + " (LEN 4 " + w + ")) " + none_);
+    // 19 NOP: nopl 0(rax,rax)
+    List<int> nop = xe_b(15, 31, 68);
+    nop.push(0);
+    nop.push(0);
+    forms.push(xe_bytes(nop));
+    string enci = none_;
+    for (int t = forms.len() - 1; t >= 0; t -= 1) {
+        string cond = tag + " = " + xe_su(t);
+        enci = "(COND (" + cond + ") (" + forms[t] + ") " + enci + ")";
+    }
+    e.enci_def = xe_define(ctx, "ENCI", "\\B so pm pc pl prt l k i. " + enci);
+    e.enc_def = xe_define(ctx, "ENC", "\\B so pm pc pl prt l. ENCW l (ENCI B so pm pc pl prt l) 0");
+    return e;
+}
+
+// The numbers in a space-separated string.
+List<int> xe_list(string s) {
+    List<int> out = new List<int>();
+    int v = 0;
+    bool in_num = false;
+    for (int i = 0; i <= s.len(); i += 1) {
+        int c = 32;
+        if (i < s.len()) { c = s.at(i); }
+        if (c >= 48 && c <= 57) {
+            v = v * 10 + (c - 48);
+            in_num = true;
+        } else if (in_num) {
+            out.push(v);
+            v = 0;
+            in_num = false;
+        }
+    }
+    return out;
+}
+
+string xe_pick(int j, string a, string b, string c) {
+    if (j == 0) { return a; }
+    if (j == 1) { return b; }
+    return c;
+}
+
+Thm? xe_define(HolContext ctx, string name, string body) {
+    Thm? d = hol_new_definition(name, atm(ctx, body));
+    ctx_add_const(ctx, name, defined(d));
+    return d;
+}
+
+// A function by list recursion at element type instruction: name NIL = e, name (CONS h tl) =
+// f (name tl) h tl, as one theorem (the conjunction new_spec gives).
+Thm? xe_listrec(X64Enc e, string name, HolType result, HolTerm base, string step) {
+    HolContext ctx = e.ctx;
+    List<string> ab = new List<string>();
+    ab.push("A");
+    ab.push("B");
+    List<HolType> tys = new List<HolType>();
+    tys.push(hol_type_of(atm(ctx, "I_PANIC")));
+    tys.push(result);
+    if (let r = e.x.c.lr.recursion) {
+        if (let inst = hol_inst_type(ab, tys, r)) {
+            return new_spec(ctx, name, rewrite_rule(new List<Thm>(), spec(atm(ctx, step), spec(base, inst))));
+        }
+    }
+    return none;
+}
