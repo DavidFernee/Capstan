@@ -153,6 +153,8 @@ struct XV {
     List<Thm> cond_fs;
     Thm? and_t;
     Thm? and_f;
+    Thm? or_t;
+    Thm? or_f;
     Thm? lt_ne;
     Thm? lt_ne_sym;
     Thm? lt_asym;
@@ -236,7 +238,7 @@ XV xv_new(X64Enc e) {
         app_nil: none, app_cons: none, blen_nil: none, blen_cons: none, ilen_nil: none, ilen_cons: none, ilen_app: none, iapp_nil: none, iapp_cons: none,
         cod_cons: none, encw_nil: none, encw_cons: none, len0: none, lensuc: none,
         cond_tys: new List<HolType>(), cond_ts: new List<Thm>(), cond_fs: new List<Thm>(),
-        and_t: none, and_f: none, lt_ne: none, lt_ne_sym: none, lt_asym: none,
+        and_t: none, and_f: none, or_t: none, or_f: none, lt_ne: none, lt_ne_sym: none, lt_asym: none,
         suffix: new List<HolTerm>(), items: new List<HolTerm>(), isz_of: new List<Thm>(), length_l0: none,
         cod_k: new List<int>(), cod_th: new List<Thm>(), tv: none, err: ""};
     ListRec lr = x.c.lr;
@@ -271,10 +273,12 @@ XV xv_new(X64Enc e) {
     HolTerm x2 = atm(ctx, "r2");
     v.and_t = gen(qv, taut(atm(ctx, "(T /\\ q) = q")));
     v.and_f = gen(qv, taut(atm(ctx, "(F /\\ q) = F")));
+    v.or_t = gen(qv, taut(atm(ctx, "(T \\/ q) = T")));
+    v.or_f = gen(qv, taut(atm(ctx, "(F \\/ q) = q")));
     v.lt_ne = gen(x1, gen(x2, arith_prove(v.dp, atm(ctx, "r1 < r2 ==> ~(r1 = r2)"))));
     v.lt_ne_sym = gen(x1, gen(x2, arith_prove(v.dp, atm(ctx, "r1 < r2 ==> ~(r2 = r1)"))));
     v.lt_asym = gen(x1, gen(x2, arith_prove(v.dp, atm(ctx, "r1 < r2 ==> ~(r2 < r1)"))));
-    if (!xv_ok(v.and_t) || !xv_ok(v.and_f)) { xv_fail(v, "conjunction rules", none); }
+    if (!xv_ok(v.and_t) || !xv_ok(v.and_f) || !xv_ok(v.or_t) || !xv_ok(v.or_f)) { xv_fail(v, "conjunction and disjunction rules", none); }
     if (!xv_ok(v.lt_ne) || !xv_ok(v.lt_ne_sym) || !xv_ok(v.lt_asym)) { xv_fail(v, "order lemmas", none); }
     if (v.cond_ts.len() != 3 || v.cond_fs.len() != 3) { xv_fail(v, "conditional rules", none); }
     if (!xv_ok(v.app_cons) || !xv_ok(v.ilen_app) || !xv_ok(v.cod_cons) || !xv_ok(v.encw_cons) || !xv_ok(v.lensuc)) { xv_fail(v, "list equations", none); }
@@ -505,7 +509,7 @@ Thm? xv_divmod(XV v, string a, string n) {
             xv_fail(v, "division by a large numeral " + n, none);
             return none;
         }
-        string qr = dec_divmod(a, int_parse(n));
+        string qr = dec_divmod(a, xv_int(n));
         q = dec_first(qr);
         r = dec_second(qr);
     }
@@ -516,7 +520,7 @@ Thm? xv_divmod(XV v, string a, string n) {
     return out;
 }
 
-int int_parse(string s) {
+int xv_int(string s) {
     int n = 0;
     for (int i = 0; i < s.len(); i += 1) { n = n * 10 + (s.at(i) - '0'); }
     return n;
@@ -582,7 +586,7 @@ Thm? xv_cong2(HolTerm t, Thm? ta, Thm? tb) { return mk_comb_th(ap_term(xv_fn2(t)
 
 Thm? xv_cond_rule(XV v, HolType ty, bool which) {
     for (int i = 0; i < v.cond_tys.len(); i += 1) {
-        if (hol_type_eq(v.cond_tys[i], ty)) {
+        if (xv_type_eq(v.cond_tys[i], ty)) {
             if (which) { return v.cond_ts[i]; }
             return v.cond_fs[i];
         }
@@ -590,7 +594,7 @@ Thm? xv_cond_rule(XV v, HolType ty, bool which) {
     return none;
 }
 
-bool hol_type_eq(HolType a, HolType b) { return hol_ty_string(a) == hol_ty_string(b); }
+bool xv_type_eq(HolType a, HolType b) { return hol_ty_string(a) == hol_ty_string(b); }
 
 Thm? xv_rewr(Thm? rule, HolTerm t) {
     if (let r = rule) { return rewr_conv(r, t); }
@@ -665,6 +669,12 @@ Thm? xv_ev1(XV v, HolTerm t) {
         HolTerm r = xv_rhs(c);
         if (tv_ins_name(xv_arg(r, 0)) == "F") { return trans(c, spec(a[1], v.and_f)); }
         return xv_chain(v, trans(c, spec(a[1], v.and_t)));
+    }
+    if (n == "\\/" && a.len() == 2) {
+        Thm? c = ap_thm(ap_term(xv_fn2(t), xv_ev(v, a[0])), a[1]);
+        HolTerm r = xv_rhs(c);
+        if (tv_ins_name(xv_arg(r, 0)) == "T") { return trans(c, spec(a[1], v.or_t)); }
+        return xv_chain(v, trans(c, spec(a[1], v.or_f)));
     }
     if (n == "COND" && a.len() == 3) {
         Thm? c = ap_thm(ap_thm(ap_term(xv_fn1(xv_fn2(t)), xv_ev(v, a[0])), a[1]), a[2]);
@@ -874,7 +884,7 @@ Thm? xv_codeoff(XV v, int i, HolTerm k) {
     }
     if (i == 0) {
         if (let o = out) {
-            v.cod_k.push(int_parse(kd));
+            v.cod_k.push(xv_int(kd));
             v.cod_th.push(o);
         }
     }
@@ -953,10 +963,10 @@ void xv_set_list(XV v, HolTerm l0) {
         Thm? z = xv_chain(v, xv_inst_form(v, v.isz[tag], tag, ins, new List<HolTerm>(), new List<HolTerm>()));
         if (let zz = z) { v.isz_of.push(zz); } else { return; }
     }
-    v.length_l0 = xv_length(v, atm_length(v, l0));
+    v.length_l0 = xv_length(v, xv_length_tm(v, l0));
 }
 
-HolTerm atm_length(XV v, HolTerm l) {
+HolTerm xv_length_tm(XV v, HolTerm l) {
     HolTerm f = atm(v.ctx, "LENGTH (CONS I_PANIC NIL)");
     if (let g = hol_rator(f)) {
         if (let a = hol_mk_comb(g, l)) { return a; }
@@ -974,6 +984,10 @@ Thm? xv_encw(XV v, HolTerm g, int i, List<HolTerm> pvars, List<HolTerm> pterms) 
     HolTerm rest = xv_arg(r, 1);
     // G k h by the form lemma
     int tag = xv_tag_of(v, v.items[i]);
+    if (tag < 0) {
+        xv_fail(v, "unknown instruction " + int_to_str(i), v.items[i]);
+        return none;
+    }
     // the lemma's own variables B so pm pc pl prt l k, from its left-hand side
     List<HolTerm> vs = new List<HolTerm>();
     List<HolTerm> ts = new List<HolTerm>();
@@ -982,6 +996,10 @@ Thm? xv_encw(XV v, HolTerm g, int i, List<HolTerm> pvars, List<HolTerm> pterms) 
         if (let ll = lhs_of(lc)) { llhs = ll; }
     }
     List<HolTerm> lv = tv_ins_args(llhs);
+    if (lv.len() != 9) {
+        xv_fail(v, "no form lemma for instruction " + int_to_str(i), v.items[i]);
+        return none;
+    }
     for (int j = 0; j < pterms.len() && j < 6; j += 1) {
         vs.push(lv[j]);
         ts.push(pterms[j]);
@@ -1006,6 +1024,10 @@ Thm? xv_encw(XV v, HolTerm g, int i, List<HolTerm> pvars, List<HolTerm> pterms) 
 // B so pm pc pl prt desc data lim, as terms (pm, pc, pl functions of the instruction index).
 Thm? xv_enc(XV v, E2E s, string nv, string tree, List<string> params) {
     HolContext ctx = v.ctx;
+    if (v.err != "" || params.len() != 9 || v.enci.len() != 20 || v.isz.len() != 20) {
+        xv_fail(v, "the evaluator is not set up, or the parameters are not B so pm pc pl prt desc data lim", none);
+        return none;
+    }
     v.tv = s.ev;
     Thm? fnc = e2e_fnc(s, nv, tree);
     if (!xv_ok(fnc)) {

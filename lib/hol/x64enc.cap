@@ -17,9 +17,14 @@
 //     ENC B so pm pc pl prt l  the bytes of the whole list
 //
 // Each form follows native.cap's template for exactly the registers native.cap uses with it
-// (tv_enc_ins in e2e_model.cap); any other register pattern encodes to no bytes, so an equation
-// with a production artifact can only fail, never pass, on a form this encoding does not model.
-// Operands are little-endian (LEN, bytes.cap); a jump to an index beyond the list goes to so.
+// (tv_enc_ins in e2e_eval.cap), and only where the processor reads the bytes as the model's
+// instruction: a 32-bit immediate or displacement only when sign extension gives back the
+// model's word (below 2^31, or within 2^31 of 2^64; mov r11 only below 2^31, as it is read
+// unsigned there), a condition code only from the set x64m's CCOND gives meaning to (0, 1, 2, 4,
+// 5, 12, 14), and a jump only to an index in the list or to so. Anything else encodes to the
+// list [256], which no artifact byte can equal, so an equation with a production artifact can
+// only fail, never pass, on a form or operand this encoding does not model. Operands are
+// little-endian (LEN, bytes.cap); a jump to so goes to the address so.
 // What remains outside the logic: that the processor decodes these bytes as the instructions
 // the model gives them (an ISA reading of native.cap's templates). Untrusted, like the other
 // libraries.
@@ -123,15 +128,21 @@ X64Enc x64enc_from(CompileS x) {
     e.encw_def = xe_listrec(e, "ENCW", hol_ty_fun(hol_ty_fun(num, hol_ty_fun(ins, bl)), hol_ty_fun(num, bl)), ebase, "\\ye h tl. \\g k. APPEND (g k h) (ye g (SUC k))");
 
     string at = "(B + CODEOFF l k)";
-    string none_ = "NIL";
+    string none_ = "(CONS 256 NIL)";
+    // a 32-bit immediate or displacement that sign-extends to the model's word w
+    string s32 = "((" + w + " < 2147483648) \\/ (18446744071562067967 < " + w + "))";
+    // the condition codes CCOND interprets
+    string ccok = "((" + r2 + " = 0) \\/ ((" + r2 + " = " + xe_su(1) + ") \\/ ((" + r2 + " = " + xe_su(2) + ") \\/ ((" + r2 + " = " + xe_su(4) + ") \\/ ((" + r2 + " = " + xe_su(5) + ") \\/ ((" + r2 + " = " + xe_su(12) + ") \\/ (" + r2 + " = " + xe_su(14) + ")))))))";
+    // a jump target in the list or the stack-overflow stop
+    string tok = "((" + r1 + " < LENGTH l) \\/ (" + r1 + " = so))";
     List<string> forms = new List<string>();
     // 0 MOVI r w
-    forms.push("COND (" + r1 + " = " + xe_su(11) + ") (APPEND " + xe_bytes(xe_b(73, 199, 195)) + " (LEN 4 " + w + ")) (COND (" + r1 + " = 0) (COND (" + w + " < 2147483648) (APPEND " + xe_bytes(xe_b(72, 199, 192)) + " (LEN 4 " + w + ")) (APPEND " + xe_bytes(xe_b(72, 184, -1)) + " (LEN 8 " + w + "))) " + none_ + ")");
+    forms.push("COND (" + r1 + " = " + xe_su(11) + ") (COND (" + w + " < 2147483648) (APPEND " + xe_bytes(xe_b(73, 199, 195)) + " (LEN 4 " + w + ")) " + none_ + ") (COND (" + r1 + " = 0) (COND (" + w + " < 2147483648) (APPEND " + xe_bytes(xe_b(72, 199, 192)) + " (LEN 4 " + w + ")) (APPEND " + xe_bytes(xe_b(72, 184, -1)) + " (LEN 8 " + w + "))) " + none_ + ")");
     // 1 MOVR r1 r2
     forms.push("COND ((" + r1 + " = " + xe_su(1) + ") /\\ (" + r2 + " = 0)) " + xe_bytes(xe_b(72, 137, 193)) + " (COND ((" + r1 + " = " + xe_su(4) + ") /\\ (" + r2 + " = " + xe_su(5) + ")) " + xe_bytes(xe_b(72, 137, 236)) + " (COND ((" + r1 + " = " + xe_su(5) + ") /\\ (" + r2 + " = " + xe_su(4) + ")) " + xe_bytes(xe_b(72, 137, 229)) + " " + none_ + "))");
     // 2 LOAD r d, 3 STORE d r: r in r1, d in w
-    forms.push("COND (" + r1 + " = 0) (APPEND " + xe_bytes(xe_b(72, 139, 133)) + " (LEN 4 " + w + ")) " + none_);
-    forms.push("COND (" + r1 + " = 0) (APPEND " + xe_bytes(xe_b(72, 137, 133)) + " (LEN 4 " + w + ")) " + none_);
+    forms.push("COND ((" + r1 + " = 0) /\\ " + s32 + ") (APPEND " + xe_bytes(xe_b(72, 139, 133)) + " (LEN 4 " + w + ")) " + none_);
+    forms.push("COND ((" + r1 + " = 0) /\\ " + s32 + ") (APPEND " + xe_bytes(xe_b(72, 137, 133)) + " (LEN 4 " + w + ")) " + none_);
     // 4 PUSH r, 5 POP r
     forms.push("COND (" + r1 + " < 8) (CONS (80 + " + r1 + ") NIL) " + none_);
     forms.push("COND (" + r1 + " < 8) (CONS (88 + " + r1 + ") NIL) " + none_);
@@ -144,12 +155,12 @@ X64Enc x64enc_from(CompileS x) {
     forms.push("COND " + rr + " " + xe_bytes(imul) + " " + none_);
     forms.push("COND " + rr + " " + xe_bytes(xe_b(72, 57, 200)) + " " + none_);
     // 10 SETCC cc r: r in r1, cc in r2
-    forms.push("COND (" + r1 + " = 0) (CONS 15 (CONS (144 + " + r2 + ") " + xe_bytes(xe_list("192 72 15 182 192")) + ")) " + none_);
+    forms.push("COND ((" + r1 + " = 0) /\\ " + ccok + ") (CONS 15 (CONS (144 + " + r2 + ") " + xe_bytes(xe_list("192 72 15 182 192")) + ")) " + none_);
     // 11 TEST r
     forms.push("COND (" + r1 + " = 0) " + xe_bytes(xe_b(72, 133, 192)) + " " + none_);
     // 12 JCC cc t: t in r1, cc in r2; 13 JMP t
-    forms.push("CONS 15 (CONS (128 + " + r2 + ") (LEN 4 (REL32 (TGT B so l " + r1 + ") (" + at + " + 6))))");
-    forms.push("CONS 233 (LEN 4 (REL32 (TGT B so l " + r1 + ") (" + at + " + 5)))");
+    forms.push("COND (" + ccok + " /\\ " + tok + ") (CONS 15 (CONS (128 + " + r2 + ") (LEN 4 (REL32 (TGT B so l " + r1 + ") (" + at + " + 6))))) " + none_);
+    forms.push("COND " + tok + " (CONS 233 (LEN 4 (REL32 (TGT B so l " + r1 + ") (" + at + " + 5)))) " + none_);
     // 14 RET
     forms.push(xe_bytes(xe_b(195, -1, -1)));
     // 15 PANIC: three words pushed, the call, then ud2
@@ -157,11 +168,11 @@ X64Enc x64enc_from(CompileS x) {
     string panic = "APPEND " + mv + " (APPEND (LEN 4 (pm k)) (CONS 80 (APPEND " + mv + " (APPEND (LEN 4 (pc k)) (CONS 80 (APPEND " + mv + " (APPEND (LEN 4 (pl k)) (CONS 80 (CONS 232 (APPEND (LEN 4 (REL32 prt (" + at + " + 29))) " + xe_bytes(xe_b(15, 11, -1)) + "))))))))))";
     forms.push(panic);
     // 16 PUSHI w
-    forms.push("CONS 104 (LEN 4 " + w + ")");
+    forms.push("COND " + s32 + " (CONS 104 (LEN 4 " + w + ")) " + none_);
     // 17 SUBI r w
-    forms.push("COND (" + r1 + " = " + xe_su(4) + ") (APPEND " + xe_bytes(xe_b(72, 129, 236)) + " (LEN 4 " + w + ")) " + none_);
+    forms.push("COND ((" + r1 + " = " + xe_su(4) + ") /\\ " + s32 + ") (APPEND " + xe_bytes(xe_b(72, 129, 236)) + " (LEN 4 " + w + ")) " + none_);
     // 18 CMPM r r2 d: cmp rsp, [r11 + d]
-    forms.push("COND ((" + r1 + " = " + xe_su(4) + ") /\\ (" + r2 + " = " + xe_su(11) + ")) (APPEND " + xe_bytes(xe_b(73, 59, 163)) + " (LEN 4 " + w + ")) " + none_);
+    forms.push("COND ((" + r1 + " = " + xe_su(4) + ") /\\ ((" + r2 + " = " + xe_su(11) + ") /\\ " + s32 + ")) (APPEND " + xe_bytes(xe_b(73, 59, 163)) + " (LEN 4 " + w + ")) " + none_);
     // 19 NOP: nopl 0(rax,rax)
     List<int> nop = xe_b(15, 31, 68);
     nop.push(0);
