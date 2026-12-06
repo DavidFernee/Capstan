@@ -1,0 +1,127 @@
+// spec: builtins.crypto
+// An approved path from key establishment to authenticated encryption: the sender's
+// seachest_kem_encapsulate_aead gives an AES-256-GCM key that never leaves the module and
+// whose seals are approved; the receiver's seachest_kem_decapsulate_aead gives a key that
+// opens them and never seals. One line per case, "<kind>-<case> <value>"; check.py holds the
+// expected values (native build) and rewrites them for a C build.
+
+List<int> bytes(int n, int v) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < n; i += 1) { out.push((v + 7 * i) & 0xFF); }
+    return out;
+}
+
+string tf(bool b) {
+    if (b) { return "true"; }
+    return "false";
+}
+
+bool same(List<int> a, List<int> b) {
+    if (a.len() != b.len()) { return false; }
+    for (int i = 0; i < a.len(); i += 1) { if (a[i] != b[i]) { return false; } }
+    return true;
+}
+
+// "refused" when the key cannot open sealed (an Error), "OPENED" if it can: a case that
+// must fail prints the second only if the module is wrong.
+string opens(SeachestModule m, SeachestAeadKey k, List<int> aad, List<int> sealed) {
+    match (seachest_aead_open(m, k, aad, sealed)) {
+        case Ok(_pt, _a) { return "OPENED"; }
+        case Error(_why) { return "refused"; }
+    }
+}
+
+void kind_cases(SeachestModule m, string name, int kind) {
+    List<int> info = bytes(12, 1);
+    List<int> aad = bytes(9, 2);
+    List<int> msg = bytes(100, 3);
+    match (seachest_kem_key_generate(m, kind)) {
+        case Ok(recipient, _ka) {
+            List<int> pk = seachest_kem_public_key(recipient);
+            match (seachest_kem_encapsulate_aead(m, kind, pk, info)) {
+                case Ok(ct, skey, ea) {
+                    println(name + "-encapsulate " + tf(ea));
+                    match (seachest_aead_seal(m, skey, aad, msg)) {
+                        case Ok(sealed, sa) {
+                            println(name + "-seal " + tf(sa));
+                            // The receiver opens what the sender sealed.
+                            match (seachest_kem_decapsulate_aead(m, recipient, ct, info)) {
+                                case Ok(rkey, da) {
+                                    println(name + "-decapsulate " + tf(da));
+                                    match (seachest_aead_open(m, rkey, aad, sealed)) {
+                                        case Ok(pt, oa) { println(name + "-open " + tf(oa) + " " + tf(same(pt, msg))); }
+                                        case Error(why) { println(name + "-open error " + why); }
+                                    }
+                                    // ... and never seals: the sender counts the key's seals.
+                                    match (seachest_aead_seal(m, rkey, aad, msg)) {
+                                        case Ok(_s, _x) { println(name + "-receiver-seal SEALED"); }
+                                        case Error(_why) { println(name + "-receiver-seal refused"); }
+                                    }
+                                }
+                                case Error(why) { println(name + "-decapsulate error " + why); }
+                            }
+                            // Other info gives another key.
+                            match (seachest_kem_decapsulate_aead(m, recipient, ct, bytes(12, 9))) {
+                                case Ok(wkey, _w) { println(name + "-wrong-info " + opens(m, wkey, aad, sealed)); }
+                                case Error(_why) { println(name + "-wrong-info refused"); }
+                            }
+                            // The byte-returning KEM, with the same info and 32 bytes, gives a
+                            // different key (its own HKDF salt): no service hands the sealing
+                            // key out as bytes, so nothing else can seal under it.
+                            match (seachest_kem_decapsulate(m, recipient, ct, info, 32)) {
+                                case Ok(kb, _b) {
+                                    match (seachest_aead_key_import(m, kb)) {
+                                        case Ok(ik, _i) { println(name + "-bytes-key " + opens(m, ik, aad, sealed)); }
+                                        case Error(why) { println(name + "-bytes-key error " + why); }
+                                    }
+                                }
+                                case Error(why) { println(name + "-bytes-key error " + why); }
+                            }
+                            // A changed last byte of the ciphertext (the ML-KEM part where
+                            // there is one, the ECDH point's y otherwise) gives no key that
+                            // opens the message.
+                            List<int> bad = new List<int>();
+                            for (int i = 0; i < ct.len(); i += 1) { bad.push(ct[i]); }
+                            bad[bad.len() - 1] = bad[bad.len() - 1] ^ 1;
+                            match (seachest_kem_decapsulate_aead(m, recipient, bad, info)) {
+                                case Ok(tkey, _t) { println(name + "-tampered " + opens(m, tkey, aad, sealed)); }
+                                case Error(_why) { println(name + "-tampered refused"); }
+                            }
+                        }
+                        case Error(why) { println(name + "-seal error " + why); }
+                    }
+                }
+                case Error(why) { println(name + "-encapsulate error " + why); }
+            }
+            // The receiver's key opens only for its own handle's keys: another handle's
+            // KEM key is refused, as everywhere in the module.
+            SeachestModule other = seachest_open();
+            match (seachest_kem_decapsulate_aead(other, recipient, bytes(seachest_kem_public_key(recipient).len(), 0), info)) {
+                case Ok(_k, _a) { println(name + "-other-handle ACCEPTED"); }
+                case Error(_why) { println(name + "-other-handle refused"); }
+            }
+        }
+        case Error(why) { println(name + "-keygen error " + why); }
+    }
+}
+
+void main() {
+    SeachestModule m = seachest_open();
+    kind_cases(m, "p256", SEACHEST_ECDH_P256);
+    kind_cases(m, "p384", SEACHEST_ECDH_P384);
+    kind_cases(m, "mlkem", SEACHEST_MLKEM_1024);
+    kind_cases(m, "hybrid", SEACHEST_KEM_HYBRID);
+    // Wrong lengths and kinds are refused before any key is made.
+    match (seachest_kem_encapsulate_aead(m, SEACHEST_KEM_HYBRID, bytes(10, 0), bytes(4, 0))) {
+        case Ok(_c, _k, _a) { println("short-public-key ACCEPTED"); }
+        case Error(_why) { println("short-public-key refused"); }
+    }
+    match (seachest_kem_encapsulate_aead(m, 99, bytes(10, 0), bytes(4, 0))) {
+        case Ok(_c, _k, _a) { println("unknown-kind ACCEPTED"); }
+        case Error(_why) { println("unknown-kind refused"); }
+    }
+    match (seachest_kem_encapsulate_aead(m, SEACHEST_ECDH_P256, bytes(64, 0), bytes(1025, 0))) {
+        case Ok(_c, _k, _a) { println("long-info ACCEPTED"); }
+        case Error(_why) { println("long-info refused"); }
+    }
+}

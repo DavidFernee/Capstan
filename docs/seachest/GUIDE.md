@@ -51,6 +51,7 @@ algorithm and one post-quantum algorithm.
 | Encrypt | `seachest_aead_key_generate`, `seachest_aead_seal`, `seachest_aead_open` | AES-256-GCM. Seachest chooses the IV; you cannot. |
 | Sign | `seachest_signing_key_generate(m, SEACHEST_SIG_HYBRID)`, `seachest_sign`, `seachest_verify` | Hybrid ECDSA P-384 + ML-DSA-87 by default. |
 | Agree a key | `seachest_kem_key_generate(m, SEACHEST_KEM_HYBRID)`, `seachest_kem_encapsulate`, `seachest_kem_decapsulate` | Hybrid ECDH P-384 + ML-KEM-1024 by default. You get a derived key, never a raw shared secret. |
+| Encrypt to a public key | `seachest_kem_encapsulate_aead`, `seachest_aead_seal`; the receiver `seachest_kem_decapsulate_aead`, `seachest_aead_open` | Key agreement straight into AES-256-GCM. The key stays in the module, and sealing under it is approved. |
 | Derive keys | `seachest_hkdf` | HKDF with SHA-256/384/512 (SP 800-56C two-step). |
 | Derive a key from a password | `seachest_pbkdf2` | SHA-256 or SHA-512, at least 1,000 iterations. For storing passwords, use the builtins instead. |
 | Random bytes | `seachest_random` | From the module's HMAC_DRBG (SHA-512), up to 65,536 bytes a call. |
@@ -176,8 +177,10 @@ ciphertext, the tag, the IV or the associated data.
 A key may seal at most 2^32 messages (random 96-bit IVs, SP 800-38D §8.3), and the module
 can count only the seals it sees:
 
-- **A key from `seachest_aead_key_generate`:** the module counts every seal, refuses the
-  2^32+1th, and reports each seal approved.
+- **A key from `seachest_aead_key_generate` or `seachest_kem_encapsulate_aead`:** the module
+  counts every seal, refuses the 2^32+1th, and reports each seal approved.
+- **A key from `seachest_kem_decapsulate_aead`:** it opens, and never seals. The sender holds
+  the same key and counts its seals; only one side's count can be complete.
 - **A key from `seachest_aead_key_import`:** it may already have sealed, in this process
   under another import or in another process, where the module could not count. Its seals
   work but report `approved = false`; opening under it is approved. If you seal under an
@@ -249,6 +252,49 @@ hybrid. The fixed info is the length, the recipient's public key, the ciphertext
 `info`, so keys for different purposes or lengths are unrelated. ECDH here is
 ephemeral-static: the sender's fresh key against the recipient's static key, with the
 recipient's public key fully validated.
+
+### Encrypting to a public key
+
+To send someone a message, agree a key straight into AES-256-GCM rather than taking it as
+bytes and importing it. The key never leaves the module, so its seals can be counted and
+are approved. A key imported from `seachest_kem_encapsulate`'s bytes works too, but its
+seals are not approved.
+
+```capstan
+void kem_seal_example(SeachestModule m) {
+    match (seachest_kem_key_generate(m, SEACHEST_KEM_HYBRID)) {
+        case Ok(recipient, _approved) {
+            List<int> public_key = seachest_kem_public_key(recipient);
+            // The sender: a ciphertext for the recipient, and a key that seals.
+            match (seachest_kem_encapsulate_aead(m, SEACHEST_KEM_HYBRID, public_key, text_bytes("mail v1"))) {
+                case Ok(ciphertext, sender_key, _a) {
+                    match (seachest_aead_seal(m, sender_key, text_bytes("to: Ann"), text_bytes("secret message"))) {
+                        case Ok(sealed, _s) {
+                            // The recipient: the same key, for opening only.
+                            match (seachest_kem_decapsulate_aead(m, recipient, ciphertext, text_bytes("mail v1"))) {
+                                case Ok(recipient_key, _b) {
+                                    match (seachest_aead_open(m, recipient_key, text_bytes("to: Ann"), sealed)) {
+                                        case Ok(text, _o) { println("opened " + to_text(text.len()) + " bytes"); }
+                                        case Error(why) { println("open failed: " + why); }
+                                    }
+                                }
+                                case Error(why) { println("decapsulate failed: " + why); }
+                            }
+                        }
+                        case Error(why) { println("seal failed: " + why); }
+                    }
+                }
+                case Error(why) { println("encapsulate failed: " + why); }
+            }
+        }
+        case Error(why) { println("no key: " + why); }
+    }
+}
+```
+
+The recipient's key cannot seal. To reply, the recipient encapsulates to the sender's own
+public key. The AES key is derived like `seachest_kem_encapsulate`'s, under its own HKDF
+salt, so no service gives it out as bytes.
 
 ### Authenticating a message
 

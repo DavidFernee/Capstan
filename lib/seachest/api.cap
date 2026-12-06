@@ -76,6 +76,10 @@ const int SEACHEST_ECDH_P256 = 11;
 const int SEACHEST_ECDH_P384 = 12;
 const int SEACHEST_MLKEM_1024 = 13;
 const int SEACHEST_KEM_HYBRID = 14;
+// The HKDF salts that separate the KEM's derived keys: bytes for the caller, and AES-256-GCM
+// keys that stay in the module (seachest_kem_encapsulate_aead).
+private const string SEACHEST_KEM_LABEL = "Seachest key establishment v1";
+private const string SEACHEST_KEM_AEAD_LABEL = "Seachest AEAD key establishment v1";
 
 // --- Bounds ---------------------------------------------------------------------------
 
@@ -195,7 +199,12 @@ opaque struct SeachestAeadKey {
     int uses;
     bool live;
     bool approved;
+    // generated: the module made this key and no copy of it can seal anywhere else, so the
+    // handle's count is the key's count (seachest_aead_key_generate,
+    // seachest_kem_encapsulate_aead). open_only: the key may open but never seal
+    // (seachest_kem_decapsulate_aead: the sender holds the same key and counts its seals).
     bool generated;
+    bool open_only;
     SeachestModule owner;
 }
 
@@ -227,6 +236,9 @@ enum SeachestSigningKeyResult { Ok(SeachestSigningKey key, bool approved), Error
 enum SeachestKemKeyResult { Ok(SeachestKemKey key, bool approved), Error(string reason) }
 // ciphertext goes to the holder of the private key; shared_key is the derived key.
 enum SeachestEncapsulation { Ok(List<int> ciphertext, List<int> shared_key, bool approved), Error(string reason) }
+// ciphertext goes to the holder of the private key; key is an AES-256-GCM key for sealing
+// that never leaves the module.
+enum SeachestAeadEncapsulation { Ok(List<int> ciphertext, SeachestAeadKey key, bool approved), Error(string reason) }
 
 // --- The module -------------------------------------------------------------------------
 
@@ -546,7 +558,7 @@ SeachestAeadKeyResult seachest_aead_key_generate(SeachestModule m) {
     if (!seachest_ready(m, SEACHEST_CAST_GCM | SEACHEST_CAST_DRBG)) { return SeachestAeadKeyResult.Error(m.reason); }
     List<int> key = seachest_draw(m, 32);
     if (key.len() != 32) { return SeachestAeadKeyResult.Error(seachest_draw_reason(m)); }
-    return SeachestAeadKeyResult.Ok(new SeachestAeadKey{key: key, uses: 0, live: true, approved: seachest_approved(m), generated: true, owner: m}, seachest_approved(m));
+    return SeachestAeadKeyResult.Ok(new SeachestAeadKey{key: key, uses: 0, live: true, approved: seachest_approved(m), generated: true, open_only: false, owner: m}, seachest_approved(m));
 }
 
 // Import a 32-byte AES-256 key, for example a key from seachest_kem_encapsulate.
@@ -554,7 +566,7 @@ SeachestAeadKeyResult seachest_aead_key_import(SeachestModule m, List<int> key) 
     if (!seachest_ready(m, SEACHEST_CAST_GCM)) { return SeachestAeadKeyResult.Error(m.reason); }
     if (key.len() != 32) { return SeachestAeadKeyResult.Error("AES-256 key must be 32 bytes"); }
     if (!seachest_bytes_valid(key)) { return SeachestAeadKeyResult.Error("key is not a list of bytes"); }
-    return SeachestAeadKeyResult.Ok(new SeachestAeadKey{key: sc_hmac_copy(key), uses: 0, live: true, approved: seachest_approved(m), generated: false, owner: m}, seachest_approved(m));
+    return SeachestAeadKeyResult.Ok(new SeachestAeadKey{key: sc_hmac_copy(key), uses: 0, live: true, approved: seachest_approved(m), generated: false, open_only: false, owner: m}, seachest_approved(m));
 }
 
 // Encrypt and authenticate plaintext (at most 64 MiB) with associated data aad (at most
@@ -566,15 +578,17 @@ SeachestBytes seachest_aead_seal(SeachestModule m, SeachestAeadKey key, List<int
     if (!seachest_ready(m, SEACHEST_CAST_GCM | SEACHEST_CAST_DRBG)) { return SeachestBytes.Error(m.reason); }
     string refused = seachest_key_refusal(m, key.owner, key.live);
     if (refused != "") { return SeachestBytes.Error(refused); }
+    if (key.open_only) { return SeachestBytes.Error("this key opens only: it came from seachest_kem_decapsulate_aead, and only its sender seals under it"); }
     if (key.uses >= SEACHEST_GCM_MAX_USES) { return SeachestBytes.Error("key has reached its 2^32 invocation limit"); }
     List<int> iv = seachest_draw(m, 12);
     if (iv.len() != 12) { return SeachestBytes.Error(seachest_draw_reason(m)); }
     key.uses = key.uses + 1;
     match (sc_gcm_seal(key.key, iv, aad, plaintext)) {
-        // Sealing is approved only under a key the module generated: it counts that key's
-        // invocations against the 2^32 limit for random IVs (SP 800-38D §8.3, IG C.H). An
-        // imported key may have sealed before, in this process or another, where the module
-        // cannot count, so its seals work but are not approved (docs/seachest/GUIDE.md).
+        // Sealing is approved only under a key the module generated (seachest_aead_key_generate
+        // or seachest_kem_encapsulate_aead): it counts that key's invocations against the 2^32
+        // limit for random IVs (SP 800-38D §8.3, IG C.H). An imported key may have sealed
+        // before, in this process or another, where the module cannot count, so its seals work
+        // but are not approved (docs/seachest/GUIDE.md).
         case Ok(sealed) { return SeachestBytes.Ok(seachest_concat(iv, sealed), key.approved && key.generated && seachest_approved(m)); }
         case Fail(why) { return SeachestBytes.Error(why); }
     }
@@ -762,6 +776,20 @@ SeachestEncapsulation seachest_kem_encapsulate(SeachestModule m, int kind, List<
     string bad = seachest_kem_params_refusal(info, length);
     if (bad != "") { return SeachestEncapsulation.Error(bad); }
     if (public_key.len() != seachest_kem_public_len(kind) || !seachest_bytes_valid(public_key)) { return SeachestEncapsulation.Error("public key has the wrong length for its kind"); }
+    match (seachest_kem_encaps_raw(m, kind, public_key)) {
+        case Ok(ct, secret, _ok) {
+            List<int> derived = seachest_kem_kdf(kind, SEACHEST_KEM_LABEL, secret, public_key, ct, info, length);
+            sc_ct_wipe(secret);
+            return SeachestEncapsulation.Ok(ct, derived, seachest_approved(m) && length <= SEACHEST_MAX_APPROVED_KDF_OUTPUT);
+        }
+        case Error(why) { return SeachestEncapsulation.Error(why); }
+    }
+}
+
+// The KEM's raw shared secret for public_key (Z, Z || K, or K) and the ciphertext, as
+// Ok(ciphertext, secret, true). Inside the module only: every caller derives from the secret
+// and wipes it.
+private SeachestEncapsulation seachest_kem_encaps_raw(SeachestModule m, int kind, List<int> public_key) {
     int eb = seachest_kem_ec_pub_len(kind);
     List<int> ct = new List<int>();
     List<int> secret = new List<int>();
@@ -787,10 +815,7 @@ SeachestEncapsulation seachest_kem_encapsulate(SeachestModule m, int kind, List<
         sc_ct_wipe(enc.k);
         secret = both;
     }
-    List<int> derived = seachest_kem_kdf(kind, secret, public_key, ct, info, length);
-    sc_ct_wipe(secret);
-    bool registered = length <= SEACHEST_MAX_APPROVED_KDF_OUTPUT;
-    return SeachestEncapsulation.Ok(ct, derived, seachest_approved(m) && registered);
+    return SeachestEncapsulation.Ok(ct, secret, true);
 }
 
 // The derived key for a ciphertext from seachest_kem_encapsulate, with the same info and
@@ -804,6 +829,20 @@ SeachestBytes seachest_kem_decapsulate(SeachestModule m, SeachestKemKey key, Lis
     string bad = seachest_kem_params_refusal(info, length);
     if (bad != "") { return SeachestBytes.Error(bad); }
     if (ciphertext.len() != seachest_kem_ct_len(kind) || !seachest_bytes_valid(ciphertext)) { return SeachestBytes.Error("ciphertext has the wrong length for its kind"); }
+    match (seachest_kem_decaps_raw(key, ciphertext)) {
+        case Ok(secret, _ok) {
+            List<int> derived = seachest_kem_kdf(kind, SEACHEST_KEM_LABEL, secret, seachest_kem_public_key(key), ciphertext, info, length);
+            sc_ct_wipe(secret);
+            return SeachestBytes.Ok(derived, key.approved && seachest_approved(m) && length <= SEACHEST_MAX_APPROVED_KDF_OUTPUT);
+        }
+        case Error(why) { return SeachestBytes.Error(why); }
+    }
+}
+
+// The KEM's raw shared secret for a ciphertext under key, as Ok(secret, true). Inside the
+// module only, like seachest_kem_encaps_raw.
+private SeachestBytes seachest_kem_decaps_raw(SeachestKemKey key, List<int> ciphertext) {
+    int kind = key.kind;
     int eb = seachest_kem_ec_pub_len(kind);
     List<int> secret = new List<int>();
     if (kind != SEACHEST_MLKEM_1024) {
@@ -820,10 +859,56 @@ SeachestBytes seachest_kem_decapsulate(SeachestModule m, SeachestKemKey key, Lis
         sc_ct_wipe(dec.k);
         secret = both;
     }
-    List<int> derived = seachest_kem_kdf(kind, secret, seachest_kem_public_key(key), ciphertext, info, length);
-    sc_ct_wipe(secret);
-    bool registered = length <= SEACHEST_MAX_APPROVED_KDF_OUTPUT;
-    return SeachestBytes.Ok(derived, key.approved && seachest_approved(m) && registered);
+    return SeachestBytes.Ok(secret, true);
+}
+
+// Establish an AES-256-GCM key with the holder of public_key, for sending to them: returns
+// the ciphertext to send and a key for seachest_aead_seal that never leaves the module. The
+// key comes from the same KEM as seachest_kem_encapsulate, derived with HKDF under its own
+// salt ("Seachest AEAD key establishment v1"), so no other service can give the same key as
+// bytes. The module made it and counts every seal under it, so sealing under it is approved
+// (IG C.H), as with seachest_aead_key_generate. info (at most 1024 bytes) is bound in.
+SeachestAeadEncapsulation seachest_kem_encapsulate_aead(SeachestModule m, int kind, List<int> public_key, List<int> info) {
+    int need = seachest_kem_casts(kind);
+    if (need == 0) { return SeachestAeadEncapsulation.Error("unknown key-establishment kind"); }
+    if (!seachest_ready(m, need | SEACHEST_CAST_DRBG | SEACHEST_CAST_GCM)) { return SeachestAeadEncapsulation.Error(m.reason); }
+    string bad = seachest_kem_info_refusal(info);
+    if (bad != "") { return SeachestAeadEncapsulation.Error(bad); }
+    if (public_key.len() != seachest_kem_public_len(kind) || !seachest_bytes_valid(public_key)) { return SeachestAeadEncapsulation.Error("public key has the wrong length for its kind"); }
+    match (seachest_kem_encaps_raw(m, kind, public_key)) {
+        case Ok(ct, secret, _ok) {
+            List<int> derived = seachest_kem_kdf(kind, SEACHEST_KEM_AEAD_LABEL, secret, public_key, ct, info, 32);
+            sc_ct_wipe(secret);
+            SeachestAeadKey aead = new SeachestAeadKey{key: derived, uses: 0, live: true, approved: seachest_approved(m), generated: true, open_only: false, owner: m};
+            return SeachestAeadEncapsulation.Ok(ct, aead, seachest_approved(m));
+        }
+        case Error(why) { return SeachestAeadEncapsulation.Error(why); }
+    }
+}
+
+// The receiver's side of seachest_kem_encapsulate_aead, with the same info: an AES-256-GCM
+// key that opens what the sender sealed. It never seals (seachest_aead_seal refuses it): the
+// sender holds the same key, and only one party's seals can be counted. To reply, encapsulate
+// to the sender's own public key. A tampered ML-KEM ciphertext gives an unrelated key
+// (implicit rejection), so opening fails rather than the decapsulation.
+SeachestAeadKeyResult seachest_kem_decapsulate_aead(SeachestModule m, SeachestKemKey key, List<int> ciphertext, List<int> info) {
+    int kind = key.kind;
+    if (!seachest_ready(m, seachest_kem_casts(kind) | SEACHEST_CAST_GCM)) { return SeachestAeadKeyResult.Error(m.reason); }
+    string refused = seachest_key_refusal(m, key.owner, key.live);
+    if (refused != "") { return SeachestAeadKeyResult.Error(refused); }
+    string bad = seachest_kem_info_refusal(info);
+    if (bad != "") { return SeachestAeadKeyResult.Error(bad); }
+    if (ciphertext.len() != seachest_kem_ct_len(kind) || !seachest_bytes_valid(ciphertext)) { return SeachestAeadKeyResult.Error("ciphertext has the wrong length for its kind"); }
+    match (seachest_kem_decaps_raw(key, ciphertext)) {
+        case Ok(secret, _ok) {
+            List<int> derived = seachest_kem_kdf(kind, SEACHEST_KEM_AEAD_LABEL, secret, seachest_kem_public_key(key), ciphertext, info, 32);
+            sc_ct_wipe(secret);
+            bool approved = key.approved && seachest_approved(m);
+            SeachestAeadKey aead = new SeachestAeadKey{key: derived, uses: 0, live: true, approved: approved, generated: false, open_only: true, owner: m};
+            return SeachestAeadKeyResult.Ok(aead, approved);
+        }
+        case Error(why) { return SeachestAeadKeyResult.Error(why); }
+    }
 }
 
 void seachest_kem_key_zeroise(SeachestKemKey key) {
@@ -1125,13 +1210,21 @@ private string seachest_kem_params_refusal(List<int> info, int length) {
     return "";
 }
 
+// The AEAD key-establishment services take no length: they always derive a 32-byte AES-256
+// key. Only their info is the caller's, so only info is checked here.
+private string seachest_kem_info_refusal(List<int> info) {
+    if (info.len() > SEACHEST_MAX_INFO) { return "info longer than 1024 bytes"; }
+    if (!seachest_bytes_valid(info)) { return "info is not a list of bytes"; }
+    return "";
+}
+
 // The SP 800-56C two-step KDF over Z (and K): HKDF with a salt naming the scheme, and
 // fixed info = L (2 bytes, big-endian) || public key || ciphertext || caller info, so
 // keys of different lengths are unrelated.
-private List<int> seachest_kem_kdf(int kind, List<int> secret, List<int> public_key, List<int> ct, List<int> info, int length) {
+private List<int> seachest_kem_kdf(int kind, string label, List<int> secret, List<int> public_key, List<int> ct, List<int> info, int length) {
     int alg = SEACHEST_SHA384;
     if (kind == SEACHEST_ECDH_P256) { alg = SEACHEST_SHA256; }
-    List<int> salt = seachest_text_bytes("Seachest key establishment v1");
+    List<int> salt = seachest_text_bytes(label);
     salt.push(kind);
     List<int> fixed = new List<int>();
     fixed.push((length >>> 8) & 0xFF);
