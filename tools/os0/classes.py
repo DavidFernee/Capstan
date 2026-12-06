@@ -122,10 +122,18 @@ CLASSES = [
       r"weak (crypto|cipher|encryption)", r"cryptographic", r"integrity check", r"download of code without",
       r"verify\w* (the )?signature"]),
     # --- resource and availability --------------------------------------------------------------
-    ("D1", "resource exhaustion and denial of service", "contained", "C-RES",
-     ["CWE-400", "CWE-770", "CWE-401", "CWE-772", "CWE-404", "CWE-399", "CWE-835", "CWE-674", "CWE-834", "CWE-789", "CWE-1325", "CWE-920", "CWE-617", "CWE-248", "CWE-755", "CWE-754", "CWE-703", "CWE-252", "CWE-390", "CWE-391", "CWE-460", "CWE-459"],
-     [r"denial of service", r"resource exhaustion", r"uncontrolled resource", r"infinite loop", r"memory leak",
-      r"\bcrash\b", r"reachable assertion", r"uncaught exception", r"reload", r"reboot"]),
+    ("D2", "crash or hang from crafted input", "proof", "C-RES",
+     ["CWE-835", "CWE-834", "CWE-674", "CWE-617", "CWE-248", "CWE-755", "CWE-754", "CWE-703", "CWE-252",
+      "CWE-390", "CWE-391", "CWE-460", "CWE-244"],
+     [r"infinite loop", r"reachable assertion", r"uncaught exception", r"\bcrash\b", r"reload", r"reboot",
+      r"kernel panic", r"\bhang\b"]),
+    ("D3", "resource exhaustion by a sender", "construction", "C-RES",
+     ["CWE-400", "CWE-770", "CWE-401", "CWE-772", "CWE-789", "CWE-1325", "CWE-920", "CWE-404", "CWE-459"],
+     [r"resource exhaustion", r"uncontrolled resource", r"memory leak", r"memory exhaustion", r"high cpu",
+      r"exhaust"]),
+    ("D1", "denial of service, mechanism not stated", "contained", "C-RES",
+     ["CWE-399"],
+     [r"denial of service", r"denial-of-service"]),
     # --- below the operating system -------------------------------------------------------------
     ("H1", "transient execution and microarchitectural side channel", "hardware", "C-HW",
      ["CWE-1037", "CWE-1303", "CWE-1264", "CWE-1342", "CWE-1420", "CWE-1421", "CWE-1422", "CWE-1423", "CWE-385", "CWE-208"],
@@ -160,7 +168,7 @@ _COMPILED = [(c[0], [re.compile(p, re.I) for p in c[5]]) for c in CLASSES]
 # CWEs so generic that the description, when it is more specific, overrides them.
 GENERIC_CWES = {"CWE-20", "CWE-119", "CWE-264", "CWE-284", "CWE-399", "CWE-693", "CWE-noinfo",
                 "NVD-CWE-noinfo", "NVD-CWE-Other", "CWE-74", "CWE-707", "CWE-703", "CWE-noinfo", "CWE-269",
-                "CWE-200", "CWE-404", "CWE-754", "CWE-755", "CWE-noinfo"}
+                "CWE-200", "CWE-404", "CWE-754", "CWE-755", "CWE-noinfo", "CWE-399"}
 
 
 def by_id(class_id):

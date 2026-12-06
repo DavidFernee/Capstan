@@ -21,3 +21,8 @@
   outgoing web traffic comes from the system HTTP and TLS client, as complete, well-formed requests
   within human-scale limits, ruling out Slowloris, HTTP/2 rapid reset and similar techniques.
 - Schooner: AI agents may run on Schooner as ordinary applications under the egress limits (AC-D12).
+- Schooner: every exploited operating-system case reviewed individually (RFC §3a): 21 of 33
+  undisclosed cases resolved from the CVE List and published analyses; denial of service split into
+  crash or hang (closed by proof), exhaustion (closed by construction) and unstated; 599 of 601
+  exploited attacks with a known weakness now fall in closed classes. Adds AC-D13: every new
+  vulnerability is reviewed individually.
