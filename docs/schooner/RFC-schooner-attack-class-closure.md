@@ -499,8 +499,8 @@ it implements. Order follows dependency.
 | 8 | [Driver model and hardware containment](RFC-schooner-driver-model.md) | draft | C-DEV, C-HW |
 | 9 | [Boot, update and supply chain](RFC-schooner-boot-supply.md) | draft | C-BOOT, C-SUPPLY |
 | 10 | [Identity](RFC-schooner-identity.md) | draft | C-AUTHN |
-| 11 | Session, Shroud and trusted path | to write | C-TRUST, C-WEB |
-| 12 | Audit and security response (isolation, investigation, tamper-evident log) | to write | C-NET response, all |
+| 11 | [Session, Shroud and trusted path](RFC-schooner-session.md) | draft | C-TRUST, C-WEB |
+| 12 | [Audit and security response](RFC-schooner-audit.md) (isolation, investigation, tamper-evident log) | draft | C-NET response, all |
 
 ## 9. Decisions (David, 7 December 2026)
 
