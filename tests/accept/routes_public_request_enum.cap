@@ -1,0 +1,18 @@
+// spec: decl.route
+// R3: a public route's loader may match an enum read from its request, which is the caller's own data.
+enum Kind { ById(int id), ByName(string n) }
+struct Request { string user; Kind kind; }
+struct HomeArgs { string user; }
+public policy Anyone(string user) { return true; }
+HomeArgs? load_home(Request r) {
+    match (r.kind) {
+        case ById(i) { return new HomeArgs{user: "user " + int_to_str(i)}; }
+        case ByName(n) { return new HomeArgs{user: n}; }
+    }
+}
+string home(string user) { return "home for " + user; }
+route GET "/" public policy Anyone load load_home handle home;
+int main() {
+    if (let h = load_home(new Request{user: "bob", kind: Kind.ById(7)})) { println(home(h.user)); }
+    return 0;
+}
