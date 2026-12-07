@@ -652,6 +652,10 @@ int rt_free_head(int size) {
     return rt_data_base() + RT_D_FREE;
 }
 
+// RT_D_FREE + 8 (no block is 8 bytes, so no list uses it) holds a bit per small size class,
+// set while that class's list may be non-empty: bit size / 8 - 1.
+const int RT_D_CLASSES = 4256;
+
 void rt_free_block(int block, int size) {
     if (size < RT_MIN_BLOCK || !rt_in_heap(block, size)) { rt_mem_fault("freeing a block that is not inside the heap", "CWE-787"); }
     rt_set_hword(block, rt_word(RT_D_FREE_DESC));
@@ -659,12 +663,28 @@ void rt_free_block(int block, int size) {
     int head = rt_free_head(size);
     rt_set_hword(block + 16, rt_link(head));
     rt_set_link(head, block);
+    if (size <= RT_SMALL_BLOCK) { rt_set_word(RT_D_CLASSES, rt_word(RT_D_CLASSES) | wrapping_shl(1, (size >>> 3) - 1)); }
 }
 
-// A free block for size bytes, or 0: an exact-size block, else part of a larger one
-// (first fit in the large list, then the smallest bigger size class). Splitting keeps
-// freed memory usable for objects of any size, so the heap does not fragment into
-// sizes nothing asks for. The block's header holds its real size.
+// The smallest small size class of at least size bytes whose list is non-empty, or 0.
+int rt_class_at_least(int size) {
+    int bits = rt_word(RT_D_CLASSES) & ~wrapping_sub(wrapping_shl(1, (size >>> 3) - 1), 1);
+    if (bits == 0) { return 0; }
+    int low = bits & wrapping_sub(0, bits);
+    int k = 0;
+    if ((low & 0xFFFFFFFF) == 0) { k += 32; low = low >>> 32; }
+    if ((low & 0xFFFF) == 0) { k += 16; low = low >>> 16; }
+    if ((low & 0xFF) == 0) { k += 8; low = low >>> 8; }
+    if ((low & 0xF) == 0) { k += 4; low = low >>> 4; }
+    if ((low & 0x3) == 0) { k += 2; low = low >>> 2; }
+    if ((low & 0x1) == 0) { k += 1; }
+    return (k + 1) * 8;
+}
+
+// A free block for size bytes, or 0: an exact-size block, else part of the smallest larger one
+// (the small size classes first, then the best fit in the large list). Splitting keeps freed
+// memory usable for objects of any size; taking the smallest block that fits keeps the large
+// ones whole for the large requests (a list's backing array) that only they can serve.
 int rt_take_free(int size) {
     if (size <= RT_SMALL_BLOCK) {
         int head = rt_free_head(size);
@@ -673,11 +693,10 @@ int rt_take_free(int size) {
             rt_set_link(head, rt_hword(b + 16));
             return b;
         }
-    }
-    int large = rt_take_fit(rt_data_base() + RT_D_FREE, size);
-    if (large != 0) { return large; }
-    if (size <= RT_SMALL_BLOCK) {
-        for (int c = size + RT_MIN_BLOCK; c <= RT_SMALL_BLOCK; c += 8) {
+        int c = size + RT_MIN_BLOCK;
+        while (c <= RT_SMALL_BLOCK) {
+            c = rt_class_at_least(c);
+            if (c == 0) { break; }
             int head2 = rt_free_head(c);
             int b2 = rt_link(head2);
             if (b2 != 0) {
@@ -686,29 +705,56 @@ int rt_take_free(int size) {
                 rt_set_hword(b2 + 8, size);
                 return b2;
             }
+            // the class's bit outlived its list: clear it and look further
+            rt_set_word(RT_D_CLASSES, rt_word(RT_D_CLASSES) & ~wrapping_shl(1, (c >>> 3) - 1));
+            c += 8;
         }
     }
-    return 0;
+    return rt_take_fit(rt_data_base() + RT_D_FREE, size);
 }
 
-// First fit in the list at head, split when the rest can stand as a block of its own.
+// The best fit among the first RT_FIT_LOOK blocks of the list at head (the smallest, the
+// first of equals), else the first fit after them; split when the rest can stand as a block
+// of its own. Comparing a bounded number keeps an allocation's cost low however long the
+// list grows, and best fit keeps large blocks whole for the large requests only they serve.
+const int RT_FIT_LOOK = 16;
+
 int rt_take_fit(int head, int size) {
+    int best = 0;
+    int best_prev = 0;
     int prev = head;
     int cur = rt_link(head);
-    while (cur != 0) {
+    int seen = 0;
+    while (cur != 0 && seen < RT_FIT_LOOK) {
         int have = rt_hword(cur + 8);
-        if (have >= size) {
-            rt_set_link(prev, rt_hword(cur + 16));
-            if (have - size >= RT_MIN_BLOCK) {
-                rt_free_block(cur + size, have - size);
-                rt_set_hword(cur + 8, size);
-            }
-            return cur;
+        seen += 1;
+        if (have >= size && (best == 0 || have < rt_hword(best + 8))) {
+            best = cur;
+            best_prev = prev;
+            if (have == size) { break; }
         }
         prev = cur + 16;
         cur = rt_hword(cur + 16);
     }
-    return 0;
+    // None among the first RT_FIT_LOOK: the first that fits further on, so a request never
+    // fails while any free block could hold it.
+    while (best == 0 && cur != 0) {
+        if (rt_hword(cur + 8) >= size) {
+            best = cur;
+            best_prev = prev;
+        } else {
+            prev = cur + 16;
+            cur = rt_hword(cur + 16);
+        }
+    }
+    if (best == 0) { return 0; }
+    int got = rt_hword(best + 8);
+    rt_set_link(best_prev, rt_hword(best + 16));
+    if (got - size >= RT_MIN_BLOCK) {
+        rt_free_block(best + size, got - size);
+        rt_set_hword(best + 8, size);
+    }
+    return best;
 }
 
 // Bump allocation below a ceiling; 0 if it does not fit.
