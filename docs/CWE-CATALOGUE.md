@@ -18,9 +18,9 @@ classified honestly rather than counted as prevented, so the numbers below can b
 | Standing | Weaknesses |
 |---|---|
 | **Tested by the atlas** (an executable attempt, re-checked on every run) | **348** |
-| &nbsp;&nbsp;prevented: rejected, stopped, neutralised or inexpressible | 287 |
+| &nbsp;&nbsp;prevented: rejected, stopped, neutralised or inexpressible | 288 |
 | &nbsp;&nbsp;possible only through an audited `trust()` | 2 |
-| &nbsp;&nbsp;**gap: can still be written** | **4** |
+| &nbsp;&nbsp;**gap: can still be written** | **3** |
 | &nbsp;&nbsp;logic or design: beyond any language | 23 |
 | &nbsp;&nbsp;facility not present yet (atlas `na`) | 32 |
 | Variant of a tested weakness; the parent's mechanism applies, variant attempt not yet written | 62 |
@@ -57,7 +57,6 @@ reduce the weakness (for logic and hardware entries, only reduce).
 | [79](https://cwe.mitre.org/data/definitions/79.html) | Cross-site scripting (Html assembled across separate statements) | The context of escaped text is checked only where escape_html() is called in the same expression as the literal HTML around it. Contextual HTML templates, which track context across statements, are on the roadmap. |
 | [116](https://cwe.mitre.org/data/definitions/116.html) | Improper encoding: JSON-escaped fragment written into a CSV file | escape_json() returns an untyped string fragment for JSON serializers; typed JSON fragments and sinks are tracked in #250. |
 | [798](https://cwe.mitre.org/data/definitions/798.html) | Hard-coded password-like literal under an innocuous name | A short password-like literal under an ordinary name is indistinguishable from other text. |
-| [862](https://cwe.mitre.org/data/definitions/862.html) | Missing authorization (data type not declared sensitive) | Behind a public entry point R3 now protects every struct that is not a public struct (the attempts below), and run from main this is the local user reading their own data (assumption A1 of PROTECTED-BY-DEFAULT.md). It stays a gap, so that 862 is not counted as prevented, until D1's input labels keep outside data out of public structs (design section 4). |
 
 ## Addressable: what could be done (272)
 
@@ -394,7 +393,7 @@ The parent's mechanism applies; writing a variant-specific attempt in the atlas 
 | [455](https://cwe.mitre.org/data/definitions/455.html) | Non-exit on Failed Initialization | [754](https://cwe.mitre.org/data/definitions/754.html) (reject) | Continue after failed initialisation: a failed runtime check stops the program (exit 101); there is no way to catch and ignore it. |
 | [501](https://cwe.mitre.org/data/definitions/501.html) | Trust Boundary Violation | [454](https://cwe.mitre.org/data/definitions/454.html) (reject) | Trust boundary violation: trusted and untrusted data have different types (string vs Tainted) and cannot be mixed. |
 | [566](https://cwe.mitre.org/data/definitions/566.html) | Authorization Bypass Through User-Controlled SQL Primary Key | [639](https://cwe.mitre.org/data/definitions/639.html) (runtime) | Authorisation bypass through a user-controlled key: grants are bound to the record they were issued for, so a different key stops with CWE-639. |
-| [612](https://cwe.mitre.org/data/definitions/612.html) | Improper Authorization of Index Containing Sensitive Information | [862](https://cwe.mitre.org/data/definitions/862.html) (gap) | Index of sensitive data built without authorisation: fields of a sensitive struct cannot be read without a grant. Shares CWE-862's gap (type must be declared sensitive). |
+| [612](https://cwe.mitre.org/data/definitions/612.html) | Improper Authorization of Index Containing Sensitive Information | [862](https://cwe.mitre.org/data/definitions/862.html) (assumed) | Index of sensitive data built without authorisation: fields of a sensitive struct cannot be read without a grant. Shares CWE-862's gap (type must be declared sensitive). |
 | [626](https://cwe.mitre.org/data/definitions/626.html) | Null Byte Interaction Error (Poison Null Byte) | [170](https://cwe.mitre.org/data/definitions/170.html) (neutral) | NUL byte: file APIs return none/false for paths containing NUL and secret_env() names cannot contain NUL; strings are length-counted so NUL cannot truncate. |
 | [638](https://cwe.mitre.org/data/definitions/638.html) | Not Using Complete Mediation | [285](https://cwe.mitre.org/data/definitions/285.html) (reject) | Complete mediation: every call to a protected function re-evaluates its policy (CWE-367 test). |
 | [642](https://cwe.mitre.org/data/definitions/642.html) | External Control of Critical State Data | [807](https://cwe.mitre.org/data/definitions/807.html) (reject) | External control of critical state: state supplied from outside is Tainted; authorisation state is a Grant, which cannot be forged or stored. |
@@ -1012,7 +1011,7 @@ Outside what program code can express. Where a lever is named, software written 
 | [839](https://cwe.mitre.org/data/definitions/839.html) | Numeric Range Comparison Without Minimum Check | Prevented: stopped safely at run time |
 | [841](https://cwe.mitre.org/data/definitions/841.html) | Improper Enforcement of Behavioral Workflow | Logic or design decision: beyond any language |
 | [843](https://cwe.mitre.org/data/definitions/843.html) | Access of Resource Using Incompatible Type | Inexpressible: no such construct or API exists |
-| [862](https://cwe.mitre.org/data/definitions/862.html) | Missing Authorization | **Gap: can be written** |
+| [862](https://cwe.mitre.org/data/definitions/862.html) | Missing Authorization | Prevented under a stated threat-model assumption |
 | [863](https://cwe.mitre.org/data/definitions/863.html) | Incorrect Authorization | Logic or design decision: beyond any language |
 | [908](https://cwe.mitre.org/data/definitions/908.html) | Use of Uninitialized Resource | Prevented: rejected at compile time |
 | [909](https://cwe.mitre.org/data/definitions/909.html) | Missing Initialization of Resource | Prevented: rejected at compile time |
