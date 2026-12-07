@@ -1,35 +1,54 @@
-// A1 candidate: validate completely before mutating the output.
+// A1 candidate: little-endian instruction-word emission and B.VS fixups.
+// Every function validates completely before it mutates `out`: on false, `out`
+// is byte-for-byte unchanged (failure atomicity). `out` holds bytes 0..255 and
+// a whole number of 4-byte instruction words, at instruction offsets that are
+// multiples of 4 from the start of the buffer.
+
+// The 32-bit word stored little-endian at `at`, or none if `at` is not a whole
+// aligned word inside `out` or any of its four entries is not a byte.
+int? a64_read_word(List<int> out, int at) {
+    if (at < 0 || at % 4 != 0 || out.len() < 4 || at > out.len() - 4) { return none; }
+    int word = 0;
+    for (int i = 3; i >= 0; i -= 1) {
+        int b = out[at + i];
+        if (b < 0 || b > 255) { return none; }
+        word = (word << 8) | b;
+    }
+    return word;
+}
+
+// Append one instruction word, least significant byte first. `limit` is the
+// maximum buffer length in bytes; the append fails rather than exceed it.
 bool a64_append_word(List<int> out, int word, int limit) {
-    if (word < 0 || word > 4294967295 || limit < 4) { return false; }
-    if (out.len() > limit - 4 || out.len() % 4 != 0) { return false; }
+    if (word < 0 || word > 0xFFFFFFFF || limit < 4) { return false; }
+    if (out.len() % 4 != 0 || out.len() > limit - 4) { return false; }
     for (int i = 0; i < 4; i += 1) {
-        out.push(word % 256);
-        word = word / 256;
+        out.push((word >> (8 * i)) & 0xFF);
     }
     return true;
 }
 
-// Only patch an existing B.VS instruction; target must be in the current buffer.
+// The B.VS placeholder: B.VS with imm19 = 0. Emitted before the target is known.
+// If it were ever executed unpatched it branches to itself (a hang on overflow),
+// never falls through into code that would publish an overflowed result.
+int a64_bvs_placeholder() { return 0x54000006; }
+
+// Resolve a B.VS placeholder at `at` to branch to the instruction at `target`.
+// Single assignment: only an unpatched placeholder is accepted, so a fixup can
+// never be silently redirected, and a zero displacement (which would leave it
+// indistinguishable from a placeholder) is refused. The target must be an
+// instruction already in the buffer.
 bool a64_patch_bvs(List<int> out, int at, int target) {
-    if (out.len() < 4 || at < 0 || target < 0) { return false; }
-    if (at > out.len() - 4 || target > out.len() - 4) { return false; }
-    if (at % 4 != 0 || target % 4 != 0) { return false; }
-    int word = 0;
-    int scale = 1;
-    for (int i = 0; i < 4; i += 1) {
-        int b = out[at + i];
-        if (b < 0 || b > 255) { return false; }
-        word += b * scale;
-        scale *= 256;
-    }
-    if ((word & 4278190111) != 1409286150) { return false; }
-    if (let encoded = a64_bvs(target - at)) {
-        int value = encoded;
-        for (int i = 0; i < 4; i += 1) {
-            out[at + i] = value % 256;
-            value = value / 256;
+    if (target < 0 || target % 4 != 0 || out.len() < 4 || target > out.len() - 4) { return false; }
+    if (target == at) { return false; }
+    if (let current = a64_read_word(out, at)) {
+        if (current != a64_bvs_placeholder()) { return false; }
+        if (let encoded = a64_bvs(target - at)) {
+            for (int i = 0; i < 4; i += 1) {
+                out[at + i] = (encoded >> (8 * i)) & 0xFF;
+            }
+            return true;
         }
-        return true;
     }
     return false;
 }

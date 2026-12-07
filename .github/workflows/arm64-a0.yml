@@ -1,0 +1,60 @@
+name: ARM64 A0/A1 encoder
+
+# Research lane research/arm64: the AArch64 encoder (A0) and little-endian
+# emission and B.VS fixups (A1). Builds the C-free native compiler, runs the
+# Capstan tests, checks them with seeded defects, and compares every encoding
+# with LLVM and GNU AArch64 tooling. The external tools are oracles only.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "research/arm64/**"
+      - ".github/workflows/arm64-a0.yml"
+  pull_request:
+    paths:
+      - "research/arm64/**"
+      - ".github/workflows/arm64-a0.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arm64-a0-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  encoder:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      LLVM_MC: llvm-mc-18
+      LLVM_OBJCOPY: llvm-objcopy-18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install oracle tools (verification only)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends llvm-18 binutils-aarch64-linux-gnu
+          llvm-mc-18 --version
+          aarch64-linux-gnu-as --version | head -1
+          aarch64-linux-gnu-objdump --version | head -1
+          dpkg-query -W llvm-18 binutils-aarch64-linux-gnu
+      - name: Build the native compiler (both fixpoints)
+        run: |
+          make native
+          sha256sum build/capstanc-native
+      - name: Run A0/A1 tests with the native compiler
+        run: |
+          ./build/capstanc-native native --strict -o build/a64_test --rt lib/native/rt.cap \
+            research/arm64/encoder.cap research/arm64/bytes.cap research/arm64/encoder_test.cap
+          chmod 755 build/a64_test
+          ./build/a64_test
+      - name: Seeded-defect check
+        run: research/arm64/mutate.sh build/capstanc-native
+      - name: Independent oracle (LLVM and GNU, assemble and disassemble)
+        run: python3 -I research/arm64/oracle.py --capstanc build/capstanc-native

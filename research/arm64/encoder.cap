@@ -1,33 +1,45 @@
-// A0 experimental encoder; no compiler integration or executable emission.
-// Register 31 is deliberately excluded: SP/ZR semantics require separate APIs.
+// A0 experimental AArch64 encoder; no compiler integration or executable emission.
+// Every function returns an unsigned 32-bit instruction word held in a checked
+// Capstan int, or none when any operand is outside the encodable range. Checks
+// run before any arithmetic, so no input (including the int extremes) can trap.
+//
+// Register 31 is deliberately excluded: in these forms it means SP or XZR
+// depending on the instruction, and that choice needs its own API.
+// Register 18 is accepted here; reserving it (Apple platforms, Android's shadow
+// call stack) is the register allocator's job, not the encoder's.
 bool a64_reg(int r) { return r >= 0 && r <= 30; }
 
+// MOVZ Xd, #imm16, LSL #shift (64-bit, sf=1). Base 0xD2800000; hw at bits 21-22.
 int? a64_movz(int rd, int imm, int shift) {
     if (!a64_reg(rd) || imm < 0 || imm > 65535) { return none; }
     if (shift != 0 && shift != 16 && shift != 32 && shift != 48) { return none; }
-    return 3531603968 + (shift / 16) * 2097152 + imm * 32 + rd;
+    int hw = shift / 16;
+    return 0xD2800000 | (hw << 21) | (imm << 5) | rd;
 }
 
-// Flag-setting forms only: checked lowering must consume V before publishing result.
+// ADDS/SUBS Xd, Xn, Xm (shifted register, LSL #0, 64-bit). Flag-setting forms only:
+// checked lowering must consume V before publishing the result.
 int? a64_adds(int rd, int rn, int rm) {
     if (!a64_reg(rd) || !a64_reg(rn) || !a64_reg(rm)) { return none; }
-    return 2868903936 + rm * 65536 + rn * 32 + rd;
+    return 0xAB000000 | (rm << 16) | (rn << 5) | rd;
 }
 
 int? a64_subs(int rd, int rn, int rm) {
     if (!a64_reg(rd) || !a64_reg(rn) || !a64_reg(rm)) { return none; }
-    return 3942645760 + rm * 65536 + rn * 32 + rd;
+    return 0xEB000000 | (rm << 16) | (rn << 5) | rd;
 }
 
-// B.VS with signed byte displacement relative to the instruction address.
+// B.VS with a signed byte displacement relative to the instruction's own address.
+// imm19 covers -2^20 .. 2^20 - 4 in steps of 4. cond VS = 0b0110; bit 4 is 0 (B.cond, not BC.cond).
 int? a64_bvs(int delta) {
-    if (delta < -1048576 || delta > 1048572 || delta % 4 != 0) { return none; }
-    int imm = delta / 4;
-    if (imm < 0) { imm += 524288; }
-    return 1409286144 + imm * 32 + 6;
+    if (delta < -1048576 || delta > 1048572) { return none; }
+    if (delta % 4 != 0) { return none; }
+    int imm19 = (delta >> 2) & 0x7FFFF;
+    return 0x54000006 | (imm19 << 5);
 }
 
+// RET Xn. RET is not a control-flow integrity guarantee (no PAC/BTI here).
 int? a64_ret(int rn) {
     if (!a64_reg(rn)) { return none; }
-    return 3596550144 + rn * 32;
+    return 0xD65F0000 | (rn << 5);
 }

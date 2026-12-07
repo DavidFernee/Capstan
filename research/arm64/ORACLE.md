@@ -1,17 +1,52 @@
 # A0 external encoding oracle
 
-2026-12-07: Clang 17.0.0 (10999b6d034fe318f3d56c83bddb6572593a8bb0), target aarch64-linux-gnu, assembled the following instructions in an isolated environment; llvm-objdump -d confirmed the words.
+## Status of the earlier report
 
-| Assembly | Word |
+The first version of this file (PR #921, commit `4ae3ce4`) reported that nine words had been
+checked with Clang 17.0.0 in an environment where neither the Capstan compiler nor QEMU was
+available. That run cannot be reproduced or inspected from the repository, so it is not relied on.
+All nine of its words were independently reproduced on 2026-12-07 by the run below.
+
+## Reproduced oracle run (2026-12-07)
+
+Environment: Ubuntu 24.04.5 LTS, x86-64, Python 3.13.
+
+| Tool | Version |
 |---|---|
-| movz x0,#42 | d2800540 |
-| movz x30,#65535,lsl #48 | d2fffffe |
-| adds x0,x1,x2 | ab020020 |
-| subs x0,x1,x2 | eb020020 |
-| b.vs .-4 | 54ffffe6 |
-| b.vs .+4 | 54000026 |
-| b.vs .-1048576 | 54800006 |
-| b.vs .+1048572 | 547fffe6 |
-| ret x30 | d65f03c0 |
+| Capstan native compiler | `build/capstanc-native`, Capstan 0.4.0, built by `make native` at `4ae3ce4` (both fixpoints reached; sha256 `a55360ee…3ae553`) |
+| LLVM | `llvm-mc` 18.1.3 (Ubuntu package `llvm-18 1:18.1.3-1ubuntu1`), triple `aarch64-linux-gnu` |
+| GNU | `aarch64-linux-gnu-as` / `objdump` / `objcopy` 2.42 (Ubuntu package `binutils-aarch64-linux-gnu 2.42-4ubuntu2.11`) |
 
-All nine positive expected words match the external assembler. This is an independent implementation oracle, not an independent reviewer or a run of the Capstan encoder. The Capstan compiler and QEMU were unavailable in the oracle environment; negative tests and actual encoder execution remain outstanding.
+Command (from the repository root):
+
+```sh
+make native
+python3 -I research/arm64/oracle.py --capstanc build/capstanc-native
+```
+
+`oracle.py` compiles `oracle_dump.cap` together with `encoder.cap` using the native compiler, runs
+it, and checks every word the encoder actually produced. Nothing in the oracle is derived from
+the encoder's constants: the instruction text is built from the operands alone.
+
+| Check | Cases | Result |
+|---|---|---|
+| Assemble the same text with LLVM; compare bytes | 846,645 | all identical |
+| Assemble the same text with GNU as; compare bytes | 846,645 | all identical |
+| Disassemble the encoder's bytes with LLVM; mnemonic and operands as intended | 846,645 | all agree |
+| Disassemble the encoder's bytes with GNU objdump; mnemonic and operands as intended | 846,645 | all agree |
+| Inputs the encoder rejects, expressed as assembly; both assemblers also reject | 8 × 2 | all rejected |
+
+Coverage of the positive cases: MOVZ, every imm16 at every shift for `x0`, and every register
+`x1`–`x30` at imm16 0, 1, 32767, 32768 and 65535 at every shift; ADDS and SUBS, every register
+triple in `x0`–`x30`; B.VS, every encodable displacement from −2^20 to 2^20 − 4; RET, every
+register `x0`–`x30`. The rejections are MOVZ imm16 65536 and −1, shifts 8 and 64, and B.VS
+displacements 2, −2, 2^20 and −2^20 − 4. Register 31 cannot be written as `x31` in assembly, so
+its rejection is checked only by the Capstan tests.
+
+The oracle was also run against a deliberately broken encoder (SUBS base and MOVZ `hw` position
+altered) and reported 907,334 disagreements, so it is not vacuous.
+
+These are agreement results with two independent implementations, not proofs. Both assemblers
+could share a misreading of the architecture. No machine-readable specification (Arm's ASL
+release or a Sail model of AArch64) has been used yet; that is the route to a checked statement
+of the encodings.
