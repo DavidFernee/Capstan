@@ -1,8 +1,9 @@
-# Aldis symbolic proofs in HOL4
+# Aldis proofs in HOL4
 
-Machine-checked proofs of the 20 symbolic theorems in the Aldis theorem register:
-15 purely symbolic theorems, and the symbolic half of 5 theorems that also need a
-proof on the code.
+Machine-checked proofs of the 20 symbolic theorems in the Aldis theorem register
+(15 purely symbolic theorems, and the symbolic half of 5 theorems that also need a
+proof on the code), and the first layer of the computational framework with its
+first result, the hybrid KEM combiner.
 
 Checked on 7 December 2026 with HOL4 (GitHub master, commit 30ccc21) on Poly/ML 5.7.1.
 No theorem uses `cheat`, and none has hypotheses.
@@ -10,9 +11,12 @@ No theorem uses `cheat`, and none has hypotheses.
 ## Building
 
 ```
-cd aldis-hol
+cd research/aldis/hol4
 <HOL>/bin/Holmake
 ```
+
+The computational theories use HOL4's real numbers; the `Holmakefile` adds
+`$(HOLDIR)/src/real` to the load path, which Holmake builds if needed.
 
 ## Files
 
@@ -25,6 +29,35 @@ cd aldis-hol
 | `aldisRatchetScript.sml` | P5.2, P5.8, P5.10 |
 | `aldisGroupsScript.sml` | P6.2, P6.4 |
 | `aldisCallsScript.sml` | P8.1, P8.4 |
+| `aldisProbScript.sml` | The computational framework: finite sub-distributions, expectation, return and bind, the monad laws, reordering independent samples (`ex_swap`, `bind_comm`), uniform sampling, Shoup's difference lemma (`difference_lemma`) and the hybrid argument (`hybrid`) |
+| `aldisKEMScript.sml` | Real-or-random IND-CPA games for a KEM, one-query PRF games, and the hybrid KEM combiner theorem (`hybrid_kem_combiner`) |
+
+## The hybrid KEM combiner
+
+`hybrid_kem_combiner` concerns the KEM that runs two KEMs (for Aldis, ECDH P-384
+and ML-KEM-1024) and derives the key with a combiner `H` from both shared secrets,
+both public keys and both ciphertexts. For every adversary `A`, its advantage in
+telling the hybrid key from random is at most
+
+- the advantage of an explicit adversary against the first KEM, plus that of an
+  explicit adversary against `H` as a PRF keyed by its first argument; and also
+- the same with the second KEM and `H` keyed by its second argument.
+
+So the key stays secret if either KEM is secure, given a combiner that is a PRF in
+each argument (a dual PRF, the property assumed of HKDF and HMAC in the literature).
+The bound is exact: no asymptotics, and the reductions are definitions in the
+theory (`red_kem1`, `red_prf1`, `red_kem2`, `red_prf2`, `red_A`). The KEMs, key
+spaces and adversary are arbitrary, and nothing is assumed about them.
+
+Its limits, for any paper that cites it:
+
+- **Passive security only (IND-CPA).** The adversary sees one public key, one
+  ciphertext and one key; it has no decapsulation oracle. The CCA version, which
+  is the one Aldis needs and which is why the ciphertexts go into `H`, needs
+  oracles (layer 3 of the framework plan) and is next.
+- **Distributions are finite.** That covers every distribution a KEM uses.
+- **ECDH is not yet cast as a KEM.** A theorem that ECDH P-384 is an IND-CPA KEM
+  under a Diffie-Hellman assumption is still to come.
 
 ## What the models assume
 

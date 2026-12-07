@@ -16,7 +16,7 @@ from the Aldis lamp, a ship's signal lamp.
 | [SPECIFICATION.md](SPECIFICATION.md) | The thirteen protocols: threat model, cryptography, and each protocol in summary |
 | [ROADMAP.md](ROADMAP.md) | The plan for going beyond the state of the art, and its milestones |
 | [THEOREMS.md](THEOREMS.md) | The theorem register: 67 theorems, how each is to be proved, and its status |
-| [hol4/](hol4/) | HOL4 sources for the 20 symbolic theorems, with what the models assume |
+| [hol4/](hol4/) | HOL4 sources for the 20 symbolic theorems and the computational framework, with what the models assume |
 | [drafts/](drafts/) | The full working drafts, listed below |
 | [reviews/](reviews/) | Monthly research and design reviews, starting December 2026 |
 
@@ -40,8 +40,9 @@ where they differ, [SPECIFICATION.md](SPECIFICATION.md) is current.
   full in the drafts.
 - **Proved:** the 15 purely symbolic theorems, and the symbolic half of 5 more that also need a proof
   on the code. Checked in HOL4 (commit 30ccc21, Poly/ML 5.7.1) with no `cheat` and no hypotheses.
-- **Next:** the game-based framework for the 32 computational theorems, starting with the hybrid
-  key-encapsulation combiner; then the refinement proofs against the Capstan implementation.
+- **Computational framework:** started. Distributions, Shoup's difference lemma, the hybrid argument
+  and the hybrid KEM combiner theorem for passive security are proved in HOL4.
+- **Next:** the CCA version of the combiner, then the milestones in the [roadmap](ROADMAP.md).
 
 ## HOL4 and the Capstan HOL kernel
 

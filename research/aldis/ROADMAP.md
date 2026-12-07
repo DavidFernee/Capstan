@@ -61,5 +61,9 @@ carried into `lib/hol/`. This settles the open decision in [README.md](README.md
 | M5 | The HOL4 theories carried into `lib/hol/` and checked in both | 5 | Kernel features as needed |
 | M6 | P4 and P5 implemented in Capstan, with refinement proofs to M1's models, compiled by the proved compiler, on proved Seachest primitives | 1 | Compiler and Seachest proof work in other lanes |
 
+**Progress.** M0 started on 7 December 2026: the distribution layer, Shoup's difference lemma,
+the hybrid argument and the hybrid KEM combiner theorem for passive (IND-CPA) security are proved
+in [hol4/](hol4/). Still in M0: the CCA version of the combiner, and ECDH P-384 cast as a KEM.
+
 M0 to M2 are for this lane now. M5 and M6 depend on other lanes' progress, and will be raised on
 issue #25 when they start.
