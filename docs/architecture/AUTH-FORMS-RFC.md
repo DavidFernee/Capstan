@@ -922,8 +922,11 @@ Gangway they mean:
 - **No passwords.** Sign-in is a passkey plus a hardware factor (path 2, now the only path).
   Password storage (`hash_password`, `verify_password`, `needs_rehash`, the `cap1$` record), the
   client-side PBKDF2 pre-hash (path 3) and the password rows of §4.1, §4.9, §8 and A12 are
-  withdrawn. Recovery stays as N3b (approved key wrapping). An application that must accept
-  passwords uses a hardware-keyed AES-CMAC verifier, outside Gangway's defaults.
+  withdrawn. Recovery stays as N3b (approved key wrapping). There is no legacy password path:
+  only Gangway can create an authenticated principal, so a password check an application writes
+  itself grants nothing, and no password field type exists. Existing users migrate by a one-time
+  enrolment token from the old system that Gangway redeems once to register a passkey
+  (CRYPTOGRAPHIC-ADMISSIBILITY §1.2).
 - **No TOTP.** The second factor is a passkey or a hardware key; the TOTP rows are withdrawn.
 - **MACs and key derivation** inside Gangway (for example the nonce cache and token digests) use
   AES-CMAC or AES-GMAC, and the one-step SHA-384 KDF.
