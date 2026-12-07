@@ -1,0 +1,35 @@
+// A1 candidate: validate completely before mutating the output.
+bool a64_append_word(List<int> out, int word, int limit) {
+    if (word < 0 || word > 4294967295 || limit < 4) { return false; }
+    if (out.len() > limit - 4 || out.len() % 4 != 0) { return false; }
+    for (int i = 0; i < 4; i += 1) {
+        out.push(word % 256);
+        word = word / 256;
+    }
+    return true;
+}
+
+// Only patch an existing B.VS instruction; target must be in the current buffer.
+bool a64_patch_bvs(List<int> out, int at, int target) {
+    if (out.len() < 4 || at < 0 || target < 0) { return false; }
+    if (at > out.len() - 4 || target > out.len() - 4) { return false; }
+    if (at % 4 != 0 || target % 4 != 0) { return false; }
+    int word = 0;
+    int scale = 1;
+    for (int i = 0; i < 4; i += 1) {
+        int b = out[at + i];
+        if (b < 0 || b > 255) { return false; }
+        word += b * scale;
+        scale *= 256;
+    }
+    if ((word & 4278190111) != 1409286150) { return false; }
+    if (let encoded = a64_bvs(target - at)) {
+        int value = encoded;
+        for (int i = 0; i < 4; i += 1) {
+            out[at + i] = value % 256;
+            value = value / 256;
+        }
+        return true;
+    }
+    return false;
+}
