@@ -1,0 +1,15 @@
+// spec: decl.route
+// R2: a public route's loader may read constants down to plain values.
+struct Request { string user; int id; }
+struct HomeArgs { string user; int items; }
+public struct Conf { string title; }
+public policy Anyone(string user, int items) { return true; }
+const Conf CONF = new Conf{title: "Home"};
+const List<string> MENU = new List<string>();
+HomeArgs? load_home(Request r) { return new HomeArgs{user: CONF.title + " for " + r.user, items: MENU.len()}; }
+string home(string user, int items) { return user + " (" + int_to_str(items) + ")"; }
+route GET "/" public policy Anyone load load_home handle home;
+int main() {
+    if (let h = load_home(new Request{user: "bob", id: 0})) { println(home(h.user, h.items)); }
+    return 0;
+}
