@@ -19,7 +19,7 @@ vectors/kw-256.json with:
   fixed seed.
 - "crafted": KWP texts that pass through W^-1 correctly but must fail the integrity check:
   a wrong ICV2, a length indicator below and above its range, and a non-zero padding byte at
-  each position, built here with AES-ECB and the wrapping function W written out in Python.
+  each position, built here with the AES block cipher and the wrapping function W written out in Python.
 
 NIST's vectors are works of the U.S. Government. Every vector is also recomputed with the
 `cryptography` package here, and generation stops on any mismatch.
@@ -69,10 +69,12 @@ def trim(cases):
     return kept
 
 
-def ecb(key, block, decrypt=False):
-    c = Cipher(algorithms.AES(key), modes.ECB())
-    op = c.decryptor() if decrypt else c.encryptor()
-    return op.update(block) + op.finalize()
+def block(key, b):
+    """AES-256 of one 16-byte block: CBC over a single block with a zero IV is the block
+    cipher itself (the IV is XORed with zero bytes)."""
+    assert len(b) == 16
+    op = Cipher(algorithms.AES(key), modes.CBC(bytes(16))).encryptor()
+    return op.update(b) + op.finalize()
 
 
 def w(key, s):
@@ -81,7 +83,7 @@ def w(key, s):
     a, r = s[:8], [s[8 * i:8 * i + 8] for i in range(1, n)]
     for j in range(6):
         for i in range(1, n):
-            b = ecb(key, a + r[i - 1])
+            b = block(key, a + r[i - 1])
             t = (n - 1) * j + i
             a = (int.from_bytes(b[:8], "big") ^ t).to_bytes(8, "big")
             r[i - 1] = b[8:]
@@ -90,7 +92,7 @@ def w(key, s):
 
 def kwp_raw(key, icv, mli, padded_payload):
     s = icv + mli.to_bytes(4, "big") + padded_payload
-    return ecb(key, s) if len(s) == 16 else w(key, s)
+    return block(key, s) if len(s) == 16 else w(key, s)
 
 
 def main():
