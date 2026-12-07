@@ -195,7 +195,7 @@ def main():
         exe = os.path.join(tmp, "oracle_dump")
         run([args.capstanc, "native", "-o", exe, "--rt", os.path.join(ROOT, "lib", "native", "rt.cap"),
              os.path.join(HERE, "encoder.cap"), os.path.join(HERE, "oracle_dump.cap")])
-        os.chmod(exe, 0o755)
+        os.chmod(exe, 0o700)
         dump = run([exe]).stdout.splitlines()
 
         pos, neg = [], []
