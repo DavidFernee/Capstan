@@ -1,0 +1,33 @@
+// A0 experimental encoder; no compiler integration or executable emission.
+// Register 31 is deliberately excluded: SP/ZR semantics require separate APIs.
+bool a64_reg(int r) { return r >= 0 && r <= 30; }
+
+int? a64_movz(int rd, int imm, int shift) {
+    if (!a64_reg(rd) || imm < 0 || imm > 65535) { return none; }
+    if (shift != 0 && shift != 16 && shift != 32 && shift != 48) { return none; }
+    return 3531603968 + (shift / 16) * 2097152 + imm * 32 + rd;
+}
+
+// Flag-setting forms only: checked lowering must consume V before publishing result.
+int? a64_adds(int rd, int rn, int rm) {
+    if (!a64_reg(rd) || !a64_reg(rn) || !a64_reg(rm)) { return none; }
+    return 2868903936 + rm * 65536 + rn * 32 + rd;
+}
+
+int? a64_subs(int rd, int rn, int rm) {
+    if (!a64_reg(rd) || !a64_reg(rn) || !a64_reg(rm)) { return none; }
+    return 3942645760 + rm * 65536 + rn * 32 + rd;
+}
+
+// B.VS with signed byte displacement relative to the instruction address.
+int? a64_bvs(int delta) {
+    if (delta < -1048576 || delta > 1048572 || delta % 4 != 0) { return none; }
+    int imm = delta / 4;
+    if (imm < 0) { imm += 524288; }
+    return 1409286144 + imm * 32 + 6;
+}
+
+int? a64_ret(int rn) {
+    if (!a64_reg(rn)) { return none; }
+    return 3596550144 + rn * 32;
+}
