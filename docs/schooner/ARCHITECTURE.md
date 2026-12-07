@@ -124,3 +124,21 @@ Documentation alone cannot pass an implementation gate. A bootable prototype doe
 ## 10. Status discipline
 
 Every implementation claim names branch, commit, platform/emulator, build path, tests actually run, CI exact-head status, proof scope and residual assumptions. UNKNOWN is the correct status when evidence is absent or stale. No admitted theorem, hidden axiom, unchecked assembly, untested target, or model-only result may be described as a completed implementation guarantee.
+
+## 11. Related documents
+
+Status lines are each document's own; nothing below is implemented or proved unless that document says so.
+
+- **The RFC suite** (merged together in #909; decisions approved by David on 7 December 2026 unless marked draft). The [attack-class closure RFC](RFC-schooner-attack-class-closure.md) maps every class of successful attack on operating systems to the mechanism that closes it, with the [OS0 study](OS0-ATTACK-STUDY.md) (`tools/os0/`) behind it; its §8 sets the order of the suite:
+  1. [kernel core](RFC-schooner-kernel-core.md): capabilities, typed memory, bounded IPC and revocation;
+  2. [memory and resource accounting](RFC-schooner-resources.md);
+  3. [processes, supervision and scheduling](RFC-schooner-processes.md);
+  4. [files and storage](RFC-schooner-files.md);
+  5. [networking](RFC-schooner-networking.md) (draft for David's review);
+  6. [boot, update and supply chain](RFC-schooner-boot-supply.md);
+  7. [session, Shroud and trusted path](RFC-schooner-session.md);
+  8. [audit and security response](RFC-schooner-audit.md).
+- **Also in the suite:** [AI agents as native programs (Mate)](RFC-schooner-agents.md), [identity: passwordless sign-in, enrolment and recovery](RFC-schooner-identity.md) (draft) and the [driver model](RFC-schooner-driver-model.md) (draft).
+- **Security theorem and assurance:** [S0 security theorem](S0-SECURITY-THEOREM.md), [S1 reference-model assurance](S1-ASSURANCE.md), [S1 concurrency contract](S1-CONCURRENCY.md), [threat model](THREAT-MODEL.md), [research agenda](RESEARCH-AGENDA.md).
+- **Helm, the kernel:** [ADR-001](../architecture/HELM-ADR-001.md), [invariants](../architecture/HELM-INVARIANTS.md), [threat model](../architecture/HELM-THREAT-MODEL.md), and [H0-C, the first boot](../architecture/HELM-H0C-BOOT.md) (in QEMU, with no third-party boot loader).
+- **Classification:** every file carries a classification and a file without one cannot exist (decision D2; [CLASSIFICATION-RFC](../architecture/CLASSIFICATION-RFC.md) CL-D10, CL-D11 and CL-D13; [PROTECTED-BY-DEFAULT](../architecture/PROTECTED-BY-DEFAULT.md) §3a). The decisions D2, SF1–SF4 and NS1–NS8 are to be recorded in `DESIGN-DECISIONS.md` (#896, in review).
