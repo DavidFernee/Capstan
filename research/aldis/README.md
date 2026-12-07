@@ -16,11 +16,26 @@ from the Aldis lamp, a ship's signal lamp.
 | [SPECIFICATION.md](SPECIFICATION.md) | The thirteen protocols: threat model, cryptography, and each protocol in summary |
 | [THEOREMS.md](THEOREMS.md) | The theorem register: 64 theorems, how each is to be proved, and its status |
 | [hol4/](hol4/) | HOL4 sources for the 20 symbolic theorems, with what the models assume |
+| [drafts/](drafts/) | The full working drafts, listed below |
+
+### Drafts
+
+| File | What it holds |
+| --- | --- |
+| [protocol-suite-outline.md](drafts/protocol-suite-outline.md) | Purpose, threat model, lessons from Signal, the suite, proof plan, publication strategy |
+| [p04-p05-session-setup-and-ratchet.md](drafts/p04-p05-session-setup-and-ratchet.md) | P4 and P5 in full, with field mode and the emergency wipe |
+| [p02-p08-device-linking-and-calls.md](drafts/p02-p08-device-linking-and-calls.md) | P2 and P8 in full |
+| [p06-p03-groups-and-key-transparency.md](drafts/p06-p03-groups-and-key-transparency.md) | P6 and P3 in full |
+| [p01-p07-p09-p13-remaining-protocols.md](drafts/p01-p07-p09-p13-remaining-protocols.md) | P1, P7, P9, P10, P11, P12 and P13 in full |
+| [computational-framework-plan.md](drafts/computational-framework-plan.md) | The plan for the game-based proof framework in HOL4 |
+
+The drafts were written in order, so an earlier one can state something a later decision changed;
+where they differ, [SPECIFICATION.md](SPECIFICATION.md) is current.
 
 ## Where things stand
 
-- **Specified:** all thirteen protocols, P1 to P13, in summary here; fuller working drafts exist
-  and will be added as they are tidied.
+- **Specified:** all thirteen protocols, P1 to P13, summarised in the specification and set out in
+  full in the drafts.
 - **Proved:** the 15 purely symbolic theorems, and the symbolic half of 5 more that also need a proof
   on the code. Checked in HOL4 (commit 30ccc21, Poly/ML 5.7.1) with no `cheat` and no hypotheses.
 - **Next:** the game-based framework for the 32 computational theorems, starting with the hybrid
