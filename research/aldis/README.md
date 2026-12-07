@@ -45,7 +45,7 @@ where they differ, [SPECIFICATION.md](SPECIFICATION.md) is current.
   attackers over many sessions. Most are proved for the cryptographic step the protocol performs;
   see the register for which, and [hol4/README.md](hol4/README.md) for the limits.
 - **Next:** active, many-session versions of the step-model theorems (P5, P6, P8), the classical
-  active case of P4 without one-time prekeys, a threshold scheme for P13.2, then the milestones
+  active case of P4 without one-time prekeys, then the milestones
   in the [roadmap](ROADMAP.md).
 
 ## HOL4 and the Capstan HOL kernel

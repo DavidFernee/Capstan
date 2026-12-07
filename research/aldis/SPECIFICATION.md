@@ -193,7 +193,11 @@ in key transparency and waits 7 days, so an old device can cancel it.
 synced only in person, and optionally a cloud account. Archives are write-once and hash-chained;
 each entry has its own key, held in a separate key store, so custodians can make one entry
 unreadable without altering the archive. A journalist's archive opens only if their chosen number of
-custodians agree, after a chosen period out of contact. Desks hold copies only: they never receive
+custodians agree, after a chosen period out of contact. The release key is split by replicated
+secret sharing: one share for each group of one fewer than the chosen number of custodians,
+given to every custodian outside that group, so any chosen number of them hold every share and
+fewer hold none of some. This suits the handful of custodians a newsroom has; the share count
+grows quickly beyond about ten. Desks hold copies only: they never receive
 live messages or speak for the journalist.
 
 ## Proof plan

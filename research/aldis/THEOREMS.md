@@ -85,6 +85,6 @@ implementation; **Symbolic + code** needs both. HOL4 theorem names are `theory: 
 | P11.2 | Visible recovery | Every recovery is announced in key transparency at least the chosen waiting period before it completes | Symbolic | Proved | aldisLog: P11_2_visible_recovery |
 | P12.1 | Transport neutrality | No choice of transport or disguise weakens any protocol above it | Computational | Proved, step model | aldisShare: P12_1_transport_neutrality |
 | P13.1 | Archive integrity | No entry can be altered, removed or reordered without the hash chain showing it | Computational | Proved | aldisIntegrity: P13_1_archive_integrity |
-| P13.2 | Release threshold | No group of custodians smaller than the chosen number can open the archive | Computational | Proved (all custodians needed); threshold scheme open | aldisSharen: P13_2_all_custodians |
+| P13.2 | Release threshold | No group of custodians smaller than the chosen number can open the archive | Computational | Proved | aldisThreshold: P13_2_threshold, P13_2_release (replicated sharing; aldisSharen: P13_2_all_custodians) |
 | P13.3 | Destruction | Once an entry's key is destroyed in every key store, the entry cannot be opened | Computational | Proved, step model | aldisUse: P13_3_destruction |
 | C.1 | Composition | The protocols remain secure when run together, sharing keys, because every derivation uses a distinct label | Computational | Proved | aldisRF: C_1_composition |

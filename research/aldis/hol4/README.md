@@ -44,7 +44,8 @@ The computational theories use HOL4's real numbers; the `Holmakefile` adds
 | `aldisODHScript.sml` | PRF-ODH; P4 against an active attacker over many sessions, classical case (`P4_active_classical`) |
 | `aldisMultiScript.sml` | Many independent sessions from one (`many_sessions`), by a hybrid argument |
 | `aldisRFScript.sml` | Random functions on a finite domain: uniform at one point, independent at two (`rfun_two`); C.1 |
-| `aldisSharenScript.sml` | Sharing among any number of custodians, all needed: P13.2 |
+| `aldisSharenScript.sml` | Sharing among any number of shares, all needed (`P13_2_all_custodians`) |
+| `aldisThresholdScript.sml` | Replicated k-of-n sharing: fewer than k custodians learn nothing (`P13_2_threshold`), any k hold every share (`P13_2_release`): P13.2 |
 | `aldisShareScript.sml` | Uniform sampling under a bijection (`ex_unif_bij`), two-factor secret sharing: P11.1, the two-custodian case of P13.2, P3.5, P7.1, P12.1, and the deterministic part of C.1 |
 
 ## The computational proofs
@@ -108,9 +109,9 @@ These limits belong in any paper that cites the computational theorems.
   probability, about 2^-174, would add a term.
 - **Finite distributions.** Every distribution is a finite list of weighted outcomes,
   which covers everything a KEM, a signature or a key derivation samples.
-- **P13.2's threshold.** Proved when every custodian is needed. A threshold (k of
-  n) needs either Shamir sharing, not yet formalised, or replicated sharing, whose
-  secrecy follows from the theorem already proved; which to use is a design choice.
+- **P13.2 uses replicated sharing.** One additive share per group of k - 1 custodians,
+  held by everyone outside it. The proof assumes the share list includes every such
+  group; that the implementation builds it so is for the code proofs.
 
 ## What the models assume
 
