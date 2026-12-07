@@ -1,5 +1,13 @@
 # RFC: a default password vault library, with a measurable bar against Apple Passwords
 
+> **Amended 8 December 2026 (David; CRYPTOGRAPHIC-ADMISSIBILITY §1.2).** Capstan is passwordless,
+> and PBKDF2, HKDF and standalone HMAC are withdrawn. The master password, its PBKDF2 unlock KDF
+> (§4.1, P2, Q3) and HKDF in the key hierarchy are withdrawn: the vault unlocks with the
+> compulsory hardware factor, keys are derived with the one-step SHA-384 KDF of SP 800-56C, and
+> recovery uses approved key wrapping. Whether FIDO2 `hmac-secret` remains admissible is Q18. The
+> sections named keep their first text until the vault owner rewrites them; this note governs
+> where they differ.
+
 **Status:** proposed, 2 December 2026, as a companion to
 [AUTH-FORMS-RFC.md](AUTH-FORMS-RFC.md). Design only: this RFC adds no code. **It needs David's own
 approval.**

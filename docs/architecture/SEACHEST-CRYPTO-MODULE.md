@@ -155,6 +155,11 @@ This needs native-backend work (a region, an entry table, a build-time digest). 
   - **Key establishment:** both ECDH P-384 and ML-KEM-1024 run, and the two shared secrets go together into one SP 800-56C KDF, with the ECDH secret as Z and the ML-KEM secret as the additional secret. SP 800-56C Rev. 2 allows this form, so the hybrid stays approved.
   - **Signatures:** one ECDSA P-384 and one ML-DSA-87 signature over the same message, and the composite verifies only if both do.
   - Each hybrid is one entry in a scheme table, in the #754 form (`current`/`deprecated`/`removed`).
+- **Withdrawn, 8 December 2026 (CRYPTOGRAPHIC-ADMISSIBILITY §1.2):** PBKDF2, HKDF and standalone HMAC
+  are removed as services. Planned replacements: the one-step KDF of SP 800-56C with SHA-384 (also
+  for the hybrid KEM combiner), AES-CMAC and AES-GMAC; and the DRBG moves from HMAC_DRBG to
+  CTR_DRBG with AES-256. HKDF and HMAC-SHA-2 remain only inside the
+  TLS 1.3 key schedule, never as module services.
 - **RSA signature verification only (planned, stage L8; David, 4 December 2026, ID-D7).** Entra ID, Google, Apple and Okta sign ID tokens with RS256 by default, and Schooner's federated recovery factor must be able to check them. Scope:
   - verification only: no RSA signing, key generation, encryption or key transport;
   - PKCS#1 v1.5 and PSS with SHA-2 (FIPS 186-5);

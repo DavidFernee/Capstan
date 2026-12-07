@@ -364,6 +364,9 @@ These are known gaps, stated so a laboratory and NIST see them up front.
      - the ESV submission itself.
 
    See [ENTROPY.md](ENTROPY.md).
+   - **Withdrawn services (8 December 2026).** PBKDF2, HKDF and standalone HMAC are withdrawn
+     (CRYPTOGRAPHIC-ADMISSIBILITY §1.2). The tables in §2 still list them because the code still
+     has them; they leave the tables when they leave the code.
    - **No degraded mode** (David, 3 December 2026): if the noise source refuses to start, for
      example on a timer too coarse to calibrate, the module fails closed. It never falls back to an
      uncredited source.

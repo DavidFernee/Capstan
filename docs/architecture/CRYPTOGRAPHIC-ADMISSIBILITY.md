@@ -19,8 +19,29 @@ Capstan's trusted cryptographic services SHALL use Seachest's release-specific a
 This policy is the target. These parts of Seachest as it stands on `main` (3 December 2026) do not yet meet it:
 
 - **Test-only entropy ships in every build.** `seachest_open_known_answer_test()` and `seachest_open_for_failure_test()` are in every build today. Both report `approved = false`, and the Security Policy keeps whether they may remain as its open item 8. This policy answers that item: production profiles must not contain them. Builds do not yet conform; the planned change compiles them out of production builds.
+- **Withdrawn services still in the tree.** PBKDF2, HKDF and standalone HMAC are withdrawn by §1.2 (8 December 2026) but are still in `lib/seachest/` and used by Gangway, the vault and Aldis designs. Removal is assigned to the owning lanes on #25.
 - **Deprecated password schemes.** The password-scheme table can hold "deprecated" entries that still verify. They fit this policy only in one sense: a deprecated entry is still admitted by the release policy, kept so that existing records can be verified, and `needs_rehash()` is true for every record that uses it. An entry the policy no longer admits must be removed, not kept as deprecated. Today the table holds only the current entry.
 - **The C build.** A C build runs Seachest's code without the integrity test. It always reports `approved = false` and is never the validated module. It belongs to no production profile: it is a non-production artifact in the sense of §1, for development and for checking the native build against.
+
+### 1.2 The strict list (David, 8 December 2026)
+
+Recorded from David's decisions of 8 December 2026 in his own conversation, which settle AUTH-FORMS-RFC Q17. They narrow §1.
+
+- **The approved list is the ISM's ASD-Approved Cryptographic Algorithms and nothing else**, read strictly. In the December 2026 ISM that is SHA-2 for general-purpose hashing; AES in any mode except ECB; ECDH; ML-KEM; ECDSA; ML-DSA; and RSA, of which Capstan uses signature verification only, until the end of 2030 (ID-D7). DH is listed, but Capstan does not use it. SHA-3 and SHAKE are approved only inside ML-KEM and ML-DSA. The ISM lists no key-derivation function, no password hash and no standalone MAC.
+- **Withdrawn as Seachest services:** PBKDF2, HKDF and standalone HMAC (including HMAC-SHA-2 for TOTP and `seachest_mac_*`). They are removed, not deprecated (§2), with no override.
+- **Replacements.**
+  - **Passwords: none, because Capstan is passwordless.** Sign-in is a passkey plus a hardware factor, and the vault unlocks with the hardware factor. Recovery uses approved key wrapping (AUTH-FORMS-RFC N3b, RFC-schooner-identity §6). No password store and no password-derived key exists in Capstan's own designs. An application that must accept passwords uses a verifier keyed under a non-exportable key in hardware, built only from AES (AES-CMAC); this verifier has no work factor, so its security rests on the key.
+  - **TOTP is dropped.** The second factor is a passkey or a hardware key.
+  - **Key derivation:** the one-step KDF of SP 800-56C Rev. 2 with H = SHA-384, which uses only SHA-2. This replaces HKDF everywhere outside an approved protocol, including the hybrid KEM combiner.
+  - **Message authentication:** AES-CMAC (SP 800-38B) or AES-GMAC (SP 800-38D).
+  - **Random bits:** Seachest's DRBG is HMAC_DRBG, which is built on HMAC, so under this rule it
+    becomes CTR_DRBG with AES-256 (SP 800-90A), the alternative the module design already named.
+    The entropy source's SHA-512 conditioning is unaffected.
+- **Exception: protocol-internal use inside an ASD-Approved Cryptographic Protocol only.** HKDF and HMAC-SHA-2 remain admissible inside the key schedule and record protection of TLS 1.3 (the ISM's TLS controls require SHA-2 for its HMAC and PRF) and of IPsec. They are implemented inside that protocol's own code and are never offered as a general Seachest service.
+- **Open consequences, not yet decided:**
+  - FIDO2 `hmac-secret`, which the vault's hardware factor and Shackle use, is HMAC computed inside the authenticator under CTAP2, which is not an AACP. Whether that is admissible is **Q18 for David**.
+  - Aldis's protocols and the HOL proofs in #917 use HKDF and HMAC, and need the replacements above.
+  - Seachest's ACVP registrations, self-tests and draft Security Policy must follow the code as the withdrawn services leave.
 
 ## 2. Release policy and agility
 

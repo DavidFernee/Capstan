@@ -845,8 +845,7 @@ first template is GUI-only (D1). The web template needs A5.
 - **Q14.** The length of the recovery delay (N3): 72 hours is proposed.
 - **Q15.** Continuous session checks (N7): which risk signals may be used, what is logged, and how
   long it is kept.
-- **Q17.** Under the ASD-only rule (4 December), PBKDF2 for password storage is not in the AACA
-  (§4.9, §12): keep it as a stated exception, or replace it?
+- **Q17 (answered by David, 8 December 2026).** Replace PBKDF2 by going passwordless, and remove HKDF and standalone HMAC too: see §12 Amendment 2 and CRYPTOGRAPHIC-ADMISSIBILITY §1.2.
 - **O1 (open item, tracked).** Post-quantum support in WebAuthn and in Secure Enclave or TPM keys
   (§4.9).
 
@@ -911,5 +910,24 @@ sections named are edited in place, and this list is the record of what changed.
   Algorithms only (David, 4 December; CRYPTOGRAPHIC-ADMISSIBILITY.md, MAINMAST-BROWSER-RFC,
   RFC-schooner-identity). §4.9 is read under that rule. One row conflicts with it: password
   storage uses PBKDF2, which §4.9 records as not listed in the AACA and allowed only under
-  "and/or". That is an **open question for David** (Q17): keep PBKDF2 for password storage as a
-  stated exception, or replace it. Nothing else in §4.9 lies outside the AACA.
+  "and/or". David settled it on 8 December (Q17): see Amendment 2. Nothing else in §4.9 lies
+  outside the AACA in its own name, but HKDF and standalone HMAC have the same standing and are
+  withdrawn too.
+
+### Amendment 2 (8 December 2026): passwordless; no PBKDF2, HKDF or standalone HMAC
+
+David's decisions of 8 December, recorded in full in CRYPTOGRAPHIC-ADMISSIBILITY §1.2. For
+Gangway they mean:
+
+- **No passwords.** Sign-in is a passkey plus a hardware factor (path 2, now the only path).
+  Password storage (`hash_password`, `verify_password`, `needs_rehash`, the `cap1$` record), the
+  client-side PBKDF2 pre-hash (path 3) and the password rows of §4.1, §4.9, §8 and A12 are
+  withdrawn. Recovery stays as N3b (approved key wrapping). An application that must accept
+  passwords uses a hardware-keyed AES-CMAC verifier, outside Gangway's defaults.
+- **No TOTP.** The second factor is a passkey or a hardware key; the TOTP rows are withdrawn.
+- **MACs and key derivation** inside Gangway (for example the nonce cache and token digests) use
+  AES-CMAC or AES-GMAC, and the one-step SHA-384 KDF.
+- **TLS 1.3 under Topsail** may still use HKDF and HMAC-SHA-2 inside its own key schedule.
+
+The sections named above keep their first text until the Gangway owner rewrites them; this
+amendment governs where they differ.
