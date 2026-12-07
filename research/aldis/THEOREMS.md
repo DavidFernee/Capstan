@@ -1,7 +1,7 @@
 # Aldis theorem register
 
 Status, 7 December 2026: 67 theorems. 48 have machine-checked proofs: the 15 symbolic theorems and
-all 33 computational theorems (2 of those only in part); 5 more have their symbolic part proved
+all 33 computational theorems; 5 more have their symbolic part proved
 and await the proof on the code; 14 have not been started (12 code theorems, and P5.11 and P5.12).
 P5.11, P5.12 and P6.9 were added after the December research review.
 
@@ -10,8 +10,9 @@ schedule or data format (P4's five compromise scenarios, the ratchet chain, the 
 formats) or is a general cryptographic result (the hybrid combiners, hybrid signatures).
 **Proved, step model** means the theorem is proved for the generic cryptographic step the
 protocol performs (for example "a KEM to a fresh key, then KDF with the old state"); that the
-protocol performs exactly that step is a modelling claim, argued in the drafts, not proved. All
-computational proofs are for one session, with the limits listed in [hol4/README.md](hol4/README.md).
+protocol performs exactly that step is a modelling claim, argued in the drafts, not proved. P4 is also proved against an active attacker over many sessions; for the rest,
+`aldisMulti: many_sessions` lifts a one-session bound to any number of independent sessions.
+The limits are listed in [hol4/README.md](hol4/README.md).
 
 Methods: **Symbolic** is proved in a symbolic (Dolev-Yao) model; **Computational** needs a
 game-based reduction to the security of the primitives; **Code** is proved on the Capstan
@@ -35,12 +36,12 @@ implementation; **Symbolic + code** needs both. HOL4 theorem names are `theory: 
 | P3.4 | Proof before use | No app encrypts to a key that lacks a valid inclusion proof in a countersigned head | Code | Not started | |
 | P3.5 | Label privacy | The log reveals no account name to someone who does not already know it | Computational | Proved, step model | aldisShare: P3_5_label_privacy |
 | P3.6 | Verification warnings | A changed key always clears its verified mark and warns those who verified it | Code | Not started | |
-| P4.1 | Session-key secrecy | The session key is secret unless the adversary holds the private keys a matching compromise pattern requires | Computational | Proved | aldisP4: P4_dh1, P4_dh2, P4_dh3, P4_kem |
+| P4.1 | Session-key secrecy | The session key is secret unless the adversary holds the private keys a matching compromise pattern requires | Computational | Proved | aldisP4: P4_dh1, P4_dh2, P4_dh3, P4_kem; active, many sessions: aldisActive: P4_active_pq, aldisODH: P4_active_classical |
 | P4.2 | Harvest now, decrypt later | A passive adversary who later breaks every elliptic-curve key learns nothing of the session key unless Bob's KEM prekey secret leaks | Computational | Proved | aldisP4: P4_kem |
-| P4.3 | Bob authenticated to Alice | Only the holder of Bob's prekey secrets can compute the session key, classically and post-quantum | Computational | Proved | aldisP4: P4_dh3, P4_kem |
+| P4.3 | Bob authenticated to Alice | Only the holder of Bob's prekey secrets can compute the session key, classically and post-quantum | Computational | Proved | aldisP4: P4_dh3, P4_kem; active: aldisActive: P4_active_pq |
 | P4.4 | Transcript agreement | If Bob accepts, he and Alice agree on every key, the ciphertext and the key ids in the transcript | Symbolic | Proved | aldisHandshake: P4_4_transcript_agreement |
 | P4.5 | No re-encapsulation or key confusion | A ciphertext or key cannot be moved between sessions or roles without changing the session key | Symbolic | Proved | aldisHandshake: P4_5_binding |
-| P4.6 | Forward secrecy | After one-time and ephemeral secrets are erased, later compromise of identity keys does not reveal the session key | Computational | Proved | aldisP4: P4_dh4, P4_dh3 |
+| P4.6 | Forward secrecy | After one-time and ephemeral secrets are erased, later compromise of identity keys does not reveal the session key | Computational | Proved | aldisP4: P4_dh4, P4_dh3; active: aldisODH: P4_active_classical |
 | P4.7 | Replay rejection | An initial message is accepted at most once | Symbolic | Proved | aldisHandshake: P4_7_replay_rejection |
 | P4.8 | Fail closed | No run of the protocol completes without an ML-KEM contribution to the session key | Symbolic | Proved | aldisHandshake: P4_8_fail_closed_alice, P4_8_fail_closed_bob |
 | P5.1 | Message secrecy | Each message is secret unless the adversary holds the state that encrypted or decrypted it | Computational | Proved, step model | aldisUse: P5_1_message_secrecy |
@@ -84,6 +85,6 @@ implementation; **Symbolic + code** needs both. HOL4 theorem names are `theory: 
 | P11.2 | Visible recovery | Every recovery is announced in key transparency at least the chosen waiting period before it completes | Symbolic | Proved | aldisLog: P11_2_visible_recovery |
 | P12.1 | Transport neutrality | No choice of transport or disguise weakens any protocol above it | Computational | Proved, step model | aldisShare: P12_1_transport_neutrality |
 | P13.1 | Archive integrity | No entry can be altered, removed or reordered without the hash chain showing it | Computational | Proved | aldisIntegrity: P13_1_archive_integrity |
-| P13.2 | Release threshold | No group of custodians smaller than the chosen number can open the archive | Computational | Partial (two custodians) | aldisShare: P13_2_release_threshold_two |
+| P13.2 | Release threshold | No group of custodians smaller than the chosen number can open the archive | Computational | Proved (all custodians needed); threshold scheme open | aldisSharen: P13_2_all_custodians |
 | P13.3 | Destruction | Once an entry's key is destroyed in every key store, the entry cannot be opened | Computational | Proved, step model | aldisUse: P13_3_destruction |
-| C.1 | Composition | The protocols remain secure when run together, sharing keys, because every derivation uses a distinct label | Computational | Partial (domain separation only) | aldisShare: C_1_domain_separation |
+| C.1 | Composition | The protocols remain secure when run together, sharing keys, because every derivation uses a distinct label | Computational | Proved | aldisRF: C_1_composition |

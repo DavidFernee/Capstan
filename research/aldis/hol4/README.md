@@ -2,8 +2,8 @@
 
 Machine-checked proofs of the 20 symbolic theorems in the Aldis theorem register
 (15 purely symbolic theorems, and the symbolic half of 5 theorems that also need a
-proof on the code), and of all 33 computational theorems (2 of them in part), with
-the game-based framework they are built on.
+proof on the code), and of all 33 computational theorems, with the game-based
+framework they are built on.
 
 Checked on 7 December 2026 with HOL4 (GitHub master, commit 30ccc21) on Poly/ML 5.7.1.
 No theorem uses `cheat`, and none has hypotheses.
@@ -40,7 +40,12 @@ The computational theories use HOL4's real numbers; the `Holmakefile` adds
 | `aldisStepsScript.sml` | Healing and epoch steps: P5.3 to P5.6, P6.1, P6.5 to P6.7, P6.9, P8.6, P8.7, P10.2 |
 | `aldisUseScript.sml` | Using an indistinguishable key with one-time AEAD (`use_key`): P5.1, P7.2, P9.2, P10.1, P10.3, P13.3 |
 | `aldisIntegrityScript.sml` | Hash-chain collisions (`head_collision`), chunk ordering (`accepts_only_sent`), the check-phrase bound: P2.3, P9.1, P13.1 |
-| `aldisShareScript.sml` | Uniform sampling under a bijection (`ex_unif_bij`), two-factor secret sharing: P11.1, P13.2 (in part), P3.5, P7.1, P12.1, C.1 (in part) |
+| `aldisActiveScript.sml` | P4 against an active attacker over many sessions, post-quantum case (`P4_active_pq`) |
+| `aldisODHScript.sml` | PRF-ODH; P4 against an active attacker over many sessions, classical case (`P4_active_classical`) |
+| `aldisMultiScript.sml` | Many independent sessions from one (`many_sessions`), by a hybrid argument |
+| `aldisRFScript.sml` | Random functions on a finite domain: uniform at one point, independent at two (`rfun_two`); C.1 |
+| `aldisSharenScript.sml` | Sharing among any number of custodians, all needed: P13.2 |
+| `aldisShareScript.sml` | Uniform sampling under a bijection (`ex_unif_bij`), two-factor secret sharing: P11.1, the two-custodian case of P13.2, P3.5, P7.1, P12.1, and the deterministic part of C.1 |
 
 ## The computational proofs
 
@@ -50,6 +55,14 @@ Nothing is asymptotic, and every reduction is a definition in the theories.
 
 The main results:
 
+- **P4 against an active attacker, many sessions** (`P4_active_pq`,
+  `P4_active_classical`). The attacker opens any number of its own sessions to Bob,
+  with any keys and transcripts it likes, and learns each of their keys; only the
+  test session's own match is refused. Post-quantum case: the attacker holds every
+  elliptic-curve secret and Bob reuses one ML-KEM prekey (the worst case); the test
+  key stays secret if ML-KEM is IND-CCA and the KDF a PRF. Classical case: identity
+  keys, signed prekey and ML-KEM secret all revealed, the one-time prekey not; the
+  game is exactly the PRF-ODH game used in the TLS 1.3 analyses.
 - **Hybrid KEM combiner, active attackers** (`hybrid_kem_combiner_cca`,
   `hybrid_kem_combiner_cca2`). The hybrid of ECDH P-384 and ML-KEM-1024 is IND-CCA
   secure if either component is IND-CCA secure and the combiner is a PRF keyed by that
@@ -74,31 +87,30 @@ The main results:
 
 These limits belong in any paper that cites the computational theorems.
 
-- **One session.** Each theorem concerns one session, handshake, epoch or file. A
-  multi-session statement would add a factor for guessing the session the adversary
-  targets, and the proofs do not yet do that.
+- **Sessions.** P4 is proved against an active attacker over many sessions with one
+  test session. Elsewhere, `many_sessions` lifts a one-session bound to n independent
+  sessions at a cost of n times; sessions that share long-term keys (beyond P4) are not
+  yet covered by it.
+- **The classical active case of P4 needs a one-time prekey.** When Bob's one-time
+  prekeys run out, classical security against an active attacker rests on the signed
+  prekey, which Bob uses in many sessions; that needs a Gap Diffie-Hellman proof in the
+  random-oracle model, not yet done. The post-quantum active case has no such gap.
 - **"Step model" theorems.** The register marks theorems proved for the generic step the
   protocol performs (for example, a KEM to a fresh key followed by KDF with the old
   state). That Aldis performs exactly that step is argued in the drafts, not proved;
   the refinement proofs against the implementation are what will close that gap.
-- **Passive key exchange in P4.** P4's adversary sees the transcript and the leaked
-  keys but does not inject messages. Alice's session key depends only on Bob's
-  published keys and her own randomness, so for her side this also covers an active
-  network. The hybrid combiner and signature theorems allow active attackers.
 - **Assumptions on the primitives.** DDH on P-384 (the plan named Gap Diffie-Hellman;
   DDH is used instead), IND-CPA or IND-CCA for ML-KEM-1024, EUF-CMA for ECDSA and
   ML-DSA with deterministic signing, one-time security for AES-256-GCM with a fresh
   key per message, PRF security of HKDF in the input that stays secret (a dual PRF),
-  and, for the CCA combiner, PRF security with a challenge point (implied by PRF
-  security). KEMs are assumed perfectly correct; ML-KEM's decapsulation failure
+  for the CCA combiner and active P4, PRF security with a challenge point (implied by
+  PRF security), and for classical active P4, PRF-ODH. KEMs are assumed perfectly correct; ML-KEM's decapsulation failure
   probability, about 2^-174, would add a term.
 - **Finite distributions.** Every distribution is a finite list of weighted outcomes,
   which covers everything a KEM, a signature or a key derivation samples.
-- **Two theorems are partial.** P13.2 is proved for two custodians only (either
-  share alone reveals nothing); a threshold scheme needs Shamir sharing over a finite
-  field. C.1 is proved only in its deterministic part: distinct labels give distinct
-  KDF inputs. That a random function at distinct points gives independent outputs is
-  not yet formalised.
+- **P13.2's threshold.** Proved when every custodian is needed. A threshold (k of
+  n) needs either Shamir sharing, not yet formalised, or replicated sharing, whose
+  secrecy follows from the theorem already proved; which to use is a design choice.
 
 ## What the models assume
 
