@@ -43,18 +43,23 @@ loader is involved. The Linux target's output is unchanged byte for byte.
    entry reads it through a bounded view, with no stack: the structure and its memory map must lie
    below the image (QEMU puts both in the first 64 KiB), the magic number must match, the version
    must be 1 or later (so the map is present), and the map must have 1 to 128 entries. Nothing in
-   them is read until those bounds hold. One usable-RAM entry must then cover the whole fixed
-   layout, 4 MiB to 768 MiB; otherwise the kernel reports "no PVH memory map with RAM from 4 MiB
-   to 768 MiB" and halts with exit code 4. The check needs no overflow-prone sums: an entry's
-   start is bounded before its size is compared.
+   them is read until those bounds hold. One usable-RAM entry must then cover 4 MiB to 576 MiB:
+   the image, the page tables, the stack and a memory region of at least 64 MiB. Otherwise the
+   kernel reports "no PVH memory map with RAM from 4 MiB to 576 MiB" and halts with exit code 4.
+   The check needs no overflow-prone sums: an entry's start is bounded before its size is
+   compared.
+   **H0-C2:** the memory region then runs from 0x20000000 to the end of that entry, capped at
+   1 GiB (the end of the identity mapping); the size is capped before it is added, so the sum
+   cannot overflow. The end is kept in the state page for `mmap` and `sysinfo`.
 5. **The program runs as usual.** The runtime's system calls are answered inside the image by
    `ksys`, reached by a call instruction where the Linux target has `syscall`:
 
 | Call | Kernel answer |
 |---|---|
 | write to standard output or error | the serial port |
-| mmap | zeroed memory from a 256 MiB region at 0x20000000, never reused; ENOMEM when exhausted |
-| getrlimit, sysinfo | an 8 MiB stack; 64 MiB of memory, so the heap limit is 48 MiB |
+| mmap | zeroed memory from the region (0x20000000 to the end of usable RAM, at most 1 GiB), never reused; ENOMEM when exhausted |
+| getrlimit | an 8 MiB stack |
+| sysinfo | half the region as total memory, so the heap limit is 3/8 of the region (about 192 MiB with 1 GiB of RAM). The runtime reserves about 1.52 times the limit (heap, block bitmap, mark stack), so the reservations fit with room to spare |
 | getrandom | the CPU's RDRAND; without it the runtime stops (no secure randomness, status 103) |
 | exit | the status goes to QEMU's isa-debug-exit port, then the CPU halts with interrupts off |
 | anything else | ENOSYS: there are no files, clock or network in the kernel yet |
@@ -64,7 +69,7 @@ and CWE on the serial port and halts with status 101.
 
 ## 3. What the boot test proves
 
-`tests/helm/boot.sh` (about 12 s) checks:
+`tests/helm/boot.sh` (about 15 s) checks:
 
 1. the image is **reproducible** (built twice, identical) and its layout is right (two load segments,
    r-x and rw-, physical equal to virtual addresses, a PVH note pointing into the code);
@@ -75,20 +80,24 @@ and CWE on the serial port and halts with status 101.
 6. a CPU **without RDRAND** is refused by the runtime;
 7. a machine with **too little memory** (512 MiB) is refused from the memory map, before the
    kernel's stack or memory region is touched;
-8. an **NMI** delivered to a running kernel reaches the exception handler, which reports and halts;
-9. QEMU's own page-table listing shows **no page both writable and executable**, and no code page
-   writable.
+8. the **heap is sized from the memory map**: with 1 GiB a program holds 100 MiB live (twice
+   H0-C's fixed limit), and with 640 MiB the same program stops at the smaller limit with
+   **CWE-400** rather than running out of memory;
+9. an **NMI** delivered to a running kernel reaches the exception handler, which reports and halts;
+10. QEMU's own page-table listing shows **no page both writable and executable**, and no code page
+    writable.
 
 If QEMU is not installed, `tests/run.sh` reports the gate as deferred, never as passed.
 
 ## 4. Assumptions and limits (H0-C)
 
-- **A fixed layout, now checked.** The layout is fixed (code at 0x400000, page tables at
-  0x01000000, data at 0x10000000, stack below 0x20000000, memory region 0x20000000 to
-  0x30000000). Since H0-C1 the kernel refuses to run unless the PVH memory map shows usable RAM
-  over all of it (in QEMU, about 772 MiB or more), but it does not yet use the map to choose the
-  layout. The page tables at 16 MiB are written before the check, from the 32-bit entry, so on a
-  machine with less than 16 MiB those writes would go nowhere before the refusal.
+- **A fixed base layout, a sized region.** Code at 0x400000, page tables at 0x01000000, data at
+  0x10000000 and the stack below 0x20000000 are fixed; the memory region starts at 0x20000000 and
+  ends where the memory map's RAM does (H0-C2), at most at 1 GiB, the end of the identity
+  mapping. The kernel needs one usable-RAM entry from 4 MiB to at least 576 MiB (in QEMU, about
+  580 MiB of RAM), and uses only that entry: RAM in other entries, or above 1 GiB, is unused. The
+  page tables at 16 MiB are written before the check, from the 32-bit entry, so on a machine
+  with less than 16 MiB those writes would go nowhere before the refusal.
 - **RDRAND is the only randomness source.** It is enough for hash-map keys; it is not a decision about
   Seachest's entropy in the kernel, which needs its own design.
 - **No interrupts** are enabled, and the only device is the serial port, by polling.
@@ -102,6 +111,8 @@ If QEMU is not installed, `tests/run.sh` reports the gate as deferred, never as 
 
 1. ~~H0-C1: read the PVH memory map through a bounded view, and refuse to run without enough
    memory.~~ Done (§2, step 4).
-2. Install the memory layout from the map rather than fixed addresses.
+2. ~~Install the memory layout from the map rather than fixed addresses.~~ Partly done (H0-C2):
+   the memory region is sized from the map; the image, tables and stack stay at fixed
+   addresses, and RAM above 1 GiB or in other entries is not used yet.
 3. Independent review of the entry code and `ksys`.
 4. H1: user mode and the first address space.
