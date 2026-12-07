@@ -1,0 +1,14 @@
+// expect: route GET / is public, so what its handler 'home' returns is served to anyone, but it can hold Account, which is not a public enum
+// spec: decl.route
+// R3: what a public route's handler returns may hold only public enums among those that carry values.
+struct Request { string user; int id; }
+struct HomeArgs { string user; }
+public policy Anyone(string user) { return true; }
+HomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }
+enum Account { Active(int id, string password), Closed }
+Account home(string user) { return Account.Closed; }
+route GET "/" public policy Anyone load load_home handle home;
+int main() {
+    if (let h = load_home(new Request{user: "bob", id: 0})) { Account a = home(h.user); }
+    return 0;
+}

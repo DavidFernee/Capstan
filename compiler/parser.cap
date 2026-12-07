@@ -692,8 +692,13 @@ Node parse_decl(Parser p) {
         expect(p, ";");
         return lo;
     }
-    if (at(p, "enum")) {
+    // `public enum`: like `public struct`, its payloads may be served without authorisation (R3)
+    if (at(p, "enum") || (at(p, "public") && at_k(p, 1, "enum"))) {
         Node en = node_here(p, N_ENUM);
+        if (at(p, "public")) {
+            en.s2 = "public";
+            advance(p);
+        }
         advance(p);
         en.s = expect_ident(p);
         expect(p, "{");
