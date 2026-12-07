@@ -1605,7 +1605,7 @@ static bool cap_secret_eq(CapStr *a, CapStr *b) { return cap_ct_eq(a->data, a->l
 #define CAP_HOST_MAX_SHM           ((int64_t)1 << 30)
 
 enum { CAP_HK_DISPLAY = 1, CAP_HK_SHM_AUTH, CAP_HK_SHM, CAP_HK_CLOCK,
-       CAP_HK_DEADLINE, CAP_HK_TCP_AUTH, CAP_HK_TCP };
+       CAP_HK_DEADLINE, CAP_HK_TCP_AUTH, CAP_HK_TCP, CAP_HK_UDP_AUTH, CAP_HK_UDP };
 typedef struct CapHost {
     int kind;
     int fd;              /* -1 once closed; never exposed */
@@ -1643,7 +1643,7 @@ static void cap_host_drop_held(CapHost *h) {
 
 /* A network connection's live reservation on its authority, released exactly once. */
 static void cap_host_unreserve(CapHost *h) {
-    if (h->kind == CAP_HK_TCP && h->live == 1 && h->auth) { h->auth->live -= 1; h->live = 0; }
+    if ((h->kind == CAP_HK_TCP || h->kind == CAP_HK_UDP) && h->live == 1 && h->auth) { h->auth->live -= 1; h->live = 0; }
 }
 
 static void cap_host_close(CapHost *h) {
@@ -2222,7 +2222,7 @@ static int64_t cap_net_check(CapHost *s, int kind) {
     return 0;
 }
 
-static int64_t cap_net_status(CapHost *s) { return cap_net_check(s, CAP_HK_TCP); }
+static int64_t cap_net_status(CapHost *s) { return cap_net_check(s, s && s->kind == CAP_HK_UDP ? CAP_HK_UDP : CAP_HK_TCP); }
 
 /* A new connection of the authority, with its live reservation and a
    nonblocking close-on-exec descriptor, or poisoned with the reason. */
@@ -2342,6 +2342,107 @@ static CapStr *cap_tcp_receive(CapHost *s, int64_t max, CapHost *d) {
     }
 #else
     (void)want;
+    cap_host_poison(s, CAP_HE_UNSUPPORTED);
+    return NULL;
+#endif
+}
+
+/* Connected UDP: the kernel delivers only datagrams from the granted address and
+   port. A datagram is sent whole or not at all; a received datagram longer than
+   the bound (MSG_TRUNC) or empty is dropped whole and the wait goes on. */
+#define CAP_NET_MAX_DATAGRAM       65507
+
+static CapHost *cap_host_udp(CapStr *address, int64_t port, int64_t max_bytes, int64_t max_live, CapStr *reach) {
+    return cap_net_issue6(CAP_HK_UDP_AUTH, address, port, max_bytes, max_live, reach);
+}
+
+#if defined(CAPSTAN_NET_IPV4)
+static CapHost *cap_host_udp4(CapStr *address, int64_t port, int64_t max_bytes, int64_t max_live, CapStr *reach) {
+    return cap_net4_issue(CAP_HK_UDP_AUTH, address, port, max_bytes, max_live, reach);
+}
+#endif
+
+/* A connected UDP channel (no packet is sent), or a poisoned one. */
+static CapHost *cap_udp_open(CapHost *a) {
+    CapHost *s = cap_net_open(a, CAP_HK_UDP_AUTH, CAP_HK_UDP, SOCK_DGRAM);
+    if (s->status) return s;
+#if defined(__linux__)
+    struct sockaddr_storage ss;
+    memset(&ss, 0, sizeof ss);
+    memcpy(&ss, a->sa, (size_t)a->salen);
+    int r;
+    do { r = connect(s->fd, (struct sockaddr *)&ss, (socklen_t)a->salen); } while (r != 0 && errno == EINTR);
+    if (r != 0) cap_host_poison(s, cap_net_errno(errno));
+#endif
+    return s;
+}
+
+/* One datagram of 1..65,507 bytes: 0; or, with nothing sent and the channel
+   intact, HOST_LIMIT_EXCEEDED (size or budget), HOST_TIMED_OUT or an invalid
+   deadline's error; or any other failure, which poisons the channel. */
+static int64_t cap_udp_send(CapHost *s, CapStr *data, CapHost *d) {
+    int64_t st = cap_net_check(s, CAP_HK_UDP);
+    if (st) return st;
+    int64_t now = cap_deadline_now(d);
+    if (now < 0) return now;
+    if (data->len <= 0 || data->len > CAP_NET_MAX_DATAGRAM || data->len > s->auth->size - s->auth->used) return CAP_HE_LIMIT_EXCEEDED;
+#if defined(__linux__)
+    for (;;) {
+        ssize_t r = send(s->fd, data->data, (size_t)data->len, MSG_NOSIGNAL | MSG_DONTWAIT);
+        if (r == data->len) { s->auth->used += r; return 0; }
+        if (r >= 0) { cap_host_poison(s, CAP_HE_PLATFORM_FAILURE); return s->status; }
+        if (errno == EINTR) continue;
+        if (errno == EAGAIN || errno == EWOULDBLOCK) {
+            int64_t w = cap_net_wait(s->fd, POLLOUT, d);
+            if (w == CAP_HE_TIMED_OUT) return w;
+            if (w < 0) { cap_host_poison(s, w); return s->status; }
+            continue;
+        }
+        cap_host_poison(s, cap_net_errno(errno));
+        return s->status;
+    }
+#else
+    cap_host_poison(s, CAP_HE_UNSUPPORTED);
+    return s->status;
+#endif
+}
+
+/* One datagram of at most max (1..65,507) bytes, as untrusted text; "" if none
+   arrived before the deadline (channel intact); NULL if the channel is poisoned. */
+static CapStr *cap_udp_receive(CapHost *s, int64_t max, CapHost *d) {
+    if (cap_net_check(s, CAP_HK_UDP)) return NULL;
+    if (max <= 0 || max > CAP_NET_MAX_DATAGRAM) { cap_host_poison(s, CAP_HE_LIMIT_EXCEEDED); return NULL; }
+    int64_t now = cap_deadline_now(d);
+    if (now < 0) { cap_host_poison(s, now); return NULL; }
+#if defined(__linux__)
+    CapStr *out = (CapStr *)cap_alloc_atomic(cap_rt_checked_string_bytes(max, 1, 1, 0));
+    for (;;) {
+        struct iovec iov = { out->data, (size_t)max };
+        struct msghdr m;
+        memset(&m, 0, sizeof m);
+        m.msg_iov = &iov; m.msg_iovlen = 1;
+        ssize_t r = recvmsg(s->fd, &m, MSG_DONTWAIT);
+        if (r < 0 && errno == EINTR) continue;
+        if (r < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+            int64_t w = cap_net_wait(s->fd, POLLIN, d);
+            if (w == CAP_HE_TIMED_OUT) { out->len = 0; out->data[0] = 0; return out; }
+            if (w < 0) { cap_host_poison(s, w); return NULL; }
+            continue;
+        }
+        if (r < 0) { cap_host_poison(s, cap_net_errno(errno)); return NULL; }
+        if (r == 0 || (m.msg_flags & MSG_TRUNC)) {               /* dropped whole; a flood still ends at the deadline */
+            int64_t t = cap_deadline_now(d);
+            if (t < 0) { cap_host_poison(s, t); return NULL; }
+            if (t >= d->last_ms) { out->len = 0; out->data[0] = 0; return out; }
+            continue;
+        }
+        if (r > s->auth->size - s->auth->used) { cap_host_poison(s, CAP_HE_LIMIT_EXCEEDED); return NULL; }
+        s->auth->used += r;
+        out->len = r;
+        out->data[r] = 0;
+        return out;
+    }
+#else
     cap_host_poison(s, CAP_HE_UNSUPPORTED);
     return NULL;
 #endif

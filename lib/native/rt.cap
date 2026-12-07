@@ -1826,6 +1826,8 @@ const int RT_HK_CLOCK = 4;
 const int RT_HK_DEADLINE = 5;
 const int RT_HK_TCP_AUTH = 6;
 const int RT_HK_TCP = 7;
+const int RT_HK_UDP_AUTH = 8;
+const int RT_HK_UDP = 9;
 const int RT_EINTR = 4;
 const int RT_EAGAIN = 11;
 
@@ -1853,7 +1855,7 @@ void rt_host_kind(RtHost h, int kind) {
 
 // cap_host_unreserve: a network connection's live reservation, released exactly once.
 void rt_host_unreserve(RtHost h) {
-    if (h.kind == RT_HK_TCP && h.live == 1) {
+    if ((h.kind == RT_HK_TCP || h.kind == RT_HK_UDP) && h.live == 1) {
         if (let a = h.auth) { a.live -= 1; }
         h.live = 0;
     }
@@ -2411,7 +2413,10 @@ int rt_net_check(RtHost s, int kind) {
     return s.status;
 }
 
-int rt_net_status(RtHost s) { return rt_net_check(s, RT_HK_TCP); }
+int rt_net_status(RtHost s) {
+    if (s.kind == RT_HK_UDP) { return rt_net_check(s, RT_HK_UDP); }
+    return rt_net_check(s, RT_HK_TCP);
+}
 
 // cap_net_open.
 RtHost rt_net_open(RtHost a, int auth_kind, int kind, int sock_type) {
@@ -2551,6 +2556,111 @@ string? rt_tcp_receive(RtHost s, int max, RtHost d) {
             rt_host_poison(s, RT_HE_PEER_CLOSED);
             return none;
         }
+        if (r > left) {
+            rt_host_poison(s, RT_HE_LIMIT_EXCEEDED);
+            return none;
+        }
+        if (let a = s.auth) { a.used += r; }
+        return got.slice(160, 160 + r);
+    }
+}
+
+// ---- connected UDP (cap_host_udp ... cap_udp_receive) ----------------------------
+
+const int RT_NET_MAX_DATAGRAM = 65507;
+
+RtHost? rt_host_udp(string address, int port, int max_bytes, int max_live, string reach) {
+    return rt_net_issue6(RT_HK_UDP_AUTH, address, port, max_bytes, max_live, reach);
+}
+
+RtHost? rt_net4_host_udp(string address, int port, int max_bytes, int max_live, string reach) {
+    return rt_net4_issue(RT_HK_UDP_AUTH, address, port, max_bytes, max_live, reach);
+}
+
+// cap_udp_open.
+RtHost rt_udp_open(RtHost a) {
+    RtHost s = rt_net_open(a, RT_HK_UDP_AUTH, RT_HK_UDP, 2);        // SOCK_DGRAM
+    if (s.status != 0) { return s; }
+    int r = rt_sys_connect(s.fd, a.sa);
+    while (r == -RT_EINTR) { r = rt_sys_connect(s.fd, a.sa); }
+    if (r != 0) { rt_host_poison(s, rt_net_errno(r)); }
+    return s;
+}
+
+// cap_udp_send.
+int rt_udp_send(RtHost s, string data, RtHost d) {
+    int st = rt_net_check(s, RT_HK_UDP);
+    if (st != 0) { return st; }
+    int now = rt_deadline_now(d);
+    if (now < 0) { return now; }
+    int left = 0;
+    if (let a = s.auth) { left = a.size - a.used; }
+    if (data.len() <= 0 || data.len() > RT_NET_MAX_DATAGRAM || data.len() > left) { return RT_HE_LIMIT_EXCEEDED; }
+    while (true) {
+        int r = rt_sys_sendmsg(s.fd, data, 0, data.len(), -1);
+        if (r == data.len()) {
+            if (let a = s.auth) { a.used += r; }
+            return 0;
+        }
+        if (r >= 0) {
+            rt_host_poison(s, RT_HE_PLATFORM_FAILURE);
+            return s.status;
+        }
+        if (r == -RT_EINTR) { continue; }
+        if (r == -RT_EAGAIN) {
+            int w = rt_net_wait(s.fd, 4, d);
+            if (w == RT_HE_TIMED_OUT) { return w; }
+            if (w < 0) {
+                rt_host_poison(s, w);
+                return s.status;
+            }
+            continue;
+        }
+        rt_host_poison(s, rt_net_errno(r));
+        return s.status;
+    }
+}
+
+// cap_udp_receive.
+string? rt_udp_receive(RtHost s, int max, RtHost d) {
+    if (rt_net_check(s, RT_HK_UDP) != 0) { return none; }
+    if (max <= 0 || max > RT_NET_MAX_DATAGRAM) {
+        rt_host_poison(s, RT_HE_LIMIT_EXCEEDED);
+        return none;
+    }
+    int now = rt_deadline_now(d);
+    if (now < 0) {
+        rt_host_poison(s, now);
+        return none;
+    }
+    while (true) {
+        string got = rt_sys_recvmsg(s.fd, max);
+        int r = rt_le_word(got, 0);
+        if (r == -RT_EINTR) { continue; }
+        if (r == -RT_EAGAIN) {
+            int w = rt_net_wait(s.fd, 1, d);
+            if (w == RT_HE_TIMED_OUT) { return ""; }
+            if (w < 0) {
+                rt_host_poison(s, w);
+                return none;
+            }
+            continue;
+        }
+        if (r < 0) {
+            rt_host_poison(s, rt_net_errno(r));
+            return none;
+        }
+        if (r == 0 || (rt_le_word(got, 8) & 32) != 0) {                // empty, or MSG_TRUNC: dropped whole
+            int t = rt_deadline_now(d);
+            if (t < 0) {
+                rt_host_poison(s, t);
+                return none;
+            }
+            if (t >= d.last_ms) { return ""; }
+            continue;
+        }
+        int left = 0;
+        if (let a = s.auth) { left = a.size - a.used; }
         if (r > left) {
             rt_host_poison(s, RT_HE_LIMIT_EXCEEDED);
             return none;
