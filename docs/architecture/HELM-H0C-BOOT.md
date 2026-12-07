@@ -70,6 +70,9 @@ and CWE on the serial port and halts with status 101.
 
 If QEMU is not installed, `tests/run.sh` reports the gate as deferred, never as passed.
 
+In CI the `Helm boot` workflow (`.github/workflows/helm-boot.yml`) installs QEMU and runs the test
+on every push to main and every pull request; there a deferral fails the job.
+
 ## 4. Assumptions and limits (H0-C)
 
 - **At least 1 GiB of RAM.** The layout is fixed (code at 0x400000, page tables at 0x01000000, data at
