@@ -1,0 +1,54 @@
+// Aldis P4 with the library's own lib/aldis/agree.cap: until Seachest offers ECDH P-384 key
+// agreement, every handshake must refuse, naming why, rather than run without its
+// elliptic-curve contribution. Nothing else may make up for it.
+
+const int NOW = 1800000000;
+const int LATER = 1900000000;
+
+List<int> pat(int n, int v) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < n; i += 1) { out.push((v + 7 * i) & 0xFF); }
+    return out;
+}
+
+test "without a key-agreement service, Alice refuses to start a session" {
+    SeachestModule m = seachest_open_known_answer_test(pat(48, 31), pat(16, 32));
+    match (aldis_identity_new(m, 1, 2, LATER)) {
+        case Ok(alice) {
+            match (aldis_identity_new(m, 50, 51, LATER)) {
+                case Ok(bob_id) {
+                    match (aldis_prekeys_new(m, bob_id, 100, 1, 1, LATER)) {
+                        case Ok(bob) {
+                            match (aldis_bundle_from_store(bob, 0, 0)) {
+                                case Ok(b) {
+                                    assert(aldis_bundle_check(m, b, NOW) == "");
+                                    match (aldis_p4_initiate(m, alice, b, NOW)) {
+                                        case Ok(_s) { assert(false); }
+                                        case Error(why) { assert(why == ALDIS_AGREE_MISSING); }
+                                    }
+                                }
+                                case Error(_why) { assert(false); }
+                            }
+                        }
+                        case Error(_why) { assert(false); }
+                    }
+                }
+                case Error(_why) { assert(false); }
+            }
+        }
+        case Error(_why) { assert(false); }
+    }
+}
+
+test "the agreement function itself refuses" {
+    SeachestModule m = seachest_open_known_answer_test(pat(48, 33), pat(16, 34));
+    match (seachest_kem_key_generate(m, SEACHEST_ECDH_P384)) {
+        case Ok(k, _a) {
+            match (aldis_agree(m, k, seachest_kem_public_key(k), aldis_text("Aldis-v1-P4-DH1"))) {
+                case Ok(_z) { assert(false); }
+                case Error(why) { assert(why == ALDIS_AGREE_MISSING); }
+            }
+        }
+        case Error(_why) { assert(false); }
+    }
+}
