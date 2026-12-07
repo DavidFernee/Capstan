@@ -2623,6 +2623,7 @@ void check_program(Checker c, List<Node> decls, bool need_main) {
     if (error_count(c.ctx) == 0) { check_linear(c, decls); }
     check_lock_order(c, decls);
     check_routes(c, decls);
+    if (error_count(c.ctx) == 0) { check_labels(c, decls); }
     List<string> pols = c.policies.keys();
     for (int i5 = 0; i5 < pols.len(); i5 += 1) {
         if (let pn = c.policies.get(pols[i5])) {
@@ -4064,6 +4065,817 @@ void check_routes(Checker c, List<Node> decls) {
                     if (!type_eq(q, ty_of(h))) { error_at(c.ctx, hn, "", "route " + key + ": handler '" + h.s + "' returns " + type_str(ty_of(h)) + ", but other routes' handlers return " + type_str(q)); }
                 } else {
                     resp = ty_of(h);
+                }
+            }
+        }
+    }
+}
+
+// ---- input labels (D1, docs/architecture/PROTECTED-BY-DEFAULT.md) -------------------------------
+//
+// Every value that comes from outside the program carries a label: LB_REQ when it is the current
+// public request's own data, LB_OTHER for everything else from outside (files, standard input,
+// command-line arguments, the display, secrets). Values the program writes itself (literals,
+// constants of literals) carry none, and combining values takes the union. Two rules use them:
+//   L1  a public struct or public enum never holds a labelled value: its contents may be served to
+//       anyone, so it may hold only what the program itself wrote;
+//   L2  what a public route's handler returns carries no label.
+// LB_ECHO says whether the current request's own data may go back to that requester (LB_REQ allowed
+// by both rules); everything else from outside never reaches a public type or response.
+//
+// The analysis is whole-program, flow- and context-insensitive, and alias-aware, so it covers
+// every path (termination aside, and within the limits stated in its tests): Andersen-style points-to sets over allocation sites (struct, list, map and enum
+// constructions, and builtin results), field-sensitive by field name, with one summary element for
+// a collection's elements (".[]"), keys (".{k}") and values (".{v}"). Implicit flows are counted at
+// function granularity: a function that branches on a labelled value labels everything it returns
+// or stores, and so does every function it calls. It runs to a fixpoint, with a bound that refuses
+// to compile rather than accept a partial result.
+
+const int LB_REQ = 1;
+const int LB_OTHER = 2;
+const bool LB_ECHO = true;
+const int LB_MAX_ROUNDS = 200;
+
+struct LbVal {
+    int bits;
+    Map<int> objs;
+}
+
+struct LbState {
+    Checker c;
+    Map<int> bits;              // value node -> label bits
+    Map<Map<int>> pts;          // value node -> objects it may point to
+    Map<string> otype;          // object -> the struct or enum it is an instance of ("" if none)
+    Map<Node> site;             // value node -> the first expression that labelled it
+    Map<int> pc;                // function -> label bits of the branches it takes
+    Map<int> pcin;              // function -> label bits of the branches its callers take
+    string fname;               // function being walked
+    int cur;                    // label bits of the labelled branches enclosing the statement walked
+    Map<int> shared;            // objects reachable from a constant: state that outlives a request
+    bool changed;
+}
+
+LbVal lb_none() { return new LbVal{bits: 0, objs: new Map<int>()}; }
+
+// Add bits and objects to a value node (keyed by string), noting where it was first labelled.
+void lb_add(LbState s, string key, int b, Map<int> objs, Node at) {
+    int cur = 0;
+    if (let k = s.bits.get(key)) { cur = k; }
+    if ((cur | b) != cur) {
+        s.bits.set(key, cur | b);
+        s.changed = true;
+        if (!s.site.has(key)) { s.site.set(key, at); }
+    }
+    List<string> os = objs.keys();
+    if (os.len() > 0) {
+        Map<int> into = new Map<int>();
+        if (let have = s.pts.get(key)) { into = have; } else { s.pts.set(key, into); }
+        for (int i = 0; i < os.len(); i += 1) {
+            if (!into.has(os[i])) {
+                into.set(os[i], 1);
+                s.changed = true;
+            }
+        }
+    }
+}
+
+LbVal lb_get(LbState s, string key) {
+    LbVal v = lb_none();
+    if (let b = s.bits.get(key)) { v.bits = b; }
+    if (let p = s.pts.get(key)) {
+        List<string> os = p.keys();
+        for (int i = 0; i < os.len(); i += 1) { v.objs.set(os[i], 1); }
+    }
+    return v;
+}
+
+void lb_join(LbVal into, LbVal from) {
+    into.bits = into.bits | from.bits;
+    List<string> os = from.objs.keys();
+    for (int i = 0; i < os.len(); i += 1) { into.objs.set(os[i], 1); }
+}
+
+// The value of a field (".f"), element (".[]"), key (".{k}") or value (".{v}") of every object v
+// may point to.
+LbVal lb_field(LbState s, LbVal v, string sel) {
+    LbVal out = lb_none();
+    List<string> os = v.objs.keys();
+    for (int i = 0; i < os.len(); i += 1) {
+        LbVal one = lb_get(s, os[i] + lb_sel(os[i], sel));
+        // shared state outlives the request: one requester's data read back is another's
+        if (s.shared.has(os[i]) && (one.bits & LB_REQ) != 0) { one.bits = one.bits | LB_OTHER; }
+        lb_join(out, one);
+    }
+    return out;
+}
+
+void lb_store(LbState s, LbVal target, string sel, LbVal val, Node at) {
+    // a heap write made under labelled branches (the function's own or its callers'), or through a
+    // reference a label chose, is labelled
+    int b = val.bits | lb_pc_of(s, s.fname, true) | target.bits;
+    List<string> os = target.objs.keys();
+    for (int i = 0; i < os.len(); i += 1) {
+        int ob = b;
+        // shared state outlives the request: what one requester writes there is other users' data
+        if (s.shared.has(os[i]) && (ob & LB_REQ) != 0) { ob = ob | LB_OTHER; }
+        lb_add(s, os[i] + lb_sel(os[i], sel), ob, val.objs, at);
+    }
+}
+
+// A write that changes a collection's contents as a whole (remove, clear, sort): every summary
+// slot takes the write's label and the store pc.
+void lb_write_all(LbState s, LbVal recv, int b, Node at) {
+    LbVal w = lb_none();
+    w.bits = b;
+    lb_store(s, recv, ".[]", w, at);
+    lb_store(s, recv, ".{k}", w, at);
+    lb_store(s, recv, ".{v}", w, at);
+}
+
+// A route's request is one summary object: every part of it, read or written, is ".[]".
+string lb_sel(string obj, string sel) {
+    if (obj.len() > 4 && obj.slice(0, 4) == "req:") { return ".[]"; }
+    return sel;
+}
+
+string lb_var(Node n) { return "v" + int_to_str(n.binding_id); }
+
+string lb_obj(Node e) { return "o" + int_to_str(e.file) + ":" + int_to_str(e.line) + ":" + int_to_str(e.col) + ":" + int_to_str(e.k); }
+
+// A fresh object for a builtin's collection result, every element of which carries b.
+LbVal lb_fresh(LbState s, Node e, int b) {
+    string o = lb_obj(e);
+    if (!s.otype.has(o)) { s.otype.set(o, ""); }
+    lb_add(s, o + ".[]", b, new Map<int>(), e);
+    lb_add(s, o + ".{k}", b, new Map<int>(), e);
+    lb_add(s, o + ".{v}", b, new Map<int>(), e);
+    LbVal v = lb_none();
+    v.bits = b;
+    v.objs.set(o, 1);
+    return v;
+}
+
+// Builtins whose results come from outside the program.
+bool lb_source(string f) {
+    return f == "read_file" || f == "read_line" || f == "read_bytes" || f == "args" || f == "secret_env"
+        || f == "workspace_read_file" || f == "display_receive" || f == "display_read_fd";
+}
+
+// Types whose values are references to objects (structs, collections, enums, and optionals of them);
+// any other value is copied and points nowhere.
+bool lb_ref_type(Type t) {
+    if (t.k == TY_OPT && t.args.len() > 0) { return lb_ref_type(t.args[0]); }
+    return t.k == TY_STRUCT || t.k == TY_LIST || t.k == TY_MAP || t.k == TY_ENUM || t.k == TY_ERR;
+}
+
+bool lb_collection(Type t) {
+    if (t.k == TY_OPT && t.args.len() > 0) { return lb_collection(t.args[0]); }
+    return t.k == TY_LIST || t.k == TY_MAP;
+}
+
+LbVal lb_call(LbState s, Node fnode, List<LbVal> args, Node at) {
+    // parameters receive the arguments; the function's pc reaches its callees
+    for (int i = 0; i < fnode.n && i < args.len(); i += 1) {
+        lb_add(s, lb_var(fnode.kids[i]), args[i].bits, args[i].objs, at);
+    }
+    // a callee runs under its caller's branches: that labels what it stores (its return value goes
+    // back to the caller, which labels what it does with it)
+    int mypc = lb_pc_of(s, s.fname, true);
+    if (mypc != 0) {
+        int theirs = 0;
+        if (let q = s.pcin.get(fnode.s)) { theirs = q; }
+        if ((theirs | mypc) != theirs) {
+            s.pcin.set(fnode.s, theirs | mypc);
+            s.changed = true;
+        }
+    }
+    return lb_get(s, "r:" + fnode.s);
+}
+
+LbVal lb_expr(LbState s, Node e) {
+    LbVal v = lb_expr_inner(s, e);
+    if (!lb_ref_type(ty_of(e)) && v.objs.keys().len() > 0) { v.objs = new Map<int>(); }
+    // every Tainted value is outside data (D3), even one the analysis did not see arrive
+    if (ty_of(e).k == TY_TAINT && v.bits == 0) { v.bits = LB_OTHER; }
+    return v;
+}
+
+LbVal lb_expr_inner(LbState s, Node e) {
+    Checker c = s.c;
+    if (e.k == N_INT || e.k == N_STR || e.k == N_BOOL || e.k == N_NONE) { return lb_none(); }
+    if (e.k == N_VAR) {
+        if (e.binding_id > 0) { return lb_get(s, lb_var(e)); }
+        if (c.consts.has(e.s)) { return lb_get(s, "c:" + e.s); }
+        return lb_none();
+    }
+    if (e.k == N_GETF) {
+        LbVal base = lb_expr(s, e.kids[0]);
+        LbVal f = lb_field(s, base, "." + e.s);
+        // which object the reference names is information too
+        f.bits = f.bits | base.bits;
+        return f;
+    }
+    if (e.k == N_INDEX) {
+        LbVal base = lb_expr(s, e.kids[0]);
+        LbVal idx = lb_expr(s, e.kids[1]);
+        string sel = ".[]";
+        if (ty_of(e.kids[0]).k == TY_MAP) { sel = ".{v}"; }
+        if (ty_of(e.kids[0]).k == TY_STR || ty_of(e.kids[0]).k == TY_TAINT) {
+            LbVal sv = lb_none();
+            sv.bits = base.bits | idx.bits;
+            return sv;
+        }
+        LbVal out = lb_field(s, base, sel);
+        out.bits = out.bits | idx.bits | base.bits;
+        if (ty_of(e.kids[0]).k == TY_MAP) { out.bits = out.bits | lb_field(s, base, ".{k}").bits; }
+        return out;
+    }
+    if (e.k == N_NEW) {
+        string o = lb_obj(e);
+        if (!s.otype.has(o)) { s.otype.set(o, e.s); }
+        LbVal me = lb_none();
+        me.objs.set(o, 1);
+        for (int i = 0; i < e.kids.len(); i += 1) {
+            Node init = e.kids[i];
+            if (init.kids.len() > 0) {
+                LbVal fv = lb_expr(s, init.kids[0]);
+                lb_store(s, me, "." + init.s, fv, init.kids[0]);
+            }
+        }
+        return me;
+    }
+    if (e.k == N_ENUMVAL) {
+        string o = lb_obj(e);
+        if (!s.otype.has(o)) { s.otype.set(o, e.s2); }
+        LbVal me = lb_none();
+        me.objs.set(o, 1);
+        for (int i = 0; i < e.kids.len(); i += 1) {
+            LbVal pv = lb_expr(s, e.kids[i]);
+            lb_store(s, me, ".#" + int_to_str(i), pv, e.kids[i]);
+        }
+        return me;
+    }
+    if (e.k == N_NEWLIST || e.k == N_NEWMAP) {
+        string o = lb_obj(e);
+        if (!s.otype.has(o)) { s.otype.set(o, ""); }
+        LbVal me = lb_none();
+        me.objs.set(o, 1);
+        for (int i = 0; i < e.kids.len(); i += 1) {
+            LbVal ev = lb_expr(s, e.kids[i]);
+            lb_store(s, me, ".[]", ev, e.kids[i]);
+        }
+        return me;
+    }
+    if (e.k == N_METHOD && e.kids.len() > 0) {
+        LbVal recv = lb_expr(s, e.kids[0]);
+        List<LbVal> args = new List<LbVal>();
+        for (int i = 1; i < e.kids.len(); i += 1) { args.push(lb_expr(s, e.kids[i])); }
+        Type rt = ty_of(e.kids[0]);
+        if (rt.k == TY_STRUCT) {
+            if (let g = c.fns.get(rt.name + "__" + e.s)) {
+                List<LbVal> all = new List<LbVal>();
+                all.push(recv);
+                for (int i = 0; i < args.len(); i += 1) { all.push(args[i]); }
+                return lb_call(s, g, all, e);
+            }
+        }
+        string m = e.s;
+        if (m == "push" && args.len() == 1) { lb_store(s, recv, ".[]", args[0], e); return lb_none(); }
+        if (m == "insert" && args.len() == 2) {
+            lb_store(s, recv, ".[]", args[1], e);
+            LbVal ib = lb_none();
+            ib.bits = args[0].bits;
+            lb_store(s, recv, ".[]", ib, e);
+            return lb_none();
+        }
+        if (m == "set" && args.len() == 2) {
+            if (rt.k == TY_MAP) {
+                lb_store(s, recv, ".{k}", args[0], e);
+                lb_store(s, recv, ".{v}", args[1], e);
+            } else {
+                lb_store(s, recv, ".[]", args[1], e);
+                LbVal ib = lb_none();
+                ib.bits = args[0].bits;
+                lb_store(s, recv, ".[]", ib, e);
+            }
+            return lb_none();
+        }
+        LbVal out = lb_none();
+        for (int i = 0; i < args.len(); i += 1) { out.bits = out.bits | args[i].bits; }
+        if (rt.k == TY_STR || rt.k == TY_TAINT) {
+            out.bits = out.bits | recv.bits;
+            return out;
+        }
+        if (m == "keys") {
+            LbVal ks = lb_field(s, recv, ".{k}");
+            LbVal fresh = lb_fresh(s, e, ks.bits | out.bits | recv.bits);
+            return fresh;
+        }
+        if (m == "get") {
+            string sel = ".[]";
+            if (rt.k == TY_MAP) { sel = ".{v}"; }
+            LbVal g2 = lb_field(s, recv, sel);
+            g2.bits = g2.bits | out.bits | recv.bits;
+            // which value a map lookup finds, if any, depends on every key in it
+            if (rt.k == TY_MAP) { g2.bits = g2.bits | lb_field(s, recv, ".{k}").bits; }
+            return g2;
+        }
+        if (m == "pop" || m == "remove_at" || m == "at") {
+            LbVal g3 = lb_field(s, recv, ".[]");
+            g3.bits = g3.bits | out.bits | recv.bits;
+            // removing is also a write: what remains depends on it
+            if (m != "at") { lb_write_all(s, recv, out.bits, e); }
+            return g3;
+        }
+        if (m == "slice") {
+            LbVal sl = lb_field(s, recv, ".[]");
+            LbVal fr = lb_fresh(s, e, sl.bits | out.bits);
+            lb_store(s, fr, ".[]", sl, e);
+            return fr;
+        }
+        // a method that is not a pure read changes the contents: the change carries its arguments'
+        // labels and the branches it is made under (clear, remove, sort, reverse, ...)
+        if (m != "len" && m != "has" && m != "contains") { lb_write_all(s, recv, out.bits, e); }
+        // len, has, and the rest: a value computed from the collection's contents
+        LbVal all2 = lb_field(s, recv, ".[]");
+        lb_join(all2, lb_field(s, recv, ".{k}"));
+        out.bits = out.bits | all2.bits | recv.bits;
+        return out;
+    }
+    if (e.k == N_CALL) {
+        List<LbVal> args = new List<LbVal>();
+        for (int i = 0; i < e.kids.len(); i += 1) { args.push(lb_expr(s, e.kids[i])); }
+        if (let g = c.fns.get(e.s)) { return lb_call(s, g, args, e); }
+        int b = 0;
+        for (int i = 0; i < args.len(); i += 1) {
+            b = b | args[i].bits;
+            // a builtin reading a collection reads its elements (join, to_text)
+            b = b | lb_field(s, args[i], ".[]").bits;
+        }
+        if (lb_source(e.s)) { b = b | LB_OTHER; }
+        if (lb_collection(ty_of(e))) { return lb_fresh(s, e, b); }
+        LbVal r = lb_none();
+        r.bits = b;
+        return r;
+    }
+    if (e.k == N_AUTHORIZE) {
+        List<LbVal> args = new List<LbVal>();
+        for (int i = 0; i < e.kids.len(); i += 1) { args.push(lb_expr(s, e.kids[i])); }
+        if (let q = c.policies.get(e.s)) {
+            for (int i = 0; i < q.n && i < args.len(); i += 1) {
+                lb_add(s, lb_var(q.kids[i]), args[i].bits, args[i].objs, e);
+            }
+            LbVal pr = lb_get(s, "r:" + q.s);
+            for (int i = 0; i < args.len(); i += 1) { pr.bits = pr.bits | args[i].bits; }
+            LbVal g4 = lb_none();
+            g4.bits = pr.bits;
+            return g4;
+        }
+        return lb_none();
+    }
+    // && and ||: the right operand runs only as the left allows, so it runs under the left's label
+    if (e.k == N_BIN && (e.s == "&&" || e.s == "||") && e.kids.len() == 2) {
+        LbVal left = lb_expr(s, e.kids[0]);
+        int saved = s.cur;
+        s.cur = s.cur | left.bits;
+        LbVal right = lb_expr(s, e.kids[1]);
+        s.cur = saved;
+        LbVal sc = lb_none();
+        sc.bits = left.bits | right.bits;
+        return sc;
+    }
+    // operators, negation and everything else: the union of the operands
+    LbVal u = lb_none();
+    for (int i = 0; i < e.kids.len(); i += 1) {
+        LbVal kv = lb_expr(s, e.kids[i]);
+        u.bits = u.bits | kv.bits;
+        if (e.k != N_BIN && e.k != N_NOT && e.k != N_NEG && e.k != N_BNOT) { lb_join(u, kv); }
+    }
+    return u;
+}
+
+// A labelled branch whose body can leave early (return, break, continue) makes the rest of the
+// function depend on it, so its label goes to the whole function; otherwise only to the statements
+// it encloses (s.cur, set by the caller of lb_branch). Termination is not counted.
+void lb_branch(LbState s, LbVal cond, Node body) {
+    if (cond.bits == 0 || !lb_leaves(body)) { return; }
+    int cur = 0;
+    if (let p = s.pc.get(s.fname)) { cur = p; }
+    if ((cur | cond.bits) != cur) {
+        s.pc.set(s.fname, cur | cond.bits);
+        s.changed = true;
+    }
+}
+
+bool lb_leaves(Node n) {
+    if (n.k == N_RETURN || n.k == N_BREAK || n.k == N_CONTINUE) { return true; }
+    if (n.k == N_EXPR && n.kids.len() > 0 && n.kids[0].k == N_CALL && n.kids[0].s == "exit") { return true; }
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        if (lb_leaves(n.kids[i])) { return true; }
+    }
+    return false;
+}
+
+int lb_pc_of(LbState s, string f, bool stores) {
+    int p = 0;
+    if (let q = s.pc.get(f)) { p = q; }
+    if (f == s.fname) { p = p | s.cur; }
+    if (stores) {
+        if (let r = s.pcin.get(f)) { p = p | r; }
+    }
+    return p;
+}
+
+// The current function's pc, added to what it stores (its own branches and its callers') or
+// returns (its own branches).
+LbVal lb_with_pc(LbState s, LbVal v, bool stores) {
+    int p = lb_pc_of(s, s.fname, stores);
+    if (p == 0) { return v; }
+    LbVal out = lb_none();
+    lb_join(out, v);
+    out.bits = out.bits | p;
+    return out;
+}
+
+void lb_stmt(LbState s, Node n) {
+    if (n.k == N_DECL) {
+        if (n.kids.len() > 0) {
+            LbVal v = lb_with_pc(s, lb_expr(s, n.kids[0]), false);
+            lb_add(s, lb_var(n), v.bits, v.objs, n.kids[0]);
+        }
+        return;
+    }
+    if (n.k == N_ASSIGN && n.kids.len() == 2) {
+        LbVal v = lb_with_pc(s, lb_expr(s, n.kids[1]), false);
+        Node t = n.kids[0];
+        if (n.s != "=" && n.s != "") {
+            // a compound assignment reads its target too
+            lb_join(v, lb_expr(s, t));
+        }
+        if (t.k == N_VAR && t.binding_id > 0) {
+            lb_add(s, lb_var(t), v.bits, v.objs, n.kids[1]);
+        } else if (t.k == N_GETF) {
+            v = lb_with_pc(s, v, true);
+            lb_store(s, lb_expr(s, t.kids[0]), "." + t.s, v, n.kids[1]);
+        } else if (t.k == N_INDEX) {
+            v = lb_with_pc(s, v, true);
+            string sel = ".[]";
+            if (ty_of(t.kids[0]).k == TY_MAP) { sel = ".{v}"; }
+            LbVal iv = lb_expr(s, t.kids[1]);
+            v.bits = v.bits | iv.bits;
+            lb_store(s, lb_expr(s, t.kids[0]), sel, v, n.kids[1]);
+        }
+        return;
+    }
+    if (n.k == N_RETURN) {
+        if (n.kids.len() > 0) {
+            LbVal v = lb_with_pc(s, lb_expr(s, n.kids[0]), false);
+            lb_add(s, "r:" + s.fname, v.bits, v.objs, n.kids[0]);
+        }
+        return;
+    }
+    if (n.k == N_IF) {
+        LbVal cond = lb_expr(s, n.kids[0]);
+        lb_branch(s, cond, n);
+        if (n.n == 1) { lb_add(s, lb_var(n), cond.bits, cond.objs, n.kids[0]); }
+        int saved = s.cur;
+        s.cur = s.cur | cond.bits;
+        for (int i = 1; i < n.kids.len(); i += 1) { lb_stmt(s, n.kids[i]); }
+        s.cur = saved;
+        return;
+    }
+    if (n.k == N_WHILE) {
+        LbVal wc = lb_expr(s, n.kids[0]);
+        lb_branch(s, wc, n);
+        int saved = s.cur;
+        s.cur = s.cur | wc.bits;
+        // the condition runs again after each pass, under its own previous answer
+        lb_expr(s, n.kids[0]);
+        lb_stmt(s, n.kids[1]);
+        s.cur = saved;
+        return;
+    }
+    if (n.k == N_FOR) {
+        lb_stmt(s, n.kids[0]);
+        LbVal fc = lb_expr(s, n.kids[1]);
+        lb_branch(s, fc, n);
+        int saved = s.cur;
+        s.cur = s.cur | fc.bits;
+        lb_expr(s, n.kids[1]);
+        lb_stmt(s, n.kids[2]);
+        lb_stmt(s, n.kids[3]);
+        s.cur = saved;
+        return;
+    }
+    if (n.k == N_MATCH) {
+        LbVal scr = lb_expr(s, n.kids[0]);
+        lb_branch(s, scr, n);
+        int saved = s.cur;
+        s.cur = s.cur | scr.bits;
+        for (int i = 1; i < n.kids.len(); i += 1) {
+            Node cs = n.kids[i];
+            for (int b = 0; b + 1 < cs.kids.len(); b += 1) {
+                LbVal pv = lb_field(s, scr, ".#" + int_to_str(b));
+                pv.bits = pv.bits | scr.bits;
+                lb_add(s, lb_var(cs.kids[b]), pv.bits, pv.objs, n.kids[0]);
+            }
+            if (cs.kids.len() > 0) { lb_stmt(s, cs.kids[cs.kids.len() - 1]); }
+        }
+        s.cur = saved;
+        return;
+    }
+    if (n.k == N_EXPR) {
+        for (int i = 0; i < n.kids.len(); i += 1) { lb_expr(s, n.kids[i]); }
+        return;
+    }
+    if (n.k == N_BLOCK || n.k == N_LOCKING) {
+        for (int i = 0; i < n.kids.len(); i += 1) {
+            Node k = n.kids[i];
+            if (k.k == N_BLOCK || k.k == N_DECL || k.k == N_ASSIGN || k.k == N_RETURN || k.k == N_IF || k.k == N_WHILE
+                || k.k == N_FOR || k.k == N_MATCH || k.k == N_EXPR || k.k == N_LOCKING) {
+                lb_stmt(s, k);
+            } else {
+                lb_expr(s, k);
+            }
+        }
+        return;
+    }
+    for (int i = 0; i < n.kids.len(); i += 1) { lb_stmt(s, n.kids[i]); }
+}
+
+// Objects reachable from a constant's value, through fields, elements, keys and values.
+void lb_shared(LbState s, List<Node> decls) {
+    List<string> work = new List<string>();
+    for (int i = 0; i < decls.len(); i += 1) {
+        if (decls[i].k == N_CONST) {
+            if (let p = s.pts.get("c:" + decls[i].s)) {
+                List<string> os = p.keys();
+                for (int k = 0; k < os.len(); k += 1) {
+                    if (!s.shared.has(os[k])) {
+                        s.shared.set(os[k], 1);
+                        s.changed = true;
+                        work.push(os[k]);
+                    }
+                }
+            }
+        }
+    }
+    if (work.len() == 0 && s.shared.keys().len() == 0) { return; }
+    List<string> all = s.shared.keys();
+    for (int i = 0; i < all.len(); i += 1) { work.push(all[i]); }
+    List<string> keys = s.pts.keys();
+    int head = 0;
+    while (head < work.len()) {
+        string o = work[head];
+        head += 1;
+        for (int k = 0; k < keys.len(); k += 1) {
+            string key = keys[k];
+            if (key.len() > o.len() && key.slice(0, o.len() + 1) == o + ".") {
+                if (let p = s.pts.get(key)) {
+                    List<string> os = p.keys();
+                    for (int j = 0; j < os.len(); j += 1) {
+                        if (!s.shared.has(os[j])) {
+                            s.shared.set(os[j], 1);
+                            s.changed = true;
+                            work.push(os[j]);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+string lb_served(LbState s, Map<List<string>> fields_of, string key) {
+    int own = 0;
+    if (let b = s.bits.get(key)) { own = b; }
+    if (lb_forbidden(own) != 0) { return key; }
+    Map<int> seen = new Map<int>();
+    List<string> work = new List<string>();
+    if (let p = s.pts.get(key)) {
+        List<string> os = p.keys();
+        for (int i = 0; i < os.len(); i += 1) {
+            seen.set(os[i], 1);
+            work.push(os[i]);
+        }
+    }
+    int head = 0;
+    while (head < work.len()) {
+        string o = work[head];
+        head += 1;
+        if (let fl = fields_of.get(o)) {
+            for (int f = 0; f < fl.len(); f += 1) {
+                int b = 0;
+                if (let bb = s.bits.get(fl[f])) { b = bb; }
+                if (lb_forbidden(b) != 0) { return fl[f]; }
+                if (let p = s.pts.get(fl[f])) {
+                    List<string> next = p.keys();
+                    for (int n = 0; n < next.len(); n += 1) {
+                        if (!seen.has(next[n])) {
+                            seen.set(next[n], 1);
+                            work.push(next[n]);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return "";
+}
+
+bool lb_wanted(Checker c, List<Node> decls) {
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node d = decls[i];
+        if ((d.k == N_STRUCT || d.k == N_ENUM) && d.s2 == "public") { return true; }
+        if (d.k == N_ROUTE && d.n == 1) { return true; }
+    }
+    return false;
+}
+
+// The end of the object part of a field key ("o1:2:3:42.title" -> the index of the first '.' after
+// the object; request objects' names contain spaces and slashes but no '.').
+int lb_dot(string key) {
+    for (int i = 0; i < key.len(); i += 1) {
+        if (key.at(i) == '.') { return i; }
+    }
+    return -1;
+}
+
+string lb_kind(int bits) {
+    if ((bits & LB_OTHER) != 0) { return "data from outside the program"; }
+    return "the request's own data";
+}
+
+int lb_forbidden(int bits) {
+    if (LB_ECHO) { return bits & LB_OTHER; }
+    return bits & (LB_OTHER | LB_REQ);
+}
+
+void check_labels(Checker c, List<Node> decls) {
+    if (!lb_wanted(c, decls)) { return; }
+    LbState s = new LbState{c: c, bits: new Map<int>(), pts: new Map<Map<int>>(), otype: new Map<string>(),
+        site: new Map<Node>(), pc: new Map<int>(), pcin: new Map<int>(), fname: "", cur: 0, shared: new Map<int>(), changed: true};
+    int rounds = 0;
+    while (s.changed && rounds < LB_MAX_ROUNDS) {
+        s.changed = false;
+        lb_shared(s, decls);
+        for (int i = 0; i < decls.len(); i += 1) {
+            Node d = decls[i];
+            if (d.k == N_CONST && d.kids.len() > 0) {
+                s.fname = "";
+                LbVal cv = lb_expr(s, d.kids[0]);
+                lb_add(s, "c:" + d.s, cv.bits, cv.objs, d.kids[0]);
+            }
+            if ((d.k == N_FN || d.k == N_POLICY) && d.kids.len() > d.n) {
+                s.fname = d.s;
+                s.cur = 0;
+                lb_stmt(s, d.kids[d.n]);
+            }
+            if (d.k == N_TEST && d.kids.len() > 0) {
+                s.fname = "test:" + d.s;
+                lb_stmt(s, d.kids[0]);
+            }
+            if (d.k == N_ROUTE && d.kids.len() == 3) {
+                // the request reaches the loader; the loader's result reaches the handler
+                if (let l = c.fns.get(d.kids[1].s)) {
+                    if (let h = c.fns.get(d.kids[2].s)) {
+                        if (l.n == 1) {
+                            string ro = "req:" + int_to_str(i);
+                            if (!s.otype.has(ro)) { s.otype.set(ro, ""); }
+                            Map<int> one = new Map<int>();
+                            one.set(ro, 1);
+                            // the request is a summary object: every part of it is the request's data
+                            int rb = LB_REQ;
+                            if (d.n == 0) { rb = LB_OTHER; }
+                            lb_add(s, lb_var(l.kids[0]), rb, one, d);
+                            List<string> fields = new List<string>();
+                            fields.push(".[]");
+                            fields.push(".{k}");
+                            fields.push(".{v}");
+                            for (int f = 0; f < fields.len(); f += 1) { lb_add(s, ro + fields[f], rb, one, d); }
+                        }
+                        LbVal res = lb_get(s, "r:" + l.s);
+                        int first = 0;
+                        if (h.s2 != "") { first = 1; }
+                        Type lt = ty_of(l);
+                        if (lt.k == TY_OPT && lt.args.len() == 1) {
+                            if (let st = c.structs.get(lt.args[0].name)) {
+                                int pi = first;
+                                for (int f2 = 0; f2 < st.kids.len(); f2 += 1) {
+                                    if (st.kids[f2].k == N_FIELD && pi < h.n) {
+                                        LbVal fv = lb_field(s, res, "." + st.kids[f2].s);
+                                        lb_add(s, lb_var(h.kids[pi]), fv.bits, fv.objs, d);
+                                        pi += 1;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        rounds += 1;
+    }
+    if (s.changed) {
+        report(c.ctx, 0, 1, true, "CWE-862", "input-label analysis did not reach a fixpoint within 200 rounds; refusing to compile");
+        return;
+    }
+    // L1: a public struct or enum never holds a labelled value, nor does anything it reaches (a
+    // list in one of its fields, changed later through an alias, is part of what is served)
+    Map<List<string>> fields_of = new Map<List<string>>();
+    List<List<string>> sources = new List<List<string>>();
+    sources.push(s.bits.keys());
+    sources.push(s.pts.keys());
+    for (int si = 0; si < sources.len(); si += 1) {
+        List<string> ks = sources[si];
+        for (int k = 0; k < ks.len(); k += 1) {
+            string key = ks[k];
+            int dot = lb_dot(key);
+            if (dot <= 0) { continue; }
+            string o = key.slice(0, dot);
+            if (!s.otype.has(o)) { continue; }
+            List<string> fl = new List<string>();
+            if (let have = fields_of.get(o)) { fl = have; } else { fields_of.set(o, fl); }
+            fl.push(key);
+        }
+    }
+    Map<int> reported = new Map<int>();
+    List<string> objs = s.otype.keys();
+    for (int i = 0; i < objs.len(); i += 1) {
+        string root = objs[i];
+        string tname = "";
+        if (let t = s.otype.get(root)) { tname = t; }
+        if (tname == "" || !(pd_public_struct(c, tname) || pd_public_enum(c, tname))) { continue; }
+        // everything reachable from this public object
+        Map<int> seen = new Map<int>();
+        List<string> work = new List<string>();
+        work.push(root);
+        seen.set(root, 1);
+        bool done = false;
+        int head = 0;
+        while (head < work.len() && !done) {
+            string o = work[head];
+            head += 1;
+            if (let fl = fields_of.get(o)) {
+                for (int f = 0; f < fl.len() && !done; f += 1) {
+                    string key = fl[f];
+                    int b = 0;
+                    if (let bb = s.bits.get(key)) { b = bb; }
+                    if (lb_forbidden(b) != 0 && !reported.has(key)) {
+                        reported.set(key, 1);
+                        Node at = decls[0];
+                        if (let st = s.site.get(key)) { at = st; }
+                        string where = key.slice(lb_dot(key) + 1, key.len());
+                        if (o != root) { where = "something it holds, " + where; }
+                        error_at(c.ctx, at, "CWE-862", tname + " is public, so its contents may be served to anyone, but this puts " + lb_kind(b) + " into it (" + where + "); a public type may hold only what the program itself wrote");
+                        done = true;
+                    }
+                    if (let p = s.pts.get(key)) {
+                        List<string> next = p.keys();
+                        for (int n2 = 0; n2 < next.len(); n2 += 1) {
+                            if (!seen.has(next[n2])) {
+                                seen.set(next[n2], 1);
+                                work.push(next[n2]);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // L2: what a public route serves carries no label: the handler's return value and everything it
+    // reaches, and the decisions taken before the handler runs (whether the loader produced
+    // arguments, and the route's public policy's answer)
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node d = decls[i];
+        if (d.k == N_ROUTE && d.n == 1 && d.kids.len() == 3) {
+            string rk = "route " + d.s + " " + d.s2;
+            if (let h = c.fns.get(d.kids[2].s)) {
+                string what = lb_served(s, fields_of, "r:" + h.s);
+                if (what != "") {
+                    Node at = d.kids[2];
+                    if (let st = s.site.get(what)) { at = st; }
+                    int hb = 0;
+                    if (let bb = s.bits.get(what)) { hb = bb; }
+                    error_at(c.ctx, at, "CWE-862", rk + " is public, so what its handler '" + h.s + "' returns is served to anyone, but it carries " + lb_kind(hb) + "; serve only what the program itself wrote");
+                }
+            }
+            if (let l = c.fns.get(d.kids[1].s)) {
+                int lbits = 0;
+                if (let bb = s.bits.get("r:" + l.s)) { lbits = bb; }
+                if (lb_forbidden(lbits) != 0) {
+                    Node at = d.kids[1];
+                    if (let st = s.site.get("r:" + l.s)) { at = st; }
+                    error_at(c.ctx, at, "CWE-862", rk + " is public, so whether its loader '" + l.s + "' produces arguments decides what anyone is served, but that decision depends on " + lb_kind(lbits));
+                }
+            }
+            if (let q = c.policies.get(d.kids[0].s)) {
+                int qbits = 0;
+                if (let bb = s.bits.get("r:" + q.s)) { qbits = bb; }
+                if (lb_forbidden(qbits) != 0) {
+                    Node at = d.kids[0];
+                    if (let st = s.site.get("r:" + q.s)) { at = st; }
+                    error_at(c.ctx, at, "CWE-862", rk + " is public, so its policy '" + q.s + "' answers anyone, but its answer depends on " + lb_kind(qbits));
                 }
             }
         }
