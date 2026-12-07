@@ -1,0 +1,11 @@
+// expect: a number or truth value lands inside a tag but not inside a quoted attribute value, where HTML escaping does not stop script injection; use it only in element text or a quoted, non-URL, non-event attribute
+// spec: types.html builtins.escapers
+// CWE-79: a truth value right after '<' makes a tag name, and the escaped text lands in an event handler.
+int main() {
+    if (let t = read_line(65536)) {
+        bool b = true;
+        Html page = $"<{b} autofocus tabindex=1 onfocus=\"{escape_html(t)}\">x</{b}>";
+        bool ok = write_html_file("p.html", page);
+    }
+    return 0;
+}
