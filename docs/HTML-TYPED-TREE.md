@@ -74,8 +74,8 @@ serialiser's round-trip proof (H4, section 7) applies to it.
    `hr`, `wbr`, `col`, `link`, `source`) have none, and no self-closing `/>` is written.
 3. Attribute values are always double-quoted. No attribute appears twice on one element.
 4. Text may contain character references only from a fixed set (`&amp; &lt; &gt; &quot; &#39;
-   &nbsp;` and numeric references to non-control code points). A bare `&`, `<` or `>` in text is
-   refused; so is any control character other than tab, line feed and carriage return.
+   &nbsp;` and numeric references to non-control code points). A bare `&` or `<` in text is
+   refused (`>` is harmless and allowed); so is any control character other than tab.
 5. No comments, no CDATA, no processing instructions, no markup declarations other than the
    doctype at the start of a `Document`.
 6. Every element appears where its parent's content model allows it (section 5), so no end tag is
@@ -84,6 +84,11 @@ serialiser's round-trip proof (H4, section 7) applies to it.
    and event-handler attributes (`on…`) are not in the core vocabulary. They are refused, with a
    message saying so. Script and style belong in separate files (and a Content Security Policy
    that forbids inline script is then free to set).
+
+8. Some things are written only in a `Document` literal, never in a fragment: `id` attributes
+   (so the compiler can check them unique), `<title>` and `<meta charset>` (so a document has
+   exactly one of each), and `header`, `footer` and `main` (so no fragment can carry one into a
+   place the content model forbids).
 
 A literal that breaks a rule is a compile-time error naming the rule and the position in the
 literal.
@@ -97,11 +102,15 @@ before it checks the holes.
 |---|---|---|
 | Child of an element whose content model allows text | `string`, `Tainted`, `int`, `bool` | a text node, escaped (`& < >` and, for safety in any context, `" '`) |
 | Child of an element | `Html<C>` where the element's content model allows `C`; or `List<Html<C>>` | the fragment, unchanged |
-| Value of an ordinary attribute (`title`, `alt`, `class`, `id`, `name`, `value`, `placeholder`, `lang` …) | `string`, `Tainted`, `int` | the value, attribute-escaped, inside the literal's double quotes |
+| Value of an ordinary attribute (`title`, `alt`, `class`, `lang`, `content` …) | `string`, `Tainted`, `int` | the value, attribute-escaped, inside the literal's double quotes |
+| Value of an integer attribute (`width`, `height`, `start`, `tabindex`) | one `int` hole as the whole value | its digits |
 | Value of a URL attribute (`href`, `src`, `action`, `formaction`, `cite`, `poster`) | `Url` only (section 4.1) | the URL's serialisation, attribute-escaped |
 | Value of an enumerated attribute (`type`, `method`, `dir`, `target` …) | an `enum` the standard defines for it, or a literal | its keyword |
 | A boolean attribute written `disabled={b}` | `bool` | the attribute present or absent |
 | Anywhere else: an attribute name, a tag name, inside `style` or an `on…` attribute, before the doctype | nothing | refused |
+
+Inside `<a>`, a child hole takes text only: a phrasing fragment could carry another `<a>`, which
+may not nest. `id` and `datetime` take no hole at all (`datetime` waits for a date type).
 
 Holes take no `Html<C>` in attribute values and no `string` in tag or attribute names, so there is
 no place where escaping has to be chosen for a context: each position has one serialisation.
@@ -128,10 +137,11 @@ Core vocabulary (H5):
   or `name`+`content`), `link` (`rel` from a fixed set, `href` a `Url`), `header`, `footer`,
   `main`, `nav`, `section`, `article`, `aside`, `h1`–`h6`, `p`, `div`, `span`, `hr`, `br`.
 - **Text:** `em`, `strong`, `small`, `code`, `pre`, `blockquote`, `q`, `abbr`, `time`
-  (`datetime` checked), `mark`, `sub`, `sup`, `b`, `i`, `u`, `s`, `wbr`.
+  (requires `datetime`, checked as a valid date or date and time), `mark`, `sub`, `sup`, `b`, `i`,
+  `u`, `s`, `wbr`.
 - **Lists:** `ul`, `ol`, `li`, `dl`, `dt`, `dd`.
 - **Links and images:** `a` (`href` a `Url`; no interactive content inside), `img` (requires `src`
-  and `alt`; `width`/`height` integers), `figure`, `figcaption`.
+  and `alt`; `width`/`height` integers). `figure` and `figcaption` follow with their ordering rule.
 - **Tables:** `table`, `caption`, `thead`, `tbody`, `tfoot`, `tr`, `th`, `td` (`colspan`,
   `rowspan` positive integers).
 - **Forms:** `form` (`action` a `Url`, `method` `get` or `post`), `label`, `input` (`type` from
@@ -183,10 +193,11 @@ tokenizer browsers implement, not a convenient simplification of it.
 
 Each stage is its own pull request, stacked, with reject and accept tests and atlas updates.
 
-1. **Literals and categories.** The `html"…"` lexer form; `Html<C>` in the parser and type
+1. **Literals and categories** (#913). The `html"…"` lexer form; `Html<C>` in the parser and type
    checker; the strict-subset parser and the element table for document structure, text, lists,
    links and images; holes for text, ordinary attributes and children; `write_html_file` on
-   `Document`.
+   `Document`. Its differential oracle runs every accepted literal and checks the page with
+   html5lib in strict mode and, where available, with `vnu.jar`.
 2. **`Url`** and URL attributes; `url()` in the standard library, with WHATWG URL parser tests.
 3. **Tables and forms**, with enumerated attributes and boolean attributes.
 4. **Retire the string path:** bare `Html`, `escape_html()` and string joins into `Html` are
