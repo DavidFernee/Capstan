@@ -1,0 +1,10 @@
+// expect: escape_html() output lands where the HTML context cannot be followed, where HTML escaping does not stop script injection; use it only in element text or a quoted, non-URL, non-event attribute
+// spec: types.html builtins.escapers
+// CWE-79: inside select, title is not RCDATA, so a script in it runs; the scan stops following select.
+int main() {
+    if (let t = read_line(65536)) {
+        Html page = "<select><title><script>" + escape_html(t) + "</script></title></select>";
+        bool ok = write_html_file("p.html", page);
+    }
+    return 0;
+}

@@ -1,0 +1,13 @@
+// spec: types.html builtins.escapers
+// CWE-79 across statements: complete Html values built in several statements, joined in element text,
+// and escape_html() placed directly in a quoted, non-URL attribute, are accepted.
+Html cell(Tainted t) { return "<td>" + escape_html(t) + "</td>"; }
+int main() {
+    Tainted name = taint("<b>bob</b>");
+    Html v = escape_html(name);
+    Html row = "<tr>" + cell(name) + "</tr>";
+    Html page = "<p title=\"" + escape_html(name) + "\">" + v + "</p>" + "<table>" + row + "</table>";
+    bool ok = write_html_file("/tmp/capstan-html-across-statements.html", page);
+    if (ok) { println("written"); }
+    return 0;
+}

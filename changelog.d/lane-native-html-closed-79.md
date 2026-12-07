@@ -1,0 +1,23 @@
+- **CWE-79 across statements:** every value of type `Html` is now complete markup.
+  - **Rule 1:** an `Html` expression that becomes a value (bound, returned, passed, stored or written) may not end inside a tag, a script or style element, or a comment.
+  - **Rule 2:** any `Html` value joined after markup, not only `escape_html()`'s result, is checked against the context the markup before it leaves open. So escaped text kept in a variable can no longer land in an unquoted, URL or event attribute, or in a script.
+  - **Tests:** three reject tests and an accept test.
+  - **Atlas:** the CWE-79 gap becomes a refused attempt, with one more attempt for an open tag carried in an `Html` value.
+- **After review, Html joins are scanned with an HTML tokenizer** that follows the parsing algorithm's contexts: quoted values (a `>` inside one doesn't end the tag), all HTML whitespace, comments (including `<!-->` and `--!>`), raw-text and escapable raw-text elements, and script's escaped states (refused).
+  - Only literals, `escape_html()` and `int_to_str()` may join markup.
+  - Any other `Html` value may stand only in element text.
+  - A `string` that isn't a literal is refused.
+  - `+=` on `Html` is scanned too.
+  - **A differential test against html5lib** (a WHATWG parser) checks that every accepted join places escaped text safely.
+  - Seven more reject tests.
+- **After a second review:**
+  - An end tag inside raw text or RCDATA counts only when its name is followed by whitespace, `/` or `>` (`</scriptx>` doesn't close a script).
+  - Foreign content (`svg`, `math`), `select`, `noscript`, `template` and `frameset` aren't followed, so escaped text after them is refused.
+  - `to_text()` of an `int` or `bool` is scanned like `int_to_str()`; digits are allowed in quoted non-event attributes, and a number or truth value is refused where it could finish an end tag or form a tag name or comment.
+  - The differential test counts a marker the parser drops as safe, and its vocabulary adds run-on end tags, foreign content, `select`, CDATA and number and truth-value parts.
+  - Nine more reject tests; `html_set_to_attribute` now tests the `to` attribute outside `svg`, since inside `svg` the scan stops following altogether.
+- **After a third review:**
+  - `escape_html()` turns control characters other than tab, LF, FF and CR into U+FFFD, in the C, native and stage 0 runtimes. ESC could otherwise switch a page decoded as ISO-2022-JP into a mode that swallows the markup after it.
+  - Escaped text is refused in `charset`, `sandbox`, `allow`, `attributionsrc`, `target`, `formtarget` and `rel`.
+  - New tests: `html_escape_controls` (accept), and `html_charset_attribute` and `html_sandbox_attribute` (reject).
+  - The #871 evidence and theorem are re-pinned for the runtime change.

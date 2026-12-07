@@ -1,0 +1,16 @@
+// expect: after this, the Html value ends inside a tag; a value of type Html must be complete markup, so that text joined to it later cannot land inside a tag or script; open and close the tag in the one expression that fills it
+// spec: types.html builtins.escapers
+// CWE-79: p += ... is p = p + ...: a compound assignment on Html is scanned too, and must leave complete markup.
+int main() {
+    if (let t = read_line(1000)) {
+        Html p = escape_html(t);
+        p += "<img src=x onerror=";
+        p += escape_html(t);
+        p += "><script>";
+        p += escape_html(t);
+        p += "</script>";
+        bool ok = write_html_file("/tmp/r79/pluseq.html", p);
+        if (ok) { println("w"); }
+    }
+    return 0;
+}

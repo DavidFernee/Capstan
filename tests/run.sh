@@ -93,6 +93,9 @@ if cmp -s "$ROOT/.github/copilot-instructions.md" "$ROOT/CLAUDE.md"; then ok ".g
 section "K0: complete CVE population, race patterns and kernel-specific memory projections"
 if out="$($PY "$ROOT/tests/k0/check.py" 2>&1)"; then ok "$out"; else bad "K0 study checks" "$out"; fi
 
+section "OS0: operating-system attack classes and Schooner closure mechanisms"
+if out="$($PY "$ROOT/tests/os0/check.py" 2>&1)"; then ok "$out"; else bad "OS0 study checks" "$out"; fi
+
 section "diagnostics: printing many of them takes linear time"
 # 30,000 errors and 30,000 warnings in one file: each source excerpt is found through line starts
 # indexed once, not by scanning the file from the top (which took minutes). The run must finish,
@@ -114,6 +117,16 @@ if errors != 30000 or warnings < 30000 or "30000 error(s); no code generated" no
     sys.exit("expected 30000 CWE-798 errors, their warnings and the summary line; got %d errors, %d warnings" % (errors, warnings))
 PYEOF
 )"; then ok "60,000 diagnostics printed with their excerpts within 20 s"; else bad "many diagnostics" "$out"; fi
+
+section "HTML contexts (CWE-79): differential test against a WHATWG parser"
+# Every Html join the checker accepts must put its escaped text where html5lib (a WHATWG-conformant
+# parser) puts it in element text or a safe attribute. html5lib is not vendored: CI installs a pinned
+# copy; without it the check is reported as not run, never as passed.
+if $PY -c "import html5lib" 2>/dev/null; then
+  if out="$($PY "$ROOT/tests/unit/html_context_oracle.py" "$C" 400 "${FUZZ_SEED:-1}" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "HTML context oracle" "$out"; fi
+else
+  echo "  not run: html5lib is not installed (pip install html5lib==1.1)"
+fi
 
 section "spec coverage: every language area has tests"
 if [[ "$GENERATED" == defer ]]; then
@@ -896,12 +909,14 @@ fi
 
 fi  # shard native
 if in_shard rest; then  # shard rest
-section "Helm H0-C0 x86-64 entry and ELF artifact contract"
-if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
-  if out="$("$ROOT/tests/helm/check_boot_artifacts.sh" 2>&1)"; then ok "$out"; else bad "Helm H0-C0 boot artifact contract" "$out"; fi
-else
-  ok "Helm H0-C0 GNU linker artifact test skipped on non-Linux/non-x86-64 host"
-fi
+section "Helm H0-C: the kernel boots in QEMU, runs Capstan in kernel mode and halts"
+# tests/helm/boot.sh exits 3 when QEMU is not installed: the gate is then reported as
+# deferred, not passed. CI installs QEMU for this shard.
+helm_status=0
+out="$("$ROOT/tests/helm/boot.sh" 2>&1)" || helm_status=$?
+if (( helm_status == 0 )); then ok "$(tail -1 <<<"$out")"
+elif (( helm_status == 3 )); then echo "  defer Helm H0-C boot test: $out"
+else bad "Helm H0-C boot" "$(tail -12 <<<"$out")"; fi
 
 section "Capstan-native repository inventory"
 inventory_report="$tmp/capstan-inventory.csv"
