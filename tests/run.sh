@@ -115,6 +115,16 @@ if errors != 30000 or warnings < 30000 or "30000 error(s); no code generated" no
 PYEOF
 )"; then ok "60,000 diagnostics printed with their excerpts within 20 s"; else bad "many diagnostics" "$out"; fi
 
+section "HTML contexts (CWE-79): differential test against a WHATWG parser"
+# Every Html join the checker accepts must put its escaped text where html5lib (a WHATWG-conformant
+# parser) puts it in element text or a safe attribute. html5lib is not vendored: CI installs a pinned
+# copy; without it the check is reported as not run, never as passed.
+if $PY -c "import html5lib" 2>/dev/null; then
+  if out="$($PY "$ROOT/tests/unit/html_context_oracle.py" "$C" 400 "${FUZZ_SEED:-1}" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "HTML context oracle" "$out"; fi
+else
+  echo "  not run: html5lib is not installed (pip install html5lib==1.1)"
+fi
+
 section "spec coverage: every language area has tests"
 if [[ "$GENERATED" == defer ]]; then
   if out="$($PY "$ROOT/tests/spec_coverage.py" --check-coverage 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "spec coverage" "$out"; fi

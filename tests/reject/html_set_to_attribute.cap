@@ -1,0 +1,10 @@
+// expect: escape_html() output lands in the URL or style attribute 'to', where HTML escaping does not stop script injection; use it only in element text or a quoted, non-URL, non-event attribute
+// spec: types.html builtins.escapers
+// CWE-79: SVG <set to=...> and similar attributes act on another attribute, so escaped text is refused there.
+int main() {
+    if (let t = read_line(65536)) {
+        Html page = "<svg><a><set attributeName=\"href\" to=\"" + escape_html(t) + "\"/></a></svg>";
+        bool ok = write_html_file("p.html", page);
+    }
+    return 0;
+}

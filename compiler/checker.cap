@@ -609,21 +609,369 @@ string html_context(string prefix) {
     return "";
 }
 
-// Why markup ending in `prefix` is not complete (it leaves a tag, a script or style element or a
-// comment open), or "" if it is.
-string html_open(string prefix) {
-    string p = lower_ascii(prefix);
-    if (last_index(p, "<script") > last_index(p, "</script")) { return "inside a <script> element"; }
-    if (last_index(p, "<style") > last_index(p, "</style")) { return "inside a <style> element"; }
-    if (last_index(p, "<!--") > last_index(p, "-->")) { return "inside an HTML comment"; }
-    if (last_index(p, "<") > last_index(p, ">")) { return "inside a tag"; }
-    return "";
+// ---- HTML context (CWE-79) ---------------------------------------------------------------------
+//
+// An Html join is scanned part by part with a tokenizer that follows the HTML parsing algorithm as
+// far as contexts go: text, a tag and its attribute names, quoted and unquoted values (a '>' inside
+// a quoted value does not end the tag), comments (closed by "-->" or "--!>", or at once by "<!-->"),
+// markup declarations, end tags, the raw-text elements (script, style, xmp, iframe, noembed,
+// noframes, noscript; plaintext never ends) and the escapable raw-text elements (textarea, title).
+// Inside script, "<!--" can make "</script>" not close it, so the scan gives up there. Literal parts
+// drive the scan; a part that is not a literal is allowed only where its content cannot change the
+// context:
+//   escape_html() or int_to_str(): element text, textarea or title content, or a quoted value of an
+//     attribute that is neither an event handler nor a URL, style or similar attribute;
+//   any other Html value (complete markup, by the rule below): element text only;
+//   a string that is not a literal: nowhere (its content is unknown; escape it, or write it as a
+//     literal).
+// Every value of type Html is complete markup: a join that becomes a value must leave the scan in
+// element text, so a later join's context is decided by its own literals.
+
+const int HS_TEXT = 0;
+const int HS_TAG_OPEN = 1;      // after '<'
+const int HS_TAG_NAME = 2;
+const int HS_IN_TAG = 3;        // between attributes
+const int HS_ATTR_NAME = 4;
+const int HS_AFTER_NAME = 5;
+const int HS_BEFORE_VALUE = 6;
+const int HS_VAL_DQ = 7;
+const int HS_VAL_SQ = 8;
+const int HS_VAL_UNQ = 9;
+const int HS_END_OPEN = 10;     // after "</"
+const int HS_DECL = 11;         // after "<!"
+const int HS_COMMENT = 12;
+const int HS_BOGUS = 13;        // "<?..." or "<!..." up to '>'
+const int HS_RAW = 14;          // script, style, ...: up to "</name"
+const int HS_RCDATA = 15;       // textarea, title: up to "</name"
+const int HS_LOST = 16;         // a state the scan does not follow (script double-escaping, plaintext)
+
+struct HtmlScan {
+    int st;
+    string tag;                 // the tag being read, or the raw/rcdata element we are inside
+    string attr;                // the attribute being read
+    bool end_tag;
+    string buf;                 // recent characters, for comment and raw-text ends
 }
 
-// CWE-79 across statements: every value of type Html is complete markup. An Html expression that
-// becomes a value (bound to a variable or field, returned, passed, stored or written) must not end
-// inside a tag, a script or style element or a comment, so a tag is opened and closed in the one
-// expression that fills it, and the context check at each join sees every literal before it.
+HtmlScan html_scan_new() { return new HtmlScan{st: HS_TEXT, tag: "", attr: "", end_tag: false, buf: ""}; }
+
+bool html_ws(int ch) { return ch == ' ' || ch == 9 || ch == 10 || ch == 12 || ch == 13; }
+bool html_alpha(int ch) { return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z'); }
+int html_lower(int ch) {
+    if (ch >= 'A' && ch <= 'Z') { return ch + 32; }
+    return ch;
+}
+
+bool html_ends(string buf, string tail) {
+    return buf.len() >= tail.len() && buf.slice(buf.len() - tail.len(), buf.len()) == tail;
+}
+
+void html_keep(HtmlScan h, int ch) {
+    h.buf = h.buf + char_str(html_lower(ch));
+    if (h.buf.len() > 32) { h.buf = h.buf.slice(h.buf.len() - 32, h.buf.len()); }
+}
+
+// The end of a start or end tag.
+void html_tag_end(HtmlScan h) {
+    string t = h.tag;
+    h.buf = "";
+    if (h.end_tag) {
+        h.st = HS_TEXT;
+        return;
+    }
+    if (t == "script" || t == "style" || t == "xmp" || t == "iframe" || t == "noembed" || t == "noframes" || t == "noscript") {
+        h.st = HS_RAW;
+        return;
+    }
+    if (t == "plaintext") {
+        h.st = HS_LOST;
+        return;
+    }
+    if (t == "textarea" || t == "title") {
+        h.st = HS_RCDATA;
+        return;
+    }
+    h.st = HS_TEXT;
+}
+
+void html_feed(HtmlScan h, int ch) {
+    int st = h.st;
+    if (st == HS_LOST) { return; }
+    if (st == HS_TEXT) {
+        if (ch == '<') { h.st = HS_TAG_OPEN; }
+        return;
+    }
+    if (st == HS_TAG_OPEN) {
+        if (html_alpha(ch)) {
+            h.st = HS_TAG_NAME;
+            h.tag = char_str(html_lower(ch));
+            h.end_tag = false;
+        } else if (ch == '/') {
+            h.st = HS_END_OPEN;
+        } else if (ch == '!') {
+            h.st = HS_DECL;
+            h.buf = "";
+        } else if (ch == '?') {
+            h.st = HS_BOGUS;
+        } else {
+            h.st = HS_TEXT;
+            html_feed(h, ch);
+        }
+        return;
+    }
+    if (st == HS_END_OPEN) {
+        if (html_alpha(ch)) {
+            h.st = HS_TAG_NAME;
+            h.tag = char_str(html_lower(ch));
+            h.end_tag = true;
+        } else if (ch == '>') {
+            h.st = HS_TEXT;
+        } else {
+            h.st = HS_BOGUS;
+        }
+        return;
+    }
+    if (st == HS_TAG_NAME) {
+        if (html_ws(ch) || ch == '/') {
+            h.st = HS_IN_TAG;
+        } else if (ch == '>') {
+            html_tag_end(h);
+        } else {
+            h.tag = h.tag + char_str(html_lower(ch));
+        }
+        return;
+    }
+    if (st == HS_IN_TAG || st == HS_AFTER_NAME) {
+        if (html_ws(ch) || ch == '/') {
+            if (ch == '/') { h.st = HS_IN_TAG; }
+            return;
+        }
+        if (ch == '>') {
+            html_tag_end(h);
+            return;
+        }
+        if (ch == '=' && st == HS_AFTER_NAME) {
+            h.st = HS_BEFORE_VALUE;
+            return;
+        }
+        h.st = HS_ATTR_NAME;
+        h.attr = char_str(html_lower(ch));
+        return;
+    }
+    if (st == HS_ATTR_NAME) {
+        if (html_ws(ch)) {
+            h.st = HS_AFTER_NAME;
+        } else if (ch == '/') {
+            h.st = HS_IN_TAG;
+        } else if (ch == '=') {
+            h.st = HS_BEFORE_VALUE;
+        } else if (ch == '>') {
+            html_tag_end(h);
+        } else {
+            h.attr = h.attr + char_str(html_lower(ch));
+        }
+        return;
+    }
+    if (st == HS_BEFORE_VALUE) {
+        if (html_ws(ch)) { return; }
+        if (ch == '"') {
+            h.st = HS_VAL_DQ;
+        } else if (ch == 39) {
+            h.st = HS_VAL_SQ;
+        } else if (ch == '>') {
+            html_tag_end(h);
+        } else {
+            h.st = HS_VAL_UNQ;
+        }
+        return;
+    }
+    if (st == HS_VAL_DQ) {
+        if (ch == '"') { h.st = HS_IN_TAG; }
+        return;
+    }
+    if (st == HS_VAL_SQ) {
+        if (ch == 39) { h.st = HS_IN_TAG; }
+        return;
+    }
+    if (st == HS_VAL_UNQ) {
+        if (html_ws(ch)) {
+            h.st = HS_IN_TAG;
+        } else if (ch == '>') {
+            html_tag_end(h);
+        }
+        return;
+    }
+    if (st == HS_DECL) {
+        html_keep(h, ch);
+        if (h.buf == "--") {
+            h.st = HS_COMMENT;
+            h.buf = "";
+        } else if (h.buf != "-") {
+            h.st = HS_BOGUS;
+            if (ch == '>') { h.st = HS_TEXT; }
+        }
+        return;
+    }
+    if (st == HS_COMMENT) {
+        html_keep(h, ch);
+        if (h.buf == ">" || h.buf == "->" || html_ends(h.buf, "-->") || html_ends(h.buf, "--!>")) {
+            h.st = HS_TEXT;
+            h.buf = "";
+        }
+        return;
+    }
+    if (st == HS_BOGUS) {
+        if (ch == '>') { h.st = HS_TEXT; }
+        return;
+    }
+    if (st == HS_RAW || st == HS_RCDATA) {
+        html_keep(h, ch);
+        // inside script, "<!--" begins the escaped states in which "</script>" may not close it
+        if (st == HS_RAW && h.tag == "script" && html_ends(h.buf, "<!--")) {
+            h.st = HS_LOST;
+            return;
+        }
+        if (html_ends(h.buf, "</" + h.tag)) {
+            h.st = HS_TAG_NAME;
+            h.end_tag = true;
+            h.buf = "";
+        }
+        return;
+    }
+}
+
+// String literals are kept escaped for C: decode them to the bytes they stand for.
+string html_literal(string s) {
+    string out = "";
+    int i = 0;
+    while (i < s.len()) {
+        int ch = s.at(i);
+        if (ch == '\\' && i + 1 < s.len()) {
+            int nx = s.at(i + 1);
+            if (nx >= '0' && nx <= '7') {
+                int v = 0;
+                int j = i + 1;
+                while (j < s.len() && j < i + 4 && s.at(j) >= '0' && s.at(j) <= '7') {
+                    v = v * 8 + (s.at(j) - '0');
+                    j += 1;
+                }
+                out = out + char_str(v & 255);
+                i = j;
+            } else {
+                int dec = nx;
+                if (nx == 'n') { dec = 10; }
+                if (nx == 't') { dec = 9; }
+                if (nx == 'r') { dec = 13; }
+                if (nx == 'f') { dec = 12; }
+                if (nx == '0') { dec = 0; }
+                out = out + char_str(dec);
+                i += 2;
+            }
+        } else {
+            out = out + s.slice(i, i + 1);
+            i += 1;
+        }
+    }
+    return out;
+}
+
+void html_feed_text(HtmlScan h, string text) {
+    for (int i = 0; i < text.len(); i += 1) { html_feed(h, text.at(i)); }
+}
+
+// Why the scan's state is not one where escaped text is safe, or "".
+string html_text_context(HtmlScan h) {
+    int st = h.st;
+    if (st == HS_TEXT || st == HS_RCDATA) { return ""; }
+    if (st == HS_RAW) { return "inside a <" + h.tag + "> element"; }
+    if (st == HS_COMMENT) { return "inside an HTML comment"; }
+    if (st == HS_LOST) { return "where the HTML context cannot be followed"; }
+    if (st == HS_VAL_DQ || st == HS_VAL_SQ) {
+        string attr = h.attr;
+        if (attr.len() > 2 && attr.slice(0, 2) == "on") { return "in the event-handler attribute '" + attr + "'"; }
+        List<string> urls = new List<string>();
+        urls.push("href"); urls.push("src"); urls.push("action"); urls.push("formaction"); urls.push("srcdoc"); urls.push("style");
+        urls.push("xlink:href"); urls.push("data"); urls.push("poster"); urls.push("background"); urls.push("cite"); urls.push("codebase");
+        urls.push("ping"); urls.push("manifest"); urls.push("lowsrc"); urls.push("srcset"); urls.push("dynsrc"); urls.push("longdesc");
+        urls.push("usemap"); urls.push("xmlns"); urls.push("archive"); urls.push("classid"); urls.push("profile"); urls.push("http-equiv");
+        // attributes that animate or set another attribute, or redirect
+        urls.push("to"); urls.push("from"); urls.push("values"); urls.push("by"); urls.push("attributename"); urls.push("content");
+        urls.push("imagesrcset"); urls.push("is");
+        for (int u = 0; u < urls.len(); u += 1) {
+            if (attr == urls[u]) { return "in the URL or style attribute '" + attr + "'"; }
+        }
+        if (h.tag == "script" || h.tag == "style") { return "inside a <" + h.tag + "> element"; }
+        return "";
+    }
+    return "inside a tag but not inside a quoted attribute value";
+}
+
+// The parts of an Html join, left to right (to_text() of a part is the part).
+void html_parts(Node e, List<Node> out) {
+    if (e.k == N_BIN && e.s == "+") {
+        html_parts(e.kids[0], out);
+        html_parts(e.kids[1], out);
+        return;
+    }
+    if (e.k == N_CALL && e.s == "to_text" && e.kids.len() == 1) {
+        html_parts(e.kids[0], out);
+        return;
+    }
+    out.push(e);
+}
+
+bool html_escaped_part(Node p) {
+    return p.k == N_CALL && (p.s == "escape_html" || p.s == "int_to_str");
+}
+
+// Scan an Html join (after a complete Html value, if `after_value`), reporting each part placed
+// where its content could change the context; returns the scan's end state.
+HtmlScan html_scan_join(Checker c, List<Node> parts) {
+    HtmlScan h = html_scan_new();
+    for (int i = 0; i < parts.len(); i += 1) {
+        Node p = parts[i];
+        if (p.k == N_STR) {
+            html_feed_text(h, html_literal(p.s));
+            continue;
+        }
+        Type pt = ty_of(p);
+        if (html_escaped_part(p)) {
+            string why = html_text_context(h);
+            if (why != "") {
+                string what = "escape_html() output";
+                if (p.s == "int_to_str") { what = "int_to_str() output"; }
+                error_at(c.ctx, p, "CWE-79", what + " lands " + why + ", where HTML escaping does not stop script injection; use it only in element text or a quoted, non-URL, non-event attribute");
+            }
+            continue;
+        }
+        if (pt.k == TY_HTML) {
+            if (h.st != HS_TEXT) {
+                string why = html_text_context(h);
+                if (why == "") { why = "in an attribute value or element content"; }
+                error_at(c.ctx, p, "CWE-79", "Html joined here lands " + why + ", where markup does not belong; join escape_html(...) there directly, or put the Html in element text");
+            }
+            continue;
+        }
+        if (pt.k == TY_STR) {
+            error_at(c.ctx, p, "CWE-79", "a string that is not a literal is joined into Html here, so the HTML context after it is unknown; pass it through escape_html(), or write the markup as a literal");
+            h.st = HS_LOST;
+            continue;
+        }
+    }
+    return h;
+}
+
+// Why markup in this end state is not complete, or "".
+string html_incomplete(HtmlScan h) {
+    if (h.st == HS_TEXT) { return ""; }
+    if (h.st == HS_RAW || h.st == HS_RCDATA) { return "inside a <" + h.tag + "> element"; }
+    if (h.st == HS_COMMENT) { return "inside an HTML comment"; }
+    if (h.st == HS_LOST) { return "where the HTML context cannot be followed"; }
+    return "inside a tag";
+}
+
+// CWE-79 across statements: every value of type Html is complete markup. Every Html join (and every
+// `+=` on Html) is scanned; one that becomes a value must end in element text.
 void check_html_values(Checker c, List<Node> decls) {
     for (int i = 0; i < decls.len(); i += 1) {
         Node d = decls[i];
@@ -633,14 +981,32 @@ void check_html_values(Checker c, List<Node> decls) {
 
 void html_values_walk(Checker c, Node n, bool in_join) {
     Type t = ty_of(n);
+    if (n.k == N_ASSIGN && n.s == "+=" && n.kids.len() == 2 && ty_of(n.kids[0]).k == TY_HTML) {
+        // p += x is p = p + x, where p is complete markup
+        List<Node> parts = new List<Node>();
+        html_parts(n.kids[1], parts);
+        HtmlScan h = html_scan_join(c, parts);
+        string why = html_incomplete(h);
+        if (why != "") {
+            error_at(c.ctx, n, "CWE-79", "after this, the Html value ends " + why + "; a value of type Html must be complete markup, so that text joined to it later cannot land inside a tag or script; open and close the tag in the one expression that fills it");
+        }
+        html_values_walk(c, n.kids[0], false);
+        for (int k = 0; k < parts.len(); k += 1) { html_values_walk(c, parts[k], true); }
+        return;
+    }
     bool join = n.k == N_BIN && n.s == "+" && t.k == TY_HTML;
-    if (t.k == TY_HTML && !in_join && n.k != N_STRUCT && n.k != N_FIELD && n.k != N_PARAM && n.k != N_FN) {
-        string why = html_open(html_prefix(n));
+    if (join && !in_join) {
+        List<Node> parts = new List<Node>();
+        html_parts(n, parts);
+        HtmlScan h = html_scan_join(c, parts);
+        string why = html_incomplete(h);
         if (why != "") {
             error_at(c.ctx, n, "CWE-79", "this Html value ends " + why + "; a value of type Html must be complete markup, so that text joined to it later cannot land inside a tag or script; open and close the tag in the one expression that fills it");
         }
+        for (int k = 0; k < parts.len(); k += 1) { html_values_walk(c, parts[k], true); }
+        return;
     }
-    for (int k = 0; k < n.kids.len(); k += 1) { html_values_walk(c, n.kids[k], join); }
+    for (int k = 0; k < n.kids.len(); k += 1) { html_values_walk(c, n.kids[k], join || (in_join && n.k == N_CALL && n.s == "to_text")); }
 }
 
 Type check_binary(Checker c, Node e) {
@@ -737,17 +1103,6 @@ Type check_binary(Checker c, Node e) {
         if (a.k == TY_TAINT || b.k == TY_TAINT) {
             error_at(c.ctx, e, "CWE-116", "untrusted input cannot be joined to " + type_str(mk_type(ctx_k)) + " unescaped; wrap it in " + esc);
             return mk_type(TY_ERR);
-        }
-        // any Html value joined after markup (escape_html()'s result, or a variable, call or field
-        // holding Html) is checked against the context the markup before it leaves open; every Html
-        // value is complete markup (check_html_values), so a non-literal part never opens a context
-        if (ctx_k == TY_HTML && b.k == TY_HTML && e.kids[1].k != N_STR) {
-            string why = html_context(html_prefix(e.kids[0]));
-            if (why != "") {
-                string what = "Html joined here";
-                if (is_escape_html(e.kids[1])) { what = "escape_html() output"; }
-                error_at(c.ctx, e.kids[1], "CWE-79", what + " lands " + why + ", where HTML escaping does not stop script injection; use it only in element text or a quoted, non-URL, non-event attribute");
-            }
         }
         return mk_type(ctx_k);
     }
@@ -2309,7 +2664,7 @@ void check_program(Checker c, List<Node> decls, bool need_main) {
             }
         }
     }
-    if (error_count(c.ctx) == 0) { check_html_values(c, decls); }
+    check_html_values(c, decls);
     if (error_count(c.ctx) == 0) { check_laundering(c, decls); }
     if (error_count(c.ctx) == 0) { check_password_flow(c, decls); }
     if (error_count(c.ctx) == 0) { check_linear(c, decls); }

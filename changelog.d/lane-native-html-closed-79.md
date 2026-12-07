@@ -3,3 +3,10 @@
   - **Rule 2:** any `Html` value joined after markup, not only `escape_html()`'s result, is checked against the context the markup before it leaves open. So escaped text kept in a variable can no longer land in an unquoted, URL or event attribute, or in a script.
   - **Tests:** three reject tests and an accept test.
   - **Atlas:** the CWE-79 gap becomes a refused attempt, with one more attempt for an open tag carried in an `Html` value.
+- **After review, Html joins are scanned with an HTML tokenizer** that follows the parsing algorithm's contexts: quoted values (a `>` inside one doesn't end the tag), all HTML whitespace, comments (including `<!-->` and `--!>`), raw-text and escapable raw-text elements, and script's escaped states (refused).
+  - Only literals, `escape_html()` and `int_to_str()` may join markup.
+  - Any other `Html` value may stand only in element text.
+  - A `string` that isn't a literal is refused.
+  - `+=` on `Html` is scanned too.
+  - **A differential test against html5lib** (a WHATWG parser) checks that every accepted join places escaped text safely.
+  - Seven more reject tests.
