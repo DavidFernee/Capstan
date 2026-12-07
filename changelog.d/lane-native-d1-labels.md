@@ -1,0 +1,6 @@
+- **D1 input labels (CWE-862):** every value from outside the program now carries a label, and two rules use it.
+  - **L1:** a public struct or public enum, and everything it holds, carries only what the program itself wrote.
+  - **L2:** what a public route's handler returns carries no outside data. The requester's own request data may go back to that requester, which is the echo setting, pending David's decision.
+  - **The analysis** is whole-program and alias-aware: points-to sets over allocation sites, field by field, with summaries for collections. Implicit flows are counted, at statement scope, and at function scope for a branch that can leave early. Functions called under a labelled branch label what they store. The analysis reaches a fixpoint or refuses to compile.
+  - **Tests:** six reject tests.
+  - **Atlas:** three refused CWE-862 attempts. The 862 gap, which runs from `main`, is reclassified under assumption A1, so 862 now counts as prevented.

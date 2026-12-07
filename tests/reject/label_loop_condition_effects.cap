@@ -1,0 +1,13 @@
+// expect: Box is public, so its contents may be served to anyone, but this puts data from outside the program into it (n); a public type may hold only what the program itself wrote
+// spec: decl.route
+// D1: a loop's condition runs again under its own previous answer, so what it writes is labelled.
+struct Request { string user; int id; }
+struct HomeArgs { string user; }
+public policy Anyone(string user) { return true; }
+HomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }
+route GET "/" public policy Anyone load load_home handle home;
+int main() { return 0; }
+string sec() { if (let t = read_file("s", 99)) { if (let v = validate_ident(t)) { return v; } } return ""; }
+public struct Box { int n; }
+bool step(Box b, int lim) { b.n = b.n + 1; return b.n < lim; }
+Box home(string user) { Box b = new Box{n: 0}; string s = sec(); while (step(b, s.len())) {} return b; }
