@@ -1,9 +1,12 @@
 # Network client capabilities v0.1 (TCP and UDP, Linux)
 
-**Status:** design note for the net lane's first implementation (TCP client, then connected UDP).
-It extends the [host-I/O contract](CAPABILITY-IO-HOST-API-V0.1.md) (capstan-host-io/0.1) with a
-network profile, net/0.1, and follows its interim conventions as recorded for Shroud in
+**Status:** design note for the net lane's first implementation. It extends the
+[host-I/O contract](CAPABILITY-IO-HOST-API-V0.1.md) (capstan-host-io/0.1) with a network profile,
+net/0.1, and follows the interim conventions recorded for Shroud in
 [SHROUD-LINUX-HOST.md](../SHROUD-LINUX-HOST.md). It is not an approved standard-library declaration.  
+**Design basis:** Schooner's network-stack decisions NS1–NS8 (`docs/schooner/DESIGN-DECISIONS.md` §3,
+[#896](https://github.com/DavidFernee/Capstan/pull/896)), applied as far as a library on a host
+operating system can apply them (§2). David's direction, 7 December 2026.  
 **First consumer:** Aldis, the secure messenger (`research/aldis/SPECIFICATION.md`, P12 transport),
 which needs TCP and UDP client connections to its server and relays.  
 **Requirements it answers:** [STDLIB-V06.md](../STDLIB-V06.md) requirement 9 and row P2 (network
@@ -13,63 +16,68 @@ no private or link-local access by default, and slow-peer and oversized-response
 
 ## 1. What v0.1 gives a program
 
-A program can open outbound TCP connections and connected UDP channels to **one numeric IPv4
-address and one port per authority**, within a byte budget and a live-connection budget, with every
-blocking step bounded by an absolute monotonic deadline. Everything it receives is `Tainted`.
+A program can open outbound TCP connections and connected UDP channels to **one numeric address
+and one port per authority**, IPv6 first and IPv4 as a separately granted family, within a byte
+budget and a live-connection budget, with every blocking step bounded by an absolute monotonic
+deadline. The library is in two layers:
 
-Out of scope for v0.1, and listed as next steps in §9: DNS, TLS, IPv6, listening sockets of any
-kind, and multi-handle readiness waits.
+- **The transport** (§5): builtins that move bytes. Its receive builtins give raw, `Tainted` bytes
+  and may be called only by the network library itself (`lib/net/`), never by an application.
+- **The authenticated layer** (§6, `lib/net/sealed.cap`): what applications use. Every datagram or
+  record is authenticated with Seachest's approved AEAD before any parser sees it; what fails is
+  dropped and counted as a security event; what authenticates but is refused by the declared
+  grammar ends the association.
 
-## 2. Principles
+Out of scope for v0.1, and listed in §10: DNS, TLS, listening sockets of any kind, and multi-handle
+readiness waits.
 
-1. **No ambient authority.** There is no way to name a host and connect. The only route to the
-   network is an authority value (`TcpAuthority`, `UdpAuthority`) that `main` (or a test) issues and
-   passes down, exactly as `host_display()` and `host_shm()` work today (compile-time error CWE-250
-   anywhere else). Library code, Aldis's transport included, receives authorities as arguments.
-2. **Unforgeable, opaque handles.** Authorities, connections and deadlines are host handles
-   (`TY_HOST`): no `==`, printing, interpolation, conversion to `int` or construction. No descriptor
-   number, address bytes or pointer is ever visible. A closed handle stays closed, so descriptor
-   reuse cannot redirect it.
-3. **The authority is the policy.** Each authority binds protocol (by its type), one address, one
-   port, an address class the issuer acknowledged, a cumulative byte budget and a live-connection
-   budget. Nothing a connection does can widen them.
-4. **Every wait has a deadline.** Connect, send and receive each take a `Deadline`: an absolute
-   instant on a `MonotonicClock`. There is no infinite wait and no relative timeout that restarts
-   after `EINTR` or partial progress (contract §5.2).
-5. **Bounded, tainted input.** Every receive names its maximum, which must be an integer literal or
-   a named constant (CWE-789, as for `display_read_fd`), and returns `Tainted`. Received bytes count
-   against the authority's byte budget before they are handed to the program.
-6. **Fail closed.** Any error other than a receive deadline poisons the connection: its descriptor is
-   closed at once, its live-connection reservation released exactly once, and every later operation
-   returns the same error. Partial sends are never resumed.
-7. **Revocation.** Closing an authority revokes every connection it issued: their next operation
-   poisons them with `HOST_INVALID_CAPABILITY`. Closing a clock does the same to its deadlines.
-8. **Outbound only (A2).** No builtin binds, listens or accepts. A UDP channel is connected, so the
-   kernel delivers only datagrams from the granted address and port; its local port is chosen by the
-   kernel at connect time. `tests/unit/no_listener_api.py` is unchanged and still passes.
+## 2. Schooner's network decisions in a host library
 
-## 3. Address policy
-
-The address is parsed strictly: four decimal octets 0–255 separated by dots, with no leading zeros
-(so `010.0.0.1` is refused rather than read as octal, CWE-1389), no whitespace, no other forms
-(`0x7f.1`, `2130706433`, `127.1`). Its class is then computed:
-
-| Class | Ranges |
+| Decision | What a host library can do, and what net/0.1 does |
 |---|---|
-| `"loopback"` | 127.0.0.0/8 |
-| `"private"` | 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10 (shared address space) |
-| never granted | 0.0.0.0/8, 169.254.0.0/16 (link-local, including cloud metadata), 192.0.0.0/24, 192.0.2.0/24, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/4 (multicast), 240.0.0.0/4 (reserved and broadcast) |
-| `"public"` | everything else |
+| **NS1** allowlist grammars | Every byte an application receives passes a declared, bounded grammar: the sealed layer's frame format (§6.1), with exact lengths and versions, and refusal of unknown versions, reserved bits, inconsistent lengths and non-canonical encodings. Address text is parsed the same way (§3): one canonical form, everything else refused. |
+| **NS2** one total parser per grammar, proved | Each grammar has one parser, a total function from bytes to a typed value or a refusal, written so it can be proved later (HOL4, as for Aldis): no loops without a bound, no partial reads, no state outside its result. The proofs are a next step (§10). |
+| **NS3** refusal is a security response | A message that authenticates but is refused by its grammar, or replays a sequence number, comes from the authenticated peer (or someone holding its key): the association is closed at once (deauthorised and isolated at the library level) and a security event is recorded, rate-limited so that it cannot be used to flood whoever reads the events. |
+| **NS4** programs see only typed values | Applications receive the sealed layer's typed messages, still `Tainted` (D3). The raw receive builtins are reserved for `lib/net/` (compile-time error CWE-20 elsewhere). |
+| **NS5** authenticate before parsing | The sealed layer opens each frame with Seachest's AEAD (AES-256-GCM) before anything looks at its contents; the only bytes read before authentication are the fixed-size header that says how many bytes to authenticate, and that header is itself authenticated (it is the AEAD's associated data). |
+| **NS6** unauthenticated input dropped, investigated | A datagram that fails authentication is dropped and counted (`net_sealed_events`), never delivered and never answered; it cannot close the association, because a forger could otherwise use the response against the true peer. On TCP, where the stream cannot be resynchronised, an unauthenticated record ends the connection. Investigation beyond counting belongs to the program and to Schooner. |
+| **NS7** switches drop unauthenticated traffic | Network elements: Schooner's, outside a host library. |
+| **NS8** no address without authentication | Address assignment: Schooner's, outside a host library. |
 
-The issuer passes a `reach` argument, which must be one of the string literals `"public"`,
-`"private"` or `"loopback"` (checked at compile time), and the address's class must equal it, or
-no authority is issued. The effect is that the class is visible in review and cannot be changed by
-input: if `main` reads a relay address from a configuration file and says `"public"`, a hostile
-configuration naming `127.0.0.1`, `10.0.0.5` or `169.254.169.254` gets no authority (server-side
-request forgery, CWE-918). There is no way to grant link-local or multicast in v0.1.
+**IP versions.** IPv6 is implemented first and is the default family. IPv4 client sockets are still
+needed for Aldis on public networks (a large share of users, and phones on IPv4-only Wi-Fi, can reach
+only IPv4 addresses), so IPv4 is kept behind the same capability model as a **separately granted
+family** with its own issuers (`host_tcp4`, `host_udp4`), client-only, using the operating system's
+socket layer: Capstan never parses an IPv4 header. Because the IPv4 issuers are separate builtins
+and the IPv4 code is separate in each runtime, a build can leave IPv4 out (a compiler option that
+refuses the IPv4 issuers is a next step, for David to decide).
 
-Because there is no DNS, there is no rebinding: the address that was checked is the address that
-is connected to, for the authority's whole life.
+## 3. Addresses and their classes
+
+Address text is parsed into its value, then printed back in its one canonical form, and must equal
+it: anything with two spellings is refused.
+
+- **IPv6:** RFC 5952 canonical text only: lowercase hexadecimal, no leading zeros in a group, `::`
+  for the longest run of two or more zero groups (the first, on a tie) and never for one group, no
+  embedded IPv4 notation, no zone index.
+- **IPv4:** four decimal octets 0–255 with no leading zeros (so `010.0.0.1` is refused, not read as
+  octal, CWE-1389), and no short, hexadecimal or integer forms (`127.1`, `0x7f.0.0.1`,
+  `2130706433`).
+
+The issuer passes a `reach`, which must be one of the string literals `"public"`, `"private"` or
+`"loopback"` (checked at compile time), and the address's class must equal it, or no authority is
+issued. Classes are an allowlist, in the spirit of NS1:
+
+| Family | `"loopback"` | `"private"` | `"public"` | Never granted |
+|---|---|---|---|---|
+| IPv6 | `::1` | `fc00::/7` (unique local) | `2000::/3` except the never-granted ranges | everything else, including `::`, `fe80::/10` (link-local), `ff00::/8` (multicast), `::ffff:0:0/96` (IPv4-mapped: use an IPv4 grant), `64:ff9b::/96` and `64:ff9b:1::/48` (NAT64, which can reach private IPv4), `2001::/32` (Teredo), `2002::/16` (6to4), `2001:db8::/32` and `3fff::/20` (documentation) |
+| IPv4 | `127.0.0.0/8` | `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10` | everything else | `0.0.0.0/8`, `169.254.0.0/16` (link-local, including cloud metadata), `192.0.0.0/24`, `192.0.2.0/24`, `198.18.0.0/15`, `198.51.100.0/24`, `203.0.113.0/24`, `224.0.0.0/4`, `240.0.0.0/4` |
+
+So the class is visible in review and cannot be changed by input: if `main` reads a relay address
+from a configuration file and says `"public"`, a hostile configuration naming `::1`, `fd00::5`,
+`127.0.0.1` or `169.254.169.254` gets no authority (server-side request forgery, CWE-918). Because
+there is no DNS, there is no rebinding: the address that was checked is the address connected to,
+for the authority's whole life.
 
 ## 4. Deadlines
 
@@ -79,53 +87,61 @@ defines a minimal one, designed to be swapped for it:
 - `deadline_after(clock: MonotonicClock, ms: int) -> Deadline`: the instant `ms` (0..600,000)
   milliseconds after the clock's current reading. It may be called anywhere: holding a clock is the
   authority to measure time. From a closed or poisoned clock, or with `ms` out of range, it gives a
-  deadline that is already invalid, so every operation using it fails (fail closed, no `none` to
-  forget to check).
+  deadline that is already invalid, so every operation using it fails (fail closed, with no `none`
+  to forget to check).
 - `deadline_left_ms(d: Deadline) -> int`: milliseconds remaining (0 once passed), or a negative
   HostError if the deadline or its clock is invalid.
 
 Every operation samples time through the deadline's own clock, so the clock's regression check
-(`clock_now_ms` poisons a clock that goes backwards) applies, and closing the clock invalidates its
-deadlines. A deadline is never built from a bare `int`, a peer's timestamp or wall-clock time.
+applies and closing the clock invalidates its deadlines. A deadline is never built from a bare
+`int`, a peer's timestamp or wall-clock time. One deadline can bound a whole exchange (connect,
+send, read the reply), so a slow peer trickling one byte at a time cannot extend it.
 
-One deadline can bound a whole exchange (connect, send the request, read the reply), which is the
-point of absolute deadlines: a slow peer that trickles one byte at a time cannot extend it.
+## 5. The transport (interim, without `Result` or affine types)
 
-## 5. Language surface (interim, without `Result` or affine types)
-
-Types: `TcpAuthority`, `UdpAuthority`, `TcpStream`, `UdpChannel`, `Deadline` (host handles).
-Errors are the negative HostError codes of `lib/shroud/host_errors.cap`, plus two that the contract
-taxonomy lacks, in `lib/net/net_errors.cap`: `NET_REFUSED` (-18, the peer refused the connection or
-the port is closed) and `NET_UNREACHABLE` (-19, no route to the network or host).
+Types: `TcpAuthority`, `UdpAuthority`, `TcpStream`, `UdpChannel`, `Deadline` (host handles: no `==`,
+printing, interpolation, conversion or construction; no descriptor number, address bytes or pointer
+is visible). Errors are the negative HostError codes of `lib/shroud/host_errors.cap`, plus two that
+the contract taxonomy lacks, in `lib/net/net_errors.cap`: `NET_REFUSED` (-18, connection refused or
+port closed) and `NET_UNREACHABLE` (-19, no route).
 
 | Builtin | Result | Meaning |
 |---|---|---|
-| `host_tcp(address, port, max_bytes, max_live, reach)` | `TcpAuthority?` | issuer (`main` or a test only, CWE-250); `none` if the address does not parse, its class is not `reach`, `port` is not 1..65535, `max_bytes` not 1..2^40, `max_live` not 1..64, or the platform has no support |
-| `host_udp(address, port, max_bytes, max_live, reach)` | `UdpAuthority?` | the same, for UDP |
+| `host_tcp(address, port, max_bytes, max_live, reach)`, `host_tcp4(...)` | `TcpAuthority?` | issuers, IPv6 and IPv4 (`main` or a test only, CWE-250); `none` if the address is not canonical, its class is not `reach`, `port` is not 1..65535, `max_bytes` not 1..2^40, `max_live` not 1..64, or the platform has no support |
+| `host_udp(...)`, `host_udp4(...)` | `UdpAuthority?` | the same, for UDP |
 | `deadline_after(clock, ms)`, `deadline_left_ms(d)` | `Deadline`, `int` | §4 |
-| `tcp_connect(auth, deadline)` | `TcpStream` | a connected stream, or a poisoned one whose `net_status` says why (no live reservation is held for it) |
-| `tcp_send(s, bytes, deadline)` | `int` | sends all of 1..2^20 bytes and gives 0; budget exceeded gives `HOST_LIMIT_EXCEEDED` with nothing sent and the stream intact; any other failure poisons the stream and gives its error |
-| `tcp_receive(s, max, deadline)` | `Tainted?` | 1..`max` bytes; `""` if the deadline passed first (stream intact); `none` once the peer closed (`HOST_PEER_CLOSED`) or the stream is poisoned. `max` is 1..2^20, a literal or named constant. Bytes that would exceed the byte budget poison the stream (`HOST_LIMIT_EXCEEDED`) and are discarded |
+| `tcp_connect(auth, deadline)` | `TcpStream` | a connected stream, or a poisoned one whose `net_status` says why (holding no reservation) |
+| `tcp_send(s, bytes, deadline)` | `int` | sends all of 1..2^20 bytes: 0; budget exceeded or invalid deadline: an error, nothing sent, stream intact; any other failure poisons the stream |
+| `tcp_receive(s, max, deadline)` | `Tainted?` | `lib/net/` only (CWE-20). 1..`max` bytes; `""` if the deadline passed first (stream intact); `none` once the peer closed (`HOST_PEER_CLOSED`) or the stream is poisoned. `max` is 1..2^20, a literal or named constant (CWE-789). Bytes that would exceed the budget poison the stream (`HOST_LIMIT_EXCEEDED`) and are discarded |
 | `udp_open(auth)` | `UdpChannel` | a connected UDP channel; no packet is sent |
-| `udp_send(ch, bytes, deadline)` | `int` | one datagram of 1..65,507 bytes, sent whole or not at all; 0, or budget exceeded or deadline passed (nothing sent, channel intact), or an error that poisons the channel |
-| `udp_receive(ch, max, deadline)` | `Tainted?` | one datagram; `""` if none arrived in time; `none` if poisoned. Datagrams longer than `max` (detected with `MSG_TRUNC`) and empty datagrams are dropped, never partially delivered, and the wait continues |
+| `udp_send(ch, bytes, deadline)` | `int` | one datagram of 1..65,507 bytes, whole or not at all |
+| `udp_receive(ch, max, deadline)` | `Tainted?` | `lib/net/` only (CWE-20). One datagram; `""` if none arrived in time; `none` if poisoned. Datagrams longer than `max` (seen with `MSG_TRUNC`) and empty datagrams are dropped whole, never partly delivered |
 | `net_status(x)` | `int` | 0 or the error that poisoned a `TcpStream` or `UdpChannel` |
-| `host_close(x)` | | closes any of these exactly once and releases a connection's live reservation |
+| `host_close(x)` | | closes any of these exactly once and releases a connection's reservation |
 
-Ignoring the result of `tcp_send` or `udp_send` is warning CWE-252. `tcp_receive` and
-`udp_receive` are input sources for the D1 input-label analysis. None of these builtins is allowed in
-a route's loader or policy (they are not in `rt_effect_builtin`'s allow-list).
+Principles the transport keeps:
 
-### 5.1 Budgets
+1. **No ambient authority.** The only route to the network is an authority issued in `main` and
+   passed down, as for `host_display()` and `host_shm()`.
+2. **Every wait has a deadline** (contract §5.2): no infinite wait, no relative timeout restarted
+   after `EINTR` or partial progress.
+3. **Budgets.** Bytes sent and received through any connection of the authority are cumulative and
+   never released; sends are checked before any system call, and receives read at most one byte
+   more than the remaining budget, so a response that does not fit is refused, not truncated into
+   something that looks complete. Live connections are reserved before the descriptor is created
+   and released exactly once, when it is closed or poisoned, including when the connect fails.
+4. **Fail closed.** Any error other than a receive deadline poisons the connection: its descriptor
+   closed at once, and every later operation returns the same error. Partial sends are never resumed.
+5. **Revocation.** Closing an authority poisons every connection it issued
+   (`HOST_INVALID_CAPABILITY`) at its next operation. Closing a clock invalidates its deadlines.
+6. **Outbound only (A2).** No builtin binds, listens or accepts. A UDP channel is connected, so the
+   kernel delivers only datagrams from the granted address and port; its local port is chosen by the
+   kernel. `tests/unit/no_listener_api.py` is unchanged and still passes.
 
-- **Bytes** (cumulative, never released): every byte sent and every byte received through any
-  connection of the authority. Sends are checked before any system call; receives read at most one
-  byte more than the remaining budget, so a response that does not fit is detected and refused, not
-  truncated into something that looks complete.
-- **Live connections**: reserved by `tcp_connect` and `udp_open` before the descriptor is created,
-  released exactly once when it is closed or poisoned, including when the connect itself fails.
+Ignoring the result of a send is warning CWE-252. The receive builtins are input sources for the D1
+input-label analysis. No network builtin is allowed in a route's loader or policy.
 
-### 5.2 Error mapping (Linux)
+### 5.1 Error mapping (Linux)
 
 | errno | HostError |
 |---|---|
@@ -134,56 +150,93 @@ a route's loader or policy (they are not in `rt_effect_builtin`'s allow-list).
 | `ETIMEDOUT` | `HOST_TIMED_OUT` |
 | `ECONNRESET`, `EPIPE`, `ENOTCONN` | `HOST_PEER_CLOSED` |
 | `EACCES`, `EPERM` | `HOST_PERMISSION_DENIED` |
-| `EAFNOSUPPORT`, `EPROTONOSUPPORT`, `ESOCKTNOSUPPORT`, `ENOSYS`, `EINVAL` from `socket` | `HOST_UNSUPPORTED` |
+| `EAFNOSUPPORT`, `EPROTONOSUPPORT`, `ESOCKTNOSUPPORT`, `ENOSYS`, and `EINVAL` from `socket` | `HOST_UNSUPPORTED` |
 | `ENOMEM`, `ENOBUFS`, `EMFILE`, `ENFILE`, `EADDRNOTAVAIL` | `HOST_RESOURCE_EXHAUSTED` |
 | `EMSGSIZE` | `HOST_LIMIT_EXCEEDED` |
 | anything else | `HOST_PLATFORM_FAILURE` |
 
 The platform's error number is never returned to the program.
 
-## 6. Linux binding
+### 5.2 Linux binding
 
-Both backends make the same decisions in the same order: the C runtime
-(`runtime/capstan_rt.h`, section "Network clients") and the C-free native runtime
-(`lib/native/rt.cap`, section "network clients"), over one-system-call intrinsics in
-`compiler/native.cap`.
+Both backends make the same decisions in the same order: the C runtime (`runtime/capstan_rt.h`,
+section "Network clients") and the C-free native runtime (`lib/native/rt.cap`, section "network
+clients"), over one-system-call intrinsics in `compiler/native.cap`.
 
 | System call | Used for | Handling |
 |---|---|---|
-| `socket(AF_INET, SOCK_STREAM or SOCK_DGRAM, SOCK_NONBLOCK, SOCK_CLOEXEC)` | connect, open | descriptor never visible; closed on every failed path |
+| `socket(AF_INET6 or AF_INET, SOCK_STREAM or SOCK_DGRAM, SOCK_NONBLOCK, SOCK_CLOEXEC)` | connect, open | descriptor never visible; closed on every failed path |
 | `connect` | connect, open | `EINPROGRESS` and `EINTR` lead to a readiness wait; an immediate result is accepted |
-| `poll` | every wait | finite timeout computed from the absolute deadline each time round; `EINTR` recomputes |
+| `poll` | every wait | finite timeout computed from the absolute deadline each time round |
 | `getsockopt(SO_ERROR)` | connect completion | writability alone is not success (contract §6.1) |
 | `sendmsg` (`MSG_NOSIGNAL`, `MSG_DONTWAIT`) | send | exact progress; zero progress is failure |
-| `recvmsg` (`MSG_DONTWAIT`) | receive | `MSG_TRUNC` drops a long datagram; any control data is a protocol violation |
+| `recvmsg` (`MSG_DONTWAIT`) | receive | `MSG_TRUNC` drops a long datagram |
 | `close` | close, poison | exactly once |
 
 The native backend reuses the existing `sendmsg`, `recvmsg` and `poll` intrinsics and adds three:
 `socket`, `connect` of a prepared address, and `getsockopt(SO_ERROR)`. The address structure is
 built in checked Capstan.
 
-**Unsupported kernels fail closed.** If `socket` reports that the family or the flags are not
-supported (`EAFNOSUPPORT`, `EINVAL` for kernels before `SOCK_NONBLOCK`, `ENOSYS` under a seccomp
-filter), the connection is poisoned with `HOST_UNSUPPORTED` and nothing is retried in a weaker mode.
-On platforms other than Linux the issuers give `none` (C backend); the native backend is Linux
-x86-64 only.
+**Unsupported kernels fail closed.** If `socket` reports that the family or flags are not supported
+(`EAFNOSUPPORT` on a kernel without IPv6, `EINVAL` before `SOCK_NONBLOCK`, `ENOSYS` under a seccomp
+filter), the connection is poisoned with `HOST_UNSUPPORTED`; nothing is retried in a weaker mode, and
+IPv6 never silently falls back to IPv4. On other platforms the C backend's issuers give `none`; the
+native backend is Linux x86-64 only.
+
+## 6. The authenticated layer (`lib/net/sealed.cap`)
+
+Applications talk to a peer through a sealed association: a transport connection plus a
+`SeachestAeadKey` both ends already hold, and a direction label. Key establishment is not part of
+v0.1: the key comes from the application (Aldis's own handshake, or a key provisioned in advance, as
+NS's "first contact" note expects); TLS is a next step.
+
+### 6.1 Frame grammar (net-sealed/1)
+
+```
+frame  = header sealed
+header = version:u8 (= 1)  flags:u8 (= 0)  length:u16be  sequence:u64be      ; 12 bytes
+sealed = Seachest AEAD output (IV || ciphertext || tag) of exactly `length` bytes
+```
+
+- The header is the AEAD's associated data, together with the association's direction label, so a
+  frame cannot be moved between directions, associations or positions in the sequence.
+- `version` must be 1, `flags` must be 0 (reserved bits refused), `length` must be 28..65,507 minus
+  the header and must equal the bytes that follow (datagrams) or be read exactly (TCP records).
+- `sequence` must be greater than the last accepted one: replays and reordering are refused.
+- The plaintext is the application's message, which the application then parses with its own
+  declared grammar; the sealed layer gives it as `Tainted`.
+
+### 6.2 Responses
+
+| What arrives | Datagram (UDP) | Record (TCP) |
+|---|---|---|
+| Wrong version, flags or length, before authentication | dropped, counted as an unauthenticated event | connection closed (the stream cannot be resynchronised), counted |
+| Fails authentication | dropped, counted (NS6); the association continues | connection closed, counted |
+| Authenticates, but replays or goes back in sequence | association closed, security event (NS3) | association closed, security event |
+| Authenticates and is in sequence | delivered, `Tainted` | delivered, `Tainted` |
+
+Security events are counted per association and in total, and recorded at most once per second per
+association, so an attacker cannot turn them into a flood. What an investigation then does, and who
+receives it, is the program's and Schooner's (#896's "investigations" item).
 
 ## 7. Tests
 
-`tests/net/` builds each test program from both backends and runs it against local peers
-implemented in Python on 127.0.0.1 (with `"loopback"` authorities), checking:
+`tests/net/` builds each test program from both backends and runs it against local peers written in
+Python on `::1` and `127.0.0.1` (with `"loopback"` authorities):
 
-- issue: address parsing (leading zeros, short and long forms, out-of-range octets), every address
-  class against every `reach`, port and budget ranges; compile-time rejection of an issuer outside
-  `main`, a non-literal `reach`, and a computed receive bound;
-- TCP: a round trip; a refused connection (`NET_REFUSED`, no live reservation left behind); a peer
-  that accepts and says nothing (receive gives `""` at the deadline, stream intact); a slow peer that
-  sends one byte at a time (one absolute deadline ends the exchange); a peer that never reads (send
-  times out and poisons); an oversized response (`HOST_LIMIT_EXCEEDED`, bytes discarded); the peer
-  closing (`none`, `HOST_PEER_CLOSED`); the live-connection budget and its release; revocation by
-  closing the authority; a deadline from a closed clock;
-- UDP: a round trip; a datagram longer than the bound is dropped whole; a refused port
-  (ICMP port unreachable) poisons with `NET_REFUSED`; the byte budget;
+- issue: canonical and non-canonical IPv6 and IPv4 text, every class against every `reach`, port and
+  budget ranges; compile-time rejection of an issuer outside `main`, a non-literal `reach`, a
+  computed receive bound, and a raw receive outside `lib/net/`;
+- TCP: a round trip; a refused connection (`NET_REFUSED`, no reservation left behind); a peer that
+  accepts and says nothing (`""` at the deadline, stream intact); a slow peer sending one byte at a
+  time (one absolute deadline ends the exchange); a peer that never reads (send times out and
+  poisons); an oversized response (`HOST_LIMIT_EXCEEDED`, bytes discarded); the peer closing; the
+  live-connection budget and its release; revocation; a deadline from a closed clock;
+- UDP: a round trip; a datagram longer than the bound dropped whole; a closed port poisons with
+  `NET_REFUSED`; the byte budget;
+- sealed layer: round trips; forged, truncated, wrong-version, reserved-bit and wrong-direction
+  datagrams dropped and counted with the association intact; a replayed authentic datagram closes
+  the association with a security event;
 - unsupported kernel: the program runs under a seccomp filter (a small C launcher in the test) that
   makes `socket` fail with `ENOSYS`, and must report `HOST_UNSUPPORTED` with no handle leaked.
 
@@ -194,17 +247,24 @@ sends are all-or-poison), no affine ownership (`host_close` is idempotent and in
 unclosed handle keeps its descriptor until exit). New here: two error variants, `NET_REFUSED` and
 `NET_UNREACHABLE`, which a later contract revision should adopt or map.
 
-## 9. Next steps
+## 9. Trust and what is not claimed
 
-1. **DNS.** A resolver capability bound to named hosts, returning addresses that are then checked
-   against the same class policy, so rebinding to a private address is refused at connect time;
-   the resolver itself over this UDP/TCP layer, with bounded, tainted parsing in Capstan.
-2. **TLS 1.3 client** in Capstan over Seachest, with the hybrid P-384 + ML-KEM-1024 key exchange
-   Aldis P12 needs, certificate verification that cannot be switched off by ordinary code, and the
-   authority carrying the expected server name or pinned key.
-3. **IPv6**, with the same strict parsing and class table (loopback, ULA, link-local, multicast,
-   IPv4-mapped forms resolved to their IPv4 class).
+The kernel's TCP/IP stack is trusted to deliver only what the connected peer address sent, and is
+not proved. The reservation of raw receives for `lib/net/` is a path rule, as strong as the review
+of what is put in that directory, until the directory is pinned the way Seachest's is. Nothing here
+proves NS1–NS2: the parsers are written to be provable, and the proofs are a next step.
+
+## 10. Next steps
+
+1. **HOL4 proofs** of the address parsers and the frame parser (NS2): total, accepting exactly the
+   canonical forms and the grammar.
+2. **DNS.** A resolver capability bound to named hosts, returning addresses checked against the same
+   class table, so rebinding to a private address is refused at connect time; the resolver itself
+   over this transport, with a total parser for its responses.
+3. **TLS 1.3 client** in Capstan over Seachest, with the hybrid P-384 + ML-KEM-1024 key exchange
+   Aldis P12 needs, certificate verification that ordinary code cannot switch off, and the authority
+   carrying the expected server name or pinned key; then the sealed layer's key from its exporter.
 4. **Server sockets** only through a declared entry point with a policy (R1/R2 of
-   PROTECTED-BY-DEFAULT), and `tests/unit/no_listener_api.py` changed with it.
-5. **Attenuation** (`net_attenuate(auth, max_bytes, max_live)` giving a smaller child authority), a
-   multi-handle readiness wait, and swapping `Deadline` for the time lane's type.
+   PROTECTED-BY-DEFAULT), with `tests/unit/no_listener_api.py` changed with them.
+5. **A build option without IPv4**, pinning `lib/net/` like Seachest, attenuation of authorities,
+   a multi-handle readiness wait, and swapping `Deadline` for the time lane's type.
