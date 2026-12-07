@@ -1,12 +1,12 @@
 // expect: route GET / is public, so what its handler 'home' returns is served to anyone, but it can hold Record, which is not a public struct
 // spec: decl.route
-// R3: what is served is looked through: here a public struct's field holds an enum that carries a Record.
+// R3: what is served is looked through: here a public struct's field holds a public enum that carries a Record.
 struct Request { string user; int id; }
 struct HomeArgs { string user; }
 public policy Anyone(string user) { return true; }
 HomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }
 struct Record { int id; string owner; }
-enum Slot { Empty, Full(Record r) }
+public enum Slot { Empty, Full(Record r) }
 public struct Page { string title; Slot slot; }
 Page home(string user) { return new Page{title: user, slot: Slot.Empty}; }
 route GET "/" public policy Anyone load load_home handle home;

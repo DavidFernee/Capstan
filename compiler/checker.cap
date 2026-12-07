@@ -4467,16 +4467,17 @@ string pe_effect_node(Checker c, Node n, Map<int> seen) {
     return "";
 }
 
-// R3: behind a public entry point, a struct's fields can be read or changed only under a grant,
-// unless the struct is a `public struct`, the recorded decision that its contents may be served
-// without authorisation. The walk follows the same code as R2: helpers, methods, constants'
-// initialisers, and protected functions whose policy is public (anyone can obtain that grant).
-// A public route's loader is walked too, since what it puts in the policy's arguments reaches the
-// handler; there, reads of the request (exempt, the loader's parameter type) are what a loader is for.
-// Policies are not followed: an access decision reads the data it decides on, and a handler learns
-// only whether the grant was given (one bit per request). That is inherent in authorisation, and
-// it is what the policy's author decided to reveal. A protected function behind any other policy
-// holds a real grant. Returns a description of the first field reached, or "".
+// R3: behind a public entry point, a struct's fields, and the payload of an enum that carries values,
+// can be read or changed only under a grant, unless the type is declared `public struct` or `public
+// enum`, the recorded decision that its contents may be served without authorisation. The walk
+// follows the same code as R2: helpers, methods, constants' initialisers, and protected functions
+// whose policy is public (anyone can obtain that grant). A public route's loader is walked too, since
+// what it puts in the policy's arguments reaches the handler; there, reads of the request (exempt, the
+// loader's parameter type) are what a loader is for. A public policy evaluated with authorize is
+// walked: its answer is open to anyone. Other policies are not followed: an access decision reads the
+// data it decides on, and a handler learns only whether the grant was given (one bit per request),
+// which the policy's author decided to reveal. A protected function behind any other policy holds a
+// real grant. Returns a description of the first data reached, or "".
 string pd_data_fn(Checker c, Node f, string exempt, Map<int> seen) {
     if (seen.has(f.s)) { return ""; }
     seen.set(f.s, 1);
@@ -4490,6 +4491,32 @@ string pd_data_fn(Checker c, Node f, string exempt, Map<int> seen) {
 }
 
 string pd_data_node(Checker c, Node n, string exempt, Map<int> seen) {
+    // a match on an enum that carries values reads its payload (and its variant, which is data too);
+    // an enum without payloads is a plain value, like an int constant
+    if (n.k == N_MATCH && n.kids.len() > 0) {
+        Type mt = ty_of(n.kids[0]);
+        // in a loader, an enum read from the request is the request's own data
+        bool from_request = false;
+        Node root = n.kids[0];
+        while ((root.k == N_GETF || root.k == N_INDEX) && root.kids.len() > 0) {
+            Type rt0 = ty_of(root.kids[0]);
+            if (rt0.k == TY_STRUCT && rt0.name == exempt && exempt != "") { from_request = true; }
+            root = root.kids[0];
+        }
+        if (mt.k == TY_ENUM && !from_request && !pd_public_enum(c, mt.name) && !pd_simple_enum(c, mt.name, seen)) {
+            return "the payload of " + mt.name + ", which is not a public enum";
+        }
+    }
+    // a public policy's answer is open to anyone, so what it reads is served one bit at a time
+    if (n.k == N_AUTHORIZE) {
+        if (let q = c.policies.get(n.s)) {
+            if (q.s2 == "public" && !seen.has("policy:" + q.s) && q.kids.len() > q.n) {
+                seen.set("policy:" + q.s, 1);
+                string r = pd_data_node(c, q.kids[q.n], exempt, seen);
+                if (r != "") { return r; }
+            }
+        }
+    }
     if (n.k == N_GETF && n.kids.len() > 0) {
         Type bt = ty_of(n.kids[0]);
         if (bt.k == TY_STRUCT && bt.name != exempt && !pd_public_struct(c, bt.name)) {
@@ -4528,13 +4555,33 @@ string pd_data_node(Checker c, Node n, string exempt, Map<int> seen) {
     return "";
 }
 
+// The declaration that would allow what pd_data_fn found.
+string pd_fix(string found) {
+    if (found.len() >= 13 && found.slice(found.len() - 13, found.len()) == "a public enum") { return "`public enum`"; }
+    return "`public struct`";
+}
+
+// simple_enum, memoised in the walk's seen-set so that many matches on one enum scan it once.
+bool pd_simple_enum(Checker c, string name, Map<int> seen) {
+    if (let known = seen.get("simple:" + name)) { return known == 1; }
+    bool plain = simple_enum(c, name);
+    if (plain) { seen.set("simple:" + name, 1); } else { seen.set("simple:" + name, 0); }
+    return plain;
+}
+
+bool pd_public_enum(Checker c, string name) {
+    if (let en = c.enums.get(name)) { return en.s2 == "public"; }
+    return false;
+}
+
 bool pd_public_struct(Checker c, string name) {
     if (let st = c.structs.get(name)) { return st.s2 == "public"; }
     return false;
 }
 
-// The first struct in t that is not a public struct, looking through optionals, collections and
-// enum payloads (each enum once), or "". What a public route's handler returns is served to anyone.
+// The first struct in t that is not a public struct, or enum that carries values and is not a public
+// enum, looking through optionals, collections, public structs' fields and public enums' payloads
+// (each type once), or "". What a public route's handler returns is served to anyone.
 string pd_type_c(Checker c, Type t, Map<int> seen) {
     if (t.k == TY_STRUCT) {
         if (!pd_public_struct(c, t.name)) { return t.name; }
@@ -4551,8 +4598,10 @@ string pd_type_c(Checker c, Type t, Map<int> seen) {
         return "";
     }
     if (t.k == TY_ENUM) {
+        // each enum is judged once: a plain or public one is walked, a carrying private one ends the walk
         if (seen.has("enum:" + t.name)) { return ""; }
         seen.set("enum:" + t.name, 1);
+        if (!pd_public_enum(c, t.name) && !simple_enum(c, t.name)) { return t.name; }
         if (let en = c.enums.get(t.name)) {
             for (int v = 0; v < en.kids.len(); v += 1) {
                 Node vn = en.kids[v];
@@ -4661,7 +4710,7 @@ void check_routes(Checker c, List<Node> decls) {
                         if (rq.k == TY_STRUCT) { exempt = rq.name; }
                         string dat = pd_data_fn(c, l, exempt, new Map<int>());
                         if (dat != "") {
-                            error_at(c.ctx, ln, "CWE-862", "route " + key + " is public, so its loader '" + l.s + "' runs for anyone, without authorisation, and what it builds reaches the handler, but it reads or changes " + dat + "; declare the type `public struct` if its contents may be served to anyone");
+                            error_at(c.ctx, ln, "CWE-862", "route " + key + " is public, so its loader '" + l.s + "' runs for anyone, without authorisation, and what it builds reaches the handler, but it reads or changes " + dat + "; declare the type " + pd_fix(dat) + " if its contents may be served to anyone");
                         }
                     }
                 }
@@ -4710,11 +4759,13 @@ void check_routes(Checker c, List<Node> decls) {
                     // R3: and so its data is served to anyone
                     string dat = pd_data_fn(c, h, "", new Map<int>());
                     if (dat != "") {
-                        error_at(c.ctx, hn, "CWE-862", "route " + key + " is public, so its handler '" + h.s + "' runs for anyone, without authorisation, but it reads or changes " + dat + "; declare the type `public struct` if its contents may be served to anyone, or do this in a protected function");
+                        error_at(c.ctx, hn, "CWE-862", "route " + key + " is public, so its handler '" + h.s + "' runs for anyone, without authorisation, but it reads or changes " + dat + "; declare the type " + pd_fix(dat) + " if its contents may be served to anyone, or do this in a protected function");
                     }
                     string served = pd_type_c(c, ty_of(h), new Map<int>());
                     if (served != "") {
-                        error_at(c.ctx, hn, "CWE-862", "route " + key + " is public, so what its handler '" + h.s + "' returns is served to anyone, but it can hold " + served + ", which is not a public struct");
+                        string skind = "struct";
+                        if (c.enums.has(served)) { skind = "enum"; }
+                        error_at(c.ctx, hn, "CWE-862", "route " + key + " is public, so what its handler '" + h.s + "' returns is served to anyone, but it can hold " + served + ", which is not a public " + skind);
                     }
                 }
                 if (let q = resp) {
