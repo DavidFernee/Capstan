@@ -1,0 +1,7 @@
+- Docs train, 7 December 2026 (docs lane), working through requests posted on #25 since 2 December:
+  - `docs/SPEC.md`: R1–R3 behind public routes (#885, #900, #891), `public struct` and `public enum` (#893), D1 input labels (#897), credentials refused in comments (CWE-615, #888) and the new `validate_path` segment rules (#890); `docs/STDLIB-V06.md` follows.
+  - `AUTH-FORMS-RFC.md` Amendment 1: cookieless sessions (MM-D1), threshold recovery by approved key wrapping, Shackle owning WebAuthn, the CWE-916 gaps, and open question Q17 on PBKDF2 under the ASD-only rule; `VAULT-RFC.md` P6 and V2 point to Shackle.
+  - `CLASSIFICATION-RFC.md` records D1 and D2 as CL-D12 and CL-D13, and §5.1 labels undeclared input at the project's level; `CCAM-JSON-DECODER.md` follows D-G1-1 and the I02 v0.1.0 ceilings; `G0-CONSOLIDATED-ACCEPTANCE.md` points to the merged G0 acceptance.
+  - Seachest: stage L8, RSA verification only (ID-D7), in the module design; the admissibility policy links the Security Policy and status; Security Policy §13 records no degraded mode and per-environment entropy assessment.
+  - `CWE-TOP25-ASSURANCE-PLAN.md` rewritten for the goal of all 25 (#861), with standing and layers from the atlas.
+  - `DESIGN-MAP.md`, `STATUS.md`, `README.md` and `docs/schooner/ARCHITECTURE.md` point to Seachest, the authentication and classification designs, Mainmast, Schooner's RFC suite, Helm H0-C and Aldis.
