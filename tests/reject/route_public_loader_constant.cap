@@ -1,0 +1,12 @@
+// expect: route GET / is public, so its loader 'load_home' runs for anyone, without authentication, but it reaches a reference to constant 'HITS', through which it could be changed; the handler could change it without a grant
+// spec: decl.route
+// R2: a public route's loader may not hand the handler a reference to a constant, through which it could change state that outlives the request without a grant.
+struct Request { string user; int id; }
+public struct Counter { int n; }
+const Counter HITS = new Counter{n: 0};
+struct HomeArgs { string user; Counter c; }
+public policy Anyone(string user, Counter c) { return true; }
+HomeArgs? load_home(Request r) { return new HomeArgs{user: r.user, c: HITS}; }
+string home(string user, Counter c) { c.n = c.n + 1; return "visits " + int_to_str(c.n); }
+route GET "/" public policy Anyone load load_home handle home;
+int main() { return 0; }
