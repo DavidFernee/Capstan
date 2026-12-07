@@ -250,7 +250,7 @@ class Parser:
     # -- types (stage 0 only needs to skip them) --
     def parse_type(self):
         name = self.ident()
-        if name in GENERIC_WORDS:
+        if name in GENERIC_WORDS and (name != "Html" or self.at("<")):
             self.eat("<"); self.parse_type(); self.eat(">")
         if self.at("?"):
             self.p += 1
