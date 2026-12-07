@@ -40,9 +40,12 @@ where they differ, [SPECIFICATION.md](SPECIFICATION.md) is current.
   full in the drafts.
 - **Proved:** the 15 purely symbolic theorems, and the symbolic half of 5 more that also need a proof
   on the code. Checked in HOL4 (commit 30ccc21, Poly/ML 5.7.1) with no `cheat` and no hypotheses.
-- **Computational framework:** started. Distributions, Shoup's difference lemma, the hybrid argument
-  and the hybrid KEM combiner theorem for passive security are proved in HOL4.
-- **Next:** the CCA version of the combiner, then the milestones in the [roadmap](ROADMAP.md).
+- **Computational:** all 33 computational theorems have machine-checked proofs (P13.2 and C.1 in
+  part), on a game-based framework built for them in HOL4, including the hybrid KEM combiner
+  against active attackers. Most are proved for the cryptographic step the protocol performs;
+  see the register for which, and [hol4/README.md](hol4/README.md) for the limits.
+- **Next:** multi-session and active-attacker versions of the protocol theorems, Shamir sharing
+  for P13.2, the random-function part of C.1, then the milestones in the [roadmap](ROADMAP.md).
 
 ## HOL4 and the Capstan HOL kernel
 
