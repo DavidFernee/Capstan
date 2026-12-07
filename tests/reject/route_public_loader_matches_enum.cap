@@ -1,0 +1,21 @@
+// expect: route GET / is public, so its loader 'load_home' runs for anyone, without authorisation, and what it builds reaches the handler, but it reads or changes the payload of Account, which is not a public enum; declare the type `public enum` if its contents may be served to anyone
+// spec: decl.route
+// R3: a public route's loader may match enums read from its request, but not any other enum that
+// carries values.
+struct Request { string user; int id; }
+struct HomeArgs { string user; }
+public policy Anyone(string user) { return true; }
+enum Account { Active(int id, string password), Closed }
+const Account FIRST = Account.Active(1, "hunter2");
+HomeArgs? load_home(Request r) {
+    match (FIRST) {
+        case Active(i, pw) { return new HomeArgs{user: pw}; }
+        case Closed { return new HomeArgs{user: r.user}; }
+    }
+}
+string home(string user) { return user; }
+route GET "/" public policy Anyone load load_home handle home;
+int main() {
+    if (let h = load_home(new Request{user: "bob", id: 0})) { println(home(h.user)); }
+    return 0;
+}
