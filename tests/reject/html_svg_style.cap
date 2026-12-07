@@ -1,0 +1,10 @@
+// expect: escape_html() output lands where the HTML context cannot be followed, where HTML escaping does not stop script injection; use it only in element text or a quoted, non-URL, non-event attribute
+// spec: types.html builtins.escapers
+// CWE-79: inside svg (foreign content), style is not raw text; the scan stops following.
+int main() {
+    if (let t = read_line(65536)) {
+        Html page = "<svg><style><img title=\"</style>\" onerror=\"" + escape_html(t) + "\" src=x>";
+        bool ok = write_html_file("p.html", page);
+    }
+    return 0;
+}

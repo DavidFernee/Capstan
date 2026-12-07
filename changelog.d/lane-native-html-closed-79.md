@@ -10,3 +10,9 @@
   - `+=` on `Html` is scanned too.
   - **A differential test against html5lib** (a WHATWG parser) checks that every accepted join places escaped text safely.
   - Seven more reject tests.
+- **After a second review:**
+  - An end tag inside raw text or RCDATA counts only when its name is followed by whitespace, `/` or `>` (`</scriptx>` doesn't close a script).
+  - Foreign content (`svg`, `math`), `select`, `noscript`, `template` and `frameset` aren't followed, so escaped text after them is refused.
+  - `to_text()` of an `int` or `bool` is scanned like `int_to_str()`; digits are allowed in quoted non-event attributes, and a number or truth value is refused where it could finish an end tag or form a tag name or comment.
+  - The differential test counts a marker the parser drops as safe, and its vocabulary adds run-on end tags, foreign content, `select`, CDATA and number and truth-value parts.
+  - Nine more reject tests; `html_set_to_attribute` now tests the `to` attribute outside `svg`, since inside `svg` the scan stops following altogether.

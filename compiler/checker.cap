@@ -503,120 +503,16 @@ void check_bitwise_grouping(Checker c, Node e) {
     }
 }
 
-// ---- HTML contexts (CWE-79) ----------------------------------------------------
-//
-// escape_html() makes text safe in element content and inside a quoted attribute value. It does
-// not make it safe in an unquoted attribute, a URL or event-handler attribute, or a script,
-// style or comment block. When escaped text is joined to literal HTML in one expression, the
-// literal text before it is parsed to find its context. Across statements, every value of type
-// Html is complete markup (check_html_values), so the context at any later join is known from the
-// literals in that join alone.
-
-bool is_escape_html(Node e) {
-    return e.k == N_CALL && e.s == "escape_html";
-}
-
-// String literals are stored escaped for C; undo the escapes that matter here.
-string c_unescape(string s) {
-    string out = "";
-    int i = 0;
-    while (i < s.len()) {
-        int ch = s.at(i);
-        if (ch == '\\' && i + 1 < s.len()) {
-            int nx = s.at(i + 1);
-            if (nx >= '0' && nx <= '7') {
-                out = out + "?";
-                i += 4;
-            } else {
-                out = out + s.slice(i + 1, i + 2);
-                i += 2;
-            }
-        } else {
-            out = out + s.slice(i, i + 1);
-            i += 1;
-        }
-    }
-    return out;
-}
-
-// The text an HTML expression produces before its last part: literals as written, anything
-// else as neutral text.
-string html_prefix(Node e) {
-    if (e.k == N_STR) { return c_unescape(e.s); }
-    if (e.k == N_BIN && e.s == "+") { return html_prefix(e.kids[0]) + html_prefix(e.kids[1]); }
-    return "x";
-}
-
-string lower_ascii(string s) {
-    string out = "";
-    for (int i = 0; i < s.len(); i += 1) {
-        int ch = s.at(i);
-        if (ch >= 'A' && ch <= 'Z') { out = out + char_str(ch + 32); } else { out = out + s.slice(i, i + 1); }
-    }
-    return out;
-}
-
-int last_index(string s, string needle) {
-    int found = -1;
-    for (int i = 0; i + needle.len() <= s.len(); i += 1) {
-        if (s.slice(i, i + needle.len()) == needle) { found = i; }
-    }
-    return found;
-}
-
-bool is_name_ch(int ch) {
-    return (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '-' || ch == '_' || ch == ':';
-}
-
-// Why text appended after `prefix` is not in a context escape_html() protects, or "" if it is.
-string html_context(string prefix) {
-    string p = lower_ascii(prefix);
-    if (last_index(p, "<script") > last_index(p, "</script")) { return "inside a <script> element"; }
-    if (last_index(p, "<style") > last_index(p, "</style")) { return "inside a <style> element"; }
-    if (last_index(p, "<!--") > last_index(p, "-->")) { return "inside an HTML comment"; }
-    int lt = last_index(p, "<");
-    if (lt <= last_index(p, ">")) { return ""; }
-    // Inside a tag: find whether the end is within a quoted attribute value, and which.
-    int quote = 0;
-    int qstart = -1;
-    for (int i = lt + 1; i < p.len(); i += 1) {
-        int ch = p.at(i);
-        if (quote == 0 && (ch == '"' || ch == '\'')) {
-            quote = ch;
-            qstart = i;
-        } else if (quote != 0 && ch == quote) {
-            quote = 0;
-        }
-    }
-    if (quote == 0) { return "inside a tag but not inside a quoted attribute value"; }
-    int k = qstart - 1;
-    while (k > lt && p.at(k) == ' ') { k -= 1; }
-    if (k <= lt || p.at(k) != '=') { return "inside a tag but not inside a quoted attribute value"; }
-    k -= 1;
-    while (k > lt && p.at(k) == ' ') { k -= 1; }
-    int nend = k + 1;
-    while (k > lt && is_name_ch(p.at(k))) { k -= 1; }
-    string attr = p.slice(k + 1, nend);
-    if (attr.len() > 2 && attr.slice(0, 2) == "on") { return "in the event-handler attribute '" + attr + "'"; }
-    List<string> urls = new List<string>();
-    urls.push("href"); urls.push("src"); urls.push("action"); urls.push("formaction"); urls.push("srcdoc"); urls.push("style");
-    urls.push("xlink:href"); urls.push("data"); urls.push("poster"); urls.push("background"); urls.push("cite"); urls.push("codebase");
-    urls.push("ping"); urls.push("manifest"); urls.push("lowsrc"); urls.push("srcset"); urls.push("dynsrc"); urls.push("longdesc");
-    urls.push("usemap"); urls.push("xmlns"); urls.push("archive"); urls.push("classid"); urls.push("profile"); urls.push("http-equiv");
-    for (int u = 0; u < urls.len(); u += 1) {
-        if (attr == urls[u]) { return "in the URL or style attribute '" + attr + "'"; }
-    }
-    return "";
-}
-
 // ---- HTML context (CWE-79) ---------------------------------------------------------------------
 //
 // An Html join is scanned part by part with a tokenizer that follows the HTML parsing algorithm as
 // far as contexts go: text, a tag and its attribute names, quoted and unquoted values (a '>' inside
 // a quoted value does not end the tag), comments (closed by "-->" or "--!>", or at once by "<!-->"),
-// markup declarations, end tags, the raw-text elements (script, style, xmp, iframe, noembed,
-// noframes, noscript; plaintext never ends) and the escapable raw-text elements (textarea, title).
-// Inside script, "<!--" can make "</script>" not close it, so the scan gives up there. Literal parts
+// markup declarations, end tags (an appropriate end tag needs whitespace, '/' or '>' after its
+// name), the raw-text elements (script, style, xmp, iframe, noembed, noframes) and the escapable
+// raw-text elements (textarea, title). The scan gives up (and refuses what follows) where the
+// algorithm changes mode in ways it does not model: "<!--" inside script, plaintext, foreign
+// content (svg, math), select, noscript, template and frameset. Literal parts
 // drive the scan; a part that is not a literal is allowed only where its content cannot change the
 // context:
 //   escape_html() or int_to_str(): element text, textarea or title content, or a quoted value of an
@@ -643,7 +539,11 @@ const int HS_COMMENT = 12;
 const int HS_BOGUS = 13;        // "<?..." or "<!..." up to '>'
 const int HS_RAW = 14;          // script, style, ...: up to "</name"
 const int HS_RCDATA = 15;       // textarea, title: up to "</name"
-const int HS_LOST = 16;         // a state the scan does not follow (script double-escaping, plaintext)
+// HS_LOST: a state the scan does not follow (script double-escaping, plaintext, foreign content,
+// select, noscript). HS_RAW_END: "</name" seen inside raw text or RCDATA, an end tag only if the
+// next character is whitespace, '/' or '>'.
+const int HS_LOST = 16;
+const int HS_RAW_END = 17;
 
 struct HtmlScan {
     int st;
@@ -651,9 +551,10 @@ struct HtmlScan {
     string attr;                // the attribute being read
     bool end_tag;
     string buf;                 // recent characters, for comment and raw-text ends
+    int inner;                  // HS_RAW or HS_RCDATA, while in HS_RAW_END
 }
 
-HtmlScan html_scan_new() { return new HtmlScan{st: HS_TEXT, tag: "", attr: "", end_tag: false, buf: ""}; }
+HtmlScan html_scan_new() { return new HtmlScan{st: HS_TEXT, tag: "", attr: "", end_tag: false, buf: "", inner: 0}; }
 
 bool html_ws(int ch) { return ch == ' ' || ch == 9 || ch == 10 || ch == 12 || ch == 13; }
 bool html_alpha(int ch) { return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z'); }
@@ -679,7 +580,13 @@ void html_tag_end(HtmlScan h) {
         h.st = HS_TEXT;
         return;
     }
-    if (t == "script" || t == "style" || t == "xmp" || t == "iframe" || t == "noembed" || t == "noframes" || t == "noscript") {
+    // svg and math switch to foreign content, where these rules differ (CDATA, no raw text);
+    // select has its own insertion mode; noscript parses one way with scripting and another without
+    if (t == "svg" || t == "math" || t == "select" || t == "noscript" || t == "template" || t == "frameset") {
+        h.st = HS_LOST;
+        return;
+    }
+    if (t == "script" || t == "style" || t == "xmp" || t == "iframe" || t == "noembed" || t == "noframes") {
         h.st = HS_RAW;
         return;
     }
@@ -832,9 +739,23 @@ void html_feed(HtmlScan h, int ch) {
             return;
         }
         if (html_ends(h.buf, "</" + h.tag)) {
-            h.st = HS_TAG_NAME;
+            h.inner = st;
+            h.st = HS_RAW_END;
+        }
+        return;
+    }
+    if (st == HS_RAW_END) {
+        // an appropriate end tag needs whitespace, '/' or '>' right after the name
+        if (html_ws(ch) || ch == '/') {
+            h.st = HS_IN_TAG;
             h.end_tag = true;
             h.buf = "";
+        } else if (ch == '>') {
+            h.st = HS_TEXT;
+            h.buf = "";
+        } else {
+            h.st = h.inner;
+            html_keep(h, ch);
         }
         return;
     }
@@ -903,6 +824,7 @@ string html_text_context(HtmlScan h) {
         if (h.tag == "script" || h.tag == "style") { return "inside a <" + h.tag + "> element"; }
         return "";
     }
+    if (st == HS_DECL || st == HS_BOGUS) { return "inside a markup declaration or processing instruction"; }
     return "inside a tag but not inside a quoted attribute value";
 }
 
@@ -920,8 +842,24 @@ void html_parts(Node e, List<Node> out) {
     out.push(e);
 }
 
+// Parts whose text cannot contain markup characters: escape_html()'s result, an int's digits, a
+// bool's word (int_to_str, or to_text of an int or bool, as interpolation writes it).
 bool html_escaped_part(Node p) {
-    return p.k == N_CALL && (p.s == "escape_html" || p.s == "int_to_str");
+    if (p.k == N_CALL && (p.s == "escape_html" || p.s == "int_to_str")) { return true; }
+    Type t = ty_of(p);
+    return t.k == TY_INT || t.k == TY_BOOL;
+}
+
+// A text part ends any end tag a literal had begun inside textarea or title: its letters could
+// complete the name. Refuse that, and after it no end tag is in progress ('<' never appears in it).
+bool html_end_tag_begun(HtmlScan h) {
+    if (h.st == HS_RAW_END) { return true; }
+    if (h.st != HS_RCDATA) { return false; }
+    string want = "</" + h.tag;
+    for (int k = 1; k < want.len(); k += 1) {
+        if (html_ends(h.buf, want.slice(0, k))) { return true; }
+    }
+    return false;
 }
 
 // Scan an Html join (after a complete Html value, if `after_value`), reporting each part placed
@@ -936,12 +874,20 @@ HtmlScan html_scan_join(Checker c, List<Node> parts) {
         }
         Type pt = ty_of(p);
         if (html_escaped_part(p)) {
+            if (html_end_tag_begun(h)) {
+                error_at(c.ctx, p, "CWE-79", "text joined here could complete the end tag the markup before it begins, inside a <" + h.tag + "> element; close the element in the literal");
+                h.st = HS_LOST;
+                continue;
+            }
             string why = html_text_context(h);
+            // digits cannot make a URL or style dangerous, but they stay out of event handlers
+            if (why != "" && p.s != "escape_html" && (h.st == HS_VAL_DQ || h.st == HS_VAL_SQ) && !(h.attr.len() > 2 && h.attr.slice(0, 2) == "on") && ty_of(p).k != TY_BOOL) { why = ""; }
             if (why != "") {
                 string what = "escape_html() output";
-                if (p.s == "int_to_str") { what = "int_to_str() output"; }
+                if (p.k != N_CALL || p.s != "escape_html") { what = "a number or truth value"; }
                 error_at(c.ctx, p, "CWE-79", what + " lands " + why + ", where HTML escaping does not stop script injection; use it only in element text or a quoted, non-URL, non-event attribute");
             }
+            h.buf = "";
             continue;
         }
         if (pt.k == TY_HTML) {

@@ -31,7 +31,13 @@ FRAGMENTS = [
     "<?x>", "</ a>", "<a/title=\"", "<input value=", "<iframe>", "</iframe>", "<noscript>",
     "</noscript>", "<xmp>", "</xmp>", "<a href\\t='", "<set to=\"", "<meta content=\"", "<br>", "<!x>",
     "<p title=\"a <script> tag\">", "&amp;", "<a\\nhref=\"", "<td>", "</td>",
+    # end tags whose names run on, foreign content and other insertion modes
+    "</scriptx>", "</titlex>", "</textareax>", "</styl", "</titl", "</textarea", "<math>", "</math>",
+    "<select>", "</select>", "<template>", "</template>", "<![CDATA[", "]]>", "<!-", "<plaintext>",
 ]
+# Parts that are not literals: (Capstan expression, the text it renders).
+EXPRS = [("to_text(n)", "-12"), ("to_text(m)", "7"), ("int_to_str(n)", "-12"), ("to_text(b)", "true"),
+         ("escape_html(u)", "&lt;u&gt;")]
 SAFE_RAW_CONTAINERS = {"textarea", "title"}
 UNSAFE_CONTAINERS = {"script", "style", "xmp", "iframe", "noembed", "noframes", "noscript", "plaintext"}
 URLISH = {"href", "src", "action", "formaction", "srcdoc", "style", "xlink:href", "data", "poster",
@@ -95,7 +101,8 @@ def safe_placement(page):
                 ok[0] = False
 
     visit(tree, [])
-    return ok[0] and found[0] >= 1
+    # a marker the parser dropped, or one in a duplicate attribute it discarded, reaches no context
+    return ok[0]
 
 
 def main():
@@ -106,11 +113,17 @@ def main():
     with tempfile.TemporaryDirectory() as d:
         src = os.path.join(d, "h.cap")
         for _ in range(count):
-            before = [rng.choice(FRAGMENTS) for _ in range(rng.randint(0, 5))]
-            after = [rng.choice(FRAGMENTS) for _ in range(rng.randint(0, 4))]
-            parts = [f'"{capstan_literal(f)}"' for f in before] + ["escape_html(t)"] + [f'"{capstan_literal(f)}"' for f in after]
+            def piece():
+                if rng.random() < 0.15:
+                    return rng.choice(EXPRS)
+                f = rng.choice(FRAGMENTS)
+                return (f'"{capstan_literal(f)}"', literal_bytes(f))
+            before = [piece() for _ in range(rng.randint(0, 5))]
+            after = [piece() for _ in range(rng.randint(0, 4))]
+            parts = [e for e, _ in before] + ["escape_html(t)"] + [e for e, _ in after]
             expr = " + ".join(parts)
-            prog = ("int main() {\n    Tainted t = taint(\"" + MARK + "\");\n    Html page = " + expr + ";\n"
+            prog = ("int main() {\n    Tainted t = taint(\"" + MARK + "\");\n    Tainted u = taint(\"<u>\");\n"
+                    "    int n = 0 - 12;\n    int m = 7;\n    bool b = true;\n    Html page = " + expr + ";\n"
                     "    bool ok = write_html_file(\"/tmp/capstan-oracle.html\", page);\n    return 0;\n}\n")
             with open(src, "w") as fh:
                 fh.write(prog)
@@ -118,7 +131,7 @@ def main():
             if r.returncode != 0:
                 continue
             accepted += 1
-            page = "".join(literal_bytes(f) for f in before) + MARK + "".join(literal_bytes(f) for f in after)
+            page = "".join(r for _, r in before) + MARK + "".join(r for _, r in after)
             if not safe_placement(page):
                 unsafe += 1
                 print("UNSAFE ACCEPTED: " + expr)
