@@ -2829,9 +2829,9 @@ void emit_kernel_entry(NGen g) {
     nhex(g, "0f ba e2 14");                  // bt edx, 20
     nhex(g, "0f 83 a3 00 00 00");            // jnc nocpu
     // Zero five pages at NK_TABLES: PML4, PDPT, PD, the state page, the IDT.
-    nhex(g, "bf 00 00 00 01");               // mov edi, NK_TABLES
-    nhex(g, "b9 00 14 00 00");               // mov ecx, 5120 (dwords)
-    nhex(g, "31 c0 f3 ab");                  // xor eax, eax; rep stosd
+    nhex(g, "bf 00 00 00 01");                // mov edi, NK_TABLES
+    nhex(g, "b9 00 14 00 00");                // mov ecx, 5120 (dwords)
+    nhex(g, "31 c0 f3 ab");                   // xor eax, eax; rep stosd
     nhex(g, "c7 05 00 00 00 01 03 10 00 01"); // PML4[0] = PDPT | present | writable
     nhex(g, "c7 05 00 10 00 01 03 20 00 01"); // PDPT[0] = PD | present | writable
     // PD: 512 pages of 2 MiB identity-mapping the first GiB. Pages in [NX_TEXT_BASE, rx_end)
@@ -2861,12 +2861,12 @@ void emit_kernel_entry(NGen g) {
     // PAE, FXSR and SSE exceptions; the tables; long mode and no-execute; paging, write
     // protection even for the kernel, and the FPU present (EM clear, MP set).
     nhex(g, "0f 20 e0 0d 20 06 00 00 0f 22 e0"); // cr4 |= PAE | OSFXSR | OSXMMEXCPT
-    nhex(g, "b8 00 00 00 01 0f 22 d8");      // cr3 = NK_TABLES
-    nhex(g, "b9 80 00 00 c0 0f 32");         // rdmsr EFER
-    nhex(g, "0d 00 09 00 00 0f 30");         // EFER |= LME | NXE; wrmsr
-    nhex(g, "0f 20 c0 83 e0 fb");            // eax = cr0 & ~EM
-    nhex(g, "0d 03 00 01 80 0f 22 c0");      // cr0 = eax | PG | WP | MP | PE
-    nhex(g, "0f 01 15");                     // lgdt [gdtr]
+    nhex(g, "b8 00 00 00 01 0f 22 d8");          // cr3 = NK_TABLES
+    nhex(g, "b9 80 00 00 c0 0f 32");             // rdmsr EFER
+    nhex(g, "0d 00 09 00 00 0f 30");             // EFER |= LME | NXE; wrmsr
+    nhex(g, "0f 20 c0 83 e0 fb");                // eax = cr0 & ~EM
+    nhex(g, "0d 03 00 01 80 0f 22 c0");          // cr0 = eax | PG | WP | MP | PE
+    nhex(g, "0f 01 15");                         // lgdt [gdtr]
     int gdtr_ref = g.code.len();
     nb32(g, 0);
     nhex(g, "ea");                           // jmp 0x08:entry64
