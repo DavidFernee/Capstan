@@ -508,8 +508,9 @@ void check_bitwise_grouping(Checker c, Node e) {
 // escape_html() makes text safe in element content and inside a quoted attribute value. It does
 // not make it safe in an unquoted attribute, a URL or event-handler attribute, or a script,
 // style or comment block. When escaped text is joined to literal HTML in one expression, the
-// literal text before it is parsed to find its context. Html built in separate statements is
-// not followed (a documented limit in the CWE atlas).
+// literal text before it is parsed to find its context. Across statements, every value of type
+// Html is complete markup (check_html_values), so the context at any later join is known from the
+// literals in that join alone.
 
 bool is_escape_html(Node e) {
     return e.k == N_CALL && e.s == "escape_html";
@@ -608,6 +609,40 @@ string html_context(string prefix) {
     return "";
 }
 
+// Why markup ending in `prefix` is not complete (it leaves a tag, a script or style element or a
+// comment open), or "" if it is.
+string html_open(string prefix) {
+    string p = lower_ascii(prefix);
+    if (last_index(p, "<script") > last_index(p, "</script")) { return "inside a <script> element"; }
+    if (last_index(p, "<style") > last_index(p, "</style")) { return "inside a <style> element"; }
+    if (last_index(p, "<!--") > last_index(p, "-->")) { return "inside an HTML comment"; }
+    if (last_index(p, "<") > last_index(p, ">")) { return "inside a tag"; }
+    return "";
+}
+
+// CWE-79 across statements: every value of type Html is complete markup. An Html expression that
+// becomes a value (bound to a variable or field, returned, passed, stored or written) must not end
+// inside a tag, a script or style element or a comment, so a tag is opened and closed in the one
+// expression that fills it, and the context check at each join sees every literal before it.
+void check_html_values(Checker c, List<Node> decls) {
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node d = decls[i];
+        for (int k = 0; k < d.kids.len(); k += 1) { html_values_walk(c, d.kids[k], false); }
+    }
+}
+
+void html_values_walk(Checker c, Node n, bool in_join) {
+    Type t = ty_of(n);
+    bool join = n.k == N_BIN && n.s == "+" && t.k == TY_HTML;
+    if (t.k == TY_HTML && !in_join && n.k != N_STRUCT && n.k != N_FIELD && n.k != N_PARAM && n.k != N_FN) {
+        string why = html_open(html_prefix(n));
+        if (why != "") {
+            error_at(c.ctx, n, "CWE-79", "this Html value ends " + why + "; a value of type Html must be complete markup, so that text joined to it later cannot land inside a tag or script; open and close the tag in the one expression that fills it");
+        }
+    }
+    for (int k = 0; k < n.kids.len(); k += 1) { html_values_walk(c, n.kids[k], join); }
+}
+
 Type check_binary(Checker c, Node e) {
     string op = e.s;
     Type a = check_expr(c, e.kids[0]);
@@ -703,10 +738,15 @@ Type check_binary(Checker c, Node e) {
             error_at(c.ctx, e, "CWE-116", "untrusted input cannot be joined to " + type_str(mk_type(ctx_k)) + " unescaped; wrap it in " + esc);
             return mk_type(TY_ERR);
         }
-        if (ctx_k == TY_HTML && is_escape_html(e.kids[1])) {
+        // any Html value joined after markup (escape_html()'s result, or a variable, call or field
+        // holding Html) is checked against the context the markup before it leaves open; every Html
+        // value is complete markup (check_html_values), so a non-literal part never opens a context
+        if (ctx_k == TY_HTML && b.k == TY_HTML && e.kids[1].k != N_STR) {
             string why = html_context(html_prefix(e.kids[0]));
             if (why != "") {
-                error_at(c.ctx, e.kids[1], "CWE-79", "escape_html() output lands " + why + ", where HTML escaping does not stop script injection; use it only in element text or a quoted, non-URL, non-event attribute");
+                string what = "Html joined here";
+                if (is_escape_html(e.kids[1])) { what = "escape_html() output"; }
+                error_at(c.ctx, e.kids[1], "CWE-79", what + " lands " + why + ", where HTML escaping does not stop script injection; use it only in element text or a quoted, non-URL, non-event attribute");
             }
         }
         return mk_type(ctx_k);
@@ -2269,6 +2309,7 @@ void check_program(Checker c, List<Node> decls, bool need_main) {
             }
         }
     }
+    if (error_count(c.ctx) == 0) { check_html_values(c, decls); }
     if (error_count(c.ctx) == 0) { check_laundering(c, decls); }
     if (error_count(c.ctx) == 0) { check_password_flow(c, decls); }
     if (error_count(c.ctx) == 0) { check_linear(c, decls); }

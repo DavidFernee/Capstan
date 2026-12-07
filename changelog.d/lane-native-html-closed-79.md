@@ -1,0 +1,5 @@
+- **CWE-79 across statements:** every value of type `Html` is now complete markup.
+  - **Rule 1:** an `Html` expression that becomes a value (bound, returned, passed, stored or written) may not end inside a tag, a script or style element, or a comment.
+  - **Rule 2:** any `Html` value joined after markup, not only `escape_html()`'s result, is checked against the context the markup before it leaves open. So escaped text kept in a variable can no longer land in an unquoted, URL or event attribute, or in a script.
+  - **Tests:** three reject tests and an accept test.
+  - **Atlas:** the CWE-79 gap becomes a refused attempt, with one more attempt for an open tag carried in an `Html` value.
