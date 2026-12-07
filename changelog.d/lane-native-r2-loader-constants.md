@@ -1,0 +1,1 @@
+- **R2 (CWE-306):** a public route's loader may no longer hand the handler a reference to a constant. Before, the handler could change state that outlives the request, without a grant, through a reference the loader passed in. Found by the independent review of #897. One reject test.
