@@ -2,7 +2,7 @@
 
 **Status:** normative architectural direction authorised 3 December 2026; implementation and theorem obligations remain open until accepted against an exact release. This is not a validation or proof claim.
 
-Companion to [Seachest's module design](SEACHEST-CRYPTO-MODULE.md). Where that design permits legacy interoperability outside the module, this policy clarifies that such interoperability is not a trusted Capstan cryptographic service and cannot be presented as approved.
+Companion to [Seachest's module design](SEACHEST-CRYPTO-MODULE.md), its [draft Security Policy](../seachest/SECURITY-POLICY.md) and its [status for reviewers](../seachest/README.md). The approved list is the ISM's ASD-Approved Cryptographic Algorithms (AACA) only (David, 4 December 2026). An algorithm on it for a limited period is admitted with that end date in the release policy (§2): RSA signature *verification* only, until the end of 2030 (SEACHEST-CRYPTO-MODULE §4, RFC-schooner-identity ID-D7). Where that design permits legacy interoperability outside the module, this policy clarifies that such interoperability is not a trusted Capstan cryptographic service and cannot be presented as approved.
 
 ## 1. Mandatory policy
 

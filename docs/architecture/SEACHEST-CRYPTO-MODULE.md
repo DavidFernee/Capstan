@@ -1,8 +1,8 @@
 # Seachest: Capstan's cryptographic module, designed for FIPS 140-3 validation
 
-**Status:** design, proposed for review. Nothing here is implemented yet.
+**Status:** design. Stages L1 to L6 (§12) are implemented on `main`, and L7's draft Security Policy exists; the module is not validated. For what has and has not been done towards validation, see [docs/seachest/README.md](../seachest/README.md). L8 (RSA verification) is planned.
 **Owner:** Worker 3 (runtime and standard library), at David's request (2 December 2026).
-**Related:** [#756](https://github.com/DavidFernee/Capstan/pull/756) (authentication and vault RFCs: the algorithm policy, hybrid by default), [#754](https://github.com/DavidFernee/Capstan/pull/754) (scheme tables), `lib/crypto.cap`, `docs/SPEC.md` ("Hash and password schemes").
+**Related:** [#756](https://github.com/DavidFernee/Capstan/pull/756) (authentication and vault RFCs: the algorithm policy, hybrid by default), [#754](https://github.com/DavidFernee/Capstan/pull/754) (scheme tables), `docs/SPEC.md` ("Hash and password schemes"); [CRYPTOGRAPHIC-ADMISSIBILITY.md](CRYPTOGRAPHIC-ADMISSIBILITY.md) (#807, the approved-only policy and its theorem obligations); [docs/seachest/](../seachest/README.md) (status, programmer's guide, draft Security Policy, ACVP, entropy and timing evidence); [RFC-schooner-identity.md](../schooner/RFC-schooner-identity.md) ID-D7 (RSA verification). `lib/crypto.cap` has since been retired into the module.
 
 A *sea chest* is a sailor's locked chest, the one place their valuables are kept. **Seachest** (`lib/seachest/`) is the one place in Capstan where cryptography is implemented. It is built so that a testing laboratory can take it to the NIST/CCCS Cryptographic Module Validation Program (CMVP) for a FIPS 140-3 certificate. The Australian ISM accepts FIPS 140-3 evaluated modules.
 
@@ -155,6 +155,12 @@ This needs native-backend work (a region, an entry table, a build-time digest). 
   - **Key establishment:** both ECDH P-384 and ML-KEM-1024 run, and the two shared secrets go together into one SP 800-56C KDF, with the ECDH secret as Z and the ML-KEM secret as the additional secret. SP 800-56C Rev. 2 allows this form, so the hybrid stays approved.
   - **Signatures:** one ECDSA P-384 and one ML-DSA-87 signature over the same message, and the composite verifies only if both do.
   - Each hybrid is one entry in a scheme table, in the #754 form (`current`/`deprecated`/`removed`).
+- **RSA signature verification only (planned, stage L8; David, 4 December 2026, ID-D7).** Entra ID, Google, Apple and Okta sign ID tokens with RS256 by default, and Schooner's federated recovery factor must be able to check them. Scope:
+  - verification only: no RSA signing, key generation, encryption or key transport;
+  - PKCS#1 v1.5 and PSS with SHA-2 (FIPS 186-5);
+  - modulus at least 2048 bits for non-classified to PROTECTED (ISM-0476), and at least 3072 bits for SECRET and TOP SECRET (ISM-1765), as CLASSIFICATION-RFC §4.2 tabulates;
+  - **sunset:** removed at the end of 2030, when its ASD approval ends (ISM-0476). It is allowed because David's standing rule is ASD-Approved Cryptographic Algorithms only, and RSA is one until then.
+  - Mainmast does not use it to begin with (MAINMAST-BROWSER-RFC MM-D7).
 - **Security strength.** The default hybrids give 192-bit classical strength (P-384) and NIST category 5 post-quantum strength. P-256 and SHA-256 are offered for interoperability, at 128-bit strength.
 
 ## 5. Roles, services and the approved-service indicator
@@ -293,6 +299,7 @@ Each stage is a pull request stacked on the one before:
 | L4 | ECDSA and ECDH P-256/P-384, with PCTs | L2 |
 | L5 | ML-KEM-1024 and ML-DSA-87, then the hybrids | L4 |
 | L6 | The contiguous module region, the build-time digest and the integrity test. **Needs the native-path lead.** | L1 |
+| L8 | RSA signature verification only (§4, ID-D7), with ACVP vectors and a CAST, after the stages in flight; removed at the end of 2030 | L1 |
 | L7 | The full Security Policy, a gap assessment against FIPS 140-3 and the SP 800-140 series, choosing a CST laboratory and, if the Australian route is taken, an AISEF and the Security Target scope (§1.2). **Needs David:** cost and the choice of route and laboratory | L1–L6 |
 
 ## 13. Open questions for review

@@ -364,6 +364,13 @@ These are known gaps, stated so a laboratory and NIST see them up front.
      - the ESV submission itself.
 
    See [ENTROPY.md](ENTROPY.md).
+   - **No degraded mode** (David, 3 December 2026): if the noise source refuses to start, for
+     example on a timer too coarse to calibrate, the module fails closed. It never falls back to an
+     uncredited source.
+   - **Each operational environment is assessed separately.** The source's behaviour depends on
+     the timer: 100 ns (Hyper-V) and 41–42 ns (Apple silicon) timers behaved differently from a
+     nanosecond timer before calibration was added, and macOS is not yet settled (ENTROPY.md).
+     The assessment must name every environment it covers.
 3. **The integrity technique.** The test compares a SHA-256 digest. It covers the ELF header
    and program headers, all of the executable's code, and all of the data fixed at build
    time: the one-byte strings, the file names, the fixed words that hold build-time pointers,
