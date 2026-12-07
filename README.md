@@ -37,6 +37,34 @@ The name: a capstan is the drum a ship's crew turns to haul up an anchor far
 heavier than they could lift by hand. Like the compiler, it gets its leverage
 by turning on itself.
 
+## Aldis: secure communications
+
+Aldis is a planned Capstan-native messenger for desktop and mobile, combining
+Shroud for the interface, Seachest for cryptographic services and Halyard for
+media. The protocol research is tracked in [#917](https://github.com/DavidFernee/Capstan/pull/917).
+
+![Aldis mobile navigation concept — illustrative, not a running application](assets/branding/aldis-mobile-workflow.svg)
+
+The [M0 mobile prototype](examples/shroud/ALDIS-MOBILE.md) introduces five
+fixture-only screens: conversations, message composition, identity and devices,
+calls, and file transfers. It is not yet a secure messenger or an installable
+mobile application. Android and iOS require native target and host integration,
+touch and input methods, accessible navigation, protected storage and lifecycle
+support. Protocol proofs must be linked to implementation and independently
+replayed before security claims are made.
+
+## Helm and Schooner
+
+Helm's initial H0-C kernel target emits a freestanding x86-64 image directly
+and has contributor-reported QEMU boot tests, including checked arithmetic and
+non-writable executable pages. See [the boot architecture](docs/architecture/HELM-H0C-BOOT.md).
+The kernel entry remains a trusted boundary pending independent review; the
+dedicated hosted boot workflow is tracked in [#919](https://github.com/DavidFernee/Capstan/pull/919).
+Schooner's integrated RFC suite ([#909](https://github.com/DavidFernee/Capstan/pull/909))
+specifies capabilities, resource accounting, classified storage, networking,
+trusted interaction, boot, audit and constrained AI agents (Mate). These are
+design commitments, not implemented or proved operating-system guarantees.
+
 ## A self-hosting compiler
 
 The Capstan compiler is written in Capstan, and it compiles itself. It's a nod
