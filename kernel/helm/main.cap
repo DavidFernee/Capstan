@@ -1,0 +1,48 @@
+// Helm H0-C: the first Capstan code to run as a kernel.
+//
+// Built with `capstanc native --kernel` (docs/architecture/HELM-H0C-BOOT.md), this program
+// runs in 64-bit ring 0 with interrupts off, identity paging of the first GiB (code read-only,
+// data no-execute) and an exception handler that halts. Output goes to the serial port. It
+// checks that the language's run-time machinery works in kernel mode (checked arithmetic,
+// strings, lists, maps and the collector), says so, and halts.
+
+int checked_sum_of_squares(int n) {
+    int total = 0;
+    for (int i = 1; i <= n; i += 1) { total += i * i; }
+    return total;
+}
+
+// Allocate well past the collector's first trigger (4 MiB), keeping only a little alive.
+int churn(int rounds) {
+    int kept = 0;
+    List<string> live = new List<string>();
+    for (int r = 0; r < rounds; r += 1) {
+        List<string> tmp = new List<string>();
+        for (int k = 0; k < 64; k += 1) { tmp.push("frame " + int_to_str(r) + ":" + int_to_str(k)); }
+        if (r % 512 == 0) { live.push(tmp[r % 64]); }
+        kept = live.len();
+    }
+    return kept;
+}
+
+int main() {
+    println("Helm H0-C: Capstan kernel code running in 64-bit kernel mode");
+    int squares = checked_sum_of_squares(1000);
+    if (squares != 333833500) {
+        println("Helm: arithmetic self-test FAILED");
+        return 1;
+    }
+    Map<int> m = new Map<int>();
+    m.set("helm", 1);
+    m.set("schooner", 2);
+    int kept = churn(4096);
+    int found = 0;
+    if (let v = m.get("schooner")) { found = v; }
+    if (found != 2 || kept != 8) {
+        println("Helm: memory self-test FAILED");
+        return 1;
+    }
+    println("Helm: self-tests passed (arithmetic, strings, lists, maps, collector)");
+    println("Helm: halting");
+    return 0;
+}
