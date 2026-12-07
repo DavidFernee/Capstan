@@ -1,0 +1,17 @@
+// expect: route GET / is public, so its handler 'home' runs for anyone, without authorisation, but it reads or changes the payload of Account, which is not a public enum; declare the type `public enum` if its contents may be served to anyone, or do this in a protected function
+// spec: decl.route
+// R3: a public policy's answer is open to anyone, so what it reads behind a public route is served one
+// bit per request; the walk follows authorize into a public policy's body.
+struct Request { string user; int id; }
+struct HomeArgs { string user; }
+public policy Anyone(string user) { return true; }
+enum Account { Active(int id, string password), Closed }
+const Account FIRST = Account.Active(1, "hunter2");
+public policy Probe(int n) { match (FIRST) { case Active(i, p) { return p.len() > n; } case Closed { return false; } } return false; }
+HomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }
+string home(string user) { if (let g = authorize Probe(user.len())) { return "longer"; } return "not"; }
+route GET "/" public policy Anyone load load_home handle home;
+int main() {
+    if (let h = load_home(new Request{user: "bob", id: 0})) { println(home(h.user)); }
+    return 0;
+}
