@@ -1,0 +1,82 @@
+// spec: builtins.host
+// The authenticated datagram layer (lib/net/sealed.cap) end to end: this program is both
+// ends of one association, A (initiator) and B (responder), each over its own connected UDP
+// channel to a relay in tests/net/sealed.py, which forwards between them and attacks.
+// Usage: sealed PORT_A PORT_B FAMILY (6 or 4; 4 needs a --net-ipv4 build of a copy).
+struct Count { int n; }
+
+void check(Count c, bool ok, string what) {
+    if (!ok) {
+        println("FAIL " + what);
+        exit(1);
+    }
+    c.n += 1;
+}
+
+Tainted expect_message(Count c, SealedUdp p, Deadline d, string who) {
+    match (sealed_receive(p, d)) {
+        case Message(text) { return text; }
+        case Timeout { check(c, false, who + ": timed out"); }
+        case Closed(why) { check(c, false, who + ": closed: " + why); }
+    }
+    return taint("");
+}
+
+void run(Count c, MonotonicClock clock, SeachestModule m, SeachestAeadKey key, UdpChannel ca, UdpChannel cb) {
+    SealedUdp a = sealed_udp(ca, m, key, key, clock, true);
+    SealedUdp b = sealed_udp(cb, m, key, key, clock, false);
+    Deadline d = deadline_after(clock, 10000);
+    // Both ends speak first, so the relay learns where each is.
+    check(c, sealed_send(a, "hello from a", d) == 0, "a sends");
+    check(c, sealed_send(b, "hello from b", d) == 0, "b sends");
+    // Before forwarding a's datagram the relay sends b four bad ones: too short, wrong
+    // version, reserved flag bits, and a's datagram with one ciphertext bit flipped.
+    check(c, expect_message(c, b, d, "b") == "hello from a", "b receives a's message, and only it");
+    check(c, sealed_unauthenticated(b) == 4, "b dropped and counted four: " + int_to_str(sealed_unauthenticated(b)));
+    check(c, !sealed_closed(b), "unauthenticated datagrams do not close the association (NS6)");
+    // The relay reflects a's own datagram back to a before b's reply: a's role is in the
+    // associated data, so a refuses it.
+    check(c, expect_message(c, a, d, "a") == "hello from b", "a receives b's message");
+    check(c, sealed_unauthenticated(a) == 1, "a's own datagram reflected back is refused: " + int_to_str(sealed_unauthenticated(a)));
+    // The relay delivers a's next datagram twice: the replay closes b's association (NS3).
+    check(c, sealed_send(a, "second", d) == 0, "a sends again");
+    check(c, expect_message(c, b, d, "b") == "second", "b receives the second message");
+    match (sealed_receive(b, d)) {
+        case Message(_t) { check(c, false, "a replayed datagram was delivered"); }
+        case Timeout { check(c, false, "the replay was not seen"); }
+        case Closed(_why) { c.n += 1; }
+    }
+    check(c, sealed_refused(b) == 1, "one authentic datagram refused");
+    check(c, sealed_closed(b), "and the association closed");
+    check(c, sealed_send(b, "after", d) == HOST_INVALID_CAPABILITY, "a closed association sends nothing");
+    check(c, sealed_events(b).len() == 1, "events are rate-limited to one a second: " + int_to_str(sealed_events(b).len()));
+    // Sizes.
+    check(c, sealed_send(a, "", d) == HOST_LIMIT_EXCEEDED, "an empty message is refused");
+}
+
+int main() {
+    List<string> args_ = args(4, 64, 256);
+    if (args_.len() != 2) {
+        println("usage: sealed PORT_A PORT_B");
+        return 2;
+    }
+    int pa = 0;
+    int pb = 0;
+    if (let p = validate_int(taint(args_[0]))) { pa = p; }
+    if (let p = validate_int(taint(args_[1]))) { pb = p; }
+    Count c = new Count{n: 0};
+    SeachestModule m = seachest_open();
+    if (let clock = host_clock()) {
+        if (let auth_a = host_udp("::1", pa, 1048576, 1, "loopback")) {
+            if (let auth_b = host_udp("::1", pb, 1048576, 1, "loopback")) {
+                match (seachest_aead_key_generate(m)) {
+                    case Ok(key, _approved) { run(c, clock, m, key, udp_open(auth_a), udp_open(auth_b)); }
+                    case Error(why) { check(c, false, "key: " + why); }
+                }
+            }
+        }
+    }
+    check(c, c.n > 0, "ran");
+    println("ok sealed (" + int_to_str(c.n) + " checks)");
+    return 0;
+}

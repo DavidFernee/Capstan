@@ -197,8 +197,17 @@ native backend is Linux x86-64 only.
 
 ## 6. The authenticated layer (`lib/net/sealed.cap`)
 
-Applications talk to a peer through a sealed association: a transport connection plus a
-`SeachestAeadKey` both ends already hold, and a direction label. Key establishment is not part of
+Applications talk to a peer through a sealed association, `SealedUdp`: a UDP channel, a Seachest
+module, a send key and a receive key (which may be the same key), a `MonotonicClock` for events,
+and the role this end sends as (initiator or responder). v0.1 implements datagrams; sealed TCP
+records follow the same grammar and are a next step.
+
+| Function | Meaning |
+|---|---|
+| `sealed_udp(channel, module, send_key, receive_key, clock, initiator)` | an association |
+| `sealed_send(p, message, deadline)` | seals and sends one message of 1..65,467 bytes; 0 or a HostError |
+| `sealed_receive(p, deadline)` | `Message(Tainted)`, `Timeout` or `Closed(reason)` |
+| `sealed_unauthenticated(p)`, `sealed_refused(p)`, `sealed_events(p)`, `sealed_closed(p)` | the counters, the rate-limited event record and the state | Key establishment is not part of
 v0.1: the key comes from the application (Aldis's own handshake, or a key provisioned in advance, as
 NS's "first contact" note expects); TLS is a next step.
 
@@ -210,8 +219,8 @@ header = version:u8 (= 1)  flags:u8 (= 0)  length:u16be  sequence:u64be      ; 1
 sealed = Seachest AEAD output (IV || ciphertext || tag) of exactly `length` bytes
 ```
 
-- The header is the AEAD's associated data, together with the association's direction label, so a
-  frame cannot be moved between directions, associations or positions in the sequence.
+- The header is the AEAD's associated data, followed by `"net-sealed/1"` and the sender's role, so a
+  frame cannot be reflected back to its sender or moved to another position in the sequence.
 - `version` must be 1, `flags` must be 0 (reserved bits refused), `length` must be 28..65,507 minus
   the header and must equal the bytes that follow (datagrams) or be read exactly (TCP records).
 - `sequence` must be greater than the last accepted one: replays and reordering are refused.
