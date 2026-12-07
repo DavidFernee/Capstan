@@ -93,6 +93,9 @@ if cmp -s "$ROOT/.github/copilot-instructions.md" "$ROOT/CLAUDE.md"; then ok ".g
 section "K0: complete CVE population, race patterns and kernel-specific memory projections"
 if out="$($PY "$ROOT/tests/k0/check.py" 2>&1)"; then ok "$out"; else bad "K0 study checks" "$out"; fi
 
+section "OS0: operating-system attack classes and Schooner closure mechanisms"
+if out="$($PY "$ROOT/tests/os0/check.py" 2>&1)"; then ok "$out"; else bad "OS0 study checks" "$out"; fi
+
 section "diagnostics: printing many of them takes linear time"
 # 30,000 errors and 30,000 warnings in one file: each source excerpt is found through line starts
 # indexed once, not by scanning the file from the top (which took minutes). The run must finish,
@@ -114,6 +117,16 @@ if errors != 30000 or warnings < 30000 or "30000 error(s); no code generated" no
     sys.exit("expected 30000 CWE-798 errors, their warnings and the summary line; got %d errors, %d warnings" % (errors, warnings))
 PYEOF
 )"; then ok "60,000 diagnostics printed with their excerpts within 20 s"; else bad "many diagnostics" "$out"; fi
+
+section "HTML contexts (CWE-79): differential test against a WHATWG parser"
+# Every Html join the checker accepts must put its escaped text where html5lib (a WHATWG-conformant
+# parser) puts it in element text or a safe attribute. html5lib is not vendored: CI installs a pinned
+# copy; without it the check is reported as not run, never as passed.
+if $PY -c "import html5lib" 2>/dev/null; then
+  if out="$($PY "$ROOT/tests/unit/html_context_oracle.py" "$C" 400 "${FUZZ_SEED:-1}" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "HTML context oracle" "$out"; fi
+else
+  echo "  not run: html5lib is not installed (pip install html5lib==1.1)"
+fi
 
 section "spec coverage: every language area has tests"
 if [[ "$GENERATED" == defer ]]; then

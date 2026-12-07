@@ -503,20 +503,266 @@ void check_bitwise_grouping(Checker c, Node e) {
     }
 }
 
-// ---- HTML contexts (CWE-79) ----------------------------------------------------
+// ---- HTML context (CWE-79) ---------------------------------------------------------------------
 //
-// escape_html() makes text safe in element content and inside a quoted attribute value. It does
-// not make it safe in an unquoted attribute, a URL or event-handler attribute, or a script,
-// style or comment block. When escaped text is joined to literal HTML in one expression, the
-// literal text before it is parsed to find its context. Html built in separate statements is
-// not followed (a documented limit in the CWE atlas).
+// An Html join is scanned part by part with a tokenizer that follows the HTML parsing algorithm as
+// far as contexts go: text, a tag and its attribute names, quoted and unquoted values (a '>' inside
+// a quoted value does not end the tag), comments (closed by "-->" or "--!>", or at once by "<!-->"),
+// markup declarations, end tags (an appropriate end tag needs whitespace, '/' or '>' after its
+// name), the raw-text elements (script, style, xmp, iframe, noembed, noframes) and the escapable
+// raw-text elements (textarea, title). The scan gives up (and refuses what follows) where the
+// algorithm changes mode in ways it does not model: "<!--" inside script, plaintext, foreign
+// content (svg, math), select, noscript, template and frameset. Literal parts
+// drive the scan; a part that is not a literal is allowed only where its content cannot change the
+// context:
+//   escape_html() or int_to_str(): element text, textarea or title content, or a quoted value of an
+//     attribute that is neither an event handler nor a URL, style or similar attribute;
+//   any other Html value (complete markup, by the rule below): element text only;
+//   a string that is not a literal: nowhere (its content is unknown; escape it, or write it as a
+//     literal).
+// Every value of type Html is complete markup: a join that becomes a value must leave the scan in
+// element text, so a later join's context is decided by its own literals.
 
-bool is_escape_html(Node e) {
-    return e.k == N_CALL && e.s == "escape_html";
+const int HS_TEXT = 0;
+const int HS_TAG_OPEN = 1;      // after '<'
+const int HS_TAG_NAME = 2;
+const int HS_IN_TAG = 3;        // between attributes
+const int HS_ATTR_NAME = 4;
+const int HS_AFTER_NAME = 5;
+const int HS_BEFORE_VALUE = 6;
+const int HS_VAL_DQ = 7;
+const int HS_VAL_SQ = 8;
+const int HS_VAL_UNQ = 9;
+const int HS_END_OPEN = 10;     // after "</"
+const int HS_DECL = 11;         // after "<!"
+const int HS_COMMENT = 12;
+const int HS_BOGUS = 13;        // "<?..." or "<!..." up to '>'
+const int HS_RAW = 14;          // script, style, ...: up to "</name"
+const int HS_RCDATA = 15;       // textarea, title: up to "</name"
+// HS_LOST: a state the scan does not follow (script double-escaping, plaintext, foreign content,
+// select, noscript). HS_RAW_END: "</name" seen inside raw text or RCDATA, an end tag only if the
+// next character is whitespace, '/' or '>'.
+const int HS_LOST = 16;
+const int HS_RAW_END = 17;
+
+struct HtmlScan {
+    int st;
+    string tag;                 // the tag being read, or the raw/rcdata element we are inside
+    string attr;                // the attribute being read
+    bool end_tag;
+    string buf;                 // recent characters, for comment and raw-text ends
+    int inner;                  // HS_RAW or HS_RCDATA, while in HS_RAW_END
 }
 
-// String literals are stored escaped for C; undo the escapes that matter here.
-string c_unescape(string s) {
+HtmlScan html_scan_new() { return new HtmlScan{st: HS_TEXT, tag: "", attr: "", end_tag: false, buf: "", inner: 0}; }
+
+bool html_ws(int ch) { return ch == ' ' || ch == 9 || ch == 10 || ch == 12 || ch == 13; }
+bool html_alpha(int ch) { return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z'); }
+int html_lower(int ch) {
+    if (ch >= 'A' && ch <= 'Z') { return ch + 32; }
+    return ch;
+}
+
+bool html_ends(string buf, string tail) {
+    return buf.len() >= tail.len() && buf.slice(buf.len() - tail.len(), buf.len()) == tail;
+}
+
+void html_keep(HtmlScan h, int ch) {
+    h.buf = h.buf + char_str(html_lower(ch));
+    if (h.buf.len() > 32) { h.buf = h.buf.slice(h.buf.len() - 32, h.buf.len()); }
+}
+
+// The end of a start or end tag.
+void html_tag_end(HtmlScan h) {
+    string t = h.tag;
+    h.buf = "";
+    if (h.end_tag) {
+        h.st = HS_TEXT;
+        return;
+    }
+    // svg and math switch to foreign content, where these rules differ (CDATA, no raw text);
+    // select has its own insertion mode; noscript parses one way with scripting and another without
+    if (t == "svg" || t == "math" || t == "select" || t == "noscript" || t == "template" || t == "frameset") {
+        h.st = HS_LOST;
+        return;
+    }
+    if (t == "script" || t == "style" || t == "xmp" || t == "iframe" || t == "noembed" || t == "noframes") {
+        h.st = HS_RAW;
+        return;
+    }
+    if (t == "plaintext") {
+        h.st = HS_LOST;
+        return;
+    }
+    if (t == "textarea" || t == "title") {
+        h.st = HS_RCDATA;
+        return;
+    }
+    h.st = HS_TEXT;
+}
+
+void html_feed(HtmlScan h, int ch) {
+    int st = h.st;
+    if (st == HS_LOST) { return; }
+    if (st == HS_TEXT) {
+        if (ch == '<') { h.st = HS_TAG_OPEN; }
+        return;
+    }
+    if (st == HS_TAG_OPEN) {
+        if (html_alpha(ch)) {
+            h.st = HS_TAG_NAME;
+            h.tag = char_str(html_lower(ch));
+            h.end_tag = false;
+        } else if (ch == '/') {
+            h.st = HS_END_OPEN;
+        } else if (ch == '!') {
+            h.st = HS_DECL;
+            h.buf = "";
+        } else if (ch == '?') {
+            h.st = HS_BOGUS;
+        } else {
+            h.st = HS_TEXT;
+            html_feed(h, ch);
+        }
+        return;
+    }
+    if (st == HS_END_OPEN) {
+        if (html_alpha(ch)) {
+            h.st = HS_TAG_NAME;
+            h.tag = char_str(html_lower(ch));
+            h.end_tag = true;
+        } else if (ch == '>') {
+            h.st = HS_TEXT;
+        } else {
+            h.st = HS_BOGUS;
+        }
+        return;
+    }
+    if (st == HS_TAG_NAME) {
+        if (html_ws(ch) || ch == '/') {
+            h.st = HS_IN_TAG;
+        } else if (ch == '>') {
+            html_tag_end(h);
+        } else {
+            h.tag = h.tag + char_str(html_lower(ch));
+        }
+        return;
+    }
+    if (st == HS_IN_TAG || st == HS_AFTER_NAME) {
+        if (html_ws(ch) || ch == '/') {
+            if (ch == '/') { h.st = HS_IN_TAG; }
+            return;
+        }
+        if (ch == '>') {
+            html_tag_end(h);
+            return;
+        }
+        if (ch == '=' && st == HS_AFTER_NAME) {
+            h.st = HS_BEFORE_VALUE;
+            return;
+        }
+        h.st = HS_ATTR_NAME;
+        h.attr = char_str(html_lower(ch));
+        return;
+    }
+    if (st == HS_ATTR_NAME) {
+        if (html_ws(ch)) {
+            h.st = HS_AFTER_NAME;
+        } else if (ch == '/') {
+            h.st = HS_IN_TAG;
+        } else if (ch == '=') {
+            h.st = HS_BEFORE_VALUE;
+        } else if (ch == '>') {
+            html_tag_end(h);
+        } else {
+            h.attr = h.attr + char_str(html_lower(ch));
+        }
+        return;
+    }
+    if (st == HS_BEFORE_VALUE) {
+        if (html_ws(ch)) { return; }
+        if (ch == '"') {
+            h.st = HS_VAL_DQ;
+        } else if (ch == 39) {
+            h.st = HS_VAL_SQ;
+        } else if (ch == '>') {
+            html_tag_end(h);
+        } else {
+            h.st = HS_VAL_UNQ;
+        }
+        return;
+    }
+    if (st == HS_VAL_DQ) {
+        if (ch == '"') { h.st = HS_IN_TAG; }
+        return;
+    }
+    if (st == HS_VAL_SQ) {
+        if (ch == 39) { h.st = HS_IN_TAG; }
+        return;
+    }
+    if (st == HS_VAL_UNQ) {
+        if (html_ws(ch)) {
+            h.st = HS_IN_TAG;
+        } else if (ch == '>') {
+            html_tag_end(h);
+        }
+        return;
+    }
+    if (st == HS_DECL) {
+        html_keep(h, ch);
+        if (h.buf == "--") {
+            h.st = HS_COMMENT;
+            h.buf = "";
+        } else if (h.buf != "-") {
+            h.st = HS_BOGUS;
+            if (ch == '>') { h.st = HS_TEXT; }
+        }
+        return;
+    }
+    if (st == HS_COMMENT) {
+        html_keep(h, ch);
+        if (h.buf == ">" || h.buf == "->" || html_ends(h.buf, "-->") || html_ends(h.buf, "--!>")) {
+            h.st = HS_TEXT;
+            h.buf = "";
+        }
+        return;
+    }
+    if (st == HS_BOGUS) {
+        if (ch == '>') { h.st = HS_TEXT; }
+        return;
+    }
+    if (st == HS_RAW || st == HS_RCDATA) {
+        html_keep(h, ch);
+        // inside script, "<!--" begins the escaped states in which "</script>" may not close it
+        if (st == HS_RAW && h.tag == "script" && html_ends(h.buf, "<!--")) {
+            h.st = HS_LOST;
+            return;
+        }
+        if (html_ends(h.buf, "</" + h.tag)) {
+            h.inner = st;
+            h.st = HS_RAW_END;
+        }
+        return;
+    }
+    if (st == HS_RAW_END) {
+        // an appropriate end tag needs whitespace, '/' or '>' right after the name
+        if (html_ws(ch) || ch == '/') {
+            h.st = HS_IN_TAG;
+            h.end_tag = true;
+            h.buf = "";
+        } else if (ch == '>') {
+            h.st = HS_TEXT;
+            h.buf = "";
+        } else {
+            h.st = h.inner;
+            html_keep(h, ch);
+        }
+        return;
+    }
+}
+
+// String literals are kept escaped for C: decode them to the bytes they stand for.
+string html_literal(string s) {
     string out = "";
     int i = 0;
     while (i < s.len()) {
@@ -524,10 +770,22 @@ string c_unescape(string s) {
         if (ch == '\\' && i + 1 < s.len()) {
             int nx = s.at(i + 1);
             if (nx >= '0' && nx <= '7') {
-                out = out + "?";
-                i += 4;
+                int v = 0;
+                int j = i + 1;
+                while (j < s.len() && j < i + 4 && s.at(j) >= '0' && s.at(j) <= '7') {
+                    v = v * 8 + (s.at(j) - '0');
+                    j += 1;
+                }
+                out = out + char_str(v & 255);
+                i = j;
             } else {
-                out = out + s.slice(i + 1, i + 2);
+                int dec = nx;
+                if (nx == 'n') { dec = 10; }
+                if (nx == 't') { dec = 9; }
+                if (nx == 'r') { dec = 13; }
+                if (nx == 'f') { dec = 12; }
+                if (nx == '0') { dec = 0; }
+                out = out + char_str(dec);
                 i += 2;
             }
         } else {
@@ -538,74 +796,170 @@ string c_unescape(string s) {
     return out;
 }
 
-// The text an HTML expression produces before its last part: literals as written, anything
-// else as neutral text.
-string html_prefix(Node e) {
-    if (e.k == N_STR) { return c_unescape(e.s); }
-    if (e.k == N_BIN && e.s == "+") { return html_prefix(e.kids[0]) + html_prefix(e.kids[1]); }
-    return "x";
+void html_feed_text(HtmlScan h, string text) {
+    for (int i = 0; i < text.len(); i += 1) { html_feed(h, text.at(i)); }
 }
 
-string lower_ascii(string s) {
-    string out = "";
-    for (int i = 0; i < s.len(); i += 1) {
-        int ch = s.at(i);
-        if (ch >= 'A' && ch <= 'Z') { out = out + char_str(ch + 32); } else { out = out + s.slice(i, i + 1); }
+// Why the scan's state is not one where escaped text is safe, or "".
+string html_text_context(HtmlScan h) {
+    int st = h.st;
+    if (st == HS_TEXT || st == HS_RCDATA) { return ""; }
+    if (st == HS_RAW) { return "inside a <" + h.tag + "> element"; }
+    if (st == HS_COMMENT) { return "inside an HTML comment"; }
+    if (st == HS_LOST) { return "where the HTML context cannot be followed"; }
+    if (st == HS_VAL_DQ || st == HS_VAL_SQ) {
+        string attr = h.attr;
+        if (attr.len() > 2 && attr.slice(0, 2) == "on") { return "in the event-handler attribute '" + attr + "'"; }
+        List<string> urls = new List<string>();
+        urls.push("href"); urls.push("src"); urls.push("action"); urls.push("formaction"); urls.push("srcdoc"); urls.push("style");
+        urls.push("xlink:href"); urls.push("data"); urls.push("poster"); urls.push("background"); urls.push("cite"); urls.push("codebase");
+        urls.push("ping"); urls.push("manifest"); urls.push("lowsrc"); urls.push("srcset"); urls.push("dynsrc"); urls.push("longdesc");
+        urls.push("usemap"); urls.push("xmlns"); urls.push("archive"); urls.push("classid"); urls.push("profile"); urls.push("http-equiv");
+        // attributes that animate or set another attribute, or redirect
+        urls.push("to"); urls.push("from"); urls.push("values"); urls.push("by"); urls.push("attributename"); urls.push("content");
+        urls.push("imagesrcset"); urls.push("is");
+        for (int u = 0; u < urls.len(); u += 1) {
+            if (attr == urls[u]) { return "in the URL or style attribute '" + attr + "'"; }
+        }
+        // attributes whose value changes how the page is decoded, sandboxed, or where it navigates
+        List<string> meaning = new List<string>();
+        meaning.push("charset"); meaning.push("sandbox"); meaning.push("allow"); meaning.push("attributionsrc");
+        meaning.push("target"); meaning.push("formtarget"); meaning.push("rel");
+        for (int u2 = 0; u2 < meaning.len(); u2 += 1) {
+            if (attr == meaning[u2]) { return "in the attribute '" + attr + "', whose value has security meaning"; }
+        }
+        if (h.tag == "script" || h.tag == "style") { return "inside a <" + h.tag + "> element"; }
+        return "";
     }
-    return out;
+    if (st == HS_DECL || st == HS_BOGUS) { return "inside a markup declaration or processing instruction"; }
+    return "inside a tag but not inside a quoted attribute value";
 }
 
-int last_index(string s, string needle) {
-    int found = -1;
-    for (int i = 0; i + needle.len() <= s.len(); i += 1) {
-        if (s.slice(i, i + needle.len()) == needle) { found = i; }
+// The parts of an Html join, left to right (to_text() of a part is the part).
+void html_parts(Node e, List<Node> out) {
+    if (e.k == N_BIN && e.s == "+") {
+        html_parts(e.kids[0], out);
+        html_parts(e.kids[1], out);
+        return;
     }
-    return found;
+    if (e.k == N_CALL && e.s == "to_text" && e.kids.len() == 1) {
+        html_parts(e.kids[0], out);
+        return;
+    }
+    out.push(e);
 }
 
-bool is_name_ch(int ch) {
-    return (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '-' || ch == '_' || ch == ':';
+// Parts whose text cannot contain markup characters: escape_html()'s result, an int's digits, a
+// bool's word (int_to_str, or to_text of an int or bool, as interpolation writes it).
+bool html_escaped_part(Node p) {
+    if (p.k == N_CALL && (p.s == "escape_html" || p.s == "int_to_str")) { return true; }
+    Type t = ty_of(p);
+    return t.k == TY_INT || t.k == TY_BOOL;
 }
 
-// Why text appended after `prefix` is not in a context escape_html() protects, or "" if it is.
-string html_context(string prefix) {
-    string p = lower_ascii(prefix);
-    if (last_index(p, "<script") > last_index(p, "</script")) { return "inside a <script> element"; }
-    if (last_index(p, "<style") > last_index(p, "</style")) { return "inside a <style> element"; }
-    if (last_index(p, "<!--") > last_index(p, "-->")) { return "inside an HTML comment"; }
-    int lt = last_index(p, "<");
-    if (lt <= last_index(p, ">")) { return ""; }
-    // Inside a tag: find whether the end is within a quoted attribute value, and which.
-    int quote = 0;
-    int qstart = -1;
-    for (int i = lt + 1; i < p.len(); i += 1) {
-        int ch = p.at(i);
-        if (quote == 0 && (ch == '"' || ch == '\'')) {
-            quote = ch;
-            qstart = i;
-        } else if (quote != 0 && ch == quote) {
-            quote = 0;
+// A text part ends any end tag a literal had begun inside textarea or title: its letters could
+// complete the name. Refuse that, and after it no end tag is in progress ('<' never appears in it).
+bool html_end_tag_begun(HtmlScan h) {
+    if (h.st == HS_RAW_END) { return true; }
+    if (h.st != HS_RCDATA) { return false; }
+    string want = "</" + h.tag;
+    for (int k = 1; k < want.len(); k += 1) {
+        if (html_ends(h.buf, want.slice(0, k))) { return true; }
+    }
+    return false;
+}
+
+// Scan an Html join (after a complete Html value, if `after_value`), reporting each part placed
+// where its content could change the context; returns the scan's end state.
+HtmlScan html_scan_join(Checker c, List<Node> parts) {
+    HtmlScan h = html_scan_new();
+    for (int i = 0; i < parts.len(); i += 1) {
+        Node p = parts[i];
+        if (p.k == N_STR) {
+            html_feed_text(h, html_literal(p.s));
+            continue;
+        }
+        Type pt = ty_of(p);
+        if (html_escaped_part(p)) {
+            if (html_end_tag_begun(h)) {
+                error_at(c.ctx, p, "CWE-79", "text joined here could complete the end tag the markup before it begins, inside a <" + h.tag + "> element; close the element in the literal");
+                h.st = HS_LOST;
+                continue;
+            }
+            string why = html_text_context(h);
+            // digits cannot make a URL or style dangerous, but they stay out of event handlers
+            if (why != "" && p.s != "escape_html" && (h.st == HS_VAL_DQ || h.st == HS_VAL_SQ) && !(h.attr.len() > 2 && h.attr.slice(0, 2) == "on") && ty_of(p).k != TY_BOOL) { why = ""; }
+            if (why != "") {
+                string what = "escape_html() output";
+                if (p.k != N_CALL || p.s != "escape_html") { what = "a number or truth value"; }
+                error_at(c.ctx, p, "CWE-79", what + " lands " + why + ", where HTML escaping does not stop script injection; use it only in element text or a quoted, non-URL, non-event attribute");
+            }
+            h.buf = "";
+            continue;
+        }
+        if (pt.k == TY_HTML) {
+            if (h.st != HS_TEXT) {
+                string why = html_text_context(h);
+                if (why == "") { why = "in an attribute value or element content"; }
+                error_at(c.ctx, p, "CWE-79", "Html joined here lands " + why + ", where markup does not belong; join escape_html(...) there directly, or put the Html in element text");
+            }
+            continue;
+        }
+        if (pt.k == TY_STR) {
+            error_at(c.ctx, p, "CWE-79", "a string that is not a literal is joined into Html here, so the HTML context after it is unknown; pass it through escape_html(), or write the markup as a literal");
+            h.st = HS_LOST;
+            continue;
         }
     }
-    if (quote == 0) { return "inside a tag but not inside a quoted attribute value"; }
-    int k = qstart - 1;
-    while (k > lt && p.at(k) == ' ') { k -= 1; }
-    if (k <= lt || p.at(k) != '=') { return "inside a tag but not inside a quoted attribute value"; }
-    k -= 1;
-    while (k > lt && p.at(k) == ' ') { k -= 1; }
-    int nend = k + 1;
-    while (k > lt && is_name_ch(p.at(k))) { k -= 1; }
-    string attr = p.slice(k + 1, nend);
-    if (attr.len() > 2 && attr.slice(0, 2) == "on") { return "in the event-handler attribute '" + attr + "'"; }
-    List<string> urls = new List<string>();
-    urls.push("href"); urls.push("src"); urls.push("action"); urls.push("formaction"); urls.push("srcdoc"); urls.push("style");
-    urls.push("xlink:href"); urls.push("data"); urls.push("poster"); urls.push("background"); urls.push("cite"); urls.push("codebase");
-    urls.push("ping"); urls.push("manifest"); urls.push("lowsrc"); urls.push("srcset"); urls.push("dynsrc"); urls.push("longdesc");
-    urls.push("usemap"); urls.push("xmlns"); urls.push("archive"); urls.push("classid"); urls.push("profile"); urls.push("http-equiv");
-    for (int u = 0; u < urls.len(); u += 1) {
-        if (attr == urls[u]) { return "in the URL or style attribute '" + attr + "'"; }
+    return h;
+}
+
+// Why markup in this end state is not complete, or "".
+string html_incomplete(HtmlScan h) {
+    if (h.st == HS_TEXT) { return ""; }
+    if (h.st == HS_RAW || h.st == HS_RCDATA) { return "inside a <" + h.tag + "> element"; }
+    if (h.st == HS_COMMENT) { return "inside an HTML comment"; }
+    if (h.st == HS_LOST) { return "where the HTML context cannot be followed"; }
+    return "inside a tag";
+}
+
+// CWE-79 across statements: every value of type Html is complete markup. Every Html join (and every
+// `+=` on Html) is scanned; one that becomes a value must end in element text.
+void check_html_values(Checker c, List<Node> decls) {
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node d = decls[i];
+        for (int k = 0; k < d.kids.len(); k += 1) { html_values_walk(c, d.kids[k], false); }
     }
-    return "";
+}
+
+void html_values_walk(Checker c, Node n, bool in_join) {
+    Type t = ty_of(n);
+    if (n.k == N_ASSIGN && n.s == "+=" && n.kids.len() == 2 && ty_of(n.kids[0]).k == TY_HTML) {
+        // p += x is p = p + x, where p is complete markup
+        List<Node> parts = new List<Node>();
+        html_parts(n.kids[1], parts);
+        HtmlScan h = html_scan_join(c, parts);
+        string why = html_incomplete(h);
+        if (why != "") {
+            error_at(c.ctx, n, "CWE-79", "after this, the Html value ends " + why + "; a value of type Html must be complete markup, so that text joined to it later cannot land inside a tag or script; open and close the tag in the one expression that fills it");
+        }
+        html_values_walk(c, n.kids[0], false);
+        for (int k = 0; k < parts.len(); k += 1) { html_values_walk(c, parts[k], true); }
+        return;
+    }
+    bool join = n.k == N_BIN && n.s == "+" && t.k == TY_HTML;
+    if (join && !in_join) {
+        List<Node> parts = new List<Node>();
+        html_parts(n, parts);
+        HtmlScan h = html_scan_join(c, parts);
+        string why = html_incomplete(h);
+        if (why != "") {
+            error_at(c.ctx, n, "CWE-79", "this Html value ends " + why + "; a value of type Html must be complete markup, so that text joined to it later cannot land inside a tag or script; open and close the tag in the one expression that fills it");
+        }
+        for (int k = 0; k < parts.len(); k += 1) { html_values_walk(c, parts[k], true); }
+        return;
+    }
+    for (int k = 0; k < n.kids.len(); k += 1) { html_values_walk(c, n.kids[k], join || (in_join && n.k == N_CALL && n.s == "to_text")); }
 }
 
 Type check_binary(Checker c, Node e) {
@@ -702,12 +1056,6 @@ Type check_binary(Checker c, Node e) {
         if (a.k == TY_TAINT || b.k == TY_TAINT) {
             error_at(c.ctx, e, "CWE-116", "untrusted input cannot be joined to " + type_str(mk_type(ctx_k)) + " unescaped; wrap it in " + esc);
             return mk_type(TY_ERR);
-        }
-        if (ctx_k == TY_HTML && is_escape_html(e.kids[1])) {
-            string why = html_context(html_prefix(e.kids[0]));
-            if (why != "") {
-                error_at(c.ctx, e.kids[1], "CWE-79", "escape_html() output lands " + why + ", where HTML escaping does not stop script injection; use it only in element text or a quoted, non-URL, non-event attribute");
-            }
         }
         return mk_type(ctx_k);
     }
@@ -2269,11 +2617,13 @@ void check_program(Checker c, List<Node> decls, bool need_main) {
             }
         }
     }
+    check_html_values(c, decls);
     if (error_count(c.ctx) == 0) { check_laundering(c, decls); }
     if (error_count(c.ctx) == 0) { check_password_flow(c, decls); }
     if (error_count(c.ctx) == 0) { check_linear(c, decls); }
     check_lock_order(c, decls);
     check_routes(c, decls);
+    if (error_count(c.ctx) == 0) { check_labels(c, decls); }
     List<string> pols = c.policies.keys();
     for (int i5 = 0; i5 < pols.len(); i5 += 1) {
         if (let pn = c.policies.get(pols[i5])) {
@@ -3715,6 +4065,817 @@ void check_routes(Checker c, List<Node> decls) {
                     if (!type_eq(q, ty_of(h))) { error_at(c.ctx, hn, "", "route " + key + ": handler '" + h.s + "' returns " + type_str(ty_of(h)) + ", but other routes' handlers return " + type_str(q)); }
                 } else {
                     resp = ty_of(h);
+                }
+            }
+        }
+    }
+}
+
+// ---- input labels (D1, docs/architecture/PROTECTED-BY-DEFAULT.md) -------------------------------
+//
+// Every value that comes from outside the program carries a label: LB_REQ when it is the current
+// public request's own data, LB_OTHER for everything else from outside (files, standard input,
+// command-line arguments, the display, secrets). Values the program writes itself (literals,
+// constants of literals) carry none, and combining values takes the union. Two rules use them:
+//   L1  a public struct or public enum never holds a labelled value: its contents may be served to
+//       anyone, so it may hold only what the program itself wrote;
+//   L2  what a public route's handler returns carries no label.
+// LB_ECHO says whether the current request's own data may go back to that requester (LB_REQ allowed
+// by both rules); everything else from outside never reaches a public type or response.
+//
+// The analysis is whole-program, flow- and context-insensitive, and alias-aware, so it covers
+// every path (termination aside, and within the limits stated in its tests): Andersen-style points-to sets over allocation sites (struct, list, map and enum
+// constructions, and builtin results), field-sensitive by field name, with one summary element for
+// a collection's elements (".[]"), keys (".{k}") and values (".{v}"). Implicit flows are counted at
+// function granularity: a function that branches on a labelled value labels everything it returns
+// or stores, and so does every function it calls. It runs to a fixpoint, with a bound that refuses
+// to compile rather than accept a partial result.
+
+const int LB_REQ = 1;
+const int LB_OTHER = 2;
+const bool LB_ECHO = true;
+const int LB_MAX_ROUNDS = 200;
+
+struct LbVal {
+    int bits;
+    Map<int> objs;
+}
+
+struct LbState {
+    Checker c;
+    Map<int> bits;              // value node -> label bits
+    Map<Map<int>> pts;          // value node -> objects it may point to
+    Map<string> otype;          // object -> the struct or enum it is an instance of ("" if none)
+    Map<Node> site;             // value node -> the first expression that labelled it
+    Map<int> pc;                // function -> label bits of the branches it takes
+    Map<int> pcin;              // function -> label bits of the branches its callers take
+    string fname;               // function being walked
+    int cur;                    // label bits of the labelled branches enclosing the statement walked
+    Map<int> shared;            // objects reachable from a constant: state that outlives a request
+    bool changed;
+}
+
+LbVal lb_none() { return new LbVal{bits: 0, objs: new Map<int>()}; }
+
+// Add bits and objects to a value node (keyed by string), noting where it was first labelled.
+void lb_add(LbState s, string key, int b, Map<int> objs, Node at) {
+    int cur = 0;
+    if (let k = s.bits.get(key)) { cur = k; }
+    if ((cur | b) != cur) {
+        s.bits.set(key, cur | b);
+        s.changed = true;
+        if (!s.site.has(key)) { s.site.set(key, at); }
+    }
+    List<string> os = objs.keys();
+    if (os.len() > 0) {
+        Map<int> into = new Map<int>();
+        if (let have = s.pts.get(key)) { into = have; } else { s.pts.set(key, into); }
+        for (int i = 0; i < os.len(); i += 1) {
+            if (!into.has(os[i])) {
+                into.set(os[i], 1);
+                s.changed = true;
+            }
+        }
+    }
+}
+
+LbVal lb_get(LbState s, string key) {
+    LbVal v = lb_none();
+    if (let b = s.bits.get(key)) { v.bits = b; }
+    if (let p = s.pts.get(key)) {
+        List<string> os = p.keys();
+        for (int i = 0; i < os.len(); i += 1) { v.objs.set(os[i], 1); }
+    }
+    return v;
+}
+
+void lb_join(LbVal into, LbVal from) {
+    into.bits = into.bits | from.bits;
+    List<string> os = from.objs.keys();
+    for (int i = 0; i < os.len(); i += 1) { into.objs.set(os[i], 1); }
+}
+
+// The value of a field (".f"), element (".[]"), key (".{k}") or value (".{v}") of every object v
+// may point to.
+LbVal lb_field(LbState s, LbVal v, string sel) {
+    LbVal out = lb_none();
+    List<string> os = v.objs.keys();
+    for (int i = 0; i < os.len(); i += 1) {
+        LbVal one = lb_get(s, os[i] + lb_sel(os[i], sel));
+        // shared state outlives the request: one requester's data read back is another's
+        if (s.shared.has(os[i]) && (one.bits & LB_REQ) != 0) { one.bits = one.bits | LB_OTHER; }
+        lb_join(out, one);
+    }
+    return out;
+}
+
+void lb_store(LbState s, LbVal target, string sel, LbVal val, Node at) {
+    // a heap write made under labelled branches (the function's own or its callers'), or through a
+    // reference a label chose, is labelled
+    int b = val.bits | lb_pc_of(s, s.fname, true) | target.bits;
+    List<string> os = target.objs.keys();
+    for (int i = 0; i < os.len(); i += 1) {
+        int ob = b;
+        // shared state outlives the request: what one requester writes there is other users' data
+        if (s.shared.has(os[i]) && (ob & LB_REQ) != 0) { ob = ob | LB_OTHER; }
+        lb_add(s, os[i] + lb_sel(os[i], sel), ob, val.objs, at);
+    }
+}
+
+// A write that changes a collection's contents as a whole (remove, clear, sort): every summary
+// slot takes the write's label and the store pc.
+void lb_write_all(LbState s, LbVal recv, int b, Node at) {
+    LbVal w = lb_none();
+    w.bits = b;
+    lb_store(s, recv, ".[]", w, at);
+    lb_store(s, recv, ".{k}", w, at);
+    lb_store(s, recv, ".{v}", w, at);
+}
+
+// A route's request is one summary object: every part of it, read or written, is ".[]".
+string lb_sel(string obj, string sel) {
+    if (obj.len() > 4 && obj.slice(0, 4) == "req:") { return ".[]"; }
+    return sel;
+}
+
+string lb_var(Node n) { return "v" + int_to_str(n.binding_id); }
+
+string lb_obj(Node e) { return "o" + int_to_str(e.file) + ":" + int_to_str(e.line) + ":" + int_to_str(e.col) + ":" + int_to_str(e.k); }
+
+// A fresh object for a builtin's collection result, every element of which carries b.
+LbVal lb_fresh(LbState s, Node e, int b) {
+    string o = lb_obj(e);
+    if (!s.otype.has(o)) { s.otype.set(o, ""); }
+    lb_add(s, o + ".[]", b, new Map<int>(), e);
+    lb_add(s, o + ".{k}", b, new Map<int>(), e);
+    lb_add(s, o + ".{v}", b, new Map<int>(), e);
+    LbVal v = lb_none();
+    v.bits = b;
+    v.objs.set(o, 1);
+    return v;
+}
+
+// Builtins whose results come from outside the program.
+bool lb_source(string f) {
+    return f == "read_file" || f == "read_line" || f == "read_bytes" || f == "args" || f == "secret_env"
+        || f == "workspace_read_file" || f == "display_receive" || f == "display_read_fd";
+}
+
+// Types whose values are references to objects (structs, collections, enums, and optionals of them);
+// any other value is copied and points nowhere.
+bool lb_ref_type(Type t) {
+    if (t.k == TY_OPT && t.args.len() > 0) { return lb_ref_type(t.args[0]); }
+    return t.k == TY_STRUCT || t.k == TY_LIST || t.k == TY_MAP || t.k == TY_ENUM || t.k == TY_ERR;
+}
+
+bool lb_collection(Type t) {
+    if (t.k == TY_OPT && t.args.len() > 0) { return lb_collection(t.args[0]); }
+    return t.k == TY_LIST || t.k == TY_MAP;
+}
+
+LbVal lb_call(LbState s, Node fnode, List<LbVal> args, Node at) {
+    // parameters receive the arguments; the function's pc reaches its callees
+    for (int i = 0; i < fnode.n && i < args.len(); i += 1) {
+        lb_add(s, lb_var(fnode.kids[i]), args[i].bits, args[i].objs, at);
+    }
+    // a callee runs under its caller's branches: that labels what it stores (its return value goes
+    // back to the caller, which labels what it does with it)
+    int mypc = lb_pc_of(s, s.fname, true);
+    if (mypc != 0) {
+        int theirs = 0;
+        if (let q = s.pcin.get(fnode.s)) { theirs = q; }
+        if ((theirs | mypc) != theirs) {
+            s.pcin.set(fnode.s, theirs | mypc);
+            s.changed = true;
+        }
+    }
+    return lb_get(s, "r:" + fnode.s);
+}
+
+LbVal lb_expr(LbState s, Node e) {
+    LbVal v = lb_expr_inner(s, e);
+    if (!lb_ref_type(ty_of(e)) && v.objs.keys().len() > 0) { v.objs = new Map<int>(); }
+    // every Tainted value is outside data (D3), even one the analysis did not see arrive
+    if (ty_of(e).k == TY_TAINT && v.bits == 0) { v.bits = LB_OTHER; }
+    return v;
+}
+
+LbVal lb_expr_inner(LbState s, Node e) {
+    Checker c = s.c;
+    if (e.k == N_INT || e.k == N_STR || e.k == N_BOOL || e.k == N_NONE) { return lb_none(); }
+    if (e.k == N_VAR) {
+        if (e.binding_id > 0) { return lb_get(s, lb_var(e)); }
+        if (c.consts.has(e.s)) { return lb_get(s, "c:" + e.s); }
+        return lb_none();
+    }
+    if (e.k == N_GETF) {
+        LbVal base = lb_expr(s, e.kids[0]);
+        LbVal f = lb_field(s, base, "." + e.s);
+        // which object the reference names is information too
+        f.bits = f.bits | base.bits;
+        return f;
+    }
+    if (e.k == N_INDEX) {
+        LbVal base = lb_expr(s, e.kids[0]);
+        LbVal idx = lb_expr(s, e.kids[1]);
+        string sel = ".[]";
+        if (ty_of(e.kids[0]).k == TY_MAP) { sel = ".{v}"; }
+        if (ty_of(e.kids[0]).k == TY_STR || ty_of(e.kids[0]).k == TY_TAINT) {
+            LbVal sv = lb_none();
+            sv.bits = base.bits | idx.bits;
+            return sv;
+        }
+        LbVal out = lb_field(s, base, sel);
+        out.bits = out.bits | idx.bits | base.bits;
+        if (ty_of(e.kids[0]).k == TY_MAP) { out.bits = out.bits | lb_field(s, base, ".{k}").bits; }
+        return out;
+    }
+    if (e.k == N_NEW) {
+        string o = lb_obj(e);
+        if (!s.otype.has(o)) { s.otype.set(o, e.s); }
+        LbVal me = lb_none();
+        me.objs.set(o, 1);
+        for (int i = 0; i < e.kids.len(); i += 1) {
+            Node init = e.kids[i];
+            if (init.kids.len() > 0) {
+                LbVal fv = lb_expr(s, init.kids[0]);
+                lb_store(s, me, "." + init.s, fv, init.kids[0]);
+            }
+        }
+        return me;
+    }
+    if (e.k == N_ENUMVAL) {
+        string o = lb_obj(e);
+        if (!s.otype.has(o)) { s.otype.set(o, e.s2); }
+        LbVal me = lb_none();
+        me.objs.set(o, 1);
+        for (int i = 0; i < e.kids.len(); i += 1) {
+            LbVal pv = lb_expr(s, e.kids[i]);
+            lb_store(s, me, ".#" + int_to_str(i), pv, e.kids[i]);
+        }
+        return me;
+    }
+    if (e.k == N_NEWLIST || e.k == N_NEWMAP) {
+        string o = lb_obj(e);
+        if (!s.otype.has(o)) { s.otype.set(o, ""); }
+        LbVal me = lb_none();
+        me.objs.set(o, 1);
+        for (int i = 0; i < e.kids.len(); i += 1) {
+            LbVal ev = lb_expr(s, e.kids[i]);
+            lb_store(s, me, ".[]", ev, e.kids[i]);
+        }
+        return me;
+    }
+    if (e.k == N_METHOD && e.kids.len() > 0) {
+        LbVal recv = lb_expr(s, e.kids[0]);
+        List<LbVal> args = new List<LbVal>();
+        for (int i = 1; i < e.kids.len(); i += 1) { args.push(lb_expr(s, e.kids[i])); }
+        Type rt = ty_of(e.kids[0]);
+        if (rt.k == TY_STRUCT) {
+            if (let g = c.fns.get(rt.name + "__" + e.s)) {
+                List<LbVal> all = new List<LbVal>();
+                all.push(recv);
+                for (int i = 0; i < args.len(); i += 1) { all.push(args[i]); }
+                return lb_call(s, g, all, e);
+            }
+        }
+        string m = e.s;
+        if (m == "push" && args.len() == 1) { lb_store(s, recv, ".[]", args[0], e); return lb_none(); }
+        if (m == "insert" && args.len() == 2) {
+            lb_store(s, recv, ".[]", args[1], e);
+            LbVal ib = lb_none();
+            ib.bits = args[0].bits;
+            lb_store(s, recv, ".[]", ib, e);
+            return lb_none();
+        }
+        if (m == "set" && args.len() == 2) {
+            if (rt.k == TY_MAP) {
+                lb_store(s, recv, ".{k}", args[0], e);
+                lb_store(s, recv, ".{v}", args[1], e);
+            } else {
+                lb_store(s, recv, ".[]", args[1], e);
+                LbVal ib = lb_none();
+                ib.bits = args[0].bits;
+                lb_store(s, recv, ".[]", ib, e);
+            }
+            return lb_none();
+        }
+        LbVal out = lb_none();
+        for (int i = 0; i < args.len(); i += 1) { out.bits = out.bits | args[i].bits; }
+        if (rt.k == TY_STR || rt.k == TY_TAINT) {
+            out.bits = out.bits | recv.bits;
+            return out;
+        }
+        if (m == "keys") {
+            LbVal ks = lb_field(s, recv, ".{k}");
+            LbVal fresh = lb_fresh(s, e, ks.bits | out.bits | recv.bits);
+            return fresh;
+        }
+        if (m == "get") {
+            string sel = ".[]";
+            if (rt.k == TY_MAP) { sel = ".{v}"; }
+            LbVal g2 = lb_field(s, recv, sel);
+            g2.bits = g2.bits | out.bits | recv.bits;
+            // which value a map lookup finds, if any, depends on every key in it
+            if (rt.k == TY_MAP) { g2.bits = g2.bits | lb_field(s, recv, ".{k}").bits; }
+            return g2;
+        }
+        if (m == "pop" || m == "remove_at" || m == "at") {
+            LbVal g3 = lb_field(s, recv, ".[]");
+            g3.bits = g3.bits | out.bits | recv.bits;
+            // removing is also a write: what remains depends on it
+            if (m != "at") { lb_write_all(s, recv, out.bits, e); }
+            return g3;
+        }
+        if (m == "slice") {
+            LbVal sl = lb_field(s, recv, ".[]");
+            LbVal fr = lb_fresh(s, e, sl.bits | out.bits);
+            lb_store(s, fr, ".[]", sl, e);
+            return fr;
+        }
+        // a method that is not a pure read changes the contents: the change carries its arguments'
+        // labels and the branches it is made under (clear, remove, sort, reverse, ...)
+        if (m != "len" && m != "has" && m != "contains") { lb_write_all(s, recv, out.bits, e); }
+        // len, has, and the rest: a value computed from the collection's contents
+        LbVal all2 = lb_field(s, recv, ".[]");
+        lb_join(all2, lb_field(s, recv, ".{k}"));
+        out.bits = out.bits | all2.bits | recv.bits;
+        return out;
+    }
+    if (e.k == N_CALL) {
+        List<LbVal> args = new List<LbVal>();
+        for (int i = 0; i < e.kids.len(); i += 1) { args.push(lb_expr(s, e.kids[i])); }
+        if (let g = c.fns.get(e.s)) { return lb_call(s, g, args, e); }
+        int b = 0;
+        for (int i = 0; i < args.len(); i += 1) {
+            b = b | args[i].bits;
+            // a builtin reading a collection reads its elements (join, to_text)
+            b = b | lb_field(s, args[i], ".[]").bits;
+        }
+        if (lb_source(e.s)) { b = b | LB_OTHER; }
+        if (lb_collection(ty_of(e))) { return lb_fresh(s, e, b); }
+        LbVal r = lb_none();
+        r.bits = b;
+        return r;
+    }
+    if (e.k == N_AUTHORIZE) {
+        List<LbVal> args = new List<LbVal>();
+        for (int i = 0; i < e.kids.len(); i += 1) { args.push(lb_expr(s, e.kids[i])); }
+        if (let q = c.policies.get(e.s)) {
+            for (int i = 0; i < q.n && i < args.len(); i += 1) {
+                lb_add(s, lb_var(q.kids[i]), args[i].bits, args[i].objs, e);
+            }
+            LbVal pr = lb_get(s, "r:" + q.s);
+            for (int i = 0; i < args.len(); i += 1) { pr.bits = pr.bits | args[i].bits; }
+            LbVal g4 = lb_none();
+            g4.bits = pr.bits;
+            return g4;
+        }
+        return lb_none();
+    }
+    // && and ||: the right operand runs only as the left allows, so it runs under the left's label
+    if (e.k == N_BIN && (e.s == "&&" || e.s == "||") && e.kids.len() == 2) {
+        LbVal left = lb_expr(s, e.kids[0]);
+        int saved = s.cur;
+        s.cur = s.cur | left.bits;
+        LbVal right = lb_expr(s, e.kids[1]);
+        s.cur = saved;
+        LbVal sc = lb_none();
+        sc.bits = left.bits | right.bits;
+        return sc;
+    }
+    // operators, negation and everything else: the union of the operands
+    LbVal u = lb_none();
+    for (int i = 0; i < e.kids.len(); i += 1) {
+        LbVal kv = lb_expr(s, e.kids[i]);
+        u.bits = u.bits | kv.bits;
+        if (e.k != N_BIN && e.k != N_NOT && e.k != N_NEG && e.k != N_BNOT) { lb_join(u, kv); }
+    }
+    return u;
+}
+
+// A labelled branch whose body can leave early (return, break, continue) makes the rest of the
+// function depend on it, so its label goes to the whole function; otherwise only to the statements
+// it encloses (s.cur, set by the caller of lb_branch). Termination is not counted.
+void lb_branch(LbState s, LbVal cond, Node body) {
+    if (cond.bits == 0 || !lb_leaves(body)) { return; }
+    int cur = 0;
+    if (let p = s.pc.get(s.fname)) { cur = p; }
+    if ((cur | cond.bits) != cur) {
+        s.pc.set(s.fname, cur | cond.bits);
+        s.changed = true;
+    }
+}
+
+bool lb_leaves(Node n) {
+    if (n.k == N_RETURN || n.k == N_BREAK || n.k == N_CONTINUE) { return true; }
+    if (n.k == N_EXPR && n.kids.len() > 0 && n.kids[0].k == N_CALL && n.kids[0].s == "exit") { return true; }
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        if (lb_leaves(n.kids[i])) { return true; }
+    }
+    return false;
+}
+
+int lb_pc_of(LbState s, string f, bool stores) {
+    int p = 0;
+    if (let q = s.pc.get(f)) { p = q; }
+    if (f == s.fname) { p = p | s.cur; }
+    if (stores) {
+        if (let r = s.pcin.get(f)) { p = p | r; }
+    }
+    return p;
+}
+
+// The current function's pc, added to what it stores (its own branches and its callers') or
+// returns (its own branches).
+LbVal lb_with_pc(LbState s, LbVal v, bool stores) {
+    int p = lb_pc_of(s, s.fname, stores);
+    if (p == 0) { return v; }
+    LbVal out = lb_none();
+    lb_join(out, v);
+    out.bits = out.bits | p;
+    return out;
+}
+
+void lb_stmt(LbState s, Node n) {
+    if (n.k == N_DECL) {
+        if (n.kids.len() > 0) {
+            LbVal v = lb_with_pc(s, lb_expr(s, n.kids[0]), false);
+            lb_add(s, lb_var(n), v.bits, v.objs, n.kids[0]);
+        }
+        return;
+    }
+    if (n.k == N_ASSIGN && n.kids.len() == 2) {
+        LbVal v = lb_with_pc(s, lb_expr(s, n.kids[1]), false);
+        Node t = n.kids[0];
+        if (n.s != "=" && n.s != "") {
+            // a compound assignment reads its target too
+            lb_join(v, lb_expr(s, t));
+        }
+        if (t.k == N_VAR && t.binding_id > 0) {
+            lb_add(s, lb_var(t), v.bits, v.objs, n.kids[1]);
+        } else if (t.k == N_GETF) {
+            v = lb_with_pc(s, v, true);
+            lb_store(s, lb_expr(s, t.kids[0]), "." + t.s, v, n.kids[1]);
+        } else if (t.k == N_INDEX) {
+            v = lb_with_pc(s, v, true);
+            string sel = ".[]";
+            if (ty_of(t.kids[0]).k == TY_MAP) { sel = ".{v}"; }
+            LbVal iv = lb_expr(s, t.kids[1]);
+            v.bits = v.bits | iv.bits;
+            lb_store(s, lb_expr(s, t.kids[0]), sel, v, n.kids[1]);
+        }
+        return;
+    }
+    if (n.k == N_RETURN) {
+        if (n.kids.len() > 0) {
+            LbVal v = lb_with_pc(s, lb_expr(s, n.kids[0]), false);
+            lb_add(s, "r:" + s.fname, v.bits, v.objs, n.kids[0]);
+        }
+        return;
+    }
+    if (n.k == N_IF) {
+        LbVal cond = lb_expr(s, n.kids[0]);
+        lb_branch(s, cond, n);
+        if (n.n == 1) { lb_add(s, lb_var(n), cond.bits, cond.objs, n.kids[0]); }
+        int saved = s.cur;
+        s.cur = s.cur | cond.bits;
+        for (int i = 1; i < n.kids.len(); i += 1) { lb_stmt(s, n.kids[i]); }
+        s.cur = saved;
+        return;
+    }
+    if (n.k == N_WHILE) {
+        LbVal wc = lb_expr(s, n.kids[0]);
+        lb_branch(s, wc, n);
+        int saved = s.cur;
+        s.cur = s.cur | wc.bits;
+        // the condition runs again after each pass, under its own previous answer
+        lb_expr(s, n.kids[0]);
+        lb_stmt(s, n.kids[1]);
+        s.cur = saved;
+        return;
+    }
+    if (n.k == N_FOR) {
+        lb_stmt(s, n.kids[0]);
+        LbVal fc = lb_expr(s, n.kids[1]);
+        lb_branch(s, fc, n);
+        int saved = s.cur;
+        s.cur = s.cur | fc.bits;
+        lb_expr(s, n.kids[1]);
+        lb_stmt(s, n.kids[2]);
+        lb_stmt(s, n.kids[3]);
+        s.cur = saved;
+        return;
+    }
+    if (n.k == N_MATCH) {
+        LbVal scr = lb_expr(s, n.kids[0]);
+        lb_branch(s, scr, n);
+        int saved = s.cur;
+        s.cur = s.cur | scr.bits;
+        for (int i = 1; i < n.kids.len(); i += 1) {
+            Node cs = n.kids[i];
+            for (int b = 0; b + 1 < cs.kids.len(); b += 1) {
+                LbVal pv = lb_field(s, scr, ".#" + int_to_str(b));
+                pv.bits = pv.bits | scr.bits;
+                lb_add(s, lb_var(cs.kids[b]), pv.bits, pv.objs, n.kids[0]);
+            }
+            if (cs.kids.len() > 0) { lb_stmt(s, cs.kids[cs.kids.len() - 1]); }
+        }
+        s.cur = saved;
+        return;
+    }
+    if (n.k == N_EXPR) {
+        for (int i = 0; i < n.kids.len(); i += 1) { lb_expr(s, n.kids[i]); }
+        return;
+    }
+    if (n.k == N_BLOCK || n.k == N_LOCKING) {
+        for (int i = 0; i < n.kids.len(); i += 1) {
+            Node k = n.kids[i];
+            if (k.k == N_BLOCK || k.k == N_DECL || k.k == N_ASSIGN || k.k == N_RETURN || k.k == N_IF || k.k == N_WHILE
+                || k.k == N_FOR || k.k == N_MATCH || k.k == N_EXPR || k.k == N_LOCKING) {
+                lb_stmt(s, k);
+            } else {
+                lb_expr(s, k);
+            }
+        }
+        return;
+    }
+    for (int i = 0; i < n.kids.len(); i += 1) { lb_stmt(s, n.kids[i]); }
+}
+
+// Objects reachable from a constant's value, through fields, elements, keys and values.
+void lb_shared(LbState s, List<Node> decls) {
+    List<string> work = new List<string>();
+    for (int i = 0; i < decls.len(); i += 1) {
+        if (decls[i].k == N_CONST) {
+            if (let p = s.pts.get("c:" + decls[i].s)) {
+                List<string> os = p.keys();
+                for (int k = 0; k < os.len(); k += 1) {
+                    if (!s.shared.has(os[k])) {
+                        s.shared.set(os[k], 1);
+                        s.changed = true;
+                        work.push(os[k]);
+                    }
+                }
+            }
+        }
+    }
+    if (work.len() == 0 && s.shared.keys().len() == 0) { return; }
+    List<string> all = s.shared.keys();
+    for (int i = 0; i < all.len(); i += 1) { work.push(all[i]); }
+    List<string> keys = s.pts.keys();
+    int head = 0;
+    while (head < work.len()) {
+        string o = work[head];
+        head += 1;
+        for (int k = 0; k < keys.len(); k += 1) {
+            string key = keys[k];
+            if (key.len() > o.len() && key.slice(0, o.len() + 1) == o + ".") {
+                if (let p = s.pts.get(key)) {
+                    List<string> os = p.keys();
+                    for (int j = 0; j < os.len(); j += 1) {
+                        if (!s.shared.has(os[j])) {
+                            s.shared.set(os[j], 1);
+                            s.changed = true;
+                            work.push(os[j]);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+string lb_served(LbState s, Map<List<string>> fields_of, string key) {
+    int own = 0;
+    if (let b = s.bits.get(key)) { own = b; }
+    if (lb_forbidden(own) != 0) { return key; }
+    Map<int> seen = new Map<int>();
+    List<string> work = new List<string>();
+    if (let p = s.pts.get(key)) {
+        List<string> os = p.keys();
+        for (int i = 0; i < os.len(); i += 1) {
+            seen.set(os[i], 1);
+            work.push(os[i]);
+        }
+    }
+    int head = 0;
+    while (head < work.len()) {
+        string o = work[head];
+        head += 1;
+        if (let fl = fields_of.get(o)) {
+            for (int f = 0; f < fl.len(); f += 1) {
+                int b = 0;
+                if (let bb = s.bits.get(fl[f])) { b = bb; }
+                if (lb_forbidden(b) != 0) { return fl[f]; }
+                if (let p = s.pts.get(fl[f])) {
+                    List<string> next = p.keys();
+                    for (int n = 0; n < next.len(); n += 1) {
+                        if (!seen.has(next[n])) {
+                            seen.set(next[n], 1);
+                            work.push(next[n]);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return "";
+}
+
+bool lb_wanted(Checker c, List<Node> decls) {
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node d = decls[i];
+        if ((d.k == N_STRUCT || d.k == N_ENUM) && d.s2 == "public") { return true; }
+        if (d.k == N_ROUTE && d.n == 1) { return true; }
+    }
+    return false;
+}
+
+// The end of the object part of a field key ("o1:2:3:42.title" -> the index of the first '.' after
+// the object; request objects' names contain spaces and slashes but no '.').
+int lb_dot(string key) {
+    for (int i = 0; i < key.len(); i += 1) {
+        if (key.at(i) == '.') { return i; }
+    }
+    return -1;
+}
+
+string lb_kind(int bits) {
+    if ((bits & LB_OTHER) != 0) { return "data from outside the program"; }
+    return "the request's own data";
+}
+
+int lb_forbidden(int bits) {
+    if (LB_ECHO) { return bits & LB_OTHER; }
+    return bits & (LB_OTHER | LB_REQ);
+}
+
+void check_labels(Checker c, List<Node> decls) {
+    if (!lb_wanted(c, decls)) { return; }
+    LbState s = new LbState{c: c, bits: new Map<int>(), pts: new Map<Map<int>>(), otype: new Map<string>(),
+        site: new Map<Node>(), pc: new Map<int>(), pcin: new Map<int>(), fname: "", cur: 0, shared: new Map<int>(), changed: true};
+    int rounds = 0;
+    while (s.changed && rounds < LB_MAX_ROUNDS) {
+        s.changed = false;
+        lb_shared(s, decls);
+        for (int i = 0; i < decls.len(); i += 1) {
+            Node d = decls[i];
+            if (d.k == N_CONST && d.kids.len() > 0) {
+                s.fname = "";
+                LbVal cv = lb_expr(s, d.kids[0]);
+                lb_add(s, "c:" + d.s, cv.bits, cv.objs, d.kids[0]);
+            }
+            if ((d.k == N_FN || d.k == N_POLICY) && d.kids.len() > d.n) {
+                s.fname = d.s;
+                s.cur = 0;
+                lb_stmt(s, d.kids[d.n]);
+            }
+            if (d.k == N_TEST && d.kids.len() > 0) {
+                s.fname = "test:" + d.s;
+                lb_stmt(s, d.kids[0]);
+            }
+            if (d.k == N_ROUTE && d.kids.len() == 3) {
+                // the request reaches the loader; the loader's result reaches the handler
+                if (let l = c.fns.get(d.kids[1].s)) {
+                    if (let h = c.fns.get(d.kids[2].s)) {
+                        if (l.n == 1) {
+                            string ro = "req:" + int_to_str(i);
+                            if (!s.otype.has(ro)) { s.otype.set(ro, ""); }
+                            Map<int> one = new Map<int>();
+                            one.set(ro, 1);
+                            // the request is a summary object: every part of it is the request's data
+                            int rb = LB_REQ;
+                            if (d.n == 0) { rb = LB_OTHER; }
+                            lb_add(s, lb_var(l.kids[0]), rb, one, d);
+                            List<string> fields = new List<string>();
+                            fields.push(".[]");
+                            fields.push(".{k}");
+                            fields.push(".{v}");
+                            for (int f = 0; f < fields.len(); f += 1) { lb_add(s, ro + fields[f], rb, one, d); }
+                        }
+                        LbVal res = lb_get(s, "r:" + l.s);
+                        int first = 0;
+                        if (h.s2 != "") { first = 1; }
+                        Type lt = ty_of(l);
+                        if (lt.k == TY_OPT && lt.args.len() == 1) {
+                            if (let st = c.structs.get(lt.args[0].name)) {
+                                int pi = first;
+                                for (int f2 = 0; f2 < st.kids.len(); f2 += 1) {
+                                    if (st.kids[f2].k == N_FIELD && pi < h.n) {
+                                        LbVal fv = lb_field(s, res, "." + st.kids[f2].s);
+                                        lb_add(s, lb_var(h.kids[pi]), fv.bits, fv.objs, d);
+                                        pi += 1;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        rounds += 1;
+    }
+    if (s.changed) {
+        report(c.ctx, 0, 1, true, "CWE-862", "input-label analysis did not reach a fixpoint within 200 rounds; refusing to compile");
+        return;
+    }
+    // L1: a public struct or enum never holds a labelled value, nor does anything it reaches (a
+    // list in one of its fields, changed later through an alias, is part of what is served)
+    Map<List<string>> fields_of = new Map<List<string>>();
+    List<List<string>> sources = new List<List<string>>();
+    sources.push(s.bits.keys());
+    sources.push(s.pts.keys());
+    for (int si = 0; si < sources.len(); si += 1) {
+        List<string> ks = sources[si];
+        for (int k = 0; k < ks.len(); k += 1) {
+            string key = ks[k];
+            int dot = lb_dot(key);
+            if (dot <= 0) { continue; }
+            string o = key.slice(0, dot);
+            if (!s.otype.has(o)) { continue; }
+            List<string> fl = new List<string>();
+            if (let have = fields_of.get(o)) { fl = have; } else { fields_of.set(o, fl); }
+            fl.push(key);
+        }
+    }
+    Map<int> reported = new Map<int>();
+    List<string> objs = s.otype.keys();
+    for (int i = 0; i < objs.len(); i += 1) {
+        string root = objs[i];
+        string tname = "";
+        if (let t = s.otype.get(root)) { tname = t; }
+        if (tname == "" || !(pd_public_struct(c, tname) || pd_public_enum(c, tname))) { continue; }
+        // everything reachable from this public object
+        Map<int> seen = new Map<int>();
+        List<string> work = new List<string>();
+        work.push(root);
+        seen.set(root, 1);
+        bool done = false;
+        int head = 0;
+        while (head < work.len() && !done) {
+            string o = work[head];
+            head += 1;
+            if (let fl = fields_of.get(o)) {
+                for (int f = 0; f < fl.len() && !done; f += 1) {
+                    string key = fl[f];
+                    int b = 0;
+                    if (let bb = s.bits.get(key)) { b = bb; }
+                    if (lb_forbidden(b) != 0 && !reported.has(key)) {
+                        reported.set(key, 1);
+                        Node at = decls[0];
+                        if (let st = s.site.get(key)) { at = st; }
+                        string where = key.slice(lb_dot(key) + 1, key.len());
+                        if (o != root) { where = "something it holds, " + where; }
+                        error_at(c.ctx, at, "CWE-862", tname + " is public, so its contents may be served to anyone, but this puts " + lb_kind(b) + " into it (" + where + "); a public type may hold only what the program itself wrote");
+                        done = true;
+                    }
+                    if (let p = s.pts.get(key)) {
+                        List<string> next = p.keys();
+                        for (int n2 = 0; n2 < next.len(); n2 += 1) {
+                            if (!seen.has(next[n2])) {
+                                seen.set(next[n2], 1);
+                                work.push(next[n2]);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // L2: what a public route serves carries no label: the handler's return value and everything it
+    // reaches, and the decisions taken before the handler runs (whether the loader produced
+    // arguments, and the route's public policy's answer)
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node d = decls[i];
+        if (d.k == N_ROUTE && d.n == 1 && d.kids.len() == 3) {
+            string rk = "route " + d.s + " " + d.s2;
+            if (let h = c.fns.get(d.kids[2].s)) {
+                string what = lb_served(s, fields_of, "r:" + h.s);
+                if (what != "") {
+                    Node at = d.kids[2];
+                    if (let st = s.site.get(what)) { at = st; }
+                    int hb = 0;
+                    if (let bb = s.bits.get(what)) { hb = bb; }
+                    error_at(c.ctx, at, "CWE-862", rk + " is public, so what its handler '" + h.s + "' returns is served to anyone, but it carries " + lb_kind(hb) + "; serve only what the program itself wrote");
+                }
+            }
+            if (let l = c.fns.get(d.kids[1].s)) {
+                int lbits = 0;
+                if (let bb = s.bits.get("r:" + l.s)) { lbits = bb; }
+                if (lb_forbidden(lbits) != 0) {
+                    Node at = d.kids[1];
+                    if (let st = s.site.get("r:" + l.s)) { at = st; }
+                    error_at(c.ctx, at, "CWE-862", rk + " is public, so whether its loader '" + l.s + "' produces arguments decides what anyone is served, but that decision depends on " + lb_kind(lbits));
+                }
+            }
+            if (let q = c.policies.get(d.kids[0].s)) {
+                int qbits = 0;
+                if (let bb = s.bits.get("r:" + q.s)) { qbits = bb; }
+                if (lb_forbidden(qbits) != 0) {
+                    Node at = d.kids[0];
+                    if (let st = s.site.get("r:" + q.s)) { at = st; }
+                    error_at(c.ctx, at, "CWE-862", rk + " is public, so its policy '" + q.s + "' answers anyone, but its answer depends on " + lb_kind(qbits));
                 }
             }
         }

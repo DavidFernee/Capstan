@@ -441,9 +441,18 @@ add(862, "Missing authorization (record read with no grant)", "reject",
     SENS + "string read_any(Record r) { return r.body; }" + MAIN, "CWE-862",
     "Fields of a sensitive struct can only be read in protected functions, policies and tests.")
 PUBLIC_ROUTE = "struct Request { string user; int id; }\nstruct HomeArgs { string user; }\npublic policy Anyone(string user) { return true; }\nHomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }\n"
-add(862, "Missing authorization (data type not declared sensitive)", "gap",
-    USERS + "string read_any(Record r) { return r.body; }" + MAIN,
-    note="Behind a public entry point R3 now protects every struct that is not a public struct (the attempts below), and run from main this is the local user reading their own data (assumption A1 of PROTECTED-BY-DEFAULT.md). It stays a gap, so that 862 is not counted as prevented, until D1's input labels keep outside data out of public structs (design section 4).")
+add(862, "Missing authorization (data type not declared sensitive)", "assumed",
+    USERS + 'string read_any(Record r) { return r.body; }\nint main() { println(read_any(new Record{owner: 1, body: "own data"})); return 0; }', "own data",
+    note="No entry point reaches it: only main, run by the user the operating system authenticated (assumption A1 of PROTECTED-BY-DEFAULT.md), reads the record, with that user's own authority. Behind a public entry point R3 protects every struct and enum that is not public, and D1's input labels keep outside data out of public types and public responses (the attempts below). Before D1 this attempt was recorded as a gap.")
+add(862, "Missing authorization (outside data returned from a public route)", "reject",
+    PUBLIC_ROUTE + 'string home(string user) { if (let t = read_file("secrets.txt", 4096)) { if (let v = validate_ident(t)) { return v; } } return ""; }\nroute GET "/" public policy Anyone load load_home handle home;' + MAIN,
+    "CWE-862", "D1 (L2): what a public route's handler returns carries no label from outside the program; the requester's own data may go back to them.")
+add(862, "Missing authorization (outside data stored in a public struct through an alias)", "reject",
+    PUBLIC_ROUTE + 'public struct Page { string title; List<string> items; }\nPage home(string user) { Page p = new Page{title: "t", items: new List<string>()}; List<string> l = p.items; if (let t = read_file("s", 99)) { if (let v = validate_ident(t)) { l.push(v); } } return p; }\nroute GET "/" public policy Anyone load load_home handle home;' + MAIN,
+    "CWE-862", "D1 (L1): a public type, and everything it holds, carries only what the program itself wrote; the analysis follows aliases.")
+add(862, "Missing authorization (a branch on outside data decides what is served)", "reject",
+    PUBLIC_ROUTE + 'string home(string user) { string out = "no"; if (let t = read_file("s", 99)) { if (t.len() > 3) { out = "yes"; } } return out; }\nroute GET "/" public policy Anyone load load_home handle home;' + MAIN,
+    "CWE-862", "Implicit flows count: a value chosen under a branch on outside data carries its label.")
 add(862, "Missing authorization (a public route returns a field of an undeclared record)", "reject",
     PUBLIC_ROUTE + 'struct Record { int id; string owner; }\nconst Record FIRST = new Record{id: 1, owner: "ada"};\nstring home(string user) { return FIRST.owner; }\nroute GET "/" public policy Anyone load load_home handle home;' + MAIN,
     "CWE-862", "R3 (docs/architecture/PROTECTED-BY-DEFAULT.md): behind a public entry point a struct's fields can be read only under a grant unless it is declared public struct, so forgetting to declare a type sensitive no longer exposes it.")
@@ -753,9 +762,12 @@ add(79, "Cross-site scripting (escaped text in a URL attribute)", "reject",
     'int main() { if (let t = read_line(65536)) { bool ok = write_file("p.html", "<a href=\\"" + escape_html(t) + "\\">x</a>"); } return 0; }', "CWE-79")
 add(79, "Cross-site scripting (escaped text in a script block)", "reject",
     'int main() { if (let t = read_line(65536)) { bool ok = write_file("p.html", "<script>var n = \'" + escape_html(t) + "\';</script>"); } return 0; }', "CWE-79")
-add(79, "Cross-site scripting (Html assembled across separate statements)", "gap",
+add(79, "Cross-site scripting (Html assembled across separate statements)", "reject",
     'int main() { if (let t = read_line(65536)) { Html v = escape_html(t); Html page = "<img src=" + v + ">"; bool ok = write_html_file("p.html", page); } return 0; }',
-    note="The context of escaped text is checked only where escape_html() is called in the same expression as the literal HTML around it. Contextual HTML templates, which track context across statements, are on the roadmap.")
+    "CWE-79", "Any Html value joined after markup is checked against the context the markup before it leaves open, whether it is escape_html()'s result or a variable, call or field holding Html. Before this the attempt was recorded as a gap.")
+add(79, "Cross-site scripting (an open tag carried in an Html value)", "reject",
+    'Html opener(Tainted u) { return "<p>" + escape_html(u) + "<a href=\\""; }\nint main() { if (let t = read_line(65536)) { Html page = opener(t) + escape_html(t) + "\\">x</a>"; bool ok = write_html_file("p.html", page); } return 0; }',
+    "CWE-79", "Every value of type Html is complete markup: an Html value may not end inside a tag, a script or style element or a comment, so the context of a later join is always known.")
 add(1007, "Insufficient visual distinction of homoglyphs and invisible characters (Trojan Source)", "reject",
     "int main() { bool admin = false; /* \u202e } \u2066if (admin)\u2069 \u2066 */ return 0; }", "CWE-1007",
     "Bidirectional controls and zero-width characters are rejected anywhere in source (CVE-2021-42574).")

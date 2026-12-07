@@ -1,0 +1,13 @@
+// expect: Box is public, so its contents may be served to anyone, but this puts data from outside the program into it (v); a public type may hold only what the program itself wrote
+// spec: decl.route
+// D1: the right side of && runs only as the left allows, so what it writes carries the left's label.
+struct Request { string user; int id; }
+struct HomeArgs { string user; }
+public policy Anyone(string user) { return true; }
+HomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }
+route GET "/" public policy Anyone load load_home handle home;
+int main() { return 0; }
+string sec() { if (let t = read_file("s", 99)) { if (let v = validate_ident(t)) { return v; } } return ""; }
+public struct Box { string v; }
+bool side(Box b) { b.v = "yes"; return true; }
+Box home(string user) { Box b = new Box{v: "no"}; if (sec() == "z" && side(b)) {} return b; }
