@@ -1,0 +1,15 @@
+// expect: route GET / is public, so what its handler 'home' returns is served to anyone, but it carries data from outside the program; serve only what the program itself wrote
+// spec: decl.route
+// D1: state reachable from a constant outlives the request, so a requester's data read back from it is another user's, even with echo allowed.
+struct Request { string user; int id; }
+struct HomeArgs { string user; }
+public policy Anyone(string user) { return true; }
+HomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }
+route GET "/" public policy Anyone load load_home handle home;
+int main() { return 0; }
+string sec() { if (let t = read_file("s", 99)) { if (let v = validate_ident(t)) { return v; } } return ""; }
+const List<string> SEEN = new List<string>();
+policy NonEmpty(string u) { return u.len() > 0; }
+protected(NonEmpty) void remember(Grant<NonEmpty> g, string u) { SEEN.push(u); }
+protected(NonEmpty) string all(Grant<NonEmpty> g) { return join(SEEN, ","); }
+string home(string user) { string out = ""; if (let g = authorize NonEmpty(user)) { remember(g, user); out = all(g); } return out; }
