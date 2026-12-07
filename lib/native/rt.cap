@@ -976,6 +976,29 @@ string? rt_validate_ident(string t) {
     return t.slice(0, t.len());
 }
 
+// cap_url.
+string? rt_url(string t) {
+    if (t.len() == 0 || t.len() > 2048) { return none; }
+    int colon = -1;
+    for (int i = 0; i < t.len(); i += 1) {
+        int c = t.at(i);
+        if (c <= 32 || c >= 127 || c == '"' || c == '\'' || c == '<' || c == '>' || c == '\\' || c == '`') { return none; }
+        if (colon == -1 && (c == '/' || c == '?' || c == '#')) { colon = -2; }
+        if (colon == -1 && c == ':') { colon = i; }
+    }
+    if (colon >= 0) {
+        if (colon > 6) { return none; }
+        string s = "";
+        for (int i = 0; i < colon; i += 1) {
+            int c = t.at(i);
+            if (c >= 'A' && c <= 'Z') { c = c + 32; }
+            s = s + char_str(c);
+        }
+        if (s != "http" && s != "https" && s != "mailto") { return none; }
+    }
+    return t.slice(0, t.len());
+}
+
 // cap_validate_int: canonical decimal only (optional leading '-', no leading zeros, no "-0"),
 // none on overflow. A component that reads "010" as octal would see a different number (CWE-1389).
 int? rt_validate_int(string t) {

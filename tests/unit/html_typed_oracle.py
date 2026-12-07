@@ -34,7 +34,7 @@ FLOW = ["div", "section", "article", "aside", "nav", "blockquote", "p", "h1", "h
 TOKENS = ["<p>", "</p>", "<div>", "</div>", "<ul>", "</ul>", "<li>", "</li>", "<em>", "</em>", "<a href=\\\"/x\\\">",
           "</a>", "<dl>", "</dl>", "<dt>", "</dt>", "<dd>", "</dd>", "<br>", "<img src=\\\"a.png\\\" alt=\\\"{t}\\\">",
           "text", " ", "{t}", "{n}", "{ph}", "{fl}", "&amp;", "<span title=\\\"{t}\\\">", "</span>", "<hr>",
-          "<ol start=\\\"{n}\\\">", "</ol>", "<p dir=\\\"rtl\\\" hidden>", "<h1>", "</h1>", "<b>", "</b>"]
+          "<ol start=\\\"{n}\\\">", "</ol>", "<p dir=\\\"rtl\\\" hidden>", "<h1>", "</h1>", "<b>", "</b>", "<a href=\\\"{u}\\\">", "<img src=\\\"{u}\\\" alt=\\\"x\\\">"]
 
 
 def phrasing(rng, depth):
@@ -46,7 +46,7 @@ def phrasing(rng, depth):
         elif r < 0.4:
             out.append("<br>")
         elif r < 0.5 and depth < 3:
-            out.append("<a href=\\\"/p?q=1\\\">" + "".join(x for x in phrasing(rng, depth + 1) if "{ph}" not in x and "<a " not in x) + "</a>")
+            out.append(rng.choice(["<a href=\\\"/p?q=1\\\">", "<a href=\\\"{u}\\\">"]) + "".join(x for x in phrasing(rng, depth + 1) if "{ph}" not in x and "<a " not in x) + "</a>")
         elif depth < 3:
             e = rng.choice(PHRASING)
             attr = rng.choice(["", " title=\\\"{t}\\\"", " class=\\\"c {t}\\\""])
@@ -85,12 +85,14 @@ def program(lit):
     return ("int main() {\n"
             "    Tainted t = taint(\"" + HOSTILE.replace("\\", "\\\\").replace("\"", "\\\"") + "\");\n"
             "    int n = 7;\n"
+            "    Url? uo = url(taint(\"/x?a=1&b=2#top\"));\n"
+            "    if (let u = uo) {\n"
             "    Html<Phrasing> ph = html\"<em>{t}</em>\";\n"
             "    Html<Flow> fl = html\"<p>{t}</p>\";\n"
             "    Html<Flow> body = html\"" + lit + "\";\n"
             "    Html<Document> page = html\"<!DOCTYPE html><html lang=\\\"en\\\"><head><meta charset=\\\"utf-8\\\"><title>t</title></head><body>{body}</body></html>\";\n"
             "    if (!write_html_file(\"page.html\", page)) { return 1; }\n"
-            "    return 0;\n}\n")
+            "    }\n    return 0;\n}\n")
 
 
 def check_page(page):

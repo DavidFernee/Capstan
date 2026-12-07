@@ -1125,12 +1125,17 @@ bool html_datetime_ok(string v) {
     return true;
 }
 
-// A URL written in a literal: relative, or http, https or mailto. No character references, no
-// whitespace or controls (browsers strip tab and newline from URLs, so "java\tscript:" would pass).
+// A URL written in a literal: relative, or http, https or mailto. No character references but
+// &amp; (for a query's '&'), no whitespace or controls (browsers strip tab and newline from URLs,
+// so "java\tscript:" would pass).
 string html_url_problem(string v) {
     for (int k = 0; k < v.len(); k += 1) {
         int ch = v.at(k);
-        if (ch <= 32 || ch == 127 || ch == '&' || ch == '\\') { return "a URL in a literal may not contain whitespace, '&', '\\' or control characters"; }
+        if (ch == '&' && k + 5 <= v.len() && v.slice(k, k + 5) == "&amp;") {
+            k += 4;
+            continue;
+        }
+        if (ch <= 32 || ch >= 127 || ch == '&' || ch == '\\' || ch == '\'' || ch == '<' || ch == '>' || ch == '`') { return "a URL in a literal may not contain whitespace, '&', '\\', quotes, angle brackets, backticks, control or non-ASCII characters"; }
     }
     int colon = -1;
     for (int k = 0; k < v.len(); k += 1) {
@@ -1179,6 +1184,10 @@ void html_child_hole(HtmlLit h, Map<HtmlEl> vocab) {
         return;
     }
     string cat = t.name;
+    if (cat == "Url") {
+        html_fail(h, "a Url stands only as the whole value of a URL attribute (href or src); to show it as text, use the text it was made from");
+        return;
+    }
     if (let p = html_top_el(h, vocab)) {
         string m = p.model;
         bool ok = cat == "Empty";
@@ -1268,8 +1277,10 @@ void html_attributes(HtmlLit h, HtmlEl x) {
                     html_take_hole(h, 3);
                 } else if (kind == "int" && (t.k == TY_INT || t.k == TY_ERR) && h.i == start && h.i + 1 < h.src.len() && h.src.at(h.i + 1) == '"') {
                     html_take_hole(h, 4);
+                } else if (kind == "url" && ((t.k == TY_HTML && t.name == "Url") || t.k == TY_ERR) && h.i == start && h.i + 1 < h.src.len() && h.src.at(h.i + 1) == '"') {
+                    html_take_hole(h, 3);
                 } else if (kind == "url") {
-                    html_fail(h, "attribute '" + a + "' takes a URL; a hole here arrives with the Url type (docs/HTML-TYPED-TREE.md section 4.1)");
+                    html_fail(h, "attribute '" + a + "' takes one Url hole as its whole value (make it with url(), which refuses javascript: and other schemes), not " + type_str(t));
                 } else if (kind == "id") {
                     html_fail(h, "an id must be a literal, so that ids stay unique in the document");
                 } else if (kind == "int") {
@@ -1494,6 +1505,7 @@ Type check_html_literal(Checker c, Node e) {
                 } else {
                     Node en = mk_node_s(N_CALL, "escape_html", hn.file, hn.line);
                     en.col = hn.col;
+                    if (ht.k == TY_HTML && ht.name == "Url") { en.s2 = "url"; }
                     en.kids.push(hn);
                     en.ty = mk_type(TY_HTML);
                     parts.push(en);
@@ -1577,6 +1589,9 @@ HtmlScan html_scan_join(Checker c, List<Node> parts) {
             }
             string why = html_text_context(h);
             // digits cannot make a URL or style dangerous, but they stay out of event handlers
+            // a Url (from url(), lowered from an html"..." hole, marked s2 = "url") is checked text
+            // for a URL attribute, quoted
+            if (why != "" && p.k == N_CALL && p.s2 == "url" && (h.st == HS_VAL_DQ || h.st == HS_VAL_SQ) && why.len() > 9 && why.slice(0, 10) == "in the URL") { why = ""; }
             if (why != "" && p.s != "escape_html" && (h.st == HS_VAL_DQ || h.st == HS_VAL_SQ) && !(h.attr.len() > 2 && h.attr.slice(0, 2) == "on") && ty_of(p).k != TY_BOOL) { why = ""; }
             if (why != "") {
                 string what = "escape_html() output";
@@ -2075,7 +2090,7 @@ List<string> builtin_names() {
     List<string> b = new List<string>();
     b.push("print"); b.push("println"); b.push("int_to_str"); b.push("char_str"); b.push("read_file");
     b.push("read_line"); b.push("write_file"); b.push("write_html_file"); b.push("write_log_file"); b.push("write_csv_file"); b.push("args"); b.push("exit"); b.push("join"); b.push("assert");
-    b.push("validate_ident"); b.push("validate_int"); b.push("escape_c"); b.push("escape_html"); b.push("escape_log");
+    b.push("url"); b.push("validate_ident"); b.push("validate_int"); b.push("escape_c"); b.push("escape_html"); b.push("escape_log");
     b.push("trust"); b.push("taint"); b.push("sql_query"); b.push("run"); b.push("secret_env"); b.push("secret_eq");
     b.push("hash"); b.push("hash_verify"); b.push("hash_password"); b.push("verify_password"); b.push("needs_rehash");
     b.push("os_random_bytes"); b.push("seachest_fail_closed"); b.push("seachest_process_flags");
@@ -2436,6 +2451,13 @@ Type check_call(Checker c, Node e) {
         }
         c.asserts += 1;
         return mk_type(TY_VOID);
+    }
+    if (f == "url") {
+        // the only way to make a Url (docs/HTML-TYPED-TREE.md section 4.1): none unless the text
+        // is a relative URL or an http, https or mailto URL, in printable ASCII
+        want_args(c, e, 0, 1, f);
+        if (n == 1 && !is_stringish(ty_of(e.kids[0]))) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_TAINT), f + "()"); }
+        return mk_wrap(TY_OPT, mk_named(TY_HTML, "Url"));
     }
     if (f == "validate_ident" || f == "validate_int") {
         want_args(c, e, 0, 1, f);
@@ -4250,7 +4272,7 @@ bool rt_overlap(string a, string b) {
 // is classified. Returns "" when the builtin is allowed, or its name.
 string rt_effect_builtin(string f) {
     if (f == "int_to_str" || f == "char_str" || f == "join" || f == "to_text" || f == "taint" || f == "taint_char") { return ""; }
-    if (f == "validate_ident" || f == "validate_int" || f == "validate_path" || f == "validate_range") { return ""; }
+    if (f == "validate_ident" || f == "validate_int" || f == "validate_path" || f == "validate_range" || f == "url") { return ""; }
     if (f == "escape_c" || f == "escape_html" || f == "escape_log" || f == "escape_csv" || f == "escape_json") { return ""; }
     if (f == "wrapping_add" || f == "wrapping_sub" || f == "wrapping_mul" || f == "wrapping_shl") { return ""; }
     if (f == "hash" || f == "hash_verify" || f == "verify_password" || f == "needs_rehash" || f == "secret_eq") { return ""; }

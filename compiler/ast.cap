@@ -321,6 +321,7 @@ string type_str(Type t) {
     if (t.k == TY_TAINT) { return "Tainted"; }
     if (t.k == TY_SECRET) { return "Secret"; }
     if (t.k == TY_HTML) {
+        if (t.name == "Url") { return "Url"; }
         if (t.name != "") { return "Html<" + t.name + ">"; }
         return "Html";
     }
@@ -345,11 +346,12 @@ bool is_html_category(string c) {
 string html_category_list() { return "Document, Flow, Phrasing, ListItem, Row, Cell, Option or Head"; }
 
 // Phrasing content may stand wherever flow content may; no other category converts.
-bool html_category_fits(string from, string to) { return from == to || (from == "Phrasing" && to == "Flow") || (from == "Empty" && to != "Document"); }
+bool html_category_fits(string from, string to) { return from == to || (from == "Phrasing" && to == "Flow") || (from == "Empty" && to != "Document" && to != "Url"); }
 
 // The category of a join of two fragments, or "" if no content model holds both. Empty is the
 // empty fragment html"", which joins with anything but a document.
 string html_category_join(string a, string b) {
+    if (a == "Url" || b == "Url") { return ""; }
     if (a == "Empty" && b != "Document") { return b; }
     if (b == "Empty" && a != "Document") { return a; }
     if (a == b && a != "Document") { return a; }

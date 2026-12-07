@@ -28,7 +28,7 @@ KEYWORDS = {
 PUNCT = ["&&", "||", "==", "!=", "<=", ">=", "+=", "-=", "++", "--", "<<",
          "{", "}", "(", ")", "[", "]", ";", ",", ".", ":", "?", "<", ">", "=",
          "+", "-", "*", "/", "%", "!", "&", "|", "^", "~"]
-TYPE_WORDS = {"int", "bool", "string", "void", "Tainted", "Secret"}
+TYPE_WORDS = {"int", "bool", "string", "void", "Tainted", "Secret", "Url"}
 GENERIC_WORDS = {"List", "Map", "Grant", "Html"}
 
 
@@ -629,7 +629,7 @@ BUILTINS = {
     "secret_eq", "hash", "hash_verify", "hash_password", "verify_password", "needs_rehash", "os_random_bytes", "seachest_fail_closed", "seachest_process_flags", "seachest_code_block", "seachest_code_digest", "seachest_clock_ns", "seachest_jitter_steps",
     "escape_csv", "validate_path", "validate_range", "to_text",
     "wrapping_add", "wrapping_sub", "wrapping_mul", "wrapping_shl", "read_bytes", "flush", "escape_json", "taint_char",
-    "destroy", "html_lit",
+    "destroy", "html_lit", "url",
 }
 
 PRELUDE = r'''
@@ -780,6 +780,11 @@ def b_join(l, sep): return sep.join(l)
 def b_assert(c):
     if not c: _panic("assertion failed", "test")
 _ID = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
+def b_url(t):
+    if not 0 < len(t) <= 2048 or any(ord(c) <= 32 or ord(c) >= 127 or c in "\"'<>\\`" for c in t): return None
+    m = re.match(r"[^:/?#]*:", t)
+    if m and m.group(0)[:-1].lower() not in ("http", "https", "mailto"): return None
+    return t
 def b_validate_ident(t): return t if 0 < len(t) <= 255 and _ID.match(t) else None
 def b_validate_int(t):
     # canonical decimal only: no leading zeros, no "-0" (CWE-1389)
