@@ -1,4 +1,4 @@
-// M0: fixture-only mobile UI. No transport, keys, persistence or security claims.
+// App M0: fixture-only mobile UI. No transport, keys, persistence or security claims.
 struct AldisMobile {
     int screen;
     Tainted draft;
@@ -65,13 +65,22 @@ int main() {
                     for (int i = 0; i < 5; i += 1) {
                         m.screen = i;
                         ui.render(aldis_mobile_view(m), 1000 + i * 1000);
-                        if (!png_write(dir + $"/aldis-mobile-{i}.png", ui.pixmap)) { return 1; }
-                        if (a11y_problems(ui).len() != 0) { return 1; }
+                        List<string> problems = a11y_problems(ui);
+                        for (int j = 0; j < problems.len(); j += 1) {
+                            println($"screen {i}: " + problems[j]);
+                        }
+                        if (problems.len() != 0) { return 1; }
+                        string path = dir + $"/aldis-mobile-{i}.png";
+                        if (!png_write(path, ui.pixmap)) {
+                            println("could not write " + path);
+                            return 1;
+                        }
                     }
                     return 0;
                 }
             }
         }
     }
+    println("could not load the fonts; run from the repository root");
     return 1;
 }
