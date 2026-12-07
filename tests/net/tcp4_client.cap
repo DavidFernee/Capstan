@@ -1,0 +1,67 @@
+// spec: builtins.host
+// The IPv4 family, which exists only in a build compiled with --net-ipv4
+// (tests/net/tcp_client.py). Usage: tcp4_client echo PORT: strict dotted-quad parsing
+// and the IPv4 class table, then a round trip with a peer on 127.0.0.1.
+void fail(string what) {
+    println("FAIL " + what);
+    exit(1);
+}
+
+int main() {
+    List<string> a = args(4, 64, 256);
+    if (a.len() != 2 || a[0] != "echo") {
+        println("usage: tcp4_client echo PORT");
+        return 2;
+    }
+    int port = 0;
+    if (let p = validate_int(taint(a[1]))) { port = p; }
+    // Granted only for its own class.
+    if (let _x = host_tcp4("127.0.0.1", 443, 1024, 1, "public")) { fail("loopback as public"); }
+    if (let _x = host_tcp4("10.1.2.3", 443, 1024, 1, "public")) { fail("private as public"); }
+    if (let _x = host_tcp4("8.8.8.8", 443, 1024, 1, "private")) { fail("public as private"); }
+    if (let _x = host_tcp4("100.64.0.1", 443, 1024, 1, "public")) { fail("shared address space as public"); }
+    if (let _x = host_tcp4("172.31.255.255", 443, 1024, 1, "public")) { fail("172.16/12 as public"); }
+    // Never granted.
+    if (let _x = host_tcp4("169.254.169.254", 443, 1024, 1, "private")) { fail("link-local (cloud metadata)"); }
+    if (let _x = host_tcp4("169.254.169.254", 443, 1024, 1, "public")) { fail("link-local as public"); }
+    if (let _x = host_tcp4("0.0.0.0", 443, 1024, 1, "public")) { fail("0.0.0.0"); }
+    if (let _x = host_tcp4("224.0.0.1", 443, 1024, 1, "public")) { fail("multicast"); }
+    if (let _x = host_tcp4("255.255.255.255", 443, 1024, 1, "public")) { fail("broadcast"); }
+    if (let _x = host_tcp4("192.0.2.1", 443, 1024, 1, "public")) { fail("documentation"); }
+    if (let _x = host_tcp4("198.18.0.1", 443, 1024, 1, "public")) { fail("benchmarking"); }
+    // Not strict dotted-quad text.
+    if (let _x = host_tcp4("010.0.0.1", 443, 1024, 1, "private")) { fail("leading zero (octal)"); }
+    if (let _x = host_tcp4("127.1", 443, 1024, 1, "loopback")) { fail("short form"); }
+    if (let _x = host_tcp4("2130706433", 443, 1024, 1, "loopback")) { fail("integer form"); }
+    if (let _x = host_tcp4("0x7f.0.0.1", 443, 1024, 1, "loopback")) { fail("hexadecimal"); }
+    if (let _x = host_tcp4("127.0.0.256", 443, 1024, 1, "loopback")) { fail("octet over 255"); }
+    if (let _x = host_tcp4("127.0.0.1.", 443, 1024, 1, "loopback")) { fail("trailing dot"); }
+    if (let _x = host_tcp4("::1", 443, 1024, 1, "loopback")) { fail("IPv6 text"); }
+    bool granted = false;
+    if (let _x = host_tcp4("8.8.8.8", 443, 1024, 1, "public")) {
+        if (let _y = host_tcp4("192.168.1.1", 443, 1024, 1, "private")) { granted = true; }
+    }
+    if (!granted) { fail("valid IPv4 addresses refused"); }
+    if (let clock = host_clock()) {
+        if (let auth = host_tcp4("127.0.0.1", port, 65536, 1, "loopback")) {
+            Deadline d = deadline_after(clock, 5000);
+            TcpStream s = tcp_connect(auth, d);
+            if (net_status(s) != 0) { fail("connect: " + net_error_name(net_status(s))); }
+            if (tcp_send(s, "ping", d) != 0) { fail("send"); }
+            Tainted got = taint("");
+            while (got.len() < 4) {
+                if (let part = tcp_receive(s, 64, d)) {
+                    if (part.len() == 0) { fail("no reply before the deadline"); }
+                    got = got + part;
+                } else {
+                    fail("closed early");
+                }
+            }
+            if (got != "pong") { fail("reply is not pong"); }
+        } else {
+            fail("127.0.0.1 refused as loopback");
+        }
+    }
+    println("ok echo (IPv4)");
+    return 0;
+}

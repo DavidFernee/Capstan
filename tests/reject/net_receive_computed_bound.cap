@@ -1,0 +1,14 @@
+// expect: CWE-789
+// spec: builtins.host
+// A remote peer chooses what it sends: the receive bound must be fixed in review.
+// (This file is outside lib/net/, so the raw receive is refused too; the bound is reported.)
+int main() {
+    if (let clock = host_clock()) {
+        if (let auth = host_tcp("::1", 8080, 65536, 1, "loopback")) {
+            TcpStream s = tcp_connect(auth, deadline_after(clock, 1000));
+            int n = 4096 * 2;
+            if (let _got = tcp_receive(s, n, deadline_after(clock, 1000))) { return 1; }
+        }
+    }
+    return 0;
+}

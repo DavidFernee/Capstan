@@ -1,0 +1,213 @@
+// spec: builtins.host
+// TCP client scenarios for tests/net/tcp_client.py, which runs each one against a local
+// peer on ::1 (docs/proposals/NETWORK-CLIENT-V0.1.md). Usage: tcp_client SCENARIO PORT.
+// Prints one line per check and "ok SCENARIO" at the end; exits 1 on the first failure.
+// This file is in tests/net/, so it may call the raw receive the network library uses.
+struct Count { int n; }
+
+void check(Count c, bool ok, string what) {
+    if (!ok) {
+        println("FAIL " + what);
+        exit(1);
+    }
+    c.n += 1;
+}
+
+string status_name(int code) { return net_error_name(code); }
+
+// Everything the peer sends until it closes, within the deadline.
+Tainted drain(TcpStream s, Deadline d) {
+    Tainted got = taint("");
+    while (true) {
+        if (let part = tcp_receive(s, 4096, d)) {
+            if (part.len() == 0) { return got; }
+            got = got + part;
+        } else {
+            return got;
+        }
+    }
+}
+
+void echo(Count c, MonotonicClock clock, TcpAuthority auth) {
+    Deadline d = deadline_after(clock, 5000);
+    TcpStream s = tcp_connect(auth, d);
+    check(c, net_status(s) == 0, "connected: " + status_name(net_status(s)));
+    check(c, tcp_send(s, "ping", d) == 0, "sent ping");
+    Tainted got = taint("");
+    while (got.len() < 4) {
+        if (let part = tcp_receive(s, 64, d)) {
+            check(c, part.len() > 0, "reply before the deadline");
+            got = got + part;
+        } else {
+            check(c, false, "stream closed early: " + status_name(net_status(s)));
+        }
+    }
+    check(c, got == "pong", "reply is pong");
+    check(c, deadline_left_ms(d) > 0, "time left on the deadline");
+    host_close(s);
+    check(c, net_status(s) == HOST_INVALID_CAPABILITY, "closed stream is refused");
+    check(c, tcp_send(s, "x", d) == HOST_INVALID_CAPABILITY, "send on a closed stream is refused");
+}
+
+void refused(Count c, MonotonicClock clock, TcpAuthority auth) {
+    TcpStream s = tcp_connect(auth, deadline_after(clock, 2000));
+    check(c, net_status(s) == NET_REFUSED, "refused, not " + status_name(net_status(s)));
+    if (let _x = tcp_receive(s, 16, deadline_after(clock, 100))) { check(c, false, "receive on a refused stream"); }
+    // The failed connect released its reservation: the one-connection budget is free.
+    TcpStream s2 = tcp_connect(auth, deadline_after(clock, 2000));
+    check(c, net_status(s2) == NET_REFUSED, "second attempt refused too, not " + status_name(net_status(s2)));
+}
+
+void silent(Count c, MonotonicClock clock, TcpAuthority auth) {
+    TcpStream s = tcp_connect(auth, deadline_after(clock, 2000));
+    check(c, net_status(s) == 0, "connected");
+    int t0 = clock_now_ms(clock);
+    if (let got = tcp_receive(s, 64, deadline_after(clock, 300))) {
+        check(c, got.len() == 0, "nothing received");
+    } else {
+        check(c, false, "deadline gives an empty result, not none");
+    }
+    int waited = clock_now_ms(clock) - t0;
+    check(c, waited >= 290 && waited < 2000, "waited until the deadline: " + int_to_str(waited) + " ms");
+    check(c, net_status(s) == 0, "a receive deadline leaves the stream intact");
+}
+
+void slow(Count c, MonotonicClock clock, TcpAuthority auth) {
+    // The peer sends one byte every 100 ms, forever: one absolute deadline still ends it.
+    TcpStream s = tcp_connect(auth, deadline_after(clock, 2000));
+    check(c, net_status(s) == 0, "connected");
+    int t0 = clock_now_ms(clock);
+    Deadline d = deadline_after(clock, 700);
+    Tainted got = drain(s, d);
+    int waited = clock_now_ms(clock) - t0;
+    check(c, got.len() >= 2 && got.len() <= 12, "a few bytes trickled in: " + int_to_str(got.len()));
+    check(c, waited >= 690 && waited < 2500, "the deadline was not extended by progress: " + int_to_str(waited) + " ms");
+    check(c, deadline_left_ms(d) == 0, "deadline passed");
+}
+
+void noread(Count c, MonotonicClock clock, TcpAuthority auth) {
+    // The peer never reads: sends fill the buffers, then the deadline poisons the stream.
+    TcpStream s = tcp_connect(auth, deadline_after(clock, 2000));
+    check(c, net_status(s) == 0, "connected");
+    string chunk = "0123456789abcdef";
+    while (chunk.len() < 1048576) { chunk = chunk + chunk; }
+    Deadline d = deadline_after(clock, 500);
+    int r = 0;
+    int sent = 0;
+    while (r == 0 && sent < 512) {
+        r = tcp_send(s, chunk, d);
+        sent += 1;
+    }
+    check(c, r == HOST_TIMED_OUT, "send timed out, not " + status_name(r));
+    check(c, net_status(s) == HOST_TIMED_OUT, "and poisoned the stream");
+    check(c, tcp_send(s, "x", deadline_after(clock, 500)) == HOST_TIMED_OUT, "a poisoned stream stays poisoned");
+}
+
+void oversized(Count c, MonotonicClock clock, TcpAuthority auth) {
+    // The authority's budget is 100 bytes; the peer sends 1000.
+    TcpStream s = tcp_connect(auth, deadline_after(clock, 2000));
+    check(c, net_status(s) == 0, "connected");
+    Tainted got = drain(s, deadline_after(clock, 2000));
+    check(c, got.len() <= 100, "no byte beyond the budget delivered: " + int_to_str(got.len()));
+    check(c, net_status(s) == HOST_LIMIT_EXCEEDED, "refused as over budget, not " + status_name(net_status(s)));
+}
+
+void peer_close(Count c, MonotonicClock clock, TcpAuthority auth) {
+    TcpStream s = tcp_connect(auth, deadline_after(clock, 2000));
+    check(c, net_status(s) == 0, "connected");
+    Tainted got = drain(s, deadline_after(clock, 2000));
+    check(c, got == "bye", "received what the peer sent before closing");
+    check(c, net_status(s) == HOST_PEER_CLOSED, "peer closed, not " + status_name(net_status(s)));
+}
+
+void budget(Count c, MonotonicClock clock, TcpAuthority auth) {
+    // One live connection, 10 bytes.
+    Deadline d = deadline_after(clock, 2000);
+    TcpStream s1 = tcp_connect(auth, d);
+    check(c, net_status(s1) == 0, "first connection");
+    TcpStream s2 = tcp_connect(auth, d);
+    check(c, net_status(s2) == HOST_LIMIT_EXCEEDED, "second live connection refused, not " + status_name(net_status(s2)));
+    check(c, tcp_send(s1, "0123456789a", d) == HOST_LIMIT_EXCEEDED, "11 bytes exceed the byte budget");
+    check(c, net_status(s1) == 0, "a refused send leaves the stream intact");
+    check(c, tcp_send(s1, "0123456789", d) == 0, "exactly the budget is sent");
+    check(c, tcp_send(s1, "x", d) == HOST_LIMIT_EXCEEDED, "the budget is spent");
+    check(c, tcp_send(s1, "", d) == HOST_LIMIT_EXCEEDED, "an empty send is refused");
+    host_close(s1);
+    host_close(s1);
+    TcpStream s3 = tcp_connect(auth, d);
+    check(c, net_status(s3) == 0, "closing released the reservation exactly once");
+    TcpStream s4 = tcp_connect(auth, d);
+    check(c, net_status(s4) == HOST_LIMIT_EXCEEDED, "and only once");
+}
+
+void revoke(Count c, MonotonicClock clock, TcpAuthority auth) {
+    Deadline d = deadline_after(clock, 2000);
+    TcpStream s = tcp_connect(auth, d);
+    check(c, net_status(s) == 0, "connected");
+    host_close(auth);
+    check(c, tcp_send(s, "x", d) == HOST_INVALID_CAPABILITY, "closing the authority revokes its streams");
+    check(c, net_status(s) == HOST_INVALID_CAPABILITY, "revoked stream stays revoked");
+    TcpStream s2 = tcp_connect(auth, d);
+    check(c, net_status(s2) == HOST_INVALID_CAPABILITY, "a closed authority connects nowhere");
+}
+
+void dead_clock(Count c, MonotonicClock clock, TcpAuthority auth) {
+    Deadline d = deadline_after(clock, 2000);
+    check(c, deadline_left_ms(deadline_after(clock, 600001)) == HOST_INVALID_ARGUMENT, "a deadline over 10 minutes is invalid");
+    check(c, deadline_left_ms(deadline_after(clock, -1)) == HOST_INVALID_ARGUMENT, "a negative deadline is invalid");
+    host_close(clock);
+    check(c, deadline_left_ms(d) == HOST_INVALID_CAPABILITY, "closing the clock invalidates its deadlines");
+    TcpStream s = tcp_connect(auth, d);
+    check(c, net_status(s) == HOST_INVALID_CAPABILITY, "connect with an invalid deadline fails, not " + status_name(net_status(s)));
+    check(c, deadline_left_ms(deadline_after(clock, 10)) == HOST_INVALID_CAPABILITY, "a closed clock makes only invalid deadlines");
+}
+
+void unsupported(Count c, MonotonicClock clock, TcpAuthority auth) {
+    // Run under a seccomp filter that makes socket() fail with ENOSYS.
+    TcpStream s = tcp_connect(auth, deadline_after(clock, 2000));
+    check(c, net_status(s) == HOST_UNSUPPORTED, "fails closed as unsupported, not " + status_name(net_status(s)));
+    TcpStream s2 = tcp_connect(auth, deadline_after(clock, 2000));
+    check(c, net_status(s2) == HOST_UNSUPPORTED, "no reservation leaked, not " + status_name(net_status(s2)));
+}
+
+int main() {
+    List<string> a = args(4, 64, 256);
+    if (a.len() != 2) {
+        println("usage: tcp_client SCENARIO PORT");
+        return 2;
+    }
+    string scenario = a[0];
+    int port = 0;
+    if (let p = validate_int(taint(a[1]))) { port = p; }
+    Count c = new Count{n: 0};
+    int max_bytes = 1048576 * 1024;
+    int max_live = 4;
+    if (scenario == "oversized") { max_bytes = 100; }
+    if (scenario == "budget") {
+        max_bytes = 10;
+        max_live = 1;
+    }
+    if (scenario == "refused" || scenario == "unsupported") { max_live = 1; }
+    if (let clock = host_clock()) {
+        if (let auth = host_tcp("::1", port, max_bytes, max_live, "loopback")) {
+            if (scenario == "echo") { echo(c, clock, auth); }
+            else if (scenario == "refused") { refused(c, clock, auth); }
+            else if (scenario == "silent") { silent(c, clock, auth); }
+            else if (scenario == "slow") { slow(c, clock, auth); }
+            else if (scenario == "noread") { noread(c, clock, auth); }
+            else if (scenario == "oversized") { oversized(c, clock, auth); }
+            else if (scenario == "close") { peer_close(c, clock, auth); }
+            else if (scenario == "budget") { budget(c, clock, auth); }
+            else if (scenario == "revoke") { revoke(c, clock, auth); }
+            else if (scenario == "deadclock") { dead_clock(c, clock, auth); }
+            else if (scenario == "unsupported") { unsupported(c, clock, auth); }
+            else { check(c, false, "unknown scenario " + scenario); }
+        } else {
+            check(c, false, "loopback authority issued for port " + int_to_str(port));
+        }
+    } else {
+        check(c, false, "monotonic clock issued");
+    }
+    println("ok " + scenario + " (" + int_to_str(c.n) + " checks)");
+    return 0;
+}

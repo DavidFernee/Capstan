@@ -1636,6 +1636,42 @@ void emit_intrinsic(NGen g, string name) {
         mov_ri(g, RDX, 110);
         mov_ri(g, RAX, 42);
         syscall_i(g);
+    } else if (name == "rt_sys_socket") {
+        // socket(domain, type, protocol), for the network clients (outbound only).
+        load(g, RDI, RBP, arg_disp(0, 3));
+        load(g, RSI, RBP, arg_disp(1, 3));
+        load(g, RDX, RBP, arg_disp(2, 3));
+        mov_ri(g, RAX, 41);
+        syscall_i(g);
+    } else if (name == "rt_sys_connect") {
+        // connect(fd, addr.data, addr.len): the address structure is built and
+        // length-checked in lib/native/rt.cap.
+        load(g, RDI, RBP, arg_disp(0, 2));
+        load(g, RSI, RBP, arg_disp(1, 2));
+        load(g, RDX, RSI, 0);
+        alu_ri(g, 0, RSI, 8);
+        mov_ri(g, RAX, 42);
+        syscall_i(g);
+    } else if (name == "rt_sys_so_error") {
+        // getsockopt(fd, SOL_SOCKET, SO_ERROR): the pending error (0 if none), or -errno.
+        int done = new_label(g);
+        alu_ri(g, 5, RSP, 16);
+        mov_ri(g, RAX, 0);
+        store(g, RSP, 0, RAX);
+        mov_ri(g, RAX, 4);
+        store(g, RSP, 8, RAX);                  // optlen = sizeof(int)
+        load(g, RDI, RBP, arg_disp(0, 1));
+        mov_ri(g, RSI, 1);                      // SOL_SOCKET
+        mov_ri(g, RDX, 4);                      // SO_ERROR
+        mov_rr(g, R10, RSP);
+        mov_rr(g, R8, RSP);
+        alu_ri(g, 0, R8, 8);
+        mov_ri(g, RAX, 55);
+        syscall_i(g);
+        alu_ri(g, 7, RAX, 0);
+        jcc_l(g, CC_L, done);
+        load(g, RAX, RSP, 0);
+        bind(g, done);
     } else if (name == "rt_sys_fcntl") {
         load(g, RDI, RBP, arg_disp(0, 3));
         load(g, RSI, RBP, arg_disp(1, 3));
@@ -1837,7 +1873,8 @@ bool is_intrinsic(string name) {
         || name == "rt_data_base" || name == "rt_list_set_refs" || name == "rt_env_slice" || name == "rt_random16"
         || name == "rt_sys_socket_unix" || name == "rt_sys_connect_unix" || name == "rt_sys_fcntl" || name == "rt_sys_sendmsg"
         || name == "rt_sys_recvmsg" || name == "rt_sys_poll" || name == "rt_sys_clock_ns" || name == "rt_sys_memfd"
-        || name == "rt_sys_ftruncate" || name == "rt_sys_pwrite" || name == "rt_pack_px";
+        || name == "rt_sys_ftruncate" || name == "rt_sys_pwrite" || name == "rt_pack_px"
+        || name == "rt_sys_socket" || name == "rt_sys_connect" || name == "rt_sys_so_error";
 }
 
 // ---- code generation ----------------------------------------------------------
@@ -2167,6 +2204,14 @@ string prelude_builtin(string f) {
     if (f == "display_receive") { return "rt_display_receive"; }
     if (f == "display_status") { return "rt_display_status"; }
     if (f == "shm_create") { return "rt_shm_create"; }
+    if (f == "deadline_after") { return "rt_deadline_after"; }
+    if (f == "deadline_left_ms") { return "rt_deadline_left_ms"; }
+    if (f == "host_tcp") { return "rt_host_tcp"; }
+    if (f == "host_tcp4") { return "rt_net4_host_tcp"; }
+    if (f == "tcp_connect") { return "rt_tcp_connect"; }
+    if (f == "tcp_send") { return "rt_tcp_send"; }
+    if (f == "tcp_receive") { return "rt_tcp_receive"; }
+    if (f == "net_status") { return "rt_net_status"; }
     if (f == "shm_write_pixels") { return "rt_shm_write_pixels"; }
     if (f == "args") { return "rt_args"; }
     if (f == "exit") { return "rt_exit"; }
@@ -3595,6 +3640,13 @@ void nx_seal_seachest(NGen g, int data_start, int entry) {
 
 // The executable for a checked program, or none if it uses something this backend
 // does not support yet (each such use has been reported as an error).
+// The runtime's IPv4 network family (lib/native/rt.cap, functions named rt_net4_...) is
+// emitted only in a build that asks for it (capstanc --net-ipv4): otherwise it is not in
+// the executable at all, and the checker refuses host_tcp4 and host_udp4, its only callers.
+bool nx_omitted(NGen g, Node d) {
+    return d.k == N_FN && d.file == g.rt_file && !g.c.net_ipv4 && d.s.len() > 8 && d.s.slice(0, 8) == "rt_net4_";
+}
+
 string? native_generate(Checker c, List<Node> decls, int rt_file, string map_path, List<string> file_names, bool kernel) {
     NGen g = new NGen{c: c, rt_file: rt_file, code: new List<int>(), data: new List<int>(),
         lab_pos: new List<int>(), fix_at: new List<int>(), fix_lab: new List<int>(),
@@ -3656,7 +3708,7 @@ string? native_generate(Checker c, List<Node> decls, int rt_file, string map_pat
     // Every function outside Seachest, then Seachest's as one contiguous block (its
     // integrity test hashes exactly that block).
     for (int i3 = 0; i3 < decls.len(); i3 += 1) {
-        if ((decls[i3].k == N_FN || decls[i3].k == N_POLICY) && !nx_in_seachest(g, decls[i3])) { nx_function(g, decls[i3]); }
+        if ((decls[i3].k == N_FN || decls[i3].k == N_POLICY) && !nx_in_seachest(g, decls[i3]) && !nx_omitted(g, decls[i3])) { nx_function(g, decls[i3]); }
     }
     // Seachest's literals get a table of their own, emitted together after the program's code.
     Map<int> shared_lits = g.lits;

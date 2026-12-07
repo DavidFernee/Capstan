@@ -7,6 +7,7 @@ const int MAX_GRANT_OBJECT_ROLES = 8;
 
 struct Checker {
     Ctx ctx;
+    bool net_ipv4;          // capstanc --net-ipv4: the IPv4 network family exists in this build
     Map<Node> structs;
     Map<Node> fns;
     Map<Node> policies;
@@ -1386,6 +1387,8 @@ List<string> builtin_names() {
     b.push("clock_now_ms"); b.push("display_send"); b.push("display_receive"); b.push("display_status");
     b.push("display_expect_fd"); b.push("display_read_fd");
     b.push("shm_create"); b.push("shm_write_pixels");
+    b.push("deadline_after"); b.push("deadline_left_ms");
+    b.push("host_tcp"); b.push("host_tcp4"); b.push("tcp_connect"); b.push("tcp_send"); b.push("tcp_receive"); b.push("net_status");
     return b;
 }
 
@@ -1557,6 +1560,90 @@ Type check_call(Checker c, Node e) {
         want_args(c, e, 0, 0, f);
         if (f == "host_display") { return mk_wrap(TY_OPT, mk_named(TY_HOST, "DisplayConnection")); }
         return mk_wrap(TY_OPT, mk_named(TY_HOST, "MonotonicClock"));
+    }
+    if (f == "host_tcp" || f == "host_tcp4") {
+        // Issuer of network authority (docs/proposals/NETWORK-CLIENT-V0.1.md): main or a
+        // test only, and the address class it grants must be a literal, visible in review.
+        // IPv6 is the only family by default; IPv4 exists only in a --net-ipv4 build.
+        if (f == "host_tcp4" && !c.net_ipv4) {
+            error_at(c.ctx, e, "", f + "() needs the IPv4 network family, which is not in this build: Capstan's network library is IPv6 only unless compiled with --net-ipv4 (Schooner allows no IPv4)");
+        }
+        if (c.fn_name != "main" && !c.in_test) {
+            error_at(c.ctx, e, "CWE-250", f + "() issues network authority and may only be called in main or a test; pass the authority to the code that needs it");
+        }
+        want_args(c, e, 0, 5, f);
+        if (n == 5) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_STR), f + "() address");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), f + "() port");
+            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), f + "() byte budget");
+            expect_type(c, e, ty_of(e.kids[3]), mk_type(TY_INT), f + "() live-connection budget");
+            Node reach = e.kids[4];
+            if (reach.k != N_STR || (reach.s != "public" && reach.s != "private" && reach.s != "loopback")) {
+                error_at(c.ctx, reach, "CWE-918", f + "() reach must be the literal \"public\", \"private\" or \"loopback\", so the address class it grants is fixed and visible in review");
+            }
+        }
+        return mk_wrap(TY_OPT, mk_named(TY_HOST, "TcpAuthority"));
+    }
+    if (f == "deadline_after") {
+        want_args(c, e, 0, 2, f);
+        if (n == 2) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "MonotonicClock"), "deadline_after() clock");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "deadline_after() milliseconds");
+        }
+        return mk_named(TY_HOST, "Deadline");
+    }
+    if (f == "deadline_left_ms") {
+        want_args(c, e, 0, 1, f);
+        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Deadline"), "deadline_left_ms()"); }
+        return mk_type(TY_INT);
+    }
+    if (f == "tcp_connect") {
+        want_args(c, e, 0, 2, f);
+        if (n == 2) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "TcpAuthority"), "tcp_connect() authority");
+            expect_type(c, e, ty_of(e.kids[1]), mk_named(TY_HOST, "Deadline"), "tcp_connect() deadline");
+        }
+        return mk_named(TY_HOST, "TcpStream");
+    }
+    if (f == "tcp_send") {
+        want_args(c, e, 0, 3, f);
+        if (n == 3) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "TcpStream"), "tcp_send() stream");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), "tcp_send() bytes");
+            expect_type(c, e, ty_of(e.kids[2]), mk_named(TY_HOST, "Deadline"), "tcp_send() deadline");
+        }
+        return mk_type(TY_INT);
+    }
+    if (f == "tcp_receive") {
+        want_args(c, e, 0, 3, f);
+        if (n == 3) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "TcpStream"), "tcp_receive() stream");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "tcp_receive() byte limit");
+            expect_type(c, e, ty_of(e.kids[2]), mk_named(TY_HOST, "Deadline"), "tcp_receive() deadline");
+            // A remote peer chooses what it sends: the bound must be fixed in review (CWE-789).
+            // Raw network bytes reach only the network library (NS4 of #896): programs receive
+            // authenticated, parsed messages from lib/net/sealed.cap.
+            string here = c.ctx.files[e.file];
+            if (!path_in_dir(here, "lib/net/") && !path_in_dir(here, "tests/net/")) {
+                error_at(c.ctx, e, "CWE-20", f + "() gives raw network bytes and is reserved for the network library (lib/net/); receive authenticated messages through lib/net/sealed.cap");
+            }
+            Node mx = e.kids[1];
+            bool constant = mx.k == N_INT || (mx.k == N_VAR && c.const_types.has(mx.s));
+            if (!constant) {
+                error_at(c.ctx, mx, "CWE-789", f + "() byte limit must be an integer literal or a named constant, so the bound is fixed and visible in review");
+            }
+        }
+        return mk_wrap(TY_OPT, mk_type(TY_TAINT));
+    }
+    if (f == "net_status") {
+        want_args(c, e, 0, 1, f);
+        if (n == 1) {
+            Type t = ty_of(e.kids[0]);
+            if (t.k != TY_ERR && !(t.k == TY_HOST && t.name == "TcpStream")) {
+                error_at(c.ctx, e, "", "net_status() expects a TcpStream, found " + type_str(t));
+            }
+        }
+        return mk_type(TY_INT);
     }
     if (f == "host_close") {
         want_args(c, e, 0, 1, f);
@@ -2124,6 +2211,9 @@ void check_stmt(Checker c, Node s) {
         if (ex.k == N_CALL && (ex.s == "write_file" || ex.s == "write_html_file" || ex.s == "write_log_file" || ex.s == "write_csv_file")) {
             warn_at(c.ctx, s, "CWE-252", "result of " + ex.s + "() is ignored; check whether the write succeeded");
         }
+        if (ex.k == N_CALL && ex.s == "tcp_send") {
+            warn_at(c.ctx, s, "CWE-252", "result of " + ex.s + "() is ignored; a negative HostError means the bytes were not all sent");
+        }
         if (ex.k == N_CALL && ex.s == "display_expect_fd") {
             warn_at(c.ctx, s, "CWE-252", "result of display_expect_fd() is ignored; a negative HostError means no descriptor will be accepted");
         }
@@ -2380,7 +2470,7 @@ void check_policy(Checker c, Node p) {
 
 Checker new_checker(Ctx ctx) {
     return new Checker{
-        ctx: ctx, structs: new Map<Node>(), fns: new Map<Node>(), policies: new Map<Node>(),
+        ctx: ctx, net_ipv4: false, structs: new Map<Node>(), fns: new Map<Node>(), policies: new Map<Node>(),
         policy_ids: new Map<int>(), consts: new Map<Node>(), const_types: new Map<Type>(),
         scopes: new List<Map<Type>>(), depth: 0, ret: mk_type(TY_VOID), loops: 0,
         in_test: false, in_policy: false, denials: new Map<int>(), asserts: 0,
@@ -4218,7 +4308,7 @@ LbVal lb_fresh(LbState s, Node e, int b) {
 // Builtins whose results come from outside the program.
 bool lb_source(string f) {
     return f == "read_file" || f == "read_line" || f == "read_bytes" || f == "args" || f == "secret_env"
-        || f == "workspace_read_file" || f == "display_receive" || f == "display_read_fd";
+        || f == "workspace_read_file" || f == "display_receive" || f == "display_read_fd" || f == "tcp_receive";
 }
 
 // Types whose values are references to objects (structs, collections, enums, and optionals of them);

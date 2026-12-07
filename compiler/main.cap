@@ -114,8 +114,8 @@ string dir_of(string path) {
 
 void usage() {
     println("Capstan " + VERSION);
-    println("usage: capstanc (check|build|test) [-o out.c] [--strict] [--release] [--keep-checks] file.cap...");
-    println("       capstanc native -o program --rt lib/native/rt.cap [--map symbols.txt] [--path-prefix-map OLD=NEW]... [--kernel] [--strict] [--release] file.cap...");
+    println("usage: capstanc (check|build|test) [-o out.c] [--strict] [--release] [--keep-checks] [--net-ipv4] file.cap...");
+    println("       capstanc native -o program --rt lib/native/rt.cap [--map symbols.txt] [--path-prefix-map OLD=NEW]... [--kernel] [--strict] [--release] [--net-ipv4] file.cap...");
 }
 
 int main() {
@@ -138,6 +138,7 @@ int main() {
     string rt_path = "";
     string map_path = "";
     bool kernel = false;
+    bool net_ipv4 = false;
     List<string> prefix_old = new List<string>();
     List<string> prefix_new = new List<string>();
     List<string> paths = new List<string>();
@@ -152,6 +153,11 @@ int main() {
             // or compiler/ may then reach Seachest's internals, its nanosecond clock and its
             // failure-test service. Without the flag a file's location grants nothing.
             ctx.seachest_tests = true;
+        } else if (arg == "--net-ipv4") {
+            // The IPv4 network family (host_tcp4, host_udp4) exists only in a build that
+            // asks for it: Schooner allows no IPv4 in any form (David, 7 December 2026), and
+            // IPv4 is kept only as an opt-in client transport (docs/proposals/NETWORK-CLIENT-V0.1.md).
+            net_ipv4 = true;
         } else if (arg == "--kernel") {
             kernel = true;
         } else if (arg == "--keep-checks") {
@@ -220,7 +226,7 @@ int main() {
     // compile returns before the output is joined and written, so its syntax tree and
     // checker are unreachable by then: the collector can reclaim them for the output.
     Emitted em = new Emitted{parts: new List<string>()};
-    int status = compile(ctx, cmd, paths, rt_path, map_path, prefix_old, prefix_new, kernel, em);
+    int status = compile(ctx, cmd, paths, rt_path, map_path, prefix_old, prefix_new, kernel, net_ipv4, em);
     if (status != 0 || cmd == "check") { return status; }
     string data = "";
     if (em.parts.len() == 1) { data = em.parts[0]; } else { data = join(em.parts, ""); }
@@ -281,7 +287,7 @@ string name_or_dot(string p) {
 
 // Load, check and generate code for paths. Diagnostics go to standard output; the result
 // goes into em, for main to write. 0 on success.
-int compile(Ctx ctx, string cmd, List<string> paths, string rt_path, string map_path, List<string> prefix_old, List<string> prefix_new, bool kernel, Emitted em) {
+int compile(Ctx ctx, string cmd, List<string> paths, string rt_path, string map_path, List<string> prefix_old, List<string> prefix_new, bool kernel, bool net_ipv4, Emitted em) {
     CompileBudget budget = new_compile_budget();
     List<Node> decls = new List<Node>();
     Map<int> loaded = new Map<int>();
@@ -374,6 +380,7 @@ int compile(Ctx ctx, string cmd, List<string> paths, string rt_path, string map_
     }
 
     Checker c = new_checker(ctx);
+    c.net_ipv4 = net_ipv4;
     check_program(c, decls, cmd == "build" || cmd == "native");
     print_diags(ctx);
     int errors = error_count(ctx);
