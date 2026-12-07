@@ -1261,7 +1261,14 @@ static CapStr *cap_escape_html(CapStr *t) {
             case '>': memcpy(w, "&gt;", 4); w += 4; break;
             case '"': memcpy(w, "&quot;", 6); w += 6; break;
             case '\'': memcpy(w, "&#39;", 5); w += 5; break;
-            default: *w++ = c;
+            default:
+                /* Controls other than tab, LF, FF and CR are not conforming text, and ESC switches
+                   ISO-2022-JP decoding (CWE-79): each becomes U+FFFD. */
+                if (((unsigned char)c < 32 && c != 9 && c != 10 && c != 12 && c != 13) || c == 127) {
+                    memcpy(w, "\xEF\xBF\xBD", 3); w += 3;
+                } else {
+                    *w++ = c;
+                }
         }
     }
     *w = 0;
