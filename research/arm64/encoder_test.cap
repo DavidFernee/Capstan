@@ -1,0 +1,30 @@
+bool a64_expect(int? actual, int expected) {
+    if (let word = actual) { return word == expected; }
+    return false;
+}
+bool a64_reject(int? actual) {
+    if (let word = actual) { return false; }
+    return true;
+}
+int main() {
+    if (!a64_expect(a64_movz(0, 42, 0), 0xd2800540)) { return 1; }
+    if (!a64_expect(a64_movz(30, 65535, 48), 0xd2fffffe)) { return 1; }
+    if (!a64_expect(a64_adds(0, 1, 2), 0xab020020)) { return 1; }
+    if (!a64_expect(a64_subs(0, 1, 2), 0xeb020020)) { return 1; }
+    if (!a64_expect(a64_bvs(-4), 0x54ffffe6)) { return 1; }
+    if (!a64_expect(a64_bvs(4), 0x54000026)) { return 1; }
+    if (!a64_expect(a64_bvs(-1048576), 0x54800006)) { return 1; }
+    if (!a64_expect(a64_bvs(1048572), 0x547fffe6)) { return 1; }
+    if (!a64_expect(a64_ret(30), 0xd65f03c0)) { return 1; }
+    if (!a64_reject(a64_movz(31, 0, 0))) { return 1; }
+    if (!a64_reject(a64_movz(0, 65536, 0))) { return 1; }
+    if (!a64_reject(a64_movz(0, -1, 0))) { return 1; }
+    if (!a64_reject(a64_movz(0, 0, 8))) { return 1; }
+    if (!a64_reject(a64_adds(-1, 1, 2))) { return 1; }
+    if (!a64_reject(a64_subs(0, 31, 2))) { return 1; }
+    if (!a64_reject(a64_bvs(2))) { return 1; }
+    if (!a64_reject(a64_bvs(1048576))) { return 1; }
+    if (!a64_reject(a64_bvs(-1048580))) { return 1; }
+    if (!a64_reject(a64_ret(31))) { return 1; }
+    return 0;
+}
