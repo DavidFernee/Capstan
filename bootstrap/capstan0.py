@@ -763,7 +763,8 @@ def b_escape_c(t):
         else: o.append("\\%03o" % c)
     return "".join(o)
 def b_escape_html(t):
-    return t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;").replace("'", "&#39;")
+    t = t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;").replace("'", "&#39;")
+    return "".join("\xef\xbf\xbd" if (ord(ch) < 32 and ch not in "\t\n\f\r") or ord(ch) == 127 else ch for ch in t)
 def _utf8_seq(b, i):
     c = b[i]
     if 0xC2 <= c <= 0xDF: n, lo, hi = 2, 0x80, 0xBF

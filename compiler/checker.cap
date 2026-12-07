@@ -821,6 +821,13 @@ string html_text_context(HtmlScan h) {
         for (int u = 0; u < urls.len(); u += 1) {
             if (attr == urls[u]) { return "in the URL or style attribute '" + attr + "'"; }
         }
+        // attributes whose value changes how the page is decoded, sandboxed, or where it navigates
+        List<string> meaning = new List<string>();
+        meaning.push("charset"); meaning.push("sandbox"); meaning.push("allow"); meaning.push("attributionsrc");
+        meaning.push("target"); meaning.push("formtarget"); meaning.push("rel");
+        for (int u2 = 0; u2 < meaning.len(); u2 += 1) {
+            if (attr == meaning[u2]) { return "in the attribute '" + attr + "', whose value has security meaning"; }
+        }
         if (h.tag == "script" || h.tag == "style") { return "inside a <" + h.tag + "> element"; }
         return "";
     }
