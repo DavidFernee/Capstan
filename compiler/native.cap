@@ -2808,7 +2808,9 @@ void load32(NGen g, int dst, int base, int disp) {
 // NK_STATE + 8 for mmap and sysinfo. rbp holds the start_info address. Both the
 // structure and the map must lie in (0, NX_TEXT_BASE), below the image (QEMU puts them in the
 // first 64 KiB, the map as low as 0x5a8), and the map may
-// have at most 128 entries; otherwise nothing in them is read. Uses no stack. On failure,
+// have at most 128 entries; otherwise nothing in them is read. Entries are assumed not to
+// overlap (a reserved range nested inside the chosen RAM entry would be used anyway); QEMU's
+// maps do not overlap. Uses no stack. On failure,
 // print `msg` (an address from k_message) and stop with exit code 4.
 void emit_kernel_memmap_check(NGen g, int msg) {
     int bad = new_label(g);
@@ -3005,7 +3007,10 @@ void emit_kernel_entry(NGen g) {
     nhex(g, "66 b8 10 00");                  // mov ax, 0x10
     nhex(g, "8e d8 8e c0 8e d0");            // ds, es, ss
     nhex(g, "31 c0 8e e0 8e e8");            // fs, gs = 0
-    emit_kernel_memmap_check(g, mem_msg);
+    // The stack pointer and the IDT come first, so that an exception or NMI from here on
+    // reaches the handler instead of triple-faulting (no IDT) or double-faulting (an unusable
+    // rsp, which the PVH ABI leaves undefined). Neither writes above the page tables except
+    // through the CPU's exception frame, and the handler needs no stack.
     mov_ri(g, RSP, NK_STACK_TOP);
     // The IDT: 32 interrupt gates (selector 0x08, present, type 0xE), all to `handler`.
     int gate = (handler & 65535) + 8 * 65536 + 142 * 1099511627776 + ((handler / 65536) & 65535) * 281474976710656;
@@ -3022,6 +3027,7 @@ void emit_kernel_entry(NGen g) {
     jcc_l(g, CC_NE, fill);
     mov_ri(g, RAX, idtr);
     nhex(g, "0f 01 18");                     // lidt [rax]
+    emit_kernel_memmap_check(g, mem_msg);
     // The stack _start expects: argc = 0, argv's terminator, envp's terminator.
     mov_ri(g, RAX, 0);
     push_r(g, RAX);
@@ -3032,9 +3038,11 @@ void emit_kernel_entry(NGen g) {
 
 // The system calls the runtime makes, answered inside the image (syscall_i calls here in
 // kernel mode). Same convention as the instruction: number in rax, arguments in rdi, rsi,
-// rdx; result in rax; only rcx and r11 may change.
-//   write(1 or 2)  the bytes go to the serial port; other descriptors: -EBADF
-//   mmap           zeroed memory from NK_REGION to the end of usable RAM (at most NK_MAPPED),
+// rdx; result in rax; only rcx and r11 may change, and the flags (which the instruction would
+// preserve; no caller relies on them across a system call).
+//   write(1 or 2)  the bytes go to the serial port; other descriptors: -EBADF; a length
+//                  above 2^31 (or negative): -EINVAL
+//   mmap           zero length: -EINVAL; otherwise zeroed memory from NK_REGION to the end of usable RAM (at most NK_MAPPED),
 //                  never reused; -ENOMEM when exhausted
 //   getrlimit      the stack: NK_STACK_BYTES
 //   sysinfo        half the region's size as total memory: the heap limit is three quarters of
@@ -3042,7 +3050,7 @@ void emit_kernel_entry(NGen g) {
 //   getrandom      the CPU's RDRAND generator; -ENOSYS without it, -EIO if it keeps
 //                  failing (the runtime then stops: no secure randomness, status 103)
 //   exit, exit_group  stop for good (k_halt) with the status as exit code
-//   anything else  -ENOSYS: no files, clock, randomness or network in the kernel yet
+//   anything else  -ENOSYS: no files, clock or network in the kernel yet
 void emit_kernel_syscalls(NGen g) {
     bind(g, rt_label(g, "ksys"));
     int write_l = new_label(g);
@@ -3080,6 +3088,13 @@ void emit_kernel_syscalls(NGen g) {
     mov_ri(g, RAX, -9);
     ret_i(g);
     bind(g, wok);
+    int wlen = new_label(g);
+    mov_ri(g, RCX, 2147483648);              // 2^31: larger (or negative) lengths are refused
+    op_rr(g, 57, RDX, RCX);
+    jcc_l(g, CC_BE, wlen);
+    mov_ri(g, RAX, -22);
+    ret_i(g);
+    bind(g, wlen);
     push_r(g, RSI);
     push_r(g, RDX);
     push_r(g, RBX);
@@ -3107,6 +3122,9 @@ void emit_kernel_syscalls(NGen g) {
     bind(g, mmap_l);
     int have = new_label(g);
     int enomem = new_label(g);
+    int einval = new_label(g);
+    op_rr(g, 133, RSI, RSI);                 // a zero length: -EINVAL, as Linux
+    jcc_l(g, CC_E, einval);
     push_r(g, RDI);
     push_r(g, RDX);
     mov_ri(g, RCX, NK_STATE);
@@ -3141,6 +3159,9 @@ void emit_kernel_syscalls(NGen g) {
     mov_ri(g, RAX, -12);
     pop_r(g, RDX);
     pop_r(g, RDI);
+    ret_i(g);
+    bind(g, einval);
+    mov_ri(g, RAX, -22);
     ret_i(g);
 
     // getrlimit(resource, rsi = {current, maximum})
@@ -3191,8 +3212,12 @@ void emit_kernel_syscalls(NGen g) {
     jcc_l(g, CC_E, rdone);
     mov_ri(g, RCX, 100);
     bind(g, rtry);
+    int rfail = new_label(g);
     nhex(g, "48 0f c7 f0");                  // rdrand rax
-    jcc_l(g, CC_B, rgot);                    // carry set: a value
+    jcc_l(g, CC_AE, rfail);                  // carry clear: no value
+    alu_ri(g, 7, RAX, -1);                   // all ones with carry set: a known failure
+    jcc_l(g, CC_NE, rgot);                   // mode of some CPUs; treat it as no value
+    bind(g, rfail);
     alu_ri(g, 5, RCX, 1);
     jcc_l(g, CC_NE, rtry);
     jmp_l(g, reio);
