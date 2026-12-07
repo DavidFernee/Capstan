@@ -909,12 +909,14 @@ fi
 
 fi  # shard native
 if in_shard rest; then  # shard rest
-section "Helm H0-C0 x86-64 entry and ELF artifact contract"
-if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
-  if out="$("$ROOT/tests/helm/check_boot_artifacts.sh" 2>&1)"; then ok "$out"; else bad "Helm H0-C0 boot artifact contract" "$out"; fi
-else
-  ok "Helm H0-C0 GNU linker artifact test skipped on non-Linux/non-x86-64 host"
-fi
+section "Helm H0-C: the kernel boots in QEMU, runs Capstan in kernel mode and halts"
+# tests/helm/boot.sh exits 3 when QEMU is not installed: the gate is then reported as
+# deferred, not passed. CI installs QEMU for this shard.
+helm_status=0
+out="$("$ROOT/tests/helm/boot.sh" 2>&1)" || helm_status=$?
+if (( helm_status == 0 )); then ok "$(tail -1 <<<"$out")"
+elif (( helm_status == 3 )); then echo "  defer Helm H0-C boot test: $out"
+else bad "Helm H0-C boot" "$(tail -12 <<<"$out")"; fi
 
 section "Capstan-native repository inventory"
 inventory_report="$tmp/capstan-inventory.csv"
