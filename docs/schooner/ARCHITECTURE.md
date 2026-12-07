@@ -5,6 +5,8 @@
 **Programme:** Capstan platform / Helm
 **Implementation constraint:** first-party implementation in Capstan only. Architecture-specific assembly is a separately inventoried, minimal platform boundary. Generated C, C compilers, libc and C runtimes are not permitted dependencies of the eventual Schooner build/run path.
 
+**Design decisions:** David's decisions on file classification, file and media safety (SF1–SF4) and the network stack (NS1–NS8) are recorded in [DESIGN-DECISIONS.md](DESIGN-DECISIONS.md), and constrain everything below.
+
 ## 1. Mission and scope
 
 Schooner is the operating system programme for the Capstan ecosystem. Helm is its kernel programme; Schooner names the complete operating system, including kernel, boot chain, platform adapters, system services, security policy, developer tools and user-facing environment. This naming preserves the existing Helm programme and its ownership rather than replacing it.
