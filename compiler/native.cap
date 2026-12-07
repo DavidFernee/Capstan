@@ -2805,7 +2805,9 @@ void load32(NGen g, int dst, int base, int disp) {
 // NK_REGION_BYTES), the whole fixed layout. rbp holds the start_info address. Both the
 // structure and the map must lie in (0, NX_TEXT_BASE), below the image (QEMU puts them in the
 // first 64 KiB, the map as low as 0x5a8), and the map may
-// have at most 128 entries; otherwise nothing in them is read. Uses no stack. On failure,
+// have at most 128 entries; otherwise nothing in them is read. Entries are assumed not to
+// overlap (a reserved range nested inside the chosen RAM entry would be used anyway); QEMU's
+// maps do not overlap. Uses no stack. On failure,
 // print `msg` (an address from k_message) and stop with exit code 4.
 void emit_kernel_memmap_check(NGen g, int msg) {
     int bad = new_label(g);
@@ -2986,7 +2988,10 @@ void emit_kernel_entry(NGen g) {
     nhex(g, "66 b8 10 00");                  // mov ax, 0x10
     nhex(g, "8e d8 8e c0 8e d0");            // ds, es, ss
     nhex(g, "31 c0 8e e0 8e e8");            // fs, gs = 0
-    emit_kernel_memmap_check(g, mem_msg);
+    // The stack pointer and the IDT come first, so that an exception or NMI from here on
+    // reaches the handler instead of triple-faulting (no IDT) or double-faulting (an unusable
+    // rsp, which the PVH ABI leaves undefined). Neither writes above the page tables except
+    // through the CPU's exception frame, and the handler needs no stack.
     mov_ri(g, RSP, NK_STACK_TOP);
     // The IDT: 32 interrupt gates (selector 0x08, present, type 0xE), all to `handler`.
     int gate = (handler & 65535) + 8 * 65536 + 142 * 1099511627776 + ((handler / 65536) & 65535) * 281474976710656;
@@ -3003,6 +3008,7 @@ void emit_kernel_entry(NGen g) {
     jcc_l(g, CC_NE, fill);
     mov_ri(g, RAX, idtr);
     nhex(g, "0f 01 18");                     // lidt [rax]
+    emit_kernel_memmap_check(g, mem_msg);
     // The stack _start expects: argc = 0, argv's terminator, envp's terminator.
     mov_ri(g, RAX, 0);
     push_r(g, RAX);

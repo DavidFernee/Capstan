@@ -34,9 +34,10 @@ loader is involved. The Linux target's output is unchanged byte for byte.
    - enables PAE, FXSR, long mode, no-execute, paging and write protection (which also binds the
      kernel itself), loads a GDT whose descriptors have their accessed bits preset (the CPU never
      writes to read-only pages), and jumps to 64-bit code.
-3. **64-bit entry** loads the data segments, checks the boot information (step 4), then loads an
-   8 MiB stack and installs an IDT whose 32 exception gates all lead to one handler that reports
-   "CPU exception" and halts (exit code 3, nothing resumed). It builds the initial stack a Linux
+3. **64-bit entry** loads the data segments, an 8 MiB stack and an IDT whose 32 exception gates
+   all lead to one handler that reports "CPU exception" and halts (exit code 3, nothing
+   resumed), so an exception from here on is reported rather than resetting the machine. Then it
+   checks the boot information (step 4). It builds the initial stack a Linux
    program expects (no arguments, no environment) and jumps to the ordinary `_start`.
 4. **H0-C1: the memory map.** QEMU passes the address of a PVH `start_info` structure in `ebx`;
    the entry keeps it in `ebp`. Before anything uses memory above the page tables, the 64-bit
@@ -106,5 +107,18 @@ on every push to main and every pull request; there a deferral fails the job.
 1. ~~H0-C1: read the PVH memory map through a bounded view, and refuse to run without enough
    memory.~~ Done (§2, step 4).
 2. Install the memory layout from the map rather than fixed addresses.
-3. Independent review of the entry code and `ksys`.
+3. ~~Independent review of the entry code and `ksys`.~~ Done on 7 December 2026 by a separate
+   Claude agent that had not seen the code written. It disassembled the built image and found
+   no bug: every hand-encoded instruction and jump, the page tables, the memory-map bounds,
+   `ksys`'s register use and arithmetic, and the IDT and GDT encodings are as commented. Its
+   main risk, no IDT during the memory-map check, is fixed in H0-C1 (§2, step 3). Still open
+   from it, in order:
+   - a TSS with an IST stack for double faults, NMI and machine checks, and CR4.MCE, so that no
+     fault can reset the machine;
+   - a not-present guard page below the stack, so stack overflow is stopped by the hardware as
+     well as by the runtime's limit;
+   - the page tables and IDT mapped read-only once built (the mmap state moved out of their
+     2 MiB page first);
+   - smaller points in `ksys`: EINVAL for a zero-length mmap, a cap on write's length, a check
+     for RDRAND returning all ones, and noting that the call clobbers the flags.
 4. H1: user mode and the first address space.
