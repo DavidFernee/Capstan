@@ -31,13 +31,13 @@ sensitive struct Doc {
     int id;
     int owner;
     int org;
-    List<int> editors;
+    Map<bool> editors;          // keyed by user name
     string body;
 }
 
 access Doc (User u, Doc d) {
-    read:   u.org == d.org && (u.id == d.owner || u.role == Role.Admin || d.editors.has(u.id));
-    write:  u.org == d.org && (u.id == d.owner || d.editors.has(u.id));
+    read:   u.org == d.org && (u.id == d.owner || u.role == Role.Admin || d.editors.has(u.name));
+    write:  u.org == d.org && (u.id == d.owner || d.editors.has(u.name));
     delete: u.org == d.org && u.id == d.owner;
 }
 ```
@@ -54,7 +54,7 @@ access Doc (User u, Doc d) {
   - `==` and `!=` on ints, bools, strings and enum variants;
   - `<`, `<=`, `>` and `>=` on ints;
   - field paths from the parameters;
-  - `.has(x)` on a `List` field;
+  - `.has(x)` on a `Map` field (Capstan's membership test);
   - constants;
   - no calls, loops or arithmetic beyond `+` and `-` with a constant.
 
@@ -96,7 +96,7 @@ counterexample as concrete values:
 
 ```
 error[CWE-863]: policy CanView does not imply access Doc.write, which update_body() needs:
-  u = User{id: 7, org: 2, role: Member}, d = Doc{owner: 7, org: 3, editors: []}
+  u = User{id: 7, name: "ana", org: 2, role: Member}, d = Doc{owner: 7, org: 3, editors: {}}
   CanView grants (u.id == d.owner), but access Doc.write requires u.org == d.org
 ```
 
