@@ -1,0 +1,10 @@
+// expect: route GET / is public, so whether its loader 'load_home' produces arguments decides what anyone is served, but that decision depends on data from outside the program
+// spec: decl.route
+// D1 (L2): whether a public route's loader produces arguments decides what is served, so it may not depend on outside data.
+struct Request { string user; int id; }
+struct HomeArgs { string user; }
+public policy Anyone(string user) { return true; }
+int main() { return 0; }
+HomeArgs? load_home(Request r) { if (let t = read_file("s", 9)) { if (t.len() > 3) { return none; } } return new HomeArgs{user: "x"}; }
+string home(string user) { return "ok"; }
+route GET "/" public policy Anyone load load_home handle home;
