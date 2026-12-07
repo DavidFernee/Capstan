@@ -18,6 +18,24 @@
       },
       "uses": []
     },
+    "AES-256-KW": {
+      "cast": "SEACHEST_CAST_KW",
+      "implementation": [
+        "aes.cap",
+        "kw.cap"
+      ],
+      "registration": [
+        "ACVP-AES-KW"
+      ],
+      "standards": [
+        "FIPS197",
+        "SP800-38F"
+      ],
+      "strength": {
+        "bits": 256
+      },
+      "uses": []
+    },
     "ECDSA": {
       "cast": "SEACHEST_CAST_ECDSA",
       "curves": [
@@ -470,6 +488,28 @@
         "seachest_aead_key_import"
       ],
       "keyPurpose": "authenticated-encryption"
+    },
+    "aead-wrap": {
+      "algorithms": [
+        "AES-256-GCM",
+        "AES-256-KW"
+      ],
+      "bounds": {
+        "wrappedBytes": {
+          "limit": {
+            "constant": "SEACHEST_WRAPPED_KEY_BYTES",
+            "value": 48
+          },
+          "refuse": "!=",
+          "subject": "wrapped.len()",
+          "unit": "bytes"
+        }
+      },
+      "functions": [
+        "seachest_aead_key_wrap",
+        "seachest_aead_key_unwrap"
+      ],
+      "keyPurpose": null
     },
     "digest": {
       "algorithms": [
@@ -1028,6 +1068,7 @@
     "self-test": {
       "algorithms": [
         "AES-256-GCM",
+        "AES-256-KW",
         "ECDSA",
         "HKDF",
         "HMAC-SHA2",
@@ -1206,6 +1247,7 @@
     "test-handles": {
       "algorithms": [
         "AES-256-GCM",
+        "AES-256-KW",
         "ECDSA",
         "ENTROPY",
         "HKDF",
@@ -1274,6 +1316,39 @@
       ],
       "keyPurpose": null
     },
+    "wrap-key": {
+      "algorithms": [
+        "AES-256-KW",
+        "ENTROPY",
+        "HMAC_DRBG"
+      ],
+      "bounds": {
+        "keyBytes": {
+          "limit": {
+            "literal": 32
+          },
+          "refuse": "!=",
+          "subject": "key.len()",
+          "unit": "bytes"
+        },
+        "wrappedBytes": {
+          "limit": {
+            "constant": "SEACHEST_WRAPPED_KEY_BYTES",
+            "value": 48
+          },
+          "refuse": "!=",
+          "subject": "wrapped.len()",
+          "unit": "bytes"
+        }
+      },
+      "functions": [
+        "seachest_wrap_key_generate",
+        "seachest_wrap_key_import",
+        "seachest_wrap_key_wrap",
+        "seachest_wrap_key_unwrap"
+      ],
+      "keyPurpose": "key-wrapping"
+    },
     "zeroise": {
       "algorithms": [],
       "bounds": {},
@@ -1282,7 +1357,8 @@
         "seachest_mac_key_zeroise",
         "seachest_aead_key_zeroise",
         "seachest_signing_key_zeroise",
-        "seachest_kem_key_zeroise"
+        "seachest_kem_key_zeroise",
+        "seachest_wrap_key_zeroise"
       ],
       "keyPurpose": null,
       "stateOnly": [
@@ -1335,6 +1411,10 @@
     "SP800-38D": {
       "revision": "SP 800-38D (2007)",
       "title": "Galois/Counter Mode (GCM) and GMAC"
+    },
+    "SP800-38F": {
+      "revision": "SP 800-38F (2012)",
+      "title": "Recommendation for Block Cipher Modes of Operation: Methods for Key Wrapping"
     },
     "SP800-56Ar3": {
       "revision": "SP 800-56A Rev. 3 (2018)",

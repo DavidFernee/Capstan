@@ -202,6 +202,30 @@ def gcm_group(g, run):
     return {"tgId": g["tgId"], "tests": out}
 
 
+def kw_group(alg, g, run):
+    """ACVP-AES-KW and ACVP-AES-KWP: AES-256 with the forward cipher wrapping (Seachest's)."""
+    if int(g["keyLen"]) != 256 or g.get("kwCipher", "cipher") != "cipher":
+        raise Skip("AES key wrap keyLen/kwCipher %s/%s (Seachest: 256/cipher)" % (g["keyLen"], g.get("kwCipher")))
+    padded = 1 if alg == "ACVP-AES-KWP" else 0
+    out = []
+    for t in g["tests"]:
+        if g["direction"] == "encrypt":
+            r = hex_fields(run.ask(18, padded, h(t["key"]), h(t["pt"])), 1, "AES key wrap")
+            out.append({"tcId": t["tcId"], "ct": r[0].upper()})
+        else:
+            r = run.ask(19, padded, h(t["key"]), h(t["ct"]))
+            if r == ["0"]:
+                out.append({"tcId": t["tcId"], "testPassed": False})
+            elif len(r) == 2 and r[0] == "1":
+                r = hex_fields(r[1:], 1, "AES key unwrap")
+                out.append({"tcId": t["tcId"], "pt": r[0].upper()})
+            else:
+                if failed(r):
+                    raise RuntimeError(" ".join(r))
+                raise RuntimeError("AES key unwrap returned a malformed response: %r" % (r,))
+    return {"tgId": g["tgId"], "tests": out}
+
+
 def drbg_group(g, run):
     if g["mode"] != "SHA2-512" or truthy(g.get("derFunc")):
         raise Skip("HMAC_DRBG mode " + g["mode"])
@@ -429,6 +453,8 @@ def answer_group(prompt, g, run, replay):
         return pbkdf_group(g, run)
     if a == "ACVP-AES-GCM":
         return gcm_group(g, run)
+    if a in ("ACVP-AES-KW", "ACVP-AES-KWP"):
+        return kw_group(a, g, run)
     if a == "hmacDRBG":
         return drbg_group(g, run)
     if a == "ECDSA" and mode == "keyGen":
