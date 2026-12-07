@@ -499,7 +499,9 @@ become live when Seachest lands, so no stub ever accepts a signature in a releas
 > list, HMAC and HKDF are withdrawn as general services. Shackle keeps HMAC-SHA-256 and
 > HKDF-SHA-256 **inside its CTAP2 implementation only**: PIN/UV auth protocol 2 (§8.4) and
 > `hmac-secret`/PRF. They are implemented within Shackle and never exported. §3's request for
-> HKDF from Seachest is withdrawn accordingly.
+> HKDF from Seachest is withdrawn accordingly. In a TOP SECRET project, only ES384 (or ES512)
+> credentials are accepted, and the PIN protocol and `hmac-secret`, which use P-256 and
+> SHA-256, are refused (CLASSIFICATION-RFC §4.2). At SECRET and below, ES256 stays.
 
 These are David's decisions on the open questions of the first draft.
 

@@ -66,6 +66,7 @@ The profile is a table in the compiler, not configuration. As with AUTH-FORMS-RF
 | RSA (verification only, ID-D7) | Modulus at least 2048 bits (ISM-0476) | At least 3072 bits (ISM-1765) | At least 3072 bits |
 | TLS | TLS 1.3 only, AES-GCM (ISM-1139, -1369) | — | — |
 | Web sign-in | Gangway, MFA compulsory, Tier 1 or Tier 2 | **Tier 2 only** (Mainmast with a hardware-held key); Tier 1 browsers refused | Tier 2 only |
+| Security keys and passkeys | ES256 (P-256) or ES384 (P-384) (ISM-1763 allows P-256 at SECRET) | — | **ES384 or ES512 authenticators only**; P-256 keys are refused at registration and sign-in, and users without one must buy one (David, 8 December 2026; ISM-1764). The CTAP2 PIN/UV protocol and `hmac-secret` use ECDH P-256 and SHA-256, so they are refused too (ISM-1762, -1768); TOP SECRET needs user verification and a vault hardware factor that avoid them, still to be designed by Shackle and the vault owner |
 | Sessions | Gangway's bounded defaults | Shorter idle and absolute lifetimes; no "remember me" | Shortest bounds; re-authentication for every sensitive action |
 | Audit | Gangway's audit events | Audit of every access to labelled data, impossible to switch off; audit sinks must be at the project's level | As SECRET, plus tamper-evident audit records |
 | Dependencies | Every dependency has an assurance bundle | A dependency must declare a classification at least as high as the project's | As SECRET |
