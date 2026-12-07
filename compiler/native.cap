@@ -95,6 +95,22 @@ const int NX_PANIC_RESERVE = 65536;        // beyond the heap limit, for the CWE
 const int NX_IN_CAP = 65536;
 const int NX_BOOT_HEAP = 1048576;          // start-up heap, for reading the environment
 
+// The Helm kernel target (capstanc native --kernel; docs/architecture/HELM-H0C-BOOT.md).
+// The same program and runtime, entered in 32-bit protected mode by a PVH boot (QEMU
+// -kernel) instead of by Linux. The entry switches to 64-bit mode with identity paging of the
+// first GiB (text read-only and executable, everything else writable and not executable),
+// and the few system calls the runtime makes are answered by a routine in the image
+// (emit_kernel_syscalls) instead of the syscall instruction. Physical layout, all below 1 GiB:
+const int NK_TABLES = 16777216;            // 0x01000000: PML4, PDPT and PD, one page each
+const int NK_STATE = 16789504;             // 0x01003000: the next free byte of the memory region
+const int NK_IDT = 16793600;               // 0x01004000: 32 exception gates
+const int NK_STACK_TOP = 536870912;        // 0x20000000: the stack, 8 MiB below this
+const int NK_STACK_BYTES = 8388608;
+const int NK_REGION = 536870912;           // 0x20000000: memory that mmap hands out
+const int NK_REGION_BYTES = 268435456;     // 256 MiB
+const int NK_REPORT_RAM = 67108864;        // memory sysinfo reports: the heap limit is 3/4 of it
+const int NK_PAGE_2M = 2097152;
+
 const int RAX = 0;
 const int RCX = 1;
 const int RDX = 2;
@@ -152,6 +168,11 @@ struct NGen {
     Map<int> descs;          // object and frame layout descriptors, by key
     List<int> roots;         // data words that hold references (constants, buffers)
     Map<int> const_ints;     // integer and boolean constants with literal values: folded
+    // The Helm kernel target (NK_* above).
+    bool kernel;
+    int k_note;              // code offset of the PVH note
+    int k_entry;             // code offset of the 32-bit entry
+    int k_rx_at;             // code offset of the entry's "end of executable pages" immediate
 }
 
 // ---- bytes -------------------------------------------------------------------
@@ -457,6 +478,11 @@ void call_l(NGen g, int lab) {
 void ret_i(NGen g) { nb(g, 195); }
 
 void syscall_i(NGen g) {
+    if (g.kernel) {
+        // No kernel below: the image answers its own system calls (emit_kernel_syscalls).
+        call_l(g, rt_label(g, "ksys"));
+        return;
+    }
     nb(g, 15);
     nb(g, 5);
 }
@@ -2704,6 +2730,407 @@ void frame_finish(NGen g, List<int> at, string key) {
 
 // ---- program and executable ----------------------------------------------------------
 
+// ---- the Helm kernel target ------------------------------------------------------------
+
+// Raw instruction bytes written as hexadecimal pairs ("fa fc 0f a2"): the kernel entry's
+// 32-bit code and the port I/O instructions, which the 64-bit encoders above do not cover.
+void nhex(NGen g, string hex) {
+    int v = 0;
+    int digits = 0;
+    for (int i = 0; i < hex.len(); i += 1) {
+        int ch = hex.at(i);
+        int d = -1;
+        if (ch >= '0' && ch <= '9') { d = ch - '0'; }
+        if (ch >= 'a' && ch <= 'f') { d = ch - 'a' + 10; }
+        if (d >= 0) {
+            v = v * 16 + d;
+            digits += 1;
+            if (digits == 2) {
+                nb(g, v);
+                v = 0;
+                digits = 0;
+            }
+        }
+    }
+}
+
+// The address at which a code offset runs (the text segment maps the file from offset 0).
+int k_addr(int off) { return NX_TEXT_BASE + NX_HDR + off; }
+
+// Write a NUL-terminated message into the code segment and return its address.
+int k_message(NGen g, string s) {
+    int at = g.code.len();
+    for (int i = 0; i < s.len(); i += 1) { nb(g, s.at(i)); }
+    nb(g, 0);
+    return k_addr(at);
+}
+
+// The serial-port print loop: rsi (esi) points at a NUL-terminated message; the code is the
+// same in 32-bit and 64-bit mode. Waits for the transmitter to be empty before each byte.
+void k_print_loop(NGen g) {
+    nhex(g, "ac");             // next: lodsb
+    nhex(g, "84 c0");          // test al, al
+    nhex(g, "74 14");          // jz done
+    nhex(g, "88 c4");          // mov ah, al
+    nhex(g, "66 ba fd 03");    // mov dx, 0x3fd (line status)
+    nhex(g, "ec");             // wait: in al, dx
+    nhex(g, "a8 20");          // test al, 0x20 (transmitter empty)
+    nhex(g, "74 fb");          // jz wait
+    nhex(g, "66 ba f8 03");    // mov dx, 0x3f8 (data)
+    nhex(g, "88 e0");          // mov al, ah
+    nhex(g, "ee");             // out dx, al
+    nhex(g, "eb e7");          // jmp next
+}                              // done:
+
+// Stop for good with exit code `code`: report it to QEMU's isa-debug-exit device on port
+// 0xf4 (test harnesses; elsewhere the write goes nowhere), then halt with interrupts off.
+void k_halt(NGen g, int code) {
+    nhex(g, "66 ba f4 00");    // mov dx, 0xf4
+    nb(g, 184);                // mov eax, code
+    nb32(g, code);
+    nhex(g, "ef");             // out dx, eax
+    nhex(g, "fa");             // halt: cli
+    nhex(g, "f4");             // hlt
+    nhex(g, "eb fc");          // jmp halt
+}
+
+// The kernel image's entry, emitted first: a PVH note naming the 32-bit entry, the entry
+// itself (serial set-up, CPU check, page tables, long mode), a GDT, an exception handler and
+// the 64-bit entry, which builds the IDT and a Linux-shaped initial stack (argc 0, no
+// arguments, no environment) and jumps to the ordinary _start.
+void emit_kernel_entry(NGen g) {
+    // The note: name "Xen", type 18 (XEN_ELFNOTE_PHYS32_ENTRY), a 32-bit physical address.
+    // NX_HDR is a multiple of 4, so aligning the code offset aligns the file offset.
+    while (g.code.len() % 4 != 0) { nb(g, 0); }
+    g.k_note = g.code.len();
+    nhex(g, "04 00 00 00 04 00 00 00 12 00 00 00 58 65 6e 00");
+    int note_entry_at = g.code.len();
+    nb32(g, 0);
+
+    // 32-bit protected mode, paging off, interrupts off (the PVH boot ABI).
+    g.k_entry = g.code.len();
+    patch32(g.code, note_entry_at, k_addr(g.k_entry));
+    int s = g.code.len();
+    nhex(g, "fa fc");                        // cli; cld
+    // COM1: 115200 baud, 8 data bits, no parity, one stop bit, FIFO on.
+    nhex(g, "66 ba f9 03 30 c0 ee");         // IER = 0
+    nhex(g, "66 ba fb 03 b0 80 ee");         // LCR = DLAB
+    nhex(g, "66 ba f8 03 b0 01 ee");         // divisor low = 1
+    nhex(g, "66 ba f9 03 30 c0 ee");         // divisor high = 0
+    nhex(g, "66 ba fb 03 b0 03 ee");         // LCR = 8N1
+    nhex(g, "66 ba fa 03 b0 c7 ee");         // FCR: enable and clear FIFOs
+    nhex(g, "66 ba fc 03 b0 03 ee");         // MCR: DTR, RTS
+    // The CPU must offer long mode (CPUID 0x80000001 edx bit 29) and no-execute (bit 20).
+    nhex(g, "b8 00 00 00 80 0f a2");         // mov eax, 0x80000000; cpuid
+    nhex(g, "3d 01 00 00 80");               // cmp eax, 0x80000001
+    nhex(g, "0f 82 be 00 00 00");            // jb nocpu
+    nhex(g, "b8 01 00 00 80 0f a2");         // mov eax, 0x80000001; cpuid
+    nhex(g, "0f ba e2 1d");                  // bt edx, 29
+    nhex(g, "0f 83 ad 00 00 00");            // jnc nocpu
+    nhex(g, "0f ba e2 14");                  // bt edx, 20
+    nhex(g, "0f 83 a3 00 00 00");            // jnc nocpu
+    // Zero five pages at NK_TABLES: PML4, PDPT, PD, the state page, the IDT.
+    nhex(g, "bf 00 00 00 01");                // mov edi, NK_TABLES
+    nhex(g, "b9 00 14 00 00");                // mov ecx, 5120 (dwords)
+    nhex(g, "31 c0 f3 ab");                   // xor eax, eax; rep stosd
+    nhex(g, "c7 05 00 00 00 01 03 10 00 01"); // PML4[0] = PDPT | present | writable
+    nhex(g, "c7 05 00 10 00 01 03 20 00 01"); // PDPT[0] = PD | present | writable
+    // PD: 512 pages of 2 MiB identity-mapping the first GiB. Pages in [NX_TEXT_BASE, rx_end)
+    // are present and executable but not writable; every other page is writable and
+    // no-execute. rx_end is patched once the code's size is known (native_generate).
+    nhex(g, "31 c9");                        // xor ecx, ecx
+    nhex(g, "bf 00 20 00 01");               // mov edi, PD
+    nhex(g, "89 c8");                        // loop: mov eax, ecx
+    nhex(g, "c1 e0 15");                     // shl eax, 21
+    nhex(g, "3d 00 00 40 00");               // cmp eax, NX_TEXT_BASE
+    nhex(g, "72 17");                        // jb rw
+    nhex(g, "3d");                           // cmp eax, rx_end
+    g.k_rx_at = g.code.len();
+    nb32(g, 0);
+    nhex(g, "73 10");                        // jae rw
+    nhex(g, "0d 81 00 00 00");               // or eax, present | 2 MiB page
+    nhex(g, "89 07");                        // mov [edi], eax
+    nhex(g, "c7 47 04 00 00 00 00");         // mov dword [edi + 4], 0
+    nhex(g, "eb 0e");                        // jmp next
+    nhex(g, "0d 83 00 00 00");               // rw: or eax, present | writable | 2 MiB page
+    nhex(g, "89 07");                        // mov [edi], eax
+    nhex(g, "c7 47 04 00 00 00 80");         // mov dword [edi + 4], no-execute
+    nhex(g, "83 c7 08");                     // next: add edi, 8
+    nhex(g, "41");                           // inc ecx
+    nhex(g, "81 f9 00 02 00 00");            // cmp ecx, 512
+    nhex(g, "72 c3");                        // jb loop
+    // PAE, FXSR and SSE exceptions; the tables; long mode and no-execute; paging, write
+    // protection even for the kernel, and the FPU present (EM clear, MP set).
+    nhex(g, "0f 20 e0 0d 20 06 00 00 0f 22 e0"); // cr4 |= PAE | OSFXSR | OSXMMEXCPT
+    nhex(g, "b8 00 00 00 01 0f 22 d8");          // cr3 = NK_TABLES
+    nhex(g, "b9 80 00 00 c0 0f 32");             // rdmsr EFER
+    nhex(g, "0d 00 09 00 00 0f 30");             // EFER |= LME | NXE; wrmsr
+    nhex(g, "0f 20 c0 83 e0 fb");                // eax = cr0 & ~EM
+    nhex(g, "0d 03 00 01 80 0f 22 c0");          // cr0 = eax | PG | WP | MP | PE
+    nhex(g, "0f 01 15");                         // lgdt [gdtr]
+    int gdtr_ref = g.code.len();
+    nb32(g, 0);
+    nhex(g, "ea");                           // jmp 0x08:entry64
+    int entry64_ref = g.code.len();
+    nb32(g, 0);
+    nhex(g, "08 00");
+    // nocpu: report and stop with exit code 2.
+    nhex(g, "be");                           // mov esi, message
+    int nocpu_ref = g.code.len();
+    nb32(g, 0);
+    k_print_loop(g);
+    k_halt(g, 2);
+    // The layout above is fixed: its jumps were encoded for these offsets.
+    if (nocpu_ref - s != 260 || g.k_rx_at - s != 150) {
+        report(g.c.ctx, 0, 0, true, "", "internal error: Helm kernel entry layout");
+        g.failed = true;
+    }
+
+    // GDT: null; 64-bit code; data. The accessed bits are preset, so the CPU never writes to
+    // the descriptors, which lie in read-only pages once paging is on.
+    while (g.code.len() % 8 != 0) { nb(g, 0); }
+    int gdt = k_addr(g.code.len());
+    nhex(g, "00 00 00 00 00 00 00 00");
+    nhex(g, "ff ff 00 00 00 9b af 00");
+    nhex(g, "ff ff 00 00 00 93 cf 00");
+    int gdtr = k_addr(g.code.len());
+    nhex(g, "17 00");                        // limit: 3 descriptors
+    nb32(g, gdt);
+    patch32(g.code, gdtr_ref, gdtr);
+    // IDTR for the 64-bit lidt: limit, then the 8-byte base.
+    int idtr = k_addr(g.code.len());
+    nhex(g, "ff 01");                        // limit: 32 gates of 16 bytes
+    nb64(g, NK_IDT);
+    patch32(g.code, nocpu_ref, k_message(g, "Helm: this CPU lacks long mode or no-execute; halted\n"));
+    int exc_msg = k_message(g, "Helm: CPU exception; halted\n");
+
+    // Every CPU exception: report and stop with exit code 3. Nothing is resumed.
+    int handler = k_addr(g.code.len());
+    mov_ri(g, RSI, exc_msg);
+    k_print_loop(g);
+    k_halt(g, 3);
+
+    // 64-bit mode.
+    patch32(g.code, entry64_ref, k_addr(g.code.len()));
+    nhex(g, "66 b8 10 00");                  // mov ax, 0x10
+    nhex(g, "8e d8 8e c0 8e d0");            // ds, es, ss
+    nhex(g, "31 c0 8e e0 8e e8");            // fs, gs = 0
+    mov_ri(g, RSP, NK_STACK_TOP);
+    // The IDT: 32 interrupt gates (selector 0x08, present, type 0xE), all to `handler`.
+    int gate = (handler & 65535) + 8 * 65536 + 142 * 1099511627776 + ((handler / 65536) & 65535) * 281474976710656;
+    int fill = new_label(g);
+    mov_ri(g, RDI, NK_IDT);
+    mov_ri(g, RAX, gate);
+    mov_ri(g, RDX, 0);
+    mov_ri(g, RCX, 32);
+    bind(g, fill);
+    store(g, RDI, 0, RAX);
+    store(g, RDI, 8, RDX);
+    alu_ri(g, 0, RDI, 16);
+    alu_ri(g, 5, RCX, 1);
+    jcc_l(g, CC_NE, fill);
+    mov_ri(g, RAX, idtr);
+    nhex(g, "0f 01 18");                     // lidt [rax]
+    // The stack _start expects: argc = 0, argv's terminator, envp's terminator.
+    mov_ri(g, RAX, 0);
+    push_r(g, RAX);
+    push_r(g, RAX);
+    push_r(g, RAX);
+    jmp_l(g, rt_label(g, "_start"));
+}
+
+// The system calls the runtime makes, answered inside the image (syscall_i calls here in
+// kernel mode). Same convention as the instruction: number in rax, arguments in rdi, rsi,
+// rdx; result in rax; only rcx and r11 may change.
+//   write(1 or 2)  the bytes go to the serial port; other descriptors: -EBADF
+//   mmap           zeroed memory from NK_REGION, never reused; -ENOMEM when exhausted
+//   getrlimit      the stack: NK_STACK_BYTES
+//   sysinfo        NK_REPORT_RAM of memory, so the heap limit is three quarters of it
+//   getrandom      the CPU's RDRAND generator; -ENOSYS without it, -EIO if it keeps
+//                  failing (the runtime then stops: no secure randomness, status 103)
+//   exit, exit_group  stop for good (k_halt) with the status as exit code
+//   anything else  -ENOSYS: no files, clock, randomness or network in the kernel yet
+void emit_kernel_syscalls(NGen g) {
+    bind(g, rt_label(g, "ksys"));
+    int write_l = new_label(g);
+    int mmap_l = new_label(g);
+    int rlimit_l = new_label(g);
+    int sysinfo_l = new_label(g);
+    int exit_l = new_label(g);
+    int random_l = new_label(g);
+    alu_ri(g, 7, RAX, 318);
+    jcc_l(g, CC_E, random_l);
+    alu_ri(g, 7, RAX, 1);
+    jcc_l(g, CC_E, write_l);
+    alu_ri(g, 7, RAX, 9);
+    jcc_l(g, CC_E, mmap_l);
+    alu_ri(g, 7, RAX, 97);
+    jcc_l(g, CC_E, rlimit_l);
+    alu_ri(g, 7, RAX, 99);
+    jcc_l(g, CC_E, sysinfo_l);
+    alu_ri(g, 7, RAX, 60);
+    jcc_l(g, CC_E, exit_l);
+    alu_ri(g, 7, RAX, 231);
+    jcc_l(g, CC_E, exit_l);
+    mov_ri(g, RAX, -38);
+    ret_i(g);
+
+    // write
+    bind(g, write_l);
+    int wok = new_label(g);
+    int wloop = new_label(g);
+    int wdone = new_label(g);
+    alu_ri(g, 7, RDI, 1);
+    jcc_l(g, CC_E, wok);
+    alu_ri(g, 7, RDI, 2);
+    jcc_l(g, CC_E, wok);
+    mov_ri(g, RAX, -9);
+    ret_i(g);
+    bind(g, wok);
+    push_r(g, RSI);
+    push_r(g, RDX);
+    push_r(g, RBX);
+    mov_rr(g, RBX, RDX);
+    mov_rr(g, RCX, RSI);
+    bind(g, wloop);
+    op_rr(g, 133, RBX, RBX);
+    jcc_l(g, CC_E, wdone);
+    nhex(g, "66 ba fd 03");                  // mov dx, 0x3fd
+    nhex(g, "ec a8 20 74 fb");               // wait: in al, dx; test al, 0x20; jz wait
+    nhex(g, "66 ba f8 03");                  // mov dx, 0x3f8
+    loadb(g, RAX, RCX, 0);
+    nhex(g, "ee");                           // out dx, al
+    alu_ri(g, 0, RCX, 1);
+    alu_ri(g, 5, RBX, 1);
+    jmp_l(g, wloop);
+    bind(g, wdone);
+    pop_r(g, RBX);
+    pop_r(g, RDX);
+    pop_r(g, RSI);
+    mov_rr(g, RAX, RDX);
+    ret_i(g);
+
+    // mmap: rsi bytes
+    bind(g, mmap_l);
+    int have = new_label(g);
+    int enomem = new_label(g);
+    push_r(g, RDI);
+    push_r(g, RDX);
+    mov_ri(g, RCX, NK_STATE);
+    load(g, RAX, RCX, 0);
+    op_rr(g, 133, RAX, RAX);
+    jcc_l(g, CC_NE, have);
+    mov_ri(g, RAX, NK_REGION);
+    bind(g, have);
+    mov_ri(g, RDX, NK_REGION_BYTES);
+    op_rr(g, 57, RSI, RDX);                  // cmp rsi, rdx (unsigned)
+    jcc_l(g, CC_A, enomem);
+    mov_rr(g, R11, RSI);
+    alu_ri(g, 0, R11, 4095);
+    alu_ri(g, 4, R11, -4096);
+    mov_rr(g, RDX, RAX);
+    op_rr(g, 1, RDX, R11);
+    mov_ri(g, RDI, NK_REGION + NK_REGION_BYTES);
+    op_rr(g, 57, RDX, RDI);
+    jcc_l(g, CC_A, enomem);
+    store(g, RCX, 0, RDX);
+    mov_rr(g, RDI, RAX);
+    mov_rr(g, RCX, R11);
+    mov_rr(g, RDX, RAX);
+    mov_ri(g, RAX, 0);
+    nhex(g, "fc f3 aa");                     // cld; rep stosb
+    mov_rr(g, RAX, RDX);
+    pop_r(g, RDX);
+    pop_r(g, RDI);
+    ret_i(g);
+    bind(g, enomem);
+    mov_ri(g, RAX, -12);
+    pop_r(g, RDX);
+    pop_r(g, RDI);
+    ret_i(g);
+
+    // getrlimit(resource, rsi = {current, maximum})
+    bind(g, rlimit_l);
+    mov_ri(g, RCX, NK_STACK_BYTES);
+    store(g, RSI, 0, RCX);
+    store(g, RSI, 8, RCX);
+    mov_ri(g, RAX, 0);
+    ret_i(g);
+
+    // sysinfo(rdi): 112 bytes; totalram at 32, mem_unit at 104.
+    bind(g, sysinfo_l);
+    mov_ri(g, RCX, 0);
+    for (int off = 0; off < 112; off += 8) { store(g, RDI, off, RCX); }
+    mov_ri(g, RCX, NK_REPORT_RAM);
+    store(g, RDI, 32, RCX);
+    mov_ri(g, RCX, 1);
+    store(g, RDI, 104, RCX);
+    mov_ri(g, RAX, 0);
+    ret_i(g);
+
+    // getrandom(rdi buffer, rsi length)
+    bind(g, random_l);
+    int rloop = new_label(g);
+    int rtry = new_label(g);
+    int rgot = new_label(g);
+    int rbytes = new_label(g);
+    int rdone = new_label(g);
+    int rnosys = new_label(g);
+    int reio = new_label(g);
+    int rout = new_label(g);
+    push_r(g, RBX);
+    push_r(g, RDX);
+    push_r(g, RDI);
+    push_r(g, RSI);
+    mov_ri(g, RAX, 1);
+    nhex(g, "0f a2");                        // cpuid (leaf 1)
+    nhex(g, "0f ba e1 1e");                  // bt ecx, 30: RDRAND
+    jcc_l(g, CC_AE, rnosys);
+    bind(g, rloop);
+    op_rr(g, 133, RSI, RSI);
+    jcc_l(g, CC_E, rdone);
+    mov_ri(g, RCX, 100);
+    bind(g, rtry);
+    nhex(g, "48 0f c7 f0");                  // rdrand rax
+    jcc_l(g, CC_B, rgot);                    // carry set: a value
+    alu_ri(g, 5, RCX, 1);
+    jcc_l(g, CC_NE, rtry);
+    jmp_l(g, reio);
+    bind(g, rgot);
+    mov_ri(g, R11, 8);
+    bind(g, rbytes);
+    op_rr(g, 133, RSI, RSI);
+    jcc_l(g, CC_E, rdone);
+    storeb(g, RDI, 0, RAX);
+    shift_ri(g, 5, RAX, 8);
+    alu_ri(g, 0, RDI, 1);
+    alu_ri(g, 5, RSI, 1);
+    alu_ri(g, 5, R11, 1);
+    jcc_l(g, CC_NE, rbytes);
+    jmp_l(g, rloop);
+    bind(g, rdone);
+    load(g, RAX, RSP, 0);                    // the length asked for
+    jmp_l(g, rout);
+    bind(g, rnosys);
+    mov_ri(g, RAX, -38);
+    jmp_l(g, rout);
+    bind(g, reio);
+    mov_ri(g, RAX, -5);
+    bind(g, rout);
+    pop_r(g, RSI);
+    pop_r(g, RDI);
+    pop_r(g, RDX);
+    pop_r(g, RBX);
+    ret_i(g);
+
+    // exit, exit_group: the status (edi) is the exit code.
+    bind(g, exit_l);
+    nhex(g, "89 f8");                        // mov eax, edi
+    nhex(g, "66 ba f4 00");                  // mov dx, 0xf4
+    nhex(g, "ef");                           // out dx, eax
+    nhex(g, "fa f4 eb fc");                  // halt: cli; hlt; jmp halt
+}
+
 // mmap(NULL, rsi bytes, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS|MAP_NORESERVE, -1, 0)
 void emit_mmap(NGen g) {
     mov_ri(g, RDI, 0);
@@ -3030,7 +3457,19 @@ List<int> elf_header(NGen g, int entry) {
     elf_u16(o, 0);
     elf_phdr(o, 1, 5, 0, NX_TEXT_BASE, code_end, code_end);
     elf_phdr(o, 1, 6, data_off, NX_DATA_BASE, g.data.len(), g.data.len());
-    elf_phdr(o, 1685382481, 6, 0, 0, 0, 0);
+    if (g.kernel) {
+        // The kernel has no process stack to describe: the third header is the PVH note.
+        elf_u32(o, 4);
+        elf_u32(o, 4);
+        elf_u64(o, NX_HDR + g.k_note);
+        elf_u64(o, k_addr(g.k_note));
+        elf_u64(o, k_addr(g.k_note));
+        elf_u64(o, 20);
+        elf_u64(o, 20);
+        elf_u64(o, 4);
+    } else {
+        elf_phdr(o, 1685382481, 6, 0, 0, 0, 0);
+    }
     return o;
 }
 
@@ -3157,14 +3596,15 @@ void nx_seal_seachest(NGen g, int data_start, int entry) {
 
 // The executable for a checked program, or none if it uses something this backend
 // does not support yet (each such use has been reported as an error).
-string? native_generate(Checker c, List<Node> decls, int rt_file, string map_path, List<string> file_names) {
+string? native_generate(Checker c, List<Node> decls, int rt_file, string map_path, List<string> file_names, bool kernel) {
     NGen g = new NGen{c: c, rt_file: rt_file, code: new List<int>(), data: new List<int>(),
         lab_pos: new List<int>(), fix_at: new List<int>(), fix_lab: new List<int>(),
         fn_lab: new Map<int>(), rt_lab: new Map<int>(), lits: new Map<int>(), globals: new Map<int>(),
         vnames: new List<string>(), vdisp: new List<int>(), scope_marks: new List<int>(), nslots: 0,
         brk: new List<int>(), cont: new List<int>(), ret: mk_type(TY_VOID), failed: false, nfiles: 0,
         track: false, tstack: new List<bool>(), tmax: 0, sp_at: new List<int>(), sp_refs: new List<List<int>>(),
-        slot_refs: new List<int>(), descs: new Map<int>(), roots: new List<int>(), const_ints: new Map<int>()};
+        slot_refs: new List<int>(), descs: new Map<int>(), roots: new List<int>(), const_ints: new Map<int>(),
+        kernel: kernel, k_note: 0, k_entry: 0, k_rx_at: 0};
     // Fixed words, then the 256 one-byte strings.
     for (int i = 0; i < ND_CHARS; i += 1) { db(g, 0); }
     for (int ch = 0; ch < 256; ch += 1) {
@@ -3211,6 +3651,7 @@ string? native_generate(Checker c, List<Node> decls, int rt_file, string map_pat
     for (int i5 = 0; i5 < decls.len(); i5 += 1) {
         if ((decls[i5].k == N_FN || decls[i5].k == N_CONST) && nx_in_seachest(g, decls[i5])) { any_seachest_fn = true; }
     }
+    if (g.kernel) { emit_kernel_entry(g); }
     emit_start(g, decls);
     emit_init_globals(g, decls, any_seachest_fn);
     // Every function outside Seachest, then Seachest's as one contiguous block (its
@@ -3243,11 +3684,24 @@ string? native_generate(Checker c, List<Node> decls, int rt_file, string map_pat
     emit_join(g);
     emit_lists(g);
     emit_output(g);
+    if (g.kernel) { emit_kernel_syscalls(g); }
     emit_gc_tables(g);
     if (!nx_patch_code_fixups(c.ctx, g.code, g.fix_at, g.fix_lab, g.lab_pos)) { return none; }
     if (g.failed) { return none; }
     int entry = 0;
     if (let s = g.rt_lab.get("_start")) { entry = g.lab_pos[s]; }
+    if (g.kernel) {
+        // The executable pages end at the next 2 MiB boundary after the code; the page tables
+        // and the data must lie beyond them, and the data below the stack.
+        int rx_end = NX_TEXT_BASE + NX_HDR + g.code.len();
+        while (rx_end % NK_PAGE_2M != 0) { rx_end += 1; }
+        if (rx_end > NK_TABLES || NX_DATA_BASE + g.data.len() > NK_STACK_TOP - NK_STACK_BYTES) {
+            report(c.ctx, 0, 0, true, "", "the kernel image is too large for the Helm H0-C layout");
+            return none;
+        }
+        patch32(g.code, g.k_rx_at, rx_end);
+        entry = g.k_entry;
+    }
     if (any_seachest) { nx_seal_seachest(g, sealed_data_start, entry); }
     if (map_path != "" && !write_file(map_path, native_symbol_map(g))) {
         report(c.ctx, 0, 0, true, "", "cannot write the symbol map " + map_path);

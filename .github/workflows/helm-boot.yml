@@ -1,0 +1,36 @@
+name: Helm boot
+# Gate H0-C (docs/architecture/HELM-H0C-BOOT.md): builds the Helm kernel image with
+# `capstanc native --kernel` and boots it in QEMU, with the negative cases of tests/helm/boot.sh.
+# The main suite reports this gate as deferred where QEMU is missing; here QEMU is installed, so
+# a deferral (boot.sh exit 3) fails the job like any other failure. Runs under TCG (no KVM),
+# matching the QEMU 8.2 of ubuntu-24.04 the test was written against. It runs on every pull
+# request, with no path filter, so that it can be a required check: Helm depends on the compiler,
+# the runtime and the standard library, and a change anywhere in them can stop it booting.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: helm-boot-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  boot:
+    name: Helm boots in QEMU (H0-C)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install QEMU
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends qemu-system-x86
+          qemu-system-x86_64 --version
+      - name: Bootstrap the compiler
+        run: make
+      - name: Boot test
+        run: bash tests/helm/boot.sh

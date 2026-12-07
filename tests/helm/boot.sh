@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# Helm gate H0-C: the kernel image boots in QEMU, runs Capstan code in 64-bit kernel mode,
+# reports over the serial port and halts; and it fails closed in every case below.
+#
+# The image is built by the Capstan compiler alone (`capstanc native --kernel`): no C
+# compiler, assembler, linker or third-party boot loader. QEMU loads it directly through its
+# PVH note. Exit codes reach the harness through QEMU's isa-debug-exit device: QEMU exits
+# with (code << 1) | 1, so a clean halt (code 0) is 1 and a failed run-time check (101) is 203.
+#
+# Exit status: 0 all cases passed; 1 a case failed; 3 QEMU is not installed (the caller
+# reports the gate as deferred rather than passed).
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+C="${CAPSTANC:-$ROOT/build/capstanc}"
+QEMU="${QEMU:-qemu-system-x86_64}"
+PY="python3 -I"
+command -v "$QEMU" >/dev/null 2>&1 || { echo "qemu-system-x86_64 is not installed"; exit 3; }
+[[ -x "$C" ]] || { echo "missing compiler $C (run make bootstrap)"; exit 1; }
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+fails=0
+passed=0
+fail() { echo "FAIL $1"; fails=$((fails + 1)); }
+pass() { passed=$((passed + 1)); }
+
+build() {  # build NAME SOURCE
+    "$C" native --kernel -o "$tmp/$1.elf" --rt "$ROOT/lib/native/rt.cap" "$2" >"$tmp/$1.build" 2>&1 ||
+        { cat "$tmp/$1.build"; fail "building $2"; return 1; }
+}
+
+# boot NAME CPU: run the image with a 60 s bound; output capped at 64 KiB.
+boot() {
+    local status=0
+    timeout 60 "$QEMU" -cpu "$2" -m 1G -no-reboot -display none -monitor none \
+        -device isa-debug-exit,iobase=0xf4,iosize=4 -serial "file:$tmp/$1.serial" \
+        -kernel "$tmp/$1.elf" </dev/null >"$tmp/$1.qemu" 2>&1 || status=$?
+    head -c 65536 "$tmp/$1.serial" | tr -d '\r' >"$tmp/$1.out" 2>/dev/null || : >"$tmp/$1.out"
+    echo "$status"
+}
+
+expect() {  # expect CASE STATUS WANT_STATUS TEXT...
+    local name="$1" got="$2" want="$3"
+    shift 3
+    if [[ "$got" != "$want" ]]; then
+        fail "$name: QEMU status $got, expected $want; serial output:"
+        sed 's/^/    /' "$tmp/$name.out" | grep -a -v '^    $' | tail -8
+        return
+    fi
+    for text in "$@"; do
+        if ! grep -a -q -F -- "$text" "$tmp/$name.out"; then
+            fail "$name: serial output lacks \"$text\""
+            return
+        fi
+    done
+    pass
+}
+
+# 1. The image: reproducible, a PVH note naming a 32-bit entry inside the first segment.
+build helm "$ROOT/kernel/helm/main.cap" || exit 1
+cp "$tmp/helm.elf" "$tmp/helm-first.elf"
+build helm "$ROOT/kernel/helm/main.cap" || exit 1
+if cmp -s "$tmp/helm.elf" "$tmp/helm-first.elf"; then pass; else fail "the kernel image is not reproducible"; fi
+if out="$($PY - "$tmp/helm.elf" <<'PYEOF'
+import struct, sys
+d = open(sys.argv[1], "rb").read()
+assert d[:4] == b"\x7fELF" and d[4] == 2 and struct.unpack_from("<H", d, 18)[0] == 62, "not an x86-64 ELF64"
+phoff, = struct.unpack_from("<Q", d, 32)
+n, = struct.unpack_from("<H", d, 56)
+ph = [struct.unpack_from("<IIQQQQQQ", d, phoff + 56 * i) for i in range(n)]
+loads = [p for p in ph if p[0] == 1]
+notes = [p for p in ph if p[0] == 4]
+assert len(loads) == 2 and len(notes) == 1, "expected two load segments and one note"
+text, data = loads
+assert text[1] == 5 and data[1] == 6, "segments must be r-x and rw-"
+assert all(p[3] == p[4] for p in loads), "physical address must equal virtual address"
+off = notes[0][2]
+namesz, descsz, typ = struct.unpack_from("<III", d, off)
+assert (namesz, descsz, typ) == (4, 4, 18) and d[off + 12:off + 16] == b"Xen\0", "not a PVH entry note"
+entry, = struct.unpack_from("<I", d, off + 16)
+assert text[3] <= entry < text[3] + text[5], "PVH entry outside the code segment"
+assert data[3] + data[6] <= 0x1F800000, "data overlaps the kernel stack"
+print("PVH entry %#x" % entry)
+PYEOF
+)"; then pass; else fail "image layout: $out"; fi
+digest="$(sha256sum "$tmp/helm.elf" | cut -c1-16)"
+
+# 2. The kernel boots, its self-tests pass, and it halts cleanly.
+st="$(boot helm max)"
+expect helm "$st" 1 "Helm H0-C: Capstan kernel code running in 64-bit kernel mode" \
+    "Helm: self-tests passed (arithmetic, strings, lists, maps, collector)" "Helm: halting"
+if grep -a -q "CWE" "$tmp/helm.out"; then fail "helm: a run-time check failed during boot"; fi
+
+# 3. A failed run-time check stops the kernel with its message.
+build overflow "$ROOT/tests/helm/overflow.cap" && {
+    st="$(boot overflow max)"
+    expect overflow "$st" 203 "integer overflow in * [CWE-190 prevented]"
+    if grep -a -q "NOT caught" "$tmp/overflow.out"; then fail "overflow: execution continued after the check"; fi
+}
+
+# 4. Unbounded recursion stops at the stack limit, not past the end of the kernel stack.
+build recursion "$ROOT/tests/helm/recursion.cap" && {
+    st="$(boot recursion max)"
+    expect recursion "$st" 203 "stack overflow, recursion too deep [CWE-674 prevented]"
+}
+
+# 5. A CPU without no-execute is refused before paging is enabled.
+cp "$tmp/helm.elf" "$tmp/nonx.elf"
+st="$(boot nonx qemu64,-nx)"
+expect nonx "$st" 5 "Helm: this CPU lacks long mode or no-execute; halted"
+
+# 6. Without a hardware random generator the runtime refuses to run (maps need secure keys).
+cp "$tmp/helm.elf" "$tmp/nornd.elf"
+st="$(boot nornd qemu64,-rdrand)"
+expect nornd "$st" 207 "capstan: no secure randomness available"
+
+# 7. CPU exceptions are caught: an NMI delivered to a spinning kernel is reported, then halt.
+build spin "$ROOT/tests/helm/spin.cap" && {
+    st=0
+    (sleep 3; echo nmi; sleep 3) | timeout 60 "$QEMU" -cpu max -m 1G -no-reboot -display none \
+        -device isa-debug-exit,iobase=0xf4,iosize=4 -serial "file:$tmp/spin.serial" \
+        -monitor stdio -kernel "$tmp/spin.elf" >"$tmp/spin.qemu" 2>&1 || st=$?
+    head -c 65536 "$tmp/spin.serial" | tr -d '\r' >"$tmp/spin.out"
+    expect spin "$st" 7 "Helm: CPU exception; halted"
+}
+
+# 8. No page is both writable and executable, and the code pages are not writable. QEMU's
+#    `info tlb` lists each 2 MiB mapping; flag X means no-execute and W writable.
+if [[ -f "$tmp/spin.elf" ]]; then
+    (sleep 3; printf 'info tlb\nquit\n') | timeout 60 "$QEMU" -cpu max -m 1G -no-reboot -display none \
+        -serial null -monitor stdio -kernel "$tmp/spin.elf" >"$tmp/tlb.txt" 2>&1 || :
+    if out="$($PY - "$tmp/tlb.txt" "$tmp/spin.elf" <<'PYEOF'
+import re, struct, sys
+pages = {}
+for line in open(sys.argv[1], errors="replace"):
+    m = re.match(r"^([0-9a-f]{16}): ([0-9a-f]{16}) (\S{9})\s*$", line.strip())
+    if m:
+        pages[int(m.group(1), 16)] = m.group(3)
+d = open(sys.argv[2], "rb").read()
+text_end = 0x400000 + struct.unpack_from("<Q", d, 64 + 32)[0]
+assert len(pages) >= 500, "only %d mappings listed" % len(pages)
+for va, f in pages.items():
+    assert not (f.endswith("W") and not f.startswith("X")), "page %#x is writable and executable" % va
+    if 0x400000 <= va < text_end:
+        assert not f.endswith("W") and not f.startswith("X"), "code page %#x is %s" % (va, f)
+print("%d mappings, none writable and executable" % len(pages))
+PYEOF
+)"; then pass; else fail "page permissions: $out"; fi
+fi
+
+if (( fails > 0 )); then
+    echo "Helm H0-C: $fails case(s) failed, $passed passed"
+    exit 1
+fi
+echo "Helm H0-C: image $digest... boots in QEMU, runs Capstan in kernel mode and halts; $passed checks pass (reproducible image, PVH layout, clean boot, CWE-190 and CWE-674 stops, no-NX and no-RDRAND refusals, exception handler, no writable executable page)"
