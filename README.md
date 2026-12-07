@@ -43,7 +43,7 @@ Aldis is a planned Capstan-native messenger for desktop and mobile, combining
 Shroud for the interface, Seachest for cryptographic services and Halyard for
 media. The protocol research is tracked in [#917](https://github.com/DavidFernee/Capstan/pull/917).
 
-<!-- Aldis GUI design image: insert approved artwork here. -->
+![Aldis secure messenger — GUI design concept](assets/branding/Aldis-Tableau.png)
 
 The [M0 mobile prototype](examples/shroud/ALDIS-MOBILE.md) introduces five
 fixture-only screens: conversations, message composition, identity and devices,
