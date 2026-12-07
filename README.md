@@ -272,8 +272,9 @@ Helm, Schooner's kernel, has reached its first gate, H0-C: `capstanc native --ke
 freestanding x86-64 kernel image with no C compiler, assembler, linker or boot loader. QEMU loads
 it directly, and it runs Capstan code in 64-bit kernel mode with read-only code pages and
 no-execute data, reports over the serial port and halts. `tests/helm/boot.sh` checks the clean
-boot, run-time check failures, unbounded recursion, CPU exceptions and page permissions; it is
-deferred where QEMU is not installed, and a dedicated CI workflow is in review
+boot, run-time check failures, unbounded recursion, CPU exceptions and page permissions. Locally
+it is deferred where QEMU is not installed; in CI the `Helm boot` workflow installs QEMU and runs it
+on every pull request and push to main, where a deferral fails the job
 ([#919](https://github.com/DavidFernee/Capstan/pull/919)). There is no user mode, isolation,
 interrupts or devices yet, and the kernel entry remains a trusted boundary pending independent
 review. See [the H0-C boot record](docs/architecture/HELM-H0C-BOOT.md).
