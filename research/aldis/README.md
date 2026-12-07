@@ -14,6 +14,7 @@ from the Aldis lamp, a ship's signal lamp.
 | File | What it holds |
 | --- | --- |
 | [SPECIFICATION.md](SPECIFICATION.md) | The thirteen protocols: threat model, cryptography, and each protocol in summary |
+| [ROADMAP.md](ROADMAP.md) | The plan for going beyond the state of the art, and its milestones |
 | [THEOREMS.md](THEOREMS.md) | The theorem register: 67 theorems, how each is to be proved, and its status |
 | [hol4/](hol4/) | HOL4 sources for the 20 symbolic theorems, with what the models assume |
 | [drafts/](drafts/) | The full working drafts, listed below |
@@ -46,5 +47,7 @@ where they differ, [SPECIFICATION.md](SPECIFICATION.md) is current.
 
 These proofs use HOL4. Capstan's proof of record is its own HOL kernel in `lib/hol/`
 ([docs/architecture/HOL-KERNEL.md](../../docs/architecture/HOL-KERNEL.md)), which implements the
-same higher-order logic, and that document names HOL4 as a possible independent checker. Moving
-these theories onto `lib/hol/`, or checking them in both, is an open decision.
+same higher-order logic, and that document names HOL4 as a possible independent checker. As the
+[roadmap](ROADMAP.md) sets out, `lib/hol/` is the proof of record, so that the protocol proofs
+compose with the compiler proofs; the theories are developed in HOL4, carried into `lib/hol/`, and
+checked in both.
