@@ -10,18 +10,18 @@ variants not yet written as attempts) is assessed in the [CWE catalogue](CWE-CAT
 the test suite checks covers all 956. Attempts are written from the CWE descriptions; this atlas
 is not an official MITRE mapping.
 
-**351 weaknesses, 418 attempts.** Counting each weakness once, by its weakest attempt:
+**351 weaknesses, 422 attempts.** Counting each weakness once, by its weakest attempt:
 
 | Outcome | Weaknesses |
 |---|---|
-| Prevented: rejected at compile time | 103 |
+| Prevented: rejected at compile time | 104 |
 | Prevented: stopped safely at run time | 28 |
 | Prevented: attempt compiles but has no effect | 57 |
 | Inexpressible: no such construct or API exists | 100 |
-| Prevented under a stated threat-model assumption | 1 |
+| Prevented under a stated threat-model assumption | 2 |
 | Possible only through an audited escape hatch | 2 |
 | Logic or design decision: beyond any language | 23 |
-| **Gap: can be written** | 4 |
+| **Gap: can be written** | 2 |
 | Not applicable (yet) | 33 |
 
 ## Gaps: weaknesses that can still be written
@@ -33,8 +33,6 @@ closes a gap the test fails and the entry is reclassified.
 |---|---|---|---|
 | [116](https://cwe.mitre.org/data/definitions/116.html) | Improper encoding: JSON-escaped fragment written into a CSV file | `int main() { string cell = escape_json(taint("=cmd\|' /C calc'!A0")); bool ok = write_f...` | escape_json() returns an untyped string fragment for JSON serializers; typed JSON fragments and sinks are tracked in #250. |
 | [798](https://cwe.mitre.org/data/definitions/798.html) | Hard-coded password-like literal under an innocuous name | `int main() { string cfg = "Winter2026!"; sql_query("UPDATE settings SET v = ?", cfg); r...` | A short password-like literal under an ordinary name is indistinguishable from other text. |
-| [862](https://cwe.mitre.org/data/definitions/862.html) | Missing authorization (data type not declared sensitive) | `string read_any(Record r) { return r.body; }` | Behind a public entry point R3 now protects every struct that is not a public struct (the attempts below), and run from main this is the local user reading their own data (assumption A1 of PROTECTED-BY-DEFAULT.md). It stays a gap, so that 862 is not counted as prevented, until D1's input labels keep outside data out of public structs (design section 4). |
-| [79](https://cwe.mitre.org/data/definitions/79.html) | Cross-site scripting (Html assembled across separate statements) | `int main() { if (let t = read_line(65536)) { Html v = escape_html(t); Html page = "<img...` | The context of escaped text is checked only where escape_html() is called in the same expression as the literal HTML around it. Contextual HTML templates, which track context across statements, are on the roadmap. |
 
 ## Beyond any language: logic and design decisions
 
@@ -80,10 +78,10 @@ that is not yet prevented lists the layers of its prevented attempts as partial.
 
 | Rank | CWE | Standing | Layers |
 |---|---|---|---|
-| 1 | [79](https://cwe.mitre.org/data/definitions/79.html) | **Gap: can be written** | partial: language |
+| 1 | [79](https://cwe.mitre.org/data/definitions/79.html) | Prevented: rejected at compile time | language |
 | 2 | [89](https://cwe.mitre.org/data/definitions/89.html) | Prevented: attempt compiles but has no effect | language, stdlib |
 | 3 | [352](https://cwe.mitre.org/data/definitions/352.html) | Not applicable (yet) | — |
-| 4 | [862](https://cwe.mitre.org/data/definitions/862.html) | **Gap: can be written** | partial: language |
+| 4 | [862](https://cwe.mitre.org/data/definitions/862.html) | Prevented under a stated threat-model assumption | language |
 | 5 | [787](https://cwe.mitre.org/data/definitions/787.html) | Prevented: stopped safely at run time | runtime |
 | 6 | [22](https://cwe.mitre.org/data/definitions/22.html) | Possible only through an audited escape hatch | partial: language, stdlib |
 | 7 | [416](https://cwe.mitre.org/data/definitions/416.html) | Prevented: rejected at compile time | language |
@@ -164,7 +162,6 @@ that is not yet prevented lists the layers of its prevented attempts as partial.
 | [78](https://cwe.mitre.org/data/definitions/78.html) | OS command injection (via run with untrusted argument) | Prevented: attempt compiles but has no effect | stdlib | No shell exists: the whole value stays one argument. |
 | [78](https://cwe.mitre.org/data/definitions/78.html) | OS command injection | Prevented: rejected at compile time | stdlib | `CWE-78`. |
 | [78](https://cwe.mitre.org/data/definitions/78.html) | OS command injection (through a shell named as the program) | Prevented: rejected at compile time | language | `CWE-78`. Shells, interpreters and launchers (sh, env, python, xargs and others) take only literal arguments. |
-| [79](https://cwe.mitre.org/data/definitions/79.html) | Cross-site scripting (Html assembled across separate statements) | **Gap: can be written** | — | The context of escaped text is checked only where escape_html() is called in the same expression as the literal HTML around it. Contextual HTML templates, which track context across statements, are on the roadmap. |
 | [79](https://cwe.mitre.org/data/definitions/79.html) | Cross-site scripting | Prevented: rejected at compile time | language | `CWE-20`. |
 | [79](https://cwe.mitre.org/data/definitions/79.html) | Cross-site scripting (via the wrong escaper) | Prevented: rejected at compile time | language | `CWE-116`. escape_log() returns LogText and escape_html() returns Html; neither can pass as a plain string. |
 | [79](https://cwe.mitre.org/data/definitions/79.html) | Cross-site scripting (via byte-by-byte laundering) | Prevented: rejected at compile time | language | `CWE-20`. |
@@ -172,6 +169,8 @@ that is not yet prevented lists the layers of its prevented attempts as partial.
 | [79](https://cwe.mitre.org/data/definitions/79.html) | Cross-site scripting (escaped text in an unquoted attribute) | Prevented: rejected at compile time | language | `CWE-79`. |
 | [79](https://cwe.mitre.org/data/definitions/79.html) | Cross-site scripting (escaped text in a URL attribute) | Prevented: rejected at compile time | language | `CWE-79`. |
 | [79](https://cwe.mitre.org/data/definitions/79.html) | Cross-site scripting (escaped text in a script block) | Prevented: rejected at compile time | language | `CWE-79`. |
+| [79](https://cwe.mitre.org/data/definitions/79.html) | Cross-site scripting (Html assembled across separate statements) | Prevented: rejected at compile time | language | `CWE-79`. Any Html value joined after markup is checked against the context the markup before it leaves open, whether it is escape_html()'s result or a variable, call or field holding Html. Before this the attempt was recorded as a gap. |
+| [79](https://cwe.mitre.org/data/definitions/79.html) | Cross-site scripting (an open tag carried in an Html value) | Prevented: rejected at compile time | language | `CWE-79`. Every value of type Html is complete markup: an Html value may not end inside a tag, a script or style element or a comment, so the context of a later join is always known. |
 | [80](https://cwe.mitre.org/data/definitions/80.html) | Basic XSS (improper neutralization of script tags) | Prevented: attempt compiles but has no effect | stdlib |  |
 | [81](https://cwe.mitre.org/data/definitions/81.html) | XSS in an error message web page | Prevented: attempt compiles but has no effect | stdlib |  |
 | [82](https://cwe.mitre.org/data/definitions/82.html) | XSS in attributes of IMG tags | Prevented: rejected at compile time | language | `CWE-79`. |
@@ -469,9 +468,12 @@ that is not yet prevented lists the layers of its prevented attempts as partial.
 | [839](https://cwe.mitre.org/data/definitions/839.html) | Numeric range comparison without minimum check | Prevented: stopped safely at run time | runtime | `CWE-125`. |
 | [841](https://cwe.mitre.org/data/definitions/841.html) | Improper enforcement of behavioral workflow | Logic or design decision: beyond any language | — | Workflow order is a design decision; typestate checking is a possible future feature. |
 | [843](https://cwe.mitre.org/data/definitions/843.html) | Access of resource using incompatible type (type confusion) | Inexpressible: no such construct or API exists | language |  |
-| [862](https://cwe.mitre.org/data/definitions/862.html) | Missing authorization (data type not declared sensitive) | **Gap: can be written** | — | Behind a public entry point R3 now protects every struct that is not a public struct (the attempts below), and run from main this is the local user reading their own data (assumption A1 of PROTECTED-BY-DEFAULT.md). It stays a gap, so that 862 is not counted as prevented, until D1's input labels keep outside data out of public structs (design section 4). |
+| [862](https://cwe.mitre.org/data/definitions/862.html) | Missing authorization (data type not declared sensitive) | Prevented under a stated threat-model assumption | language | No entry point reaches it: only main, run by the user the operating system authenticated (assumption A1 of PROTECTED-BY-DEFAULT.md), reads the record, with that user's own authority. Behind a public entry point R3 protects every struct and enum that is not public, and D1's input labels keep outside data out of public types and public responses (the attempts below). Before D1 this attempt was recorded as a gap. |
 | [862](https://cwe.mitre.org/data/definitions/862.html) | Missing authorization | Prevented: rejected at compile time | language | `CWE-862`. |
 | [862](https://cwe.mitre.org/data/definitions/862.html) | Missing authorization (record read with no grant) | Prevented: rejected at compile time | language | `CWE-862`. Fields of a sensitive struct can only be read in protected functions, policies and tests. |
+| [862](https://cwe.mitre.org/data/definitions/862.html) | Missing authorization (outside data returned from a public route) | Prevented: rejected at compile time | language | `CWE-862`. D1 (L2): what a public route's handler returns carries no label from outside the program; the requester's own data may go back to them. |
+| [862](https://cwe.mitre.org/data/definitions/862.html) | Missing authorization (outside data stored in a public struct through an alias) | Prevented: rejected at compile time | language | `CWE-862`. D1 (L1): a public type, and everything it holds, carries only what the program itself wrote; the analysis follows aliases. |
+| [862](https://cwe.mitre.org/data/definitions/862.html) | Missing authorization (a branch on outside data decides what is served) | Prevented: rejected at compile time | language | `CWE-862`. Implicit flows count: a value chosen under a branch on outside data carries its label. |
 | [862](https://cwe.mitre.org/data/definitions/862.html) | Missing authorization (a public route returns a field of an undeclared record) | Prevented: rejected at compile time | language | `CWE-862`. R3 (docs/architecture/PROTECTED-BY-DEFAULT.md): behind a public entry point a struct's fields can be read only under a grant unless it is declared public struct, so forgetting to declare a type sensitive no longer exposes it. |
 | [862](https://cwe.mitre.org/data/definitions/862.html) | Missing authorization (the field read in a helper's method) | Prevented: rejected at compile time | language | `CWE-862`. The rule follows calls and methods, like R2. |
 | [862](https://cwe.mitre.org/data/definitions/862.html) | Missing authorization (a public route returns an undeclared record) | Prevented: rejected at compile time | language | `CWE-862`. What a public route's handler returns is served to anyone, so it may hold only public structs. |

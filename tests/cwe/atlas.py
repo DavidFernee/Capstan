@@ -762,9 +762,12 @@ add(79, "Cross-site scripting (escaped text in a URL attribute)", "reject",
     'int main() { if (let t = read_line(65536)) { bool ok = write_file("p.html", "<a href=\\"" + escape_html(t) + "\\">x</a>"); } return 0; }', "CWE-79")
 add(79, "Cross-site scripting (escaped text in a script block)", "reject",
     'int main() { if (let t = read_line(65536)) { bool ok = write_file("p.html", "<script>var n = \'" + escape_html(t) + "\';</script>"); } return 0; }', "CWE-79")
-add(79, "Cross-site scripting (Html assembled across separate statements)", "gap",
+add(79, "Cross-site scripting (Html assembled across separate statements)", "reject",
     'int main() { if (let t = read_line(65536)) { Html v = escape_html(t); Html page = "<img src=" + v + ">"; bool ok = write_html_file("p.html", page); } return 0; }',
-    note="The context of escaped text is checked only where escape_html() is called in the same expression as the literal HTML around it. Contextual HTML templates, which track context across statements, are on the roadmap.")
+    "CWE-79", "Any Html value joined after markup is checked against the context the markup before it leaves open, whether it is escape_html()'s result or a variable, call or field holding Html. Before this the attempt was recorded as a gap.")
+add(79, "Cross-site scripting (an open tag carried in an Html value)", "reject",
+    'Html opener(Tainted u) { return "<p>" + escape_html(u) + "<a href=\\""; }\nint main() { if (let t = read_line(65536)) { Html page = opener(t) + escape_html(t) + "\\">x</a>"; bool ok = write_html_file("p.html", page); } return 0; }',
+    "CWE-79", "Every value of type Html is complete markup: an Html value may not end inside a tag, a script or style element or a comment, so the context of a later join is always known.")
 add(1007, "Insufficient visual distinction of homoglyphs and invisible characters (Trojan Source)", "reject",
     "int main() { bool admin = false; /* \u202e } \u2066if (admin)\u2069 \u2066 */ return 0; }", "CWE-1007",
     "Bidirectional controls and zero-width characters are rejected anywhere in source (CVE-2021-42574).")
