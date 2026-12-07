@@ -10,18 +10,18 @@ variants not yet written as attempts) is assessed in the [CWE catalogue](CWE-CAT
 the test suite checks covers all 956. Attempts are written from the CWE descriptions; this atlas
 is not an official MITRE mapping.
 
-**351 weaknesses, 421 attempts.** Counting each weakness once, by its weakest attempt:
+**351 weaknesses, 422 attempts.** Counting each weakness once, by its weakest attempt:
 
 | Outcome | Weaknesses |
 |---|---|
-| Prevented: rejected at compile time | 103 |
+| Prevented: rejected at compile time | 104 |
 | Prevented: stopped safely at run time | 28 |
 | Prevented: attempt compiles but has no effect | 57 |
 | Inexpressible: no such construct or API exists | 100 |
 | Prevented under a stated threat-model assumption | 2 |
 | Possible only through an audited escape hatch | 2 |
 | Logic or design decision: beyond any language | 23 |
-| **Gap: can be written** | 3 |
+| **Gap: can be written** | 2 |
 | Not applicable (yet) | 33 |
 
 ## Gaps: weaknesses that can still be written
@@ -33,7 +33,6 @@ closes a gap the test fails and the entry is reclassified.
 |---|---|---|---|
 | [116](https://cwe.mitre.org/data/definitions/116.html) | Improper encoding: JSON-escaped fragment written into a CSV file | `int main() { string cell = escape_json(taint("=cmd\|' /C calc'!A0")); bool ok = write_f...` | escape_json() returns an untyped string fragment for JSON serializers; typed JSON fragments and sinks are tracked in #250. |
 | [798](https://cwe.mitre.org/data/definitions/798.html) | Hard-coded password-like literal under an innocuous name | `int main() { string cfg = "Winter2026!"; sql_query("UPDATE settings SET v = ?", cfg); r...` | A short password-like literal under an ordinary name is indistinguishable from other text. |
-| [79](https://cwe.mitre.org/data/definitions/79.html) | Cross-site scripting (Html assembled across separate statements) | `int main() { if (let t = read_line(65536)) { Html v = escape_html(t); Html page = "<img...` | The context of escaped text is checked only where escape_html() is called in the same expression as the literal HTML around it. Contextual HTML templates, which track context across statements, are on the roadmap. |
 
 ## Beyond any language: logic and design decisions
 
@@ -79,7 +78,7 @@ that is not yet prevented lists the layers of its prevented attempts as partial.
 
 | Rank | CWE | Standing | Layers |
 |---|---|---|---|
-| 1 | [79](https://cwe.mitre.org/data/definitions/79.html) | **Gap: can be written** | partial: language |
+| 1 | [79](https://cwe.mitre.org/data/definitions/79.html) | Prevented: rejected at compile time | language |
 | 2 | [89](https://cwe.mitre.org/data/definitions/89.html) | Prevented: attempt compiles but has no effect | language, stdlib |
 | 3 | [352](https://cwe.mitre.org/data/definitions/352.html) | Not applicable (yet) | — |
 | 4 | [862](https://cwe.mitre.org/data/definitions/862.html) | Prevented under a stated threat-model assumption | language |
@@ -163,7 +162,6 @@ that is not yet prevented lists the layers of its prevented attempts as partial.
 | [78](https://cwe.mitre.org/data/definitions/78.html) | OS command injection (via run with untrusted argument) | Prevented: attempt compiles but has no effect | stdlib | No shell exists: the whole value stays one argument. |
 | [78](https://cwe.mitre.org/data/definitions/78.html) | OS command injection | Prevented: rejected at compile time | stdlib | `CWE-78`. |
 | [78](https://cwe.mitre.org/data/definitions/78.html) | OS command injection (through a shell named as the program) | Prevented: rejected at compile time | language | `CWE-78`. Shells, interpreters and launchers (sh, env, python, xargs and others) take only literal arguments. |
-| [79](https://cwe.mitre.org/data/definitions/79.html) | Cross-site scripting (Html assembled across separate statements) | **Gap: can be written** | — | The context of escaped text is checked only where escape_html() is called in the same expression as the literal HTML around it. Contextual HTML templates, which track context across statements, are on the roadmap. |
 | [79](https://cwe.mitre.org/data/definitions/79.html) | Cross-site scripting | Prevented: rejected at compile time | language | `CWE-20`. |
 | [79](https://cwe.mitre.org/data/definitions/79.html) | Cross-site scripting (via the wrong escaper) | Prevented: rejected at compile time | language | `CWE-116`. escape_log() returns LogText and escape_html() returns Html; neither can pass as a plain string. |
 | [79](https://cwe.mitre.org/data/definitions/79.html) | Cross-site scripting (via byte-by-byte laundering) | Prevented: rejected at compile time | language | `CWE-20`. |
@@ -171,6 +169,8 @@ that is not yet prevented lists the layers of its prevented attempts as partial.
 | [79](https://cwe.mitre.org/data/definitions/79.html) | Cross-site scripting (escaped text in an unquoted attribute) | Prevented: rejected at compile time | language | `CWE-79`. |
 | [79](https://cwe.mitre.org/data/definitions/79.html) | Cross-site scripting (escaped text in a URL attribute) | Prevented: rejected at compile time | language | `CWE-79`. |
 | [79](https://cwe.mitre.org/data/definitions/79.html) | Cross-site scripting (escaped text in a script block) | Prevented: rejected at compile time | language | `CWE-79`. |
+| [79](https://cwe.mitre.org/data/definitions/79.html) | Cross-site scripting (Html assembled across separate statements) | Prevented: rejected at compile time | language | `CWE-79`. Any Html value joined after markup is checked against the context the markup before it leaves open, whether it is escape_html()'s result or a variable, call or field holding Html. Before this the attempt was recorded as a gap. |
+| [79](https://cwe.mitre.org/data/definitions/79.html) | Cross-site scripting (an open tag carried in an Html value) | Prevented: rejected at compile time | language | `CWE-79`. Every value of type Html is complete markup: an Html value may not end inside a tag, a script or style element or a comment, so the context of a later join is always known. |
 | [80](https://cwe.mitre.org/data/definitions/80.html) | Basic XSS (improper neutralization of script tags) | Prevented: attempt compiles but has no effect | stdlib |  |
 | [81](https://cwe.mitre.org/data/definitions/81.html) | XSS in an error message web page | Prevented: attempt compiles but has no effect | stdlib |  |
 | [82](https://cwe.mitre.org/data/definitions/82.html) | XSS in attributes of IMG tags | Prevented: rejected at compile time | language | `CWE-79`. |
