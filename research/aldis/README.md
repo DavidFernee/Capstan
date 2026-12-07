@@ -14,9 +14,10 @@ from the Aldis lamp, a ship's signal lamp.
 | File | What it holds |
 | --- | --- |
 | [SPECIFICATION.md](SPECIFICATION.md) | The thirteen protocols: threat model, cryptography, and each protocol in summary |
-| [THEOREMS.md](THEOREMS.md) | The theorem register: 64 theorems, how each is to be proved, and its status |
+| [THEOREMS.md](THEOREMS.md) | The theorem register: 67 theorems, how each is to be proved, and its status |
 | [hol4/](hol4/) | HOL4 sources for the 20 symbolic theorems, with what the models assume |
 | [drafts/](drafts/) | The full working drafts, listed below |
+| [reviews/](reviews/) | Monthly research and design reviews, starting December 2026 |
 
 ### Drafts
 

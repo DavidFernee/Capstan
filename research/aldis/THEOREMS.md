@@ -1,7 +1,7 @@
 # Aldis theorem register
 
-Status, 7 December 2026: 64 theorems; 15 proved, 5 in progress (symbolic part proved, code part
-pending), 44 not started.
+Status, 7 December 2026: 67 theorems; 15 proved, 5 in progress (symbolic part proved, code part
+pending), 47 not started. P5.11, P5.12 and P6.9 were added after the December research review.
 
 Methods: **Symbolic** is proved in a symbolic (Dolev-Yao) model; **Computational** needs a
 game-based reduction to the security of the primitives; **Code** is proved on the Capstan
@@ -43,6 +43,8 @@ implementation; **Symbolic + code** needs both. HOL4 theorem names are `theory: 
 | P5.8 | No state change on failure | Rejected messages leave the state exactly as it was | Symbolic + code | In progress | aldisRatchet: P5_8_no_state_change_on_failure |
 | P5.9 | Bounded state | Stored keys never exceed the stated limits | Code | Not started | |
 | P5.10 | Replay rejection | Each message is accepted at most once | Symbolic | Proved | aldisRatchet: P5_10_replay_rejection (one receiving chain) |
+| P5.11 | No default keys | No message key is ever derived from an unset or default chain key; derivation fails closed | Symbolic + code | Not started | |
+| P5.12 | Session binding | A message is accepted only by the session whose transcript it was encrypted under | Symbolic | Not started | |
 | P6.1 | Group secrecy | Only current members can read messages sent in an epoch, classically and post-quantum | Computational | Not started | |
 | P6.2 | Membership agreement | All members who accept an epoch agree on exactly who is in it | Symbolic | Proved | aldisGroups: P6_2_membership_agreement |
 | P6.3 | Sender authentication | A message is accepted only if the named member sent it in that epoch | Computational | Not started | |
@@ -51,6 +53,7 @@ implementation; **Symbolic + code** needs both. HOL4 theorem names are `theory: 
 | P6.6 | Post-compromise security | After a compromised member refreshes their keys, the group is secure again | Computational | Not started | |
 | P6.7 | Forward secrecy | Erased epoch secrets protect earlier messages after a later compromise | Computational | Not started | |
 | P6.8 | Label enforcement | No member's app accepts a commit that breaks the group's label rules | Code | Not started | |
+| P6.9 | Cross-group healing | After a device refreshes its keys, every group it belongs to is secure again | Computational | Not started | |
 | P7.1 | Sender anonymity | Given relayed connections, the server cannot link a sealed message to its sender's account | Computational | Not started | |
 | P7.2 | Size hiding | Messages of different lengths within one size bucket are indistinguishable to the server | Computational | Not started | |
 | P8.1 | Consent before sound | No audio or video leaves a device before its user accepts the call | Symbolic + code | In progress | aldisCalls: P8_1_consent_before_sound |

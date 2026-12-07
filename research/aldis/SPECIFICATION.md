@@ -108,6 +108,17 @@ improvements over Signal:
 Keys for late messages are kept for 30 days of online time (time offline does not count), up to
 1,000 per chain and 2,000 per session. Rejected messages leave the state unchanged.
 
+Two rules answer the 2026 attacks on the Double Ratchet's forward secrecy (Cheval, Jacomme and
+Richards), which exploited an uninitialised chain key and a weak initial session state:
+
+- **No default keys.** Session state has no "none" or placeholder values. Every key field is
+  either set or absent by type, and every derivation fails closed on an absent key, so no message
+  key can ever be derived from a default.
+- **A session exists only once its first message authenticates.** Bob creates session state only
+  after the first message decrypts under the key derived from its own transcript, and each message's
+  associated data carries that transcript's hash, so a message can never be processed by another
+  session, even one built from the same signed prekey.
+
 ## Groups and calls (P6, P8)
 
 **P6, groups.** MLS (RFC 9420) with its P-384 / AES-256-GCM / SHA-384 suite, made post-quantum with
@@ -116,6 +127,10 @@ ECDSA P-384 only until 2030, to avoid about 4.6 KB of ML-DSA signature on every 
 add members by default, every change is shown prominently, and the server cannot add anyone. A group
 can carry a classification label, defaulting to OFFICIAL: Sensitive, that every member's app
 enforces: verified members only, organisation only, no forwarding, or disappearing messages.
+
+Healing reaches every group: when a device refreshes its keys after a suspected compromise, it
+commits a key update in every group it belongs to, not just one. Cremers, Hale and Kohbrok (2021)
+showed that healing in one group leaves the others exposed.
 
 **P8, calls.** Built against the class of bug Project Zero found across calling apps, including
 Signal's 2019 flaw that let a caller force a call to connect:
@@ -134,8 +149,10 @@ SFrame (RFC 9605) using AES-256-GCM. Group calls rekey whenever membership chang
 
 **P7, metadata.** Messages are sealed so the server does not learn the sender, sent and fetched over
 separate connections, and padded to fixed sizes (256 bytes to 64 KB). Profiles are encrypted for
-contacts only. Push notifications carry no content. Read receipts and typing indicators are off by
-default, cover traffic is optional, and the server keeps no IP logs. Stated limit: the server still
+contacts only. Push notifications carry no content. Read receipts, delivery receipts and typing
+indicators are all off by default, cover traffic is optional, and the server keeps no IP logs.
+Delivery receipts are off because Martiny and colleagues (NDSS 2021) showed that automatic receipts
+let the server identify the sender of a sealed message after a few exchanges. Stated limit: the server still
 sees which mailbox receives a message and when, and a global observer could match senders to
 receivers by timing.
 
@@ -181,7 +198,7 @@ live messages or speak for the journalist.
 
 ## Proof plan
 
-The 64 theorems are listed in [THEOREMS.md](THEOREMS.md). Each protocol goes through four steps:
+The 67 theorems are listed in [THEOREMS.md](THEOREMS.md). Each protocol goes through four steps:
 
 1. **Find attacks quickly** with Tamarin, as a filter before any proof work.
 2. **Symbolic proof:** agreement, transcript binding, replay rejection, fail-closed behaviour.
@@ -210,6 +227,9 @@ by each journalist; background proof of work with no invitation shortcut.
 - Desktop clients at launch, or phones only.
 - A trademark check on the name Aldis.
 - Whether the proofs move onto Capstan's own HOL kernel (`lib/hol/`).
+- Confirm delivery receipts off by default (proposed after the December 2026 research review).
+- Check the third 2026 ratchet attack (replay through key mangling) against P4 and P5 once the full
+  paper is readable; P4.7 and P5.10 already prove replay rejection in the model.
 
 ## Sources
 
