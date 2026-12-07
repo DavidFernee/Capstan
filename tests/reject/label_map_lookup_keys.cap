@@ -1,0 +1,11 @@
+// expect: route GET / is public, so what its handler 'home' returns is served to anyone, but it carries data from outside the program; serve only what the program itself wrote
+// spec: decl.route
+// D1: which value a map lookup finds depends on every key in the map, so a labelled key labels the lookup.
+struct Request { string user; int id; }
+struct HomeArgs { string user; }
+public policy Anyone(string user) { return true; }
+HomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }
+route GET "/" public policy Anyone load load_home handle home;
+int main() { return 0; }
+string sec() { if (let t = read_file("s", 99)) { if (let v = validate_ident(t)) { return v; } } return ""; }
+string home(string user) { Map<string> m = new Map<string>(); m.set("admin", "no"); m.set(sec(), "yes"); if (let v = m.get("admin")) { return v; } return ""; }
