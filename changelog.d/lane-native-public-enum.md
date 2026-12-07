@@ -1,0 +1,10 @@
+- **`public enum` (R3, CWE-862):** an enum that carries values is now protected behind a public route like a struct.
+  - Matching its payload there needs a grant unless the enum is declared `public enum`.
+  - A public handler may return only public enums among those that carry values.
+  - Enums without payloads are plain values and are unaffected.
+  - In a loader, an enum read from the request may be matched, since it's the caller's own data.
+- **Public policies are now walked:** a public policy evaluated with `authorize` is followed, because its answer is open to anyone.
+- **Test changes:**
+  - One accept test (`routes_public_enum_chain.cap`) and one reject test (`route_public_handler_returns_nested.cap`) now declare their enums public, because they match or serve them behind a public route. That's the point of the change.
+  - Four reject tests and two accept tests are added.
+- The bootstrap seed parses `public enum`.
