@@ -1,7 +1,7 @@
 # Authorisation specifications: closing CWE-863
 
-> Status: design for #861 item 3 (CWE-863, incorrect authorisation). For David's review; nothing
-> here is implemented yet. It builds on R1 to R3 and D1 (PROTECTED-BY-DEFAULT.md), which close
+> Status: design for #861 item 3 (CWE-863, incorrect authorisation), decided by David on
+> 8 December 2026 (§7). Nothing here is implemented yet. It builds on R1 to R3 and D1 (PROTECTED-BY-DEFAULT.md), which close
 > CWE-862 (*missing* authorisation).
 
 ## 1. The gap
@@ -146,13 +146,12 @@ have been.
 5. Atlas: CWE-863 moves from "assumed" to "prevented relative to the stated specification", with
    attempts for each bug in §1.
 
-## 7. Questions for David
+## 7. Decisions (David, 8 December 2026)
 
-1. **Three fixed actions** (`read`, `write`, `delete`), or may a struct declare its own
-   (`approve`, `publish`)? I'd start with the three and add named actions later, each one
-   attached to a function marked with it.
-2. **Mandatory** for every sensitive struct behind an entry point (my recommendation), or
-   opt-in at first?
-3. **The decidable fragment** for guarding policies: is it acceptable that a policy with a loop
-   or an arbitrary call can't guard sensitive data? Such logic can still move into the identity
-   provider or into a field computed when the data is stored.
+1. **Three fixed actions:** `read`, `write` and `delete`. Named actions (`approve`, `publish`)
+   may come later, each attached to the functions marked with it.
+2. **Mandatory:** every sensitive struct reachable from an entry point other than `main` has an
+   `access` block; a missing one is a compile error.
+3. **The decidable fragment:** a policy that guards reads, writes or deletions of a sensitive
+   struct must stay in the fragment of §3.2. Logic that needs loops or arbitrary calls moves into
+   the identity provider, or into a field computed when the data is stored.
