@@ -1,6 +1,6 @@
 # Helm H0-B — bare-metal target feasibility and implementation plan
 
-**Status:** H0-B source audit complete; H0-C0 entry/linker substrate authored; no Capstan kernel backend, boot image or QEMU execution claimed  
+**Status:** H0-B source audit complete. Superseded for boot by `HELM-H0C-BOOT.md` (7 December 2026): Helm now boots through PVH with no Limine, and the Limine entry stub and linker script below are removed.  
 **Date:** 2026-11-26  
 **Branch:** `helm/h0b-limine-feasibility-2026-11-26`  
 **Depends on:** `HELM-ADR-001.md`, `HELM-THREAT-MODEL.md`, `HELM-INVARIANTS.md`

@@ -6,6 +6,8 @@
 //   capstanc native -o program --rt lib/native/rt.cap [--map symbols.txt] [--path-prefix-map OLD=NEW]...
 //                   [--strict] [--release] file.cap...
 //                   (x86-64 Linux executable, no C compiler: compiler/native.cap)
+//   capstanc native --kernel ...  (the same, as a Helm kernel image booted by PVH:
+//                   docs/architecture/HELM-H0C-BOOT.md)
 //
 // The native executable records each input's name, for run-time check messages. The name is
 // the path as given, normalised ("." and ".." segments resolved), with the longest matching
@@ -113,7 +115,7 @@ string dir_of(string path) {
 void usage() {
     println("Capstan " + VERSION);
     println("usage: capstanc (check|build|test) [-o out.c] [--strict] [--release] [--keep-checks] file.cap...");
-    println("       capstanc native -o program --rt lib/native/rt.cap [--map symbols.txt] [--path-prefix-map OLD=NEW]... [--strict] [--release] file.cap...");
+    println("       capstanc native -o program --rt lib/native/rt.cap [--map symbols.txt] [--path-prefix-map OLD=NEW]... [--kernel] [--strict] [--release] file.cap...");
 }
 
 int main() {
@@ -135,6 +137,7 @@ int main() {
     string out = "";
     string rt_path = "";
     string map_path = "";
+    bool kernel = false;
     List<string> prefix_old = new List<string>();
     List<string> prefix_new = new List<string>();
     List<string> paths = new List<string>();
@@ -149,6 +152,8 @@ int main() {
             // or compiler/ may then reach Seachest's internals, its nanosecond clock and its
             // failure-test service. Without the flag a file's location grants nothing.
             ctx.seachest_tests = true;
+        } else if (arg == "--kernel") {
+            kernel = true;
         } else if (arg == "--keep-checks") {
             ctx.keep_checks = true;
         } else if (arg == "--map") {
@@ -193,6 +198,10 @@ int main() {
         usage();
         return 2;
     }
+    if (cmd != "native" && kernel) {
+        println("capstanc: --kernel applies to native only");
+        return 2;
+    }
     if (cmd != "native" && prefix_old.len() > 0) {
         println("capstanc: --path-prefix-map applies to native only");
         return 2;
@@ -211,7 +220,7 @@ int main() {
     // compile returns before the output is joined and written, so its syntax tree and
     // checker are unreachable by then: the collector can reclaim them for the output.
     Emitted em = new Emitted{parts: new List<string>()};
-    int status = compile(ctx, cmd, paths, rt_path, map_path, prefix_old, prefix_new, em);
+    int status = compile(ctx, cmd, paths, rt_path, map_path, prefix_old, prefix_new, kernel, em);
     if (status != 0 || cmd == "check") { return status; }
     string data = "";
     if (em.parts.len() == 1) { data = em.parts[0]; } else { data = join(em.parts, ""); }
@@ -272,7 +281,7 @@ string name_or_dot(string p) {
 
 // Load, check and generate code for paths. Diagnostics go to standard output; the result
 // goes into em, for main to write. 0 on success.
-int compile(Ctx ctx, string cmd, List<string> paths, string rt_path, string map_path, List<string> prefix_old, List<string> prefix_new, Emitted em) {
+int compile(Ctx ctx, string cmd, List<string> paths, string rt_path, string map_path, List<string> prefix_old, List<string> prefix_new, bool kernel, Emitted em) {
     CompileBudget budget = new_compile_budget();
     List<Node> decls = new List<Node>();
     Map<int> loaded = new Map<int>();
@@ -381,7 +390,7 @@ int compile(Ctx ctx, string cmd, List<string> paths, string rt_path, string map_
         }
         List<string> names = new List<string>();
         for (int f2 = 0; f2 < ctx.files.len(); f2 += 1) { names.push(recorded_name(ctx.files[f2], prefix_old, prefix_new)); }
-        if (let image = native_generate(c, decls, rt_file, map_path, names)) {
+        if (let image = native_generate(c, decls, rt_file, map_path, names, kernel)) {
             em.parts.push(image);
             return 0;
         }

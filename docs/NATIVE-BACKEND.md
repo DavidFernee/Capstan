@@ -31,6 +31,13 @@ It is the production route to a C-free Capstan (DESIGN-MAP section 4, `docs/C-FR
 The C backend stays as the reference: every native test builds the same program
 with both backends and requires identical standard output, standard error and exit status.
 
+## The Helm kernel target
+
+`capstanc native --kernel` builds the same program as a Helm kernel image instead of a Linux
+executable: QEMU boots it directly through a PVH note, and the runtime's few system calls are
+answered inside the image. The Linux output is unchanged. See
+`docs/architecture/HELM-H0C-BOOT.md`; `tests/helm/boot.sh` is its test.
+
 ## Status (29 November 2026)
 
 | Milestone | Criterion | Status |
