@@ -3,6 +3,9 @@
 **Status:** proposed, 2 December 2026. Design only: this RFC adds no code. **David approves it once
 the native-path lead has reviewed it and the lead's findings are addressed** (David, 2 December).
 Decisions already taken are in §11.
+**Amended:** 7 December 2026 (docs lane), for David's decisions of 3 and 4 December: sessions are
+cookieless (MM-D1, §4.2, §4.4), threshold recovery uses approved key wrapping rather than Shamir
+sharing (A11, N3b), and Shackle owns WebAuthn and `hmac-secret` (A9). See §12.
 **Requested by:** David (2 December 2026).
 **Author:** Claude (Worker 6, docs).
 **Reviewers asked:** the native-path lead session (compiler and checker changes) and the Codex Anchor
@@ -97,7 +100,8 @@ templates.
 - Federated identity: OAuth 2.0, OpenID Connect, SAML.
 - SMS or e-mail one-time codes as a second factor.
 - Multi-tenant administration.
-- Bespoke cryptography. Gangway uses only the reviewed primitives in the runtime and `lib/crypto.cap`.
+- Bespoke cryptography. Gangway uses only Seachest's approved services (`lib/seachest/`, which
+  replaced the runtime primitives and `lib/crypto.cap` that §2 describes).
 
 ## 3a. Novel mechanisms (approved by David, D13)
 
@@ -116,11 +120,11 @@ acceptance tests are in §10.
 | N1 | **Passkey plus trusted device as the default path; TOTP-SHA-256 only as fallback** | Phishing-resistant on the common path; AAL3 with hardware keys | One touch or one biometric; no codes | ES256 and ECDSA P-256 approved; passkeys are conventional only (O1), device proofs hybrid | Standard building blocks; risk in platform passkey support | **Approved**; the default flow from A9 (A10) |
 | N2 | **Phishing-proof by construction:** every credential and proof bound to the origin; no typed codes on the common path; a code-entry page only after an explicit "use another method" | Removes real-time relay phishing from the common path | Fewer steps | No new algorithms | Low; TOTP stays phishable on the fallback | **Approved** (A4, A9) |
 | N3 | **Time-delayed recovery:** a recovery request starts a waiting period (proposed 72 hours), notifies every enrolled device and the e-mail address, and any signed-in device can cancel it with one tap | An attacker who steals the recovery codes and the e-mail account is detected and stopped in the window | Recovery without a support desk; legitimate users wait but do nothing more | No new algorithms | Proven in some consumer services; the risk is users locked out while travelling | **Approved** (A6); the length of the delay is Q14 |
-| N3b | **Threshold recovery:** a recovery secret split k-of-n (Shamir) across the user's own devices and chosen contacts, each share sealed with hybrid ECDH+ML-KEM | No single lost or stolen share helps; no server ever holds enough | Recover with "any two of my devices" instead of a paper code | Shamir sharing is information-theoretic, not a NIST or ASD algorithm; the shares' encryption is approved | Implementation and user-understanding risk | **Approved** (A11) |
+| N3b | **Threshold recovery:** a k-of-n threshold across the user's own devices and chosen contacts, built only from approved key wrapping (§12): for each qualifying k-subset, the recovery secret is wrapped in turn under every member's key | No single lost or stolen factor helps; no server ever holds enough | Recover with "any two of my devices" instead of a paper code | Approved only: hybrid ECDH P-384 plus ML-KEM-1024 sealing and AES-256 key wrap. Shamir sharing, which is not an approved algorithm, is not used (David, 4 December) | Stored copies grow as C(n,k), so n stays small (2-of-3 gives three copies); user-understanding risk | **Approved** (A11) |
 | N4 | **Augmented PAKE (OPAQUE, RFC 9807):** the server never sees the password or stores anything password-equivalent | A server breach yields nothing to guess offline without an online OPRF query per guess | Invisible to the user | Its OPRF suites (RFC 9497) include P-256-SHA256 and P-384-SHA384. But the OPRF, hash-to-curve (RFC 9380) and OPAQUE's 3DH key exchange are **not NIST- or ASD-approved schemes**, and there is **no post-quantum OPAQUE**, so it cannot meet D10's hybrid rule | RFC since July 2025; few audited implementations | **Approved; adoption gated on a conformant construction** (A12, below) |
 | N5 | **Compiler-enforced impossible states:** no session without two factor proofs (§4.3); no plaintext leaving a `Secret`; no unsalted password record type; single-use proofs as linear types (Q1b) | Whole bug classes become compile errors rather than test failures | Developers cannot get it wrong; nothing to configure | No new algorithms | Needs checker work (native-path lead); K1.1's linear types help | **Approved** (A13) |
-| N6 | **Secure defaults that applications cannot weaken:** limits, lifetimes, algorithms and cookie flags are library constants with bounded tuning only toward stricter values; the checker rejects attempts to loosen them | No insecure deployment by configuration | No security settings to understand; Anchor shows what is fixed | — | Some legitimate needs may be blocked; an escape hatch would need David's approval | **Approved** (A4, A13) |
-| N7 | **Continuous session verification without prompts:** the session is bound to the device key (in the style of Chrome's Device Bound Session Credentials proposal); the device silently re-signs a fresh challenge every few minutes; risk signals (new network or ASN, impossible travel, a failing signature) trigger a step-up only when needed | A stolen session cookie is useless on another device; hijacking is detected within minutes | No routine re-authentication prompts | Hybrid device signatures (ECDSA plus ML-DSA-87) | Emerging; risk signals raise privacy questions (what is logged, and for how long) | **Approved** (A14); which risk signals may be used is Q15 |
+| N6 | **Secure defaults that applications cannot weaken:** limits, lifetimes, algorithms and session-proof rules are library constants with bounded tuning only toward stricter values; the checker rejects attempts to loosen them | No insecure deployment by configuration | No security settings to understand; Anchor shows what is fixed | — | Some legitimate needs may be blocked; an escape hatch would need David's approval | **Approved** (A4, A13) |
+| N7 | **Continuous session verification without prompts:** the session *is* a device key (§4.2, as amended): every request is signed with it, so device binding holds by construction and replaces periodic silent re-signing; risk signals (new network or ASN, impossible travel, a failing signature) trigger a step-up only when needed | A stolen session table or intercepted request is useless on another device; a forged request fails at once | No routine re-authentication prompts | Hybrid device signatures (ECDSA plus ML-DSA-87) | Emerging; risk signals raise privacy questions (what is logged, and for how long) | **Approved** (A14); which risk signals may be used is Q15 |
 
 **N4 gate: the gap, and conformant paths.**
 - **The gap:**
@@ -171,8 +175,8 @@ Checker rules C1–C14 are listed after the table.
 | Constant-time comparison | (a) Tokens and MACs are `Secret`; comparing them is possible only through `secret_eq` | 208 | Reject: `==` on tokens |
 | Session creation and rotation | (a) Only `issue_session(FirstFactorPassed, SecondFactorPassed)` makes a session. The proofs are linear (C3) and rotation is part of issuing. (b) No session-id API | 287, 308, 384 | Reject: making a `Session` or a proof. No-bypass: the §4.3 acceptance tests |
 | Expiry and clock | (a) `WallTime` and `MonotonicTime` are separate types (C10). (b) Expiry is computed and enforced only in the library, within fixed bounds | 613, 672 | Reject: mixing clock types. Expired-session tests |
-| Cookie flags | (b) The cookie is written only by Gangway: `__Host-`, `Secure`, `HttpOnly`, `SameSite`. No cookie API for session values | 614, 1004, 1275 | No-bypass: header tests on every response path |
-| CSRF | (b) The router accepts state-changing methods only through form handlers that check the token and `Origin`. (a) A `GET` handler cannot take a state-changing grant (C2, Q2) | 352 | Reject: a state-changing grant on `GET`. Requests with a missing or wrong token or a cross-origin request are rejected |
+| No authentication cookie | (b) Gangway has no API that sets an authentication cookie; sessions are request-signing keys (§4.2). CWE-614, 1004 and 1275 no longer apply to sessions | — | No-bypass: no response path sets a cookie for authentication; API-surface pin |
+| CSRF | (a)(b) The browser never attaches credentials on its own: a protected route needs a valid per-request `Gangway-Proof` signature, so a forged cross-site request carries no authentication (§4.4). `Origin`/`Sec-Fetch-Site` and `frame-ancestors 'none'` stay as defence in depth. A `GET` handler cannot take a state-changing grant (C2, Q2) | 352 (prevented by construction) | Reject: a state-changing grant on `GET`. Requests with a missing, replayed or wrong signature are rejected |
 | Output escaping | (a) Responses are `Html` only. `Tainted` values reach markup only through `escape_html`, and the existing context rules reject unsafe positions. Script and inline-style contexts cannot be expressed (C7) | 79, 116 | The existing CWE-79 reject tests, extended to the form renderer |
 | Header injection | (a) Headers are built only from typed values; a raw header string with CR or LF cannot be written (C12) | 113 | Reject: a `Tainted` value in a header |
 | Authorization on every route | (a) A route can be registered only with a `protected(P)` handler or an explicit `Public` policy; an unguarded handler does not compile (C1) | 862 | Reject: registering an unguarded handler |
@@ -192,6 +196,14 @@ Checker rules C1–C14 are listed after the table.
 | File upload and paths | (a) Uploads arrive as `Tainted` bytes with a library-made `SafeName` inside a capability directory; no path can be formed from `Tainted` text (C8). (b) Size and type limits | 22, 434 | Reject: a path from `Tainted` text. Traversal and oversize tests |
 | Deserialising untrusted input | (a) No generic deserialisation; untrusted input is decoded only by schema-specific, bounded decoders into `Tainted` fields (C9). Capstan has no reflection | 502 | Reject: decoding into an arbitrary type. Fuzzed decoders |
 | Vault export and sharing | See VAULT-RFC §1c | 200, 311 | — |
+| WebAuthn, FIDO2 and U2F | Owned by Shackle: its 15 rows (challenges, RP ID and origin, user verification, algorithms, sign count, PIN handling, `hmac-secret` and others) are in SHACKLE-FIDO-RFC §6 and count as rows of this table | see there | see there |
+
+**Known gaps in the password-provenance check (CWE-916)**, recorded at the runtime worker's request
+(#755): the check does not follow a password stored in an aggregate (a list, a map, or a struct
+field with an innocent name), nor into a call to another function. A password named inside the
+argument is still caught. Struct methods are covered, since the parser lifts them to top-level
+functions. Until those gaps close, the Password storage row above rests on C5 (only `hash_password`
+makes a `PasswordHash`) rather than on provenance tracking.
 
 **Residual risk that cannot be made impossible, stated plainly:**
 - application authorization *rules* (above);
@@ -256,17 +268,38 @@ Bosun's Locker is the default store; an in-memory store is used for tests.
 
 ### 4.2 Sessions
 
-- **Token:** 256 bits from the CSPRNG, held as `Secret`. The server stores only `sha256(token)`, so
-  a stolen session table yields no usable tokens. Look-up is by the hash; comparison uses
-  `secret_eq`.
+*Amended 7 December 2026 for David's decision MM-D1 (3 December; MAINMAST-BROWSER-RFC): Capstan's
+standard web authentication is **cookieless**. The session is a key pair, not a bearer token. The
+token and cookie bullets of the first version are replaced by the first three bullets below.*
+
+- **The session is a key pair.** At sign-in the client creates a session key that cannot be
+  exported. The thumbprint of its public key goes into the WebAuthn challenge, so the passkey
+  assertion binds the session key to the sign-in. The server stores only the public key and the
+  session metadata, so a stolen session table yields nothing usable.
+- **Every request is signed.** It carries a `Gangway-Proof` header: a signature over the method,
+  origin and path, a digest of the body (Content-Digest, RFC 9530), a timestamp and a server-issued
+  nonce, in the pattern of DPoP (RFC 9449) and HTTP Message Signatures (RFC 9421). Replays are
+  refused through a nonce cache within a short window.
+- **Two tiers.**
+  - **Tier 1 (ordinary browsers):** a service worker installed by the app adds the proof to every
+    same-origin request, including navigations and form posts. The key is a non-extractable
+    WebCrypto ECDSA P-384 key in IndexedDB. It needs JavaScript; with JavaScript off, sign-in is
+    refused rather than falling back to a cookie (no downgrade). Because page script can *use*,
+    though not export, the Tier 1 key, Anchor enforces a strict CSP and Trusted Types as fixed
+    defaults. Still to prototype in Chrome, Safari and Firefox: form-post navigations re-issued by
+    the service worker; a hard reload, which bypasses service workers, getting a public bootstrap
+    page that re-arms the worker; and private-browsing modes that restrict service workers.
+  - **Tier 2 (Mainmast):** the browser signs every request itself with hybrid ECDSA P-384 plus
+    ML-DSA-87, from a key in the hardware root of trust. No JavaScript is needed. Topsail routes can
+    require Tier 2.
 - **Creation:** only after **both** factors have been verified (§4.7), at sign-in, and at sign-up
   once the second factor is enrolled.
   - Between the password step and the factor step, the user holds a short-lived **pending
     token**: 5 minutes, single use, bound to the account, and good for nothing except the factor
     step.
-  - **No pending or pre-authentication id is ever promoted:** a new session token is issued.
+  - **No pending or pre-authentication id is ever promoted:** a new session key is bound.
     This prevents session fixation.
-- **Rotation:** a new token, and the old one revoked, on sign-in, privilege change (MFA added or
+- **Rotation:** a new key pair, and the old one revoked, on sign-in, privilege change (MFA added or
   removed, role change), password change and step-up re-authentication.
 - **Expiry:** server-side. By default the idle timeout is 30 minutes and the absolute lifetime
   12 hours; both are configurable within fixed bounds. "Remember me" is off by default; when on, it
@@ -276,9 +309,8 @@ Bosun's Locker is the default store; an in-memory store is used for tests.
   - the account page lists sessions (created, last used, coarse device description) and can revoke
     any one;
   - a password change or reset revokes every other session.
-- **Cookie:** name `__Host-session`, with `Secure; HttpOnly; SameSite=Lax; Path=/` and no `Domain`.
-  `SameSite=Strict` is available as an option. The token never appears in URLs, logs or audit
-  events.
+- **No cookie is set for authentication.** No `__Host-session` cookie exists. Session keys and
+  proofs never appear in URLs, logs or audit events.
 
 ### 4.3 Access checks through the policy model
 
@@ -319,11 +351,14 @@ policy model need an extension?
 
 ### 4.4 CSRF
 
-- **Main defence:** `SameSite=Lax` cookies, plus an `Origin` check on every state-changing request.
-  If `Origin` is absent, fall back to `Sec-Fetch-Site`. Cross-site requests are rejected.
-- **Token:** a per-session synchroniser token, `HMAC-SHA256(server_key, session_id || form_name)`.
-  The form renderer inserts it automatically and checks it with `secret_eq`. `server_key` is a
-  `Secret` loaded with `secret_env`.
+*Amended 7 December 2026 (MM-D1).*
+
+- **Prevented by construction.** The browser never attaches credentials on its own: authentication
+  is the per-request `Gangway-Proof` signature (§4.2), which a cross-site page cannot compute. So a
+  forged cross-site request carries no authentication. The synchroniser token and the reliance on
+  `SameSite` of the first version are removed.
+- **Defence in depth:** an `Origin` check on every state-changing request, falling back to
+  `Sec-Fetch-Site` when `Origin` is absent; cross-site requests are rejected.
 - **Method rule:** only `POST` changes state. `GET` handlers cannot take a `Grant` for a
   state-changing policy (Q2: can the checker enforce this, or only the router?).
 - **Framing:** responses send `frame-ancestors 'none'` against clickjacking.
@@ -737,9 +772,9 @@ The requirement therefore lands in two steps:
 | A path that issues a session after the password alone | `issue_session` needs both proofs; acceptance test (4.3) |
 | Theft of the database | Salted PBKDF2 at the table's cost; Bosun refuses weaker records (7); session and recovery tokens stored only as hashes |
 | Theft of a backup or an import file | The same; restore rejects weak records |
-| Session fixation or hijacking | No promotion of pre-authentication ids; rotation; `HttpOnly`, `Secure`, `__Host-` cookie; server-side expiry and revocation |
+| Session fixation or hijacking | No promotion of pre-authentication ids; rotation; a non-exportable session key that signs every request, with no bearer token or cookie to steal (§4.2); server-side expiry and revocation |
 | CSRF | SameSite, Origin check, synchroniser token (4.4) |
-| XSS | `Html` type, CSP with no inline script; session cookie not readable by script |
+| XSS | `Html` type, CSP with no inline script and Trusted Types; the Tier 1 session key is non-extractable, so script can use it only while the page is open and never export it |
 | User enumeration | 4.5; dummy verification; uniform recovery and sign-up responses; keyed identifier hash in failure logs |
 | Timing side channels on comparison | `secret_eq`, constant-time key comparison (#754) |
 | DoS through costly hashing | Rate limit before PBKDF2; concurrency cap; 1,024-byte password bound |
@@ -781,12 +816,12 @@ The requirement therefore lands in two steps:
 | A5 | HTTP server (P4) and web wiring | Coordinating session (D11) | TOPSAIL T0 and T1 |
 | A6 | Recovery and development outbox (P6), with N3's time delay: notices to every device and to e-mail, and a one-tap cancel | Worker 3 | Single-use, expiry and enumeration tests; recovery cannot finish before the delay; a cancel from any device stops it; no support override |
 | A7 | Anchor one-click template, GUI-only first (D1) | Codex (Anchor) | A fresh project builds, runs and passes its generated tests |
-| A9 | WebAuthn and passkeys, ES256, UV required (needs P-256 and CBOR); conventional only (O1) | Worker 3 | Conformance vectors; origin and RP ID negative tests |
+| A9 | WebAuthn and passkeys, ES256, UV required (needs P-256 and CBOR); conventional only (O1). Implemented in Shackle (SHACKLE-FIDO-RFC), which Gangway calls | Shackle (Worker 4, SHACKLE D5) | Conformance vectors; origin and RP ID negative tests |
 | A10 | N1: passkey plus trusted device as the default path; TOTP-SHA-256 offered only through "use another method" | Worker 3; Worker 4 (Shroud flow) | The common path has at most 2 user actions (asserted in CI); scripted usability round against §1a targets |
-| A11 | N3b: threshold recovery (k-of-n Shamir across own devices and contacts; shares sealed with hybrid ECDH P-384 plus ML-KEM-1024) | Worker 3 | Any k shares recover and k−1 reveal nothing (property test); a tampered share is detected; hybrid sealing vectors |
+| A11 | N3b: threshold recovery from approved key wrapping only (for each qualifying k-subset, the secret wrapped in turn under every member's key: hybrid ECDH P-384 plus ML-KEM-1024 sealing, AES-256 key wrap; no Shamir sharing; matches the Schooner identity RFC §6) | Worker 3 | Any k factors recover; any k−1 recover nothing; a tampered wrapped copy is detected; hybrid sealing and key-wrap vectors |
 | A12 | N4: aPAKE, gated. Until then, path 2 (passkey-first) and path 3 (client-side PBKDF2-SHA-512 pre-hash) | Worker 3; Worker 2 (proofs) to assess candidate constructions | The approved-primitive inventory test; the server never receives the raw password (test double); gate review when an approved hybrid construction exists |
 | A13 | N5 and N6: checker rules for impossible states (session only from two proofs, single-use linear proofs, no plaintext out of `Secret`, no unsalted record type) and defaults that cannot be loosened | Native-path lead (checker); Worker 3 (library) | Negative compile tests for each impossible state; a test that every tunable default rejects looser values |
-| A14 | N7: device-bound sessions with silent hybrid re-signing every few minutes; step-up on a risk signal | Worker 3 | A stolen session token is rejected from another device; a failed re-signature ends the session; no prompt on the clean path (CI action count) |
+| A14 | N7 and §4.2 as amended: cookieless sessions, a session key per sign-in and a `Gangway-Proof` signature on every request (Tier 1 service worker, Tier 2 Mainmast); step-up on a risk signal | Worker 3; the Mainmast lane for Tier 2 | A request without a valid proof, a replayed proof or a proof from another key is rejected; no response sets an authentication cookie; the Tier 1 prototype questions of §4.2 answered in three browsers; no prompt on the clean path (CI action count) |
 | A16 | §3b impossible-mistake rules: checker rules C1–C14; reject tests for every (a) row; no-bypass tests and a pinned public API surface for every (b) row; Anchor's generated negative tests for application policies | **Native-path lead** (C1–C14 in the checker); Worker 3 (library no-bypass tests and the API pin); Codex (Anchor generated tests); Worker 6 (keeping the inventory current) | Every row of §3b has a passing reject or no-bypass test; a new public symbol in `lib/gangway`, forms or the vault fails CI until reviewed |
 | A15 | §1a usability programme: harness, scripts, baseline comparison | Worker 4 (Shroud), with Worker 6 for reporting | Published rounds meeting every §1a target before a release claims them |
 | — | Documentation at each stage (SPEC, STATUS, this RFC's status) | Worker 6 | Docs train |
@@ -810,6 +845,8 @@ first template is GUI-only (D1). The web template needs A5.
 - **Q14.** The length of the recovery delay (N3): 72 hours is proposed.
 - **Q15.** Continuous session checks (N7): which risk signals may be used, what is logged, and how
   long it is kept.
+- **Q17.** Under the ASD-only rule (4 December), PBKDF2 for password storage is not in the AACA
+  (§4.9, §12): keep it as a stated exception, or replace it?
 - **O1 (open item, tracked).** Post-quantum support in WebAuthn and in Secure Enclave or TPM keys
   (§4.9).
 
@@ -844,3 +881,35 @@ first template is GUI-only (D1). The web template needs A5.
   is the governing principle for Gangway, forms, windows and the vault. The misuse inventory is in
   §3b and VAULT-RFC §1c; the residual risk is stated there.
 - **D11 (was Q6).** The coordinating Claude session owns Topsail (P4) and Bosun's Locker (P7).
+
+## 12. Amendments
+
+### Amendment 1 (7 December 2026): cookieless sessions, key-wrap recovery, Shackle
+
+Recorded by the docs lane from requests on #25. Each change follows a decision of David's; the
+sections named are edited in place, and this list is the record of what changed.
+
+- **Cookieless sessions (MM-D1, 3 December; MAINMAST-BROWSER-RFC).** §4.2: the session is a
+  non-exportable key pair bound to the sign-in through the passkey challenge, and every request
+  carries a `Gangway-Proof` signature (Tier 1 through a service worker, Tier 2 in Mainmast). No
+  authentication cookie exists. §4.4: CSRF is prevented by construction; the synchroniser token and
+  the reliance on `SameSite` are removed, and the `Origin`/`Sec-Fetch-Site` check and
+  `frame-ancestors 'none'` stay as defence in depth. N7 and A14: per-request signatures replace
+  periodic silent re-signing; Q15 (risk signals) is unchanged. §3b: the cookie-flags row becomes
+  "No authentication cookie", and CWE-352 is prevented by construction. The §8 threat-model rows
+  follow.
+- **Recovery by approved key wrapping (4 December; Schooner identity RFC §6).** N3b and A11: the
+  k-of-n threshold is built only from approved key wrapping, not Shamir sharing. The number of
+  stored copies grows as C(n,k), so n stays small.
+- **Shackle owns WebAuthn (SHACKLE-FIDO-RFC D5, 2 December).** A9 is implemented in Shackle, which
+  Gangway calls; Shackle's misuse rows (its §6) are part of §3b. VAULT-RFC P6 and V2 point to
+  Shackle for `hmac-secret`.
+- **Crypto module name.** The module the earlier text calls the runtime's reviewed primitives is
+  now Seachest (`lib/seachest/`, SEACHEST-CRYPTO-MODULE.md); Lazarette remains the vault's name.
+- **CWE-916 gaps (#755)** are recorded under §3b.
+- **Algorithms.** D10's "NIST and/or ASD" has since been narrowed to ASD-Approved Cryptographic
+  Algorithms only (David, 4 December; CRYPTOGRAPHIC-ADMISSIBILITY.md, MAINMAST-BROWSER-RFC,
+  RFC-schooner-identity). §4.9 is read under that rule. One row conflicts with it: password
+  storage uses PBKDF2, which §4.9 records as not listed in the AACA and allowed only under
+  "and/or". That is an **open question for David** (Q17): keep PBKDF2 for password storage as a
+  stated exception, or replace it. Nothing else in §4.9 lies outside the AACA.
