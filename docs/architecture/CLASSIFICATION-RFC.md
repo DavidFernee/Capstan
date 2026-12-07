@@ -31,6 +31,8 @@ The first scheme is the Australian Government's, as used by the ISM. Other natio
 | CL-D9 | The evidence pack uses ISM control identifiers and OSCAL. The project's ISM control library updates automatically from ASD's OSCAL releases (§7a). |
 | CL-D10 | Schooner itself runs in the ISM configuration for its classification. No operating-system control can be set below that level without first lowering the classification (§6a). |
 | CL-D11 | The Schooner Business Owner role may be held per machine or by an organisation for a whole fleet, provided either can be made secure (§6b sets the conditions). |
+| CL-D12 | (6 December 2026; D1 in PROTECTED-BY-DEFAULT §3a) **Every input is classified automatically.** Each input source gives its values a label: command-line arguments, standard input, environment variables, files, request bodies and database reads. There is no unlabelled input. Unless a source declares a higher level, its values take the project's level; only `declassify` can lower a label (§5.1). |
+| CL-D13 | (6 December 2026; D2 in PROTECTED-BY-DEFAULT §3a) **In Schooner, every file has a classification, and a file without one cannot exist.** The label is attached to every file-system object (including devices, pipes and sockets) when it is created, and Schooner refuses to create an object without one. A Capstan program's file read on Schooner takes the file's own label. |
 
 ## 3. The levels
 
@@ -79,7 +81,8 @@ Every source of data has a level, and values read from it carry that level:
 
 - **Bosun's Locker:** tables and columns declare a level. A `PROTECTED` column yields PROTECTED values.
 - **Topsail:** routes and API endpoints declare the level of what they accept. A request body on a PROTECTED endpoint is PROTECTED (and `Tainted`, as now).
-- **Files and host input:** a file handle or input channel is opened with a declared level. Undeclared input in a classified project is rejected at compile time.
+- **Files and host input:** a file handle or input channel may be opened with a declared level, which can be higher than the project's but never lower. *Amended for CL-D12 (6 December 2026):* undeclared input is no longer rejected; it is labelled at the project's level. This is equally safe, because labels only rise. On Schooner a file read takes the file's own classification (CL-D13), so no declaration is needed there.
+- **Values the program writes itself** (literals, constants) carry no label until combined with labelled data. `main`'s own outputs are at the project's level, so command-line tools need no change. The first implementation of these labels, for public routes and public types, merged in #897 (SPEC.md, "Behind a public route").
 - **Types:** `classified(PROTECTED) struct CaseFile { … }` sets a floor for every value of the type, whatever its source.
 
 This is the same idea as `Tainted`, which marks data by where it came from. The difference is that taint tracks *trust* while a label tracks *sensitivity*, so a value carries both independently. F1-LANGUAGE-CONTRACT §7 already warns against folding these into a single bit.
