@@ -1,0 +1,20 @@
+- **Typed HTML literals, stage 1 (#911, docs/HTML-TYPED-TREE.md):** `html"…"` literals are parsed at compile time, and `Html<C>` carries a content category (`Document`, `Flow`, `Phrasing`, `ListItem`, `Head`; `Row`, `Cell` and `Option` are reserved for tables and forms).
+  - **Strict subset:** a literal must stay in a subset of HTML that the parsing algorithm never repairs:
+    - lowercase names from the core vocabulary (document structure, text, lists, links and images), and explicit end tags;
+    - double-quoted attributes, never repeated;
+    - character references from a fixed set, and no comments;
+    - every element where its parent's content model allows it.
+  - **Refused outright:** script, style, event handlers, svg, math, iframe and base.
+  - **Holes are typed by position:**
+    - text holes (`string`, `Tainted`, `int`, `bool`) are escaped text nodes;
+    - ordinary attributes take text; integer attributes take one `int` hole;
+    - URL attributes take only literal relative, `http`, `https` or `mailto` URLs until the `Url` type lands;
+    - child holes take only the categories the parent allows. Inside `<a>`, holes are text only.
+  - **Document-only parts:** ids, `<title>`, `<meta charset>`, `header`, `footer` and `main` may be written only in a `Document` literal, so that ids stay unique and a document has one title.
+  - **`<time>`** needs a `datetime`, which is checked.
+  - **Joining:** fragments join (`+`, `+=`) only within a category; phrasing content may stand where flow content is expected. `write_html_file` takes a typed fragment only as `Html<Document>`.
+  - **Implementation:**
+    - The literal lowers to a join of its markup and its holes, so the C and native backends are unchanged.
+    - Stage 0 and the formatter understand the new literal.
+    - #910's scan still checks the result.
+  - **Tests:** 15 reject tests and an accept test that writes a whole page. A differential oracle builds and runs every accepted literal and parses the page with html5lib in strict mode; with `VNU_JAR` set, it also validates the page with vnu.jar. That validation found that `<time>` needed a checked `datetime`.

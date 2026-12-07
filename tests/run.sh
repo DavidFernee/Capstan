@@ -121,6 +121,9 @@ section "HTML contexts (CWE-79): differential test against a WHATWG parser"
 # copy; without it the check is reported as not run, never as passed.
 if $PY -c "import html5lib" 2>/dev/null; then
   if out="$($PY "$ROOT/tests/unit/html_context_oracle.py" "$C" 400 "${FUZZ_SEED:-1}" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "HTML context oracle" "$out"; fi
+  # Typed HTML literals (docs/HTML-TYPED-TREE.md): every accepted literal's page parses without
+  # error and builds exactly the elements written; with VNU_JAR set, vnu.jar also validates it.
+  if out="$($PY "$ROOT/tests/unit/html_typed_oracle.py" "$C" "$ROOT/runtime" 200 "${FUZZ_SEED:-1}" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "typed HTML oracle" "$out"; fi
 else
   echo "  not run: html5lib is not installed (pip install html5lib==1.1)"
 fi

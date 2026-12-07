@@ -29,7 +29,7 @@ PUNCT = ["&&", "||", "==", "!=", "<=", ">=", "+=", "-=", "++", "--", "<<",
          "{", "}", "(", ")", "[", "]", ";", ",", ".", ":", "?", "<", ">", "=",
          "+", "-", "*", "/", "%", "!", "&", "|", "^", "~"]
 TYPE_WORDS = {"int", "bool", "string", "void", "Tainted", "Secret"}
-GENERIC_WORDS = {"List", "Map", "Grant"}
+GENERIC_WORDS = {"List", "Map", "Grant", "Html"}
 
 
 class Tok:
@@ -102,6 +102,38 @@ def lex(src, file, budget=None, account=True):
             line += src.count("\n", i, j)
             i = j + 2
             continue
+        if src.startswith('html"', i):
+            # html"..." (docs/HTML-TYPED-TREE.md): html_lit(piece, kind, hole, piece, ...), kind 0 for a
+            # hole inside a tag (an attribute value), 1 for a child; only \" and \\ are escapes
+            j, piece, in_tag, in_val = i + 5, [], False, False
+            toks.append(Tok("id", "html_lit", line, file)); toks.append(Tok("op", "(", line, file))
+            while src[j] != '"':
+                ch = src[j]
+                if ch == "\\" and src[j + 1] in '"\\':
+                    piece.append(src[j + 1]); j += 2; continue
+                if ch in "{}" and src[j + 1:j + 2] == ch:
+                    piece.append(ch); j += 2; continue
+                if ch == "{":
+                    toks.append(Tok("str", "".join(piece), line, file)); piece = []
+                    depth, e = 1, j + 1
+                    while depth:
+                        if src[e] == '"':
+                            e += 1
+                            while src[e] != '"':
+                                e += 2 if src[e] == "\\" else 1
+                        elif src[e] == "{": depth += 1
+                        elif src[e] == "}": depth -= 1
+                        e += 1 if depth else 0
+                    toks += [Tok("op", ",", line, file), Tok("int", "0" if in_tag else "1", line, file), Tok("op", ",", line, file)]
+                    toks += lex(src[j + 1:e], file, budget, False)[:-1]
+                    toks.append(Tok("op", ",", line, file))
+                    j = e + 1; continue
+                if in_tag and ch == '"': in_val = not in_val
+                elif ch == "<" and not in_tag and src[j + 1:j + 2].isalpha(): in_tag = True
+                elif ch == ">" and in_tag and not in_val: in_tag = False
+                piece.append(ch); j += 1
+            toks.append(Tok("str", "".join(piece), line, file)); toks.append(Tok("op", ")", line, file))
+            i = j + 1; continue
         if c.isalpha() or c == "_":
             j = i
             while j < n and (src[j].isalnum() or src[j] == "_"):
@@ -595,7 +627,7 @@ BUILTINS = {
     "secret_eq", "hash", "hash_verify", "hash_password", "verify_password", "needs_rehash", "os_random_bytes", "seachest_fail_closed", "seachest_process_flags", "seachest_code_block", "seachest_code_digest", "seachest_clock_ns", "seachest_jitter_steps",
     "escape_csv", "validate_path", "validate_range", "to_text",
     "wrapping_add", "wrapping_sub", "wrapping_mul", "wrapping_shl", "read_bytes", "flush", "escape_json", "taint_char",
-    "destroy",
+    "destroy", "html_lit",
 }
 
 PRELUDE = r'''
@@ -806,6 +838,19 @@ def b_taint_char(c):
     if c < 0 or c > 255: _panic("taint_char() byte outside 0..255", "CWE-704")
     return chr(c)
 def b_trust(t, why): return t
+class _Html(str):
+    """A typed Html<C> value: joining two keeps the type, so a child hole can tell it from text."""
+    def __add__(self, o):
+        return _Html(str.__add__(self, o)) if isinstance(o, _Html) else str.__add__(self, o)
+def b_html_lit(*xs):
+    out = [xs[0]]
+    for k in range(1, len(xs), 3):
+        kind, v = xs[k], xs[k + 1]
+        if kind == 1 and isinstance(v, _Html): out.append(str(v))
+        elif isinstance(v, (bool, int)): out.append(b_to_text(v))
+        else: out.append(b_escape_html(v))
+        out.append(xs[k + 2])
+    return _Html("".join(out))
 def b_to_text(x):
     if isinstance(x, bool): return "true" if x else "false"
     return str(x) if isinstance(x, int) else x
