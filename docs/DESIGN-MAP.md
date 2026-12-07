@@ -569,13 +569,21 @@ Remaining:
 
 ### v0.8 — Policies, proven
 - `assert never ...` policy properties checked by an SMT solver, with counter-examples
-- `sensitive struct`: every access is protected by default (closes the CWE-862 "forgot to mark it" gap)
+- `sensitive struct`: every access is protected by default (closes the CWE-862 "forgot to mark it" gap).
+  Behind an entry point this is now the rule for every struct and value-carrying enum unless it is
+  declared `public struct` or `public enum`, with input labels keeping outside data out of public
+  types (R1–R3 and D1, [PROTECTED-BY-DEFAULT](architecture/PROTECTED-BY-DEFAULT.md); in SPEC.md).
+  The data-classification RFC ([CLASSIFICATION-RFC](architecture/CLASSIFICATION-RFC.md), draft)
+  turns `sensitive struct` into `classified(L) struct`, with project classifications that force
+  ISM controls, labels from data sources and no write-down
 - policy coverage report in CI
 - mutation testing for policies: the compiler weakens a rule and checks that a test fails
 
 ### v0.9 — Web
 - typed HTML templates (`Html` type; XSS becomes a type error)
-- web framework with CSRF tokens, secure cookies, session expiry and auth flows built in
+- web framework with session expiry and auth flows built in. Authentication is cookieless: every
+  request is signed with a device-bound session key, so CSRF is prevented by construction
+  ([AUTH-FORMS-RFC](architecture/AUTH-FORMS-RFC.md) Amendment 1, David's decision MM-D1)
 - typed decoders for JSON and forms that produce `Tainted` fields
 
 ### v0.10 — Interop and packages
@@ -1208,6 +1216,37 @@ These are target programmes, not claims of completed implementations. They consu
 shared Capstan foundations rather than defining competing ownership, effect, resource,
 concurrency or security models. The programme records dependencies, staged acceptance
 gates, measurable evidence and explicit non-goals.
+
+## Security platform programmes (December 2026)
+
+Designs and modules added since the platform programme above. Each document's own status line
+governs; a design is not an implementation, and nothing here is validated or proved unless its
+document says so.
+
+- **Seachest, the cryptographic module** (`lib/seachest/`): designed for FIPS 140-3 validation at
+  Level 1 and implemented through stage L6; not validated.
+  [Design](architecture/SEACHEST-CRYPTO-MODULE.md); [status, guide, draft Security Policy and
+  evidence](seachest/README.md); the approved-only policy and its theorem obligations,
+  [CRYPTOGRAPHIC-ADMISSIBILITY](architecture/CRYPTOGRAPHIC-ADMISSIBILITY.md) (#807). Only
+  ASD-Approved Cryptographic Algorithms, hybrid post-quantum by default, no downgrade path.
+- **Authentication, forms, the vault and FIDO:** Gangway ([AUTH-FORMS-RFC](architecture/AUTH-FORMS-RFC.md):
+  MFA for every account, cookieless sessions, forms from one definition, the Anchor one-click app),
+  Lazarette ([VAULT-RFC](architecture/VAULT-RFC.md)) and Shackle
+  ([SHACKLE-FIDO-RFC](architecture/SHACKLE-FIDO-RFC.md), WebAuthn, FIDO2 and U2F).
+- **Data classification:** [CLASSIFICATION-RFC](architecture/CLASSIFICATION-RFC.md) (draft, with
+  David's decisions CL-D1 to CL-D13): a project classification that forces ISM controls, OFFICIAL:
+  Sensitive by default, every input labelled, and an evidence pack in ISM and OSCAL terms. The Anchor
+  component manifest's "data classifications" ([ANCHOR.md](ANCHOR.md)) take their meaning from it.
+- **Protected by default at the boundary:** [PROTECTED-BY-DEFAULT](architecture/PROTECTED-BY-DEFAULT.md):
+  R1–R3 and input labels, implemented for routes (#885, #891, #893, #897, #900).
+- **CWE Top 25:** the goal is all 25 of the 2025 list, each claim with its scope and the layer that
+  removes it ([CWE-TOP25-ASSURANCE-PLAN](CWE-TOP25-ASSURANCE-PLAN.md), #861).
+- **Mainmast, the browser:** [MAINMAST-BROWSER-RFC](architecture/MAINMAST-BROWSER-RFC.md) (draft):
+  engine in Capstan, TLS limited to Seachest's algorithms, Tier 2 request signing.
+- **Schooner, the operating system,** and **Helm, its kernel:** [architecture](schooner/ARCHITECTURE.md)
+  and its RFC suite (#909), led by the [attack-class closure RFC](schooner/RFC-schooner-attack-class-closure.md)
+  and the [OS0 study](schooner/OS0-ATTACK-STUDY.md). Helm boots in QEMU from an image the Capstan
+  compiler writes alone, with no third-party boot loader ([H0-C](architecture/HELM-H0C-BOOT.md), #915).
 
 ## Construction-enforced correctness
 
