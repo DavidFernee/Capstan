@@ -4,7 +4,7 @@
 > and PBKDF2, HKDF and standalone HMAC are withdrawn. The master password, its PBKDF2 unlock KDF
 > (§4.1, P2, Q3) and HKDF in the key hierarchy are withdrawn: the vault unlocks with the
 > compulsory hardware factor, keys are derived with the one-step SHA-384 KDF of SP 800-56C, and
-> recovery uses approved key wrapping. Whether FIDO2 `hmac-secret` remains admissible is Q18. The
+> recovery uses approved key wrapping. FIDO2 `hmac-secret` remains admissible inside Shackle's CTAP2 implementation (Q18, answered 8 December), so the hardware factor stands. The
 > sections named keep their first text until the vault owner rewrites them; this note governs
 > where they differ.
 

@@ -495,6 +495,12 @@ become live when Seachest lands, so no stub ever accepts a signature in a releas
 
 ## 12. Decisions (David, 2 December 2026, 11:15)
 
+> **Amended 8 December 2026 (David; CRYPTOGRAPHIC-ADMISSIBILITY §1.2).** Under the strict ASD
+> list, HMAC and HKDF are withdrawn as general services. Shackle keeps HMAC-SHA-256 and
+> HKDF-SHA-256 **inside its CTAP2 implementation only**: PIN/UV auth protocol 2 (§8.4) and
+> `hmac-secret`/PRF. They are implemented within Shackle and never exported. §3's request for
+> HKDF from Seachest is withdrawn accordingly.
+
 These are David's decisions on the open questions of the first draft.
 
 - **D1 (was Q1). Name:** Shackle (`lib/shackle/`).

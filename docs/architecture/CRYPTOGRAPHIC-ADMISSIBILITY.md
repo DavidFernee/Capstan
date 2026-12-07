@@ -43,8 +43,8 @@ Recorded from David's decisions of 8 December 2026 in his own conversation, whic
     becomes CTR_DRBG with AES-256 (SP 800-90A), the alternative the module design already named.
     The entropy source's SHA-512 conditioning is unaffected.
 - **Exception: protocol-internal use inside an ASD-Approved Cryptographic Protocol only.** HKDF and HMAC-SHA-2 remain admissible inside the key schedule and record protection of TLS 1.3 (the ISM's TLS controls require SHA-2 for its HMAC and PRF) and of IPsec. They are implemented inside that protocol's own code and are never offered as a general Seachest service.
+- **A second exception, Capstan's own: FIDO2 inside Shackle (David, 8 December 2026, answering Q18).** HMAC-SHA-256 and HKDF-SHA-256 are admissible only inside Shackle's CTAP2 implementation, in the PIN/UV auth protocol and in `hmac-secret` and WebAuthn PRF. They are never offered as a service. Without them a Capstan CTAP2 client could not handle PINs or derive a key from a security key. The vault would lose its hardware factor, and Schooner, which has no platform underneath to do CTAP2 for it, could not use PIN-protected security keys. Unlike TLS, CTAP2 is not an ASD-Approved Cryptographic Protocol. This exception is Capstan's own, and the papers say so.
 - **Open consequences, not yet decided:**
-  - FIDO2 `hmac-secret`, which the vault's hardware factor and Shackle use, is HMAC computed inside the authenticator under CTAP2, which is not an AACP. Whether that is admissible is **Q18 for David**.
   - Aldis's protocols and the HOL proofs in #917 use HKDF and HMAC, and need the replacements above.
   - Seachest's ACVP registrations, self-tests and draft Security Policy must follow the code as the withdrawn services leave.
 
