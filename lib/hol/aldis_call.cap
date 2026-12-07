@@ -1,0 +1,639 @@
+// Aldis P8's call state machine (lib/aldis/call_state.cap), proved from the semantics of the
+// Capstan subset (cap_sem.cap) and carried to x86-64 by theorem 6 (fn_correct.cap).
+// docs/architecture/ALDIS-CALL-E2E.md states what is proved and at which level.
+//
+//   aldis_call()      the bodies as cap_sem trees (CALL_NEXT_BODY, CALL_MEDIA_BODY,
+//                     CALL_CONNECT_BODY; parameter state is variable 0, event variable 1, as
+//                     tools/e2e_tree.cap numbers them), their meaning from EXEC (the word
+//                     functions CNEXT, CMEDIA, CCONNECT), and the properties: totality, consent
+//                     before media (one step, and for whole runs RUNL over lists of events), and
+//                     unexpected events changing nothing.
+//   aldis_call_e2e()  theorem 6 (fn_ok) instantiated for each body, and the properties carried to
+//                     the value the native code returns in rax.
+//
+// The propositional steps are closed by ac_cases: rewrite, then split on the first COND condition
+// (so the specification's case tree collapses in its own order) or atom, with each case joined by
+// DISJ_CASES. Untrusted, like the other libraries: every theorem comes from the kernel's rules.
+
+import "fn_correct.cap";
+
+struct AldisCall {
+    CapSem cs;
+    HolContext ctx;
+    List<Thm> rw;
+    Thm? b2w_zero;
+    Thm? cond_not;
+    Thm? cond_pair;
+    Thm? next_body_def;
+    Thm? media_body_def;
+    Thm? connect_body_def;
+    Thm? cnext_def;
+    Thm? cmedia_def;
+    Thm? cconnect_def;
+    Thm? next_exec;
+    Thm? media_exec;
+    Thm? connect_exec;
+    ListRec lr;
+    Thm? le64;
+    ArithDP dp;
+    List<Thm> prw;
+    Thm? accepted_def;
+    Thm? cond_eq;
+    Thm? runl_spec;
+    Thm? noacc_spec;
+    Thm? consent_step;
+    Thm? network_cannot_accept;
+    Thm? only_accept_enters;
+    Thm? media_iff;
+    Thm? connect_iff;
+    Thm? unexpected_unchanged;
+    Thm? unknown_event_unchanged;
+    Thm? unknown_state_unchanged;
+    Thm? consent_run;
+    Thm? consent_run_media;
+}
+
+HolTerm act(AldisCall a, string s) { return atm(a.ctx, s); }
+
+string ac_sucs(int k, string n) {
+    string s = n;
+    for (int i = 0; i < k; i += 1) { s = "SUC (" + s + ")"; }
+    return s;
+}
+
+List<string> ac_names(string a, string b) {
+    List<string> out = new List<string>();
+    out.push(a);
+    if (b.len() > 0) { out.push(b); }
+    return out;
+}
+
+List<HolType> ac_tys(HolType a, HolType? b) {
+    List<HolType> out = new List<HolType>();
+    out.push(a);
+    if (let x = b) { out.push(x); }
+    return out;
+}
+
+Thm? ac_def(AldisCall a, string name, string body) {
+    Thm? d = hol_new_definition(name, act(a, body));
+    ctx_add_const(a.ctx, name, defined(d));
+    return d;
+}
+
+// |- goal, by cases on the boolean variable v: under v = T and under v = F the goal rewrites to T.
+Thm? ac_by_cases(AldisCall a, HolTerm v, HolTerm goal, List<Thm> rules) {
+    Thm? cases = spec(v, bool_cases());
+    if (let c = concl_of(cases)) {
+        if (let l = hol_rator(c)) {
+            if (let vt = hol_rand(l)) {
+                if (let vf = hol_rand(c)) {
+                    List<Thm> r1 = new List<Thm>();
+                    add_all(r1, rules);
+                    add_all(r1, thms(hol_assume(vt), none, none, none));
+                    List<Thm> r2 = new List<Thm>();
+                    add_all(r2, rules);
+                    add_all(r2, thms(hol_assume(vf), none, none, none));
+                    return disj_cases(cases, rw_prove(r1, goal), rw_prove(r2, goal));
+                }
+            }
+        }
+    }
+    return none;
+}
+
+// The bodies of call_next, call_media_allowed and call_connect_allowed, as tools/e2e_tree.cap
+// writes them: parameter state is variable 0 and event variable 1.
+string ac_ret(string e) { return "(RETURN " + e + ")"; }
+
+string ac_if(string c, string a, string b) { return "(IF " + c + " " + a + " " + b + ")"; }
+
+string ac_eq(int x, int k) { return "(EQE (VAR " + int_to_str(x) + ") (LIT (n2w " + int_to_str(k) + ")))"; }
+
+string ac_lit(int k) { return ac_ret("(LIT (n2w " + int_to_str(k) + "))"); }
+
+string ac_next_tree() {
+    string st = ac_ret("(VAR 0)");
+    string idle = ac_if(ac_eq(1, 1), ac_lit(1), st);
+    string ringing = ac_if(ac_eq(1, 4), ac_lit(2), ac_if(ac_eq(1, 5), ac_lit(4), ac_if(ac_eq(1, 6), ac_lit(4), st)));
+    string connecting = ac_if(ac_eq(1, 3), ac_lit(3), ac_if(ac_eq(1, 7), ac_lit(4), st));
+    string active = ac_if(ac_eq(1, 7), ac_lit(4), st);
+    return ac_if(ac_eq(0, 0), idle, ac_if(ac_eq(0, 1), ringing, ac_if(ac_eq(0, 2), connecting, ac_if(ac_eq(0, 3), active, st))));
+}
+
+string ac_media_tree() { return ac_if(ac_eq(0, 3), ac_lit(1), ac_lit(0)); }
+
+string ac_connect_tree() { return ac_if(ac_eq(0, 2), ac_lit(1), ac_if(ac_eq(0, 3), ac_lit(1), ac_lit(0))); }
+
+// The same functions on words, as the specification: CNEXT s e, CMEDIA s and CCONNECT s.
+string ac_c(string c, string a, string b) { return "(COND (" + c + ") " + a + " " + b + ")"; }
+
+string ac_w(int k) { return "(n2w " + int_to_str(k) + ")"; }
+
+string ac_next_spec() {
+    string idle = ac_c("e = " + ac_w(1), ac_w(1), "s");
+    string ringing = ac_c("e = " + ac_w(4), ac_w(2), ac_c("e = " + ac_w(5), ac_w(4), ac_c("e = " + ac_w(6), ac_w(4), "s")));
+    string connecting = ac_c("e = " + ac_w(3), ac_w(3), ac_c("e = " + ac_w(7), ac_w(4), "s"));
+    string active = ac_c("e = " + ac_w(7), ac_w(4), "s");
+    return "\\s e. " + ac_c("s = " + ac_w(0), idle, ac_c("s = " + ac_w(1), ringing, ac_c("s = " + ac_w(2), connecting, ac_c("s = " + ac_w(3), active, "s"))));
+}
+
+AldisCall aldis_call_from(CapSem cs, ListRec lr) {
+    HolContext ctx = ctx_with_vars(cs.ctx);
+    HolType word = hol_type_of(atm(ctx, "n2w 0"));
+    HolType num = hol_type_of(atm(ctx, "0"));
+    HolType store = hol_ty_fun(num, word);
+    HolType tree = hol_type_of(atm(ctx, "SKIP"));
+    tdeclare(ctx, "b", hol_ty_bool());
+    tdeclare(ctx, "s e", word);
+    tdeclare(ctx, "st", store);
+    tdeclare(ctx, "n", num);
+    tdeclare(ctx, "t", tree);
+    AldisCall a = new AldisCall{cs: cs, ctx: ctx, rw: new List<Thm>(), b2w_zero: none, cond_not: none, cond_pair: none, next_body_def: none, media_body_def: none, connect_body_def: none, cnext_def: none, cmedia_def: none, cconnect_def: none, next_exec: none, media_exec: none, connect_exec: none, lr: lr, le64: none, dp: arith_dp_from(cs.sv.it.lt), prw: new List<Thm>(), accepted_def: none, cond_eq: none, runl_spec: none, noacc_spec: none, consent_step: none, network_cannot_accept: none, only_accept_enters: none, media_iff: none, connect_iff: none, unexpected_unchanged: none, unknown_event_unchanged: none, unknown_state_unchanged: none, consent_run: none, consent_run_media: none};
+    ac_lemmas(a, word, num, store);
+    ac_bodies(a);
+    ac_props(a, word);
+    ac_runs(a, word);
+    return a;
+}
+
+AldisCall aldis_call() {
+    CapSem cs = cap_sem();
+    return aldis_call_from(cs, list_rec_from(cs.tr.tt.lt));
+}
+
+void ac_lemmas(AldisCall a, HolType word, HolType num, HolType store) {
+    CapSem cs = a.cs;
+    CondTheory cond = cs.sv.cond;
+    List<Thm> simps = cs.sv.it.lt.nm.et.dt.ot.simps;
+    HolTerm b = act(a, "b");
+    List<string> a1 = ac_names("A", "");
+    // |- !b. (B2W b = n2w 0) = ~b
+    List<Thm> r = new List<Thm>();
+    add_all(r, simps);
+    add_all(r, thms(cs.b2w_def, cs_inst_tys(a1, cs_tys(word, none), cond.cond_t), cs_inst_tys(a1, cs_tys(word, none), cond.cond_f), eqf_intro(cs.one_ne_zero)));
+    a.b2w_zero = gen(b, ac_by_cases(a, b, act(a, "(B2W b = n2w 0) = ~b"), r));
+    // |- !b x y. COND (~b) x y = COND b y x, at type A
+    HolContext g = ctx_with_vars(a.ctx);
+    HolType ta = hol_ty_var("A");
+    HolType tb = hol_ty_var("B");
+    tdeclare(g, "x y", ta);
+    tdeclare(g, "p q", tb);
+    tdeclare(g, "u", ta);
+    List<Thm> rc = new List<Thm>();
+    add_all(rc, simps);
+    add_all(rc, thms(cond.cond_t, cond.cond_f, none, none));
+    HolTerm x = atm(g, "x");
+    HolTerm y = atm(g, "y");
+    a.cond_not = gen(b, gen(x, gen(y, ac_by_cases(a, b, atm(g, "COND (~b) x y = COND b y x"), rc))));
+    // |- !b u p q. COND b (u, p) (u, q) = (u, COND b p q), at types A and B
+    List<Thm> rp = new List<Thm>();
+    add_all(rp, simps);
+    HolType pab = hol_type_of(atm(g, "(u, p)"));
+    add_all(rp, thms(cs_inst_tys(a1, cs_tys(pab, none), cond.cond_t), cs_inst_tys(a1, cs_tys(pab, none), cond.cond_f), cs_inst_tys(a1, cs_tys(tb, none), cond.cond_t), cs_inst_tys(a1, cs_tys(tb, none), cond.cond_f)));
+    a.cond_pair = gen(b, gen(atm(g, "u"), gen(atm(g, "p"), gen(atm(g, "q"), ac_by_cases(a, b, atm(g, "COND b (u, p) (u, q) = (u, COND b p q)"), rp)))));
+}
+
+void ac_bodies(AldisCall a) {
+    CapSem cs = a.cs;
+    a.next_body_def = ac_def(a, "CALL_NEXT_BODY", ac_next_tree());
+    a.media_body_def = ac_def(a, "CALL_MEDIA_BODY", ac_media_tree());
+    a.connect_body_def = ac_def(a, "CALL_CONNECT_BODY", ac_connect_tree());
+    a.cnext_def = ac_def(a, "CNEXT", ac_next_spec());
+    a.cmedia_def = ac_def(a, "CMEDIA", "\\s. " + ac_c("s = " + ac_w(3), ac_w(1), ac_w(0)));
+    a.cconnect_def = ac_def(a, "CCONNECT", "\\s. " + ac_c("s = " + ac_w(2), ac_w(1), ac_c("s = " + ac_w(3), ac_w(1), ac_w(0))));
+    // EVAL (EQE (VAR x) (LIT w)) st = (T, B2W (st x = w))
+    HolTerm st = act(a, "st");
+    HolContext g = ctx_with_vars(a.ctx);
+    HolType num = hol_type_of(atm(g, "0"));
+    HolType word = hol_type_of(atm(g, "n2w 0"));
+    HolType store = hol_ty_fun(num, word);
+    tdeclare(g, "x", num);
+    tdeclare(g, "w", word);
+    Thm? ev = mp(mp(int_inst("e1 e2 v1 v2", int_tms(cs.ctx, "VAR x; LIT w; st x; w"), cs.eval_eq), spec(st, spec(atm(g, "x"), cs.eval_var))), spec(st, spec(atm(g, "w"), cs.eval_lit)));
+    Thm? eqvl = gen(atm(g, "x"), gen(atm(g, "w"), gen(st, ev)));
+    HolType out = hol_type_of(atm(cs.ctx, "(0, (st, n2w 0))"));
+    HolType sw = hol_type_of(atm(cs.ctx, "(st, n2w 0)"));
+    List<string> ab = ac_names("A", "B");
+    List<string> a1 = ac_names("A", "");
+    add_all(a.rw, cs.rw);
+    add_all(a.rw, thms(cs.exec_if, cs.exec_return, cs.eval_var, cs.eval_lit));
+    add_all(a.rw, thms(eqvl, a.b2w_zero, cs_inst_tys(a1, cs_tys(out, none), a.cond_not), cs_inst_tys(ab, cs_tys(num, sw), a.cond_pair)));
+    add_all(a.rw, thms(cs_inst_tys(ab, cs_tys(store, word), a.cond_pair), none, none, none));
+    a.next_exec = ac_exec(a, "CALL_NEXT_BODY", a.next_body_def, a.cnext_def, "CNEXT (st 0) (st 1)", 6);
+    a.media_exec = ac_exec(a, "CALL_MEDIA_BODY", a.media_body_def, a.cmedia_def, "CMEDIA (st 0)", 2);
+    a.connect_exec = ac_exec(a, "CALL_CONNECT_BODY", a.connect_body_def, a.cconnect_def, "CCONNECT (st 0)", 3);
+}
+
+// |- !n st. EXEC (SUC^k n) BODY st = (1, (st, SPEC ...)): the body returns the specification's
+// value, leaves the store as it was, and never stops on a check or runs out of fuel.
+Thm? ac_exec(AldisCall a, string body, Thm? body_def, Thm? spec_def, string value, int k) {
+    List<Thm> r = new List<Thm>();
+    add_all(r, a.rw);
+    add_all(r, thms(body_def, spec_def, none, none));
+    HolTerm goal = act(a, "EXEC (" + ac_sucs(k, "n") + ") " + body + " st = (SUC 0, (st, " + value + "))");
+    Thm? th = rw_prove(r, goal);
+    if (let _t = th) { return gen(act(a, "n"), gen(act(a, "st"), th)); }
+    // for diagnosis: what the left side rewrites to
+    println("ac_exec " + body + ": " + hol_thm_string_opt(rewrite_with(r, act(a, "EXEC (" + ac_sucs(k, "n") + ") " + body + " st"))));
+    return none;
+}
+
+// ---- Properties of the specification functions --------------------------------------------------
+
+// |- w2n (n2w k) = k for a small numeral k, as k < 64 <= 2^64.
+Thm? ac_w2n(AldisCall a, int k) {
+    WordTheory wt = a.cs.sv.ct.wc.wt;
+    string sk = int_to_str(k);
+    Thm? b = mp(arith_prove(a.dp, act(a, "64 <= EXP 2 64 ==> " + sk + " < EXP 2 64")), a.le64);
+    return trans(spec(act(a, sk), wt.w2n_n2w), mp(spec(act(a, sk), wt.mod_small), b));
+}
+
+// |- ~(n2w i = n2w j) for small numerals i <> j: w2n reads both back.
+Thm? ac_lit_ne(AldisCall a, Thm? wi, Thm? wj, int i, int j) {
+    string si = int_to_str(i);
+    string sj = int_to_str(j);
+    HolTerm h = act(a, "n2w " + si + " = n2w " + sj);
+    Thm? ij = trans(sym(wi), trans(ap_term_opt(const_named(a.ctx, "w2n"), hol_assume(h)), wj));
+    return not_intro(disch(h, mp(not_elim(arith_prove(a.dp, act(a, "~(" + si + " = " + sj + ")"))), ij)));
+}
+
+// The condition of the first COND in t (preorder), if any.
+HolTerm? ac_first_cond(HolTerm t) {
+    if (hol_is_comb(t)) {
+        if (let f = hol_rator(t)) {
+            if (let g = hol_rator(f)) {
+                if (let h = hol_rator(g)) {
+                    if (hol_is_const(h) && hol_tm_string(h) == "COND") { return hol_rand(g); }
+                }
+            }
+            HolTerm? l = ac_first_cond(f);
+            if (hol_is_some_tm(l)) { return l; }
+        }
+        if (let r = hol_rand(t)) { return ac_first_cond(r); }
+    }
+    if (let b = hol_dest_abs(t)) { return ac_first_cond(b.body); }
+    return none;
+}
+
+// The first maximal subterm of t that is not built by ~, /\, \/, ==> or = on booleans, if any.
+HolTerm? ac_first_atom(HolTerm t) {
+    if (same(truth_tm(), t) || same(false_tm(), t)) { return none; }
+    if (let nc = not_const()) {
+        if (let op = hol_rator(t)) {
+            if (hol_tm_eq(op, nc)) {
+                if (let p = hol_rand(t)) { return ac_first_atom(p); }
+            }
+        }
+    }
+    bool conn = false;
+    if (let _o1 = dest_binop(and_const(), t)) { conn = true; }
+    if (let _o2 = dest_binop(or_const(), t)) { conn = true; }
+    if (let _o3 = dest_binop(imp_const(), t)) { conn = true; }
+    if (let o4 = hol_dest_eq(t)) {
+        if (is_bool(hol_type_of(o4.var))) { conn = true; }
+    }
+    if (conn) {
+        if (let f = hol_rator(t)) {
+            if (let l = hol_rand(f)) {
+                HolTerm? a = ac_first_atom(l);
+                if (hol_is_some_tm(a)) { return a; }
+            }
+        }
+        if (let r = hol_rand(t)) { return ac_first_atom(r); }
+        return none;
+    }
+    return t;
+}
+
+// |- goal, under the hypotheses that facts' assumptions make: rewrite; if not yet T, split on the
+// first COND condition (so the specification's case tree collapses in its own order), or else on
+// the first atom, and prove both cases. Each split is joined by DISJ_CASES on |- (a = T) \/ (a = F).
+Thm? ac_cases(List<Thm> rules, HolTerm goal, int depth) {
+    Thm? r = rewrite_with(rules, goal);
+    if (let c = concl_of(r)) {
+        if (let g2 = rhs_of(c)) {
+            if (same(truth_tm(), g2)) { return eqt_elim(r); }
+            if (depth > 24) { return none; }
+            HolTerm? at = ac_first_cond(g2);
+            if (!hol_is_some_tm(at)) { at = ac_first_atom(g2); }
+            if (let a = at) {
+                Thm? cases = spec(a, bool_cases());
+                if (let cc = concl_of(cases)) {
+                    if (let l = hol_rator(cc)) {
+                        if (let vt = hol_rand(l)) {
+                            if (let vf = hol_rand(cc)) {
+                                List<Thm> r1 = new List<Thm>();
+                                add_all(r1, rules);
+                                add_all(r1, thms(hol_assume(vt), none, none, none));
+                                // an equation v = c with v a variable: also rewrite v to c
+                                if (let d = hol_dest_eq(a)) {
+                                    if (hol_is_var(d.var) && !is_bool(hol_type_of(d.var))) { add_all(r1, thms(eqt_elim(hol_assume(vt)), none, none, none)); }
+                                }
+                                List<Thm> r2 = new List<Thm>();
+                                add_all(r2, rules);
+                                add_all(r2, thms(hol_assume(vf), none, none, none));
+                                Thm? t1 = ac_cases(r1, goal, depth + 1);
+                                if (hol_is_some_thm(t1)) {
+                                    Thm? t2 = ac_cases(r2, goal, depth + 1);
+                                    if (hol_is_some_thm(t2)) { return disj_cases(cases, t1, t2); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return none;
+}
+
+// |- goal, with no hypotheses, by ac_cases.
+Thm? ac_prove(AldisCall a, List<Thm> rules, HolTerm goal) {
+    Thm? th = ac_cases(rules, goal, 0);
+    if (let t = th) {
+        if (hol_hyp_count(t) == 0 && hol_tm_eq(hol_concl(t), goal)) { return th; }
+    }
+    println("ac_prove: not proved: " + hol_tm_string(goal));
+    return none;
+}
+
+Thm? ac_forall(AldisCall a, string vars, Thm? th) {
+    Thm? out = th;
+    Tokens toks = tokenize(vars);
+    for (int i = toks.toks.len() - 1; i >= 0; i -= 1) { out = gen(act(a, toks.toks[i]), out); }
+    return out;
+}
+
+void ac_props(AldisCall a, HolType word) {
+    CapSem cs = a.cs;
+    CondTheory cond = cs.sv.cond;
+    List<Thm> simps = cs.sv.it.lt.nm.et.dt.ot.simps;
+    List<string> a1 = ac_names("A", "");
+    a.accepted_def = ac_def(a, "ACCEPTED", "\\s. (s = n2w 2) \\/ (s = n2w 3)");
+    // |- !b x y z. (COND b x y = z) = ((b ==> x = z) /\ (~b ==> y = z)), at type word
+    HolContext g = ctx_with_vars(a.ctx);
+    tdeclare(g, "x y z", word);
+    List<Thm> rc = new List<Thm>();
+    add_all(rc, simps);
+    add_all(rc, thms(cs_inst_tys(a1, cs_tys(word, none), cond.cond_t), cs_inst_tys(a1, cs_tys(word, none), cond.cond_f), none, none));
+    a.cond_eq = gen(act(a, "b"), gen(atm(g, "x"), gen(atm(g, "y"), gen(atm(g, "z"), ac_by_cases(a, act(a, "b"), atm(g, "(COND b x y = z) = ((b ==> x = z) /\\ (~b ==> y = z))"), rc)))));
+    // 8 <= 2^64, and the distinctness of the literals 0 .. 7
+    NumeralTheory nm = cs.sv.it.lt.nm;
+    Thm? eqn = rw_prove(nm.rules, act(a, "EXP 2 64 = 64 + 18446744073709551552"));
+    a.le64 = eq_mp(sym(int_inst("m n", int_tms(a.ctx, "64; EXP 2 64"), spec_all(cs.sv.it.lt.le_exists))), exists_intro(act(a, "?d. EXP 2 64 = 64 + d"), act(a, "18446744073709551552"), eqn));
+    add_all(a.prw, simps);
+    List<Thm> w2ns = new List<Thm>();
+    for (int i = 0; i <= 7; i += 1) {
+        if (let w = ac_w2n(a, i)) { w2ns.push(w); }
+    }
+    for (int i = 0; i <= 7; i += 1) {
+        for (int j = i + 1; j <= 7; j += 1) {
+            Thm? ne = ac_lit_ne(a, w2ns[i], w2ns[j], i, j);
+            Thm? ef = eqf_intro(ne);
+            Thm? en = eqf_intro(not_intro(disch(act(a, "n2w " + int_to_str(j) + " = n2w " + int_to_str(i)), mp(not_elim(ne), sym(hol_assume(act(a, "n2w " + int_to_str(j) + " = n2w " + int_to_str(i))))))));
+            add_all(a.prw, thms(ef, en, none, none));
+        }
+    }
+    add_all(a.prw, thms(a.cnext_def, a.cmedia_def, a.cconnect_def, a.cond_eq));
+    add_all(a.prw, thms(refl_clause(), none, none, none));
+    List<Thm> pa = new List<Thm>();
+    add_all(pa, a.prw);
+    add_all(pa, thms(a.accepted_def, none, none, none));
+    // P8.1, one step: from a state where the user has not accepted, no event but the user's
+    // accept leads to one where they have.
+    a.consent_step = ac_forall(a, "s e", ac_prove(a, pa, act(a, "~ACCEPTED s /\\ ~(e = n2w 4) ==> ~ACCEPTED (CNEXT s e)")));
+    a.network_cannot_accept = ac_forall(a, "s e", ac_prove(a, pa, act(a, "~ACCEPTED s /\\ (e = n2w 1 \\/ e = n2w 2 \\/ e = n2w 3) ==> ~ACCEPTED (CNEXT s e)")));
+    a.only_accept_enters = ac_forall(a, "s e", ac_prove(a, pa, act(a, "~ACCEPTED s /\\ ACCEPTED (CNEXT s e) ==> s = n2w 1 /\\ e = n2w 4")));
+    a.media_iff = ac_forall(a, "s", ac_prove(a, pa, act(a, "(CMEDIA s = n2w 1) = (s = n2w 3)")));
+    a.connect_iff = ac_forall(a, "s", ac_prove(a, pa, act(a, "(CCONNECT s = n2w 1) = ACCEPTED s")));
+    // P8.3: a pair that is not one of the seven transitions changes nothing; in particular an
+    // unknown event, or a state that is not Idle, Ringing, Connecting or Active.
+    string tr = "~(s = n2w 0 /\\ e = n2w 1) /\\ ~(s = n2w 1 /\\ e = n2w 4) /\\ ~(s = n2w 1 /\\ e = n2w 5) /\\ ~(s = n2w 1 /\\ e = n2w 6)";
+    tr = tr + " /\\ ~(s = n2w 2 /\\ e = n2w 3) /\\ ~(s = n2w 2 /\\ e = n2w 7) /\\ ~(s = n2w 3 /\\ e = n2w 7)";
+    a.unexpected_unchanged = ac_forall(a, "s e", ac_prove(a, a.prw, act(a, tr + " ==> CNEXT s e = s")));
+    string ue = "~(e = n2w 1) /\\ ~(e = n2w 2) /\\ ~(e = n2w 3) /\\ ~(e = n2w 4) /\\ ~(e = n2w 5) /\\ ~(e = n2w 6) /\\ ~(e = n2w 7)";
+    a.unknown_event_unchanged = ac_forall(a, "s e", ac_prove(a, a.prw, act(a, ue + " ==> CNEXT s e = s")));
+    string us = "~(s = n2w 0) /\\ ~(s = n2w 1) /\\ ~(s = n2w 2) /\\ ~(s = n2w 3)";
+    a.unknown_state_unchanged = ac_forall(a, "s e", ac_prove(a, a.prw, act(a, us + " ==> CNEXT s e = s")));
+}
+
+// Runs of the machine over a list of events: RUNL es s is the state after feeding es to
+// call_next from s, and NOACC es says that no event in es is the user's accept (4).
+void ac_runs(AldisCall a, HolType word) {
+    ListRec lr = a.lr;
+    HolContext ctx = a.ctx;
+    ctx_add_const(ctx, "CONS", const_named(lr.ctx, "CONS"));
+    ctx_add_const(ctx, "NIL", const_named(lr.ctx, "NIL"));
+    HolType lst = hol_ty_subst(ac_names("A", ""), ac_tys(word, none), hol_type_of(atm(lr.ctx, "l")));
+    tdeclare(ctx, "es t", lst);
+    tdeclare(ctx, "h", word);
+    tdeclare(ctx, "g", hol_ty_fun(word, word));
+    tdeclare(ctx, "y", hol_ty_bool());
+    List<string> ab = ac_names("A", "B");
+    Thm? rw = cs_inst_tys(ab, ac_tys(word, hol_ty_fun(word, word)), lr.recursion);
+    a.runl_spec = new_spec(ctx, "RUNL", rewrite_rule(new List<Thm>(), spec(act(a, "\\g h t. \\s. g (CNEXT s h)"), spec(act(a, "\\s. s"), rw))));
+    Thm? rb = cs_inst_tys(ab, ac_tys(word, hol_ty_bool()), lr.recursion);
+    a.noacc_spec = new_spec(ctx, "NOACC", rewrite_rule(new List<Thm>(), spec(act(a, "\\y h t. ~(h = n2w 4) /\\ y"), spec(act(a, "T"), rb))));
+    // by list induction on es, for all s
+    string p = "!s. ~ACCEPTED s /\\ NOACC es ==> ~ACCEPTED (RUNL es s)";
+    Thm? ind = rewrite_rule(new List<Thm>(), spec(act(a, "\\es. " + p), cs_inst_tys(ac_names("A", ""), ac_tys(word, none), lr.lt.induction)));
+    List<Thm> r = new List<Thm>();
+    add_all(r, a.cs.sv.it.lt.nm.et.dt.ot.simps);
+    add_all(r, thms(conjunct1(a.runl_spec), conjunct2(a.runl_spec), conjunct1(a.noacc_spec), conjunct2(a.noacc_spec)));
+    HolTerm s = act(a, "s");
+    Thm? base = gen(s, ac_prove(a, r, act(a, "~ACCEPTED s /\\ NOACC NIL ==> ~ACCEPTED (RUNL NIL s)")));
+    HolTerm ih = act(a, "!s. ~ACCEPTED s /\\ NOACC t ==> ~ACCEPTED (RUNL t s)");
+    Thm? one = spec(act(a, "h"), spec(s, a.consent_step));
+    Thm? more = spec(act(a, "CNEXT s h"), hol_assume(ih));
+    Thm? glue = ac_prove(a, r, act(a, "(~ACCEPTED s /\\ ~(h = n2w 4) ==> ~ACCEPTED (CNEXT s h)) ==> (~ACCEPTED (CNEXT s h) /\\ NOACC t ==> ~ACCEPTED (RUNL t (CNEXT s h))) ==> ~ACCEPTED s /\\ NOACC (CONS h t) ==> ~ACCEPTED (RUNL (CONS h t) s)"));
+    Thm? step = gen(act(a, "h"), gen(act(a, "t"), disch(ih, gen(s, mp(mp(glue, one), more)))));
+    a.consent_run = mp(ind, conj(base, step));
+    // and so neither media nor a media connection is allowed at the end of such a run
+    Thm? cr = spec(s, spec(act(a, "es"), a.consent_run));
+    Thm? mi = spec(act(a, "RUNL es s"), a.media_iff);
+    Thm? ci = spec(act(a, "RUNL es s"), a.connect_iff);
+    List<Thm> ra = new List<Thm>();
+    add_all(ra, a.cs.sv.it.lt.nm.et.dt.ot.simps);
+    add_all(ra, thms(a.accepted_def, none, none, none));
+    Thm? glue2 = ac_prove(a, ra, act(a, "(~ACCEPTED s /\\ NOACC es ==> ~ACCEPTED (RUNL es s)) ==> ((CMEDIA (RUNL es s) = n2w 1) = (RUNL es s = n2w 3)) ==> ((CCONNECT (RUNL es s) = n2w 1) = ACCEPTED (RUNL es s)) ==> ~ACCEPTED s /\\ NOACC es ==> ~(CMEDIA (RUNL es s) = n2w 1) /\\ ~(CCONNECT (RUNL es s) = n2w 1)"));
+    a.consent_run_media = gen(act(a, "es"), gen(s, mp(mp(mp(glue2, cr), mi), ci)));
+}
+
+// ---- Theorem 6, instantiated: the native code of each function ---------------------------------
+
+struct AldisCallE2E {
+    AldisCall a;
+    FnCorrect g;
+    HolContext ctx;
+    Thm? next_oks;
+    Thm? media_oks;
+    Thm? connect_oks;
+    Thm? next_native;
+    Thm? media_native;
+    Thm? connect_native;
+    Thm? next_native_consent;
+    Thm? next_native_unexpected;
+    Thm? media_native_active;
+    Thm? connect_native_accepted;
+}
+
+HolTerm aet(AldisCallE2E e, string s) { return atm(e.ctx, s); }
+
+AldisCallE2E aldis_call_e2e() { return aldis_call_e2e_from(fn_correct()); }
+
+AldisCallE2E aldis_call_e2e_from(FnCorrect g) {
+    CompileE c = g.q.x.c;
+    AldisCall a = aldis_call_from(c.cs, c.lr);
+    HolContext ctx = ctx_with_vars(g.ctx);
+    List<string> names = new List<string>();
+    names.push("CALL_NEXT_BODY");
+    names.push("CALL_MEDIA_BODY");
+    names.push("CALL_CONNECT_BODY");
+    names.push("CNEXT");
+    names.push("CMEDIA");
+    names.push("CCONNECT");
+    names.push("ACCEPTED");
+    for (int i = 0; i < names.len(); i += 1) { ctx_add_const(ctx, names[i], const_named(a.ctx, names[i])); }
+    tdeclare(ctx, "n", hol_type_of(atm(ctx, "0")));
+    AldisCallE2E e = new AldisCallE2E{a: a, g: g, ctx: ctx, next_oks: none, media_oks: none, connect_oks: none, next_native: none, media_native: none, connect_native: none, next_native_consent: none, next_native_unexpected: none, media_native_active: none, connect_native_accepted: none};
+    e.next_oks = ac_oks(e, "CALL_NEXT_BODY", a.next_body_def, "2");
+    e.media_oks = ac_oks(e, "CALL_MEDIA_BODY", a.media_body_def, "1");
+    e.connect_oks = ac_oks(e, "CALL_CONNECT_BODY", a.connect_body_def, "1");
+    e.next_native = ac_native(e, "CALL_NEXT_BODY", e.next_oks, a.next_exec, "2", 6);
+    e.media_native = ac_native(e, "CALL_MEDIA_BODY", e.media_oks, a.media_exec, "1", 2);
+    e.connect_native = ac_native(e, "CALL_CONNECT_BODY", e.connect_oks, a.connect_exec, "1", 3);
+    e.next_native_consent = ac_native_prop(e.next_native, a.consent_step, 2);
+    e.next_native_unexpected = ac_native_prop(e.next_native, a.unexpected_unchanged, 2);
+    e.media_native_active = ac_native_prop(e.media_native, a.media_iff, 1);
+    e.connect_native_accepted = ac_native_prop(e.connect_native, a.connect_iff, 1);
+    return e;
+}
+
+void ac_add_conjs(List<Thm> out, Thm? th) {
+    Thm? t = th;
+    for (int i = 0; i < 20; i += 1) {
+        if (let c = concl_of(t)) {
+            if (let _x = dest_binop(and_const(), c)) {
+                add_all(out, thms(conjunct1(t), none, none, none));
+                t = conjunct2(t);
+            } else {
+                add_all(out, thms(t, none, none, none));
+                return;
+            }
+        } else {
+            return;
+        }
+    }
+}
+
+// |- OKS BODY 0 nv 1: the body is well formed, its variables are below nv and its expressions
+// push at most once.
+Thm? ac_oks(AldisCallE2E e, string body, Thm? body_def, string nv) {
+    CompileS x = e.g.q.x;
+    CompileE c = x.c;
+    List<Thm> r = new List<Thm>();
+    add_all(r, e.a.cs.sv.it.lt.nm.et.dt.ot.simps);
+    add_all(r, thms(body_def, x.oks_if, x.oks_return, c.maxn_def));
+    ac_add_conjs(r, c.depth_eqs);
+    ac_add_conjs(r, c.vars_eqs);
+    HolType num = hol_type_of(aet(e, "0"));
+    add_all(r, thms(cs_inst_tys(ac_names("A", ""), ac_tys(num, none), e.a.cs.sv.cond.cond_t), cs_inst_tys(ac_names("A", ""), ac_tys(num, none), e.a.cs.sv.cond.cond_f), none, none));
+    List<string> facts = new List<string>();
+    facts.push("0 <= SUC 0");
+    facts.push("SUC 0 <= 1");
+    facts.push("0 <= 1");
+    facts.push("0 < " + nv);
+    facts.push("1 < " + nv);
+    for (int i = 0; i < facts.len(); i += 1) {
+        Thm? f = arith_prove(e.a.dp, aet(e, facts[i]));
+        if (let _ff = f) { add_all(r, thms(eqt_intro(f), none, none, none)); }
+    }
+    Thm? th = rw_prove(r, aet(e, "OKS " + body + " 0 " + nv + " 1"));
+    if (let _t = th) { return th; }
+    println("ac_oks " + body + ": " + hol_thm_string_opt(rewrite_with(r, aet(e, "OKS " + body + " 0 " + nv + " 1"))));
+    return none;
+}
+
+// Theorem 6 for the body: with its code in place, entered at its first instruction with enough
+// stack, the native code reaches ret with rax holding the specification's value of the slots it
+// was entered with, rsp and rbp restored and memory outside the frame unchanged; it never reaches
+// the overflow panic.
+Thm? ac_native(AldisCallE2E e, string body, Thm? oks, Thm? exec, string nv, int k) {
+    FnCorrect g = e.g;
+    string n = ac_sucs(k, "n");
+    Thm? t6 = int_inst("nv d", int_tms(e.ctx, nv + "; 1"), spec_all(spec(aet(e, body), spec(aet(e, n), g.fn_ok))));
+    // 8 * (nv + 1 + 3) < 2^64
+    Thm? bound = mp(arith_prove(e.a.dp, aet(e, "64 <= EXP 2 64 ==> 8 * (" + nv + " + 1 + 3) < EXP 2 64")), e.a.le64);
+    Thm? t = mp(t6, oks);
+    // the hypotheses in order: OKS, AT, PC, bound, stack; discharge the bound under the other two
+    Thm? u = undisch(undisch(t));
+    Thm? v = mp(u, bound);
+    List<Thm> r = new List<Thm>();
+    add_all(r, e.a.cs.rw);
+    add_all(r, e.a.cs.sv.it.lt.nm.et.dt.ot.simps);
+    add_all(r, thms(exec, none, none, none));
+    Thm? w = rewrite_rule(r, v);
+    return disch(aet(e, "AT code k (FNC desc data lim so " + nv + " " + body + " k)"), disch(aet(e, "PC s = k"), w));
+}
+
+HolTerm ac_ante(Thm? th) {
+    if (let c = concl_of(th)) {
+        if (let f = hol_rator(c)) {
+            if (let a = hol_rand(f)) { return a; }
+        }
+    }
+    return hol_mk_var("<no antecedent>", hol_ty_bool());
+}
+
+// A property of the specification, carried to the native code: from a native theorem
+//     AT ==> PC ==> STACK ==> ?m. code (PC (RUNM m code s)) = I_RET /\ REGS (RUNM m code s) 0 = F a [b] /\ ...
+// and |- !s [e]. H ==> Q (F s [e]) (or |- !s. Q (F s), with no H), prove
+//     AT ==> PC ==> STACK ==> H[a, b] ==> ?m. code (PC (RUNM m code s)) = I_RET /\ Q (REGS (RUNM m code s) 0)
+Thm? ac_native_prop(Thm? native, Thm? prop, int nargs) {
+    HolTerm at = ac_ante(native);
+    Thm? n1 = undisch(native);
+    HolTerm pc = ac_ante(n1);
+    Thm? n2 = undisch(n1);
+    HolTerm stk = ac_ante(n2);
+    Thm? t = undisch(n2);
+    if (let ex = concl_of(t)) {
+        if (let lam = hol_rand(ex)) {
+            if (let ob = hol_dest_abs(lam)) {
+                Thm? pm = hol_assume(ob.body);
+                Thm? code = conjunct1(pm);
+                Thm? rax = conjunct1(conjunct2(pm));
+                if (let rc = concl_of(rax)) {
+                    if (let fv = rhs_of(rc)) {
+                        Thm? pr = none;
+                        if (nargs == 2) {
+                            if (let fa = hol_rator(fv)) {
+                                if (let a = hol_rand(fa)) {
+                                    if (let b = hol_rand(fv)) { pr = spec(b, spec(a, prop)); }
+                                }
+                            }
+                        } else {
+                            if (let a1 = hol_rand(fv)) { pr = spec(a1, prop); }
+                        }
+                        bool has_h = false;
+                        if (let pc0 = concl_of(pr)) {
+                            if (let _i = dest_binop(imp_const(), pc0)) { has_h = true; }
+                        }
+                        HolTerm h = ac_ante(pr);
+                        Thm? q = pr;
+                        if (has_h) { q = mp(pr, hol_assume(h)); }
+                        Thm? q2 = rewrite_rule(thms(sym(rax), none, none, none), q);
+                        Thm? body = conj(code, q2);
+                        if (let bc = concl_of(body)) {
+                            Thm? ei = exists_intro(mk_exists_tm(ob.var, bc), ob.var, body);
+                            Thm? ch = choose(ob.var, t, ei);
+                            if (has_h) { ch = disch(h, ch); }
+                            return disch(at, disch(pc, disch(stk, ch)));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return none;
+}
