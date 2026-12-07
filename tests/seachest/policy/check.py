@@ -93,7 +93,7 @@ UNIT_OF_NAME = [(r"Bytes(Min|Max)?$", "bytes"), (r"^iterations(Min|Max)$", "iter
                 (r"^invocationsPerKeyMax$", "invocations")]
 REFUSALS = {"<", ">", "<=", ">=", "!=", "=="}
 PURPOSES = {"message-authentication", "authenticated-encryption", "digital-signature", "key-establishment",
-            "key-derivation", "password-based-key-derivation"}
+            "key-derivation", "password-based-key-derivation", "key-wrapping"}
 INFRASTRUCTURE_ROLES = {"service-interface", "builtin-lowering", "self-test-driver", "known-answer-data",
                         "constant-time-and-zeroisation"}
 CONTROL_REASONS = {"selects-a-limit", "selects-a-failure-scope"}
@@ -108,20 +108,22 @@ REGISTRATION_OWNER = {"SHA2-256": "SHA2-256", "SHA2-384": "SHA2-384", "SHA2-512"
                       "SHA3-512": "SHA3-512", "HMAC-SHA2-256": "HMAC-SHA2", "HMAC-SHA2-384": "HMAC-SHA2",
                       "HMAC-SHA2-512": "HMAC-SHA2", "KDA": "HKDF", "PBKDF": "PBKDF2", "ACVP-AES-GCM": "AES-256-GCM",
                       "hmacDRBG": "HMAC_DRBG", "ECDSA": "ECDSA", "KAS-ECC-SSC": "KAS-ECC-SSC", "ML-KEM": "ML-KEM-1024",
-                      "ML-DSA": "ML-DSA-87"}
+                      "ML-DSA": "ML-DSA-87", "ACVP-AES-KW": "AES-256-KW"}
 STANDARDS_OF = {"SHA2-256": ["FIPS180-4", "SP800-57p1r5"], "SHA2-384": ["FIPS180-4", "SP800-57p1r5"],
                 "SHA2-512": ["FIPS180-4", "SP800-57p1r5"], "SHA3-256": ["FIPS202", "SP800-57p1r5"],
                 "SHA3-512": ["FIPS202", "SP800-57p1r5"], "SHAKE128": ["FIPS202", "SP800-57p1r5"],
                 "SHAKE256": ["FIPS202", "SP800-57p1r5"], "HMAC-SHA2": ["FIPS198-1", "SP800-107r1"], "HKDF": ["SP800-56Cr2"],
                 "PBKDF2": ["SP800-132"], "AES-256-GCM": ["FIPS197", "SP800-38D"], "HMAC_DRBG": ["SP800-90Ar1"],
                 "ENTROPY": ["SP800-90B"], "ECDSA": ["FIPS186-5", "SP800-186"], "KAS-ECC-SSC": ["SP800-56Ar3", "SP800-186"],
-                "ML-KEM-1024": ["FIPS203"], "ML-DSA-87": ["FIPS204"]}
+                "ML-KEM-1024": ["FIPS203"], "ML-DSA-87": ["FIPS204"],
+                "AES-256-KW": ["FIPS197", "SP800-38F"]}
 REVISIONS = {"FIPS180-4": "FIPS 180-4 (2015)", "FIPS202": "FIPS 202 (2015)", "FIPS198-1": "FIPS 198-1 (2008)",
              "SP800-107r1": "SP 800-107 Rev. 1 (2012)", "FIPS197": "FIPS 197-upd1 (2023)", "SP800-38D": "SP 800-38D (2007)",
              "SP800-90Ar1": "SP 800-90A Rev. 1 (2015)", "SP800-90B": "SP 800-90B (2018)", "SP800-132": "SP 800-132 (2010)",
              "SP800-56Cr2": "SP 800-56C Rev. 2 (2020)", "SP800-56Ar3": "SP 800-56A Rev. 3 (2018)",
              "FIPS186-5": "FIPS 186-5 (2023)", "SP800-186": "SP 800-186 (2023)", "FIPS203": "FIPS 203 (2024)",
-             "FIPS204": "FIPS 204 (2024)", "SP800-57p1r5": "SP 800-57 Part 1 Rev. 5 (2020)"}
+             "FIPS204": "FIPS 204 (2024)", "SP800-57p1r5": "SP 800-57 Part 1 Rev. 5 (2020)",
+             "SP800-38F": "SP 800-38F (2012)"}
 COMPOSITION_KIND_OF = {"SEACHEST_SIG_HYBRID": "all-must-verify", "SEACHEST_KEM_HYBRID": "one-kdf-over-both-secrets"}
 # The SHA-3 family functions each algorithm is specified to use (FIPS 203 and 204), and the
 # constructors of the hashes.
@@ -145,14 +147,16 @@ INDICATOR = {
 }
 # Key handle types and the purpose a service that takes or returns one serves.
 KEY_TYPES = {"SeachestMacKey": "message-authentication", "SeachestAeadKey": "authenticated-encryption",
-             "SeachestSigningKey": "digital-signature", "SeachestKemKey": "key-establishment"}
+             "SeachestSigningKey": "digital-signature", "SeachestKemKey": "key-establishment",
+             "SeachestWrapKey": "key-wrapping"}
 # Purposes of services that hold no key handle, from the algorithm that defines them.
 KDF_PURPOSES = {"HKDF": "key-derivation", "PBKDF2": "password-based-key-derivation"}
 # Security strengths (bits). SP 800-57 Part 1 Rev. 5 Tables 2 and 3: hash functions at their
-# collision resistance; FIPS 202 for the XOFs at their stated strength; elliptic curves; AES-256;
+# collision resistance; FIPS 202 for the XOFs at their stated strength; elliptic curves; AES-256
+# (GCM and KW);
 # HMAC_DRBG at its hash's strength (SHA-512); ML-KEM-1024 and ML-DSA-87 at category 5.
 FIXED_STRENGTH = {"SHA2-256": 128, "SHA2-384": 192, "SHA2-512": 256, "SHA3-256": 128, "SHA3-512": 256,
-                  "SHAKE128": 128, "SHAKE256": 256, "AES-256-GCM": 256, "HMAC_DRBG": 256,
+                  "SHAKE128": 128, "SHAKE256": 256, "AES-256-GCM": 256, "AES-256-KW": 256, "HMAC_DRBG": 256,
                   "ML-KEM-1024": 256, "ML-DSA-87": 256}
 CURVE_STRENGTH = {"P-256": 128, "P-384": 192}
 CURVE_CONSTANTS = {"ECDSA": {"P-256": "SEACHEST_ECDSA_P256", "P-384": "SEACHEST_ECDSA_P384"},
@@ -1069,6 +1073,16 @@ def registration_errors(m, registration):
                     within("AES-GCM payloadLen (bits)", rg["min"], rg["max"], 0, 8 * bound(m, "aead", "textBytesMax"))
                 for rg in a["aadLen"]:
                     within("AES-GCM aadLen (bits)", rg["min"], rg["max"], 0, 8 * bound(m, "aead", "aadBytesMax"))
+            elif name == "ACVP-AES-KW":
+                # The wrap services use a 256-bit KEK and the forward cipher to wrap, on a payload
+                # of the wrapped key less one semiblock, which the registered range must cover.
+                if a["keyLen"] != [8 * bound(m, "wrap-key", "keyBytes")]:
+                    e.append("registration AES-KW keyLen %s is not the policy's key size" % a["keyLen"])
+                if a["kwCipher"] != ["cipher"]:
+                    e.append("registration AES-KW kwCipher %s is not the module's (the forward cipher wraps)" % a["kwCipher"])
+                used = 8 * (bound(m, "wrap-key", "wrappedBytes") - 8)
+                if not any(rg["min"] <= used <= rg["max"] and (used - rg["min"]) % rg["increment"] == 0 for rg in a["payloadLen"]):
+                    e.append("registration AES-KW payloadLen does not cover the services' %d-bit payload" % used)
             elif name == "PBKDF":
                 for cap in a["capabilities"]:
                     hashes = {"SHA2-" + h.split("-")[-1] for h in cap["hmacAlg"]}
@@ -1127,6 +1141,12 @@ def broken(m):
         lambda c: c[S]["mac-key"]["bounds"]["keyBytesMin"]["limit"].__setitem__("constant", "SEACHEST_MIN_MAC_KEY_X"))
     mut("a bound the code does not enforce", "no function the service reaches refuses msg.len() > 1024",
         lambda c: c[S]["mac"]["bounds"]["messageBytesMax"].__setitem__("limit", {"literal": 1024}))
+    mut("a key-wrapping key size the KW registration does not test", "registration AES-KW keyLen [256] is not the policy's key size",
+        lambda c: c[S]["wrap-key"]["bounds"]["keyBytes"]["limit"].__setitem__("literal", 16))
+    mut("a wrapped-key size outside the KW registration", "registration AES-KW payloadLen does not cover the services' 4152-bit payload",
+        lambda c: c[S]["wrap-key"]["bounds"]["wrappedBytes"]["limit"].__setitem__("value", 527))
+    mut("key wrapping without its self-test", "demands self-test SEACHEST_CAST_KW",
+        lambda c: c[S]["aead-wrap"]["algorithms"].remove("AES-256-KW"))
     mut("a public function in no service", "public function seachest_mac_verify", lambda c: c[S]["mac"]["functions"].remove("seachest_mac_verify"))
     mut("a function in two services", "function seachest_mac is in services", lambda c: c[S]["random"]["functions"].append("seachest_mac"))
     mut("a function api.cap does not define", "seachest_random_unchecked, which is not a public function", lambda c: c[S]["random"]["functions"].append("seachest_random_unchecked"))

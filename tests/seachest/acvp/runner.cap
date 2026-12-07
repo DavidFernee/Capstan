@@ -11,7 +11,8 @@
 // services in lib/seachest/api.cap, so the harness tests the code paths programs use. The
 // internals are called only where ACVP needs what the services rightly never give out or
 // take in: a private key (ECDSA keyGen, KAS VAL), caller-chosen randomness (the DRBG's
-// entropy, ML-KEM's seeds and m, ML-DSA's seed and rnd), and the ML-DSA internal interface.
+// entropy, ML-KEM's seeds and m, ML-DSA's seed and rnd), the ML-DSA internal interface, and
+// key wrapping of a caller-chosen payload (the services wrap only the module's own keys).
 // This file lives in tests/seachest/, which the module boundary lets reach the internals.
 
 // --- Fields ------------------------------------------------------------------------------
@@ -428,6 +429,34 @@ string op_drbg(List<List<int>> f) {
     return hex(last);
 }
 
+// AES-256 KW and KWP (SP 800-38F, the forward cipher wrapping). The services wrap only the
+// module's own keys, behind a header, so the payload ACVP chooses goes to the internal
+// sc_kw_wrap / sc_kw_unwrap; the KEK is imported through the service first, which checks
+// the module's state and runs the key-wrapping self-test. Request: op, 1 for KWP or 0 for
+// KW, key, payload or wrapped text. Wrap replies with the wrapped text; unwrap with
+// "1 payload" or "0" when the integrity check fails.
+string op_kw(SeachestModule m, List<List<int>> f, bool unwrap) {
+    match (seachest_wrap_key_import(m, unhex(f[2]))) {
+        case Ok(_kek, _a) {
+            bool padded = num(f[1]) == 1;
+            if (unwrap) {
+                match (sc_kw_unwrap(unhex(f[2]), padded, unhex(f[3]))) {
+                    case Ok(payload) { return "1 " + hex(payload); }
+                    case Fail(why) {
+                        if (why == "authentication failed") { return "0"; }
+                        return "FAIL " + why;
+                    }
+                }
+            }
+            match (sc_kw_wrap(unhex(f[2]), padded, unhex(f[3]))) {
+                case Ok(wrapped) { return hex(wrapped); }
+                case Fail(why) { return "FAIL " + why; }
+            }
+        }
+        case Error(why) { return "FAIL " + why; }
+    }
+}
+
 // --- Main ---------------------------------------------------------------------------------
 
 string answer(SeachestModule m, List<SeachestSigningKey> held, List<List<int>> f) {
@@ -449,6 +478,8 @@ string answer(SeachestModule m, List<SeachestSigningKey> held, List<List<int>> f
     if (op == 15) { return op_ecdh_val(f); }
     if (op == 16) { return op_mlkem(f); }
     if (op == 17) { return op_mldsa(m, f); }
+    if (op == 18) { return op_kw(m, f, false); }
+    if (op == 19) { return op_kw(m, f, true); }
     return "FAIL unknown operation";
 }
 
