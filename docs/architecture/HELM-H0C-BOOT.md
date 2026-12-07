@@ -34,11 +34,20 @@ loader is involved. The Linux target's output is unchanged byte for byte.
    - enables PAE, FXSR, long mode, no-execute, paging and write protection (which also binds the
      kernel itself), loads a GDT whose descriptors have their accessed bits preset (the CPU never
      writes to read-only pages), and jumps to 64-bit code.
-3. **64-bit entry** loads the data segments and an 8 MiB stack, installs an IDT whose 32 exception
-   gates all lead to one handler that reports "CPU exception" and halts (exit code 3, nothing
-   resumed), builds the initial stack a Linux program expects (no arguments, no environment), and
-   jumps to the ordinary `_start`.
-4. **The program runs as usual.** The runtime's system calls are answered inside the image by
+3. **64-bit entry** loads the data segments, checks the boot information (step 4), then loads an
+   8 MiB stack and installs an IDT whose 32 exception gates all lead to one handler that reports
+   "CPU exception" and halts (exit code 3, nothing resumed). It builds the initial stack a Linux
+   program expects (no arguments, no environment) and jumps to the ordinary `_start`.
+4. **H0-C1: the memory map.** QEMU passes the address of a PVH `start_info` structure in `ebx`;
+   the entry keeps it in `ebp`. Before anything uses memory above the page tables, the 64-bit
+   entry reads it through a bounded view, with no stack: the structure and its memory map must lie
+   below the image (QEMU puts both in the first 64 KiB), the magic number must match, the version
+   must be 1 or later (so the map is present), and the map must have 1 to 128 entries. Nothing in
+   them is read until those bounds hold. One usable-RAM entry must then cover the whole fixed
+   layout, 4 MiB to 768 MiB; otherwise the kernel reports "no PVH memory map with RAM from 4 MiB
+   to 768 MiB" and halts with exit code 4. The check needs no overflow-prone sums: an entry's
+   start is bounded before its size is compared.
+5. **The program runs as usual.** The runtime's system calls are answered inside the image by
    `ksys`, reached by a call instruction where the Linux target has `syscall`:
 
 | Call | Kernel answer |
@@ -64,18 +73,22 @@ and CWE on the serial port and halts with status 101.
 4. unbounded recursion stops at the stack limit with **CWE-674**, not past the end of the stack;
 5. a CPU **without no-execute** is refused before paging is enabled;
 6. a CPU **without RDRAND** is refused by the runtime;
-7. an **NMI** delivered to a running kernel reaches the exception handler, which reports and halts;
-8. QEMU's own page-table listing shows **no page both writable and executable**, and no code page
+7. a machine with **too little memory** (512 MiB) is refused from the memory map, before the
+   kernel's stack or memory region is touched;
+8. an **NMI** delivered to a running kernel reaches the exception handler, which reports and halts;
+9. QEMU's own page-table listing shows **no page both writable and executable**, and no code page
    writable.
 
 If QEMU is not installed, `tests/run.sh` reports the gate as deferred, never as passed.
 
 ## 4. Assumptions and limits (H0-C)
 
-- **At least 1 GiB of RAM.** The layout is fixed (code at 0x400000, page tables at 0x01000000, data at
-  0x10000000, stack below 0x20000000, memory region 0x20000000 to 0x30000000), and the boot
-  information's memory map is not read yet. Reading it safely needs the bounded memory views of
-  `HELM-H0B-BAREMETAL-FEASIBILITY.md` §4.1; that is the next step (H0-C1).
+- **A fixed layout, now checked.** The layout is fixed (code at 0x400000, page tables at
+  0x01000000, data at 0x10000000, stack below 0x20000000, memory region 0x20000000 to
+  0x30000000). Since H0-C1 the kernel refuses to run unless the PVH memory map shows usable RAM
+  over all of it (in QEMU, about 772 MiB or more), but it does not yet use the map to choose the
+  layout. The page tables at 16 MiB are written before the check, from the 32-bit entry, so on a
+  machine with less than 16 MiB those writes would go nowhere before the refusal.
 - **RDRAND is the only randomness source.** It is enough for hash-map keys; it is not a decision about
   Seachest's entropy in the kernel, which needs its own design.
 - **No interrupts** are enabled, and the only device is the serial port, by polling.
@@ -87,7 +100,8 @@ If QEMU is not installed, `tests/run.sh` reports the gate as deferred, never as 
 
 ## 5. Next steps
 
-1. H0-C1: read the PVH memory map through a bounded view, and refuse to run without enough memory.
+1. ~~H0-C1: read the PVH memory map through a bounded view, and refuse to run without enough
+   memory.~~ Done (§2, step 4).
 2. Install the memory layout from the map rather than fixed addresses.
 3. Independent review of the entry code and `ksys`.
 4. H1: user mode and the first address space.
