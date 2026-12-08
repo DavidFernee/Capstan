@@ -374,10 +374,14 @@ class Parser:
             return ("route",)
         if self.at("import"):
             self.p += 1
+            from_std = self.peek().text == "std" and self.peek().kind == "id"
+            if from_std:
+                self.p += 1
             path = self.peek().text
             self.p += 1
             self.eat(";")
-            return ("import", path)
+            # T1: `import std "name";` is kept as "std:name", as compiler/parser.cap does.
+            return ("import", "std:" + path if from_std else path)
         if self.at("public") and self.at("enum", 1):  # `public enum` (R3)
             self.p += 1
         if self.at("enum"):
@@ -1302,10 +1306,26 @@ def _charge_ast_nodes(roots, budget, path):
                 stack.extend(value)
 
 
+def _std_name_ok(name):
+    return (0 < len(name) <= 64 and "a" <= name[0] <= "z"
+            and all(("a" <= ch <= "z") or ("0" <= ch <= "9") or ch == "_" for ch in name))
+
+
 def main():
-    if len(sys.argv) < 3:
-        raise SystemExit("usage: capstan0.py out.py file.cap [file.cap ...]")
-    decls, queue, loaded = [], list(sys.argv[2:]), set()
+    argv = list(sys.argv[1:])
+    # T1: the standard library is the lib/std beside this bootstrap, unless --stdlib names
+    # another directory. Nothing is read from the environment.
+    stdlib = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib", "std")
+    if "--stdlib" in argv:
+        k = argv.index("--stdlib")
+        if k + 1 >= len(argv):
+            raise SystemExit("capstan0.py: --stdlib needs a directory")
+        stdlib = argv[k + 1]
+        del argv[k:k + 2]
+    if len(argv) < 2:
+        raise SystemExit("usage: capstan0.py [--stdlib DIR] out.py file.cap [file.cap ...]")
+    out_path = argv[0]
+    decls, queue, loaded = [], list(argv[1:]), set()
     budget = {"source_bytes": 0, "tokens": 0, "ast_nodes": 0}
     while queue:
         path = os.path.realpath(queue.pop(0))
@@ -1324,7 +1344,13 @@ def main():
         _charge_ast_nodes(parsed, budget, path)
         for declaration in parsed:
             decls.append(declaration)
-            if declaration[0] == "import":
+            if declaration[0] == "import" and declaration[1].startswith("std:"):
+                name = declaration[1][4:]
+                if not _std_name_ok(name):
+                    raise SystemExit(f"{path}: a standard-library module name is lowercase "
+                                     "letters, digits and '_' [CWE-22]")
+                queue.append(os.path.join(stdlib, name + ".cap"))
+            elif declaration[0] == "import":
                 spec = declaration[1]
                 if not _import_path_ok(spec):
                     raise SystemExit(
@@ -1333,7 +1359,7 @@ def main():
                     )
                 imported = os.path.join(os.path.dirname(path), spec)
                 queue.append(imported)
-    with open(sys.argv[1], "w", encoding="latin-1") as f:
+    with open(out_path, "w", encoding="latin-1") as f:
         f.write(Gen().program(decls))
 
 

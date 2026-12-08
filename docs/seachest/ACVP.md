@@ -25,6 +25,7 @@ the limits `lib/seachest/` enforces:
 | KDA OneStep (SP 800-56C r2) | auxiliary function SHA2-384 only (Option 1, no salt); hybrid shared secret Z ‖ T; Z of 224–65,536 bits; L = 2,048 bits | `seachest_kdf` and the key-establishment services' derivation; approved only with 224–65,536 bits of shared secret and at most 2,048 bits of output (the same constants as HKDF) |
 | KDA HKDF (SP 800-56C r2) | HMAC-SHA2-256/384/512, default or random salt, hybrid shared secret Z ‖ T; Z of 224–65,536 bits; L = 2,048 bits | `seachest_hkdf`; approved only with 224–65,536 bits of input (`SEACHEST_MIN_APPROVED_KDF_INPUT`, `SEACHEST_MAX_APPROVED_KDF_INPUT`) and at most 2,048 bits of output. The KEM's derivation uses its own fixed-info encoding (Security Policy §13, item 9) |
 | ECDSA (FIPS 186-5) | keyGen by testing candidates, keyVer, sigGen and sigVer: P-256 with SHA2-256, P-384 with SHA2-384 | `seachest_sign`, `seachest_verify` |
+| RSA sigVer (FIPS 186-5) | verification only: PKCS#1 v1.5 and PSS (MGF1, salt as long as the hash) with SHA2-256, SHA2-384 and SHA2-512; 2048-, 3072- and 4096-bit moduli; random public exponents | `seachest_rsa_verify`; until the end of 2030 (ISM-0476) |
 | KAS-ECC-SSC (SP 800-56A r3) | One-Pass DH, C(1e, 1s): the module's ephemeral-static key establishment; P-256 and P-384, initiator (ephemeral key) and responder (static key) | `seachest_kem_*` (the ECDH kinds and the hybrid's ECDH half) |
 | ML-KEM (FIPS 203) | ML-KEM-1024: keyGen, encapsulation, decapsulation, both key checks | `seachest_kem_*` |
 | ML-DSA (FIPS 204) | ML-DSA-87: keyGen; hedged signing and verification, pure, with a context of 0–255 bytes | `seachest_sign`, `seachest_verify` |
@@ -88,7 +89,9 @@ within Seachest's scope, and the local gap sets described below, with no failure
 | CMAC-AES (AES-256 groups, generate and verify; 8 December 2026) | 252 |
 | Local: KDA OneStep SHA2-384, with and without a hybrid T (8 December 2026) | 24 |
 | Local: AES-GMAC AES-256 with the module's IV, generate and verify (8 December 2026) | 48 |
-| **Total** | **4,090** |
+| RSA sigVer (PKCS#1 v1.5 SHA2-256 groups at 2048 bits; 8 December 2026) | 18 |
+| Local: RSA sigVer, PKCS#1 v1.5 SHA2-384/512 and PSS SHA2-256/384/512 at 2048, 3072 and 4096 bits (8 December 2026) | 90 |
+| **Total** | **4,198** |
 
 On 7 December 2026 the native and C builds also answered every AES-256 forward-cipher test
 in NIST's ACVP-AES-KW-1.0 and ACVP-AES-KWP-1.0 samples (1,200 each, wrap and unwrap, the

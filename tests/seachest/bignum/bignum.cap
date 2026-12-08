@@ -1,0 +1,119 @@
+// spec: builtins.crypto
+// Built with lib/seachest/bignum.cap and run by tests/seachest/bignum/check.py, which sends
+// one request per line and checks each answer against Python's integers. Hexadecimal throughout.
+//
+//   exp <m> <base> <e>   base^e mod m, as many bytes as m; "badmod" if sc_bn_mod_ok refuses m,
+//                        "big" if base >= m
+//   mul <m> <a> <b>      a * b mod m through two Montgomery products (a, b < m)
+//   cmp <a> <b>          -1, 0 or 1 (both as limbs of the longer length)
+//   bits <a>             the bit length
+//   bytes <a> <n>        a through limbs and back as n bytes
+
+int hex_value(int c) {
+    if (c >= 48 && c <= 57) { return c - 48; }
+    if (c >= 97 && c <= 102) { return c - 87; }
+    if (c >= 65 && c <= 70) { return c - 55; }
+    return 0;
+}
+
+// Big-endian bytes of a hex word (an odd length gets a leading zero nibble).
+List<int> hex_bytes(Tainted t) {
+    List<int> out = new List<int>();
+    int n = t.len();
+    int i = 0;
+    if ((n % 2) == 1) {
+        out.push(hex_value(t.at(0)));
+        i = 1;
+    }
+    while (i + 1 < n) {
+        out.push((hex_value(t.at(i)) * 16) + hex_value(t.at(i + 1)));
+        i += 2;
+    }
+    return out;
+}
+
+// The bytes, left-padded with zeros (or cut from the left) to exactly n bytes.
+List<int> fit(List<int> b, int n) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < n; i += 1) {
+        int j = b.len() - n + i;
+        if (j >= 0) { out.push(b[j]); } else { out.push(0); }
+    }
+    return out;
+}
+
+string hex(List<int> bytes) {
+    string digits = "0123456789abcdef";
+    string out = "";
+    for (int i = 0; i < bytes.len(); i += 1) {
+        out = out + digits.slice(bytes[i] >>> 4, (bytes[i] >>> 4) + 1) + digits.slice(bytes[i] & 15, (bytes[i] & 15) + 1);
+    }
+    return out;
+}
+
+List<Tainted> words(Tainted line) {
+    List<Tainted> out = new List<Tainted>();
+    int start = 0;
+    for (int i = 0; i <= line.len(); i += 1) {
+        if (i == line.len() || line.at(i) == 32) {
+            if (i > start) { out.push(line.slice(start, i)); }
+            start = i + 1;
+        }
+    }
+    return out;
+}
+
+string sign_text(int c) {
+    if (c < 0) { return "-1"; }
+    if (c > 0) { return "1"; }
+    return "0";
+}
+
+int dec(Tainted t) {
+    int v = 0;
+    for (int i = 0; i < t.len(); i += 1) { v = v * 10 + (t.at(i) - 48); }
+    return v;
+}
+
+string request(List<Tainted> w) {
+    int o = w[0].at(0);
+    if (o == 101 || o == 109) {
+        List<int> mb = hex_bytes(w[1]);
+        if (!sc_bn_mod_ok(mb)) { return "badmod"; }
+        ScBnMod md = sc_bn_mod_new(mb);
+        List<int> a = fit(hex_bytes(w[2]), mb.len());
+        List<int> al = sc_bn_from_bytes(a, md.k);
+        if (sc_bn_cmp(al, md.m) >= 0) { return "big"; }
+        if (o == 101) {
+            return hex(sc_bn_to_bytes(sc_bn_mod_exp(md, al, hex_bytes(w[3])), md.bytes));
+        }
+        List<int> bl = sc_bn_from_bytes(fit(hex_bytes(w[3]), mb.len()), md.k);
+        List<int> r = sc_bn_zero(md.k);
+        sc_bn_mont_mul(md, r, al, md.r2);
+        sc_bn_mont_mul(md, r, r, bl);
+        return hex(sc_bn_to_bytes(r, md.bytes));
+    }
+    if (o == 99) {
+        List<int> a = hex_bytes(w[1]);
+        List<int> b = hex_bytes(w[2]);
+        int n = a.len();
+        if (b.len() > n) { n = b.len(); }
+        int k = sc_bn_limbs_for(n);
+        return sign_text(sc_bn_cmp(sc_bn_from_bytes(fit(a, n), k), sc_bn_from_bytes(fit(b, n), k)));
+    }
+    if (w[0].at(1) == 105) { return to_text(sc_bn_bit_length(hex_bytes(w[1]))); }
+    List<int> v = hex_bytes(w[1]);
+    int nb = dec(w[2]);
+    return hex(sc_bn_to_bytes(sc_bn_from_bytes(v, sc_bn_limbs_for(v.len())), nb));
+}
+
+void main() {
+    while (true) {
+        if (let line = read_line(16384)) {
+            List<Tainted> w = words(line);
+            if (w.len() >= 2) { println(request(w)); } else { println("empty request"); }
+        } else {
+            break;
+        }
+    }
+}

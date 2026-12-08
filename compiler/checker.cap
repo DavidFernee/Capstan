@@ -7,6 +7,7 @@ const int MAX_GRANT_OBJECT_ROLES = 8;
 
 struct Checker {
     Ctx ctx;
+    bool net_ipv4;          // capstanc --net-ipv4: the IPv4 network family exists in this build
     Map<Node> structs;
     Map<Node> fns;
     Map<Node> policies;
@@ -2106,6 +2107,11 @@ List<string> builtin_names() {
     b.push("display_expect_fd"); b.push("display_read_fd");
     b.push("shm_create"); b.push("shm_write_pixels");
     b.push("host_boot_clock"); b.push("host_wall_clock"); b.push("boot_clock_now_ms"); b.push("wall_clock_read");
+    b.push("host_directory"); b.push("dir_sub"); b.push("dir_read"); b.push("dir_write"); b.push("dir_create");
+    b.push("dir_make"); b.push("dir_remove"); b.push("dir_list"); b.push("dir_error");
+    b.push("net_deadline_after"); b.push("net_deadline_left_ms");
+    b.push("host_tcp"); b.push("host_tcp4"); b.push("tcp_connect"); b.push("tcp_send"); b.push("tcp_receive"); b.push("net_status");
+    b.push("host_udp"); b.push("host_udp4"); b.push("udp_open"); b.push("udp_send"); b.push("udp_receive");
     return b;
 }
 
@@ -2130,6 +2136,30 @@ string banned_hint(string name) {
         return "CWE-338|predictable random numbers are not available; a secure random API is on the roadmap";
     }
     return "";
+}
+
+// A rights argument must be a literal fs_rights_ok accepts, so the authority is visible in review.
+void fs_check_rights(Checker c, string f, Node rights) {
+    if (!is_literal_str(rights) || !fs_rights_ok(rights.s)) {
+        error_at(c.ctx, rights, "CWE-732", f + "() rights must be a string literal of read, write, create and list, separated by commas (\"read,list\"), so the authority granted is visible in review");
+    }
+}
+
+// std/fs rights literal: read, write, create and list, comma-separated, each at most once.
+bool fs_rights_ok(string r) {
+    if (r.len() == 0) { return false; }
+    Map<int> seen = new Map<int>();
+    int start = 0;
+    for (int i = 0; i <= r.len(); i += 1) {
+        if (i == r.len() || r.at(i) == ',') {
+            string w = r.slice(start, i);
+            if (w != "read" && w != "write" && w != "create" && w != "list") { return false; }
+            if (seen.has(w)) { return false; }
+            seen.set(w, 1);
+            start = i + 1;
+        }
+    }
+    return true;
 }
 
 bool is_literal_str(Node e) {
@@ -2280,6 +2310,164 @@ Type check_call(Checker c, Node e) {
         if (f == "host_boot_clock") { return mk_wrap(TY_OPT, mk_named(TY_HOST, "BootClock")); }
         if (f == "host_wall_clock") { return mk_wrap(TY_OPT, mk_named(TY_HOST, "WallClock")); }
         return mk_wrap(TY_OPT, mk_named(TY_HOST, "MonotonicClock"));
+    }
+    // std/fs: directory capabilities (STDLIB-V06 P1). A Directory names one directory and its
+    // rights; every operation is relative to one, resolved beneath it by the kernel.
+    if (f == "host_directory") {
+        if (c.fn_name != "main" && !c.in_test) {
+            error_at(c.ctx, e, "CWE-250", "host_directory() issues host authority and may only be called in main or a test; pass the Directory to the code that needs it");
+        }
+        want_args(c, e, 0, 2, f);
+        if (n == 2) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_STR), "host_directory() root");
+            fs_check_rights(c, f, e.kids[1]);
+        }
+        return mk_wrap(TY_OPT, mk_named(TY_HOST, "Directory"));
+    }
+    if (f == "dir_sub") {
+        want_args(c, e, 0, 3, f);
+        if (n == 3) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), "dir_sub() directory");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), "dir_sub() relative path");
+            fs_check_rights(c, f, e.kids[2]);
+        }
+        return mk_wrap(TY_OPT, mk_named(TY_HOST, "Directory"));
+    }
+    if (f == "dir_read" || f == "dir_list") {
+        want_args(c, e, 0, 3, f);
+        if (n == 3) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), f + "() directory");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), f + "() relative path");
+            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), f + "() limit");
+        }
+        if (f == "dir_list") { return mk_wrap(TY_OPT, mk_wrap(TY_LIST, mk_type(TY_TAINT))); }
+        return mk_wrap(TY_OPT, mk_type(TY_TAINT));
+    }
+    if (f == "dir_write" || f == "dir_create") {
+        want_args(c, e, 0, 3, f);
+        if (n == 3) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), f + "() directory");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), f + "() relative path");
+            // Like write_file: trusted text only (CWE-20/CWE-116).
+            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_STR), f + "() data");
+        }
+        return mk_type(TY_INT);
+    }
+    if (f == "dir_make" || f == "dir_remove") {
+        want_args(c, e, 0, 2, f);
+        if (n == 2) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), f + "() directory");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), f + "() relative path");
+        }
+        return mk_type(TY_INT);
+    }
+    if (f == "dir_error") {
+        want_args(c, e, 0, 1, f);
+        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), "dir_error()"); }
+        return mk_type(TY_INT);
+    }
+    if (f == "host_tcp" || f == "host_tcp4" || f == "host_udp" || f == "host_udp4") {
+        // Issuer of network authority (docs/proposals/NETWORK-CLIENT-V0.1.md): main or a
+        // test only, and the address class it grants must be a literal, visible in review.
+        // IPv6 is the only family by default; IPv4 exists only in a --net-ipv4 build.
+        if ((f == "host_tcp4" || f == "host_udp4") && !c.net_ipv4) {
+            error_at(c.ctx, e, "", f + "() needs the IPv4 network family, which is not in this build: Capstan's network library is IPv6 only unless compiled with --net-ipv4 (Schooner allows no IPv4)");
+        }
+        if (c.fn_name != "main" && !c.in_test) {
+            error_at(c.ctx, e, "CWE-250", f + "() issues network authority and may only be called in main or a test; pass the authority to the code that needs it");
+        }
+        want_args(c, e, 0, 5, f);
+        if (n == 5) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_STR), f + "() address");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), f + "() port");
+            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), f + "() byte budget");
+            expect_type(c, e, ty_of(e.kids[3]), mk_type(TY_INT), f + "() live-connection budget");
+            Node reach = e.kids[4];
+            if (reach.k != N_STR || (reach.s != "public" && reach.s != "private" && reach.s != "loopback")) {
+                error_at(c.ctx, reach, "CWE-918", f + "() reach must be the literal \"public\", \"private\" or \"loopback\", so the address class it grants is fixed and visible in review");
+            }
+        }
+        if (f == "host_udp" || f == "host_udp4") { return mk_wrap(TY_OPT, mk_named(TY_HOST, "UdpAuthority")); }
+        return mk_wrap(TY_OPT, mk_named(TY_HOST, "TcpAuthority"));
+    }
+    if (f == "udp_open") {
+        want_args(c, e, 0, 1, f);
+        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "UdpAuthority"), "udp_open() authority"); }
+        return mk_named(TY_HOST, "UdpChannel");
+    }
+    if (f == "udp_send") {
+        want_args(c, e, 0, 3, f);
+        if (n == 3) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "UdpChannel"), "udp_send() channel");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), "udp_send() datagram");
+            expect_type(c, e, ty_of(e.kids[2]), mk_named(TY_HOST, "NetDeadline"), "udp_send() deadline");
+        }
+        return mk_type(TY_INT);
+    }
+    if (f == "net_deadline_after") {
+        want_args(c, e, 0, 2, f);
+        if (n == 2) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "MonotonicClock"), "net_deadline_after() clock");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "net_deadline_after() milliseconds");
+        }
+        return mk_named(TY_HOST, "NetDeadline");
+    }
+    if (f == "net_deadline_left_ms") {
+        want_args(c, e, 0, 1, f);
+        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "NetDeadline"), "net_deadline_left_ms()"); }
+        return mk_type(TY_INT);
+    }
+    if (f == "tcp_connect") {
+        want_args(c, e, 0, 2, f);
+        if (n == 2) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "TcpAuthority"), "tcp_connect() authority");
+            expect_type(c, e, ty_of(e.kids[1]), mk_named(TY_HOST, "NetDeadline"), "tcp_connect() deadline");
+        }
+        return mk_named(TY_HOST, "TcpStream");
+    }
+    if (f == "tcp_send") {
+        want_args(c, e, 0, 3, f);
+        if (n == 3) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "TcpStream"), "tcp_send() stream");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), "tcp_send() bytes");
+            expect_type(c, e, ty_of(e.kids[2]), mk_named(TY_HOST, "NetDeadline"), "tcp_send() deadline");
+        }
+        return mk_type(TY_INT);
+    }
+    if (f == "tcp_receive" || f == "udp_receive") {
+        want_args(c, e, 0, 3, f);
+        if (n == 3) {
+            if (f == "tcp_receive") {
+                expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "TcpStream"), "tcp_receive() stream");
+            } else {
+                expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "UdpChannel"), "udp_receive() channel");
+            }
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), f + "() byte limit");
+            expect_type(c, e, ty_of(e.kids[2]), mk_named(TY_HOST, "NetDeadline"), f + "() deadline");
+            // A remote peer chooses what it sends: the bound must be fixed in review (CWE-789).
+            // Raw network bytes reach only the network library (NS4 of #896): programs receive
+            // authenticated, parsed messages from lib/net/sealed.cap.
+            string here = c.ctx.files[e.file];
+            if (!path_in_dir(here, "lib/net/") && !path_in_dir(here, "tests/net/")) {
+                error_at(c.ctx, e, "CWE-20", f + "() gives raw network bytes and is reserved for the network library (lib/net/); receive authenticated messages through lib/net/sealed.cap");
+            }
+            Node mx = e.kids[1];
+            bool constant = mx.k == N_INT || (mx.k == N_VAR && c.const_types.has(mx.s));
+            if (!constant) {
+                error_at(c.ctx, mx, "CWE-789", f + "() byte limit must be an integer literal or a named constant, so the bound is fixed and visible in review");
+            }
+        }
+        return mk_wrap(TY_OPT, mk_type(TY_TAINT));
+    }
+    if (f == "net_status") {
+        want_args(c, e, 0, 1, f);
+        if (n == 1) {
+            Type t = ty_of(e.kids[0]);
+            if (t.k != TY_ERR && !(t.k == TY_HOST && (t.name == "TcpStream" || t.name == "UdpChannel"))) {
+                error_at(c.ctx, e, "", "net_status() expects a TcpStream or UdpChannel, found " + type_str(t));
+            }
+        }
+        return mk_type(TY_INT);
     }
     if (f == "host_close") {
         want_args(c, e, 0, 1, f);
@@ -2879,6 +3067,12 @@ void check_stmt(Checker c, Node s) {
         if (ex.k == N_CALL && (ex.s == "write_file" || ex.s == "write_html_file" || ex.s == "write_log_file" || ex.s == "write_csv_file")) {
             warn_at(c.ctx, s, "CWE-252", "result of " + ex.s + "() is ignored; check whether the write succeeded");
         }
+        if (ex.k == N_CALL && (ex.s == "dir_write" || ex.s == "dir_create" || ex.s == "dir_make" || ex.s == "dir_remove")) {
+            warn_at(c.ctx, s, "CWE-252", "result of " + ex.s + "() is ignored; a negative result means nothing was changed");
+        }
+        if (ex.k == N_CALL && (ex.s == "tcp_send" || ex.s == "udp_send")) {
+            warn_at(c.ctx, s, "CWE-252", "result of " + ex.s + "() is ignored; a negative HostError means the bytes were not all sent");
+        }
         if (ex.k == N_CALL && ex.s == "display_expect_fd") {
             warn_at(c.ctx, s, "CWE-252", "result of display_expect_fd() is ignored; a negative HostError means no descriptor will be accepted");
         }
@@ -3135,7 +3329,7 @@ void check_policy(Checker c, Node p) {
 
 Checker new_checker(Ctx ctx) {
     return new Checker{
-        ctx: ctx, structs: new Map<Node>(), fns: new Map<Node>(), policies: new Map<Node>(),
+        ctx: ctx, net_ipv4: false, structs: new Map<Node>(), fns: new Map<Node>(), policies: new Map<Node>(),
         policy_ids: new Map<int>(), consts: new Map<Node>(), const_types: new Map<Type>(),
         scopes: new List<Map<Type>>(), depth: 0, ret: mk_type(TY_VOID), loops: 0,
         in_test: false, in_policy: false, denials: new Map<int>(), asserts: 0,
@@ -5891,7 +6085,8 @@ LbVal lb_fresh(LbState s, Node e, int b) {
 // Builtins whose results come from outside the program.
 bool lb_source(string f) {
     return f == "read_file" || f == "read_line" || f == "read_bytes" || f == "args" || f == "secret_env"
-        || f == "workspace_read_file" || f == "display_receive" || f == "display_read_fd";
+        || f == "workspace_read_file" || f == "display_receive" || f == "display_read_fd"
+        || f == "dir_read" || f == "dir_list" || f == "tcp_receive" || f == "udp_receive";
 }
 
 // Types whose values are references to objects (structs, collections, enums, and optionals of them);

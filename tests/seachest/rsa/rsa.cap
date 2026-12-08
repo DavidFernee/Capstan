@@ -1,0 +1,89 @@
+// spec: builtins.crypto
+// RSA signature verification through the public API. tests/seachest/rsa/check.py sends one
+// request per line and checks every answer:
+//
+//   <scheme> <n> <e> <msg> <sig>    (hex; "-" is an empty message) -> "<valid> <approved>" or "error <why>"
+
+int hex_value(int c) {
+    if (c >= 48 && c <= 57) { return c - 48; }
+    if (c >= 97 && c <= 102) { return c - 87; }
+    if (c >= 65 && c <= 70) { return c - 55; }
+    return 0;
+}
+
+// Big-endian bytes of a hex word (an odd length gets a leading zero nibble).
+List<int> hex_bytes(Tainted t) {
+    List<int> out = new List<int>();
+    int n = t.len();
+    int i = 0;
+    if ((n % 2) == 1) {
+        out.push(hex_value(t.at(0)));
+        i = 1;
+    }
+    while (i + 1 < n) {
+        out.push((hex_value(t.at(i)) * 16) + hex_value(t.at(i + 1)));
+        i += 2;
+    }
+    return out;
+}
+
+// The bytes, left-padded with zeros (or cut from the left) to exactly n bytes.
+List<int> fit(List<int> b, int n) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < n; i += 1) {
+        int j = b.len() - n + i;
+        if (j >= 0) { out.push(b[j]); } else { out.push(0); }
+    }
+    return out;
+}
+
+string hex(List<int> bytes) {
+    string digits = "0123456789abcdef";
+    string out = "";
+    for (int i = 0; i < bytes.len(); i += 1) {
+        out = out + digits.slice(bytes[i] >>> 4, (bytes[i] >>> 4) + 1) + digits.slice(bytes[i] & 15, (bytes[i] & 15) + 1);
+    }
+    return out;
+}
+
+List<Tainted> words(Tainted line) {
+    List<Tainted> out = new List<Tainted>();
+    int start = 0;
+    for (int i = 0; i <= line.len(); i += 1) {
+        if (i == line.len() || line.at(i) == 32) {
+            if (i > start) { out.push(line.slice(start, i)); }
+            start = i + 1;
+        }
+    }
+    return out;
+}
+
+List<int> arg(Tainted t) {
+    if (t.len() == 1 && t.at(0) == 45) { return new List<int>(); }
+    return hex_bytes(t);
+}
+
+string tf(bool b) {
+    if (b) { return "true"; }
+    return "false";
+}
+
+void main() {
+    SeachestModule m = seachest_open();
+    while (true) {
+        if (let line = read_line(65536)) {
+            List<Tainted> w = words(line);
+            if (w.len() != 5) {
+                println("bad request");
+            } else {
+                int scheme = w[0].at(0) - 48;
+                match (seachest_rsa_verify(m, scheme, arg(w[1]), arg(w[2]), arg(w[3]), arg(w[4]))) {
+                    case Ok(valid, approved) { println(tf(valid) + " " + tf(approved)); }
+                    case Error(why) { println("error " + why); }
+                }
+            }
+        } else {
+            break;
+        }
+    }
+}
