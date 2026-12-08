@@ -2105,6 +2105,8 @@ List<string> builtin_names() {
     b.push("clock_now_ms"); b.push("display_send"); b.push("display_receive"); b.push("display_status");
     b.push("display_expect_fd"); b.push("display_read_fd");
     b.push("shm_create"); b.push("shm_write_pixels");
+    b.push("host_directory"); b.push("dir_sub"); b.push("dir_read"); b.push("dir_write"); b.push("dir_create");
+    b.push("dir_make"); b.push("dir_remove"); b.push("dir_list"); b.push("dir_error");
     return b;
 }
 
@@ -2129,6 +2131,30 @@ string banned_hint(string name) {
         return "CWE-338|predictable random numbers are not available; a secure random API is on the roadmap";
     }
     return "";
+}
+
+// A rights argument must be a literal fs_rights_ok accepts, so the authority is visible in review.
+void fs_check_rights(Checker c, string f, Node rights) {
+    if (!is_literal_str(rights) || !fs_rights_ok(rights.s)) {
+        error_at(c.ctx, rights, "CWE-732", f + "() rights must be a string literal of read, write, create and list, separated by commas (\"read,list\"), so the authority granted is visible in review");
+    }
+}
+
+// std/fs rights literal: read, write, create and list, comma-separated, each at most once.
+bool fs_rights_ok(string r) {
+    if (r.len() == 0) { return false; }
+    Map<int> seen = new Map<int>();
+    int start = 0;
+    for (int i = 0; i <= r.len(); i += 1) {
+        if (i == r.len() || r.at(i) == ',') {
+            string w = r.slice(start, i);
+            if (w != "read" && w != "write" && w != "create" && w != "list") { return false; }
+            if (seen.has(w)) { return false; }
+            seen.set(w, 1);
+            start = i + 1;
+        }
+    }
+    return true;
 }
 
 bool is_literal_str(Node e) {
@@ -2277,6 +2303,61 @@ Type check_call(Checker c, Node e) {
         want_args(c, e, 0, 0, f);
         if (f == "host_display") { return mk_wrap(TY_OPT, mk_named(TY_HOST, "DisplayConnection")); }
         return mk_wrap(TY_OPT, mk_named(TY_HOST, "MonotonicClock"));
+    }
+    // std/fs: directory capabilities (STDLIB-V06 P1). A Directory names one directory and its
+    // rights; every operation is relative to one, resolved beneath it by the kernel.
+    if (f == "host_directory") {
+        if (c.fn_name != "main" && !c.in_test) {
+            error_at(c.ctx, e, "CWE-250", "host_directory() issues host authority and may only be called in main or a test; pass the Directory to the code that needs it");
+        }
+        want_args(c, e, 0, 2, f);
+        if (n == 2) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_STR), "host_directory() root");
+            fs_check_rights(c, f, e.kids[1]);
+        }
+        return mk_wrap(TY_OPT, mk_named(TY_HOST, "Directory"));
+    }
+    if (f == "dir_sub") {
+        want_args(c, e, 0, 3, f);
+        if (n == 3) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), "dir_sub() directory");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), "dir_sub() relative path");
+            fs_check_rights(c, f, e.kids[2]);
+        }
+        return mk_wrap(TY_OPT, mk_named(TY_HOST, "Directory"));
+    }
+    if (f == "dir_read" || f == "dir_list") {
+        want_args(c, e, 0, 3, f);
+        if (n == 3) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), f + "() directory");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), f + "() relative path");
+            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), f + "() limit");
+        }
+        if (f == "dir_list") { return mk_wrap(TY_OPT, mk_wrap(TY_LIST, mk_type(TY_TAINT))); }
+        return mk_wrap(TY_OPT, mk_type(TY_TAINT));
+    }
+    if (f == "dir_write" || f == "dir_create") {
+        want_args(c, e, 0, 3, f);
+        if (n == 3) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), f + "() directory");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), f + "() relative path");
+            // Like write_file: trusted text only (CWE-20/CWE-116).
+            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_STR), f + "() data");
+        }
+        return mk_type(TY_INT);
+    }
+    if (f == "dir_make" || f == "dir_remove") {
+        want_args(c, e, 0, 2, f);
+        if (n == 2) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), f + "() directory");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), f + "() relative path");
+        }
+        return mk_type(TY_INT);
+    }
+    if (f == "dir_error") {
+        want_args(c, e, 0, 1, f);
+        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), "dir_error()"); }
+        return mk_type(TY_INT);
     }
     if (f == "host_close") {
         want_args(c, e, 0, 1, f);
@@ -2862,6 +2943,9 @@ void check_stmt(Checker c, Node s) {
         }
         if (ex.k == N_CALL && (ex.s == "write_file" || ex.s == "write_html_file" || ex.s == "write_log_file" || ex.s == "write_csv_file")) {
             warn_at(c.ctx, s, "CWE-252", "result of " + ex.s + "() is ignored; check whether the write succeeded");
+        }
+        if (ex.k == N_CALL && (ex.s == "dir_write" || ex.s == "dir_create" || ex.s == "dir_make" || ex.s == "dir_remove")) {
+            warn_at(c.ctx, s, "CWE-252", "result of " + ex.s + "() is ignored; a negative result means nothing was changed");
         }
         if (ex.k == N_CALL && ex.s == "display_expect_fd") {
             warn_at(c.ctx, s, "CWE-252", "result of display_expect_fd() is ignored; a negative HostError means no descriptor will be accepted");
@@ -4957,7 +5041,8 @@ LbVal lb_fresh(LbState s, Node e, int b) {
 // Builtins whose results come from outside the program.
 bool lb_source(string f) {
     return f == "read_file" || f == "read_line" || f == "read_bytes" || f == "args" || f == "secret_env"
-        || f == "workspace_read_file" || f == "display_receive" || f == "display_read_fd";
+        || f == "workspace_read_file" || f == "display_receive" || f == "display_read_fd"
+        || f == "dir_read" || f == "dir_list";
 }
 
 // Types whose values are references to objects (structs, collections, enums, and optionals of them);

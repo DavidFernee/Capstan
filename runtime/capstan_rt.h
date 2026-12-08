@@ -30,6 +30,7 @@
 #include <setjmp.h>
 #include <sys/stat.h>
 #include <fcntl.h>
+#include <dirent.h>
 #include <unistd.h>
 #include <time.h>
 #include <poll.h>
@@ -1628,7 +1629,7 @@ static bool cap_secret_eq(CapStr *a, CapStr *b) { return cap_ct_eq(a->data, a->l
 #define CAP_HOST_MAX_TIMEOUT_MS    60000
 #define CAP_HOST_MAX_SHM           ((int64_t)1 << 30)
 
-enum { CAP_HK_DISPLAY = 1, CAP_HK_SHM_AUTH, CAP_HK_SHM, CAP_HK_CLOCK };
+enum { CAP_HK_DISPLAY = 1, CAP_HK_SHM_AUTH, CAP_HK_SHM, CAP_HK_CLOCK, CAP_HK_DIR };
 typedef struct CapHost {
     int kind;
     int fd;              /* -1 once closed; never exposed */
@@ -1989,6 +1990,349 @@ static int64_t cap_shm_write_pixels(CapHost *m, int64_t offset, CapList *px, int
     return 0;
 #else
     return CAP_HE_UNSUPPORTED;
+#endif
+}
+
+/* ------------------------------------------------------------------ */
+/* Directory capabilities (std/fs, STDLIB-V06 P1)                        */
+/* ------------------------------------------------------------------ */
+/* A Directory is an O_PATH descriptor of one directory plus its rights.
+   Every operation names a file relative to it, and the kernel resolves the
+   name beneath it with no symlink, magic link or mount crossing (openat2,
+   RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS |
+   RESOLVE_NO_XDEV). A sub-directory capability carries at most its parent's
+   rights, and closing a Directory revokes every Directory made from it. The
+   last error of a call that returns none is kept in the handle for
+   dir_error(). Linux only: elsewhere host_directory gives none, and
+   without openat2 the operations fail closed with UNSUPPORTED. */
+#define CAP_FS_READ    1
+#define CAP_FS_WRITE   2
+#define CAP_FS_CREATE  4
+#define CAP_FS_LIST    8
+#define CAP_HE_FS_DENIED       (-20)
+#define CAP_HE_FS_NOT_FOUND    (-21)
+#define CAP_HE_FS_EXISTS       (-22)
+#define CAP_HE_FS_NOT_REGULAR  (-23)
+#define CAP_FS_MAX_LIST        (1 << 20)
+
+/* The rights a literal such as "read,write" names, or -1 if it names none or
+   something else (the checker makes that unreachable). */
+static int64_t cap_fs_rights(CapStr *r) {
+    int64_t bits = 0, start = 0;
+    for (int64_t i = 0; i <= r->len; i++) {
+        if (i == r->len || r->data[i] == ',') {
+            int64_t n = i - start;
+            const char *w = r->data + start;
+            if (n == 4 && memcmp(w, "read", 4) == 0) bits |= CAP_FS_READ;
+            else if (n == 5 && memcmp(w, "write", 5) == 0) bits |= CAP_FS_WRITE;
+            else if (n == 6 && memcmp(w, "create", 6) == 0) bits |= CAP_FS_CREATE;
+            else if (n == 4 && memcmp(w, "list", 4) == 0) bits |= CAP_FS_LIST;
+            else return -1;
+            start = i + 1;
+        }
+    }
+    return bits;
+}
+
+/* 0 if d and every Directory it was made from are open; otherwise the error. */
+static int64_t cap_dir_live(CapHost *d) {
+    cap_host_kind(d, CAP_HK_DIR);
+    for (CapHost *h = d; h; h = h->auth) {
+        if (h->status) return CAP_HE_INVALID_CAPABILITY;
+        if (h->fd < 0) return CAP_HE_INVALID_CAPABILITY;
+    }
+    return 0;
+}
+
+/* Record err as d's last error and return it. */
+static int64_t cap_dir_fail(CapHost *d, int64_t err) { d->live = err; return err; }
+
+static int64_t cap_dir_errno(int e) {
+    if (e == ENOENT || e == ENOTDIR) return CAP_HE_FS_NOT_FOUND;
+    if (e == EEXIST || e == ENOTEMPTY) return CAP_HE_FS_EXISTS;
+    if (e == EACCES || e == EPERM || e == EROFS) return CAP_HE_FS_DENIED;
+    if (e == ELOOP || e == EXDEV || e == EAGAIN) return CAP_HE_FS_DENIED;   /* refused resolution */
+    if (e == ENOSYS || e == EOPNOTSUPP) return CAP_HE_UNSUPPORTED;
+    if (e == EFBIG || e == ENOSPC || e == EDQUOT || e == ENAMETOOLONG) return CAP_HE_LIMIT_EXCEEDED;
+    return CAP_HE_PLATFORM_FAILURE;
+}
+
+#if defined(__linux__) && defined(O_PATH) && defined(CAP_RESOLVE_BENEATH) && defined(CAP_RESOLVE_NO_SYMLINKS) && defined(CAP_RESOLVE_NO_XDEV)
+#define CAP_FS_SUPPORTED 1
+#define CAP_FS_RESOLVE (CAP_RESOLVE_BENEATH | CAP_RESOLVE_NO_SYMLINKS | CAP_RESOLVE_NO_MAGICLINKS | CAP_RESOLVE_NO_XDEV)
+
+/* Open rel (a validated relative path, or "" for d itself) beneath d. */
+static int cap_dir_open_beneath(CapHost *d, CapStr *rel, uint64_t flags) {
+    if (rel->len == 0) return cap_openat2_checked(d->fd, ".", flags, CAP_FS_RESOLVE);
+    return cap_openat2_checked(d->fd, rel->data, flags, CAP_FS_RESOLVE);
+}
+
+/* Split rel into its directory part (opened beneath d, O_RDONLY|O_DIRECTORY,
+   so it can be fsynced) and its last segment. -1 and errno on failure. */
+static int cap_dir_open_parent(CapHost *d, CapStr *rel, const char **name) {
+    int64_t cut = -1;
+    for (int64_t i = 0; i < rel->len; i++) if (rel->data[i] == '/') cut = i;
+    *name = rel->data + cut + 1;
+    if (cut < 0) return cap_openat2_checked(d->fd, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC, CAP_FS_RESOLVE);
+    CapStr *dir = cap_str_new(rel->data, cut);
+    /* RESOLVE_NO_SYMLINKS refuses a symlink at every component, the last included (ELOOP). */
+    return cap_openat2_checked(d->fd, dir->data, O_RDONLY | O_DIRECTORY | O_CLOEXEC, CAP_FS_RESOLVE);
+}
+#endif
+
+static CapHost *cap_host_directory(CapStr *root, CapStr *rights) {
+#if defined(CAP_FS_SUPPORTED)
+    int64_t bits = cap_fs_rights(rights);
+    if (bits <= 0) return NULL;
+    int64_t fd = cap_workspace_open(root);
+    if (fd < 0) return NULL;
+    CapHost *h = cap_host_new(CAP_HK_DIR);
+    h->fd = (int)fd; h->size = bits; h->live = 0;
+    return h;
+#else
+    (void)root; (void)rights;
+    return NULL;
+#endif
+}
+
+/* The error of d's last failed operation, 0 if none failed, or d's own error. */
+static int64_t cap_dir_error(CapHost *d) {
+    int64_t live = cap_dir_live(d);
+    return live ? live : d->live;
+}
+
+static CapHost *cap_dir_sub(CapHost *d, CapStr *rel, CapStr *rights) {
+    if (cap_dir_live(d)) { cap_dir_fail(d, CAP_HE_INVALID_CAPABILITY); return NULL; }
+    int64_t bits = cap_fs_rights(rights);
+    if (bits <= 0) { cap_dir_fail(d, CAP_HE_INVALID_ARGUMENT); return NULL; }
+    if ((bits & ~d->size) != 0) { cap_dir_fail(d, CAP_HE_FS_DENIED); return NULL; }   /* attenuate only */
+    if (!cap_workspace_components_ok(rel, false)) { cap_dir_fail(d, CAP_HE_INVALID_ARGUMENT); return NULL; }
+#if defined(CAP_FS_SUPPORTED)
+    int fd = cap_dir_open_beneath(d, rel, O_PATH | O_DIRECTORY | O_CLOEXEC);
+    if (fd < 0) { cap_dir_fail(d, cap_dir_errno(errno)); return NULL; }
+    CapHost *h = cap_host_new(CAP_HK_DIR);
+    h->fd = fd; h->size = bits; h->live = 0; h->auth = d;
+    d->live = 0;
+    return h;
+#else
+    cap_dir_fail(d, CAP_HE_UNSUPPORTED);
+    return NULL;
+#endif
+}
+
+/* The bytes of the regular file rel beneath d, at most max of them, or none
+   (dir_error says why). FIFOs, devices, sockets, directories, symlinks and
+   files with more than one link are refused, never read, so a read cannot
+   block on a writer (STDLIB-V06 finding 11). */
+static CapStr *cap_dir_read(CapHost *d, CapStr *rel, int64_t max, int64_t loc) {
+    if (CAP_UNLIKELY(max < 0 || max > CAP_READ_FILE_MAX_BYTES))
+        cap_panic("dir_read() limit outside 0..2^30", "CWE-789", loc);
+    if (cap_dir_live(d)) { cap_dir_fail(d, CAP_HE_INVALID_CAPABILITY); return NULL; }
+    if (!(d->size & CAP_FS_READ)) { cap_dir_fail(d, CAP_HE_FS_DENIED); return NULL; }
+    if (!cap_workspace_components_ok(rel, false)) { cap_dir_fail(d, CAP_HE_INVALID_ARGUMENT); return NULL; }
+#if defined(CAP_FS_SUPPORTED)
+    int fd = cap_dir_open_beneath(d, rel, O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0) { cap_dir_fail(d, cap_dir_errno(errno)); return NULL; }
+    struct stat st;
+    if (fstat(fd, &st) != 0) { close(fd); cap_dir_fail(d, CAP_HE_PLATFORM_FAILURE); return NULL; }
+    close(fd);
+    if (!S_ISREG(st.st_mode) || st.st_nlink != 1) { cap_dir_fail(d, CAP_HE_FS_NOT_REGULAR); return NULL; }
+    if (st.st_size > max) { cap_dir_fail(d, CAP_HE_LIMIT_EXCEEDED); return NULL; }
+    /* The read itself is workspace_read_file's: the inode is pinned and must not
+       change while it is read. */
+    CapStr *got = cap_workspace_read_file(d->fd, rel, max, loc);
+    if (!got) { cap_dir_fail(d, CAP_HE_PLATFORM_FAILURE); return NULL; }
+    d->live = 0;
+    return got;
+#else
+    cap_dir_fail(d, CAP_HE_UNSUPPORTED);
+    return NULL;
+#endif
+}
+
+#if defined(CAP_FS_SUPPORTED)
+/* Write data to a fresh temporary file in the directory pdir, fsync it, and
+   give its name in tmp (at least 40 bytes). 0 or an error. */
+static int64_t cap_dir_write_temp(int pdir, CapStr *data, mode_t mode, char *tmp) {
+    static uint64_t counter = 0;
+    int fd = -1;
+    for (int attempt = 0; attempt < 16 && fd < 0; attempt++) {
+        struct timespec ts;
+        clock_gettime(CLOCK_MONOTONIC, &ts);
+        snprintf(tmp, 40, ".capstan-%lx-%llx-%x", (unsigned long)getpid(),
+                 (unsigned long long)(++counter ^ (uint64_t)ts.tv_nsec), (unsigned)attempt);
+        fd = openat(pdir, tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode);
+        if (fd < 0 && errno != EEXIST) return cap_dir_errno(errno);
+    }
+    if (fd < 0) return CAP_HE_FS_EXISTS;
+    int64_t done = 0;
+    while (done < data->len) {
+        ssize_t w = write(fd, data->data + done, (size_t)(data->len - done));
+        if (w < 0 && errno == EINTR) continue;
+        if (w <= 0) { int e = errno; close(fd); unlinkat(pdir, tmp, 0); return cap_dir_errno(e); }
+        done += (int64_t)w;
+    }
+    if (fsync(fd) != 0) { int e = errno; close(fd); unlinkat(pdir, tmp, 0); return cap_dir_errno(e); }
+    if (close(fd) != 0) { int e = errno; unlinkat(pdir, tmp, 0); return cap_dir_errno(e); }
+    return 0;
+}
+#endif
+
+/* Replace (or, with the create right, create) the regular file rel beneath d
+   with exactly data: written to a temporary file in the same directory,
+   fsynced, renamed over the target, and the directory fsynced. Readers see the
+   old content or the new, never part of either. 0 or a negative error. */
+static int64_t cap_dir_write(CapHost *d, CapStr *rel, CapStr *data) {
+    if (cap_dir_live(d)) return cap_dir_fail(d, CAP_HE_INVALID_CAPABILITY);
+    if (!cap_workspace_components_ok(rel, false)) return cap_dir_fail(d, CAP_HE_INVALID_ARGUMENT);
+#if defined(CAP_FS_SUPPORTED)
+    const char *name;
+    int pdir = cap_dir_open_parent(d, rel, &name);
+    if (pdir < 0) return cap_dir_fail(d, cap_dir_errno(errno));
+    struct stat st;
+    mode_t mode = 0644;
+    if (fstatat(pdir, name, &st, AT_SYMLINK_NOFOLLOW) == 0) {
+        if (!S_ISREG(st.st_mode) || st.st_nlink != 1) { close(pdir); return cap_dir_fail(d, CAP_HE_FS_NOT_REGULAR); }
+        if (!(d->size & CAP_FS_WRITE)) { close(pdir); return cap_dir_fail(d, CAP_HE_FS_DENIED); }
+        mode = st.st_mode & 0777;
+    } else if (errno == ENOENT) {
+        if (!(d->size & CAP_FS_CREATE)) { close(pdir); return cap_dir_fail(d, CAP_HE_FS_DENIED); }
+    } else {
+        int e = errno; close(pdir); return cap_dir_fail(d, cap_dir_errno(e));
+    }
+    char tmp[40];
+    int64_t err = cap_dir_write_temp(pdir, data, mode, tmp);
+    if (err) { close(pdir); return cap_dir_fail(d, err); }
+    if (renameat(pdir, tmp, pdir, name) != 0) {
+        int e = errno; unlinkat(pdir, tmp, 0); close(pdir); return cap_dir_fail(d, cap_dir_errno(e));
+    }
+    int synced = fsync(pdir);
+    close(pdir);
+    if (synced != 0) return cap_dir_fail(d, CAP_HE_PLATFORM_FAILURE);
+    d->live = 0;
+    return 0;
+#else
+    (void)data;
+    return cap_dir_fail(d, CAP_HE_UNSUPPORTED);
+#endif
+}
+
+/* Create the regular file rel beneath d with exactly data, failing with
+   EXISTS if anything is already there: the content is complete before the
+   name appears (link of a fsynced temporary, which never replaces). */
+static int64_t cap_dir_create(CapHost *d, CapStr *rel, CapStr *data) {
+    if (cap_dir_live(d)) return cap_dir_fail(d, CAP_HE_INVALID_CAPABILITY);
+    if (!(d->size & CAP_FS_CREATE)) return cap_dir_fail(d, CAP_HE_FS_DENIED);
+    if (!cap_workspace_components_ok(rel, false)) return cap_dir_fail(d, CAP_HE_INVALID_ARGUMENT);
+#if defined(CAP_FS_SUPPORTED)
+    const char *name;
+    int pdir = cap_dir_open_parent(d, rel, &name);
+    if (pdir < 0) return cap_dir_fail(d, cap_dir_errno(errno));
+    char tmp[40];
+    int64_t err = cap_dir_write_temp(pdir, data, 0644, tmp);
+    if (err) { close(pdir); return cap_dir_fail(d, err); }
+    int linked = linkat(pdir, tmp, pdir, name, 0);
+    int e = errno;
+    unlinkat(pdir, tmp, 0);
+    if (linked != 0) { close(pdir); return cap_dir_fail(d, cap_dir_errno(e)); }
+    int synced = fsync(pdir);
+    close(pdir);
+    if (synced != 0) return cap_dir_fail(d, CAP_HE_PLATFORM_FAILURE);
+    d->live = 0;
+    return 0;
+#else
+    (void)data;
+    return cap_dir_fail(d, CAP_HE_UNSUPPORTED);
+#endif
+}
+
+/* Make the directory rel beneath d (its parent must exist). */
+static int64_t cap_dir_make(CapHost *d, CapStr *rel) {
+    if (cap_dir_live(d)) return cap_dir_fail(d, CAP_HE_INVALID_CAPABILITY);
+    if (!(d->size & CAP_FS_CREATE)) return cap_dir_fail(d, CAP_HE_FS_DENIED);
+    if (!cap_workspace_components_ok(rel, false)) return cap_dir_fail(d, CAP_HE_INVALID_ARGUMENT);
+#if defined(CAP_FS_SUPPORTED)
+    const char *name;
+    int pdir = cap_dir_open_parent(d, rel, &name);
+    if (pdir < 0) return cap_dir_fail(d, cap_dir_errno(errno));
+    int made = mkdirat(pdir, name, 0755);
+    int e = errno;
+    if (made == 0) made = fsync(pdir);
+    close(pdir);
+    if (made != 0) return cap_dir_fail(d, cap_dir_errno(e));
+    d->live = 0;
+    return 0;
+#else
+    return cap_dir_fail(d, CAP_HE_UNSUPPORTED);
+#endif
+}
+
+/* Remove the regular file rel beneath d: never a directory, never recursive. */
+static int64_t cap_dir_remove(CapHost *d, CapStr *rel) {
+    if (cap_dir_live(d)) return cap_dir_fail(d, CAP_HE_INVALID_CAPABILITY);
+    if (!(d->size & CAP_FS_WRITE)) return cap_dir_fail(d, CAP_HE_FS_DENIED);
+    if (!cap_workspace_components_ok(rel, false)) return cap_dir_fail(d, CAP_HE_INVALID_ARGUMENT);
+#if defined(CAP_FS_SUPPORTED)
+    const char *name;
+    int pdir = cap_dir_open_parent(d, rel, &name);
+    if (pdir < 0) return cap_dir_fail(d, cap_dir_errno(errno));
+    struct stat st;
+    if (fstatat(pdir, name, &st, AT_SYMLINK_NOFOLLOW) != 0) { int e = errno; close(pdir); return cap_dir_fail(d, cap_dir_errno(e)); }
+    if (!S_ISREG(st.st_mode)) { close(pdir); return cap_dir_fail(d, CAP_HE_FS_NOT_REGULAR); }
+    int gone = unlinkat(pdir, name, 0);
+    int e = errno;
+    if (gone == 0) gone = fsync(pdir);
+    close(pdir);
+    if (gone != 0) return cap_dir_fail(d, cap_dir_errno(e));
+    d->live = 0;
+    return 0;
+#else
+    return cap_dir_fail(d, CAP_HE_UNSUPPORTED);
+#endif
+}
+
+static int cap_dir_name_cmp(const void *a, const void *b) {
+    CapStr *x = (CapStr *)((const CapVal *)a)->p, *y = (CapStr *)((const CapVal *)b)->p;
+    int64_t n = x->len < y->len ? x->len : y->len;
+    int c = memcmp(x->data, y->data, (size_t)n);
+    if (c) return c;
+    return x->len < y->len ? -1 : (x->len > y->len ? 1 : 0);
+}
+
+/* The names in the directory rel beneath d ("" for d itself), sorted by bytes,
+   without "." and "..", as untrusted text; none if there are more than max
+   (1..2^20) or the listing fails (dir_error says why). */
+static CapList *cap_dir_list(CapHost *d, CapStr *rel, int64_t max, int64_t loc) {
+    if (CAP_UNLIKELY(max < 1 || max > CAP_FS_MAX_LIST))
+        cap_panic("dir_list() limit outside 1..2^20", "CWE-789", loc);
+    if (cap_dir_live(d)) { cap_dir_fail(d, CAP_HE_INVALID_CAPABILITY); return NULL; }
+    if (!(d->size & CAP_FS_LIST)) { cap_dir_fail(d, CAP_HE_FS_DENIED); return NULL; }
+    if (rel->len > 0 && !cap_workspace_components_ok(rel, false)) { cap_dir_fail(d, CAP_HE_INVALID_ARGUMENT); return NULL; }
+#if defined(CAP_FS_SUPPORTED)
+    int fd = cap_dir_open_beneath(d, rel, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (fd < 0) { cap_dir_fail(d, cap_dir_errno(errno)); return NULL; }
+    DIR *dir = fdopendir(fd);
+    if (!dir) { int e = errno; close(fd); cap_dir_fail(d, cap_dir_errno(e)); return NULL; }
+    /* Names go straight into the managed list, which the collector sees (a
+       malloc'd array of managed strings would not keep them alive). */
+    CapList *l = cap_list_new();
+    struct dirent *ent;
+    errno = 0;
+    while ((ent = readdir(dir)) != NULL) {
+        if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) { errno = 0; continue; }
+        if (l->len == max) { closedir(dir); cap_dir_fail(d, CAP_HE_LIMIT_EXCEEDED); return NULL; }
+        cap_list_push(l, cap_vp(cap_str_new(ent->d_name, (int64_t)strlen(ent->d_name))));
+        errno = 0;
+    }
+    int e = errno;
+    closedir(dir);
+    if (e) { cap_dir_fail(d, cap_dir_errno(e)); return NULL; }
+    if (l->len > 1) qsort(l->items, (size_t)l->len, sizeof *l->items, cap_dir_name_cmp);
+    d->live = 0;
+    return l;
+#else
+    cap_dir_fail(d, CAP_HE_UNSUPPORTED);
+    return NULL;
 #endif
 }
 
