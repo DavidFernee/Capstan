@@ -1,0 +1,11 @@
+// expect: CWE-613
+// spec: decl.generic auth.grant
+// Instances are checked like hand-written structs: a grant cannot be stored through a type argument.
+struct User { int id; }
+policy Owner(User u) { return u.id == 1; }
+test "denied" { assert_denied Owner(new User{id: 2}); }
+struct Box<T> { T value; }
+protected(Owner) void keep(Grant<Owner> g, User u) {
+    Box<Grant<Owner>> b = new Box<Grant<Owner>>{value: g};
+}
+int main() { return 0; }

@@ -220,9 +220,50 @@ class Parser:
         name = self.ident()
         if name in GENERIC_WORDS:
             self.eat("<"); self.parse_type(); self.eat(">")
+        elif self.at("<"):
+            self.skip_type_args()
         if self.at("?"):
             self.p += 1
         return name
+
+    # Generics are erased: stage 0 is untyped, so `Box<int>`, `first<int>(...)` and the type
+    # parameters of `struct Box<T>` and `T first<T>(...)` are skipped (same rule as the parser).
+    def skip_type_args(self):
+        self.eat("<")
+        while not self.at(">"):
+            self.parse_type()
+            if not self.at(">"):
+                self.eat(",")
+        self.eat(">")
+
+    def skip_type_params(self):
+        if self.at("<"):
+            self.p += 1
+            while not self.at(">"):
+                self.ident()
+                if not self.at(">"):
+                    self.eat(",")
+            self.eat(">")
+
+    def type_args_end(self, off):
+        if not self.at("<", off):
+            return -1
+        depth = 0
+        i = off
+        while i < off + 64:
+            tk = self.peek(i)
+            if tk.kind == "eof":
+                return -1
+            if self.at("<", i):
+                depth += 1
+            elif self.at(">", i):
+                depth -= 1
+                if depth == 0:
+                    return i + 1
+            elif not (self.at(",", i) or self.at("?", i) or (tk.kind == "id" and (tk.text in TYPE_WORDS or tk.text[:1].isupper()))):
+                return -1
+            i += 1
+        return -1
 
     def is_decl_start(self):
         tk = self.peek()
@@ -231,6 +272,9 @@ class Parser:
         if tk.text in TYPE_WORDS:
             return True
         if tk.text in GENERIC_WORDS and self.at("<", 1):
+            return True
+        end = self.type_args_end(1)
+        if end > 0 and (self.peek(end).kind == "id" or (self.at("?", end) and self.peek(end + 1).kind == "id")):
             return True
         nxt = self.peek(1)
         if nxt.kind == "id":
@@ -318,6 +362,7 @@ class Parser:
         if self.at("struct"):
             self.p += 1
             name = self.ident()
+            self.skip_type_params()
             self.eat("{")
             fields = []
             while not self.at("}"):
@@ -356,6 +401,7 @@ class Parser:
             self.eat("("); self.ident(); self.eat(")")
         self.parse_type()
         name = self.ident()
+        self.skip_type_params()
         ps = self.params()
         return ("fn", name, ps, self.block())
 
@@ -568,6 +614,8 @@ class Parser:
                 self.eat("<"); self.parse_type(); self.eat(">")
                 self.eat("("); self.eat(")")
                 return ("lit", "[]" if name == "List" else "{}")
+            if self.at("<"):
+                self.skip_type_args()
             self.eat("{")
             inits = []
             while not self.at("}"):
@@ -584,6 +632,10 @@ class Parser:
             return ("authorize", name, self.args())
         if tk.kind == "id":
             self.p += 1
+            end = self.type_args_end(0)
+            if end > 0 and self.at("(", end):
+                self.skip_type_args()
+                return ("call", tk.text, self.args())
             if self.at("("):
                 return ("call", tk.text, self.args())
             return ("var", tk.text)
@@ -992,7 +1044,13 @@ class Gen:
                 if x[2] not in METHODS:
                     return user
                 t = self.fresh()
-                return f"(_mcall({t}, {x[2]!r}{''.join(', ' + self.e(a) for a in x[3])}) if isinstance(({t} := {recv}), _Struct) else {METHODS[x[2]](t, [self.e(a) for a in x[3]])})"
+                try:
+                    builtin = METHODS[x[2]](t, [self.e(a) for a in x[3]])
+                except IndexError:
+                    # A user method sharing a built-in method's name with fewer arguments
+                    # (`box.get()`): the receiver is always a struct, so the built-in arm is dead.
+                    builtin = "None"
+                return f"(_mcall({t}, {x[2]!r}{''.join(', ' + self.e(a) for a in x[3])}) if isinstance(({t} := {recv}), _Struct) else {builtin})"
             return METHODS[x[2]](self.e(x[1]), [self.e(a) for a in x[3]])
         if k == "call":
             fn = ("b_" if x[1] in BUILTINS else "fn_") + x[1]
