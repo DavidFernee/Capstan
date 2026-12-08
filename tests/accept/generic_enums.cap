@@ -1,0 +1,28 @@
+// spec: decl.generic types.enum
+// Generic enums: Option<T> and Result<T, E>, values written with their type arguments,
+// matched like any enum, and passed to a generic function.
+enum Option<T> { Some(T value), Nothing }
+enum Result<T, E> { Ok(T value), Err(E error) }
+
+Result<int, string> parse_digit(int c) {
+    if (c >= '0' && c <= '9') { return Result<int, string>.Ok(c - '0'); }
+    return Result<int, string>.Err("not a digit: " + char_str(c));
+}
+
+T unwrap_or<T>(Option<T> o, T fallback) {
+    match (o) {
+        case Some(v) { return v; }
+        case Nothing { return fallback; }
+    }
+}
+
+int main() {
+    Result<int, string> a = parse_digit('7');
+    Result<int, string> b = parse_digit('x');
+    match (a) { case Ok(v) { println(int_to_str(v)); } case Err(e) { println(e); } }
+    match (b) { case Ok(v) { println(int_to_str(v)); } case Err(e) { println(e); } }
+    Option<string> name = Option<string>.Some("ada");
+    Option<string> none_yet = Option<string>.Nothing;
+    println(unwrap_or<string>(name, "?") + " " + unwrap_or<string>(none_yet, "?"));
+    return 0;
+}

@@ -165,6 +165,72 @@ bool is_generic_word(string s) {
     return s == "List" || s == "Map" || s == "Grant";
 }
 
+// ---- generics -------------------------------------------------------------------
+// `struct Box<T> { ... }`, `T first<T>(List<T> xs) { ... }`, `Box<int>` and `first<int>(xs)`.
+// In an expression, `name<...>(` is a generic call only when the tokens between the brackets
+// can only be types: type words, identifiers beginning with a capital letter, `<`, `>`, `,`
+// and `?` (the rule C# uses). `f(a < b, c > (d))` stays two comparisons.
+
+bool type_token(Token t) {
+    if (t.k != T_ID) { return false; }
+    if (is_type_word(t.s)) { return true; }
+    int c = t.s.at(0);
+    return c >= 'A' && c <= 'Z';
+}
+
+// The offset just after the `>` closing a type-argument list that opens at offset `off`, or -1.
+int type_args_end(Parser p, int off) {
+    if (!at_k(p, off, "<")) { return -1; }
+    int depth = 0;
+    int i = off;
+    while (i < off + 64) {
+        Token t = ahead(p, i);
+        if (t.k == T_EOF) { return -1; }
+        if (at_k(p, i, "<")) {
+            depth += 1;
+        } else if (at_k(p, i, ">")) {
+            depth -= 1;
+            if (depth == 0) { return i + 1; }
+        } else if (!(at_k(p, i, ",") || at_k(p, i, "?") || type_token(t))) {
+            return -1;
+        }
+        i += 1;
+    }
+    return -1;
+}
+
+// Type arguments `<A, B>` as N_TYPEARG nodes carrying the types.
+void parse_type_args(Parser p, Node into) {
+    expect(p, "<");
+    while (!at(p, ">") && !is_eof(p) && !p.failed) {
+        Node ta = node_here(p, N_TYPEARG);
+        ta.ty = parse_type(p);
+        into.kids.push(ta);
+        if (!at(p, ">")) { expect(p, ","); }
+    }
+    expect(p, ">");
+}
+
+// Type parameters `<T, U>` of a generic declaration, as N_TYPEARG nodes carrying the names.
+List<Node> parse_type_params(Parser p) {
+    List<Node> out = new List<Node>();
+    if (!at(p, "<")) { return out; }
+    advance(p);
+    while (!at(p, ">") && !is_eof(p) && !p.failed) {
+        Node tp = node_here(p, N_TYPEARG);
+        tp.s = expect_ident(p);
+        out.push(tp);
+        if (out.len() > 8) {
+            parse_fail(p, "a generic declaration takes at most 8 type parameters");
+            return out;
+        }
+        if (!at(p, ">")) { expect(p, ","); }
+    }
+    expect(p, ">");
+    if (out.len() == 0) { parse_fail(p, "a generic declaration needs at least one type parameter"); }
+    return out;
+}
+
 Type parse_type(Parser p) {
     string name = expect_ident(p);
     Type t = mk_type(TY_ERR);
@@ -201,6 +267,14 @@ Type parse_type(Parser p) {
         t = mk_named(TY_GRANT, pol);
     } else {
         t = mk_named(TY_STRUCT, name);
+        if (at(p, "<")) {
+            advance(p);
+            while (!at(p, ">") && !is_eof(p) && !p.failed) {
+                t.args.push(parse_type(p));
+                if (!at(p, ">")) { expect(p, ","); }
+            }
+            expect(p, ">");
+        }
     }
     if (at(p, "?")) {
         advance(p);
@@ -214,6 +288,10 @@ bool is_decl_start(Parser p) {
     if (t.k != T_ID) { return false; }
     if (is_type_word(t.s)) { return true; }
     if (is_generic_word(t.s) && at_k(p, 1, "<")) { return true; }
+    if (at_k(p, 1, "<")) {
+        int end = type_args_end(p, 1);
+        if (end > 0 && (ahead(p, end).k == T_ID || (at_k(p, end, "?") && ahead(p, end + 1).k == T_ID))) { return true; }
+    }
     if (ahead(p, 1).k == T_ID) { return true; }
     if (at_k(p, 1, "?") && ahead(p, 2).k == T_ID) { return true; }
     return false;
@@ -403,6 +481,7 @@ Node parse_primary(Parser p) {
             return nw;
         }
         nw.s = expect_ident(p);
+        if (at(p, "<")) { parse_type_args(p, nw); }
         expect(p, "{");
         while (!at(p, "}") && !is_eof(p)) {
             Token ft = cur(p);
@@ -424,6 +503,23 @@ Node parse_primary(Parser p) {
     }
     if (t.k == T_ID) {
         advance(p);
+        if (at(p, "<")) {
+            int end = type_args_end(p, 0);
+            if (end > 0 && at_k(p, end, ".")) {
+                // `Result<int, string>.Ok(1)`: a value of a generic enum's instance.
+                Node genum = tok_node(N_VAR, t.s, t);
+                parse_type_args(p, genum);
+                return genum;
+            }
+            if (end > 0 && at_k(p, end, "(")) {
+                Node gcall = tok_node(N_CALL, t.s, t);
+                Node holder = mk_node(N_BLOCK, t.file, t.line);
+                parse_type_args(p, holder);
+                parse_args(p, gcall);
+                for (int gi = 0; gi < holder.kids.len(); gi += 1) { gcall.kids.push(holder.kids[gi]); }
+                return gcall;
+            }
+        }
         if (at(p, "(")) {
             Node call = tok_node(N_CALL, t.s, t);
             parse_args(p, call);
@@ -712,6 +808,8 @@ Node parse_decl(Parser p) {
         }
         advance(p);
         en.s = expect_ident(p);
+        List<Node> etp = parse_type_params(p);
+        for (int ep = 0; ep < etp.len(); ep += 1) { en.kids.push(etp[ep]); }
         expect(p, "{");
         while (!at(p, "}") && !is_eof(p)) {
             Node v = node_here(p, N_VARIANT);
@@ -782,6 +880,8 @@ Node parse_decl(Parser p) {
         }
         expect(p, "struct");
         st.s = expect_ident(p);
+        List<Node> stp = parse_type_params(p);
+        for (int sp = 0; sp < stp.len(); sp += 1) { st.kids.push(stp[sp]); }
         expect(p, "{");
         while (!at(p, "}") && !is_eof(p)) {
             bool private_field = false;
@@ -805,11 +905,19 @@ Node parse_decl(Parser p) {
                 fn.s = st.s + "__" + fd.s;
                 Node self = mk_node(N_PARAM, fd.file, fd.line);
                 self.s = "self";
-                self.ty = mk_named(TY_STRUCT, st.s);
+                Type self_ty = mk_named(TY_STRUCT, st.s);
+                self.ty = self_ty;
                 fn.kids.push(self);
                 fn.n = 1;
                 parse_params(p, fn);
                 fn.kids.push(parse_block(p));
+                // A method of a generic struct is generic in the struct's parameters.
+                for (int mp = 0; mp < stp.len(); mp += 1) {
+                    Node mtp = mk_node(N_TYPEARG, stp[mp].file, stp[mp].line);
+                    mtp.s = stp[mp].s;
+                    fn.kids.push(mtp);
+                    self_ty.args.push(mk_named(TY_STRUCT, stp[mp].s));
+                }
                 p.extra.push(fn);
             } else {
                 expect(p, ";");
@@ -896,8 +1004,10 @@ Node parse_decl(Parser p) {
     }
     fn.ty = parse_type(p);
     fn.s = expect_ident(p);
+    List<Node> ftp = parse_type_params(p);
     parse_params(p, fn);
     fn.kids.push(parse_block(p));
+    for (int fp = 0; fp < ftp.len(); fp += 1) { fn.kids.push(ftp[fp]); }
     return fn;
 }
 

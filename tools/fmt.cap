@@ -85,6 +85,50 @@ bool is_generic_type(string w) {
     return w == "List" || w == "Map" || w == "Grant" || w == "Html";
 }
 
+// The next token at or after i that isn't a comment, or -1.
+int code_after(Layout f, int i) {
+    int j = i;
+    while (j < f.toks.len() && (f.toks[j].k == K_LINE_COMMENT || f.toks[j].k == K_BLOCK_COMMENT)) { j += 1; }
+    if (j >= f.toks.len()) { return -1; }
+    return j;
+}
+
+// A word that can only be a type inside type brackets: a type word or a capitalised name.
+bool type_like_word(Tok t) {
+    if (t.k != K_WORD) { return false; }
+    string w = t.op;
+    if (w == "int" || w == "bool" || w == "string" || w == "void" || w == "Tainted" || w == "Secret" || w == "Html" || w == "LogText" || w == "CsvText") { return true; }
+    int c = w.at(0);
+    return c >= 'A' && c <= 'Z';
+}
+
+// Does the '<' at i open the type arguments or parameters of a user generic (`Box<int> b`,
+// `first<int>(xs)`, `struct Box<T> {`)? The same rule as the compiler's parser.
+bool user_generic_open(Layout f, int i) {
+    int depth = 0;
+    int j = i;
+    int steps = 0;
+    while (j >= 0 && j < f.toks.len() && steps < 64) {
+        Tok t = f.toks[j];
+        if (t.k == K_OP && t.op == "<") {
+            depth += 1;
+        } else if (t.k == K_OP && t.op == ">") {
+            depth -= 1;
+            if (depth == 0) {
+                int n = code_after(f, j + 1);
+                if (n < 0) { return false; }
+                Tok nt = f.toks[n];
+                return nt.k == K_WORD || (nt.k == K_OP && (nt.op == "(" || nt.op == "{" || nt.op == "?" || nt.op == "."));
+            }
+        } else if (!(t.k == K_OP && (t.op == "," || t.op == "?")) && !type_like_word(t) && t.k != K_LINE_COMMENT && t.k != K_BLOCK_COMMENT) {
+            return false;
+        }
+        j += 1;
+        steps += 1;
+    }
+    return false;
+}
+
 bool is_alpha(int c) {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
 }
@@ -359,7 +403,7 @@ void classify(Layout f, int i) {
     int role = R_NONE;
     if (t.k == K_OP) {
         string op = t.op;
-        if (op == "<" && p >= 0 && f.toks[p].k == K_WORD && is_generic_type(f.toks[p].op)) {
+        if (op == "<" && p >= 0 && f.toks[p].k == K_WORD && (is_generic_type(f.toks[p].op) || f.gen > 0 || (!is_keyword(f.toks[p].op) && user_generic_open(f, i)))) {
             role = R_GEN_OPEN;
             f.gen += 1;
         } else if (op == ">" && f.gen > 0) {
@@ -372,6 +416,20 @@ void classify(Layout f, int i) {
         } else if ((op == "++" || op == "--") && value_end(f, p)) {
             role = R_POSTFIX;
         } else if (op == "{") {
+            // `new Box<int>{`: step back over the type arguments to the struct's name.
+            if (p >= 0 && f.roles[p] == R_GEN_CLOSE) {
+                int depth = 0;
+                int q = p;
+                while (q >= 0) {
+                    if (f.roles[q] == R_GEN_CLOSE) { depth += 1; }
+                    if (f.roles[q] == R_GEN_OPEN) {
+                        depth -= 1;
+                        if (depth == 0) { break; }
+                    }
+                    q -= 1;
+                }
+                if (q > 0) { p = code_before(f, q); }
+            }
             int pp = code_before(f, p);
             if (p >= 0 && pp >= 0 && f.toks[p].k == K_WORD && !is_keyword(f.toks[p].op) && f.toks[pp].op == "new") {
                 role = R_STRUCT_OPEN;

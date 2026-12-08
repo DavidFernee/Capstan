@@ -39,10 +39,12 @@ import "keccak.cap";
 import "ct.cap";
 import "hmac.cap";
 import "kdf.cap";
+import "kda.cap";
 import "drbg.cap";
 import "entropy.cap";
 import "gcm.cap";
 import "kw.cap";
+import "cmac.cap";
 import "ecdsa.cap";
 import "mlkem.cap";
 import "mldsa.cap";
@@ -77,10 +79,11 @@ const int SEACHEST_ECDH_P256 = 11;
 const int SEACHEST_ECDH_P384 = 12;
 const int SEACHEST_MLKEM_1024 = 13;
 const int SEACHEST_KEM_HYBRID = 14;
-// The HKDF salts that separate the KEM's derived keys: bytes for the caller, and AES-256-GCM
-// keys that stay in the module (seachest_kem_encapsulate_aead).
-private const string SEACHEST_KEM_LABEL = "Seachest key establishment v1";
-private const string SEACHEST_KEM_AEAD_LABEL = "Seachest AEAD key establishment v1";
+// The algorithm identifiers (in FixedInfo) that separate the KEM's derived keys: bytes for
+// the caller, and AES-256-GCM keys that stay in the module (seachest_kem_encapsulate_aead).
+// v2: the one-step KDF with SHA-384 (8 December 2026); v1 was HKDF.
+private const string SEACHEST_KEM_LABEL = "Seachest key establishment v2";
+private const string SEACHEST_KEM_AEAD_LABEL = "Seachest AEAD key establishment v2";
 
 // --- Bounds ---------------------------------------------------------------------------
 
@@ -143,15 +146,17 @@ const int SEACHEST_CAST_ECDH = 512;
 const int SEACHEST_CAST_MLKEM = 1024;
 const int SEACHEST_CAST_MLDSA = 2048;
 const int SEACHEST_CAST_KW = 4096;
-const int SEACHEST_CAST_ALL = 8191;
-const int SEACHEST_CAST_COUNT = 13;
+const int SEACHEST_CAST_KDA = 8192;
+const int SEACHEST_CAST_CMAC = 16384;
+const int SEACHEST_CAST_ALL = 32767;
+const int SEACHEST_CAST_COUNT = 15;
 
 // Test-only flags for seachest_open_for_failure_test: make every pairwise consistency
 // test fail; feed a stuck noise source into the entropy start-up test.
-const int SEACHEST_FAIL_PCT = 8192;
-const int SEACHEST_FAIL_ENTROPY = 16384;
+const int SEACHEST_FAIL_PCT = 65536;
+const int SEACHEST_FAIL_ENTROPY = 131072;
 // Test-only: when this handle fails, the failure is process-wide, as for a real handle.
-const int SEACHEST_FAIL_PROCESS = 32768;
+const int SEACHEST_FAIL_PROCESS = 262144;
 // seachest_fail_from's cause for a test handle refusing its own set-up (bad known-answer
 // entropy or nonce): a caller's mistake, not a self-test failure, so it stays local.
 const int SEACHEST_FAIL_LOCAL = -1;
@@ -197,6 +202,15 @@ struct SeachestStatus {
 enum SeachestDigest { Ok(List<int> digest, bool approved), Error(string reason) }
 enum SeachestBytes { Ok(List<int> bytes, bool approved), Error(string reason) }
 enum SeachestCheck { Ok(bool valid, bool approved), Error(string reason) }
+
+// An AES-256 key for CMAC (SP 800-38B). For AES-GMAC, use an AEAD key
+// (seachest_gmac): GMAC is GCM with no plaintext, and shares the AEAD key's IV count.
+opaque struct SeachestCmacKey {
+    List<int> key;
+    bool live;
+    bool approved;
+    SeachestModule owner;
+}
 
 opaque struct SeachestMacKey {
     int alg;
@@ -253,6 +267,7 @@ opaque struct SeachestWrapKey {
 }
 
 enum SeachestMacKeyResult { Ok(SeachestMacKey key, bool approved), Error(string reason) }
+enum SeachestCmacKeyResult { Ok(SeachestCmacKey key, bool approved), Error(string reason) }
 enum SeachestWrapKeyResult { Ok(SeachestWrapKey key, bool approved), Error(string reason) }
 enum SeachestAeadKeyResult { Ok(SeachestAeadKey key, bool approved), Error(string reason) }
 enum SeachestSigningKeyResult { Ok(SeachestSigningKey key, bool approved), Error(string reason) }
@@ -550,7 +565,79 @@ void seachest_mac_key_zeroise(SeachestMacKey key) {
     key.live = false;
 }
 
+// --- Message authentication: AES-256-CMAC (SP 800-38B) ---------------------------------
+//
+// Capstan's MAC under the strict ASD list (CRYPTOGRAPHIC-ADMISSIBILITY §1.2). Tags are the
+// full 128 bits; verification compares them in constant time.
+
+// Generate a 32-byte CMAC key from the DRBG.
+SeachestCmacKeyResult seachest_cmac_key_generate(SeachestModule m) {
+    if (!seachest_ready(m, SEACHEST_CAST_CMAC | SEACHEST_CAST_DRBG)) { return SeachestCmacKeyResult.Error(m.reason); }
+    List<int> key = seachest_draw(m, SC_CMAC_KEY_BYTES);
+    if (key.len() != SC_CMAC_KEY_BYTES) { return SeachestCmacKeyResult.Error(seachest_draw_reason(m)); }
+    return SeachestCmacKeyResult.Ok(new SeachestCmacKey{key: key, live: true, approved: seachest_approved(m), owner: m}, seachest_approved(m));
+}
+
+// Import a 32-byte CMAC key.
+SeachestCmacKeyResult seachest_cmac_key_import(SeachestModule m, List<int> key) {
+    if (!seachest_ready(m, SEACHEST_CAST_CMAC)) { return SeachestCmacKeyResult.Error(m.reason); }
+    if (key.len() != SC_CMAC_KEY_BYTES) { return SeachestCmacKeyResult.Error("CMAC key must be 32 bytes"); }
+    if (!seachest_bytes_valid(key)) { return SeachestCmacKeyResult.Error("key is not a list of bytes"); }
+    return SeachestCmacKeyResult.Ok(new SeachestCmacKey{key: sc_ct_copy(key), live: true, approved: seachest_approved(m), owner: m}, seachest_approved(m));
+}
+
+// The 16-byte AES-256-CMAC tag of msg (at most 64 MiB) under key.
+SeachestBytes seachest_cmac(SeachestModule m, SeachestCmacKey key, List<int> msg) {
+    if (!seachest_ready(m, SEACHEST_CAST_CMAC)) { return SeachestBytes.Error(m.reason); }
+    string refused = seachest_key_refusal(m, key.owner, key.live);
+    if (refused != "") { return SeachestBytes.Error(refused); }
+    if (msg.len() > SEACHEST_MAX_MESSAGE) { return SeachestBytes.Error("message longer than 64 MiB"); }
+    if (!seachest_bytes_valid(msg)) { return SeachestBytes.Error("message is not a list of bytes"); }
+    List<int> tag = sc_cmac(key.key, msg);
+    if (tag.len() != SC_CMAC_TAG_BYTES) { return SeachestBytes.Error("CMAC refused its parameters"); }
+    return SeachestBytes.Ok(tag, key.approved && seachest_approved(m));
+}
+
+// Whether tag (16 bytes) is the AES-256-CMAC of msg under key, compared in constant time.
+SeachestCheck seachest_cmac_verify(SeachestModule m, SeachestCmacKey key, List<int> msg, List<int> tag) {
+    if (!seachest_ready(m, SEACHEST_CAST_CMAC)) { return SeachestCheck.Error(m.reason); }
+    string refused = seachest_key_refusal(m, key.owner, key.live);
+    if (refused != "") { return SeachestCheck.Error(refused); }
+    if (msg.len() > SEACHEST_MAX_MESSAGE) { return SeachestCheck.Error("message longer than 64 MiB"); }
+    if (tag.len() != SC_CMAC_TAG_BYTES) { return SeachestCheck.Error("CMAC tag must be 16 bytes"); }
+    if (!seachest_bytes_valid(msg) || !seachest_bytes_valid(tag)) { return SeachestCheck.Error("input is not a list of bytes"); }
+    return SeachestCheck.Ok(sc_cmac_verify(key.key, msg, tag), key.approved && seachest_approved(m));
+}
+
+void seachest_cmac_key_zeroise(SeachestCmacKey key) {
+    sc_ct_wipe(key.key);
+    key.live = false;
+}
+
 // --- Key derivation -------------------------------------------------------------------
+
+// The one-step KDF of SP 800-56C Rev. 2 (§4.1, Option 1) with H = SHA-384: length bytes
+// (16..1024) derived from the shared secret (1..65536 bytes) and fixed_info, the caller's
+// context (at most 65536 bytes; the caller fixes and documents its layout, for example the
+// parties' identities and the purpose). K(i) = SHA-384(i || secret || fixed_info), i a
+// 32-bit big-endian counter from 1. This is Capstan's key-derivation function
+// (CRYPTOGRAPHIC-ADMISSIBILITY §1.2): it uses only SHA-2.
+SeachestBytes seachest_kdf(SeachestModule m, List<int> secret, List<int> fixed_info, int length) {
+    if (!seachest_ready(m, SEACHEST_CAST_KDA | SEACHEST_CAST_SHA512)) { return SeachestBytes.Error(m.reason); }
+    if (secret.len() < 1 || secret.len() > SEACHEST_MAX_KDF_INPUT || fixed_info.len() > SEACHEST_MAX_KDF_INPUT) {
+        return SeachestBytes.Error("KDF input out of range");
+    }
+    if (length < SEACHEST_MIN_DERIVED || length > SEACHEST_MAX_DERIVED) { return SeachestBytes.Error("KDF output length out of range"); }
+    if (!seachest_bytes_valid(secret) || !seachest_bytes_valid(fixed_info)) { return SeachestBytes.Error("input is not a list of bytes"); }
+    List<int> out = sc_kda_onestep(SC_KDA_SHA384, secret, fixed_info, length);
+    if (out.len() != length) { return SeachestBytes.Error("KDF refused its parameters"); }
+    // Approved only within the parameters registered for CAVP testing
+    // (tools/seachest/acvp/registration.json, KDA OneStep): a shared secret of 224 to 65,536
+    // bits and at most 2,048 bits of output. Outside them the KDF still derives, but the
+    // result is not approved.
+    bool registered = secret.len() >= SEACHEST_MIN_APPROVED_KDF_INPUT && secret.len() <= SEACHEST_MAX_APPROVED_KDF_INPUT && length <= SEACHEST_MAX_APPROVED_KDF_OUTPUT;
+    return SeachestBytes.Ok(out, seachest_approved(m) && registered);
+}
 
 // HKDF (SP 800-56C Rev. 2 two-step, RFC 5869) with HMAC-SHA-256/384/512: length bytes
 // (16..1024) from the input keying material ikm (1..65536 bytes), salt and info (each at
@@ -649,6 +736,32 @@ SeachestBytes seachest_aead_open(SeachestModule m, SeachestAeadKey key, List<int
     match (sc_gcm_open(key.key, iv, aad, seachest_slice(sealed, 12, sealed.len()))) {
         case Ok(pt) { return SeachestBytes.Ok(pt, key.approved && seachest_approved(m)); }
         case Fail(why) { return SeachestBytes.Error(why); }
+    }
+}
+
+// AES-GMAC (SP 800-38D): GCM with no plaintext, authenticating msg (at most 64 MiB) under an
+// AEAD key. The result is IV (12 bytes, chosen by the module) || tag (16 bytes). Each call is
+// one of the key's invocations, counted with its seals against the 2^32 limit for random IVs,
+// and approved on the same terms as sealing: only under a key the module made. A key that
+// opens only (seachest_kem_decapsulate_aead) cannot make a GMAC either.
+SeachestBytes seachest_gmac(SeachestModule m, SeachestAeadKey key, List<int> msg) {
+    return seachest_aead_seal(m, key, msg, new List<int>());
+}
+
+// Whether mac (IV || tag, 28 bytes, from seachest_gmac) authenticates msg under key. Any
+// AEAD key may verify, an open-only one included.
+SeachestCheck seachest_gmac_verify(SeachestModule m, SeachestAeadKey key, List<int> msg, List<int> mac) {
+    if (!seachest_ready(m, SEACHEST_CAST_GCM)) { return SeachestCheck.Error(m.reason); }
+    string refused = seachest_key_refusal(m, key.owner, key.live);
+    if (refused != "") { return SeachestCheck.Error(refused); }
+    if (mac.len() != 28) { return SeachestCheck.Error("GMAC must be 28 bytes: IV and tag"); }
+    List<int> iv = seachest_slice(mac, 0, 12);
+    string bad = sc_gcm_refusal(key.key, iv, msg, 0);
+    if (bad != "") { return SeachestCheck.Error(bad); }
+    if (!seachest_bytes_valid(mac)) { return SeachestCheck.Error("input is not a list of bytes"); }
+    match (sc_gcm_open(key.key, iv, msg, seachest_slice(mac, 12, 28))) {
+        case Ok(_pt) { return SeachestCheck.Ok(true, key.approved && seachest_approved(m)); }
+        case Fail(_why) { return SeachestCheck.Ok(false, key.approved && seachest_approved(m)); }
     }
 }
 
@@ -914,9 +1027,9 @@ int seachest_kem_key_kind(SeachestKemKey key) {
 // Establish a key with the holder of public_key: returns the ciphertext to send them
 // and a derived key of length bytes (16..1024). info (at most 1024 bytes) is bound into
 // the derivation, as are the public key and the ciphertext. The raw shared secrets
-// never leave the module: they go through HKDF (SHA-256 for P-256, SHA-384 otherwise)
-// with Z (ECDH) and then K (ML-KEM) as the input keying material, the SP 800-56C Rev. 2
-// form with an auxiliary shared secret.
+// never leave the module: they go through the one-step KDF of SP 800-56C Rev. 2 with
+// SHA-384, with Z (ECDH) and then K (ML-KEM) as the shared secret Z' = Z || T, the form
+// with an auxiliary shared secret.
 SeachestEncapsulation seachest_kem_encapsulate(SeachestModule m, int kind, List<int> public_key, List<int> info, int length) {
     int need = seachest_kem_casts(kind);
     if (need == 0) { return SeachestEncapsulation.Error("unknown key-establishment kind"); }
@@ -1012,9 +1125,9 @@ private SeachestBytes seachest_kem_decaps_raw(SeachestKemKey key, List<int> ciph
 
 // Establish an AES-256-GCM key with the holder of public_key, for sending to them: returns
 // the ciphertext to send and a key for seachest_aead_seal that never leaves the module. The
-// key comes from the same KEM as seachest_kem_encapsulate, derived with HKDF under its own
-// salt ("Seachest AEAD key establishment v1"), so no other service can give the same key as
-// bytes. The module made it and counts every seal under it, so sealing under it is approved
+// key comes from the same KEM as seachest_kem_encapsulate, derived by the one-step KDF
+// under its own algorithm identifier ("Seachest AEAD key establishment v2"), so no other
+// service can give the same key as bytes. The module made it and counts every seal under it, so sealing under it is approved
 // (IG C.H), as with seachest_aead_key_generate. info (at most 1024 bytes) is bound in.
 SeachestAeadEncapsulation seachest_kem_encapsulate_aead(SeachestModule m, int kind, List<int> public_key, List<int> info) {
     int need = seachest_kem_casts(kind);
@@ -1355,8 +1468,8 @@ private bool seachest_verify_raw(int kind, List<int> public_key, List<int> msg, 
 // --- Key-establishment internals ---
 
 private int seachest_kem_casts(int kind) {
-    int kdf = SEACHEST_CAST_HKDF | SEACHEST_CAST_HMAC | SEACHEST_CAST_SHA512;
-    if (kind == SEACHEST_ECDH_P256) { return SEACHEST_CAST_ECDH | SEACHEST_CAST_HKDF | SEACHEST_CAST_HMAC | SEACHEST_CAST_SHA256; }
+    int kdf = SEACHEST_CAST_KDA | SEACHEST_CAST_SHA512;
+    if (kind == SEACHEST_ECDH_P256) { return SEACHEST_CAST_ECDH | kdf; }
     if (kind == SEACHEST_ECDH_P384) { return SEACHEST_CAST_ECDH | kdf; }
     if (kind == SEACHEST_MLKEM_1024) { return SEACHEST_CAST_MLKEM | SEACHEST_CAST_SHA3 | kdf; }
     if (kind == SEACHEST_KEM_HYBRID) { return SEACHEST_CAST_ECDH | SEACHEST_CAST_MLKEM | SEACHEST_CAST_SHA3 | kdf; }
@@ -1399,19 +1512,18 @@ private string seachest_kem_info_refusal(List<int> info) {
     return "";
 }
 
-// The SP 800-56C two-step KDF over Z (and K): HKDF with a salt naming the scheme, and
-// fixed info = L (2 bytes, big-endian) || public key || ciphertext || caller info, so
-// keys of different lengths are unrelated.
 private List<int> seachest_kem_kdf(int kind, string label, List<int> secret, List<int> public_key, List<int> ct, List<int> info, int length) {
-    int alg = SEACHEST_SHA384;
-    if (kind == SEACHEST_ECDH_P256) { alg = SEACHEST_SHA256; }
-    List<int> salt = seachest_text_bytes(label);
-    salt.push(kind);
-    List<int> fixed = new List<int>();
+    // The one-step KDF of SP 800-56C Rev. 2 with SHA-384, for every kind. Z is the shared
+    // secret (for the hybrid, Z' = Z || T: the ECDH secret, then ML-KEM's). FixedInfo is
+    // AlgorithmID || L || recipient's public key || ciphertext || info, where AlgorithmID
+    // is the label (a different one for each service that derives keys, so their keys are
+    // independent) and the kind, and L is the length in bytes (16 bits, big-endian).
+    List<int> fixed = seachest_text_bytes(label);
+    fixed.push(kind);
     fixed.push((length >>> 8) & 0xFF);
     fixed.push(length & 0xFF);
     fixed = seachest_concat(seachest_concat(seachest_concat(fixed, public_key), ct), info);
-    return sc_hkdf(alg, salt, secret, fixed, length);
+    return sc_kda_onestep(SC_KDA_SHA384, secret, fixed, length);
 }
 
 // --- Self-tests ---
@@ -1451,6 +1563,8 @@ private string seachest_cast_name(int bit) {
     if (bit == SEACHEST_CAST_ECDH) { return "ECDH"; }
     if (bit == SEACHEST_CAST_MLKEM) { return "ML-KEM"; }
     if (bit == SEACHEST_CAST_KW) { return "AES-256-KW"; }
+    if (bit == SEACHEST_CAST_KDA) { return "one-step KDF"; }
+    if (bit == SEACHEST_CAST_CMAC) { return "AES-256-CMAC"; }
     return "ML-DSA";
 }
 
@@ -1468,6 +1582,8 @@ private bool seachest_run_cast(int bit, bool corrupt) {
     if (bit == SEACHEST_CAST_MLKEM) { return seachest_cast_mlkem(corrupt); }
     if (bit == SEACHEST_CAST_MLDSA) { return seachest_cast_mldsa(corrupt); }
     if (bit == SEACHEST_CAST_KW) { return seachest_cast_kw(corrupt); }
+    if (bit == SEACHEST_CAST_KDA) { return sc_cast_kda(corrupt); }
+    if (bit == SEACHEST_CAST_CMAC) { return seachest_cast_cmac(corrupt); }
     return false;
 }
 
@@ -1500,6 +1616,19 @@ private bool seachest_cast_gcm(bool corrupt) {
 // AES-256 key wrapping: KW wrap and unwrap (the services' mode), then KWP wrap and unwrap
 // (the same W^-1 and inverse cipher, with KWP's length and padding check). Unwrapping runs
 // the inverse cipher, so this is also its known-answer test.
+// AES-256-CMAC: NIST's sample (several blocks, an incomplete last block, so K2) and a
+// one-block message (K1); and verification refuses a changed tag.
+private bool seachest_cast_cmac(bool corrupt) {
+    List<int> key = sc_hex_bytes(sc_kat_cmac_key());
+    List<int> tag = sc_cmac(key, sc_hex_bytes(sc_kat_cmac_msg()));
+    bool ok = seachest_same_bytes(tag, sc_kat(sc_kat_cmac_tag(), corrupt))
+        && seachest_same_bytes(sc_cmac(key, sc_hex_bytes(sc_kat_cmac_block())), sc_hex_bytes(sc_kat_cmac_block_tag()));
+    List<int> bad = sc_hex_bytes(sc_kat_cmac_tag());
+    bad[0] = bad[0] ^ 1;
+    return ok && sc_cmac_verify(key, sc_hex_bytes(sc_kat_cmac_msg()), sc_hex_bytes(sc_kat_cmac_tag()))
+        && !sc_cmac_verify(key, sc_hex_bytes(sc_kat_cmac_msg()), bad);
+}
+
 private bool seachest_cast_kw(bool corrupt) {
     List<int> key = sc_hex_bytes(sc_kat_kw_key());
     List<int> payload = sc_hex_bytes(sc_kat_kw_payload());

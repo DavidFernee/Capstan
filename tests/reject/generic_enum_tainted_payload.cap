@@ -1,0 +1,14 @@
+// expect: CWE-117
+// spec: decl.generic types.enum types.tainted
+// A payload typed by a type argument keeps that type: Tainted out of Option<Tainted> is untrusted.
+enum Option<T> { Some(T value), Nothing }
+int main() {
+    if (let t = read_line(1024)) {
+        Option<Tainted> o = Option<Tainted>.Some(t);
+        match (o) {
+            case Some(v) { println(v); }
+            case Nothing { println("empty"); }
+        }
+    }
+    return 0;
+}

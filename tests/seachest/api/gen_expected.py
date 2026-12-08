@@ -6,7 +6,8 @@
 Run by hand, never in CI (it needs the `cryptography` package). It builds api_test.cap
 with lib/seachest/api.cap, runs it, and checks each output line:
 
-- digests, HMAC, PBKDF2 against hashlib and hmac; HKDF against `cryptography`;
+- digests, HMAC, PBKDF2 and the one-step KDF against hashlib and hmac; HKDF against
+  `cryptography`;
 - the AES-256-GCM sealed text by decrypting it with `cryptography`;
 - every ECDSA, ML-DSA-87 and hybrid signature by verifying it with `cryptography`
   (the hybrid's halves over the bound message, as lib/seachest/api.cap documents);
@@ -67,7 +68,7 @@ def main():
     want("open-after", "Seachest 0.3.0 operational=true approved=false random=true []")
     want("entropy-stuck", "Seachest 0.3.0 operational=false approved=false random=false [error state: entropy source failed its start-up health test: repetition count test failed] error error state: entropy source failed its start-up health test: repetition count test failed")
     names = ["SHA-256", "SHA-384/512", "SHA-3", "HMAC", "HKDF", "PBKDF2", "AES-256-GCM", "CTR_DRBG", "ECDSA", "ECDH", "ML-KEM", "ML-DSA",
-             "AES-256-KW"]
+             "AES-256-KW", "one-step KDF", "AES-256-CMAC"]
     for i, n in enumerate(names):
         e = f"error state: {n} self-test failed"
         want(f"cast-fail-{i}", f"false [{e}] then error {e}")
@@ -112,6 +113,20 @@ def main():
     want("hkdf-sha512", HKDF(hashes.SHA512(), 100, None, b"info").derive(counting(64, 1)).hex() + " false")
     want("hkdf-short", "error HKDF output length out of range")
     want("hkdf-empty-ikm", "error HKDF input out of range")
+
+    def onestep(z, fixed, n):
+        """SP 800-56C Rev. 2 §4.1 Option 1 with SHA-384, written out over hashlib."""
+        out, c = b"", 1
+        while len(out) < n:
+            out += hashlib.sha384(c.to_bytes(4, "big") + z + fixed).digest()
+            c += 1
+        return out[:n]
+    want("kdf-onestep", onestep(counting(48, 7), counting(20, 200), 100).hex() + " false")
+    want("kdf-onestep-no-info", onestep(counting(32, 3), b"", 16).hex() + " false")
+    want("kdf-short", "error KDF output length out of range")
+    want("kdf-long", "error KDF output length out of range")
+    want("kdf-empty-secret", "error KDF input out of range")
+    want("kdf-long-info", "error KDF input out of range")
     pw = b"correct horse battery staple"
     want("pbkdf2-sha256", hashlib.pbkdf2_hmac("sha256", pw, counting(16, 5), 1000, 32).hex() + " false")
     want("pbkdf2-sha512", hashlib.pbkdf2_hmac("sha512", pw, counting(16, 5), 2000, 64).hex() + " false")

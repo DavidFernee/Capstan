@@ -24,8 +24,8 @@ public file is `api.cap`.
 
 - **Algorithms:**
   - SHA-256/384/512 and SHA3-256/512;
-  - HMAC-SHA-256/384/512;
-  - HKDF;
+  - AES-256-CMAC and AES-GMAC for message authentication (HMAC-SHA-256/384/512 is withdrawn, and goes once Aldis has moved off it);
+  - the SP 800-56C one-step KDF with SHA-384 (HKDF is withdrawn, and goes once Aldis has moved off it);
   - PBKDF2;
   - AES-256-GCM, with the IV made inside the module;
   - CTR_DRBG (AES-256);
@@ -50,7 +50,7 @@ public file is `api.cap`.
 - **The approved-service indicator** is on every result of the module's API. It is false
   in these cases:
   - for a test handle, a C build, a build with `--seachest-tests`, or a key made by another handle;
-  - for HKDF or PBKDF2 outside the parameter ranges in the ACVP registration, or for
+  - for the one-step KDF, HKDF or PBKDF2 outside the parameter ranges in the ACVP registration, or for
     byte-returning key establishment above the registered output limit;
   - for AES-GCM sealing under an imported key, because the module can count its 2^32
     invocations only for keys it generated (IG C.H);

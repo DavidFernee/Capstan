@@ -271,6 +271,92 @@ def drbg(out):
     write(out, "LOCAL-ctrDRBG-AES-256", dict(base, testGroups=pg), dict(base, testGroups=eg), dict(base, testGroups=pg))
 
 
+def kda_onestep(out):
+    """KDA OneStep with SHA2-384 (SP 800-56C Rev. 2 §4.1, Option 1), the configuration
+    seachest_kdf and key establishment use and the registration names; NIST's sample has no
+    SHA2-384 one-step groups. Answers from the definition written out over hashlib. Groups:
+    derived lengths of 256, 1,024 and 2,048 bits, shared secrets of 224 to 8,192 bits, and
+    hybrid groups whose auxiliary secret T is appended to Z (Z' = Z || T), as the harness
+    does when the fixed-info pattern does not name T."""
+    rr = random.Random(202612082)
+
+    def rbd(n):
+        return bytes(rr.getrandbits(8) for _ in range(n))
+
+    def derive(z, fixed, n):
+        o, c = b"", 1
+        while len(o) < n:
+            o += hashlib.sha384(c.to_bytes(4, "big") + z + fixed).digest()
+            c += 1
+        return o[:n]
+
+    pg, eg = [], []
+    tc, tg = 1, 0
+    for l_bits in (256, 1024, 2048):
+        for hybrid in (False, True):
+            tg += 1
+            cfg = {"kdfType": "oneStep", "l": l_bits, "fixedInfoPattern": "uPartyInfo||vPartyInfo||l",
+                   "fixedInfoEncoding": "concatenation", "auxFunction": "SHA2-384"}
+            g = {"tgId": tg, "testType": "AFT", "kdfConfiguration": cfg, "tests": []}
+            e = {"tgId": tg, "tests": []}
+            for zbytes in (28, 48, 97, 1024):
+                z, u, v = rbd(zbytes), rbd(16), rbd(16)
+                t = rbd(32) if hybrid else b""
+                fixed = u + v + l_bits.to_bytes(4, "big")
+                k = {"kdfType": "oneStep", "auxFunction": "SHA2-384", "z": H(z), "l": l_bits,
+                     "fixedInfoPattern": cfg["fixedInfoPattern"], "fixedInputEncoding": "concatenation"}
+                if hybrid:
+                    k["t"] = H(t)
+                g["tests"].append({"tcId": tc, "kdfParameter": k, "fixedInfoPartyU": {"partyId": H(u)},
+                                   "fixedInfoPartyV": {"partyId": H(v)}})
+                e["tests"].append({"tcId": tc, "dkm": H(derive(z + t, fixed, l_bits // 8))})
+                tc += 1
+            pg.append(g)
+            eg.append(e)
+    base = {"vsId": 900005, "algorithm": "KDA", "mode": "OneStep", "revision": "Sp800-56Cr2", "isSample": True}
+    write(out, "LOCAL-KDA-OneStep-SHA2-384", dict(base, testGroups=pg), dict(base, testGroups=eg), dict(base, testGroups=pg))
+
+
+def gmac(out):
+    """ACVP-AES-GMAC with AES-256, the module's own 96-bit IV and a 128-bit tag (NIST's
+    sample has only AES-128 with external IVs). Encryption answers are checked by the harness
+    with pyca/cryptography's AES-GCM; verification cases come from it, a third of them with a
+    changed tag or message."""
+    rr = random.Random(202612083)
+
+    def rbd(n):
+        return bytes(rr.getrandbits(8) for _ in range(n))
+
+    pg, eg = [], []
+    tc = 1
+    for tg, (direction, aad_len) in enumerate([("encrypt", 0), ("encrypt", 16), ("encrypt", 77), ("encrypt", 600),
+                                              ("decrypt", 0), ("decrypt", 16), ("decrypt", 77), ("decrypt", 600)], start=1):
+        g = {"tgId": tg, "testType": "AFT", "direction": direction, "keyLen": 256, "ivLen": 96,
+             "ivGen": "internal" if direction == "encrypt" else "external", "ivGenMode": "8.2.2", "payloadLen": 0,
+             "aadLen": aad_len * 8, "tagLen": 128, "tests": []}
+        e = {"tgId": tg, "tests": []}
+        for i in range(6):
+            key, iv, aad = rbd(32), rbd(12), rbd(aad_len)
+            tag = AESGCM(key).encrypt(iv, b"", aad)
+            if direction == "encrypt":
+                g["tests"].append({"tcId": tc, "key": H(key), "aad": H(aad), "pt": ""})
+                e["tests"].append({"tcId": tc})
+            else:
+                good = i % 3 != 2
+                if not good:
+                    if aad and i % 2:
+                        aad = bytes([aad[0] ^ 1]) + aad[1:]
+                    else:
+                        tag = bytes([tag[0] ^ 0x80]) + tag[1:]
+                g["tests"].append({"tcId": tc, "key": H(key), "iv": H(iv), "aad": H(aad), "ct": "", "tag": H(tag)})
+                e["tests"].append({"tcId": tc, "testPassed": good})
+            tc += 1
+        pg.append(g)
+        eg.append(e)
+    base = {"vsId": 900006, "algorithm": "ACVP-AES-GMAC", "revision": "1.0", "isSample": True}
+    write(out, "LOCAL-AES-256-GMAC", dict(base, testGroups=pg), dict(base, testGroups=eg), dict(base, testGroups=pg))
+
+
 def main(argv):
     if len(argv) != 2:
         print(__doc__)
@@ -279,6 +365,8 @@ def main(argv):
     pbkdf(argv[1])
     kas(argv[1])
     drbg(argv[1])
+    kda_onestep(argv[1])
+    gmac(argv[1])
     return 0
 
 

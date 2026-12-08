@@ -1,0 +1,54 @@
+// spec: decl.generic types.enum
+// Type arguments inferred from a call's arguments (V0.5-DESIGN.md section 2), and for enum
+// values from their payload or expected type; results agree with the explicit forms.
+struct Box<T> { T value; T get() { return self.value; } }
+struct Pair<A, B> { A first; B second; }
+enum Option<T> { Some(T value), Nothing }
+
+T first_of<T>(List<T> xs, T fallback) {
+    if (xs.len() == 0) { return fallback; }
+    return xs[0];
+}
+
+Pair<B, A> swap<A, B>(Pair<A, B> p) {
+    return new Pair<B, A>{first: p.second, second: p.first};
+}
+
+Box<T> boxed<T>(T v) { return new Box<T>{value: v}; }
+
+Option<T> find<T>(List<T> xs, int i) {
+    if (i < xs.len()) { return Option.Some(xs[i]); }
+    return Option.Nothing;
+}
+
+T or_else<T>(Option<T> o, T fallback) {
+    match (o) {
+        case Some(v) { return v; }
+        case Nothing { return fallback; }
+    }
+}
+
+int main() {
+    List<string> names = new List<string>();
+    names.push("ada");
+    println(first_of(names, "nobody"));
+    Pair<int, string> p = new Pair<int, string>{first: 1, second: "one"};
+    Pair<string, int> q = swap(p);
+    println(q.first + " " + int_to_str(q.second));
+    Box<int> b = boxed(41);
+    println(int_to_str(b.get() + 1));
+    println(or_else(find(names, 0), "?") + " " + or_else(find(names, 5), "?"));
+    Option<int> n = Option.Some(3);
+    println(int_to_str(or_else(n, 0)));
+    println(int_to_str(first_of(new List<int>(), 7)));
+    return 0;
+}
+
+List<T> empty<T>() { return new List<T>(); }
+
+test "explicit where the arguments say nothing; enum values from the expected type" {
+    List<int> e = empty<int>();
+    assert(e.len() == 0);
+    Option<string> o = Option.Nothing;
+    assert(or_else(o, "dflt") == "dflt");
+}

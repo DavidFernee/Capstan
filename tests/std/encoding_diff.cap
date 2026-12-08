@@ -1,0 +1,33 @@
+// Differential driver for lib/std/encoding.cap (run by tests/std/encoding_diff.py). Input:
+// records of a two-byte big-endian length and that many bytes. Output, one line per record:
+//   hex | base64 | base64url | hex-decoded | base64-decoded | base64url-decoded
+// with every byte string as comma-separated decimal values and a failed decode as "none".
+string show(Tainted t) {
+    List<string> parts = new List<string>();
+    for (int i = 0; i < t.len(); i += 1) { parts.push(int_to_str(t.at(i))); }
+    return join(parts, ",");
+}
+
+string opt(Tainted? t) {
+    if (let v = t) { return "[" + show(v) + "]"; }
+    return "none";
+}
+
+int main() {
+    List<string> a = args(1, 4096, 4096);
+    if (a.len() != 1) { println("usage: encoding_diff FILE"); return 2; }
+    if (let data = read_file(a[0], 16777216)) {
+        int i = 0;
+        while (i + 2 <= data.len()) {
+            int n = (data.at(i) << 8) | data.at(i + 1);
+            Tainted r = data.slice(i + 2, i + 2 + n);
+            i += 2 + n;
+            println(show(enc_hex(r)) + " | " + show(enc_base64(r)) + " | " + show(enc_base64url(r)) + " | "
+                + opt(enc_hex_decode(r, 64)) + " | " + opt(enc_base64_decode(r, 64)) + " | "
+                + opt(enc_base64url_decode(r, 64)));
+        }
+        return 0;
+    }
+    println("cannot read input");
+    return 1;
+}
