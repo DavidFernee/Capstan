@@ -19,7 +19,7 @@ SETS = ["SHA2-256-1.0", "SHA2-384-1.0", "SHA2-512-1.0", "SHA3-256-2.0", "SHA3-51
         "HMAC-SHA2-256-1.0", "HMAC-SHA2-384-1.0", "HMAC-SHA2-512-1.0", "ctrDRBG-1.0",
         "ECDSA-KeyGen-FIPS186-5", "ECDSA-KeyVer-FIPS186-5", "ECDSA-SigGen-FIPS186-5", "ECDSA-SigVer-FIPS186-5",
         "ACVP-AES-KW-1.0", "ACVP-AES-KWP-1.0",
-        "KDA-HKDF-Sp800-56Cr2", "ML-KEM-keyGen-FIPS203", "ML-KEM-encapDecap-FIPS203",
+        "KDA-HKDF-Sp800-56Cr2", "KDA-OneStep-Sp800-56Cr2", "ML-KEM-keyGen-FIPS203", "ML-KEM-encapDecap-FIPS203",
         "ML-DSA-keyGen-FIPS204", "ML-DSA-sigGen-FIPS204", "ML-DSA-sigVer-FIPS204"]
 
 

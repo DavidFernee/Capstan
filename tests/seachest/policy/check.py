@@ -106,13 +106,14 @@ RETIREMENT_REASONS = {"standard-withdrawn", "strength-insufficient", "superseded
 # specified by: a second, independent record, so a change to either side is seen.
 REGISTRATION_OWNER = {"SHA2-256": "SHA2-256", "SHA2-384": "SHA2-384", "SHA2-512": "SHA2-512", "SHA3-256": "SHA3-256",
                       "SHA3-512": "SHA3-512", "HMAC-SHA2-256": "HMAC-SHA2", "HMAC-SHA2-384": "HMAC-SHA2",
-                      "HMAC-SHA2-512": "HMAC-SHA2", "KDA": "HKDF", "PBKDF": "PBKDF2", "ACVP-AES-GCM": "AES-256-GCM",
+                      "HMAC-SHA2-512": "HMAC-SHA2", "KDA-HKDF": "HKDF", "KDA-OneStep": "KDA-OneStep", "PBKDF": "PBKDF2", "ACVP-AES-GCM": "AES-256-GCM",
                       "ctrDRBG": "CTR_DRBG", "ECDSA": "ECDSA", "KAS-ECC-SSC": "KAS-ECC-SSC", "ML-KEM": "ML-KEM-1024",
                       "ML-DSA": "ML-DSA-87", "ACVP-AES-KW": "AES-256-KW"}
 STANDARDS_OF = {"SHA2-256": ["FIPS180-4", "SP800-57p1r5"], "SHA2-384": ["FIPS180-4", "SP800-57p1r5"],
                 "SHA2-512": ["FIPS180-4", "SP800-57p1r5"], "SHA3-256": ["FIPS202", "SP800-57p1r5"],
                 "SHA3-512": ["FIPS202", "SP800-57p1r5"], "SHAKE128": ["FIPS202", "SP800-57p1r5"],
                 "SHAKE256": ["FIPS202", "SP800-57p1r5"], "HMAC-SHA2": ["FIPS198-1", "SP800-107r1"], "HKDF": ["SP800-56Cr2"],
+                "KDA-OneStep": ["SP800-56Cr2"],
                 "PBKDF2": ["SP800-132"], "AES-256-GCM": ["FIPS197", "SP800-38D"], "CTR_DRBG": ["FIPS197", "SP800-90Ar1"],
                 "ENTROPY": ["SP800-90B"], "ECDSA": ["FIPS186-5", "SP800-186"], "KAS-ECC-SSC": ["SP800-56Ar3", "SP800-186"],
                 "ML-KEM-1024": ["FIPS203"], "ML-DSA-87": ["FIPS204"],
@@ -150,7 +151,7 @@ KEY_TYPES = {"SeachestMacKey": "message-authentication", "SeachestAeadKey": "aut
              "SeachestSigningKey": "digital-signature", "SeachestKemKey": "key-establishment",
              "SeachestWrapKey": "key-wrapping"}
 # Purposes of services that hold no key handle, from the algorithm that defines them.
-KDF_PURPOSES = {"HKDF": "key-derivation", "PBKDF2": "password-based-key-derivation"}
+KDF_PURPOSES = {"HKDF": "key-derivation", "KDA-OneStep": "key-derivation", "PBKDF2": "password-based-key-derivation"}
 # Security strengths (bits). SP 800-57 Part 1 Rev. 5 Tables 2 and 3: hash functions at their
 # collision resistance; FIPS 202 for the XOFs at their stated strength; elliptic curves; AES-256
 # (GCM and KW);
@@ -161,7 +162,7 @@ FIXED_STRENGTH = {"SHA2-256": 128, "SHA2-384": 192, "SHA2-512": 256, "SHA3-256":
 CURVE_STRENGTH = {"P-256": 128, "P-384": 192}
 CURVE_CONSTANTS = {"ECDSA": {"P-256": "SEACHEST_ECDSA_P256", "P-384": "SEACHEST_ECDSA_P384"},
                    "KAS-ECC-SSC": {"P-256": "SEACHEST_ECDH_P256", "P-384": "SEACHEST_ECDH_P384"}}
-CALLER_INPUT = {"HKDF", "PBKDF2"}
+CALLER_INPUT = {"HKDF", "KDA-OneStep", "PBKDF2"}
 ENTROPY = "ENTROPY"
 ENTROPY_FILES = {"entropy.cap", "jitter.cap"}
 MIN_STRENGTH = 112
@@ -1030,6 +1031,12 @@ def bound(m, service, name):
     return lim["value"] if "value" in lim else lim["literal"]
 
 
+def registration_name(a):
+    """A registration entry's name: its algorithm, and for KDA (one algorithm name, several
+    KDFs) its mode as well, as the manifest's algorithms list them."""
+    return a["algorithm"] + ("-" + a["mode"] if a["algorithm"] == "KDA" else "")
+
+
 def registration_errors(m, registration):
     e = []
     owner = {}
@@ -1041,7 +1048,7 @@ def registration_errors(m, registration):
     for name, k in owner.items():
         if REGISTRATION_OWNER.get(name) != k:
             e.append("registration %s is %s's, not %s's" % (name, REGISTRATION_OWNER.get(name), k))
-    names = {a["algorithm"] for a in registration["algorithms"]}
+    names = {registration_name(a) for a in registration["algorithms"]}
     for n in sorted(names - set(owner)):
         e.append("registration algorithm %s belongs to no manifest algorithm" % n)
     for n in sorted(set(owner) - names):
@@ -1151,7 +1158,7 @@ def broken(m):
     mut("a function in two services", "function seachest_mac is in services", lambda c: c[S]["random"]["functions"].append("seachest_mac"))
     mut("a function api.cap does not define", "seachest_random_unchecked, which is not a public function", lambda c: c[S]["random"]["functions"].append("seachest_random_unchecked"))
     mut("an unclaimed lib/seachest/ file", "lib/seachest/ct.cap is claimed by no algorithm", lambda c: c["infrastructure"].pop("ct.cap"))
-    mut("a registration nobody owns", "registration algorithm KDA belongs to no manifest algorithm", lambda c: c[A]["HKDF"].__setitem__("registration", []))
+    mut("a registration nobody owns", "registration algorithm KDA-HKDF belongs to no manifest algorithm", lambda c: c[A]["HKDF"].__setitem__("registration", []))
     mut("a wrong version", "is not SEACHEST_VERSION", lambda c: c["release"].__setitem__("version", "9.9.9"))
     mut("a service marked approved: true", "approved may only be given as false", lambda c: c[S]["digest"].__setitem__("approved", True))
     mut("a strength below 112 bits", "strength below 112 bits", lambda c: c[A]["SHA2-256"]["strength"].__setitem__("bits", 80))
@@ -1162,7 +1169,7 @@ def broken(m):
         lambda c: c[S]["pbkdf2"]["bounds"]["iterationsMin"].__setitem__("limit", {"literal": 2000}))
     mut("sign without the DRBG", "demands self-test SEACHEST_CAST_DRBG", lambda c: c[S]["sign"]["algorithms"].remove("CTR_DRBG"))
     mut("sign without ML-DSA", "demands self-test SEACHEST_CAST_MLDSA", lambda c: c[S]["sign"]["algorithms"].remove("ML-DSA-87"))
-    mut("kem without HKDF", "demands self-test SEACHEST_CAST_HKDF", lambda c: c[S]["kem"]["algorithms"].remove("HKDF"))
+    mut("kem without the one-step KDF", "demands self-test SEACHEST_CAST_KDA", lambda c: c[S]["kem"]["algorithms"].remove("KDA-OneStep"))
     mut("digest with no algorithms", "demands self-test SEACHEST_CAST_SHA256", lambda c: c[S]["digest"].__setitem__("algorithms", []))
     mut("an algorithm a service never demands", "never demand", lambda c: c[S]["random"]["algorithms"].append("ML-KEM-1024"))
     mut("a self-test that is not a CAST", "cast must be a SEACHEST_CAST_* constant", lambda c: c[A]["SHA2-256"].__setitem__("cast", "SEACHEST_MAX_MESSAGE"))

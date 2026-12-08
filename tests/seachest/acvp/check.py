@@ -171,10 +171,15 @@ def registration_problems():
          "ctrDRBG persoStringLen must reach exactly SC_DRBG_MAX_PERSO bits")
     want(all(domain_has(drbg["persoStringLen"], b) for b in range(0, 8 * const("selftest.cap", "SC_DRBG_MAX_PERSO") + 1, 8)),
          "ctrDRBG persoStringLen must cover every byte length up to SC_DRBG_MAX_PERSO")
-    kda = by["KDA"][0]
-    want(min(d["min"] for d in kda["z"]) == 8 * const("api.cap", "SEACHEST_MIN_APPROVED_KDF_INPUT"), "KDA z min must be SEACHEST_MIN_APPROVED_KDF_INPUT bits")
-    want(domain_max(kda["z"]) == 8 * const("api.cap", "SEACHEST_MAX_APPROVED_KDF_INPUT"), "KDA z max must be SEACHEST_MAX_APPROVED_KDF_INPUT bits")
-    want(kda["l"] == 8 * const("api.cap", "SEACHEST_MAX_APPROVED_KDF_OUTPUT"), "KDA l must be SEACHEST_MAX_APPROVED_KDF_OUTPUT bits")
+    kdas = {a["mode"]: a for a in by["KDA"]}
+    want("OneStep" in kdas, "KDA OneStep (seachest_kdf, and key establishment) must be registered")
+    if "OneStep" in kdas:
+        want([f["auxFunctionName"] for f in kdas["OneStep"]["auxFunctions"]] == ["SHA2-384"],
+             "KDA OneStep's only auxiliary function must be SHA2-384 (seachest_kdf's hash)")
+    for mode, kda in sorted(kdas.items()):
+        want(min(d["min"] for d in kda["z"]) == 8 * const("api.cap", "SEACHEST_MIN_APPROVED_KDF_INPUT"), "KDA %s z min must be SEACHEST_MIN_APPROVED_KDF_INPUT bits" % mode)
+        want(domain_max(kda["z"]) == 8 * const("api.cap", "SEACHEST_MAX_APPROVED_KDF_INPUT"), "KDA %s z max must be SEACHEST_MAX_APPROVED_KDF_INPUT bits" % mode)
+        want(kda["l"] == 8 * const("api.cap", "SEACHEST_MAX_APPROVED_KDF_OUTPUT"), "KDA %s l must be SEACHEST_MAX_APPROVED_KDF_OUTPUT bits" % mode)
     kw = by["ACVP-AES-KW"][0]
     want(min(d["min"] for d in kw["payloadLen"]) == 8 * const("kw.cap", "SC_KW_MIN_PAYLOAD"), "ACVP-AES-KW payloadLen min must be SC_KW_MIN_PAYLOAD bits")
     want(domain_max(kw["payloadLen"]) == 8 * const("kw.cap", "SC_KW_MAX_PAYLOAD"), "ACVP-AES-KW payloadLen max must be SC_KW_MAX_PAYLOAD bits")
