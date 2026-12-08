@@ -118,6 +118,10 @@ if errors != 30000 or warnings < 30000 or "30000 error(s); no code generated" no
 PYEOF
 )"; then ok "60,000 diagnostics printed with their excerpts within 20 s"; else bad "many diagnostics" "$out"; fi
 
+# Numbering tables that two branches can both extend without a merge conflict: node and type kinds
+# in the compiler, and host handle kinds, which the C and native runtimes must number alike.
+if out="$($PY "$ROOT/tests/unit/const_tables.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "const tables" "$out"; fi
+
 section "HTML contexts (CWE-79): differential test against a WHATWG parser"
 # Every Html join the checker accepts must put its escaped text where html5lib (a WHATWG-conformant
 # parser) puts it in element text or a safe attribute. html5lib is not vendored: CI installs a pinned
