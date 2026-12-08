@@ -1,19 +1,19 @@
 // Aldis: byte helpers shared by the library. Bytes are List<int>, each element 0..255, as in
 // Seachest. Nothing here is cryptographic.
 
-List<int> aldis_text(string s) {
+export List<int> aldis_text(string s) {
     List<int> out = new List<int>();
     for (int i = 0; i < s.len(); i += 1) { out.push(s.at(i)); }
     return out;
 }
 
-List<int> aldis_copy(List<int> a) {
+export List<int> aldis_copy(List<int> a) {
     List<int> out = new List<int>();
     for (int i = 0; i < a.len(); i += 1) { out.push(a[i]); }
     return out;
 }
 
-List<int> aldis_concat(List<int> a, List<int> b) {
+export List<int> aldis_concat(List<int> a, List<int> b) {
     List<int> out = aldis_copy(a);
     for (int i = 0; i < b.len(); i += 1) { out.push(b[i]); }
     return out;
@@ -21,7 +21,7 @@ List<int> aldis_concat(List<int> a, List<int> b) {
 
 // a[from .. to). The caller keeps 0 <= from <= to <= a.len(); anything else stops the
 // program at the list's bounds check.
-List<int> aldis_slice(List<int> a, int from, int to) {
+export List<int> aldis_slice(List<int> a, int from, int to) {
     List<int> out = new List<int>();
     for (int i = from; i < to; i += 1) { out.push(a[i]); }
     return out;
@@ -29,7 +29,7 @@ List<int> aldis_slice(List<int> a, int from, int to) {
 
 // Equality of public values (identifiers, encodings). Not for secrets: the time depends on
 // where the lists first differ.
-bool aldis_same(List<int> a, List<int> b) {
+export bool aldis_same(List<int> a, List<int> b) {
     if (a.len() != b.len()) { return false; }
     for (int i = 0; i < a.len(); i += 1) {
         if (a[i] != b[i]) { return false; }
@@ -39,7 +39,7 @@ bool aldis_same(List<int> a, List<int> b) {
 
 // Byte order of two public values, for putting a pair in canonical order: negative if a comes
 // first, zero if equal, positive otherwise. A shorter prefix comes first.
-int aldis_compare(List<int> a, List<int> b) {
+export int aldis_compare(List<int> a, List<int> b) {
     int n = a.len();
     if (b.len() < n) { n = b.len(); }
     for (int i = 0; i < n; i += 1) {
@@ -48,7 +48,7 @@ int aldis_compare(List<int> a, List<int> b) {
     return a.len() - b.len();
 }
 
-List<int> aldis_zeros(int n) {
+export List<int> aldis_zeros(int n) {
     List<int> out = new List<int>();
     for (int i = 0; i < n; i += 1) { out.push(0); }
     return out;
@@ -56,12 +56,12 @@ List<int> aldis_zeros(int n) {
 
 // Overwrite a secret in place, so every reference to the list sees zeros (the erasure the
 // specification asks for after each derivation).
-void aldis_wipe(List<int> a) {
+export void aldis_wipe(List<int> a) {
     for (int i = 0; i < a.len(); i += 1) { a[i] = 0; }
 }
 
 // n (0 <= n < 2^63) as 8 bytes, most significant first.
-List<int> aldis_u64(int n) {
+export List<int> aldis_u64(int n) {
     List<int> out = new List<int>();
     for (int i = 7; i >= 0; i -= 1) { out.push((n >>> (8 * i)) & 0xFF); }
     return out;
@@ -69,7 +69,7 @@ List<int> aldis_u64(int n) {
 
 // The 8 bytes at a[at .. at+8) as a non-negative int, or -1 if they do not fit (top bit set)
 // or run past the end.
-int aldis_read_u64(List<int> a, int at) {
+export int aldis_read_u64(List<int> a, int at) {
     if (at < 0 || at + 8 > a.len()) { return -1; }
     if (a[at] > 127) { return -1; }
     int v = 0;
@@ -78,7 +78,7 @@ int aldis_read_u64(List<int> a, int at) {
 }
 
 // Lower-case hexadecimal, for test output and diagnostics.
-string aldis_hex(List<int> a) {
+export string aldis_hex(List<int> a) {
     string digits = "0123456789abcdef";
     string out = "";
     for (int i = 0; i < a.len(); i += 1) {
@@ -109,4 +109,4 @@ private int aldis_hex_digit(int c) {
 
 // The result of every Aldis operation that yields bytes: the bytes, or why it refused. A
 // refusal never carries partial output.
-enum AldisBytes { Ok(List<int> bytes), Error(string reason) }
+export enum AldisBytes { Ok(List<int> bytes), Error(string reason) }

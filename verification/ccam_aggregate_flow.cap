@@ -2,14 +2,14 @@
 // require a separate fixed-point analysis, not silent acceptance.
 import "ccam_aggregate_schema.cap";
 
-const int AG_FLOW_MAX_BLOCKS = 65536;
+export const int AG_FLOW_MAX_BLOCKS = 65536;
 
-bool ag_flow_edge(int count, int source, int target) {
+export bool ag_flow_edge(int count, int source, int target) {
     return count > 0 && count <= AG_FLOW_MAX_BLOCKS &&
         source >= 0 && source < count && target > source && target < count;
 }
 
-struct AGFlowJoin {
+export struct AGFlowJoin {
     bool ok;
     List<bool> ready;
 }
@@ -17,7 +17,7 @@ struct AGFlowJoin {
 // Intersection is the definite-initialisation meet: every reachable
 // incoming path must initialise a register before its next read.
 // Return a separate list, preserving both predecessor states.
-AGFlowJoin ag_flow_meet(List<bool> left, List<bool> right) {
+export AGFlowJoin ag_flow_meet(List<bool> left, List<bool> right) {
     List<bool> result = new List<bool>();
     if (left.len() != right.len() || left.len() > AG_SCHEMA_MAX_REGS) {
         return new AGFlowJoin{ok: false, ready: result};
@@ -30,7 +30,7 @@ AGFlowJoin ag_flow_meet(List<bool> left, List<bool> right) {
 
 // A conditional edge has a boolean condition and two valid successors.
 // Duplicate successors are harmless and intentionally permitted.
-bool ag_flow_branch(List<int> kinds, int condition, int count, int source, int yes, int no) {
+export bool ag_flow_branch(List<int> kinds, int condition, int count, int source, int yes, int no) {
     return ag_schema_register(kinds, condition, AG_SCHEMA_BOOL) &&
         ag_flow_edge(count, source, yes) && ag_flow_edge(count, source, no);
 }

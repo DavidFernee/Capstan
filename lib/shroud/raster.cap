@@ -11,8 +11,8 @@
 // and even-odd fill rules are supported. Everything is integer arithmetic, so a scene
 // renders to the same pixels on every machine.
 
-const int FILL_NONZERO = 0;
-const int FILL_EVENODD = 1;
+export const int FILL_NONZERO = 0;
+export const int FILL_EVENODD = 1;
 
 const int SUBSAMPLES = 16;              // sub-scanlines per pixel row
 const int SUB_STEP = 16;                // FX / SUBSAMPLES
@@ -21,17 +21,17 @@ const int FULL_COVER = 4096;            // FX * SUBSAMPLES
 // Bound both dimensions and total allocation (CWE-789). A side-only limit of
 // 16384 permitted 268 million 64-bit pixels (about 2 GiB before list overhead).
 // 16 million pixels bounds the pixel payload to about 128 MiB on 64-bit targets.
-const int MAX_PIXMAP_SIDE = 16384;
+export const int MAX_PIXMAP_SIDE = 16384;
 const int MAX_PIXMAP_PIXELS = 16777216;
 
-bool pixmap_size_valid(int w, int h) {
+export bool pixmap_size_valid(int w, int h) {
     if (w < 1 || h < 1 || w > MAX_PIXMAP_SIDE || h > MAX_PIXMAP_SIDE) { return false; }
     // Division avoids overflowing w * h while validating attacker-controlled sizes.
     return w <= MAX_PIXMAP_PIXELS / h;
 }
 
 // Premultiplied 0xAARRGGBB pixels, row by row.
-struct Pixmap {
+export struct Pixmap {
     int w;
     int h;
     List<int> px;
@@ -44,7 +44,7 @@ struct Pixmap {
     }
 }
 
-Pixmap new_pixmap(int w, int h) {
+export Pixmap new_pixmap(int w, int h) {
     if (!pixmap_size_valid(w, h)) {
         println("shroud: pixmap size out of range");
         exit(101);
@@ -61,7 +61,7 @@ const int PAINT_LINEAR = 1;
 
 // What a fill puts down: one colour, or a linear gradient from (x0, y0) in colour c0
 // to (x1, y1) in colour c1 (coordinates in FX, colours straight).
-struct Paint {
+export struct Paint {
     int kind;
     int color;
     int x0;
@@ -71,9 +71,9 @@ struct Paint {
     int c1;
 }
 
-Paint solid(int color) { return new Paint{kind: PAINT_SOLID, color: color, x0: 0, y0: 0, x1: 0, y1: 0, c1: 0}; }
+export Paint solid(int color) { return new Paint{kind: PAINT_SOLID, color: color, x0: 0, y0: 0, x1: 0, y1: 0, c1: 0}; }
 
-Paint linear_gradient(int x0, int y0, int c0, int x1, int y1, int c1) {
+export Paint linear_gradient(int x0, int y0, int c0, int x1, int y1, int c1) {
     return new Paint{kind: PAINT_LINEAR, color: c0, x0: x0, y0: y0, x1: x1, y1: y1, c1: c1};
 }
 
@@ -82,20 +82,20 @@ Paint linear_gradient(int x0, int y0, int c0, int x1, int y1, int c1) {
 // Commands contain only value data and frame-owned flattened geometry. They never
 // retain a View, Laid, Font, Ui or application buffer.
 const int DISPLAY_RECT = 1;
-const int DISPLAY_PATH = 2;
-const int DISPLAY_BLEND = 3;
-const int DISPLAY_MASK = 4;
+export const int DISPLAY_PATH = 2;
+export const int DISPLAY_BLEND = 3;
+export const int DISPLAY_MASK = 4;
 const int MAX_DISPLAY_COMMANDS = 262144;
 const int MAX_DISPLAY_SEGMENTS = 4194304;
-const int MAX_DISPLAY_MASK_PIXELS = 1048576;
+export const int MAX_DISPLAY_MASK_PIXELS = 1048576;
 const int MAX_DISPLAY_SEGMENTS_PER_PATH = 65536;
 // Logical retained payload plus a conservative per-command metadata allowance.
-const int MAX_DISPLAY_PAYLOAD_BYTES = 67108864;
-const int DISPLAY_COMMAND_BUDGET_BYTES = 256;
+export const int MAX_DISPLAY_PAYLOAD_BYTES = 67108864;
+export const int DISPLAY_COMMAND_BUDGET_BYTES = 256;
 // Conservative upper bound on total raster work accepted for one frame.
 const int MAX_DISPLAY_WORK = 67108864;
 
-struct DisplayCommand {
+export struct DisplayCommand {
     int kind;
     Rect bounds;
     Rect clip;
@@ -111,7 +111,7 @@ struct DisplayCommand {
     int opacity;
 }
 
-struct DisplayList {
+export struct DisplayList {
     int width;
     int height;
     List<DisplayCommand> commands;
@@ -119,7 +119,7 @@ struct DisplayList {
 
 // A pixmap with a stack of rectangular clips (whole pixels) and a global opacity.
 // Recording canvases append immutable commands; executor canvases rasterise them.
-struct Canvas {
+export struct Canvas {
     Pixmap pm;
     List<Rect> clips;
     int opacity;
@@ -297,7 +297,7 @@ struct Canvas {
     }
 }
 
-Canvas new_canvas(Pixmap pm) {
+export Canvas new_canvas(Pixmap pm) {
     List<Rect> clips = new List<Rect>();
     clips.push(rect(0, 0, pm.w, pm.h));
     return new Canvas{
@@ -308,7 +308,7 @@ Canvas new_canvas(Pixmap pm) {
 
 // Begin a frame recording. The pixmap is retained only as the target dimensions;
 // no pixels are touched until execute_display_list.
-Canvas new_recording_canvas(Pixmap pm) {
+export Canvas new_recording_canvas(Pixmap pm) {
     Canvas cv = new_canvas(pm);
     cv.recording = true;
     cv.budget.push(0); // aggregate segment and mask element count
@@ -316,7 +316,7 @@ Canvas new_recording_canvas(Pixmap pm) {
     return cv;
 }
 
-bool display_list_payload_fits(Canvas cv, int payload, int bytes) {
+export bool display_list_payload_fits(Canvas cv, int payload, int bytes) {
     // One element-count limit and one byte limit cover all retained payloads.
     // Charge command metadata before publishing a new command.
     if (!cv.recording || cv.budget.len() != 2 ||
@@ -329,7 +329,7 @@ bool display_list_payload_fits(Canvas cv, int payload, int bytes) {
     return payload <= MAX_DISPLAY_SEGMENTS - cv.budget[0];
 }
 
-bool display_mask_admissible(Canvas cv, int width, int height, int pixels) {
+export bool display_mask_admissible(Canvas cv, int width, int height, int pixels) {
     if (pixels < 0 || pixels > MAX_DISPLAY_MASK_PIXELS || width < 0 || height < 0) {
         return false;
     }
@@ -341,7 +341,7 @@ bool display_mask_admissible(Canvas cv, int width, int height, int pixels) {
     return display_list_payload_fits(cv, pixels, pixels * 8);
 }
 
-void display_list_append(Canvas cv, DisplayCommand cmd, int payload, int bytes) {
+export void display_list_append(Canvas cv, DisplayCommand cmd, int payload, int bytes) {
     // Recheck at publication: callers must not bypass admission or exceed a
     // budget after a prior pre-allocation check.
     if (!display_list_payload_fits(cv, payload, bytes)) {
@@ -371,7 +371,7 @@ Segments display_segments_copy(Segments source) {
     };
 }
 
-bool display_snapshot_fits(Canvas cv) {
+export bool display_snapshot_fits(Canvas cv) {
     if (cv.commands.len() > MAX_DISPLAY_COMMANDS || cv.budget.len() != 2 ||
         cv.budget[0] < 0 || cv.budget[0] > MAX_DISPLAY_SEGMENTS ||
         cv.budget[1] < 0 || cv.budget[1] > MAX_DISPLAY_PAYLOAD_BYTES) { return false; }
@@ -402,7 +402,7 @@ bool display_snapshot_fits(Canvas cv) {
 
 // Publishing the list ends recording. Every mutable payload is copied into
 // frame-owned storage, so later recorder/cache mutation cannot alter the frame.
-DisplayList finish_display_list(Canvas cv) {
+export DisplayList finish_display_list(Canvas cv) {
     // Validate snapshot bounds before allocating any frame-owned copies. The
     // recorder is a public value, so do not trust its cached budget counters.
     if (!display_snapshot_fits(cv)) {
@@ -441,7 +441,7 @@ const int MAX_DISPLAY_COORD = MAX_PIXMAP_SIDE * FX * 2;
 
 // Glyph masks are an internal raster primitive and a public display-list payload.
 // Enforce one canonical alpha representation at both boundaries.
-bool display_mask_alpha_valid(List<int> alpha) {
+export bool display_mask_alpha_valid(List<int> alpha) {
     if (alpha.len() > MAX_DISPLAY_MASK_PIXELS) { return false; }
     for (int i = 0; i < alpha.len(); i += 1) {
         if (alpha[i] < 0 || alpha[i] > 255) { return false; }
@@ -449,7 +449,7 @@ bool display_mask_alpha_valid(List<int> alpha) {
     return true;
 }
 
-bool display_coord_valid(int v) { return v >= -MAX_DISPLAY_COORD && v <= MAX_DISPLAY_COORD; }
+export bool display_coord_valid(int v) { return v >= -MAX_DISPLAY_COORD && v <= MAX_DISPLAY_COORD; }
 
 bool display_rect_valid(Rect r) {
     if (!display_coord_valid(r.x) || !display_coord_valid(r.y) || r.w < 0 || r.h < 0 ||
@@ -457,12 +457,12 @@ bool display_rect_valid(Rect r) {
     return display_coord_valid(r.x + r.w) && display_coord_valid(r.y + r.h);
 }
 
-bool display_clip_valid(Rect r, int width, int height) {
+export bool display_clip_valid(Rect r, int width, int height) {
     if (r.x < 0 || r.y < 0 || r.w < 0 || r.h < 0 || r.x > width || r.y > height) { return false; }
     return r.w <= width - r.x && r.h <= height - r.y;
 }
 
-bool display_paint_valid(Paint p) {
+export bool display_paint_valid(Paint p) {
     if (p.color < 0 || p.color > 4294967295) { return false; }
     if (p.kind == PAINT_SOLID) { return true; }
     if (p.kind != PAINT_LINEAR || p.c1 < 0 || p.c1 > 4294967295) { return false; }
@@ -485,7 +485,7 @@ bool display_command_payload_empty(DisplayCommand cmd) {
     return true;
 }
 
-bool display_list_valid(DisplayList dl, Pixmap pm) {
+export bool display_list_valid(DisplayList dl, Pixmap pm) {
     if (!pixmap_size_valid(pm.w, pm.h) || pm.px.len() != pm.w * pm.h ||
         dl.width != pm.w || dl.height != pm.h || dl.commands.len() > MAX_DISPLAY_COMMANDS) { return false; }
 
@@ -602,7 +602,7 @@ bool display_list_valid(DisplayList dl, Pixmap pm) {
 }
 
 // Execute the same immutable commands through the reference integer rasteriser.
-void execute_display_list(DisplayList dl, Pixmap pm) {
+export void execute_display_list(DisplayList dl, Pixmap pm) {
     if (!display_list_valid(dl, pm)) {
         println("shroud: invalid or over-budget display list");
         exit(101);
@@ -649,7 +649,7 @@ void execute_display_list(DisplayList dl, Pixmap pm) {
 }
 
 // How much of the pixel [p, p + FX) lies in [a, b), in FX.
-int overlap(int a, int b, int p) {
+export int overlap(int a, int b, int p) {
     return int_max(0, int_min(b, p + FX) - int_max(a, p));
 }
 
@@ -668,7 +668,7 @@ int paint_at(Paint paint, int x, int y) {
 
 // ---- scanline fill -----------------------------------------------------------------
 
-void fill_segments(Canvas cv, Segments s, Paint paint, int rule) {
+export void fill_segments(Canvas cv, Segments s, Paint paint, int rule) {
     int n = s.x0.len();
     if (n == 0) { return; }
     // Orient every segment downwards, remembering its winding direction.

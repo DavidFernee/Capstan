@@ -3,13 +3,13 @@
 import "ccam_aggregate_machine.cap";
 import "ccam_aggregate_calls.cap";
 
-struct AGFrameResult {
+export struct AGFrameResult {
     bool ok;
     CCAMAggregateMachine frame;
     string error;
 }
 
-AGFrameResult ag_frame_open(CCAMAggregateMachine caller, AGCallSignature signature,
+export AGFrameResult ag_frame_open(CCAMAggregateMachine caller, AGCallSignature signature,
     List<int> callee_kinds, List<int> arguments, int destination, int remaining_slots) {
     if (caller.trap_code != "") {
         return new AGFrameResult{ok: false, frame: caller, error: caller.trap_code};
@@ -49,7 +49,7 @@ AGFrameResult ag_frame_open(CCAMAggregateMachine caller, AGCallSignature signatu
 
 // Only a stack controller retaining the matching suspended caller may use
 // this helper. It must not accept externally manufactured frames.
-string ag_frame_return(CCAMAggregateMachine caller, CCAMAggregateMachine callee,
+export string ag_frame_return(CCAMAggregateMachine caller, CCAMAggregateMachine callee,
     AGCallSignature signature, int source, int destination) {
     if (caller.trap_code != "") { return caller.trap_code; }
     if (callee.max_steps != caller.max_steps || callee.steps <= caller.steps ||

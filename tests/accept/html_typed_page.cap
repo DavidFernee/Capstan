@@ -1,0 +1,16 @@
+// spec: types.html builtins.escapers
+// Typed HTML (docs/HTML-TYPED-TREE.md): a page built from html"..." literals, with text, attribute,
+// int and fragment holes, joins and +=, is accepted and written as a whole document.
+Html<ListItem> item(Tainted t) { return html"<li>{t}</li>"; }
+int main() {
+    Tainted name = taint("<b>bob</b> & \"co\"");
+    Html<ListItem> items = html"";
+    for (int i = 0; i < 3; i += 1) { items += item(name); }
+    Html<Phrasing> who = html"<em title=\"{name}\">{name}</em>, aged {i2()}";
+    Html<Flow> body = html"<h1>Hello</h1><p>{who}</p><ul>{items}</ul><p><a href=\"/about\">About &amp; more</a> <img src=\"logo.png\" alt=\"{name}\" width=\"{i2()}\"></p>";
+    Html<Document> page = html"<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>{name}</title></head><body>{body}</body></html>";
+    bool ok = write_html_file("/tmp/capstan-html-typed-page.html", page);
+    if (ok) { println("written"); }
+    return 0;
+}
+int i2() { return 42; }

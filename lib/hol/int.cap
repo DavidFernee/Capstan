@@ -23,7 +23,7 @@
 
 import "lemmas.cap";
 
-struct IntTheory {
+export struct IntTheory {
     LemmaTheory lt;
     HolContext ctx;
     List<Thm> ring;
@@ -86,7 +86,7 @@ struct IntTheory {
 }
 
 // Instantiate the free variables named in names (of the type of the first term) in th.
-Thm? int_inst(string names, List<HolTerm> terms, Thm? th) {
+export Thm? int_inst(string names, List<HolTerm> terms, Thm? th) {
     Tokens toks = tokenize(names);
     List<HolTerm> vars = new List<HolTerm>();
     for (int i = 0; i < toks.toks.len(); i += 1) { vars.push(hol_mk_var(toks.toks[i], hol_type_of(terms[i]))); }
@@ -103,7 +103,7 @@ Thm? int_inst1(HolTerm v, HolTerm t, Thm? th) {
     return none;
 }
 
-List<HolTerm> int_tms(HolContext ctx, string s) {
+export List<HolTerm> int_tms(HolContext ctx, string s) {
     List<HolTerm> out = new List<HolTerm>();
     int start = 0;
     for (int i = 0; i <= s.len(); i += 1) {
@@ -116,13 +116,13 @@ List<HolTerm> int_tms(HolContext ctx, string s) {
 }
 
 // |- s, an identity over the natural numbers, by normalising both sides.
-Thm? int_ring(IntTheory it, string s) { return rw_prove_ord(it.ring, it.ac, atm(it.ctx, s)); }
+export Thm? int_ring(IntTheory it, string s) { return rw_prove_ord(it.ring, it.ac, atm(it.ctx, s)); }
 
 // From |- l1 = l2 and |- r1 = r2, |- (l1 = r1) = (l2 = r2), at type num.
 Thm? int_cong_eq(IntTheory it, Thm? l, Thm? r) { return mk_comb_th(ap_term(hol_mk_eq_const(hol_type_of(atm(it.ctx, "0"))), l), r); }
 
 // The same for <=.
-Thm? int_cong_le(IntTheory it, Thm? l, Thm? r) { return mk_comb_th(ap_term_opt(const_named(it.ctx, "<="), l), r); }
+export Thm? int_cong_le(IntTheory it, Thm? l, Thm? r) { return mk_comb_th(ap_term_opt(const_named(it.ctx, "<="), l), r); }
 
 Thm? int_plus(IntTheory it, Thm? l, Thm? r) { return mk_comb_th(ap_term_opt(const_named(it.ctx, "+"), l), r); }
 
@@ -135,9 +135,9 @@ Thm? int_eq_by(IntTheory it, string a, string b, string c, string d, Thm? e) { r
 // |- (\v. f v) applied extensionally: from |- f v = g v, |- f = g.
 Thm? int_ext(HolContext ctx, HolTerm v, string f, string g, Thm? th) { return trans(trans(sym(hol_eta(atm(ctx, f))), hol_abs_rule_opt(v, th)), hol_eta(atm(ctx, g))); }
 
-IntTheory int_theory() { return int_theory_from(lemma_theory()); }
+export IntTheory int_theory() { return int_theory_from(lemma_theory()); }
 
-IntTheory int_theory_from(LemmaTheory lt) {
+export IntTheory int_theory_from(LemmaTheory lt) {
     ArithTheory at = lt.nm.et.dt.ot.at;
     HolContext ctx = ctx_with_vars(lt.ctx);
     ctx_vars(ctx, "a b c d e f x y m n k", "num");
@@ -355,7 +355,7 @@ Thm? int_rw(IntTheory it, string s) {
 }
 
 // From a theorem about INT a b, INT c d and INT e f, the same about any i, j and h.
-Thm? int_lift(IntTheory it, Thm? th) {
+export Thm? int_lift(IntTheory it, Thm? th) {
     HolContext ctx = it.ctx;
     Thm? inst = int_inst("a b c d e f", int_tms(ctx, "int_p i; int_q i; int_p j; int_q j; int_p h; int_q h"), th);
     Thm? back = rewrite_rule(thms(it.unsplit, none, none, none), inst);

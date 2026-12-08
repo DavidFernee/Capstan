@@ -66,7 +66,7 @@ string rt_stdin_take(int n) { if (n < 0) { return ""; } return ""; }
 void rt_flush() { return; }
 
 // INTRINSIC (inlined by the backend): the word at address a. Only this file may call it.
-int rt_peek(int a) { return a; }
+export int rt_peek(int a) { return a; }
 
 // INTRINSIC (inlined by the backend): store v at address a. Only this file may call it.
 void rt_poke(int a, int v) { if (a + v < 0) { return; } }
@@ -969,8 +969,13 @@ void rt_sweep() {
     if (run != 0) { rt_set_word(RT_D_HEAP, run); }
     rt_set_word(RT_D_LIVE, live);
     // The next collection after max(4 MiB, live bytes) more allocation: the heap stays
-    // within about twice the live data.
+    // within about twice the live data. Near the limit it comes sooner, after half of what
+    // is left above the heap: blocks are never moved, so a heap that had grown to its
+    // limit would have only the holes between live blocks to offer, and a block larger
+    // than any hole could not be placed however much was free. The top stays free for it.
     int room = live;
+    int left = (rt_word(RT_D_HEAP_END) - rt_word(RT_D_HEAP)) / 2;
+    if (room > left) { room = left; }
     if (room < RT_MIN_TRIGGER) { room = RT_MIN_TRIGGER; }
     rt_set_word(RT_D_TRIGGER, rt_word(RT_D_ALLOCATED) + room);
 }
@@ -1018,6 +1023,29 @@ string? rt_validate_ident(string t) {
         bool alpha = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
         bool digit = c >= '0' && c <= '9';
         if (!(alpha || (digit && i > 0))) { return none; }
+    }
+    return t.slice(0, t.len());
+}
+
+// cap_url.
+string? rt_url(string t) {
+    if (t.len() == 0 || t.len() > 2048) { return none; }
+    int colon = -1;
+    for (int i = 0; i < t.len(); i += 1) {
+        int c = t.at(i);
+        if (c <= 32 || c >= 127 || c == '"' || c == '\'' || c == '<' || c == '>' || c == '\\' || c == '`') { return none; }
+        if (colon == -1 && (c == '/' || c == '?' || c == '#')) { colon = -2; }
+        if (colon == -1 && c == ':') { colon = i; }
+    }
+    if (colon >= 0) {
+        if (colon > 6) { return none; }
+        string s = "";
+        for (int i = 0; i < colon; i += 1) {
+            int c = t.at(i);
+            if (c >= 'A' && c <= 'Z') { c = c + 32; }
+            s = s + char_str(c);
+        }
+        if (s != "http" && s != "https" && s != "mailto") { return none; }
     }
     return t.slice(0, t.len());
 }
@@ -1834,6 +1862,9 @@ int rt_sys_poll(int fd, int events, int timeout_ms) { return fd + events + timeo
 // INTRINSIC: CLOCK_MONOTONIC in nanoseconds, or -errno.
 int rt_sys_clock_ns() { return 0; }
 
+// INTRINSIC: clock_gettime(id) in nanoseconds, -errno, or -75 (EOVERFLOW) from the year 2242.
+int rt_sys_clock_id_ns(int id) { return id; }
+
 // INTRINSIC: memfd_create("capstan-shm", MFD_CLOEXEC | MFD_ALLOW_SEALING).
 int rt_sys_memfd() { return -1; }
 
@@ -1842,6 +1873,16 @@ int rt_sys_ftruncate(int fd, int n) { return fd + n; }
 
 // INTRINSIC: pwrite64(fd, data[off, off+len), file_off).
 int rt_sys_pwrite(int fd, string data, int off, int len, int file_off) { return fd + data.len() + off + len + file_off; }
+
+// INTRINSIC: socket(domain, type, protocol), for the outbound network clients.
+int rt_sys_socket(int domain, int kind, int protocol) { return domain + kind + protocol; }
+
+// INTRINSIC: connect(fd) to the socket address in addr (its bytes and length).
+int rt_sys_connect(int fd, string addr) { return fd + addr.len(); }
+
+// INTRINSIC: getsockopt(fd, SOL_SOCKET, SO_ERROR): the pending error number (0 if
+// none), or -errno.
+int rt_sys_so_error(int fd) { return fd; }
 
 // INTRINSIC: the low 32 bits of px[first .. first+count), little-endian. The caller
 // has checked the range.
@@ -1859,6 +1900,11 @@ const int RT_HK_DISPLAY = 1;
 const int RT_HK_SHM_AUTH = 2;
 const int RT_HK_SHM = 3;
 const int RT_HK_CLOCK = 4;
+const int RT_HK_DEADLINE = 8;       // 5, 6 and 7 are the boot clock, the wall clock and a Directory
+const int RT_HK_TCP_AUTH = 9;
+const int RT_HK_TCP = 10;
+const int RT_HK_UDP_AUTH = 11;
+const int RT_HK_UDP = 12;
 const int RT_EINTR = 4;
 const int RT_EAGAIN = 11;
 
@@ -1870,18 +1916,31 @@ struct RtHost {
     int live;
     int last_ms;
     RtHost? auth;
+    string sa;          // network authority: the socket address it grants
+    int domain;         // network authority: its address family
+    int used;           // network authority: bytes sent and received (never released)
+    int max_live;       // network authority: live-connection ceiling
 }
 
 RtHost rt_host_new(int kind) {
-    return new RtHost{kind: kind, fd: -1, status: 0, size: 0, live: 0, last_ms: 0, auth: none};
+    return new RtHost{kind: kind, fd: -1, status: 0, size: 0, live: 0, last_ms: 0, auth: none, sa: "", domain: 0, used: 0, max_live: 0};
 }
 
 void rt_host_kind(RtHost h, int kind) {
     if (h.kind != kind) { rt_panic("host handle of the wrong kind", "CWE-843", 0); }
 }
 
+// cap_host_unreserve: a network connection's live reservation, released exactly once.
+void rt_host_unreserve(RtHost h) {
+    if ((h.kind == RT_HK_TCP || h.kind == RT_HK_UDP) && h.live == 1) {
+        if (let a = h.auth) { a.live -= 1; }
+        h.live = 0;
+    }
+}
+
 // cap_host_close.
 void rt_host_close(RtHost h) {
+    rt_host_unreserve(h);
     if (h.fd >= 0) {
         rt_close(h.fd);
         h.fd = -1;
@@ -1894,6 +1953,7 @@ void rt_host_close(RtHost h) {
 }
 
 void rt_host_poison(RtHost h, int err) {
+    rt_host_unreserve(h);
     if (h.fd >= 0) {
         rt_close(h.fd);
         h.fd = -1;
@@ -1931,6 +1991,50 @@ int rt_clock_now_ms(RtHost h) {
     }
     h.last_ms = now;
     return now;
+}
+
+// Host handle kinds 5 (BootClock) and 6 (WallClock), and clock ids 0 (CLOCK_REALTIME) and
+// 7 (CLOCK_BOOTTIME), are written as literals below: a new runtime constant would add start-up
+// code before the program's own functions and move every pinned artifact.
+
+// cap_host_clock_ms: a clock's reading in milliseconds, or a negative HostError.
+int rt_host_ms(int id) {
+    int ns = rt_sys_clock_id_ns(id);
+    if (ns == -75) { return RT_HE_LIMIT_EXCEEDED; }
+    if (ns < 0) { return RT_HE_PLATFORM_FAILURE; }
+    return ns / 1000000;
+}
+
+RtHost? rt_host_boot_clock() {
+    if (rt_host_ms(7) < 0) { return none; }
+    return rt_host_new(5);
+}
+
+int rt_boot_clock_now_ms(RtHost h) {
+    rt_host_kind(h, 5);
+    if (h.status != 0) { return h.status; }
+    int now = rt_host_ms(7);
+    if (now < 0) { return now; }
+    if (now < h.last_ms) {
+        rt_host_poison(h, RT_HE_PLATFORM_FAILURE);
+        return h.status;
+    }
+    h.last_ms = now;
+    return now;
+}
+
+RtHost? rt_host_wall_clock() {
+    return rt_host_new(6);
+}
+
+// Milliseconds since 1970 as decimal text (untrusted to the program), or none if the handle is
+// closed or the clock reads before 1970 or cannot be read. The wall clock may jump either way.
+string? rt_wall_clock_read(RtHost h) {
+    rt_host_kind(h, 6);
+    if (h.status != 0) { return none; }
+    int now = rt_host_ms(0);
+    if (now < 0) { return none; }
+    return int_to_str(now);
 }
 
 RtHost? rt_host_display() {
@@ -2151,4 +2255,1080 @@ int rt_shm_write_pixels(RtHost m, int offset, List<int> px, int first, int count
         done += k;
     }
     return 0;
+}
+
+// ---- directory capabilities (std/fs) ---------------------------------------------
+// Mirrors the "Directory capabilities" section of runtime/capstan_rt.h, decision for
+// decision. Each intrinsic makes one system call; everything else is checked Capstan.
+// Numbers are written in place (no new constants, so no start-up code moves).
+//   rights: read 1, write 2, create 4, list 8 (RtHost.size); kind 7 (RtHost.kind);
+//   errors: -1 argument, -2 closed, -7 exhausted, -8 limit, -15 unsupported, -16 platform,
+//           -20 denied, -21 not found, -22 exists, -23 not a regular file (RtHost.live);
+//   open flags: O_WRONLY 1, O_CREAT 64, O_EXCL 128, O_NOCTTY 256, O_NONBLOCK 2048,
+//           O_DIRECTORY 65536, O_NOFOLLOW 131072, O_CLOEXEC 524288, O_PATH 2097152;
+//   resolve: RESOLVE_NO_XDEV|NO_MAGICLINKS|NO_SYMLINKS|BENEATH = 15.
+
+// INTRINSIC: openat2(dirfd, path, {flags, 0, resolve}, 24): a descriptor or -errno.
+int rt_sys_openat2(int dirfd, string path, int flags, int resolve) { return dirfd + path.len() + flags + resolve; }
+
+// INTRINSIC: openat(dirfd, path, flags, mode): a descriptor or -errno.
+int rt_sys_openat(int dirfd, string path, int flags, int mode) { return dirfd + path.len() + flags + mode; }
+
+// INTRINSIC: one path system call nr (258 mkdirat, 263 unlinkat): nr(dirfd, path, arg),
+// 0 or -errno. Only the numbers named here are passed.
+int rt_sys_at1(int nr, int dirfd, string path, int arg) { return nr + dirfd + path.len() + arg; }
+
+// INTRINSIC: one two-path system call nr (264 renameat, 265 linkat):
+// nr(fd1, p1, fd2, p2, flags), 0 or -errno. renameat ignores flags.
+int rt_sys_at2(int nr, int fd1, string p1, int fd2, string p2, int flags) { return nr + fd1 + p1.len() + fd2 + p2.len() + flags; }
+
+// INTRINSIC: newfstatat(dirfd, path, &st, flags): 152 bytes, the result as a little-endian
+// word at 0 and struct stat at 8.
+string rt_sys_stat(int dirfd, string path, int flags) { if (dirfd + path.len() + flags < 0) { return ""; } return ""; }
+
+// INTRINSIC: fsync(fd): 0 or -errno.
+int rt_sys_fsync(int fd) { return fd; }
+
+// INTRINSIC: getdents64(fd, buf, n): n + 8 bytes, the result as a little-endian word at 0
+// and the entries at 8.
+string rt_sys_getdents(int fd, int n) { if (fd + n < 0) { return ""; } return ""; }
+
+// The little-endian unsigned value of the width bytes of s at off (width 1..7), or the
+// signed value of 8 bytes.
+int rt_le(string s, int off, int width) {
+    int v = 0;
+    for (int i = width - 1; i >= 0; i -= 1) { v = wrapping_shl(v, 8) | s.at(off + i); }
+    return v;
+}
+
+// cap_workspace_components_ok: a nonempty path without NUL whose segments are not
+// empty, "." or ".."; absolute exactly when absolute is true.
+bool rt_fs_components_ok(string p, bool absolute) {
+    if (p.len() == 0) { return false; }
+    for (int i = 0; i < p.len(); i += 1) {
+        if (p.at(i) == 0) { return false; }
+    }
+    int start = 0;
+    if (absolute) {
+        if (p.at(0) != 47) { return false; }
+        if (p.len() == 1) { return true; }
+        start = 1;
+    } else if (p.at(0) == 47) {
+        return false;
+    }
+    for (int i = start; i <= p.len(); i += 1) {
+        if (i == p.len() || p.at(i) == 47) {
+            int n = i - start;
+            if (n == 0) { return false; }
+            if (n == 1 && p.at(start) == 46) { return false; }
+            if (n == 2 && p.at(start) == 46 && p.at(start + 1) == 46) { return false; }
+            start = i + 1;
+        }
+    }
+    return true;
+}
+
+// cap_fs_rights: the rights a literal names, or -1.
+int rt_fs_rights(string r) {
+    int bits = 0;
+    int start = 0;
+    for (int i = 0; i <= r.len(); i += 1) {
+        if (i == r.len() || r.at(i) == 44) {
+            string w = r.slice(start, i);
+            if (w == "read") {
+                bits = bits | 1;
+            } else if (w == "write") {
+                bits = bits | 2;
+            } else if (w == "create") {
+                bits = bits | 4;
+            } else if (w == "list") {
+                bits = bits | 8;
+            } else {
+                return -1;
+            }
+            start = i + 1;
+        }
+    }
+    return bits;
+}
+
+// cap_dir_live: 0 if d and every Directory it came from are open. A Directory is host kind 7
+// (CAP_HK_DIR): 5 and 6 are the boot and wall clocks.
+int rt_dir_live(RtHost d) {
+    rt_host_kind(d, 7);
+    RtHost h = d;
+    while (true) {
+        if (h.status != 0 || h.fd < 0) { return -2; }
+        if (let up = h.auth) { h = up; } else { return 0; }
+    }
+}
+
+int rt_dir_fail(RtHost d, int err) {
+    d.live = err;
+    return err;
+}
+
+// cap_dir_errno, from a negative kernel result.
+int rt_dir_errno(int r) {
+    int e = -r;
+    if (e == 2 || e == 20) { return -21; }
+    if (e == 17 || e == 39) { return -22; }
+    if (e == 13 || e == 1 || e == 30) { return -20; }
+    if (e == 40 || e == 18 || e == 11) { return -20; }
+    if (e == 38 || e == 95) { return -15; }
+    if (e == 27 || e == 28 || e == 122 || e == 36) { return -8; }
+    return -16;
+}
+
+// cap_dir_open_beneath: rel ("" for d itself) opened beneath d.
+int rt_dir_open_beneath(RtHost d, string rel, int flags) {
+    if (rel.len() == 0) { return rt_sys_openat2(d.fd, ".", flags, 15); }
+    return rt_sys_openat2(d.fd, rel, flags, 15);
+}
+
+// cap_dir_open_parent: the directory part of rel opened O_RDONLY|O_DIRECTORY|O_CLOEXEC
+// beneath d (so it can be fsynced); the last segment is rt_dir_name(rel).
+int rt_dir_open_parent(RtHost d, string rel) {
+    int cut = -1;
+    for (int i = 0; i < rel.len(); i += 1) {
+        if (rel.at(i) == 47) { cut = i; }
+    }
+    if (cut < 0) { return rt_sys_openat2(d.fd, ".", 589824, 15); }
+    return rt_sys_openat2(d.fd, rel.slice(0, cut), 589824, 15);
+}
+
+string rt_dir_name(string rel) {
+    int cut = -1;
+    for (int i = 0; i < rel.len(); i += 1) {
+        if (rel.at(i) == 47) { cut = i; }
+    }
+    return rel.slice(cut + 1, rel.len());
+}
+
+// st_mode's file type (S_IFMT) from an rt_sys_stat result.
+int rt_stat_type(string st) { return rt_le(st, 8 + 24, 4) & 61440; }
+
+RtHost? rt_host_directory(string root, string rights) {
+    int bits = rt_fs_rights(rights);
+    if (bits <= 0) { return none; }
+    if (!rt_fs_components_ok(root, true)) { return none; }
+    // cap_workspace_open: "/" then the rest beneath it, with no symlink or magic link.
+    int slash = rt_sys_openat(-100, "/", 2686976, 0);
+    if (slash < 0) { return none; }
+    int fd = slash;
+    if (root.len() > 1) {
+        fd = rt_sys_openat2(slash, root.slice(1, root.len()), 2686976, 14);
+        rt_close(slash);
+    }
+    if (fd < 0) { return none; }
+    RtHost h = rt_host_new(7);
+    h.fd = fd;
+    h.size = bits;
+    return h;
+}
+
+int rt_dir_error(RtHost d) {
+    int live = rt_dir_live(d);
+    if (live != 0) { return live; }
+    return d.live;
+}
+
+RtHost? rt_dir_sub(RtHost d, string rel, string rights) {
+    if (rt_dir_live(d) != 0) {
+        rt_dir_fail(d, -2);
+        return none;
+    }
+    int bits = rt_fs_rights(rights);
+    if (bits <= 0) {
+        rt_dir_fail(d, -1);
+        return none;
+    }
+    if ((bits & ~d.size) != 0) {
+        rt_dir_fail(d, -20);
+        return none;
+    }
+    if (!rt_fs_components_ok(rel, false)) {
+        rt_dir_fail(d, -1);
+        return none;
+    }
+    int fd = rt_dir_open_beneath(d, rel, 2686976);
+    if (fd < 0) {
+        rt_dir_fail(d, rt_dir_errno(fd));
+        return none;
+    }
+    RtHost h = rt_host_new(7);
+    h.fd = fd;
+    h.size = bits;
+    h.auth = d;
+    d.live = 0;
+    return h;
+}
+
+// cap_dir_read and cap_workspace_read_file: a regular file with one link, at most max
+// bytes, whose inode does not change while it is read.
+string? rt_dir_read(RtHost d, string rel, int max, int loc) {
+    if (max < 0 || max > 1073741824) { rt_panic("dir_read() limit outside 0..2^30", "CWE-789", loc); }
+    if (rt_dir_live(d) != 0) {
+        rt_dir_fail(d, -2);
+        return none;
+    }
+    if ((d.size & 1) == 0) {
+        rt_dir_fail(d, -20);
+        return none;
+    }
+    if (!rt_fs_components_ok(rel, false)) {
+        rt_dir_fail(d, -1);
+        return none;
+    }
+    int fd = rt_dir_open_beneath(d, rel, 657664);
+    if (fd < 0) {
+        rt_dir_fail(d, rt_dir_errno(fd));
+        return none;
+    }
+    string before = rt_sys_stat(fd, "", 4096);
+    if (rt_le(before, 0, 8) != 0) {
+        rt_close(fd);
+        rt_dir_fail(d, -16);
+        return none;
+    }
+    if (rt_stat_type(before) != 32768 || rt_le(before, 8 + 16, 8) != 1) {
+        rt_close(fd);
+        rt_dir_fail(d, -23);
+        return none;
+    }
+    int size = rt_le(before, 8 + 48, 8);
+    if (size > max) {
+        rt_close(fd);
+        rt_dir_fail(d, -8);
+        return none;
+    }
+    List<string> parts = new List<string>();
+    int total = 0;
+    bool failed = false;
+    bool done = false;
+    while (!done) {
+        int want = 65536;
+        int remaining = max - total;
+        if (remaining < want) { want = remaining + 1; }
+        if (let chunk = rt_read_chunk(fd, want)) {
+            if (chunk.len() == 0) {
+                done = true;
+            } else if (chunk.len() > remaining) {
+                failed = true;
+                done = true;
+            } else {
+                parts.push(chunk);
+                total += chunk.len();
+            }
+        } else {
+            failed = true;
+            done = true;
+        }
+    }
+    // The inode must be the one checked, unchanged: device, inode, links, size, and the
+    // modification and change times (bytes 0..24, 48..56 and 88..120 of struct stat).
+    string after = rt_sys_stat(fd, "", 4096);
+    rt_close(fd);
+    if (rt_le(after, 0, 8) != 0) { failed = true; }
+    if (!failed) {
+        if (after.slice(8, 32) != before.slice(8, 32) || after.slice(56, 64) != before.slice(56, 64)
+            || after.slice(96, 128) != before.slice(96, 128)) {
+            failed = true;
+        }
+    }
+    if (failed) {
+        rt_dir_fail(d, -16);
+        return none;
+    }
+    d.live = 0;
+    return join(parts, "");
+}
+
+// The name of a fresh temporary file for attempt in this process.
+string rt_dir_temp_name(int attempt) {
+    int ns = rt_sys_clock_ns();
+    if (ns < 0) { ns = 0; }
+    return ".capstan-" + int_to_str(ns) + "-" + int_to_str(attempt);
+}
+
+// cap_dir_write_temp: data in a fresh, fsynced temporary file in pdir; its name, or an
+// error as the int of an empty name (see rt_dir_temp_err).
+string rt_dir_write_temp(int pdir, string data, int mode, List<int> err) {
+    int fd = -17;
+    string name = "";
+    int attempt = 0;
+    while (fd == -17 && attempt < 16) {
+        name = rt_dir_temp_name(attempt);
+        fd = rt_sys_openat(pdir, name, 655553, mode);
+        attempt += 1;
+    }
+    if (fd < 0) {
+        if (fd == -17) { err.push(-22); } else { err.push(rt_dir_errno(fd)); }
+        return "";
+    }
+    bool ok = rt_write_fd(fd, data);
+    int synced = -5;
+    if (ok) { synced = rt_sys_fsync(fd); }
+    bool closed = rt_close_ok(fd);
+    if (!ok || synced != 0 || !closed) {
+        rt_sys_at1(263, pdir, name, 0);
+        if (synced < 0 && ok) { err.push(rt_dir_errno(synced)); } else { err.push(-16); }
+        return "";
+    }
+    return name;
+}
+
+int rt_dir_write(RtHost d, string rel, string data) {
+    if (rt_dir_live(d) != 0) { return rt_dir_fail(d, -2); }
+    if (!rt_fs_components_ok(rel, false)) { return rt_dir_fail(d, -1); }
+    int pdir = rt_dir_open_parent(d, rel);
+    if (pdir < 0) { return rt_dir_fail(d, rt_dir_errno(pdir)); }
+    string name = rt_dir_name(rel);
+    string st = rt_sys_stat(pdir, name, 256);
+    int r = rt_le(st, 0, 8);
+    int mode = 420;
+    if (r == 0) {
+        if (rt_stat_type(st) != 32768 || rt_le(st, 8 + 16, 8) != 1) {
+            rt_close(pdir);
+            return rt_dir_fail(d, -23);
+        }
+        if ((d.size & 2) == 0) {
+            rt_close(pdir);
+            return rt_dir_fail(d, -20);
+        }
+        mode = rt_le(st, 8 + 24, 4) & 511;
+    } else if (r == -2) {
+        if ((d.size & 4) == 0) {
+            rt_close(pdir);
+            return rt_dir_fail(d, -20);
+        }
+    } else {
+        rt_close(pdir);
+        return rt_dir_fail(d, rt_dir_errno(r));
+    }
+    List<int> err = new List<int>();
+    string tmp = rt_dir_write_temp(pdir, data, mode, err);
+    if (err.len() > 0) {
+        rt_close(pdir);
+        return rt_dir_fail(d, err[0]);
+    }
+    int moved = rt_sys_at2(264, pdir, tmp, pdir, name, 0);
+    if (moved != 0) {
+        rt_sys_at1(263, pdir, tmp, 0);
+        rt_close(pdir);
+        return rt_dir_fail(d, rt_dir_errno(moved));
+    }
+    int synced = rt_sys_fsync(pdir);
+    rt_close(pdir);
+    if (synced != 0) { return rt_dir_fail(d, -16); }
+    d.live = 0;
+    return 0;
+}
+
+int rt_dir_create(RtHost d, string rel, string data) {
+    if (rt_dir_live(d) != 0) { return rt_dir_fail(d, -2); }
+    if ((d.size & 4) == 0) { return rt_dir_fail(d, -20); }
+    if (!rt_fs_components_ok(rel, false)) { return rt_dir_fail(d, -1); }
+    int pdir = rt_dir_open_parent(d, rel);
+    if (pdir < 0) { return rt_dir_fail(d, rt_dir_errno(pdir)); }
+    List<int> err = new List<int>();
+    string tmp = rt_dir_write_temp(pdir, data, 420, err);
+    if (err.len() > 0) {
+        rt_close(pdir);
+        return rt_dir_fail(d, err[0]);
+    }
+    int linked = rt_sys_at2(265, pdir, tmp, pdir, rt_dir_name(rel), 0);
+    rt_sys_at1(263, pdir, tmp, 0);
+    if (linked != 0) {
+        rt_close(pdir);
+        return rt_dir_fail(d, rt_dir_errno(linked));
+    }
+    int synced = rt_sys_fsync(pdir);
+    rt_close(pdir);
+    if (synced != 0) { return rt_dir_fail(d, -16); }
+    d.live = 0;
+    return 0;
+}
+
+int rt_dir_make(RtHost d, string rel) {
+    if (rt_dir_live(d) != 0) { return rt_dir_fail(d, -2); }
+    if ((d.size & 4) == 0) { return rt_dir_fail(d, -20); }
+    if (!rt_fs_components_ok(rel, false)) { return rt_dir_fail(d, -1); }
+    int pdir = rt_dir_open_parent(d, rel);
+    if (pdir < 0) { return rt_dir_fail(d, rt_dir_errno(pdir)); }
+    int made = rt_sys_at1(258, pdir, rt_dir_name(rel), 493);
+    if (made == 0) { made = rt_sys_fsync(pdir); }
+    rt_close(pdir);
+    if (made != 0) { return rt_dir_fail(d, rt_dir_errno(made)); }
+    d.live = 0;
+    return 0;
+}
+
+int rt_dir_remove(RtHost d, string rel) {
+    if (rt_dir_live(d) != 0) { return rt_dir_fail(d, -2); }
+    if ((d.size & 2) == 0) { return rt_dir_fail(d, -20); }
+    if (!rt_fs_components_ok(rel, false)) { return rt_dir_fail(d, -1); }
+    int pdir = rt_dir_open_parent(d, rel);
+    if (pdir < 0) { return rt_dir_fail(d, rt_dir_errno(pdir)); }
+    string name = rt_dir_name(rel);
+    string st = rt_sys_stat(pdir, name, 256);
+    int r = rt_le(st, 0, 8);
+    if (r != 0) {
+        rt_close(pdir);
+        return rt_dir_fail(d, rt_dir_errno(r));
+    }
+    if (rt_stat_type(st) != 32768) {
+        rt_close(pdir);
+        return rt_dir_fail(d, -23);
+    }
+    int gone = rt_sys_at1(263, pdir, name, 0);
+    if (gone == 0) { gone = rt_sys_fsync(pdir); }
+    rt_close(pdir);
+    if (gone != 0) { return rt_dir_fail(d, rt_dir_errno(gone)); }
+    d.live = 0;
+    return 0;
+}
+
+// Whether a sorts before b, byte by byte (a proper prefix first).
+bool rt_bytes_less(string a, string b) {
+    int n = a.len();
+    if (b.len() < n) { n = b.len(); }
+    for (int i = 0; i < n; i += 1) {
+        if (a.at(i) != b.at(i)) { return a.at(i) < b.at(i); }
+    }
+    return a.len() < b.len();
+}
+
+// cap_dir_list: the names in rel ("" for d), sorted by bytes, without "." and "..".
+List<string>? rt_dir_list(RtHost d, string rel, int max, int loc) {
+    if (max < 1 || max > 1048576) { rt_panic("dir_list() limit outside 1..2^20", "CWE-789", loc); }
+    if (rt_dir_live(d) != 0) {
+        rt_dir_fail(d, -2);
+        return none;
+    }
+    if ((d.size & 8) == 0) {
+        rt_dir_fail(d, -20);
+        return none;
+    }
+    if (rel.len() > 0 && !rt_fs_components_ok(rel, false)) {
+        rt_dir_fail(d, -1);
+        return none;
+    }
+    int fd = rt_dir_open_beneath(d, rel, 589824);
+    if (fd < 0) {
+        rt_dir_fail(d, rt_dir_errno(fd));
+        return none;
+    }
+    List<string> names = new List<string>();
+    bool more = true;
+    while (more) {
+        string buf = rt_sys_getdents(fd, 32768);
+        int got = rt_le(buf, 0, 8);
+        if (got < 0) {
+            rt_close(fd);
+            rt_dir_fail(d, rt_dir_errno(got));
+            return none;
+        }
+        if (got == 0) { more = false; }
+        int off = 8;
+        while (off < 8 + got) {
+            int reclen = rt_le(buf, off + 16, 2);
+            if (reclen < 20 || off + reclen > 8 + got) {
+                rt_close(fd);
+                rt_dir_fail(d, -16);
+                return none;
+            }
+            int end = off + 19;
+            while (end < off + reclen && buf.at(end) != 0) { end += 1; }
+            string name = buf.slice(off + 19, end);
+            if (name != "." && name != "..") {
+                if (names.len() == max) {
+                    rt_close(fd);
+                    rt_dir_fail(d, -8);
+                    return none;
+                }
+                names.push(name);
+            }
+            off += reclen;
+        }
+    }
+    rt_close(fd);
+    // A bottom-up merge sort: O(n log n) whatever the names (a sorted insertion would be
+    // quadratic in the worst case, and there may be 2^20 names).
+    List<string> sorted = rt_sort_bytes(names);
+    d.live = 0;
+    return sorted;
+}
+
+// names sorted by bytes (rt_bytes_less), stably: a bottom-up merge sort.
+List<string> rt_sort_bytes(List<string> names) {
+    int n = names.len();
+    List<string> src = new List<string>();
+    List<string> dst = new List<string>();
+    for (int i = 0; i < n; i += 1) {
+        src.push(names[i]);
+        dst.push(names[i]);
+    }
+    int width = 1;
+    while (width < n) {
+        int lo = 0;
+        while (lo < n) {
+            int mid = lo + width;
+            if (mid > n) { mid = n; }
+            int hi = mid + width;
+            if (hi > n) { hi = n; }
+            int i = lo;
+            int j = mid;
+            for (int k = lo; k < hi; k += 1) {
+                if (i < mid && (j >= hi || !rt_bytes_less(src[j], src[i]))) {
+                    dst[k] = src[i];
+                    i += 1;
+                } else {
+                    dst[k] = src[j];
+                    j += 1;
+                }
+            }
+            lo = hi;
+        }
+        List<string> t = src;
+        src = dst;
+        dst = t;
+        if (width > n / 2) { break; }
+        width = width * 2;
+    }
+    return src;
+}
+
+// ---- network clients -------------------------------------------------------------
+// Mirrors the "Network clients" section of runtime/capstan_rt.h decision for decision
+// (net/0.1, docs/proposals/NETWORK-CLIENT-V0.1.md). Outbound only: nothing here names
+// a local address or waits for inbound connections (assumption A2).
+
+const int RT_HE_PERMISSION_DENIED = -3;
+const int RT_HE_UNSUPPORTED = -15;
+const int RT_NET_REFUSED = -18;
+const int RT_NET_UNREACHABLE = -19;
+const int RT_NET_MAX_BYTES = 1099511627776;
+const int RT_NET_MAX_LIVE = 64;
+const int RT_NET_MAX_IO = 1048576;
+const int RT_DEADLINE_MAX_MS = 600000;
+
+// cap_net_hex: a lowercase hexadecimal digit's value, or -1.
+int rt_net_hex(int c) {
+    if (c >= 48 && c <= 57) { return c - 48; }
+    if (c >= 97 && c <= 102) { return c - 87; }
+    return -1;
+}
+
+// A number in lowercase hexadecimal without leading zeros.
+string rt_net_hex_text(int v) {
+    string digits = "0123456789abcdef";
+    if (v < 16) { return char_str(digits.at(v)); }
+    return rt_net_hex_text(v / 16) + char_str(digits.at(v % 16));
+}
+
+// cap_net_parse_ipv6: RFC 5952 canonical text only. The 16 address bytes, or "" if the
+// text does not parse or is not the canonical spelling of what it parses to.
+string rt_net_parse_ipv6(string a) {
+    if (a.len() < 2 || a.len() > 39) { return ""; }
+    List<int> g = new List<int>();
+    int gap = -1;
+    int i = 0;
+    if (a.at(0) == 58) {
+        if (a.at(1) != 58) { return ""; }
+        gap = 0;
+        i = 2;
+    }
+    while (i < a.len()) {
+        if (g.len() >= 8) { return ""; }
+        int start = i;
+        int v = 0;
+        while (i < a.len() && i - start < 4 && rt_net_hex(a.at(i)) >= 0) {
+            v = v * 16 + rt_net_hex(a.at(i));
+            i += 1;
+        }
+        if (i == start) { return ""; }
+        g.push(v);
+        if (i == a.len()) { break; }
+        if (a.at(i) != 58) { return ""; }
+        i += 1;
+        if (i < a.len() && a.at(i) == 58) {
+            if (gap >= 0) { return ""; }
+            gap = g.len();
+            i += 1;
+        } else if (i == a.len()) {
+            return "";
+        }
+    }
+    int n = g.len();
+    if (gap < 0 && n != 8) { return ""; }
+    if (gap >= 0 && n > 6) { return ""; }
+    List<int> full = new List<int>();
+    int k = 0;
+    for (int j = 0; j < 8; j += 1) {
+        if (gap >= 0 && j >= gap && j < gap + 8 - n) {
+            full.push(0);
+        } else {
+            full.push(g[k]);
+            k += 1;
+        }
+    }
+    int best = -1;
+    int blen = 1;
+    int j2 = 0;
+    while (j2 < 8) {
+        if (full[j2] != 0) {
+            j2 += 1;
+            continue;
+        }
+        int e = j2;
+        while (e < 8 && full[e] == 0) { e += 1; }
+        if (e - j2 > blen) {
+            best = j2;
+            blen = e - j2;
+        }
+        j2 = e;
+    }
+    string text = "";
+    int j3 = 0;
+    while (j3 < 8) {
+        if (j3 == best) {
+            text = text + "::";
+            j3 += blen;
+            continue;
+        }
+        if (j3 > 0 && j3 != best + blen) { text = text + ":"; }
+        text = text + rt_net_hex_text(full[j3]);
+        j3 += 1;
+    }
+    if (text != a) { return ""; }
+    string out = "";
+    for (int j4 = 0; j4 < 8; j4 += 1) { out = out + char_str(full[j4] / 256) + char_str(full[j4] % 256); }
+    return out;
+}
+
+// cap_net_class6: "loopback", "private", "public", or "" if never granted (an allowlist).
+string rt_net_class6(string v) {
+    bool zero = true;
+    for (int j = 0; j < 15; j += 1) {
+        if (v.at(j) != 0) { zero = false; }
+    }
+    if (zero && v.at(15) == 1) { return "loopback"; }
+    if ((v.at(0) & 254) == 252) { return "private"; }
+    if ((v.at(0) & 224) != 32) { return ""; }
+    if (v.at(0) == 32 && v.at(1) == 1 && v.at(2) <= 1) { return ""; }                     // 2001::/23
+    if (v.at(0) == 32 && v.at(1) == 1 && v.at(2) == 13 && v.at(3) == 184) { return ""; }  // 2001:db8::/32
+    if (v.at(0) == 32 && v.at(1) == 2) { return ""; }                                     // 2002::/16
+    if (v.at(0) == 63 && v.at(1) == 255 && v.at(2) < 16) { return ""; }                   // 3fff::/20
+    return "public";
+}
+
+// cap_net_errno: a negative kernel result as a HostError.
+int rt_net_errno(int r) {
+    int e = -r;
+    if (e == 111) { return RT_NET_REFUSED; }
+    if (e == 101 || e == 113) { return RT_NET_UNREACHABLE; }
+    if (e == 110) { return RT_HE_TIMED_OUT; }
+    if (e == 104 || e == 32 || e == 107) { return RT_HE_PEER_CLOSED; }
+    if (e == 13 || e == 1) { return RT_HE_PERMISSION_DENIED; }
+    if (e == 97 || e == 93 || e == 94 || e == 38) { return RT_HE_UNSUPPORTED; }
+    if (e == 12 || e == 105 || e == 24 || e == 23 || e == 99) { return RT_HE_RESOURCE_EXHAUSTED; }
+    if (e == 90) { return RT_HE_LIMIT_EXCEEDED; }
+    return RT_HE_PLATFORM_FAILURE;
+}
+
+RtHost rt_deadline_after(RtHost clock, int ms) {
+    rt_host_kind(clock, RT_HK_CLOCK);
+    RtHost d = rt_host_new(RT_HK_DEADLINE);
+    d.auth = clock;
+    if (ms < 0 || ms > RT_DEADLINE_MAX_MS) {
+        d.status = RT_HE_INVALID_ARGUMENT;
+        return d;
+    }
+    int now = rt_clock_now_ms(clock);
+    if (now < 0) {
+        d.status = now;
+        return d;
+    }
+    d.last_ms = now + ms;
+    return d;
+}
+
+// cap_deadline_now: the deadline's clock reading, or a negative HostError.
+int rt_deadline_now(RtHost d) {
+    rt_host_kind(d, RT_HK_DEADLINE);
+    if (d.status != 0) { return d.status; }
+    if (let clock = d.auth) { return rt_clock_now_ms(clock); }
+    return RT_HE_INVALID_CAPABILITY;
+}
+
+int rt_deadline_left_ms(RtHost d) {
+    int now = rt_deadline_now(d);
+    if (now < 0) { return now; }
+    if (now >= d.last_ms) { return 0; }
+    return d.last_ms - now;
+}
+
+// cap_net_wait: the revents (events, POLLHUP or POLLERR), or a negative HostError.
+int rt_net_wait(int fd, int events, RtHost d) {
+    while (true) {
+        int now = rt_deadline_now(d);
+        if (now < 0) { return now; }
+        if (now >= d.last_ms) { return RT_HE_TIMED_OUT; }
+        int r = rt_sys_poll(fd, events, d.last_ms - now);
+        if (r == -RT_EINTR) { continue; }
+        if (r < 0) { return rt_net_errno(r); }
+        if (r == 0) { continue; }
+        if ((r & 32) != 0) { return RT_HE_PLATFORM_FAILURE; }        // POLLNVAL
+        if ((r & (events | 24)) != 0) { return r; }                  // | POLLHUP | POLLERR
+    }
+}
+
+// cap_net_grant: an authority for one prepared socket address.
+RtHost? rt_net_grant(int kind, int domain, string sa, string cls, string reach, int max_bytes, int max_live) {
+    if (cls == "" || cls != reach) { return none; }
+    if (max_bytes < 1 || max_bytes > RT_NET_MAX_BYTES || max_live < 1 || max_live > RT_NET_MAX_LIVE) { return none; }
+    RtHost h = rt_host_new(kind);
+    h.sa = sa;
+    h.domain = domain;
+    h.size = max_bytes;
+    h.max_live = max_live;
+    return h;
+}
+
+// cap_net_issue6: sockaddr_in6 is family AF_INET6 (little-endian), port in network order,
+// flow information, the address and the scope identifier (both zero).
+RtHost? rt_net_issue6(int kind, string address, int port, int max_bytes, int max_live, string reach) {
+    if (port < 1 || port > 65535) { return none; }
+    string v = rt_net_parse_ipv6(address);
+    if (v.len() != 16) { return none; }
+    string sa = char_str(10) + char_str(0) + char_str(port / 256) + char_str(port % 256)
+        + char_str(0) + char_str(0) + char_str(0) + char_str(0) + v
+        + char_str(0) + char_str(0) + char_str(0) + char_str(0);
+    return rt_net_grant(kind, 10, sa, rt_net_class6(v), reach, max_bytes, max_live);
+}
+
+RtHost? rt_host_tcp(string address, int port, int max_bytes, int max_live, string reach) {
+    return rt_net_issue6(RT_HK_TCP_AUTH, address, port, max_bytes, max_live, reach);
+}
+
+// The IPv4 family: functions named rt_net4_ are emitted only in a build compiled with
+// capstanc --net-ipv4 (compiler/native.cap, nx_omitted). Schooner allows no IPv4 in any
+// form (David, 7 December 2026); no other function here names AF_INET, since every
+// socket's family comes from its authority.
+
+// cap_net4_parse: strict dotted quad, no leading zeros. The 4 address bytes, or "".
+string rt_net4_parse(string a) {
+    int i = 0;
+    string out = "";
+    for (int part = 0; part < 4; part += 1) {
+        if (part > 0) {
+            if (i >= a.len() || a.at(i) != 46) { return ""; }
+            i += 1;
+        }
+        int start = i;
+        int o = 0;
+        while (i < a.len() && a.at(i) >= 48 && a.at(i) <= 57 && i - start < 3) {
+            o = o * 10 + a.at(i) - 48;
+            i += 1;
+        }
+        if (i == start || o > 255 || (i - start > 1 && a.at(start) == 48)) { return ""; }
+        out = out + char_str(o);
+    }
+    if (i != a.len()) { return ""; }
+    return out;
+}
+
+// cap_net4_class.
+string rt_net4_class(string v) {
+    int a = v.at(0);
+    int b = v.at(1);
+    int c = v.at(2);
+    if (a == 127) { return "loopback"; }
+    if (a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168) || (a == 100 && b >= 64 && b <= 127)) { return "private"; }
+    if (a == 0 || a >= 224 || (a == 169 && b == 254) || (a == 192 && b == 0 && (c == 0 || c == 2))
+        || (a == 198 && (b == 18 || b == 19)) || (a == 198 && b == 51 && c == 100) || (a == 203 && b == 0 && c == 113)) { return ""; }
+    return "public";
+}
+
+// cap_net4_issue: sockaddr_in is family AF_INET, port and address in network order, padding.
+RtHost? rt_net4_issue(int kind, string address, int port, int max_bytes, int max_live, string reach) {
+    if (port < 1 || port > 65535) { return none; }
+    string v = rt_net4_parse(address);
+    if (v.len() != 4) { return none; }
+    string sa = char_str(2) + char_str(0) + char_str(port / 256) + char_str(port % 256) + v
+        + char_str(0) + char_str(0) + char_str(0) + char_str(0) + char_str(0) + char_str(0) + char_str(0) + char_str(0);
+    return rt_net_grant(kind, 2, sa, rt_net4_class(v), reach, max_bytes, max_live);
+}
+
+RtHost? rt_net4_host_tcp(string address, int port, int max_bytes, int max_live, string reach) {
+    return rt_net4_issue(RT_HK_TCP_AUTH, address, port, max_bytes, max_live, reach);
+}
+
+// cap_net_check: a connection's status; a revoked authority poisons it.
+int rt_net_check(RtHost s, int kind) {
+    rt_host_kind(s, kind);
+    if (s.status != 0) { return s.status; }
+    if (let a = s.auth) {
+        if (a.status == 0) { return 0; }
+    }
+    rt_host_poison(s, RT_HE_INVALID_CAPABILITY);
+    return s.status;
+}
+
+int rt_net_status(RtHost s) {
+    if (s.kind == RT_HK_UDP) { return rt_net_check(s, RT_HK_UDP); }
+    return rt_net_check(s, RT_HK_TCP);
+}
+
+// cap_net_open.
+RtHost rt_net_open(RtHost a, int auth_kind, int kind, int sock_type) {
+    rt_host_kind(a, auth_kind);
+    RtHost s = rt_host_new(kind);
+    s.auth = a;
+    if (a.status != 0) {
+        s.status = RT_HE_INVALID_CAPABILITY;
+        return s;
+    }
+    if (a.live >= a.max_live) {
+        s.status = RT_HE_LIMIT_EXCEEDED;
+        return s;
+    }
+    a.live += 1;
+    s.live = 1;
+    int fd = rt_sys_socket(a.domain, sock_type | 2048 | 524288, 0);   // SOCK_NONBLOCK | SOCK_CLOEXEC
+    if (fd < 0) {
+        if (fd == -22) { rt_host_poison(s, RT_HE_UNSUPPORTED); } else { rt_host_poison(s, rt_net_errno(fd)); }
+        return s;
+    }
+    s.fd = fd;
+    return s;
+}
+
+// cap_net_connect.
+void rt_net_connect(RtHost s, RtHost d) {
+    if (s.status != 0) { return; }
+    int now = rt_deadline_now(d);
+    if (now < 0) {
+        rt_host_poison(s, now);
+        return;
+    }
+    if (now >= d.last_ms) {
+        rt_host_poison(s, RT_HE_TIMED_OUT);
+        return;
+    }
+    string sa = "";
+    if (let a = s.auth) { sa = a.sa; }
+    int r = rt_sys_connect(s.fd, sa);
+    if (r == 0) { return; }
+    if (r != -115 && r != -RT_EINTR) {                              // EINPROGRESS
+        rt_host_poison(s, rt_net_errno(r));
+        return;
+    }
+    int w = rt_net_wait(s.fd, 4, d);
+    if (w < 0) {
+        rt_host_poison(s, w);
+        return;
+    }
+    int err = rt_sys_so_error(s.fd);
+    if (err < 0) {
+        rt_host_poison(s, rt_net_errno(err));
+        return;
+    }
+    if (err != 0) { rt_host_poison(s, rt_net_errno(-err)); }
+}
+
+RtHost rt_tcp_connect(RtHost a, RtHost d) {
+    rt_host_kind(d, RT_HK_DEADLINE);
+    RtHost s = rt_net_open(a, RT_HK_TCP_AUTH, RT_HK_TCP, 1);       // SOCK_STREAM
+    rt_net_connect(s, d);
+    return s;
+}
+
+// cap_tcp_send.
+int rt_tcp_send(RtHost s, string data, RtHost d) {
+    int st = rt_net_check(s, RT_HK_TCP);
+    if (st != 0) { return st; }
+    int now = rt_deadline_now(d);
+    if (now < 0) { return now; }
+    RtHost? oa = s.auth;
+    if (let a = oa) {
+        if (data.len() <= 0 || data.len() > RT_NET_MAX_IO || data.len() > a.size - a.used) { return RT_HE_LIMIT_EXCEEDED; }
+        a.used += data.len();
+    }
+    int off = 0;
+    while (off < data.len()) {
+        int r = rt_sys_sendmsg(s.fd, data, off, data.len() - off, -1);
+        if (r > 0) {
+            off += r;
+            continue;
+        }
+        if (r == 0) {
+            rt_host_poison(s, RT_HE_PLATFORM_FAILURE);
+            return s.status;
+        }
+        if (r == -RT_EINTR) { continue; }
+        if (r == -RT_EAGAIN) {
+            int w = rt_net_wait(s.fd, 4, d);
+            if (w < 0) {
+                rt_host_poison(s, w);
+                return s.status;
+            }
+            continue;
+        }
+        rt_host_poison(s, rt_net_errno(r));
+        return s.status;
+    }
+    return 0;
+}
+
+// cap_tcp_receive.
+string? rt_tcp_receive(RtHost s, int max, RtHost d) {
+    if (rt_net_check(s, RT_HK_TCP) != 0) { return none; }
+    if (max <= 0 || max > RT_NET_MAX_IO) {
+        rt_host_poison(s, RT_HE_LIMIT_EXCEEDED);
+        return none;
+    }
+    int now = rt_deadline_now(d);
+    if (now < 0) {
+        rt_host_poison(s, now);
+        return none;
+    }
+    int left = 0;
+    if (let a = s.auth) { left = a.size - a.used; }
+    int want = max;
+    if (left + 1 < want) { want = left + 1; }
+    while (true) {
+        string got = rt_sys_recvmsg(s.fd, want);
+        int r = rt_le_word(got, 0);
+        if (r == -RT_EINTR) { continue; }
+        if (r == -RT_EAGAIN) {
+            int w = rt_net_wait(s.fd, 1, d);
+            if (w == RT_HE_TIMED_OUT) { return ""; }
+            if (w < 0) {
+                rt_host_poison(s, w);
+                return none;
+            }
+            continue;
+        }
+        if (r < 0) {
+            rt_host_poison(s, rt_net_errno(r));
+            return none;
+        }
+        if (r == 0) {
+            rt_host_poison(s, RT_HE_PEER_CLOSED);
+            return none;
+        }
+        if (r > left) {
+            rt_host_poison(s, RT_HE_LIMIT_EXCEEDED);
+            return none;
+        }
+        if (let a = s.auth) { a.used += r; }
+        return got.slice(160, 160 + r);
+    }
+}
+
+// ---- connected UDP (cap_host_udp ... cap_udp_receive) ----------------------------
+
+const int RT_NET_MAX_DATAGRAM = 65507;
+
+RtHost? rt_host_udp(string address, int port, int max_bytes, int max_live, string reach) {
+    return rt_net_issue6(RT_HK_UDP_AUTH, address, port, max_bytes, max_live, reach);
+}
+
+RtHost? rt_net4_host_udp(string address, int port, int max_bytes, int max_live, string reach) {
+    return rt_net4_issue(RT_HK_UDP_AUTH, address, port, max_bytes, max_live, reach);
+}
+
+// cap_udp_open.
+RtHost rt_udp_open(RtHost a) {
+    RtHost s = rt_net_open(a, RT_HK_UDP_AUTH, RT_HK_UDP, 2);        // SOCK_DGRAM
+    if (s.status != 0) { return s; }
+    int r = rt_sys_connect(s.fd, a.sa);
+    while (r == -RT_EINTR) { r = rt_sys_connect(s.fd, a.sa); }
+    if (r != 0) { rt_host_poison(s, rt_net_errno(r)); }
+    return s;
+}
+
+// cap_udp_send.
+int rt_udp_send(RtHost s, string data, RtHost d) {
+    int st = rt_net_check(s, RT_HK_UDP);
+    if (st != 0) { return st; }
+    int now = rt_deadline_now(d);
+    if (now < 0) { return now; }
+    int left = 0;
+    if (let a = s.auth) { left = a.size - a.used; }
+    if (data.len() <= 0 || data.len() > RT_NET_MAX_DATAGRAM || data.len() > left) { return RT_HE_LIMIT_EXCEEDED; }
+    while (true) {
+        int r = rt_sys_sendmsg(s.fd, data, 0, data.len(), -1);
+        if (r == data.len()) {
+            if (let a = s.auth) { a.used += r; }
+            return 0;
+        }
+        if (r >= 0) {
+            rt_host_poison(s, RT_HE_PLATFORM_FAILURE);
+            return s.status;
+        }
+        if (r == -RT_EINTR) { continue; }
+        if (r == -RT_EAGAIN) {
+            int w = rt_net_wait(s.fd, 4, d);
+            if (w == RT_HE_TIMED_OUT) { return w; }
+            if (w < 0) {
+                rt_host_poison(s, w);
+                return s.status;
+            }
+            continue;
+        }
+        rt_host_poison(s, rt_net_errno(r));
+        return s.status;
+    }
+}
+
+// cap_udp_receive.
+string? rt_udp_receive(RtHost s, int max, RtHost d) {
+    if (rt_net_check(s, RT_HK_UDP) != 0) { return none; }
+    if (max <= 0 || max > RT_NET_MAX_DATAGRAM) {
+        rt_host_poison(s, RT_HE_LIMIT_EXCEEDED);
+        return none;
+    }
+    int now = rt_deadline_now(d);
+    if (now < 0) {
+        rt_host_poison(s, now);
+        return none;
+    }
+    while (true) {
+        string got = rt_sys_recvmsg(s.fd, max);
+        int r = rt_le_word(got, 0);
+        if (r == -RT_EINTR) { continue; }
+        if (r == -RT_EAGAIN) {
+            int w = rt_net_wait(s.fd, 1, d);
+            if (w == RT_HE_TIMED_OUT) { return ""; }
+            if (w < 0) {
+                rt_host_poison(s, w);
+                return none;
+            }
+            continue;
+        }
+        if (r < 0) {
+            rt_host_poison(s, rt_net_errno(r));
+            return none;
+        }
+        if (r == 0 || (rt_le_word(got, 8) & 32) != 0) {                // empty, or MSG_TRUNC: dropped whole
+            int t = rt_deadline_now(d);
+            if (t < 0) {
+                rt_host_poison(s, t);
+                return none;
+            }
+            if (t >= d.last_ms) { return ""; }
+            continue;
+        }
+        int left = 0;
+        if (let a = s.auth) { left = a.size - a.used; }
+        if (r > left) {
+            rt_host_poison(s, RT_HE_LIMIT_EXCEEDED);
+            return none;
+        }
+        if (let a = s.auth) { a.used += r; }
+        return got.slice(160, 160 + r);
+    }
 }

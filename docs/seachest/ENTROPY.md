@@ -16,7 +16,7 @@ operating system's certified source, is kept below for the record.
 | Timer | `seachest_clock_ns()`: nanoseconds from CLOCK_MONOTONIC, or on macOS the raw uptime clock (#815; macOS's CLOCK_MONOTONIC counts whole microseconds). Readable only by Seachest's `jitter.cap` and, in a `--seachest-tests` build, Seachest's tests | the C and native runtimes |
 | Health tests | SP 800-90B §4: start-up test over 1,024 samples; continuous repetition count test (cutoff 8) and adaptive proportion test (window 1,024, cutoff 182), α = 2^-20, at H = 3 | [`lib/seachest/entropy.cap`](../../lib/seachest/entropy.cap) |
 | Conditioning | SHA-512, a vetted conditioning function (§3.1.5.1.1), over 192 samples per 64-byte output | `entropy.cap` |
-| Use | the HMAC_DRBG's entropy input and nonce, at instantiation and every reseed; a health-test failure puts the module in the error state | [`lib/seachest/selftest.cap`](../../lib/seachest/selftest.cap), `api.cap` |
+| Use | the CTR_DRBG's entropy input and nonce, at instantiation and every reseed; a health-test failure puts the module in the error state | [`lib/seachest/selftest.cap`](../../lib/seachest/selftest.cap), `api.cap` |
 | Operating-system randomness | `getrandom` / `/dev/urandom`, mixed into the DRBG's personalisation string, **never credited as entropy** | `selftest.cap` |
 
 ## The repair, 3 December 2026

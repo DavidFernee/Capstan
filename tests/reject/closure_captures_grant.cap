@@ -1,0 +1,13 @@
+// expect: a closure cannot capture the grant 'g'
+// spec: decl.closure auth.grant
+// Grants are request-scoped: a closure, which can be stored and called later, cannot hold one
+// (V0.5-DESIGN.md section 7, CWE-613).
+struct User { int id; }
+policy Owner(User u) { return u.id == 1; }
+test "denied" { assert_denied Owner(new User{id: 2}); }
+protected(Owner) int read(Grant<Owner> g, User u) { return u.id; }
+protected(Owner) void later(Grant<Owner> g, User u) {
+    fn() -> int deferred = || read(g, u);
+    println(int_to_str(deferred()));
+}
+int main() { return 0; }

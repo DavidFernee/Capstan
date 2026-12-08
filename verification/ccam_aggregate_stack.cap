@@ -4,14 +4,14 @@ import "ccam_aggregate_nominal_call.cap";
 const int AG_STACK_MAX_DEPTH = 1024;
 const int AG_STACK_MAX_SLOTS = 262144;
 
-struct AGContinuation {
+export struct AGContinuation {
     CCAMAggregateMachine caller;
     AGCallSignature signature;
     int destination;
     int result_descriptor;
 }
 
-struct AGStack {
+export struct AGStack {
     CCAMAggregateMachine active;
     List<AGContinuation> suspended;
     int depth;
@@ -20,12 +20,12 @@ struct AGStack {
     int max_slots;
 }
 
-struct AGStackResult {
+export struct AGStackResult {
     bool ok;
     AGStack stack;
 }
 
-AGStackResult ag_stack_create(CCAMAggregateMachine root, int max_depth, int max_slots) {
+export AGStackResult ag_stack_create(CCAMAggregateMachine root, int max_depth, int max_slots) {
     AGStack stack = new AGStack{
         active: root, suspended: new List<AGContinuation>(), depth: 0,
         slots: root.registers.len(), max_depth: max_depth, max_slots: max_slots
@@ -35,14 +35,14 @@ AGStackResult ag_stack_create(CCAMAggregateMachine root, int max_depth, int max_
     return new AGStackResult{ok: ok, stack: stack};
 }
 
-string ag_stack_call(AGStack stack, AGCallSignature signature, List<int> kinds,
+export string ag_stack_call(AGStack stack, AGCallSignature signature, List<int> kinds,
     List<int> arguments, int destination) {
     return ag_stack_call_internal(stack, signature, kinds, arguments, destination,
         false, new List<int>(), 0);
 }
 
 // Trusted controller chooses the nominal contract; callers cannot replace it on return.
-string ag_stack_nominal_call(AGStack stack, AGNominalSignature signature,
+export string ag_stack_nominal_call(AGStack stack, AGNominalSignature signature,
     List<int> kinds, List<int> arguments, int destination) {
     return ag_stack_call_internal(stack, signature.coarse, kinds, arguments, destination,
         true, signature.parameter_descriptors, signature.result_descriptor);
@@ -94,7 +94,7 @@ string ag_stack_call_internal(AGStack stack, AGCallSignature signature, List<int
 }
 
 // No caller, destination or signature is supplied by the returning code.
-string ag_stack_return(AGStack stack, int source) {
+export string ag_stack_return(AGStack stack, int source) {
     if (stack.depth <= 0) {
         return ccam_aggregate_trap(stack.active, "invalid_return");
     }

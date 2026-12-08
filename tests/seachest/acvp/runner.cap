@@ -181,6 +181,63 @@ string op_hkdf(SeachestModule m, List<List<int>> f) {
     }
 }
 
+// The SP 800-56C one-step KDF: hash (256, 384 or 512) L z fixedInfo. SHA-384 goes through
+// the service, seachest_kdf; SHA-256 and SHA-512, which the service does not offer, through
+// the same internal function (kda.cap), so NIST's sample groups check the construction.
+string op_kda(SeachestModule m, List<List<int>> f) {
+    int alg = num(f[1]);
+    int n = num(f[2]);
+    if (alg == 384) {
+        match (seachest_kdf(m, unhex(f[3]), unhex(f[4]), n)) {
+            case Ok(dkm, _a) { return hex(dkm); }
+            case Error(why) { return "FAIL " + why; }
+        }
+    }
+    List<int> out = sc_kda_onestep(alg, unhex(f[3]), unhex(f[4]), n);
+    if (out.len() != n) { return "FAIL one-step KDF refused its parameters"; }
+    return hex(out);
+}
+
+// AES-256-CMAC through the service: key msg; reply the 128-bit tag (the harness truncates
+// it for groups with shorter tags, a check of the construction outside the registration).
+string op_cmac(SeachestModule m, List<List<int>> f) {
+    match (seachest_cmac_key_import(m, unhex(f[1]))) {
+        case Ok(key, _a) {
+            match (seachest_cmac(m, key, unhex(f[2]))) {
+                case Ok(tag, _b) { return hex(tag); }
+                case Error(why) { return "FAIL " + why; }
+            }
+        }
+        case Error(why) { return "FAIL " + why; }
+    }
+}
+
+// AES-GMAC through the services. 22: key aad; reply iv tag (the module's own IV). 23: key iv
+// aad tag; reply 1 if it verifies, 0 if not.
+string op_gmac(SeachestModule m, List<List<int>> f, bool verify) {
+    match (seachest_aead_key_import(m, unhex(f[1]))) {
+        case Ok(key, _a) {
+            if (!verify) {
+                match (seachest_gmac(m, key, unhex(f[2]))) {
+                    case Ok(mac, _b) { return hex(part(mac, 0, 12)) + " " + hex(part(mac, 12, 28)); }
+                    case Error(why) { return "FAIL " + why; }
+                }
+            }
+            List<int> mac = unhex(f[2]);
+            List<int> tag = unhex(f[4]);
+            for (int i = 0; i < tag.len(); i += 1) { mac.push(tag[i]); }
+            match (seachest_gmac_verify(m, key, unhex(f[3]), mac)) {
+                case Ok(valid, _c) {
+                    if (valid) { return "1"; }
+                    return "0";
+                }
+                case Error(why) { return "FAIL " + why; }
+            }
+        }
+        case Error(why) { return "FAIL " + why; }
+    }
+}
+
 // AES-256-GCM encryption with the module's own 96-bit IV (ACVP ivGen "internal"): reply
 // iv ct tag.
 string op_gcm_seal(SeachestModule m, List<List<int>> f) {
@@ -260,6 +317,16 @@ string op_ecdsa_verify(SeachestModule m, List<List<int>> f) {
     List<int> pub = cat(pad(unhex(f[2]), n), pad(unhex(f[3]), n));
     List<int> sig = cat(pad(unhex(f[5]), n), pad(unhex(f[6]), n));
     match (seachest_verify(m, sig_kind(curve), pub, unhex(f[4]), new List<int>(), sig)) {
+        case Ok(valid, _a) { return verdict(valid); }
+        case Error(why) { return "FAIL " + why; }
+    }
+}
+
+// RSA signature verification: scheme n e msg sig. The signature is padded on the left to
+// the modulus's length, as FIPS 186-5 writes it.
+string op_rsa_verify(SeachestModule m, List<List<int>> f) {
+    List<int> n = unhex(f[2]);
+    match (seachest_rsa_verify(m, num(f[1]), n, unhex(f[3]), unhex(f[4]), pad(unhex(f[5]), n.len()))) {
         case Ok(valid, _a) { return verdict(valid); }
         case Error(why) { return "FAIL " + why; }
     }
@@ -403,7 +470,7 @@ string op_mldsa(SeachestModule m, List<List<int>> f) {
     return verdict(sc_mldsa_verify_pure(p, key, msg, ctx, sig));
 }
 
-// HMAC_DRBG (SHA-512) with caller-supplied entropy: nbytes entropy nonce perso, then steps
+// CTR_DRBG (AES-256, derivation function) with caller-supplied entropy: nbytes entropy nonce perso, then steps
 // "R entropy addl" (reseed) or "G addl prEntropy" (generate; prediction resistance when
 // prEntropy is given). Reply: the last generate's output.
 string op_drbg(List<List<int>> f) {
@@ -480,6 +547,11 @@ string answer(SeachestModule m, List<SeachestSigningKey> held, List<List<int>> f
     if (op == 17) { return op_mldsa(m, f); }
     if (op == 18) { return op_kw(m, f, false); }
     if (op == 19) { return op_kw(m, f, true); }
+    if (op == 20) { return op_kda(m, f); }
+    if (op == 21) { return op_cmac(m, f); }
+    if (op == 22) { return op_gmac(m, f, false); }
+    if (op == 23) { return op_gmac(m, f, true); }
+    if (op == 24) { return op_rsa_verify(m, f); }
     return "FAIL unknown operation";
 }
 

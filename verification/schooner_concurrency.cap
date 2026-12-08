@@ -7,30 +7,30 @@
 // A use pinned before revocation may finish after the revoke commit, but the
 // revoker cannot return or reclaim while that use remains in flight.
 
-const int SCC_ACCESS_NONE = 0;
-const int SCC_ACCESS_INVOKED = 1;
-const int SCC_ACCESS_PINNED = 2;
-const int SCC_ACCESS_SUCCEEDED = 3;
-const int SCC_ACCESS_REJECTED = 4;
+export const int SCC_ACCESS_NONE = 0;
+export const int SCC_ACCESS_INVOKED = 1;
+export const int SCC_ACCESS_PINNED = 2;
+export const int SCC_ACCESS_SUCCEEDED = 3;
+export const int SCC_ACCESS_REJECTED = 4;
 
-const int SCC_REVOKE_NONE = 0;
-const int SCC_REVOKE_INVOKED = 1;
-const int SCC_REVOKE_COMMITTED = 2;
-const int SCC_REVOKE_RETURNED = 3;
+export const int SCC_REVOKE_NONE = 0;
+export const int SCC_REVOKE_INVOKED = 1;
+export const int SCC_REVOKE_COMMITTED = 2;
+export const int SCC_REVOKE_RETURNED = 3;
 
 const int SCC_ACCESS_INVOKE = 1;
-const int SCC_ACCESS_ACQUIRE = 2;
-const int SCC_ACCESS_FINISH = 3;
+export const int SCC_ACCESS_ACQUIRE = 2;
+export const int SCC_ACCESS_FINISH = 3;
 const int SCC_REVOKE_INVOKE = 4;
-const int SCC_REVOKE_COMMIT = 5;
-const int SCC_REVOKE_RETURN = 6;
+export const int SCC_REVOKE_COMMIT = 5;
+export const int SCC_REVOKE_RETURN = 6;
 
 const int SCC_INVALID = 0;
 const int SCC_PROGRESS = 1;
 const int SCC_TERMINAL = 2;
 const int SCC_UNKNOWN = 3;
 
-struct SCCState {
+export struct SCCState {
     int access_status;
     int revoke_status;
     bool gate_open;
@@ -40,7 +40,7 @@ struct SCCState {
     bool reclaimed;
 }
 
-struct SCCStep {
+export struct SCCStep {
     bool enabled;
     SCCState next;
 }
@@ -53,7 +53,7 @@ struct SCCExplore {
     int terminal_count;
 }
 
-SCCState scc_initial() {
+export SCCState scc_initial() {
     return new SCCState{
         access_status: SCC_ACCESS_NONE,
         revoke_status: SCC_REVOKE_NONE,
@@ -147,7 +147,7 @@ SCCStep scc_accept(SCCState s) {
 
 // Each transition is an indivisible abstract event. In particular, checking
 // the gate and taking the pin cannot be split into separately schedulable steps.
-SCCStep scc_step(SCCState before, int action) {
+export SCCStep scc_step(SCCState before, int action) {
     if (!scc_invariant(before)) { return scc_reject(before); }
     SCCState next = scc_copy(before);
     if (action == SCC_ACCESS_INVOKE) {

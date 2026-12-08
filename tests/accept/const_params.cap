@@ -1,0 +1,27 @@
+// spec: decl.function
+// Constant parameters: `const string` accepts only text fixed at compile time (SPEC, "Constant
+// parameters"), so a library can write the rule sql_query() has for its query text.
+const string TABLE = "users";
+const string SELECT_ALL = "SELECT * FROM " + TABLE;
+
+struct Db {
+    int queries;
+    int query(const string sql, int id) { self.queries += 1; return sql.len() + id; }
+}
+
+int run_query(const string sql, int id) { return sql.len() + id; }
+// A constant parameter may be passed on as one.
+int forward(const string sql, int id) { return run_query(sql, id) + run_query(sql + " LIMIT 1", id); }
+T first<T>(const string label, T a, T b) { if (label.len() > 0) { return a; } return b; }
+
+int main() {
+    Db db = new Db{queries: 0};
+    println(int_to_str(run_query("SELECT 1", 1)));
+    println(int_to_str(run_query(SELECT_ALL, 2)));
+    println(int_to_str(run_query("SELECT * FROM " + TABLE + " WHERE id = ?", 3)));
+    println(int_to_str(forward("SELECT 2", 4)));
+    println(int_to_str(db.query("SELECT 3", 5)));
+    println(int_to_str(first("x", 6, 7)));
+    return 0;
+}
+test "constant parameters accept constant text in a test" { assert(run_query("a", 1) == 2); }

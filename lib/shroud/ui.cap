@@ -15,47 +15,47 @@
 // actually saw. Every control can be reached and used from the keyboard: Tab and
 // Shift+Tab move focus in reading order, Enter and Space activate, arrows adjust.
 
-const int EV_POINTER_MOVE = 1;
-const int EV_POINTER_DOWN = 2;
-const int EV_POINTER_UP = 3;
+export const int EV_POINTER_MOVE = 1;
+export const int EV_POINTER_DOWN = 2;
+export const int EV_POINTER_UP = 3;
 const int EV_WHEEL = 4;
-const int EV_KEY = 5;
-const int EV_TEXT = 6;
-const int EV_POINTER_LEAVE = 7;
-const int EV_POINTER_CANCEL = 8;
-const int EV_FOCUS_LOST = 9;
-const int EV_FOCUS_GAINED = 10;
+export const int EV_KEY = 5;
+export const int EV_TEXT = 6;
+export const int EV_POINTER_LEAVE = 7;
+export const int EV_POINTER_CANCEL = 8;
+export const int EV_FOCUS_LOST = 9;
+export const int EV_FOCUS_GAINED = 10;
 
-const int KEY_TAB = 1;
-const int KEY_ENTER = 2;
-const int KEY_SPACE = 3;
-const int KEY_ESCAPE = 4;
-const int KEY_BACKSPACE = 5;
-const int KEY_DELETE = 6;
-const int KEY_LEFT = 7;
-const int KEY_RIGHT = 8;
-const int KEY_UP = 9;
-const int KEY_DOWN = 10;
-const int KEY_HOME = 11;
-const int KEY_END = 12;
-const int KEY_PAGE_UP = 13;
-const int KEY_PAGE_DOWN = 14;
+export const int KEY_TAB = 1;
+export const int KEY_ENTER = 2;
+export const int KEY_SPACE = 3;
+export const int KEY_ESCAPE = 4;
+export const int KEY_BACKSPACE = 5;
+export const int KEY_DELETE = 6;
+export const int KEY_LEFT = 7;
+export const int KEY_RIGHT = 8;
+export const int KEY_UP = 9;
+export const int KEY_DOWN = 10;
+export const int KEY_HOME = 11;
+export const int KEY_END = 12;
+export const int KEY_PAGE_UP = 13;
+export const int KEY_PAGE_DOWN = 14;
 
-const int MOD_SHIFT = 1;
-const int MOD_CTRL = 2;
-const int MOD_ALT = 4;
-const int MOD_META = 8;
+export const int MOD_SHIFT = 1;
+export const int MOD_CTRL = 2;
+export const int MOD_ALT = 4;
+export const int MOD_META = 8;
 
 // How long a guarded control ignores activation after it appears or moves. Chrome
 // uses a similar delay for its permission prompts.
 const int GUARD_MS = 500;
 
 // The longest text a field accepts, in bytes (CWE-400).
-const int MAX_FIELD_BYTES = 65536;
+export const int MAX_FIELD_BYTES = 65536;
 
 // One input event. Positions are in FX device pixels; text is what the platform's
 // input method produced, untrusted like any input.
-struct Event {
+export struct Event {
     int kind;
     int x;
     int y;
@@ -66,37 +66,37 @@ struct Event {
     int time_ms; // monotonic time from the trusted platform adapter
 }
 
-Event new_event(int kind, int time_ms) {
+export Event new_event(int kind, int time_ms) {
     return new Event{kind: kind, x: 0, y: 0, key: 0, mods: 0, delta: 0, text: taint(""), time_ms: time_ms};
 }
 
-Event pointer_event(int kind, int x, int y, int time_ms) {
+export Event pointer_event(int kind, int x, int y, int time_ms) {
     Event e = new_event(kind, time_ms);
     e.x = x;
     e.y = y;
     return e;
 }
 
-Event key_event(int key, int mods, int time_ms) {
+export Event key_event(int key, int mods, int time_ms) {
     Event e = new_event(EV_KEY, time_ms);
     e.key = key;
     e.mods = mods;
     return e;
 }
 
-Event text_event(Tainted s, int time_ms) {
+export Event text_event(Tainted s, int time_ms) {
     Event e = new_event(EV_TEXT, time_ms);
     e.text = s;
     return e;
 }
 
-Event wheel_event(int x, int y, int delta, int time_ms) {
+export Event wheel_event(int x, int y, int delta, int time_ms) {
     Event e = pointer_event(EV_WHEEL, x, y, time_ms);
     e.delta = delta;
     return e;
 }
 
-struct Ui {
+export struct Ui {
     Font font;
     Font bold_font;
     Theme theme;
@@ -380,11 +380,11 @@ struct Ui {
     }
 }
 
-Ui new_ui(Font font, Font bold, Theme theme, int width_px, int height_px, int scale) {
+export Ui new_ui(Font font, Font bold, Theme theme, int width_px, int height_px, int scale) {
     return new Ui{font: font, bold_font: bold, theme: theme, scale: clamp(scale, 64, 1024), pixmap: new_pixmap(width_px, height_px), root: none, hover: "", pressed: "", focus: "", focus_visible: false, host_focused: true, scroll: new Map<int>(), caret: new Map<int>(), shown_at: new Map<int>(), shown_where: new Map<string>(), guard_generation: new Map<int>(), render_generation: 0, problems: new List<string>(), view_count: 0, now_ms: 0};
 }
 
-Msg msg(string action, int value) { return new Msg{action: action, value: value, text: taint("")}; }
+export Msg msg(string action, int value) { return new Msg{action: action, value: value, text: taint("")}; }
 
 Msg msg_text(string action, int value, Tainted t) { return new Msg{action: action, value: value, text: t}; }
 
@@ -395,7 +395,7 @@ void collect(Laid l, List<Laid> out) {
     for (int i = 0; i < l.kids.len(); i += 1) { collect(l.kids[i], out); }
 }
 
-Laid? find_laid(Laid l, string id) {
+export Laid? find_laid(Laid l, string id) {
     if (id == "") { return none; }
     if (l.id == id) { return l; }
     for (int i = 0; i < l.kids.len(); i += 1) {
@@ -471,7 +471,7 @@ void slide_to(Laid n, int x, int scale, List<Msg> out) {
 
 // ---- carets in untrusted UTF-8 -------------------------------------------------------------
 
-int field_caret(Ui ui, string id, Tainted val) {
+export int field_caret(Ui ui, string id, Tainted val) {
     int c = val.len();
     if (let s = ui.caret.get(id)) { c = clamp(s, 0, val.len()); }
     // Never inside a character.
@@ -503,7 +503,7 @@ bool is_single_line_control(int cp) {
     return cp < 0x20 || (cp >= 0x7F && cp <= 0x9F) || cp == 0x2028 || cp == 0x2029;
 }
 
-Tainted single_line(Tainted s) {
+export Tainted single_line(Tainted s) {
     // Oversized events are rejected by the field-size check. Do not decode an
     // unbounded paste merely to discard it.
     if (s.len() > MAX_FIELD_BYTES) { return s; }

@@ -1,6 +1,8 @@
 // Chronometer scenario, built by both backends (C and native) and compared with
 // scenario.out: a request with a 30-second timeout and a 7-day device embargo, on a test
-// clock, then the host monotonic clock (only what the host guarantees is printed).
+// clock, then the host monotonic, boot and wall clocks (only what the host guarantees is
+// printed; every host line starts with "host ").
+import std "chronometer";
 
 void show(string label, bool v) {
     if (v) { println(label + ": yes"); } else { println(label + ": no"); }
@@ -61,6 +63,21 @@ int main() {
         }
     } else {
         println("no host clock");
+    }
+    if (let b = host_boot_clock()) {
+        Clock bc = clock_boot(b);
+        if (let x = bc.now()) {
+            if (let y = bc.now()) { show("host boot clock forwards", ms_or(y.since(x)) >= 0); }
+        }
+        Accrual acc = accrual_resume(duration_zero());
+        show("host accrual starts at zero", ms_or(acc.observe(bc)) == 0);
+        host_close(b);
+        show("host accrual broken after close", ms_or(acc.observe(bc)) == -1 && acc.is_broken());
+    }
+    if (let w = host_wall_clock()) {
+        if (let now = wall_now(w)) { show("host wall clock after 2020", now.unix_ms_claimed() > 1600000000000); }
+        host_close(w);
+        if (let _gone = wall_now(w)) { println("host wall clock readable after close"); } else { println("host wall clock closed"); }
     }
     return 0;
 }
