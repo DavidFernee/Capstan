@@ -66,7 +66,7 @@ def main():
     want("open-two-handles-differ", "true")
     want("open-after", "Seachest 0.3.0 operational=true approved=false random=true []")
     want("entropy-stuck", "Seachest 0.3.0 operational=false approved=false random=false [error state: entropy source failed its start-up health test: repetition count test failed] error error state: entropy source failed its start-up health test: repetition count test failed")
-    names = ["SHA-256", "SHA-384/512", "SHA-3", "HMAC", "HKDF", "PBKDF2", "AES-256-GCM", "HMAC_DRBG", "ECDSA", "ECDH", "ML-KEM", "ML-DSA",
+    names = ["SHA-256", "SHA-384/512", "SHA-3", "HMAC", "HKDF", "PBKDF2", "AES-256-GCM", "CTR_DRBG", "ECDSA", "ECDH", "ML-KEM", "ML-DSA",
              "AES-256-KW"]
     for i, n in enumerate(names):
         e = f"error state: {n} self-test failed"
@@ -76,8 +76,8 @@ def main():
         want(f"pct-{which}", "error " + e)
         want(f"pct-{which}-after", f"Seachest 0.3.0 operational=false approved=false random=false [{e}]")
     want("owner-before", "32")
-    want("owner-fail", "error error state: HMAC_DRBG self-test failed")
-    want("owner-key-on-own-handle", "error error state: HMAC_DRBG self-test failed")
+    want("owner-fail", "error error state: CTR_DRBG self-test failed")
+    want("owner-key-on-own-handle", "error error state: CTR_DRBG self-test failed")
     want("owner-key-on-other-handle", "error the key belongs to another module handle")
     want("bound-same-handle", "29")
     want("bound-other-test-handle", "error the key belongs to another module handle")

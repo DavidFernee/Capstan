@@ -54,13 +54,31 @@ PERSO = b"Seachest known-answer test handle"
 
 
 def drbg_instantiate(seed):
-    """SP 800-90A HMAC_DRBG (SHA-512, as lib/seachest/drbg.cap) instantiate: (Key, V)."""
-    kk, v = bytes(64), b"\x01" * 64
-    kk = hmac.new(kk, v + b"\x00" + seed, hashlib.sha512).digest()
-    v = hmac.new(kk, v, hashlib.sha512).digest()
-    kk = hmac.new(kk, v + b"\x01" + seed, hashlib.sha512).digest()
-    v = hmac.new(kk, v, hashlib.sha512).digest()
-    return kk, v
+    """SP 800-90A CTR_DRBG (AES-256, derivation function, as lib/seachest/drbg.cap)
+    instantiate: (Key, V), over pyca/cryptography's AES."""
+    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+
+    # The block cipher as the modes CTR_DRBG uses it (no ECB): BCC is CBC-MAC, the
+    # derivation function's output chain is CBC over zero blocks with X as the IV, and
+    # Update encrypts V+1, V+2, V+3, which is CTR mode.
+    def cbc(key, iv, data):
+        e = Cipher(algorithms.AES(key), modes.CBC(iv)).encryptor()
+        return e.update(data) + e.finalize()
+
+    # Block_Cipher_df (§10.3.2) to seedlen = 48 bytes.
+    s = len(seed).to_bytes(4, "big") + (48).to_bytes(4, "big") + seed + b"\x80"
+    while len(s) % 16:
+        s += b"\x00"
+    k, temp, i = bytes(range(32)), b"", 0
+    while len(temp) < 48:
+        temp += cbc(k, bytes(16), i.to_bytes(4, "big") + bytes(12) + s)[-16:]
+        i += 1
+    material = cbc(temp[:32], temp[32:48], bytes(48))
+    # CTR_DRBG_Update (§10.2.1.2) from Key = 0^256, V = 0^128.
+    e = Cipher(algorithms.AES(bytes(32)), modes.CTR((1).to_bytes(16, "big"))).encryptor()
+    temp = e.update(bytes(48)) + e.finalize()
+    temp = bytes(a ^ b for a, b in zip(temp, material))
+    return temp[:32], temp[32:]
 
 
 DRBG_KB, DRBG_VB = drbg_instantiate(ENTROPY + NONCE + PERSO)

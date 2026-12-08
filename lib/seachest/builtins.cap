@@ -6,7 +6,7 @@
 // tests/seachest/embed.py keeps identical to these files).
 //
 // Each call runs the self-tests of the algorithms it uses (a builtin has no module
-// handle to remember them on). hash_password() draws its 16-byte salt from an HMAC_DRBG
+// handle to remember them on). hash_password() draws its 16-byte salt from a CTR_DRBG
 // seeded through the entropy source's health tests, as the module's services do. If a
 // self-test or the entropy source fails, the program stops (fail closed): no builtin
 // ever returns a result computed by a failed algorithm.
@@ -218,10 +218,10 @@ List<int> sc_builtin_pbkdf2(string pw, List<int> salt, int iter) {
     return dk;
 }
 
-// A fresh 16-byte salt from an HMAC_DRBG seeded through the entropy source's health
+// A fresh 16-byte salt from a CTR_DRBG seeded through the entropy source's health
 // tests; the program stops if the DRBG or the entropy source fails.
 List<int> sc_builtin_salt() {
-    if (!sc_cast_sha512(false) || !sc_cast_drbg(false)) { sc_builtin_stop("Seachest: HMAC_DRBG self-test failed", "CWE-1240"); }
+    if (!sc_cast_sha512(false) || !sc_cast_drbg(false)) { sc_builtin_stop("Seachest: CTR_DRBG self-test failed", "CWE-1240"); }
     ScEntropy e = sc_entropy_new(SC_ENTROPY_H);
     ScJitter j = sc_jitter_open();
     ScDrbg d = sc_seed_drbg(e, j, sc_noise_samples(j, 1024), sc_text_bytes("Seachest hash_password salt"));

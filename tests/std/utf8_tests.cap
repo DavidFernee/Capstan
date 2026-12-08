@@ -1,0 +1,177 @@
+// Tests for lib/std/utf8.cap. Run with
+//   bin/capstan test --strict lib/std/utf8.cap tests/std/utf8_tests.cap
+// Positive, negative, boundary and adversarial cases; tests/std/utf8_diff.py adds a differential
+// comparison with Python's codec on random input.
+
+// Bytes as Tainted text, for writing ill-formed input.
+Tainted bytes(List<int> bs) {
+    List<Tainted> parts = new List<Tainted>();
+    for (int i = 0; i < bs.len(); i += 1) { parts.push(taint_char(bs[i])); }
+    return join(parts, "");
+}
+Tainted b1(int a) { List<int> x = new List<int>(); x.push(a); return bytes(x); }
+Tainted b2(int a, int b) { List<int> x = new List<int>(); x.push(a); x.push(b); return bytes(x); }
+Tainted b3(int a, int b, int c) {
+    List<int> x = new List<int>(); x.push(a); x.push(b); x.push(c); return bytes(x);
+}
+Tainted b4(int a, int b, int c, int d) {
+    List<int> x = new List<int>(); x.push(a); x.push(b); x.push(c); x.push(d); return bytes(x);
+}
+
+// The bytes of t, as a comma-separated list of decimal values.
+string show(Tainted t) {
+    List<string> parts = new List<string>();
+    for (int i = 0; i < t.len(); i += 1) { parts.push(int_to_str(t.at(i))); }
+    return join(parts, ",");
+}
+
+test "well-formed text of every width is accepted" {
+    assert(utf8_error_offset(taint("")) == -1);
+    assert(utf8_is_valid(taint("plain ASCII")));
+    assert(utf8_is_valid(b1(0x00)));                          // NUL is a scalar
+    assert(utf8_is_valid(b1(0x7F)));
+    assert(utf8_is_valid(b2(0xC2, 0x80)));                    // U+0080, smallest 2-byte
+    assert(utf8_is_valid(b2(0xDF, 0xBF)));                    // U+07FF
+    assert(utf8_is_valid(b3(0xE0, 0xA0, 0x80)));              // U+0800, smallest 3-byte
+    assert(utf8_is_valid(b3(0xED, 0x9F, 0xBF)));              // U+D7FF, below the surrogates
+    assert(utf8_is_valid(b3(0xEE, 0x80, 0x80)));              // U+E000, above them
+    assert(utf8_is_valid(b3(0xEF, 0xBF, 0xBF)));              // U+FFFF
+    assert(utf8_is_valid(b4(0xF0, 0x90, 0x80, 0x80)));        // U+10000, smallest 4-byte
+    assert(utf8_is_valid(b4(0xF4, 0x8F, 0xBF, 0xBF)));        // U+10FFFF, the largest
+    assert(utf8_is_valid_text("café"));
+}
+
+test "overlong forms are rejected" {
+    assert(utf8_error_offset(b2(0xC0, 0x80)) == 0);           // overlong NUL
+    assert(utf8_error_offset(b2(0xC1, 0xBF)) == 0);
+    assert(utf8_error_offset(b3(0xE0, 0x80, 0x80)) == 0);
+    assert(utf8_error_offset(b3(0xE0, 0x9F, 0xBF)) == 0);
+    assert(utf8_error_offset(b4(0xF0, 0x80, 0x80, 0x80)) == 0);
+    assert(utf8_error_offset(b4(0xF0, 0x8F, 0xBF, 0xBF)) == 0);
+    assert(utf8_error_offset(taint("ab") + b2(0xC0, 0xAF)) == 2);  // overlong '/' (CWE-22 classic)
+}
+
+test "surrogates and values above U+10FFFF are rejected" {
+    assert(utf8_error_offset(b3(0xED, 0xA0, 0x80)) == 0);         // U+D800
+    assert(utf8_error_offset(b3(0xED, 0xBF, 0xBF)) == 0);         // U+DFFF
+    assert(utf8_error_offset(b4(0xF4, 0x90, 0x80, 0x80)) == 0);   // U+110000
+    assert(utf8_error_offset(b4(0xF5, 0x80, 0x80, 0x80)) == 0);
+    assert(utf8_error_offset(b1(0xFF)) == 0);
+    assert(utf8_error_offset(b1(0xFE)) == 0);
+}
+
+test "stray continuations and truncated sequences are rejected" {
+    assert(utf8_error_offset(b1(0x80)) == 0);
+    assert(utf8_error_offset(taint("ok") + b1(0xBF)) == 2);
+    assert(utf8_error_offset(b1(0xC2)) == 0);                 // cut short by the end
+    assert(utf8_error_offset(b2(0xE2, 0x82)) == 0);
+    assert(utf8_error_offset(b3(0xF0, 0x9F, 0x98)) == 0);
+    assert(utf8_error_offset(b2(0xC2, 0x41)) == 0);           // cut short by a non-continuation
+    assert(utf8_error_offset(b3(0xE2, 0x82, 0x41)) == 0);
+    assert(utf8_error_offset(taint("x") + b4(0xF0, 0x9F, 0x98, 0x80) + b1(0x80)) == 5);
+}
+
+test "counting and decoding agree with the encoding" {
+    Tainted s = taint("A") + b2(0xC3, 0xA9) + b3(0xE2, 0x82, 0xAC) + b4(0xF0, 0x9F, 0x98, 0x80);
+    assert(utf8_count(s) == 4);
+    assert(utf8_count(b1(0x80)) == -1);
+    if (let vs = utf8_decode_scalars(s, 4)) {
+        assert(vs.len() == 4);
+        assert(vs[0] == 0x41);
+        assert(vs[1] == 0xE9);
+        assert(vs[2] == 0x20AC);
+        assert(vs[3] == 0x1F600);
+        if (let back = utf8_encode(vs)) {
+            assert(back == s);
+        } else {
+            assert(false);
+        }
+    } else {
+        assert(false);
+    }
+}
+
+test "decoding is bounded by the caller's limit" {
+    Tainted s = taint("abcd");
+    if (let vs = utf8_decode_scalars(s, 4)) { assert(vs.len() == 4); } else { assert(false); }
+    if (let _vs = utf8_decode_scalars(s, 3)) { assert(false); }
+    if (let vs = utf8_decode_scalars(taint(""), 0)) { assert(vs.len() == 0); } else { assert(false); }
+    if (let _vs = utf8_decode_scalars(b1(0xC0), 10)) { assert(false); }
+    // An out-of-range limit decodes nothing.
+    if (let _vs = utf8_decode_scalars(s, -1)) { assert(false); }
+    if (let _vs = utf8_decode_scalars(s, UTF8_MAX_DECODE + 1)) { assert(false); }
+    if (let vs = utf8_decode_scalars(s, UTF8_MAX_DECODE)) { assert(vs.len() == 4); } else { assert(false); }
+}
+
+test "scalar classification and widths" {
+    assert(utf8_is_scalar(0));
+    assert(utf8_is_scalar(0xD7FF));
+    assert(!utf8_is_scalar(0xD800));
+    assert(!utf8_is_scalar(0xDFFF));
+    assert(utf8_is_scalar(0xE000));
+    assert(utf8_is_scalar(0x10FFFF));
+    assert(!utf8_is_scalar(0x110000));
+    assert(!utf8_is_scalar(-1));
+    assert(!utf8_is_scalar(0x8000000000000000));
+    assert(utf8_width(0x7F) == 1);
+    assert(utf8_width(0x80) == 2);
+    assert(utf8_width(0x7FF) == 2);
+    assert(utf8_width(0x800) == 3);
+    assert(utf8_width(0xFFFF) == 3);
+    assert(utf8_width(0x10000) == 4);
+    assert(utf8_width(0xD800) == 0);
+}
+
+test "encoding refuses non-scalars and every result is well-formed" {
+    if (let _e = utf8_encode_scalar(0xD800)) { assert(false); }
+    if (let _e = utf8_encode_scalar(0x110000)) { assert(false); }
+    if (let _e = utf8_encode_scalar(-5)) { assert(false); }
+    List<int> probes = new List<int>();
+    probes.push(0); probes.push(0x7F); probes.push(0x80); probes.push(0x7FF); probes.push(0x800);
+    probes.push(0xD7FF); probes.push(0xE000); probes.push(0xFFFD); probes.push(0xFFFF);
+    probes.push(0x10000); probes.push(0x10FFFF);
+    for (int i = 0; i < probes.len(); i += 1) {
+        if (let e = utf8_encode_scalar(probes[i])) {
+            assert(e.len() == utf8_width(probes[i]));
+            if (let vs = utf8_decode_scalars(e, 1)) {
+                assert(vs[0] == probes[i]);
+            } else {
+                assert(false);
+            }
+        } else {
+            assert(false);
+        }
+    }
+    List<int> bad = new List<int>();
+    bad.push(0x41); bad.push(0xDC00);
+    if (let _e = utf8_encode(bad)) { assert(false); }
+}
+
+test "scrubbing replaces each maximal subpart with one U+FFFD" {
+    assert(utf8_scrub(taint("fine")) == taint("fine"));
+    // E2 82 is a maximal subpart (one U+FFFD); then 'A'.
+    assert(show(utf8_scrub(b3(0xE2, 0x82, 0x41))) == "239,191,189,65");
+    // C0 and 80 are two separate subparts.
+    assert(show(utf8_scrub(b2(0xC0, 0x80))) == "239,191,189,239,191,189");
+    // ED A0 80 (a surrogate): ED alone is the subpart, then A0 and 80 each.
+    assert(show(utf8_scrub(b3(0xED, 0xA0, 0x80))) == "239,191,189,239,191,189,239,191,189");
+    // F0 9F 98 at the end is one subpart.
+    assert(show(utf8_scrub(taint("a") + b3(0xF0, 0x9F, 0x98))) == "97,239,191,189");
+    assert(utf8_is_valid(utf8_scrub(b4(0xFF, 0xC2, 0xE0, 0xF4))));
+}
+
+test "truncation never splits a scalar" {
+    Tainted s = taint("a") + b2(0xC3, 0xA9) + b4(0xF0, 0x9F, 0x98, 0x80);   // 1 + 2 + 4 bytes
+    if (let t = utf8_truncate(s, 7)) { assert(t == s); } else { assert(false); }
+    if (let t = utf8_truncate(s, 6)) { assert(t.len() == 3); } else { assert(false); }
+    if (let t = utf8_truncate(s, 3)) { assert(t.len() == 3); } else { assert(false); }
+    if (let t = utf8_truncate(s, 2)) { assert(t.len() == 1); } else { assert(false); }
+    if (let t = utf8_truncate(s, 0)) { assert(t.len() == 0); } else { assert(false); }
+    if (let _t = utf8_truncate(s, -1)) { assert(false); }
+    if (let _t = utf8_truncate(b1(0x80), 5)) { assert(false); }
+    assert(utf8_floor_boundary(s, -4) == 0);
+    assert(utf8_floor_boundary(s, 99) == 7);
+    assert(utf8_floor_boundary(s, 2) == 1);
+    assert(utf8_floor_boundary(s, 4) == 3);
+    assert(utf8_floor_boundary(s, 5) == 3);
+}
