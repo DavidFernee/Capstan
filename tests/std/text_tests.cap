@@ -1,0 +1,98 @@
+// Tests for lib/std/text.cap. Run with
+//   bin/capstan test --strict lib/std/text.cap tests/std/text_tests.cap
+// tests/std/text_diff.py adds a differential comparison with Python's bytes methods.
+
+Tainted T(string s) { return taint(s); }
+
+test "find locates the first occurrence at or after from" {
+    assert(text_find(T("hello world"), T("o"), 0) == 4);
+    assert(text_find(T("hello world"), T("o"), 5) == 7);
+    assert(text_find(T("hello world"), T("world"), 0) == 6);
+    assert(text_find(T("hello world"), T("worlds"), 0) == -1);
+    assert(text_find(T("abc"), T(""), 0) == 0);
+    assert(text_find(T("abc"), T(""), 3) == 3);
+    assert(text_find(T("abc"), T(""), 4) == -1);
+    assert(text_find(T("abc"), T("a"), -9) == 0);
+    assert(text_find(T(""), T("a"), 0) == -1);
+    assert(text_find(T("aaaaab"), T("aab"), 0) == 3);       // needs the failure table
+    assert(text_find(T("abababc"), T("ababc"), 0) == 2);
+    assert(text_find(T("a\0b"), T("\0"), 0) == 1);           // NUL is an ordinary byte
+}
+
+test "find stays linear on the classic quadratic input" {
+    // 200,000 bytes of 'a' searched for 'a' * 1000 + 'b': a naive search does ~2*10^8 steps.
+    List<string> parts = new List<string>();
+    for (int i = 0; i < 200000; i += 1) { parts.push("a"); }
+    Tainted hay = taint(join(parts, ""));
+    List<string> np = new List<string>();
+    for (int i = 0; i < 1000; i += 1) { np.push("a"); }
+    np.push("b");
+    assert(text_find(hay, taint(join(np, "")), 0) == -1);
+    assert(text_count(hay, T("aa")) == 100000);
+}
+
+test "prefixes, suffixes, containment and counts" {
+    assert(text_starts_with(T("capstan"), T("cap")));
+    assert(text_starts_with(T("capstan"), T("")));
+    assert(!text_starts_with(T("cap"), T("capstan")));
+    assert(text_ends_with(T("capstan"), T("stan")));
+    assert(!text_ends_with(T("capstan"), T("Stan")));
+    assert(text_contains(T("capstan"), T("pst")));
+    assert(!text_contains(T("capstan"), T("pts")));
+    assert(text_count(T("aaaa"), T("aa")) == 2);              // non-overlapping
+    assert(text_count(T("abc"), T("")) == 0);
+    assert(text_count(T(""), T("a")) == 0);
+}
+
+test "trimming removes ASCII whitespace only" {
+    assert(text_trim_ascii(T("  hi \t\r\n")) == T("hi"));
+    assert(text_trim_ascii(T("")) == T(""));
+    assert(text_trim_ascii(T(" \t ")) == T(""));
+    assert(text_trim_ascii(T("a b")) == T("a b"));
+    assert(text_trim_ascii_text("  x  ") == "x");
+    // Vertical tab and non-ASCII spaces (U+00A0, U+3000) are kept: they are not ASCII
+    // whitespace, and trimming them silently would change what other components see.
+    assert(text_trim_ascii(taint_char(12) + T("x") + taint_char(9)) == T("x"));
+    assert(text_is_ascii_space(12));
+    assert(!text_is_ascii_space(11));
+    assert(text_trim_ascii(taint_char(11) + T("x")).len() == 2);
+    assert(text_trim_ascii(taint_char(0xC2) + taint_char(0xA0) + T("x")).len() == 3);
+}
+
+test "splitting keeps empty parts and refuses too many" {
+    if (let p = text_split(T("a,b,,c"), 44, 10)) {
+        assert(p.len() == 4);
+        assert(p[0] == T("a"));
+        assert(p[2] == T(""));
+        assert(p[3] == T("c"));
+    } else {
+        assert(false);
+    }
+    if (let p = text_split(T(""), 44, 1)) { assert(p.len() == 1); assert(p[0] == T("")); } else { assert(false); }
+    if (let p = text_split(T(","), 44, 2)) { assert(p.len() == 2); } else { assert(false); }
+    if (let _p = text_split(T("a,b,c"), 44, 2)) { assert(false); }
+    if (let _p = text_split(T("a"), 44, 0)) { assert(false); }
+    if (let _p = text_split(T("a"), 44, TEXT_MAX_PARTS + 1)) { assert(false); }
+    if (let p = text_split(T("a,b"), 300, 1)) { assert(p.len() == 1); } else { assert(false); }
+    if (let p = text_split_text("k=v", 61, 2)) {
+        assert(p[0] == "k");
+        assert(p[1] == "v");
+    } else {
+        assert(false);
+    }
+}
+
+test "ASCII case mapping touches A-Z and a-z only" {
+    assert(text_ascii_lower(T("Content-Type: X")) == T("content-type: x"));
+    assert(text_ascii_upper(T("abc-XYZ 09")) == T("ABC-XYZ 09"));
+    assert(text_ascii_lower_text("HeLLo") == "hello");
+    assert(text_ascii_upper_text("HeLLo") == "HELLO");
+    // 'İ' (C4 B0) and 'é' (C3 A9) are left alone: no Unicode case mapping happens here.
+    Tainted u = taint_char(0xC4) + taint_char(0xB0) + taint_char(0xC3) + taint_char(0xA9);
+    assert(text_ascii_lower(u) == u);
+    assert(text_ascii_upper(u) == u);
+    assert(text_ascii_eq_ignore_case(T("Content-Length"), T("content-LENGTH")));
+    assert(!text_ascii_eq_ignore_case(T("abc"), T("abd")));
+    assert(!text_ascii_eq_ignore_case(T("abc"), T("ab")));
+    assert(!text_ascii_eq_ignore_case(T("["), T("{")));       // 0x5B vs 0x7B differ by 32 too
+}

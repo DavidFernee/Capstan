@@ -40,8 +40,8 @@ def read_frames(data):
 
 
 class Server:
-    def __init__(self, exe, cwd=None):
-        self.p = subprocess.Popen([exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=cwd)
+    def __init__(self, exe, cwd=None, args=()):
+        self.p = subprocess.Popen([exe] + list(args), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=cwd)
         self.q = queue.Queue()
         self.raw = bytearray()
         self.error = None

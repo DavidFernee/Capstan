@@ -164,7 +164,7 @@ Node tok_node(int k, string s, Token t) {
 // ---- types ----------------------------------------------------------------
 
 bool is_type_word(string s) {
-    return s == "int" || s == "bool" || s == "string" || s == "void" || s == "Tainted" || s == "Secret" || s == "Html" || s == "LogText" || s == "CsvText" || is_host_type_name(s);
+    return s == "int" || s == "bool" || s == "string" || s == "void" || s == "Tainted" || s == "Secret" || s == "Html" || s == "Url" || s == "LogText" || s == "CsvText" || is_host_type_name(s);
 }
 
 bool is_generic_word(string s) {
@@ -259,7 +259,18 @@ Type parse_type(Parser p) {
     else if (name == "void") { t = mk_type(TY_VOID); }
     else if (name == "Tainted") { t = mk_type(TY_TAINT); }
     else if (name == "Secret") { t = mk_type(TY_SECRET); }
-    else if (name == "Html") { t = mk_type(TY_HTML); }
+    else if (name == "Html") {
+        t = mk_type(TY_HTML);
+        if (at(p, "<")) {
+            // Html<C>: a conforming fragment of content category C (docs/HTML-TYPED-TREE.md)
+            advance(p);
+            string cat = expect_ident(p);
+            expect(p, ">");
+            if (!is_html_category(cat)) { parse_fail(p, "unknown HTML content category '" + cat + "'; use one of " + html_category_list()); }
+            t = mk_named(TY_HTML, cat);
+        }
+    }
+    else if (name == "Url") { t = mk_named(TY_HTML, "Url"); }
     else if (name == "LogText") { t = mk_type(TY_LOG); }
     else if (name == "CsvText") { t = mk_type(TY_CSV); }
     else if (is_host_type_name(name)) { t = mk_named(TY_HOST, name); }
@@ -804,12 +815,22 @@ Node parse_decl(Parser p) {
     if (at(p, "import")) {
         Node im = node_here(p, N_IMPORT);
         advance(p);
+        // T1: `import std "name";` names a module of the standard library. It is kept as
+        // "std:name": ':' can appear in no file import, so the two can never be confused, and a
+        // driver that does not know the std root refuses it as an invalid path (fail closed).
+        bool from_std = false;
+        Token root = cur(p);
+        if (root.k == T_ID && root.s == "std") {
+            from_std = true;
+            advance(p);
+        }
         Token path = cur(p);
         if (path.k != T_STR) {
             parse_fail(p, "expected the imported file name as a string");
             return im;
         }
         im.s = path.s;
+        if (from_std) { im.s = "std:" + path.s; }
         advance(p);
         expect(p, ";");
         return im;
@@ -1048,6 +1069,27 @@ Node parse_decl(Parser p) {
         pn.kids.push(parse_block(p));
         pn.ty = mk_type(TY_BOOL);
         return pn;
+    }
+    // access S (params) { read: cond; write: cond; delete: cond; }: who may act on a sensitive
+    // struct (docs/architecture/AUTHORISATION-SPECS.md). "access" is read as a name, so it stays
+    // usable as an identifier elsewhere.
+    Token t0 = cur(p);
+    if (!private_decl && t0.k == T_ID && t0.s == "access" && ahead(p, 1).k == T_ID && at_k(p, 2, "(")) {
+        Node an = node_here(p, N_ACCESS);
+        advance(p);
+        an.s = expect_ident(p);
+        parse_params(p, an);
+        expect(p, "{");
+        while (!at(p, "}") && !is_eof(p)) {
+            Node rule = node_here(p, N_ACCESS_RULE);
+            rule.s = expect_ident(p);
+            expect(p, ":");
+            rule.kids.push(parse_expr(p));
+            expect(p, ";");
+            an.kids.push(rule);
+        }
+        expect(p, "}");
+        return an;
     }
     Node fn = node_here(p, N_FN);
     if (private_decl) { fn.s3 = "private"; }

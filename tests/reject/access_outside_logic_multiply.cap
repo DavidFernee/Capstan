@@ -1,0 +1,13 @@
+// expect: '*' is outside the access logic
+// spec: auth.policy
+// CWE-863: the logic adds or subtracts constants only.
+enum Role { Member, Admin }
+struct User { int id; string name; int org; Role role; }
+sensitive struct Doc { int id; int owner; int org; Map<bool> editors; string body; }
+access Doc(User u, Doc d) {
+    read: u.org == d.org && (u.id == d.owner || u.role == Role.Admin || d.editors.has(u.name));
+    write: u.org == d.org && u.id * 2 == d.owner;
+    delete: false;
+}
+
+int main() { return 0; }

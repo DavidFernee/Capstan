@@ -1,0 +1,115 @@
+// spec: builtins.host
+// Issuing network authority (docs/proposals/NETWORK-CLIENT-V0.1.md section 3): only
+// canonical IPv6 text, and only when the address's class is the reach the issuer names.
+// No connection is made. Run by tests/net/tcp_client.py from both backends. Issuers may
+// be called only in main, so the table is walked there.
+struct Case { string address; string class_; }
+
+void fail(string what) {
+    println("FAIL " + what);
+    exit(1);
+}
+
+List<Case> cases() {
+    List<Case> t = new List<Case>();
+    t.push(new Case{address: "::1", class_: "loopback"});
+    t.push(new Case{address: "fd00::5", class_: "private"});
+    t.push(new Case{address: "fc00::", class_: "private"});
+    t.push(new Case{address: "fd00:1::1:0:0:1", class_: "private"});
+    t.push(new Case{address: "fd00:1:0:0:1::", class_: "private"});
+    t.push(new Case{address: "fd00:0:2:3:4:5:6:7", class_: "private"});
+    t.push(new Case{address: "fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff", class_: "private"});
+    t.push(new Case{address: "2001:4860:4860::8888", class_: "public"});
+    t.push(new Case{address: "2606:4700::1111", class_: "public"});
+    t.push(new Case{address: "2a00:1450:4009:81f::200e", class_: "public"});
+    t.push(new Case{address: "3fff:1000::1", class_: "public"});
+    t.push(new Case{address: "2001:200::1", class_: "public"});
+    t.push(new Case{address: "::", class_: ""});
+    t.push(new Case{address: "fe80::1", class_: ""});
+    t.push(new Case{address: "ff02::1", class_: ""});
+    t.push(new Case{address: "::ffff:7f00:1", class_: ""});
+    t.push(new Case{address: "::7f00:1", class_: ""});
+    t.push(new Case{address: "64:ff9b::7f00:1", class_: ""});
+    t.push(new Case{address: "64:ff9b:1::1", class_: ""});
+    t.push(new Case{address: "2001::1", class_: ""});
+    t.push(new Case{address: "2001:1ff::1", class_: ""});
+    t.push(new Case{address: "2001:db8::1", class_: ""});
+    t.push(new Case{address: "2002:7f00:1::1", class_: ""});
+    t.push(new Case{address: "3fff::1", class_: ""});
+    t.push(new Case{address: "4000::1", class_: ""});
+    t.push(new Case{address: "1000::1", class_: ""});
+    t.push(new Case{address: "0:0:0:0:0:0:0:1", class_: ""});
+    t.push(new Case{address: "::0:1", class_: ""});
+    t.push(new Case{address: "::01", class_: ""});
+    t.push(new Case{address: "FD00::5", class_: ""});
+    t.push(new Case{address: "fd00:0::5", class_: ""});
+    t.push(new Case{address: "fd00::0:5", class_: ""});
+    t.push(new Case{address: "2001:4860:4860:0:0:0:0:8888", class_: ""});
+    t.push(new Case{address: "2001:4860::0:0:8888", class_: ""});
+    t.push(new Case{address: "2001:0:4860::8888", class_: ""});
+    t.push(new Case{address: "2001:4860:4860::8888:0", class_: "public"});
+    t.push(new Case{address: "2001:4860:4860:0::8888:0", class_: ""});
+    t.push(new Case{address: "fd00::1:0:0:0:1", class_: ""});
+    t.push(new Case{address: "fd00:0:0:1:2:3:4:5", class_: ""});
+    t.push(new Case{address: "fd00::2:3:4:5:6:7", class_: ""});
+    t.push(new Case{address: "fd00::2:3:4:5:6:7:8", class_: ""});
+    t.push(new Case{address: "1:2:3:4:5:6:7:8:9", class_: ""});
+    t.push(new Case{address: "fd00::1::2", class_: ""});
+    t.push(new Case{address: ":::1", class_: ""});
+    t.push(new Case{address: ":1", class_: ""});
+    t.push(new Case{address: "1:", class_: ""});
+    t.push(new Case{address: "fd00:", class_: ""});
+    t.push(new Case{address: "::ffff:127.0.0.1", class_: ""});
+    t.push(new Case{address: "fe80::1%eth0", class_: ""});
+    t.push(new Case{address: "[::1]", class_: ""});
+    t.push(new Case{address: " ::1", class_: ""});
+    t.push(new Case{address: "::1 ", class_: ""});
+    t.push(new Case{address: "fd00::10000", class_: ""});
+    t.push(new Case{address: "fd00::g", class_: ""});
+    t.push(new Case{address: "127.0.0.1", class_: ""});
+    t.push(new Case{address: "", class_: ""});
+    t.push(new Case{address: "localhost", class_: ""});
+    return t;
+}
+
+int main() {
+    int n = 0;
+    List<Case> t = cases();
+    for (int i = 0; i < t.len(); i += 1) {
+        Case k = t[i];
+        bool pub = false;
+        bool priv = false;
+        bool loop = false;
+        if (let a = host_tcp(k.address, 443, 1024, 1, "public")) {
+            pub = true;
+            host_close(a);
+        }
+        if (let a = host_tcp(k.address, 443, 1024, 1, "private")) {
+            priv = true;
+            host_close(a);
+        }
+        if (let a = host_tcp(k.address, 443, 1024, 1, "loopback")) {
+            loop = true;
+            host_close(a);
+        }
+        if (pub != (k.class_ == "public") || priv != (k.class_ == "private") || loop != (k.class_ == "loopback")) {
+            fail("'" + k.address + "' should be granted only as '" + k.class_ + "'");
+        }
+        n += 3;
+    }
+    // Ports and budgets: just outside each range is refused, the extremes are granted.
+    if (let _a = host_tcp("::1", 0, 1024, 1, "loopback")) { fail("port 0"); }
+    if (let _a = host_tcp("::1", 65536, 1024, 1, "loopback")) { fail("port 65536"); }
+    if (let _a = host_tcp("::1", 443, 0, 1, "loopback")) { fail("byte budget 0"); }
+    if (let _a = host_tcp("::1", 443, 1099511627777, 1, "loopback")) { fail("byte budget over 2^40"); }
+    if (let _a = host_tcp("::1", 443, 1024, 0, "loopback")) { fail("live budget 0"); }
+    if (let _a = host_tcp("::1", 443, 1024, 65, "loopback")) { fail("live budget 65"); }
+    bool all = false;
+    if (let _a = host_tcp("::1", 65535, 1099511627776, 64, "loopback")) {
+        if (let _b = host_tcp("::1", 1, 1, 1, "loopback")) { all = true; }
+    }
+    if (!all) { fail("the extremes of the ranges were refused"); }
+    n += 7;
+    println("issue: " + int_to_str(n) + " checks passed");
+    return 0;
+}

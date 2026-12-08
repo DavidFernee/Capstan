@@ -1,0 +1,172 @@
+// Seachest internal: RSA signature verification (FIPS 186-5 §5.4, RFC 8017 §8), and nothing
+// else: no signing, key generation, encryption or key transport (SEACHEST-CRYPTO-MODULE §4,
+// ID-D7). Not part of the public API: seachest_rsa_verify calls it. RSA stays in Seachest
+// until the end of 2030, when its ASD approval ends (ISM-0476).
+//
+// Two encodings, each with SHA-256, SHA-384 or SHA-512:
+// - RSASSA-PKCS1-v1_5 (RFC 8017 §8.2.2): the expected encoding is built from the message's
+//   digest and compared with the whole recovered block, rather than the block parsed, so a
+//   malformed block cannot be mistaken for a valid one (the Bleichenbacher 2006 forgery).
+// - RSASSA-PSS (RFC 8017 §8.1.2, EMSA-PSS-VERIFY §9.1.2) with MGF1 over the same hash and a
+//   salt of a stated length.
+//
+// Public inputs only (the key, the message and the signature), so this file is not
+// constant-time; lib/seachest/bignum.cap does the arithmetic.
+
+import "bignum.cap";
+import "sha256.cap";
+import "sha512.cap";
+
+const int SC_RSA_SHA256 = 256;
+const int SC_RSA_SHA384 = 384;
+const int SC_RSA_SHA512 = 512;
+const int SC_RSA_MIN_BITS = 2048;
+const int SC_RSA_MAX_BITS = 4096;
+
+// The digest of msg with the hash named by alg (256, 384 or 512); empty for any other alg.
+List<int> sc_rsa_hash(int alg, List<int> msg) {
+    if (alg == SC_RSA_SHA256) { return sc_sha256(msg); }
+    if (alg == SC_RSA_SHA384) { return sc_sha384(msg); }
+    if (alg == SC_RSA_SHA512) { return sc_sha512(msg); }
+    return new List<int>();
+}
+
+int sc_rsa_hash_len(int alg) {
+    return alg / 8;
+}
+
+// The DER DigestInfo prefix for the hash (RFC 8017 §9.2, note 1):
+//   30 (17 + hLen) 30 0d 06 09 60 86 48 01 65 03 04 02 <id> 05 00 04 <hLen>
+// with id 1, 2 and 3 for SHA-256, SHA-384 and SHA-512.
+List<int> sc_rsa_digest_info(int alg) {
+    int hlen = sc_rsa_hash_len(alg);
+    int id = 3;
+    if (alg == SC_RSA_SHA256) { id = 1; }
+    if (alg == SC_RSA_SHA384) { id = 2; }
+    List<int> out = new List<int>();
+    out.push(0x30); out.push(17 + hlen); out.push(0x30); out.push(0x0d); out.push(0x06); out.push(0x09);
+    out.push(0x60); out.push(0x86); out.push(0x48); out.push(0x01); out.push(0x65); out.push(0x03);
+    out.push(0x04); out.push(0x02); out.push(id); out.push(0x05); out.push(0x00); out.push(0x04); out.push(hlen);
+    return out;
+}
+
+// Why the public key (n, e) is refused, or "" if it is acceptable: n odd, 2048 to 4096 bits,
+// with no leading zero byte; e odd with 2^16 < e < 2^256 (FIPS 186-5 §5.4), no leading zero.
+string sc_rsa_key_problem(List<int> n, List<int> e) {
+    int bits = sc_bn_bit_length(n);
+    if (bits < SC_RSA_MIN_BITS || bits > SC_RSA_MAX_BITS) { return "RSA modulus must be 2048 to 4096 bits"; }
+    if (!sc_bn_mod_ok(n)) { return "RSA modulus must be odd, with no leading zero byte"; }
+    int ebits = sc_bn_bit_length(e);
+    if (e.len() == 0 || e[0] == 0 || ebits < 17 || ebits > 256 || (e[e.len() - 1] & 1) == 0) {
+        return "RSA public exponent must be odd, above 2^16 and below 2^256";
+    }
+    for (int i = 0; i < e.len(); i += 1) {
+        if (e[i] < 0 || e[i] > 255) { return "RSA public exponent must be odd, above 2^16 and below 2^256"; }
+    }
+    return "";
+}
+
+// s^e mod n as k bytes (k the modulus's length), or empty when the signature is not an
+// integer below n written in exactly k bytes (RFC 8017 §5.2.2: "signature representative
+// out of range" is an invalid signature).
+List<int> sc_rsa_open(List<int> n, List<int> e, List<int> sig) {
+    int k = n.len();
+    if (sig.len() != k) { return new List<int>(); }
+    for (int i = 0; i < k; i += 1) {
+        if (sig[i] < 0 || sig[i] > 255) { return new List<int>(); }
+    }
+    ScBnMod md = sc_bn_mod_new(n);
+    List<int> s = sc_bn_from_bytes(sig, md.k);
+    if (sc_bn_cmp(s, md.m) >= 0) { return new List<int>(); }
+    return sc_bn_to_bytes(sc_bn_mod_exp(md, s, e), k);
+}
+
+bool sc_rsa_same(List<int> a, List<int> b) {
+    if (a.len() != b.len()) { return false; }
+    for (int i = 0; i < a.len(); i += 1) {
+        if (a[i] != b[i]) { return false; }
+    }
+    return true;
+}
+
+// RSASSA-PKCS1-v1_5 verification of msg. The key must have passed sc_rsa_key_problem.
+bool sc_rsa_verify_pkcs1(int alg, List<int> n, List<int> e, List<int> msg, List<int> sig) {
+    List<int> em = sc_rsa_open(n, e, sig);
+    if (em.len() == 0) { return false; }
+    List<int> t = sc_rsa_digest_info(alg);
+    List<int> h = sc_rsa_hash(alg, msg);
+    for (int i = 0; i < h.len(); i += 1) { t.push(h[i]); }
+    int k = n.len();
+    // EM = 0x00 || 0x01 || PS (0xff, at least 8 bytes) || 0x00 || T. k >= 256 > T + 11.
+    List<int> want = new List<int>();
+    want.push(0);
+    want.push(1);
+    for (int p = 0; p < k - t.len() - 3; p += 1) { want.push(255); }
+    want.push(0);
+    for (int j = 0; j < t.len(); j += 1) { want.push(t[j]); }
+    return sc_rsa_same(em, want);
+}
+
+// MGF1 (RFC 8017 §B.2.1) with the hash named by alg: len bytes.
+List<int> sc_rsa_mgf1(int alg, List<int> seed, int len) {
+    List<int> out = new List<int>();
+    int counter = 0;
+    while (out.len() < len) {
+        List<int> block = new List<int>();
+        for (int i = 0; i < seed.len(); i += 1) { block.push(seed[i]); }
+        block.push((counter >>> 24) & 255);
+        block.push((counter >>> 16) & 255);
+        block.push((counter >>> 8) & 255);
+        block.push(counter & 255);
+        List<int> h = sc_rsa_hash(alg, block);
+        for (int j = 0; j < h.len() && out.len() < len; j += 1) { out.push(h[j]); }
+        counter += 1;
+    }
+    return out;
+}
+
+// RSASSA-PSS verification of msg with a salt of salt_len bytes (0 to the hash length).
+// The key must have passed sc_rsa_key_problem.
+bool sc_rsa_verify_pss(int alg, int salt_len, List<int> n, List<int> e, List<int> msg, List<int> sig) {
+    int hlen = sc_rsa_hash_len(alg);
+    if (salt_len < 0 || salt_len > hlen) { return false; }
+    List<int> opened = sc_rsa_open(n, e, sig);
+    if (opened.len() == 0) { return false; }
+    int mod_bits = sc_bn_bit_length(n);
+    int em_bits = mod_bits - 1;
+    int em_len = (em_bits + 7) / 8;
+    int k = n.len();
+    // When em_bits is a multiple of 8, EM is one byte shorter than the modulus and the
+    // recovered integer's first byte must be zero (RFC 8017 §8.1.2 step 2c).
+    int skip = k - em_len;
+    for (int z = 0; z < skip; z += 1) {
+        if (opened[z] != 0) { return false; }
+    }
+    List<int> em = new List<int>();
+    for (int i = skip; i < k; i += 1) { em.push(opened[i]); }
+    List<int> m_hash = sc_rsa_hash(alg, msg);
+    if (em_len < hlen + salt_len + 2) { return false; }
+    if (em[em_len - 1] != 0xbc) { return false; }
+    int db_len = em_len - hlen - 1;
+    List<int> h = new List<int>();
+    for (int j = db_len; j < db_len + hlen; j += 1) { h.push(em[j]); }
+    // The leftmost 8*em_len - em_bits bits of maskedDB must be zero.
+    int top = 8 * em_len - em_bits;
+    int top_mask = (0xff << (8 - top)) & 0xff;
+    if ((em[0] & top_mask) != 0) { return false; }
+    List<int> mask = sc_rsa_mgf1(alg, h, db_len);
+    List<int> db = new List<int>();
+    for (int q = 0; q < db_len; q += 1) { db.push(em[q] ^ mask[q]); }
+    db[0] = db[0] & (0xff >>> top);
+    int ps_len = em_len - hlen - salt_len - 2;
+    for (int r = 0; r < ps_len; r += 1) {
+        if (db[r] != 0) { return false; }
+    }
+    if (db[ps_len] != 1) { return false; }
+    // M' = 8 zero bytes || mHash || salt
+    List<int> mp = new List<int>();
+    for (int y = 0; y < 8; y += 1) { mp.push(0); }
+    for (int a = 0; a < hlen; a += 1) { mp.push(m_hash[a]); }
+    for (int b = db_len - salt_len; b < db_len; b += 1) { mp.push(db[b]); }
+    return sc_rsa_same(sc_rsa_hash(alg, mp), h);
+}
