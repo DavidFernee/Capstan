@@ -128,6 +128,101 @@ def check_record_mutations():
     struct.pack_into("<I", mutated, 12, 1)
     reject(mutated)  # non-explicit trap cannot carry detail
     reject(trap[:-1])
+    check_i03_vectors(reject)
+
+
+def check_i03_vectors(reject):
+    """Decoder vectors listed in programme/native-compiler/G1-WP3-I03-CONTRACT.md (section 9).
+
+    They pin what this experimental consumer does today; they add no check to it.
+    """
+    sentinel = 0xFFFFFFFF
+
+    def build(kind, code, value, steps, function, pc, name=b"", detail=b"",
+              version=1, name_len=None, detail_len=None):
+        return RESULT_HEADER.pack(
+            b"CCAMRES\0", version, kind, code, value, steps, function, pc,
+            len(name) if name_len is None else name_len,
+            len(detail) if detail_len is None else detail_len,
+        ) + name + detail
+
+    # V01: the byte-exact layout of an integer return (42 after two steps).
+    canonical = bytes.fromhex(
+        "4343414d52455300" "0100" "0000" "00000000"
+        "2a00000000000000" "0200000000000000"
+        "ffffffff" "ffffffff" "00000000" "00000000"
+    )
+    assert build(0, 0, 42, 2, sentinel, sentinel) == canonical and len(canonical) == 48
+    assert decode_record(canonical) == (0, 0, 42, 2, sentinel, sentinel, b"", b"")
+    # V02: the byte-exact layout of a located trap with a name and a detail.
+    located = bytes.fromhex(
+        "4343414d52455300" "0100" "0200" "08000000"
+        "0000000000000000" "0100000000000000"
+        "00000000" "00000000" "04000000" "01000000"
+    ) + b"mainx"
+    assert build(2, 8, 0, 1, 0, 0, b"main", b"x") == located
+    assert decode_record(located) == (2, 8, 0, 1, 0, 0, b"main", b"x")
+
+    # V03: signed-64 values survive unchanged, including both extremes.
+    for value in (-(1 << 63), (1 << 63) - 1, -1, 0, 1, 255, 256, -(1 << 32)):
+        assert decode_record(build(0, 0, value, 4, sentinel, sentinel))[2] == value
+
+    # V04: the platform kind (3) is reserved, so the consumer rejects it in every
+    # shape, as it does any other unknown kind (decision D-G1-2).
+    for kind in (3, 4, 0xFFFF):
+        for code in (0, 1):
+            reject(build(kind, code, 0, 0, sentinel, sentinel))
+            reject(build(kind, code, 0, 0, 0, 0, b"main"))
+    # V05: only version 1 exists.
+    for version in (0, 2, 0xFFFF):
+        reject(build(0, 0, 42, 2, sentinel, sentinel, version=version))
+
+    # V06: a return carries 0xffffffff in both location fields. Zero is a real
+    # location (function 0, PC 0) and never means "none".
+    for kind in (0, 1):
+        for function, pc in ((0, 0), (0, sentinel), (sentinel, 0)):
+            reject(build(kind, 0, 0, 1, function, pc))
+    # V07: a trap is located, so it never carries the sentinel.
+    for function, pc in ((sentinel, sentinel), (sentinel, 0), (0, sentinel)):
+        reject(build(2, 1, 0, 1, function, pc, b"main"))
+    # V08: function 0, PC 0 is a valid trap location, with zero steps (fuel zero).
+    assert decode_record(build(2, 6, 0, 0, 0, 0, b"main")) == (2, 6, 0, 0, 0, 0, b"main", b"")
+
+    # V09: the trap codes this profile admits, and those it does not.
+    for code in (1, 2, 6, 7):
+        assert decode_record(build(2, code, 0, 1, 0, 0, b"main"))[1] == code
+        reject(build(2, code, 0, 1, 0, 0, b"main", b"x"))
+    for code in (0, 3, 4, 5, 9, 10, 11, sentinel):
+        reject(build(2, code, 0, 1, 0, 0, b"main"))
+        reject(build(2, code, 0, 1, 0, 0, b"main", b"x"))
+    # V10: a trap names its function, and carries no return value.
+    reject(build(2, 1, 0, 1, 0, 0))
+    reject(build(2, 1, 1, 1, 0, 0, b"main"))
+    # V11: a return carries no code, name or detail.
+    for kind in (0, 1):
+        reject(build(kind, 1, 0, 1, sentinel, sentinel))
+        reject(build(kind, 0, 0, 1, sentinel, sentinel, b"m"))
+        reject(build(kind, 0, 0, 1, sentinel, sentinel, b"", b"x"))
+
+    # V12: the largest record is 48 + 1,024 + 64 = 1,136 bytes; one byte more in
+    # either string is rejected, as is a declared length that the bytes do not match.
+    largest = build(2, 8, 0, 4, 0, 4, b"m" * 1024, b"t" * 64)
+    assert len(largest) == 1136
+    assert decode_record(largest)[-2:] == (b"m" * 1024, b"t" * 64)
+    reject(largest + b"\0")
+    reject(largest[:-1])
+    reject(build(2, 8, 0, 4, 0, 4, b"m" * 1025, b"t"))
+    reject(build(2, 8, 0, 4, 0, 4, b"m", b"t" * 65))
+    reject(build(2, 8, 0, 4, 0, 4, b"main", b"x", name_len=5))
+    reject(build(2, 8, 0, 4, 0, 4, b"main", b"x", detail_len=0))
+    reject(build(2, 8, 0, 4, 0, 4, b"main", b"x", name_len=sentinel))
+    reject(build(0, 0, 42, 2, sentinel, sentinel, detail_len=sentinel))
+    reject(b"")
+
+    # V13: nothing is accepted from a process that did not exit with status 0.
+    for status in (1, 70, 71, 72, 73, 74, 76, 77, 255, -9, -11, -15):
+        reject(canonical, status)
+        reject(located, status)
 
 
 def compare_ccam_vectors(capstan, directory):
