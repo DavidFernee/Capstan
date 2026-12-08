@@ -2055,7 +2055,9 @@ static int cap_net_parse_ipv6(CapStr *a, uint8_t out[16]) {
     for (int j = 0; j < 8; j++) {
         if (j == best) { text[t++] = ':'; text[t++] = ':'; j += blen - 1; continue; }
         if (j > 0 && j != best + blen) text[t++] = ':';
-        t += snprintf(text + t, sizeof text - (size_t)t, "%x", full[j]);
+        int w = snprintf(text + t, sizeof text - (size_t)t, "%x", full[j]);
+        if (w < 0 || (size_t)w >= sizeof text - (size_t)t) return 0;   /* cannot happen: 39 bytes at most */
+        t += w;
     }
     if ((int64_t)t != a->len || memcmp(text, a->data, (size_t)t) != 0) return 0;
     for (int j = 0; j < 8; j++) { out[2 * j] = (uint8_t)(full[j] >> 8); out[2 * j + 1] = (uint8_t)full[j]; }
