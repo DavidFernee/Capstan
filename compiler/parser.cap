@@ -730,8 +730,31 @@ Node parse_stmt_inner(Parser p) {
 
 // ---- declarations -------------------------------------------------------------
 
+// An interface method's parameters: the receiver may be marked `take`, meaning the method
+// consumes it; otherwise the method borrows it, as an ordinary method borrows `self`.
+void parse_method_params(Parser p, Node into) {
+    if (at(p, "(") && at_word(p, 1, "take") && ahead(p, 2).k == T_ID && !at_k(p, 3, ",") && !at_k(p, 3, ")")) {
+        advance(p);
+        advance(p);
+        Node prm = node_here(p, N_PARAM);
+        prm.s3 = "take";
+        prm.ty = parse_type(p);
+        prm.s = expect_ident(p);
+        into.kids.push(prm);
+        into.n += 1;
+        if (!at(p, ")")) { expect(p, ","); }
+        parse_params_rest(p, into);
+        return;
+    }
+    parse_params(p, into);
+}
+
 void parse_params(Parser p, Node into) {
     expect(p, "(");
+    parse_params_rest(p, into);
+}
+
+void parse_params_rest(Parser p, Node into) {
     while (!at(p, ")") && !is_eof(p)) {
         Node prm = node_here(p, N_PARAM);
         prm.ty = parse_type(p);
@@ -804,7 +827,7 @@ Node parse_decl(Parser p) {
             Node sig = node_here(p, N_FN);
             sig.ty = parse_type(p);
             sig.s = expect_ident(p);
-            parse_params(p, sig);
+            parse_method_params(p, sig);
             expect(p, ";");
             it.kids.push(sig);
         }
@@ -828,7 +851,7 @@ Node parse_decl(Parser p) {
             Node mf = node_here(p, N_FN);
             mf.ty = parse_type(p);
             mf.s = expect_ident(p);
-            parse_params(p, mf);
+            parse_method_params(p, mf);
             mf.kids.push(parse_block(p));
             im.kids.push(mf);
         }

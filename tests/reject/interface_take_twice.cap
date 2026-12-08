@@ -1,0 +1,10 @@
+// expect: CWE-1341
+// spec: decl.interface decl.linear
+// A take method consumes its receiver, so a second call releases it twice.
+linear struct H { int id; }
+H acquire(int i) { return new H{id: i}; }
+void release(H h) { destroy(h); }
+interface Closer<T> { void close(take T self); }
+impl Closer<H> for H { void close(take H self) { destroy(self); } }
+void shut<T: Closer<T>>(T x) { x.close(); x.close(); }
+int main() { shut(acquire(1)); return 0; }

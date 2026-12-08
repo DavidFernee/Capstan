@@ -301,6 +301,9 @@ class Parser:
     def params(self):
         self.eat("(")
         ps = []
+        # `take` marks a consuming interface receiver; it changes only checking.
+        if self.peek().kind == "id" and self.peek().text == "take" and self.peek(1).kind == "id" and not (self.at(",", 2) or self.at(")", 2)):
+            self.p += 1
         while not self.at(")"):
             self.parse_type()
             ps.append(self.ident())
