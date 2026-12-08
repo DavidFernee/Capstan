@@ -142,15 +142,21 @@ T first_of<T>(List<T> xs, T fallback) { if (xs.len() == 0) { return fallback; } 
 
 Box<int> b = new Box<int>{value: 41};
 Pair<string, int> p = new Pair<string, int>{first: "a", second: 1};
-string s = first_of<string>(names, "nobody");
+string s = first_of(names, "nobody");     // first_of<string>, inferred
 ```
 
 - A struct, enum or function may declare up to 8 type parameters after its name. A generic
   struct's methods are generic in the struct's parameters. Policies and constants are not generic.
-- A value of a generic enum names its instance: `Option<string>.Some("ada")`,
-  `Result<int, string>.Err("bad")`; `match` is unchanged (`case Some(v)`).
-- A generic is used only with type arguments: `Box<int>`, `new Box<int>{...}`, `first_of<int>(...)`.
-  Type arguments at calls are not inferred yet. In an expression, `name<...>(` is a generic call
+- A value of a generic enum names its instance, `Option<string>.Some("ada")`, or leaves it to
+  inference, `Option.Some("ada")`; `match` is unchanged (`case Some(v)`).
+- A generic type is written with its type arguments: `Box<int>`. At a call, a `new` and an enum
+  value they may be left out when they can be inferred: `first_of(names, "nobody")`,
+  `Option<int> o = Option.Some(3);`, `List<int> e = empty();`. Inference matches the generic's
+  parameter types against the types of the arguments (literals, locals, parameters, fields,
+  method and function results, collection operations and common builtins), its result type
+  against the type expected where the value is used (a declaration, an assignment, a `return`, a
+  parameter), and an enum value's payload against the variant. Every type parameter must be
+  determined, consistently, or the call is an error that asks for explicit type arguments. In an expression, `name<...>(` is a generic call
   only if every token between the brackets is a type word, a capitalised identifier, `<`, `>`, `,`
   or `?`; otherwise `<` and `>` are comparisons, so `f(a < b, c > (d))` is unchanged.
 - **Instantiation.** Before any other check, every use is instantiated into an ordinary
