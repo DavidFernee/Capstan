@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PROVIDER_DIRS = {"compiler", "lib", "tools", "verification", "kernel"}
-SKIP_DIRS = ("lib/seachest/", "verification/lean/fixtures/", "tests/diagnostics/visibility/", "build/", ".git/")
+SKIP_DIRS = ("lib/seachest/", "verification/lean/fixtures/", "tests/diagnostics/visibility/", "verification/artifacts/", "build/", ".git/")
 IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 MODS = {"public", "sensitive", "opaque", "linear", "lockable"}
 TYPE_DECL = {"struct", "enum", "interface"}
