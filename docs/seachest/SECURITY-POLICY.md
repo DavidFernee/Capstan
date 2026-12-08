@@ -69,6 +69,7 @@ item 8 in §13.
 | KDA, HKDF (two-step) | SP 800-56C Rev. 2 | key derivation with HMAC-SHA-256/384/512 (`seachest_hkdf`, withdrawn: see §13) | [A-number] |
 | PBKDF2 | SP 800-132 | HMAC-SHA-256/512; at least 1,000 iterations; salt at least 128 bits | [A-number] |
 | ECDSA | FIPS 186-5 | P-256 with SHA-256, P-384 with SHA-384: key generation (testing candidates), public-key validation, signature generation and verification | [A-number] |
+| RSA signature verification | FIPS 186-5 | verification only (no signing, key generation or encryption): PKCS#1 v1.5 and PSS with SHA-256/384/512; moduli of 2048 to 4096 bits, approved at 2048, 3072 and 4096; removed at the end of 2030 (ISM-0476) | [A-number] |
 | KAS-ECC-SSC | SP 800-56A Rev. 3 | One-Pass Diffie-Hellman, C(1e, 1s), P-256 and P-384, with full public-key validation; the shared secret only ever enters the KDF | [A-number] |
 | ML-KEM-1024 | FIPS 203 | key generation, encapsulation, decapsulation, encapsulation- and decapsulation-key checks | [A-number] |
 | ML-DSA-87 | FIPS 204 | key generation; hedged signing and verification, pure, with a context of 0–255 bytes | [A-number] |
@@ -199,6 +200,7 @@ integrity test, and always false in a C build. The registration covers PBKDF2 at
 | Signing key generate | `seachest_signing_key_generate` | ECDSA, ML-DSA, CTR_DRBG, PCT | private keys, seeds: G |
 | Sign | `seachest_sign` | ECDSA, ML-DSA, CTR_DRBG | private keys: E; ML-DSA rnd: G, Z |
 | Verify | `seachest_verify` | ECDSA, ML-DSA | none (public keys) |
+| RSA verify | `seachest_rsa_verify` | RSA signature verification, SHA-2 | none (public keys) |
 | Key-establishment key generate | `seachest_kem_key_generate` | ECDSA key generation (ECC keys), ML-KEM, CTR_DRBG, PCT | private keys, seeds: G |
 | Encapsulate | `seachest_kem_encapsulate` | KAS-ECC-SSC, ML-KEM, KDA one-step, CTR_DRBG | ephemeral key, Z, T: G, Z; derived key: G (output) |
 | Decapsulate | `seachest_kem_decapsulate` | KAS-ECC-SSC, ML-KEM, KDA one-step | private keys: E; Z, T: G, Z; derived key: G (output) |
@@ -300,6 +302,7 @@ them.
 | AES-256-CMAC | NIST's sample (several blocks, so K2) and a one-block message (K1); a changed tag is refused |
 | CTR_DRBG | instantiate, reseed, generate, generate; second output compared (SP 800-90A §11.3), from NIST's ctrDRBG sample (AES-256, derivation function) |
 | ECDSA | P-384 with SHA-384 and P-256 with SHA-256: sign with a fixed k and compare; verify |
+| RSA verification | a 2048-bit PKCS#1 v1.5 SHA-256 signature from NIST's SigVer sample verifies, and with one bit changed does not |
 | ECDH | P-384 and P-256 shared-secret known answers |
 | ML-KEM | ML-KEM-1024 key generation, encapsulation and decapsulation known answers |
 | ML-DSA | ML-DSA-87 key generation, deterministic signature and verification known answers |

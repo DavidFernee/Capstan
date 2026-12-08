@@ -106,6 +106,20 @@ def main():
     v["cmac_block"] = bytes(range(16)).hex()
     v["cmac_block_tag"] = cmac(ckey, bytes(range(16))).hex()
 
+    # RSA signature verification: the first passing case of NIST's 2048-bit RSASSA-PKCS1-v1_5
+    # SHA2-256 SigVer group, cross-checked with the cryptography package.
+    from cryptography.hazmat.primitives.asymmetric import rsa as _rsa, padding as _pad
+    from cryptography.hazmat.primitives import hashes as _h
+    rv = acvp("RSA-SigVer-FIPS186-5")
+    rg = next(g for g in rv["testGroups"] if g["sigType"] == "pkcs1v1.5" and g["modulo"] == 2048 and g["hashAlg"] == "SHA2-256")
+    rt = next(t for t in rg["tests"] if t["testPassed"])
+    rpub = _rsa.RSAPublicNumbers(int(rg["e"], 16), int(rg["n"], 16)).public_key()
+    rpub.verify(bytes.fromhex(rt["signature"]), bytes.fromhex(rt["message"]), _pad.PKCS1v15(), _h.SHA256())
+    v["rsa_n"], v["rsa_e"] = rg["n"].lower(), rg["e"].lower().lstrip("0")
+    if len(v["rsa_e"]) % 2:
+        v["rsa_e"] = "0" + v["rsa_e"]
+    v["rsa_msg"], v["rsa_sig"] = rt["message"].lower(), rt["signature"].lower()
+
     # ECDH P-384: Z = x(d * Q).
     d1 = int("9BD46EC0F01B601562C72809EEECA710D05220A4E665E141A36F968E701C52EADA6C3842BFDC036D95C1D46B5EA4B08E", 16)
     d2 = int("3B5C1A8F2D4E6A7B8C9D0E1F2A3B4C5D6E7F8091A2B3C4D5E6F708192A3B4C5D6E7F8091A2B3C4D5E6F70819", 16)

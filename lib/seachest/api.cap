@@ -45,6 +45,7 @@ import "entropy.cap";
 import "gcm.cap";
 import "kw.cap";
 import "cmac.cap";
+import "rsa.cap";
 import "ecdsa.cap";
 import "mlkem.cap";
 import "mldsa.cap";
@@ -148,15 +149,16 @@ const int SEACHEST_CAST_MLDSA = 2048;
 const int SEACHEST_CAST_KW = 4096;
 const int SEACHEST_CAST_KDA = 8192;
 const int SEACHEST_CAST_CMAC = 16384;
-const int SEACHEST_CAST_ALL = 32767;
-const int SEACHEST_CAST_COUNT = 15;
+const int SEACHEST_CAST_RSA = 32768;
+const int SEACHEST_CAST_ALL = 65535;
+const int SEACHEST_CAST_COUNT = 16;
 
 // Test-only flags for seachest_open_for_failure_test: make every pairwise consistency
 // test fail; feed a stuck noise source into the entropy start-up test.
-const int SEACHEST_FAIL_PCT = 65536;
-const int SEACHEST_FAIL_ENTROPY = 131072;
+const int SEACHEST_FAIL_PCT = 131072;
+const int SEACHEST_FAIL_ENTROPY = 262144;
 // Test-only: when this handle fails, the failure is process-wide, as for a real handle.
-const int SEACHEST_FAIL_PROCESS = 262144;
+const int SEACHEST_FAIL_PROCESS = 524288;
 // seachest_fail_from's cause for a test handle refusing its own set-up (bad known-answer
 // entropy or nonce): a caller's mistake, not a self-test failure, so it stays local.
 const int SEACHEST_FAIL_LOCAL = -1;
@@ -612,6 +614,55 @@ SeachestCheck seachest_cmac_verify(SeachestModule m, SeachestCmacKey key, List<i
 void seachest_cmac_key_zeroise(SeachestCmacKey key) {
     sc_ct_wipe(key.key);
     key.live = false;
+}
+
+// --- RSA signature verification (until the end of 2030) ----------------------------------
+
+// The RSA signature schemes, for seachest_rsa_verify. PSS uses MGF1 with the same hash and a
+// salt as long as the hash (RFC 7518's PS256, PS384 and PS512).
+const int SEACHEST_RSA_PKCS1_SHA256 = 1;
+const int SEACHEST_RSA_PKCS1_SHA384 = 2;
+const int SEACHEST_RSA_PKCS1_SHA512 = 3;
+const int SEACHEST_RSA_PSS_SHA256 = 4;
+const int SEACHEST_RSA_PSS_SHA384 = 5;
+const int SEACHEST_RSA_PSS_SHA512 = 6;
+
+// The hash (SC_RSA_SHA256, _SHA384 or _SHA512) of an RSA signature scheme, or 0 if unknown.
+private int seachest_rsa_hash_of(int scheme) {
+    if (scheme == SEACHEST_RSA_PKCS1_SHA256 || scheme == SEACHEST_RSA_PSS_SHA256) { return SC_RSA_SHA256; }
+    if (scheme == SEACHEST_RSA_PKCS1_SHA384 || scheme == SEACHEST_RSA_PSS_SHA384) { return SC_RSA_SHA384; }
+    if (scheme == SEACHEST_RSA_PKCS1_SHA512 || scheme == SEACHEST_RSA_PSS_SHA512) { return SC_RSA_SHA512; }
+    return 0;
+}
+
+// Whether sig is a valid RSA signature of msg under the public key (modulus n, public exponent
+// e, both big-endian). Verification only: Seachest cannot make RSA signatures. The modulus
+// must be 2048 to 4096 bits and e odd with 2^16 < e < 2^256 (FIPS 186-5 §5.4); the signature
+// must be exactly as long as the modulus. The result is approved for moduli of 2048, 3072
+// and 4096 bits, the sizes CAVP validates. Callers handling SECRET or TOP SECRET must
+// themselves require at least 3072 bits (ISM-1765). RSA leaves Seachest at the end of 2030.
+SeachestCheck seachest_rsa_verify(SeachestModule m, int scheme, List<int> n, List<int> e, List<int> msg, List<int> sig) {
+    int alg = seachest_rsa_hash_of(scheme);
+    if (alg == 0) { return SeachestCheck.Error("unknown RSA signature scheme"); }
+    int hash_cast = SEACHEST_CAST_SHA512;
+    if (alg == SC_RSA_SHA256) { hash_cast = SEACHEST_CAST_SHA256; }
+    if (!seachest_ready(m, SEACHEST_CAST_RSA | hash_cast)) { return SeachestCheck.Error(m.reason); }
+    if (msg.len() > SEACHEST_MAX_MESSAGE) { return SeachestCheck.Error("message longer than 64 MiB"); }
+    if (!seachest_bytes_valid(n) || !seachest_bytes_valid(e) || !seachest_bytes_valid(msg) || !seachest_bytes_valid(sig)) {
+        return SeachestCheck.Error("input is not a list of bytes");
+    }
+    string problem = sc_rsa_key_problem(n, e);
+    if (problem != "") { return SeachestCheck.Error(problem); }
+    bool pss = scheme == SEACHEST_RSA_PSS_SHA256 || scheme == SEACHEST_RSA_PSS_SHA384 || scheme == SEACHEST_RSA_PSS_SHA512;
+    bool valid = false;
+    if (pss) {
+        valid = sc_rsa_verify_pss(alg, sc_rsa_hash_len(alg), n, e, msg, sig);
+    } else {
+        valid = sc_rsa_verify_pkcs1(alg, n, e, msg, sig);
+    }
+    int bits = sc_bn_bit_length(n);
+    bool sized = bits == 2048 || bits == 3072 || bits == 4096;
+    return SeachestCheck.Ok(valid, sized && seachest_approved(m));
 }
 
 // --- Key derivation -------------------------------------------------------------------
@@ -1565,6 +1616,7 @@ private string seachest_cast_name(int bit) {
     if (bit == SEACHEST_CAST_KW) { return "AES-256-KW"; }
     if (bit == SEACHEST_CAST_KDA) { return "one-step KDF"; }
     if (bit == SEACHEST_CAST_CMAC) { return "AES-256-CMAC"; }
+    if (bit == SEACHEST_CAST_RSA) { return "RSA verification"; }
     return "ML-DSA";
 }
 
@@ -1584,6 +1636,7 @@ private bool seachest_run_cast(int bit, bool corrupt) {
     if (bit == SEACHEST_CAST_KW) { return seachest_cast_kw(corrupt); }
     if (bit == SEACHEST_CAST_KDA) { return sc_cast_kda(corrupt); }
     if (bit == SEACHEST_CAST_CMAC) { return seachest_cast_cmac(corrupt); }
+    if (bit == SEACHEST_CAST_RSA) { return seachest_cast_rsa(corrupt); }
     return false;
 }
 
@@ -1627,6 +1680,21 @@ private bool seachest_cast_cmac(bool corrupt) {
     bad[0] = bad[0] ^ 1;
     return ok && sc_cmac_verify(key, sc_hex_bytes(sc_kat_cmac_msg()), sc_hex_bytes(sc_kat_cmac_tag()))
         && !sc_cmac_verify(key, sc_hex_bytes(sc_kat_cmac_msg()), bad);
+}
+
+// RSA signature verification: a 2048-bit RSASSA-PKCS1-v1_5 SHA-256 signature from NIST's
+// SigVer sample verifies, and with one bit of the signature changed it does not. (FIPS 140-3
+// IG 10.3.A: a verification known-answer test is the self-test for a verify-only service.)
+private bool seachest_cast_rsa(bool corrupt) {
+    List<int> n = sc_hex_bytes(sc_kat_rsa_n());
+    List<int> e = sc_hex_bytes(sc_kat_rsa_e());
+    List<int> msg = sc_hex_bytes(sc_kat_rsa_msg());
+    List<int> sig = sc_kat(sc_kat_rsa_sig(), corrupt);
+    List<int> bad = sc_hex_bytes(sc_kat_rsa_sig());
+    bad[bad.len() - 1] = bad[bad.len() - 1] ^ 1;
+    return sc_rsa_key_problem(n, e) == ""
+        && sc_rsa_verify_pkcs1(SC_RSA_SHA256, n, e, msg, sig)
+        && !sc_rsa_verify_pkcs1(SC_RSA_SHA256, n, e, msg, bad);
 }
 
 private bool seachest_cast_kw(bool corrupt) {

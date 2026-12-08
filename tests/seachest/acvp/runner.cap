@@ -322,6 +322,16 @@ string op_ecdsa_verify(SeachestModule m, List<List<int>> f) {
     }
 }
 
+// RSA signature verification: scheme n e msg sig. The signature is padded on the left to
+// the modulus's length, as FIPS 186-5 writes it.
+string op_rsa_verify(SeachestModule m, List<List<int>> f) {
+    List<int> n = unhex(f[2]);
+    match (seachest_rsa_verify(m, num(f[1]), n, unhex(f[3]), unhex(f[4]), pad(unhex(f[5]), n.len()))) {
+        case Ok(valid, _a) { return verdict(valid); }
+        case Error(why) { return "FAIL " + why; }
+    }
+}
+
 // --- Internals: what the services never reveal or accept --------------------------------
 
 ScEcCurve curve_of(int bits) {
@@ -541,6 +551,7 @@ string answer(SeachestModule m, List<SeachestSigningKey> held, List<List<int>> f
     if (op == 21) { return op_cmac(m, f); }
     if (op == 22) { return op_gmac(m, f, false); }
     if (op == 23) { return op_gmac(m, f, true); }
+    if (op == 24) { return op_rsa_verify(m, f); }
     return "FAIL unknown operation";
 }
 

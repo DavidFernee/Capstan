@@ -337,6 +337,27 @@ def ecdsa_sigver_group(g, run):
     return {"tgId": g["tgId"], "tests": out}
 
 
+RSA_SCHEMES = {("pkcs1v1.5", "SHA2-256"): 1, ("pkcs1v1.5", "SHA2-384"): 2, ("pkcs1v1.5", "SHA2-512"): 3,
+               ("pss", "SHA2-256"): 4, ("pss", "SHA2-384"): 5, ("pss", "SHA2-512"): 6}
+
+
+def rsa_sigver_group(g, run):
+    """RSA signature verification (FIPS 186-5): PKCS#1 v1.5, and PSS with MGF1 and a salt as
+    long as the hash, for SHA2-256/384/512 and 2048-, 3072- and 4096-bit moduli."""
+    scheme = RSA_SCHEMES.get((g["sigType"], g["hashAlg"]))
+    if scheme is None or g["modulo"] not in (2048, 3072, 4096):
+        raise Skip("RSA %s %s %d" % (g["sigType"], g["hashAlg"], g["modulo"]))
+    if g["sigType"] == "pss" and (g.get("maskFunction") != "mgf1" or g.get("saltLen") != int(g["hashAlg"][-3:]) // 8):
+        raise Skip("RSA PSS with %s and a %s-byte salt" % (g.get("maskFunction"), g.get("saltLen")))
+    e = g["e"].lower().lstrip("0")
+    e = ("0" + e) if len(e) % 2 else e
+    out = []
+    for t in g["tests"]:
+        r = run.ask(24, scheme, h(g["n"]), h(e), h(t["message"]), h(t["signature"]))
+        out.append({"tcId": t["tcId"], "testPassed": verdict(r, "RSA signature verification")})
+    return {"tgId": g["tgId"], "tests": out}
+
+
 KAS_SCHEMES = ("ephemeralUnified", "onePassDh")
 
 
@@ -537,6 +558,8 @@ def answer_group(prompt, g, run, replay):
         return ecdsa_keyver_group(g, run)
     if a == "ECDSA" and mode == "sigGen":
         return ecdsa_siggen_group(g, run)
+    if a == "RSA" and mode == "sigVer":
+        return rsa_sigver_group(g, run)
     if a == "ECDSA" and mode == "sigVer":
         return ecdsa_sigver_group(g, run)
     if a == "KAS-ECC" and mode == "SSC":

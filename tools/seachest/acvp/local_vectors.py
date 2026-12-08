@@ -357,6 +357,63 @@ def gmac(out):
     write(out, "LOCAL-AES-256-GMAC", dict(base, testGroups=pg), dict(base, testGroups=eg), dict(base, testGroups=pg))
 
 
+def rsa_sigver(out):
+    """RSA SigVer (FIPS 186-5) with SHA-2 for 2048-, 3072- and 4096-bit moduli: PKCS#1 v1.5
+    with SHA2-384 and SHA2-512, and PSS (MGF1, salt as long as the hash) with all three
+    (NIST's sample has PKCS#1 v1.5 with SHA2-256 only, and PSS only with SHA-3 and SHAKE).
+    pyca/cryptography signs; per group two signatures are good, and the others have a changed
+    message, a changed signature, another key's signature, or another hash (PKCS#1) or salt
+    length (PSS)."""
+    from cryptography.hazmat.primitives.asymmetric import rsa, padding
+    from cryptography.hazmat.primitives import hashes
+    algs = {"SHA2-256": hashes.SHA256, "SHA2-384": hashes.SHA384, "SHA2-512": hashes.SHA512}
+    rr = random.Random(202612084)
+
+    def rbd(n):
+        return bytes(rr.getrandbits(8) for _ in range(n))
+
+    def sign(key, sig_type, alg, msg, salt=None):
+        hh = algs[alg]()
+        if sig_type == "pkcs1v1.5":
+            return key.sign(msg, padding.PKCS1v15(), hh)
+        return key.sign(msg, padding.PSS(mgf=padding.MGF1(hh), salt_length=hh.digest_size if salt is None else salt), hh)
+
+    pg, eg, tg, tc = [], [], 1, 1
+    for modulo in (2048, 3072, 4096):
+        for sig_type, names in (("pkcs1v1.5", ("SHA2-384", "SHA2-512")), ("pss", ("SHA2-256", "SHA2-384", "SHA2-512"))):
+            for alg in names:
+                key = rsa.generate_private_key(public_exponent=65537, key_size=modulo)
+                other = rsa.generate_private_key(public_exponent=65537, key_size=modulo)
+                pn = key.public_key().public_numbers()
+                hl = algs[alg]().digest_size
+                g = {"tgId": tg, "sigType": sig_type, "modulo": modulo, "hashAlg": alg, "saltLen": hl if sig_type == "pss" else 0,
+                     "n": "%0*X" % (modulo // 4, pn.n), "e": "%06X" % pn.e, "maskFunction": "mgf1" if sig_type == "pss" else "none",
+                     "testType": "GDT", "tests": []}
+                e = {"tgId": tg, "tests": []}
+                for kind in ("good", "good", "message", "signature", "key", "variant"):
+                    msg = rbd(128)
+                    sig = sign(key, sig_type, alg, msg)
+                    if kind == "message":
+                        msg = bytes([msg[0] ^ 1]) + msg[1:]
+                    elif kind == "signature":
+                        sig = sig[:-1] + bytes([sig[-1] ^ 1])
+                    elif kind == "key":
+                        sig = sign(other, sig_type, alg, msg)
+                    elif kind == "variant":
+                        if sig_type == "pss":
+                            sig = sign(key, sig_type, alg, msg, salt=0)
+                        else:
+                            sig = sign(key, sig_type, "SHA2-256", msg)
+                    g["tests"].append({"tcId": tc, "message": H(msg), "signature": H(sig)})
+                    e["tests"].append({"tcId": tc, "testPassed": kind == "good"})
+                    tc += 1
+                pg.append(g)
+                eg.append(e)
+                tg += 1
+    base = {"vsId": 900007, "algorithm": "RSA", "mode": "sigVer", "revision": "FIPS186-5", "isSample": True}
+    write(out, "LOCAL-RSA-SigVer-SHA2", dict(base, testGroups=pg), dict(base, testGroups=eg), dict(base, testGroups=pg))
+
+
 def main(argv):
     if len(argv) != 2:
         print(__doc__)
@@ -367,6 +424,7 @@ def main(argv):
     drbg(argv[1])
     kda_onestep(argv[1])
     gmac(argv[1])
+    rsa_sigver(argv[1])
     return 0
 
 
