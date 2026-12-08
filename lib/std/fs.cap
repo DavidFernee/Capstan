@@ -24,7 +24,7 @@
 // names read from the file system stay Tainted.
 
 // Why a file operation failed.
-enum IoError {
+export enum IoError {
     Denied,
     NotFound,
     Exists,
@@ -50,7 +50,7 @@ IoError fs_error(int code) {
 }
 
 // A short description of e, for messages. It never names a path.
-string fs_error_text(IoError e) {
+export string fs_error_text(IoError e) {
     match (e) {
         case Denied { return "permission denied"; }
         case NotFound { return "not found"; }
@@ -65,20 +65,20 @@ string fs_error_text(IoError e) {
 }
 
 // The bytes of the regular file p beneath d, at most max (0..2^30) of them.
-Result<Tainted, IoError> fs_read(Directory d, Path p, int max) {
+export Result<Tainted, IoError> fs_read(Directory d, Path p, int max) {
     if (let t = dir_read(d, path_text(p), max)) { return Result<Tainted, IoError>.Ok(t); }
     return Result<Tainted, IoError>.Err(fs_error(dir_error(d)));
 }
 
 // The names in directory p beneath d, sorted by bytes, without "." and ".."; TooLarge if there
 // are more than max (1..2^20).
-Result<List<Tainted>, IoError> fs_list(Directory d, Path p, int max) {
+export Result<List<Tainted>, IoError> fs_list(Directory d, Path p, int max) {
     if (let names = dir_list(d, path_text(p), max)) { return Result<List<Tainted>, IoError>.Ok(names); }
     return Result<List<Tainted>, IoError>.Err(fs_error(dir_error(d)));
 }
 
 // The names in d itself.
-Result<List<Tainted>, IoError> fs_list_top(Directory d, int max) {
+export Result<List<Tainted>, IoError> fs_list_top(Directory d, int max) {
     if (let names = dir_list(d, "", max)) { return Result<List<Tainted>, IoError>.Ok(names); }
     return Result<List<Tainted>, IoError>.Err(fs_error(dir_error(d)));
 }
@@ -91,17 +91,17 @@ private Result<int, IoError> fs_done(int r, int n) {
 
 // Replace the regular file p beneath d with exactly data, atomically (readers see the old
 // content or the new, never part of either); create it if d has the create right. Ok(bytes).
-Result<int, IoError> fs_write(Directory d, Path p, string data) {
+export Result<int, IoError> fs_write(Directory d, Path p, string data) {
     return fs_done(dir_write(d, path_text(p), data), data.len());
 }
 
 // Create the regular file p beneath d with exactly data; Exists if anything is already there.
-Result<int, IoError> fs_create(Directory d, Path p, string data) {
+export Result<int, IoError> fs_create(Directory d, Path p, string data) {
     return fs_done(dir_create(d, path_text(p), data), data.len());
 }
 
 // Make the directory p beneath d (its parent must exist).
-Result<int, IoError> fs_make(Directory d, Path p) { return fs_done(dir_make(d, path_text(p)), 0); }
+export Result<int, IoError> fs_make(Directory d, Path p) { return fs_done(dir_make(d, path_text(p)), 0); }
 
 // Remove the regular file p beneath d.
-Result<int, IoError> fs_remove(Directory d, Path p) { return fs_done(dir_remove(d, path_text(p)), 0); }
+export Result<int, IoError> fs_remove(Directory d, Path p) { return fs_done(dir_remove(d, path_text(p)), 0); }
