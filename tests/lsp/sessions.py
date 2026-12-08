@@ -42,6 +42,19 @@ def utf16_len(b):
     return len(b.decode("utf-8", "replace").encode("utf-16-le")) // 2
 
 
+def unlog(text):
+    """Read back escape_log(): capstanc prints file names and messages to the terminal through
+    it. A doubled backslash is one backslash, a backslash with xHH is that byte, and any other
+    backslash is itself."""
+    def one(m):
+        return BACKSLASH if m.group(1) == BACKSLASH else chr(int(m.group(1)[1:], 16))
+    return UNLOG.sub(one, text)
+
+
+BACKSLASH = chr(92)
+UNLOG = re.compile(re.escape(BACKSLASH) + "(" + re.escape(BACKSLASH) + "|x[0-9a-f]{2})")
+
+
 def expected_diags(path, flags):
     """What capstanc reports for a file: build mode, less 'no main' (the server checks libraries too)."""
     rel = os.path.relpath(path, ROOT)
@@ -54,6 +67,7 @@ def expected_diags(path, flags):
         if not m:
             continue
         f, ln, col, sev, code, msg = m.groups()
+        f, msg = unlog(f), unlog(msg)
         if msg == "program has no main() function":
             continue
         diags.append({"file": f, "line": int(ln), "col": int(col or 0), "error": sev == "error",

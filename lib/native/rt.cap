@@ -64,6 +64,7 @@ string rt_stdin_take(int n) { if (n < 0) { return ""; } return ""; }
 
 // INTRINSIC: write out what has been printed.
 void rt_flush() { return; }
+void rt_out_raw(string s) { if (s.len() < 0) { return; } }
 
 // INTRINSIC (inlined by the backend): the word at address a. Only this file may call it.
 int rt_peek(int a) { return a; }
@@ -2031,6 +2032,23 @@ int rt_boot_clock_now_ms(RtHost h) {
 
 RtHost? rt_host_wall_clock() {
     return rt_host_new(6);
+}
+
+// StandardOutput: standard output as a data channel. stdout_write() writes its bytes as given
+// and flushes, so a reader on a pipe sees each message when it is written; print() and it share
+// one buffer, so their output keeps its order.
+const int RT_HK_STDOUT = 13;
+
+RtHost? rt_host_stdout() {
+    return rt_host_new(RT_HK_STDOUT);
+}
+
+int rt_stdout_write(RtHost h, string data) {
+    rt_host_kind(h, RT_HK_STDOUT);
+    if (h.status != 0) { return h.status; }
+    rt_out_raw(data);
+    rt_flush();
+    return 0;
 }
 
 // Milliseconds since 1970 as decimal text (untrusted to the program), or none if the handle is

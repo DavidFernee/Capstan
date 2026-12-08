@@ -2045,18 +2045,6 @@ void log_encode(Checker c, Node e, int depth) {
     e.ty = mk_type(TY_LOG);
 }
 
-// The one program whose standard output is not a terminal: the language server writes its
-// JSON-RPC stream there, and encoding it for a terminal would corrupt it. Until standard output
-// is a typed channel (SINK-TYPES-V0.1, step 2: JsonText through a capability from main), that
-// file prints as written. Nothing else does.
-bool raw_output_file(Checker c, Node e) {
-    if (e.file < 0 || e.file >= c.ctx.files.len()) { return false; }
-    string path = normal_path(c.ctx.files[e.file]);
-    string want = "tools/lsp.cap";
-    if (path == want) { return true; }
-    return path.len() > want.len() && path.slice(path.len() - want.len() - 1, path.len()) == "/" + want;
-}
-
 // ---- constant parameters ---------------------------------------------------------
 // A parameter declared `const string` accepts only text fixed at compile time. It is how a
 // library writes the rule that sql_query() has for its query text: the value at the sink was
@@ -2248,6 +2236,7 @@ List<string> builtin_names() {
     b.push("display_expect_fd"); b.push("display_read_fd");
     b.push("shm_create"); b.push("shm_write_pixels");
     b.push("host_boot_clock"); b.push("host_wall_clock"); b.push("boot_clock_now_ms"); b.push("wall_clock_read");
+    b.push("host_stdout"); b.push("stdout_write");
     b.push("host_directory"); b.push("dir_sub"); b.push("dir_read"); b.push("dir_write"); b.push("dir_create");
     b.push("dir_make"); b.push("dir_remove"); b.push("dir_list"); b.push("dir_error");
     b.push("net_deadline_after"); b.push("net_deadline_left_ms");
@@ -2398,7 +2387,7 @@ Type check_call(Checker c, Node e) {
             // what reaches it is fixed text, numbers, or text encoded by escape_log(). The
             // compiler does the encoding: every computed part of the argument is passed
             // through escape_log() here, so the program does not have to say so.
-            if (ty_of(e.kids[0]).k == TY_STR && !raw_output_file(c, e)) { log_encode(c, e.kids[0], 0); }
+            if (ty_of(e.kids[0]).k == TY_STR) { log_encode(c, e.kids[0], 0); }
         }
         return mk_type(TY_VOID);
     }
@@ -2442,7 +2431,7 @@ Type check_call(Checker c, Node e) {
         }
         return mk_wrap(TY_OPT, mk_type(TY_TAINT));
     }
-    if (f == "host_display" || f == "host_shm" || f == "host_clock" || f == "host_boot_clock" || f == "host_wall_clock") {
+    if (f == "host_display" || f == "host_shm" || f == "host_clock" || f == "host_boot_clock" || f == "host_wall_clock" || f == "host_stdout") {
         // Issuers: host authority is handed out only by main (or a test), never
         // fetched by library code (docs/SHROUD-LINUX-HOST.md).
         if (c.fn_name != "main" && !c.in_test) {
@@ -2457,6 +2446,7 @@ Type check_call(Checker c, Node e) {
         if (f == "host_display") { return mk_wrap(TY_OPT, mk_named(TY_HOST, "DisplayConnection")); }
         if (f == "host_boot_clock") { return mk_wrap(TY_OPT, mk_named(TY_HOST, "BootClock")); }
         if (f == "host_wall_clock") { return mk_wrap(TY_OPT, mk_named(TY_HOST, "WallClock")); }
+        if (f == "host_stdout") { return mk_wrap(TY_OPT, mk_named(TY_HOST, "StandardOutput")); }
         return mk_wrap(TY_OPT, mk_named(TY_HOST, "MonotonicClock"));
     }
     // std/fs: directory capabilities (STDLIB-V06 P1). A Directory names one directory and its
@@ -2633,6 +2623,19 @@ Type check_call(Checker c, Node e) {
         // CLOCK_BOOTTIME: monotonic, and it keeps counting while the machine is suspended.
         want_args(c, e, 0, 1, f);
         if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "BootClock"), "boot_clock_now_ms()"); }
+        return mk_type(TY_INT);
+    }
+    if (f == "stdout_write") {
+        // Standard output as a data channel (SINK-TYPES-V0.1, S1): the bytes are for another
+        // program to read (a protocol stream, a file of JSON, generated code), so they are
+        // written as given. print() is for a terminal or a log and encodes what it is given.
+        // Writing raw bytes takes a StandardOutput, which only main can issue, so a library
+        // cannot reach the terminal unencoded unless the program hands it the means.
+        want_args(c, e, 0, 2, f);
+        if (n == 2) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "StandardOutput"), "stdout_write() output");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), "stdout_write() data");
+        }
         return mk_type(TY_INT);
     }
     if (f == "wall_clock_read") {
@@ -3221,6 +3224,9 @@ void check_stmt(Checker c, Node s) {
         }
         if (ex.k == N_CALL && (ex.s == "dir_write" || ex.s == "dir_create" || ex.s == "dir_make" || ex.s == "dir_remove")) {
             warn_at(c.ctx, s, "CWE-252", "result of " + ex.s + "() is ignored; a negative result means nothing was changed");
+        }
+        if (ex.k == N_CALL && ex.s == "stdout_write") {
+            warn_at(c.ctx, s, "CWE-252", "result of stdout_write() is ignored; a negative HostError means the bytes were not all written");
         }
         if (ex.k == N_CALL && (ex.s == "tcp_send" || ex.s == "udp_send")) {
             warn_at(c.ctx, s, "CWE-252", "result of " + ex.s + "() is ignored; a negative HostError means the bytes were not all sent");

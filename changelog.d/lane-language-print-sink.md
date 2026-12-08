@@ -7,3 +7,7 @@
   its output reads back without ambiguity; ordinary backslashes are unchanged.
 - The demonstration sinks `sql_query()` and `run()` print their literal text through
   `escape_log()` too.
+- `host_stdout()` and `stdout_write(out, data)`: standard output as a data channel, for output
+  another program reads. It writes bytes as given, and takes a `StandardOutput` that only `main`
+  can issue. The language server sends its JSON-RPC stream through it, so no file is exempt from
+  the print rule.

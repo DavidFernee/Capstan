@@ -1652,7 +1652,7 @@ static bool cap_secret_eq(CapStr *a, CapStr *b) { return cap_ct_eq(a->data, a->l
 #define CAP_HOST_MAX_SHM           ((int64_t)1 << 30)
 
 enum { CAP_HK_DISPLAY = 1, CAP_HK_SHM_AUTH, CAP_HK_SHM, CAP_HK_CLOCK, CAP_HK_BOOT_CLOCK, CAP_HK_WALL_CLOCK, CAP_HK_DIR,
-       CAP_HK_DEADLINE, CAP_HK_TCP_AUTH, CAP_HK_TCP, CAP_HK_UDP_AUTH, CAP_HK_UDP };
+       CAP_HK_DEADLINE, CAP_HK_TCP_AUTH, CAP_HK_TCP, CAP_HK_UDP_AUTH, CAP_HK_UDP, CAP_HK_STDOUT };
 typedef struct CapHost {
     int kind;
     int fd;              /* -1 once closed; never exposed */
@@ -1785,6 +1785,26 @@ static CapHost *cap_host_wall_clock(void) {
 #else
     return NULL;
 #endif
+}
+
+/* StandardOutput: standard output as a data channel, on every platform. stdout_write() writes
+   its bytes as given and flushes, so a reader on a pipe sees each message when it is written;
+   it shares stdio's buffer with print(), so their output keeps its order. A failed write
+   poisons the handle. */
+static CapHost *cap_host_stdout(void) {
+    return cap_host_new(CAP_HK_STDOUT);
+}
+
+static int64_t cap_stdout_write(CapHost *h, CapStr *data) {
+    cap_host_kind(h, CAP_HK_STDOUT);
+    if (h->status) return h->status;
+    if (!data) cap_panic("null string passed to stdout_write", "CWE-476", 0);
+    size_t w = fwrite(data->data, 1, (size_t)data->len, stdout);
+    if (w != (size_t)data->len || fflush(stdout) != 0) {
+        h->status = CAP_HE_PLATFORM_FAILURE;
+        return h->status;
+    }
+    return 0;
 }
 
 static CapStr *cap_wall_clock_read(CapHost *h) {

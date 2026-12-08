@@ -1606,6 +1606,11 @@ void emit_intrinsic(NGen g, string name) {
         pop_r(g, RAX);
     } else if (name == "rt_flush") {
         call_l(g, rt_label(g, "flush"));
+    } else if (name == "rt_out_raw") {
+        // the bytes of a string, appended to the standard-output buffer as they are
+        load(g, RAX, RBP, arg_disp(0, 1));
+        push_r(g, RAX);
+        call_rt(g, "print", 1);
     } else if (name == "rt_as_words") {
         load(g, RAX, RBP, arg_disp(0, 1));
     } else if (name == "rt_close") {
@@ -1974,7 +1979,7 @@ bool is_intrinsic(string name) {
         || name == "rt_argv_copy" || name == "rt_open_ro" || name == "rt_fstat_reg" || name == "rt_read_chunk"
         || name == "rt_close" || name == "rt_file_name" || name == "rt_map_key" || name == "rt_open_wr"
         || name == "rt_write_fd" || name == "rt_close_ok" || name == "rt_list_drop_last" || name == "rt_as_words"
-        || name == "rt_stdin_byte" || name == "rt_stdin_take" || name == "rt_flush" || name == "rt_zero"
+        || name == "rt_stdin_byte" || name == "rt_stdin_take" || name == "rt_flush" || name == "rt_out_raw" || name == "rt_zero"
         || name == "rt_data_base" || name == "rt_list_set_refs" || name == "rt_env_slice" || name == "rt_random16"
         || name == "rt_sys_socket_unix" || name == "rt_sys_connect_unix" || name == "rt_sys_fcntl" || name == "rt_sys_sendmsg"
         || name == "rt_sys_recvmsg" || name == "rt_sys_poll" || name == "rt_sys_clock_ns" || name == "rt_sys_clock_id_ns" || name == "rt_sys_memfd"
@@ -2310,6 +2315,8 @@ string prelude_builtin(string f) {
     if (f == "clock_now_ms") { return "rt_clock_now_ms"; }
     if (f == "host_boot_clock") { return "rt_host_boot_clock"; }
     if (f == "host_wall_clock") { return "rt_host_wall_clock"; }
+    if (f == "host_stdout") { return "rt_host_stdout"; }
+    if (f == "stdout_write") { return "rt_stdout_write"; }
     if (f == "boot_clock_now_ms") { return "rt_boot_clock_now_ms"; }
     if (f == "wall_clock_read") { return "rt_wall_clock_read"; }
     if (f == "host_directory") { return "rt_host_directory"; }

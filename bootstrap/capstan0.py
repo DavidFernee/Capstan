@@ -735,7 +735,7 @@ BUILTINS = {
     "secret_eq", "hash", "hash_verify", "hash_password", "verify_password", "needs_rehash", "os_random_bytes", "seachest_fail_closed", "seachest_process_flags", "seachest_code_block", "seachest_code_digest", "seachest_clock_ns", "seachest_jitter_steps",
     "escape_csv", "validate_path", "validate_range", "to_text",
     "wrapping_add", "wrapping_sub", "wrapping_mul", "wrapping_shl", "read_bytes", "flush", "escape_json", "taint_char",
-    "destroy", "html_lit", "url",
+    "destroy", "html_lit", "url", "host_stdout", "stdout_write",
 }
 
 PRELUDE = r'''
@@ -822,6 +822,12 @@ class _Grant:
 def _authorize(pol, args):
     return _Grant(args) if pol(*args) else None
 def b_print(s): sys.stdout.buffer.write(s.encode("latin-1"))
+class _StandardOutput:
+    """Standard output as a data channel: stdout_write() writes its bytes as given and flushes."""
+def b_host_stdout(): return _StandardOutput()
+def b_stdout_write(out, data):
+    b_print(data); sys.stdout.buffer.flush()
+    return 0
 def b_println(s): b_print(s + "\n")
 def b_int_to_str(i): return str(i)
 def b_char_str(c):
