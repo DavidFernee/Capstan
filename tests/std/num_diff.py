@@ -90,7 +90,7 @@ def main():
             nexe = os.path.join(tmp, "dn")
             subprocess.run([capstanc, "native", "--strict", "-o", nexe, "--rt",
                             os.path.join(root, "lib", "native", "rt.cap")] + srcs, check=True)
-            os.chmod(nexe, 0o755)
+            os.chmod(nexe, 0o700)
             builds.append(("native backend", nexe))
         want = [expected(r) for r in recs]
         failed = False
