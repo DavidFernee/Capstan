@@ -1286,10 +1286,28 @@ printf 'import "kernel.cap";\nint main() {\n    if (let th = hol_refl(hol_mk_var
 printf 'import "kernel.cap";\nint main() {\n    if (let th = hol_refl(hol_mk_var("p", hol_ty_bool()))) { if (let w = th.why) { w.rule = 7; } }\n    return 0;\n}\n' > "$tmp/hol/forge_proof.cap"
 printf 'import "kernel.cap";\nint main() {\n    RawTm r = new RawTm{t: hol_mk_var("p", hol_ty_bool())};\n    println(raw_name(r));\n    return 0;\n}\n' > "$tmp/hol/forge_raw.cap"
 printf 'import "kernel.cap";\nint main() {\n    RawTm r = hol_raw(hol_mk_var("p", hol_ty_bool()));\n    HolTerm t = r.t;\n    t.name = "q";\n    return 0;\n}\n' > "$tmp/hol/forge_raw_t.cap"
-for f in forge_new forge_hyps forge_term forge_why forge_proof forge_raw forge_raw_t; do
+# The kernel's own unchecked constructors (k_mk_thm and the rest) build theorems and terms without
+# any rule's checks, so calling one from another file must be refused too: k_mk_thm([], F) is |- F.
+printf 'import "kernel.cap";\nint main() {\n    Thm bad = k_mk_thm(new List<HolTerm>(), hol_mk_var("F", hol_ty_bool()));\n    println(hol_thm_string(bad));\n    return 0;\n}\n' > "$tmp/hol/forge_k_thm.cap"
+printf 'import "kernel.cap";\nint main() {\n    Thm bad = k_mk_thm_w(new List<HolTerm>(), hol_mk_var("F", hol_ty_bool()), none);\n    println(hol_thm_string(bad));\n    return 0;\n}\n' > "$tmp/hol/forge_k_thm_w.cap"
+printf 'import "kernel.cap";\nint main() {\n    HolTerm p = hol_mk_var("p", hol_ty_bool());\n    HolTerm ill = k_mk_comb_unchecked(p, p, hol_ty_bool());\n    println(hol_tm_string(ill));\n    return 0;\n}\n' > "$tmp/hol/forge_k_comb.cap"
+printf 'import "kernel.cap";\nint main() {\n    HolTerm loose = k_mk_bnd(0, hol_ty_bool());\n    println(hol_tm_string(loose));\n    return 0;\n}\n' > "$tmp/hol/forge_k_bnd.cap"
+printf 'import "kernel.cap";\nint main() {\n    HolTerm fake = k_mk_const_node("=", hol_ty_bool(), hol_ty_bool(), none, none, 0, none);\n    println(hol_tm_string(fake));\n    return 0;\n}\n' > "$tmp/hol/forge_k_const.cap"
+printf 'import "kernel.cap";\nint main() {\n    HolTerm open_body = k_mk_abs_node("x", hol_ty_bool(), hol_mk_var("p", hol_ty_bool()));\n    println(hol_tm_string(open_body));\n    return 0;\n}\n' > "$tmp/hol/forge_k_abs.cap"
+for f in forge_new forge_hyps forge_term forge_why forge_proof forge_raw forge_raw_t forge_k_thm forge_k_thm_w forge_k_comb forge_k_bnd forge_k_const forge_k_abs; do
   if "$C" check "$tmp/hol/$f.cap" >"$tmp/hol/$f.out" 2>&1 || ! grep -q 'CAP-PRIVATE' "$tmp/hol/$f.out"; then bad "HOL kernel" "$f was not refused with CAP-PRIVATE"; hfail=1; fi
 done
-(( hfail )) || ok "theorems cannot be forged: constructing a Thm, or reaching into a Thm, its proof record, a HolTerm or the raw term view, is refused (CAP-PRIVATE)"
+# The kernel's interface is its hol_ and raw_ functions and nothing else. Every other top-level
+# function must be private to the file: marked `private` while declarations are visible by default,
+# and never `export`ed once they are private by default (V0.5 section 6). A helper added later
+# without that is caught here, whichever rule the compiler is applying.
+if grep -q '^export ' "$ROOT/lib/hol/kernel.cap"; then
+  kopen="$(grep -E '^export [A-Za-z][A-Za-z<>?]* [a-z_0-9]+\(' "$ROOT/lib/hol/kernel.cap" | grep -vE '^export [A-Za-z][A-Za-z<>?]* (hol|raw)_[a-z_0-9]*\(' || true)"
+else
+  kopen="$(grep -E '^[A-Za-z][A-Za-z<>?]* [a-z_0-9]+\(' "$ROOT/lib/hol/kernel.cap" | grep -vE '^[A-Za-z][A-Za-z<>?]* (hol|raw)_[a-z_0-9]*\(' || true)"
+fi
+if [[ -n "$kopen" ]]; then bad "HOL kernel" "internal functions callable from other files: $(sed -E 's/\(.*//; s/.* //' <<<"$kopen" | tr '\n' ' ')"; hfail=1; fi
+(( hfail )) || ok "theorems cannot be forged: constructing a Thm, reaching into a Thm, its proof record, a HolTerm or the raw term view, or calling one of the kernel's unchecked constructors is refused (CAP-PRIVATE), and only hol_ and raw_ functions leave the kernel"
 # Independent replay: in a copy of lib/hol with proof logging on, proofs are written out
 # (lib/hol/serialise.cap) and re-derived by a checker that shares no code with the kernel
 # (lib/hol/replay.cap), which must also reject a tampered step and a wrong statement.
