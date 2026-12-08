@@ -75,7 +75,7 @@ void mct(int which, List<int> seed) {
         for (int i = 0; i < 1000; i += 1) {
             if (which == 5) { md = sc_sha3_256(md); } else { md = sc_sha3_512(md); }
         }
-        println(escape_log(hex(md)));
+        println(hex(md));
     }
 }
 
@@ -94,7 +94,7 @@ void shake_mct(int which, List<int> seed, int lo, int hi) {
             int tail = (out[out.len() - 2] * 256) + out[out.len() - 1];
             outlen = lo + (tail % (hi - lo + 1));
         }
-        println(escape_log(hex(out)));
+        println(hex(out));
     }
 }
 
@@ -105,15 +105,15 @@ void main() {
             int op = dec(line, f, 0);
             int a = dec(line, f, 1);
             List<int> msg = hexb(line, f, 2);
-            if (op == 1) { println(escape_log(hex(sc_sha3_256_bits(msg, a)))); }
-            if (op == 2) { println(escape_log(hex(sc_sha3_512_bits(msg, a)))); }
+            if (op == 1) { println(hex(sc_sha3_256_bits(msg, a))); }
+            if (op == 2) { println(hex(sc_sha3_512_bits(msg, a))); }
             if (op == 3) {
                 int ob = dec(line, f, 3);
-                println(escape_log(hex(clip(sc_shake128_bits(msg, a, (ob + 7) / 8), ob))));
+                println(hex(clip(sc_shake128_bits(msg, a, (ob + 7) / 8), ob)));
             }
             if (op == 4) {
                 int ob2 = dec(line, f, 3);
-                println(escape_log(hex(clip(sc_shake256_bits(msg, a, (ob2 + 7) / 8), ob2))));
+                println(hex(clip(sc_shake256_bits(msg, a, (ob2 + 7) / 8), ob2)));
             }
             if (op == 5 || op == 6) { mct(op, msg); }
             if (op == 7) {
@@ -128,10 +128,10 @@ void main() {
                     for (int i = 0; i < part.len(); i += 1) { out.push(part[i]); }
                 }
                 sc_keccak_wipe(k);
-                println(escape_log(hex(out)));
+                println(hex(out));
             }
             if (op == 9 || op == 10) { shake_mct(op, msg, a, dec(line, f, 3)); }
-            if (op == 8) { println(escape_log(hex(sc_sha3_256(msg)))); }
+            if (op == 8) { println(hex(sc_sha3_256(msg))); }
         } else {
             return;
         }

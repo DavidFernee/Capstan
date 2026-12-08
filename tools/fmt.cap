@@ -635,27 +635,27 @@ int main() {
         if (let src = read_file(path, 16777216)) {   // 16 MiB at most (CWE-400)
             Scan s = scan(src);
             if (s.err != "") {
-                println(escape_log(path) + ":" + int_to_str(s.err_line) + ": cannot format: " + escape_log(s.err));
+                println(path + ":" + int_to_str(s.err_line) + ": cannot format: " + s.err);
                 status = 2;
                 continue;
             }
             Tainted out = layout(s.toks);
             Scan again = scan(out);
             if (again.err != "" || !same_tokens(s.toks, again.toks)) {
-                println(escape_log(path) + ": internal error: formatting would change the program's tokens; file left unchanged");
+                println(path + ": internal error: formatting would change the program's tokens; file left unchanged");
                 status = 2;
                 continue;
             }
             if (out == src) { continue; }
             if (check) {
-                println(escape_log(path));
+                println(path);
                 if (status == 0) { status = 1; }
             } else if (!write_file(path, trust(out, "capstan fmt writes the user's own source file back after verifying that only whitespace changed"))) {
-                println(escape_log(path) + ": cannot write");
+                println(path + ": cannot write");
                 status = 2;
             }
         } else {
-            println(escape_log(path) + ": cannot read");
+            println(path + ": cannot read");
             status = 2;
         }
     }

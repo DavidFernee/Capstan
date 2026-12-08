@@ -199,7 +199,28 @@ void mismatch(Checker c, Node at, Type from, Type to, string where) {
 }
 
 void expect_type(Checker c, Node at, Type from, Type to, string where) {
+    // A string where LogText is required (a return, an initialiser, an argument) is converted by
+    // escape_log(), which the compiler applies to its computed parts (log_encode).
+    if (from.k == TY_STR && to.k == TY_LOG && is_expr_kind(at.k)) {
+        if (let own = at.ty) {
+            if (own.k == TY_STR) {
+                log_encode(c, at, 0);
+                return;
+            }
+        }
+    }
     if (!assignable(from, to)) { mismatch(c, at, from, to, where); }
+}
+
+// The node expect_type() should look at: where LogText is wanted, the value itself (so that it
+// can be encoded where it stands); otherwise the statement, as before, for the diagnostic.
+Node text_value(Node stmt, int kid, Type want) {
+    if (want.k == TY_LOG && kid < stmt.kids.len()) { return stmt.kids[kid]; }
+    return stmt;
+}
+
+bool is_expr_kind(int k) {
+    return k == N_STR || k == N_VAR || k == N_BIN || k == N_CALL || k == N_GETF || k == N_INDEX || k == N_METHOD;
 }
 
 bool looks_secret(string name) {
@@ -1777,6 +1798,20 @@ Type check_binary(Checker c, Node e) {
             error_at(c.ctx, e, "CWE-116", "untrusted input cannot be joined to " + type_str(mk_type(ctx_k)) + " unescaped; wrap it in " + esc);
             return mk_type(TY_ERR);
         }
+        // A string joined to encoded text is part of it from then on, so it must be fixed text or
+        // be encoded too: otherwise `s + escape_log("")` would be LogText holding s as it stands.
+        // For LogText the compiler encodes the computed parts itself; a CSV field has no such
+        // default (quoting a fragment changes its meaning), so there the program must say.
+        for (int side = 0; side < 2 && e.kids.len() == 2; side += 1) {
+            Node part = e.kids[side];
+            if (ty_of(part).k != TY_STR || fixed_or_encoded(c, part, 0)) { continue; }
+            if (ctx_k == TY_LOG) {
+                log_encode(c, part, 0);
+            } else if (ctx_k == TY_CSV) {
+                error_at(c.ctx, part, "CWE-116", "text computed at run time cannot be joined to CsvText as it stands; pass it through escape_csv()");
+                return mk_type(TY_ERR);
+            }
+        }
         return mk_type(ctx_k);
     }
     if (op == "+" && is_stringish(a) && is_stringish(b)) {
@@ -1972,6 +2007,54 @@ bool fixed_or_encoded(Checker c, Node e, int depth) {
         return fixed_or_encoded(c, e.kids[0], depth + 1) && fixed_or_encoded(c, e.kids[1], depth + 1);
     }
     return false;
+}
+
+// The conversion from string to LogText is escape_log(), and the compiler applies it wherever
+// computed text meets a log sink or is joined to LogText: each part of e that is not fixed text
+// is wrapped in escape_log(), and the joins around it become LogText. Fixed parts (literals, with
+// their own line breaks) are left as written. Applying it twice changes nothing, because the
+// second time every part is fixed or already LogText.
+// The node is rewritten where it stands, so every place that holds it sees the encoded form.
+void log_encode(Checker c, Node e, int depth) {
+    if (ty_of(e).k != TY_STR) { return; }
+    if (fixed_or_encoded(c, e, 0)) { return; }
+    if (depth < 64 && e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
+        log_encode(c, e.kids[0], depth + 1);
+        log_encode(c, e.kids[1], depth + 1);
+        e.ty = mk_type(TY_LOG);
+        return;
+    }
+    Node inner = mk_node(e.k, e.file, e.line);
+    inner.s = e.s;
+    inner.s2 = e.s2;
+    inner.s3 = e.s3;
+    inner.n = e.n;
+    inner.binding_id = e.binding_id;
+    inner.col = e.col;
+    inner.kids = e.kids;
+    inner.ty = e.ty;
+    List<Node> arg = new List<Node>();
+    arg.push(inner);
+    e.k = N_CALL;
+    e.s = "escape_log";
+    e.s2 = "";
+    e.s3 = "";
+    e.n = 0;
+    e.binding_id = 0;
+    e.kids = arg;
+    e.ty = mk_type(TY_LOG);
+}
+
+// The one program whose standard output is not a terminal: the language server writes its
+// JSON-RPC stream there, and encoding it for a terminal would corrupt it. Until standard output
+// is a typed channel (SINK-TYPES-V0.1, step 2: JsonText through a capability from main), that
+// file prints as written. Nothing else does.
+bool raw_output_file(Checker c, Node e) {
+    if (e.file < 0 || e.file >= c.ctx.files.len()) { return false; }
+    string path = normal_path(c.ctx.files[e.file]);
+    string want = "tools/lsp.cap";
+    if (path == want) { return true; }
+    return path.len() > want.len() && path.slice(path.len() - want.len() - 1, path.len()) == "/" + want;
 }
 
 // ---- constant parameters ---------------------------------------------------------
@@ -2312,11 +2395,10 @@ Type check_call(Checker c, Node e) {
         if (n == 1) {
             sink_string(c, e.kids[0], f + "()", false);
             // Sink types, S1 (docs/proposals/SINK-TYPES-V0.1.md): the terminal is a sink, so
-            // what is printed is fixed text, numbers, or text encoded by escape_log(). A
-            // warning while the repository is migrated; it becomes an error.
-            if (ty_of(e.kids[0]).k == TY_STR && !fixed_or_encoded(c, e.kids[0], 0)) {
-                warn_at(c.ctx, e.kids[0], "CAP-SINK", f + "() is given text computed at run time, which can carry control bytes to the terminal or forge a line; wrap the computed part in escape_log(). Literals, numbers and LogText need nothing. This will become an error");
-            }
+            // what reaches it is fixed text, numbers, or text encoded by escape_log(). The
+            // compiler does the encoding: every computed part of the argument is passed
+            // through escape_log() here, so the program does not have to say so.
+            if (ty_of(e.kids[0]).k == TY_STR && !raw_output_file(c, e)) { log_encode(c, e.kids[0], 0); }
         }
         return mk_type(TY_VOID);
     }
@@ -2993,7 +3075,7 @@ Type check_new(Checker c, Node e) {
                     if (field_is_private(c, e.s, fd) && init.file != st.file) {
                         error_at(c.ctx, init, "CAP-PRIVATE", "private field '" + init.s + "' of " + e.s + " may be initialised only within its defining module");
                     } else {
-                        expect_type(c, init, vt, ty_of(fd), "field '" + init.s + "'");
+                        expect_type(c, text_value(init, 0, ty_of(fd)), vt, ty_of(fd), "field '" + init.s + "'");
                     }
                 } else {
                     error_at(c.ctx, init, "", "struct " + e.s + " has no field '" + init.s + "'");
@@ -3079,7 +3161,7 @@ void check_stmt(Checker c, Node s) {
         Type dt = ty_of(s);
         check_type(c, s, dt, false);
         Type vt = check_expr(c, s.kids[0]);
-        expect_type(c, s, vt, dt, "initialiser of '" + s.s + "'");
+        expect_type(c, text_value(s, 0, dt), vt, dt, "initialiser of '" + s.s + "'");
         check_hardcoded(c, s, s.s, s.kids[0]);
         declare(c, s, s.s, dt);
         return;
@@ -3118,7 +3200,7 @@ void check_stmt(Checker c, Node s) {
             }
             return;
         }
-        expect_type(c, s, rv, tt, "assignment");
+        expect_type(c, text_value(s, 1, tt), rv, tt, "assignment");
         if (rebinds_held(c, target)) {
             error_at(c.ctx, s, "CWE-667", "'" + path_text(target) + "' names a value whose lock is held here; replacing it would leave this block working on data it has not locked");
         }
@@ -3207,7 +3289,7 @@ void check_stmt(Checker c, Node s) {
             if (c.ret.k == TY_VOID) {
                 error_at(c.ctx, s, "", "void function cannot return a value");
             } else {
-                expect_type(c, s, rt, c.ret, "return");
+                expect_type(c, text_value(s, 0, c.ret), rt, c.ret, "return");
             }
         }
         return;

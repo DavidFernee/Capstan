@@ -30,6 +30,7 @@ PUNCT = ["&&", "||", "==", "!=", "<=", ">=", "+=", "-=", "++", "--", "<<",
          "+", "-", "*", "/", "%", "!", "&", "|", "^", "~"]
 TYPE_WORDS = {"int", "bool", "string", "void", "Tainted", "Secret", "Url"}
 GENERIC_WORDS = {"List", "Map", "Grant", "Html"}
+LOG_FNS = set()        # functions declared to return LogText (see Parser.log_vars)
 
 
 class Tok:
@@ -220,6 +221,13 @@ def lex(src, file, budget=None, account=True):
 
 
 class Parser:
+    # Stage 0 is untyped, but LogText is the one type that changes what a program prints: text
+    # that meets it is encoded (the checker's log_encode). So the parser notes which locals,
+    # parameters and functions are declared LogText, and marks the values assigned to them.
+    cur_const = frozenset()
+    log_vars = frozenset()
+    ret_log = False
+    next_ret_log = False
     def __init__(self, toks):
         self.t, self.p = toks, 0
         self.tmp = 0
@@ -327,12 +335,21 @@ class Parser:
     def params(self):
         self.eat("(")
         ps = []
+        self.cur_const = set()
+        self.log_vars = set()
+        self.ret_log, self.next_ret_log = self.next_ret_log, False
         while not self.at(")"):
-            if self.at("const"):
-                # A constant parameter: a rule about its callers, with no run-time meaning.
+            const = self.at("const")
+            if const:
+                # A constant parameter: a rule about its callers, with no run-time meaning. Its
+                # uses in the body are marked, because print() leaves fixed text as written.
                 self.eat("const")
-            self.parse_type()
+            ty = self.parse_type()
             ps.append(self.ident())
+            if const:
+                self.cur_const.add(ps[-1])
+            if ty == "LogText":
+                self.log_vars.add(ps[-1])
             if not self.at(")"):
                 self.eat(",")
         self.eat(")")
@@ -453,9 +470,12 @@ class Parser:
         if self.at("protected"):
             self.p += 1
             self.eat("("); self.ident(); self.eat(")")
-        self.parse_type()
+        rt = self.parse_type()
         name = self.ident()
         self.skip_type_params()
+        if rt == "LogText":
+            LOG_FNS.add(name)
+            self.next_ret_log = True
         ps = self.params()
         return ("fn", name, ps, self.block())
 
@@ -540,6 +560,8 @@ class Parser:
             self.p += 1
             e = None if self.at(";") else self.expr()
             self.eat(";")
+            if self.ret_log and e is not None:
+                e = ("logwant", e)
             return ("return", e)
         if self.at("break"):
             self.p += 1; self.eat(";"); return ("break",)
@@ -555,11 +577,14 @@ class Parser:
 
     def simple_stmt(self, end=";"):
         if self.is_decl_start():
-            self.parse_type()
+            ty = self.parse_type()
             name = self.ident()
             self.eat("=")
             e = self.expr()
             self.eat(end)
+            if ty == "LogText":
+                self.log_vars.add(name)
+                e = ("logwant", e)
             return ("decl", name, e)
         e = self.expr()
         if self.at("++") or self.at("--"):
@@ -572,6 +597,10 @@ class Parser:
             self.p += 1
             rhs = self.expr()
             self.eat(end)
+            if e[0] == "lvar":
+                e = ("var", e[1])
+                if op in ("=", "+="):
+                    rhs = ("logwant", rhs)
             return ("assign", e, op, rhs)
         self.eat(end)
         return ("expr", e)
@@ -695,7 +724,7 @@ class Parser:
                 return ("call", tk.text, self.args())
             if self.at("("):
                 return ("call", tk.text, self.args())
-            return ("var", tk.text)
+            return ("cvar" if tk.text in self.cur_const else "lvar" if tk.text in self.log_vars else "var", tk.text)
         raise SystemExit(f"{tk.file}:{tk.line}: unexpected {tk.text!r}")
 
 
@@ -719,8 +748,21 @@ def _chk(v):
     if v < I64MIN or v > I64MAX: _panic("integer overflow", "CWE-190")
     return v
 def _plus(a, b):
-    if isinstance(a, str): return a + b
+    if isinstance(a, str):
+        # LogText joined with text is LogText (the checker has made sure the text is fixed or encoded).
+        return _Log(str.__add__(a, b)) if isinstance(a, _Log) or isinstance(b, _Log) else a + b
     return _chk(a + b)
+class _Log(str):
+    """LogText: text encoded by escape_log(). print() writes it as it is."""
+def _auto_log(v):
+    # What the checker inserts around each computed part of a print() argument.
+    return v if isinstance(v, _Log) else b_escape_log(v)
+def _aslog(v):
+    # A value the checker has made LogText: its computed parts are encoded already.
+    return v if isinstance(v, _Log) else _Log(v)
+def _auto_text(v):
+    if isinstance(v, (bool, int)): return b_to_text(v)
+    return _auto_log(v)
 def _sub(a, b): return _chk(a - b)
 def _mul(a, b): return _chk(a * b)
 def _div(a, b):
@@ -891,10 +933,17 @@ def _utf8_seq(b, i):
     return n, ord(bytes(b[i:i + n]).decode("utf-8"))
 def _log_hostile(cp):
     return 0x80 <= cp <= 0x9F or cp in (0x061C, 0x200E, 0x200F, 0xFEFF) or 0x2028 <= cp <= 0x202E or 0x2066 <= cp <= 0x2069
+_HEX = "0123456789abcdefABCDEF"
 def b_escape_log(t):
     b, out, i = t.encode("latin-1"), [], 0
     while i < len(b):
         c = b[i]
+        if c == 0x5C:
+            # doubled only where it would otherwise read as one of our own escapes (cap_escape_log)
+            n1 = b[i + 1] if i + 1 < len(b) else None
+            dbl = n1 is not None and (n1 == 0x5C or n1 < 32 or n1 >= 127 or
+                (n1 == 0x78 and i + 3 < len(b) and chr(b[i + 2]) in _HEX and chr(b[i + 3]) in _HEX))
+            out.append("\\\\" if dbl else "\\"); i += 1; continue
         if 32 <= c < 127:
             out.append(chr(c)); i += 1; continue
         n, cp = _utf8_seq(b, i) if c >= 0x80 else (0, 0)
@@ -902,7 +951,7 @@ def b_escape_log(t):
             out.append(bytes(b[i:i + n]).decode("latin-1")); i += n; continue
         n = n or 1
         out.extend("\\x%02x" % b[i + k] for k in range(n)); i += n
-    return "".join(out)
+    return _Log("".join(out))
 def b_escape_json(t):
     b, out, i = t.encode("latin-1"), [], 0
     simple = {0x22: '\\"', 0x5C: "\\\\", 0x0A: "\\n", 0x09: "\\t", 0x0D: "\\r"}
@@ -962,8 +1011,8 @@ def b_validate_range(t, lo, hi):
     v = b_validate_int(t)
     return v if v is not None and lo <= v <= hi else None
 def b_taint(s): return s
-def b_sql_query(tmpl, *a): b_println("[sql] " + tmpl + "".join(" $%d=%s" % (i + 1, b_escape_log(x)) for i, x in enumerate(a)))
-def b_run(prog, *a): b_println("[run] " + prog + "".join(" argv[%d]=%s" % (i + 1, b_escape_log(x)) for i, x in enumerate(a)))
+def b_sql_query(tmpl, *a): b_println("[sql] " + b_escape_log(tmpl) + "".join(" $%d=%s" % (i + 1, b_escape_log(x)) for i, x in enumerate(a)))
+def b_run(prog, *a): b_println("[run] " + b_escape_log(prog) + "".join(" argv[%d]=%s" % (i + 1, b_escape_log(x)) for i, x in enumerate(a)))
 def b_secret_env(n, mx):
     if mx < 0 or mx > (1 << 20): _panic("secret_env() limit outside 0..1 MiB", "CWE-789")
     value = os.environ.get(n)
@@ -1061,6 +1110,7 @@ class Gen:
         self.tmp = 0
         self.loops = []
         self.scopes = [set()]   # names of locals in scope: a local may share an enum's name
+        self.const_text = set() # constants whose value is fixed text
 
     def enum_ref(self, x):
         return x[0] == "var" and x[1] in self.enums and not any(x[1] in s for s in self.scopes)
@@ -1082,8 +1132,10 @@ class Gen:
             return ascii(x[1])
         if k == "lit":
             return x[1]
-        if k == "var":
+        if k == "var" or k == "cvar" or k == "lvar":
             return "u_" + x[1]
+        if k == "logwant":
+            return f"_aslog({self.log_enc(x[1])})"
         if k == "not":
             return f"(not {self.e(x[1])})"
         if k == "bnot":
@@ -1091,6 +1143,8 @@ class Gen:
         if k == "neg":
             return f"_neg({self.e(x[1])})"
         if k == "bin":
+            if x[1] == "+" and self.is_log(x):
+                return self.log_enc(x)       # text joined to LogText is encoded
             op, a, b = x[1], self.e(x[2]), self.e(x[3])
             if op == "+": return f"_plus({a}, {b})"
             if op == "-": return f"_sub({a}, {b})"
@@ -1129,12 +1183,43 @@ class Gen:
             return METHODS[x[2]](self.e(x[1]), [self.e(a) for a in x[3]])
         if k == "call":
             fn = ("b_" if x[1] in BUILTINS else "fn_") + x[1]
+            if x[1] in ("print", "println") and len(x[2]) == 1:
+                return f"{fn}({self.log_enc(x[2][0])})"
             return f"{fn}({', '.join(self.e(a) for a in x[2])})"
         if k == "new":
             return f"S_{x[1]}({', '.join('u_' + f + '=' + self.e(v) for f, v in x[2])})"
         if k == "authorize":
             return f"_authorize(fn_pol_{x[1]}, [{', '.join(self.e(a) for a in x[2])}])"
         raise SystemExit(f"stage0: cannot translate {k}")
+
+    # print() and println() encode every computed part of their argument with escape_log() and
+    # leave fixed text as written (the checker's log_encode). Stage 0 has no types, so the parts
+    # it cannot tell statically are decided when they are evaluated: LogText and numbers pass,
+    # other text is encoded.
+    def fixed_text(self, x):
+        k = x[0]
+        if k == "str" or k == "cvar": return True
+        if k == "var": return x[1] in self.const_text and not any(x[1] in s for s in self.scopes)
+        if k == "bin" and x[1] == "+": return self.fixed_text(x[2]) and self.fixed_text(x[3])
+        return False
+
+    def is_log(self, x):
+        k = x[0]
+        if k == "lvar" or k == "logwant": return True
+        if k == "bin" and x[1] == "+": return self.is_log(x[2]) or self.is_log(x[3])
+        if k == "call" and len(x[2]) == 1 and x[1] in BUILTINS and x[1] in ("escape_log", "to_text"):
+            return x[1] == "escape_log" or self.is_log(x[2][0])
+        return k == "call" and x[1] not in BUILTINS and x[1] in LOG_FNS
+
+    def log_enc(self, x):
+        k = x[0]
+        if k == "logwant": return self.log_enc(x[1])
+        if self.fixed_text(x): return self.e(x)
+        if k == "bin" and x[1] == "+": return f"_plus({self.log_enc(x[2])}, {self.log_enc(x[3])})"
+        if k == "call" and x[1] in ("int_to_str", "to_text") and x[1] in BUILTINS and len(x[2]) == 1:
+            if x[1] == "to_text" and self.fixed_text(x[2][0]): return self.e(x)
+            return f"_auto_text({self.e(x[2][0])})" if x[1] == "to_text" else self.e(x)
+        return f"_auto_log({self.e(x)})"
 
     def emit(self, ind, s):
         self.out.append("    " * ind + s)
@@ -1243,6 +1328,12 @@ class Gen:
                     self.emit(2, f"self.u_{f} = u_{f}")
                 if not fs:
                     self.emit(2, "pass")
+        changed = True
+        while changed:          # a constant is fixed text if its value is made of literals and such constants
+            changed = False
+            for d in decls:
+                if d[0] == "const" and d[1] not in self.const_text and self.fixed_text(d[2]):
+                    self.const_text.add(d[1]); changed = True
         for d in decls:
             if d[0] == "fn":
                 self.emit(0, f"def fn_{d[1]}({', '.join('u_' + p for p in d[2])}):")

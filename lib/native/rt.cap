@@ -1165,12 +1165,28 @@ bool rt_log_hostile(int cp) {
 }
 
 // cap_escape_log: controls, invalid UTF-8 and hostile code points become \xNN.
+bool rt_is_hex(int c) {
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+}
+
 string rt_escape_log(string t) {
     List<string> out = new List<string>();
     int i = 0;
     while (i < t.len()) {
         int c = t.at(i);
-        if (c >= 32 && c < 127) {
+        if (c == 92) {
+            // A backslash is doubled where it would otherwise read as one of this function's own
+            // escapes: before another backslash, before "xHH", and before a byte that is not
+            // printable ASCII. Elsewhere it is left as written (see cap_escape_log).
+            bool dbl = false;
+            if (i + 1 < t.len()) {
+                int n1 = t.at(i + 1);
+                if (n1 == 92 || n1 < 32 || n1 >= 127) { dbl = true; }
+                if (n1 == 'x' && i + 3 < t.len() && rt_is_hex(t.at(i + 2)) && rt_is_hex(t.at(i + 3))) { dbl = true; }
+            }
+            if (dbl) { out.push("\\\\"); } else { out.push("\\"); }
+            i += 1;
+        } else if (c >= 32 && c < 127) {
             out.push(char_str(c));
             i += 1;
         } else {
@@ -1337,27 +1353,17 @@ int? rt_validate_range(string t, int lo, int hi) {
     return none;
 }
 
-// The bytes of t before its first NUL (C's printf("%s")).
-string rt_c_string(string t) {
-    for (int i = 0; i < t.len(); i += 1) {
-        if (t.at(i) == 0) { return t.slice(0, i); }
-    }
-    return t;
-}
-
 // cap_sql_query and cap_run: demonstration sinks that print what they would do.
 void rt_sql_query(string tmpl, List<string> params) {
     List<string> out = new List<string>();
-    out.push("[sql] " + rt_c_string(tmpl));
-    for (int i = 0; i < params.len(); i += 1) { out.push(" $" + int_to_str(i + 1) + "=" + rt_escape_log(params[i])); }
-    println(escape_log(join(out, "")));
+    for (int i = 0; i < params.len(); i += 1) { out.push(" $" + int_to_str(i + 1) + "=" + params[i]); }
+    println("[sql] " + tmpl + join(out, ""));
 }
 
 void rt_run(string prog, List<string> argv) {
     List<string> out = new List<string>();
-    out.push("[run] " + rt_c_string(prog));
-    for (int i = 0; i < argv.len(); i += 1) { out.push(" argv[" + int_to_str(i + 1) + "]=" + rt_escape_log(argv[i])); }
-    println(escape_log(join(out, "")));
+    for (int i = 0; i < argv.len(); i += 1) { out.push(" argv[" + int_to_str(i + 1) + "]=" + argv[i]); }
+    println("[run] " + prog + join(out, ""));
 }
 
 // ---- input --------------------------------------------------------------------

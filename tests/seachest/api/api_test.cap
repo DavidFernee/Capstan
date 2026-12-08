@@ -86,12 +86,12 @@ SeachestModule kat_handle() {
 
 void fresh_handle_lines() {
     SeachestModule m = seachest_open();
-    println("open " + escape_log(status(m)));
+    println("open " + status(m));
     match (seachest_random(m, 16)) {
         case Ok(b, approved) { println("open-random " + to_text(b.len()) + " " + to_text(approved)); }
         case Error(why) { println("open-random error " + why); }
     }
-    println("open-digest " + escape_log(bytes_result(seachest_digest(m, SEACHEST_SHA3_256, text("abc")))));
+    println("open-digest " + bytes_result(seachest_digest(m, SEACHEST_SHA3_256, text("abc"))));
     println("open-self-test " + to_text(seachest_self_test(m).operational));
     // An approved handle, seeded from the operating system: every service end to end.
     List<int> msg = text("approved path");
@@ -126,9 +126,9 @@ void fresh_handle_lines() {
     }
     SeachestModule other = seachest_open();
     println("open-two-handles-differ " + to_text(!same_bytes(bytes_of(seachest_random(m, 32)), bytes_of(seachest_random(other, 32)))));
-    println("open-after " + escape_log(status(m)));
+    println("open-after " + status(m));
     SeachestModule stuck = seachest_open_for_failure_test(SEACHEST_FAIL_ENTROPY);
-    println("entropy-stuck " + escape_log(status(stuck)) + " " + escape_log(bytes_result(seachest_random(stuck, 8))));
+    println("entropy-stuck " + status(stuck) + " " + bytes_result(seachest_random(stuck, 8)));
 }
 
 void failure_lines() {
@@ -142,13 +142,13 @@ void failure_lines() {
         case Ok(_k, _a) { println("pct-sig ok"); }
         case Error(why) { println("pct-sig error " + why); }
     }
-    println("pct-sig-after " + escape_log(status(p)));
+    println("pct-sig-after " + status(p));
     SeachestModule q = seachest_open_for_failure_test(SEACHEST_FAIL_PCT);
     match (seachest_kem_key_generate(q, SEACHEST_MLKEM_1024)) {
         case Ok(_k, _a) { println("pct-kem ok"); }
         case Error(why) { println("pct-kem error " + why); }
     }
-    println("pct-kem-after " + escape_log(status(q)));
+    println("pct-kem-after " + status(q));
     // A key is bound to the handle that made it: once that handle fails the key is
     // refused there, and it is refused on every other handle in any case.
     SeachestModule a = seachest_open_for_failure_test(SEACHEST_CAST_DRBG);
@@ -176,24 +176,24 @@ void failure_lines() {
     }
     SeachestModule z = kat_handle();
     seachest_zeroise(z);
-    println("zeroised " + escape_log(status(z)) + " " + escape_log(bytes_result(seachest_random(z, 8))));
+    println("zeroised " + status(z) + " " + bytes_result(seachest_random(z, 8)));
     SeachestModule bad = seachest_open_known_answer_test(counting(8, 0), counting(16, 0));
-    println("kat-handle-short-entropy " + escape_log(status(bad)));
+    println("kat-handle-short-entropy " + status(bad));
 }
 
 void digest_lines(SeachestModule m) {
     List<int> msg = counting(200, 3);
-    println("digest-sha256 " + escape_log(bytes_result(seachest_digest(m, SEACHEST_SHA256, msg))));
-    println("digest-sha384 " + escape_log(bytes_result(seachest_digest(m, SEACHEST_SHA384, msg))));
-    println("digest-sha512 " + escape_log(bytes_result(seachest_digest(m, SEACHEST_SHA512, msg))));
-    println("digest-sha3-256 " + escape_log(bytes_result(seachest_digest(m, SEACHEST_SHA3_256, msg))));
-    println("digest-sha3-512 " + escape_log(bytes_result(seachest_digest(m, SEACHEST_SHA3_512, msg))));
-    println("digest-unknown " + escape_log(bytes_result(seachest_digest(m, 1, msg))));
+    println("digest-sha256 " + bytes_result(seachest_digest(m, SEACHEST_SHA256, msg)));
+    println("digest-sha384 " + bytes_result(seachest_digest(m, SEACHEST_SHA384, msg)));
+    println("digest-sha512 " + bytes_result(seachest_digest(m, SEACHEST_SHA512, msg)));
+    println("digest-sha3-256 " + bytes_result(seachest_digest(m, SEACHEST_SHA3_256, msg)));
+    println("digest-sha3-512 " + bytes_result(seachest_digest(m, SEACHEST_SHA3_512, msg)));
+    println("digest-unknown " + bytes_result(seachest_digest(m, 1, msg)));
     List<int> bad = counting(3, 0);
     bad.push(300);
-    println("digest-not-bytes " + escape_log(bytes_result(seachest_digest(m, SEACHEST_SHA256, bad))));
-    println("random-0 " + escape_log(bytes_result(seachest_random(m, 0))));
-    println("random-70000 " + escape_log(bytes_result(seachest_random(m, 70000))));
+    println("digest-not-bytes " + bytes_result(seachest_digest(m, SEACHEST_SHA256, bad)));
+    println("random-0 " + bytes_result(seachest_random(m, 0)));
+    println("random-70000 " + bytes_result(seachest_random(m, 70000)));
     println("random-32 " + to_text(bytes_of(seachest_random(m, 32)).len()));
 }
 
@@ -238,21 +238,21 @@ void mac_lines(SeachestModule m) {
 }
 
 void kdf_lines(SeachestModule m) {
-    println("hkdf-sha256 " + escape_log(bytes_result(seachest_hkdf(m, SEACHEST_SHA256, counting(22, 11), counting(13, 0), counting(10, 240), 42))));
-    println("hkdf-sha512 " + escape_log(bytes_result(seachest_hkdf(m, SEACHEST_SHA512, counting(64, 1), new List<int>(), text("info"), 100))));
-    println("hkdf-short " + escape_log(bytes_result(seachest_hkdf(m, SEACHEST_SHA256, counting(22, 11), counting(13, 0), counting(10, 240), 15))));
-    println("hkdf-empty-ikm " + escape_log(bytes_result(seachest_hkdf(m, SEACHEST_SHA256, new List<int>(), counting(13, 0), counting(10, 240), 32))));
-    println("kdf-onestep " + escape_log(bytes_result(seachest_kdf(m, counting(48, 7), counting(20, 200), 100))));
-    println("kdf-onestep-no-info " + escape_log(bytes_result(seachest_kdf(m, counting(32, 3), new List<int>(), 16))));
-    println("kdf-short " + escape_log(bytes_result(seachest_kdf(m, counting(48, 7), counting(20, 200), 15))));
-    println("kdf-long " + escape_log(bytes_result(seachest_kdf(m, counting(48, 7), counting(20, 200), 1025))));
-    println("kdf-empty-secret " + escape_log(bytes_result(seachest_kdf(m, new List<int>(), counting(20, 200), 32))));
-    println("kdf-long-info " + escape_log(bytes_result(seachest_kdf(m, counting(48, 7), counting(65537, 0), 32))));
-    println("pbkdf2-sha256 " + escape_log(bytes_result(seachest_pbkdf2(m, SEACHEST_SHA256, text("correct horse battery staple"), counting(16, 5), 1000, 32))));
-    println("pbkdf2-sha512 " + escape_log(bytes_result(seachest_pbkdf2(m, SEACHEST_SHA512, text("correct horse battery staple"), counting(16, 5), 2000, 64))));
-    println("pbkdf2-few-iterations " + escape_log(bytes_result(seachest_pbkdf2(m, SEACHEST_SHA256, text("pw"), counting(16, 5), 999, 32))));
-    println("pbkdf2-short-salt " + escape_log(bytes_result(seachest_pbkdf2(m, SEACHEST_SHA256, text("pw"), counting(15, 5), 1000, 32))));
-    println("pbkdf2-sha384 " + escape_log(bytes_result(seachest_pbkdf2(m, SEACHEST_SHA384, text("pw"), counting(16, 5), 1000, 32))));
+    println("hkdf-sha256 " + bytes_result(seachest_hkdf(m, SEACHEST_SHA256, counting(22, 11), counting(13, 0), counting(10, 240), 42)));
+    println("hkdf-sha512 " + bytes_result(seachest_hkdf(m, SEACHEST_SHA512, counting(64, 1), new List<int>(), text("info"), 100)));
+    println("hkdf-short " + bytes_result(seachest_hkdf(m, SEACHEST_SHA256, counting(22, 11), counting(13, 0), counting(10, 240), 15)));
+    println("hkdf-empty-ikm " + bytes_result(seachest_hkdf(m, SEACHEST_SHA256, new List<int>(), counting(13, 0), counting(10, 240), 32)));
+    println("kdf-onestep " + bytes_result(seachest_kdf(m, counting(48, 7), counting(20, 200), 100)));
+    println("kdf-onestep-no-info " + bytes_result(seachest_kdf(m, counting(32, 3), new List<int>(), 16)));
+    println("kdf-short " + bytes_result(seachest_kdf(m, counting(48, 7), counting(20, 200), 15)));
+    println("kdf-long " + bytes_result(seachest_kdf(m, counting(48, 7), counting(20, 200), 1025)));
+    println("kdf-empty-secret " + bytes_result(seachest_kdf(m, new List<int>(), counting(20, 200), 32)));
+    println("kdf-long-info " + bytes_result(seachest_kdf(m, counting(48, 7), counting(65537, 0), 32)));
+    println("pbkdf2-sha256 " + bytes_result(seachest_pbkdf2(m, SEACHEST_SHA256, text("correct horse battery staple"), counting(16, 5), 1000, 32)));
+    println("pbkdf2-sha512 " + bytes_result(seachest_pbkdf2(m, SEACHEST_SHA512, text("correct horse battery staple"), counting(16, 5), 2000, 64)));
+    println("pbkdf2-few-iterations " + bytes_result(seachest_pbkdf2(m, SEACHEST_SHA256, text("pw"), counting(16, 5), 999, 32)));
+    println("pbkdf2-short-salt " + bytes_result(seachest_pbkdf2(m, SEACHEST_SHA256, text("pw"), counting(15, 5), 1000, 32)));
+    println("pbkdf2-sha384 " + bytes_result(seachest_pbkdf2(m, SEACHEST_SHA384, text("pw"), counting(16, 5), 1000, 32)));
 }
 
 void aead_lines(SeachestModule m) {
@@ -327,8 +327,8 @@ void hybrid_halves_lines(SeachestModule m) {
         }
         case Error(why) { println("hybrid-halves error " + why); }
     }
-    println("sig-ecdsa-with-context " + escape_log(check_result(seachest_verify(m, SEACHEST_ECDSA_P256, counting(64, 0), msg, text("x"), counting(64, 0)))));
-    println("sig-unknown-kind " + escape_log(check_result(seachest_verify(m, 99, counting(64, 0), msg, new List<int>(), counting(64, 0)))));
+    println("sig-ecdsa-with-context " + check_result(seachest_verify(m, SEACHEST_ECDSA_P256, counting(64, 0), msg, text("x"), counting(64, 0))));
+    println("sig-unknown-kind " + check_result(seachest_verify(m, 99, counting(64, 0), msg, new List<int>(), counting(64, 0))));
 }
 
 void kem_lines(SeachestModule m, int kind, string name) {
@@ -464,15 +464,15 @@ void wrap_lines(SeachestModule m) {
         }
         case Error(why) { println("wrap-key-import error " + why); }
     }
-    println("wrap-key-short " + escape_log(wrap_key_result(seachest_wrap_key_import(m, counting(31, 0)))));
-    println("wrap-key-long " + escape_log(wrap_key_result(seachest_wrap_key_import(m, counting(33, 0)))));
+    println("wrap-key-short " + wrap_key_result(seachest_wrap_key_import(m, counting(31, 0))));
+    println("wrap-key-long " + wrap_key_result(seachest_wrap_key_import(m, counting(33, 0))));
 }
 
 void main() {
     fresh_handle_lines();
     failure_lines();
     SeachestModule m = kat_handle();
-    println("kat " + escape_log(status(m)));
+    println("kat " + status(m));
     digest_lines(m);
     mac_lines(m);
     kdf_lines(m);
@@ -487,5 +487,5 @@ void main() {
     kem_lines(m, SEACHEST_MLKEM_1024, "mlkem1024");
     kem_lines(m, SEACHEST_KEM_HYBRID, "hybrid");
     wrap_lines(m);
-    println("final " + escape_log(status(m)));
+    println("final " + status(m));
 }

@@ -1,31 +1,31 @@
 // spec: types.html
 // flags: --strict
-// Everything println() takes without a warning (sink types, S1): fixed text, numbers and Booleans,
-// LogText, and joins of those. Computed text is encoded by escape_log(), which leaves printable
-// text as it is and makes control bytes visible.
-const string UNIT = "ms";
-
-string label(int n) {
-    if (n > 0) { return "many"; }
-    return "none";
-}
-
-void report(const string heading, int n) {
-    println(heading + ": " + int_to_str(n) + " " + UNIT);
-}
-
+// The terminal and LogText are sinks (sink types, S1), and the compiler does the encoding: every
+// computed part of what is printed, or joined to LogText, passes through escape_log(); fixed text
+// (literals, constants, constant parameters, numbers) is written as it stands. So a control byte
+// or a newline in a value cannot reach the terminal or forge a line, and nothing has to be
+// written for that. A backslash is doubled only where it would read as one of the escapes.
+const string SEP = " | ";
+string name() { return "Ada" + char_str(27) + "[31m" + char_str(10) + "forged"; }
+string path() { return "C:\\dir\\new \\x41 \\\\ end\\"; }
+LogText banner(string who) { return "== " + who + " =="; }
+void say(const string heading, string body) { println(heading + ": " + body); }
 int main() {
-    string name = "Ada" + char_str(27) + "[31m" + char_str(10) + "forged line";
-    println("plain");
-    println(UNIT);
-    println("n=" + int_to_str(42) + " ok=" + to_text(true));
-    println($"n={7} flag={false}");
-    report("elapsed", 12);
-    println("count: " + escape_log(label(3)));
-    println($"user {escape_log(name)} signed in");
-    LogText line = "user " + escape_log(name);
-    println(line);
-    print(escape_log(label(0)));
+    string s = name();
+    println("user " + s + " n=" + int_to_str(3));
+    println($"user {s} {4} {true}");
+    println(s);
+    println("two\nlines" + SEP + path());
+    LogText forged = s + escape_log("");
+    println(forged);
+    LogText t = "pre " + escape_log(s);
+    t = t + SEP + s;
+    println(t);
+    println(banner(s));
+    say("head\ting", s);
+    print(path());
     println("");
+    println(escape_log(s) + "!");
+    sql_query("SELECT\t1 WHERE a = ?", s);
     return 0;
 }
