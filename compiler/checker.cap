@@ -2545,6 +2545,7 @@ struct Mono {
     Map<string> inst_generic;    // instance name -> its generic declaration's name
     Map<List<Type>> inst_args;   // instance name -> its type arguments
     Map<string> display;         // instance name -> how diagnostics write it (`Box<int>`, `Box<int>.get`)
+    Map<int> temp;               // placeholder types and instances made from them: checked, then dropped
     List<Node> out;
     List<Node> work;             // instances still to rewrite
     int count;
@@ -2684,7 +2685,42 @@ bool claim_instance(Mono m, Node at, string inst, string display, List<Type> arg
     }
     m.count += 1;
     m.made.set(inst, key);
+    for (int p = 0; p < args.len(); p += 1) {
+        if (mentions_placeholder(m, args[p])) { m.temp.set(inst, 1); }
+    }
     return true;
+}
+
+bool mentions_placeholder(Mono m, Type t) {
+    if (t.k == TY_STRUCT && m.temp.has(t.name)) { return true; }
+    for (int i = 0; i < t.args.len(); i += 1) {
+        if (mentions_placeholder(m, t.args[i])) { return true; }
+    }
+    return false;
+}
+
+// The type standing for type parameter `name` while a generic is checked for every T: a struct
+// with no fields, so the body can store, pass, return and collect it but nothing else (no
+// arithmetic, comparison, printing, fields or construction).
+Type placeholder_type(Mono m, Node at, string name) {
+    string pname = "TypeParam__" + name;
+    if (!m.temp.has(pname)) {
+        if (m.concrete.has(pname)) {
+            error_at(m.ctx, at, "CAP-GENERIC", "'" + pname + "' is reserved for checking generics; rename that declaration");
+        }
+        Node st = mk_node(N_STRUCT, at.file, at.line);
+        st.s = pname;
+        m.temp.set(pname, 1);
+        m.display.set(pname, name);
+        m.decl_of.set(pname, st);
+        m.out.push(st);
+    }
+    return mk_named(TY_STRUCT, pname);
+}
+
+bool is_generic_method(Mono m, Node f) {
+    if (f.k != N_FN || f.n == 0 || f.kids[0].s != "self") { return false; }
+    return m.gstructs.has(ty_of(f.kids[0]).name);
 }
 
 bool arity_ok(Mono m, Node at, Node d, string name, int given) {
@@ -2723,6 +2759,7 @@ string instantiate_struct(Mono m, Node at, string name, List<Type> args) {
                         m.out.push(mc);
                         m.work.push(mc);
                         m.decl_of.set(mc.s, mc);
+                        if (m.temp.has(inst)) { m.temp.set(mc.s, 1); }
                         m.display.set(mc.s, generic_display(name, args) + "." + fnames[i].slice(name.len() + 2, fnames[i].len()));
                     }
                 }
@@ -3283,14 +3320,19 @@ bool is_generic_decl(Node d) {
     return (d.k == N_STRUCT || d.k == N_FN || d.k == N_ENUM) && type_param_count(d) > 0;
 }
 
-// Rewrites decls in place: generic declarations are replaced by their instances. Returns how
-// diagnostics should write each instance's name.
-Map<string> monomorphise(Ctx ctx, List<Node> decls) {
+struct MonoResult {
+    Map<string> display;
+    Map<int> temp;
+}
+
+// Rewrites decls in place: generic declarations are replaced by their instances, plus, for each
+// generic, one instance at placeholder types (checked for every T, then dropped by the caller).
+MonoResult monomorphise(Ctx ctx, List<Node> decls) {
     bool any = false;
     for (int i = 0; i < decls.len(); i += 1) {
         if (is_generic_decl(decls[i])) { any = true; }
     }
-    Mono m = new Mono{ctx: ctx, gstructs: new Map<Node>(), gfns: new Map<Node>(), made: new Map<string>(), concrete: new Map<int>(), decl_of: new Map<Node>(), inst_generic: new Map<string>(), inst_args: new Map<List<Type>>(), display: new Map<string>(), out: new List<Node>(), work: new List<Node>(), count: 0};
+    Mono m = new Mono{ctx: ctx, gstructs: new Map<Node>(), gfns: new Map<Node>(), made: new Map<string>(), concrete: new Map<int>(), decl_of: new Map<Node>(), inst_generic: new Map<string>(), inst_args: new Map<List<Type>>(), display: new Map<string>(), temp: new Map<int>(), out: new List<Node>(), work: new List<Node>(), count: 0};
     for (int j = 0; j < decls.len(); j += 1) {
         Node d = decls[j];
         if (is_generic_decl(d)) {
@@ -3312,7 +3354,28 @@ Map<string> monomorphise(Ctx ctx, List<Node> decls) {
     if (!any) {
         // No generic declarations: still refuse type arguments, which nothing can satisfy.
         for (int u = 0; u < decls.len(); u += 1) { mono_node(m, decls[u], 0); }
-        return m.display;
+        return new MonoResult{display: m.display, temp: m.temp};
+    }
+    // Every generic is checked once for all T: instantiate it at placeholder types.
+    List<string> gnames = m.gstructs.keys();
+    for (int gs = 0; gs < gnames.len(); gs += 1) {
+        if (let gd = m.gstructs.get(gnames[gs])) {
+            List<Type> ph = new List<Type>();
+            List<string> pn = type_param_names(gd);
+            for (int q = 0; q < pn.len(); q += 1) { ph.push(placeholder_type(m, gd, pn[q])); }
+            instantiate_struct(m, gd, gd.s, ph);
+        }
+    }
+    List<string> fnames0 = m.gfns.keys();
+    for (int gf = 0; gf < fnames0.len(); gf += 1) {
+        if (let fd = m.gfns.get(fnames0[gf])) {
+            if (!is_generic_method(m, fd)) {
+                List<Type> ph2 = new List<Type>();
+                List<string> pn2 = type_param_names(fd);
+                for (int q2 = 0; q2 < pn2.len(); q2 += 1) { ph2.push(placeholder_type(m, fd, pn2[q2])); }
+                instantiate_fn(m, fd, fd.s, ph2);
+            }
+        }
     }
     int before = m.out.len();
     // Structs and enums first, so their instances' field types are known to inference.
@@ -3329,7 +3392,7 @@ Map<string> monomorphise(Ctx ctx, List<Node> decls) {
     }
     while (decls.len() > 0) { decls.pop(); }
     for (int o = 0; o < m.out.len(); o += 1) { decls.push(m.out[o]); }
-    return m.display;
+    return new MonoResult{display: m.display, temp: m.temp};
 }
 
 bool display_ident_byte(int c) {
@@ -3359,12 +3422,21 @@ string display_names(string msg, Map<string> display) {
 
 void check_program(Checker c, List<Node> decls, bool need_main) {
     int first = c.ctx.diags.len();
-    Map<string> display = monomorphise(c.ctx, decls);
+    MonoResult mr = monomorphise(c.ctx, decls);
     if (error_count(c.ctx) == 0) { check_concrete(c, decls, need_main); }
-    if (display.keys().len() > 0) {
+    if (mr.display.keys().len() > 0) {
         for (int d = first; d < c.ctx.diags.len(); d += 1) {
-            c.ctx.diags[d].msg = display_names(c.ctx.diags[d].msg, display);
+            c.ctx.diags[d].msg = display_names(c.ctx.diags[d].msg, mr.display);
         }
+    }
+    // The placeholder instances have been checked; nothing after the checker sees them.
+    if (mr.temp.keys().len() > 0) {
+        List<Node> keep = new List<Node>();
+        for (int k = 0; k < decls.len(); k += 1) {
+            if (!mr.temp.has(decls[k].s)) { keep.push(decls[k]); }
+        }
+        while (decls.len() > 0) { decls.pop(); }
+        for (int k2 = 0; k2 < keep.len(); k2 += 1) { decls.push(keep[k2]); }
     }
 }
 

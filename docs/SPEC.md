@@ -169,7 +169,13 @@ string s = first_of(names, "nobody");     // first_of<string>, inferred
   `Grant` or a linear value cannot be stored through a type argument, and the modifiers of a
   generic struct (`sensitive`, `opaque`, `public`, `linear`, `lockable`, private fields) apply to
   every instance. An instance belongs to the file that declares the generic, for `private`.
-- A generic declaration that is never instantiated is parsed but not checked.
+- **Checked once for every T.** Each generic is also checked with every type parameter standing
+  for a type that supports only what all types support: it can be stored, passed, returned,
+  wrapped in `T?` and kept in collections, but not combined with `+` or other operators, compared,
+  printed, constructed or given fields. So a generic's body is valid for every type argument,
+  errors are reported in the generic itself (naming `T`), and a generic that is never used is
+  still checked. Instances are then also checked as written out, so rules that depend on the
+  actual type (a `Grant`, a linear value, `Tainted`) still apply to each use.
 - A type parameter cannot be constructed (`new T{...}`) or called.
 - An instance whose name is already declared, or that two different instantiations would share,
   is an error. At most 1,024 instances, and type arguments nested at most 8 deep: a generic that
