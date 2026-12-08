@@ -1466,6 +1466,12 @@ PYEOF
   if native_pair churn "$ROOT/tests/gc/churn.cap" && (cd "$tmp" && CAPSTAN_MAX_HEAP=16M ./churn.n >churn.out 2>&1) && grep -q '^checksum ' "$tmp/churn.out"; then
     ok "N5: about 1 GB of garbage collected within a 16 MiB heap (tests/gc/churn.cap)"
   else bad "N5 churn" "garbage not reclaimed within 16 MiB: $(head -2 "$tmp/churn.out" 2>/dev/null)"; fi
+  # Near a heap limit the collector keeps the top of the heap free: a 6 MiB block allocated late,
+  # with 10 MiB live in small blocks up to the top, still fits within 28 MiB.
+  if native_pair headroom "$ROOT/tests/native/heap_headroom.cap" && (cd "$tmp" && CAPSTAN_MAX_HEAP=28M ./headroom.n >headroom.out 2>&1) &&
+     grep -q ' big 6291456$' "$tmp/headroom.out" && (cd "$tmp" && ./headroom.c) | cmp -s - "$tmp/headroom.out"; then
+    ok "N5: a 6 MiB block fits late in a run with 10 MiB live, within a 28 MiB heap (tests/native/heap_headroom.cap)"
+  else bad "N5 headroom" "a late large block did not fit within 28 MiB: $(head -2 "$tmp/headroom.out" 2>/dev/null)"; fi
   # The collector's raw memory accesses are checked: confined to the checked accessors,
   # and planted collector bugs stop the program instead of corrupting memory.
   if out="$($PY "$ROOT/tests/native/checked_collector.py" "$ROOT" "$C" "$tmp/checked-collector" 2>&1)"; then
@@ -1503,8 +1509,10 @@ PYEOF
       ok "N5: the native compiler compiles itself with every freed block quarantined${VSTRESS:+ ($VSTRESS)}, output identical"
     else bad "N5 compiler verify" "differs or stops under CAPSTAN_GC_VERIFY"; fi
     # N5: the same, within a 64 MiB heap, and (with --full) collecting every 500 allocations.
-    if CAPSTAN_MAX_HEAP=64M "$tmp/capn1" build -o "$tmp/capn-small.c" $SRCF >/dev/null 2>&1 && cmp -s "$tmp/capn-small.c" "$tmp/capc-stage.c"; then
-      ok "N5: the native compiler compiles itself within a 64 MiB heap, output identical"
+    if CAPSTAN_GC_STATS=1 CAPSTAN_MAX_HEAP=64M "$tmp/capn1" build -o "$tmp/capn-small.c" $SRCF >/dev/null 2>"$tmp/capn-small.err" && cmp -s "$tmp/capn-small.c" "$tmp/capc-stage.c"; then
+      # The peak is reported so that the headroom left under the limit is visible in every run.
+      n5peak="$(sed -n 's/.* peak_heap=\([0-9]*\).*/\1/p' "$tmp/capn-small.err" | tail -1)"
+      ok "N5: the native compiler compiles itself within a 64 MiB heap (peak $(( ${n5peak:-0} / 1048576 )) MiB), output identical"
     else bad "N5 compiler heap" "the native compiler does not compile itself within 64 MiB"; fi
     if (( FULL )); then
       if CAPSTAN_GC_STRESS=500 "$tmp/capn1" build -o "$tmp/capn-stress.c" $SRCF >/dev/null 2>&1 && cmp -s "$tmp/capn-stress.c" "$tmp/capc-stage.c"; then

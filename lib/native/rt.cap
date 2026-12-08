@@ -969,8 +969,13 @@ void rt_sweep() {
     if (run != 0) { rt_set_word(RT_D_HEAP, run); }
     rt_set_word(RT_D_LIVE, live);
     // The next collection after max(4 MiB, live bytes) more allocation: the heap stays
-    // within about twice the live data.
+    // within about twice the live data. Near the limit it comes sooner, after half of what
+    // is left above the heap: blocks are never moved, so a heap that had grown to its
+    // limit would have only the holes between live blocks to offer, and a block larger
+    // than any hole could not be placed however much was free. The top stays free for it.
     int room = live;
+    int left = (rt_word(RT_D_HEAP_END) - rt_word(RT_D_HEAP)) / 2;
+    if (room > left) { room = left; }
     if (room < RT_MIN_TRIGGER) { room = RT_MIN_TRIGGER; }
     rt_set_word(RT_D_TRIGGER, rt_word(RT_D_ALLOCATED) + room);
 }
