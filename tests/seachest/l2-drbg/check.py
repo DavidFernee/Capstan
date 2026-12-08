@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Stage L2: HMAC_DRBG (HMAC-SHA-512) and the SP 800-90B health tests.
+"""Stage L2: CTR_DRBG (AES-256, derivation function) and the SP 800-90B health tests.
 
     check.py CAPSTANC CC [CFLAGS...]
 
 l2.cap is built with lib/seachest/drbg.cap and entropy.cap. This script writes one
 command per line to its standard input and compares every output line:
 
-- vectors/hmacdrbg.json: NIST ACVP hmacDRBG, SHA2-512, both groups (prediction
-  resistance with a reseed before each generate; and an explicit reseed without it);
+- vectors/ctrdrbg.json: NIST ACVP ctrDRBG, AES-256 with the derivation function, both
+  groups (prediction resistance with a reseed before each generate; and an explicit reseed
+  without it);
 - sequences checked against RefDrbg below, a direct Python transcription of
-  SP 800-90A §10.1.2 (gen_vectors.py checks it against every ACVP vector first):
+  SP 800-90A §10.2.1 and §10.3.2 over pyca/cryptography's AES (gen_vectors.py checks it
+  against every ACVP vector first):
   empty and maximal inputs, request sizes 1..65,536 bytes, reseeds, prediction
   resistance, the reseed interval, uninstantiation and every refused input;
 - the health tests: the cutoffs are recomputed here exactly from SP 800-90B's formulae,
@@ -18,6 +20,7 @@ command per line to its standard input and compares every output line:
   module and the Python model below; conditioned output is checked against hashlib.
 """
 import hashlib, hmac, json, os, random, subprocess, sys, tempfile
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from fractions import Fraction
 from math import comb
 
@@ -32,29 +35,55 @@ def h(b):
     return b.hex() if b else "-"
 
 
+def aes(key, block):
+    e = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
+    return e.update(block) + e.finalize()
+
+
+def block_cipher_df(inp, nbytes=48):
+    """Block_Cipher_df, SP 800-90A Rev. 1 §10.3.2, with AES-256."""
+    s = len(inp).to_bytes(4, "big") + nbytes.to_bytes(4, "big") + inp + b"\x80"
+    while len(s) % 16:
+        s += b"\x00"
+    k, temp, i = bytes(range(32)), b"", 0
+    while len(temp) < 48:
+        chain, data = bytes(16), i.to_bytes(4, "big") + bytes(12) + s
+        for j in range(0, len(data), 16):
+            chain = aes(k, bytes(x ^ y for x, y in zip(chain, data[j:j + 16])))
+        temp += chain
+        i += 1
+    k, x, temp = temp[:32], temp[32:48], b""
+    while len(temp) < nbytes:
+        x = aes(k, x)
+        temp += x
+    return temp[:nbytes]
+
+
 class RefDrbg:
-    """HMAC_DRBG with HMAC-SHA-512, SP 800-90A Rev. 1 §10.1.2, with the module's bounds."""
+    """CTR_DRBG with AES-256 and the derivation function, SP 800-90A Rev. 1 §10.2.1, with the
+    module's bounds, over pyca/cryptography's AES."""
 
     def __init__(self, entropy, nonce, perso, interval=INTERVAL):
         self.live = (32 <= len(entropy) <= MAX_INPUT and 16 <= len(nonce) <= MAX_INPUT
                      and len(perso) <= MAX_INPUT and 1 <= interval <= INTERVAL)
-        self.key, self.v, self.counter, self.interval = bytes(64), b"\x01" * 64, 0, interval
+        self.key, self.v, self.counter, self.interval = bytes(32), bytes(16), 0, interval
         if self.live:
-            self.update(entropy + nonce + perso)
+            self.update(block_cipher_df(entropy + nonce + perso))
             self.counter = 1
 
-    def update(self, data):
-        mac = lambda k, m: hmac.new(k, m, hashlib.sha512).digest()
-        self.key = mac(self.key, self.v + b"\x00" + data)
-        self.v = mac(self.key, self.v)
-        if data:
-            self.key = mac(self.key, self.v + b"\x01" + data)
-            self.v = mac(self.key, self.v)
+    def next_block(self):
+        self.v = ((int.from_bytes(self.v, "big") + 1) % (1 << 128)).to_bytes(16, "big")
+        return aes(self.key, self.v)
+
+    def update(self, provided):
+        temp = b"".join(self.next_block() for _ in range(3))
+        temp = bytes(x ^ y for x, y in zip(temp, provided))
+        self.key, self.v = temp[:32], temp[32:]
 
     def reseed(self, entropy, addl):
         if not self.live or not 32 <= len(entropy) <= MAX_INPUT or len(addl) > MAX_INPUT:
             return False
-        self.update(entropy + addl)
+        self.update(block_cipher_df(entropy + addl))
         self.counter = 1
         return True
 
@@ -71,19 +100,20 @@ class RefDrbg:
             addl = b""
         if self.counter > self.interval:
             return "reseed-required"
+        folded = bytes(48)
         if addl:
-            self.update(addl)
+            folded = block_cipher_df(addl)
+            self.update(folded)
         out = b""
         while len(out) < n:
-            self.v = hmac.new(self.key, self.v, hashlib.sha512).digest()
-            out += self.v
-        self.update(addl)
+            out += self.next_block()
+        self.update(folded)
         self.counter += 1
         return out[:n].hex()
 
 
 def acvp_run(t, pr):
-    """Run one ACVP hmacDRBG case through RefDrbg; return the second generate's output."""
+    """Run one ACVP ctrDRBG case through RefDrbg; return the second generate's output."""
     d = RefDrbg(bytes.fromhex(t["entropyInput"]), bytes.fromhex(t["nonce"]), bytes.fromhex(t["persoString"]))
     n = len(t["returnedBits"]) // 2
     out = None
@@ -196,11 +226,11 @@ def lower_hex(x):
 
 
 def plan_acvp(p):
-    with open(os.path.join(HERE, "vectors", "hmacdrbg.json")) as f:
+    with open(os.path.join(HERE, "vectors", "ctrdrbg.json")) as f:
         doc = json.load(f)
     for case in doc["cases"]:
         pr, t = case["pr"], lower_hex(case["test"])
-        kind = "ACVP hmacDRBG SHA2-512 " + ("with prediction resistance" if pr else "with reseed")
+        kind = "ACVP ctrDRBG AES-256 " + ("with prediction resistance" if pr else "with reseed")
         n = len(t["returnedBits"]) // 2
         ref = RefDrbg(bytes.fromhex(t["entropyInput"]), bytes.fromhex(t["nonce"]), bytes.fromhex(t["persoString"]))
         p.add(kind + " (instantiate)", f"inst {t['entropyInput']} {t['nonce']} {t['persoString'] or '-'}", "live true")
@@ -236,9 +266,10 @@ def plan_sequences(p):
         p.add(kind, f"reseed {h(e)} {h(a)}", str(ref.reseed(e, a)).lower())
 
     ref = None
-    # Empty personalisation and additional input; request sizes around the 64-byte block.
+    # Empty personalisation and additional input; request sizes around the 16-byte block and
+    # the four blocks the module enciphers at a time.
     inst("DRBG sequence", rb(32), rb(16), b"")
-    for n in (1, 63, 64, 65, 128, 1000, 65536):
+    for n in (1, 15, 16, 17, 47, 48, 49, 63, 64, 65, 128, 1000, 65536):
         gen("DRBG sequence", n)
     gen("DRBG sequence", 32, rb(1))
     reseed("DRBG sequence", rb(48))
@@ -416,7 +447,7 @@ def main():
             return 1
     for kind in sorted(p.tally):
         print(f"  {p.tally[kind]:5d}  {kind}")
-    print(f"seachest L2: {len(p.cmds)} cases pass (HMAC_DRBG SHA-512 with ACVP vectors, reseed, "
+    print(f"seachest L2: {len(p.cmds)} cases pass (CTR_DRBG AES-256 with ACVP vectors, reseed, "
           "prediction resistance and bounds; SP 800-90B health tests on good, stuck and biased sources)")
     return 0
 

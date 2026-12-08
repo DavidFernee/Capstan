@@ -227,8 +227,9 @@ def kw_group(alg, g, run):
 
 
 def drbg_group(g, run):
-    if g["mode"] != "SHA2-512" or truthy(g.get("derFunc")):
-        raise Skip("HMAC_DRBG mode " + g["mode"])
+    # Seachest's DRBG is CTR_DRBG with AES-256 and the derivation function (SP 800-90A).
+    if g["mode"] != "AES-256" or not truthy(g.get("derFunc")):
+        raise Skip("CTR_DRBG mode %s, derivation function %s" % (g["mode"], g.get("derFunc")))
     n = int(g["returnedBitsLen"]) // 8
     out = []
     for t in g["tests"]:
@@ -455,7 +456,7 @@ def answer_group(prompt, g, run, replay):
         return gcm_group(g, run)
     if a in ("ACVP-AES-KW", "ACVP-AES-KWP"):
         return kw_group(a, g, run)
-    if a == "hmacDRBG":
+    if a == "ctrDRBG":
         return drbg_group(g, run)
     if a == "ECDSA" and mode == "keyGen":
         return ecdsa_keygen_group(g, run)

@@ -107,13 +107,13 @@ RETIREMENT_REASONS = {"standard-withdrawn", "strength-insufficient", "superseded
 REGISTRATION_OWNER = {"SHA2-256": "SHA2-256", "SHA2-384": "SHA2-384", "SHA2-512": "SHA2-512", "SHA3-256": "SHA3-256",
                       "SHA3-512": "SHA3-512", "HMAC-SHA2-256": "HMAC-SHA2", "HMAC-SHA2-384": "HMAC-SHA2",
                       "HMAC-SHA2-512": "HMAC-SHA2", "KDA": "HKDF", "PBKDF": "PBKDF2", "ACVP-AES-GCM": "AES-256-GCM",
-                      "hmacDRBG": "HMAC_DRBG", "ECDSA": "ECDSA", "KAS-ECC-SSC": "KAS-ECC-SSC", "ML-KEM": "ML-KEM-1024",
+                      "ctrDRBG": "CTR_DRBG", "ECDSA": "ECDSA", "KAS-ECC-SSC": "KAS-ECC-SSC", "ML-KEM": "ML-KEM-1024",
                       "ML-DSA": "ML-DSA-87", "ACVP-AES-KW": "AES-256-KW"}
 STANDARDS_OF = {"SHA2-256": ["FIPS180-4", "SP800-57p1r5"], "SHA2-384": ["FIPS180-4", "SP800-57p1r5"],
                 "SHA2-512": ["FIPS180-4", "SP800-57p1r5"], "SHA3-256": ["FIPS202", "SP800-57p1r5"],
                 "SHA3-512": ["FIPS202", "SP800-57p1r5"], "SHAKE128": ["FIPS202", "SP800-57p1r5"],
                 "SHAKE256": ["FIPS202", "SP800-57p1r5"], "HMAC-SHA2": ["FIPS198-1", "SP800-107r1"], "HKDF": ["SP800-56Cr2"],
-                "PBKDF2": ["SP800-132"], "AES-256-GCM": ["FIPS197", "SP800-38D"], "HMAC_DRBG": ["SP800-90Ar1"],
+                "PBKDF2": ["SP800-132"], "AES-256-GCM": ["FIPS197", "SP800-38D"], "CTR_DRBG": ["FIPS197", "SP800-90Ar1"],
                 "ENTROPY": ["SP800-90B"], "ECDSA": ["FIPS186-5", "SP800-186"], "KAS-ECC-SSC": ["SP800-56Ar3", "SP800-186"],
                 "ML-KEM-1024": ["FIPS203"], "ML-DSA-87": ["FIPS204"],
                 "AES-256-KW": ["FIPS197", "SP800-38F"]}
@@ -154,9 +154,9 @@ KDF_PURPOSES = {"HKDF": "key-derivation", "PBKDF2": "password-based-key-derivati
 # Security strengths (bits). SP 800-57 Part 1 Rev. 5 Tables 2 and 3: hash functions at their
 # collision resistance; FIPS 202 for the XOFs at their stated strength; elliptic curves; AES-256
 # (GCM and KW);
-# HMAC_DRBG at its hash's strength (SHA-512); ML-KEM-1024 and ML-DSA-87 at category 5.
+# CTR_DRBG at AES-256's strength; ML-KEM-1024 and ML-DSA-87 at category 5.
 FIXED_STRENGTH = {"SHA2-256": 128, "SHA2-384": 192, "SHA2-512": 256, "SHA3-256": 128, "SHA3-512": 256,
-                  "SHAKE128": 128, "SHAKE256": 256, "AES-256-GCM": 256, "AES-256-KW": 256, "HMAC_DRBG": 256,
+                  "SHAKE128": 128, "SHAKE256": 256, "AES-256-GCM": 256, "AES-256-KW": 256, "CTR_DRBG": 256,
                   "ML-KEM-1024": 256, "ML-DSA-87": 256}
 CURVE_STRENGTH = {"P-256": 128, "P-384": 192}
 CURVE_CONSTANTS = {"ECDSA": {"P-256": "SEACHEST_ECDSA_P256", "P-384": "SEACHEST_ECDSA_P384"},
@@ -1160,7 +1160,7 @@ def broken(m):
         lambda c: c["retired"].__setitem__("SHA2-256", {"retired": "2026-01-01", "reason": "superseded", "replacement": "SHA2-512"}))
     mut("a policy bound tighter than the registration", "below the policy's 2000",
         lambda c: c[S]["pbkdf2"]["bounds"]["iterationsMin"].__setitem__("limit", {"literal": 2000}))
-    mut("sign without the DRBG", "demands self-test SEACHEST_CAST_DRBG", lambda c: c[S]["sign"]["algorithms"].remove("HMAC_DRBG"))
+    mut("sign without the DRBG", "demands self-test SEACHEST_CAST_DRBG", lambda c: c[S]["sign"]["algorithms"].remove("CTR_DRBG"))
     mut("sign without ML-DSA", "demands self-test SEACHEST_CAST_MLDSA", lambda c: c[S]["sign"]["algorithms"].remove("ML-DSA-87"))
     mut("kem without HKDF", "demands self-test SEACHEST_CAST_HKDF", lambda c: c[S]["kem"]["algorithms"].remove("HKDF"))
     mut("digest with no algorithms", "demands self-test SEACHEST_CAST_SHA256", lambda c: c[S]["digest"].__setitem__("algorithms", []))
@@ -1175,8 +1175,8 @@ def broken(m):
     mut("an indicator that always approves", "indicator must list exactly", lambda c: c.__setitem__("indicator", ["always-approved"]))
     mut("another operational environment", "unknown operational environment", lambda c: c["release"].__setitem__("operationalEnvironments", ["windows"]))
     mut("open without the entropy source", "exactly when it reaches the entropy source",
-        lambda c: (c[S]["open"]["algorithms"].remove("ENTROPY"), c[A]["HMAC_DRBG"]["uses"].remove("HMAC-SHA2")))
-    mut("an algorithm that hides a dependency", "which no algorithm it uses implements", lambda c: c[A]["HMAC_DRBG"]["uses"].remove("HMAC-SHA2"))
+        lambda c: c[S]["open"]["algorithms"].remove("ENTROPY"))
+    mut("an algorithm that hides a dependency", "which no algorithm it uses implements", lambda c: c[A]["HKDF"]["uses"].remove("HMAC-SHA2"))
     mut("an algorithm claiming a dependency it lacks", "whose files its code never reaches", lambda c: c[A]["AES-256-GCM"]["uses"].append("SHA2-256"))
     mut("a wrong min-entropy", "min-entropy 8 is not SC_ENTROPY_H", lambda c: c[A]["ENTROPY"]["strength"]["minEntropyPerSample"].__setitem__("value", 8))
     mut("a KDF with a claimed fixed strength", "takes its strength from the caller's input", lambda c: c[A]["HKDF"].__setitem__("strength", {"bits": 256}))

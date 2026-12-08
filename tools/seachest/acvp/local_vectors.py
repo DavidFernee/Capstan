@@ -5,11 +5,11 @@
 
 NIST's sample vector sets (usnistgov/ACVP-Server, gen-val/json-files) are one random draw
 per algorithm, and that draw has no AES-256-GCM, no PBKDF2 with SHA2-256 or SHA2-512 and no
-ephemeral-unified ECDH on P-256 or P-384, all of which Seachest registers, and no HMAC_DRBG
+ephemeral-unified ECDH on P-256 or P-384, all of which Seachest registers, and no CTR_DRBG
 at the nonce and personalisation-string lengths the module itself uses. This writes those
 sets, in the same layout (prompt.json, expectedResults.json, internalProjection.json), from
-a fixed seed, with every answer computed by pyca/cryptography (HMAC_DRBG: by the
-SP 800-90A algorithm written out below over Python's hmac module). They are a cross-check
+a fixed seed, with every answer computed by pyca/cryptography (CTR_DRBG: by the
+SP 800-90A algorithm written out below over pyca's AES). They are a cross-check
 against a second implementation, not NIST's vectors: the authority is the ACVP server's
 own sessions.
 """
@@ -18,6 +18,7 @@ import hashlib, hmac, json, os, random, sys
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
@@ -150,45 +151,83 @@ def kas(out):
     write(out, "LOCAL-KAS-ECC-SSC-P256-P384", dict(base, testGroups=pg), dict(base, testGroups=eg), dict(base, testGroups=ig))
 
 
-class HmacDrbg:
-    """HMAC_DRBG with SHA-512, SP 800-90A Rev. 1 §10.1.2, written from the standard (no
-    derivation function; reseed counter not enforced, since a test never reaches it)."""
+# CTR_DRBG with AES-256 and the derivation function, SP 800-90A Rev. 1 §10.2.1 and §10.3.2,
+# written from the standard over pyca/cryptography's AES (single blocks in ECB). Checked
+# against all 30 of NIST's AES-256 derivation-function ctrDRBG sample cases (ACVP-Server
+# c719d09ba78c) when it was written.
+CTR_KEYLEN, CTR_OUTLEN = 32, 16
+CTR_SEEDLEN = CTR_KEYLEN + CTR_OUTLEN
 
+
+def ctr_enc(key, block):
+    e = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
+    return e.update(block) + e.finalize()
+
+
+def ctr_bcc(key, data):
+    chain = bytes(CTR_OUTLEN)
+    for i in range(0, len(data), CTR_OUTLEN):
+        chain = ctr_enc(key, bytes(a ^ b for a, b in zip(chain, data[i:i + CTR_OUTLEN])))
+    return chain
+
+
+def ctr_df(inp, nbytes=CTR_SEEDLEN):
+    s = len(inp).to_bytes(4, "big") + nbytes.to_bytes(4, "big") + inp + b"\x80"
+    while len(s) % CTR_OUTLEN:
+        s += b"\x00"
+    k = bytes(range(CTR_KEYLEN))
+    temp, i = b"", 0
+    while len(temp) < CTR_KEYLEN + CTR_OUTLEN:
+        temp += ctr_bcc(k, i.to_bytes(4, "big") + bytes(CTR_OUTLEN - 4) + s)
+        i += 1
+    k, x = temp[:CTR_KEYLEN], temp[CTR_KEYLEN:CTR_KEYLEN + CTR_OUTLEN]
+    temp = b""
+    while len(temp) < nbytes:
+        x = ctr_enc(k, x)
+        temp += x
+    return temp[:nbytes]
+
+
+class CtrDrbg:
     def __init__(self, entropy, nonce, perso):
-        self.k, self.v = b"\x00" * 64, b"\x01" * 64
-        self.update(entropy + nonce + perso)
+        self.key, self.v = bytes(CTR_KEYLEN), bytes(CTR_OUTLEN)
+        self.update(ctr_df(entropy + nonce + perso))
 
-    def mac(self, key, data):
-        return hmac.new(key, data, hashlib.sha512).digest()
+    def inc(self):
+        self.v = ((int.from_bytes(self.v, "big") + 1) % (1 << 128)).to_bytes(CTR_OUTLEN, "big")
 
-    def update(self, data):
-        self.k = self.mac(self.k, self.v + b"\x00" + data)
-        self.v = self.mac(self.k, self.v)
-        if data:
-            self.k = self.mac(self.k, self.v + b"\x01" + data)
-            self.v = self.mac(self.k, self.v)
+    def update(self, provided):
+        temp = b""
+        while len(temp) < CTR_SEEDLEN:
+            self.inc()
+            temp += ctr_enc(self.key, self.v)
+        temp = bytes(a ^ b for a, b in zip(temp[:CTR_SEEDLEN], provided))
+        self.key, self.v = temp[:CTR_KEYLEN], temp[CTR_KEYLEN:]
 
     def reseed(self, entropy, addl):
-        self.update(entropy + addl)
+        self.update(ctr_df(entropy + addl))
 
     def generate(self, n, addl):
         if addl:
+            addl = ctr_df(addl)
             self.update(addl)
+        else:
+            addl = bytes(CTR_SEEDLEN)
         out = b""
         while len(out) < n:
-            self.v = self.mac(self.k, self.v)
-            out += self.v
+            self.inc()
+            out += ctr_enc(self.key, self.v)
         self.update(addl)
         return out[:n]
 
 
 def drbg(out):
-    """HMAC_DRBG (SHA-512) at the lengths Seachest's own instantiation uses
-    (lib/seachest/selftest.cap, sc_seed_drbg_started): 512 bits of entropy input and of
+    """CTR_DRBG (AES-256, derivation function) at the lengths Seachest's own instantiation
+    uses (lib/seachest/selftest.cap, sc_seed_drbg_started): 512 bits of entropy input and of
     nonce, a personalisation string of up to 512 bits (the label plus 32 bytes of the
     operating system's randomness), no additional input. Flow as ACVP's: instantiate,
     optionally reseed, generate twice; the answer is the second output."""
-    rr = random.Random(20261203)
+    rr = random.Random(20261208)
 
     def rbd(n):
         return bytes(rr.getrandbits(8) for _ in range(n))
@@ -200,18 +239,18 @@ def drbg(out):
         for reseed in (False, True):
             for perso_bits in (0, 368, 472, 512):
                 tg += 1
-                g = {"tgId": tg, "testType": "AFT", "mode": "SHA2-512", "derFunc": False, "predResistance": pr,
+                g = {"tgId": tg, "testType": "AFT", "mode": "AES-256", "derFunc": True, "predResistance": pr,
                      "reSeed": reseed, "entropyInputLen": 512, "nonceLen": 512, "persoStringLen": perso_bits,
                      "additionalInputLen": 0, "returnedBitsLen": 1024, "tests": []}
                 e = {"tgId": tg, "tests": []}
                 for _ in range(3):
                     ent, nonce, perso = rbd(64), rbd(64), rbd(perso_bits // 8)
-                    d = HmacDrbg(ent, nonce, perso)
+                    d = CtrDrbg(ent, nonce, perso)
                     other = []
                     if reseed:
-                        re = rbd(64)
-                        d.reseed(re, b"")
-                        other.append({"intendedUse": "reSeed", "additionalInput": "", "entropyInput": H(re)})
+                        re_ = rbd(64)
+                        d.reseed(re_, b"")
+                        other.append({"intendedUse": "reSeed", "additionalInput": "", "entropyInput": H(re_)})
                     for _ in range(2):
                         pe = rbd(64) if pr else b""
                         if pr:
@@ -224,8 +263,8 @@ def drbg(out):
                     tc += 1
                 pg.append(g)
                 eg.append(e)
-    base = {"vsId": 900004, "algorithm": "hmacDRBG", "revision": "1.0", "isSample": True}
-    write(out, "LOCAL-hmacDRBG-SHA2-512", dict(base, testGroups=pg), dict(base, testGroups=eg), dict(base, testGroups=pg))
+    base = {"vsId": 900004, "algorithm": "ctrDRBG", "revision": "1.0", "isSample": True}
+    write(out, "LOCAL-ctrDRBG-AES-256", dict(base, testGroups=pg), dict(base, testGroups=eg), dict(base, testGroups=pg))
 
 
 def main(argv):

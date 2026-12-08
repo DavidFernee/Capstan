@@ -54,13 +54,36 @@ PERSO = b"Seachest known-answer test handle"
 
 
 def drbg_instantiate(seed):
-    """SP 800-90A HMAC_DRBG (SHA-512, as lib/seachest/drbg.cap) instantiate: (Key, V)."""
-    kk, v = bytes(64), b"\x01" * 64
-    kk = hmac.new(kk, v + b"\x00" + seed, hashlib.sha512).digest()
-    v = hmac.new(kk, v, hashlib.sha512).digest()
-    kk = hmac.new(kk, v + b"\x01" + seed, hashlib.sha512).digest()
-    v = hmac.new(kk, v, hashlib.sha512).digest()
-    return kk, v
+    """SP 800-90A CTR_DRBG (AES-256, derivation function, as lib/seachest/drbg.cap)
+    instantiate: (Key, V), over pyca/cryptography's AES."""
+    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+
+    def aes(key, block):
+        e = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
+        return e.update(block) + e.finalize()
+
+    # Block_Cipher_df (§10.3.2) to seedlen = 48 bytes.
+    s = len(seed).to_bytes(4, "big") + (48).to_bytes(4, "big") + seed + b"\x80"
+    while len(s) % 16:
+        s += b"\x00"
+    k, temp, i = bytes(range(32)), b"", 0
+    while len(temp) < 48:
+        chain, data = bytes(16), i.to_bytes(4, "big") + bytes(12) + s
+        for j in range(0, len(data), 16):
+            chain = aes(k, bytes(a ^ b for a, b in zip(chain, data[j:j + 16])))
+        temp += chain
+        i += 1
+    k, x, material = temp[:32], temp[32:48], b""
+    while len(material) < 48:
+        x = aes(k, x)
+        material += x
+    # CTR_DRBG_Update (§10.2.1.2) from Key = 0^256, V = 0^128.
+    key, v, temp = bytes(32), 0, b""
+    for _ in range(3):
+        v = (v + 1) % (1 << 128)
+        temp += aes(key, v.to_bytes(16, "big"))
+    temp = bytes(a ^ b for a, b in zip(temp, material))
+    return temp[:32], temp[32:]
 
 
 DRBG_KB, DRBG_VB = drbg_instantiate(ENTROPY + NONCE + PERSO)

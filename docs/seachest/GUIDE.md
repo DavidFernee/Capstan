@@ -55,7 +55,7 @@ algorithm and one post-quantum algorithm.
 | Store keys at rest | `seachest_wrap_key_generate` (or `_import`), `seachest_aead_key_wrap`, `seachest_aead_key_unwrap`; `seachest_wrap_key_wrap`, `seachest_wrap_key_unwrap` for a key hierarchy | AES-256 KW (SP 800-38F). A wrapped key is 48 bytes and comes back only as an opaque key. |
 | Derive keys | `seachest_hkdf` | HKDF with SHA-256/384/512 (SP 800-56C two-step). |
 | Derive a key from a password | `seachest_pbkdf2` | SHA-256 or SHA-512, at least 1,000 iterations. For storing passwords, use the builtins instead. |
-| Random bytes | `seachest_random` | From the module's HMAC_DRBG (SHA-512), up to 65,536 bytes a call. |
+| Random bytes | `seachest_random` | From the module's CTR_DRBG (AES-256), up to 65,536 bytes a call. |
 
 P-256 (`SEACHEST_ECDSA_P256`, `SEACHEST_ECDH_P256`) is there for interoperability at 128-bit
 strength. The standalone P-384, ML-DSA-87 and ML-KEM-1024 kinds are available when a peer
