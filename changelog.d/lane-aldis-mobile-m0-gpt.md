@@ -1,0 +1,1 @@
+- Add the Aldis App M0 fixture-only mobile interface example for Shroud.

@@ -52,6 +52,7 @@ algorithm and one post-quantum algorithm.
 | Sign | `seachest_signing_key_generate(m, SEACHEST_SIG_HYBRID)`, `seachest_sign`, `seachest_verify` | Hybrid ECDSA P-384 + ML-DSA-87 by default. |
 | Agree a key | `seachest_kem_key_generate(m, SEACHEST_KEM_HYBRID)`, `seachest_kem_encapsulate`, `seachest_kem_decapsulate` | Hybrid ECDH P-384 + ML-KEM-1024 by default. You get a derived key, never a raw shared secret. |
 | Encrypt to a public key | `seachest_kem_encapsulate_aead`, `seachest_aead_seal`; the receiver `seachest_kem_decapsulate_aead`, `seachest_aead_open` | Key agreement straight into AES-256-GCM. The key stays in the module, and sealing under it is approved. |
+| Store keys at rest | `seachest_wrap_key_generate` (or `_import`), `seachest_aead_key_wrap`, `seachest_aead_key_unwrap`; `seachest_wrap_key_wrap`, `seachest_wrap_key_unwrap` for a key hierarchy | AES-256 KW (SP 800-38F). A wrapped key is 48 bytes and comes back only as an opaque key. |
 | Derive keys | `seachest_hkdf` | HKDF with SHA-256/384/512 (SP 800-56C two-step). |
 | Derive a key from a password | `seachest_pbkdf2` | SHA-256 or SHA-512, at least 1,000 iterations. For storing passwords, use the builtins instead. |
 | Random bytes | `seachest_random` | From the module's HMAC_DRBG (SHA-512), up to 65,536 bytes a call. |
@@ -296,6 +297,56 @@ The recipient's key cannot seal. To reply, the recipient encapsulates to the sen
 public key. The AES key is derived like `seachest_kem_encapsulate`'s, under its own HKDF
 salt, so no service gives it out as bytes.
 
+### Keeping keys at rest
+
+A key-wrapping key (KEK) turns the module's keys into 48-byte blobs that can be stored in
+a file or database, and turns the blobs back into opaque keys. Destroying the KEK
+(`seachest_wrap_key_zeroise`, or deleting the hardware key it came from) makes every blob
+wrapped under it unreadable at once.
+
+```capstan
+void wrap_example(SeachestModule m) {
+    match (seachest_wrap_key_generate(m)) {
+        case Ok(kek, _approved) {
+            match (seachest_aead_key_generate(m)) {
+                case Ok(key, _a) {
+                    match (seachest_aead_key_wrap(m, kek, key)) {
+                        case Ok(blob, _w) {
+                            // Store blob. Later, perhaps in another process:
+                            match (seachest_aead_key_unwrap(m, kek, blob)) {
+                                case Ok(_back, _u) { println("wrapped key: " + to_text(blob.len()) + " bytes, unwrapped"); }
+                                case Error(why) { println("unwrap failed: " + why); }
+                            }
+                        }
+                        case Error(why) { println("wrap failed: " + why); }
+                    }
+                }
+                case Error(why) { println("no key: " + why); }
+            }
+            seachest_wrap_key_zeroise(kek);
+        }
+        case Error(why) { println("no key-wrapping key: " + why); }
+    }
+}
+```
+
+- **Integrity.** Unwrapping checks the blob in constant time and fails closed: a blob that
+  was changed, cut short, wrapped under another KEK or holding another type of key gives
+  `Error` and no key.
+- **Typed blobs.** The wrapped payload starts with an 8-byte header naming the key's type,
+  authenticated with it, so an AES-256-GCM key cannot come back as a KEK, and a key that
+  could only open (from `seachest_kem_decapsulate_aead`) stays open-only.
+- **Hierarchies.** `seachest_wrap_key_wrap` wraps one KEK under another, for example a
+  database KEK under a device KEK, or the device KEK under a recovery KEK.
+- **Approval.** An unwrapped AES-256-GCM key counts as imported: it opens with approval,
+  but its seals are not approved, because the module cannot count seals made before the
+  key was wrapped.
+- **Who can read the blobs.** Whoever holds the KEK's bytes can unwrap the blobs outside
+  the module. Keys stay opaque only under a KEK the module generated, or one that never
+  leaves protected hardware.
+- **Deterministic.** Wrapping the same key under the same KEK gives the same blob, so
+  equal blobs reveal equal keys.
+
 ### Authenticating a message
 
 ```capstan
@@ -343,7 +394,7 @@ it can see a password flowing in.
 ## What you cannot do, by design
 
 - **Read a key's bytes.** Keys are `opaque`. To move a key between processes, agree a new
-  one with a KEM.
+  one with a KEM, or wrap it under a key-wrapping key both can use.
 - **Choose a GCM IV.** Reused IVs break GCM, so Seachest makes them.
 - **Get a raw ECDH or ML-KEM shared secret.** It goes through the KDF first.
 - **Call Seachest's internals.** Only `lib/seachest/api.cap` is public. Its own helpers are
@@ -363,6 +414,7 @@ it can see a password flowing in.
 | KEM `info` | up to 1024 bytes; derived key 16–1024 bytes |
 | Signature context | up to 255 bytes |
 | Random bytes | up to 65,536 per call |
+| Key-wrapping key; wrapped key | 32 bytes; 48 bytes |
 | PBKDF2 | at least 1,000 iterations; salt 16–1024 bytes; password up to 256 bytes |
 
 Over a limit, the service returns `Error` with the reason. It doesn't truncate.
