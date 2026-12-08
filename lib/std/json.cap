@@ -1,0 +1,383 @@
+// std/json: a strict, bounded JSON parser and writer (stdlib lane, STDLIB-V06 P2). Needs std/core
+// (Result, Ordered), std/collections (Set, for duplicate member names) and std/utf8 (the one
+// UTF-8 validator and encoder in the library).
+//
+//   jv_parse(t, limits)        Result<JsonValue, JsonError>: exactly one RFC 8259 value
+//   jv_limits()                defaults: 1 MiB input, depth 64, 100,000 values, 1 MiB per string
+//   jv_get(v, name)            an object member's value, or none
+//   jv_as_int(v)               a number that is a canonical integer in int range, or none
+//   jv_write(v)                compact JSON text for a value
+//
+// Strictness. The grammar is RFC 8259's and nothing more: no comments, trailing commas, single
+// quotes, NaN or Infinity, leading zeros, '+' signs or unquoted names. On top of it, the
+// interoperability profile of RFC 7493 (I-JSON): the text must be well-formed UTF-8, a \u escape
+// must not leave a lone surrogate, and duplicate member names are refused, since parsers that
+// disagree about which duplicate wins have been used to bypass validation (CWE-436).
+//
+// Bounds. Every limit is checked before the work it guards: total input bytes, nesting depth
+// (so recursion is bounded too), the number of values in the document, and the bytes of any one
+// decoded string. Exceeding one is an error, never a truncation. Parsing is linear in the input,
+// apart from duplicate checks, which are O(log n) per member.
+//
+// Trust. Decoded strings and number texts are Tainted: parsing changes representation, not
+// trust. The writer's output is Tainted for the same reason; escape it for its sink (escape_log,
+// escape_html) or validate what you read. Error reasons are fixed text written here.
+//
+// Numbers are kept as their source text (Capstan has no floating point); jv_as_int reads an
+// integer when there is one.
+
+// One JSON value.
+enum JsonValue {
+    Null,
+    Bool(bool b),
+    Number(Tainted text),
+    Str(Tainted s),
+    Arr(List<JsonValue> items),
+    Obj(List<JsonMember> members)
+}
+
+// One member of an object, in source order.
+struct JsonMember {
+    Tainted name;
+    JsonValue value;
+}
+
+// Why parsing stopped, and where (a byte offset into the input).
+struct JsonError {
+    int offset;
+    string reason;
+}
+
+// The limits a parse runs under. Every field must be at least 1.
+struct JsonLimits {
+    int max_bytes;
+    int max_depth;
+    int max_values;
+    int max_string;
+}
+
+const int JV_HARD_MAX_BYTES = 1073741824;
+const int JV_HARD_MAX_DEPTH = 512;
+
+// The default limits: 1 MiB of input, nesting 64 deep, 100,000 values, 1 MiB per string.
+JsonLimits jv_limits() {
+    return new JsonLimits{max_bytes: 1048576, max_depth: 64, max_values: 100000, max_string: 1048576};
+}
+
+// The parser's position and budgets (internal: create values only through jv_parse).
+struct JvCursor {
+    Tainted src;
+    int p;
+    int values;
+    JsonLimits lim;
+}
+
+private Result < JsonValue, JsonError > jv_fail(JvCursor c, string why) {
+    return Result.Err(new JsonError{offset: c.p, reason: why});
+}
+
+private void jv_ws(JvCursor c) {
+    while (c.p < c.src.len()) {
+        int b = c.src.at(c.p);
+        if (b != 32 && b != 9 && b != 10 && b != 13) { return; }
+        c.p += 1;
+    }
+}
+
+// Whether the bytes at c.p are exactly word.
+private bool jv_word(JvCursor c, string word) {
+    if (c.p + word.len() > c.src.len()) { return false; }
+    for (int i = 0; i < word.len(); i += 1) {
+        if (c.src.at(c.p + i) != word.at(i)) { return false; }
+    }
+    return true;
+}
+
+// The value of four hex digits at c.p, or -1.
+private int jv_hex4(JvCursor c) {
+    if (c.p + 4 > c.src.len()) { return -1; }
+    int v = 0;
+    for (int i = 0; i < 4; i += 1) {
+        int b = c.src.at(c.p + i);
+        int d = -1;
+        if (b >= 48 && b <= 57) { d = b - 48; }
+        if (b >= 97 && b <= 102) { d = b - 87; }
+        if (b >= 65 && b <= 70) { d = b - 55; }
+        if (d < 0) { return -1; }
+        v = (v << 4) | d;
+    }
+    return v;
+}
+
+// A string starting at the opening quote at c.p; the decoded bytes on success.
+private Result < Tainted, JsonError > jv_string(JvCursor c) {
+    c.p += 1;
+    List<Tainted> parts = new List<Tainted>();
+    int decoded = 0;
+    int run = c.p;
+    while (true) {
+        if (c.p >= c.src.len()) { return Result < Tainted, JsonError >.Err(new JsonError{offset: c.p, reason: "unterminated string"}); }
+        int b = c.src.at(c.p);
+        if (b == 34) {
+            if (c.p > run) { parts.push(c.src.slice(run, c.p)); }
+            c.p += 1;
+            return Result < Tainted, JsonError >.Ok(join(parts, ""));
+        }
+        if (b < 0x20) { return Result < Tainted, JsonError >.Err(new JsonError{offset: c.p, reason: "control character in string"}); }
+        if (b == 92) {
+            if (c.p > run) {
+                parts.push(c.src.slice(run, c.p));
+                decoded += c.p - run;
+            }
+            if (c.p + 1 >= c.src.len()) { return Result < Tainted, JsonError >.Err(new JsonError{offset: c.p, reason: "unterminated escape"}); }
+            int e = c.src.at(c.p + 1);
+            int out = -1;
+            // Escapes decode to the bytes pushed below; decoded counts them as they are pushed.
+            if (e == 34) { out = 34; }
+            if (e == 92) { out = 92; }
+            if (e == 47) { out = 47; }
+            if (e == 98) { out = 8; }
+            if (e == 102) { out = 12; }
+            if (e == 110) { out = 10; }
+            if (e == 114) { out = 13; }
+            if (e == 116) { out = 9; }
+            if (out >= 0) {
+                parts.push(taint_char(out));
+                decoded += 1;
+                c.p += 2;
+            } else if (e == 117) {
+                c.p += 2;
+                int u = jv_hex4(c);
+                if (u < 0) { return Result < Tainted, JsonError >.Err(new JsonError{offset: c.p, reason: "bad \\u escape"}); }
+                c.p += 4;
+                if (u >= 0xDC00 && u <= 0xDFFF) {
+                    return Result < Tainted, JsonError >.Err(new JsonError{offset: c.p - 6, reason: "lone low surrogate"});
+                }
+                if (u >= 0xD800 && u <= 0xDBFF) {
+                    // A high surrogate must be followed by \u and a low surrogate.
+                    if (c.p + 1 >= c.src.len() || c.src.at(c.p) != 92 || c.src.at(c.p + 1) != 117) {
+                        return Result < Tainted, JsonError >.Err(new JsonError{offset: c.p - 6, reason: "lone high surrogate"});
+                    }
+                    c.p += 2;
+                    int lo = jv_hex4(c);
+                    if (lo < 0xDC00 || lo > 0xDFFF) {
+                        return Result < Tainted, JsonError >.Err(new JsonError{offset: c.p - 8, reason: "lone high surrogate"});
+                    }
+                    c.p += 4;
+                    u = 0x10000 + ((u - 0xD800) << 10) + (lo - 0xDC00);
+                }
+                if (let enc = utf8_encode_scalar(u)) {
+                    parts.push(enc);
+                    decoded += enc.len();
+                } else {
+                    return Result < Tainted, JsonError >.Err(new JsonError{offset: c.p, reason: "bad \\u escape"});
+                }
+            } else {
+                return Result < Tainted, JsonError >.Err(new JsonError{offset: c.p, reason: "unknown escape"});
+            }
+            run = c.p;
+        } else {
+            // Raw bytes: the whole input was checked by utf8_error_offset in jv_parse, so a
+            // multi-byte sequence never splits here; step one byte. They are counted when the
+            // run is flushed (decoded holds only what is already in parts).
+            c.p += 1;
+        }
+        if (decoded + (c.p - run) > c.lim.max_string) {
+            return Result < Tainted, JsonError >.Err(new JsonError{offset: c.p, reason: "string too long"});
+        }
+    }
+}
+
+// A number at c.p, by RFC 8259's grammar: -? (0 | [1-9][0-9]*) (. [0-9]+)? ([eE] [+-]? [0-9]+)?
+private Result < JsonValue, JsonError > jv_number(JvCursor c) {
+    int start = c.p;
+    int n = c.src.len();
+    if (c.p < n && c.src.at(c.p) == 45) { c.p += 1; }
+    if (c.p >= n) { return jv_fail(c, "bad number"); }
+    int d = c.src.at(c.p);
+    if (d == 48) {
+        c.p += 1;
+    } else if (d >= 49 && d <= 57) {
+        while (c.p < n && c.src.at(c.p) >= 48 && c.src.at(c.p) <= 57) { c.p += 1; }
+    } else {
+        return jv_fail(c, "bad number");
+    }
+    if (c.p < n && c.src.at(c.p) == 46) {
+        c.p += 1;
+        int f = c.p;
+        while (c.p < n && c.src.at(c.p) >= 48 && c.src.at(c.p) <= 57) { c.p += 1; }
+        if (c.p == f) { return jv_fail(c, "bad number"); }
+    }
+    if (c.p < n && (c.src.at(c.p) == 101 || c.src.at(c.p) == 69)) {
+        c.p += 1;
+        if (c.p < n && (c.src.at(c.p) == 43 || c.src.at(c.p) == 45)) { c.p += 1; }
+        int x = c.p;
+        while (c.p < n && c.src.at(c.p) >= 48 && c.src.at(c.p) <= 57) { c.p += 1; }
+        if (c.p == x) { return jv_fail(c, "bad number"); }
+    }
+    if (c.p - start > c.lim.max_string) { return jv_fail(c, "number too long"); }
+    return Result.Ok(JsonValue.Number(c.src.slice(start, c.p)));
+}
+
+// One value at c.p (after whitespace), at nesting depth.
+private Result < JsonValue, JsonError > jv_value(JvCursor c, int depth) {
+    jv_ws(c);
+    if (c.p >= c.src.len()) { return jv_fail(c, "expected a value"); }
+    if (c.values == c.lim.max_values) { return jv_fail(c, "too many values"); }
+    c.values += 1;
+    int b = c.src.at(c.p);
+    if (b == 123 || b == 91) {
+        if (depth == c.lim.max_depth) { return jv_fail(c, "nested too deeply"); }
+    }
+    if (b == 123) { return jv_object(c, depth + 1); }
+    if (b == 91) { return jv_array(c, depth + 1); }
+    if (b == 34) {
+        Tainted s = jv_string(c)?;
+        return Result.Ok(JsonValue.Str(s));
+    }
+    if (jv_word(c, "true")) { c.p += 4; return Result.Ok(JsonValue.Bool(true)); }
+    if (jv_word(c, "false")) { c.p += 5; return Result.Ok(JsonValue.Bool(false)); }
+    if (jv_word(c, "null")) { c.p += 4; return Result.Ok(JsonValue.Null); }
+    if (b == 45 || (b >= 48 && b <= 57)) { return jv_number(c); }
+    return jv_fail(c, "unexpected character");
+}
+
+private Result < JsonValue, JsonError > jv_array(JvCursor c, int depth) {
+    c.p += 1;
+    List<JsonValue> items = new List<JsonValue>();
+    jv_ws(c);
+    if (c.p < c.src.len() && c.src.at(c.p) == 93) {
+        c.p += 1;
+        return Result.Ok(JsonValue.Arr(items));
+    }
+    while (true) {
+        JsonValue v = jv_value(c, depth)?;
+        items.push(v);
+        jv_ws(c);
+        if (c.p >= c.src.len()) { return jv_fail(c, "unterminated array"); }
+        int b = c.src.at(c.p);
+        c.p += 1;
+        if (b == 93) { return Result.Ok(JsonValue.Arr(items)); }
+        if (b != 44) {
+            c.p -= 1;
+            return jv_fail(c, "expected ',' or ']'");
+        }
+    }
+}
+
+private Result < JsonValue, JsonError > jv_object(JvCursor c, int depth) {
+    c.p += 1;
+    List<JsonMember> members = new List<JsonMember>();
+    jv_ws(c);
+    if (c.p < c.src.len() && c.src.at(c.p) == 125) {
+        c.p += 1;
+        return Result.Ok(JsonValue.Obj(members));
+    }
+    // Names seen so far; the value budget bounds how many there can be.
+    if (let seen = coll_set_new < Tainted > (c.lim.max_values)) {
+        while (true) {
+            jv_ws(c);
+            if (c.p >= c.src.len() || c.src.at(c.p) != 34) { return jv_fail(c, "expected a member name"); }
+            int at = c.p;
+            Tainted name = jv_string(c)?;
+            if (seen.add(name) != SET_ADDED) {
+                return Result.Err(new JsonError{offset: at, reason: "duplicate member name"});
+            }
+            jv_ws(c);
+            if (c.p >= c.src.len() || c.src.at(c.p) != 58) { return jv_fail(c, "expected ':'"); }
+            c.p += 1;
+            JsonValue v = jv_value(c, depth)?;
+            members.push(new JsonMember{name: name, value: v});
+            jv_ws(c);
+            if (c.p >= c.src.len()) { return jv_fail(c, "unterminated object"); }
+            int b = c.src.at(c.p);
+            c.p += 1;
+            if (b == 125) { return Result.Ok(JsonValue.Obj(members)); }
+            if (b != 44) {
+                c.p -= 1;
+                return jv_fail(c, "expected ',' or '}'");
+            }
+        }
+    }
+    return jv_fail(c, "bad limits");
+}
+
+// Parses t as exactly one JSON value, surrounded by optional whitespace, under limits.
+Result < JsonValue, JsonError > jv_parse(Tainted t, JsonLimits limits) {
+    JvCursor c = new JvCursor{src: t, p: 0, values: 0, lim: limits};
+    if (limits.max_bytes < 1 || limits.max_bytes > JV_HARD_MAX_BYTES || limits.max_depth < 1
+        || limits.max_depth > JV_HARD_MAX_DEPTH || limits.max_values < 1 || limits.max_values > COLL_MAX_CAPACITY
+        || limits.max_string < 1) {
+        return jv_fail(c, "bad limits");
+    }
+    if (t.len() > limits.max_bytes) { return jv_fail(c, "input too long"); }
+    // I-JSON (RFC 7493): the whole text must be well-formed UTF-8, checked once, up front.
+    int bad = utf8_error_offset(t);
+    if (bad >= 0) { return Result.Err(new JsonError{offset: bad, reason: "invalid UTF-8"}); }
+    JsonValue v = jv_value(c, 0)?;
+    jv_ws(c);
+    if (c.p != t.len()) { return jv_fail(c, "text after the value"); }
+    return Result.Ok(v);
+}
+
+// The value of v's member named name, if v is an object that has one.
+JsonValue? jv_get(JsonValue v, Tainted name) {
+    match (v) {
+        case Obj(members) {
+            for (int i = 0; i < members.len(); i += 1) {
+                if (members[i].name == name) { return members[i].value; }
+            }
+            return none;
+        }
+        else { return none; }
+    }
+}
+
+// v as an int if it is a number written as a canonical integer (no fraction or exponent, no
+// leading zeros) within int range; otherwise none.
+int? jv_as_int(JsonValue v) {
+    match (v) {
+        case Number(text) { return validate_int(text); }
+        else { return none; }
+    }
+}
+
+// The JSON string literal for s: escape_json's escaping, in quotes.
+private Tainted jv_quote(Tainted s) { return taint("\"" + escape_json(s) + "\""); }
+
+private void jv_emit(JsonValue v, List<Tainted> out) {
+    match (v) {
+        case Null { out.push(taint("null")); }
+        case Bool(b) {
+            if (b) { out.push(taint("true")); } else { out.push(taint("false")); }
+        }
+        case Number(text) { out.push(text); }
+        case Str(s) { out.push(jv_quote(s)); }
+        case Arr(items) {
+            out.push(taint("["));
+            for (int i = 0; i < items.len(); i += 1) {
+                if (i > 0) { out.push(taint(",")); }
+                jv_emit(items[i], out);
+            }
+            out.push(taint("]"));
+        }
+        case Obj(members) {
+            out.push(taint("{"));
+            for (int i = 0; i < members.len(); i += 1) {
+                if (i > 0) { out.push(taint(",")); }
+                out.push(jv_quote(members[i].name));
+                out.push(taint(":"));
+                jv_emit(members[i].value, out);
+            }
+            out.push(taint("}"));
+        }
+    }
+}
+
+// Compact JSON text for v: members in order, strings escaped as escape_json escapes them.
+// Tainted, because v's strings and numbers usually came from untrusted input.
+Tainted jv_write(JsonValue v) {
+    List<Tainted> out = new List<Tainted>();
+    jv_emit(v, out);
+    return join(out, "");
+}

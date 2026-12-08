@@ -1,0 +1,131 @@
+// Tests for lib/std/json.cap. Run with
+//   bin/capstan test --strict lib/std/core.cap lib/std/collections.cap lib/std/utf8.cap \
+//       lib/std/json.cap tests/std/json_tests.cap
+// tests/std/json_diff.py adds a differential comparison with a strict profile of Python's json.
+
+// The compact rewrite of t, or "ERR <reason>".
+Tainted rt(string t) {
+    match (jv_parse(taint(t), jv_limits())) {
+        case Ok(v) { return jv_write(v); }
+        case Err(e) { return taint("ERR " + e.reason); }
+    }
+}
+
+// The reason t is refused, or "ok".
+string why(Tainted t, JsonLimits lim) {
+    match (jv_parse(t, lim)) {
+        case Ok(_v) { return "ok"; }
+        case Err(e) { return e.reason; }
+    }
+}
+
+string w(string t) { return why(taint(t), jv_limits()); }
+
+test "every kind of value parses and is written back compactly" {
+    assert(rt("null") == taint("null"));
+    assert(rt(" true ") == taint("true"));
+    assert(rt("false") == taint("false"));
+    assert(rt("0") == taint("0"));
+    assert(rt("-12.5e+3") == taint("-12.5e+3"));
+    assert(rt("\"hi\"") == taint("\"hi\""));
+    assert(rt("[ 1 , [ ] , { } ]") == taint("[1,[],{}]"));
+    assert(rt("{ \"a\" : 1, \"b\": [true, null] }") == taint("{\"a\":1,\"b\":[true,null]}"));
+    assert(rt("\"\\u0041\\n\\/\"") == taint("\"A\\n/\""));         // escape_json's form
+}
+
+test "strings decode escapes, surrogate pairs and UTF-8" {
+    match (jv_parse(taint("\"\\ud83d\\ude00 caf\\u00e9\""), jv_limits())) {
+        case Ok(v) {
+            match (v) {
+                case Str(s) {
+                    assert(s.len() == 4 + 1 + 3 + 2);
+                    assert(s.at(0) == 0xF0);
+                    assert(utf8_is_valid(s));
+                }
+                else { assert(false); }
+            }
+        }
+        case Err(_e) { assert(false); }
+    }
+    assert(w("\"é\"") == "ok");
+}
+
+test "the grammar is RFC 8259's and nothing more" {
+    assert(w("") == "expected a value");
+    assert(w("[1,]") == "unexpected character");
+    assert(w("{\"a\":1,}") == "expected a member name");
+    assert(w("01") == "text after the value");
+    assert(w("-") == "bad number");
+    assert(w("1.") == "bad number");
+    assert(w(".5") == "unexpected character");
+    assert(w("1e") == "bad number");
+    assert(w("+1") == "unexpected character");
+    assert(w("NaN") == "unexpected character");
+    assert(w("Infinity") == "unexpected character");
+    assert(w("'a'") == "unexpected character");
+    assert(w("{a:1}") == "expected a member name");
+    assert(w("[1] // c") == "text after the value");
+    assert(w("tru") == "unexpected character");
+    assert(w("[1 2]") == "expected ',' or ']'");
+    assert(w("{\"a\" 1}") == "expected ':'");
+    assert(w("\"a") == "unterminated string");
+    assert(w("[") == "expected a value");
+    assert(w("\"\\x\"") == "unknown escape");
+    assert(w("\"\\u12\"") == "bad \\u escape");
+    assert(w("\"a\tb\"") == "control character in string");
+    assert(w("1 2") == "text after the value");
+}
+
+test "I-JSON: lone surrogates, invalid UTF-8 and duplicate names are refused" {
+    assert(w("\"\\ud800\"") == "lone high surrogate");
+    assert(w("\"\\ud800\\u0041\"") == "lone high surrogate");
+    assert(w("\"\\udc00\"") == "lone low surrogate");
+    assert(why(taint("\"") + taint_char(0xC0) + taint_char(0x80) + taint("\""), jv_limits()) == "invalid UTF-8");
+    assert(why(taint("[\"") + taint_char(0xFF) + taint("\"]"), jv_limits()) == "invalid UTF-8");
+    assert(w("{\"a\":1,\"a\":2}") == "duplicate member name");
+    assert(w("{\"a\":1,\"\\u0061\":2}") == "duplicate member name");   // same name once decoded
+    assert(w("{\"a\":{\"a\":1}}") == "ok");                            // per object, not global
+}
+
+test "every limit is enforced" {
+    JsonLimits small = new JsonLimits{max_bytes: 16, max_depth: 2, max_values: 4, max_string: 3};
+    assert(why(taint("[[1]]"), small) == "ok");
+    assert(why(taint("[[[1]]]"), small) == "nested too deeply");
+    assert(why(taint("[1,2,3]"), small) == "ok");
+    assert(why(taint("[1,2,3,4]"), small) == "too many values");
+    assert(why(taint("\"abc\""), small) == "ok");
+    assert(why(taint("\"abcd\""), small) == "string too long");
+    assert(why(taint("\"\\u00e9\\u00e9\""), small) == "string too long");   // 4 decoded bytes
+    assert(why(taint("[1,2]           "), small) == "ok");                  // exactly 16 bytes
+    assert(why(taint("[1,2]            "), small) == "input too long");     // 17
+    assert(why(taint("1234"), small) == "number too long");
+    JsonLimits bad = new JsonLimits{max_bytes: 0, max_depth: 1, max_values: 1, max_string: 1};
+    assert(why(taint("1"), bad) == "bad limits");
+}
+
+test "members, integers and errors are reachable" {
+    match (jv_parse(taint("{\"n\": 42, \"big\": 9223372036854775808, \"f\": 1.5, \"z\": -0}"), jv_limits())) {
+        case Ok(v) {
+            if (let n = jv_get(v, taint("n"))) {
+                if (let i = jv_as_int(n)) { assert(i == 42); } else { assert(false); }
+            } else {
+                assert(false);
+            }
+            if (let b = jv_get(v, taint("big"))) {
+                if (let _i = jv_as_int(b)) { assert(false); }
+            }
+            if (let f = jv_get(v, taint("f"))) {
+                if (let _i = jv_as_int(f)) { assert(false); }
+            }
+            if (let z = jv_get(v, taint("z"))) {
+                if (let _i = jv_as_int(z)) { assert(false); }        // -0 is not canonical
+            }
+            if (let _m = jv_get(v, taint("missing"))) { assert(false); }
+        }
+        case Err(_e) { assert(false); }
+    }
+    match (jv_parse(taint("[1, x]"), jv_limits())) {
+        case Ok(_v) { assert(false); }
+        case Err(e) { assert(e.offset == 4); }
+    }
+}

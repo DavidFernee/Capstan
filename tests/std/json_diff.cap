@@ -1,0 +1,54 @@
+// Differential driver for lib/std/json.cap (run by tests/std/json_diff.py). Input: records of a
+// two-byte big-endian length and that many bytes. Output: one line per record, "ERR" or a
+// structural dump: n, t, f, #<number bytes>, s<decoded bytes>, [a,b], {k:v,...}, bytes as decimals.
+// The bytes of t as dot-separated decimal values (printing numbers keeps untrusted bytes from
+// ever becoming trusted text).
+string hex(Tainted t) {
+    List<string> parts = new List<string>();
+    for (int i = 0; i < t.len(); i += 1) { parts.push(int_to_str(t.at(i))); }
+    return join(parts, ".");
+}
+
+string dump(JsonValue v) {
+    match (v) {
+        case Null { return "n"; }
+        case Bool(b) {
+            if (b) { return "t"; }
+            return "f";
+        }
+        case Number(text) { return "#" + hex(text); }
+        case Str(s) { return "s" + hex(s); }
+        case Arr(items) {
+            List<string> parts = new List<string>();
+            for (int i = 0; i < items.len(); i += 1) { parts.push(dump(items[i])); }
+            return "[" + join(parts, ",") + "]";
+        }
+        case Obj(members) {
+            List<string> parts = new List<string>();
+            for (int i = 0; i < members.len(); i += 1) {
+                parts.push("s" + hex(members[i].name) + ":" + dump(members[i].value));
+            }
+            return "{" + join(parts, ",") + "}";
+        }
+    }
+}
+
+int main() {
+    List<string> a = args(1, 4096, 4096);
+    if (a.len() != 1) { println("usage: json_diff FILE"); return 2; }
+    if (let data = read_file(a[0], 16777216)) {
+        int i = 0;
+        while (i + 2 <= data.len()) {
+            int n = (data.at(i) << 8) | data.at(i + 1);
+            Tainted r = data.slice(i + 2, i + 2 + n);
+            i += 2 + n;
+            match (jv_parse(r, jv_limits())) {
+                case Ok(v) { println(dump(v)); }
+                case Err(_e) { println("ERR"); }
+            }
+        }
+        return 0;
+    }
+    println("cannot read input");
+    return 1;
+}
