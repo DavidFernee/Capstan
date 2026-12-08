@@ -4918,7 +4918,6 @@ struct Flow {
     bool sinks;
     bool report;
     Ctx ctx;
-    int ctl;                        // enclosing branches and loops steered by input bytes
     bool content;                   // bytes-only pass: a length alone is not derived
     Map<int> cfacts;                // the bytes-only pass's facts, for steering decisions
 }
@@ -5125,13 +5124,15 @@ bool texty_type(Type t) {
     return t.k == TY_STR || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV;
 }
 
-// ---- implicit flows ------------------------------------------------------------
-// Bytes of untrusted input can be copied without a data dependency: by comparing them
-// with a counter (`if (b == c) { out = out + char_str(c); }`), by counting up to them, by
-// leaving a loop when a counter reaches them, or by testing them bit by bit. These rules
-// carry the derived mark through such control dependencies. A condition steers when it
-// depends on input bytes; a length alone does not (bounding a loop by `t.len()` is the
-// normal way to walk input and reveals only its size).
+// ---- comparisons with input bytes --------------------------------------------------
+// Bytes of untrusted input can be copied without a data dependency, through a counter that is
+// compared with them: `if (b == c) { out = out + char_str(c); }`, counting up to a byte, or
+// leaving a loop when a counter reaches it. A variable compared with an input byte is derived.
+// Whether a value is an input byte is decided by a bytes-only pass in which a length alone is
+// not derived, so `i < t.len()` marks nothing. Values the program itself chooses under branches
+// on input (literals, bit weights, classification codes) are not derived: that is how lexers,
+// escapers and protocol decoders work, and the checker does not tell them apart from a
+// hand-written copy (SPEC, "Bytes of untrusted input", Limit).
 
 bool content_derived(Flow f, Node e) {
     if (f.content) { return derived(f, e); }
@@ -5164,38 +5165,9 @@ void refine_equality(Flow f, Node e) {
     if (refinable_type(ty_of(b)) && content_derived(f, a)) { mark_path(f, b); }
 }
 
-// Walk the parts of a statement at positions >= first, with the control context raised.
-void flow_walk_steered(Flow f, Node n, int first) {
-    f.ctl += 1;
-    for (int k = first; k < n.kids.len(); k += 1) { flow_walk(f, n.kids[k]); }
-    f.ctl -= 1;
-}
 
 void flow_walk(Flow f, Node n) {
     if (n.k == N_BIN) { refine_equality(f, n); }
-    // Under a steered branch or loop, whatever is written depends on the input bytes.
-    if (f.ctl > 0) {
-        if (n.k == N_DECL && refinable_type(ty_of(n))) { mark_binding(f, n.binding_id); }
-        if (n.k == N_ASSIGN && refinable_type(ty_of(n.kids[0]))) { mark_path(f, n.kids[0]); }
-        if (n.k == N_METHOD && (n.s == "push" || n.s == "insert") && n.kids.len() > 1) { mark_child(f, n.kids[0], "[*]"); }
-        if (n.k == N_METHOD && n.s == "set" && n.kids.len() > 2) { mark_child(f, n.kids[0], "{value}"); }
-        if (n.k == N_RETURN && n.kids.len() == 1) { f.returns = true; }
-    }
-    if (n.k == N_IF && n.kids.len() > 1 && content_derived(f, n.kids[0])) {
-        if (n.n == 1 && derived(f, n.kids[0])) { mark_binding(f, n.binding_id); }
-        flow_walk(f, n.kids[0]);
-        flow_walk_steered(f, n, 1);
-        return;
-    }
-    if (n.k == N_WHILE && n.kids.len() == 2 && content_derived(f, n.kids[0])) {
-        flow_walk_steered(f, n, 0);
-        return;
-    }
-    if (n.k == N_FOR && n.kids.len() == 4 && content_derived(f, n.kids[1])) {
-        flow_walk(f, n.kids[0]);
-        flow_walk_steered(f, n, 1);
-        return;
-    }
     if (n.k == N_DECL && (ty_of(n).k == TY_INT || ty_of(n).k == TY_STR || ty_of(n).k == TY_BOOL) && derived(f, n.kids[0])) { mark_binding(f, n.binding_id); }
     if (n.k == N_ASSIGN && n.kids[0].k == N_VAR && (ty_of(n.kids[0]).k == TY_INT || ty_of(n.kids[0]).k == TY_STR || ty_of(n.kids[0]).k == TY_BOOL) && derived(f, n.kids[1])) { mark_path(f, n.kids[0]); }
     // Lookups of trusted text keyed by untrusted bytes.
@@ -5236,8 +5208,8 @@ void flow_walk(Flow f, Node n) {
 }
 
 // Analyse one body until the set of derived locals stops growing.
-// Analyse one body until its facts stop growing: first counting input bytes only (the
-// facts that decide which branches and loops are steered), then lengths as well.
+// Analyse one body until its facts stop growing: first counting input bytes only (the facts
+// that decide which comparisons mark a variable), then lengths as well.
 Flow flow_body(Map<FlowSummary> sums, Ctx ctx, Node body, int seed, bool report) {
     Flow cf = flow_fix(sums, ctx, body, seed, false, true, new Map<int>());
     if (cf.exhausted || cf.changed) { return cf; }
@@ -5245,7 +5217,7 @@ Flow flow_body(Map<FlowSummary> sums, Ctx ctx, Node body, int seed, bool report)
 }
 
 Flow flow_fix(Map<FlowSummary> sums, Ctx ctx, Node body, int seed, bool report, bool content, Map<int> cfacts) {
-    Flow f = new Flow{paths: new Map<int>(), path_count: 0, exhausted: false, sums: sums, changed: true, returns: false, sinks: false, report: false, ctx: ctx, ctl: 0, content: content, cfacts: cfacts};
+    Flow f = new Flow{paths: new Map<int>(), path_count: 0, exhausted: false, sums: sums, changed: true, returns: false, sinks: false, report: false, ctx: ctx, content: content, cfacts: cfacts};
     if (seed > 0) { mark_binding(f, seed); }
     int rounds = 0;
     while (f.changed && rounds < 100) {

@@ -256,18 +256,19 @@ An integer read from untrusted text (`t.at(i)`), and anything computed from one,
 `char_str()` of a derived integer, and trusted text selected by one (`table[b]`, `m.get(key)`,
 `s.slice(b, ...)`), are rejected (CWE-20): they would rebuild the input without its `Tainted`
 marking. Use `taint_char()`, or slice the `Tainted` value. The analysis is whole-program, through
-helpers, fields and collections, and counts these control dependencies as well as data flow:
+helpers, fields and collections, and also follows the one control dependency that copies input
+directly: a variable or field compared (`==`, `!=`, `<`, `<=`, `>`, `>=`) with a derived value is
+derived, so `if (b == c) { out = out + char_str(c); }`, counting a variable up to a byte, and
+leaving a loop when a counter reaches one are all refused.
 
-- a variable or field compared (`==`, `!=`, `<`, `<=`, `>`, `>=`) with a derived value is derived;
-- every variable, field or collection written inside an `if`, `while` or `for` whose condition
-  depends on input bytes is derived, and so is a function's result returned there.
-
-A condition that depends only on the input's length (`i < t.len()`) does not steer, so walking
-input is unaffected. Comparing bytes with literals, constants or method results marks nothing, so
-classifying input against a fixed vocabulary, as a lexer does, still compiles. **Limit:** a program
-can rebuild text from literals chosen by branches on input bytes (`if (b == 65) { s = s + "A"; }`
-for every byte value). Such code is a hand-written transcoder, like an escaper, and its output is
-only as safe as the code; the checker does not tell the two apart.
+A comparison with a value that depends only on the input's length (`i < t.len()`) marks nothing,
+nor does a comparison with a literal, a constant or a method result, so walking input and
+classifying it against a fixed vocabulary, as a lexer does, still compile. **Limit:** values the
+program itself chooses under branches on input bytes are not derived: literals
+(`if (b == 65) { s = s + "A"; }` for every byte value), bit weights (`if (((b >> k) & 1) == 1) {
+v = v + (1 << k); }`) and classification codes returned by a helper. Such code is a hand-written
+transcoder, like an escaper, a lexer or a protocol decoder, and its output is only as safe as the
+code; the checker does not tell the two apart.
 
 
 ## Hash and password schemes

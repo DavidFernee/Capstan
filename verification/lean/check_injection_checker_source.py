@@ -45,22 +45,16 @@ REQUIRED_SOURCE_FRAGMENTS = (
     "rounds < 50",
     "void refine_equality(Flow f, Node e)",
     "bool content_derived(Flow f, Node e)",
-    "void flow_walk_steered(Flow f, Node n, int first)",
-    "if (f.ctl > 0) {",
     "Flow flow_fix(Map<FlowSummary> sums, Ctx ctx, Node body, int seed, bool report, bool content, Map<int> cfacts)",
 )
 
 REQUIRED_CONTROL_MODEL_FRAGMENTS = (
     "def contentDerived",
-    "def steers",
     "def refineComparison",
-    "def controlWrite",
-    "def controlReturn",
     "theorem comparison_with_byte_marks_counter",
     "theorem comparison_with_literal_marks_nothing",
-    "theorem length_bound_does_not_steer",
-    "theorem steered_write_marks",
-    "theorem steered_return_is_derived",
+    "theorem length_comparison_marks_nothing",
+    "theorem refineComparison_monotone",
 )
 
 REQUIRED_MODEL_FRAGMENTS = (
