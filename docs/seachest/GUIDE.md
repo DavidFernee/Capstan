@@ -47,13 +47,17 @@ algorithm and one post-quantum algorithm.
 | --- | --- | --- |
 | Hash data | `seachest_digest` with `SEACHEST_SHA256`, `_SHA384`, `_SHA512`, `_SHA3_256` or `_SHA3_512` | Or the `hash()` builtin, which records its scheme. Not for passwords. |
 | Store a password | the `hash_password()`, `verify_password()` and `needs_rehash()` builtins | PBKDF2-HMAC-SHA-256, 600,000 iterations, fresh 16-byte salt. The record names its scheme, so it can be upgraded. |
-| Authenticate a message | `seachest_mac_key_generate` (or `_import`), `seachest_mac`, `seachest_mac_verify` | HMAC-SHA-256/384/512. Verification is constant-time. |
+| Authenticate a message | `seachest_cmac_key_generate` (or `_import`), `seachest_cmac`, `seachest_cmac_verify` | AES-256-CMAC with 128-bit tags. Verification is constant-time. Use this. |
+| Authenticate a message under an AEAD key | `seachest_gmac`, `seachest_gmac_verify` | AES-GMAC: GCM with no plaintext. The result is the module's IV and the tag (28 bytes); each GMAC counts with the key's seals, and is approved on the same terms. |
+| Authenticate a message (withdrawn) | `seachest_mac_key_generate` (or `_import`), `seachest_mac`, `seachest_mac_verify` | HMAC-SHA-256/384/512. Withdrawn on 8 December 2026 (CRYPTOGRAPHIC-ADMISSIBILITY §1.2), and removed once its users have moved to CMAC. |
 | Encrypt | `seachest_aead_key_generate`, `seachest_aead_seal`, `seachest_aead_open` | AES-256-GCM. Seachest chooses the IV; you cannot. |
 | Sign | `seachest_signing_key_generate(m, SEACHEST_SIG_HYBRID)`, `seachest_sign`, `seachest_verify` | Hybrid ECDSA P-384 + ML-DSA-87 by default. |
+| Check someone else's RSA signature | `seachest_rsa_verify(m, SEACHEST_RSA_PKCS1_SHA256, n, e, msg, sig)` (or `_SHA384`, `_SHA512`, `SEACHEST_RSA_PSS_SHA256`…) | Verification only, for signatures made elsewhere, such as RS256 and PS256 ID tokens. Moduli of 2048 to 4096 bits; approved at 2048, 3072 and 4096. At SECRET and above, require at least 3072 bits yourself (ISM-1765). Removed at the end of 2030. |
 | Agree a key | `seachest_kem_key_generate(m, SEACHEST_KEM_HYBRID)`, `seachest_kem_encapsulate`, `seachest_kem_decapsulate` | Hybrid ECDH P-384 + ML-KEM-1024 by default. You get a derived key, never a raw shared secret. |
 | Encrypt to a public key | `seachest_kem_encapsulate_aead`, `seachest_aead_seal`; the receiver `seachest_kem_decapsulate_aead`, `seachest_aead_open` | Key agreement straight into AES-256-GCM. The key stays in the module, and sealing under it is approved. |
 | Store keys at rest | `seachest_wrap_key_generate` (or `_import`), `seachest_aead_key_wrap`, `seachest_aead_key_unwrap`; `seachest_wrap_key_wrap`, `seachest_wrap_key_unwrap` for a key hierarchy | AES-256 KW (SP 800-38F). A wrapped key is 48 bytes and comes back only as an opaque key. |
-| Derive keys | `seachest_hkdf` | HKDF with SHA-256/384/512 (SP 800-56C two-step). |
+| Derive keys | `seachest_kdf` | The SP 800-56C one-step KDF with SHA-384: a shared secret and your context (`fixed_info`) give a key of 16–1024 bytes. Use this. |
+| Derive keys (withdrawn) | `seachest_hkdf` | HKDF with SHA-256/384/512. Withdrawn on 8 December 2026 (CRYPTOGRAPHIC-ADMISSIBILITY §1.2), and removed once its users have moved to `seachest_kdf`. |
 | Derive a key from a password | `seachest_pbkdf2` | SHA-256 or SHA-512, at least 1,000 iterations. For storing passwords, use the builtins instead. |
 | Random bytes | `seachest_random` | From the module's CTR_DRBG (AES-256), up to 65,536 bytes a call. |
 
@@ -117,8 +121,8 @@ practice:
   its DRBG from caller bytes so tests are reproducible, and it reports itself as a test
   handle;
 - **parameters outside those validated:** not approved, though the service still answers.
-  HKDF is approved with 28 to 8,192 bytes of input key material and at most 256 bytes of
-  output. PBKDF2 is approved with an 8–128-byte password, a 16–512-byte salt, at most
+  The one-step KDF and HKDF are approved with 28 to 8,192 bytes of shared secret and at
+  most 256 bytes of output. PBKDF2 is approved with an 8–128-byte password, a 16–512-byte salt, at most
   512 bytes of output, and at most 600,000 iterations for an output of up to 32 bytes or
   37,500 for a longer one (the ranges registered for algorithm testing:
   [ACVP.md](ACVP.md));
@@ -248,8 +252,9 @@ void kem_example(SeachestModule m) {
 }
 ```
 
-The derived key is HKDF over the shared secret(s): ECDH's and ML-KEM's together for the
-hybrid. The fixed info is the length, the recipient's public key, the ciphertext and your
+The derived key comes from the SP 800-56C one-step KDF with SHA-384 over the shared
+secret(s): ECDH's and ML-KEM's together for the hybrid. The fixed info is the service's
+own label and the kind, the length, the recipient's public key, the ciphertext and your
 `info`, so keys for different purposes or lengths are unrelated. ECDH here is
 ephemeral-static: the sender's fresh key against the recipient's static key, with the
 recipient's public key fully validated.
@@ -294,8 +299,8 @@ void kem_seal_example(SeachestModule m) {
 ```
 
 The recipient's key cannot seal. To reply, the recipient encapsulates to the sender's own
-public key. The AES key is derived like `seachest_kem_encapsulate`'s, under its own HKDF
-salt, so no service gives it out as bytes.
+public key. The AES key is derived like `seachest_kem_encapsulate`'s, under its own label,
+so no service gives it out as bytes.
 
 ### Keeping keys at rest
 
@@ -409,10 +414,14 @@ it can see a password flowing in.
 | --- | --- |
 | Digest input, signed message | 64 MiB |
 | AEAD plaintext and associated data | 64 MiB each; 2^32 seals per key (counted for generated keys) |
-| MAC key | 14–1024 bytes; tag at least 16 bytes |
-| HKDF input, salt, info | up to 64 KiB each; output 16–1024 bytes |
+| CMAC key | 32 bytes; tag 16 bytes; message up to 64 MiB |
+| GMAC | 28 bytes (IV and tag); message up to 64 MiB |
+| MAC key (HMAC, withdrawn) | 14–1024 bytes; tag at least 16 bytes |
+| One-step KDF secret and fixed info | up to 64 KiB each; output 16–1024 bytes |
+| HKDF input, salt, info (withdrawn) | up to 64 KiB each; output 16–1024 bytes |
 | KEM `info` | up to 1024 bytes; derived key 16–1024 bytes |
 | Signature context | up to 255 bytes |
+| RSA public key | modulus 2048–4096 bits, odd; exponent odd, 2^16 < e < 2^256; signature exactly as long as the modulus |
 | Random bytes | up to 65,536 per call |
 | Key-wrapping key; wrapped key | 32 bytes; 48 bytes |
 | PBKDF2 | at least 1,000 iterations; salt 16–1024 bytes; password up to 256 bytes |

@@ -30,7 +30,7 @@
 | `List<T>` | growable, bounds-checked list |
 | `Map<T>` | map from `string` keys to `T`, iterated in insertion order. Keys are hashed with SipHash-1-3 under a random per-process key, so chosen keys cannot be made to collide (CWE-407) |
 | `Grant<P>` | proof that policy `P` approved a request |
-| `DisplayConnection`, `ShmAuthority`, `SharedMemory`, `MonotonicClock` | opaque owned host handles (Linux; see host I/O below). Issued only in `main` or a test; cannot be compared with `==`, printed, converted to `int` or constructed; a closed handle stays closed |
+| `DisplayConnection`, `ShmAuthority`, `SharedMemory`, `MonotonicClock`, `Directory` | opaque owned host handles (Linux; see host I/O below). Issued only in `main` or a test; cannot be compared with `==`, printed, converted to `int` or constructed; a closed handle stays closed |
 | `T?` | optional: a `T` or `none` |
 | `void` | function return type only |
 
@@ -126,11 +126,67 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
 - Methods are declared inside a struct and called as `value.method(args)`; the receiver is available as `self`.
   Methods get no extra access: on a sensitive struct they still need a grant to read fields.
 - `import "lib/util.cap";` loads a file once, relative to the importing file; no `..` or absolute paths.
+- `import std "utf8";` loads a module of the standard library (T1): the file `utf8.cap` in the
+  directory given by `capstanc --stdlib DIR`, which `bin/capstan`, stage 0 and `capstan lsp` set to
+  their own `lib/std`. A module name is lowercase letters, digits and `_`, starting with a letter,
+  at most 64 bytes (otherwise `error[CWE-22]`). Without `--stdlib` the import is an error, never a
+  guess, and no environment variable sets the directory, so the environment cannot substitute
+  other code for the library. Standard-library modules import each other the same way.
 - Every variable must be initialised where it is declared.
 - Every field must be given a value in `new S{field: value, ...}`.
 - A variable may not shadow a variable or constant from an enclosing scope.
 - A non-void function must return on every path.
 - The program entry point is `int main()` or `void main()`.
+
+## Generics
+
+```java
+struct Box<T> { T value; T get() { return self.value; } }
+struct Pair<A, B> { A first; B second; }
+enum Result<T, E> { Ok(T value), Err(E error) }
+T first_of<T>(List<T> xs, T fallback) { if (xs.len() == 0) { return fallback; } return xs[0]; }
+
+Box<int> b = new Box<int>{value: 41};
+Pair<string, int> p = new Pair<string, int>{first: "a", second: 1};
+string s = first_of(names, "nobody");     // first_of<string>, inferred
+```
+
+- A struct, enum or function may declare up to 8 type parameters after its name. A generic
+  struct's methods are generic in the struct's parameters. Policies and constants are not generic.
+- A value of a generic enum names its instance, `Option<string>.Some("ada")`, or leaves it to
+  inference, `Option.Some("ada")`; `match` is unchanged (`case Some(v)`).
+- A generic type is written with its type arguments: `Box<int>`, `new Box<int>{...}`. At a call
+  they may be left out when the call's value arguments determine every type parameter, consistently
+  (V0.5-DESIGN.md section 2): `first_of(names, "nobody")`. The type the result is expected to have
+  does not count, so `List<int> e = empty();` is an error; write `empty<int>()`. Inference sees the
+  types of literals, locals, parameters, fields, method and function results, collection
+  operations and common builtins. An enum value may also take its type arguments from its payload
+  or from the type it is expected to have (a declaration, an assignment, a `return`, a parameter):
+  `Option<int> o = Option.None;`. In an expression, `name<...>(` is a generic call
+  only if every token between the brackets is a type word, a capitalised identifier, `<`, `>`, `,`
+  or `?`; otherwise `<` and `>` are comparisons, so `f(a < b, c > (d))` is unchanged.
+- **Instantiation.** Before any other check, every use is instantiated into an ordinary
+  declaration named after its type arguments: `Box<int>` is the struct `Box__int` (its method
+  `get` is `Box__int__get`), `Result<int, string>` is the enum `Result__int__string`,
+  `first_of<string>` is the function `first_of__string`. Diagnostics
+  write them as written in source (`Box<int>`, `Box<int>.get`). Every instance is then checked, and compiled by either backend, exactly as if
+  it had been written by hand, so every rule in this reference applies to it: a type argument
+  keeps its meaning (`Box<Tainted>` holds untrusted text, `Box<Secret>` a credential), a
+  `Grant` or a linear value cannot be stored through a type argument, and the modifiers of a
+  generic struct (`sensitive`, `opaque`, `public`, `linear`, `lockable`, private fields) apply to
+  every instance. An instance belongs to the file that declares the generic, for `private`.
+- **Checked once for every T.** Each generic is also checked with every type parameter standing
+  for a type that supports only what all types support: it can be stored, passed, returned,
+  wrapped in `T?` and kept in collections, but not combined with `+` or other operators, compared,
+  printed, constructed or given fields. So a generic's body is valid for every type argument,
+  errors are reported in the generic itself (naming `T`), and a generic that is never used is
+  still checked. Instances are then also checked as written out, so rules that depend on the
+  actual type (a `Grant`, a linear value, `Tainted`) still apply to each use.
+- A type parameter cannot be constructed (`new T{...}`) or called.
+- An instance whose name is already declared, or that two different instantiations would share,
+  is an error. At most 256 instances of each generic (4,096 in all), and type arguments nested at
+  most 32 deep (V0.5-DESIGN.md section 4): a generic that
+  instantiates itself with a larger type (`grow<List<T>>` inside `grow<T>`) is `error[CWE-400]`.
 
 ## Proposed reference values and object identity
 
@@ -211,8 +267,8 @@ explicitly. Their meaning therefore never depends on precedence.
 |---|---|
 | `print(s)`, `println(s)` | `string` or `LogText`. Direct `Html`/`CsvText` output is rejected (CWE-116); explicitly re-encode with `escape_log()`. `Tainted` → CWE-117, `Secret` → CWE-532 |
 | `int_to_str(i)`, `char_str(c)` | |
-| `args()` → `List<string>` | command-line arguments (supplied by the operator) |
-| `read_file(path)`, `read_file(path, max)` → `Tainted?`, `read_line()` → `Tainted?` | untrusted input sources. `read_file` reads to the end of the file (pipes and `/proc` files included) and gives `none` for a directory, an unreadable file, a path containing a NUL byte (CWE-158), or a file longer than `max` bytes (default 2^30), so an endless file such as `/dev/zero` cannot exhaust memory (CWE-400). Opening never blocks: a FIFO with no writer reads as empty. `max` outside 0..2^30 stops the program (CWE-789). The compiler and its tools read source files of at most 16 MiB. `read_line` gives one line without its `\n`, every byte kept (NUL included), or `none` at end of input. Its payload is limited to 1,048,576 bytes, excluding the terminating newline: exactly 1 MiB is accepted whether followed by newline or EOF; the next non-newline byte traps with CWE-789 before it is appended |
+| `args(max_count, max_bytes, max_total)` → `List<string>` | command-line arguments (supplied by the operator), within explicit bounds: at most `max_count` arguments (≤ 4,096), each at most `max_bytes` bytes (≤ 2^20) and `max_total` bytes together (≤ 2^24). Bounds outside those ranges, or arguments beyond them, stop the program (CWE-789) before anything is allocated |
+| `read_file(path, max)` → `Tainted?`, `read_line(max)` → `Tainted?` | untrusted input sources, each with an explicit byte limit. `read_file` reads to the end of the file (pipes and `/proc` files included) and gives `none` for a directory, an unreadable file, a path containing a NUL byte (CWE-158), or a file longer than `max` bytes, so an endless file such as `/dev/zero` cannot exhaust memory (CWE-400). Opening never blocks: a FIFO with no writer reads as empty. `max` outside 0..2^30 stops the program (CWE-789). The compiler and its tools read source files of at most 16 MiB. `read_line` gives one line without its `\n`, every byte kept (NUL included), or `none` at end of input. `max` must be 0..1,048,576 (otherwise CWE-789); a line whose payload exceeds `max` bytes, excluding the terminating newline, stops the program (CWE-789) before the next byte is appended |
 | `workspace_open(root)` → `int` | Linux native-driver host capability. Opens an absolute, symlink-free directory root; returns a process directory descriptor or -1. |
 | `workspace_read_file(root, relative, max)` → `Tainted?` | Linux-only source-loader operation. Reads a regular file relative to the pinned root with `openat2` beneath/no-symlink/no-magic-link/no-mount-crossing resolution. Relative dot segments and absolute paths are rejected; unsupported kernels fail closed. This is not an unforgeable language-level sandbox type. |
 | `workspace_close(root)` | Closes the process directory descriptor returned by `workspace_open`. Trusted host code must close it when finished. |
@@ -235,7 +291,7 @@ explicitly. Their meaning therefore never depends on precedence.
 | `wrapping_shl(a, n)` → `int` | `a << n` modulo 2^64; `n` must be 0..63 (CWE-1335) |
 | `sql_query("literal", params...)` | query text must be a literal; values are bound parameters |
 | `run("program", args...)` | program must be a literal; no shell; arguments are passed separately; every computed (non-literal) argument must follow a literal `"--"` (CWE-88). If the program is a shell, interpreter or launcher (`sh`, `bash`, `env`, `xargs`, `sudo`, `ssh`, `python…`, `perl…`, `node` and others, matched without directory or `.exe`), every argument must be a literal (CWE-78) |
-| `secret_env("NAME")` → `Secret?`, `secret_eq(secret, other)` | environment variable names must be string literals without embedded NUL (CWE-158); `secret_env` copies the value into a managed Secret but does not remove the host process-environment copy; `secret_eq` comparison is content-independent for equal-length inputs, with operand lengths public |
+| `secret_env("NAME", max)` → `Secret?`, `secret_eq(secret, other)` | environment variable names must be string literals without embedded NUL (CWE-158); a value longer than `max` bytes (0..2^20) stops the program (CWE-789); `secret_env` copies the value into a managed Secret but does not remove the host process-environment copy; `secret_eq` comparison is content-independent for equal-length inputs, with operand lengths public |
 | `hash(x)`, `hash_verify(x, h)` | integrity hashing with the newest hash scheme (see [Hash and password schemes](#hash-and-password-schemes)); output tagged `cap1$sha256$…`; `hash_verify` accepts only tags in the scheme table; not for passwords (CWE-916): an argument that is `Tainted`, names a password-like variable or field, or is a local assigned (directly or through other locals) from one or from `secret_env()` is rejected; `hash()` of a `Secret` is an error (CWE-532), `hash_verify()` of one is allowed |
 | `hash_password(p)`, `verify_password(p, h)`, `needs_rehash(h)` | `hash_password` uses the newest password scheme (today PBKDF2-SHA256, 600,000 iterations) and the record carries it; `verify_password` accepts any scheme still in the table; `needs_rehash` is true unless the record uses the newest. See [Hash and password schemes](#hash-and-password-schemes) |
 | `os_random_bytes(n)` → `List<int>` | `n` (1..256) bytes of operating-system randomness (`/dev/urandom`, `getrandom`), mixed into Seachest's DRBG personalisation string and never credited as entropy. Only source files in `lib/seachest/` may call it (CWE-330); programs use `seachest_random()` from `lib/seachest/api.cap`, which runs the DRBG's self-test and the SP 800-90B health tests. A count outside 1..256 stops the program (CWE-789); without secure randomness the program stops with status 103 |
@@ -246,6 +302,10 @@ explicitly. Their meaning therefore never depends on precedence.
 | `display_send(c, bytes, shm?, timeout_ms)` → `int`, `display_receive(c, max, timeout_ms)` → `Tainted?`, `display_status(c)` → `int` | `display_send` sends all of 1..2^20 bytes, attaching `shm`'s descriptor once, and gives 0; on any failure it gives a negative HostError and poisons the connection, so partial bytes or a committed descriptor are never resent. `display_receive` gives up to `max` (1..2^20) bytes, `""` on timeout, or `none` once the peer closed or the connection is poisoned; a descriptor from the peer is a protocol violation (closed, connection poisoned). Timeouts are 0..60,000 ms, measured against an absolute monotonic deadline |
 | `display_expect_fd(c)` → `int`, `display_read_fd(c, size, max)` → `Tainted?` | inbound descriptors, such as the keymap of `wl_keyboard.keymap`. `display_expect_fd` announces exactly one descriptor: 0; the connection's status if it is poisoned or closed; or `HOST_INVALID_ARGUMENT` (-1) if one is already expected or held. A later `display_receive` keeps that one descriptor (close-on-exec, never visible to the program) if it arrives alone while none is held. Any other inbound descriptor is closed and poisons the connection (`HOST_PROTOCOL_VIOLATION`). `display_read_fd` gives the held descriptor's first `size` bytes, read from offset 0, as untrusted text, and closes the descriptor exactly once on every path. It needs `0 <= size <= max <= 2^20`, and `max` must be an integer literal or a named constant (CWE-789). It gives `none` with the connection unchanged if no descriptor is held (none announced, or already read). It gives `none` and poisons the connection with `HOST_LIMIT_EXCEEDED` if `size`/`max` are out of range, and with `HOST_PROTOCOL_VIOLATION` if the descriptor is not a regular file of at least `size` bytes, or a read fails or ends early: a pipe or socket is refused, never read, so it never blocks. Ignoring `display_expect_fd`'s result is warning CWE-252 |
 | `shm_create(auth, n)` → `SharedMemory?`, `shm_write_pixels(m, offset, px, first, count)` → `int` | an anonymous, sealed (no grow, no shrink) object of exactly `n` bytes within the authority's remaining budget; `shm_write_pixels` writes the low 32 bits of each `int` as little-endian words, range-checked before any write; 0 or a negative HostError |
+| `host_directory(root, "rights")` → `Directory?`, `dir_sub(d, rel, "rights")` → `Directory?` | std/fs directory capabilities, on both backends. `host_directory` is an issuer, callable only in `main` or a test (CWE-250): `root` is an absolute, symlink-free directory. `rights` must be a string literal of `read`, `write`, `create` and `list`, comma-separated, each at most once (CWE-732). `dir_sub` opens a subdirectory with at most its parent's rights (asking for more gives none and `HOST_FS_DENIED`); closing a Directory revokes every Directory made from it. Linux only; elsewhere `host_directory` gives `none` |
+| `dir_read(d, rel, max)` → `Tainted?`, `dir_list(d, rel, max)` → `List<Tainted>?` | `rel` is a relative path resolved beneath `d` by the kernel with no symlink (at any component), magic link, mount crossing, `.`, `..` or absolute path. `dir_read` needs `read`, reads only a regular file with one link and at most `max` (0..2^30) bytes, and never opens a FIFO, device or socket for reading, so it cannot block. `dir_list` needs `list` and gives the names in `rel` (`""` for `d` itself), sorted by bytes, without `.` and `..`, or none past `max` (1..2^20) names. Both are untrusted input; on none, `dir_error(d)` says why |
+| `dir_write(d, rel, data)`, `dir_create(d, rel, data)`, `dir_make(d, rel)`, `dir_remove(d, rel)` → `int` | 0 or a negative error. `dir_write` replaces a regular file atomically (temporary file in the same directory, fsync, rename, directory fsync), needing `write`, or `create` for a new file; it never follows or replaces a symlink. `dir_create` needs `create` and fails with `HOST_FS_EXISTS` if anything is there; the content is complete before the name appears. `dir_make` needs `create`; `dir_remove` needs `write` and removes only a regular file. `data` is trusted `string` only, as for `write_file`. Ignoring the result is warning CWE-252 |
+| `dir_error(d)` → `int` | the error of `d`'s last failed operation (0 if it succeeded), or `HOST_INVALID_CAPABILITY` (-2) once `d` or a Directory it came from is closed. Errors: -1 invalid argument, -2 closed, -8 over a limit, -15 unsupported, -16 platform failure, -20 denied (rights, or a refused symlink or crossing), -21 not found, -22 exists, -23 not a regular file (or a directory where a file is meant). Errors never carry a path or the system's message (CWE-209) |
 | `clock_now_ms(clock)` → `int`, `host_close(handle)` | monotonic milliseconds (a regression poisons the clock); `host_close` releases any host handle exactly once (and its shared-memory reservation); later operations give `HOST_INVALID_CAPABILITY` (-2). Error codes are in `lib/shroud/host_errors.cap` |
 
 In v0.1, `sql_query` and `run` are demonstration sinks: they print what they would execute.
@@ -550,6 +610,7 @@ When the language gains a feature, add its area here and its tests together.
 | `decl.lockable` | lockable structs: fields reached only inside `locking`, self-deadlock, `lock_order` |
 | `decl.linear` | linear structs: released exactly once on every path, `destroy` |
 | `decl.import` | modules and import path rules |
+| `decl.generic` | generic structs and functions, instantiation and its limits |
 | `stmt.control` | `if`, `while`, `for`, `break`, `continue` |
 | `stmt.assign` | assignment and compound assignment, `++`, `--` |
 | `stmt.match` | `match`, exhaustiveness, bindings |

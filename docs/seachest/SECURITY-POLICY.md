@@ -60,12 +60,16 @@ item 8 in §13.
 | SHA-256, SHA-384, SHA-512 | FIPS 180-4 | digest; byte-oriented | [A-number] |
 | SHA3-256, SHA3-512 | FIPS 202 | digest; byte-oriented | [A-number] |
 | SHAKE128, SHAKE256 | FIPS 202 | inside ML-KEM and ML-DSA only | (with ML-KEM/ML-DSA) |
-| HMAC-SHA-256/384/512 | FIPS 198-1 | MAC; keys of 112–8,192 bits; tags of 128 bits to full length | [A-number] |
+| AES-256-CMAC | FIPS 197, SP 800-38B | MAC; 256-bit keys; 128-bit tags | [A-number] |
+| AES-GMAC (AES-256) | FIPS 197, SP 800-38D | MAC: GCM with no plaintext, under an AEAD key; the module's 96-bit IV; 128-bit tag | [A-number] |
+| HMAC-SHA-256/384/512 | FIPS 198-1 | MAC (`seachest_mac_*`, withdrawn: see §13); keys of 112–8,192 bits; tags of 128 bits to full length | [A-number] |
 | AES-256-GCM | FIPS 197, SP 800-38D | authenticated encryption; 96-bit IV generated inside the module from the DRBG (SP 800-38D §8.2.2); 128-bit tag | [A-number] |
 | CTR_DRBG (AES-256) | SP 800-90A Rev. 1 | random bits; with the derivation function; reseed; prediction resistance available; seeded from Seachest's own entropy source (SP 800-90B, [ESV number]) | [A-number] |
-| KDA, HKDF (two-step) | SP 800-56C Rev. 2 | key derivation with HMAC-SHA-256/384/512; also used for hybrid Z ‖ T | [A-number] |
+| KDA, one-step (Option 1, H = SHA-384) | SP 800-56C Rev. 2 | key derivation (`seachest_kdf`); the key-establishment KDF, including the hybrid's Z ‖ T | [A-number] |
+| KDA, HKDF (two-step) | SP 800-56C Rev. 2 | key derivation with HMAC-SHA-256/384/512 (`seachest_hkdf`, withdrawn: see §13) | [A-number] |
 | PBKDF2 | SP 800-132 | HMAC-SHA-256/512; at least 1,000 iterations; salt at least 128 bits | [A-number] |
 | ECDSA | FIPS 186-5 | P-256 with SHA-256, P-384 with SHA-384: key generation (testing candidates), public-key validation, signature generation and verification | [A-number] |
+| RSA signature verification | FIPS 186-5 | verification only (no signing, key generation or encryption): PKCS#1 v1.5 and PSS with SHA-256/384/512; moduli of 2048 to 4096 bits, approved at 2048, 3072 and 4096; removed at the end of 2030 (ISM-0476) | [A-number] |
 | KAS-ECC-SSC | SP 800-56A Rev. 3 | One-Pass Diffie-Hellman, C(1e, 1s), P-256 and P-384, with full public-key validation; the shared secret only ever enters the KDF | [A-number] |
 | ML-KEM-1024 | FIPS 203 | key generation, encapsulation, decapsulation, encapsulation- and decapsulation-key checks | [A-number] |
 | ML-DSA-87 | FIPS 204 | key generation; hedged signing and verification, pure, with a context of 0–255 bytes | [A-number] |
@@ -80,8 +84,8 @@ how they were tested before any CAVP session is recorded in [ACVP.md](ACVP.md).
 - **ML-KEM-1024** followed by the same KDF.
 - **The default, a hybrid:** P-384 One-Pass DH and ML-KEM-1024. The ECDH shared secret is Z
   and the ML-KEM shared secret is T, both inputs to one SP 800-56C KDF (Z ‖ T). The KDF is
-  HKDF with SHA-384, with salt "Seachest key establishment v1" ‖ kind, and fixed info
-  L ‖ recipient public key ‖ ciphertext ‖ caller info.
+  the one-step KDF with SHA-384, with fixed info "Seachest key establishment v2" ‖ kind ‖
+  L ‖ recipient public key ‖ ciphertext ‖ caller info (every kind uses SHA-384).
 
 **Hybrid signatures.** The default signature is ECDSA P-384 together with ML-DSA-87.
 
@@ -135,8 +139,9 @@ all of the following hold:
   (neither zeroised nor in the error state);
 - the key, if any, was made or imported by that same handle;
 - the integrity test has verified the sealed image (native build);
-- the parameters are within those registered for CAVP testing: for HKDF, including the KEM
-  derivation, 224 to 65,536 bits of input key material and at most 2,048 bits of output;
+- the parameters are within those registered for CAVP testing: for the one-step KDF
+  (`seachest_kdf`) and HKDF, 224 to 65,536 bits of shared secret and at most 2,048 bits of
+  output;
   for PBKDF2 an 8–128-byte
   password, a 16–512-byte salt, at most 512 bytes of output, and at most 600,000 iterations
   for an output of up to 32 bytes or 37,500 for a longer one;
@@ -146,7 +151,7 @@ all of the following hold:
   sender's key from `seachest_kem_encapsulate_aead`. The receiver's key from
   `seachest_kem_decapsulate_aead` is the same key, so it cannot seal at all: only the
   sender's seals exist, and the sender's handle counts them. Its key is derived under its
-  own HKDF salt, so no service gives it out as bytes. An imported key may seal, but those
+  own label (algorithm identifier), so no service gives it out as bytes. An imported key may seal, but those
   results are not approved: the module cannot count seals made under other imports of the
   same key.
 
@@ -182,20 +187,25 @@ integrity test, and always false in a C build. The registration covers PBKDF2 at
 | Zeroise | `seachest_zeroise`, `seachest_*_key_zeroise` | none | DRBG state, keys: Z |
 | Digest | `seachest_digest`, `hash()`, `hash_verify()` (indicator: `seachest_builtins_approved()`) | SHA-2, SHA-3 | none |
 | Random bits | `seachest_random` | CTR_DRBG | DRBG state: E, W |
-| MAC key generate/import | `seachest_mac_key_generate`, `_import`, `_import_truncated` | CTR_DRBG | HMAC key: G or W |
-| MAC generate/verify | `seachest_mac`, `seachest_mac_verify` | HMAC | HMAC key: E |
+| CMAC key generate/import | `seachest_cmac_key_generate`, `_import` | CTR_DRBG | CMAC key: G or W |
+| CMAC generate/verify | `seachest_cmac`, `seachest_cmac_verify` | AES-256-CMAC | CMAC key: E |
+| GMAC generate/verify | `seachest_gmac`, `seachest_gmac_verify` | AES-GMAC, CTR_DRBG (IV) | AES key: E |
+| MAC key generate/import (withdrawn) | `seachest_mac_key_generate`, `_import`, `_import_truncated` | CTR_DRBG | HMAC key: G or W |
+| MAC generate/verify (withdrawn) | `seachest_mac`, `seachest_mac_verify` | HMAC | HMAC key: E |
 | AEAD key generate/import | `seachest_aead_key_generate`, `_import` | CTR_DRBG | AES key: G or W |
 | AEAD seal/open | `seachest_aead_seal`, `seachest_aead_open` | AES-256-GCM, CTR_DRBG (IV) | AES key: E |
-| Key derivation | `seachest_hkdf` | KDA HKDF | input keying material: E (caller-held) |
+| Key derivation | `seachest_kdf` | KDA one-step | shared secret: E (caller-held) |
+| Key derivation (withdrawn) | `seachest_hkdf` | KDA HKDF | input keying material: E (caller-held) |
 | Password-based derivation | `seachest_pbkdf2`, `hash_password()`, `verify_password()`, `needs_rehash()` (builtins' indicator: `seachest_builtins_approved()`) | PBKDF2, CTR_DRBG (salt) | password: E |
 | Signing key generate | `seachest_signing_key_generate` | ECDSA, ML-DSA, CTR_DRBG, PCT | private keys, seeds: G |
 | Sign | `seachest_sign` | ECDSA, ML-DSA, CTR_DRBG | private keys: E; ML-DSA rnd: G, Z |
 | Verify | `seachest_verify` | ECDSA, ML-DSA | none (public keys) |
+| RSA verify | `seachest_rsa_verify` | RSA signature verification, SHA-2 | none (public keys) |
 | Key-establishment key generate | `seachest_kem_key_generate` | ECDSA key generation (ECC keys), ML-KEM, CTR_DRBG, PCT | private keys, seeds: G |
-| Encapsulate | `seachest_kem_encapsulate` | KAS-ECC-SSC, ML-KEM, KDA HKDF, CTR_DRBG | ephemeral key, Z, T: G, Z; derived key: G (output) |
-| Decapsulate | `seachest_kem_decapsulate` | KAS-ECC-SSC, ML-KEM, KDA HKDF | private keys: E; Z, T: G, Z; derived key: G (output) |
-| Encapsulate to an AEAD key | `seachest_kem_encapsulate_aead` | KAS-ECC-SSC, ML-KEM, KDA HKDF, CTR_DRBG | ephemeral key, Z, T: G, Z; AES key: G (stays in the module; seals) |
-| Decapsulate to an AEAD key | `seachest_kem_decapsulate_aead` | KAS-ECC-SSC, ML-KEM, KDA HKDF | private keys: E; Z, T: G, Z; AES key: G (stays in the module; opens only) |
+| Encapsulate | `seachest_kem_encapsulate` | KAS-ECC-SSC, ML-KEM, KDA one-step, CTR_DRBG | ephemeral key, Z, T: G, Z; derived key: G (output) |
+| Decapsulate | `seachest_kem_decapsulate` | KAS-ECC-SSC, ML-KEM, KDA one-step | private keys: E; Z, T: G, Z; derived key: G (output) |
+| Encapsulate to an AEAD key | `seachest_kem_encapsulate_aead` | KAS-ECC-SSC, ML-KEM, KDA one-step, CTR_DRBG | ephemeral key, Z, T: G, Z; AES key: G (stays in the module; seals) |
+| Decapsulate to an AEAD key | `seachest_kem_decapsulate_aead` | KAS-ECC-SSC, ML-KEM, KDA one-step | private keys: E; Z, T: G, Z; AES key: G (stays in the module; opens only) |
 
 ## 5. Software/firmware security
 
@@ -251,6 +261,7 @@ No claim is made. For information:
 | Entropy input (raw noise samples, conditioned output) | CSP | Seachest's CPU-jitter noise source, health-tested, conditioned with SHA-512 | never output | transient | after seeding |
 | DRBG state (Key, V) | CSP | SP 800-90A instantiate/reseed | never output | module handle | `seachest_zeroise`; process exit |
 | AES-256 keys | CSP | DRBG; derived by the KDA from a key establishment (`seachest_kem_*_aead`); or imported | entered in plaintext by import; never output | opaque key value | `seachest_aead_key_zeroise` |
+| CMAC keys | CSP | DRBG, or imported | entered in plaintext by import; never output | opaque key value | `seachest_cmac_key_zeroise` |
 | HMAC keys | CSP | DRBG, or imported | entered in plaintext by import; never output | opaque key value | `seachest_mac_key_zeroise` |
 | ECDSA and ECDH private keys | CSP | FIPS 186-5 A.4.2 from DRBG candidates | never output | opaque key value | `seachest_signing_key_zeroise`, `seachest_kem_key_zeroise` |
 | ECDH ephemeral private keys | CSP | as above | never output | transient | after use |
@@ -284,11 +295,14 @@ them.
 | SHA-384/512 | known answers |
 | SHA-3 | SHA3-256 and SHA3-512 known answers |
 | HMAC | HMAC-SHA-256/384/512 known answers |
+| One-step KDF | known answer (SHA-384, two hash blocks) |
 | HKDF | known answer (SHA-384) |
 | PBKDF2 | HMAC-SHA-512 and HMAC-SHA-256 known answers |
-| AES-256-GCM | encrypt and decrypt known answers |
+| AES-256-GCM | encrypt and decrypt known answers (they cover GMAC, which is GCM with no plaintext) |
+| AES-256-CMAC | NIST's sample (several blocks, so K2) and a one-block message (K1); a changed tag is refused |
 | CTR_DRBG | instantiate, reseed, generate, generate; second output compared (SP 800-90A §11.3), from NIST's ctrDRBG sample (AES-256, derivation function) |
 | ECDSA | P-384 with SHA-384 and P-256 with SHA-256: sign with a fixed k and compare; verify |
+| RSA verification | a 2048-bit PKCS#1 v1.5 SHA-256 signature from NIST's SigVer sample verifies, and with one bit changed does not |
 | ECDH | P-384 and P-256 shared-secret known answers |
 | ML-KEM | ML-KEM-1024 key generation, encapsulation and decapsulation known answers |
 | ML-DSA | ML-DSA-87 key generation, deterministic signature and verification known answers |
@@ -408,11 +422,12 @@ These are known gaps, stated so a laboratory and NIST see them up front.
    are not part of the tested configuration. The build intended for validation is
    `capstan native --x64`, which runs the compiler itself (`capstanc native`), whose loader
    applies the pins.
-9. **The key-establishment KDF's fixed info.** The KEM derivation is HKDF with fixed info
-   L (2 bytes) ‖ recipient public key ‖ ciphertext ‖ caller info. The KDA registration's
-   pattern is "uPartyInfo||vPartyInfo||l", which tests HKDF itself but not that encoding.
+9. **The key-establishment KDF's fixed info.** The KEM derivation is the one-step KDF with
+   fixed info label ‖ kind ‖ L (2 bytes) ‖ recipient public key ‖ ciphertext ‖ caller info.
+   The KDA OneStep registration's pattern is "uPartyInfo||vPartyInfo||l", which tests the
+   KDF itself but not that encoding.
    The laboratory should confirm whether the KEM's encoding needs its own KDA registration,
    or a different fixed-info layout. The same question applies to the AEAD-key services
-   (`seachest_kem_*_aead`), which use the same encoding under a different salt, and to whether
+   (`seachest_kem_*_aead`), which use the same encoding under a different label, and to whether
    IG C.H accepts the sender-seals, receiver-opens split as the module's count of the key's
    invocations.

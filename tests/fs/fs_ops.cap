@@ -1,0 +1,75 @@
+// std/fs host operations, driven by tests/fs/fs_ops.py, which builds the directory tree and
+// checks this output and the files left behind. The only argument is the root directory.
+void show(string label, int r) { println(label + " " + int_to_str(r)); }
+
+void read(Directory d, string label, string rel, int max) {
+    if (let t = dir_read(d, rel, max)) {
+        println(label + " ok " + int_to_str(t.len()) + " " + escape_log(t));
+    } else {
+        println(label + " none " + int_to_str(dir_error(d)));
+    }
+}
+
+void list(Directory d, string label, string rel, int max) {
+    if (let names = dir_list(d, rel, max)) {
+        println(label + " ok " + int_to_str(names.len()));
+        for (int i = 0; i < names.len(); i += 1) { println("  " + escape_log(names[i])); }
+    } else {
+        println(label + " none " + int_to_str(dir_error(d)));
+    }
+}
+
+int main() {
+    List<string> a = args(1, 4096, 4096);
+    if (a.len() != 1) { return 2; }
+    if (let d = host_directory(a[0], "read,write,create,list")) {
+        read(d, "read-plain", "plain.txt", 1024);
+        read(d, "read-nested", "sub/inner.txt", 1024);
+        read(d, "read-too-big", "plain.txt", 3);
+        read(d, "read-missing", "nope.txt", 1024);
+        read(d, "read-symlink-out", "escape", 1024);
+        read(d, "read-symlink-in", "link-to-plain", 1024);
+        read(d, "read-through-dirlink", "dirlink/inner.txt", 1024);
+        read(d, "read-dotdot", "sub/../plain.txt", 1024);
+        read(d, "read-absolute", "/etc/hostname", 1024);
+        read(d, "read-fifo", "fifo", 1024);
+        read(d, "read-hardlink", "hard.txt", 1024);
+        read(d, "read-directory", "sub", 1024);
+        show("write-replace", dir_write(d, "plain.txt", "replaced"));
+        read(d, "read-replaced", "plain.txt", 1024);
+        show("write-new", dir_write(d, "sub/new.txt", "fresh"));
+        show("write-through-symlink", dir_write(d, "link-to-plain", "x"));
+        show("write-into-dirlink", dir_write(d, "dirlink/x.txt", "x"));
+        show("create-new", dir_create(d, "made.txt", "made"));
+        show("create-existing", dir_create(d, "made.txt", "again"));
+        show("make-dir", dir_make(d, "newdir"));
+        show("make-existing", dir_make(d, "newdir"));
+        show("remove-file", dir_remove(d, "sub/new.txt"));
+        show("remove-dir", dir_remove(d, "newdir"));
+        show("remove-missing", dir_remove(d, "nope.txt"));
+        list(d, "list-root", "", 100);
+        list(d, "list-sub", "sub", 100);
+        list(d, "list-limit", "", 2);
+        if (let r = dir_sub(d, "sub", "read")) {
+            read(r, "sub-read", "inner.txt", 1024);
+            show("sub-write-denied", dir_write(r, "inner.txt", "no"));
+            list(r, "sub-list-denied", "", 10);
+            if (let _w = dir_sub(r, "deeper", "read,write")) { println("sub-widen allowed"); } else { println("sub-widen none " + int_to_str(dir_error(r))); }
+            host_close(d);
+            read(r, "sub-after-parent-closed", "inner.txt", 1024);
+        } else {
+            println("dir_sub none " + int_to_str(dir_error(d)));
+        }
+        read(d, "read-after-close", "made.txt", 1024);
+    } else {
+        println("no directory");
+        return 1;
+    }
+    if (let _bad = host_directory("relative/path", "read")) { println("relative root allowed"); } else { println("relative root none"); }
+    if (let ro = host_directory(a[0], "read")) {
+        show("readonly-write", dir_write(ro, "plain.txt", "no"));
+        show("readonly-create", dir_create(ro, "other.txt", "no"));
+        list(ro, "readonly-list", "", 10);
+    }
+    return 0;
+}

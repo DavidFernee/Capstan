@@ -1,0 +1,65 @@
+// spec: decl.generic
+// Generic structs (with methods) and generic functions, instantiated per type argument:
+// several parameters, nesting, optionals of instances and explicit type arguments at calls.
+struct Box<T> {
+    T value;
+    T get() { return self.value; }
+    void put(T v) { self.value = v; }
+}
+
+struct Pair<A, B> { A first; B second; }
+
+T first_of<T>(List<T> xs, T fallback) {
+    if (xs.len() == 0) { return fallback; }
+    return xs[0];
+}
+
+Pair<B, A> swap<A, B>(Pair<A, B> p) {
+    return new Pair<B, A>{first: p.second, second: p.first};
+}
+
+int main() {
+    Box<int> b = new Box<int>{value: 41};
+    b.put(b.get() + 1);
+    println(int_to_str(b.get()));
+    Box<string> s = new Box<string>{value: "hello"};
+    println(s.get());
+    List<string> names = new List<string>();
+    names.push("ada");
+    println(first_of<string>(names, "nobody"));
+    println(int_to_str(first_of<int>(new List<int>(), 7)));
+    Pair<int, string> p = new Pair<int, string>{first: 1, second: "one"};
+    Pair<string, int> q = swap<int, string>(p);
+    println(q.first + " " + int_to_str(q.second));
+    Box<Box<int>> nested = new Box<Box<int>>{value: b};
+    println(int_to_str(nested.get().get()));
+    Box<int>? maybe = none;
+    if (let _m = maybe) { println("some"); } else { println("none"); }
+    return 0;
+}
+
+// A generic stack built on List<T>, and a generic function over it.
+struct Stack<T> {
+    List<T> items;
+    void push(T v) { self.items.push(v); }
+    int size() { return self.items.len(); }
+    T top(T empty) {
+        if (self.items.len() == 0) { return empty; }
+        return self.items[self.items.len() - 1];
+    }
+}
+
+Stack<T> stack_of<T>(T a, T b) {
+    Stack<T> s = new Stack<T>{items: new List<T>()};
+    s.push(a);
+    s.push(b);
+    return s;
+}
+
+test "generic stack" {
+    Stack<string> s = stack_of<string>("x", "y");
+    assert(s.size() == 2);
+    assert(s.top("") == "y");
+    Stack<int> e = new Stack<int>{items: new List<int>()};
+    assert(e.top(-1) == -1);
+}

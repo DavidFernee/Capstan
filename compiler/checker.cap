@@ -7,6 +7,7 @@ const int MAX_GRANT_OBJECT_ROLES = 8;
 
 struct Checker {
     Ctx ctx;
+    bool net_ipv4;          // capstanc --net-ipv4: the IPv4 network family exists in this build
     Map<Node> structs;
     Map<Node> fns;
     Map<Node> policies;
@@ -2106,6 +2107,11 @@ List<string> builtin_names() {
     b.push("display_expect_fd"); b.push("display_read_fd");
     b.push("shm_create"); b.push("shm_write_pixels");
     b.push("host_boot_clock"); b.push("host_wall_clock"); b.push("boot_clock_now_ms"); b.push("wall_clock_read");
+    b.push("host_directory"); b.push("dir_sub"); b.push("dir_read"); b.push("dir_write"); b.push("dir_create");
+    b.push("dir_make"); b.push("dir_remove"); b.push("dir_list"); b.push("dir_error");
+    b.push("net_deadline_after"); b.push("net_deadline_left_ms");
+    b.push("host_tcp"); b.push("host_tcp4"); b.push("tcp_connect"); b.push("tcp_send"); b.push("tcp_receive"); b.push("net_status");
+    b.push("host_udp"); b.push("host_udp4"); b.push("udp_open"); b.push("udp_send"); b.push("udp_receive");
     return b;
 }
 
@@ -2130,6 +2136,30 @@ string banned_hint(string name) {
         return "CWE-338|predictable random numbers are not available; a secure random API is on the roadmap";
     }
     return "";
+}
+
+// A rights argument must be a literal fs_rights_ok accepts, so the authority is visible in review.
+void fs_check_rights(Checker c, string f, Node rights) {
+    if (!is_literal_str(rights) || !fs_rights_ok(rights.s)) {
+        error_at(c.ctx, rights, "CWE-732", f + "() rights must be a string literal of read, write, create and list, separated by commas (\"read,list\"), so the authority granted is visible in review");
+    }
+}
+
+// std/fs rights literal: read, write, create and list, comma-separated, each at most once.
+bool fs_rights_ok(string r) {
+    if (r.len() == 0) { return false; }
+    Map<int> seen = new Map<int>();
+    int start = 0;
+    for (int i = 0; i <= r.len(); i += 1) {
+        if (i == r.len() || r.at(i) == ',') {
+            string w = r.slice(start, i);
+            if (w != "read" && w != "write" && w != "create" && w != "list") { return false; }
+            if (seen.has(w)) { return false; }
+            seen.set(w, 1);
+            start = i + 1;
+        }
+    }
+    return true;
 }
 
 bool is_literal_str(Node e) {
@@ -2280,6 +2310,164 @@ Type check_call(Checker c, Node e) {
         if (f == "host_boot_clock") { return mk_wrap(TY_OPT, mk_named(TY_HOST, "BootClock")); }
         if (f == "host_wall_clock") { return mk_wrap(TY_OPT, mk_named(TY_HOST, "WallClock")); }
         return mk_wrap(TY_OPT, mk_named(TY_HOST, "MonotonicClock"));
+    }
+    // std/fs: directory capabilities (STDLIB-V06 P1). A Directory names one directory and its
+    // rights; every operation is relative to one, resolved beneath it by the kernel.
+    if (f == "host_directory") {
+        if (c.fn_name != "main" && !c.in_test) {
+            error_at(c.ctx, e, "CWE-250", "host_directory() issues host authority and may only be called in main or a test; pass the Directory to the code that needs it");
+        }
+        want_args(c, e, 0, 2, f);
+        if (n == 2) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_STR), "host_directory() root");
+            fs_check_rights(c, f, e.kids[1]);
+        }
+        return mk_wrap(TY_OPT, mk_named(TY_HOST, "Directory"));
+    }
+    if (f == "dir_sub") {
+        want_args(c, e, 0, 3, f);
+        if (n == 3) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), "dir_sub() directory");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), "dir_sub() relative path");
+            fs_check_rights(c, f, e.kids[2]);
+        }
+        return mk_wrap(TY_OPT, mk_named(TY_HOST, "Directory"));
+    }
+    if (f == "dir_read" || f == "dir_list") {
+        want_args(c, e, 0, 3, f);
+        if (n == 3) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), f + "() directory");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), f + "() relative path");
+            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), f + "() limit");
+        }
+        if (f == "dir_list") { return mk_wrap(TY_OPT, mk_wrap(TY_LIST, mk_type(TY_TAINT))); }
+        return mk_wrap(TY_OPT, mk_type(TY_TAINT));
+    }
+    if (f == "dir_write" || f == "dir_create") {
+        want_args(c, e, 0, 3, f);
+        if (n == 3) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), f + "() directory");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), f + "() relative path");
+            // Like write_file: trusted text only (CWE-20/CWE-116).
+            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_STR), f + "() data");
+        }
+        return mk_type(TY_INT);
+    }
+    if (f == "dir_make" || f == "dir_remove") {
+        want_args(c, e, 0, 2, f);
+        if (n == 2) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), f + "() directory");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), f + "() relative path");
+        }
+        return mk_type(TY_INT);
+    }
+    if (f == "dir_error") {
+        want_args(c, e, 0, 1, f);
+        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), "dir_error()"); }
+        return mk_type(TY_INT);
+    }
+    if (f == "host_tcp" || f == "host_tcp4" || f == "host_udp" || f == "host_udp4") {
+        // Issuer of network authority (docs/proposals/NETWORK-CLIENT-V0.1.md): main or a
+        // test only, and the address class it grants must be a literal, visible in review.
+        // IPv6 is the only family by default; IPv4 exists only in a --net-ipv4 build.
+        if ((f == "host_tcp4" || f == "host_udp4") && !c.net_ipv4) {
+            error_at(c.ctx, e, "", f + "() needs the IPv4 network family, which is not in this build: Capstan's network library is IPv6 only unless compiled with --net-ipv4 (Schooner allows no IPv4)");
+        }
+        if (c.fn_name != "main" && !c.in_test) {
+            error_at(c.ctx, e, "CWE-250", f + "() issues network authority and may only be called in main or a test; pass the authority to the code that needs it");
+        }
+        want_args(c, e, 0, 5, f);
+        if (n == 5) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_STR), f + "() address");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), f + "() port");
+            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), f + "() byte budget");
+            expect_type(c, e, ty_of(e.kids[3]), mk_type(TY_INT), f + "() live-connection budget");
+            Node reach = e.kids[4];
+            if (reach.k != N_STR || (reach.s != "public" && reach.s != "private" && reach.s != "loopback")) {
+                error_at(c.ctx, reach, "CWE-918", f + "() reach must be the literal \"public\", \"private\" or \"loopback\", so the address class it grants is fixed and visible in review");
+            }
+        }
+        if (f == "host_udp" || f == "host_udp4") { return mk_wrap(TY_OPT, mk_named(TY_HOST, "UdpAuthority")); }
+        return mk_wrap(TY_OPT, mk_named(TY_HOST, "TcpAuthority"));
+    }
+    if (f == "udp_open") {
+        want_args(c, e, 0, 1, f);
+        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "UdpAuthority"), "udp_open() authority"); }
+        return mk_named(TY_HOST, "UdpChannel");
+    }
+    if (f == "udp_send") {
+        want_args(c, e, 0, 3, f);
+        if (n == 3) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "UdpChannel"), "udp_send() channel");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), "udp_send() datagram");
+            expect_type(c, e, ty_of(e.kids[2]), mk_named(TY_HOST, "NetDeadline"), "udp_send() deadline");
+        }
+        return mk_type(TY_INT);
+    }
+    if (f == "net_deadline_after") {
+        want_args(c, e, 0, 2, f);
+        if (n == 2) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "MonotonicClock"), "net_deadline_after() clock");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "net_deadline_after() milliseconds");
+        }
+        return mk_named(TY_HOST, "NetDeadline");
+    }
+    if (f == "net_deadline_left_ms") {
+        want_args(c, e, 0, 1, f);
+        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "NetDeadline"), "net_deadline_left_ms()"); }
+        return mk_type(TY_INT);
+    }
+    if (f == "tcp_connect") {
+        want_args(c, e, 0, 2, f);
+        if (n == 2) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "TcpAuthority"), "tcp_connect() authority");
+            expect_type(c, e, ty_of(e.kids[1]), mk_named(TY_HOST, "NetDeadline"), "tcp_connect() deadline");
+        }
+        return mk_named(TY_HOST, "TcpStream");
+    }
+    if (f == "tcp_send") {
+        want_args(c, e, 0, 3, f);
+        if (n == 3) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "TcpStream"), "tcp_send() stream");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), "tcp_send() bytes");
+            expect_type(c, e, ty_of(e.kids[2]), mk_named(TY_HOST, "NetDeadline"), "tcp_send() deadline");
+        }
+        return mk_type(TY_INT);
+    }
+    if (f == "tcp_receive" || f == "udp_receive") {
+        want_args(c, e, 0, 3, f);
+        if (n == 3) {
+            if (f == "tcp_receive") {
+                expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "TcpStream"), "tcp_receive() stream");
+            } else {
+                expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "UdpChannel"), "udp_receive() channel");
+            }
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), f + "() byte limit");
+            expect_type(c, e, ty_of(e.kids[2]), mk_named(TY_HOST, "NetDeadline"), f + "() deadline");
+            // A remote peer chooses what it sends: the bound must be fixed in review (CWE-789).
+            // Raw network bytes reach only the network library (NS4 of #896): programs receive
+            // authenticated, parsed messages from lib/net/sealed.cap.
+            string here = c.ctx.files[e.file];
+            if (!path_in_dir(here, "lib/net/") && !path_in_dir(here, "tests/net/")) {
+                error_at(c.ctx, e, "CWE-20", f + "() gives raw network bytes and is reserved for the network library (lib/net/); receive authenticated messages through lib/net/sealed.cap");
+            }
+            Node mx = e.kids[1];
+            bool constant = mx.k == N_INT || (mx.k == N_VAR && c.const_types.has(mx.s));
+            if (!constant) {
+                error_at(c.ctx, mx, "CWE-789", f + "() byte limit must be an integer literal or a named constant, so the bound is fixed and visible in review");
+            }
+        }
+        return mk_wrap(TY_OPT, mk_type(TY_TAINT));
+    }
+    if (f == "net_status") {
+        want_args(c, e, 0, 1, f);
+        if (n == 1) {
+            Type t = ty_of(e.kids[0]);
+            if (t.k != TY_ERR && !(t.k == TY_HOST && (t.name == "TcpStream" || t.name == "UdpChannel"))) {
+                error_at(c.ctx, e, "", "net_status() expects a TcpStream or UdpChannel, found " + type_str(t));
+            }
+        }
+        return mk_type(TY_INT);
     }
     if (f == "host_close") {
         want_args(c, e, 0, 1, f);
@@ -2879,6 +3067,12 @@ void check_stmt(Checker c, Node s) {
         if (ex.k == N_CALL && (ex.s == "write_file" || ex.s == "write_html_file" || ex.s == "write_log_file" || ex.s == "write_csv_file")) {
             warn_at(c.ctx, s, "CWE-252", "result of " + ex.s + "() is ignored; check whether the write succeeded");
         }
+        if (ex.k == N_CALL && (ex.s == "dir_write" || ex.s == "dir_create" || ex.s == "dir_make" || ex.s == "dir_remove")) {
+            warn_at(c.ctx, s, "CWE-252", "result of " + ex.s + "() is ignored; a negative result means nothing was changed");
+        }
+        if (ex.k == N_CALL && (ex.s == "tcp_send" || ex.s == "udp_send")) {
+            warn_at(c.ctx, s, "CWE-252", "result of " + ex.s + "() is ignored; a negative HostError means the bytes were not all sent");
+        }
         if (ex.k == N_CALL && ex.s == "display_expect_fd") {
             warn_at(c.ctx, s, "CWE-252", "result of display_expect_fd() is ignored; a negative HostError means no descriptor will be accepted");
         }
@@ -3135,7 +3329,7 @@ void check_policy(Checker c, Node p) {
 
 Checker new_checker(Ctx ctx) {
     return new Checker{
-        ctx: ctx, structs: new Map<Node>(), fns: new Map<Node>(), policies: new Map<Node>(),
+        ctx: ctx, net_ipv4: false, structs: new Map<Node>(), fns: new Map<Node>(), policies: new Map<Node>(),
         policy_ids: new Map<int>(), consts: new Map<Node>(), const_types: new Map<Type>(),
         scopes: new List<Map<Type>>(), depth: 0, ret: mk_type(TY_VOID), loops: 0,
         in_test: false, in_policy: false, denials: new Map<int>(), asserts: 0,
@@ -3277,7 +3471,924 @@ void check_fn(Checker c, Node f) {
     }
 }
 
+// ---- generics: monomorphisation -------------------------------------------------
+// Generic structs and functions are instantiated, before any other check, into ordinary
+// declarations named after their type arguments: `Box<int>` becomes struct `Box__int`, its
+// method `get` becomes `Box__int__get`, `first<string>` becomes `first__string`. Everything after
+// this pass (every security check, both backends, the language server) sees only concrete
+// declarations, so each instance is checked exactly as if it had been written out by hand.
+// Limits: type arguments are explicit at calls (no inference yet); a generic declaration that is
+// at most MAX_INSTANCES_PER_GENERIC instances of each generic (MAX_GENERIC_INSTANCES in all),
+// nested at most MAX_GENERIC_DEPTH deep (CWE-400: polymorphic recursion would otherwise never
+// end). The per-generic and depth limits are V0.5-DESIGN.md section 4's.
+
+const int MAX_INSTANCES_PER_GENERIC = 256;
+const int MAX_GENERIC_INSTANCES = 4096;
+const int MAX_GENERIC_DEPTH = 32;
+
+struct Mono {
+    Ctx ctx;
+    Map<Node> gstructs;          // generic struct and enum name -> declaration
+    Map<Node> gfns;              // generic function (and generic-struct method) name -> declaration
+    Map<string> made;            // instance name -> structural key of its arguments
+    Map<int> per_generic;        // generic name -> instances made of it
+    Map<int> concrete;           // names of non-generic declarations
+    Map<Node> decl_of;           // concrete declarations (and instances) by name, for inference
+    Map<string> inst_generic;    // instance name -> its generic declaration's name
+    Map<List<Type>> inst_args;   // instance name -> its type arguments
+    Map<string> display;         // instance name -> how diagnostics write it (`Box<int>`, `Box<int>.get`)
+    Map<int> temp;               // placeholder types and instances made from them: checked, then dropped
+    List<Node> out;
+    List<Node> work;             // instances still to rewrite
+    int count;
+}
+
+int type_param_count(Node d) {
+    int n = 0;
+    for (int i = 0; i < d.kids.len(); i += 1) {
+        if (d.kids[i].k == N_TYPEARG) { n += 1; }
+    }
+    return n;
+}
+
+List<string> type_param_names(Node d) {
+    List<string> out = new List<string>();
+    for (int i = 0; i < d.kids.len(); i += 1) {
+        if (d.kids[i].k == N_TYPEARG) { out.push(d.kids[i].s); }
+    }
+    return out;
+}
+
+// Structural key and readable name of a type, for instance names and messages.
+string type_key(Type t) {
+    string out = int_to_str(t.k) + ":" + t.name;
+    if (t.args.len() == 0) { return out; }
+    out = out + "<";
+    for (int i = 0; i < t.args.len(); i += 1) {
+        if (i > 0) { out = out + ","; }
+        out = out + type_key(t.args[i]);
+    }
+    return out + ">";
+}
+
+string mangle(Type t) {
+    if (t.k == TY_INT) { return "int"; }
+    if (t.k == TY_BOOL) { return "bool"; }
+    if (t.k == TY_STR) { return "string"; }
+    if (t.k == TY_TAINT) { return "Tainted"; }
+    if (t.k == TY_SECRET) { return "Secret"; }
+    if (t.k == TY_HTML) { return "Html"; }
+    if (t.k == TY_LOG) { return "LogText"; }
+    if (t.k == TY_CSV) { return "CsvText"; }
+    if (t.k == TY_LIST && t.args.len() == 1) { return "List__" + mangle(t.args[0]); }
+    if (t.k == TY_MAP && t.args.len() == 1) { return "Map__" + mangle(t.args[0]); }
+    if (t.k == TY_OPT && t.args.len() == 1) { return "Opt__" + mangle(t.args[0]); }
+    if (t.k == TY_GRANT) { return "Grant__" + t.name; }
+    return t.name;
+}
+
+int type_depth(Type t) {
+    int d = 0;
+    for (int i = 0; i < t.args.len(); i += 1) {
+        int a = type_depth(t.args[i]);
+        if (a > d) { d = a; }
+    }
+    return d + 1;
+}
+
+Type copy_type(Type t) {
+    Type out = mk_named(t.k, t.name);
+    for (int i = 0; i < t.args.len(); i += 1) { out.args.push(copy_type(t.args[i])); }
+    return out;
+}
+
+// Substitute type parameters (by name) in a type.
+Type subst_type(Type t, List<string> names, List<Type> args) {
+    if (t.k == TY_STRUCT && t.args.len() == 0) {
+        for (int i = 0; i < names.len(); i += 1) {
+            if (names[i] == t.name) { return copy_type(args[i]); }
+        }
+    }
+    Type out = mk_named(t.k, t.name);
+    for (int j = 0; j < t.args.len(); j += 1) { out.args.push(subst_type(t.args[j], names, args)); }
+    return out;
+}
+
+// A deep copy of a declaration with its type parameters replaced; N_TYPEARG parameters dropped.
+Node subst_node(Mono m, Node n, List<string> names, List<Type> args) {
+    Node out = mk_node(n.k, n.file, n.line);
+    out.s = n.s;
+    out.s2 = n.s2;
+    out.s3 = n.s3;
+    out.n = n.n;
+    out.col = n.col;
+    if (let t = n.ty) { out.ty = subst_type(t, names, args); }
+    if (n.k == N_NEW || n.k == N_CALL) {
+        for (int i = 0; i < names.len(); i += 1) {
+            if (names[i] == n.s) { error_at(m.ctx, n, "CAP-GENERIC", "type parameter '" + n.s + "' cannot be constructed or called"); }
+        }
+    }
+    for (int k = 0; k < n.kids.len(); k += 1) {
+        Node kid = n.kids[k];
+        if (kid.k == N_TYPEARG && kid.s != "") { continue; }
+        out.kids.push(subst_node(m, kid, names, args));
+    }
+    return out;
+}
+
+string generic_display(string name, List<Type> args) {
+    string out = name + "<";
+    for (int i = 0; i < args.len(); i += 1) {
+        if (i > 0) { out = out + ", "; }
+        out = out + type_str(args[i]);
+    }
+    return out + ">";
+}
+
+string instance_name(string name, List<Type> args) {
+    string out = name;
+    for (int i = 0; i < args.len(); i += 1) { out = out + "__" + mangle(args[i]); }
+    return out;
+}
+
+// Record an instance; false if it exists already (or cannot be made).
+bool claim_instance(Mono m, Node at, string generic, string inst, string display, List<Type> args) {
+    string key = "";
+    for (int i = 0; i < args.len(); i += 1) { key = key + type_key(args[i]) + ";"; }
+    if (let prev = m.made.get(inst)) {
+        if (prev != key) {
+            error_at(m.ctx, at, "CAP-GENERIC", display + " would be named '" + inst + "', like another instance; rename one of the types");
+        }
+        return false;
+    }
+    if (m.concrete.has(inst)) {
+        error_at(m.ctx, at, "CAP-GENERIC", display + " would be named '" + inst + "', which is already declared; rename that declaration");
+        return false;
+    }
+    for (int j = 0; j < args.len(); j += 1) {
+        if (type_depth(args[j]) > MAX_GENERIC_DEPTH) {
+            error_at(m.ctx, at, "CWE-400", display + " nests type arguments more than " + int_to_str(MAX_GENERIC_DEPTH) + " deep (a generic that instantiates itself with a larger type never ends)");
+            return false;
+        }
+    }
+    int mine = 0;
+    if (let have = m.per_generic.get(generic)) { mine = have; }
+    if (mine >= MAX_INSTANCES_PER_GENERIC) {
+        error_at(m.ctx, at, "CWE-400", "more than " + int_to_str(MAX_INSTANCES_PER_GENERIC) + " instances of '" + generic + "'");
+        return false;
+    }
+    if (m.count >= MAX_GENERIC_INSTANCES) {
+        error_at(m.ctx, at, "CWE-400", "more than " + int_to_str(MAX_GENERIC_INSTANCES) + " generic instances");
+        return false;
+    }
+    m.per_generic.set(generic, mine + 1);
+    m.count += 1;
+    m.made.set(inst, key);
+    for (int p = 0; p < args.len(); p += 1) {
+        if (mentions_placeholder(m, args[p])) { m.temp.set(inst, 1); }
+    }
+    return true;
+}
+
+bool mentions_placeholder(Mono m, Type t) {
+    if (t.k == TY_STRUCT && m.temp.has(t.name)) { return true; }
+    for (int i = 0; i < t.args.len(); i += 1) {
+        if (mentions_placeholder(m, t.args[i])) { return true; }
+    }
+    return false;
+}
+
+// The type standing for type parameter `name` while a generic is checked for every T: a struct
+// with no fields, so the body can store, pass, return and collect it but nothing else (no
+// arithmetic, comparison, printing, fields or construction).
+Type placeholder_type(Mono m, Node at, string name) {
+    string pname = "TypeParam__" + name;
+    if (!m.temp.has(pname)) {
+        if (m.concrete.has(pname)) {
+            error_at(m.ctx, at, "CAP-GENERIC", "'" + pname + "' is reserved for checking generics; rename that declaration");
+        }
+        Node st = mk_node(N_STRUCT, at.file, at.line);
+        st.s = pname;
+        m.temp.set(pname, 1);
+        m.display.set(pname, name);
+        m.decl_of.set(pname, st);
+        m.out.push(st);
+    }
+    return mk_named(TY_STRUCT, pname);
+}
+
+bool is_generic_method(Mono m, Node f) {
+    if (f.k != N_FN || f.n == 0 || f.kids[0].s != "self") { return false; }
+    return m.gstructs.has(ty_of(f.kids[0]).name);
+}
+
+bool arity_ok(Mono m, Node at, Node d, string name, int given) {
+    int want = type_param_count(d);
+    if (want != given) {
+        error_at(m.ctx, at, "CAP-GENERIC", "'" + name + "' takes " + int_to_str(want) + " type argument(s), not " + int_to_str(given));
+        return false;
+    }
+    return true;
+}
+
+string instantiate_struct(Mono m, Node at, string name, List<Type> args) {
+    if (let d = m.gstructs.get(name)) {
+        if (!arity_ok(m, at, d, name, args.len())) { return name; }
+        string inst = instance_name(name, args);
+        if (claim_instance(m, at, name, inst, generic_display(name, args), args)) {
+            List<string> names = type_param_names(d);
+            Node copy = subst_node(m, d, names, args);
+            copy.s = inst;
+            m.out.push(copy);
+            m.work.push(copy);
+            m.decl_of.set(inst, copy);
+            m.inst_generic.set(inst, name);
+            m.inst_args.set(inst, args);
+            m.display.set(inst, generic_display(name, args));
+            // Its methods: Box__get becomes Box__int__get.
+            List<string> fnames = m.gfns.keys();
+            for (int i = 0; i < fnames.len(); i += 1) {
+                Node f = d;
+                if (let gf = m.gfns.get(fnames[i])) { f = gf; }
+                if (f.k == N_FN && f.n > 0 && f.kids[0].s == "self" && fnames[i].len() > name.len() + 2 && fnames[i].slice(0, name.len() + 2) == name + "__") {
+                    Type st = ty_of(f.kids[0]);
+                    if (st.name == name) {
+                        Node mc = subst_node(m, f, type_param_names(f), args);
+                        mc.s = inst + fnames[i].slice(name.len(), fnames[i].len());
+                        m.out.push(mc);
+                        m.work.push(mc);
+                        m.decl_of.set(mc.s, mc);
+                        if (m.temp.has(inst)) { m.temp.set(mc.s, 1); }
+                        m.display.set(mc.s, generic_display(name, args) + "." + fnames[i].slice(name.len() + 2, fnames[i].len()));
+                    }
+                }
+            }
+        }
+        return inst;
+    }
+    error_at(m.ctx, at, "CAP-GENERIC", "'" + name + "' is not a generic struct or enum; it takes no type arguments");
+    return name;
+}
+
+string instantiate_fn(Mono m, Node at, string name, List<Type> args) {
+    if (let d = m.gfns.get(name)) {
+        if (!arity_ok(m, at, d, name, args.len())) { return name; }
+        string inst = instance_name(name, args);
+        if (claim_instance(m, at, name, inst, generic_display(name, args), args)) {
+            Node copy = subst_node(m, d, type_param_names(d), args);
+            copy.s = inst;
+            m.out.push(copy);
+            m.work.push(copy);
+            m.decl_of.set(inst, copy);
+            m.display.set(inst, generic_display(name, args));
+        }
+        return inst;
+    }
+    error_at(m.ctx, at, "CAP-GENERIC", "'" + name + "' is not a generic function; it takes no type arguments");
+    return name;
+}
+
+// Replace generic types in t by their instances, innermost first.
+void mono_type(Mono m, Node at, Type t) {
+    for (int i = 0; i < t.args.len(); i += 1) { mono_type(m, at, t.args[i]); }
+    if (t.k == TY_STRUCT) {
+        if (t.args.len() > 0) {
+            t.name = instantiate_struct(m, at, t.name, t.args);
+            t.args = new List<Type>();
+        } else if (m.gstructs.has(t.name)) {
+            error_at(m.ctx, at, "CAP-GENERIC", "generic type '" + t.name + "' needs type arguments, for example " + t.name + "<int>");
+        }
+    }
+}
+
+bool has_type_args(Node n) {
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        if (n.kids[i].k == N_TYPEARG) { return true; }
+    }
+    return false;
+}
+
+List<Type> take_type_args(Mono m, Node n) {
+    List<Type> args = new List<Type>();
+    List<Node> keep = new List<Node>();
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        Node kid = n.kids[i];
+        if (kid.k == N_TYPEARG) {
+            Type t = ty_of(kid);
+            mono_type(m, kid, t);
+            args.push(t);
+        } else {
+            keep.push(kid);
+        }
+    }
+    n.kids = keep;
+    return args;
+}
+
+void mono_node(Mono m, Node n, int depth) {
+    if (depth > 10000) { return; }
+    if (let t = n.ty) { mono_type(m, n, t); }
+    if ((n.k == N_CALL || n.k == N_NEW) && (has_type_args(n) || m.gfns.has(n.s) || m.gstructs.has(n.s))) {
+        List<Type> args = take_type_args(m, n);
+        if (args.len() > 0) {
+            if (n.k == N_CALL) { n.s = instantiate_fn(m, n, n.s, args); }
+            else { n.s = instantiate_struct(m, n, n.s, args); }
+        } else if (n.k == N_CALL && m.gfns.has(n.s)) {
+            error_at(m.ctx, n, "CAP-GENERIC", "generic function '" + n.s + "' needs explicit type arguments, for example " + n.s + "<int>(...)");
+        } else if (n.k == N_NEW && m.gstructs.has(n.s)) {
+            error_at(m.ctx, n, "CAP-GENERIC", "generic struct '" + n.s + "' needs type arguments, for example new " + n.s + "<int>{...}");
+        }
+    }
+    if (n.k == N_VAR && has_type_args(n)) {
+        List<Type> eargs = take_type_args(m, n);
+        n.s = instantiate_struct(m, n, n.s, eargs);
+    } else if (n.k == N_VAR && m.gstructs.has(n.s)) {
+        error_at(m.ctx, n, "CAP-GENERIC", "generic enum '" + n.s + "' needs type arguments, for example " + n.s + "<int>.Variant(...)");
+    }
+    for (int k = 0; k < n.kids.len(); k += 1) { mono_node(m, n.kids[k], depth + 1); }
+}
+
+// ---- generics: inferring type arguments ---------------------------------------
+// A call to a generic function without type arguments, and a value of a generic enum without
+// them (`Option.Some(3)`, `Option.Nothing`), get them from what this pass can see before type
+// checking: the types of literals, locals, parameters, fields, method and function results,
+// collection operations and common builtins, and the type the value is expected to have (a
+// declaration's type, the function's return type, a parameter's type). Each type parameter
+// must be determined, consistently; otherwise the error asks for explicit type arguments.
+
+struct MonoEnv {
+    List<Map<Type>> scopes;
+    Type ret;
+    bool has_ret;
+}
+
+Type? env_lookup(MonoEnv env, string name) {
+    for (int i = env.scopes.len() - 1; i >= 0; i -= 1) {
+        if (let t = env.scopes[i].get(name)) { return t; }
+    }
+    return none;
+}
+
+bool env_has(MonoEnv env, string name) {
+    for (int i = env.scopes.len() - 1; i >= 0; i -= 1) {
+        if (env.scopes[i].has(name)) { return true; }
+    }
+    return false;
+}
+
+void env_declare(MonoEnv env, string name, Type t) {
+    if (env.scopes.len() > 0) { env.scopes[env.scopes.len() - 1].set(name, t); }
+}
+
+// The generic declaration and arguments an instance name stands for, if it is one.
+// One spelling for a type: `Box<int>` (not yet rewritten) and `Box__int` (rewritten) are the
+// same instance, so both become `Box__int`.
+Type canon_type(Mono m, Type t) {
+    Type out = mk_named(t.k, t.name);
+    List<Type> args = new List<Type>();
+    for (int i = 0; i < t.args.len(); i += 1) { args.push(canon_type(m, t.args[i])); }
+    if (t.k == TY_STRUCT && args.len() > 0 && m.gstructs.has(t.name)) {
+        out.name = instance_name(t.name, args);
+        return out;
+    }
+    out.args = args;
+    return out;
+}
+
+bool same_type(Mono m, Type a, Type b) {
+    return type_key(canon_type(m, a)) == type_key(canon_type(m, b));
+}
+
+// Bind names in `pattern` by matching it against `actual`; false on a conflict.
+bool unify(Mono m, Type pattern, Type actual, List<string> names, List<Type> vals, List<bool> bound, int depth) {
+    if (depth > 32) { return false; }
+    if (pattern.k == TY_STRUCT && pattern.args.len() == 0) {
+        for (int i = 0; i < names.len(); i += 1) {
+            if (names[i] == pattern.name) {
+                if (actual.k == TY_NONE || actual.k == TY_ERR) { return true; }
+                if (bound[i]) { return same_type(m, vals[i], actual); }
+                vals[i] = canon_type(m, actual);
+                bound[i] = true;
+                return true;
+            }
+        }
+    }
+    if (pattern.k == TY_OPT && actual.k != TY_OPT && pattern.args.len() == 1) {
+        if (actual.k == TY_NONE) { return true; }
+        return unify(m, pattern.args[0], actual, names, vals, bound, depth + 1);
+    }
+    if (pattern.k == TY_STRUCT && pattern.args.len() > 0 && actual.k == TY_STRUCT) {
+        if (let g = m.inst_generic.get(actual.name)) {
+            if (let iargs = m.inst_args.get(actual.name)) {
+                if (g != pattern.name || iargs.len() != pattern.args.len()) { return false; }
+                for (int a = 0; a < iargs.len(); a += 1) {
+                    if (!unify(m, pattern.args[a], iargs[a], names, vals, bound, depth + 1)) { return false; }
+                }
+                return true;
+            }
+        }
+        // Not rewritten yet: `Option<string>` against `Option<T>`.
+        if (actual.name != pattern.name || actual.args.len() != pattern.args.len()) { return false; }
+        for (int s2 = 0; s2 < actual.args.len(); s2 += 1) {
+            if (!unify(m, pattern.args[s2], actual.args[s2], names, vals, bound, depth + 1)) { return false; }
+        }
+        return true;
+    }
+    if (pattern.k != actual.k) {
+        // A struct name in the pattern may be an enum in the actual type (the parser cannot tell).
+        if (!((pattern.k == TY_STRUCT && actual.k == TY_ENUM) || (pattern.k == TY_ENUM && actual.k == TY_STRUCT))) { return false; }
+    }
+    if (pattern.args.len() != actual.args.len()) { return false; }
+    for (int j = 0; j < pattern.args.len(); j += 1) {
+        if (!unify(m, pattern.args[j], actual.args[j], names, vals, bound, depth + 1)) { return false; }
+    }
+    return true;
+}
+
+Node? concrete_decl(Mono m, string name) {
+    return m.decl_of.get(name);
+}
+
+Type? mono_field_type(Mono m, string sname, string field) {
+    if (let d = concrete_decl(m, sname)) {
+        if (d.k == N_STRUCT) {
+            for (int i = 0; i < d.kids.len(); i += 1) {
+                if (d.kids[i].k == N_FIELD && d.kids[i].s == field) { return ty_of(d.kids[i]); }
+            }
+        }
+    }
+    return none;
+}
+
+Type? builtin_result(string f) {
+    if (f == "int_to_str" || f == "char_str" || f == "escape_c" || f == "escape_json" || f == "trust" || f == "to_text") { return mk_type(TY_STR); }
+    if (f == "read_line" || f == "read_file" || f == "read_bytes") { return mk_wrap(TY_OPT, mk_type(TY_TAINT)); }
+    if (f == "taint" || f == "taint_char") { return mk_type(TY_TAINT); }
+    if (f == "validate_int" || f == "validate_range") { return mk_wrap(TY_OPT, mk_type(TY_INT)); }
+    if (f == "validate_ident" || f == "validate_path") { return mk_wrap(TY_OPT, mk_type(TY_STR)); }
+    if (f == "escape_html") { return mk_type(TY_HTML); }
+    if (f == "escape_log") { return mk_type(TY_LOG); }
+    if (f == "escape_csv") { return mk_type(TY_CSV); }
+    if (f == "wrapping_add" || f == "wrapping_sub" || f == "wrapping_mul" || f == "wrapping_shl") { return mk_type(TY_INT); }
+    return none;
+}
+
+bool texty(Type t) {
+    return t.k == TY_STR || t.k == TY_TAINT || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV;
+}
+
+// Infer and instantiate a generic call written without type arguments.
+string infer_call(Mono m, Node call, List<Type> arg_types, List<bool> arg_known, Type? expected) {
+    if (let d = m.gfns.get(call.s)) {
+        List<string> names = type_param_names(d);
+        List<Type> vals = new List<Type>();
+        List<bool> bound = new List<bool>();
+        for (int i = 0; i < names.len(); i += 1) {
+            vals.push(mk_type(TY_ERR));
+            bound.push(false);
+        }
+        bool ok = call.kids.len() == d.n;
+        for (int a = 0; a < call.kids.len() && a < d.n && ok; a += 1) {
+            if (arg_known[a]) { ok = unify(m, ty_of(d.kids[a]), arg_types[a], names, vals, bound, 0); }
+        }
+        // V0.5-DESIGN.md section 2: a function's type arguments come from its value arguments
+        // only; anything they leave open is written explicitly.
+        bool all = ok;
+        for (int b = 0; b < bound.len(); b += 1) {
+            if (!bound[b]) { all = false; }
+        }
+        if (all) { return instantiate_fn(m, call, call.s, vals); }
+        error_at(m.ctx, call, "CAP-GENERIC", "cannot infer the type arguments of generic function '" + call.s + "' from its arguments; write them, for example " + call.s + "<int>(...)");
+    }
+    return call.s;
+}
+
+// The generic enum a value names, made concrete from its expected type or payload.
+void infer_enum_value(Mono m, Node e, Node base, List<Type> payload, List<bool> known, Type? expected) {
+    if (let d = m.gstructs.get(base.s)) {
+        if (d.k != N_ENUM) { return; }
+        List<string> names = type_param_names(d);
+        List<Type> vals = new List<Type>();
+        List<bool> bound = new List<bool>();
+        for (int i = 0; i < names.len(); i += 1) {
+            vals.push(mk_type(TY_ERR));
+            bound.push(false);
+        }
+        bool ok = true;
+        if (let want = expected) {
+            Type raw = want;
+            if (raw.k == TY_OPT && raw.args.len() == 1) { raw = raw.args[0]; }
+            if (raw.k == TY_STRUCT && raw.name == base.s && raw.args.len() == names.len()) {
+                for (int ra = 0; ra < raw.args.len(); ra += 1) {
+                    vals[ra] = canon_type(m, raw.args[ra]);
+                    bound[ra] = true;
+                }
+            }
+            Type w = canon_type(m, want);
+            if (w.k == TY_OPT && w.args.len() == 1) { w = w.args[0]; }
+            if (let g = m.inst_generic.get(w.name)) {
+                if (let iargs = m.inst_args.get(w.name)) {
+                    if (g == base.s && iargs.len() == names.len()) {
+                        for (int a = 0; a < iargs.len(); a += 1) {
+                            vals[a] = copy_type(iargs[a]);
+                            bound[a] = true;
+                        }
+                    }
+                }
+            }
+        }
+        // The variant's payload types can bind what the expected type did not.
+        for (int v = 0; v < d.kids.len() && ok; v += 1) {
+            Node vn = d.kids[v];
+            if (vn.k == N_VARIANT && vn.s == e.s) {
+                for (int f = 0; f < vn.kids.len() && f < payload.len() && ok; f += 1) {
+                    if (known[f]) { ok = unify(m, ty_of(vn.kids[f]), payload[f], names, vals, bound, 0); }
+                }
+            }
+        }
+        bool all = ok;
+        for (int b = 0; b < bound.len(); b += 1) {
+            if (!bound[b]) { all = false; }
+        }
+        if (all) {
+            base.s = instantiate_struct(m, base, base.s, vals);
+            return;
+        }
+        error_at(m.ctx, base, "CAP-GENERIC", "cannot infer the type arguments of generic enum '" + base.s + "' here; write them, for example " + base.s + "<int>." + e.s);
+    }
+}
+
+// Rewrite an expression (post-order) and return its type where this pass can tell it.
+Type? mono_expr(Mono m, MonoEnv env, Node e, Type? expected, int depth) {
+    if (depth > 2000) { return none; }
+    if (let t = e.ty) { mono_type(m, e, t); }
+    int k = e.k;
+    if (k == N_INT) { return mk_type(TY_INT); }
+    if (k == N_STR) { return mk_type(TY_STR); }
+    if (k == N_BOOL) { return mk_type(TY_BOOL); }
+    if (k == N_NONE) { return mk_type(TY_NONE); }
+    if (k == N_VAR) {
+        if (has_type_args(e)) {
+            List<Type> eargs = take_type_args(m, e);
+            e.s = instantiate_struct(m, e, e.s, eargs);
+            return none;
+        }
+        if (m.gstructs.has(e.s) && !env_has(env, e.s)) {
+            error_at(m.ctx, e, "CAP-GENERIC", "generic enum '" + e.s + "' needs type arguments, for example " + e.s + "<int>.Variant(...)");
+            return none;
+        }
+        if (let lt = env_lookup(env, e.s)) { return lt; }
+        if (let cd = concrete_decl(m, e.s)) {
+            if (cd.k == N_CONST) { return ty_of(cd); }
+        }
+        return none;
+    }
+    // `Option.Nothing` and `Option.Some(x)` without type arguments.
+    bool enum_value = (k == N_GETF || k == N_METHOD) && e.kids.len() > 0 && e.kids[0].k == N_VAR
+        && !has_type_args(e.kids[0]) && m.gstructs.has(e.kids[0].s) && !env_has(env, e.kids[0].s);
+    if (enum_value) {
+        List<Type> pts = new List<Type>();
+        List<bool> pknown = new List<bool>();
+        for (int pi = 1; pi < e.kids.len(); pi += 1) {
+            if (let pt = mono_expr(m, env, e.kids[pi], none, depth + 1)) { pts.push(pt); pknown.push(true); }
+            else { pts.push(mk_type(TY_ERR)); pknown.push(false); }
+        }
+        infer_enum_value(m, e, e.kids[0], pts, pknown, expected);
+        return mk_named(TY_STRUCT, e.kids[0].s);
+    }
+    if (k == N_CALL) {
+        List<Type> targs = take_type_args(m, e);
+        Node? callee = none;
+        if (targs.len() > 0) {
+            e.s = instantiate_fn(m, e, e.s, targs);
+        }
+        if (let fd0 = concrete_decl(m, e.s)) { callee = fd0; }
+        List<Type> ats = new List<Type>();
+        List<bool> aknown = new List<bool>();
+        for (int a = 0; a < e.kids.len(); a += 1) {
+            Type? want = none;
+            if (let cd2 = callee) {
+                if (cd2.k == N_FN && a < cd2.n) { want = ty_of(cd2.kids[a]); }
+            }
+            if (let at = mono_expr(m, env, e.kids[a], want, depth + 1)) { ats.push(at); aknown.push(true); }
+            else { ats.push(mk_type(TY_ERR)); aknown.push(false); }
+        }
+        if (targs.len() == 0 && m.gfns.has(e.s)) { e.s = infer_call(m, e, ats, aknown, expected); }
+        if (let fd = concrete_decl(m, e.s)) {
+            if (fd.k == N_FN) { return ty_of(fd); }
+        }
+        return builtin_result(e.s);
+    }
+    if (k == N_NEW) {
+        List<Type> nargs = take_type_args(m, e);
+        if (nargs.len() > 0) { e.s = instantiate_struct(m, e, e.s, nargs); }
+        else if (m.gstructs.has(e.s)) {
+            error_at(m.ctx, e, "CAP-GENERIC", "generic struct '" + e.s + "' needs type arguments, for example new " + e.s + "<int>{...}");
+        }
+        for (int ni = 0; ni < e.kids.len(); ni += 1) {
+            Node init = e.kids[ni];
+            Type? fwant = mono_field_type(m, e.s, init.s);
+            for (int nk = 0; nk < init.kids.len(); nk += 1) { mono_expr(m, env, init.kids[nk], fwant, depth + 1); }
+        }
+        return mk_named(TY_STRUCT, e.s);
+    }
+    if (k == N_NEWLIST || k == N_NEWMAP) {
+        if (let lt2 = e.ty) { return lt2; }
+        return none;
+    }
+    // Everything else: rewrite the operands, then work out the result where possible.
+    List<Type> kts = new List<Type>();
+    List<bool> kknown = new List<bool>();
+    for (int c = 0; c < e.kids.len(); c += 1) {
+        if (let kt = mono_expr(m, env, e.kids[c], none, depth + 1)) { kts.push(kt); kknown.push(true); }
+        else { kts.push(mk_type(TY_ERR)); kknown.push(false); }
+    }
+    if (k == N_NOT) { return mk_type(TY_BOOL); }
+    if (k == N_NEG || k == N_BNOT) { return mk_type(TY_INT); }
+    if (k == N_AUTHORIZE) { return mk_wrap(TY_OPT, mk_named(TY_GRANT, e.s)); }
+    if (k == N_BIN) {
+        if (e.s == "&&" || e.s == "||" || (e.s == "==" || e.s == "!=" || e.s == "<" || e.s == "<=" || e.s == ">" || e.s == ">=")) { return mk_type(TY_BOOL); }
+        if (e.s == "+" && kknown.len() == 2 && kknown[0] && texty(kts[0])) { return kts[0]; }
+        if (e.s == "+" && kknown.len() == 2 && kknown[1] && texty(kts[1])) { return kts[1]; }
+        return mk_type(TY_INT);
+    }
+    if (kknown.len() == 0 || !kknown[0]) { return none; }
+    Type base = kts[0];
+    if (k == N_GETF && base.k == TY_STRUCT) { return mono_field_type(m, base.name, e.s); }
+    if (k == N_INDEX) {
+        if ((base.k == TY_LIST || base.k == TY_MAP) && base.args.len() == 1) { return base.args[0]; }
+        return none;
+    }
+    if (k == N_METHOD) {
+        string mn = e.s;
+        if (mn == "len") { return mk_type(TY_INT); }
+        if (texty(base)) {
+            if (mn == "at") { return mk_type(TY_INT); }
+            if (mn == "slice") { return base; }
+        }
+        if (base.k == TY_LIST && base.args.len() == 1) {
+            if (mn == "pop" || mn == "remove_at") { return base.args[0]; }
+            return none;
+        }
+        if (base.k == TY_MAP && base.args.len() == 1) {
+            if (mn == "get") { return mk_wrap(TY_OPT, base.args[0]); }
+            if (mn == "has") { return mk_type(TY_BOOL); }
+            if (mn == "keys") { return mk_wrap(TY_LIST, mk_type(TY_STR)); }
+            return none;
+        }
+        if (base.k == TY_STRUCT) {
+            if (let md = concrete_decl(m, base.name + "__" + mn)) {
+                if (md.k == N_FN) { return ty_of(md); }
+            }
+        }
+    }
+    return none;
+}
+
+void mono_stmt(Mono m, MonoEnv env, Node n, int depth) {
+    if (depth > 2000) { return; }
+    int k = n.k;
+    if (k == N_BLOCK) {
+        env.scopes.push(new Map<Type>());
+        for (int i = 0; i < n.kids.len(); i += 1) { mono_stmt(m, env, n.kids[i], depth + 1); }
+        env.scopes.pop();
+        return;
+    }
+    if (k == N_DECL) {
+        Type? want = none;
+        if (let t = n.ty) {
+            mono_type(m, n, t);
+            want = t;
+        }
+        for (int d = 0; d < n.kids.len(); d += 1) { mono_expr(m, env, n.kids[d], want, depth + 1); }
+        if (let dt = n.ty) { env_declare(env, n.s, dt); }
+        return;
+    }
+    if (k == N_ASSIGN && n.kids.len() == 2) {
+        Type? lt = mono_expr(m, env, n.kids[0], none, depth + 1);
+        mono_expr(m, env, n.kids[1], lt, depth + 1);
+        return;
+    }
+    if (k == N_RETURN) {
+        Type? want = none;
+        if (env.has_ret) { want = env.ret; }
+        for (int r = 0; r < n.kids.len(); r += 1) { mono_expr(m, env, n.kids[r], want, depth + 1); }
+        return;
+    }
+    if (k == N_IF) {
+        Type? ct = none;
+        if (n.kids.len() > 0) { ct = mono_expr(m, env, n.kids[0], none, depth + 1); }
+        env.scopes.push(new Map<Type>());
+        if (n.n == 1) {
+            if (let opt = ct) {
+                if (opt.k == TY_OPT && opt.args.len() == 1) { env_declare(env, n.s2, opt.args[0]); }
+            }
+        }
+        if (n.kids.len() > 1) { mono_stmt(m, env, n.kids[1], depth + 1); }
+        env.scopes.pop();
+        if (n.kids.len() > 2) { mono_stmt(m, env, n.kids[2], depth + 1); }
+        return;
+    }
+    if (k == N_FOR) {
+        env.scopes.push(new Map<Type>());
+        if (n.kids.len() == 4) {
+            mono_stmt(m, env, n.kids[0], depth + 1);
+            mono_expr(m, env, n.kids[1], none, depth + 1);
+            mono_stmt(m, env, n.kids[2], depth + 1);
+            mono_stmt(m, env, n.kids[3], depth + 1);
+        }
+        env.scopes.pop();
+        return;
+    }
+    if (k == N_MATCH && n.kids.len() > 0) {
+        Type? st = mono_expr(m, env, n.kids[0], none, depth + 1);
+        for (int c = 1; c < n.kids.len(); c += 1) {
+            Node cs = n.kids[c];
+            env.scopes.push(new Map<Type>());
+            if (let sty = st) {
+                if (let ed = concrete_decl(m, sty.name)) {
+                    if (ed.k == N_ENUM) {
+                        for (int v = 0; v < ed.kids.len(); v += 1) {
+                            Node vn = ed.kids[v];
+                            if (vn.k == N_VARIANT && vn.s == cs.s) {
+                                for (int b = 0; b < cs.kids.len() && b < vn.kids.len(); b += 1) {
+                                    if (cs.kids[b].k == N_PARAM) { env_declare(env, cs.kids[b].s, ty_of(vn.kids[b])); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            for (int ck = 0; ck < cs.kids.len(); ck += 1) {
+                if (cs.kids[ck].k != N_PARAM) { mono_stmt(m, env, cs.kids[ck], depth + 1); }
+            }
+            env.scopes.pop();
+        }
+        return;
+    }
+    if (k == N_WHILE || k == N_EXPR || k == N_LOCKING || k == N_ASSERT_DENIED || k == N_ASSERT_GRANTED) {
+        for (int w = 0; w < n.kids.len(); w += 1) {
+            Node kid = n.kids[w];
+            if (kid.k == N_BLOCK) { mono_stmt(m, env, kid, depth + 1); }
+            else { mono_expr(m, env, kid, none, depth + 1); }
+        }
+        return;
+    }
+    mono_expr(m, env, n, none, depth + 1);
+}
+
+// A function, policy or test: parameters in scope, then the body.
+void mono_decl(Mono m, Node d) {
+    if (d.k != N_FN && d.k != N_POLICY && d.k != N_TEST) {
+        mono_node(m, d, 0);
+        return;
+    }
+    MonoEnv env = new MonoEnv{scopes: new List<Map<Type>>(), ret: mk_type(TY_VOID), has_ret: false};
+    env.scopes.push(new Map<Type>());
+    if (let rt = d.ty) {
+        mono_type(m, d, rt);
+        env.ret = rt;
+        env.has_ret = true;
+    }
+    if (d.k == N_TEST) {
+        for (int t = 0; t < d.kids.len(); t += 1) { mono_stmt(m, env, d.kids[t], 1); }
+        return;
+    }
+    for (int i = 0; i < d.n && i < d.kids.len(); i += 1) {
+        Node prm = d.kids[i];
+        if (let pt = prm.ty) {
+            mono_type(m, prm, pt);
+            env_declare(env, prm.s, pt);
+        }
+    }
+    for (int b = d.n; b < d.kids.len(); b += 1) { mono_stmt(m, env, d.kids[b], 1); }
+}
+
+bool is_generic_decl(Node d) {
+    return (d.k == N_STRUCT || d.k == N_FN || d.k == N_ENUM) && type_param_count(d) > 0;
+}
+
+struct MonoResult {
+    Map<string> display;
+    Map<int> temp;
+}
+
+// Rewrites decls in place: generic declarations are replaced by their instances, plus, for each
+// generic, one instance at placeholder types (checked for every T, then dropped by the caller).
+MonoResult monomorphise(Ctx ctx, List<Node> decls) {
+    bool any = false;
+    for (int i = 0; i < decls.len(); i += 1) {
+        if (is_generic_decl(decls[i])) { any = true; }
+    }
+    Mono m = new Mono{ctx: ctx, gstructs: new Map<Node>(), gfns: new Map<Node>(), made: new Map<string>(), per_generic: new Map<int>(), concrete: new Map<int>(), decl_of: new Map<Node>(), inst_generic: new Map<string>(), inst_args: new Map<List<Type>>(), display: new Map<string>(), temp: new Map<int>(), out: new List<Node>(), work: new List<Node>(), count: 0};
+    for (int j = 0; j < decls.len(); j += 1) {
+        Node d = decls[j];
+        if (is_generic_decl(d)) {
+            List<string> seen = type_param_names(d);
+            for (int a = 0; a < seen.len(); a += 1) {
+                for (int b = a + 1; b < seen.len(); b += 1) {
+                    if (seen[a] == seen[b]) { error_at(ctx, d, "CAP-GENERIC", "type parameter '" + seen[a] + "' is declared twice"); }
+                }
+            }
+            if (d.k == N_FN) { m.gfns.set(d.s, d); } else { m.gstructs.set(d.s, d); }
+        } else {
+            if (d.s != "") {
+                m.concrete.set(d.s, 1);
+                m.decl_of.set(d.s, d);
+            }
+            m.out.push(d);
+        }
+    }
+    if (!any) {
+        // No generic declarations: still refuse type arguments, which nothing can satisfy.
+        for (int u = 0; u < decls.len(); u += 1) { mono_node(m, decls[u], 0); }
+        return new MonoResult{display: m.display, temp: m.temp};
+    }
+    // Every generic is checked once for all T: instantiate it at placeholder types.
+    List<string> gnames = m.gstructs.keys();
+    for (int gs = 0; gs < gnames.len(); gs += 1) {
+        if (let gd = m.gstructs.get(gnames[gs])) {
+            List<Type> ph = new List<Type>();
+            List<string> pn = type_param_names(gd);
+            for (int q = 0; q < pn.len(); q += 1) { ph.push(placeholder_type(m, gd, pn[q])); }
+            instantiate_struct(m, gd, gd.s, ph);
+        }
+    }
+    List<string> fnames0 = m.gfns.keys();
+    for (int gf = 0; gf < fnames0.len(); gf += 1) {
+        if (let fd = m.gfns.get(fnames0[gf])) {
+            if (!is_generic_method(m, fd)) {
+                List<Type> ph2 = new List<Type>();
+                List<string> pn2 = type_param_names(fd);
+                for (int q2 = 0; q2 < pn2.len(); q2 += 1) { ph2.push(placeholder_type(m, fd, pn2[q2])); }
+                instantiate_fn(m, fd, fd.s, ph2);
+            }
+        }
+    }
+    int before = m.out.len();
+    // Structs and enums first, so their instances' field types are known to inference.
+    for (int r0 = 0; r0 < before; r0 += 1) {
+        if (m.out[r0].k != N_FN && m.out[r0].k != N_POLICY && m.out[r0].k != N_TEST) { mono_decl(m, m.out[r0]); }
+    }
+    for (int r = 0; r < before; r += 1) {
+        if (m.out[r].k == N_FN || m.out[r].k == N_POLICY || m.out[r].k == N_TEST) { mono_decl(m, m.out[r]); }
+    }
+    int w = 0;
+    while (w < m.work.len() && error_count(ctx) == 0) {
+        mono_decl(m, m.work[w]);
+        w += 1;
+    }
+    while (decls.len() > 0) { decls.pop(); }
+    for (int o = 0; o < m.out.len(); o += 1) { decls.push(m.out[o]); }
+    return new MonoResult{display: m.display, temp: m.temp};
+}
+
+bool display_ident_byte(int c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+}
+
+// Replace whole identifiers that name instances by their display form.
+string display_names(string msg, Map<string> display) {
+    string out = "";
+    int i = 0;
+    int start = 0;
+    while (i < msg.len()) {
+        if (display_ident_byte(msg.at(i)) && (i == 0 || !display_ident_byte(msg.at(i - 1)))) {
+            int j = i;
+            while (j < msg.len() && display_ident_byte(msg.at(j))) { j += 1; }
+            if (let shown = display.get(msg.slice(i, j))) {
+                out = out + msg.slice(start, i) + shown;
+                start = j;
+            }
+            i = j;
+        } else {
+            i += 1;
+        }
+    }
+    return out + msg.slice(start, msg.len());
+}
+
 void check_program(Checker c, List<Node> decls, bool need_main) {
+    int first = c.ctx.diags.len();
+    MonoResult mr = monomorphise(c.ctx, decls);
+    if (error_count(c.ctx) == 0) { check_concrete(c, decls, need_main); }
+    if (mr.display.keys().len() > 0) {
+        for (int d = first; d < c.ctx.diags.len(); d += 1) {
+            c.ctx.diags[d].msg = display_names(c.ctx.diags[d].msg, mr.display);
+        }
+    }
+    // The placeholder instances have been checked; nothing after the checker sees them.
+    if (mr.temp.keys().len() > 0) {
+        List<Node> keep = new List<Node>();
+        for (int k = 0; k < decls.len(); k += 1) {
+            if (!mr.temp.has(decls[k].s)) { keep.push(decls[k]); }
+        }
+        while (decls.len() > 0) { decls.pop(); }
+        for (int k2 = 0; k2 < keep.len(); k2 += 1) { decls.push(keep[k2]); }
+    }
+}
+
+void check_concrete(Checker c, List<Node> decls, bool need_main) {
     for (int i = 0; i < decls.len(); i += 1) { register(c, decls[i]); }
     for (int n0 = 0; n0 < decls.len(); n0 += 1) { normalise_node(c, decls[n0]); }
     for (int e0 = 0; e0 < decls.len(); e0 += 1) {
@@ -4974,7 +6085,8 @@ LbVal lb_fresh(LbState s, Node e, int b) {
 // Builtins whose results come from outside the program.
 bool lb_source(string f) {
     return f == "read_file" || f == "read_line" || f == "read_bytes" || f == "args" || f == "secret_env"
-        || f == "workspace_read_file" || f == "display_receive" || f == "display_read_fd";
+        || f == "workspace_read_file" || f == "display_receive" || f == "display_read_fd"
+        || f == "dir_read" || f == "dir_list" || f == "tcp_receive" || f == "udp_receive";
 }
 
 // Types whose values are references to objects (structs, collections, enums, and optionals of them);

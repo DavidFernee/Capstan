@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Capstan test suite.
 #
-#   tests/run.sh          standard run (a few minutes)
+#   tests/run.sh          standard run (about an hour and a half on four cores; CAPSTAN_SHARD=hol,
+#                         native or rest runs one of its three parts)
 #   tests/run.sh --full   adds long fuzzing campaigns and the benchmark gate
 #
 # Sections:
@@ -118,6 +119,10 @@ if errors != 30000 or warnings < 30000 or "30000 error(s); no code generated" no
 PYEOF
 )"; then ok "60,000 diagnostics printed with their excerpts within 20 s"; else bad "many diagnostics" "$out"; fi
 
+# Numbering tables that two branches can both extend without a merge conflict: node and type kinds
+# in the compiler, and host handle kinds, which the C and native runtimes must number alike.
+if out="$($PY "$ROOT/tests/unit/const_tables.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "const tables" "$out"; fi
+
 section "HTML contexts (CWE-79): differential test against a WHATWG parser"
 # Every Html join the checker accepts must put its escaped text where html5lib (a WHATWG-conformant
 # parser) puts it in element text or a safe attribute. html5lib is not vendored: CI installs a pinned
@@ -137,6 +142,8 @@ if [[ "$GENERATED" == defer ]]; then
   if $PY "$ROOT/tests/spec_coverage.py" --check >/dev/null 2>&1; then ok "docs/CONFORMANCE.md is current"
   else echo "  defer docs/CONFORMANCE.md differs from the generator's output; the merge train regenerates it, and trains and main check it"; fi
 elif out="$($PY "$ROOT/tests/spec_coverage.py" --check 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "spec coverage" "$out"; fi
+# SPEC.md's built-in signatures take as many arguments as the compiler accepts (they drifted once).
+if out="$($PY "$ROOT/tests/spec_signatures.py" "$C" 2>&1)"; then ok "$out"; else bad "spec signatures" "$out"; fi
 
 section "Capstan-native verification: F1 compositional guarantee model"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/f1_guarantee_model.cap" 2>&1)"; then
@@ -581,8 +588,8 @@ else
   bad "Bosun bounded storage kernel" "$out"
 fi
 
-section "chronometer: monotonic clock, durations, deadlines and embargoes (lib/chronometer/)"
-if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/chronometer/chronometer.cap" "$ROOT/tests/chronometer/chronometer_tests.cap" 2>&1)"; then
+section "chronometer: monotonic clock, durations, deadlines and embargoes (lib/std/chronometer.cap)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/tests/chronometer/chronometer_tests.cap" 2>&1)"; then
   ok "chronometer: $(tail -n 1 <<<"$out")"
 else
   bad "chronometer tests" "$out"
@@ -594,7 +601,7 @@ if [[ "$(uname -s)" != Linux ]]; then
   { grep -v '^host ' "$ROOT/tests/chronometer/scenario.out"; echo "no host clock"; } >"$tmp/chrono.expect"
   chrono_expect="$tmp/chrono.expect"
 fi
-if "$C" build --strict -o "$tmp/chrono.c" "$ROOT/lib/chronometer/chronometer.cap" "$ROOT/tests/chronometer/scenario.cap" >"$tmp/chrono.log" 2>&1 &&
+if "$C" build --strict --stdlib "$ROOT/lib/std" -o "$tmp/chrono.c" "$ROOT/tests/chronometer/scenario.cap" >"$tmp/chrono.log" 2>&1 &&
    $CC $WFLAGS "$tmp/chrono.c" -o "$tmp/chrono" >>"$tmp/chrono.log" 2>&1 &&
    "$tmp/chrono" >"$tmp/chrono.out" 2>&1 && cmp -s "$tmp/chrono.out" "$chrono_expect"; then
   ok "chronometer scenario (C backend) gives the expected output"
@@ -602,11 +609,34 @@ else
   bad "chronometer scenario (C backend)" "$(cat "$tmp/chrono.log"; diff "$chrono_expect" "$tmp/chrono.out" 2>&1)"
 fi
 if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
-  if "$C" native -o "$tmp/chrono-n" --rt "$ROOT/lib/native/rt.cap" "$ROOT/lib/chronometer/chronometer.cap" "$ROOT/tests/chronometer/scenario.cap" >"$tmp/chrono-n.log" 2>&1 &&
+  if "$C" native -o "$tmp/chrono-n" --rt "$ROOT/lib/native/rt.cap" --stdlib "$ROOT/lib/std" "$ROOT/tests/chronometer/scenario.cap" >"$tmp/chrono-n.log" 2>&1 &&
      chmod 700 "$tmp/chrono-n" && "$tmp/chrono-n" >"$tmp/chrono-n.out" 2>&1 && cmp -s "$tmp/chrono-n.out" "$ROOT/tests/chronometer/scenario.out"; then
     ok "chronometer scenario (native backend, CLOCK_MONOTONIC by system call) gives the expected output"
   else
     bad "chronometer scenario (native backend)" "$(cat "$tmp/chrono-n.log"; diff "$ROOT/tests/chronometer/scenario.out" "$tmp/chrono-n.out" 2>&1)"
+  fi
+fi
+
+section "watch: single-threaded event loop with timers, a bounded mailbox and cancellable scopes (lib/watch/)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/std/chronometer.cap" "$ROOT/lib/watch/watch.cap" "$ROOT/tests/watch/watch_tests.cap" 2>&1)"; then
+  ok "watch: $(tail -n 1 <<<"$out")"
+else
+  bad "watch tests" "$out"
+fi
+# The messenger-loop scenario runs on a test clock only, so both backends print it exactly.
+if "$C" build --strict -o "$tmp/watch.c" "$ROOT/lib/std/chronometer.cap" "$ROOT/lib/watch/watch.cap" "$ROOT/tests/watch/scenario.cap" >"$tmp/watch.log" 2>&1 &&
+   $CC $WFLAGS "$tmp/watch.c" -o "$tmp/watch" >>"$tmp/watch.log" 2>&1 &&
+   "$tmp/watch" >"$tmp/watch.out" 2>&1 && cmp -s "$tmp/watch.out" "$ROOT/tests/watch/scenario.out"; then
+  ok "watch scenario (C backend) gives the expected trace"
+else
+  bad "watch scenario (C backend)" "$(cat "$tmp/watch.log"; diff "$ROOT/tests/watch/scenario.out" "$tmp/watch.out" 2>&1)"
+fi
+if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
+  if "$C" native -o "$tmp/watch-n" --rt "$ROOT/lib/native/rt.cap" "$ROOT/lib/std/chronometer.cap" "$ROOT/lib/watch/watch.cap" "$ROOT/tests/watch/scenario.cap" >"$tmp/watch-n.log" 2>&1 &&
+     chmod 700 "$tmp/watch-n" && "$tmp/watch-n" >"$tmp/watch-n.out" 2>&1 && cmp -s "$tmp/watch-n.out" "$ROOT/tests/watch/scenario.out"; then
+    ok "watch scenario (native backend) gives the expected trace"
+  else
+    bad "watch scenario (native backend)" "$(cat "$tmp/watch-n.log"; diff "$ROOT/tests/watch/scenario.out" "$tmp/watch-n.out" 2>&1)"
   fi
 fi
 
@@ -625,6 +655,47 @@ if out="$(python3 -I "$ROOT/tests/std/utf8_diff.py" "$ROOT" $std_native 2>&1)"; 
   while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
 else
   bad "std/utf8 differential test" "$out"
+fi
+
+section "std/num: checked decimal and hexadecimal parsing and formatting (lib/std/, T4)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/std/num.cap" "$ROOT/tests/std/num_tests.cap" 2>&1)"; then
+  ok "std/num: $(tail -n 1 <<<"$out")"
+else
+  bad "std/num tests" "$out"
+fi
+# Parsing against validate_int()/validate_range(), formatting against int_to_str(), and both
+# against Python, through both backends.
+# shellcheck disable=SC2086  # std_native is empty or one word
+if out="$(python3 -I "$ROOT/tests/std/num_diff.py" "$ROOT" $std_native 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "std/num differential test" "$out"
+fi
+
+section "std/text: byte-level search, split, trim and ASCII case mapping (lib/std/)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/std/text.cap" "$ROOT/tests/std/text_tests.cap" 2>&1)"; then
+  ok "std/text: $(tail -n 1 <<<"$out")"
+else
+  bad "std/text tests" "$out"
+fi
+# shellcheck disable=SC2086  # std_native is empty or one word
+if out="$(python3 -I "$ROOT/tests/std/text_diff.py" "$ROOT" $std_native 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "std/text differential test" "$out"
+fi
+
+section "std/encoding: strict hexadecimal and RFC 4648 base64 (lib/std/)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/std/encoding.cap" "$ROOT/tests/std/encoding_tests.cap" 2>&1)"; then
+  ok "std/encoding: $(tail -n 1 <<<"$out")"
+else
+  bad "std/encoding tests" "$out"
+fi
+# shellcheck disable=SC2086  # std_native is empty or one word
+if out="$(python3 -I "$ROOT/tests/std/encoding_diff.py" "$ROOT" $std_native 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "std/encoding differential test" "$out"
 fi
 
 section "Capstan-native verification: Bosun transaction lifecycle and WAL model"
@@ -1426,6 +1497,12 @@ PYEOF
   if native_pair churn "$ROOT/tests/gc/churn.cap" && (cd "$tmp" && CAPSTAN_MAX_HEAP=16M ./churn.n >churn.out 2>&1) && grep -q '^checksum ' "$tmp/churn.out"; then
     ok "N5: about 1 GB of garbage collected within a 16 MiB heap (tests/gc/churn.cap)"
   else bad "N5 churn" "garbage not reclaimed within 16 MiB: $(head -2 "$tmp/churn.out" 2>/dev/null)"; fi
+  # Near a heap limit the collector keeps the top of the heap free: a 6 MiB block allocated late,
+  # with 10 MiB live in small blocks up to the top, still fits within 28 MiB.
+  if native_pair headroom "$ROOT/tests/native/heap_headroom.cap" && (cd "$tmp" && CAPSTAN_MAX_HEAP=28M ./headroom.n >headroom.out 2>&1) &&
+     grep -q ' big 6291456$' "$tmp/headroom.out" && (cd "$tmp" && ./headroom.c) | cmp -s - "$tmp/headroom.out"; then
+    ok "N5: a 6 MiB block fits late in a run with 10 MiB live, within a 28 MiB heap (tests/native/heap_headroom.cap)"
+  else bad "N5 headroom" "a late large block did not fit within 28 MiB: $(head -2 "$tmp/headroom.out" 2>/dev/null)"; fi
   # The collector's raw memory accesses are checked: confined to the checked accessors,
   # and planted collector bugs stop the program instead of corrupting memory.
   if out="$($PY "$ROOT/tests/native/checked_collector.py" "$ROOT" "$C" "$tmp/checked-collector" 2>&1)"; then
@@ -1463,8 +1540,10 @@ PYEOF
       ok "N5: the native compiler compiles itself with every freed block quarantined${VSTRESS:+ ($VSTRESS)}, output identical"
     else bad "N5 compiler verify" "differs or stops under CAPSTAN_GC_VERIFY"; fi
     # N5: the same, within a 64 MiB heap, and (with --full) collecting every 500 allocations.
-    if CAPSTAN_MAX_HEAP=64M "$tmp/capn1" build -o "$tmp/capn-small.c" $SRCF >/dev/null 2>&1 && cmp -s "$tmp/capn-small.c" "$tmp/capc-stage.c"; then
-      ok "N5: the native compiler compiles itself within a 64 MiB heap, output identical"
+    if CAPSTAN_GC_STATS=1 CAPSTAN_MAX_HEAP=64M "$tmp/capn1" build -o "$tmp/capn-small.c" $SRCF >/dev/null 2>"$tmp/capn-small.err" && cmp -s "$tmp/capn-small.c" "$tmp/capc-stage.c"; then
+      # The peak is reported so that the headroom left under the limit is visible in every run.
+      n5peak="$(sed -n 's/.* peak_heap=\([0-9]*\).*/\1/p' "$tmp/capn-small.err" | tail -1)"
+      ok "N5: the native compiler compiles itself within a 64 MiB heap (peak $(( ${n5peak:-0} / 1048576 )) MiB), output identical"
     else bad "N5 compiler heap" "the native compiler does not compile itself within 64 MiB"; fi
     if (( FULL )); then
       if CAPSTAN_GC_STRESS=500 "$tmp/capn1" build -o "$tmp/capn-stress.c" $SRCF >/dev/null 2>&1 && cmp -s "$tmp/capn-stress.c" "$tmp/capc-stage.c"; then
@@ -1637,6 +1716,16 @@ else
   echo "  skip  sanitizers not available for $CC"
 fi
 
+section "net: capability-scoped TCP and UDP clients and authenticated datagrams against local peers, IPv6 first, IPv4 only in a --net-ipv4 build"
+if out="$($PY "$ROOT/tests/net/tcp_client.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net TCP client" "$out"; fi
+if out="$($PY "$ROOT/tests/net/udp_client.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net UDP" "$out"; fi
+if out="$($PY "$ROOT/tests/net/sealed.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net sealed datagrams" "$out"; fi
+if "$CC" $SAN "$tmp/san.c" -o "$tmp/san" 2>/dev/null; then
+  if out="$($PY "$ROOT/tests/net/tcp_client.py" "$C" "$CC" $SAN 2>&1)"; then ok "net TCP client under ASan+UBSan: no reports"; else bad "net TCP client (sanitizers)" "$out"; fi
+  if out="$($PY "$ROOT/tests/net/udp_client.py" "$C" "$CC" $SAN 2>&1)"; then ok "net UDP under ASan+UBSan: no reports"; else bad "net UDP (sanitizers)" "$out"; fi
+  if out="$($PY "$ROOT/tests/net/sealed.py" "$C" "$CC" $SAN 2>&1)"; then ok "net sealed datagrams under ASan+UBSan: no reports"; else bad "net sealed datagrams (sanitizers)" "$out"; fi
+fi
+
 section "shackle: FIDO2 and U2F (CBOR, COSE, authenticator data, client data, relying-party verification)"
 if out="$($PY "$ROOT/tests/shackle/check_cbor.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "shackle CBOR: $out"; else bad "shackle CBOR" "$out"; fi
 if "$C" test --strict -o "$tmp/cbor_acc.c" "$ROOT/lib/shackle/cbor.cap" "$ROOT/tests/shackle/cbor_accessors.cap" >"$tmp/log" 2>&1 \
@@ -1758,7 +1847,7 @@ done
 # Every source file in the repository follows the house style, except the diagnostics
 # and recovery tests (their columns and lexical errors are what they test), formatter inputs and
 # files marked `// fmt: off` (a lexical test that needs tabs and CRLF).
-STYLED=$(cd "$ROOT" && grep -L '^// fmt: off' compiler/*.cap tools/*.cap lib/*.cap lib/shroud/*.cap lib/shackle/*.cap lib/aldis/*.cap examples/*.cap examples/shroud/*.cap bench/*.cap lib/seachest/*.cap tests/{accept,reject,runtime,gc,io,crypto,seachest,shroud,shackle,aldis}/*.cap 2>/dev/null)
+STYLED=$(cd "$ROOT" && grep -L '^// fmt: off' compiler/*.cap tools/*.cap lib/*.cap lib/shroud/*.cap lib/shackle/*.cap lib/aldis/*.cap lib/net/*.cap examples/*.cap examples/shroud/*.cap bench/*.cap lib/seachest/*.cap tests/{accept,reject,runtime,gc,io,crypto,seachest,shroud,shackle,aldis,net}/*.cap 2>/dev/null)
 if out="$(cd "$ROOT" && "$F" --check $STYLED)"; then
   ok "$(wc -w <<<"$STYLED") repository sources are formatted"
 else
@@ -1800,6 +1889,27 @@ else
   bad "CWE catalogue" "$out"
 fi
 
+section "T1: the std import root (import std \"name\"; with --stdlib), C and native backends and stage 0"
+mkdir -p "$tmp/stdroot"
+if out="$(PY="$PY" CC="$CC" bash "$ROOT/tests/stdroot/run.sh" "$ROOT" "$tmp/stdroot" 2>&1)"; then
+  while IFS= read -r line; do ok "${line#ok }"; done <<<"$out"
+else
+  bad "std import root" "$out"
+fi
+
+section "std/fs host operations: directory capabilities (C and native backends)"
+if [[ "$(uname -s)" == Linux ]]; then
+  if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations" "$out"; fi
+  if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --sanitize 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (sanitizers)" "$out"; fi
+  if [[ "$(uname -m)" == x86_64 ]]; then
+    if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --native 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (native backend)" "$out"; fi
+  fi
+  if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --big 2>&1)"; then ok "${out#pass  }"; else bad "std/fs large listing" "$out"; fi
+else
+  # Elsewhere host_directory() gives none (no openat2 confinement); check exactly that.
+  if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --expect-unsupported 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (unsupported platform)" "$out"; fi
+fi
+
 section "lsp"
 L="$ROOT/build/capstan-lsp"
 LSP_SRC="$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen}.cap) $ROOT/tools/lsp.cap"
@@ -1807,6 +1917,7 @@ if "$C" build -o "$tmp/lsp.c" $LSP_SRC >"$tmp/log" 2>&1 && "$CC" $WFLAGS "$tmp/l
   if [[ ! -s "$tmp/log" ]]; then ok "language server builds with no warnings and no trust(); warning-free C"; else bad "lsp build" "$(head -3 "$tmp/log")"; fi
 else bad "lsp build" "$(head -3 "$tmp/log")"; fi
 if out="$($PY "$ROOT/tests/lsp/sessions.py" "$L" 2>&1)"; then ok "$out"; else bad "lsp sessions" "$out"; fi
+if out="$($PY "$ROOT/tests/stdroot/lsp_std.py" "$L" "$ROOT" 2>&1)"; then ok "${out#ok }"; else bad "lsp: import std" "$out"; fi
 LSP_N=40; (( FULL )) && LSP_N=1000
 if out="$($PY "$ROOT/tests/lsp/fuzz.py" "$L" $LSP_N "${FUZZ_SEED:-$RANDOM}" 2>&1)"; then ok "$out"; else bad "lsp fuzz" "$out"; fi
 if "$CC" $SAN "$tmp/lsp.c" -o "$tmp/lspsan" 2>/dev/null; then

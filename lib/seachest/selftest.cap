@@ -10,6 +10,7 @@ import "sha512.cap";
 import "ct.cap";
 import "hmac.cap";
 import "kdf.cap";
+import "kda.cap";
 import "drbg.cap";
 import "entropy.cap";
 import "jitter.cap";
@@ -150,6 +151,12 @@ bool sc_cast_hmac(bool corrupt) {
     return sc_same_bytes(sc_hmac(SC_HMAC_SHA256, key, msg), sc_kat(sc_kat_hmac_sha256(), corrupt))
         && sc_same_bytes(sc_hmac(SC_HMAC_SHA384, key, msg), sc_kat(sc_kat_hmac_sha384(), false))
         && sc_same_bytes(sc_hmac(SC_HMAC_SHA512, key, msg), sc_kat(sc_kat_hmac_sha512(), false));
+}
+
+// The SP 800-56C one-step KDF with SHA-384: 64 bytes, two hash blocks.
+bool sc_cast_kda(bool corrupt) {
+    List<int> out = sc_kda_onestep(SC_KDA_SHA384, sc_hex_bytes(sc_kat_kda_z()), sc_hex_bytes(sc_kat_kda_fixed()), 64);
+    return sc_same_bytes(out, sc_kat(sc_kat_kda_sha384_64(), corrupt));
 }
 
 bool sc_cast_hkdf(bool corrupt) {

@@ -1,0 +1,227 @@
+// Seachest internal: arithmetic on large natural numbers, for RSA signature verification
+// (stage L8, SEACHEST-CRYPTO-MODULE §4). Not part of the public API.
+//
+// Scope. Exactly what verification needs: big-endian bytes to limbs and back, comparison,
+// and modular exponentiation by a public exponent for any odd modulus of 17 to 4096 bits.
+// There is no division, no inversion and no key generation.
+//
+// Not constant-time. Every input to signature verification (the modulus, the exponent,
+// the signature and the message) is public, so loops and branches may depend on values.
+// Nothing secret may be passed to this file; lib/seachest/ecfield.cap is the constant-time
+// arithmetic for secrets.
+//
+// Representation. A number is a List<int> of k limbs of 28 bits, least significant first.
+//
+// Limb bounds. Capstan ints are 64-bit signed and + - * trap on overflow. With up to 147
+// limbs a whole column of products would not fit, so the Montgomery product carries after
+// every limb product (coarsely integrated operand scanning, CIOS): each intermediate is a
+// limb (below 2^28) plus a product (below 2^56) plus a carry (below 2^29), so below 2^57.
+//
+// Montgomery's multiplication uses R = 2^(28k), which is above the modulus because
+// 28k >= its bit length.
+
+const int SC_BN_LIMB_BITS = 28;
+const int SC_BN_LIMB_MASK = 0xFFFFFFF;
+const int SC_BN_MAX_BYTES = 512;   // 4096 bits
+const int SC_BN_MIN_BYTES = 3;
+
+// An odd modulus and its Montgomery constants, with scratch space for the product.
+struct ScBnMod {
+    int k;            // number of limbs
+    int bytes;        // length of the modulus's big-endian encoding
+    List<int> m;      // the modulus, k limbs
+    int m0inv;        // -m^-1 mod 2^28
+    List<int> r2;     // R^2 mod m: converts into Montgomery form
+    List<int> plain1; // the integer 1, to convert out of Montgomery form
+    List<int> t;      // scratch: k + 2 limbs
+}
+
+// k zero limbs.
+List<int> sc_bn_zero(int k) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < k; i += 1) { out.push(0); }
+    return out;
+}
+
+// The number of limbs that hold nbytes bytes.
+int sc_bn_limbs_for(int nbytes) {
+    return (nbytes * 8 + SC_BN_LIMB_BITS - 1) / SC_BN_LIMB_BITS;
+}
+
+// Big-endian bytes (each 0..255) as k limbs. The value must fit in 28k bits.
+List<int> sc_bn_from_bytes(List<int> bytes, int k) {
+    List<int> out = sc_bn_zero(k);
+    int n = bytes.len();
+    for (int i = 0; i < n; i += 1) {
+        int bit = (n - 1 - i) * 8;
+        int limb = bit / SC_BN_LIMB_BITS;
+        int shift = bit % SC_BN_LIMB_BITS;
+        int v = bytes[i] & 0xFF;
+        out[limb] = out[limb] | ((v << shift) & SC_BN_LIMB_MASK);
+        if (shift > 20) { out[limb + 1] = out[limb + 1] | (v >>> (SC_BN_LIMB_BITS - shift)); }
+    }
+    return out;
+}
+
+// The low nbytes bytes of a number, big-endian.
+List<int> sc_bn_to_bytes(List<int> a, int nbytes) {
+    List<int> out = new List<int>();
+    int k = a.len();
+    for (int i = 0; i < nbytes; i += 1) {
+        int bit = (nbytes - 1 - i) * 8;
+        int limb = bit / SC_BN_LIMB_BITS;
+        int shift = bit % SC_BN_LIMB_BITS;
+        int v = 0;
+        if (limb < k) { v = a[limb] >>> shift; }
+        if (shift > 20 && limb + 1 < k) { v = v | ((a[limb + 1] << (SC_BN_LIMB_BITS - shift)) & 0xFF); }
+        out.push(v & 0xFF);
+    }
+    return out;
+}
+
+// -1, 0 or 1 as a <, = or > b (same limb count).
+int sc_bn_cmp(List<int> a, List<int> b) {
+    return sc_bn_cmp_low(a, b, a.len());
+}
+
+// -1, 0 or 1 as the low k limbs of a are <, = or > those of b.
+int sc_bn_cmp_low(List<int> a, List<int> b, int k) {
+    for (int i = k - 1; i >= 0; i -= 1) {
+        if (a[i] < b[i]) { return -1; }
+        if (a[i] > b[i]) { return 1; }
+    }
+    return 0;
+}
+
+// The number of significant bits in a big-endian byte string.
+int sc_bn_bit_length(List<int> bytes) {
+    int n = bytes.len();
+    for (int i = 0; i < n; i += 1) {
+        int v = bytes[i] & 0xFF;
+        if (v != 0) {
+            int bits = 0;
+            while (v != 0) { bits += 1; v = v >>> 1; }
+            return (n - 1 - i) * 8 + bits;
+        }
+    }
+    return 0;
+}
+
+// True if bytes is a modulus sc_bn_mod_new accepts: SC_BN_MIN_BYTES to SC_BN_MAX_BYTES
+// bytes, no leading zero byte, and odd.
+bool sc_bn_mod_ok(List<int> bytes) {
+    int n = bytes.len();
+    if (n < SC_BN_MIN_BYTES || n > SC_BN_MAX_BYTES) { return false; }
+    for (int i = 0; i < n; i += 1) {
+        if (bytes[i] < 0 || bytes[i] > 255) { return false; }
+    }
+    if (bytes[0] == 0) { return false; }
+    return (bytes[n - 1] & 1) == 1;
+}
+
+// r = a mod m for a value below 2m held in k limbs plus a top limb `top`.
+void sc_bn_reduce_once(ScBnMod md, List<int> r, List<int> a, int top) {
+    int k = md.k;
+    bool ge = top != 0;
+    if (!ge) { ge = sc_bn_cmp_low(a, md.m, k) >= 0; }
+    if (ge) {
+        int borrow = 0;
+        for (int i = 0; i < k; i += 1) {
+            int d = a[i] - md.m[i] + borrow;
+            r[i] = d & SC_BN_LIMB_MASK;
+            borrow = d >> SC_BN_LIMB_BITS;
+        }
+    } else {
+        for (int j = 0; j < k; j += 1) { r[j] = a[j]; }
+    }
+}
+
+// r = a + a mod m, for a < m. r may be a.
+void sc_bn_mod_double(ScBnMod md, List<int> r, List<int> a) {
+    int carry = 0;
+    for (int i = 0; i < md.k; i += 1) {
+        int s = a[i] + a[i] + carry;
+        r[i] = s & SC_BN_LIMB_MASK;
+        carry = s >> SC_BN_LIMB_BITS;
+    }
+    sc_bn_reduce_once(md, r, r, carry);
+}
+
+// r = a * b * R^-1 mod m (Montgomery product, CIOS), for a, b < m. r may be a or b.
+void sc_bn_mont_mul(ScBnMod md, List<int> r, List<int> a, List<int> b) {
+    int k = md.k;
+    List<int> t = md.t;
+    List<int> m = md.m;
+    for (int z = 0; z < k + 2; z += 1) { t[z] = 0; }
+    for (int i = 0; i < k; i += 1) {
+        // t += a[i] * b
+        int ai = a[i];
+        int carry = 0;
+        for (int j = 0; j < k; j += 1) {
+            int s = t[j] + ai * b[j] + carry;
+            t[j] = s & SC_BN_LIMB_MASK;
+            carry = s >> SC_BN_LIMB_BITS;
+        }
+        int s1 = t[k] + carry;
+        t[k] = s1 & SC_BN_LIMB_MASK;
+        t[k + 1] = t[k + 1] + (s1 >> SC_BN_LIMB_BITS);
+        // t = (t + q * m) / 2^28, with q chosen so the low limb becomes zero.
+        int q = (t[0] * md.m0inv) & SC_BN_LIMB_MASK;
+        int s2 = t[0] + q * m[0];
+        int c2 = s2 >> SC_BN_LIMB_BITS;
+        for (int j2 = 1; j2 < k; j2 += 1) {
+            int s3 = t[j2] + q * m[j2] + c2;
+            t[j2 - 1] = s3 & SC_BN_LIMB_MASK;
+            c2 = s3 >> SC_BN_LIMB_BITS;
+        }
+        int s4 = t[k] + c2;
+        t[k - 1] = s4 & SC_BN_LIMB_MASK;
+        t[k] = t[k + 1] + (s4 >> SC_BN_LIMB_BITS);
+        t[k + 1] = 0;
+    }
+    // t[0..k] is below 2m.
+    sc_bn_reduce_once(md, r, t, t[k]);
+}
+
+// A modulus from its big-endian bytes, which must satisfy sc_bn_mod_ok. Computes
+// -m^-1 mod 2^28 by Newton's iteration, and R^2 mod m by doubling 1.
+ScBnMod sc_bn_mod_new(List<int> bytes) {
+    int n = bytes.len();
+    int k = sc_bn_limbs_for(n);
+    List<int> m = sc_bn_from_bytes(bytes, k);
+    // x = m0^-1 mod 2^28: m0 * m0 = 1 mod 8, and each step doubles the correct bits.
+    int x = m[0];
+    for (int s = 0; s < 4; s += 1) {
+        x = wrapping_mul(x, wrapping_sub(2, wrapping_mul(m[0], x))) & SC_BN_LIMB_MASK;
+    }
+    List<int> plain1 = sc_bn_zero(k);
+    plain1[0] = 1;
+    ScBnMod md = new ScBnMod{k: k, bytes: n, m: m, m0inv: (0 - x) & SC_BN_LIMB_MASK, r2: sc_bn_zero(k), plain1: plain1, t: sc_bn_zero(k + 2)};
+    // 1 is below m (m is at least 3 bytes), so doubling it 2 * 28k times gives R^2 mod m.
+    List<int> v = sc_bn_zero(k);
+    v[0] = 1;
+    for (int d = 0; d < 2 * k * SC_BN_LIMB_BITS; d += 1) { sc_bn_mod_double(md, v, v); }
+    for (int c = 0; c < k; c += 1) { md.r2[c] = v[c]; }
+    return md;
+}
+
+// base^e mod m, for base < m (k limbs) and a public exponent given as big-endian bytes.
+// Left-to-right square-and-multiply; 0^0 is 1.
+List<int> sc_bn_mod_exp(ScBnMod md, List<int> base, List<int> e) {
+    int k = md.k;
+    List<int> x = sc_bn_zero(k);
+    sc_bn_mont_mul(md, x, base, md.r2);
+    List<int> acc = sc_bn_zero(k);
+    sc_bn_mont_mul(md, acc, md.plain1, md.r2);
+    int n = e.len();
+    for (int i = 0; i < n; i += 1) {
+        int byte = e[i] & 0xFF;
+        for (int b = 7; b >= 0; b -= 1) {
+            sc_bn_mont_mul(md, acc, acc, acc);
+            if (((byte >>> b) & 1) == 1) { sc_bn_mont_mul(md, acc, acc, x); }
+        }
+    }
+    List<int> out = sc_bn_zero(k);
+    sc_bn_mont_mul(md, out, acc, md.plain1);
+    return out;
+}

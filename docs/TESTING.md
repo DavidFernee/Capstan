@@ -1,9 +1,15 @@
 # How Capstan is tested
 
 ```sh
-tests/run.sh          # standard run, about two minutes
+tests/run.sh          # standard run: about an hour and a half on a four-core machine
 tests/run.sh --full   # adds long fuzzing campaigns and the benchmark gate
 ```
+
+The standard run is no longer a matter of minutes: the HOL libraries are each re-proved, and the
+native backend is tested differentially. CI therefore runs it as three shards in parallel, each of
+which took 17 to 41 minutes on the Linux runners and up to 54 on macOS on 8 December 2026. To run
+one shard locally, set `CAPSTAN_SHARD` to `hol`, `native` or `rest`
+(`CAPSTAN_SHARD=rest tests/run.sh`); the three together are exactly the whole suite.
 
 Every safety claim in [CWE-COVERAGE.md](CWE-COVERAGE.md) is backed by at least one test below.
 
