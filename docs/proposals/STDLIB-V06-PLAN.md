@@ -73,9 +73,9 @@ a capability, a limit or the taint rules (STDLIB-V06 §3 non-goals, unchanged).
 
 ## 4. Conventions every module follows
 
-- **Trust never changes by accident.** A function that takes `Tainted` returns `Tainted`, a number,
-  a `bool` or a validated value from a fixed alphabet. A function that must turn untrusted bytes
-  into trusted text uses `declassify` (§5), which the build lists.
+- **Trust never changes.** A function that takes `Tainted` returns `Tainted`, a number, a `bool`
+  or a value checked by one of the builtin validators. The library has no way to vouch for
+  untrusted text (§5).
 - **Limits are arguments.** Anything that allocates in proportion to its input, or loops over it
   more than linearly, takes an explicit bound and refuses input beyond it. There are no unlimited
   defaults.
