@@ -132,6 +132,39 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
 - A non-void function must return on every path.
 - The program entry point is `int main()` or `void main()`.
 
+## Generics
+
+```java
+struct Box<T> { T value; T get() { return self.value; } }
+struct Pair<A, B> { A first; B second; }
+T first_of<T>(List<T> xs, T fallback) { if (xs.len() == 0) { return fallback; } return xs[0]; }
+
+Box<int> b = new Box<int>{value: 41};
+Pair<string, int> p = new Pair<string, int>{first: "a", second: 1};
+string s = first_of<string>(names, "nobody");
+```
+
+- A struct or function may declare up to 8 type parameters after its name. A generic struct's
+  methods are generic in the struct's parameters. Enums, policies and constants are not generic.
+- A generic is used only with type arguments: `Box<int>`, `new Box<int>{...}`, `first_of<int>(...)`.
+  Type arguments at calls are not inferred yet. In an expression, `name<...>(` is a generic call
+  only if every token between the brackets is a type word, a capitalised identifier, `<`, `>`, `,`
+  or `?`; otherwise `<` and `>` are comparisons, so `f(a < b, c > (d))` is unchanged.
+- **Instantiation.** Before any other check, every use is instantiated into an ordinary
+  declaration named after its type arguments: `Box<int>` is the struct `Box__int` (its method
+  `get` is `Box__int__get`), `first_of<string>` is the function `first_of__string`. Diagnostics
+  use these names. Every instance is then checked, and compiled by either backend, exactly as if
+  it had been written by hand, so every rule in this reference applies to it: a type argument
+  keeps its meaning (`Box<Tainted>` holds untrusted text, `Box<Secret>` a credential), a
+  `Grant` or a linear value cannot be stored through a type argument, and the modifiers of a
+  generic struct (`sensitive`, `opaque`, `public`, `linear`, `lockable`, private fields) apply to
+  every instance. An instance belongs to the file that declares the generic, for `private`.
+- A generic declaration that is never instantiated is parsed but not checked.
+- A type parameter cannot be constructed (`new T{...}`) or called.
+- An instance whose name is already declared, or that two different instantiations would share,
+  is an error. At most 1,024 instances, and type arguments nested at most 8 deep: a generic that
+  instantiates itself with a larger type (`grow<List<T>>` inside `grow<T>`) is `error[CWE-400]`.
+
 ## Proposed reference values and object identity
 
 **Status:** research target semantics. These rules are not yet part of the supported language subset; they become normative only after the compiler, list/collection operations and runtime allocator/collector have a demonstrated implementation correspondence.
@@ -550,6 +583,7 @@ When the language gains a feature, add its area here and its tests together.
 | `decl.lockable` | lockable structs: fields reached only inside `locking`, self-deadlock, `lock_order` |
 | `decl.linear` | linear structs: released exactly once on every path, `destroy` |
 | `decl.import` | modules and import path rules |
+| `decl.generic` | generic structs and functions, instantiation and its limits |
 | `stmt.control` | `if`, `while`, `for`, `break`, `continue` |
 | `stmt.assign` | assignment and compound assignment, `++`, `--` |
 | `stmt.match` | `match`, exhaustiveness, bindings |

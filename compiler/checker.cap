@@ -3277,7 +3277,323 @@ void check_fn(Checker c, Node f) {
     }
 }
 
+// ---- generics: monomorphisation -------------------------------------------------
+// Generic structs and functions are instantiated, before any other check, into ordinary
+// declarations named after their type arguments: `Box<int>` becomes struct `Box__int`, its
+// method `get` becomes `Box__int__get`, `first<string>` becomes `first__string`. Everything after
+// this pass (every security check, both backends, the language server) sees only concrete
+// declarations, so each instance is checked exactly as if it had been written out by hand.
+// Limits: type arguments are explicit at calls (no inference yet); a generic declaration that is
+// never instantiated is not checked; at most MAX_GENERIC_INSTANCES instances, nested at most
+// MAX_GENERIC_DEPTH deep (CWE-400: polymorphic recursion would otherwise never end).
+
+const int MAX_GENERIC_INSTANCES = 1024;
+const int MAX_GENERIC_DEPTH = 8;
+
+struct Mono {
+    Ctx ctx;
+    Map<Node> gstructs;          // generic struct name -> declaration
+    Map<Node> gfns;              // generic function (and generic-struct method) name -> declaration
+    Map<string> made;            // instance name -> structural key of its arguments
+    Map<int> concrete;           // names of non-generic declarations
+    List<Node> out;
+    List<Node> work;             // instances still to rewrite
+    int count;
+}
+
+int type_param_count(Node d) {
+    int n = 0;
+    for (int i = 0; i < d.kids.len(); i += 1) {
+        if (d.kids[i].k == N_TYPEARG) { n += 1; }
+    }
+    return n;
+}
+
+List<string> type_param_names(Node d) {
+    List<string> out = new List<string>();
+    for (int i = 0; i < d.kids.len(); i += 1) {
+        if (d.kids[i].k == N_TYPEARG) { out.push(d.kids[i].s); }
+    }
+    return out;
+}
+
+// Structural key and readable name of a type, for instance names and messages.
+string type_key(Type t) {
+    string out = int_to_str(t.k) + ":" + t.name;
+    if (t.args.len() == 0) { return out; }
+    out = out + "<";
+    for (int i = 0; i < t.args.len(); i += 1) {
+        if (i > 0) { out = out + ","; }
+        out = out + type_key(t.args[i]);
+    }
+    return out + ">";
+}
+
+string mangle(Type t) {
+    if (t.k == TY_INT) { return "int"; }
+    if (t.k == TY_BOOL) { return "bool"; }
+    if (t.k == TY_STR) { return "string"; }
+    if (t.k == TY_TAINT) { return "Tainted"; }
+    if (t.k == TY_SECRET) { return "Secret"; }
+    if (t.k == TY_HTML) { return "Html"; }
+    if (t.k == TY_LOG) { return "LogText"; }
+    if (t.k == TY_CSV) { return "CsvText"; }
+    if (t.k == TY_LIST && t.args.len() == 1) { return "List__" + mangle(t.args[0]); }
+    if (t.k == TY_MAP && t.args.len() == 1) { return "Map__" + mangle(t.args[0]); }
+    if (t.k == TY_OPT && t.args.len() == 1) { return "Opt__" + mangle(t.args[0]); }
+    if (t.k == TY_GRANT) { return "Grant__" + t.name; }
+    return t.name;
+}
+
+int type_depth(Type t) {
+    int d = 0;
+    for (int i = 0; i < t.args.len(); i += 1) {
+        int a = type_depth(t.args[i]);
+        if (a > d) { d = a; }
+    }
+    return d + 1;
+}
+
+Type copy_type(Type t) {
+    Type out = mk_named(t.k, t.name);
+    for (int i = 0; i < t.args.len(); i += 1) { out.args.push(copy_type(t.args[i])); }
+    return out;
+}
+
+// Substitute type parameters (by name) in a type.
+Type subst_type(Type t, List<string> names, List<Type> args) {
+    if (t.k == TY_STRUCT && t.args.len() == 0) {
+        for (int i = 0; i < names.len(); i += 1) {
+            if (names[i] == t.name) { return copy_type(args[i]); }
+        }
+    }
+    Type out = mk_named(t.k, t.name);
+    for (int j = 0; j < t.args.len(); j += 1) { out.args.push(subst_type(t.args[j], names, args)); }
+    return out;
+}
+
+// A deep copy of a declaration with its type parameters replaced; N_TYPEARG parameters dropped.
+Node subst_node(Mono m, Node n, List<string> names, List<Type> args) {
+    Node out = mk_node(n.k, n.file, n.line);
+    out.s = n.s;
+    out.s2 = n.s2;
+    out.s3 = n.s3;
+    out.n = n.n;
+    out.col = n.col;
+    if (let t = n.ty) { out.ty = subst_type(t, names, args); }
+    if (n.k == N_NEW || n.k == N_CALL) {
+        for (int i = 0; i < names.len(); i += 1) {
+            if (names[i] == n.s) { error_at(m.ctx, n, "CAP-GENERIC", "type parameter '" + n.s + "' cannot be constructed or called"); }
+        }
+    }
+    for (int k = 0; k < n.kids.len(); k += 1) {
+        Node kid = n.kids[k];
+        if (kid.k == N_TYPEARG && kid.s != "") { continue; }
+        out.kids.push(subst_node(m, kid, names, args));
+    }
+    return out;
+}
+
+string generic_display(string name, List<Type> args) {
+    string out = name + "<";
+    for (int i = 0; i < args.len(); i += 1) {
+        if (i > 0) { out = out + ", "; }
+        out = out + type_str(args[i]);
+    }
+    return out + ">";
+}
+
+string instance_name(string name, List<Type> args) {
+    string out = name;
+    for (int i = 0; i < args.len(); i += 1) { out = out + "__" + mangle(args[i]); }
+    return out;
+}
+
+// Record an instance; false if it exists already (or cannot be made).
+bool claim_instance(Mono m, Node at, string inst, string display, List<Type> args) {
+    string key = "";
+    for (int i = 0; i < args.len(); i += 1) { key = key + type_key(args[i]) + ";"; }
+    if (let prev = m.made.get(inst)) {
+        if (prev != key) {
+            error_at(m.ctx, at, "CAP-GENERIC", display + " would be named '" + inst + "', like another instance; rename one of the types");
+        }
+        return false;
+    }
+    if (m.concrete.has(inst)) {
+        error_at(m.ctx, at, "CAP-GENERIC", display + " would be named '" + inst + "', which is already declared; rename that declaration");
+        return false;
+    }
+    for (int j = 0; j < args.len(); j += 1) {
+        if (type_depth(args[j]) > MAX_GENERIC_DEPTH) {
+            error_at(m.ctx, at, "CWE-400", display + " nests type arguments more than " + int_to_str(MAX_GENERIC_DEPTH) + " deep (a generic that instantiates itself with a larger type never ends)");
+            return false;
+        }
+    }
+    if (m.count >= MAX_GENERIC_INSTANCES) {
+        error_at(m.ctx, at, "CWE-400", "more than " + int_to_str(MAX_GENERIC_INSTANCES) + " generic instances");
+        return false;
+    }
+    m.count += 1;
+    m.made.set(inst, key);
+    return true;
+}
+
+bool arity_ok(Mono m, Node at, Node d, string name, int given) {
+    int want = type_param_count(d);
+    if (want != given) {
+        error_at(m.ctx, at, "CAP-GENERIC", "'" + name + "' takes " + int_to_str(want) + " type argument(s), not " + int_to_str(given));
+        return false;
+    }
+    return true;
+}
+
+string instantiate_struct(Mono m, Node at, string name, List<Type> args) {
+    if (let d = m.gstructs.get(name)) {
+        if (!arity_ok(m, at, d, name, args.len())) { return name; }
+        string inst = instance_name(name, args);
+        if (claim_instance(m, at, inst, generic_display(name, args), args)) {
+            List<string> names = type_param_names(d);
+            Node copy = subst_node(m, d, names, args);
+            copy.s = inst;
+            m.out.push(copy);
+            m.work.push(copy);
+            // Its methods: Box__get becomes Box__int__get.
+            List<string> fnames = m.gfns.keys();
+            for (int i = 0; i < fnames.len(); i += 1) {
+                Node f = d;
+                if (let gf = m.gfns.get(fnames[i])) { f = gf; }
+                if (f.k == N_FN && f.n > 0 && f.kids[0].s == "self" && fnames[i].len() > name.len() + 2 && fnames[i].slice(0, name.len() + 2) == name + "__") {
+                    Type st = ty_of(f.kids[0]);
+                    if (st.name == name) {
+                        Node mc = subst_node(m, f, type_param_names(f), args);
+                        mc.s = inst + fnames[i].slice(name.len(), fnames[i].len());
+                        m.out.push(mc);
+                        m.work.push(mc);
+                    }
+                }
+            }
+        }
+        return inst;
+    }
+    error_at(m.ctx, at, "CAP-GENERIC", "'" + name + "' is not a generic struct; it takes no type arguments");
+    return name;
+}
+
+string instantiate_fn(Mono m, Node at, string name, List<Type> args) {
+    if (let d = m.gfns.get(name)) {
+        if (!arity_ok(m, at, d, name, args.len())) { return name; }
+        string inst = instance_name(name, args);
+        if (claim_instance(m, at, inst, generic_display(name, args), args)) {
+            Node copy = subst_node(m, d, type_param_names(d), args);
+            copy.s = inst;
+            m.out.push(copy);
+            m.work.push(copy);
+        }
+        return inst;
+    }
+    error_at(m.ctx, at, "CAP-GENERIC", "'" + name + "' is not a generic function; it takes no type arguments");
+    return name;
+}
+
+// Replace generic types in t by their instances, innermost first.
+void mono_type(Mono m, Node at, Type t) {
+    for (int i = 0; i < t.args.len(); i += 1) { mono_type(m, at, t.args[i]); }
+    if (t.k == TY_STRUCT) {
+        if (t.args.len() > 0) {
+            t.name = instantiate_struct(m, at, t.name, t.args);
+            t.args = new List<Type>();
+        } else if (m.gstructs.has(t.name)) {
+            error_at(m.ctx, at, "CAP-GENERIC", "generic struct '" + t.name + "' needs type arguments, for example " + t.name + "<int>");
+        }
+    }
+}
+
+bool has_type_args(Node n) {
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        if (n.kids[i].k == N_TYPEARG) { return true; }
+    }
+    return false;
+}
+
+List<Type> take_type_args(Mono m, Node n) {
+    List<Type> args = new List<Type>();
+    List<Node> keep = new List<Node>();
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        Node kid = n.kids[i];
+        if (kid.k == N_TYPEARG) {
+            Type t = ty_of(kid);
+            mono_type(m, kid, t);
+            args.push(t);
+        } else {
+            keep.push(kid);
+        }
+    }
+    n.kids = keep;
+    return args;
+}
+
+void mono_node(Mono m, Node n, int depth) {
+    if (depth > 10000) { return; }
+    if (let t = n.ty) { mono_type(m, n, t); }
+    if ((n.k == N_CALL || n.k == N_NEW) && (has_type_args(n) || m.gfns.has(n.s) || m.gstructs.has(n.s))) {
+        List<Type> args = take_type_args(m, n);
+        if (args.len() > 0) {
+            if (n.k == N_CALL) { n.s = instantiate_fn(m, n, n.s, args); }
+            else { n.s = instantiate_struct(m, n, n.s, args); }
+        } else if (n.k == N_CALL && m.gfns.has(n.s)) {
+            error_at(m.ctx, n, "CAP-GENERIC", "generic function '" + n.s + "' needs explicit type arguments, for example " + n.s + "<int>(...)");
+        } else if (n.k == N_NEW && m.gstructs.has(n.s)) {
+            error_at(m.ctx, n, "CAP-GENERIC", "generic struct '" + n.s + "' needs type arguments, for example new " + n.s + "<int>{...}");
+        }
+    }
+    for (int k = 0; k < n.kids.len(); k += 1) { mono_node(m, n.kids[k], depth + 1); }
+}
+
+bool is_generic_decl(Node d) {
+    return (d.k == N_STRUCT || d.k == N_FN) && type_param_count(d) > 0;
+}
+
+// Rewrites decls in place: generic declarations are replaced by their instances.
+void monomorphise(Ctx ctx, List<Node> decls) {
+    bool any = false;
+    for (int i = 0; i < decls.len(); i += 1) {
+        if (is_generic_decl(decls[i])) { any = true; }
+    }
+    Mono m = new Mono{ctx: ctx, gstructs: new Map<Node>(), gfns: new Map<Node>(), made: new Map<string>(), concrete: new Map<int>(), out: new List<Node>(), work: new List<Node>(), count: 0};
+    for (int j = 0; j < decls.len(); j += 1) {
+        Node d = decls[j];
+        if (is_generic_decl(d)) {
+            List<string> seen = type_param_names(d);
+            for (int a = 0; a < seen.len(); a += 1) {
+                for (int b = a + 1; b < seen.len(); b += 1) {
+                    if (seen[a] == seen[b]) { error_at(ctx, d, "CAP-GENERIC", "type parameter '" + seen[a] + "' is declared twice"); }
+                }
+            }
+            if (d.k == N_STRUCT) { m.gstructs.set(d.s, d); } else { m.gfns.set(d.s, d); }
+        } else {
+            if (d.s != "") { m.concrete.set(d.s, 1); }
+            m.out.push(d);
+        }
+    }
+    if (!any) {
+        // No generic declarations: still refuse type arguments, which nothing can satisfy.
+        for (int u = 0; u < decls.len(); u += 1) { mono_node(m, decls[u], 0); }
+        return;
+    }
+    int before = m.out.len();
+    for (int r = 0; r < before; r += 1) { mono_node(m, m.out[r], 0); }
+    int w = 0;
+    while (w < m.work.len() && error_count(ctx) == 0) {
+        mono_node(m, m.work[w], 0);
+        w += 1;
+    }
+    while (decls.len() > 0) { decls.pop(); }
+    for (int o = 0; o < m.out.len(); o += 1) { decls.push(m.out[o]); }
+}
+
 void check_program(Checker c, List<Node> decls, bool need_main) {
+    monomorphise(c.ctx, decls);
+    if (error_count(c.ctx) > 0) { return; }
     for (int i = 0; i < decls.len(); i += 1) { register(c, decls[i]); }
     for (int n0 = 0; n0 < decls.len(); n0 += 1) { normalise_node(c, decls[n0]); }
     for (int e0 = 0; e0 < decls.len(); e0 += 1) {
