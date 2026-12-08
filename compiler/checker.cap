@@ -4157,22 +4157,33 @@ bool contains_try(Node n) {
     return false;
 }
 
-bool effectful(Node n) {
-    return n.k == N_CALL || n.k == N_METHOD || n.k == N_NEW || n.k == N_AUTHORIZE || n.k == N_NEWLIST || n.k == N_NEWMAP;
+// An expression whose evaluation can neither have an effect nor trap: a literal, a name, a field of
+// one, or `!` of one. Arithmetic can overflow and an index can be out of range, so they are not.
+bool plain_value(Node n) {
+    if (n.k == N_INT || n.k == N_STR || n.k == N_BOOL || n.k == N_NONE || n.k == N_VAR || n.k == N_ENUMVAL) { return true; }
+    if ((n.k == N_GETF || n.k == N_NOT) && n.kids.len() == 1) { return plain_value(n.kids[0]); }
+    return false;
 }
 
-// Find the first `?` in evaluation order; refuse it if something with effects runs before it.
-// state: [0] = an effect has been seen, [1] = order violated.
+// Find the first `?` in evaluation order. Its operand is moved ahead of the whole statement, so
+// that must be where it would have run anyway: it is refused if anything that can have an effect
+// or trap is evaluated before it, or if it stands on the right of `&&` or `||`, which may not run.
+// state: [0] = something with an effect or a trap has been evaluated, [1] = order violated,
+// [2] = the `?` is in an operand that may not run.
 Node? first_try(Node n, List<int> state) {
     if (n.k == N_BLOCK) { return none; }
     if (n.k == N_TRY) {
         if (state[0] == 1) { state[1] = 1; }
         return n;
     }
+    bool short_circuit = n.k == N_BIN && (n.s == "&&" || n.s == "||");
     for (int i = 0; i < n.kids.len(); i += 1) {
-        if (let t = first_try(n.kids[i], state)) { return t; }
+        if (let t = first_try(n.kids[i], state)) {
+            if (short_circuit && i == 1) { state[2] = 1; }
+            return t;
+        }
     }
-    if (effectful(n)) { state[0] = 1; }
+    if (!plain_value(n)) { state[0] = 1; }
     return none;
 }
 
@@ -4202,9 +4213,11 @@ bool desugar_try(Mono m, MonoEnv env, Node b, int i) {
     List<int> state = new List<int>();
     state.push(0);
     state.push(0);
+    state.push(0);
     if (st.k == N_ASSIGN && st.kids.len() == 2) {
-        // The target is evaluated first: anything with effects in it comes before the operand.
-        if (contains_effect(st.kids[0])) { state[0] = 1; }
+        // The target is evaluated first: anything in it with an effect or a trap comes before the
+        // operand.
+        if (!plain_value(st.kids[0])) { state[0] = 1; }
     }
     if (st.k == N_WHILE || st.k == N_FOR) {
         error_at(m.ctx, st, "CAP-TRY", "? cannot be used in a loop's condition or step, which run more than once; compute the value in the loop body");
@@ -4217,8 +4230,12 @@ bool desugar_try(Mono m, MonoEnv env, Node b, int i) {
         any_try = true;
     }
     if (!any_try) { return false; }
+    if (state[2] == 1) {
+        error_at(m.ctx, tr, "CAP-TRY", "? on the right of && or || would run its operand even when that side is skipped; use an if statement");
+        return true;
+    }
     if (state[1] == 1) {
-        error_at(m.ctx, tr, "CAP-TRY", "? here would run its operand before something written earlier in the statement; move that call into its own statement first");
+        error_at(m.ctx, tr, "CAP-TRY", "? here would run its operand before something written earlier in the statement; move that into its own statement first");
         return true;
     }
     Node operand = tr.kids[0];
@@ -4312,13 +4329,6 @@ bool desugar_try(Mono m, MonoEnv env, Node b, int i) {
     return true;
 }
 
-bool contains_effect(Node n) {
-    if (effectful(n)) { return true; }
-    for (int i = 0; i < n.kids.len(); i += 1) {
-        if (contains_effect(n.kids[i])) { return true; }
-    }
-    return false;
-}
 
 // ---- generics: inferring type arguments ---------------------------------------
 // A call to a generic function without type arguments, and a value of a generic enum without

@@ -241,8 +241,12 @@ holding the operand, a `match` whose `Err` arm returns, and an `Ok` arm holding 
 the rest of the block, and that is what is checked and compiled. So `?` may appear in a
 declaration, an assignment, an expression statement, a `return` or an `if` condition, but not in
 a loop's condition or step (they run more than once), and not where moving the operand ahead of
-the statement would change the order of evaluation (`add(g(), d(1)?)`, where `g()` runs first);
-several `?` in evaluation order are fine (`add(d(1)?, d(2)?)`).
+the statement would change what runs or in which order. Nothing that can have an effect or trap
+may be evaluated before it: `add(g(), d(1)?)` is refused because `g()` runs first, and
+`xs[i] + d(1)?` because the index can trap. Only a literal, a name, a field of a name or `!` of
+one may come before. Nor may it stand on the right of `&&` or `||`, which may not run at all
+(`ok && d(1)? > 0`): write an `if`. Several `?` in evaluation order are fine
+(`add(d(1)?, d(2)?)`).
 
 ## Proposed reference values and object identity
 
