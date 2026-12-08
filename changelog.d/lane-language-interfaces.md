@@ -6,3 +6,7 @@
   errors. Impls are not generic yet. Stage 0 dispatches impl methods on the receiver's runtime
   type; `capstan fmt` keeps constraints tight. SPEC "Interfaces", area `decl.interface`; accept
   test `interfaces.cap`, eight diagnostics tests and a reject test.
+- Interface methods borrow their receiver unless the interface marks it `take`
+  (`void close(take T self);`), as ordinary methods borrow `self`. For a linear type a borrowing
+  call leaves the value with its owner and a `take` call releases it; impls must repeat `take`
+  exactly where the interface has it. Accept test `interface_take.cap`, six reject tests.

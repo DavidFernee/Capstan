@@ -216,6 +216,11 @@ As in V0.5-DESIGN.md section 3:
 - Impl methods are checked like any function (so an impl for `Secret` cannot print it). Outside a
   generic they are not callable as methods (`3.less(4)` is an error); they are reached through
   constraints.
+- An interface method borrows its receiver, as an ordinary method borrows `self`: calling it leaves
+  the value with its owner, and the impl cannot release it. Writing `take` before the receiver
+  (`void close(take T self);`) makes the method consume it instead, which matters for a linear
+  type: the call releases the value and the impl must release it exactly once. Each impl repeats
+  `take` exactly where its interface has it. Elsewhere `take` is an ordinary name.
 
 ## Result and `?`
 

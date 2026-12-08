@@ -3083,6 +3083,12 @@ void register_impl(Mono m, Node im) {
                 error_at(m.ctx, f2, "CAP-GENERIC", "'" + sig.s + "' does not match its signature in " + iface_display(im.s, iargs));
             } else if (f2.n == 0 || !same_type(m, ty_of(f2.kids[0]), for_type)) {
                 error_at(m.ctx, f2, "CAP-GENERIC", "the first parameter of '" + sig.s + "' must be the implementing type " + type_str(for_type));
+            } else if ((f2.kids[0].s3 == "take") != (sig.n > 0 && sig.kids[0].s3 == "take")) {
+                if (f2.kids[0].s3 == "take") {
+                    error_at(m.ctx, f2, "CAP-GENERIC", "'" + sig.s + "' borrows its receiver in " + iface_display(im.s, iargs) + ", so its impl cannot take it; remove 'take' or add it to the interface");
+                } else {
+                    error_at(m.ctx, f2, "CAP-GENERIC", "'" + sig.s + "' takes its receiver in " + iface_display(im.s, iargs) + ", so its impl must say 'take' too");
+                }
             }
             Node fn = subst_node(m, f2, new List<string>(), new List<Type>());
             fn.s = key + "__" + sig.s;
@@ -4234,7 +4240,8 @@ void check_concrete(Checker c, List<Node> decls, bool need_main) {
 //   - releasing one twice, or inside a loop that may run again, is error[CWE-1341];
 //   - using one after it has been released is error[CWE-672].
 // A value is released when it is moved: passed to a function parameter, returned,
-// or used to initialise or assign another variable. A method borrows its receiver.
+// or used to initialise or assign another variable. A method borrows its receiver, and so
+// does an interface method unless the interface marks the receiver `take`.
 // The module that declares the struct ends a value's life with destroy(v).
 // The analysis is flow-sensitive and path-exact for if, match, loops, && and ||;
 // what it cannot prove (a value moved inside a loop, or on one branch only) does
@@ -4408,6 +4415,12 @@ void lin_use(Lin l, Node e) {
 }
 
 bool lin_is_method(Checker c, string name) {
+    // An interface method borrows its receiver unless the interface marks it `take`.
+    if (name.len() > 6 && name.slice(0, 6) == "impl__") {
+        if (let f = c.fns.get(name)) {
+            return f.n > 0 && f.kids[0].s3 != "take";
+        }
+    }
     List<string> sn = c.structs.keys();
     for (int i = 0; i < sn.len(); i += 1) {
         string prefix = sn[i] + "__";
