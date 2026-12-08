@@ -1,0 +1,33 @@
+// spec: types.tainted stmt.control
+// What the implicit-flow rules leave alone: walking input bounded by its length, and
+// classifying its bytes against a fixed vocabulary (an allow-list, as a lexer does). The
+// vocabulary is chosen by the program, so the output is the program's text, not the input's.
+// tests/reject/launder_implicit_*.cap are the copies of the input these rules refuse.
+string classify(Tainted t) {
+    string out = "";
+    List<string> ops = new List<string>();
+    ops.push("+"); ops.push("-"); ops.push("*");
+    for (int i = 0; i < t.len(); i += 1) {
+        int b = t.at(i);
+        bool known = false;
+        for (int j = 0; j < ops.len(); j += 1) {
+            string op = ops[j];
+            if (b == op.at(0)) {
+                out = out + "op" + op + " ";
+                known = true;
+            }
+        }
+        if (!known && b >= '0' && b <= '9') { out = out + "digit "; known = true; }
+        if (!known) { out = out + "other "; }
+    }
+    return out;
+}
+
+int main() {
+    int n = 0;
+    Tainted t = taint("1+2*x");
+    for (int i = 0; i < t.len(); i += 1) { n += 1; }
+    println(int_to_str(n));
+    println(classify(t));
+    return 0;
+}

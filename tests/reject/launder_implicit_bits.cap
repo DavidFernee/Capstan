@@ -1,0 +1,14 @@
+// expect: CWE-20
+// spec: types.tainted stmt.control
+// Rebuilding an input byte bit by bit: writes under branches steered by input bytes are derived.
+int main() {
+    if (let t = read_line(1048576)) {
+        int b = t.at(0);
+        int v = 0;
+        for (int k = 0; k < 8; k += 1) {
+            if (((b >> k) & 1) == 1) { v = v + (1 << k); }
+        }
+        println(char_str(v));
+    }
+    return 0;
+}

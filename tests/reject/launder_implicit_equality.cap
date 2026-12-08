@@ -1,0 +1,17 @@
+// expect: CWE-20
+// spec: types.tainted stmt.control
+// Copying input through a control dependency: the counter that equals an input byte is
+// that byte, so char_str() of it rebuilds the input without its Tainted marking.
+int main() {
+    if (let t = read_line(1048576)) {
+        string out = "";
+        for (int i = 0; i < t.len(); i += 1) {
+            int b = t.at(i);
+            for (int c = 0; c < 256; c += 1) {
+                if (b == c) { out = out + char_str(c); }
+            }
+        }
+        bool _ok = write_file("copy.txt", out);
+    }
+    return 0;
+}

@@ -1,0 +1,16 @@
+// expect: CWE-20
+// spec: types.tainted stmt.control
+// Leaving a loop when a counter reaches an input byte: an ordering comparison between the
+// counter and the byte makes the counter derived.
+int main() {
+    if (let t = read_line(1048576)) {
+        int b = t.at(0);
+        int c = 0;
+        for (int k = 0; k < 256; k += 1) {
+            if (c >= b) { break; }
+            c += 1;
+        }
+        println(char_str(c));
+    }
+    return 0;
+}

@@ -250,6 +250,25 @@ explicitly. Their meaning therefore never depends on precedence.
 
 In v0.1, `sql_query` and `run` are demonstration sinks: they print what they would execute.
 
+### Bytes of untrusted input
+
+An integer read from untrusted text (`t.at(i)`), and anything computed from one, is *derived*.
+`char_str()` of a derived integer, and trusted text selected by one (`table[b]`, `m.get(key)`,
+`s.slice(b, ...)`), are rejected (CWE-20): they would rebuild the input without its `Tainted`
+marking. Use `taint_char()`, or slice the `Tainted` value. The analysis is whole-program, through
+helpers, fields and collections, and counts these control dependencies as well as data flow:
+
+- a variable or field compared (`==`, `!=`, `<`, `<=`, `>`, `>=`) with a derived value is derived;
+- every variable, field or collection written inside an `if`, `while` or `for` whose condition
+  depends on input bytes is derived, and so is a function's result returned there.
+
+A condition that depends only on the input's length (`i < t.len()`) does not steer, so walking
+input is unaffected. Comparing bytes with literals, constants or method results marks nothing, so
+classifying input against a fixed vocabulary, as a lexer does, still compiles. **Limit:** a program
+can rebuild text from literals chosen by branches on input bytes (`if (b == 65) { s = s + "A"; }`
+for every byte value). Such code is a hand-written transcoder, like an escaper, and its output is
+only as safe as the code; the checker does not tell the two apart.
+
 
 ## Hash and password schemes
 

@@ -4898,6 +4898,8 @@ struct FlowSummary {
     bool returns_derived;
     List<bool> param_to_return;
     List<bool> param_to_sink;
+    bool c_returns_derived;         // the same, counting input bytes only (not lengths)
+    List<bool> c_param_to_return;
 }
 
 const int MAX_FLOW_PATHS = 4096;
@@ -4912,6 +4914,9 @@ struct Flow {
     bool sinks;
     bool report;
     Ctx ctx;
+    int ctl;                        // enclosing branches and loops steered by input bytes
+    bool content;                   // bytes-only pass: a length alone is not derived
+    Map<int> cfacts;                // the bytes-only pass's facts, for steering decisions
 }
 
 bool aggregate_type(Type t) {
@@ -4939,6 +4944,7 @@ bool derived(Flow f, Node e) {
     }
     // Length reveals input-dependent metadata even though the result is an integer.
     if (e.k == N_METHOD && e.s == "len") {
+        if (f.content) { return false; }
         return ty_of(e.kids[0]).k == TY_TAINT || aggregate_marked(f, e.kids[0]);
     }
     // A collection or struct that ever held a derived integer yields derived integers.
@@ -4970,9 +4976,16 @@ bool derived(Flow f, Node e) {
     }
     if (e.k == N_CALL) {
         if (let sm = f.sums.get(e.s)) {
-            if (sm.returns_derived) { return true; }
-            for (int i = 0; i < e.kids.len() && i < sm.param_to_return.len(); i += 1) {
-                if (sm.param_to_return[i] && derived(f, e.kids[i])) { return true; }
+            if (f.content) {
+                if (sm.c_returns_derived) { return true; }
+                for (int ci = 0; ci < e.kids.len() && ci < sm.c_param_to_return.len(); ci += 1) {
+                    if (sm.c_param_to_return[ci] && derived(f, e.kids[ci])) { return true; }
+                }
+            } else {
+                if (sm.returns_derived) { return true; }
+                for (int i = 0; i < e.kids.len() && i < sm.param_to_return.len(); i += 1) {
+                    if (sm.param_to_return[i] && derived(f, e.kids[i])) { return true; }
+                }
             }
         }
     }
@@ -5108,7 +5121,77 @@ bool texty_type(Type t) {
     return t.k == TY_STR || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV;
 }
 
+// ---- implicit flows ------------------------------------------------------------
+// Bytes of untrusted input can be copied without a data dependency: by comparing them
+// with a counter (`if (b == c) { out = out + char_str(c); }`), by counting up to them, by
+// leaving a loop when a counter reaches them, or by testing them bit by bit. These rules
+// carry the derived mark through such control dependencies. A condition steers when it
+// depends on input bytes; a length alone does not (bounding a loop by `t.len()` is the
+// normal way to walk input and reveals only its size).
+
+bool content_derived(Flow f, Node e) {
+    if (f.content) { return derived(f, e); }
+    Map<int> saved = f.paths;
+    f.paths = f.cfacts;
+    f.content = true;
+    bool r = derived(f, e);
+    f.content = false;
+    f.paths = saved;
+    return r;
+}
+
+bool refinable_type(Type t) {
+    return t.k == TY_INT || t.k == TY_STR || t.k == TY_BOOL;
+}
+
+// After `x == b`, `x != b` or an ordering `x < b` (and the rest) with b derived from input
+// bytes, the paths that follow tell x's relation to an input byte: a counter compared that
+// way can stop at the byte's value. So the variable or field x is derived (flow-insensitively,
+// like every other fact here). A comparison with a literal, a constant or a call marks nothing.
+bool comparison_op(string op) {
+    return op == "==" || op == "!=" || op == "<" || op == "<=" || op == ">" || op == ">=";
+}
+
+void refine_equality(Flow f, Node e) {
+    if (e.k != N_BIN || e.kids.len() != 2 || !comparison_op(e.s)) { return; }
+    Node a = e.kids[0];
+    Node b = e.kids[1];
+    if (refinable_type(ty_of(a)) && content_derived(f, b)) { mark_path(f, a); }
+    if (refinable_type(ty_of(b)) && content_derived(f, a)) { mark_path(f, b); }
+}
+
+// Walk the parts of a statement at positions >= first, with the control context raised.
+void flow_walk_steered(Flow f, Node n, int first) {
+    f.ctl += 1;
+    for (int k = first; k < n.kids.len(); k += 1) { flow_walk(f, n.kids[k]); }
+    f.ctl -= 1;
+}
+
 void flow_walk(Flow f, Node n) {
+    if (n.k == N_BIN) { refine_equality(f, n); }
+    // Under a steered branch or loop, whatever is written depends on the input bytes.
+    if (f.ctl > 0) {
+        if (n.k == N_DECL && refinable_type(ty_of(n))) { mark_binding(f, n.binding_id); }
+        if (n.k == N_ASSIGN && refinable_type(ty_of(n.kids[0]))) { mark_path(f, n.kids[0]); }
+        if (n.k == N_METHOD && (n.s == "push" || n.s == "insert") && n.kids.len() > 1) { mark_child(f, n.kids[0], "[*]"); }
+        if (n.k == N_METHOD && n.s == "set" && n.kids.len() > 2) { mark_child(f, n.kids[0], "{value}"); }
+        if (n.k == N_RETURN && n.kids.len() == 1) { f.returns = true; }
+    }
+    if (n.k == N_IF && n.kids.len() > 1 && content_derived(f, n.kids[0])) {
+        if (n.n == 1 && derived(f, n.kids[0])) { mark_binding(f, n.binding_id); }
+        flow_walk(f, n.kids[0]);
+        flow_walk_steered(f, n, 1);
+        return;
+    }
+    if (n.k == N_WHILE && n.kids.len() == 2 && content_derived(f, n.kids[0])) {
+        flow_walk_steered(f, n, 0);
+        return;
+    }
+    if (n.k == N_FOR && n.kids.len() == 4 && content_derived(f, n.kids[1])) {
+        flow_walk(f, n.kids[0]);
+        flow_walk_steered(f, n, 1);
+        return;
+    }
     if (n.k == N_DECL && (ty_of(n).k == TY_INT || ty_of(n).k == TY_STR || ty_of(n).k == TY_BOOL) && derived(f, n.kids[0])) { mark_binding(f, n.binding_id); }
     if (n.k == N_ASSIGN && n.kids[0].k == N_VAR && (ty_of(n.kids[0]).k == TY_INT || ty_of(n.kids[0]).k == TY_STR || ty_of(n.kids[0]).k == TY_BOOL) && derived(f, n.kids[1])) { mark_path(f, n.kids[0]); }
     // Lookups of trusted text keyed by untrusted bytes.
@@ -5149,8 +5232,16 @@ void flow_walk(Flow f, Node n) {
 }
 
 // Analyse one body until the set of derived locals stops growing.
+// Analyse one body until its facts stop growing: first counting input bytes only (the
+// facts that decide which branches and loops are steered), then lengths as well.
 Flow flow_body(Map<FlowSummary> sums, Ctx ctx, Node body, int seed, bool report) {
-    Flow f = new Flow{paths: new Map<int>(), path_count: 0, exhausted: false, sums: sums, changed: true, returns: false, sinks: false, report: false, ctx: ctx};
+    Flow cf = flow_fix(sums, ctx, body, seed, false, true, new Map<int>());
+    if (cf.exhausted || cf.changed) { return cf; }
+    return flow_fix(sums, ctx, body, seed, report, false, cf.paths);
+}
+
+Flow flow_fix(Map<FlowSummary> sums, Ctx ctx, Node body, int seed, bool report, bool content, Map<int> cfacts) {
+    Flow f = new Flow{paths: new Map<int>(), path_count: 0, exhausted: false, sums: sums, changed: true, returns: false, sinks: false, report: false, ctx: ctx, ctl: 0, content: content, cfacts: cfacts};
     if (seed > 0) { mark_binding(f, seed); }
     int rounds = 0;
     while (f.changed && rounds < 100) {
@@ -5207,7 +5298,8 @@ bool needs_aggregate_summary(Node n, int binding_id) {
 FlowSummary summarise(Map<FlowSummary> sums, Ctx ctx, Node fn) {
     Node body = fn.kids[fn.n];
     Flow base = flow_body(sums, ctx, body, 0, false);
-    FlowSummary out = new FlowSummary{returns_derived: base.returns, param_to_return: new List<bool>(), param_to_sink: new List<bool>()};
+    Flow cbase = flow_fix(sums, ctx, body, 0, false, true, new Map<int>());
+    FlowSummary out = new FlowSummary{returns_derived: base.returns, param_to_return: new List<bool>(), param_to_sink: new List<bool>(), c_returns_derived: cbase.returns, c_param_to_return: new List<bool>()};
     for (int i = 0; i < fn.n; i += 1) {
         Type pt = ty_of(fn.kids[i]);
         bool scalar_parameter = pt.k == TY_INT || pt.k == TY_BOOL || pt.k == TY_STR || pt.k == TY_TAINT;
@@ -5216,18 +5308,22 @@ FlowSummary summarise(Map<FlowSummary> sums, Ctx ctx, Node fn) {
             Flow pf = flow_body(sums, ctx, body, fn.kids[i].binding_id, false);
             out.param_to_return.push(pf.returns);
             out.param_to_sink.push(pf.sinks);
+            Flow cpf = flow_fix(sums, ctx, body, fn.kids[i].binding_id, false, true, new Map<int>());
+            out.c_param_to_return.push(cpf.returns);
         } else {
             out.param_to_return.push(false);
             out.param_to_sink.push(false);
+            out.c_param_to_return.push(false);
         }
     }
     return out;
 }
 
 bool same_summary(FlowSummary a, FlowSummary b) {
-    if (a.returns_derived != b.returns_derived) { return false; }
+    if (a.returns_derived != b.returns_derived || a.c_returns_derived != b.c_returns_derived) { return false; }
     for (int i = 0; i < a.param_to_return.len(); i += 1) {
         if (a.param_to_return[i] != b.param_to_return[i] || a.param_to_sink[i] != b.param_to_sink[i]) { return false; }
+        if (a.c_param_to_return[i] != b.c_param_to_return[i]) { return false; }
     }
     return true;
 }
