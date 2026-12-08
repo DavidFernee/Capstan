@@ -2529,17 +2529,20 @@ void check_fn(Checker c, Node f) {
 // this pass (every security check, both backends, the language server) sees only concrete
 // declarations, so each instance is checked exactly as if it had been written out by hand.
 // Limits: type arguments are explicit at calls (no inference yet); a generic declaration that is
-// never instantiated is not checked; at most MAX_GENERIC_INSTANCES instances, nested at most
-// MAX_GENERIC_DEPTH deep (CWE-400: polymorphic recursion would otherwise never end).
+// at most MAX_INSTANCES_PER_GENERIC instances of each generic (MAX_GENERIC_INSTANCES in all),
+// nested at most MAX_GENERIC_DEPTH deep (CWE-400: polymorphic recursion would otherwise never
+// end). The per-generic and depth limits are V0.5-DESIGN.md section 4's.
 
-const int MAX_GENERIC_INSTANCES = 1024;
-const int MAX_GENERIC_DEPTH = 8;
+const int MAX_INSTANCES_PER_GENERIC = 256;
+const int MAX_GENERIC_INSTANCES = 4096;
+const int MAX_GENERIC_DEPTH = 32;
 
 struct Mono {
     Ctx ctx;
     Map<Node> gstructs;          // generic struct and enum name -> declaration
     Map<Node> gfns;              // generic function (and generic-struct method) name -> declaration
     Map<string> made;            // instance name -> structural key of its arguments
+    Map<int> per_generic;        // generic name -> instances made of it
     Map<int> concrete;           // names of non-generic declarations
     Map<Node> decl_of;           // concrete declarations (and instances) by name, for inference
     Map<string> inst_generic;    // instance name -> its generic declaration's name
@@ -2660,7 +2663,7 @@ string instance_name(string name, List<Type> args) {
 }
 
 // Record an instance; false if it exists already (or cannot be made).
-bool claim_instance(Mono m, Node at, string inst, string display, List<Type> args) {
+bool claim_instance(Mono m, Node at, string generic, string inst, string display, List<Type> args) {
     string key = "";
     for (int i = 0; i < args.len(); i += 1) { key = key + type_key(args[i]) + ";"; }
     if (let prev = m.made.get(inst)) {
@@ -2679,10 +2682,17 @@ bool claim_instance(Mono m, Node at, string inst, string display, List<Type> arg
             return false;
         }
     }
+    int mine = 0;
+    if (let have = m.per_generic.get(generic)) { mine = have; }
+    if (mine >= MAX_INSTANCES_PER_GENERIC) {
+        error_at(m.ctx, at, "CWE-400", "more than " + int_to_str(MAX_INSTANCES_PER_GENERIC) + " instances of '" + generic + "'");
+        return false;
+    }
     if (m.count >= MAX_GENERIC_INSTANCES) {
         error_at(m.ctx, at, "CWE-400", "more than " + int_to_str(MAX_GENERIC_INSTANCES) + " generic instances");
         return false;
     }
+    m.per_generic.set(generic, mine + 1);
     m.count += 1;
     m.made.set(inst, key);
     for (int p = 0; p < args.len(); p += 1) {
@@ -2736,7 +2746,7 @@ string instantiate_struct(Mono m, Node at, string name, List<Type> args) {
     if (let d = m.gstructs.get(name)) {
         if (!arity_ok(m, at, d, name, args.len())) { return name; }
         string inst = instance_name(name, args);
-        if (claim_instance(m, at, inst, generic_display(name, args), args)) {
+        if (claim_instance(m, at, name, inst, generic_display(name, args), args)) {
             List<string> names = type_param_names(d);
             Node copy = subst_node(m, d, names, args);
             copy.s = inst;
@@ -2775,7 +2785,7 @@ string instantiate_fn(Mono m, Node at, string name, List<Type> args) {
     if (let d = m.gfns.get(name)) {
         if (!arity_ok(m, at, d, name, args.len())) { return name; }
         string inst = instance_name(name, args);
-        if (claim_instance(m, at, inst, generic_display(name, args), args)) {
+        if (claim_instance(m, at, name, inst, generic_display(name, args), args)) {
             Node copy = subst_node(m, d, type_param_names(d), args);
             copy.s = inst;
             m.out.push(copy);
@@ -2992,15 +3002,14 @@ string infer_call(Mono m, Node call, List<Type> arg_types, List<bool> arg_known,
         for (int a = 0; a < call.kids.len() && a < d.n && ok; a += 1) {
             if (arg_known[a]) { ok = unify(m, ty_of(d.kids[a]), arg_types[a], names, vals, bound, 0); }
         }
-        if (ok) {
-            if (let want = expected) { ok = unify(m, ty_of(d), want, names, vals, bound, 0); }
-        }
+        // V0.5-DESIGN.md section 2: a function's type arguments come from its value arguments
+        // only; anything they leave open is written explicitly.
         bool all = ok;
         for (int b = 0; b < bound.len(); b += 1) {
             if (!bound[b]) { all = false; }
         }
         if (all) { return instantiate_fn(m, call, call.s, vals); }
-        error_at(m.ctx, call, "CAP-GENERIC", "cannot infer the type arguments of generic function '" + call.s + "' here; write them, for example " + call.s + "<int>(...)");
+        error_at(m.ctx, call, "CAP-GENERIC", "cannot infer the type arguments of generic function '" + call.s + "' from its arguments; write them, for example " + call.s + "<int>(...)");
     }
     return call.s;
 }
@@ -3125,17 +3134,7 @@ Type? mono_expr(Mono m, MonoEnv env, Node e, Type? expected, int depth) {
         List<Type> nargs = take_type_args(m, e);
         if (nargs.len() > 0) { e.s = instantiate_struct(m, e, e.s, nargs); }
         else if (m.gstructs.has(e.s)) {
-            bool done = false;
-            if (let want = expected) {
-                Type cw = canon_type(m, want);
-                if (cw.k == TY_STRUCT && cw.args.len() == 0 && want.k == TY_STRUCT && want.name == e.s && want.args.len() > 0) {
-                    e.s = instantiate_struct(m, e, e.s, want.args);
-                    done = true;
-                } else if (let g = m.inst_generic.get(cw.name)) {
-                    if (g == e.s) { e.s = cw.name; done = true; }
-                }
-            }
-            if (!done) { error_at(m.ctx, e, "CAP-GENERIC", "generic struct '" + e.s + "' needs type arguments, for example new " + e.s + "<int>{...}"); }
+            error_at(m.ctx, e, "CAP-GENERIC", "generic struct '" + e.s + "' needs type arguments, for example new " + e.s + "<int>{...}");
         }
         for (int ni = 0; ni < e.kids.len(); ni += 1) {
             Node init = e.kids[ni];
@@ -3332,7 +3331,7 @@ MonoResult monomorphise(Ctx ctx, List<Node> decls) {
     for (int i = 0; i < decls.len(); i += 1) {
         if (is_generic_decl(decls[i])) { any = true; }
     }
-    Mono m = new Mono{ctx: ctx, gstructs: new Map<Node>(), gfns: new Map<Node>(), made: new Map<string>(), concrete: new Map<int>(), decl_of: new Map<Node>(), inst_generic: new Map<string>(), inst_args: new Map<List<Type>>(), display: new Map<string>(), temp: new Map<int>(), out: new List<Node>(), work: new List<Node>(), count: 0};
+    Mono m = new Mono{ctx: ctx, gstructs: new Map<Node>(), gfns: new Map<Node>(), made: new Map<string>(), per_generic: new Map<int>(), concrete: new Map<int>(), decl_of: new Map<Node>(), inst_generic: new Map<string>(), inst_args: new Map<List<Type>>(), display: new Map<string>(), temp: new Map<int>(), out: new List<Node>(), work: new List<Node>(), count: 0};
     for (int j = 0; j < decls.len(); j += 1) {
         Node d = decls[j];
         if (is_generic_decl(d)) {

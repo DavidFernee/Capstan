@@ -149,14 +149,14 @@ string s = first_of(names, "nobody");     // first_of<string>, inferred
   struct's methods are generic in the struct's parameters. Policies and constants are not generic.
 - A value of a generic enum names its instance, `Option<string>.Some("ada")`, or leaves it to
   inference, `Option.Some("ada")`; `match` is unchanged (`case Some(v)`).
-- A generic type is written with its type arguments: `Box<int>`. At a call, a `new` and an enum
-  value they may be left out when they can be inferred: `first_of(names, "nobody")`,
-  `Option<int> o = Option.Some(3);`, `List<int> e = empty();`. Inference matches the generic's
-  parameter types against the types of the arguments (literals, locals, parameters, fields,
-  method and function results, collection operations and common builtins), its result type
-  against the type expected where the value is used (a declaration, an assignment, a `return`, a
-  parameter), and an enum value's payload against the variant. Every type parameter must be
-  determined, consistently, or the call is an error that asks for explicit type arguments. In an expression, `name<...>(` is a generic call
+- A generic type is written with its type arguments: `Box<int>`, `new Box<int>{...}`. At a call
+  they may be left out when the call's value arguments determine every type parameter, consistently
+  (V0.5-DESIGN.md section 2): `first_of(names, "nobody")`. The type the result is expected to have
+  does not count, so `List<int> e = empty();` is an error; write `empty<int>()`. Inference sees the
+  types of literals, locals, parameters, fields, method and function results, collection
+  operations and common builtins. An enum value may also take its type arguments from its payload
+  or from the type it is expected to have (a declaration, an assignment, a `return`, a parameter):
+  `Option<int> o = Option.None;`. In an expression, `name<...>(` is a generic call
   only if every token between the brackets is a type word, a capitalised identifier, `<`, `>`, `,`
   or `?`; otherwise `<` and `>` are comparisons, so `f(a < b, c > (d))` is unchanged.
 - **Instantiation.** Before any other check, every use is instantiated into an ordinary
@@ -178,7 +178,8 @@ string s = first_of(names, "nobody");     // first_of<string>, inferred
   actual type (a `Grant`, a linear value, `Tainted`) still apply to each use.
 - A type parameter cannot be constructed (`new T{...}`) or called.
 - An instance whose name is already declared, or that two different instantiations would share,
-  is an error. At most 1,024 instances, and type arguments nested at most 8 deep: a generic that
+  is an error. At most 256 instances of each generic (4,096 in all), and type arguments nested at
+  most 32 deep (V0.5-DESIGN.md section 4): a generic that
   instantiates itself with a larger type (`grow<List<T>>` inside `grow<T>`) is `error[CWE-400]`.
 
 ## Proposed reference values and object identity
