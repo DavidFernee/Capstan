@@ -1,6 +1,6 @@
 # CCAM JSON decoder — bounded input and validation contract
 
-**Status:** implementation contract proposal; not yet implemented or normative CCAM v0.1  
+**Status:** implementation contract proposal; not yet implemented. §3's numeric rule and §4's ceilings are normative for interface I02 v0.1.0 (G1-WP1-I02-CONTRACT.md, decision D-G1-1)  
 **Depends on:** CCAM.md, ccam-v0.1.schema.json and verification/ccam_calls.cap
 
 This contract closes the gap between the published JSON schema and the current in-memory evaluator. A schema describes shapes; it does not establish safe parsing, duplicate-key handling, exact-number conversion, allocation bounds or validation order.
@@ -55,13 +55,15 @@ A JSON string containing U+0000 is valid JSON, but is not a valid function name.
 
 The scanner recognises the complete JSON number grammar and preserves the original token span. It rejects leading plus signs, illegal leading zeroes, missing fraction digits and missing exponent digits.
 
-A CCAM integer field accepts only an integer token with neither fraction nor exponent. Therefore 1.0 and 1e0 are rejected even though mathematically integral. Boolean and null tokens are never integers.
+*Amended 7 December 2026 for David's decision D-G1-1 (6 December; `programme/native-compiler/G1-WP1-I02-CONTRACT.md` §3), which supersedes the lexical rule this section first stated ("1.0 and 1e0 are rejected") for v0.1.*
+
+A CCAM integer field admits a JSON number exactly when its **mathematical value** is an integer in the field's range, whatever its spelling: `1.0`, `1e0` and `100e-2` are 1, and `-0`, `-0.0` and `0e999999` are 0. The value is computed exactly, never through floating point, in work bounded by the token's length (I02 §3 gives the steps). A nonzero value with a nonzero fractional part is a nonintegral error; a value whose integer part needs more than 19 digits is a range error. A strict lexical profile, rejecting fractions and exponents, is allowed only as a separately versioned profile. Boolean and null tokens are never integers. A numeric token is at most 4,096 bytes (§4).
 
 Parse signed 64-bit values directly from decimal digits using negative accumulation, or an equivalent proved checked algorithm. Check each digit before multiplication/subtraction so MIN is representable without first constructing its unrepresentable positive magnitude. Reject overflow before updating the accumulator. Non-negative indices reject a leading minus and are bounded by 2^63-1. No integer conversion passes through floating point.
 
-## 4. Proposed initial admission ceilings
+## 4. Admission ceilings
 
-These are proposed starting limits, not yet normative. Any change must update specification, tests and aggregate accounting together.
+These ceilings are **normative for interface I02 v0.1.0** (G1-WP1-I02-CONTRACT.md §4), unchanged from the proposal, plus a numeric-token ceiling of 4,096 bytes added by the freeze. Any change must update specification, tests and aggregate accounting together.
 
 | Resource | Maximum |
 |---|---:|
@@ -71,6 +73,7 @@ These are proposed starting limits, not yet normative. Any change must update sp
 | Object members | 16 |
 | Elements in one JSON array | 1,048,576 |
 | Total tokens | 1,048,576 |
+| Bytes in one numeric token | 4,096 (a longer token is `token_limit_exceeded`) |
 | Functions | 4,096 |
 | Function-name bytes | 1,024 |
 | Aggregate function-name bytes | 256 KiB |

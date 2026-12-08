@@ -578,6 +578,35 @@ else
   bad "Bosun bounded storage kernel" "$out"
 fi
 
+section "chronometer: monotonic clock, durations, deadlines and embargoes (lib/chronometer/)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/chronometer/chronometer.cap" "$ROOT/tests/chronometer/chronometer_tests.cap" 2>&1)"; then
+  ok "chronometer: $(tail -n 1 <<<"$out")"
+else
+  bad "chronometer tests" "$out"
+fi
+# The same scenario from both backends, against the expected output. host_clock() is Linux only;
+# elsewhere the scenario's host part prints "no host clock" instead.
+chrono_expect="$ROOT/tests/chronometer/scenario.out"
+if [[ "$(uname -s)" != Linux ]]; then
+  { grep -v '^host ' "$ROOT/tests/chronometer/scenario.out"; echo "no host clock"; } >"$tmp/chrono.expect"
+  chrono_expect="$tmp/chrono.expect"
+fi
+if "$C" build --strict -o "$tmp/chrono.c" "$ROOT/lib/chronometer/chronometer.cap" "$ROOT/tests/chronometer/scenario.cap" >"$tmp/chrono.log" 2>&1 &&
+   $CC $WFLAGS "$tmp/chrono.c" -o "$tmp/chrono" >>"$tmp/chrono.log" 2>&1 &&
+   "$tmp/chrono" >"$tmp/chrono.out" 2>&1 && cmp -s "$tmp/chrono.out" "$chrono_expect"; then
+  ok "chronometer scenario (C backend) gives the expected output"
+else
+  bad "chronometer scenario (C backend)" "$(cat "$tmp/chrono.log"; diff "$chrono_expect" "$tmp/chrono.out" 2>&1)"
+fi
+if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
+  if "$C" native -o "$tmp/chrono-n" --rt "$ROOT/lib/native/rt.cap" "$ROOT/lib/chronometer/chronometer.cap" "$ROOT/tests/chronometer/scenario.cap" >"$tmp/chrono-n.log" 2>&1 &&
+     chmod 700 "$tmp/chrono-n" && "$tmp/chrono-n" >"$tmp/chrono-n.out" 2>&1 && cmp -s "$tmp/chrono-n.out" "$ROOT/tests/chronometer/scenario.out"; then
+    ok "chronometer scenario (native backend, CLOCK_MONOTONIC by system call) gives the expected output"
+  else
+    bad "chronometer scenario (native backend)" "$(cat "$tmp/chrono-n.log"; diff "$ROOT/tests/chronometer/scenario.out" "$tmp/chrono-n.out" 2>&1)"
+  fi
+fi
+
 section "Capstan-native verification: Bosun transaction lifecycle and WAL model"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/bosuns_locker_protocol.cap" 2>&1)"; then
   ok "transaction typestate, cancellation boundary, recovery idempotence and WAL durability ordering"
@@ -1588,6 +1617,9 @@ if "$CC" $SAN "$tmp/san.c" -o "$tmp/san" 2>/dev/null; then
   if out="$($PY "$ROOT/tests/shackle/check_verify.py" "$C" "$CC" $SAN 2>&1)"; then ok "shackle verification under ASan+UBSan, mutations included: no reports"; else bad "shackle verification (sanitizers)" "$out"; fi
 fi
 
+section "aldis: the messenger's P4 handshake and P5 ratchet (lib/aldis/)"
+if out="$($PY "$ROOT/tests/aldis/check.py" "$ROOT/bin/capstan" 2>&1)"; then ok "$out"; else bad "aldis" "$out"; fi
+
 section "halyard: Capstan-native Media Core, Shanty and Deadeye"
 for media_file in "$ROOT/lib/halyard/core.cap" "$ROOT/lib/halyard/shanty.cap" "$ROOT/lib/halyard/deadeye.cap" "$ROOT/lib/halyard/mp4.cap" "$ROOT/lib/halyard/mp4_tables.cap" "$ROOT/lib/halyard/mp4_sample_entries.cap" "$ROOT/lib/halyard/mp4_tracks.cap"; do
   media_name="${media_file#$ROOT/}"
@@ -1688,7 +1720,7 @@ done
 # Every source file in the repository follows the house style, except the diagnostics
 # and recovery tests (their columns and lexical errors are what they test), formatter inputs and
 # files marked `// fmt: off` (a lexical test that needs tabs and CRLF).
-STYLED=$(cd "$ROOT" && grep -L '^// fmt: off' compiler/*.cap tools/*.cap lib/*.cap lib/shroud/*.cap lib/shackle/*.cap examples/*.cap examples/shroud/*.cap bench/*.cap lib/seachest/*.cap tests/{accept,reject,runtime,gc,io,crypto,seachest,shroud,shackle}/*.cap 2>/dev/null)
+STYLED=$(cd "$ROOT" && grep -L '^// fmt: off' compiler/*.cap tools/*.cap lib/*.cap lib/shroud/*.cap lib/shackle/*.cap lib/aldis/*.cap examples/*.cap examples/shroud/*.cap bench/*.cap lib/seachest/*.cap tests/{accept,reject,runtime,gc,io,crypto,seachest,shroud,shackle,aldis}/*.cap 2>/dev/null)
 if out="$(cd "$ROOT" && "$F" --check $STYLED)"; then
   ok "$(wc -w <<<"$STYLED") repository sources are formatted"
 else
