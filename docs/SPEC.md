@@ -508,6 +508,12 @@ claimed to provide that property.
   unambiguous.
 - Policy analysis:
   - `return true;` without `public` is an error (CWE-862).
+  - A policy that grants whatever its arguments is an error (CWE-863): its comparisons are treated
+    as independent truth values (`!=`, `>=`, `>`, `<=` written with `==` and `<`; a value compared
+    with itself is a constant), and if every combination leads to `true` the policy cannot refuse
+    (`u.id == u.id || d.owner == d.owner`, `a < b || b <= a`). Decided for bodies made of
+    `return`, `if`/`else` whose branches return, and `bool` locals, with at most 12 distinct
+    comparisons; other bodies rely on the mandatory `assert_denied` test.
   - `Tainted` parameters are an error (CWE-807).
   - An ignored parameter is a warning (CWE-639).
   - Comparing against a string literal is a warning (CAP-ROLE).
