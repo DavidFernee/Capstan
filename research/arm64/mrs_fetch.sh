@@ -20,7 +20,7 @@ curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --max-ti
     -o "$WORK/mrs.tar.gz" "$URL"
 echo "archive sha256: $(sha256sum "$WORK/mrs.tar.gz" | cut -d' ' -f1)"
 # Extract only Instructions.json; refuse absolute or parent-relative member names.
-MEMBER=$(tar -tzf "$WORK/mrs.tar.gz" | grep -E '(^|/)Instructions\.json$' || true)
+MEMBER=$(tar -tzf "$WORK/mrs.tar.gz" | grep -E '^(\./)?([^/]+/)?Instructions\.json$' | grep -v -E '(^|/)schema/' || true)
 if [ "$(printf '%s\n' "$MEMBER" | grep -c .)" -ne 1 ]; then
     echo "FAIL expected exactly one Instructions.json in the archive, found: $MEMBER"; exit 1
 fi
