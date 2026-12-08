@@ -35,9 +35,26 @@ def h(b):
     return b.hex() if b else "-"
 
 
-def aes(key, block):
-    e = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
-    return e.update(block) + e.finalize()
+# CTR_DRBG's three uses of the block cipher, each as the AES mode it is (no ECB):
+# BCC is CBC-MAC (§10.3.3); the derivation function's output chain X, E(X), E(E(X)), ... is
+# CBC over zero blocks with X as the IV; and Update and Generate encrypt V+1, V+2, ... with a
+# 128-bit counter, which is CTR mode's keystream.
+def cbc_mac(key, data):
+    e = Cipher(algorithms.AES(key), modes.CBC(bytes(16))).encryptor()
+    return (e.update(data) + e.finalize())[-16:]
+
+
+def cbc_chain(key, x, nbytes):
+    blocks = (nbytes + 15) // 16
+    e = Cipher(algorithms.AES(key), modes.CBC(x)).encryptor()
+    return e.update(bytes(16 * blocks)) + e.finalize()
+
+
+def ctr_keystream(key, counter, nbytes):
+    """E(key, counter), E(key, counter + 1), ... (mod 2^128), nbytes of it."""
+    blocks = (nbytes + 15) // 16
+    e = Cipher(algorithms.AES(key), modes.CTR(counter)).encryptor()
+    return (e.update(bytes(16 * blocks)) + e.finalize())[:nbytes]
 
 
 def block_cipher_df(inp, nbytes=48):
@@ -47,16 +64,9 @@ def block_cipher_df(inp, nbytes=48):
         s += b"\x00"
     k, temp, i = bytes(range(32)), b"", 0
     while len(temp) < 48:
-        chain, data = bytes(16), i.to_bytes(4, "big") + bytes(12) + s
-        for j in range(0, len(data), 16):
-            chain = aes(k, bytes(x ^ y for x, y in zip(chain, data[j:j + 16])))
-        temp += chain
+        temp += cbc_mac(k, i.to_bytes(4, "big") + bytes(12) + s)
         i += 1
-    k, x, temp = temp[:32], temp[32:48], b""
-    while len(temp) < nbytes:
-        x = aes(k, x)
-        temp += x
-    return temp[:nbytes]
+    return cbc_chain(temp[:32], temp[32:48], nbytes)[:nbytes]
 
 
 class RefDrbg:
@@ -73,7 +83,7 @@ class RefDrbg:
 
     def next_block(self):
         self.v = ((int.from_bytes(self.v, "big") + 1) % (1 << 128)).to_bytes(16, "big")
-        return aes(self.key, self.v)
+        return ctr_keystream(self.key, self.v, 16)
 
     def update(self, provided):
         temp = b"".join(self.next_block() for _ in range(3))

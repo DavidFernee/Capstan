@@ -58,9 +58,12 @@ def drbg_instantiate(seed):
     instantiate: (Key, V), over pyca/cryptography's AES."""
     from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
-    def aes(key, block):
-        e = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
-        return e.update(block) + e.finalize()
+    # The block cipher as the modes CTR_DRBG uses it (no ECB): BCC is CBC-MAC, the
+    # derivation function's output chain is CBC over zero blocks with X as the IV, and
+    # Update encrypts V+1, V+2, V+3, which is CTR mode.
+    def cbc(key, iv, data):
+        e = Cipher(algorithms.AES(key), modes.CBC(iv)).encryptor()
+        return e.update(data) + e.finalize()
 
     # Block_Cipher_df (§10.3.2) to seedlen = 48 bytes.
     s = len(seed).to_bytes(4, "big") + (48).to_bytes(4, "big") + seed + b"\x80"
@@ -68,20 +71,12 @@ def drbg_instantiate(seed):
         s += b"\x00"
     k, temp, i = bytes(range(32)), b"", 0
     while len(temp) < 48:
-        chain, data = bytes(16), i.to_bytes(4, "big") + bytes(12) + s
-        for j in range(0, len(data), 16):
-            chain = aes(k, bytes(a ^ b for a, b in zip(chain, data[j:j + 16])))
-        temp += chain
+        temp += cbc(k, bytes(16), i.to_bytes(4, "big") + bytes(12) + s)[-16:]
         i += 1
-    k, x, material = temp[:32], temp[32:48], b""
-    while len(material) < 48:
-        x = aes(k, x)
-        material += x
+    material = cbc(temp[:32], temp[32:48], bytes(48))
     # CTR_DRBG_Update (§10.2.1.2) from Key = 0^256, V = 0^128.
-    key, v, temp = bytes(32), 0, b""
-    for _ in range(3):
-        v = (v + 1) % (1 << 128)
-        temp += aes(key, v.to_bytes(16, "big"))
+    e = Cipher(algorithms.AES(bytes(32)), modes.CTR((1).to_bytes(16, "big"))).encryptor()
+    temp = e.update(bytes(48)) + e.finalize()
     temp = bytes(a ^ b for a, b in zip(temp, material))
     return temp[:32], temp[32:]
 
