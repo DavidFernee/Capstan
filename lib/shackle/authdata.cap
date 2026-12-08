@@ -11,9 +11,9 @@
 // follow. Flag semantics (UP, UV, BE, BS) are checked by the verification steps
 // (SH3); authdata_flags_consistent() gives the BE/BS rule.
 
-const int AUTHDATA_UP = 0x01;
-const int AUTHDATA_UV = 0x04;
-const int AUTHDATA_BE = 0x08;
+export const int AUTHDATA_UP = 0x01;
+export const int AUTHDATA_UV = 0x04;
+export const int AUTHDATA_BE = 0x08;
 const int AUTHDATA_BS = 0x10;
 const int AUTHDATA_AT = 0x40;
 const int AUTHDATA_ED = 0x80;
@@ -21,7 +21,7 @@ const int AUTHDATA_MIN_BYTES = 37;
 const int AUTHDATA_MAX_CRED_ID = 1023;
 const int AUTHDATA_MAX_BYTES = 65536;
 
-struct AuthData {
+export struct AuthData {
     bool ok;
     string error;
     Tainted rp_id_hash;
@@ -43,7 +43,7 @@ int authdata_u32(Tainted b, int at) {
     return (b.at(at) << 24) | (b.at(at + 1) << 16) | (b.at(at + 2) << 8) | b.at(at + 3);
 }
 
-AuthData authdata_parse(Tainted b) {
+export AuthData authdata_parse(Tainted b) {
     if (b.len() < AUTHDATA_MIN_BYTES) { return authdata_bad("authenticator data too short"); }
     if (b.len() > AUTHDATA_MAX_BYTES) { return authdata_bad("authenticator data too long"); }
     AuthData a = authdata_bad("");
@@ -84,6 +84,6 @@ AuthData authdata_parse(Tainted b) {
 }
 
 // BS (backed up) is meaningful only for a backup-eligible credential.
-bool authdata_flags_consistent(AuthData a) {
+export bool authdata_flags_consistent(AuthData a) {
     return (a.flags & AUTHDATA_BS) == 0 || (a.flags & AUTHDATA_BE) != 0;
 }

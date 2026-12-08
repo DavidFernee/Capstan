@@ -22,7 +22,7 @@ import "classical.cap";
 
 // A parsing context: the constants and types a theory has defined, by name. Each
 // constant is stored at its generic type.
-struct HolContext {
+export struct HolContext {
     List<string> const_names;
     List<HolTerm> consts;
     List<string> type_names;
@@ -38,12 +38,12 @@ HolContext hol_context() {
 }
 
 // A context sharing ctx's constants and types, with its own variable declarations.
-HolContext ctx_with_vars(HolContext ctx) {
+export HolContext ctx_with_vars(HolContext ctx) {
     return new HolContext{const_names: ctx.const_names, consts: ctx.consts, type_names: ctx.type_names, types: ctx.types, var_names: new List<string>(), var_types: new List<HolType>()};
 }
 
 // Declare the type of free variables named in a space-separated list.
-void ctx_vars(HolContext ctx, string names, string ty) {
+export void ctx_vars(HolContext ctx, string names, string ty) {
     if (let t = parse_ty(ctx, ty)) {
         Tokens toks = tokenize(names);
         for (int i = 0; i < toks.toks.len(); i += 1) {
@@ -53,26 +53,26 @@ void ctx_vars(HolContext ctx, string names, string ty) {
     }
 }
 
-void ctx_add_const(HolContext ctx, string name, HolTerm? c) {
+export void ctx_add_const(HolContext ctx, string name, HolTerm? c) {
     if (let x = c) {
         ctx.const_names.push(name);
         ctx.consts.push(x);
     }
 }
 
-void ctx_add_type(HolContext ctx, string name, HolType ty) {
+export void ctx_add_type(HolContext ctx, string name, HolType ty) {
     ctx.type_names.push(name);
     ctx.types.push(ty);
 }
 
 // The constant a definition theorem defines.
-HolTerm? defined(Thm? def) {
+export HolTerm? defined(Thm? def) {
     if (let d = def) { return lhs_of(hol_concl(d)); }
     return none;
 }
 
 // A context with the logical constants.
-HolContext logic_context() {
+export HolContext logic_context() {
     HolContext ctx = hol_context();
     ctx_add_const(ctx, "T", defined(hol_def_truth()));
     ctx_add_const(ctx, "F", defined(hol_def_false()));
@@ -92,7 +92,7 @@ HolContext logic_context() {
 
 // ---- tokens ------------------------------------------------------------------------------
 
-struct Tokens {
+export struct Tokens {
     List<string> toks;
     int pos;
 }
@@ -101,7 +101,7 @@ bool is_ident_start(int c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 
 
 bool is_ident_char(int c) { return is_ident_start(c) || (c >= '0' && c <= '9') || c == '\''; }
 
-Tokens tokenize(string s) {
+export Tokens tokenize(string s) {
     List<string> out = new List<string>();
     List<string> symbols = new List<string>();
     // Longest first.
@@ -163,7 +163,7 @@ Tokens tokenize(string s) {
     return new Tokens{toks: out, pos: 0};
 }
 
-string peek(Tokens t) {
+export string peek(Tokens t) {
     if (t.pos < t.toks.len()) { return t.toks[t.pos]; }
     return "";
 }
@@ -183,7 +183,7 @@ const int PT_META = 1;
 const int PT_APP = 2;
 const int PT_TYVAR = 3;
 
-struct PType {
+export struct PType {
     int kind;
     int id;
     string name;
@@ -193,7 +193,7 @@ struct PType {
 
 // The unifier: each metavariable id is bound to a type, or to itself while unbound
 // (collections cannot hold optionals).
-struct Unifier {
+export struct Unifier {
     List<PType> bound;
 }
 
@@ -214,7 +214,7 @@ PType pfun(PType a, PType b) {
 
 PType pbool() { return papp("bool", new List<PType>(), none); }
 
-PType resolve(Unifier u, PType t) {
+export PType resolve(Unifier u, PType t) {
     PType cur = t;
     int guard = 0;
     while (cur.kind == PT_META && guard < 100000) {
@@ -235,7 +235,7 @@ bool occurs(Unifier u, int id, PType t) {
     return false;
 }
 
-bool unify(Unifier u, PType a, PType b) {
+export bool unify(Unifier u, PType a, PType b) {
     PType x = resolve(u, a);
     PType y = resolve(u, b);
     if (x.kind == PT_META && y.kind == PT_META && x.id == y.id) { return true; }
@@ -316,7 +316,7 @@ const int PR_CONST = 2;
 const int PR_COMB = 3;
 const int PR_ABS = 4;
 
-struct Pre {
+export struct Pre {
     int kind;
     string name;
     PType ty;
@@ -329,7 +329,7 @@ Pre pre_var(string name, PType ty) { return new Pre{kind: PR_VAR, name: name, ty
 
 // ---- parser ----------------------------------------------------------------------------------
 
-struct Parser {
+export struct Parser {
     Tokens toks;
     HolContext ctx;
     Unifier u;
@@ -341,7 +341,7 @@ struct Parser {
     bool failed;
 }
 
-PType parse_type(Parser p) {
+export PType parse_type(Parser p) {
     PType left = parse_type_atom(p);
     if (accept(p.toks, "->")) { return pfun(left, parse_type(p)); }
     return left;
@@ -385,7 +385,7 @@ Pre? lookup_const(Parser p, string name) {
     return none;
 }
 
-Pre named(Parser p, string name) {
+export Pre named(Parser p, string name) {
     for (int i = p.scope_names.len() - 1; i >= 0; i -= 1) {
         if (p.scope_names[i] == name) { return pre_var(name, p.scope_types[i]); }
     }
@@ -405,7 +405,7 @@ Pre named(Parser p, string name) {
     return pre_var(name, ty);
 }
 
-Pre binop(Parser p, string op, Pre a, Pre b) {
+export Pre binop(Parser p, string op, Pre a, Pre b) {
     if (op == "=" || op == "<=>") {
         // Equality is primitive, at any type: (=) : A -> A -> bool.
         PType ty = meta(p.u);
@@ -479,7 +479,7 @@ Pre parse_term(Parser p) {
 }
 
 // Precedence and associativity of the infix operators: 1 right, 2 left, 0 none.
-int prec(string op) {
+export int prec(string op) {
     if (op == "==>") { return 4; }
     if (op == "\\/") { return 6; }
     if (op == "/\\") { return 8; }
@@ -490,7 +490,7 @@ int prec(string op) {
     return -1;
 }
 
-int assoc(string op) {
+export int assoc(string op) {
     if (op == "==>" || op == "\\/" || op == "/\\" || op == ",") { return 1; }
     if (op == "+" || op == "-" || op == "*") { return 2; }
     return 0;
@@ -644,7 +644,7 @@ HolTerm? elaborate(Parser p, Pre t) {
 }
 
 // Parse a term in a context; none on a syntax or type error.
-HolTerm? parse_tm(HolContext ctx, string s) {
+export HolTerm? parse_tm(HolContext ctx, string s) {
     Parser p = new Parser{toks: tokenize(s), ctx: ctx, u: new Unifier{bound: new List<PType>()}, scope_names: new List<string>(), scope_types: new List<PType>(), free_names: new List<string>(), free_types: new List<PType>(), failed: false};
     Pre t = parse_term(p);
     // A whole term may carry a type annotation: "x:ind".
@@ -657,7 +657,7 @@ HolTerm? parse_tm(HolContext ctx, string s) {
 }
 
 // Parse a type.
-HolType? parse_ty(HolContext ctx, string s) {
+export HolType? parse_ty(HolContext ctx, string s) {
     Parser p = new Parser{toks: tokenize(s), ctx: ctx, u: new Unifier{bound: new List<PType>()}, scope_names: new List<string>(), scope_types: new List<PType>(), free_names: new List<string>(), free_types: new List<PType>(), failed: false};
     PType t = parse_type(p);
     if (p.failed || p.toks.pos != p.toks.toks.len()) { return none; }

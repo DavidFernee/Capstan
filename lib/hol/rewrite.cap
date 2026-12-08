@@ -19,7 +19,7 @@ Subst empty_subst() {
     return new Subst{vars: new List<HolTerm>(), terms: new List<HolTerm>(), tynames: new List<string>(), tys: new List<HolType>()};
 }
 
-bool in_list(List<HolTerm> xs, HolTerm x) {
+export bool in_list(List<HolTerm> xs, HolTerm x) {
     for (int i = 0; i < xs.len(); i += 1) {
         if (hol_tm_eq(xs[i], x)) { return true; }
     }
@@ -101,7 +101,7 @@ string fresh_name(string base, HolTerm a, HolTerm b) {
 }
 
 // The body of abstraction t with its bound variable replaced by v.
-HolTerm? open_with(HolTerm t, HolTerm v) {
+export HolTerm? open_with(HolTerm t, HolTerm v) {
     if (let app = hol_mk_comb(t, v)) {
         if (let b = hol_beta(app)) { return rhs_of(hol_concl(b)); }
     }
@@ -109,7 +109,7 @@ HolTerm? open_with(HolTerm t, HolTerm v) {
 }
 
 // Instantiate an equation |- l = r so that its left side becomes t: |- t = r'.
-Thm? rewr_conv(Thm eqn, HolTerm t) {
+export Thm? rewr_conv(Thm eqn, HolTerm t) {
     if (let l = lhs_of(hol_concl(eqn))) {
         List<HolTerm> pvars = new List<HolTerm>();
         List<HolTerm> fl = hol_frees(l);
@@ -144,7 +144,7 @@ bool thm_mentions_hyp(Thm th, HolTerm v) {
 }
 
 // SPEC_ALL: strip outer universal quantifiers, keeping their variable names.
-Thm? spec_all(Thm? th) {
+export Thm? spec_all(Thm? th) {
     Thm? cur = th;
     bool more = true;
     int guard = 0;
@@ -172,7 +172,7 @@ Thm? spec_all(Thm? th) {
     return cur;
 }
 
-HolType fun_dom(HolType t) {
+export HolType fun_dom(HolType t) {
     if (let a = hol_ty_arg(t, 0)) { return a; }
     return t;
 }
@@ -181,7 +181,7 @@ HolType fun_dom(HolType t) {
 
 // A rewriting run: the equations (already stripped of outer quantifiers) and a budget of
 // rewrite steps, so that looping equations stop rather than run forever.
-struct Rewriter {
+export struct Rewriter {
     List<Thm> eqns;
     // Ordered equations (commutativity and the like) apply only when they make the term
     // smaller in a fixed total order, so they cannot loop.
@@ -243,7 +243,7 @@ int tm_kind(HolTerm t) {
     return 3;
 }
 
-int tm_cmp(HolTerm a, HolTerm b) {
+export int tm_cmp(HolTerm a, HolTerm b) {
     int sa = tm_size(a);
     int sb = tm_size(b);
     if (sa != sb) {
@@ -367,13 +367,13 @@ Thm? sub_conv(Rewriter rw, HolTerm t) {
 }
 
 // Rewriting with ordered equations as well.
-Thm? rewrite_ordered(List<Thm> eqns, List<Thm> ordered, HolTerm t) { return rewrite_conv(rewriter_ordered(eqns, ordered), t); }
+export Thm? rewrite_ordered(List<Thm> eqns, List<Thm> ordered, HolTerm t) { return rewrite_conv(rewriter_ordered(eqns, ordered), t); }
 
 // REWRITE_CONV, REWRITE_RULE and PURE_REWRITE in one place.
-Thm? rewrite_with(List<Thm> eqns, HolTerm t) { return rewrite_conv(rewriter(eqns), t); }
+export Thm? rewrite_with(List<Thm> eqns, HolTerm t) { return rewrite_conv(rewriter(eqns), t); }
 
 // |- p, by rewriting p to T with the equations.
-Thm? prove_by_rewriting(List<Thm> eqns, HolTerm p) {
+export Thm? prove_by_rewriting(List<Thm> eqns, HolTerm p) {
     Thm? th = rewrite_with(eqns, p);
     if (let c = concl_of(th)) {
         if (let r = rhs_of(c)) {
@@ -386,10 +386,10 @@ Thm? prove_by_rewriting(List<Thm> eqns, HolTerm p) {
 }
 
 // A theorem rewritten: |- p gives |- p'.
-Thm? rewrite_rule(List<Thm> eqns, Thm? th) {
+export Thm? rewrite_rule(List<Thm> eqns, Thm? th) {
     if (let c = concl_of(th)) { return eq_mp(rewrite_with(eqns, c), th); }
     return none;
 }
 
 // |- t = t' with every beta-redex in t reduced.
-Thm? beta_norm(HolTerm t) { return rewrite_with(new List<Thm>(), t); }
+export Thm? beta_norm(HolTerm t) { return rewrite_with(new List<Thm>(), t); }

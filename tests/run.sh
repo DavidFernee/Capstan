@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Capstan test suite.
 #
-#   tests/run.sh          standard run (a few minutes)
+#   tests/run.sh          standard run (about an hour and a half on four cores; CAPSTAN_SHARD=hol,
+#                         native or rest runs one of its three parts)
 #   tests/run.sh --full   adds long fuzzing campaigns and the benchmark gate
 #
 # Sections:
@@ -118,6 +119,10 @@ if errors != 30000 or warnings < 30000 or "30000 error(s); no code generated" no
 PYEOF
 )"; then ok "60,000 diagnostics printed with their excerpts within 20 s"; else bad "many diagnostics" "$out"; fi
 
+# Numbering tables that two branches can both extend without a merge conflict: node and type kinds
+# in the compiler, and host handle kinds, which the C and native runtimes must number alike.
+if out="$($PY "$ROOT/tests/unit/const_tables.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "const tables" "$out"; fi
+
 section "HTML contexts (CWE-79): differential test against a WHATWG parser"
 # Every Html join the checker accepts must put its escaped text where html5lib (a WHATWG-conformant
 # parser) puts it in element text or a safe attribute. html5lib is not vendored: CI installs a pinned
@@ -137,6 +142,8 @@ if [[ "$GENERATED" == defer ]]; then
   if $PY "$ROOT/tests/spec_coverage.py" --check >/dev/null 2>&1; then ok "docs/CONFORMANCE.md is current"
   else echo "  defer docs/CONFORMANCE.md differs from the generator's output; the merge train regenerates it, and trains and main check it"; fi
 elif out="$($PY "$ROOT/tests/spec_coverage.py" --check 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "spec coverage" "$out"; fi
+# SPEC.md's built-in signatures take as many arguments as the compiler accepts (they drifted once).
+if out="$($PY "$ROOT/tests/spec_signatures.py" "$C" 2>&1)"; then ok "$out"; else bad "spec signatures" "$out"; fi
 
 section "Capstan-native verification: F1 compositional guarantee model"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/f1_guarantee_model.cap" 2>&1)"; then
@@ -640,6 +647,87 @@ if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
   else
     bad "chronometer scenario (native backend)" "$(cat "$tmp/chrono-n.log"; diff "$ROOT/tests/chronometer/scenario.out" "$tmp/chrono-n.out" 2>&1)"
   fi
+fi
+
+section "watch: single-threaded event loop with timers, a bounded mailbox and cancellable scopes (lib/watch/)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/std/chronometer.cap" "$ROOT/lib/watch/watch.cap" "$ROOT/tests/watch/watch_tests.cap" 2>&1)"; then
+  ok "watch: $(tail -n 1 <<<"$out")"
+else
+  bad "watch tests" "$out"
+fi
+# The messenger-loop scenario runs on a test clock only, so both backends print it exactly.
+if "$C" build --strict -o "$tmp/watch.c" "$ROOT/lib/std/chronometer.cap" "$ROOT/lib/watch/watch.cap" "$ROOT/tests/watch/scenario.cap" >"$tmp/watch.log" 2>&1 &&
+   $CC $WFLAGS "$tmp/watch.c" -o "$tmp/watch" >>"$tmp/watch.log" 2>&1 &&
+   "$tmp/watch" >"$tmp/watch.out" 2>&1 && cmp -s "$tmp/watch.out" "$ROOT/tests/watch/scenario.out"; then
+  ok "watch scenario (C backend) gives the expected trace"
+else
+  bad "watch scenario (C backend)" "$(cat "$tmp/watch.log"; diff "$ROOT/tests/watch/scenario.out" "$tmp/watch.out" 2>&1)"
+fi
+if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
+  if "$C" native -o "$tmp/watch-n" --rt "$ROOT/lib/native/rt.cap" "$ROOT/lib/std/chronometer.cap" "$ROOT/lib/watch/watch.cap" "$ROOT/tests/watch/scenario.cap" >"$tmp/watch-n.log" 2>&1 &&
+     chmod 700 "$tmp/watch-n" && "$tmp/watch-n" >"$tmp/watch-n.out" 2>&1 && cmp -s "$tmp/watch-n.out" "$ROOT/tests/watch/scenario.out"; then
+    ok "watch scenario (native backend) gives the expected trace"
+  else
+    bad "watch scenario (native backend)" "$(cat "$tmp/watch-n.log"; diff "$ROOT/tests/watch/scenario.out" "$tmp/watch-n.out" 2>&1)"
+  fi
+fi
+
+section "std/utf8: strict UTF-8 validation, decoding, encoding, scrubbing and truncation (lib/std/)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/std/utf8.cap" "$ROOT/tests/std/utf8_tests.cap" 2>&1)"; then
+  ok "std/utf8: $(tail -n 1 <<<"$out")"
+else
+  bad "std/utf8 tests" "$out"
+fi
+# The same records through both backends, compared with Python's strict and replacing codecs.
+# A plain word, not an array: macOS's bash 3.2 treats an empty array as unset under set -u.
+std_native=""
+if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then std_native="--native"; fi
+# shellcheck disable=SC2086  # std_native is empty or one word
+if out="$(python3 -I "$ROOT/tests/std/utf8_diff.py" "$ROOT" $std_native 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "std/utf8 differential test" "$out"
+fi
+
+section "std/num: checked decimal and hexadecimal parsing and formatting (lib/std/, T4)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/std/num.cap" "$ROOT/tests/std/num_tests.cap" 2>&1)"; then
+  ok "std/num: $(tail -n 1 <<<"$out")"
+else
+  bad "std/num tests" "$out"
+fi
+# Parsing against validate_int()/validate_range(), formatting against int_to_str(), and both
+# against Python, through both backends.
+# shellcheck disable=SC2086  # std_native is empty or one word
+if out="$(python3 -I "$ROOT/tests/std/num_diff.py" "$ROOT" $std_native 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "std/num differential test" "$out"
+fi
+
+section "std/text: byte-level search, split, trim and ASCII case mapping (lib/std/)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/std/text.cap" "$ROOT/tests/std/text_tests.cap" 2>&1)"; then
+  ok "std/text: $(tail -n 1 <<<"$out")"
+else
+  bad "std/text tests" "$out"
+fi
+# shellcheck disable=SC2086  # std_native is empty or one word
+if out="$(python3 -I "$ROOT/tests/std/text_diff.py" "$ROOT" $std_native 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "std/text differential test" "$out"
+fi
+
+section "std/encoding: strict hexadecimal and RFC 4648 base64 (lib/std/)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/std/encoding.cap" "$ROOT/tests/std/encoding_tests.cap" 2>&1)"; then
+  ok "std/encoding: $(tail -n 1 <<<"$out")"
+else
+  bad "std/encoding tests" "$out"
+fi
+# shellcheck disable=SC2086  # std_native is empty or one word
+if out="$(python3 -I "$ROOT/tests/std/encoding_diff.py" "$ROOT" $std_native 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "std/encoding differential test" "$out"
 fi
 
 section "Capstan-native verification: Bosun transaction lifecycle and WAL model"
@@ -1230,10 +1318,28 @@ printf 'import "kernel.cap";\nint main() {\n    if (let th = hol_refl(hol_mk_var
 printf 'import "kernel.cap";\nint main() {\n    if (let th = hol_refl(hol_mk_var("p", hol_ty_bool()))) { if (let w = th.why) { w.rule = 7; } }\n    return 0;\n}\n' > "$tmp/hol/forge_proof.cap"
 printf 'import "kernel.cap";\nint main() {\n    RawTm r = new RawTm{t: hol_mk_var("p", hol_ty_bool())};\n    println(raw_name(r));\n    return 0;\n}\n' > "$tmp/hol/forge_raw.cap"
 printf 'import "kernel.cap";\nint main() {\n    RawTm r = hol_raw(hol_mk_var("p", hol_ty_bool()));\n    HolTerm t = r.t;\n    t.name = "q";\n    return 0;\n}\n' > "$tmp/hol/forge_raw_t.cap"
-for f in forge_new forge_hyps forge_term forge_why forge_proof forge_raw forge_raw_t; do
+# The kernel's own unchecked constructors (k_mk_thm and the rest) build theorems and terms without
+# any rule's checks, so calling one from another file must be refused too: k_mk_thm([], F) is |- F.
+printf 'import "kernel.cap";\nint main() {\n    Thm bad = k_mk_thm(new List<HolTerm>(), hol_mk_var("F", hol_ty_bool()));\n    println(hol_thm_string(bad));\n    return 0;\n}\n' > "$tmp/hol/forge_k_thm.cap"
+printf 'import "kernel.cap";\nint main() {\n    Thm bad = k_mk_thm_w(new List<HolTerm>(), hol_mk_var("F", hol_ty_bool()), none);\n    println(hol_thm_string(bad));\n    return 0;\n}\n' > "$tmp/hol/forge_k_thm_w.cap"
+printf 'import "kernel.cap";\nint main() {\n    HolTerm p = hol_mk_var("p", hol_ty_bool());\n    HolTerm ill = k_mk_comb_unchecked(p, p, hol_ty_bool());\n    println(hol_tm_string(ill));\n    return 0;\n}\n' > "$tmp/hol/forge_k_comb.cap"
+printf 'import "kernel.cap";\nint main() {\n    HolTerm loose = k_mk_bnd(0, hol_ty_bool());\n    println(hol_tm_string(loose));\n    return 0;\n}\n' > "$tmp/hol/forge_k_bnd.cap"
+printf 'import "kernel.cap";\nint main() {\n    HolTerm fake = k_mk_const_node("=", hol_ty_bool(), hol_ty_bool(), none, none, 0, none);\n    println(hol_tm_string(fake));\n    return 0;\n}\n' > "$tmp/hol/forge_k_const.cap"
+printf 'import "kernel.cap";\nint main() {\n    HolTerm open_body = k_mk_abs_node("x", hol_ty_bool(), hol_mk_var("p", hol_ty_bool()));\n    println(hol_tm_string(open_body));\n    return 0;\n}\n' > "$tmp/hol/forge_k_abs.cap"
+for f in forge_new forge_hyps forge_term forge_why forge_proof forge_raw forge_raw_t forge_k_thm forge_k_thm_w forge_k_comb forge_k_bnd forge_k_const forge_k_abs; do
   if "$C" check "$tmp/hol/$f.cap" >"$tmp/hol/$f.out" 2>&1 || ! grep -q 'CAP-PRIVATE' "$tmp/hol/$f.out"; then bad "HOL kernel" "$f was not refused with CAP-PRIVATE"; hfail=1; fi
 done
-(( hfail )) || ok "theorems cannot be forged: constructing a Thm, or reaching into a Thm, its proof record, a HolTerm or the raw term view, is refused (CAP-PRIVATE)"
+# The kernel's interface is its hol_ and raw_ functions and nothing else. Every other top-level
+# function must be private to the file: marked `private` while declarations are visible by default,
+# and never `export`ed once they are private by default (V0.5 section 6). A helper added later
+# without that is caught here, whichever rule the compiler is applying.
+if grep -q '^export ' "$ROOT/lib/hol/kernel.cap"; then
+  kopen="$(grep -E '^export [A-Za-z][A-Za-z<>?]* [a-z_0-9]+\(' "$ROOT/lib/hol/kernel.cap" | grep -vE '^export [A-Za-z][A-Za-z<>?]* (hol|raw)_[a-z_0-9]*\(' || true)"
+else
+  kopen="$(grep -E '^[A-Za-z][A-Za-z<>?]* [a-z_0-9]+\(' "$ROOT/lib/hol/kernel.cap" | grep -vE '^[A-Za-z][A-Za-z<>?]* (hol|raw)_[a-z_0-9]*\(' || true)"
+fi
+if [[ -n "$kopen" ]]; then bad "HOL kernel" "internal functions callable from other files: $(sed -E 's/\(.*//; s/.* //' <<<"$kopen" | tr '\n' ' ')"; hfail=1; fi
+(( hfail )) || ok "theorems cannot be forged: constructing a Thm, reaching into a Thm, its proof record, a HolTerm or the raw term view, or calling one of the kernel's unchecked constructors is refused (CAP-PRIVATE), and only hol_ and raw_ functions leave the kernel"
 # Independent replay: in a copy of lib/hol with proof logging on, proofs are written out
 # (lib/hol/serialise.cap) and re-derived by a checker that shares no code with the kernel
 # (lib/hol/replay.cap), which must also reject a tampered step and a wrong statement.
@@ -1423,6 +1529,12 @@ PYEOF
   if native_pair churn "$ROOT/tests/gc/churn.cap" && (cd "$tmp" && CAPSTAN_MAX_HEAP=16M ./churn.n >churn.out 2>&1) && grep -q '^checksum ' "$tmp/churn.out"; then
     ok "N5: about 1 GB of garbage collected within a 16 MiB heap (tests/gc/churn.cap)"
   else bad "N5 churn" "garbage not reclaimed within 16 MiB: $(head -2 "$tmp/churn.out" 2>/dev/null)"; fi
+  # Near a heap limit the collector keeps the top of the heap free: a 6 MiB block allocated late,
+  # with 10 MiB live in small blocks up to the top, still fits within 28 MiB.
+  if native_pair headroom "$ROOT/tests/native/heap_headroom.cap" && (cd "$tmp" && CAPSTAN_MAX_HEAP=28M ./headroom.n >headroom.out 2>&1) &&
+     grep -q ' big 6291456$' "$tmp/headroom.out" && (cd "$tmp" && ./headroom.c) | cmp -s - "$tmp/headroom.out"; then
+    ok "N5: a 6 MiB block fits late in a run with 10 MiB live, within a 28 MiB heap (tests/native/heap_headroom.cap)"
+  else bad "N5 headroom" "a late large block did not fit within 28 MiB: $(head -2 "$tmp/headroom.out" 2>/dev/null)"; fi
   # The collector's raw memory accesses are checked: confined to the checked accessors,
   # and planted collector bugs stop the program instead of corrupting memory.
   if out="$($PY "$ROOT/tests/native/checked_collector.py" "$ROOT" "$C" "$tmp/checked-collector" 2>&1)"; then
@@ -1460,8 +1572,10 @@ PYEOF
       ok "N5: the native compiler compiles itself with every freed block quarantined${VSTRESS:+ ($VSTRESS)}, output identical"
     else bad "N5 compiler verify" "differs or stops under CAPSTAN_GC_VERIFY"; fi
     # N5: the same, within a 64 MiB heap, and (with --full) collecting every 500 allocations.
-    if CAPSTAN_MAX_HEAP=64M "$tmp/capn1" build -o "$tmp/capn-small.c" $SRCF >/dev/null 2>&1 && cmp -s "$tmp/capn-small.c" "$tmp/capc-stage.c"; then
-      ok "N5: the native compiler compiles itself within a 64 MiB heap, output identical"
+    if CAPSTAN_GC_STATS=1 CAPSTAN_MAX_HEAP=64M "$tmp/capn1" build -o "$tmp/capn-small.c" $SRCF >/dev/null 2>"$tmp/capn-small.err" && cmp -s "$tmp/capn-small.c" "$tmp/capc-stage.c"; then
+      # The peak is reported so that the headroom left under the limit is visible in every run.
+      n5peak="$(sed -n 's/.* peak_heap=\([0-9]*\).*/\1/p' "$tmp/capn-small.err" | tail -1)"
+      ok "N5: the native compiler compiles itself within a 64 MiB heap (peak $(( ${n5peak:-0} / 1048576 )) MiB), output identical"
     else bad "N5 compiler heap" "the native compiler does not compile itself within 64 MiB"; fi
     if (( FULL )); then
       if CAPSTAN_GC_STRESS=500 "$tmp/capn1" build -o "$tmp/capn-stress.c" $SRCF >/dev/null 2>&1 && cmp -s "$tmp/capn-stress.c" "$tmp/capc-stage.c"; then
@@ -1634,6 +1748,16 @@ else
   echo "  skip  sanitizers not available for $CC"
 fi
 
+section "net: capability-scoped TCP and UDP clients and authenticated datagrams against local peers, IPv6 first, IPv4 only in a --net-ipv4 build"
+if out="$($PY "$ROOT/tests/net/tcp_client.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net TCP client" "$out"; fi
+if out="$($PY "$ROOT/tests/net/udp_client.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net UDP" "$out"; fi
+if out="$($PY "$ROOT/tests/net/sealed.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net sealed datagrams" "$out"; fi
+if "$CC" $SAN "$tmp/san.c" -o "$tmp/san" 2>/dev/null; then
+  if out="$($PY "$ROOT/tests/net/tcp_client.py" "$C" "$CC" $SAN 2>&1)"; then ok "net TCP client under ASan+UBSan: no reports"; else bad "net TCP client (sanitizers)" "$out"; fi
+  if out="$($PY "$ROOT/tests/net/udp_client.py" "$C" "$CC" $SAN 2>&1)"; then ok "net UDP under ASan+UBSan: no reports"; else bad "net UDP (sanitizers)" "$out"; fi
+  if out="$($PY "$ROOT/tests/net/sealed.py" "$C" "$CC" $SAN 2>&1)"; then ok "net sealed datagrams under ASan+UBSan: no reports"; else bad "net sealed datagrams (sanitizers)" "$out"; fi
+fi
+
 section "shackle: FIDO2 and U2F (CBOR, COSE, authenticator data, client data, relying-party verification)"
 if out="$($PY "$ROOT/tests/shackle/check_cbor.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "shackle CBOR: $out"; else bad "shackle CBOR" "$out"; fi
 if "$C" test --strict -o "$tmp/cbor_acc.c" "$ROOT/lib/shackle/cbor.cap" "$ROOT/tests/shackle/cbor_accessors.cap" >"$tmp/log" 2>&1 \
@@ -1755,7 +1879,7 @@ done
 # Every source file in the repository follows the house style, except the diagnostics
 # and recovery tests (their columns and lexical errors are what they test), formatter inputs and
 # files marked `// fmt: off` (a lexical test that needs tabs and CRLF).
-STYLED=$(cd "$ROOT" && grep -L '^// fmt: off' compiler/*.cap tools/*.cap lib/*.cap lib/shroud/*.cap lib/shackle/*.cap lib/aldis/*.cap examples/*.cap examples/shroud/*.cap bench/*.cap lib/seachest/*.cap tests/{accept,reject,runtime,gc,io,crypto,seachest,shroud,shackle,aldis}/*.cap 2>/dev/null)
+STYLED=$(cd "$ROOT" && grep -L '^// fmt: off' compiler/*.cap tools/*.cap lib/*.cap lib/shroud/*.cap lib/shackle/*.cap lib/aldis/*.cap lib/net/*.cap examples/*.cap examples/shroud/*.cap bench/*.cap lib/seachest/*.cap tests/{accept,reject,runtime,gc,io,crypto,seachest,shroud,shackle,aldis,net}/*.cap 2>/dev/null)
 if out="$(cd "$ROOT" && "$F" --check $STYLED)"; then
   ok "$(wc -w <<<"$STYLED") repository sources are formatted"
 else

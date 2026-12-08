@@ -1,0 +1,135 @@
+// spec: builtins.host
+// Connected-UDP scenarios for tests/net/udp_client.py, which runs each one against a local
+// peer (docs/proposals/NETWORK-CLIENT-V0.1.md). Usage: udp_client SCENARIO PORT.
+// Prints "ok SCENARIO" at the end; exits 1 on the first failure. This file is in tests/net/,
+// so it may call the raw receive the network library uses.
+struct Count { int n; }
+
+void check(Count c, bool ok, string what) {
+    if (!ok) {
+        println("FAIL " + what);
+        exit(1);
+    }
+    c.n += 1;
+}
+
+string status_name(int code) { return net_error_name(code); }
+
+// The next datagram before the deadline ("" if none), failing if the channel is poisoned.
+Tainted next(Count c, UdpChannel ch, NetDeadline d) {
+    if (let got = udp_receive(ch, 64, d)) { return got; }
+    check(c, false, "channel poisoned: " + status_name(net_status(ch)));
+    return taint("");
+}
+
+void echo(Count c, MonotonicClock clock, UdpAuthority auth) {
+    UdpChannel ch = udp_open(auth);
+    check(c, net_status(ch) == 0, "opened: " + status_name(net_status(ch)));
+    NetDeadline d = net_deadline_after(clock, 5000);
+    check(c, udp_send(ch, "ping", d) == 0, "sent ping");
+    check(c, next(c, ch, d) == "pong", "reply is pong");
+    host_close(ch);
+    check(c, net_status(ch) == HOST_INVALID_CAPABILITY, "closed channel is refused");
+    check(c, udp_send(ch, "ping", d) == HOST_INVALID_CAPABILITY, "send on a closed channel is refused");
+}
+
+void dropped(Count c, MonotonicClock clock, UdpAuthority auth) {
+    // The peer answers with a 100-byte datagram, an empty one, then "ok": only "ok" fits the
+    // 64-byte bound, and the others are dropped whole, never cut short.
+    UdpChannel ch = udp_open(auth);
+    NetDeadline d = net_deadline_after(clock, 5000);
+    check(c, udp_send(ch, "go", d) == 0, "sent go");
+    check(c, next(c, ch, d) == "ok", "the long and the empty datagrams were dropped whole");
+    check(c, net_status(ch) == 0, "dropping leaves the channel intact");
+}
+
+void silent(Count c, MonotonicClock clock, UdpAuthority auth) {
+    UdpChannel ch = udp_open(auth);
+    int t0 = clock_now_ms(clock);
+    check(c, next(c, ch, net_deadline_after(clock, 300)).len() == 0, "nothing received");
+    int waited = clock_now_ms(clock) - t0;
+    check(c, waited >= 290 && waited < 2000, "waited until the deadline: " + int_to_str(waited) + " ms");
+    check(c, net_status(ch) == 0, "a receive deadline leaves the channel intact");
+}
+
+void refused(Count c, MonotonicClock clock, UdpAuthority auth) {
+    // Nothing listens: the kernel's port-unreachable report poisons the channel.
+    UdpChannel ch = udp_open(auth);
+    NetDeadline d = net_deadline_after(clock, 2000);
+    check(c, udp_send(ch, "anyone?", d) == 0, "the first datagram leaves");
+    if (let got = udp_receive(ch, 64, d)) {
+        check(c, false, "expected the channel to be refused, got " + int_to_str(got.len()) + " bytes");
+    }
+    check(c, net_status(ch) == NET_REFUSED, "refused, not " + status_name(net_status(ch)));
+    check(c, udp_send(ch, "again", d) == NET_REFUSED, "a refused channel stays refused");
+    UdpChannel ch2 = udp_open(auth);
+    check(c, net_status(ch2) == 0, "poisoning released the reservation");
+}
+
+void budget(Count c, MonotonicClock clock, UdpAuthority auth) {
+    // One live channel, 10 bytes; the peer echoes.
+    NetDeadline d = net_deadline_after(clock, 5000);
+    UdpChannel ch = udp_open(auth);
+    UdpChannel ch2 = udp_open(auth);
+    check(c, net_status(ch2) == HOST_LIMIT_EXCEEDED, "second live channel refused");
+    check(c, udp_send(ch, "0123456789a", d) == HOST_LIMIT_EXCEEDED, "11 bytes exceed the byte budget");
+    check(c, udp_send(ch, "", d) == HOST_LIMIT_EXCEEDED, "an empty datagram is refused");
+    check(c, net_status(ch) == 0, "refused sends leave the channel intact");
+    check(c, udp_send(ch, "012345", d) == 0, "6 bytes sent");
+    if (let _got = udp_receive(ch, 64, d)) { check(c, false, "the 6-byte echo exceeds the 4 bytes left"); }
+    check(c, net_status(ch) == HOST_LIMIT_EXCEEDED, "over budget, not " + status_name(net_status(ch)));
+    UdpChannel ch3 = udp_open(auth);
+    check(c, net_status(ch3) == 0, "poisoning released the reservation exactly once");
+}
+
+void revoke(Count c, MonotonicClock clock, UdpAuthority auth) {
+    NetDeadline d = net_deadline_after(clock, 2000);
+    UdpChannel ch = udp_open(auth);
+    host_close(auth);
+    check(c, udp_send(ch, "x", d) == HOST_INVALID_CAPABILITY, "closing the authority revokes its channels");
+    check(c, net_status(udp_open(auth)) == HOST_INVALID_CAPABILITY, "a closed authority opens nothing");
+}
+
+void unsupported(Count c, MonotonicClock clock, UdpAuthority auth) {
+    UdpChannel ch = udp_open(auth);
+    check(c, net_status(ch) == HOST_UNSUPPORTED, "fails closed as unsupported, not " + status_name(net_status(ch)));
+    check(c, net_status(udp_open(auth)) == HOST_UNSUPPORTED, "no reservation leaked");
+    check(c, udp_send(ch, "x", net_deadline_after(clock, 100)) == HOST_UNSUPPORTED, "stays failed");
+}
+
+int main() {
+    List<string> a = args(4, 64, 256);
+    if (a.len() != 2) {
+        println("usage: udp_client SCENARIO PORT");
+        return 2;
+    }
+    string scenario = a[0];
+    int port = 0;
+    if (let p = validate_int(taint(a[1]))) { port = p; }
+    Count c = new Count{n: 0};
+    int max_bytes = 1048576;
+    int max_live = 4;
+    if (scenario == "budget") {
+        max_bytes = 10;
+        max_live = 1;
+    }
+    if (scenario == "unsupported" || scenario == "refused") { max_live = 1; }
+    if (let clock = host_clock()) {
+        if (let auth = host_udp("::1", port, max_bytes, max_live, "loopback")) {
+            if (scenario == "echo") { echo(c, clock, auth); }
+            else if (scenario == "dropped") { dropped(c, clock, auth); }
+            else if (scenario == "silent") { silent(c, clock, auth); }
+            else if (scenario == "refused") { refused(c, clock, auth); }
+            else if (scenario == "budget") { budget(c, clock, auth); }
+            else if (scenario == "revoke") { revoke(c, clock, auth); }
+            else if (scenario == "unsupported") { unsupported(c, clock, auth); }
+            else { check(c, false, "unknown scenario " + scenario); }
+        } else {
+            check(c, false, "loopback authority issued for port " + int_to_str(port));
+        }
+    } else {
+        check(c, false, "monotonic clock issued");
+    }
+    println("ok " + scenario + " (" + int_to_str(c.n) + " checks)");
+    return 0;
+}

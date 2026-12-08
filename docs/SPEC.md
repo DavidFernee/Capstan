@@ -73,9 +73,18 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   `sensitive` and `opaque` may both modify a struct declaration, in either order. An opaque
   struct is still a reference type; this modifier does not provide unique ownership, borrowing
   or lifetime safety.
-- A function or constant may be prefixed with `private`, for example
-  `private int helper(int x) { ... }` or `private const int LIMIT = 8;`. It is visible only
-  in the file (module) that declares it; a use from another file is `error[CAP-PRIVATE]`.
+- **Module visibility** (V0.5-DESIGN.md section 6, with `export` as the keyword, David's decision
+  of 8 December 2026). Each source file is a module. A top-level struct, enum, interface,
+  function, constant or policy is private to its file unless it is declared `export`
+  (`export struct Point { ... }`, `export int area(Point p) { ... }`); `private` may still be
+  written for emphasis. A reference from another file to a private declaration (by type, call,
+  `new`, constant, enum value, policy in `authorize`, `protected(...)`, `Grant<...>`, a route or a
+  test, or interface in a constraint or impl) is `error[CAP-PRIVATE]`, and an exported declaration
+  may not name a private type of its file in its signature, fields or payloads. A generic's
+  instances are not checked again, so a file may instantiate an imported generic with its own
+  private type. `export` is not `public`: `public struct`, `public enum` and `public policy` keep
+  their meaning (data or a decision that may be served without authorisation), and the two are
+  independent. Seachest keeps its own boundary (below). The entry point may stay private.
 - Seachest's boundary: a function or constant declared in `lib/seachest/` outside its
   public API file, `api.cap`, is visible only to Seachest's own files and its tests
   (`tests/seachest/`); a use from anywhere else is `error[CWE-284]`. The hash and password
@@ -132,6 +141,24 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   at most 64 bytes (otherwise `error[CWE-22]`). Without `--stdlib` the import is an error, never a
   guess, and no environment variable sets the directory, so the environment cannot substitute
   other code for the library. Standard-library modules import each other the same way.
+- **Constant parameters.** A function or method parameter declared `const string` accepts only
+  text fixed at compile time:
+
+  ```java
+  int query(Database db, const string sql, int id) { ... }
+  query(db, "SELECT name FROM users WHERE id = ?", id);   // accepted
+  query(db, "SELECT " + column, id);                      // error[CAP-CONST]
+  ```
+
+  The argument must be a string literal, a `const` whose value is constant text, a `+` of those,
+  or the calling function's own constant parameter. A local variable, a field, the result of any
+  call and an interpolated string are refused, whatever they hold. A constant parameter cannot be
+  assigned to, so it can be passed on as one. This is the rule `sql_query()` has for its query
+  text, made available to libraries: what reaches the parameter was written by a programmer,
+  whatever the program read at run time. It is checked at each call, on the argument expression
+  alone, and has no run-time cost. Only `string` can be constant, and policies do not take
+  constant parameters (`error[CAP-CONST]`). See
+  [SINK-TYPES-V0.1.md](proposals/SINK-TYPES-V0.1.md), decision S5.
 - Every variable must be initialised where it is declared.
 - Every field must be given a value in `new S{field: value, ...}`.
 - A variable may not shadow a variable or constant from an enclosing scope.
@@ -213,6 +240,11 @@ As in V0.5-DESIGN.md section 3:
 - Impl methods are checked like any function (so an impl for `Secret` cannot print it). Outside a
   generic they are not callable as methods (`3.less(4)` is an error); they are reached through
   constraints.
+- An interface method borrows its receiver, as an ordinary method borrows `self`: calling it leaves
+  the value with its owner, and the impl cannot release it. Writing `take` before the receiver
+  (`void close(take T self);`) makes the method consume it instead, which matters for a linear
+  type: the call releases the value and the impl must release it exactly once. Each impl repeats
+  `take` exactly where its interface has it. Elsewhere `take` is an ordinary name.
 
 ## Result and `?`
 
@@ -236,8 +268,39 @@ holding the operand, a `match` whose `Err` arm returns, and an `Ok` arm holding 
 the rest of the block, and that is what is checked and compiled. So `?` may appear in a
 declaration, an assignment, an expression statement, a `return` or an `if` condition, but not in
 a loop's condition or step (they run more than once), and not where moving the operand ahead of
-the statement would change the order of evaluation (`add(g(), d(1)?)`, where `g()` runs first);
-several `?` in evaluation order are fine (`add(d(1)?, d(2)?)`).
+the statement would change what runs or in which order. Nothing that can have an effect or trap
+may be evaluated before it: `add(g(), d(1)?)` is refused because `g()` runs first, and
+`xs[i] + d(1)?` because the index can trap. Only a literal, a name, a field of a name or `!` of
+one may come before. Nor may it stand on the right of `&&` or `||`, which may not run at all
+(`ok && d(1)? > 0`): write an `if`. Several `?` in evaluation order are fine
+(`add(d(1)?, d(2)?)`).
+
+## Function types and closures
+
+```java
+int offset = 4;
+fn(int) -> int add_offset = |int x| x + offset;
+fn(int, int) -> int mul = |int a, int b| -> int { int p = a * b; return p; };
+fn() -> string hello = || "hello";
+int apply_twice(fn(int) -> int f, int x) { return f(f(x)); }
+```
+
+As in V0.5-DESIGN.md section 7:
+
+- `fn(P...) -> R` is a function type. A closure is `|P a, ...| expression` or `|P a, ...| { ... }`,
+  with its result type written after the parameters (`-> R`) or taken from the function type
+  where it is used (a declaration, an assignment, a `return`, an argument, including an argument
+  of a generic function whose earlier arguments determine its type parameters).
+- A closure captures, by value, every local it uses: a snapshot of scalars and strings, a copy of
+  the reference for structs and collections (the object stays shared). Assigning to a captured
+  variable inside the closure is an error. A closure cannot capture a `Grant` (CWE-613) or a
+  linear value (CWE-772); captured `Tainted` and `Secret` values keep their types.
+- A function value is called through a local variable or parameter, `f(x)`; there is no
+  conversion from named functions or anything else, and function values cannot be compared.
+- **How it compiles.** The whole program is known, so function types are defunctionalised before
+  checking: each function type becomes an enum with one variant per closure of that type, holding
+  its captures, and a call becomes a `match` that calls the closure's code. There are no code
+  pointers, so every rule in this reference, both backends and the collector apply unchanged.
 
 ## Proposed reference values and object identity
 
@@ -318,8 +381,8 @@ explicitly. Their meaning therefore never depends on precedence.
 |---|---|
 | `print(s)`, `println(s)` | `string` or `LogText`. Direct `Html`/`CsvText` output is rejected (CWE-116); explicitly re-encode with `escape_log()`. `Tainted` → CWE-117, `Secret` → CWE-532 |
 | `int_to_str(i)`, `char_str(c)` | |
-| `args()` → `List<string>` | command-line arguments (supplied by the operator) |
-| `read_file(path)`, `read_file(path, max)` → `Tainted?`, `read_line()` → `Tainted?` | untrusted input sources. `read_file` reads to the end of the file (pipes and `/proc` files included) and gives `none` for a directory, an unreadable file, a path containing a NUL byte (CWE-158), or a file longer than `max` bytes (default 2^30), so an endless file such as `/dev/zero` cannot exhaust memory (CWE-400). Opening never blocks: a FIFO with no writer reads as empty. `max` outside 0..2^30 stops the program (CWE-789). The compiler and its tools read source files of at most 16 MiB. `read_line` gives one line without its `\n`, every byte kept (NUL included), or `none` at end of input. Its payload is limited to 1,048,576 bytes, excluding the terminating newline: exactly 1 MiB is accepted whether followed by newline or EOF; the next non-newline byte traps with CWE-789 before it is appended |
+| `args(max_count, max_bytes, max_total)` → `List<string>` | command-line arguments (supplied by the operator), within explicit bounds: at most `max_count` arguments (≤ 4,096), each at most `max_bytes` bytes (≤ 2^20) and `max_total` bytes together (≤ 2^24). Bounds outside those ranges, or arguments beyond them, stop the program (CWE-789) before anything is allocated |
+| `read_file(path, max)` → `Tainted?`, `read_line(max)` → `Tainted?` | untrusted input sources, each with an explicit byte limit. `read_file` reads to the end of the file (pipes and `/proc` files included) and gives `none` for a directory, an unreadable file, a path containing a NUL byte (CWE-158), or a file longer than `max` bytes, so an endless file such as `/dev/zero` cannot exhaust memory (CWE-400). Opening never blocks: a FIFO with no writer reads as empty. `max` outside 0..2^30 stops the program (CWE-789). The compiler and its tools read source files of at most 16 MiB. `read_line` gives one line without its `\n`, every byte kept (NUL included), or `none` at end of input. `max` must be 0..1,048,576 (otherwise CWE-789); a line whose payload exceeds `max` bytes, excluding the terminating newline, stops the program (CWE-789) before the next byte is appended |
 | `workspace_open(root)` → `int` | Linux native-driver host capability. Opens an absolute, symlink-free directory root; returns a process directory descriptor or -1. |
 | `workspace_read_file(root, relative, max)` → `Tainted?` | Linux-only source-loader operation. Reads a regular file relative to the pinned root with `openat2` beneath/no-symlink/no-magic-link/no-mount-crossing resolution. Relative dot segments and absolute paths are rejected; unsupported kernels fail closed. This is not an unforgeable language-level sandbox type. |
 | `workspace_close(root)` | Closes the process directory descriptor returned by `workspace_open`. Trusted host code must close it when finished. |
@@ -342,7 +405,7 @@ explicitly. Their meaning therefore never depends on precedence.
 | `wrapping_shl(a, n)` → `int` | `a << n` modulo 2^64; `n` must be 0..63 (CWE-1335) |
 | `sql_query("literal", params...)` | query text must be a literal; values are bound parameters |
 | `run("program", args...)` | program must be a literal; no shell; arguments are passed separately; every computed (non-literal) argument must follow a literal `"--"` (CWE-88). If the program is a shell, interpreter or launcher (`sh`, `bash`, `env`, `xargs`, `sudo`, `ssh`, `python…`, `perl…`, `node` and others, matched without directory or `.exe`), every argument must be a literal (CWE-78) |
-| `secret_env("NAME")` → `Secret?`, `secret_eq(secret, other)` | environment variable names must be string literals without embedded NUL (CWE-158); `secret_env` copies the value into a managed Secret but does not remove the host process-environment copy; `secret_eq` comparison is content-independent for equal-length inputs, with operand lengths public |
+| `secret_env("NAME", max)` → `Secret?`, `secret_eq(secret, other)` | environment variable names must be string literals without embedded NUL (CWE-158); a value longer than `max` bytes (0..2^20) stops the program (CWE-789); `secret_env` copies the value into a managed Secret but does not remove the host process-environment copy; `secret_eq` comparison is content-independent for equal-length inputs, with operand lengths public |
 | `hash(x)`, `hash_verify(x, h)` | integrity hashing with the newest hash scheme (see [Hash and password schemes](#hash-and-password-schemes)); output tagged `cap1$sha256$…`; `hash_verify` accepts only tags in the scheme table; not for passwords (CWE-916): an argument that is `Tainted`, names a password-like variable or field, or is a local assigned (directly or through other locals) from one or from `secret_env()` is rejected; `hash()` of a `Secret` is an error (CWE-532), `hash_verify()` of one is allowed |
 | `hash_password(p)`, `verify_password(p, h)`, `needs_rehash(h)` | `hash_password` uses the newest password scheme (today PBKDF2-SHA256, 600,000 iterations) and the record carries it; `verify_password` accepts any scheme still in the table; `needs_rehash` is true unless the record uses the newest. See [Hash and password schemes](#hash-and-password-schemes) |
 | `os_random_bytes(n)` → `List<int>` | `n` (1..256) bytes of operating-system randomness (`/dev/urandom`, `getrandom`), mixed into Seachest's DRBG personalisation string and never credited as entropy. Only source files in `lib/seachest/` may call it (CWE-330); programs use `seachest_random()` from `lib/seachest/api.cap`, which runs the DRBG's self-test and the SP 800-90B health tests. A count outside 1..256 stops the program (CWE-789); without secure randomness the program stops with status 103 |
@@ -664,6 +727,7 @@ When the language gains a feature, add its area here and its tests together.
 | `decl.generic` | generic structs and functions, instantiation and its limits |
 | `decl.interface` | interfaces, impls, constraints and static dispatch |
 | `decl.try` | `Result` and `?` error propagation |
+| `decl.closure` | function types and closures |
 | `stmt.control` | `if`, `while`, `for`, `break`, `continue` |
 | `stmt.assign` | assignment and compound assignment, `++`, `--` |
 | `stmt.match` | `match`, exhaustiveness, bindings |

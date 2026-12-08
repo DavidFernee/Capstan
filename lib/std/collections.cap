@@ -19,18 +19,18 @@
 // that is not one, results are wrong but nothing is unsafe (every index is bounds-checked).
 
 // The largest capacity a Set or Queue may have: 2^24 elements.
-const int COLL_MAX_CAPACITY = 16777216;
+export const int COLL_MAX_CAPACITY = 16777216;
 
 // Results of Set.add.
-const int SET_ADDED = 1;
-const int SET_PRESENT = 0;
-const int SET_FULL = -1;
+export const int SET_ADDED = 1;
+export const int SET_PRESENT = 0;
+export const int SET_FULL = -1;
 
 // ---------------------------------------------------------------- sorting and searching
 
 // Sorts xs in place, stably (equivalent elements keep their order), with at most about
 // n log2 n comparisons and n extra slots.
-void coll_sort < T: Ordered < T >> (List<T> xs) {
+export void coll_sort < T: Ordered < T >> (List<T> xs) {
     int n = xs.len();
     if (n < 2) { return; }
     List<T> buf = new List<T>();
@@ -73,7 +73,7 @@ void coll_sort < T: Ordered < T >> (List<T> xs) {
 }
 
 // Whether xs is in non-decreasing order.
-bool coll_is_sorted < T: Ordered < T >> (List<T> xs) {
+export bool coll_is_sorted < T: Ordered < T >> (List<T> xs) {
     for (int i = 1; i < xs.len(); i += 1) {
         if (xs[i].less(xs[i - 1])) { return false; }
     }
@@ -81,7 +81,7 @@ bool coll_is_sorted < T: Ordered < T >> (List<T> xs) {
 }
 
 // The first index i of sorted xs with !(xs[i] < v), or xs.len() if every element is less.
-int coll_lower_bound < T: Ordered < T >> (List<T> xs, T v) {
+export int coll_lower_bound < T: Ordered < T >> (List<T> xs, T v) {
     int lo = 0;
     int hi = xs.len();
     while (lo < hi) {
@@ -92,14 +92,14 @@ int coll_lower_bound < T: Ordered < T >> (List<T> xs, T v) {
 }
 
 // The index of the first element of sorted xs equivalent to v, or -1.
-int coll_find_sorted < T: Ordered < T >> (List<T> xs, T v) {
+export int coll_find_sorted < T: Ordered < T >> (List<T> xs, T v) {
     int i = coll_lower_bound(xs, v);
     if (i < xs.len() && !v.less(xs[i])) { return i; }
     return -1;
 }
 
 // Sorted xs with each run of equivalent elements reduced to its first.
-List<T> coll_dedup_sorted < T: Ordered < T >> (List<T> xs) {
+export List<T> coll_dedup_sorted < T: Ordered < T >> (List<T> xs) {
     List<T> out = new List<T>();
     for (int i = 0; i < xs.len(); i += 1) {
         if (out.len() == 0 || out[out.len() - 1].less(xs[i])) { out.push(xs[i]); }
@@ -109,7 +109,7 @@ List<T> coll_dedup_sorted < T: Ordered < T >> (List<T> xs) {
 
 // ---------------------------------------------------------------- Set (AVL tree)
 
-struct CollNode < T > {
+export struct CollNode < T > {
     T v;
     CollNode < T >? l;
     CollNode < T >? r;
@@ -261,7 +261,7 @@ private int coll_check < T: Ordered < T >> (CollNode < T >? n) {
 }
 
 // An ordered set of at most capacity elements. Create it with coll_set_new.
-struct Set < T: Ordered < T >> {
+export struct Set < T: Ordered < T >> {
     private CollNode < T >? root;
     private int count;
     private int capacity;
@@ -304,7 +304,7 @@ struct Set < T: Ordered < T >> {
 
 // An empty set holding at most capacity elements, or none if capacity is outside
 // 1..COLL_MAX_CAPACITY. The element type is named at the call: coll_set_new<string>(100).
-Set < T >? coll_set_new < T: Ordered < T >> (int capacity) {
+export Set < T >? coll_set_new < T: Ordered < T >> (int capacity) {
     if (capacity < 1 || capacity > COLL_MAX_CAPACITY) { return none; }
     return new Set < T > { root: none, count: 0, capacity: capacity };
 }
@@ -312,7 +312,7 @@ Set < T >? coll_set_new < T: Ordered < T >> (int capacity) {
 // ---------------------------------------------------------------- Queue
 
 // A first-in, first-out queue of at most capacity elements. Create it with coll_queue_new.
-struct Queue < T > {
+export struct Queue < T > {
     private List<T> inbox;
     private List<T> outbox;
     private int capacity;
@@ -341,7 +341,7 @@ struct Queue < T > {
 
 // An empty queue holding at most capacity elements, or none if capacity is outside
 // 1..COLL_MAX_CAPACITY: coll_queue_new<int>(64).
-Queue < T >? coll_queue_new < T > (int capacity) {
+export Queue < T >? coll_queue_new < T > (int capacity) {
     if (capacity < 1 || capacity > COLL_MAX_CAPACITY) { return none; }
     return new Queue < T > { inbox: new List<T>(), outbox: new List<T>(), capacity: capacity };
 }

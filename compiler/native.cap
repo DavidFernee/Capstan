@@ -102,13 +102,14 @@ const int NX_BOOT_HEAP = 1048576;          // start-up heap, for reading the env
 // and the few system calls the runtime makes are answered by a routine in the image
 // (emit_kernel_syscalls) instead of the syscall instruction. Physical layout, all below 1 GiB:
 const int NK_TABLES = 16777216;            // 0x01000000: PML4, PDPT and PD, one page each
-const int NK_STATE = 16789504;             // 0x01003000: the next free byte of the memory region
+const int NK_STATE = 16789504;             // 0x01003000: the region's next free byte, then its end
 const int NK_IDT = 16793600;               // 0x01004000: 32 exception gates
 const int NK_STACK_TOP = 536870912;        // 0x20000000: the stack, 8 MiB below this
 const int NK_STACK_BYTES = 8388608;
-const int NK_REGION = 536870912;           // 0x20000000: memory that mmap hands out
-const int NK_REGION_BYTES = 268435456;     // 256 MiB
-const int NK_REPORT_RAM = 67108864;        // memory sysinfo reports: the heap limit is 3/4 of it
+const int NK_REGION = 536870912;           // 0x20000000: memory that mmap hands out, up to the
+// end of usable RAM from the memory map (H0-C2)
+const int NK_REGION_MIN = 67108864;        // at least 64 MiB of it, or the kernel refuses to run
+const int NK_MAPPED = 1073741824;          // 1 GiB: the end of the identity mapping
 const int NK_PAGE_2M = 2097152;
 
 const int RAX = 0;
@@ -137,7 +138,7 @@ const int CC_GE = 13;
 const int CC_LE = 14;
 const int CC_G = 15;
 
-struct NGen {
+export struct NGen {
     Checker c;
     int rt_file;            // ctx file index of lib/native/rt.cap
     List<int> code;
@@ -183,7 +184,7 @@ int nx_byte(int v, int i) {
     return x & 255;
 }
 
-void nb(NGen g, int x) { g.code.push(x & 255); }
+export void nb(NGen g, int x) { g.code.push(x & 255); }
 
 void nb32(NGen g, int v) {
     for (int i = 0; i < 4; i += 1) { g.code.push(nx_byte(v, i)); }
@@ -197,7 +198,7 @@ void patch32(List<int> buf, int at, int v) {
     for (int i = 0; i < 4; i += 1) { buf[at + i] = nx_byte(v, i); }
 }
 
-struct NxFixupResult {
+export struct NxFixupResult {
     bool ok;
     string diagnostic;
 }
@@ -215,7 +216,7 @@ int? nx_code_displacement(Ctx ctx, int target, int next_ip) {
     return target - next_ip;
 }
 
-NxFixupResult nx_patch_rel32(List<int> code, int field_at, int target, int fix_at) {
+export NxFixupResult nx_patch_rel32(List<int> code, int field_at, int target, int fix_at) {
     int next_ip = fix_at + 4;
     if (!nx_displacement_in_range(target, next_ip)) {
         return new NxFixupResult{
@@ -227,7 +228,7 @@ NxFixupResult nx_patch_rel32(List<int> code, int field_at, int target, int fix_a
     return new NxFixupResult{ok: true, diagnostic: ""};
 }
 
-bool nx_patch_code_fixup(Ctx ctx, List<int> code, int at, int target, int next_ip) {
+export bool nx_patch_code_fixup(Ctx ctx, List<int> code, int at, int target, int next_ip) {
     NxFixupResult fixup = nx_patch_rel32(code, at, target, next_ip - 4);
     if (!fixup.ok) {
         report(ctx, 0, 0, true, "", fixup.diagnostic);
@@ -236,7 +237,7 @@ bool nx_patch_code_fixup(Ctx ctx, List<int> code, int at, int target, int next_i
     return true;
 }
 
-bool nx_patch_code_fixups(Ctx ctx, List<int> code, List<int> fix_at, List<int> fix_lab, List<int> lab_pos) {
+export bool nx_patch_code_fixups(Ctx ctx, List<int> code, List<int> fix_at, List<int> fix_lab, List<int> lab_pos) {
     for (int q = 0; q < fix_at.len(); q += 1) {
         int target = lab_pos[fix_lab[q]];
         if (target < 0) {
@@ -254,7 +255,7 @@ bool nx_patch_code_fixups(Ctx ctx, List<int> code, List<int> fix_at, List<int> f
     return true;
 }
 
-void db(NGen g, int x) { g.data.push(x & 255); }
+export void db(NGen g, int x) { g.data.push(x & 255); }
 
 void d64(NGen g, int v) {
     for (int i = 0; i < 8; i += 1) { g.data.push(nx_byte(v, i)); }
@@ -327,16 +328,16 @@ int hi_bit(int r) {
     return 0;
 }
 
-void rex(NGen g, int w, int r, int x, int b) {
+export void rex(NGen g, int w, int r, int x, int b) {
     nb(g, 64 + w * 8 + hi_bit(r) * 4 + hi_bit(x) * 2 + hi_bit(b));
 }
 
-void modrm(NGen g, int mod, int reg, int rm) {
+export void modrm(NGen g, int mod, int reg, int rm) {
     nb(g, mod * 64 + (reg & 7) * 8 + (rm & 7));
 }
 
 // [base + disp32]
-void mem(NGen g, int reg, int base, int disp) {
+export void mem(NGen g, int reg, int base, int disp) {
     modrm(g, 2, reg, base);
     if ((base & 7) == 4) { nb(g, 36); }
     nb32(g, disp);
@@ -358,9 +359,9 @@ void op_rm(NGen g, int op, int reg, int base, int disp) {
     mem(g, reg, base, disp);
 }
 
-void load(NGen g, int dst, int base, int disp) { op_rm(g, 139, dst, base, disp); }
+export void load(NGen g, int dst, int base, int disp) { op_rm(g, 139, dst, base, disp); }
 
-void store(NGen g, int base, int disp, int src) {
+export void store(NGen g, int base, int disp, int src) {
     rex(g, 1, src, 0, base);
     nb(g, 137);
     mem(g, src, base, disp);
@@ -512,7 +513,7 @@ void push_imm(NGen g, int v) {
     nb32(g, v);
 }
 
-void epilogue(NGen g) {
+export void epilogue(NGen g) {
     mov_rr(g, RSP, RBP);
     pop_r(g, RBP);
     ret_i(g);
@@ -1636,6 +1637,42 @@ void emit_intrinsic(NGen g, string name) {
         mov_ri(g, RDX, 110);
         mov_ri(g, RAX, 42);
         syscall_i(g);
+    } else if (name == "rt_sys_socket") {
+        // socket(domain, type, protocol), for the network clients (outbound only).
+        load(g, RDI, RBP, arg_disp(0, 3));
+        load(g, RSI, RBP, arg_disp(1, 3));
+        load(g, RDX, RBP, arg_disp(2, 3));
+        mov_ri(g, RAX, 41);
+        syscall_i(g);
+    } else if (name == "rt_sys_connect") {
+        // connect(fd, addr.data, addr.len): the address structure is built and
+        // length-checked in lib/native/rt.cap.
+        load(g, RDI, RBP, arg_disp(0, 2));
+        load(g, RSI, RBP, arg_disp(1, 2));
+        load(g, RDX, RSI, 0);
+        alu_ri(g, 0, RSI, 8);
+        mov_ri(g, RAX, 42);
+        syscall_i(g);
+    } else if (name == "rt_sys_so_error") {
+        // getsockopt(fd, SOL_SOCKET, SO_ERROR): the pending error (0 if none), or -errno.
+        int done = new_label(g);
+        alu_ri(g, 5, RSP, 16);
+        mov_ri(g, RAX, 0);
+        store(g, RSP, 0, RAX);
+        mov_ri(g, RAX, 4);
+        store(g, RSP, 8, RAX);                  // optlen = sizeof(int)
+        load(g, RDI, RBP, arg_disp(0, 1));
+        mov_ri(g, RSI, 1);                      // SOL_SOCKET
+        mov_ri(g, RDX, 4);                      // SO_ERROR
+        mov_rr(g, R10, RSP);
+        mov_rr(g, R8, RSP);
+        alu_ri(g, 0, R8, 8);
+        mov_ri(g, RAX, 55);
+        syscall_i(g);
+        alu_ri(g, 7, RAX, 0);
+        jcc_l(g, CC_L, done);
+        load(g, RAX, RSP, 0);
+        bind(g, done);
     } else if (name == "rt_sys_fcntl") {
         load(g, RDI, RBP, arg_disp(0, 3));
         load(g, RSI, RBP, arg_disp(1, 3));
@@ -1831,6 +1868,30 @@ void emit_intrinsic(NGen g, string name) {
         load(g, RCX, RSP, 8);
         op_rr(g, 1, RAX, RCX);
         bind(g, done);
+    } else if (name == "rt_sys_clock_id_ns") {
+        // (clock id) -> nanoseconds, or -errno; -75 (EOVERFLOW) when tv_sec is 2^33 or more
+        // (after the year 2242), so the product below never wraps.
+        int done = new_label(g);
+        int ok = new_label(g);
+        alu_ri(g, 5, RSP, 16);
+        load(g, RDI, RBP, arg_disp(0, 1));
+        mov_rr(g, RSI, RSP);
+        mov_ri(g, RAX, 228);
+        syscall_i(g);
+        alu_ri(g, 7, RAX, 0);
+        jcc_l(g, CC_L, done);
+        load(g, RAX, RSP, 0);
+        mov_ri(g, RCX, 8589934592);
+        op_rr(g, 57, RAX, RCX);
+        jcc_l(g, CC_B, ok);                     // unsigned: also refuses a negative tv_sec
+        mov_ri(g, RAX, -75);
+        jmp_l(g, done);
+        bind(g, ok);
+        mov_ri(g, RCX, 1000000000);
+        imul_rr(g, RAX, RCX);
+        load(g, RCX, RSP, 8);
+        op_rr(g, 1, RAX, RCX);
+        bind(g, done);
     } else if (name == "rt_sys_memfd") {
         mov_ri(g, RDI, d_string(g, "capstan-shm"));
         alu_ri(g, 0, RDI, 8);
@@ -1916,15 +1977,16 @@ bool is_intrinsic(string name) {
         || name == "rt_stdin_byte" || name == "rt_stdin_take" || name == "rt_flush" || name == "rt_zero"
         || name == "rt_data_base" || name == "rt_list_set_refs" || name == "rt_env_slice" || name == "rt_random16"
         || name == "rt_sys_socket_unix" || name == "rt_sys_connect_unix" || name == "rt_sys_fcntl" || name == "rt_sys_sendmsg"
-        || name == "rt_sys_recvmsg" || name == "rt_sys_poll" || name == "rt_sys_clock_ns" || name == "rt_sys_memfd"
+        || name == "rt_sys_recvmsg" || name == "rt_sys_poll" || name == "rt_sys_clock_ns" || name == "rt_sys_clock_id_ns" || name == "rt_sys_memfd"
         || name == "rt_sys_ftruncate" || name == "rt_sys_pwrite" || name == "rt_pack_px"
         || name == "rt_sys_openat2" || name == "rt_sys_openat" || name == "rt_sys_at1" || name == "rt_sys_at2"
-        || name == "rt_sys_stat" || name == "rt_sys_fsync" || name == "rt_sys_getdents";
+        || name == "rt_sys_stat" || name == "rt_sys_fsync" || name == "rt_sys_getdents"
+        || name == "rt_sys_socket" || name == "rt_sys_connect" || name == "rt_sys_so_error";
 }
 
 // ---- code generation ----------------------------------------------------------
 
-void unsupported(NGen g, Node at, string what) {
+export void unsupported(NGen g, Node at, string what) {
     error_at(g.c.ctx, at, "", "the native backend does not support " + what + " yet");
     g.failed = true;
 }
@@ -1989,9 +2051,9 @@ int new_slot(NGen g, string name, bool ref) {
     return disp;
 }
 
-void open_scope(NGen g) { g.scope_marks.push(g.vnames.len()); }
+export void open_scope(NGen g) { g.scope_marks.push(g.vnames.len()); }
 
-void close_scope(NGen g) {
+export void close_scope(NGen g) {
     int mark = g.scope_marks[g.scope_marks.len() - 1];
     g.scope_marks.pop();
     while (g.vnames.len() > mark) {
@@ -2000,7 +2062,7 @@ void close_scope(NGen g) {
     }
 }
 
-int field_index(NGen g, string sname, string fname) {
+export int field_index(NGen g, string sname, string fname) {
     if (let sd = g.c.structs.get(sname)) {
         for (int i = 0; i < sd.kids.len(); i += 1) {
             if (sd.kids[i].s == fname) { return i; }
@@ -2009,13 +2071,13 @@ int field_index(NGen g, string sname, string fname) {
     return -1;
 }
 
-int field_count(NGen g, string sname) {
+export int field_count(NGen g, string sname) {
     if (let sd = g.c.structs.get(sname)) { return sd.kids.len(); }
     return 0;
 }
 
 // Evaluate two operands: left in rax, right in rcx.
-void two(NGen g, Node a, Node b) {
+export void two(NGen g, Node a, Node b) {
     nx_expr(g, a);
     tpush(g, nx_ref(ty_of(a)));
     nx_expr(g, b);
@@ -2024,7 +2086,7 @@ void two(NGen g, Node a, Node b) {
 }
 
 // Integer operation on rax (left) and rcx (right), checked as cap_add etc.
-void int_op(NGen g, string op, int loc) {
+export void int_op(NGen g, string op, int loc) {
     if (op == "+") {
         op_rr(g, 1, RAX, RCX);
         check_cc(g, CC_O, "integer overflow in +", "CWE-190", loc, 0);
@@ -2246,6 +2308,10 @@ string prelude_builtin(string f) {
     if (f == "host_clock") { return "rt_host_clock"; }
     if (f == "host_close") { return "rt_host_close"; }
     if (f == "clock_now_ms") { return "rt_clock_now_ms"; }
+    if (f == "host_boot_clock") { return "rt_host_boot_clock"; }
+    if (f == "host_wall_clock") { return "rt_host_wall_clock"; }
+    if (f == "boot_clock_now_ms") { return "rt_boot_clock_now_ms"; }
+    if (f == "wall_clock_read") { return "rt_wall_clock_read"; }
     if (f == "host_directory") { return "rt_host_directory"; }
     if (f == "dir_sub") { return "rt_dir_sub"; }
     if (f == "dir_read") { return "rt_dir_read"; }
@@ -2259,6 +2325,19 @@ string prelude_builtin(string f) {
     if (f == "display_receive") { return "rt_display_receive"; }
     if (f == "display_status") { return "rt_display_status"; }
     if (f == "shm_create") { return "rt_shm_create"; }
+    if (f == "net_deadline_after") { return "rt_deadline_after"; }
+    if (f == "net_deadline_left_ms") { return "rt_deadline_left_ms"; }
+    if (f == "host_tcp") { return "rt_host_tcp"; }
+    if (f == "host_tcp4") { return "rt_net4_host_tcp"; }
+    if (f == "tcp_connect") { return "rt_tcp_connect"; }
+    if (f == "tcp_send") { return "rt_tcp_send"; }
+    if (f == "tcp_receive") { return "rt_tcp_receive"; }
+    if (f == "net_status") { return "rt_net_status"; }
+    if (f == "host_udp") { return "rt_host_udp"; }
+    if (f == "host_udp4") { return "rt_net4_host_udp"; }
+    if (f == "udp_open") { return "rt_udp_open"; }
+    if (f == "udp_send") { return "rt_udp_send"; }
+    if (f == "udp_receive") { return "rt_udp_receive"; }
     if (f == "shm_write_pixels") { return "rt_shm_write_pixels"; }
     if (f == "args") { return "rt_args"; }
     if (f == "exit") { return "rt_exit"; }
@@ -2609,7 +2688,7 @@ void nx_assign(NGen g, Node s) {
 }
 
 // old value in rax, right operand in rcx: the compound-assignment result in rax.
-void combine(NGen g, Type tt, string op, Node at) {
+export void combine(NGen g, Type tt, string op, Node at) {
     if (is_texty(tt)) {
         tpush(g, true);
         tpush_r(g, RCX, true);
@@ -2894,7 +2973,9 @@ void load32(NGen g, int dst, int base, int disp) {
 // H0-C1: before anything touches memory above the page tables, check through a bounded view
 // that the boot information is a PVH start_info (version 1 or later, so it carries a memory
 // map) and that one usable-RAM entry of its map covers [NX_TEXT_BASE, NK_REGION +
-// NK_REGION_BYTES), the whole fixed layout. rbp holds the start_info address. Both the
+// NK_REGION_MIN): the image, the tables, the stack and the smallest memory region. H0-C2: the
+// region then runs to the end of that entry, capped at NK_MAPPED, and its end is recorded at
+// NK_STATE + 8 for mmap and sysinfo. rbp holds the start_info address. Both the
 // structure and the map must lie in (0, NX_TEXT_BASE), below the image (QEMU puts them in the
 // first 64 KiB, the map as low as 0x5a8), and the map may
 // have at most 128 entries; otherwise nothing in them is read. Entries are assumed not to
@@ -2942,7 +3023,7 @@ void emit_kernel_memmap_check(NGen g, int msg) {
     alu_ri(g, 7, RAX, NX_TEXT_BASE);
     jcc_l(g, CC_A, next);
     load(g, RDX, RSI, 8);                    // size
-    mov_ri(g, RDI, NK_REGION + NK_REGION_BYTES);
+    mov_ri(g, RDI, NK_REGION + NK_REGION_MIN);
     op_rr(g, 41, RDI, RAX);                  // rdi = top - addr
     op_rr(g, 57, RDX, RDI);
     jcc_l(g, CC_AE, ok);
@@ -2954,7 +3035,23 @@ void emit_kernel_memmap_check(NGen g, int msg) {
     mov_ri(g, RSI, msg);
     k_print_loop(g);
     k_halt(g, 4);
+    // ok: rax = addr, rdx = size. The region ends at min(addr + min(size, NK_MAPPED),
+    // NK_MAPPED); capping size first keeps the sum from overflowing.
     bind(g, ok);
+    int capped = new_label(g);
+    int within = new_label(g);
+    mov_ri(g, RDI, NK_MAPPED);
+    op_rr(g, 57, RDX, RDI);
+    jcc_l(g, CC_BE, capped);
+    mov_rr(g, RDX, RDI);
+    bind(g, capped);
+    op_rr(g, 1, RDX, RAX);                   // rdx = addr + size
+    op_rr(g, 57, RDX, RDI);
+    jcc_l(g, CC_BE, within);
+    mov_rr(g, RDX, RDI);
+    bind(g, within);
+    mov_ri(g, RCX, NK_STATE);
+    store(g, RCX, 8, RDX);
 }
 
 // The kernel image's entry, emitted first: a PVH note naming the 32-bit entry, the entry
@@ -3067,7 +3164,7 @@ void emit_kernel_entry(NGen g) {
     nb64(g, NK_IDT);
     patch32(g.code, nocpu_ref, k_message(g, "Helm: this CPU lacks long mode or no-execute; halted\n"));
     int exc_msg = k_message(g, "Helm: CPU exception; halted\n");
-    int mem_msg = k_message(g, "Helm: no PVH memory map with RAM from 4 MiB to 768 MiB; halted\n");
+    int mem_msg = k_message(g, "Helm: no PVH memory map with RAM from 4 MiB to 576 MiB; halted\n");
 
     // Every CPU exception: report and stop with exit code 3. Nothing is resumed.
     int handler = k_addr(g.code.len());
@@ -3111,15 +3208,19 @@ void emit_kernel_entry(NGen g) {
 
 // The system calls the runtime makes, answered inside the image (syscall_i calls here in
 // kernel mode). Same convention as the instruction: number in rax, arguments in rdi, rsi,
-// rdx; result in rax; only rcx and r11 may change.
-//   write(1 or 2)  the bytes go to the serial port; other descriptors: -EBADF
-//   mmap           zeroed memory from NK_REGION, never reused; -ENOMEM when exhausted
+// rdx; result in rax; only rcx and r11 may change, and the flags (which the instruction would
+// preserve; no caller relies on them across a system call).
+//   write(1 or 2)  the bytes go to the serial port; other descriptors: -EBADF; a length
+//                  above 2^31 (or negative): -EINVAL
+//   mmap           zero length: -EINVAL; otherwise zeroed memory from NK_REGION to the end of usable RAM (at most NK_MAPPED),
+//                  never reused; -ENOMEM when exhausted
 //   getrlimit      the stack: NK_STACK_BYTES
-//   sysinfo        NK_REPORT_RAM of memory, so the heap limit is three quarters of it
+//   sysinfo        half the region's size as total memory: the heap limit is three quarters of
+//                  that, and the collector's reservations (1.52 times the limit) then fit
 //   getrandom      the CPU's RDRAND generator; -ENOSYS without it, -EIO if it keeps
 //                  failing (the runtime then stops: no secure randomness, status 103)
 //   exit, exit_group  stop for good (k_halt) with the status as exit code
-//   anything else  -ENOSYS: no files, clock, randomness or network in the kernel yet
+//   anything else  -ENOSYS: no files, clock or network in the kernel yet
 void emit_kernel_syscalls(NGen g) {
     bind(g, rt_label(g, "ksys"));
     int write_l = new_label(g);
@@ -3157,6 +3258,13 @@ void emit_kernel_syscalls(NGen g) {
     mov_ri(g, RAX, -9);
     ret_i(g);
     bind(g, wok);
+    int wlen = new_label(g);
+    mov_ri(g, RCX, 2147483648);              // 2^31: larger (or negative) lengths are refused
+    op_rr(g, 57, RDX, RCX);
+    jcc_l(g, CC_BE, wlen);
+    mov_ri(g, RAX, -22);
+    ret_i(g);
+    bind(g, wlen);
     push_r(g, RSI);
     push_r(g, RDX);
     push_r(g, RBX);
@@ -3184,6 +3292,9 @@ void emit_kernel_syscalls(NGen g) {
     bind(g, mmap_l);
     int have = new_label(g);
     int enomem = new_label(g);
+    int einval = new_label(g);
+    op_rr(g, 133, RSI, RSI);                 // a zero length: -EINVAL, as Linux
+    jcc_l(g, CC_E, einval);
     push_r(g, RDI);
     push_r(g, RDX);
     mov_ri(g, RCX, NK_STATE);
@@ -3192,7 +3303,8 @@ void emit_kernel_syscalls(NGen g) {
     jcc_l(g, CC_NE, have);
     mov_ri(g, RAX, NK_REGION);
     bind(g, have);
-    mov_ri(g, RDX, NK_REGION_BYTES);
+    load(g, RDX, RCX, 8);                    // the region's end, from the memory map
+    alu_ri(g, 5, RDX, NK_REGION);            // rdx = the region's size
     op_rr(g, 57, RSI, RDX);                  // cmp rsi, rdx (unsigned)
     jcc_l(g, CC_A, enomem);
     mov_rr(g, R11, RSI);
@@ -3200,7 +3312,7 @@ void emit_kernel_syscalls(NGen g) {
     alu_ri(g, 4, R11, -4096);
     mov_rr(g, RDX, RAX);
     op_rr(g, 1, RDX, R11);
-    mov_ri(g, RDI, NK_REGION + NK_REGION_BYTES);
+    load(g, RDI, RCX, 8);
     op_rr(g, 57, RDX, RDI);
     jcc_l(g, CC_A, enomem);
     store(g, RCX, 0, RDX);
@@ -3218,6 +3330,9 @@ void emit_kernel_syscalls(NGen g) {
     pop_r(g, RDX);
     pop_r(g, RDI);
     ret_i(g);
+    bind(g, einval);
+    mov_ri(g, RAX, -22);
+    ret_i(g);
 
     // getrlimit(resource, rsi = {current, maximum})
     bind(g, rlimit_l);
@@ -3231,7 +3346,13 @@ void emit_kernel_syscalls(NGen g) {
     bind(g, sysinfo_l);
     mov_ri(g, RCX, 0);
     for (int off = 0; off < 112; off += 8) { store(g, RDI, off, RCX); }
-    mov_ri(g, RCX, NK_REPORT_RAM);
+    // totalram: half the region. The runtime takes three quarters of it as the heap limit L
+    // and reserves L for the heap, L/64 for its bitmap and L/2 for the mark stack, about
+    // 1.52 L in all: with totalram R/2 that is 0.57 of the region R, leaving the rest free.
+    mov_ri(g, RCX, NK_STATE);
+    load(g, RCX, RCX, 8);
+    alu_ri(g, 5, RCX, NK_REGION);
+    shift_ri(g, 5, RCX, 1);
     store(g, RDI, 32, RCX);
     mov_ri(g, RCX, 1);
     store(g, RDI, 104, RCX);
@@ -3261,8 +3382,12 @@ void emit_kernel_syscalls(NGen g) {
     jcc_l(g, CC_E, rdone);
     mov_ri(g, RCX, 100);
     bind(g, rtry);
+    int rfail = new_label(g);
     nhex(g, "48 0f c7 f0");                  // rdrand rax
-    jcc_l(g, CC_B, rgot);                    // carry set: a value
+    jcc_l(g, CC_AE, rfail);                  // carry clear: no value
+    alu_ri(g, 7, RAX, -1);                   // all ones with carry set: a known failure
+    jcc_l(g, CC_NE, rgot);                   // mode of some CPUs; treat it as no value
+    bind(g, rfail);
     alu_ri(g, 5, RCX, 1);
     jcc_l(g, CC_NE, rtry);
     jmp_l(g, reio);
@@ -3766,7 +3891,14 @@ void nx_seal_seachest(NGen g, int data_start, int entry) {
 
 // The executable for a checked program, or none if it uses something this backend
 // does not support yet (each such use has been reported as an error).
-string? native_generate(Checker c, List<Node> decls, int rt_file, string map_path, List<string> file_names, bool kernel) {
+// The runtime's IPv4 network family (lib/native/rt.cap, functions named rt_net4_...) is
+// emitted only in a build that asks for it (capstanc --net-ipv4): otherwise it is not in
+// the executable at all, and the checker refuses host_tcp4 and host_udp4, its only callers.
+bool nx_omitted(NGen g, Node d) {
+    return d.k == N_FN && d.file == g.rt_file && !g.c.net_ipv4 && d.s.len() > 8 && d.s.slice(0, 8) == "rt_net4_";
+}
+
+export string? native_generate(Checker c, List<Node> decls, int rt_file, string map_path, List<string> file_names, bool kernel) {
     NGen g = new NGen{c: c, rt_file: rt_file, code: new List<int>(), data: new List<int>(),
         lab_pos: new List<int>(), fix_at: new List<int>(), fix_lab: new List<int>(),
         fn_lab: new Map<int>(), rt_lab: new Map<int>(), lits: new Map<int>(), globals: new Map<int>(),
@@ -3827,7 +3959,7 @@ string? native_generate(Checker c, List<Node> decls, int rt_file, string map_pat
     // Every function outside Seachest, then Seachest's as one contiguous block (its
     // integrity test hashes exactly that block).
     for (int i3 = 0; i3 < decls.len(); i3 += 1) {
-        if ((decls[i3].k == N_FN || decls[i3].k == N_POLICY) && !nx_in_seachest(g, decls[i3])) { nx_function(g, decls[i3]); }
+        if ((decls[i3].k == N_FN || decls[i3].k == N_POLICY) && !nx_in_seachest(g, decls[i3]) && !nx_omitted(g, decls[i3])) { nx_function(g, decls[i3]); }
     }
     // Seachest's literals get a table of their own, emitted together after the program's code.
     Map<int> shared_lits = g.lits;

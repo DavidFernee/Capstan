@@ -1,0 +1,268 @@
+// std/utf8: strict UTF-8 for untrusted text (stdlib lane, STDLIB-V06 P1 "bounded byte/text
+// primitives").
+//
+// Capstan strings are byte strings (SPEC: string, Tainted). This module says which byte strings
+// are UTF-8, and decodes, encodes, counts and truncates them, without ever changing trust:
+//
+//   - Validation answers a question (a bool, an offset); it never turns Tainted into string.
+//   - Decoding gives scalar values as ints; encoding gives Tainted, because the scalars may have
+//     come from untrusted input. Nothing here produces trusted text from untrusted bytes, so no
+//     function needs trust() or declassify.
+//   - Replacement of invalid sequences with U+FFFD is a separate, explicitly named operation
+//     (utf8_scrub). Nothing replaces or normalises silently.
+//
+// Strictness (RFC 3629, Unicode 15 §3.9 table 3-7). Rejected: overlong forms (C0, C1, E0 80..9F,
+// F0 80..8F), UTF-16 surrogates (ED A0..BF), values above U+10FFFF (F4 90..BF, F5..FF), stray
+// continuation bytes, and sequences cut short by the end of the input or by a non-continuation
+// byte. This is exactly what Python's strict "utf-8" codec accepts, which the differential test
+// (tests/std/utf8_diff.py) checks on random and adversarial inputs.
+//
+// Resource bounds. Every function is linear in the input length and allocates at most a fixed
+// multiple of its output. Decoding to a List<int> costs 8 bytes per scalar, so it takes an
+// explicit max_scalars bound and refuses more (CWE-789/CWE-400): the caller chooses the limit.
+//
+// Visibility: helpers are private. Until the std import root exists (T1), programs load this
+// file by listing it, as the tests do; names are prefixed utf8_ and none clash with Shroud's.
+
+// The largest Unicode scalar value.
+const int UTF8_MAX_SCALAR = 0x10FFFF;
+// U+FFFD REPLACEMENT CHARACTER, used only by utf8_scrub.
+const int UTF8_REPLACEMENT = 0xFFFD;
+// The largest max_scalars a decode may ask for: 2^24 scalars, 128 MiB as List<int>.
+export const int UTF8_MAX_DECODE = 16777216;
+
+// The length of the well-formed sequence that starts at byte i of t, or 0 if no well-formed
+// sequence starts there. i must be in range.
+private int utf8_seq_at(Tainted t, int i) {
+    int n = t.len();
+    int b0 = t.at(i);
+    if (b0 < 0x80) { return 1; }
+    if (b0 < 0xC2) { return 0; }
+    // The allowed range of the second byte depends on the lead byte (table 3-7).
+    int need = 0;
+    int lo = 0x80;
+    int hi = 0xBF;
+    if (b0 < 0xE0) {
+        need = 1;
+    } else if (b0 < 0xF0) {
+        need = 2;
+        if (b0 == 0xE0) { lo = 0xA0; }
+        if (b0 == 0xED) { hi = 0x9F; }
+    } else if (b0 < 0xF5) {
+        need = 3;
+        if (b0 == 0xF0) { lo = 0x90; }
+        if (b0 == 0xF4) { hi = 0x8F; }
+    } else {
+        return 0;
+    }
+    if (i + need >= n) { return 0; }
+    int b1 = t.at(i + 1);
+    if (b1 < lo || b1 > hi) { return 0; }
+    for (int k = 2; k <= need; k += 1) {
+        int bk = t.at(i + k);
+        if (bk < 0x80 || bk > 0xBF) { return 0; }
+    }
+    return need + 1;
+}
+
+// The length of the maximal subpart of an ill-formed sequence at byte i (Unicode §3.9, "U+FFFD
+// substitution of maximal subparts"): the longest prefix of a well-formed sequence that starts
+// there, or 1 if none does. Each maximal subpart becomes one U+FFFD in utf8_scrub. Call only
+// where utf8_seq_at(t, i) == 0.
+private int utf8_bad_len(Tainted t, int i) {
+    int n = t.len();
+    int b0 = t.at(i);
+    int need = 0;
+    int lo = 0x80;
+    int hi = 0xBF;
+    if (b0 >= 0xC2 && b0 < 0xE0) {
+        need = 1;
+    } else if (b0 >= 0xE0 && b0 < 0xF0) {
+        need = 2;
+        if (b0 == 0xE0) { lo = 0xA0; }
+        if (b0 == 0xED) { hi = 0x9F; }
+    } else if (b0 >= 0xF0 && b0 < 0xF5) {
+        need = 3;
+        if (b0 == 0xF0) { lo = 0x90; }
+        if (b0 == 0xF4) { hi = 0x8F; }
+    } else {
+        return 1;
+    }
+    int got = 1;
+    while (got <= need && i + got < n) {
+        int b = t.at(i + got);
+        if (got == 1) {
+            if (b < lo || b > hi) { return got; }
+        } else if (b < 0x80 || b > 0xBF) {
+            return got;
+        }
+        got += 1;
+    }
+    return got;
+}
+
+// The scalar value of the well-formed sequence of length len at byte i.
+private int utf8_value_at(Tainted t, int i, int len) {
+    int b0 = t.at(i);
+    if (len == 1) { return b0; }
+    int v = 0;
+    if (len == 2) { v = b0 & 0x1F; }
+    if (len == 3) { v = b0 & 0x0F; }
+    if (len == 4) { v = b0 & 0x07; }
+    for (int k = 1; k < len; k += 1) {
+        v = (v << 6) | (t.at(i + k) & 0x3F);
+    }
+    return v;
+}
+
+// The byte offset of the first ill-formed sequence in t, or -1 if t is entirely well-formed
+// UTF-8 (the empty string is).
+export int utf8_error_offset(Tainted t) {
+    int i = 0;
+    int n = t.len();
+    while (i < n) {
+        int len = utf8_seq_at(t, i);
+        if (len == 0) { return i; }
+        i += len;
+    }
+    return -1;
+}
+
+// Whether t is entirely well-formed UTF-8.
+export bool utf8_is_valid(Tainted t) { return utf8_error_offset(t) == -1; }
+
+// Whether trusted text s is well-formed UTF-8 (a program's own text can be ill-formed too).
+export bool utf8_is_valid_text(string s) { return utf8_error_offset(taint(s)) == -1; }
+
+// The number of scalar values in t, or -1 if t is not well-formed UTF-8.
+export int utf8_count(Tainted t) {
+    int i = 0;
+    int c = 0;
+    int n = t.len();
+    while (i < n) {
+        int len = utf8_seq_at(t, i);
+        if (len == 0) { return -1; }
+        i += len;
+        c += 1;
+    }
+    return c;
+}
+
+// The scalar values of t, or none if t is not well-formed UTF-8 or holds more than max_scalars
+// of them. A limit is required, so an unbounded decode is not expressible (CWE-789); a
+// max_scalars outside 0..UTF8_MAX_DECODE decodes nothing and gives none (fail closed).
+export List<int>? utf8_decode_scalars(Tainted t, int max_scalars) {
+    if (max_scalars < 0 || max_scalars > UTF8_MAX_DECODE) { return none; }
+    List<int> out = new List<int>();
+    int i = 0;
+    int n = t.len();
+    while (i < n) {
+        int len = utf8_seq_at(t, i);
+        if (len == 0) { return none; }
+        if (out.len() == max_scalars) { return none; }
+        out.push(utf8_value_at(t, i, len));
+        i += len;
+    }
+    return out;
+}
+
+// Whether v is a Unicode scalar value: 0..U+10FFFF, excluding the surrogates U+D800..U+DFFF.
+export bool utf8_is_scalar(int v) {
+    if (v < 0 || v > UTF8_MAX_SCALAR) { return false; }
+    return v < 0xD800 || v > 0xDFFF;
+}
+
+// The number of bytes UTF-8 uses for scalar v (1..4), or 0 if v is not a scalar value.
+export int utf8_width(int v) {
+    if (!utf8_is_scalar(v)) { return 0; }
+    if (v < 0x80) { return 1; }
+    if (v < 0x800) { return 2; }
+    if (v < 0x10000) { return 3; }
+    return 4;
+}
+
+// The UTF-8 encoding of scalar v, or none if v is not a scalar value. The result is Tainted:
+// scalars are often decoded from untrusted input, and encoding must not launder them.
+export Tainted? utf8_encode_scalar(int v) {
+    int w = utf8_width(v);
+    if (w == 0) { return none; }
+    if (w == 1) { return taint_char(v); }
+    if (w == 2) {
+        return taint_char(0xC0 | (v >> 6)) + taint_char(0x80 | (v & 0x3F));
+    }
+    if (w == 3) {
+        return taint_char(0xE0 | (v >> 12)) + taint_char(0x80 | ((v >> 6) & 0x3F))
+            + taint_char(0x80 | (v & 0x3F));
+    }
+    return taint_char(0xF0 | (v >> 18)) + taint_char(0x80 | ((v >> 12) & 0x3F))
+        + taint_char(0x80 | ((v >> 6) & 0x3F)) + taint_char(0x80 | (v & 0x3F));
+}
+
+// The UTF-8 encoding of every scalar in vs, in order, or none if any element is not a scalar
+// value. The result is Tainted (see utf8_encode_scalar).
+export Tainted? utf8_encode(List<int> vs) {
+    List<Tainted> parts = new List<Tainted>();
+    for (int i = 0; i < vs.len(); i += 1) {
+        if (let e = utf8_encode_scalar(vs[i])) {
+            parts.push(e);
+        } else {
+            return none;
+        }
+    }
+    return join(parts, "");
+}
+
+// t with every maximal subpart of an ill-formed sequence replaced by U+FFFD (EF BF BD), so the
+// result is always well-formed UTF-8. This is the explicit, named replacement STDLIB-V06 §2.4
+// asks for; it keeps the input's untrusted provenance. Matches WHATWG's and Python's
+// errors="replace" decoding.
+export Tainted utf8_scrub(Tainted t) {
+    if (utf8_error_offset(t) == -1) { return t; }
+    List<Tainted> parts = new List<Tainted>();
+    Tainted fffd = taint_char(0xEF) + taint_char(0xBF) + taint_char(0xBD);
+    int start = 0;
+    int i = 0;
+    int n = t.len();
+    while (i < n) {
+        int len = utf8_seq_at(t, i);
+        if (len > 0) {
+            i += len;
+        } else {
+            if (i > start) { parts.push(t.slice(start, i)); }
+            parts.push(fffd);
+            i += utf8_bad_len(t, i);
+            start = i;
+        }
+    }
+    if (n > start) { parts.push(t.slice(start, n)); }
+    return join(parts, "");
+}
+
+// The largest offset o <= i at which a scalar value of well-formed t begins (or the end), so
+// that t.slice(0, o) is still well-formed. i is clamped to 0..t.len(). For ill-formed t the
+// result is a sequence boundary of its well-formed prefix only; validate first.
+export int utf8_floor_boundary(Tainted t, int i) {
+    int n = t.len();
+    int j = i;
+    if (j < 0) { j = 0; }
+    if (j >= n) { return n; }
+    // Step back over at most three continuation bytes.
+    int k = 0;
+    while (j > 0 && k < 3) {
+        int b = t.at(j);
+        if (b < 0x80 || b > 0xBF) { return j; }
+        j -= 1;
+        k += 1;
+    }
+    return j;
+}
+
+// The longest prefix of well-formed t that is at most max_bytes long and does not split a
+// scalar value, or none if t is not well-formed UTF-8 or max_bytes is negative. For fitting
+// untrusted text into a byte budget without producing a broken sequence.
+export Tainted? utf8_truncate(Tainted t, int max_bytes) {
+    if (max_bytes < 0) { return none; }
+    if (utf8_error_offset(t) != -1) { return none; }
+    if (t.len() <= max_bytes) { return t; }
+    return t.slice(0, utf8_floor_boundary(t, max_bytes));
+}

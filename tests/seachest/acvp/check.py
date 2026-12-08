@@ -9,7 +9,7 @@ tools/seachest/acvp/acvp.py check over the vector sets in vectors/:
 - vectors/nist: a subset of NIST's ACVP sample vector sets (usnistgov/ACVP-Server), cut
   by tools/seachest/acvp/trim.py to what Seachest answers;
 - vectors/local: AES-256-GCM, PBKDF2 and P-256/P-384 ECDH sets, which NIST's sample draw
-  lacks, and HMAC_DRBG at the module's own nonce and personalisation-string lengths, written
+  lacks, and CTR_DRBG at the module's own nonce and personalisation-string lengths, written
   by tools/seachest/acvp/local_vectors.py with answers from pyca/cryptography (and, for the
   DRBG, SP 800-90A written out in Python).
 
@@ -162,17 +162,24 @@ def registration_problems():
         if not cond:
             bad.append(what)
 
-    drbg = by["hmacDRBG"][0]["capabilities"][0]
-    want(domain_has(drbg["entropyInputLen"], 512), "hmacDRBG entropyInputLen must include 512 (the module's entropy input)")
-    want(domain_has(drbg["nonceLen"], 512), "hmacDRBG nonceLen must include 512 (the module's nonce)")
+    want("hmacDRBG" not in by, "hmacDRBG is registered, but the module's DRBG is CTR_DRBG")
+    drbg = by["ctrDRBG"][0]["capabilities"][0]
+    want(drbg["mode"] == "AES-256" and drbg["derFuncEnabled"], "ctrDRBG must be AES-256 with the derivation function")
+    want(domain_has(drbg["entropyInputLen"], 512), "ctrDRBG entropyInputLen must include 512 (the module's entropy input)")
+    want(domain_has(drbg["nonceLen"], 512), "ctrDRBG nonceLen must include 512 (the module's nonce)")
     want(domain_max(drbg["persoStringLen"]) == 8 * const("selftest.cap", "SC_DRBG_MAX_PERSO"),
-         "hmacDRBG persoStringLen must reach exactly SC_DRBG_MAX_PERSO bits")
+         "ctrDRBG persoStringLen must reach exactly SC_DRBG_MAX_PERSO bits")
     want(all(domain_has(drbg["persoStringLen"], b) for b in range(0, 8 * const("selftest.cap", "SC_DRBG_MAX_PERSO") + 1, 8)),
-         "hmacDRBG persoStringLen must cover every byte length up to SC_DRBG_MAX_PERSO")
-    kda = by["KDA"][0]
-    want(min(d["min"] for d in kda["z"]) == 8 * const("api.cap", "SEACHEST_MIN_APPROVED_KDF_INPUT"), "KDA z min must be SEACHEST_MIN_APPROVED_KDF_INPUT bits")
-    want(domain_max(kda["z"]) == 8 * const("api.cap", "SEACHEST_MAX_APPROVED_KDF_INPUT"), "KDA z max must be SEACHEST_MAX_APPROVED_KDF_INPUT bits")
-    want(kda["l"] == 8 * const("api.cap", "SEACHEST_MAX_APPROVED_KDF_OUTPUT"), "KDA l must be SEACHEST_MAX_APPROVED_KDF_OUTPUT bits")
+         "ctrDRBG persoStringLen must cover every byte length up to SC_DRBG_MAX_PERSO")
+    kdas = {a["mode"]: a for a in by["KDA"]}
+    want("OneStep" in kdas, "KDA OneStep (seachest_kdf, and key establishment) must be registered")
+    if "OneStep" in kdas:
+        want([f["auxFunctionName"] for f in kdas["OneStep"]["auxFunctions"]] == ["SHA2-384"],
+             "KDA OneStep's only auxiliary function must be SHA2-384 (seachest_kdf's hash)")
+    for mode, kda in sorted(kdas.items()):
+        want(min(d["min"] for d in kda["z"]) == 8 * const("api.cap", "SEACHEST_MIN_APPROVED_KDF_INPUT"), "KDA %s z min must be SEACHEST_MIN_APPROVED_KDF_INPUT bits" % mode)
+        want(domain_max(kda["z"]) == 8 * const("api.cap", "SEACHEST_MAX_APPROVED_KDF_INPUT"), "KDA %s z max must be SEACHEST_MAX_APPROVED_KDF_INPUT bits" % mode)
+        want(kda["l"] == 8 * const("api.cap", "SEACHEST_MAX_APPROVED_KDF_OUTPUT"), "KDA %s l must be SEACHEST_MAX_APPROVED_KDF_OUTPUT bits" % mode)
     kw = by["ACVP-AES-KW"][0]
     want(min(d["min"] for d in kw["payloadLen"]) == 8 * const("kw.cap", "SC_KW_MIN_PAYLOAD"), "ACVP-AES-KW payloadLen min must be SC_KW_MIN_PAYLOAD bits")
     want(domain_max(kw["payloadLen"]) == 8 * const("kw.cap", "SC_KW_MAX_PAYLOAD"), "ACVP-AES-KW payloadLen max must be SC_KW_MAX_PAYLOAD bits")

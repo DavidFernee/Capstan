@@ -1,11 +1,11 @@
 // Static transfer, independent of a machine or heap.
 import "ccam_aggregate_flow.cap";
 
-struct AGTransferResult { bool ok; List<bool> ready; }
+export struct AGTransferResult { bool ok; List<bool> ready; }
 
 // Check every read against the input state before applying destination writes.
 // Allocation writes its destination; append/set mutate heap objects only.
-AGTransferResult ag_transfer(List<int> kinds, List<bool> input, int opcode, int kind, List<int> operands) {
+export AGTransferResult ag_transfer(List<int> kinds, List<bool> input, int opcode, int kind, List<int> operands) {
     List<bool> output = new List<bool>();
     if (input.len() != kinds.len() || !ag_schema_operands(kinds, opcode, kind, operands)) {
         return new AGTransferResult{ok: false, ready: output};
@@ -101,7 +101,7 @@ AGTransferResult ag_transfer(List<int> kinds, List<bool> input, int opcode, int 
 // reads: backedge states are solved first, then ag_transfer checks reads at
 // the fixed point. It only records which operations definitely write a
 // destination register.
-AGTransferResult ag_transfer_generation(
+export AGTransferResult ag_transfer_generation(
     List<int> kinds, List<bool> input, int opcode, int kind, List<int> operands
 ) {
     List<bool> output = new List<bool>();
@@ -124,7 +124,7 @@ AGTransferResult ag_transfer_generation(
     return new AGTransferResult{ok: true, ready: output};
 }
 
-bool ag_transfer_condition(List<int> kinds, List<bool> input, int condition) {
+export bool ag_transfer_condition(List<int> kinds, List<bool> input, int condition) {
     if (input.len() != kinds.len() || !ag_schema_register(kinds, condition, AG_SCHEMA_BOOL)) { return false; }
     return input[condition];
 }

@@ -17,11 +17,11 @@
 // Trust: validate_path() is the builtin that turns untrusted text into a trusted path string,
 // so a Path's text is trusted string and may be printed or logged.
 
-const int PATH_MAX_DEPTH = 64;
-const int PATH_MAX_BYTES = 4096;
+export const int PATH_MAX_DEPTH = 64;
+export const int PATH_MAX_BYTES = 4096;
 
 // Why a path was refused.
-enum PathError {
+export enum PathError {
     Empty,
     TooLong,
     TooDeep,
@@ -29,7 +29,7 @@ enum PathError {
 }
 
 // A validated relative path: 1..PATH_MAX_DEPTH segments. Make one with path_parse.
-opaque struct Path {
+export opaque struct Path {
     List<string> segs;
 }
 
@@ -49,7 +49,7 @@ private List<string> path_split(string p) {
 
 // t as a Path, or why not: Empty, TooLong (over PATH_MAX_BYTES), TooDeep (over PATH_MAX_DEPTH
 // segments) or Refused (validate_path() refuses it).
-Result < Path, PathError > path_parse(Tainted t) {
+export Result < Path, PathError > path_parse(Tainted t) {
     if (t.len() == 0) { return Result.Err(PathError.Empty); }
     if (t.len() > PATH_MAX_BYTES) { return Result.Err(PathError.TooLong); }
     if (let p = validate_path(t)) {
@@ -61,26 +61,26 @@ Result < Path, PathError > path_parse(Tainted t) {
 }
 
 // The program's own path text as a Path (the same checks; trusted text still has to be valid).
-Result < Path, PathError > path_of(string s) { return path_parse(taint(s)); }
+export Result < Path, PathError > path_of(string s) { return path_parse(taint(s)); }
 
 // The path's text, segments joined by '/'.
-string path_text(Path p) { return join(p.segs, "/"); }
+export string path_text(Path p) { return join(p.segs, "/"); }
 
 // The number of segments, 1..PATH_MAX_DEPTH.
-int path_depth(Path p) { return p.segs.len(); }
+export int path_depth(Path p) { return p.segs.len(); }
 
 // The last segment (the file or directory name).
-string path_name(Path p) { return p.segs[p.segs.len() - 1]; }
+export string path_name(Path p) { return p.segs[p.segs.len() - 1]; }
 
 // The segments, as a new list (changing it does not change the Path).
-List<string> path_segments(Path p) {
+export List<string> path_segments(Path p) {
     List<string> out = new List<string>();
     for (int i = 0; i < p.segs.len(); i += 1) { out.push(p.segs[i]); }
     return out;
 }
 
 // The path without its last segment, or none for a one-segment path (there is no "." Path).
-Path? path_parent(Path p) {
+export Path? path_parent(Path p) {
     if (p.segs.len() == 1) { return none; }
     List<string> segs = new List<string>();
     for (int i = 0; i + 1 < p.segs.len(); i += 1) { segs.push(p.segs[i]); }
@@ -89,7 +89,7 @@ Path? path_parent(Path p) {
 
 // a followed by b's segments, or TooDeep or TooLong if the result would exceed the bounds. Both
 // are already valid, so the result is too: joining cannot climb out with "..".
-Result < Path, PathError > path_join(Path a, Path b) {
+export Result < Path, PathError > path_join(Path a, Path b) {
     if (a.segs.len() + b.segs.len() > PATH_MAX_DEPTH) { return Result.Err(PathError.TooDeep); }
     if (path_text(a).len() + 1 + path_text(b).len() > PATH_MAX_BYTES) { return Result.Err(PathError.TooLong); }
     List<string> segs = path_segments(a);
@@ -98,7 +98,7 @@ Result < Path, PathError > path_join(Path a, Path b) {
 }
 
 // Whether p is base or lies below it, comparing whole segments ("ab" is not below "a").
-bool path_starts_with(Path p, Path base) {
+export bool path_starts_with(Path p, Path base) {
     if (base.segs.len() > p.segs.len()) { return false; }
     for (int i = 0; i < base.segs.len(); i += 1) {
         if (p.segs[i] != base.segs[i]) { return false; }
@@ -108,12 +108,12 @@ bool path_starts_with(Path p, Path base) {
 
 // Whether a and b are the same path, segment for segment (byte comparison: no case folding or
 // normalisation, which differ between file systems; see STDLIB-V06 §2.4).
-bool path_same(Path a, Path b) {
+export bool path_same(Path a, Path b) {
     return a.segs.len() == b.segs.len() && path_starts_with(a, b);
 }
 
 // The name of a PathError, for messages.
-string path_error_text(PathError e) {
+export string path_error_text(PathError e) {
     match (e) {
         case Empty { return "empty path"; }
         case TooLong { return "path too long"; }

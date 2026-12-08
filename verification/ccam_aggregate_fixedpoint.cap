@@ -3,26 +3,26 @@
 // approximations cannot produce spurious acceptance.
 import "ccam_aggregate_cfg.cap";
 
-const int AG_FP_MAX_WORK = 16777216;
+export const int AG_FP_MAX_WORK = 16777216;
 
 // Logical work units, not host allocation/time guarantees. Width and operand
 // lengths are admitted independently; precharge each full-width transfer.
-struct AGFPBudget { int remaining; }
+export struct AGFPBudget { int remaining; }
 
-bool ag_fp_charge(AGFPBudget budget, int amount) {
+export bool ag_fp_charge(AGFPBudget budget, int amount) {
     if (budget.remaining < 0 || budget.remaining > AG_FP_MAX_WORK ||
         amount < 0 || amount > budget.remaining) { return false; }
     budget.remaining -= amount;
     return true;
 }
 
-bool ag_fp_charge_transfer(AGFPBudget budget, int width, AGBlockInstruction instruction) {
+export bool ag_fp_charge_transfer(AGFPBudget budget, int width, AGBlockInstruction instruction) {
     if (width < 0 || width > AG_SCHEMA_MAX_REGS ||
         instruction.operands.len() > AG_SCHEMA_MAX_OPERANDS) { return false; }
     return ag_fp_charge(budget, 1 + 2 * width + instruction.operands.len());
 }
 
-bool ag_fp_target(int count, int target) {
+export bool ag_fp_target(int count, int target) {
     return target >= 0 && target < count;
 }
 
@@ -44,7 +44,7 @@ bool ag_fp_validate(
         new AGFPBudget{remaining: AG_FP_MAX_WORK});
 }
 
-bool ag_fp_validate_budget(List<int> kinds, List<bool> entry, List<AGCFGBlock> blocks,
+export bool ag_fp_validate_budget(List<int> kinds, List<bool> entry, List<AGCFGBlock> blocks,
     List<AGCFGState> final_states, AGFPBudget budget) {
     int count = blocks.len();
     int width = kinds.len();
