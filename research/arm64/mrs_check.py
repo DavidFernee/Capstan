@@ -229,6 +229,7 @@ def main():
 
     digest, meta, encs = load(args.instructions)
     print(f"AARCHMRS: {meta.get('version')}")
+    print(f"licence: {meta.get('license')}")
     print(f"Instructions.json sha256: {digest}")
     if digest != MRS_INSTRUCTIONS_SHA256:
         if not args.allow_unpinned:

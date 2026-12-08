@@ -54,20 +54,32 @@ of the encodings.
 ## Arm's machine-readable specification (A2, 2026-12-08)
 
 `mrs_check.py` decodes every word the encoder produces with Arm's own table of A64 encodings,
-from the AARCHMRS open-source package (BSD 3-clause, per the file's own `_meta.license`).
+from the AARCHMRS open-source package (BSD 3-clause; the licence recorded in the file's `_meta` is
+printed in every CI log).
 
 | Input | Value |
 |---|---|
-| Release | `AARCHMRS_OPENSOURCE_A_profile-2025-03` (architecture v9Ap6-A, build 445, schema 2.5.5) |
-| `Instructions.json` sha256 | `46225f370080e5ff095f1f1961d60d286e5336dc31b4e33ae1638484d4ebaa04` |
-| Source | CI downloads it from developer.arm.com (`mrs_fetch.sh`) and refuses any other digest. Developed against GitHub's mirror of `kernel.googlesource.com/.../maz/AARCHMRS` with the same digest, since this workspace cannot reach Arm's site |
+| Release | `AARCHMRS_OPENSOURCE_A_profile_FAT-2026-09` (`vFATAp2-A`, build 868, schema 2.9.6, 21 Sep 2026) |
+| Archive sha256 | `d5bf3f538663fb18be081ba8e9f08b188ed06f81dd19d4aa2da5b2795103a4ec` |
+| `Instructions.json` sha256 | `ef75f3ec02df1b9b9c0612f4ea259d6710ac3de686b097d8f9c83d1d97aa800a` |
+| Source | `mrs_fetch.sh` downloads it from developer.arm.com in CI and refuses any other digest |
 
-For each word: Arm's 4,296 A64 instruction encodings are matched (fixed bits from every level of
-the hierarchy, plus every `condition` expression, in three-valued logic where anything not
-evaluable, such as a feature test, counts as "maybe"). Exactly the intended encoding must match
-definitely, no other encoding even possibly, and each operand must sit in the field Arm names.
+**How the digests were obtained.** Arm publishes no digest this repository can check against, and
+this workspace cannot reach Arm's site. Both digests were first observed on a GitHub-hosted runner
+downloading directly from developer.arm.com over TLS, then pinned (trust on first use). Arm's
+2025-03 permalink no longer resolves.
 
-| Form | Arm encoding | Words | Result |
+**Cross-check on an earlier release.** The same check was run locally on release 2025-03
+(`v9Ap6-A`, build 445, schema 2.5.5; `Instructions.json` sha256 `46225f37…4ebaa04`), taken from
+GitHub's mirror of kernel.org's AARCHMRS repository, with identical results. Two releases, 18
+months apart and with different schemas, agree with the encoder.
+
+For each word: every A64 instruction encoding in Arm's table is matched (fixed bits from every
+level of the hierarchy, plus every `condition` expression, in three-valued logic where anything
+not evaluable, such as a feature test, counts as "maybe"). Exactly the intended encoding must
+match definitely, no other encoding even possibly, and each operand must sit in the field Arm names.
+
+| Form | Arm encoding | Words | Result (2026-09, CI) |
 |---|---|---|---|
 | MOVZ | `MOVZ_64_movewide` | 262,744 | all decode uniquely, fields as intended |
 | ADDS | `ADDS_64_addsub_shift` | 29,791 | all |
@@ -77,8 +89,7 @@ definitely, no other encoding even possibly, and each operand must sit in the fi
 
 Seeded defects are each caught and named: an extended-register ADDS base decodes as
 `ADDS_64S_addsub_ext`, bit 4 set as `BC_only_condbranch`, a wrong RET opcode as
-`BLR_64_branch_reg`, and a wrong `hw` field as a field mismatch. CI repeats one of these on every
-run.
+`BLR_64_branch_reg`, and a wrong `hw` field as a field mismatch. CI repeats the first on every run.
 
 Not covered by Arm's package, and so not by this check: the decode pseudocode's operand meanings
 (imm19 sign-extended and scaled by 4, MOVZ shifting by `hw`×16, condition code 0110 meaning VS).
