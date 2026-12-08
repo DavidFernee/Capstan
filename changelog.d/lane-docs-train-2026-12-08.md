@@ -1,0 +1,1 @@
+- Docs train, 8 December 2026 (docs lane): the README's Aldis section points to the merged specification, proofs and core library (#917, #920) instead of the PR, and states that the handshake, key schedule and proofs must move off HKDF and HMAC under the 8 December rule; `docs/DESIGN-MAP.md` gains a line for Aldis.
