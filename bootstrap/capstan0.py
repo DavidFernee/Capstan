@@ -28,8 +28,8 @@ KEYWORDS = {
 PUNCT = ["&&", "||", "==", "!=", "<=", ">=", "+=", "-=", "++", "--", "<<",
          "{", "}", "(", ")", "[", "]", ";", ",", ".", ":", "?", "<", ">", "=",
          "+", "-", "*", "/", "%", "!", "&", "|", "^", "~"]
-TYPE_WORDS = {"int", "bool", "string", "void", "Tainted", "Secret"}
-GENERIC_WORDS = {"List", "Map", "Grant"}
+TYPE_WORDS = {"int", "bool", "string", "void", "Tainted", "Secret", "Url"}
+GENERIC_WORDS = {"List", "Map", "Grant", "Html"}
 
 
 class Tok:
@@ -102,6 +102,38 @@ def lex(src, file, budget=None, account=True):
             line += src.count("\n", i, j)
             i = j + 2
             continue
+        if src.startswith('html"', i):
+            # html"..." (docs/HTML-TYPED-TREE.md): html_lit(piece, kind, hole, piece, ...), kind 0 for a
+            # hole inside a tag (an attribute value), 1 for a child; only \" and \\ are escapes
+            j, piece, in_tag, in_val = i + 5, [], False, False
+            toks.append(Tok("id", "html_lit", line, file)); toks.append(Tok("op", "(", line, file))
+            while src[j] != '"':
+                ch = src[j]
+                if ch == "\\" and src[j + 1] in '"\\':
+                    piece.append(src[j + 1]); j += 2; continue
+                if ch in "{}" and src[j + 1:j + 2] == ch:
+                    piece.append(ch); j += 2; continue
+                if ch == "{":
+                    toks.append(Tok("str", "".join(piece), line, file)); piece = []
+                    depth, e = 1, j + 1
+                    while depth:
+                        if src[e] == '"':
+                            e += 1
+                            while src[e] != '"':
+                                e += 2 if src[e] == "\\" else 1
+                        elif src[e] == "{": depth += 1
+                        elif src[e] == "}": depth -= 1
+                        e += 1 if depth else 0
+                    toks += [Tok("op", ",", line, file), Tok("int", "0" if in_tag else "1", line, file), Tok("op", ",", line, file)]
+                    toks += lex(src[j + 1:e], file, budget, False)[:-1]
+                    toks.append(Tok("op", ",", line, file))
+                    j = e + 1; continue
+                if in_tag and ch == '"': in_val = not in_val
+                elif ch == "<" and not in_tag and src[j + 1:j + 2].isalpha(): in_tag = True
+                elif ch == ">" and in_tag and not in_val: in_tag = False
+                piece.append(ch); j += 1
+            toks.append(Tok("str", "".join(piece), line, file)); toks.append(Tok("op", ")", line, file))
+            i = j + 1; continue
         if c.isalpha() or c == "_":
             j = i
             while j < n and (src[j].isalnum() or src[j] == "_"):
@@ -218,7 +250,7 @@ class Parser:
     # -- types (stage 0 only needs to skip them) --
     def parse_type(self):
         name = self.ident()
-        if name in GENERIC_WORDS:
+        if name in GENERIC_WORDS and (name != "Html" or self.at("<")):
             self.eat("<"); self.parse_type(); self.eat(">")
         elif self.at("<"):
             self.skip_type_args()
@@ -334,10 +366,14 @@ class Parser:
             return ("route",)
         if self.at("import"):
             self.p += 1
+            from_std = self.peek().text == "std" and self.peek().kind == "id"
+            if from_std:
+                self.p += 1
             path = self.peek().text
             self.p += 1
             self.eat(";")
-            return ("import", path)
+            # T1: `import std "name";` is kept as "std:name", as compiler/parser.cap does.
+            return ("import", "std:" + path if from_std else path)
         if self.at("public") and self.at("enum", 1):  # `public enum` (R3)
             self.p += 1
         tk0 = self.peek()
@@ -687,7 +723,7 @@ BUILTINS = {
     "secret_eq", "hash", "hash_verify", "hash_password", "verify_password", "needs_rehash", "os_random_bytes", "seachest_fail_closed", "seachest_process_flags", "seachest_code_block", "seachest_code_digest", "seachest_clock_ns", "seachest_jitter_steps",
     "escape_csv", "validate_path", "validate_range", "to_text",
     "wrapping_add", "wrapping_sub", "wrapping_mul", "wrapping_shl", "read_bytes", "flush", "escape_json", "taint_char",
-    "destroy",
+    "destroy", "html_lit", "url",
 }
 
 PRELUDE = r'''
@@ -847,6 +883,11 @@ def b_join(l, sep): return sep.join(l)
 def b_assert(c):
     if not c: _panic("assertion failed", "test")
 _ID = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
+def b_url(t):
+    if not 0 < len(t) <= 2048 or any(ord(c) <= 32 or ord(c) >= 127 or c in "\"'<>\\`" for c in t): return None
+    m = re.match(r"[^:/?#]*:", t)
+    if m and m.group(0)[:-1].lower() not in ("http", "https", "mailto"): return None
+    return t
 def b_validate_ident(t): return t if 0 < len(t) <= 255 and _ID.match(t) else None
 def b_validate_int(t):
     # canonical decimal only: no leading zeros, no "-0" (CWE-1389)
@@ -908,6 +949,19 @@ def b_taint_char(c):
     if c < 0 or c > 255: _panic("taint_char() byte outside 0..255", "CWE-704")
     return chr(c)
 def b_trust(t, why): return t
+class _Html(str):
+    """A typed Html<C> value: joining two keeps the type, so a child hole can tell it from text."""
+    def __add__(self, o):
+        return _Html(str.__add__(self, o)) if isinstance(o, _Html) else str.__add__(self, o)
+def b_html_lit(*xs):
+    out = [xs[0]]
+    for k in range(1, len(xs), 3):
+        kind, v = xs[k], xs[k + 1]
+        if kind == 1 and isinstance(v, _Html): out.append(str(v))
+        elif isinstance(v, (bool, int)): out.append(b_to_text(v))
+        else: out.append(b_escape_html(v))
+        out.append(xs[k + 2])
+    return _Html("".join(out))
 def b_to_text(x):
     if isinstance(x, bool): return "true" if x else "false"
     return str(x) if isinstance(x, int) else x
@@ -1288,10 +1342,26 @@ def _charge_ast_nodes(roots, budget, path):
                 stack.extend(value)
 
 
+def _std_name_ok(name):
+    return (0 < len(name) <= 64 and "a" <= name[0] <= "z"
+            and all(("a" <= ch <= "z") or ("0" <= ch <= "9") or ch == "_" for ch in name))
+
+
 def main():
-    if len(sys.argv) < 3:
-        raise SystemExit("usage: capstan0.py out.py file.cap [file.cap ...]")
-    decls, queue, loaded = [], list(sys.argv[2:]), set()
+    argv = list(sys.argv[1:])
+    # T1: the standard library is the lib/std beside this bootstrap, unless --stdlib names
+    # another directory. Nothing is read from the environment.
+    stdlib = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib", "std")
+    if "--stdlib" in argv:
+        k = argv.index("--stdlib")
+        if k + 1 >= len(argv):
+            raise SystemExit("capstan0.py: --stdlib needs a directory")
+        stdlib = argv[k + 1]
+        del argv[k:k + 2]
+    if len(argv) < 2:
+        raise SystemExit("usage: capstan0.py [--stdlib DIR] out.py file.cap [file.cap ...]")
+    out_path = argv[0]
+    decls, queue, loaded = [], list(argv[1:]), set()
     budget = {"source_bytes": 0, "tokens": 0, "ast_nodes": 0}
     while queue:
         path = os.path.realpath(queue.pop(0))
@@ -1310,7 +1380,13 @@ def main():
         _charge_ast_nodes(parsed, budget, path)
         for declaration in parsed:
             decls.append(declaration)
-            if declaration[0] == "import":
+            if declaration[0] == "import" and declaration[1].startswith("std:"):
+                name = declaration[1][4:]
+                if not _std_name_ok(name):
+                    raise SystemExit(f"{path}: a standard-library module name is lowercase "
+                                     "letters, digits and '_' [CWE-22]")
+                queue.append(os.path.join(stdlib, name + ".cap"))
+            elif declaration[0] == "import":
                 spec = declaration[1]
                 if not _import_path_ok(spec):
                     raise SystemExit(
@@ -1319,7 +1395,7 @@ def main():
                     )
                 imported = os.path.join(os.path.dirname(path), spec)
                 queue.append(imported)
-    with open(sys.argv[1], "w", encoding="latin-1") as f:
+    with open(out_path, "w", encoding="latin-1") as f:
         f.write(Gen().program(decls))
 
 

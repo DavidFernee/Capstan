@@ -1243,6 +1243,10 @@ document says so.
   removes it ([CWE-TOP25-ASSURANCE-PLAN](CWE-TOP25-ASSURANCE-PLAN.md), #861).
 - **Mainmast, the browser:** [MAINMAST-BROWSER-RFC](architecture/MAINMAST-BROWSER-RFC.md) (draft):
   engine in Capstan, TLS limited to Seachest's algorithms, Tier 2 request signing.
+- **Aldis, the secure messenger:** [specification, theorem register and HOL4 proofs](../research/aldis/README.md)
+  and the core library ([`lib/aldis/`](../lib/aldis/README.md), the hybrid handshake so far). Its key
+  schedule and proofs are to move off HKDF and HMAC ([CRYPTOGRAPHIC-ADMISSIBILITY §1.2](architecture/CRYPTOGRAPHIC-ADMISSIBILITY.md)).
+  Not a working messenger.
 - **Schooner, the operating system,** and **Helm, its kernel:** [architecture](schooner/ARCHITECTURE.md)
   and its RFC suite (#909), led by the [attack-class closure RFC](schooner/RFC-schooner-attack-class-closure.md)
   and the [OS0 study](schooner/OS0-ATTACK-STUDY.md). Helm boots in QEMU from an image the Capstan

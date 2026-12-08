@@ -124,6 +124,9 @@ section "HTML contexts (CWE-79): differential test against a WHATWG parser"
 # copy; without it the check is reported as not run, never as passed.
 if $PY -c "import html5lib" 2>/dev/null; then
   if out="$($PY "$ROOT/tests/unit/html_context_oracle.py" "$C" 400 "${FUZZ_SEED:-1}" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "HTML context oracle" "$out"; fi
+  # Typed HTML literals (docs/HTML-TYPED-TREE.md): every accepted literal's page parses without
+  # error and builds exactly the elements written; with VNU_JAR set, vnu.jar also validates it.
+  if out="$($PY "$ROOT/tests/unit/html_typed_oracle.py" "$C" "$ROOT/runtime" 200 "${FUZZ_SEED:-1}" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "typed HTML oracle" "$out"; fi
 else
   echo "  not run: html5lib is not installed (pip install html5lib==1.1)"
 fi
@@ -601,8 +604,17 @@ else
   bad "std/path tests" "$out"
 fi
 
-section "chronometer: monotonic clock, durations, deadlines and embargoes (lib/chronometer/)"
-if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/chronometer/chronometer.cap" "$ROOT/tests/chronometer/chronometer_tests.cap" 2>&1)"; then
+section "std/fs: files through directory capabilities, Path and Result (lib/std/)"
+if [[ "$(uname -s)" == Linux ]]; then
+  if out="$($PY "$ROOT/tests/std/fs_scenario.py" "$ROOT" 2>&1)"; then
+    while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+  else
+    bad "std/fs scenario" "$out"
+  fi
+fi
+
+section "chronometer: monotonic clock, durations, deadlines and embargoes (lib/std/chronometer.cap)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/tests/chronometer/chronometer_tests.cap" 2>&1)"; then
   ok "chronometer: $(tail -n 1 <<<"$out")"
 else
   bad "chronometer tests" "$out"
@@ -614,7 +626,7 @@ if [[ "$(uname -s)" != Linux ]]; then
   { grep -v '^host ' "$ROOT/tests/chronometer/scenario.out"; echo "no host clock"; } >"$tmp/chrono.expect"
   chrono_expect="$tmp/chrono.expect"
 fi
-if "$C" build --strict -o "$tmp/chrono.c" "$ROOT/lib/chronometer/chronometer.cap" "$ROOT/tests/chronometer/scenario.cap" >"$tmp/chrono.log" 2>&1 &&
+if "$C" build --strict --stdlib "$ROOT/lib/std" -o "$tmp/chrono.c" "$ROOT/tests/chronometer/scenario.cap" >"$tmp/chrono.log" 2>&1 &&
    $CC $WFLAGS "$tmp/chrono.c" -o "$tmp/chrono" >>"$tmp/chrono.log" 2>&1 &&
    "$tmp/chrono" >"$tmp/chrono.out" 2>&1 && cmp -s "$tmp/chrono.out" "$chrono_expect"; then
   ok "chronometer scenario (C backend) gives the expected output"
@@ -622,7 +634,7 @@ else
   bad "chronometer scenario (C backend)" "$(cat "$tmp/chrono.log"; diff "$chrono_expect" "$tmp/chrono.out" 2>&1)"
 fi
 if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
-  if "$C" native -o "$tmp/chrono-n" --rt "$ROOT/lib/native/rt.cap" "$ROOT/lib/chronometer/chronometer.cap" "$ROOT/tests/chronometer/scenario.cap" >"$tmp/chrono-n.log" 2>&1 &&
+  if "$C" native -o "$tmp/chrono-n" --rt "$ROOT/lib/native/rt.cap" --stdlib "$ROOT/lib/std" "$ROOT/tests/chronometer/scenario.cap" >"$tmp/chrono-n.log" 2>&1 &&
      chmod 700 "$tmp/chrono-n" && "$tmp/chrono-n" >"$tmp/chrono-n.out" 2>&1 && cmp -s "$tmp/chrono-n.out" "$ROOT/tests/chronometer/scenario.out"; then
     ok "chronometer scenario (native backend, CLOCK_MONOTONIC by system call) gives the expected output"
   else
@@ -1785,6 +1797,27 @@ else
   bad "CWE catalogue" "$out"
 fi
 
+section "T1: the std import root (import std \"name\"; with --stdlib), C and native backends and stage 0"
+mkdir -p "$tmp/stdroot"
+if out="$(PY="$PY" CC="$CC" bash "$ROOT/tests/stdroot/run.sh" "$ROOT" "$tmp/stdroot" 2>&1)"; then
+  while IFS= read -r line; do ok "${line#ok }"; done <<<"$out"
+else
+  bad "std import root" "$out"
+fi
+
+section "std/fs host operations: directory capabilities (C and native backends)"
+if [[ "$(uname -s)" == Linux ]]; then
+  if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations" "$out"; fi
+  if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --sanitize 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (sanitizers)" "$out"; fi
+  if [[ "$(uname -m)" == x86_64 ]]; then
+    if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --native 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (native backend)" "$out"; fi
+  fi
+  if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --big 2>&1)"; then ok "${out#pass  }"; else bad "std/fs large listing" "$out"; fi
+else
+  # Elsewhere host_directory() gives none (no openat2 confinement); check exactly that.
+  if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --expect-unsupported 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (unsupported platform)" "$out"; fi
+fi
+
 section "lsp"
 L="$ROOT/build/capstan-lsp"
 LSP_SRC="$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen}.cap) $ROOT/tools/lsp.cap"
@@ -1792,6 +1825,7 @@ if "$C" build -o "$tmp/lsp.c" $LSP_SRC >"$tmp/log" 2>&1 && "$CC" $WFLAGS "$tmp/l
   if [[ ! -s "$tmp/log" ]]; then ok "language server builds with no warnings and no trust(); warning-free C"; else bad "lsp build" "$(head -3 "$tmp/log")"; fi
 else bad "lsp build" "$(head -3 "$tmp/log")"; fi
 if out="$($PY "$ROOT/tests/lsp/sessions.py" "$L" 2>&1)"; then ok "$out"; else bad "lsp sessions" "$out"; fi
+if out="$($PY "$ROOT/tests/stdroot/lsp_std.py" "$L" "$ROOT" 2>&1)"; then ok "${out#ok }"; else bad "lsp: import std" "$out"; fi
 LSP_N=40; (( FULL )) && LSP_N=1000
 if out="$($PY "$ROOT/tests/lsp/fuzz.py" "$L" $LSP_N "${FUZZ_SEED:-$RANDOM}" 2>&1)"; then ok "$out"; else bad "lsp fuzz" "$out"; fi
 if "$CC" $SAN "$tmp/lsp.c" -o "$tmp/lspsan" 2>/dev/null; then

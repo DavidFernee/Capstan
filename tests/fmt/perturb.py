@@ -43,6 +43,26 @@ def tokens(src):
             while src[j] != '"':
                 j += 2 if src[j] == "\\" else 1
             text, kind = src[i:j + 1], "s"
+        elif src.startswith('html"', i):
+            # an HTML literal is one token: only \" and \\ are escapes in it
+            j = i + 5
+            while src[j] != '"':
+                if src[j] == "\\" and src[j + 1] in '"\\':
+                    j += 2
+                elif src[j:j + 2] in ("{{", "}}"):
+                    j += 2
+                elif src[j] == "{":
+                    depth, j = 1, j + 1
+                    while depth:
+                        if src[j] == '"':
+                            j += 1
+                            while src[j] != '"':
+                                j += 2 if src[j] == "\\" else 1
+                        depth += {"{": 1, "}": -1}.get(src[j], 0)
+                        j += 1
+                else:
+                    j += 1
+            text, kind = src[i:j + 1], "s"
         elif src.startswith('$"', i):
             j = i + 2
             while src[j] != '"':

@@ -650,6 +650,7 @@ struct Server {
     bool strict;        // initializationOptions: {"strict": true} as capstanc --strict
     bool release;       // initializationOptions: {"release": true} as capstanc --release
     Tainted root;       // workspace root URI with a trailing '/', or ""
+    string stdlib;      // the standard library's directory with a trailing '/' (--stdlib), or ""
     List<Doc> docs;
     JParse jp;
 }
@@ -832,6 +833,21 @@ string cwe_href(string code) {
     return "https://cwe.mitre.org/data/definitions/" + code.slice(4, code.len()) + ".html";
 }
 
+// Standard-library files are named by this scheme inside the server, never by a file: URI, so
+// they can be read from --stdlib's directory, which is outside the workspace.
+const string LSP_STD_SCHEME = "capstan-std:/";
+
+// T1: the compiler driver's rule for a standard-library module name.
+bool lsp_std_name_ok(string name) {
+    if (name.len() == 0 || name.len() > 64) { return false; }
+    for (int i = 0; i < name.len(); i += 1) {
+        int c = name.at(i);
+        bool ok = (c >= 'a' && c <= 'z') || (i > 0 && ((c >= '0' && c <= '9') || c == '_'));
+        if (!ok) { return false; }
+    }
+    return true;
+}
+
 // The same rule as the compiler's driver (CWE-22): relative .cap paths only.
 bool lsp_import_ok(string spec) {
     if (spec.len() < 5 || spec.at(0) == '/') { return false; }
@@ -906,6 +922,13 @@ string name_dir(string name) {
 Tainted? import_text(Server srv, Tainted uri, int max_bytes) {
     int di = doc_index(srv, uri);
     if (di >= 0) { return srv.docs[di].text; }
+    // A standard-library file: "capstan-std:/" + a validated relative path below --stdlib.
+    int sp = LSP_STD_SCHEME.len();
+    if (uri.len() > sp && uri.slice(0, sp) == taint(LSP_STD_SCHEME)) {
+        if (srv.stdlib.len() == 0) { return none; }
+        if (let rel = validate_path(uri.slice(sp, uri.len()))) { return read_file(srv.stdlib + rel, max_bytes); }
+        return none;
+    }
     if (srv.root.len() == 0 || uri.len() <= srv.root.len() || uri.slice(0, srv.root.len()) != srv.root) { return none; }
     if (let rel = uri_decode(uri.slice(srv.root.len(), uri.len()))) {
         if (let path = validate_path(rel)) { return read_file(path, max_bytes); }
@@ -1019,7 +1042,20 @@ Ctx check_doc(Server srv, Doc doc, List<string> names, List<int> at_line, List<i
                 for (int k = 0; k < part.len(); k += 1) {
                     Node d = part[k];
                     decls.push(d);
-                    if (d.k == N_IMPORT) {
+                    if (d.k == N_IMPORT && d.s.len() > 4 && d.s.slice(0, 4) == "std:") {
+                        string mod = d.s.slice(4, d.s.len());
+                        if (!lsp_std_name_ok(mod)) {
+                            error_at(ctx, d, "CWE-22", "a standard-library module name is lowercase letters, digits and '_', starting with a letter: import std \"utf8\";");
+                        } else if (srv.stdlib.len() == 0) {
+                            error_at(ctx, d, "", "import std needs the standard library's directory: start the server with capstan lsp");
+                        } else {
+                            queue.push(taint(LSP_STD_SCHEME + mod + ".cap"));
+                            qname.push("std/" + mod + ".cap");
+                            qfile.push(index);
+                            qline.push(d.line);
+                            qcol.push(d.col);
+                        }
+                    } else if (d.k == N_IMPORT) {
                         if (lsp_import_ok(d.s)) {
                             queue.push(uri_dir(uri) + d.s);
                             qname.push(name_dir(name) + d.s);
@@ -1363,7 +1399,14 @@ void framing_error(string why) {
 }
 
 int main() {
-    Server srv = new Server{state: S_NEW, utf8: false, strict: false, release: false, root: taint(""), docs: new List<Doc>(), jp: new JParse{s: taint(""), pos: 0, err: "", values: 0, string_bytes: 0, string_parts: 0}};
+    Server srv = new Server{state: S_NEW, utf8: false, strict: false, release: false, root: taint(""), stdlib: "", docs: new List<Doc>(), jp: new JParse{s: taint(""), pos: 0, err: "", values: 0, string_bytes: 0, string_parts: 0}};
+    // T1: `capstan lsp` passes --stdlib with its own lib/std, so `import std "name";` is checked
+    // against the library the compiler uses. Nothing else sets it.
+    List<string> a = args(2, 4096, 8192);
+    if (a.len() == 2 && a[0] == "--stdlib" && a[1] != "") {
+        srv.stdlib = a[1];
+        if (srv.stdlib.at(srv.stdlib.len() - 1) != '/') { srv.stdlib = srv.stdlib + "/"; }
+    }
     Reader r = new Reader{eof: false};
     Frame f = new Frame{length: -1, bad: false, lines: 0};
     while (true) {

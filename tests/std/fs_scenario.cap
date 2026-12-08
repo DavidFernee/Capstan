@@ -1,0 +1,56 @@
+// std/fs as a program uses it: Paths, Result and ?. Run by tests/std/fs_scenario.py with the
+// root directory as the only argument; its output is compared with the expected lines there.
+Path mk(string s) {
+    match (path_of(s)) {
+        case Ok(p) { return p; }
+        case Err(_e) { return mk("invalid"); }
+    }
+}
+
+// Copy one file to another name, propagating any error with ?.
+Result<int, IoError> copy(Directory d, Path from, Path to) {
+    Tainted body = fs_read(d, from, 4096)?;
+    int n = fs_write(d, to, escape_c(body))?;
+    return Result<int, IoError>.Ok(n);
+}
+
+void report(string label, Result<int, IoError> r) {
+    match (r) {
+        case Ok(n) { println(label + ": ok " + int_to_str(n)); }
+        case Err(e) { println(label + ": " + fs_error_text(e)); }
+    }
+}
+
+int main() {
+    List<string> a = args(1, 4096, 4096);
+    if (a.len() != 1) { return 2; }
+    if (let d = host_directory(a[0], "read,write,create,list")) {
+        report("copy", copy(d, mk("notes/today.txt"), mk("notes/copy.txt")));
+        report("copy-missing", copy(d, mk("notes/none.txt"), mk("notes/x.txt")));
+        report("create", fs_create(d, mk("fresh.txt"), "new"));
+        report("create-again", fs_create(d, mk("fresh.txt"), "new"));
+        report("make", fs_make(d, mk("archive")));
+        report("remove", fs_remove(d, mk("fresh.txt")));
+        report("remove-dir", fs_remove(d, mk("archive")));
+        match (fs_list(d, mk("notes"), 10)) {
+            case Ok(names) { println("list: " + int_to_str(names.len())); }
+            case Err(e) { println("list: " + fs_error_text(e)); }
+        }
+        match (fs_list_top(d, 1)) {
+            case Ok(_names) { println("list-top: ok"); }
+            case Err(e) { println("list-top: " + fs_error_text(e)); }
+        }
+        match (fs_read(d, mk("notes/copy.txt"), 3)) {
+            case Ok(_t) { println("read-small: ok"); }
+            case Err(e) { println("read-small: " + fs_error_text(e)); }
+        }
+        host_close(d);
+        match (fs_read(d, mk("notes/copy.txt"), 4096)) {
+            case Ok(_t) { println("read-closed: ok"); }
+            case Err(e) { println("read-closed: " + fs_error_text(e)); }
+        }
+        return 0;
+    }
+    println("no directory");
+    return 1;
+}

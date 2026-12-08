@@ -1,0 +1,107 @@
+// std/fs: files through directory capabilities (stdlib lane, STDLIB-V06 P1). Needs std/core
+// (Result) and std/path (Path).
+//
+// Authority is a value: every operation takes a Directory (from host_directory in main, or
+// dir_sub) and a Path, and acts on that path beneath that directory only. The kernel resolves it
+// with no symlink, magic link or mount crossing, and the Path type already refuses ".", ".." and
+// absolute names (SPEC, host_directory and the dir_* builtins). There is no function here that
+// takes a bare string path, and none that reaches the working directory or the environment.
+//
+//   fs_read(d, p, max)        Result<Tainted, IoError>     a regular file, at most max bytes
+//   fs_list(d, p, max)        Result<List<Tainted>, IoError>  names in a directory, sorted
+//   fs_list_top(d, max)       the same, for d itself
+//   fs_write(d, p, data)      Result<int, IoError>  atomic replace (or create, with that right)
+//   fs_create(d, p, data)     Result<int, IoError>  a new file; Exists if anything is there
+//   fs_make(d, p)             Result<int, IoError>  a directory
+//   fs_remove(d, p)           Result<int, IoError>  a regular file (never a directory)
+//
+// Rights are granted when the Directory is made, and must be written as a literal there so they
+// are visible in review: host_directory(root, "read,list"), dir_sub(d, rel, "read"). A
+// sub-directory can only narrow them. That is why attenuation is left to dir_sub itself rather
+// than wrapped here: a wrapper would have to take the rights as a value.
+//
+// Errors are IoError values that carry no path and no system message (CWE-209). Contents and
+// names read from the file system stay Tainted.
+
+// Why a file operation failed.
+enum IoError {
+    Denied,
+    NotFound,
+    Exists,
+    NotRegular,
+    TooLarge,
+    Revoked,
+    Invalid,
+    Unsupported,
+    Failed
+}
+
+// The IoError for a negative result of the dir_* builtins (SPEC: dir_error).
+IoError fs_error(int code) {
+    if (code == -20) { return IoError.Denied; }
+    if (code == -21) { return IoError.NotFound; }
+    if (code == -22) { return IoError.Exists; }
+    if (code == -23) { return IoError.NotRegular; }
+    if (code == -8) { return IoError.TooLarge; }
+    if (code == -2) { return IoError.Revoked; }
+    if (code == -1) { return IoError.Invalid; }
+    if (code == -15) { return IoError.Unsupported; }
+    return IoError.Failed;
+}
+
+// A short description of e, for messages. It never names a path.
+string fs_error_text(IoError e) {
+    match (e) {
+        case Denied { return "permission denied"; }
+        case NotFound { return "not found"; }
+        case Exists { return "already exists"; }
+        case NotRegular { return "not a regular file"; }
+        case TooLarge { return "over the limit"; }
+        case Revoked { return "the directory capability is closed"; }
+        case Invalid { return "invalid argument"; }
+        case Unsupported { return "not supported on this platform"; }
+        case Failed { return "the operation failed"; }
+    }
+}
+
+// The bytes of the regular file p beneath d, at most max (0..2^30) of them.
+Result<Tainted, IoError> fs_read(Directory d, Path p, int max) {
+    if (let t = dir_read(d, path_text(p), max)) { return Result<Tainted, IoError>.Ok(t); }
+    return Result<Tainted, IoError>.Err(fs_error(dir_error(d)));
+}
+
+// The names in directory p beneath d, sorted by bytes, without "." and ".."; TooLarge if there
+// are more than max (1..2^20).
+Result<List<Tainted>, IoError> fs_list(Directory d, Path p, int max) {
+    if (let names = dir_list(d, path_text(p), max)) { return Result<List<Tainted>, IoError>.Ok(names); }
+    return Result<List<Tainted>, IoError>.Err(fs_error(dir_error(d)));
+}
+
+// The names in d itself.
+Result<List<Tainted>, IoError> fs_list_top(Directory d, int max) {
+    if (let names = dir_list(d, "", max)) { return Result<List<Tainted>, IoError>.Ok(names); }
+    return Result<List<Tainted>, IoError>.Err(fs_error(dir_error(d)));
+}
+
+// The Result of a dir_* call that returns 0 or a negative error: Ok(n) on success.
+private Result<int, IoError> fs_done(int r, int n) {
+    if (r == 0) { return Result<int, IoError>.Ok(n); }
+    return Result<int, IoError>.Err(fs_error(r));
+}
+
+// Replace the regular file p beneath d with exactly data, atomically (readers see the old
+// content or the new, never part of either); create it if d has the create right. Ok(bytes).
+Result<int, IoError> fs_write(Directory d, Path p, string data) {
+    return fs_done(dir_write(d, path_text(p), data), data.len());
+}
+
+// Create the regular file p beneath d with exactly data; Exists if anything is already there.
+Result<int, IoError> fs_create(Directory d, Path p, string data) {
+    return fs_done(dir_create(d, path_text(p), data), data.len());
+}
+
+// Make the directory p beneath d (its parent must exist).
+Result<int, IoError> fs_make(Directory d, Path p) { return fs_done(dir_make(d, path_text(p)), 0); }
+
+// Remove the regular file p beneath d.
+Result<int, IoError> fs_remove(Directory d, Path p) { return fs_done(dir_remove(d, path_text(p)), 0); }

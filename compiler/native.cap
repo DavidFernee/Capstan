@@ -1717,6 +1717,86 @@ void emit_intrinsic(NGen g, string name) {
         load(g, RCX, RSP, 56);
         store(g, RDX, 24, RCX);
         mov_rr(g, RAX, RDX);
+    } else if (name == "rt_sys_openat2") {
+        // (dirfd, path, flags, resolve): struct open_how {flags, mode 0, resolve} on the
+        // stack; the path's bytes are NUL-terminated after its length word.
+        alu_ri(g, 5, RSP, 32);
+        load(g, RAX, RBP, arg_disp(2, 4));
+        store(g, RSP, 0, RAX);
+        mov_ri(g, RAX, 0);
+        store(g, RSP, 8, RAX);
+        load(g, RAX, RBP, arg_disp(3, 4));
+        store(g, RSP, 16, RAX);
+        load(g, RDI, RBP, arg_disp(0, 4));
+        load(g, RSI, RBP, arg_disp(1, 4));
+        alu_ri(g, 0, RSI, 8);
+        mov_rr(g, RDX, RSP);
+        mov_ri(g, R10, 24);
+        mov_ri(g, RAX, 437);
+        syscall_i(g);
+    } else if (name == "rt_sys_openat") {
+        // (dirfd, path, flags, mode).
+        load(g, RDI, RBP, arg_disp(0, 4));
+        load(g, RSI, RBP, arg_disp(1, 4));
+        alu_ri(g, 0, RSI, 8);
+        load(g, RDX, RBP, arg_disp(2, 4));
+        load(g, R10, RBP, arg_disp(3, 4));
+        mov_ri(g, RAX, 257);
+        syscall_i(g);
+    } else if (name == "rt_sys_at1") {
+        // (nr, dirfd, path, arg): mkdirat (258) or unlinkat (263).
+        load(g, RDI, RBP, arg_disp(1, 4));
+        load(g, RSI, RBP, arg_disp(2, 4));
+        alu_ri(g, 0, RSI, 8);
+        load(g, RDX, RBP, arg_disp(3, 4));
+        load(g, RAX, RBP, arg_disp(0, 4));
+        syscall_i(g);
+    } else if (name == "rt_sys_at2") {
+        // (nr, fd1, p1, fd2, p2, flags): renameat (264) or linkat (265).
+        load(g, RDI, RBP, arg_disp(1, 6));
+        load(g, RSI, RBP, arg_disp(2, 6));
+        alu_ri(g, 0, RSI, 8);
+        load(g, RDX, RBP, arg_disp(3, 6));
+        load(g, R10, RBP, arg_disp(4, 6));
+        alu_ri(g, 0, R10, 8);
+        load(g, R8, RBP, arg_disp(5, 6));
+        load(g, RAX, RBP, arg_disp(0, 6));
+        syscall_i(g);
+    } else if (name == "rt_sys_stat") {
+        // (dirfd, path, flags) -> 152 bytes: the result word at 0, struct stat at 8.
+        mov_ri(g, RDI, 152);
+        call_l(g, rt_label(g, "stralloc"));
+        push_r(g, RAX);
+        load(g, RDI, RBP, arg_disp(0, 3));
+        load(g, RSI, RBP, arg_disp(1, 3));
+        alu_ri(g, 0, RSI, 8);
+        mov_rr(g, RDX, RAX);
+        alu_ri(g, 0, RDX, 16);
+        load(g, R10, RBP, arg_disp(2, 3));
+        mov_ri(g, RAX, 262);
+        syscall_i(g);
+        load(g, RDX, RBP, -16);
+        store(g, RDX, 8, RAX);
+        mov_rr(g, RAX, RDX);
+    } else if (name == "rt_sys_fsync") {
+        load(g, RDI, RBP, arg_disp(0, 1));
+        mov_ri(g, RAX, 74);
+        syscall_i(g);
+    } else if (name == "rt_sys_getdents") {
+        // (fd, n) -> n + 8 bytes: the result word at 0, the entries at 8.
+        load(g, RDI, RBP, arg_disp(1, 2));
+        alu_ri(g, 0, RDI, 8);
+        call_l(g, rt_label(g, "stralloc"));
+        push_r(g, RAX);
+        load(g, RDI, RBP, arg_disp(0, 2));
+        mov_rr(g, RSI, RAX);
+        alu_ri(g, 0, RSI, 16);
+        load(g, RDX, RBP, arg_disp(1, 2));
+        mov_ri(g, RAX, 217);
+        syscall_i(g);
+        load(g, RDX, RBP, -16);
+        store(g, RDX, 8, RAX);
+        mov_rr(g, RAX, RDX);
     } else if (name == "rt_sys_poll") {
         // (fd, events, timeout_ms) -> revents if ready, 0 on timeout, or -errno.
         int done = new_label(g);
@@ -1837,7 +1917,9 @@ bool is_intrinsic(string name) {
         || name == "rt_data_base" || name == "rt_list_set_refs" || name == "rt_env_slice" || name == "rt_random16"
         || name == "rt_sys_socket_unix" || name == "rt_sys_connect_unix" || name == "rt_sys_fcntl" || name == "rt_sys_sendmsg"
         || name == "rt_sys_recvmsg" || name == "rt_sys_poll" || name == "rt_sys_clock_ns" || name == "rt_sys_memfd"
-        || name == "rt_sys_ftruncate" || name == "rt_sys_pwrite" || name == "rt_pack_px";
+        || name == "rt_sys_ftruncate" || name == "rt_sys_pwrite" || name == "rt_pack_px"
+        || name == "rt_sys_openat2" || name == "rt_sys_openat" || name == "rt_sys_at1" || name == "rt_sys_at2"
+        || name == "rt_sys_stat" || name == "rt_sys_fsync" || name == "rt_sys_getdents";
 }
 
 // ---- code generation ----------------------------------------------------------
@@ -2154,6 +2236,7 @@ void call_prelude(NGen g, string f, int nargs) { tcall(g, fn_label(g, f), nargs)
 // Builtins implemented in lib/native/rt.cap, and how many extra location words they take.
 string prelude_builtin(string f) {
     if (f == "validate_ident") { return "rt_validate_ident"; }
+    if (f == "url") { return "rt_url"; }
     if (f == "validate_int") { return "rt_validate_int"; }
     if (f == "escape_c") { return "rt_escape_c"; }
     if (f == "escape_log") { return "rt_escape_log"; }
@@ -2163,6 +2246,15 @@ string prelude_builtin(string f) {
     if (f == "host_clock") { return "rt_host_clock"; }
     if (f == "host_close") { return "rt_host_close"; }
     if (f == "clock_now_ms") { return "rt_clock_now_ms"; }
+    if (f == "host_directory") { return "rt_host_directory"; }
+    if (f == "dir_sub") { return "rt_dir_sub"; }
+    if (f == "dir_read") { return "rt_dir_read"; }
+    if (f == "dir_write") { return "rt_dir_write"; }
+    if (f == "dir_create") { return "rt_dir_create"; }
+    if (f == "dir_make") { return "rt_dir_make"; }
+    if (f == "dir_remove") { return "rt_dir_remove"; }
+    if (f == "dir_list") { return "rt_dir_list"; }
+    if (f == "dir_error") { return "rt_dir_error"; }
     if (f == "display_send") { return "rt_display_send"; }
     if (f == "display_receive") { return "rt_display_receive"; }
     if (f == "display_status") { return "rt_display_status"; }
@@ -2314,7 +2406,7 @@ void nx_call(NGen g, Node e) {
             tpush(g, nx_ref(ty_of(e.kids[i])));
         }
         int n2 = e.kids.len();
-        if (f == "read_file" || f == "args" || f == "taint_char" || f == "read_line" || f == "read_bytes" || f == "secret_env" || f == "assert" || f == "os_random_bytes" || f == "seachest_fail_closed" || f == "seachest_process_flags" || f == "seachest_jitter_steps") {
+        if (f == "read_file" || f == "dir_read" || f == "dir_list" || f == "args" || f == "taint_char" || f == "read_line" || f == "read_bytes" || f == "secret_env" || f == "assert" || f == "os_random_bytes" || f == "seachest_fail_closed" || f == "seachest_process_flags" || f == "seachest_jitter_steps") {
             push_loc(g, e);
             n2 += 1;
         }
