@@ -41,8 +41,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 HERE = os.path.join(ROOT, "research", "arm64")
 
 # Pinned input (see mrs_fetch.sh, which downloads it from Arm and checks this digest).
-MRS_RELEASE = "AARCHMRS_OPENSOURCE_A_profile-2025-03"
-MRS_INSTRUCTIONS_SHA256 = "46225f370080e5ff095f1f1961d60d286e5336dc31b4e33ae1638484d4ebaa04"
+MRS_RELEASE = "AARCHMRS_OPENSOURCE_A_profile_FAT-2026-09"
+MRS_INSTRUCTIONS_SHA256 = "to-be-pinned-from-first-ci-download"
 
 # Form -> (Arm encoding name, operand fields, fields with required fixed values).
 FORMS = {
