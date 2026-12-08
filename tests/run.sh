@@ -124,6 +124,9 @@ section "HTML contexts (CWE-79): differential test against a WHATWG parser"
 # copy; without it the check is reported as not run, never as passed.
 if $PY -c "import html5lib" 2>/dev/null; then
   if out="$($PY "$ROOT/tests/unit/html_context_oracle.py" "$C" 400 "${FUZZ_SEED:-1}" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "HTML context oracle" "$out"; fi
+  # Typed HTML literals (docs/HTML-TYPED-TREE.md): every accepted literal's page parses without
+  # error and builds exactly the elements written; with VNU_JAR set, vnu.jar also validates it.
+  if out="$($PY "$ROOT/tests/unit/html_typed_oracle.py" "$C" "$ROOT/runtime" 200 "${FUZZ_SEED:-1}" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "typed HTML oracle" "$out"; fi
 else
   echo "  not run: html5lib is not installed (pip install html5lib==1.1)"
 fi
@@ -576,6 +579,35 @@ if out="$( "$ROOT/bin/capstan" test "$ROOT/lib/bosun/storage.cap" 2>&1)"; then
   ok "bounded regions, aggregate admission, independent flat oracle, typed bytes and reset semantics"
 else
   bad "Bosun bounded storage kernel" "$out"
+fi
+
+section "chronometer: monotonic clock, durations, deadlines and embargoes (lib/chronometer/)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/chronometer/chronometer.cap" "$ROOT/tests/chronometer/chronometer_tests.cap" 2>&1)"; then
+  ok "chronometer: $(tail -n 1 <<<"$out")"
+else
+  bad "chronometer tests" "$out"
+fi
+# The same scenario from both backends, against the expected output. host_clock() is Linux only;
+# elsewhere the scenario's host part prints "no host clock" instead.
+chrono_expect="$ROOT/tests/chronometer/scenario.out"
+if [[ "$(uname -s)" != Linux ]]; then
+  { grep -v '^host ' "$ROOT/tests/chronometer/scenario.out"; echo "no host clock"; } >"$tmp/chrono.expect"
+  chrono_expect="$tmp/chrono.expect"
+fi
+if "$C" build --strict -o "$tmp/chrono.c" "$ROOT/lib/chronometer/chronometer.cap" "$ROOT/tests/chronometer/scenario.cap" >"$tmp/chrono.log" 2>&1 &&
+   $CC $WFLAGS "$tmp/chrono.c" -o "$tmp/chrono" >>"$tmp/chrono.log" 2>&1 &&
+   "$tmp/chrono" >"$tmp/chrono.out" 2>&1 && cmp -s "$tmp/chrono.out" "$chrono_expect"; then
+  ok "chronometer scenario (C backend) gives the expected output"
+else
+  bad "chronometer scenario (C backend)" "$(cat "$tmp/chrono.log"; diff "$chrono_expect" "$tmp/chrono.out" 2>&1)"
+fi
+if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
+  if "$C" native -o "$tmp/chrono-n" --rt "$ROOT/lib/native/rt.cap" "$ROOT/lib/chronometer/chronometer.cap" "$ROOT/tests/chronometer/scenario.cap" >"$tmp/chrono-n.log" 2>&1 &&
+     chmod 700 "$tmp/chrono-n" && "$tmp/chrono-n" >"$tmp/chrono-n.out" 2>&1 && cmp -s "$tmp/chrono-n.out" "$ROOT/tests/chronometer/scenario.out"; then
+    ok "chronometer scenario (native backend, CLOCK_MONOTONIC by system call) gives the expected output"
+  else
+    bad "chronometer scenario (native backend)" "$(cat "$tmp/chrono-n.log"; diff "$ROOT/tests/chronometer/scenario.out" "$tmp/chrono-n.out" 2>&1)"
+  fi
 fi
 
 section "Capstan-native verification: Bosun transaction lifecycle and WAL model"

@@ -180,6 +180,10 @@ void mismatch(Checker c, Node at, Type from, Type to, string where) {
         error_at(c.ctx, at, "CWE-20", "untrusted input must pass through the matching context escaper before " + where);
     } else if (from.k == TY_TAINT && to.k == TY_STR) {
         error_at(c.ctx, at, "CWE-20", "untrusted input (Tainted) used as a trusted string in " + where + "; pass it through a validator or escaper first");
+    } else if (from.k == TY_HTML && to.k == TY_HTML && (from.name != "" || to.name != "")) {
+        string fs = "an untyped Html value";
+        if (from.name != "") { fs = "an " + type_str(from) + " fragment"; }
+        error_at(c.ctx, at, "", fs + " cannot stand where " + type_str(to) + " is expected, in " + where + "; phrasing content may stand where flow content is expected, and no other category converts");
     } else if (is_contextual_text(from) && (to.k == TY_STR || is_contextual_text(to))) {
         error_at(c.ctx, at, "CWE-116", "text encoded for " + type_str(from) + " cannot be used in " + where + " (expected " + type_str(to) + ")");
     } else if (from.k == TY_STR && is_contextual_text(to)) {
@@ -835,6 +839,703 @@ string html_text_context(HtmlScan h) {
     return "inside a tag but not inside a quoted attribute value";
 }
 
+// ---- Typed HTML literals (docs/HTML-TYPED-TREE.md) ---------------------------------------------
+//
+// html"..." is parsed here, at compile time, in a strict subset of HTML where the parsing algorithm
+// never repairs anything: lowercase names from the vocabulary below, explicit end tags, double-quoted
+// attributes, no comments, every element where its parent's content model allows it. Each hole is
+// typed by where it stands. The literal then becomes an ordinary join of its markup and its holes
+// (text holes through escape_html), typed Html<C> for the category C of its content.
+
+struct HtmlEl {
+    string name;
+    List<string> cats;          // phrasing, flow, listitem, dlitem, head, figcaption, structure
+    string model;               // phrasing, flow, text, empty, list, dl, html, head, figure
+    List<string> attrs;         // permitted beyond the global ones
+    List<string> required;
+    List<string> forbid;        // elements that may not appear inside it, at any depth
+    bool holes_ok;              // may an Html hole stand inside it (no for a: a fragment may hold <a>)
+}
+
+struct HtmlHole {
+    int k;                      // 1 text, 2 child Html, 3 attribute text, 4 attribute int
+}
+
+struct HtmlLit {
+    Checker c;
+    Node at;
+    string src;                 // the markup, byte 1 standing for each hole
+    int i;
+    List<Type> hole_types;
+    int next_hole;
+    List<HtmlHole> uses;
+    List<string> stack;         // open element names
+    List<int> seen;             // per open element: children seen (for html: 0 none, 1 head, 2 body)
+    string cat;                 // the fragment's category so far: "" none, Empty, Phrasing, ...
+    bool document;
+    bool failed;
+    Map<bool> ids;
+    bool saw_charset;
+    int titles;
+}
+
+List<string> html_words(string s) {
+    List<string> out = new List<string>();
+    int i = 0;
+    while (i < s.len()) {
+        while (i < s.len() && s.at(i) == ' ') { i += 1; }
+        int j = i;
+        while (j < s.len() && s.at(j) != ' ') { j += 1; }
+        if (j > i) { out.push(s.slice(i, j)); }
+        i = j;
+    }
+    return out;
+}
+
+bool html_in(List<string> l, string w) {
+    for (int i = 0; i < l.len(); i += 1) {
+        if (l[i] == w) { return true; }
+    }
+    return false;
+}
+
+void html_def(Map<HtmlEl> m, string names, string cats, string model, string attrs, string required, string forbid, bool holes_ok) {
+    List<string> ns = html_words(names);
+    for (int i = 0; i < ns.len(); i += 1) {
+        m.set(ns[i], new HtmlEl{name: ns[i], cats: html_words(cats), model: model, attrs: html_words(attrs), required: html_words(required), forbid: html_words(forbid), holes_ok: holes_ok});
+    }
+}
+
+// The core vocabulary (section 5), stage 1: document structure, text, lists, links and images.
+// header, footer and main stand only in a Document literal, so no fragment carries one.
+Map<HtmlEl> html_vocabulary() {
+    Map<HtmlEl> m = new Map<HtmlEl>();
+    html_def(m, "html", "structure", "html", "", "lang", "", true);
+    html_def(m, "head", "structure", "head", "", "", "", true);
+    html_def(m, "body", "structure", "flow", "", "", "", true);
+    html_def(m, "title", "head", "text", "", "", "", false);
+    html_def(m, "meta", "head", "empty", "charset name content", "", "", false);
+    html_def(m, "header footer", "landmark", "flow", "", "", "header footer main", true);
+    html_def(m, "main", "landmark", "flow", "", "", "main header footer", true);
+    html_def(m, "nav section article aside blockquote", "flow", "flow", "", "", "main", true);
+    html_def(m, "div", "flow", "flow", "", "", "", true);
+    html_def(m, "p h1 h2 h3 h4 h5 h6 pre", "flow", "phrasing", "", "", "", true);
+    html_def(m, "hr", "flow", "empty", "", "", "", false);
+    html_def(m, "ul", "flow", "list", "", "", "", true);
+    html_def(m, "ol", "flow", "list", "start", "", "", true);
+    html_def(m, "li", "listitem", "flow", "", "", "main", true);
+    html_def(m, "dl", "flow", "dl", "", "", "", false);
+    html_def(m, "dt", "dlitem", "phrasing", "", "", "", true);
+    html_def(m, "dd", "dlitem", "flow", "", "", "main", true);
+    html_def(m, "span em strong small code abbr mark sub sup b i u s q", "phrasing flow", "phrasing", "", "", "", true);
+    html_def(m, "time", "phrasing flow", "phrasing", "datetime", "datetime", "", true);
+    html_def(m, "br wbr", "phrasing flow", "empty", "", "", "", false);
+    html_def(m, "a", "phrasing flow", "phrasing", "href", "href", "a", false);
+    html_def(m, "img", "phrasing flow", "empty", "src alt width height", "src alt", "", false);
+    return m;
+}
+
+// Attribute kinds: text (any value, escaped), url (a literal URL with a safe scheme), int, enum, none.
+string html_attr_kind(string a) {
+    if (a == "class" || a == "title" || a == "lang" || a == "alt" || a == "content") { return "text"; }
+    if (a == "datetime") { return "datetime"; }
+    if (a == "id") { return "id"; }
+    if (a == "href" || a == "src") { return "url"; }
+    if (a == "width" || a == "height" || a == "start" || a == "tabindex") { return "int"; }
+    if (a == "dir") { return "dir"; }
+    if (a == "charset") { return "charset"; }
+    if (a == "name") { return "metaname"; }
+    if (a == "hidden") { return "flag"; }
+    return "";
+}
+
+bool html_global_attr(string a) { return a == "id" || a == "class" || a == "title" || a == "lang" || a == "dir" || a == "hidden" || a == "tabindex"; }
+
+void html_fail(HtmlLit h, string msg) {
+    if (h.failed) { return; }
+    h.failed = true;
+    error_at(h.c.ctx, h.at, "", "HTML literal: " + msg + " (at byte " + int_to_str(h.i) + " of the literal)");
+}
+
+bool html_lower_name_ch(int ch) { return (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '-'; }
+
+string html_read_name(HtmlLit h) {
+    int j = h.i;
+    if (j < h.src.len() && h.src.at(j) >= 'a' && h.src.at(j) <= 'z') {
+        while (j < h.src.len() && html_lower_name_ch(h.src.at(j))) { j += 1; }
+    }
+    string n = h.src.slice(h.i, j);
+    h.i = j;
+    return n;
+}
+
+// A character reference at h.i (just after '&'): only the fixed set, and numeric references to
+// code points that are neither controls, surrogates nor noncharacters.
+void html_char_ref(HtmlLit h) {
+    List<string> named = html_words("amp; lt; gt; quot; #39; nbsp;");
+    for (int k = 0; k < named.len(); k += 1) {
+        string w = named[k];
+        if (h.i + w.len() <= h.src.len() && h.src.slice(h.i, h.i + w.len()) == w) {
+            h.i += w.len();
+            return;
+        }
+    }
+    if (h.i < h.src.len() && h.src.at(h.i) == '#') {
+        int j = h.i + 1;
+        bool hex = j < h.src.len() && h.src.at(j) == 'x';
+        if (hex) { j += 1; }
+        int v = 0;
+        int digits = 0;
+        while (j < h.src.len() && digits < 7) {
+            int d = h.src.at(j);
+            int dv = -1;
+            if (d >= '0' && d <= '9') { dv = d - '0'; }
+            if (hex && d >= 'a' && d <= 'f') { dv = d - 'a' + 10; }
+            if (dv < 0) { break; }
+            if (hex) { v = v * 16 + dv; } else { v = v * 10 + dv; }
+            digits += 1;
+            j += 1;
+        }
+        bool bad = digits == 0 || j >= h.src.len() || h.src.at(j) != ';' || v > 1114111;
+        bad = bad || v < 32 || (v >= 127 && v < 160) || (v >= 55296 && v <= 57343) || (v >= 64976 && v <= 65007) || (v & 65534) == 65534;
+        if (!bad) {
+            h.i = j + 1;
+            return;
+        }
+    }
+    html_fail(h, "'&' must begin &amp;, &lt;, &gt;, &quot;, &#39;, &nbsp; or a numeric reference to a printable character; write &amp; for an ampersand");
+}
+
+// Bytes a literal may hold as text: printable ASCII and tab, and UTF-8 (checked by the lexer's
+// source decoding); never NUL or other controls, never DEL.
+bool html_bad_byte(int ch) { return (ch < 32 && ch != 9) || ch == 127; }
+
+HtmlEl? html_top_el(HtmlLit h, Map<HtmlEl> vocab) {
+    if (h.stack.len() == 0) { return none; }
+    return vocab.get(h.stack[h.stack.len() - 1]);
+}
+
+// May the open element (or the top level) hold non-whitespace text?
+bool html_text_allowed(HtmlLit h, Map<HtmlEl> vocab) {
+    if (let p = html_top_el(h, vocab)) {
+        return p.model == "phrasing" || p.model == "flow" || p.model == "text" || p.model == "figure";
+    }
+    return !h.document;
+}
+
+void html_add_cat(HtmlLit h, string cat) {
+    if (h.stack.len() > 0) { return; }
+    if (h.document) {
+        html_fail(h, "nothing may follow </html> in a document");
+        return;
+    }
+    if (h.cat == "" || h.cat == "Empty") {
+        h.cat = cat;
+        return;
+    }
+    if (cat == "Empty") { return; }
+    string j = html_category_join(h.cat, cat);
+    if (j == "") { html_fail(h, "a fragment may not mix " + h.cat + " and " + cat + " content"); }
+    else { h.cat = j; }
+}
+
+void html_text(HtmlLit h, Map<HtmlEl> vocab, bool blank) {
+    if (blank) {
+        if (h.stack.len() == 0 && !h.document) { html_add_cat(h, "Empty"); }
+        return;
+    }
+    if (!html_text_allowed(h, vocab)) {
+        string where = "here";
+        if (h.stack.len() > 0) { where = "directly inside <" + h.stack[h.stack.len() - 1] + ">"; }
+        html_fail(h, "text is not allowed " + where);
+        return;
+    }
+    html_add_cat(h, "Phrasing");
+}
+
+// Is element x allowed as a child of the open element (or at the top level)?
+string html_child_problem(HtmlLit h, Map<HtmlEl> vocab, HtmlEl x) {
+    for (int a = 0; a < h.stack.len(); a += 1) {
+        if (let anc = vocab.get(h.stack[a])) {
+            if (html_in(anc.forbid, x.name)) { return "<" + x.name + "> may not appear inside <" + anc.name + ">"; }
+        }
+    }
+    if (let p = html_top_el(h, vocab)) {
+        string m = p.model;
+        int seen = h.seen[h.seen.len() - 1];
+        bool phr = html_in(x.cats, "phrasing");
+        bool flow = html_in(x.cats, "flow");
+        bool ok = false;
+        if (m == "phrasing") { ok = phr; }
+        if (m == "flow") { ok = flow || (x.name != "main" && html_in(x.cats, "landmark") && h.document) || (x.name == "main" && h.document); }
+        if (m == "figure") { ok = flow || x.name == "figcaption"; }
+        if (m == "list") { ok = x.name == "li"; }
+        if (m == "dl") { ok = x.name == "dt" || (x.name == "dd" && seen > 0); }
+        if (m == "head") { ok = html_in(x.cats, "head"); }
+        if (m == "html") { ok = (x.name == "head" && seen == 0) || (x.name == "body" && seen == 1); }
+        if (ok) { return ""; }
+        if (m == "text" || m == "empty") { return "<" + p.name + "> holds no elements"; }
+        return "<" + x.name + "> is not allowed directly inside <" + p.name + ">";
+    }
+    if (h.document) {
+        if (x.name == "html" && h.cat != "Document") { return ""; }
+        return "nothing may follow </html> in a document";
+    }
+    if (html_in(x.cats, "structure") || html_in(x.cats, "landmark") || html_in(x.cats, "dlitem") || html_in(x.cats, "figcaption")) {
+        return "<" + x.name + "> may stand only inside a document or its parent element, not at the top of a fragment";
+    }
+    return "";
+}
+
+string html_el_category(HtmlEl x) {
+    if (html_in(x.cats, "phrasing")) { return "Phrasing"; }
+    if (html_in(x.cats, "flow")) { return "Flow"; }
+    if (html_in(x.cats, "listitem")) { return "ListItem"; }
+    if (html_in(x.cats, "head")) { return "Head"; }
+    return "";
+}
+
+// The datetime values a literal may write: YYYY-MM-DD, optionally followed by Thh:mm, :ss and Z.
+bool html_datetime_ok(string v) {
+    string shape = "";
+    for (int k = 0; k < v.len(); k += 1) {
+        int ch = v.at(k);
+        if (ch >= '0' && ch <= '9') { shape = shape + "9"; } else { shape = shape + v.slice(k, k + 1); }
+    }
+    if (shape != "9999-99-99" && shape != "9999-99-99T99:99" && shape != "9999-99-99T99:99:99" && shape != "9999-99-99T99:99Z" && shape != "9999-99-99T99:99:99Z") { return false; }
+    int mo = (v.at(5) - '0') * 10 + (v.at(6) - '0');
+    int d = (v.at(8) - '0') * 10 + (v.at(9) - '0');
+    int y = (v.at(0) - '0') * 1000 + (v.at(1) - '0') * 100 + (v.at(2) - '0') * 10 + (v.at(3) - '0');
+    int days = 31;
+    if (mo == 4 || mo == 6 || mo == 9 || mo == 11) { days = 30; }
+    if (mo == 2) {
+        days = 28;
+        if ((y % 4 == 0 && y % 100 != 0) || y % 400 == 0) { days = 29; }
+    }
+    if (y < 1 || mo < 1 || mo > 12 || d < 1 || d > days) { return false; }
+    if (v.len() > 10) {
+        int hh = (v.at(11) - '0') * 10 + (v.at(12) - '0');
+        int mm = (v.at(14) - '0') * 10 + (v.at(15) - '0');
+        if (hh > 23 || mm > 59) { return false; }
+        if (v.len() >= 19 && v.at(16) == ':') {
+            int ss = (v.at(17) - '0') * 10 + (v.at(18) - '0');
+            if (ss > 59) { return false; }
+        }
+    }
+    return true;
+}
+
+// A URL written in a literal: relative, or http, https or mailto. No character references but
+// &amp; (for a query's '&'), no whitespace or controls (browsers strip tab and newline from URLs,
+// so "java\tscript:" would pass).
+string html_url_problem(string v) {
+    for (int k = 0; k < v.len(); k += 1) {
+        int ch = v.at(k);
+        if (ch == '&' && k + 5 <= v.len() && v.slice(k, k + 5) == "&amp;") {
+            k += 4;
+            continue;
+        }
+        if (ch <= 32 || ch >= 127 || ch == '&' || ch == '\\' || ch == '\'' || ch == '<' || ch == '>' || ch == '`') { return "a URL in a literal may not contain whitespace, '&', '\\', quotes, angle brackets, backticks, control or non-ASCII characters"; }
+    }
+    int colon = -1;
+    for (int k = 0; k < v.len(); k += 1) {
+        int ch = v.at(k);
+        if (ch == '/' || ch == '?' || ch == '#') { break; }
+        if (ch == ':') {
+            colon = k;
+            break;
+        }
+    }
+    if (colon < 0) { return ""; }
+    string scheme = lower(v.slice(0, colon));
+    if (scheme == "http" || scheme == "https" || scheme == "mailto") { return ""; }
+    return "the URL scheme '" + scheme + ":' is not allowed; use a relative URL, http:, https: or mailto:";
+}
+
+void html_take_hole(HtmlLit h, int k) {
+    h.i += 1;
+    if (h.next_hole >= h.hole_types.len()) {
+        html_fail(h, "internal: more holes than arguments");
+        return;
+    }
+    h.uses.push(new HtmlHole{k: k});
+    h.next_hole += 1;
+}
+
+Type html_hole_type(HtmlLit h) {
+    if (h.next_hole < h.hole_types.len()) { return h.hole_types[h.next_hole]; }
+    return mk_type(TY_ERR);
+}
+
+// A hole standing as a child. Text-like values are text nodes; Html<C> must fit the parent.
+void html_child_hole(HtmlLit h, Map<HtmlEl> vocab) {
+    Type t = html_hole_type(h);
+    if (t.k == TY_ERR) {
+        html_take_hole(h, 1);
+        return;
+    }
+    if (t.k == TY_STR || t.k == TY_TAINT || t.k == TY_INT || t.k == TY_BOOL) {
+        html_text(h, vocab, false);
+        html_take_hole(h, 1);
+        return;
+    }
+    if (t.k != TY_HTML || t.name == "") {
+        html_fail(h, "a hole here takes text (string, Tainted, int, bool) or a typed Html<C> fragment, not " + type_str(t));
+        return;
+    }
+    string cat = t.name;
+    if (cat == "Url") {
+        html_fail(h, "a Url stands only as the whole value of a URL attribute (href or src); to show it as text, use the text it was made from");
+        return;
+    }
+    if (let p = html_top_el(h, vocab)) {
+        string m = p.model;
+        bool ok = cat == "Empty";
+        if (m == "phrasing") { ok = ok || cat == "Phrasing"; }
+        if (m == "flow" || m == "figure") { ok = ok || cat == "Phrasing" || cat == "Flow"; }
+        if (m == "list") { ok = ok || cat == "ListItem"; }
+        if (m == "head") { ok = ok || cat == "Head"; }
+        if (!ok) {
+            html_fail(h, "an Html<" + cat + "> fragment is not allowed directly inside <" + p.name + ">");
+            return;
+        }
+        for (int a = 0; a < h.stack.len(); a += 1) {
+            if (let anc = vocab.get(h.stack[a])) {
+                if (!anc.holes_ok && cat != "Empty") {
+                    html_fail(h, "an Html fragment may not stand inside <" + anc.name + "> (it could hold elements <" + anc.name + "> forbids); use a text hole");
+                    return;
+                }
+            }
+        }
+    } else {
+        if (h.document) {
+            html_fail(h, "nothing may follow </html> in a document");
+            return;
+        }
+        if (cat == "Document") {
+            html_fail(h, "a whole document cannot be part of another fragment");
+            return;
+        }
+        html_add_cat(h, cat);
+    }
+    html_take_hole(h, 2);
+}
+
+// Attributes of the start tag at h.i (just after the name), up to and including '>'.
+void html_attributes(HtmlLit h, HtmlEl x) {
+    List<string> seen = new List<string>();
+    while (!h.failed) {
+        if (h.i >= h.src.len()) {
+            html_fail(h, "the start tag <" + x.name + "> is not closed");
+            return;
+        }
+        int ch = h.src.at(h.i);
+        if (ch == '>') {
+            h.i += 1;
+            break;
+        }
+        if (ch != ' ') {
+            html_fail(h, "attributes are separated by one space, and the tag ends with '>' (no '/>')");
+            return;
+        }
+        h.i += 1;
+        string a = html_read_name(h);
+        if (a == "") {
+            html_fail(h, "expected a lowercase attribute name");
+            return;
+        }
+        if (html_in(seen, a)) {
+            html_fail(h, "attribute '" + a + "' appears twice");
+            return;
+        }
+        seen.push(a);
+        if (!html_global_attr(a) && !html_in(x.attrs, a)) {
+            string why = "";
+            if (a.len() > 2 && a.slice(0, 2) == "on") { why = "; event-handler attributes are not part of Capstan HTML (put script in a separate file)"; }
+            if (a == "style") { why = "; put styles in a stylesheet"; }
+            html_fail(h, "<" + x.name + "> has no attribute '" + a + "'" + why);
+            return;
+        }
+        string kind = html_attr_kind(a);
+        if (kind == "flag") {
+            continue;
+        }
+        if (h.i + 1 >= h.src.len() || h.src.at(h.i) != '=' || h.src.at(h.i + 1) != '"') {
+            html_fail(h, "attribute '" + a + "' needs a double-quoted value: " + a + "=\"...\"");
+            return;
+        }
+        h.i += 2;
+        int start = h.i;
+        bool holes = false;
+        while (h.i < h.src.len() && h.src.at(h.i) != '"' && !h.failed) {
+            int vc = h.src.at(h.i);
+            if (vc == 1) {
+                holes = true;
+                Type t = html_hole_type(h);
+                bool texty = t.k == TY_STR || t.k == TY_TAINT || t.k == TY_INT || t.k == TY_ERR;
+                if (kind == "text" && texty) {
+                    html_take_hole(h, 3);
+                } else if (kind == "int" && (t.k == TY_INT || t.k == TY_ERR) && h.i == start && h.i + 1 < h.src.len() && h.src.at(h.i + 1) == '"') {
+                    html_take_hole(h, 4);
+                } else if (kind == "url" && ((t.k == TY_HTML && t.name == "Url") || t.k == TY_ERR) && h.i == start && h.i + 1 < h.src.len() && h.src.at(h.i + 1) == '"') {
+                    html_take_hole(h, 3);
+                } else if (kind == "url") {
+                    html_fail(h, "attribute '" + a + "' takes one Url hole as its whole value (make it with url(), which refuses javascript: and other schemes), not " + type_str(t));
+                } else if (kind == "id") {
+                    html_fail(h, "an id must be a literal, so that ids stay unique in the document");
+                } else if (kind == "int") {
+                    html_fail(h, "attribute '" + a + "' takes a whole number: a literal, or one int hole as the entire value");
+                } else if (kind == "text") {
+                    html_fail(h, "attribute '" + a + "' takes text (string, Tainted or int), not " + type_str(t));
+                } else {
+                    html_fail(h, "attribute '" + a + "' takes only a literal value");
+                }
+            } else if (vc == '&') {
+                h.i += 1;
+                html_char_ref(h);
+            } else if (html_bad_byte(vc)) {
+                html_fail(h, "control character in an attribute value");
+            } else {
+                h.i += 1;
+            }
+        }
+        if (h.failed) { return; }
+        if (h.i >= h.src.len()) {
+            html_fail(h, "attribute '" + a + "' has no closing '\"'");
+            return;
+        }
+        string v = h.src.slice(start, h.i);
+        h.i += 1;
+        if (holes) { continue; }
+        if (kind == "url") {
+            string up = html_url_problem(v);
+            if (up != "") {
+                html_fail(h, up);
+                return;
+            }
+        } else if (kind == "int") {
+            bool digits = v.len() > 0 && v.len() < 10;
+            for (int k = 0; k < v.len(); k += 1) { digits = digits && v.at(k) >= '0' && v.at(k) <= '9'; }
+            if (!digits) { html_fail(h, "attribute '" + a + "' must be a whole number"); }
+        } else if (kind == "datetime") {
+            if (!html_datetime_ok(v)) { html_fail(h, "datetime must be a date (2026-12-07), or a date and time (2026-12-07T09:30, with :ss and Z optional)"); }
+        } else if (kind == "dir") {
+            if (v != "ltr" && v != "rtl" && v != "auto") { html_fail(h, "dir must be ltr, rtl or auto"); }
+        } else if (kind == "charset") {
+            if (v != "utf-8") { html_fail(h, "the only character encoding is utf-8"); }
+            if (!h.document) { html_fail(h, "<meta charset> is written only in a Document literal"); }
+            h.saw_charset = true;
+        } else if (kind == "metaname") {
+            if (v != "description" && v != "keywords" && v != "author" && v != "viewport" && v != "generator" && v != "application-name") { html_fail(h, "meta name '" + v + "' is not supported"); }
+        } else if (kind == "id") {
+            if (!h.document) {
+                html_fail(h, "an id may be written only in a Document literal, where it can be checked unique");
+                return;
+            }
+            if (v == "" || h.ids.has(v)) { html_fail(h, "id '" + v + "' is empty or not unique"); }
+            h.ids.set(v, true);
+        }
+    }
+    if (h.failed) { return; }
+    for (int r = 0; r < x.required.len(); r += 1) {
+        if (!html_in(seen, x.required[r])) {
+            html_fail(h, "<" + x.name + "> needs the attribute '" + x.required[r] + "'");
+            return;
+        }
+    }
+    if (x.name == "meta") {
+        bool cs = html_in(seen, "charset");
+        bool nc = html_in(seen, "name") && html_in(seen, "content");
+        if (cs == nc || (cs && seen.len() > 1)) { html_fail(h, "<meta> takes either charset=\"utf-8\" alone, or name and content"); }
+    }
+}
+
+void html_parse(HtmlLit h, Map<HtmlEl> vocab) {
+    string doctype = "<!DOCTYPE html>";
+    if (h.src.len() >= doctype.len() && h.src.slice(0, doctype.len()) == doctype) {
+        h.document = true;
+        h.i = doctype.len();
+    }
+    while (h.i < h.src.len() && !h.failed) {
+        int ch = h.src.at(h.i);
+        if (ch == '<') {
+            if (h.i + 1 < h.src.len() && h.src.at(h.i + 1) == '/') {
+                h.i += 2;
+                string n = html_read_name(h);
+                if (h.i >= h.src.len() || h.src.at(h.i) != '>') {
+                    html_fail(h, "an end tag is </name> with nothing else in it");
+                    return;
+                }
+                h.i += 1;
+                if (h.stack.len() == 0 || h.stack[h.stack.len() - 1] != n) {
+                    string open = "nothing";
+                    if (h.stack.len() > 0) { open = "<" + h.stack[h.stack.len() - 1] + ">"; }
+                    html_fail(h, "</" + n + "> does not close the open element (" + open + "); every element is closed explicitly, in order");
+                    return;
+                }
+                if (n == "html") {
+                    int s = h.seen[h.seen.len() - 1];
+                    if (s != 2) { html_fail(h, "<html> needs <head> and then <body>"); }
+                }
+                if (n == "dl" && h.seen[h.seen.len() - 1] == 1) {
+                    html_fail(h, "a <dl> ends with a <dd>: each group is one or more <dt> then one or more <dd>");
+                    return;
+                }
+                h.stack.pop();
+                h.seen.pop();
+                if (h.stack.len() > 0 && h.stack[h.stack.len() - 1] == "html") { h.seen[h.seen.len() - 1] = h.seen[h.seen.len() - 1] + 1; }
+                if (h.document && h.stack.len() == 0 && n != "html") { html_fail(h, "a document's root element is <html>"); }
+                if (h.document && h.stack.len() == 0) { h.cat = "Document"; }
+                continue;
+            }
+            h.i += 1;
+            string n = html_read_name(h);
+            if (n == "") {
+                html_fail(h, "'<' must begin a tag; write &lt; for a less-than sign (comments and declarations are not allowed)");
+                return;
+            }
+            HtmlEl? xo = vocab.get(n);
+            if (let x = xo) {
+                if (h.document && h.stack.len() == 0 && (n != "html" || h.cat == "Document")) {
+                    html_fail(h, "a document has one root element, <html>");
+                    return;
+                }
+                if (!h.document && n == "html") {
+                    html_fail(h, "<html> stands only after <!DOCTYPE html>");
+                    return;
+                }
+                string why = html_child_problem(h, vocab, x);
+                if (why != "") {
+                    html_fail(h, why);
+                    return;
+                }
+                if (h.stack.len() == 0 && !h.document) { html_add_cat(h, html_el_category(x)); }
+                html_attributes(h, x);
+                if (h.failed) { return; }
+                if (n == "title") {
+                    if (!h.document) {
+                        html_fail(h, "<title> is written only in a Document literal, so a document has exactly one");
+                        return;
+                    }
+                    h.titles += 1;
+                }
+                if (h.stack.len() > 0 && h.stack[h.stack.len() - 1] == "dl") {
+                    if (n == "dt") { h.seen[h.seen.len() - 1] = 1; } else { h.seen[h.seen.len() - 1] = 2; }
+                }
+                if (x.model == "empty") { continue; }
+                h.stack.push(n);
+                h.seen.push(0);
+            } else {
+                string why = "";
+                if (n == "script" || n == "style") { why = "; script and style belong in separate files"; }
+                if (n == "svg" || n == "math" || n == "iframe" || n == "object" || n == "embed" || n == "template" || n == "noscript" || n == "base") { why = "; it is not part of Capstan HTML's core vocabulary"; }
+                html_fail(h, "unknown or unsupported element <" + n + ">" + why);
+                return;
+            }
+            continue;
+        }
+        if (ch == 1) {
+            html_child_hole(h, vocab);
+            continue;
+        }
+        // a run of text up to the next tag or hole
+        bool blank = true;
+        while (h.i < h.src.len() && h.src.at(h.i) != '<' && h.src.at(h.i) != 1 && !h.failed) {
+            int tc = h.src.at(h.i);
+            if (tc == '&') {
+                h.i += 1;
+                html_char_ref(h);
+                blank = false;
+            } else if (html_bad_byte(tc)) {
+                html_fail(h, "control character in text");
+            } else {
+                if (tc != ' ' && tc != 9) { blank = false; }
+                h.i += 1;
+            }
+        }
+        if (!h.failed) { html_text(h, vocab, blank); }
+    }
+    if (h.failed) { return; }
+    if (h.stack.len() > 0) {
+        html_fail(h, "<" + h.stack[h.stack.len() - 1] + "> is not closed");
+        return;
+    }
+    if (h.document) {
+        if (h.cat != "Document") { html_fail(h, "a document is <!DOCTYPE html> followed by one <html> element"); }
+        else if (!h.saw_charset || h.titles != 1) { html_fail(h, "a document's <head> needs <meta charset=\"utf-8\"> and one <title>"); }
+    }
+    if (h.cat == "") { h.cat = "Empty"; }
+}
+
+// html"..." (section 3): parse, type the holes, then lower to a join of markup and holes.
+Type check_html_literal(Checker c, Node e) {
+    if (e.kids.len() == 0 || e.kids[0].k != N_STR) { return typed(e, mk_type(TY_ERR)); }
+    List<Type> hts = new List<Type>();
+    for (int k = 1; k < e.kids.len(); k += 1) { hts.push(check_expr(c, e.kids[k])); }
+    string src = html_literal(e.kids[0].s);
+    HtmlLit h = new HtmlLit{c: c, at: e, src: src, i: 0, hole_types: hts, next_hole: 0, uses: new List<HtmlHole>(), stack: new List<string>(), seen: new List<int>(), cat: "", document: false, failed: false, ids: new Map<bool>(), saw_charset: false, titles: 0};
+    html_parse(h, html_vocabulary());
+    if (h.failed) { return typed(e, mk_type(TY_ERR)); }
+    Type result = mk_named(TY_HTML, h.cat);
+    // lower: markup pieces between holes, each hole serialised for its position
+    List<Node> parts = new List<Node>();
+    int from = 0;
+    int hole = 0;
+    for (int k = 0; k <= src.len(); k += 1) {
+        if (k == src.len() || src.at(k) == 1) {
+            string piece = src.slice(from, k);
+            if (piece.len() > 0) {
+                Node sn = mk_node_s(N_STR, escape_c(piece), e.file, e.line);
+                sn.col = e.col;
+                sn.n = piece.len();
+                sn.ty = mk_type(TY_STR);
+                parts.push(sn);
+            }
+            if (k < src.len()) {
+                Node hn = e.kids[1 + hole];
+                Type ht = hts[hole];
+                if (h.uses[hole].k == 2) {
+                    parts.push(hn);
+                } else if (ht.k == TY_INT || ht.k == TY_BOOL) {
+                    Node tn = mk_node_s(N_CALL, "to_text", hn.file, hn.line);
+                    tn.col = hn.col;
+                    tn.kids.push(hn);
+                    tn.ty = mk_type(TY_STR);
+                    parts.push(tn);
+                } else {
+                    Node en = mk_node_s(N_CALL, "escape_html", hn.file, hn.line);
+                    en.col = hn.col;
+                    if (ht.k == TY_HTML && ht.name == "Url") { en.s2 = "url"; }
+                    en.kids.push(hn);
+                    en.ty = mk_type(TY_HTML);
+                    parts.push(en);
+                }
+                hole += 1;
+            }
+            from = k + 1;
+        }
+    }
+    if (parts.len() == 0) {
+        Node empty = mk_node_s(N_STR, "", e.file, e.line);
+        empty.ty = mk_type(TY_STR);
+        parts.push(empty);
+    }
+    Node acc = parts[0];
+    for (int k = 1; k < parts.len(); k += 1) {
+        Node b = mk_node_s(N_BIN, "+", e.file, e.line);
+        b.col = e.col;
+        b.kids.push(acc);
+        b.kids.push(parts[k]);
+        b.ty = result;
+        acc = b;
+    }
+    e.k = acc.k;
+    e.s = acc.s;
+    e.n = acc.n;
+    e.kids = acc.kids;
+    return typed(e, result);
+}
+
 // The parts of an Html join, left to right (to_text() of a part is the part).
 void html_parts(Node e, List<Node> out) {
     if (e.k == N_BIN && e.s == "+") {
@@ -888,6 +1589,9 @@ HtmlScan html_scan_join(Checker c, List<Node> parts) {
             }
             string why = html_text_context(h);
             // digits cannot make a URL or style dangerous, but they stay out of event handlers
+            // a Url (from url(), lowered from an html"..." hole, marked s2 = "url") is checked text
+            // for a URL attribute, quoted
+            if (why != "" && p.k == N_CALL && p.s2 == "url" && (h.st == HS_VAL_DQ || h.st == HS_VAL_SQ) && why.len() > 9 && why.slice(0, 10) == "in the URL") { why = ""; }
             if (why != "" && p.s != "escape_html" && (h.st == HS_VAL_DQ || h.st == HS_VAL_SQ) && !(h.attr.len() > 2 && h.attr.slice(0, 2) == "on") && ty_of(p).k != TY_BOOL) { why = ""; }
             if (why != "") {
                 string what = "escape_html() output";
@@ -1038,6 +1742,21 @@ Type check_binary(Checker c, Node e) {
     if (op == "<" || op == "<=" || op == ">" || op == ">=") {
         if (a.k != TY_INT || b.k != TY_INT) { error_at(c.ctx, e, "", "'" + op + "' needs int operands"); }
         return mk_type(TY_BOOL);
+    }
+    if (op == "+" && ((a.k == TY_HTML && a.name != "") || (b.k == TY_HTML && b.name != ""))) {
+        // typed fragments join only with typed fragments, where the content model allows the result
+        if (a.k != TY_HTML || b.k != TY_HTML || a.name == "" || b.name == "") {
+            Type typed_side = b;
+            if (a.k == TY_HTML && a.name != "") { typed_side = a; }
+            error_at(c.ctx, e, "CWE-79", "a typed " + type_str(typed_side) + " joins only with another typed fragment; write the markup as an html\"...\" literal");
+            return mk_type(TY_ERR);
+        }
+        string j = html_category_join(a.name, b.name);
+        if (j == "") {
+            error_at(c.ctx, e, "", "cannot join " + type_str(a) + " and " + type_str(b) + ": no element's content model holds both");
+            return mk_type(TY_ERR);
+        }
+        return mk_named(TY_HTML, j);
     }
     if (op == "+" && is_texty(a) && is_texty(b) && (is_contextual_text(a) || is_contextual_text(b))) {
         int ctx_k = TY_STR;
@@ -1371,7 +2090,7 @@ List<string> builtin_names() {
     List<string> b = new List<string>();
     b.push("print"); b.push("println"); b.push("int_to_str"); b.push("char_str"); b.push("read_file");
     b.push("read_line"); b.push("write_file"); b.push("write_html_file"); b.push("write_log_file"); b.push("write_csv_file"); b.push("args"); b.push("exit"); b.push("join"); b.push("assert");
-    b.push("validate_ident"); b.push("validate_int"); b.push("escape_c"); b.push("escape_html"); b.push("escape_log");
+    b.push("url"); b.push("validate_ident"); b.push("validate_int"); b.push("escape_c"); b.push("escape_html"); b.push("escape_log");
     b.push("trust"); b.push("taint"); b.push("sql_query"); b.push("run"); b.push("secret_env"); b.push("secret_eq");
     b.push("hash"); b.push("hash_verify"); b.push("hash_password"); b.push("verify_password"); b.push("needs_rehash");
     b.push("os_random_bytes"); b.push("seachest_fail_closed"); b.push("seachest_process_flags");
@@ -1456,6 +2175,7 @@ void sink_string(Checker c, Node arg, string what, bool allow_tainted) {
 
 Type check_call(Checker c, Node e) {
     string f = e.s;
+    if (f == "html\"") { return check_html_literal(c, e); }
     if (let fnode = c.fns.get(f)) {
         check_module_access(c, e, fnode, f + "()");
         if (fnode.s2 != "") {
@@ -1673,7 +2393,11 @@ Type check_call(Checker c, Node e) {
             expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_STR), f + "() path");
             Type wt = ty_of(e.kids[1]);
             Type expected = mk_type(TY_STR);
-            if (f == "write_html_file") { expected = mk_type(TY_HTML); }
+            if (f == "write_html_file") {
+                expected = mk_type(TY_HTML);
+                // a typed fragment is written only as a whole document (docs/HTML-TYPED-TREE.md section 8)
+                if (wt.k == TY_HTML && wt.name != "") { expected = mk_named(TY_HTML, "Document"); }
+            }
             if (f == "write_log_file") { expected = mk_type(TY_LOG); }
             if (f == "write_csv_file") { expected = mk_type(TY_CSV); }
             if (mentions_deep(e.kids[1], 2)) {
@@ -1727,6 +2451,13 @@ Type check_call(Checker c, Node e) {
         }
         c.asserts += 1;
         return mk_type(TY_VOID);
+    }
+    if (f == "url") {
+        // the only way to make a Url (docs/HTML-TYPED-TREE.md section 4.1): none unless the text
+        // is a relative URL or an http, https or mailto URL, in printable ASCII
+        want_args(c, e, 0, 1, f);
+        if (n == 1 && !is_stringish(ty_of(e.kids[0]))) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_TAINT), f + "()"); }
+        return mk_wrap(TY_OPT, mk_named(TY_HTML, "Url"));
     }
     if (f == "validate_ident" || f == "validate_int") {
         want_args(c, e, 0, 1, f);
@@ -2099,7 +2830,15 @@ void check_stmt(Checker c, Node s) {
             if (!pure_path(target) && target.k != N_GETF) {
                 error_at(c.ctx, s, "", "'" + s.s + "' needs a variable, field or simply-indexed element on the left; write x = x + v");
             }
-            bool ctx_ok = s.s == "+=" && is_contextual_text(tt) && (rv.k == tt.k || rv.k == TY_STR);
+            bool ctx_ok = s.s == "+=" && is_contextual_text(tt) && (rv.k == tt.k || rv.k == TY_STR) && tt.name == "" && rv.name == "";
+            if (s.s == "+=" && tt.k == TY_HTML && (tt.name != "" || rv.name != "")) {
+                if (rv.k == TY_HTML && tt.name != "" && rv.name != "" && html_category_join(tt.name, rv.name) == tt.name) {
+                    ctx_ok = true;
+                } else {
+                    error_at(c.ctx, s, "", "'+=' cannot add " + type_str(rv) + " to " + type_str(tt));
+                    return;
+                }
+            }
             if (!ctx_ok && !(tt.k == TY_INT && rv.k == TY_INT) && !(s.s == "+=" && is_stringish(tt) && is_stringish(rv) && (tt.k == TY_TAINT || rv.k == TY_STR))) {
                 error_at(c.ctx, s, "", "'" + s.s + "' is not defined for " + type_str(tt) + " and " + type_str(rv));
             }
@@ -3535,7 +4274,7 @@ bool rt_overlap(string a, string b) {
 // is classified. Returns "" when the builtin is allowed, or its name.
 string rt_effect_builtin(string f) {
     if (f == "int_to_str" || f == "char_str" || f == "join" || f == "to_text" || f == "taint" || f == "taint_char") { return ""; }
-    if (f == "validate_ident" || f == "validate_int" || f == "validate_path" || f == "validate_range") { return ""; }
+    if (f == "validate_ident" || f == "validate_int" || f == "validate_path" || f == "validate_range" || f == "url") { return ""; }
     if (f == "escape_c" || f == "escape_html" || f == "escape_log" || f == "escape_csv" || f == "escape_json") { return ""; }
     if (f == "wrapping_add" || f == "wrapping_sub" || f == "wrapping_mul" || f == "wrapping_shl") { return ""; }
     if (f == "hash" || f == "hash_verify" || f == "verify_password" || f == "needs_rehash" || f == "secret_eq") { return ""; }

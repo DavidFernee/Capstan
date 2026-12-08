@@ -1,0 +1,31 @@
+// Aldis P8 call state machine (lib/aldis/call_state.cap): its bodies in cap_sem, proved from EXEC.
+// docs/architecture/ALDIS-CALL-E2E.md lists these theorems and what they mean.
+
+import "aldis_call.cap";
+
+test "Aldis P8 call state machine: totality, consent before media, unexpected events change nothing" {
+    AldisCall a = aldis_call();
+    // totality (P8.3): each body returns the specification's value for every input, never stops on a check, never runs out of fuel, and leaves the store unchanged
+    assert(hol_thm_string_opt(a.next_exec) == " |- (! (\\n. (! (\\st. ((((EXEC (SUC (SUC (SUC (SUC (SUC (SUC n))))))) CALL_NEXT_BODY) st) = ((, (SUC 0)) ((, st) ((CNEXT (st 0)) (st 1)))))))))");
+    assert(hol_thm_string_opt(a.media_exec) == " |- (! (\\n. (! (\\st. ((((EXEC (SUC (SUC n))) CALL_MEDIA_BODY) st) = ((, (SUC 0)) ((, st) (CMEDIA (st 0)))))))))");
+    assert(hol_thm_string_opt(a.connect_exec) == " |- (! (\\n. (! (\\st. ((((EXEC (SUC (SUC (SUC n)))) CALL_CONNECT_BODY) st) = ((, (SUC 0)) ((, st) (CCONNECT (st 0)))))))))");
+    // a lemma the proofs use
+    assert(hol_thm_string_opt(a.cond_eq) == " |- (! (\\b. (! (\\x. (! (\\y. (! (\\z. (((((COND b) x) y) = z) = ((/\\ ((==> b) (x = z))) ((==> (~ b)) (y = z))))))))))))");
+    // media only in Active; a media connection only in Connecting and Active
+    assert(hol_thm_string_opt(a.media_iff) == " |- (! (\\s. (((CMEDIA s) = (n2w 1)) = (s = (n2w (BIT1 (BIT1 0)))))))");
+    assert(hol_thm_string_opt(a.connect_iff) == " |- (! (\\s. (((CCONNECT s) = (n2w 1)) = (ACCEPTED s))))");
+    // consent before media (P8.1), one step: no event but the user's accept (4) takes a call into Connecting or Active
+    assert(hol_thm_string_opt(a.consent_step) == " |- (! (\\s. (! (\\e. ((==> ((/\\ (~ (ACCEPTED s))) (~ (e = (n2w (BIT0 (BIT0 (BIT1 0)))))))) (~ (ACCEPTED ((CNEXT s) e))))))))");
+    assert(hol_thm_string_opt(a.network_cannot_accept) == " |- (! (\\s. (! (\\e. ((==> ((/\\ (~ (ACCEPTED s))) ((\\/ (e = (n2w 1))) ((\\/ (e = (n2w (BIT0 (BIT1 0))))) (e = (n2w (BIT1 (BIT1 0)))))))) (~ (ACCEPTED ((CNEXT s) e))))))))");
+    assert(hol_thm_string_opt(a.only_accept_enters) == " |- (! (\\s. (! (\\e. ((==> ((/\\ (~ (ACCEPTED s))) (ACCEPTED ((CNEXT s) e)))) ((/\\ (s = (n2w 1))) (e = (n2w (BIT0 (BIT0 (BIT1 0)))))))))))");
+    // P8.3: every (state, event) pair that is not one of the seven transitions changes nothing
+    assert(hol_thm_string_opt(a.unexpected_unchanged) == " |- (! (\\s. (! (\\e. ((==> ((/\\ (~ ((/\\ (s = (n2w 0))) (e = (n2w 1))))) ((/\\ (~ ((/\\ (s = (n2w 1))) (e = (n2w (BIT0 (BIT0 (BIT1 0)))))))) ((/\\ (~ ((/\\ (s = (n2w 1))) (e = (n2w (BIT1 (BIT0 (BIT1 0)))))))) ((/\\ (~ ((/\\ (s = (n2w 1))) (e = (n2w (BIT0 (BIT1 (BIT1 0)))))))) ((/\\ (~ ((/\\ (s = (n2w (BIT0 (BIT1 0))))) (e = (n2w (BIT1 (BIT1 0))))))) ((/\\ (~ ((/\\ (s = (n2w (BIT0 (BIT1 0))))) (e = (n2w (BIT1 (BIT1 (BIT1 0)))))))) (~ ((/\\ (s = (n2w (BIT1 (BIT1 0))))) (e = (n2w (BIT1 (BIT1 (BIT1 0)))))))))))))) (((CNEXT s) e) = s))))))");
+    assert(hol_thm_string_opt(a.unknown_event_unchanged) == " |- (! (\\s. (! (\\e. ((==> ((/\\ (~ (e = (n2w 1)))) ((/\\ (~ (e = (n2w (BIT0 (BIT1 0)))))) ((/\\ (~ (e = (n2w (BIT1 (BIT1 0)))))) ((/\\ (~ (e = (n2w (BIT0 (BIT0 (BIT1 0))))))) ((/\\ (~ (e = (n2w (BIT1 (BIT0 (BIT1 0))))))) ((/\\ (~ (e = (n2w (BIT0 (BIT1 (BIT1 0))))))) (~ (e = (n2w (BIT1 (BIT1 (BIT1 0))))))))))))) (((CNEXT s) e) = s))))))");
+    assert(hol_thm_string_opt(a.unknown_state_unchanged) == " |- (! (\\s. (! (\\e. ((==> ((/\\ (~ (s = (n2w 0)))) ((/\\ (~ (s = (n2w 1)))) ((/\\ (~ (s = (n2w (BIT0 (BIT1 0)))))) (~ (s = (n2w (BIT1 (BIT1 0))))))))) (((CNEXT s) e) = s))))))");
+    // runs of the machine over a list of events
+    assert(hol_thm_string_opt(a.runl_spec) == " |- ((/\\ ((RUNL NIL) = (\\s. s))) (! (\\h. (! (\\t. ((RUNL ((CONS h) t)) = (\\s. ((RUNL t) ((CNEXT s) h)))))))))");
+    assert(hol_thm_string_opt(a.noacc_spec) == " |- ((/\\ ((NOACC NIL) = T)) (! (\\h. (! (\\t. ((NOACC ((CONS h) t)) = ((/\\ (~ (h = (n2w (BIT0 (BIT0 (BIT1 0))))))) (NOACC t))))))))");
+    // consent before media for whole runs: no list of events without the user's accept ever reaches an accepted state, so media and a media connection stay forbidden
+    assert(hol_thm_string_opt(a.consent_run) == " |- (! (\\l. (! (\\s. ((==> ((/\\ (~ (ACCEPTED s))) (NOACC l))) (~ (ACCEPTED ((RUNL l) s))))))))");
+    assert(hol_thm_string_opt(a.consent_run_media) == " |- (! (\\es. (! (\\s. ((==> ((/\\ (~ (ACCEPTED s))) (NOACC es))) ((/\\ (~ ((CMEDIA ((RUNL es) s)) = (n2w 1)))) (~ ((CCONNECT ((RUNL es) s)) = (n2w 1)))))))))");
+}

@@ -1,0 +1,303 @@
+// Chronometer tests (lib/chronometer/chronometer.cap). Run with
+//   bin/capstan test lib/chronometer/chronometer.cap tests/chronometer/chronometer_tests.cap
+// Everything but the last test runs on the deterministic test clock, so the results are
+// exact; the host-clock test checks only what the host guarantees (it never goes backwards).
+
+// The value of an optional Duration, or -1 for none.
+int dms(Duration? d) {
+    if (let x = d) { return x.millis(); }
+    return -1;
+}
+
+// A Duration known to be in range (tests only pass in-range values).
+Duration d_ms(int ms) {
+    if (let d = duration_ms(ms)) { return d; }
+    return duration_zero();
+}
+
+// A fresh test clock reading start.
+TestClock tclock(int start) {
+    if (let t = test_clock(start)) { return t; }
+    if (let z = test_clock(0)) { return z; }
+    return tclock(0);
+}
+
+// The reading of an optional Instant, or -1 for none.
+int ims(Instant? i) {
+    if (let x = i) { return x.reading_ms(); }
+    return -1;
+}
+
+test "durations are bounded and non-negative" {
+    assert(dms(duration_ms(-1)) == -1);
+    assert(dms(duration_ms(0)) == 0);
+    assert(dms(duration_ms(CHRONO_MAX_DURATION_MS)) == CHRONO_MAX_DURATION_MS);
+    assert(dms(duration_ms(CHRONO_MAX_DURATION_MS + 1)) == -1);
+    assert(dms(duration_ms(0x7FFFFFFFFFFFFFFF)) == -1);
+    assert(dms(duration_ms(0x8000000000000000)) == -1);
+}
+
+test "unit constructors check before multiplying" {
+    assert(dms(duration_seconds(3)) == 3000);
+    assert(dms(duration_minutes(2)) == 120000);
+    assert(dms(duration_hours(1)) == 3600000);
+    assert(dms(duration_days(7)) == 604800000);
+    assert(dms(duration_days(365250)) == CHRONO_MAX_DURATION_MS);
+    assert(dms(duration_days(365251)) == -1);
+    assert(dms(duration_seconds(-1)) == -1);
+    // Would overflow int64 if multiplied first.
+    assert(dms(duration_seconds(0x7FFFFFFFFFFFFFFF)) == -1);
+    assert(dms(duration_days(0x7FFFFFFFFFFFFFFF)) == -1);
+    assert(dms(duration_hours(0x8000000000000000)) == -1);
+}
+
+test "duration arithmetic is checked and never negative" {
+    Duration a = d_ms(1500);
+    Duration b = d_ms(500);
+    assert(dms(a.plus(b)) == 2000);
+    assert(a.minus_or_zero(b).millis() == 1000);
+    assert(b.minus_or_zero(a).is_zero());
+    assert(a.minus_or_zero(a).is_zero());
+    assert(dms(a.times(3)) == 4500);
+    assert(dms(a.times(0)) == 0);
+    assert(dms(a.times(-1)) == -1);
+    assert(dms(a.times(0x7FFFFFFFFFFFFFFF)) == -1);
+    Duration max = d_ms(CHRONO_MAX_DURATION_MS);
+    assert(dms(max.plus(d_ms(1))) == -1);
+    assert(dms(max.plus(duration_zero())) == CHRONO_MAX_DURATION_MS);
+    assert(dms(max.times(2)) == -1);
+    assert(dms(duration_zero().times(0x7FFFFFFFFFFFFFFF)) == 0);
+    assert(b.shorter_than(a));
+    assert(!a.shorter_than(b));
+    assert(!a.shorter_than(a));
+    assert(a.same_as(d_ms(1500)));
+    assert(a.seconds() == 1);
+}
+
+test "a test clock moves only when its holder advances it" {
+    TestClock t = tclock(1000);
+    Clock c = t.clock();
+    assert(c.is_test());
+    assert(ims(c.now()) == 1000);
+    assert(ims(c.now()) == 1000);
+    assert(t.advance(d_ms(250)));
+    assert(ims(c.now()) == 1250);
+    assert(ims(t.clock().now()) == 1250);
+}
+
+test "a test clock cannot start out of range or pass the largest instant" {
+    if (let _bad = test_clock(-1)) { assert(false); }
+    if (let _bad2 = test_clock(CHRONO_MAX_INSTANT_MS + 1)) { assert(false); }
+    TestClock t = tclock(CHRONO_MAX_INSTANT_MS - 10);
+    assert(t.advance(d_ms(10)));
+    assert(!t.advance(d_ms(1)));
+    assert(ims(t.clock().now()) == CHRONO_MAX_INSTANT_MS);
+}
+
+test "a failed clock stays failed and cannot be advanced" {
+    TestClock t = tclock(5);
+    Clock c = t.clock();
+    t.fail();
+    assert(c.has_failed());
+    assert(ims(c.now()) == -1);
+    assert(!t.advance(d_ms(1)));
+    assert(ims(c.now()) == -1);
+}
+
+test "instants subtract only forwards and only on one clock" {
+    TestClock t = tclock(100);
+    Clock c = t.clock();
+    if (let a = c.now()) {
+        assert(t.advance(d_ms(40)));
+        if (let b = c.now()) {
+            assert(dms(b.since(a)) == 40);
+            assert(dms(a.since(b)) == -1);
+            assert(dms(a.since(a)) == 0);
+            assert(a.before(b));
+            assert(!b.before(a));
+            assert(!a.before(a));
+            assert(ims(a.plus(d_ms(40))) == 140);
+        } else { assert(false); }
+    } else { assert(false); }
+}
+
+test "instant addition stops at the largest instant" {
+    TestClock t = tclock(CHRONO_MAX_INSTANT_MS - 5);
+    if (let a = t.clock().now()) {
+        assert(ims(a.plus(d_ms(5))) == CHRONO_MAX_INSTANT_MS);
+        assert(ims(a.plus(d_ms(6))) == -1);
+        assert(ims(a.plus(d_ms(CHRONO_MAX_DURATION_MS))) == -1);
+    } else { assert(false); }
+}
+
+test "a deadline expires exactly at its instant" {
+    TestClock t = tclock(0);
+    Clock c = t.clock();
+    if (let dl = deadline_in(c, d_ms(1000))) {
+        assert(!dl.expired(c));
+        assert(dl.remaining(c).millis() == 1000);
+        assert(t.advance(d_ms(999)));
+        assert(!dl.expired(c));
+        assert(dl.remaining(c).millis() == 1);
+        assert(t.advance(d_ms(1)));
+        assert(dl.expired(c));
+        assert(dl.remaining(c).is_zero());
+        assert(dl.wait_ms(c, 500) == 0);
+    } else { assert(false); }
+}
+
+test "a zero-length deadline has already expired" {
+    TestClock t = tclock(7);
+    if (let dl = deadline_in(t.clock(), duration_zero())) {
+        assert(dl.expired(t.clock()));
+    } else { assert(false); }
+}
+
+test "wait_ms clamps to the cap and to 0 .. 60,000" {
+    TestClock t = tclock(0);
+    Clock c = t.clock();
+    if (let dl = deadline_in(c, d_ms(90000))) {
+        assert(dl.wait_ms(c, 100) == 100);
+        assert(dl.wait_ms(c, 1000000) == 60000);
+        assert(dl.wait_ms(c, -5) == 0);
+        assert(t.advance(d_ms(89990)));
+        assert(dl.wait_ms(c, 100) == 10);
+    } else { assert(false); }
+}
+
+test "a deadline fails closed: a failed clock means expired, for good" {
+    TestClock t = tclock(0);
+    Clock c = t.clock();
+    if (let dl = deadline_in(c, d_ms(1000))) {
+        t.fail();
+        assert(dl.expired(c));
+        assert(dl.remaining(c).is_zero());
+        assert(dl.wait_ms(c, 100) == 0);
+    } else { assert(false); }
+    if (let _none_dl = deadline_in(c, d_ms(1))) { assert(false); }
+}
+
+test "test clocks share one domain, distinct from the host's" {
+    TestClock t = tclock(0);
+    if (let dl = deadline_in(t.clock(), d_ms(1000))) {
+        TestClock other = tclock(0);
+        // Same domain (both test clocks) compares; it is the domain that is checked.
+        assert(!dl.expired(other.clock()));
+    } else { assert(false); }
+}
+
+test "a deadline past the largest instant cannot be made" {
+    TestClock t = tclock(CHRONO_MAX_INSTANT_MS - 1);
+    if (let _dl = deadline_in(t.clock(), d_ms(2))) { assert(false); }
+    if (let dl2 = deadline_in(t.clock(), d_ms(1))) {
+        assert(!dl2.expired(t.clock()));
+    } else { assert(false); }
+}
+
+test "earliest of two deadlines" {
+    TestClock t = tclock(0);
+    Clock c = t.clock();
+    if (let a = deadline_in(c, d_ms(500))) {
+        if (let b = deadline_in(c, d_ms(200))) {
+            Deadline e = a.earliest(b);
+            assert(e.remaining(c).millis() == 200);
+            assert(b.earliest(a).remaining(c).millis() == 200);
+            assert(t.advance(d_ms(200)));
+            assert(e.expired(c));
+            assert(!a.expired(c));
+            // An expired deadline makes any combination expired.
+            assert(a.earliest(e).expired(c));
+        } else { assert(false); }
+    } else { assert(false); }
+}
+
+test "an embargo lifts exactly at its instant" {
+    TestClock t = tclock(0);
+    Clock c = t.clock();
+    if (let days = duration_days(7)) {
+        if (let e = embargo_for(c, days)) {
+            assert(!e.lifted(c));
+            assert(dms(e.remaining(c)) == 604800000);
+            assert(t.advance(d_ms(604799999)));
+            assert(!e.lifted(c));
+            assert(dms(e.remaining(c)) == 1);
+            assert(t.advance(d_ms(1)));
+            assert(e.lifted(c));
+            assert(dms(e.remaining(c)) == 0);
+            assert(t.advance(d_ms(1)));
+            assert(e.lifted(c));
+        } else { assert(false); }
+    } else { assert(false); }
+}
+
+test "an embargo fails closed: a failed clock keeps it in force, for good" {
+    TestClock t = tclock(0);
+    Clock c = t.clock();
+    if (let e = embargo_for(c, d_ms(10))) {
+        assert(t.advance(d_ms(20)));
+        t.fail();
+        assert(!e.lifted(c));
+        assert(e.is_broken());
+        assert(dms(e.remaining(c)) == -1);
+    } else { assert(false); }
+}
+
+test "a zero embargo has lifted; a failed clock makes none" {
+    TestClock t = tclock(3);
+    if (let e = embargo_for(t.clock(), duration_zero())) {
+        assert(e.lifted(t.clock()));
+    } else { assert(false); }
+    t.fail();
+    if (let _e2 = embargo_for(t.clock(), duration_zero())) { assert(false); }
+}
+
+test "deadline_at keeps a computed instant" {
+    TestClock t = tclock(50);
+    if (let start = t.clock().now()) {
+        if (let at = start.plus(d_ms(25))) {
+            Deadline dl = deadline_at(at);
+            assert(dl.instant().reading_ms() == 75);
+            assert(dl.remaining(t.clock()).millis() == 25);
+        } else { assert(false); }
+    } else { assert(false); }
+}
+
+test "the host monotonic clock never goes backwards and differs in domain from test clocks" {
+    if (let h = host_clock()) {
+        Clock c = clock_monotonic(h);
+        assert(!c.is_test());
+        if (let a = c.now()) {
+            if (let b = c.now()) {
+                assert(dms(b.since(a)) >= 0);
+                TestClock t = tclock(a.reading_ms());
+                if (let x = t.clock().now()) {
+                    assert(!x.comparable(a));
+                    assert(dms(a.since(x)) == -1);
+                    assert(!x.before(a));
+                    assert(!a.before(x));
+                    // A host deadline read on a test clock has expired (fail closed) ...
+                    if (let dl = deadline_in(c, d_ms(60000))) {
+                        assert(!dl.expired(c));
+                        assert(dl.expired(t.clock()));
+                        assert(dl.expired(c));
+                    } else { assert(false); }
+                    // ... and a host embargo read on a test clock never lifts.
+                    if (let e = embargo_for(c, duration_zero())) {
+                        assert(!e.lifted(t.clock()));
+                        assert(!e.lifted(c));
+                    } else { assert(false); }
+                    // Deadlines of different clocks combine to an expired one.
+                    if (let d1 = deadline_in(c, d_ms(60000))) {
+                        if (let d2 = deadline_in(t.clock(), d_ms(60000))) {
+                            assert(d1.earliest(d2).expired(c));
+                        } else { assert(false); }
+                    } else { assert(false); }
+                } else { assert(false); }
+            } else { assert(false); }
+        } else { assert(false); }
+        host_close(h);
+        // A closed handle is a failed clock, for good.
+        assert(ims(c.now()) == -1);
+        assert(c.has_failed());
+    }
+}
