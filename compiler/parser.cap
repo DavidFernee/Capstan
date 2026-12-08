@@ -865,6 +865,27 @@ Node parse_decl(Parser p) {
         pn.ty = mk_type(TY_BOOL);
         return pn;
     }
+    // access S (params) { read: cond; write: cond; delete: cond; }: who may act on a sensitive
+    // struct (docs/architecture/AUTHORISATION-SPECS.md). "access" is read as a name, so it stays
+    // usable as an identifier elsewhere.
+    Token t0 = cur(p);
+    if (!private_decl && t0.k == T_ID && t0.s == "access" && ahead(p, 1).k == T_ID && at_k(p, 2, "(")) {
+        Node an = node_here(p, N_ACCESS);
+        advance(p);
+        an.s = expect_ident(p);
+        parse_params(p, an);
+        expect(p, "{");
+        while (!at(p, "}") && !is_eof(p)) {
+            Node rule = node_here(p, N_ACCESS_RULE);
+            rule.s = expect_ident(p);
+            expect(p, ":");
+            rule.kids.push(parse_expr(p));
+            expect(p, ";");
+            an.kids.push(rule);
+        }
+        expect(p, "}");
+        return an;
+    }
     Node fn = node_here(p, N_FN);
     if (private_decl) { fn.s3 = "private"; }
     if (at(p, "protected")) {

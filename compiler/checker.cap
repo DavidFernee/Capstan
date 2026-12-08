@@ -3378,6 +3378,7 @@ void check_program(Checker c, List<Node> decls, bool need_main) {
     if (error_count(c.ctx) == 0) { check_linear(c, decls); }
     check_lock_order(c, decls);
     check_routes(c, decls);
+    check_access(c, decls);
     if (error_count(c.ctx) == 0) { check_labels(c, decls); }
     List<string> pols = c.policies.keys();
     for (int i5 = 0; i5 < pols.len(); i5 += 1) {
@@ -5633,6 +5634,116 @@ void check_labels(Checker c, List<Node> decls) {
                     error_at(c.ctx, at, "CWE-862", rk + " is public, so its policy '" + q.s + "' answers anyone, but its answer depends on " + lb_kind(qbits));
                 }
             }
+        }
+    }
+}
+
+// ---- access blocks (CWE-863, docs/architecture/AUTHORISATION-SPECS.md) -----------------------
+//
+// access S (User u, S d) { read: cond; write: cond; delete: cond; } states who may act on the
+// sensitive struct S. Stage 1: the block's form, its small logic (comparisons, enum equality,
+// Map membership, &&, || and !, over the parameters' fields and constants), and the rule that
+// behind a route every sensitive struct has one. Later stages prove that each policy guarding an
+// action on S implies the block's condition for it.
+
+// Is e in the access logic? Its parameters are the names in params.
+string acc_problem(Checker c, Node e, Map<bool> params) {
+    int k = e.k;
+    if (k == N_INT || k == N_BOOL || k == N_STR || k == N_ENUMVAL) { return ""; }
+    if (k == N_VAR) {
+        if (params.has(e.s)) { return ""; }
+        return "'" + e.s + "' is not a parameter of the access block";
+    }
+    if (k == N_GETF) {
+        Node base = e.kids[0];
+        while (base.k == N_GETF) { base = base.kids[0]; }
+        if (base.k == N_VAR && params.has(base.s)) { return ""; }
+        return "a field must be read from a parameter of the access block";
+    }
+    if (k == N_NOT) { return acc_problem(c, e.kids[0], params); }
+    if (k == N_METHOD) {
+        if (e.s != "has" || e.kids.len() != 2 || ty_of(e.kids[0]).k != TY_MAP) { return "the only method an access condition may call is has() on a Map field"; }
+        string r = acc_problem(c, e.kids[0], params);
+        if (r == "") { r = acc_problem(c, e.kids[1], params); }
+        return r;
+    }
+    if (k == N_BIN) {
+        string op = e.s;
+        bool logic = op == "&&" || op == "||" || op == "==" || op == "!=" || op == "<" || op == "<=" || op == ">" || op == ">=";
+        bool shift = (op == "+" || op == "-") && (e.kids[0].k == N_INT || e.kids[1].k == N_INT);
+        if (!logic && !shift) { return "'" + op + "' is outside the access logic (comparisons, &&, ||, ! and adding or subtracting a constant)"; }
+        string r = acc_problem(c, e.kids[0], params);
+        if (r == "") { r = acc_problem(c, e.kids[1], params); }
+        return r;
+    }
+    return "an access condition is built from comparisons, &&, ||, !, has() on a Map field, fields of its parameters and constants; calls, loops and other expressions are not decidable here";
+}
+
+void check_access(Checker c, List<Node> decls) {
+    Map<Node> blocks = new Map<Node>();
+    bool routes = false;
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node d = decls[i];
+        if (d.k == N_ROUTE) { routes = true; }
+        if (d.k != N_ACCESS) { continue; }
+        if (blocks.has(d.s)) {
+            error_at(c.ctx, d, "CWE-863", "a second access block for " + d.s + "; each struct states its access once");
+            continue;
+        }
+        blocks.set(d.s, d);
+        Node? so = c.structs.get(d.s);
+        if (let st = so) {
+            if (st.s2 != "sensitive") { error_at(c.ctx, d, "CWE-863", "access blocks are for sensitive structs; " + d.s + " is not sensitive"); }
+        } else {
+            error_at(c.ctx, d, "", "access block for unknown struct '" + d.s + "'");
+            continue;
+        }
+        check_params(c, d);
+        if (d.n != 2 || ty_of(d.kids[1]).k != TY_STRUCT || ty_of(d.kids[1]).name != d.s || ty_of(d.kids[0]).k != TY_STRUCT) {
+            error_at(c.ctx, d, "CWE-863", "an access block takes two parameters: the actor (a struct, such as User) and the " + d.s + " acted on, in that order");
+            continue;
+        }
+        Map<bool> params = new Map<bool>();
+        params.set(d.kids[0].s, true);
+        params.set(d.kids[1].s, true);
+        Map<bool> actions = new Map<bool>();
+        c.fn_name = "";
+        c.depth = 0;
+        c.privileged = true;
+        push_scope(c);
+        bind_params(c, d);
+        for (int r = d.n; r < d.kids.len(); r += 1) {
+            Node rule = d.kids[r];
+            if (rule.s != "read" && rule.s != "write" && rule.s != "delete") {
+                error_at(c.ctx, rule, "CWE-863", "unknown action '" + rule.s + "'; an access block states read, write and delete");
+                continue;
+            }
+            if (actions.has(rule.s)) {
+                error_at(c.ctx, rule, "CWE-863", "action '" + rule.s + "' is stated twice");
+                continue;
+            }
+            actions.set(rule.s, true);
+            Type t = check_expr(c, rule.kids[0]);
+            if (t.k != TY_BOOL && t.k != TY_ERR) {
+                error_at(c.ctx, rule, "", "the condition for '" + rule.s + "' must be bool, not " + type_str(t));
+                continue;
+            }
+            string why = acc_problem(c, rule.kids[0], params);
+            if (why != "") { error_at(c.ctx, rule.kids[0], "CWE-863", "access " + d.s + "." + rule.s + ": " + why); }
+        }
+        pop_scope(c);
+        c.privileged = false;
+        List<string> need = new List<string>();
+        need.push("read"); need.push("write"); need.push("delete");
+        for (int a = 0; a < need.len(); a += 1) {
+            if (!actions.has(need[a])) { error_at(c.ctx, d, "CWE-863", "access " + d.s + " does not state '" + need[a] + "'; write " + need[a] + ": false; if no one may"); }
+        }
+    }
+    if (!routes) { return; }
+    for (int j = 0; j < decls.len(); j += 1) {
+        Node s = decls[j];
+        if (s.k == N_STRUCT && s.s2 == "sensitive" && !blocks.has(s.s)) {
+            error_at(c.ctx, s, "CWE-863", "sensitive struct " + s.s + " has no access block; in a program with routes, each sensitive struct states who may read, write and delete it: access " + s.s + " (User u, " + s.s + " x) { read: ...; write: ...; delete: ...; }");
         }
     }
 }

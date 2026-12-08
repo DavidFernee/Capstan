@@ -289,9 +289,13 @@ are design commitments, not implemented or proved operating-system guarantees.
 ## Aldis: secure communications
 
 Aldis is a planned messenger written in Capstan, for messaging, calls and file transfer on desktop
-and mobile, combining Shroud for the interface and Seachest for its cryptography. Its protocol
-specification, theorem register and first machine-checked HOL4 proofs are in review
-([#917](https://github.com/DavidFernee/Capstan/pull/917)). Nothing of Aldis is a working or secure
+and mobile, combining Shroud for the interface and Seachest for its cryptography. Its
+[protocol specification, theorem register and first machine-checked HOL4 proofs](research/aldis/README.md)
+are on `main`, with the first piece of its core library, the hybrid handshake
+([`lib/aldis/`](lib/aldis/README.md)). Under the 8 December rule that withdraws HKDF and stand-alone
+HMAC ([CRYPTOGRAPHIC-ADMISSIBILITY §1.2](docs/architecture/CRYPTOGRAPHIC-ADMISSIBILITY.md)), the
+handshake, the key schedule and the proofs that model them are to move to the one-step SHA-384 KDF
+and AES-based MACs, so the current proofs are not final. Nothing of Aldis is a working or secure
 messenger yet, and no security claim is made until its protocol proofs are linked to an
 implementation and independently replayed.
 
