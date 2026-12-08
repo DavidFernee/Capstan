@@ -97,7 +97,8 @@ List<int> aldis_record_message(List<int> owner_fp, int role, int id, int expiry,
 
 // Sign a public key in a role.
 AldisSignedKeyResult aldis_record_sign(SeachestModule m, SeachestSigningKey ik_sig, int role, int id, int expiry, List<int> key) {
-    if (aldis_key_len(role) < 0 || role == ALDIS_TAG_IK_SIG || role == ALDIS_TAG_EK || role == ALDIS_TAG_KEM_CT) {
+    bool signable = role == ALDIS_TAG_IK_DH || role == ALDIS_TAG_IK_KEM || role == ALDIS_TAG_SPK || role == ALDIS_TAG_OPK || role == ALDIS_TAG_PQOPK || role == ALDIS_TAG_PQLR;
+    if (!signable) {
         return AldisSignedKeyResult.Error("P4: that role is not a signed key");
     }
     if (key.len() != aldis_key_len(role)) { return AldisSignedKeyResult.Error("P4: the key has the wrong length for its role"); }
