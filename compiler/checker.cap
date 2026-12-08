@@ -4889,10 +4889,24 @@ void check_labels(Checker c, List<Node> decls) {
 // rejected: char_str() of a derived integer, and looking up trusted text with one
 // (an index into a list of strings, a slice of a trusted string, a map key made
 // from it). A collection indexed by a derived integer yields derived values, and
-// int_to_str() of a derived integer is a derived string. Derivation is tracked
-// through arithmetic, local variables, collections and struct fields written with
-// derived values, function return values and integer parameters (inter-procedurally,
-// to a fixpoint). Not tracked: information carried only by control flow.
+// int_to_str() of a derived integer is a derived string.
+//
+// Two kinds of fact are kept. A local variable or parameter of a scalar type is
+// derived by its binding (flow-insensitively, within its function), and scalars
+// cross calls through per-function summaries. Everything on the heap is abstracted
+// by its static type, for the whole program: one fact per struct field
+// ("S:Name.field"), per enum payload ("E:Name.Variant#i"), and per list or map
+// type ("L:List<int>", "M:Map<int>", "M:Map<int>#k" for keys). A derived value
+// stored into any object of a type makes every read from that type derived.
+//
+// That is coarser than tracking each object, and it is what makes the analysis
+// sound without an alias analysis: two names for one object, an object filled in
+// by a callee, a value returned in a new struct, a list of structs, an enum
+// payload matched somewhere else. An earlier version kept access paths rooted at
+// local variables, and each of those routes escaped it.
+//
+// Not tracked: values the program itself chooses under branches on input (see
+// "comparisons with input bytes" below).
 
 struct FlowSummary {
     bool returns_derived;
@@ -4900,12 +4914,22 @@ struct FlowSummary {
     List<bool> param_to_sink;
     bool c_returns_derived;         // the same, counting input bytes only (not lengths)
     List<bool> c_param_to_return;
+    List<List<string>> param_to_heap;   // heap facts that hold if this parameter is an input byte
 }
 
 const int MAX_FLOW_PATHS = 4096;
 
+// Program-wide heap facts, keyed by static type. Only input bytes are recorded here (what the
+// bytes-only pass calls derived): a length alone marks nothing on the heap. Lengths say how
+// much input there was, not what it was, and a type-wide fact about them would make every
+// count in a program that reads input derived.
+struct HeapFacts {
+    Map<int> bytes;
+    bool changed;
+}
+
 struct Flow {
-    Map<int> paths;                 // typed access-path key -> may-derived fact
+    Map<int> paths;                 // binding id -> may-derived fact, for scalar locals
     int path_count;
     bool exhausted;
     Map<FlowSummary> sums;
@@ -4916,55 +4940,145 @@ struct Flow {
     Ctx ctx;
     bool content;                   // bytes-only pass: a length alone is not derived
     Map<int> cfacts;                // the bytes-only pass's facts, for steering decisions
+    HeapFacts heap;
+    bool seeded;                    // a summary run that supposes one parameter derived
+    Map<int> supposed;              // heap facts that follow from that supposition only
 }
 
-bool aggregate_type(Type t) {
-    if (t.k == TY_STRUCT || t.k == TY_LIST || t.k == TY_MAP) { return true; }
-    if (t.k == TY_OPT && t.args.len() > 0) { return aggregate_type(t.args[0]); }
-    return false;
+Type strip_opt(Type t) {
+    Type r = t;
+    while (r.k == TY_OPT && r.args.len() > 0) { r = r.args[0]; }
+    return r;
+}
+
+// Types whose values live on the heap and are abstracted by type, not by binding.
+bool heap_type(Type t) {
+    Type b = strip_opt(t);
+    return b.k == TY_STRUCT || b.k == TY_ENUM || b.k == TY_LIST || b.k == TY_MAP;
 }
 
 bool is_arith(string op) {
     return op == "+" || op == "-" || op == "*" || op == "/" || op == "%" || is_bitwise(op);
 }
 
-bool derived(Flow f, Node e) {
-    if (e.k == N_METHOD && e.s == "at" && ty_of(e.kids[0]).k == TY_TAINT) { return true; }
-    if (e.k == N_VAR) {
-        Type vt = ty_of(e);
-        if (vt.k == TY_TAINT) { return true; }
-        if (aggregate_type(vt)) { return aggregate_marked(f, e); }
-        return path_marked(f, e);
+string field_key(Type base, string field) {
+    Type b = strip_opt(base);
+    if (b.k != TY_STRUCT) { return ""; }
+    return "S:" + b.name + "." + field;
+}
+
+string elem_key(Type container) {
+    Type b = strip_opt(container);
+    if (b.k == TY_LIST) { return "L:" + type_str(b); }
+    if (b.k == TY_MAP) { return "M:" + type_str(b); }
+    return "";
+}
+
+string payload_key(string enum_name, string variant, int index) {
+    return "E:" + enum_name + "." + variant + "#" + int_to_str(index);
+}
+
+bool heap_has(Flow f, string key) {
+    if (key == "") { return false; }
+    return f.heap.bytes.has(key) || (f.seeded && f.supposed.has(key));
+}
+
+void heap_mark(Flow f, string key) {
+    if (key == "" || f.heap.bytes.has(key)) { return; }
+    // A run that supposes a parameter derived must not record its consequences as facts: they
+    // hold only at calls that pass a derived argument, and are applied there from the summary.
+    if (f.seeded) {
+        if (!f.supposed.has(key)) { f.supposed.set(key, 1); f.changed = true; }
+        return;
     }
+    f.heap.bytes.set(key, 1);
+    f.heap.changed = true;
+    f.changed = true;
+}
+
+bool heap_has_prefix(Flow f, string prefix) {
+    List<string> keys = f.heap.bytes.keys();
+    for (int i = 0; i < keys.len(); i += 1) {
+        if (keys[i].len() >= prefix.len() && keys[i].slice(0, prefix.len()) == prefix) { return true; }
+    }
+    if (f.seeded) {
+        List<string> more = f.supposed.keys();
+        for (int j = 0; j < more.len(); j += 1) {
+            if (more[j].len() >= prefix.len() && more[j].slice(0, prefix.len()) == prefix) { return true; }
+        }
+    }
+    return false;
+}
+
+// May a value of this type hold a derived scalar directly? (One level: a struct's own fields,
+// an enum's own payloads, a collection's elements and, through them, what the elements hold.
+// Deeper reads go through their own field or element, which has its own fact.)
+bool type_holds(Flow f, Type t, int depth) {
+    Type b = strip_opt(t);
+    if (b.k == TY_TAINT) { return true; }
+    if (depth > 8) { return true; }
+    if (b.k == TY_STRUCT) { return heap_has_prefix(f, "S:" + b.name + "."); }
+    if (b.k == TY_ENUM) { return heap_has_prefix(f, "E:" + b.name + "."); }
+    if (b.k == TY_LIST || b.k == TY_MAP) {
+        if (heap_has(f, elem_key(b))) { return true; }
+        if (b.k == TY_MAP && heap_has(f, elem_key(b) + "#k")) { return true; }
+        if (b.args.len() > 0) { return type_holds(f, b.args[0], depth + 1); }
+    }
+    return false;
+}
+
+bool binding_marked(Flow f, Node e) {
+    return e.k == N_VAR && e.binding_id > 0 && f.paths.has(int_to_str(e.binding_id));
+}
+
+bool derived(Flow f, Node e) {
+    Type et = ty_of(e);
+    // A Tainted value is input, however it was reached (a variable, a field, an element).
+    if (strip_opt(et).k == TY_TAINT) { return true; }
+    if (e.k == N_METHOD && e.s == "at" && e.kids.len() > 0 && ty_of(e.kids[0]).k == TY_TAINT) { return true; }
+    // Length reveals input-dependent metadata even though the result is an integer.
+    if (e.k == N_METHOD && e.s == "len" && e.kids.len() > 0) {
+        if (f.content) { return false; }
+        Type rt = ty_of(e.kids[0]);
+        // A collection's length counts what the program stored; only a Tainted value's own
+        // length, or a derived string's, says something about the input.
+        if (heap_type(rt)) { return false; }
+        return derived(f, e.kids[0]);
+    }
+    // Any expression of a heap type: decided by what objects of that type hold.
+    if (heap_type(et)) { return type_holds(f, et, 0); }
+    if (e.k == N_VAR) { return binding_marked(f, e); }
     if (e.k == N_NEG || e.k == N_BNOT || e.k == N_NOT) { return derived(f, e.kids[0]); }
     // Comparisons and Boolean connectives produce values that depend on their operands.
-    if (e.k == N_BIN && ty_of(e).k == TY_BOOL) {
+    if (e.k == N_BIN && et.k == TY_BOOL) {
         return derived(f, e.kids[0]) || derived(f, e.kids[1]);
     }
-    // Length reveals input-dependent metadata even though the result is an integer.
-    if (e.k == N_METHOD && e.s == "len") {
-        if (f.content) { return false; }
-        return ty_of(e.kids[0]).k == TY_TAINT || aggregate_marked(f, e.kids[0]);
-    }
-    // A collection or struct that ever held a derived integer yields derived integers.
-    if (e.k == N_GETF) {
-        if (aggregate_type(ty_of(e))) { return aggregate_marked(f, e); }
-        return path_marked(f, e);
-    }
-    // Indexing with a derived integer selects by untrusted data: the result is derived too.
+    // A field of any object of this struct type that was ever given a derived value.
+    if (e.k == N_GETF) { return heap_has(f, field_key(ty_of(e.kids[0]), e.s)); }
+    // An element of any collection of this type, or one selected by a derived index.
     if (e.k == N_INDEX) {
-        bool selected = derived(f, e.kids[1]);
-        if (aggregate_type(ty_of(e))) { return aggregate_marked(f, e) || selected; }
-        return path_marked(f, e) || selected;
+        return heap_has(f, elem_key(ty_of(e.kids[0]))) || derived(f, e.kids[1]);
     }
-    if (e.k == N_METHOD && e.s == "get" && e.kids.len() > 1 && (derived(f, e.kids[1]) || aggregate_marked(f, e.kids[0]))) { return true; }
+    if (e.k == N_METHOD && e.kids.len() > 0) {
+        Type rt = strip_opt(ty_of(e.kids[0]));
+        if (rt.k == TY_LIST || rt.k == TY_MAP) {
+            // get, pop, remove_at and the rest read an element; has() and a derived key select by input.
+            if (heap_has(f, elem_key(rt))) { return true; }
+            if (rt.k == TY_MAP && heap_has(f, elem_key(rt) + "#k")) { return true; }
+            for (int mi = 1; mi < e.kids.len(); mi += 1) {
+                if (derived(f, e.kids[mi])) { return true; }
+            }
+            return false;
+        }
+        // A method of a derived string (at, slice, and the rest) computes with its bytes.
+        if (rt.k == TY_STR && derived(f, e.kids[0])) { return true; }
+    }
     // Decimal digits of an untrusted byte, and text joined to them, are derived strings.
     if (e.k == N_CALL && (e.s == "int_to_str" || e.s == "to_text") && e.kids.len() == 1 && derived(f, e.kids[0])) { return true; }
     // join(List<Tainted>, separator) retains the list's input provenance.
     if (e.k == N_CALL && e.s == "join" && e.kids.len() == 2 && derived(f, e.kids[0])) { return true; }
-    if (e.k == N_BIN && e.s == "+" && ty_of(e).k == TY_STR) { return derived(f, e.kids[0]) || derived(f, e.kids[1]); }
-    if (e.k == N_METHOD && (e.s == "pop" || e.s == "get" || e.s == "remove_at")) { return aggregate_marked(f, e.kids[0]); }
-    if (e.k == N_BIN && is_arith(e.s) && ty_of(e).k == TY_INT) {
+    if (e.k == N_BIN && e.s == "+" && et.k == TY_STR) { return derived(f, e.kids[0]) || derived(f, e.kids[1]); }
+    if (e.k == N_BIN && is_arith(e.s) && et.k == TY_INT) {
         return derived(f, e.kids[0]) || derived(f, e.kids[1]);
     }
     // The wrapping builtins compute with their arguments, so untrusted bytes stay untrusted.
@@ -4991,94 +5105,10 @@ bool derived(Flow f, Node e) {
     return false;
 }
 
-string binding_path(int binding_id) {
-    if (binding_id <= 0) { return ""; }
-    return int_to_str(binding_id);
-}
-
-// Access paths use resolved binding identity plus typed selectors. Dynamic list
-// indices widen to [*]; map keys and values are distinct abstract locations.
-string path_key(Node e) {
-    if (e.k == N_VAR) { return binding_path(e.binding_id); }
-    if (e.k == N_GETF) {
-        string parent = path_key(e.kids[0]);
-        if (parent == "") { return ""; }
-        return parent + "." + e.s;
-    }
-    if (e.k == N_INDEX) {
-        string parent = path_key(e.kids[0]);
-        if (parent == "") { return ""; }
-        if (ty_of(e.kids[0]).k == TY_MAP) { return parent + "{value}"; }
-        if (e.kids[1].k == N_INT) { return parent + "[" + int_to_str(e.kids[1].n) + "]"; }
-        return parent + "[*]";
-    }
-    return "";
-}
-
-// Replace every list index selector with the conservative wildcard. This also
-// matches nested writes such as items[i].field against a later items[0].field read.
-string wildcard_path_key(Node e) {
-    if (e.k == N_VAR) { return binding_path(e.binding_id); }
-    if (e.k == N_GETF) {
-        string parent = wildcard_path_key(e.kids[0]);
-        if (parent == "") { return ""; }
-        return parent + "." + e.s;
-    }
-    if (e.k == N_INDEX) {
-        string parent = wildcard_path_key(e.kids[0]);
-        if (parent == "") { return ""; }
-        if (ty_of(e.kids[0]).k == TY_MAP) { return parent + "{value}"; }
-        return parent + "[*]";
-    }
-    return "";
-}
-
-bool has_path_prefix(Flow f, string prefix) {
-    List<string> keys = f.paths.keys();
-    for (int i = 0; i < keys.len(); i += 1) {
-        if (keys[i].len() > prefix.len() && keys[i].slice(0, prefix.len()) == prefix) { return true; }
-    }
-    return false;
-}
-
-bool path_marked(Flow f, Node e) {
-    string key = path_key(e);
-    if (key == "") { return false; }
-    if (f.paths.has(key)) { return true; }
-    string wildcard = wildcard_path_key(e);
-    if (wildcard != "" && f.paths.has(wildcard)) { return true; }
-    if (e.k == N_INDEX) {
-        string parent = path_key(e.kids[0]);
-        if (parent != "" && ty_of(e.kids[0]).k != TY_MAP) {
-            if (e.kids[1].k == N_INT) {
-                if (f.paths.has(parent + "[*]")) { return true; }
-            } else if (has_path_prefix(f, parent + "[")) {
-                return true;
-            }
-        }
-        return path_marked(f, e.kids[0]);
-    }
-    if (e.k == N_GETF) { return path_marked(f, e.kids[0]); }
-    return false;
-}
-
-// Aggregate operations observe a child summary. This deliberately over-approximates
-// element/field presence until a fully flow-sensitive heap and alias domain exists.
-bool aggregate_marked(Flow f, Node e) {
-    string key = path_key(e);
-    if (key == "") { return false; }
-    if (path_marked(f, e)
-        || f.paths.has(key + "[*]")
-        || f.paths.has(key + "{key}")
-        || f.paths.has(key + "{value}")) { return true; }
-    // A nested child may be the only derived part of this aggregate.
-    return has_path_prefix(f, key + ".")
-        || has_path_prefix(f, key + "[")
-        || has_path_prefix(f, key + "{");
-}
-
-void mark_key(Flow f, string key) {
-    if (key != "" && !f.paths.has(key)) {
+void mark_binding(Flow f, int binding_id) {
+    if (binding_id <= 0) { return; }
+    string key = int_to_str(binding_id);
+    if (!f.paths.has(key)) {
         if (f.path_count >= MAX_FLOW_PATHS) {
             f.exhausted = true;
             return;
@@ -5089,17 +5119,11 @@ void mark_key(Flow f, string key) {
     }
 }
 
-void mark_binding(Flow f, int binding_id) {
-    mark_key(f, binding_path(binding_id));
-}
-
-void mark_path(Flow f, Node target) {
-    mark_key(f, path_key(target));
-}
-
-void mark_child(Flow f, Node base, string selector) {
-    string parent = path_key(base);
-    if (parent != "") { mark_key(f, parent + selector); }
+// Record that the place written to (a variable, a field, an element) now holds a derived value.
+void mark_target(Flow f, Node target) {
+    if (target.k == N_VAR) { mark_binding(f, target.binding_id); }
+    if (target.k == N_GETF) { heap_mark(f, field_key(ty_of(target.kids[0]), target.s)); }
+    if (target.k == N_INDEX) { heap_mark(f, elem_key(ty_of(target.kids[0]))); }
 }
 
 void sink(Flow f, Node at) {
@@ -5157,14 +5181,19 @@ void refine_equality(Flow f, Node e) {
     if (e.k != N_BIN || e.kids.len() != 2 || !comparison_op(e.s)) { return; }
     Node a = e.kids[0];
     Node b = e.kids[1];
-    if (refinable_type(ty_of(a)) && content_derived(f, b)) { mark_path(f, a); }
-    if (refinable_type(ty_of(b)) && content_derived(f, a)) { mark_path(f, b); }
+    if (a.k == N_VAR && refinable_type(ty_of(a)) && content_derived(f, b)) { mark_target(f, a); }
+    if (b.k == N_VAR && refinable_type(ty_of(b)) && content_derived(f, a)) { mark_target(f, b); }
+}
+
+bool scalar_fact_type(Type t) {
+    Type b = strip_opt(t);
+    return b.k == TY_INT || b.k == TY_STR || b.k == TY_BOOL;
 }
 
 void flow_walk(Flow f, Node n) {
     if (n.k == N_BIN) { refine_equality(f, n); }
-    if (n.k == N_DECL && (ty_of(n).k == TY_INT || ty_of(n).k == TY_STR || ty_of(n).k == TY_BOOL) && derived(f, n.kids[0])) { mark_binding(f, n.binding_id); }
-    if (n.k == N_ASSIGN && n.kids[0].k == N_VAR && (ty_of(n.kids[0]).k == TY_INT || ty_of(n.kids[0]).k == TY_STR || ty_of(n.kids[0]).k == TY_BOOL) && derived(f, n.kids[1])) { mark_path(f, n.kids[0]); }
+    if (n.k == N_DECL && n.kids.len() > 0 && scalar_fact_type(ty_of(n)) && derived(f, n.kids[0])) { mark_binding(f, n.binding_id); }
+    if (n.k == N_ASSIGN && n.kids[0].k == N_VAR && scalar_fact_type(ty_of(n.kids[0])) && derived(f, n.kids[1])) { mark_binding(f, n.kids[0].binding_id); }
     // Lookups of trusted text keyed by untrusted bytes.
     if (n.k == N_INDEX && texty_type(ty_of(n)) && derived(f, n.kids[1])) { lookup_sink(f, n); }
     if (n.k == N_METHOD && n.s == "get" && n.kids.len() > 1 && derived(f, n.kids[1])) {
@@ -5178,41 +5207,84 @@ void flow_walk(Flow f, Node n) {
         }
         if (sliced_by_input) { lookup_sink(f, n); }
     }
-    if (n.k == N_ASSIGN && (n.kids[0].k == N_INDEX || n.kids[0].k == N_GETF) && derived(f, n.kids[1])) {
-        mark_path(f, n.kids[0]);
+    // Writes to the heap. A scalar stored in a field or an element marks that field or element
+    // type; an aggregate stored there needs no mark, because its own fields carry their facts.
+    if (n.k == N_ASSIGN && (n.kids[0].k == N_INDEX || n.kids[0].k == N_GETF)) {
+        bool position = n.kids[0].k == N_INDEX && content_derived(f, n.kids[0].kids[1]);
+        if (position || (!heap_type(ty_of(n.kids[1])) && content_derived(f, n.kids[1]))) { mark_target(f, n.kids[0]); }
+    }
+    if (n.k == N_NEW) {
+        Type st = ty_of(n);
+        for (int fi = 0; fi < n.kids.len(); fi += 1) {
+            Node init = n.kids[fi];
+            if (init.k == N_INIT && init.kids.len() > 0 && !heap_type(ty_of(init.kids[0])) && content_derived(f, init.kids[0])) {
+                if (st.k == TY_STRUCT) { heap_mark(f, field_key(st, init.s)); } else { heap_mark(f, "S:" + n.s + "." + init.s); }
+            }
+        }
+    }
+    if (n.k == N_ENUMVAL) {
+        for (int ai = 0; ai < n.kids.len(); ai += 1) {
+            if (!heap_type(ty_of(n.kids[ai])) && content_derived(f, n.kids[ai])) { heap_mark(f, payload_key(n.s2, n.s, ai)); }
+        }
+    }
+    if (n.k == N_MATCH && n.kids.len() > 0) {
+        Type mt = strip_opt(ty_of(n.kids[0]));
+        if (mt.k == TY_ENUM) {
+            for (int ci = 1; ci < n.kids.len(); ci += 1) {
+                Node cs = n.kids[ci];
+                if (cs.k != N_CASE || cs.n == 1) { continue; }
+                for (int bi = 0; bi + 1 < cs.kids.len(); bi += 1) {
+                    if (cs.kids[bi].k == N_PARAM && heap_has(f, payload_key(mt.name, cs.s, bi))) { mark_binding(f, cs.kids[bi].binding_id); }
+                }
+            }
+        }
     }
     if (n.k == N_METHOD && (n.s == "push" || n.s == "insert" || n.s == "set") && n.kids.len() > 1) {
-        if (n.s == "set" && n.kids.len() > 2) {
-            if (derived(f, n.kids[1])) { mark_child(f, n.kids[0], "{key}"); }
-            if (derived(f, n.kids[n.kids.len() - 1])) { mark_child(f, n.kids[0], "{value}"); }
-        } else if (derived(f, n.kids[n.kids.len() - 1]) || (n.s == "insert" && derived(f, n.kids[1]))) {
-            mark_child(f, n.kids[0], "[*]");
+        Type ct = strip_opt(ty_of(n.kids[0]));
+        if (ct.k == TY_LIST || ct.k == TY_MAP) {
+            Node value = n.kids[n.kids.len() - 1];
+            bool stored = !heap_type(ty_of(value)) && content_derived(f, value);
+            if (ct.k == TY_MAP && n.kids.len() > 2) {
+                if (content_derived(f, n.kids[1])) {
+                    heap_mark(f, elem_key(ct) + "#k");
+                    // keys() hands the keys back as a List<string>.
+                    heap_mark(f, "L:List<string>");
+                }
+                if (stored) { heap_mark(f, elem_key(ct)); }
+            } else if (stored || ((n.s == "insert" || n.s == "set") && content_derived(f, n.kids[1]))) {
+                heap_mark(f, elem_key(ct));
+            }
         }
     }
     if (n.k == N_IF && n.n == 1 && derived(f, n.kids[0])) { mark_binding(f, n.binding_id); }
-    if (n.k == N_RETURN && n.kids.len() == 1 && derived(f, n.kids[0])) { f.returns = true; }
+    if (n.k == N_RETURN && n.kids.len() == 1 && !heap_type(ty_of(n.kids[0])) && derived(f, n.kids[0])) { f.returns = true; }
     if (n.k == N_CALL && n.s == "char_str" && n.kids.len() == 1 && derived(f, n.kids[0])) { sink(f, n); }
     if (n.k == N_CALL) {
         if (let sm = f.sums.get(n.s)) {
             for (int i = 0; i < n.kids.len() && i < sm.param_to_sink.len(); i += 1) {
-                if (sm.param_to_sink[i] && derived(f, n.kids[i])) { sink(f, n); }
+                if (sm.param_to_sink[i] && !heap_type(ty_of(n.kids[i])) && derived(f, n.kids[i])) { sink(f, n); }
+            }
+            // What the callee stores on the heap from a parameter holds for this argument.
+            for (int hi = 0; hi < n.kids.len() && hi < sm.param_to_heap.len(); hi += 1) {
+                if (sm.param_to_heap[hi].len() > 0 && !heap_type(ty_of(n.kids[hi])) && content_derived(f, n.kids[hi])) {
+                    for (int hk = 0; hk < sm.param_to_heap[hi].len(); hk += 1) { heap_mark(f, sm.param_to_heap[hi][hk]); }
+                }
             }
         }
     }
     for (int k = 0; k < n.kids.len(); k += 1) { flow_walk(f, n.kids[k]); }
 }
 
-// Analyse one body until the set of derived locals stops growing.
 // Analyse one body until its facts stop growing: first counting input bytes only (the facts
 // that decide which comparisons mark a variable), then lengths as well.
-Flow flow_body(Map<FlowSummary> sums, Ctx ctx, Node body, int seed, bool report) {
-    Flow cf = flow_fix(sums, ctx, body, seed, false, true, new Map<int>());
+Flow flow_body(Map<FlowSummary> sums, HeapFacts heap, Ctx ctx, Node body, int seed, bool report) {
+    Flow cf = flow_fix(sums, heap, ctx, body, seed, false, true, new Map<int>());
     if (cf.exhausted || cf.changed) { return cf; }
-    return flow_fix(sums, ctx, body, seed, report, false, cf.paths);
+    return flow_fix(sums, heap, ctx, body, seed, report, false, cf.paths);
 }
 
-Flow flow_fix(Map<FlowSummary> sums, Ctx ctx, Node body, int seed, bool report, bool content, Map<int> cfacts) {
-    Flow f = new Flow{paths: new Map<int>(), path_count: 0, exhausted: false, sums: sums, changed: true, returns: false, sinks: false, report: false, ctx: ctx, content: content, cfacts: cfacts};
+Flow flow_fix(Map<FlowSummary> sums, HeapFacts heap, Ctx ctx, Node body, int seed, bool report, bool content, Map<int> cfacts) {
+    Flow f = new Flow{paths: new Map<int>(), path_count: 0, exhausted: false, sums: sums, changed: true, returns: false, sinks: false, report: false, ctx: ctx, content: content, cfacts: cfacts, heap: heap, seeded: seed > 0, supposed: new Map<int>()};
     if (seed > 0) { mark_binding(f, seed); }
     int rounds = 0;
     while (f.changed && rounds < 100) {
@@ -5245,46 +5317,27 @@ Flow flow_fix(Map<FlowSummary> sums, Ctx ctx, Node body, int seed, bool report, 
     return f;
 }
 
-bool mentions_binding(Node n, int binding_id) {
-    if (n.k == N_VAR && n.binding_id == binding_id) { return true; }
-    for (int i = 0; i < n.kids.len(); i += 1) {
-        if (mentions_binding(n.kids[i], binding_id)) { return true; }
-    }
-    return false;
-}
-
-// Aggregate summaries only affect return and call/sink dependencies. Avoid a
-// full abstract-state run for aggregate parameters that cannot participate in
-// either relation; this is a conservative worklist prefilter, not an analysis
-// shortcut for any parameter that can affect a return or call.
-bool needs_aggregate_summary(Node n, int binding_id) {
-    if (n.k == N_RETURN && n.kids.len() > 0 && mentions_binding(n.kids[0], binding_id)) { return true; }
-    if (n.k == N_CALL && mentions_binding(n, binding_id)) { return true; }
-    for (int i = 0; i < n.kids.len(); i += 1) {
-        if (needs_aggregate_summary(n.kids[i], binding_id)) { return true; }
-    }
-    return false;
-}
-
-FlowSummary summarise(Map<FlowSummary> sums, Ctx ctx, Node fn) {
+// Scalars cross a call through the summary: which parameters reach the return value or a sink.
+// Aggregates need no summary, because what they hold is a program-wide heap fact.
+FlowSummary summarise(Map<FlowSummary> sums, HeapFacts heap, Ctx ctx, Node fn) {
     Node body = fn.kids[fn.n];
-    Flow base = flow_body(sums, ctx, body, 0, false);
-    Flow cbase = flow_fix(sums, ctx, body, 0, false, true, new Map<int>());
-    FlowSummary out = new FlowSummary{returns_derived: base.returns, param_to_return: new List<bool>(), param_to_sink: new List<bool>(), c_returns_derived: cbase.returns, c_param_to_return: new List<bool>()};
+    Flow base = flow_body(sums, heap, ctx, body, 0, false);
+    Flow cbase = flow_fix(sums, heap, ctx, body, 0, false, true, new Map<int>());
+    FlowSummary out = new FlowSummary{returns_derived: base.returns, param_to_return: new List<bool>(), param_to_sink: new List<bool>(), c_returns_derived: cbase.returns, c_param_to_return: new List<bool>(), param_to_heap: new List<List<string>>()};
     for (int i = 0; i < fn.n; i += 1) {
         Type pt = ty_of(fn.kids[i]);
-        bool scalar_parameter = pt.k == TY_INT || pt.k == TY_BOOL || pt.k == TY_STR || pt.k == TY_TAINT;
-        bool aggregate_parameter = aggregate_type(pt) && needs_aggregate_summary(body, fn.kids[i].binding_id);
-        if (scalar_parameter || aggregate_parameter) {
-            Flow pf = flow_body(sums, ctx, body, fn.kids[i].binding_id, false);
+        if (scalar_fact_type(pt) || strip_opt(pt).k == TY_TAINT) {
+            Flow pf = flow_body(sums, heap, ctx, body, fn.kids[i].binding_id, false);
             out.param_to_return.push(pf.returns);
             out.param_to_sink.push(pf.sinks);
-            Flow cpf = flow_fix(sums, ctx, body, fn.kids[i].binding_id, false, true, new Map<int>());
+            Flow cpf = flow_fix(sums, heap, ctx, body, fn.kids[i].binding_id, false, true, new Map<int>());
             out.c_param_to_return.push(cpf.returns);
+            out.param_to_heap.push(cpf.supposed.keys());
         } else {
             out.param_to_return.push(false);
             out.param_to_sink.push(false);
             out.c_param_to_return.push(false);
+            out.param_to_heap.push(new List<string>());
         }
     }
     return out;
@@ -5295,20 +5348,23 @@ bool same_summary(FlowSummary a, FlowSummary b) {
     for (int i = 0; i < a.param_to_return.len(); i += 1) {
         if (a.param_to_return[i] != b.param_to_return[i] || a.param_to_sink[i] != b.param_to_sink[i]) { return false; }
         if (a.c_param_to_return[i] != b.c_param_to_return[i]) { return false; }
+        if (a.param_to_heap[i].len() != b.param_to_heap[i].len()) { return false; }
     }
     return true;
 }
 
 void check_laundering(Checker c, List<Node> decls) {
     Map<FlowSummary> sums = new Map<FlowSummary>();
+    HeapFacts heap = new HeapFacts{bytes: new Map<int>(), changed: false};
     bool changed = true;
     int rounds = 0;
     while (changed && rounds < 50) {
         changed = false;
+        heap.changed = false;
         for (int i = 0; i < decls.len(); i += 1) {
             Node d = decls[i];
             if (d.k == N_FN) {
-                FlowSummary s = summarise(sums, c.ctx, d);
+                FlowSummary s = summarise(sums, heap, c.ctx, d);
                 if (error_count(c.ctx) > 0) { return; }
                 if (let prev = sums.get(d.s)) {
                     if (!same_summary(prev, s)) { changed = true; }
@@ -5317,7 +5373,12 @@ void check_laundering(Checker c, List<Node> decls) {
                 }
                 sums.set(d.s, s);
             }
+            // Policies and tests have no summary, but what they store is a heap fact like any other.
+            if (d.k == N_POLICY) { flow_body(sums, heap, c.ctx, d.kids[d.n], 0, false); }
+            if (d.k == N_TEST) { flow_body(sums, heap, c.ctx, d.kids[0], 0, false); }
+            if (error_count(c.ctx) > 0) { return; }
         }
+        if (heap.changed) { changed = true; }
         rounds += 1;
     }
     // Never run sink diagnostics against an incomplete summary set. An adversarial
@@ -5331,8 +5392,8 @@ void check_laundering(Checker c, List<Node> decls) {
     if (error_count(c.ctx) > 0) { return; }
     for (int j = 0; j < decls.len(); j += 1) {
         Node d2 = decls[j];
-        if (d2.k == N_FN || d2.k == N_POLICY) { flow_body(sums, c.ctx, d2.kids[d2.n], 0, true); }
-        if (d2.k == N_TEST) { flow_body(sums, c.ctx, d2.kids[0], 0, true); }
+        if (d2.k == N_FN || d2.k == N_POLICY) { flow_body(sums, heap, c.ctx, d2.kids[d2.n], 0, true); }
+        if (d2.k == N_TEST) { flow_body(sums, heap, c.ctx, d2.kids[0], 0, true); }
         if (error_count(c.ctx) > 0) { return; }
     }
 }
