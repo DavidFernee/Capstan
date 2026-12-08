@@ -1022,6 +1022,29 @@ string? rt_validate_ident(string t) {
     return t.slice(0, t.len());
 }
 
+// cap_url.
+string? rt_url(string t) {
+    if (t.len() == 0 || t.len() > 2048) { return none; }
+    int colon = -1;
+    for (int i = 0; i < t.len(); i += 1) {
+        int c = t.at(i);
+        if (c <= 32 || c >= 127 || c == '"' || c == '\'' || c == '<' || c == '>' || c == '\\' || c == '`') { return none; }
+        if (colon == -1 && (c == '/' || c == '?' || c == '#')) { colon = -2; }
+        if (colon == -1 && c == ':') { colon = i; }
+    }
+    if (colon >= 0) {
+        if (colon > 6) { return none; }
+        string s = "";
+        for (int i = 0; i < colon; i += 1) {
+            int c = t.at(i);
+            if (c >= 'A' && c <= 'Z') { c = c + 32; }
+            s = s + char_str(c);
+        }
+        if (s != "http" && s != "https" && s != "mailto") { return none; }
+    }
+    return t.slice(0, t.len());
+}
+
 // cap_validate_int: canonical decimal only (optional leading '-', no leading zeros, no "-0"),
 // none on overflow. A component that reads "010" as octal would see a different number (CWE-1389).
 int? rt_validate_int(string t) {
@@ -1834,6 +1857,9 @@ int rt_sys_poll(int fd, int events, int timeout_ms) { return fd + events + timeo
 // INTRINSIC: CLOCK_MONOTONIC in nanoseconds, or -errno.
 int rt_sys_clock_ns() { return 0; }
 
+// INTRINSIC: clock_gettime(id) in nanoseconds, -errno, or -75 (EOVERFLOW) from the year 2242.
+int rt_sys_clock_id_ns(int id) { return id; }
+
 // INTRINSIC: memfd_create("capstan-shm", MFD_CLOEXEC | MFD_ALLOW_SEALING).
 int rt_sys_memfd() { return -1; }
 
@@ -1931,6 +1957,50 @@ int rt_clock_now_ms(RtHost h) {
     }
     h.last_ms = now;
     return now;
+}
+
+// Host handle kinds 5 (BootClock) and 6 (WallClock), and clock ids 0 (CLOCK_REALTIME) and
+// 7 (CLOCK_BOOTTIME), are written as literals below: a new runtime constant would add start-up
+// code before the program's own functions and move every pinned artifact.
+
+// cap_host_clock_ms: a clock's reading in milliseconds, or a negative HostError.
+int rt_host_ms(int id) {
+    int ns = rt_sys_clock_id_ns(id);
+    if (ns == -75) { return RT_HE_LIMIT_EXCEEDED; }
+    if (ns < 0) { return RT_HE_PLATFORM_FAILURE; }
+    return ns / 1000000;
+}
+
+RtHost? rt_host_boot_clock() {
+    if (rt_host_ms(7) < 0) { return none; }
+    return rt_host_new(5);
+}
+
+int rt_boot_clock_now_ms(RtHost h) {
+    rt_host_kind(h, 5);
+    if (h.status != 0) { return h.status; }
+    int now = rt_host_ms(7);
+    if (now < 0) { return now; }
+    if (now < h.last_ms) {
+        rt_host_poison(h, RT_HE_PLATFORM_FAILURE);
+        return h.status;
+    }
+    h.last_ms = now;
+    return now;
+}
+
+RtHost? rt_host_wall_clock() {
+    return rt_host_new(6);
+}
+
+// Milliseconds since 1970 as decimal text (untrusted to the program), or none if the handle is
+// closed or the clock reads before 1970 or cannot be read. The wall clock may jump either way.
+string? rt_wall_clock_read(RtHost h) {
+    rt_host_kind(h, 6);
+    if (h.status != 0) { return none; }
+    int now = rt_host_ms(0);
+    if (now < 0) { return none; }
+    return int_to_str(now);
 }
 
 RtHost? rt_host_display() {

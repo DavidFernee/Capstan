@@ -1751,6 +1751,30 @@ void emit_intrinsic(NGen g, string name) {
         load(g, RCX, RSP, 8);
         op_rr(g, 1, RAX, RCX);
         bind(g, done);
+    } else if (name == "rt_sys_clock_id_ns") {
+        // (clock id) -> nanoseconds, or -errno; -75 (EOVERFLOW) when tv_sec is 2^33 or more
+        // (after the year 2242), so the product below never wraps.
+        int done = new_label(g);
+        int ok = new_label(g);
+        alu_ri(g, 5, RSP, 16);
+        load(g, RDI, RBP, arg_disp(0, 1));
+        mov_rr(g, RSI, RSP);
+        mov_ri(g, RAX, 228);
+        syscall_i(g);
+        alu_ri(g, 7, RAX, 0);
+        jcc_l(g, CC_L, done);
+        load(g, RAX, RSP, 0);
+        mov_ri(g, RCX, 8589934592);
+        op_rr(g, 57, RAX, RCX);
+        jcc_l(g, CC_B, ok);                     // unsigned: also refuses a negative tv_sec
+        mov_ri(g, RAX, -75);
+        jmp_l(g, done);
+        bind(g, ok);
+        mov_ri(g, RCX, 1000000000);
+        imul_rr(g, RAX, RCX);
+        load(g, RCX, RSP, 8);
+        op_rr(g, 1, RAX, RCX);
+        bind(g, done);
     } else if (name == "rt_sys_memfd") {
         mov_ri(g, RDI, d_string(g, "capstan-shm"));
         alu_ri(g, 0, RDI, 8);
@@ -1836,7 +1860,7 @@ bool is_intrinsic(string name) {
         || name == "rt_stdin_byte" || name == "rt_stdin_take" || name == "rt_flush" || name == "rt_zero"
         || name == "rt_data_base" || name == "rt_list_set_refs" || name == "rt_env_slice" || name == "rt_random16"
         || name == "rt_sys_socket_unix" || name == "rt_sys_connect_unix" || name == "rt_sys_fcntl" || name == "rt_sys_sendmsg"
-        || name == "rt_sys_recvmsg" || name == "rt_sys_poll" || name == "rt_sys_clock_ns" || name == "rt_sys_memfd"
+        || name == "rt_sys_recvmsg" || name == "rt_sys_poll" || name == "rt_sys_clock_ns" || name == "rt_sys_clock_id_ns" || name == "rt_sys_memfd"
         || name == "rt_sys_ftruncate" || name == "rt_sys_pwrite" || name == "rt_pack_px";
 }
 
@@ -2154,6 +2178,7 @@ void call_prelude(NGen g, string f, int nargs) { tcall(g, fn_label(g, f), nargs)
 // Builtins implemented in lib/native/rt.cap, and how many extra location words they take.
 string prelude_builtin(string f) {
     if (f == "validate_ident") { return "rt_validate_ident"; }
+    if (f == "url") { return "rt_url"; }
     if (f == "validate_int") { return "rt_validate_int"; }
     if (f == "escape_c") { return "rt_escape_c"; }
     if (f == "escape_log") { return "rt_escape_log"; }
@@ -2163,6 +2188,10 @@ string prelude_builtin(string f) {
     if (f == "host_clock") { return "rt_host_clock"; }
     if (f == "host_close") { return "rt_host_close"; }
     if (f == "clock_now_ms") { return "rt_clock_now_ms"; }
+    if (f == "host_boot_clock") { return "rt_host_boot_clock"; }
+    if (f == "host_wall_clock") { return "rt_host_wall_clock"; }
+    if (f == "boot_clock_now_ms") { return "rt_boot_clock_now_ms"; }
+    if (f == "wall_clock_read") { return "rt_wall_clock_read"; }
     if (f == "display_send") { return "rt_display_send"; }
     if (f == "display_receive") { return "rt_display_receive"; }
     if (f == "display_status") { return "rt_display_status"; }

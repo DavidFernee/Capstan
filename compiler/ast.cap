@@ -45,7 +45,7 @@ const int TY_ENUM = 14;
 const int TY_HTML = 15;      // text escaped for HTML; usable only where HTML is expected
 const int TY_LOG = 16;       // text escaped for logs and terminals
 const int TY_CSV = 17;       // text encoded as CSV fields/rows
-const int TY_HOST = 18;      // opaque owned host handle (DisplayConnection, ShmAuthority, SharedMemory, MonotonicClock)
+const int TY_HOST = 18;      // opaque owned host handle (DisplayConnection, ShmAuthority, SharedMemory, MonotonicClock, BootClock, WallClock)
 
 struct Type {
     int k;
@@ -97,13 +97,15 @@ const int N_ENUMVAL = 49;
 const int N_MATCH = 50;
 const int N_CASE = 51;
 const int N_IMPORT = 52;
-const int N_BNOT = 53;       // ~x
-const int N_LOCKING = 54;    // locking (path) { ... }: K1.2 critical section
-const int N_LOCK_ORDER = 55; // lock_order A < B < C;: K1.4 lock levels
-const int N_ROUTE = 60;      // route METHOD "pattern" policy P load L handle H; (C1)
+const int N_BNOT = 53;        // ~x
+const int N_LOCKING = 54;     // locking (path) { ... }: K1.2 critical section
+const int N_LOCK_ORDER = 55;  // lock_order A < B < C;: K1.4 lock levels
+const int N_ACCESS = 61;      // access S (User u, S d) { read: ...; write: ...; delete: ...; } (CWE-863)
+const int N_ACCESS_RULE = 62; // one action of an access block: s = action, kids[0] = condition
+const int N_ROUTE = 60;       // route METHOD "pattern" policy P load L handle H; (C1)
 // Generics: a type parameter (s) of a generic declaration, or a type argument (ty) at a call or
 // `new`; the instantiation pass removes them before checking.
-const int N_TYPEARG = 61;
+const int N_TYPEARG = 63;
 
 struct Node {
     int k;
@@ -323,7 +325,11 @@ string type_str(Type t) {
     if (t.k == TY_VOID) { return "void"; }
     if (t.k == TY_TAINT) { return "Tainted"; }
     if (t.k == TY_SECRET) { return "Secret"; }
-    if (t.k == TY_HTML) { return "Html"; }
+    if (t.k == TY_HTML) {
+        if (t.name == "Url") { return "Url"; }
+        if (t.name != "") { return "Html<" + t.name + ">"; }
+        return "Html";
+    }
     if (t.k == TY_LOG) { return "LogText"; }
     if (t.k == TY_CSV) { return "CsvText"; }
     if (t.k == TY_STRUCT || t.k == TY_ENUM) { return t.name; }
@@ -337,9 +343,31 @@ string type_str(Type t) {
 }
 
 // Can a value of type `from` be used where `to` is expected?
+// HTML content categories of the typed tree (docs/HTML-TYPED-TREE.md section 2).
+bool is_html_category(string c) {
+    return c == "Document" || c == "Flow" || c == "Phrasing" || c == "ListItem" || c == "Row" || c == "Cell" || c == "Option" || c == "Head";
+}
+
+string html_category_list() { return "Document, Flow, Phrasing, ListItem, Row, Cell, Option or Head"; }
+
+// Phrasing content may stand wherever flow content may; no other category converts.
+bool html_category_fits(string from, string to) { return from == to || (from == "Phrasing" && to == "Flow") || (from == "Empty" && to != "Document" && to != "Url"); }
+
+// The category of a join of two fragments, or "" if no content model holds both. Empty is the
+// empty fragment html"", which joins with anything but a document.
+string html_category_join(string a, string b) {
+    if (a == "Url" || b == "Url") { return ""; }
+    if (a == "Empty" && b != "Document") { return b; }
+    if (b == "Empty" && a != "Document") { return a; }
+    if (a == b && a != "Document") { return a; }
+    if ((a == "Phrasing" && b == "Flow") || (a == "Flow" && b == "Phrasing")) { return "Flow"; }
+    return "";
+}
+
 bool assignable(Type from, Type to) {
     if (from.k == TY_ERR || to.k == TY_ERR) { return true; }
     if (type_eq(from, to)) { return true; }
+    if (from.k == TY_HTML && to.k == TY_HTML && from.name != "" && to.name != "" && html_category_fits(from.name, to.name)) { return true; }
     if (to.k == TY_OPT) {
         if (from.k == TY_NONE) { return true; }
         if (type_eq(from, to.args[0])) { return true; }
@@ -353,7 +381,8 @@ bool is_stringish(Type t) {
 
 // Encoded text is valid only at a sink for its exact output grammar.
 bool is_host_type_name(string s) {
-    return s == "DisplayConnection" || s == "ShmAuthority" || s == "SharedMemory" || s == "MonotonicClock";
+    return s == "DisplayConnection" || s == "ShmAuthority" || s == "SharedMemory" || s == "MonotonicClock"
+        || s == "BootClock" || s == "WallClock";
 }
 
 bool is_contextual_text(Type t) { return t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV; }
