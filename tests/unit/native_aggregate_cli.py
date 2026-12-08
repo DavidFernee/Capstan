@@ -31,7 +31,7 @@ def main():
         source = root / "fixture.cap"
         helper = root / "helper.cap"
         out = root / "program"
-        helper.write_text("struct Item { int value; }\nint get(Item x) { return x.value; }\n")
+        helper.write_text("export struct Item { int value; }\nexport int get(Item x) { return x.value; }\n")
         source.write_text('import "helper.cap";\nint main() { Item x = new Item{value: 42}; return get(x); }\n')
         p = run(root, cli, out, "fixture.cap")
         assert p.returncode == 0, p.stdout.decode(errors="replace")
