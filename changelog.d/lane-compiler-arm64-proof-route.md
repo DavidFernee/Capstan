@@ -1,0 +1,1 @@
+- ARM64 proof-route proposal (`research/arm64/PROOF-ROUTE.md`, documentation only): encodings generated from Arm's machine-readable specification (AARCHMRS `Instructions.json`), a hand-written HOL machine model validated against the Sail Arm emulator with a later Lean proof link, and a staged plan A2–A6 with evidence gates. Four decisions (R1–R4) are left to the project owner.
