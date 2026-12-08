@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Differential test of lib/std/collections.cap against a Python model.
+
+A random program of set operations (add, remove, has on a capacity-300 Set<int> over a key space
+of 400, so it fills up, refuses and drains), queue operations (capacity 50) and sorts runs through
+the Capstan driver; every result must equal the model's, and the set's AVL invariants are checked
+every 50 operations.
+
+Usage: python3 -I tests/std/collections_diff.py [ROOT] [--ops N] [--seed S] [--native]
+"""
+import os, random, subprocess, sys, tempfile
+
+def program(n, seed):
+    rnd = random.Random(seed)
+    ops, out = [], []
+    s, q = set(), []
+    for i in range(n):
+        r = rnd.random()
+        if r < 0.3:
+            k = rnd.randrange(400); ops.append("a %d" % k)
+            if k in s: out.append("0")
+            elif len(s) == 300: out.append("-1")
+            else: s.add(k); out.append("1")
+        elif r < 0.5:
+            k = rnd.randrange(400); ops.append("r %d" % k)
+            out.append("1" if k in s else "0"); s.discard(k)
+        elif r < 0.6:
+            k = rnd.randrange(400); ops.append("h %d" % k); out.append("1" if k in s else "0")
+        elif r < 0.75:
+            k = rnd.randrange(-1000, 1000); ops.append("p %d" % k)
+            if len(q) < 50: q.append(k); out.append("1")
+            else: out.append("0")
+        elif r < 0.9:
+            ops.append("q"); out.append(str(q.pop(0)) if q else "none")
+        else:
+            xs = [rnd.choice((rnd.randrange(-5, 5), rnd.randrange(-2**62, 2**62))) for _ in range(rnd.randrange(0, 40))]
+            ops.append("s " + " ".join(map(str, xs)) if xs else "s"); out.append(" ".join(map(str, sorted(xs))))
+        if i % 50 == 49:
+            ops.append("c"); out.append("1 %d: %s" % (len(s), " ".join(map(str, sorted(s)))))
+    return ops, out
+
+def main():
+    argv = sys.argv[1:]
+    root = os.path.abspath(argv[0]) if argv and not argv[0].startswith("--") else \
+        os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    n = int(argv[argv.index("--ops") + 1]) if "--ops" in argv else 20000
+    seed = int(argv[argv.index("--seed") + 1]) if "--seed" in argv else 20261208
+    capstanc = os.path.join(root, "build", "capstanc")
+    srcs = [os.path.join(root, "lib", "std", m + ".cap") for m in ("core", "collections")] + \
+           [os.path.join(root, "tests", "std", "collections_diff.cap")]
+    ops, want = program(n, seed)
+    with tempfile.TemporaryDirectory() as tmp:
+        data = os.path.join(tmp, "in.txt")
+        with open(data, "w") as f:
+            f.write("".join(o + "\n" for o in ops))
+        builds = []
+        c = os.path.join(tmp, "d.c"); exe = os.path.join(tmp, "d")
+        subprocess.run([capstanc, "build", "--strict", "-o", c] + srcs, check=True)
+        subprocess.run([os.environ.get("CC", "cc"), "-O2", "-std=gnu11", "-w",
+                        "-I" + os.path.join(root, "runtime"), c, "-o", exe], check=True)
+        builds.append(("C backend", exe))
+        if "--native" in argv:
+            nexe = os.path.join(tmp, "dn")
+            subprocess.run([capstanc, "native", "--strict", "-o", nexe, "--rt",
+                            os.path.join(root, "lib", "native", "rt.cap")] + srcs, check=True)
+            os.chmod(nexe, 0o700)
+            builds.append(("native backend", nexe))
+        failed = False
+        for name, prog in builds:
+            got = subprocess.run([prog, data], capture_output=True, text=True, timeout=600)
+            lines = got.stdout.splitlines()
+            if got.returncode != 0 or len(lines) != len(want):
+                print("FAIL %s: exit %d, %d lines for %d operations\n%s" % (name, got.returncode,
+                      len(lines), len(want), got.stderr[-2000:]))
+                failed = True
+                continue
+            bad = [(o, w, g) for o, w, g in zip(ops, want, lines) if w != g]
+            if bad:
+                failed = True
+                for o, w, g in bad[:10]:
+                    print("FAIL %s: op %r\n  python  %s\n  capstan %s" % (name, o[:80], w[:200], g[:200]))
+                print("%s: %d of %d operations differ" % (name, len(bad), len(ops)))
+            else:
+                print("pass  collections differential (%s): %d operations agree with the Python model" % (name, len(ops)))
+        sys.exit(1 if failed else 0)
+
+if __name__ == "__main__":
+    main()

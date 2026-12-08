@@ -1,0 +1,63 @@
+// std/core: the vocabulary every standard-library module shares (stdlib lane, STDLIB-V06-PLAN §3).
+//
+//   Result<T, E>   success or a typed error; `?` propagates it (V0.5-DESIGN §5). Defined once, here,
+//                  so the library and programs share one Result and `?` crosses module boundaries.
+//   Ordered<T>     a strict weak order, `less`, for sorting, searching and ordered sets.
+//
+// Impls are given for int, string and Tainted. string and Tainted compare bytes lexicographically
+// (a proper prefix is less), which is a total order on byte strings and needs no locale. Comparing
+// untrusted text gives a bool and changes no trust. A type may have one Ordered impl in a program
+// (V0.5-DESIGN §3), so programs must not declare their own for these three types.
+//
+// Until module visibility and the std root land (T1), a program loads this file by listing it.
+
+// The result of an operation that can fail: Ok(value) or Err(error). Error types are per area
+// (STDLIB-V06-PLAN §4); `?` does no conversion, so converting between them is explicit.
+enum Result < T, E > { Ok(T value), Err(E error) }
+
+// A strict weak order: less is irreflexive and transitive, and "neither less" is an equivalence.
+// Two values are equivalent (the same set element, say) when neither is less than the other.
+interface Ordered < T > {
+    bool less(T self, T other);
+}
+
+impl Ordered < int > for int {
+    bool less(int self, int other) { return self < other; }
+}
+
+impl Ordered < string > for string {
+    bool less(string self, string other) {
+        int n = self.len();
+        if (other.len() < n) { n = other.len(); }
+        for (int i = 0; i < n; i += 1) {
+            if (self.at(i) != other.at(i)) { return self.at(i) < other.at(i); }
+        }
+        return self.len() < other.len();
+    }
+}
+
+impl Ordered < Tainted > for Tainted {
+    bool less(Tainted self, Tainted other) {
+        int n = self.len();
+        if (other.len() < n) { n = other.len(); }
+        for (int i = 0; i < n; i += 1) {
+            if (self.at(i) != other.at(i)) { return self.at(i) < other.at(i); }
+        }
+        return self.len() < other.len();
+    }
+}
+
+// Whether a is less than b under their order. (Interface methods are called inside constrained
+// generics; this lets any code compare two values of an Ordered type.)
+bool core_less < T: Ordered < T >> (T a, T b) { return a.less(b); }
+
+// Whether a and b are equivalent under their order.
+bool core_same < T: Ordered < T >> (T a, T b) { return !a.less(b) && !b.less(a); }
+
+// Whether r is Ok.
+bool core_is_ok < T, E > (Result < T, E > r) {
+    match (r) {
+        case Ok(_v) { return true; }
+        case Err(_e) { return false; }
+    }
+}

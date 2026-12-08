@@ -1,0 +1,154 @@
+// Tests for lib/std/core.cap and lib/std/collections.cap. Run with
+//   bin/capstan test --strict lib/std/core.cap lib/std/collections.cap tests/std/collections_tests.cap
+// tests/std/collections_diff.py adds a differential comparison with Python on random operations.
+
+// A record with a key to sort by and a tag to check stability.
+struct Rec { int key; int tag; }
+impl Ordered < Rec > for Rec {
+    bool less(Rec self, Rec other) { return self.key < other.key; }
+}
+
+Result < int, string > half(int v) {
+    if (v % 2 != 0) { return Result.Err("odd"); }
+    return Result.Ok(v / 2);
+}
+
+Result < int, string > quarter(int v) {
+    int h = half(v)?;
+    return half(h);
+}
+
+List<int> ints(string digits) {
+    List<int> xs = new List<int>();
+    for (int i = 0; i < digits.len(); i += 1) { xs.push(digits.at(i) - 48); }
+    return xs;
+}
+
+string digits(List<int> xs) {
+    List<string> parts = new List<string>();
+    for (int i = 0; i < xs.len(); i += 1) { parts.push(int_to_str(xs[i])); }
+    return join(parts, "");
+}
+
+test "core: Result propagates with ? and the orders are lexicographic" {
+    assert(core_is_ok(quarter(8)));
+    assert(!core_is_ok(quarter(6)));
+    match (quarter(12)) {
+        case Ok(v) { assert(v == 3); }
+        case Err(_e) { assert(false); }
+    }
+    assert(core_less("abc", "abd"));
+    assert(core_less("ab", "abc"));
+    assert(!core_less("abc", "ab"));
+    assert(!core_less("abc", "abc"));
+    assert(core_less("", "a"));
+    assert(core_less(taint("Z"), taint("a")));          // bytes, not locale order
+    assert(core_same("x", "x"));
+    assert(!core_same(1, 2));
+}
+
+test "sort is correct and stable" {
+    List<int> xs = ints("5318274690");
+    coll_sort(xs);
+    assert(digits(xs) == "0123456789");
+    assert(coll_is_sorted(xs));
+    List<int> e = new List<int>();
+    coll_sort(e);
+    assert(e.len() == 0);
+    List<int> one = ints("7");
+    coll_sort(one);
+    assert(one[0] == 7);
+    List<Rec> rs = new List<Rec>();
+    for (int i = 0; i < 40; i += 1) { rs.push(new Rec{key: (i * 7) % 5, tag: i}); }
+    coll_sort(rs);
+    for (int i = 1; i < rs.len(); i += 1) {
+        assert(rs[i - 1].key <= rs[i].key);
+        if (rs[i - 1].key == rs[i].key) { assert(rs[i - 1].tag < rs[i].tag); }
+    }
+    List<string> ws = new List<string>();
+    ws.push("pear"); ws.push("apple"); ws.push("fig"); ws.push("apple");
+    coll_sort(ws);
+    assert(join(ws, ",") == "apple,apple,fig,pear");
+}
+
+test "sort handles every length up to 70 and reverse input" {
+    for (int n = 0; n <= 70; n += 1) {
+        List<int> xs = new List<int>();
+        for (int i = 0; i < n; i += 1) { xs.push(n - i); }
+        coll_sort(xs);
+        assert(xs.len() == n);
+        assert(coll_is_sorted(xs));
+        if (n > 0) { assert(xs[0] == 1); assert(xs[n - 1] == n); }
+    }
+}
+
+test "searching sorted lists" {
+    List<int> xs = ints("1335579");
+    assert(coll_lower_bound(xs, 0) == 0);
+    assert(coll_lower_bound(xs, 3) == 1);
+    assert(coll_lower_bound(xs, 4) == 3);
+    assert(coll_lower_bound(xs, 9) == 6);
+    assert(coll_lower_bound(xs, 10) == 7);
+    assert(coll_find_sorted(xs, 5) == 3);
+    assert(coll_find_sorted(xs, 6) == -1);
+    assert(coll_find_sorted(new List<int>(), 1) == -1);
+    assert(digits(coll_dedup_sorted(xs)) == "13579");
+}
+
+test "sets add, find and remove, and stay balanced" {
+    if (let s = coll_set_new < int > (1000)) {
+        for (int i = 0; i < 500; i += 1) { assert(s.add((i * 37) % 500) == SET_ADDED); }
+        assert(s.size() == 500);
+        assert(s.add(5) == SET_PRESENT);
+        assert(s.valid());
+        assert(s.has(0));
+        assert(s.has(499));
+        assert(!s.has(500));
+        for (int i = 0; i < 500; i += 2) { assert(s.remove(i)); }
+        assert(!s.remove(0));
+        assert(s.size() == 250);
+        assert(s.valid());
+        List<int> items = s.items();
+        assert(items.len() == 250);
+        assert(items[0] == 1);
+        assert(items[249] == 499);
+        assert(coll_is_sorted(items));
+    } else {
+        assert(false);
+    }
+}
+
+test "a set refuses to grow past its capacity" {
+    if (let s = coll_set_new < string > (2)) {
+        assert(s.add("a") == SET_ADDED);
+        assert(s.add("b") == SET_ADDED);
+        assert(s.add("c") == SET_FULL);
+        assert(s.add("a") == SET_PRESENT);
+        assert(s.size() == 2);
+        assert(s.remove("a"));
+        assert(s.add("c") == SET_ADDED);
+    } else {
+        assert(false);
+    }
+    if (let _s = coll_set_new < int > (0)) { assert(false); }
+    if (let _s = coll_set_new < int > (COLL_MAX_CAPACITY + 1)) { assert(false); }
+}
+
+test "queues are first in, first out and bounded" {
+    if (let q = coll_queue_new < int > (3)) {
+        assert(q.push(1));
+        assert(q.push(2));
+        assert(q.push(3));
+        assert(!q.push(4));
+        if (let v = q.pop()) { assert(v == 1); } else { assert(false); }
+        assert(q.push(4));
+        if (let v = q.pop()) { assert(v == 2); } else { assert(false); }
+        if (let v = q.pop()) { assert(v == 3); } else { assert(false); }
+        if (let v = q.pop()) { assert(v == 4); } else { assert(false); }
+        if (let _v = q.pop()) { assert(false); }
+        assert(q.size() == 0);
+    } else {
+        assert(false);
+    }
+    if (let _q = coll_queue_new < int > (0)) { assert(false); }
+}

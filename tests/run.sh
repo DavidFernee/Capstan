@@ -578,6 +578,22 @@ else
   bad "Bosun bounded storage kernel" "$out"
 fi
 
+section "std/core and std/collections: Result, Ordered, sorting, searching, Set and Queue (lib/std/)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/std/core.cap" "$ROOT/lib/std/collections.cap" "$ROOT/tests/std/collections_tests.cap" 2>&1)"; then
+  ok "std/collections: $(tail -n 1 <<<"$out")"
+else
+  bad "std/collections tests" "$out"
+fi
+# Random set, queue and sort operations against a Python model; the native backend on Linux x86-64.
+coll_native=""
+if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then coll_native="--native"; fi
+# shellcheck disable=SC2086  # coll_native is empty or one word
+if out="$(python3 -I "$ROOT/tests/std/collections_diff.py" "$ROOT" $coll_native 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "std/collections differential test" "$out"
+fi
+
 section "chronometer: monotonic clock, durations, deadlines and embargoes (lib/chronometer/)"
 if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/chronometer/chronometer.cap" "$ROOT/tests/chronometer/chronometer_tests.cap" 2>&1)"; then
   ok "chronometer: $(tail -n 1 <<<"$out")"
