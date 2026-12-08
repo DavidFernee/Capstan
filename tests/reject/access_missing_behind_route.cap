@@ -1,0 +1,12 @@
+// expect: sensitive struct Note has no access block
+// spec: decl.route auth.policy
+// CWE-863: behind a route, every sensitive struct states who may read, write and delete it.
+struct Request { string user; int id; }
+struct HomeArgs { string user; }
+public policy Anyone(string user) { return true; }
+HomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }
+public struct Page { string title; }
+Page home(string user) { return new Page{title: "Home"}; }
+route GET "/" public policy Anyone load load_home handle home;
+sensitive struct Note { string owner; string text; }
+int main() { return 0; }
