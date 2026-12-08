@@ -1,0 +1,18 @@
+// expect: a second access block for Doc
+// spec: auth.policy
+// CWE-863: one block per struct, so there is one place to review.
+enum Role { Member, Admin }
+struct User { int id; string name; int org; Role role; }
+sensitive struct Doc { int id; int owner; int org; Map<bool> editors; string body; }
+access Doc(User u, Doc d) {
+    read: u.org == d.org && (u.id == d.owner || u.role == Role.Admin || d.editors.has(u.name));
+    write: u.org == d.org && u.id == d.owner;
+    delete: false;
+}
+access Doc(User u, Doc d) {
+    read: u.org == d.org && (u.id == d.owner || u.role == Role.Admin || d.editors.has(u.name));
+    write: u.org == d.org && u.id == d.owner;
+    delete: false;
+}
+
+int main() { return 0; }
