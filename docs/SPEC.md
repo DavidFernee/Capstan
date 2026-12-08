@@ -137,32 +137,49 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
 ```java
 struct Box<T> { T value; T get() { return self.value; } }
 struct Pair<A, B> { A first; B second; }
+enum Result<T, E> { Ok(T value), Err(E error) }
 T first_of<T>(List<T> xs, T fallback) { if (xs.len() == 0) { return fallback; } return xs[0]; }
 
 Box<int> b = new Box<int>{value: 41};
 Pair<string, int> p = new Pair<string, int>{first: "a", second: 1};
-string s = first_of<string>(names, "nobody");
+string s = first_of(names, "nobody");     // first_of<string>, inferred
 ```
 
-- A struct or function may declare up to 8 type parameters after its name. A generic struct's
-  methods are generic in the struct's parameters. Enums, policies and constants are not generic.
-- A generic is used only with type arguments: `Box<int>`, `new Box<int>{...}`, `first_of<int>(...)`.
-  Type arguments at calls are not inferred yet. In an expression, `name<...>(` is a generic call
+- A struct, enum or function may declare up to 8 type parameters after its name. A generic
+  struct's methods are generic in the struct's parameters. Policies and constants are not generic.
+- A value of a generic enum names its instance, `Option<string>.Some("ada")`, or leaves it to
+  inference, `Option.Some("ada")`; `match` is unchanged (`case Some(v)`).
+- A generic type is written with its type arguments: `Box<int>`, `new Box<int>{...}`. At a call
+  they may be left out when the call's value arguments determine every type parameter, consistently
+  (V0.5-DESIGN.md section 2): `first_of(names, "nobody")`. The type the result is expected to have
+  does not count, so `List<int> e = empty();` is an error; write `empty<int>()`. Inference sees the
+  types of literals, locals, parameters, fields, method and function results, collection
+  operations and common builtins. An enum value may also take its type arguments from its payload
+  or from the type it is expected to have (a declaration, an assignment, a `return`, a parameter):
+  `Option<int> o = Option.None;`. In an expression, `name<...>(` is a generic call
   only if every token between the brackets is a type word, a capitalised identifier, `<`, `>`, `,`
   or `?`; otherwise `<` and `>` are comparisons, so `f(a < b, c > (d))` is unchanged.
 - **Instantiation.** Before any other check, every use is instantiated into an ordinary
   declaration named after its type arguments: `Box<int>` is the struct `Box__int` (its method
-  `get` is `Box__int__get`), `first_of<string>` is the function `first_of__string`. Diagnostics
-  use these names. Every instance is then checked, and compiled by either backend, exactly as if
+  `get` is `Box__int__get`), `Result<int, string>` is the enum `Result__int__string`,
+  `first_of<string>` is the function `first_of__string`. Diagnostics
+  write them as written in source (`Box<int>`, `Box<int>.get`). Every instance is then checked, and compiled by either backend, exactly as if
   it had been written by hand, so every rule in this reference applies to it: a type argument
   keeps its meaning (`Box<Tainted>` holds untrusted text, `Box<Secret>` a credential), a
   `Grant` or a linear value cannot be stored through a type argument, and the modifiers of a
   generic struct (`sensitive`, `opaque`, `public`, `linear`, `lockable`, private fields) apply to
   every instance. An instance belongs to the file that declares the generic, for `private`.
-- A generic declaration that is never instantiated is parsed but not checked.
+- **Checked once for every T.** Each generic is also checked with every type parameter standing
+  for a type that supports only what all types support: it can be stored, passed, returned,
+  wrapped in `T?` and kept in collections, but not combined with `+` or other operators, compared,
+  printed, constructed or given fields. So a generic's body is valid for every type argument,
+  errors are reported in the generic itself (naming `T`), and a generic that is never used is
+  still checked. Instances are then also checked as written out, so rules that depend on the
+  actual type (a `Grant`, a linear value, `Tainted`) still apply to each use.
 - A type parameter cannot be constructed (`new T{...}`) or called.
 - An instance whose name is already declared, or that two different instantiations would share,
-  is an error. At most 1,024 instances, and type arguments nested at most 8 deep: a generic that
+  is an error. At most 256 instances of each generic (4,096 in all), and type arguments nested at
+  most 32 deep (V0.5-DESIGN.md section 4): a generic that
   instantiates itself with a larger type (`grow<List<T>>` inside `grow<T>`) is `error[CWE-400]`.
 
 ## Proposed reference values and object identity
