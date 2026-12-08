@@ -494,6 +494,12 @@ Node parse_primary(Parser p) {
         advance(p);
         if (at(p, "<")) {
             int end = type_args_end(p, 0);
+            if (end > 0 && at_k(p, end, ".")) {
+                // `Result<int, string>.Ok(1)`: a value of a generic enum's instance.
+                Node genum = tok_node(N_VAR, t.s, t);
+                parse_type_args(p, genum);
+                return genum;
+            }
             if (end > 0 && at_k(p, end, "(")) {
                 Node gcall = tok_node(N_CALL, t.s, t);
                 Node holder = mk_node(N_BLOCK, t.file, t.line);
@@ -791,6 +797,8 @@ Node parse_decl(Parser p) {
         }
         advance(p);
         en.s = expect_ident(p);
+        List<Node> etp = parse_type_params(p);
+        for (int ep = 0; ep < etp.len(); ep += 1) { en.kids.push(etp[ep]); }
         expect(p, "{");
         while (!at(p, "}") && !is_eof(p)) {
             Node v = node_here(p, N_VARIANT);

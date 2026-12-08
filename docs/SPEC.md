@@ -137,6 +137,7 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
 ```java
 struct Box<T> { T value; T get() { return self.value; } }
 struct Pair<A, B> { A first; B second; }
+enum Result<T, E> { Ok(T value), Err(E error) }
 T first_of<T>(List<T> xs, T fallback) { if (xs.len() == 0) { return fallback; } return xs[0]; }
 
 Box<int> b = new Box<int>{value: 41};
@@ -144,15 +145,18 @@ Pair<string, int> p = new Pair<string, int>{first: "a", second: 1};
 string s = first_of<string>(names, "nobody");
 ```
 
-- A struct or function may declare up to 8 type parameters after its name. A generic struct's
-  methods are generic in the struct's parameters. Enums, policies and constants are not generic.
+- A struct, enum or function may declare up to 8 type parameters after its name. A generic
+  struct's methods are generic in the struct's parameters. Policies and constants are not generic.
+- A value of a generic enum names its instance: `Option<string>.Some("ada")`,
+  `Result<int, string>.Err("bad")`; `match` is unchanged (`case Some(v)`).
 - A generic is used only with type arguments: `Box<int>`, `new Box<int>{...}`, `first_of<int>(...)`.
   Type arguments at calls are not inferred yet. In an expression, `name<...>(` is a generic call
   only if every token between the brackets is a type word, a capitalised identifier, `<`, `>`, `,`
   or `?`; otherwise `<` and `>` are comparisons, so `f(a < b, c > (d))` is unchanged.
 - **Instantiation.** Before any other check, every use is instantiated into an ordinary
   declaration named after its type arguments: `Box<int>` is the struct `Box__int` (its method
-  `get` is `Box__int__get`), `first_of<string>` is the function `first_of__string`. Diagnostics
+  `get` is `Box__int__get`), `Result<int, string>` is the enum `Result__int__string`,
+  `first_of<string>` is the function `first_of__string`. Diagnostics
   use these names. Every instance is then checked, and compiled by either backend, exactly as if
   it had been written by hand, so every rule in this reference applies to it: a type argument
   keeps its meaning (`Box<Tainted>` holds untrusted text, `Box<Secret>` a credential), a

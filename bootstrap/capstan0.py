@@ -337,6 +337,7 @@ class Parser:
         if self.at("enum"):
             self.p += 1
             name = self.ident()
+            self.skip_type_params()
             self.eat("{")
             variants = []
             while not self.at("}"):
@@ -633,6 +634,9 @@ class Parser:
         if tk.kind == "id":
             self.p += 1
             end = self.type_args_end(0)
+            if end > 0 and self.at(".", end):
+                self.skip_type_args()
+                return ("var", tk.text)
             if end > 0 and self.at("(", end):
                 self.skip_type_args()
                 return ("call", tk.text, self.args())

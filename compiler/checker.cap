@@ -2537,7 +2537,7 @@ const int MAX_GENERIC_DEPTH = 8;
 
 struct Mono {
     Ctx ctx;
-    Map<Node> gstructs;          // generic struct name -> declaration
+    Map<Node> gstructs;          // generic struct and enum name -> declaration
     Map<Node> gfns;              // generic function (and generic-struct method) name -> declaration
     Map<string> made;            // instance name -> structural key of its arguments
     Map<int> concrete;           // names of non-generic declarations
@@ -2720,7 +2720,7 @@ string instantiate_struct(Mono m, Node at, string name, List<Type> args) {
         }
         return inst;
     }
-    error_at(m.ctx, at, "CAP-GENERIC", "'" + name + "' is not a generic struct; it takes no type arguments");
+    error_at(m.ctx, at, "CAP-GENERIC", "'" + name + "' is not a generic struct or enum; it takes no type arguments");
     return name;
 }
 
@@ -2748,7 +2748,7 @@ void mono_type(Mono m, Node at, Type t) {
             t.name = instantiate_struct(m, at, t.name, t.args);
             t.args = new List<Type>();
         } else if (m.gstructs.has(t.name)) {
-            error_at(m.ctx, at, "CAP-GENERIC", "generic struct '" + t.name + "' needs type arguments, for example " + t.name + "<int>");
+            error_at(m.ctx, at, "CAP-GENERIC", "generic type '" + t.name + "' needs type arguments, for example " + t.name + "<int>");
         }
     }
 }
@@ -2791,11 +2791,17 @@ void mono_node(Mono m, Node n, int depth) {
             error_at(m.ctx, n, "CAP-GENERIC", "generic struct '" + n.s + "' needs type arguments, for example new " + n.s + "<int>{...}");
         }
     }
+    if (n.k == N_VAR && has_type_args(n)) {
+        List<Type> eargs = take_type_args(m, n);
+        n.s = instantiate_struct(m, n, n.s, eargs);
+    } else if (n.k == N_VAR && m.gstructs.has(n.s)) {
+        error_at(m.ctx, n, "CAP-GENERIC", "generic enum '" + n.s + "' needs type arguments, for example " + n.s + "<int>.Variant(...)");
+    }
     for (int k = 0; k < n.kids.len(); k += 1) { mono_node(m, n.kids[k], depth + 1); }
 }
 
 bool is_generic_decl(Node d) {
-    return (d.k == N_STRUCT || d.k == N_FN) && type_param_count(d) > 0;
+    return (d.k == N_STRUCT || d.k == N_FN || d.k == N_ENUM) && type_param_count(d) > 0;
 }
 
 // Rewrites decls in place: generic declarations are replaced by their instances.
@@ -2814,7 +2820,7 @@ void monomorphise(Ctx ctx, List<Node> decls) {
                     if (seen[a] == seen[b]) { error_at(ctx, d, "CAP-GENERIC", "type parameter '" + seen[a] + "' is declared twice"); }
                 }
             }
-            if (d.k == N_STRUCT) { m.gstructs.set(d.s, d); } else { m.gfns.set(d.s, d); }
+            if (d.k == N_FN) { m.gfns.set(d.s, d); } else { m.gstructs.set(d.s, d); }
         } else {
             if (d.s != "") { m.concrete.set(d.s, 1); }
             m.out.push(d);
