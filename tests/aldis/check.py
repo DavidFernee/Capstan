@@ -85,6 +85,14 @@ def chain(ck, n):
     return mks, ck
 
 
+T_PN, T_N, T_KEM_TARGET, T_RATCHET_PUB, T_RATCHET_CT, T_RATCHET_EK = 0x1A, 0x1B, 0x1C, 0x29, 0x2A, 0x2B
+
+
+def p5_header(dh, pn, n, target, ct, ek):
+    return (enc(T_LABEL, b"Aldis-v1-P5") + enc(T_RATCHET_PUB, dh) + enc(T_PN, u64(pn)) + enc(T_N, u64(n))
+            + enc(T_KEM_TARGET, target) + enc(T_RATCHET_CT, ct) + enc(T_RATCHET_EK, ek))
+
+
 def expected():
     d = [pat(48, v) for v in (1, 2, 3, 4)]
     ss, th = pat(32, 5), pat(48, 6)
@@ -100,6 +108,13 @@ def expected():
         "KAT_P5_MK3_LAST": mks[2][:8].hex(),
         "KAT_TRANSCRIPT_OPK": hashlib.sha384(transcript(True, T_PQOPK)).hexdigest(),
         "KAT_TRANSCRIPT_NO_OPK": hashlib.sha384(transcript(False, T_PQLR)).hexdigest(),
+        "KAT_P5_ROOT": hkdf384(pat(48, 1), pat(48, 2), b"Aldis-v1-P5-RK", 128).hex(),
+        "KAT_P5_ROOT_PQ": hkdf384(pat(48, 1), pat(48, 2) + pat(32, 3), b"Aldis-v1-P5-RK", 128).hex(),
+        "KAT_P5_MESSAGE_KEY": hkdf384(bytes(48), pat(48, 4), b"Aldis-v1-P5-AEAD", 32).hex(),
+        "KAT_P5_HKA": hkdf384(bytes(48), pat(48, 5), b"Aldis-v1-P5-HKA", 32).hex(),
+        "KAT_P5_NHKB": hkdf384(bytes(48), pat(48, 5), b"Aldis-v1-P5-NHKB", 32).hex(),
+        "KAT_P5_KEM_TARGET": hashlib.sha384(enc(T_IK_KEM, pat(1568, 6))).hexdigest(),
+        "KAT_P5_HEADER": hashlib.sha384(p5_header(pat(96, 10), 3, 1000, pat(48, 7), pat(1568, 8), pat(1568, 9))).hexdigest(),
         "KAT_RECORD_MESSAGE": hashlib.sha384(record_message(pat(48, 90), T_SPK, 7, 1900000000, pat(96, 91))).hexdigest(),
     }
 
@@ -119,9 +134,9 @@ def check_kats(model):
     return found, bad
 
 
-LIB = ["bytes", "encoding", "schedule", "validate", "prekeys", "handshake"]
+LIB = ["bytes", "encoding", "schedule", "validate", "prekeys", "handshake", "ratchet"]
 # test program -> the agreement it links: the double, or the library's fail-closed function.
-PROGRAMS = {"p4_kat.cap": "double", "p4_handshake.cap": "double", "p4_fail_closed.cap": "library"}
+PROGRAMS = {"p4_kat.cap": "double", "p4_handshake.cap": "double", "p4_fail_closed.cap": "library", "p5_kat.cap": "double", "p5_ratchet.cap": "double"}
 
 
 def run_programs(capstan):
