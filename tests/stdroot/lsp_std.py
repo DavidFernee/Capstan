@@ -32,6 +32,14 @@ fails = []
 d = diagnostics(["--stdlib", lib], src)
 if d:
     fails.append("with --stdlib, a program importing std modules has diagnostics: %r" % d)
+dc = open(os.path.join(root, "tests", "stdroot", "uses_declassify.cap")).read()
+d = diagnostics(["--stdlib", lib], dc)
+if d:
+    fails.append("a std module's declassify is reported in the editor: %r" % d)
+pd = open(os.path.join(root, "tests", "stdroot", "program_declassify.cap")).read()
+d = diagnostics(["--stdlib", lib], pd)
+if not any("declassify() is reserved" in x for x in d):
+    fails.append("a program's declassify is not refused in the editor: %r" % d)
 d = diagnostics([], src)
 if not any("import std needs the standard library" in x for x in d):
     fails.append("without --stdlib, import std is not reported: %r" % d)
@@ -41,4 +49,4 @@ if not any("standard-library module name" in x for x in d):
 if fails:
     print("FAIL " + "\n".join(fails))
     sys.exit(1)
-print("ok the language server resolves import std through --stdlib, and refuses it without one")
+print("ok the language server resolves import std through --stdlib, refuses it without one, and allows declassify only in std modules")

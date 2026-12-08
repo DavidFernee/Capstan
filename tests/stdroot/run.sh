@@ -44,7 +44,24 @@ expect_err "a missing module is reported on its import" "cannot read imported fi
 expect_err "--stdlib needs a directory" "--stdlib needs a directory" "$C" check "$D/uses_std.cap" --stdlib
 expect_err "stage 0 refuses a bad module name too" "CWE-22" $PY "$ROOT/bootstrap/capstan0.py" --stdlib "$LIB" "$T/bad.py" "$D/bad_name.cap"
 
-# 6. The environment cannot choose the library: nothing but --stdlib sets it.
+# 6. declassify: the library may (with a literal reason), a program may not, and a library file
+#    listed directly rather than loaded through the std root may not either.
+out=$("$C" build --release --strict --stdlib "$LIB" -o "$T/dc.c" "$D/uses_declassify.cap" 2>&1) &&
+  "$CC" -O2 -std=gnu11 -w -I"$ROOT/runtime" "$T/dc.c" -o "$T/dc" 2>&1 && gotd=$("$T/dc")
+check "declassify in a std module: trusted hex of untrusted bytes, accepted by --release --strict" \
+  $([[ "${gotd:-}" == "417a00" && -z "$out" ]]; echo $?) "$out ${gotd:-}"
+expect_err "a program cannot call declassify (CWE-20)" "declassify() is reserved for the standard library" "$C" check --stdlib "$LIB" "$D/program_declassify.cap"
+expect_err "declassify needs a literal reason, even in the library" "needs its reason as a string literal" "$C" check --stdlib "$LIB" "$D/bad_reason.cap"
+expect_err "a library file listed directly, not through the std root, cannot declassify" "declassify() is reserved" "$C" check "$LIB/hexer.cap" "$D/program_declassify.cap"
+if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
+  out=$("$C" native --stdlib "$LIB" --rt "$ROOT/lib/native/rt.cap" -o "$T/dc-n" "$D/uses_declassify.cap" 2>&1) &&
+    chmod 700 "$T/dc-n" && gotdn=$("$T/dc-n")
+  check "declassify through the native backend" $([[ "${gotdn:-}" == "417a00" ]]; echo $?) "$out ${gotdn:-}"
+fi
+out=$($PY "$ROOT/bootstrap/capstan0.py" --stdlib "$LIB" "$T/dc0.py" "$D/uses_declassify.cap" 2>&1) && gotd0=$($PY "$T/dc0.py")
+check "stage 0 runs declassify the same way" $([[ "${gotd0:-}" == "417a00" ]]; echo $?) "$out ${gotd0:-}"
+
+# 7. The environment cannot choose the library: nothing but --stdlib sets it.
 out=$(CAPSTAN_STDLIB=/nonexistent STDLIB=/nonexistent "$C" check --stdlib "$LIB" "$D/uses_std.cap" 2>&1)
 check "the environment does not change where the library is read from" $? "$out"
 

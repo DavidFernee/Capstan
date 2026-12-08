@@ -976,6 +976,7 @@ Ctx check_doc(Server srv, Doc doc, List<string> names, List<int> at_line, List<i
     CompileBudget budget = new_compile_budget();
     List<Node> decls = new List<Node>();
     List<Tainted> loaded = new List<Tainted>();
+    List<int> std_indices = new List<int>();
     List<Tainted> queue = new List<Tainted>();
     List<string> qname = new List<string>();
     List<int> qfile = new List<int>();
@@ -1010,6 +1011,9 @@ Ctx check_doc(Server srv, Doc doc, List<string> names, List<int> at_line, List<i
         int index = ctx.files.len();
         ctx.files.push(name);
         names.push(name);
+        // T1: a file read through the std root may use declassify.
+        int sp = LSP_STD_SCHEME.len();
+        if (uri.len() > sp && uri.slice(0, sp) == taint(LSP_STD_SCHEME)) { std_indices.push(index); }
         // Where this file's diagnostics are shown in the document: the root-level import.
         if (ofile <= 0) {
             at_line.push(oline);
@@ -1080,6 +1084,7 @@ Ctx check_doc(Server srv, Doc doc, List<string> names, List<int> at_line, List<i
             if (decls[m].k == N_FN && decls[m].s == "main") { has_main = true; }
         }
         Checker c = new_checker(ctx);
+        for (int k = 0; k < std_indices.len(); k += 1) { c.std_files.set(int_to_str(std_indices[k]), 1); }
         check_program(c, decls, has_main);
     }
     return ctx;

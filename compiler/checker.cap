@@ -28,6 +28,7 @@ struct Checker {
     int next_binding_id;        // unique within this checked compilation
     string fn_name;             // the function being checked; "" in tests and policies
     List<Node> held;            // K1.2: paths whose lock is held (enclosing locking blocks)
+    Map<int> std_files;         // T1: indices of the files loaded through the std root
 }
 
 Type ty_of(Node n) {
@@ -2091,7 +2092,7 @@ List<string> builtin_names() {
     b.push("print"); b.push("println"); b.push("int_to_str"); b.push("char_str"); b.push("read_file");
     b.push("read_line"); b.push("write_file"); b.push("write_html_file"); b.push("write_log_file"); b.push("write_csv_file"); b.push("args"); b.push("exit"); b.push("join"); b.push("assert");
     b.push("url"); b.push("validate_ident"); b.push("validate_int"); b.push("escape_c"); b.push("escape_html"); b.push("escape_log");
-    b.push("trust"); b.push("taint"); b.push("sql_query"); b.push("run"); b.push("secret_env"); b.push("secret_eq");
+    b.push("trust"); b.push("declassify"); b.push("taint"); b.push("sql_query"); b.push("run"); b.push("secret_env"); b.push("secret_eq");
     b.push("hash"); b.push("hash_verify"); b.push("hash_password"); b.push("verify_password"); b.push("needs_rehash");
     b.push("os_random_bytes"); b.push("seachest_fail_closed"); b.push("seachest_process_flags");
     b.push("seachest_code_block"); b.push("seachest_code_digest"); b.push("seachest_clock_ns"); b.push("seachest_jitter_steps");
@@ -2575,6 +2576,22 @@ Type check_call(Checker c, Node e) {
             expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), f + "() maximum");
         }
         return mk_wrap(TY_OPT, mk_type(TY_INT));
+    }
+    if (f == "declassify") {
+        // T1 (David, 8 December 2026): the standard library's audited declassification. Only a
+        // file the driver loaded through the std root may use it; a program cannot, and its own
+        // trust() is reported and refused in release builds. Each use states its reason.
+        if (!c.std_files.has(int_to_str(e.file))) {
+            error_at(c.ctx, e, "CWE-20", "declassify() is reserved for the standard library (files loaded with import std); a program states its trust with trust(), which every build reports");
+        }
+        want_args(c, e, 0, 2, f);
+        if (n == 2) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_TAINT), "declassify()");
+            if (!is_literal_str(e.kids[1]) || e.kids[1].n == 0) {
+                error_at(c.ctx, e, "CWE-20", "declassify() needs its reason as a string literal");
+            }
+        }
+        return mk_type(TY_STR);
     }
     if (f == "trust") {
         want_args(c, e, 0, 2, f);
@@ -3208,7 +3225,7 @@ Checker new_checker(Ctx ctx) {
         scopes: new List<Map<Type>>(), depth: 0, ret: mk_type(TY_VOID), loops: 0,
         in_test: false, in_policy: false, denials: new Map<int>(), asserts: 0,
         used: new List<Map<int>>(), decl_at: new List<Map<Node>>(), enums: new Map<Node>(), privileged: false, next_binding_id: 1, fn_name: "",
-        held: new List<Node>()
+        held: new List<Node>(), std_files: new Map<int>()
     };
 }
 

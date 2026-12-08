@@ -313,6 +313,9 @@ int compile(Ctx ctx, string cmd, List<string> paths, string rt_path, string map_
     List<string> queue = new List<string>();
     List<int> from_file = new List<int>();
     List<int> from_line = new List<int>();
+    // T1: the paths queued by import std, and the file indices they load as (declassify).
+    Map<int> std_paths = new Map<int>();
+    List<int> std_indices = new List<int>();
     for (int q = 0; q < paths.len(); q += 1) {
         queue.push(paths[q]);
         from_file.push(-1);
@@ -346,6 +349,7 @@ int compile(Ctx ctx, string cmd, List<string> paths, string rt_path, string map_
         loaded.set(path, 1);
         int index = ctx.files.len();
         ctx.files.push(path);
+        if (std_paths.has(path)) { std_indices.push(index); }
         if (budget.files >= MAX_IMPORT_FILES) {
             ctx.sources.push(taint(""));
             budget.exhausted = true;
@@ -381,6 +385,7 @@ int compile(Ctx ctx, string cmd, List<string> paths, string rt_path, string map_
                             error_at(ctx, d, "", "import std needs the standard library's directory: run through bin/capstan, or pass --stdlib DIR");
                         } else {
                             queue.push(stdlib + name + ".cap");
+                            std_paths.set(stdlib + name + ".cap", 1);
                             from_file.push(index);
                             from_line.push(d.line);
                         }
@@ -410,6 +415,7 @@ int compile(Ctx ctx, string cmd, List<string> paths, string rt_path, string map_
     }
 
     Checker c = new_checker(ctx);
+    for (int k = 0; k < std_indices.len(); k += 1) { c.std_files.set(int_to_str(std_indices[k]), 1); }
     check_program(c, decls, cmd == "build" || cmd == "native");
     print_diags(ctx);
     int errors = error_count(ctx);

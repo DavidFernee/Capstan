@@ -1,0 +1,16 @@
+// A fixture standard-library module that declassifies: hexadecimal of untrusted bytes is
+// trusted text, because its alphabet is 0-9a-f whatever the input. The hex is built as Tainted
+// (taint_char keeps provenance) and declassified once, as a whole, with its reason.
+int hex_digit(int v) {
+    if (v < 10) { return 48 + v; }
+    return 87 + v;
+}
+
+string hex_of(Tainted t) {
+    List<Tainted> parts = new List<Tainted>();
+    for (int i = 0; i < t.len(); i += 1) {
+        int b = t.at(i);
+        parts.push(taint_char(hex_digit(b >> 4)) + taint_char(hex_digit(b & 15)));
+    }
+    return declassify(join(parts, ""), "hex digits of the input: the alphabet is 0-9a-f whatever the bytes");
+}
