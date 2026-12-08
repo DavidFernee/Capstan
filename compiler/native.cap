@@ -2178,6 +2178,7 @@ void call_prelude(NGen g, string f, int nargs) { tcall(g, fn_label(g, f), nargs)
 // Builtins implemented in lib/native/rt.cap, and how many extra location words they take.
 string prelude_builtin(string f) {
     if (f == "validate_ident") { return "rt_validate_ident"; }
+    if (f == "url") { return "rt_url"; }
     if (f == "validate_int") { return "rt_validate_int"; }
     if (f == "escape_c") { return "rt_escape_c"; }
     if (f == "escape_log") { return "rt_escape_log"; }
@@ -2821,6 +2822,78 @@ void k_halt(NGen g, int code) {
     nhex(g, "eb fc");          // jmp halt
 }
 
+// mov r32, dword [base + disp]: zero-extends into the 64-bit register (rax..rdi only).
+void load32(NGen g, int dst, int base, int disp) {
+    nb(g, 139);
+    mem(g, dst, base, disp);
+}
+
+// H0-C1: before anything touches memory above the page tables, check through a bounded view
+// that the boot information is a PVH start_info (version 1 or later, so it carries a memory
+// map) and that one usable-RAM entry of its map covers [NX_TEXT_BASE, NK_REGION +
+// NK_REGION_BYTES), the whole fixed layout. rbp holds the start_info address. Both the
+// structure and the map must lie in (0, NX_TEXT_BASE), below the image (QEMU puts them in the
+// first 64 KiB, the map as low as 0x5a8), and the map may
+// have at most 128 entries; otherwise nothing in them is read. Entries are assumed not to
+// overlap (a reserved range nested inside the chosen RAM entry would be used anyway); QEMU's
+// maps do not overlap. Uses no stack. On failure,
+// print `msg` (an address from k_message) and stop with exit code 4.
+void emit_kernel_memmap_check(NGen g, int msg) {
+    int bad = new_label(g);
+    int ok = new_label(g);
+    int each = new_label(g);
+    int next = new_label(g);
+    nhex(g, "89 ed");                        // mov ebp, ebp: clear the upper half
+    // start_info (56 bytes) lies in (0, NX_TEXT_BASE).
+    alu_ri(g, 7, RBP, 0);
+    jcc_l(g, CC_E, bad);
+    alu_ri(g, 7, RBP, NX_TEXT_BASE - 56);
+    jcc_l(g, CC_A, bad);
+    load32(g, RAX, RBP, 0);                  // magic
+    alu_ri(g, 7, RAX, 862897528);            // 0x336ec578
+    jcc_l(g, CC_NE, bad);
+    load32(g, RAX, RBP, 4);                  // version: 1 adds the memory map
+    alu_ri(g, 7, RAX, 1);
+    jcc_l(g, CC_B, bad);
+    load32(g, RCX, RBP, 48);                 // memmap_entries: 1 to 128
+    alu_ri(g, 7, RCX, 0);
+    jcc_l(g, CC_E, bad);
+    alu_ri(g, 7, RCX, 128);
+    jcc_l(g, CC_A, bad);
+    load(g, RSI, RBP, 40);                   // memmap_paddr
+    alu_ri(g, 7, RSI, 0);
+    jcc_l(g, CC_E, bad);
+    mov_ri(g, RAX, 24);                      // the map's size: 24 bytes an entry
+    imul_rr(g, RAX, RCX);
+    mov_ri(g, RDX, NX_TEXT_BASE);
+    op_rr(g, 41, RDX, RAX);                  // rdx = NX_TEXT_BASE - size
+    op_rr(g, 57, RSI, RDX);                  // the map ends at or below NX_TEXT_BASE
+    jcc_l(g, CC_A, bad);
+    // Look for a usable-RAM entry (type 1) with addr <= NX_TEXT_BASE and
+    // size >= top - addr (no overflow: addr is bounded first).
+    bind(g, each);
+    load32(g, RAX, RSI, 16);                 // type
+    alu_ri(g, 7, RAX, 1);
+    jcc_l(g, CC_NE, next);
+    load(g, RAX, RSI, 0);                    // addr
+    alu_ri(g, 7, RAX, NX_TEXT_BASE);
+    jcc_l(g, CC_A, next);
+    load(g, RDX, RSI, 8);                    // size
+    mov_ri(g, RDI, NK_REGION + NK_REGION_BYTES);
+    op_rr(g, 41, RDI, RAX);                  // rdi = top - addr
+    op_rr(g, 57, RDX, RDI);
+    jcc_l(g, CC_AE, ok);
+    bind(g, next);
+    alu_ri(g, 0, RSI, 24);
+    alu_ri(g, 5, RCX, 1);
+    jcc_l(g, CC_NE, each);
+    bind(g, bad);
+    mov_ri(g, RSI, msg);
+    k_print_loop(g);
+    k_halt(g, 4);
+    bind(g, ok);
+}
+
 // The kernel image's entry, emitted first: a PVH note naming the 32-bit entry, the entry
 // itself (serial set-up, CPU check, page tables, long mode), a GDT, an exception handler and
 // the 64-bit entry, which builds the IDT and a Linux-shaped initial stack (argc 0, no
@@ -2837,6 +2910,7 @@ void emit_kernel_entry(NGen g) {
     // 32-bit protected mode, paging off, interrupts off (the PVH boot ABI).
     g.k_entry = g.code.len();
     patch32(g.code, note_entry_at, k_addr(g.k_entry));
+    nhex(g, "89 dd");                        // mov ebp, ebx: the PVH start_info address
     int s = g.code.len();
     nhex(g, "fa fc");                        // cli; cld
     // COM1: 115200 baud, 8 data bits, no parity, one stop bit, FIFO on.
@@ -2930,6 +3004,7 @@ void emit_kernel_entry(NGen g) {
     nb64(g, NK_IDT);
     patch32(g.code, nocpu_ref, k_message(g, "Helm: this CPU lacks long mode or no-execute; halted\n"));
     int exc_msg = k_message(g, "Helm: CPU exception; halted\n");
+    int mem_msg = k_message(g, "Helm: no PVH memory map with RAM from 4 MiB to 768 MiB; halted\n");
 
     // Every CPU exception: report and stop with exit code 3. Nothing is resumed.
     int handler = k_addr(g.code.len());
@@ -2942,6 +3017,10 @@ void emit_kernel_entry(NGen g) {
     nhex(g, "66 b8 10 00");                  // mov ax, 0x10
     nhex(g, "8e d8 8e c0 8e d0");            // ds, es, ss
     nhex(g, "31 c0 8e e0 8e e8");            // fs, gs = 0
+    // The stack pointer and the IDT come first, so that an exception or NMI from here on
+    // reaches the handler instead of triple-faulting (no IDT) or double-faulting (an unusable
+    // rsp, which the PVH ABI leaves undefined). Neither writes above the page tables except
+    // through the CPU's exception frame, and the handler needs no stack.
     mov_ri(g, RSP, NK_STACK_TOP);
     // The IDT: 32 interrupt gates (selector 0x08, present, type 0xE), all to `handler`.
     int gate = (handler & 65535) + 8 * 65536 + 142 * 1099511627776 + ((handler / 65536) & 65535) * 281474976710656;
@@ -2958,6 +3037,7 @@ void emit_kernel_entry(NGen g) {
     jcc_l(g, CC_NE, fill);
     mov_ri(g, RAX, idtr);
     nhex(g, "0f 01 18");                     // lidt [rax]
+    emit_kernel_memmap_check(g, mem_msg);
     // The stack _start expects: argc = 0, argv's terminator, envp's terminator.
     mov_ri(g, RAX, 0);
     push_r(g, RAX);

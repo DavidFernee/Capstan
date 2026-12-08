@@ -18,6 +18,42 @@
       },
       "uses": []
     },
+    "AES-256-KW": {
+      "cast": "SEACHEST_CAST_KW",
+      "implementation": [
+        "aes.cap",
+        "kw.cap"
+      ],
+      "registration": [
+        "ACVP-AES-KW"
+      ],
+      "standards": [
+        "FIPS197",
+        "SP800-38F"
+      ],
+      "strength": {
+        "bits": 256
+      },
+      "uses": []
+    },
+    "CTR_DRBG": {
+      "cast": "SEACHEST_CAST_DRBG",
+      "implementation": [
+        "aes.cap",
+        "drbg.cap"
+      ],
+      "registration": [
+        "ctrDRBG"
+      ],
+      "standards": [
+        "FIPS197",
+        "SP800-90Ar1"
+      ],
+      "strength": {
+        "bits": 256
+      },
+      "uses": []
+    },
     "ECDSA": {
       "cast": "SEACHEST_CAST_ECDSA",
       "curves": [
@@ -100,26 +136,6 @@
         "bits": 112
       },
       "uses": [
-        "SHA2-256",
-        "SHA2-512"
-      ]
-    },
-    "HMAC_DRBG": {
-      "cast": "SEACHEST_CAST_DRBG",
-      "implementation": [
-        "drbg.cap"
-      ],
-      "registration": [
-        "hmacDRBG"
-      ],
-      "standards": [
-        "SP800-90Ar1"
-      ],
-      "strength": {
-        "bits": 256
-      },
-      "uses": [
-        "HMAC-SHA2",
         "SHA2-256",
         "SHA2-512"
       ]
@@ -389,14 +405,20 @@
     ],
     "version": "0.3.0"
   },
-  "retired": {},
+  "retired": {
+    "HMAC_DRBG": {
+      "reason": "superseded",
+      "replacement": "CTR_DRBG",
+      "retired": "2026-12-08"
+    }
+  },
   "schema": "seachest-policy/2",
   "services": {
     "aead": {
       "algorithms": [
         "AES-256-GCM",
-        "ENTROPY",
-        "HMAC_DRBG"
+        "CTR_DRBG",
+        "ENTROPY"
       ],
       "bounds": {
         "aadBytesMax": {
@@ -452,8 +474,8 @@
     "aead-key": {
       "algorithms": [
         "AES-256-GCM",
-        "ENTROPY",
-        "HMAC_DRBG"
+        "CTR_DRBG",
+        "ENTROPY"
       ],
       "bounds": {
         "keyBytes": {
@@ -470,6 +492,28 @@
         "seachest_aead_key_import"
       ],
       "keyPurpose": "authenticated-encryption"
+    },
+    "aead-wrap": {
+      "algorithms": [
+        "AES-256-GCM",
+        "AES-256-KW"
+      ],
+      "bounds": {
+        "wrappedBytes": {
+          "limit": {
+            "constant": "SEACHEST_WRAPPED_KEY_BYTES",
+            "value": 48
+          },
+          "refuse": "!=",
+          "subject": "wrapped.len()",
+          "unit": "bytes"
+        }
+      },
+      "functions": [
+        "seachest_aead_key_wrap",
+        "seachest_aead_key_unwrap"
+      ],
+      "keyPurpose": null
     },
     "digest": {
       "algorithms": [
@@ -603,10 +647,10 @@
     },
     "kem": {
       "algorithms": [
+        "CTR_DRBG",
         "ENTROPY",
         "HKDF",
         "HMAC-SHA2",
-        "HMAC_DRBG",
         "KAS-ECC-SSC",
         "ML-KEM-1024",
         "SHA2-256",
@@ -681,10 +725,10 @@
     "kem-aead": {
       "algorithms": [
         "AES-256-GCM",
+        "CTR_DRBG",
         "ENTROPY",
         "HKDF",
         "HMAC-SHA2",
-        "HMAC_DRBG",
         "KAS-ECC-SSC",
         "ML-KEM-1024",
         "SHA2-256",
@@ -729,10 +773,10 @@
     },
     "kem-key": {
       "algorithms": [
+        "CTR_DRBG",
         "ENTROPY",
         "HKDF",
         "HMAC-SHA2",
-        "HMAC_DRBG",
         "KAS-ECC-SSC",
         "ML-KEM-1024",
         "SHA2-256",
@@ -784,9 +828,9 @@
     },
     "mac-key": {
       "algorithms": [
+        "CTR_DRBG",
         "ENTROPY",
         "HMAC-SHA2",
-        "HMAC_DRBG",
         "SHA2-256",
         "SHA2-384",
         "SHA2-512"
@@ -845,9 +889,8 @@
     },
     "open": {
       "algorithms": [
+        "CTR_DRBG",
         "ENTROPY",
-        "HMAC-SHA2",
-        "HMAC_DRBG",
         "SHA2-256",
         "SHA2-512"
       ],
@@ -998,8 +1041,8 @@
     },
     "random": {
       "algorithms": [
-        "ENTROPY",
-        "HMAC_DRBG"
+        "CTR_DRBG",
+        "ENTROPY"
       ],
       "bounds": {
         "outputBytesMax": {
@@ -1028,10 +1071,11 @@
     "self-test": {
       "algorithms": [
         "AES-256-GCM",
+        "AES-256-KW",
+        "CTR_DRBG",
         "ECDSA",
         "HKDF",
         "HMAC-SHA2",
-        "HMAC_DRBG",
         "KAS-ECC-SSC",
         "ML-DSA-87",
         "ML-KEM-1024",
@@ -1052,9 +1096,9 @@
     },
     "sign": {
       "algorithms": [
+        "CTR_DRBG",
         "ECDSA",
         "ENTROPY",
-        "HMAC_DRBG",
         "ML-DSA-87",
         "SHA2-256",
         "SHA2-384",
@@ -1122,9 +1166,9 @@
     },
     "signing-key": {
       "algorithms": [
+        "CTR_DRBG",
         "ECDSA",
         "ENTROPY",
-        "HMAC_DRBG",
         "ML-DSA-87",
         "SHA2-256",
         "SHA2-384",
@@ -1200,17 +1244,18 @@
       ],
       "keyPurpose": null,
       "stateOnly": [
-        "HMAC_DRBG"
+        "CTR_DRBG"
       ]
     },
     "test-handles": {
       "algorithms": [
         "AES-256-GCM",
+        "AES-256-KW",
+        "CTR_DRBG",
         "ECDSA",
         "ENTROPY",
         "HKDF",
         "HMAC-SHA2",
-        "HMAC_DRBG",
         "KAS-ECC-SSC",
         "ML-DSA-87",
         "ML-KEM-1024",
@@ -1274,6 +1319,39 @@
       ],
       "keyPurpose": null
     },
+    "wrap-key": {
+      "algorithms": [
+        "AES-256-KW",
+        "CTR_DRBG",
+        "ENTROPY"
+      ],
+      "bounds": {
+        "keyBytes": {
+          "limit": {
+            "literal": 32
+          },
+          "refuse": "!=",
+          "subject": "key.len()",
+          "unit": "bytes"
+        },
+        "wrappedBytes": {
+          "limit": {
+            "constant": "SEACHEST_WRAPPED_KEY_BYTES",
+            "value": 48
+          },
+          "refuse": "!=",
+          "subject": "wrapped.len()",
+          "unit": "bytes"
+        }
+      },
+      "functions": [
+        "seachest_wrap_key_generate",
+        "seachest_wrap_key_import",
+        "seachest_wrap_key_wrap",
+        "seachest_wrap_key_unwrap"
+      ],
+      "keyPurpose": "key-wrapping"
+    },
     "zeroise": {
       "algorithms": [],
       "bounds": {},
@@ -1282,12 +1360,13 @@
         "seachest_mac_key_zeroise",
         "seachest_aead_key_zeroise",
         "seachest_signing_key_zeroise",
-        "seachest_kem_key_zeroise"
+        "seachest_kem_key_zeroise",
+        "seachest_wrap_key_zeroise"
       ],
       "keyPurpose": null,
       "stateOnly": [
-        "ENTROPY",
-        "HMAC_DRBG"
+        "CTR_DRBG",
+        "ENTROPY"
       ]
     }
   },
@@ -1335,6 +1414,10 @@
     "SP800-38D": {
       "revision": "SP 800-38D (2007)",
       "title": "Galois/Counter Mode (GCM) and GMAC"
+    },
+    "SP800-38F": {
+      "revision": "SP 800-38F (2012)",
+      "title": "Recommendation for Block Cipher Modes of Operation: Methods for Key Wrapping"
     },
     "SP800-56Ar3": {
       "revision": "SP 800-56A Rev. 3 (2018)",

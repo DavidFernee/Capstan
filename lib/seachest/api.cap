@@ -17,7 +17,7 @@
 // - Secret and private keys live only in opaque key structs. Callers can pass them to
 //   services and zeroise them, never read them. Shared secrets from key establishment
 //   only ever go through a KDF (§4); the caller receives the derived key.
-// - Randomness comes only from the module's HMAC_DRBG (SHA-512). seachest_open() seeds
+// - Randomness comes only from the module's CTR_DRBG (AES-256). seachest_open() seeds
 //   it from the entropy source: Seachest's own CPU-jitter noise source (jitter.cap),
 //   calibrated to the timer when the handle opens, through the SP 800-90B start-up and
 //   continuous health tests and SHA-512 conditioning (entropy.cap). The DRBG is reseeded
@@ -42,6 +42,7 @@ import "kdf.cap";
 import "drbg.cap";
 import "entropy.cap";
 import "gcm.cap";
+import "kw.cap";
 import "ecdsa.cap";
 import "mlkem.cap";
 import "mldsa.cap";
@@ -116,6 +117,17 @@ const int SEACHEST_MAX_CONTEXT = 255;
 const int SEACHEST_GCM_MAX_USES = 4294967296;
 const int SEACHEST_KEYGEN_TRIES = 64;
 
+// Wrapped keys (SP 800-38F KW under an AES-256 key-wrapping key). The payload is an 8-byte
+// header, then the key: "SC", format version 1, the key's type, four zero bytes. KW
+// authenticates the header with the key, so a wrapped key cannot be unwrapped as another
+// type of key or lose its open-only restriction. 8 + 32 bytes of payload wrap to 48 bytes.
+const int SEACHEST_WRAPPED_KEY_BYTES = 48;
+const int SEACHEST_WRAP_HEADER_BYTES = 8;
+const int SEACHEST_WRAP_FORMAT = 1;
+const int SEACHEST_WRAP_TYPE_AEAD = 1;
+const int SEACHEST_WRAP_TYPE_AEAD_OPEN_ONLY = 2;
+const int SEACHEST_WRAP_TYPE_WRAP_KEY = 3;
+
 // --- Self-tests: one bit per algorithm ----------------------------------------------
 
 const int SEACHEST_CAST_SHA256 = 1;
@@ -130,15 +142,16 @@ const int SEACHEST_CAST_ECDSA = 256;
 const int SEACHEST_CAST_ECDH = 512;
 const int SEACHEST_CAST_MLKEM = 1024;
 const int SEACHEST_CAST_MLDSA = 2048;
-const int SEACHEST_CAST_ALL = 4095;
-const int SEACHEST_CAST_COUNT = 12;
+const int SEACHEST_CAST_KW = 4096;
+const int SEACHEST_CAST_ALL = 8191;
+const int SEACHEST_CAST_COUNT = 13;
 
 // Test-only flags for seachest_open_for_failure_test: make every pairwise consistency
 // test fail; feed a stuck noise source into the entropy start-up test.
-const int SEACHEST_FAIL_PCT = 4096;
-const int SEACHEST_FAIL_ENTROPY = 8192;
+const int SEACHEST_FAIL_PCT = 8192;
+const int SEACHEST_FAIL_ENTROPY = 16384;
 // Test-only: when this handle fails, the failure is process-wide, as for a real handle.
-const int SEACHEST_FAIL_PROCESS = 16384;
+const int SEACHEST_FAIL_PROCESS = 32768;
 // seachest_fail_from's cause for a test handle refusing its own set-up (bad known-answer
 // entropy or nonce): a caller's mistake, not a self-test failure, so it stays local.
 const int SEACHEST_FAIL_LOCAL = -1;
@@ -230,7 +243,17 @@ opaque struct SeachestKemKey {
     SeachestModule owner;
 }
 
+// An AES-256 key-wrapping key (SP 800-38F KW): it wraps and unwraps the module's own keys,
+// never caller bytes, so a wrapped key comes back only as an opaque key.
+opaque struct SeachestWrapKey {
+    List<int> key;
+    bool live;
+    bool approved;
+    SeachestModule owner;
+}
+
 enum SeachestMacKeyResult { Ok(SeachestMacKey key, bool approved), Error(string reason) }
+enum SeachestWrapKeyResult { Ok(SeachestWrapKey key, bool approved), Error(string reason) }
 enum SeachestAeadKeyResult { Ok(SeachestAeadKey key, bool approved), Error(string reason) }
 enum SeachestSigningKeyResult { Ok(SeachestSigningKey key, bool approved), Error(string reason) }
 enum SeachestKemKeyResult { Ok(SeachestKemKey key, bool approved), Error(string reason) }
@@ -288,7 +311,7 @@ private bool seachest_integrity_test(SeachestModule m, bool again) {
 // Start the entropy source with startup (its start-up test samples) and instantiate the
 // DRBG from conditioned entropy; a health-test failure enters the error state.
 private void seachest_seed(SeachestModule m, List<int> startup) {
-    if (!seachest_ready(m, SEACHEST_CAST_DRBG | SEACHEST_CAST_HMAC | SEACHEST_CAST_SHA512)) { return; }
+    if (!seachest_ready(m, SEACHEST_CAST_DRBG | SEACHEST_CAST_SHA512)) { return; }
     bool started = sc_entropy_startup(m.entropy, startup);
     sc_ct_wipe(startup);
     if (!started) {
@@ -336,7 +359,7 @@ SeachestModule seachest_open_known_answer_test(List<int> entropy, List<int> nonc
 SeachestModule seachest_open_for_failure_test(int casts) {
     List<int> e = new List<int>();
     for (int i = 0; i < 48; i += 1) { e.push(i); }
-    SeachestModule m = seachest_open_known_answer_test(e, sc_hmac_copy(e));
+    SeachestModule m = seachest_open_known_answer_test(e, sc_ct_copy(e));
     m.corrupt = casts & (SEACHEST_CAST_ALL | SEACHEST_FAIL_PCT | SEACHEST_FAIL_ENTROPY | SEACHEST_FAIL_PROCESS);
     if ((casts & SEACHEST_FAIL_ENTROPY) != 0) {
         // A stuck noise source: 1,024 equal samples must fail the start-up test.
@@ -469,7 +492,7 @@ SeachestMacKeyResult seachest_mac_key_import(SeachestModule m, int alg, List<int
     if (!seachest_ready(m, SEACHEST_CAST_HMAC | seachest_sha2_cast(alg))) { return SeachestMacKeyResult.Error(m.reason); }
     if (key.len() < SEACHEST_MIN_MAC_KEY || key.len() > SEACHEST_MAX_MAC_KEY) { return SeachestMacKeyResult.Error("HMAC key must be 14..1024 bytes"); }
     if (!seachest_bytes_valid(key)) { return SeachestMacKeyResult.Error("key is not a list of bytes"); }
-    return SeachestMacKeyResult.Ok(new SeachestMacKey{alg: alg, tag_len: alg / 8, key: sc_hmac_copy(key), live: true, approved: seachest_approved(m), owner: m}, seachest_approved(m));
+    return SeachestMacKeyResult.Ok(new SeachestMacKey{alg: alg, tag_len: alg / 8, key: sc_ct_copy(key), live: true, approved: seachest_approved(m), owner: m}, seachest_approved(m));
 }
 
 // Import an HMAC key whose tags are truncated to tag_len bytes (16 up to the hash's
@@ -587,7 +610,7 @@ SeachestAeadKeyResult seachest_aead_key_import(SeachestModule m, List<int> key) 
     if (!seachest_ready(m, SEACHEST_CAST_GCM)) { return SeachestAeadKeyResult.Error(m.reason); }
     if (key.len() != 32) { return SeachestAeadKeyResult.Error("AES-256 key must be 32 bytes"); }
     if (!seachest_bytes_valid(key)) { return SeachestAeadKeyResult.Error("key is not a list of bytes"); }
-    return SeachestAeadKeyResult.Ok(new SeachestAeadKey{key: sc_hmac_copy(key), uses: 0, live: true, approved: seachest_approved(m), generated: false, open_only: false, owner: m}, seachest_approved(m));
+    return SeachestAeadKeyResult.Ok(new SeachestAeadKey{key: sc_ct_copy(key), uses: 0, live: true, approved: seachest_approved(m), generated: false, open_only: false, owner: m}, seachest_approved(m));
 }
 
 // Encrypt and authenticate plaintext (at most 64 MiB) with associated data aad (at most
@@ -630,6 +653,110 @@ SeachestBytes seachest_aead_open(SeachestModule m, SeachestAeadKey key, List<int
 }
 
 void seachest_aead_key_zeroise(SeachestAeadKey key) {
+    sc_ct_wipe(key.key);
+    key.live = false;
+}
+
+// --- Key wrapping (AES-256 KW, SP 800-38F) ---------------------------------------------
+//
+// For keys at rest: a key-wrapping key (KEK) wraps the module's AES-256-GCM keys and other
+// KEKs into 48-byte blobs that may be stored anywhere, and unwraps them back into opaque
+// keys. Unwrapping checks the blob's integrity in constant time and fails closed: a blob
+// that is altered, truncated, wrapped under another KEK or of another type of key gives an
+// error and no key. Destroying the KEK (seachest_wrap_key_zeroise, or losing the hardware
+// key it came from) makes every blob wrapped under it unreadable. Whoever holds the KEK's
+// bytes can unwrap the blobs outside the module, so keys stay opaque only under a KEK the
+// module generated or that never leaves protected hardware.
+
+// Generate a 32-byte key-wrapping key from the DRBG.
+SeachestWrapKeyResult seachest_wrap_key_generate(SeachestModule m) {
+    if (!seachest_ready(m, SEACHEST_CAST_KW | SEACHEST_CAST_DRBG)) { return SeachestWrapKeyResult.Error(m.reason); }
+    List<int> key = seachest_draw(m, 32);
+    if (key.len() != 32) { return SeachestWrapKeyResult.Error(seachest_draw_reason(m)); }
+    return SeachestWrapKeyResult.Ok(new SeachestWrapKey{key: key, live: true, approved: seachest_approved(m), owner: m}, seachest_approved(m));
+}
+
+// Import a 32-byte key-wrapping key, for example one released by a hardware key store.
+SeachestWrapKeyResult seachest_wrap_key_import(SeachestModule m, List<int> key) {
+    if (!seachest_ready(m, SEACHEST_CAST_KW)) { return SeachestWrapKeyResult.Error(m.reason); }
+    if (key.len() != 32) { return SeachestWrapKeyResult.Error("key-wrapping key must be 32 bytes"); }
+    if (!seachest_bytes_valid(key)) { return SeachestWrapKeyResult.Error("key is not a list of bytes"); }
+    return SeachestWrapKeyResult.Ok(new SeachestWrapKey{key: sc_ct_copy(key), live: true, approved: seachest_approved(m), owner: m}, seachest_approved(m));
+}
+
+// Wrap an AES-256-GCM key under kek: 48 bytes. An open-only key stays open-only when it is
+// unwrapped.
+SeachestBytes seachest_aead_key_wrap(SeachestModule m, SeachestWrapKey kek, SeachestAeadKey key) {
+    if (!seachest_ready(m, SEACHEST_CAST_KW)) { return SeachestBytes.Error(m.reason); }
+    string refused = seachest_key_refusal(m, kek.owner, kek.live);
+    if (refused != "") { return SeachestBytes.Error(refused); }
+    string inner = seachest_key_refusal(m, key.owner, key.live);
+    if (inner != "") { return SeachestBytes.Error(inner); }
+    int kind = SEACHEST_WRAP_TYPE_AEAD;
+    if (key.open_only) { kind = SEACHEST_WRAP_TYPE_AEAD_OPEN_ONLY; }
+    return seachest_wrap_raw(m, kek, kind, key.key, key.approved);
+}
+
+// Unwrap an AES-256-GCM key that seachest_aead_key_wrap wrapped under kek. The key comes back
+// as an imported key: it opens with approval, and seals, but its seals are not approved,
+// because the module cannot count invocations a key made before it was wrapped (as for
+// seachest_aead_key_import). A key wrapped open-only comes back open-only.
+SeachestAeadKeyResult seachest_aead_key_unwrap(SeachestModule m, SeachestWrapKey kek, List<int> wrapped) {
+    if (!seachest_ready(m, SEACHEST_CAST_KW | SEACHEST_CAST_GCM)) { return SeachestAeadKeyResult.Error(m.reason); }
+    string refused = seachest_key_refusal(m, kek.owner, kek.live);
+    if (refused != "") { return SeachestAeadKeyResult.Error(refused); }
+    if (wrapped.len() != SEACHEST_WRAPPED_KEY_BYTES) { return SeachestAeadKeyResult.Error("wrapped key must be 48 bytes"); }
+    if (!seachest_bytes_valid(wrapped)) { return SeachestAeadKeyResult.Error("wrapped key is not a list of bytes"); }
+    match (sc_kw_unwrap(kek.key, false, wrapped)) {
+        case Ok(payload) {
+            int kind = seachest_wrap_header_type(payload);
+            if (kind != SEACHEST_WRAP_TYPE_AEAD && kind != SEACHEST_WRAP_TYPE_AEAD_OPEN_ONLY) {
+                sc_ct_wipe(payload);
+                return SeachestAeadKeyResult.Error("wrapped key is not an AES-256-GCM key");
+            }
+            List<int> key = seachest_slice(payload, SEACHEST_WRAP_HEADER_BYTES, payload.len());
+            sc_ct_wipe(payload);
+            bool approved = kek.approved && seachest_approved(m);
+            return SeachestAeadKeyResult.Ok(new SeachestAeadKey{key: key, uses: 0, live: true, approved: approved, generated: false, open_only: kind == SEACHEST_WRAP_TYPE_AEAD_OPEN_ONLY, owner: m}, approved);
+        }
+        case Fail(why) { return SeachestAeadKeyResult.Error(why); }
+    }
+}
+
+// Wrap the key-wrapping key key under kek (a key hierarchy: for example a device key wrapping
+// a database key, or a recovery key wrapping the device key): 48 bytes.
+SeachestBytes seachest_wrap_key_wrap(SeachestModule m, SeachestWrapKey kek, SeachestWrapKey key) {
+    if (!seachest_ready(m, SEACHEST_CAST_KW)) { return SeachestBytes.Error(m.reason); }
+    string refused = seachest_key_refusal(m, kek.owner, kek.live);
+    if (refused != "") { return SeachestBytes.Error(refused); }
+    string inner = seachest_key_refusal(m, key.owner, key.live);
+    if (inner != "") { return SeachestBytes.Error(inner); }
+    return seachest_wrap_raw(m, kek, SEACHEST_WRAP_TYPE_WRAP_KEY, key.key, key.approved);
+}
+
+// Unwrap a key-wrapping key that seachest_wrap_key_wrap wrapped under kek.
+SeachestWrapKeyResult seachest_wrap_key_unwrap(SeachestModule m, SeachestWrapKey kek, List<int> wrapped) {
+    if (!seachest_ready(m, SEACHEST_CAST_KW)) { return SeachestWrapKeyResult.Error(m.reason); }
+    string refused = seachest_key_refusal(m, kek.owner, kek.live);
+    if (refused != "") { return SeachestWrapKeyResult.Error(refused); }
+    if (wrapped.len() != SEACHEST_WRAPPED_KEY_BYTES) { return SeachestWrapKeyResult.Error("wrapped key must be 48 bytes"); }
+    if (!seachest_bytes_valid(wrapped)) { return SeachestWrapKeyResult.Error("wrapped key is not a list of bytes"); }
+    match (sc_kw_unwrap(kek.key, false, wrapped)) {
+        case Ok(payload) {
+            if (seachest_wrap_header_type(payload) != SEACHEST_WRAP_TYPE_WRAP_KEY) {
+                sc_ct_wipe(payload);
+                return SeachestWrapKeyResult.Error("wrapped key is not a key-wrapping key");
+            }
+            List<int> key = seachest_slice(payload, SEACHEST_WRAP_HEADER_BYTES, payload.len());
+            sc_ct_wipe(payload);
+            bool approved = kek.approved && seachest_approved(m);
+            return SeachestWrapKeyResult.Ok(new SeachestWrapKey{key: key, live: true, approved: approved, owner: m}, approved);
+        }
+        case Fail(why) { return SeachestWrapKeyResult.Error(why); }
+    }
+}
+
+void seachest_wrap_key_zeroise(SeachestWrapKey key) {
     sc_ct_wipe(key.key);
     key.live = false;
 }
@@ -971,6 +1098,33 @@ private string seachest_key_refusal(SeachestModule m, SeachestModule owner, bool
     return "";
 }
 
+// KW of header || key under kek (the caller has checked the module state and both keys).
+private SeachestBytes seachest_wrap_raw(SeachestModule m, SeachestWrapKey kek, int kind, List<int> key, bool key_approved) {
+    List<int> payload = new List<int>();
+    payload.push(83);
+    payload.push(67);
+    payload.push(SEACHEST_WRAP_FORMAT);
+    payload.push(kind);
+    for (int i = 0; i < 4; i += 1) { payload.push(0); }
+    for (int j = 0; j < key.len(); j += 1) { payload.push(key[j]); }
+    ScKwResult r = sc_kw_wrap(kek.key, false, payload);
+    sc_ct_wipe(payload);
+    match (r) {
+        case Ok(wrapped) { return SeachestBytes.Ok(wrapped, kek.approved && key_approved && seachest_approved(m)); }
+        case Fail(why) { return SeachestBytes.Error(why); }
+    }
+}
+
+// The key type in an unwrapped payload's header, or 0 if the header is not one this
+// release writes (the payload has passed KW's integrity check, so its contents are public
+// to this decision: a wrong type is the caller's mistake, not an attack on the key). The
+// payload is always 40 bytes: the callers refuse any wrapped text but 48 bytes.
+private int seachest_wrap_header_type(List<int> payload) {
+    if (payload[0] != 83 || payload[1] != 67 || payload[2] != SEACHEST_WRAP_FORMAT) { return 0; }
+    if ((payload[4] | payload[5] | payload[6] | payload[7]) != 0) { return 0; }
+    return payload[3];
+}
+
 private bool seachest_bytes_valid(List<int> bytes) {
     int bad = 0;
     for (int i = 0; i < bytes.len(); i += 1) { bad = bad | (bytes[i] & ~0xFF); }
@@ -1292,10 +1446,11 @@ private string seachest_cast_name(int bit) {
     if (bit == SEACHEST_CAST_HKDF) { return "HKDF"; }
     if (bit == SEACHEST_CAST_PBKDF2) { return "PBKDF2"; }
     if (bit == SEACHEST_CAST_GCM) { return "AES-256-GCM"; }
-    if (bit == SEACHEST_CAST_DRBG) { return "HMAC_DRBG"; }
+    if (bit == SEACHEST_CAST_DRBG) { return "CTR_DRBG"; }
     if (bit == SEACHEST_CAST_ECDSA) { return "ECDSA"; }
     if (bit == SEACHEST_CAST_ECDH) { return "ECDH"; }
     if (bit == SEACHEST_CAST_MLKEM) { return "ML-KEM"; }
+    if (bit == SEACHEST_CAST_KW) { return "AES-256-KW"; }
     return "ML-DSA";
 }
 
@@ -1312,6 +1467,7 @@ private bool seachest_run_cast(int bit, bool corrupt) {
     if (bit == SEACHEST_CAST_ECDH) { return seachest_cast_ecdh(corrupt); }
     if (bit == SEACHEST_CAST_MLKEM) { return seachest_cast_mlkem(corrupt); }
     if (bit == SEACHEST_CAST_MLDSA) { return seachest_cast_mldsa(corrupt); }
+    if (bit == SEACHEST_CAST_KW) { return seachest_cast_kw(corrupt); }
     return false;
 }
 
@@ -1339,6 +1495,37 @@ private bool seachest_cast_gcm(bool corrupt) {
     }
     sc_ct_wipe(key);
     return sealed_ok && opened_ok;
+}
+
+// AES-256 key wrapping: KW wrap and unwrap (the services' mode), then KWP wrap and unwrap
+// (the same W^-1 and inverse cipher, with KWP's length and padding check). Unwrapping runs
+// the inverse cipher, so this is also its known-answer test.
+private bool seachest_cast_kw(bool corrupt) {
+    List<int> key = sc_hex_bytes(sc_kat_kw_key());
+    List<int> payload = sc_hex_bytes(sc_kat_kw_payload());
+    bool wrapped_ok = false;
+    match (sc_kw_wrap(key, false, payload)) {
+        case Ok(got) { wrapped_ok = seachest_same_bytes(got, sc_kat(sc_kat_kw_wrapped(), corrupt)); }
+        case Fail(_why) { wrapped_ok = false; }
+    }
+    bool unwrapped_ok = false;
+    match (sc_kw_unwrap(key, false, sc_hex_bytes(sc_kat_kw_wrapped()))) {
+        case Ok(got) { unwrapped_ok = seachest_same_bytes(got, payload); }
+        case Fail(_why) { unwrapped_ok = false; }
+    }
+    List<int> short_payload = sc_hex_bytes(sc_kat_kwp_payload());
+    bool padded_ok = false;
+    match (sc_kw_wrap(key, true, short_payload)) {
+        case Ok(got) { padded_ok = seachest_same_bytes(got, sc_hex_bytes(sc_kat_kwp_wrapped())); }
+        case Fail(_why) { padded_ok = false; }
+    }
+    bool unpadded_ok = false;
+    match (sc_kw_unwrap(key, true, sc_hex_bytes(sc_kat_kwp_wrapped()))) {
+        case Ok(got) { unpadded_ok = seachest_same_bytes(got, short_payload); }
+        case Fail(_why) { unpadded_ok = false; }
+    }
+    sc_ct_wipe(key);
+    return wrapped_ok && unwrapped_ok && padded_ok && unpadded_ok;
 }
 
 // ECDSA: sign with a fixed k and compare r and s, then verify, on both curves the module

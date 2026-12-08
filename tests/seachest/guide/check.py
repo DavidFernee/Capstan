@@ -12,17 +12,17 @@ import os, re, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 GUIDE = os.path.join(ROOT, "docs", "seachest", "GUIDE.md")
-CALLS = ["encrypt_example(m);", "sign_example(m);", "kem_example(m);", "kem_seal_example(m);", "mac_example(m);", "password_example();"]
+CALLS = ["encrypt_example(m);", "sign_example(m);", "kem_example(m);", "kem_seal_example(m);", "wrap_example(m);", "mac_example(m);", "password_example();"]
 WANT = ["32 bytes, approved false", "round trip: 14 bytes", "valid: true", "agreed 32 bytes; sender has 32", "opened 14 bytes",
-        "tag valid: true", "stored: 123 characters"]
+        "wrapped key: 48 bytes, unwrapped", "tag valid: true", "stored: 123 characters"]
 
 
 def main():
     capstanc, cc, flags = sys.argv[1], sys.argv[2], sys.argv[3:]
     with open(GUIDE) as f:
         blocks = re.findall(r"```capstan\n(.*?)```", f.read(), re.S)
-    if len(blocks) < 8:
-        print("FAIL expected the guide's 8 capstan blocks, found %d" % len(blocks))
+    if len(blocks) < 9:
+        print("FAIL expected the guide's 9 capstan blocks, found %d" % len(blocks))
         return 1
     tail = '        case Error(why) { println("Seachest refused: " + why); }\n    }\n}'
     if tail not in blocks[0]:

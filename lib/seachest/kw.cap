@@ -1,0 +1,217 @@
+// Seachest internal: AES-256 key wrapping, KW and KWP (NIST SP 800-38F §6.2 and §6.3), with
+// the forward cipher for wrapping and the inverse cipher for unwrapping (ACVP kwCipher
+// "cipher"). Not part of the public API: the API layer checks the module state and the key
+// and calls sc_kw_wrap / sc_kw_unwrap.
+//
+// Bounds (refused with ScKwResult.Fail, never a trap): the key is 32 bytes; a KW payload is
+// a whole number of 8-byte semiblocks, 16 to SC_KW_MAX_PAYLOAD bytes; a KWP payload is 1 to
+// SC_KW_MAX_PAYLOAD bytes; every element is a byte 0..255. SC_KW_MAX_PAYLOAD is 512 bytes
+// (4,096 bits), the largest payload the CAVP registration covers, and far below the
+// standard's limit of 2^54 semiblocks, so the step counter t stays below 2^16.
+//
+// Secret data: the key, the payload, every block that passes through the cipher, and the
+// recovered integrity value A, message length indicator and padding until the integrity
+// check has decided. Public data: the lengths, the wrapped text and the step counter t.
+//
+// Constant time. AES is bitsliced (aes.cap). Unwrapping runs every step of W^-1 whatever the
+// data, then folds the whole integrity check (for KWP, the ICV, the length indicator's range
+// and every padding byte, with masks instead of comparisons) into one accumulator, and
+// branches once on it: pass or fail is public. A failing unwrap returns no part of the
+// payload; the working buffer is wiped before it returns.
+//
+// Wiping: the expanded key, the working buffer and the block scratch are cleared before
+// every return.
+
+import "aes.cap";
+
+const int SC_KW_KEY_BYTES = 32;
+const int SC_KW_SEMIBLOCK = 8;
+const int SC_KW_MIN_PAYLOAD = 16;
+const int SC_KWP_MIN_PAYLOAD = 1;
+const int SC_KW_MAX_PAYLOAD = 512;
+// The integrity check values: ICV1 for KW (§6.2) and the first half of ICV2 for KWP (§6.3).
+const int SC_KW_ICV1_BYTE = 0xA6;
+const int SC_KWP_ICV2 = 0xA65959A6;
+
+// The result of wrap (the wrapped text) or unwrap (the payload), or why it was refused.
+enum ScKwResult { Ok(List<int> bytes), Fail(string reason) }
+
+List<int> sc_kw_zeros(int n) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < n; i += 1) { out.push(0); }
+    return out;
+}
+
+// 0 if every element of b is a byte 0..255, without branching on the contents.
+int sc_kw_not_bytes(List<int> b) {
+    int bad = 0;
+    for (int i = 0; i < b.len(); i += 1) { bad = bad | (b[i] & ~0xFF); }
+    return bad;
+}
+
+void sc_kw_wipe(List<int> b) {
+    for (int i = 0; i < b.len(); i += 1) { b[i] = 0; }
+}
+
+// The wrapping function W (SP 800-38F Algorithm 1) in place on s, which holds n >= 3
+// semiblocks: A = s[0..8), R_i = s[8i..8i+8). In the indexed form of RFC 3394 §2.2.1, which
+// computes the same function: for j = 0..5 and i = 1..n-1, B = CIPH(A || R_i), A = MSB64(B)
+// ^ t with t = (n-1)j + i, R_i = LSB64(B). blk is 16 bytes of scratch.
+bool sc_kw_w(ScAes256 ctx, List<int> s, int n, List<int> blk) {
+    bool ok = true;
+    for (int j = 0; j < 6; j += 1) {
+        for (int i = 1; i < n; i += 1) {
+            for (int k = 0; k < 8; k += 1) {
+                blk[k] = s[k];
+                blk[8 + k] = s[8 * i + k];
+            }
+            ok = sc_aes256_encrypt_blocks(ctx, blk, 0, blk, 0, 1) && ok;
+            int t = (n - 1) * j + i;
+            for (int k2 = 0; k2 < 8; k2 += 1) {
+                s[k2] = blk[k2] ^ ((t >>> (56 - 8 * k2)) & 0xFF);
+                s[8 * i + k2] = blk[8 + k2];
+            }
+        }
+    }
+    sc_kw_wipe(blk);
+    return ok;
+}
+
+// The unwrapping function W^-1 (SP 800-38F Algorithm 2) in place on s (n >= 3 semiblocks):
+// for j = 5..0 and i = n-1..1, B = CIPH^-1((A ^ t) || R_i), A = MSB64(B), R_i = LSB64(B).
+bool sc_kw_w_inv(ScAes256 ctx, List<int> s, int n, List<int> blk) {
+    bool ok = true;
+    for (int j = 5; j >= 0; j -= 1) {
+        for (int i = n - 1; i >= 1; i -= 1) {
+            int t = (n - 1) * j + i;
+            for (int k = 0; k < 8; k += 1) {
+                blk[k] = s[k] ^ ((t >>> (56 - 8 * k)) & 0xFF);
+                blk[8 + k] = s[8 * i + k];
+            }
+            ok = sc_aes256_decrypt_blocks(ctx, blk, 0, blk, 0, 1) && ok;
+            for (int k2 = 0; k2 < 8; k2 += 1) {
+                s[k2] = blk[k2];
+                s[8 * i + k2] = blk[8 + k2];
+            }
+        }
+    }
+    sc_kw_wipe(blk);
+    return ok;
+}
+
+// Why key and a payload of payload_len bytes are refused for wrapping, or "" if they are not.
+string sc_kw_wrap_refusal(List<int> key, bool padded, int payload_len) {
+    if (key.len() != SC_KW_KEY_BYTES) { return "key is not 32 bytes"; }
+    if (payload_len > SC_KW_MAX_PAYLOAD) { return "payload longer than 512 bytes"; }
+    if (padded) {
+        if (payload_len < SC_KWP_MIN_PAYLOAD) { return "KWP payload is empty"; }
+    } else {
+        if (payload_len < SC_KW_MIN_PAYLOAD) { return "KW payload shorter than 16 bytes"; }
+        if (payload_len % SC_KW_SEMIBLOCK != 0) { return "KW payload is not a multiple of 8 bytes"; }
+    }
+    return "";
+}
+
+// Why key and a wrapped text of wrapped_len bytes are refused for unwrapping, or "" if not.
+// The lengths are those of a wrapped payload within the wrap bounds.
+string sc_kw_unwrap_refusal(List<int> key, bool padded, int wrapped_len) {
+    if (key.len() != SC_KW_KEY_BYTES) { return "key is not 32 bytes"; }
+    if (wrapped_len % SC_KW_SEMIBLOCK != 0) { return "wrapped text is not a multiple of 8 bytes"; }
+    if (wrapped_len > SC_KW_MAX_PAYLOAD + SC_KW_SEMIBLOCK) { return "wrapped text longer than 520 bytes"; }
+    if (padded) {
+        if (wrapped_len < 2 * SC_KW_SEMIBLOCK) { return "KWP wrapped text shorter than 16 bytes"; }
+    } else {
+        if (wrapped_len < SC_KW_MIN_PAYLOAD + SC_KW_SEMIBLOCK) { return "KW wrapped text shorter than 24 bytes"; }
+    }
+    return "";
+}
+
+// KW-AE or KWP-AE (SP 800-38F Algorithms 3 and 5): the wrapped text, 8 bytes longer than
+// the payload (KW) or than the payload padded to a multiple of 8 bytes (KWP).
+ScKwResult sc_kw_wrap(List<int> key, bool padded, List<int> payload) {
+    string why = sc_kw_wrap_refusal(key, padded, payload.len());
+    if (why != "") { return ScKwResult.Fail(why); }
+    if ((sc_kw_not_bytes(key) | sc_kw_not_bytes(payload)) != 0) { return ScKwResult.Fail("input is not a list of bytes"); }
+    int plen = payload.len();
+    int semis = (plen + 7) / 8;
+    List<int> s = sc_kw_zeros(8 * (semis + 1));
+    if (padded) {
+        for (int k = 0; k < 4; k += 1) { s[k] = (SC_KWP_ICV2 >>> (24 - 8 * k)) & 0xFF; }
+        for (int k2 = 0; k2 < 4; k2 += 1) { s[4 + k2] = (plen >>> (24 - 8 * k2)) & 0xFF; }
+    } else {
+        for (int k3 = 0; k3 < 8; k3 += 1) { s[k3] = SC_KW_ICV1_BYTE; }
+    }
+    for (int i = 0; i < plen; i += 1) { s[8 + i] = payload[i]; }
+    ScAes256 ctx = sc_aes256_init(key);
+    List<int> blk = sc_kw_zeros(16);
+    bool ok = true;
+    if (semis == 1) {
+        // KWP with at most 8 bytes of payload: one block, C = CIPH(S) (Algorithm 5, step 3).
+        ok = sc_aes256_encrypt_blocks(ctx, s, 0, s, 0, 1);
+    } else {
+        ok = sc_kw_w(ctx, s, semis + 1, blk);
+    }
+    sc_aes256_wipe(ctx);
+    if (!ok) {
+        sc_kw_wipe(s);
+        return ScKwResult.Fail("key schedule refused the key");
+    }
+    return ScKwResult.Ok(s);
+}
+
+// KW-AD or KWP-AD (SP 800-38F Algorithms 4 and 6): the payload, only if the integrity check
+// passes; otherwise Fail("authentication failed") and no part of the payload.
+ScKwResult sc_kw_unwrap(List<int> key, bool padded, List<int> wrapped) {
+    string why = sc_kw_unwrap_refusal(key, padded, wrapped.len());
+    if (why != "") { return ScKwResult.Fail(why); }
+    if ((sc_kw_not_bytes(key) | sc_kw_not_bytes(wrapped)) != 0) { return ScKwResult.Fail("input is not a list of bytes"); }
+    int n = wrapped.len() / 8;
+    List<int> s = sc_kw_zeros(wrapped.len());
+    for (int i = 0; i < wrapped.len(); i += 1) { s[i] = wrapped[i]; }
+    ScAes256 ctx = sc_aes256_init(key);
+    List<int> blk = sc_kw_zeros(16);
+    bool ok = true;
+    if (n == 2) {
+        // Only KWP reaches here (KW needs at least 3 semiblocks): S = CIPH^-1(C).
+        ok = sc_aes256_decrypt_blocks(ctx, s, 0, s, 0, 1);
+    } else {
+        ok = sc_kw_w_inv(ctx, s, n, blk);
+    }
+    sc_aes256_wipe(ctx);
+    // The integrity check, folded into diff without a data-dependent branch.
+    int diff = 0;
+    int mli = 0;
+    if (padded) {
+        for (int k = 0; k < 4; k += 1) { diff = diff | (s[k] ^ ((SC_KWP_ICV2 >>> (24 - 8 * k)) & 0xFF)); }
+        for (int k2 = 0; k2 < 4; k2 += 1) { mli = (mli << 8) | s[4 + k2]; }
+        int cap = 8 * (n - 1);
+        // Valid when cap - 8 < mli <= cap (Algorithm 6, step 4c): both differences
+        // non-negative, read from their sign bits. mli < 2^32, so neither wraps.
+        int low = wrapping_sub(wrapping_sub(mli, cap - 8), 1);
+        int high = wrapping_sub(cap, mli);
+        diff = diff | ((low | high) >>> 63);
+        // Every byte of the last semiblock at or past mli must be zero (step 4d). The
+        // position test is a mask from a sign bit: all ones when idx >= mli.
+        for (int k3 = 0; k3 < 8; k3 += 1) {
+            int idx = cap - 8 + k3;
+            int pad = 0 - (((wrapping_sub(wrapping_sub(mli, idx), 1)) >>> 63) & 1);
+            diff = diff | (s[8 + idx] & pad);
+        }
+    } else {
+        for (int k4 = 0; k4 < 8; k4 += 1) { diff = diff | (s[k4] ^ SC_KW_ICV1_BYTE); }
+    }
+    if (!ok) {
+        sc_kw_wipe(s);
+        return ScKwResult.Fail("key schedule refused the key");
+    }
+    if (diff != 0) {
+        sc_kw_wipe(s);
+        return ScKwResult.Fail("authentication failed");
+    }
+    int plen = wrapped.len() - 8;
+    if (padded) { plen = mli; }
+    List<int> out = sc_kw_zeros(plen);
+    for (int p = 0; p < plen; p += 1) { out[p] = s[8 + p]; }
+    sc_kw_wipe(s);
+    return ScKwResult.Ok(out);
+}

@@ -1,0 +1,5 @@
+- **Typed HTML design (#911, step 2):** `docs/HTML-TYPED-TREE.md` sets out how invalid HTML becomes impossible to write.
+  - `Html<C>` carries a content category, and `html"…"` literals are parsed at compile time in a strict subset of HTML.
+  - Holes are typed by position, and URLs get a `Url` type.
+  - Fragments join only where the content model allows, and sinks take whole documents.
+  - The document also lists the HOL proof obligations and seven implementation stages.

@@ -1,0 +1,1 @@
+- **CWE-863 design:** `docs/architecture/AUTHORISATION-SPECS.md` proposes `access` blocks. A sensitive struct states once who may read, write and delete it, in a small decidable logic. The compiler then proves, in the HOL kernel with counterexamples, that every policy guarding such an effect implies the specification.

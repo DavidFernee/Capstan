@@ -28,7 +28,7 @@ def counting(n, start):
 def run(capstanc, cc, flags):
     with tempfile.TemporaryDirectory() as d:
         c, exe = os.path.join(d, "a.c"), os.path.join(d, "a")
-        subprocess.run([capstanc, "build", "--strict", "-o", c, os.path.join(ROOT, "lib/seachest/api.cap"), os.path.join(HERE, "api_test.cap")], check=True)
+        subprocess.run([capstanc, "build", "--strict", "--seachest-tests", "-o", c, os.path.join(ROOT, "lib/seachest/api.cap"), os.path.join(HERE, "api_test.cap")], check=True)
         subprocess.run([cc] + flags + [c, "-o", exe, "-lm"], check=True)
         return subprocess.run([exe], capture_output=True, text=True, check=True).stdout
 
@@ -66,7 +66,8 @@ def main():
     want("open-two-handles-differ", "true")
     want("open-after", "Seachest 0.3.0 operational=true approved=false random=true []")
     want("entropy-stuck", "Seachest 0.3.0 operational=false approved=false random=false [error state: entropy source failed its start-up health test: repetition count test failed] error error state: entropy source failed its start-up health test: repetition count test failed")
-    names = ["SHA-256", "SHA-384/512", "SHA-3", "HMAC", "HKDF", "PBKDF2", "AES-256-GCM", "HMAC_DRBG", "ECDSA", "ECDH", "ML-KEM", "ML-DSA"]
+    names = ["SHA-256", "SHA-384/512", "SHA-3", "HMAC", "HKDF", "PBKDF2", "AES-256-GCM", "CTR_DRBG", "ECDSA", "ECDH", "ML-KEM", "ML-DSA",
+             "AES-256-KW"]
     for i, n in enumerate(names):
         e = f"error state: {n} self-test failed"
         want(f"cast-fail-{i}", f"false [{e}] then error {e}")
@@ -75,8 +76,8 @@ def main():
         want(f"pct-{which}", "error " + e)
         want(f"pct-{which}-after", f"Seachest 0.3.0 operational=false approved=false random=false [{e}]")
     want("owner-before", "32")
-    want("owner-fail", "error error state: HMAC_DRBG self-test failed")
-    want("owner-key-on-own-handle", "error error state: HMAC_DRBG self-test failed")
+    want("owner-fail", "error error state: CTR_DRBG self-test failed")
+    want("owner-key-on-own-handle", "error error state: CTR_DRBG self-test failed")
     want("owner-key-on-other-handle", "error the key belongs to another module handle")
     want("bound-same-handle", "29")
     want("bound-other-test-handle", "error the key belongs to another module handle")
@@ -135,6 +136,38 @@ def main():
     want("aead-after-zeroise", "error key has been zeroised")
     want("aead-short-key", "error AES-256 key must be 32 bytes")
     want("aead-generated-roundtrip", pt.hex() + " false")
+
+    # Key wrapping: the wrapped AES-256-GCM key unwraps with `cryptography` to the header
+    # ("SC", format 1, type 1, four zero bytes) and the key.
+    from cryptography.hazmat.primitives.keywrap import aes_key_unwrap
+    seen.add("wrap-aead")
+    wrapped, _, flag = got.get("wrap-aead", "").partition(" ")
+    try:
+        if aes_key_unwrap(counting(32, 11), bytes.fromhex(wrapped)) != b"SC\x01\x01\x00\x00\x00\x00" + counting(32, 77) or flag != "false":
+            errors.append("wrap-aead: unwraps to the wrong payload")
+    except Exception as e:
+        errors.append(f"wrap-aead: cryptography cannot unwrap it: {e!r}")
+    stored = b"stored message".hex()
+    auth = "error authentication failed"
+    want("wrap-key-import", "false")
+    want("wrap-aead-deterministic", "true")
+    want("wrap-aead-unwrap", f"false {stored} false")
+    want("wrap-aead-flipped-first", auth)
+    want("wrap-aead-flipped-last", auth)
+    want("wrap-aead-short", "error wrapped key must be 48 bytes")
+    want("wrap-aead-long", "error wrapped key must be 48 bytes")
+    want("wrap-aead-as-wrap-key", "error wrapped key is not a key-wrapping key")
+    want("wrap-aead-other-kek", auth)
+    want("wrap-aead-other-handle", "error the key belongs to another module handle")
+    want("wrap-hierarchy-generate", "false 48")
+    want("wrap-hierarchy-unwrap", f"false false {stored} false")
+    want("wrap-hierarchy-as-aead", "error wrapped key is not an AES-256-GCM key")
+    want("wrap-aead-zeroised-key", "error key has been zeroised")
+    want("wrap-open-only-seal", "error this key opens only: it came from seachest_kem_decapsulate_aead, and only its sender seals under it")
+    want("wrap-open-only-open", b"for the receiver".hex() + " false")
+    want("wrap-zeroised-kek", "error key has been zeroised")
+    want("wrap-key-short", "error key-wrapping key must be 32 bytes")
+    want("wrap-key-long", "error key-wrapping key must be 32 bytes")
 
     smsg, ctx = b"Seachest signs this message.", b"Seachest context"
     label = b"Seachest hybrid signature v2: ECDSA P-384 + ML-DSA-87"

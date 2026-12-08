@@ -62,7 +62,7 @@ item 8 in §13.
 | SHAKE128, SHAKE256 | FIPS 202 | inside ML-KEM and ML-DSA only | (with ML-KEM/ML-DSA) |
 | HMAC-SHA-256/384/512 | FIPS 198-1 | MAC; keys of 112–8,192 bits; tags of 128 bits to full length | [A-number] |
 | AES-256-GCM | FIPS 197, SP 800-38D | authenticated encryption; 96-bit IV generated inside the module from the DRBG (SP 800-38D §8.2.2); 128-bit tag | [A-number] |
-| HMAC_DRBG (HMAC-SHA-512) | SP 800-90A Rev. 1 | random bits; no derivation function; reseed; prediction resistance available; seeded from Seachest's own entropy source (SP 800-90B, [ESV number]) | [A-number] |
+| CTR_DRBG (AES-256) | SP 800-90A Rev. 1 | random bits; with the derivation function; reseed; prediction resistance available; seeded from Seachest's own entropy source (SP 800-90B, [ESV number]) | [A-number] |
 | KDA, HKDF (two-step) | SP 800-56C Rev. 2 | key derivation with HMAC-SHA-256/384/512; also used for hybrid Z ‖ T | [A-number] |
 | PBKDF2 | SP 800-132 | HMAC-SHA-256/512; at least 1,000 iterations; salt at least 128 bits | [A-number] |
 | ECDSA | FIPS 186-5 | P-256 with SHA-256, P-384 with SHA-384: key generation (testing candidates), public-key validation, signature generation and verification | [A-number] |
@@ -181,20 +181,20 @@ integrity test, and always false in a C build. The registration covers PBKDF2 at
 | Self-test on demand | `seachest_self_test` | all CASTs, integrity test | none |
 | Zeroise | `seachest_zeroise`, `seachest_*_key_zeroise` | none | DRBG state, keys: Z |
 | Digest | `seachest_digest`, `hash()`, `hash_verify()` (indicator: `seachest_builtins_approved()`) | SHA-2, SHA-3 | none |
-| Random bits | `seachest_random` | HMAC_DRBG | DRBG state: E, W |
-| MAC key generate/import | `seachest_mac_key_generate`, `_import`, `_import_truncated` | HMAC_DRBG | HMAC key: G or W |
+| Random bits | `seachest_random` | CTR_DRBG | DRBG state: E, W |
+| MAC key generate/import | `seachest_mac_key_generate`, `_import`, `_import_truncated` | CTR_DRBG | HMAC key: G or W |
 | MAC generate/verify | `seachest_mac`, `seachest_mac_verify` | HMAC | HMAC key: E |
-| AEAD key generate/import | `seachest_aead_key_generate`, `_import` | HMAC_DRBG | AES key: G or W |
-| AEAD seal/open | `seachest_aead_seal`, `seachest_aead_open` | AES-256-GCM, HMAC_DRBG (IV) | AES key: E |
+| AEAD key generate/import | `seachest_aead_key_generate`, `_import` | CTR_DRBG | AES key: G or W |
+| AEAD seal/open | `seachest_aead_seal`, `seachest_aead_open` | AES-256-GCM, CTR_DRBG (IV) | AES key: E |
 | Key derivation | `seachest_hkdf` | KDA HKDF | input keying material: E (caller-held) |
-| Password-based derivation | `seachest_pbkdf2`, `hash_password()`, `verify_password()`, `needs_rehash()` (builtins' indicator: `seachest_builtins_approved()`) | PBKDF2, HMAC_DRBG (salt) | password: E |
-| Signing key generate | `seachest_signing_key_generate` | ECDSA, ML-DSA, HMAC_DRBG, PCT | private keys, seeds: G |
-| Sign | `seachest_sign` | ECDSA, ML-DSA, HMAC_DRBG | private keys: E; ML-DSA rnd: G, Z |
+| Password-based derivation | `seachest_pbkdf2`, `hash_password()`, `verify_password()`, `needs_rehash()` (builtins' indicator: `seachest_builtins_approved()`) | PBKDF2, CTR_DRBG (salt) | password: E |
+| Signing key generate | `seachest_signing_key_generate` | ECDSA, ML-DSA, CTR_DRBG, PCT | private keys, seeds: G |
+| Sign | `seachest_sign` | ECDSA, ML-DSA, CTR_DRBG | private keys: E; ML-DSA rnd: G, Z |
 | Verify | `seachest_verify` | ECDSA, ML-DSA | none (public keys) |
-| Key-establishment key generate | `seachest_kem_key_generate` | ECDSA key generation (ECC keys), ML-KEM, HMAC_DRBG, PCT | private keys, seeds: G |
-| Encapsulate | `seachest_kem_encapsulate` | KAS-ECC-SSC, ML-KEM, KDA HKDF, HMAC_DRBG | ephemeral key, Z, T: G, Z; derived key: G (output) |
+| Key-establishment key generate | `seachest_kem_key_generate` | ECDSA key generation (ECC keys), ML-KEM, CTR_DRBG, PCT | private keys, seeds: G |
+| Encapsulate | `seachest_kem_encapsulate` | KAS-ECC-SSC, ML-KEM, KDA HKDF, CTR_DRBG | ephemeral key, Z, T: G, Z; derived key: G (output) |
 | Decapsulate | `seachest_kem_decapsulate` | KAS-ECC-SSC, ML-KEM, KDA HKDF | private keys: E; Z, T: G, Z; derived key: G (output) |
-| Encapsulate to an AEAD key | `seachest_kem_encapsulate_aead` | KAS-ECC-SSC, ML-KEM, KDA HKDF, HMAC_DRBG | ephemeral key, Z, T: G, Z; AES key: G (stays in the module; seals) |
+| Encapsulate to an AEAD key | `seachest_kem_encapsulate_aead` | KAS-ECC-SSC, ML-KEM, KDA HKDF, CTR_DRBG | ephemeral key, Z, T: G, Z; AES key: G (stays in the module; seals) |
 | Decapsulate to an AEAD key | `seachest_kem_decapsulate_aead` | KAS-ECC-SSC, ML-KEM, KDA HKDF | private keys: E; Z, T: G, Z; AES key: G (stays in the module; opens only) |
 
 ## 5. Software/firmware security
@@ -287,7 +287,7 @@ them.
 | HKDF | known answer (SHA-384) |
 | PBKDF2 | HMAC-SHA-512 and HMAC-SHA-256 known answers |
 | AES-256-GCM | encrypt and decrypt known answers |
-| HMAC_DRBG | instantiate, reseed, generate, generate; second output compared (SP 800-90A §11.3) |
+| CTR_DRBG | instantiate, reseed, generate, generate; second output compared (SP 800-90A §11.3), from NIST's ctrDRBG sample (AES-256, derivation function) |
 | ECDSA | P-384 with SHA-384 and P-256 with SHA-256: sign with a fixed k and compare; verify |
 | ECDH | P-384 and P-256 shared-secret known answers |
 | ML-KEM | ML-KEM-1024 key generation, encapsulation and decapsulation known answers |
@@ -364,6 +364,16 @@ These are known gaps, stated so a laboratory and NIST see them up front.
      - the ESV submission itself.
 
    See [ENTROPY.md](ENTROPY.md).
+   - **Withdrawn services (8 December 2026).** PBKDF2, HKDF and standalone HMAC are withdrawn
+     (CRYPTOGRAPHIC-ADMISSIBILITY §1.2). The tables in §2 still list them because the code still
+     has them; they leave the tables when they leave the code.
+   - **No degraded mode** (David, 3 December 2026): if the noise source refuses to start, for
+     example on a timer too coarse to calibrate, the module fails closed. It never falls back to an
+     uncredited source.
+   - **Each operational environment is assessed separately.** The source's behaviour depends on
+     the timer: 100 ns (Hyper-V) and 41–42 ns (Apple silicon) timers behaved differently from a
+     nanosecond timer before calibration was added, and macOS is not yet settled (ENTROPY.md).
+     The assessment must name every environment it covers.
 3. **The integrity technique.** The test compares a SHA-256 digest. It covers the ELF header
    and program headers, all of the executable's code, and all of the data fixed at build
    time: the one-byte strings, the file names, the fixed words that hold build-time pointers,

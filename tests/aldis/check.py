@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""Aldis core library (lib/aldis/): known answers and the test programs.
+
+    check.py [CAPSTAN]          CAPSTAN defaults to bin/capstan
+
+1. Recomputes every KAT_ constant in tests/aldis/*_kat.cap from an independent model: the
+   typed encoding, transcript, signed-record message and key schedule written again here in
+   Python over hashlib and hmac, never through Seachest. A constant that differs fails.
+2. Builds and runs each test program with `capstan test --strict` against
+   lib/seachest/api.cap and lib/aldis/. Programs that drive a whole handshake or ratchet link
+   tests/aldis/agree_double.cap in place of lib/aldis/agree.cap (a test double for the ECDH
+   service Seachest does not offer yet; see lib/aldis/README.md). p4_fail_closed.cap links the
+   real lib/aldis/agree.cap and checks that the library refuses without it.
+"""
+import glob, hashlib, hmac, os, re, subprocess, sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+
+# --- The independent model ---------------------------------------------------------------------
+
+T_LABEL, T_ABSENT, T_IDENTITY, T_KEY_IDS = 0x01, 0x02, 0x03, 0x06
+T_KEY_ID, T_EXPIRY, T_FP = 0x10, 0x11, 0x12
+T_SPK_ID, T_OPK_ID, T_PQOPK_ID, T_PQLR_ID, T_IKDH_ID, T_IKKEM_ID = 0x14, 0x15, 0x16, 0x17, 0x18, 0x19
+T_IK_SIG, T_IK_DH, T_IK_KEM, T_SPK, T_OPK, T_PQOPK, T_PQLR, T_EK, T_CT = range(0x20, 0x29)
+KEY_LEN = {T_IK_SIG: 2688, T_IK_DH: 96, T_SPK: 96, T_OPK: 96, T_EK: 96, T_IK_KEM: 1568, T_PQOPK: 1568, T_PQLR: 1568, T_CT: 1568}
+SIG_LEN = 4723
+
+
+def pat(n, v):
+    return bytes((v + 7 * i) & 0xFF for i in range(n))
+
+
+def enc(tag, b):
+    return bytes([tag]) + len(b).to_bytes(4, "big") + b
+
+
+def u64(n):
+    return n.to_bytes(8, "big")
+
+
+def hkdf384(salt, ikm, info, length):
+    prk = hmac.new(salt, ikm, hashlib.sha384).digest()
+    out, t, i = b"", b"", 1
+    while len(out) < length:
+        t = hmac.new(prk, t + info + bytes([i]), hashlib.sha384).digest()
+        out, i = out + t, i + 1
+    return out[:length]
+
+
+def rec(role, ident, v):
+    return {"role": role, "id": ident, "key": pat(KEY_LEN[role], v)}
+
+
+def identity(base):
+    return {"sig": pat(KEY_LEN[T_IK_SIG], base), "dh": rec(T_IK_DH, base + 1, base + 2), "kem": rec(T_IK_KEM, base + 3, base + 4)}
+
+
+def t_identity(i):
+    return enc(T_IDENTITY, enc(T_IK_SIG, i["sig"]) + enc(T_IK_DH, i["dh"]["key"]) + enc(T_IK_KEM, i["kem"]["key"]))
+
+
+def transcript(with_opk, pq_role):
+    a, b = identity(10), identity(20)
+    spk, opk, pq = rec(T_SPK, 101, 40), rec(T_OPK, 102, 50) if with_opk else None, rec(pq_role, 103, 60)
+    t = enc(T_LABEL, b"Aldis-v1-P4") + t_identity(a) + t_identity(b) + enc(T_SPK, spk["key"])
+    t += enc(T_OPK, opk["key"]) if opk else enc(T_ABSENT, b"")
+    t += enc(pq_role, pq["key"]) + enc(T_EK, pat(96, 70)) + enc(T_CT, pat(1568, 80))
+    ids = enc(T_IKDH_ID, u64(a["dh"]["id"])) + enc(T_IKKEM_ID, u64(a["kem"]["id"]))
+    ids += enc(T_IKDH_ID, u64(b["dh"]["id"])) + enc(T_IKKEM_ID, u64(b["kem"]["id"])) + enc(T_SPK_ID, u64(spk["id"]))
+    ids += enc(T_OPK_ID, u64(opk["id"])) if opk else enc(T_ABSENT, b"")
+    ids += enc(T_PQLR_ID if pq_role == T_PQLR else T_PQOPK_ID, u64(pq["id"]))
+    return t + enc(T_KEY_IDS, ids)
+
+
+def record_message(fp, role, ident, expiry, key):
+    return enc(T_LABEL, b"Aldis-v1-P4-prekey") + enc(T_FP, fp) + enc(T_KEY_ID, u64(ident)) + enc(T_EXPIRY, u64(expiry)) + enc(role, key)
+
+
+def chain(ck, n):
+    mks = []
+    for _ in range(n):
+        mks.append(hmac.new(ck, b"\x01Aldis-v1-P5-MK", hashlib.sha384).digest())
+        ck = hmac.new(ck, b"\x02Aldis-v1-P5-CK", hashlib.sha384).digest()
+    return mks, ck
+
+
+T_PN, T_N, T_KEM_TARGET, T_RATCHET_PUB, T_RATCHET_CT, T_RATCHET_EK = 0x1A, 0x1B, 0x1C, 0x29, 0x2A, 0x2B
+
+
+def p5_header(dh, pn, n, target, ct, ek):
+    return (enc(T_LABEL, b"Aldis-v1-P5") + enc(T_RATCHET_PUB, dh) + enc(T_PN, u64(pn)) + enc(T_N, u64(n))
+            + enc(T_KEM_TARGET, target) + enc(T_RATCHET_CT, ct) + enc(T_RATCHET_EK, ek))
+
+
+def expected():
+    d = [pat(48, v) for v in (1, 2, 3, 4)]
+    ss, th = pat(32, 5), pat(48, 6)
+    mks, ck3 = chain(pat(48, 9), 3)
+    _, ck1 = chain(pat(48, 9), 1)
+    return {
+        "KAT_ENC": enc(42, bytes([10, 17, 24])).hex(),
+        "KAT_P4_SK_OPK": hkdf384(bytes(48), b"".join(d) + ss, b"Aldis-v1-P4-SK" + th, 48).hex(),
+        "KAT_P4_SK_NO_OPK": hkdf384(bytes(48), b"".join(d[:3]) + ss, b"Aldis-v1-P4-SK" + th, 48).hex(),
+        "KAT_P5_MK": mks[0].hex(),
+        "KAT_P5_CK1": ck1.hex(),
+        "KAT_P5_CK3": ck3.hex(),
+        "KAT_P5_MK3_LAST": mks[2][:8].hex(),
+        "KAT_TRANSCRIPT_OPK": hashlib.sha384(transcript(True, T_PQOPK)).hexdigest(),
+        "KAT_TRANSCRIPT_NO_OPK": hashlib.sha384(transcript(False, T_PQLR)).hexdigest(),
+        "KAT_P5_ROOT": hkdf384(pat(48, 1), pat(48, 2), b"Aldis-v1-P5-RK", 128).hex(),
+        "KAT_P5_ROOT_PQ": hkdf384(pat(48, 1), pat(48, 2) + pat(32, 3), b"Aldis-v1-P5-RK", 128).hex(),
+        "KAT_P5_MESSAGE_KEY": hkdf384(bytes(48), pat(48, 4), b"Aldis-v1-P5-AEAD", 32).hex(),
+        "KAT_P5_HKA": hkdf384(bytes(48), pat(48, 5), b"Aldis-v1-P5-HKA", 32).hex(),
+        "KAT_P5_NHKB": hkdf384(bytes(48), pat(48, 5), b"Aldis-v1-P5-NHKB", 32).hex(),
+        "KAT_P5_KEM_TARGET": hashlib.sha384(enc(T_IK_KEM, pat(1568, 6))).hexdigest(),
+        "KAT_P5_HEADER": hashlib.sha384(p5_header(pat(96, 10), 3, 1000, pat(48, 7), pat(1568, 8), pat(1568, 9))).hexdigest(),
+        "KAT_RECORD_MESSAGE": hashlib.sha384(record_message(pat(48, 90), T_SPK, 7, 1900000000, pat(96, 91))).hexdigest(),
+    }
+
+
+# --- Checks --------------------------------------------------------------------------------------
+
+def check_kats(model):
+    found, bad = 0, []
+    for path in sorted(glob.glob(os.path.join(HERE, "*_kat.cap"))):
+        for name, value in re.findall(r'^const string (KAT_[A-Z0-9_]+) = "([0-9a-f]*)";$', open(path).read(), re.M):
+            found += 1
+            want = model.get(name)
+            if want is None:
+                bad.append("%s: %s has no independent value in check.py" % (os.path.basename(path), name))
+            elif want != value:
+                bad.append("%s: %s is %s, the independent model gives %s" % (os.path.basename(path), name, value or '""', want))
+    return found, bad
+
+
+LIB = ["bytes", "encoding", "schedule", "validate", "prekeys", "handshake", "ratchet"]
+# test program -> the agreement it links: the double, or the library's fail-closed function.
+PROGRAMS = {"p4_kat.cap": "double", "p4_handshake.cap": "double", "p4_fail_closed.cap": "library", "p5_kat.cap": "double", "p5_ratchet.cap": "double"}
+
+
+def run_programs(capstan):
+    total, failures = 0, []
+    for prog, agree in PROGRAMS.items():
+        files = [os.path.join(ROOT, "lib", "seachest", "api.cap")] + [os.path.join(ROOT, "lib", "aldis", f + ".cap") for f in LIB]
+        files.append(os.path.join(HERE, "agree_double.cap") if agree == "double" else os.path.join(ROOT, "lib", "aldis", "agree.cap"))
+        files.append(os.path.join(HERE, prog))
+        p = subprocess.run([capstan, "test", "--strict"] + files, capture_output=True, text=True, timeout=1800)
+        out = p.stdout + p.stderr
+        m = re.search(r"(\d+) test\(s\), (\d+) failed", out)
+        if p.returncode != 0 or not m or m.group(2) != "0":
+            failures.append("%s:\n%s" % (prog, out[-3000:]))
+        else:
+            total += int(m.group(1))
+    return total, failures
+
+
+def main():
+    capstan = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "bin", "capstan")
+    model = expected()
+    found, bad = check_kats(model)
+    if bad:
+        print("FAIL aldis known answers:\n  " + "\n  ".join(bad))
+        return 1
+    total, failures = run_programs(capstan)
+    if failures:
+        print("FAIL aldis tests:\n" + "\n".join(failures))
+        return 1
+    print("aldis: %d known answers agree with an independent Python model; %d tests pass in %d programs" % (found, total, len(PROGRAMS)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
