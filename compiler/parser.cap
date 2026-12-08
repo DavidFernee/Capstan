@@ -158,7 +158,7 @@ Node tok_node(int k, string s, Token t) {
 // ---- types ----------------------------------------------------------------
 
 bool is_type_word(string s) {
-    return s == "int" || s == "bool" || s == "string" || s == "void" || s == "Tainted" || s == "Secret" || s == "Html" || s == "LogText" || s == "CsvText" || is_host_type_name(s);
+    return s == "int" || s == "bool" || s == "string" || s == "void" || s == "Tainted" || s == "Secret" || s == "Html" || s == "Url" || s == "LogText" || s == "CsvText" || is_host_type_name(s);
 }
 
 bool is_generic_word(string s) {
@@ -240,7 +240,18 @@ Type parse_type(Parser p) {
     else if (name == "void") { t = mk_type(TY_VOID); }
     else if (name == "Tainted") { t = mk_type(TY_TAINT); }
     else if (name == "Secret") { t = mk_type(TY_SECRET); }
-    else if (name == "Html") { t = mk_type(TY_HTML); }
+    else if (name == "Html") {
+        t = mk_type(TY_HTML);
+        if (at(p, "<")) {
+            // Html<C>: a conforming fragment of content category C (docs/HTML-TYPED-TREE.md)
+            advance(p);
+            string cat = expect_ident(p);
+            expect(p, ">");
+            if (!is_html_category(cat)) { parse_fail(p, "unknown HTML content category '" + cat + "'; use one of " + html_category_list()); }
+            t = mk_named(TY_HTML, cat);
+        }
+    }
+    else if (name == "Url") { t = mk_named(TY_HTML, "Url"); }
     else if (name == "LogText") { t = mk_type(TY_LOG); }
     else if (name == "CsvText") { t = mk_type(TY_CSV); }
     else if (is_host_type_name(name)) { t = mk_named(TY_HOST, name); }

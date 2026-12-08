@@ -82,7 +82,7 @@ bool is_keyword(string w) {
 }
 
 bool is_generic_type(string w) {
-    return w == "List" || w == "Map" || w == "Grant";
+    return w == "List" || w == "Map" || w == "Grant" || w == "Html";
 }
 
 // The next token at or after i that isn't a comment, or -1.
@@ -214,10 +214,11 @@ void scan_string(Scan s) {
     push_tok(s, K_STR, start, s.pos, "", s.line);
 }
 
-// $"text {expr} text": kept whole, exactly as written.
-void scan_interp(Scan s) {
+// $"text {expr} text" and html"markup {expr} markup": kept whole, exactly as written. In an HTML
+// literal only \" and \\ are escapes, as the compiler's lexer reads it.
+void scan_interp(Scan s, int prefix, bool html) {
     int start = s.pos;
-    s.pos += 2;
+    s.pos += prefix;
     while (true) {
         int c = ch(s, s.pos);
         if (c == -1 || c == '\n') {
@@ -225,7 +226,7 @@ void scan_interp(Scan s) {
             return;
         }
         if (c == '"') { break; }
-        if (c == '\\') {
+        if (c == '\\' && (!html || ch(s, s.pos + 1) == '"' || ch(s, s.pos + 1) == '\\')) {
             if (ch(s, s.pos + 1) == -1 || ch(s, s.pos + 1) == '\n') {
                 fail(s, "unterminated interpolated string");
                 return;
@@ -319,6 +320,8 @@ Scan scan(Tainted src) {
                 push_tok(s, K_BLOCK_COMMENT, bstart, s.pos, "", bline);
                 s.line += breaks;
             }
+        } else if (c == 'h' && ch(s, s.pos + 1) == 't' && ch(s, s.pos + 2) == 'm' && ch(s, s.pos + 3) == 'l' && ch(s, s.pos + 4) == '"') {
+            scan_interp(s, 5, true);
         } else if (is_alpha(c)) {
             int wstart = s.pos;
             while (is_alpha(ch(s, s.pos)) || is_digit(ch(s, s.pos))) { s.pos += 1; }
@@ -331,7 +334,7 @@ Scan scan(Tainted src) {
             while (is_digit(ch(s, s.pos)) || is_alpha(ch(s, s.pos))) { s.pos += 1; }
             push_tok(s, K_NUM, nstart, s.pos, "", s.line);
         } else if (c == '$' && ch(s, s.pos + 1) == '"') {
-            scan_interp(s);
+            scan_interp(s, 2, false);
         } else if (c == '"') {
             scan_string(s);
         } else if (c == '\'') {

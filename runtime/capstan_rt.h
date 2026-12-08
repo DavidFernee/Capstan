@@ -1214,6 +1214,31 @@ static CapStr *cap_validate_ident(CapStr *t) {
     return cap_str_new(t->data, t->len);
 }
 
+/* url(): a relative URL, or an http, https or mailto URL, in printable ASCII with no quotes,
+   angle brackets, backslash or backtick; NULL otherwise (javascript:, data: and every other
+   scheme, and text a browser would strip or reinterpret). */
+static CapStr *cap_url(CapStr *t) {
+    if (t->len == 0 || t->len > 2048) return NULL;
+    int64_t colon = -1;
+    for (int64_t i = 0; i < t->len; i++) {
+        unsigned char c = (unsigned char)t->data[i];
+        if (c <= 32 || c >= 127 || c == '"' || c == '\'' || c == '<' || c == '>' || c == '\\' || c == '`') return NULL;
+        if (colon < 0 && (c == '/' || c == '?' || c == '#')) colon = -2;
+        if (colon == -1 && c == ':') colon = i;
+    }
+    if (colon >= 0) {
+        char s[8];
+        if (colon > 6) return NULL;
+        for (int64_t i = 0; i < colon; i++) {
+            char c = t->data[i];
+            s[i] = (char)((c >= 'A' && c <= 'Z') ? c + 32 : c);
+        }
+        s[colon] = 0;
+        if (strcmp(s, "http") != 0 && strcmp(s, "https") != 0 && strcmp(s, "mailto") != 0) return NULL;
+    }
+    return cap_str_new(t->data, t->len);
+}
+
 static int64_t *cap_validate_int(CapStr *t) {
     int64_t i = 0, v = 0;
     int neg = 0;
