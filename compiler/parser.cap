@@ -834,6 +834,12 @@ void parse_params(Parser p, Node into) {
 void parse_params_rest(Parser p, Node into) {
     while (!at(p, ")") && !is_eof(p)) {
         Node prm = node_here(p, N_PARAM);
+        // `const string name`: the argument must be compile-time constant text (SPEC,
+        // "Constant parameters"). The checker enforces it at every call.
+        if (at(p, "const")) {
+            advance(p);
+            prm.s3 = "const";
+        }
         prm.ty = parse_type(p);
         prm.s = expect_ident(p);
         into.kids.push(prm);

@@ -141,6 +141,24 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   at most 64 bytes (otherwise `error[CWE-22]`). Without `--stdlib` the import is an error, never a
   guess, and no environment variable sets the directory, so the environment cannot substitute
   other code for the library. Standard-library modules import each other the same way.
+- **Constant parameters.** A function or method parameter declared `const string` accepts only
+  text fixed at compile time:
+
+  ```java
+  int query(Database db, const string sql, int id) { ... }
+  query(db, "SELECT name FROM users WHERE id = ?", id);   // accepted
+  query(db, "SELECT " + column, id);                      // error[CAP-CONST]
+  ```
+
+  The argument must be a string literal, a `const` whose value is constant text, a `+` of those,
+  or the calling function's own constant parameter. A local variable, a field, the result of any
+  call and an interpolated string are refused, whatever they hold. A constant parameter cannot be
+  assigned to, so it can be passed on as one. This is the rule `sql_query()` has for its query
+  text, made available to libraries: what reaches the parameter was written by a programmer,
+  whatever the program read at run time. It is checked at each call, on the argument expression
+  alone, and has no run-time cost. Only `string` can be constant, and policies do not take
+  constant parameters (`error[CAP-CONST]`). See
+  [SINK-TYPES-V0.1.md](proposals/SINK-TYPES-V0.1.md), decision S5.
 - Every variable must be initialised where it is declared.
 - Every field must be given a value in `new S{field: value, ...}`.
 - A variable may not shadow a variable or constant from an enclosing scope.

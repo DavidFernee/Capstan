@@ -1950,7 +1950,47 @@ void check_args(Checker c, Node e, Node callee, int first, string what) {
     for (int j = 0; j < np; j += 1) {
         Node arg = e.kids[first + j];
         expect_type(c, arg, ty_of(arg), ty_of(callee.kids[j]), "argument " + int_to_str(j + 1) + " of " + what);
+        if (callee.kids[j].s3 == "const" && ty_of(callee.kids[j]).k == TY_STR && !const_text(c, arg, 0)) {
+            error_at(c.ctx, arg, "CAP-CONST", "argument " + int_to_str(j + 1) + " of " + what + " is the constant parameter '" + callee.kids[j].s + "': it must be a string literal, a const, a join of those, or a constant parameter of the calling function, so that no text computed at run time can reach it");
+        }
     }
+}
+
+// ---- constant parameters ---------------------------------------------------------
+// A parameter declared `const string` accepts only text fixed at compile time. It is how a
+// library writes the rule that sql_query() has for its query text: the value at the sink was
+// written by a programmer, whatever the program read at run time. Nothing is tracked: the rule
+// is checked at each call, on the argument expression alone.
+//
+// Constant text is a string literal, a `const` declaration whose value is constant text, a
+// `+` of constant texts, or the calling function's own constant parameter (which its callers
+// had to satisfy in turn, and which cannot be assigned to). Names are unambiguous because
+// shadowing a parameter or a constant is an error (CAP-SHADOW).
+
+bool is_const_param(Checker c, string name) {
+    if (c.fn_name == "") { return false; }
+    if (let f = c.fns.get(c.fn_name)) {
+        for (int i = 0; i < f.n; i += 1) {
+            if (f.kids[i].s == name) { return f.kids[i].s3 == "const"; }
+        }
+    }
+    return false;
+}
+
+bool const_text(Checker c, Node e, int depth) {
+    if (depth > 64) { return false; }
+    if (e.k == N_STR) { return true; }
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
+        return const_text(c, e.kids[0], depth + 1) && const_text(c, e.kids[1], depth + 1);
+    }
+    if (e.k == N_VAR) {
+        if (is_const_param(c, e.s)) { return true; }
+        if (let _local = find_local(c, e.s)) { return false; }
+        if (let d = c.consts.get(e.s)) {
+            return d.kids.len() > 0 && ty_of(d).k == TY_STR && const_text(c, d.kids[0], depth + 1);
+        }
+    }
+    return false;
 }
 
 // Module boundaries for functions and constants (design §2.3 of
@@ -3026,6 +3066,10 @@ void check_stmt(Checker c, Node s) {
             error_at(c.ctx, s, "", "cannot assign to this expression");
             return;
         }
+        if (target.k == N_VAR && is_const_param(c, target.s)) {
+            error_at(c.ctx, s, "CAP-CONST", "'" + target.s + "' is a constant parameter and cannot be assigned to: the functions it is passed to rely on it holding the text the caller wrote");
+            return;
+        }
         if (s.s != "=") {
             // Compound field assignment lowers its receiver to one temporary
             // before reading the old value and evaluating the RHS. It is safe
@@ -3384,6 +3428,13 @@ void check_params(Checker c, Node f) {
     for (int i = 0; i < f.n; i += 1) {
         Node prm = f.kids[i];
         check_type(c, prm, ty_of(prm), false);
+        if (prm.s3 == "const") {
+            if (f.k != N_FN) {
+                error_at(c.ctx, prm, "CAP-CONST", "only a function or a method can have a constant parameter");
+            } else if (ty_of(prm).k != TY_STR) {
+                error_at(c.ctx, prm, "CAP-CONST", "a constant parameter must have type string (found " + type_str(ty_of(prm)) + ")");
+            }
+        }
         if (seen.has(prm.s)) { error_at(c.ctx, prm, "", "duplicate parameter '" + prm.s + "'"); }
         seen.set(prm.s, 1);
     }

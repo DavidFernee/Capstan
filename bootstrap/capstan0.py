@@ -354,6 +354,9 @@ class Parser:
         if self.peek().kind == "id" and self.peek().text == "take" and self.peek(1).kind == "id" and not (self.at(",", 2) or self.at(")", 2)):
             self.p += 1
         while not self.at(")"):
+            if self.at("const"):
+                # A constant parameter: a rule about its callers, with no run-time meaning.
+                self.eat("const")
             self.parse_type()
             ps.append(self.ident())
             if not self.at(")"):
