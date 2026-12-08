@@ -394,7 +394,7 @@ explicitly. Their meaning therefore never depends on precedence.
 | `join(list, sep)`, `exit(code)`, `assert(cond)` | `List<string>` joins to `string`; `List<Tainted>` joins to `Tainted` and preserves untrusted provenance. The runtime computes the output size and allocates the result once. |
 | `validate_ident(t)` → `string?`, `validate_int(t)` → `int?` | validators: the safe ways out of `Tainted` |
 | `escape_html(t)` → `Html`, `escape_log(t)` → `LogText`, `escape_c(t)` → `string` | escapers. `escape_log()` may explicitly re-encode an existing contextual value (`Html`, `CsvText` or `LogText`) for terminal/log output. `escape_html()` output is safe in element text and in a quoted attribute value; joined to literal HTML in the same expression, it is an error (CWE-79) inside a tag outside a quoted value, in an event-handler (`on…`) or URL or style attribute (`href`, `src`, `action`, `style` and others), or inside `<script>`, `<style>` or a comment |
-| `trust(t, "justification")` → `string` | explicit escape hatch; always reported as an AUDIT warning |
+| `trust(t, "justification")` → `string` | explicit escape hatch for development builds: reported as an AUDIT warning, and an error (CWE-20) under `--release`, so no release build contains one |
 | `validate_path(t)` → `string?` | a relative path with no `.` or `..` segments (CWE-22) that does not begin with `-` (CWE-88), each of whose segments names exactly the file it spells on every supported target. Refused segments: any beginning with `..` (`...`, `..namedfork`; CWE-32, 33, 72); any ending with `.` (CWE-42, 43); a Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `COM0`–`9`, `LPT0`–`9`, with or without an extension, in any case; CWE-66, 67); any beginning with `._` (AppleDouble); and any longer than 255 bytes. `.hidden`, `a..b`, `CONSOLE` and `LPT10` are accepted. Validation is not confinement: see STDLIB-V06 §2 |
 | `validate_range(t, min, max)` → `int?` | an integer within bounds (CWE-1284) |
 | `escape_csv(t)` → `CsvText` | one quoted CSV field, with formula leaders (including leading whitespace and supported full-width variants) neutralised (CWE-1236) |
@@ -632,7 +632,8 @@ capstanc build -o out.c [--strict] [--release] files...
 capstanc test  -o out.c [--strict] files...
 ```
 
-`--strict` turns every warning into an error. `--release` makes missing policy tests errors.
+`--strict` turns every warning into an error. `--release` makes missing policy tests errors, refuses
+`trust()` (CWE-20) and debug switches left on (CWE-489).
 `--keep-checks` emits every run-time check, including those the range analysis proves unnecessary.
 
 ## Formatter
