@@ -25,20 +25,20 @@ const int SHK_MAX_RESPONSE_BYTES = 65536;
 // Shackle ignores the digest's "approved" flag and accepts a test-mode handle: it uses the
 // module only for SHA-256, which is deterministic, so neither can weaken a check. Revisit
 // both when Shackle draws from the module's DRBG (challenges or keys).
-struct RpPolicy {
+export struct RpPolicy {
     string rp_id;
     List<string> origins;
     Tainted rp_id_hash;
     SeachestModule seachest;
 }
 
-RpPolicy rp_policy(SeachestModule m, string rp_id, List<string> origins) {
+export RpPolicy rp_policy(SeachestModule m, string rp_id, List<string> origins) {
     Tainted h = taint("");
     if (let d = shk_sha256_text(m, rp_id)) { h = d; }
     return new RpPolicy{rp_id: rp_id, origins: origins, rp_id_hash: h, seachest: m};
 }
 
-struct RegistrationOutcome {
+export struct RegistrationOutcome {
     bool ok;
     string step;              // "" when ok; otherwise the step that rejected
     Tainted credential_id;
@@ -49,7 +49,7 @@ struct RegistrationOutcome {
     string attestation;       // "none", "packed-self", "packed-x5c" or "fido-u2f"
 }
 
-struct StoredCredential {
+export struct StoredCredential {
     Tainted id;
     CoseKey key;
     int sign_count;
@@ -57,7 +57,7 @@ struct StoredCredential {
     Tainted user_handle;
 }
 
-struct AssertionOutcome {
+export struct AssertionOutcome {
     bool ok;
     string step;
     int credential;           // index into the candidates
@@ -73,7 +73,7 @@ RegistrationOutcome reg_reject(string step) {
 // WebAuthn L3 7.2 step 21: if either count is non-zero, the new count must be
 // greater than the stored one; otherwise the authenticator may have been cloned.
 // When both are zero the authenticator keeps no counter, and that is accepted.
-bool shk_sign_count_ok(int new_count, int stored) {
+export bool shk_sign_count_ok(int new_count, int stored) {
     if (new_count == 0 && stored == 0) { return true; }
     return new_count > stored;
 }
@@ -139,7 +139,7 @@ Tainted shk_cbytes(CborDoc d, int n) {
 
 // ---- registration ----------------------------------------------------------------------
 
-RegistrationOutcome verify_registration(RpPolicy rp, Tainted challenge, bool require_uv, List<int> algs, Tainted response) {
+export RegistrationOutcome verify_registration(RpPolicy rp, Tainted challenge, bool require_uv, List<int> algs, Tainted response) {
     if (response.len() > SHK_MAX_RESPONSE_BYTES) { return reg_reject("parse"); }
     JsonObject o = json_object(response);
     if (!o.ok) { return reg_reject("parse"); }
@@ -247,7 +247,7 @@ RegistrationOutcome verify_registration(RpPolicy rp, Tainted challenge, bool req
 
 // candidates: the allowed credentials (allowCredentials), or for a discoverable
 // passkey sign-in, the credentials the user handle resolves to.
-AssertionOutcome verify_assertion(RpPolicy rp, Tainted challenge, bool require_uv, bool discoverable, List<StoredCredential> candidates, Tainted response) {
+export AssertionOutcome verify_assertion(RpPolicy rp, Tainted challenge, bool require_uv, bool discoverable, List<StoredCredential> candidates, Tainted response) {
     if (response.len() > SHK_MAX_RESPONSE_BYTES) { return assert_reject("parse"); }
     JsonObject o = json_object(response);
     if (!o.ok) { return assert_reject("parse"); }

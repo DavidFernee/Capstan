@@ -54,7 +54,7 @@ void put_chunk(List<int> out, List<int> table, string kind, List<int> data) {
 
 // Validate with division before multiplying. This bounds the raw scanline list
 // equivalent, DEFLATE overhead and final output before any export allocation.
-bool png_raw_size_valid(int w, int h) {
+export bool png_raw_size_valid(int w, int h) {
     if (w < 1 || h < 1 || w > 16384 || h > 16384) { return false; }
     if (w > (MAX_PNG_RAW_BYTES - 1) / 4) { return false; }
     int row_bytes = 1 + 4 * w;
@@ -63,7 +63,7 @@ bool png_raw_size_valid(int w, int h) {
 
 // The PNG file's bytes for pm, unpremultiplied to straight RGBA.
 // Empty means the image exceeds the export budget and was rejected.
-List<int> png_encode(Pixmap pm) {
+export List<int> png_encode(Pixmap pm) {
     if (!png_raw_size_valid(pm.w, pm.h)) { return new List<int>(); }
     // Pixmap is a public value type; reject malformed backing storage rather
     // than allowing get() to index outside the supplied pixel list.
@@ -142,7 +142,7 @@ List<int> png_encode(Pixmap pm) {
 // allocating a CapStr or a growing list for every output byte/batch.
 const int PNG_STRING_CHUNK_BYTES = 4096;
 
-string bytes_text(List<int> bytes) {
+export string bytes_text(List<int> bytes) {
     List<string> byte_strings = new List<string>();
     for (int i = 0; i < 256; i += 1) { byte_strings.push(char_str(i)); }
     int part_count = int_min(PNG_STRING_CHUNK_BYTES, bytes.len());
@@ -162,7 +162,7 @@ string bytes_text(List<int> bytes) {
     return join(chunks, "");
 }
 
-bool png_write(string path, Pixmap pm) {
+export bool png_write(string path, Pixmap pm) {
     List<int> bytes = png_encode(pm);
     if (bytes.len() == 0) { return false; }
     return write_file(path, bytes_text(bytes));

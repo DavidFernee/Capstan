@@ -1,0 +1,6 @@
+- **CWE-863, stage 1: `access` blocks** (docs/architecture/AUTHORISATION-SPECS.md, decided by David on 8 December).
+  - `access S(Actor a, S x) { read: …; write: …; delete: …; }` states who may act on the sensitive struct `S`. All three actions are required, once each, and an action no one may perform is written `false`.
+  - Conditions stay in a small logic, so that later stages can decide implication: comparisons, enum equality, `has()` on a `Map` field, `&&`, `||` and `!`, adding or subtracting a constant, and fields of the two parameters. Calls and other arithmetic are refused.
+  - In a program with routes, every sensitive struct needs an `access` block.
+  - `access` is read as a name, so existing identifiers keep working. Stage 0 skips the blocks.
+  - Tests: 9 reject, 1 accept. The proof that guarding policies imply the blocks comes in stages 2 to 4.

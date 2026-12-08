@@ -1,0 +1,23 @@
+// spec: decl.interface decl.linear
+// Interface methods borrow their receiver unless the interface marks it take; take is still an
+// ordinary name elsewhere.
+linear struct H { int id; }
+H acquire(int i) { return new H{id: i}; }
+void release(H h) { destroy(h); }
+interface Peek<T> { int peek(T self); }
+impl Peek<H> for H { int peek(H self) { return self.id; } }
+interface Closer<T> { void close(take T self); }
+impl Closer<H> for H { void close(take H self) { destroy(self); } }
+int look<T: Peek<T> + Closer<T>>(T x) {
+    int v = x.peek() + x.peek();
+    x.close();
+    return v;
+}
+struct take { int v; }
+interface Q<T> { int q(T self, take t); }
+impl Q<int> for int { int q(int self, take t) { return self + t.v; } }
+int g<T: Q<T>>(T x) { return x.q(new take{v: 2}); }
+int main() {
+    println(int_to_str(look(acquire(3)) + g(1)));
+    return 0;
+}

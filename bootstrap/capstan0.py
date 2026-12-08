@@ -28,8 +28,8 @@ KEYWORDS = {
 PUNCT = ["&&", "||", "==", "!=", "<=", ">=", "+=", "-=", "++", "--", "<<",
          "{", "}", "(", ")", "[", "]", ";", ",", ".", ":", "?", "<", ">", "=",
          "+", "-", "*", "/", "%", "!", "&", "|", "^", "~"]
-TYPE_WORDS = {"int", "bool", "string", "void", "Tainted", "Secret"}
-GENERIC_WORDS = {"List", "Map", "Grant"}
+TYPE_WORDS = {"int", "bool", "string", "void", "Tainted", "Secret", "Url"}
+GENERIC_WORDS = {"List", "Map", "Grant", "Html"}
 
 
 class Tok:
@@ -102,6 +102,38 @@ def lex(src, file, budget=None, account=True):
             line += src.count("\n", i, j)
             i = j + 2
             continue
+        if src.startswith('html"', i):
+            # html"..." (docs/HTML-TYPED-TREE.md): html_lit(piece, kind, hole, piece, ...), kind 0 for a
+            # hole inside a tag (an attribute value), 1 for a child; only \" and \\ are escapes
+            j, piece, in_tag, in_val = i + 5, [], False, False
+            toks.append(Tok("id", "html_lit", line, file)); toks.append(Tok("op", "(", line, file))
+            while src[j] != '"':
+                ch = src[j]
+                if ch == "\\" and src[j + 1] in '"\\':
+                    piece.append(src[j + 1]); j += 2; continue
+                if ch in "{}" and src[j + 1:j + 2] == ch:
+                    piece.append(ch); j += 2; continue
+                if ch == "{":
+                    toks.append(Tok("str", "".join(piece), line, file)); piece = []
+                    depth, e = 1, j + 1
+                    while depth:
+                        if src[e] == '"':
+                            e += 1
+                            while src[e] != '"':
+                                e += 2 if src[e] == "\\" else 1
+                        elif src[e] == "{": depth += 1
+                        elif src[e] == "}": depth -= 1
+                        e += 1 if depth else 0
+                    toks += [Tok("op", ",", line, file), Tok("int", "0" if in_tag else "1", line, file), Tok("op", ",", line, file)]
+                    toks += lex(src[j + 1:e], file, budget, False)[:-1]
+                    toks.append(Tok("op", ",", line, file))
+                    j = e + 1; continue
+                if in_tag and ch == '"': in_val = not in_val
+                elif ch == "<" and not in_tag and src[j + 1:j + 2].isalpha(): in_tag = True
+                elif ch == ">" and in_tag and not in_val: in_tag = False
+                piece.append(ch); j += 1
+            toks.append(Tok("str", "".join(piece), line, file)); toks.append(Tok("op", ")", line, file))
+            i = j + 1; continue
         if c.isalpha() or c == "_":
             j = i
             while j < n and (src[j].isalnum() or src[j] == "_"):
@@ -218,7 +250,15 @@ class Parser:
     # -- types (stage 0 only needs to skip them) --
     def parse_type(self):
         name = self.ident()
-        if name in GENERIC_WORDS:
+        if name == "fn" and self.at("("):
+            self.p += 1
+            while not self.at(")"):
+                self.parse_type()
+                if not self.at(")"):
+                    self.eat(",")
+            self.eat(")"); self.eat("-"); self.eat(">")
+            self.parse_type()
+        elif name in GENERIC_WORDS and (name != "Html" or self.at("<")):
             self.eat("<"); self.parse_type(); self.eat(">")
         elif self.at("<"):
             self.skip_type_args()
@@ -282,6 +322,15 @@ class Parser:
         end = self.type_args_end(1)
         if end > 0 and (self.peek(end).kind == "id" or (self.at("?", end) and self.peek(end + 1).kind == "id")):
             return True
+        if tk.text == "fn" and self.at("(", 1):
+            depth, i = 0, 1
+            while i < 128 and self.peek(i).kind != "eof":
+                if self.at("(", i): depth += 1
+                if self.at(")", i):
+                    depth -= 1
+                    if depth == 0:
+                        return self.at("-", i + 1) and self.at(">", i + 2)
+                i += 1
         nxt = self.peek(1)
         if nxt.kind == "id":
             return True
@@ -301,7 +350,13 @@ class Parser:
     def params(self):
         self.eat("(")
         ps = []
+        # `take` marks a consuming interface receiver; it changes only checking.
+        if self.peek().kind == "id" and self.peek().text == "take" and self.peek(1).kind == "id" and not (self.at(",", 2) or self.at(")", 2)):
+            self.p += 1
         while not self.at(")"):
+            if self.at("const"):
+                # A constant parameter: a rule about its callers, with no run-time meaning.
+                self.eat("const")
             self.parse_type()
             ps.append(self.ident())
             if not self.at(")"):
@@ -319,6 +374,20 @@ class Parser:
                 self.ident()
             self.eat(";")
             return ("lock_order",)
+        if self.peek().kind == "id" and self.peek().text == "access" and self.peek(1).kind == "id" and self.at("(", 2):
+            # access S (...) { action: cond; ... } (CWE-863): checked by the compiler; skipped here.
+            while not self.at("{"):
+                self.p += 1
+            depth = 0
+            while True:
+                if self.at("{"): depth += 1
+                if self.at("}"):
+                    depth -= 1
+                    if depth == 0:
+                        self.p += 1
+                        break
+                self.p += 1
+            return ("access",)
         if self.at("route"):
             # C1: checked by the compiler; stage 0 only parses it.
             self.p += 1
@@ -334,13 +403,20 @@ class Parser:
             return ("route",)
         if self.at("import"):
             self.p += 1
+            from_std = self.peek().text == "std" and self.peek().kind == "id"
+            if from_std:
+                self.p += 1
             path = self.peek().text
             self.p += 1
             self.eat(";")
-            return ("import", path)
+            # T1: `import std "name";` is kept as "std:name", as compiler/parser.cap does.
+            return ("import", "std:" + path if from_std else path)
         if self.at("public") and self.at("enum", 1):  # `public enum` (R3)
             self.p += 1
         tk0 = self.peek()
+        if tk0.kind == "id" and tk0.text == "export" and self.peek(1).kind in ("id", "kw"):
+            self.p += 1           # module visibility does not change what a program does
+            return self.decl()
         if tk0.kind == "id" and tk0.text == "interface" and self.peek(1).kind == "id" and (self.at("<", 2) or self.at("{", 2)):
             self.p += 2
             self.skip_type_params()
@@ -661,6 +737,26 @@ class Parser:
                     self.eat(",")
             self.eat("}")
             return ("new", name, inits)
+        if self.at("|") or self.at("||"):
+            params = []
+            if self.at("||"):
+                self.p += 1
+            else:
+                self.p += 1
+                while not self.at("|"):
+                    self.parse_type()
+                    params.append(self.ident())
+                    if not self.at("|"):
+                        self.eat(",")
+                self.eat("|")
+            if self.at("-") and self.at(">", 1):
+                self.p += 2
+                self.parse_type()
+            if self.at("{"):
+                body = self.block()
+            else:
+                body = [("return", self.expr())]
+            return ("closure", params, body)
         if self.at("authorize"):
             self.p += 1
             name = self.ident()
@@ -687,7 +783,7 @@ BUILTINS = {
     "secret_eq", "hash", "hash_verify", "hash_password", "verify_password", "needs_rehash", "os_random_bytes", "seachest_fail_closed", "seachest_process_flags", "seachest_code_block", "seachest_code_digest", "seachest_clock_ns", "seachest_jitter_steps",
     "escape_csv", "validate_path", "validate_range", "to_text",
     "wrapping_add", "wrapping_sub", "wrapping_mul", "wrapping_shl", "read_bytes", "flush", "escape_json", "taint_char",
-    "destroy",
+    "destroy", "html_lit", "url",
 }
 
 PRELUDE = r'''
@@ -847,6 +943,11 @@ def b_join(l, sep): return sep.join(l)
 def b_assert(c):
     if not c: _panic("assertion failed", "test")
 _ID = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
+def b_url(t):
+    if not 0 < len(t) <= 2048 or any(ord(c) <= 32 or ord(c) >= 127 or c in "\"'<>\\`" for c in t): return None
+    m = re.match(r"[^:/?#]*:", t)
+    if m and m.group(0)[:-1].lower() not in ("http", "https", "mailto"): return None
+    return t
 def b_validate_ident(t): return t if 0 < len(t) <= 255 and _ID.match(t) else None
 def b_validate_int(t):
     # canonical decimal only: no leading zeros, no "-0" (CWE-1389)
@@ -908,6 +1009,19 @@ def b_taint_char(c):
     if c < 0 or c > 255: _panic("taint_char() byte outside 0..255", "CWE-704")
     return chr(c)
 def b_trust(t, why): return t
+class _Html(str):
+    """A typed Html<C> value: joining two keeps the type, so a child hole can tell it from text."""
+    def __add__(self, o):
+        return _Html(str.__add__(self, o)) if isinstance(o, _Html) else str.__add__(self, o)
+def b_html_lit(*xs):
+    out = [xs[0]]
+    for k in range(1, len(xs), 3):
+        kind, v = xs[k], xs[k + 1]
+        if kind == 1 and isinstance(v, _Html): out.append(str(v))
+        elif isinstance(v, (bool, int)): out.append(b_to_text(v))
+        else: out.append(b_escape_html(v))
+        out.append(xs[k + 2])
+    return _Html("".join(out))
 def b_to_text(x):
     if isinstance(x, bool): return "true" if x else "false"
     return str(x) if isinstance(x, int) else x
@@ -1100,8 +1214,39 @@ class Gen:
                 return f"(_mcall({t}, {x[2]!r}{''.join(', ' + self.e(a) for a in x[3])}) if isinstance(({t} := {recv}), _Struct) else {builtin})"
             return METHODS[x[2]](self.e(x[1]), [self.e(a) for a in x[3]])
         if k == "call":
+            if any(x[1] in sc for sc in self.scopes):
+                # A call through a local of function type.
+                return f"u_{x[1]}({', '.join(self.e(a) for a in x[2])})"
             fn = ("b_" if x[1] in BUILTINS else "fn_") + x[1]
             return f"{fn}({', '.join(self.e(a) for a in x[2])})"
+        if k == "closure":
+            # Hoisted to a nested def before the statement; captures by value as leading
+            # arguments, bound now (V0.5 section 7).
+            params, body = x[1], x[2]
+            used = set()
+            def walk(t):
+                if isinstance(t, tuple):
+                    if len(t) >= 2 and t[0] in ("var", "call") and isinstance(t[1], str):
+                        used.add(t[1])
+                    for c in t:
+                        walk(c)
+                elif isinstance(t, list):
+                    for c in t:
+                        walk(c)
+            walk(body)
+            outer = set().union(*self.scopes) if self.scopes else set()
+            caps = sorted(n for n in used if n in outer and n not in params)
+            self.tmp += 1
+            name = f"_clo{self.tmp}"
+            self.emit(self.cur_ind, f"def {name}({', '.join('u_' + p for p in caps + params)}):")
+            saved = self.scopes
+            self.scopes = [set()]
+            self.scoped(self.cur_ind + 1, body, caps + params)
+            if not body:
+                self.emit(self.cur_ind + 1, "pass")
+            self.scopes = saved
+            bound = "".join(f"u_{c}, " for c in caps)
+            return f"(lambda *_a, _f={name}, _c=({bound}): _f(*_c, *_a))"
         if k == "new":
             return f"S_{x[1]}({', '.join('u_' + f + '=' + self.e(v) for f, v in x[2])})"
         if k == "authorize":
@@ -1118,6 +1263,7 @@ class Gen:
             self.stmt(ind, s)
 
     def stmt(self, ind, s):
+        self.cur_ind = ind
         k = s[0]
         if k == "block":
             self.scoped(ind, s[1]) if s[1] else None
@@ -1288,10 +1434,26 @@ def _charge_ast_nodes(roots, budget, path):
                 stack.extend(value)
 
 
+def _std_name_ok(name):
+    return (0 < len(name) <= 64 and "a" <= name[0] <= "z"
+            and all(("a" <= ch <= "z") or ("0" <= ch <= "9") or ch == "_" for ch in name))
+
+
 def main():
-    if len(sys.argv) < 3:
-        raise SystemExit("usage: capstan0.py out.py file.cap [file.cap ...]")
-    decls, queue, loaded = [], list(sys.argv[2:]), set()
+    argv = list(sys.argv[1:])
+    # T1: the standard library is the lib/std beside this bootstrap, unless --stdlib names
+    # another directory. Nothing is read from the environment.
+    stdlib = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib", "std")
+    if "--stdlib" in argv:
+        k = argv.index("--stdlib")
+        if k + 1 >= len(argv):
+            raise SystemExit("capstan0.py: --stdlib needs a directory")
+        stdlib = argv[k + 1]
+        del argv[k:k + 2]
+    if len(argv) < 2:
+        raise SystemExit("usage: capstan0.py [--stdlib DIR] out.py file.cap [file.cap ...]")
+    out_path = argv[0]
+    decls, queue, loaded = [], list(argv[1:]), set()
     budget = {"source_bytes": 0, "tokens": 0, "ast_nodes": 0}
     while queue:
         path = os.path.realpath(queue.pop(0))
@@ -1310,7 +1472,13 @@ def main():
         _charge_ast_nodes(parsed, budget, path)
         for declaration in parsed:
             decls.append(declaration)
-            if declaration[0] == "import":
+            if declaration[0] == "import" and declaration[1].startswith("std:"):
+                name = declaration[1][4:]
+                if not _std_name_ok(name):
+                    raise SystemExit(f"{path}: a standard-library module name is lowercase "
+                                     "letters, digits and '_' [CWE-22]")
+                queue.append(os.path.join(stdlib, name + ".cap"))
+            elif declaration[0] == "import":
                 spec = declaration[1]
                 if not _import_path_ok(spec):
                     raise SystemExit(
@@ -1319,7 +1487,7 @@ def main():
                     )
                 imported = os.path.join(os.path.dirname(path), spec)
                 queue.append(imported)
-    with open(sys.argv[1], "w", encoding="latin-1") as f:
+    with open(out_path, "w", encoding="latin-1") as f:
         f.write(Gen().program(decls))
 
 

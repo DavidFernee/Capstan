@@ -22,7 +22,7 @@ const string ALDIS_LABEL_P4_DH4 = "Aldis-v1-P4-DH4";
 const string ALDIS_LABEL_P4_KEM = "Aldis-v1-P4-KEM";
 
 // The public values of one handshake: everything T is built from.
-struct AldisP4Public {
+export struct AldisP4Public {
     AldisPublicIdentity alice;
     AldisPublicIdentity bob;
     AldisSignedKey spk;
@@ -34,7 +34,7 @@ struct AldisP4Public {
 
 // Alice's result: the session key, the transcript hash every later message's associated data
 // carries, and the public values for the initial message.
-struct AldisP4Initiated {
+export struct AldisP4Initiated {
     List<int> sk;
     List<int> th;
     AldisP4Public pub;
@@ -42,7 +42,7 @@ struct AldisP4Initiated {
 
 // Bob's result before acceptance: the same, plus what acceptance will consume. The store it
 // came from is unchanged.
-struct AldisP4Pending {
+export struct AldisP4Pending {
     List<int> sk;
     List<int> th;
     AldisP4Public pub;
@@ -50,8 +50,8 @@ struct AldisP4Pending {
     List<int> replay_tag;   // SHA-384(EK_A || ct), recorded on acceptance if PQLR was used
 }
 
-enum AldisInitiateResult { Ok(AldisP4Initiated s), Error(string reason) }
-enum AldisReceiveResult { Ok(AldisP4Pending p), Error(string reason) }
+export enum AldisInitiateResult { Ok(AldisP4Initiated s), Error(string reason) }
+export enum AldisReceiveResult { Ok(AldisP4Pending p), Error(string reason) }
 
 // --- The transcript -----------------------------------------------------------------------
 
@@ -78,7 +78,7 @@ List<int> aldis_p4_key_ids(AldisP4Public p) {
 }
 
 // T. Each part is a typed encoding, so T is an injective function of the public values.
-List<int> aldis_p4_transcript(AldisP4Public p) {
+export List<int> aldis_p4_transcript(AldisP4Public p) {
     List<int> t = aldis_enc_label(ALDIS_LABEL_P4);
     aldis_put(t, aldis_transcript_identity(p.alice));
     aldis_put(t, aldis_transcript_identity(p.bob));
@@ -101,7 +101,7 @@ List<int> aldis_p4_transcript(AldisP4Public p) {
 // prekey, and derive SK. Every secret is erased before returning, the ephemeral key included,
 // whatever the outcome. Alice must check Bob's IKsig against key transparency (P3) before
 // calling, and her own identity must be unexpired at now.
-AldisInitiateResult aldis_p4_initiate(SeachestModule m, AldisIdentity alice, AldisBundle bundle, int now) {
+export AldisInitiateResult aldis_p4_initiate(SeachestModule m, AldisIdentity alice, AldisBundle bundle, int now) {
     string bad = aldis_bundle_check(m, bundle, now);
     if (bad != "") { return AldisInitiateResult.Error(bad); }
     match (seachest_kem_key_generate(m, SEACHEST_ECDH_P384)) {
@@ -183,7 +183,7 @@ private void aldis_p4_wipe(List<int> dh1, List<int> dh2, List<int> dh3, List<int
 // The initial message: Alice's published identity, EK_A, ct, the ids of the keys used, and the
 // first P5 message (encrypted under SK by the ratchet, with SHA-384(T) in its associated data).
 //   enc(P4_INIT, enc(label) || identity_A || enc(EK) || enc(KEM_CT) || key ids || enc(P5_MESSAGE))
-List<int> aldis_p4_init_message(AldisP4Public p, List<int> first) {
+export List<int> aldis_p4_init_message(AldisP4Public p, List<int> first) {
     List<int> body = aldis_enc_label(ALDIS_LABEL_P4);
     aldis_put(body, aldis_enc_identity(p.alice));
     aldis_put(body, aldis_enc(ALDIS_TAG_EK, p.ek));
@@ -221,7 +221,7 @@ private bool aldis_seen(List<List<int>> seen, List<int> tag) {
 // initial message under PQLR. The returned
 // peer identity (pending.pub.alice) must still be checked against key transparency by the
 // caller, and the session exists only once pending.first decrypts (aldis_p4_accept).
-AldisReceiveResult aldis_p4_receive(SeachestModule m, AldisPrekeyStore store, List<int> msg, int now) {
+export AldisReceiveResult aldis_p4_receive(SeachestModule m, AldisPrekeyStore store, List<int> msg, int now) {
     AldisReader outer = aldis_reader(msg);
     List<int> body = aldis_take(outer, ALDIS_TAG_P4_INIT, 1, ALDIS_MAX_FIELD);
     if (!aldis_done(outer)) { return AldisReceiveResult.Error("P4: malformed initial message"); }
@@ -343,7 +343,7 @@ private AldisReceiveResult aldis_p4_receive_derive(SeachestModule m, AldisPrekey
 // replay tag is recorded. Returns the new store; the old one must be discarded, since the
 // deleted keys it still lists are zeroised. Call it only after that decryption succeeds:
 // before then nothing has changed, so a forged message burns nothing.
-AldisPrekeyStore aldis_p4_accept(AldisPrekeyStore store, AldisP4Pending pending) {
+export AldisPrekeyStore aldis_p4_accept(AldisPrekeyStore store, AldisP4Pending pending) {
     List<AldisPrekey> opks = new List<AldisPrekey>();
     for (int i = 0; i < store.opks.len(); i += 1) {
         bool used = false;

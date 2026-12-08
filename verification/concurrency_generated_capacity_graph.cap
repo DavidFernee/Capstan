@@ -5,26 +5,26 @@
 // action semantics mirror the bounded capacity-blocked sender reference slice.
 // The key encodes every action-relevant field in finite declared domains.
 
-const int CSG_RUNNABLE = 1;
-const int CSG_BLOCKED = 2;
-const int CSG_DONE = 3;
-const int CSG_CANCELLED = 4;
+export const int CSG_RUNNABLE = 1;
+export const int CSG_BLOCKED = 2;
+export const int CSG_DONE = 3;
+export const int CSG_CANCELLED = 4;
 
-const int CSG_WAIT_NONE = 0;
-const int CSG_WAIT_CAPACITY = 1;
+export const int CSG_WAIT_NONE = 0;
+export const int CSG_WAIT_CAPACITY = 1;
 
-const int CSG_NONE = 0;
-const int CSG_CHANNEL = 1;
-const int CSG_PRODUCER = 2;
-const int CSG_CONSUMER = 3;
+export const int CSG_NONE = 0;
+export const int CSG_CHANNEL = 1;
+export const int CSG_PRODUCER = 2;
+export const int CSG_CONSUMER = 3;
 
-const int CSG_SEND_SECOND = 1;
-const int CSG_RECEIVE_FIRST = 2;
-const int CSG_RELEASE_FIRST = 3;
-const int CSG_CANCEL_PRODUCER = 4;
-const int CSG_RECEIVE_SECOND = 5;
-const int CSG_RELEASE_SECOND = 6;
-const int CSG_FINISH_CONSUMER = 7;
+export const int CSG_SEND_SECOND = 1;
+export const int CSG_RECEIVE_FIRST = 2;
+export const int CSG_RELEASE_FIRST = 3;
+export const int CSG_CANCEL_PRODUCER = 4;
+export const int CSG_RECEIVE_SECOND = 5;
+export const int CSG_RELEASE_SECOND = 6;
+export const int CSG_FINISH_CONSUMER = 7;
 
 const int CSG_INVALID = 0;
 const int CSG_DEADLOCK = 1;
@@ -32,7 +32,7 @@ const int CSG_TERMINAL = 2;
 const int CSG_PROGRESS = 3;
 const int CSG_UNKNOWN = 4;
 
-struct CSGState {
+export struct CSGState {
     int producer_status;
     int producer_wait;
     bool producer_wait_registered;
@@ -43,7 +43,7 @@ struct CSGState {
     bool channel_closed;
 }
 
-struct CSGStep {
+export struct CSGStep {
     bool enabled;
     CSGState next;
 }
@@ -56,7 +56,7 @@ struct CSGResult {
     int witness_key;
 }
 
-CSGState csg_initial() {
+export CSGState csg_initial() {
     return new CSGState{
         producer_status: CSG_RUNNABLE,
         producer_wait: CSG_WAIT_NONE,
@@ -76,7 +76,7 @@ bool csg_terminal(CSGState s) {
         s.consumer_status == CSG_CANCELLED);
 }
 
-bool csg_invariant(CSGState s) {
+export bool csg_invariant(CSGState s) {
     if (s.producer_status != CSG_RUNNABLE &&
         s.producer_status != CSG_BLOCKED &&
         s.producer_status != CSG_DONE &&
@@ -124,7 +124,7 @@ bool csg_invariant(CSGState s) {
 
 // Mixed-radix key for status(4), wait(2), registered(2), consumer(3),
 // queue count(2), each owner(4), and closed(2). All legal values are bounded.
-int csg_key(CSGState s) {
+export int csg_key(CSGState s) {
     int key = s.producer_status - 1;
     int wait_registered_bit = 0;
     int channel_closed_bit = 0;
@@ -171,7 +171,7 @@ CSGStep csg_accept(CSGState s) {
 
 // A send while full is an enabled blocking operation. It does not commit the
 // producer-owned message until the producer is woken and scheduled again.
-CSGStep csg_step(CSGState before, int action) {
+export CSGStep csg_step(CSGState before, int action) {
     if (!csg_invariant(before)) { return csg_reject(before); }
     CSGState next = csg_copy(before);
     if (action == CSG_SEND_SECOND) {

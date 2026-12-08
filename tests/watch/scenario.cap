@@ -1,0 +1,76 @@
+// Watch scenario, built by both backends (C and native) and compared with scenario.out.
+// A messenger's loop on a test clock: a UI frame timer every 250 ms, three network requests
+// each in its own scope with a 1-second timeout, a reply that arrives in time, one that never
+// arrives, and one request the user cancels. The "network" is a schedule of arrivals that the
+// loop turns into posts, as a real program would after its readiness wait.
+
+const int TAG_FRAME = 1;
+const int TAG_TIMEOUT = 2;
+const int TAG_REPLY = 3;
+
+Duration ms(int n) {
+    if (let d = duration_ms(n)) { return d; }
+    return duration_zero();
+}
+
+int main() {
+    if (let t = test_clock(0)) {
+        Clock c = t.clock();
+        if (let w = watch_new(c, 16)) {
+            int ui = w.open_scope(WATCH_ROOT);
+            int r1 = w.open_scope(WATCH_ROOT);
+            int r2 = w.open_scope(WATCH_ROOT);
+            int r3 = w.open_scope(WATCH_ROOT);
+            int frames = 0;
+            w.after(ui, ms(250), TAG_FRAME);
+            w.after(r1, ms(1000), TAG_TIMEOUT);
+            w.after(r2, ms(1000), TAG_TIMEOUT);
+            w.after(r3, ms(1000), TAG_TIMEOUT);
+            int now = 0;
+            while (now < 1600) {
+                int wait = w.wait_ms(60000);
+                // The "readiness wait": a reply for r1 arrives at 600 ms; the user cancels r3
+                // at 700 ms. Otherwise the program sleeps exactly `wait` ms.
+                int step = wait;
+                if (now < 600 && now + step > 600) { step = 600 - now; }
+                if (now < 700 && now + step > 700) { step = 700 - now; }
+                if (now + step > 1600) { step = 1600 - now; }
+                if (step > 0) {
+                    t.advance(ms(step));
+                    now += step;
+                }
+                if (now == 600 && w.scope_open(r1)) {
+                    println($"{now} ms: reply bytes arrive for scope {r1}: post {w.post(r1, TAG_REPLY, 42)}");
+                }
+                if (now == 700 && !w.scope_cancelled(r3)) {
+                    println($"{now} ms: user cancels scope {r3}: {w.cancel(r3)} cancelled");
+                }
+                bool more = true;
+                while (more) {
+                    match (w.next()) {
+                        case Timer(_id, scope, tag) {
+                            if (tag == TAG_FRAME) {
+                                frames += 1;
+                                w.after(ui, ms(250), TAG_FRAME);
+                            } else {
+                                println($"{now} ms: request in scope {scope} timed out");
+                                w.cancel(scope);
+                            }
+                        }
+                        case Message(scope, _tag, value) {
+                            println($"{now} ms: reply {value} in scope {scope}; request done");
+                            w.cancel(scope);
+                        }
+                        case Cancelled(scope) {
+                            println($"{now} ms: scope {scope} cancelled; closed {w.close_scope(scope)}");
+                        }
+                        case Idle { more = false; }
+                    }
+                }
+            }
+            println($"frames drawn: {frames}; timers pending: {w.pending_timers()}; queued: {w.queued()}");
+            println($"request scopes still open: {w.scope_open(r1)} {w.scope_open(r2)} {w.scope_open(r3)}");
+        }
+    }
+    return 0;
+}

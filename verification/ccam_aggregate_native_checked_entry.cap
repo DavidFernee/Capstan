@@ -9,12 +9,12 @@ const int AG_NV_MAX_CONSTANTS = 1024;
 // Closed checked integer expressions only. No variable dependencies,
 // calls, effects or unchecked host arithmetic. Each declaration consumes
 // at most 256 expression nodes and 32 recursive levels.
-const int AG_NV_CONST_WORK = 256;
-const int AG_NV_CONST_DEPTH = 32;
+export const int AG_NV_CONST_WORK = 256;
+export const int AG_NV_CONST_DEPTH = 32;
 
-struct AGNVConstantBudget { int remaining; }
+export struct AGNVConstantBudget { int remaining; }
 
-int? ag_nv_const_int(Node e, AGNVConstantBudget budget, int depth) {
+export int? ag_nv_const_int(Node e, AGNVConstantBudget budget, int depth) {
     if (depth > AG_NV_CONST_DEPTH || budget.remaining <= 0) { return none; }
     budget.remaining -= 1;
     Type t = ty_of(e);
@@ -44,7 +44,7 @@ int? ag_nv_const_int(Node e, AGNVConstantBudget budget, int depth) {
 
 // Create a detached declaration and integer literal; never mutate the
 // checked input tree. The existing source lowerer consumes literal nodes.
-Node? ag_nv_normalize_constant(Node d) {
+export Node? ag_nv_normalize_constant(Node d) {
     if (d.k != N_CONST || d.kids.len() != 1) { return none; }
     Type t = ty_of(d); Node literal = d.kids[0];
     if (t.args.len() != 0 || t.name != "") { return none; }
@@ -65,7 +65,7 @@ Node? ag_nv_normalize_constant(Node d) {
     return none;
 }
 
-AGSourceFunction? ag_nv_checked_entry(Ctx ctx, List<Node> declarations) {
+export AGSourceFunction? ag_nv_checked_entry(Ctx ctx, List<Node> declarations) {
     if (error_count(ctx) != 0 || declarations.len() == 0 ||
         declarations.len() > 257 + AG_NV_MAX_CONSTANTS) { return none; }
     Map<int> records = new Map<int>(); Map<Node> record_nodes = new Map<Node>();
@@ -103,11 +103,11 @@ AGImage ag_nv_compile_checked(Ctx ctx, List<Node> declarations, int fuel) {
 
 // Multi-function variant. Reuse the checked source lowering, with stable
 // source-order IDs. Preserve exact nominal signatures for call boundaries.
-AGImage ag_nvc_compile_checked(Ctx ctx, List<Node> declarations, int fuel, int depth) {
+export AGImage ag_nvc_compile_checked(Ctx ctx, List<Node> declarations, int fuel, int depth) {
     return ag_nvc_compile_checked_entry(ctx, declarations, fuel, depth, false);
 }
 
-AGImage ag_nvc_compile_checked_process(Ctx ctx, List<Node> declarations, int fuel, int depth) {
+export AGImage ag_nvc_compile_checked_process(Ctx ctx, List<Node> declarations, int fuel, int depth) {
     return ag_nvc_compile_checked_entry(ctx, declarations, fuel, depth, true);
 }
 
@@ -121,7 +121,7 @@ AGImage ag_nvc_checked_refusal(Ctx ctx, Node d, string reason, bool diagnostics)
     return ag_nv_failure();
 }
 
-AGImage ag_nvc_compile_checked_named(Ctx ctx, List<Node> declarations, int fuel, int depth,
+export AGImage ag_nvc_compile_checked_named(Ctx ctx, List<Node> declarations, int fuel, int depth,
     bool process_args, string entry_name, bool diagnostics) {
     if (error_count(ctx) != 0 || declarations.len() == 0 ||
         declarations.len() > 256 + AG_NVC_MAX_FUNCTIONS + AG_NV_MAX_CONSTANTS) { return ag_nv_failure(); }

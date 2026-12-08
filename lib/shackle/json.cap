@@ -6,15 +6,15 @@
 // Nested objects are read the same way from their span.
 
 const int JSON_MAX_BYTES = 65536;
-const int JSON_STRING = 1;
+export const int JSON_STRING = 1;
 const int JSON_NUMBER = 2;
 const int JSON_TRUE = 3;
 const int JSON_FALSE = 4;
-const int JSON_NULL = 5;
+export const int JSON_NULL = 5;
 const int JSON_ARRAY = 6;
-const int JSON_OBJECT = 7;
+export const int JSON_OBJECT = 7;
 
-struct JsonObject {
+export struct JsonObject {
     bool ok;
     string error;
     Tainted src;
@@ -40,7 +40,7 @@ int json_kind_at(Tainted s, int p) {
 }
 
 // Reads text as exactly one JSON object (surrounding whitespace allowed).
-JsonObject json_object(Tainted text) {
+export JsonObject json_object(Tainted text) {
     if (text.len() > JSON_MAX_BYTES) { return json_bad("JSON too long"); }
     if (!cbor_utf8_valid(text, 0, text.len())) { return json_bad("JSON is not valid UTF-8"); }
     JsonCursor c = new JsonCursor{src: text, p: 0, error: ""};
@@ -96,14 +96,14 @@ int json_member(JsonObject o, string name) {
     return -1;
 }
 
-int json_member_kind(JsonObject o, string name) {
+export int json_member_kind(JsonObject o, string name) {
     int i = json_member(o, name);
     if (i < 0) { return 0; }
     return o.kinds[i];
 }
 
 // The decoded string value of a member, or none if absent or not a string.
-Tainted? json_get_string(JsonObject o, string name) {
+export Tainted? json_get_string(JsonObject o, string name) {
     int i = json_member(o, name);
     if (i < 0 || o.kinds[i] != JSON_STRING) { return none; }
     JsonCursor c = new JsonCursor{src: o.src, p: o.starts[i], error: ""};
@@ -111,12 +111,12 @@ Tainted? json_get_string(JsonObject o, string name) {
 }
 
 // A member that is base64url text, decoded; none if absent, not a string or not canonical.
-Tainted? json_get_b64(JsonObject o, string name) {
+export Tainted? json_get_b64(JsonObject o, string name) {
     if (let s = json_get_string(o, name)) { return b64url_decode(s, 0, s.len()); }
     return none;
 }
 
-JsonObject json_get_object(JsonObject o, string name) {
+export JsonObject json_get_object(JsonObject o, string name) {
     int i = json_member(o, name);
     if (i < 0 || o.kinds[i] != JSON_OBJECT) { return json_bad("member is not an object"); }
     return json_object(o.src.slice(o.starts[i], o.ends[i]));

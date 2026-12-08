@@ -7,7 +7,7 @@ position and recorded as true/false; 2 means not evaluated.
 import hashlib
 from pathlib import Path
 import subprocess
-import tempfile
+import os
 import json
 
 from systematic_runner import capstan_summary_valid
@@ -208,19 +208,25 @@ def main():
         rewritten, count = instrument(raw.decode("utf-8"), prefix, suffix, clone, guards)
         if count != width:
             raise ValueError("unexpected condition inventory")
-        with tempfile.TemporaryDirectory(prefix="capstan-trace-") as tmp:
-            fixture = Path(tmp) / "instrumented.cap"
-            fixture.write_text(COMMON + rewritten + "\n" + harness, encoding="utf-8")
+        # The traced clone uses the model's private helpers, so it is compiled as part of the
+        # model's own module: a copy of the source with the harness and the clone appended,
+        # beside the source so that its imports resolve. The copy is removed afterwards.
+        fixture = source.parent / f".assurance-instrumented-{os.getpid()}.cap"
+        try:
+            fixture.write_text(raw.decode("utf-8") + "\n" + COMMON + rewritten + "\n" + harness,
+                               encoding="utf-8")
             print(f"{file}: source_sha256={hashlib.sha256(raw).hexdigest()} atoms={count}", flush=True)
-            result = subprocess.run([ROOT / "bin/capstan", "test", source, fixture],
+            result = subprocess.run([ROOT / "bin/capstan", "test", fixture],
                                     cwd=ROOT, capture_output=True, timeout=180)
-            # Preserve actual observed masks in the enclosing suite log even on failure.
-            print(result.stdout.decode("utf-8", errors="replace"), end="", flush=True)
-            print(result.stderr.decode("utf-8", errors="replace"), end="", flush=True)
-            result.check_returncode()
-            summary = validate_trace_output(result.stdout, width, expected_rows)
-            print(json.dumps({"source": file, "rows": expected_rows, "conditions": summary}),
-                  flush=True)
+        finally:
+            fixture.unlink(missing_ok=True)
+        # Preserve actual observed masks in the enclosing suite log even on failure.
+        print(result.stdout.decode("utf-8", errors="replace"), end="", flush=True)
+        print(result.stderr.decode("utf-8", errors="replace"), end="", flush=True)
+        result.check_returncode()
+        summary = validate_trace_output(result.stdout, width, expected_rows)
+        print(json.dumps({"source": file, "rows": expected_rows, "conditions": summary}),
+              flush=True)
 
 
 if __name__ == "__main__":

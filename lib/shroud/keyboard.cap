@@ -20,16 +20,16 @@
 // (compose.cap); without it dead_* keysyms produce no text. Not yet modelled:
 // input methods (text-input-v3), and keys whose level carries several keysyms.
 
-const int KBD_MAX_REPEATS_PER_TICK = 8;
-const int KBD_MAX_RATE = 1000;          // characters per second
-const int KBD_MAX_DELAY_MS = 10000;
+export const int KBD_MAX_REPEATS_PER_TICK = 8;
+export const int KBD_MAX_RATE = 1000;          // characters per second
+export const int KBD_MAX_DELAY_MS = 10000;
 const int KBD_DEFAULT_RATE = 25;
 const int KBD_DEFAULT_DELAY_MS = 600;
 const int KBD_MAX_ENTER_KEYS = 256;
 const int KBD_KEYMAP_FORMAT_NONE = 0;     // no keymap: every key is ignored
 const int KBD_KEYMAP_FORMAT_XKB_V1 = 1;
 
-struct Keyboard {
+export struct Keyboard {
     XkbKeysymTable table;
     XkbKeymap keymap;
     int depressed;
@@ -45,14 +45,14 @@ struct Keyboard {
     ComposeState? compose;  // dead keys and the Compose key, if enabled
 }
 
-Keyboard keyboard_new(XkbKeysymTable table) {
+export Keyboard keyboard_new(XkbKeysymTable table) {
     return new Keyboard{table: table, keymap: xkb_empty_keymap(table, taint("")), depressed: 0, latched: 0, locked: 0, layout: 0, rate: KBD_DEFAULT_RATE, delay_ms: KBD_DEFAULT_DELAY_MS, repeat_key: -1, repeat_next_ms: 0, focused: false, keymap_size: -1, compose: none};
 }
 
 // Installs a keymap (the bytes the compositor's keymap descriptor holds). On
 // failure the previous keymap is dropped too: with no keymap every key is
 // ignored, which is safer than guessing a layout. Returns whether it parsed.
-bool kbd_set_keymap(Keyboard kb, Tainted text) {
+export bool kbd_set_keymap(Keyboard kb, Tainted text) {
     kb.keymap = xkb_parse_keymap(kb.table, text);
     kb.repeat_key = -1;
     kbd_compose_reset(kb);
@@ -60,7 +60,7 @@ bool kbd_set_keymap(Keyboard kb, Tainted text) {
 }
 
 // Turns on dead keys and Compose sequences, with a table from compose_table().
-void kbd_enable_compose(Keyboard kb, ComposeTable table) { kb.compose = compose_state(table); }
+export void kbd_enable_compose(Keyboard kb, ComposeTable table) { kb.compose = compose_state(table); }
 
 void kbd_compose_reset(Keyboard kb) {
     if (let c = kb.compose) { compose_reset(c); }
@@ -68,7 +68,7 @@ void kbd_compose_reset(Keyboard kb) {
 
 string kbd_keymap_error(Keyboard kb) { return kb.keymap.error; }
 
-void kbd_set_modifiers(Keyboard kb, int depressed, int latched, int locked, int layout) {
+export void kbd_set_modifiers(Keyboard kb, int depressed, int latched, int locked, int layout) {
     kb.depressed = depressed & 0xFFFFFFFF;
     kb.latched = latched & 0xFFFFFFFF;
     kb.locked = locked & 0xFFFFFFFF;
@@ -77,7 +77,7 @@ void kbd_set_modifiers(Keyboard kb, int depressed, int latched, int locked, int 
 
 // wl_keyboard.repeat_info: rate in characters per second (0 disables repeat)
 // and delay in milliseconds. Negative values are a protocol violation.
-bool kbd_set_repeat(Keyboard kb, int rate, int delay_ms) {
+export bool kbd_set_repeat(Keyboard kb, int rate, int delay_ms) {
     if (rate < 0 || delay_ms < 0) { return false; }
     kb.rate = rate;
     if (kb.rate > KBD_MAX_RATE) { kb.rate = KBD_MAX_RATE; }
@@ -87,13 +87,13 @@ bool kbd_set_repeat(Keyboard kb, int rate, int delay_ms) {
     return true;
 }
 
-void kbd_enter(Keyboard kb) {
+export void kbd_enter(Keyboard kb) {
     kb.focused = true;
     kb.repeat_key = -1;
     kbd_compose_reset(kb);
 }
 
-void kbd_leave(Keyboard kb) {
+export void kbd_leave(Keyboard kb) {
     kb.focused = false;
     kb.repeat_key = -1;
     kbd_compose_reset(kb);
@@ -193,7 +193,7 @@ int kbd_emit(Keyboard kb, int evdev, int time_ms, List<Event> out) {
 
 // wl_keyboard.key. state: 0 released, 1 pressed, 2 repeated by the compositor
 // (wl_keyboard version 10). Returns false for an invalid state.
-bool kbd_key(Keyboard kb, int evdev, int state, int now_ms, List<Event> out) {
+export bool kbd_key(Keyboard kb, int evdev, int state, int now_ms, List<Event> out) {
     if (state < 0 || state > 2) { return false; }
     if (!kb.focused || !kb.keymap.ok) { return true; }
     if (state == 0) {
@@ -233,13 +233,13 @@ int kbd_repeat_interval(Keyboard kb) {
 }
 
 // When the host should call kbd_tick next, or -1 if no key is repeating.
-int kbd_next_deadline(Keyboard kb) {
+export int kbd_next_deadline(Keyboard kb) {
     if (kb.repeat_key < 0 || kb.rate == 0) { return -1; }
     return kb.repeat_next_ms;
 }
 
 // Emits the repeats due by now_ms (host monotonic clock).
-void kbd_tick(Keyboard kb, int now_ms, List<Event> out) {
+export void kbd_tick(Keyboard kb, int now_ms, List<Event> out) {
     if (kb.repeat_key < 0 || kb.rate == 0 || !kb.focused) { return; }
     int interval = kbd_repeat_interval(kb);
     int count = 0;
@@ -253,12 +253,12 @@ void kbd_tick(Keyboard kb, int now_ms, List<Event> out) {
 
 // ---- wl_keyboard events --------------------------------------------------------------
 
-const int KBD_WL_KEYMAP = 0;
-const int KBD_WL_ENTER = 1;
-const int KBD_WL_LEAVE = 2;
-const int KBD_WL_KEY = 3;
-const int KBD_WL_MODIFIERS = 4;
-const int KBD_WL_REPEAT_INFO = 5;
+export const int KBD_WL_KEYMAP = 0;
+export const int KBD_WL_ENTER = 1;
+export const int KBD_WL_LEAVE = 2;
+export const int KBD_WL_KEY = 3;
+export const int KBD_WL_MODIFIERS = 4;
+export const int KBD_WL_REPEAT_INFO = 5;
 
 int kbd_word(Tainted bytes, WaylandFrameHeader f, int at, List<bool> bad) {
     WaylandPayloadWord v = wayland_payload_word(bytes, at, f.end_offset);
@@ -284,7 +284,7 @@ int kbd_i32(Tainted bytes, WaylandFrameHeader f, int at, List<bool> bad) {
 // then reads that many bytes from the received descriptor and calls
 // kbd_set_keymap. Returns false if the event is malformed, which the host must
 // treat as a protocol error.
-bool kbd_wayland_event(Keyboard kb, Tainted bytes, WaylandFrameHeader f, int surface_id, int now_ms, List<Event> out) {
+export bool kbd_wayland_event(Keyboard kb, Tainted bytes, WaylandFrameHeader f, int surface_id, int now_ms, List<Event> out) {
     if (f.status != 1) { return false; }
     int at = f.end_offset - f.size + WAYLAND_HEADER_BYTES;
     List<bool> bad = new List<bool>();

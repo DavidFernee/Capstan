@@ -6,10 +6,10 @@
 //
 // Returns a typed WaylandFrameHeader: status 1 complete, 0 incomplete, -1 invalid.
 // Opcode/interface/argument validation belongs to the next protocol layer.
-const int WAYLAND_HEADER_BYTES = 8;
+export const int WAYLAND_HEADER_BYTES = 8;
 const int WAYLAND_MAX_FRAME_BYTES = 65532;
 
-struct WaylandFrameHeader {
+export struct WaylandFrameHeader {
     int status;
     int object_id;
     int size;
@@ -17,7 +17,7 @@ struct WaylandFrameHeader {
     int end_offset;
 }
 
-bool wayland_frame_size_valid(int size) {
+export bool wayland_frame_size_valid(int size) {
     return size >= WAYLAND_HEADER_BYTES && size <= WAYLAND_MAX_FRAME_BYTES && size % 4 == 0;
 }
 
@@ -34,7 +34,7 @@ WaylandFrameHeader wayland_incomplete_frame(int object_id, int size, int opcode)
 WaylandFrameHeader wayland_complete_frame(int object_id, int size, int opcode, int end_offset) {
     return new WaylandFrameHeader{status: 1, object_id: object_id, size: size, opcode: opcode, end_offset: end_offset};
 }
-WaylandFrameHeader wayland_frame_header(Tainted bytes, int offset) {
+export WaylandFrameHeader wayland_frame_header(Tainted bytes, int offset) {
     if (offset < 0 || offset > bytes.len()) { return wayland_bad_frame(); }
     int remaining = bytes.len() - offset;
     if (remaining < WAYLAND_HEADER_BYTES) { return wayland_incomplete_frame(0, 0, 0); }
@@ -55,14 +55,14 @@ WaylandFrameHeader wayland_frame_header(Tainted bytes, int offset) {
     return wayland_complete_frame(object_id, size, opcode, offset + size);
 }
 
-struct WaylandPayloadWord { int status; int value; int end_offset; }
-struct WaylandPayloadSpan { int status; int length; int data_offset; int end_offset; }
+export struct WaylandPayloadWord { int status; int value; int end_offset; }
+export struct WaylandPayloadSpan { int status; int length; int data_offset; int end_offset; }
 WaylandPayloadWord wayland_bad_payload_word() { return new WaylandPayloadWord{status: -1, value: 0, end_offset: 0}; }
 WaylandPayloadWord wayland_incomplete_payload_word() { return new WaylandPayloadWord{status: 0, value: 0, end_offset: 0}; }
 WaylandPayloadWord wayland_complete_payload_word(int value, int end_offset) { return new WaylandPayloadWord{status: 1, value: value, end_offset: end_offset}; }
 
 // Bounded little-endian uint32 reader; end is the enclosing message boundary.
-WaylandPayloadWord wayland_payload_word(Tainted bytes, int offset, int end) {
+export WaylandPayloadWord wayland_payload_word(Tainted bytes, int offset, int end) {
     if (offset < 0 || end < offset || end > bytes.len()) { return wayland_bad_payload_word(); }
     if (end - offset < 4) { return wayland_incomplete_payload_word(); }
     for (int i = 0; i < 4; i += 1) {
@@ -159,10 +159,10 @@ WaylandPayloadSpan wayland_payload_span(Tainted bytes, int offset, int end, bool
     }
     return wayland_complete_payload_span(length, data_offset, payload_end);
 }
-WaylandPayloadSpan wayland_payload_array(Tainted bytes, int offset, int end) {
+export WaylandPayloadSpan wayland_payload_array(Tainted bytes, int offset, int end) {
     return wayland_payload_span(bytes, offset, end, false);
 }
-WaylandPayloadSpan wayland_payload_string(Tainted bytes, int offset, int end) {
+export WaylandPayloadSpan wayland_payload_string(Tainted bytes, int offset, int end) {
     return wayland_payload_span(bytes, offset, end, true);
 }
 
@@ -184,15 +184,15 @@ WaylandPayloadSpan wayland_frame_payload_span(Tainted bytes, WaylandFrameHeader 
     if (span.status == 0) { return wayland_bad_payload_span(); }
     return span;
 }
-WaylandPayloadSpan wayland_frame_array(Tainted bytes, WaylandFrameHeader frame, int offset) {
+export WaylandPayloadSpan wayland_frame_array(Tainted bytes, WaylandFrameHeader frame, int offset) {
     return wayland_frame_payload_span(bytes, frame, offset, false);
 }
-WaylandPayloadSpan wayland_frame_string(Tainted bytes, WaylandFrameHeader frame, int offset) {
+export WaylandPayloadSpan wayland_frame_string(Tainted bytes, WaylandFrameHeader frame, int offset) {
     return wayland_frame_payload_span(bytes, frame, offset, true);
 }
 
 // Decode a Wayland signed int32 without relying on the host's integer width.
-WaylandPayloadWord wayland_payload_i32(Tainted bytes, int offset, int end) {
+export WaylandPayloadWord wayland_payload_i32(Tainted bytes, int offset, int end) {
     WaylandPayloadWord word = wayland_payload_word(bytes, offset, end);
     if (word.status != 1) { return word; }
     int value = word.value;
@@ -201,7 +201,7 @@ WaylandPayloadWord wayland_payload_i32(Tainted bytes, int offset, int end) {
 }
 
 // Wayland boolean is a uint32 with only 0 and 1 defined.
-WaylandPayloadWord wayland_payload_bool(Tainted bytes, int offset, int end) {
+export WaylandPayloadWord wayland_payload_bool(Tainted bytes, int offset, int end) {
     WaylandPayloadWord word = wayland_payload_word(bytes, offset, end);
     if (word.status != 1) { return word; }
     if (word.value != 0 && word.value != 1) { return wayland_bad_payload_word(); }
@@ -209,6 +209,6 @@ WaylandPayloadWord wayland_payload_bool(Tainted bytes, int offset, int end) {
 }
 
 // Wayland fixed is signed 24.8, matching Shroud's 1/256-pixel FX units.
-WaylandPayloadWord wayland_payload_fixed(Tainted bytes, int offset, int end) {
+export WaylandPayloadWord wayland_payload_fixed(Tainted bytes, int offset, int end) {
     return wayland_payload_i32(bytes, offset, end);
 }
