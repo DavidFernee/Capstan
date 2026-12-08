@@ -54,6 +54,12 @@ bool at(Parser p, string s) {
     return at_k(p, 0, s);
 }
 
+// A contextual word: an identifier spelled s (not reserved, so it stays usable as a name).
+bool at_word(Parser p, int k, string s) {
+    Token t = ahead(p, k);
+    return t.k == T_ID && t.s == s;
+}
+
 void advance(Parser p) {
     if (!is_eof(p)) { p.pos += 1; }
 }
@@ -219,6 +225,19 @@ List<Node> parse_type_params(Parser p) {
     while (!at(p, ">") && !is_eof(p) && !p.failed) {
         Node tp = node_here(p, N_TYPEARG);
         tp.s = expect_ident(p);
+        // Constraints: `T: Comparable<T>` or `T: A + B` (V0.5-DESIGN.md section 3).
+        if (at(p, ":")) {
+            advance(p);
+            Node c0 = node_here(p, N_TYPEARG);
+            c0.ty = parse_type(p);
+            tp.kids.push(c0);
+            while (at(p, "+") && !p.failed) {
+                advance(p);
+                Node cn = node_here(p, N_TYPEARG);
+                cn.ty = parse_type(p);
+                tp.kids.push(cn);
+            }
+        }
         out.push(tp);
         if (out.len() > 8) {
             parse_fail(p, "a generic declaration takes at most 8 type parameters");
@@ -772,6 +791,50 @@ Node parse_decl(Parser p) {
         expect(p, ";");
         return im;
     }
+    // `interface I<T> { R m(T self, ...); }` (V0.5-DESIGN.md section 3). Read as a name, so
+    // existing identifiers called `interface` keep working.
+    if (at_word(p, 0, "interface") && ahead(p, 1).k == T_ID && (at_k(p, 2, "<") || at_k(p, 2, "{"))) {
+        Node it = node_here(p, N_INTERFACE);
+        advance(p);
+        it.s = expect_ident(p);
+        List<Node> itp = parse_type_params(p);
+        for (int ip = 0; ip < itp.len(); ip += 1) { it.kids.push(itp[ip]); }
+        expect(p, "{");
+        while (!at(p, "}") && !is_eof(p) && !p.failed) {
+            Node sig = node_here(p, N_FN);
+            sig.ty = parse_type(p);
+            sig.s = expect_ident(p);
+            parse_params(p, sig);
+            expect(p, ";");
+            it.kids.push(sig);
+        }
+        expect(p, "}");
+        return it;
+    }
+    // `impl I<A> for X { methods }`.
+    if (at_word(p, 0, "impl") && ahead(p, 1).k == T_ID) {
+        Node im = node_here(p, N_IMPL);
+        advance(p);
+        im.s = expect_ident(p);
+        if (at(p, "<")) { parse_type_args(p, im); }
+        if (!at(p, "for")) {
+            parse_fail(p, "expected 'for' and the implementing type after impl " + im.s);
+            return im;
+        }
+        advance(p);
+        im.ty = parse_type(p);
+        expect(p, "{");
+        while (!at(p, "}") && !is_eof(p) && !p.failed) {
+            Node mf = node_here(p, N_FN);
+            mf.ty = parse_type(p);
+            mf.s = expect_ident(p);
+            parse_params(p, mf);
+            mf.kids.push(parse_block(p));
+            im.kids.push(mf);
+        }
+        expect(p, "}");
+        return im;
+    }
     if (at(p, "lock_order")) {
         // K1.4: lock_order A < B < C; lockable types taken only in this order.
         Node lo = node_here(p, N_LOCK_ORDER);
@@ -904,6 +967,7 @@ Node parse_decl(Parser p) {
                 for (int mp = 0; mp < stp.len(); mp += 1) {
                     Node mtp = mk_node(N_TYPEARG, stp[mp].file, stp[mp].line);
                     mtp.s = stp[mp].s;
+                    for (int mc = 0; mc < stp[mp].kids.len(); mc += 1) { mtp.kids.push(stp[mp].kids[mc]); }
                     fn.kids.push(mtp);
                     self_ty.args.push(mk_named(TY_STRUCT, stp[mp].s));
                 }

@@ -182,6 +182,32 @@ string s = first_of(names, "nobody");     // first_of<string>, inferred
   most 32 deep (V0.5-DESIGN.md section 4): a generic that
   instantiates itself with a larger type (`grow<List<T>>` inside `grow<T>`) is `error[CWE-400]`.
 
+## Interfaces
+
+```java
+interface Comparable<T> { bool less(T self, T other); }
+impl Comparable<int> for int { bool less(int self, int other) { return self < other; } }
+T maximum<T: Comparable<T>>(T a, T b) { if (a.less(b)) { return b; } return a; }
+```
+
+As in V0.5-DESIGN.md section 3:
+
+- `interface I<P...> { R m(params); ... }` declares method signatures. `impl I<A...> for X { ... }`
+  supplies them for one type `X` (any type: `int`, `string`, a struct, an instance such as
+  `Box<int>`). The impl must define exactly the interface's methods, each with the interface's
+  signature after substituting `A` for `P`, and each method's first parameter is the implementing
+  type. A type has at most one impl of an interface (`I<A>` for `X`); a second is an error, so
+  dispatch never depends on declaration order. Impls are not generic yet.
+- A type parameter may be constrained: `T: I<T>`, or several with `+`. Its constraints are the
+  only operations a generic body may use on it: `x.m(...)` on a value of type `T` calls the
+  constraint's method (a method of the same name elsewhere does not count, and two constraints
+  declaring it make the call ambiguous). Each instance resolves the call to the impl for its
+  type and calls it directly; there is no runtime dispatch. Every instantiation checks that its
+  type arguments implement the constraints.
+- Impl methods are checked like any function (so an impl for `Secret` cannot print it). Outside a
+  generic they are not callable as methods (`3.less(4)` is an error); they are reached through
+  constraints.
+
 ## Proposed reference values and object identity
 
 **Status:** research target semantics. These rules are not yet part of the supported language subset; they become normative only after the compiler, list/collection operations and runtime allocator/collector have a demonstrated implementation correspondence.
@@ -601,6 +627,7 @@ When the language gains a feature, add its area here and its tests together.
 | `decl.linear` | linear structs: released exactly once on every path, `destroy` |
 | `decl.import` | modules and import path rules |
 | `decl.generic` | generic structs and functions, instantiation and its limits |
+| `decl.interface` | interfaces, impls, constraints and static dispatch |
 | `stmt.control` | `if`, `while`, `for`, `break`, `continue` |
 | `stmt.assign` | assignment and compound assignment, `++`, `--` |
 | `stmt.match` | `match`, exhaustiveness, bindings |

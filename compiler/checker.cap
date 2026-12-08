@@ -2549,6 +2549,8 @@ struct Mono {
     Map<List<Type>> inst_args;   // instance name -> its type arguments
     Map<string> display;         // instance name -> how diagnostics write it (`Box<int>`, `Box<int>.get`)
     Map<int> temp;               // placeholder types and instances made from them: checked, then dropped
+    Map<Node> ifaces;            // interface name -> declaration
+    Map<int> impls;              // impl key (impl__I__A__for__X) -> 1
     List<Node> out;
     List<Node> work;             // instances still to rewrite
     int count;
@@ -2746,6 +2748,7 @@ string instantiate_struct(Mono m, Node at, string name, List<Type> args) {
     if (let d = m.gstructs.get(name)) {
         if (!arity_ok(m, at, d, name, args.len())) { return name; }
         string inst = instance_name(name, args);
+        check_constraints(m, at, d, args);
         if (claim_instance(m, at, name, inst, generic_display(name, args), args)) {
             List<string> names = type_param_names(d);
             Node copy = subst_node(m, d, names, args);
@@ -2785,6 +2788,7 @@ string instantiate_fn(Mono m, Node at, string name, List<Type> args) {
     if (let d = m.gfns.get(name)) {
         if (!arity_ok(m, at, d, name, args.len())) { return name; }
         string inst = instance_name(name, args);
+        check_constraints(m, at, d, args);
         if (claim_instance(m, at, name, inst, generic_display(name, args), args)) {
             Node copy = subst_node(m, d, type_param_names(d), args);
             copy.s = inst;
@@ -2841,7 +2845,9 @@ void mono_node(Mono m, Node n, int depth) {
     if (let t = n.ty) { mono_type(m, n, t); }
     if ((n.k == N_CALL || n.k == N_NEW) && (has_type_args(n) || m.gfns.has(n.s) || m.gstructs.has(n.s))) {
         List<Type> args = take_type_args(m, n);
-        if (args.len() > 0) {
+        if (n.k == N_CALL && resolve_dispatch(m, n, args)) {
+            // resolved to an impl
+        } else if (args.len() > 0) {
             if (n.k == N_CALL) { n.s = instantiate_fn(m, n, n.s, args); }
             else { n.s = instantiate_struct(m, n, n.s, args); }
         } else if (n.k == N_CALL && m.gfns.has(n.s)) {
@@ -2857,6 +2863,292 @@ void mono_node(Mono m, Node n, int depth) {
         error_at(m.ctx, n, "CAP-GENERIC", "generic enum '" + n.s + "' needs type arguments, for example " + n.s + "<int>.Variant(...)");
     }
     for (int k = 0; k < n.kids.len(); k += 1) { mono_node(m, n.kids[k], depth + 1); }
+}
+
+// ---- generics: interfaces, impls and constraints (V0.5-DESIGN.md section 3) -------
+// `interface I<T> { R m(T self, ...); }` declares method signatures; `impl I<A> for X { ... }`
+// supplies them for one type, as ordinary functions named `impl__I__A__for__X__m`; a type
+// parameter may be constrained, `T: I<T>`. In a generic body, `x.m(...)` on a value of a
+// constrained type parameter is the only way to reach an interface method: it becomes a call
+// that each instance resolves to the one impl for its type, a direct call with no runtime
+// dispatch. Every instantiation checks that its type arguments implement the constraints; a
+// type/interface pair has at most one impl, and an impl must supply exactly the interface's
+// methods with exactly its signatures. While a generic is checked for every T, the
+// placeholder for a constrained T gets stub implementations (dropped with the placeholder).
+
+string impl_key(Mono m, string iface, List<Type> iargs, Type for_type) {
+    string out = "impl__" + iface;
+    for (int i = 0; i < iargs.len(); i += 1) { out = out + "__" + mangle(canon_type(m, iargs[i])); }
+    return out + "__for__" + mangle(canon_type(m, for_type));
+}
+
+string iface_display(string iface, List<Type> iargs) {
+    if (iargs.len() == 0) { return iface; }
+    return generic_display(iface, iargs);
+}
+
+// The constraints written on each type parameter of a generic, as types `I<...>`.
+List<Type> constraints_of(Node tparam) {
+    List<Type> out = new List<Type>();
+    for (int i = 0; i < tparam.kids.len(); i += 1) {
+        if (tparam.kids[i].k == N_TYPEARG) { out.push(ty_of(tparam.kids[i])); }
+    }
+    return out;
+}
+
+List<Node> type_param_nodes(Node d) {
+    List<Node> out = new List<Node>();
+    for (int i = 0; i < d.kids.len(); i += 1) {
+        if (d.kids[i].k == N_TYPEARG && d.kids[i].s != "") { out.push(d.kids[i]); }
+    }
+    return out;
+}
+
+List<Node> iface_sigs(Node it) {
+    List<Node> out = new List<Node>();
+    for (int i = 0; i < it.kids.len(); i += 1) {
+        if (it.kids[i].k == N_FN) { out.push(it.kids[i]); }
+    }
+    return out;
+}
+
+// Register one impl: validate it against its interface and turn its methods into functions.
+void register_impl(Mono m, Node im) {
+    if (!m.ifaces.has(im.s)) {
+        error_at(m.ctx, im, "CAP-GENERIC", "impl of unknown interface '" + im.s + "'");
+        return;
+    }
+    Node it = im;
+    if (let f = m.ifaces.get(im.s)) { it = f; }
+    List<Type> iargs = new List<Type>();
+    for (int a = 0; a < im.kids.len(); a += 1) {
+        if (im.kids[a].k == N_TYPEARG) { iargs.push(ty_of(im.kids[a])); }
+    }
+    List<string> inames = type_param_names(it);
+    if (iargs.len() != inames.len()) {
+        error_at(m.ctx, im, "CAP-GENERIC", "interface '" + im.s + "' takes " + int_to_str(inames.len()) + " type argument(s), not " + int_to_str(iargs.len()));
+        return;
+    }
+    Type for_type = ty_of(im);
+    string key = impl_key(m, im.s, iargs, for_type);
+    if (m.impls.has(key)) {
+        error_at(m.ctx, im, "CAP-GENERIC", "a second impl of " + iface_display(im.s, iargs) + " for " + type_str(for_type) + "; a type has at most one implementation of an interface, so dispatch never depends on declaration order");
+        return;
+    }
+    m.impls.set(key, 1);
+    List<Node> sigs = iface_sigs(it);
+    Map<int> wanted = new Map<int>();
+    for (int s = 0; s < sigs.len(); s += 1) { wanted.set(sigs[s].s, 1); }
+    for (int k = 0; k < im.kids.len(); k += 1) {
+        Node mf = im.kids[k];
+        if (mf.k != N_FN) { continue; }
+        if (!wanted.has(mf.s)) {
+            error_at(m.ctx, mf, "CAP-GENERIC", "'" + mf.s + "' is not a method of interface '" + im.s + "'");
+        }
+    }
+    for (int s2 = 0; s2 < sigs.len(); s2 += 1) {
+        Node sig = sigs[s2];
+        Node? impl_fn = none;
+        for (int k2 = 0; k2 < im.kids.len(); k2 += 1) {
+            if (im.kids[k2].k == N_FN && im.kids[k2].s == sig.s) { impl_fn = im.kids[k2]; }
+        }
+        if (let f2 = impl_fn) {
+            bool same = f2.n == sig.n && same_type(m, subst_type(ty_of(sig), inames, iargs), ty_of(f2));
+            for (int p = 0; p < sig.n && same; p += 1) {
+                same = same_type(m, subst_type(ty_of(sig.kids[p]), inames, iargs), ty_of(f2.kids[p]));
+            }
+            if (!same) {
+                error_at(m.ctx, f2, "CAP-GENERIC", "'" + sig.s + "' does not match its signature in " + iface_display(im.s, iargs));
+            } else if (f2.n == 0 || !same_type(m, ty_of(f2.kids[0]), for_type)) {
+                error_at(m.ctx, f2, "CAP-GENERIC", "the first parameter of '" + sig.s + "' must be the implementing type " + type_str(for_type));
+            }
+            Node fn = subst_node(m, f2, new List<string>(), new List<Type>());
+            fn.s = key + "__" + sig.s;
+            m.out.push(fn);
+            m.decl_of.set(fn.s, fn);
+            m.concrete.set(fn.s, 1);
+            m.display.set(fn.s, iface_display(im.s, iargs) + "." + sig.s + " for " + type_str(for_type));
+        } else {
+            error_at(m.ctx, im, "CAP-GENERIC", "impl of " + iface_display(im.s, iargs) + " for " + type_str(for_type) + " is missing method '" + sig.s + "'");
+        }
+    }
+}
+
+// Stub implementations of `iface<iargs>` for a placeholder type: each method calls itself, so
+// it type-checks for any result type; stubs are dropped with the placeholder.
+void placeholder_impl(Mono m, Node at, string iface, List<Type> iargs, Type for_type) {
+    string key = impl_key(m, iface, iargs, for_type);
+    if (m.impls.has(key)) { return; }
+    m.impls.set(key, 1);
+    if (let it = m.ifaces.get(iface)) {
+        List<string> inames = type_param_names(it);
+        if (inames.len() != iargs.len()) { return; }
+        List<Node> sigs = iface_sigs(it);
+        for (int s = 0; s < sigs.len(); s += 1) {
+            Node fn = subst_node(m, sigs[s], inames, iargs);
+            fn.s = key + "__" + sigs[s].s;
+            Node body = mk_node(N_BLOCK, at.file, at.line);
+            Node call = mk_node(N_CALL, at.file, at.line);
+            call.s = fn.s;
+            for (int p = 0; p < fn.n; p += 1) {
+                Node v = mk_node(N_VAR, at.file, at.line);
+                v.s = fn.kids[p].s;
+                call.kids.push(v);
+            }
+            if (ty_of(fn).k == TY_VOID) {
+                Node es = mk_node(N_EXPR, at.file, at.line);
+                es.kids.push(call);
+                body.kids.push(es);
+            } else {
+                Node ret = mk_node(N_RETURN, at.file, at.line);
+                ret.kids.push(call);
+                body.kids.push(ret);
+            }
+            fn.kids.push(body);
+            m.out.push(fn);
+            m.work.push(fn);
+            m.decl_of.set(fn.s, fn);
+            m.temp.set(fn.s, 1);
+        }
+    }
+}
+
+// Check (or, for placeholders, provide) the constraints of generic `d` at type arguments `args`.
+void check_constraints(Mono m, Node at, Node d, List<Type> args) {
+    List<Node> tps = type_param_nodes(d);
+    List<string> names = type_param_names(d);
+    for (int i = 0; i < tps.len() && i < args.len(); i += 1) {
+        List<Type> cs = constraints_of(tps[i]);
+        for (int c = 0; c < cs.len(); c += 1) {
+            Type ct = subst_type(cs[c], names, args);
+            if (!m.ifaces.has(ct.name)) {
+                error_at(m.ctx, at, "CAP-GENERIC", "constraint '" + ct.name + "' on type parameter " + names[i] + " is not an interface");
+                continue;
+            }
+            if (mentions_placeholder(m, args[i])) {
+                placeholder_impl(m, at, ct.name, ct.args, args[i]);
+            } else if (!m.impls.has(impl_key(m, ct.name, ct.args, args[i]))) {
+                error_at(m.ctx, at, "CAP-GENERIC", type_str(args[i]) + " does not implement " + iface_display(ct.name, ct.args) + ", which '" + d.s + "' requires of " + names[i]);
+            }
+        }
+    }
+}
+
+// The constrained interface of type parameter `tname` in generic `d` that declares method `meth`.
+string constraint_with_method(Mono m, Node d, string tname, string meth, Node at) {
+    List<Node> tps = type_param_nodes(d);
+    string hit = "";
+    for (int i = 0; i < tps.len(); i += 1) {
+        if (tps[i].s != tname) { continue; }
+        List<Type> cs = constraints_of(tps[i]);
+        for (int c = 0; c < cs.len(); c += 1) {
+            if (let it = m.ifaces.get(cs[c].name)) {
+                List<Node> sigs = iface_sigs(it);
+                for (int s = 0; s < sigs.len(); s += 1) {
+                    if (sigs[s].s == meth) {
+                        if (hit != "" && hit != cs[c].name) {
+                            error_at(m.ctx, at, "CAP-GENERIC", "method '" + meth + "' of type parameter " + tname + " is declared by both " + hit + " and " + cs[c].name + "; the call is ambiguous");
+                        }
+                        hit = cs[c].name;
+                    }
+                }
+            }
+        }
+    }
+    return hit;
+}
+
+Type? constraint_type(Node d, string tname, string iface) {
+    List<Node> tps = type_param_nodes(d);
+    for (int i = 0; i < tps.len(); i += 1) {
+        if (tps[i].s == tname) {
+            List<Type> cs = constraints_of(tps[i]);
+            for (int c = 0; c < cs.len(); c += 1) {
+                if (cs[c].name == iface) { return cs[c]; }
+            }
+        }
+    }
+    return none;
+}
+
+// The declared type of a receiver in a generic body, where it can be read off the declarations.
+Type? generic_recv_type(Mono m, Map<Type> env, Node e) {
+    if (e.k == N_VAR) { return env.get(e.s); }
+    if (e.k == N_GETF && e.kids.len() == 1) {
+        if (let bt = generic_recv_type(m, env, e.kids[0])) {
+            Node? sd = m.gstructs.get(bt.name);
+            if (!m.gstructs.has(bt.name)) { sd = m.decl_of.get(bt.name); }
+            if (let s = sd) {
+                for (int i = 0; i < s.kids.len(); i += 1) {
+                    if (s.kids[i].k == N_FIELD && s.kids[i].s == e.s) { return ty_of(s.kids[i]); }
+                }
+            }
+        }
+    }
+    if (e.k == N_INDEX && e.kids.len() == 2) {
+        if (let lt = generic_recv_type(m, env, e.kids[0])) {
+            if (lt.k == TY_LIST && lt.args.len() == 1) { return lt.args[0]; }
+        }
+    }
+    return none;
+}
+
+// Rewrite `x.m(args)` on constrained type parameters in generic `d` into dispatch calls.
+void rewrite_iface_calls(Mono m, Node d, Map<Type> env, Node n, int depth) {
+    if (depth > 4000) { return; }
+    if (n.k == N_PARAM || n.k == N_DECL) {
+        if (let t = n.ty) { env.set(n.s, t); }
+    }
+    for (int k = 0; k < n.kids.len(); k += 1) { rewrite_iface_calls(m, d, env, n.kids[k], depth + 1); }
+    if (n.k != N_METHOD || n.kids.len() == 0) { return; }
+    if (let rt = generic_recv_type(m, env, n.kids[0])) {
+        if (rt.k != TY_STRUCT || rt.args.len() != 0) { return; }
+        List<string> names = type_param_names(d);
+        bool is_param = false;
+        for (int i = 0; i < names.len(); i += 1) {
+            if (names[i] == rt.name) { is_param = true; }
+        }
+        if (!is_param) { return; }
+        string iface = constraint_with_method(m, d, rt.name, n.s, n);
+        if (iface == "") {
+            error_at(m.ctx, n, "CAP-GENERIC", "type parameter " + rt.name + " has no method '" + n.s + "': none of its constraints declares it");
+            return;
+        }
+        if (let ct = constraint_type(d, rt.name, iface)) {
+            string meth = n.s;
+            n.k = N_CALL;
+            n.s = "dispatch$" + iface + "$" + meth;
+            Node r = mk_node(N_TYPEARG, n.file, n.line);
+            r.ty = copy_type(rt);
+            n.kids.push(r);
+            for (int a = 0; a < ct.args.len(); a += 1) {
+                Node ia = mk_node(N_TYPEARG, n.file, n.line);
+                ia.ty = copy_type(ct.args[a]);
+                n.kids.push(ia);
+            }
+        }
+    }
+}
+
+// An instance's dispatch call: the impl of the interface for its receiver's type.
+bool resolve_dispatch(Mono m, Node call, List<Type> targs) {
+    if (call.s.len() < 9 || call.s.slice(0, 9) != "dispatch$") { return false; }
+    string rest = call.s.slice(9, call.s.len());
+    int cut = 0;
+    while (cut < rest.len() && rest.at(cut) != '$') { cut += 1; }
+    string iface = rest.slice(0, cut);
+    string meth = rest.slice(cut + 1, rest.len());
+    if (targs.len() == 0) { return true; }
+    List<Type> iargs = new List<Type>();
+    for (int i = 1; i < targs.len(); i += 1) { iargs.push(targs[i]); }
+    string key = impl_key(m, iface, iargs, targs[0]);
+    if (!m.impls.has(key) && mentions_placeholder(m, targs[0])) { placeholder_impl(m, call, iface, iargs, targs[0]); }
+    if (m.impls.has(key)) {
+        call.s = key + "__" + meth;
+    } else {
+        error_at(m.ctx, call, "CAP-GENERIC", type_str(targs[0]) + " does not implement " + iface_display(iface, iargs));
+    }
+    return true;
 }
 
 // ---- generics: inferring type arguments ---------------------------------------
@@ -2975,6 +3267,9 @@ Type? builtin_result(string f) {
     if (f == "int_to_str" || f == "char_str" || f == "escape_c" || f == "escape_json" || f == "trust" || f == "to_text") { return mk_type(TY_STR); }
     if (f == "read_line" || f == "read_file" || f == "read_bytes") { return mk_wrap(TY_OPT, mk_type(TY_TAINT)); }
     if (f == "taint" || f == "taint_char") { return mk_type(TY_TAINT); }
+    if (f == "secret_env") { return mk_wrap(TY_OPT, mk_type(TY_SECRET)); }
+    if (f == "join") { return mk_type(TY_STR); }
+    if (f == "args") { return mk_wrap(TY_LIST, mk_type(TY_STR)); }
     if (f == "validate_int" || f == "validate_range") { return mk_wrap(TY_OPT, mk_type(TY_INT)); }
     if (f == "validate_ident" || f == "validate_path") { return mk_wrap(TY_OPT, mk_type(TY_STR)); }
     if (f == "escape_html") { return mk_type(TY_HTML); }
@@ -3110,7 +3405,9 @@ Type? mono_expr(Mono m, MonoEnv env, Node e, Type? expected, int depth) {
     if (k == N_CALL) {
         List<Type> targs = take_type_args(m, e);
         Node? callee = none;
-        if (targs.len() > 0) {
+        if (resolve_dispatch(m, e, targs)) {
+            // an interface method: resolved to its impl for this instance's receiver type
+        } else if (targs.len() > 0) {
             e.s = instantiate_fn(m, e, e.s, targs);
         }
         if (let fd0 = concrete_decl(m, e.s)) { callee = fd0; }
@@ -3329,11 +3626,17 @@ struct MonoResult {
 MonoResult monomorphise(Ctx ctx, List<Node> decls) {
     bool any = false;
     for (int i = 0; i < decls.len(); i += 1) {
-        if (is_generic_decl(decls[i])) { any = true; }
+        if (is_generic_decl(decls[i]) || decls[i].k == N_INTERFACE || decls[i].k == N_IMPL) { any = true; }
     }
-    Mono m = new Mono{ctx: ctx, gstructs: new Map<Node>(), gfns: new Map<Node>(), made: new Map<string>(), per_generic: new Map<int>(), concrete: new Map<int>(), decl_of: new Map<Node>(), inst_generic: new Map<string>(), inst_args: new Map<List<Type>>(), display: new Map<string>(), temp: new Map<int>(), out: new List<Node>(), work: new List<Node>(), count: 0};
+    Mono m = new Mono{ctx: ctx, gstructs: new Map<Node>(), gfns: new Map<Node>(), made: new Map<string>(), per_generic: new Map<int>(), concrete: new Map<int>(), decl_of: new Map<Node>(), inst_generic: new Map<string>(), inst_args: new Map<List<Type>>(), display: new Map<string>(), temp: new Map<int>(), ifaces: new Map<Node>(), impls: new Map<int>(), out: new List<Node>(), work: new List<Node>(), count: 0};
     for (int j = 0; j < decls.len(); j += 1) {
         Node d = decls[j];
+        if (d.k == N_INTERFACE) {
+            if (m.ifaces.has(d.s)) { error_at(ctx, d, "CAP-GENERIC", "interface '" + d.s + "' is declared twice"); }
+            m.ifaces.set(d.s, d);
+            continue;
+        }
+        if (d.k == N_IMPL) { continue; }
         if (is_generic_decl(d)) {
             List<string> seen = type_param_names(d);
             for (int a = 0; a < seen.len(); a += 1) {
@@ -3354,6 +3657,13 @@ MonoResult monomorphise(Ctx ctx, List<Node> decls) {
         // No generic declarations: still refuse type arguments, which nothing can satisfy.
         for (int u = 0; u < decls.len(); u += 1) { mono_node(m, decls[u], 0); }
         return new MonoResult{display: m.display, temp: m.temp};
+    }
+    for (int ii = 0; ii < decls.len(); ii += 1) {
+        if (decls[ii].k == N_IMPL) { register_impl(m, decls[ii]); }
+    }
+    List<string> gfn_names = m.gfns.keys();
+    for (int gi = 0; gi < gfn_names.len(); gi += 1) {
+        if (let gd0 = m.gfns.get(gfn_names[gi])) { rewrite_iface_calls(m, gd0, new Map<Type>(), gd0, 0); }
     }
     // Every generic is checked once for all T: instantiate it at placeholder types.
     List<string> gnames = m.gstructs.keys();

@@ -241,6 +241,12 @@ class Parser:
             self.p += 1
             while not self.at(">"):
                 self.ident()
+                if self.at(":"):           # constraints: T: I<T> + J
+                    self.p += 1
+                    self.parse_type()
+                    while self.at("+"):
+                        self.p += 1
+                        self.parse_type()
                 if not self.at(">"):
                     self.eat(",")
             self.eat(">")
@@ -334,6 +340,30 @@ class Parser:
             return ("import", path)
         if self.at("public") and self.at("enum", 1):  # `public enum` (R3)
             self.p += 1
+        tk0 = self.peek()
+        if tk0.kind == "id" and tk0.text == "interface" and self.peek(1).kind == "id" and (self.at("<", 2) or self.at("{", 2)):
+            self.p += 2
+            self.skip_type_params()
+            self.eat("{")
+            while not self.at("}"):
+                self.parse_type(); self.ident(); self.params(); self.eat(";")
+            self.eat("}")
+            return ("skip",)
+        if tk0.kind == "id" and tk0.text == "impl" and self.peek(1).kind == "id":
+            # Methods become fn_<type>__<method>; _mcall dispatches on the receiver's runtime type.
+            self.p += 2
+            if self.at("<"):
+                self.skip_type_args()
+            self.eat("for")
+            target = self.parse_type()
+            self.eat("{")
+            while not self.at("}"):
+                self.parse_type()
+                mname = self.ident()
+                ps = self.params()
+                self.pending.append(("fn", f"{target}__{mname}", ps, self.block()))
+            self.eat("}")
+            return ("skip",)
         if self.at("enum"):
             self.p += 1
             name = self.ident()
@@ -721,7 +751,11 @@ _MISSING = object()
 class _Struct:
     __slots__ = ()
 def _mcall(recv, name, *args):
-    return globals()["fn_" + type(recv).__name__[2:] + "__" + name](recv, *args)
+    if isinstance(recv, bool): owner = "bool"
+    elif isinstance(recv, int): owner = "int"
+    elif isinstance(recv, str): owner = "string"
+    else: owner = type(recv).__name__[2:]
+    return globals()["fn_" + owner + "__" + name](recv, *args)
 class _Grant:
     def __init__(self, bound): self.bound = bound
 def _authorize(pol, args):
