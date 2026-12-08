@@ -163,7 +163,7 @@ string s = first_of(names, "nobody");     // first_of<string>, inferred
   declaration named after its type arguments: `Box<int>` is the struct `Box__int` (its method
   `get` is `Box__int__get`), `Result<int, string>` is the enum `Result__int__string`,
   `first_of<string>` is the function `first_of__string`. Diagnostics
-  use these names. Every instance is then checked, and compiled by either backend, exactly as if
+  write them as written in source (`Box<int>`, `Box<int>.get`). Every instance is then checked, and compiled by either backend, exactly as if
   it had been written by hand, so every rule in this reference applies to it: a type argument
   keeps its meaning (`Box<Tainted>` holds untrusted text, `Box<Secret>` a credential), a
   `Grant` or a linear value cannot be stored through a type argument, and the modifiers of a

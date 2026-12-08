@@ -2544,6 +2544,7 @@ struct Mono {
     Map<Node> decl_of;           // concrete declarations (and instances) by name, for inference
     Map<string> inst_generic;    // instance name -> its generic declaration's name
     Map<List<Type>> inst_args;   // instance name -> its type arguments
+    Map<string> display;         // instance name -> how diagnostics write it (`Box<int>`, `Box<int>.get`)
     List<Node> out;
     List<Node> work;             // instances still to rewrite
     int count;
@@ -2708,6 +2709,7 @@ string instantiate_struct(Mono m, Node at, string name, List<Type> args) {
             m.decl_of.set(inst, copy);
             m.inst_generic.set(inst, name);
             m.inst_args.set(inst, args);
+            m.display.set(inst, generic_display(name, args));
             // Its methods: Box__get becomes Box__int__get.
             List<string> fnames = m.gfns.keys();
             for (int i = 0; i < fnames.len(); i += 1) {
@@ -2721,6 +2723,7 @@ string instantiate_struct(Mono m, Node at, string name, List<Type> args) {
                         m.out.push(mc);
                         m.work.push(mc);
                         m.decl_of.set(mc.s, mc);
+                        m.display.set(mc.s, generic_display(name, args) + "." + fnames[i].slice(name.len() + 2, fnames[i].len()));
                     }
                 }
             }
@@ -2741,6 +2744,7 @@ string instantiate_fn(Mono m, Node at, string name, List<Type> args) {
             m.out.push(copy);
             m.work.push(copy);
             m.decl_of.set(inst, copy);
+            m.display.set(inst, generic_display(name, args));
         }
         return inst;
     }
@@ -3279,13 +3283,14 @@ bool is_generic_decl(Node d) {
     return (d.k == N_STRUCT || d.k == N_FN || d.k == N_ENUM) && type_param_count(d) > 0;
 }
 
-// Rewrites decls in place: generic declarations are replaced by their instances.
-void monomorphise(Ctx ctx, List<Node> decls) {
+// Rewrites decls in place: generic declarations are replaced by their instances. Returns how
+// diagnostics should write each instance's name.
+Map<string> monomorphise(Ctx ctx, List<Node> decls) {
     bool any = false;
     for (int i = 0; i < decls.len(); i += 1) {
         if (is_generic_decl(decls[i])) { any = true; }
     }
-    Mono m = new Mono{ctx: ctx, gstructs: new Map<Node>(), gfns: new Map<Node>(), made: new Map<string>(), concrete: new Map<int>(), decl_of: new Map<Node>(), inst_generic: new Map<string>(), inst_args: new Map<List<Type>>(), out: new List<Node>(), work: new List<Node>(), count: 0};
+    Mono m = new Mono{ctx: ctx, gstructs: new Map<Node>(), gfns: new Map<Node>(), made: new Map<string>(), concrete: new Map<int>(), decl_of: new Map<Node>(), inst_generic: new Map<string>(), inst_args: new Map<List<Type>>(), display: new Map<string>(), out: new List<Node>(), work: new List<Node>(), count: 0};
     for (int j = 0; j < decls.len(); j += 1) {
         Node d = decls[j];
         if (is_generic_decl(d)) {
@@ -3307,7 +3312,7 @@ void monomorphise(Ctx ctx, List<Node> decls) {
     if (!any) {
         // No generic declarations: still refuse type arguments, which nothing can satisfy.
         for (int u = 0; u < decls.len(); u += 1) { mono_node(m, decls[u], 0); }
-        return;
+        return m.display;
     }
     int before = m.out.len();
     // Structs and enums first, so their instances' field types are known to inference.
@@ -3324,11 +3329,46 @@ void monomorphise(Ctx ctx, List<Node> decls) {
     }
     while (decls.len() > 0) { decls.pop(); }
     for (int o = 0; o < m.out.len(); o += 1) { decls.push(m.out[o]); }
+    return m.display;
+}
+
+bool display_ident_byte(int c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+}
+
+// Replace whole identifiers that name instances by their display form.
+string display_names(string msg, Map<string> display) {
+    string out = "";
+    int i = 0;
+    int start = 0;
+    while (i < msg.len()) {
+        if (display_ident_byte(msg.at(i)) && (i == 0 || !display_ident_byte(msg.at(i - 1)))) {
+            int j = i;
+            while (j < msg.len() && display_ident_byte(msg.at(j))) { j += 1; }
+            if (let shown = display.get(msg.slice(i, j))) {
+                out = out + msg.slice(start, i) + shown;
+                start = j;
+            }
+            i = j;
+        } else {
+            i += 1;
+        }
+    }
+    return out + msg.slice(start, msg.len());
 }
 
 void check_program(Checker c, List<Node> decls, bool need_main) {
-    monomorphise(c.ctx, decls);
-    if (error_count(c.ctx) > 0) { return; }
+    int first = c.ctx.diags.len();
+    Map<string> display = monomorphise(c.ctx, decls);
+    if (error_count(c.ctx) == 0) { check_concrete(c, decls, need_main); }
+    if (display.keys().len() > 0) {
+        for (int d = first; d < c.ctx.diags.len(); d += 1) {
+            c.ctx.diags[d].msg = display_names(c.ctx.diags[d].msg, display);
+        }
+    }
+}
+
+void check_concrete(Checker c, List<Node> decls, bool need_main) {
     for (int i = 0; i < decls.len(); i += 1) { register(c, decls[i]); }
     for (int n0 = 0; n0 < decls.len(); n0 += 1) { normalise_node(c, decls[n0]); }
     for (int e0 = 0; e0 < decls.len(); e0 += 1) {
