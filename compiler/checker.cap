@@ -1770,6 +1770,10 @@ Type check_call(Checker c, Node e) {
             expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_TAINT), "trust()");
             if (!is_literal_str(e.kids[1]) || e.kids[1].n == 0) {
                 error_at(c.ctx, e, "CWE-20", "trust() needs a written justification as a string literal");
+            } else if (c.ctx.release) {
+                // David's decision, 8 December 2026: no escape hatch in a release build. A
+                // justification is reviewed by people; a release must not depend on that review.
+                error_at(c.ctx, e, "CWE-20", "trust() is not allowed in a release build; validate or escape the value instead (validate_ident, validate_int, validate_range, validate_path, escape_html, escape_log, escape_csv, escape_json)");
             } else {
                 warn_at(c.ctx, e, "AUDIT", "untrusted input explicitly trusted: \"" + e.kids[1].s + "\"");
             }
