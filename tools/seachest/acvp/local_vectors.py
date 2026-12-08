@@ -152,23 +152,26 @@ def kas(out):
 
 
 # CTR_DRBG with AES-256 and the derivation function, SP 800-90A Rev. 1 §10.2.1 and §10.3.2,
-# written from the standard over pyca/cryptography's AES (single blocks in ECB). Checked
+# written from the standard over pyca/cryptography's AES in the modes CTR_DRBG is built from
+# (CBC-MAC for BCC, CBC over zero blocks for the derivation function's output chain, CTR for
+# Update and Generate; no ECB). Checked
 # against all 30 of NIST's AES-256 derivation-function ctrDRBG sample cases (ACVP-Server
 # c719d09ba78c) when it was written.
 CTR_KEYLEN, CTR_OUTLEN = 32, 16
 CTR_SEEDLEN = CTR_KEYLEN + CTR_OUTLEN
 
 
-def ctr_enc(key, block):
-    e = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
-    return e.update(block) + e.finalize()
-
-
 def ctr_bcc(key, data):
-    chain = bytes(CTR_OUTLEN)
-    for i in range(0, len(data), CTR_OUTLEN):
-        chain = ctr_enc(key, bytes(a ^ b for a, b in zip(chain, data[i:i + CTR_OUTLEN])))
-    return chain
+    """BCC (SP 800-90A §10.3.3): CBC-MAC with a zero IV."""
+    e = Cipher(algorithms.AES(key), modes.CBC(bytes(CTR_OUTLEN))).encryptor()
+    return (e.update(data) + e.finalize())[-CTR_OUTLEN:]
+
+
+def ctr_keystream(key, counter, nbytes):
+    """E(key, counter), E(key, counter + 1), ... (mod 2^128): CTR mode's keystream."""
+    blocks = (nbytes + CTR_OUTLEN - 1) // CTR_OUTLEN
+    e = Cipher(algorithms.AES(key), modes.CTR(counter)).encryptor()
+    return (e.update(bytes(CTR_OUTLEN * blocks)) + e.finalize())[:nbytes]
 
 
 def ctr_df(inp, nbytes=CTR_SEEDLEN):
@@ -180,12 +183,11 @@ def ctr_df(inp, nbytes=CTR_SEEDLEN):
     while len(temp) < CTR_KEYLEN + CTR_OUTLEN:
         temp += ctr_bcc(k, i.to_bytes(4, "big") + bytes(CTR_OUTLEN - 4) + s)
         i += 1
+    # X, E(X), E(E(X)), ...: CBC over zero blocks with X as the IV.
     k, x = temp[:CTR_KEYLEN], temp[CTR_KEYLEN:CTR_KEYLEN + CTR_OUTLEN]
-    temp = b""
-    while len(temp) < nbytes:
-        x = ctr_enc(k, x)
-        temp += x
-    return temp[:nbytes]
+    blocks = (nbytes + CTR_OUTLEN - 1) // CTR_OUTLEN
+    e = Cipher(algorithms.AES(k), modes.CBC(x)).encryptor()
+    return (e.update(bytes(CTR_OUTLEN * blocks)) + e.finalize())[:nbytes]
 
 
 class CtrDrbg:
@@ -196,11 +198,16 @@ class CtrDrbg:
     def inc(self):
         self.v = ((int.from_bytes(self.v, "big") + 1) % (1 << 128)).to_bytes(CTR_OUTLEN, "big")
 
+    def keystream(self, nbytes):
+        """Encrypt V+1, V+2, ... (CTR mode), leaving V at the last counter used."""
+        self.inc()
+        out = ctr_keystream(self.key, self.v, nbytes)
+        blocks = (nbytes + CTR_OUTLEN - 1) // CTR_OUTLEN
+        self.v = ((int.from_bytes(self.v, "big") + blocks - 1) % (1 << 128)).to_bytes(CTR_OUTLEN, "big")
+        return out
+
     def update(self, provided):
-        temp = b""
-        while len(temp) < CTR_SEEDLEN:
-            self.inc()
-            temp += ctr_enc(self.key, self.v)
+        temp = self.keystream(CTR_SEEDLEN)
         temp = bytes(a ^ b for a, b in zip(temp[:CTR_SEEDLEN], provided))
         self.key, self.v = temp[:CTR_KEYLEN], temp[CTR_KEYLEN:]
 
@@ -213,12 +220,9 @@ class CtrDrbg:
             self.update(addl)
         else:
             addl = bytes(CTR_SEEDLEN)
-        out = b""
-        while len(out) < n:
-            self.inc()
-            out += ctr_enc(self.key, self.v)
+        out = self.keystream(n)
         self.update(addl)
-        return out[:n]
+        return out
 
 
 def drbg(out):
