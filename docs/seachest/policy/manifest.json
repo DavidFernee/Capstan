@@ -104,7 +104,7 @@
         "kdf.cap"
       ],
       "registration": [
-        "KDA"
+        "KDA-HKDF"
       ],
       "standards": [
         "SP800-56Cr2"
@@ -162,6 +162,26 @@
         "bits": 128
       },
       "uses": []
+    },
+    "KDA-OneStep": {
+      "cast": "SEACHEST_CAST_KDA",
+      "implementation": [
+        "kda.cap"
+      ],
+      "registration": [
+        "KDA-OneStep"
+      ],
+      "standards": [
+        "SP800-56Cr2"
+      ],
+      "strength": {
+        "basis": "caller-input"
+      },
+      "uses": [
+        "SHA2-256",
+        "SHA2-384",
+        "SHA2-512"
+      ]
     },
     "ML-DSA-87": {
       "cast": "SEACHEST_CAST_MLDSA",
@@ -342,9 +362,8 @@
   "compositions": {
     "SEACHEST_KEM_HYBRID": {
       "algorithms": [
-        "HKDF",
-        "HMAC-SHA2",
         "KAS-ECC-SSC",
+        "KDA-OneStep",
         "ML-KEM-1024",
         "SHA2-384",
         "SHA3-256",
@@ -645,15 +664,98 @@
       ],
       "keyPurpose": "key-derivation"
     },
+    "kdf": {
+      "algorithms": [
+        "KDA-OneStep",
+        "SHA2-384"
+      ],
+      "approval": {
+        "inputBytesMax": {
+          "accept": "<=",
+          "limit": {
+            "constant": "SEACHEST_MAX_APPROVED_KDF_INPUT",
+            "value": 8192
+          },
+          "subject": "secret.len()",
+          "unit": "bytes"
+        },
+        "inputBytesMin": {
+          "accept": ">=",
+          "limit": {
+            "constant": "SEACHEST_MIN_APPROVED_KDF_INPUT",
+            "value": 28
+          },
+          "subject": "secret.len()",
+          "unit": "bytes"
+        },
+        "outputBytesMax": {
+          "accept": "<=",
+          "limit": {
+            "constant": "SEACHEST_MAX_APPROVED_KDF_OUTPUT",
+            "value": 256
+          },
+          "subject": "length",
+          "unit": "bytes"
+        }
+      },
+      "bounds": {
+        "infoBytesMax": {
+          "limit": {
+            "constant": "SEACHEST_MAX_KDF_INPUT",
+            "value": 65536
+          },
+          "refuse": ">",
+          "subject": "fixed_info.len()",
+          "unit": "bytes"
+        },
+        "inputBytesMax": {
+          "limit": {
+            "constant": "SEACHEST_MAX_KDF_INPUT",
+            "value": 65536
+          },
+          "refuse": ">",
+          "subject": "secret.len()",
+          "unit": "bytes"
+        },
+        "inputBytesMin": {
+          "limit": {
+            "literal": 1
+          },
+          "refuse": "<",
+          "subject": "secret.len()",
+          "unit": "bytes"
+        },
+        "outputBytesMax": {
+          "limit": {
+            "constant": "SEACHEST_MAX_DERIVED",
+            "value": 1024
+          },
+          "refuse": ">",
+          "subject": "length",
+          "unit": "bytes"
+        },
+        "outputBytesMin": {
+          "limit": {
+            "constant": "SEACHEST_MIN_DERIVED",
+            "value": 16
+          },
+          "refuse": "<",
+          "subject": "length",
+          "unit": "bytes"
+        }
+      },
+      "functions": [
+        "seachest_kdf"
+      ],
+      "keyPurpose": "key-derivation"
+    },
     "kem": {
       "algorithms": [
         "CTR_DRBG",
         "ENTROPY",
-        "HKDF",
-        "HMAC-SHA2",
         "KAS-ECC-SSC",
+        "KDA-OneStep",
         "ML-KEM-1024",
-        "SHA2-256",
         "SHA2-384",
         "SHA3-256",
         "SHA3-512",
@@ -727,11 +829,9 @@
         "AES-256-GCM",
         "CTR_DRBG",
         "ENTROPY",
-        "HKDF",
-        "HMAC-SHA2",
         "KAS-ECC-SSC",
+        "KDA-OneStep",
         "ML-KEM-1024",
-        "SHA2-256",
         "SHA2-384",
         "SHA3-256",
         "SHA3-512",
@@ -775,11 +875,9 @@
       "algorithms": [
         "CTR_DRBG",
         "ENTROPY",
-        "HKDF",
-        "HMAC-SHA2",
         "KAS-ECC-SSC",
+        "KDA-OneStep",
         "ML-KEM-1024",
-        "SHA2-256",
         "SHA2-512",
         "SHA3-256",
         "SHA3-512",
@@ -1077,6 +1175,7 @@
         "HKDF",
         "HMAC-SHA2",
         "KAS-ECC-SSC",
+        "KDA-OneStep",
         "ML-DSA-87",
         "ML-KEM-1024",
         "PBKDF2",
@@ -1257,6 +1356,7 @@
         "HKDF",
         "HMAC-SHA2",
         "KAS-ECC-SSC",
+        "KDA-OneStep",
         "ML-DSA-87",
         "ML-KEM-1024",
         "PBKDF2",

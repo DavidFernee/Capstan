@@ -348,7 +348,9 @@ def fixed_info(pattern, t, l_bits, encoding):
         raise Skip("fixed-info encoding " + encoding)
     out = b""
     for part in pattern.split("||"):
-        if part in ("uPartyInfo", "vPartyInfo"):
+        if part == "t":
+            out += bytes.fromhex(t["kdfParameter"].get("t", "") or "")
+        elif part in ("uPartyInfo", "vPartyInfo"):
             p = t["fixedInfoPartyU" if part[0] == "u" else "fixedInfoPartyV"]
             out += bytes.fromhex(p["partyId"]) + bytes.fromhex(p.get("ephemeralData", ""))
         elif part == "l":
@@ -376,6 +378,35 @@ def kda_group(g, run):
         info = fixed_info(c["fixedInfoPattern"], t, l_bits, c["fixedInfoEncoding"])
         r = run.ask(5, KDF_HASH[c["hmacAlg"]], l_bits // 8, h(ikm.hex()), h(k.get("salt", "")), h(info.hex()))
         r = hex_fields(r, 1, "KDA HKDF")
+        if g["testType"] == "AFT":
+            out.append({"tcId": t["tcId"], "dkm": r[0].upper()})
+        else:
+            out.append({"tcId": t["tcId"], "testPassed": r[0].upper() == t["dkm"].upper()})
+    return {"tgId": g["tgId"], "tests": out}
+
+
+def kda_onestep_group(g, run):
+    """KDA OneStep with a SHA-2 hash as the auxiliary function (SP 800-56C Rev. 2 §4.1,
+    Option 1). The service is SHA-384 only; SHA-256 and SHA-512 groups check the same
+    construction through the module's internal function (runner op 20)."""
+    c = g["kdfConfiguration"]
+    if c["kdfType"] != "oneStep" or c.get("auxFunction") not in KDF_HASH:
+        raise Skip("one-step KDA with " + str(c.get("auxFunction")))
+    l_bits = int(c["l"])
+    if l_bits % 8 or not 16 <= l_bits // 8 <= 1024:
+        raise Skip("derived length %d bits" % l_bits)
+    out = []
+    pattern = c["fixedInfoPattern"].split("||")
+    for t in g["tests"]:
+        k = t["kdfParameter"]
+        z = bytes.fromhex(k["z"])
+        # A hybrid's auxiliary secret T: in FixedInfo where the pattern names it, otherwise
+        # Z' = Z || T (SP 800-56C Rev. 2 §2), as for HKDF.
+        if "t" not in pattern:
+            z += bytes.fromhex(k.get("t", "") or "")
+        info = fixed_info(c["fixedInfoPattern"], t, l_bits, c["fixedInfoEncoding"])
+        r = run.ask(20, KDF_HASH[c["auxFunction"]], l_bits // 8, h(z.hex()), h(info.hex()))
+        r = hex_fields(r, 1, "KDA OneStep")
         if g["testType"] == "AFT":
             out.append({"tcId": t["tcId"], "dkm": r[0].upper()})
         else:
@@ -468,6 +499,8 @@ def answer_group(prompt, g, run, replay):
         return ecdsa_sigver_group(g, run)
     if a == "KAS-ECC" and mode == "SSC":
         return kas_group(g, run)
+    if a == "KDA" and mode == "OneStep":
+        return kda_onestep_group(g, run)
     if a == "KDA" and mode == "HKDF":
         return kda_group(g, run)
     if a == "ML-KEM":
