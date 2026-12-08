@@ -42,7 +42,11 @@ HERE = os.path.join(ROOT, "research", "arm64")
 
 # Pinned input (see mrs_fetch.sh, which downloads it from Arm and checks this digest).
 MRS_RELEASE = "AARCHMRS_OPENSOURCE_A_profile_FAT-2026-09"
-MRS_INSTRUCTIONS_SHA256 = "to-be-pinned-from-first-ci-download"
+MRS_INSTRUCTIONS_SHA256 = "ef75f3ec02df1b9b9c0612f4ea259d6710ac3de686b097d8f9c83d1d97aa800a"
+# Digest of Arm's archive itself, checked by mrs_fetch.sh. Both digests were first observed on a
+# GitHub-hosted runner downloading directly from developer.arm.com over TLS (8 December 2026);
+# Arm publishes no digest that this repository could check them against.
+MRS_ARCHIVE_SHA256 = "d5bf3f538663fb18be081ba8e9f08b188ed06f81dd19d4aa2da5b2795103a4ec"
 
 # Form -> (Arm encoding name, operand fields, fields with required fixed values).
 FORMS = {

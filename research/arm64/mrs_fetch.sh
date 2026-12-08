@@ -9,16 +9,20 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 RELEASE=$(python3 -I -c 'import ast,sys
 t = ast.parse(open(sys.argv[1]).read())
 v = {n.targets[0].id: n.value.value for n in t.body if isinstance(n, ast.Assign) and len(n.targets) == 1
-     and getattr(n.targets[0], "id", "") in ("MRS_RELEASE", "MRS_INSTRUCTIONS_SHA256")}
-print(v["MRS_RELEASE"], v["MRS_INSTRUCTIONS_SHA256"])' "$HERE/mrs_check.py")
-read -r NAME SHA <<<"$RELEASE"
+     and getattr(n.targets[0], "id", "") in ("MRS_RELEASE", "MRS_INSTRUCTIONS_SHA256", "MRS_ARCHIVE_SHA256")}
+print(v["MRS_RELEASE"], v["MRS_INSTRUCTIONS_SHA256"], v["MRS_ARCHIVE_SHA256"])' "$HERE/mrs_check.py")
+read -r NAME SHA ARCHIVE_SHA <<<"$RELEASE"
 URL="https://developer.arm.com/-/cdn-downloads/permalink/Exploration-Tools-OS-Machine-Readable-Data/AARCHMRS_BSD/$NAME.tar.gz"
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 echo "fetching $URL"
 curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --max-time 300 \
     -o "$WORK/mrs.tar.gz" "$URL"
-echo "archive sha256: $(sha256sum "$WORK/mrs.tar.gz" | cut -d' ' -f1)"
+GOT_ARCHIVE=$(sha256sum "$WORK/mrs.tar.gz" | cut -d' ' -f1)
+echo "archive sha256: $GOT_ARCHIVE"
+if [ "$GOT_ARCHIVE" != "$ARCHIVE_SHA" ]; then
+    echo "FAIL archive sha256 does not match the pinned $ARCHIVE_SHA ($NAME)"; exit 1
+fi
 # Extract only Instructions.json; refuse absolute or parent-relative member names.
 MEMBER=$(tar -tzf "$WORK/mrs.tar.gz" | grep -E '^(\./)?([^/]+/)?Instructions\.json$' | grep -v -E '(^|/)schema/' || true)
 if [ "$(printf '%s\n' "$MEMBER" | grep -c .)" -ne 1 ]; then
