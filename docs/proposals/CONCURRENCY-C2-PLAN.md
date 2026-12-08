@@ -66,7 +66,7 @@ constants stay forbidden. Moving the outer value moves its fields. A value with 
 be ended only in its own module, by a destructuring `let` that takes every field as a new
 obligation. `destroy(v)` stays limited to structs without linear fields.
 
-**L3. Borrowing interface methods.** An ordinary method borrows `self`, but an interface method
+**L3. Borrowing interface methods (done in #961, §7).** An ordinary method borrows `self`, but an interface method
 today takes `self` by value. Calling `peek` on a linear value therefore consumes it. Interfaces
 need a borrowing receiver, declared in the interface, so that both kinds of method are possible
 and the call site says which happened.
@@ -78,9 +78,12 @@ are covered because defunctionalisation makes them enum payloads. There are no u
 assertion escape. In C2 they are checked but nothing is run in parallel. Their purpose is that a
 channel's payload and a spawned task's inputs have the right signatures before C4 needs them.
 
-**L5. A bounded queue of linear values (decision needed, §7).** A channel buffer holds messages
-it owns. Collections cannot hold linear values, and no library can build such a queue without
-an escape that Capstan does not have.
+**L5. A bounded queue of linear values: `Ring<T>`, built in (decided, §7).** A channel buffer
+holds messages it owns. Collections cannot hold linear values, and no library can build such a
+queue without an escape that Capstan does not have, so the compiler and runtime provide one:
+a fixed capacity set at creation, `put` consuming its argument and refusing when full (giving
+the value back), and `take` returning `T?`. A `Ring` holding linear values is itself linear and
+can be ended only when empty.
 
 For each item, the language lane delivers:
 
@@ -110,10 +113,10 @@ I'll ask the time lane on #25 whether it wants this, and keep to my own files.
    merged generics, interfaces and closures. The native self-compile heap gate (N5, 64 MiB) also
    needs headroom: the closures branch uses 60 MiB. That headroom is the native-path lead's
    decision.
-2. **L1, then L3:** each a small pull request in this lane.
+2. **L1:** a small pull request in this lane. (L3 is already done, in #961.)
 3. **Watch's linear `Scope`:** in parallel with L1, in the time lane.
 4. **L2, then L4.**
-5. **L5:** once decided.
+5. **L5, `Ring<T>`:** after L1, because `put` gives a refused value back in its result.
 6. **C3 and C4:** as Watch §7 plans them.
 
 ## 6. Not claimed
@@ -124,16 +127,13 @@ I'll ask the time lane on #25 whether it wants this, and keep to my own files.
 - No proof. T1 (ownership preservation) and T4 (channel conservation) gain a checker that
   enforces the rules they assume. The theorems remain #249's.
 
-## 7. Decisions for David
+## 7. Decisions (David, 8 December)
 
-1. **L5, the bounded linear queue.**
-   - **(a)** A built-in `Ring<T>` with a fixed capacity, whose `put` consumes and whose `take`
-     returns `T?`. The compiler and runtime own it, with its own tests and mutants.
-   - **(b)** Keep C2's messages non-linear and defer owned messages to C4.
-
-   (a) delivers §5's "a sender cannot use the value after a successful send" in C2. (b) keeps the
-   trusted runtime surface where it is.
-2. **Spelling of the borrowing receiver in interfaces (L3).** For example, `int peek(borrow T
-   self);`, or making borrowing the default and spelling the consuming form `take T self`. The
-   second matches ordinary methods, but it changes the meaning of the interfaces in #961 and in
-   the stdlib pull requests that use them.
+1. **L5: a built-in bounded queue of linear values.** `Ring<T>` has a fixed capacity; `put`
+   consumes its argument and `take` returns `T?`. The compiler and runtime own it, with its own
+   tests and mutants. So a sender cannot use a message after a successful send in C2 itself, and
+   §3's L5 is part of this plan.
+2. **L3: interface methods borrow by default; `take` marks a consuming receiver**
+   (`void close(take T self);`). This landed in #961 on 8 December, before any interface had
+   merged, together with six reject tests and an accept test that C, native and stage 0 agree on.
+   For non-linear types nothing changes.
