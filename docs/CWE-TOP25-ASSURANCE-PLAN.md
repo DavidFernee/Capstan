@@ -67,6 +67,46 @@ back them with proof: tie the run-time and memory verdicts to the HOL end-to-end
 R2, R3 and D1 as predicates proved against the checker. For 79, typed `Html` (#911, design #912)
 makes invalid HTML inexpressible, which strengthens the claim (David, 7 December).
 
+## What the 20 rest on today
+
+"Prevented now: 20" counts verdicts from the atlas, and the atlas records what an attempt did when
+it was compiled and run. It does not record whether the facility a weakness needs is there to be
+attacked. Three different things stand behind the 20, and a paper or a reviewer must be able to
+tell them apart (review of 8 December). The rule stated above, that a missing feature earns no
+unconditional claim, applies to the last two groups.
+
+| Basis today | CWEs | What it means for the claim |
+|---|---|---|
+| **A rule or run-time check, against something a program can do today** | 79, 787, 125, 122, 121, 416, 476, 120, 94, 862, 306, 284, 200, 639, 770 (15) | The claim can be attacked now. 121 and 94 are absences by design (no stack buffers, no `eval`), not features still to come |
+| **A rule, against a demonstration sink** | 89, 78, 77 (3) | The checker's rule is real (query text and program name must be literals, values are separate arguments), but `sql_query()` and `run()` print what they would execute (SPEC, "Built-in functions"). Nothing has yet been proved or tested about a database adapter or a child process. The claim is "the rule holds", until Bosun's Locker and a process API carry it to a working sink |
+| **The facility does not exist yet** | 918, 502 (2) | No outbound network and no decoder on `main`. The network clients (#930 to #932) and `std/json` (#969) are open pull requests: when they merge, each verdict has to be earned again against the new API, and its atlas row re-tested, before it is counted |
+
+So the count a reader can attack today is 15; three more are rules waiting for a real sink, and
+two are absences that are about to end. The headline should say so, in the same way that 863 and
+20 state their specification.
+
+### 22 as it stands on `main`
+
+The atlas row for 22 reads "possible only through an audited escape hatch". On `main` at
+`3fff281` that is not yet true, in three ways, each with work in flight:
+
+1. **Laundering through control flow.** A loop that counts up to each input byte and appends
+   `char_str()` of the counter turns `Tainted` into `string` with no `trust()` and no warning under
+   `--release --strict`, and `read_file()` then accepts the result. The atlas files this under 20
+   as a design decision, but it carries into every claim that ends at a `string` sink: 22
+   (`read_file`), 117 (`println`) and `write_file`. #949 refuses it (checked against that branch:
+   the loop is `error[CWE-20]`). Its stated limit, values chosen by the program under branches on
+   input, remains.
+2. **`read_file()` takes any `string` as a path,** absolute paths and `..` included; validation
+   is the caller's choice. Capability-scoped file access (`std/fs`, #976 and #981; SEC-STDLIB-001)
+   is what makes the predicate above true.
+3. **`args()` returns trusted `string`s.** A command-line argument reaches `read_file()` and
+   `println()` unvalidated. Decision D3 (PROTECTED-BY-DEFAULT, "Untrusted input") makes it
+   `List<Tainted>`; that migration has not started.
+
+Until all three land, state 22 as "narrowed, with these routes open", not as prevented through
+`trust()` only.
+
 ## The remaining five
 
 - **22, path traversal (stdlib).** Prevented today only through the audited `trust()`. To make it
