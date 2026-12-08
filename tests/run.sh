@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Capstan test suite.
 #
-#   tests/run.sh          standard run (a few minutes)
+#   tests/run.sh          standard run (about an hour and a half on four cores; CAPSTAN_SHARD=hol,
+#                         native or rest runs one of its three parts)
 #   tests/run.sh --full   adds long fuzzing campaigns and the benchmark gate
 #
 # Sections:
