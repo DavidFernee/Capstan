@@ -1,0 +1,27 @@
+// TEST DOUBLE, NOT CRYPTOGRAPHY. Linked into Aldis's tests in place of lib/aldis/agree.cap,
+// which fails closed until Seachest offers ECDH P-384 key agreement (requested on #25).
+//
+// It has the one property the handshake and ratchet state machines rely on, the same as the
+// HOL4 models' abstract dh (aldisP4Script.sml: dh y (pub x) = dh x (pub y)): two parties get
+// the same 48 bytes exactly when each holds one of the two key pairs. It computes them from the
+// two PUBLIC keys alone, so anyone could, and it must never be linked into a program. The key
+// pairs are still real Seachest P-384 keys, and every received point is still validated by
+// aldis_check_p384 before it gets here.
+
+AldisBytes aldis_agree(SeachestModule m, SeachestKemKey own, List<int> peer_public, List<int> info) {
+    if (seachest_kem_key_kind(own) != SEACHEST_ECDH_P384) { return AldisBytes.Error("test double: not a P-384 key"); }
+    if (peer_public.len() != ALDIS_P384_POINT) { return AldisBytes.Error("test double: not a P-384 point"); }
+    List<int> mine = seachest_kem_public_key(own);
+    List<int> lo = mine;
+    List<int> hi = peer_public;
+    if (aldis_compare(mine, peer_public) > 0) {
+        lo = peer_public;
+        hi = mine;
+    }
+    List<int> input = aldis_text("Aldis test double: NOT key agreement");
+    aldis_put(input, aldis_enc(ALDIS_TAG_EK, lo));
+    aldis_put(input, aldis_enc(ALDIS_TAG_EK, hi));
+    aldis_put(input, aldis_enc_label(""));
+    aldis_put(input, info);
+    return aldis_sha384(m, input);
+}

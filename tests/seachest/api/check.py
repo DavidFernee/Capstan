@@ -17,6 +17,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 MUST_FAIL = {
     "read-signing-key": "void main() { SeachestModule m = seachest_open(); match (seachest_signing_key_generate(m, SEACHEST_SIG_HYBRID)) { case Ok(k, a) { println(to_text(k.ec_d.len()) + to_text(a)); } case Error(w) { println(w); } } }",
     "read-kem-key": "void main() { SeachestModule m = seachest_open(); match (seachest_kem_key_generate(m, SEACHEST_KEM_HYBRID)) { case Ok(k, a) { println(to_text(k.pq_dk.len()) + to_text(a)); } case Error(w) { println(w); } } }",
+    "read-wrap-key": "void main() { SeachestModule m = seachest_open(); match (seachest_wrap_key_generate(m)) { case Ok(k, a) { println(to_text(k.key.len()) + to_text(a)); } case Error(w) { println(w); } } }",
     "read-aead-key": "void main() { SeachestModule m = seachest_open(); match (seachest_aead_key_generate(m)) { case Ok(k, a) { println(to_text(k.key.len()) + to_text(a)); } case Error(w) { println(w); } } }",
     "forge-mac-key": "void main() { SeachestMacKey k = new SeachestMacKey{alg: 256, key: new List<int>(), live: true, approved: true}; println(to_text(seachest_mac_key_import(seachest_open(), 256, new List<int>()) == seachest_mac_key_import(seachest_open(), 256, new List<int>()))); }",
     "read-drbg": "void main() { SeachestModule m = seachest_open(); println(to_text(sc_drbg_live(m.drbg))); }",
@@ -30,6 +31,9 @@ MUST_FAIL_BOUNDARY = {
     "private-helper": ("void main() { SeachestModule m = seachest_open(); println(to_text(seachest_draw(m, 16).len())); }", "CAP-PRIVATE"),
     "private-raw-sign": ("void main() { println(to_text(seachest_hybrid_sig_label().len())); }", "CAP-PRIVATE"),
     "internal-gcm-iv": ("void main() { List<int> k = new List<int>(); println(to_text(sc_aes256_encrypt(k, k).len())); }", "CWE-284"),
+    # Key wrapping of caller bytes is internal: unwrapping a module key's blob as bytes would
+    # read the key.
+    "internal-kw-unwrap": ("void main() { List<int> k = new List<int>(); match (sc_kw_unwrap(k, false, k)) { case Ok(b) { println(to_text(b.len())); } case Fail(w) { println(w); } } }", "CWE-284"),
     "internal-drbg": ("void main() { List<int> e = new List<int>(); println(to_text(sc_drbg_live(sc_drbg_instantiate(e, e, e)))); }", "CWE-284"),
     "internal-constant": ("void main() { println(to_text(SC_ENTROPY_H)); }", "CWE-284"),
     # The failure-test service can put the whole process in the error state: only a build
@@ -79,7 +83,7 @@ def main():
                 print(f"FAIL {name}: a caller program must be rejected with error[CAP-PRIVATE]:\n" + (q.stdout + q.stderr)[-800:])
                 return 1
     print(f"seachest api: {len(want)} service results match the independently checked expected output "
-          f"(12 self-tests forced to fail, both PCTs, every algorithm and hybrid); {len(MUST_FAIL)} programs that reach into keys or the module and {len(MUST_FAIL_BOUNDARY)} that reach past the API are rejected")
+          f"({sum(w.startswith('cast-fail-') for w in want)} self-tests forced to fail, both PCTs, every algorithm and hybrid, key wrapping); {len(MUST_FAIL)} programs that reach into keys or the module and {len(MUST_FAIL_BOUNDARY)} that reach past the API are rejected")
     return 0
 
 
