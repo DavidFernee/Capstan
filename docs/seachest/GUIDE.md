@@ -52,6 +52,7 @@ algorithm and one post-quantum algorithm.
 | Authenticate a message (withdrawn) | `seachest_mac_key_generate` (or `_import`), `seachest_mac`, `seachest_mac_verify` | HMAC-SHA-256/384/512. Withdrawn on 8 December 2026 (CRYPTOGRAPHIC-ADMISSIBILITY §1.2), and removed once its users have moved to CMAC. |
 | Encrypt | `seachest_aead_key_generate`, `seachest_aead_seal`, `seachest_aead_open` | AES-256-GCM. Seachest chooses the IV; you cannot. |
 | Sign | `seachest_signing_key_generate(m, SEACHEST_SIG_HYBRID)`, `seachest_sign`, `seachest_verify` | Hybrid ECDSA P-384 + ML-DSA-87 by default. |
+| Check someone else's RSA signature | `seachest_rsa_verify(m, SEACHEST_RSA_PKCS1_SHA256, n, e, msg, sig)` (or `_SHA384`, `_SHA512`, `SEACHEST_RSA_PSS_SHA256`…) | Verification only, for signatures made elsewhere, such as RS256 and PS256 ID tokens. Moduli of 2048 to 4096 bits; approved at 2048, 3072 and 4096. At SECRET and above, require at least 3072 bits yourself (ISM-1765). Removed at the end of 2030. |
 | Agree a key | `seachest_kem_key_generate(m, SEACHEST_KEM_HYBRID)`, `seachest_kem_encapsulate`, `seachest_kem_decapsulate` | Hybrid ECDH P-384 + ML-KEM-1024 by default. You get a derived key, never a raw shared secret. |
 | Encrypt to a public key | `seachest_kem_encapsulate_aead`, `seachest_aead_seal`; the receiver `seachest_kem_decapsulate_aead`, `seachest_aead_open` | Key agreement straight into AES-256-GCM. The key stays in the module, and sealing under it is approved. |
 | Store keys at rest | `seachest_wrap_key_generate` (or `_import`), `seachest_aead_key_wrap`, `seachest_aead_key_unwrap`; `seachest_wrap_key_wrap`, `seachest_wrap_key_unwrap` for a key hierarchy | AES-256 KW (SP 800-38F). A wrapped key is 48 bytes and comes back only as an opaque key. |
@@ -420,6 +421,7 @@ it can see a password flowing in.
 | HKDF input, salt, info (withdrawn) | up to 64 KiB each; output 16–1024 bytes |
 | KEM `info` | up to 1024 bytes; derived key 16–1024 bytes |
 | Signature context | up to 255 bytes |
+| RSA public key | modulus 2048–4096 bits, odd; exponent odd, 2^16 < e < 2^256; signature exactly as long as the modulus |
 | Random bytes | up to 65,536 per call |
 | Key-wrapping key; wrapped key | 32 bytes; 48 bytes |
 | PBKDF2 | at least 1,000 iterations; salt 16–1024 bytes; password up to 256 bytes |

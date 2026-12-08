@@ -24,6 +24,7 @@ public file is `api.cap`.
 
 - **Algorithms:**
   - SHA-256/384/512 and SHA3-256/512;
+  - RSA signature verification only (PKCS#1 v1.5 and PSS, 2048–4096 bits), until the end of 2030;
   - AES-256-CMAC and AES-GMAC for message authentication (HMAC-SHA-256/384/512 is withdrawn, and goes once Aldis has moved off it);
   - the SP 800-56C one-step KDF with SHA-384 (HKDF is withdrawn, and goes once Aldis has moved off it);
   - PBKDF2;
