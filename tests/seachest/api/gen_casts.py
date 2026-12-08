@@ -7,8 +7,9 @@ Run by hand, never in CI (it needs the network and the `cryptography` package). 
 known answer comes from a source independent of Seachest:
 
 - SHA-2, SHA-3, HMAC, PBKDF2 and the one-step KDF: Python's hashlib and hmac.
-- HKDF, AES-256-GCM, AES-256 KW and KWP, ECDH P-256 and P-384: the `cryptography` package.
-- CTR_DRBG (AES-256, derivation function), ECDSA P-256 and P-384, ML-KEM-1024, ML-DSA-87: NIST ACVP-Server
+- HKDF, AES-256-GCM, AES-256 KW and KWP, AES-256-CMAC (one-block case), ECDH P-256 and P-384:
+  the `cryptography` package.
+- CTR_DRBG (AES-256, derivation function), AES-256-CMAC, ECDSA P-256 and P-384, ML-KEM-1024, ML-DSA-87: NIST ACVP-Server
   internalProjection.json files at commit ACVP_COMMIT, downloaded into ACVP_DIR
   (default /tmp/acvp) if missing. Long outputs are stored as their SHA-256.
 """
@@ -84,6 +85,26 @@ def main():
     v["kw_key"], v["kw_payload"], v["kwp_payload"] = kkey.hex(), kpay.hex(), kpad.hex()
     v["kw_wrapped"] = aes_key_wrap(kkey, kpay).hex()
     v["kwp_wrapped"] = aes_key_wrap_with_padding(kkey, kpad).hex()
+
+    # AES-256-CMAC (SP 800-38B): NIST's CMAC-AES sample, a 256-bit key, a 128-bit tag and a
+    # message of several blocks with an incomplete last block (K2), cross-checked with the
+    # cryptography package; and a one-block message (K1), from the cryptography package.
+    from cryptography.hazmat.primitives.cmac import CMAC
+    from cryptography.hazmat.primitives.ciphers import algorithms as _alg
+
+    def cmac(key, msg):
+        c = CMAC(_alg.AES(key))
+        c.update(msg)
+        return c.finalize()
+    cm = acvp("CMAC-AES-1.0")
+    grp = next(g for g in cm["testGroups"] if g["direction"] == "gen" and g["keyLen"] == 256
+               and g["macLen"] == 128 and g["msgLen"] % 128 != 0 and g["msgLen"] > 128)
+    t = grp["tests"][0]
+    ckey, cmsg = bytes.fromhex(t["key"]), bytes.fromhex(t["message"])
+    assert cmac(ckey, cmsg).hex().upper() == t["mac"].upper(), "cryptography disagrees with NIST's CMAC sample"
+    v["cmac_key"], v["cmac_msg"], v["cmac_tag"] = ckey.hex(), cmsg.hex(), t["mac"].lower()
+    v["cmac_block"] = bytes(range(16)).hex()
+    v["cmac_block_tag"] = cmac(ckey, bytes(range(16))).hex()
 
     # ECDH P-384: Z = x(d * Q).
     d1 = int("9BD46EC0F01B601562C72809EEECA710D05220A4E665E141A36F968E701C52EADA6C3842BFDC036D95C1D46B5EA4B08E", 16)
