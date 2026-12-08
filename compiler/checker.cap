@@ -2105,6 +2105,7 @@ List<string> builtin_names() {
     b.push("clock_now_ms"); b.push("display_send"); b.push("display_receive"); b.push("display_status");
     b.push("display_expect_fd"); b.push("display_read_fd");
     b.push("shm_create"); b.push("shm_write_pixels");
+    b.push("host_boot_clock"); b.push("host_wall_clock"); b.push("boot_clock_now_ms"); b.push("wall_clock_read");
     return b;
 }
 
@@ -2263,7 +2264,7 @@ Type check_call(Checker c, Node e) {
         }
         return mk_wrap(TY_OPT, mk_type(TY_TAINT));
     }
-    if (f == "host_display" || f == "host_shm" || f == "host_clock") {
+    if (f == "host_display" || f == "host_shm" || f == "host_clock" || f == "host_boot_clock" || f == "host_wall_clock") {
         // Issuers: host authority is handed out only by main (or a test), never
         // fetched by library code (docs/SHROUD-LINUX-HOST.md).
         if (c.fn_name != "main" && !c.in_test) {
@@ -2276,6 +2277,8 @@ Type check_call(Checker c, Node e) {
         }
         want_args(c, e, 0, 0, f);
         if (f == "host_display") { return mk_wrap(TY_OPT, mk_named(TY_HOST, "DisplayConnection")); }
+        if (f == "host_boot_clock") { return mk_wrap(TY_OPT, mk_named(TY_HOST, "BootClock")); }
+        if (f == "host_wall_clock") { return mk_wrap(TY_OPT, mk_named(TY_HOST, "WallClock")); }
         return mk_wrap(TY_OPT, mk_named(TY_HOST, "MonotonicClock"));
     }
     if (f == "host_close") {
@@ -2289,6 +2292,19 @@ Type check_call(Checker c, Node e) {
         want_args(c, e, 0, 1, f);
         if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "MonotonicClock"), "clock_now_ms()"); }
         return mk_type(TY_INT);
+    }
+    if (f == "boot_clock_now_ms") {
+        // CLOCK_BOOTTIME: monotonic, and it keeps counting while the machine is suspended.
+        want_args(c, e, 0, 1, f);
+        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "BootClock"), "boot_clock_now_ms()"); }
+        return mk_type(TY_INT);
+    }
+    if (f == "wall_clock_read") {
+        // Wall-clock time is set by the administrator, NTP or an attacker: it is input, so it
+        // arrives as untrusted text and must be validated before use (CWE-20).
+        want_args(c, e, 0, 1, f);
+        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "WallClock"), "wall_clock_read()"); }
+        return mk_wrap(TY_OPT, mk_type(TY_TAINT));
     }
     if (f == "display_send") {
         want_args(c, e, 0, 4, f);
@@ -4278,7 +4294,7 @@ string rt_effect_builtin(string f) {
     if (f == "escape_c" || f == "escape_html" || f == "escape_log" || f == "escape_csv" || f == "escape_json") { return ""; }
     if (f == "wrapping_add" || f == "wrapping_sub" || f == "wrapping_mul" || f == "wrapping_shl") { return ""; }
     if (f == "hash" || f == "hash_verify" || f == "verify_password" || f == "needs_rehash" || f == "secret_eq") { return ""; }
-    if (f == "read_file" || f == "clock_now_ms") { return ""; }
+    if (f == "read_file" || f == "clock_now_ms" || f == "boot_clock_now_ms") { return ""; }
     return f;
 }
 
