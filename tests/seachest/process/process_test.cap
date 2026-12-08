@@ -35,15 +35,15 @@ int main() {
     println("early " + digest(early) + " validated " + to_text(seachest_approved_for_test(early)));
     // A test handle's own failure stays its own.
     SeachestModule local = seachest_open_for_failure_test(SEACHEST_CAST_SHA256);
-    println("local-fail " + digest(local));
+    println("local-fail " + escape_log(digest(local)));
     println("early-after-local " + digest(early) + " validated " + to_text(seachest_approved_for_test(early)));
-    println("hash-after-local " + hash("x").slice(0, 12));
+    println("hash-after-local " + escape_log(hash("x").slice(0, 12)));
     // Now a failure that is process-wide, as any real handle's is.
     SeachestModule bad = seachest_open_for_failure_test(SEACHEST_CAST_SHA256 | SEACHEST_FAIL_PROCESS);
-    println("process-fail " + digest(bad));
-    println("early-after " + digest(early) + " / " + status(early));
+    println("process-fail " + escape_log(digest(bad)));
+    println("early-after " + escape_log(digest(early)) + " / " + escape_log(status(early)));
     SeachestModule late = seachest_open();
-    println("late " + status(late) + " " + digest(late));
+    println("late " + escape_log(status(late)) + " " + escape_log(digest(late)));
     if (let k = kept) {
         match (seachest_mac(late, k, key)) {
             case Ok(t, _a) { println("old-key ok " + to_text(t.len())); }
@@ -51,7 +51,7 @@ int main() {
         }
     }
     if (a.len() > 0 && a[a.len() - 1] == "builtin") {
-        println("builtin " + hash("x"));
+        println("builtin " + escape_log(hash("x")));
     }
     return 0;
 }

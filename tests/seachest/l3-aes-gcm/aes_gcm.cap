@@ -91,7 +91,7 @@ void mct(List<int> key0, List<int> pt0) {
         }
         sc_aes256_wipe(ctx);
         if (!ok) { head = "refused"; }
-        println(head + " " + hex(cur));
+        println(escape_log(head) + " " + escape_log(hex(cur)));
         List<int> next = zeros(32);
         for (int k = 0; k < 16; k += 1) {
             next[k] = key[k] ^ prev[k];
@@ -107,7 +107,7 @@ void sbox() {
     for (int v = 0; v < 256; v += 1) { w.push(v); }
     List<int> q = zeros(16);
     for (int at = 0; at < 256; at += 4) { sc_aes_sub_word(w, at, q); }
-    println(hex(w));
+    println(escape_log(hex(w)));
 }
 
 void wiped() {
@@ -137,13 +137,13 @@ void bad_bytes() {
     List<int> k = zeros(32);
     List<int> iv = zeros(12);
     List<int> e = new List<int>();
-    println("bad-key " + gcm_result(sc_gcm_seal(with_value(32, 256), iv, e, e)));
-    println("bad-iv " + gcm_result(sc_gcm_seal(k, with_value(12, -1), e, e)));
-    println("bad-aad " + gcm_result(sc_gcm_seal(k, iv, with_value(5, 300), e)));
-    println("bad-pt " + gcm_result(sc_gcm_seal(k, iv, e, with_value(17, 256))));
-    println("bad-open-key " + gcm_result(sc_gcm_open(with_value(32, -5), iv, e, zeros(16))));
-    println("bad-open-aad " + gcm_result(sc_gcm_open(k, iv, with_value(1, 0x100), zeros(16))));
-    println("bad-sealed " + gcm_result(sc_gcm_open(k, iv, e, with_value(20, 0x1FF))));
+    println("bad-key " + escape_log(gcm_result(sc_gcm_seal(with_value(32, 256), iv, e, e))));
+    println("bad-iv " + escape_log(gcm_result(sc_gcm_seal(k, with_value(12, -1), e, e))));
+    println("bad-aad " + escape_log(gcm_result(sc_gcm_seal(k, iv, with_value(5, 300), e))));
+    println("bad-pt " + escape_log(gcm_result(sc_gcm_seal(k, iv, e, with_value(17, 256)))));
+    println("bad-open-key " + escape_log(gcm_result(sc_gcm_open(with_value(32, -5), iv, e, zeros(16)))));
+    println("bad-open-aad " + escape_log(gcm_result(sc_gcm_open(k, iv, with_value(1, 0x100), zeros(16)))));
+    println("bad-sealed " + escape_log(gcm_result(sc_gcm_open(k, iv, e, with_value(20, 0x1FF)))));
 }
 
 void main() {
@@ -153,10 +153,10 @@ void main() {
             if (line.len() > 0) {
                 int op = line.at(0);
                 List<List<int>> f = fields(line);
-                if (op == 69) { println(ecb(f[0], f[1])); }
+                if (op == 69) { println(escape_log(ecb(f[0], f[1]))); }
                 if (op == 77) { mct(f[0], f[1]); }
-                if (op == 83) { println(gcm_result(sc_gcm_seal(f[0], f[1], f[2], f[3]))); }
-                if (op == 79) { println(gcm_result(sc_gcm_open(f[0], f[1], f[2], f[3]))); }
+                if (op == 83) { println(escape_log(gcm_result(sc_gcm_seal(f[0], f[1], f[2], f[3])))); }
+                if (op == 79) { println(escape_log(gcm_result(sc_gcm_open(f[0], f[1], f[2], f[3])))); }
                 if (op == 88) { sbox(); }
                 if (op == 87) { wiped(); }
                 if (op == 66) { bad_bytes(); }

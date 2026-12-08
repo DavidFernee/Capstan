@@ -1956,6 +1956,24 @@ void check_args(Checker c, Node e, Node callee, int first, string what) {
     }
 }
 
+// Text a sink may take without a constructor: constant text, a number or a Boolean turned
+// into text, text already encoded for the sink (its own text type), and joins of those. Like
+// const_text it looks only at the expression, so nothing is tracked.
+bool fixed_or_encoded(Checker c, Node e, int depth) {
+    if (depth > 64) { return false; }
+    if (const_text(c, e, 0)) { return true; }
+    if (ty_of(e).k == TY_LOG) { return true; }
+    if (e.k == N_CALL && (e.s == "int_to_str" || e.s == "to_text") && e.kids.len() == 1 && !c.fns.has(e.s)) {
+        Type at = ty_of(e.kids[0]);
+        if (at.k == TY_INT || at.k == TY_BOOL) { return true; }
+        return e.s == "to_text" && fixed_or_encoded(c, e.kids[0], depth + 1);
+    }
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
+        return fixed_or_encoded(c, e.kids[0], depth + 1) && fixed_or_encoded(c, e.kids[1], depth + 1);
+    }
+    return false;
+}
+
 // ---- constant parameters ---------------------------------------------------------
 // A parameter declared `const string` accepts only text fixed at compile time. It is how a
 // library writes the rule that sql_query() has for its query text: the value at the sink was
@@ -2291,7 +2309,15 @@ Type check_call(Checker c, Node e) {
     }
     if (f == "print" || f == "println") {
         want_args(c, e, 0, 1, f);
-        if (n == 1) { sink_string(c, e.kids[0], f + "()", false); }
+        if (n == 1) {
+            sink_string(c, e.kids[0], f + "()", false);
+            // Sink types, S1 (docs/proposals/SINK-TYPES-V0.1.md): the terminal is a sink, so
+            // what is printed is fixed text, numbers, or text encoded by escape_log(). A
+            // warning while the repository is migrated; it becomes an error.
+            if (ty_of(e.kids[0]).k == TY_STR && !fixed_or_encoded(c, e.kids[0], 0)) {
+                warn_at(c.ctx, e.kids[0], "CAP-SINK", f + "() is given text computed at run time, which can carry control bytes to the terminal or forge a line; wrap the computed part in escape_log(). Literals, numbers and LogText need nothing. This will become an error");
+            }
+        }
         return mk_type(TY_VOID);
     }
     if (f == "to_text") {

@@ -52,44 +52,44 @@ string status(SeachestModule m) {
 
 void main() {
     SeachestModule m = seachest_open();
-    println("status-open " + status(m));
-    println("sha256-empty " + digest(m, new List<int>()));
-    println("sha256-abc " + digest(m, text_bytes("abc")));
-    println("sha256-448 " + digest(m, text_bytes("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")));
-    println("sha256-896 " + digest(m, text_bytes("abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu")));
+    println("status-open " + escape_log(status(m)));
+    println("sha256-empty " + escape_log(digest(m, new List<int>())));
+    println("sha256-abc " + escape_log(digest(m, text_bytes("abc"))));
+    println("sha256-448 " + escape_log(digest(m, text_bytes("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"))));
+    println("sha256-896 " + escape_log(digest(m, text_bytes("abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu"))));
     Gen g = new Gen{s: 88172645463325252};
-    for (int n = 0; n < 140; n += 1) { println("sha256-" + to_text(n) + " " + digest(m, gen_bytes(g, n))); }
+    for (int n = 0; n < 140; n += 1) { println("sha256-" + to_text(n) + " " + escape_log(digest(m, gen_bytes(g, n)))); }
     for (int r = 0; r < 6; r += 1) {
         int n2 = 200 + next(g) % 2000;
-        println("sha256-long-" + to_text(n2) + " " + digest(m, gen_bytes(g, n2)));
+        println("sha256-long-" + to_text(n2) + " " + escape_log(digest(m, gen_bytes(g, n2))));
     }
 
     // Invalid input is refused; the module stays operational.
     List<int> bad = text_bytes("ab");
     bad.push(256);
-    println("refuse-256 " + digest(m, bad));
+    println("refuse-256 " + escape_log(digest(m, bad)));
     List<int> neg = new List<int>();
     neg.push(-1);
-    println("refuse-negative " + digest(m, neg));
-    println("status-after-refusals " + status(m));
+    println("refuse-negative " + escape_log(digest(m, neg)));
+    println("status-after-refusals " + escape_log(status(m)));
     println("self-test " + to_text(seachest_self_test(m).operational));
 
     // A failing self-test puts the module in the error state for good.
     SeachestModule broken = seachest_open_for_failure_test(SEACHEST_CAST_SHA256);
-    println("status-broken-before-use " + status(broken));
-    println("broken-first " + digest(broken, text_bytes("abc")));
-    println("broken-again " + digest(broken, text_bytes("abc")));
-    println("status-broken " + status(broken));
+    println("status-broken-before-use " + escape_log(status(broken)));
+    println("broken-first " + escape_log(digest(broken, text_bytes("abc"))));
+    println("broken-again " + escape_log(digest(broken, text_bytes("abc"))));
+    println("status-broken " + escape_log(status(broken)));
     println("broken-self-test " + to_text(seachest_self_test(broken).operational));
     SeachestModule broken2 = seachest_open_for_failure_test(SEACHEST_CAST_ALL);
     println("broken-on-demand " + to_text(seachest_self_test(broken2).operational));
-    println("broken-on-demand-then " + digest(broken2, text_bytes("abc")));
+    println("broken-on-demand-then " + escape_log(digest(broken2, text_bytes("abc"))));
 
     // Zeroisation refuses every later service.
     SeachestModule z = seachest_open();
-    println("before-zeroise " + digest(z, text_bytes("abc")));
+    println("before-zeroise " + escape_log(digest(z, text_bytes("abc"))));
     seachest_zeroise(z);
-    println("after-zeroise " + digest(z, text_bytes("abc")));
-    println("status-zeroised " + status(z));
+    println("after-zeroise " + escape_log(digest(z, text_bytes("abc"))));
+    println("status-zeroised " + escape_log(status(z)));
     println("zeroised-self-test " + to_text(seachest_self_test(z).operational));
 }

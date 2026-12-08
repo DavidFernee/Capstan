@@ -1,0 +1,31 @@
+// spec: types.html
+// flags: --strict
+// Everything println() takes without a warning (sink types, S1): fixed text, numbers and Booleans,
+// LogText, and joins of those. Computed text is encoded by escape_log(), which leaves printable
+// text as it is and makes control bytes visible.
+const string UNIT = "ms";
+
+string label(int n) {
+    if (n > 0) { return "many"; }
+    return "none";
+}
+
+void report(const string heading, int n) {
+    println(heading + ": " + int_to_str(n) + " " + UNIT);
+}
+
+int main() {
+    string name = "Ada" + char_str(27) + "[31m" + char_str(10) + "forged line";
+    println("plain");
+    println(UNIT);
+    println("n=" + int_to_str(42) + " ok=" + to_text(true));
+    println($"n={7} flag={false}");
+    report("elapsed", 12);
+    println("count: " + escape_log(label(3)));
+    println($"user {escape_log(name)} signed in");
+    LogText line = "user " + escape_log(name);
+    println(line);
+    print(escape_log(label(0)));
+    println("");
+    return 0;
+}
