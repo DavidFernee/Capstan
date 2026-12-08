@@ -2347,6 +2347,171 @@ bool trivially_permits(Node body) {
     return v.k == N_BOOL && v.n == 1;
 }
 
+// ---- policies that cannot refuse (CWE-863) ---------------------------------------
+// A policy is a Boolean function of its arguments. If every assignment of truth values to
+// the comparisons it makes leads to `true`, it grants every request whatever the arguments,
+// however many parameters it mentions: `u.id == u.id || d.owner == d.owner`, `a < b || a >= b`,
+// `owner || !owner`. Comparisons are atoms, normalised so that `!=`, `>=`, `>` and `<=` are
+// written with `==` and `<`; a comparison of an expression with itself is a constant. Bodies
+// made of `return e;`, `if`/`else` whose branches return, and `bool` locals are decided; any
+// other body is left to the tests (assert_denied) and to #942's access blocks.
+
+struct PolicyLogic {
+    Map<int> atoms;          // atom key -> bit index
+    Map<Node> locals;        // bool local name -> its initialiser
+    bool unsupported;
+}
+
+string logic_key(Node e) {
+    if (e.k == N_VAR) { return "v:" + e.s; }
+    if (e.k == N_INT) { return "i:" + int_to_str(e.n); }
+    if (e.k == N_STR) { return "s:" + int_to_str(e.s.len()) + ":" + e.s; }
+    if (e.k == N_BOOL) { return "b:" + int_to_str(e.n); }
+    string out = "(" + int_to_str(e.k) + ":" + int_to_str(e.s.len()) + ":" + e.s;
+    for (int i = 0; i < e.kids.len(); i += 1) { out = out + " " + logic_key(e.kids[i]); }
+    return out + ")";
+}
+
+// Value of a comparison of an expression with itself: 1 or 0; -1 when not such a comparison.
+int self_comparison(Node e) {
+    if (e.k != N_BIN || e.kids.len() != 2 || !comparison_op(e.s)) { return -1; }
+    if (logic_key(e.kids[0]) != logic_key(e.kids[1])) { return -1; }
+    if (e.s == "==" || e.s == "<=" || e.s == ">=") { return 1; }
+    return 0;
+}
+
+// Byte-wise order on keys, so `a == b` and `b == a` are the same atom.
+bool text_before(string a, string b) {
+    int n = a.len();
+    if (b.len() < n) { n = b.len(); }
+    for (int i = 0; i < n; i += 1) {
+        if (a.at(i) != b.at(i)) { return a.at(i) < b.at(i); }
+    }
+    return a.len() < b.len();
+}
+
+// The canonical atom for a comparison, and whether the comparison is its negation.
+string atom_of(Node e) {
+    string a = logic_key(e.kids[0]);
+    string b = logic_key(e.kids[1]);
+    if (e.s == "==" || e.s == "!=") {
+        if (text_before(b, a)) { return "eq " + b + " " + a; }
+        return "eq " + a + " " + b;
+    }
+    if (e.s == "<" || e.s == ">=") { return "lt " + a + " " + b; }
+    return "lt " + b + " " + a;
+}
+
+bool atom_negated(Node e) {
+    return e.s == "!=" || e.s == ">=" || e.s == "<=";
+}
+
+void logic_atom(PolicyLogic l, string key) {
+    if (!l.atoms.has(key)) { l.atoms.set(key, l.atoms.keys().len()); }
+}
+
+// First pass: collect the atoms of an expression.
+void logic_collect(PolicyLogic l, Node e, int depth) {
+    if (depth > 64) { l.unsupported = true; return; }
+    if (e.k == N_BOOL) { return; }
+    if (e.k == N_NOT) { logic_collect(l, e.kids[0], depth + 1); return; }
+    if (e.k == N_BIN && (e.s == "&&" || e.s == "||")) {
+        logic_collect(l, e.kids[0], depth + 1);
+        logic_collect(l, e.kids[1], depth + 1);
+        return;
+    }
+    if (e.k == N_VAR) {
+        if (let init = l.locals.get(e.s)) { logic_collect(l, init, depth + 1); return; }
+    }
+    if (self_comparison(e) >= 0) { return; }
+    if (e.k == N_BIN && comparison_op(e.s)) { logic_atom(l, atom_of(e)); return; }
+    logic_atom(l, "x " + logic_key(e));
+}
+
+int logic_value(PolicyLogic l, Node e, int mask, int depth) {
+    if (depth > 64) { return -1; }
+    if (e.k == N_BOOL) { return e.n; }
+    if (e.k == N_NOT) {
+        int v = logic_value(l, e.kids[0], mask, depth + 1);
+        if (v < 0) { return -1; }
+        return 1 - v;
+    }
+    if (e.k == N_BIN && (e.s == "&&" || e.s == "||")) {
+        int a = logic_value(l, e.kids[0], mask, depth + 1);
+        int b = logic_value(l, e.kids[1], mask, depth + 1);
+        if (a < 0 || b < 0) { return -1; }
+        if (e.s == "&&") { return a * b; }
+        if (a + b > 0) { return 1; }
+        return 0;
+    }
+    if (e.k == N_VAR) {
+        if (let init = l.locals.get(e.s)) { return logic_value(l, init, mask, depth + 1); }
+    }
+    int fixed = self_comparison(e);
+    if (fixed >= 0) { return fixed; }
+    string key = "x " + logic_key(e);
+    bool negated = false;
+    if (e.k == N_BIN && comparison_op(e.s)) {
+        key = atom_of(e);
+        negated = atom_negated(e);
+    }
+    if (let bit = l.atoms.get(key)) {
+        int v = (mask >> bit) & 1;
+        if (negated) { return 1 - v; }
+        return v;
+    }
+    return -1;
+}
+
+// Walk the statements from index i; collect atoms (mask < 0) or evaluate (mask >= 0).
+// Returns the decision, or -1 when the body is outside the decided fragment.
+int logic_stmts(PolicyLogic l, List<Node> stmts, int i, int mask) {
+    if (i >= stmts.len()) { l.unsupported = true; return -1; }
+    Node st = stmts[i];
+    if (st.k == N_RETURN && st.kids.len() == 1) {
+        if (mask < 0) { logic_collect(l, st.kids[0], 0); return -1; }
+        return logic_value(l, st.kids[0], mask, 0);
+    }
+    if (st.k == N_DECL && ty_of(st).k == TY_BOOL && st.kids.len() == 1) {
+        l.locals.set(st.s, st.kids[0]);
+        return logic_stmts(l, stmts, i + 1, mask);
+    }
+    if (st.k == N_BLOCK && i == stmts.len() - 1) { return logic_stmts(l, st.kids, 0, mask); }
+    if (st.k == N_IF && st.n == 0 && st.kids.len() >= 2) {
+        Node thn = st.kids[1];
+        if (!always_returns(thn)) { l.unsupported = true; return -1; }
+        if (st.kids.len() > 2 && !always_returns(st.kids[2])) { l.unsupported = true; return -1; }
+        if (mask < 0) {
+            logic_collect(l, st.kids[0], 0);
+            logic_stmts(l, thn.kids, 0, mask);
+            if (st.kids.len() > 2) { logic_stmts(l, st.kids[2].kids, 0, mask); }
+            else { logic_stmts(l, stmts, i + 1, mask); }
+            return -1;
+        }
+        int cv = logic_value(l, st.kids[0], mask, 0);
+        if (cv < 0) { return -1; }
+        if (cv == 1) { return logic_stmts(l, thn.kids, 0, mask); }
+        if (st.kids.len() > 2) { return logic_stmts(l, st.kids[2].kids, 0, mask); }
+        return logic_stmts(l, stmts, i + 1, mask);
+    }
+    l.unsupported = true;
+    return -1;
+}
+
+// True when the policy's body is decided and grants under every assignment of its atoms.
+bool policy_cannot_refuse(Node body) {
+    PolicyLogic l = new PolicyLogic{atoms: new Map<int>(), locals: new Map<Node>(), unsupported: false};
+    logic_stmts(l, body.kids, 0, -1);
+    if (l.unsupported || l.atoms.keys().len() > 12) { return false; }
+    int n = l.atoms.keys().len();
+    for (int mask = 0; mask < (1 << n); mask += 1) {
+        PolicyLogic run = new PolicyLogic{atoms: l.atoms, locals: new Map<Node>(), unsupported: false};
+        int v = logic_stmts(run, body.kids, 0, mask);
+        if (v != 1 || run.unsupported) { return false; }
+    }
+    return true;
+}
+
 void check_policy(Checker c, Node p) {
     Node body = p.kids[p.n];
     bool is_public = p.s2 == "public";
@@ -2371,6 +2536,9 @@ void check_policy(Checker c, Node p) {
     }
     if (trivially_permits(body) && !is_public) {
         error_at(c.ctx, p, "CWE-862", "policy '" + p.s + "' permits every request; declare it 'public policy' if that is intended");
+    }
+    else if (!is_public && policy_cannot_refuse(body)) {
+        error_at(c.ctx, p, "CWE-863", "policy '" + p.s + "' grants every request whatever its arguments: its decision is true for every outcome of the comparisons it makes (a value compared with itself, or a condition joined to its opposite); declare it 'public policy' if that is intended");
     }
     if (compares_string_literal(body)) {
         warn_at(c.ctx, p, "CAP-ROLE", "policy '" + p.s + "' compares against a string literal; use an enum for roles so a typo cannot fail open");
