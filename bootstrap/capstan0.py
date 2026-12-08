@@ -328,6 +328,9 @@ class Parser:
         self.eat("(")
         ps = []
         while not self.at(")"):
+            if self.at("const"):
+                # A constant parameter: a rule about its callers, with no run-time meaning.
+                self.eat("const")
             self.parse_type()
             ps.append(self.ident())
             if not self.at(")"):
