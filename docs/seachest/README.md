@@ -28,7 +28,7 @@ public file is `api.cap`.
   - HKDF;
   - PBKDF2;
   - AES-256-GCM, with the IV made inside the module;
-  - HMAC_DRBG (SHA-512);
+  - CTR_DRBG (AES-256);
   - ECDSA and ECDH on P-256 and P-384;
   - ML-KEM-1024 and ML-DSA-87;
   - hybrid signatures (ECDSA P-384 + ML-DSA-87) and hybrid key establishment (ECDH P-384
@@ -119,7 +119,7 @@ public file is `api.cap`.
     calibrates the walk once per process, and refuses to start, so the module fails
     closed, on a clock or machine where no walk up to 65,536 steps gives enough variation.
   - SP 800-90B start-up and continuous health tests run on every sample at H = 3 bits per
-    sample, and SHA-512 conditions the samples into the HMAC_DRBG's entropy input and
+    sample, and SHA-512 conditions the samples into the CTR_DRBG's entropy input and
     nonce.
   - The operating system's randomness is mixed into the DRBG's personalisation string and
     never credited as entropy.

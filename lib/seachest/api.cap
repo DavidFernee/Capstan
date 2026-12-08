@@ -17,7 +17,7 @@
 // - Secret and private keys live only in opaque key structs. Callers can pass them to
 //   services and zeroise them, never read them. Shared secrets from key establishment
 //   only ever go through a KDF (§4); the caller receives the derived key.
-// - Randomness comes only from the module's HMAC_DRBG (SHA-512). seachest_open() seeds
+// - Randomness comes only from the module's CTR_DRBG (AES-256). seachest_open() seeds
 //   it from the entropy source: Seachest's own CPU-jitter noise source (jitter.cap),
 //   calibrated to the timer when the handle opens, through the SP 800-90B start-up and
 //   continuous health tests and SHA-512 conditioning (entropy.cap). The DRBG is reseeded
@@ -311,7 +311,7 @@ private bool seachest_integrity_test(SeachestModule m, bool again) {
 // Start the entropy source with startup (its start-up test samples) and instantiate the
 // DRBG from conditioned entropy; a health-test failure enters the error state.
 private void seachest_seed(SeachestModule m, List<int> startup) {
-    if (!seachest_ready(m, SEACHEST_CAST_DRBG | SEACHEST_CAST_HMAC | SEACHEST_CAST_SHA512)) { return; }
+    if (!seachest_ready(m, SEACHEST_CAST_DRBG | SEACHEST_CAST_SHA512)) { return; }
     bool started = sc_entropy_startup(m.entropy, startup);
     sc_ct_wipe(startup);
     if (!started) {
@@ -359,7 +359,7 @@ SeachestModule seachest_open_known_answer_test(List<int> entropy, List<int> nonc
 SeachestModule seachest_open_for_failure_test(int casts) {
     List<int> e = new List<int>();
     for (int i = 0; i < 48; i += 1) { e.push(i); }
-    SeachestModule m = seachest_open_known_answer_test(e, sc_hmac_copy(e));
+    SeachestModule m = seachest_open_known_answer_test(e, sc_ct_copy(e));
     m.corrupt = casts & (SEACHEST_CAST_ALL | SEACHEST_FAIL_PCT | SEACHEST_FAIL_ENTROPY | SEACHEST_FAIL_PROCESS);
     if ((casts & SEACHEST_FAIL_ENTROPY) != 0) {
         // A stuck noise source: 1,024 equal samples must fail the start-up test.
@@ -492,7 +492,7 @@ SeachestMacKeyResult seachest_mac_key_import(SeachestModule m, int alg, List<int
     if (!seachest_ready(m, SEACHEST_CAST_HMAC | seachest_sha2_cast(alg))) { return SeachestMacKeyResult.Error(m.reason); }
     if (key.len() < SEACHEST_MIN_MAC_KEY || key.len() > SEACHEST_MAX_MAC_KEY) { return SeachestMacKeyResult.Error("HMAC key must be 14..1024 bytes"); }
     if (!seachest_bytes_valid(key)) { return SeachestMacKeyResult.Error("key is not a list of bytes"); }
-    return SeachestMacKeyResult.Ok(new SeachestMacKey{alg: alg, tag_len: alg / 8, key: sc_hmac_copy(key), live: true, approved: seachest_approved(m), owner: m}, seachest_approved(m));
+    return SeachestMacKeyResult.Ok(new SeachestMacKey{alg: alg, tag_len: alg / 8, key: sc_ct_copy(key), live: true, approved: seachest_approved(m), owner: m}, seachest_approved(m));
 }
 
 // Import an HMAC key whose tags are truncated to tag_len bytes (16 up to the hash's
@@ -610,7 +610,7 @@ SeachestAeadKeyResult seachest_aead_key_import(SeachestModule m, List<int> key) 
     if (!seachest_ready(m, SEACHEST_CAST_GCM)) { return SeachestAeadKeyResult.Error(m.reason); }
     if (key.len() != 32) { return SeachestAeadKeyResult.Error("AES-256 key must be 32 bytes"); }
     if (!seachest_bytes_valid(key)) { return SeachestAeadKeyResult.Error("key is not a list of bytes"); }
-    return SeachestAeadKeyResult.Ok(new SeachestAeadKey{key: sc_hmac_copy(key), uses: 0, live: true, approved: seachest_approved(m), generated: false, open_only: false, owner: m}, seachest_approved(m));
+    return SeachestAeadKeyResult.Ok(new SeachestAeadKey{key: sc_ct_copy(key), uses: 0, live: true, approved: seachest_approved(m), generated: false, open_only: false, owner: m}, seachest_approved(m));
 }
 
 // Encrypt and authenticate plaintext (at most 64 MiB) with associated data aad (at most
@@ -681,7 +681,7 @@ SeachestWrapKeyResult seachest_wrap_key_import(SeachestModule m, List<int> key) 
     if (!seachest_ready(m, SEACHEST_CAST_KW)) { return SeachestWrapKeyResult.Error(m.reason); }
     if (key.len() != 32) { return SeachestWrapKeyResult.Error("key-wrapping key must be 32 bytes"); }
     if (!seachest_bytes_valid(key)) { return SeachestWrapKeyResult.Error("key is not a list of bytes"); }
-    return SeachestWrapKeyResult.Ok(new SeachestWrapKey{key: sc_hmac_copy(key), live: true, approved: seachest_approved(m), owner: m}, seachest_approved(m));
+    return SeachestWrapKeyResult.Ok(new SeachestWrapKey{key: sc_ct_copy(key), live: true, approved: seachest_approved(m), owner: m}, seachest_approved(m));
 }
 
 // Wrap an AES-256-GCM key under kek: 48 bytes. An open-only key stays open-only when it is
@@ -1446,7 +1446,7 @@ private string seachest_cast_name(int bit) {
     if (bit == SEACHEST_CAST_HKDF) { return "HKDF"; }
     if (bit == SEACHEST_CAST_PBKDF2) { return "PBKDF2"; }
     if (bit == SEACHEST_CAST_GCM) { return "AES-256-GCM"; }
-    if (bit == SEACHEST_CAST_DRBG) { return "HMAC_DRBG"; }
+    if (bit == SEACHEST_CAST_DRBG) { return "CTR_DRBG"; }
     if (bit == SEACHEST_CAST_ECDSA) { return "ECDSA"; }
     if (bit == SEACHEST_CAST_ECDH) { return "ECDH"; }
     if (bit == SEACHEST_CAST_MLKEM) { return "ML-KEM"; }

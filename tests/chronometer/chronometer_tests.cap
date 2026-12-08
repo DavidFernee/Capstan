@@ -301,3 +301,94 @@ test "the host monotonic clock never goes backwards and differs in domain from t
         assert(c.has_failed());
     }
 }
+
+test "an accrual counts only time it saw pass, and resumes from a saved total" {
+    TestClock t = tclock(5000);
+    Clock c = t.clock();
+    Accrual a = accrual_resume(duration_zero());
+    assert(dms(a.observe(c)) == 0);
+    assert(t.advance(d_ms(300)));
+    assert(dms(a.observe(c)) == 300);
+    assert(dms(a.observe(c)) == 300);
+    assert(t.advance(d_ms(700)));
+    assert(dms(a.observe(c)) == 1000);
+    assert(a.reached(d_ms(1000)));
+    assert(!a.reached(d_ms(1001)));
+    // "Restart": a new clock that starts again from zero, and the saved total.
+    TestClock t2 = tclock(0);
+    Accrual b = accrual_resume(a.total());
+    assert(dms(b.observe(t2.clock())) == 1000);
+    assert(t2.advance(d_ms(1)));
+    assert(dms(b.observe(t2.clock())) == 1001);
+    assert(b.reached(d_ms(1001)));
+}
+
+test "an accrual fails closed: a failed or different clock stops it for good" {
+    TestClock t = tclock(0);
+    Accrual a = accrual_resume(d_ms(10));
+    assert(dms(a.observe(t.clock())) == 10);
+    if (let h = host_clock()) {
+        Clock hc = clock_monotonic(h);
+        assert(dms(a.observe(hc)) == -1);
+        assert(a.is_broken());
+        assert(!a.reached(duration_zero()));
+        assert(dms(a.observe(t.clock())) == -1);
+        assert(a.total().millis() == 10);
+    }
+    TestClock u = tclock(0);
+    Accrual b = accrual_resume(duration_zero());
+    assert(dms(b.observe(u.clock())) == 0);
+    u.fail();
+    assert(dms(b.observe(u.clock())) == -1);
+    assert(b.is_broken());
+}
+
+test "an accrual stops at the longest duration instead of overflowing" {
+    TestClock t = tclock(0);
+    Accrual a = accrual_resume(d_ms(CHRONO_MAX_DURATION_MS - 5));
+    assert(dms(a.observe(t.clock())) == CHRONO_MAX_DURATION_MS - 5);
+    assert(t.advance(d_ms(10)));
+    assert(dms(a.observe(t.clock())) == CHRONO_MAX_DURATION_MS);
+    assert(a.reached(d_ms(CHRONO_MAX_DURATION_MS)));
+}
+
+test "wall time is a bounded claim and never an instant" {
+    if (let _neg = wall_time_claimed(-1)) { assert(false); }
+    if (let _far = wall_time_claimed(CHRONO_MAX_WALL_MS + 1)) { assert(false); }
+    if (let a = wall_time_claimed(1000)) {
+        if (let b = wall_time_claimed(4000)) {
+            assert(dms(a.claimed_until(b)) == 3000);
+            assert(dms(b.claimed_until(a)) == -1);
+            assert(b.unix_ms_claimed() == 4000);
+        } else { assert(false); }
+    } else { assert(false); }
+    if (let w = host_wall_clock()) {
+        if (let now = wall_now(w)) {
+            // After 2020-09-13 (1.6e12 ms) on any machine running these tests.
+            assert(now.unix_ms_claimed() > 1600000000000);
+        } else { assert(false); }
+        host_close(w);
+        if (let _gone = wall_now(w)) { assert(false); }
+    }
+}
+
+test "the boot clock is a separate domain that keeps time" {
+    if (let b = host_boot_clock()) {
+        Clock bc = clock_boot(b);
+        assert(!bc.is_test());
+        if (let x = bc.now()) {
+            if (let y = bc.now()) { assert(dms(y.since(x)) >= 0); } else { assert(false); }
+            if (let m = host_clock()) {
+                Clock mc = clock_monotonic(m);
+                if (let z = mc.now()) {
+                    assert(!z.comparable(x));
+                    assert(dms(x.since(z)) == -1);
+                } else { assert(false); }
+            }
+            if (let e = embargo_for(bc, d_ms(60000))) { assert(!e.lifted(bc)); } else { assert(false); }
+        } else { assert(false); }
+        host_close(b);
+        assert(ims(bc.now()) == -1);
+        assert(bc.has_failed());
+    }
+}
