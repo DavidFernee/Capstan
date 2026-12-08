@@ -47,7 +47,9 @@ algorithm and one post-quantum algorithm.
 | --- | --- | --- |
 | Hash data | `seachest_digest` with `SEACHEST_SHA256`, `_SHA384`, `_SHA512`, `_SHA3_256` or `_SHA3_512` | Or the `hash()` builtin, which records its scheme. Not for passwords. |
 | Store a password | the `hash_password()`, `verify_password()` and `needs_rehash()` builtins | PBKDF2-HMAC-SHA-256, 600,000 iterations, fresh 16-byte salt. The record names its scheme, so it can be upgraded. |
-| Authenticate a message | `seachest_mac_key_generate` (or `_import`), `seachest_mac`, `seachest_mac_verify` | HMAC-SHA-256/384/512. Verification is constant-time. |
+| Authenticate a message | `seachest_cmac_key_generate` (or `_import`), `seachest_cmac`, `seachest_cmac_verify` | AES-256-CMAC with 128-bit tags. Verification is constant-time. Use this. |
+| Authenticate a message under an AEAD key | `seachest_gmac`, `seachest_gmac_verify` | AES-GMAC: GCM with no plaintext. The result is the module's IV and the tag (28 bytes); each GMAC counts with the key's seals, and is approved on the same terms. |
+| Authenticate a message (withdrawn) | `seachest_mac_key_generate` (or `_import`), `seachest_mac`, `seachest_mac_verify` | HMAC-SHA-256/384/512. Withdrawn on 8 December 2026 (CRYPTOGRAPHIC-ADMISSIBILITY §1.2), and removed once its users have moved to CMAC. |
 | Encrypt | `seachest_aead_key_generate`, `seachest_aead_seal`, `seachest_aead_open` | AES-256-GCM. Seachest chooses the IV; you cannot. |
 | Sign | `seachest_signing_key_generate(m, SEACHEST_SIG_HYBRID)`, `seachest_sign`, `seachest_verify` | Hybrid ECDSA P-384 + ML-DSA-87 by default. |
 | Agree a key | `seachest_kem_key_generate(m, SEACHEST_KEM_HYBRID)`, `seachest_kem_encapsulate`, `seachest_kem_decapsulate` | Hybrid ECDH P-384 + ML-KEM-1024 by default. You get a derived key, never a raw shared secret. |
@@ -411,7 +413,9 @@ it can see a password flowing in.
 | --- | --- |
 | Digest input, signed message | 64 MiB |
 | AEAD plaintext and associated data | 64 MiB each; 2^32 seals per key (counted for generated keys) |
-| MAC key | 14–1024 bytes; tag at least 16 bytes |
+| CMAC key | 32 bytes; tag 16 bytes; message up to 64 MiB |
+| GMAC | 28 bytes (IV and tag); message up to 64 MiB |
+| MAC key (HMAC, withdrawn) | 14–1024 bytes; tag at least 16 bytes |
 | One-step KDF secret and fixed info | up to 64 KiB each; output 16–1024 bytes |
 | HKDF input, salt, info (withdrawn) | up to 64 KiB each; output 16–1024 bytes |
 | KEM `info` | up to 1024 bytes; derived key 16–1024 bytes |

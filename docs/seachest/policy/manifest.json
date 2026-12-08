@@ -1,5 +1,23 @@
 {
   "algorithms": {
+    "AES-256-CMAC": {
+      "cast": "SEACHEST_CAST_CMAC",
+      "implementation": [
+        "aes.cap",
+        "cmac.cap"
+      ],
+      "registration": [
+        "CMAC-AES"
+      ],
+      "standards": [
+        "FIPS197",
+        "SP800-38B"
+      ],
+      "strength": {
+        "bits": 256
+      },
+      "uses": []
+    },
     "AES-256-GCM": {
       "cast": "SEACHEST_CAST_GCM",
       "implementation": [
@@ -7,7 +25,8 @@
         "gcm.cap"
       ],
       "registration": [
-        "ACVP-AES-GCM"
+        "ACVP-AES-GCM",
+        "ACVP-AES-GMAC"
       ],
       "standards": [
         "FIPS197",
@@ -534,6 +553,59 @@
       ],
       "keyPurpose": null
     },
+    "cmac": {
+      "algorithms": [
+        "AES-256-CMAC"
+      ],
+      "bounds": {
+        "messageBytesMax": {
+          "limit": {
+            "constant": "SEACHEST_MAX_MESSAGE",
+            "value": 67108864
+          },
+          "refuse": ">",
+          "subject": "msg.len()",
+          "unit": "bytes"
+        },
+        "tagBytes": {
+          "limit": {
+            "constant": "SC_CMAC_TAG_BYTES",
+            "value": 16
+          },
+          "refuse": "!=",
+          "subject": "tag.len()",
+          "unit": "bytes"
+        }
+      },
+      "functions": [
+        "seachest_cmac",
+        "seachest_cmac_verify"
+      ],
+      "keyPurpose": "message-authentication"
+    },
+    "cmac-key": {
+      "algorithms": [
+        "AES-256-CMAC",
+        "CTR_DRBG",
+        "ENTROPY"
+      ],
+      "bounds": {
+        "keyBytes": {
+          "limit": {
+            "constant": "SC_CMAC_KEY_BYTES",
+            "value": 32
+          },
+          "refuse": "!=",
+          "subject": "key.len()",
+          "unit": "bytes"
+        }
+      },
+      "functions": [
+        "seachest_cmac_key_generate",
+        "seachest_cmac_key_import"
+      ],
+      "keyPurpose": "message-authentication"
+    },
     "digest": {
       "algorithms": [
         "SHA2-256",
@@ -558,6 +630,63 @@
         "seachest_digest"
       ],
       "keyPurpose": null
+    },
+    "gmac": {
+      "algorithms": [
+        "AES-256-GCM",
+        "CTR_DRBG",
+        "ENTROPY"
+      ],
+      "bounds": {
+        "aadBytesMax": {
+          "limit": {
+            "constant": "SC_GCM_MAX_AAD",
+            "value": 67108864
+          },
+          "refuse": ">",
+          "subject": "aad.len()",
+          "unit": "bytes"
+        },
+        "invocationsPerKeyMax": {
+          "limit": {
+            "constant": "SEACHEST_GCM_MAX_USES",
+            "value": 4294967296
+          },
+          "refuse": ">=",
+          "subject": "key.uses",
+          "unit": "invocations"
+        },
+        "ivBytes": {
+          "limit": {
+            "literal": 12
+          },
+          "refuse": "!=",
+          "subject": "iv.len()",
+          "unit": "bytes"
+        },
+        "macBytes": {
+          "limit": {
+            "literal": 28
+          },
+          "refuse": "!=",
+          "subject": "mac.len()",
+          "unit": "bytes"
+        },
+        "textBytesMax": {
+          "limit": {
+            "constant": "SC_GCM_MAX_TEXT",
+            "value": 67108864
+          },
+          "refuse": ">",
+          "subject": "text_len",
+          "unit": "bytes"
+        }
+      },
+      "functions": [
+        "seachest_gmac",
+        "seachest_gmac_verify"
+      ],
+      "keyPurpose": "authenticated-encryption"
     },
     "hkdf": {
       "algorithms": [
@@ -1168,6 +1297,7 @@
     },
     "self-test": {
       "algorithms": [
+        "AES-256-CMAC",
         "AES-256-GCM",
         "AES-256-KW",
         "CTR_DRBG",
@@ -1348,6 +1478,7 @@
     },
     "test-handles": {
       "algorithms": [
+        "AES-256-CMAC",
         "AES-256-GCM",
         "AES-256-KW",
         "CTR_DRBG",
@@ -1461,7 +1592,8 @@
         "seachest_aead_key_zeroise",
         "seachest_signing_key_zeroise",
         "seachest_kem_key_zeroise",
-        "seachest_wrap_key_zeroise"
+        "seachest_wrap_key_zeroise",
+        "seachest_cmac_key_zeroise"
       ],
       "keyPurpose": null,
       "stateOnly": [
@@ -1510,6 +1642,10 @@
     "SP800-186": {
       "revision": "SP 800-186 (2023)",
       "title": "Recommendations for Discrete Logarithm-based Cryptography: Elliptic Curve Domain Parameters"
+    },
+    "SP800-38B": {
+      "revision": "SP 800-38B (2005, updated 2016)",
+      "title": "Recommendation for Block Cipher Modes of Operation: The CMAC Mode for Authentication"
     },
     "SP800-38D": {
       "revision": "SP 800-38D (2007)",

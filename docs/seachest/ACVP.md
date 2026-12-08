@@ -20,6 +20,8 @@ the limits `lib/seachest/` enforces:
 | ACVP-AES-KW | AES-256, forward cipher wrapping (`kwCipher` "cipher"), encrypt and decrypt; payload 128–4,096 bits in steps of 64 | `sc_kw_wrap_refusal`, `sc_kw_unwrap_refusal` (`SC_KW_MIN_PAYLOAD`, `SC_KW_MAX_PAYLOAD`); the wrap services' 320-bit payload (`SEACHEST_WRAPPED_KEY_BYTES` less one semiblock) lies within it |
 | ctrDRBG (SP 800-90A r1) | AES-256 with the derivation function, with and without prediction resistance, reseed | `SC_DRBG_MIN_ENTROPY` (256 bits), `SC_DRBG_MIN_NONCE` (128 bits). The module's own instantiation uses 512 bits of entropy input and of nonce and a personalisation string of at most 512 bits (`SC_DRBG_MAX_PERSO`), all registered; `vectors/local` checks those lengths |
 | PBKDF | HMAC-SHA2-256 and HMAC-SHA2-512; password 8–128 bytes, salt 128–4,096 bits; output 112–256 bits with 1,000–600,000 iterations (`hash_password()` uses 600,000), or 264–4,096 bits with 1,000–37,500 iterations | `seachest_pbkdf2`, `SEACHEST_PBKDF2_REG_*`; approved only in these ranges. The work limit (`SC_PBKDF2_MAX_WORK`) accepts more for some longer outputs (a SHA-512 output of 33–64 bytes is one block); those results are not approved |
+| CMAC-AES (SP 800-38B) | AES-256, generate and verify, 128-bit tags, messages of 0–65,536 bits | `seachest_cmac`, `seachest_cmac_verify`; the key is 256 bits and the tag 128 (`SC_CMAC_KEY_BYTES`, `SC_CMAC_TAG_BYTES`) |
+| ACVP-AES-GMAC (SP 800-38D) | AES-256, 96-bit IV made by the module, 128-bit tag, no payload; generate and verify | `seachest_gmac`, `seachest_gmac_verify` |
 | KDA OneStep (SP 800-56C r2) | auxiliary function SHA2-384 only (Option 1, no salt); hybrid shared secret Z ‖ T; Z of 224–65,536 bits; L = 2,048 bits | `seachest_kdf` and the key-establishment services' derivation; approved only with 224–65,536 bits of shared secret and at most 2,048 bits of output (the same constants as HKDF) |
 | KDA HKDF (SP 800-56C r2) | HMAC-SHA2-256/384/512, default or random salt, hybrid shared secret Z ‖ T; Z of 224–65,536 bits; L = 2,048 bits | `seachest_hkdf`; approved only with 224–65,536 bits of input (`SEACHEST_MIN_APPROVED_KDF_INPUT`, `SEACHEST_MAX_APPROVED_KDF_INPUT`) and at most 2,048 bits of output. The KEM's derivation uses its own fixed-info encoding (Security Policy §13, item 9) |
 | ECDSA (FIPS 186-5) | keyGen by testing candidates, keyVer, sigGen and sigVer: P-256 with SHA2-256, P-384 with SHA2-384 | `seachest_sign`, `seachest_verify` |
@@ -83,8 +85,10 @@ within Seachest's scope, and the local gap sets described below, with no failure
 | KDA OneStep (SHA2-512 groups, through the internal function; 8 December 2026) | 50 |
 | Local: AES-256-GCM, KAS-ECC-SSC One-Pass DH P-256/P-384, PBKDF2 SHA2-256/512 | 64, 48, 12 |
 | Local: CTR_DRBG AES-256 at the module's own lengths (8 December 2026) | 48 |
+| CMAC-AES (AES-256 groups, generate and verify; 8 December 2026) | 252 |
 | Local: KDA OneStep SHA2-384, with and without a hybrid T (8 December 2026) | 24 |
-| **Total** | **3,790** |
+| Local: AES-GMAC AES-256 with the module's IV, generate and verify (8 December 2026) | 48 |
+| **Total** | **4,090** |
 
 On 7 December 2026 the native and C builds also answered every AES-256 forward-cipher test
 in NIST's ACVP-AES-KW-1.0 and ACVP-AES-KWP-1.0 samples (1,200 each, wrap and unwrap, the
