@@ -1,0 +1,62 @@
+// Seachest internal: the one-step key-derivation function of SP 800-56C Rev. 2 §4.1,
+// Option 1, with a SHA-2 hash as the auxiliary function H. Not part of the public API:
+// seachest_kdf (H = SHA-384) and the key-establishment services call it. It replaced HKDF
+// on 8 December 2026: the ASD's approved list, read strictly (CRYPTOGRAPHIC-ADMISSIBILITY
+// §1.2), keeps SHA-2 but not HMAC outside an approved protocol.
+//
+//   K(i) = H(counter_i || Z || FixedInfo), counter_i the 32-bit big-endian integer i,
+//   i = 1, 2, ..., and the derived key is the leftmost L bytes of K(1) || K(2) || ...
+//
+// Z is the shared secret (for a hybrid, Z' = Z || T, SP 800-56C Rev. 2 §2); FixedInfo is
+// the caller's context (its layout is the caller's to fix and document). The internal
+// function also takes SHA-256 and SHA-512 so that NIST's ACVP sample, which has no SHA-384
+// one-step groups, can check the construction; the service uses SHA-384 only.
+//
+// Secret: Z and the output. Public: the lengths, the counter and FixedInfo. Every branch
+// and loop bound depends on lengths only; Z flows through SHA-2. Each hashed block is wiped.
+
+import "sha256.cap";
+import "sha512.cap";
+import "ct.cap";
+
+const int SC_KDA_SHA256 = 256;
+const int SC_KDA_SHA384 = 384;
+const int SC_KDA_SHA512 = 512;
+const int SC_KDA_MAX_INPUT = 65536;
+const int SC_KDA_MAX_FIXED = 65536;
+const int SC_KDA_MAX_OUTPUT = 1024;
+
+bool sc_kda_alg_ok(int alg) {
+    return alg == SC_KDA_SHA256 || alg == SC_KDA_SHA384 || alg == SC_KDA_SHA512;
+}
+
+List<int> sc_kda_hash(int alg, List<int> msg) {
+    if (alg == SC_KDA_SHA256) { return sc_sha256(msg); }
+    if (alg == SC_KDA_SHA384) { return sc_sha384(msg); }
+    return sc_sha512(msg);
+}
+
+// The one-step KDF: length bytes (1..SC_KDA_MAX_OUTPUT) from z (1..SC_KDA_MAX_INPUT bytes)
+// and fixed (at most SC_KDA_MAX_FIXED bytes). An empty list if a bound or alg is wrong.
+List<int> sc_kda_onestep(int alg, List<int> z, List<int> fixed, int length) {
+    List<int> out = new List<int>();
+    if (!sc_kda_alg_ok(alg)) { return out; }
+    if (z.len() < 1 || z.len() > SC_KDA_MAX_INPUT || fixed.len() > SC_KDA_MAX_FIXED) { return out; }
+    if (length < 1 || length > SC_KDA_MAX_OUTPUT) { return out; }
+    int counter = 1;
+    while (out.len() < length) {
+        List<int> msg = new List<int>();
+        msg.push((counter >>> 24) & 0xFF);
+        msg.push((counter >>> 16) & 0xFF);
+        msg.push((counter >>> 8) & 0xFF);
+        msg.push(counter & 0xFF);
+        for (int i = 0; i < z.len(); i += 1) { msg.push(z[i]); }
+        for (int j = 0; j < fixed.len(); j += 1) { msg.push(fixed[j]); }
+        List<int> k = sc_kda_hash(alg, msg);
+        sc_ct_wipe(msg);
+        for (int b = 0; b < k.len() && out.len() < length; b += 1) { out.push(k[b]); }
+        sc_ct_wipe(k);
+        counter += 1;
+    }
+    return out;
+}

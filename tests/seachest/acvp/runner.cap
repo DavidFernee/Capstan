@@ -181,6 +181,23 @@ string op_hkdf(SeachestModule m, List<List<int>> f) {
     }
 }
 
+// The SP 800-56C one-step KDF: hash (256, 384 or 512) L z fixedInfo. SHA-384 goes through
+// the service, seachest_kdf; SHA-256 and SHA-512, which the service does not offer, through
+// the same internal function (kda.cap), so NIST's sample groups check the construction.
+string op_kda(SeachestModule m, List<List<int>> f) {
+    int alg = num(f[1]);
+    int n = num(f[2]);
+    if (alg == 384) {
+        match (seachest_kdf(m, unhex(f[3]), unhex(f[4]), n)) {
+            case Ok(dkm, _a) { return hex(dkm); }
+            case Error(why) { return "FAIL " + why; }
+        }
+    }
+    List<int> out = sc_kda_onestep(alg, unhex(f[3]), unhex(f[4]), n);
+    if (out.len() != n) { return "FAIL one-step KDF refused its parameters"; }
+    return hex(out);
+}
+
 // AES-256-GCM encryption with the module's own 96-bit IV (ACVP ivGen "internal"): reply
 // iv ct tag.
 string op_gcm_seal(SeachestModule m, List<List<int>> f) {
@@ -480,6 +497,7 @@ string answer(SeachestModule m, List<SeachestSigningKey> held, List<List<int>> f
     if (op == 17) { return op_mldsa(m, f); }
     if (op == 18) { return op_kw(m, f, false); }
     if (op == 19) { return op_kw(m, f, true); }
+    if (op == 20) { return op_kda(m, f); }
     return "FAIL unknown operation";
 }
 
