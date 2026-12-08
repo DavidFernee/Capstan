@@ -1,0 +1,116 @@
+// Tests for lib/std/num.cap. Run with
+//   bin/capstan test --strict lib/std/num.cap tests/std/num_tests.cap
+// tests/std/num_diff.py adds a differential comparison with the builtins and Python.
+
+// The value of an optional int, or the sentinel 777 for none (no test value is 777).
+int ov(int? x) {
+    if (let v = x) { return v; }
+    return 777;
+}
+
+int dec(string s) { return ov(num_parse_dec(taint(s))); }
+int hex(string s, int digits) { return ov(num_parse_hex(taint(s), digits)); }
+
+test "canonical decimal is accepted across the whole range" {
+    assert(dec("0") == 0);
+    assert(dec("7") == 7);
+    assert(dec("-7") == -7);
+    assert(dec("1234567890") == 1234567890);
+    assert(dec("9223372036854775807") == NUM_MAX);
+    assert(dec("-9223372036854775808") == NUM_MIN);
+    assert(dec("-9223372036854775807") == NUM_MIN + 1);
+}
+
+test "non-canonical decimal is refused" {
+    assert(dec("") == 777);
+    assert(dec("-") == 777);
+    assert(dec("-0") == 777);
+    assert(dec("00") == 777);
+    assert(dec("012") == 777);       // octal in some readers (CWE-1389)
+    assert(dec("-012") == 777);
+    assert(dec("+1") == 777);
+    assert(dec(" 1") == 777);
+    assert(dec("1 ") == 777);
+    assert(dec("1_000") == 777);
+    assert(dec("1,000") == 777);
+    assert(dec("0x10") == 777);
+    assert(dec("1e3") == 777);
+    assert(dec("--1") == 777);
+    assert(dec("1-") == 777);
+    assert(dec("１") == 777);        // full-width digit one
+}
+
+test "decimal overflow is refused, never wrapped" {
+    assert(dec("9223372036854775808") == 777);
+    assert(dec("-9223372036854775809") == 777);
+    assert(dec("9999999999999999999") == 777);
+    assert(dec("18446744073709551616") == 777);
+    assert(dec("100000000000000000000000000000") == 777);
+}
+
+test "ranges are inclusive and an empty range accepts nothing" {
+    assert(ov(num_parse_dec_in(taint("5"), 1, 10)) == 5);
+    assert(ov(num_parse_dec_in(taint("1"), 1, 10)) == 1);
+    assert(ov(num_parse_dec_in(taint("10"), 1, 10)) == 10);
+    assert(ov(num_parse_dec_in(taint("0"), 1, 10)) == 777);
+    assert(ov(num_parse_dec_in(taint("11"), 1, 10)) == 777);
+    assert(ov(num_parse_dec_in(taint("5"), 10, 1)) == 777);
+    assert(ov(num_parse_dec_in(taint("-9223372036854775808"), NUM_MIN, NUM_MIN)) == NUM_MIN);
+}
+
+test "hexadecimal of either case, bounded by digit count" {
+    assert(hex("0", 1) == 0);
+    assert(hex("ff", 2) == 255);
+    assert(hex("FF", 2) == 255);
+    assert(hex("aBcD", 4) == 0xABCD);
+    assert(hex("7fffffffffffffff", 16) == NUM_MAX);
+    assert(hex("8000000000000000", 16) == NUM_MIN);
+    assert(hex("ffffffffffffffff", 16) == -1);
+    assert(hex("0000000000000001", 16) == 1);
+}
+
+test "malformed or over-long hexadecimal is refused" {
+    assert(hex("", 4) == 777);
+    assert(hex("100", 2) == 777);                     // more digits than allowed
+    assert(hex("10000000000000000", 16) == 777);      // 17 digits
+    assert(hex("0x1", 4) == 777);
+    assert(hex("-1", 4) == 777);
+    assert(hex("g", 4) == 777);
+    assert(hex("1 ", 4) == 777);
+    assert(hex("1", 0) == 777);                       // digit bound out of range
+    assert(hex("1", 17) == 777);
+}
+
+test "decimal formatting matches int_to_str at the edges" {
+    assert(num_to_dec(0) == "0");
+    assert(num_to_dec(9) == "9");
+    assert(num_to_dec(10) == "10");
+    assert(num_to_dec(-1) == "-1");
+    assert(num_to_dec(-10) == "-10");
+    assert(num_to_dec(NUM_MAX) == "9223372036854775807");
+    assert(num_to_dec(NUM_MIN) == "-9223372036854775808");
+    assert(num_to_dec(NUM_MIN) == int_to_str(NUM_MIN));
+    assert(num_to_dec(1000000007) == int_to_str(1000000007));
+}
+
+test "hexadecimal formatting pads, clamps and shows two's complement" {
+    assert(num_to_hex(0, 1) == "0");
+    assert(num_to_hex(0, 4) == "0000");
+    assert(num_to_hex(255, 1) == "ff");
+    assert(num_to_hex(255, 4) == "00ff");
+    assert(num_to_hex(0xABCDEF, 2) == "abcdef");       // never truncates
+    assert(num_to_hex(-1, 1) == "ffffffffffffffff");
+    assert(num_to_hex(NUM_MIN, 1) == "8000000000000000");
+    assert(num_to_hex(1, 99) == "0000000000000001");   // width clamped to 16
+    assert(num_to_hex(1, -3) == "1");                  // and to 1
+}
+
+test "formatting and parsing are inverses" {
+    List<int> vs = new List<int>();
+    vs.push(0); vs.push(1); vs.push(-1); vs.push(42); vs.push(-42); vs.push(NUM_MAX);
+    vs.push(NUM_MIN); vs.push(NUM_MIN + 1); vs.push(1000000000000); vs.push(0x0123456789ABCDEF);
+    for (int i = 0; i < vs.len(); i += 1) {
+        assert(ov(num_parse_dec(taint(num_to_dec(vs[i])))) == vs[i]);
+        assert(ov(num_parse_hex(taint(num_to_hex(vs[i], 1)), 16)) == vs[i]);
+    }
+}

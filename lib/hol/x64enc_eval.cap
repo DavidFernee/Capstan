@@ -118,7 +118,7 @@ string dec_second(string s) {
 
 // ------------------------------------------------------------------ the evaluator
 
-struct XV {
+export struct XV {
     X64Enc e;
     HolContext ctx;
     NumeralTheory nm;
@@ -182,7 +182,7 @@ void xv_fail(XV v, string what, HolTerm? t) {
     v.err = what + ": " + s;
 }
 
-HolTerm xv_rhs(Thm? th) {
+export HolTerm xv_rhs(Thm? th) {
     if (let c = concl_of(th)) {
         if (let r = rhs_of(c)) { return r; }
     }
@@ -219,7 +219,7 @@ Thm? xv_inst_ty(HolType ty, Thm? th) {
 
 Thm? xv_spec_all_ty(HolType ty, Thm? th) { return xv_inst_ty(ty, th); }
 
-XV xv_new(X64Enc e) {
+export XV xv_new(X64Enc e) {
     CompileS x = e.x;
     WordTheory wt = x.c.m.xc.x.sv.ct.wc.wt;
     LemmaTheory lt = wt.lt;
@@ -424,7 +424,7 @@ Thm? xv_inst_form(XV v, Thm lemma, int tag, HolTerm ins, List<HolTerm> vars, Lis
 // ------------------------------------------------------------------ numerals
 
 // The decimal value of a numeral term built from 0, BIT0, BIT1 and SUC; "" otherwise.
-string xv_val(HolTerm t) {
+export string xv_val(HolTerm t) {
     if (hol_is_const(t)) {
         if (hol_name(t) == "0") { return "0"; }
         if (hol_name(t) == "1") { return "1"; }
@@ -520,7 +520,7 @@ Thm? xv_divmod(XV v, string a, string n) {
     return out;
 }
 
-int xv_int(string s) {
+export int xv_int(string s) {
     int n = 0;
     for (int i = 0; i < s.len(); i += 1) { n = n * 10 + (s.at(i) - '0'); }
     return n;
@@ -563,7 +563,7 @@ Thm? xv_dec_lt(XV v, HolTerm x, HolTerm y) {
 
 // ------------------------------------------------------------------ evaluation
 
-HolTerm xv_arg(HolTerm t, int i) {
+export HolTerm xv_arg(HolTerm t, int i) {
     List<HolTerm> a = tv_ins_args(t);
     if (i < a.len()) { return a[i]; }
     return atm_false();
@@ -1022,7 +1022,7 @@ Thm? xv_encw(XV v, HolTerm g, int i, List<HolTerm> pvars, List<HolTerm> pterms) 
 
 // |- ENC B so pm pc pl prt (FNC desc data lim so nv tree 0) = bytes. params: the values of
 // B so pm pc pl prt desc data lim, as terms (pm, pc, pl functions of the instruction index).
-Thm? xv_enc(XV v, E2E s, string nv, string tree, List<string> params) {
+export Thm? xv_enc(XV v, E2E s, string nv, string tree, List<string> params) {
     HolContext ctx = v.ctx;
     if (v.err != "" || params.len() != 9 || v.enci.len() != 20 || v.isz.len() != 20) {
         xv_fail(v, "the evaluator is not set up, or the parameters are not B so pm pc pl prt desc data lim", none);

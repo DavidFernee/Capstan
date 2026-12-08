@@ -35,16 +35,16 @@
 //   caller's parameters were inside S. If S does not settle within MAX_ROUNDS
 //   passes, no parameter facts are used. Only the final pass's code is kept.
 
-const int I64_MAX = 9223372036854775807;
-const int I64_MIN = -9223372036854775807 - 1;
+export const int I64_MAX = 9223372036854775807;
+export const int I64_MIN = -9223372036854775807 - 1;
 const int LEN_MAX = 281474976710656;    // 2^48, enforced by the runtime's heap limit
 
-struct Iv {
+export struct Iv {
     int lo;
     int hi;
 }
 
-struct Rg {
+export struct Rg {
     Map<Iv> env;            // proven bounds of fixed variables; missing means any value
     Map<int> assigns;       // assignments to each name in this function (for-loop steps excluded)
     List<string> idx;       // facts idx[k] < seqs[k].len()
@@ -59,17 +59,17 @@ struct Rg {
     Map<List<Iv>> params;   // S: the assumed range of each parameter
 }
 
-struct Snap {
+export struct Snap {
     Map<Iv> env;
     int facts;
     bool seq_ok;
 }
 
-Iv iv(int lo, int hi) {
+export Iv iv(int lo, int hi) {
     return new Iv{lo: lo, hi: hi};
 }
 
-Iv full() {
+export Iv full() {
     return iv(I64_MIN, I64_MAX);
 }
 
@@ -85,15 +85,15 @@ int imax(int a, int b) {
 
 // ---- overflow-safe bound arithmetic ---------------------------------------
 
-bool add_over(int a, int b) {
+export bool add_over(int a, int b) {
     return (b > 0 && a > I64_MAX - b) || (b < 0 && a < I64_MIN - b);
 }
 
-bool sub_over(int a, int b) {
+export bool sub_over(int a, int b) {
     return (b < 0 && a > I64_MAX + b) || (b > 0 && a < I64_MIN + b);
 }
 
-bool mul_fits(int a, int b) {
+export bool mul_fits(int a, int b) {
     if (a == 0 || b == 0) { return true; }
     if (a > 0) {
         if (b > 0) { return a <= I64_MAX / b; }
@@ -103,7 +103,7 @@ bool mul_fits(int a, int b) {
     return a >= I64_MAX / b;
 }
 
-int sat_add(int a, int b) {
+export int sat_add(int a, int b) {
     if (add_over(a, b)) {
         if (b > 0) { return I64_MAX; }
         return I64_MIN;
@@ -111,7 +111,7 @@ int sat_add(int a, int b) {
     return a + b;
 }
 
-int sat_sub(int a, int b) {
+export int sat_sub(int a, int b) {
     if (sub_over(a, b)) {
         if (b < 0) { return I64_MAX; }
         return I64_MIN;
@@ -119,7 +119,7 @@ int sat_sub(int a, int b) {
     return a - b;
 }
 
-int sat_mul(int a, int b) {
+export int sat_mul(int a, int b) {
     if (mul_fits(a, b)) { return a * b; }
     if ((a > 0) == (b > 0)) { return I64_MAX; }
     return I64_MIN;
@@ -127,7 +127,7 @@ int sat_mul(int a, int b) {
 
 // ---- intervals of expressions -----------------------------------------------
 
-Rg new_rg(Checker c) {
+export Rg new_rg(Checker c) {
     return new Rg{env: new Map<Iv>(), assigns: new Map<int>(), idx: new List<string>(), seqs: new List<string>(), seq_ok: false, consts: c.consts, fns: c.fns, off: c.ctx.keep_checks, collecting: false, reached: true, seen: new Map<List<Iv>>(), params: new Map<List<Iv>>()};
 }
 
@@ -160,7 +160,7 @@ int bit_cover(int v) {
     return m;
 }
 
-Iv range(Rg r, Node e) {
+export Iv range(Rg r, Node e) {
     if (e.k == N_INT) { return iv(e.n, e.n); }
     if (e.k == N_VAR) {
         if (e.n == 1) {
@@ -191,7 +191,7 @@ Iv range(Rg r, Node e) {
 }
 
 // The interval of a op b, given that the (possibly checked) operation succeeded.
-Iv bin_range(string op, Iv a, Iv b) {
+export Iv bin_range(string op, Iv a, Iv b) {
     if (op == "+") { return iv(sat_add(a.lo, b.lo), sat_add(a.hi, b.hi)); }
     if (op == "-") { return iv(sat_sub(a.lo, b.hi), sat_sub(a.hi, b.lo)); }
     if (op == "*") {
@@ -247,7 +247,7 @@ Iv bin_range(string op, Iv a, Iv b) {
 }
 
 // Can a op b be computed without its run-time check?
-bool bin_safe(string op, Iv a, Iv b) {
+export bool bin_safe(string op, Iv a, Iv b) {
     if (op == "+") { return !add_over(a.lo, b.lo) && !add_over(a.hi, b.hi); }
     if (op == "-") { return !sub_over(a.lo, b.hi) && !sub_over(a.hi, b.lo); }
     if (op == "*") { return mul_fits(a.lo, b.lo) && mul_fits(a.lo, b.hi) && mul_fits(a.hi, b.lo) && mul_fits(a.hi, b.hi); }
@@ -265,16 +265,16 @@ bool bin_safe(string op, Iv a, Iv b) {
     return false;
 }
 
-bool neg_safe(Rg r, Node e) {
+export bool neg_safe(Rg r, Node e) {
     return !r.off && range(r, e.kids[0]).lo > I64_MIN;
 }
 
-bool arith_safe(Rg r, Node e) {
+export bool arith_safe(Rg r, Node e) {
     return !r.off && bin_safe(e.s, range(r, e.kids[0]), range(r, e.kids[1]));
 }
 
 // target op= value, for += and -= on an int.
-bool compound_safe(Rg r, string op, Node target, Node value) {
+export bool compound_safe(Rg r, string op, Node target, Node value) {
     return !r.off && bin_safe(op, range(r, target), range(r, value));
 }
 
@@ -299,7 +299,7 @@ void count_assigns(Rg r, Node n) {
     for (int k = 0; k < n.kids.len(); k += 1) { count_assigns(r, n.kids[k]); }
 }
 
-void start_body(Rg r, Node body) {
+export void start_body(Rg r, Node body) {
     r.env = new Map<Iv>();
     r.assigns = new Map<int>();
     r.idx = new List<string>();
@@ -314,7 +314,7 @@ bool is_fixed(Rg r, Node e) {
 }
 
 // A declaration (or binding) of `name` with the value range `v`.
-void rg_declare(Rg r, string name, Iv v) {
+export void rg_declare(Rg r, string name, Iv v) {
     if (!r.assigns.has(name)) {
         r.env.set(name, v);
     } else {
@@ -323,7 +323,7 @@ void rg_declare(Rg r, string name, Iv v) {
     forget_seq(r, name);
 }
 
-void forget(Rg r, string name) {
+export void forget(Rg r, string name) {
     r.env.remove(name);
     forget_seq(r, name);
 }
@@ -344,7 +344,7 @@ void forget_seq(Rg r, string name) {
 
 // ---- snapshots ----------------------------------------------------------------
 
-Snap snap(Rg r) {
+export Snap snap(Rg r) {
     Map<Iv> copy = new Map<Iv>();
     List<string> ks = r.env.keys();
     for (int i = 0; i < ks.len(); i += 1) {
@@ -353,7 +353,7 @@ Snap snap(Rg r) {
     return new Snap{env: copy, facts: r.idx.len(), seq_ok: r.seq_ok};
 }
 
-void restore(Rg r, Snap s) {
+export void restore(Rg r, Snap s) {
     r.env = s.env;
     List<string> ni = new List<string>();
     List<string> ns = new List<string>();
@@ -368,7 +368,7 @@ void restore(Rg r, Snap s) {
 
 // ---- regions in which no list can shrink ----------------------------------------
 
-bool may_shrink(Rg r, Node n) {
+export bool may_shrink(Rg r, Node n) {
     if (n.k == N_METHOD) {
         Type rt = ty_of(n.kids[0]);
         if (rt.k == TY_LIST && (n.s == "pop" || n.s == "remove_at" || n.s == "clear")) { return true; }
@@ -382,7 +382,7 @@ bool may_shrink(Rg r, Node n) {
     return false;
 }
 
-bool rest_may_shrink(Rg r, Node block, int from) {
+export bool rest_may_shrink(Rg r, Node block, int from) {
     for (int i = from; i < block.kids.len(); i += 1) {
         if (may_shrink(r, block.kids[i])) { return true; }
     }
@@ -409,7 +409,7 @@ string flip_cmp(string op) {
 }
 
 // name op (a value in v) is known to hold.
-void bound(Rg r, string name, string op, Iv v) {
+export void bound(Rg r, string name, string op, Iv v) {
     Iv cur = full();
     if (let known = r.env.get(name)) { cur = known; }
     int lo = cur.lo;
@@ -436,7 +436,7 @@ void length_fact(Rg r, Node i, Node len_call) {
     r.seqs.push(s.s);
 }
 
-void learn(Rg r, Node c, bool truth) {
+export void learn(Rg r, Node c, bool truth) {
     if (c.k == N_NOT) {
         learn(r, c.kids[0], !truth);
         return;
@@ -475,7 +475,7 @@ void learn(Rg r, Node c, bool truth) {
 // ---- checks that can be left out --------------------------------------------------
 
 // Is index `i` provably within the bounds of sequence `s`?
-bool index_safe(Rg r, Node s, Node i) {
+export bool index_safe(Rg r, Node s, Node i) {
     if (r.off || !is_fixed(r, s) || !is_fixed(r, i)) { return false; }
     if (range(r, i).lo < 0) { return false; }
     for (int k = 0; k < r.idx.len(); k += 1) {
@@ -485,7 +485,7 @@ bool index_safe(Rg r, Node s, Node i) {
 }
 
 // Does every path through `s` leave the enclosing block (return, break, continue)?
-bool always_exits(Node s) {
+export bool always_exits(Node s) {
     if (s.k == N_RETURN || s.k == N_BREAK || s.k == N_CONTINUE) { return true; }
     if (s.k == N_BLOCK) {
         for (int i = 0; i < s.kids.len(); i += 1) {
@@ -507,7 +507,7 @@ bool mentions(Node e, string name) {
 
 // The range a for-loop variable keeps at every evaluation of the condition:
 // a non-negative step only ever increases it (+=) or decreases it (-=).
-Iv loop_base(Rg r, Node init, Node step) {
+export Iv loop_base(Rg r, Node init, Node step) {
     Iv start = range(r, init.kids[0]);
     if (step.k == N_ASSIGN && step.kids[0].k == N_VAR && step.kids[0].s == init.s && !mentions(step.kids[1], init.s)) {
         Iv d = range(r, step.kids[1]);
@@ -519,11 +519,11 @@ Iv loop_base(Rg r, Node init, Node step) {
 
 // ---- facts across calls -------------------------------------------------------
 
-const int MAX_ROUNDS = 12;
+export const int MAX_ROUNDS = 12;
 
 // Record the range of each integer argument of this call (collection passes, in
 // code that may run). Non-integer arguments are recorded as any value.
-void note_call(Rg r, Node fnode, Node call) {
+export void note_call(Rg r, Node fnode, Node call) {
     if (!r.collecting || !r.reached || r.off) { return; }
     List<Iv> now = new List<Iv>();
     for (int i = 0; i < call.kids.len(); i += 1) {
@@ -565,7 +565,7 @@ int widen_up(int v) {
 
 // S joined with what a pass recorded; a bound that grows is widened, so each
 // bound changes at most a few times and the iteration ends.
-Map<List<Iv>> grow(Map<List<Iv>> s, Map<List<Iv>> seen) {
+export Map<List<Iv>> grow(Map<List<Iv>> s, Map<List<Iv>> seen) {
     Map<List<Iv>> next = new Map<List<Iv>>();
     List<string> names = s.keys();
     for (int i = 0; i < names.len(); i += 1) {
@@ -593,7 +593,7 @@ Map<List<Iv>> grow(Map<List<Iv>> s, Map<List<Iv>> seen) {
     return next;
 }
 
-bool same_facts(Map<List<Iv>> a, Map<List<Iv>> b) {
+export bool same_facts(Map<List<Iv>> a, Map<List<Iv>> b) {
     List<string> names = a.keys();
     if (names.len() != b.keys().len()) { return false; }
     for (int i = 0; i < names.len(); i += 1) {
@@ -613,7 +613,7 @@ bool same_facts(Map<List<Iv>> a, Map<List<Iv>> b) {
 
 // At the start of a body: may it run under S, and what S says about its fixed
 // integer parameters.
-void enter_body(Rg r, Node d) {
+export void enter_body(Rg r, Node d) {
     r.reached = true;
     if (r.off || d.k != N_FN || d.s == "main") { return; }
     if (let known = r.params.get(d.s)) {

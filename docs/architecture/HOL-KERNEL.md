@@ -35,6 +35,14 @@ exported to, those systems.
    compiler enforces this (CAP-PRIVATE), and the tests check that constructing a theorem,
    emptying its hypotheses or altering a term inside it are all refused at compile time.
    Accessors return copies, never the lists a theorem is built from.
+   The same holds for the kernel's own helpers. Functions such as `k_mk_thm` build a theorem
+   or a term with none of a rule's checks, so each of them is `private` to `kernel.cap`: only
+   the `hol_` rules and accessors and the read-only `raw_` view leave the file. Until
+   8 December 2026 they were not private, and a file that imported the kernel could call
+   `k_mk_thm` and obtain `|- F`; no library did (no file outside the kernel names one), but
+   the claim above was not true of the code. The tests now try the unchecked constructors from
+   outside, and check that every top-level function not named `hol_` or `raw_` is closed to
+   other files.
 2. **No variable capture.** Bound variables are de Bruijn indices, and every term handed
    out is locally closed, so substitution and type instantiation cannot capture a
    variable. Name-based kernels need capture-avoiding renaming here, historically the

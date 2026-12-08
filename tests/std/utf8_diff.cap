@@ -1,0 +1,23 @@
+// Differential driver for lib/std/utf8.cap (run by tests/std/utf8_diff.py). It reads records of
+// a two-byte big-endian length then that many bytes, and prints one line per record:
+//   <error offset> <scalar count> <scrubbed bytes, comma-separated>
+int main() {
+    List<string> a = args(1, 4096, 4096);
+    if (a.len() != 1) { println("usage: utf8_diff FILE"); return 2; }
+    if (let data = read_file(a[0], 16777216)) {
+        int i = 0;
+        while (i + 2 <= data.len()) {
+            int n = (data.at(i) << 8) | data.at(i + 1);
+            if (i + 2 + n > data.len()) { println("truncated record"); return 1; }
+            Tainted rec = data.slice(i + 2, i + 2 + n);
+            Tainted fixed = utf8_scrub(rec);
+            List<string> parts = new List<string>();
+            for (int k = 0; k < fixed.len(); k += 1) { parts.push(int_to_str(fixed.at(k))); }
+            println(int_to_str(utf8_error_offset(rec)) + " " + int_to_str(utf8_count(rec)) + " " + join(parts, ","));
+            i += 2 + n;
+        }
+        return 0;
+    }
+    println("cannot read input");
+    return 1;
+}

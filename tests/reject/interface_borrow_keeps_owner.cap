@@ -1,0 +1,10 @@
+// expect: CWE-772
+// spec: decl.interface decl.linear
+// Calling a borrowing method leaves the value with its owner, who must still release it.
+linear struct H { int id; }
+H acquire(int i) { return new H{id: i}; }
+void release(H h) { destroy(h); }
+interface Peek<T> { int peek(T self); }
+impl Peek<H> for H { int peek(H self) { return self.id; } }
+int twice<T: Peek<T>>(T x) { int a = x.peek(); return a + x.peek(); }
+int main() { H h = acquire(1); return twice(h); }
