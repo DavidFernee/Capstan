@@ -594,6 +594,13 @@ else
   bad "std/collections differential test" "$out"
 fi
 
+section "std/path: validated, bounded relative paths (lib/std/)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/std/core.cap" "$ROOT/lib/std/path.cap" "$ROOT/tests/std/path_tests.cap" 2>&1)"; then
+  ok "std/path: $(tail -n 1 <<<"$out")"
+else
+  bad "std/path tests" "$out"
+fi
+
 section "chronometer: monotonic clock, durations, deadlines and embargoes (lib/chronometer/)"
 if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/chronometer/chronometer.cap" "$ROOT/tests/chronometer/chronometer_tests.cap" 2>&1)"; then
   ok "chronometer: $(tail -n 1 <<<"$out")"

@@ -1,0 +1,134 @@
+// Tests for lib/std/path.cap. Run with
+//   bin/capstan test --strict lib/std/core.cap lib/std/path.cap tests/std/path_tests.cap
+
+// The text of the parsed path, or "<" + the error's text + ">".
+string pp(string s) {
+    match (path_parse(taint(s))) {
+        case Ok(p) { return path_text(p); }
+        case Err(e) { return "<" + path_error_text(e) + ">"; }
+    }
+}
+
+// A path known to be valid (tests pass only valid text here).
+Path mk(string s) {
+    match (path_of(s)) {
+        case Ok(p) { return p; }
+        case Err(_e) { return mk("invalid"); }
+    }
+}
+
+// A string of n copies of unit joined by sep.
+string rep(string unit, string sep, int n) {
+    List<string> parts = new List<string>();
+    for (int i = 0; i < n; i += 1) { parts.push(unit); }
+    return join(parts, sep);
+}
+
+test "valid relative paths parse into segments" {
+    assert(pp("a") == "a");
+    assert(pp("docs/notes.txt") == "docs/notes.txt");
+    assert(pp(".hidden/a..b") == ".hidden/a..b");
+    Path p = mk("a/b/c.txt");
+    assert(path_depth(p) == 3);
+    assert(path_name(p) == "c.txt");
+    List<string> segs = path_segments(p);
+    assert(segs.len() == 3);
+    assert(segs[1] == "b");
+    segs[1] = "changed";
+    assert(path_text(p) == "a/b/c.txt");      // the copy does not alias the Path
+}
+
+test "unsafe or non-portable paths are refused" {
+    assert(pp("") == "<empty path>");
+    assert(pp("/etc/passwd") == "<not a valid relative path>");
+    assert(pp("../secret") == "<not a valid relative path>");
+    assert(pp("a/../../b") == "<not a valid relative path>");
+    assert(pp("./a") == "<not a valid relative path>");
+    assert(pp("a//b") == "<not a valid relative path>");
+    assert(pp("a/b/") == "<not a valid relative path>");
+    assert(pp("a\\b") == "<not a valid relative path>");
+    assert(pp("C:x") == "<not a valid relative path>");
+    assert(pp("-rf") == "<not a valid relative path>");
+    assert(pp("x/NUL.txt") == "<not a valid relative path>");
+    assert(pp("a\0b") == "<not a valid relative path>");
+    assert(pp("name.") == "<not a valid relative path>");
+    assert(pp("._meta") == "<not a valid relative path>");
+}
+
+test "depth and length are bounded" {
+    assert(pp(rep("d", "/", PATH_MAX_DEPTH)) == rep("d", "/", PATH_MAX_DEPTH));
+    assert(pp(rep("d", "/", PATH_MAX_DEPTH + 1)) == "<path too deep>");
+    assert(pp(rep("x", "", PATH_MAX_BYTES + 1)) == "<path too long>");
+    assert(pp(rep("x", "", 256)) == "<not a valid relative path>");      // validate_path's 255
+}
+
+test "parent, join and containment work on whole segments" {
+    Path p = mk("a/b/c");
+    if (let q = path_parent(p)) {
+        assert(path_text(q) == "a/b");
+        if (let r = path_parent(q)) {
+            assert(path_text(r) == "a");
+            if (let _s = path_parent(r)) { assert(false); }
+        } else {
+            assert(false);
+        }
+    } else {
+        assert(false);
+    }
+    match (path_join(mk("a/b"), mk("c/d"))) {
+        case Ok(j) { assert(path_text(j) == "a/b/c/d"); }
+        case Err(_e) { assert(false); }
+    }
+    match (path_join(mk(rep("d", "/", 40)), mk(rep("e", "/", 25)))) {
+        case Ok(_j) { assert(false); }
+        case Err(e) { assert(path_error_text(e) == "path too deep"); }
+    }
+    // 12 and 5 segments of 250 bytes (each within validate_path's 255): 4,265 bytes joined.
+    Path longa = mk(rep(rep("x", "", 250), "/", 12));
+    Path longb = mk(rep(rep("y", "", 250), "/", 5));
+    assert(path_depth(longa) == 12);
+    match (path_join(longa, longb)) {
+        case Ok(_j) { assert(false); }
+        case Err(e) { assert(path_error_text(e) == "path too long"); }
+    }
+    assert(path_starts_with(mk("a/b/c"), mk("a/b")));
+    assert(path_starts_with(mk("a/b"), mk("a/b")));
+    assert(!path_starts_with(mk("ab/c"), mk("a")));
+    assert(!path_starts_with(mk("a"), mk("a/b")));
+    assert(path_same(mk("a/b"), mk("a/b")));
+    assert(!path_same(mk("a/b"), mk("a/B")));
+    assert(!path_same(mk("a/b/c"), mk("a/b")));
+}
+
+test "random strings: whatever parses round-trips and has no unsafe segment" {
+    string alphabet = "ab./\\:-_ \0C~";
+    int state = 20261208;
+    int accepted = 0;
+    for (int n = 0; n < 20000; n += 1) {
+        List<string> parts = new List<string>();
+        state = wrapping_add(wrapping_mul(state, 6364136223846793005), 1442695040888963407);
+        int len = (state >>> 33) % 12;
+        for (int i = 0; i < len; i += 1) {
+            state = wrapping_add(wrapping_mul(state, 6364136223846793005), 1442695040888963407);
+            int k = (state >>> 33) % alphabet.len();
+            parts.push(alphabet.slice(k, k + 1));
+        }
+        string s = join(parts, "");
+        match (path_parse(taint(s))) {
+            case Ok(p) {
+                accepted += 1;
+                assert(path_text(p) == s);
+                List<string> segs = path_segments(p);
+                for (int i = 0; i < segs.len(); i += 1) {
+                    assert(segs[i].len() > 0);
+                    assert(segs[i] != ".");
+                    assert(segs[i] != "..");
+                }
+                // Only the whole path may not begin with '-' (CWE-88): "a/-b" is no option.
+                assert(s.at(0) != 45);
+            }
+            case Err(_e) { assert(true); }
+        }
+    }
+    assert(accepted > 100);
+}
