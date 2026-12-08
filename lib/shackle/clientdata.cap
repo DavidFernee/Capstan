@@ -14,7 +14,7 @@
 // encoding).
 
 const int CLIENTDATA_MAX_BYTES = 4096;
-const int CLIENTDATA_MAX_MEMBERS = 32;
+export const int CLIENTDATA_MAX_MEMBERS = 32;
 const int CLIENTDATA_MAX_DEPTH = 4;
 
 // ---- base64url -------------------------------------------------------------------------
@@ -29,7 +29,7 @@ int b64url_value(int c) {
 }
 
 // Decodes s[a, b); none if it is not canonical unpadded base64url.
-Tainted? b64url_decode(Tainted s, int a, int b) {
+export Tainted? b64url_decode(Tainted s, int a, int b) {
     int n = b - a;
     if (n < 0 || n % 4 == 1) { return none; }
     List<Tainted> out = new List<Tainted>();
@@ -52,7 +52,7 @@ Tainted? b64url_decode(Tainted s, int a, int b) {
 
 // ---- strict JSON -----------------------------------------------------------------------
 
-struct JsonCursor {
+export struct JsonCursor {
     Tainted src;
     int p;
     string error;
@@ -65,7 +65,7 @@ bool json_fail(JsonCursor c, string why) {
     return false;
 }
 
-void json_ws(JsonCursor c) {
+export void json_ws(JsonCursor c) {
     while (c.p < c.src.len()) {
         int ch = c.src.at(c.p);
         if (ch != 32 && ch != 9 && ch != 10 && ch != 13) { return; }
@@ -111,7 +111,7 @@ void json_push_utf8(List<Tainted> out, int cp) {
 
 // Reads a JSON string at c.p (which is at the opening quote) and returns its
 // decoded UTF-8 bytes; none on error. The whole input was checked as UTF-8 first.
-Tainted? json_string(JsonCursor c) {
+export Tainted? json_string(JsonCursor c) {
     if (c.p >= c.src.len() || c.src.at(c.p) != 34) {
         json_fail(c, "expected a string");
         return none;
@@ -226,7 +226,7 @@ bool json_number(JsonCursor c) {
 }
 
 // Skips any JSON value (checking it fully); depth counts enclosing containers.
-bool json_skip_value(JsonCursor c, int depth) {
+export bool json_skip_value(JsonCursor c, int depth) {
     json_ws(c);
     if (c.p >= c.src.len()) { return json_fail(c, "expected a value"); }
     int ch = c.src.at(c.p);
@@ -276,7 +276,7 @@ bool json_skip_value(JsonCursor c, int depth) {
 
 // ---- client data -----------------------------------------------------------------------
 
-struct ClientData {
+export struct ClientData {
     bool ok;
     string error;
     Tainted type;
@@ -293,7 +293,7 @@ ClientData clientdata_bad(string why) {
 
 bool clientdata_name_is(Tainted name, string want) { return name == want; }
 
-ClientData clientdata_parse(Tainted json) {
+export ClientData clientdata_parse(Tainted json) {
     if (json.len() > CLIENTDATA_MAX_BYTES) { return clientdata_bad("client data too long"); }
     if (!cbor_utf8_valid(json, 0, json.len())) { return clientdata_bad("client data is not valid UTF-8"); }
     JsonCursor c = new JsonCursor{src: json, p: 0, error: ""};

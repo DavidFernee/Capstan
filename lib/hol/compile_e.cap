@@ -28,7 +28,7 @@ import "x64m.cap";
 import "listrec.cap";
 import "wordring.cap";
 
-struct CompileE {
+export struct CompileE {
     CapSem cs;
     X64M m;
     ListRec lr;
@@ -70,37 +70,37 @@ struct CompileE {
     Thm? fr_push;
 }
 
-HolTerm ce(CompileE c, string s) { return atm(c.ctx, s); }
+export HolTerm ce(CompileE c, string s) { return atm(c.ctx, s); }
 
-string ce_su(int k) {
+export string ce_su(int k) {
     string s = "0";
     for (int i = 0; i < k; i += 1) { s = "SUC (" + s + ")"; }
     return s;
 }
 
-List<HolType> ce_ty1(HolType a) {
+export List<HolType> ce_ty1(HolType a) {
     List<HolType> l = new List<HolType>();
     l.push(a);
     return l;
 }
 
-List<HolType> ce_ty2(HolType a, HolType b) {
+export List<HolType> ce_ty2(HolType a, HolType b) {
     List<HolType> l = ce_ty1(a);
     l.push(b);
     return l;
 }
 
-List<string> ce_nm(string a, string b) {
+export List<string> ce_nm(string a, string b) {
     List<string> l = new List<string>();
     l.push(a);
     if (b.len() > 0) { l.push(b); }
     return l;
 }
 
-CompileE compile_e() { return compile_e_from(sval_theory()); }
+export CompileE compile_e() { return compile_e_from(sval_theory()); }
 
 // From already-proved signed values (so a replay harness can check and seal them first).
-CompileE compile_e_from(SvalTheory sv) {
+export CompileE compile_e_from(SvalTheory sv) {
     CapSem cs = cap_sem_from(sv);
     X64M m = x64_machine_from(x64_cmp_from(x64_theory_from(sv)));
     ListRec lr = list_rec_from(cs.tr.tt.lt);
@@ -186,7 +186,7 @@ void ce_at(CompileE c, HolType ins, HolType lst, HolType code) {
     c.at_append = gen(ce(c, "code"), gen(ce(c, "l2"), all));
 }
 
-Thm? hol_inst_type_opt(List<string> names, List<HolType> tys, Thm? th) {
+export Thm? hol_inst_type_opt(List<string> names, List<HolType> tys, Thm? th) {
     if (let t = th) { return hol_inst_type(names, tys, t); }
     return none;
 }
@@ -238,7 +238,7 @@ Thm? ce_bin(CompileE c, string name, Thm? def) {
     return gen(ce(c, "e1"), gen(ce(c, "e2"), gen(k, r)));
 }
 
-Thm? ce_rhs(List<Thm> eqs, Thm? th) {
+export Thm? ce_rhs(List<Thm> eqs, Thm? th) {
     if (let cc = concl_of(th)) {
         if (let r = rhs_of(cc)) { return trans(th, rewrite_with(eqs, r)); }
     }
@@ -273,7 +273,7 @@ void ce_leaves(CompileE c) {
 
 // From |- RUNM 1 code s = MKST (UPD 0 v (REGS s)) (MEM s) ... (SUC (PC s)): the pc, rax, the
 // other registers and the memory after the step.
-Thm? ce_leaf_facts(CompileE c, Thm? s1, HolTerm hk, HolTerm hat, HolTerm ne) {
+export Thm? ce_leaf_facts(CompileE c, Thm? s1, HolTerm hk, HolTerm hat, HolTerm ne) {
     HolContext ctx = c.ctx;
     X64M m = c.m;
     X64Theory x = m.xc.x;

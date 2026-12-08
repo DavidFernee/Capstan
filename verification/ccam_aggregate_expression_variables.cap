@@ -3,14 +3,14 @@ import "ccam_aggregate_expression_parse.cap";
 import "ccam_aggregate_scalar_lower.cap";
 import "ccam_aggregate_scalar_machine.cap";
 
-struct AGVariableBinding { List<int> name; int value; }
-struct AGVariableResult { bool ok; int value; }
+export struct AGVariableBinding { List<int> name; int value; }
+export struct AGVariableResult { bool ok; int value; }
 bool ag_variable_name_equal(List<int> source, AGToken token, List<int> name) {
     if (token.kind != 1 || token.end-token.start != name.len() || name.len()==0) { return false; }
     for (int i=0;i<name.len();i+=1) { if (source[token.start+i] != name[i]) { return false; } }
     return true;
 }
-AGVariableResult ag_variable_lookup(List<int> source, AGToken token, List<AGVariableBinding> bindings) {
+export AGVariableResult ag_variable_lookup(List<int> source, AGToken token, List<AGVariableBinding> bindings) {
     int found=-1;
     if (bindings.len()>4096) { return new AGVariableResult{ok:false,value:0}; }
     for (int i=0;i<bindings.len();i+=1) {
@@ -22,7 +22,7 @@ AGVariableResult ag_variable_lookup(List<int> source, AGToken token, List<AGVari
     if (found<0) { return new AGVariableResult{ok:false,value:0}; }
     return new AGVariableResult{ok:true,value:bindings[found].value};
 }
-bool ag_variable_bind(List<AGVariableBinding> bindings,List<int> name,int value) {
+export bool ag_variable_bind(List<AGVariableBinding> bindings,List<int> name,int value) {
     if (name.len()==0 || name.len()>128 || bindings.len()>=4096) { return false; }
     for(int i=0;i<bindings.len();i+=1) {
         if(bindings[i].name.len()==name.len()) {
@@ -34,7 +34,7 @@ bool ag_variable_bind(List<AGVariableBinding> bindings,List<int> name,int value)
     bindings.push(new AGVariableBinding{name:name,value:value});
     return true;
 }
-AGCheckedInt ag_compile_expression_with_bindings(List<int> source,List<AGVariableBinding> bindings) {
+export AGCheckedInt ag_compile_expression_with_bindings(List<int> source,List<AGVariableBinding> bindings) {
     AGLexResult lex=ag_lex_bytes(source);
     List<AGExpression> nodes=new List<AGExpression>();
     List<int> values=new List<int>();

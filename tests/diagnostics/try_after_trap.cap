@@ -1,0 +1,14 @@
+// expect: would run its operand before something written earlier in the statement
+// spec: decl.try
+// xs[i] can trap, and it is written first: hoisting d(n)? would return Err where the program
+// as written panics.
+enum Result<T, E> { Ok(T value), Err(E error) }
+Result<int, string> d(int c) {
+    if (c > 0) { return Result.Ok(c); }
+    return Result.Err("negative");
+}
+Result<int, string> f(List<int> xs, int i, int n) {
+    int y = xs[i] + d(n)?;
+    return Result.Ok(y);
+}
+int main() { return 0; }

@@ -19,10 +19,10 @@
 // once the initial message's first P5 message has authenticated). Every key field is an
 // optional, absent until derived, and every derivation refuses an absent key (P5.11).
 
-const int ALDIS_MAX_SKIP = 1000;             // keys skipped in one chain
-const int ALDIS_MAX_STORED = 2000;           // skipped keys kept per session
-const int ALDIS_WINDOW_DEFAULT = 2592000;    // 30 days of online time, in seconds
-const int ALDIS_WINDOW_FIELD_MAX = 15552000; // field mode: at most 180 days
+const int ALDIS_MAX_SKIP = 1000;                    // keys skipped in one chain
+const int ALDIS_MAX_STORED = 2000;                  // skipped keys kept per session
+export const int ALDIS_WINDOW_DEFAULT = 2592000;    // 30 days of online time, in seconds
+const int ALDIS_WINDOW_FIELD_MAX = 15552000;        // field mode: at most 180 days
 const int ALDIS_EPOCH_MESSAGES = 50;
 const int ALDIS_EPOCH_SECONDS = 86400;
 const int ALDIS_MAX_PLAINTEXT = 16000000;
@@ -32,18 +32,18 @@ const string ALDIS_LABEL_P5 = "Aldis-v1-P5";
 const string ALDIS_LABEL_P5_RK = "Aldis-v1-P5-RK";
 const string ALDIS_LABEL_P5_AEAD = "Aldis-v1-P5-AEAD";
 const string ALDIS_LABEL_P5_KEM = "Aldis-v1-P5-KEM";
-const string ALDIS_LABEL_P5_HKA = "Aldis-v1-P5-HKA";
-const string ALDIS_LABEL_P5_NHKB = "Aldis-v1-P5-NHKB";
+export const string ALDIS_LABEL_P5_HKA = "Aldis-v1-P5-HKA";
+export const string ALDIS_LABEL_P5_NHKB = "Aldis-v1-P5-NHKB";
 
 // A message key kept for a message that has not arrived yet.
-struct AldisSkipped {
+export struct AldisSkipped {
     List<int> hk;       // the header key of its chain
     int n;              // its number in that chain
     List<int> mk;
     int stored;         // online time when it was stored
 }
 
-struct AldisSession {
+export struct AldisSession {
     List<int> th;               // SHA-384(T) of the P4 handshake
     List<int>? rk;
     List<int>? cks;
@@ -78,14 +78,14 @@ struct AldisSession {
     int window;                 // seconds of online time a skipped key is kept
 }
 
-enum AldisRoot { Ok(List<int> rk, List<int> ck, List<int> nhk), Error(string reason) }
-enum AldisSendResult { Ok(AldisSession session, List<int> message), Error(string reason) }
-enum AldisReceiveMsgResult { Ok(AldisSession session, List<int> plaintext), Error(string reason) }
+export enum AldisRoot { Ok(List<int> rk, List<int> ck, List<int> nhk), Error(string reason) }
+export enum AldisSendResult { Ok(AldisSession session, List<int> message), Error(string reason) }
+export enum AldisReceiveMsgResult { Ok(AldisSession session, List<int> plaintext), Error(string reason) }
 
 // --- Derivations ---------------------------------------------------------------------------
 
 // The root step. ss_pq is the ML-KEM secret when an epoch opens with this step, absent otherwise.
-AldisRoot aldis_root_step(SeachestModule m, List<int>? rk, List<int> dh, List<int>? ss_pq) {
+export AldisRoot aldis_root_step(SeachestModule m, List<int>? rk, List<int> dh, List<int>? ss_pq) {
     if (let r = rk) {
         if (r.len() != ALDIS_SK_LEN) { return AldisRoot.Error("P5: a root key has the wrong length"); }
         if (dh.len() != ALDIS_DH_LEN) { return AldisRoot.Error("P5: an elliptic-curve contribution has the wrong length"); }
@@ -113,7 +113,7 @@ AldisRoot aldis_root_step(SeachestModule m, List<int>? rk, List<int> dh, List<in
 
 // The AES-256 key for one message. The specification also derives a 12-byte nonce from MK;
 // Seachest chooses every GCM IV itself (lib/aldis/README.md, decision A12).
-AldisBytes aldis_message_key(SeachestModule m, List<int>? mk) {
+export AldisBytes aldis_message_key(SeachestModule m, List<int>? mk) {
     if (let k = mk) {
         if (k.len() != ALDIS_SK_LEN) { return AldisBytes.Error("P5: a message key has the wrong length"); }
         return aldis_hkdf384(m, k, aldis_zeros(ALDIS_HASH), aldis_text(ALDIS_LABEL_P5_AEAD), 32);
@@ -122,7 +122,7 @@ AldisBytes aldis_message_key(SeachestModule m, List<int>? mk) {
 }
 
 // The two initial header keys, from SK.
-AldisBytes aldis_initial_header_key(SeachestModule m, List<int> sk, string label) {
+export AldisBytes aldis_initial_header_key(SeachestModule m, List<int> sk, string label) {
     return aldis_hkdf384(m, sk, aldis_zeros(ALDIS_HASH), aldis_text(label), ALDIS_HK_LEN);
 }
 
@@ -166,13 +166,13 @@ private AldisBytes aldis_open(SeachestModule m, List<int>? key, List<int> ad, Li
 }
 
 // SHA-384 of an ML-KEM encapsulation key in its role: names the key an epoch encapsulated to.
-AldisBytes aldis_kem_target(SeachestModule m, int role, List<int> ek) {
+export AldisBytes aldis_kem_target(SeachestModule m, int role, List<int> ek) {
     return aldis_sha384(m, aldis_enc(role, ek));
 }
 
 // --- Headers -----------------------------------------------------------------------------------
 
-struct AldisHeader {
+export struct AldisHeader {
     List<int> dh;
     int pn;
     int n;
@@ -181,7 +181,7 @@ struct AldisHeader {
     List<int>? ek;          // and the sender's new ratchet encapsulation key (or Alice's first)
 }
 
-List<int> aldis_header_encode(AldisHeader h) {
+export List<int> aldis_header_encode(AldisHeader h) {
     List<int> out = aldis_enc_label(ALDIS_LABEL_P5);
     aldis_put(out, aldis_enc(ALDIS_TAG_RATCHET_PUB, h.dh));
     aldis_put(out, aldis_enc(ALDIS_TAG_PN, aldis_u64(h.pn)));
@@ -192,9 +192,9 @@ List<int> aldis_header_encode(AldisHeader h) {
     return out;
 }
 
-enum AldisHeaderResult { Ok(AldisHeader h), Error(string reason) }
+export enum AldisHeaderResult { Ok(AldisHeader h), Error(string reason) }
 
-AldisHeaderResult aldis_header_decode(List<int> bytes) {
+export AldisHeaderResult aldis_header_decode(List<int> bytes) {
     AldisReader r = aldis_reader(bytes);
     aldis_take_label(r, ALDIS_LABEL_P5);
     List<int> dh = aldis_take_key(r, ALDIS_TAG_RATCHET_PUB);
@@ -237,7 +237,7 @@ private void aldis_opt_wipe(List<int>? a) {
 
 // A copy whose byte strings are its own, so the copy can be changed and the original erased or
 // kept independently. Key pairs are shared: they are never changed, only replaced.
-AldisSession aldis_session_copy(AldisSession s) {
+export AldisSession aldis_session_copy(AldisSession s) {
     List<AldisSkipped> skipped = new List<AldisSkipped>();
     for (int i = 0; i < s.skipped.len(); i += 1) {
         AldisSkipped k = s.skipped[i];
@@ -270,15 +270,15 @@ private void aldis_session_wipe(AldisSession s) {
 }
 
 // The number of keys this session stores for late messages.
-int aldis_session_stored(AldisSession s) {
+export int aldis_session_stored(AldisSession s) {
     return s.skipped.len();
 }
 
 // Keep skipped keys for `window` seconds of online time: the default 30 days, or up to 180 in
 // field mode. Returns the new session (the old one is erased), or an error for a window out of range.
-enum AldisSessionResult { Ok(AldisSession session), Error(string reason) }
+export enum AldisSessionResult { Ok(AldisSession session), Error(string reason) }
 
-AldisSessionResult aldis_session_set_window(AldisSession s, int window) {
+export AldisSessionResult aldis_session_set_window(AldisSession s, int window) {
     if (window < 0 || window > ALDIS_WINDOW_FIELD_MAX) { return AldisSessionResult.Error("P5: the late-message window is 0 to 180 days"); }
     AldisSession c = aldis_session_copy(s);
     c.window = window;
@@ -287,7 +287,7 @@ AldisSessionResult aldis_session_set_window(AldisSession s, int window) {
 }
 
 // Erase skipped keys older than the window, measured in online time.
-AldisSession aldis_session_expire(AldisSession s, int online) {
+export AldisSession aldis_session_expire(AldisSession s, int online) {
     AldisSession c = aldis_session_copy(s);
     aldis_expire_in_place(c, online);
     aldis_session_wipe(s);
@@ -348,9 +348,9 @@ private AldisSession aldis_session_new(List<int> sk, List<int> th, SeachestKemKe
 
 // Alice's session after P4: RK = SK, DHr = Bob's SPK, her own ratchet KEM key announced in her
 // first chain, and her IKkem kept to open Bob's first reply.
-enum AldisInitiateSessionResult { Ok(AldisSession session, List<int> message), Error(string reason) }
+export enum AldisInitiateSessionResult { Ok(AldisSession session, List<int> message), Error(string reason) }
 
-AldisInitiateSessionResult aldis_session_initiate(SeachestModule m, AldisIdentity alice, AldisBundle bundle, int now, List<int> plaintext) {
+export AldisInitiateSessionResult aldis_session_initiate(SeachestModule m, AldisIdentity alice, AldisBundle bundle, int now, List<int> plaintext) {
     match (aldis_p4_initiate(m, alice, bundle, now)) {
         case Ok(init) {
             match (seachest_kem_key_generate(m, SEACHEST_MLKEM_1024)) {
@@ -389,9 +389,9 @@ AldisInitiateSessionResult aldis_session_initiate(SeachestModule m, AldisIdentit
 // message decrypted, and only then P4's accept. On Error the store is unchanged and no session
 // exists. On Ok the old store must be dropped. pending.pub.alice is returned so the caller can
 // check Alice's IKsig against key transparency before showing anything.
-enum AldisRespondResult { Ok(AldisPrekeyStore store, AldisSession session, AldisPublicIdentity peer, List<int> plaintext), Error(string reason) }
+export enum AldisRespondResult { Ok(AldisPrekeyStore store, AldisSession session, AldisPublicIdentity peer, List<int> plaintext), Error(string reason) }
 
-AldisRespondResult aldis_session_respond(SeachestModule m, AldisPrekeyStore store, List<int> msg, int now, int online) {
+export AldisRespondResult aldis_session_respond(SeachestModule m, AldisPrekeyStore store, List<int> msg, int now, int online) {
     match (aldis_p4_receive(m, store, msg, now)) {
         case Ok(p) {
             match (seachest_kem_key_generate(m, SEACHEST_MLKEM_1024)) {
@@ -528,7 +528,7 @@ private string aldis_send_step(SeachestModule m, AldisSession c, int now, List<S
 }
 
 // Encrypt plaintext. now is the wall-clock time (for the 24-hour epoch rule).
-AldisSendResult aldis_encrypt(SeachestModule m, AldisSession s, List<int> plaintext, int now) {
+export AldisSendResult aldis_encrypt(SeachestModule m, AldisSession s, List<int> plaintext, int now) {
     if (plaintext.len() > ALDIS_MAX_PLAINTEXT) { return AldisSendResult.Error("P5: the plaintext is too long"); }
     AldisSession c = aldis_session_copy(s);
     List<SeachestKemKey> made = new List<SeachestKemKey>();
@@ -764,7 +764,7 @@ private string aldis_receive_step(SeachestModule m, AldisSession c, AldisHeader 
 
 // Decrypt a P5 message. now is wall-clock time (epochs); online is online time (the late-message
 // window). On Error, s is unchanged and nothing was learnt from the message.
-AldisReceiveMsgResult aldis_decrypt(SeachestModule m, AldisSession s, List<int> msg, int now, int online) {
+export AldisReceiveMsgResult aldis_decrypt(SeachestModule m, AldisSession s, List<int> msg, int now, int online) {
     match (aldis_wire_decode(msg)) {
         case Ok(sealed_header, body) { return aldis_decrypt_parts(m, s, sealed_header, body, now, online, false); }
         case Error(why) { return AldisReceiveMsgResult.Error(why); }

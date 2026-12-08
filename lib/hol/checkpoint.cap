@@ -10,7 +10,7 @@
 import "serialise.cap";
 import "replay.cap";
 
-struct Checkpoint {
+export struct Checkpoint {
     Replay rp;
     // the next serialisation's mark base: above every mark an earlier one used
     int base;
@@ -24,7 +24,7 @@ struct Checkpoint {
     List<string> failures;
 }
 
-Checkpoint checkpoint_new() { return new Checkpoint{rp: replay_new(), base: 0, certs: 0, lines: 0, steps: 0, kept: 0, failures: new List<string>()}; }
+export Checkpoint checkpoint_new() { return new Checkpoint{rp: replay_new(), base: 0, certs: 0, lines: 0, steps: 0, kept: 0, failures: new List<string>()}; }
 
 // A sub-proof this large (in steps, counting a kept step below it as one) is kept and sealed
 // on its own, so that other theorems using it refer to it instead of repeating it.
@@ -58,7 +58,7 @@ List<int> keep_steps(Ser s) {
 
 // Write th's proof, check it, record it as name and seal th, and keep and seal its large
 // sub-proofs (as name#step). "ok" or the checker's reason (nothing is then sealed).
-string checkpoint(Checkpoint c, Thm th, string name) {
+export string checkpoint(Checkpoint c, Thm th, string name) {
     Ser ser = serialise_full(th, c.base);
     List<string> lines = ser.out;
     c.base = c.base + lines.len() + 1;
@@ -78,13 +78,13 @@ string checkpoint(Checkpoint c, Thm th, string name) {
 }
 
 // checkpoint() for an optional theorem; a missing one is reported.
-string checkpoint_opt(Checkpoint c, Thm? th, string name) {
+export string checkpoint_opt(Checkpoint c, Thm? th, string name) {
     if (let t = th) { return checkpoint(c, t, name); }
     return name + ": no theorem";
 }
 
 // Whether th is already sealed (its record is a reference to a certificate).
-bool sealed(Thm th) {
+export bool sealed(Thm th) {
     if (let w = hol_why(th)) { return hol_pf_rule(w) == 16; }
     return false;
 }
@@ -98,7 +98,7 @@ bool type_definition(Thm th) {
 
 // Check and seal th as name unless it is absent, already sealed or a type definition's theorem;
 // a rejection is recorded.
-void seal_thm(Checkpoint c, Thm? th, string name) {
+export void seal_thm(Checkpoint c, Thm? th, string name) {
     if (let t = th) {
         if (sealed(t) || type_definition(t)) { return; }
         string r = checkpoint(c, t, name);
@@ -106,6 +106,6 @@ void seal_thm(Checkpoint c, Thm? th, string name) {
     }
 }
 
-void seal_list(Checkpoint c, List<Thm> l, string name) {
+export void seal_list(Checkpoint c, List<Thm> l, string name) {
     for (int i = 0; i < l.len(); i += 1) { seal_thm(c, l[i], name + "." + int_to_str(i)); }
 }

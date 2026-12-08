@@ -6,12 +6,12 @@
 // deliberately modelled elsewhere as monotonic, non-refundable counters.
 
 const int HRV_EMPTY = 0;
-const int HRV_PENDING = 1;
-const int HRV_ACCEPTED = 2;
-const int HRV_REJECTED = 3;
+export const int HRV_PENDING = 1;
+export const int HRV_ACCEPTED = 2;
+export const int HRV_REJECTED = 3;
 const int HRV_RELEASED = 4;
 
-struct HRVState {
+export struct HRVState {
     int capacity_retained;
     int capacity_allocations;
     int capacity_metadata;
@@ -33,13 +33,13 @@ struct HRVState {
     int b_sequence;
 }
 
-struct HRVTransition {
+export struct HRVTransition {
     bool ok;
     HRVState state;
     string error;
 }
 
-HRVState hrv_initial(
+export HRVState hrv_initial(
     int retained_capacity, int allocation_capacity,
     int metadata_capacity, int queue_capacity
 ) {
@@ -83,7 +83,7 @@ HRVTransition hrv_accept(HRVState s) {
     return new HRVTransition{ok: true, state: s, error: ""};
 }
 
-bool hrv_invariant(HRVState s) {
+export bool hrv_invariant(HRVState s) {
     if (s.capacity_retained < 0 || s.capacity_allocations < 0 ||
         s.capacity_metadata < 0 || s.used_retained < 0 ||
         s.used_allocations < 0 || s.used_metadata < 0 ||
@@ -141,7 +141,7 @@ bool hrv_invariant(HRVState s) {
 
 // Enqueue is the ownership commit point. A request is either wholly queued
 // with one FIFO sequence or rejected without changing any state.
-HRVTransition hrv_enqueue(
+export HRVTransition hrv_enqueue(
     HRVState before, int request_id,
     int retained, int allocations, int metadata
 ) {
@@ -182,7 +182,7 @@ HRVTransition hrv_enqueue(
 // The single owner preflights the entire vector using subtraction-form
 // checks before changing any used counter. No dimension can be partially
 // admitted when another dimension is exhausted.
-HRVTransition hrv_process_one(HRVState before) {
+export HRVTransition hrv_process_one(HRVState before) {
     if (!hrv_invariant(before)) { return hrv_reject(before, "invalid_state"); }
     if (before.queued == 0) { return hrv_reject(before, "queue_empty"); }
     HRVState next = hrv_copy(before);
@@ -217,7 +217,7 @@ HRVTransition hrv_process_one(HRVState before) {
     return hrv_accept(next);
 }
 
-HRVTransition hrv_release(HRVState before, int request_id) {
+export HRVTransition hrv_release(HRVState before, int request_id) {
     if (!hrv_invariant(before)) { return hrv_reject(before, "invalid_state"); }
     HRVState next = hrv_copy(before);
     if (request_id == 1) {

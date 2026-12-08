@@ -138,7 +138,7 @@ const int CC_GE = 13;
 const int CC_LE = 14;
 const int CC_G = 15;
 
-struct NGen {
+export struct NGen {
     Checker c;
     int rt_file;            // ctx file index of lib/native/rt.cap
     List<int> code;
@@ -184,7 +184,7 @@ int nx_byte(int v, int i) {
     return x & 255;
 }
 
-void nb(NGen g, int x) { g.code.push(x & 255); }
+export void nb(NGen g, int x) { g.code.push(x & 255); }
 
 void nb32(NGen g, int v) {
     for (int i = 0; i < 4; i += 1) { g.code.push(nx_byte(v, i)); }
@@ -198,7 +198,7 @@ void patch32(List<int> buf, int at, int v) {
     for (int i = 0; i < 4; i += 1) { buf[at + i] = nx_byte(v, i); }
 }
 
-struct NxFixupResult {
+export struct NxFixupResult {
     bool ok;
     string diagnostic;
 }
@@ -216,7 +216,7 @@ int? nx_code_displacement(Ctx ctx, int target, int next_ip) {
     return target - next_ip;
 }
 
-NxFixupResult nx_patch_rel32(List<int> code, int field_at, int target, int fix_at) {
+export NxFixupResult nx_patch_rel32(List<int> code, int field_at, int target, int fix_at) {
     int next_ip = fix_at + 4;
     if (!nx_displacement_in_range(target, next_ip)) {
         return new NxFixupResult{
@@ -228,7 +228,7 @@ NxFixupResult nx_patch_rel32(List<int> code, int field_at, int target, int fix_a
     return new NxFixupResult{ok: true, diagnostic: ""};
 }
 
-bool nx_patch_code_fixup(Ctx ctx, List<int> code, int at, int target, int next_ip) {
+export bool nx_patch_code_fixup(Ctx ctx, List<int> code, int at, int target, int next_ip) {
     NxFixupResult fixup = nx_patch_rel32(code, at, target, next_ip - 4);
     if (!fixup.ok) {
         report(ctx, 0, 0, true, "", fixup.diagnostic);
@@ -237,7 +237,7 @@ bool nx_patch_code_fixup(Ctx ctx, List<int> code, int at, int target, int next_i
     return true;
 }
 
-bool nx_patch_code_fixups(Ctx ctx, List<int> code, List<int> fix_at, List<int> fix_lab, List<int> lab_pos) {
+export bool nx_patch_code_fixups(Ctx ctx, List<int> code, List<int> fix_at, List<int> fix_lab, List<int> lab_pos) {
     for (int q = 0; q < fix_at.len(); q += 1) {
         int target = lab_pos[fix_lab[q]];
         if (target < 0) {
@@ -255,7 +255,7 @@ bool nx_patch_code_fixups(Ctx ctx, List<int> code, List<int> fix_at, List<int> f
     return true;
 }
 
-void db(NGen g, int x) { g.data.push(x & 255); }
+export void db(NGen g, int x) { g.data.push(x & 255); }
 
 void d64(NGen g, int v) {
     for (int i = 0; i < 8; i += 1) { g.data.push(nx_byte(v, i)); }
@@ -328,16 +328,16 @@ int hi_bit(int r) {
     return 0;
 }
 
-void rex(NGen g, int w, int r, int x, int b) {
+export void rex(NGen g, int w, int r, int x, int b) {
     nb(g, 64 + w * 8 + hi_bit(r) * 4 + hi_bit(x) * 2 + hi_bit(b));
 }
 
-void modrm(NGen g, int mod, int reg, int rm) {
+export void modrm(NGen g, int mod, int reg, int rm) {
     nb(g, mod * 64 + (reg & 7) * 8 + (rm & 7));
 }
 
 // [base + disp32]
-void mem(NGen g, int reg, int base, int disp) {
+export void mem(NGen g, int reg, int base, int disp) {
     modrm(g, 2, reg, base);
     if ((base & 7) == 4) { nb(g, 36); }
     nb32(g, disp);
@@ -359,9 +359,9 @@ void op_rm(NGen g, int op, int reg, int base, int disp) {
     mem(g, reg, base, disp);
 }
 
-void load(NGen g, int dst, int base, int disp) { op_rm(g, 139, dst, base, disp); }
+export void load(NGen g, int dst, int base, int disp) { op_rm(g, 139, dst, base, disp); }
 
-void store(NGen g, int base, int disp, int src) {
+export void store(NGen g, int base, int disp, int src) {
     rex(g, 1, src, 0, base);
     nb(g, 137);
     mem(g, src, base, disp);
@@ -513,7 +513,7 @@ void push_imm(NGen g, int v) {
     nb32(g, v);
 }
 
-void epilogue(NGen g) {
+export void epilogue(NGen g) {
     mov_rr(g, RSP, RBP);
     pop_r(g, RBP);
     ret_i(g);
@@ -1991,7 +1991,7 @@ bool is_intrinsic(string name) {
 
 // ---- code generation ----------------------------------------------------------
 
-void unsupported(NGen g, Node at, string what) {
+export void unsupported(NGen g, Node at, string what) {
     error_at(g.c.ctx, at, "", "the native backend does not support " + what + " yet");
     g.failed = true;
 }
@@ -2056,9 +2056,9 @@ int new_slot(NGen g, string name, bool ref) {
     return disp;
 }
 
-void open_scope(NGen g) { g.scope_marks.push(g.vnames.len()); }
+export void open_scope(NGen g) { g.scope_marks.push(g.vnames.len()); }
 
-void close_scope(NGen g) {
+export void close_scope(NGen g) {
     int mark = g.scope_marks[g.scope_marks.len() - 1];
     g.scope_marks.pop();
     while (g.vnames.len() > mark) {
@@ -2067,7 +2067,7 @@ void close_scope(NGen g) {
     }
 }
 
-int field_index(NGen g, string sname, string fname) {
+export int field_index(NGen g, string sname, string fname) {
     if (let sd = g.c.structs.get(sname)) {
         for (int i = 0; i < sd.kids.len(); i += 1) {
             if (sd.kids[i].s == fname) { return i; }
@@ -2076,13 +2076,13 @@ int field_index(NGen g, string sname, string fname) {
     return -1;
 }
 
-int field_count(NGen g, string sname) {
+export int field_count(NGen g, string sname) {
     if (let sd = g.c.structs.get(sname)) { return sd.kids.len(); }
     return 0;
 }
 
 // Evaluate two operands: left in rax, right in rcx.
-void two(NGen g, Node a, Node b) {
+export void two(NGen g, Node a, Node b) {
     nx_expr(g, a);
     tpush(g, nx_ref(ty_of(a)));
     nx_expr(g, b);
@@ -2091,7 +2091,7 @@ void two(NGen g, Node a, Node b) {
 }
 
 // Integer operation on rax (left) and rcx (right), checked as cap_add etc.
-void int_op(NGen g, string op, int loc) {
+export void int_op(NGen g, string op, int loc) {
     if (op == "+") {
         op_rr(g, 1, RAX, RCX);
         check_cc(g, CC_O, "integer overflow in +", "CWE-190", loc, 0);
@@ -2695,7 +2695,7 @@ void nx_assign(NGen g, Node s) {
 }
 
 // old value in rax, right operand in rcx: the compound-assignment result in rax.
-void combine(NGen g, Type tt, string op, Node at) {
+export void combine(NGen g, Type tt, string op, Node at) {
     if (is_texty(tt)) {
         tpush(g, true);
         tpush_r(g, RCX, true);
@@ -3905,7 +3905,7 @@ bool nx_omitted(NGen g, Node d) {
     return d.k == N_FN && d.file == g.rt_file && !g.c.net_ipv4 && d.s.len() > 8 && d.s.slice(0, 8) == "rt_net4_";
 }
 
-string? native_generate(Checker c, List<Node> decls, int rt_file, string map_path, List<string> file_names, bool kernel) {
+export string? native_generate(Checker c, List<Node> decls, int rt_file, string map_path, List<string> file_names, bool kernel) {
     NGen g = new NGen{c: c, rt_file: rt_file, code: new List<int>(), data: new List<int>(),
         lab_pos: new List<int>(), fix_at: new List<int>(), fix_lab: new List<int>(),
         fn_lab: new Map<int>(), rt_lab: new Map<int>(), lits: new Map<int>(), globals: new Map<int>(),
