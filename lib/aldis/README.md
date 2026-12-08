@@ -1,9 +1,9 @@
 # Aldis core library
 
 `lib/aldis/` is the cryptographic core of Aldis, the secure messenger written in Capstan. It
-implements P4, the hybrid handshake, following the design record in `research/aldis/`
-(`SPECIFICATION.md` and `drafts/p04-p05-session-setup-and-ratchet.md`), with HOL4 models in
-`research/aldis/hol4/`. P5, the ratchet, follows in a later pull request.
+implements P4, the hybrid handshake, and P5, the ratchet, following the design record in
+`research/aldis/` (`SPECIFICATION.md` and `drafts/p04-p05-session-setup-and-ratchet.md`), with
+HOL4 models in `research/aldis/hol4/`.
 
 It is a pure library. There is no networking, no storage and no clock: every function maps state
 and bytes to new state and bytes, the caller supplies the current time, and every failure is an
@@ -21,6 +21,7 @@ ML-DSA-87, AES-256-GCM, and SHA-384 with HMAC-SHA-384 and HKDF-SHA-384.
 | `validate.cap` | Validation of received P-384 points and ML-KEM-1024 encapsulation keys |
 | `prekeys.cap` | Identities, signed key records, the prekey store, and bundles and their encoding |
 | `handshake.cap` | P4: `aldis_p4_initiate`, `aldis_p4_init_message`, `aldis_p4_receive`, `aldis_p4_accept` |
+| `ratchet.cap` | P5: sessions (`aldis_session_initiate`, `aldis_session_respond`), `aldis_encrypt`, `aldis_decrypt`, the root step, headers and the late-message window |
 | `agree.cap` | ECDH P-384 key agreement. It fails closed until Seachest offers it (see below) |
 
 Build a program with the files listed explicitly; Capstan imports cannot climb to
@@ -44,7 +45,38 @@ bin/capstan test --strict lib/seachest/api.cap lib/aldis/*.cap your_program.cap
 
 Bob's side is split in two so that **a session exists only once its first message
 authenticates**. A forged initial message changes nothing and cannot use up a one-time prekey.
-The P5 pull request composes steps 5 to 7 into one function.
+`aldis_session_respond` composes steps 5 to 7, and `aldis_session_initiate` composes steps 3 and 4
+with the first P5 message.
+
+## How P5 runs
+
+```
+(Alice's session, initial message) = aldis_session_initiate(m, alice, bundle, now, plaintext)
+(store', Bob's session, Alice's identity, plaintext) = aldis_session_respond(m, store, message, now, online)
+(session', message)   = aldis_encrypt(m, session, plaintext, now)
+(session', plaintext) = aldis_decrypt(m, session, message, now, online)
+```
+
+`now` is wall-clock time, used for the 24-hour epoch rule. `online` counts seconds the device
+has been online, used for the late-message window. The library has no clock, so the caller
+supplies both.
+
+On `Error` the session passed in is unchanged (P5.8). On `Ok` it has been erased, and the
+returned session replaces it. The same holds for the prekey store in `aldis_session_respond`.
+
+| Step | Derivation |
+| --- | --- |
+| Root | `(RK', CK, NHK) = HKDF-SHA384(salt = RK, DH(DHs, DHr) [|| ss_pq], "Aldis-v1-P5-RK")`: 48 + 48 + 32 bytes (`aldis_root_step`) |
+| Chain | `MK = HMAC(CK, 0x01 || "Aldis-v1-P5-MK")`, `CK' = HMAC(CK, 0x02 || "Aldis-v1-P5-CK")` (`aldis_chain_step`) |
+| Message | AES-256 key `= HKDF-SHA384(0^48, MK, "Aldis-v1-P5-AEAD")`, 32 bytes (`aldis_message_key`) |
+| Header keys | `HKA`, `NHKB` `= HKDF-SHA384(0^48, SK, "Aldis-v1-P5-HKA" / "-NHKB")`, 32 bytes each |
+| KEM epoch | `ss_pq` from `seachest_kem_encapsulate(ML-KEM-1024, peer key, "Aldis-v1-P5-KEM", 32)` |
+
+A message is `enc(P5_HEADER, sealed header) || enc(P5_BODY, sealed body)`. The header is
+`enc("Aldis-v1-P5") || enc(DHs) || enc(PN) || enc(N)`, followed, when a KEM epoch is open, by
+`enc(target) || enc(ct) || enc(new ek)`, or, in Alice's first chain, by `enc(her ratchet ek)`.
+It is sealed under the header key with associated data th. The body is sealed under the
+message key with associated data `th || sealed header`.
 
 ## Key agreement: what is missing from Seachest
 
@@ -131,6 +163,48 @@ specification.
   one ML-KEM record (PQOPK or PQLR). A bundle without it, or with any other key in that position,
   is refused when decoded.
 
+- **A12. Nonces.** The specification derives a 12-byte nonce from MK, so that nonces are never
+  random. Seachest never lets a caller choose a GCM IV: it draws a random 96-bit IV for every
+  seal. So MK yields only the AES key, and each key seals exactly one message, which makes
+  P5.7 (no key and nonce pair used twice) hold for each key on its own. The specification's
+  "nonces derived from state, never random" should be amended, or Seachest asked for a
+  deterministic single-use-key seal. A seal under an imported key also reports `approved = false`
+  (`docs/seachest/GUIDE.md`). That is true of every key derived from shared state, so the library
+  does not gate on it.
+- **A13. Header encryption.** Following the Double Ratchet's header-encryption variant, each root
+  step also yields the next header key, NHK, as 32 bytes of AES-256 key. The initial keys HKA
+  (Alice's first sending chain) and NHKB (Bob's first) come from SK. The specification's
+  "SHA-384(T) followed by the encoded header" is read as `th || the sealed header` for the body.
+  The header itself is sealed with associated data th.
+- **A14. When the sending step happens.** The textbook Double Ratchet does both root steps when a
+  new peer key arrives. Here the receiving step happens then, and the sending step (a fresh DHs)
+  waits until the next send. That makes the epoch rule, "at the first change of speaker", a
+  decision made at sending time. The keys are the same as in the textbook; only when they are
+  computed changes.
+- **A15. KEM epochs.**
+  - An epoch opens at a sending step when Bob's first reply is due (always, to Alice's IKkem), or
+    when 50 messages, sent and received, have passed since the last epoch, or 24 hours.
+  - The header names the key it encapsulated to by SHA-384 of its typed encoding, and carries the
+    ciphertext and the sender's new ratchet encapsulation key.
+  - The epoch fields go in **every** message of that sending chain, so the epoch survives the loss
+    or reordering of the chain's first message. Each such message is about 3.2 KB larger.
+  - The receiver keeps its previous KEM private key until the peer is seen to use the current one.
+  - Alice's first chain announces her first ratchet encapsulation key in every message, until Bob
+    answers.
+- **A16. Bob's first reply.** It must open an epoch to Alice's IKkem. Until it has, Alice refuses
+  any new chain that does not (P5.6).
+- **A17. Keys a session does not own.** Bob's initial DHs is his SPK, which other sessions share,
+  and Alice's IKkem is her identity key. The ratchet stops using them, but never zeroises them.
+  Every key pair the ratchet generates is zeroised when it is replaced.
+- **A18. Late messages.**
+  - At most 1,000 keys are skipped in one chain; a larger gap is refused.
+  - At most 2,000 are kept per session; the oldest is erased first.
+  - Each key is kept for a window of online time: 30 days by default, or up to 180 days through
+    `aldis_session_set_window` (field mode). Working out the window from a return date is the
+    caller's job, as is ending field mode.
+  - Expired keys are erased on each successful receive and by `aldis_session_expire`, never by a
+    rejected message (P5.8).
+
 ## Tests
 
 `python3 -I tests/aldis/check.py` (also run by `tests/run.sh`):
@@ -148,4 +222,17 @@ specification.
   - refusal of malformed, tampered, truncated, padded, expired, unknown-key, wrong-role,
     other-owner and invalid-key inputs;
   - no session without an ML-KEM contribution.
+- **The ratchet:**
+  - a conversation;
+  - Bob's first reply opening an epoch to Alice's IKkem, and Alice refusing one that does not;
+  - epochs after 50 messages and after 24 hours, and an epoch that survives losing its first
+    message;
+  - out-of-order delivery within and across chains;
+  - replay, tampering and splicing between sessions all refused with the state unchanged;
+  - nothing derived from an unset root, chain or message key;
+  - the 1,000-key gap and the 2,000-key store;
+  - the late-message window and field mode;
+  - Bob's SPK still usable by other contacts after his first ratchet step.
+  P5 has its own known answers: the root step with and without an epoch, the message and header
+  keys, the KEM target, and a header encoding.
 - **Fail closed:** with the library's own `agree.cap`, the handshake refuses.
