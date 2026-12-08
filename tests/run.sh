@@ -610,6 +610,21 @@ if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
   fi
 fi
 
+section "std/utf8: strict UTF-8 validation, decoding, encoding, scrubbing and truncation (lib/std/)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/std/utf8.cap" "$ROOT/tests/std/utf8_tests.cap" 2>&1)"; then
+  ok "std/utf8: $(tail -n 1 <<<"$out")"
+else
+  bad "std/utf8 tests" "$out"
+fi
+# The same records through both backends, compared with Python's strict and replacing codecs.
+utf8_native=()
+if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then utf8_native=(--native); fi
+if out="$(python3 -I "$ROOT/tests/std/utf8_diff.py" "$ROOT" "${utf8_native[@]}" 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "std/utf8 differential test" "$out"
+fi
+
 section "Capstan-native verification: Bosun transaction lifecycle and WAL model"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/bosuns_locker_protocol.cap" 2>&1)"; then
   ok "transaction typestate, cancellation boundary, recovery idempotence and WAL durability ordering"
