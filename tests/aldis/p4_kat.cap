@@ -1,0 +1,118 @@
+// Aldis P4 and the P5 chain: known answers. Every KAT_ constant below is recomputed
+// independently, with Python's hashlib and hmac and its own copy of the typed encoding, by
+// tests/aldis/check.py, which fails if any differs. Inputs are the byte patterns of aldis_pat.
+
+List<int> aldis_pat(int n, int v) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < n; i += 1) { out.push((v + 7 * i) & 0xFF); }
+    return out;
+}
+
+SeachestModule kat_module() {
+    return seachest_open_known_answer_test(aldis_pat(48, 11), aldis_pat(16, 12));
+}
+
+const string KAT_ENC = "2a000000030a1118";
+const string KAT_P4_SK_OPK = "7989fda80dc415f4802986f52a53d178e5b0ec1323f1f484b76d7177873c18ccc281857eb6f7898f18c7bb0981ad910b";
+const string KAT_P4_SK_NO_OPK = "1d939249fae5decb13c1c87273c51392543fefd35190e605ca09c22b14ac008984a3ec1ffe4e8bf57777f8d6a17da46b";
+const string KAT_P5_MK = "f785768067e09b1467357c5acf4ef441fd81412d4c7897b406425a6807d8f5e612500bb43ac61ed58feb3659cf25fa72";
+const string KAT_P5_CK1 = "cb73238b0dde28dfd056ed7b9334a07416fce2fa7f58384733526ac97db17d49a5ad98521a72ebc16432d9645de8ddf4";
+const string KAT_P5_CK3 = "3dd87dcfd1ee643b427335e05190384956aa48af8cea6c30aaed4d80246b26e0387d13c1342655dd6d9090e6a4a2a049";
+const string KAT_P5_MK3_LAST = "cb98d8d3f8886aad";
+const string KAT_TRANSCRIPT_OPK = "7b74239bbbb140e39891408c539396b82936bee9e10e022e6e4b1d7210dd538f0429353c0902edfb5bfb5cbef159bce7";
+const string KAT_TRANSCRIPT_NO_OPK = "f69d0543bf11eef90fb434fcd6bf1bed633882cb7b0887e3be27f457e7ada77b82d92eb7f56d5b33feae3b10b9436b3f";
+const string KAT_RECORD_MESSAGE = "1f838f0b57d4248fd127e7c6bedd7434e761e1e692b7fe75897dd9df6c7478a8b028a307f2cc3b0c0fb30a7ec881484f";
+
+test "typed encoding: tag, four-byte big-endian length, bytes" {
+    List<int> b = new List<int>();
+    b.push(10);
+    b.push(17);
+    b.push(24);
+    assert(aldis_hex(aldis_enc(42, b)) == KAT_ENC);
+}
+
+test "P4 key schedule: SK with a one-time prekey" {
+    SeachestModule m = kat_module();
+    List<int>? d4 = aldis_pat(48, 4);
+    List<int>? ss = aldis_pat(32, 5);
+    match (aldis_p4_kdf(m, aldis_pat(48, 1), aldis_pat(48, 2), aldis_pat(48, 3), d4, ss, aldis_pat(48, 6))) {
+        case Ok(sk) { assert(aldis_hex(sk) == KAT_P4_SK_OPK); }
+        case Error(_why) { assert(false); }
+    }
+}
+
+test "P4 key schedule: SK without a one-time prekey" {
+    SeachestModule m = kat_module();
+    List<int>? ss = aldis_pat(32, 5);
+    match (aldis_p4_kdf(m, aldis_pat(48, 1), aldis_pat(48, 2), aldis_pat(48, 3), none, ss, aldis_pat(48, 6))) {
+        case Ok(sk) { assert(aldis_hex(sk) == KAT_P4_SK_NO_OPK); }
+        case Error(_why) { assert(false); }
+    }
+}
+
+test "P5 chain: one step gives the message key and the next chain key" {
+    SeachestModule m = kat_module();
+    List<int>? ck = aldis_pat(48, 9);
+    match (aldis_chain_step(m, ck)) {
+        case Ok(next, mk) {
+            assert(aldis_hex(mk) == KAT_P5_MK);
+            assert(aldis_hex(next) == KAT_P5_CK1);
+        }
+        case Error(_why) { assert(false); }
+    }
+}
+
+test "P5 chain: chain G 3 agrees with three steps" {
+    SeachestModule m = kat_module();
+    List<int>? ck = aldis_pat(48, 9);
+    match (aldis_chain(m, 3, ck)) {
+        case Ok(mks, last) {
+            assert(mks.len() == 3);
+            assert(aldis_hex(mks[0]) == KAT_P5_MK);
+            assert(aldis_hex(aldis_slice(mks[2], 0, 8)) == KAT_P5_MK3_LAST);
+            assert(aldis_hex(last) == KAT_P5_CK3);
+        }
+        case Error(_why) { assert(false); }
+    }
+}
+
+// Public values built from patterns: the transcript is a pure function of them, so it can be
+// checked without generating any key.
+AldisSignedKey kat_rec(int role, int id, int v) {
+    return new AldisSignedKey{role: role, id: id, expiry: 1900000000, key: aldis_pat(aldis_key_len(role), v), sig: aldis_pat(ALDIS_SIG_LEN, v + 1)};
+}
+
+AldisPublicIdentity kat_identity(int base) {
+    return new AldisPublicIdentity{sig_pub: aldis_pat(ALDIS_SIG_PUB, base), dh: kat_rec(ALDIS_TAG_IK_DH, base + 1, base + 2), kem: kat_rec(ALDIS_TAG_IK_KEM, base + 3, base + 4)};
+}
+
+AldisP4Public kat_public(bool with_opk, int pq_role) {
+    AldisSignedKey? opk = none;
+    if (with_opk) { opk = kat_rec(ALDIS_TAG_OPK, 102, 50); }
+    return new AldisP4Public{alice: kat_identity(10), bob: kat_identity(20), spk: kat_rec(ALDIS_TAG_SPK, 101, 40), opk: opk, pq: kat_rec(pq_role, 103, 60), ek: aldis_pat(ALDIS_P384_POINT, 70), ct: aldis_pat(ALDIS_MLKEM_CT, 80)};
+}
+
+test "P4 transcript: SHA-384(T) with a one-time prekey and PQOPK" {
+    SeachestModule m = kat_module();
+    match (aldis_sha384(m, aldis_p4_transcript(kat_public(true, ALDIS_TAG_PQOPK)))) {
+        case Ok(th) { assert(aldis_hex(th) == KAT_TRANSCRIPT_OPK); }
+        case Error(_why) { assert(false); }
+    }
+}
+
+test "P4 transcript: SHA-384(T) without a one-time prekey, with PQLR" {
+    SeachestModule m = kat_module();
+    match (aldis_sha384(m, aldis_p4_transcript(kat_public(false, ALDIS_TAG_PQLR)))) {
+        case Ok(th) { assert(aldis_hex(th) == KAT_TRANSCRIPT_NO_OPK); }
+        case Error(_why) { assert(false); }
+    }
+}
+
+test "P4 signed records: SHA-384 of the signed message" {
+    SeachestModule m = kat_module();
+    List<int> msg = aldis_record_message(aldis_pat(48, 90), ALDIS_TAG_SPK, 7, 1900000000, aldis_pat(ALDIS_P384_POINT, 91));
+    match (aldis_sha384(m, msg)) {
+        case Ok(h) { assert(aldis_hex(h) == KAT_RECORD_MESSAGE); }
+        case Error(_why) { assert(false); }
+    }
+}

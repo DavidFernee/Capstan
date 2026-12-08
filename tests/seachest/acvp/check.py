@@ -173,6 +173,11 @@ def registration_problems():
     want(min(d["min"] for d in kda["z"]) == 8 * const("api.cap", "SEACHEST_MIN_APPROVED_KDF_INPUT"), "KDA z min must be SEACHEST_MIN_APPROVED_KDF_INPUT bits")
     want(domain_max(kda["z"]) == 8 * const("api.cap", "SEACHEST_MAX_APPROVED_KDF_INPUT"), "KDA z max must be SEACHEST_MAX_APPROVED_KDF_INPUT bits")
     want(kda["l"] == 8 * const("api.cap", "SEACHEST_MAX_APPROVED_KDF_OUTPUT"), "KDA l must be SEACHEST_MAX_APPROVED_KDF_OUTPUT bits")
+    kw = by["ACVP-AES-KW"][0]
+    want(min(d["min"] for d in kw["payloadLen"]) == 8 * const("kw.cap", "SC_KW_MIN_PAYLOAD"), "ACVP-AES-KW payloadLen min must be SC_KW_MIN_PAYLOAD bits")
+    want(domain_max(kw["payloadLen"]) == 8 * const("kw.cap", "SC_KW_MAX_PAYLOAD"), "ACVP-AES-KW payloadLen max must be SC_KW_MAX_PAYLOAD bits")
+    want(domain_has(kw["payloadLen"], 8 * (const("api.cap", "SEACHEST_WRAPPED_KEY_BYTES") - 8)),
+         "ACVP-AES-KW payloadLen must include the services' payload (SEACHEST_WRAPPED_KEY_BYTES less one semiblock)")
     caps = sorted(by["PBKDF"][0]["capabilities"], key=lambda c: domain_max(c["keyLen"]))
     want(len(caps) == 2, "PBKDF must have two capabilities (short and long outputs)")
     if len(caps) == 2:
