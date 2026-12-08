@@ -10,15 +10,20 @@ the docs lane (requested on #25); this file describes only the lane's own plan.*
 1. **Scope:** the whole v0.6 roadmap in STDLIB-V06 §3, P0 to P3.
 2. **T1, as proposed:** `import std "x";` is a distinct import root (the compiler's own
    `bin/../lib/std`, overridable by `--stdlib DIR`, never by the environment); builtin names keep
-   working through implicit imports; module visibility lands before T1; and a library function
-   that must declassify uses a **compiler-checked `declassify` construct limited to `lib/std/`**,
-   not `trust()`, which is now an error in release builds (#950).
+   working through implicit imports; and module visibility lands before T1. *Corrected 19:36:*
+   `declassify` is **not** a trust escape for the library. It "should only lower a
+   classification with appropriate authorisation", and must never let untrusted bytes be
+   written (David). That is CLASSIFICATION-RFC §5.3: a `Grant<Declassify<From, To>>`, the exact
+   value and level, always audited, never wrapped (stage CL2). The standard library has no trust
+   escape: text derived from untrusted input stays `Tainted`.
 3. **`Bytes` provenance:** bytes from untrusted input carry the **D1 input label**. There is no
    separate `TaintedBytes` type.
 4. ~~The `std` root is requested from the language lane.~~ Superseded the same day (17:05): the
-   stdlib lane may write the compiler and runtime parts the library needs (the `std` root,
-   `declassify`, the `std/fs` host operations), coordinating on #25.
+   stdlib lane may write the compiler and runtime parts the library needs (the `std` root and
+   the `std/fs` host operations), coordinating on #25.
 5. Other lanes' library code **moves into `lib/std/`** rather than being wrapped (17:10).
+6. **Untrusted bytes are not written** (19:36). `std/fs` writes trusted `string` only, as
+   `write_file` does, and nothing in the library lowers trust to make a write possible.
 
 ## 2. Where STDLIB-V06 has drifted
 
@@ -51,13 +56,13 @@ without moving or duplicating it.
 | `std/collections` | stable sort, search, AVL `Set<T>`, `Queue<T>`, capacity-bounded | stdlib | generics | #968 (draft) |
 | `std/json` | strict RFC 8259 / I-JSON parser and writer, bounded | stdlib | generics, `Result` | #969 (draft) |
 | `std/path` | validated, bounded relative `Path` | stdlib | `Result` | #971 (draft) |
-| `std/fs` | directory capabilities: host operations (C backend) | stdlib | native half: lead's answer on #25 | #976 |
+| `std/fs` | directory capabilities: host operations (C and native backends) | stdlib | nothing | #976 |
 | `std/fs` (library) | `Path` + `Result` wrappers over the host operations | stdlib | #968, #971, #976 | next |
 | `std/chronometer` | Chronometer, moved | stdlib (move), time lane (code) | nothing | #975 |
 | `std/watch` | Watch, moved | stdlib (move) | #939 | after #939 |
 | `std/net*` | net/0.1, moved | stdlib (move) | #930–#932 | after them |
 | `std/bytes` | `Bytes` helpers | stdlib | the `Bytes` type | design |
-| `declassify` | compiler-checked declassification for `lib/std/` | stdlib | its first user (builtins moving into the library) | design (§5) |
+| `declassify` | lowering a data label's classification with a grant and audit (CLASSIFICATION-RFC §5.3) | CL2 (native-path lead per the RFC) | data labels (CL2) | not stdlib; #982 withdrawn |
 
 Shroud's and Shackle's private UTF-8, JSON and base64 code moves onto `std/utf8`, `std/json` and
 `std/encoding` once those land.
@@ -88,32 +93,17 @@ a capability, a limit or the taint rules (STDLIB-V06 §3 non-goals, unchanged).
   differential tests against an independent implementation (Python, or the C code being replaced)
   on both backends; `capstan fmt --check`; and a changelog fragment.
 
-## 5. `declassify`: proposed contract (for the language lane)
+## 5. Trust and classification
 
-`declassify` replaces `trust()` inside `lib/std/` (decision 2). Proposed shape:
+Two separate things, as CLASSIFICATION-RFC §5.1 requires:
 
-```java
-// In lib/std/ only.
-string hex_of(Tainted t) declassify("hex digits of the input; alphabet 0-9a-f") {
-    ...
-}
-```
-
-1. It is a function annotation with a reason, not an expression, so the boundary is a whole
-   function whose contract can be tested.
-2. It is accepted only in files under the compiler's `std` root; anywhere else it is an error,
-   whatever the build mode.
-3. Inside such a function, returning trusted text built from `Tainted` input is allowed. Every
-   other rule still applies (bounds, CWE checks, no `Secret` escape).
-4. Every build lists each declassifying function that the program reaches, in the same place
-   AUDIT warnings appear today, but as an information line, not a warning, so `--release` accepts
-   it.
-5. Each declassifying function ships with a test that checks its output alphabet or grammar
-   against its stated reason, on random input.
-
-No module in this plan needs `declassify` yet: `std/utf8` and `std/num` return numbers or
-`Tainted`. The first expected users are `std/bytes` (hex and base64 encoding of untrusted bytes)
-and the builtins that become library functions under T1 (`escape_html`, `escape_json`).
+- **Trust (taint).** The standard library never turns untrusted text into trusted text. A
+  function that takes `Tainted` returns `Tainted`, a number, a `bool` or a validated value; the
+  builtin validators and escapers (`validate_int`, `escape_html`, ...) remain the only ways out,
+  and they move into the library with the same contracts. There is no library-only escape hatch.
+- **Classification (labels).** Lowering a label is `declassify`, with a grant, an exact target
+  and an audit event (§5.3 of the RFC). It is stage CL2's, not the library's. A draft that used
+  the name for a trust escape (#982) was withdrawn on 8 December.
 
 ## 6. Order of work
 
