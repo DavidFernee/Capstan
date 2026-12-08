@@ -85,7 +85,7 @@ def builds(capstanc, cc, cflags, tmp, src, name, extra=()):
         r = run([capstanc, "native", *extra, "-o", exe + "-native", "--rt", "lib/native/rt.cap"] + FILES + [src])
         if r.returncode != 0:
             sys.exit(f"{name}: the native backend did not build it:\n{r.stdout}{r.stderr}")
-        os.chmod(exe + "-native", 0o755)
+        os.chmod(exe + "-native", 0o700)
         out.append(exe + "-native")
     return out
 

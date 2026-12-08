@@ -43,7 +43,7 @@ def build(capstanc, cc, cflags, tmp, src, name, extra=()):
         r = run([capstanc, "native", *extra, "-o", nexe, "--map", sym, "--rt", "lib/native/rt.cap"] + LIBS + [src])
         if r.returncode != 0:
             sys.exit(f"{name}: the native backend did not build it:\n{r.stdout}{r.stderr}")
-        os.chmod(nexe, 0o755)
+        os.chmod(nexe, 0o700)
         if ("--net-ipv4" in extra) != ("rt_net4_host_udp" in open(sym).read()):
             sys.exit(f"{name}: the native IPv4 family is {'missing' if extra else 'present'}")
         out.append(nexe)
