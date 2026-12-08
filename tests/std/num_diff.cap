@@ -1,0 +1,34 @@
+// Differential driver for lib/std/num.cap (run by tests/std/num_diff.py). For each line of the
+// input file it prints one line:
+//   <num_parse_dec> <validate_int> <num_parse_dec_in -1000..1000> <validate_range -1000..1000>
+//   <num_parse_hex 16> <num_parse_hex 4> | <num_to_dec> <int_to_str> <num_to_hex 1> <num_to_hex 8>
+// where a parse that fails prints "none", and the formatting part, for lines validate_int()
+// accepts, formats that value (otherwise "-").
+string opt(int? x) {
+    if (let v = x) { return num_to_dec(v); }
+    return "none";
+}
+
+int main() {
+    List<string> a = args(1, 4096, 4096);
+    if (a.len() != 1) { println("usage: num_diff FILE"); return 2; }
+    if (let data = read_file(a[0], 16777216)) {
+        int start = 0;
+        for (int i = 0; i < data.len(); i += 1) {
+            if (data.at(i) == 10) {
+                Tainted t = data.slice(start, i);
+                start = i + 1;
+                string fmt = "-";
+                if (let v = validate_int(t)) {
+                    fmt = num_to_dec(v) + " " + int_to_str(v) + " " + num_to_hex(v, 1) + " " + num_to_hex(v, 8);
+                }
+                println(opt(num_parse_dec(t)) + " " + opt(validate_int(t)) + " "
+                    + opt(num_parse_dec_in(t, -1000, 1000)) + " " + opt(validate_range(t, -1000, 1000)) + " "
+                    + opt(num_parse_hex(t, 16)) + " " + opt(num_parse_hex(t, 4)) + " | " + fmt);
+            }
+        }
+        return 0;
+    }
+    println("cannot read input");
+    return 1;
+}
