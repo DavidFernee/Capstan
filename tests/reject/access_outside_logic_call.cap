@@ -1,0 +1,13 @@
+// expect: the only method an access condition may call is has() on a Map field
+// spec: auth.policy
+// CWE-863: a call makes implication undecidable.
+enum Role { Member, Admin }
+struct User { int id; string name; int org; Role role; }
+sensitive struct Doc { int id; int owner; int org; Map<bool> editors; string body; }
+access Doc(User u, Doc d) {
+    read: d.body.len() > 0 && u.org == d.org && (u.id == d.owner || u.role == Role.Admin || d.editors.has(u.name));
+    write: u.org == d.org && u.id == d.owner;
+    delete: false;
+}
+
+int main() { return 0; }
