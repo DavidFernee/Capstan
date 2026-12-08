@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""std/fs host operations (C backend): build a hostile directory tree, run tests/fs/fs_ops.cap
+"""std/fs host operations: build a hostile directory tree, run tests/fs/fs_ops.cap
 against it, and check its output and the files left behind.
 
 The tree holds a symlink out of the root, a symlink to a file inside it, a symlink to a
@@ -57,8 +57,48 @@ def expected():
         "readonly-list none %d" % e["DENIED"],
     ]
 
+def big(root):
+    """3,000 names of random bytes (several getdents buffers, and a real sort), listed by both
+    backends and compared with Python's own sorted listing; then one past a lower limit."""
+    import random
+    rnd = random.Random(20261208)
+    with tempfile.TemporaryDirectory() as tmp:
+        top = os.path.join(tmp, "big"); os.mkdir(top)
+        names = set()
+        while len(names) < 3000:
+            n = bytes(rnd.choice(b"abcXYZ019_-.~\xc3\xa9 ") for _ in range(rnd.randrange(1, 40)))
+            if n not in (b".", b"..") and b"/" not in n: names.add(n)
+        for n in names:
+            open(os.path.join(top.encode(), n), "wb").close()
+        want = [".".join(str(b) for b in n) for n in sorted(names)]
+        src = os.path.join(root, "tests", "fs", "fs_list.cap")
+        c = os.path.join(tmp, "l.c"); cexe = os.path.join(tmp, "l"); nexe = os.path.join(tmp, "ln")
+        cc = os.path.join(root, "build", "capstanc")
+        subprocess.run([cc, "build", "--strict", "-o", c, src], check=True)
+        subprocess.run([os.environ.get("CC", "cc"), "-O2", "-std=gnu11", "-w", "-I" + os.path.join(root, "runtime"), c, "-o", cexe], check=True)
+        builds = [("C", cexe)]
+        if sys.platform.startswith("linux") and os.uname().machine == "x86_64":
+            subprocess.run([cc, "native", "--strict", "--rt", os.path.join(root, "lib", "native", "rt.cap"), "-o", nexe, src], check=True)
+            os.chmod(nexe, 0o700)
+            builds.append(("native", nexe))
+        for name, exe in builds:
+            got = subprocess.run([exe, top, "5000"], capture_output=True, text=True, timeout=120).stdout.splitlines()
+            if got != want:
+                print("FAIL %s backend: listing of 3,000 names differs from Python's (%d lines)" % (name, len(got)))
+                sys.exit(1)
+            over = subprocess.run([exe, top, "2999"], capture_output=True, text=True, timeout=120).stdout.strip()
+            if over != "none -8":
+                print("FAIL %s backend: 3,000 names against a limit of 2,999 gave %r" % (name, over[:80]))
+                sys.exit(1)
+        print("pass  std/fs dir_list: 3,000 random names sorted by bytes exactly as Python sorts them, "
+              "and refused one past the limit (%s)" % ", ".join(n + " backend" for n, _ in builds))
+
+
 def main():
     root = os.path.abspath(sys.argv[1])
+    if "--big" in sys.argv:
+        big(root)
+        return
     with tempfile.TemporaryDirectory() as tmp:
         tmp = os.path.realpath(tmp)
         outside = os.path.join(tmp, "outside.txt")
@@ -82,7 +122,13 @@ def main():
         subprocess.run([os.environ.get("CC", "cc"), "-O2", "-std=gnu11", "-w", "-I" + os.path.join(root, "runtime"),
                         c, "-o", exe], check=True)
         env = dict(os.environ)
-        if "--sanitize" in sys.argv:
+        if "--native" in sys.argv:
+            exe = exe + "-native"
+            subprocess.run([os.path.join(root, "build", "capstanc"), "native", "--strict", "--rt",
+                            os.path.join(root, "lib", "native", "rt.cap"), "-o", exe,
+                            os.path.join(root, "tests", "fs", "fs_ops.cap")], check=True)
+            os.chmod(exe, 0o700)
+        elif "--sanitize" in sys.argv:
             san = exe + "-san"
             subprocess.run([os.environ.get("CC", "cc"), "-O1", "-g", "-std=gnu11", "-w", "-fsanitize=address,undefined",
                             "-fno-sanitize-recover=undefined", "-I" + os.path.join(root, "runtime"), c, "-o", san], check=True)
@@ -120,8 +166,10 @@ def main():
         if fails:
             print("FAIL std/fs host operations:\n  " + "\n  ".join(fails))
             sys.exit(1)
-        mode = " under ASan+UBSan with a collection at every allocation" if "--sanitize" in sys.argv else ""
-        print("pass  std/fs host operations (C backend%s): %d checks, symlinks, FIFO, hard link, "
+        mode = "C backend under ASan+UBSan with a collection at every allocation" if "--sanitize" in sys.argv else "C backend"
+        if "--native" in sys.argv:
+            mode = "native backend, system calls from lib/native/rt.cap"
+        print("pass  std/fs host operations (%s): %d checks, symlinks, FIFO, hard link, "
               "traversal, rights, attenuation and revocation" % (mode, len(want) + 8))
 
 if __name__ == "__main__":
