@@ -611,6 +611,15 @@ else
   bad "std/path tests" "$out"
 fi
 
+section "std/fs: files through directory capabilities, Path and Result (lib/std/)"
+if [[ "$(uname -s)" == Linux ]]; then
+  if out="$($PY "$ROOT/tests/std/fs_scenario.py" "$ROOT" 2>&1)"; then
+    while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+  else
+    bad "std/fs scenario" "$out"
+  fi
+fi
+
 section "chronometer: monotonic clock, durations, deadlines and embargoes (lib/std/chronometer.cap)"
 if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/tests/chronometer/chronometer_tests.cap" 2>&1)"; then
   ok "chronometer: $(tail -n 1 <<<"$out")"
