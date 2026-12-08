@@ -102,13 +102,14 @@ const int NX_BOOT_HEAP = 1048576;          // start-up heap, for reading the env
 // and the few system calls the runtime makes are answered by a routine in the image
 // (emit_kernel_syscalls) instead of the syscall instruction. Physical layout, all below 1 GiB:
 const int NK_TABLES = 16777216;            // 0x01000000: PML4, PDPT and PD, one page each
-const int NK_STATE = 16789504;             // 0x01003000: the next free byte of the memory region
+const int NK_STATE = 16789504;             // 0x01003000: the region's next free byte, then its end
 const int NK_IDT = 16793600;               // 0x01004000: 32 exception gates
 const int NK_STACK_TOP = 536870912;        // 0x20000000: the stack, 8 MiB below this
 const int NK_STACK_BYTES = 8388608;
-const int NK_REGION = 536870912;           // 0x20000000: memory that mmap hands out
-const int NK_REGION_BYTES = 268435456;     // 256 MiB
-const int NK_REPORT_RAM = 67108864;        // memory sysinfo reports: the heap limit is 3/4 of it
+const int NK_REGION = 536870912;           // 0x20000000: memory that mmap hands out, up to the
+// end of usable RAM from the memory map (H0-C2)
+const int NK_REGION_MIN = 67108864;        // at least 64 MiB of it, or the kernel refuses to run
+const int NK_MAPPED = 1073741824;          // 1 GiB: the end of the identity mapping
 const int NK_PAGE_2M = 2097152;
 
 const int RAX = 0;
@@ -2972,7 +2973,9 @@ void load32(NGen g, int dst, int base, int disp) {
 // H0-C1: before anything touches memory above the page tables, check through a bounded view
 // that the boot information is a PVH start_info (version 1 or later, so it carries a memory
 // map) and that one usable-RAM entry of its map covers [NX_TEXT_BASE, NK_REGION +
-// NK_REGION_BYTES), the whole fixed layout. rbp holds the start_info address. Both the
+// NK_REGION_MIN): the image, the tables, the stack and the smallest memory region. H0-C2: the
+// region then runs to the end of that entry, capped at NK_MAPPED, and its end is recorded at
+// NK_STATE + 8 for mmap and sysinfo. rbp holds the start_info address. Both the
 // structure and the map must lie in (0, NX_TEXT_BASE), below the image (QEMU puts them in the
 // first 64 KiB, the map as low as 0x5a8), and the map may
 // have at most 128 entries; otherwise nothing in them is read. Entries are assumed not to
@@ -3020,7 +3023,7 @@ void emit_kernel_memmap_check(NGen g, int msg) {
     alu_ri(g, 7, RAX, NX_TEXT_BASE);
     jcc_l(g, CC_A, next);
     load(g, RDX, RSI, 8);                    // size
-    mov_ri(g, RDI, NK_REGION + NK_REGION_BYTES);
+    mov_ri(g, RDI, NK_REGION + NK_REGION_MIN);
     op_rr(g, 41, RDI, RAX);                  // rdi = top - addr
     op_rr(g, 57, RDX, RDI);
     jcc_l(g, CC_AE, ok);
@@ -3032,7 +3035,23 @@ void emit_kernel_memmap_check(NGen g, int msg) {
     mov_ri(g, RSI, msg);
     k_print_loop(g);
     k_halt(g, 4);
+    // ok: rax = addr, rdx = size. The region ends at min(addr + min(size, NK_MAPPED),
+    // NK_MAPPED); capping size first keeps the sum from overflowing.
     bind(g, ok);
+    int capped = new_label(g);
+    int within = new_label(g);
+    mov_ri(g, RDI, NK_MAPPED);
+    op_rr(g, 57, RDX, RDI);
+    jcc_l(g, CC_BE, capped);
+    mov_rr(g, RDX, RDI);
+    bind(g, capped);
+    op_rr(g, 1, RDX, RAX);                   // rdx = addr + size
+    op_rr(g, 57, RDX, RDI);
+    jcc_l(g, CC_BE, within);
+    mov_rr(g, RDX, RDI);
+    bind(g, within);
+    mov_ri(g, RCX, NK_STATE);
+    store(g, RCX, 8, RDX);
 }
 
 // The kernel image's entry, emitted first: a PVH note naming the 32-bit entry, the entry
@@ -3145,7 +3164,7 @@ void emit_kernel_entry(NGen g) {
     nb64(g, NK_IDT);
     patch32(g.code, nocpu_ref, k_message(g, "Helm: this CPU lacks long mode or no-execute; halted\n"));
     int exc_msg = k_message(g, "Helm: CPU exception; halted\n");
-    int mem_msg = k_message(g, "Helm: no PVH memory map with RAM from 4 MiB to 768 MiB; halted\n");
+    int mem_msg = k_message(g, "Helm: no PVH memory map with RAM from 4 MiB to 576 MiB; halted\n");
 
     // Every CPU exception: report and stop with exit code 3. Nothing is resumed.
     int handler = k_addr(g.code.len());
@@ -3189,15 +3208,19 @@ void emit_kernel_entry(NGen g) {
 
 // The system calls the runtime makes, answered inside the image (syscall_i calls here in
 // kernel mode). Same convention as the instruction: number in rax, arguments in rdi, rsi,
-// rdx; result in rax; only rcx and r11 may change.
-//   write(1 or 2)  the bytes go to the serial port; other descriptors: -EBADF
-//   mmap           zeroed memory from NK_REGION, never reused; -ENOMEM when exhausted
+// rdx; result in rax; only rcx and r11 may change, and the flags (which the instruction would
+// preserve; no caller relies on them across a system call).
+//   write(1 or 2)  the bytes go to the serial port; other descriptors: -EBADF; a length
+//                  above 2^31 (or negative): -EINVAL
+//   mmap           zero length: -EINVAL; otherwise zeroed memory from NK_REGION to the end of usable RAM (at most NK_MAPPED),
+//                  never reused; -ENOMEM when exhausted
 //   getrlimit      the stack: NK_STACK_BYTES
-//   sysinfo        NK_REPORT_RAM of memory, so the heap limit is three quarters of it
+//   sysinfo        half the region's size as total memory: the heap limit is three quarters of
+//                  that, and the collector's reservations (1.52 times the limit) then fit
 //   getrandom      the CPU's RDRAND generator; -ENOSYS without it, -EIO if it keeps
 //                  failing (the runtime then stops: no secure randomness, status 103)
 //   exit, exit_group  stop for good (k_halt) with the status as exit code
-//   anything else  -ENOSYS: no files, clock, randomness or network in the kernel yet
+//   anything else  -ENOSYS: no files, clock or network in the kernel yet
 void emit_kernel_syscalls(NGen g) {
     bind(g, rt_label(g, "ksys"));
     int write_l = new_label(g);
@@ -3235,6 +3258,13 @@ void emit_kernel_syscalls(NGen g) {
     mov_ri(g, RAX, -9);
     ret_i(g);
     bind(g, wok);
+    int wlen = new_label(g);
+    mov_ri(g, RCX, 2147483648);              // 2^31: larger (or negative) lengths are refused
+    op_rr(g, 57, RDX, RCX);
+    jcc_l(g, CC_BE, wlen);
+    mov_ri(g, RAX, -22);
+    ret_i(g);
+    bind(g, wlen);
     push_r(g, RSI);
     push_r(g, RDX);
     push_r(g, RBX);
@@ -3262,6 +3292,9 @@ void emit_kernel_syscalls(NGen g) {
     bind(g, mmap_l);
     int have = new_label(g);
     int enomem = new_label(g);
+    int einval = new_label(g);
+    op_rr(g, 133, RSI, RSI);                 // a zero length: -EINVAL, as Linux
+    jcc_l(g, CC_E, einval);
     push_r(g, RDI);
     push_r(g, RDX);
     mov_ri(g, RCX, NK_STATE);
@@ -3270,7 +3303,8 @@ void emit_kernel_syscalls(NGen g) {
     jcc_l(g, CC_NE, have);
     mov_ri(g, RAX, NK_REGION);
     bind(g, have);
-    mov_ri(g, RDX, NK_REGION_BYTES);
+    load(g, RDX, RCX, 8);                    // the region's end, from the memory map
+    alu_ri(g, 5, RDX, NK_REGION);            // rdx = the region's size
     op_rr(g, 57, RSI, RDX);                  // cmp rsi, rdx (unsigned)
     jcc_l(g, CC_A, enomem);
     mov_rr(g, R11, RSI);
@@ -3278,7 +3312,7 @@ void emit_kernel_syscalls(NGen g) {
     alu_ri(g, 4, R11, -4096);
     mov_rr(g, RDX, RAX);
     op_rr(g, 1, RDX, R11);
-    mov_ri(g, RDI, NK_REGION + NK_REGION_BYTES);
+    load(g, RDI, RCX, 8);
     op_rr(g, 57, RDX, RDI);
     jcc_l(g, CC_A, enomem);
     store(g, RCX, 0, RDX);
@@ -3296,6 +3330,9 @@ void emit_kernel_syscalls(NGen g) {
     pop_r(g, RDX);
     pop_r(g, RDI);
     ret_i(g);
+    bind(g, einval);
+    mov_ri(g, RAX, -22);
+    ret_i(g);
 
     // getrlimit(resource, rsi = {current, maximum})
     bind(g, rlimit_l);
@@ -3309,7 +3346,13 @@ void emit_kernel_syscalls(NGen g) {
     bind(g, sysinfo_l);
     mov_ri(g, RCX, 0);
     for (int off = 0; off < 112; off += 8) { store(g, RDI, off, RCX); }
-    mov_ri(g, RCX, NK_REPORT_RAM);
+    // totalram: half the region. The runtime takes three quarters of it as the heap limit L
+    // and reserves L for the heap, L/64 for its bitmap and L/2 for the mark stack, about
+    // 1.52 L in all: with totalram R/2 that is 0.57 of the region R, leaving the rest free.
+    mov_ri(g, RCX, NK_STATE);
+    load(g, RCX, RCX, 8);
+    alu_ri(g, 5, RCX, NK_REGION);
+    shift_ri(g, 5, RCX, 1);
     store(g, RDI, 32, RCX);
     mov_ri(g, RCX, 1);
     store(g, RDI, 104, RCX);
@@ -3339,8 +3382,12 @@ void emit_kernel_syscalls(NGen g) {
     jcc_l(g, CC_E, rdone);
     mov_ri(g, RCX, 100);
     bind(g, rtry);
+    int rfail = new_label(g);
     nhex(g, "48 0f c7 f0");                  // rdrand rax
-    jcc_l(g, CC_B, rgot);                    // carry set: a value
+    jcc_l(g, CC_AE, rfail);                  // carry clear: no value
+    alu_ri(g, 7, RAX, -1);                   // all ones with carry set: a known failure
+    jcc_l(g, CC_NE, rgot);                   // mode of some CPUs; treat it as no value
+    bind(g, rfail);
     alu_ri(g, 5, RCX, 1);
     jcc_l(g, CC_NE, rtry);
     jmp_l(g, reio);
