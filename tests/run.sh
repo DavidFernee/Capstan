@@ -1765,6 +1765,14 @@ else
   bad "CWE catalogue" "$out"
 fi
 
+section "T1: the std import root (import std \"name\"; with --stdlib), C and native backends and stage 0"
+mkdir -p "$tmp/stdroot"
+if out="$(PY="$PY" CC="$CC" bash "$ROOT/tests/stdroot/run.sh" "$ROOT" "$tmp/stdroot" 2>&1)"; then
+  while IFS= read -r line; do ok "${line#ok }"; done <<<"$out"
+else
+  bad "std import root" "$out"
+fi
+
 section "lsp"
 L="$ROOT/build/capstan-lsp"
 LSP_SRC="$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen}.cap) $ROOT/tools/lsp.cap"
@@ -1772,6 +1780,7 @@ if "$C" build -o "$tmp/lsp.c" $LSP_SRC >"$tmp/log" 2>&1 && "$CC" $WFLAGS "$tmp/l
   if [[ ! -s "$tmp/log" ]]; then ok "language server builds with no warnings and no trust(); warning-free C"; else bad "lsp build" "$(head -3 "$tmp/log")"; fi
 else bad "lsp build" "$(head -3 "$tmp/log")"; fi
 if out="$($PY "$ROOT/tests/lsp/sessions.py" "$L" 2>&1)"; then ok "$out"; else bad "lsp sessions" "$out"; fi
+if out="$($PY "$ROOT/tests/stdroot/lsp_std.py" "$L" "$ROOT" 2>&1)"; then ok "${out#ok }"; else bad "lsp: import std" "$out"; fi
 LSP_N=40; (( FULL )) && LSP_N=1000
 if out="$($PY "$ROOT/tests/lsp/fuzz.py" "$L" $LSP_N "${FUZZ_SEED:-$RANDOM}" 2>&1)"; then ok "$out"; else bad "lsp fuzz" "$out"; fi
 if "$CC" $SAN "$tmp/lsp.c" -o "$tmp/lspsan" 2>/dev/null; then

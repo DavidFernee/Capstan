@@ -126,6 +126,12 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
 - Methods are declared inside a struct and called as `value.method(args)`; the receiver is available as `self`.
   Methods get no extra access: on a sensitive struct they still need a grant to read fields.
 - `import "lib/util.cap";` loads a file once, relative to the importing file; no `..` or absolute paths.
+- `import std "utf8";` loads a module of the standard library (T1): the file `utf8.cap` in the
+  directory given by `capstanc --stdlib DIR`, which `bin/capstan`, stage 0 and `capstan lsp` set to
+  their own `lib/std`. A module name is lowercase letters, digits and `_`, starting with a letter,
+  at most 64 bytes (otherwise `error[CWE-22]`). Without `--stdlib` the import is an error, never a
+  guess, and no environment variable sets the directory, so the environment cannot substitute
+  other code for the library. Standard-library modules import each other the same way.
 - Every variable must be initialised where it is declared.
 - Every field must be given a value in `new S{field: value, ...}`.
 - A variable may not shadow a variable or constant from an enclosing scope.

@@ -42,6 +42,19 @@ bool import_path_ok(string spec) {
     return true;
 }
 
+// T1: a standard-library module name, as in `import std "utf8";`. Lowercase letters, digits and
+// '_', starting with a letter, at most 64 bytes: it names one file, stdlib/<name>.cap, and can
+// never reach outside that directory.
+bool std_name_ok(string name) {
+    if (name.len() == 0 || name.len() > 64) { return false; }
+    for (int i = 0; i < name.len(); i += 1) {
+        int c = name.at(i);
+        bool ok = (c >= 'a' && c <= 'z') || (i > 0 && ((c >= '0' && c <= '9') || c == '_'));
+        if (!ok) { return false; }
+    }
+    return true;
+}
+
 // The source text of path: a file, or a file of the compiler's built-in copy of Seachest
 // (compiler/seachest_embed.cap) when path is in SEACHEST_EMBED_DIR.
 Tainted? read_source(string path, int limit) {
@@ -114,7 +127,7 @@ string dir_of(string path) {
 
 void usage() {
     println("Capstan " + VERSION);
-    println("usage: capstanc (check|build|test) [-o out.c] [--strict] [--release] [--keep-checks] file.cap...");
+    println("usage: capstanc (check|build|test) [-o out.c] [--strict] [--release] [--keep-checks] [--stdlib DIR] file.cap...");
     println("       capstanc native -o program --rt lib/native/rt.cap [--map symbols.txt] [--path-prefix-map OLD=NEW]... [--kernel] [--strict] [--release] file.cap...");
 }
 
@@ -136,6 +149,7 @@ int main() {
     Ctx ctx = new Ctx{files: new List<string>(), sources: new List<Tainted>(), diags: new List<Diag>(), release: false, strict: false, keep_checks: false, seachest_tests: false};
     string out = "";
     string rt_path = "";
+    string stdlib = "";
     string map_path = "";
     bool kernel = false;
     List<string> prefix_old = new List<string>();
@@ -180,6 +194,17 @@ int main() {
             }
             prefix_old.push(old);
             prefix_new.push(spec.slice(eq + 1, spec.len()));
+        } else if (arg == "--stdlib") {
+            // T1: the standard library's directory, for `import std "name";`. bin/capstan passes
+            // its own lib/std. Only this flag sets it; nothing is read from the environment, so
+            // the environment cannot substitute other code for the library.
+            if (i + 1 >= a.len() || a[i + 1] == "") {
+                println("capstanc: --stdlib needs a directory");
+                return 2;
+            }
+            stdlib = a[i + 1];
+            if (stdlib.at(stdlib.len() - 1) != '/') { stdlib = stdlib + "/"; }
+            i += 1;
         } else if (arg == "--rt") {
             if (i + 1 < a.len()) {
                 rt_path = a[i + 1];
@@ -220,7 +245,7 @@ int main() {
     // compile returns before the output is joined and written, so its syntax tree and
     // checker are unreachable by then: the collector can reclaim them for the output.
     Emitted em = new Emitted{parts: new List<string>()};
-    int status = compile(ctx, cmd, paths, rt_path, map_path, prefix_old, prefix_new, kernel, em);
+    int status = compile(ctx, cmd, paths, rt_path, map_path, prefix_old, prefix_new, kernel, stdlib, em);
     if (status != 0 || cmd == "check") { return status; }
     string data = "";
     if (em.parts.len() == 1) { data = em.parts[0]; } else { data = join(em.parts, ""); }
@@ -281,7 +306,7 @@ string name_or_dot(string p) {
 
 // Load, check and generate code for paths. Diagnostics go to standard output; the result
 // goes into em, for main to write. 0 on success.
-int compile(Ctx ctx, string cmd, List<string> paths, string rt_path, string map_path, List<string> prefix_old, List<string> prefix_new, bool kernel, Emitted em) {
+int compile(Ctx ctx, string cmd, List<string> paths, string rt_path, string map_path, List<string> prefix_old, List<string> prefix_new, bool kernel, string stdlib, Emitted em) {
     CompileBudget budget = new_compile_budget();
     List<Node> decls = new List<Node>();
     Map<int> loaded = new Map<int>();
@@ -348,7 +373,18 @@ int compile(Ctx ctx, string cmd, List<string> paths, string rt_path, string map_
                 for (int k = 0; k < part.len(); k += 1) {
                     Node d = part[k];
                     decls.push(d);
-                    if (d.k == N_IMPORT) {
+                    if (d.k == N_IMPORT && d.s.len() > 4 && d.s.slice(0, 4) == "std:") {
+                        string name = d.s.slice(4, d.s.len());
+                        if (!std_name_ok(name)) {
+                            error_at(ctx, d, "CWE-22", "a standard-library module name is lowercase letters, digits and '_', starting with a letter: import std \"utf8\";");
+                        } else if (stdlib == "") {
+                            error_at(ctx, d, "", "import std needs the standard library's directory: run through bin/capstan, or pass --stdlib DIR");
+                        } else {
+                            queue.push(stdlib + name + ".cap");
+                            from_file.push(index);
+                            from_line.push(d.line);
+                        }
+                    } else if (d.k == N_IMPORT) {
                         if (import_path_ok(d.s)) {
                             queue.push(dir_of(path) + d.s);
                             from_file.push(index);

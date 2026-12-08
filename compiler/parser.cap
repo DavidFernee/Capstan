@@ -677,12 +677,22 @@ Node parse_decl(Parser p) {
     if (at(p, "import")) {
         Node im = node_here(p, N_IMPORT);
         advance(p);
+        // T1: `import std "name";` names a module of the standard library. It is kept as
+        // "std:name": ':' can appear in no file import, so the two can never be confused, and a
+        // driver that does not know the std root refuses it as an invalid path (fail closed).
+        bool from_std = false;
+        Token root = cur(p);
+        if (root.k == T_ID && root.s == "std") {
+            from_std = true;
+            advance(p);
+        }
         Token path = cur(p);
         if (path.k != T_STR) {
             parse_fail(p, "expected the imported file name as a string");
             return im;
         }
         im.s = path.s;
+        if (from_std) { im.s = "std:" + path.s; }
         advance(p);
         expect(p, ";");
         return im;
