@@ -202,6 +202,44 @@ def gcm_group(g, run):
     return {"tgId": g["tgId"], "tests": out}
 
 
+def cmac_group(g, run):
+    """CMAC-AES with a 256-bit key through seachest_cmac. The service's tags are 128 bits, as
+    registered; groups with shorter tags are answered by truncating it (SP 800-38B §6.2),
+    which checks the construction but is not a registered configuration."""
+    if int(g["keyLen"]) != 256:
+        raise Skip("CMAC-AES keyLen %s (Seachest: 256)" % g["keyLen"])
+    mac_bytes = int(g["macLen"]) // 8
+    out = []
+    for t in g["tests"]:
+        r = hex_fields(run.ask(21, h(t["key"]), h(t["message"])), 1, "AES-CMAC")
+        tag = r[0].upper()[:2 * mac_bytes]
+        if g["direction"] == "gen":
+            out.append({"tcId": t["tcId"], "mac": tag})
+        else:
+            out.append({"tcId": t["tcId"], "testPassed": tag == t["mac"].upper()})
+    return {"tgId": g["tgId"], "tests": out}
+
+
+def gmac_group(g, run):
+    """ACVP-AES-GMAC: AES-256, a 96-bit IV the module makes (ivGen internal) and a 128-bit
+    tag, through seachest_gmac and seachest_gmac_verify."""
+    if (int(g["keyLen"]), int(g["ivLen"]), int(g["tagLen"])) != (256, 96, 128):
+        raise Skip("AES-GMAC key/iv/tag %s/%s/%s (Seachest: 256/96/128)" % (g["keyLen"], g["ivLen"], g["tagLen"]))
+    out = []
+    for t in g["tests"]:
+        if g["direction"] == "encrypt":
+            if g.get("ivGen") != "internal":
+                raise Skip("GMAC with an external IV (Seachest makes its own)")
+            r = hex_fields(run.ask(22, h(t["key"]), h(t["aad"])), 2, "AES-GMAC")
+            out.append({"tcId": t["tcId"], "iv": r[0].upper(), "tag": r[1].upper()})
+        else:
+            r = run.ask(23, h(t["key"]), h(t["iv"]), h(t["aad"]), h(t["tag"]))
+            if r not in (["0"], ["1"]):
+                raise RuntimeError("AES-GMAC verify returned %r" % (r,))
+            out.append({"tcId": t["tcId"], "testPassed": r == ["1"]})
+    return {"tgId": g["tgId"], "tests": out}
+
+
 def kw_group(alg, g, run):
     """ACVP-AES-KW and ACVP-AES-KWP: AES-256 with the forward cipher wrapping (Seachest's)."""
     if int(g["keyLen"]) != 256 or g.get("kwCipher", "cipher") != "cipher":
@@ -485,6 +523,10 @@ def answer_group(prompt, g, run, replay):
         return pbkdf_group(g, run)
     if a == "ACVP-AES-GCM":
         return gcm_group(g, run)
+    if a == "ACVP-AES-GMAC":
+        return gmac_group(g, run)
+    if a == "CMAC-AES":
+        return cmac_group(g, run)
     if a in ("ACVP-AES-KW", "ACVP-AES-KWP"):
         return kw_group(a, g, run)
     if a == "ctrDRBG":
@@ -627,7 +669,7 @@ def check_dir(exe, d):
             pg, pt = prompt_tests[key]
             eg, et = want.get(key, ({}, {}))
             ok = None
-            randomised = ((alg == "ECDSA" and mode in ("keyGen", "sigGen")) or (alg == "ACVP-AES-GCM" and "iv" in t)
+            randomised = ((alg == "ECDSA" and mode in ("keyGen", "sigGen")) or (alg in ("ACVP-AES-GCM", "ACVP-AES-GMAC") and "iv" in t)
                           or (alg == "KAS-ECC" and "z" in t)
                           or (alg == "ML-DSA" and mode == "sigGen" and not truthy(pg["deterministic"]) and not replay.get(t["tcId"])))
             if randomised and not independent:
@@ -639,6 +681,8 @@ def check_dir(exe, d):
                 ok = check_ecdsa_sig(pg["curve"], g["qx"], g["qy"], pg["hashAlg"], pt["message"], t["r"], t["s"])
             elif alg == "ACVP-AES-GCM" and "iv" in t:
                 ok = check_gcm_seal(pt["key"], t["iv"], pt["aad"], pt["pt"], t["ct"], t["tag"]) and len(t["iv"]) == 24
+            elif alg == "ACVP-AES-GMAC" and "iv" in t:
+                ok = check_gcm_seal(pt["key"], t["iv"], pt["aad"], "", "", t["tag"]) and len(t["iv"]) == 24
             elif alg == "KAS-ECC" and "z" in t:
                 _ig, it = ip_tests[key]
                 own = kas_iut_key(pg)

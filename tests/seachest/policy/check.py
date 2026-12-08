@@ -106,14 +106,14 @@ RETIREMENT_REASONS = {"standard-withdrawn", "strength-insufficient", "superseded
 # specified by: a second, independent record, so a change to either side is seen.
 REGISTRATION_OWNER = {"SHA2-256": "SHA2-256", "SHA2-384": "SHA2-384", "SHA2-512": "SHA2-512", "SHA3-256": "SHA3-256",
                       "SHA3-512": "SHA3-512", "HMAC-SHA2-256": "HMAC-SHA2", "HMAC-SHA2-384": "HMAC-SHA2",
-                      "HMAC-SHA2-512": "HMAC-SHA2", "KDA-HKDF": "HKDF", "KDA-OneStep": "KDA-OneStep", "PBKDF": "PBKDF2", "ACVP-AES-GCM": "AES-256-GCM",
+                      "HMAC-SHA2-512": "HMAC-SHA2", "KDA-HKDF": "HKDF", "KDA-OneStep": "KDA-OneStep", "PBKDF": "PBKDF2", "ACVP-AES-GCM": "AES-256-GCM", "ACVP-AES-GMAC": "AES-256-GCM", "CMAC-AES": "AES-256-CMAC",
                       "ctrDRBG": "CTR_DRBG", "ECDSA": "ECDSA", "KAS-ECC-SSC": "KAS-ECC-SSC", "ML-KEM": "ML-KEM-1024",
                       "ML-DSA": "ML-DSA-87", "ACVP-AES-KW": "AES-256-KW"}
 STANDARDS_OF = {"SHA2-256": ["FIPS180-4", "SP800-57p1r5"], "SHA2-384": ["FIPS180-4", "SP800-57p1r5"],
                 "SHA2-512": ["FIPS180-4", "SP800-57p1r5"], "SHA3-256": ["FIPS202", "SP800-57p1r5"],
                 "SHA3-512": ["FIPS202", "SP800-57p1r5"], "SHAKE128": ["FIPS202", "SP800-57p1r5"],
                 "SHAKE256": ["FIPS202", "SP800-57p1r5"], "HMAC-SHA2": ["FIPS198-1", "SP800-107r1"], "HKDF": ["SP800-56Cr2"],
-                "KDA-OneStep": ["SP800-56Cr2"],
+                "KDA-OneStep": ["SP800-56Cr2"], "AES-256-CMAC": ["FIPS197", "SP800-38B"],
                 "PBKDF2": ["SP800-132"], "AES-256-GCM": ["FIPS197", "SP800-38D"], "CTR_DRBG": ["FIPS197", "SP800-90Ar1"],
                 "ENTROPY": ["SP800-90B"], "ECDSA": ["FIPS186-5", "SP800-186"], "KAS-ECC-SSC": ["SP800-56Ar3", "SP800-186"],
                 "ML-KEM-1024": ["FIPS203"], "ML-DSA-87": ["FIPS204"],
@@ -124,7 +124,7 @@ REVISIONS = {"FIPS180-4": "FIPS 180-4 (2015)", "FIPS202": "FIPS 202 (2015)", "FI
              "SP800-56Cr2": "SP 800-56C Rev. 2 (2020)", "SP800-56Ar3": "SP 800-56A Rev. 3 (2018)",
              "FIPS186-5": "FIPS 186-5 (2023)", "SP800-186": "SP 800-186 (2023)", "FIPS203": "FIPS 203 (2024)",
              "FIPS204": "FIPS 204 (2024)", "SP800-57p1r5": "SP 800-57 Part 1 Rev. 5 (2020)",
-             "SP800-38F": "SP 800-38F (2012)"}
+             "SP800-38F": "SP 800-38F (2012)", "SP800-38B": "SP 800-38B (2005, updated 2016)"}
 COMPOSITION_KIND_OF = {"SEACHEST_SIG_HYBRID": "all-must-verify", "SEACHEST_KEM_HYBRID": "one-kdf-over-both-secrets"}
 # The SHA-3 family functions each algorithm is specified to use (FIPS 203 and 204), and the
 # constructors of the hashes.
@@ -147,7 +147,7 @@ INDICATOR = {
     "builtins-within-registration": ("seachest_builtins_approved_core", "SEACHEST_PROCESS_UNREGISTERED"),
 }
 # Key handle types and the purpose a service that takes or returns one serves.
-KEY_TYPES = {"SeachestMacKey": "message-authentication", "SeachestAeadKey": "authenticated-encryption",
+KEY_TYPES = {"SeachestMacKey": "message-authentication", "SeachestCmacKey": "message-authentication", "SeachestAeadKey": "authenticated-encryption",
              "SeachestSigningKey": "digital-signature", "SeachestKemKey": "key-establishment",
              "SeachestWrapKey": "key-wrapping"}
 # Purposes of services that hold no key handle, from the algorithm that defines them.
@@ -157,7 +157,7 @@ KDF_PURPOSES = {"HKDF": "key-derivation", "KDA-OneStep": "key-derivation", "PBKD
 # (GCM and KW);
 # CTR_DRBG at AES-256's strength; ML-KEM-1024 and ML-DSA-87 at category 5.
 FIXED_STRENGTH = {"SHA2-256": 128, "SHA2-384": 192, "SHA2-512": 256, "SHA3-256": 128, "SHA3-512": 256,
-                  "SHAKE128": 128, "SHAKE256": 256, "AES-256-GCM": 256, "AES-256-KW": 256, "CTR_DRBG": 256,
+                  "SHAKE128": 128, "SHAKE256": 256, "AES-256-GCM": 256, "AES-256-KW": 256, "AES-256-CMAC": 256, "CTR_DRBG": 256,
                   "ML-KEM-1024": 256, "ML-DSA-87": 256}
 CURVE_STRENGTH = {"P-256": 128, "P-384": 192}
 CURVE_CONSTANTS = {"ECDSA": {"P-256": "SEACHEST_ECDSA_P256", "P-384": "SEACHEST_ECDSA_P384"},

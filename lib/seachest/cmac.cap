@@ -1,0 +1,89 @@
+// Seachest internal: AES-256-CMAC (SP 800-38B). Not part of the public API: the CMAC services
+// in api.cap call it. CMAC replaced HMAC as Seachest's MAC on 8 December 2026: the ASD's
+// approved list, read strictly (CRYPTOGRAPHIC-ADMISSIBILITY §1.2), keeps AES but not HMAC
+// outside an approved protocol. (AES-GMAC, the other approved MAC, is GCM with no plaintext
+// and lives in api.cap on the AEAD key.)
+//
+//   L = E(K, 0^128); K1 = dbl(L); K2 = dbl(K1)   (dbl: shift left one bit in GF(2^128),
+//                                                  folding with 0x87, §6.1)
+//   M_1 .. M_n: the message in 16-byte blocks (n = 1 for an empty message); the last block
+//   is XORed with K1 if it is complete, otherwise padded with 0x80 0x00.. and XORed with K2;
+//   C_0 = 0; C_i = E(K, C_{i-1} xor M_i); the tag is C_n (all 128 bits; §6.2).
+//
+// Secret: the key, L, K1, K2 and every chaining value. Public: the message length (which
+// decides n and whether the last block is complete). dbl folds with a mask computed from the
+// top bit, never a branch on it; the tag comparison (sc_cmac_verify) is constant time. Every
+// temporary and the expanded key are wiped.
+
+import "aes.cap";
+import "ct.cap";
+
+const int SC_CMAC_KEY_BYTES = 32;
+const int SC_CMAC_BLOCK = 16;
+const int SC_CMAC_TAG_BYTES = 16;
+const int SC_CMAC_MAX_MESSAGE = 67108864;
+
+// x = dbl(x) in place: shift the 128-bit big-endian value left by one bit and, if the bit
+// shifted out was 1, XOR the last byte with 0x87. The fold is masked, not branched.
+void sc_cmac_dbl(List<int> x) {
+    int top = (x[0] >>> 7) & 1;
+    for (int i = 0; i < SC_CMAC_BLOCK - 1; i += 1) {
+        x[i] = ((x[i] << 1) | (x[i + 1] >>> 7)) & 0xFF;
+    }
+    x[SC_CMAC_BLOCK - 1] = ((x[SC_CMAC_BLOCK - 1] << 1) & 0xFF) ^ (wrapping_sub(0, top) & 0x87);
+}
+
+// The 16-byte AES-256-CMAC tag of msg under key, or an empty list if the key is not 32 bytes
+// or the message is longer than SC_CMAC_MAX_MESSAGE.
+List<int> sc_cmac(List<int> key, List<int> msg) {
+    List<int> tag = new List<int>();
+    if (key.len() != SC_CMAC_KEY_BYTES || msg.len() > SC_CMAC_MAX_MESSAGE) { return tag; }
+    ScAes256 ctx = sc_aes256_init(key);
+    // Subkeys.
+    List<int> k1 = new List<int>();
+    for (int z = 0; z < SC_CMAC_BLOCK; z += 1) { k1.push(0); }
+    sc_aes256_encrypt_blocks(ctx, k1, 0, k1, 0, 1);
+    sc_cmac_dbl(k1);
+    List<int> k2 = sc_ct_copy(k1);
+    sc_cmac_dbl(k2);
+    // Blocks: n of them, the last complete only if the message is a non-empty multiple of 16.
+    int n = (msg.len() + SC_CMAC_BLOCK - 1) / SC_CMAC_BLOCK;
+    if (n == 0) { n = 1; }
+    bool complete = msg.len() > 0 && msg.len() % SC_CMAC_BLOCK == 0;
+    List<int> c = new List<int>();
+    for (int z2 = 0; z2 < SC_CMAC_BLOCK; z2 += 1) { c.push(0); }
+    for (int b = 0; b < n - 1; b += 1) {
+        for (int i = 0; i < SC_CMAC_BLOCK; i += 1) { c[i] = c[i] ^ msg[b * SC_CMAC_BLOCK + i]; }
+        sc_aes256_encrypt_blocks(ctx, c, 0, c, 0, 1);
+    }
+    // The last block, with its subkey.
+    int at = (n - 1) * SC_CMAC_BLOCK;
+    for (int j = 0; j < SC_CMAC_BLOCK; j += 1) {
+        int m = 0;
+        if (at + j < msg.len()) {
+            m = msg[at + j];
+        } else if (at + j == msg.len()) {
+            m = 0x80;
+        }
+        int sub = k2[j];
+        if (complete) { sub = k1[j]; }
+        c[j] = c[j] ^ m ^ sub;
+    }
+    sc_aes256_encrypt_blocks(ctx, c, 0, c, 0, 1);
+    sc_aes256_wipe(ctx);
+    sc_ct_wipe(k1);
+    sc_ct_wipe(k2);
+    for (int t = 0; t < SC_CMAC_TAG_BYTES; t += 1) { tag.push(c[t]); }
+    sc_ct_wipe(c);
+    return tag;
+}
+
+// Whether tag (16 bytes) is the CMAC of msg under key, compared in constant time.
+bool sc_cmac_verify(List<int> key, List<int> msg, List<int> tag) {
+    if (tag.len() != SC_CMAC_TAG_BYTES) { return false; }
+    List<int> want = sc_cmac(key, msg);
+    if (want.len() != SC_CMAC_TAG_BYTES) { return false; }
+    bool ok = sc_ct_equal(want, tag);
+    sc_ct_wipe(want);
+    return ok;
+}
