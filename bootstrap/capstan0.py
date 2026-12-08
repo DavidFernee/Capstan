@@ -345,6 +345,20 @@ class Parser:
                 self.ident()
             self.eat(";")
             return ("lock_order",)
+        if self.peek().kind == "id" and self.peek().text == "access" and self.peek(1).kind == "id" and self.at("(", 2):
+            # access S (...) { action: cond; ... } (CWE-863): checked by the compiler; skipped here.
+            while not self.at("{"):
+                self.p += 1
+            depth = 0
+            while True:
+                if self.at("{"): depth += 1
+                if self.at("}"):
+                    depth -= 1
+                    if depth == 0:
+                        self.p += 1
+                        break
+                self.p += 1
+            return ("access",)
         if self.at("route"):
             # C1: checked by the compiler; stage 0 only parses it.
             self.p += 1
