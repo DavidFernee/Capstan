@@ -8,7 +8,9 @@ Found by the third independent audit (docs/seachest/README.md):
   testing (tools/seachest/acvp/registration.json);
 - M-3: AES-GCM sealing is approved only under a key the module generated, whose 2^32
   invocations it counts; sealing under an imported key works but is not approved;
-- L-2: a zeroised handle reports neither approved mode nor random bytes available.
+- L-2: a zeroised handle reports neither approved mode nor random bytes available;
+- key wrapping (AES-256 KW) is approved, and an AES-GCM key unwrapped from a blob counts as
+  imported: it opens with approval, but its seals are not approved.
 
 In the native build (the validated module, Linux x86-64) the values must be as WANT; in a C
 build, which is never the validated module, every value must be false. So must they be in a
@@ -30,6 +32,7 @@ WANT = ["hkdf-ikm-27 false", "hkdf-ikm-28 true", "hkdf-ikm-8192 true", "hkdf-ikm
         "kem-256-encapsulate true", "kem-256-decapsulate true",
         "kem-257-encapsulate false", "kem-257-decapsulate false",
         "gcm-seal-generated-key true", "gcm-seal-imported-key false", "gcm-open-imported-key true",
+        "kw-key-generate true", "kw-wrap true", "kw-unwrap true", "kw-unwrapped-gcm-seal false", "kw-unwrapped-gcm-open true",
         "status-open true true", "status-zeroised false false"]
 
 

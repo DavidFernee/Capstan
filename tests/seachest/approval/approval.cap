@@ -21,6 +21,13 @@ void show(string name, SeachestBytes r) {
     }
 }
 
+List<int> bytes_of(SeachestBytes r) {
+    match (r) {
+        case Ok(b, _a) { return b; }
+        case Error(_why) { return new List<int>(); }
+    }
+}
+
 void show_kem(SeachestModule m, SeachestKemKey key, int length) {
     string label = "kem-" + int_to_str(length);
     match (seachest_kem_encapsulate(m, SEACHEST_ECDH_P256, seachest_kem_public_key(key), bytes(8, 1), length)) {
@@ -84,6 +91,33 @@ void main() {
             }
         }
         case Error(why) { println("gcm-seal-imported-key error " + why); }
+    }
+    // Key wrapping: wrapping and unwrapping are approved; a GCM key that comes back from a
+    // blob counts as imported, so it opens with approval but its seals are not approved.
+    match (seachest_wrap_key_generate(m)) {
+        case Ok(kek, ka) {
+            println("kw-key-generate " + tf(ka));
+            match (seachest_aead_key_generate(m)) {
+                case Ok(k, _a) {
+                    match (seachest_aead_key_wrap(m, kek, k)) {
+                        case Ok(blob, wa) {
+                            println("kw-wrap " + tf(wa));
+                            match (seachest_aead_key_unwrap(m, kek, blob)) {
+                                case Ok(back, ua) {
+                                    println("kw-unwrap " + tf(ua));
+                                    show("kw-unwrapped-gcm-seal", seachest_aead_seal(m, back, bytes(4, 6), bytes(16, 7)));
+                                    show("kw-unwrapped-gcm-open", seachest_aead_open(m, back, bytes(4, 6), bytes_of(seachest_aead_seal(m, k, bytes(4, 6), bytes(16, 7)))));
+                                }
+                                case Error(why) { println("kw-unwrap error " + why); }
+                            }
+                        }
+                        case Error(why) { println("kw-wrap error " + why); }
+                    }
+                }
+                case Error(why) { println("kw-wrap error " + why); }
+            }
+        }
+        case Error(why) { println("kw-key-generate error " + why); }
     }
     // Status: a zeroised handle is neither approved nor able to give random bytes.
     SeachestStatus before = seachest_status(m);

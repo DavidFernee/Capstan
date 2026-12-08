@@ -30,10 +30,10 @@ build() {  # build NAME SOURCE
         { cat "$tmp/$1.build"; fail "building $2"; return 1; }
 }
 
-# boot NAME CPU: run the image with a 60 s bound; output capped at 64 KiB.
+# boot NAME CPU [MEMORY]: run the image with a 60 s bound; output capped at 64 KiB.
 boot() {
     local status=0
-    timeout 60 "$QEMU" -cpu "$2" -m 1G -no-reboot -display none -monitor none \
+    timeout 60 "$QEMU" -cpu "$2" -m "${3:-1G}" -no-reboot -display none -monitor none \
         -device isa-debug-exit,iobase=0xf4,iosize=4 -serial "file:$tmp/$1.serial" \
         -kernel "$tmp/$1.elf" </dev/null >"$tmp/$1.qemu" 2>&1 || status=$?
     head -c 65536 "$tmp/$1.serial" | tr -d '\r' >"$tmp/$1.out" 2>/dev/null || : >"$tmp/$1.out"
@@ -115,7 +115,14 @@ cp "$tmp/helm.elf" "$tmp/nornd.elf"
 st="$(boot nornd qemu64,-rdrand)"
 expect nornd "$st" 207 "capstan: no secure randomness available"
 
-# 7. CPU exceptions are caught: an NMI delivered to a spinning kernel is reported, then halt.
+# 7. Too little memory for the fixed layout: refused from the PVH memory map (H0-C1), before
+#    the stack or the memory region is touched.
+cp "$tmp/helm.elf" "$tmp/smallmem.elf"
+st="$(boot smallmem max 512M)"
+expect smallmem "$st" 9 "Helm: no PVH memory map with RAM from 4 MiB to 768 MiB; halted"
+if grep -a -q "self-tests" "$tmp/smallmem.out"; then fail "smallmem: the kernel ran without enough memory"; fi
+
+# 8. CPU exceptions are caught: an NMI delivered to a spinning kernel is reported, then halt.
 build spin "$ROOT/tests/helm/spin.cap" && {
     st=0
     (sleep 3; echo nmi; sleep 3) | timeout 60 "$QEMU" -cpu max -m 1G -no-reboot -display none \
@@ -125,7 +132,7 @@ build spin "$ROOT/tests/helm/spin.cap" && {
     expect spin "$st" 7 "Helm: CPU exception; halted"
 }
 
-# 8. No page is both writable and executable, and the code pages are not writable. QEMU's
+# 9. No page is both writable and executable, and the code pages are not writable. QEMU's
 #    `info tlb` lists each 2 MiB mapping; flag X means no-execute and W writable.
 if [[ -f "$tmp/spin.elf" ]]; then
     (sleep 3; printf 'info tlb\nquit\n') | timeout 60 "$QEMU" -cpu max -m 1G -no-reboot -display none \
@@ -153,4 +160,4 @@ if (( fails > 0 )); then
     echo "Helm H0-C: $fails case(s) failed, $passed passed"
     exit 1
 fi
-echo "Helm H0-C: image $digest... boots in QEMU, runs Capstan in kernel mode and halts; $passed checks pass (reproducible image, PVH layout, clean boot, CWE-190 and CWE-674 stops, no-NX and no-RDRAND refusals, exception handler, no writable executable page)"
+echo "Helm H0-C: image $digest... boots in QEMU, runs Capstan in kernel mode and halts; $passed checks pass (reproducible image, PVH layout, clean boot, CWE-190 and CWE-674 stops, no-NX, no-RDRAND and too-little-memory refusals, exception handler, no writable executable page)"
