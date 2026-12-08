@@ -1,0 +1,94 @@
+// Tests for lib/std/encoding.cap. Run with
+//   bin/capstan test --strict lib/std/encoding.cap tests/std/encoding_tests.cap
+// RFC 4648 §10 test vectors, canonical-form refusals and bounds; tests/std/encoding_diff.py
+// adds a differential comparison with Python's base64 and binascii modules.
+
+Tainted T(string s) { return taint(s); }
+
+// Decoded text, or the marker "<none>".
+Tainted dec64(string s) {
+    if (let d = enc_base64_decode(taint(s), 1024)) { return d; }
+    return T("<none>");
+}
+Tainted dec64url(string s) {
+    if (let d = enc_base64url_decode(taint(s), 1024)) { return d; }
+    return T("<none>");
+}
+Tainted dechex(string s) {
+    if (let d = enc_hex_decode(taint(s), 1024)) { return d; }
+    return T("<none>");
+}
+
+test "RFC 4648 section 10 base64 vectors" {
+    assert(enc_base64(T("")) == T(""));
+    assert(enc_base64(T("f")) == T("Zg=="));
+    assert(enc_base64(T("fo")) == T("Zm8="));
+    assert(enc_base64(T("foo")) == T("Zm9v"));
+    assert(enc_base64(T("foob")) == T("Zm9vYg=="));
+    assert(enc_base64(T("fooba")) == T("Zm9vYmE="));
+    assert(enc_base64(T("foobar")) == T("Zm9vYmFy"));
+    assert(dec64("") == T(""));
+    assert(dec64("Zg==") == T("f"));
+    assert(dec64("Zm8=") == T("fo"));
+    assert(dec64("Zm9vYmFy") == T("foobar"));
+}
+
+test "base64url uses its own alphabet and no padding" {
+    Tainted b = taint_char(0xFB) + taint_char(0xFF) + taint_char(0xBF);
+    assert(enc_base64(b) == T("+/+/"));
+    assert(enc_base64url(b) == T("-_-_"));
+    assert(dec64url("-_-_") == b);
+    assert(enc_base64url(T("f")) == T("Zg"));
+    assert(enc_base64url(T("fo")) == T("Zm8"));
+    assert(dec64url("Zg") == T("f"));
+    assert(dec64url("Zm8") == T("fo"));
+}
+
+test "non-canonical base64 is refused" {
+    assert(dec64("Zg") == T("<none>"));          // padding required in §4
+    assert(dec64("Zg=") == T("<none>"));
+    assert(dec64("Zh==") == T("<none>"));        // nonzero unused bits ('h' = 33)
+    assert(dec64("Zm9=") == T("<none>"));        // 'Zm9=' has two nonzero unused bits
+    assert(dec64("Zg==Zg==") == T("<none>"));    // padding in the middle
+    assert(dec64("Z===") == T("<none>"));
+    assert(dec64("====") == T("<none>"));
+    assert(dec64("Zm9v YmFy") == T("<none>"));   // whitespace
+    assert(dec64("Zm9v\nYmFy") == T("<none>"));
+    assert(dec64("-_-_") == T("<none>"));        // the other alphabet
+    assert(dec64url("+/+/") == T("<none>"));
+    assert(dec64url("Zg==") == T("<none>"));     // padding refused in §5
+    assert(dec64url("Z") == T("<none>"));        // one character cannot hold a byte
+    assert(dec64url("Zh") == T("<none>"));       // nonzero unused bits
+}
+
+test "hexadecimal round trips and refuses malformed input" {
+    Tainted b = taint_char(0) + taint_char(0xAB) + taint_char(0xFF);
+    assert(enc_hex(b) == T("00abff"));
+    assert(enc_hex(T("")) == T(""));
+    assert(dechex("00abff") == b);
+    assert(dechex("00ABff") == b);
+    assert(dechex("") == T(""));
+    assert(dechex("0") == T("<none>"));
+    assert(dechex("0g") == T("<none>"));
+    assert(dechex("00 ab") == T("<none>"));
+    assert(dechex("0x00") == T("<none>"));
+}
+
+test "decoders refuse output beyond the caller's limit" {
+    if (let d = enc_base64_decode(T("Zm9vYmFy"), 6)) { assert(d.len() == 6); } else { assert(false); }
+    if (let _d = enc_base64_decode(T("Zm9vYmFy"), 5)) { assert(false); }
+    if (let _d = enc_base64url_decode(T("Zm8"), 1)) { assert(false); }
+    if (let _d = enc_hex_decode(T("0000"), 1)) { assert(false); }
+    if (let _d = enc_hex_decode(T(""), -1)) { assert(false); }
+    if (let _d = enc_base64_decode(T(""), ENC_MAX_DECODE + 1)) { assert(false); }
+    if (let d = enc_hex_decode(T(""), 0)) { assert(d.len() == 0); } else { assert(false); }
+}
+
+test "every byte value survives each encoding" {
+    List<Tainted> all = new List<Tainted>();
+    for (int i = 0; i < 256; i += 1) { all.push(taint_char(i)); }
+    Tainted b = join(all, "");
+    if (let d = enc_base64_decode(enc_base64(b), 256)) { assert(d == b); } else { assert(false); }
+    if (let d = enc_base64url_decode(enc_base64url(b), 256)) { assert(d == b); } else { assert(false); }
+    if (let d = enc_hex_decode(enc_hex(b), 256)) { assert(d == b); } else { assert(false); }
+}
