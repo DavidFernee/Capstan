@@ -68,7 +68,7 @@ def main():
     want("open-after", "Seachest 0.3.0 operational=true approved=false random=true []")
     want("entropy-stuck", "Seachest 0.3.0 operational=false approved=false random=false [error state: entropy source failed its start-up health test: repetition count test failed] error error state: entropy source failed its start-up health test: repetition count test failed")
     names = ["SHA-256", "SHA-384/512", "SHA-3", "HMAC", "HKDF", "PBKDF2", "AES-256-GCM", "CTR_DRBG", "ECDSA", "ECDH", "ML-KEM", "ML-DSA",
-             "AES-256-KW", "one-step KDF", "AES-256-CMAC"]
+             "AES-256-KW", "one-step KDF", "AES-256-CMAC", "RSA verification"]
     for i, n in enumerate(names):
         e = f"error state: {n} self-test failed"
         want(f"cast-fail-{i}", f"false [{e}] then error {e}")
