@@ -1,0 +1,14 @@
+// expect: CWE-20
+// spec: types.tainted stmt.assign
+// Reassigning a string local with text derived from input bytes marks it, just as declaring
+// it would: the digits then select trusted text from a table.
+int main() {
+    if (let t = read_line(1048576)) {
+        Map<string> names = new Map<string>();
+        for (int c = 0; c < 256; c += 1) { names.set(int_to_str(c), char_str(c)); }
+        string key = "";
+        key = int_to_str(t.at(0));
+        if (let s = names.get(key)) { println(s); }
+    }
+    return 0;
+}

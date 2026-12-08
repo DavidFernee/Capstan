@@ -16,6 +16,7 @@ MODEL = ROOT / "verification" / "lean" / "CapstanVerification" / "InjectionCheck
 SINK_MODEL = ROOT / "verification" / "lean" / "CapstanVerification" / "InjectionSinks.lean"
 VALUE_MODEL = ROOT / "verification" / "lean" / "CapstanVerification" / "InjectionValue.lean"
 PATH_MODEL = ROOT / "verification" / "lean" / "CapstanVerification" / "F1Provenance.lean"
+CONTROL_MODEL = ROOT / "verification" / "lean" / "CapstanVerification" / "InjectionControl.lean"
 BASELINE = ROOT / "verification" / "lean" / "fixtures" / "injection_checker_laundering_source.cap"
 SOURCE_MARKER = "// ---- laundering analysis (CWE-20)"
 
@@ -42,6 +43,24 @@ REQUIRED_SOURCE_FRAGMENTS = (
     "return t.k == TY_STR || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV;",
     "rounds < 100",
     "rounds < 50",
+    "void refine_equality(Flow f, Node e)",
+    "bool content_derived(Flow f, Node e)",
+    "void flow_walk_steered(Flow f, Node n, int first)",
+    "if (f.ctl > 0) {",
+    "Flow flow_fix(Map<FlowSummary> sums, Ctx ctx, Node body, int seed, bool report, bool content, Map<int> cfacts)",
+)
+
+REQUIRED_CONTROL_MODEL_FRAGMENTS = (
+    "def contentDerived",
+    "def steers",
+    "def refineComparison",
+    "def controlWrite",
+    "def controlReturn",
+    "theorem comparison_with_byte_marks_counter",
+    "theorem comparison_with_literal_marks_nothing",
+    "theorem length_bound_does_not_steer",
+    "theorem steered_write_marks",
+    "theorem steered_return_is_derived",
 )
 
 REQUIRED_MODEL_FRAGMENTS = (
@@ -96,7 +115,7 @@ def fail(message: str) -> None:
 
 
 def main() -> None:
-    if not SOURCE.is_file() or not MODEL.is_file() or not SINK_MODEL.is_file() or not VALUE_MODEL.is_file() or not PATH_MODEL.is_file():
+    if not SOURCE.is_file() or not MODEL.is_file() or not SINK_MODEL.is_file() or not VALUE_MODEL.is_file() or not PATH_MODEL.is_file() or not CONTROL_MODEL.is_file():
         fail("run from a complete Capstan checkout; required source/model file missing")
 
     source = SOURCE.read_text(encoding="utf-8")
@@ -104,6 +123,7 @@ def main() -> None:
     sink_model = SINK_MODEL.read_text(encoding="utf-8")
     value_model = VALUE_MODEL.read_text(encoding="utf-8")
     path_model = PATH_MODEL.read_text(encoding="utf-8")
+    control_model = CONTROL_MODEL.read_text(encoding="utf-8")
     baseline = BASELINE.read_text(encoding="utf-8")
     if SOURCE_MARKER not in source:
         fail("checker laundering-analysis section marker is missing")
@@ -119,12 +139,15 @@ def main() -> None:
     missing_sink_model = [fragment for fragment in REQUIRED_SINK_MODEL_FRAGMENTS if fragment not in sink_model]
     missing_value_model = [fragment for fragment in REQUIRED_VALUE_MODEL_FRAGMENTS if fragment not in value_model]
     missing_path_model = [fragment for fragment in REQUIRED_PATH_MODEL_FRAGMENTS if fragment not in path_model]
+    missing_control_model = [fragment for fragment in REQUIRED_CONTROL_MODEL_FRAGMENTS if fragment not in control_model]
     if missing_source:
         fail("expected checker transfer/sink/fixpoint fragment missing: " + repr(missing_source))
     if missing_model:
         fail("expected Lean model declaration missing: " + repr(missing_model))
     if missing_path_model:
         fail("expected F1 access-path model declaration missing: " + repr(missing_path_model))
+    if missing_control_model:
+        fail("expected Lean control-dependency model declaration missing: " + repr(missing_control_model))
     if missing_sink_model:
         fail("expected Lean protected-sink theorem missing: " + repr(missing_sink_model))
     if missing_value_model:
