@@ -250,7 +250,15 @@ class Parser:
     # -- types (stage 0 only needs to skip them) --
     def parse_type(self):
         name = self.ident()
-        if name in GENERIC_WORDS and (name != "Html" or self.at("<")):
+        if name == "fn" and self.at("("):
+            self.p += 1
+            while not self.at(")"):
+                self.parse_type()
+                if not self.at(")"):
+                    self.eat(",")
+            self.eat(")"); self.eat("-"); self.eat(">")
+            self.parse_type()
+        elif name in GENERIC_WORDS and (name != "Html" or self.at("<")):
             self.eat("<"); self.parse_type(); self.eat(">")
         elif self.at("<"):
             self.skip_type_args()
@@ -314,6 +322,15 @@ class Parser:
         end = self.type_args_end(1)
         if end > 0 and (self.peek(end).kind == "id" or (self.at("?", end) and self.peek(end + 1).kind == "id")):
             return True
+        if tk.text == "fn" and self.at("(", 1):
+            depth, i = 0, 1
+            while i < 128 and self.peek(i).kind != "eof":
+                if self.at("(", i): depth += 1
+                if self.at(")", i):
+                    depth -= 1
+                    if depth == 0:
+                        return self.at("-", i + 1) and self.at(">", i + 2)
+                i += 1
         nxt = self.peek(1)
         if nxt.kind == "id":
             return True
@@ -717,6 +734,26 @@ class Parser:
                     self.eat(",")
             self.eat("}")
             return ("new", name, inits)
+        if self.at("|") or self.at("||"):
+            params = []
+            if self.at("||"):
+                self.p += 1
+            else:
+                self.p += 1
+                while not self.at("|"):
+                    self.parse_type()
+                    params.append(self.ident())
+                    if not self.at("|"):
+                        self.eat(",")
+                self.eat("|")
+            if self.at("-") and self.at(">", 1):
+                self.p += 2
+                self.parse_type()
+            if self.at("{"):
+                body = self.block()
+            else:
+                body = [("return", self.expr())]
+            return ("closure", params, body)
         if self.at("authorize"):
             self.p += 1
             name = self.ident()
@@ -1174,8 +1211,39 @@ class Gen:
                 return f"(_mcall({t}, {x[2]!r}{''.join(', ' + self.e(a) for a in x[3])}) if isinstance(({t} := {recv}), _Struct) else {builtin})"
             return METHODS[x[2]](self.e(x[1]), [self.e(a) for a in x[3]])
         if k == "call":
+            if any(x[1] in sc for sc in self.scopes):
+                # A call through a local of function type.
+                return f"u_{x[1]}({', '.join(self.e(a) for a in x[2])})"
             fn = ("b_" if x[1] in BUILTINS else "fn_") + x[1]
             return f"{fn}({', '.join(self.e(a) for a in x[2])})"
+        if k == "closure":
+            # Hoisted to a nested def before the statement; captures by value as leading
+            # arguments, bound now (V0.5 section 7).
+            params, body = x[1], x[2]
+            used = set()
+            def walk(t):
+                if isinstance(t, tuple):
+                    if len(t) >= 2 and t[0] in ("var", "call") and isinstance(t[1], str):
+                        used.add(t[1])
+                    for c in t:
+                        walk(c)
+                elif isinstance(t, list):
+                    for c in t:
+                        walk(c)
+            walk(body)
+            outer = set().union(*self.scopes) if self.scopes else set()
+            caps = sorted(n for n in used if n in outer and n not in params)
+            self.tmp += 1
+            name = f"_clo{self.tmp}"
+            self.emit(self.cur_ind, f"def {name}({', '.join('u_' + p for p in caps + params)}):")
+            saved = self.scopes
+            self.scopes = [set()]
+            self.scoped(self.cur_ind + 1, body, caps + params)
+            if not body:
+                self.emit(self.cur_ind + 1, "pass")
+            self.scopes = saved
+            bound = "".join(f"u_{c}, " for c in caps)
+            return f"(lambda *_a, _f={name}, _c=({bound}): _f(*_c, *_a))"
         if k == "new":
             return f"S_{x[1]}({', '.join('u_' + f + '=' + self.e(v) for f, v in x[2])})"
         if k == "authorize":
@@ -1192,6 +1260,7 @@ class Gen:
             self.stmt(ind, s)
 
     def stmt(self, ind, s):
+        self.cur_ind = ind
         k = s[0]
         if k == "block":
             self.scoped(ind, s[1]) if s[1] else None
