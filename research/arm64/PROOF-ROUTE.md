@@ -1,7 +1,7 @@
 # ARM64 proof route (proposal, for decision)
 
-**Status:** proposal for the ARM64 research lane. Documentation only; nothing here is decided until
-David decides it (section 8). No formal correctness claim is made for any ARM64 code.
+**Status:** R1–R4 accepted by David on 8 December 2026, to be reviewed again later (section 8).
+Documentation only. No formal correctness claim is made for any ARM64 code.
 **Stacked on:** #921 (A0/A1). **Date:** 8 December 2026.
 
 ## 1. Why decide this now
@@ -41,11 +41,13 @@ Neither loads into Capstan's HOL kernel as it stands. The choice below is how to
 
 ### L1 Encoding — from Arm's `Instructions.json`
 
-1. **Now (A2):** a generator, written in Capstan, reads a pinned `Instructions.json` and emits, for
-   each form the backend uses, its fixed bits and field positions. CI checks the encoder against
-   that table for every operand combination. This is a third oracle, and the first that is Arm's own
-   data rather than another implementation. The generator must refuse incomplete encodings: Arm's
-   forum records some variants with missing constant bits.
+1. **Now (A2):** a checker reads a pinned `Instructions.json` and decodes every word the encoder
+   produces against Arm's table of all A64 encodings. Each word must match exactly the intended
+   encoding, with every operand in the field Arm gives it. This is a third oracle, and the first
+   that is Arm's own data rather than another implementation. It must refuse what it cannot
+   interpret: Arm's forum records some variants with missing constant bits. The A2 checker is a
+   Python verification tool, like `oracle.py`; the generator of HOL definitions in step 2 is
+   written in Capstan, because its output enters the logic.
 2. **In the logic:** the same generator emits HOL definitions (`a64dec`) into Capstan's kernel,
    pinned by release name and sha256. For every emitted form, prove that decoding the encoder's word
    gives back the form and its operands, for all operands, as `x64enc.cap` does for x86. The
@@ -101,14 +103,16 @@ recorded beside the pinned AARCHMRS and Sail versions as toolchain inputs.
 | A6 | Model compiler and correctness theorems against `a64m` | Theorems in the key-theorem manifest |
 | later | Lean link to Sail; Mach-O and Android ELF; PAC/BTI | Per the platform RFCs |
 
-## 8. Decisions requested
+## 8. Decisions
 
-- **R1.** ARM64's status: a product target for Aldis with its own compiler proof (as proposed), with
-  RISC-V unchanged as Schooner's proof ISA?
-- **R2.** Adopt Arm's AARCHMRS `Instructions.json` as the pinned encoding authority from A2?
-- **R3.** Semantics: hand-written `a64m` validated against the Sail emulator, with the Lean proof
-  link later (proposed), rather than a wholesale Sail-to-Capstan-HOL translation now?
-- **R4.** Profile: Armv8.0-A base plus PAuth and BTI, x18 reserved?
+Accepted by David on 8 December 2026, to be reviewed again later:
+
+- **R1.** ARM64 is a product target for Aldis with its own compiler proof; RISC-V stays
+  Schooner's proof ISA.
+- **R2.** Arm's AARCHMRS `Instructions.json` is the pinned encoding authority from A2.
+- **R3.** Semantics: a hand-written `a64m` validated against the Sail emulator, with the Lean proof
+  link later, rather than a wholesale Sail-to-Capstan-HOL translation now.
+- **R4.** Profile: Armv8.0-A base plus PAuth and BTI; x18 is never allocated.
 
 ## 9. Limits
 
