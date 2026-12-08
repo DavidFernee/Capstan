@@ -610,6 +610,29 @@ if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
   fi
 fi
 
+section "watch: single-threaded event loop with timers, a bounded mailbox and cancellable scopes (lib/watch/)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/std/chronometer.cap" "$ROOT/lib/watch/watch.cap" "$ROOT/tests/watch/watch_tests.cap" 2>&1)"; then
+  ok "watch: $(tail -n 1 <<<"$out")"
+else
+  bad "watch tests" "$out"
+fi
+# The messenger-loop scenario runs on a test clock only, so both backends print it exactly.
+if "$C" build --strict -o "$tmp/watch.c" "$ROOT/lib/std/chronometer.cap" "$ROOT/lib/watch/watch.cap" "$ROOT/tests/watch/scenario.cap" >"$tmp/watch.log" 2>&1 &&
+   $CC $WFLAGS "$tmp/watch.c" -o "$tmp/watch" >>"$tmp/watch.log" 2>&1 &&
+   "$tmp/watch" >"$tmp/watch.out" 2>&1 && cmp -s "$tmp/watch.out" "$ROOT/tests/watch/scenario.out"; then
+  ok "watch scenario (C backend) gives the expected trace"
+else
+  bad "watch scenario (C backend)" "$(cat "$tmp/watch.log"; diff "$ROOT/tests/watch/scenario.out" "$tmp/watch.out" 2>&1)"
+fi
+if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
+  if "$C" native -o "$tmp/watch-n" --rt "$ROOT/lib/native/rt.cap" "$ROOT/lib/std/chronometer.cap" "$ROOT/lib/watch/watch.cap" "$ROOT/tests/watch/scenario.cap" >"$tmp/watch-n.log" 2>&1 &&
+     chmod 700 "$tmp/watch-n" && "$tmp/watch-n" >"$tmp/watch-n.out" 2>&1 && cmp -s "$tmp/watch-n.out" "$ROOT/tests/watch/scenario.out"; then
+    ok "watch scenario (native backend) gives the expected trace"
+  else
+    bad "watch scenario (native backend)" "$(cat "$tmp/watch-n.log"; diff "$ROOT/tests/watch/scenario.out" "$tmp/watch-n.out" 2>&1)"
+  fi
+fi
+
 section "std/utf8: strict UTF-8 validation, decoding, encoding, scrubbing and truncation (lib/std/)"
 if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/std/utf8.cap" "$ROOT/tests/std/utf8_tests.cap" 2>&1)"; then
   ok "std/utf8: $(tail -n 1 <<<"$out")"
