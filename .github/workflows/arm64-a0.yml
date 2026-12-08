@@ -3,7 +3,8 @@ name: ARM64 A0/A1 encoder
 # Research lane research/arm64: the AArch64 encoder (A0) and little-endian
 # emission and B.VS fixups (A1). Builds the C-free native compiler, runs the
 # Capstan tests, checks them with seeded defects, and compares every encoding
-# with LLVM and GNU AArch64 tooling. The external tools are oracles only.
+# with LLVM and GNU AArch64 tooling and with Arm's machine-readable
+# specification (AARCHMRS). External tools and data are oracles only.
 
 on:
   push:
@@ -58,3 +59,15 @@ jobs:
         run: research/arm64/mutate.sh build/capstanc-native
       - name: Independent oracle (LLVM and GNU, assemble and disassemble)
         run: python3 -I research/arm64/oracle.py --capstanc build/capstanc-native
+      - name: Fetch Arm's machine-readable specification (pinned, verification only)
+        run: research/arm64/mrs_fetch.sh build/aarchmrs
+      - name: Decode every encoding with Arm's AARCHMRS table
+        run: python3 -I research/arm64/mrs_check.py --instructions build/aarchmrs/Instructions.json --capstanc build/capstanc-native
+      - name: Self-test the AARCHMRS check against a seeded-broken encoder
+        run: |
+          sed 's/0xAB000000/0xAB200000/' research/arm64/encoder.cap > build/encoder_broken.cap
+          if python3 -I research/arm64/mrs_check.py --instructions build/aarchmrs/Instructions.json \
+              --capstanc build/capstanc-native --encoder build/encoder_broken.cap; then
+            echo "the AARCHMRS check accepted a broken ADDS encoding"; exit 1
+          fi
+          echo "the AARCHMRS check rejected the seeded defect, as it must"

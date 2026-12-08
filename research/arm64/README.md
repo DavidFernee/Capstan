@@ -13,6 +13,7 @@ executed here. It is one step towards native AArch64 targets, including iOS and 
 | `encoder_test.cap` | A0/A1 | the original 19 vectors, boundary, exhaustive property, emission and fixup tests; failure atomicity is checked after every rejected call |
 | `oracle_dump.cap`, `oracle.py` | A0 | independent comparison with LLVM and GNU (see `ORACLE.md`) |
 | `mutate.sh` | A0/A1 | seeded-defect check: 27 mutants must each make the tests fail |
+| `mrs_check.py`, `mrs_fetch.sh` | A2 | decodes every encoding with Arm's own machine-readable specification (AARCHMRS `Instructions.json`, pinned by release and sha256, fetched from Arm in CI); see `ORACLE.md` and `PROOF-ROUTE.md` |
 | `.github/workflows/arm64-a0.yml` | — | runs all of the above on `ubuntu-24.04` |
 
 ## Contracts
@@ -37,6 +38,8 @@ make native                                   # C-free compiler; both fixpoints 
 chmod 755 build/a64_test && ./build/a64_test  # prints "arm64 A0/A1: all checks passed"
 research/arm64/mutate.sh build/capstanc-native
 python3 -I research/arm64/oracle.py --capstanc build/capstanc-native   # needs llvm-mc and aarch64-linux-gnu binutils
+research/arm64/mrs_fetch.sh build/aarchmrs                              # needs access to developer.arm.com
+python3 -I research/arm64/mrs_check.py --instructions build/aarchmrs/Instructions.json
 ```
 
 ## Review record (2026-12-07, Claude)
@@ -76,6 +79,7 @@ No defect was found in the five A0 encodings themselves.
 
 ## Next
 
-ELF image with RX code and a non-executable stack, QEMU execution, AAPCS64, more instruction forms,
-formal AArch64 instruction semantics (Sail/ASL) with encoder proofs, then CCAM lowering without
-duplicating the frontend.
+Follows the stages in `PROOF-ROUTE.md` (R1–R4 accepted 8 December 2026): A3 more instruction
+forms with `a64dec` HOL definitions generated from AARCHMRS and round-trip proofs; A4 ELF image,
+QEMU execution and AAPCS64; A5 the `a64m` model validated against the Sail emulator; A6 the model
+compiler's correctness against `a64m`.

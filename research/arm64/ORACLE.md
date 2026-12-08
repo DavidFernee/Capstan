@@ -50,3 +50,37 @@ These are agreement results with two independent implementations, not proofs. Bo
 could share a misreading of the architecture. No machine-readable specification (Arm's ASL
 release or a Sail model of AArch64) has been used yet; that is the route to a checked statement
 of the encodings.
+
+## Arm's machine-readable specification (A2, 2026-12-08)
+
+`mrs_check.py` decodes every word the encoder produces with Arm's own table of A64 encodings,
+from the AARCHMRS open-source package (BSD 3-clause, per the file's own `_meta.license`).
+
+| Input | Value |
+|---|---|
+| Release | `AARCHMRS_OPENSOURCE_A_profile-2025-03` (architecture v9Ap6-A, build 445, schema 2.5.5) |
+| `Instructions.json` sha256 | `46225f370080e5ff095f1f1961d60d286e5336dc31b4e33ae1638484d4ebaa04` |
+| Source | CI downloads it from developer.arm.com (`mrs_fetch.sh`) and refuses any other digest. Developed against GitHub's mirror of `kernel.googlesource.com/.../maz/AARCHMRS` with the same digest, since this workspace cannot reach Arm's site |
+
+For each word: Arm's 4,296 A64 instruction encodings are matched (fixed bits from every level of
+the hierarchy, plus every `condition` expression, in three-valued logic where anything not
+evaluable, such as a feature test, counts as "maybe"). Exactly the intended encoding must match
+definitely, no other encoding even possibly, and each operand must sit in the field Arm names.
+
+| Form | Arm encoding | Words | Result |
+|---|---|---|---|
+| MOVZ | `MOVZ_64_movewide` | 262,744 | all decode uniquely, fields as intended |
+| ADDS | `ADDS_64_addsub_shift` | 29,791 | all |
+| SUBS | `SUBS_64_addsub_shift` | 29,791 | all |
+| B.VS | `B_only_condbranch` | 524,288 | all |
+| RET | `RET_64R_branch_reg` | 31 | all |
+
+Seeded defects are each caught and named: an extended-register ADDS base decodes as
+`ADDS_64S_addsub_ext`, bit 4 set as `BC_only_condbranch`, a wrong RET opcode as
+`BLR_64_branch_reg`, and a wrong `hw` field as a field mismatch. CI repeats one of these on every
+run.
+
+Not covered by Arm's package, and so not by this check: the decode pseudocode's operand meanings
+(imm19 sign-extended and scaled by 4, MOVZ shifting by `hw`×16, condition code 0110 meaning VS).
+LLVM and GNU cover those today; the Sail-validated `a64m` model (stage A5) is to cover them
+against Arm's pseudocode.
