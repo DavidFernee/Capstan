@@ -1,0 +1,510 @@
+// Aldis P5: the ratchet end to end. Links tests/aldis/agree_double.cap for the elliptic-curve
+// agreement (see that file); everything else is real Seachest cryptography.
+
+const int T0 = 1800000000;
+const int LATER = 1900000000;
+const int DAY = 86400;
+
+List<int> pat(int n, int v) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < n; i += 1) { out.push((v + 7 * i) & 0xFF); }
+    return out;
+}
+
+void fail(string why) {
+    println("FAIL " + why);
+    exit(1);
+}
+
+SeachestModule module() {
+    return seachest_open_known_answer_test(pat(48, 41), pat(16, 42));
+}
+
+struct Pair {
+    AldisSession alice;
+    AldisSession bob;
+    AldisPrekeyStore store;
+    AldisIdentity alice_id;
+}
+
+AldisIdentity identity(SeachestModule m, int base) {
+    match (aldis_identity_new(m, base, base + 1, LATER)) {
+        case Ok(id) { return id; }
+        case Error(why) { fail(why); }
+    }
+    return identity(m, base);
+}
+
+AldisPrekeyStore new_store(SeachestModule m) {
+    match (aldis_prekeys_new(m, identity(m, 50), 100, 2, 2, LATER)) {
+        case Ok(s) { return s; }
+        case Error(why) { fail(why); }
+    }
+    return new_store(m);
+}
+
+AldisBundle bundle(AldisPrekeyStore s, int opk, int pq) {
+    match (aldis_bundle_from_store(s, opk, pq)) {
+        case Ok(b) { return b; }
+        case Error(why) { fail(why); }
+    }
+    return bundle(s, opk, pq);
+}
+
+// A session pair after Alice's initial message "hello" has been accepted by Bob.
+Pair pair(SeachestModule m) {
+    AldisIdentity alice = identity(m, 1);
+    AldisPrekeyStore store = new_store(m);
+    match (aldis_session_initiate(m, alice, bundle(store, 0, 0), T0, aldis_text("hello"))) {
+        case Ok(a, msg) {
+            match (aldis_session_respond(m, store, msg, T0, 0)) {
+                case Ok(store2, b, peer, pt) {
+                    if (!aldis_same(pt, aldis_text("hello"))) { fail("initial plaintext"); }
+                    if (!aldis_same(peer.sig_pub, alice.pub.sig_pub)) { fail("peer identity"); }
+                    return new Pair{alice: a, bob: b, store: store2, alice_id: alice};
+                }
+                case Error(why) { fail(why); }
+            }
+        }
+        case Error(why) { fail(why); }
+    }
+    return pair(m);
+}
+
+// Send text from s; the caller must replace s with the returned session.
+struct Sent {
+    AldisSession session;
+    List<int> message;
+}
+
+Sent send(SeachestModule m, AldisSession s, string text, int now) {
+    match (aldis_encrypt(m, s, aldis_text(text), now)) {
+        case Ok(s2, msg) { return new Sent{session: s2, message: msg}; }
+        case Error(why) { fail(why); }
+    }
+    return send(m, s, text, now);
+}
+
+AldisSession recv(SeachestModule m, AldisSession s, List<int> msg, string text, int now, int online) {
+    match (aldis_decrypt(m, s, msg, now, online)) {
+        case Ok(s2, pt) {
+            if (!aldis_same(pt, aldis_text(text))) { fail("wrong plaintext, wanted " + text); }
+            return s2;
+        }
+        case Error(why) { fail("refused " + text + ": " + why); }
+    }
+    return s;
+}
+
+// The refusal, or "ACCEPTED".
+string refusal(SeachestModule m, AldisSession s, List<int> msg, int now, int online) {
+    match (aldis_decrypt(m, s, msg, now, online)) {
+        case Ok(_s2, _pt) { return "ACCEPTED"; }
+        case Error(why) { return why; }
+    }
+}
+
+bool present(List<int>? a) {
+    if (let _x = a) { return true; }
+    return false;
+}
+
+string opt_hex(List<int>? a) {
+    if (let x = a) { return aldis_hex(x); }
+    return "-";
+}
+
+// Everything in a session's state that a rejected message must leave unchanged.
+string snapshot(AldisSession s) {
+    string out = opt_hex(s.rk) + opt_hex(s.cks) + opt_hex(s.ckr) + opt_hex(s.hks) + opt_hex(s.hkr) + opt_hex(s.nhks) + opt_hex(s.nhkr) + opt_hex(s.dhr) + opt_hex(s.dhs_pub);
+    out = out + int_to_str(s.ns) + "/" + int_to_str(s.nr) + "/" + int_to_str(s.pn) + "/" + int_to_str(s.epoch_count) + "/" + int_to_str(s.epoch_start);
+    out = out + aldis_hex(s.kem_pub) + opt_hex(s.kem_prev_pub) + opt_hex(s.peer_ek) + opt_hex(s.ik_kem_pub) + opt_hex(s.peer_ik_kem);
+    for (int i = 0; i < s.skipped.len(); i += 1) { out = out + aldis_hex(s.skipped[i].mk) + int_to_str(s.skipped[i].n); }
+    if (s.send_step) { out = out + "S"; }
+    return out;
+}
+
+List<int> flip(List<int> a, int at) {
+    List<int> out = aldis_copy(a);
+    out[at] = out[at] ^ 1;
+    return out;
+}
+
+test "a conversation: the first reply authenticates Alice post-quantum, then turns alternate" {
+    SeachestModule m = module();
+    Pair p = pair(m);
+    assert(present(p.alice.ik_kem_pub));
+    assert(present(p.bob.peer_ik_kem));
+    Sent r = send(m, p.bob, "hi Alice", T0);
+    // Bob's first reply opened an epoch to Alice's IKkem.
+    assert(!present(r.session.peer_ik_kem));
+    assert(present(r.session.epoch_target));
+    AldisSession alice = recv(m, p.alice, r.message, "hi Alice", T0, 0);
+    assert(!present(alice.ik_kem_pub));
+    AldisSession bob = r.session;
+    for (int i = 0; i < 6; i += 1) {
+        Sent a = send(m, alice, "a" + int_to_str(i), T0);
+        alice = a.session;
+        bob = recv(m, bob, a.message, "a" + int_to_str(i), T0, 0);
+        Sent b = send(m, bob, "b" + int_to_str(i), T0);
+        bob = b.session;
+        alice = recv(m, alice, b.message, "b" + int_to_str(i), T0, 0);
+    }
+    assert(aldis_same(alice.th, bob.th));
+}
+
+test "the first reply must encapsulate to Alice's identity KEM key" {
+    SeachestModule m = module();
+    Pair p = pair(m);
+    // A Bob who skips the identity encapsulation (and has no ratchet epoch due).
+    p.bob.peer_ik_kem = none;
+    Sent r = send(m, p.bob, "unauthenticated", T0);
+    string before = snapshot(p.alice);
+    assert(refusal(m, p.alice, r.message, T0, 0) == "P5: the first reply does not encapsulate to the identity KEM key");
+    assert(snapshot(p.alice) == before);
+}
+
+test "KEM epochs open at the first change of speaker after 50 messages, or after 24 hours" {
+    SeachestModule m = module();
+    Pair p = pair(m);
+    Sent r = send(m, p.bob, "reply", T0);
+    AldisSession bob = r.session;
+    AldisSession alice = recv(m, p.alice, r.message, "reply", T0, 0);
+    // 49 more messages from Alice: with Bob's reply that makes 50 since the epoch opened.
+    for (int i = 0; i < 49; i += 1) {
+        Sent a = send(m, alice, "x", T0);
+        alice = a.session;
+        bob = recv(m, bob, a.message, "x", T0, 0);
+    }
+    assert(alice.epoch_count == 50);
+    Sent b = send(m, bob, "turn", T0);
+    assert(present(b.session.epoch_target));
+    assert(b.session.epoch_count == 1);
+    bob = b.session;
+    alice = recv(m, alice, b.message, "turn", T0, 0);
+    assert(alice.epoch_count == 1);
+    // Next change of speaker: too soon, no epoch.
+    Sent a2 = send(m, alice, "soon", T0 + 10);
+    assert(!present(a2.session.epoch_target));
+    alice = a2.session;
+    bob = recv(m, bob, a2.message, "soon", T0 + 10, 0);
+    // A day later: an epoch, to Bob's newest ratchet key.
+    Sent b2 = send(m, bob, "a day later", T0 + DAY);
+    assert(present(b2.session.epoch_target));
+    alice = recv(m, alice, b2.message, "a day later", T0 + DAY, 0);
+    Sent a3 = send(m, alice, "and back", T0 + DAY);
+    bob = recv(m, b2.session, a3.message, "and back", T0 + DAY, 0);
+    assert(aldis_same(alice.th, bob.th));
+}
+
+test "out-of-order delivery within a chain and across chains" {
+    SeachestModule m = module();
+    Pair p = pair(m);
+    Sent r = send(m, p.bob, "reply", T0);
+    AldisSession bob = r.session;
+    AldisSession alice = recv(m, p.alice, r.message, "reply", T0, 0);
+    List<List<int>> msgs = new List<List<int>>();
+    for (int i = 0; i < 5; i += 1) {
+        Sent a = send(m, alice, "m" + int_to_str(i), T0);
+        alice = a.session;
+        msgs.push(a.message);
+    }
+    bob = recv(m, bob, msgs[3], "m3", T0, 0);
+    assert(aldis_session_stored(bob) == 3);
+    bob = recv(m, bob, msgs[0], "m0", T0, 0);
+    bob = recv(m, bob, msgs[4], "m4", T0, 0);
+    bob = recv(m, bob, msgs[2], "m2", T0, 0);
+    assert(aldis_session_stored(bob) == 1);
+    // Bob replies; Alice answers in a new chain before m1 arrives.
+    Sent b = send(m, bob, "b", T0);
+    bob = b.session;
+    alice = recv(m, alice, b.message, "b", T0, 0);
+    Sent a5 = send(m, alice, "new chain", T0);
+    alice = a5.session;
+    Sent a6 = send(m, alice, "new chain 2", T0);
+    alice = a6.session;
+    bob = recv(m, bob, a6.message, "new chain 2", T0, 0);
+    assert(aldis_session_stored(bob) == 2);
+    bob = recv(m, bob, msgs[1], "m1", T0, 0);
+    bob = recv(m, bob, a5.message, "new chain", T0, 0);
+    assert(aldis_session_stored(bob) == 0);
+}
+
+test "replay: every message is accepted at most once, and a refusal changes nothing" {
+    SeachestModule m = module();
+    Pair p = pair(m);
+    Sent r = send(m, p.bob, "reply", T0);
+    AldisSession alice = recv(m, p.alice, r.message, "reply", T0, 0);
+    string before = snapshot(alice);
+    assert(refusal(m, alice, r.message, T0, 0) != "ACCEPTED");
+    assert(snapshot(alice) == before);
+    Sent a1 = send(m, alice, "one", T0);
+    Sent a2 = send(m, a1.session, "two", T0);
+    AldisSession bob = recv(m, r.session, a2.message, "two", T0, 0);
+    bob = recv(m, bob, a1.message, "one", T0, 0);
+    string b_before = snapshot(bob);
+    assert(refusal(m, bob, a1.message, T0, 0) != "ACCEPTED");
+    assert(refusal(m, bob, a2.message, T0, 0) == "P5: a message already received, or whose key has expired");
+    assert(snapshot(bob) == b_before);
+}
+
+test "tampered messages are refused without changing state, and the genuine one still opens" {
+    SeachestModule m = module();
+    Pair p = pair(m);
+    Sent r = send(m, p.bob, "genuine", T0);
+    string before = snapshot(p.alice);
+    List<int> msg = r.message;
+    assert(refusal(m, p.alice, flip(msg, msg.len() - 1), T0, 0) != "ACCEPTED");
+    assert(refusal(m, p.alice, flip(msg, msg.len() - 40), T0, 0) != "ACCEPTED");
+    assert(refusal(m, p.alice, flip(msg, 30), T0, 0) != "ACCEPTED");
+    assert(refusal(m, p.alice, flip(msg, 0), T0, 0) == "P5: malformed message");
+    assert(refusal(m, p.alice, aldis_slice(msg, 0, msg.len() - 1), T0, 0) == "P5: malformed message");
+    List<int> padded = aldis_copy(msg);
+    padded.push(0);
+    assert(refusal(m, p.alice, padded, T0, 0) == "P5: malformed message");
+    assert(snapshot(p.alice) == before);
+    AldisSession alice = recv(m, p.alice, msg, "genuine", T0, 0);
+    assert(alice.nr == 1);
+}
+
+test "a message is accepted only by the session whose transcript it was encrypted under" {
+    SeachestModule m = module();
+    Pair p1 = pair(m);
+    Pair p2 = pair(m);
+    Sent r = send(m, p1.bob, "for session 1", T0);
+    assert(refusal(m, p2.alice, r.message, T0, 0) == "P5: the message does not authenticate in this session");
+    Sent a = send(m, p1.alice, "also session 1", T0);
+    assert(refusal(m, p2.bob, a.message, T0, 0) == "P5: the message does not authenticate in this session");
+}
+
+test "a session exists only after its first message authenticates (P4 through P5)" {
+    SeachestModule m = module();
+    AldisIdentity alice = identity(m, 1);
+    AldisPrekeyStore store = new_store(m);
+    match (aldis_session_initiate(m, alice, bundle(store, 0, 0), T0, aldis_text("first"))) {
+        case Ok(_a, msg) {
+            // The last bytes are the first message's GCM tag: its header opens, its body does not.
+            match (aldis_session_respond(m, store, flip(msg, msg.len() - 2), T0, 0)) {
+                case Ok(_s, _b, _peer, _pt) { assert(false); }
+                case Error(why) { assert(why == "P5: the message does not authenticate"); }
+            }
+            // A changed header byte: nothing opens it.
+            match (aldis_session_respond(m, store, flip(msg, msg.len() - 200), T0, 0)) {
+                case Ok(_s, _b, _peer, _pt) { assert(false); }
+                case Error(_why) { assert(true); }
+            }
+            assert(store.opks.len() == 2 && store.pqopks.len() == 2);
+            match (aldis_session_respond(m, store, msg, T0, 0)) {
+                case Ok(s2, _b, _peer, pt) {
+                    assert(aldis_same(pt, aldis_text("first")));
+                    assert(s2.opks.len() == 1 && s2.pqopks.len() == 1);
+                    match (aldis_session_respond(m, s2, msg, T0, 0)) {
+                        case Ok(_s3, _b3, _p3, _pt3) { assert(false); }
+                        case Error(why) { assert(why == "P4: unknown or already-used one-time prekey"); }
+                    }
+                }
+                case Error(_why) { assert(false); }
+            }
+        }
+        case Error(_why) { assert(false); }
+    }
+}
+
+test "no key is derived from an unset key (P5.11)" {
+    SeachestModule m = module();
+    match (aldis_root_step(m, none, pat(48, 1), none)) {
+        case Ok(_r, _c, _n) { assert(false); }
+        case Error(why) { assert(why == "P5: no root key; nothing is derived from an unset key"); }
+    }
+    match (aldis_message_key(m, none)) {
+        case Ok(_k) { assert(false); }
+        case Error(why) { assert(why == "P5: no message key; nothing is derived from an unset key"); }
+    }
+    match (aldis_chain_step(m, none)) {
+        case Ok(_n, _k) { assert(false); }
+        case Error(why) { assert(why == "P5: no chain key; nothing is derived from an unset key"); }
+    }
+    // A session whose sending chain is unset, with no step due, cannot send.
+    Pair p = pair(m);
+    p.bob.send_step = false;
+    string before = snapshot(p.bob);
+    match (aldis_encrypt(m, p.bob, aldis_text("x"), T0)) {
+        case Ok(_s, _msg) { assert(false); }
+        case Error(why) { assert(why == "P5: no chain key; nothing is derived from an unset key"); }
+    }
+    assert(snapshot(p.bob) == before);
+}
+
+test "skipped keys: a gap over 1,000 is refused, exactly 1,000 is kept" {
+    SeachestModule m = module();
+    Pair p = pair(m);
+    Sent r = send(m, p.bob, "reply", T0);
+    AldisSession bob = r.session;
+    AldisSession alice = recv(m, p.alice, r.message, "reply", T0, 0);
+    List<List<int>> msgs = new List<List<int>>();
+    for (int i = 0; i < 1002; i += 1) {
+        Sent a = send(m, alice, "n", T0);
+        alice = a.session;
+        msgs.push(a.message);
+    }
+    string before = snapshot(bob);
+    assert(refusal(m, bob, msgs[1001], T0, 0) == "P5: too many skipped messages");
+    assert(snapshot(bob) == before);
+    bob = recv(m, bob, msgs[1000], "n", T0, 0);
+    assert(aldis_session_stored(bob) == 1000);
+    bob = recv(m, bob, msgs[1001], "n", T0, 0);
+    bob = recv(m, bob, msgs[7], "n", T0, 0);
+    assert(aldis_session_stored(bob) == 999);
+}
+
+test "skipped keys expire after the window of online time; field mode lengthens it" {
+    SeachestModule m = module();
+    Pair p = pair(m);
+    Sent r = send(m, p.bob, "reply", T0);
+    AldisSession bob = r.session;
+    AldisSession alice = recv(m, p.alice, r.message, "reply", T0, 0);
+    Sent a0 = send(m, alice, "late", T0);
+    Sent a1 = send(m, a0.session, "early", T0);
+    Sent a2 = send(m, a1.session, "later still", T0);
+    bob = recv(m, bob, a1.message, "early", T0, 100);
+    assert(aldis_session_stored(bob) == 1);
+    // Thirty days of online time later, the key for "late" is gone.
+    AldisSession expired = aldis_session_expire(aldis_session_copy(bob), 100 + ALDIS_WINDOW_DEFAULT);
+    assert(aldis_session_stored(expired) == 0);
+    assert(refusal(m, expired, a0.message, T0, 100 + ALDIS_WINDOW_DEFAULT) != "ACCEPTED");
+    // In field mode with a 90-day window it is still there after 30 days.
+    match (aldis_session_set_window(bob, 90 * DAY)) {
+        case Ok(field) {
+            AldisSession kept = recv(m, field, a2.message, "later still", T0, 100 + ALDIS_WINDOW_DEFAULT);
+            assert(aldis_session_stored(kept) == 1);
+            kept = recv(m, kept, a0.message, "late", T0, 100 + ALDIS_WINDOW_DEFAULT + 1);
+            assert(aldis_session_stored(kept) == 0);
+        }
+        case Error(_why) { assert(false); }
+    }
+    match (aldis_session_set_window(expired, 181 * DAY)) {
+        case Ok(_s) { assert(false); }
+        case Error(why) { assert(why == "P5: the late-message window is 0 to 180 days"); }
+    }
+}
+
+test "headers: round trip, and malformed headers are refused" {
+    List<int>? target = pat(48, 1);
+    List<int>? ct = pat(ALDIS_MLKEM_CT, 2);
+    List<int>? ek = pat(ALDIS_MLKEM_EK, 3);
+    AldisHeader h = new AldisHeader{dh: pat(96, 4), pn: 7, n: 9, target: target, ct: ct, ek: ek};
+    List<int> enc = aldis_header_encode(h);
+    match (aldis_header_decode(enc)) {
+        case Ok(back) { assert(aldis_same(aldis_header_encode(back), enc)); }
+        case Error(_why) { assert(false); }
+    }
+    AldisHeader plain = new AldisHeader{dh: pat(96, 4), pn: 0, n: 0, target: none, ct: none, ek: none};
+    match (aldis_header_decode(aldis_header_encode(plain))) {
+        case Ok(back) {
+            assert(back.pn == 0 && back.n == 0);
+            assert(!present(back.target));
+        }
+        case Error(_why) { assert(false); }
+    }
+    // An epoch target without its ciphertext.
+    List<int> cut = aldis_slice(enc, 0, enc.len() - 5 - ALDIS_MLKEM_EK - 5 - ALDIS_MLKEM_CT);
+    match (aldis_header_decode(cut)) {
+        case Ok(_back) { assert(false); }
+        case Error(why) { assert(why == "P5: malformed header"); }
+    }
+}
+
+test "Bob's signed prekey outlives the session's first ratchet step: it is shared, never erased" {
+    SeachestModule m = module();
+    Pair p = pair(m);
+    Sent r = send(m, p.bob, "reply", T0);
+    AldisSession alice = recv(m, p.alice, r.message, "reply", T0, 0);
+    assert(alice.nr == 1);
+    // A second contact starts a session against the same SPK (and the remaining one-time keys).
+    AldisIdentity carol = identity(m, 7);
+    match (aldis_session_initiate(m, carol, bundle(p.store, 0, 0), T0, aldis_text("hello from Carol"))) {
+        case Ok(_c, msg) {
+            match (aldis_session_respond(m, p.store, msg, T0, 0)) {
+                case Ok(_s, _b, _peer, pt) { assert(aldis_same(pt, aldis_text("hello from Carol"))); }
+                case Error(_why) { assert(false); }
+            }
+        }
+        case Error(_why) { assert(false); }
+    }
+}
+
+test "an epoch survives the loss of its chain's first message: every message of the chain carries it" {
+    SeachestModule m = module();
+    Pair p = pair(m);
+    Sent r = send(m, p.bob, "reply", T0);
+    AldisSession bob = r.session;
+    AldisSession alice = recv(m, p.alice, r.message, "reply", T0, 0);
+    Sent a = send(m, alice, "a", T0);
+    bob = recv(m, bob, a.message, "a", T0, 0);
+    // A day later Bob opens an epoch; its first message arrives last.
+    Sent b0 = send(m, bob, "first of the epoch", T0 + DAY);
+    Sent b1 = send(m, b0.session, "second of the epoch", T0 + DAY);
+    assert(present(b1.session.epoch_target));
+    alice = recv(m, a.session, b1.message, "second of the epoch", T0 + DAY, 0);
+    assert(alice.epoch_count == 1);
+    alice = recv(m, alice, b0.message, "first of the epoch", T0 + DAY, 0);
+    Sent a2 = send(m, alice, "and on", T0 + DAY);
+    bob = recv(m, b1.session, a2.message, "and on", T0 + DAY, 0);
+    assert(aldis_same(alice.th, bob.th));
+}
+
+// Alice sends n messages in a new chain of hers; Bob receives only the last.
+struct Turn {
+    AldisSession alice;
+    AldisSession bob;
+    List<List<int>> sent;
+}
+
+Turn burst(SeachestModule m, AldisSession alice0, AldisSession bob0, int n) {
+    AldisSession alice = alice0;
+    List<List<int>> sent = new List<List<int>>();
+    for (int i = 0; i < n; i += 1) {
+        Sent a = send(m, alice, "k" + int_to_str(i), T0);
+        alice = a.session;
+        sent.push(a.message);
+    }
+    AldisSession bob = recv(m, bob0, sent[n - 1], "k" + int_to_str(n - 1), T0, 0);
+    Sent b = send(m, bob, "ack", T0);
+    alice = recv(m, alice, b.message, "ack", T0, 0);
+    return new Turn{alice: alice, bob: b.session, sent: sent};
+}
+
+test "a session stores at most 2,000 skipped keys, erasing the oldest first (P5.9)" {
+    SeachestModule m = module();
+    Pair p = pair(m);
+    Sent r = send(m, p.bob, "reply", T0);
+    AldisSession alice = recv(m, p.alice, r.message, "reply", T0, 0);
+    Turn t1 = burst(m, alice, r.session, 1001);
+    assert(aldis_session_stored(t1.bob) == 1000);
+    Turn t2 = burst(m, t1.alice, t1.bob, 1001);
+    assert(aldis_session_stored(t2.bob) == 2000);
+    Turn t3 = burst(m, t2.alice, t2.bob, 2);
+    assert(aldis_session_stored(t3.bob) == 2000);
+    // The oldest, message 0 of the first burst, is gone; its next one is still kept.
+    assert(refusal(m, t3.bob, t1.sent[0], T0, 0) != "ACCEPTED");
+    AldisSession bob = recv(m, t3.bob, t1.sent[1], "k1", T0, 0);
+    bob = recv(m, bob, t3.sent[0], "k0", T0, 0);
+    assert(aldis_session_stored(bob) == 1998);
+}
+
+test "Alice announces her ratchet encapsulation key only until Bob answers" {
+    SeachestModule m = module();
+    Pair p = pair(m);
+    assert(p.alice.announce_ek);
+    Sent a = send(m, p.alice, "still in the first chain", T0);
+    assert(a.session.announce_ek);
+    Sent r = send(m, p.bob, "reply", T0);
+    AldisSession alice = recv(m, a.session, r.message, "reply", T0, 0);
+    assert(!alice.announce_ek);
+    Sent a2 = send(m, alice, "new chain", T0);
+    // A message without an epoch or an announcement: no ML-KEM key or ciphertext in it.
+    assert(a2.message.len() < 400);
+    AldisSession bob = recv(m, r.session, a.message, "still in the first chain", T0, 0);
+    bob = recv(m, bob, a2.message, "new chain", T0, 0);
+    assert(bob.nr == 1);
+}
