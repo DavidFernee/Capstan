@@ -15,8 +15,10 @@ the docs lane (requested on #25); this file describes only the lane's own plan.*
    not `trust()`, which is now an error in release builds (#950).
 3. **`Bytes` provenance:** bytes from untrusted input carry the **D1 input label**. There is no
    separate `TaintedBytes` type.
-4. The `std` root is requested from the language lane (which owns the checker and parser) rather
-   than written by the stdlib lane.
+4. ~~The `std` root is requested from the language lane.~~ Superseded the same day (17:05): the
+   stdlib lane may write the compiler and runtime parts the library needs (the `std` root,
+   `declassify`, the `std/fs` host operations), coordinating on #25.
+5. Other lanes' library code **moves into `lib/std/`** rather than being wrapped (17:10).
 
 ## 2. Where STDLIB-V06 has drifted
 
@@ -40,18 +42,25 @@ without moving or duplicating it.
 
 | Module | Provides | Owner | Waits for | State |
 |---|---|---|---|---|
-| `std/core` | `Result<T, E>`, `Option` helpers, shared error vocabulary | stdlib, with language lane | #962 (`?`), generics stack, visibility | requested |
+| *std root* | `import std "name";`, `--stdlib`, stage 0 and the LSP | stdlib | nothing | #974 |
+| `std/core` | `Result<T, E>`, `Ordered<T>`, shared vocabulary | stdlib | the generics stack and #962 | #968 (draft) |
 | `std/utf8` | strict validation, bounded decode, encode, explicit scrub, truncation | stdlib | nothing | #963 |
 | `std/num` | canonical decimal and hex parsing and formatting (T4) | stdlib | nothing | #964 |
-| `std/bytes` | `Bytes` helpers: hex, base64 (RFC 4648 strict), big/little-endian fields, constant-time equality | stdlib | `Bytes` type (language and native lanes) | design |
-| `std/text` | split, trim (ASCII only, named), search, join, case folding for ASCII identifiers | stdlib | nothing for the byte forms | next |
-| `std/collections` | `Set<T>`, sort, binary search, dedup, bounded queue | stdlib | generics stack (#953–#960), interfaces (#961) for ordering | after generics |
-| `std/json` | bounded parser and writer, typed values, duplicate-key refusal | stdlib, consolidating `lib/shackle/json.cap` with Shackle's lane | `Result`, generics; Shackle's agreement | design |
-| `std/path`, `std/fs` | opaque `Directory` capability, validated relative `Path`, handle-relative open, atomic write, structured errors (STDLIB-V06 P1) | stdlib (library), native and runtime lanes (host operations) | `Result`; runtime handoff for `openat2`-style operations | design |
-| `std/time` | wraps Chronometer: `Duration`, `Instant`, `Clock`, `Deadline`, `Embargo`, `WallTime` | time lane; stdlib wraps | std root; #938 | wrap later |
-| `std/net` | wraps net/0.1: TCP, UDP, sealed datagrams, one `Deadline` (Chronometer's) | net lane; stdlib wraps | std root; #930–#932 | wrap later |
-| `std/watch` | wraps Watch, the single-threaded event loop | time lane; stdlib wraps | std root; #939 | wrap later |
-| `std/crypto` | re-exports Seachest's public API only | Seachest | std root | wrap later |
+| `std/text` | KMP search, bounded split, ASCII trim and case | stdlib | nothing | #966 |
+| `std/encoding` | hex, RFC 4648 base64 and base64url, canonical only | stdlib | nothing | #967 |
+| `std/collections` | stable sort, search, AVL `Set<T>`, `Queue<T>`, capacity-bounded | stdlib | generics | #968 (draft) |
+| `std/json` | strict RFC 8259 / I-JSON parser and writer, bounded | stdlib | generics, `Result` | #969 (draft) |
+| `std/path` | validated, bounded relative `Path` | stdlib | `Result` | #971 (draft) |
+| `std/fs` | directory capabilities: host operations (C backend) | stdlib | native half: lead's answer on #25 | #976 |
+| `std/fs` (library) | `Path` + `Result` wrappers over the host operations | stdlib | #968, #971, #976 | next |
+| `std/chronometer` | Chronometer, moved | stdlib (move), time lane (code) | nothing | #975 |
+| `std/watch` | Watch, moved | stdlib (move) | #939 | after #939 |
+| `std/net*` | net/0.1, moved | stdlib (move) | #930–#932 | after them |
+| `std/bytes` | `Bytes` helpers | stdlib | the `Bytes` type | design |
+| `declassify` | compiler-checked declassification for `lib/std/` | stdlib | its first user (builtins moving into the library) | design (§5) |
+
+Shroud's and Shackle's private UTF-8, JSON and base64 code moves onto `std/utf8`, `std/json` and
+`std/encoding` once those land.
 
 Not in `std`: shells, process execution beyond `run`'s literal form, any ambient filesystem or
 network access, any algorithm outside the admissible list, and any convenience function that skips
