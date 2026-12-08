@@ -30,11 +30,13 @@
 #include <setjmp.h>
 #include <sys/stat.h>
 #include <fcntl.h>
+#include <dirent.h>
 #include <unistd.h>
 #include <time.h>
 #include <poll.h>
 #include <sys/socket.h>
 #include <sys/un.h>
+#include <netinet/in.h>
 #if defined(__linux__)
 #include <sys/syscall.h>
 /* openat2's stable 24-byte userspace ABI; avoid requiring recent kernel headers. */
@@ -1628,7 +1630,8 @@ static bool cap_secret_eq(CapStr *a, CapStr *b) { return cap_ct_eq(a->data, a->l
 #define CAP_HOST_MAX_TIMEOUT_MS    60000
 #define CAP_HOST_MAX_SHM           ((int64_t)1 << 30)
 
-enum { CAP_HK_DISPLAY = 1, CAP_HK_SHM_AUTH, CAP_HK_SHM, CAP_HK_CLOCK, CAP_HK_BOOT_CLOCK, CAP_HK_WALL_CLOCK };
+enum { CAP_HK_DISPLAY = 1, CAP_HK_SHM_AUTH, CAP_HK_SHM, CAP_HK_CLOCK, CAP_HK_BOOT_CLOCK, CAP_HK_WALL_CLOCK, CAP_HK_DIR,
+       CAP_HK_DEADLINE, CAP_HK_TCP_AUTH, CAP_HK_TCP, CAP_HK_UDP_AUTH, CAP_HK_UDP };
 typedef struct CapHost {
     int kind;
     int fd;              /* -1 once closed; never exposed */
@@ -1639,11 +1642,17 @@ typedef struct CapHost {
     struct CapHost *auth;/* SharedMemory: issuing authority */
     int held_fd;         /* DisplayConnection: an announced inbound descriptor, or -1 */
     bool expect_fd;      /* DisplayConnection: display_expect_fd() armed one descriptor */
+    uint8_t sa[28];      /* network authority: the socket address it grants */
+    int salen;           /* network authority: its length */
+    int domain;          /* network authority: its address family */
+    int64_t used;        /* network authority: bytes sent and received (never released) */
+    int64_t max_live;    /* network authority: live-connection ceiling */
 } CapHost;
 
 static CapHost *cap_host_new(int kind) {
     CapHost *h = (CapHost *)cap_alloc(sizeof(CapHost));
     h->kind = kind; h->fd = -1; h->status = 0; h->auth = NULL; h->held_fd = -1; h->expect_fd = false;
+    h->size = 0; h->live = 0; h->last_ms = 0; memset(h->sa, 0, sizeof h->sa); h->salen = 0; h->domain = 0; h->used = 0; h->max_live = 0;
     return h;
 }
 
@@ -1658,8 +1667,14 @@ static void cap_host_drop_held(CapHost *h) {
     h->expect_fd = false;
 }
 
+/* A network connection's live reservation on its authority, released exactly once. */
+static void cap_host_unreserve(CapHost *h) {
+    if ((h->kind == CAP_HK_TCP || h->kind == CAP_HK_UDP) && h->live == 1 && h->auth) { h->auth->live -= 1; h->live = 0; }
+}
+
 static void cap_host_close(CapHost *h) {
     if (!h) return;
+    cap_host_unreserve(h);
     if (h->fd >= 0) { close(h->fd); h->fd = -1; }
     cap_host_drop_held(h);
     if (h->kind == CAP_HK_SHM && h->auth) {   /* release the reservation exactly once */
@@ -1670,6 +1685,7 @@ static void cap_host_close(CapHost *h) {
 }
 
 static void cap_host_poison(CapHost *h, int64_t err) {
+    cap_host_unreserve(h);
     if (h->fd >= 0) { close(h->fd); h->fd = -1; }
     cap_host_drop_held(h);
     h->status = err;
@@ -2047,6 +2063,817 @@ static int64_t cap_shm_write_pixels(CapHost *m, int64_t offset, CapList *px, int
     return 0;
 #else
     return CAP_HE_UNSUPPORTED;
+#endif
+}
+
+/* ------------------------------------------------------------------ */
+/* Directory capabilities (std/fs, STDLIB-V06 P1)                        */
+/* ------------------------------------------------------------------ */
+/* A Directory is an O_PATH descriptor of one directory plus its rights.
+   Every operation names a file relative to it, and the kernel resolves the
+   name beneath it with no symlink, magic link or mount crossing (openat2,
+   RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS |
+   RESOLVE_NO_XDEV). A sub-directory capability carries at most its parent's
+   rights, and closing a Directory revokes every Directory made from it. The
+   last error of a call that returns none is kept in the handle for
+   dir_error(). Linux only: elsewhere host_directory gives none, and
+   without openat2 the operations fail closed with UNSUPPORTED. */
+#define CAP_FS_READ    1
+#define CAP_FS_WRITE   2
+#define CAP_FS_CREATE  4
+#define CAP_FS_LIST    8
+#define CAP_HE_FS_DENIED       (-20)
+#define CAP_HE_FS_NOT_FOUND    (-21)
+#define CAP_HE_FS_EXISTS       (-22)
+#define CAP_HE_FS_NOT_REGULAR  (-23)
+#define CAP_FS_MAX_LIST        (1 << 20)
+
+/* The rights a literal such as "read,write" names, or -1 if it names none or
+   something else (the checker makes that unreachable). */
+static int64_t cap_fs_rights(CapStr *r) {
+    int64_t bits = 0, start = 0;
+    for (int64_t i = 0; i <= r->len; i++) {
+        if (i == r->len || r->data[i] == ',') {
+            int64_t n = i - start;
+            const char *w = r->data + start;
+            if (n == 4 && memcmp(w, "read", 4) == 0) bits |= CAP_FS_READ;
+            else if (n == 5 && memcmp(w, "write", 5) == 0) bits |= CAP_FS_WRITE;
+            else if (n == 6 && memcmp(w, "create", 6) == 0) bits |= CAP_FS_CREATE;
+            else if (n == 4 && memcmp(w, "list", 4) == 0) bits |= CAP_FS_LIST;
+            else return -1;
+            start = i + 1;
+        }
+    }
+    return bits;
+}
+
+/* 0 if d and every Directory it was made from are open; otherwise the error. */
+static int64_t cap_dir_live(CapHost *d) {
+    cap_host_kind(d, CAP_HK_DIR);
+    for (CapHost *h = d; h; h = h->auth) {
+        if (h->status) return CAP_HE_INVALID_CAPABILITY;
+        if (h->fd < 0) return CAP_HE_INVALID_CAPABILITY;
+    }
+    return 0;
+}
+
+/* Record err as d's last error and return it. */
+static int64_t cap_dir_fail(CapHost *d, int64_t err) { d->live = err; return err; }
+
+static int64_t cap_dir_errno(int e) {
+    if (e == ENOENT || e == ENOTDIR) return CAP_HE_FS_NOT_FOUND;
+    if (e == EEXIST || e == ENOTEMPTY) return CAP_HE_FS_EXISTS;
+    if (e == EACCES || e == EPERM || e == EROFS) return CAP_HE_FS_DENIED;
+    if (e == ELOOP || e == EXDEV || e == EAGAIN) return CAP_HE_FS_DENIED;   /* refused resolution */
+    if (e == ENOSYS || e == EOPNOTSUPP) return CAP_HE_UNSUPPORTED;
+    if (e == EFBIG || e == ENOSPC || e == EDQUOT || e == ENAMETOOLONG) return CAP_HE_LIMIT_EXCEEDED;
+    return CAP_HE_PLATFORM_FAILURE;
+}
+
+#if defined(__linux__) && defined(O_PATH) && defined(CAP_RESOLVE_BENEATH) && defined(CAP_RESOLVE_NO_SYMLINKS) && defined(CAP_RESOLVE_NO_XDEV)
+#define CAP_FS_SUPPORTED 1
+#define CAP_FS_RESOLVE (CAP_RESOLVE_BENEATH | CAP_RESOLVE_NO_SYMLINKS | CAP_RESOLVE_NO_MAGICLINKS | CAP_RESOLVE_NO_XDEV)
+
+/* Open rel (a validated relative path, or "" for d itself) beneath d. */
+static int cap_dir_open_beneath(CapHost *d, CapStr *rel, uint64_t flags) {
+    if (rel->len == 0) return cap_openat2_checked(d->fd, ".", flags, CAP_FS_RESOLVE);
+    return cap_openat2_checked(d->fd, rel->data, flags, CAP_FS_RESOLVE);
+}
+
+/* Split rel into its directory part (opened beneath d, O_RDONLY|O_DIRECTORY,
+   so it can be fsynced) and its last segment. -1 and errno on failure. */
+static int cap_dir_open_parent(CapHost *d, CapStr *rel, const char **name) {
+    int64_t cut = -1;
+    for (int64_t i = 0; i < rel->len; i++) if (rel->data[i] == '/') cut = i;
+    *name = rel->data + cut + 1;
+    if (cut < 0) return cap_openat2_checked(d->fd, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC, CAP_FS_RESOLVE);
+    CapStr *dir = cap_str_new(rel->data, cut);
+    /* RESOLVE_NO_SYMLINKS refuses a symlink at every component, the last included (ELOOP). */
+    return cap_openat2_checked(d->fd, dir->data, O_RDONLY | O_DIRECTORY | O_CLOEXEC, CAP_FS_RESOLVE);
+}
+#endif
+
+static CapHost *cap_host_directory(CapStr *root, CapStr *rights) {
+#if defined(CAP_FS_SUPPORTED)
+    int64_t bits = cap_fs_rights(rights);
+    if (bits <= 0) return NULL;
+    int64_t fd = cap_workspace_open(root);
+    if (fd < 0) return NULL;
+    CapHost *h = cap_host_new(CAP_HK_DIR);
+    h->fd = (int)fd; h->size = bits; h->live = 0;
+    return h;
+#else
+    (void)root; (void)rights;
+    return NULL;
+#endif
+}
+
+/* The error of d's last failed operation, 0 if none failed, or d's own error. */
+static int64_t cap_dir_error(CapHost *d) {
+    int64_t live = cap_dir_live(d);
+    return live ? live : d->live;
+}
+
+static CapHost *cap_dir_sub(CapHost *d, CapStr *rel, CapStr *rights) {
+    if (cap_dir_live(d)) { cap_dir_fail(d, CAP_HE_INVALID_CAPABILITY); return NULL; }
+    int64_t bits = cap_fs_rights(rights);
+    if (bits <= 0) { cap_dir_fail(d, CAP_HE_INVALID_ARGUMENT); return NULL; }
+    if ((bits & ~d->size) != 0) { cap_dir_fail(d, CAP_HE_FS_DENIED); return NULL; }   /* attenuate only */
+    if (!cap_workspace_components_ok(rel, false)) { cap_dir_fail(d, CAP_HE_INVALID_ARGUMENT); return NULL; }
+#if defined(CAP_FS_SUPPORTED)
+    int fd = cap_dir_open_beneath(d, rel, O_PATH | O_DIRECTORY | O_CLOEXEC);
+    if (fd < 0) { cap_dir_fail(d, cap_dir_errno(errno)); return NULL; }
+    CapHost *h = cap_host_new(CAP_HK_DIR);
+    h->fd = fd; h->size = bits; h->live = 0; h->auth = d;
+    d->live = 0;
+    return h;
+#else
+    cap_dir_fail(d, CAP_HE_UNSUPPORTED);
+    return NULL;
+#endif
+}
+
+/* The bytes of the regular file rel beneath d, at most max of them, or none
+   (dir_error says why). FIFOs, devices, sockets, directories, symlinks and
+   files with more than one link are refused, never read, so a read cannot
+   block on a writer (STDLIB-V06 finding 11). */
+static CapStr *cap_dir_read(CapHost *d, CapStr *rel, int64_t max, int64_t loc) {
+    if (CAP_UNLIKELY(max < 0 || max > CAP_READ_FILE_MAX_BYTES))
+        cap_panic("dir_read() limit outside 0..2^30", "CWE-789", loc);
+    if (cap_dir_live(d)) { cap_dir_fail(d, CAP_HE_INVALID_CAPABILITY); return NULL; }
+    if (!(d->size & CAP_FS_READ)) { cap_dir_fail(d, CAP_HE_FS_DENIED); return NULL; }
+    if (!cap_workspace_components_ok(rel, false)) { cap_dir_fail(d, CAP_HE_INVALID_ARGUMENT); return NULL; }
+#if defined(CAP_FS_SUPPORTED)
+    int fd = cap_dir_open_beneath(d, rel, O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0) { cap_dir_fail(d, cap_dir_errno(errno)); return NULL; }
+    struct stat st;
+    if (fstat(fd, &st) != 0) { close(fd); cap_dir_fail(d, CAP_HE_PLATFORM_FAILURE); return NULL; }
+    close(fd);
+    if (!S_ISREG(st.st_mode) || st.st_nlink != 1) { cap_dir_fail(d, CAP_HE_FS_NOT_REGULAR); return NULL; }
+    if (st.st_size > max) { cap_dir_fail(d, CAP_HE_LIMIT_EXCEEDED); return NULL; }
+    /* The read itself is workspace_read_file's: the inode is pinned and must not
+       change while it is read. */
+    CapStr *got = cap_workspace_read_file(d->fd, rel, max, loc);
+    if (!got) { cap_dir_fail(d, CAP_HE_PLATFORM_FAILURE); return NULL; }
+    d->live = 0;
+    return got;
+#else
+    cap_dir_fail(d, CAP_HE_UNSUPPORTED);
+    return NULL;
+#endif
+}
+
+#if defined(CAP_FS_SUPPORTED)
+/* Write data to a fresh temporary file in the directory pdir, fsync it, and
+   give its name in tmp (at least 40 bytes). 0 or an error. */
+static int64_t cap_dir_write_temp(int pdir, CapStr *data, mode_t mode, char *tmp) {
+    static uint64_t counter = 0;
+    int fd = -1;
+    for (int attempt = 0; attempt < 16 && fd < 0; attempt++) {
+        struct timespec ts;
+        clock_gettime(CLOCK_MONOTONIC, &ts);
+        snprintf(tmp, 40, ".capstan-%lx-%llx-%x", (unsigned long)getpid(),
+                 (unsigned long long)(++counter ^ (uint64_t)ts.tv_nsec), (unsigned)attempt);
+        fd = openat(pdir, tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode);
+        if (fd < 0 && errno != EEXIST) return cap_dir_errno(errno);
+    }
+    if (fd < 0) return CAP_HE_FS_EXISTS;
+    int64_t done = 0;
+    while (done < data->len) {
+        ssize_t w = write(fd, data->data + done, (size_t)(data->len - done));
+        if (w < 0 && errno == EINTR) continue;
+        if (w <= 0) { int e = errno; close(fd); unlinkat(pdir, tmp, 0); return cap_dir_errno(e); }
+        done += (int64_t)w;
+    }
+    if (fsync(fd) != 0) { int e = errno; close(fd); unlinkat(pdir, tmp, 0); return cap_dir_errno(e); }
+    if (close(fd) != 0) { int e = errno; unlinkat(pdir, tmp, 0); return cap_dir_errno(e); }
+    return 0;
+}
+#endif
+
+/* Replace (or, with the create right, create) the regular file rel beneath d
+   with exactly data: written to a temporary file in the same directory,
+   fsynced, renamed over the target, and the directory fsynced. Readers see the
+   old content or the new, never part of either. 0 or a negative error. */
+static int64_t cap_dir_write(CapHost *d, CapStr *rel, CapStr *data) {
+    if (cap_dir_live(d)) return cap_dir_fail(d, CAP_HE_INVALID_CAPABILITY);
+    if (!cap_workspace_components_ok(rel, false)) return cap_dir_fail(d, CAP_HE_INVALID_ARGUMENT);
+#if defined(CAP_FS_SUPPORTED)
+    const char *name;
+    int pdir = cap_dir_open_parent(d, rel, &name);
+    if (pdir < 0) return cap_dir_fail(d, cap_dir_errno(errno));
+    struct stat st;
+    mode_t mode = 0644;
+    if (fstatat(pdir, name, &st, AT_SYMLINK_NOFOLLOW) == 0) {
+        if (!S_ISREG(st.st_mode) || st.st_nlink != 1) { close(pdir); return cap_dir_fail(d, CAP_HE_FS_NOT_REGULAR); }
+        if (!(d->size & CAP_FS_WRITE)) { close(pdir); return cap_dir_fail(d, CAP_HE_FS_DENIED); }
+        mode = st.st_mode & 0777;
+    } else if (errno == ENOENT) {
+        if (!(d->size & CAP_FS_CREATE)) { close(pdir); return cap_dir_fail(d, CAP_HE_FS_DENIED); }
+    } else {
+        int e = errno; close(pdir); return cap_dir_fail(d, cap_dir_errno(e));
+    }
+    char tmp[40];
+    int64_t err = cap_dir_write_temp(pdir, data, mode, tmp);
+    if (err) { close(pdir); return cap_dir_fail(d, err); }
+    if (renameat(pdir, tmp, pdir, name) != 0) {
+        int e = errno; unlinkat(pdir, tmp, 0); close(pdir); return cap_dir_fail(d, cap_dir_errno(e));
+    }
+    int synced = fsync(pdir);
+    close(pdir);
+    if (synced != 0) return cap_dir_fail(d, CAP_HE_PLATFORM_FAILURE);
+    d->live = 0;
+    return 0;
+#else
+    (void)data;
+    return cap_dir_fail(d, CAP_HE_UNSUPPORTED);
+#endif
+}
+
+/* Create the regular file rel beneath d with exactly data, failing with
+   EXISTS if anything is already there: the content is complete before the
+   name appears (link of a fsynced temporary, which never replaces). */
+static int64_t cap_dir_create(CapHost *d, CapStr *rel, CapStr *data) {
+    if (cap_dir_live(d)) return cap_dir_fail(d, CAP_HE_INVALID_CAPABILITY);
+    if (!(d->size & CAP_FS_CREATE)) return cap_dir_fail(d, CAP_HE_FS_DENIED);
+    if (!cap_workspace_components_ok(rel, false)) return cap_dir_fail(d, CAP_HE_INVALID_ARGUMENT);
+#if defined(CAP_FS_SUPPORTED)
+    const char *name;
+    int pdir = cap_dir_open_parent(d, rel, &name);
+    if (pdir < 0) return cap_dir_fail(d, cap_dir_errno(errno));
+    char tmp[40];
+    int64_t err = cap_dir_write_temp(pdir, data, 0644, tmp);
+    if (err) { close(pdir); return cap_dir_fail(d, err); }
+    int linked = linkat(pdir, tmp, pdir, name, 0);
+    int e = errno;
+    unlinkat(pdir, tmp, 0);
+    if (linked != 0) { close(pdir); return cap_dir_fail(d, cap_dir_errno(e)); }
+    int synced = fsync(pdir);
+    close(pdir);
+    if (synced != 0) return cap_dir_fail(d, CAP_HE_PLATFORM_FAILURE);
+    d->live = 0;
+    return 0;
+#else
+    (void)data;
+    return cap_dir_fail(d, CAP_HE_UNSUPPORTED);
+#endif
+}
+
+/* Make the directory rel beneath d (its parent must exist). */
+static int64_t cap_dir_make(CapHost *d, CapStr *rel) {
+    if (cap_dir_live(d)) return cap_dir_fail(d, CAP_HE_INVALID_CAPABILITY);
+    if (!(d->size & CAP_FS_CREATE)) return cap_dir_fail(d, CAP_HE_FS_DENIED);
+    if (!cap_workspace_components_ok(rel, false)) return cap_dir_fail(d, CAP_HE_INVALID_ARGUMENT);
+#if defined(CAP_FS_SUPPORTED)
+    const char *name;
+    int pdir = cap_dir_open_parent(d, rel, &name);
+    if (pdir < 0) return cap_dir_fail(d, cap_dir_errno(errno));
+    int made = mkdirat(pdir, name, 0755);
+    int e = errno;
+    if (made == 0) made = fsync(pdir);
+    close(pdir);
+    if (made != 0) return cap_dir_fail(d, cap_dir_errno(e));
+    d->live = 0;
+    return 0;
+#else
+    return cap_dir_fail(d, CAP_HE_UNSUPPORTED);
+#endif
+}
+
+/* Remove the regular file rel beneath d: never a directory, never recursive. */
+static int64_t cap_dir_remove(CapHost *d, CapStr *rel) {
+    if (cap_dir_live(d)) return cap_dir_fail(d, CAP_HE_INVALID_CAPABILITY);
+    if (!(d->size & CAP_FS_WRITE)) return cap_dir_fail(d, CAP_HE_FS_DENIED);
+    if (!cap_workspace_components_ok(rel, false)) return cap_dir_fail(d, CAP_HE_INVALID_ARGUMENT);
+#if defined(CAP_FS_SUPPORTED)
+    const char *name;
+    int pdir = cap_dir_open_parent(d, rel, &name);
+    if (pdir < 0) return cap_dir_fail(d, cap_dir_errno(errno));
+    struct stat st;
+    if (fstatat(pdir, name, &st, AT_SYMLINK_NOFOLLOW) != 0) { int e = errno; close(pdir); return cap_dir_fail(d, cap_dir_errno(e)); }
+    if (!S_ISREG(st.st_mode)) { close(pdir); return cap_dir_fail(d, CAP_HE_FS_NOT_REGULAR); }
+    int gone = unlinkat(pdir, name, 0);
+    int e = errno;
+    if (gone == 0) gone = fsync(pdir);
+    close(pdir);
+    if (gone != 0) return cap_dir_fail(d, cap_dir_errno(e));
+    d->live = 0;
+    return 0;
+#else
+    return cap_dir_fail(d, CAP_HE_UNSUPPORTED);
+#endif
+}
+
+static int cap_dir_name_cmp(const void *a, const void *b) {
+    CapStr *x = (CapStr *)((const CapVal *)a)->p, *y = (CapStr *)((const CapVal *)b)->p;
+    int64_t n = x->len < y->len ? x->len : y->len;
+    int c = memcmp(x->data, y->data, (size_t)n);
+    if (c) return c;
+    return x->len < y->len ? -1 : (x->len > y->len ? 1 : 0);
+}
+
+/* The names in the directory rel beneath d ("" for d itself), sorted by bytes,
+   without "." and "..", as untrusted text; none if there are more than max
+   (1..2^20) or the listing fails (dir_error says why). */
+static CapList *cap_dir_list(CapHost *d, CapStr *rel, int64_t max, int64_t loc) {
+    if (CAP_UNLIKELY(max < 1 || max > CAP_FS_MAX_LIST))
+        cap_panic("dir_list() limit outside 1..2^20", "CWE-789", loc);
+    if (cap_dir_live(d)) { cap_dir_fail(d, CAP_HE_INVALID_CAPABILITY); return NULL; }
+    if (!(d->size & CAP_FS_LIST)) { cap_dir_fail(d, CAP_HE_FS_DENIED); return NULL; }
+    if (rel->len > 0 && !cap_workspace_components_ok(rel, false)) { cap_dir_fail(d, CAP_HE_INVALID_ARGUMENT); return NULL; }
+#if defined(CAP_FS_SUPPORTED)
+    int fd = cap_dir_open_beneath(d, rel, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (fd < 0) { cap_dir_fail(d, cap_dir_errno(errno)); return NULL; }
+    DIR *dir = fdopendir(fd);
+    if (!dir) { int e = errno; close(fd); cap_dir_fail(d, cap_dir_errno(e)); return NULL; }
+    /* Names go straight into the managed list, which the collector sees (a
+       malloc'd array of managed strings would not keep them alive). */
+    CapList *l = cap_list_new();
+    struct dirent *ent;
+    errno = 0;
+    while ((ent = readdir(dir)) != NULL) {
+        if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) { errno = 0; continue; }
+        if (l->len == max) { closedir(dir); cap_dir_fail(d, CAP_HE_LIMIT_EXCEEDED); return NULL; }
+        cap_list_push(l, cap_vp(cap_str_new(ent->d_name, (int64_t)strlen(ent->d_name))));
+        errno = 0;
+    }
+    int e = errno;
+    closedir(dir);
+    if (e) { cap_dir_fail(d, cap_dir_errno(e)); return NULL; }
+    if (l->len > 1) qsort(l->items, (size_t)l->len, sizeof *l->items, cap_dir_name_cmp);
+    d->live = 0;
+    return l;
+#else
+    cap_dir_fail(d, CAP_HE_UNSUPPORTED);
+    return NULL;
+#endif
+}
+
+/* ------------------------------------------------------------------ */
+/* Network clients (net/0.1, docs/proposals/NETWORK-CLIENT-V0.1.md)     */
+/* ------------------------------------------------------------------ */
+/* Outbound only: nothing here names a local address or waits for inbound
+   connections (assumption A2). An authority, issued only in main, binds one
+   address (IPv6, or IPv4 through its own issuers) and port, the address class its issuer acknowledged, a
+   cumulative byte budget and a live-connection budget. Every wait is bounded
+   by a Deadline, an absolute instant on a MonotonicClock, sampled through that
+   clock so its regression check applies. Errors poison the connection, which
+   closes its descriptor and releases its reservation exactly once. The
+   lib/native/rt.cap section "network clients" makes the same decisions. */
+#define CAP_HE_PERMISSION_DENIED   (-3)
+#define CAP_NET_REFUSED            (-18)
+#define CAP_NET_UNREACHABLE        (-19)
+#define CAP_NET_MAX_BYTES          ((int64_t)1 << 40)
+#define CAP_NET_MAX_LIVE           64
+#define CAP_NET_MAX_IO             (1 << 20)
+#define CAP_DEADLINE_MAX_MS        600000
+
+static int cap_net_hex(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    return -1;
+}
+
+/* IPv6 in RFC 5952 canonical text only: parsed, printed back canonically, and
+   compared, so every address has exactly one accepted spelling. */
+static int cap_net_parse_ipv6(CapStr *a, uint8_t out[16]) {
+    uint32_t g[8];
+    int n = 0, gap = -1;
+    int64_t i = 0;
+    if (a->len < 2 || a->len > 39) return 0;
+    if (a->data[0] == ':') {
+        if (a->data[1] != ':') return 0;
+        gap = 0; i = 2;
+    }
+    while (i < a->len) {
+        if (n >= 8) return 0;
+        int64_t start = i;
+        uint32_t v = 0;
+        while (i < a->len && i - start < 4 && cap_net_hex(a->data[i]) >= 0) { v = v * 16 + (uint32_t)cap_net_hex(a->data[i]); i++; }
+        if (i == start) return 0;
+        g[n++] = v;
+        if (i == a->len) break;
+        if (a->data[i] != ':') return 0;
+        i++;
+        if (i < a->len && a->data[i] == ':') {
+            if (gap >= 0) return 0;
+            gap = n; i++;
+        } else if (i == a->len) {
+            return 0;
+        }
+    }
+    if (gap < 0 ? n != 8 : n > 6) return 0;
+    uint32_t full[8];
+    int k = 0;
+    for (int j = 0; j < 8; j++) {
+        if (gap >= 0 && j >= gap && j < gap + 8 - n) full[j] = 0;
+        else full[j] = g[k++];
+    }
+    int best = -1, blen = 1;
+    for (int j = 0; j < 8; ) {
+        if (full[j] != 0) { j++; continue; }
+        int e = j;
+        while (e < 8 && full[e] == 0) e++;
+        if (e - j > blen) { best = j; blen = e - j; }
+        j = e;
+    }
+    char text[48];
+    int t = 0;
+    for (int j = 0; j < 8; j++) {
+        if (j == best) { text[t++] = ':'; text[t++] = ':'; j += blen - 1; continue; }
+        if (j > 0 && j != best + blen) text[t++] = ':';
+        int w = snprintf(text + t, sizeof text - (size_t)t, "%x", full[j]);
+        if (w < 0 || (size_t)w >= sizeof text - (size_t)t) return 0;   /* cannot happen: 39 bytes at most */
+        t += w;
+    }
+    if ((int64_t)t != a->len || memcmp(text, a->data, (size_t)t) != 0) return 0;
+    for (int j = 0; j < 8; j++) { out[2 * j] = (uint8_t)(full[j] >> 8); out[2 * j + 1] = (uint8_t)full[j]; }
+    return 1;
+}
+
+/* The IPv6 address class: "loopback", "private", "public", or NULL if never
+   granted. An allowlist: only ::1, fc00::/7 and 2000::/3 minus the ranges that
+   embed or reach IPv4 (Teredo, 6to4; NAT64 and IPv4-mapped are outside 2000::/3),
+   are reserved, or are for documentation. */
+static const char *cap_net_class6(const uint8_t *v) {
+    int zero = 1;
+    for (int j = 0; j < 15; j++) if (v[j]) zero = 0;
+    if (zero && v[15] == 1) return "loopback";
+    if ((v[0] & 0xfe) == 0xfc) return "private";
+    if ((v[0] & 0xe0) != 0x20) return NULL;
+    if (v[0] == 0x20 && v[1] == 0x01 && v[2] <= 0x01) return NULL;                /* 2001::/23, Teredo included */
+    if (v[0] == 0x20 && v[1] == 0x01 && v[2] == 0x0d && v[3] == 0xb8) return NULL; /* 2001:db8::/32 */
+    if (v[0] == 0x20 && v[1] == 0x02) return NULL;                                /* 2002::/16, 6to4 */
+    if (v[0] == 0x3f && v[1] == 0xff && v[2] < 0x10) return NULL;                 /* 3fff::/20 */
+    return "public";
+}
+
+static int64_t cap_net_errno(int e) {
+    if (e == ECONNREFUSED) return CAP_NET_REFUSED;
+    if (e == ENETUNREACH || e == EHOSTUNREACH) return CAP_NET_UNREACHABLE;
+    if (e == ETIMEDOUT) return CAP_HE_TIMED_OUT;
+    if (e == ECONNRESET || e == EPIPE || e == ENOTCONN) return CAP_HE_PEER_CLOSED;
+    if (e == EACCES || e == EPERM) return CAP_HE_PERMISSION_DENIED;
+    if (e == EAFNOSUPPORT || e == EPROTONOSUPPORT || e == ESOCKTNOSUPPORT || e == ENOSYS) return CAP_HE_UNSUPPORTED;
+    if (e == ENOMEM || e == ENOBUFS || e == EMFILE || e == ENFILE || e == EADDRNOTAVAIL) return CAP_HE_RESOURCE_EXHAUSTED;
+    if (e == EMSGSIZE) return CAP_HE_LIMIT_EXCEEDED;
+    return CAP_HE_PLATFORM_FAILURE;
+}
+
+static CapHost *cap_deadline_after(CapHost *clock, int64_t ms) {
+    cap_host_kind(clock, CAP_HK_CLOCK);
+    CapHost *d = cap_host_new(CAP_HK_DEADLINE);
+    d->auth = clock;
+    if (ms < 0 || ms > CAP_DEADLINE_MAX_MS) { d->status = CAP_HE_INVALID_ARGUMENT; return d; }
+    int64_t now = cap_clock_now_ms(clock);
+    if (now < 0) { d->status = now; return d; }
+    d->last_ms = now + ms;
+    return d;
+}
+
+/* The deadline's clock reading, or a negative HostError if either is invalid. */
+static int64_t cap_deadline_now(CapHost *d) {
+    cap_host_kind(d, CAP_HK_DEADLINE);
+    if (d->status) return d->status;
+    return cap_clock_now_ms(d->auth);
+}
+
+static int64_t cap_deadline_left_ms(CapHost *d) {
+    int64_t now = cap_deadline_now(d);
+    if (now < 0) return now;
+    return now >= d->last_ms ? 0 : d->last_ms - now;
+}
+
+/* Wait for events on fd until the deadline: the revents (events, POLLHUP or
+   POLLERR), or a negative HostError. */
+static int64_t cap_net_wait(int fd, short events, CapHost *d) {
+    for (;;) {
+        int64_t now = cap_deadline_now(d);
+        if (now < 0) return now;
+        if (now >= d->last_ms) return CAP_HE_TIMED_OUT;
+        struct pollfd p = { fd, events, 0 };
+        int r = poll(&p, 1, (int)(d->last_ms - now));
+        if (r < 0 && errno == EINTR) continue;
+        if (r < 0) return cap_net_errno(errno);
+        if (r == 0) continue;           /* the clock decides, next time round */
+        if (p.revents & POLLNVAL) return CAP_HE_PLATFORM_FAILURE;
+        if (p.revents & (events | POLLHUP | POLLERR)) return p.revents;
+    }
+}
+
+/* Issue an authority for one prepared socket address, if its class is the
+   reach the issuer acknowledged and the budgets are in range. */
+static CapHost *cap_net_grant(int kind, int domain, const void *sa, int salen, const char *cls, CapStr *reach, int64_t max_bytes, int64_t max_live) {
+    if (!cls || strlen(cls) != (size_t)reach->len || memcmp(cls, reach->data, (size_t)reach->len) != 0) return NULL;
+    if (max_bytes < 1 || max_bytes > CAP_NET_MAX_BYTES || max_live < 1 || max_live > CAP_NET_MAX_LIVE) return NULL;
+    CapHost *h = cap_host_new(kind);
+    memcpy(h->sa, sa, (size_t)salen);
+    h->salen = salen; h->domain = domain; h->size = max_bytes; h->max_live = max_live;
+    return h;
+}
+
+static CapHost *cap_net_issue6(int kind, CapStr *address, int64_t port, int64_t max_bytes, int64_t max_live, CapStr *reach) {
+#if defined(__linux__)
+    uint8_t v[16];
+    if (port < 1 || port > 65535 || !cap_net_parse_ipv6(address, v)) return NULL;
+    struct sockaddr_in6 s6;
+    memset(&s6, 0, sizeof s6);
+    s6.sin6_family = AF_INET6;
+    s6.sin6_port = htons((uint16_t)port);
+    memcpy(&s6.sin6_addr, v, 16);
+    return cap_net_grant(kind, AF_INET6, &s6, (int)sizeof s6, cap_net_class6(v), reach, max_bytes, max_live);
+#else
+    (void)kind; (void)address; (void)port; (void)max_bytes; (void)max_live; (void)reach;
+    return NULL;
+#endif
+}
+
+static CapHost *cap_host_tcp(CapStr *address, int64_t port, int64_t max_bytes, int64_t max_live, CapStr *reach) {
+    return cap_net_issue6(CAP_HK_TCP_AUTH, address, port, max_bytes, max_live, reach);
+}
+
+/* IPv4 exists only in a build that asks for it (capstanc --net-ipv4, which
+   defines CAPSTAN_NET_IPV4 in the generated C): Schooner allows no IPv4 in any
+   form (David, 7 December 2026), and IPv4 is kept only as Aldis's opt-in outer
+   transport on stock phones. Without it, nothing below exists, and no other code
+   here names AF_INET: every socket's family comes from its authority. */
+#if defined(CAPSTAN_NET_IPV4)
+/* Strict dotted-quad IPv4: four decimal octets 0..255, no leading zeros, no
+   other characters. 1 and out[0..3] on success, 0 otherwise. */
+static int cap_net4_parse(CapStr *a, uint8_t out[16]) {
+    int64_t i = 0;
+    for (int part = 0; part < 4; part++) {
+        if (part > 0) { if (i >= a->len || a->data[i] != '.') return 0; i++; }
+        int64_t start = i;
+        uint32_t o = 0;
+        while (i < a->len && a->data[i] >= '0' && a->data[i] <= '9' && i - start < 3) { o = o * 10 + (uint32_t)(a->data[i] - '0'); i++; }
+        if (i == start || o > 255 || (i - start > 1 && a->data[start] == '0')) return 0;
+        out[part] = (uint8_t)o;
+    }
+    return i == a->len;
+}
+
+static const char *cap_net4_class(const uint8_t *v) {
+    uint32_t a = v[0], b = v[1], c = v[2];
+    if (a == 127) return "loopback";
+    if (a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168) || (a == 100 && b >= 64 && b <= 127)) return "private";
+    if (a == 0 || a >= 224 || (a == 169 && b == 254) || (a == 192 && b == 0 && (c == 0 || c == 2))
+        || (a == 198 && (b == 18 || b == 19)) || (a == 198 && b == 51 && c == 100) || (a == 203 && b == 0 && c == 113)) return NULL;
+    return "public";
+}
+
+static CapHost *cap_net4_issue(int kind, CapStr *address, int64_t port, int64_t max_bytes, int64_t max_live, CapStr *reach) {
+#if defined(__linux__)
+    uint8_t v[16];
+    if (port < 1 || port > 65535 || !cap_net4_parse(address, v)) return NULL;
+    struct sockaddr_in s4;
+    memset(&s4, 0, sizeof s4);
+    s4.sin_family = AF_INET;
+    s4.sin_port = htons((uint16_t)port);
+    memcpy(&s4.sin_addr, v, 4);
+    return cap_net_grant(kind, AF_INET, &s4, (int)sizeof s4, cap_net4_class(v), reach, max_bytes, max_live);
+#else
+    (void)kind; (void)address; (void)port; (void)max_bytes; (void)max_live; (void)reach;
+    return NULL;
+#endif
+}
+
+static CapHost *cap_host_tcp4(CapStr *address, int64_t port, int64_t max_bytes, int64_t max_live, CapStr *reach) {
+    return cap_net4_issue(CAP_HK_TCP_AUTH, address, port, max_bytes, max_live, reach);
+}
+#endif
+
+/* A connection's status; a revoked authority poisons it. */
+static int64_t cap_net_check(CapHost *s, int kind) {
+    cap_host_kind(s, kind);
+    if (s->status) return s->status;
+    if (s->auth->status) { cap_host_poison(s, CAP_HE_INVALID_CAPABILITY); return s->status; }
+    return 0;
+}
+
+static int64_t cap_net_status(CapHost *s) { return cap_net_check(s, s && s->kind == CAP_HK_UDP ? CAP_HK_UDP : CAP_HK_TCP); }
+
+/* A new connection of the authority, with its live reservation and a
+   nonblocking close-on-exec descriptor, or poisoned with the reason. */
+static CapHost *cap_net_open(CapHost *a, int auth_kind, int kind, int type) {
+    cap_host_kind(a, auth_kind);
+    CapHost *s = cap_host_new(kind);
+    s->auth = a;
+    if (a->status) { s->status = CAP_HE_INVALID_CAPABILITY; return s; }
+    if (a->live >= a->max_live) { s->status = CAP_HE_LIMIT_EXCEEDED; return s; }
+    a->live += 1; s->live = 1;
+#if defined(__linux__)
+    int fd = socket(a->domain, type | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+    if (fd < 0) {
+        int e = errno;
+        cap_host_poison(s, e == EINVAL ? CAP_HE_UNSUPPORTED : cap_net_errno(e));
+        return s;
+    }
+    s->fd = fd;
+#else
+    (void)type;
+    cap_host_poison(s, CAP_HE_UNSUPPORTED);
+#endif
+    return s;
+}
+
+/* Connect s to its authority's address before the deadline; s is poisoned on failure. */
+static void cap_net_connect(CapHost *s, CapHost *d) {
+    if (s->status) return;
+    int64_t now = cap_deadline_now(d);
+    if (now < 0) { cap_host_poison(s, now); return; }
+    if (now >= d->last_ms) { cap_host_poison(s, CAP_HE_TIMED_OUT); return; }
+#if defined(__linux__)
+    struct sockaddr_storage ss;
+    memset(&ss, 0, sizeof ss);
+    memcpy(&ss, s->auth->sa, (size_t)s->auth->salen);
+    if (connect(s->fd, (struct sockaddr *)&ss, (socklen_t)s->auth->salen) == 0) return;
+    if (errno != EINPROGRESS && errno != EINTR) { cap_host_poison(s, cap_net_errno(errno)); return; }
+    int64_t w = cap_net_wait(s->fd, POLLOUT, d);
+    if (w < 0) { cap_host_poison(s, w); return; }
+    int err = 0;
+    socklen_t len = sizeof err;
+    if (getsockopt(s->fd, SOL_SOCKET, SO_ERROR, &err, &len) != 0) { cap_host_poison(s, cap_net_errno(errno)); return; }
+    if (err != 0) cap_host_poison(s, cap_net_errno(err));
+#else
+    cap_host_poison(s, CAP_HE_UNSUPPORTED);
+#endif
+}
+
+static CapHost *cap_tcp_connect(CapHost *a, CapHost *d) {
+    cap_host_kind(d, CAP_HK_DEADLINE);
+    CapHost *s = cap_net_open(a, CAP_HK_TCP_AUTH, CAP_HK_TCP, SOCK_STREAM);
+    cap_net_connect(s, d);
+    return s;
+}
+
+/* Send all of data (1..2^20 bytes) before the deadline: 0, or a HostError.
+   An exhausted budget or an invalid deadline sends nothing and leaves the
+   stream intact; any other failure poisons it, so partial bytes are never resent. */
+static int64_t cap_tcp_send(CapHost *s, CapStr *data, CapHost *d) {
+    int64_t st = cap_net_check(s, CAP_HK_TCP);
+    if (st) return st;
+    int64_t now = cap_deadline_now(d);
+    if (now < 0) return now;
+    if (data->len <= 0 || data->len > CAP_NET_MAX_IO || data->len > s->auth->size - s->auth->used) return CAP_HE_LIMIT_EXCEEDED;
+    s->auth->used += data->len;
+#if defined(__linux__)
+    int64_t off = 0;
+    while (off < data->len) {
+        ssize_t r = send(s->fd, data->data + off, (size_t)(data->len - off), MSG_NOSIGNAL | MSG_DONTWAIT);
+        if (r > 0) { off += r; continue; }
+        if (r == 0) { cap_host_poison(s, CAP_HE_PLATFORM_FAILURE); return s->status; }
+        if (errno == EINTR) continue;
+        if (errno == EAGAIN || errno == EWOULDBLOCK) {
+            int64_t w = cap_net_wait(s->fd, POLLOUT, d);
+            if (w < 0) { cap_host_poison(s, w); return s->status; }
+            continue;
+        }
+        cap_host_poison(s, cap_net_errno(errno));
+        return s->status;
+    }
+    return 0;
+#else
+    cap_host_poison(s, CAP_HE_UNSUPPORTED);
+    return s->status;
+#endif
+}
+
+/* Up to max bytes, as untrusted text; "" if the deadline passed first (stream
+   intact); NULL once the peer closed or the stream is poisoned (net_status
+   says why). Bytes beyond the authority's budget poison the stream and are
+   discarded: at most one byte more than the budget is ever read. */
+static CapStr *cap_tcp_receive(CapHost *s, int64_t max, CapHost *d) {
+    if (cap_net_check(s, CAP_HK_TCP)) return NULL;
+    if (max <= 0 || max > CAP_NET_MAX_IO) { cap_host_poison(s, CAP_HE_LIMIT_EXCEEDED); return NULL; }
+    int64_t now = cap_deadline_now(d);
+    if (now < 0) { cap_host_poison(s, now); return NULL; }
+    int64_t left = s->auth->size - s->auth->used;
+    int64_t want = max < left + 1 ? max : left + 1;
+#if defined(__linux__)
+    CapStr *out = (CapStr *)cap_alloc_atomic(cap_rt_checked_string_bytes(want, 1, 1, 0));
+    for (;;) {
+        ssize_t r = recv(s->fd, out->data, (size_t)want, MSG_DONTWAIT);
+        if (r < 0 && errno == EINTR) continue;
+        if (r < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+            int64_t w = cap_net_wait(s->fd, POLLIN, d);
+            if (w == CAP_HE_TIMED_OUT) { out->len = 0; out->data[0] = 0; return out; }
+            if (w < 0) { cap_host_poison(s, w); return NULL; }
+            continue;
+        }
+        if (r < 0) { cap_host_poison(s, cap_net_errno(errno)); return NULL; }
+        if (r == 0) { cap_host_poison(s, CAP_HE_PEER_CLOSED); return NULL; }
+        if (r > left) { cap_host_poison(s, CAP_HE_LIMIT_EXCEEDED); return NULL; }
+        s->auth->used += r;
+        out->len = r;
+        out->data[r] = 0;
+        return out;
+    }
+#else
+    (void)want;
+    cap_host_poison(s, CAP_HE_UNSUPPORTED);
+    return NULL;
+#endif
+}
+
+/* Connected UDP: the kernel delivers only datagrams from the granted address and
+   port. A datagram is sent whole or not at all; a received datagram longer than
+   the bound (MSG_TRUNC) or empty is dropped whole and the wait goes on. */
+#define CAP_NET_MAX_DATAGRAM       65507
+
+static CapHost *cap_host_udp(CapStr *address, int64_t port, int64_t max_bytes, int64_t max_live, CapStr *reach) {
+    return cap_net_issue6(CAP_HK_UDP_AUTH, address, port, max_bytes, max_live, reach);
+}
+
+#if defined(CAPSTAN_NET_IPV4)
+static CapHost *cap_host_udp4(CapStr *address, int64_t port, int64_t max_bytes, int64_t max_live, CapStr *reach) {
+    return cap_net4_issue(CAP_HK_UDP_AUTH, address, port, max_bytes, max_live, reach);
+}
+#endif
+
+/* A connected UDP channel (no packet is sent), or a poisoned one. */
+static CapHost *cap_udp_open(CapHost *a) {
+    CapHost *s = cap_net_open(a, CAP_HK_UDP_AUTH, CAP_HK_UDP, SOCK_DGRAM);
+    if (s->status) return s;
+#if defined(__linux__)
+    struct sockaddr_storage ss;
+    memset(&ss, 0, sizeof ss);
+    memcpy(&ss, a->sa, (size_t)a->salen);
+    int r;
+    do { r = connect(s->fd, (struct sockaddr *)&ss, (socklen_t)a->salen); } while (r != 0 && errno == EINTR);
+    if (r != 0) cap_host_poison(s, cap_net_errno(errno));
+#endif
+    return s;
+}
+
+/* One datagram of 1..65,507 bytes: 0; or, with nothing sent and the channel
+   intact, HOST_LIMIT_EXCEEDED (size or budget), HOST_TIMED_OUT or an invalid
+   deadline's error; or any other failure, which poisons the channel. */
+static int64_t cap_udp_send(CapHost *s, CapStr *data, CapHost *d) {
+    int64_t st = cap_net_check(s, CAP_HK_UDP);
+    if (st) return st;
+    int64_t now = cap_deadline_now(d);
+    if (now < 0) return now;
+    if (data->len <= 0 || data->len > CAP_NET_MAX_DATAGRAM || data->len > s->auth->size - s->auth->used) return CAP_HE_LIMIT_EXCEEDED;
+#if defined(__linux__)
+    for (;;) {
+        ssize_t r = send(s->fd, data->data, (size_t)data->len, MSG_NOSIGNAL | MSG_DONTWAIT);
+        if (r == data->len) { s->auth->used += r; return 0; }
+        if (r >= 0) { cap_host_poison(s, CAP_HE_PLATFORM_FAILURE); return s->status; }
+        if (errno == EINTR) continue;
+        if (errno == EAGAIN || errno == EWOULDBLOCK) {
+            int64_t w = cap_net_wait(s->fd, POLLOUT, d);
+            if (w == CAP_HE_TIMED_OUT) return w;
+            if (w < 0) { cap_host_poison(s, w); return s->status; }
+            continue;
+        }
+        cap_host_poison(s, cap_net_errno(errno));
+        return s->status;
+    }
+#else
+    cap_host_poison(s, CAP_HE_UNSUPPORTED);
+    return s->status;
+#endif
+}
+
+/* One datagram of at most max (1..65,507) bytes, as untrusted text; "" if none
+   arrived before the deadline (channel intact); NULL if the channel is poisoned. */
+static CapStr *cap_udp_receive(CapHost *s, int64_t max, CapHost *d) {
+    if (cap_net_check(s, CAP_HK_UDP)) return NULL;
+    if (max <= 0 || max > CAP_NET_MAX_DATAGRAM) { cap_host_poison(s, CAP_HE_LIMIT_EXCEEDED); return NULL; }
+    int64_t now = cap_deadline_now(d);
+    if (now < 0) { cap_host_poison(s, now); return NULL; }
+#if defined(__linux__)
+    CapStr *out = (CapStr *)cap_alloc_atomic(cap_rt_checked_string_bytes(max, 1, 1, 0));
+    for (;;) {
+        struct iovec iov = { out->data, (size_t)max };
+        struct msghdr m;
+        memset(&m, 0, sizeof m);
+        m.msg_iov = &iov; m.msg_iovlen = 1;
+        ssize_t r = recvmsg(s->fd, &m, MSG_DONTWAIT);
+        if (r < 0 && errno == EINTR) continue;
+        if (r < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+            int64_t w = cap_net_wait(s->fd, POLLIN, d);
+            if (w == CAP_HE_TIMED_OUT) { out->len = 0; out->data[0] = 0; return out; }
+            if (w < 0) { cap_host_poison(s, w); return NULL; }
+            continue;
+        }
+        if (r < 0) { cap_host_poison(s, cap_net_errno(errno)); return NULL; }
+        if (r == 0 || (m.msg_flags & MSG_TRUNC)) {               /* dropped whole; a flood still ends at the deadline */
+            int64_t t = cap_deadline_now(d);
+            if (t < 0) { cap_host_poison(s, t); return NULL; }
+            if (t >= d->last_ms) { out->len = 0; out->data[0] = 0; return out; }
+            continue;
+        }
+        if (r > s->auth->size - s->auth->used) { cap_host_poison(s, CAP_HE_LIMIT_EXCEEDED); return NULL; }
+        s->auth->used += r;
+        out->len = r;
+        out->data[r] = 0;
+        return out;
+    }
+#else
+    cap_host_poison(s, CAP_HE_UNSUPPORTED);
+    return NULL;
 #endif
 }
 

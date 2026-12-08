@@ -93,15 +93,17 @@ for the authority's whole life.
 
 ## 4. Deadlines
 
-A lane `time` is adding a monotonic clock and deadlines in parallel. Until its type exists, net/0.1
-defines a minimal one, designed to be swapped for it:
+The time lane's Chronometer (`lib/std/chronometer.cap`) has its own `Deadline`, a library value
+over a `Clock`. net/0.1's host calls cannot take a library struct, so they keep a minimal host
+handle of their own, named `NetDeadline` so the two never collide, and designed to be swapped for
+the Chronometer's type (§10, item 5):
 
-- `deadline_after(clock: MonotonicClock, ms: int) -> Deadline`: the instant `ms` (0..600,000)
+- `net_deadline_after(clock: MonotonicClock, ms: int) -> NetDeadline`: the instant `ms` (0..600,000)
   milliseconds after the clock's current reading. It may be called anywhere: holding a clock is the
   authority to measure time. From a closed or poisoned clock, or with `ms` out of range, it gives a
   deadline that is already invalid, so every operation using it fails (fail closed, with no `none`
   to forget to check).
-- `deadline_left_ms(d: Deadline) -> int`: milliseconds remaining (0 once passed), or a negative
+- `net_deadline_left_ms(d: NetDeadline) -> int`: milliseconds remaining (0 once passed), or a negative
   HostError if the deadline or its clock is invalid.
 
 Every operation samples time through the deadline's own clock, so the clock's regression check
@@ -111,7 +113,7 @@ send, read the reply), so a slow peer trickling one byte at a time cannot extend
 
 ## 5. The transport (interim, without `Result` or affine types)
 
-Types: `TcpAuthority`, `UdpAuthority`, `TcpStream`, `UdpChannel`, `Deadline` (host handles: no `==`,
+Types: `TcpAuthority`, `UdpAuthority`, `TcpStream`, `UdpChannel`, `NetDeadline` (host handles: no `==`,
 printing, interpolation, conversion or construction; no descriptor number, address bytes or pointer
 is visible). Errors are the negative HostError codes of `lib/shroud/host_errors.cap`, plus two that
 the contract taxonomy lacks, in `lib/net/net_errors.cap`: `NET_REFUSED` (-18, connection refused or
@@ -121,7 +123,7 @@ port closed) and `NET_UNREACHABLE` (-19, no route).
 |---|---|---|
 | `host_tcp(address, port, max_bytes, max_live, reach)`, `host_tcp4(...)` | `TcpAuthority?` | issuers, IPv6 and (only in a `--net-ipv4` build) IPv4, in `main` or a test only (CWE-250); `none` if the address is not canonical, its class is not `reach`, `port` is not 1..65535, `max_bytes` not 1..2^40, `max_live` not 1..64, or the platform has no support |
 | `host_udp(...)`, `host_udp4(...)` | `UdpAuthority?` | the same, for UDP |
-| `deadline_after(clock, ms)`, `deadline_left_ms(d)` | `Deadline`, `int` | §4 |
+| `net_deadline_after(clock, ms)`, `net_deadline_left_ms(d)` | `NetDeadline`, `int` | §4 |
 | `tcp_connect(auth, deadline)` | `TcpStream` | a connected stream, or a poisoned one whose `net_status` says why (holding no reservation) |
 | `tcp_send(s, bytes, deadline)` | `int` | sends all of 1..2^20 bytes: 0; budget exceeded or invalid deadline: an error, nothing sent, stream intact; any other failure poisons the stream |
 | `tcp_receive(s, max, deadline)` | `Tainted?` | `lib/net/` only (CWE-20). 1..`max` bytes; `""` if the deadline passed first (stream intact); `none` once the peer closed (`HOST_PEER_CLOSED`) or the stream is poisoned. `max` is 1..2^20, a literal or named constant (CWE-789). Bytes that would exceed the budget poison the stream (`HOST_LIMIT_EXCEEDED`) and are discarded |
@@ -197,8 +199,17 @@ native backend is Linux x86-64 only.
 
 ## 6. The authenticated layer (`lib/net/sealed.cap`)
 
-Applications talk to a peer through a sealed association: a transport connection plus a
-`SeachestAeadKey` both ends already hold, and a direction label. Key establishment is not part of
+Applications talk to a peer through a sealed association, `SealedUdp`: a UDP channel, a Seachest
+module, a send key and a receive key (which may be the same key), a `MonotonicClock` for events,
+and the role this end sends as (initiator or responder). v0.1 implements datagrams; sealed TCP
+records follow the same grammar and are a next step.
+
+| Function | Meaning |
+|---|---|
+| `sealed_udp(channel, module, send_key, receive_key, clock, initiator)` | an association |
+| `sealed_send(p, message, deadline)` | seals and sends one message of 1..65,467 bytes; 0 or a HostError |
+| `sealed_receive(p, deadline)` | `Message(Tainted)`, `Timeout` or `Closed(reason)` |
+| `sealed_unauthenticated(p)`, `sealed_refused(p)`, `sealed_events(p)`, `sealed_closed(p)` | the counters, the rate-limited event record and the state | Key establishment is not part of
 v0.1: the key comes from the application (Aldis's own handshake, or a key provisioned in advance, as
 NS's "first contact" note expects); TLS is a next step.
 
@@ -210,8 +221,8 @@ header = version:u8 (= 1)  flags:u8 (= 0)  length:u16be  sequence:u64be      ; 1
 sealed = Seachest AEAD output (IV || ciphertext || tag) of exactly `length` bytes
 ```
 
-- The header is the AEAD's associated data, together with the association's direction label, so a
-  frame cannot be moved between directions, associations or positions in the sequence.
+- The header is the AEAD's associated data, followed by `"net-sealed/1"` and the sender's role, so a
+  frame cannot be reflected back to its sender or moved to another position in the sequence.
 - `version` must be 1, `flags` must be 0 (reserved bits refused), `length` must be 28..65,507 minus
   the header and must equal the bytes that follow (datagrams) or be read exactly (TCP records).
 - `sequence` must be greater than the last accepted one: replays and reordering are refused.
@@ -281,4 +292,4 @@ proves NS1–NS2: the parsers are written to be provable, and the proofs are a n
 4. **Server sockets** only through a declared entry point with a policy (R1/R2 of
    PROTECTED-BY-DEFAULT), with `tests/unit/no_listener_api.py` changed with them.
 5. Pinning `lib/net/` like Seachest, attenuation of authorities,
-   a multi-handle readiness wait, and swapping `Deadline` for the time lane's type.
+   a multi-handle readiness wait, and swapping `NetDeadline` for the Chronometer's `Deadline`.

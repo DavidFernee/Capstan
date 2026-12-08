@@ -98,7 +98,9 @@ scanning, and no word is treated as a reference unless the compiler says it is o
 - **Allocation** is a machine-code fast path (an exact-size free block, or bumping);
   everything else is Capstan: free lists by size, splitting of larger blocks, and a
   collection once max(4 MiB, live bytes) have been allocated since the last, so the
-  heap stays within about twice the live data. Short runs of dead blocks keep their
+  heap stays within about twice the live data. Near a heap limit the collection comes
+  sooner, after half of what is left above the heap: blocks are never moved, so the top
+  of the heap is kept free for a block larger than any hole. Short runs of dead blocks keep their
   sizes for exact reuse; runs of 4 KiB or more merge; a run at the top of the heap
   is returned to the bump pointer.
 - `CAPSTAN_GC_STRESS=N` collects every N allocations; `CAPSTAN_GC_STATS` prints the
