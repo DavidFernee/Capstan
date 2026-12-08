@@ -1,0 +1,86 @@
+// App M0: fixture-only mobile UI. No transport, keys, persistence or security claims.
+struct AldisMobile {
+    int screen;
+    Tainted draft;
+}
+
+View aldis_mobile_view(AldisMobile m) {
+    View v = column().spacing(12).padding(16).align(ALIGN_START, ALIGN_STRETCH);
+    v.add(text("Aldis").font_size(24).bold());
+    v.add(text("Prototype - no secure session"));
+    v.add(divider());
+    if (m.screen == 0) {
+        v.add(text("Conversations").font_size(20).bold());
+        v.add(button("Emma - Design review", "conversation").key("conversation"));
+    }
+    if (m.screen == 1) {
+        v.add(button("Back", "inbox").key("back"));
+        v.add(text("Emma - sample contact").bold());
+        v.add(text("Identity not verified"));
+        v.add(user_text(taint("The build completed successfully.")));
+        v.add(text_field("draft", m.draft, "Message").key("draft").label("Message"));
+        v.add(text("Sending is unavailable in this prototype."));
+    }
+    if (m.screen == 2) {
+        v.add(text("Identity and devices").font_size(20).bold());
+        v.add(text("No identity or keys configured."));
+    }
+    if (m.screen == 3) {
+        v.add(text("Calls").font_size(20).bold());
+        v.add(text("Media permissions and transport not connected."));
+    }
+    if (m.screen == 4) {
+        v.add(text("Files").font_size(20).bold());
+        v.add(text("No transfers. File admission not connected."));
+    }
+    v.add(spacer());
+    v.add(divider());
+    v.add(row().spacing(4)
+        .add(button("Chats", "inbox").key("nav-chats"))
+        .add(button("ID", "identity").key("nav-id"))
+        .add(button("Calls", "calls").key("nav-calls"))
+        .add(button("Files", "files").key("nav-files")));
+    return v;
+}
+
+void aldis_mobile_update(AldisMobile m, Msg msg) {
+    if (msg.action == "inbox") { m.screen = 0; }
+    if (msg.action == "conversation") { m.screen = 1; }
+    if (msg.action == "identity") { m.screen = 2; }
+    if (msg.action == "calls") { m.screen = 3; }
+    if (msg.action == "files") { m.screen = 4; }
+    if (msg.action == "draft" && m.screen == 1) { m.draft = msg.text; }
+}
+
+int main() {
+    List<string> a = args(1, 4096, 4096);
+    string dir = ".";
+    if (a.len() > 0) { dir = a[0]; }
+    if (let r = read_file("lib/shroud/fonts/DejaVuSans-Latin.ttf", 16777216)) {
+        if (let b = read_file("lib/shroud/fonts/DejaVuSans-Bold-Latin.ttf", 16777216)) {
+            if (let f = font_load(r)) {
+                if (let fb = font_load(b)) {
+                    Ui ui = new_ui(f, fb, light_theme(), 390, 780, 256);
+                    AldisMobile m = new AldisMobile{screen: 0, draft: taint("")};
+                    for (int i = 0; i < 5; i += 1) {
+                        m.screen = i;
+                        ui.render(aldis_mobile_view(m), 1000 + i * 1000);
+                        List<string> problems = a11y_problems(ui);
+                        for (int j = 0; j < problems.len(); j += 1) {
+                            println($"screen {i}: " + problems[j]);
+                        }
+                        if (problems.len() != 0) { return 1; }
+                        string path = dir + $"/aldis-mobile-{i}.png";
+                        if (!png_write(path, ui.pixmap)) {
+                            println("could not write " + path);
+                            return 1;
+                        }
+                    }
+                    return 0;
+                }
+            }
+        }
+    }
+    println("could not load the fonts; run from the repository root");
+    return 1;
+}

@@ -6,8 +6,8 @@
 ACVP_SERVER_JSON_FILES is gen-val/json-files from a checkout of usnistgov/ACVP-Server
 (NIST's work, not subject to copyright in the United States). For each sample set named
 below, this keeps up to 6 of the groups acvp.py answers (the registered parameter sets
-first) (decided by acvp.py's own rules, so the two cannot disagree) and at most TESTS_PER_GROUP tests of each (default 3; one Monte Carlo
-test), with the matching expected results and internal projection. The full sets stay
+first, and both directions alternately where a set has them) (decided by acvp.py's own rules, so the two cannot disagree) and at most TESTS_PER_GROUP tests of each (default 3; one Monte Carlo
+test), plus one test whose verdict must be a failure where the group has one, with the matching expected results and internal projection. The full sets stay
 outside the repository: acvp.py check runs them in a few minutes.
 """
 import json, os, sys
@@ -18,6 +18,7 @@ import acvp  # noqa: E402
 SETS = ["SHA2-256-1.0", "SHA2-384-1.0", "SHA2-512-1.0", "SHA3-256-2.0", "SHA3-512-2.0",
         "HMAC-SHA2-256-1.0", "HMAC-SHA2-384-1.0", "HMAC-SHA2-512-1.0", "hmacDRBG-SP800-90Ar1",
         "ECDSA-KeyGen-FIPS186-5", "ECDSA-KeyVer-FIPS186-5", "ECDSA-SigGen-FIPS186-5", "ECDSA-SigVer-FIPS186-5",
+        "ACVP-AES-KW-1.0", "ACVP-AES-KWP-1.0",
         "KDA-HKDF-Sp800-56Cr2", "ML-KEM-keyGen-FIPS203", "ML-KEM-encapDecap-FIPS203",
         "ML-DSA-keyGen-FIPS204", "ML-DSA-sigGen-FIPS204", "ML-DSA-sigVer-FIPS204"]
 
@@ -65,6 +66,12 @@ def trim(src, out, n):
         pg, eg, ig = [], [], []
         # The registered parameter sets first, then at most MAX_GROUPS groups per set.
         order = sorted(prompt["testGroups"], key=lambda g: g.get("parameterSet") not in ("ML-DSA-87", "ML-KEM-1024"))
+        # Sets with both directions (the key-wrap sets) alternate them, so that the groups
+        # kept test unwrapping as well as wrapping.
+        if all("direction" in g for g in order):
+            rank = {}
+            order = sorted(order, key=lambda g: (rank.__setitem__(g["direction"], rank.get(g["direction"], -1) + 1)
+                                                 or rank[g["direction"]], g["direction"]))
         for g in order:
             if len(pg) >= MAX_GROUPS:
                 break
@@ -73,6 +80,12 @@ def trim(src, out, n):
             tests = keep_tests(g, n)
             if not tests:
                 continue
+            # Keep a test whose verdict must be a failure, where the group has one.
+            failing = [t["tcId"] for x in expected["testGroups"] if x["tgId"] == g["tgId"]
+                       for t in x["tests"] if t.get("testPassed") is False]
+            kept = {t["tcId"] for t in tests}
+            if failing and not kept & set(failing):
+                tests = tests + [t for t in g["tests"] if t["tcId"] == failing[0]]
             ids = {t["tcId"] for t in tests}
             pg.append(dict(g, tests=tests))
             for src_groups, dst in ((expected["testGroups"], eg), (ip["testGroups"], ig)):

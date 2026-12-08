@@ -1,6 +1,7 @@
 # Capstan: where things stand
 
-**As of:** 1 December 2026, `main` at `62e0fc6` (after #734). This is the single current
+**As of:** 7 December 2026, `main` at `289f244d`. The rows marked *(1 December)* were not
+re-checked in this update and stand as of `62e0fc6`. This is the single current
 statement of the programme's position (RFC Amendment 2, D9). Update it when a milestone
 lands. Dated reviews, gate records and assessments elsewhere are records of their dates,
 not current status. For what any claim covers and what it does not, the linked documents
@@ -19,14 +20,17 @@ proofs so far cover model compilers for a first subset of the language (expressi
 
 | Area | Position | Details |
 |---|---|---|
-| Language and checker | Self-hosting; security checks for the CWE classes listed; no generics or concurrency yet | [SPEC.md](SPEC.md), [CWE-COVERAGE.md](CWE-COVERAGE.md) |
-| Default build | Capstan → generated C → GCC/Clang; C runtime with a conservative collector | [DESIGN-MAP.md §3.1](DESIGN-MAP.md#31-current-integrated-execution-path) |
-| Native backend (`compiler/native.cap`) | Milestones N1–N6 done: all 86 conformance programs and examples behave identically to the C build; the compiler rebuilds itself natively to an identical executable; precise collector in Capstan. Not the default; Linux x86-64 only (N7 open); lowers from the checked tree, not yet through CCAM | [NATIVE-BACKEND.md](NATIVE-BACKEND.md), [NATIVE-BACKEND-ASSURANCE.md](assurance/NATIVE-BACKEND-ASSURANCE.md) |
-| CCAM (core IR and abstract machine) | v0.1 normative; evaluator, validator and checked scalar lowering integrated, not yet a conforming v0.1 machine; native-vs-CCAM differential test for the scalar subset. v0.2-M (managed profile) proposed in RFC Amendment 1, not implemented | [CCAM.md](architecture/CCAM.md), [CCAM-V02-MANAGED.md](architecture/CCAM-V02-MANAGED.md) |
-| Proof of record: HOL in Capstan | Kernel (`lib/hol/kernel.cap`), independent replay checker, libraries (numbers, integers, 64-bit words, lists, trees, linear arithmetic), a semantics of a first subset (`cap_sem`), an x86-64 machine model, and the model compiler proved correct for every expression (theorem 4) and every well-formed statement (theorem 5). Theorem 6 (int-only functions) proved in `fn_correct.cap`. Theorems 1 to 6 replayed by the independent checker, library by library (#727). Theorem 7 (step 7) is translation validation by test, not a proof: for the six programs in `tests/native/e2e/`, `native.cap`'s bytes equal the encoding of the model's proved code, except for values the model leaves open (`tests/native/e2e_tv.py`, run by `tests/run.sh`) | [HOL-KERNEL.md](architecture/HOL-KERNEL.md), [E2E-SLICE.md](architecture/E2E-SLICE.md) |
-| Shroud (GUI) | First native window on Linux (Wayland) through ten host-I/O compiler builtins in the checker, the C backend and the C runtime (#725), with no C shim; the native-backend side of those builtins is in review (#728) | [SHROUD.md](SHROUD.md), [SHROUD-LINUX-HOST.md](SHROUD-LINUX-HOST.md) |
-| Lean | Models of CCAM fragments and runtime properties. Role from now on: restate the key theorem statements independently | [formal/README.md](../formal/README.md) |
-| Executable models | CCAM evaluator and aggregate/heap prototypes. Role: test oracle | `tools/ccam_eval.cap`, `verification/` |
+| Language and checker | Self-hosting; security checks for the CWE classes listed; no generics or concurrency yet. Protected by default behind public routes: R1–R3, `public struct` and `public enum`, and alias-aware input labels (D1) (#885, #891, #893, #897, #900). Credentials refused in comments (CWE-615, #888); `validate_path` refuses segments that resolve to another file or a device (#890); every `Html` value is complete markup, checked against an HTML tokenizer and a differential test (CWE-79, #910) | [SPEC.md](SPEC.md), [CWE-COVERAGE.md](CWE-COVERAGE.md), [PROTECTED-BY-DEFAULT.md](architecture/PROTECTED-BY-DEFAULT.md) |
+| CWE Top 25 (2025) | Goal: all 25, for April 2027 (David, 7 December). The atlas counts 20 prevented; open are 22 (only through the audited `trust()`), 352 and 434 (need Topsail and Gangway), and 863 and 20 (to be claimed relative to a stated specification) | [CWE-TOP25-ASSURANCE-PLAN.md](CWE-TOP25-ASSURANCE-PLAN.md), [CWE-ATLAS.md](CWE-ATLAS.md), #861 |
+| Seachest (cryptographic module) | Written in Capstan, designed for FIPS 140-3 Level 1, implemented through stage L6, and the route for all cryptographic builtins. **Not validated:** no CAVP, ESV or CMVP certificate, and no laboratory assessment | [docs/seachest/README.md](seachest/README.md), [SEACHEST-CRYPTO-MODULE.md](architecture/SEACHEST-CRYPTO-MODULE.md) |
+| Helm and Schooner (operating system) | Helm H0-C: a kernel image the compiler writes alone (`capstanc native --kernel`) boots in QEMU with no third-party boot loader, runs Capstan code in 64-bit kernel mode and halts (#915), tested in CI on every pull request (#919); no user mode, isolation, interrupts or devices yet. Schooner is a design: the RFC suite merged in #909, with decisions approved on 7 December; nothing in it is implemented or proved | [HELM-H0C-BOOT.md](architecture/HELM-H0C-BOOT.md), [schooner/ARCHITECTURE.md](schooner/ARCHITECTURE.md) |
+| Default build *(1 December)* | Capstan → generated C → GCC/Clang; C runtime with a conservative collector | [DESIGN-MAP.md §3.1](DESIGN-MAP.md#31-current-integrated-execution-path) |
+| Native backend (`compiler/native.cap`) *(1 December)* | Milestones N1–N6 done: all 86 conformance programs and examples behave identically to the C build; the compiler rebuilds itself natively to an identical executable; precise collector in Capstan. Not the default; Linux x86-64 only (N7 open); lowers from the checked tree, not yet through CCAM | [NATIVE-BACKEND.md](NATIVE-BACKEND.md), [NATIVE-BACKEND-ASSURANCE.md](assurance/NATIVE-BACKEND-ASSURANCE.md) |
+| CCAM (core IR and abstract machine) | Under G1, interfaces I02 (CCAM program bytes to the validated program; decision D-G1-1 on numbers) and I01 (the checked source program) are merged as v0.1.0 freeze candidates (#884, #886), recorded on #25 as frozen with David's approval while acknowledgements are still collected. v0.1 normative; evaluator, validator and checked scalar lowering integrated, not yet a conforming v0.1 machine; native-vs-CCAM differential test for the scalar subset. v0.2-M (managed profile) proposed in RFC Amendment 1, not implemented | [CCAM.md](architecture/CCAM.md), [CCAM-V02-MANAGED.md](architecture/CCAM-V02-MANAGED.md) |
+| Proof of record: HOL in Capstan | Kernel (`lib/hol/kernel.cap`), independent replay checker, libraries (numbers, integers, 64-bit words, lists, trees, linear arithmetic), a semantics of a first subset (`cap_sem`), an x86-64 machine model, and the model compiler proved correct for every expression (theorem 4) and every well-formed statement (theorem 5). Theorem 6 (int-only functions) proved in `fn_correct.cap`. Theorems 1 to 6 replayed by the independent checker, library by library (#727). One pinned production artifact is now tied to the model by a theorem: for the function in `verification/artifacts/a871/`, the encoding of the model compiler's code equals the bytes the production compiler emitted, for every byte the model fixes (#871); that the processor decodes those bytes as the model's instructions is still outside the logic. Theorem 7 (step 7) is translation validation by test, not a proof: for the six programs in `tests/native/e2e/`, `native.cap`'s bytes equal the encoding of the model's proved code, except for values the model leaves open (`tests/native/e2e_tv.py`, run by `tests/run.sh`) | [HOL-KERNEL.md](architecture/HOL-KERNEL.md), [E2E-SLICE.md](architecture/E2E-SLICE.md) |
+| Shroud (GUI) | First native window on Linux (Wayland) through ten host-I/O compiler builtins, with no C shim, in both backends (#725, #728) | [SHROUD.md](SHROUD.md), [SHROUD-LINUX-HOST.md](SHROUD-LINUX-HOST.md) |
+| Lean *(1 December)* | Models of CCAM fragments and runtime properties. Role from now on: restate the key theorem statements independently | [formal/README.md](../formal/README.md) |
+| Executable models *(1 December)* | CCAM evaluator and aggregate/heap prototypes. Role: test oracle | `tools/ccam_eval.cap`, `verification/` |
 
 ## Governing decisions
 
@@ -38,6 +42,14 @@ proofs so far cover model compilers for a first subset of the language (expressi
   widening the formal proof) **approved**, 1 December.
 - [C-FREE-BOOTSTRAP.md](C-FREE-BOOTSTRAP.md): the C-free self-hosting and release contract.
 - [FORMAL-VERIFICATION.md](architecture/FORMAL-VERIFICATION.md) §0: the current proof strategy.
+- **G0 accepted** by David on 5 December 2026; the programme proceeds to G1
+  ([G0-OWNER-ACKNOWLEDGEMENT-AND-SIGNOFF.md](../programme/native-compiler/G0-OWNER-ACKNOWLEDGEMENT-AND-SIGNOFF.md), #875).
+  The [G1 action plan](../programme/native-compiler/G1-ACTION-PLAN.md) was adopted on
+  6 December with decisions D-G1-1 to D-G1-6.
+- Security design decisions of 2–7 December are recorded in their documents, listed in
+  [DESIGN-MAP.md, "Security platform programmes"](DESIGN-MAP.md#security-platform-programmes-december-2026):
+  among them ASD-Approved Cryptographic Algorithms only, MFA for every account, cookieless web
+  authentication, every input classified and untrusted, and the Schooner RFC decisions.
 - Agent working rules: the "Lanes" section of `CLAUDE.md` (and the identical `AGENTS.md`
   and `.github/copilot-instructions.md`), merged in #730.
 
@@ -59,12 +71,18 @@ proofs so far cover model compilers for a first subset of the language (expressi
 7. Kernel soundness and the bootstrap inside the logic.
 8. The native backend made the default.
 
-## Also merged on 1 December
+## Also merged since 1 December
 
 - #726: Shroud v0.6 assessment records that #70, #72 and #79 have merged.
 - #734: an AI blind relabel of the 588 hand-reviewed 2025 K0 CVEs, with the agreement rate.
   It is not the two-human relabel `tests/k0/README.md` requires.
 - #739: CI cancels superseded native-systematic runs on pull requests.
+- The native collector checks its own memory accesses, so a collector bug stops the program
+  (status 101) instead of corrupting memory, at a measured cost of about 18% on a native
+  self-compile.
+- #741: the design of end-to-end stage 2 (calls and divergence).
+- #894: the CWE atlas names the layer (language, runtime, stdlib, webserver, auth) that removes
+  each weakness.
 
 ## Not established
 

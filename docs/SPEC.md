@@ -58,6 +58,13 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
 - `sensitive struct Record { ... }`: fields of a sensitive struct can only be read or changed
   in protected functions, policies and tests, so every path to the data needs a grant (CWE-862).
   Values can be created and passed around anywhere.
+- `public struct Page { ... }` and `public enum Notice { ... }` record that a type's contents may
+  be served without authorisation (a page title, a product listing). Behind a public route the
+  fields of any other struct, and the payload and variant of any other enum that carries values,
+  can be reached only under a grant (R3, below). A public struct or enum, and everything it holds,
+  carries only data the program wrote itself (input labels, below). `public sensitive struct` is
+  refused. An enum without payloads (`enum Colour { Red, Green }`) is a plain value and needs no
+  declaration.
 - `opaque struct Vault { int secret; }` makes every field private to the defining
   source file. Only code in that module can read, write or initialise those fields; imported
   callers must obtain values through module-defined factories and use exported operations.
@@ -218,7 +225,7 @@ explicitly. Their meaning therefore never depends on precedence.
 | `validate_ident(t)` → `string?`, `validate_int(t)` → `int?` | validators: the safe ways out of `Tainted` |
 | `escape_html(t)` → `Html`, `escape_log(t)` → `LogText`, `escape_c(t)` → `string` | escapers. `escape_log()` may explicitly re-encode an existing contextual value (`Html`, `CsvText` or `LogText`) for terminal/log output. `escape_html()` output is safe in element text and in a quoted attribute value; joined to literal HTML in the same expression, it is an error (CWE-79) inside a tag outside a quoted value, in an event-handler (`on…`) or URL or style attribute (`href`, `src`, `action`, `style` and others), or inside `<script>`, `<style>` or a comment |
 | `trust(t, "justification")` → `string` | explicit escape hatch; always reported as an AUDIT warning |
-| `validate_path(t)` → `string?` | a relative path with no `.` or `..` segments (CWE-22) that does not begin with `-` (CWE-88) |
+| `validate_path(t)` → `string?` | a relative path with no `.` or `..` segments (CWE-22) that does not begin with `-` (CWE-88), each of whose segments names exactly the file it spells on every supported target. Refused segments: any beginning with `..` (`...`, `..namedfork`; CWE-32, 33, 72); any ending with `.` (CWE-42, 43); a Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `COM0`–`9`, `LPT0`–`9`, with or without an extension, in any case; CWE-66, 67); any beginning with `._` (AppleDouble); and any longer than 255 bytes. `.hidden`, `a..b`, `CONSOLE` and `LPT10` are accepted. Validation is not confinement: see STDLIB-V06 §2 |
 | `validate_range(t, min, max)` → `int?` | an integer within bounds (CWE-1284) |
 | `escape_csv(t)` → `CsvText` | one quoted CSV field, with formula leaders (including leading whitespace and supported full-width variants) neutralised (CWE-1236) |
 | `escape_json(t)` → `string` | the contents of a JSON string literal, without the quotes (CWE-116): `"` and `\` escaped; controls, DEL, `<`, `>`, `&`, U+2028 and U+2029 as `\uXXXX`, so the text is safe inside an HTML `<script>` too (CWE-79); valid UTF-8 kept; each invalid byte becomes U+FFFD, so the result is always valid JSON |
@@ -357,7 +364,45 @@ claimed to provide that property.
     parameters; every handler returns the same type;
   - `route ... public policy P ...` requires `P` to be a `public policy`, and its handler is
     unprotected and takes `P`'s parameters; a public policy on a route not marked public is an
-    error, so a route's openness is always visible where it is declared.
+    error, so a route's openness is always visible where it is declared (R1: every entry point
+    names a policy or says `public`;
+    [PROTECTED-BY-DEFAULT](architecture/PROTECTED-BY-DEFAULT.md)).
+- **Behind a public route** (R2, R3 and input labels; CWE-306 and CWE-862). A public route's handler
+  and loader run for anyone, without authentication, so through every function, method and policy
+  body they reach (`authorize` is followed into the policy):
+  - **R2, no critical effect without a grant (CWE-306).** They may call only builtins on an
+    allow-list of those safe without authentication: pure computation, reads, and output to the
+    program's own log. A builtin added later is refused until it is classified. Anything else,
+    such as `write_file`, `run` or `sql_query`, is reachable only inside a protected function whose
+    policy is not public; a grant of a public policy costs nothing, so such a function is walked into
+    like any other. A constant that is not a plain value is usable only through field reads,
+    indexing and read-only methods that end in a plain value, so no field, alias, parameter, return
+    value or method can change state that outlives the request: copy the fields you need into
+    locals. The loader meets the same rule, so it cannot hand the handler a reference to a constant.
+    The error is `error[CWE-306]`.
+  - **R3, data protected by default (CWE-862).** The fields of a struct can be read or changed only
+    under a grant unless it is a `public struct`, and a `match` on an enum that carries values reads
+    its payload and variant only under a grant unless it is a `public enum` (in a loader, the
+    request's own type is exempt). A public handler may return only public structs and public enums,
+    looked for through optionals, collections, enum payloads and public structs' fields. The walk
+    follows helpers, methods, constant initialisers and protected functions with a public policy; it
+    does not follow policies, and it stops at a protected function behind any other policy, which
+    holds a real grant.
+  - **Input labels (D1, CWE-862).** Every value from outside the program carries a label: the
+    current public request's own data, or everything else from outside (files, standard input,
+    command-line arguments, the display, secrets and every `Tainted` value). Values the program
+    writes itself carry none, and combining values takes the union. A public struct or public enum,
+    and everything it reaches, holds no labelled value (L1), and what a public route's handler
+    returns carries no label (L2), except that the request's own data may go back to that requester
+    (echo, David's decision of 7 December). The analysis is whole-program and alias-aware (points-to
+    sets over allocation sites, field by field, with summaries for collections), counts implicit
+    flows (a branch on labelled data labels what it encloses, and the whole function if the branch
+    can leave early; a function called under such a branch labels its heap writes), runs only for
+    programs with a public type or route, and refuses to compile if it does not reach a fixpoint
+    within 200 rounds.
+
+  Protected handlers already hold a grant, and code reached only from `main` or a test is not
+  affected (assumption A1: the operating system authenticates the user who runs `main`).
   The dispatch itself comes with the HTTP server (Topsail); until then routes are checked only.
 - Every non-public policy needs a test containing `assert_denied P(...)`. Without one it is a
   warning, and an error under `--release`.
@@ -371,6 +416,9 @@ claimed to provide that property.
   physical memory). Exceeding it stops the program with CWE-400.
 - Secrets are kept in their own memory and zeroed when collected (CWE-244).
 - String literals in known credential formats (payment, cloud, source-hosting and chat tokens, private keys) are rejected (CWE-798).
+  Comments are scanned too: a line or block comment holding a word of 12–256 bytes in one of those
+  formats, or a private key's armour (`-----BEGIN … PRIVATE KEY`), is `error[CWE-615]`; remove it,
+  and treat the credential as exposed.
 - Source nesting (expressions, statements, operator chains) is limited to 1,000 levels;
   deeper input is a compile error (CWE-674).
 - After a syntax error the compiler resumes at the next statement or declaration, so one run
