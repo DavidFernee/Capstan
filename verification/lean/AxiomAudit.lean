@@ -27,6 +27,7 @@ import CapstanVerification.NativeRegisterHeapBridge
 import CapstanVerification.InjectionChecker
 import CapstanVerification.InjectionSinks
 import CapstanVerification.InjectionValue
+import CapstanVerification.InjectionControl
 
 
 #print axioms CredentialConfinement.integrity_excludes_credentials
@@ -446,3 +447,8 @@ import CapstanVerification.InjectionValue
 -- Bounded marker result/certificate contract.
 #print axioms CapstanNativeBoundedMarker.certificateCheck_sound
 #print axioms CapstanNativeBoundedMarker.complete_result_is_certificate
+
+-- Injection provenance: control dependencies (implicit flows).
+#print axioms CapstanVerification.comparison_with_byte_marks_counter
+#print axioms CapstanVerification.steered_write_marks
+#print axioms CapstanVerification.length_bound_does_not_steer
