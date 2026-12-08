@@ -3927,6 +3927,35 @@ void rewrite_iface_calls(Mono m, Node d, Map<Type> env, Node n, int depth) {
     if (n.k == N_PARAM || n.k == N_DECL) {
         if (let t = n.ty) { env.set(n.s, t); }
     }
+    // `if (let x = opt)`: x has the optional's payload type.
+    if (n.k == N_IF && n.n == 1 && n.kids.len() > 0) {
+        if (let ot = generic_recv_type(m, env, n.kids[0])) {
+            if (ot.k == TY_OPT && ot.args.len() == 1) { env.set(n.s2, ot.args[0]); }
+        }
+    }
+    // `match (e) { case V(a, b) ... }` on a generic enum: a and b have V's field types.
+    if (n.k == N_MATCH && n.kids.len() > 0) {
+        if (let st = generic_recv_type(m, env, n.kids[0])) {
+            if (let ed = m.gstructs.get(st.name)) {
+                if (ed.k == N_ENUM) {
+                    List<string> en = type_param_names(ed);
+                    for (int c = 1; c < n.kids.len(); c += 1) {
+                        Node cs = n.kids[c];
+                        for (int v = 0; v < ed.kids.len(); v += 1) {
+                            Node vn = ed.kids[v];
+                            if (vn.k == N_VARIANT && vn.s == cs.s) {
+                                for (int b = 0; b < cs.kids.len() && b < vn.kids.len(); b += 1) {
+                                    if (cs.kids[b].k == N_PARAM && st.args.len() == en.len()) {
+                                        env.set(cs.kids[b].s, subst_type(ty_of(vn.kids[b]), en, st.args));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     for (int k = 0; k < n.kids.len(); k += 1) { rewrite_iface_calls(m, d, env, n.kids[k], depth + 1); }
     if (n.k != N_METHOD || n.kids.len() == 0) { return; }
     if (let rt = generic_recv_type(m, env, n.kids[0])) {
@@ -4351,8 +4380,13 @@ void infer_enum_value(Mono m, Node e, Node base, List<Type> payload, List<bool> 
                 }
             }
         }
-        // The variant's payload types can bind what the expected type did not.
-        for (int v = 0; v < d.kids.len() && ok; v += 1) {
+        // The variant's payload types can bind what the expected type did not. When the
+        // expected type already determines every parameter, the checker checks the payload.
+        bool all_from_expected = true;
+        for (int bb = 0; bb < bound.len(); bb += 1) {
+            if (!bound[bb]) { all_from_expected = false; }
+        }
+        for (int v = 0; v < d.kids.len() && ok && !all_from_expected; v += 1) {
             Node vn = d.kids[v];
             if (vn.k == N_VARIANT && vn.s == e.s) {
                 for (int f = 0; f < vn.kids.len() && f < payload.len() && ok; f += 1) {
@@ -4436,6 +4470,10 @@ Type? mono_expr(Mono m, MonoEnv env, Node e, Type? expected, int depth) {
         if (targs.len() == 0 && m.gfns.has(e.s)) { e.s = infer_call(m, e, ats, aknown, expected); }
         if (let fd = concrete_decl(m, e.s)) {
             if (fd.k == N_FN) { return ty_of(fd); }
+        }
+        // join(List<Tainted>, sep) is Tainted, like the checker's rule for it.
+        if (e.s == "join" && ats.len() > 0 && aknown[0] && ats[0].k == TY_LIST && ats[0].args.len() == 1 && ats[0].args[0].k == TY_TAINT) {
+            return mk_type(TY_TAINT);
         }
         return builtin_result(e.s);
     }
