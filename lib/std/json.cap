@@ -27,7 +27,7 @@
 // integer when there is one.
 
 // One JSON value.
-enum JsonValue {
+export enum JsonValue {
     Null,
     Bool(bool b),
     Number(Tainted text),
@@ -37,19 +37,19 @@ enum JsonValue {
 }
 
 // One member of an object, in source order.
-struct JsonMember {
+export struct JsonMember {
     Tainted name;
     JsonValue value;
 }
 
 // Why parsing stopped, and where (a byte offset into the input).
-struct JsonError {
+export struct JsonError {
     int offset;
     string reason;
 }
 
 // The limits a parse runs under. Every field must be at least 1.
-struct JsonLimits {
+export struct JsonLimits {
     int max_bytes;
     int max_depth;
     int max_values;
@@ -60,7 +60,7 @@ const int JV_HARD_MAX_BYTES = 1073741824;
 const int JV_HARD_MAX_DEPTH = 512;
 
 // The default limits: 1 MiB of input, nesting 64 deep, 100,000 values, 1 MiB per string.
-JsonLimits jv_limits() {
+export JsonLimits jv_limits() {
     return new JsonLimits{max_bytes: 1048576, max_depth: 64, max_values: 100000, max_string: 1048576};
 }
 
@@ -303,7 +303,7 @@ private Result < JsonValue, JsonError > jv_object(JvCursor c, int depth) {
 }
 
 // Parses t as exactly one JSON value, surrounded by optional whitespace, under limits.
-Result < JsonValue, JsonError > jv_parse(Tainted t, JsonLimits limits) {
+export Result < JsonValue, JsonError > jv_parse(Tainted t, JsonLimits limits) {
     JvCursor c = new JvCursor{src: t, p: 0, values: 0, lim: limits};
     if (limits.max_bytes < 1 || limits.max_bytes > JV_HARD_MAX_BYTES || limits.max_depth < 1
         || limits.max_depth > JV_HARD_MAX_DEPTH || limits.max_values < 1 || limits.max_values > COLL_MAX_CAPACITY
@@ -321,7 +321,7 @@ Result < JsonValue, JsonError > jv_parse(Tainted t, JsonLimits limits) {
 }
 
 // The value of v's member named name, if v is an object that has one.
-JsonValue? jv_get(JsonValue v, Tainted name) {
+export JsonValue? jv_get(JsonValue v, Tainted name) {
     match (v) {
         case Obj(members) {
             for (int i = 0; i < members.len(); i += 1) {
@@ -335,7 +335,7 @@ JsonValue? jv_get(JsonValue v, Tainted name) {
 
 // v as an int if it is a number written as a canonical integer (no fraction or exponent, no
 // leading zeros) within int range; otherwise none.
-int? jv_as_int(JsonValue v) {
+export int? jv_as_int(JsonValue v) {
     match (v) {
         case Number(text) { return validate_int(text); }
         else { return none; }
@@ -376,7 +376,7 @@ private void jv_emit(JsonValue v, List<Tainted> out) {
 
 // Compact JSON text for v: members in order, strings escaped as escape_json escapes them.
 // Tainted, because v's strings and numbers usually came from untrusted input.
-Tainted jv_write(JsonValue v) {
+export Tainted jv_write(JsonValue v) {
     List<Tainted> out = new List<Tainted>();
     jv_emit(v, out);
     return join(out, "");
