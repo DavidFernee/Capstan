@@ -31,7 +31,7 @@ def main():
         source = root / "fixture.cap"
         helper = root / "helper.cap"
         out = root / "program"
-        helper.write_text("struct Item { int value; }\nint get(Item x) { return x.value; }\n")
+        helper.write_text("export struct Item { int value; }\nexport int get(Item x) { return x.value; }\n")
         source.write_text('import "helper.cap";\nint main() { Item x = new Item{value: 42}; return get(x); }\n')
         p = run(root, cli, out, "fixture.cap")
         assert p.returncode == 0, p.stdout.decode(errors="replace")
@@ -49,7 +49,8 @@ def main():
 
         # Exercise the production layouts and functions with all six Diag fields observable.
         ast = (repo / "compiler/ast.cap").read_text()
-        declarations = ast[ast.index("struct Diag {"):ast.index("void error_at(")]
+        # Start at the beginning of Diag's line, so its `export` comes too.
+        declarations = ast[ast.rindex("\n", 0, ast.index("struct Diag {")) + 1:ast.index("void error_at(")]
         source.write_text(declarations + """
 int main() {
     Ctx c = new Ctx{files: new List<string>(), sources: new List<Tainted>(), diags: new List<Diag>(), release: false, strict: true, keep_checks: false, seachest_tests: false};

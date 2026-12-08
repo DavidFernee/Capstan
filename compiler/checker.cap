@@ -5,7 +5,7 @@
 
 const int MAX_GRANT_OBJECT_ROLES = 8;
 
-struct Checker {
+export struct Checker {
     Ctx ctx;
     bool net_ipv4;          // capstanc --net-ipv4: the IPv4 network family exists in this build
     Map<Node> structs;
@@ -31,7 +31,7 @@ struct Checker {
     List<Node> held;            // K1.2: paths whose lock is held (enclosing locking blocks)
 }
 
-Type ty_of(Node n) {
+export Type ty_of(Node n) {
     if (let t = n.ty) { return t; }
     return mk_type(TY_ERR);
 }
@@ -93,7 +93,7 @@ void declare_param(Checker c, Node at, string name, Type t) {
     c.used[c.depth - 1].set(name, 1);
 }
 
-void declare(Checker c, Node at, string name, Type t) {
+export void declare(Checker c, Node at, string name, Type t) {
     if (let _prev = find_local(c, name)) {
         error_at(c.ctx, at, "CAP-SHADOW", "'" + name + "' is already declared in an enclosing scope; shadowing is not allowed");
         return;
@@ -130,7 +130,7 @@ void normalise_node(Checker c, Node n) {
     }
 }
 
-List<string> type_names(Checker c) {
+export List<string> type_names(Checker c) {
     List<string> out = c.structs.keys();
     List<string> en = c.enums.keys();
     for (int i = 0; i < en.len(); i += 1) { out.push(en[i]); }
@@ -176,7 +176,7 @@ bool contains_grant(Type t) {
     return false;
 }
 
-void mismatch(Checker c, Node at, Type from, Type to, string where) {
+export void mismatch(Checker c, Node at, Type from, Type to, string where) {
     if (from.k == TY_TAINT && is_contextual_text(to)) {
         error_at(c.ctx, at, "CWE-20", "untrusted input must pass through the matching context escaper before " + where);
     } else if (from.k == TY_TAINT && to.k == TY_STR) {
@@ -284,7 +284,7 @@ Node? field_decl(Checker c, string sname, string fname) {
     return none;
 }
 
-Type? field_type(Checker c, string sname, string fname) {
+export Type? field_type(Checker c, string sname, string fname) {
     if (let fd = field_decl(c, sname, fname)) { return ty_of(fd); }
     return none;
 }
@@ -2038,7 +2038,7 @@ bool path_in_dir(string raw, string dir) {
 
 // path with "." segments dropped and each ".." removing the segment before it, so
 // "lib/seachest/../../x.cap" is "x.cap". Leading ".." segments that remove nothing stay.
-string normal_path(string path) {
+export string normal_path(string path) {
     List<string> segs = new List<string>();
     int from = 0;
     for (int i = 0; i <= path.len(); i += 1) {
@@ -2061,7 +2061,7 @@ string normal_path(string path) {
 
 // True for a source file in Seachest's directory, lib/seachest/ (the path as given on the
 // command line or reached by import).
-bool path_in_seachest(string path) {
+export bool path_in_seachest(string path) {
     return path_in_dir(path, "lib/seachest/");
 }
 
@@ -2070,14 +2070,14 @@ bool path_in_seachest(string path) {
 // rules (CWE-916, CWE-532, ...); only code generation calls the function. A call resolves
 // to the program's own function of the same name when it declares one (the checker checks
 // it against that function), so code generation lowers to Seachest only when it does not.
-string seachest_builtin_fn(string f) {
+export string seachest_builtin_fn(string f) {
     if (f == "hash" || f == "hash_verify" || f == "hash_password" || f == "verify_password" || f == "needs_rehash") { return "seachest_builtin_" + f; }
     return "";
 }
 
 // The part of path, normalised (".." and "." resolved, as path_in_seachest matches it),
 // after its last "lib/seachest/": the name of the file within Seachest.
-string seachest_rel(string raw) {
+export string seachest_rel(string raw) {
     string path = normal_path(raw);
     string dir = "lib/seachest/";
     int cut = 0;
@@ -3327,7 +3327,7 @@ void check_policy(Checker c, Node p) {
 
 // ---- declarations -------------------------------------------------------------
 
-Checker new_checker(Ctx ctx) {
+export Checker new_checker(Ctx ctx) {
     return new Checker{
         ctx: ctx, net_ipv4: false, structs: new Map<Node>(), fns: new Map<Node>(), policies: new Map<Node>(),
         policy_ids: new Map<int>(), consts: new Map<Node>(), const_types: new Map<Type>(),
@@ -3338,7 +3338,7 @@ Checker new_checker(Ctx ctx) {
     };
 }
 
-bool taken(Checker c, string name) {
+export bool taken(Checker c, string name) {
     return c.structs.has(name) || c.fns.has(name) || c.policies.has(name) || c.consts.has(name) || c.enums.has(name);
 }
 
@@ -3471,6 +3471,122 @@ void check_fn(Checker c, Node f) {
     }
 }
 
+// ---- module visibility (V0.5-DESIGN.md section 6) ---------------------------------
+// Each source file is a module. A top-level declaration (struct, enum, interface, function,
+// constant, policy) is private to its file unless marked `export`; `private` may be written to
+// make that visible. Every reference from another file, by type, call, `new`, constant, enum
+// value, policy (`authorize`, `protected(...)`, `Grant<...>`, routes, tests) or interface
+// (constraints, impls), needs an exported declaration, and an exported declaration may not
+// expose a private type in its signature, fields or payloads. Checked on the declarations as
+// written, before instantiation, so a generic used with another file's private type is fine.
+// Seachest keeps its own, stricter boundary (only api.cap is visible), checked elsewhere.
+
+bool is_exported(Node d) {
+    return d.binding_id == EXPORTED;
+}
+
+bool visible_from(Ctx ctx, Node decl, int use_file) {
+    if (decl.file < 0 || use_file < 0 || decl.file == use_file || is_exported(decl)) { return true; }
+    if (decl.file < ctx.files.len() && path_in_seachest(ctx.files[decl.file])) { return true; }
+    return false;
+}
+
+void need_visible(Ctx ctx, Map<Node> named, string name, Node at, string kind) {
+    if (let d = named.get(name)) {
+        if (!visible_from(ctx, d, at.file)) {
+            error_at(ctx, at, "CAP-PRIVATE", kind + " '" + name + "' is private to " + ctx.files[d.file] + "; mark its declaration `export` to use it from another file");
+        }
+    }
+}
+
+void vis_type(Ctx ctx, Map<Node> named, Type t, Node at, int depth) {
+    if (depth > 64) { return; }
+    if (t.k == TY_STRUCT || t.k == TY_ENUM) { need_visible(ctx, named, t.name, at, "type"); }
+    if (t.k == TY_GRANT) { need_visible(ctx, named, t.name, at, "policy"); }
+    for (int i = 0; i < t.args.len(); i += 1) { vis_type(ctx, named, t.args[i], at, depth + 1); }
+}
+
+void vis_node(Ctx ctx, Map<Node> named, Node n, int depth) {
+    if (depth > 10000) { return; }
+    if (let t = n.ty) { vis_type(ctx, named, t, n, 0); }
+    if (n.k == N_CALL) { need_visible(ctx, named, n.s, n, "function"); }
+    if (n.k == N_NEW) { need_visible(ctx, named, n.s, n, "struct"); }
+    if (n.k == N_AUTHORIZE || n.k == N_ASSERT_DENIED || n.k == N_ASSERT_GRANTED) { need_visible(ctx, named, n.s, n, "policy"); }
+    if (n.k == N_VAR) {
+        if (let d = named.get(n.s)) {
+            if (d.k == N_CONST) { need_visible(ctx, named, n.s, n, "constant"); }
+            if (d.k == N_ENUM) { need_visible(ctx, named, n.s, n, "enum"); }
+        }
+    }
+    if (n.k == N_FN && n.s2 != "") { need_visible(ctx, named, n.s2, n, "policy"); }
+    if (n.k == N_IMPL) { need_visible(ctx, named, n.s, n, "interface"); }
+    if (n.k == N_ROUTE) {
+        for (int r = 0; r < n.kids.len(); r += 1) { need_visible(ctx, named, n.kids[r].s, n.kids[r], "route target"); }
+    }
+    for (int k = 0; k < n.kids.len(); k += 1) { vis_node(ctx, named, n.kids[k], depth + 1); }
+}
+
+// A private type named in an exported declaration's signature would leak through it.
+void vis_exposed_type(Ctx ctx, Map<Node> named, Node owner, Type t, Node at, int depth) {
+    if (depth > 64) { return; }
+    if (t.k == TY_STRUCT || t.k == TY_ENUM) {
+        if (let d = named.get(t.name)) {
+            if (d.file == owner.file && !is_exported(d) && (d.k == N_STRUCT || d.k == N_ENUM)
+                && !(d.file < ctx.files.len() && path_in_seachest(ctx.files[d.file]))) {
+                error_at(ctx, at, "CAP-PRIVATE", "exported '" + owner.s + "' exposes the private type '" + t.name + "'; export it too, or keep '" + owner.s + "' private");
+            }
+        }
+    }
+    for (int i = 0; i < t.args.len(); i += 1) { vis_exposed_type(ctx, named, owner, t.args[i], at, depth + 1); }
+}
+
+void vis_exposure(Ctx ctx, Map<Node> named, Node d) {
+    if (!is_exported(d)) { return; }
+    if (d.k == N_FN || d.k == N_POLICY || d.k == N_CONST) {
+        if (let rt = d.ty) { vis_exposed_type(ctx, named, d, rt, d, 0); }
+        for (int i = 0; i < d.n && i < d.kids.len(); i += 1) {
+            if (let pt = d.kids[i].ty) { vis_exposed_type(ctx, named, d, pt, d.kids[i], 0); }
+        }
+    }
+    if (d.k == N_STRUCT) {
+        for (int f = 0; f < d.kids.len(); f += 1) {
+            if (d.kids[f].k == N_FIELD) {
+                if (let ft = d.kids[f].ty) { vis_exposed_type(ctx, named, d, ft, d.kids[f], 0); }
+            }
+        }
+    }
+    if (d.k == N_ENUM) {
+        for (int v = 0; v < d.kids.len(); v += 1) {
+            for (int f2 = 0; f2 < d.kids[v].kids.len(); f2 += 1) {
+                if (let vt = d.kids[v].kids[f2].ty) { vis_exposed_type(ctx, named, d, vt, d.kids[v].kids[f2], 0); }
+            }
+        }
+    }
+    if (d.k == N_INTERFACE) {
+        for (int s = 0; s < d.kids.len(); s += 1) {
+            if (d.kids[s].k == N_FN) {
+                if (let st = d.kids[s].ty) { vis_exposed_type(ctx, named, d, st, d.kids[s], 0); }
+                for (int p = 0; p < d.kids[s].n; p += 1) {
+                    if (let spt = d.kids[s].kids[p].ty) { vis_exposed_type(ctx, named, d, spt, d.kids[s].kids[p], 0); }
+                }
+            }
+        }
+    }
+}
+
+void check_visibility(Ctx ctx, List<Node> decls) {
+    Map<Node> named = new Map<Node>();
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node d = decls[i];
+        bool named_decl = d.k == N_STRUCT || d.k == N_ENUM || d.k == N_FN || d.k == N_CONST || d.k == N_POLICY || d.k == N_INTERFACE;
+        if (named_decl && d.s != "" && !named.has(d.s)) { named.set(d.s, d); }
+    }
+    for (int j = 0; j < decls.len(); j += 1) {
+        vis_node(ctx, named, decls[j], 0);
+        vis_exposure(ctx, named, decls[j]);
+    }
+}
+
 // ---- generics: monomorphisation -------------------------------------------------
 // Generic structs and functions are instantiated, before any other check, into ordinary
 // declarations named after their type arguments: `Box<int>` becomes struct `Box__int`, its
@@ -3486,7 +3602,7 @@ const int MAX_INSTANCES_PER_GENERIC = 256;
 const int MAX_GENERIC_INSTANCES = 4096;
 const int MAX_GENERIC_DEPTH = 32;
 
-struct Mono {
+export struct Mono {
     Ctx ctx;
     Map<Node> gstructs;          // generic struct and enum name -> declaration
     Map<Node> gfns;              // generic function (and generic-struct method) name -> declaration
@@ -3585,6 +3701,7 @@ Node subst_node(Mono m, Node n, List<string> names, List<Type> args) {
     out.s3 = n.s3;
     out.n = n.n;
     out.col = n.col;
+    if (n.binding_id == EXPORTED) { out.binding_id = EXPORTED; }
     if (let t = n.ty) { out.ty = subst_type(t, names, args); }
     if (n.k == N_NEW || n.k == N_CALL) {
         for (int i = 0; i < names.len(); i += 1) {
@@ -4382,7 +4499,7 @@ bool same_type(Mono m, Type a, Type b) {
 }
 
 // Bind names in `pattern` by matching it against `actual`; false on a conflict.
-bool unify(Mono m, Type pattern, Type actual, List<string> names, List<Type> vals, List<bool> bound, int depth) {
+export bool unify(Mono m, Type pattern, Type actual, List<string> names, List<Type> vals, List<bool> bound, int depth) {
     if (depth > 32) { return false; }
     if (pattern.k == TY_STRUCT && pattern.args.len() == 0) {
         for (int i = 0; i < names.len(); i += 1) {
@@ -4926,8 +5043,10 @@ string display_names(string msg, Map<string> display) {
     return out + msg.slice(start, msg.len());
 }
 
-void check_program(Checker c, List<Node> decls, bool need_main) {
+export void check_program(Checker c, List<Node> decls, bool need_main) {
     int first = c.ctx.diags.len();
+    check_visibility(c.ctx, decls);
+    if (error_count(c.ctx) > 0) { return; }
     MonoResult mr = monomorphise(c.ctx, decls);
     if (error_count(c.ctx) == 0) { check_concrete(c, decls, need_main); }
     if (mr.display.keys().len() > 0) {
@@ -5094,7 +5213,7 @@ const int LIN_GONE = 2;       // released or moved
 const int LIN_BORROWED = 3;   // a method's receiver: usable, never released here
 const int LIN_REPORTED = 4;   // inconsistent; already reported, no further errors
 
-struct Lin {
+export struct Lin {
     Checker c;
     Map<int> st;               // binding id -> state, for linear bindings in scope
     Map<Node> decl;            // binding id -> declaring node
@@ -7437,7 +7556,7 @@ void check_access(Checker c, List<Node> decls) {
 // derived values, function return values and integer parameters (inter-procedurally,
 // to a fixpoint). Not tracked: information carried only by control flow.
 
-struct FlowSummary {
+export struct FlowSummary {
     bool returns_derived;
     List<bool> param_to_return;
     List<bool> param_to_sink;
@@ -7445,7 +7564,7 @@ struct FlowSummary {
 
 const int MAX_FLOW_PATHS = 4096;
 
-struct Flow {
+export struct Flow {
     Map<int> paths;                 // typed access-path key -> may-derived fact
     int path_count;
     bool exhausted;
@@ -7522,7 +7641,7 @@ bool derived(Flow f, Node e) {
     return false;
 }
 
-string binding_path(int binding_id) {
+export string binding_path(int binding_id) {
     if (binding_id <= 0) { return ""; }
     return int_to_str(binding_id);
 }
@@ -7633,7 +7752,7 @@ void mark_child(Flow f, Node base, string selector) {
     if (parent != "") { mark_key(f, parent + selector); }
 }
 
-void sink(Flow f, Node at) {
+export void sink(Flow f, Node at) {
     f.sinks = true;
     if (f.report) {
         error_at(f.ctx, at, "CWE-20", "char_str() rebuilds text from bytes of untrusted input, which removes its Tainted marking; slice the Tainted value instead and validate or escape it");

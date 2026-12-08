@@ -29,7 +29,7 @@ const int UTF8_MAX_SCALAR = 0x10FFFF;
 // U+FFFD REPLACEMENT CHARACTER, used only by utf8_scrub.
 const int UTF8_REPLACEMENT = 0xFFFD;
 // The largest max_scalars a decode may ask for: 2^24 scalars, 128 MiB as List<int>.
-const int UTF8_MAX_DECODE = 16777216;
+export const int UTF8_MAX_DECODE = 16777216;
 
 // The length of the well-formed sequence that starts at byte i of t, or 0 if no well-formed
 // sequence starts there. i must be in range.
@@ -117,7 +117,7 @@ private int utf8_value_at(Tainted t, int i, int len) {
 
 // The byte offset of the first ill-formed sequence in t, or -1 if t is entirely well-formed
 // UTF-8 (the empty string is).
-int utf8_error_offset(Tainted t) {
+export int utf8_error_offset(Tainted t) {
     int i = 0;
     int n = t.len();
     while (i < n) {
@@ -129,13 +129,13 @@ int utf8_error_offset(Tainted t) {
 }
 
 // Whether t is entirely well-formed UTF-8.
-bool utf8_is_valid(Tainted t) { return utf8_error_offset(t) == -1; }
+export bool utf8_is_valid(Tainted t) { return utf8_error_offset(t) == -1; }
 
 // Whether trusted text s is well-formed UTF-8 (a program's own text can be ill-formed too).
-bool utf8_is_valid_text(string s) { return utf8_error_offset(taint(s)) == -1; }
+export bool utf8_is_valid_text(string s) { return utf8_error_offset(taint(s)) == -1; }
 
 // The number of scalar values in t, or -1 if t is not well-formed UTF-8.
-int utf8_count(Tainted t) {
+export int utf8_count(Tainted t) {
     int i = 0;
     int c = 0;
     int n = t.len();
@@ -151,7 +151,7 @@ int utf8_count(Tainted t) {
 // The scalar values of t, or none if t is not well-formed UTF-8 or holds more than max_scalars
 // of them. A limit is required, so an unbounded decode is not expressible (CWE-789); a
 // max_scalars outside 0..UTF8_MAX_DECODE decodes nothing and gives none (fail closed).
-List<int>? utf8_decode_scalars(Tainted t, int max_scalars) {
+export List<int>? utf8_decode_scalars(Tainted t, int max_scalars) {
     if (max_scalars < 0 || max_scalars > UTF8_MAX_DECODE) { return none; }
     List<int> out = new List<int>();
     int i = 0;
@@ -167,13 +167,13 @@ List<int>? utf8_decode_scalars(Tainted t, int max_scalars) {
 }
 
 // Whether v is a Unicode scalar value: 0..U+10FFFF, excluding the surrogates U+D800..U+DFFF.
-bool utf8_is_scalar(int v) {
+export bool utf8_is_scalar(int v) {
     if (v < 0 || v > UTF8_MAX_SCALAR) { return false; }
     return v < 0xD800 || v > 0xDFFF;
 }
 
 // The number of bytes UTF-8 uses for scalar v (1..4), or 0 if v is not a scalar value.
-int utf8_width(int v) {
+export int utf8_width(int v) {
     if (!utf8_is_scalar(v)) { return 0; }
     if (v < 0x80) { return 1; }
     if (v < 0x800) { return 2; }
@@ -183,7 +183,7 @@ int utf8_width(int v) {
 
 // The UTF-8 encoding of scalar v, or none if v is not a scalar value. The result is Tainted:
 // scalars are often decoded from untrusted input, and encoding must not launder them.
-Tainted? utf8_encode_scalar(int v) {
+export Tainted? utf8_encode_scalar(int v) {
     int w = utf8_width(v);
     if (w == 0) { return none; }
     if (w == 1) { return taint_char(v); }
@@ -200,7 +200,7 @@ Tainted? utf8_encode_scalar(int v) {
 
 // The UTF-8 encoding of every scalar in vs, in order, or none if any element is not a scalar
 // value. The result is Tainted (see utf8_encode_scalar).
-Tainted? utf8_encode(List<int> vs) {
+export Tainted? utf8_encode(List<int> vs) {
     List<Tainted> parts = new List<Tainted>();
     for (int i = 0; i < vs.len(); i += 1) {
         if (let e = utf8_encode_scalar(vs[i])) {
@@ -216,7 +216,7 @@ Tainted? utf8_encode(List<int> vs) {
 // result is always well-formed UTF-8. This is the explicit, named replacement STDLIB-V06 §2.4
 // asks for; it keeps the input's untrusted provenance. Matches WHATWG's and Python's
 // errors="replace" decoding.
-Tainted utf8_scrub(Tainted t) {
+export Tainted utf8_scrub(Tainted t) {
     if (utf8_error_offset(t) == -1) { return t; }
     List<Tainted> parts = new List<Tainted>();
     Tainted fffd = taint_char(0xEF) + taint_char(0xBF) + taint_char(0xBD);
@@ -241,7 +241,7 @@ Tainted utf8_scrub(Tainted t) {
 // The largest offset o <= i at which a scalar value of well-formed t begins (or the end), so
 // that t.slice(0, o) is still well-formed. i is clamped to 0..t.len(). For ill-formed t the
 // result is a sequence boundary of its well-formed prefix only; validate first.
-int utf8_floor_boundary(Tainted t, int i) {
+export int utf8_floor_boundary(Tainted t, int i) {
     int n = t.len();
     int j = i;
     if (j < 0) { j = 0; }
@@ -260,7 +260,7 @@ int utf8_floor_boundary(Tainted t, int i) {
 // The longest prefix of well-formed t that is at most max_bytes long and does not split a
 // scalar value, or none if t is not well-formed UTF-8 or max_bytes is negative. For fitting
 // untrusted text into a byte budget without producing a broken sequence.
-Tainted? utf8_truncate(Tainted t, int max_bytes) {
+export Tainted? utf8_truncate(Tainted t, int max_bytes) {
     if (max_bytes < 0) { return none; }
     if (utf8_error_offset(t) != -1) { return none; }
     if (t.len() <= max_bytes) { return t; }

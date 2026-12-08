@@ -21,15 +21,15 @@ const int MAX_FONT_TABLES = 1024;                    // bound directory validati
 const int MAX_GLYPH_POINTS = 4096;
 const int MAX_COMPOSITE_DEPTH = 8;
 const int MAX_COMPOSITE_PARTS = 64;
-const int MAX_GLYPH_POINTS_TOTAL = 16384;            // across all components of one glyph
-const int MAX_COMPOSITE_COMPONENTS_TOTAL = 256;      // across all nesting levels
+export const int MAX_GLYPH_POINTS_TOTAL = 16384;            // across all components of one glyph
+export const int MAX_COMPOSITE_COMPONENTS_TOTAL = 256;      // across all nesting levels
 const int MAX_CACHED_GLYPHS = 4096;                  // rasterised glyphs kept per font
 const int MAX_GLYPH_MASK_PIXELS = 262144;            // at most 256K alpha pixels in one glyph
-const int MAX_CACHED_GLYPH_PIXELS = 1048576;         // aggregate alpha pixels per font
+export const int MAX_CACHED_GLYPH_PIXELS = 1048576;         // aggregate alpha pixels per font
 
 // Keep the original Tainted byte string as backing storage. Expanding a 32 MiB
 // font into List<int> would amplify its live representation by roughly 8x.
-struct FontReader {
+export struct FontReader {
     Tainted b;
     bool ok;
 
@@ -52,7 +52,7 @@ struct FontReader {
     int u32(int at) { return (self.u16(at) << 16) | self.u16(at + 2); }
 }
 
-struct Font {
+export struct Font {
     FontReader r;
     int units_per_em;
     int ascent;             // font units, positive up
@@ -85,7 +85,7 @@ struct Font {
 
 // One rasterised glyph: an alpha mask whose top-left pixel is at (left, top)
 // relative to the pen position on the baseline.
-struct GlyphMask {
+export struct GlyphMask {
     int left;
     int top;
     int w;
@@ -93,23 +93,23 @@ struct GlyphMask {
     List<int> alpha;
 }
 
-bool glyph_points_fit(int remaining, int requested) {
+export bool glyph_points_fit(int remaining, int requested) {
     return remaining >= 0 && requested >= 0 && requested <= remaining;
 }
 
-bool glyph_component_available(int remaining) { return remaining > 0; }
+export bool glyph_component_available(int remaining) { return remaining > 0; }
 
-bool glyph_mask_size_valid(int w, int h) {
+export bool glyph_mask_size_valid(int w, int h) {
     if (w < 1 || h < 1) { return false; }
     return w <= MAX_GLYPH_MASK_PIXELS / h;
 }
 
-bool glyph_cache_fits(int current, int added) {
+export bool glyph_cache_fits(int current, int added) {
     if (current < 0 || added < 0 || current > MAX_CACHED_GLYPH_PIXELS) { return false; }
     return added <= MAX_CACHED_GLYPH_PIXELS - current;
 }
 
-int tag_of(string t) { return (t.at(0) << 24) | (t.at(1) << 16) | (t.at(2) << 8) | t.at(3); }
+export int tag_of(string t) { return (t.at(0) << 24) | (t.at(1) << 16) | (t.at(2) << 8) | t.at(3); }
 
 // Offset of table `tag`, checked to lie within the file with at least `min_len`
 // bytes, or -1. Its length goes to lens[0].
@@ -132,7 +132,7 @@ int find_table(FontReader r, string tag, int min_len, List<int> lens) {
 // Validate the complete sfnt directory before trusting any individual table.
 // Duplicate tags and overlapping/out-of-directory table ranges are ambiguous and
 // rejected. The table-count cap bounds the pairwise overlap check.
-bool font_directory_valid(FontReader r) {
+export bool font_directory_valid(FontReader r) {
     if (r.b.len() < 12) { return false; }
     int count = r.u16(4);
     if (count > MAX_FONT_TABLES || count > (r.b.len() - 12) / 16) { return false; }
@@ -159,7 +159,7 @@ bool font_directory_valid(FontReader r) {
 
 // A nested range must belong to its declared parent table, not merely to the
 // complete font file. Subtraction-based checks avoid overflowing offset + length.
-bool font_span_fits(int start, int length, int at, int needed) {
+export bool font_span_fits(int start, int length, int at, int needed) {
     if (start < 0 || length < 0 || at < start || needed < 0) { return false; }
     int relative = at - start;
     return relative <= length && needed <= length - relative;
@@ -190,7 +190,7 @@ int cmap_subtable_length(FontReader r, int cmap, int cmap_len, int at, int forma
     return 0;
 }
 
-Font? font_load(Tainted data) {
+export Font? font_load(Tainted data) {
     if (data.len() < 12 || data.len() > MAX_FONT_BYTES) { return none; }
     FontReader r = new FontReader{b: data, ok: true};
     int version = r.u32(0);
@@ -267,7 +267,7 @@ Font? font_load(Tainted data) {
 }
 
 // The glyph for code point cp, or 0 (the font's "missing" glyph).
-int glyph_index(Font f, int cp) {
+export int glyph_index(Font f, int cp) {
     FontReader r = f.r;
     int at = f.cmap_at;
     if (f.cmap_format == 12) {
@@ -319,7 +319,7 @@ int checked_glyph(Font f, int g) {
 }
 
 // Advance width of glyph g, in font units.
-int advance_units(Font f, int g) {
+export int advance_units(Font f, int g) {
     if (g < 0 || g >= f.num_glyphs) { f.r.ok = false; return 0; }
     int m = int_min(g, f.num_hmetrics - 1);
     int at = f.t_hmtx + 4 * m;
@@ -329,7 +329,7 @@ int advance_units(Font f, int g) {
 
 // Left side bearing of glyph g, in font units. The final numGlyphs-numHMetrics
 // values follow the long metrics as signed 16-bit entries.
-int bearing_units(Font f, int g) {
+export int bearing_units(Font f, int g) {
     if (g < 0 || g >= f.num_glyphs) { f.r.ok = false; return 0; }
     int at = f.t_hmtx + 2;
     if (g < f.num_hmetrics) {
@@ -360,14 +360,14 @@ int glyph_start(Font f, int g) {
 // the origin at (ox, oy) in FX and y pointing down. The transform (a, b, c, d) in
 // 1/16384 units (F2Dot14) and offset (dx, dy) in font units apply first, for parts of
 // composite glyphs. Returns false if the glyph is damaged.
-bool glyph_outline(Font f, int g, Path p, int num, int den, int ox, int oy, List<int> m, int depth) {
+export bool glyph_outline(Font f, int g, Path p, int num, int den, int ox, int oy, List<int> m, int depth) {
     List<int> budget = new List<int>();
     budget.push(MAX_GLYPH_POINTS_TOTAL);
     budget.push(MAX_COMPOSITE_COMPONENTS_TOTAL);
     return glyph_outline_budgeted(f, g, p, num, den, ox, oy, m, depth, budget);
 }
 
-bool glyph_outline_budgeted(Font f, int g, Path p, int num, int den, int ox, int oy, List<int> m, int depth, List<int> budget) {
+export bool glyph_outline_budgeted(Font f, int g, Path p, int num, int den, int ox, int oy, List<int> m, int depth, List<int> budget) {
     if (g < 0 || g >= f.num_glyphs || depth > MAX_COMPOSITE_DEPTH) { return false; }
     FontReader r = f.r;
     int start = glyph_start(f, g);
@@ -507,7 +507,7 @@ void emit_contour(Path p, List<int> px, List<int> py, List<int> flags, int first
 // Resolve TrueType component translation semantics. A scaled offset is
 // transformed by the component's F2Dot14 matrix; an unscaled/default offset is
 // preserved and is transformed only by the containing glyph's parent matrix.
-List<int> component_offset(int dx, int dy, int a, int b, int c, int d, bool scaled) {
+export List<int> component_offset(int dx, int dy, int a, int b, int c, int d, bool scaled) {
     if (scaled) {
         int next_dx = (a * dx + c * dy) / 16384;
         int next_dy = (b * dx + d * dy) / 16384;
@@ -521,7 +521,7 @@ List<int> component_offset(int dx, int dy, int a, int b, int c, int d, bool scal
 }
 
 // Compose the current F2Dot14 linear transform with one composite component.
-List<int> compose_matrix(List<int> m, int a, int b, int c, int d) {
+export List<int> compose_matrix(List<int> m, int a, int b, int c, int d) {
     List<int> next = new List<int>();
     next.push((m[0] * a + m[2] * b) / 16384);
     next.push((m[1] * a + m[3] * b) / 16384);
@@ -627,7 +627,7 @@ bool composite_outline(Font f, int at, int limit, Path p, int num, int den, int 
     return r.ok && pos <= limit;
 }
 
-List<int> identity_transform() {
+export List<int> identity_transform() {
     List<int> m = new List<int>();
     m.push(16384); m.push(0); m.push(0); m.push(16384); m.push(0); m.push(0);
     return m;
@@ -636,16 +636,16 @@ List<int> identity_transform() {
 // ---- metrics in FX at a given size ----------------------------------------------------
 // `size` is the em size in FX (16 px text is fx(16)).
 
-int font_ascent(Font f, int size) { return mul_div(f.ascent, size, f.units_per_em); }
-int font_descent(Font f, int size) { return mul_div(-f.descent, size, f.units_per_em); }
-int font_line_height(Font f, int size) { return mul_div(f.ascent - f.descent + f.line_gap, size, f.units_per_em); }
-int glyph_advance(Font f, int g, int size) { return mul_div(advance_units(f, g), size, f.units_per_em); }
+export int font_ascent(Font f, int size) { return mul_div(f.ascent, size, f.units_per_em); }
+export int font_descent(Font f, int size) { return mul_div(-f.descent, size, f.units_per_em); }
+export int font_line_height(Font f, int size) { return mul_div(f.ascent - f.descent + f.line_gap, size, f.units_per_em); }
+export int glyph_advance(Font f, int g, int size) { return mul_div(advance_units(f, g), size, f.units_per_em); }
 
 // ---- glyph masks ---------------------------------------------------------------------
 
 // Pens are positioned to a quarter of a pixel horizontally and whole pixels
 // vertically; each of the four horizontal phases is cached separately.
-GlyphMask glyph_mask(Font f, int g, int size, int phase) {
+export GlyphMask glyph_mask(Font f, int g, int size, int phase) {
     string key = $"{g}:{size}:{phase}";
     if (let hit = f.cache.get(key)) { return hit; }
     Path p = new_path();

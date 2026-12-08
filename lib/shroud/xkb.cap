@@ -23,10 +23,10 @@
 // A level holding more than one keysym ({ a, b }) gives NoSymbol, as libxkbcommon's
 // "one sym" lookup does.
 
-const int XKB_MAX_KEYMAP_BYTES = 1048576;
-const int XKB_MAX_TOKENS = 262144;
-const int XKB_MAX_DEPTH = 16;
-const int XKB_MAX_KEYCODE = 4095;
+export const int XKB_MAX_KEYMAP_BYTES = 1048576;
+export const int XKB_MAX_TOKENS = 262144;
+export const int XKB_MAX_DEPTH = 16;
+export const int XKB_MAX_KEYCODE = 4095;
 const int XKB_MAX_KEY_NAMES = 2048;
 const int XKB_MAX_ALIASES = 2048;
 const int XKB_MAX_KEYS = 2048;
@@ -46,14 +46,14 @@ const int XKB_T_KEYNAME = 4;
 const int XKB_T_PUNCT = 5;
 
 // Real modifier bits, in libxkbcommon's index order.
-const int XKB_MOD_SHIFT = 1;
-const int XKB_MOD_LOCK = 2;
-const int XKB_MOD_CONTROL = 4;
-const int XKB_MOD_MOD1 = 8;
-const int XKB_MOD_MOD2 = 16;
-const int XKB_MOD_MOD3 = 32;
-const int XKB_MOD_MOD4 = 64;
-const int XKB_MOD_MOD5 = 128;
+export const int XKB_MOD_SHIFT = 1;
+export const int XKB_MOD_LOCK = 2;
+export const int XKB_MOD_CONTROL = 4;
+export const int XKB_MOD_MOD1 = 8;
+export const int XKB_MOD_MOD2 = 16;
+export const int XKB_MOD_MOD3 = 32;
+export const int XKB_MOD_MOD4 = 64;
+export const int XKB_MOD_MOD5 = 128;
 const int XKB_REAL_MODS = 255;
 
 // Interpretation predicates.
@@ -63,17 +63,17 @@ const int XKB_MATCH_ANY = 2;
 const int XKB_MATCH_ALL = 3;
 const int XKB_MATCH_EXACTLY = 4;
 
-const int XKB_KEY_NOSYMBOL = 0;
+export const int XKB_KEY_NOSYMBOL = 0;
 
 // ---- keysyms ---------------------------------------------------------------------------
 
-struct XkbKeysymTable {
+export struct XkbKeysymTable {
     Map<int> by_name;   // keysym name -> keysym
     Map<int> ucs_of;    // legacy keysym (decimal) -> Unicode code point
     Map<int> sym_of;    // Unicode code point (decimal) -> first legacy keysym
 }
 
-int xkb_hex_digit(int c) {
+export int xkb_hex_digit(int c) {
     if (c >= 48 && c <= 57) { return c - 48; }
     if (c >= 97 && c <= 102) { return c - 87; }
     if (c >= 65 && c <= 70) { return c - 55; }
@@ -87,7 +87,7 @@ int xkb_trusted_hex(string s, int a, int b) {
 }
 
 // Builds the name table from the generated list in xkb_keysyms.cap (trusted).
-XkbKeysymTable xkb_keysym_table() {
+export XkbKeysymTable xkb_keysym_table() {
     XkbKeysymTable t = new XkbKeysymTable{by_name: new Map<int>(), ucs_of: new Map<int>(), sym_of: new Map<int>()};
     string text = xkb_keysym_table_text();
     int n = text.len();
@@ -119,7 +119,7 @@ XkbKeysymTable xkb_keysym_table() {
 // The Unicode code point a keysym stands for, or 0 if none. Control keys
 // (BackSpace, Tab, Return, Escape, Delete) have none here: Shroud reports them as
 // keys, not text.
-int xkb_keysym_to_ucs(XkbKeysymTable t, int sym) {
+export int xkb_keysym_to_ucs(XkbKeysymTable t, int sym) {
     if ((sym >= 0x20 && sym <= 0x7E) || (sym >= 0xA0 && sym <= 0xFF)) { return sym; }
     if (sym >= 0x01000100 && sym <= 0x0110FFFF) { return sym - 0x01000000; }
     if (sym == 0xFF80) { return 0x20; }           // KP_Space
@@ -241,7 +241,7 @@ bool xkb_keysym_is_keypad(int sym) { return sym >= 0xFF80 && sym <= 0xFFBD; }
 
 // ---- data model ------------------------------------------------------------------------
 
-struct XkbType {
+export struct XkbType {
     int name_start;     // span of the type name in the keymap source
     int name_end;
     int mods;           // declared modifiers (real bits 0..7, virtual bits 8..)
@@ -256,7 +256,7 @@ struct XkbType {
     List<bool> entry_active;
 }
 
-struct XkbGroup {
+export struct XkbGroup {
     bool defined;
     int type_start;     // explicit type name span, or -1
     int type_end;
@@ -264,7 +264,7 @@ struct XkbGroup {
     int type_index;     // resolved; -1 means a single level
 }
 
-struct XkbKey {
+export struct XkbKey {
     int keycode;
     List<XkbGroup> groups;
     int type_start;     // explicit type for every group, or -1
@@ -276,7 +276,7 @@ struct XkbKey {
     bool repeats;
 }
 
-struct XkbInterp {
+export struct XkbInterp {
     bool any_sym;
     int sym;
     int op;
@@ -286,7 +286,7 @@ struct XkbInterp {
     bool repeat;
 }
 
-struct XkbKeymap {
+export struct XkbKeymap {
     bool ok;
     string error;
     XkbKeysymTable table;
@@ -1510,7 +1510,7 @@ bool xkb_resolve(XkbKeymap k) {
 
 // ---- entry points ----------------------------------------------------------------------
 
-XkbKeymap xkb_empty_keymap(XkbKeysymTable table, Tainted src) {
+export XkbKeymap xkb_empty_keymap(XkbKeysymTable table, Tainted src) {
     return new XkbKeymap{ok: false, error: "", table: table, src: src, kinds: new List<int>(), starts: new List<int>(), ends: new List<int>(), vals: new List<int>(), p: 0, keycodes: new Map<int>(), aliases: new Map<string>(), name_count: 0, alias_count: 0, vmod_index: new Map<int>(), vmod_explicit: new List<int>(), vmod_mask: new List<int>(), types: new List<XkbType>(), interps: new List<XkbInterp>(), interp_level_one_default: false, interp_repeat_default: true, keys: new List<XkbKey>(), key_index: new Map<int>(), modmap_keycode: new List<int>(), modmap_keycode_bit: new List<int>(), modmap_sym: new List<int>(), modmap_sym_bit: new List<int>(), alt_mask: 0, super_mask: 0, level3_mask: 0, num_lock_mask: 0};
 }
 
@@ -1518,7 +1518,7 @@ XkbKeymap xkb_empty_keymap(XkbKeysymTable table, Tainted src) {
 // keymap is malformed or exceeds a budget; such a keymap maps every key to
 // NoSymbol. A trailing NUL byte, which Wayland compositors include in the size
 // they send, is accepted.
-XkbKeymap xkb_parse_keymap(XkbKeysymTable table, Tainted text) {
+export XkbKeymap xkb_parse_keymap(XkbKeysymTable table, Tainted text) {
     Tainted body = text;
     if (body.len() > 0 && body.at(body.len() - 1) == 0) { body = body.slice(0, body.len() - 1); }
     XkbKeymap k = xkb_empty_keymap(table, body);
@@ -1544,11 +1544,11 @@ XkbKeymap xkb_parse_keymap(XkbKeysymTable table, Tainted text) {
 
 // Resolves a modifier mask as sent in wl_keyboard.modifiers (real modifier
 // bits, plus virtual modifier bits from newer compositors) to real modifiers.
-int xkb_effective_mods(XkbKeymap k, int mask) {
+export int xkb_effective_mods(XkbKeymap k, int mask) {
     return xkb_resolve_mask(k, mask & 0xFFFFFFFF);
 }
 
-XkbKey? xkb_find_key(XkbKeymap k, int keycode) {
+export XkbKey? xkb_find_key(XkbKeymap k, int keycode) {
     if (let idx = k.key_index.get(int_to_str(keycode))) { return k.keys[idx]; }
     return none;
 }
@@ -1594,7 +1594,7 @@ int xkb_key_consumed(XkbKeymap k, XkbKey key, int gi, int mods) {
 // The keysym for an XKB key code (evdev code + 8) under a modifier mask and
 // layout index, as libxkbcommon's xkb_state_key_get_one_sym gives it, including
 // the Caps Lock transformation.
-int xkb_keysym_for(XkbKeymap k, int keycode, int mask, int layout) {
+export int xkb_keysym_for(XkbKeymap k, int keycode, int mask, int layout) {
     if (!k.ok) { return XKB_KEY_NOSYMBOL; }
     if (let key = xkb_find_key(k, keycode)) {
         int gi = xkb_key_group(key, layout);
@@ -1610,7 +1610,7 @@ int xkb_keysym_for(XkbKeymap k, int keycode, int mask, int layout) {
     return XKB_KEY_NOSYMBOL;
 }
 
-bool xkb_key_repeats(XkbKeymap k, int keycode) {
+export bool xkb_key_repeats(XkbKeymap k, int keycode) {
     if (let key = xkb_find_key(k, keycode)) { return key.repeats; }
     return false;
 }

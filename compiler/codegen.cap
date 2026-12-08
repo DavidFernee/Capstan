@@ -5,7 +5,7 @@
 // operands), operands that might have side effects are evaluated into
 // temporaries first.
 
-struct Gen {
+export struct Gen {
     Checker c;
     List<string> out;
     int tmp;
@@ -16,23 +16,23 @@ struct Gen {
     int line_file;      // the file the last #line named, or -1
 }
 
-struct Seq {
+export struct Seq {
     string pre;
     List<string> names;
 }
 
-void emit(Gen g, string s) {
+export void emit(Gen g, string s) {
     List<string> pad = new List<string>();
     for (int i = 0; i < g.ind; i += 1) { pad.push("    "); }
     g.out.push(join(pad, "") + s + "\n");
 }
 
-string fresh(Gen g) {
+export string fresh(Gen g) {
     g.tmp += 1;
     return "_t" + int_to_str(g.tmp);
 }
 
-string loc(Node n) {
+export string loc(Node n) {
     return int_to_str(n.file * 1000000 + n.line);
 }
 
@@ -45,7 +45,7 @@ bool is_scalar(Type t) {
     return t.k == TY_INT || t.k == TY_BOOL;
 }
 
-string ctype(Type t) {
+export string ctype(Type t) {
     int k = t.k;
     if (k == TY_INT) { return "int64_t"; }
     if (k == TY_BOOL) { return "bool"; }
@@ -114,7 +114,7 @@ Seq hoist(Gen g, List<string> codes, List<bool> simple) {
     return new Seq{pre: join(pre, ""), names: names};
 }
 
-string wrap(Seq s, string expr) {
+export string wrap(Seq s, string expr) {
     if (s.pre == "") { return expr; }
     return "({ " + s.pre + expr + "; })";
 }
@@ -127,7 +127,7 @@ string call_list(List<string> names, int from, string extra) {
 }
 
 // Generate all kids of `e` from index `first` as plain operands.
-Seq operands(Gen g, Node e, int first) {
+export Seq operands(Gen g, Node e, int first) {
     List<string> codes = new List<string>();
     List<bool> simple = new List<bool>();
     for (int i = first; i < e.kids.len(); i += 1) {
@@ -892,7 +892,7 @@ string generate(Checker c, List<Node> decls, bool test_mode) {
 // The generated C, a line at a time. capstanc joins them only once the program's syntax
 // tree and checker are unreachable, so a self-compilation's peak heap holds either the
 // tree or the output text, not both (N5: within 64 MiB).
-List<string> generate_lines(Checker c, List<Node> decls, bool test_mode) {
+export List<string> generate_lines(Checker c, List<Node> decls, bool test_mode) {
     Map<List<Iv>> s = new Map<List<Iv>>();
     bool settled = false;
     int rounds = 0;

@@ -24,25 +24,25 @@ import "ccam_aggregate_elf_image.cap";
 import "ccam_aggregate_rel32.cap";
 import "ccam_aggregate_exit_code.cap";
 
-const int AG_NV_MAX_REGS = 256;
-const int AG_NV_MAX_BLOCKS = 4096;
-const int AG_NV_MAX_INS = 8192;
-const int AG_NV_MAX_OPERANDS = 65536;
-const int AG_NV_MAX_FUEL = 4096; // execution profile unchanged
+export const int AG_NV_MAX_REGS = 256;
+export const int AG_NV_MAX_BLOCKS = 4096;
+export const int AG_NV_MAX_INS = 8192;
+export const int AG_NV_MAX_OPERANDS = 65536;
+export const int AG_NV_MAX_FUEL = 4096; // execution profile unchanged
 // Candidate physical tag reserved for immutable strings. Source descriptor -1.
-const int AG_NV_BYTES_TAG = 4096;
-const int AG_NV_BYTES_DESCRIPTOR = -1;
-const int AG_NV_TAINTED_DESCRIPTOR = -4102;
+export const int AG_NV_BYTES_TAG = 4096;
+export const int AG_NV_BYTES_DESCRIPTOR = -1;
+export const int AG_NV_TAINTED_DESCRIPTOR = -4102;
 const int AG_NV_TAINTED_TAG = 2045;
-const int AG_NV_LOG_DESCRIPTOR = -4103;
+export const int AG_NV_LOG_DESCRIPTOR = -4103;
 const int AG_NV_LOG_TAG = 2046;
 const int AG_NV_OPT_LOG_TAG = 2047;
 const int AG_NV_INT_LIST_TAG = 4094;
 const int AG_NV_BOOL_LIST_TAG = 4095;
 const int AG_NV_LIST_CAPACITY = 256;
-const int AG_NV_INT_LIST_DESCRIPTOR = -2;
-const int AG_NV_BOOL_LIST_DESCRIPTOR = -3;
-const int AG_NV_RECORD_LIMIT = 1021;
+export const int AG_NV_INT_LIST_DESCRIPTOR = -2;
+export const int AG_NV_BOOL_LIST_DESCRIPTOR = -3;
+export const int AG_NV_RECORD_LIMIT = 1021;
 const int AG_NV_OPT_INT_TAG = 1021;
 const int AG_NV_OPT_BOOL_TAG = 1022;
 const int AG_NV_OPT_STRING_TAG = 1023;
@@ -50,7 +50,7 @@ const int AG_NV_STRING_LIST_TAG = 4093;
 // Between scalar optional tags (through 1023) and record optionals (1024 + positive ID).
 const int AG_NV_EMPTY_TAINTED_LIST_TAG = 1024;
 
-int ag_nv_ref_list_tag(int descriptor) {
+export int ag_nv_ref_list_tag(int descriptor) {
     if (descriptor == -4101) { return AG_NV_EMPTY_TAINTED_LIST_TAG; }
     if (descriptor == -4100) { return AG_NV_STRING_LIST_TAG; }
     if (descriptor <= -4 && descriptor >= -1023) { return 2048 - (descriptor + 3); }
@@ -60,7 +60,7 @@ int ag_nv_ref_list_tag(int descriptor) {
 // Immutable optionals occupy one ordinary pair: payload and presence.
 // The presence word is 0 for none and 1 for some, including offset zero.
 // Reserve disjoint tags 1021..2044; list tags start at 2049.
-int ag_nv_optional_tag(int descriptor) {
+export int ag_nv_optional_tag(int descriptor) {
     if (descriptor == 8193) { return AG_NV_OPT_INT_TAG; }
     if (descriptor == 8194) { return AG_NV_OPT_BOOL_TAG; }
     if (descriptor == 8195) { return AG_NV_OPT_STRING_TAG; }
@@ -95,12 +95,12 @@ int ag_nv_map_tag(int descriptor) {
     return 0;
 }
 
-bool ag_nv_map_descriptor(int descriptor) {
+export bool ag_nv_map_descriptor(int descriptor) {
     return descriptor > AG_NV_MAP_BASE && descriptor <= AG_NV_MAP_BASE + 11020 &&
         ag_nv_map_tag(descriptor - AG_NV_MAP_BASE) != 0;
 }
 
-struct AGNVContext {
+export struct AGNVContext {
     List<int> code;
     List<int> patches;
     List<int> targets;
@@ -109,7 +109,7 @@ struct AGNVContext {
     int trap;
 }
 
-AGImage ag_nv_failure() {
+export AGImage ag_nv_failure() {
     return new AGImage{ok: false, bytes: new List<int>()};
 }
 
@@ -136,7 +136,7 @@ string ag_nv_field_key(int descriptor, int index) {
     return int_to_str(descriptor) + ":" + int_to_str(index);
 }
 
-bool ag_nv_admit_function(AGFunction f, List<int> layouts, Map<int> fields, bool calls) {
+export bool ag_nv_admit_function(AGFunction f, List<int> layouts, Map<int> fields, bool calls) {
     if ((!calls && (f.signature.parameters.len() != 0 || f.signature.result_kind != AG_SCHEMA_INT)) ||
         f.signature.parameters.len() > AG_NV_MAX_REGS ||
         f.kinds.len() > AG_NV_MAX_REGS ||
@@ -206,7 +206,7 @@ bool ag_nv_admit_function(AGFunction f, List<int> layouts, Map<int> fields, bool
     return true;
 }
 
-bool ag_nv_check_layouts(AGFunction f, List<int> layouts, Map<int> fields) {
+export bool ag_nv_check_layouts(AGFunction f, List<int> layouts, Map<int> fields) {
     for (int b = 0; b < f.blocks.len(); b += 1) {
         for (int i = 0; i < f.blocks[b].instructions.len(); i += 1) {
             AGBlockInstruction ins = f.blocks[b].instructions[i];
@@ -237,7 +237,7 @@ bool ag_nv_admit(AGFunction f, List<int> layouts) {
 }
 
 // Signed immediate encoding without negating INT64_MIN or forming 2^64.
-bool ag_nv_imm(List<int> code, int reg, int value) {
+export bool ag_nv_imm(List<int> code, int reg, int value) {
     if (reg < 0 || reg > 15 || code.len() > AG_BYTE_LIMIT - 10) { return false; }
     code.push(72 + reg / 8); code.push(184 + reg % 8);
     for (int i = 0; i < 8; i += 1) {
@@ -251,7 +251,7 @@ bool ag_nv_imm(List<int> code, int reg, int value) {
 
 // Fixed stack slots addressed only by admitted register indices; R15 is
 // immutable frame base. REX.B selects R15 and REX.R selects high reg.
-bool ag_nv_slot(List<int> code, bool store, int reg, int slot) {
+export bool ag_nv_slot(List<int> code, bool store, int reg, int slot) {
     if (reg < 0 || reg > 15 || slot < 0 || slot > AG_NV_MAX_REGS ||
         code.len() > AG_BYTE_LIMIT - 7) { return false; }
     code.push(73 + 4 * (reg / 8));
@@ -260,7 +260,7 @@ bool ag_nv_slot(List<int> code, bool store, int reg, int slot) {
     return ag_u32(code, slot * 8);
 }
 
-bool ag_nv_edge(AGNVContext c, int op, int target) {
+export bool ag_nv_edge(AGNVContext c, int op, int target) {
     if (target < 0 || target >= c.labels.len() || c.code.len() > AG_BYTE_LIMIT - 6) { return false; }
     if (op == 0) { c.code.push(233); }
     else if (op == 1) { c.code.push(232); }
@@ -269,13 +269,13 @@ bool ag_nv_edge(AGNVContext c, int op, int target) {
     return ag_u32(c.code, 0);
 }
 
-bool ag_nv_call(AGNVContext c, int target) {
+export bool ag_nv_call(AGNVContext c, int target) {
     if (!ag_nv_edge(c, 1, target)) { return false; }
     c.code.push(133); c.code.push(210); // test edx,edx
     return ag_nv_edge(c, 133, c.trap); // jne
 }
 
-bool ag_nv_fuel(AGNVContext c) {
+export bool ag_nv_fuel(AGNVContext c) {
     c.code.push(72); c.code.push(255); c.code.push(203); // dec rbx
     return ag_nv_edge(c, 136, c.trap); // js
 }
@@ -283,7 +283,7 @@ bool ag_nv_fuel(AGNVContext c) {
 // RAX holds an arena offset, never a machine address. The membership leaf
 // preserves it and RSI/RDI. Only after membership succeeds inspect the
 // immutable descriptor/count header; use the same global layout registry.
-bool ag_nv_reference(AGNVContext c, int descriptor) {
+export bool ag_nv_reference(AGNVContext c, int descriptor) {
     List<int> b = c.code;
     if (descriptor == AG_NV_BYTES_DESCRIPTOR || descriptor == AG_NV_TAINTED_DESCRIPTOR || descriptor == AG_NV_LOG_DESCRIPTOR) {
         int tag = AG_NV_BYTES_TAG;
@@ -423,7 +423,7 @@ bool ag_nv_bytes_instruction(AGNVContext c, AGBlockInstruction ins) {
 
 // Validated immutable strings only; no mutation and at most 4096 iterations.
 // RAX/R8 are offsets; RAX=canonical bool. RCX,R10,R11,flags clobbered.
-bool ag_nv_emit_bytes_equal(List<int> b) {
+export bool ag_nv_emit_bytes_equal(List<int> b) {
     if (b.len() > AG_BYTE_LIMIT - 61) { return false; }
     b.push(77); b.push(141); b.push(20); b.push(4); b.push(79); b.push(141); b.push(28); b.push(4);
     b.push(73); b.push(139); b.push(74); b.push(8); b.push(73); b.push(59); b.push(75); b.push(8);
@@ -668,7 +668,7 @@ bool ag_nv_stdout_instruction(AGNVContext c, AGBlockInstruction ins) {
         ag_nv_imm(c.code, 7, mode) && ag_nv_call(c, target);
 }
 
-bool ag_nv_has_stdout(AGFunction f, int descriptor) {
+export bool ag_nv_has_stdout(AGFunction f, int descriptor) {
     for (int i = 0; i < f.blocks.len(); i += 1) {
         for (int j = 0; j < f.blocks[i].instructions.len(); j += 1) {
             AGBlockInstruction ins = f.blocks[i].instructions[j];
@@ -678,7 +678,7 @@ bool ag_nv_has_stdout(AGFunction f, int descriptor) {
     return false;
 }
 
-bool ag_nv_emit_stdout_leaves(AGNVContext c, bool trusted, bool log) {
+export bool ag_nv_emit_stdout_leaves(AGNVContext c, bool trusted, bool log) {
     if (trusted) {
         c.labels[c.trap + 21] = c.code.len();
         if (!ag_nv_emit_stdout_tag(c.code, AG_NV_BYTES_TAG)) { return false; }
@@ -705,7 +705,7 @@ bool ag_nv_taint_build_instruction(AGNVContext c, AGBlockInstruction ins) {
         ag_nv_call(c, c.trap + 23) && ag_nv_slot(b, true, 0, a[0]);
 }
 
-bool ag_nv_has_taint_build(AGFunction f) {
+export bool ag_nv_has_taint_build(AGFunction f) {
     for (int i = 0; i < f.blocks.len(); i += 1) {
         for (int j = 0; j < f.blocks[i].instructions.len(); j += 1) {
             if (ag_schema_taint_build_opcode(f.blocks[i].instructions[j].opcode)) { return true; }
@@ -713,14 +713,14 @@ bool ag_nv_has_taint_build(AGFunction f) {
     }
     return false;
 }
-bool ag_nv_emit_taint_build(AGNVContext c) {
+export bool ag_nv_emit_taint_build(AGNVContext c) {
     c.labels[c.trap + 23] = c.code.len();
     if (!ag_nv_emit_bytes_concat_tag(c.code, AG_NV_TAINTED_TAG)) { return false; }
     c.labels[c.trap + 24] = c.code.len();
     return ag_nv_emit_bytes_conversion_tag(c.code, AG_NV_TAINTED_TAG);
 }
 
-bool ag_nv_has_join(AGFunction f) {
+export bool ag_nv_has_join(AGFunction f) {
     for (int i = 0; i < f.blocks.len(); i += 1) {
         for (int j = 0; j < f.blocks[i].instructions.len(); j += 1) {
             if (ag_schema_join_opcode(f.blocks[i].instructions[j].opcode)) { return true; }
@@ -729,7 +729,7 @@ bool ag_nv_has_join(AGFunction f) {
     return false;
 }
 
-bool ag_nv_has_log(AGFunction f) {
+export bool ag_nv_has_log(AGFunction f) {
     for (int i = 0; i < f.blocks.len(); i += 1) {
         for (int j = 0; j < f.blocks[i].instructions.len(); j += 1) {
             if (ag_schema_log_opcode(f.blocks[i].instructions[j].opcode)) { return true; }
@@ -738,7 +738,7 @@ bool ag_nv_has_log(AGFunction f) {
     return false;
 }
 
-bool ag_nv_has_taint(AGFunction f) {
+export bool ag_nv_has_taint(AGFunction f) {
     for (int i = 0; i < f.blocks.len(); i += 1) {
         for (int j = 0; j < f.blocks[i].instructions.len(); j += 1) {
             if (ag_schema_taint_opcode(f.blocks[i].instructions[j].opcode) || ag_schema_validation_opcode(f.blocks[i].instructions[j].opcode)) { return true; }
@@ -747,7 +747,7 @@ bool ag_nv_has_taint(AGFunction f) {
     return false;
 }
 
-bool ag_nv_emit_taint_leaves(AGNVContext c) {
+export bool ag_nv_emit_taint_leaves(AGNVContext c) {
     c.labels[c.trap + 16] = c.code.len();
     if (!ag_native_emit_taint_validation(c.code)) { return false; }
     c.labels[c.trap + 17] = c.code.len();
@@ -756,7 +756,7 @@ bool ag_nv_emit_taint_leaves(AGNVContext c) {
     return ag_native_emit_tainted_list(c.code);
 }
 
-bool ag_nv_instruction(AGNVContext c, AGBlockInstruction ins) {
+export bool ag_nv_instruction(AGNVContext c, AGBlockInstruction ins) {
     if (c.code.len() > AG_BYTE_LIMIT - 256 || !ag_nv_fuel(c)) { return false; }
     List<int> b = c.code; List<int> a = ins.operands; int op = ins.opcode;
     if (ag_schema_taint_opcode(op) || ag_schema_validation_opcode(op)) { return ag_nv_taint_instruction(c, ins); }
@@ -851,7 +851,7 @@ bool ag_nv_instruction(AGNVContext c, AGBlockInstruction ins) {
     return ag_nv_slot(b, true, 0, a[0]);
 }
 
-bool ag_nv_return(AGNVContext c, int source, int result_slot) {
+export bool ag_nv_return(AGNVContext c, int source, int result_slot) {
     List<int> b = c.code;
     if (!ag_nv_slot(b, false, 0, source) || !ag_nv_slot(b, true, 0, result_slot) ||
         !ag_nv_call(c, c.trap + 2)) { return false; }
@@ -864,7 +864,7 @@ bool ag_nv_return(AGNVContext c, int source, int result_slot) {
     return ag_nv_edge(c, 133, c.trap) && ag_exit_code(b, 0);
 }
 
-AGImage ag_nv_compile(AGFunction f, int fuel) {
+export AGImage ag_nv_compile(AGFunction f, int fuel) {
     List<int> layouts = new List<int>();
     if (fuel < 1 || fuel > AG_NV_MAX_FUEL || !ag_nv_admit(f, layouts)) { return ag_nv_failure(); }
     int count = f.blocks.len();
@@ -931,7 +931,7 @@ AGImage ag_nv_compile(AGFunction f, int fuel) {
     return ag_nv_image(b);
 }
 
-AGImage ag_nv_image(List<int> b) {
+export AGImage ag_nv_image(List<int> b) {
     // Existing direct ELF builder; add explicit non-executable stack header.
     AGImage image = ag_elf_image(b);
     if (!image.ok || image.bytes.len() < 4096) { return ag_nv_failure(); }

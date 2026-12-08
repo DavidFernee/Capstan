@@ -4,16 +4,16 @@
 // The result type makes arithmetic failure explicit so the evaluator never
 // relies on the host runtime's overflow trap as a language-level outcome.
 
-const int CCAM_I64_MAX = 0x7FFFFFFFFFFFFFFF;
-const int CCAM_I64_MIN = -0x7FFFFFFFFFFFFFFF - 1;
+export const int CCAM_I64_MAX = 0x7FFFFFFFFFFFFFFF;
+export const int CCAM_I64_MIN = -0x7FFFFFFFFFFFFFFF - 1;
 
-struct CCAMIntResult {
+export struct CCAMIntResult {
     bool ok;
     int value;
     string trap;
 }
 
-CCAMIntResult ccam_add(int a, int b) {
+export CCAMIntResult ccam_add(int a, int b) {
     if (b > 0 && a > CCAM_I64_MAX - b) {
         return new CCAMIntResult{ok: false, value: 0, trap: "integer_overflow"};
     }
@@ -23,7 +23,7 @@ CCAMIntResult ccam_add(int a, int b) {
     return new CCAMIntResult{ok: true, value: a + b, trap: ""};
 }
 
-CCAMIntResult ccam_sub(int a, int b) {
+export CCAMIntResult ccam_sub(int a, int b) {
     if (b < 0 && a > CCAM_I64_MAX + b) {
         return new CCAMIntResult{ok: false, value: 0, trap: "integer_overflow"};
     }
@@ -33,7 +33,7 @@ CCAMIntResult ccam_sub(int a, int b) {
     return new CCAMIntResult{ok: true, value: a - b, trap: ""};
 }
 
-CCAMIntResult ccam_mul(int a, int b) {
+export CCAMIntResult ccam_mul(int a, int b) {
     if (a == 0 || b == 0) {
         return new CCAMIntResult{ok: true, value: 0, trap: ""};
     }
@@ -58,7 +58,7 @@ CCAMIntResult ccam_mul(int a, int b) {
     return new CCAMIntResult{ok: true, value: a * b, trap: ""};
 }
 
-CCAMIntResult ccam_div(int a, int b) {
+export CCAMIntResult ccam_div(int a, int b) {
     if (b == 0) {
         return new CCAMIntResult{ok: false, value: 0, trap: "division_by_zero"};
     }
@@ -68,7 +68,7 @@ CCAMIntResult ccam_div(int a, int b) {
     return new CCAMIntResult{ok: true, value: a / b, trap: ""};
 }
 
-CCAMIntResult ccam_rem(int a, int b) {
+export CCAMIntResult ccam_rem(int a, int b) {
     if (b == 0) {
         return new CCAMIntResult{ok: false, value: 0, trap: "division_by_zero"};
     }
@@ -132,24 +132,24 @@ test "CCAM remainder of minimum by negative one is zero" {
 // Typed register-file substrate for the CCAM evaluator. Register contents are
 // represented as Capstan values; the declared type and initialisation bit are
 // independent, so an uninitialised read is never confused with integer zero.
-const int CCAM_TYPE_INT = 1;
-const int CCAM_TYPE_BOOL = 2;
+export const int CCAM_TYPE_INT = 1;
+export const int CCAM_TYPE_BOOL = 2;
 
-struct CCAMRegister {
+export struct CCAMRegister {
     int declared_type;
     bool initialized;
     int int_value;
     bool bool_value;
 }
 
-struct CCAMRegisterResult {
+export struct CCAMRegisterResult {
     bool ok;
     int int_value;
     bool bool_value;
     string trap;
 }
 
-struct CCAMRegisterFileResult {
+export struct CCAMRegisterFileResult {
     bool ok;
     List<CCAMRegister> registers;
     string error;
@@ -165,7 +165,7 @@ void ccam_register_set_through_parameter(CCAMRegister register_value, int value)
     register_value.initialized = true;
 }
 
-CCAMRegisterResult ccam_register_error(string trap) {
+export CCAMRegisterResult ccam_register_error(string trap) {
     return new CCAMRegisterResult{ok: false, int_value: 0, bool_value: false, trap: trap};
 }
 
@@ -177,7 +177,7 @@ CCAMRegisterResult ccam_register_bool(bool value) {
     return new CCAMRegisterResult{ok: true, int_value: 0, bool_value: value, trap: ""};
 }
 
-CCAMRegisterFileResult ccam_registers_create(List<int> types) {
+export CCAMRegisterFileResult ccam_registers_create(List<int> types) {
     // Validate the complete type vector before constructing any register.
     for (int i = 0; i < types.len(); i += 1) {
         int declared_type = types[i];
@@ -205,7 +205,7 @@ CCAMRegisterFileResult ccam_registers_create(List<int> types) {
     return new CCAMRegisterFileResult{ok: true, registers: registers, error: ""};
 }
 
-CCAMRegisterResult ccam_register_read_int(List<CCAMRegister> registers, int index) {
+export CCAMRegisterResult ccam_register_read_int(List<CCAMRegister> registers, int index) {
     if (index < 0 || index >= registers.len()) {
         return ccam_register_error("invalid_register");
     }
@@ -219,7 +219,7 @@ CCAMRegisterResult ccam_register_read_int(List<CCAMRegister> registers, int inde
     return ccam_register_int(reg.int_value);
 }
 
-CCAMRegisterResult ccam_register_read_bool(List<CCAMRegister> registers, int index) {
+export CCAMRegisterResult ccam_register_read_bool(List<CCAMRegister> registers, int index) {
     if (index < 0 || index >= registers.len()) {
         return ccam_register_error("invalid_register");
     }
@@ -233,7 +233,7 @@ CCAMRegisterResult ccam_register_read_bool(List<CCAMRegister> registers, int ind
     return ccam_register_bool(reg.bool_value);
 }
 
-string ccam_register_write_int(List<CCAMRegister> registers, int index, int value) {
+export string ccam_register_write_int(List<CCAMRegister> registers, int index, int value) {
     if (index < 0 || index >= registers.len()) {
         return "invalid_register";
     }
@@ -246,7 +246,7 @@ string ccam_register_write_int(List<CCAMRegister> registers, int index, int valu
     return "";
 }
 
-string ccam_register_write_bool(List<CCAMRegister> registers, int index, bool value) {
+export string ccam_register_write_bool(List<CCAMRegister> registers, int index, bool value) {
     if (index < 0 || index >= registers.len()) {
         return "invalid_register";
     }
@@ -381,26 +381,26 @@ test "CCAM register-file constructor rejects unknown type tags" {
 // The step counter is consumed before dispatch. A dynamic trap therefore
 // consumes one instruction; a step-limit trap does not.
 
-const int CCAM_OP_CONST_I = 1;
-const int CCAM_OP_CONST_B = 2;
-const int CCAM_OP_ADD_I = 3;
-const int CCAM_OP_SUB_I = 4;
-const int CCAM_OP_MUL_I = 5;
-const int CCAM_OP_DIV_I = 6;
-const int CCAM_OP_REM_I = 7;
-const int CCAM_OP_EQ_I = 8;
-const int CCAM_OP_LT_I = 9;
-const int CCAM_OP_NOT_B = 10;
-const int CCAM_OP_JUMP = 11;
-const int CCAM_OP_BRANCH = 12;
-const int CCAM_OP_RET = 13;
-const int CCAM_OP_RET_VOID = 14;
-const int CCAM_OP_TRAP = 15;
-const int CCAM_OP_MOVE = 16;
-const int CCAM_OP_EMIT_BYTES = 18;
-const int CCAM_MAX_OUTPUT_BYTES = 1048576;
+export const int CCAM_OP_CONST_I = 1;
+export const int CCAM_OP_CONST_B = 2;
+export const int CCAM_OP_ADD_I = 3;
+export const int CCAM_OP_SUB_I = 4;
+export const int CCAM_OP_MUL_I = 5;
+export const int CCAM_OP_DIV_I = 6;
+export const int CCAM_OP_REM_I = 7;
+export const int CCAM_OP_EQ_I = 8;
+export const int CCAM_OP_LT_I = 9;
+export const int CCAM_OP_NOT_B = 10;
+export const int CCAM_OP_JUMP = 11;
+export const int CCAM_OP_BRANCH = 12;
+export const int CCAM_OP_RET = 13;
+export const int CCAM_OP_RET_VOID = 14;
+export const int CCAM_OP_TRAP = 15;
+export const int CCAM_OP_MOVE = 16;
+export const int CCAM_OP_EMIT_BYTES = 18;
+export const int CCAM_MAX_OUTPUT_BYTES = 1048576;
 
-struct CCAMInstruction {
+export struct CCAMInstruction {
     int op;
     int dst;
     int lhs;
@@ -415,7 +415,7 @@ struct CCAMInstruction {
     List<int> byte_data;
 }
 
-struct CCAMMachineState {
+export struct CCAMMachineState {
     List<CCAMRegister> registers;
     List<CCAMInstruction> instructions;
     int pc;
@@ -431,7 +431,7 @@ struct CCAMMachineState {
     int max_output_bytes;
 }
 
-struct CCAMMachineCreateResult {
+export struct CCAMMachineCreateResult {
     bool ok;
     CCAMMachineState state;
     string error;
@@ -445,7 +445,7 @@ List<int> ccam_copy_byte_data(List<int> source) {
     return copied;
 }
 
-CCAMInstruction ccam_copy_instruction(CCAMInstruction source) {
+export CCAMInstruction ccam_copy_instruction(CCAMInstruction source) {
     return new CCAMInstruction{
         op: source.op,
         dst: source.dst,
@@ -553,7 +553,7 @@ void ccam_machine_advance(CCAMMachineState state) {
     state.pc += 1;
 }
 
-void ccam_machine_step(CCAMMachineState state) {
+export void ccam_machine_step(CCAMMachineState state) {
     if (state.halted) {
         return;
     }
@@ -814,7 +814,7 @@ void ccam_machine_step(CCAMMachineState state) {
     ccam_machine_trap(state, "invalid_instruction");
 }
 
-CCAMInstruction ccam_instruction(int op) {
+export CCAMInstruction ccam_instruction(int op) {
     return new CCAMInstruction{
         op: op,
         dst: 0,
@@ -1325,25 +1325,25 @@ test "CCAM evaluator traps on division overflow at minimum integer" {
 // Typed structural validation for the executable single-frame subset.
 // This validates the already-decoded Capstan instruction representation. It
 // is not a JSON decoder and cannot detect duplicate/unknown JSON object keys.
-const int CCAM_RETURN_INT = 1;
-const int CCAM_RETURN_BOOL = 2;
-const int CCAM_RETURN_VOID = 3;
+export const int CCAM_RETURN_INT = 1;
+export const int CCAM_RETURN_BOOL = 2;
+export const int CCAM_RETURN_VOID = 3;
 
 // Explicit limits for this in-memory executable subset. These are admission
 // limits, not a substitute for bounding raw JSON bytes in a future decoder.
-const int CCAM_MAX_REGISTERS = 4096;
-const int CCAM_MAX_INSTRUCTIONS = 65536;
+export const int CCAM_MAX_REGISTERS = 4096;
+export const int CCAM_MAX_INSTRUCTIONS = 65536;
 
-struct CCAMValidationResult {
+export struct CCAMValidationResult {
     bool ok;
     string error;
 }
 
-CCAMValidationResult ccam_validation_error(string error) {
+export CCAMValidationResult ccam_validation_error(string error) {
     return new CCAMValidationResult{ok: false, error: error};
 }
 
-CCAMValidationResult ccam_validation_ok() {
+export CCAMValidationResult ccam_validation_ok() {
     return new CCAMValidationResult{ok: true, error: ""};
 }
 
@@ -1396,7 +1396,7 @@ bool ccam_valid_trap_reason(string reason) {
     return true;
 }
 
-CCAMValidationResult ccam_validate_single_frame(
+export CCAMValidationResult ccam_validate_single_frame(
     List<int> register_types,
     List<CCAMInstruction> instructions,
     int return_type
@@ -1562,7 +1562,7 @@ CCAMValidationResult ccam_validate_single_frame(
 
 // Safe construction path: callers must supply the declared return type and
 // pass static validation before an executable state is created.
-CCAMMachineCreateResult ccam_machine_create_validated_with_output_budget(
+export CCAMMachineCreateResult ccam_machine_create_validated_with_output_budget(
     List<int> register_types,
     List<CCAMInstruction> instructions,
     int max_steps,
@@ -1624,7 +1624,7 @@ CCAMMachineCreateResult ccam_machine_create_validated_with_output_budget(
         register_types, instructions, max_steps, max_output_bytes);
 }
 
-CCAMMachineCreateResult ccam_machine_create_validated(
+export CCAMMachineCreateResult ccam_machine_create_validated(
     List<int> register_types,
     List<CCAMInstruction> instructions,
     int max_steps,

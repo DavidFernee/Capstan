@@ -13,7 +13,7 @@
 
 import "compile_s.cap";
 
-struct CsCorrect {
+export struct CsCorrect {
     CompileS x;
     HolContext ctx;
     ArithDP dp;
@@ -35,7 +35,7 @@ struct CsCorrect {
 }
 
 // What a node case knows under its label: OKS, the code laid out, and EXEC's result.
-struct ScN {
+export struct ScN {
     Thm? oks;
     Thm? at;
     Thm? len;
@@ -92,7 +92,7 @@ Thm? sc_wrap(CsCorrect q, string t, Thm? ex) {
 }
 
 // |- FST r = v ==> conseq, when |- FST r = v0 with v0 not v
-Thm? sc_vac(CsCorrect q, Thm? known, string v0, string r, string v, string conseq) {
+export Thm? sc_vac(CsCorrect q, Thm? known, string v0, string r, string v, string conseq) {
     HolTerm ante = sct(q, "FST " + r + " = " + v);
     Thm? ne = rewrite_with(q.x.c.cs.rw, sct(q, v0 + " = " + v));
     Thm? f = eq_mp(ne, trans(sym(known), hol_assume(ante)));
@@ -125,10 +125,10 @@ Thm? sc_known(CsCorrect q, string t, string r, string m, Thm? known, int v0, Thm
     return exists_intro(sct(q, "?m. " + sc_body(t, r, "m")), sct(q, m), body);
 }
 
-CsCorrect cs_correct() { return cs_correct_from(compile_s()); }
+export CsCorrect cs_correct() { return cs_correct_from(compile_s()); }
 
 // From an already-built statement compiler (so a replay harness can check and seal it first).
-CsCorrect cs_correct_from(CompileS x) {
+export CsCorrect cs_correct_from(CompileS x) {
     CsCorrect q = new CsCorrect{x: x, ctx: x.ctx, dp: x.dp, mfr_expr: none, fr_store: none, mfr_store: none, fr_same: none, mfr_same: none, sc_def: none, base: none, leaf: none, case_return: none, case_assign: none, case_seq: none, case_if: none, case_while: none, step: none, correct: none};
     HolType num = hol_type_of(sct(q, "0"));
     tdeclare(q.ctx, "m m1 m2 m3 de", num);
@@ -416,7 +416,7 @@ void sc_ret_asg(CsCorrect q) {
 }
 
 // The body of |- ?m. P m opened at the variable named v, as a term.
-HolTerm? sc_open(CsCorrect q, Thm? ex, string v) {
+export HolTerm? sc_open(CsCorrect q, Thm? ex, string v) {
     if (let e = concl_of(ex)) {
         if (let lam = hol_rand(e)) { return open_with(lam, sct(q, v)); }
     }
@@ -791,7 +791,7 @@ HolTerm? sc_rand_of(Thm? th) {
 // Rewrite th with |- l = r (or r = l when backwards), with every variable of the equation held
 // fixed: the rewriter takes a free variable that is in no hypothesis as a pattern variable, so the
 // equation is assumed (its own hypothesis then names them all) and discharged afterwards.
-Thm? sc_rw_fixed(Thm? eq, bool backwards, Thm? th) {
+export Thm? sc_rw_fixed(Thm? eq, bool backwards, Thm? th) {
     if (let e = eq) {
         HolTerm h = hol_concl(e);
         Thm? a = hol_assume(h);

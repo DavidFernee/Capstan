@@ -3,7 +3,7 @@
 
 import "taut.cap";
 
-HolTerm? exists_const(HolType ty) {
+export HolTerm? exists_const(HolType ty) {
     if (let d = hol_def_exists()) {
         if (let c = lhs_of(hol_concl(d))) { return hol_mk_const_inst(c, hol_ty_fun(hol_ty_fun(ty, hol_ty_bool()), hol_ty_bool())); }
     }
@@ -11,7 +11,7 @@ HolTerm? exists_const(HolType ty) {
 }
 
 // ?x. p
-HolTerm? mk_exists(HolTerm x, HolTerm p) {
+export HolTerm? mk_exists(HolTerm x, HolTerm p) {
     if (let c = exists_const(hol_type_of(x))) { return mk_comb(c, hol_mk_abs(x, p)); }
     return none;
 }
@@ -68,7 +68,7 @@ OpenedAbs? open_exists_body(HolTerm n, HolTerm v) {
 }
 
 // EXISTS: with ex = ?x. p and |- p[t/x], give |- ?x. p
-Thm? exists_intro(HolTerm ex, HolTerm t, Thm? th) {
+export Thm? exists_intro(HolTerm ex, HolTerm t, Thm? th) {
     Thm? unf = exists_unfold(ex);
     if (let c = concl_of(unf)) {
         if (let n = rhs_of(c)) {
@@ -86,7 +86,7 @@ Thm? exists_intro(HolTerm ex, HolTerm t, Thm? th) {
 
 // CHOOSE: A |- ?x. p and B u {p[v/x]} |- q give A u B |- q, if v is free in neither
 // q nor B.
-Thm? choose(HolTerm v, Thm? thex, Thm? th) {
+export Thm? choose(HolTerm v, Thm? thex, Thm? th) {
     if (let ex = concl_of(thex)) {
         if (let q = concl_of(th)) {
             Thm? n = eq_mp(exists_unfold(ex), thex);
@@ -105,7 +105,7 @@ Thm? choose(HolTerm v, Thm? thex, Thm? th) {
 }
 
 // SELECT_RULE: |- ?x. p  gives  |- p[(@x. p)/x]
-Thm? select_rule_ex(Thm? thex) {
+export Thm? select_rule_ex(Thm? thex) {
     if (let ex = concl_of(thex)) {
         if (let lam = hol_rand(ex)) {
             HolType ty = fun_dom(hol_type_of(lam));
@@ -128,7 +128,7 @@ Thm? select_rule_ex(Thm? thex) {
 // ---- classical dualities ------------------------------------------------------------------
 
 // From |- ~~p, |- p (by excluded middle).
-Thm? not_not_elim(Thm? th) {
+export Thm? not_not_elim(Thm? th) {
     if (let c = concl_of(th)) {
         if (let p = hol_rand(c)) {
             if (let inner = hol_rand(p)) {
@@ -145,7 +145,7 @@ Thm? not_not_elim(Thm? th) {
 }
 
 // NOT_FORALL: A |- ~(!x. p)  gives  A |- ?x. ~p
-Thm? not_forall(Thm? th) {
+export Thm? not_forall(Thm? th) {
     if (let c = concl_of(th)) {
         if (let all = hol_rand(c)) {
             if (let lam = hol_rand(all)) {

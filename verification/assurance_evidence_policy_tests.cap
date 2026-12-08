@@ -1,7 +1,7 @@
 // Typed Capstan policy for evidence admission. The host adapter must independently
 // verify the actual file hashes before constructing these records. This module
 // does not parse JSON, execute subprocesses or authenticate an evidence producer.
-struct AssuranceSuiteResult {
+export struct AssuranceSuiteResult {
     int ordinal;
     string command_hash;
     string log_hash;
@@ -11,7 +11,7 @@ struct AssuranceSuiteResult {
     string error;
 }
 
-struct AssuranceGroupEvidence {
+export struct AssuranceGroupEvidence {
     int schema;
     string revision;
     string tree;
@@ -20,7 +20,7 @@ struct AssuranceGroupEvidence {
     List<AssuranceSuiteResult> results;
 }
 
-bool assurance_hex_digest(string value, int width) {
+export bool assurance_hex_digest(string value, int width) {
     if (value.len() != width) { return false; }
     for (int i = 0; i < width; i += 1) {
         int c = value.at(i);
@@ -40,7 +40,7 @@ bool assurance_group_id(string value) {
 
 // The expected manifest is supplied independently of the candidate report.
 // An empty, partial, reordered, stale or unverified report cannot pass.
-string assurance_admit_group(AssuranceGroupEvidence report, string revision,
+export string assurance_admit_group(AssuranceGroupEvidence report, string revision,
     string tree, string manifest_hash, string group_id, List<string> command_hashes) {
     if (!assurance_hex_digest(revision, 40) || !assurance_hex_digest(tree, 40) ||
         !assurance_hex_digest(manifest_hash, 64) || !assurance_group_id(group_id) ||
@@ -64,7 +64,7 @@ string assurance_admit_group(AssuranceGroupEvidence report, string revision,
     return "";
 }
 
-string assurance_repeat_digest(string digit, int count) {
+export string assurance_repeat_digest(string digit, int count) {
     string out = "";
     for (int i = 0; i < count; i += 1) { out += digit; }
     return out;
