@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import acvp  # noqa: E402
 
 SETS = ["SHA2-256-1.0", "SHA2-384-1.0", "SHA2-512-1.0", "SHA3-256-2.0", "SHA3-512-2.0",
-        "HMAC-SHA2-256-1.0", "HMAC-SHA2-384-1.0", "HMAC-SHA2-512-1.0", "hmacDRBG-SP800-90Ar1",
+        "HMAC-SHA2-256-1.0", "HMAC-SHA2-384-1.0", "HMAC-SHA2-512-1.0", "ctrDRBG-1.0",
         "ECDSA-KeyGen-FIPS186-5", "ECDSA-KeyVer-FIPS186-5", "ECDSA-SigGen-FIPS186-5", "ECDSA-SigVer-FIPS186-5",
         "ACVP-AES-KW-1.0", "ACVP-AES-KWP-1.0",
         "KDA-HKDF-Sp800-56Cr2", "ML-KEM-keyGen-FIPS203", "ML-KEM-encapDecap-FIPS203",
