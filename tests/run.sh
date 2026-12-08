@@ -617,9 +617,11 @@ else
   bad "std/utf8 tests" "$out"
 fi
 # The same records through both backends, compared with Python's strict and replacing codecs.
-utf8_native=()
-if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then utf8_native=(--native); fi
-if out="$(python3 -I "$ROOT/tests/std/utf8_diff.py" "$ROOT" "${utf8_native[@]}" 2>&1)"; then
+# A plain word, not an array: macOS's bash 3.2 treats an empty array as unset under set -u.
+std_native=""
+if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then std_native="--native"; fi
+# shellcheck disable=SC2086  # std_native is empty or one word
+if out="$(python3 -I "$ROOT/tests/std/utf8_diff.py" "$ROOT" $std_native 2>&1)"; then
   while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
 else
   bad "std/utf8 differential test" "$out"
