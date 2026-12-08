@@ -1,7 +1,8 @@
 # Sink types v0.1: no sink takes a run-time string
 
-**Status:** proposal for David's approval, 9 December 2026. Nothing here is implemented, and
-nothing here changes the compiler until he approves it.
+**Status:** approved by David, 9 December 2026 (08:54, in the review session's conversation):
+"Yes to all six", that is, decisions S0 to S5 in section 7, each as recommended. The rule in
+section 2 is normative from that date. Nothing is implemented yet; section 8 is the order of work.
 **Direction it answers:** David, 9 December 2026: "The language should always tend to make
 vulnerabilities inexpressible", asked about [#991](https://github.com/DavidFernee/Capstan/issues/991).
 **Author:** Claude (review session).
@@ -155,7 +156,7 @@ no sink re-checks it. The gain is real and modest; the reason to do this is the 
    It is safe there, and it is `Tainted` again when read back, which is what stops stored
    injection.
 
-## 7. Decisions needed from David
+## 7. Decisions (all six approved as recommended, 9 December 2026)
 
 | | Question | Recommendation |
 |---|---|---|
