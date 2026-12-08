@@ -219,6 +219,31 @@ As in V0.5-DESIGN.md section 3:
   type: the call releases the value and the impl must release it exactly once. Each impl repeats
   `take` exactly where its interface has it. Elsewhere `take` is an ordinary name.
 
+## Result and `?`
+
+```java
+enum Result<T, E> { Ok(T value), Err(E error) }
+Result<int, string> two_digits(int a, int b) {
+    int hi = digit(a)?;
+    int lo = digit(b)?;
+    return Result.Ok(hi * 10 + lo);
+}
+```
+
+As in V0.5-DESIGN.md section 5, `e?` takes a value of an instance of the program's generic enum
+`Result<T, E>` (declared as above, variants `Ok` and `Err`). If it is `Ok(v)`, the expression is
+`v`; if it is `Err(x)`, the enclosing function returns `Err(x)`. The function must return a
+`Result` with exactly the same error type; nothing is converted. `?` on an optional is an error
+(unwrap optionals with `if (let ...)`).
+
+There is no hidden control transfer: before checking, the statement is rewritten into a local
+holding the operand, a `match` whose `Err` arm returns, and an `Ok` arm holding the statement and
+the rest of the block, and that is what is checked and compiled. So `?` may appear in a
+declaration, an assignment, an expression statement, a `return` or an `if` condition, but not in
+a loop's condition or step (they run more than once), and not where moving the operand ahead of
+the statement would change the order of evaluation (`add(g(), d(1)?)`, where `g()` runs first);
+several `?` in evaluation order are fine (`add(d(1)?, d(2)?)`).
+
 ## Proposed reference values and object identity
 
 **Status:** research target semantics. These rules are not yet part of the supported language subset; they become normative only after the compiler, list/collection operations and runtime allocator/collector have a demonstrated implementation correspondence.
@@ -643,6 +668,7 @@ When the language gains a feature, add its area here and its tests together.
 | `decl.import` | modules and import path rules |
 | `decl.generic` | generic structs and functions, instantiation and its limits |
 | `decl.interface` | interfaces, impls, constraints and static dispatch |
+| `decl.try` | `Result` and `?` error propagation |
 | `stmt.control` | `if`, `while`, `for`, `break`, `continue` |
 | `stmt.assign` | assignment and compound assignment, `++`, `--` |
 | `stmt.match` | `match`, exhaustiveness, bindings |

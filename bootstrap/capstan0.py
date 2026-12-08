@@ -669,6 +669,10 @@ class Parser:
                 i = self.expr()
                 self.eat("]")
                 e = ("index", e, i)
+            elif self.at("?"):
+                # Postfix ? on a Result: _try raises on Err and the function returns that Err.
+                self.p += 1
+                e = ("call", "_try", [e])
             else:
                 return e
 
@@ -788,6 +792,11 @@ def _idx(l, i):
 def _setidx(l, i, v):
     if i < 0 or i >= len(l): _panic("list index out of bounds", "CWE-787")
     l[i] = v
+class _Propagate(Exception):
+    def __init__(self, err): self.err = err
+def fn__try(r):
+    if r.v == "Err": raise _Propagate(r)
+    return r.vals[0]
 class _Enum:
     __slots__ = ("v", "vals")
     def __init__(self, v, vals): self.v, self.vals = v, vals
@@ -1280,7 +1289,14 @@ class Gen:
         for d in decls:
             if d[0] == "fn":
                 self.emit(0, f"def fn_{d[1]}({', '.join('u_' + p for p in d[2])}):")
-                self.scoped(1, d[3], d[2])
+                if "'_try'" in repr(d[3]):
+                    # The body uses ?: an Err raised by _try is this function's result.
+                    self.emit(1, "try:")
+                    self.scoped(2, d[3], d[2])
+                    self.emit(1, "except _Propagate as _p:")
+                    self.emit(2, "return _p.err")
+                else:
+                    self.scoped(1, d[3], d[2])
         for d in decls:   # after the functions, so constant initialisers may call them
             if d[0] == "const":
                 self.emit(0, f"u_{d[1]} = {self.e(d[2])}")

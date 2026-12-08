@@ -3500,6 +3500,7 @@ struct Mono {
     Map<int> temp;               // placeholder types and instances made from them: checked, then dropped
     Map<Node> ifaces;            // interface name -> declaration
     Map<int> impls;              // impl key (impl__I__A__for__X) -> 1
+    int try_count;               // fresh names for rewritten `?`
     List<Node> out;
     List<Node> work;             // instances still to rewrite
     int count;
@@ -3791,6 +3792,10 @@ List<Type> take_type_args(Mono m, Node n) {
 
 void mono_node(Mono m, Node n, int depth) {
     if (depth > 10000) { return; }
+    if (n.k == N_TRY) {
+        error_at(m.ctx, n, "CAP-TRY", "? needs a Result value in a function returning a Result: declare enum Result<T, E> { Ok(T value), Err(E error) }");
+        return;
+    }
     if (let t = n.ty) { mono_type(m, n, t); }
     if ((n.k == N_CALL || n.k == N_NEW) && (has_type_args(n) || m.gfns.has(n.s) || m.gstructs.has(n.s))) {
         List<Type> args = take_type_args(m, n);
@@ -4135,6 +4140,186 @@ bool resolve_dispatch(Mono m, Node call, List<Type> targs) {
     return true;
 }
 
+// ---- Result propagation: `?` (V0.5-DESIGN.md section 5) ------------------------
+// `e?` on a value of an instance of the generic enum `Result<T, E> { Ok(T value), Err(E error) }`
+// in a function returning `Result<U, E>` (the same E) is rewritten, before checking, into visible
+// control flow: the operand is evaluated into a fresh local, a `match` returns `Err(e)` from the
+// function, and the `Ok` arm continues with the statement (the value in place of `e?`) and the
+// rest of the block. `?` on an optional, outside a function returning a compatible Result, or
+// where hoisting its operand would change the order of evaluation is an error.
+
+bool contains_try(Node n) {
+    if (n.k == N_TRY) { return true; }
+    if (n.k == N_BLOCK) { return false; }
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        if (contains_try(n.kids[i])) { return true; }
+    }
+    return false;
+}
+
+bool effectful(Node n) {
+    return n.k == N_CALL || n.k == N_METHOD || n.k == N_NEW || n.k == N_AUTHORIZE || n.k == N_NEWLIST || n.k == N_NEWMAP;
+}
+
+// Find the first `?` in evaluation order; refuse it if something with effects runs before it.
+// state: [0] = an effect has been seen, [1] = order violated.
+Node? first_try(Node n, List<int> state) {
+    if (n.k == N_BLOCK) { return none; }
+    if (n.k == N_TRY) {
+        if (state[0] == 1) { state[1] = 1; }
+        return n;
+    }
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        if (let t = first_try(n.kids[i], state)) { return t; }
+    }
+    if (effectful(n)) { state[0] = 1; }
+    return none;
+}
+
+// Replace node `target` (by identity of position) with `with` under `n`.
+bool replace_node(Node n, Node target, Node with) {
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        if (n.kids[i].k == N_TRY && n.kids[i].line == target.line && n.kids[i].col == target.col && n.kids[i].file == target.file) {
+            n.kids[i] = with;
+            return true;
+        }
+        if (n.kids[i].k != N_BLOCK && replace_node(n.kids[i], target, with)) { return true; }
+    }
+    return false;
+}
+
+Node? result_decl(Mono m) {
+    if (let d = m.gstructs.get("Result")) {
+        if (d.k == N_ENUM && type_param_count(d) == 2) { return d; }
+    }
+    return none;
+}
+
+// Rewrite statement i of block b, which contains a `?`, into: tmp decl; match (tmp) { Err -> return
+// Err; Ok -> statement with the value, then the rest of the block }.
+bool desugar_try(Mono m, MonoEnv env, Node b, int i) {
+    Node st = b.kids[i];
+    List<int> state = new List<int>();
+    state.push(0);
+    state.push(0);
+    if (st.k == N_ASSIGN && st.kids.len() == 2) {
+        // The target is evaluated first: anything with effects in it comes before the operand.
+        if (contains_effect(st.kids[0])) { state[0] = 1; }
+    }
+    if (st.k == N_WHILE || st.k == N_FOR) {
+        error_at(m.ctx, st, "CAP-TRY", "? cannot be used in a loop's condition or step, which run more than once; compute the value in the loop body");
+        return true;
+    }
+    Node tr = st;
+    bool any_try = false;
+    if (let f = first_try(st, state)) {
+        tr = f;
+        any_try = true;
+    }
+    if (!any_try) { return false; }
+    if (state[1] == 1) {
+        error_at(m.ctx, tr, "CAP-TRY", "? here would run its operand before something written earlier in the statement; move that call into its own statement first");
+        return true;
+    }
+    Node operand = tr.kids[0];
+    Type? ot = mono_expr(m, env, operand, none, 0);
+    Type opty = mk_type(TY_ERR);
+    if (let t = ot) { opty = canon_type(m, t); }
+    if (opty.k == TY_OPT) {
+        error_at(m.ctx, tr, "CAP-TRY", "? is for Result values; unwrap an optional with if (let ...)");
+        return true;
+    }
+    Node rd = tr;
+    if (let r0 = result_decl(m)) { rd = r0; } else {
+        error_at(m.ctx, tr, "CAP-TRY", "? needs a Result value: declare enum Result<T, E> { Ok(T value), Err(E error) }");
+        return true;
+    }
+    string og = "";
+    if (let g = m.inst_generic.get(opty.name)) { og = g; }
+    if (og != "Result") {
+        error_at(m.ctx, tr, "CAP-TRY", "? needs a Result value here, not " + type_str(opty));
+        return true;
+    }
+    Type rt = mk_type(TY_VOID);
+    if (env.has_ret) { rt = canon_type(m, env.ret); }
+    string rg = "";
+    if (let g2 = m.inst_generic.get(rt.name)) { rg = g2; }
+    bool same_err = false;
+    if (rg == "Result") {
+        if (let oa = m.inst_args.get(opty.name)) {
+            if (let ra = m.inst_args.get(rt.name)) { same_err = oa.len() == 2 && ra.len() == 2 && same_type(m, oa[1], ra[1]); }
+        }
+    }
+    if (!same_err) {
+        error_at(m.ctx, tr, "CAP-TRY", "? returns the Err from this function, so the function must return a Result with the same error type (it returns " + type_str(rt) + ")");
+        return true;
+    }
+    if (rd.kids.len() < 2) { return true; }
+    m.try_count += 1;
+    string suffix = int_to_str(m.try_count);
+    string tmp = "_try" + suffix;
+    Node decl = mk_node(N_DECL, tr.file, tr.line);
+    decl.s = tmp;
+    decl.ty = copy_type(opty);
+    decl.kids.push(operand);
+    Node mt = mk_node(N_MATCH, tr.file, tr.line);
+    Node mv = mk_node(N_VAR, tr.file, tr.line);
+    mv.s = tmp;
+    mt.kids.push(mv);
+    // case Err(_try_errN) { return Ret.Err(_try_errN); }
+    Node ce = mk_node(N_CASE, tr.file, tr.line);
+    ce.s = "Err";
+    Node pe = mk_node(N_PARAM, tr.file, tr.line);
+    pe.s = "_try_err" + suffix;
+    ce.kids.push(pe);
+    Node eb = mk_node(N_BLOCK, tr.file, tr.line);
+    Node ret = mk_node(N_RETURN, tr.file, tr.line);
+    Node ctor = mk_node(N_METHOD, tr.file, tr.line);
+    ctor.s = "Err";
+    Node rv = mk_node(N_VAR, tr.file, tr.line);
+    rv.s = rt.name;
+    ctor.kids.push(rv);
+    Node ev = mk_node(N_VAR, tr.file, tr.line);
+    ev.s = pe.s;
+    ctor.kids.push(ev);
+    ret.kids.push(ctor);
+    eb.kids.push(ret);
+    ce.kids.push(eb);
+    // case Ok(_try_okN) { statement with _try_okN in place of e?; rest of the block }
+    Node co = mk_node(N_CASE, tr.file, tr.line);
+    co.s = "Ok";
+    Node po = mk_node(N_PARAM, tr.file, tr.line);
+    po.s = "_try_ok" + suffix;
+    co.kids.push(po);
+    Node ob = mk_node(N_BLOCK, tr.file, tr.line);
+    Node okv = mk_node(N_VAR, tr.file, tr.line);
+    okv.s = po.s;
+    if (st.k == N_EXPR && st.kids.len() == 1 && st.kids[0].k == N_TRY) {
+        // `e?;`: the value is dropped.
+    } else if (st.k == N_TRY) {
+        ob.kids.push(okv);
+    } else {
+        replace_node(st, tr, okv);
+        ob.kids.push(st);
+    }
+    for (int r = i + 1; r < b.kids.len(); r += 1) { ob.kids.push(b.kids[r]); }
+    co.kids.push(ob);
+    mt.kids.push(ce);
+    mt.kids.push(co);
+    while (b.kids.len() > i) { b.kids.pop(); }
+    b.kids.push(decl);
+    b.kids.push(mt);
+    return true;
+}
+
+bool contains_effect(Node n) {
+    if (effectful(n)) { return true; }
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        if (contains_effect(n.kids[i])) { return true; }
+    }
+    return false;
+}
+
 // ---- generics: inferring type arguments ---------------------------------------
 // A call to a generic function without type arguments, and a value of a generic enum without
 // them (`Option.Some(3)`, `Option.Nothing`), get them from what this pass can see before type
@@ -4358,6 +4543,10 @@ Type? mono_expr(Mono m, MonoEnv env, Node e, Type? expected, int depth) {
     if (depth > 2000) { return none; }
     if (let t = e.ty) { mono_type(m, e, t); }
     int k = e.k;
+    if (k == N_TRY) {
+        error_at(m.ctx, e, "CAP-TRY", "? is allowed in a statement of a function body (a declaration, an assignment, an expression statement, a return or a condition)");
+        return none;
+    }
     if (k == N_INT) { return mk_type(TY_INT); }
     if (k == N_STR) { return mk_type(TY_STR); }
     if (k == N_BOOL) { return mk_type(TY_BOOL); }
@@ -4491,7 +4680,12 @@ void mono_stmt(Mono m, MonoEnv env, Node n, int depth) {
     int k = n.k;
     if (k == N_BLOCK) {
         env.scopes.push(new Map<Type>());
-        for (int i = 0; i < n.kids.len(); i += 1) { mono_stmt(m, env, n.kids[i], depth + 1); }
+        for (int i = 0; i < n.kids.len(); i += 1) {
+            if (contains_try(n.kids[i])) {
+                if (desugar_try(m, env, n, i) && error_count(m.ctx) > 0) { break; }
+            }
+            mono_stmt(m, env, n.kids[i], depth + 1);
+        }
         env.scopes.pop();
         return;
     }
@@ -4621,7 +4815,7 @@ MonoResult monomorphise(Ctx ctx, List<Node> decls) {
     for (int i = 0; i < decls.len(); i += 1) {
         if (is_generic_decl(decls[i]) || decls[i].k == N_INTERFACE || decls[i].k == N_IMPL) { any = true; }
     }
-    Mono m = new Mono{ctx: ctx, gstructs: new Map<Node>(), gfns: new Map<Node>(), made: new Map<string>(), per_generic: new Map<int>(), concrete: new Map<int>(), decl_of: new Map<Node>(), inst_generic: new Map<string>(), inst_args: new Map<List<Type>>(), display: new Map<string>(), temp: new Map<int>(), ifaces: new Map<Node>(), impls: new Map<int>(), out: new List<Node>(), work: new List<Node>(), count: 0};
+    Mono m = new Mono{ctx: ctx, gstructs: new Map<Node>(), gfns: new Map<Node>(), made: new Map<string>(), per_generic: new Map<int>(), concrete: new Map<int>(), decl_of: new Map<Node>(), inst_generic: new Map<string>(), inst_args: new Map<List<Type>>(), display: new Map<string>(), temp: new Map<int>(), ifaces: new Map<Node>(), impls: new Map<int>(), try_count: 0, out: new List<Node>(), work: new List<Node>(), count: 0};
     for (int j = 0; j < decls.len(); j += 1) {
         Node d = decls[j];
         if (d.k == N_INTERFACE) {
