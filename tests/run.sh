@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Capstan test suite.
 #
-#   tests/run.sh          standard run (a few minutes)
+#   tests/run.sh          standard run (about an hour and a half on four cores; CAPSTAN_SHARD=hol,
+#                         native or rest runs one of its three parts)
 #   tests/run.sh --full   adds long fuzzing campaigns and the benchmark gate
 #
 # Sections:
@@ -141,6 +142,8 @@ if [[ "$GENERATED" == defer ]]; then
   if $PY "$ROOT/tests/spec_coverage.py" --check >/dev/null 2>&1; then ok "docs/CONFORMANCE.md is current"
   else echo "  defer docs/CONFORMANCE.md differs from the generator's output; the merge train regenerates it, and trains and main check it"; fi
 elif out="$($PY "$ROOT/tests/spec_coverage.py" --check 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "spec coverage" "$out"; fi
+# SPEC.md's built-in signatures take as many arguments as the compiler accepts (they drifted once).
+if out="$($PY "$ROOT/tests/spec_signatures.py" "$C" 2>&1)"; then ok "$out"; else bad "spec signatures" "$out"; fi
 
 section "Capstan-native verification: F1 compositional guarantee model"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/f1_guarantee_model.cap" 2>&1)"; then
@@ -652,6 +655,34 @@ if out="$(python3 -I "$ROOT/tests/std/utf8_diff.py" "$ROOT" $std_native 2>&1)"; 
   while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
 else
   bad "std/utf8 differential test" "$out"
+fi
+
+section "std/num: checked decimal and hexadecimal parsing and formatting (lib/std/, T4)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/std/num.cap" "$ROOT/tests/std/num_tests.cap" 2>&1)"; then
+  ok "std/num: $(tail -n 1 <<<"$out")"
+else
+  bad "std/num tests" "$out"
+fi
+# Parsing against validate_int()/validate_range(), formatting against int_to_str(), and both
+# against Python, through both backends.
+# shellcheck disable=SC2086  # std_native is empty or one word
+if out="$(python3 -I "$ROOT/tests/std/num_diff.py" "$ROOT" $std_native 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "std/num differential test" "$out"
+fi
+
+section "std/text: byte-level search, split, trim and ASCII case mapping (lib/std/)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/std/text.cap" "$ROOT/tests/std/text_tests.cap" 2>&1)"; then
+  ok "std/text: $(tail -n 1 <<<"$out")"
+else
+  bad "std/text tests" "$out"
+fi
+# shellcheck disable=SC2086  # std_native is empty or one word
+if out="$(python3 -I "$ROOT/tests/std/text_diff.py" "$ROOT" $std_native 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "std/text differential test" "$out"
 fi
 
 section "Capstan-native verification: Bosun transaction lifecycle and WAL model"
