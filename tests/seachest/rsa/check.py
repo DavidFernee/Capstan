@@ -55,21 +55,37 @@ def miller_rabin(rng, n, rounds=40):
     return True
 
 
-def key_of_bits(bits):
-    """A private key whose modulus has exactly `bits` bits. OpenSSL rounds odd sizes down
-    (2049 to 2048), so odd sizes are built from primes generated here."""
-    if bits % 2 == 0:
-        return rsa.generate_private_key(public_exponent=65537, key_size=bits)
+def primes_of_bits(bits):
+    """Two distinct probable primes whose product has exactly `bits` bits, usable with e = 65537."""
     rng = random.SystemRandom()
     e = 65537
     while True:
-        p, q = probable_prime(rng, bits // 2 + 1), probable_prime(rng, bits // 2)
-        n = p * q
-        if n.bit_length() != bits or p == q or (p - 1) % e == 0 or (q - 1) % e == 0:
+        p, q = probable_prime(rng, bits - bits // 2), probable_prime(rng, bits // 2)
+        if (p * q).bit_length() != bits or p == q or (p - 1) % e == 0 or (q - 1) % e == 0:
             continue
-        d = pow(e, -1, (p - 1) * (q - 1))
-        nums = rsa.RSAPrivateNumbers(p, q, d, d % (p - 1), d % (q - 1), pow(q, -1, p), rsa.RSAPublicNumbers(e, n))
-        return nums.private_key()
+        return p, q
+
+
+def modulus_of_bits(bits):
+    """A modulus of exactly `bits` bits, for sizes the module must refuse. No key is made: the
+    refusal tests need only the public number."""
+    p, q = primes_of_bits(bits)
+    return p * q
+
+
+def key_of_bits(bits):
+    """A private key whose modulus has exactly `bits` bits (2048 or more: these keys sign the
+    test messages). OpenSSL rounds odd sizes down (2049 to 2048), so odd sizes are built from
+    primes generated here."""
+    assert bits >= 2048
+    if bits % 2 == 0:
+        return rsa.generate_private_key(public_exponent=65537, key_size=bits)
+    e = 65537
+    p, q = primes_of_bits(bits)
+    n = p * q
+    d = pow(e, -1, (p - 1) * (q - 1))
+    nums = rsa.RSAPrivateNumbers(p, q, d, d % (p - 1), d % (q - 1), pow(q, -1, p), rsa.RSAPublicNumbers(e, n))
+    return nums.private_key()
 
 
 def sign(key, scheme, msg, salt=None):
@@ -123,8 +139,8 @@ def cases(native):
     mod = "error RSA modulus must be 2048 to 4096 bits"
     odd = "error RSA modulus must be odd, with no leading zero byte"
     exp = "error RSA public exponent must be odd, above 2^16 and below 2^256"
-    small = key_of_bits(2047).public_key().public_numbers().n
-    big = key_of_bits(4097).public_key().public_numbers().n
+    small = modulus_of_bits(2047)
+    big = modulus_of_bits(4097)
     assert small.bit_length() == 2047 and big.bit_length() == 4097
     req(1, small.to_bytes(256, "big")[1:], e, msg, sig, mod)
     req(1, big.to_bytes(513, "big"), e, msg, sig, mod)
