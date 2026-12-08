@@ -14,7 +14,7 @@ either format the copy (and leave it formatted) or refuse it with exit code 2;
 it must never crash, stop on a runtime check or hang."""
 import os, random, re, subprocess, sys, tempfile
 
-TWO = ["&&", "||", "==", "!=", "<=", ">=", "+=", "-=", "++", "--", "<<"]
+TWO = ["&&", "||", "==", "!=", "<=", ">=", "+=", "-=", "++", "--", "<<", "->"]  # as tools/fmt.cap lexes them
 ONE = "{}()[];,.:?<>=+-*/%!&|^~"
 WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|[0-9][A-Za-z0-9_]*")   # numbers include 0xFF
 

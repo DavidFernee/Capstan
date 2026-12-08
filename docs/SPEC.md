@@ -242,6 +242,33 @@ a loop's condition or step (they run more than once), and not where moving the o
 the statement would change the order of evaluation (`add(g(), d(1)?)`, where `g()` runs first);
 several `?` in evaluation order are fine (`add(d(1)?, d(2)?)`).
 
+## Function types and closures
+
+```java
+int offset = 4;
+fn(int) -> int add_offset = |int x| x + offset;
+fn(int, int) -> int mul = |int a, int b| -> int { int p = a * b; return p; };
+fn() -> string hello = || "hello";
+int apply_twice(fn(int) -> int f, int x) { return f(f(x)); }
+```
+
+As in V0.5-DESIGN.md section 7:
+
+- `fn(P...) -> R` is a function type. A closure is `|P a, ...| expression` or `|P a, ...| { ... }`,
+  with its result type written after the parameters (`-> R`) or taken from the function type
+  where it is used (a declaration, an assignment, a `return`, an argument, including an argument
+  of a generic function whose earlier arguments determine its type parameters).
+- A closure captures, by value, every local it uses: a snapshot of scalars and strings, a copy of
+  the reference for structs and collections (the object stays shared). Assigning to a captured
+  variable inside the closure is an error. A closure cannot capture a `Grant` (CWE-613) or a
+  linear value (CWE-772); captured `Tainted` and `Secret` values keep their types.
+- A function value is called through a local variable or parameter, `f(x)`; there is no
+  conversion from named functions or anything else, and function values cannot be compared.
+- **How it compiles.** The whole program is known, so function types are defunctionalised before
+  checking: each function type becomes an enum with one variant per closure of that type, holding
+  its captures, and a call becomes a `match` that calls the closure's code. There are no code
+  pointers, so every rule in this reference, both backends and the collector apply unchanged.
+
 ## Proposed reference values and object identity
 
 **Status:** research target semantics. These rules are not yet part of the supported language subset; they become normative only after the compiler, list/collection operations and runtime allocator/collector have a demonstrated implementation correspondence.
@@ -663,6 +690,7 @@ When the language gains a feature, add its area here and its tests together.
 | `decl.generic` | generic structs and functions, instantiation and its limits |
 | `decl.interface` | interfaces, impls, constraints and static dispatch |
 | `decl.try` | `Result` and `?` error propagation |
+| `decl.closure` | function types and closures |
 | `stmt.control` | `if`, `while`, `for`, `break`, `continue` |
 | `stmt.assign` | assignment and compound assignment, `++`, `--` |
 | `stmt.match` | `match`, exhaustiveness, bindings |

@@ -38,6 +38,8 @@ const int R_STRUCT_OPEN = 4;
 const int R_STRUCT_CLOSE = 5;
 const int R_POSTFIX = 6;
 const int R_SHIFT_TAIL = 7;     // the second or third '>' of >> or >>>
+const int R_CLO_OPEN = 8;       // '|' opening a closure's parameters: `|int x| ...`
+const int R_CLO_CLOSE = 9;      // the '|' closing them
 
 // Open brackets.
 const int B_BLOCK = 1;
@@ -170,6 +172,7 @@ bool scan_op(Scan s) {
     two.push("&&"); two.push("||"); two.push("=="); two.push("!=");
     two.push("<="); two.push(">="); two.push("+="); two.push("-=");
     two.push("++"); two.push("--"); two.push("<<");
+    two.push("->");   // a function type's or closure's result (`fn(int) -> int`, `|int x| -> int`)
     for (int i = 0; i < two.len(); i += 1) {
         string op = two[i];
         if (c == op.at(0) && d == op.at(1)) {
@@ -370,6 +373,7 @@ export struct Layout {
     int gen;
     List<Line> lines;
     bool started;
+    int clo;                    // closure parameter lists open
 }
 
 // The nearest token before i that isn't a comment, or -1.
@@ -403,6 +407,12 @@ export void classify(Layout f, int i) {
         if (op == "<" && p >= 0 && f.toks[p].k == K_WORD && (is_generic_type(f.toks[p].op) || f.gen > 0 || (!is_keyword(f.toks[p].op) && user_generic_open(f, i)))) {
             role = R_GEN_OPEN;
             f.gen += 1;
+        } else if (op == "|" && !value_end(f, p)) {
+            role = R_CLO_OPEN;
+            f.clo += 1;
+        } else if (op == "|" && f.clo > 0) {
+            role = R_CLO_CLOSE;
+            f.clo -= 1;
         } else if (op == ">" && f.gen > 0) {
             role = R_GEN_CLOSE;
             f.gen -= 1;
@@ -443,7 +453,10 @@ export void classify(Layout f, int i) {
                 if (op == "}" && top == B_STRUCT) { role = R_STRUCT_CLOSE; }
             }
         }
-        if (op == ";" || op == "{" || op == "}") { f.gen = 0; }
+        if (op == ";" || op == "{" || op == "}") {
+            f.gen = 0;
+            f.clo = 0;
+        }
     }
     f.roles.push(role);
 }
@@ -472,7 +485,7 @@ int indent_for(Layout f, int i) {
 
 bool glues(int a, int b) {
     if ((is_alpha(a) || is_digit(a)) && (is_alpha(b) || is_digit(b))) { return true; }
-    string pairs = "&&||==!=<=>=+=-=++--//*/";
+    string pairs = "&&||==!=<=>=+=-=++--//*/->";
     for (int i = 0; i + 1 < pairs.len(); i += 2) {
         if (a == pairs.at(i) && b == pairs.at(i + 1)) { return true; }
     }
@@ -499,9 +512,9 @@ export int spacing(Layout f, int ai, int bi) {
     int n = 1;
     if (b.k == K_OP && (y == "," || y == ";" || y == ")" || y == "]" || y == "." || y == "?" || y == ":")) {
         n = 0;
-    } else if (rb == R_POSTFIX || rb == R_GEN_OPEN || rb == R_GEN_CLOSE || rb == R_STRUCT_OPEN || rb == R_STRUCT_CLOSE || rb == R_SHIFT_TAIL) {
+    } else if (rb == R_POSTFIX || rb == R_GEN_OPEN || rb == R_GEN_CLOSE || rb == R_STRUCT_OPEN || rb == R_STRUCT_CLOSE || rb == R_SHIFT_TAIL || rb == R_CLO_CLOSE) {
         n = 0;
-    } else if (ra == R_GEN_OPEN || ra == R_UNARY || ra == R_STRUCT_OPEN) {
+    } else if (ra == R_GEN_OPEN || ra == R_UNARY || ra == R_STRUCT_OPEN || ra == R_CLO_OPEN) {
         n = 0;
     } else if (a.k == K_OP && (x == "." || x == "(" || x == "[" || x == "!" || x == "~")) {
         n = 0;
@@ -570,7 +583,7 @@ export Tainted concat(List<Tainted> parts, int from, int to) {
 }
 
 export Tainted layout(List<Tok> toks) {
-    Layout f = new Layout{toks: toks, roles: new List<int>(), stack: new List<int>(), gen: 0, lines: new List<Line>(), started: false};
+    Layout f = new Layout{toks: toks, roles: new List<int>(), stack: new List<int>(), gen: 0, lines: new List<Line>(), started: false, clo: 0};
     for (int i = 0; i < toks.len(); i += 1) {
         Tok t = toks[i];
         if (!f.started || t.nl > 0) {

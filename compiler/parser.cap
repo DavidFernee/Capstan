@@ -273,6 +273,19 @@ export Type parse_type(Parser p) {
         string pol = expect_ident(p);
         expect(p, ">");
         t = mk_named(TY_GRANT, pol);
+    } else if (name == "fn" && at(p, "(")) {
+        // A function type `fn(int, string) -> bool` (V0.5-DESIGN.md section 7): the parameter
+        // types, then the result type last.
+        t = mk_named(TY_STRUCT, "fn");
+        advance(p);
+        while (!at(p, ")") && !is_eof(p) && !p.failed) {
+            t.args.push(parse_type(p));
+            if (!at(p, ")")) { expect(p, ","); }
+        }
+        expect(p, ")");
+        expect(p, "-");
+        expect(p, ">");
+        t.args.push(parse_type(p));
     } else {
         t = mk_named(TY_STRUCT, name);
         if (at(p, "<")) {
@@ -296,6 +309,20 @@ bool is_decl_start(Parser p) {
     if (t.k != T_ID) { return false; }
     if (is_type_word(t.s)) { return true; }
     if (is_generic_word(t.s) && at_k(p, 1, "<")) { return true; }
+    if (t.s == "fn" && at_k(p, 1, "(")) {
+        // fn(T...) -> R name: a function type, when ')' is followed by '->'.
+        int depth = 0;
+        int i = 1;
+        while (i < 128 && ahead(p, i).k != T_EOF) {
+            if (at_k(p, i, "(")) { depth += 1; }
+            if (at_k(p, i, ")")) {
+                depth -= 1;
+                if (depth == 0) { return at_k(p, i + 1, "-") && at_k(p, i + 2, ">"); }
+            }
+            i += 1;
+        }
+        return false;
+    }
     if (at_k(p, 1, "<")) {
         int end = type_args_end(p, 1);
         if (end > 0 && (ahead(p, end).k == T_ID || (at_k(p, end, "?") && ahead(p, end + 1).k == T_ID))) { return true; }
@@ -507,6 +534,39 @@ Node parse_primary(Parser p) {
         }
         expect(p, "}");
         return nw;
+    }
+    if (at(p, "|") || at(p, "||")) {
+        // A closure `|int x| x + offset`, `|int x| -> int { ... }` or `|| ...` (V0.5 section 7).
+        Node cl = node_here(p, N_CLOSURE);
+        if (at(p, "||")) {
+            advance(p);
+        } else {
+            advance(p);
+            while (!at(p, "|") && !is_eof(p) && !p.failed) {
+                Node prm = node_here(p, N_PARAM);
+                prm.ty = parse_type(p);
+                prm.s = expect_ident(p);
+                cl.kids.push(prm);
+                cl.n += 1;
+                if (!at(p, "|")) { expect(p, ","); }
+            }
+            expect(p, "|");
+        }
+        if (at(p, "-") && at_k(p, 1, ">")) {
+            advance(p);
+            advance(p);
+            cl.ty = parse_type(p);
+        }
+        if (at(p, "{")) {
+            cl.kids.push(parse_block(p));
+        } else {
+            Node body = node_here(p, N_BLOCK);
+            Node ret = node_here(p, N_RETURN);
+            ret.kids.push(parse_expr(p));
+            body.kids.push(ret);
+            cl.kids.push(body);
+        }
+        return cl;
     }
     if (at(p, "authorize")) {
         Node az = node_here(p, N_AUTHORIZE);
