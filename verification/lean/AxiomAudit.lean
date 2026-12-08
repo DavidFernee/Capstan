@@ -450,5 +450,5 @@ import CapstanVerification.InjectionControl
 
 -- Injection provenance: control dependencies (implicit flows).
 #print axioms CapstanVerification.comparison_with_byte_marks_counter
-#print axioms CapstanVerification.steered_write_marks
-#print axioms CapstanVerification.length_bound_does_not_steer
+#print axioms CapstanVerification.length_comparison_marks_nothing
+#print axioms CapstanVerification.refineComparison_monotone
