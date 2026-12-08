@@ -51,21 +51,27 @@ carried into `lib/hol/`. This settles the open decision in [README.md](README.md
 
 ## Milestones, in order
 
+These are the proof milestones, Proof M0 to Proof M6. The app has its own, App M0 to App M5, in
+[#920](https://github.com/DavidFernee/Capstan/pull/920) (`examples/shroud/ALDIS-MOBILE.md`). The two
+meet at App M3, the protocol implementation, which is Proof M6: it depends on the P4 and P5
+refinement proofs here.
+
 | | Milestone | Results | Depends on |
 | --- | --- | --- | --- |
-| M0 | Computational framework in HOL4: sub-distributions, games, the fundamental lemma, and the hybrid KEM combiner theorem ([plan](drafts/computational-framework-plan.md)). A paper draft for Eric Rescorla by the end of 2026 | 1 | |
-| M1 | Full symbolic models of P4 and P5: unbounded sessions, every receiving chain; P5.11 and P5.12; the third 2026 ratchet attack checked. Computational P4.1 to P4.3 | 1 | M0 |
-| M2 | Parser inventory (every format reachable before acceptance), grammars, and new theorems: totality, memory safety, and no parsing before acceptance for messages as P8.2 has for calls | 2 | Capstan bounded-input work ([BOUNDED-INPUT-CONTRACT.md](../../docs/architecture/BOUNDED-INPUT-CONTRACT.md)) |
-| M3 | Multi-device and composition: C.1 and P6.9 on full models | 3 | M1 |
-| M4 | High-risk mode: design, cost on battery and latency, and an unlinkability theorem | 4 | M0 |
-| M5 | The HOL4 theories carried into `lib/hol/` and checked in both | 5 | Kernel features as needed |
-| M6 | P4 and P5 implemented in Capstan, with refinement proofs to M1's models, compiled by the proved compiler, on proved Seachest primitives | 1 | Compiler and Seachest proof work in other lanes |
+| Proof M0 | Computational framework in HOL4: sub-distributions, games, the fundamental lemma, and the hybrid KEM combiner theorem ([plan](drafts/computational-framework-plan.md)). A paper draft for Eric Rescorla by the end of 2026 | 1 | |
+| Proof M1 | Full symbolic models of P4 and P5: unbounded sessions, every receiving chain; P5.11 and P5.12; the third 2026 ratchet attack checked. Computational P4.1 to P4.3 | 1 | Proof M0 |
+| Proof M2 | Parser inventory (every format reachable before acceptance), grammars, and new theorems: totality, memory safety, and no parsing before acceptance for messages as P8.2 has for calls | 2 | Capstan bounded-input work ([BOUNDED-INPUT-CONTRACT.md](../../docs/architecture/BOUNDED-INPUT-CONTRACT.md)) |
+| Proof M3 | Multi-device and composition: C.1 and P6.9 on full models | 3 | Proof M1 |
+| Proof M4 | High-risk mode: design, cost on battery and latency, and an unlinkability theorem | 4 | Proof M0 |
+| Proof M5 | The HOL4 theories carried into `lib/hol/` and checked in both | 5 | Kernel features as needed |
+| Proof M6 | P4 and P5 implemented in Capstan, with refinement proofs to Proof M1's models, compiled by the proved compiler, on proved Seachest primitives | 1 | Compiler and Seachest proof work in other lanes |
 
-**Progress.** M0 is done (7 December 2026): the framework, the hybrid KEM combiner for
+**Progress.** Proof M0 is done (7 December 2026): the framework, the hybrid KEM combiner for
 passive and active attackers, ECDH P-384 as a KEM, and a first proof of every computational
 theorem in the register, most of them for the step the protocol performs (see
-[THEOREMS.md](THEOREMS.md)). M1's computational part is begun: P4.1 to P4.3 are proved for one
-session against a passive attacker.
+[THEOREMS.md](THEOREMS.md)). Proof M1's computational part is begun: P4.1 to P4.3 are proved against
+an active attacker over many sessions. Proof M6 has started: the aldis-core lane's P4 and P5
+implementation is in #934 and #935.
 
-M0 to M2 are for this lane now. M5 and M6 depend on other lanes' progress, and will be raised on
+Proof M0 to Proof M2 are for this lane now. Proof M5 and Proof M6 depend on other lanes' progress, and will be raised on
 issue #25 when they start.
