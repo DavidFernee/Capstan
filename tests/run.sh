@@ -610,6 +610,23 @@ if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
   fi
 fi
 
+section "std/utf8: strict UTF-8 validation, decoding, encoding, scrubbing and truncation (lib/std/)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/std/utf8.cap" "$ROOT/tests/std/utf8_tests.cap" 2>&1)"; then
+  ok "std/utf8: $(tail -n 1 <<<"$out")"
+else
+  bad "std/utf8 tests" "$out"
+fi
+# The same records through both backends, compared with Python's strict and replacing codecs.
+# A plain word, not an array: macOS's bash 3.2 treats an empty array as unset under set -u.
+std_native=""
+if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then std_native="--native"; fi
+# shellcheck disable=SC2086  # std_native is empty or one word
+if out="$(python3 -I "$ROOT/tests/std/utf8_diff.py" "$ROOT" $std_native 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "std/utf8 differential test" "$out"
+fi
+
 section "Capstan-native verification: Bosun transaction lifecycle and WAL model"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/bosuns_locker_protocol.cap" 2>&1)"; then
   ok "transaction typestate, cancellation boundary, recovery idempotence and WAL durability ordering"

@@ -1629,14 +1629,14 @@ static bool cap_secret_eq(CapStr *a, CapStr *b) { return cap_ct_eq(a->data, a->l
 #define CAP_HOST_MAX_TIMEOUT_MS    60000
 #define CAP_HOST_MAX_SHM           ((int64_t)1 << 30)
 
-enum { CAP_HK_DISPLAY = 1, CAP_HK_SHM_AUTH, CAP_HK_SHM, CAP_HK_CLOCK, CAP_HK_DIR };
+enum { CAP_HK_DISPLAY = 1, CAP_HK_SHM_AUTH, CAP_HK_SHM, CAP_HK_CLOCK, CAP_HK_BOOT_CLOCK, CAP_HK_WALL_CLOCK, CAP_HK_DIR };
 typedef struct CapHost {
     int kind;
     int fd;              /* -1 once closed; never exposed */
     int64_t status;      /* 0, or the HostError that poisoned the handle */
     int64_t size;        /* SharedMemory: exact byte length; ShmAuthority: ceiling */
     int64_t live;        /* ShmAuthority: bytes in live objects */
-    int64_t last_ms;     /* MonotonicClock: last value returned */
+    int64_t last_ms;     /* MonotonicClock, BootClock: last value returned */
     struct CapHost *auth;/* SharedMemory: issuing authority */
     int held_fd;         /* DisplayConnection: an announced inbound descriptor, or -1 */
     bool expect_fd;      /* DisplayConnection: display_expect_fd() armed one descriptor */
@@ -1703,6 +1703,64 @@ static int64_t cap_clock_now_ms(CapHost *h) {
     if (now < h->last_ms) { cap_host_poison(h, CAP_HE_PLATFORM_FAILURE); return h->status; }
     h->last_ms = now;
     return now;
+}
+
+#if defined(__linux__)
+/* A clock's reading in milliseconds, or a negative HostError. */
+static int64_t cap_host_clock_ms(clockid_t id) {
+    struct timespec ts;
+    if (clock_gettime(id, &ts) != 0 || ts.tv_sec < 0) return CAP_HE_PLATFORM_FAILURE;
+    if ((int64_t)ts.tv_sec > INT64_MAX / 1000 - 1) return CAP_HE_LIMIT_EXCEEDED;
+    return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+#endif
+
+/* BootClock: CLOCK_BOOTTIME, monotonic and counting while the machine is suspended. */
+static CapHost *cap_host_boot_clock(void) {
+#if defined(__linux__)
+    if (cap_host_clock_ms(CLOCK_BOOTTIME) < 0) return NULL;
+    CapHost *h = cap_host_new(CAP_HK_BOOT_CLOCK);
+    h->last_ms = 0;
+    return h;
+#else
+    return NULL;
+#endif
+}
+
+static int64_t cap_boot_clock_now_ms(CapHost *h) {
+    cap_host_kind(h, CAP_HK_BOOT_CLOCK);
+    if (h->status) return h->status;
+#if defined(__linux__)
+    int64_t now = cap_host_clock_ms(CLOCK_BOOTTIME);
+    if (now < 0) return now;
+    if (now < h->last_ms) { cap_host_poison(h, CAP_HE_PLATFORM_FAILURE); return h->status; }
+    h->last_ms = now;
+    return now;
+#else
+    return CAP_HE_PLATFORM_FAILURE;
+#endif
+}
+
+/* WallClock: CLOCK_REALTIME, which the administrator, NTP or an attacker can set either way,
+   so it is read as untrusted text (milliseconds since 1970), never as a trusted int. */
+static CapHost *cap_host_wall_clock(void) {
+#if defined(__linux__)
+    return cap_host_new(CAP_HK_WALL_CLOCK);
+#else
+    return NULL;
+#endif
+}
+
+static CapStr *cap_wall_clock_read(CapHost *h) {
+    cap_host_kind(h, CAP_HK_WALL_CLOCK);
+    if (h->status) return NULL;
+#if defined(__linux__)
+    int64_t now = cap_host_clock_ms(CLOCK_REALTIME);
+    if (now < 0) return NULL;
+    return cap_int_to_str(now);
+#else
+    return NULL;
+#endif
 }
 
 /* The display endpoint is resolved here, by the issuer, from the session

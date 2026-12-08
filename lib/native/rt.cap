@@ -1857,6 +1857,9 @@ int rt_sys_poll(int fd, int events, int timeout_ms) { return fd + events + timeo
 // INTRINSIC: CLOCK_MONOTONIC in nanoseconds, or -errno.
 int rt_sys_clock_ns() { return 0; }
 
+// INTRINSIC: clock_gettime(id) in nanoseconds, -errno, or -75 (EOVERFLOW) from the year 2242.
+int rt_sys_clock_id_ns(int id) { return id; }
+
 // INTRINSIC: memfd_create("capstan-shm", MFD_CLOEXEC | MFD_ALLOW_SEALING).
 int rt_sys_memfd() { return -1; }
 
@@ -1954,6 +1957,50 @@ int rt_clock_now_ms(RtHost h) {
     }
     h.last_ms = now;
     return now;
+}
+
+// Host handle kinds 5 (BootClock) and 6 (WallClock), and clock ids 0 (CLOCK_REALTIME) and
+// 7 (CLOCK_BOOTTIME), are written as literals below: a new runtime constant would add start-up
+// code before the program's own functions and move every pinned artifact.
+
+// cap_host_clock_ms: a clock's reading in milliseconds, or a negative HostError.
+int rt_host_ms(int id) {
+    int ns = rt_sys_clock_id_ns(id);
+    if (ns == -75) { return RT_HE_LIMIT_EXCEEDED; }
+    if (ns < 0) { return RT_HE_PLATFORM_FAILURE; }
+    return ns / 1000000;
+}
+
+RtHost? rt_host_boot_clock() {
+    if (rt_host_ms(7) < 0) { return none; }
+    return rt_host_new(5);
+}
+
+int rt_boot_clock_now_ms(RtHost h) {
+    rt_host_kind(h, 5);
+    if (h.status != 0) { return h.status; }
+    int now = rt_host_ms(7);
+    if (now < 0) { return now; }
+    if (now < h.last_ms) {
+        rt_host_poison(h, RT_HE_PLATFORM_FAILURE);
+        return h.status;
+    }
+    h.last_ms = now;
+    return now;
+}
+
+RtHost? rt_host_wall_clock() {
+    return rt_host_new(6);
+}
+
+// Milliseconds since 1970 as decimal text (untrusted to the program), or none if the handle is
+// closed or the clock reads before 1970 or cannot be read. The wall clock may jump either way.
+string? rt_wall_clock_read(RtHost h) {
+    rt_host_kind(h, 6);
+    if (h.status != 0) { return none; }
+    int now = rt_host_ms(0);
+    if (now < 0) { return none; }
+    return int_to_str(now);
 }
 
 RtHost? rt_host_display() {
@@ -2271,9 +2318,10 @@ int rt_fs_rights(string r) {
     return bits;
 }
 
-// cap_dir_live: 0 if d and every Directory it came from are open.
+// cap_dir_live: 0 if d and every Directory it came from are open. A Directory is host kind 7
+// (CAP_HK_DIR): 5 and 6 are the boot and wall clocks.
 int rt_dir_live(RtHost d) {
-    rt_host_kind(d, 5);
+    rt_host_kind(d, 7);
     RtHost h = d;
     while (true) {
         if (h.status != 0 || h.fd < 0) { return -2; }
@@ -2339,7 +2387,7 @@ RtHost? rt_host_directory(string root, string rights) {
         rt_close(slash);
     }
     if (fd < 0) { return none; }
-    RtHost h = rt_host_new(5);
+    RtHost h = rt_host_new(7);
     h.fd = fd;
     h.size = bits;
     return h;
@@ -2374,7 +2422,7 @@ RtHost? rt_dir_sub(RtHost d, string rel, string rights) {
         rt_dir_fail(d, rt_dir_errno(fd));
         return none;
     }
-    RtHost h = rt_host_new(5);
+    RtHost h = rt_host_new(7);
     h.fd = fd;
     h.size = bits;
     h.auth = d;
