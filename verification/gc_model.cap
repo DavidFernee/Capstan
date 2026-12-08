@@ -10,15 +10,15 @@
 // worklist is fully drained. Invalid input or worklist exhaustion returns the
 // original object set unchanged.
 
-const int GC_KIND_TRACED = 1;
+export const int GC_KIND_TRACED = 1;
 const int GC_KIND_ATOMIC = 2;
-const int GC_KIND_SECRET = 3;
+export const int GC_KIND_SECRET = 3;
 
-const int GC_OK = 1;
+export const int GC_OK = 1;
 const int GC_INVALID = 2;
-const int GC_WORKLIST_FULL = 3;
+export const int GC_WORKLIST_FULL = 3;
 
-struct GCObject {
+export struct GCObject {
     int id;
     int generation;
     int kind;
@@ -27,26 +27,26 @@ struct GCObject {
     bool secret_wiped;
 }
 
-struct GCRef {
+export struct GCRef {
     int id;
     int generation;
 }
 
-struct GCEdge {
+export struct GCEdge {
     int from_id;
     int from_generation;
     int to_id;
     int to_generation;
 }
 
-struct GCSpec {
+export struct GCSpec {
     List<GCObject> objects;
     List<GCRef> roots;
     List<GCEdge> edges;
     int worklist_capacity;
 }
 
-struct GCResult {
+export struct GCResult {
     int status;
     string reason;
     List<GCObject> objects;
@@ -61,7 +61,7 @@ struct GCOracleResult {
     string reason;
 }
 
-bool gc_id_in(List<int> values, int id) {
+export bool gc_id_in(List<int> values, int id) {
     for (int i = 0; i < values.len(); i += 1) {
         if (values[i] == id) { return true; }
     }
@@ -134,7 +134,7 @@ GCResult gc_failure(GCSpec spec, int status, string reason, int work_items) {
     };
 }
 
-GCResult gc_collect(GCSpec spec) {
+export GCResult gc_collect(GCSpec spec) {
     if (!gc_validate(spec)) {
         return gc_failure(spec, GC_INVALID, "invalid_heap_graph", 0);
     }
@@ -277,11 +277,11 @@ bool gc_same_id_set(List<int> left, List<int> right) {
     return true;
 }
 
-GCRef gc_ref(int id, int generation) {
+export GCRef gc_ref(int id, int generation) {
     return new GCRef{id: id, generation: generation};
 }
 
-GCObject gc_object(int id, int kind) {
+export GCObject gc_object(int id, int kind) {
     return new GCObject{
         id: id, generation: 1, kind: kind, allocated: true,
         marked: false, secret_wiped: false
@@ -295,7 +295,7 @@ GCObject gc_unallocated_object(int id, int kind) {
     };
 }
 
-GCSpec gc_empty_spec(int capacity) {
+export GCSpec gc_empty_spec(int capacity) {
     List<GCObject> objects = new List<GCObject>();
     List<GCRef> roots = new List<GCRef>();
     List<GCEdge> edges = new List<GCEdge>();

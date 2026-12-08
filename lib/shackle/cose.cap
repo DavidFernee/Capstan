@@ -11,13 +11,13 @@
 // zero bytes, positive values), requires 1 <= r, s < n for the curve order n, and
 // gives r and s as fixed-width big-endian byte strings.
 
-const int COSE_ALG_ES256 = -7;
-const int COSE_ALG_ES384 = -35;
+export const int COSE_ALG_ES256 = -7;
+export const int COSE_ALG_ES384 = -35;
 const int COSE_KTY_EC2 = 2;
 const int COSE_CRV_P256 = 1;
 const int COSE_CRV_P384 = 2;
 
-struct CoseKey {
+export struct CoseKey {
     bool ok;
     string error;
     int alg;
@@ -26,9 +26,9 @@ struct CoseKey {
     Tainted y;
 }
 
-CoseKey cose_bad(string why) { return new CoseKey{ok: false, error: why, alg: 0, size: 0, x: taint(""), y: taint("")}; }
+export CoseKey cose_bad(string why) { return new CoseKey{ok: false, error: why, alg: 0, size: 0, x: taint(""), y: taint("")}; }
 
-int cose_size_of(int alg) {
+export int cose_size_of(int alg) {
     if (alg == COSE_ALG_ES256) { return 32; }
     if (alg == COSE_ALG_ES384) { return 48; }
     return 0;
@@ -36,7 +36,7 @@ int cose_size_of(int alg) {
 
 // Reads a COSE_Key map at node n of a decoded CBOR document, through the checked accessors:
 // a missing member or one of the wrong kind is refused, never misread.
-CoseKey cose_key_from(CborDoc d, int n) {
+export CoseKey cose_key_from(CborDoc d, int n) {
     if (cbor_kind(d, n) != CBOR_MAP) { return cose_bad("COSE key is not a map"); }
     int pairs = 0;
     if (let c = cbor_get_count(d, n)) { pairs = c; }
@@ -80,21 +80,21 @@ CoseKey cose_key_from(CborDoc d, int n) {
 }
 
 // A U2F public key: the 65-byte uncompressed P-256 point 0x04 || x || y.
-CoseKey cose_key_from_u2f(Tainted point) {
+export CoseKey cose_key_from_u2f(Tainted point) {
     if (point.len() != 65 || point.at(0) != 4) { return cose_bad("U2F public key is not an uncompressed P-256 point"); }
     return new CoseKey{ok: true, error: "", alg: COSE_ALG_ES256, size: 32, x: point.slice(1, 33), y: point.slice(33, 65)};
 }
 
 // ---- DER ECDSA signatures --------------------------------------------------------------
 
-struct EcdsaSig {
+export struct EcdsaSig {
     bool ok;
     string error;
     Tainted r;       // fixed width, big-endian
     Tainted s;
 }
 
-EcdsaSig ecdsa_bad(string why) { return new EcdsaSig{ok: false, error: why, r: taint(""), s: taint("")}; }
+export EcdsaSig ecdsa_bad(string why) { return new EcdsaSig{ok: false, error: why, r: taint(""), s: taint("")}; }
 
 // The curve order n, big-endian, as hex (trusted constants from FIPS 186-5 / SP 800-186).
 string ecdsa_order_hex(int size) {
@@ -166,7 +166,7 @@ bool ecdsa_is_zero(Tainted v) {
 }
 
 // Parses a DER ECDSA signature for a curve with size-byte scalars (32 or 48).
-EcdsaSig ecdsa_sig_from_der(Tainted der, int size) {
+export EcdsaSig ecdsa_sig_from_der(Tainted der, int size) {
     if (size != 32 && size != 48) { return ecdsa_bad("unsupported curve"); }
     if (der.len() < 8 || der.len() > 2 * size + 8 || der.at(0) != 0x30) { return ecdsa_bad("not a DER SEQUENCE of the right size"); }
     int len = der.at(1);

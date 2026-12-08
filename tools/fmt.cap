@@ -45,7 +45,7 @@ const int B_STRUCT = 2;
 const int B_PAREN = 3;
 const int B_INDEX = 4;
 
-struct Tok {
+export struct Tok {
     int k;
     Tainted text;
     string op;      // operator or word; "" for literals and comments
@@ -54,7 +54,7 @@ struct Tok {
     int line;
 }
 
-struct Scan {
+export struct Scan {
     Tainted src;
     int pos;
     int line;
@@ -65,7 +65,7 @@ struct Scan {
     int err_line;
 }
 
-bool is_keyword(string w) {
+export bool is_keyword(string w) {
     List<string> kws = new List<string>();
     kws.push("struct"); kws.push("const"); kws.push("if"); kws.push("else");
     kws.push("while"); kws.push("for"); kws.push("return"); kws.push("break");
@@ -129,11 +129,11 @@ bool user_generic_open(Layout f, int i) {
     return false;
 }
 
-bool is_alpha(int c) {
+export bool is_alpha(int c) {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
 }
 
-bool is_digit(int c) {
+export bool is_digit(int c) {
     return c >= '0' && c <= '9';
 }
 
@@ -143,12 +143,12 @@ bool is_space(int c) {
 
 // ---- scanning ----------------------------------------------------------------
 
-int ch(Scan s, int at) {
+export int ch(Scan s, int at) {
     if (at >= s.src.len()) { return -1; }
     return s.src.at(at);
 }
 
-void fail(Scan s, string msg) {
+export void fail(Scan s, string msg) {
     if (s.err == "") {
         s.err = msg;
         s.err_line = s.line;
@@ -283,7 +283,7 @@ void scan_char(Scan s) {
     s.pos += width;
 }
 
-Scan scan(Tainted src) {
+export Scan scan(Tainted src) {
     Scan s = new Scan{src: src, pos: 0, line: 1, nl: 0, gap: 0, toks: new List<Tok>(), err: "", err_line: 0};
     while (s.pos < src.len()) {
         int c = ch(s, s.pos);
@@ -355,7 +355,7 @@ bool same_tokens(List<Tok> a, List<Tok> b) {
 
 // One output line. A trailing // comment is kept apart from the code so that
 // comments that were aligned in the input can be aligned again.
-struct Line {
+export struct Line {
     Tainted code;
     bool blank;
     bool has_comment;
@@ -363,7 +363,7 @@ struct Line {
     int gap;        // spaces before the comment in the input
 }
 
-struct Layout {
+export struct Layout {
     List<Tok> toks;
     List<int> roles;
     List<int> stack;
@@ -394,7 +394,7 @@ bool is_closer(Tok t) {
 }
 
 // Decide token i's role and update the bracket stack.
-void classify(Layout f, int i) {
+export void classify(Layout f, int i) {
     Tok t = f.toks[i];
     int p = code_before(f, i);
     int role = R_NONE;
@@ -481,7 +481,7 @@ bool glues(int a, int b) {
 }
 
 // Spaces between token a and the following token b on the same line.
-int spacing(Layout f, int ai, int bi) {
+export int spacing(Layout f, int ai, int bi) {
     Tok a = f.toks[ai];
     Tok b = f.toks[bi];
     if (b.k == K_LINE_COMMENT) {
@@ -520,7 +520,7 @@ int spacing(Layout f, int ai, int bi) {
     return n;
 }
 
-string spaces(int n) {
+export string spaces(int n) {
     List<string> sp = new List<string>();
     for (int i = 0; i < n; i += 1) { sp.push(" "); }
     return join(sp, "");
@@ -534,7 +534,7 @@ Line new_line(Tainted code) {
 // first column that gives every line at least its own gap. The result depends only
 // on the code and the gaps, never on where comments happened to sit, so formatting
 // is idempotent.
-List<Tainted> render(List<Line> lines) {
+export List<Tainted> render(List<Line> lines) {
     List<Tainted> parts = new List<Tainted>();
     int i = 0;
     while (i < lines.len()) {
@@ -563,13 +563,13 @@ List<Tainted> render(List<Line> lines) {
 }
 
 // Join many pieces without quadratic copying.
-Tainted concat(List<Tainted> parts, int from, int to) {
+export Tainted concat(List<Tainted> parts, int from, int to) {
     if (to - from == 1) { return parts[from]; }
     int mid = from + (to - from) / 2;
     return concat(parts, from, mid) + concat(parts, mid, to);
 }
 
-Tainted layout(List<Tok> toks) {
+export Tainted layout(List<Tok> toks) {
     Layout f = new Layout{toks: toks, roles: new List<int>(), stack: new List<int>(), gen: 0, lines: new List<Line>(), started: false};
     for (int i = 0; i < toks.len(); i += 1) {
         Tok t = toks[i];
@@ -602,7 +602,7 @@ Tainted layout(List<Tok> toks) {
 
 // ---- driver -------------------------------------------------------------------
 
-void usage() {
+export void usage() {
     println("usage: capstanfmt [--check] file.cap...");
     println("  rewrites each file in the Capstan house style (whitespace only)");
     println("  --check   list the files that are not formatted and exit 1; change nothing");

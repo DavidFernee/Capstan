@@ -5,30 +5,30 @@
 // State is passed by value; operations return observations and do not mutate
 // the supplied heap.
 
-const int GCH_OK = 1;
+export const int GCH_OK = 1;
 const int GCH_INVALID_HEAP = 2;
-const int GCH_FOREIGN_HEAP = 3;
-const int GCH_INVALID_HANDLE = 4;
-const int GCH_STALE_HANDLE = 5;
-const int GCH_UNALLOCATED = 6;
-const int GCH_LAYOUT_MISMATCH = 7;
+export const int GCH_FOREIGN_HEAP = 3;
+export const int GCH_INVALID_HANDLE = 4;
+export const int GCH_STALE_HANDLE = 5;
+export const int GCH_UNALLOCATED = 6;
+export const int GCH_LAYOUT_MISMATCH = 7;
 const int GCH_MAX_LAYOUTS = 4096;
 const int GCH_MAX_SLOTS = 65536;
 const int GCH_MAX_FIELDS = 4096;
-const int GCH_MAX_GENERATION = 0x7FFFFFFFFFFFFFFF;
-const int GCH_NO_CAPACITY = 8;
+export const int GCH_MAX_GENERATION = 0x7FFFFFFFFFFFFFFF;
+export const int GCH_NO_CAPACITY = 8;
 const int GCH_INVALID_DESCRIPTOR = 9;
 const int GCH_INVALID_FIELD = 10;
 const int GCH_FIELD_KIND_MISMATCH = 11;
 
-struct GCHLayout {
+export struct GCHLayout {
     int descriptor_id;
     int field_count;
     List<int> reference_offsets;
     List<int> reference_target_descriptors;
 }
 
-struct GCHSlot {
+export struct GCHSlot {
     int slot_id;
     int generation;
     bool allocated;
@@ -36,25 +36,25 @@ struct GCHSlot {
     int descriptor_id;
 }
 
-struct GCHHandle {
+export struct GCHHandle {
     int heap_token;
     int slot_id;
     int generation;
 }
 
-struct GCHHeap {
+export struct GCHHeap {
     int heap_token;
     List<GCHLayout> layouts;
     List<GCHSlot> slots;
 }
 
-struct GCHTransitionResult {
+export struct GCHTransitionResult {
     int status;
     GCHHeap heap;
     GCHHandle handle;
 }
 
-struct GCHResolveResult {
+export struct GCHResolveResult {
     int status;
     int slot_index;
     int descriptor_id;
@@ -76,7 +76,7 @@ struct GCHTraceResult {
     List<GCHHandle> targets;
 }
 
-GCHHandle gch_handle(int heap_token, int slot_id, int generation) {
+export GCHHandle gch_handle(int heap_token, int slot_id, int generation) {
     return new GCHHandle{
         heap_token: heap_token, slot_id: slot_id, generation: generation
     };
@@ -144,7 +144,7 @@ bool gch_heap_valid(GCHHeap heap) {
 
 // expected_descriptor_id == 0 means any registered layout. No address or
 // integer-to-pointer conversion exists in this interface.
-GCHResolveResult gch_resolve(
+export GCHResolveResult gch_resolve(
     GCHHeap heap, GCHHandle handle, int expected_descriptor_id
 ) {
     if (!gch_heap_valid(heap)) {
@@ -325,7 +325,7 @@ GCHTraceResult gch_trace_object(
     return new GCHTraceResult{status: GCH_OK, targets: targets};
 }
 
-GCHHeap gch_fixture_heap() {
+export GCHHeap gch_fixture_heap() {
     List<int> offsets = new List<int>();
     offsets.push(1);
     offsets.push(3);
@@ -356,7 +356,7 @@ GCHHeap gch_fixture_heap() {
     return new GCHHeap{heap_token: 91, layouts: layouts, slots: slots};
 }
 
-GCHTransitionResult gch_allocate(GCHHeap heap, int descriptor_id) {
+export GCHTransitionResult gch_allocate(GCHHeap heap, int descriptor_id) {
     if (!gch_heap_valid(heap)) {
         return new GCHTransitionResult{status: GCH_INVALID_HEAP, heap: heap, handle: gch_handle(0, 0, 0)};
     }
@@ -394,7 +394,7 @@ GCHTransitionResult gch_allocate(GCHHeap heap, int descriptor_id) {
     };
 }
 
-GCHTransitionResult gch_reclaim_slot(GCHHeap heap, GCHHandle handle) {
+export GCHTransitionResult gch_reclaim_slot(GCHHeap heap, GCHHandle handle) {
     GCHResolveResult resolved = gch_resolve(heap, handle, 0);
     if (resolved.status != GCH_OK) {
         return new GCHTransitionResult{status: resolved.status, heap: heap, handle: gch_handle(0, 0, 0)};

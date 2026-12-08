@@ -18,7 +18,7 @@
 const string ALDIS_LABEL_PREKEY = "Aldis-v1-P4-prekey";
 
 // A published public key with its signed record.
-struct AldisSignedKey {
+export struct AldisSignedKey {
     int role;           // the key's tag: ALDIS_TAG_IK_DH, _IK_KEM, _SPK, _OPK, _PQOPK or _PQLR
     int id;
     int expiry;
@@ -27,14 +27,14 @@ struct AldisSignedKey {
 }
 
 // What everyone may know about an identity.
-struct AldisPublicIdentity {
+export struct AldisPublicIdentity {
     List<int> sig_pub;  // IKsig: hybrid ECDSA P-384 + ML-DSA-87 public key
     AldisSignedKey dh;  // IKdh
     AldisSignedKey kem; // IKkem
 }
 
 // An identity's private keys, held by its device.
-struct AldisIdentity {
+export struct AldisIdentity {
     SeachestSigningKey sig;
     SeachestKemKey dh;
     SeachestKemKey kem;
@@ -42,13 +42,13 @@ struct AldisIdentity {
 }
 
 // A published prekey and its private half.
-struct AldisPrekey {
+export struct AldisPrekey {
     AldisSignedKey rec;
     SeachestKemKey key;
 }
 
 // Bob's private prekey state: what P4 needs to answer initial messages.
-struct AldisPrekeyStore {
+export struct AldisPrekeyStore {
     AldisIdentity owner;
     AldisPrekey spk;
     List<AldisPrekey> opks;
@@ -61,16 +61,16 @@ struct AldisPrekeyStore {
 
 // What the server hands Alice: Bob's identity, SPK, one OPK if any remain, and one PQOPK or,
 // when none remain, PQLR.
-struct AldisBundle {
+export struct AldisBundle {
     AldisPublicIdentity owner;
     AldisSignedKey spk;
     AldisSignedKey? opk;
     AldisSignedKey pq;
 }
 
-enum AldisIdentityResult { Ok(AldisIdentity identity), Error(string reason) }
-enum AldisStoreResult { Ok(AldisPrekeyStore store), Error(string reason) }
-enum AldisBundleResult { Ok(AldisBundle bundle), Error(string reason) }
+export enum AldisIdentityResult { Ok(AldisIdentity identity), Error(string reason) }
+export enum AldisStoreResult { Ok(AldisPrekeyStore store), Error(string reason) }
+export enum AldisBundleResult { Ok(AldisBundle bundle), Error(string reason) }
 enum AldisSignedKeyResult { Ok(AldisSignedKey rec), Error(string reason) }
 enum AldisPrekeyResult { Ok(AldisPrekey prekey), Error(string reason) }
 
@@ -86,7 +86,7 @@ AldisBytes aldis_fingerprint(SeachestModule m, List<int> sig_pub) {
 }
 
 // The message a record's signature covers.
-List<int> aldis_record_message(List<int> owner_fp, int role, int id, int expiry, List<int> key) {
+export List<int> aldis_record_message(List<int> owner_fp, int role, int id, int expiry, List<int> key) {
     List<int> out = aldis_enc_label(ALDIS_LABEL_PREKEY);
     aldis_put(out, aldis_enc(ALDIS_TAG_FINGERPRINT, owner_fp));
     aldis_put(out, aldis_enc_id(id));
@@ -136,7 +136,7 @@ string aldis_record_check(SeachestModule m, List<int> sig_pub, AldisSignedKey re
 }
 
 // enc(RECORD, enc(KEY_ID) || enc(EXPIRY) || enc(role, key) || enc(HYBRID_SIG)).
-List<int> aldis_enc_record(AldisSignedKey rec) {
+export List<int> aldis_enc_record(AldisSignedKey rec) {
     List<int> body = aldis_enc_id(rec.id);
     aldis_put(body, aldis_enc(ALDIS_TAG_EXPIRY, aldis_u64(rec.expiry)));
     aldis_put(body, aldis_enc(rec.role, rec.key));
@@ -159,7 +159,7 @@ AldisSignedKey aldis_take_record(AldisReader r, int role) {
 // --- Identities ------------------------------------------------------------------------------
 
 // A new identity: IKsig, and IKdh and IKkem signed by it with the given ids, valid until expiry.
-AldisIdentityResult aldis_identity_new(SeachestModule m, int dh_id, int kem_id, int expiry) {
+export AldisIdentityResult aldis_identity_new(SeachestModule m, int dh_id, int kem_id, int expiry) {
     match (seachest_signing_key_generate(m, SEACHEST_SIG_HYBRID)) {
         case Ok(sig, _sa) {
             match (seachest_kem_key_generate(m, SEACHEST_ECDH_P384)) {
@@ -190,7 +190,7 @@ AldisIdentityResult aldis_identity_new(SeachestModule m, int dh_id, int kem_id, 
 }
 
 // "" if the public identity's IKdh and IKkem records verify under its IKsig at now.
-string aldis_identity_check(SeachestModule m, AldisPublicIdentity id, int now) {
+export string aldis_identity_check(SeachestModule m, AldisPublicIdentity id, int now) {
     if (id.sig_pub.len() != ALDIS_SIG_PUB) { return "P4: an identity signing key has the wrong length"; }
     string dh = aldis_record_check(m, id.sig_pub, id.dh, ALDIS_TAG_IK_DH, now);
     if (dh != "") { return dh; }
@@ -198,14 +198,14 @@ string aldis_identity_check(SeachestModule m, AldisPublicIdentity id, int now) {
 }
 
 // enc(IDENTITY, enc(IK_SIG) || IKdh record || IKkem record): the identity as published.
-List<int> aldis_enc_identity(AldisPublicIdentity id) {
+export List<int> aldis_enc_identity(AldisPublicIdentity id) {
     List<int> body = aldis_enc_sig_pub(id.sig_pub);
     aldis_put(body, aldis_enc_record(id.dh));
     aldis_put(body, aldis_enc_record(id.kem));
     return aldis_enc(ALDIS_TAG_IDENTITY, body);
 }
 
-AldisPublicIdentity aldis_take_identity(AldisReader r) {
+export AldisPublicIdentity aldis_take_identity(AldisReader r) {
     List<int> body = aldis_take(r, ALDIS_TAG_IDENTITY, 1, ALDIS_MAX_FIELD);
     AldisReader b = aldis_reader(body);
     List<int> sig_pub = aldis_take_key(b, ALDIS_TAG_IK_SIG);
@@ -218,7 +218,7 @@ AldisPublicIdentity aldis_take_identity(AldisReader r) {
 // The identity's keys alone, for a transcript: enc(IDENTITY, enc(IK_SIG) || enc(IK_DH) ||
 // enc(IK_KEM)). Signatures and expiries are left out: they are checked, not agreed, and an
 // ECDSA signature can be altered without the key (lib/aldis/README.md, decision A4).
-List<int> aldis_transcript_identity(AldisPublicIdentity id) {
+export List<int> aldis_transcript_identity(AldisPublicIdentity id) {
     List<int> body = aldis_enc_sig_pub(id.sig_pub);
     aldis_put(body, aldis_enc(ALDIS_TAG_IK_DH, id.dh.key));
     aldis_put(body, aldis_enc(ALDIS_TAG_IK_KEM, id.kem.key));
@@ -244,7 +244,7 @@ private AldisPrekeyResult aldis_prekey_new(SeachestModule m, SeachestSigningKey 
 
 // A new store for owner: an SPK, n_opk OPKs, n_pq PQOPKs and a PQLR, with ids first_id,
 // first_id + 1, ... in that order, all valid until expiry.
-AldisStoreResult aldis_prekeys_new(SeachestModule m, AldisIdentity owner, int first_id, int n_opk, int n_pq, int expiry) {
+export AldisStoreResult aldis_prekeys_new(SeachestModule m, AldisIdentity owner, int first_id, int n_opk, int n_pq, int expiry) {
     if (first_id < 0 || n_opk < 0 || n_pq < 0) { return AldisStoreResult.Error("P4: negative prekey ids or counts"); }
     int id = first_id;
     AldisPrekey? spk = none;
@@ -283,7 +283,7 @@ AldisStoreResult aldis_prekeys_new(SeachestModule m, AldisIdentity owner, int fi
 // The bundle the server would hand out: the OPK at opk_index (or none if it is -1) and the
 // PQOPK at pq_index (or PQLR if it is -1). The server's choice and deletion are outside this
 // library; this is how a device publishes, and how the tests stand in for the server.
-AldisBundleResult aldis_bundle_from_store(AldisPrekeyStore s, int opk_index, int pq_index) {
+export AldisBundleResult aldis_bundle_from_store(AldisPrekeyStore s, int opk_index, int pq_index) {
     AldisSignedKey? opk = none;
     if (opk_index >= 0) {
         if (opk_index >= s.opks.len()) { return AldisBundleResult.Error("P4: no such one-time prekey"); }
@@ -300,7 +300,7 @@ AldisBundleResult aldis_bundle_from_store(AldisPrekeyStore s, int opk_index, int
 // --- Bundles on the wire --------------------------------------------------------------------------
 
 // enc(BUNDLE, identity || SPK record || (OPK record | ABSENT) || PQOPK or PQLR record).
-List<int> aldis_bundle_encode(AldisBundle b) {
+export List<int> aldis_bundle_encode(AldisBundle b) {
     List<int> body = aldis_enc_identity(b.owner);
     aldis_put(body, aldis_enc_record(b.spk));
     if (let o = b.opk) {
@@ -314,7 +314,7 @@ List<int> aldis_bundle_encode(AldisBundle b) {
 
 // Parse a bundle. Malformed bytes, a key in the wrong role, or a bundle without an ML-KEM
 // prekey (PQOPK or PQLR) are refused outright: there is no elliptic-curve-only session.
-AldisBundleResult aldis_bundle_decode(List<int> bytes) {
+export AldisBundleResult aldis_bundle_decode(List<int> bytes) {
     AldisReader outer = aldis_reader(bytes);
     List<int> body = aldis_take(outer, ALDIS_TAG_BUNDLE, 1, ALDIS_MAX_FIELD);
     if (!aldis_done(outer)) { return AldisBundleResult.Error("P4: malformed bundle"); }
@@ -344,7 +344,7 @@ AldisBundleResult aldis_bundle_decode(List<int> bytes) {
 // "" if every record in the bundle is signed by the bundle's IKsig, in its role, unexpired at
 // now, with a valid key; otherwise why not. Checking IKsig itself against key transparency
 // (P3) is the caller's: Aldis accepts a key only with a proof against an audited log head.
-string aldis_bundle_check(SeachestModule m, AldisBundle b, int now) {
+export string aldis_bundle_check(SeachestModule m, AldisBundle b, int now) {
     string id = aldis_identity_check(m, b.owner, now);
     if (id != "") { return id; }
     string spk = aldis_record_check(m, b.owner.sig_pub, b.spk, ALDIS_TAG_SPK, now);

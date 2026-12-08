@@ -73,9 +73,18 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   `sensitive` and `opaque` may both modify a struct declaration, in either order. An opaque
   struct is still a reference type; this modifier does not provide unique ownership, borrowing
   or lifetime safety.
-- A function or constant may be prefixed with `private`, for example
-  `private int helper(int x) { ... }` or `private const int LIMIT = 8;`. It is visible only
-  in the file (module) that declares it; a use from another file is `error[CAP-PRIVATE]`.
+- **Module visibility** (V0.5-DESIGN.md section 6, with `export` as the keyword, David's decision
+  of 8 December 2026). Each source file is a module. A top-level struct, enum, interface,
+  function, constant or policy is private to its file unless it is declared `export`
+  (`export struct Point { ... }`, `export int area(Point p) { ... }`); `private` may still be
+  written for emphasis. A reference from another file to a private declaration (by type, call,
+  `new`, constant, enum value, policy in `authorize`, `protected(...)`, `Grant<...>`, a route or a
+  test, or interface in a constraint or impl) is `error[CAP-PRIVATE]`, and an exported declaration
+  may not name a private type of its file in its signature, fields or payloads. A generic's
+  instances are not checked again, so a file may instantiate an imported generic with its own
+  private type. `export` is not `public`: `public struct`, `public enum` and `public policy` keep
+  their meaning (data or a decision that may be served without authorisation), and the two are
+  independent. Seachest keeps its own boundary (below). The entry point may stay private.
 - Seachest's boundary: a function or constant declared in `lib/seachest/` outside its
   public API file, `api.cap`, is visible only to Seachest's own files and its tests
   (`tests/seachest/`); a use from anywhere else is `error[CWE-284]`. The hash and password

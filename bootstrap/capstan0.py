@@ -341,6 +341,9 @@ class Parser:
         if self.at("public") and self.at("enum", 1):  # `public enum` (R3)
             self.p += 1
         tk0 = self.peek()
+        if tk0.kind == "id" and tk0.text == "export" and self.peek(1).kind in ("id", "kw"):
+            self.p += 1           # module visibility does not change what a program does
+            return self.decl()
         if tk0.kind == "id" and tk0.text == "interface" and self.peek(1).kind == "id" and (self.at("<", 2) or self.at("{", 2)):
             self.p += 2
             self.skip_type_params()

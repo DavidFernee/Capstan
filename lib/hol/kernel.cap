@@ -41,7 +41,7 @@ const int C_DEF = 1;
 const int C_ABS = 2;
 const int C_REP = 3;
 
-opaque struct HolType {
+export opaque struct HolType {
     int kind;
     string name;
     List<HolType> args;
@@ -58,7 +58,7 @@ opaque struct HolType {
     int smark;
 }
 
-opaque struct HolTerm {
+export opaque struct HolTerm {
     int kind;
     // Variable or constant name; for an abstraction, the binder's name (for display only).
     string name;
@@ -90,7 +90,7 @@ opaque struct HolTerm {
 // (k_same_object), and if they are distinct but structurally equal they are linked
 // (parent, union-find style), so every later comparison is a same-object test. Every
 // equality is still decided exactly; nothing is assumed.
-opaque struct Ident {
+export opaque struct Ident {
     int kind;
     string name;
     int ckind;
@@ -103,7 +103,7 @@ opaque struct Ident {
     Ident? parent;
 }
 
-opaque struct Thm {
+export opaque struct Thm {
     List<HolTerm> hyps;
     HolTerm concl;
     // How this theorem was derived, for independent replay. Recorded only when K_LOG is
@@ -141,7 +141,7 @@ const int R_IMPORT = 16;
 // twenty. t1 is the one term most rules take; the rules with lists of arguments (R_INST,
 // R_INST_TYPE) or names (R_DEF, the type definition rules) have them in more. label names an
 // axiom.
-opaque struct Proof {
+export opaque struct Proof {
     int rule;
     Proof? p1;
     Proof? p2;
@@ -156,7 +156,7 @@ opaque struct Proof {
 // replacements; for R_INST_TYPE, names and tys the type variables and their replacements; for
 // R_DEF and the type definition rules, names the names, and concl the step's conclusion (the
 // serialiser reads the definition entry from it; these steps are few).
-opaque struct ProofArgs {
+export opaque struct ProofArgs {
     List<HolTerm> terms;
     List<string> names;
     List<HolType> tys;
@@ -164,20 +164,20 @@ opaque struct ProofArgs {
 }
 
 // The two theorems a type definition produces.
-struct TypeDefinition {
+export struct TypeDefinition {
     Thm abs_rep;
     Thm rep_abs;
 }
 
 // A variable and a term opened from an abstraction.
-struct OpenedAbs {
+export struct OpenedAbs {
     HolTerm var;
     HolTerm body;
 }
 
 // ---- types -------------------------------------------------------------------------
 
-HolType hol_ty_var(string name) {
+export HolType hol_ty_var(string name) {
     return new HolType{kind: TY_VAR, name: name, args: new List<HolType>(), tydef: none, ident: none, tywit: none, smark: 0};
 }
 
@@ -185,34 +185,34 @@ HolType hol_ty_app0(string name) {
     return new HolType{kind: TY_APP, name: name, args: new List<HolType>(), tydef: none, ident: none, tywit: none, smark: 0};
 }
 
-HolType hol_ty_bool() { return hol_ty_app0("bool"); }
+export HolType hol_ty_bool() { return hol_ty_app0("bool"); }
 
-HolType hol_ty_ind() { return hol_ty_app0("ind"); }
+export HolType hol_ty_ind() { return hol_ty_app0("ind"); }
 
-HolType hol_ty_fun(HolType a, HolType b) {
+export HolType hol_ty_fun(HolType a, HolType b) {
     List<HolType> args = new List<HolType>();
     args.push(a);
     args.push(b);
     return new HolType{kind: TY_APP, name: "fun", args: args, tydef: none, ident: none, tywit: none, smark: 0};
 }
 
-bool hol_ty_is_var(HolType t) { return t.kind == TY_VAR; }
+export bool hol_ty_is_var(HolType t) { return t.kind == TY_VAR; }
 
-string hol_ty_name(HolType t) { return t.name; }
+export string hol_ty_name(HolType t) { return t.name; }
 
-bool hol_ty_is_defined(HolType t) {
+export bool hol_ty_is_defined(HolType t) {
     if (let _d = t.tydef) { return true; }
     return false;
 }
 
-int hol_ty_arity(HolType t) { return t.args.len(); }
+export int hol_ty_arity(HolType t) { return t.args.len(); }
 
-HolType? hol_ty_arg(HolType t, int i) {
+export HolType? hol_ty_arg(HolType t, int i) {
     if (i < 0 || i >= t.args.len()) { return none; }
     return t.args[i];
 }
 
-bool hol_ty_eq(HolType a, HolType b) {
+export bool hol_ty_eq(HolType a, HolType b) {
     if (a.kind != b.kind || a.name != b.name || a.args.len() != b.args.len()) { return false; }
     for (int i = 0; i < a.args.len(); i += 1) {
         if (!hol_ty_eq(a.args[i], b.args[i])) { return false; }
@@ -225,7 +225,7 @@ bool k_is_fun_ty(HolType t) { return t.kind == TY_APP && t.name == "fun" && t.ar
 bool k_is_bool_ty(HolType t) { return t.kind == TY_APP && t.name == "bool" && t.args.len() == 0 && !hol_ty_is_defined(t); }
 
 // Simultaneous substitution of types for type variables (names[i] := tys[i]).
-HolType hol_ty_subst(List<string> names, List<HolType> tys, HolType t) {
+export HolType hol_ty_subst(List<string> names, List<HolType> tys, HolType t) {
     if (t.kind == TY_VAR) {
         for (int i = 0; i < names.len() && i < tys.len(); i += 1) {
             if (names[i] == t.name) { return tys[i]; }
@@ -288,7 +288,7 @@ bool k_opt_ty_eq(HolType? a, HolType? b) {
 }
 
 // Alpha-equivalence: structural equality, ignoring binder names.
-bool hol_tm_eq(HolTerm a, HolTerm b) {
+export bool hol_tm_eq(HolTerm a, HolTerm b) {
     if (a.kind != b.kind) { return false; }
     if (a.kind == TM_VAR) { return a.name == b.name && hol_ty_eq(a.ty, b.ty); }
     if (a.kind == TM_BND) { return a.index == b.index && hol_ty_eq(a.ty, b.ty); }
@@ -301,24 +301,24 @@ bool hol_tm_eq(HolTerm a, HolTerm b) {
     return false;
 }
 
-HolType hol_type_of(HolTerm t) { return t.ty; }
+export HolType hol_type_of(HolTerm t) { return t.ty; }
 
-bool hol_is_var(HolTerm t) { return t.kind == TM_VAR; }
+export bool hol_is_var(HolTerm t) { return t.kind == TM_VAR; }
 
-bool hol_is_const(HolTerm t) { return t.kind == TM_CONST; }
+export bool hol_is_const(HolTerm t) { return t.kind == TM_CONST; }
 
-bool hol_is_comb(HolTerm t) { return t.kind == TM_COMB; }
+export bool hol_is_comb(HolTerm t) { return t.kind == TM_COMB; }
 
-bool hol_is_abs(HolTerm t) { return t.kind == TM_ABS; }
+export bool hol_is_abs(HolTerm t) { return t.kind == TM_ABS; }
 
-string hol_name(HolTerm t) { return t.name; }
+export string hol_name(HolTerm t) { return t.name; }
 
-HolTerm? hol_rator(HolTerm t) {
+export HolTerm? hol_rator(HolTerm t) {
     if (t.kind != TM_COMB) { return none; }
     return t.left;
 }
 
-HolTerm? hol_rand(HolTerm t) {
+export HolTerm? hol_rand(HolTerm t) {
     if (t.kind != TM_COMB) { return none; }
     return t.right;
 }
@@ -334,7 +334,7 @@ HolType? k_fun_domain(HolType t) {
     return t.args[0];
 }
 
-HolTerm hol_mk_var(string name, HolType ty) {
+export HolTerm hol_mk_var(string name, HolType ty) {
     return new HolTerm{kind: TM_VAR, name: name, ty: ty, index: 0, left: none, right: none, gty: none, cdef: none, ctype: none, ckind: 0, ident: none, smark: 0};
 }
 
@@ -408,7 +408,7 @@ bool k_opt_ident_eq(Ident? a, Ident? b) {
 }
 
 // f x, if f has a function type whose domain is the type of x.
-HolTerm? hol_mk_comb(HolTerm f, HolTerm x) {
+export HolTerm? hol_mk_comb(HolTerm f, HolTerm x) {
     if (let dom = k_fun_domain(f.ty)) {
         if (let range = k_fun_range(f.ty)) {
             if (hol_ty_eq(dom, x.ty)) { return k_mk_comb_unchecked(f, x, range); }
@@ -460,12 +460,12 @@ HolTerm k_open_bound(HolTerm t, HolTerm s, int depth) {
 }
 
 // \v. body, for a variable v.
-HolTerm? hol_mk_abs(HolTerm v, HolTerm body) {
+export HolTerm? hol_mk_abs(HolTerm v, HolTerm body) {
     if (v.kind != TM_VAR) { return none; }
     return k_mk_abs_node(v.name, v.ty, k_abstract_var(body, v, 0));
 }
 
-bool hol_free_in(HolTerm v, HolTerm t) {
+export bool hol_free_in(HolTerm v, HolTerm t) {
     if (t.kind == TM_VAR) { return hol_tm_eq(t, v); }
     if (t.kind == TM_COMB) {
         if (let f = t.left) {
@@ -492,7 +492,7 @@ void k_frees_into(HolTerm t, List<HolTerm> acc) {
     if (let x = t.right) { k_frees_into(x, acc); }
 }
 
-List<HolTerm> hol_frees(HolTerm t) {
+export List<HolTerm> hol_frees(HolTerm t) {
     List<HolTerm> acc = new List<HolTerm>();
     k_frees_into(t, acc);
     return acc;
@@ -527,7 +527,7 @@ string k_variant(string name, HolTerm t) {
 }
 
 // Open an abstraction with a fresh variable named after its binder.
-OpenedAbs? hol_dest_abs(HolTerm t) {
+export OpenedAbs? hol_dest_abs(HolTerm t) {
     if (t.kind != TM_ABS) { return none; }
     if (let body = t.left) {
         if (let binder = t.gty) {
@@ -549,16 +549,16 @@ HolTerm k_eq_const(HolType ty) {
 }
 
 // The equality constant at type ty -> ty -> bool, for building terms.
-HolTerm hol_mk_eq_const(HolType ty) { return k_eq_const(ty); }
+export HolTerm hol_mk_eq_const(HolType ty) { return k_eq_const(ty); }
 
 // Hilbert choice at type (ty -> bool) -> ty.
-HolTerm hol_mk_select_const(HolType ty) {
+export HolTerm hol_mk_select_const(HolType ty) {
     HolType a = k_ty_a();
     return k_mk_const_node("@", hol_ty_fun(hol_ty_fun(ty, hol_ty_bool()), ty), hol_ty_fun(hol_ty_fun(a, hol_ty_bool()), a), none, none, C_PRIM, none);
 }
 
 // A constant at another type, if that type is an instance of its generic type.
-HolTerm? hol_mk_const_inst(HolTerm c, HolType ty) {
+export HolTerm? hol_mk_const_inst(HolTerm c, HolType ty) {
     if (c.kind != TM_CONST) { return none; }
     if (let g = c.gty) {
         if (k_ty_match(g, ty, new List<string>(), new List<HolType>())) {
@@ -568,7 +568,7 @@ HolTerm? hol_mk_const_inst(HolTerm c, HolType ty) {
     return none;
 }
 
-HolTerm? hol_mk_eq(HolTerm a, HolTerm b) {
+export HolTerm? hol_mk_eq(HolTerm a, HolTerm b) {
     if (!hol_ty_eq(a.ty, b.ty)) { return none; }
     HolType range = hol_ty_fun(a.ty, hol_ty_bool());
     return k_mk_comb_unchecked(k_mk_comb_unchecked(k_eq_const(a.ty), a, range), b, hol_ty_bool());
@@ -577,7 +577,7 @@ HolTerm? hol_mk_eq(HolTerm a, HolTerm b) {
 bool k_is_eq_const(HolTerm c) { return c.kind == TM_CONST && c.ckind == C_PRIM && c.name == "="; }
 
 // For s = t, the pair (s, t), as an OpenedAbs-shaped pair (var: s, body: t).
-OpenedAbs? hol_dest_eq(HolTerm t) {
+export OpenedAbs? hol_dest_eq(HolTerm t) {
     if (t.kind != TM_COMB) { return none; }
     if (let l = t.left) {
         if (let rhs = t.right) {
@@ -638,11 +638,11 @@ HolTerm k_inst_tm(List<HolTerm> vars, List<HolTerm> terms, HolTerm t) {
 
 // ---- theorems ------------------------------------------------------------------------
 
-HolTerm hol_concl(Thm th) { return th.concl; }
+export HolTerm hol_concl(Thm th) { return th.concl; }
 
-int hol_hyp_count(Thm th) { return th.hyps.len(); }
+export int hol_hyp_count(Thm th) { return th.hyps.len(); }
 
-HolTerm? hol_hyp(Thm th, int i) {
+export HolTerm? hol_hyp(Thm th, int i) {
     if (i < 0 || i >= th.hyps.len()) { return none; }
     return th.hyps[i];
 }
@@ -768,13 +768,13 @@ Proof? k_w_axiom(string label) {
 // ---- the primitive inference rules --------------------------------------------------------
 
 // REFL: |- t = t
-Thm? hol_refl(HolTerm t) {
+export Thm? hol_refl(HolTerm t) {
     if (let e = hol_mk_eq(t, t)) { return k_mk_thm_w(new List<HolTerm>(), e, k_w_t(R_REFL, t)); }
     return none;
 }
 
 // TRANS: A |- s = t and B |- t = u give A u B |- s = u
-Thm? hol_trans(Thm th1, Thm th2) {
+export Thm? hol_trans(Thm th1, Thm th2) {
     if (let e1 = hol_dest_eq(th1.concl)) {
         if (let e2 = hol_dest_eq(th2.concl)) {
             if (hol_tm_eq(e1.body, e2.var)) {
@@ -786,7 +786,7 @@ Thm? hol_trans(Thm th1, Thm th2) {
 }
 
 // MK_COMB: A |- f = g and B |- x = y give A u B |- f x = g y
-Thm? hol_mk_comb_rule(Thm th1, Thm th2) {
+export Thm? hol_mk_comb_rule(Thm th1, Thm th2) {
     if (let e1 = hol_dest_eq(th1.concl)) {
         if (let e2 = hol_dest_eq(th2.concl)) {
             if (let l = hol_mk_comb(e1.var, e2.var)) {
@@ -800,7 +800,7 @@ Thm? hol_mk_comb_rule(Thm th1, Thm th2) {
 }
 
 // ABS: A |- s = t gives A |- (\v. s) = (\v. t), if v is a variable not free in A
-Thm? hol_abs_rule(HolTerm v, Thm th) {
+export Thm? hol_abs_rule(HolTerm v, Thm th) {
     if (v.kind != TM_VAR) { return none; }
     for (int i = 0; i < th.hyps.len(); i += 1) {
         if (hol_free_in(v, th.hyps[i])) { return none; }
@@ -816,7 +816,7 @@ Thm? hol_abs_rule(HolTerm v, Thm th) {
 }
 
 // BETA: |- (\x. t) a = t[a/x]
-Thm? hol_beta(HolTerm t) {
+export Thm? hol_beta(HolTerm t) {
     if (t.kind != TM_COMB) { return none; }
     if (let f = t.left) {
         if (let a = t.right) {
@@ -830,7 +830,7 @@ Thm? hol_beta(HolTerm t) {
 }
 
 // ASSUME: {p} |- p, for p of type bool
-Thm? hol_assume(HolTerm p) {
+export Thm? hol_assume(HolTerm p) {
     if (!k_is_bool_ty(p.ty)) { return none; }
     List<HolTerm> hyps = new List<HolTerm>();
     hyps.push(p);
@@ -838,7 +838,7 @@ Thm? hol_assume(HolTerm p) {
 }
 
 // EQ_MP: A |- p = q and B |- p give A u B |- q
-Thm? hol_eq_mp(Thm th1, Thm th2) {
+export Thm? hol_eq_mp(Thm th1, Thm th2) {
     if (let e1 = hol_dest_eq(th1.concl)) {
         if (hol_tm_eq(e1.var, th2.concl)) { return k_mk_thm_w(k_hyps_union(th1.hyps, th2.hyps), e1.body, k_w_tt(R_EQ_MP, th1, th2)); }
     }
@@ -846,7 +846,7 @@ Thm? hol_eq_mp(Thm th1, Thm th2) {
 }
 
 // DEDUCT_ANTISYM_RULE: A |- p and B |- q give (A - {q}) u (B - {p}) |- p = q
-Thm? hol_deduct_antisym(Thm th1, Thm th2) {
+export Thm? hol_deduct_antisym(Thm th1, Thm th2) {
     if (let e = hol_mk_eq(th1.concl, th2.concl)) {
         return k_mk_thm_w(k_hyps_union(k_hyps_remove(th1.hyps, th2.concl), k_hyps_remove(th2.hyps, th1.concl)), e, k_w_tt(R_DEDUCT, th1, th2));
     }
@@ -854,7 +854,7 @@ Thm? hol_deduct_antisym(Thm th1, Thm th2) {
 }
 
 // INST_TYPE: instantiate type variables throughout a theorem
-Thm? hol_inst_type(List<string> names, List<HolType> tys, Thm th) {
+export Thm? hol_inst_type(List<string> names, List<HolType> tys, Thm th) {
     if (names.len() != tys.len()) { return none; }
     List<HolTerm> hyps = new List<HolTerm>();
     for (int i = 0; i < th.hyps.len(); i += 1) {
@@ -865,7 +865,7 @@ Thm? hol_inst_type(List<string> names, List<HolType> tys, Thm th) {
 }
 
 // INST: substitute terms for free variables throughout a theorem
-Thm? hol_inst(List<HolTerm> vars, List<HolTerm> terms, Thm th) {
+export Thm? hol_inst(List<HolTerm> vars, List<HolTerm> terms, Thm th) {
     if (vars.len() != terms.len()) { return none; }
     for (int i = 0; i < vars.len(); i += 1) {
         if (vars[i].kind != TM_VAR || !hol_ty_eq(vars[i].ty, terms[i].ty)) { return none; }
@@ -883,7 +883,7 @@ Thm? hol_inst(List<HolTerm> vars, List<HolTerm> terms, Thm th) {
 // |- c = t for a new constant c, if t is closed and every type variable in t occurs in
 // its type. The constant's identity is its name with t, so it cannot clash with any
 // other definition.
-Thm? hol_new_definition(string name, HolTerm t) {
+export Thm? hol_new_definition(string name, HolTerm t) {
     if (name.len() == 0) { return none; }
     if (hol_frees(t).len() != 0) { return none; }
     List<string> inner = new List<string>();
@@ -915,7 +915,7 @@ bool k_str_lt(string a, string b) {
 // the elements of the representing type satisfying P:
 //   |- abs (rep a) = a        and        |- P r = (rep (abs r) = r)
 // The type's parameters are the type variables of P, in name order.
-TypeDefinition? hol_new_type_definition(string tyname, string absname, string repname, Thm th) {
+export TypeDefinition? hol_new_type_definition(string tyname, string absname, string repname, Thm th) {
     if (tyname.len() == 0 || absname.len() == 0 || repname.len() == 0 || absname == repname) { return none; }
     if (th.hyps.len() != 0) { return none; }
     if (th.concl.kind != TM_COMB) { return none; }
@@ -1010,7 +1010,7 @@ HolTerm k_at_type(HolTerm c, HolType ty) {
 }
 
 // T = ((\p:bool. p) = (\p:bool. p))
-Thm? hol_def_truth() {
+export Thm? hol_def_truth() {
     HolTerm p = k_tbool_var("p");
     return hol_new_definition("T", k_eqt(k_lam(p, p), k_lam(p, p)));
 }
@@ -1018,7 +1018,7 @@ Thm? hol_def_truth() {
 HolTerm k_truth() { return k_def_const(hol_def_truth()); }
 
 // (!) = \P:A->bool. P = (\x:A. T)
-Thm? hol_def_forall() {
+export Thm? hol_def_forall() {
     HolType a = k_ty_a();
     HolTerm pv = hol_mk_var("P", hol_ty_fun(a, hol_ty_bool()));
     HolTerm x = hol_mk_var("x", a);
@@ -1032,7 +1032,7 @@ HolTerm k_forall_tm(HolTerm x, HolTerm body) {
 }
 
 // (/\) = \p q. (\f:bool->bool->bool. f p q) = (\f. f T T)
-Thm? hol_def_and() {
+export Thm? hol_def_and() {
     HolTerm p = k_tbool_var("p");
     HolTerm q = k_tbool_var("q");
     HolTerm f = hol_mk_var("f", hol_ty_fun(hol_ty_bool(), hol_ty_fun(hol_ty_bool(), hol_ty_bool())));
@@ -1042,7 +1042,7 @@ Thm? hol_def_and() {
 HolTerm k_and_tm(HolTerm a, HolTerm b) { return k_ap(k_ap(k_def_const(hol_def_and()), a), b); }
 
 // (==>) = \p q. (p /\ q) = p
-Thm? hol_def_imp() {
+export Thm? hol_def_imp() {
     HolTerm p = k_tbool_var("p");
     HolTerm q = k_tbool_var("q");
     return hol_new_definition("==>", k_lam(p, k_lam(q, k_eqt(k_and_tm(p, q), p))));
@@ -1051,7 +1051,7 @@ Thm? hol_def_imp() {
 HolTerm k_imp_tm(HolTerm a, HolTerm b) { return k_ap(k_ap(k_def_const(hol_def_imp()), a), b); }
 
 // (?) = \P:A->bool. !q. (!x. P x ==> q) ==> q
-Thm? hol_def_exists() {
+export Thm? hol_def_exists() {
     HolType a = k_ty_a();
     HolTerm pv = hol_mk_var("P", hol_ty_fun(a, hol_ty_bool()));
     HolTerm q = k_tbool_var("q");
@@ -1065,19 +1065,19 @@ HolTerm k_exists_tm(HolTerm x, HolTerm body) {
 }
 
 // F = !p:bool. p
-Thm? hol_def_false() {
+export Thm? hol_def_false() {
     HolTerm p = k_tbool_var("p");
     return hol_new_definition("F", k_forall_tm(p, p));
 }
 
 // (~) = \p. p ==> F
-Thm? hol_def_not() {
+export Thm? hol_def_not() {
     HolTerm p = k_tbool_var("p");
     return hol_new_definition("~", k_lam(p, k_imp_tm(p, k_def_const(hol_def_false()))));
 }
 
 // ONE_ONE = \f:A->B. !x1 x2. (f x1 = f x2) ==> (x1 = x2)
-Thm? hol_def_one_one() {
+export Thm? hol_def_one_one() {
     HolType a = k_ty_a();
     HolTerm f = hol_mk_var("f", hol_ty_fun(a, hol_ty_var("B")));
     HolTerm x1 = hol_mk_var("x1", a);
@@ -1086,7 +1086,7 @@ Thm? hol_def_one_one() {
 }
 
 // ONTO = \f:A->B. !y. ?x. y = f x
-Thm? hol_def_onto() {
+export Thm? hol_def_onto() {
     HolType a = k_ty_a();
     HolType b = hol_ty_var("B");
     HolTerm f = hol_mk_var("f", hol_ty_fun(a, b));
@@ -1096,7 +1096,7 @@ Thm? hol_def_onto() {
 }
 
 // ETA_AX: |- (\x. t x) = t, for every term t of function type
-Thm? hol_eta(HolTerm t) {
+export Thm? hol_eta(HolTerm t) {
     if (let dom = k_fun_domain(t.ty)) {
         if (let range = k_fun_range(t.ty)) {
             // \x. t x, built directly: t is locally closed, so it needs no shifting.
@@ -1108,7 +1108,7 @@ Thm? hol_eta(HolTerm t) {
 }
 
 // SELECT_AX: |- !P:A->bool. !x:A. P x ==> P ((@) P)
-Thm hol_axiom_select() {
+export Thm hol_axiom_select() {
     HolType a = k_ty_a();
     HolTerm pv = hol_mk_var("P", hol_ty_fun(a, hol_ty_bool()));
     HolTerm x = hol_mk_var("x", a);
@@ -1117,7 +1117,7 @@ Thm hol_axiom_select() {
 }
 
 // INFINITY_AX: |- ?f:ind->ind. ONE_ONE f /\ ~(ONTO f)
-Thm hol_axiom_infinity() {
+export Thm hol_axiom_infinity() {
     HolType i = hol_ty_ind();
     HolType ii = hol_ty_fun(i, i);
     HolTerm f = hol_mk_var("f", ii);
@@ -1132,24 +1132,24 @@ Thm hol_axiom_infinity() {
 
 // A theorem's proof record; none with logging off (or for k_mk_thm). The record is opaque:
 // these accessors only read it.
-Proof? hol_why(Thm th) { return th.why; }
+export Proof? hol_why(Thm th) { return th.why; }
 
-int hol_pf_rule(Proof w) { return w.rule; }
+export int hol_pf_rule(Proof w) { return w.rule; }
 
 // A premise's record: i = 0 or 1.
-Proof? hol_pf_prem(Proof w, int i) {
+export Proof? hol_pf_prem(Proof w, int i) {
     if (i == 0) { return w.p1; }
     if (i == 1) { return w.p2; }
     return none;
 }
 
-int hol_pf_term_count(Proof w) {
+export int hol_pf_term_count(Proof w) {
     if (let m = w.more) { return m.terms.len(); }
     if (let t = w.t1) { return 1; }
     return 0;
 }
 
-HolTerm? hol_pf_term(Proof w, int i) {
+export HolTerm? hol_pf_term(Proof w, int i) {
     if (let m = w.more) {
         if (i >= 0 && i < m.terms.len()) { return m.terms[i]; }
         return none;
@@ -1158,38 +1158,38 @@ HolTerm? hol_pf_term(Proof w, int i) {
     return none;
 }
 
-int hol_pf_name_count(Proof w) {
+export int hol_pf_name_count(Proof w) {
     if (let m = w.more) { return m.names.len(); }
     return 0;
 }
 
-string hol_pf_name(Proof w, int i) {
+export string hol_pf_name(Proof w, int i) {
     if (let m = w.more) {
         if (i >= 0 && i < m.names.len()) { return m.names[i]; }
     }
     return "";
 }
 
-HolType? hol_pf_type(Proof w, int i) {
+export HolType? hol_pf_type(Proof w, int i) {
     if (let m = w.more) {
         if (i >= 0 && i < m.tys.len()) { return m.tys[i]; }
     }
     return none;
 }
 
-string hol_pf_label(Proof w) { return w.label; }
+export string hol_pf_label(Proof w) { return w.label; }
 
 // The conclusion of a definition or type definition step (none for other rules).
-HolTerm? hol_pf_concl(Proof w) {
+export HolTerm? hol_pf_concl(Proof w) {
     if (let m = w.more) { return m.concl; }
     return none;
 }
 
 // The serialiser's mark on a record (0 if unmarked), and setting it. Marks are scratch for
 // walking a proof once; no rule reads them.
-int hol_pf_mark(Proof w) { return w.mark; }
+export int hol_pf_mark(Proof w) { return w.mark; }
 
-void hol_pf_set_mark(Proof w, int m) { w.mark = m; }
+export void hol_pf_set_mark(Proof w, int m) { w.mark = m; }
 
 // Replace th's proof record with a reference to the certificate cert, which an independent
 // checker has already re-derived with exactly th's statement. Only the record changes, never
@@ -1199,7 +1199,7 @@ void hol_pf_set_mark(Proof w, int m) { w.mark = m; }
 // sealed proof's records can be freed: this is how replay works library by library.
 // A type definition's theorems are not sealed: the type keeps them as its definition, and
 // writing the type needs their record (the witness).
-void hol_seal(Thm th, string cert) {
+export void hol_seal(Thm th, string cert) {
     if (!K_LOG) { return; }
     if (let w = th.why) {
         if (w.rule == R_TYDEF_AR || w.rule == R_TYDEF_RA) { return; }
@@ -1210,7 +1210,7 @@ void hol_seal(Thm th, string cert) {
 // The same for one step of a proof, inside it: the record becomes a reference to cert, and every
 // theorem or record that used it now uses the reference. Sealing large sub-proofs this way means
 // a sub-proof shared by many theorems is checked once, not once per theorem that uses it.
-void hol_seal_record(Proof w, string cert) {
+export void hol_seal_record(Proof w, string cert) {
     if (!K_LOG) { return; }
     if (w.rule == R_TYDEF_AR || w.rule == R_TYDEF_RA || w.rule == R_IMPORT) { return; }
     w.rule = R_IMPORT;
@@ -1221,7 +1221,7 @@ void hol_seal_record(Proof w, string cert) {
     w.label = cert;
 }
 
-bool hol_logging() { return K_LOG; }
+export bool hol_logging() { return K_LOG; }
 
 // Read-only views of definitions, for the serialiser. Terms and types are opaque, so
 // what these return cannot be changed.
@@ -1237,13 +1237,13 @@ int hol_const_kind(HolTerm t) {
 }
 
 // A defined constant's definition, at its generic type.
-HolTerm? hol_const_definition(HolTerm t) {
+export HolTerm? hol_const_definition(HolTerm t) {
     if (t.kind == TM_CONST && t.ckind == C_DEF) { return t.cdef; }
     return none;
 }
 
 // The defined type that an abstraction or representation constant belongs to.
-HolType? hol_const_type_of_def(HolTerm t) {
+export HolType? hol_const_type_of_def(HolTerm t) {
     if (t.kind == TM_CONST && (t.ckind == C_ABS || t.ckind == C_REP)) { return t.ctype; }
     return none;
 }
@@ -1252,14 +1252,14 @@ HolType? hol_const_type_of_def(HolTerm t) {
 // subterms included. A bound variable inside a raw view is not locally closed, so a raw
 // view is a different type from HolTerm and cannot be turned back into one: it can be read,
 // never passed to a rule.
-opaque struct RawTm {
+export opaque struct RawTm {
     HolTerm t;
 }
 
-RawTm hol_raw(HolTerm t) { return new RawTm{t: t}; }
+export RawTm hol_raw(HolTerm t) { return new RawTm{t: t}; }
 
 // 0 a free variable, 1 a bound variable, 2 a constant, 3 a combination, 4 an abstraction.
-int raw_kind(RawTm r) {
+export int raw_kind(RawTm r) {
     if (r.t.kind == TM_VAR) { return 0; }
     if (r.t.kind == TM_BND) { return 1; }
     if (r.t.kind == TM_CONST) { return 2; }
@@ -1267,54 +1267,54 @@ int raw_kind(RawTm r) {
     return 4;
 }
 
-string raw_name(RawTm r) { return r.t.name; }
+export string raw_name(RawTm r) { return r.t.name; }
 
-HolType raw_type(RawTm r) { return r.t.ty; }
+export HolType raw_type(RawTm r) { return r.t.ty; }
 
-int raw_index(RawTm r) { return r.t.index; }
+export int raw_index(RawTm r) { return r.t.index; }
 
 // A combination's function and argument; an abstraction's body (left only).
-RawTm? raw_left(RawTm r) {
+export RawTm? raw_left(RawTm r) {
     if (let l = r.t.left) { return new RawTm{t: l}; }
     return none;
 }
 
-RawTm? raw_right(RawTm r) {
+export RawTm? raw_right(RawTm r) {
     if (let x = r.t.right) { return new RawTm{t: x}; }
     return none;
 }
 
 // An abstraction's binder type.
-HolType? raw_binder_type(RawTm r) {
+export HolType? raw_binder_type(RawTm r) {
     if (r.t.kind == TM_ABS) { return r.t.gty; }
     return none;
 }
 
 // A constant's kind, definition and defined type, as for the HolTerm versions above.
-int raw_const_kind(RawTm r) { return hol_const_kind(r.t); }
+export int raw_const_kind(RawTm r) { return hol_const_kind(r.t); }
 
-HolTerm? raw_const_definition(RawTm r) { return hol_const_definition(r.t); }
+export HolTerm? raw_const_definition(RawTm r) { return hol_const_definition(r.t); }
 
-HolType? raw_const_type_of_def(RawTm r) { return hol_const_type_of_def(r.t); }
+export HolType? raw_const_type_of_def(RawTm r) { return hol_const_type_of_def(r.t); }
 
-int raw_mark(RawTm r) { return r.t.smark; }
+export int raw_mark(RawTm r) { return r.t.smark; }
 
-void raw_set_mark(RawTm r, int m) { r.t.smark = m; }
+export void raw_set_mark(RawTm r, int m) { r.t.smark = m; }
 
-int hol_ty_mark(HolType t) { return t.smark; }
+export int hol_ty_mark(HolType t) { return t.smark; }
 
-void hol_ty_set_mark(HolType t, int m) { t.smark = m; }
+export void hol_ty_set_mark(HolType t, int m) { t.smark = m; }
 
 // A defined type's defining predicate.
-HolTerm? hol_ty_definition(HolType t) { return t.tydef; }
+export HolTerm? hol_ty_definition(HolType t) { return t.tydef; }
 
 // With K_LOG on, a defined type's ABS (REP a) = a theorem (its record holds the names and
 // the witness); none otherwise.
-Thm? hol_ty_definition_thm(HolType t) { return t.tywit; }
+export Thm? hol_ty_definition_thm(HolType t) { return t.tywit; }
 
 // ---- display (not trusted: used only for messages and tests) -----------------------------
 
-string hol_ty_string(HolType t) {
+export string hol_ty_string(HolType t) {
     if (t.kind == TY_VAR) { return "'" + t.name; }
     if (k_is_fun_ty(t)) { return "(" + hol_ty_string(t.args[0]) + " -> " + hol_ty_string(t.args[1]) + ")"; }
     if (t.args.len() == 0) { return t.name; }
@@ -1361,9 +1361,9 @@ string k_tm_string_in(HolTerm t, List<string> binders) {
     return "?";
 }
 
-string hol_tm_string(HolTerm t) { return k_tm_string_in(t, new List<string>()); }
+export string hol_tm_string(HolTerm t) { return k_tm_string_in(t, new List<string>()); }
 
-string hol_thm_string(Thm th) {
+export string hol_thm_string(Thm th) {
     string s = "";
     for (int i = 0; i < th.hyps.len(); i += 1) {
         if (i > 0) { s = s + ", "; }
@@ -1374,17 +1374,17 @@ string hol_thm_string(Thm th) {
 
 // ---- presence tests for optionals (for callers' convenience) --------------------------------
 
-bool hol_is_some_thm(Thm? th) {
+export bool hol_is_some_thm(Thm? th) {
     if (let _t = th) { return true; }
     return false;
 }
 
-bool hol_is_some_tm(HolTerm? t) {
+export bool hol_is_some_tm(HolTerm? t) {
     if (let _x = t) { return true; }
     return false;
 }
 
-bool hol_is_some_td(TypeDefinition? td) {
+export bool hol_is_some_td(TypeDefinition? td) {
     if (let _x = td) { return true; }
     return false;
 }

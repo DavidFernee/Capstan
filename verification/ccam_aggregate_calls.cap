@@ -2,14 +2,14 @@
 // coarse tags only; descriptor identity and heap provenance remain required.
 import "ccam_aggregate_transfer.cap";
 
-const int AG_CALL_MAX_ARGS = 256;
+export const int AG_CALL_MAX_ARGS = 256;
 
-struct AGCallSignature {
+export struct AGCallSignature {
     List<int> parameters;
     int result_kind;
 }
 
-bool ag_call_signature(AGCallSignature signature) {
+export bool ag_call_signature(AGCallSignature signature) {
     if (signature.parameters.len() > AG_CALL_MAX_ARGS ||
         !(ag_schema_kind(signature.result_kind) || signature.result_kind == AG_RESULT_VOID)) { return false; }
     for (int i = 0; i < signature.parameters.len(); i += 1) {
@@ -18,7 +18,7 @@ bool ag_call_signature(AGCallSignature signature) {
     return true;
 }
 
-bool ag_call_result_slot(List<int> kinds, int slot, int kind) {
+export bool ag_call_result_slot(List<int> kinds, int slot, int kind) {
     if (kind == AG_RESULT_VOID) { return slot == -1; }
     return ag_schema_register(kinds, slot, kind);
 }
@@ -38,7 +38,7 @@ bool ag_call_admit(AGCallSignature signature, List<int> kinds, List<bool> ready,
 
 // Callee parameter registers occupy the signature prefix; all other
 // registers must begin uninitialised. No inherited caller locals.
-AGTransferResult ag_call_entry(AGCallSignature signature, List<int> kinds) {
+export AGTransferResult ag_call_entry(AGCallSignature signature, List<int> kinds) {
     List<bool> ready = new List<bool>();
     if (!ag_call_signature(signature) || kinds.len() > AG_SCHEMA_MAX_REGS ||
         kinds.len() < signature.parameters.len()) {
@@ -54,7 +54,7 @@ AGTransferResult ag_call_entry(AGCallSignature signature, List<int> kinds) {
     return new AGTransferResult{ok: true, ready: ready};
 }
 
-bool ag_call_return(AGCallSignature signature, List<int> kinds, List<bool> ready, int source) {
+export bool ag_call_return(AGCallSignature signature, List<int> kinds, List<bool> ready, int source) {
     if (!ag_call_signature(signature) || ready.len() != kinds.len() ||
         !ag_call_result_slot(kinds, source, signature.result_kind)) { return false; }
     if (signature.result_kind == AG_RESULT_VOID) { return true; }

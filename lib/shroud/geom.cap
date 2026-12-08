@@ -6,18 +6,18 @@
 // and renders to the same pixels everywhere, which makes golden-image tests exact.
 // All arithmetic is overflow-checked as usual; 2^63 / 256 leaves room for any screen.
 
-const int FX = 256;             // one pixel
-const int FX_HALF = 128;
+export const int FX = 256;             // one pixel
+export const int FX_HALF = 128;
 
-int fx(int px) { return px * FX; }
+export int fx(int px) { return px * FX; }
 
 // Whole pixels, rounding down (toward minus infinity) or up.
-int fx_floor(int v) { return v >> 8; }
-int fx_ceil(int v) { return (v + 255) >> 8; }
-int fx_round(int v) { return (v + FX_HALF) >> 8; }
+export int fx_floor(int v) { return v >> 8; }
+export int fx_ceil(int v) { return (v + 255) >> 8; }
+export int fx_round(int v) { return (v + FX_HALF) >> 8; }
 
 // a * b and a / b for fixed-point values, rounding to nearest.
-int fx_mul(int a, int b) {
+export int fx_mul(int a, int b) {
     int p = a * b;
     if (p >= 0) { return (p + FX_HALF) / FX; }
     return -((FX_HALF - p) / FX);
@@ -30,35 +30,35 @@ int fx_div(int a, int b) {
 }
 
 // v * num / den, rounded to nearest; den must be positive.
-int mul_div(int v, int num, int den) {
+export int mul_div(int v, int num, int den) {
     int p = v * num;
     if (p >= 0) { return (p + den / 2) / den; }
     return -((den / 2 - p) / den);
 }
 
-int int_abs(int v) {
+export int int_abs(int v) {
     if (v < 0) { return -v; }
     return v;
 }
 
-int int_min(int a, int b) {
+export int int_min(int a, int b) {
     if (a < b) { return a; }
     return b;
 }
 
-int int_max(int a, int b) {
+export int int_max(int a, int b) {
     if (a > b) { return a; }
     return b;
 }
 
-int clamp(int v, int lo, int hi) {
+export int clamp(int v, int lo, int hi) {
     if (v < lo) { return lo; }
     if (v > hi) { return hi; }
     return v;
 }
 
 // Integer square root: the largest r with r * r <= n (n >= 0).
-int isqrt(int n) {
+export int isqrt(int n) {
     if (n < 2) { return int_max(n, 0); }
     int x = n;
     int y = (x + 1) / 2;
@@ -69,31 +69,31 @@ int isqrt(int n) {
     return x;
 }
 
-struct Point {
+export struct Point {
     int x;
     int y;
 }
 
-Point pt(int x, int y) { return new Point{x: x, y: y}; }
+export Point pt(int x, int y) { return new Point{x: x, y: y}; }
 
-struct Size {
+export struct Size {
     int w;
     int h;
 }
 
-Size size_of(int w, int h) { return new Size{w: w, h: h}; }
+export Size size_of(int w, int h) { return new Size{w: w, h: h}; }
 
-struct Insets {
+export struct Insets {
     int left;
     int top;
     int right;
     int bottom;
 }
 
-Insets insets_all(int v) { return new Insets{left: v, top: v, right: v, bottom: v}; }
-Insets insets_xy(int x, int y) { return new Insets{left: x, top: y, right: x, bottom: y}; }
+export Insets insets_all(int v) { return new Insets{left: v, top: v, right: v, bottom: v}; }
+export Insets insets_xy(int x, int y) { return new Insets{left: x, top: y, right: x, bottom: y}; }
 
-struct Rect {
+export struct Rect {
     int x;
     int y;
     int w;
@@ -126,16 +126,16 @@ struct Rect {
     Rect offset(int dx, int dy) { return new Rect{x: self.x + dx, y: self.y + dy, w: self.w, h: self.h}; }
 }
 
-Rect rect(int x, int y, int w, int h) { return new Rect{x: x, y: y, w: w, h: h}; }
+export Rect rect(int x, int y, int w, int h) { return new Rect{x: x, y: y, w: w, h: h}; }
 
 // Rect in whole pixels, for convenience in application code and tests.
-Rect rect_px(int x, int y, int w, int h) { return new Rect{x: x * FX, y: y * FX, w: w * FX, h: h * FX}; }
+export Rect rect_px(int x, int y, int w, int h) { return new Rect{x: x * FX, y: y * FX, w: w * FX, h: h * FX}; }
 
 // Layout constraints, as in Flutter: a parent tells a child the smallest and largest
 // size it may take; the child chooses a size within them. UNBOUNDED marks no limit.
-const int UNBOUNDED = 0x3FFFFFFFFFFFFFFF;
+export const int UNBOUNDED = 0x3FFFFFFFFFFFFFFF;
 
-struct Constraints {
+export struct Constraints {
     int min_w;
     int min_h;
     int max_w;
@@ -153,35 +153,35 @@ struct Constraints {
     }
 }
 
-int sub_bound(int bound, int d) {
+export int sub_bound(int bound, int d) {
     if (bound >= UNBOUNDED) { return UNBOUNDED; }
     return int_max(0, bound - d);
 }
 
-Constraints tight(int w, int h) { return new Constraints{min_w: w, min_h: h, max_w: w, max_h: h}; }
-Constraints loose(int w, int h) { return new Constraints{min_w: 0, min_h: 0, max_w: w, max_h: h}; }
+export Constraints tight(int w, int h) { return new Constraints{min_w: w, min_h: h, max_w: w, max_h: h}; }
+export Constraints loose(int w, int h) { return new Constraints{min_w: 0, min_h: 0, max_w: w, max_h: h}; }
 
 // ---- checked arithmetic for public geometry boundaries ------------------------------
 // Optional results let callers reject invalid geometry without triggering the
 // compiler's ordinary arithmetic-overflow stop. These helpers are additive: legacy
 // convenience functions above retain their existing signatures during migration.
 
-const int SHROUD_INT_MAX = 0x7FFFFFFFFFFFFFFF;
-const int SHROUD_INT_MIN = -0x7FFFFFFFFFFFFFFF - 1;
+export const int SHROUD_INT_MAX = 0x7FFFFFFFFFFFFFFF;
+export const int SHROUD_INT_MIN = -0x7FFFFFFFFFFFFFFF - 1;
 
-int? checked_add(int a, int b) {
+export int? checked_add(int a, int b) {
     if (b > 0 && a > SHROUD_INT_MAX - b) { return none; }
     if (b < 0 && a < SHROUD_INT_MIN - b) { return none; }
     return a + b;
 }
 
-int? checked_sub(int a, int b) {
+export int? checked_sub(int a, int b) {
     if (b > 0 && a < SHROUD_INT_MIN + b) { return none; }
     if (b < 0 && a > SHROUD_INT_MAX + b) { return none; }
     return a - b;
 }
 
-int? checked_mul(int a, int b) {
+export int? checked_mul(int a, int b) {
     if (a == 0 || b == 0) { return 0; }
     if ((a == -1 && b == SHROUD_INT_MIN) ||
         (b == -1 && a == SHROUD_INT_MIN)) { return none; }
@@ -195,7 +195,7 @@ int? checked_mul(int a, int b) {
     return a * b;
 }
 
-int? checked_abs(int v) {
+export int? checked_abs(int v) {
     if (v == SHROUD_INT_MIN) { return none; }
     if (v < 0) { return -v; }
     return v;
@@ -203,7 +203,7 @@ int? checked_abs(int v) {
 
 // Signed division rounded to nearest, with exact ties away from zero.
 // The denominator may have either sign but must not be zero.
-int? checked_round_div(int numerator, int denominator) {
+export int? checked_round_div(int numerator, int denominator) {
     if (denominator == 0) { return none; }
     if (numerator == SHROUD_INT_MIN && denominator == -1) { return none; }
     int q = numerator / denominator;
@@ -228,19 +228,19 @@ int? checked_round_div(int numerator, int denominator) {
     return q;
 }
 
-int? checked_fx(int pixels) {
+export int? checked_fx(int pixels) {
     if (let scaled = checked_mul(pixels, FX)) { return scaled; }
     return none;
 }
 
-int? checked_fx_mul(int a, int b) {
+export int? checked_fx_mul(int a, int b) {
     if (let product = checked_mul(a, b)) {
         return checked_round_div(product, FX);
     }
     return none;
 }
 
-int? checked_fx_div(int a, int b) {
+export int? checked_fx_div(int a, int b) {
     if (b == 0) { return none; }
     if (let numerator = checked_mul(a, FX)) {
         return checked_round_div(numerator, b);
@@ -250,7 +250,7 @@ int? checked_fx_div(int a, int b) {
 
 // v * numerator / denominator, rounded to nearest, ties away from zero.
 // A positive denominator is required to keep the public contract unambiguous.
-int? checked_mul_div(int v, int numerator, int denominator) {
+export int? checked_mul_div(int v, int numerator, int denominator) {
     if (denominator <= 0) { return none; }
     if (let product = checked_mul(v, numerator)) {
         return checked_round_div(product, denominator);
@@ -260,7 +260,7 @@ int? checked_mul_div(int v, int numerator, int denominator) {
 
 // Checked rectangle and constraint operations. These are the migration targets for
 // callers currently using the legacy total-looking methods above.
-bool checked_rect_valid(Rect r) {
+export bool checked_rect_valid(Rect r) {
     if (r.w < 0 || r.h < 0) { return false; }
     if (let _right = checked_add(r.x, r.w)) {
         if (let _bottom = checked_add(r.y, r.h)) { return true; }
@@ -278,7 +278,7 @@ int? checked_rect_bottom(Rect r) {
     return checked_add(r.y, r.h);
 }
 
-Rect? checked_rect_offset(Rect r, int dx, int dy) {
+export Rect? checked_rect_offset(Rect r, int dx, int dy) {
     if (!checked_rect_valid(r)) { return none; }
     if (let x = checked_add(r.x, dx)) {
         if (let y = checked_add(r.y, dy)) {
@@ -289,7 +289,7 @@ Rect? checked_rect_offset(Rect r, int dx, int dy) {
     return none;
 }
 
-Rect? checked_rect_intersect(Rect a, Rect b) {
+export Rect? checked_rect_intersect(Rect a, Rect b) {
     if (!checked_rect_valid(a) || !checked_rect_valid(b)) { return none; }
     int ax1 = 0;
     int ay1 = 0;
@@ -310,7 +310,7 @@ Rect? checked_rect_intersect(Rect a, Rect b) {
     return none;
 }
 
-Rect? checked_rect_inset(Rect r, Insets i) {
+export Rect? checked_rect_inset(Rect r, Insets i) {
     if (!checked_rect_valid(r) || i.left < 0 || i.top < 0 ||
         i.right < 0 || i.bottom < 0) { return none; }
     int right = 0;
@@ -335,7 +335,7 @@ Rect? checked_rect_inset(Rect r, Insets i) {
     return none;
 }
 
-Rect? checked_rect_grow(Rect r, int d) {
+export Rect? checked_rect_grow(Rect r, int d) {
     if (!checked_rect_valid(r)) { return none; }
     if (let twice = checked_mul(d, 2)) {
         if (let x = checked_sub(r.x, d)) {
@@ -359,7 +359,7 @@ bool checked_constraints_valid(Constraints c) {
     return true;
 }
 
-Constraints? checked_constraints_deflate(Constraints c, Insets i) {
+export Constraints? checked_constraints_deflate(Constraints c, Insets i) {
     if (!checked_constraints_valid(c) || i.left < 0 || i.top < 0 ||
         i.right < 0 || i.bottom < 0) { return none; }
     if (let dw = checked_add(i.left, i.right)) {

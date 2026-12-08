@@ -18,39 +18,39 @@
 // Every text a user types arrives as Tainted, so the compiler makes the application
 // validate it before it can be used as trusted data. No other toolkit does this.
 
-const int K_TEXT = 1;
-const int K_BUTTON = 2;
-const int K_ROW = 3;
-const int K_COLUMN = 4;
-const int K_STACK = 5;
-const int K_SPACER = 6;
-const int K_CHECKBOX = 7;
-const int K_SWITCH = 8;
-const int K_TEXT_FIELD = 9;
-const int K_SLIDER = 10;
-const int K_PROGRESS = 11;
-const int K_DIVIDER = 12;
-const int K_BOX = 13;
-const int K_SCROLL = 14;
-const int K_RADIO = 15;
+export const int K_TEXT = 1;
+export const int K_BUTTON = 2;
+export const int K_ROW = 3;
+export const int K_COLUMN = 4;
+export const int K_STACK = 5;
+export const int K_SPACER = 6;
+export const int K_CHECKBOX = 7;
+export const int K_SWITCH = 8;
+export const int K_TEXT_FIELD = 9;
+export const int K_SLIDER = 10;
+export const int K_PROGRESS = 11;
+export const int K_DIVIDER = 12;
+export const int K_BOX = 13;
+export const int K_SCROLL = 14;
+export const int K_RADIO = 15;
 
 // Alignment along an axis.
-const int ALIGN_START = 0;
-const int ALIGN_CENTER = 1;
-const int ALIGN_END = 2;
-const int ALIGN_STRETCH = 3;          // cross axis only
-const int ALIGN_BETWEEN = 4;          // main axis only: space between children
+export const int ALIGN_START = 0;
+export const int ALIGN_CENTER = 1;
+export const int ALIGN_END = 2;
+export const int ALIGN_STRETCH = 3;          // cross axis only
+export const int ALIGN_BETWEEN = 4;          // main axis only: space between children
 
 // Button styles.
 const int STYLE_STANDARD = 0;
-const int STYLE_ACCENT = 1;
-const int STYLE_SUBTLE = 2;
-const int STYLE_DANGER = 3;
+export const int STYLE_ACCENT = 1;
+export const int STYLE_SUBTLE = 2;
+export const int STYLE_DANGER = 3;
 
-const int NO_COLOR = -1;
-const int AUTO = -1;
+export const int NO_COLOR = -1;
+export const int AUTO = -1;
 
-struct View {
+export struct View {
     int kind;
     string text;            // trusted text: labels, captions
     Tainted value;          // untrusted text: what a user typed
@@ -285,7 +285,7 @@ View make_view(int kind) {
 
 // ---- views -----------------------------------------------------------------------------
 
-View text(string s) {
+export View text(string s) {
     View v = make_view(K_TEXT);
     v.text = s;
     return v;
@@ -293,14 +293,14 @@ View text(string s) {
 
 // Text that came from outside the program. Characters that would disguise it are
 // shown as a visible mark (see text.cap).
-View user_text(Tainted s) {
+export View user_text(Tainted s) {
     View v = make_view(K_TEXT);
     v.value = s;
     v.has_value = true;
     return v;
 }
 
-View button(string title, string action) {
+export View button(string title, string action) {
     View v = make_view(K_BUTTON);
     v.text = title;
     v.action = action;
@@ -309,24 +309,24 @@ View button(string title, string action) {
     return v;
 }
 
-View row() {
+export View row() {
     View v = make_view(K_ROW);
     v.cross_align = ALIGN_CENTER;
     return v;
 }
 
-View column() { return make_view(K_COLUMN); }
+export View column() { return make_view(K_COLUMN); }
 
 // Children drawn on top of one another, the last on top.
-View stack() { return make_view(K_STACK); }
+export View stack() { return make_view(K_STACK); }
 
-View spacer() {
+export View spacer() {
     View v = make_view(K_SPACER);
     v.grow = 1;
     return v;
 }
 
-View checkbox(string title, bool checked, string action) {
+export View checkbox(string title, bool checked, string action) {
     View v = make_view(K_CHECKBOX);
     v.text = title;
     v.action = action;
@@ -334,7 +334,7 @@ View checkbox(string title, bool checked, string action) {
     return v;
 }
 
-View radio(string title, bool selected, string action, int value) {
+export View radio(string title, bool selected, string action, int value) {
     View v = make_view(K_RADIO);
     v.text = title;
     v.action = action;
@@ -343,7 +343,7 @@ View radio(string title, bool selected, string action, int value) {
     return v;
 }
 
-View toggle_switch(string title, bool on, string action) {
+export View toggle_switch(string title, bool on, string action) {
     View v = make_view(K_SWITCH);
     v.text = title;
     v.action = action;
@@ -353,7 +353,7 @@ View toggle_switch(string title, bool on, string action) {
 
 // A single-line text field. `action` is sent with the new text whenever it changes,
 // and with value 1 when the user presses Enter.
-View text_field(string action, Tainted current, string placeholder) {
+export View text_field(string action, Tainted current, string placeholder) {
     View v = make_view(K_TEXT_FIELD);
     v.action = action;
     v.value = current;
@@ -364,13 +364,13 @@ View text_field(string action, Tainted current, string placeholder) {
 }
 
 // A password field: dots on screen, no copying, and screen readers announce only its length.
-View password_field(string action, Tainted current, string placeholder) {
+export View password_field(string action, Tainted current, string placeholder) {
     View v = text_field(action, current, placeholder);
     v.secure = true;
     return v;
 }
 
-View slider(int value, int lo, int hi, string action) {
+export View slider(int value, int lo, int hi, string action) {
     View v = make_view(K_SLIDER);
     v.num = clamp(value, lo, hi);
     v.lo = lo;
@@ -379,7 +379,7 @@ View slider(int value, int lo, int hi, string action) {
     return v;
 }
 
-View progress_bar(int value, int lo, int hi) {
+export View progress_bar(int value, int lo, int hi) {
     View v = make_view(K_PROGRESS);
     v.num = clamp(value, lo, hi);
     v.lo = lo;
@@ -387,13 +387,13 @@ View progress_bar(int value, int lo, int hi) {
     return v;
 }
 
-View divider() { return make_view(K_DIVIDER); }
+export View divider() { return make_view(K_DIVIDER); }
 
 // A plain rectangle: a colour swatch, a card, a background.
-View box() { return make_view(K_BOX); }
+export View box() { return make_view(K_BOX); }
 
 // Shows its child at full height and scrolls it vertically.
-View scroll(View child) {
+export View scroll(View child) {
     View v = make_view(K_SCROLL);
     v.kids.push(child);
     return v;
@@ -402,7 +402,7 @@ View scroll(View child) {
 // ---- messages ------------------------------------------------------------------------
 
 // What an interaction asks the application to do.
-struct Msg {
+export struct Msg {
     string action;
     int value;
     Tainted text;

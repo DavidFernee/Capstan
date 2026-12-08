@@ -4,14 +4,14 @@
 // numbers through validate_int(), and string literals through escape_c(), so
 // nothing from a source file can reach the generated C unescaped (CWE-94).
 
-const int T_ID = 1;
-const int T_INT = 2;
-const int T_STR = 3;
-const int T_OP = 4;
-const int T_KW = 5;
-const int T_EOF = 6;
+export const int T_ID = 1;
+export const int T_INT = 2;
+export const int T_STR = 3;
+export const int T_OP = 4;
+export const int T_KW = 5;
+export const int T_EOF = 6;
 
-struct Token {
+export struct Token {
     int k;
     string s;       // identifier, keyword, operator, or escaped string body
     int n;          // integer value, or decoded byte length of a string
@@ -33,7 +33,7 @@ struct Lexer {
     List<Token> toks;
 }
 
-bool is_keyword(string w) {
+export bool is_keyword(string w) {
     List<string> kws = new List<string>();
     kws.push("struct"); kws.push("const"); kws.push("if"); kws.push("else");
     kws.push("while"); kws.push("for"); kws.push("return"); kws.push("break");
@@ -64,7 +64,7 @@ bool src_has(Lexer lx, int from, int to, string needle) {
 }
 
 // A credential prefix followed by at least 8 more characters (a bare prefix is not a key).
-bool starts(Tainted s, string p) {
+export bool starts(Tainted s, string p) {
     return s.len() >= p.len() + 8 && s.slice(0, p.len()) == p;
 }
 
@@ -80,7 +80,7 @@ bool all_in(Tainted s, int from, int to, string allowed) {
 }
 
 // Known credential formats, as secret scanners recognise them.
-string credential_format(Tainted s) {
+export string credential_format(Tainted s) {
     string upper_digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
     if (starts(s, "sk_live_") || starts(s, "rk_live_")) { return "payment API key"; }
     if (s.len() == 20 && (starts(s, "AKIA") || starts(s, "ASIA")) && all_in(s, 4, 20, upper_digits)) { return "cloud access key"; }
@@ -150,11 +150,11 @@ void check_comment(Lexer lx, int from, int to, int line) {
     }
 }
 
-bool is_alpha(int c) {
+export bool is_alpha(int c) {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
 }
 
-bool is_digit(int c) {
+export bool is_digit(int c) {
     return c >= '0' && c <= '9';
 }
 
@@ -334,7 +334,7 @@ void lex_interp(Lexer lx) {
     add_tok(lx, T_OP, ")", 0);
 }
 
-int hex_digit(int c) {
+export int hex_digit(int c) {
     if (c >= '0' && c <= '9') { return c - '0'; }
     if (c >= 'a' && c <= 'f') { return c - 'a' + 10; }
     if (c >= 'A' && c <= 'F') { return c - 'A' + 10; }
@@ -433,7 +433,7 @@ void check_invisible(Lexer lx) {
     }
 }
 
-List<Token> lex_bounded(Ctx ctx, Tainted src, int file, CompileBudget budget) {
+export List<Token> lex_bounded(Ctx ctx, Tainted src, int file, CompileBudget budget) {
     Lexer lx = new Lexer{src: src, pos: 0, end: src.len(), line: 1, line_start: 0, tok_start: 0, file: file, ctx: ctx, budget: budget, toks: new List<Token>()};
     check_invisible(lx);
     lex_run(lx);
@@ -442,7 +442,7 @@ List<Token> lex_bounded(Ctx ctx, Tainted src, int file, CompileBudget budget) {
     return lx.toks;
 }
 
-List<Token> lex(Ctx ctx, Tainted src, int file) {
+export List<Token> lex(Ctx ctx, Tainted src, int file) {
     return lex_bounded(ctx, src, file, new_compile_budget());
 }
 
