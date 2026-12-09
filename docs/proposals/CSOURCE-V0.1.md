@@ -11,6 +11,9 @@ to `c_string()` (decision S2-7 of SINK-TYPES-S2-FILE-CONTENTS.md).
 **Revised again** after an independent review: `c_string()` writes no comment delimiter (section
 2); two constructor results may not be joined with nothing between them (section 3, limit 3);
 the emitter's struct prefix is `St_`, not `S_` (section 3, limit 4).
+**Superseded in part** by [CSOURCE-V0.2.md](CSOURCE-V0.2.md): limit 3 of section 3 was a rule
+about one spelling, and a second review showed eight routes round it. Keeping tokens apart is
+now a property of the type. Limits 2 and 3 below are rewritten; the rest stands.
 
 ## 1. What it is
 
@@ -64,9 +67,10 @@ Why each exists, and why in this form:
   compares and looks up, and `c_ident` re-checks its output for the price of one pass.
 - **`c_digits` is not `int_to_str`.** The other text types accept `int_to_str(n)` and interpolated
   numbers as fixed text. `CSource` does not: `"x -" + int_to_str(-1)` is `x --1`, a different
-  program. So a number enters through `c_digits`, which has no sign. It serves both as a number
-  (`#line 12`, a tag, a length) and as the tail of a name (`_t12`, `a0`, `v_Some_0`): digits can
-  extend an identifier or stand as a constant, and can do nothing else.
+  program. So a number enters through `c_digits`, which has no sign. It is a number
+  (`#line 12`, a tag, a length). The first version also used it as the tail of a name (`_t12`,
+  `a0`, `v_Some_0`); since v0.2 a numbered name is one `c_ident()` result, because digits that
+  may follow fixed letters may follow fixed `0` or `0x` as well.
 - **A signed constant is a library function, not a builtin.** `c_int(n)` in
   `compiler/codegen.cap` is three lines of Capstan over `c_digits`: `INT64_C(5)`, `INT64_C(-5)`
   (the sign is inside the macro's parentheses), and `INT64_MIN` for the one value C cannot write
@@ -167,30 +171,32 @@ Limits, plainly:
 1. **It does not show the C is the right C.** A wrong fixed fragment, a wrong name, a length
    that does not match its literal, or a call with its arguments in the wrong order is still a
    compiler bug. Translation validation is a separate line of work.
-2. **Fixed text is trusted as written.** A programmer can write `"u_" + c_digits(n)`, or fixed
-   text that makes no sense in C. The type says where each byte came from, not that the join is
-   sensible. Data can still choose which fixed fragments are joined, in what order and how
-   often (`if (x) { c += "("; }`, a `bool` in an interpolation, `c_op()`): a program that maps
-   input to one-character fragments can spell anything, and that is the program's own doing.
-3. **One token each, and the checker keeps two results apart.** A join of two constructor
-   results with nothing between them is one token or none: `c_digits(0) + c_digits(17)` is
-   `017` (octal 15), two `c_ident()` results are one name, two `c_string()` results are one
-   literal, `c_digits(1) + c_ident("e_", "5")` is `1e_5`. So the checker refuses it
-   (`tokens_apart` in `compiler/checker.cap`, CWE-116). The rule, as a programmer reads it:
-   **in a join, two constructor results may not stand next to each other; fixed text, not
-   empty, must come between them.** A join is `+`, the right side of `+=`, and an
-   interpolation (two holes with nothing between them); grouping does not separate, and an
-   empty literal separates nothing. The digit tail of a name is written after fixed text
-   (`c_ident("v_", name) + "_" + c_digits(i)`, `"_t" + c_digits(n)`), which is how the emitter
-   already wrote every one: the compiler builds under the rule with no change to
-   `codegen.cap`. The same rule holds for `CsvText`: `escape_csv(a) + escape_csv(b)` is
-   `"a""b"`, one field holding `a"b`, and is refused.
-   What the rule does not see, plainly: like every text-type rule it looks at the expression
-   in front of it. A result kept in a variable, returned from a function, or stored in a list
-   and joined later (`c += c_digits(n)` after `c = c_digits(m)`; `join(parts, "")`) is not
-   seen, because nothing is tracked; and fixed text is trusted to separate (`c_digits(0) + "1"`
-   is the programmer's own `01`). Closing that needs the type to say how a value ends, which
-   is a larger design than this rule.
+2. **Fixed text is trusted as written, but not next to a token.** Fixed text that makes no
+   sense in C is still the programmer's own, fixed text joined to fixed text is unrestricted,
+   and data can still choose which fixed fragments are joined, in what order and how often
+   (`if (x) { c += "("; }`, a `bool` in an interpolation, `c_op()`): a program that maps input
+   to one-character fragments can spell anything, and that is the program's own doing. What
+   fixed text can no longer do is change a token made from data: `"u_" + c_digits(n)`,
+   `"0" + c_digits(17)` and `"L" + c_string(s)` are refused (v0.2), because fixed text meets a
+   `CSource` value only with a separator on its own side. Fixed text still decides where code
+   is: a constructor result that it places inside a comment, a literal or a directive is not a
+   token there.
+3. **One token each, and the type keeps them apart** ([CSOURCE-V0.2.md](CSOURCE-V0.2.md)). The
+   first form of this limit was a rule about adjacent calls in one expression
+   (`c_digits(0) + c_digits(17)` is `017`), and it said plainly what it did not see: a result
+   kept in a variable, returned from a function or stored in a list and joined later, and
+   fixed text that separates nothing (`c_digits(0) + "1"`). A second review turned each of
+   those into a program that compiled. The rule is now carried by the type: a `CSource` value
+   may begin and end with a token, so wherever two pieces of C text meet, in `+`, `+=`, an
+   interpolation or `join()`, one of the two bytes that meet must be a separator the compiler
+   can see (at an end of fixed text written in the join, or at the end of a `CChunk`), unless
+   both are fixed text. A variable, a field, a function result and a constructor call show
+   nothing, so two of them never meet. A number is no longer the tail of a name written as
+   fixed text: `_t12` is `c_ident("_t", int_to_str(12))` and `v_Some_0` is
+   `c_ident("v_", name + "_" + int_to_str(0))`, each one token. The emitter was rewritten to
+   build under the rule, with the same output. `CsvText` keeps the first form
+   (`escape_csv(a) + escape_csv(b)` is refused where the two calls are adjacent): in CSV fixed
+   text and numbers are legitimately parts of a field, so the idea needs its own design there.
 4. **Lexical, not semantic.** `c_ident` returns one identifier that is not a keyword. It does not
    know what that identifier names in the C environment: `c_ident("INT64_", "MAX")`,
    `c_ident("cap_", "panic")` and `c_ident("EXIT_", "FAILURE")` are a macro of `<stdint.h>`, a
@@ -330,5 +336,5 @@ compiler before the revision against the compiler after it, same input, identica
    pay for the discarded passes; names and numbers still do, and a collection pass that built no
    text at all would save more than this revision did.
 7. Answered by the review: a join of two constructor results with no fixed text between them
-   is refused (limit 3). What remains open is the stronger property, across variables and
-   lists, which the type does not carry.
+   is refused (limit 3). The stronger property, across variables and lists, is now carried by
+   the type (CSOURCE-V0.2.md).

@@ -1,0 +1,244 @@
+# CSource v0.2: tokens are kept apart by the type
+
+**Status:** implemented on `lane/language/ctoken`, for David's review.
+**Direction it answers:** David, 9 December 2026: "by type", asked whether "data cannot change
+the token structure of generated C" should stay a rule about one spelling
+([CSOURCE-V0.1.md](CSOURCE-V0.1.md), section 3, limit 3) or become a property of `CSource`.
+**Author:** Claude (review session, CToken sub-agent).
+
+## 1. What was wrong
+
+v0.1 refused `c_digits(0) + c_digits(17)` (it is `017`, octal 15) when the two calls stood next
+to each other in one expression. An independent review showed that the rule read a spelling,
+not a value. All of these compiled and gave `017`, `1e9`, a wide literal or one name from two:
+
+- a helper `CSource one(int n) { return c_digits(n); }` used as `one(0) + one(17)`; a generic
+  identity; a field, a variable or an unwrapped optional joined to a constructor result;
+- `c += c_digits(0); c += c_digits(17);`
+- `join(parts, "")`, and `join(p, "") + c_digits(1)`;
+- an empty named constant between two results;
+- fixed text that separates nothing: `c_digits(0) + "1" + c_digits(7)`,
+  `c_digits(1) + "e" + c_digits(9)`, `"0x" + c_digits(10)`, `"0" + c_digits(17)`,
+  `"L" + c_string(s)`, `"u8" + c_string(s)`.
+
+## 2. The rule, as a programmer reads it
+
+A `CSource` value is a piece of C text that may begin and end with a token made from data. So:
+
+> **Wherever two pieces of C text meet, one of the two bytes that meet must be a separator
+> that the compiler can see. Two pieces of fixed text meet freely.**
+
+"Meet" is every way text is joined: `+`, `+=`, an interpolation, and `join()`.
+
+**A separator** is white space (space, tab, line break, carriage return) or one of
+`( ) [ ] { } , ; = * & | ^ ! ~ ? : < > / %`. A `+` or `-` also separates what follows a piece;
+before a piece, it separates only when the same fixed text shows a separator just before it
+(`"(-"`, `" -"`: `1e+5` is one number, so a sign alone says nothing). Letters, digits, `_`, `$`,
+`.`, quotes, `\`, `#`, `@`, a backquote and bytes outside ASCII are not separators.
+
+**The compiler can see a separator in two places only:**
+
+1. at the beginning or the end of **fixed text written in the join**: a string literal, or a
+   `const` whose value is a literal (the compiler reads the value). An empty literal or constant
+   is nothing: the pieces on its two sides meet.
+2. at the end of a **`CChunk`**. `CChunk` is a second type: C source that is empty or ends with
+   a separator. Anything may follow a `CChunk`. It says nothing about how it begins.
+
+Everything else of type `CSource` shows nothing at either end: a constructor call, a variable,
+a parameter, a field, a list element, a map value, an unwrapped optional, a function or closure
+result, a generic value. Two of them never meet, whatever they hold, and fixed text meets one
+only with a separator on its own side:
+
+```
+c_digits(0) + c_digits(17)            refused            a + b               refused (two variables)
+c_digits(1) + "e" + c_digits(9)       refused            a + ", " + b        accepted
+"0" + c_digits(17)                    refused            "f(" + a + ")"      accepted
+"L" + c_string(s)                     refused            c += x              refused
+"x = " + c_digits(17) + ";"           accepted           c += ", " + x       accepted
+```
+
+**`CChunk`.** A value becomes a `CChunk` (an initialiser, an assignment, an argument, a
+`return`, a field, an element, a type argument) only when the expression shows that it ends
+with a separator: it ends with fixed text whose last byte is one, or with a `CChunk`. A
+`CSource` variable is never a `CChunk`; a `CChunk` is a `CSource` wherever one is wanted.
+`k += x` must leave `k` a `CChunk`. `List<CChunk>` and `List<CSource>` are different types, as
+are `CChunk?` and `CSource?`.
+
+**`join(list, sep)`.** For a `List<CSource>` the separator is fixed text that is not empty and
+begins and ends with a separator (`", "`, `"\n"`); the result is `CSource`. For a `List<CChunk>`
+the separator is empty or ends with a separator; the result is a `CChunk`.
+
+**Fixed text is read, so it must be visible, and two things may not be in it.** A constant
+parameter (`const string p`) is not fixed text for `CSource`: its text is written by the caller.
+A piece of fixed text may not hold a backslash that ends a line (a backslash followed by a line
+break, or by the end of the piece, with or without blanks between), because C joins the next
+line to it before it reads tokens: `"0\\\n" + c_digits(17)` would be `017` although a line
+break is a separator. And it may not hold `??` or end with `?`: `??/` is that backslash in ISO C
+before C23.
+
+**Numbered names.** `"_t" + c_digits(n)` is fixed text that ends in a letter meeting a token,
+so it is refused; the name is built as one token instead: `c_ident("_t", int_to_str(n))`. When
+the name argument is `int_to_str(...)`, the prefix need not end in an underscore: it is a
+letter, or an underscore and a lowercase letter, followed by letters, digits or underscores
+(`_t`, `a`, `cap_test_`). The result is the prefix and decimal digits (a negative number has a
+`-`, which stops the program as any bad name does). No keyword of C or C++ has that shape:
+every keyword that ends in a digit begins with an underscore and a capital (`_Decimal32`), and
+`tests/unit/csource_tokens.py` derives this from the keyword sets. A name with a part and a
+number is `c_ident("v_", name + "_" + int_to_str(i))`. Neither needs a new builtin: the runtimes
+and stage 0 are unchanged, and all three implementations give the same bytes as before.
+
+`CToken`, the type the review suggested for constructor results, is not added. It would be a
+type that can only stand between two pieces of fixed text, and the emitter returns bare names
+and numbers from functions that also return whole expressions (`gen_expr`), so the obligation
+has to travel with every `CSource` value anyway. Making `CSource` itself the type that cannot
+meet its own kind is the same guarantee with one type fewer.
+
+## 3. Why it is sound
+
+Two facts about every value, by induction over the ways a value is made.
+
+**(J) In any `CSource` or `CChunk` value, the byte before a constructor result, if there is
+one, is a separator or a sign that follows a separator; the byte after it, if there is one, is
+a separator or a sign.**
+**(K) A `CChunk` value is empty, or ends with a separator, or with a separator and a sign.**
+
+A value is made by a constructor (one token: J holds, nothing before or after), by fixed text
+(no token), or by joining two values `x` and `y`. A join adds exactly one new pair of
+neighbours: the last byte of `x` and the first byte of `y`, when neither is empty. The checker
+computes for each side a set of what that byte may be (`c_edge` in `compiler/checker.cap`):
+*separator*, *fixed text that is not one*, *open* (a token, or unknown), and *may be empty*, in
+which case the set also holds whatever is beyond the empty piece. Literals are read byte by
+byte; a `CChunk` is *separator or empty* on the right by K and *open or empty* on the left;
+every other `CSource` expression is *open*. The join is accepted only if no combination pairs
+*open* with *open* or with *fixed* (`c_edges_meet`). So in an accepted join either both bytes
+are fixed text, and no token has a new neighbour, or one of them is a separator the checker
+read, and J holds for a token on the other side. K is kept the same way: a value is given the
+type `CChunk` only where the set for its right end holds nothing but *separator* and *empty*.
+`+=` is the join of the target, taken at its type, with the right side; `join()` is the join
+of element, separator, element, with the element taken at its type; an interpolation is a `+`.
+Nothing is tracked across statements, and nothing needs to be: what a variable shows is its
+type, and its type shows either nothing or K.
+
+Every route by which a value moves keeps its type, so none can add knowledge the checker does
+not have: variables, parameters, fields, elements, map values, enum values, optionals, type
+arguments, closures and function results are `CSource` (open at both ends) or `CChunk` (K, which
+was shown where the value entered the type). There is no conversion from `CSource` to `CChunk`
+except through an expression that shows the separator, and containers of one are not
+containers of the other.
+
+**From J to tokens.** No line splice and no trigraph exists anywhere in the output: a fixed
+backslash is always followed, in its own piece, by a byte that is neither a blank nor a line
+break; `c_string()` writes a backslash only before `\`, `"`, `?` or a digit; fixed text has no
+`??` and no final `?`, and `c_string()` writes every `?` as `\?`. So the bytes C tokenises are
+the bytes of the value. Take a constructor result in code (see the limits for what "in code"
+excludes). The byte before it is a separator, which is part of no identifier, number, literal
+or prefix, or a sign after a separator, which is not part of a number (a sign continues a
+number only after `e`, `E`, `p` or `P`): so a new token begins at the result. An identifier
+ends where the next byte is not a letter, a digit, `_`, `$`, a backslash or a byte outside
+ASCII; a number, which is digits only, ends where the next byte is none of those and not `.`
+or `'` (a sign cannot continue it: it has no exponent letter); a string literal ends at its
+own closing quote, takes no encoding prefix (`L`, `u`, `U`, `u8`, `R` are letters and digits)
+and no suffix (C++). A separator or a sign is none of the continuing bytes. So the result is
+exactly one preprocessing token, of its own class, whatever data it was made from.
+
+Two literals with white space between them (`c_string(a) + " " + c_string(b)`) are accepted:
+each is one token, and C then concatenates adjacent literals into the bytes of `a` followed by
+the bytes of `b`. That is exact for these tokens, because no escape `c_string()` writes can
+take in a following byte (octal escapes are three digits). Two literals with nothing between
+are refused by the general rule, although C would read them the same way.
+
+## 4. What it still does not promise
+
+1. **That the C is the intended C.** Wrong fixed text, a wrong name, arguments in the wrong
+   order are still compiler bugs.
+2. **Fixed text is trusted as written, and it decides where "code" is.** A result placed by
+   fixed text inside a comment, a string or character literal, an `#include <...>` or another
+   directive is not a token there, or is read by the preprocessor's rules. `c_string()` cannot
+   close a comment it stands in (v0.1); the other two are inert in one. Fixed text can define a
+   macro that pastes or stringifies its arguments. The property is about how C divides the
+   text into preprocessing tokens (translation phases 1 to 3), not about what macros and the
+   compiler then do with them.
+3. **Fixed text meets fixed text freely**: `"0" + "17"`, `"cap_" + "add"`, a `CSource` variable
+   holding `"1e"` followed by `"+5"` are the programmer's own text. Data can still choose which
+   fixed fragments are joined and how often.
+4. **Lexical, not semantic** (v0.1, limit 4): `c_ident()` returns one identifier that is not a
+   keyword; what it names is the emitter's business. A numbered name whose prefix begins with
+   an underscore is reserved at file scope (C11 7.1.3); the emitter uses `_t` for locals.
+5. **The constructors can be wrong**, and stage 0 enforces no checker rule (v0.1, limits 5, 6).
+6. **`CsvText` keeps the v0.1 rule** (two `escape_csv()` results may not be adjacent in one
+   expression). The idea does not carry over cheaply: in CSV, fixed text and numbers are
+   legitimately parts of a field (`"n=" + int_to_str(n)`, which `tests/accept/text_types.cap`
+   uses), so "fixed text that is not a separator may not meet a field" is false there, and only
+   quoted fields are atomic. It needs its own design (a field type and a row type).
+
+## 5. What it costs the emitter
+
+`compiler/codegen.cap` builds under the rule and its output is byte for byte what it was (831
+outputs of the corpus compared, section 6). What changed:
+
+- **Lists joined with nothing between** hold `CChunk`: the output pieces (`Gen.out`, the
+  chunks, the indentation pads), the hoisted declarations (`Seq.pre`) and the parts of a
+  statement expression (`"({ "`, `"__auto_type _t1 = x; "`, `"_t1; })"`), which all end with a
+  separator already.
+- **`emit()` takes a `CChunk`**: nearly every line ends with `;`, `{`, `}` or `)` in the
+  expression that builds it, and is pushed as before, with no allocation. `emit_open()` takes
+  the five lines that end with a word or a name (`else`, `} else`, the two `#` lines) and
+  joins the line break to them. `#line` directives are pushed as `"#line "` and the number
+  with its line break joined on.
+- **A function name with its parenthesis** is a `CChunk` (`"cap_neg("`, `"cap_str_at("`), so
+  the argument follows it directly. Names that were assembled from fixed parts in variables
+  (`fname + "_proved"`, `"cap_list_get" + u + "("`) are chosen whole instead (`arith_call()`,
+  and an `if` beside each use): a variable shows nothing, so fixed text may not meet it
+  without a separator, even when both are fixed.
+- **Numbered names** are `c_ident()` results: `_t12`, `a0`, `cap_test_3`, `v_Some_0`.
+- One line that joined a variable holding `" == NULL"` to an expression is two lines.
+
+A collection pass (v0.1, section 4.1) now writes no `#line` directive: its text is discarded.
+The measurements are in section 6.
+
+## 6. Evidence
+
+- `tests/unit/csource_tokens.py`, "joins": random functions that build C source from
+  constructor results, fixed fragments (separators, and letters, digits, dots, signs, quotes,
+  prefixes, backslashes, trigraphs), constants, `CSource` and `CChunk` variables, fields,
+  optionals, generic boxes, lists and `join()`, helper functions, a generic identity, `+=` and
+  interpolations. The checker says which it accepts; those are run, their text must equal a
+  model's, and an independent C tokeniser (trigraphs, splices, comments, `$` and universal
+  character names, preprocessing numbers, every literal prefix, raw strings, literal
+  suffixes) must read every constructor result as exactly one token of its class. A list of
+  gluing attempts, which holds every route of section 1, must each be refused; a list of
+  emitter shapes must each be accepted; planted glued texts must each be noticed by the
+  tokeniser check. Eight versions of the checker with one part of the rule removed were each
+  reported by it.
+- `tests/reject/text_csource_glue_*.cap`: one program for each route and each kind of fixed
+  text that separates nothing. The ten `text_csource_adjacent_*` programs of v0.1 are refused
+  as before.
+- `tests/accept/csource_chunk.cap`: the legitimate shapes, on the C backend, the native
+  backend and stage 0.
+- **Byte identity.** The base branch's sources do not meet the new rule (its emitter is the
+  code that was rewritten), so no single compiler takes both trees. The comparison therefore
+  uses the new compiler with the four join checks switched off (a local patch, not
+  committed), which has the new emitter and accepts everything. On the base tree, the old
+  compiler against it: every `.cap` file outside `tests/reject` and `tests/diagnostics` in
+  build and test mode, and the compiler (build, `--keep-checks`, test mode), the language
+  server and the library test programs: 831 C outputs, all identical, and every log
+  identical. On the new tree, the new compiler against the same patched one: 833 outputs
+  and every log identical, so the checks change no output and refuse nothing in the tree that
+  was accepted before, apart from the three accept tests this change rewrote. `make` and
+  `make native` reach their fixpoints.
+- **Cost**, compiling the compiler (`capstanc build`):
+
+  | | before | after | |
+  |---|---|---|---|
+  | instructions, `valgrind --tool=cachegrind --cache-sim=no` (cloud, x86-64), base sources, old compiler against the new emitter with the checks off, identical output | 6,942.8 M | 6,796.5 M | -2.1% |
+  | the same, new sources, checks off against checks on | 6,927.3 M | 6,929.1 M | +0.03% |
+  | user and system CPU time, medians of 20 alternating runs (aarch64 VM on the MacBook, shared): base sources, old against the new emitter | 0.546 s (0.524 to 0.625) | 0.539 s (0.519 to 0.743) | within noise |
+  | the same, new sources, checks off against checks on | 0.554 s | 0.562 s | within noise |
+  | bytes allocated, C-built compiler, base sources (`CAPSTAN_GC_STATS`, aarch64) | 539.6 MB | 534.7 MB | -0.9% |
+  | peak heap, native compiler compiling the new sources under `CAPSTAN_MAX_HEAP=64M` (N5) | | 50.4 MB | |
+
+  The emitter is not slower: a numbered name costs what the join it replaces cost (one
+  number-to-text and one join), `emit()` still pushes three pieces a line, and the lines that
+  end with a word are five. The saving is the `#line` directives no longer built in the
+  passes whose text is discarded, eleven of the twelve passes of a self-compilation. The
+  checks read each literal of a C join once or twice and are not measurable.
