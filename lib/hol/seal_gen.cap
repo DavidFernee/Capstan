@@ -13,7 +13,10 @@ import "call_frame.cap";
 import "cap_calls.cap";
 import "cap_sem.cap";
 import "ccam.cap";
+import "ccam_cmp.cap";
+import "ccam_fn.cap";
 import "ccam_lower.cap";
+import "ccam_stmt.cap";
 import "ce_calls.cap";
 import "ce_correct.cap";
 import "checked.cap";
@@ -338,6 +341,28 @@ void seal_Ccam(Checkpoint c, Ccam t, string p) {
     seal_thm(c, t.trap_ok, p + ".trap_ok");
 }
 
+void seal_CcamCmp(Checkpoint c, CcamCmp t, string p) {
+    seal_CcamLower(c, t.k, p + ".k");
+    seal_list(c, t.defs, p + ".defs");
+    seal_thm(c, t.bn_spec, p + ".bn_spec");
+    seal_thm(c, t.br_spec, p + ".br_spec");
+    seal_thm(c, t.bat_spec, p + ".bat_spec");
+    seal_thm(c, t.bex_spec, p + ".bex_spec");
+    seal_thm(c, t.b2w_zero, p + ".b2w_zero");
+    seal_thm(c, t.sval_eq, p + ".sval_eq");
+    seal_thm(c, t.not_not, p + ".not_not");
+    seal_thm(c, t.leaf_ok, p + ".leaf_ok");
+    seal_thm(c, t.node_ok, p + ".node_ok");
+    seal_thm(c, t.csim, p + ".csim");
+}
+
+void seal_CcamFn(Checkpoint c, CcamFn t, string p) {
+    seal_CcamStmt(c, t.z, p + ".z");
+    seal_thm(c, t.cinit_def, p + ".cinit_def");
+    seal_list(c, t.acc, p + ".acc");
+    seal_thm(c, t.fsim, p + ".fsim");
+}
+
 void seal_CcamLower(Checkpoint c, CcamLower t, string p) {
     seal_CapSem(c, t.cs, p + ".cs");
     seal_Ccam(c, t.m, p + ".m");
@@ -355,7 +380,36 @@ void seal_CcamLower(Checkpoint c, CcamLower t, string p) {
     seal_thm(c, t.stop4, p + ".stop4");
     seal_thm(c, t.leaf_ok, p + ".leaf_ok");
     seal_thm(c, t.node_ok, p + ".node_ok");
+    seal_thm(c, t.simg, p + ".simg");
     seal_thm(c, t.sim, p + ".sim");
+}
+
+void seal_CcamStmt(Checkpoint c, CcamStmt t, string p) {
+    seal_CcamCmp(c, t.q, p + ".q");
+    seal_CcamLower(c, t.k, p + ".k");
+    seal_list(c, t.defs, p + ".defs");
+    seal_list(c, t.base, p + ".base");
+    seal_list(c, t.rwx, p + ".rwx");
+    seal_thm(c, t.sn_spec, p + ".sn_spec");
+    seal_thm(c, t.srn_spec, p + ".srn_spec");
+    seal_thm(c, t.sat_spec, p + ".sat_spec");
+    seal_thm(c, t.sok_spec, p + ".sok_spec");
+    seal_thm(c, t.pair_spec, p + ".pair_spec");
+    seal_thm(c, t.sstp_def, p + ".sstp_def");
+    seal_thm(c, t.steps_spec, p + ".steps_spec");
+    seal_thm(c, t.ssim_def, p + ".ssim_def");
+    seal_thm(c, t.ih, p + ".ih");
+    seal_thm(c, t.tree_cases, p + ".tree_cases");
+    seal_thm(c, t.base0, p + ".base0");
+    seal_thm(c, t.leaf, p + ".leaf");
+    seal_thm(c, t.case_assign, p + ".case_assign");
+    seal_thm(c, t.case_return, p + ".case_return");
+    seal_thm(c, t.case_seq, p + ".case_seq");
+    seal_thm(c, t.case_while, p + ".case_while");
+    seal_thm(c, t.case_if, p + ".case_if");
+    seal_thm(c, t.step, p + ".step");
+    seal_thm(c, t.all, p + ".all");
+    seal_thm(c, t.ssim, p + ".ssim");
 }
 
 void seal_CeCalls(Checkpoint c, CeCalls t, string p) {
@@ -849,6 +903,22 @@ void seal_Sha256Spec(Checkpoint c, Sha256Spec t, string p) {
     seal_thm(c, t.ssig1_def, p + ".ssig1_def");
     seal_thm(c, t.k_def, p + ".k_def");
     seal_thm(c, t.h_def, p + ".h_def");
+}
+
+void seal_SsCond(Checkpoint c, SsCond t, string p) {
+    seal_thm(c, t.g_na, p + ".g_na");
+    seal_list(c, t.E, p + ".E");
+    seal_list(c, t.facts, p + ".facts");
+    seal_list(c, t.xs, p + ".xs");
+}
+
+void seal_SsEnv(Checkpoint c, SsEnv t, string p) {
+    seal_list(c, t.hp, p + ".hp");
+    seal_list(c, t.E, p + ".E");
+    seal_list(c, t.facts, p + ".facts");
+    seal_list(c, t.xs, p + ".xs");
+    seal_thm(c, t.sok, p + ".sok");
+    seal_thm(c, t.sat, p + ".sat");
 }
 
 void seal_StackBudget(Checkpoint c, StackBudget t, string p) {

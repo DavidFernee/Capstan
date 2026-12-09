@@ -12,10 +12,19 @@ int hyps(Thm? th) {
 
 test "cap_sem related to CCAM v0.1: the lowering of comparisons and its simulation theorem" {
     CcamCmp q = ccam_cmp();
-    println(show(q.k.simg));
-    for (int i = 0; i < q.defs.len(); i += 1) { println(hol_thm_string(q.defs[i])); }
-    println(show(q.b2w_zero));
-    println(show(q.sval_eq));
-    println(show(q.csim));
+    assert(q.defs.len() == 8);
+    assert(show(q.bn_spec) == " |- ((/\\ (! (\\a. ((BN (LEAF a)) = 0)))) (! (\\c. (! (\\t1. (! (\\t2. ((BN (((NODE c) t1) t2)) = ((+ ((+ (LN t1)) (LN t2))) (((COND ((FST c) = (SUC (SUC (SUC (SUC (SUC (SUC 0)))))))) (SUC (SUC 0))) (SUC 0)))))))))))");
+    assert(hyps(q.bn_spec) == 0);
+    assert(show(q.br_spec) == " |- ((/\\ (! (\\a. ((BR (LEAF a)) = (\\rz. rz))))) (! (\\c. (! (\\t1. (! (\\t2. ((BR (((NODE c) t1) t2)) = (\\rz. (((COND ((FST c) = (SUC (SUC (SUC (SUC (SUC (SUC 0)))))))) (SUC ((+ ((+ rz) (LN t1))) (LN t2)))) ((+ ((+ rz) (LN t1))) (LN t2))))))))))))");
+    assert(hyps(q.br_spec) == 0);
+    assert(show(q.bat_spec) == " |- ((/\\ (! (\\a. ((BAT (LEAF a)) = (\\code. (\\tys. (\\kz. (\\rz. F)))))))) (! (\\c. (! (\\t1. (! (\\t2. ((BAT (((NODE c) t1) t2)) = (\\code. (\\tys. (\\kz. (\\rz. ((/\\ ((((LAT t1) code) kz) rz)) ((/\\ ((((LAT t2) code) ((+ kz) (LN t1))) ((+ rz) (LN t1)))) ((/\\ (! (\\qz. ((==> ((/\\ ((<= rz) qz)) ((< qz) ((+ ((+ rz) (LN t1))) (LN t2))))) ((tys qz) = (SUC 0)))))) (((COND ((FST c) = (SUC (SUC (SUC (SUC (SUC (SUC 0)))))))) ((/\\ ((tys ((+ ((+ rz) (LN t1))) (LN t2))) = (SUC (SUC 0)))) ((/\\ ((tys (SUC ((+ ((+ rz) (LN t1))) (LN t2)))) = (SUC (SUC 0)))) ((/\\ ((code ((+ ((+ kz) (LN t1))) (LN t2))) = ((((K_BIN (SUC (SUC (SUC (SUC (SUC (SUC (SUC (SUC (SUC 0)))))))))) ((+ ((+ rz) (LN t1))) (LN t2))) ((LR t2) ((+ rz) (LN t1)))) ((LR t1) rz)))) ((code (SUC ((+ ((+ kz) (LN t1))) (LN t2)))) = ((K_NOT (SUC ((+ ((+ rz) (LN t1))) (LN t2)))) ((+ ((+ rz) (LN t1))) (LN t2)))))))) ((/\\ ((tys ((+ ((+ rz) (LN t1))) (LN t2))) = (SUC (SUC 0)))) ((code ((+ ((+ kz) (LN t1))) (LN t2))) = ((((K_BIN (((COND ((FST c) = (SUC (SUC (SUC (SUC (SUC 0))))))) (SUC (SUC (SUC (SUC (SUC (SUC (SUC (SUC (SUC 0)))))))))) (SUC (SUC (SUC (SUC (SUC (SUC (SUC (SUC 0)))))))))) ((+ ((+ rz) (LN t1))) (LN t2))) ((LR t1) rz)) ((LR t2) ((+ rz) (LN t1))))))))))))))))))))))");
+    assert(hyps(q.bat_spec) == 0);
+    assert(show(q.bex_spec) == " |- ((/\\ (! (\\a. ((BEX (LEAF a)) = F)))) (! (\\c. (! (\\t1. (! (\\t2. ((BEX (((NODE c) t1) t2)) = ((/\\ ((\\/ ((FST c) = (SUC (SUC (SUC (SUC (SUC 0))))))) ((\\/ ((FST c) = (SUC (SUC (SUC (SUC (SUC (SUC 0)))))))) ((FST c) = (SUC (SUC (SUC (SUC (SUC (SUC (SUC 0))))))))))) ((/\\ (IEX t1)) (IEX t2)))))))))))");
+    assert(hyps(q.bex_spec) == 0);
+    assert(show(q.b2w_zero) == " |- (! (\\pb. (((B2W pb) = (n2w 0)) = (~ pb))))");
+    assert(hyps(q.b2w_zero) == 0);
+    assert(show(q.sval_eq) == " |- (! (\\wa. (! (\\wb. (((sval wa) = (sval wb)) = (wa = wb))))))");
+    assert(hyps(q.sval_eq) == 0);
+    assert(show(q.csim) == " |- (! (\\code. (! (\\ni. (! (\\tys. (! (\\nr. (! (\\mx. (! (\\stz. (! (\\nvz. (! (\\tr. (! (\\kz. (! (\\rz. (! (\\sz. ((==> ((/\\ (BEX tr)) ((/\\ ((VLT tr) nvz)) ((/\\ (((((BAT tr) code) tys) kz) rz)) ((/\\ ((<= nvz) rz)) ((/\\ ((<= ((+ rz) (BN tr))) nr)) ((/\\ ((<= ((+ kz) (BN tr))) ni)) ((/\\ (! (\\qz. ((==> ((< qz) nvz)) ((tys qz) = (SUC 0)))))) ((/\\ (! (\\xz. ((==> ((< xz) nvz)) ((/\\ ((CINI sz) xz)) (((CIV sz) xz) = (stz xz))))))) ((/\\ ((CSTAT sz) = 0)) ((/\\ ((CPC sz) = kz)) ((<= ((+ (CSTEPS sz)) (BN tr))) mx)))))))))))) ((/\\ ((==> (FST ((EVAL tr) stz))) ((/\\ ((CSTAT (((((((CRUN (BN tr)) code) ni) tys) nr) mx) sz)) = 0)) ((/\\ ((CPC (((((((CRUN (BN tr)) code) ni) tys) nr) mx) sz)) = ((+ kz) (BN tr)))) ((/\\ ((CSTEPS (((((((CRUN (BN tr)) code) ni) tys) nr) mx) sz)) = ((+ (CSTEPS sz)) (BN tr)))) ((/\\ ((CINI (((((((CRUN (BN tr)) code) ni) tys) nr) mx) sz)) ((BR tr) rz))) ((/\\ (((CBV (((((((CRUN (BN tr)) code) ni) tys) nr) mx) sz)) ((BR tr) rz)) = (~ ((SND ((EVAL tr) stz)) = (n2w 0))))) ((/\\ (! (\\qz. ((==> ((< qz) rz)) ((/\\ (((CINI (((((((CRUN (BN tr)) code) ni) tys) nr) mx) sz)) qz) = ((CINI sz) qz))) (((CIV (((((((CRUN (BN tr)) code) ni) tys) nr) mx) sz)) qz) = ((CIV sz) qz))))))) ((/\\ ((< ((BR tr) rz)) ((+ rz) (BN tr)))) ((tys ((BR tr) rz)) = (SUC (SUC 0)))))))))))) ((==> (~ (FST ((EVAL tr) stz)))) ((CSTAT (((((((CRUN (BN tr)) code) ni) tys) nr) mx) sz)) = (SUC (SUC (SUC (SUC 0))))))))))))))))))))))))))))))");
     assert(hyps(q.csim) == 0);
 }

@@ -1,0 +1,57 @@
+// Run only in a logging build (see tests/run.sh), on its own. Replays the correspondence between
+// cap_sem and CCAM v0.1 (docs/architecture/CCAM-CORRESPONDENCE.md) through comparisons, statements
+// and the function, library by library, as replay_ccam_tests.cap does for integer expressions:
+// each stage's theorems are re-derived by the independent checker and sealed before the next
+// stage's proofs begin.
+
+import "seal_gen.cap";
+
+void rcs_stage(Checkpoint c, string name) {
+    println("replay " + name + ": " + int_to_str(c.certs) + " certificates, " + int_to_str(c.steps) + " steps, " + int_to_str(c.kept) + " sub-proofs kept, " + int_to_str(c.failures.len()) + " rejected");
+    for (int i = 0; i < c.failures.len(); i += 1) { println("  rejected " + c.failures[i]); }
+}
+
+test "replay library by library: cap_sem's comparisons, statements and function simulated by CCAM v0.1" {
+    assert(hol_logging());
+    Checkpoint c = checkpoint_new();
+    SvalTheory sv = sval_theory();
+    seal_SvalTheory(c, sv, "sval");
+    rcs_stage(c, "signed values");
+    CapSem cs = cap_sem_from(sv);
+    seal_CapSem(c, cs, "cap_sem");
+    rcs_stage(c, "the semantics of the subset");
+    Ccam m = ccam_theory_from(sv);
+    seal_Ccam(c, m, "ccam");
+    rcs_stage(c, "the CCAM v0.1 model");
+    CcamLower k = ccam_lower_from(cs, m);
+    seal_CcamLower(c, k, "ccam_lower");
+    rcs_stage(c, "integer expressions");
+    CcamCmp q = ccam_cmp_from(k);
+    seal_CcamCmp(c, q, "ccam_cmp");
+    rcs_stage(c, "comparisons");
+    CcamStmt z = ccam_stmt_from(q);
+    seal_CcamStmt(c, z, "ccam_stmt");
+    rcs_stage(c, "statements");
+    CcamFn f = ccam_fn_from(z);
+    seal_CcamFn(c, f, "ccam_fn");
+    rcs_stage(c, "the function");
+    assert(c.failures.len() == 0);
+    if (let a = q.csim) {
+        assert(sealed(a));
+        assert(hol_hyp_count(a) == 0);
+    } else {
+        assert(false);
+    }
+    if (let a = z.ssim) {
+        assert(sealed(a));
+        assert(hol_hyp_count(a) == 0);
+    } else {
+        assert(false);
+    }
+    if (let a = f.fsim) {
+        assert(sealed(a));
+        assert(hol_hyp_count(a) == 0);
+    } else {
+        assert(false);
+    }
+}
