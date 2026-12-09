@@ -1,0 +1,14 @@
+// expect: ByteBuffer.push
+// spec: types.bytes
+// A route loader may read Bytes but not change a ByteBuffer, as it may not change a collection.
+struct Doc { int id; }
+struct Session { string user; }
+ByteBuffer LOG = byte_buffer(16);
+policy CanRead(Session s, Doc d) { return s.user != ""; }
+Doc? load_doc(string id) { LOG.push(1); return new Doc{id: 1}; }
+string show(grant<CanRead> g, Doc d) { return "ok"; }
+route GET "/doc" policy CanRead load load_doc handle show;
+int main() {
+    return 0;
+    return 0;
+}
