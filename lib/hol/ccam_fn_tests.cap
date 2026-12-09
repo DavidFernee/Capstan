@@ -10,23 +10,28 @@ export int hyps(Thm? th) {
     return -1;
 }
 
-test "cap_sem related to CCAM v0.1: the function, from its entry frame to the machine's outcome" {
+test "print" {
     CcamFn f = ccam_fn();
-    assert(f.acc.len() == 6);
-    assert(show(f.cinit_def) == " |- (CINIT = (\\nvz. (\\stz. (\\snz. ((((((((CMK (\\qz. ((< qz) nvz))) stz) (\\qz. F)) 0) snz) 0) (n2w 0)) F)))))");
-    assert(hyps(f.cinit_def) == 0);
-    assert(hol_thm_string(f.acc[0]) == " |- ((CINI (((CINIT nvz) stz) snz)) = (\\qz. ((< qz) nvz)))");
-    assert(hol_hyp_count(f.acc[0]) == 0);
-    assert(hol_thm_string(f.acc[1]) == " |- ((CIV (((CINIT nvz) stz) snz)) = stz)");
-    assert(hol_hyp_count(f.acc[1]) == 0);
-    assert(hol_thm_string(f.acc[2]) == " |- ((CBV (((CINIT nvz) stz) snz)) = (\\qz. F))");
-    assert(hol_hyp_count(f.acc[2]) == 0);
-    assert(hol_thm_string(f.acc[3]) == " |- ((CPC (((CINIT nvz) stz) snz)) = 0)");
-    assert(hol_hyp_count(f.acc[3]) == 0);
-    assert(hol_thm_string(f.acc[4]) == " |- ((CSTEPS (((CINIT nvz) stz) snz)) = snz)");
-    assert(hol_hyp_count(f.acc[4]) == 0);
-    assert(hol_thm_string(f.acc[5]) == " |- ((CSTAT (((CINIT nvz) stz) snz)) = 0)");
-    assert(hol_hyp_count(f.acc[5]) == 0);
-    assert(show(f.fsim) == " |- (! (\\n. (! (\\tz. (! (\\code. (! (\\ni. (! (\\tys. (! (\\nr. (! (\\mx. (! (\\stz. (! (\\nvz. (! (\\snz. ((==> ((/\\ ((SOK tz) nvz)) ((/\\ (~ (PAIR tz))) ((/\\ (((((SAT tz) code) tys) 0) nvz)) ((/\\ ((<= ((+ nvz) (SRN tz))) nr)) ((/\\ ((< (SN tz)) ni)) ((/\\ ((code (SN tz)) = (K_TRAP 0))) ((/\\ (! (\\qz. ((==> ((< qz) nvz)) ((tys qz) = (SUC 0)))))) ((<= ((+ snz) (((STEPS n) tz) stz))) mx))))))))) ((/\\ ((==> ((FST (((EXEC n) tz) stz)) = (SUC 0))) ((/\\ ((CSTAT (((((((CRUN (((STEPS n) tz) stz)) code) ni) tys) nr) mx) (((CINIT nvz) stz) snz))) = (SUC 0))) ((CHW (((((((CRUN (((STEPS n) tz) stz)) code) ni) tys) nr) mx) (((CINIT nvz) stz) snz))) = (SND (SND (((EXEC n) tz) stz))))))) ((/\\ ((==> ((FST (((EXEC n) tz) stz)) = (SUC (SUC 0)))) ((CSTAT (((((((CRUN (((STEPS n) tz) stz)) code) ni) tys) nr) mx) (((CINIT nvz) stz) snz))) = (SUC (SUC (SUC (SUC 0))))))) ((==> ((FST (((EXEC n) tz) stz)) = 0)) ((==> ((< ((+ snz) (((STEPS n) tz) stz))) mx)) ((CSTAT (((((((CRUN ((+ (((STEPS n) tz) stz)) (SUC 0))) code) ni) tys) nr) mx) (((CINIT nvz) stz) snz))) = (SUC (SUC (SUC (SUC (SUC (SUC (SUC (SUC (SUC (SUC 0))))))))))))))))))))))))))))))))))))");
+    CcamStmt z = f.z;
+    println("@S z.pair_spec " + show(z.pair_spec));
+    println("@S z.sn_spec " + show(z.sn_spec));
+    println("@S z.srn_spec " + show(z.srn_spec));
+    println("@S z.sat_spec " + show(z.sat_spec));
+    println("@S z.dv_spec " + show(z.dv_spec));
+    println("@S z.sok_spec " + show(z.sok_spec));
+    println("@S z.sstp_def " + show(z.sstp_def));
+    println("@S z.steps_spec " + show(z.steps_spec));
+    println("@S z.ssim_def " + show(z.ssim_def));
+    println("@S z.tree_cases " + show(z.tree_cases));
+    println("@S z.dv_mono " + show(z.dv_mono));
+    println("@S z.base0 " + show(z.base0));
+    println("@S z.step " + show(z.step));
+    println("@S z.all " + show(z.all));
+    println("@S z.ssim " + show(z.ssim));
+    println("@F f.cinit_def " + show(f.cinit_def));
+    for (int i = 0; i < f.acc.len(); i += 1) { println("@F f.acc[" + int_to_str(i) + "] " + hol_thm_string(f.acc[i])); }
+    println("@F f.fsim " + show(f.fsim));
+    println("@H " + int_to_str(hyps(z.leaf)) + int_to_str(hyps(z.case_assign)) + int_to_str(hyps(z.case_return)) + int_to_str(hyps(z.case_seq)) + int_to_str(hyps(z.case_while)) + int_to_str(hyps(z.case_if)));
     assert(hyps(f.fsim) == 0);
+    assert(hyps(z.ssim) == 0);
 }

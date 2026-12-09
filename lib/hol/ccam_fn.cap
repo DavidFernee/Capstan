@@ -39,13 +39,14 @@ export struct CcamFn {
     Thm? fsim;
 }
 
-string cf_s0() { return "(CINIT nvz stz snz)"; }
+string cf_s0() { return "(CINIT npz stz snz)"; }
 
 List<string> cf_hyp_parts() {
     List<string> p = new List<string>();
-    p.push("SOK tz nvz");
+    p.push("SOK tz nvz npz");
     p.push("~(PAIR tz)");
     p.push("SAT tz code tys 0 nvz");
+    p.push("npz <= nvz");
     p.push("nvz + SRN tz <= nr");
     p.push("SN tz < ni");
     p.push("code (SN tz) = K_TRAP 0");
@@ -71,9 +72,9 @@ export CcamFn ccam_fn() { return ccam_fn_from(ccam_stmt()); }
 export CcamFn ccam_fn_from(CcamStmt z) {
     HolContext ctx = z.ctx;
     Ccam m = z.k.m;
-    tdeclare(ctx, "snz", hol_type_of(sst(z, "0")));
+    tdeclare(ctx, "snz npz", hol_type_of(sst(z, "0")));
     CcamFn f = new CcamFn{z: z, ctx: ctx, cinit_def: none, acc: new List<Thm>(), fsim: none};
-    f.cinit_def = hol_new_definition("CINIT", sst(z, "\\nvz stz snz. CMK (\\qz. qz < nvz) stz (\\qz. F) 0 snz 0 (n2w 0) F"));
+    f.cinit_def = hol_new_definition("CINIT", sst(z, "\\npz stz snz. CMK (\\qz. qz < npz) stz (\\qz. F) 0 snz 0 (n2w 0) F"));
     ctx_add_const(ctx, "CINIT", defined(f.cinit_def));
     // the entry frame, read through the accessors
     string s0 = cf_s0();
@@ -82,26 +83,27 @@ export CcamFn ccam_fn_from(CcamStmt z) {
     for (int i = 0; i < names.len(); i += 1) { clo_push(f.acc, rewrite_with(unf, sst(z, names[i] + " " + s0)), names[i] + " of the entry frame"); }
     string M = clo_m();
     HolTerm H = sst(z, clo_conj_str(cf_hyp_parts()));
-    List<Thm> hp = ss_list(hol_assume(H), 8, "a hypothesis");
-    if (hp.len() != 8 || f.acc.len() != 6) { return f; }
+    List<Thm> hp = ss_list(hol_assume(H), 9, "a hypothesis");
+    if (hp.len() != 9 || f.acc.len() != 6) { return f; }
     List<Thm> E = clo_join(f.acc, ss_none());
-    List<Thm> facts = thms(hp[3], hp[4], hp[7], none);
+    List<Thm> facts = thms(hp[3], hp[4], hp[5], hp[8]);
     // the body, by ssim at instruction 0 and register nv
-    List<string> parts = ss_hyp_parts("n", "tz", "0", "nvz", s0, "stz");
+    List<string> parts = ss_hyp_parts("n", "tz", "0", "nvz", s0, "stz", "npz");
     List<Thm> y = thms(hp[0], hp[1], hp[2], none);
     clo_push(y, ss_auto(z, E, facts, parts[3]), parts[3]);
     clo_push(y, ss_auto(z, E, facts, parts[4]), parts[4]);
     clo_push(y, ss_auto(z, E, facts, parts[5]), parts[5]);
-    y.push(hp[6]);
-    clo_push(y, ss_stored(z, s0, "stz", clo_join(E, clo_l1(eqt_intro(hol_assume(sst(z, "xz < nvz")))))), parts[7]);
+    y.push(hp[7]);
+    clo_push(y, ss_stored(z, s0, "stz", "npz", clo_join(E, clo_l1(eqt_intro(hol_assume(sst(z, "xz < npz"))))), facts, ss_none()), parts[7]);
     clo_push(y, ss_auto(z, E, facts, parts[8]), parts[8]);
     clo_push(y, ss_auto(z, E, facts, parts[9]), parts[9]);
     clo_push(y, ss_auto(z, E, facts, parts[10]), parts[10]);
-    List<HolTerm> args = vars_of(ctx, "n tz " + M + " stz nvz");
+    y.push(hp[3]);
+    List<HolTerm> args = vars_of(ctx, "n tz " + M + " stz nvz npz");
     args.push(sst(z, "0"));
     args.push(sst(z, "nvz"));
     args.push(sst(z, s0));
-    Thm? b = mp(spec_all_list(z.ssim, args), clo_conj_all(y, 11));
+    Thm? b = mp(spec_all_list(z.ssim, args), clo_conj_all(y, 12));
     if (let _b = b) { } else { println("ccam_fn: ssim does not apply"); }
     string R = ss_R("n", "tz", "stz");
     string S = ss_S("n", "tz", "stz", s0);
@@ -114,18 +116,18 @@ export CcamFn ccam_fn_from(CcamStmt z) {
     // it ends without returning: the trap after the body
     HolTerm a0 = sst(z, "FST " + R + " = 0");
     HolTerm lt = sst(z, "snz + " + ss_m("n", "tz", "stz") + " < mx");
-    List<Thm> o = ss_list(mp(conjunct1(b), hol_assume(a0)), 4, "the body's normal end");
+    List<Thm> o = ss_list(mp(conjunct1(b), hol_assume(a0)), 5, "the body's normal end");
     Thm? g0 = none;
-    if (o.len() == 4) {
+    if (o.len() == 5) {
         List<Thm> E0 = clo_join(E, thms(o[0], o[1], o[2], none));
         List<Thm> f0 = clo_join(facts, clo_l1(hol_assume(lt)));
-        Thm? fetch = ss_fetch(z, E0, S, "SN tz", hp[5]);
+        Thm? fetch = ss_fetch(z, E0, S, "SN tz", hp[6]);
         List<Thm> tr = ss_rule(z, m.trap_ok, ss_l2(S, "0"), 4, fetch, E0, f0, 6, "trap");
         ss_eqs(E0, tr);
         string goal = "CSTAT (CRUN (" + ss_m("n", "tz", "stz") + " + SUC 0) " + M + " " + s0 + ") = " + clo_su(10);
         g0 = disch(a0, disch(lt, ss_auto(z, E0, ss_none(), goal)));
     }
-    f.fsim = gen_all(vars_of(ctx, "n tz " + M + " stz nvz snz"), disch(H, conj(g1, conj(g2, g0))));
+    f.fsim = gen_all(vars_of(ctx, "n tz " + M + " stz nvz npz snz"), disch(H, conj(g1, conj(g2, g0))));
     if (let _f = f.fsim) { } else { println("ccam_fn: the function theorem failed"); }
     return f;
 }

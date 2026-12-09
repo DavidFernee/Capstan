@@ -21,6 +21,7 @@
 //     SOK s nv           s is built from the constructors, its variables are below nv, what it
 //                        assigns and returns are integer expressions (IEX) and its conditions
 //                        are comparisons of integer expressions (BEX)
+//     DV s dv            the variables declared after s, when those below dv are declared before it
 //     STEPS n s st       the number of instructions the machine runs for EXEC n s st: defined by
 //                        recursion on the fuel alongside EXEC, case by case as the code runs
 //
@@ -55,6 +56,8 @@ export struct CcamStmt {
     Thm? sat_spec;
     Thm? sok_spec;
     Thm? pair_spec;
+    Thm? dv_spec;
+    Thm? dv_mono;
     Thm? sstp_def;
     Thm? steps_spec;
     Thm? ssim_def;
@@ -79,9 +82,10 @@ export struct SsEnv {
     List<Thm> hp;
     List<Thm> E;
     List<Thm> facts;
-    List<Thm> xs;
+    List<Thm> src;
     Thm? sok;
     Thm? sat;
+    Thm? tyd;
 }
 
 // After a condition: the goal when it stops, and what is known after its branch when it does not.
@@ -89,7 +93,7 @@ export struct SsCond {
     Thm? g_na;
     List<Thm> E;
     List<Thm> facts;
-    List<Thm> xs;
+    List<Thm> src;
     string sb;
 }
 
@@ -101,30 +105,32 @@ export string ss_m(string n, string t, string st) { return "(STEPS " + n + " " +
 
 export string ss_S(string n, string t, string st, string s) { return "(CRUN " + ss_m(n, t, st) + " " + clo_m() + " " + s + ")"; }
 
-string ss_store(string S, string ST) { return "!xz. xz < nvz ==> CINI " + S + " xz /\\ (CIV " + S + " xz = " + ST + " xz)"; }
+// Every variable below b is initialised in S and holds the store ST.
+export string ss_store(string S, string ST, string b) { return "!xz. xz < " + b + " ==> CINI " + S + " xz /\\ (CIV " + S + " xz = " + ST + " xz)"; }
 
 string ss_node() { return "(NODE cz e1z e2z)"; }
 
-string ss_vars() { return clo_m() + " stz nvz kz rz sz"; }
+string ss_vars() { return clo_m() + " stz nvz dvz kz rz sz"; }
 
-export List<string> ss_hyp_parts(string n, string t, string k, string r, string s, string st) {
+export List<string> ss_hyp_parts(string n, string t, string k, string r, string s, string st, string dv) {
     List<string> p = new List<string>();
-    p.push("SOK " + t + " nvz");
+    p.push("SOK " + t + " nvz " + dv);
     p.push("~(PAIR " + t + ")");
     p.push("SAT " + t + " code tys " + k + " " + r);
     p.push("nvz <= " + r);
     p.push(r + " + SRN " + t + " <= nr");
     p.push(k + " + SN " + t + " <= ni");
     p.push("!qz. qz < nvz ==> tys qz = SUC 0");
-    p.push(ss_store(s, st));
+    p.push(ss_store(s, st, dv));
     p.push("CSTAT " + s + " = 0");
     p.push("CPC " + s + " = " + k);
     p.push("CSTEPS " + s + " + STEPS " + n + " " + t + " " + st + " <= mx");
+    p.push(dv + " <= nvz");
     return p;
 }
 
 // The consequences of outcome v (0 normal, 1 returned, 2 stopped by a failed check).
-List<string> ss_c_parts(int v, string n, string t, string k, string s, string st) {
+List<string> ss_c_parts(int v, string n, string t, string k, string s, string st, string dv) {
     string R = ss_R(n, t, st);
     string S = ss_S(n, t, st, s);
     List<string> p = new List<string>();
@@ -140,7 +146,12 @@ List<string> ss_c_parts(int v, string n, string t, string k, string s, string st
         p.push("CHW " + S + " = SND (SND " + R + ")");
     }
     p.push("CSTEPS " + S + " = CSTEPS " + s + " + STEPS " + n + " " + t + " " + st);
-    p.push(ss_store(S, "(FST (SND " + R + "))"));
+    if (v == 0) {
+        p.push("DV " + t + " " + dv + " <= nvz");
+        p.push(ss_store(S, "(FST (SND " + R + "))", "DV " + t + " " + dv));
+    } else {
+        p.push(ss_store(S, "(FST (SND " + R + "))", dv));
+    }
     return p;
 }
 
@@ -150,18 +161,18 @@ string ss_v(int v) {
     return "SUC (SUC 0)";
 }
 
-string ss_body(string n, string t, string k, string s, string st) {
+string ss_body(string n, string t, string k, string s, string st, string dv) {
     string R = ss_R(n, t, st);
     string out = "";
     for (int v = 2; v >= 0; v -= 1) {
-        string one = "(FST " + R + " = " + ss_v(v) + " ==> (" + clo_conj_str(ss_c_parts(v, n, t, k, s, st)) + "))";
+        string one = "(FST " + R + " = " + ss_v(v) + " ==> (" + clo_conj_str(ss_c_parts(v, n, t, k, s, st, dv)) + "))";
         if (v == 2) { out = one; } else { out = one + " /\\ (" + out + ")"; }
     }
     return out;
 }
 
-string ss_stmt(string n, string t, string k, string r, string s, string st) {
-    return "(" + clo_conj_str(ss_hyp_parts(n, t, k, r, s, st)) + ") ==> (" + ss_body(n, t, k, s, st) + ")";
+string ss_stmt(string n, string t, string k, string r, string s, string st, string dv) {
+    return "(" + clo_conj_str(ss_hyp_parts(n, t, k, r, s, st, dv)) + ") ==> (" + ss_body(n, t, k, s, st, dv) + ")";
 }
 
 List<string> ss_l1(string a) {
@@ -210,23 +221,52 @@ export List<Thm> ss_list(Thm? th, int n, string what) {
     return out;
 }
 
-// From |- !xz. xz < nvz ==> CINI X xz /\ (CIV X xz = ST xz): the two facts at xz, under xz < nvz.
-List<Thm> ss_held(CcamStmt z, Thm? st) {
-    Thm? held = mp(spec(sst(z, "xz"), st), hol_assume(sst(z, "xz < nvz")));
-    return thms(eqt_intro(conjunct1(held)), conjunct2(held), none, none);
+// |- goal, as ss_auto proves it, or none without a message.
+Thm? ss_try(CcamStmt z, List<Thm> all, List<Thm> fs, HolTerm goal) {
+    Thm? th = rewrite_with(all, goal);
+    if (let c = concl_of(th)) {
+        if (let r = rhs_of(c)) {
+            if (ss_is(r, truth_tm())) { return eqt_elim(th); }
+            HolTerm? imp = r;
+            for (int i = fs.len() - 1; i >= 0; i -= 1) {
+                if (let cur = imp) { imp = mk_imp(hol_concl(fs[i]), cur); }
+            }
+            if (let g = imp) {
+                Thm? a = arith_prove(z.k.dp, g);
+                for (int i = 0; i < fs.len(); i += 1) { a = mp(a, th_of(fs[i])); }
+                return eq_mp(sym(th), a);
+            }
+        }
+    }
+    return none;
 }
 
-// From |- !qz. qz < rz ==> (CINI Y qz = CINI X qz) /\ (CIV Y qz = CIV X qz): the two at xz.
-List<Thm> ss_kept(CcamStmt z, Thm? below, Thm? h_nv) {
-    Thm? xr = ss_auto(z, ss_none(), thms(hol_assume(sst(z, "xz < nvz")), h_nv, none, none), "xz < rz");
-    Thm? kept = mp(spec(sst(z, "xz"), below), xr);
-    return thms(conjunct1(kept), conjunct2(kept), none, none);
+// What the sources say of the register xz when xz < bound. A source is |- !v. P v ==> A v /\ B v
+// (a store held below a watermark, or registers unchanged below rz): it is used when P xz follows
+// from xz < bound, the equations and the facts.
+List<Thm> ss_xs(CcamStmt z, List<Thm> src, string bound, List<Thm> E, List<Thm> facts) {
+    List<Thm> out = new List<Thm>();
+    List<Thm> all = clo_join(E, z.base);
+    List<Thm> fs = ss_pre(all, clo_join(facts, clo_l1(hol_assume(sst(z, "xz < " + bound)))));
+    for (int i = 0; i < src.len(); i += 1) {
+        Thm? sp = spec(sst(z, "xz"), th_of(src[i]));
+        if (let c = concl_of(sp)) {
+            if (let pa = hol_rator(c)) {
+                if (let p = hol_rand(pa)) {
+                    Thm? got = mp(sp, ss_try(z, all, fs, p));
+                    if (let _g = got) { ss_eqs(out, thms(conjunct1(got), conjunct2(got), none, none)); }
+                }
+            }
+        }
+    }
+    return out;
 }
 
-// |- !xz. xz < nvz ==> CINI S xz /\ (CIV S xz = ST xz), by rewriting.
-export Thm? ss_stored(CcamStmt z, string S, string ST, List<Thm> eqs) {
+// |- !xz. xz < bound ==> CINI S xz /\ (CIV S xz = ST xz), from the sources, by rewriting.
+export Thm? ss_stored(CcamStmt z, string S, string ST, string bound, List<Thm> E, List<Thm> facts, List<Thm> src) {
+    List<Thm> eqs = clo_join(E, ss_xs(z, src, bound, E, facts));
     Thm? body = ss_auto(z, clo_join(eqs, z.k.simps), ss_none(), "CINI " + S + " xz /\\ (CIV " + S + " xz = " + ST + " xz)");
-    return gen(sst(z, "xz"), disch(sst(z, "xz < nvz"), body));
+    return gen(sst(z, "xz"), disch(sst(z, "xz < " + bound), body));
 }
 
 // |- code (CPC X) = the instruction, from |- code expr = the instruction.
@@ -261,21 +301,43 @@ export List<Thm> ss_rule(CcamStmt z, Thm? rule, List<string> extras, int nh, Thm
 }
 
 // `simg` for the expression e1z at kz, rz, sz.
+// The parts of a hypothesis list written for the variables below nvz, read for those below dvz.
+List<string> ss_below_dv(List<string> parts) {
+    List<string> out = new List<string>();
+    for (int i = 0; i < parts.len(); i += 1) {
+        string a = parts[i];
+        string b = "";
+        int j = 0;
+        while (j < a.len()) {
+            if (j + 3 <= a.len() && a.slice(j, j + 3) == "nvz") {
+                b = b + "dvz";
+                j += 3;
+            } else {
+                b = b + a.slice(j, j + 1);
+                j += 1;
+            }
+        }
+        out.push(b);
+    }
+    return out;
+}
+
+// `simg` for the expression e1z at kz, rz, sz, with the variables declared so far (below dvz).
 Thm? ss_simg(CcamStmt z, SsEnv v, Thm? iex, Thm? vlt, Thm? lat, Thm? own) {
-    List<string> parts = clo_hyp_parts("e1z", "kz", "rz", "sz");
+    List<string> parts = ss_below_dv(clo_hyp_parts("e1z", "kz", "rz", "sz"));
     List<Thm> y = new List<Thm>();
     clo_push(y, iex, "IEX");
     clo_push(y, vlt, "VLT");
     clo_push(y, lat, "LAT");
-    clo_push(y, th_of(v.hp[3]), "nv <= r");
+    clo_push(y, ss_auto(z, v.E, v.facts, parts[3]), parts[3]);
     clo_push(y, ss_auto(z, v.E, v.facts, parts[4]), parts[4]);
     clo_push(y, ss_auto(z, v.E, v.facts, parts[5]), parts[5]);
-    clo_push(y, conj(th_of(v.hp[6]), own), "types");
+    clo_push(y, conj(v.tyd, own), "types");
     clo_push(y, th_of(v.hp[7]), "store");
     clo_push(y, th_of(v.hp[8]), "running");
     clo_push(y, th_of(v.hp[9]), "pc");
     clo_push(y, ss_auto(z, v.E, v.facts, parts[10]), parts[10]);
-    Thm? i = spec_all_list(z.k.simg, vars_of(z.ctx, clo_m() + " stz nvz e1z kz rz sz"));
+    Thm? i = spec_all_list(z.k.simg, vars_of(z.ctx, clo_m() + " stz dvz e1z kz rz sz"));
     Thm? out = mp(i, clo_conj_all(y, 11));
     if (let _o = out) { } else { println("ccam_stmt: simg does not apply"); }
     return out;
@@ -283,28 +345,28 @@ Thm? ss_simg(CcamStmt z, SsEnv v, Thm? iex, Thm? vlt, Thm? lat, Thm? own) {
 
 // `csim` for the condition e1z at kz, rz, sz.
 Thm? ss_csim(CcamStmt z, SsEnv v, Thm? bex, Thm? vlt, Thm? bat) {
-    List<string> parts = cm_hyp_parts("e1z", "kz", "rz", "sz");
+    List<string> parts = ss_below_dv(cm_hyp_parts("e1z", "kz", "rz", "sz"));
     List<Thm> y = new List<Thm>();
     clo_push(y, bex, "BEX");
     clo_push(y, vlt, "VLT");
     clo_push(y, bat, "BAT");
-    clo_push(y, th_of(v.hp[3]), "nv <= r");
+    clo_push(y, ss_auto(z, v.E, v.facts, parts[3]), parts[3]);
     clo_push(y, ss_auto(z, v.E, v.facts, parts[4]), parts[4]);
     clo_push(y, ss_auto(z, v.E, v.facts, parts[5]), parts[5]);
-    clo_push(y, th_of(v.hp[6]), "types");
+    clo_push(y, v.tyd, "types");
     clo_push(y, th_of(v.hp[7]), "store");
     clo_push(y, th_of(v.hp[8]), "running");
     clo_push(y, th_of(v.hp[9]), "pc");
     clo_push(y, ss_auto(z, v.E, v.facts, parts[10]), parts[10]);
-    Thm? i = spec_all_list(z.q.csim, vars_of(z.ctx, clo_m() + " stz nvz e1z kz rz sz"));
+    Thm? i = spec_all_list(z.q.csim, vars_of(z.ctx, clo_m() + " stz dvz e1z kz rz sz"));
     Thm? out = mp(i, clo_conj_all(y, 11));
     if (let _o = out) { } else { println("ccam_stmt: csim does not apply"); }
     return out;
 }
 
 // The induction hypothesis SSIM n for the statement t at kk, rr, state ss, store st: its body.
-Thm? ss_use_ih(CcamStmt z, SsEnv v, string t, string kk, string rr, string ss, string st, Thm? sok, Thm? npair, Thm? sat, List<Thm> E, List<Thm> facts, List<Thm> xs, string what) {
-    List<string> parts = ss_hyp_parts("n", t, kk, rr, ss, st);
+Thm? ss_use_ih(CcamStmt z, SsEnv v, string t, string kk, string rr, string ss, string st, string dv, Thm? sok, Thm? npair, Thm? sat, List<Thm> E, List<Thm> facts, List<Thm> src, string what) {
+    List<string> parts = ss_hyp_parts("n", t, kk, rr, ss, st, dv);
     List<Thm> y = new List<Thm>();
     clo_push(y, sok, what + ": SOK");
     clo_push(y, npair, what + ": not a pair");
@@ -315,12 +377,13 @@ Thm? ss_use_ih(CcamStmt z, SsEnv v, string t, string kk, string rr, string ss, s
     clo_push(y, clo_auto(z.k, all, fs, sst(z, parts[4])), parts[4]);
     clo_push(y, clo_auto(z.k, all, fs, sst(z, parts[5])), parts[5]);
     clo_push(y, th_of(v.hp[6]), "types");
-    clo_push(y, ss_stored(z, ss, st, clo_join(E, xs)), parts[7]);
+    clo_push(y, ss_stored(z, ss, st, dv, E, facts, src), parts[7]);
     clo_push(y, clo_auto(z.k, all, fs, sst(z, parts[8])), parts[8]);
     clo_push(y, clo_auto(z.k, all, fs, sst(z, parts[9])), parts[9]);
     clo_push(y, clo_auto(z.k, all, fs, sst(z, parts[10])), parts[10]);
-    if (y.len() == 11) {
-        for (int i = 0; i < 11; i += 1) {
+    clo_push(y, clo_auto(z.k, all, fs, sst(z, parts[11])), parts[11]);
+    if (y.len() == 12) {
+        for (int i = 0; i < 12; i += 1) {
             if (!hol_tm_eq(hol_concl(y[i]), sst(z, parts[i]))) { println("ccam_stmt: " + what + ": hypothesis " + int_to_str(i) + " is " + hol_tm_string(hol_concl(y[i])) + ", wanted " + parts[i]); }
         }
     }
@@ -329,10 +392,11 @@ Thm? ss_use_ih(CcamStmt z, SsEnv v, string t, string kk, string rr, string ss, s
     add_all_tm(args, vars_of(z.ctx, clo_m()));
     args.push(sst(z, st));
     args.push(sst(z, "nvz"));
+    args.push(sst(z, dv));
     args.push(sst(z, kk));
     args.push(sst(z, rr));
     args.push(sst(z, ss));
-    Thm? out = mp(spec_all_list(z.ih, args), clo_conj_all(y, 11));
+    Thm? out = mp(spec_all_list(z.ih, args), clo_conj_all(y, 12));
     if (let _o = out) { } else { println("ccam_stmt: " + what + ": the induction hypothesis does not apply"); }
     return out;
 }
@@ -351,14 +415,13 @@ bool ss_is(HolTerm t, HolTerm? c) {
 // outcome is another one), to T (the outcome is this one, and E proves its consequences), or to
 // the same question about a sub-run, whose three implications are bsub and whose consequences
 // are then used. store0, if given, is the store consequence of outcome 0.
-Thm? ss_finish(CcamStmt z, string nstr, string t, List<Thm> E, List<Thm> facts, List<Thm> xs, Thm? bsub, Thm? store0, string what) {
+Thm? ss_finish(CcamStmt z, string nstr, string t, List<Thm> E, List<Thm> facts, List<Thm> src, Thm? bsub, Thm? store0, string what) {
     string R = ss_R(nstr, t, "stz");
     string S = ss_S(nstr, t, "stz", "sz");
     List<Thm> out = new List<Thm>();
     List<Thm> all = clo_join(E, z.base);
-    List<Thm> fs = ss_pre(all, facts);
     for (int v = 0; v < 3; v += 1) {
-        List<string> cp = ss_c_parts(v, nstr, t, "kz", "sz", "stz");
+        List<string> cp = ss_c_parts(v, nstr, t, "kz", "sz", "stz", "dvz");
         HolTerm ante = sst(z, "FST " + R + " = " + ss_v(v));
         HolTerm goalc = sst(z, clo_conj_str(cp));
         Thm? a2 = eq_mp(rewrite_with(all, ante), hol_assume(ante));
@@ -368,7 +431,8 @@ Thm? ss_finish(CcamStmt z, string nstr, string t, List<Thm> E, List<Thm> facts, 
                 res = contr(goalc, a2);
             } else {
                 List<Thm> eqs = clo_join(E, ss_none());
-                List<Thm> xs2 = clo_join(xs, ss_none());
+                List<Thm> fc = clo_join(facts, ss_none());
+                List<Thm> src2 = clo_join(src, ss_none());
                 if (!ss_is(ac, truth_tm())) {
                     Thm? imp = conjunct1(bsub);
                     if (v == 1) { imp = conjunct1(conjunct2(bsub)); }
@@ -377,18 +441,26 @@ Thm? ss_finish(CcamStmt z, string nstr, string t, List<Thm> E, List<Thm> facts, 
                     if (let _s = sub) { } else { println("ccam_stmt: " + what + ": outcome " + int_to_str(v) + " is not the sub-run's: " + hol_tm_string(ac)); }
                     for (int j = 0; j < cp.len(); j += 1) {
                         Thm? f = clo_nth(sub, j, cp.len());
-                        if (j == 3) { add_all(xs2, ss_held(z, f)); } else { add_all(eqs, clo_l1(f)); }
+                        if (v != 2 && j == cp.len() - 1) {
+                            add_all(src2, clo_l1(f));
+                        } else if (let ft = f) {
+                            if (let _l = lhs_of(hol_concl(ft))) { eqs.push(ft); } else { fc.push(ft); }
+                        }
                     }
                 }
+                List<Thm> alle = clo_join(eqs, z.base);
+                List<Thm> fs = ss_pre(alle, fc);
                 List<Thm> cj = new List<Thm>();
                 for (int j = 0; j < cp.len(); j += 1) {
-                    if (j == 3) {
+                    if (v != 2 && j == cp.len() - 1) {
                         Thm? st = store0;
                         if (v != 0) { st = none; }
-                        if (let _g = st) { } else { st = ss_stored(z, S, "(FST (SND " + R + "))", clo_join(eqs, xs2)); }
+                        string bound = "dvz";
+                        if (v == 0) { bound = "DV " + t + " dvz"; }
+                        if (let _g = st) { } else { st = ss_stored(z, S, "(FST (SND " + R + "))", bound, eqs, fc, src2); }
                         clo_push(cj, st, what + ": " + cp[j]);
                     } else {
-                        clo_push(cj, clo_auto(z.k, clo_join(eqs, z.base), fs, sst(z, cp[j])), what + ": " + cp[j]);
+                        clo_push(cj, clo_auto(z.k, alle, fs, sst(z, cp[j])), what + ": " + cp[j]);
                     }
                 }
                 res = clo_conj_all(cj, cp.len());
@@ -417,7 +489,9 @@ export CcamStmt ccam_stmt_from(CcamCmp q) {
     tdeclare(ctx, "c2z l9 c9", lab);
     tdeclare(ctx, "gz", hol_ty_fun(tree, hol_ty_fun(store, outt)));
     tdeclare(ctx, "hz", hol_ty_fun(tree, hol_ty_fun(store, num)));
-    CcamStmt z = new CcamStmt{q: q, k: k, ctx: ctx, defs: new List<Thm>(), base: new List<Thm>(), rwx: new List<Thm>(), sn_spec: none, srn_spec: none, sat_spec: none, sok_spec: none, pair_spec: none, sstp_def: none, steps_spec: none, ssim_def: none, ih: none, tree_cases: none, base0: none, leaf: none, case_assign: none, case_return: none, case_seq: none, case_while: none, case_if: none, step: none, all: none, ssim: none};
+    tdeclare(ctx, "dvz", num);
+    tdeclare(ctx, "y1z y2z", hol_ty_fun(num, hol_ty_fun(num, boolt)));
+    CcamStmt z = new CcamStmt{q: q, k: k, ctx: ctx, defs: new List<Thm>(), base: new List<Thm>(), rwx: new List<Thm>(), sn_spec: none, srn_spec: none, sat_spec: none, sok_spec: none, pair_spec: none, dv_spec: none, dv_mono: none, sstp_def: none, steps_spec: none, ssim_def: none, ih: none, tree_cases: none, base0: none, leaf: none, case_assign: none, case_return: none, case_seq: none, case_while: none, case_if: none, step: none, all: none, ssim: none};
     ss_defs(z, lab, num, boolt, tree, store);
     ss_lemmas(z, lab);
     ss_simple(z);
@@ -480,21 +554,29 @@ void ss_defs(CcamStmt z, HolType lab, HolType num, HolType boolt, HolType tree, 
     c.push("LAT e1z code kz rz /\\ (" + ints + " /\\ (code (kz + LN e1z) = K_RET (LR e1z rz)))");
     Thm? rec_a = cs_inst_tys(lb, cs_tys(lab, hol_ty_fun(codet, hol_ty_fun(tyst, hol_ty_fun(num, hol_ty_fun(num, boolt))))), tr.recursion);
     z.sat_spec = new_spec(ctx, "SAT", rewrite_rule(new List<Thm>(), spec(sst(z, "\\hb1 hb2 cz e1z e2z code tys kz rz. " + ss_by_tag(c, "F")), spec(sst(z, "\\lz code tys kz rz. T"), rec_a))));
+    // DV: the variables declared after the statement, when those below dvz are declared before it
+    string X = "(FST (SND cz))";
+    c = new List<string>();
+    c.push("dvz");
+    c.push("COND (" + X + " = dvz) (SUC dvz) dvz");
+    c.push("g2 (g1 dvz)");
+    Thm? rec_d = cs_inst_tys(lb, cs_tys(lab, hol_ty_fun(num, num)), tr.recursion);
+    z.dv_spec = new_spec(ctx, "DV", rewrite_rule(new List<Thm>(), spec(sst(z, "\\g1 g2 cz e1z e2z dvz. " + ss_by_tag(c, "dvz")), spec(sst(z, "\\lz dvz. dvz"), rec_d))));
     // SOK
-    string kids = "(w1 nvz /\\ (w2 nvz /\\ (~(PAIR e1z) /\\ ~(PAIR e2z))))";
+    string kids = "(y1z nvz dvz /\\ (y2z nvz dvz /\\ (~(PAIR e1z) /\\ ~(PAIR e2z))))";
     c = new List<string>();
     c.push(kids);
-    c.push("(FST (SND cz) < nvz) /\\ (IEX e1z /\\ VLT e1z nvz)");
-    c.push(kids);
-    c.push("BEX e1z /\\ (VLT e1z nvz /\\ (PAIR e2z /\\ w2 nvz))");
-    c.push("BEX e1z /\\ (VLT e1z nvz /\\ (~(PAIR e2z) /\\ w2 nvz))");
-    c.push("IEX e1z /\\ VLT e1z nvz");
-    Thm? rec_v = cs_inst_tys(lb, cs_tys(lab, hol_ty_fun(num, boolt)), tr.recursion);
-    z.sok_spec = new_spec(ctx, "SOK", rewrite_rule(new List<Thm>(), spec(sst(z, "\\w1 w2 cz e1z e2z nvz. " + ss_by_tag(c, "F")), spec(sst(z, "\\lz nvz. FST lz = 0"), rec_v))));
+    c.push("(" + X + " < nvz) /\\ ((" + X + " <= dvz) /\\ (IEX e1z /\\ VLT e1z dvz))");
+    c.push("(y1z nvz dvz /\\ (y2z nvz (DV e1z dvz) /\\ (~(PAIR e1z) /\\ ~(PAIR e2z))))");
+    c.push("BEX e1z /\\ (VLT e1z dvz /\\ (PAIR e2z /\\ y2z nvz dvz))");
+    c.push("BEX e1z /\\ (VLT e1z dvz /\\ (~(PAIR e2z) /\\ y2z nvz dvz))");
+    c.push("IEX e1z /\\ VLT e1z dvz");
+    Thm? rec_v = cs_inst_tys(lb, cs_tys(lab, hol_ty_fun(num, hol_ty_fun(num, boolt))), tr.recursion);
+    z.sok_spec = new_spec(ctx, "SOK", rewrite_rule(new List<Thm>(), spec(sst(z, "\\y1z y2z cz e1z e2z nvz dvz. " + ss_by_tag(c, "F")), spec(sst(z, "\\lz nvz dvz. FST lz = 0"), rec_v))));
     add_all(z.defs, thms(conjunct1(z.pair_spec), conjunct2(z.pair_spec), conjunct1(z.sn_spec), conjunct2(z.sn_spec)));
     add_all(z.defs, thms(conjunct1(z.srn_spec), conjunct2(z.srn_spec), conjunct1(z.sat_spec), conjunct2(z.sat_spec)));
-    add_all(z.defs, thms(conjunct1(z.sok_spec), conjunct2(z.sok_spec), none, none));
-    if (z.defs.len() != 10) { println("ccam_stmt: a definition failed"); }
+    add_all(z.defs, thms(conjunct1(z.sok_spec), conjunct2(z.sok_spec), conjunct1(z.dv_spec), conjunct2(z.dv_spec)));
+    if (z.defs.len() != 12) { println("ccam_stmt: a definition failed"); }
     // STEPS, alongside EXEC
     string tg = "FST (ROOT tz)";
     string ev = "(EVAL (KID1 tz) stz)";
@@ -513,7 +595,7 @@ void ss_defs(CcamStmt z, HolType lab, HolType num, HolType boolt, HolType tree, 
     Thm? rec = cs_inst_tys(cs_names("A", ""), cs_tys(hol_ty_fun(tree, hol_ty_fun(store, num)), none), cs.sv.it.lt.nm.et.dt.ot.at.nt.recursion);
     z.steps_spec = new_spec(ctx, "STEPS", rewrite_rule(new List<Thm>(), spec(sst(z, "\\hz n. SSTP (EXEC n) hz"), spec(sst(z, "\\tz stz. 0"), rec))));
     // the simulation predicate
-    z.ssim_def = hol_new_definition("SSIM", sst(z, "\\n. !tz " + ss_vars() + ". " + ss_stmt("n", "tz", "kz", "rz", "sz", "stz")));
+    z.ssim_def = hol_new_definition("SSIM", sst(z, "\\n. !tz " + ss_vars() + ". " + ss_stmt("n", "tz", "kz", "rz", "sz", "stz", "dvz")));
     ctx_add_const(ctx, "SSIM", defined(z.ssim_def));
     // rewriting: evaluation, the conditional, negation of T and F, runs
     add_all(z.base, k.ev);
@@ -541,23 +623,59 @@ void ss_lemmas(CcamStmt z, HolType lab) {
     Thm? ndg = gen_all(vars_of(z.ctx, "cz e1z e2z"), disch(sst(z, "(" + p1 + ") /\\ (" + p2 + ")"), ndt));
     z.tree_cases = mp(ip, conj(lf, ndg));
     if (let _t = z.tree_cases) { } else { println("ccam_stmt: tree_cases failed"); }
+    // a statement never takes a variable out of scope: dvz <= DV s dvz
+    string X = "(FST (SND cz))";
+    List<Thm> none_f = new List<Thm>();
+    Thm? im = rewrite_rule(new List<Thm>(), spec(sst(z, "\\ez. !dvz. dvz <= DV ez dvz"), ind));
+    Thm? ml = gen(sst(z, "lz"), gen(sst(z, "dvz"), ss_auto(z, z.defs, none_f, "dvz <= DV (LEAF lz) dvz")));
+    HolTerm ih = sst(z, "(!dvz. dvz <= DV e1z dvz) /\\ (!dvz. dvz <= DV e2z dvz)");
+    string goal = "dvz <= DV " + nd + " dvz";
+    List<Thm> negs = clo_join(z.defs, none_f);
+    for (int i = 1; i <= 2; i += 1) { add_all(negs, clo_l1(eqf_intro(hol_assume(sst(z, "~(FST cz = " + clo_su(i) + ")"))))); }
+    Thm? acc = ss_auto(z, negs, none_f, goal);
+    for (int i = 2; i >= 1; i -= 1) {
+        HolTerm hl = sst(z, "FST cz = " + clo_su(i));
+        List<Thm> e = clo_join(z.defs, clo_l1(hol_assume(hl)));
+        Thm? g = none;
+        if (i == 1) {
+            HolTerm hx = sst(z, X + " = dvz");
+            Thm? a = ss_auto(z, clo_join(e, clo_l1(eqt_intro(hol_assume(hx)))), none_f, goal);
+            Thm? b = ss_auto(z, clo_join(e, clo_l1(eqf_intro(hol_assume(sst(z, "~(" + X + " = dvz)"))))), none_f, goal);
+            g = disj_cases(spec(hx, z.k.em), a, b);
+        } else {
+            Thm? m1 = spec(sst(z, "dvz"), conjunct1(hol_assume(ih)));
+            Thm? m2 = spec(sst(z, "DV e1z dvz"), conjunct2(hol_assume(ih)));
+            g = ss_auto(z, e, thms(m1, m2, none, none), goal);
+        }
+        acc = disj_cases(spec(hl, z.k.em), g, acc);
+    }
+    Thm? mn = gen_all(vars_of(z.ctx, "cz e1z e2z"), disch(ih, gen(sst(z, "dvz"), acc)));
+    z.dv_mono = mp(im, conj(ml, mn));
+    if (let _m = z.dv_mono) { } else { println("ccam_stmt: dv_mono failed"); }
 }
 
+// |- dv <= DV t dv
+Thm? ss_mono(CcamStmt z, string t, string dv) { return spec(sst(z, dv), spec(sst(z, t), z.dv_mono)); }
+
 SsEnv ss_env(CcamStmt z, string nstr, string t, List<Thm> extra) {
-    HolTerm H = sst(z, clo_conj_str(ss_hyp_parts(nstr, t, "kz", "rz", "sz", "stz")));
-    List<Thm> hp = ss_list(hol_assume(H), 11, "a hypothesis");
+    HolTerm H = sst(z, clo_conj_str(ss_hyp_parts(nstr, t, "kz", "rz", "sz", "stz", "dvz")));
+    List<Thm> hp = ss_list(hol_assume(H), 12, "a hypothesis");
     // EXEC and STEPS of t are unfolded once, here; the cases then only choose among their branches
     List<Thm> all = clo_join(clo_join(z.defs, z.rwx), extra);
     add_all(all, z.base);
     List<Thm> E = clo_join(z.defs, extra);
     add_all(E, thms(rewrite_with(all, sst(z, ss_R(nstr, t, "stz"))), rewrite_with(all, sst(z, ss_m(nstr, t, "stz"))), none, none));
-    SsEnv v = new SsEnv{t: t, H: H, hp: hp, E: E, facts: new List<Thm>(), xs: new List<Thm>(), sok: none, sat: none};
-    if (hp.len() == 11) {
+    SsEnv v = new SsEnv{t: t, H: H, hp: hp, E: E, facts: new List<Thm>(), src: new List<Thm>(), sok: none, sat: none, tyd: none};
+    if (hp.len() == 12) {
         v.sok = rewrite_rule(all, th_of(hp[0]));
         v.sat = rewrite_rule(all, th_of(hp[2]));
         add_all(v.E, thms(hp[8], hp[9], none, none));
         add_all(v.facts, thms(hp[3], hp[4], hp[5], hp[10]));
-        v.xs = ss_held(z, th_of(hp[7]));
+        add_all(v.facts, clo_l1(hp[11]));
+        v.src = clo_l1(hp[7]);
+        // the variables declared so far are ints
+        HolTerm hq = sst(z, "qz < dvz");
+        v.tyd = gen(sst(z, "qz"), disch(hq, mp(spec(sst(z, "qz"), th_of(hp[6])), ss_auto(z, ss_none(), thms(hol_assume(hq), hp[11], none, none), "qz < nvz"))));
     }
     return v;
 }
@@ -570,22 +688,58 @@ void ss_simple(CcamStmt z) {
     CapSem cs = z.k.cs;
     // out of fuel: no outcome's hypothesis holds
     SsEnv v0 = ss_env(z, "0", "tz", clo_l1(conjunct1(cs.exec_spec)));
-    Thm? b0 = ss_finish(z, "0", "tz", v0.E, v0.facts, v0.xs, none, none, "no fuel");
+    Thm? b0 = ss_finish(z, "0", "tz", v0.E, v0.facts, v0.src, none, none, "no fuel");
     z.base0 = eq_mp(sym(unfold_norm(z.ssim_def, sst(z, "SSIM 0"))), gen(sst(z, "tz"), ss_wrap(z, v0, b0)));
     if (let _b = z.base0) { } else { println("ccam_stmt: SSIM 0 failed"); }
     // a leaf is a skip: no code, no steps
     string t = "(LEAF lz)";
     SsEnv v = ss_env(z, "(SUC n)", t, ss_none());
     List<Thm> E = clo_join(v.E, clo_l1(v.sok));
-    z.leaf = ss_wrap(z, v, ss_finish(z, "(SUC n)", t, E, v.facts, v.xs, none, none, "skip"));
+    z.leaf = ss_wrap(z, v, ss_finish(z, "(SUC n)", t, E, v.facts, v.src, none, none, "skip"));
     if (let _l = z.leaf) { } else { println("ccam_stmt: the leaf case failed"); }
+}
+
+// The store after x = e;, for the variables declared after it. sub 0: x is declared by this
+// assignment (x = dvz, and ge is |- dvz <= x); sub 1: it was declared before.
+Thm? ss_asg_store(CcamStmt z, SsEnv v, List<Thm> Es, List<Thm> fs, List<Thm> f, Thm? below, int sub, Thm? xle, Thm? ge) {
+    CcamLower k = z.k;
+    CapSem cs = k.cs;
+    string t = v.t;
+    string nn = "(SUC n)";
+    string X = "(FST (SND cz))";
+    string S = ss_S(nn, t, "stz", "sz");
+    string goal = "CINI " + S + " xz /\\ (CIV " + S + " xz = (FST (SND " + ss_R(nn, t, "stz") + ")) xz)";
+    HolTerm hxg = sst(z, "xz < DV " + t + " dvz");
+    HolTerm he = sst(z, "xz = " + X);
+    HolTerm nh = sst(z, "~(xz = " + X + ")");
+    HolTerm hlt = sst(z, "xz < dvz");
+    // the assigned variable
+    List<Thm> e1 = clo_join(Es, thms(hol_assume(he), cs.upds_same, none, none));
+    Thm? ceq = ss_auto(z, clo_join(e1, k.simps), ss_none(), goal);
+    // another variable: it was declared before, and is as it was
+    Thm? others = mp(spec(sst(z, "xz"), th_of(f[5])), hol_assume(nh));
+    List<HolTerm> ua = int_tms(z.ctx, X + "; SND (EVAL e1z stz); stz; xz");
+    Thm? uo = mp(spec_all_list(cs.upds_other, ua), hol_assume(nh));
+    List<Thm> e2 = clo_join(Es, thms(conjunct1(others), conjunct2(others), uo, none));
+    add_all(e2, ss_xs(z, clo_join(v.src, clo_l1(below)), "dvz", Es, fs));
+    Thm? cne = disch(hlt, ss_auto(z, clo_join(e2, k.simps), ss_none(), goal));
+    Thm? ltg = rewrite_rule(clo_join(Es, z.base), hol_assume(hxg));
+    Thm? other = mp(cne, ltg);
+    if (sub == 0) {
+        HolTerm nlt = sst(z, "~(xz < dvz)");
+        Thm? same = ss_auto(z, ss_none(), thms(ltg, hol_assume(nlt), ge, xle), "xz = " + X);
+        Thm? no = contr(sst(z, goal), mp(not_elim(hol_assume(nh)), same));
+        other = disj_cases(spec(hlt, k.em), mp(cne, hol_assume(hlt)), no);
+    }
+    Thm? store = gen(sst(z, "xz"), disch(hxg, disj_cases(spec(he, k.em), ceq, other)));
+    if (let _s = store) { } else { println("ccam_stmt: the store after an assignment failed"); }
+    return store;
 }
 
 // x = e; and return e;
 void ss_asg_ret(CcamStmt z) {
     CcamLower k = z.k;
     Ccam m = k.m;
-    CapSem cs = k.cs;
     string t = ss_node();
     string nn = "(SUC n)";
     string S1 = clo_run("e1z", "sz");
@@ -598,9 +752,11 @@ void ss_asg_ret(CcamStmt z) {
         SsEnv v = ss_env(z, nn, t, clo_l1(hol_assume(ho)));
         Thm? ie = v.sok;
         Thm? xlt = none;
+        Thm? xle = none;
         if (tag == 1) {
             xlt = conjunct1(v.sok);
-            ie = conjunct2(v.sok);
+            xle = conjunct1(conjunct2(v.sok));
+            ie = conjunct2(conjunct2(v.sok));
         }
         Thm? lat = conjunct1(v.sat);
         Thm? own = conjunct1(conjunct2(v.sat));
@@ -610,7 +766,7 @@ void ss_asg_ret(CcamStmt z) {
         HolTerm na = sst(z, "~(" + clo_evaluates("e1z") + ")");
         // e stops
         List<Thm> En = clo_join(v.E, thms(eqf_intro(hol_assume(na)), mp(conjunct2(c1), hol_assume(na)), none, none));
-        Thm? g_na = ss_finish(z, nn, t, En, v.facts, v.xs, none, none, "the expression stops");
+        Thm? g_na = ss_finish(z, nn, t, En, v.facts, v.src, none, none, "the expression stops");
         // e gives a value
         List<Thm> p1 = clo_facts(mp(conjunct1(c1), hol_assume(a)));
         Thm? g_a = none;
@@ -621,39 +777,30 @@ void ss_asg_ret(CcamStmt z) {
             ss_eqs(Ea, thms(p1[4], p1[6], mp(spec(sst(z, L), own), lb), none));
             List<Thm> fa = clo_join(v.facts, clo_l1(conjunct2(lb)));
             Thm? fetch = ss_fetch(z, Ea, S1, "kz + LN e1z", hcode);
-            List<Thm> kept = ss_kept(z, th_of(p1[5]), th_of(v.hp[3]));
             if (tag == 5) {
                 List<Thm> f = ss_rule(z, m.ret_int_ok, ss_l2(S1, L), 7, fetch, Ea, fa, 8, "ret");
                 ss_eqs(Ea, f);
-                g_a = ss_finish(z, nn, t, Ea, fa, clo_join(v.xs, kept), none, none, "return");
+                g_a = ss_finish(z, nn, t, Ea, fa, clo_join(v.src, clo_l1(p1[5])), none, none, "return");
             } else {
                 ss_eqs(Ea, clo_l1(mp(spec(sst(z, X), th_of(v.hp[6])), xlt)));
-                add_all(fa, clo_l1(xlt));
+                add_all(fa, thms(xlt, xle, none, none));
                 List<string> ops = ss_l2(S1, X);
                 ops.push(L);
                 List<Thm> f = ss_rule(z, m.move_ok, ops, 9, fetch, Ea, fa, 7, "move");
-                Thm? store = none;
                 if (f.len() == 7) {
                     ss_eqs(Ea, thms(f[0], f[1], f[2], f[3]));
                     ss_eqs(Ea, thms(f[4], f[6], none, none));
-                    // the store: the assigned variable, and the others
-                    string S = ss_S(nn, t, "stz", "sz");
-                    string goal = "CINI " + S + " xz /\\ (CIV " + S + " xz = (FST (SND " + ss_R(nn, t, "stz") + ")) xz)";
-                    HolTerm he = sst(z, "xz = " + X);
-                    HolTerm nh = sst(z, "~(xz = " + X + ")");
-                    List<Thm> e1 = clo_join(Ea, thms(hol_assume(he), cs.upds_same, none, none));
-                    Thm? ceq = ss_auto(z, clo_join(e1, k.simps), ss_none(), goal);
-                    Thm? others = mp(spec(sst(z, "xz"), th_of(f[5])), hol_assume(nh));
-                    List<HolTerm> ua = int_tms(z.ctx, X + "; SND (EVAL e1z stz); stz; xz");
-                    Thm? uo = mp(spec_all_list(cs.upds_other, ua), hol_assume(nh));
-                    List<Thm> e2 = clo_join(Ea, thms(conjunct1(others), conjunct2(others), uo, none));
-                    add_all(e2, kept);
-                    add_all(e2, v.xs);
-                    Thm? cne = ss_auto(z, clo_join(e2, k.simps), ss_none(), goal);
-                    store = gen(sst(z, "xz"), disch(sst(z, "xz < nvz"), disj_cases(spec(he, k.em), ceq, cne)));
-                    if (let _s = store) { } else { println("ccam_stmt: the store after an assignment failed"); }
+                    // x is declared here (x = dvz), or was declared before
+                    HolTerm hd = sst(z, X + " = dvz");
+                    HolTerm nd = sst(z, "~(" + X + " = dvz)");
+                    Thm? ge = ss_auto(z, ss_none(), clo_l1(hol_assume(hd)), "dvz <= " + X);
+                    List<Thm> E0 = clo_join(Ea, clo_l1(eqt_intro(hol_assume(hd))));
+                    List<Thm> f0 = clo_join(fa, clo_l1(ge));
+                    Thm? g0 = ss_finish(z, nn, t, E0, f0, v.src, none, ss_asg_store(z, v, E0, f0, f, th_of(p1[5]), 0, xle, ge), "a declaration");
+                    List<Thm> E1 = clo_join(Ea, clo_l1(eqf_intro(hol_assume(nd))));
+                    Thm? g1 = ss_finish(z, nn, t, E1, fa, v.src, none, ss_asg_store(z, v, E1, fa, f, th_of(p1[5]), 1, xle, none), "an assignment");
+                    g_a = disj_cases(spec(hd, k.em), g0, g1);
                 }
-                g_a = ss_finish(z, nn, t, Ea, fa, v.xs, none, store, "assignment");
             }
         }
         Thm? out = disch(ho, ss_wrap(z, v, disj_cases(spec(a, k.em), g_a, g_na)));
@@ -672,21 +819,22 @@ void ss_seq(CcamStmt z) {
     List<Thm> ok = ss_list(v.sok, 4, "SOK of a sequence");
     Thm? out = none;
     if (ok.len() == 4) {
-        Thm? b1 = ss_use_ih(z, v, "e1z", "kz", "rz", "sz", "stz", ok[0], ok[2], conjunct1(v.sat), v.E, v.facts, v.xs, "s1");
+        Thm? b1 = ss_use_ih(z, v, "e1z", "kz", "rz", "sz", "stz", "dvz", ok[0], ok[2], conjunct1(v.sat), v.E, v.facts, v.src, "s1");
         string R1 = ss_R("n", "e1z", "stz");
         string S1 = ss_S("n", "e1z", "stz", "sz");
         HolTerm zt = sst(z, "FST " + R1 + " = 0");
         HolTerm nzt = sst(z, "~(FST " + R1 + " = 0)");
         // s1 does not end normally: its outcome is the sequence's
-        Thm? g_nz = ss_finish(z, nn, t, clo_join(v.E, clo_l1(eqf_intro(hol_assume(nzt)))), v.facts, v.xs, b1, none, "s1 ends the sequence");
-        // s1 ends normally: s2 runs from there
-        List<Thm> o1 = ss_list(mp(conjunct1(b1), hol_assume(zt)), 4, "s1's normal end");
+        Thm? g_nz = ss_finish(z, nn, t, clo_join(v.E, clo_l1(eqf_intro(hol_assume(nzt)))), v.facts, v.src, b1, none, "s1 ends the sequence");
+        // s1 ends normally: s2 runs from there, with the variables s1 declared
+        List<Thm> o1 = ss_list(mp(conjunct1(b1), hol_assume(zt)), 5, "s1's normal end");
         Thm? g_z = none;
-        if (o1.len() == 4) {
+        if (o1.len() == 5) {
             List<Thm> Ez = clo_join(v.E, thms(hol_assume(zt), o1[0], o1[1], o1[2]));
-            List<Thm> xs1 = ss_held(z, th_of(o1[3]));
-            Thm? b2 = ss_use_ih(z, v, "e2z", "(kz + SN e1z)", "(rz + SRN e1z)", S1, "(FST (SND " + R1 + "))", ok[1], ok[3], conjunct2(v.sat), Ez, v.facts, xs1, "s2");
-            g_z = ss_finish(z, nn, t, Ez, v.facts, xs1, b2, none, "s1 then s2");
+            List<Thm> fz = clo_join(v.facts, thms(o1[3], ss_mono(z, "e1z", "dvz"), none, none));
+            List<Thm> src1 = clo_l1(o1[4]);
+            Thm? b2 = ss_use_ih(z, v, "e2z", "(kz + SN e1z)", "(rz + SRN e1z)", S1, "(FST (SND " + R1 + "))", "(DV e1z dvz)", ok[1], ok[3], conjunct2(v.sat), Ez, fz, src1, "s2");
+            g_z = ss_finish(z, nn, t, Ez, fz, src1, b2, none, "s1 then s2");
         }
         out = disch(ho, ss_wrap(z, v, disj_cases(spec(zt, k.em), g_z, g_nz)));
     }
@@ -699,12 +847,12 @@ SsCond ss_cond(CcamStmt z, SsEnv v, Thm? bex, Thm? vlt, Thm? bat, Thm? hbranch, 
     CcamLower k = z.k;
     string nn = "(SUC n)";
     string Sc = cm_run("e1z", "sz");
-    SsCond cd = new SsCond{g_na: none, E: new List<Thm>(), facts: new List<Thm>(), xs: new List<Thm>(), sb: cm_step(Sc)};
+    SsCond cd = new SsCond{g_na: none, E: new List<Thm>(), facts: new List<Thm>(), src: new List<Thm>(), sb: cm_step(Sc)};
     Thm? c = ss_csim(z, v, bex, vlt, bat);
     HolTerm a = sst(z, clo_evaluates("e1z"));
     HolTerm na = sst(z, "~(" + clo_evaluates("e1z") + ")");
     List<Thm> En = clo_join(v.E, thms(eqf_intro(hol_assume(na)), mp(conjunct2(c), hol_assume(na)), none, none));
-    cd.g_na = ss_finish(z, nn, v.t, En, v.facts, v.xs, none, none, "the condition stops");
+    cd.g_na = ss_finish(z, nn, v.t, En, v.facts, v.src, none, none, "the condition stops");
     List<Thm> p = ss_list(mp(conjunct1(c), hol_assume(a)), 8, "a fact of the condition");
     if (p.len() == 8) {
         List<Thm> Ea = clo_join(v.E, clo_l1(eqt_intro(hol_assume(a))));
@@ -719,7 +867,7 @@ SsCond ss_cond(CcamStmt z, SsEnv v, Thm? bex, Thm? vlt, Thm? bat, Thm? hbranch, 
         ss_eqs(Ea, f);
         cd.E = Ea;
         cd.facts = fa;
-        cd.xs = clo_join(v.xs, ss_kept(z, th_of(p[5]), th_of(v.hp[3])));
+        cd.src = clo_join(v.src, clo_l1(p[5]));
     }
     return cd;
 }
@@ -744,26 +892,28 @@ void ss_while(CcamStmt z) {
         HolTerm zero = sst(z, zs);
         HolTerm nzero = sst(z, "~(" + zs + ")");
         // the condition is false: the loop ends
-        Thm? g_zero = ss_finish(z, nn, t, clo_join(cd.E, clo_l1(hol_assume(zero))), cd.facts, cd.xs, none, none, "the loop ends");
+        Thm? g_zero = ss_finish(z, nn, t, clo_join(cd.E, clo_l1(hol_assume(zero))), cd.facts, cd.src, none, none, "the loop ends");
         // the condition is true: the body
         List<Thm> En = clo_join(cd.E, clo_l1(eqf_intro(hol_assume(nzero))));
-        Thm? bb = ss_use_ih(z, v, "e2z", kb, rb, cd.sb, "stz", ok[3], ok[2], at[2], En, cd.facts, cd.xs, "the body");
+        Thm? bb = ss_use_ih(z, v, "e2z", kb, rb, cd.sb, "stz", "dvz", ok[3], ok[2], at[2], En, cd.facts, cd.src, "the body");
         string Rb = ss_R("n", "e2z", "stz");
         string Sbb = ss_S("n", "e2z", "stz", cd.sb);
         HolTerm zb = sst(z, "FST " + Rb + " = 0");
         HolTerm nzb = sst(z, "~(FST " + Rb + " = 0)");
-        Thm? g_nzb = ss_finish(z, nn, t, clo_join(En, clo_l1(eqf_intro(hol_assume(nzb)))), cd.facts, cd.xs, bb, none, "the body ends the loop");
-        // the body ends normally: jump back, and the loop again with the fuel that is left
-        List<Thm> ob = ss_list(mp(conjunct1(bb), hol_assume(zb)), 4, "the body's normal end");
+        Thm? g_nzb = ss_finish(z, nn, t, clo_join(En, clo_l1(eqf_intro(hol_assume(nzb)))), cd.facts, cd.src, bb, none, "the body ends the loop");
+        // the body ends normally: jump back, and the loop again with the fuel that is left; what the
+        // body declared is out of scope
+        List<Thm> ob = ss_list(mp(conjunct1(bb), hol_assume(zb)), 5, "the body's normal end");
         Thm? g_zb = none;
-        if (ob.len() == 4) {
+        if (ob.len() == 5) {
             List<Thm> Eb = clo_join(En, thms(hol_assume(zb), ob[0], ob[1], ob[2]));
-            List<Thm> xsb = ss_held(z, th_of(ob[3]));
+            List<Thm> fb = clo_join(cd.facts, thms(ob[3], ss_mono(z, "e2z", "dvz"), none, none));
+            List<Thm> srcb = clo_l1(ob[4]);
             Thm? fetch = ss_fetch(z, Eb, Sbb, kb + " + SN e2z", at[3]);
-            List<Thm> fj = ss_rule(z, k.m.jump_ok, ss_l2(Sbb, "kz"), 4, fetch, Eb, cd.facts, 6, "jump back");
+            List<Thm> fj = ss_rule(z, k.m.jump_ok, ss_l2(Sbb, "kz"), 4, fetch, Eb, fb, 6, "jump back");
             ss_eqs(Eb, fj);
-            Thm? bw = ss_use_ih(z, v, t, "kz", "rz", cm_step(Sbb), "(FST (SND " + Rb + "))", th_of(v.hp[0]), th_of(v.hp[1]), th_of(v.hp[2]), Eb, cd.facts, xsb, "the loop again");
-            g_zb = ss_finish(z, nn, t, Eb, cd.facts, xsb, bw, none, "the loop goes round");
+            Thm? bw = ss_use_ih(z, v, t, "kz", "rz", cm_step(Sbb), "(FST (SND " + Rb + "))", "dvz", th_of(v.hp[0]), th_of(v.hp[1]), th_of(v.hp[2]), Eb, fb, srcb, "the loop again");
+            g_zb = ss_finish(z, nn, t, Eb, fb, srcb, bw, none, "the loop goes round");
         }
         Thm? g_non = disj_cases(spec(zb, k.em), g_zb, g_nzb);
         Thm? g_a = disj_cases(spec(zero, k.em), g_zero, g_non);
@@ -796,27 +946,29 @@ void ss_if(CcamStmt z) {
         string zs = "SND (EVAL e1z stz) = n2w 0";
         HolTerm zero = sst(z, zs);
         HolTerm nzero = sst(z, "~(" + zs + ")");
-        // false: the else branch
+        // false: the else branch; what it declares is out of scope after it
         List<Thm> Ez = clo_join(cd.E, clo_l1(hol_assume(zero)));
-        Thm? b2 = ss_use_ih(z, v, "u2z", ke, "(" + rb + " + SRN u1z)", cd.sb, "stz", ok[4], ok[6], at[4], Ez, cd.facts, cd.xs, "else");
-        Thm? g_zero = ss_finish(z, nn, t, Ez, cd.facts, cd.xs, b2, none, "the else branch");
+        List<Thm> f2 = clo_join(cd.facts, clo_l1(ss_mono(z, "u2z", "dvz")));
+        Thm? b2 = ss_use_ih(z, v, "u2z", ke, "(" + rb + " + SRN u1z)", cd.sb, "stz", "dvz", ok[4], ok[6], at[4], Ez, f2, cd.src, "else");
+        Thm? g_zero = ss_finish(z, nn, t, Ez, f2, cd.src, b2, none, "the else branch");
         // true: the then branch, then the jump to the join
         List<Thm> En = clo_join(cd.E, clo_l1(eqf_intro(hol_assume(nzero))));
-        Thm? b1 = ss_use_ih(z, v, "u1z", kb, rb, cd.sb, "stz", ok[3], ok[5], at[2], En, cd.facts, cd.xs, "then");
+        Thm? b1 = ss_use_ih(z, v, "u1z", kb, rb, cd.sb, "stz", "dvz", ok[3], ok[5], at[2], En, cd.facts, cd.src, "then");
         string R1 = ss_R("n", "u1z", "stz");
         string S11 = ss_S("n", "u1z", "stz", cd.sb);
         HolTerm z1 = sst(z, "FST " + R1 + " = 0");
         HolTerm nz1 = sst(z, "~(FST " + R1 + " = 0)");
-        Thm? g_nz1 = ss_finish(z, nn, t, clo_join(En, clo_l1(eqf_intro(hol_assume(nz1)))), cd.facts, cd.xs, b1, none, "the then branch ends the if");
-        List<Thm> o1 = ss_list(mp(conjunct1(b1), hol_assume(z1)), 4, "the then branch's normal end");
+        Thm? g_nz1 = ss_finish(z, nn, t, clo_join(En, clo_l1(eqf_intro(hol_assume(nz1)))), cd.facts, cd.src, b1, none, "the then branch ends the if");
+        List<Thm> o1 = ss_list(mp(conjunct1(b1), hol_assume(z1)), 5, "the then branch's normal end");
         Thm? g_z1 = none;
-        if (o1.len() == 4) {
+        if (o1.len() == 5) {
             List<Thm> E1 = clo_join(En, thms(hol_assume(z1), o1[0], o1[1], o1[2]));
-            List<Thm> xs1 = ss_held(z, th_of(o1[3]));
+            List<Thm> f1 = clo_join(cd.facts, thms(o1[3], ss_mono(z, "u1z", "dvz"), none, none));
+            List<Thm> src1 = clo_l1(o1[4]);
             Thm? fetch = ss_fetch(z, E1, S11, kb + " + SN u1z", at[3]);
-            List<Thm> fj = ss_rule(z, k.m.jump_ok, ss_l2(S11, jt), 4, fetch, E1, cd.facts, 6, "jump to the join");
+            List<Thm> fj = ss_rule(z, k.m.jump_ok, ss_l2(S11, jt), 4, fetch, E1, f1, 6, "jump to the join");
             ss_eqs(E1, fj);
-            g_z1 = ss_finish(z, nn, t, E1, cd.facts, xs1, none, none, "the then branch and the join");
+            g_z1 = ss_finish(z, nn, t, E1, f1, src1, none, none, "the then branch and the join");
         }
         Thm? g_non = disj_cases(spec(z1, k.em), g_z1, g_nz1);
         Thm? g_a = disj_cases(spec(zero, k.em), g_zero, g_non);
@@ -830,9 +982,9 @@ void ss_if(CcamStmt z) {
 // eqs, has F as conjunct `at` of `of` (of = 1: it is F itself).
 Thm? ss_vacuous(CcamStmt z, string t, List<Thm> eqs, int part, int at, int of) {
     SsEnv v = ss_env(z, "(SUC n)", t, eqs);
-    if (v.hp.len() != 11) { return none; }
+    if (v.hp.len() != 12) { return none; }
     Thm? f = clo_nth(rewrite_rule(clo_join(clo_join(v.E, z.rwx), z.base), th_of(v.hp[part])), at, of);
-    Thm? out = ss_wrap(z, v, contr(sst(z, ss_body("(SUC n)", t, "kz", "sz", "stz")), f));
+    Thm? out = ss_wrap(z, v, contr(sst(z, ss_body("(SUC n)", t, "kz", "sz", "stz", "dvz")), f));
     if (let _o = out) { } else { println("ccam_stmt: a vacuous case of " + t + " failed"); }
     return out;
 }
