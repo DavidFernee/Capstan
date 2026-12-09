@@ -234,10 +234,21 @@ Each library is kernel-checked by `tests/run.sh` (shard `hol`, libraries `ccam_c
 `ccam_fn`), whose test files assert every definition and theorem word for word and that the
 theorems have no hypotheses. On a 4-core aarch64 Linux VM, each run alone: `ccam_cmp` 34 s,
 `ccam_stmt` 62 s, `ccam_fn` 67 s of CPU, about 220 MB each (each re-proves what it imports).
-They are re-derived by the independent checker, library by library
-(`replay_ccam_stmt_tests.cap`, run by `tests/run.sh --full`): 550 certificates, 4.4 million
-steps, none rejected, 2.6 minutes, 3.3 GB peak, measured on the same VM at commit `e7ff8064`
-(budget 5 GB, 15 minutes). None of these theorems is in the key-theorem manifest
+The independent checker re-derives them library by library, the statement proof in three sealed
+parts (`replay_ccam_stmt_tests.cap`, run by `tests/run.sh --full`, budget 5 GB and 15 minutes).
+What has been measured, on the same VM, whose calls are limited to 180 seconds:
+
+- at commit `e7ff8064` (before declarations in order): the whole replay, 550 certificates,
+  4.4 million steps, none rejected, 2.6 minutes, 3.3 GB peak;
+- at the present statements, with the kernel of pull request #1021 (path compression in
+  `k_find`, not part of this branch): the whole replay, 554 certificates, 4.9 million steps,
+  none rejected, 2.2 minutes, 3.1 GB peak;
+- at the present statements, with this branch's kernel: the same certificates and step counts,
+  none rejected, through the second of the statement proof's three parts (542 certificates), when
+  the 180-second limit ended the run. **The last part and the function have not been replayed
+  with this branch's own kernel.**
+
+None of these theorems is in the key-theorem manifest
 ([KEY-THEOREMS.md](KEY-THEOREMS.md)) or has a Lean restatement yet (step 4).
 
 ## What is left of step 3, in order

@@ -1373,9 +1373,11 @@ if (( FULL )) && grep -q '^const bool K_LOG = true;' "$tmp/hollog/kernel.cap"; t
   if out="$($PY "$ROOT/tests/hol_replay_budget.py" "$ROOT/bin/capstan" "$tmp/hollog/replay_ccam_tests.cap" 4 15 2>&1)"; then
     ok "independent replay of the CCAM v0.1 correspondence (integer expressions), library by library: $(head -1 <<<"$out"); $(grep '^replay the lowering' <<<"$out" | sed 's/^replay the lowering and its simulation theorem: //')"
   else bad "HOL replay (the CCAM v0.1 correspondence)" "$(head -6 <<<"$out")"; fi
-  # Its later parts (comparisons, statements, the function) replay in a process of their own:
-  # 2.6 minutes with a 3.3 GB peak when measured (550 certificates, 4.4 million steps; a 4-core
-  # aarch64 Linux VM, 9 December 2026).
+  # Its later parts (comparisons, statements, the function) replay in a process of their own, the
+  # statement proof sealed part by part. Measured on a 4-core aarch64 Linux VM, 9 December 2026,
+  # with the kernel of pull request #1021 (path compression in k_find): 554 certificates, 4.9
+  # million steps, 2.2 minutes, 3.1 GB peak. With the kernel as it is here the same run is slower
+  # (about 3.5 minutes) and had not been run to its end when this was written.
   if out="$($PY "$ROOT/tests/hol_replay_budget.py" "$ROOT/bin/capstan" "$tmp/hollog/replay_ccam_stmt_tests.cap" 5 15 2>&1)"; then
     ok "independent replay of the CCAM v0.1 correspondence (comparisons, statements, the function), library by library: $(head -1 <<<"$out"); $(grep '^replay the function' <<<"$out" | sed 's/^replay the function: //')"
   else bad "HOL replay (the CCAM v0.1 correspondence: statements)" "$(head -6 <<<"$out")"; fi
