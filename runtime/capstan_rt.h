@@ -1315,7 +1315,8 @@ static CapStr *cap_c_escaped(CapStr *t, int64_t loc) {
         if (i + 3 < n && p[i + 1] >= '0' && p[i + 1] <= '3' && p[i + 2] >= '0' && p[i + 2] <= '7' && p[i + 3] >= '0' && p[i + 3] <= '7') { i += 3; continue; }
         cap_panic("c_escaped() text is not an escaped C string body", "CWE-94", loc);
     }
-    CapStr *r = (CapStr *)cap_alloc_atomic(cap_rt_checked_string_bytes(n, 1, 2, 0));
+    /* the body, two quotes and the terminating NUL */
+    CapStr *r = (CapStr *)cap_alloc_atomic(cap_rt_checked_string_bytes(n, 1, 3, loc));
     r->data[0] = '"';
     memcpy(r->data + 1, t->data, (size_t)n);
     r->data[n + 1] = '"';
