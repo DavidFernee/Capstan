@@ -3584,7 +3584,11 @@ void check_stmt(Checker c, Node s) {
             // `t += s` is `t = t + s`, so the joined text meets the same rule as `+` (text_joins).
             if (ctx_ok && rv.k == TY_STR && !text_joins(c, s.kids[1], tt.k)) { return; }
             if (!ctx_ok && !(tt.k == TY_INT && rv.k == TY_INT) && !(s.s == "+=" && is_stringish(tt) && is_stringish(rv) && (tt.k == TY_TAINT || rv.k == TY_STR))) {
-                error_at(c.ctx, s, "", "'" + s.s + "' is not defined for " + type_str(tt) + " and " + type_str(rv));
+                if (is_bytes_type(tt) || is_bytes_type(rv)) {
+                    error_at(c.ctx, s, "CWE-704", "'" + s.s + "' is not defined for " + type_str(tt) + " and " + type_str(rv) + ": " + BYTES_NOT_TEXT);
+                } else {
+                    error_at(c.ctx, s, "", "'" + s.s + "' is not defined for " + type_str(tt) + " and " + type_str(rv));
+                }
             }
             return;
         }
