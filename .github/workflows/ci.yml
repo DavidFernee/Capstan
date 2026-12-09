@@ -107,8 +107,14 @@ jobs:
       - name: Every shard job passed
         env:
           RESULT: ${{ needs.test.result }}
+        # A cancelled run (a newer commit superseded this one, or someone cancelled it) still
+        # fails this gate: a skipped gate would count as passed wherever the gate is required. The
+        # notice says that it is not a test failure.
         run: |
           echo "shard jobs: ${RESULT}"
+          if [ "${RESULT}" = cancelled ]; then
+            echo "::notice::The shard jobs were cancelled (superseded by a newer commit, or cancelled by hand) before they finished. This gate fails because they did not pass, not because a test failed."
+          fi
           test "${RESULT}" = success
 
   # The release pipeline's evidence, checked on every change: the workflows lint clean, and the
