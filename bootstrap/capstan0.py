@@ -784,6 +784,7 @@ BUILTINS = {
     "escape_csv", "validate_path", "validate_range", "to_text",
     "wrapping_add", "wrapping_sub", "wrapping_mul", "wrapping_shl", "read_bytes", "flush", "escape_json", "taint_char",
     "destroy", "html_lit", "url",
+    "host_directory", "host_close", "dir_sub", "dir_read", "dir_write", "dir_create", "dir_make", "dir_remove", "dir_list", "dir_error",
 }
 
 PRELUDE = r'''
@@ -912,6 +913,286 @@ def b_write_file(p, d):
 def b_write_html_file(p, d): return b_write_file(p, d)
 def b_write_log_file(p, d): return b_write_file(p, d)
 def b_write_csv_file(p, d): return b_write_file(p, d)
+
+# Directory capabilities (std/fs): the decisions of runtime/capstan_rt.h, "Directory
+# capabilities", made in the same order with the same errors. A name is resolved beneath its
+# Directory one component at a time (_fs_walk), as the C runtime does on macOS, because Python
+# has no openat2.
+_FS_RIGHTS = {"read": 1, "write": 2, "create": 4, "list": 8}
+_HE_INVALID_ARGUMENT, _HE_INVALID_CAPABILITY, _HE_LIMIT, _HE_UNSUPPORTED, _HE_PLATFORM = -1, -2, -8, -15, -16
+_HE_FS_DENIED, _HE_FS_NOT_FOUND, _HE_FS_EXISTS, _HE_FS_NOT_REGULAR = -20, -21, -22, -23
+_FS_OK = hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_DIRECTORY") and all(
+    f in os.supports_dir_fd for f in (os.open, os.stat, os.mkdir, os.unlink, os.rename, os.link)) and os.scandir in os.supports_fd
+class _Dir:
+    __slots__ = ("fd", "rights", "err", "parent")
+    def __init__(self, fd, rights, parent): self.fd, self.rights, self.err, self.parent = fd, rights, 0, parent
+def _fs_rights(r):
+    bits = 0
+    for w in r.split(","):
+        if w not in _FS_RIGHTS: return -1
+        bits |= _FS_RIGHTS[w]
+    return bits
+def _fs_bytes(t):
+    # Program text is one character per byte; a command-line argument Python decoded otherwise
+    # goes back to the bytes it came from.
+    try: return t.encode("latin-1")
+    except UnicodeEncodeError: return os.fsencode(t)
+def _fs_components_ok(t, absolute):
+    # cap_workspace_components_ok: not empty, no NUL, no empty, "." or ".." component.
+    if t == "" or "\0" in t: return False
+    if absolute:
+        if t[0] != "/": return False
+        if t == "/": return True
+        t = t[1:]
+    elif t[0] == "/": return False
+    return all(seg not in ("", ".", "..") for seg in t.split("/"))
+def _fs_errno(e):
+    import errno as E
+    n = e.errno
+    if n in (E.ENOENT, E.ENOTDIR): return _HE_FS_NOT_FOUND
+    if n in (E.EEXIST, E.ENOTEMPTY): return _HE_FS_EXISTS
+    if n in (E.EACCES, E.EPERM, E.EROFS): return _HE_FS_DENIED
+    if n in (E.ELOOP, E.EXDEV, E.EAGAIN): return _HE_FS_DENIED
+    if n in (E.ENOSYS, E.EOPNOTSUPP): return _HE_UNSUPPORTED
+    if n in (E.EFBIG, E.ENOSPC, E.EDQUOT, E.ENAMETOOLONG): return _HE_LIMIT
+    return _HE_PLATFORM
+def _fs_walk(base, path, flags, same_dev):
+    # cap_fs_walk. Open path (bytes) beneath the directory descriptor base. No component is
+    # empty, "." or "..", and each is one name opened with O_NOFOLLOW relative to the descriptor
+    # of the one before, which is a real directory: so every step goes down exactly one
+    # directory entry, a symlink at any component (the last included) is refused, not followed,
+    # and nothing is looked up from a path string twice. With same_dev a component on another
+    # device than base is refused. Raises OSError; ELOOP for any symlink. base stays open.
+    import errno as E
+    root = os.fstat(base)
+    cur, parts = base, path.split(b"/")
+    try:
+        for k, seg in enumerate(parts):
+            last = k == len(parts) - 1
+            if seg in (b"", b".", b".."): raise OSError(E.EINVAL, "component")
+            if len(seg) > 255: raise OSError(E.ENAMETOOLONG, "component")
+            try:
+                fd = os.open(seg, (flags if last else os.O_RDONLY | os.O_DIRECTORY) | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=cur)
+            except OSError as e:
+                # Kernels disagree on the error for a refused symlink; report one.
+                try: link = stat.S_ISLNK(os.stat(seg, dir_fd=cur, follow_symlinks=False).st_mode)
+                except OSError: link = False
+                if link: raise OSError(E.ELOOP, "symlink")
+                raise e
+            try:
+                st = os.fstat(fd)
+                if same_dev and st.st_dev != root.st_dev: raise OSError(E.EXDEV, "device")
+                if not last and not stat.S_ISDIR(st.st_mode): raise OSError(E.ENOTDIR, "component")
+            except OSError:
+                os.close(fd); raise
+            if cur != base: os.close(cur)
+            cur = fd
+        fd, cur = cur, base
+        return fd
+    finally:
+        if cur != base: os.close(cur)
+_FS_DIR = getattr(os, "O_RDONLY", 0) | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_CLOEXEC", 0)
+def _dir_open_beneath(d, rel, flags):
+    if rel == "": return os.open(b".", flags | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=d.fd)
+    return _fs_walk(d.fd, _fs_bytes(rel), flags, True)
+def _dir_open_parent(d, rel):
+    # The directory part of rel, opened beneath d, and the last segment.
+    b = _fs_bytes(rel)
+    cut = b.rfind(b"/")
+    if cut < 0: return os.open(b".", _FS_DIR | os.O_NOFOLLOW, dir_fd=d.fd), b
+    return _fs_walk(d.fd, b[:cut], _FS_DIR, True), b[cut + 1:]
+def _dir_live(d):
+    if not isinstance(d, _Dir): _panic("host handle of the wrong kind", "CWE-843")
+    h = d
+    while h is not None:
+        if h.fd < 0: return _HE_INVALID_CAPABILITY
+        h = h.parent
+    return 0
+def _dir_fail(d, err):
+    d.err = err
+    return err
+def b_host_directory(root, rights):
+    bits = _fs_rights(rights)
+    if not _FS_OK or bits <= 0 or not _fs_components_ok(root, True): return None
+    try:
+        slash = os.open(b"/", _FS_DIR)
+    except OSError: return None
+    if root == "/": return _Dir(slash, bits, None)
+    try:
+        return _Dir(_fs_walk(slash, _fs_bytes(root)[1:], _FS_DIR, False), bits, None)
+    except OSError: return None
+    finally: os.close(slash)
+def b_host_close(h):
+    if h is None: return
+    if not isinstance(h, _Dir): _panic("host handle of the wrong kind", "CWE-843")
+    if h.fd >= 0:
+        try: os.close(h.fd)
+        except OSError: pass
+        h.fd = -1
+def b_dir_error(d):
+    live = _dir_live(d)
+    return live if live else d.err
+def b_dir_sub(d, rel, rights):
+    if _dir_live(d): _dir_fail(d, _HE_INVALID_CAPABILITY); return None
+    bits = _fs_rights(rights)
+    if bits <= 0: _dir_fail(d, _HE_INVALID_ARGUMENT); return None
+    if bits & ~d.rights: _dir_fail(d, _HE_FS_DENIED); return None   # attenuate only
+    if not _fs_components_ok(rel, False): _dir_fail(d, _HE_INVALID_ARGUMENT); return None
+    try: fd = _dir_open_beneath(d, rel, _FS_DIR)
+    except OSError as e: _dir_fail(d, _fs_errno(e)); return None
+    d.err = 0
+    return _Dir(fd, bits, d)
+def b_dir_read(d, rel, mx):
+    if mx < 0 or mx > (1 << 30): _panic("dir_read() limit outside 0..2^30", "CWE-789")
+    if _dir_live(d): _dir_fail(d, _HE_INVALID_CAPABILITY); return None
+    if not d.rights & 1: _dir_fail(d, _HE_FS_DENIED); return None
+    if not _fs_components_ok(rel, False): _dir_fail(d, _HE_INVALID_ARGUMENT); return None
+    try: fd = _dir_open_beneath(d, rel, os.O_RDONLY | os.O_NONBLOCK | os.O_NOCTTY)
+    except OSError as e: _dir_fail(d, _fs_errno(e)); return None
+    try:
+        # The descriptor the walk opened is the one that is read: a FIFO, device, directory or
+        # hard-linked file is refused, never read, and the inode must not change meanwhile.
+        try: a = os.fstat(fd)
+        except OSError: _dir_fail(d, _HE_PLATFORM); return None
+        if not stat.S_ISREG(a.st_mode) or a.st_nlink != 1: _dir_fail(d, _HE_FS_NOT_REGULAR); return None
+        if a.st_size > mx: _dir_fail(d, _HE_LIMIT); return None
+        out = bytearray()
+        try:
+            while len(out) <= mx:
+                got = os.read(fd, min(65536, mx + 1 - len(out)))
+                if not got: break
+                out.extend(got)
+            b = os.fstat(fd)
+        except OSError: _dir_fail(d, _HE_PLATFORM); return None
+        if len(out) > mx or (a.st_dev, a.st_ino, a.st_nlink, a.st_size, a.st_mtime_ns, a.st_ctime_ns) != \
+                (b.st_dev, b.st_ino, b.st_nlink, b.st_size, b.st_mtime_ns, b.st_ctime_ns):
+            _dir_fail(d, _HE_PLATFORM); return None
+        d.err = 0
+        return bytes(out).decode("latin-1")
+    finally: os.close(fd)
+_FS_TEMP = [0]
+def _dir_write_temp(pdir, data, mode):
+    # data in a fresh, fsynced temporary file in pdir: (0, its name) or (error, None).
+    import time
+    fd, tmp = -1, None
+    for attempt in range(16):
+        _FS_TEMP[0] += 1
+        tmp = (".capstan-%x-%x-%x" % (os.getpid(), _FS_TEMP[0] ^ (time.monotonic_ns() % 1000000000), attempt)).encode("ascii")
+        try:
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, mode, dir_fd=pdir)
+            break
+        except FileExistsError: continue
+        except OSError as e: return _fs_errno(e), None
+    if fd < 0: return _HE_FS_EXISTS, None
+    try:
+        try:
+            view = memoryview(data.encode("latin-1"))
+            while len(view): view = view[os.write(fd, view):]
+            os.fsync(fd)
+        finally: os.close(fd)
+    except OSError as e:
+        try: os.unlink(tmp, dir_fd=pdir)
+        except OSError: pass
+        return _fs_errno(e), None
+    return 0, tmp
+def _dir_lstat(pdir, name):
+    return os.stat(name, dir_fd=pdir, follow_symlinks=False)
+def b_dir_write(d, rel, data):
+    if _dir_live(d): return _dir_fail(d, _HE_INVALID_CAPABILITY)
+    if not _fs_components_ok(rel, False): return _dir_fail(d, _HE_INVALID_ARGUMENT)
+    try: pdir, name = _dir_open_parent(d, rel)
+    except OSError as e: return _dir_fail(d, _fs_errno(e))
+    try:
+        mode = 0o644
+        try:
+            st = _dir_lstat(pdir, name)
+            if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1: return _dir_fail(d, _HE_FS_NOT_REGULAR)
+            if not d.rights & 2: return _dir_fail(d, _HE_FS_DENIED)
+            mode = st.st_mode & 0o777
+        except FileNotFoundError:
+            if not d.rights & 4: return _dir_fail(d, _HE_FS_DENIED)
+        except OSError as e: return _dir_fail(d, _fs_errno(e))
+        err, tmp = _dir_write_temp(pdir, data, mode)
+        if err: return _dir_fail(d, err)
+        try: os.rename(tmp, name, src_dir_fd=pdir, dst_dir_fd=pdir)
+        except OSError as e:
+            try: os.unlink(tmp, dir_fd=pdir)
+            except OSError: pass
+            return _dir_fail(d, _fs_errno(e))
+        try: os.fsync(pdir)
+        except OSError: return _dir_fail(d, _HE_PLATFORM)
+        d.err = 0
+        return 0
+    finally: os.close(pdir)
+def b_dir_create(d, rel, data):
+    if _dir_live(d): return _dir_fail(d, _HE_INVALID_CAPABILITY)
+    if not d.rights & 4: return _dir_fail(d, _HE_FS_DENIED)
+    if not _fs_components_ok(rel, False): return _dir_fail(d, _HE_INVALID_ARGUMENT)
+    try: pdir, name = _dir_open_parent(d, rel)
+    except OSError as e: return _dir_fail(d, _fs_errno(e))
+    try:
+        err, tmp = _dir_write_temp(pdir, data, 0o644)
+        if err: return _dir_fail(d, err)
+        # A link never replaces: the content is complete before the name appears.
+        failed = None
+        try: os.link(tmp, name, src_dir_fd=pdir, dst_dir_fd=pdir, follow_symlinks=False)
+        except OSError as e: failed = _fs_errno(e)
+        except NotImplementedError: failed = _HE_UNSUPPORTED
+        try: os.unlink(tmp, dir_fd=pdir)
+        except OSError: pass
+        if failed: return _dir_fail(d, failed)
+        try: os.fsync(pdir)
+        except OSError: return _dir_fail(d, _HE_PLATFORM)
+        d.err = 0
+        return 0
+    finally: os.close(pdir)
+def b_dir_make(d, rel):
+    if _dir_live(d): return _dir_fail(d, _HE_INVALID_CAPABILITY)
+    if not d.rights & 4: return _dir_fail(d, _HE_FS_DENIED)
+    if not _fs_components_ok(rel, False): return _dir_fail(d, _HE_INVALID_ARGUMENT)
+    try: pdir, name = _dir_open_parent(d, rel)
+    except OSError as e: return _dir_fail(d, _fs_errno(e))
+    try:
+        try:
+            os.mkdir(name, 0o755, dir_fd=pdir)
+            os.fsync(pdir)
+        except OSError as e: return _dir_fail(d, _fs_errno(e))
+        d.err = 0
+        return 0
+    finally: os.close(pdir)
+def b_dir_remove(d, rel):
+    if _dir_live(d): return _dir_fail(d, _HE_INVALID_CAPABILITY)
+    if not d.rights & 2: return _dir_fail(d, _HE_FS_DENIED)
+    if not _fs_components_ok(rel, False): return _dir_fail(d, _HE_INVALID_ARGUMENT)
+    try: pdir, name = _dir_open_parent(d, rel)
+    except OSError as e: return _dir_fail(d, _fs_errno(e))
+    try:
+        try:
+            if not stat.S_ISREG(_dir_lstat(pdir, name).st_mode): return _dir_fail(d, _HE_FS_NOT_REGULAR)
+            os.unlink(name, dir_fd=pdir)
+            os.fsync(pdir)
+        except OSError as e: return _dir_fail(d, _fs_errno(e))
+        d.err = 0
+        return 0
+    finally: os.close(pdir)
+def b_dir_list(d, rel, mx):
+    if mx < 1 or mx > (1 << 20): _panic("dir_list() limit outside 1..2^20", "CWE-789")
+    if _dir_live(d): _dir_fail(d, _HE_INVALID_CAPABILITY); return None
+    if not d.rights & 8: _dir_fail(d, _HE_FS_DENIED); return None
+    if rel != "" and not _fs_components_ok(rel, False): _dir_fail(d, _HE_INVALID_ARGUMENT); return None
+    try: fd = _dir_open_beneath(d, rel, _FS_DIR)
+    except OSError as e: _dir_fail(d, _fs_errno(e)); return None
+    try:
+        names = []
+        try:
+            with os.scandir(fd) as it:
+                for ent in it:
+                    if len(names) == mx: _dir_fail(d, _HE_LIMIT); return None
+                    names.append(os.fsencode(ent.name))
+        except OSError as e: _dir_fail(d, _fs_errno(e)); return None
+        d.err = 0
+        return [n.decode("latin-1") for n in sorted(names)]
+    finally: os.close(fd)
 
 def _filesystem_bytes_len(value):
     # Count host argv/environment bytes incrementally; do not make a second
@@ -1139,6 +1420,18 @@ METHODS = {
 }
 
 
+def _uses_try(t):
+    """Whether a body applies postfix ? itself; a ? inside a closure belongs to the closure."""
+    if isinstance(t, tuple):
+        if t[:1] == ("closure",):
+            return False
+        if t[:2] == ("call", "_try"):
+            return True
+    if isinstance(t, (tuple, list)):
+        return any(_uses_try(c) for c in t)
+    return False
+
+
 class Gen:
     def __init__(self):
         self.enums = set()
@@ -1155,6 +1448,17 @@ class Gen:
         self.scopes.append(set(names))
         self.body(ind, stmts)
         self.scopes.pop()
+
+    def fn_body(self, ind, stmts, params):
+        """The body of a function or of a closure. Postfix ? returns from the innermost of
+        these: _try raises on Err, and the body that wrote the ? returns that Err."""
+        if _uses_try(stmts):
+            self.emit(ind, "try:")
+            self.scoped(ind + 1, stmts, params)
+            self.emit(ind, "except _Propagate as _p:")
+            self.emit(ind + 1, "return _p.err")
+        else:
+            self.scoped(ind, stmts, params)
 
     def fresh(self):
         self.tmp += 1
@@ -1238,13 +1542,15 @@ class Gen:
             caps = sorted(n for n in used if n in outer and n not in params)
             self.tmp += 1
             name = f"_clo{self.tmp}"
-            self.emit(self.cur_ind, f"def {name}({', '.join('u_' + p for p in caps + params)}):")
+            # Emitting the body's statements moves cur_ind; a second closure in the same
+            # statement must still be hoisted to this statement's level, not into this def.
+            ind = self.cur_ind
+            self.emit(ind, f"def {name}({', '.join('u_' + p for p in caps + params)}):")
             saved = self.scopes
             self.scopes = [set()]
-            self.scoped(self.cur_ind + 1, body, caps + params)
-            if not body:
-                self.emit(self.cur_ind + 1, "pass")
+            self.fn_body(ind + 1, body, caps + params)
             self.scopes = saved
+            self.cur_ind = ind
             bound = "".join(f"u_{c}, " for c in caps)
             return f"(lambda *_a, _f={name}, _c=({bound}): _f(*_c, *_a))"
         if k == "new":
@@ -1364,14 +1670,7 @@ class Gen:
         for d in decls:
             if d[0] == "fn":
                 self.emit(0, f"def fn_{d[1]}({', '.join('u_' + p for p in d[2])}):")
-                if "'_try'" in repr(d[3]):
-                    # The body uses ?: an Err raised by _try is this function's result.
-                    self.emit(1, "try:")
-                    self.scoped(2, d[3], d[2])
-                    self.emit(1, "except _Propagate as _p:")
-                    self.emit(2, "return _p.err")
-                else:
-                    self.scoped(1, d[3], d[2])
+                self.fn_body(1, d[3], d[2])
         for d in decls:   # after the functions, so constant initialisers may call them
             if d[0] == "const":
                 self.emit(0, f"u_{d[1]} = {self.e(d[2])}")
