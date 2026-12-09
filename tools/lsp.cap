@@ -1081,6 +1081,13 @@ Ctx check_doc(Server srv, Doc doc, List<string> names, List<int> at_line, List<i
             report_at(ctx, ofile, oline, ocol, true, "", "cannot read imported file '" + name + "' (missing, unreadable, a directory, over 16 MiB, or aggregate source budget exceeded)");
         }
     }
+    // As capstanc: an imported module cannot declare main (CWE-250); the document is file 0.
+    for (int m0 = 0; m0 < decls.len(); m0 += 1) {
+        Node dm = decls[m0];
+        if (dm.k == N_FN && dm.s == "main" && dm.file > 0) {
+            error_at(ctx, dm, "CWE-250", "an imported module cannot declare main: the program's entry point is in a file named on the command line, so that no library can issue host authority");
+        }
+    }
     if (error_count(ctx) == 0) {
         // A file without main() may be a library; one with main() must declare it properly.
         bool has_main = false;

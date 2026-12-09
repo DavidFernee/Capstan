@@ -42,9 +42,11 @@ def expect_reaches_parser(root: pathlib.Path, needle: str, label: str) -> None:
 
 def write_chain(directory: pathlib.Path, imported_files: int) -> pathlib.Path:
     directory.mkdir()
-    (directory / "main.cap").write_text('import "f0.cap";\n')
+    # The entry point is in the file named on the command line: an imported module cannot declare
+    # main (CWE-250), so the last file of the chain declares something else of the same length.
+    (directory / "main.cap").write_text('import "f0.cap";\nvoid main() {}\n')
     for i in range(imported_files):
-        body = f'import "f{i + 1}.cap";\n' if i + 1 < imported_files else "void main() {}\n"
+        body = f'import "f{i + 1}.cap";\n' if i + 1 < imported_files else "void lead() {}\n"
         (directory / f"f{i}.cap").write_text(body)
     return directory / "main.cap"
 
@@ -76,16 +78,16 @@ with tempfile.TemporaryDirectory(prefix="capstan-import-budget-") as td:
     mib = 1024 * 1024
     graph = base / "source-bytes-exact"
     graph.mkdir()
-    (graph / "main.cap").write_text(padded('import "f0.cap";\n', 11 * mib))
+    (graph / "main.cap").write_text(padded('import "f0.cap";\nvoid main() {}\n', 11 * mib))
     (graph / "f0.cap").write_text(padded('import "f1.cap";\n', 11 * mib))
-    (graph / "f1.cap").write_text(padded("void main() {}\n", 10 * mib))
+    (graph / "f1.cap").write_text(padded("void lead() {}\n", 10 * mib))
     expect_success(graph / "main.cap", "exact aggregate source-byte budget")
 
     graph = base / "source-bytes-over"
     graph.mkdir()
-    (graph / "main.cap").write_text(padded('import "f0.cap";\n', 11 * mib))
+    (graph / "main.cap").write_text(padded('import "f0.cap";\nvoid main() {}\n', 11 * mib))
     (graph / "f0.cap").write_text(padded('import "f1.cap";\n', 11 * mib))
-    (graph / "f1.cap").write_text(padded("void main() {}\n", 10 * mib + 1))
+    (graph / "f1.cap").write_text(padded("void lead() {}\n", 10 * mib + 1))
     expect_failure(graph / "main.cap", "source budget", "aggregate source-byte budget")
 
     # EOF is not a token: 500,000 tokens reach the parser, 500,001 are refused.

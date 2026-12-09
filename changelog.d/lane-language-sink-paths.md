@@ -31,3 +31,6 @@
   decision Q2, finding F05). Their names are reserved for one release and say what replaces them.
   No builtin that reaches a file takes a string. `capstanc -o out.c` where `out.c` is a link is
   refused. `tools/migrate/paths.py` rewrites the mechanical cases.
+- An imported module cannot declare `main`: the entry point, and with it the issuers of host
+  authority, is in a file named on the command line. A `Directory` operation never crosses a mount,
+  a bind mount included, and lists a directory only where its file system may fold names.
