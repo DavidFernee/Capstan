@@ -699,11 +699,13 @@ bool c_header_listed(string name) {
     return false;
 }
 
-// The macros the C runtime's own headers define with the CAPSTAN_ prefix: their header guards,
-// which are empty. Fixed text may neither name nor #define them; every other CAPSTAN_ name is
-// one fixed text may define (as one number or one literal) and use. tests/unit/emitter_prefixes.py
-// checks that the runtime's headers #define no other CAPSTAN_ name.
-const string C_RUNTIME_MACROS = "CAPSTAN_RT_H CAPSTAN_GC_H";
+// The runtime's own CAPSTAN_ names: the macros its headers define (their header guards, which
+// are empty) and the switches they test with #if, #ifdef or defined() (CAPSTAN_NET_IPV4, which
+// turns on the IPv4 family that Schooner forbids unless the build asks: review rv17, L1). Fixed
+// text may neither name, #define nor #undef them; every other CAPSTAN_ name is one fixed text
+// may define (as one number or one literal) and use. tests/unit/emitter_prefixes.py checks that
+// the runtime's headers define and test no other CAPSTAN_ name.
+const string C_RUNTIME_MACROS = "CAPSTAN_RT_H CAPSTAN_GC_H CAPSTAN_NET_IPV4";
 
 // The namespace of every c_ident() result and of the other names the emitted C declares: no C
 // implementation, header or the runtime defines a name that begins with it (tools/gen_c_macros.py
@@ -715,45 +717,28 @@ const string C_NAMESPACE = "cv_";
 // a CAPSTAN_ name that is not the runtime's own (c_name_ok). Each entry says why C reads it as
 // the token the checker reads: a keyword, a name the emitted C or the runtime declares, or a
 // macro whose expansion tools/gen_c_macros.py --check shows is safe in every configuration.
+// The list is exactly the words compiler/codegen.cap writes in fixed text, no more:
+// tests/unit/csource_tokens.py derives that set from codegen.cap and fails on any difference.
 // Not here, so refused: system, popen, the exec and printf families, and every reserved
 // __x or _X name but __auto_type.
 List<string> c_vocab_rows() {
     List<string> v = new List<string>();
-    v.push("auto");                          // keyword of C11 (6.4.1); no macro may have its name
-    v.push("break");                         // keyword of C11 (6.4.1); no macro may have its name
-    v.push("case");                          // keyword of C11 (6.4.1); no macro may have its name
-    v.push("char");                          // keyword of C11 (6.4.1); no macro may have its name
-    v.push("const");                         // keyword of C11 (6.4.1); no macro may have its name
-    v.push("continue");                      // keyword of C11 (6.4.1); no macro may have its name
-    v.push("default");                       // keyword of C11 (6.4.1); no macro may have its name
-    v.push("do");                            // keyword of C11 (6.4.1); no macro may have its name
-    v.push("double");                        // keyword of C11 (6.4.1); no macro may have its name
-    v.push("else");                          // keyword of C11 (6.4.1); no macro may have its name
-    v.push("enum");                          // keyword of C11 (6.4.1); no macro may have its name
-    v.push("extern");                        // keyword of C11 (6.4.1); no macro may have its name
-    v.push("float");                         // keyword of C11 (6.4.1); no macro may have its name
-    v.push("for");                           // keyword of C11 (6.4.1); no macro may have its name
-    v.push("goto");                          // keyword of C11 (6.4.1); no macro may have its name
-    v.push("if");                            // keyword of C11 (6.4.1); no macro may have its name
-    v.push("inline");                        // keyword of C11 (6.4.1); no macro may have its name
-    v.push("int");                           // keyword of C11 (6.4.1); no macro may have its name
-    v.push("long");                          // keyword of C11 (6.4.1); no macro may have its name
-    v.push("register");                      // keyword of C11 (6.4.1); no macro may have its name
-    v.push("restrict");                      // keyword of C11 (6.4.1); no macro may have its name
-    v.push("return");                        // keyword of C11 (6.4.1); no macro may have its name
-    v.push("short");                         // keyword of C11 (6.4.1); no macro may have its name
-    v.push("signed");                        // keyword of C11 (6.4.1); no macro may have its name
-    v.push("sizeof");                        // keyword of C11 (6.4.1); no macro may have its name
-    v.push("static");                        // keyword of C11 (6.4.1); no macro may have its name
-    v.push("struct");                        // keyword of C11 (6.4.1); no macro may have its name
-    v.push("switch");                        // keyword of C11 (6.4.1); no macro may have its name
-    v.push("typedef");                       // keyword of C11 (6.4.1); no macro may have its name
-    v.push("union");                         // keyword of C11 (6.4.1); no macro may have its name
-    v.push("unsigned");                      // keyword of C11 (6.4.1); no macro may have its name
-    v.push("void");                          // keyword of C11 (6.4.1); no macro may have its name
-    v.push("volatile");                      // keyword of C11 (6.4.1); no macro may have its name
-    v.push("while");                         // keyword of C11 (6.4.1); no macro may have its name
-    v.push("__auto_type");                   // GNU C keyword the emitter declares temporaries with; GCC and Clang, no macro
+    v.push("break");                         // C11 keyword the emitter writes; were a header to make it a macro, --check would test the expansion
+    v.push("char");                          // C11 keyword the emitter writes; were a header to make it a macro, --check would test the expansion
+    v.push("const");                         // C11 keyword the emitter writes; were a header to make it a macro, --check would test the expansion
+    v.push("continue");                      // C11 keyword the emitter writes; were a header to make it a macro, --check would test the expansion
+    v.push("else");                          // C11 keyword the emitter writes; were a header to make it a macro, --check would test the expansion
+    v.push("for");                           // C11 keyword the emitter writes; were a header to make it a macro, --check would test the expansion
+    v.push("if");                            // C11 keyword the emitter writes; were a header to make it a macro, --check would test the expansion
+    v.push("int");                           // C11 keyword the emitter writes; were a header to make it a macro, --check would test the expansion
+    v.push("return");                        // C11 keyword the emitter writes; were a header to make it a macro, --check would test the expansion
+    v.push("sizeof");                        // C11 keyword the emitter writes; were a header to make it a macro, --check would test the expansion
+    v.push("static");                        // C11 keyword the emitter writes; were a header to make it a macro, --check would test the expansion
+    v.push("struct");                        // C11 keyword the emitter writes; were a header to make it a macro, --check would test the expansion
+    v.push("typedef");                       // C11 keyword the emitter writes; were a header to make it a macro, --check would test the expansion
+    v.push("void");                          // C11 keyword the emitter writes; were a header to make it a macro, --check would test the expansion
+    v.push("while");                         // C11 keyword the emitter writes; were a header to make it a macro, --check would test the expansion
+    v.push("__auto_type");                   // GNU C keyword the emitter declares temporaries with (GCC and Clang); the one reserved name listed
     v.push("NULL");                          // null pointer constant (<stddef.h>); gen_c_macros.py checks its expansion
     v.push("bool");                          // <stdbool.h> type (_Bool before C23); expansion checked
     v.push("true");                          // <stdbool.h> constant 1; expansion checked
@@ -784,7 +769,7 @@ List<string> c_vocab_rows() {
     v.push("args");                          // declared by the emitted C or the runtime: saved-arguments member of a CapGrant
     v.push("recheck");                       // declared by the emitted C or the runtime: recheck-function member of a CapGrant
     v.push("cap_add");                       // runtime function (capstan_rt.h): checked integer arithmetic; operands are values
-    v.push("cap_add_proved");                // runtime function (capstan_rt.h): checked integer arithmetic; operands are values
+    v.push("cap_add_proved");                // runtime function (capstan_rt.h): UNCHECKED; the emitter uses it only where the range prover has discharged the check
     v.push("cap_alloc");                     // runtime function (capstan_rt.h): allocation, collector root or value boxing
     v.push("cap_arg_nat");                   // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
     v.push("cap_argc");                      // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
@@ -799,14 +784,14 @@ List<string> c_vocab_rows() {
     v.push("cap_bbuf_set");                  // runtime function (capstan_rt.h): byte-sequence operation, bounds-checked
     v.push("cap_blist_clear");               // runtime function (capstan_rt.h): list operation, bounds-checked
     v.push("cap_blist_get");                 // runtime function (capstan_rt.h): list operation, bounds-checked
-    v.push("cap_blist_get_proved");          // runtime function (capstan_rt.h): list operation, bounds-checked
+    v.push("cap_blist_get_proved");          // runtime function (capstan_rt.h): UNCHECKED; the emitter uses it only where the range prover has discharged the check
     v.push("cap_blist_insert");              // runtime function (capstan_rt.h): list operation, bounds-checked
     v.push("cap_blist_new");                 // runtime function (capstan_rt.h): list operation, bounds-checked
     v.push("cap_blist_pop");                 // runtime function (capstan_rt.h): list operation, bounds-checked
     v.push("cap_blist_push");                // runtime function (capstan_rt.h): list operation, bounds-checked
     v.push("cap_blist_remove");              // runtime function (capstan_rt.h): list operation, bounds-checked
     v.push("cap_blist_set");                 // runtime function (capstan_rt.h): list operation, bounds-checked
-    v.push("cap_blist_set_proved");          // runtime function (capstan_rt.h): list operation, bounds-checked
+    v.push("cap_blist_set_proved");          // runtime function (capstan_rt.h): UNCHECKED; the emitter uses it only where the range prover has discharged the check
     v.push("cap_boot_clock_now_ms");         // runtime function (capstan_rt.h): clock or deadline of a host capability
     v.push("cap_box_int");                   // runtime function (capstan_rt.h): allocation, collector root or value boxing
     v.push("cap_byte_buffer");               // runtime function (capstan_rt.h): byte-sequence operation, bounds-checked
@@ -837,7 +822,7 @@ List<string> c_vocab_rows() {
     v.push("cap_display_send");              // runtime function (capstan_rt.h): host capability operation; takes a handle and values
     v.push("cap_display_status");            // runtime function (capstan_rt.h): host capability operation; takes a handle and values
     v.push("cap_div");                       // runtime function (capstan_rt.h): checked integer arithmetic; operands are values
-    v.push("cap_div_proved");                // runtime function (capstan_rt.h): checked integer arithmetic; operands are values
+    v.push("cap_div_proved");                // runtime function (capstan_rt.h): UNCHECKED; the emitter uses it only where the range prover has discharged the check
     v.push("cap_escape_c");                  // runtime function (capstan_rt.h): encoder or validator; takes the value it encodes
     v.push("cap_escape_csv");                // runtime function (capstan_rt.h): encoder or validator; takes the value it encodes
     v.push("cap_escape_html");               // runtime function (capstan_rt.h): encoder or validator; takes the value it encodes
@@ -871,7 +856,7 @@ List<string> c_vocab_rows() {
     v.push("cap_join");                      // runtime function (capstan_rt.h): string operation
     v.push("cap_list_clear");                // runtime function (capstan_rt.h): list operation, bounds-checked
     v.push("cap_list_get");                  // runtime function (capstan_rt.h): list operation, bounds-checked
-    v.push("cap_list_get_proved");           // runtime function (capstan_rt.h): list operation, bounds-checked
+    v.push("cap_list_get_proved");           // runtime function (capstan_rt.h): UNCHECKED; the emitter uses it only where the range prover has discharged the check
     v.push("cap_list_insert");               // runtime function (capstan_rt.h): list operation, bounds-checked
     v.push("cap_list_new");                  // runtime function (capstan_rt.h): list operation, bounds-checked
     v.push("cap_list_pop_i");                // runtime function (capstan_rt.h): list operation, bounds-checked
@@ -880,7 +865,7 @@ List<string> c_vocab_rows() {
     v.push("cap_list_push");                 // runtime function (capstan_rt.h): list operation, bounds-checked
     v.push("cap_list_remove");               // runtime function (capstan_rt.h): list operation, bounds-checked
     v.push("cap_list_set");                  // runtime function (capstan_rt.h): list operation, bounds-checked
-    v.push("cap_list_set_proved");           // runtime function (capstan_rt.h): list operation, bounds-checked
+    v.push("cap_list_set_proved");           // runtime function (capstan_rt.h): UNCHECKED; the emitter uses it only where the range prover has discharged the check
     v.push("cap_list_sort_i");               // runtime function (capstan_rt.h): list operation, bounds-checked
     v.push("cap_list_sort_s");               // runtime function (capstan_rt.h): list operation, bounds-checked
     v.push("cap_map_get_i");                 // runtime function (capstan_rt.h): map operation
@@ -892,11 +877,11 @@ List<string> c_vocab_rows() {
     v.push("cap_map_remove");                // runtime function (capstan_rt.h): map operation
     v.push("cap_map_set");                   // runtime function (capstan_rt.h): map operation
     v.push("cap_mod");                       // runtime function (capstan_rt.h): checked integer arithmetic; operands are values
-    v.push("cap_mod_proved");                // runtime function (capstan_rt.h): checked integer arithmetic; operands are values
+    v.push("cap_mod_proved");                // runtime function (capstan_rt.h): UNCHECKED; the emitter uses it only where the range prover has discharged the check
     v.push("cap_mul");                       // runtime function (capstan_rt.h): checked integer arithmetic; operands are values
-    v.push("cap_mul_proved");                // runtime function (capstan_rt.h): checked integer arithmetic; operands are values
+    v.push("cap_mul_proved");                // runtime function (capstan_rt.h): UNCHECKED; the emitter uses it only where the range prover has discharged the check
     v.push("cap_neg");                       // runtime function (capstan_rt.h): checked integer arithmetic; operands are values
-    v.push("cap_neg_proved");                // runtime function (capstan_rt.h): checked integer arithmetic; operands are values
+    v.push("cap_neg_proved");                // runtime function (capstan_rt.h): UNCHECKED; the emitter uses it only where the range prover has discharged the check
     v.push("cap_net_status");                // runtime function (capstan_rt.h): host capability operation; takes a handle and values
     v.push("cap_os_random_bytes");           // runtime function (capstan_rt.h): Seachest or secret handling
     v.push("cap_panic");                     // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
@@ -908,7 +893,7 @@ List<string> c_vocab_rows() {
     v.push("cap_run");                       // runtime function (capstan_rt.h): demonstration sink stub: logs its arguments, runs no shell and no query
     v.push("cap_run_test");                  // runtime function (capstan_rt.h): test-mode driver
     v.push("cap_sar");                       // runtime function (capstan_rt.h): checked integer arithmetic; operands are values
-    v.push("cap_sar_proved");                // runtime function (capstan_rt.h): checked integer arithmetic; operands are values
+    v.push("cap_sar_proved");                // runtime function (capstan_rt.h): UNCHECKED; the emitter uses it only where the range prover has discharged the check
     v.push("cap_seachest_clock_ns");         // runtime function (capstan_rt.h): Seachest or secret handling
     v.push("cap_seachest_fail_closed");      // runtime function (capstan_rt.h): Seachest or secret handling
     v.push("cap_seachest_jitter_steps");     // runtime function (capstan_rt.h): Seachest or secret handling
@@ -917,20 +902,20 @@ List<string> c_vocab_rows() {
     v.push("cap_secret_env_bounded");        // runtime function (capstan_rt.h): Seachest or secret handling
     v.push("cap_secret_eq");                 // runtime function (capstan_rt.h): Seachest or secret handling
     v.push("cap_shl");                       // runtime function (capstan_rt.h): checked integer arithmetic; operands are values
-    v.push("cap_shl_proved");                // runtime function (capstan_rt.h): checked integer arithmetic; operands are values
+    v.push("cap_shl_proved");                // runtime function (capstan_rt.h): UNCHECKED; the emitter uses it only where the range prover has discharged the check
     v.push("cap_shm_create");                // runtime function (capstan_rt.h): host capability operation; takes a handle and values
     v.push("cap_shm_write_pixels");          // runtime function (capstan_rt.h): host capability operation; takes a handle and values
     v.push("cap_shr");                       // runtime function (capstan_rt.h): checked integer arithmetic; operands are values
-    v.push("cap_shr_proved");                // runtime function (capstan_rt.h): checked integer arithmetic; operands are values
+    v.push("cap_shr_proved");                // runtime function (capstan_rt.h): UNCHECKED; the emitter uses it only where the range prover has discharged the check
     v.push("cap_sql_query");                 // runtime function (capstan_rt.h): demonstration sink stub: logs its arguments, runs no shell and no query
     v.push("cap_stdout_write");              // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
     v.push("cap_str_at");                    // runtime function (capstan_rt.h): string operation
-    v.push("cap_str_at_proved");             // runtime function (capstan_rt.h): string operation
+    v.push("cap_str_at_proved");             // runtime function (capstan_rt.h): UNCHECKED; the emitter uses it only where the range prover has discharged the check
     v.push("cap_str_concat");                // runtime function (capstan_rt.h): string operation
     v.push("cap_str_eq");                    // runtime function (capstan_rt.h): string operation
     v.push("cap_str_slice");                 // runtime function (capstan_rt.h): string operation
     v.push("cap_sub");                       // runtime function (capstan_rt.h): checked integer arithmetic; operands are values
-    v.push("cap_sub_proved");                // runtime function (capstan_rt.h): checked integer arithmetic; operands are values
+    v.push("cap_sub_proved");                // runtime function (capstan_rt.h): UNCHECKED; the emitter uses it only where the range prover has discharged the check
     v.push("cap_taint_char");                // runtime function (capstan_rt.h): string operation
     v.push("cap_tcp_connect");               // runtime function (capstan_rt.h): host capability operation; takes a handle and values
     v.push("cap_tcp_receive");               // runtime function (capstan_rt.h): host capability operation; takes a handle and values
@@ -1306,10 +1291,10 @@ CLit c_lex(Checker c, string s) {
                         if (mn.at(mi) >= 'a' && mn.at(mi) <= 'z') { shape = false; }
                     }
                     if (shape && c_runtime_macro(mn) && mf == "") {
-                        mf = "holds #" + dn + " of '" + mn + "', which the C headers define (the runtime's header guards CAPSTAN_RT_H and CAPSTAN_GC_H)";
+                        mf = "holds #" + dn + " of '" + mn + "', which the C headers define or test (the runtime's header guards CAPSTAN_RT_H and CAPSTAN_GC_H, and its switch CAPSTAN_NET_IPV4, which only capstanc --net-ipv4 turns on, through the C compiler's command line)";
                     }
                     if (!shape) {
-                        f = "holds #" + dn + " of '" + mn + "'; a macro named in C source built as CSource is CAPSTAN_ followed by capital letters, digits and underscores (CAPSTAN_NET_IPV4), so that no c_ident() result, no keyword and no macro of the C headers is its name";
+                        f = "holds #" + dn + " of '" + mn + "'; a macro named in C source built as CSource is CAPSTAN_ followed by capital letters, digits and underscores (CAPSTAN_LIMIT), so that no c_ident() result, no keyword and no macro of the C headers is its name";
                     } else if (dn == "define" && dk < n && b[dk] == '(') {
                         f = "defines the function-like macro '" + mn + "'; its body would decide what C reads of every argument, in every piece that uses it, so C source built as CSource defines only object-like macros; write a function";
                     } else {
@@ -1400,7 +1385,7 @@ CLit c_lex(Checker c, string s) {
             mtoks += 1;
         }
         if (kind == CT_ID && mf == "" && c_runtime_macro(w)) {
-            mf = "names '" + w + "', a macro of the C headers (the runtime's own header guard, which is empty), which C replaces with nothing: between two '[' it makes '[['";
+            mf = "names '" + w + "', a macro of the C headers (the runtime's own header guard, which is empty, or its switch CAPSTAN_NET_IPV4): C replaces a guard with nothing, and between two '[' it makes '[['";
         } else if (kind == CT_ID && r.vocab == "" && !c_name_ok(c, w)) {
             r.vocab = w;
         }
@@ -3922,7 +3907,7 @@ string c_prefix_fault(string p, bool numbered) {
     int n = p.len();
     // A macro that fixed text defines is named CAPSTAN_ and capitals, digits and underscores
     // (c_lex), and no prefix begins that way, so no c_ident() result is the name of one.
-    if (n >= 8 && p.slice(0, 8) == "CAPSTAN_") { return "may not begin with CAPSTAN_: those names are the macros that C source built as CSource may define (#define CAPSTAN_NET_IPV4 1), and no c_ident() result may be the name of one"; }
+    if (n >= 8 && p.slice(0, 8) == "CAPSTAN_") { return "may not begin with CAPSTAN_: those names are the macros that C source built as CSource may define (#define CAPSTAN_LIMIT 10), and no c_ident() result may be the name of one"; }
     if (numbered) {
         // The whole name is the prefix and decimal digits. It begins with a letter, or with an
         // underscore and a lowercase letter (reserved at file scope only, C11 7.1.3; `__` and

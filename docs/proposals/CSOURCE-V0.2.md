@@ -438,7 +438,7 @@ refuses only what it lists, so anything it lacks is allowed:
 **Decisions (David, 10 December 2026).**
 
 1. *CSource names only a positive vocabulary.* Every identifier in fixed text is one of three
-   kinds: a word of the C vocabulary, `c_vocab_rows()` in `compiler/checker.cap` (238 words,
+   kinds: a word of the C vocabulary, `c_vocab_rows()` in `compiler/checker.cap` (238 words, 219 since review rv17 dropped the keywords the emitter does not write;
    each with a one-line reason: the C11 keywords, `__auto_type`, `int64_t`, the runtime's types
    and the 174 runtime functions the emitter calls, the macros `NULL`, `bool`, `true`, `false`,
    `INT64_C`, `INT64_MIN`, `stdout`, `main`, `CAP_LIT`, the function `fflush`, and the ten names
@@ -506,3 +506,72 @@ that each still fails only for its own reason.
 word); a host where the check says NOT CHECKED; and what a listed function does with the values it
 is given (a listed runtime function called with the wrong arguments is a wrong program, not a
 changed token structure).
+
+## 10. After review rv17: generated C that does what the source language forbids (options, for David)
+
+Review rv17 found the token structure held under every attack, and one finding that is not about
+tokens. With only listed words and keywords, a program that writes C can still let data choose
+*values* in places where the source language would never allow it:
+`cap_write_file(CAP_LIT(c_string(t), INT64_C(c_digits(m))), ...)` writes a path the data names
+(path traversal) and gives `CAP_LIT` a length the data names (an out-of-bounds read);
+`cv_b[(" + c_digits(n) + ")] = 1` writes out of bounds; `((void (*)(void))(" + c_digits(n) + "))()`
+lets the data choose a jump target with keywords alone. The vocabulary also lists words that make
+authority or skip checks because the emitter needs them: `cap_write_file`, `cap_read_file_max`,
+`cap_workspace_*`, `cap_host_directory`, `cap_dir_*`, `cap_host_tcp`/`udp`(`4`), `cap_tcp_connect`,
+`cap_udp_open`, `cap_secret_env_bounded`, `cap_seachest_unsealed`, `cap_seachest_process_flags`,
+`cap_exit`, every `*_proved` variant (which checks nothing), `CAP_LIT`, `cap_alloc`, `cap_vp`,
+`cap_gc_root`, and the writable globals `cap_argc`, `cap_argv`, `cap_files`. The same review found
+that fixed text could `#define CAPSTAN_NET_IPV4 1` and turn on IPv4, which Schooner forbids
+(fixed below, L1). In each case the C is a valid program built from allowed tokens: what is wrong is
+what it means. No rule about tokens can see that.
+
+**(A) Only the compiler writes C.** `CSource`, its constructors and `write_c_file()` become a
+privilege of the compiler's own modules (`compiler/`, as Seachest's internals are a privilege of
+`lib/seachest/`; `path_in_seachest` and `seachest_internals_granted` in the checker are the
+pattern), or of a build that passes a capability flag, as `--seachest-tests` does. An ordinary
+program cannot write C at all, so none of the shapes above can be written by one. The compiler is
+then the one program whose generated C must be right, which is already its obligation: the
+vocabulary is, by construction, exactly the words `compiler/codegen.cap` writes (section 9). The
+token rules stay as a defence in depth for the emitter itself.
+*Cost, measured on 79ffcb6c:* outside `compiler/`, the programs that use `CSource` are tests only:
+7 accept programs, 294 reject programs and 3 runtime programs, and the programs
+`tests/unit/csource_tokens.py` generates (its driver, 154 refusal attempts, about 20 accepted
+shapes, and 3,000 random functions a run). No program in `lib/`, `tools/`, `examples/`, `bench/` or
+`verification/` uses it (`lib/native/rt.cap` implements the constructors, which is the runtime, not
+a user). With a test flag (for example `--csource-tests`, which the tests pass as Seachest's tests
+pass `--seachest-tests`) none of them breaks; without one all of them do, and the reject programs
+would be refused for the privilege instead of their own reasons. The spec moves `CSource` out of
+the user-facing types (`docs/SPEC.md` rows `CSource`, `CChunk`, `write_c_file`, `c_ident`,
+`c_digits`, `c_string`) and into the compiler's internals.
+
+**(B) A semantic rule about where data may stand, and no authority-minting words.** The checker
+would have to know, for C, that a constructor result is never an index, a size, a length, an
+address, a pointer converted to a function, or a path; that is, it would have to type the C it
+reads, through casts, macros and the runtime's signatures. And the words cannot simply be removed:
+the emitter writes `cap_write_file`, the `*_proved` variants, `CAP_LIT` with its length and the
+rest, because the program it compiles asked for them and the checker of *that* program already
+authorised them. The emitter's own output also puts `c_digits()` results in index, length and
+argument positions (`[(" + c_digits(3) + ")]`, `CAP_LIT(..., c_digits(n))`). So B either breaks the
+emitter or needs exemptions for it, which is A with more rules. It is the largest change and the
+least certain to be complete: each review round has found a shape the previous rules did not name.
+
+**(C) Generated-C behaviour is out of scope.** The promise stays what section 8 says: data is one
+whole token. What the C means is the writer's responsibility, as it is for a program that writes a
+file another program executes. Cost: nothing to build. But a Capstan program could then produce,
+from data, a C program with exactly the vulnerabilities Capstan exists to make inexpressible, and
+"vulnerabilities must be inexpressible" would hold for Capstan programs and not for the C they are
+allowed to write.
+
+**Recommendation: A, with a test flag.** The only program that needs to write C is the compiler,
+and the vocabulary already is the compiler's vocabulary. A removes the class rather than its
+instances, costs no test (with the flag), and leaves the token rules of sections 7 to 9 in place
+for the emitter. C is honest but gives up the governing rule for one sink; B is the most work and
+still needs A for the emitter.
+
+**L1 meanwhile.** The runtime's switch `CAPSTAN_NET_IPV4` is one of its own CAPSTAN_ names now
+(`C_RUNTIME_MACROS`, with the header guards): fixed text may not name, `#define` or `#undef` it.
+Because nothing in C text can tell the emitter from any other program that writes C (the point of
+A), the emitter no longer writes the `#define` either: `capstanc --net-ipv4` writes a comment, and
+the C compiler is given `-DCAPSTAN_NET_IPV4=1` (`tests/net/` does). Without it the IPv4 calls do
+not exist and the program does not compile, so the switch fails closed. Under A the emitter could
+write the `#define` again.

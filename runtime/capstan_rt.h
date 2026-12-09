@@ -3048,8 +3048,9 @@ static CapHost *cap_host_tcp(CapStr *address, int64_t port, int64_t max_bytes, i
     return cap_net_issue6(CAP_HK_TCP_AUTH, address, port, max_bytes, max_live, reach);
 }
 
-/* IPv4 exists only in a build that asks for it (capstanc --net-ipv4, which
-   defines CAPSTAN_NET_IPV4 in the generated C): Schooner allows no IPv4 in any
+/* IPv4 exists only in a build that asks for it (capstanc --net-ipv4, after which
+   the C compiler is given -DCAPSTAN_NET_IPV4=1; C source built as CSource may not
+   define it): Schooner allows no IPv4 in any
    form (David, 7 December 2026), and IPv4 is kept only as Aldis's opt-in outer
    transport on stock phones. Without it, nothing below exists, and no other code
    here names AF_INET: every socket's family comes from its authority. */

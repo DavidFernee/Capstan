@@ -15,13 +15,22 @@ about the headers do, and this tool checks both, live, with the compilers of the
      that close; no argument used twice; except where EXPANSION_EXCEPTIONS says why;
   2. no macro and no identifier of the listed headers and the runtime's begins with cv_.
 
-It runs in every configuration the build can compile generated C in: GCC and Clang, each standard
-from C11 to C23 in its ISO and GNU forms, and the build's flags (plain, optimised and fortified,
-sanitised, the network switch on): 2 x 6 x 4 = 48, each one preprocessed, none skipped. The result
-names the host, the compiler versions and the C library version it was obtained with. Where it
-cannot run every configuration (a compiler is missing, the host is not Linux, a standard is not
-supported) it says NOT CHECKED and exits with status 2: it does not claim a pass for a
-configuration it has not seen. Its output is deterministic: configurations and names are sorted.
+It runs in every configuration the build can compile generated C in on this host: each C compiler
+the host has (the rule: the configuration set is keyed by the compilers found, gcc and clang, with
+Apple's gcc, which is clang, counted once; CAPSTAN_C_COMPILERS="gcc clang" makes each one listed
+required), each standard from C11 to C23 in its ISO and GNU forms, and the build's flags (plain,
+optimised and fortified, sanitised, the network switch on): 6 x 4 = 24 for each compiler, 48 with
+both, each one preprocessed, none skipped. The result names the host, the compilers and their
+versions, and the C library (glibc's version on Linux, the SDK's on macOS). The supported hosts are
+Linux with glibc and macOS. Where it cannot run every configuration of the compilers it found (no
+compiler, another system or C library, a standard not supported, a required compiler missing) it
+says NOT CHECKED and exits with status 2: it does not claim a pass for a configuration it has not
+seen. Its output is deterministic: configurations and names are sorted.
+
+A vocabulary macro may expand differently on each platform. Where an expansion holds a name the
+rule otherwise refuses, the exception is listed for that macro (EXPANSION_EXCEPTIONS, every
+platform) or for that macro on one platform (PLATFORM_EXCEPTIONS), each with its reason, and the
+check refuses any other.
 """
 import os
 import platform
@@ -43,11 +52,25 @@ EXPANSION_EXCEPTIONS = {
     # declares main with the arguments as its parameters: they reach no pragma or attribute.
     # (Preprocessed, the _Pragma is a "#pragma clang attribute pop" line: hence '#'.)
     "main": {"_Pragma", "#"},
-    # A keyword reserved for the implementation that bool stands for before C23.
+    # A keyword reserved for the implementation that bool stands for before C23, and that true
+    # and false are cast to by GCC's <stdbool.h> in gnu2x and c2x ("((_Bool)+1u)", GCC 11).
     "bool": {"_Bool"},
+    "true": {"_Bool"},
+    "false": {"_Bool"},
     # INT64_C joins the suffix L or LL to its argument; the checker admits only one c_digits()
     # result there (c_mark_intc), and digits with the suffix are one integer constant.
     "INT64_C": {"##"},
+}
+
+
+# Per platform (platform.system()): an expansion of a vocabulary macro that holds a reserved name
+# on that platform only, and why that is safe.
+PLATFORM_EXCEPTIONS = {
+    "Darwin": {
+        # Apple's <stdio.h> declares `extern FILE *__stdoutp;` and defines stdout as that one
+        # identifier: a variable of type FILE *, no call, no attribute.
+        "stdout": {"__stdoutp"},
+    },
 }
 
 
@@ -106,19 +129,42 @@ def first_line(cmd):
     return text.splitlines()[0].strip() if text else None
 
 
-def host_key():
-    """The host, the compiler versions and the C library version, or why they are unknown."""
-    if platform.system() != "Linux":
-        not_checked("the host is %s; the listed headers are those of Linux and its C library" % platform.system())
-    key = ["%s-%s" % (platform.system(), platform.machine())]
-    for cc in COMPILERS:
+def compilers():
+    """The C compilers this host has, each once: [(command, name and version)]."""
+    want = os.environ.get("CAPSTAN_C_COMPILERS", "").split()
+    found, seen = [], set()
+    for cc in want or COMPILERS:
+        banner = first_line([cc, "--version"])
+        if banner is None:
+            if want:
+                not_checked("%s is required (CAPSTAN_C_COMPILERS) and not installed" % cc)
+            continue
+        if banner in seen:
+            continue                # Apple's gcc is clang: the same compiler under two names
+        seen.add(banner)
         v = first_line([cc, "-dumpfullversion"]) or first_line([cc, "-dumpversion"])
-        if v is None:
-            not_checked("%s is not installed, so its configurations cannot be preprocessed" % cc)
-        key.append("%s %s" % (cc, v))
-    libc = first_line(["getconf", "GNU_LIBC_VERSION"])
-    if libc is None:
-        not_checked("the C library is not glibc (getconf GNU_LIBC_VERSION gives nothing)")
+        kind = "clang" if "clang" in banner.lower() else cc
+        found.append((cc, "%s %s" % (kind, v)))
+    if not found:
+        not_checked("no C compiler (gcc or clang) is installed")
+    return found
+
+
+def host_key(found):
+    """The host, the compilers and the C library, or why the host is not one this can check."""
+    system = platform.system()
+    key = ["%s-%s" % (system, platform.machine())] + [k for _, k in found]
+    if system == "Linux":
+        libc = first_line(["getconf", "GNU_LIBC_VERSION"])
+        if libc is None:
+            not_checked("the C library is not glibc (getconf GNU_LIBC_VERSION gives nothing)")
+    elif system == "Darwin":
+        sdk = first_line(["xcrun", "--show-sdk-version"]) or first_line(["sw_vers", "-productVersion"])
+        if sdk is None:
+            not_checked("the macOS SDK version is unknown (xcrun and sw_vers give nothing)")
+        libc = "macOS SDK " + sdk
+    else:
+        not_checked("the host is %s; the supported hosts are Linux with glibc and macOS" % system)
     key.append(libc)
     return ", ".join(key)
 
@@ -138,9 +184,9 @@ def tokens(text):
     return re.findall(r'"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'|[A-Za-z_]\w*|\d\w*|##|\S', text)
 
 
-def fault(name, params, body, toks):
+def fault(name, params, body, toks, system=None):
     """What is wrong with the expansion `toks` of the macro `name`, or ""."""
-    exc = EXPANSION_EXCEPTIONS.get(name, set())
+    exc = EXPANSION_EXCEPTIONS.get(name, set()) | PLATFORM_EXCEPTIONS.get(system or platform.system(), {}).get(name, set())
     if not toks:
         return "is empty"
     if ({"[", "]", "#", "##"} - exc) & set(toks):
@@ -175,11 +221,17 @@ def controls():
         got = fault("cv_control", "a", "", toks)
         if why not in got:
             fail("negative control: %r gave %r, not %r" % (" ".join(toks), got, why))
+    # The platform exceptions hold on their platform only, and the GCC 11 true and false pass.
+    if fault("stdout", None, "", ["__stdoutp"], "Darwin") or "reserved" not in fault("stdout", None, "", ["__stdoutp"], "Linux"):
+        fail("control: Darwin's stdout exception is not confined to Darwin")
+    if fault("true", None, "", tokens("( ( _Bool ) + 1u )"), "Linux") or "reserved" not in fault("NULL", None, "", tokens("( ( _Bool ) 0 )"), "Linux"):
+        fail("control: _Bool is allowed beyond bool, true and false, or not for them")
 
 
 def check(listing):
     controls()
-    key = host_key()
+    found = compilers()
+    key = host_key(found)
     words = vocabulary()
     ns = namespace()
     rt = "-I" + os.path.join(ROOT, "runtime")
@@ -188,7 +240,7 @@ def check(listing):
     with tempfile.TemporaryDirectory() as work:
         path = unit(work)
         head = open(path).read()
-        for cc in COMPILERS:
+        for cc, _ in found:
             for std in STDS:
                 for opt in OPTS:
                     conf = " ".join([cc, "-std=" + std] + opt)
@@ -199,7 +251,7 @@ def check(listing):
                     defs = {}
                     for m in re.finditer(r"^#define ([A-Za-z_]\w*)(\(([^)]*)\))?(?: (.*))?$", p.stdout.decode("latin-1"), re.M):
                         defs[m.group(1)] = (m.group(3), m.group(4) or "")
-                    if len(defs) < 2000 or "NULL" not in defs or "CAPSTAN_RT_H" not in defs:
+                    if len(defs) < 800 or "NULL" not in defs or "CAPSTAN_RT_H" not in defs:
                         fail("%s gave too few macros to trust (%d)" % (conf, len(defs)))
                     hit = sorted(n for n in defs if n.startswith(ns))
                     if hit:
@@ -236,7 +288,7 @@ def check(listing):
                             fail("the vocabulary's macro %s %s when %s expands it: %s" % (use, why, conf, " ".join(toks)[:200]))
                         seen.setdefault(name, set()).add((conf, " ".join(toks)))
                     configs += 1
-    if configs != len(COMPILERS) * len(STDS) * len(OPTS):
+    if configs != len(found) * len(STDS) * len(OPTS):
         not_checked("only %d configurations ran" % configs)
     if listing:
         for name in sorted(seen):

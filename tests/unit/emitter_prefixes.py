@@ -53,7 +53,7 @@ NUMBERED = {
 # 10 December 2026), and the runtime's own CAPSTAN_ macros (C_RUNTIME_MACROS), which fixed text
 # may not name. Written here again, not read from the checker.
 NAMESPACE = "cv_"
-RUNTIME_CAPSTAN = {"CAPSTAN_RT_H", "CAPSTAN_GC_H"}
+RUNTIME_CAPSTAN = {"CAPSTAN_RT_H", "CAPSTAN_GC_H", "CAPSTAN_NET_IPV4"}
 
 
 def main():
@@ -106,11 +106,17 @@ def main():
     raw = "".join(open(os.path.join(ROOT, "runtime", h)).read() for h in sorted(os.listdir(os.path.join(ROOT, "runtime"))) if h.endswith(".h"))
     if re.search(r"\b" + NAMESPACE, raw):
         fails.append("the runtime's header source holds a name in the namespace %s" % NAMESPACE)
-    # The runtime's own CAPSTAN_ macros are exactly the listed ones; the checker's list must match
-    # (a CAPSTAN_ name the runtime defines and fixed text could name or #define again).
-    defined = set(re.findall(r"^\s*#\s*define\s+(CAPSTAN_\w+)", raw, re.M))
-    if defined != RUNTIME_CAPSTAN:
-        fails.append("the runtime's headers #define %s, not the listed CAPSTAN_ macros %s" % (sorted(defined), sorted(RUNTIME_CAPSTAN)))
+    # The runtime's own CAPSTAN_ names are exactly the listed ones; the checker's list must match.
+    # They are every CAPSTAN_ name the headers #define, #undef or test on a directive's line
+    # (#if, #ifdef, #ifndef, #elif, defined(...)): a switch fixed text could #define would turn
+    # on what the build did not ask for (CAPSTAN_NET_IPV4, review rv17).
+    lines = re.findall(r"^[ \t]*#[ \t]*(define|undef|if|ifdef|ifndef|elif|elifdef|elifndef)\b([^\n]*)", raw, re.M)
+    capstan_names = set()
+    for kind, rest in lines:
+        names = re.findall(r"\bCAPSTAN_\w+", rest)
+        capstan_names |= set(names[:1]) if kind in ("define", "undef") else set(names)
+    if capstan_names != RUNTIME_CAPSTAN:
+        fails.append("the runtime's headers define or test %s, not the listed CAPSTAN_ names %s" % (sorted(capstan_names), sorted(RUNTIME_CAPSTAN)))
     chk = re.search(r'const string C_RUNTIME_MACROS = "([^"]*)";', open(os.path.join(ROOT, "compiler", "checker.cap")).read())
     if not chk or set(chk.group(1).split()) != RUNTIME_CAPSTAN:
         fails.append("C_RUNTIME_MACROS in compiler/checker.cap is not %s" % sorted(RUNTIME_CAPSTAN))

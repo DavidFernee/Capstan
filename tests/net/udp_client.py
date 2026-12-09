@@ -34,7 +34,8 @@ def build(capstanc, cc, cflags, tmp, src, name, extra=()):
     r = run([capstanc, "build", "--strict", *extra, "-o", c] + LIBS + [src])
     if r.returncode != 0:
         sys.exit(f"{name} does not compile:\n{r.stdout}{r.stderr}")
-    r = run([cc] + cflags + ["-I", os.path.join(ROOT, "runtime"), c, "-o", exe])
+    v4 = ["-DCAPSTAN_NET_IPV4=1"] if "--net-ipv4" in extra else []      # the switch is not in the C text
+    r = run([cc] + cflags + v4 + ["-I", os.path.join(ROOT, "runtime"), c, "-o", exe])
     if r.returncode != 0:
         sys.exit(f"{name}: C compiler failed:\n{r.stderr}")
     out = [exe]
@@ -47,7 +48,7 @@ def build(capstanc, cc, cflags, tmp, src, name, extra=()):
         if ("--net-ipv4" in extra) != ("rt_net4_host_udp" in open(sym).read()):
             sys.exit(f"{name}: the native IPv4 family is {'missing' if extra else 'present'}")
         out.append(nexe)
-    pre = run([cc, "-E", "-I", os.path.join(ROOT, "runtime"), c])
+    pre = run([cc, "-E"] + v4 + ["-I", os.path.join(ROOT, "runtime"), c])
     if ("--net-ipv4" in extra) != ("cap_host_udp4" in pre.stdout):
         sys.exit(f"{name}: the C runtime's IPv4 family is {'missing' if extra else 'present'}")
     return out

@@ -36,9 +36,9 @@ write_c_file(). For each implementation:
              prefix of a keyword that ends in an underscore), not copied from the checker, and
              `capstanc check` must refuse each of them; every prefix outside the namespace cv_
              is refused for that, and prefixes in it are accepted.
-  vocabulary the model of fixed text holds its own copy of the C vocabulary (M_VOCAB), written
-             here and not read from the checker: a word one lists and the other does not shows
-             as a disagreement on random pieces.
+  vocabulary the model's C vocabulary (M_VOCAB) is derived from the emitter's source
+             (compiler/codegen.cap), not read from the checker, and must equal the checker's
+             c_vocab_rows() both ways: no word the emitter never writes, none it writes missing.
 
   joins      (docs/proposals/CSOURCE-V0.2.md) COUNT random functions that build C source from
              constructor results, fixed fragments (separators, and letters, digits, dots, signs,
@@ -496,36 +496,59 @@ M_PLAIN = set("__auto_type _Bool _Noreturn __int128 __func__".split())
 M_STEER = set("asm __asm __asm__ _Pragma __pragma __attribute__ __attribute __declspec".split())
 M_NEVER = set("import module export __has_include __has_include_next __has_embed".split())
 M_DIRECTIVES = {"error"}
-# The C vocabulary (docs/SPEC.md, "Fixed text of C source"; David, 10 December 2026), written
-# here again from the rule's text and not read from the checker, so that a word the checker lists
-# and this model does not (or the other way round) shows up as a disagreement on random pieces.
-M_VOCAB = set("""auto break case char const continue default do double else enum extern float for goto if
-    inline int long register restrict return short signed sizeof static struct switch typedef union unsigned
-    void volatile while __auto_type NULL bool true false INT64_C INT64_MIN int64_t stdout fflush main CAP_LIT
-    CAP_UNSUPPORTED_OPERATOR CapStr CapList CapMap CapBList CapByteBuf CapGrant CapHost argc argv r i p x len
-    tag args recheck""".split())
-# The runtime's functions the emitter calls: every one the emitter's fixed text names.
-M_VOCAB |= set("cap_" + w for w in """add add_proved alloc arg_nat argc args_bounded argv assert bbuf_append bbuf_at
-    bbuf_freeze bbuf_len bbuf_push bbuf_set blist_clear blist_get blist_get_proved blist_insert blist_new blist_pop
-    blist_push blist_remove blist_set blist_set_proved boot_clock_now_ms box_int byte_buffer bytes_at bytes_eq
-    bytes_len bytes_of_list bytes_of_text bytes_slice c_digits c_ident c_string char_str clock_now_ms deadline_after
-    deadline_left_ms dir_create dir_error dir_list dir_make dir_read dir_remove dir_sub dir_write display_expect_fd
-    display_read_fd display_receive display_send display_status div div_proved escape_c escape_csv escape_html
-    escape_json escape_log exit file_names files flush gc_init gc_root grant_bind grant_check grant_new
-    grant_policy_check grant_recheck host_boot_clock host_clock host_close host_directory host_display host_shm
-    host_stdout host_tcp host_tcp4 host_udp host_udp4 host_wall_clock init_globals int_to_str join list_clear
-    list_get list_get_proved list_insert list_new list_pop_i list_pop_p list_pop_peek_i list_push list_remove
-    list_set list_set_proved list_sort_i list_sort_s map_get_i map_get_p map_has map_keys map_new map_peek_i
-    map_remove map_set mod mod_proved mul mul_proved neg neg_proved net_status os_random_bytes panic print println
-    read_bytes read_file_max read_line_max run run_test sar sar_proved seachest_clock_ns seachest_fail_closed
-    seachest_jitter_steps seachest_process_flags seachest_unsealed secret_env_bounded secret_eq shl shl_proved
-    shm_create shm_write_pixels shr shr_proved sql_query stdout_write str_at str_at_proved str_concat str_eq
-    str_slice sub sub_proved taint_char tcp_connect tcp_receive tcp_send test_summary text_of_bytes udp_open
-    udp_receive udp_send unreachable url validate_ident validate_int validate_path validate_range vi vp
-    wall_clock_read workspace_close workspace_open workspace_read_file wrapping_add wrapping_mul wrapping_shl
-    wrapping_sub write_file""".split())
+# The C vocabulary (docs/SPEC.md, "Fixed text of C source"; David, 10 December 2026) is, by its
+# definition, the words the emitter writes in fixed text. The model derives it from the emitter's
+# source, compiler/codegen.cap, not from the checker's list: every string literal there that is C
+# source (not one compared with ==, not one in a function that returns a string or prints, not
+# the name argument of c_ident()) is read as C, comments, literals and the directive word left
+# out, and its identifiers that are not cv_ or CAPSTAN_ names are the vocabulary. check_vocabulary()
+# then fails if the checker's c_vocab_rows() lists a word the emitter never writes, or misses one.
+def emitted_words():
+    src = re.sub(r"//[^\n]*", "", open(os.path.join(ROOT, "compiler", "codegen.cap")).read())
+    fns = [(m.start(), re.sub(r"^export ", "", m.group(1))) for m in re.finditer(r"^([A-Za-z][\w<>?, ]*?) \w+\(", src, re.M)]
+    words = set()
+    for m in re.finditer(r'"((?:[^"\\\n]|\\.)*)"', src):
+        rtype = None
+        for at, t in fns:
+            if at <= m.start():
+                rtype = t
+        if rtype in ("string", "List<string>"):
+            continue
+        before, after = src[max(0, m.start() - 4):m.start()], src[m.end():m.end() + 4]
+        if re.search(r"[=!]=\s*$", before) or re.match(r"\s*[=!]=", after):
+            continue
+        ls = src.rfind("\n", 0, m.start())
+        if re.search(r"\bprint(ln)?\(", src[ls:m.start()]):
+            continue
+        k = src.rfind("c_ident(", ls, m.start())
+        if k >= 0 and src[k + 8:m.start()].count("(") >= src[k + 8:m.start()].count(")"):
+            continue
+        t = bytes(m.group(1), "latin-1").decode("unicode_escape")
+        t = re.sub(r"/\*.*?\*/", " ", t)
+        t = re.sub(r'"(?:[^"\\\n]|\\.)*"|\'(?:[^\'\\\n]|\\.)*\'', " ", t)
+        t = re.sub(r"^\s*#\s*(include|define|undef|line|error)\b", "", t)
+        words |= {w for w in re.findall(r"(?<![0-9A-Za-z_])[A-Za-z_]\w*", t) if not w.startswith(("cv_", "CAPSTAN_"))}
+    return words
+
+
+M_VOCAB = emitted_words()
+
+
+def check_vocabulary():
+    """The checker's vocabulary is exactly the words the emitter writes."""
+    src = open(os.path.join(ROOT, "compiler", "checker.cap")).read()
+    listed = set(re.findall(r'v\.push\("(\w+)"\);', src[src.index("// ---- C vocabulary of CSource"):src.index("// ---- end of the C vocabulary")]))
+    if len(M_VOCAB) < 150:
+        fail("vocabulary: only %d words derived from compiler/codegen.cap: the derivation is broken" % len(M_VOCAB))
+    if listed - M_VOCAB:
+        fail("vocabulary: c_vocab_rows() lists words the emitter never writes: %s" % sorted(listed - M_VOCAB))
+    if M_VOCAB - listed:
+        fail("vocabulary: the emitter writes words c_vocab_rows() does not list: %s" % sorted(M_VOCAB - listed))
+    return len(M_VOCAB)
+
+
 M_NAMESPACE = "cv_"
-M_RUNTIME = {"CAPSTAN_RT_H", "CAPSTAN_GC_H"}      # the runtime's own CAPSTAN_ macros, its empty header guards
+M_RUNTIME = {"CAPSTAN_RT_H", "CAPSTAN_GC_H", "CAPSTAN_NET_IPV4"}      # the runtime's own CAPSTAN_ names: its empty header guards and the switch it tests
 
 
 def m_macro(word):
@@ -673,7 +696,7 @@ M_FRAGMENTS = [b"x", b"asm", b"__asm__", b"_Pragma", b"assert", b"INT64_C", b"L"
                b"#if ", b"#endif\n", b"#else\n", b"#pragma ", b"#line ", b"#error ", b"include", b"define", b"<stdio.h>", b"\"capstan_rt.h\"",
                b"__has_include", b"defined", b"\xc3\xa9", b"\r", b"->", b"...", b"<<=", b"==", b"u", b"U", b"\"\\\"\"", b"'\\''", b"(x)", b"((x))",
                b"#if 0\n", b"#error x\n", b"#define CAPSTAN_L [\n", b"#define CAPSTAN_P (\n", b"#define CAPSTAN_P (x)\n", b"#define CAPSTAN_Q )\n", b"#undef CAPSTAN_X x\n", b"#undef CAPSTAN_X /* c */\n",
-               b"CAPSTAN_RT_H", b"NULL", b"__THROW", b"printf", b"CAP_UNLIKELY", b"cv_x", b"system", b"CAPSTAN_GC_H", b"cap_add", b"int64_t", b"Cv_x", b"stdout", b"#define CAPSTAN_E\n", b"#define CAPSTAN_S \"s\"\n"]
+               b"CAPSTAN_RT_H", b"NULL", b"__THROW", b"printf", b"CAP_UNLIKELY", b"cv_x", b"system", b"CAPSTAN_GC_H", b"#define CAPSTAN_NET_IPV4 1\n", b"CAPSTAN_NET_IPV4", b"cap_add", b"int64_t", b"Cv_x", b"stdout", b"#define CAPSTAN_E\n", b"#define CAPSTAN_S \"s\"\n"]
 
 
 def check_fixed_model(capstanc, work, r, count):
@@ -1111,6 +1134,8 @@ MUST_REFUSE = [
     ("a c_ident() prefix outside the namespace: sigcontext_", "return c_ident(\"sigcontext_\", s) + \" = 1;\";"),
     ("a numbered name outside the namespace", "return c_ident(\"u_\", int_to_str(1)) + \" = 1;\";"),
     ("a definition of the runtime's other guard", "return \"#define CAPSTAN_GC_H 1\\n\" + s2;"),
+    ("a definition of the runtime's IPv4 switch", "return \"#define CAPSTAN_NET_IPV4 1\\n#include \\\"capstan_rt.h\\\"\\n\" + s2;"),
+    ("the runtime's IPv4 switch undefined", "return \"#undef CAPSTAN_NET_IPV4\\n\" + s2;"),
     ("a macro that closes a parenthesis", "return \"#define CAPSTAN_C )\\nint cv_a = (\" + c_digits(1) + \" CAPSTAN_C;\\n\";"),
 ]
 MUST_REFUSE_CONST = "CSource f(const string p) { return p + c_digits(17); }"
@@ -1279,7 +1304,7 @@ def main():
     seed = int(args[2]) if len(args) > 2 else 1
     r = random.Random(seed)
     work = tempfile.mkdtemp()
-    joined = (0, 0, 0)
+    joined, vocab = (0, 0, 0), 0
     try:
         impls = build_impls(capstanc, work, native_rt)
         compilers = c_compilers(work)
@@ -1414,15 +1439,16 @@ def main():
         if subprocess.run([capstanc, "check", cap], capture_output=True).returncode != 0:
             fail("namespace: a prefix in cv_ is refused")
 
+        vocab = check_vocabulary()
         # ---- joins: what the checker accepts, an independent tokeniser reads token by token ----
         joined = check_joins(capstanc, work, r, max(count, 300))
         # ---- fixed text: the checker's lexer against the model of the rule ----
         lexed = check_fixed_model(capstanc, work, r, max(count, 300))
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    print("CSource tokens: %d strings, %d names and %d numbers agree on %s and the model, compile as one token each under %d compiler settings; %d hostile values stop; %d keyword prefixes refused; joins: %d gluing attempts refused, %d of %d random functions accepted, %d of them read token by token; fixed text: %d pieces and joins agree with the model (%d accepted)%s"
+    print("CSource tokens: %d strings, %d names and %d numbers agree on %s and the model, compile as one token each under %d compiler settings; %d hostile values stop; %d keyword prefixes refused; joins: %d gluing attempts refused, %d of %d random functions accepted, %d of them read token by token; fixed text: %d pieces and joins agree with the model (%d accepted); vocabulary: the %d words the emitter writes, no more%s"
           % (len(strings), len(names) * len(PREFIX), len(nums), ", ".join(im.name for im in impls), len(compilers), stops, len(derived),
-             len(MUST_REFUSE) + 1, joined[0], max(count, 300), joined[1], lexed[0], lexed[1],
+             len(MUST_REFUSE) + 1, joined[0], max(count, 300), joined[1], lexed[0], lexed[1], vocab,
              "" if not fails else "; %d FAILURES" % len(fails)))
     sys.exit(1 if fails else 0)
 
