@@ -8,12 +8,14 @@
   takes 43% fewer instructions when built natively (58.2e9 to 33.2e9) and 11% fewer when built
   through C (7.83e9 to 7.00e9); `bench/alloc.cap` takes half as many natively. Every check, the heap
   limit, the zeroing of fresh and freed memory, `CAPSTAN_GC_VERIFY` and `CAPSTAN_GC_STRESS` are as
-  before; the machine code `compiler/native.cap` emits is unchanged. After review: a page-table
-  entry without a base stops a collection again (the C runtime's marking stepped over one; the
-  table is now checked entry by entry once a collection), a group of small blocks is cut only for
-  a size that can stand as a free block, and `tests/native/checked_collector.py` plants twelve
-  more collector faults, one for each check the marking loop, the sweep's linking of dead runs and
-  the group refill make, each of which must stop the program.
+  before; the machine code `compiler/native.cap` emits is unchanged. After review: a page table
+  the C runtime's marking would misread stops a collection (an entry without a base, a base that
+  is not the start of a page, a page out of reach of a probe from its slot, a table and a page
+  list that do not name the same pages; all checked once a collection, before marking), a group
+  of small blocks is cut only for a size that can stand as a free block, the native sweep refuses
+  a block smaller than `RT_MIN_BLOCK` where it first reads it, and
+  `tests/native/checked_collector.py` plants thirteen more collector faults, one for each check
+  the marking loop, the sweep and the group refill make, each of which must stop the program.
 - Runtimes: `Map.remove` is no longer linear in the largest size the map has had (CWE-407). The
   index never shrank and each compaction cleared all of it, so in a map emptied of 200,000 keys
   every set-and-remove pair cost a pass over a 4 MiB index. Compaction now keeps a prefix of the
