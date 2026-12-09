@@ -1258,6 +1258,9 @@ static void trigger_page_table_insert(void) {
     cap_gc_ptab_insert(&pg);
 }
 static void trigger_page_lookup(void) { (void)cap_gc_page_of((uintptr_t)0x50000); }
+/* What a collection checks of the page table before marking, which then looks pages up
+   without checking them again (cap_gc_page_marking). */
+static void trigger_page_table_check(void) { cap_gc_ptab_check(); }
 static void trigger_page_release_underflow(void) {
     CapPage pg = {.released = 0};
     cap_gc_account_release(&pg, 1);
@@ -1282,13 +1285,16 @@ static void test_gc_invariant_checks(void) {
     CHECK(expect_runtime_panic(trigger_heap_limit_range));
     CapPage **saved_table = cap_gc.ptab;
     size_t saved_cap = cap_gc.ptab_cap, saved_pages = cap_gc.npages;
+    CHECK(!expect_runtime_panic(trigger_page_table_check));               /* the table as it is passes */
     cap_gc.ptab = NULL; cap_gc.ptab_cap = 4; cap_gc.npages = 0;           /* storage missing */
     CHECK(expect_runtime_panic(trigger_page_table_insert));
+    CHECK(expect_runtime_panic(trigger_page_table_check));
     {
         CapPage *table[3] = {NULL, NULL, NULL};
         cap_gc.ptab = table; cap_gc.ptab_cap = 3; cap_gc.npages = 0;      /* not a power of two */
         CHECK(expect_runtime_panic(trigger_page_table_insert));
         CHECK(expect_runtime_panic(trigger_page_lookup));
+        CHECK(expect_runtime_panic(trigger_page_table_check));
     }
     {
         CapPage nobase = {.base = NULL};
@@ -1298,6 +1304,18 @@ static void test_gc_invariant_checks(void) {
         CapPage *one[1] = {&nobase};
         cap_gc.ptab = one; cap_gc.ptab_cap = 1; cap_gc.npages = 0;        /* lookup meets a page without a base */
         CHECK(expect_runtime_panic(trigger_page_lookup));
+        /* A collection meets one: marking steps over an entry whose base is not the page
+           it looks for, so the check before marking is what stops the program, wherever
+           in the table the entry is. */
+        CHECK(expect_runtime_panic(trigger_page_table_check));
+        CapPage good = {.base = (char *)(uintptr_t)0x70000};
+        CapPage *last[4] = {&good, NULL, NULL, &nobase};
+        cap_gc.ptab = last; cap_gc.ptab_cap = 4; cap_gc.npages = 2;
+        CHECK(expect_runtime_panic(trigger_page_table_check));
+        last[3] = NULL; cap_gc.npages = 1;                                /* the same table without it passes */
+        CHECK(!expect_runtime_panic(trigger_page_table_check));
+        cap_gc.npages = 3;                                                /* more pages than half the table */
+        CHECK(expect_runtime_panic(trigger_page_table_check));
     }
     {
         CapPage a = {.base = (char *)(uintptr_t)0x70000}, b = {.base = (char *)(uintptr_t)0x70000};

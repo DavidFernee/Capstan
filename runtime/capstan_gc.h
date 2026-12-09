@@ -704,7 +704,10 @@ static inline void cap_gc_push(void *p, size_t n) {
 
 /* The page table's invariants, which cap_gc_page_of checks at every call. Marking looks
    up a page for every word that could be a pointer, so it checks them once, before it
-   starts (cap_gc_collect): nothing changes the table during a collection. */
+   starts (cap_gc_collect): nothing changes the table during a collection. That includes
+   the check cap_gc_page_of makes of each entry it probes, that the page has a base:
+   here every entry is checked, one pass over the table a collection, where marking
+   would otherwise step over such an entry without noticing the corruption. */
 static void cap_gc_ptab_check(void) {
     if (!cap_gc.ptab_cap) return;
     if (!cap_gc.ptab)
@@ -713,9 +716,13 @@ static void cap_gc_ptab_check(void) {
         cap_panic("page-table capacity is not a power of two", "CWE-682", 0);
     if (cap_gc.npages > cap_gc.ptab_cap / 2)
         cap_panic("page-table page-count invariant violated", "CWE-682", 0);
+    for (size_t i = 0; i < cap_gc.ptab_cap; i++)
+        if (cap_gc.ptab[i] && !cap_gc.ptab[i]->base)
+            cap_panic("page-table entry has no base", "CWE-682", 0);
 }
 
-/* cap_gc_page_of for marking, after cap_gc_ptab_check. The probe count is still bounded. */
+/* cap_gc_page_of for marking, after cap_gc_ptab_check: every entry has a base, so one
+   whose base is not the address's page is another page. The probe count is still bounded. */
 static inline CapPage *cap_gc_page_marking(uintptr_t addr) {
     size_t cap = cap_gc.ptab_cap;
     if (!cap) return NULL;
