@@ -12,7 +12,11 @@ The mechanical part of the migration, in the manner of tools/migrate/add_exports
     the rewritten calls need;
   - `host_directory(a[i], r)`, where `a` holds `args(...)`, becomes `host_arg_directory(i, r)`;
   - `read_file(a[i], n)` and `write_file(a[i], data)` become an operation on `arg_name(i)` beneath
-    `host_arg_parent(i, ...)`, set up on the line before the statement.
+    `host_arg_parent(i, ...)`, set up on the line before the statement. That moves the call, so it
+    is done only where the call runs exactly when that line would: a whole statement, the
+    initialiser of a declaration, or the value of an `if (let x = ...)` that begins a statement
+    (not an `else if`, a loop condition, or an operand of `&&`, `||` or `?:`, where moving it would
+    lose a condition or a short circuit); `a` must hold `args(...)` in the same function.
 
 A literal is rewritten only if validate_path() accepts it (the same rule the compiler applies, taken
 from stage 0). Everything else is listed, not changed: calls in helper functions (which need a
@@ -156,8 +160,30 @@ def migrate(path: str, write: bool):
         fn = next((f for f in fns if f[1] < m.start() < f[2]), None)
         calls.append((m.group(1), m.start(), close, spans, fn))
     edits, notes, rights = [], [], {}
-    args_vars = set(re.findall(r"\b([A-Za-z_]\w*)\s*=\s*args\s*\(", text))
+    def args_vars_in(fn) -> set[str]:
+        # The variables that hold args(...) in this function, not anywhere in the file.
+        if not fn:
+            return set()
+        return set(re.findall(r"\b([A-Za-z_]\w*)\s*=\s*args\s*\(", text[fn[1]:fn[2]]))
+
+    def hoistable(start: int, close: int) -> bool:
+        # The call runs exactly when the line before it would: it is a whole statement, a
+        # declaration's initialiser, or the value of an `if (let x = ...)` beginning a statement.
+        ls = text.rfind("\n", 0, start) + 1
+        head = text[ls:start]
+        before = text[:ls].rstrip()
+        starts_statement = not before or before[-1] in ";{}"
+        after = text[close + 1:].lstrip()
+        if re.fullmatch(r"\s*", head) and starts_statement:
+            return after.startswith(";")
+        if re.fullmatch(r"\s*[A-Za-z_][\w<>?,\s]*?\s+[A-Za-z_]\w*\s*=\s*", head) and starts_statement:
+            return after.startswith(";")
+        if re.fullmatch(r"\s*if\s*\(\s*let\s+[A-Za-z_]\w*\s*=\s*", head) and starts_statement:
+            return after.startswith(")")
+        return False
+
     for name, start, close, spans, fn in calls:
+        args_vars = args_vars_in(fn)
         line = text.count("\n", 0, start) + 1
         where = f"{os.path.relpath(path, ROOT)}:{line}"
         fname = fn[0] if fn else "?"
@@ -179,6 +205,10 @@ def migrate(path: str, write: bool):
         a0 = text[spans[0][0]:spans[0][1]]
         v = literal_value(a0)
         m = re.fullmatch(r"\s*([A-Za-z_]\w*)\[(\d+)\]\s*", a0)
+        if v is None and m and m.group(1) in args_vars and in_root and not hoistable(start, close):
+            notes.append(f"{where}: {name}({a0.strip()}, ...) in {fname}(): in a condition or an expression, where "
+                         "setting it up on the line before would change when it runs; rewrite by hand")
+            continue
         if v is None and m and m.group(1) in args_vars and in_root:
             # The operator's file argument: its directory and its name, by position.
             k = m.group(2)
@@ -187,16 +217,21 @@ def migrate(path: str, write: bool):
             indent = re.match(r"[ \t]*", text[ls:]).group(0)
             if name in READS:
                 pre = (f"Tainted? arg_file_{k} = none;\n{indent}if (let arg_dir_{k} = host_arg_parent({k}, \"read\")) {{ "
-                       f"if (let arg_name_{k} = arg_name({k})) {{ arg_file_{k} = dir_read(arg_dir_{k}, arg_name_{k}, {a1}); }} }}\n{indent}")
-                edits.append((ls + len(indent), ls + len(indent), pre))
-                edits.append((start, close + 1, f"arg_file_{k}"))
+                       f"if (let arg_name_{k} = arg_name({k})) {{ arg_file_{k} = dir_read(arg_dir_{k}, arg_name_{k}, {a1}); }} }}")
+                use = f"arg_file_{k}"
             else:
                 sink = {"write_file": "dir_write", "write_html_file": "dir_write_html", "write_log_file": "dir_write_log",
                         "write_csv_file": "dir_write_csv"}[name]
                 pre = (f"int arg_wrote_{k} = -1;\n{indent}if (let arg_dir_{k} = host_arg_parent({k}, \"write,create\")) {{ "
-                       f"if (let arg_name_{k} = arg_name({k})) {{ arg_wrote_{k} = {sink}(arg_dir_{k}, arg_name_{k}, {a1}); }} }}\n{indent}")
-                edits.append((ls + len(indent), ls + len(indent), pre))
-                edits.append((start, close + 1, f"(arg_wrote_{k} == 0)"))
+                       f"if (let arg_name_{k} = arg_name({k})) {{ arg_wrote_{k} = {sink}(arg_dir_{k}, arg_name_{k}, {a1}); }} }}")
+                use = f"(arg_wrote_{k} == 0)"
+            if ls + len(indent) == start:
+                # A whole statement: the set-up replaces it, through its ';'.
+                semi = text.index(";", close + 1)
+                edits.append((start, semi + 1, pre))
+            else:
+                edits.append((ls + len(indent), ls + len(indent), pre + "\n" + indent))
+                edits.append((start, close + 1, use))
             continue
         if v is None:
             notes.append(f"{where}: {name}({a0.strip()}, ...) in {fname}(): a computed path; validate it or take a RelPath")

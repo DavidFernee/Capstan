@@ -75,3 +75,8 @@
   the modules whose encoders define them (the compiler, Shroud's accessibility and PNG encoders,
   the native drivers, the formatter, the CCAM verification programs); none takes `Tainted`.
   `capstanc` writes C only to a name ending in `.c` or `.h`.
+- `tools/migrate/paths.py` moves a call to the line before only where it runs exactly when that
+  line would (a whole statement, a declaration's initialiser, or an `if (let x = …)` that begins a
+  statement), takes `a[i]` as an argument only where `a` holds `args()` in the same function, and
+  lists every other site (rv14 L1). The 13 sites it had already moved were rechecked: each was such
+  a statement, so none lost a condition or a short circuit.
