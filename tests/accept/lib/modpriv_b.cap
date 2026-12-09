@@ -1,0 +1,75 @@
+// A module for tests/accept/module_private_names.cap. The same private names as modpriv_a.cap,
+// which it imports, with other meanings: a different constant, a struct with other fields, an
+// enum with other variants, generics with other bodies, an interface with another signature.
+import "modpriv_shared.cap";
+import "modpriv_a.cap";
+const int limit = 20;
+private const string label = "b";
+int helper(int x) { return x * limit; }
+private int scale(int x) { return x * 3; }
+struct Vault {
+    string name;
+    int v;
+    int open() { return self.v + 2; }
+}
+int Vault__extra(Vault self) { return self.v + 200; }
+enum Mode { Slow, Fast(int by, int more) }
+struct Crate<T> {
+    T v;
+    int n;
+    T get() { self.n += 1; return self.v; }
+}
+enum Slot<T> { Empty, Full(T v) }
+T pick<T>(T x, T y) { return y; }
+interface Show<T> { string show(T self); }
+impl Show<Vault> for Vault {
+    string show(Vault self) { return label + ":" + self.name; }
+}
+impl Named<Vault> for Vault {
+    string name(Vault self) { return "vb" + self.name; }
+}
+interface Tag<T> { string tag(T self); }
+impl Tag<int> for int {
+    string tag(int self) { return label + "#" + int_to_str(self + 1); }
+}
+string render<T: Show<T>>(T x) { return x.show(); }
+string tagged<T: Tag<T>>(T x) { return x.tag(); }
+policy May(Vault q) { return q.v > 100; }
+protected(May) int guarded(Grant<May> g, Vault q) { return q.v + 1; }
+test "May denies" { assert_denied May(new Vault{name: "n", v: 1}); }
+int twice(fn(Vault) -> int f, Vault q) { return f(q) * f(q); }
+enum Result<T, E> { Ok(T value), Err(E error) }
+Result<int, string> part(int x) {
+    if (x % 3 != 0) { return Result.Err(label + " cannot divide " + int_to_str(x)); }
+    return Result.Ok(x / 3);
+}
+Result<int, string> parts(int x) {
+    int once = part(x)?;
+    int again = part(once)?;
+    return Result.Ok(again);
+}
+string tried(int x) {
+    string out = "";
+    match (parts(x)) {
+        case Ok(value) { out = int_to_str(value); }
+        case Err(error) { out = error; }
+    }
+    return out;
+}
+export string from_b(int x) {
+    Vault q = new Vault{name: "vault", v: helper(x)};
+    Crate<Vault> c = new Crate<Vault>{v: q, n: 0};
+    Wrap<Vault> w = new Wrap<Vault>{v: same(q)};
+    Mode m = Mode.Fast(4, 5);
+    int by = 0;
+    match (m) { case Slow { by = 0; } case Fast(n, more) { by = n + more; } }
+    Slot<int> s = Slot<int>.Full(scale(4));
+    int held = 0;
+    match (s) { case Full(v) { held = v; } case Empty { held = 0; } }
+    int g = 0;
+    if (let grant = authorize May(q)) { g = guarded(grant, q); }
+    return label + " " + int_to_str(q.open()) + " " + int_to_str(q.extra()) + " " + int_to_str(Vault__extra(q))
+        + " " + int_to_str(c.get().v) + " " + int_to_str(w.get().v) + " " + int_to_str(pick(1, 2)) + " " + render(q)
+        + " " + tagged(7) + " " + int_to_str(by) + " " + int_to_str(held) + " " + int_to_str(g)
+        + " " + int_to_str(twice(|Vault z| z.v, q)) + " " + tried(100) + " " + tried(45) + " " + name_of(q) + " | " + from_a(1);
+}

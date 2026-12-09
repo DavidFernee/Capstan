@@ -52,7 +52,9 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
 
 - No struct, function, policy, constant or enum may take a builtin's name (`hash`,
   `verify_password`, `escape_html`, ...): it would replace the builtin for the whole program,
-  so a dependency could swap a check for its own (CWE-694). `run` is the one exception for now,
+  so a dependency could swap a check for its own (CWE-694). The rule is about the name as
+  written: it holds for a generic declaration and for a private name of any number of files.
+  `run` is the one exception for now,
   because the native test harness and a few examples and tests use it as a function name; a
   replaced `run` can start nothing, but its launcher checks no longer apply.
 - No struct, enum, interface or type parameter may take a builtin type's name (`string`, `int`,
@@ -60,11 +62,43 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   handle types, and `Opt`, `fn` and `to`, which generated names are spelled with):
   `error[CWE-694]`. The compiler takes the list from its own type tables, so a builtin type added
   later is reserved with it.
-- Top-level names are unique across the whole program: a struct, enum, interface, function,
-  constant or policy name may be declared once, generic or not, exported or private, in whichever
-  file. `private` limits who may refer to a name; it does not let another file declare the name
-  again. A second declaration is an error ("declared more than once"), so a name always means one
-  declaration, and a call can never be checked against one declaration and run another.
+- **A private name belongs to its file; a shared name is unique.** Top-level names are struct,
+  enum, interface, function, constant and policy names, generic or not.
+  - A file declares a top-level name once.
+  - A private declaration (one without `export`) may have the name of a private declaration of
+    any other file. Each file's uses of the name mean its own declaration, of whatever kind: two
+    files may each have a private `helper`, or one a struct `Vault` and another a function
+    `Vault`. A use from a file that does not declare the name is `error[CAP-PRIVATE]`, as for
+    any private name.
+  - A name other files share is unique across the whole program: an exported declaration;
+    `main`; a method of a struct (`Struct__method`), wherever it is written, so a method cannot
+    be added to or replaced in another file's struct by declaring a function of that name; and
+    the names of the compiler's own runtime files (Seachest and the native runtime).
+  - A private name may not hide a shared one (`error[CAP-SHADOW]`, "a private name may not hide
+    an exported one"). An export is visible in every file of a program, so a private declaration
+    with its name is refused in whichever file it is, the importing or the imported one.
+  A second declaration that breaks these rules is an error ("declared more than once", with the
+  reason). So in any one file a name means one declaration, and a call can never be checked
+  against one declaration and run another.
+
+  **How private names are kept apart.** A module's identity is a hash of its path: the path as
+  the compiler resolves it (as given on the command line, or the importing file's directory and
+  the import path), normalised (`.` segments dropped, `..` resolved, `//` as `/`), hashed with
+  64-bit FNV-1a and written as 24 decimal digits, three for each byte. (A native build hashes
+  the name its executable records for the file, after `--path-prefix-map`, so what it writes
+  does not depend on where the sources are.) A private name declared
+  in more than one file is spelled `name$<digits>` inside the compiler, in its declaration and
+  in every use its file makes of it, including a local or a type parameter of that file with
+  the same name (so every rule about a local and a top-level name of one spelling still
+  applies); a method of such a struct is `Struct$<digits>__method`. From there on every check
+  and both backends see names that are unique, as before. The spelling is a generated name (see
+  "Generated names cannot be written"): no program can write it, the digits have a fixed length,
+  and no other generated name has a digit after `$` except `Html$0Flow`, where a letter follows.
+  Two files with one identity are refused, whether two paths have the same hash or one file was
+  loaded under two spellings of its path; the hash is never assumed to be free of collisions.
+  A private name declared in one file only keeps its spelling. Diagnostics always show names as
+  written. Stage 0 keeps the same names apart with the same identity (of the resolved path),
+  spelled `0<digits>name` in the Python it writes.
 - `sensitive struct Record { ... }`: fields of a sensitive struct can only be read or changed
   in protected functions, policies and tests, so every path to the data needs a grant (CWE-862).
   Values can be created and passed around anywhere.
@@ -117,8 +151,9 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
     and nothing is reported. This includes a local named like another file's private constant,
     although a constant this file can see may still not be shadowed. A call `name(...)` means the
     local only if the local is a function value; otherwise it is the top-level function, private
-    or not. Top-level names themselves remain unique across the program (above;
-    `docs/proposals/MODULE-PRIVATE-NAMES-V0.1.md` proposes changing that).
+    or not. If the local's name is also a top-level name of its own file, the rules for a local
+    and a visible name apply (a constant of the file may not be shadowed), whatever other files
+    declare privately.
   - A generic's instances are not checked again, so a file may instantiate an imported generic
     with its own private type; an instance cannot be reached by any other route, because its name
     cannot be written (see "Generated names cannot be written" under generics).
@@ -244,7 +279,8 @@ string s = first_of(names, "nobody");     // first_of<string>, inferred
   called `Flow`, and two different function types never share a name.
   **Generated names cannot be written.** Every declaration the compiler makes after parsing
   (these instances, an impl's methods, the enum, functions and dispatcher a function type is
-  lowered to, the placeholders generics are checked with, the locals of a rewritten `?`) has a
+  lowered to, the placeholders generics are checked with, the locals of a rewritten `?`), and
+  every private name declared in more than one file (`helper$<24 digits>`, above), has a
   `$` in its name, and no identifier can contain `$`. So a program can neither name, call,
   construct or match on such a declaration nor declare something that collides with it: what a
   program can reach is what it declared, under module visibility. The one made-up name without
@@ -313,7 +349,8 @@ Result<int, string> two_digits(int a, int b) {
 ```
 
 As in V0.5-DESIGN.md section 5, `e?` takes a value of an instance of the program's generic enum
-`Result<T, E>` (declared as above, variants `Ok` and `Err`). If it is `Ok(v)`, the expression is
+`Result<T, E>` (declared as above, variants `Ok` and `Err`; if the file has a private `Result` of
+its own, that one, and the function must return the same `Result`). If it is `Ok(v)`, the expression is
 `v`; if it is `Err(x)`, the enclosing function returns `Err(x)`. The function must return a
 `Result` with exactly the same error type; nothing is converted. `?` on an optional is an error
 (unwrap optionals with `if (let ...)`).

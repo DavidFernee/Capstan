@@ -177,7 +177,7 @@ string gen_expr(Gen g, Node e) {
     }
     if (k == N_NONE) { return "NULL"; }
     if (k == N_VAR) {
-        if (e.n == 1) { return "g_" + e.s; }
+        if (e.n == 1) { return "g_" + cn(e.s); }
         return "u_" + cn(e.s);
     }
     if (k == N_NOT) { return "(!(" + gen_expr(g, e.kids[0]) + "))"; }
@@ -252,18 +252,18 @@ string gen_authorize(Gen g, Node e) {
     }
     string gt = fresh(g);
     parts.push("CapGrant *" + gt + " = NULL; ");
-    parts.push("if (pol_" + e.s + "(" + join(names, ", ") + ")) { " + gt + " = cap_grant_new(" + int_to_str(id) + "); ");
+    parts.push("if (pol_" + cn(e.s) + "(" + join(names, ", ") + ")) { " + gt + " = cap_grant_new(" + int_to_str(id) + "); ");
     for (int j = 0; j < names.len(); j += 1) {
         if (ty_of(pol.kids[j]).k == TY_STRUCT) {
             parts.push("cap_grant_bind(" + gt + ", (void *)" + names[j] + "); ");
         }
     }
     string pa = fresh(g);
-    parts.push("CapPolArgs_" + e.s + " *" + pa + " = (CapPolArgs_" + e.s + " *)cap_alloc(sizeof(CapPolArgs_" + e.s + ")); ");
+    parts.push("CapPolArgs_" + cn(e.s) + " *" + pa + " = (CapPolArgs_" + cn(e.s) + " *)cap_alloc(sizeof(CapPolArgs_" + cn(e.s) + ")); ");
     for (int k = 0; k < names.len(); k += 1) {
         parts.push(pa + "->a" + int_to_str(k) + " = " + names[k] + "; ");
     }
-    parts.push(gt + "->recheck = cap_recheck_" + e.s + "; " + gt + "->args = " + pa + "; ");
+    parts.push(gt + "->recheck = cap_recheck_" + cn(e.s) + "; " + gt + "->args = " + pa + "; ");
     parts.push("} " + gt + "; })");
     return join(parts, "");
 }
@@ -837,7 +837,7 @@ string fn_sig(Node f) {
 }
 
 string pol_sig(Node p) {
-    return "static bool pol_" + p.s + "(" + params_c(p) + ")";
+    return "static bool pol_" + cn(p.s) + "(" + params_c(p) + ")";
 }
 
 // Compare a protected argument with the corresponding value saved at authorization.
@@ -902,7 +902,7 @@ void gen_grant_checks(Gen g, Node f) {
                     }
                     emit(g, "cap_grant_check(u_" + cn(f.kids[0].s) + ", " + int_to_str(id) + ", " + int_to_str(slot) + ", (void *)u_" + cn(f.kids[i].s) + ", " + loc(f) + ");");
                 } else {
-                    string saved = "((CapPolArgs_" + f.s2 + " *)u_" + cn(f.kids[0].s) + "->args)->a" + int_to_str(policy_index);
+                    string saved = "((CapPolArgs_" + cn(f.s2) + " *)u_" + cn(f.kids[0].s) + "->args)->a" + int_to_str(policy_index);
                     string equal = grant_value_equal(g, pt, "u_" + cn(f.kids[i].s), saved);
                     emit(g, "if (!" + equal + ") cap_panic(\"grant used with a different policy argument value\", \"CWE-639\", " + loc(f) + ");");
                 }
@@ -990,7 +990,7 @@ List<string> generate_pass(Checker c, List<Node> decls, bool test_mode, Rg r) {
     emit(g, "");
     for (int i4 = 0; i4 < decls.len(); i4 += 1) {
         Node d4 = decls[i4];
-        if (d4.k == N_CONST) { emit(g, "static " + ctype(ty_of(d4)) + " g_" + d4.s + ";"); }
+        if (d4.k == N_CONST) { emit(g, "static " + ctype(ty_of(d4)) + " g_" + cn(d4.s) + ";"); }
         if (d4.k == N_FN) { emit(g, fn_sig(d4) + ";"); }
         if (d4.k == N_POLICY) { emit(g, pol_sig(d4) + ";"); }
     }
@@ -1005,8 +1005,8 @@ List<string> generate_pass(Checker c, List<Node> decls, bool test_mode, Rg r) {
                 uses.push("x->a" + int_to_str(a8));
             }
             if (d8.n == 0) { fields.push("char _empty;"); }
-            emit(g, "typedef struct { " + join(fields, " ") + " } CapPolArgs_" + d8.s + ";");
-            emit(g, "static bool cap_recheck_" + d8.s + "(void *p) { CapPolArgs_" + d8.s + " *x = (CapPolArgs_" + d8.s + " *)p; (void)x; return pol_" + d8.s + "(" + join(uses, ", ") + "); }");
+            emit(g, "typedef struct { " + join(fields, " ") + " } CapPolArgs_" + cn(d8.s) + ";");
+            emit(g, "static bool cap_recheck_" + cn(d8.s) + "(void *p) { CapPolArgs_" + cn(d8.s) + " *x = (CapPolArgs_" + cn(d8.s) + " *)p; (void)x; return pol_" + cn(d8.s) + "(" + join(uses, ", ") + "); }");
         }
     }
     emit(g, "");
@@ -1015,8 +1015,8 @@ List<string> generate_pass(Checker c, List<Node> decls, bool test_mode, Rg r) {
     for (int i5 = 0; i5 < decls.len(); i5 += 1) {
         Node d5 = decls[i5];
         if (d5.k == N_CONST) {
-            if (!is_scalar(ty_of(d5))) { emit(g, "cap_gc_root((void **)&g_" + d5.s + ");"); }
-            emit(g, "g_" + d5.s + " = " + coerce(gen_expr(g, d5.kids[0]), ty_of(d5.kids[0]), ty_of(d5)) + ";");
+            if (!is_scalar(ty_of(d5))) { emit(g, "cap_gc_root((void **)&g_" + cn(d5.s) + ");"); }
+            emit(g, "g_" + cn(d5.s) + " = " + coerce(gen_expr(g, d5.kids[0]), ty_of(d5.kids[0]), ty_of(d5)) + ";");
         }
     }
     g.ind -= 1;

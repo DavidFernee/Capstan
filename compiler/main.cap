@@ -417,6 +417,12 @@ export int compile(Ctx ctx, string cmd, List<string> paths, string rt_path, stri
 
     Checker c = new_checker(ctx);
     c.net_ipv4 = net_ipv4;
+    if (cmd == "native") {
+        // The native runtime's names stay as written, and a module is identified by the name
+        // the executable records for its file (checker.cap, "module-scoped private names").
+        c.rt_path = rt_path;
+        for (int mf = 0; mf < ctx.files.len(); mf += 1) { c.module_paths.push(recorded_name(ctx.files[mf], prefix_old, prefix_new)); }
+    }
     check_program(c, decls, cmd == "build" || cmd == "native");
     print_diags(ctx);
     int errors = error_count(ctx);

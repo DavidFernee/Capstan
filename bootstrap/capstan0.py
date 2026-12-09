@@ -232,6 +232,7 @@ class Parser:
         self.t, self.p = toks, 0
         self.tmp = 0
         self.pending = []
+        self.first_param_type = None   # of the parameter list read last (None if it has none)
 
     # -- helpers --
     def peek(self, k=0):
@@ -358,6 +359,7 @@ class Parser:
     def params(self):
         self.eat("(")
         ps = []
+        self.first_param_type = None
         self.cur_const = set()
         self.log_vars = set()
         self.ret_log, self.next_ret_log = self.next_ret_log, False
@@ -371,6 +373,8 @@ class Parser:
                 # uses in the body are marked, because print() leaves fixed text as written.
                 self.eat("const")
             ty = self.parse_type()
+            if not ps:
+                self.first_param_type = ty
             ps.append(self.ident())
             if const:
                 self.cur_const.add(ps[-1])
@@ -432,16 +436,28 @@ class Parser:
             self.p += 1
         tk0 = self.peek()
         if tk0.kind == "id" and tk0.text == "export" and self.peek(1).kind in ("id", "kw"):
-            self.p += 1           # module visibility does not change what a program does
+            # Module visibility does not change what a program does, but a private name belongs
+            # to its file (scope_modules below), so the mark is kept. A struct's methods are
+            # exported with it.
+            self.p += 1
+            exported = self.decl()
+            for d in [exported] + self.pending:
+                if isinstance(d[-1], dict):
+                    d[-1]["export"] = True
+            return exported
+        if (tk0.kind == "id" and tk0.text == "private"
+                and (self.at("const", 1) or (self.peek(1).kind == "id" and not self.at("(", 2)))):
+            self.p += 1           # `private` says what a declaration without `export` already is
             return self.decl()
         if tk0.kind == "id" and tk0.text == "interface" and self.peek(1).kind == "id" and (self.at("<", 2) or self.at("{", 2)):
+            iface_name = self.peek(1).text
             self.p += 2
             self.skip_type_params()
             self.eat("{")
             while not self.at("}"):
                 self.parse_type(); self.ident(); self.params(); self.eat(";")
             self.eat("}")
-            return ("skip",)
+            return ("interface", iface_name, {"export": False, "owner": None})
         if tk0.kind == "id" and tk0.text == "impl" and self.peek(1).kind == "id":
             # Methods become fn_<type>__<method>; _mcall dispatches on the receiver's runtime type.
             self.p += 2
@@ -454,7 +470,7 @@ class Parser:
                 self.parse_type()
                 mname = self.ident()
                 ps = self.params()
-                self.pending.append(("fn", f"{target}__{mname}", ps, self.block()))
+                self.pending.append(("fn", f"{target}__{mname}", ps, self.block(), {"export": False, "owner": target, "impl": True}))
             self.eat("}")
             return ("skip",)
         if self.at("enum"):
@@ -477,7 +493,7 @@ class Parser:
                 if not self.at("}"):
                     self.eat(",")
             self.eat("}")
-            return ("enum", name, variants)
+            return ("enum", name, variants, {"export": False, "owner": None})
         # `public struct` (R3): skip `public` only when a struct declaration follows (`public policy` is below)
         if self.at("public") and any(self.at(m, 1) for m in ("struct", "sensitive", "linear", "lockable", "opaque")):
             self.p += 1
@@ -494,12 +510,12 @@ class Parser:
                 fname = self.ident()
                 if self.at("("):
                     ps = ["self"] + self.params()
-                    self.pending.append(("fn", f"{name}__{fname}", ps, self.block()))
+                    self.pending.append(("fn", f"{name}__{fname}", ps, self.block(), {"export": False, "owner": name}))
                     continue
                 fields.append(fname)
                 self.eat(";")
             self.eat("}")
-            return ("struct", name, fields)
+            return ("struct", name, fields, {"export": False, "owner": None})
         if self.at("const"):
             self.p += 1
             self.parse_type()
@@ -507,7 +523,7 @@ class Parser:
             self.eat("=")
             e = self.expr()
             self.eat(";")
-            return ("const", name, e)
+            return ("const", name, e, {"export": False, "owner": None})
         if self.at("test"):
             self.p += 1
             self.p += 1  # name string
@@ -519,7 +535,7 @@ class Parser:
             self.p += 1
             name = self.ident()
             ps = self.params()
-            return ("fn", "pol_" + name, ps, self.block())
+            return ("fn", "pol_" + name, ps, self.block(), {"export": False, "owner": None, "policy": name})
         if self.at("protected"):
             self.p += 1
             self.eat("("); self.ident(); self.eat(")")
@@ -527,10 +543,15 @@ class Parser:
         name = self.ident()
         self.skip_type_params()
         if rt == "LogText":
-            LOG_FNS.add(name)
             self.next_ret_log = True
         ps = self.params()
-        return ("fn", name, ps, self.block())
+        # A function written `Struct__method(Struct self, ...)` is a method of that struct, as
+        # the checker reads it (method_struct()).
+        owner = None
+        first = self.first_param_type
+        if ps and ps[0] == "self" and first and name.startswith(first + "__") and len(name) > len(first) + 2:
+            owner = first
+        return ("fn", name, ps, self.block(), {"export": False, "owner": owner, "log": rt == "LogText"})
 
     # -- statements --
     def block(self):
@@ -906,12 +927,17 @@ def _remove_at(l, i):
 _MISSING = object()
 class _Struct:
     __slots__ = ()
+def _owner(recv):
+    if isinstance(recv, bool): return "bool"
+    if isinstance(recv, int): return "int"
+    if isinstance(recv, str): return "string"
+    return type(recv).__name__[2:]
 def _mcall(recv, name, *args):
-    if isinstance(recv, bool): owner = "bool"
-    elif isinstance(recv, int): owner = "int"
-    elif isinstance(recv, str): owner = "string"
-    else: owner = type(recv).__name__[2:]
-    return globals()["fn_" + owner + "__" + name](recv, *args)
+    return globals()["fn_" + _owner(recv) + "__" + name](recv, *args)
+def _mcallm(own, recv, name, *args):
+    # a call written in a file with module-scoped impl methods of this name (`own`)
+    key = _owner(recv) + "__" + name
+    return globals()["fn_" + own.get(key, key)](recv, *args)
 class _Grant:
     def __init__(self, bound): self.bound = bound
 def _authorize(pol, args):
@@ -1507,9 +1533,25 @@ class Gen:
         self.loops = []
         self.scopes = [set()]   # names of locals in scope: a local may share an enum's name
         self.const_text = set() # constants whose value is fixed text
+        self.ren = {}           # the file being translated: its module-scoped names (scope_modules)
+
+    def top(self, name):
+        """The top-level name `name` means in the file being translated."""
+        return self.ren.get(name, name)
+
+    def mcall(self, method):
+        """How a method call written in this file dispatches: by the receiver's type, through
+        the file's own module-scoped impl methods of that name if it has any."""
+        own = {k: v for k, v in sorted(self.ren.items()) if k.endswith("__" + method)}
+        if not own:
+            return "_mcall"
+        return f"(lambda *a: _mcallm({own!r}, *a))"
+
+    def is_local(self, name):
+        return any(name in s for s in self.scopes)
 
     def enum_ref(self, x):
-        return x[0] == "var" and x[1] in self.enums and not any(x[1] in s for s in self.scopes)
+        return x[0] == "var" and not self.is_local(x[1]) and self.top(x[1]) in self.enums
 
     def scoped(self, ind, stmts, names=()):
         self.scopes.append(set(names))
@@ -1539,7 +1581,9 @@ class Gen:
             return ascii(x[1])
         if k == "lit":
             return x[1]
-        if k == "var" or k == "cvar" or k == "lvar":
+        if k == "var":
+            return "u_" + (x[1] if self.is_local(x[1]) else self.top(x[1]))
+        if k == "cvar" or k == "lvar":
             return "u_" + x[1]
         if k == "logwant":
             return f"_aslog({self.log_enc(x[1])})"
@@ -1579,7 +1623,8 @@ class Gen:
                 return f"_Enum({x[2]!r}, [{', '.join(self.e(a) for a in x[3])}])"
             if x[2] in self.methods:
                 recv = self.e(x[1])
-                user = f"_mcall({recv}, {x[2]!r}{''.join(', ' + self.e(a) for a in x[3])})"
+                mcall = self.mcall(x[2])
+                user = f"{mcall}({recv}, {x[2]!r}{''.join(', ' + self.e(a) for a in x[3])})"
                 if x[2] not in METHODS:
                     return user
                 t = self.fresh()
@@ -1589,16 +1634,17 @@ class Gen:
                     # A user method sharing a built-in method's name with fewer arguments
                     # (`box.get()`): the receiver is always a struct, so the built-in arm is dead.
                     builtin = "None"
-                return f"(_mcall({t}, {x[2]!r}{''.join(', ' + self.e(a) for a in x[3])}) if isinstance(({t} := {recv}), _Struct) else {builtin})"
+                return f"({mcall}({t}, {x[2]!r}{''.join(', ' + self.e(a) for a in x[3])}) if isinstance(({t} := {recv}), _Struct) else {builtin})"
             return METHODS[x[2]](self.e(x[1]), [self.e(a) for a in x[3]])
         if k == "call":
             if any(x[1] in sc for sc in self.scopes):
                 # A call through a local of function type.
                 return f"u_{x[1]}({', '.join(self.e(a) for a in x[2])})"
-            fn = ("b_" if x[1] in BUILTINS else "fn_") + x[1]
-            if x[1] in ("print", "println") and len(x[2]) == 1:
+            name = self.top(x[1])
+            fn = ("b_" if name in BUILTINS else "fn_") + name
+            if name in ("print", "println") and len(x[2]) == 1:
                 return f"{fn}({self.log_enc(x[2][0])})"
-            if x[1] == "write_log_file" and x[1] in BUILTINS and len(x[2]) == 2:
+            if name == "write_log_file" and len(x[2]) == 2:
                 # The log file is a LogText sink too: its text is encoded like a print() argument.
                 return f"{fn}({self.e(x[2][0])}, {self.log_enc(x[2][1])})"
             return f"{fn}({', '.join(self.e(a) for a in x[2])})"
@@ -1637,9 +1683,9 @@ class Gen:
             bound = "".join(f"u_{c}, " for c in caps)
             return f"(lambda *_a, _f={name}, _c=({bound}): _f(*_c, *_a))"
         if k == "new":
-            return f"S_{x[1]}({', '.join('u_' + f + '=' + self.e(v) for f, v in x[2])})"
+            return f"S_{self.top(x[1])}({', '.join('u_' + f + '=' + self.e(v) for f, v in x[2])})"
         if k == "authorize":
-            return f"_authorize(fn_pol_{x[1]}, [{', '.join(self.e(a) for a in x[2])}])"
+            return f"_authorize(fn_{self.top('pol_' + x[1])}, [{', '.join(self.e(a) for a in x[2])}])"
         raise SystemExit(f"stage0: cannot translate {k}")
 
     # print() and println() encode every computed part of their argument with escape_log() and
@@ -1650,7 +1696,7 @@ class Gen:
         k = x[0]
         if k == "str": return True
         if k == "cvar": return not getattr(self, "in_closure", 0)
-        if k == "var": return x[1] in self.const_text and not any(x[1] in s for s in self.scopes)
+        if k == "var": return self.top(x[1]) in self.const_text and not any(x[1] in s for s in self.scopes)
         if k == "bin" and x[1] == "+": return self.fixed_text(x[2]) and self.fixed_text(x[3])
         return False
 
@@ -1660,7 +1706,7 @@ class Gen:
         if k == "bin" and x[1] == "+": return self.is_log(x[2]) or self.is_log(x[3])
         if k == "call" and len(x[2]) == 1 and x[1] in BUILTINS and x[1] in ("escape_log", "to_text"):
             return x[1] == "escape_log" or self.is_log(x[2][0])
-        return k == "call" and x[1] not in BUILTINS and x[1] in LOG_FNS
+        return k == "call" and not self.is_local(x[1]) and self.top(x[1]) not in BUILTINS and self.top(x[1]) in LOG_FNS
 
     def log_enc(self, x):
         k = x[0]
@@ -1771,7 +1817,18 @@ class Gen:
         else:
             raise SystemExit(f"stage0: cannot translate statement {k}")
 
-    def program(self, decls):
+    def program(self, decls, files=None):
+        rens = scope_modules(decls, files) if files is not None else [{} for _ in decls]
+        # Stage 0 keeps one Python name per declaration. Two declarations left with one name
+        # would silently become the later one, so that is refused: the compiler has reported
+        # the error, or the program uses something stage 0 cannot tell apart.
+        seen = set()
+        for d in decls:
+            if d[0] in ("struct", "enum", "fn", "const"):
+                key = ("fn" if d[0] == "fn" else "const" if d[0] == "const" else "type", d[1])
+                if key in seen:
+                    raise SystemExit(f"stage0: '{d[1]}' is declared more than once")
+                seen.add(key)
         self.enums = {d[1] for d in decls if d[0] == "enum"}
         self.methods = {d[1].split("__", 1)[1] for d in decls if d[0] == "fn" and "__" in d[1]}
         for d in decls:
@@ -1784,24 +1841,115 @@ class Gen:
                     self.emit(2, f"self.u_{f} = u_{f}")
                 if not fs:
                     self.emit(2, "pass")
+        # functions declared to return LogText, under the names they have now
+        LOG_FNS.clear()
+        LOG_FNS.update(d[1] for d in decls if d[0] == "fn" and d[-1].get("log"))
         changed = True
         while changed:          # a constant is fixed text if its value is made of literals and such constants
             changed = False
-            for d in decls:
+            for d, ren in zip(decls, rens):
+                self.ren = ren
                 if d[0] == "const" and d[1] not in self.const_text and self.fixed_text(d[2]):
                     self.const_text.add(d[1]); changed = True
-        for d in decls:
+        for d, ren in zip(decls, rens):
             if d[0] == "fn":
+                self.ren = ren
                 self.emit(0, f"def fn_{d[1]}({', '.join('u_' + p for p in d[2])}):")
                 self.fn_body(1, d[3], d[2])
-        for d in decls:   # after the functions, so constant initialisers may call them
+        for d, ren in zip(decls, rens):   # after the functions, so constant initialisers may call them
             if d[0] == "const":
+                self.ren = ren
                 self.emit(0, f"u_{d[1]} = {self.e(d[2])}")
+        self.ren = {}
         self.emit(0, "if __name__ == '__main__':")
         self.emit(1, "_r = fn_main()")
         self.emit(1, "sys.stdout.flush()")
         self.emit(1, "sys.exit(_r if isinstance(_r, int) else 0)")
         return "\n".join(self.out) + "\n"
+
+
+# ---- module-scoped private names (compiler/checker.cap, scope_modules) --------------------
+# A private top-level name belongs to its file. One declared in more than one file is renamed
+# here, in its declaration and (while its file is translated, Gen.top) in its file's references,
+# to `0<tag><name>`: no name a program can write starts with a digit, and the tag has a fixed
+# length. The tag is the checker's: FNV-1a (64 bits) of the module's normalised path, each byte
+# as three decimal digits (stage 0 resolves paths with realpath, so its tags are those of the
+# resolved paths). Exported names, `main` and Seachest's names keep their spelling; a method
+# follows its struct. Stage 0 checks nothing else: the compiler reports every error.
+
+def _normal_path(path):
+    """compiler/checker.cap, normal_path(): "." segments dropped, ".." resolved, "//" as "/"."""
+    segs = []
+    parts = path.split("/")
+    for i, seg in enumerate(parts):
+        if seg == "..":
+            if segs and segs[-1] not in ("..", ""):
+                segs.pop()
+            else:
+                segs.append(seg)
+        elif seg != "." and not (seg == "" and 0 < i < len(parts) - 1):
+            segs.append(seg)
+    return "/".join(segs)
+
+
+def module_tag(path):
+    h = 0xcbf29ce484222325
+    for ch in _normal_path(path).encode("latin-1", "replace"):
+        h = ((h ^ ch) * 1099511628211) & ((1 << 64) - 1)
+    return "".join("%03d" % ((h >> (b * 8)) & 255) for b in range(7, -1, -1))
+
+
+def _in_seachest(path):
+    return ("/" + _normal_path(path)).find("/lib/seachest/") >= 0
+
+
+def scope_modules(decls, files):
+    """Renames module-scoped declarations in place (decls is updated); the result is, for each
+    declaration, the map from the names its file wrote to the names they have now."""
+    named = ("struct", "enum", "fn", "const", "interface")
+    tags, by_tag = {}, {}
+    for f in files:
+        if f not in tags:
+            tags[f] = module_tag(f)
+            if tags[f] in by_tag:
+                raise SystemExit(f"{f}: this module and {by_tag[tags[f]]} have the same identity "
+                                 f"(the hashes of their paths collide: {tags[f]}); rename one of the files")
+            by_tag[tags[f]] = f
+    declaring = {}
+    for d, f in zip(decls, files):
+        if d[0] in named:
+            declaring.setdefault(d[-1].get("policy") or d[1], set()).add(f)
+    rens = {f: {} for f in tags}
+    out = list(decls)
+    # everything that is not a method, then methods after their structs
+    for i, (d, f) in enumerate(zip(decls, files)):
+        if d[0] not in named or d[-1]["owner"] is not None:
+            continue
+        written = d[-1].get("policy") or d[1]
+        if d[-1]["export"] or written in ("main", "self") or _in_seachest(f) or len(declaring[written]) < 2:
+            continue
+        internal = "0" + tags[f] + written
+        if "policy" in d[-1]:
+            rens[f][d[1]] = "pol_" + internal
+            out[i] = (d[0], "pol_" + internal) + d[2:]
+        else:
+            rens[f][d[1]] = internal
+            out[i] = (d[0], internal) + d[2:]
+    for i, (d, f) in enumerate(zip(decls, files)):
+        if d[0] == "fn" and d[-1]["owner"] is not None:
+            owner = d[-1]["owner"]
+            if owner in rens[f]:
+                internal = rens[f][owner] + d[1][len(owner):]
+            elif d[-1].get("impl") and len(declaring[d[1]]) > 1 and not _in_seachest(f):
+                # an impl for a type that is not this file's own (`impl Show for int`), written
+                # in more than one file: each file's calls find its own (Gen.mcall)
+                internal = "0" + tags[f] + d[1]
+            else:
+                continue
+            rens[f][d[1]] = internal
+            out[i] = (d[0], internal) + d[2:]
+    decls[:] = out
+    return [rens[f] for f in files]
 
 
 def _read_source_bounded(path, limit):
@@ -1875,7 +2023,7 @@ def main():
     if len(argv) < 2:
         raise SystemExit("usage: capstan0.py [--stdlib DIR] out.py file.cap [file.cap ...]")
     out_path = argv[0]
-    decls, queue, loaded = [], list(argv[1:]), set()
+    decls, files, queue, loaded = [], [], list(argv[1:]), set()
     budget = {"source_bytes": 0, "tokens": 0, "ast_nodes": 0}
     while queue:
         path = os.path.realpath(queue.pop(0))
@@ -1894,6 +2042,7 @@ def main():
         _charge_ast_nodes(parsed, budget, path)
         for declaration in parsed:
             decls.append(declaration)
+            files.append(path)
             if declaration[0] == "import" and declaration[1].startswith("std:"):
                 name = declaration[1][4:]
                 if not _std_name_ok(name):
@@ -1910,7 +2059,7 @@ def main():
                 imported = os.path.join(os.path.dirname(path), spec)
                 queue.append(imported)
     with open(out_path, "w", encoding="latin-1") as f:
-        f.write(Gen().program(decls))
+        f.write(Gen().program(decls, files))
 
 
 if __name__ == "__main__":

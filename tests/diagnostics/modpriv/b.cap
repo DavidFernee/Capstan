@@ -1,0 +1,24 @@
+// A module for the module_private_* tests: the private names of a.cap, declared again.
+const int limit = 20;
+int helper(int x) { return x * limit; }
+struct Vault {
+    int v;
+    int open() { return self.v + 1; }
+}
+enum Mode { Fast, Slow }
+struct Crate<T> { T v; }
+T pick<T>(T x, T y) { return y; }
+interface Show<T> { string show(T self); }
+impl Show<int> for int {
+    string show(int self) { return "b" + int_to_str(self); }
+}
+string render<T: Show<T>>(T x) { return x.show(); }
+policy May(Vault q) { return q.v > 1; }
+export int b_api(int x) {
+    Vault q = new Vault{v: helper(x)};
+    Crate<int> c = new Crate<int>{v: pick(q.open(), 0)};
+    Mode m = Mode.Fast;
+    if (m == Mode.Slow) { return 0; }
+    if (let g = authorize May(q)) { return c.v + render(1).len(); }
+    return 0;
+}

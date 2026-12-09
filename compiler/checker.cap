@@ -8,6 +8,9 @@ const int MAX_GRANT_OBJECT_ROLES = 8;
 export struct Checker {
     Ctx ctx;
     bool net_ipv4;          // capstanc --net-ipv4: the IPv4 network family exists in this build
+    string rt_path;         // capstanc native --rt: the native runtime's file ("" in any other build)
+    List<string> module_paths;  // per file, the path its module identity is the hash of, if not ctx.files' (native: the recorded names)
+    Map<Node> own_names;    // own_key(file, written name) -> that file's top-level declaration (scope_modules())
     Map<Node> structs;
     Map<Node> fns;
     Map<Node> policies;
@@ -95,6 +98,15 @@ void declare_param(Checker c, Node at, string name, Type t) {
 }
 
 export void declare(Checker c, Node at, string name, Type t) {
+    // A file's module-scoped name is spelled one way everywhere in the file (vis_declare()). A
+    // local still spelled as written would let its uses, which are respelled, mean the top-level
+    // declaration instead: refused, so an omission in that pass can never change what a name means.
+    if (let own = c.own_names.get(own_key(at.file, name))) {
+        if (own.s != name) {
+            error_at(c.ctx, at, "", "internal error: the local '" + name + "' was not resolved against this file's own '" + name + "'; please report this");
+            return;
+        }
+    }
     if (let _prev = find_local(c, name)) {
         error_at(c.ctx, at, "CAP-SHADOW", "'" + name + "' is already declared in an enclosing scope; shadowing is not allowed");
         return;
@@ -225,13 +237,13 @@ bool is_expr_kind(int k) {
 }
 
 bool looks_secret(string name) {
-    string l = lower(name);
+    string l = lower(written_name(name));
     return contains(l, "password") || contains(l, "passwd") || contains(l, "secret") || contains(l, "apikey")
         || contains(l, "api_key") || contains(l, "token") || contains(l, "private_key") || contains(l, "credential");
 }
 
 bool looks_password(string name) {
-    string l = lower(name);
+    string l = lower(written_name(name));
     return contains(l, "password") || contains(l, "passwd") || contains(l, "passphrase") || contains(l, "pwd") || l == "pw" || l == "pass";
 }
 
@@ -494,7 +506,7 @@ Type check_expr(Checker c, Node e) {
 
 bool security_name(Node e) {
     if (e.k != N_VAR && e.k != N_GETF) { return false; }
-    string l = lower(e.s);
+    string l = lower(written_name(e.s));
     return contains(l, "role") || contains(l, "level") || contains(l, "permission") || contains(l, "privilege")
         || contains(l, "clearance") || contains(l, "access") || contains(l, "rank");
 }
@@ -3542,7 +3554,7 @@ void check_policy(Checker c, Node p) {
 
 export Checker new_checker(Ctx ctx) {
     return new Checker{
-        ctx: ctx, net_ipv4: false, structs: new Map<Node>(), fns: new Map<Node>(), policies: new Map<Node>(),
+        ctx: ctx, net_ipv4: false, rt_path: "", module_paths: new List<string>(), own_names: new Map<Node>(), structs: new Map<Node>(), fns: new Map<Node>(), policies: new Map<Node>(),
         policy_ids: new Map<int>(), consts: new Map<Node>(), const_types: new Map<Type>(),
         scopes: new List<Map<Type>>(), depth: 0, ret: mk_type(TY_VOID), loops: 0,
         in_test: false, in_policy: false, denials: new Map<int>(), asserts: 0,
@@ -3573,7 +3585,7 @@ void register(Checker c, Node d) {
     if (d.k == N_STRUCT || d.k == N_FN || d.k == N_POLICY || d.k == N_CONST || d.k == N_ENUM) {
         // A declaration named like a builtin would replace it for the whole program, so a
         // dependency could swap verify_password() or escape_html() for its own (CWE-694).
-        if (is_builtin_name(d.s)) {
+        if (is_builtin_name(written_name(d.s))) {
             error_at(c.ctx, d, "CWE-694", "'" + d.s + "' is a builtin; a declaration of the same name would replace it for the whole program");
             return;
         }
@@ -3699,7 +3711,8 @@ void check_fn(Checker c, Node f) {
 // (`$impl$Show$for$int__show`), function-type enums, closures' functions and dispatchers
 // (`$fn$int$to$int`, with variants `Closure$1` and `Never$`; `$closure$1`;
 // `$apply$fn$int$to$int`), the placeholders generics are checked with (`$type$T`) and the
-// locals of a rewritten `?` (`$try1`). The lexer accepts no '$' in an identifier, so no program
+// locals of a rewritten `?` (`$try1`). A private name declared in more than one file is
+// `name$<module tag>` (see "module-scoped private names"). The lexer accepts no '$' in an identifier, so no program
 // can name, call, construct, match on or collide with any of them: what a program can reach is
 // exactly what it declared, under the visibility rules below, which see every name a program
 // can write. The one made-up name without '$' is a method's function, `Struct__method`, which
@@ -3742,12 +3755,31 @@ bool visible_from(Ctx ctx, Node decl, int use_file) {
     return false;
 }
 
-void need_visible(Ctx ctx, Map<Node> named, string name, Node at, string kind) {
-    if (let d = named.get(name)) {
+// What a top-level name written in file at.file means, as the name the declaration has from
+// here on (see "module-scoped private names" below): the file's own declaration of it if there
+// is one; otherwise the one declaration of that name other files can share. If that one is
+// private to another file, or the name is only ever a private name of other files, the use is
+// refused (CAP-PRIVATE) and the name is left as written. A name no file declares (a builtin, a
+// local the walk does not track, a misspelling) is left as written for the checker to judge.
+string need_visible(Ctx ctx, Modules mods, string name, Node at, string kind) {
+    if (has_dollar(name)) { return name; }
+    if (let o = mods.own.get(own_key(at.file, name))) { return o.s; }
+    if (let d = mods.by_name.get(name)) {
         if (!visible_from(ctx, d, at.file)) {
             error_at(ctx, at, "CAP-PRIVATE", kind + " '" + name + "' is private to " + ctx.files[d.file] + "; mark its declaration `export` to use it from another file");
         }
+        return name;
     }
+    if (let h = mods.elsewhere.get(name)) {
+        error_at(ctx, at, "CAP-PRIVATE", kind + " '" + name + "' is private to " + ctx.files[h.file] + "; mark its declaration `export` to use it from another file");
+    }
+    return name;
+}
+
+// The same for a name whose use is judged elsewhere: the file's own declaration, or as written.
+string own_name(Modules mods, int file, string name) {
+    if (let o = mods.own.get(own_key(file, name))) { return o.s; }
+    return name;
 }
 
 // Names a declaration brings into scope, for the visibility pass. A local name (a parameter, a
@@ -3790,10 +3822,15 @@ bool vis_tparam(VisScope sc, string name) {
 }
 
 // Declares a local; the result is the name it has from here on.
-string vis_declare(Ctx ctx, Map<Node> named, VisScope sc, Node at, string name, int kind) {
+string vis_declare(Ctx ctx, Modules mods, VisScope sc, Node at, string name, int kind) {
     string actual = name;
     if (name != "self") {
-        if (let d = named.get(name)) {
+        if (let o = mods.own.get(own_key(at.file, name))) {
+            // The file's own top-level declaration of this name: the local is spelled as that
+            // declaration is, so every rule about a local and a top-level name of one spelling
+            // (CAP-SHADOW for a constant; which of the two a call means) applies unchanged.
+            actual = o.s;
+        } else if (let d = mods.by_name.get(name)) {
             if (d.k == N_CONST && !visible_from(ctx, d, at.file)) {
                 actual = name + "$local";
                 sc.renamed.set(actual, name);
@@ -3806,12 +3843,12 @@ string vis_declare(Ctx ctx, Map<Node> named, VisScope sc, Node at, string name, 
     return actual;
 }
 
-string vis_declare_typed(Ctx ctx, Map<Node> named, VisScope sc, Node at) {
+string vis_declare_typed(Ctx ctx, Modules mods, VisScope sc, Node at) {
     int kind = VIS_CALLABLE;
     if (let t = at.ty) {
         if (!(t.k == TY_STRUCT && t.name == "fn")) { kind = VIS_VALUE; }
     }
-    return vis_declare(ctx, named, sc, at, at.s, kind);
+    return vis_declare(ctx, mods, sc, at, at.s, kind);
 }
 
 void vis_leave(VisScope sc, int mark) {
@@ -3836,55 +3873,63 @@ bool private_elsewhere(Checker c, Node use, Node decl, string kind) {
     return true;
 }
 
-void vis_type(Ctx ctx, Map<Node> named, VisScope sc, Type t, Node at, int depth) {
+void vis_type(Ctx ctx, Modules mods, VisScope sc, Type t, Node at, int depth) {
     if (depth > 64) { return; }
-    if ((t.k == TY_STRUCT || t.k == TY_ENUM) && !vis_tparam(sc, t.name)) { need_visible(ctx, named, t.name, at, "type"); }
-    if (t.k == TY_GRANT) { need_visible(ctx, named, t.name, at, "policy"); }
-    for (int i = 0; i < t.args.len(); i += 1) { vis_type(ctx, named, sc, t.args[i], at, depth + 1); }
+    if (t.k == TY_STRUCT && t.name == "fn" && t.args.len() > 0) {
+        // a function type: `fn` is not a name here
+    } else if ((t.k == TY_STRUCT || t.k == TY_ENUM) && vis_tparam(sc, t.name)) {
+        t.name = own_name(mods, at.file, t.name);
+    } else if (t.k == TY_STRUCT || t.k == TY_ENUM) {
+        t.name = need_visible(ctx, mods, t.name, at, "type");
+    }
+    if (t.k == TY_GRANT) { t.name = need_visible(ctx, mods, t.name, at, "policy"); }
+    for (int i = 0; i < t.args.len(); i += 1) { vis_type(ctx, mods, sc, t.args[i], at, depth + 1); }
 }
 
-void vis_kids(Ctx ctx, Map<Node> named, VisScope sc, Node n, int from, int depth) {
-    for (int k = from; k < n.kids.len(); k += 1) { vis_node(ctx, named, sc, n.kids[k], depth + 1); }
+void vis_kids(Ctx ctx, Modules mods, VisScope sc, Node n, int from, int depth) {
+    for (int k = from; k < n.kids.len(); k += 1) { vis_node(ctx, mods, sc, n.kids[k], depth + 1); }
 }
 
-void vis_node(Ctx ctx, Map<Node> named, VisScope sc, Node n, int depth) {
+void vis_node(Ctx ctx, Modules mods, VisScope sc, Node n, int depth) {
     if (depth > 10000) { return; }
-    if (let t = n.ty) { vis_type(ctx, named, sc, t, n, 0); }
+    if (let t = n.ty) { vis_type(ctx, mods, sc, t, n, 0); }
     int mark = sc.names.len();
     if (n.k == N_FN || n.k == N_POLICY || n.k == N_ACCESS || n.k == N_CLOSURE) {
         // parameters, then the body (an interface's signature has none)
-        if (n.k == N_FN && n.s2 != "") { need_visible(ctx, named, n.s2, n, "policy"); }
+        if (n.k == N_FN && n.s2 != "") { n.s2 = need_visible(ctx, mods, n.s2, n, "policy"); }
+        // `access S (...)`: the struct is the file's own, or as written (judged by the checker).
+        if (n.k == N_ACCESS) { n.s = own_name(mods, n.file, n.s); }
         for (int p = 0; p < n.n && p < n.kids.len(); p += 1) {
-            if (n.kids[p].k == N_PARAM) { n.kids[p].s = vis_declare_typed(ctx, named, sc, n.kids[p]); }
+            if (n.kids[p].k == N_PARAM) { n.kids[p].s = vis_declare_typed(ctx, mods, sc, n.kids[p]); }
         }
-        vis_kids(ctx, named, sc, n, 0, depth);
+        vis_kids(ctx, mods, sc, n, 0, depth);
         vis_leave(sc, mark);
         return;
     }
     if (n.k == N_BLOCK || n.k == N_FOR || n.k == N_TEST) {
-        vis_kids(ctx, named, sc, n, 0, depth);
+        vis_kids(ctx, mods, sc, n, 0, depth);
         vis_leave(sc, mark);
         return;
     }
     if (n.k == N_DECL) {
         // the initialiser is read before the name exists
-        vis_kids(ctx, named, sc, n, 0, depth);
-        n.s = vis_declare_typed(ctx, named, sc, n);
+        vis_kids(ctx, mods, sc, n, 0, depth);
+        n.s = vis_declare_typed(ctx, mods, sc, n);
         return;
     }
     if (n.k == N_IF && n.kids.len() > 1) {
-        vis_node(ctx, named, sc, n.kids[0], depth + 1);
-        if (n.n == 1) { n.s2 = vis_declare(ctx, named, sc, n, n.s2, VIS_CALLABLE); }
-        vis_node(ctx, named, sc, n.kids[1], depth + 1);
+        vis_node(ctx, mods, sc, n.kids[0], depth + 1);
+        if (n.n == 1) { n.s2 = vis_declare(ctx, mods, sc, n, n.s2, VIS_CALLABLE); }
+        vis_node(ctx, mods, sc, n.kids[1], depth + 1);
         vis_leave(sc, mark);
-        vis_kids(ctx, named, sc, n, 2, depth);
+        vis_kids(ctx, mods, sc, n, 2, depth);
         return;
     }
     if (n.k == N_CASE) {
         for (int b = 0; b < n.kids.len(); b += 1) {
-            if (n.kids[b].k == N_PARAM) { n.kids[b].s = vis_declare(ctx, named, sc, n.kids[b], n.kids[b].s, VIS_CALLABLE); }
+            if (n.kids[b].k == N_PARAM) { n.kids[b].s = vis_declare(ctx, mods, sc, n.kids[b], n.kids[b].s, VIS_CALLABLE); }
         }
-        vis_kids(ctx, named, sc, n, 0, depth);
+        vis_kids(ctx, mods, sc, n, 0, depth);
         vis_leave(sc, mark);
         return;
     }
@@ -3893,25 +3938,33 @@ void vis_node(Ctx ctx, Map<Node> named, VisScope sc, Node n, int depth) {
         // that name; any other call is (check_module_access() asks again once calls are resolved).
         int callee = vis_find(sc, n.s);
         if (callee >= 0 && sc.kinds[callee] == VIS_CALLABLE) { n.s = sc.actual[callee]; }
-        else { need_visible(ctx, named, n.s, n, "function"); }
+        else { n.s = need_visible(ctx, mods, n.s, n, "function"); }
     }
-    if (n.k == N_NEW && !vis_tparam(sc, n.s)) { need_visible(ctx, named, n.s, n, "struct"); }
-    if (n.k == N_AUTHORIZE || n.k == N_ASSERT_DENIED || n.k == N_ASSERT_GRANTED) { need_visible(ctx, named, n.s, n, "policy"); }
+    if (n.k == N_NEW && vis_tparam(sc, n.s)) { n.s = own_name(mods, n.file, n.s); }
+    else if (n.k == N_NEW) { n.s = need_visible(ctx, mods, n.s, n, "struct"); }
+    // A type parameter's own name (a type argument has none), spelled like every other use.
+    if (n.k == N_TYPEARG && n.s != "") { n.s = own_name(mods, n.file, n.s); }
+    if (n.k == N_AUTHORIZE || n.k == N_ASSERT_DENIED || n.k == N_ASSERT_GRANTED) { n.s = need_visible(ctx, mods, n.s, n, "policy"); }
     if (n.k == N_VAR) {
         int local = vis_find(sc, n.s);
         if (local >= 0) {
             n.s = sc.actual[local];
-        } else if (let d = named.get(n.s)) {
-            if (d.k == N_CONST) { need_visible(ctx, named, n.s, n, "constant"); }
-            if (d.k == N_ENUM) { need_visible(ctx, named, n.s, n, "enum"); }
+        } else if (let o = mods.own.get(own_key(n.file, n.s))) {
+            n.s = o.s;
+        } else if (let d = mods.by_name.get(n.s)) {
+            if (d.k == N_CONST) { n.s = need_visible(ctx, mods, n.s, n, "constant"); }
+            if (d.k == N_ENUM) { n.s = need_visible(ctx, mods, n.s, n, "enum"); }
+        } else if (let h = mods.elsewhere.get(n.s)) {
+            if (h.k == N_CONST) { n.s = need_visible(ctx, mods, n.s, n, "constant"); }
+            if (h.k == N_ENUM) { n.s = need_visible(ctx, mods, n.s, n, "enum"); }
         }
     }
-    if (n.k == N_IMPL) { need_visible(ctx, named, n.s, n, "interface"); }
+    if (n.k == N_IMPL) { n.s = need_visible(ctx, mods, n.s, n, "interface"); }
     if (n.k == N_ROUTE) {
-        for (int r = 0; r < n.kids.len(); r += 1) { need_visible(ctx, named, n.kids[r].s, n.kids[r], "route target"); }
+        for (int r = 0; r < n.kids.len(); r += 1) { n.kids[r].s = need_visible(ctx, mods, n.kids[r].s, n.kids[r], "route target"); }
         return;
     }
-    vis_kids(ctx, named, sc, n, 0, depth);
+    vis_kids(ctx, mods, sc, n, 0, depth);
 }
 
 // ---- an exported declaration exposes no private type ---------------------------------
@@ -3924,46 +3977,46 @@ void vis_node(Ctx ctx, Map<Node> named, VisScope sc, Node n, int depth) {
 // its interface arguments name a private type). A type is looked through: `List<Vault>`,
 // `Vault?`, `Map<Vault>`, `Box<Vault>` and `fn(Vault) -> int` all name Vault. A type parameter
 // named like a private type is the parameter, not that type.
-bool vis_private_here(Ctx ctx, Map<Node> named, int file, string name) {
-    if (let d = named.get(name)) {
+bool vis_private_here(Ctx ctx, Modules mods, int file, string name) {
+    if (let d = mods.by_name.get(name)) {
         return d.file == file && !is_exported(d) && (d.k == N_STRUCT || d.k == N_ENUM || d.k == N_INTERFACE)
             && !(d.file < ctx.files.len() && path_in_seachest(ctx.files[d.file]));
     }
     return false;
 }
 
-bool vis_names_private(Ctx ctx, Map<Node> named, VisScope sc, int file, Type t, int depth) {
+bool vis_names_private(Ctx ctx, Modules mods, VisScope sc, int file, Type t, int depth) {
     if (depth > 64) { return false; }
-    if ((t.k == TY_STRUCT || t.k == TY_ENUM) && !vis_tparam(sc, t.name) && vis_private_here(ctx, named, file, t.name)) { return true; }
+    if ((t.k == TY_STRUCT || t.k == TY_ENUM) && !vis_tparam(sc, t.name) && vis_private_here(ctx, mods, file, t.name)) { return true; }
     for (int i = 0; i < t.args.len(); i += 1) {
-        if (vis_names_private(ctx, named, sc, file, t.args[i], depth + 1)) { return true; }
+        if (vis_names_private(ctx, mods, sc, file, t.args[i], depth + 1)) { return true; }
     }
     return false;
 }
 
-void vis_exposed_type(Ctx ctx, Map<Node> named, VisScope sc, Node owner, string shown, Type t, Node at, int depth) {
+void vis_exposed_type(Ctx ctx, Modules mods, VisScope sc, Node owner, string shown, Type t, Node at, int depth) {
     if (depth > 64) { return; }
-    if ((t.k == TY_STRUCT || t.k == TY_ENUM) && !vis_tparam(sc, t.name) && vis_private_here(ctx, named, owner.file, t.name)) {
+    if ((t.k == TY_STRUCT || t.k == TY_ENUM) && !vis_tparam(sc, t.name) && vis_private_here(ctx, mods, owner.file, t.name)) {
         error_at(ctx, at, "CAP-PRIVATE", "exported '" + shown + "' exposes the private type '" + t.name + "'; export it too, or keep '" + shown + "' private");
     }
-    for (int i = 0; i < t.args.len(); i += 1) { vis_exposed_type(ctx, named, sc, owner, shown, t.args[i], at, depth + 1); }
+    for (int i = 0; i < t.args.len(); i += 1) { vis_exposed_type(ctx, mods, sc, owner, shown, t.args[i], at, depth + 1); }
 }
 
 // A function's result and parameter types.
-void vis_exposed_sig(Ctx ctx, Map<Node> named, VisScope sc, Node owner, string shown, Node f) {
-    if (let rt = f.ty) { vis_exposed_type(ctx, named, sc, owner, shown, rt, f, 0); }
+void vis_exposed_sig(Ctx ctx, Modules mods, VisScope sc, Node owner, string shown, Node f) {
+    if (let rt = f.ty) { vis_exposed_type(ctx, mods, sc, owner, shown, rt, f, 0); }
     for (int i = 0; i < f.n && i < f.kids.len(); i += 1) {
-        if (let pt = f.kids[i].ty) { vis_exposed_type(ctx, named, sc, owner, shown, pt, f.kids[i], 0); }
+        if (let pt = f.kids[i].ty) { vis_exposed_type(ctx, mods, sc, owner, shown, pt, f.kids[i], 0); }
     }
 }
 
 // The bounds of a declaration's type parameters (`T: Shape + Ord<T>`).
-void vis_exposed_bounds(Ctx ctx, Map<Node> named, VisScope sc, Node owner, string shown, Node d) {
+void vis_exposed_bounds(Ctx ctx, Modules mods, VisScope sc, Node owner, string shown, Node d) {
     for (int i = 0; i < d.kids.len(); i += 1) {
         Node tp = d.kids[i];
         if (tp.k != N_TYPEARG || tp.s == "") { continue; }
         for (int b = 0; b < tp.kids.len(); b += 1) {
-            if (let bt = tp.kids[b].ty) { vis_exposed_type(ctx, named, sc, owner, shown, bt, tp.kids[b], 0); }
+            if (let bt = tp.kids[b].ty) { vis_exposed_type(ctx, mods, sc, owner, shown, bt, tp.kids[b], 0); }
         }
     }
 }
@@ -3978,17 +4031,17 @@ string method_struct(Node f) {
     return "";
 }
 
-void vis_exposure(Ctx ctx, Map<Node> named, VisScope sc, Node d) {
+void vis_exposure(Ctx ctx, Modules mods, VisScope sc, Node d) {
     if (d.k == N_IMPL) {
         bool selectable = true;
-        if (let it = named.get(d.s)) { selectable = is_exported(it) || it.file != d.file; }
+        if (let it = mods.by_name.get(d.s)) { selectable = is_exported(it) || it.file != d.file; }
         if (let ft = d.ty) {
-            if (vis_names_private(ctx, named, sc, d.file, ft, 0)) { selectable = false; }
+            if (vis_names_private(ctx, mods, sc, d.file, ft, 0)) { selectable = false; }
         }
         for (int a = 0; a < d.kids.len(); a += 1) {
             if (d.kids[a].k == N_TYPEARG) {
                 if (let ia = d.kids[a].ty) {
-                    if (vis_names_private(ctx, named, sc, d.file, ia, 0)) { selectable = false; }
+                    if (vis_names_private(ctx, mods, sc, d.file, ia, 0)) { selectable = false; }
                 }
             }
         }
@@ -3997,10 +4050,10 @@ void vis_exposure(Ctx ctx, Map<Node> named, VisScope sc, Node d) {
             Node mf = d.kids[m];
             if (mf.k != N_FN) { continue; }
             bool leaks = false;
-            if (let mrt = mf.ty) { leaks = vis_names_private(ctx, named, sc, d.file, mrt, 0); }
+            if (let mrt = mf.ty) { leaks = vis_names_private(ctx, mods, sc, d.file, mrt, 0); }
             for (int mp = 0; mp < mf.n && mp < mf.kids.len(); mp += 1) {
                 if (let mpt = mf.kids[mp].ty) {
-                    if (vis_names_private(ctx, named, sc, d.file, mpt, 0)) { leaks = true; }
+                    if (vis_names_private(ctx, mods, sc, d.file, mpt, 0)) { leaks = true; }
                 }
             }
             if (leaks) {
@@ -4013,11 +4066,11 @@ void vis_exposure(Ctx ctx, Map<Node> named, VisScope sc, Node d) {
     string shown = d.s;
     string owner_struct = method_struct(d);
     if (owner_struct != "") { shown = owner_struct; }
-    if (d.k == N_FN || d.k == N_POLICY || d.k == N_CONST) { vis_exposed_sig(ctx, named, sc, d, shown, d); }
+    if (d.k == N_FN || d.k == N_POLICY || d.k == N_CONST) { vis_exposed_sig(ctx, mods, sc, d, shown, d); }
     if (d.k == N_STRUCT && d.s3 != "opaque") {
         for (int f = 0; f < d.kids.len(); f += 1) {
             if (d.kids[f].k == N_FIELD && d.kids[f].s2 != "private") {
-                if (let ft2 = d.kids[f].ty) { vis_exposed_type(ctx, named, sc, d, shown, ft2, d.kids[f], 0); }
+                if (let ft2 = d.kids[f].ty) { vis_exposed_type(ctx, mods, sc, d, shown, ft2, d.kids[f], 0); }
             }
         }
     }
@@ -4025,42 +4078,237 @@ void vis_exposure(Ctx ctx, Map<Node> named, VisScope sc, Node d) {
         for (int v = 0; v < d.kids.len(); v += 1) {
             if (d.kids[v].k != N_VARIANT) { continue; }
             for (int f2 = 0; f2 < d.kids[v].kids.len(); f2 += 1) {
-                if (let vt = d.kids[v].kids[f2].ty) { vis_exposed_type(ctx, named, sc, d, shown, vt, d.kids[v].kids[f2], 0); }
+                if (let vt = d.kids[v].kids[f2].ty) { vis_exposed_type(ctx, mods, sc, d, shown, vt, d.kids[v].kids[f2], 0); }
             }
         }
     }
     if (d.k == N_INTERFACE) {
         for (int s = 0; s < d.kids.len(); s += 1) {
-            if (d.kids[s].k == N_FN) { vis_exposed_sig(ctx, named, sc, d, shown, d.kids[s]); }
+            if (d.kids[s].k == N_FN) { vis_exposed_sig(ctx, mods, sc, d, shown, d.kids[s]); }
         }
     }
     // a method's type parameters are its struct's, whose bounds are reported there
-    if (owner_struct == "") { vis_exposed_bounds(ctx, named, sc, d, shown, d); }
+    if (owner_struct == "") { vis_exposed_bounds(ctx, mods, sc, d, shown, d); }
 }
 
-// A program has one namespace for its top-level names: struct, enum, interface, function,
-// constant and policy names, generic or not, exported or private, in every file. `private` limits
-// who may refer to a name; it does not let another file declare the name again. So a second
-// declaration of a name is refused wherever it is and whatever it is, here, before anything
-// looks a name up. monomorphise() would otherwise keep the last of two generics while the
-// visibility table below keeps the first, so that a call checked against an exported generic
-// ran another file's private one of the same name; and for two concrete declarations the
-// visibility check would speak first and call the caller's own function private to the other
-// file. register() and monomorphise() still refuse the duplicates they see.
-void check_unique_names(Ctx ctx, List<Node> decls) {
-    Map<Node> first = new Map<Node>();
-    for (int i = 0; i < decls.len(); i += 1) {
-        Node d = decls[i];
-        bool named_decl = d.k == N_STRUCT || d.k == N_ENUM || d.k == N_FN || d.k == N_CONST || d.k == N_POLICY || d.k == N_INTERFACE;
-        if (!named_decl || d.s == "") { continue; }
-        if (let e = first.get(d.s)) {
-            string where = "";
-            if (e.file >= 0 && e.file < ctx.files.len()) { where = " (the other declaration is at " + ctx.files[e.file] + ":" + int_to_str(e.line) + ")"; }
-            error_at(ctx, d, "", "'" + d.s + "' is declared more than once" + where + "; top-level names are unique across the whole program, private ones included");
+// ---- module-scoped private names ----------------------------------------------------
+// A private top-level declaration (struct, enum, interface, function, constant, policy; generic
+// or not) belongs to its file: another file may declare the same name, and each file's uses mean
+// its own. The rules, all enforced here before anything looks a name up:
+//
+// 1. A file declares a top-level name once.
+// 2. Names other files share are unique across the whole program: exported declarations, `main`
+//    (and `self`, the receiver's name), the methods of one struct (`Struct__method`, wherever they are written) and the private
+//    names of the compiler's own runtime files (Seachest and the native runtime, which the
+//    backends find by name).
+// 3. A private name may not hide a name other files share: a private declaration spelled like
+//    an exported one (or like a runtime name) anywhere in the program is refused. Exports are
+//    visible in every file of a program, so there is no file in which the export is out of sight.
+// 4. Otherwise a private name may be declared in any number of files.
+//
+// How: a module's identity is a hash of its normalised path (module_tag(): 64 bits, written as
+// 24 decimal digits). A private name declared in more than one file is renamed, in its
+// declaration and in every reference its file makes to it, to `name$<tag>`; a method of such a
+// struct is `Struct$<tag>__method`. Everything after this pass (monomorphisation, every check,
+// both backends) sees names that are unique, exactly as before. The spelling cannot meet another:
+// no program can write '$'; no other generated name has a digit after '$' except `Html$0Cat`,
+// whose `0` is followed by a letter; and the tag has a fixed length and is all digits, so what
+// follows it (`$int` of an instance, `__method`) is read unambiguously. Two files with one tag
+// are refused, whether the hash collided or one file was loaded under two spellings of its path.
+// A name declared privately in one file only keeps its spelling: it is unique already, and a use
+// of it from another file is CAP-PRIVATE.
+//
+// Because of rule 3, a renamed name's written spelling is shared by no declaration: a reference
+// this pass failed to rename could only find another file's private declaration (CAP-PRIVATE) or
+// nothing (an unknown name), never silently a different declaration.
+//
+// Stage 0 (bootstrap/capstan0.py) scopes the same names with the same tag.
+export struct Modules {
+    Map<Node> by_name;      // the name a declaration has after this pass -> the declaration
+    Map<Node> own;          // own_key(file, written name) -> that file's declaration of it
+    Map<Node> elsewhere;    // written name of a renamed declaration -> one such declaration
+    List<string> tags;      // per file: its module tag
+}
+
+bool has_dollar(string name) {
+    for (int i = 0; i < name.len(); i += 1) {
+        if (name.at(i) == '$') { return true; }
+    }
+    return false;
+}
+
+string own_key(int file, string name) {
+    return int_to_str(file) + ":" + name;
+}
+
+const int MODULE_TAG_LEN = 24;
+
+// A module's identity: FNV-1a (64 bits) of its normalised path, each byte as three decimal
+// digits. The hash only names; two modules with one tag are refused (scope_modules()).
+export string module_tag(string path) {
+    string p = normal_path(path);
+    int h = -3750763034362895579;            // the 64-bit offset basis, 0xcbf29ce484222325
+    for (int i = 0; i < p.len(); i += 1) {
+        h = wrapping_mul((h ^ p.at(i)), 1099511628211);
+    }
+    string out = "";
+    for (int b = 7; b >= 0; b -= 1) {
+        int v = ((h >>> (b * 8)) & 255);
+        out = out + int_to_str(v / 100) + int_to_str((v / 10) % 10) + int_to_str(v % 10);
+    }
+    return out;
+}
+
+// Where a module tag starts in name (the index of its '$'), from position `from` on; -1 if none.
+int module_tag_at(string name, int from) {
+    for (int i = from; i + MODULE_TAG_LEN < name.len(); i += 1) {
+        if (name.at(i) != '$') { continue; }
+        bool digits = true;
+        for (int d = 1; d <= MODULE_TAG_LEN; d += 1) {
+            if (name.at(i + d) < '0' || name.at(i + d) > '9') { digits = false; }
+        }
+        if (digits && (i + MODULE_TAG_LEN + 1 == name.len() || name.at(i + MODULE_TAG_LEN + 1) < '0' || name.at(i + MODULE_TAG_LEN + 1) > '9')) { return i; }
+    }
+    return -1;
+}
+
+// A name as its program wrote it: without module tags. For rules that read a name's spelling
+// (looks_secret() and the like), so a private name is judged as the same name everywhere.
+export string written_name(string name) {
+    int at = module_tag_at(name, 0);
+    if (at < 0) { return name; }
+    string out = "";
+    int from = 0;
+    while (at >= 0) {
+        out = out + name.slice(from, at);
+        from = at + MODULE_TAG_LEN + 1;
+        at = module_tag_at(name, from);
+    }
+    return out + name.slice(from, name.len());
+}
+
+// Seachest's files and the native runtime keep their private names as written: code generation
+// and the native backend find them by name. They are still private (visible_from()).
+bool flat_file(Checker c, int file) {
+    if (file < 0 || file >= c.ctx.files.len()) { return false; }
+    return path_in_seachest(c.ctx.files[file]) || (c.rt_path != "" && c.ctx.files[file] == c.rt_path);
+}
+
+bool is_named_decl(Node d) {
+    return (d.k == N_STRUCT || d.k == N_ENUM || d.k == N_FN || d.k == N_CONST || d.k == N_POLICY || d.k == N_INTERFACE) && d.s != "";
+}
+
+string decl_where(Ctx ctx, Node e) {
+    if (e.file >= 0 && e.file < ctx.files.len()) { return ctx.files[e.file] + ":" + int_to_str(e.line); }
+    return "another file";
+}
+
+// Enters d under the name it has from here on; a second declaration of that name is refused.
+void claim_name(Checker c, Modules mods, Node d, string written) {
+    if (let e = mods.by_name.get(d.s)) {
+        string why = "exported names are unique across the whole program; only private names belong to their file";
+        if (written == "main") { why = "a program has one main"; }
+        else if (written == "self") { why = "self names a method's receiver"; }
+        else if (!(is_exported(d) && is_exported(e))) { why = "the methods of a struct and the names of the compiler's runtime are unique across the whole program"; }
+        error_at(c.ctx, d, "", "'" + written + "' is declared more than once (the other declaration is at " + decl_where(c.ctx, e) + "); " + why);
+        return;
+    }
+    mods.by_name.set(d.s, d);
+}
+
+Modules scope_modules(Checker c, List<Node> decls) {
+    Ctx ctx = c.ctx;
+    Modules mods = new Modules{by_name: new Map<Node>(), own: new Map<Node>(), elsewhere: new Map<Node>(), tags: new List<string>()};
+    // module identities
+    Map<int> tag_file = new Map<int>();
+    // A native build names its files as its executable records them (--path-prefix-map), so
+    // that nothing it writes depends on where the sources were checked out.
+    List<string> paths = ctx.files;
+    if (c.module_paths.len() == ctx.files.len()) { paths = c.module_paths; }
+    for (int f = 0; f < ctx.files.len(); f += 1) {
+        string tag = module_tag(paths[f]);
+        mods.tags.push(tag);
+        if (let other = tag_file.get(tag)) {
+            if (normal_path(paths[other]) == normal_path(paths[f])) {
+                report(ctx, f, 0, true, "", "'" + ctx.files[f] + "' and '" + ctx.files[other] + "' are one file loaded under two spellings of its path; import it under one spelling, so that it is one module");
+            } else {
+                report(ctx, f, 0, true, "", "modules '" + ctx.files[f] + "' and '" + ctx.files[other] + "' have the same identity (the hashes of their paths collide: " + tag + "); rename one of the files");
+            }
         } else {
-            first.set(d.s, d);
+            tag_file.set(tag, f);
         }
     }
+    // each file's own names (rule 1), and in how many files a name is declared
+    Map<int> files_declaring = new Map<int>();
+    List<Node> named = new List<Node>();
+    List<string> written = new List<string>();
+    List<string> owners = new List<string>();      // for a method, its struct as written; else ""
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node d = decls[i];
+        if (!is_named_decl(d)) { continue; }
+        // A declaration named like a builtin would replace it (CWE-694, register()). Asked here
+        // of the name as written, of generic declarations too: a module-scoped name and an
+        // instance (`escape_html$int`) are spelled differently by the time register() sees them.
+        if (d.k != N_INTERFACE && is_builtin_name(d.s)) {
+            error_at(ctx, d, "CWE-694", "'" + d.s + "' is a builtin; a declaration of the same name would replace it for the whole program");
+        }
+        string key = own_key(d.file, d.s);
+        if (let e = mods.own.get(key)) {
+            error_at(ctx, d, "", "'" + d.s + "' is declared more than once (the other declaration is at " + decl_where(ctx, e) + "); a file declares a top-level name once");
+            continue;
+        }
+        mods.own.set(key, d);
+        named.push(d);
+        written.push(d.s);
+        owners.push(method_struct(d));
+        int n = 0;
+        if (let seen = files_declaring.get(d.s)) { n = seen; }
+        files_declaring.set(d.s, n + 1);
+    }
+    // names: first everything that is not a method, then methods after their structs
+    List<bool> tagged = new List<bool>();
+    for (int j = 0; j < named.len(); j += 1) {
+        Node d = named[j];
+        bool tag_it = false;
+        if (owners[j] == "" && !is_exported(d) && d.s != "main" && d.s != "self" && !flat_file(c, d.file)) {
+            if (let n2 = files_declaring.get(d.s)) { tag_it = n2 > 1; }
+        }
+        tagged.push(tag_it);
+        if (tag_it) {
+            d.s = d.s + "$" + mods.tags[d.file];
+            if (!mods.elsewhere.has(written[j])) { mods.elsewhere.set(written[j], d); }
+        }
+    }
+    for (int j2 = 0; j2 < named.len(); j2 += 1) {
+        if (owners[j2] == "") { claim_name(c, mods, named[j2], written[j2]); }
+    }
+    for (int j3 = 0; j3 < named.len(); j3 += 1) {
+        Node d = named[j3];
+        string owner = owners[j3];
+        if (owner == "") { continue; }
+        if (let st = mods.own.get(own_key(d.file, owner))) {
+            if (st.s != owner) {
+                d.s = st.s + d.s.slice(owner.len(), d.s.len());
+                tagged[j3] = true;
+                if (!mods.elsewhere.has(written[j3])) { mods.elsewhere.set(written[j3], d); }
+            }
+        }
+        claim_name(c, mods, d, written[j3]);
+    }
+    // rule 3: a private name may not hide a name other files share
+    for (int j4 = 0; j4 < named.len(); j4 += 1) {
+        Node d = named[j4];
+        if (!tagged[j4]) { continue; }
+        if (let e = mods.by_name.get(written[j4])) {
+            if (e.file == d.file) { continue; }
+            if (is_exported(e)) {
+                error_at(ctx, d, "CAP-SHADOW", "'" + written[j4] + "' is declared more than once (the other declaration is at " + decl_where(ctx, e) + "): a private name may not hide an exported one, which every file can see; rename one of them");
+            } else if (flat_file(c, e.file)) {
+                error_at(ctx, d, "CAP-SHADOW", "'" + written[j4] + "' is declared more than once (the other declaration is at " + decl_where(ctx, e) + "): a private name may not hide a name of the compiler's runtime; choose another name");
+            }
+        }
+    }
+    return mods;
 }
 
 // ---- builtin type names are reserved ------------------------------------------------
@@ -4120,22 +4368,16 @@ void check_reserved_type_names(Ctx ctx, List<Node> decls) {
 
 // Returns how many of its errors are exposure errors (an exported declaration naming a private
 // type): the program is otherwise well formed, so check_program() goes on to check its uses too.
-int check_visibility(Ctx ctx, List<Node> decls, Map<string> renamed) {
-    Map<Node> named = new Map<Node>();
-    for (int i = 0; i < decls.len(); i += 1) {
-        Node d = decls[i];
-        bool named_decl = d.k == N_STRUCT || d.k == N_ENUM || d.k == N_FN || d.k == N_CONST || d.k == N_POLICY || d.k == N_INTERFACE;
-        if (named_decl && d.s != "" && !named.has(d.s)) { named.set(d.s, d); }
-    }
+int check_visibility(Ctx ctx, Modules mods, List<Node> decls, Map<string> renamed) {
     int exposures = 0;
     for (int j = 0; j < decls.len(); j += 1) {
         VisScope sc = new VisScope{names: new List<string>(), kinds: new List<int>(), actual: new List<string>(), tparams: new List<string>(), renamed: renamed};
         for (int t = 0; t < decls[j].kids.len(); t += 1) {
             if (decls[j].kids[t].k == N_TYPEARG && decls[j].kids[t].s != "") { sc.tparams.push(decls[j].kids[t].s); }
         }
-        vis_node(ctx, named, sc, decls[j], 0);
+        vis_node(ctx, mods, sc, decls[j], 0);
         int before = ctx.diags.len();
-        vis_exposure(ctx, named, sc, decls[j]);
+        vis_exposure(ctx, mods, sc, decls[j]);
         exposures += ctx.diags.len() - before;
     }
     return exposures;
@@ -4817,8 +5059,11 @@ void rewrite_iface_calls(Mono m, Node d, Map<Type> env, Node n, int depth) {
 bool resolve_dispatch(Mono m, Node call, List<Type> targs) {
     if (call.s.len() < 9 || call.s.slice(0, 9) != "dispatch$") { return false; }
     string rest = call.s.slice(9, call.s.len());
-    int cut = 0;
-    while (cut < rest.len() && rest.at(cut) != '$') { cut += 1; }
+    // `dispatch$<interface>$<method>`: the method is a name the program wrote (no '$'); the
+    // interface may be a module-scoped name (`Show$<tag>`), so the method is cut at the last '$'.
+    int cut = rest.len();
+    while (cut > 0 && rest.at(cut - 1) != '$') { cut -= 1; }
+    if (cut > 0) { cut -= 1; }
     string iface = rest.slice(0, cut);
     string meth = rest.slice(cut + 1, rest.len());
     if (targs.len() == 0) { return true; }
@@ -4940,15 +5185,25 @@ bool desugar_try(Mono m, MonoEnv env, Node b, int i) {
         error_at(m.ctx, tr, "CAP-TRY", "? is for Result values; unwrap an optional with if (let ...)");
         return true;
     }
-    Node rd = tr;
-    if (let r0 = result_decl(m)) { rd = r0; } else {
-        error_at(m.ctx, tr, "CAP-TRY", "? needs a Result value: declare enum Result<T, E> { Ok(T value), Err(E error) }");
-        return true;
-    }
+    // The Result of the operand's file: `Result` as written, which may be a module-scoped name.
     string og = "";
     if (let g = m.inst_generic.get(opty.name)) { og = g; }
-    if (og != "Result") {
-        error_at(m.ctx, tr, "CAP-TRY", "? needs a Result value here, not " + type_str(opty));
+    Node rd = tr;
+    bool have = false;
+    if (written_name(og) == "Result") {
+        if (let r1 = m.gstructs.get(og)) {
+            if (r1.k == N_ENUM && type_param_count(r1) == 2) {
+                rd = r1;
+                have = true;
+            }
+        }
+    }
+    if (!have) {
+        if (let _r0 = result_decl(m)) {
+            error_at(m.ctx, tr, "CAP-TRY", "? needs a Result value here, not " + type_str(opty));
+        } else {
+            error_at(m.ctx, tr, "CAP-TRY", "? needs a Result value: declare enum Result<T, E> { Ok(T value), Err(E error) }");
+        }
         return true;
     }
     Type rt = mk_type(TY_VOID);
@@ -4956,7 +5211,7 @@ bool desugar_try(Mono m, MonoEnv env, Node b, int i) {
     string rg = "";
     if (let g2 = m.inst_generic.get(rt.name)) { rg = g2; }
     bool same_err = false;
-    if (rg == "Result") {
+    if (rg == og) {
         if (let oa = m.inst_args.get(opty.name)) {
             if (let ra = m.inst_args.get(rt.name)) { same_err = oa.len() == 2 && ra.len() == 2 && same_type(m, oa[1], ra[1]); }
         }
@@ -6044,15 +6299,31 @@ string display_names(string msg, Map<string> display) {
     return out + msg.slice(start, msg.len());
 }
 
+// The same guarantee as declare()'s for locals, for type parameters: one still spelled as
+// written beside this file's module-scoped name is refused.
+void check_type_params_scoped(Ctx ctx, Modules mods, Node n, int depth) {
+    if (depth > 10000) { return; }
+    if (n.k == N_TYPEARG && n.s != "") {
+        if (let own = mods.own.get(own_key(n.file, n.s))) {
+            if (own.s != n.s) {
+                error_at(ctx, n, "", "internal error: the type parameter '" + n.s + "' was not resolved against this file's own '" + n.s + "'; please report this");
+            }
+        }
+    }
+    for (int i = 0; i < n.kids.len(); i += 1) { check_type_params_scoped(ctx, mods, n.kids[i], depth + 1); }
+}
+
 export void check_program(Checker c, List<Node> decls, bool need_main) {
     int first = c.ctx.diags.len();
     check_reserved_type_names(c.ctx, decls);
-    check_unique_names(c.ctx, decls);
+    Modules mods = scope_modules(c, decls);
+    c.own_names = mods.own;
     // An exposure error (an exported declaration names a private type) leaves a program the
     // later passes can read, so they run and report every use of the exposed type from another
     // file as well (private_elsewhere()); after any other error here, nothing more is checked.
     Map<string> renamed = new Map<string>();
-    int exposures = check_visibility(c.ctx, decls, renamed);
+    int exposures = check_visibility(c.ctx, mods, decls, renamed);
+    for (int tp = 0; tp < decls.len(); tp += 1) { check_type_params_scoped(c.ctx, mods, decls[tp], 0); }
     if (error_count(c.ctx) > exposures) { return; }
     MonoResult mr = monomorphise(c.ctx, decls);
     if (error_count(c.ctx) == exposures) { check_concrete(c, decls, need_main); }
@@ -6063,6 +6334,12 @@ export void check_program(Checker c, List<Node> decls, bool need_main) {
     if (mr.display.keys().len() > 0) {
         for (int d = first; d < c.ctx.diags.len(); d += 1) {
             c.ctx.diags[d].msg = display_names(c.ctx.diags[d].msg, mr.display);
+        }
+    }
+    // Diagnostics show a module-scoped name as it was written; each names its file and line.
+    if (mods.elsewhere.keys().len() > 0) {
+        for (int d2 = first; d2 < c.ctx.diags.len(); d2 += 1) {
+            c.ctx.diags[d2].msg = written_name(c.ctx.diags[d2].msg);
         }
     }
     // The placeholder instances have been checked; nothing after the checker sees them.
@@ -6132,7 +6409,7 @@ void check_concrete(Checker c, List<Node> decls, bool need_main) {
             Type vt = check_expr(c, d3.kids[0]);
             pop_scope(c);
             expect_type(c, d3, vt, ct, "constant '" + d3.s + "'");
-            string dl = lower(d3.s);
+            string dl = lower(written_name(d3.s));
             if (c.ctx.release && ct.k == TY_BOOL && d3.kids[0].k == N_BOOL && d3.kids[0].n == 1
                 && (contains(dl, "debug") || contains(dl, "dev_mode") || contains(dl, "test_mode") || contains(dl, "insecure"))) {
                 error_at(c.ctx, d3, "CWE-489", "debug switch '" + d3.s + "' is on in a release build");

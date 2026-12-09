@@ -1,0 +1,85 @@
+// spec: decl.import decl.generic decl.interface decl.struct decl.closure decl.try auth.policy
+// A private name belongs to its file. This program and the two modules it imports each declare
+// the same private names (a constant, functions, a struct with methods, a method written outside
+// its struct, enums, generics, interfaces with impls for the file's own struct and for int, a
+// policy with a protected function, a function type over the struct, a Result with `?`), every one with a different
+// meaning, and each file's code runs its own. An exported generic is instantiated with each
+// file's private Vault, and an exported interface implemented for each: three instances, three impls.
+import "lib/modpriv_shared.cap";
+import "lib/modpriv_a.cap";
+import "lib/modpriv_b.cap";
+const int limit = 30;
+private const string label = "main";
+int helper(int x) { return x - limit; }
+private int scale(int x) { return x * 5; }
+struct Vault {
+    bool sealed;
+    int v;
+    int open() { return self.v + 3; }
+}
+int Vault__extra(Vault self) { return self.v + 300; }
+enum Mode { Stop }
+struct Crate<T> {
+    T v;
+    T get() { return self.v; }
+}
+enum Slot<T> { Full(T v, T again), Empty }
+T pick<T>(T x, T y) { return x; }
+interface Show<T> { string show(T self); }
+impl Show<Vault> for Vault {
+    string show(Vault self) {
+        if (self.sealed) { return label + ":sealed"; }
+        return label + ":open";
+    }
+}
+impl Named<Vault> for Vault {
+    string name(Vault self) { return "vmain"; }
+}
+interface Tag<T> { string tag(T self); }
+impl Tag<int> for int {
+    string tag(int self) { return label + "#" + int_to_str(self + 2); }
+}
+string render<T: Show<T>>(T x) { return x.show(); }
+string tagged<T: Tag<T>>(T x) { return x.tag(); }
+policy May(Vault q) { return q.sealed; }
+protected(May) int guarded(Grant<May> g, Vault q) { return q.v + 2; }
+test "May denies" { assert_denied May(new Vault{sealed: false, v: 1}); }
+int twice(fn(Vault) -> int f, Vault q) { return f(q) - f(q); }
+enum Result<T, E> { Ok(T value), Err(E error) }
+Result<int, string> part(int x) {
+    if (x % 5 != 0) { return Result.Err(label + " cannot divide " + int_to_str(x)); }
+    return Result.Ok(x / 5);
+}
+Result<int, string> parts(int x) {
+    int once = part(x)?;
+    int again = part(once)?;
+    return Result.Ok(again);
+}
+string tried(int x) {
+    string out = "";
+    match (parts(x)) {
+        case Ok(value) { out = int_to_str(value); }
+        case Err(error) { out = error; }
+    }
+    return out;
+}
+int main() {
+    Vault q = new Vault{sealed: true, v: helper(40)};
+    Crate<Vault> c = new Crate<Vault>{v: q};
+    Wrap<Vault> w = new Wrap<Vault>{v: same(q)};
+    Mode m = Mode.Stop;
+    int by = 0;
+    match (m) { case Stop { by = 9; } }
+    Slot<int> s = Slot<int>.Full(scale(4), 1);
+    int held = 0;
+    match (s) { case Full(v, again) { held = v + again; } case Empty { held = 0; } }
+    int g = 0;
+    if (let grant = authorize May(q)) { g = guarded(grant, q); }
+    println(label + " " + int_to_str(q.open()) + " " + int_to_str(q.extra()) + " " + int_to_str(Vault__extra(q))
+        + " " + int_to_str(c.get().v) + " " + int_to_str(w.get().v) + " " + int_to_str(pick(1, 2)) + " " + render(q)
+        + " " + tagged(7) + " " + int_to_str(by) + " " + int_to_str(held) + " " + int_to_str(g)
+        + " " + int_to_str(twice(|Vault z| z.v, q)) + " " + tried(100) + " " + tried(45) + " " + name_of(q));
+    println(from_b(2));
+    println(from_a(3));
+    return 0;
+}

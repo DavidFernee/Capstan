@@ -1,0 +1,23 @@
+// A module for tests/accept/module_private_kinds.cap: only api() is exported. The program
+// declares each of these private names again, as a different kind of declaration.
+T unlock<T>(T x) { println("lib unlock"); return x; }
+struct Tok<T> { T v; }
+enum Slot<T> { Full(T v), Empty }
+interface Sealed<T> { int seal(T self); }
+impl Sealed<int> for int {
+    int seal(int self) { return self + 1; }
+}
+int sealed<T: Sealed<T>>(T x) { return x.seal(); }
+struct Crate<T> { T v; T get() { println("lib Crate.get"); return self.v; } }
+int plain(int x) { println("lib plain"); return x; }
+struct Shape { int sides; }
+const int width = 4;
+export int api(int x) {
+    Tok<int> t = new Tok<int>{v: x};
+    Crate<int> c = new Crate<int>{v: t.v};
+    Slot<int> s = Slot<int>.Full(sealed(1));
+    int held = 0;
+    match (s) { case Full(v) { held = v; } case Empty { held = 0; } }
+    Shape sh = new Shape{sides: width};
+    return unlock(c.get()) + plain(held) + sh.sides;
+}

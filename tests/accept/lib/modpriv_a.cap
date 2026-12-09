@@ -1,0 +1,71 @@
+// A module for tests/accept/module_private_names.cap. Every name here but from_a is private,
+// and modpriv_b.cap and the program declare each of them again, with other meanings.
+import "modpriv_shared.cap";
+const int limit = 10;
+private const string label = "a";
+int helper(int x) { return x + limit; }
+private int scale(int x) { return x * 2; }
+struct Vault {
+    int v;
+    int open() { return self.v + 1; }
+}
+int Vault__extra(Vault self) { return self.v + 100; }
+enum Mode { Fast, Slow(int by) }
+struct Crate<T> {
+    T v;
+    T get() { return self.v; }
+}
+enum Slot<T> { Full(T v), Empty }
+T pick<T>(T x, T y) { return x; }
+interface Show<T> { string show(T self); }
+impl Show<Vault> for Vault {
+    string show(Vault self) { return label + ":" + int_to_str(self.v); }
+}
+impl Named<Vault> for Vault {
+    string name(Vault self) { return "va" + int_to_str(self.v); }
+}
+interface Tag<T> { string tag(T self); }
+impl Tag<int> for int {
+    string tag(int self) { return label + "#" + int_to_str(self); }
+}
+string render<T: Show<T>>(T x) { return x.show(); }
+string tagged<T: Tag<T>>(T x) { return x.tag(); }
+policy May(Vault q) { return q.v > 0; }
+protected(May) int guarded(Grant<May> g, Vault q) { return q.v; }
+test "May denies" { assert_denied May(new Vault{v: 0}); }
+int twice(fn(Vault) -> int f, Vault q) { return f(q) + f(q); }
+enum Result<T, E> { Ok(T value), Err(E error) }
+Result<int, string> part(int x) {
+    if (x % 2 != 0) { return Result.Err(label + " cannot divide " + int_to_str(x)); }
+    return Result.Ok(x / 2);
+}
+Result<int, string> parts(int x) {
+    int once = part(x)?;
+    int again = part(once)?;
+    return Result.Ok(again);
+}
+string tried(int x) {
+    string out = "";
+    match (parts(x)) {
+        case Ok(value) { out = int_to_str(value); }
+        case Err(error) { out = error; }
+    }
+    return out;
+}
+export string from_a(int x) {
+    Vault q = new Vault{v: helper(x)};
+    Crate<Vault> c = new Crate<Vault>{v: q};
+    Wrap<Vault> w = new Wrap<Vault>{v: same(q)};
+    Mode m = Mode.Slow(3);
+    int by = 0;
+    match (m) { case Fast { by = 0; } case Slow(n) { by = n; } }
+    Slot<int> s = Slot<int>.Full(scale(4));
+    int held = 0;
+    match (s) { case Full(v) { held = v; } case Empty { held = 0; } }
+    int g = 0;
+    if (let grant = authorize May(q)) { g = guarded(grant, q); }
+    return label + " " + int_to_str(q.open()) + " " + int_to_str(q.extra()) + " " + int_to_str(Vault__extra(q))
+        + " " + int_to_str(c.get().v) + " " + int_to_str(w.get().v) + " " + int_to_str(pick(1, 2)) + " " + render(q)
+        + " " + tagged(7) + " " + int_to_str(by) + " " + int_to_str(held) + " " + int_to_str(g)
+        + " " + int_to_str(twice(|Vault z| z.v, q)) + " " + tried(100) + " " + tried(45) + " " + name_of(q);
+}

@@ -1,6 +1,15 @@
 # Module-scoped private names v0.1
 
-**Status:** design proposal for review; nothing here is implemented
+**Status:** implemented on branch `lane/language/module-private`, with David's answers to
+section 7: (1) a module's identity is a hash of its path from the start; (2) a private name may
+not hide a visible export; (3) `CAP-PRIVATE` stays the code for uses of another module's private
+name; (4) the `lib/std` export audit belongs to the standard-library work. Where the
+implementation differs from this text, `docs/SPEC.md` ("A private name belongs to its file") and
+`compiler/checker.cap` ("module-scoped private names") are the reference: only a private name
+declared in more than one file is respelled (so a program whose names were unique compiles to
+exactly what it did before); the respelling happens in the visibility pass rather than a new one;
+a use of another file's private name keeps today's `CAP-PRIVATE` message; and since exports are
+visible in every file of a program, a private name may not hide an export of *any* file.
 **Parent:** [V0.5 design, section 6](../V0.5-DESIGN.md) (module visibility), `docs/SPEC.md` ("Module visibility", "Top-level names are unique across the whole program")
 **Repository snapshot:** branch `lane/language/visibility-exposure`, stacked on pull request #1012
 
