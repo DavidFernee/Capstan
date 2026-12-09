@@ -349,9 +349,11 @@ Thm? ss_finish(CcamStmt z, string nstr, string t, List<Thm> E, List<Thm> facts, 
     List<Thm> all = clo_join(E, z.base);
     for (int v = 0; v < 3; v += 1) {
         List<string> cp = ss_c_parts(v, nstr, t, "kz", "sz", "stz");
+        println("M finish " + what + " " + int_to_str(v));
         HolTerm ante = sst(z, "FST " + R + " = " + ss_v(v));
         HolTerm goalc = sst(z, clo_conj_str(cp));
         Thm? a2 = eq_mp(rewrite_with(all, ante), hol_assume(ante));
+        println("M ante");
         Thm? res = none;
         if (let ac = concl_of(a2)) {
             if (ss_is(ac, false_tm())) {
@@ -551,13 +553,16 @@ void ss_lemmas(CcamStmt z, HolType lab) {
 
 SsEnv ss_env(CcamStmt z, string nstr, string t, List<Thm> extra) {
     HolTerm H = sst(z, clo_conj_str(ss_hyp_parts(nstr, t, "kz", "rz", "sz", "stz")));
+    println("M H");
     List<Thm> hp = ss_list(hol_assume(H), 11, "a hypothesis");
     List<Thm> E = clo_join(z.defs, z.rwx);
     add_all(E, extra);
     SsEnv v = new SsEnv{t: t, H: H, hp: hp, E: E, facts: new List<Thm>(), xs: new List<Thm>(), sok: none, sat: none};
     if (hp.len() == 11) {
         List<Thm> all = clo_join(E, z.base);
+        println("M hp");
         v.sok = rewrite_rule(all, th_of(hp[0]));
+        println("M sok");
         v.sat = rewrite_rule(all, th_of(hp[2]));
         add_all(v.E, thms(hp[8], hp[9], none, none));
         add_all(v.facts, thms(hp[3], hp[4], hp[5], hp[10]));
@@ -573,7 +578,9 @@ Thm? ss_wrap(CcamStmt z, SsEnv v, Thm? body) { return gen_all(vars_of(z.ctx, ss_
 void ss_simple(CcamStmt z) {
     CapSem cs = z.k.cs;
     // out of fuel: no outcome's hypothesis holds
+    println("M simple");
     SsEnv v0 = ss_env(z, "0", "tz", clo_l1(conjunct1(cs.exec_spec)));
+    println("M env");
     Thm? b0 = ss_finish(z, "0", "tz", v0.E, v0.facts, v0.xs, none, none, "no fuel");
     z.base0 = eq_mp(sym(unfold_norm(z.ssim_def, sst(z, "SSIM 0"))), gen(sst(z, "tz"), ss_wrap(z, v0, b0)));
     if (let _b = z.base0) { } else { println("ccam_stmt: SSIM 0 failed"); }
