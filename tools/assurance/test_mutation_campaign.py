@@ -196,6 +196,15 @@ class CompilerSourceListTests(unittest.TestCase):
         # every module that is read for mutation sites is one that the mutant is built from
         self.assertEqual({os.path.basename(p)[:-4] for p in got if p.startswith("/m/")}, set(runner.NAMES))
 
+    def test_coverage_tool_runs_every_compiler_source_and_existing_checkers(self):
+        path = Path(runner.ROOT) / "tests" / "coverage.py"
+        cspec = importlib.util.spec_from_file_location("coverage_runner", path)
+        cov = importlib.util.module_from_spec(cspec)
+        cspec.loader.exec_module(cov)
+        self.assertEqual(cov.SOURCES, self.makefile_sources())
+        for script in cov.RUNTIME_CHECKERS:
+            self.assertTrue(os.path.isfile(os.path.join(runner.ROOT, script)), f"coverage.py runs {script}, which does not exist")
+
 
 if __name__ == "__main__":
     unittest.main()

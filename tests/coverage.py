@@ -13,7 +13,7 @@ directives, so coverage is reported against the Capstan source lines themselves.
              plus the interval property tests' driver, which runs the range analysis
   formatter  build/fmt.c, run on the formatter tests and the repository's sources
   runtime    runtime/*.h, through the runtime unit tests, every program that runs, the
-             library checkers (shroud, crypto, keel) and the native CLI's workspace loading
+             library checkers (shroud, seachest, keel) and the native CLI's workspace loading
 
 Writes docs/COVERAGE.md (per-file totals and the lines no test reaches). With
 --check, fails if any file falls below its floor in tests/coverage_floors.txt.
@@ -25,7 +25,16 @@ GCC = os.environ.get("COVERAGE_CC", "gcc")
 GCOV = os.environ.get("GCOV", "gcov")
 RT = os.path.join(ROOT, "runtime")
 FLAGS = ["-O0", "--coverage", "-std=gnu11", "-w", "-I" + RT]
-SRC = [os.path.join(ROOT, f"compiler/{n}.cap") for n in ("ast", "lexer", "parser", "checker", "ranges", "codegen", "native", "main")]
+# The compiler's own sources, in the Makefile's order (SRC), and the flag the compiler is built
+# with: it reaches Seachest's internals, which only a build that says so may do.
+# tools/assurance/test_mutation_campaign.py fails if this list and the Makefile's differ.
+SOURCES = ("compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "compiler/checker.cap", "compiler/ranges.cap",
+           "compiler/codegen.cap", "compiler/native.cap", "compiler/seachest_embed.cap", "lib/seachest/sha256.cap",
+           "compiler/seachest_pin.cap", "compiler/main.cap")
+SRC = [os.path.join(ROOT, f) for f in SOURCES]
+SELF = ["--seachest-tests"]
+# The front end alone (everything before the native backend), as the language server is built.
+FRONT = SRC[:SOURCES.index("compiler/native.cap")]
 
 
 def run(cmd, **kw):
@@ -162,15 +171,20 @@ def compiler(work, counts, branches=None):
         flags = re.findall(r"^// flags: (.*)$", open(f, encoding="latin-1").read(), re.M)
         extra = flags[0].split() if flags else []
         jobs += [["build", "-o", out] + extra + [f], ["check", "--strict", "--release", f], ["test", "-o", out, f]]
-    jobs += [["build", "-o", out] + SRC, ["check", "--strict", "--release"] + SRC, ["build", "--keep-checks", "-o", out] + SRC,
-             ["build", "-o", out] + SRC[:-1] + [os.path.join(ROOT, "tests/unit/ranges_props.cap")],
-             [], ["version"], ["bogus"], ["build"], ["build", "-o"], ["check", os.path.join(work, "missing.cap")]]
+    # The compiler on its own sources. These must succeed: a stale source list here once made
+    # every one of them a rejected probe, which the mixed probes below would have accepted.
+    self_jobs = [["build"] + SELF + ["-o", out] + SRC, ["check", "--strict", "--release"] + SELF + SRC,
+                 ["build", "--keep-checks"] + SELF + ["-o", out] + SRC,
+                 ["build"] + SELF + ["-o", out] + SRC[:-1] + [os.path.join(ROOT, "tests/unit/ranges_props.cap")]]
+    jobs += self_jobs + [[], ["version"], ["bogus"], ["build"], ["build", "-o"], ["check", os.path.join(work, "missing.cap")]]
     # The native backend, as tests/run.sh drives it: test programs, the tools, the compiler itself.
     nrt = os.path.join(ROOT, "lib/native/rt.cap")
     native_jobs = [["native", "-o", out, "--rt", nrt, f] for f in tests("tests/native", "tests/accept", "tests/io", "examples")]
-    native_jobs += [["native", "-o", out, "--map", os.path.join(work, "out.sym"), "--rt", nrt] + SRC,
-                    ["native", "-o", out, "--rt", nrt] + SRC[:-2] + [os.path.join(ROOT, "tools/lsp.cap")],
-                    ["native", "-o", out, "--rt", nrt, os.path.join(ROOT, "tools/fmt.cap")]]
+    self_native = [["native"] + SELF + ["-o", out, "--map", os.path.join(work, "out.sym"), "--rt", nrt] + SRC,
+                   ["native", "-o", out, "--rt", nrt] + FRONT + [os.path.join(ROOT, "tools/lsp.cap")],
+                   ["native", "-o", out, "--rt", nrt, os.path.join(ROOT, "tools/fmt.cap")]]
+    native_jobs += self_native
+    self_jobs += self_native
     usage_jobs = [["native", "-o", out, os.path.join(ROOT, "tests/fixtures/native_return_42.cap")],
                   ["build", os.path.join(ROOT, "tests/fixtures/native_return_42.cap")]]
     jobs += native_jobs + usage_jobs
@@ -183,6 +197,7 @@ def compiler(work, counts, branches=None):
         elif j in ([], ["bogus"], ["build"], ["build", "-o"]): allowed = (2,)
         elif j == ["check", os.path.join(work, "missing.cap")]: allowed = (1,)
         elif j in usage_jobs: allowed = (2,)
+        elif j in self_jobs: allowed = (0,)
         checked_workload("compiler probe: " + " ".join(j), [exe] + j,
                          allowed=allowed, cwd=ROOT)
     env = dict(os.environ, CAPSTANC=exe, FUZZ_FAILURES=os.path.join(work, "fuzz-failures"))
@@ -227,7 +242,9 @@ def formatter(work, counts, branches=None):
 
 
 # Checkers that tests/run.sh runs as `checker.py CAPSTANC CC CFLAGS...`.
-RUNTIME_CHECKERS = ("tests/shroud/check.py", "tests/shroud/wayland_host.py", "tests/crypto/check.py",
+# tests/seachest/check.py took the place of tests/crypto/check.py when the hash and password
+# builtins moved from the C runtime to Seachest (2 December 2026).
+RUNTIME_CHECKERS = ("tests/shroud/check.py", "tests/shroud/wayland_host.py", "tests/seachest/check.py",
                     "tests/keel/check.py", "tests/keel/mesh_check.py")
 
 
