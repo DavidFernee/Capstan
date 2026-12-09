@@ -327,6 +327,21 @@ bool arg_text(Checker c, Node e, bool lead) {
     return !s.bad;
 }
 
+// Constant text known not to be empty: a non-empty literal, a join that holds one, or a const
+// declared as one. A constant parameter may be "".
+bool const_lead(Checker c, Node e, int depth) {
+    if (depth > 64) { return false; }
+    if (e.k == N_STR) { return e.s != ""; }
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
+        return const_lead(c, e.kids[0], depth + 1) || const_lead(c, e.kids[1], depth + 1);
+    }
+    if (e.k == N_VAR && !is_const_param(c, e.s)) {
+        if (let _local = find_local(c, e.s)) { return false; }
+        if (let d = c.consts.get(e.s)) { return d.kids.len() > 0 && const_lead(c, d.kids[0], depth + 1); }
+    }
+    return false;
+}
+
 void arg_scan(Checker c, Node e, ArgScan s, int depth) {
     if (s.bad) { return; }
     if (e.k == N_STR) {
@@ -340,7 +355,10 @@ void arg_scan(Checker c, Node e, ArgScan s, int depth) {
     }
     Type t = ty_of(e);
     if (t.k == TY_ARG || t.k == TY_ERR) { return; }
-    if (t.k == TY_STR && const_text(c, e, 0)) { return; }
+    if (t.k == TY_STR && const_text(c, e, 0)) {
+        if (const_lead(c, e, 0)) { s.lead = true; }
+        return;
+    }
     if (e.k == N_CALL && (e.s == "int_to_str" || e.s == "to_text") && e.kids.len() == 1 && !c.fns.has(e.s)) {
         Type at = ty_of(e.kids[0]);
         if (at.k == TY_BOOL) { s.lead = true; return; }
