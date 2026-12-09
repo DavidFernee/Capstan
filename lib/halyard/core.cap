@@ -7,14 +7,14 @@
 // an opaque/private type facility is a prerequisite for a stronger API seal.
 // This module performs no filesystem, network, device or codec operations.
 
-struct HalyardByteSource {
+export struct HalyardByteSource {
     List<int> bytes;
     int position;
     int max_bytes;
     bool closed;
 }
 
-struct HalyardByteSourceResult {
+export struct HalyardByteSourceResult {
     bool ok;
     HalyardByteSource? source;
     string error;
@@ -26,7 +26,7 @@ struct HalyardReadResult {
     string error;
 }
 
-struct HalyardBytesResult {
+export struct HalyardBytesResult {
     bool ok;
     List<int> bytes;
     string error;
@@ -319,7 +319,7 @@ bool halyard_managed_sink_close(
 }
 
 
-struct HalyardLedger {
+export struct HalyardLedger {
     int limit_input_bytes;
     int limit_retained_bytes;
     int limit_output_bytes;
@@ -346,13 +346,13 @@ struct HalyardLedger {
     int used_chunk_slots;
 }
 
-struct HalyardLedgerResult {
+export struct HalyardLedgerResult {
     bool ok;
     HalyardLedger? ledger;
     string error;
 }
 
-struct HalyardConsumptionBudget {
+export struct HalyardConsumptionBudget {
     int limit_input_bytes;
     int limit_output_bytes;
     int limit_decoded_units;
@@ -363,20 +363,20 @@ struct HalyardConsumptionBudget {
     int used_work_units;
 }
 
-struct HalyardConsumptionCharge {
+export struct HalyardConsumptionCharge {
     int input_bytes;
     int output_bytes;
     int decoded_units;
     int work_units;
 }
 
-struct HalyardConsumptionBudgetResult {
+export struct HalyardConsumptionBudgetResult {
     bool ok;
     HalyardConsumptionBudget? budget;
     string error;
 }
 
-HalyardConsumptionBudgetResult halyard_consumption_budget_create(
+export HalyardConsumptionBudgetResult halyard_consumption_budget_create(
     int input_limit, int output_limit, int decoded_limit, int work_limit
 ) {
     if (input_limit < 0 || output_limit < 0 ||
@@ -398,7 +398,7 @@ HalyardConsumptionBudgetResult halyard_consumption_budget_create(
     return new HalyardConsumptionBudgetResult{ok: true, budget: budget, error: ""};
 }
 
-bool halyard_consumption_budget_valid(HalyardConsumptionBudget budget) {
+export bool halyard_consumption_budget_valid(HalyardConsumptionBudget budget) {
     return budget.limit_input_bytes >= 0 &&
         budget.limit_output_bytes >= 0 &&
         budget.limit_decoded_units >= 0 &&
@@ -430,7 +430,7 @@ bool halyard_consumption_budget_can_consume(
     return true;
 }
 
-bool halyard_consumption_budget_consume(
+export bool halyard_consumption_budget_consume(
     HalyardConsumptionBudget budget, HalyardConsumptionCharge charge
 ) {
     if (!halyard_consumption_budget_can_consume(budget, charge)) { return false; }
@@ -441,7 +441,7 @@ bool halyard_consumption_budget_consume(
     return true;
 }
 
-struct HalyardBudgetCharge {
+export struct HalyardBudgetCharge {
     int input_bytes;
     int retained_bytes;
     int output_bytes;
@@ -460,7 +460,7 @@ struct HalyardBudgetCharge {
 // defensive snapshot; it never exposes the caller's original list through its
 // read APIs. The caller must reserve aggregate input bytes before this copy.
 // This is deliberately not an ambient file/network source.
-HalyardByteSourceResult halyard_source_from_list(List<int> input, int max_bytes) {
+export HalyardByteSourceResult halyard_source_from_list(List<int> input, int max_bytes) {
     if (max_bytes < 0) {
         return new HalyardByteSourceResult{ok: false, source: none, error: "negative_limit"};
     }
@@ -482,13 +482,13 @@ HalyardByteSourceResult halyard_source_from_list(List<int> input, int max_bytes)
     return new HalyardByteSourceResult{ok: true, source: source, error: ""};
 }
 
-bool halyard_source_shape_valid(HalyardByteSource source) {
+export bool halyard_source_shape_valid(HalyardByteSource source) {
     return !source.closed && source.max_bytes >= 0 &&
         source.bytes.len() <= source.max_bytes &&
         source.position >= 0 && source.position <= source.bytes.len();
 }
 
-bool halyard_source_validate(HalyardByteSource source) {
+export bool halyard_source_validate(HalyardByteSource source) {
     if (!halyard_source_shape_valid(source)) { return false; }
     for (int i = 0; i < source.bytes.len(); i += 1) {
         if (source.bytes[i] < 0 || source.bytes[i] > 255) { return false; }
@@ -497,12 +497,12 @@ bool halyard_source_validate(HalyardByteSource source) {
 }
 
 // Constant-time metadata query. Byte-domain validation is a separate bounded scan.
-int halyard_source_length(HalyardByteSource source) {
+export int halyard_source_length(HalyardByteSource source) {
     if (!halyard_source_shape_valid(source)) { return -1; }
     return source.bytes.len();
 }
 
-int halyard_source_remaining(HalyardByteSource source) {
+export int halyard_source_remaining(HalyardByteSource source) {
     if (!halyard_source_shape_valid(source)) {
         return 0;
     }
@@ -535,7 +535,7 @@ HalyardReadResult halyard_read_u8(HalyardByteSource source) {
 
 // Read exactly count bytes. On every failure the cursor is unchanged.
 // The subtraction-form range check avoids position+count overflow.
-HalyardBytesResult halyard_read_exact(HalyardByteSource source, int count) {
+export HalyardBytesResult halyard_read_exact(HalyardByteSource source, int count) {
     List<int> empty = new List<int>();
     if (source.closed) {
         return new HalyardBytesResult{ok: false, bytes: empty, error: "closed"};
@@ -566,7 +566,7 @@ HalyardBytesResult halyard_read_exact(HalyardByteSource source, int count) {
     return new HalyardBytesResult{ok: true, bytes: result, error: ""};
 }
 
-bool halyard_skip(HalyardByteSource source, int count) {
+export bool halyard_skip(HalyardByteSource source, int count) {
     if (source.closed || count < 0) { return false; }
     int length = source.bytes.len();
     if (!halyard_source_shape_valid(source)) { return false; }
@@ -585,7 +585,7 @@ HalyardReadResult halyard_read_u32_be(HalyardByteSource source) {
     return new HalyardReadResult{ok: true, value: value, error: ""};
 }
 
-HalyardLedgerResult halyard_ledger_create_bounded(
+export HalyardLedgerResult halyard_ledger_create_bounded(
     int input_limit, int retained_limit, int output_limit, int decoded_limit,
     int work_limit, int allocation_limit, int metadata_limit, int queue_limit,
     int worker_limit, int nesting_limit, int track_limit, int chunk_limit
@@ -629,7 +629,7 @@ HalyardLedgerResult halyard_ledger_create(int input_limit, int retained_limit,
     );
 }
 
-bool halyard_ledger_state_valid(HalyardLedger ledger) {
+export bool halyard_ledger_state_valid(HalyardLedger ledger) {
     return ledger.limit_input_bytes >= 0 &&
         ledger.limit_retained_bytes >= 0 &&
         ledger.limit_output_bytes >= 0 &&
@@ -749,12 +749,12 @@ struct HalyardCheckedIntResult {
     string error;
 }
 
-struct HalyardTimebase {
+export struct HalyardTimebase {
     int numerator;
     int denominator;
 }
 
-struct HalyardTimebaseResult {
+export struct HalyardTimebaseResult {
     bool ok;
     HalyardTimebase? timebase;
     string error;
@@ -768,7 +768,7 @@ struct HalyardTimestampResult {
 
 enum HalyardRounding { Exact, TowardZero, Floor, Ceil, NearestEven }
 
-const int HALYARD_I64_MAX = 0x7FFFFFFFFFFFFFFF;
+export const int HALYARD_I64_MAX = 0x7FFFFFFFFFFFFFFF;
 const int HALYARD_I64_MIN = 0x8000000000000000;
 
 // Greatest common divisor of abs(a) and positive b. The remainder magnitude
@@ -815,7 +815,7 @@ HalyardCheckedIntResult halyard_checked_mul(int a, int b) {
 
 // A timebase is seconds per tick, represented as a positive reduced fraction.
 // For example, 1/48000 represents 48 kHz and 1/90000 represents 90 kHz.
-HalyardTimebaseResult halyard_timebase_create(int numerator, int denominator) {
+export HalyardTimebaseResult halyard_timebase_create(int numerator, int denominator) {
     if (numerator <= 0 || denominator <= 0) {
         return new HalyardTimebaseResult{ok: false, timebase: none, error: "invalid_timebase"};
     }
@@ -830,7 +830,7 @@ HalyardTimebaseResult halyard_timebase_create(int numerator, int denominator) {
     return new HalyardTimebaseResult{ok: true, timebase: value, error: ""};
 }
 
-bool halyard_timebase_valid(HalyardTimebase timebase) {
+export bool halyard_timebase_valid(HalyardTimebase timebase) {
     return timebase.numerator > 0 &&
         timebase.denominator > 0 &&
         halyard_gcd_with_positive(timebase.numerator, timebase.denominator) == 1;
@@ -955,12 +955,12 @@ HalyardTimestampResult halyard_timestamp_rescale(
 // A one-shot lease wrapper prevents accidental duplicate release through the
 // supported ownership API. This remains a sequential prototype: public fields
 // are forgeable until Capstan opaque/linear types are available.
-struct HalyardReservation {
+export struct HalyardReservation {
     HalyardBudgetCharge charge;
     bool active;
 }
 
-struct HalyardReservationResult {
+export struct HalyardReservationResult {
     bool ok;
     HalyardReservation? reservation;
     string error;
@@ -968,7 +968,7 @@ struct HalyardReservationResult {
 
 // Acquire a live reservation and return a one-shot handle for trusted single-owner callers.
 // The public struct/fields and raw release API mean this is not yet a non-forgeable capability.
-HalyardReservationResult halyard_ledger_acquire(
+export HalyardReservationResult halyard_ledger_acquire(
     HalyardLedger ledger, HalyardBudgetCharge charge
 ) {
     if (!halyard_ledger_reserve(ledger, charge)) {
@@ -1019,7 +1019,7 @@ HalyardReservationResult halyard_budget_and_ledger_acquire(
 // A normal handle can be released once. Failed or repeated release leaves the
 // ledger unchanged. Opaque handle state and removal of raw release from untrusted
 // callers remain prerequisites tracked by the Halyard ownership work.
-bool halyard_reservation_release(
+export bool halyard_reservation_release(
     HalyardLedger ledger, HalyardReservation reservation
 ) {
     if (!reservation.active) { return false; }

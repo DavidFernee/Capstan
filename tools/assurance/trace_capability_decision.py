@@ -7,7 +7,7 @@ Exact anchors prevent silently instrumenting a different source decision.
 import hashlib
 from pathlib import Path
 import subprocess
-import tempfile
+import os
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "verification/schooner_capability.cap"
@@ -97,15 +97,21 @@ test "instrumented actual capability predicate preserves result and short-circui
 def main():
     raw = SOURCE.read_bytes()
     transformed = instrument(raw.decode("utf-8"))
-    with tempfile.TemporaryDirectory(prefix="capstan-source-observation-") as tmp:
-        fixture = Path(tmp) / "instrumented.cap"
-        fixture.write_text(HARNESS.replace(
-            "assert(trace[0] == (state.revoked ? 1 : 0));",
-            "if (state.revoked) { assert(trace[0] == 1); } else { assert(trace[0] == 0); }")
-            + "\n" + transformed, encoding="utf-8")
+    # The traced clone uses the model's private helpers, so it is compiled as part of the
+    # model's own module: a copy of the source with the clone and the harness appended, beside
+    # the source so that its imports resolve. The copy is removed afterwards.
+    harness = HARNESS.replace(
+        "assert(trace[0] == (state.revoked ? 1 : 0));",
+        "if (state.revoked) { assert(trace[0] == 1); } else { assert(trace[0] == 0); }")
+    fixture = SOURCE.parent / f".assurance-instrumented-{os.getpid()}.cap"
+    try:
+        fixture.write_text(raw.decode("utf-8") + "\n" + harness + "\n" + transformed,
+                           encoding="utf-8")
         print("source_sha256=" + hashlib.sha256(raw).hexdigest(), flush=True)
-        subprocess.run([ROOT / "bin/capstan", "test", SOURCE, fixture],
+        subprocess.run([ROOT / "bin/capstan", "test", fixture],
                        cwd=ROOT, check=True, timeout=180)
+    finally:
+        fixture.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

@@ -73,9 +73,18 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   `sensitive` and `opaque` may both modify a struct declaration, in either order. An opaque
   struct is still a reference type; this modifier does not provide unique ownership, borrowing
   or lifetime safety.
-- A function or constant may be prefixed with `private`, for example
-  `private int helper(int x) { ... }` or `private const int LIMIT = 8;`. It is visible only
-  in the file (module) that declares it; a use from another file is `error[CAP-PRIVATE]`.
+- **Module visibility** (V0.5-DESIGN.md section 6, with `export` as the keyword, David's decision
+  of 8 December 2026). Each source file is a module. A top-level struct, enum, interface,
+  function, constant or policy is private to its file unless it is declared `export`
+  (`export struct Point { ... }`, `export int area(Point p) { ... }`); `private` may still be
+  written for emphasis. A reference from another file to a private declaration (by type, call,
+  `new`, constant, enum value, policy in `authorize`, `protected(...)`, `Grant<...>`, a route or a
+  test, or interface in a constraint or impl) is `error[CAP-PRIVATE]`, and an exported declaration
+  may not name a private type of its file in its signature, fields or payloads. A generic's
+  instances are not checked again, so a file may instantiate an imported generic with its own
+  private type. `export` is not `public`: `public struct`, `public enum` and `public policy` keep
+  their meaning (data or a decision that may be served without authorisation), and the two are
+  independent. Seachest keeps its own boundary (below). The entry point may stay private.
 - Seachest's boundary: a function or constant declared in `lib/seachest/` outside its
   public API file, `api.cap`, is visible only to Seachest's own files and its tests
   (`tests/seachest/`); a use from anywhere else is `error[CWE-284]`. The hash and password
@@ -132,6 +141,24 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   at most 64 bytes (otherwise `error[CWE-22]`). Without `--stdlib` the import is an error, never a
   guess, and no environment variable sets the directory, so the environment cannot substitute
   other code for the library. Standard-library modules import each other the same way.
+- **Constant parameters.** A function or method parameter declared `const string` accepts only
+  text fixed at compile time:
+
+  ```java
+  int query(Database db, const string sql, int id) { ... }
+  query(db, "SELECT name FROM users WHERE id = ?", id);   // accepted
+  query(db, "SELECT " + column, id);                      // error[CAP-CONST]
+  ```
+
+  The argument must be a string literal, a `const` whose value is constant text, a `+` of those,
+  or the calling function's own constant parameter. A local variable, a field, the result of any
+  call and an interpolated string are refused, whatever they hold. A constant parameter cannot be
+  assigned to, so it can be passed on as one. This is the rule `sql_query()` has for its query
+  text, made available to libraries: what reaches the parameter was written by a programmer,
+  whatever the program read at run time. It is checked at each call, on the argument expression
+  alone, and has no run-time cost. Only `string` can be constant, and policies do not take
+  constant parameters (`error[CAP-CONST]`). See
+  [SINK-TYPES-V0.1.md](proposals/SINK-TYPES-V0.1.md), decision S5.
 - Every variable must be initialised where it is declared.
 - Every field must be given a value in `new S{field: value, ...}`.
 - A variable may not shadow a variable or constant from an enclosing scope.
@@ -187,6 +214,93 @@ string s = first_of(names, "nobody");     // first_of<string>, inferred
   is an error. At most 256 instances of each generic (4,096 in all), and type arguments nested at
   most 32 deep (V0.5-DESIGN.md section 4): a generic that
   instantiates itself with a larger type (`grow<List<T>>` inside `grow<T>`) is `error[CWE-400]`.
+
+## Interfaces
+
+```java
+interface Comparable<T> { bool less(T self, T other); }
+impl Comparable<int> for int { bool less(int self, int other) { return self < other; } }
+T maximum<T: Comparable<T>>(T a, T b) { if (a.less(b)) { return b; } return a; }
+```
+
+As in V0.5-DESIGN.md section 3:
+
+- `interface I<P...> { R m(params); ... }` declares method signatures. `impl I<A...> for X { ... }`
+  supplies them for one type `X` (any type: `int`, `string`, a struct, an instance such as
+  `Box<int>`). The impl must define exactly the interface's methods, each with the interface's
+  signature after substituting `A` for `P`, and each method's first parameter is the implementing
+  type. A type has at most one impl of an interface (`I<A>` for `X`); a second is an error, so
+  dispatch never depends on declaration order. Impls are not generic yet.
+- A type parameter may be constrained: `T: I<T>`, or several with `+`. Its constraints are the
+  only operations a generic body may use on it: `x.m(...)` on a value of type `T` calls the
+  constraint's method (a method of the same name elsewhere does not count, and two constraints
+  declaring it make the call ambiguous). Each instance resolves the call to the impl for its
+  type and calls it directly; there is no runtime dispatch. Every instantiation checks that its
+  type arguments implement the constraints.
+- Impl methods are checked like any function (so an impl for `Secret` cannot print it). Outside a
+  generic they are not callable as methods (`3.less(4)` is an error); they are reached through
+  constraints.
+- An interface method borrows its receiver, as an ordinary method borrows `self`: calling it leaves
+  the value with its owner, and the impl cannot release it. Writing `take` before the receiver
+  (`void close(take T self);`) makes the method consume it instead, which matters for a linear
+  type: the call releases the value and the impl must release it exactly once. Each impl repeats
+  `take` exactly where its interface has it. Elsewhere `take` is an ordinary name.
+
+## Result and `?`
+
+```java
+enum Result<T, E> { Ok(T value), Err(E error) }
+Result<int, string> two_digits(int a, int b) {
+    int hi = digit(a)?;
+    int lo = digit(b)?;
+    return Result.Ok(hi * 10 + lo);
+}
+```
+
+As in V0.5-DESIGN.md section 5, `e?` takes a value of an instance of the program's generic enum
+`Result<T, E>` (declared as above, variants `Ok` and `Err`). If it is `Ok(v)`, the expression is
+`v`; if it is `Err(x)`, the enclosing function returns `Err(x)`. The function must return a
+`Result` with exactly the same error type; nothing is converted. `?` on an optional is an error
+(unwrap optionals with `if (let ...)`).
+
+There is no hidden control transfer: before checking, the statement is rewritten into a local
+holding the operand, a `match` whose `Err` arm returns, and an `Ok` arm holding the statement and
+the rest of the block, and that is what is checked and compiled. So `?` may appear in a
+declaration, an assignment, an expression statement, a `return` or an `if` condition, but not in
+a loop's condition or step (they run more than once), and not where moving the operand ahead of
+the statement would change what runs or in which order. Nothing that can have an effect or trap
+may be evaluated before it: `add(g(), d(1)?)` is refused because `g()` runs first, and
+`xs[i] + d(1)?` because the index can trap. Only a literal, a name, a field of a name or `!` of
+one may come before. Nor may it stand on the right of `&&` or `||`, which may not run at all
+(`ok && d(1)? > 0`): write an `if`. Several `?` in evaluation order are fine
+(`add(d(1)?, d(2)?)`).
+
+## Function types and closures
+
+```java
+int offset = 4;
+fn(int) -> int add_offset = |int x| x + offset;
+fn(int, int) -> int mul = |int a, int b| -> int { int p = a * b; return p; };
+fn() -> string hello = || "hello";
+int apply_twice(fn(int) -> int f, int x) { return f(f(x)); }
+```
+
+As in V0.5-DESIGN.md section 7:
+
+- `fn(P...) -> R` is a function type. A closure is `|P a, ...| expression` or `|P a, ...| { ... }`,
+  with its result type written after the parameters (`-> R`) or taken from the function type
+  where it is used (a declaration, an assignment, a `return`, an argument, including an argument
+  of a generic function whose earlier arguments determine its type parameters).
+- A closure captures, by value, every local it uses: a snapshot of scalars and strings, a copy of
+  the reference for structs and collections (the object stays shared). Assigning to a captured
+  variable inside the closure is an error. A closure cannot capture a `Grant` (CWE-613) or a
+  linear value (CWE-772); captured `Tainted` and `Secret` values keep their types.
+- A function value is called through a local variable or parameter, `f(x)`; there is no
+  conversion from named functions or anything else, and function values cannot be compared.
+- **How it compiles.** The whole program is known, so function types are defunctionalised before
+  checking: each function type becomes an enum with one variant per closure of that type, holding
+  its captures, and a call becomes a `match` that calls the closure's code. There are no code
+  pointers, so every rule in this reference, both backends and the collector apply unchanged.
 
 ## Proposed reference values and object identity
 
@@ -611,6 +725,9 @@ When the language gains a feature, add its area here and its tests together.
 | `decl.linear` | linear structs: released exactly once on every path, `destroy` |
 | `decl.import` | modules and import path rules |
 | `decl.generic` | generic structs and functions, instantiation and its limits |
+| `decl.interface` | interfaces, impls, constraints and static dispatch |
+| `decl.try` | `Result` and `?` error propagation |
+| `decl.closure` | function types and closures |
 | `stmt.control` | `if`, `while`, `for`, `break`, `continue` |
 | `stmt.assign` | assignment and compound assignment, `++`, `--` |
 | `stmt.match` | `match`, exhaustiveness, bindings |

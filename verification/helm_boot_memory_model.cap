@@ -5,44 +5,44 @@
 // executable before a narrow assembly-backed memory-view adapter is written.
 
 const int HBM_U32_BASE = 4294967296;
-const int HBM_U32_MAX = 4294967295;
+export const int HBM_U32_MAX = 4294967295;
 const int HBM_MAX_VIEW_BYTES = 1048576;
 
-struct HBMU64 {
+export struct HBMU64 {
     int hi;
     int lo;
 }
 
-struct HBMU64Result {
+export struct HBMU64Result {
     bool ok;
     HBMU64 value;
     string error;
 }
 
-struct HBMView {
+export struct HBMView {
     List<int> bytes;
     int length;
 }
 
-struct HBMViewResult {
+export struct HBMViewResult {
     bool ok;
     HBMView view;
     string error;
 }
 
-struct HBMReadResult {
+export struct HBMReadResult {
     bool ok;
     int value;
     string error;
 }
 
-struct HBMU64ReadResult {
+export struct HBMU64ReadResult {
     bool ok;
     HBMU64 value;
     string error;
 }
 
-HBMU64 hbm_u64(int hi, int lo) {
+export HBMU64 hbm_u64(int hi, int lo) {
     return new HBMU64{hi: hi, lo: lo};
 }
 
@@ -53,7 +53,7 @@ bool hbm_u64_valid(HBMU64 value) {
 
 // Unsigned comparison over two 32-bit limbs. No signed reinterpretation of a
 // canonical high-half x86-64 address is performed.
-int hbm_u64_compare(HBMU64 left, HBMU64 right) {
+export int hbm_u64_compare(HBMU64 left, HBMU64 right) {
     if (left.hi < right.hi) { return -1; }
     if (left.hi > right.hi) { return 1; }
     if (left.lo < right.lo) { return -1; }
@@ -61,7 +61,7 @@ int hbm_u64_compare(HBMU64 left, HBMU64 right) {
     return 0;
 }
 
-HBMU64Result hbm_u64_add(HBMU64 left, HBMU64 right) {
+export HBMU64Result hbm_u64_add(HBMU64 left, HBMU64 right) {
     if (!hbm_u64_valid(left) || !hbm_u64_valid(right)) {
         return new HBMU64Result{
             ok: false, value: hbm_u64(0, 0), error: "invalid_u64"
@@ -84,7 +84,7 @@ HBMU64Result hbm_u64_add(HBMU64 left, HBMU64 right) {
     };
 }
 
-HBMU64Result hbm_u64_sub(HBMU64 left, HBMU64 right) {
+export HBMU64Result hbm_u64_sub(HBMU64 left, HBMU64 right) {
     if (!hbm_u64_valid(left) || !hbm_u64_valid(right)) {
         return new HBMU64Result{
             ok: false, value: hbm_u64(0, 0), error: "invalid_u64"
@@ -113,7 +113,7 @@ int hbm_x64_sign_bit(HBMU64 address) {
     return (address.hi / 32768) % 2;
 }
 
-bool hbm_x64_canonical48(HBMU64 address) {
+export bool hbm_x64_canonical48(HBMU64 address) {
     if (!hbm_u64_valid(address)) { return false; }
     int sign_bit = hbm_x64_sign_bit(address);
     int upper_16 = address.hi / 65536;
@@ -157,7 +157,7 @@ bool hbm_u64_canonical_range(HBMU64 base, HBMU64 length) {
 
 // Construct an owned, read-only snapshot. The caller cannot mutate the view
 // by retaining and modifying the source List after successful construction.
-HBMViewResult hbm_view_create(
+export HBMViewResult hbm_view_create(
     List<int> source,
     int source_offset,
     int byte_length
@@ -206,7 +206,7 @@ HBMViewResult hbm_view_create(
     };
 }
 
-HBMReadResult hbm_read_u8(HBMView view, int offset) {
+export HBMReadResult hbm_read_u8(HBMView view, int offset) {
     if (offset < 0 || offset >= view.length ||
         view.bytes.len() != view.length) {
         return new HBMReadResult{ok: false, value: 0, error: "out_of_bounds"};
@@ -216,7 +216,7 @@ HBMReadResult hbm_read_u8(HBMView view, int offset) {
     };
 }
 
-HBMReadResult hbm_read_u16le(HBMView view, int offset) {
+export HBMReadResult hbm_read_u16le(HBMView view, int offset) {
     if (offset < 0 || offset > view.length - 2 ||
         view.bytes.len() != view.length) {
         return new HBMReadResult{ok: false, value: 0, error: "out_of_bounds"};
@@ -225,7 +225,7 @@ HBMReadResult hbm_read_u16le(HBMView view, int offset) {
     return new HBMReadResult{ok: true, value: value, error: ""};
 }
 
-HBMReadResult hbm_read_u32le(HBMView view, int offset) {
+export HBMReadResult hbm_read_u32le(HBMView view, int offset) {
     if (offset < 0 || offset > view.length - 4 ||
         view.bytes.len() != view.length) {
         return new HBMReadResult{ok: false, value: 0, error: "out_of_bounds"};
@@ -237,7 +237,7 @@ HBMReadResult hbm_read_u32le(HBMView view, int offset) {
     return new HBMReadResult{ok: true, value: value, error: ""};
 }
 
-HBMU64ReadResult hbm_read_u64le(HBMView view, int offset) {
+export HBMU64ReadResult hbm_read_u64le(HBMView view, int offset) {
     if (offset < 0 || offset > view.length - 8 ||
         view.bytes.len() != view.length) {
         return new HBMU64ReadResult{

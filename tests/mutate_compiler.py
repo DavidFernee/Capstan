@@ -94,7 +94,14 @@ INVENTORY_FILES = ("ast", "lexer", "parser", "checker", "ranges", "codegen", "na
 
 
 def _norm(line):
-    return " ".join(line.split("//")[0].split()) if not line.lstrip().startswith("//") else ""
+    if line.lstrip().startswith("//"):
+        return ""
+    words = line.split("//")[0].split()
+    # `export` (module visibility, V0.5 section 6) changes no behaviour, so a site's identity
+    # ignores it: adding it to a declaration does not turn the code near it into new code.
+    if words[:1] == ["export"]:
+        words = words[1:]
+    return " ".join(words)
 
 
 def _h(text):

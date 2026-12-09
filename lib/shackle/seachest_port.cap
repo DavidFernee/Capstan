@@ -10,7 +10,7 @@
 //   result other than SHK_SIG_VALID as a rejection: no build ever accepts an
 //   unchecked signature.
 
-const int SHK_SIG_VALID = 1;
+export const int SHK_SIG_VALID = 1;
 const int SHK_SIG_INVALID = 0;
 const int SHK_SIG_UNAVAILABLE = -1;
 
@@ -36,13 +36,13 @@ List<int>? shk_sha256_bytes(SeachestModule m, List<int> b) {
 }
 
 // SHA-256 of untrusted bytes; the digest stays Tainted, like its input.
-Tainted? shk_sha256(SeachestModule m, Tainted data) {
+export Tainted? shk_sha256(SeachestModule m, Tainted data) {
     if (let d = shk_sha256_bytes(m, shk_bytes(data))) { return shk_from_bytes(d); }
     return none;
 }
 
 // SHA-256 of trusted text (an RP ID), as bytes to compare with authenticator data.
-Tainted? shk_sha256_text(SeachestModule m, string s) {
+export Tainted? shk_sha256_text(SeachestModule m, string s) {
     List<int> b = new List<int>();
     for (int i = 0; i < s.len(); i += 1) { b.push(s.at(i)); }
     if (let d = shk_sha256_bytes(m, b)) { return shk_from_bytes(d); }
@@ -50,7 +50,7 @@ Tainted? shk_sha256_text(SeachestModule m, string s) {
 }
 
 // Equality whose time depends only on the lengths (which are public).
-bool shk_ct_equal(Tainted a, Tainted b) {
+export bool shk_ct_equal(Tainted a, Tainted b) {
     if (a.len() != b.len()) { return false; }
     int diff = 0;
     for (int i = 0; i < a.len(); i += 1) { diff = diff | (a.at(i) ^ b.at(i)); }
@@ -59,7 +59,7 @@ bool shk_ct_equal(Tainted a, Tainted b) {
 
 // ECDSA verification of a DER signature over message with an allowed COSE key.
 // Seachest stage L4 provides it; until then: SHK_SIG_UNAVAILABLE.
-int shk_ecdsa_verify(CoseKey key, Tainted message, EcdsaSig sig) {
+export int shk_ecdsa_verify(CoseKey key, Tainted message, EcdsaSig sig) {
     if (!key.ok || !sig.ok || message.len() < 0) { return SHK_SIG_INVALID; }
     return SHK_SIG_UNAVAILABLE;
 }
