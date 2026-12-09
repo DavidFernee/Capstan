@@ -137,7 +137,21 @@ Thm? def_at(Thm? def, HolTerm k) {
         if (let c = lhs_of(hol_concl(d))) {
             List<string> names = new List<string>();
             List<HolType> tys = new List<HolType>();
-            if (match_ty(hol_type_of(c), hol_type_of(k), names, tys)) { return hol_inst_type(names, tys, d); }
+            if (match_ty(hol_type_of(c), hol_type_of(k), names, tys)) {
+                Thm? inst = hol_inst_type(names, tys, d);
+                // Performance only: every call of a kernel definition such as hol_def_imp() makes a new
+                // identity record for the constant, and the kernel links two equal records the first
+                // time it compares them, the second under the first. Comparing here, with the term's
+                // own constant first, puts the new record under the old one; left to the rule that
+                // follows (EQ_MP compares the new one first), the old records would go under the new
+                // one, and the chain every later comparison walks would grow by one with each rule.
+                if (let i = inst) {
+                    if (let ci = lhs_of(hol_concl(i))) {
+                        if (hol_tm_eq(k, ci)) { return inst; }
+                    }
+                }
+                return inst;
+            }
         }
     }
     return none;

@@ -284,30 +284,6 @@ Thm? clo_tree_induct(CcamLower k, HolType lab, string name, string pvars, string
     return out;
 }
 
-// name, by tree recursion: name (LEAF lz) = leaf lz and name (NODE cz e1z e2z) args = body, where
-// body may use the variables rv for name e1z and name e2z. The node's body is first given a name
-// of its own (name + "N"), which keeps the recursion theorem's instance small. Returns the
-// leaf clause and the node clause |- name (NODE cz e1z e2z) args = body.
-List<Thm> clo_tree_def(CcamLower k, HolType lab, HolType res, string name, string leaf, string rv, string args, string body) {
-    HolContext ctx = k.ctx;
-    List<Thm> out = new List<Thm>();
-    string nn = name + "N";
-    Thm? ndef = hol_new_definition(nn, clo(k, "\\" + rv + " cz e1z e2z " + args + ". " + body));
-    ctx_add_const(ctx, nn, defined(ndef));
-    Thm? rec = cs_inst_tys(cs_names("L", "B"), cs_tys(lab, res), k.cs.tr.recursion);
-    Thm? sp = new_spec(ctx, name, rewrite_rule(new List<Thm>(), spec(clo(k, "\\" + rv + " cz e1z e2z. " + nn + " " + rv + " cz e1z e2z"), spec(clo(k, leaf), rec))));
-    Thm? cl = int_inst("c t1 t2", int_tms(ctx, "cz; e1z; e2z"), spec_all(conjunct2(sp)));
-    Tokens toks = tokenize(args);
-    for (int i = 0; i < toks.toks.len(); i += 1) { cl = ap_thm(cl, clo(k, toks.toks[i])); }
-    if (let c = concl_of(cl)) {
-        if (let r = rhs_of(c)) { cl = trans(cl, unfold(ndef, r)); }
-    }
-    if (let a = conjunct1(sp)) { out.push(a); }
-    if (let b = cl) { out.push(b); }
-    if (out.len() != 2) { println("ccam_lower: the definition of " + name + " failed"); }
-    return out;
-}
-
 // `sim`, the theorem as first stated (every register below r + LN e an int), from `simg`.
 void clo_first_form(CcamLower k) {
     HolContext ctx = k.ctx;
