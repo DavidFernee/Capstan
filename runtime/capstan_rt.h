@@ -2324,8 +2324,35 @@ static int64_t cap_dir_errno(int e) {
 #define CAP_FS_DIR_FLAGS (O_PATH | O_DIRECTORY | O_CLOEXEC)
 #define CAP_FS_RESOLVE (CAP_RESOLVE_BENEATH | CAP_RESOLVE_NO_SYMLINKS | CAP_RESOLVE_NO_MAGICLINKS | CAP_RESOLVE_NO_XDEV)
 #else
+#include <sys/param.h>
+#include <sys/mount.h>
 /* macOS has no O_PATH: a Directory's descriptor is readable. */
 #define CAP_FS_DIR_FLAGS (O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+#endif
+
+/* Whether the descriptor fd is on the same mount as the walk's root (whose device is root_dev,
+   and on macOS whose fstatfs is *root_fs). Linux: the walk's openat2 refuses every crossing
+   (RESOLVE_NO_XDEV, a bind mount included), and the device is compared as well. macOS, where
+   openat has no such flag: the device, the file-system id and the mount-on path must all be the
+   root's. A mount of the same volume elsewhere (a bindfs or nullfs mount, or a second mount of a
+   disk image) has another mount-on path, so it is refused even where its device is the same. */
+#if defined(__APPLE__)
+typedef struct statfs CapFsMount;
+static int cap_fs_mount_of(int fd, CapFsMount *m) { return fstatfs(fd, m); }
+static bool cap_fs_same_mount(int fd, dev_t dev, dev_t root_dev, const CapFsMount *root) {
+    if (dev != root_dev) return false;
+    struct statfs here;
+    if (fstatfs(fd, &here) != 0) return false;
+    return here.f_fsid.val[0] == root->f_fsid.val[0] && here.f_fsid.val[1] == root->f_fsid.val[1] &&
+           strncmp(here.f_mntonname, root->f_mntonname, sizeof here.f_mntonname) == 0;
+}
+#else
+typedef int CapFsMount;
+static int cap_fs_mount_of(int fd, CapFsMount *m) { (void)fd; *m = 0; return 0; }
+static bool cap_fs_same_mount(int fd, dev_t dev, dev_t root_dev, const CapFsMount *root) {
+    (void)fd; (void)root;
+    return dev == root_dev;
+}
 #endif
 
 /* CAP_FS_TEST_FOLD (tests/fs/fs_names.py only): the lookups of the walk and of the
@@ -2355,7 +2382,8 @@ static const char *cap_fs_fold(int dirfd, const char *name, char *buf) {
 /* One step of a walk: the single name seg beneath the directory descriptor cur, never through a
    link, never across a mount (Linux: openat2 with RESOLVE_BENEATH, RESOLVE_NO_SYMLINKS,
    RESOLVE_NO_MAGICLINKS and RESOLVE_NO_XDEV, which also sees a bind mount of the same file
-   system; macOS: openat with O_NOFOLLOW, and the device compared by the caller). -1 and errno. */
+   system; macOS: openat with O_NOFOLLOW, and the mount compared by the caller with
+   cap_fs_same_mount). -1 and errno. */
 static int cap_fs_step(int cur, const char *seg, int flags) {
 #if defined(__linux__)
     struct cap_open_how how = {0};
@@ -2475,8 +2503,11 @@ static int64_t cap_fs_exact_last(int pdir, const char *name) {
    component, EXDEV for a mount, EILSEQ for another spelling. base stays open. */
 static int cap_fs_walk(int base, const char *path, int flags, bool same_dev) {
     struct stat root, st;
+    CapFsMount root_mount;
+    memset(&root_mount, 0, sizeof root_mount);
     if (fstat(base, &root) != 0) return -1;
     if (!S_ISDIR(root.st_mode)) { errno = ENOTDIR; return -1; }
+    if (same_dev && cap_fs_mount_of(base, &root_mount) != 0) return -1;
     int cur = base;
     const char *p = path;
     for (;;) {
@@ -2498,7 +2529,7 @@ static int cap_fs_walk(int base, const char *path, int flags, bool same_dev) {
             if (fstatat(cur, seg, &st, AT_SYMLINK_NOFOLLOW) == 0 && S_ISLNK(st.st_mode)) e = ELOOP;
         } else if (fstat(fd, &st) != 0) {
             e = errno; close(fd); fd = -1;
-        } else if (same_dev && st.st_dev != root.st_dev) {
+        } else if (same_dev && !cap_fs_same_mount(fd, st.st_dev, root.st_dev, &root_mount)) {
             e = EXDEV; close(fd); fd = -1;
         } else if (slash && !S_ISDIR(st.st_mode)) {
             e = ENOTDIR; close(fd); fd = -1;

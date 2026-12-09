@@ -1045,16 +1045,33 @@ def _fs_exact_last(pdir, name):
     # cap_fs_exact_last: 0 if the last name may be acted on, or the error.
     return 0 if _fs_exact(pdir, name, None) else _HE_FS_NAME_COLLISION
 def _fs_mount(fd):
-    # The mount a descriptor is on: mnt_id on Linux, which a bind mount of the same file system
-    # changes (st_dev does not); the device elsewhere.
+    # The mount a descriptor is on, as a value two descriptors on one mount share. Linux: mnt_id
+    # from /proc/self/fdinfo, which a bind mount of the same file system changes (st_dev does
+    # not). macOS: the device, the file-system id and the mount-on path from fstatfs, as
+    # cap_fs_same_mount in the C runtime: a second mount of the same volume (bindfs, nullfs, a
+    # disk image mounted twice) has another mount-on path. Where the mount cannot be told, the
+    # walk is refused (ENOSYS) rather than allowed to cross one unseen.
+    import errno as E
     if sys.platform.startswith("linux"):
         try:
             with open("/proc/self/fdinfo/%d" % fd, "rb") as f:
                 for line in f:
                     if line.startswith(b"mnt_id:"): return int(line.split()[1])
         except OSError: pass
-        return None
-    return os.fstat(fd).st_dev
+        raise OSError(E.ENOSYS, "mount id")
+    if sys.platform == "darwin":
+        import ctypes, platform
+        # struct statfs (64-bit inodes): f_fsid at 48 (two int32), f_mntonname at 88
+        # (MAXPATHLEN bytes); 2168 bytes in all. x86-64 needs the $INODE64 symbol for it.
+        libc = ctypes.CDLL(None, use_errno=True)
+        name = "fstatfs" if platform.machine() == "arm64" else "fstatfs$INODE64"
+        fn = getattr(libc, name, None)
+        if fn is None: raise OSError(E.ENOSYS, "fstatfs")
+        buf = ctypes.create_string_buffer(2168)
+        if fn(fd, buf) != 0: raise OSError(ctypes.get_errno() or E.EIO, "fstatfs")
+        raw = buf.raw
+        return (os.fstat(fd).st_dev, raw[48:56], raw[88:88 + 1024].split(b"\0", 1)[0])
+    raise OSError(E.ENOSYS, "mount identity")
 def _fs_walk(base, path, flags, same_dev):
     # cap_fs_walk. Open path (bytes) beneath the directory descriptor base. No component is
     # empty, "." or "..", and each is one name opened with O_NOFOLLOW relative to the descriptor

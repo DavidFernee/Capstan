@@ -2130,6 +2130,8 @@ Linux|Darwin)
   if out="$($PY "$ROOT/tests/fs/fs_escape.py" "$ROOT" 2>&1)"; then ok "${out#pass  }"; else bad "directory capability escapes" "$out"; fi
   # The root issuers and the exact-name rule (SINK-TYPES-PATHS-V0.1, C16).
   if out="$($PY "$ROOT/tests/fs/fs_names.py" "$ROOT" 2>&1)"; then ok "${out#pass  }"; else bad "root issuers and exact names" "$out"; fi
+  # Set-ID programs get no operator root; a 0711 directory is passed through as nobody.
+  if out="$($PY "$ROOT/tests/fs/fs_privilege.py" "$ROOT" 2>&1)"; then ok "${out#pass  }"; else bad "root issuers under changed privilege" "$out"; fi
   ;;
 esac
 

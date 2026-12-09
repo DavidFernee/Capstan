@@ -39,3 +39,9 @@
   beside its parent and recorded by its last name, and `--rt` always is. No absolute name can be
   recorded, so `--path-prefix-map` is removed (SINK-TYPES-PATHS-V0.1 section 5.4, I06 Q6);
   `capstan native --x64` passes the current directory as `--root`.
+- On macOS a `Directory` walk compares the mount, not just the device: the C runtime and stage 0
+  require each component's device, file-system id and mount-on path (`fstatfs`) to be the root's,
+  so a second mount of the same volume is not crossed; stage 0 refuses a walk (unsupported) where
+  it cannot tell the mount, on Linux without `/proc` as elsewhere. `tests/fs/fs_privilege.py`:
+  set-user-ID and set-group-ID programs get none from the three operator issuers and still a
+  temporary directory, and a 0711 directory is passed through as nobody, on all three runtimes.

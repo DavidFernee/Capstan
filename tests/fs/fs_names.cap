@@ -3,6 +3,9 @@
 //   fs_names fold DIR       every operation by a spelling that differs from the stored name only
 //                           in case (the driver builds the C runtime as on a case-folding volume)
 //   fs_names roots DIR FILE what the issuers give for a directory argument and a file argument
+//   fs_names search DIR SUB FILE
+//                           a walk through SUB, a directory with search permission only (0711)
+//                           beneath DIR, and SUB and FILE (SUB/f.txt) as roots of their own
 void show(string label, int r) { println(label + " " + int_to_str(r)); }
 
 void read(Directory d, string label, RelPath p) {
@@ -54,6 +57,18 @@ int main() {
             host_close(t);
             println("temp closed");
         } else { println("temp none"); }
+        return 0;
+    }
+    if (a[0] == "search" && a.len() == 4) {
+        if (let d = host_arg_directory(1, "read,list")) {
+            read(d, "through-read", "x/f.txt");
+            if (let _l = dir_list(d, "x", 10)) { println("through-list ok"); } else { show("through-list none", dir_error(d)); }
+            if (let s = dir_sub(d, "x", "read")) { read(s, "sub-read", "f.txt"); } else { show("sub-read none", dir_error(d)); }
+        } else { println("root none"); }
+        if (let x = host_arg_directory(2, "read")) { read(x, "arg-directory-read", "f.txt"); } else { println("arg-directory-read none"); }
+        if (let p = host_arg_parent(3, "read")) {
+            if (let n = arg_name(3)) { read(p, "arg-parent-read", n); } else { println("arg-name none"); }
+        } else { println("arg-parent-read none"); }
         return 0;
     }
     return 2;
