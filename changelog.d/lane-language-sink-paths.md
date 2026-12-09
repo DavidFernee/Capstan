@@ -1,4 +1,4 @@
-- Design, nothing implemented: `docs/proposals/SINK-TYPES-PATHS-V0.1.md`, paths as the next sink type. No
+- Design: `docs/proposals/SINK-TYPES-PATHS-V0.1.md`, paths as the next sink type. No
   file operation takes a string: each takes a `Directory` (the authority) and a `RelPath` (a name
   beneath it, made only by a validator or from fixed text the compiler validated; `+` is not defined
   on it). Roots come from four issuers in `main` (the start directory, a new temporary directory, an
@@ -7,3 +7,18 @@
   and Q3 of the I05 contract ask for. With 24 reproducer programs and four compiler-driver cases
   (`docs/proposals/sink-paths-reproducers/`), the measured breakage (210 call sites in 135 files; 33
   of the 38 measurable programs that call `args()`), and eight decisions for David.
+- Paths (SINK-TYPES-PATHS-V0.1): `RelPath` and `PathName`, the types of a name beneath a
+  `Directory`. No string names a place: a path is made by `validate_path()`, `validate_name()`,
+  `arg_name()`, `path_join()`, or fixed text the compiler validates whole at the literal (`"../x"`,
+  `"/etc/passwd"`, `"NUL"` and `"a\0b"` are compile-time errors); `+` and `+=` are refused on paths.
+  Names are Unicode (decision D4): valid UTF-8 in NFC, refused rather than normalised, with no
+  control, format, private-use, unassigned or separator code point other than an inner space, from
+  UCD 15.1.0 tables generated into every implementation (`tools/unicode/gen_names.py`).
+- Root issuers: `host_start_directory("rights")`, `host_arg_directory(i, "rights")`,
+  `host_arg_parent(i, "rights")` with `arg_name(i)`, and `host_temp_directory()`, callable in
+  `main` or a test; none takes text from the program, and the three that carry the operator's
+  choice give none in a set-ID process.
+- The exact-name rule: every `dir_*` operation acts only on the entry whose stored name is the name
+  asked for, byte for byte, and fails with `HOST_FS_NAME_COLLISION` (-24) where the file system
+  would match another spelling. The C runtime now resolves names one component at a time on
+  Linux too (the walk macOS used), listing each directory it passes through.

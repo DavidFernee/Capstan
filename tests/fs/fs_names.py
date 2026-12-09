@@ -1,0 +1,95 @@
+"""Root issuers and the exact-name rule (SINK-TYPES-PATHS-V0.1 section 2, C16, D8).
+
+tests/fs/fs_names.cap on every backend (the C runtime, the native backend on Linux x86-64, stage 0):
+
+  fold   every operation by a spelling that differs from the stored name only in case. On a
+         case-sensitive volume each simply finds nothing (or creates a new name). With the C
+         runtime built with -DCAP_FS_TEST_FOLD, whose lookups then fold ASCII case as a
+         case-insensitive volume does, each must fail with NAME_COLLISION (-24) and change nothing.
+  roots  host_arg_directory, host_arg_parent and arg_name by argument position, the start
+         directory, and a temporary directory, which must be gone after host_close; a file
+         argument that is a symlink is never followed (-20).
+
+Usage: python3 -I tests/fs/fs_names.py ROOT
+"""
+import os, subprocess, sys, tempfile
+
+FOLD_NONE = ["read-exact ok S", "read-other-case none -21", "read-through-dir none -21", "read-dir-exact ok I",
+             "write-other-case 0", "read-plain ok P", "create-other-case 0", "make-other-case 0",
+             "remove-other-case none", "list-other-case none -21", "sub-other-case none -21",
+             "write-new 0", "read-new ok fresh", "remove-exact 0"]
+FOLD = ["read-exact ok S", "read-other-case none -24", "read-through-dir none -24", "read-dir-exact ok I",
+        "write-other-case -24", "read-plain ok P", "create-other-case -24", "make-other-case -24",
+        "remove-other-case -24", "list-other-case none -24", "sub-other-case none -24",
+        "write-new 0", "read-new ok fresh", "remove-exact 0"]
+FOLD_NONE[8] = "remove-other-case -21"
+ROOTS = ["arg-directory ok I", "arg-directory-of-file none", "arg-directory-out-of-range none",
+         "arg-name file.txt", "arg-parent ok F", "arg-name-of-directory d", "start ok T",
+         "temp-create 0", "temp-read ok temp", "temp-remove 0", "temp closed"]
+
+
+def tree(top):
+    os.makedirs(os.path.join(top, "fr", "sub"))
+    for rel, text in (("fr/secret.key", "S"), ("fr/sub/inner.txt", "I"), ("fr/plain.txt", "P")):
+        with open(os.path.join(top, rel), "w") as f: f.write(text)
+    os.makedirs(os.path.join(top, "rr", "d"))
+    for rel, text in (("rr/d/inner.txt", "I"), ("rr/d/file.txt", "F"), ("rr/start.txt", "T")):
+        with open(os.path.join(top, rel), "w") as f: f.write(text)
+    os.symlink("file.txt", os.path.join(top, "rr", "d", "link.txt"))
+
+
+def main():
+    root = os.path.abspath(sys.argv[1])
+    src = os.path.join(root, "tests", "fs", "fs_names.cap")
+    cc = os.environ.get("CC", "cc")
+    capstanc = os.path.join(root, "build", "capstanc")
+    fails, runs = [], 0
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = os.path.realpath(tmp)
+        c = os.path.join(tmp, "n.c")
+        subprocess.run([capstanc, "build", "--strict", "-o", c, src], check=True)
+        builds = []
+        for label, extra in (("C backend", []), ("C backend, folding lookups", ["-DCAP_FS_TEST_FOLD"])):
+            exe = os.path.join(tmp, "n%d" % len(builds))
+            subprocess.run([cc, "-O2", "-std=gnu11", "-w"] + extra + ["-I" + os.path.join(root, "runtime"), c, "-o", exe], check=True)
+            builds.append((label, [exe], bool(extra)))
+        if sys.platform.startswith("linux") and os.uname().machine == "x86_64":
+            nexe = os.path.join(tmp, "n-native")
+            subprocess.run([capstanc, "native", "--strict", "--rt", os.path.join(root, "lib", "native", "rt.cap"), "-o", nexe, src], check=True)
+            os.chmod(nexe, 0o700)
+            builds.append(("native backend", [nexe], False))
+        s0 = os.path.join(tmp, "n0.py")
+        subprocess.run([sys.executable, "-I", os.path.join(root, "bootstrap", "capstan0.py"), s0, src], check=True)
+        builds.append(("stage 0", [sys.executable, "-I", s0], False))
+        for k, (label, cmd, folding) in enumerate(builds):
+            work = os.path.join(tmp, "w%d" % k)
+            tree(work)
+            before = sorted(os.listdir(os.path.join(work, "fr")))
+            checks = [("fold", ["fold", "fr"], FOLD if folding else FOLD_NONE),
+                      ("roots", ["roots", "d", "d/file.txt"], ROOTS),
+                      ("roots, link", ["roots", "d", "d/link.txt"],
+                       ROOTS[:3] + ["arg-name link.txt", "arg-parent none -20"] + ROOTS[5:])]
+            for what, argv, want in checks:
+                temps = set(n for n in os.listdir("/tmp") if n.startswith("capstan-") and len(n) == 32)
+                cwd = os.path.join(work, "rr" if what.startswith("roots") else "")
+                got = subprocess.run(cmd + argv, capture_output=True, text=True, timeout=120, cwd=cwd)
+                runs += 1
+                lines = got.stdout.splitlines()
+                if got.returncode != 0: fails.append("%s %s: exit %d %s" % (label, what, got.returncode, got.stderr[-200:]))
+                if lines != want:
+                    for i, w in enumerate(want):
+                        g = lines[i] if i < len(lines) else "<missing>"
+                        if g != w: fails.append("%s %s: want %r, got %r" % (label, what, w, g))
+                left = set(n for n in os.listdir("/tmp") if n.startswith("capstan-") and len(n) == 32) - temps
+                if left: fails.append("%s %s: temporary directory left behind: %s" % (label, what, sorted(left)))
+            after = sorted(os.listdir(os.path.join(work, "fr")))
+            if folding and after != before: fails.append("%s: the folding run changed the directory: %s" % (label, after))
+    if fails:
+        for f in fails[:20]: print("FAIL  " + f)
+        sys.exit(1)
+    print("pass  root issuers and the exact-name rule: %d runs on %s; every other spelling refused (-24) on folding lookups; no temporary directory left"
+          % (runs, ", ".join(b[0] for b in builds)))
+
+
+if __name__ == "__main__":
+    main()

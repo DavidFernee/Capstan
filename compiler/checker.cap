@@ -2442,7 +2442,8 @@ List<string> builtin_names() {
     b.push("shm_create"); b.push("shm_write_pixels");
     b.push("host_boot_clock"); b.push("host_wall_clock"); b.push("boot_clock_now_ms"); b.push("wall_clock_read");
     b.push("host_stdout"); b.push("stdout_write");
-    b.push("host_directory"); b.push("dir_sub"); b.push("dir_read"); b.push("dir_write"); b.push("dir_create");
+    b.push("host_directory"); b.push("host_start_directory"); b.push("host_temp_directory"); b.push("host_arg_directory");
+    b.push("host_arg_parent"); b.push("arg_name"); b.push("dir_sub"); b.push("dir_read"); b.push("dir_write"); b.push("dir_create");
     b.push("dir_make"); b.push("dir_remove"); b.push("dir_list"); b.push("dir_error");
     b.push("net_deadline_after"); b.push("net_deadline_left_ms");
     b.push("host_tcp"); b.push("host_tcp4"); b.push("tcp_connect"); b.push("tcp_send"); b.push("tcp_receive"); b.push("net_status");
@@ -2670,6 +2671,32 @@ Type check_call(Checker c, Node e) {
             fs_check_rights(c, f, e.kids[1]);
         }
         return mk_wrap(TY_OPT, mk_named(TY_HOST, "Directory"));
+    }
+    // The root issuers of SINK-TYPES-PATHS-V0.1 (D2, D5, D6): none takes text from the program.
+    // A root is the start directory, a new private temporary directory, or a command-line
+    // argument named by its position, which the runtime reads itself; rights are a literal.
+    if (f == "host_start_directory" || f == "host_temp_directory" || f == "host_arg_directory" || f == "host_arg_parent") {
+        if (c.fn_name != "main" && !c.in_test) {
+            error_at(c.ctx, e, "CWE-250", f + "() issues host authority and may only be called in main or a test; pass the Directory to the code that needs it");
+        }
+        if (f == "host_temp_directory") {
+            want_args(c, e, 0, 0, f);
+        } else if (f == "host_start_directory") {
+            want_args(c, e, 0, 1, f);
+            if (n == 1) { fs_check_rights(c, f, e.kids[0]); }
+        } else {
+            want_args(c, e, 0, 2, f);
+            if (n == 2) {
+                expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), f + "() argument position");
+                fs_check_rights(c, f, e.kids[1]);
+            }
+        }
+        return mk_wrap(TY_OPT, mk_named(TY_HOST, "Directory"));
+    }
+    if (f == "arg_name") {
+        want_args(c, e, 0, 1, f);
+        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "arg_name() argument position"); }
+        return mk_wrap(TY_OPT, path_name_type());
     }
     if (f == "dir_sub") {
         want_args(c, e, 0, 3, f);
@@ -5489,7 +5516,7 @@ Type? builtin_result(string f) {
     if (f == "validate_int" || f == "validate_range") { return mk_wrap(TY_OPT, mk_type(TY_INT)); }
     if (f == "validate_ident") { return mk_wrap(TY_OPT, mk_type(TY_STR)); }
     if (f == "validate_path") { return mk_wrap(TY_OPT, rel_path_type()); }
-    if (f == "validate_name") { return mk_wrap(TY_OPT, path_name_type()); }
+    if (f == "validate_name" || f == "arg_name") { return mk_wrap(TY_OPT, path_name_type()); }
     if (f == "path_join") { return rel_path_type(); }
     if (f == "path_text") { return mk_type(TY_STR); }
     if (f == "escape_html") { return mk_type(TY_HTML); }

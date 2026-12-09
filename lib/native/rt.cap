@@ -2147,6 +2147,12 @@ void rt_host_close(RtHost h) {
         rt_close(h.fd);
         h.fd = -1;
     }
+    if (h.kind == 7 && h.domain >= 0 && h.sa.len() > 0) {   // host_temp_directory(): removed if empty
+        rt_sys_at1(263, h.domain, h.sa, 512);
+        rt_close(h.domain);
+        h.domain = -1;
+        h.sa = "";
+    }
     if (h.kind == RT_HK_SHM) {
         if (let a = h.auth) { a.live -= h.size; }
         h.auth = none;
@@ -2609,13 +2615,92 @@ int rt_dir_errno(int r) {
     if (e == 40 || e == 18 || e == 11) { return -20; }
     if (e == 38 || e == 95) { return -15; }
     if (e == 27 || e == 28 || e == 122 || e == 36) { return -8; }
+    if (e == 84) { return -24; }   // EILSEQ from rt_dir_walk: not the stored name
     return -16;
+}
+
+// cap_fs_name_state, the exact-name rule (SINK-TYPES-PATHS-V0.1 C16, D8): 1 if the directory
+// dirfd holds an entry stored as exactly name; 0 if not and the name reaches nothing; -1 if not
+// but the file system resolves it to some entry all the same (another spelling); or a negative
+// kernel result below -1 if the directory cannot be listed.
+int rt_fs_name_state(int dirfd, string name) {
+    int lfd = rt_sys_openat(dirfd, ".", 589824, 0);
+    if (lfd < 0) { return lfd - 1000; }
+    bool more = true;
+    while (more) {
+        string buf = rt_sys_getdents(lfd, 32768);
+        int got = rt_le(buf, 0, 8);
+        if (got < 0) {
+            rt_close(lfd);
+            return got - 1000;
+        }
+        if (got == 0) { more = false; }
+        int off = 8;
+        while (off < 8 + got) {
+            int reclen = rt_le(buf, off + 16, 2);
+            if (reclen < 20 || off + reclen > 8 + got) {
+                rt_close(lfd);
+                return -1005;
+            }
+            int end = off + 19;
+            while (end < off + reclen && buf.at(end) != 0) { end += 1; }
+            if (end - (off + 19) == name.len() && buf.slice(off + 19, end) == name) {
+                rt_close(lfd);
+                return 1;
+            }
+            off += reclen;
+        }
+    }
+    rt_close(lfd);
+    int r = rt_le(rt_sys_stat(dirfd, name, 256), 0, 8);
+    if (r == -2) { return 0; }
+    return -1;
+}
+
+// cap_fs_exact_last: 0 if the last name of a path may be acted on, or the error.
+int rt_fs_exact_last(int pdir, string name) {
+    int k = rt_fs_name_state(pdir, name);
+    if (k >= 0) { return 0; }
+    if (k == -1) { return -24; }
+    return rt_dir_errno(k + 1000);
+}
+
+// cap_fs_walk: path opened beneath base one component at a time, each by openat2 beneath the
+// descriptor of the one before (no symlink, magic link or mount crossing), and each the name
+// stored in that directory. Components before the last are opened O_PATH|O_DIRECTORY; the last
+// with flags. A descriptor, or a negative kernel result (-84 for a name that is not the stored
+// one). base stays open.
+int rt_dir_walk(int base, string path, int flags) {
+    int cur = base;
+    int start = 0;
+    for (int i = 0; i <= path.len(); i += 1) {
+        if (i == path.len() || path.at(i) == 47) {
+            string seg = path.slice(start, i);
+            bool last = i == path.len();
+            int f = 2686976;
+            if (last) { f = flags; }
+            int fd = rt_sys_openat2(cur, seg, f, 15);
+            if (fd >= 0) {
+                int k = rt_fs_name_state(cur, seg);
+                if (k != 1) {
+                    rt_close(fd);
+                    fd = -84;
+                    if (k < -1) { fd = k + 1000; }
+                }
+            }
+            if (cur != base) { rt_close(cur); }
+            if (fd < 0 || last) { return fd; }
+            cur = fd;
+            start = i + 1;
+        }
+    }
+    return -22;
 }
 
 // cap_dir_open_beneath: rel ("" for d itself) opened beneath d.
 int rt_dir_open_beneath(RtHost d, string rel, int flags) {
     if (rel.len() == 0) { return rt_sys_openat2(d.fd, ".", flags, 15); }
-    return rt_sys_openat2(d.fd, rel, flags, 15);
+    return rt_dir_walk(d.fd, rel, flags);
 }
 
 // cap_dir_open_parent: the directory part of rel opened O_RDONLY|O_DIRECTORY|O_CLOEXEC
@@ -2626,7 +2711,7 @@ int rt_dir_open_parent(RtHost d, string rel) {
         if (rel.at(i) == 47) { cut = i; }
     }
     if (cut < 0) { return rt_sys_openat2(d.fd, ".", 589824, 15); }
-    return rt_sys_openat2(d.fd, rel.slice(0, cut), 589824, 15);
+    return rt_dir_walk(d.fd, rel.slice(0, cut), 589824);
 }
 
 string rt_dir_name(string rel) {
@@ -2657,6 +2742,133 @@ RtHost? rt_host_directory(string root, string rights) {
     h.fd = fd;
     h.size = bits;
     return h;
+}
+
+// Root issuers (SINK-TYPES-PATHS-V0.1 section 2): cap_host_start_directory and the rest, the
+// same decisions. A Directory here is an O_PATH descriptor (2686976 = O_PATH|O_DIRECTORY|
+// O_CLOEXEC), as rt_host_directory's.
+
+// cap_fs_secure_process: AT_SECURE (23) from /proc/self/auxv; true if it cannot be read.
+bool rt_fs_secure_process() {
+    int fd = rt_open_ro("/proc/self/auxv");
+    if (fd < 0) { return true; }
+    List<string> parts = new List<string>();
+    bool more = true;
+    while (more) {
+        if (let chunk = rt_read_chunk(fd, 4096)) {
+            if (chunk.len() == 0) { more = false; } else { parts.push(chunk); }
+        } else {
+            rt_close(fd);
+            return true;
+        }
+    }
+    rt_close(fd);
+    string aux = join(parts, "");
+    for (int off = 0; off + 16 <= aux.len(); off += 16) {
+        int kind = rt_le(aux, off, 8);
+        if (kind == 0) { return true; }
+        if (kind == 23) { return rt_le(aux, off + 8, 8) != 0; }
+    }
+    return true;
+}
+
+RtHost rt_fs_issue(int fd, int bits) {
+    RtHost h = rt_host_new(7);
+    h.fd = fd;
+    h.size = bits;
+    h.domain = -1;
+    return h;
+}
+
+RtHost? rt_host_start_directory(string rights) {
+    int bits = rt_fs_rights(rights);
+    if (bits <= 0 || rt_fs_secure_process()) { return none; }
+    int fd = rt_sys_openat(-100, ".", 2686976, 0);
+    if (fd < 0) { return none; }
+    return rt_fs_issue(fd, bits);
+}
+
+// cap_fs_arg: the text of argument i (0 is the first after the program name), or "".
+string rt_fs_arg(int i) {
+    if (i < 0 || i >= rt_argc() - 1 || rt_fs_secure_process()) { return ""; }
+    int n = rt_argv_len(i + 1, 4096);
+    if (n > 4096) { return ""; }
+    return rt_argv_copy(i + 1, n);
+}
+
+RtHost? rt_host_arg_directory(int i, string rights) {
+    int bits = rt_fs_rights(rights);
+    string a = rt_fs_arg(i);
+    if (bits <= 0 || a.len() == 0) { return none; }
+    int fd = rt_sys_openat(-100, a, 2686976, 0);
+    if (fd < 0) { return none; }
+    return rt_fs_issue(fd, bits);
+}
+
+// cap_fs_arg_cut: the offset of the argument's last name, or -1 if it is not a name.
+int rt_fs_arg_cut(string a) {
+    int cut = 0;
+    for (int k = 0; k < a.len(); k += 1) {
+        if (a.at(k) == 47) { cut = k + 1; }
+    }
+    if (!rt_pn_name_ok(a, cut, a.len() - cut)) { return -1; }
+    return cut;
+}
+
+string? rt_arg_name(int i) {
+    string a = rt_fs_arg(i);
+    if (a.len() == 0) { return none; }
+    int cut = rt_fs_arg_cut(a);
+    if (cut < 0) { return none; }
+    return a.slice(cut, a.len());
+}
+
+RtHost? rt_host_arg_parent(int i, string rights) {
+    int bits = rt_fs_rights(rights);
+    string a = rt_fs_arg(i);
+    if (bits <= 0 || a.len() == 0) { return none; }
+    int cut = rt_fs_arg_cut(a);
+    if (cut < 0) { return none; }
+    string dir = ".";
+    if (cut > 0) { dir = a.slice(0, cut); }
+    int fd = rt_sys_openat(-100, dir, 2686976, 0);
+    if (fd < 0) { return none; }
+    return rt_fs_issue(fd, bits);
+}
+
+// cap_host_temp_directory: a new directory capstan-<24 hex digits>, mode 0700, in /tmp (opened
+// with no symlink), with every right; removed at host_close if it is empty then. Its parent
+// and name are kept in the handle's domain and sa, which a Directory does not otherwise use.
+RtHost? rt_host_temp_directory() {
+    int slash = rt_sys_openat(-100, "/", 2686976, 0);
+    if (slash < 0) { return none; }
+    int base = rt_sys_openat2(slash, "tmp", 589824, 14);
+    rt_close(slash);
+    if (base < 0) { return none; }
+    for (int attempt = 0; attempt < 16; attempt += 1) {
+        string r = rt_random16();
+        string name = "capstan-";
+        for (int k = 0; k < 12; k += 1) { name = name + rt_hex2(r.at(k)); }
+        int made = rt_sys_at1(258, base, name, 448);
+        if (made == 0) {
+            int fd = rt_sys_openat2(base, name, 2686976, 15);
+            if (fd < 0) {
+                rt_sys_at1(263, base, name, 512);
+                rt_close(base);
+                return none;
+            }
+            RtHost h = rt_fs_issue(fd, 15);
+            h.domain = base;
+            h.sa = name;
+            return h;
+        }
+        if (made != -17) {
+            rt_close(base);
+            return none;
+        }
+    }
+    rt_close(base);
+    return none;
 }
 
 int rt_dir_error(RtHost d) {
@@ -2816,6 +3028,11 @@ int rt_dir_write(RtHost d, string rel, string data) {
     int pdir = rt_dir_open_parent(d, rel);
     if (pdir < 0) { return rt_dir_fail(d, rt_dir_errno(pdir)); }
     string name = rt_dir_name(rel);
+    int exact = rt_fs_exact_last(pdir, name);
+    if (exact != 0) {
+        rt_close(pdir);
+        return rt_dir_fail(d, exact);
+    }
     string st = rt_sys_stat(pdir, name, 256);
     int r = rt_le(st, 0, 8);
     int mode = 420;
@@ -2863,6 +3080,11 @@ int rt_dir_create(RtHost d, string rel, string data) {
     if (!rt_fs_components_ok(rel, false)) { return rt_dir_fail(d, -1); }
     int pdir = rt_dir_open_parent(d, rel);
     if (pdir < 0) { return rt_dir_fail(d, rt_dir_errno(pdir)); }
+    int exact = rt_fs_exact_last(pdir, rt_dir_name(rel));
+    if (exact != 0) {
+        rt_close(pdir);
+        return rt_dir_fail(d, exact);
+    }
     List<int> err = new List<int>();
     string tmp = rt_dir_write_temp(pdir, data, 420, err);
     if (err.len() > 0) {
@@ -2888,6 +3110,11 @@ int rt_dir_make(RtHost d, string rel) {
     if (!rt_fs_components_ok(rel, false)) { return rt_dir_fail(d, -1); }
     int pdir = rt_dir_open_parent(d, rel);
     if (pdir < 0) { return rt_dir_fail(d, rt_dir_errno(pdir)); }
+    int exact = rt_fs_exact_last(pdir, rt_dir_name(rel));
+    if (exact != 0) {
+        rt_close(pdir);
+        return rt_dir_fail(d, exact);
+    }
     int made = rt_sys_at1(258, pdir, rt_dir_name(rel), 493);
     if (made == 0) { made = rt_sys_fsync(pdir); }
     rt_close(pdir);
@@ -2903,6 +3130,11 @@ int rt_dir_remove(RtHost d, string rel) {
     int pdir = rt_dir_open_parent(d, rel);
     if (pdir < 0) { return rt_dir_fail(d, rt_dir_errno(pdir)); }
     string name = rt_dir_name(rel);
+    int exact = rt_fs_exact_last(pdir, name);
+    if (exact != 0) {
+        rt_close(pdir);
+        return rt_dir_fail(d, exact);
+    }
     string st = rt_sys_stat(pdir, name, 256);
     int r = rt_le(st, 0, 8);
     if (r != 0) {

@@ -1995,13 +1995,14 @@ Linux)
     if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --native 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (native backend)" "$out"; fi
   fi
   if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --big 2>&1)"; then ok "${out#pass  }"; else bad "std/fs large listing" "$out"; fi
-  # The component-wise resolution that macOS uses, run here too (-DCAP_FS_FORCE_WALK).
+  # -DCAP_FS_FORCE_WALK: kept from when Linux resolved with openat2; the walk is now the only
+  # resolution on every platform (the exact-name rule needs each component), so these repeat it.
   if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --walk 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (component-wise resolution)" "$out"; fi
   if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --walk --sanitize 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (component-wise resolution, sanitizers)" "$out"; fi
   if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --walk --big 2>&1)"; then ok "${out#pass  }"; else bad "std/fs large listing (component-wise resolution)" "$out"; fi
   ;;
 Darwin)
-  # No openat2 or O_PATH: the C runtime resolves names one component at a time (cap_fs_walk).
+  # The C runtime resolves names one component at a time (cap_fs_walk), as on Linux.
   if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations" "$out"; fi
   if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --sanitize 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (sanitizers)" "$out"; fi
   if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --big 2>&1)"; then ok "${out#pass  }"; else bad "std/fs large listing" "$out"; fi
@@ -2015,6 +2016,8 @@ case "$(uname -s)" in
 Linux|Darwin)
   if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --stage0 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (stage 0)" "$out"; fi
   if out="$($PY "$ROOT/tests/fs/fs_escape.py" "$ROOT" 2>&1)"; then ok "${out#pass  }"; else bad "directory capability escapes" "$out"; fi
+  # The root issuers and the exact-name rule (SINK-TYPES-PATHS-V0.1, C16).
+  if out="$($PY "$ROOT/tests/fs/fs_names.py" "$ROOT" 2>&1)"; then ok "${out#pass  }"; else bad "root issuers and exact names" "$out"; fi
   ;;
 esac
 

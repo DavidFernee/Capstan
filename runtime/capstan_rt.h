@@ -32,6 +32,9 @@
 #include <fcntl.h>
 #include <dirent.h>
 #include <unistd.h>
+#if defined(__linux__)
+#include <sys/auxv.h>
+#endif
 #include <time.h>
 #include <poll.h>
 #include <sys/socket.h>
@@ -1816,12 +1819,15 @@ typedef struct CapHost {
     int domain;          /* network authority: its address family */
     int64_t used;        /* network authority: bytes sent and received (never released) */
     int64_t max_live;    /* network authority: live-connection ceiling */
+    int tmp_parent;      /* Directory from host_temp_directory(): its parent, or -1 */
+    char tmp_name[40];   /* and its name there, removed at host_close if empty */
 } CapHost;
 
 static CapHost *cap_host_new(int kind) {
     CapHost *h = (CapHost *)cap_alloc(sizeof(CapHost));
     h->kind = kind; h->fd = -1; h->status = 0; h->auth = NULL; h->held_fd = -1; h->expect_fd = false;
     h->size = 0; h->live = 0; h->last_ms = 0; memset(h->sa, 0, sizeof h->sa); h->salen = 0; h->domain = 0; h->used = 0; h->max_live = 0;
+    h->tmp_parent = -1; h->tmp_name[0] = 0;
     return h;
 }
 
@@ -1846,6 +1852,11 @@ static void cap_host_close(CapHost *h) {
     cap_host_unreserve(h);
     if (h->fd >= 0) { close(h->fd); h->fd = -1; }
     cap_host_drop_held(h);
+    if (h->tmp_parent >= 0) {   /* host_temp_directory(): removed if empty, never recursively */
+        (void)unlinkat(h->tmp_parent, h->tmp_name, AT_REMOVEDIR);
+        close(h->tmp_parent);
+        h->tmp_parent = -1;
+    }
     if (h->kind == CAP_HK_SHM && h->auth) {   /* release the reservation exactly once */
         h->auth->live -= h->size;
         h->auth = NULL;
@@ -2265,18 +2276,21 @@ static int64_t cap_shm_write_pixels(CapHost *m, int64_t offset, CapList *px, int
    it. The last error of a call that returns none is kept in the handle for
    dir_error().
 
-   Linux: the descriptor is O_PATH and the kernel resolves each name in one
-   call (openat2, RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS
-   | RESOLVE_NO_XDEV); without openat2 the operations fail closed with
-   UNSUPPORTED.
+   Linux and macOS: the descriptor is O_RDONLY | O_DIRECTORY and cap_fs_walk
+   resolves a name one component at a time, each with openat(.., O_NOFOLLOW)
+   on the descriptor of the one before. The confinement argument is beside
+   cap_fs_walk. Each component must also be, byte for byte, the name stored in
+   the directory it is looked up in (the exact-name rule, SINK-TYPES-PATHS-V0.1
+   C16 and decision D8): where a file system would match another spelling (case
+   folding, a normalisation form, an 8.3 short name), the operation fails with
+   NAME_COLLISION instead of reaching that entry. The rule is checked by listing
+   the directory, on every file system, so it holds the same on all of them; the
+   cost is a listing per component, and a directory that can be searched but not
+   read cannot be passed through. (Before the path types, Linux resolved a name
+   with one openat2 call; the walk replaces it, and needs no openat2.)
+   CAP_FS_FORCE_WALK is accepted and changes nothing.
 
-   macOS, which has neither openat2 nor O_PATH: the descriptor is
-   O_RDONLY | O_DIRECTORY and cap_fs_walk resolves a name one component at a
-   time, each with openat(.., O_NOFOLLOW) on the descriptor of the one before.
-   The confinement argument is beside cap_fs_walk. CAP_FS_FORCE_WALK selects
-   the same code on Linux, which is how tests/fs/fs_ops.py exercises it there.
-
-   Elsewhere host_directory gives none. */
+   Elsewhere every issuer gives none. */
 #define CAP_FS_READ    1
 #define CAP_FS_WRITE   2
 #define CAP_FS_CREATE  4
@@ -2285,6 +2299,7 @@ static int64_t cap_shm_write_pixels(CapHost *m, int64_t offset, CapList *px, int
 #define CAP_HE_FS_NOT_FOUND    (-21)
 #define CAP_HE_FS_EXISTS       (-22)
 #define CAP_HE_FS_NOT_REGULAR  (-23)
+#define CAP_HE_FS_NAME_COLLISION (-24)
 #define CAP_FS_MAX_LIST        (1 << 20)
 
 /* The rights a literal such as "read,write" names, or -1 if it names none or
@@ -2326,10 +2341,11 @@ static int64_t cap_dir_errno(int e) {
     if (e == ELOOP || e == EXDEV || e == EAGAIN) return CAP_HE_FS_DENIED;   /* refused resolution */
     if (e == ENOSYS || e == EOPNOTSUPP) return CAP_HE_UNSUPPORTED;
     if (e == EFBIG || e == ENOSPC || e == EDQUOT || e == ENAMETOOLONG) return CAP_HE_LIMIT_EXCEEDED;
+    if (e == EILSEQ) return CAP_HE_FS_NAME_COLLISION;   /* cap_fs_walk: not the stored name */
     return CAP_HE_PLATFORM_FAILURE;
 }
 
-#if (defined(__APPLE__) || (defined(__linux__) && defined(CAP_FS_FORCE_WALK))) && defined(O_NOFOLLOW) && defined(O_DIRECTORY) && defined(AT_SYMLINK_NOFOLLOW)
+#if (defined(__APPLE__) || defined(__linux__)) && defined(O_NOFOLLOW) && defined(O_DIRECTORY) && defined(AT_SYMLINK_NOFOLLOW)
 #define CAP_FS_SUPPORTED 1
 #define CAP_FS_WALK 1
 /* A Directory's own descriptor: readable, because there is no O_PATH. */
@@ -2364,6 +2380,64 @@ static int64_t cap_dir_errno(int e) {
    flags are those of the last component; O_NOFOLLOW and O_CLOEXEC are always
    added. -1 and errno on failure: ELOOP for a symlink at any component,
    whatever the kernel reported for it. base stays open. */
+/* CAP_FS_TEST_FOLD (tests/fs/fs_fold.py only): the lookups of the walk and of the
+   exact-name check behave as on a case-folding file system, so the rule can be
+   tested where no such volume can be mounted. A name with no entry of its own
+   resolves to an entry that differs from it only in ASCII case. */
+#if defined(CAP_FS_TEST_FOLD)
+#include <strings.h>
+static const char *cap_fs_fold(int dirfd, const char *name, char *buf) {
+    struct stat st;
+    if (fstatat(dirfd, name, &st, AT_SYMLINK_NOFOLLOW) == 0) return name;
+    int lfd = openat(dirfd, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    DIR *dir = lfd < 0 ? NULL : fdopendir(lfd);
+    if (!dir) { if (lfd >= 0) close(lfd); return name; }
+    struct dirent *ent;
+    const char *out = name;
+    while ((ent = readdir(dir)) != NULL)
+        if (strcasecmp(ent->d_name, name) == 0 && strlen(ent->d_name) <= NAME_MAX) { strcpy(buf, ent->d_name); out = buf; break; }
+    closedir(dir);
+    return out;
+}
+#define CAP_FS_LOOKUP(dirfd, name, buf) cap_fs_fold(dirfd, name, buf)
+#else
+#define CAP_FS_LOOKUP(dirfd, name, buf) (name)
+#endif
+
+/* The exact-name rule (SINK-TYPES-PATHS-V0.1 C16, D8). Whether the directory
+   dirfd holds an entry whose stored name is, byte for byte, name: 1 if it does;
+   0 if it does not and the name reaches nothing; -1 if it does not but the
+   file system resolves the name to some entry all the same (another spelling:
+   a case-folded, normalised or 8.3 name), which an operation must not reach;
+   -2 and errno if the directory cannot be listed. */
+static int cap_fs_name_state(int dirfd, const char *name) {
+    int lfd = openat(dirfd, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (lfd < 0) return -2;
+    DIR *dir = fdopendir(lfd);
+    if (!dir) { int e = errno; close(lfd); errno = e; return -2; }
+    struct dirent *ent;
+    bool found = false;
+    errno = 0;
+    while (!found && (ent = readdir(dir)) != NULL) found = strcmp(ent->d_name, name) == 0;
+    int e = errno;
+    closedir(dir);
+    if (found) return 1;
+    if (e) { errno = e; return -2; }
+    struct stat st;
+    char fold[NAME_MAX + 1];
+    if (fstatat(dirfd, CAP_FS_LOOKUP(dirfd, name, fold), &st, AT_SYMLINK_NOFOLLOW) == 0) return -1;
+    return errno == ENOENT ? 0 : -1;
+}
+
+/* For an operation on the last name of a path: 0 if name may be acted on (it is
+   the stored name, or there is no entry by any spelling), or the error. */
+static int64_t cap_fs_exact_last(int pdir, const char *name) {
+    int k = cap_fs_name_state(pdir, name);
+    if (k >= 0) return 0;
+    if (k == -1) return CAP_HE_FS_NAME_COLLISION;
+    return cap_dir_errno(errno);
+}
+
 static int cap_fs_walk(int base, const char *path, int flags, bool same_dev) {
     struct stat root, st;
     if (fstat(base, &root) != 0) return -1;
@@ -2380,7 +2454,8 @@ static int cap_fs_walk(int base, const char *path, int flags, bool same_dev) {
         if (e) { if (cur != base) close(cur); errno = e; return -1; }
         memcpy(seg, p, n);
         seg[n] = 0;
-        int fd = openat(cur, seg, (slash ? (O_RDONLY | O_DIRECTORY) : flags) | O_NOFOLLOW | O_CLOEXEC);
+        char fold[NAME_MAX + 1];
+        int fd = openat(cur, CAP_FS_LOOKUP(cur, seg, fold), (slash ? (O_RDONLY | O_DIRECTORY) : flags) | O_NOFOLLOW | O_CLOEXEC);
         if (fd < 0) {
             /* Kernels disagree on the error for a refused symlink (ELOOP, EMLINK,
                or ENOTDIR with O_DIRECTORY); report one. This lstat only chooses
@@ -2393,6 +2468,10 @@ static int cap_fs_walk(int base, const char *path, int flags, bool same_dev) {
             e = EXDEV; close(fd); fd = -1;
         } else if (slash && !S_ISDIR(st.st_mode)) {
             e = ENOTDIR; close(fd); fd = -1;
+        } else if (same_dev) {
+            /* Beneath a Directory (not an operator's root): the exact-name rule. */
+            int k = cap_fs_name_state(cur, seg);
+            if (k != 1) { e = k == -2 ? errno : EILSEQ; close(fd); fd = -1; }
         }
         if (cur != base) close(cur);
         if (fd < 0) { errno = e; return -1; }
@@ -2432,30 +2511,6 @@ static int64_t cap_fs_open_root(CapStr *root) {
     close(slash);
     return fd < 0 ? -1 : (int64_t)fd;
 }
-#elif defined(__linux__) && defined(O_PATH) && defined(CAP_RESOLVE_BENEATH) && defined(CAP_RESOLVE_NO_SYMLINKS) && defined(CAP_RESOLVE_NO_XDEV)
-#define CAP_FS_SUPPORTED 1
-#define CAP_FS_DIR_FLAGS (O_PATH | O_DIRECTORY | O_CLOEXEC)
-#define CAP_FS_RESOLVE (CAP_RESOLVE_BENEATH | CAP_RESOLVE_NO_SYMLINKS | CAP_RESOLVE_NO_MAGICLINKS | CAP_RESOLVE_NO_XDEV)
-
-/* Open rel (a validated relative path, or "" for d itself) beneath d. */
-static int cap_dir_open_beneath(CapHost *d, CapStr *rel, uint64_t flags) {
-    if (rel->len == 0) return cap_openat2_checked(d->fd, ".", flags, CAP_FS_RESOLVE);
-    return cap_openat2_checked(d->fd, rel->data, flags, CAP_FS_RESOLVE);
-}
-
-/* Split rel into its directory part (opened beneath d, O_RDONLY|O_DIRECTORY,
-   so it can be fsynced) and its last segment. -1 and errno on failure. */
-static int cap_dir_open_parent(CapHost *d, CapStr *rel, const char **name) {
-    int64_t cut = -1;
-    for (int64_t i = 0; i < rel->len; i++) if (rel->data[i] == '/') cut = i;
-    *name = rel->data + cut + 1;
-    if (cut < 0) return cap_openat2_checked(d->fd, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC, CAP_FS_RESOLVE);
-    CapStr *dir = cap_str_new(rel->data, cut);
-    /* RESOLVE_NO_SYMLINKS refuses a symlink at every component, the last included (ELOOP). */
-    return cap_openat2_checked(d->fd, dir->data, O_RDONLY | O_DIRECTORY | O_CLOEXEC, CAP_FS_RESOLVE);
-}
-
-static int64_t cap_fs_open_root(CapStr *root) { return cap_workspace_open(root); }
 #endif
 
 static CapHost *cap_host_directory(CapStr *root, CapStr *rights) {
@@ -2469,6 +2524,151 @@ static CapHost *cap_host_directory(CapStr *root, CapStr *rights) {
     return h;
 #else
     (void)root; (void)rights;
+    return NULL;
+#endif
+}
+
+/* Root issuers (SINK-TYPES-PATHS-V0.1 section 2, decisions D2, D5, D6). None takes text from
+   the program: the start directory, a new private temporary directory, or a command-line
+   argument named by its position, read by the runtime itself. The checker allows them only
+   in main or a test, with literal rights. */
+
+/* Whether this process runs with privileges its invoker does not have (set-user-ID or
+   set-group-ID): then argv and the working directory belong to a less privileged caller, and
+   the issuers that carry the operator's choice give none (C11). */
+static bool cap_fs_secure_process(void) {
+#if defined(__linux__)
+    return getauxval(AT_SECURE) != 0;
+#elif defined(__APPLE__)
+    return issetugid() != 0;
+#else
+    return true;
+#endif
+}
+
+static CapHost *cap_fs_issue(int fd, int64_t bits) {
+    CapHost *h = cap_host_new(CAP_HK_DIR);
+    h->fd = fd; h->size = bits; h->live = 0; h->tmp_parent = -1;
+    return h;
+}
+
+/* host_start_directory("rights"): the directory the operator started the program in. */
+static CapHost *cap_host_start_directory(CapStr *rights) {
+#if defined(CAP_FS_SUPPORTED)
+    int64_t bits = cap_fs_rights(rights);
+    if (bits <= 0 || cap_fs_secure_process()) return NULL;
+    int fd = open(".", CAP_FS_DIR_FLAGS);
+    return fd < 0 ? NULL : cap_fs_issue(fd, bits);
+#else
+    (void)rights;
+    return NULL;
+#endif
+}
+
+/* The text of command-line argument i (0 is the first after the program name), or NULL. */
+static const char *cap_fs_arg(int64_t i) {
+    if (i < 0 || i >= (int64_t)cap_argc - 1 || cap_fs_secure_process()) return NULL;
+    const char *a = cap_argv[i + 1];
+    size_t n = strnlen(a, 4097);
+    return n == 0 || n > 4096 ? NULL : a;
+}
+
+/* host_arg_directory(i, "rights"): argument i names a directory, resolved as the operator's
+   shell would resolve it (relative to the start directory, links followed), once. */
+static CapHost *cap_host_arg_directory(int64_t i, CapStr *rights) {
+#if defined(CAP_FS_SUPPORTED)
+    int64_t bits = cap_fs_rights(rights);
+    const char *a = cap_fs_arg(i);
+    if (bits <= 0 || !a) return NULL;
+    int fd = open(a, CAP_FS_DIR_FLAGS);
+    return fd < 0 ? NULL : cap_fs_issue(fd, bits);
+#else
+    (void)i; (void)rights;
+    return NULL;
+#endif
+}
+
+/* The offset of argument a's last name (after its last '/'), or -1 if it has none that
+   validate_name() accepts. */
+static int64_t cap_fs_arg_cut(const char *a) {
+    int64_t n = (int64_t)strlen(a), cut = 0;
+    for (int64_t k = 0; k < n; k++) if (a[k] == '/') cut = k + 1;
+    return cap_name_ok(a + cut, n - cut) ? cut : -1;
+}
+
+/* arg_name(i): the last name of argument i, as a PathName, or none. */
+static CapStr *cap_arg_name(int64_t i) {
+    const char *a = cap_fs_arg(i);
+    if (!a) return NULL;
+    int64_t cut = cap_fs_arg_cut(a);
+    if (cut < 0) return NULL;
+    return cap_str_new(a + cut, (int64_t)strlen(a) - cut);
+}
+
+/* host_arg_parent(i, "rights"): argument i names a file; the directory that holds it, whose
+   part of the argument is resolved as the shell would (links followed), once. The file is then
+   arg_name(i) beneath it, and is never reached through a link (D6). None if the argument's last
+   name is not a name. */
+static CapHost *cap_host_arg_parent(int64_t i, CapStr *rights) {
+#if defined(CAP_FS_SUPPORTED)
+    int64_t bits = cap_fs_rights(rights);
+    const char *a = cap_fs_arg(i);
+    if (bits <= 0 || !a) return NULL;
+    int64_t cut = cap_fs_arg_cut(a);
+    if (cut < 0) return NULL;
+    int fd;
+    if (cut == 0) {
+        fd = open(".", CAP_FS_DIR_FLAGS);
+    } else {
+        CapStr *dir = cap_str_new(a, cut);   /* keeps its trailing '/': "/" stays the root */
+        fd = open(dir->data, CAP_FS_DIR_FLAGS);
+    }
+    return fd < 0 ? NULL : cap_fs_issue(fd, bits);
+#else
+    (void)i; (void)rights;
+    return NULL;
+#endif
+}
+
+/* host_temp_directory(): a new, empty directory that only this process's user can open,
+   created exclusively with a random name and mode 0700 in the system's temporary location
+   (never $TMPDIR: the environment does not choose a place, C9, C12), with every right. It is
+   removed at host_close if it is empty then. */
+static CapHost *cap_host_temp_directory(void) {
+#if defined(CAP_FS_SUPPORTED)
+#if defined(__APPLE__)
+    CapStr *base_name = cap_str_new("/private/tmp", 12);
+#else
+    CapStr *base_name = cap_str_new("/tmp", 4);
+#endif
+    int64_t base = cap_fs_open_root(base_name);
+    if (base < 0) return NULL;
+    for (int attempt = 0; attempt < 16; attempt++) {
+        unsigned char r[12];
+        FILE *u = fopen("/dev/urandom", "rb");
+        if (u) setvbuf(u, NULL, _IONBF, 0);
+        size_t got = u ? fread(r, 1, sizeof r, u) : 0;
+        if (u) fclose(u);
+        if (got != sizeof r) break;
+        char name[40];
+        int w = snprintf(name, sizeof name, "capstan-");
+        for (size_t k = 0; k < sizeof r; k++) w += snprintf(name + w, sizeof name - (size_t)w, "%02x", r[k]);
+        if (mkdirat((int)base, name, 0700) != 0) { if (errno == EEXIST) continue; break; }
+        int fd = openat((int)base, name, CAP_FS_DIR_FLAGS | O_NOFOLLOW);
+        struct stat st;
+        if (fd < 0 || fstat(fd, &st) != 0 || !S_ISDIR(st.st_mode) || st.st_uid != geteuid() || (st.st_mode & 0777) != 0700) {
+            if (fd >= 0) close(fd);
+            (void)unlinkat((int)base, name, AT_REMOVEDIR);
+            break;
+        }
+        CapHost *h = cap_fs_issue(fd, CAP_FS_READ | CAP_FS_WRITE | CAP_FS_CREATE | CAP_FS_LIST);
+        h->tmp_parent = (int)base;
+        memcpy(h->tmp_name, name, strlen(name) + 1);
+        return h;
+    }
+    close((int)base);
+    return NULL;
+#else
     return NULL;
 #endif
 }
@@ -2513,20 +2713,11 @@ static CapStr *cap_dir_read(CapHost *d, CapStr *rel, int64_t max, int64_t loc) {
     if (fd < 0) { cap_dir_fail(d, cap_dir_errno(errno)); return NULL; }
     struct stat st;
     if (fstat(fd, &st) != 0) { close(fd); cap_dir_fail(d, CAP_HE_PLATFORM_FAILURE); return NULL; }
-#if defined(CAP_FS_WALK)
     /* The descriptor the walk opened is the one that is read: nothing is
        resolved a second time. */
     if (!S_ISREG(st.st_mode) || st.st_nlink != 1) { close(fd); cap_dir_fail(d, CAP_HE_FS_NOT_REGULAR); return NULL; }
     if (st.st_size > max) { close(fd); cap_dir_fail(d, CAP_HE_LIMIT_EXCEEDED); return NULL; }
     CapStr *got = cap_read_pinned_fd(fd, max);
-#else
-    close(fd);
-    if (!S_ISREG(st.st_mode) || st.st_nlink != 1) { cap_dir_fail(d, CAP_HE_FS_NOT_REGULAR); return NULL; }
-    if (st.st_size > max) { cap_dir_fail(d, CAP_HE_LIMIT_EXCEEDED); return NULL; }
-    /* The read itself is workspace_read_file's: the inode is pinned and must not
-       change while it is read. */
-    CapStr *got = cap_workspace_read_file(d->fd, rel, max, loc);
-#endif
     if (!got) { cap_dir_fail(d, CAP_HE_PLATFORM_FAILURE); return NULL; }
     d->live = 0;
     return got;
@@ -2575,6 +2766,8 @@ static int64_t cap_dir_write(CapHost *d, CapStr *rel, CapStr *data) {
     const char *name;
     int pdir = cap_dir_open_parent(d, rel, &name);
     if (pdir < 0) return cap_dir_fail(d, cap_dir_errno(errno));
+    int64_t exact = cap_fs_exact_last(pdir, name);
+    if (exact) { close(pdir); return cap_dir_fail(d, exact); }
     struct stat st;
     mode_t mode = 0644;
     if (fstatat(pdir, name, &st, AT_SYMLINK_NOFOLLOW) == 0) {
@@ -2614,6 +2807,8 @@ static int64_t cap_dir_create(CapHost *d, CapStr *rel, CapStr *data) {
     const char *name;
     int pdir = cap_dir_open_parent(d, rel, &name);
     if (pdir < 0) return cap_dir_fail(d, cap_dir_errno(errno));
+    int64_t exact = cap_fs_exact_last(pdir, name);
+    if (exact) { close(pdir); return cap_dir_fail(d, exact); }
     char tmp[40];
     int64_t err = cap_dir_write_temp(pdir, data, 0644, tmp);
     if (err) { close(pdir); return cap_dir_fail(d, err); }
@@ -2641,6 +2836,8 @@ static int64_t cap_dir_make(CapHost *d, CapStr *rel) {
     const char *name;
     int pdir = cap_dir_open_parent(d, rel, &name);
     if (pdir < 0) return cap_dir_fail(d, cap_dir_errno(errno));
+    int64_t exact = cap_fs_exact_last(pdir, name);
+    if (exact) { close(pdir); return cap_dir_fail(d, exact); }
     int made = mkdirat(pdir, name, 0755);
     int e = errno;
     if (made == 0) made = fsync(pdir);
@@ -2662,6 +2859,8 @@ static int64_t cap_dir_remove(CapHost *d, CapStr *rel) {
     const char *name;
     int pdir = cap_dir_open_parent(d, rel, &name);
     if (pdir < 0) return cap_dir_fail(d, cap_dir_errno(errno));
+    int64_t exact = cap_fs_exact_last(pdir, name);
+    if (exact) { close(pdir); return cap_dir_fail(d, exact); }
     struct stat st;
     if (fstatat(pdir, name, &st, AT_SYMLINK_NOFOLLOW) != 0) { int e = errno; close(pdir); return cap_dir_fail(d, cap_dir_errno(e)); }
     if (!S_ISREG(st.st_mode)) { close(pdir); return cap_dir_fail(d, CAP_HE_FS_NOT_REGULAR); }
