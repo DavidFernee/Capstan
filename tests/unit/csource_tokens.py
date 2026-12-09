@@ -103,7 +103,7 @@ int main() {
                 string name = trust(join(ns, ""), "test driver: c_ident() is given hostile names on purpose");
                 if (kind == 'i') { out.push(c_ident("u_", name)); }
                 if (kind == 'j') { out.push(c_ident("fn_", name)); }
-                if (kind == 'k') { out.push(c_ident("S_", name)); }
+                if (kind == 'k') { out.push(c_ident("St_", name)); }
                 if (kind == 'l') { out.push(c_ident("x9_", name)); }
                 if (kind == 'm') { out.push(c_ident("CapPolArgs_", name)); }
             }
@@ -115,7 +115,7 @@ int main() {
     return 0;
 }
 '''
-PREFIX = {"i": "u_", "j": "fn_", "k": "S_", "l": "x9_", "m": "CapPolArgs_"}
+PREFIX = {"i": "u_", "j": "fn_", "k": "St_", "l": "x9_", "m": "CapPolArgs_"}
 
 C_KEYWORDS = """auto break case char const continue default do double else enum extern float for goto if
 inline int long register restrict return short signed sizeof static struct switch typedef union
@@ -491,7 +491,17 @@ M_TABLED = set("INT8_C INT16_C INT32_C INT64_C INTMAX_C UINT8_C UINT16_C UINT32_
 M_PLAIN = set("__auto_type _Bool _Noreturn __int128 __func__".split())
 M_STEER = set("asm __asm __asm__ _Pragma __pragma __attribute__ __attribute __declspec".split())
 M_NEVER = set("import module export __has_include __has_include_next __has_embed".split())
-M_DIRECTIVES = {"error"}      # the conditionals leave out lines the rule reads as code
+M_DIRECTIVES = {"error"}
+_CHECKER = open(os.path.join(ROOT, "compiler", "checker.cap")).read()
+# the macro table and the allowed macros, read from the checker's source (tools/gen_c_macros.py
+# keeps the table equal to what the headers define, and checks the allowed expansions)
+M_MACROS = set(" ".join(re.findall(r'"([^"]*)"', _CHECKER[_CHECKER.index("// ---- C macro table: generated"):_CHECKER.index("// ---- end of the C macro table")])).split())
+M_ALLOW = set(re.search(r'const string C_MACRO_ALLOW = "([^"]*)";', _CHECKER).group(1).split())      # the conditionals leave out lines the rule reads as code
+
+
+def m_macro(word):
+    """A name fixed text may not use: a macro of the headers, not allowed and not tabled."""
+    return word in M_MACROS and word not in M_ALLOW and word not in M_TABLED
 
 
 def m_special(word):
@@ -505,6 +515,7 @@ def model_fixed(b):
     toks, words = [], []            # words: (index in toks, text) for identifiers; "(" and ")" too
     code = []                       # the code tokens (text, kind), and ("#", "hash") where a directive stands
     pos, line_start, directive, depth = 0, True, "", 0
+    body = []                       # the tokens of a macro's body
     while pos < len(b):
         m = M_TOKEN.match(b, pos)
         if m is None or (b.startswith((b"/*", b"//"), pos) and m.lastgroup != "blank"):
@@ -513,6 +524,9 @@ def model_fixed(b):
         if kind == "nl":
             if directive == "define" and depth != 0:
                 return None         # a macro's body closes the parentheses it opens
+            if directive == "define" and [k for _, k in body] not in (["num"], ["lit"]):
+                return None         # ... and is one number or one literal
+            body = []
             line_start, directive, depth = True, "", 0
         elif kind == "blank":
             if directive and b"\n" in m.group():
@@ -541,6 +555,8 @@ def model_fixed(b):
                 mn = re.match(rb"CAPSTAN_[A-Z0-9_]+(?![A-Za-z0-9_])", after)
                 if mn is None or (name == "define" and (b"#" in line or after[mn.end():mn.end() + 1] == b"(")):
                     return None
+                if m_macro(mn.group().decode()):
+                    return None     # the headers define it (CAPSTAN_RT_H)
                 start = m.end() + d.end()
                 toks.append((start, start + mn.end()))
                 pos = start + mn.end()
@@ -570,8 +586,10 @@ def model_fixed(b):
             if not directive and kind == "punct" and text == "[" and last == [("[", "punct")]:
                 return None         # '[[', with nothing but blanks and directives' lines between
             if kind == "id":
-                if text in M_NEVER or (directive == "define" and m_special(text)):
+                if text in M_NEVER or (directive == "define" and m_special(text)) or m_macro(text):
                     return None
+            if directive == "define":
+                body.append((text, kind))
             words.append((len(toks), text, kind))
             if not directive:
                 code.append((text, kind))
@@ -622,7 +640,8 @@ M_FRAGMENTS = [b"x", b"asm", b"__asm__", b"_Pragma", b"assert", b"INT64_C", b"L"
                b"#include <stdio.h>\n", b"#include \"capstan_rt.h\"\n", b"#include <evil.h>\n", b"#define CAPSTAN_X 1\n", b"#define ", b"#undef CAPSTAN_X\n",
                b"#if ", b"#endif\n", b"#else\n", b"#pragma ", b"#line ", b"#error ", b"include", b"define", b"<stdio.h>", b"\"capstan_rt.h\"",
                b"__has_include", b"defined", b"\xc3\xa9", b"\r", b"->", b"...", b"<<=", b"==", b"u", b"U", b"\"\\\"\"", b"'\\''", b"(x)", b"((x))",
-               b"#if 0\n", b"#error x\n", b"#define CAPSTAN_L [\n", b"#define CAPSTAN_P (\n", b"#define CAPSTAN_P (x)\n", b"#define CAPSTAN_Q )\n", b"#undef CAPSTAN_X x\n", b"#undef CAPSTAN_X /* c */\n"]
+               b"#if 0\n", b"#error x\n", b"#define CAPSTAN_L [\n", b"#define CAPSTAN_P (\n", b"#define CAPSTAN_P (x)\n", b"#define CAPSTAN_Q )\n", b"#undef CAPSTAN_X x\n", b"#undef CAPSTAN_X /* c */\n",
+               b"CAPSTAN_RT_H", b"NULL", b"__THROW", b"printf", b"CAP_UNLIKELY", b"#define CAPSTAN_E\n", b"#define CAPSTAN_S \"s\"\n"]
 
 
 def check_fixed_model(capstanc, work, r, count):
@@ -1032,6 +1051,16 @@ MUST_REFUSE = [
     ("a directive between two brackets", "return \"int b = a[\\n#define CAPSTAN_Z 1\\n[deprecated(\" + c_string(s) + \")]] 0];\\n\";"),
     ("a macro that stands for '['", "return \"#define CAPSTAN_L [\\nCAPSTAN_L CAPSTAN_L deprecated(\" + c_string(s) + \")]] int b;\\n\";"),
     ("a macro that opens a parenthesis", "return \"#define CAPSTAN_O \\\"r\\\" (0), \\\"r\\\" (0 + f (\\nasm (\\\"nop\\\" : : CAPSTAN_O ) ), \" + c_string(s) + \" (0));\\n\";"),
+    # review rv13: a macro the checker does not see
+    ("an empty macro between two brackets", "return \"#define CAPSTAN_E\\nint u_v [CAPSTAN_E[deprecated(\" + c_string(s) + \")]] = 0;\\n\";"),
+    ("a header guard between two brackets", "return \"int u_v [CAPSTAN_RT_H[deprecated(\" + c_string(s) + \")]] = 0;\\n\";"),
+    ("a header guard before a join", "CChunk k = \"int u_v [CAPSTAN_RT_H \"; CSource r = \"[deprecated(\" + c_string(s) + \")]] = 0;\\n\"; return k + r;"),
+    ("an empty macro after a builtin", "return \"#define CAPSTAN_E\\nint u_x = __builtin_cpu_supports CAPSTAN_E (\" + c_string(s) + \");\\n\";"),
+    ("a header macro after __typeof__", "return \"__typeof__ CAPSTAN_GC_H (\" + c_string(s) + \") u_x;\\n\";"),
+    ("a result that names CAP_NO_SANITIZE", "return c_ident(\"CAP_\", s) + \" int u_f(void);\\n\";"),
+    ("a result that names st_atime", "return \"x.\" + c_ident(\"st_\", s) + \";\";"),
+    ("CAP_UNLIKELY in fixed text", "return \"if (CAP_UNLIKELY(\" + c_ident(\"u_\", s) + \")) { }\\n\";"),
+    ("a definition of a header guard", "return \"#define CAPSTAN_RT_H 1\\n\" + s2;"),
     ("tokens after #undef", "return \"#undef CAPSTAN_A __asm__ (\\n\" + s2;"),
     ("a macro that closes a parenthesis", "return \"#define CAPSTAN_C )\\nint a = (\" + c_digits(1) + \" CAPSTAN_C;\\n\";"),
 ]
@@ -1057,7 +1086,7 @@ MUST_ACCEPT = [
     "return \"cap_add\" + \"(\" + s2 + \", \" + ZERO + \")\";",
     "return c_ident(\"u_\", s) + \"[(\" + c_digits(3) + \")]\" + \" = *\" + c_ident(\"u_\", s) + \".\" + c_ident(\"f_\", s) + \";\";",
     "return \"#line \" + c_digits(12) + \"\\nx = 1;\";",
-    "return \"#include <stdio.h>\\n#define CAPSTAN_N (1)\\n#undef CAPSTAN_N\\n\" + c_ident(\"u_\", s) + \" = __builtin_expect(1, 1) + sizeof(__typeof__(x));\\n#error \\\"x\\\"\\n\";",
+    "return \"#include <stdio.h>\\n#define CAPSTAN_N 1\\n#undef CAPSTAN_N\\n\" + c_ident(\"u_\", s) + \" = __builtin_expect(1, 1) + sizeof(__typeof__(x));\\n#error \\\"x\\\"\\n\";",
 ]
 
 
