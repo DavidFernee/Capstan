@@ -1,0 +1,14 @@
+// expect: but it reaches a reference to constant 'HITS', through which it could be changed
+// spec: decl.route
+// R2: a builtin that returns a plain value may be given a constant whole, and nothing more: an
+// argument that is itself a call is still followed, here to a helper that is handed the constant.
+struct Request { string user; int id; }
+public struct Counter { int n; }
+struct HomeArgs { string user; string visits; }
+public policy Anyone(string user, string visits) { return true; }
+const Counter HITS = new Counter{n: 0};
+int visits_of(Counter c) { return c.n; }
+HomeArgs? load_home(Request r) { return new HomeArgs{user: r.user, visits: int_to_str(visits_of(HITS))}; }
+string home(string user, string visits) { return user + " " + visits; }
+route GET "/" public policy Anyone load load_home handle home;
+int main() { return 0; }

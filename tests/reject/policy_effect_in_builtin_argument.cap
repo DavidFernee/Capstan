@@ -1,0 +1,21 @@
+// expect: it reaches an assignment to a field or element
+// spec: auth.policy decl.sensitive
+// The rule follows calls into the arguments of a builtin: a builtin that is itself allowed, and
+// returns a plain value, does not excuse an argument whose evaluation writes.
+sensitive struct Rec {
+    int owner;
+    string diagnosis;
+}
+struct Sink {
+    string out;
+    void keep(string s) { self.out = s; }
+}
+int note(Sink s, string text) {
+    s.keep(text);
+    return 0;
+}
+policy Peek(Rec r, Sink s) { return int_to_str(note(s, r.diagnosis)).len() == 0 && r.owner < 0; }
+test "Peek never grants" { assert_denied Peek(new Rec{owner: 1, diagnosis: "d"}, new Sink{out: ""}); }
+int main() {
+    return 0;
+}
