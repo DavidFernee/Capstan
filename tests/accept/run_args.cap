@@ -1,0 +1,80 @@
+// spec: builtins.sinks types.html
+// Every argument of run() is an Arg (sink types, decision S3): fixed text, a number, or
+// validate_ident() output. An Arg is a text type like the others, so it is built the same way
+// wherever a string meets it: an initialiser, a return, an assignment, a field, a list element,
+// a type argument, an argument, a closure, an interpolation, `?`, `+` and `+=`.
+const string TOOL_FLAG = "--quiet";
+const string DEPTH = "--depth=";
+const Arg VERBOSE = "--verbose";
+struct Job { Arg target; int jobs; }
+struct Box<T> { T v; }
+enum Result<T, E> { Ok(T value), Err(E error) }
+
+Arg? ident(Tainted t) { return validate_ident(t); }
+Arg fixed() { return "--force"; }
+Arg depth(int n) { return DEPTH + int_to_str(n); }
+Arg labelled(const string label, Arg name) { return label + name; }
+void archive(const string mode, Arg name, int level) {
+    run("tar", mode, "--file=" + name, "--", level, name);
+}
+Result<Arg, string> branch(Tainted t) {
+    Arg? a = validate_ident(t);
+    if (let b = a) { return Result.Ok(b); }
+    return Result.Err("not an identifier");
+}
+Result<int, string> checkout(Tainted t) {
+    Arg b = branch(t)?;
+    run("git", "checkout", b);
+    return Result.Ok(0);
+}
+
+int main() {
+    int n = 3;
+    // fixed text
+    run("ls", "-l", TOOL_FLAG, VERBOSE, fixed(), "a" + "b", TOOL_FLAG + "=yes");
+    // a number: after "--", or after literal text in the same argument
+    run("sleep", "--", n, n + 1, 0 - n);
+    run("head", "--lines=" + int_to_str(n), $"--bytes={n * 2}", depth(n), "--", int_to_str(0 - n), $"{n}", $"{n == 3}");
+    // a validated identifier
+    Arg? who = validate_ident(taint("user_42"));
+    if (let w = who) {
+        run("id", w);
+        run("id", "--user=" + w, $"--group={w}", w + "_backup", labelled("--name=", w));
+        Arg tag = w;
+        tag = "v" + w;
+        tag += "_" + int_to_str(n);
+        tag += w;
+        run("git", "tag", tag);
+        Job j = new Job{target: w, jobs: n};
+        j.target = "release_" + w;
+        j.target += "_x";
+        run("make", "--jobs=" + int_to_str(j.jobs), j.target);
+        List<Arg> list = new List<Arg>();
+        list.push("first");
+        list.push(w);
+        list.push("n" + int_to_str(n));
+        list[0] = "zero";
+        list[1] += "_more";
+        run("echo", list[0], list[1], list[2]);
+        Box<Arg> box = new Box<Arg>{v: w};
+        Box<Arg> box2 = new Box<Arg>{v: "boxed"};
+        run("echo", box.v, box2.v);
+        fn(Arg) -> Arg suffixed = |Arg a| -> Arg { return a + ".bak"; };
+        run("cp", "--", w, suffixed(w), suffixed("fixed"));
+        archive("--create", w, n);
+        println(escape_log(tag));
+    }
+    Arg? bad = validate_ident(taint("x; rm -rf ~"));
+    if (let _b = bad) { println("unexpected"); } else { println("rejected: not an identifier"); }
+    Arg? option = ident(taint("--upload-pack=evil"));
+    if (let _o = option) { println("unexpected"); } else { println("rejected: an option is not an identifier"); }
+    match (checkout(taint("main"))) {
+        case Ok(_n) { println("checked out"); }
+        case Err(why) { println(why); }
+    }
+    match (checkout(taint("../../etc/passwd"))) {
+        case Ok(_n) { println("unexpected"); }
+        case Err(why) { println(why); }
+    }
+    return 0;
+}

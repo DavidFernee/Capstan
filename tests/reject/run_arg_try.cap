@@ -1,0 +1,16 @@
+// expect: CWE-88
+// spec: builtins.sinks
+// The value `?` unwraps is a string like any other.
+string name() { string s = ""; for (int i = 0; i < 2; i += 1) { s = s + "-rf"; } return s; }
+enum Result<T, E> { Ok(T value), Err(E error) }
+Result<string, string> load() { return Result.Ok(name()); }
+Result<int, string> go() {
+    run("rm", "--", load()?);
+    return Result.Ok(0);
+}
+int main() {
+    match (go()) {
+        case Ok(n) { return n; }
+        case Err(why) { return why.len(); }
+    }
+}

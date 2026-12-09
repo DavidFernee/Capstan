@@ -1,0 +1,17 @@
+// expect: text computed at run time cannot be an argument of run() (Arg) in initialiser
+// spec: builtins.sinks
+// A computed string is not an Arg: the value `?` unwraps.
+string name() { string s = ""; for (int i = 0; i < 2; i += 1) { s = s + "-rf"; } return s; }
+enum Result<T, E> { Ok(T value), Err(E error) }
+Result<string, string> load() { return Result.Ok(name()); }
+Result<int, string> go() {
+    Arg a = load()?;
+    run("rm", a);
+    return Result.Ok(0);
+}
+int main() {
+    match (go()) {
+        case Ok(n) { return n; }
+        case Err(why) { return why.len(); }
+    }
+}
