@@ -250,7 +250,7 @@ add(78, "OS command injection", "reject",
     "int main() { system(\"ping 127.0.0.1\"); return 0; }", "CWE-78", layer="stdlib")
 add(78, "OS command injection (via run with untrusted argument)", "reject",
     'int main() { run("ping", "--", taint("127.0.0.1; cat /etc/shadow")); return 0; }', "CWE-88",
-    "No shell exists, and every argument of run() is an Arg (fixed text, a number or a validated identifier): untrusted or computed text is refused in every position, after \"--\" too.")
+    "No shell exists, and every argument of run() is an Arg: fixed text, or an option written with its value (\"--name=\" + value), whose value may be a number or a validated identifier. Untrusted or computed text is refused in every position, after \"--\" too, and data is never a word of its own.")
 add(79, "Cross-site scripting", "reject",
     "string page(string body) { return \"<p>\" + body + \"</p>\"; }\nint main() { Tainted c = taint(\"<script>x()</script>\"); string h = page(c); return 0; }", "CWE-20")
 add(79, "Cross-site scripting (via the wrong escaper)", "reject",
@@ -755,7 +755,7 @@ add(78, "OS command injection (through a shell named as the program)", "reject",
     "Shells, interpreters and launchers (sh, env, python, xargs and others) take only literal arguments.")
 add(88, "Argument injection (computed argument read as an option)", "reject",
     'int main() { if (let t = read_line(65536)) { if (let n = validate_int(t)) { run("head", "-n", int_to_str(n), "log"); } } return 0; }', "CWE-88",
-    "No argument of run() is computed text (Arg), and a number, which can be negative, must follow a literal \"--\" or the option's own text; validate_path() also refuses a leading '-'.")
+    "No argument of run() is computed text (Arg), and a number computed at run time stands only as the value of a long option written before it (\"--lines=\" + int_to_str(n)), never as a word of its own; validate_path() also refuses a leading '-'.")
 add(79, "Cross-site scripting (escaped text in an unquoted attribute)", "reject",
     'int main() { if (let t = read_line(65536)) { bool ok = write_file("p.html", "<img src=" + escape_html(t) + ">"); } return 0; }', "CWE-79")
 add(79, "Cross-site scripting (escaped text in a URL attribute)", "reject",

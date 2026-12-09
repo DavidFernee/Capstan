@@ -897,7 +897,7 @@ BUILTINS = {
     "escape_html", "escape_log", "trust", "taint", "sql_query", "run", "secret_env",
     "secret_eq", "hash", "hash_verify", "hash_password", "verify_password", "needs_rehash", "os_random_bytes", "seachest_fail_closed", "seachest_process_flags", "seachest_code_block", "seachest_code_digest", "seachest_clock_ns", "seachest_jitter_steps",
     "escape_csv", "write_c_file", "c_ident", "c_digits", "c_string", "validate_path", "validate_range", "to_text",
-    "bytes", "bytes_of_text", "bytes_of_list", "byte_buffer",
+    "bytes", "bytes_of_text", "bytes_of_list", "byte_buffer", "text_of_bytes",
     "wrapping_add", "wrapping_sub", "wrapping_mul", "wrapping_shl", "read_bytes", "flush", "escape_json", "taint_char",
     "destroy", "html_lit", "url", "host_stdout", "stdout_write",
     "host_directory", "host_close", "dir_sub", "dir_read", "dir_write", "dir_create", "dir_make", "dir_remove", "dir_list", "dir_error",
@@ -1463,6 +1463,16 @@ def _utf8_seq(b, i):
     else: return 0, 0
     if len(b) - i < n or not lo <= b[i + 1] <= hi or any(not 0x80 <= b[i + k] <= 0xBF for k in range(2, n)): return 0, 0
     return n, ord(bytes(b[i:i + n]).decode("utf-8"))
+def b_text_of_bytes(b):
+    # the text of bytes that are well-formed UTF-8 with no NUL; none otherwise (cap_text_of_bytes)
+    i = 0
+    while i < len(b):
+        if b[i] == 0: return None
+        if b[i] < 0x80: i += 1; continue
+        n, _cp = _utf8_seq(b, i)
+        if n == 0: return None
+        i += n
+    return bytes(b).decode("latin-1")
 def _log_hostile(cp):
     return 0x80 <= cp <= 0x9F or cp in (0x061C, 0x200E, 0x200F, 0xFEFF) or 0x2028 <= cp <= 0x202E or 0x2066 <= cp <= 0x2069
 def b_escape_log(t):

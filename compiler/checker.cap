@@ -207,10 +207,25 @@ export void mismatch(Checker c, Node at, Type from, Type to, string where) {
         error_at(c.ctx, at, "CWE-200", "a Secret cannot be used as " + type_str(to) + " in " + where);
     } else if (from.k == TY_OPT && type_eq(from.args[0], to)) {
         error_at(c.ctx, at, "CWE-476", "value may be none in " + where + "; unwrap it with if (let x = ...)");
+    } else if (is_byteint(from) || (from.k == TY_OPT && from.args.len() == 1 && is_byteint(from.args[0])) || ((from.k == TY_LIST || from.k == TY_MAP) && from.args.len() == 1 && is_byteint(from.args[0]) && to.k == from.k)) {
+        error_at(c.ctx, at, "CWE-20", "type mismatch in " + where + ": expected " + type_str(to) + ", found " + type_str(from) + ". " + BYTEINT_RULE);
     } else {
         error_at(c.ctx, at, "", "type mismatch in " + where + ": expected " + type_str(to) + ", found " + type_str(from));
     }
 }
+
+// An element or field reached through an index that is a ByteInt.
+bool byteint_index(Node e) {
+    if (e.k == N_INDEX && e.kids.len() == 2) {
+        if (let it = e.kids[1].ty) {
+            if (is_byteint(it)) { return true; }
+        }
+    }
+    if ((e.k == N_INDEX || e.k == N_GETF) && e.kids.len() > 0) { return byteint_index(e.kids[0]); }
+    return false;
+}
+
+const string BYTEINT_RULE = "A ByteInt is a number computed from the content of Bytes (at(), len() and arithmetic on them); it never becomes an int, so bytes cannot be rebuilt into trusted text or choose trusted text by position. Keep it as ByteInt; to read bytes as text, decode them with text_of_bytes(), which gives Tainted?, and validate or escape that";
 
 void expect_type(Checker c, Node at, Type from, Type to, string where) {
     expect_value(c, at, at, from, to, where);
@@ -314,24 +329,27 @@ bool text_meets(Checker c, Node v, Type t) {
 
 // ---- Arg: one argument of run() (sink types, decision S3) --------------------------
 // run() hands each argument to another program, which reads it as an option, a file name or
-// a command. So no argument is text computed at run time. An Arg is made in three ways:
+// a command. So no argument is text computed at run time, and data never stands as a word
+// of its own. An Arg is made in three ways:
 //
 //   - fixed text: a literal, a const, a constant parameter, and joins of those;
-//   - a number: an int passed to run() after a literal "--" is converted by the compiler, and
-//     int_to_str(n) or an interpolated int may follow non-empty literal text in the same join
-//     ("--lines=" + int_to_str(n)). A number can be negative, so one that could stand first in
-//     an argument is refused before "--" (CWE-88). "--" counts only where the program is sure
-//     to read it as the end of its options (ends_options). An int literal that is not negative
-//     (8080) is fixed text and stands anywhere;
+//   - a number: int_to_str(n) or an interpolated int, after non-empty literal text in the same
+//     join ("--lines=" + int_to_str(n)). An int literal that is not negative (8080) is fixed
+//     text;
 //   - validate_ident() output, taken where it is made: `Arg? a = validate_ident(t);`. An
-//     identifier is letters, digits and '_', not starting with a digit, so it is never an
-//     option and holds no separator or path.
+//     identifier is letters, digits and '_', not starting with a digit.
 //
-// There is no constructor from `string` and no conversion back. The fourth source the proposal
-// names, a Path, arrives with directory capabilities; until then a file name taken from input
-// cannot be an argument. Like the other text types, each rule looks only at the expression in
-// front of it.
-const string ARG_SOURCES = "an argument is fixed text (a literal, a const, a constant parameter), an int after \"--\", or validate_ident() output held as Arg (Arg? a = validate_ident(t)); a file name needs Path, which arrives with directory capabilities, and validate_path() output is not accepted";
+// A number computed at run time and a validated identifier are data. In a call of run(), data
+// stands only in a value position: inside an argument whose fixed text, written in the call,
+// begins with a long option and its '=' ("--name=", arg_value_lead). An argument that is a word
+// of its own (a subcommand, a file name, a program for a launcher to start, a process number)
+// is fixed text, before "--" and after it. So what a program does with a bare word never
+// depends on data, whatever the program is; the list of launchers below adds nothing to that.
+//
+// There is no constructor from `string` and no conversion back. Like the other text types,
+// each rule looks only at the expression in front of it.
+const string ARG_SOURCES = "an argument is fixed text (a literal, a const, a constant parameter), or an option written with its value, whose value may hold a number or validate_ident() output held as Arg (\"--user=\" + a, with Arg? a = validate_ident(t)); validate_path() output is not accepted";
+const string ARG_VALUE_ONLY = "stands only as the value of a long option written before it in the same argument (\"--name=\" + value, the name made of letters, digits, '-' and '_'); an argument that is a word of its own must be fixed text, before \"--\" and after it";
 
 struct ArgScan {
     bool lead;      // non-empty literal text already stands before this point of the join
@@ -385,10 +403,10 @@ void arg_scan(Checker c, Node e, ArgScan s, int depth) {
     if (e.k == N_CALL && (e.s == "int_to_str" || e.s == "to_text") && e.kids.len() == 1 && !c.fns.has(e.s)) {
         Type at = ty_of(e.kids[0]);
         if (at.k == TY_BOOL) { s.lead = true; return; }
-        if (at.k == TY_INT) {
+        if (is_plain_int(at)) {
             if (!s.lead) {
                 s.bad = true;
-                error_at(c.ctx, e, "CWE-88", "a number can be negative, and an argument that begins with '-' is read as an option; write the option's text before it (\"--lines=\" + int_to_str(n)), or pass the int to run() after a literal \"--\"");
+                error_at(c.ctx, e, "CWE-88", "a number can be negative, and an argument that begins with '-' is read as an option; write the option's text before it (\"--lines=\" + int_to_str(n))");
             }
             return;
         }
@@ -455,37 +473,36 @@ bool arg_has_nul(Checker c, Node e, int depth) {
     return false;
 }
 
-// An argument that carries its own value and so cannot take the next argument as one: its
-// fixed leading text is a long option with '=' ("--file=" + name, "--depth=3"). Everything
-// else may be an option waiting for a value: "-c", "--file", an Arg whose text the checker
-// does not see, and a plain word too, which may itself be the first value of an option that
-// takes two.
-bool arg_carries_value(Checker c, Node e) {
+// The value position of run(): the fixed text the argument is seen to begin with is a long
+// option and its '=', "--name=", the name made of letters, digits, '-' and '_' and beginning
+// with a letter or a digit. What follows the '=' is that option's value, for every program that
+// reads long options the usual way, and it is the only place data may stand. A single dash
+// ("-n=") is not accepted: programs disagree on whether "=5" or "5" is then the value, and
+// several read "-n=..." as a cluster of one-letter options. The text is kept escaped
+// (lexer.cap), so a name with an escaped byte in it holds a backslash and is refused here.
+bool arg_value_lead(Checker c, Node e) {
     string lead = arg_fixed_lead(c, e, 0);
-    if (lead.len() < 4 || lead.at(0) != '-' || lead.at(1) != '-' || lead.at(2) == '-' || lead.at(2) == '=') { return false; }
-    for (int i = 2; i < lead.len(); i += 1) {
-        // The text is kept escaped (lexer.cap): a backslash before the '=' is a quote, a
-        // backslash or a byte outside printable ASCII in the option's name. A NUL there ends
-        // the argument for the program ("--force\0=x" is --force), so the name must be plain.
-        if (lead.at(i) == '\\') { return false; }
-        if (i >= 3 && lead.at(i) == '=') { return true; }
+    if (lead.len() < 4 || lead.at(0) != '-' || lead.at(1) != '-') { return false; }
+    if (!is_alnum_byte(lead.at(2))) { return false; }
+    for (int i = 3; i < lead.len(); i += 1) {
+        int b = lead.at(i);
+        if (b == '=') { return true; }
+        if (!is_alnum_byte(b) && b != '-' && b != '_') { return false; }
     }
     return false;
 }
 
-// Whether the literal "--" at args[j] of a run() call ends the options. A program reads "--"
-// as the end of its options only where it expects an option; after "-c" the same text is the
-// value of -c, and what follows is read as options again. An option may take two values, so
-// looking at the one argument before "--" is not enough: in ("--pair", "--k=v", "--") both
-// arguments after --pair may be its values. So "--" counts only where every argument between
-// the program and it carries its own value (arg_carries_value): as the first argument, or
-// after nothing but arguments of the form "--name=value". Anywhere else a number after it is
-// refused as before "--".
-bool ends_options(Checker c, Node call, int j) {
-    for (int i = 1; i < j; i += 1) {
-        if (!arg_carries_value(c, call.kids[i])) { return false; }
-    }
-    return j >= 1;
+bool is_alnum_byte(int b) {
+    return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9');
+}
+
+// Whether a fixed argument of run() is, or may be, exactly "--": then every later argument is
+// a word of its own for the program. Text the checker does not read (a constant parameter in
+// it) counts as "--" unless what is read of it already differs.
+bool arg_may_be_dashes(Checker c, Node e) {
+    string lead = arg_fixed_lead(c, e, 0);
+    if (arg_fixed_whole(c, e, 0)) { return lead == "--"; }
+    return lead == "" || lead == "-" || lead == "--";
 }
 
 // A string-typed operand `part` of a join (`+` or `+=`) whose other side has text type kind
@@ -1478,7 +1495,9 @@ Type check_expr(Checker c, Node e) {
         return typed(e, mk_type(TY_BOOL));
     }
     if (k == N_NEG) {
-        expect_type(c, e, check_expr(c, e.kids[0]), mk_type(TY_INT), "unary '-'");
+        Type nt = check_expr(c, e.kids[0]);
+        if (is_byteint(nt)) { return typed(e, nt); }
+        expect_type(c, e, nt, mk_type(TY_INT), "unary '-'");
         return typed(e, mk_type(TY_INT));
     }
     if (k == N_BNOT) {
@@ -1486,6 +1505,7 @@ Type check_expr(Checker c, Node e) {
         if (bt.k == TY_BOOL) {
             error_at(c.ctx, e, "CWE-480", "'~' is the bitwise complement of an int; for a bool use '!'");
         } else {
+            if (is_byteint(bt)) { return typed(e, bt); }
             expect_type(c, e, bt, mk_type(TY_INT), "'~'");
         }
         return typed(e, mk_type(TY_INT));
@@ -1532,7 +1552,14 @@ Type check_expr(Checker c, Node e) {
     }
     if (k == N_INDEX) {
         Type lt2 = check_expr(c, e.kids[0]);
-        expect_type(c, e, check_expr(c, e.kids[1]), mk_type(TY_INT), "index");
+        Type ixt = check_expr(c, e.kids[1]);
+        if (is_byteint(ixt) && lt2.k == TY_LIST && lt2.args[0].k == TY_INT) {
+            // A table of numbers read at a position computed from bytes: the element chosen says
+            // what the position was, so it is a ByteInt whatever the list holds. Assigning to
+            // such an element is refused (check_stmt): the position would say it to the list.
+            return typed(e, mk_byteint());
+        }
+        expect_type(c, e, ixt, mk_type(TY_INT), "index");
         if (lt2.k == TY_LIST) { return typed(e, lt2.args[0]); }
         if (lt2.k == TY_OPT) {
             error_at(c.ctx, e, "CWE-476", "indexing a value that may be none; unwrap it with if (let x = ...)");
@@ -2792,6 +2819,7 @@ Type check_binary(Checker c, Node e) {
         if (op != "&" && op != "|" && op != "^" && bad_literal_count(e.kids[1])) {
             error_at(c.ctx, e, "CWE-1335", "shift count " + literal_text(e.kids[1]) + " is outside 0..63");
         }
+        if (is_byteint(a) || is_byteint(b)) { return mk_byteint(); }
         return mk_type(TY_INT);
     }
     if (op == "==" || op == "!=" || op == "<" || op == "<=" || op == ">" || op == ">=") {
@@ -2918,6 +2946,8 @@ Type check_binary(Checker c, Node e) {
     if ((op == "/" || op == "%") && e.kids[1].k == N_INT && e.kids[1].n == 0) {
         error_at(c.ctx, e, "CWE-369", "division by zero");
     }
+    // A number computed from a byte is still a number computed from a byte.
+    if (is_byteint(a) || is_byteint(b)) { return mk_byteint(); }
     return mk_type(TY_INT);
 }
 
@@ -2973,7 +3003,9 @@ Type check_bytes_op(Checker c, Node e) {
         if (n > 0 && ty_of(e.kids[0]).k != TY_ERR) { error_at(c.ctx, e, "", m + "() needs a " + type_str(self)); }
         return mk_type(TY_ERR);
     }
-    Type it = mk_type(TY_INT);
+    // What is read out of bytes is a ByteInt: a byte, and the length too, which says how many
+    // bytes an input had. A position, a bound and a byte value may be an int or a ByteInt.
+    Type it = mk_byteint();
     if (m == "len" || m == "freeze") {
         want_args(c, e, 1, 0, m);
         if (m == "freeze") { return mk_type(TY_BYTES); }
@@ -3038,26 +3070,37 @@ void bytes_compare(Node e) {
 }
 
 // Programs that execute their arguments: shells, interpreters, and launchers that run another
-// program named in their arguments. Defence in depth, and necessarily incomplete: no computed
-// text reaches any program's arguments because every argument of run() is an Arg (see "Arg");
-// this list only adds that a validated identifier or a number is not handed to a program known
-// to run a bare word as a command. The name is matched without its directory, in lower case,
-// without ".exe" and without a version suffix ("tclsh8.6", "node18", "bash-5.2"), and with or
+// program named in their arguments. Defence in depth for the program position, and necessarily
+// incomplete: the guarantee is the Arg rule (no computed text in any argument, and data only as
+// the value of an option, never as a word of its own; see "Arg"), which does not depend on the
+// program. For a listed program every argument must be a literal, so not even an option's value
+// is data there. The name is matched without its directory, in lower case and without ".exe",
+// both as written and without a version suffix ("tclsh8.6", "node18", "bash-5.2": as written
+// too, because "i386", "x86_64" and "uname26" are whole names that end in digits), and with or
 // without the "g" that Homebrew and the BSDs put before a GNU tool ("genv", "gxargs", "gsed":
 // every listed name is matched in that form too, so the two lists cannot drift apart).
 bool is_launcher(string prog) {
-    string p = launcher_name(prog);
+    string whole = launcher_base(prog);
+    return launcher_matches(whole) || launcher_matches(launcher_unversioned(whole));
+}
+
+bool launcher_matches(string p) {
     if (launcher_listed(p)) { return true; }
     return p.len() > 1 && p.at(0) == 'g' && launcher_listed(p.slice(1, p.len()));
 }
 
-string launcher_name(string prog) {
+// The file name of the program, in lower case, without ".exe".
+string launcher_base(string prog) {
     int start = 0;
     for (int i = 0; i < prog.len(); i += 1) {
         if (prog.at(i) == '/' || prog.at(i) == '\\') { start = i + 1; }
     }
     string p = lower(prog.slice(start, prog.len()));
     if (p.len() > 4 && p.slice(p.len() - 4, p.len()) == ".exe") { p = p.slice(0, p.len() - 4); }
+    return p;
+}
+
+string launcher_unversioned(string p) {
     int end = p.len();
     while (end > 1 && ((p.at(end - 1) >= '0' && p.at(end - 1) <= '9') || p.at(end - 1) == '.' || p.at(end - 1) == '-' || p.at(end - 1) == '_')) { end -= 1; }
     return p.slice(0, end);
@@ -3091,7 +3134,20 @@ bool launcher_listed(string p) {
     exact.push("eatmydata"); exact.push("unbuffer"); exact.push("entr"); exact.push("faketime"); exact.push("gosu");
     exact.push("su-exec"); exact.push("npx"); exact.push("pipx"); exact.push("uvx"); exact.push("bunx"); exact.push("yash");
     exact.push("elvish"); exact.push("nu"); exact.push("xonsh"); exact.push("osh"); exact.push("posh"); exact.push("pdksh");
-    // "run" is run0 (launcher_name() drops the digit); "ld-linux-x86-64.so" is the loader run as a program.
+    // Review rv7: programs that start another program or dispatch on a bare word (a build tool's
+    // target, a package manager's subcommand or script name), and the setarch links, whose
+    // names end in digits.
+    exact.push("ssh-agent"); exact.push("ccache"); exact.push("distcc"); exact.push("sccache"); exact.push("scan-build");
+    exact.push("catchsegv"); exact.push("torify"); exact.push("trickle"); exact.push("watchexec"); exact.push("daemon");
+    exact.push("mono"); exact.push("dotnet"); exact.push("java"); exact.push("git"); exact.push("git-shell"); exact.push("just");
+    exact.push("ninja"); exact.push("gradle"); exact.push("rake"); exact.push("npm"); exact.push("yarn"); exact.push("pnpm");
+    exact.push("cargo"); exact.push("go"); exact.push("pip"); exact.push("gem"); exact.push("apt"); exact.push("apt-get");
+    exact.push("brew"); exact.push("systemctl"); exact.push("modprobe"); exact.push("nix-shell"); exact.push("nix");
+    exact.push("conda"); exact.push("poetry"); exact.push("bundle"); exact.push("direnv"); exact.push("uv"); exact.push("hatch");
+    exact.push("tox"); exact.push("nox"); exact.push("mise"); exact.push("asdf"); exact.push("rbenv"); exact.push("pyenv");
+    exact.push("i386"); exact.push("i486"); exact.push("i586"); exact.push("i686"); exact.push("x86_64"); exact.push("uname26");
+    exact.push("linux32"); exact.push("linux64"); exact.push("aarch64"); exact.push("ppc64"); exact.push("s390x");
+    // "run" is run0 (launcher_unversioned() drops the digit); "ld-linux-x86-64.so" is the loader run as a program.
     exact.push("ipython"); exact.push("capsh"); exact.push("run"); exact.push("ysh"); exact.push("coreutils");
     exact.push("ld-linux-x86-64.so"); exact.push("ld-linux.so"); exact.push("ld-linux-aarch64.so"); exact.push("ld-musl-x86_64.so"); exact.push("ld-musl-aarch64.so");
     for (int k = 0; k < exact.len(); k += 1) {
@@ -3099,6 +3155,9 @@ bool launcher_listed(string p) {
     }
     List<string> prefix = new List<string>();
     prefix.push("python"); prefix.push("perl"); prefix.push("ruby"); prefix.push("php"); prefix.push("lua"); prefix.push("pypy");
+    // Every dynamic loader ("ld-linux-armhf.so.3", "ld64.so.2", "ld-musl-riscv64.so.1"), every
+    // user-mode emulator ("qemu-aarch64") and Wine ("wine64", "wine-stable").
+    prefix.push("ld-linux"); prefix.push("ld-musl"); prefix.push("ld64.so"); prefix.push("ld.so"); prefix.push("qemu-"); prefix.push("wine");
     for (int q = 0; q < prefix.len(); q += 1) {
         string pre = prefix[q];
         if (p.len() >= pre.len() && p.slice(0, pre.len()) == pre) { return true; }
@@ -3248,7 +3307,8 @@ bool fixed_or_encoded(Checker c, Node e, int kind, int depth) {
         // C source has no number hole: a negative number after a `-` would join into `--`, so a
         // number enters through c_digits() (docs/proposals/CSOURCE-V0.1.md, section 3).
         if (kind == TY_CSRC && at.k == TY_INT) { return false; }
-        if (at.k == TY_INT || at.k == TY_BOOL) { return true; }
+        // The digits of a ByteInt are LogText, not fixed text.
+        if (is_plain_int(at) || at.k == TY_BOOL) { return true; }
         return e.s == "to_text" && fixed_or_encoded(c, e.kids[0], kind, depth + 1);
     }
     if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
@@ -3541,7 +3601,7 @@ List<string> builtin_names() {
     b.push("escape_csv"); b.push("write_c_file"); b.push("c_ident"); b.push("c_digits"); b.push("c_string");
     b.push("bytes"); b.push("bytes_of_text"); b.push("bytes_of_list"); b.push("byte_buffer");
     // The two type names: a struct or enum of either name could never be named in a type.
-    b.push("Bytes"); b.push("ByteBuffer"); b.push("validate_path"); b.push("validate_range"); b.push("to_text");
+    b.push("Bytes"); b.push("ByteBuffer"); b.push("ByteInt"); b.push("text_of_bytes"); b.push("validate_path"); b.push("validate_range"); b.push("to_text");
     b.push("wrapping_add"); b.push("wrapping_sub"); b.push("wrapping_mul"); b.push("wrapping_shl");
     b.push("read_bytes"); b.push("flush"); b.push("escape_json"); b.push("taint_char");
     b.push("workspace_open"); b.push("workspace_read_file"); b.push("workspace_close");
@@ -3711,6 +3771,8 @@ Type check_call(Checker c, Node e) {
         want_args(c, e, 0, 1, f);
         if (n == 1) {
             Type xt = ty_of(e.kids[0]);
+            // The digits of a ByteInt are for display: LogText, which no validator reads back.
+            if (is_byteint(xt)) { return mk_type(TY_LOG); }
             if (xt.k == TY_INT || xt.k == TY_BOOL) { return mk_type(TY_STR); }
             if (is_texty(xt)) { return xt; }
             if (xt.k == TY_SECRET) {
@@ -3728,16 +3790,25 @@ Type check_call(Checker c, Node e) {
     if (f == "wrapping_add" || f == "wrapping_sub" || f == "wrapping_mul" || f == "wrapping_shl") {
         want_args(c, e, 0, 2, f);
         if (n == 2) {
-            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), f + "()");
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), f + "()");
+            expect_type(c, e, ty_of(e.kids[0]), mk_byteint(), f + "()");
+            expect_type(c, e, ty_of(e.kids[1]), mk_byteint(), f + "()");
             if (f == "wrapping_shl" && bad_literal_count(e.kids[1])) {
                 error_at(c.ctx, e, "CWE-1335", "shift count " + literal_text(e.kids[1]) + " is outside 0..63");
             }
+            if (is_byteint(ty_of(e.kids[0])) || is_byteint(ty_of(e.kids[1]))) { return mk_byteint(); }
         }
         return mk_type(TY_INT);
     }
     if (f == "int_to_str" || f == "char_str") {
         want_args(c, e, 0, 1, f);
+        // Bytes never become trusted text. The byte a ByteInt is, as text, is Tainted (what
+        // taint_char() gives) and goes through a validator or an escaper. Its digits are
+        // LogText, for display: as Tainted, validate_int() would read them back as an int, and
+        // that would be the conversion from ByteInt to int that does not exist.
+        if (n == 1 && is_byteint(ty_of(e.kids[0]))) {
+            if (f == "int_to_str") { return mk_type(TY_LOG); }
+            return mk_type(TY_TAINT);
+        }
         if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), f + "()"); }
         return mk_type(TY_STR);
     }
@@ -4151,7 +4222,7 @@ Type check_call(Checker c, Node e) {
     }
     if (f == "taint_char") {
         want_args(c, e, 0, 1, f);
-        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), f + "()"); }
+        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_byteint(), f + "()"); }
         return mk_type(TY_TAINT);
     }
     if (f == "escape_c" || f == "escape_html" || f == "escape_log" || f == "escape_csv" || f == "escape_json") {
@@ -4207,8 +4278,15 @@ Type check_call(Checker c, Node e) {
     }
     if (f == "bytes_of_list") {
         want_args(c, e, 0, 1, f);
-        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_wrap(TY_LIST, mk_type(TY_INT)), "bytes_of_list()"); }
+        if (n == 1 && !type_eq(ty_of(e.kids[0]), mk_wrap(TY_LIST, mk_byteint()))) { expect_type(c, e, ty_of(e.kids[0]), mk_wrap(TY_LIST, mk_type(TY_INT)), "bytes_of_list()"); }
         return mk_wrap(TY_OPT, mk_type(TY_BYTES));
+    }
+    if (f == "text_of_bytes") {
+        // The one way from bytes to text: well-formed UTF-8 with no NUL, and Tainted, so that
+        // what comes out still passes a validator or an escaper before any sink takes it.
+        want_args(c, e, 0, 1, f);
+        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_BYTES), "text_of_bytes()"); }
+        return mk_wrap(TY_OPT, mk_type(TY_TAINT));
     }
     if (f == "byte_buffer") {
         want_args(c, e, 0, 1, f);
@@ -4307,14 +4385,10 @@ Type check_call(Checker c, Node e) {
             // The operating system reads the name up to the NUL: another program than the one written.
             error_at(c.ctx, e.kids[0], "CWE-158", "run() program name must not contain NUL");
         }
-        bool options_ended = false;
-        bool dashes_unsure = false;     // a "--" that may be the value of the option before it
+        bool after_dashes = false;      // an argument that is, or may be, "--" stands before this one
         for (int j = 1; j < n; j += 1) {
             Node arg = e.kids[j];
             Type argt = ty_of(arg);
-            if (arg.k == N_STR && arg.s == "--" && !options_ended) {
-                if (ends_options(c, e, j)) { options_ended = true; } else { dashes_unsure = true; }
-            }
             if (arg_has_nul(c, arg, 0)) {
                 // The program reads an argument up to the NUL: not the text that was checked.
                 error_at(c.ctx, arg, "CWE-158", "run() argument must not contain NUL");
@@ -4324,19 +4398,29 @@ Type check_call(Checker c, Node e) {
             }
             // The Arg rule is checked for every program, a listed launcher included.
             if (argt.k == TY_INT) {
-                if (arg.k == N_INT && arg.n >= 0) {
-                    // A literal that is not negative is fixed text that cannot begin with '-'.
+                if (arg.k == N_INT && arg.n >= 0 && is_plain_int(argt)) {
+                    // A literal that is not negative is fixed text.
                     wrap_call(arg, "int_to_str", mk_type(TY_STR));
-                } else if (!options_ended && dashes_unsure) {
-                    error_at(c.ctx, arg, "CWE-88", "a number passed to run() can be negative and be read as an option, and the \"--\" before it may be read as the value of the option it follows; \"--\" ends the options only as the first argument, or where every argument before it is an option written with its value (\"--name=value\"). Move \"--\" there, or write the option's text before the number (\"--lines=\" + int_to_str(n))");
-                } else if (!options_ended) {
-                    error_at(c.ctx, arg, "CWE-88", "a number passed to run() can be negative and be read as an option; put \"--\" before it (as the first argument, or after nothing but options written with their values, \"--name=value\"), or write the option's text before the number (\"--lines=\" + int_to_str(n))");
                 } else {
-                    wrap_call(arg, "int_to_str", mk_type(TY_STR));
+                    error_at(c.ctx, arg, "CWE-88", "a number computed at run time is data, and in run() data " + ARG_VALUE_ONLY + ". Write \"--lines=\" + int_to_str(n); an int literal that is not negative is fixed text");
                 }
-            } else if (argt.k == TY_STR || argt.k == TY_TAINT || argt.k == TY_SECRET || (is_contextual_text(argt) && argt.k != TY_ARG)) {
-                arg_text(c, arg, options_ended);
-            } else if (argt.k != TY_ARG) {
+            } else if (argt.k == TY_STR && const_text(c, arg, 0)) {
+                // Fixed text: a word of its own, or an option.
+                if (arg_may_be_dashes(c, arg)) { after_dashes = true; }
+            } else if (argt.k == TY_ARG && arg_fixed_whole(c, arg, 0)) {
+                if (arg_may_be_dashes(c, arg)) { after_dashes = true; }
+            } else if (argt.k == TY_STR || argt.k == TY_TAINT || argt.k == TY_SECRET || is_contextual_text(argt)) {
+                // Not fixed text. A join is read first for what it holds (computed text and
+                // untrusted input are refused whatever stands before them); what is left is
+                // data, which needs its option written before it.
+                bool held = true;
+                if (argt.k != TY_ARG) { held = arg_text(c, arg, false); }
+                if (held && !arg_value_lead(c, arg)) {
+                    error_at(c.ctx, arg, "CWE-88", "this argument of run() holds data (a number, validate_ident() output or another Arg value), and data " + ARG_VALUE_ONLY);
+                } else if (held && after_dashes) {
+                    error_at(c.ctx, arg, "CWE-88", "this argument of run() holds data and follows \"--\" (or a constant parameter that may be \"--\"), where the program reads every argument as a word of its own, not as an option with its value; data " + ARG_VALUE_ONLY);
+                }
+            } else {
                 expect_type(c, arg, argt, mk_type(TY_ARG), "run() argument");
             }
         }
@@ -4622,6 +4706,10 @@ void check_stmt(Checker c, Node s) {
             error_at(c.ctx, s, "", "cannot assign to this expression");
             return;
         }
+        if (byteint_index(target)) {
+            error_at(c.ctx, s, "CWE-20", "cannot assign to an element chosen by a ByteInt: where the value lands would tell the list what the bytes were. " + BYTEINT_RULE);
+            return;
+        }
         if (target.k == N_VAR && is_const_param(c, target.s)) {
             error_at(c.ctx, s, "CAP-CONST", "'" + target.s + "' is a constant parameter and cannot be assigned to: the functions it is passed to rely on it holding the text the caller wrote");
             return;
@@ -4646,7 +4734,7 @@ void check_stmt(Checker c, Node s) {
             // `t += s` is `t = t + s`, so the joined text meets the same rule as `+` (text_joins).
             if (ctx_ok && rv.k == TY_STR && !text_joins(c, s.kids[1], tt.k)) { return; }
             if (ctx_ok && tt.k == TY_CSRC && !c_append_ok(c, s, tt, s.kids[1])) { return; }
-            if (!ctx_ok && !(tt.k == TY_INT && rv.k == TY_INT) && !(s.s == "+=" && is_stringish(tt) && is_stringish(rv) && (tt.k == TY_TAINT || rv.k == TY_STR))) {
+            if (!ctx_ok && !(tt.k == TY_INT && rv.k == TY_INT && (is_byteint(tt) || !is_byteint(rv))) && !(s.s == "+=" && is_stringish(tt) && is_stringish(rv) && (tt.k == TY_TAINT || rv.k == TY_STR))) {
                 if (is_bytes_type(tt) || is_bytes_type(rv)) {
                     error_at(c.ctx, s, "CWE-704", "'" + s.s + "' is not defined for " + type_str(tt) + " and " + type_str(rv) + ": " + BYTES_NOT_TEXT);
                 } else {
@@ -5394,6 +5482,7 @@ string type_key(Type t) {
 }
 
 string mangle(Type t) {
+    if (is_byteint(t)) { return BYTEINT; }
     if (t.k == TY_INT) { return "int"; }
     if (t.k == TY_BOOL) { return "bool"; }
     if (t.k == TY_STR) { return "string"; }
@@ -6657,7 +6746,7 @@ Type? mono_field_type(Mono m, string sname, string field) {
 
 Type? builtin_result(string f) {
     if (f == "int_to_str" || f == "char_str" || f == "escape_c" || f == "escape_json" || f == "trust" || f == "to_text") { return mk_type(TY_STR); }
-    if (f == "read_line" || f == "read_file" || f == "read_bytes") { return mk_wrap(TY_OPT, mk_type(TY_TAINT)); }
+    if (f == "read_line" || f == "read_file" || f == "read_bytes" || f == "text_of_bytes") { return mk_wrap(TY_OPT, mk_type(TY_TAINT)); }
     if (f == "taint" || f == "taint_char") { return mk_type(TY_TAINT); }
     if (f == "secret_env") { return mk_wrap(TY_OPT, mk_type(TY_SECRET)); }
     if (f == "join") { return mk_type(TY_STR); }
@@ -6928,12 +7017,16 @@ Type? mono_expr(Mono m, MonoEnv env, Node e, Type? expected, int depth) {
         else { kts.push(mk_type(TY_ERR)); kknown.push(false); }
     }
     if (k == N_NOT) { return mk_type(TY_BOOL); }
-    if (k == N_NEG || k == N_BNOT) { return mk_type(TY_INT); }
+    if (k == N_NEG || k == N_BNOT) {
+        if (kknown.len() == 1 && kknown[0] && is_byteint(kts[0])) { return kts[0]; }
+        return mk_type(TY_INT);
+    }
     if (k == N_AUTHORIZE) { return mk_wrap(TY_OPT, mk_named(TY_GRANT, e.s)); }
     if (k == N_BIN) {
         if (e.s == "&&" || e.s == "||" || (e.s == "==" || e.s == "!=" || e.s == "<" || e.s == "<=" || e.s == ">" || e.s == ">=")) { return mk_type(TY_BOOL); }
         if (e.s == "+" && kknown.len() == 2 && kknown[0] && texty(kts[0])) { return kts[0]; }
         if (e.s == "+" && kknown.len() == 2 && kknown[1] && texty(kts[1])) { return kts[1]; }
+        if (kknown.len() == 2 && ((kknown[0] && is_byteint(kts[0])) || (kknown[1] && is_byteint(kts[1])))) { return mk_byteint(); }
         return mk_type(TY_INT);
     }
     if (kknown.len() == 0 || !kknown[0]) { return none; }
@@ -6945,6 +7038,11 @@ Type? mono_expr(Mono m, MonoEnv env, Node e, Type? expected, int depth) {
     }
     if (k == N_METHOD) {
         string mn = e.s;
+        if (is_bytes_type(base)) {
+            if (mn == "len" || mn == "at") { return mk_byteint(); }
+            if (mn == "slice" || mn == "freeze") { return mk_type(TY_BYTES); }
+            return none;
+        }
         if (mn == "len") { return mk_type(TY_INT); }
         if (texty(base)) {
             if (mn == "at") { return mk_type(TY_INT); }
@@ -8286,7 +8384,7 @@ string rt_effect_builtin(string f) {
     if (f == "c_ident" || f == "c_digits" || f == "c_string") { return ""; }
     // Bytes: making, reading and comparing are pure. What changes a ByteBuffer (push, set, append,
     // freeze) is refused here like a collection's mutating methods.
-    if (f == "bytes" || f == "bytes_of_text" || f == "bytes_of_list" || f == "byte_buffer") { return ""; }
+    if (f == "bytes" || f == "bytes_of_text" || f == "bytes_of_list" || f == "byte_buffer" || f == "text_of_bytes") { return ""; }
     if (f == "Bytes.len" || f == "Bytes.at" || f == "Bytes.slice" || f == "Bytes.eq" || f == "ByteBuffer.len" || f == "ByteBuffer.at") { return ""; }
     if (f == "wrapping_add" || f == "wrapping_sub" || f == "wrapping_mul" || f == "wrapping_shl") { return ""; }
     if (f == "hash" || f == "hash_verify" || f == "verify_password" || f == "needs_rehash" || f == "secret_eq") { return ""; }

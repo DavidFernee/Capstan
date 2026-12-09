@@ -9,9 +9,10 @@ int main() {
     if (let n = validate_int(taint("-120"))) { println("int: " + int_to_str(n + 1)); }
     if (let _huge = validate_int(taint("99999999999999999999"))) { println("unexpected"); } else { println("rejected overflowing int"); }
     sql_query("UPDATE users SET name = ? WHERE id = ?", name, "42");
-    // An argument of run() is an Arg: fixed text, a number, or a validated identifier.
+    // An argument of run() is an Arg: fixed text, or an option written with its value, which
+    // may be a number or a validated identifier. Data is never a word of its own.
     Arg? image = validate_ident(taint("holiday_1"));
-    if (let im = image) { run("convert", "--resize=" + int_to_str(640), "--", im, "out.png"); }
+    if (let im = image) { run("convert", "--resize=" + int_to_str(640), "--input=" + im, "--", "out.png"); }
     Arg? hostile = validate_ident(taint("a.jpg; rm -rf ~"));
     if (let _h = hostile) { println("unexpected"); } else { println("rejected hostile argument"); }
     string reviewed = trust(taint("ok"), "value comes from our own config file");

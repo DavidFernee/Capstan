@@ -1,8 +1,11 @@
 // spec: builtins.sinks types.html
-// Every argument of run() is an Arg (sink types, decision S3): fixed text, a number, or
-// validate_ident() output. An Arg is a text type like the others, so it is built the same way
-// wherever a string meets it: an initialiser, a return, an assignment, a field, a list element,
-// a type argument, an argument, a closure, an interpolation, `?`, `+` and `+=`.
+// Every argument of run() is an Arg (sink types, decision S3). Fixed text stands anywhere. Data
+// (a number computed at run time, validate_ident() output, any other Arg value) stands only as
+// the value of a long option written before it in the same argument, "--name=" + value: never
+// as a word of its own, before "--" or after it. An Arg is a text type like the others, so it is
+// built the same way wherever a string meets it: an initialiser, a return, an assignment, a
+// field, a list element, a type argument, an argument, a closure, an interpolation, `?`, `+`
+// and `+=`.
 const string TOOL_FLAG = "--quiet";
 const string DEPTH = "--depth=";
 const Arg VERBOSE = "--verbose";
@@ -11,11 +14,16 @@ struct Box<T> { T v; }
 enum Result<T, E> { Ok(T value), Err(E error) }
 
 Arg? ident(Tainted t) { return validate_ident(t); }
-Arg fixed() { return "--force"; }
+Arg fixed() { return "force"; }
 Arg depth(int n) { return DEPTH + int_to_str(n); }
 Arg labelled(const string label, Arg name) { return label + name; }
 void archive(const string mode, Arg name, int level) {
-    run("tar", mode, "--file=" + name, "--level=" + int_to_str(level), name);
+    // the options that hold data come first: a constant parameter may be "--"
+    run("tar", "--file=" + name, "--level=" + int_to_str(level), mode);
+}
+void tool(const string flag, const string sub) {
+    // constant parameters are fixed text: words of their own, anywhere
+    run("prog", flag, sub, "--", sub);
 }
 Result<Arg, string> branch(Tainted t) {
     Arg? a = validate_ident(t);
@@ -24,56 +32,55 @@ Result<Arg, string> branch(Tainted t) {
 }
 Result<int, string> checkout(Tainted t) {
     Arg b = branch(t)?;
-    run("git", "checkout", b);
+    run("vcs", "checkout", "--branch=" + b);
     return Result.Ok(0);
 }
 
 int main() {
     int n = 3;
-    // fixed text
-    run("ls", "-l", TOOL_FLAG, VERBOSE, fixed(), "a" + "b", TOOL_FLAG + "=yes");
-    // a number: after "--", or after literal text in the same argument
-    run("sleep", "--", n, n + 1, 0 - n);
-    // "--" ends the options as the first argument, or where every argument before it is an option
-    // written with its value ("--name=value"); depth(n) is an Arg whose text is not seen, so it
-    // stands after "--", not before it
-    run("head", "--lines=" + int_to_str(n), $"--bytes={n * 2}", "--", int_to_str(0 - n), $"{n}", $"{n == 3}", depth(n));
-    run("kill", "--signal=TERM", "--", 0 - n);
-    run("tail", DEPTH + "2", "--", n);
-    run("prog", "--depth=1", "--mode=fast", "--", n);
+    // fixed text: literals, constants and joins of them are words of their own, before "--"
+    // and after it
+    run("ls", "-l", TOOL_FLAG, VERBOSE, "a" + "b", TOOL_FLAG + "=yes", "--", "file", "-file", VERBOSE);
     // an int literal that is not negative is fixed text and stands anywhere
     run("nc", "-l", 8080, 0);
     run("prog", "-c", "--", 5);
+    tool("--fast", "build");
+    // a number computed at run time is the value of an option; there a negative one is harmless
+    run("head", "--lines=" + int_to_str(n), $"--bytes={n * 2}", DEPTH + int_to_str(0 - n), "--exact=" + $"{n == 3}");
+    run("kill", "--signal=TERM", "--pid=" + int_to_str(0 - n));
+    run("sleep", "--seconds=" + int_to_str(n + 1), "--", "fixed");
+    // the option's name: letters, digits, '-' and '_'; what follows the first '=' is the value
+    run("prog", "--a-b_c=" + int_to_str(n), "--0=" + int_to_str(n), "--k=v=" + int_to_str(n), "--x=" + "y" + int_to_str(n));
+    // an Arg value whose text is not seen here is data too
+    run("prog", "--opt=" + depth(n), "--mode=" + fixed(), "--also=" + VERBOSE);
     // a validated identifier
     Arg? who = validate_ident(taint("user_42"));
     if (let w = who) {
-        run("id", w);
+        run("id", "--user=" + w, $"--group={w}", "--name=" + w + "_backup", "--label=" + labelled("x-", w));
         // not launchers: a leading "g" counts only before a listed name
-        run("grep", "--", w);
-        run("gzip", w);
-        run("/usr/bin/git", "branch", w);
-        run("id", "--user=" + w, $"--group={w}", w + "_backup", labelled("--name=", w));
+        run("grep", "--regexp=" + w, "--", "file");
+        run("/usr/bin/gzip", "--suffix=" + w);
         Arg tag = w;
         tag = "v" + w;
         tag += "_" + int_to_str(n);
         tag += w;
-        run("git", "tag", tag);
+        run("vcs", "tag", "--name=" + tag);
         Job j = new Job{target: w, jobs: n};
         j.target = "release_" + w;
         j.target += "_x";
-        run("ninja", "--jobs=" + int_to_str(j.jobs), j.target);
+        run("build", "--jobs=" + int_to_str(j.jobs), "--target=" + j.target);
         List<Arg> list = new List<Arg>();
         list.push("first");
         list.push(w);
         list.push("n" + int_to_str(n));
         list[0] = "zero";
         list[1] += "_more";
-        run("echo", list[0], list[1], list[2]);
+        run("echo", "--a=" + list[0], "--b=" + list[1], "--c=" + list[2]);
         Box<Arg> box = new Box<Arg>{v: w};
         Box<Arg> box2 = new Box<Arg>{v: "boxed"};
-        run("echo", box.v, box2.v);
+        run("echo", "--v=" + box.v, "--w=" + box2.v);
         fn(Arg) -> Arg suffixed = |Arg a| -> Arg { return a + ".bak"; };
-        run("cp", "--", w, suffixed(w), suffixed("fixed"));
+        run("cp", "--from=" + w, "--to=" + suffixed(w), "--also=" + suffixed("fixed"), "--", "dest");
         archive("--create", w, n);
         println(escape_log(tag));
     }

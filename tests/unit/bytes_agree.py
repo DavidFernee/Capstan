@@ -11,7 +11,8 @@ sequence over every operation the types have:
   ByteBuffer  byte_buffer(capacity), push, set, at, len, append, freeze, and a run of several
               thousand pushes, so that buffers cross the native runtime's 4096-byte chunks
   Bytes       bytes_of_text (from the script's own bytes, all 256 values), bytes_of_list
-              (values inside and outside 0..255), len, at, slice, == and !=
+              (values inside and outside 0..255), len, at, slice, == and !=, and text_of_bytes
+              (text only when the bytes are well-formed UTF-8 with no NUL)
 
 with operands drawn from both sides of every bound: positions -1, 0, len - 1, len and beyond,
 byte values -1, 0, 255, 256, capacities -1 and 2^30 + 1. The model (a Python bytearray and
@@ -35,13 +36,13 @@ MAX = 1 << 30
 DRIVER = r'''
 int num(Tainted d, int p) { return d.at(p) * 256 + d.at(p + 1) - 1000; }
 void show(Bytes b) {
-    int sum = 0;
-    int mix = 0;
+    ByteInt sum = 0;
+    ByteInt mix = 0;
     for (int i = 0; i < b.len(); i += 1) {
         sum += b.at(i);
         mix = (mix * 31 + b.at(i) + 1) % 1000003;
     }
-    string line = "bytes " + int_to_str(b.len()) + " " + int_to_str(sum) + " " + int_to_str(mix);
+    LogText line = "bytes " + int_to_str(b.len()) + " " + int_to_str(sum) + " " + int_to_str(mix);
     for (int i = 0; i < b.len() && i < 24; i += 1) { line = line + " " + int_to_str(b.at(i)); }
     println(line);
 }
@@ -108,6 +109,12 @@ int main() {
                 cur = bytes_of_text(d.slice(p, p + k));
                 p += k;
                 show(cur);
+            } else if (op == 'u') {
+                if (let text = text_of_bytes(cur)) {
+                    if (bytes_of_text(text) == cur) { println("text " + int_to_str(text.len())); } else { println("text changed"); }
+                } else {
+                    println("not text");
+                }
             } else if (op == 'L') {
                 int k = num(d, p);
                 p += 2;
@@ -149,6 +156,28 @@ def show(b):
     for x in b:
         mix = (mix * 31 + x + 1) % 1000003
     return " ".join(["bytes", str(len(b)), str(sum(b)), str(mix)] + [str(x) for x in b[:24]])
+
+
+def is_text(b):
+    """text_of_bytes(): well-formed UTF-8 (Python's strict decoder refuses overlong forms,
+    surrogates and anything above U+10FFFF) with no NUL."""
+    if 0 in b:
+        return False
+    try:
+        b.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    return True
+
+
+# Pieces of text and of almost-text: every sequence length at its first and last code point,
+# and the forms a decoder must refuse (NUL, a lone continuation byte, overlong forms, a
+# surrogate, above U+10FFFF, a truncated sequence, the bytes that never occur).
+TEXT_PIECES = [b"a", b"hello, world", b"\x7f", b"\n", b"\xc2\x80", b"\xdf\xbf", b"\xe0\xa0\x80", b"\xed\x9f\xbf",
+               b"\xee\x80\x80", b"\xef\xbf\xbf", b"\xf0\x90\x80\x80", b"\xf4\x8f\xbf\xbf", "\u00e9\u20ac\U0001d11e".encode("utf-8")]
+NOT_TEXT_PIECES = [b"\x00", b"\x80", b"\xbf", b"\xc0\x80", b"\xc1\xbf", b"\xe0\x9f\xbf", b"\xed\xa0\x80", b"\xed\xbf\xbf",
+                   b"\xf0\x8f\xbf\xbf", b"\xf4\x90\x80\x80", b"\xf5\x80\x80\x80", b"\xfe", b"\xff", b"\xc2", b"\xe2\x82",
+                   b"\xf0\x9f\x98", b"\xc2a", b"\xe2\x82a"]
 
 
 def model(ops):
@@ -208,6 +237,8 @@ def model(ops):
             elif k == "t":
                 prev, cur = cur, op[1]
                 out.append(show(cur))
+            elif k == "u":
+                out.append("text %d" % len(cur) if is_text(cur) else "not text")
             elif k == "L":
                 if all(0 <= v <= 255 for v in op[1]):
                     prev, cur = cur, bytes(op[1])
@@ -246,7 +277,7 @@ def script(r, stop_wanted):
             return r.choice([-1, 256, 257, 1000, -1000])
         return r.choice([0, 255, 127, 128, r.randrange(256)])
     for _ in range(r.randint(8, 40)):
-        k = r.choice("ppppRsaalAffccggneettLLB")
+        k = r.choice("ppppRsaalAffccggneettuuuLLB")
         if k == "B":
             if stop_wanted and r.random() < 0.3:
                 ops.append(("B",) + r.choice([(-1, 0), (0, -1), (16384, 1), (16385, 0), (20000, 0)]))
@@ -287,7 +318,15 @@ def script(r, stop_wanted):
             ops.append(("e",))
         elif k == "t":
             data = bytes(r.randrange(256) for _ in range(r.choice([0, 1, 2, 30, 300])))
+            if r.random() < 0.6:
+                # text, or text with one piece in it that is not: random bytes are almost never text
+                pieces = [r.choice(TEXT_PIECES) for _ in range(r.randint(0, 12))]
+                if pieces and r.random() < 0.4:
+                    pieces[r.randrange(len(pieces))] = r.choice(NOT_TEXT_PIECES)
+                data = b"".join(pieces)
             ops.append(("t", data)); clen = len(data)
+        elif k == "u":
+            ops.append(("u",))
         elif k == "L":
             values = [r.randrange(256) for _ in range(r.choice([0, 1, 3, 40]))]
             if values and r.random() < 0.3:
@@ -312,6 +351,13 @@ def fixed_scripts():
     out.append([("p", 1), ("p", 2), ("f",), ("a", 0)])
     out.append([("p", 1), ("p", 2), ("f",), ("s", 0, 9)])
     out.append([("p", 1), ("p", 2), ("f",), ("g", 2)])
+    # text_of_bytes(): every piece by itself, all the text together, the empty sequence, and a
+    # sequence cut short by slice()
+    out.append([("u",), ("t", b"".join(TEXT_PIECES)), ("u",), ("c", 0, 0), ("u",)])
+    for piece in TEXT_PIECES + NOT_TEXT_PIECES:
+        out.append([("t", piece), ("u",), ("t", b"ab" + piece + b"cd"), ("u",)])
+    euro = "\u20ac".encode("utf-8")
+    out.append([("t", euro + euro), ("u",), ("c", 0, 5), ("u",), ("c", 0, 3), ("u",), ("c", 1, 3), ("u",)])
     return out
 
 

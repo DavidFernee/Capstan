@@ -1618,6 +1618,24 @@ static int cap_utf8_seq(const unsigned char *p, int64_t n, uint32_t *cp) {
     return len;
 }
 
+/* text_of_bytes(): the bytes as text when they are well-formed UTF-8 (no overlong form, no
+   surrogate, nothing above U+10FFFF) and hold no NUL; none (NULL) otherwise. Text and Bytes
+   are both immutable, so they share the object, as in cap_bytes_of_text(). The result is
+   Tainted for the checker: decoding says the bytes are text, not that the text is safe. */
+static CapStr *cap_text_of_bytes(CapStr *b) {
+    const unsigned char *s = (const unsigned char *)b->data;
+    int64_t i = 0;
+    while (i < b->len) {
+        if (s[i] == 0) return NULL;
+        if (s[i] < 0x80) { i++; continue; }
+        uint32_t cp = 0;
+        int len = cap_utf8_seq(s + i, b->len - i, &cp);
+        if (len == 0) return NULL;
+        i += len;
+    }
+    return b;
+}
+
 /* Code points that steer a terminal or a log viewer rather than display text:
    C1 controls (0x9B is a CSI introducer), bidirectional controls (log lines that
    display differently from what they contain), line and paragraph separators,

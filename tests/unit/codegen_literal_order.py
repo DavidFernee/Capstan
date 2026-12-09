@@ -31,7 +31,7 @@ int main() {
     string joined = "left" + make();
     println(joined);
     sql_query("select ?", make());
-    run("echo", "--", make_arg());
+    run("echo", "--quiet", "--name=" + make_arg());
     return 0;
 }
 """,
@@ -62,8 +62,8 @@ def check_special_order(label, source_arg_ends, call_name, required_pushes):
     if not list_match:
         print(f"{label} argument list is allocated before source argument evaluation")
         raise SystemExit(1)
-    list_start = source_arg_ends[-1] + list_match.start()
-    after_list = list_start + list_match.end()
+    # list_match is relative to the last source argument: its end is where the allocation ends
+    after_list = source_arg_ends[-1] + list_match.end()
     call_pos = c.find(call_name, after_list)
     if call_pos < 0:
         print(f"{label} runtime helper call is missing after argument-list allocation")
@@ -111,9 +111,9 @@ query_arg_end = query.end() + query_arg.end()
 check_special_order("sql_query", [query.end(), query_arg_end], "cap_sql_query(", 1)
 
 program = re.search(r'CAP_LIT\("echo",\s*4\)', c)
-dash = re.search(r'CAP_LIT\("--",\s*2\)', c[program.end():]) if program else None
+dash = re.search(r'CAP_LIT\("--quiet",\s*7\)', c[program.end():]) if program else None
 if not program or not dash:
-    print("run literal program or -- marker is missing from generated C")
+    print("run literal program or --quiet option is missing from generated C")
     raise SystemExit(1)
 dash_end = program.end() + dash.end()
 run_arg = re.search(r'__auto_type\s+\w+\s*=\s*fn_make_arg\(\)', c[dash_end:])

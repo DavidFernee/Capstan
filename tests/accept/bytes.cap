@@ -1,7 +1,9 @@
 // spec: types.bytes
 // Bytes is an immutable packed sequence of bytes that is not text, and ByteBuffer is the
 // growable one that freeze() turns into Bytes (sink types, decision S2, section 3.1). Every
-// result here is shown as numbers: nothing converts Bytes to text.
+// result here is shown as numbers: nothing converts Bytes to trusted text. What is read out of
+// bytes (at(), len(), and sums of them) is a ByteInt, which never becomes an int; its digits
+// are LogText, for display.
 const string MAGIC = "\0PNG";
 const Bytes HEADER = bytes("CAP" + "\0\n");
 struct Packet { Bytes body; int kind; }
@@ -9,10 +11,13 @@ public struct Banner { Bytes text; }
 struct Box<T> { T v; }
 enum Result<T, E> { Ok(T value), Err(E error) }
 
-string show(Bytes b) {
-    List<string> parts = new List<string>();
-    for (int i = 0; i < b.len(); i += 1) { parts.push(int_to_str(b.at(i))); }
-    return "[" + join(parts, " ") + "]";
+LogText show(Bytes b) {
+    LogText out = "[";
+    for (int i = 0; i < b.len(); i += 1) {
+        if (i > 0) { out += " "; }
+        out += int_to_str(b.at(i));
+    }
+    return out + "]";
 }
 Bytes tagged(const string tag, Bytes body) {
     ByteBuffer out = byte_buffer(8);
@@ -21,8 +26,8 @@ Bytes tagged(const string tag, Bytes body) {
     out.append(body);
     return out.freeze();
 }
-int sum(Bytes b) {
-    int total = 0;
+ByteInt sum(Bytes b) {
+    ByteInt total = 0;
     for (int i = 0; i < b.len(); i += 1) { total += b.at(i); }
     return total;
 }
@@ -116,7 +121,7 @@ int main() {
     Box<ByteBuffer> held = new Box<ByteBuffer>{v: byte_buffer(4)};
     held.v.push(65);
     println(show(boxed.v) + " " + int_to_str(held.v.len()));
-    fn(Bytes) -> int total = |Bytes b| -> int { return sum(b); };
+    fn(Bytes) -> ByteInt total = |Bytes b| -> ByteInt { return sum(b); };
     println(int_to_str(total(png)));
     // D1: a public struct holds Bytes the program itself wrote, built through a buffer too
     ByteBuffer own = byte_buffer(4);

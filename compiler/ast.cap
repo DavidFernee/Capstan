@@ -296,6 +296,17 @@ export Type mk_type(int k) {
     return new Type{k: k, name: "", args: new List<Type>()};
 }
 
+// ByteInt: an int computed from the content of Bytes or a ByteBuffer (b.at(i), b.len(), and
+// arithmetic on those). It is the same machine integer as `int`, kept apart by the checker: an
+// int becomes a ByteInt, a ByteInt never becomes an int, and text made from one is Tainted
+// (docs/SPEC.md, "ByteInt"). The kind stays TY_INT, so the backends see an int; the name is what
+// type_eq() tells apart.
+export const string BYTEINT = "ByteInt";
+export Type mk_byteint() { return new Type{k: TY_INT, name: BYTEINT, args: new List<Type>()}; }
+export bool is_byteint(Type t) { return t.k == TY_INT && t.name == BYTEINT; }
+// An int that is not a ByteInt: the only kind of number that is fixed text or an index.
+export bool is_plain_int(Type t) { return t.k == TY_INT && t.name == ""; }
+
 export Type mk_named(int k, string name) {
     return new Type{k: k, name: name, args: new List<Type>()};
 }
@@ -374,7 +385,10 @@ export bool type_eq(Type a, Type b) {
 }
 
 export string type_str(Type t) {
-    if (t.k == TY_INT) { return "int"; }
+    if (t.k == TY_INT) {
+        if (t.name == BYTEINT) { return BYTEINT; }
+        return "int";
+    }
     if (t.k == TY_BOOL) { return "bool"; }
     if (t.k == TY_STR) { return "string"; }
     if (t.k == TY_VOID) { return "void"; }
@@ -429,6 +443,8 @@ export string html_category_join(string a, string b) {
 export bool assignable(Type from, Type to) {
     if (from.k == TY_ERR || to.k == TY_ERR) { return true; }
     if (type_eq(from, to)) { return true; }
+    // An int may be used as a ByteInt; nothing converts the other way (type_eq above).
+    if (is_plain_int(from) && is_byteint(to)) { return true; }
     if (from.k == TY_HTML && to.k == TY_HTML && from.name != "" && to.name != "" && html_category_fits(from.name, to.name)) { return true; }
     // A CChunk is a CSource that says more about its end; the other direction is decided on
     // the expression (chunk_meets in checker.cap), never here.
@@ -436,6 +452,7 @@ export bool assignable(Type from, Type to) {
     if (to.k == TY_OPT) {
         if (from.k == TY_NONE) { return true; }
         if (type_eq(from, to.args[0])) { return true; }
+        if (is_plain_int(from) && to.args.len() == 1 && is_byteint(to.args[0])) { return true; }
         if (is_cchunk(from) && to.args.len() == 1 && to.args[0].k == TY_CSRC && to.args[0].name == "") { return true; }
     }
     return false;
