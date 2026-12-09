@@ -34,3 +34,8 @@
 - An imported module cannot declare `main`: the entry point, and with it the issuers of host
   authority, is in a file named on the command line. A `Directory` operation never crosses a mount,
   a bind mount included, and lists a directory only where its file system may fold names.
+- `capstanc --root DIR`: each source file is a relative path beneath DIR, opened by
+  `validate_path()` and recorded in a native executable by that path; without it a source is opened
+  beside its parent and recorded by its last name, and `--rt` always is. No absolute name can be
+  recorded, so `--path-prefix-map` is removed (SINK-TYPES-PATHS-V0.1 section 5.4, I06 Q6);
+  `capstan native --x64` passes the current directory as `--root`.

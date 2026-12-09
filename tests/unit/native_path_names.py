@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
 """Native executables do not depend on where the checkout is (#877).
 
-`capstanc native` records each input's name for run-time check messages. The name is the
-path normalised ("." and ".." resolved) with the longest `--path-prefix-map OLD=NEW` applied,
-and `capstan native --x64` maps the runtime to lib/native/rt.cap and absolute source paths
-relative to the current directory. Checks:
+`capstanc native` records each input's name for run-time check messages: path_text() of the
+file's RelPath (SINK-TYPES-PATHS-V0.1 section 5.4). With `--root DIR` a source is a relative
+path beneath DIR and is recorded in full; without it, and always for --rt, a file is opened
+beside its parent and recorded by its last name. No absolute name can be recorded, because the
+compiler never holds one as a path, so `--path-prefix-map` is gone. `capstan native --x64`
+passes the current directory as --root, with absolute sources beneath it made relative. Checks:
 
 1. The driver gives byte-identical executables from two checkouts at paths of different
-   lengths, and for a relative and an absolute spelling of the same source.
-2. `capstanc native` gives one executable for "x", "./x", "a/../x" and an absolute path with
-   a prefix map.
+   lengths, for a relative and an absolute spelling of the same source, and from a symlinked
+   checkout.
+2. `capstanc native --root` gives the driver's executable, from any working directory.
 3. A failing run-time check names the recorded file, never the checkout's absolute path.
-4. The longest matching prefix wins, whole segments only, and an empty NEW leaves the rest.
-5. Malformed maps and maps outside native mode are refused.
+4. Without --root the last name is recorded; with it, the path beneath it.
+5. A source that is not a relative path beneath --root (absolute, "..", "."), a missing or
+   unopenable --root, and the removed --path-prefix-map are refused.
 
 usage: native_path_names.py ROOT
 """
@@ -92,19 +95,19 @@ with tempfile.TemporaryDirectory() as tmp:
     for label, image in images.items():
         check(tmp.encode() not in image, "executable (%s) contains the checkout path" % label)
 
-    # 2. capstanc: spellings of one path give one executable.
+    # 2. capstanc with --root gives the driver's executable, from any working directory.
     cimages = []
-    for args in (["--rt", "lib/native/rt.cap", "t/ok.cap"],
-                 ["--rt", "./lib/native/rt.cap", "./t/ok.cap"],
-                 ["--rt", "t/../lib/native/rt.cap", "t/./ok.cap"],
-                 ["--rt", os.path.join(a, "lib/native/rt.cap"), "--path-prefix-map", a + "=", os.path.join(a, "t/ok.cap")],
-                 ["--rt", os.path.join(a, "lib/native/rt.cap"), "--path-prefix-map", a + "/=", os.path.join(a, "t/ok.cap")]):
+    for args, cwd in ((["--rt", "lib/native/rt.cap", "--root", ".", "t/ok.cap"], a),
+                      (["--rt", os.path.join(a, "lib/native/rt.cap"), "--root", a, "t/ok.cap"], tmp),
+                      (["--rt", os.path.join(a, "lib/native/rt.cap"), "--root", a + "/", "t/ok.cap"], b)):
         out = os.path.join(tmp, "c%d" % len(cimages))
-        r = run([CAPSTANC, "native", "-o", out] + args, a)
+        r = run([CAPSTANC, "native", "-o", out] + args, cwd)
         check(r.returncode == 0, "capstanc %s failed: %s" % (args, r.stdout + r.stderr))
         cimages.append(read(out) if r.returncode == 0 else b"")
-    check(len(set(cimages)) == 1, "capstanc spellings give different executables")
-    check(images.get("a relative") == cimages[0], "the driver and capstanc with relative paths differ")
+    check(len(set(cimages)) == 1, "capstanc --root spellings give different executables")
+    check(images.get("a relative") == cimages[0], "the driver and capstanc --root differ")
+    for k, image in enumerate(cimages):
+        check(tmp.encode() not in image, "capstanc executable %d contains the checkout path" % k)
 
     # 3 and 4. What a failing check reports.
     def message(args, cwd=a):
@@ -124,32 +127,34 @@ with tempfile.TemporaryDirectory() as tmp:
           "driver build reports %r" % (p.stdout + p.stderr))
     want = "101 %s:4: runtime check failed: integer overflow in + [CWE-190 prevented]"
     cases = [
-        ("no map keeps the normalised path", rt + [overflow], want % overflow),
-        ("empty NEW leaves the rest", rt + ["--path-prefix-map", a + "=", overflow], want % "t/overflow.cap"),
-        ("NEW replaces OLD", rt + ["--path-prefix-map", a + "=/src", overflow], want % "/src/t/overflow.cap"),
-        ("longest prefix wins", rt + ["--path-prefix-map", a + "=x", "--path-prefix-map", a + "/t=y", overflow], want % "y/overflow.cap"),
-        ("longest prefix wins in either order", rt + ["--path-prefix-map", a + "/t=y", "--path-prefix-map", a + "=x", overflow], want % "y/overflow.cap"),
-        ("whole segments only", rt + ["--path-prefix-map", a + "/t/over=z", overflow], want % overflow),
-        ("an exact file", rt + ["--path-prefix-map", overflow + "=renamed.cap", overflow], want % "renamed.cap"),
-        ("relative paths are normalised", rt + ["./t/../t/overflow.cap"], want % "t/overflow.cap"),
-        ("a NEW that normalises to nothing gives '.'", rt + ["--path-prefix-map", overflow + "=t/..", overflow], want % "."),
-        ("a trailing '/' in NEW is dropped", rt + ["--path-prefix-map", overflow + "=x/", overflow], want % "x"),
-        ("of equal OLDs the last wins", rt + ["--path-prefix-map", a + "=first", "--path-prefix-map", a + "/=last", overflow], want % "last/t/overflow.cap"),
+        ("an absolute path without --root records its last name", rt + [overflow], want % "overflow.cap"),
+        ("a relative path without --root records its last name", rt + ["t/overflow.cap"], want % "overflow.cap"),
+        ("--root records the path beneath it", rt + ["--root", a, "t/overflow.cap"], want % "t/overflow.cap"),
+        ("a deeper --root records less", rt + ["--root", os.path.join(a, "t"), "overflow.cap"], want % "overflow.cap"),
     ]
     for label, args, expected in cases:
         got = message(args)
         check(got == expected, "%s: expected %r, got %r" % (label, expected, got))
 
-    # 5. Refusals.
-    for label, cmd in (("no '='", ["native", "-o", "x"] + rt + ["--path-prefix-map", a, overflow]),
-                       ("empty OLD", ["native", "-o", "x"] + rt + ["--path-prefix-map", "=y", overflow]),
-                       ("no argument", ["native", "-o", "x"] + rt + [overflow, "--path-prefix-map"]),
-                       ("build mode", ["build", "-o", "x.c", "--path-prefix-map", a + "=", overflow]),
-                       ("check mode", ["check", "--path-prefix-map", a + "=", overflow])):
-        r = run([CAPSTANC] + cmd, a)
-        check(r.returncode == 2 and "--path-prefix-map" in r.stdout, "%s not refused: %d %s" % (label, r.returncode, r.stdout))
+    # 5. Refusals: exit 2 and nothing written.
+    refusals = (("an absolute source beneath --root", rt + ["--root", a, overflow]),
+                ("a '..' segment", rt + ["--root", os.path.join(a, "t"), "../t/overflow.cap"]),
+                ("a '.' segment", rt + ["--root", a, "./t/overflow.cap"]),
+                ("--root without a directory", rt + ["t/overflow.cap", "--root"]),
+                ("an empty --root", rt + ["--root", "", "t/overflow.cap"]),
+                ("a missing --root", rt + ["--root", os.path.join(a, "missing"), "t/overflow.cap"]),
+                ("a --root that is a file", rt + ["--root", overflow, "overflow.cap"]))
+    for label, args in refusals:
+        out = os.path.join(tmp, "refused")
+        r = run([CAPSTANC, "native", "-o", out] + args, a)
+        check(r.returncode == 2 and not os.path.exists(out), "%s not refused: %d %s" % (label, r.returncode, r.stdout))
+    out = os.path.join(tmp, "removed")
+    r = run([CAPSTANC, "native", "-o", out] + rt + ["--path-prefix-map", a + "=", overflow], a)
+    check(r.returncode != 0 and not os.path.exists(out), "--path-prefix-map still accepted: %d %s" % (r.returncode, r.stdout))
+    r = run([os.path.join(a, "bin/capstan"), "native", "--x64", os.path.join(tmp, "elsewhere.cap"), "-o", out], a)
+    check(r.returncode == 2 and not os.path.exists(out), "driver accepted a source outside the current directory: %d" % r.returncode)
 
 if failures:
     print("\n".join(failures))
     sys.exit(1)
-print("native executables are location-independent: 2 checkouts and a symlinked one, 5 spellings, %d prefix-map cases, 5 refusals" % len(cases))
+print("native executables are location-independent: 2 checkouts and a symlinked one, 3 --root spellings, %d recorded-name cases, %d refusals" % (len(cases), len(refusals) + 2))

@@ -3,17 +3,19 @@
 //   capstanc check  [--strict] [--release] file.cap...
 //   capstanc build  -o out.c [--strict] [--release] file.cap...
 //   capstanc test   -o out.c [--strict] file.cap...
-//   capstanc native -o program --rt lib/native/rt.cap [--map symbols.txt] [--path-prefix-map OLD=NEW]...
+//   capstanc native -o program --rt lib/native/rt.cap [--map symbols.txt] [--root DIR]
 //                   [--strict] [--release] file.cap...
 //                   (x86-64 Linux executable, no C compiler: compiler/native.cap)
 //   capstanc native --kernel ...  (the same, as a Helm kernel image booted by PVH:
 //                   docs/architecture/HELM-H0C-BOOT.md)
 //
 // The native executable records each input's name, for run-time check messages. The name is
-// the path as given, normalised ("." and ".." segments resolved), with the longest matching
-// --path-prefix-map OLD replaced by NEW (an empty NEW leaves the rest of the path, relative; of
-// equal OLDs the last given wins).
-// The same sources and compiler then give the same executable wherever the checkout is.
+// path_text() of the file's RelPath, relative by construction (SINK-TYPES-PATHS-V0.1 section
+// 5.4): with --root DIR, each source file is a relative path beneath DIR, recorded in full;
+// without it, and always for --rt, a file is opened beside its parent and recorded by its last
+// name. A standard-library module is recorded as std/NAME.cap, an import by its path beneath the
+// importer's root. The program never holds an absolute name, so none is
+// recorded, and the same sources and compiler give the same executable wherever the checkout is.
 //
 // --keep-checks keeps every run-time check, including those the range analysis
 // proves can never fail.
@@ -60,7 +62,7 @@ bool std_name_ok(string name) {
 // its own name beneath the directory that holds it (host_arg_parent); an import is beneath the
 // root of the file that imports it; a standard-library module is beneath the --stdlib directory.
 // No source is reached by a string.
-export struct Source { Directory? root; RelPath? rel; string name; }
+export struct Source { Directory? root; RelPath? rel; string name; bool std; }
 
 // The source text of s: a file, or a file of the compiler's built-in copy of Seachest
 // (compiler/seachest_embed.cap) when its name is in SEACHEST_EMBED_DIR.
@@ -85,12 +87,12 @@ Tainted? read_source(Source s, int limit) {
 Source source_beside(Source from, string spec) {
     RelPath? rel = none;
     if (let r = from.rel) { rel = validate_path(dir_of(path_text(r)) + spec); }
-    return new Source{root: from.root, rel: rel, name: dir_of(from.name) + spec};
+    return new Source{root: from.root, rel: rel, name: dir_of(from.name) + spec, std: from.std};
 }
 
 // A source known by its name only, until main opens it (or one that is not read from disk).
 Source no_source(string name) {
-    return new Source{root: none, rel: none, name: name};
+    return new Source{root: none, rel: none, name: name, std: false};
 }
 
 // True if any declaration calls a hash or password builtin that the program does not
@@ -152,8 +154,8 @@ string dir_of(string path) {
 
 export void usage() {
     println("Capstan " + VERSION);
-    println("usage: capstanc (check|build|test) [-o out.c] [--strict] [--release] [--keep-checks] [--stdlib DIR] [--net-ipv4] file.cap...");
-    println("       capstanc native -o program --rt lib/native/rt.cap [--map symbols.txt] [--path-prefix-map OLD=NEW]... [--kernel] [--strict] [--release] [--net-ipv4] file.cap...");
+    println("usage: capstanc (check|build|test) [-o out.c] [--strict] [--release] [--keep-checks] [--stdlib DIR] [--root DIR] [--net-ipv4] file.cap...");
+    println("       capstanc native -o program --rt lib/native/rt.cap [--map symbols.txt] [--root DIR] [--kernel] [--strict] [--release] [--net-ipv4] file.cap...");
 }
 
 int main() {
@@ -185,11 +187,10 @@ int main() {
     int rt_at = -1;
     int std_at = -1;
     int map_at = -1;
+    int root_at = -1;
     List<int> path_at = new List<int>();
     bool kernel = false;
     bool net_ipv4 = false;
-    List<string> prefix_old = new List<string>();
-    List<string> prefix_new = new List<string>();
     List<string> paths = new List<string>();
     for (int i = 1; i < a.len(); i += 1) {
         Tainted arg = a[i];
@@ -217,25 +218,15 @@ int main() {
                 map_at = i + 1;
                 i += 1;
             }
-        } else if (arg == "--path-prefix-map") {
-            if (i + 1 >= a.len()) {
-                println("capstanc: --path-prefix-map needs OLD=NEW");
+        } else if (arg == "--root") {
+            // The directory the source files are relative paths beneath: each is opened by
+            // validate_path() of its text under this one directory, and recorded by that path.
+            if (i + 1 >= a.len() || a[i + 1] == "") {
+                println("capstanc: --root needs a directory");
                 return 2;
             }
-            string spec = escape_c(a[i + 1]);
+            root_at = i + 1;
             i += 1;
-            int eq = -1;
-            for (int k = 0; k < spec.len(); k += 1) {
-                if (spec.at(k) == '=') { eq = k; }
-            }
-            string old = "";
-            if (eq > 0) { old = prefix_root(spec.slice(0, eq)); }
-            if (eq < 0 || old == "") {
-                println("capstanc: --path-prefix-map needs OLD=NEW, where OLD is a directory or file path that is not empty once normalised (\".\" is not accepted)");
-                return 2;
-            }
-            prefix_old.push(old);
-            prefix_new.push(spec.slice(eq + 1, spec.len()));
         } else if (arg == "--stdlib") {
             // T1: the standard library's directory, for `import std "name";`. bin/capstan passes
             // its own lib/std. Only this flag sets it; nothing is read from the environment, so
@@ -273,10 +264,7 @@ int main() {
         println("capstanc: --kernel applies to native only");
         return 2;
     }
-    if (cmd != "native" && prefix_old.len() > 0) {
-        println("capstanc: --path-prefix-map applies to native only");
-        return 2;
-    }
+    int operands = paths.len();
     if (cmd == "native") {
         if (rt_path == "") {
             println("capstanc: native needs --rt lib/native/rt.cap");
@@ -296,9 +284,26 @@ int main() {
     // reading, and -o and --map for writing (SINK-TYPES-PATHS-V0.1 section 5.4). A last name
     // that is a link is never followed (-o out.c, where out.c is a link, is refused).
     List<Source> sources = new List<Source>();
+    Directory? root_dir = none;
+    if (root_at >= 0) {
+        if (let d = host_arg_directory(root_at, "read")) {
+            root_dir = d;
+        } else {
+            println("capstanc: --root is not a directory that can be opened");
+            return 2;
+        }
+    }
     for (int k = 0; k < paths.len(); k += 1) {
         Source src = no_source(paths[k]);
-        if (let d = host_arg_parent(path_at[k], "read")) {
+        if (root_at >= 0 && k < operands) {
+            src.root = root_dir;
+            if (let r = validate_path(a[path_at[k]])) {
+                src.rel = r;
+            } else {
+                println("capstanc: with --root, '" + paths[k] + "' must be a relative path beneath it: names separated by single '/', none of them '.' or '..'");
+                return 2;
+            }
+        } else if (let d = host_arg_parent(path_at[k], "read")) {
             src.root = d;
             if (let n = arg_name(path_at[k])) { src.rel = n; }
         }
@@ -314,7 +319,7 @@ int main() {
         }
     }
     Emitted em = new Emitted{parts: new List<string>()};
-    int status = compile(ctx, cmd, sources, rt_path, map_file, prefix_old, prefix_new, kernel, stdlib, std_dir, net_ipv4, em);
+    int status = compile(ctx, cmd, sources, rt_path, map_file, kernel, stdlib, std_dir, net_ipv4, em);
     if (status != 0 || cmd == "check") { return status; }
     string data = "";
     if (em.parts.len() == 1) { data = em.parts[0]; } else { data = join(em.parts, ""); }
@@ -333,53 +338,22 @@ int main() {
 // What compile produced: the output file's contents, in parts.
 export struct Emitted { List<string> parts; }
 
-// OLD for --path-prefix-map: normalised, without a trailing '/' unless it is "/".
-string prefix_root(string raw) {
-    string p = normal_path(raw);
-    while (p.len() > 1 && p.at(p.len() - 1) == '/') { p = p.slice(0, p.len() - 1); }
-    return p;
-}
-
-// The name a native executable records for an input path: the path normalised, with the
-// longest prefix_old that matches whole segments replaced by its prefix_new (of equal OLDs, the
-// last given wins, as with gcc's -ffile-prefix-map). An empty NEW leaves the rest of the path,
-// relative. The result is never empty ("." instead).
-string recorded_name(string path, List<string> prefix_old, List<string> prefix_new) {
-    string p = normal_path(path);
-    int best = -1;
-    for (int i = 0; i < prefix_old.len(); i += 1) {
-        string o = prefix_old[i];
-        bool matches = p == o;
-        if (!matches && p.len() > o.len() && p.slice(0, o.len()) == o) {
-            matches = o.at(o.len() - 1) == '/' || p.at(o.len()) == '/';
-        }
-        if (matches && (best < 0 || o.len() >= prefix_old[best].len())) { best = i; }
+// The name a native executable records for a source: path_text() of its RelPath, under std/ for
+// a standard-library module; a file of the compiler's own copy of Seachest by that name, which is
+// the compiler's text. Never the operator's argument text, so never an absolute name.
+string recorded_name(Source s) {
+    if (let r = s.rel) {
+        if (s.std) { return "std/" + path_text(r); }
+        return path_text(r);
     }
-    if (best < 0) { return p; }
-    string rest = p.slice(prefix_old[best].len(), p.len());
-    while (rest.len() > 0 && rest.at(0) == '/') { rest = rest.slice(1, rest.len()); }
-    string nw = prefix_new[best];
-    if (nw == "") {
-        if (rest == "") { return "."; }
-        return rest;
-    }
-    string name = nw + "/" + rest;
-    if (rest == "") { name = nw; }
-    return name_or_dot(normal_path(name));
-}
-
-// A normalised name never empty and never ending in '/' (unless it is "/"), so a run-time check
-// message always names something: "." for an empty name.
-string name_or_dot(string p) {
-    string q = p;
-    while (q.len() > 1 && q.at(q.len() - 1) == '/') { q = q.slice(0, q.len() - 1); }
-    if (q == "") { return "."; }
-    return q;
+    int pre = SEACHEST_EMBED_DIR.len();
+    if (s.name.len() > pre && s.name.slice(0, pre) == SEACHEST_EMBED_DIR) { return s.name; }
+    return ".";
 }
 
 // Load, check and generate code for paths. Diagnostics go to standard output; the result
 // goes into em, for main to write. 0 on success.
-export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Source map_file, List<string> prefix_old, List<string> prefix_new, bool kernel, string stdlib, Directory? std_dir, bool net_ipv4, Emitted em) {
+export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Source map_file, bool kernel, string stdlib, Directory? std_dir, bool net_ipv4, Emitted em) {
     CompileBudget budget = new_compile_budget();
     List<Node> decls = new List<Node>();
     Map<int> loaded = new Map<int>();
@@ -466,7 +440,7 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
                             error_at(ctx, d, "", "import std needs the standard library's directory: run through bin/capstan, or pass --stdlib DIR");
                         } else {
                             RelPath? module = validate_path(name + ".cap");
-                            queue.push(new Source{root: std_dir, rel: module, name: stdlib + name + ".cap"});
+                            queue.push(new Source{root: std_dir, rel: module, name: stdlib + name + ".cap", std: true});
                             from_file.push(index);
                             from_line.push(d.line);
                         }
@@ -520,7 +494,7 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
             if (ctx.files[f] == rt_path) { rt_file = f; }
         }
         List<string> names = new List<string>();
-        for (int f2 = 0; f2 < ctx.files.len(); f2 += 1) { names.push(recorded_name(ctx.files[f2], prefix_old, prefix_new)); }
+        for (int f2 = 0; f2 < read.len(); f2 += 1) { names.push(recorded_name(read[f2])); }
         if (let image = native_generate(c, decls, rt_file, map_file.name, map_file.root, map_file.rel, names, kernel)) {
             em.parts.push(image);
             return 0;

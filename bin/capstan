@@ -104,12 +104,27 @@ case "$cmd" in
     }
     [[ -n "$out" ]] || { echo "capstan native: needs -o program" >&2; exit 2; }
     if [[ "$x64" -gt 0 ]]; then
-      # The executable records each input's name for run-time check messages (#877). Name
-      # the runtime by its place in the repository and absolute source paths relative to
-      # the current directory, so the executable does not depend on where the checkout is.
-      prefix_maps=(--path-prefix-map "$ROOT/lib/native/rt.cap=lib/native/rt.cap" --path-prefix-map "$ROOT/lib/std=lib/std" --path-prefix-map "$(pwd)=")
-      if [[ "$(pwd -P)" != "$(pwd)" ]]; then prefix_maps+=(--path-prefix-map "$(pwd -P)="); fi
-      "$CAPSTANC" native -o "$tmp/prog" --rt "$ROOT/lib/native/rt.cap" --stdlib "$STDLIB" "${prefix_maps[@]}" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"}
+      # The executable records each input's name for run-time check messages (#877): path_text()
+      # of its path beneath --root, relative by construction (SINK-TYPES-PATHS-V0.1 section 5.4).
+      # Sources are named relative to the current directory, so the executable does not depend
+      # on where the checkout is; an absolute source must be beneath the current directory.
+      x64_root="$(pwd -P)"
+      x64_files=()
+      for file in ${files[@]+"${files[@]}"}; do
+        if [[ "$file" == /* ]]; then
+          if [[ "$file" == "$x64_root/"* ]]; then
+            file="${file#"$x64_root"/}"
+          elif [[ "$file" == "$(pwd)/"* ]]; then
+            file="${file#"$(pwd)"/}"
+          else
+            echo "capstan native: an absolute source must be beneath the current directory" >&2
+            exit 2
+          fi
+        fi
+        while [[ "$file" == ./* ]]; do file="${file#./}"; done
+        x64_files+=("$file")
+      done
+      "$CAPSTANC" native -o "$tmp/prog" --rt "$ROOT/lib/native/rt.cap" --stdlib "$STDLIB" --root "$x64_root" ${flags[@]+"${flags[@]}"} ${x64_files[@]+"${x64_files[@]}"}
       chmod 755 "$tmp/prog"
       mv -f -- "$tmp/prog" "$out"
       exit 0
