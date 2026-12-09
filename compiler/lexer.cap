@@ -191,9 +191,18 @@ int escape_value(int e) {
     return -1;
 }
 
+// String, interpolated-string and HTML literals are decoded in whole runs: the bytes between
+// two escapes are one slice of the source, and the pieces are joined once at the end. Appending
+// to the decoded text byte by byte copied it every time, so a long literal took time
+// quadratic in its length (800,000 bytes: over a minute).
+void push_run(List<Tainted> parts, Tainted src, int a, int b) {
+    if (b > a) { parts.push(src.slice(a, b)); }
+}
+
 void lex_string(Lexer lx) {
     lx.pos += 1;
-    Tainted decoded = lx.src.slice(0, 0);
+    List<Tainted> parts = new List<Tainted>();
+    int run = lx.pos;
     int bytes = 0;
     while (true) {
         int c = peek_ch(lx, 0);
@@ -208,16 +217,18 @@ void lex_string(Lexer lx) {
                 lex_error(lx, "unknown escape sequence in string literal");
                 v = '?';
             }
-            decoded = decoded + char_str(v);
+            push_run(parts, lx.src, run, lx.pos);
+            parts.push(lx.src.slice(0, 0) + char_str(v));
             lx.pos += 2;
+            run = lx.pos;
         } else {
-            decoded = decoded + lx.src.slice(lx.pos, lx.pos + 1);
             lx.pos += 1;
         }
         bytes += 1;
     }
+    push_run(parts, lx.src, run, lx.pos);
     lx.pos += 1;
-    add_tok(lx, T_STR, escape_c(decoded), bytes);
+    add_tok(lx, T_STR, escape_c(join(parts, "")), bytes);
 }
 
 void lex_char(Lexer lx) {
@@ -239,7 +250,8 @@ void lex_char(Lexer lx) {
 
 // Decode escapes in src[a, b) into a string token.
 void add_text(Lexer lx, int a, int b) {
-    Tainted decoded = lx.src.slice(0, 0);
+    List<Tainted> parts = new List<Tainted>();
+    int run = a;
     int i = a;
     while (i < b) {
         int c = lx.src.at(i);
@@ -249,13 +261,16 @@ void add_text(Lexer lx, int a, int b) {
                 lex_error(lx, "unknown escape sequence in string literal");
                 v = '?';
             }
-            decoded = decoded + char_str(v);
+            push_run(parts, lx.src, run, i);
+            parts.push(lx.src.slice(0, 0) + char_str(v));
             i += 2;
+            run = i;
         } else {
-            decoded = decoded + lx.src.slice(i, i + 1);
             i += 1;
         }
     }
+    push_run(parts, lx.src, run, b);
+    Tainted decoded = join(parts, "");
     add_tok(lx, T_STR, escape_c(decoded), decoded.len());
 }
 
@@ -268,7 +283,8 @@ void lex_html(Lexer lx) {
     add_tok(lx, T_OP, "(", 0);
     lx.pos += 5;
     lx.tok_start = lx.pos;
-    Tainted markup = lx.src.slice(0, 0);
+    List<Tainted> parts = new List<Tainted>();
+    int run = lx.pos;
     List<int> holes_at = new List<int>();
     List<int> holes_end = new List<int>();
     while (true) {
@@ -280,14 +296,21 @@ void lex_html(Lexer lx) {
         if (c == '"') { break; }
         if (c == 1) {
             lex_error(lx, "control character in HTML literal");
+            push_run(parts, lx.src, run, lx.pos);
             lx.pos += 1;
+            run = lx.pos;
         } else if (c == '\\' && (peek_ch(lx, 1) == '"' || peek_ch(lx, 1) == '\\')) {
-            markup = markup + lx.src.slice(lx.pos + 1, lx.pos + 2);
+            // the escaped byte starts the next run
+            push_run(parts, lx.src, run, lx.pos);
+            run = lx.pos + 1;
             lx.pos += 2;
         } else if ((c == '{' && peek_ch(lx, 1) == '{') || (c == '}' && peek_ch(lx, 1) == '}')) {
-            markup = markup + lx.src.slice(lx.pos, lx.pos + 1);
+            // the first brace ends this run; the second is skipped
+            push_run(parts, lx.src, run, lx.pos + 1);
             lx.pos += 2;
+            run = lx.pos;
         } else if (c == '{') {
+            push_run(parts, lx.src, run, lx.pos);
             int depth = 1;
             int j = lx.pos + 1;
             while (j < lx.end && depth > 0) {
@@ -310,18 +333,22 @@ void lex_html(Lexer lx) {
                 lex_error(lx, "unclosed { in HTML literal");
                 return;
             }
-            markup = markup + char_str(1);
+            parts.push(lx.src.slice(0, 0) + char_str(1));
             holes_at.push(lx.pos + 1);
             holes_end.push(j);
             lx.pos = j + 1;
+            run = lx.pos;
         } else if (c == '}') {
             lex_error(lx, "unmatched } in HTML literal; write }} for a literal brace");
+            push_run(parts, lx.src, run, lx.pos);
             lx.pos += 1;
+            run = lx.pos;
         } else {
-            markup = markup + lx.src.slice(lx.pos, lx.pos + 1);
             lx.pos += 1;
         }
     }
+    push_run(parts, lx.src, run, lx.pos);
+    Tainted markup = join(parts, "");
     int close = lx.pos;
     add_tok(lx, T_STR, escape_c(markup), markup.len());
     for (int h = 0; h < holes_at.len(); h += 1) {
