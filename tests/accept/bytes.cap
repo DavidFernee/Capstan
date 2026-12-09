@@ -1,0 +1,139 @@
+// spec: types.bytes
+// Bytes is an immutable packed sequence of bytes that is not text, and ByteBuffer is the
+// growable one that freeze() turns into Bytes (sink types, decision S2, section 3.1). Every
+// result here is shown as numbers: nothing converts Bytes to text.
+const string MAGIC = "\0PNG";
+const Bytes HEADER = bytes("CAP" + "\0\n");
+struct Packet { Bytes body; int kind; }
+public struct Banner { Bytes text; }
+struct Box<T> { T v; }
+enum Result<T, E> { Ok(T value), Err(E error) }
+
+string show(Bytes b) {
+    List<string> parts = new List<string>();
+    for (int i = 0; i < b.len(); i += 1) { parts.push(int_to_str(b.at(i))); }
+    return "[" + join(parts, " ") + "]";
+}
+Bytes tagged(const string tag, Bytes body) {
+    ByteBuffer out = byte_buffer(8);
+    out.append(bytes(tag));
+    out.push(body.len());
+    out.append(body);
+    return out.freeze();
+}
+int sum(Bytes b) {
+    int total = 0;
+    for (int i = 0; i < b.len(); i += 1) { total += b.at(i); }
+    return total;
+}
+Result<Bytes, string> checked(List<int> values) {
+    Bytes? made = bytes_of_list(values);
+    if (let b = made) { return Result.Ok(b); }
+    return Result.Err("a value outside 0..255");
+}
+Result<Bytes, string> prefix(List<int> values) {
+    Bytes all = checked(values)?;
+    return Result.Ok(all.slice(0, 2));
+}
+
+int main() {
+    // from fixed text: the bytes of the literal as written, NUL and bytes above 127 included
+    Bytes magic = bytes(MAGIC);
+    println(show(magic));
+    println(show(bytes("")));
+    println(show(HEADER));
+    println(show(bytes("\0\t\\\"é")));
+    // from any text: a string computed at run time, untrusted input, encoded text
+    string word = "a";
+    for (int i = 0; i < 2; i += 1) { word = word + "b"; }
+    println(show(bytes_of_text(word)));
+    println(show(bytes_of_text(taint("in\0put"))));
+    println(show(bytes_of_text(escape_html("<b>"))));
+    // from numbers: all 256 values, and none when one is out of range
+    List<int> all = new List<int>();
+    for (int v = 0; v < 256; v += 1) { all.push(v); }
+    if (let every = bytes_of_list(all)) {
+        println(int_to_str(every.len()) + " " + int_to_str(sum(every)) + " " + int_to_str(every.at(0)) + " " + int_to_str(every.at(255)));
+    }
+    all.push(256);
+    if (let _b = bytes_of_list(all)) { println("unexpected"); } else { println("256 is not a byte"); }
+    List<int> neg = new List<int>();
+    neg.push(-1);
+    if (let _n = bytes_of_list(neg)) { println("unexpected"); } else { println("-1 is not a byte"); }
+    if (let none_at_all = bytes_of_list(new List<int>())) { println(int_to_str(none_at_all.len())); }
+    // len, at, slice, == and !=
+    Bytes png = magic.slice(1, 4);
+    println(show(png) + " " + int_to_str(png.len()));
+    println(show(magic.slice(4, 4)) + " " + show(magic.slice(0, 0)));
+    if (png == bytes("PNG")) { println("equal"); }
+    if (png != magic) { println("not equal"); }
+    if (!(png == bytes("PNg")) && png != bytes("PN") && bytes("") == magic.slice(2, 2)) { println("compared by content"); }
+    // a buffer: push, set, at, len, append, freeze
+    ByteBuffer buf = byte_buffer(0);
+    println(int_to_str(buf.len()));
+    for (int i = 0; i < 300; i += 1) { buf.push(i % 256); }
+    buf.set(0, 255);
+    buf.set(299, 7);
+    println(int_to_str(buf.len()) + " " + int_to_str(buf.at(0)) + " " + int_to_str(buf.at(255)) + " " + int_to_str(buf.at(256)) + " " + int_to_str(buf.at(299)));
+    buf.append(magic);
+    buf.append(bytes(""));
+    Bytes frozen = buf.freeze();
+    println(int_to_str(frozen.len()) + " " + int_to_str(sum(frozen)) + " " + show(frozen.slice(298, 304)));
+    // freeze() leaves the buffer empty, and the Bytes it gave does not change afterwards
+    println(int_to_str(buf.len()));
+    buf.push(1);
+    buf.push(2);
+    Bytes second = buf.freeze();
+    println(show(second) + " " + int_to_str(frozen.at(0)) + " " + int_to_str(frozen.len()));
+    // across the native runtime's chunk boundary: 10,000 bytes, changed on both sides of it
+    ByteBuffer big = byte_buffer(16);
+    for (int i = 0; i < 10000; i += 1) { big.push(i % 251); }
+    big.set(4095, 200);
+    big.set(4096, 201);
+    big.set(9999, 202);
+    println(int_to_str(big.at(4094)) + " " + int_to_str(big.at(4095)) + " " + int_to_str(big.at(4096)) + " " + int_to_str(big.at(4097)) + " " + int_to_str(big.at(9999)));
+    Bytes whole = big.freeze();
+    ByteBuffer joined = byte_buffer(1);
+    joined.push(9);
+    joined.append(whole);
+    joined.append(whole);
+    joined.push(9);
+    Bytes twice = joined.freeze();
+    println(int_to_str(whole.len()) + " " + int_to_str(sum(whole)) + " " + int_to_str(twice.len()) + " " + int_to_str(sum(twice)));
+    if (twice.slice(1, 10001) == whole && twice.slice(10001, 20001) == whole) { println("appended whole"); }
+    // Bytes in a struct, a list, a map, a generic, an optional, a Result and a closure
+    Packet p = new Packet{body: tagged("ID", png), kind: 3};
+    println(show(p.body) + " " + int_to_str(p.kind));
+    List<Bytes> frames = new List<Bytes>();
+    frames.push(png);
+    frames.push(p.body);
+    frames[0] = second;
+    println(show(frames[0]) + " " + int_to_str(frames[1].len()));
+    Map<Bytes> named = new Map<Bytes>();
+    named.set("png", png);
+    if (let found = named.get("png")) { println(show(found)); }
+    Box<Bytes> boxed = new Box<Bytes>{v: second};
+    Box<ByteBuffer> held = new Box<ByteBuffer>{v: byte_buffer(4)};
+    held.v.push(65);
+    println(show(boxed.v) + " " + int_to_str(held.v.len()));
+    fn(Bytes) -> int total = |Bytes b| -> int { return sum(b); };
+    println(int_to_str(total(png)));
+    // D1: a public struct holds Bytes the program itself wrote, built through a buffer too
+    ByteBuffer own = byte_buffer(4);
+    own.append(bytes("hi"));
+    own.push(33);
+    Banner banner = new Banner{text: own.freeze()};
+    println(show(banner.text));
+    List<int> three = new List<int>();
+    three.push(10); three.push(20); three.push(30);
+    match (prefix(three)) {
+        case Ok(b) { println(show(b)); }
+        case Err(why) { println(why); }
+    }
+    three.push(999);
+    match (prefix(three)) {
+        case Ok(_b) { println("unexpected"); }
+        case Err(why) { println(why); }
+    }
+    return 0;
+}
