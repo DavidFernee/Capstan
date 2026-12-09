@@ -1,6 +1,8 @@
 # Paths v0.1: a name is not a place
 
-**Status: design for review. Nothing in this document is implemented.** It is written against
+**Status: design accepted by David on 9 December 2026 (20:37 AEDT, in conversation), with decision D4
+changed to Unicode names; the decisions are recorded in section 7.1. Nothing in this document is
+implemented yet.** It is written against
 `main` at `2cf6ae08`. Coordination issue: [#1033](https://github.com/DavidFernee/Capstan/issues/1033).
 It follows the sink types ([SINK-TYPES-V0.1.md](SINK-TYPES-V0.1.md): step 3 "paths", step 6
 "`args()` returns `List<Tainted>`", decision S4) and uses the method of the CSV design
@@ -564,6 +566,25 @@ capability; network reach is decision S4's other half. Related, in I06: Q6 (5.4)
 | D6 | The operator's file is its parent directory and a name; a link as the last component is refused; no `File` capability in v0.1 (C10)? | Yes |
 | D7 | Staging: all six steps of section 5.3 in v0.6, with no release in which the string builtins and the new rule are both accepted (C19); and I05 freezes after step 6? | Yes. Steps 1 to 4 can merge as they are ready; 5 and 6 are the breaking ones |
 | D8 | The exact-name rule (C16): an operation fails with −24 where the file system would match a different spelling? It costs a check per operation on case-folding volumes and adds one host error | Yes; without it CWE-178 stays a property of the volume |
+
+### 7.1 Decisions (David, 9 December 2026)
+
+David accepted D1, D2, D3, D5, D6, D7 and D8 as recommended above, and decided D4 differently from
+this document's first draft: names are Unicode from v0.1, not the portable ASCII alphabet.
+
+| | Decision |
+|---|---|
+| D1 | Adopted. No file operation takes a string; `read_file`, the `write_*_file` family, `workspace_*` and string roots are removed. |
+| D2 | No literal root, even in `main`. This narrows the S4 approved earlier. |
+| D3 | `RelPath` and `PathName`. |
+| D4 | **Unicode names in v0.1.** A `PathName` is valid UTF-8 in Normalization Form C. A name that is not already NFC is refused, never changed, so the name the program holds is the name on disk. Refused code points: controls (Cc), format and bidirectional controls (Cf), surrogates, private use, unassigned, line and paragraph separators, and the separators, NUL and reserved device names as in C3. U+0020 is allowed inside a name, not as its first or last character; a name does not end with `.`. The tables come from one pinned version of the Unicode Character Database, generated into the C runtime, the native runtime and stage 0, with an agreement test across the three as the escapers have. The compiler runs the same validator on a whole literal. Where C3 and the rest of this document say "portable ASCII alphabet", this decision governs. Confusable characters (a Latin and a Cyrillic letter that look alike) are a display matter and are outside what a path type promises. |
+| D5 | The start directory is a root. |
+| D6 | An operator's file is its parent directory and a name; a link as the last component is refused; no `File` capability in v0.1. |
+| D7 | All six steps of section 5.3 in v0.6, with no release in which the string builtins and the new rule are both accepted; I05 freezes after step 6. |
+| D8 | The exact-name rule: an operation fails with −24 where the file system would match a different spelling. With D4 this rule is what makes Unicode names sound across volumes that fold case or normalise. |
+
+David also asked that the CWE atlas's claims for CWE-22, 23, 36, 73 and 367 be corrected now, before
+the implementation: section 1.2's reproducers show they are not prevented today.
 
 ## 8. Prior art
 
