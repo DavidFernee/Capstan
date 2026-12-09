@@ -1382,6 +1382,13 @@ if ! grep -q '^const bool K_LOG = true;' "$tmp/hollog/kernel.cap"; then
 elif out="$("$ROOT/bin/capstan" test "$tmp/hollog/replay_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
   ok "independent replay: logged proofs re-derived by a separate checker, tampered proofs rejected: $(tail -1 <<<"$out")"
 else bad "HOL replay" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
+# Names in the proof format: the serialiser must refuse a name the checker would not read back as
+# itself (empty, or with a space, a control byte or DEL), and still write ordinary names.
+if grep -q '^const bool K_LOG = true;' "$tmp/hollog/kernel.cap"; then
+  if out="$("$ROOT/bin/capstan" test "$tmp/hollog/replay_names_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
+    ok "proof format names: a name the checker would read back differently is refused by the serialiser, ordinary names replay: $(tail -1 <<<"$out")"
+  else bad "HOL replay (names in the proof format)" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
+fi
 # The checked-arithmetic theorems are large, so they replay in their own process.
 if grep -q '^const bool K_LOG = true;' "$tmp/hollog/kernel.cap"; then
   if out="$("$ROOT/bin/capstan" test "$tmp/hollog/replay_sval_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
