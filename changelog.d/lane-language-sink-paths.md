@@ -71,7 +71,7 @@
   `dir_write_csv` (.csv), `dir_write_log` (.log, .txt), and new `dir_write_json` (`JsonText`,
   .json) and `dir_write_c` (`CSource`, .c, .h); a fixed name that does not fit is refused at
   compile time, a validated one at run time with `HOST_FS_FORMAT_MISMATCH` (-25). New types
-  `CSource`, `JsonText` and `Bytes`, made only by `c_source()`, `json_text()` and `bytes_of()` in
+  `CSource`, `JsonText` and `Bytes`, made only by `c_source()`, `json_text()` and `file_bytes()` in
   the modules whose encoders define them (the compiler, Shroud's accessibility and PNG encoders,
   the native drivers, the formatter, the CCAM verification programs); none takes `Tainted`.
   `capstanc` writes C only to a name ending in `.c` or `.h`.

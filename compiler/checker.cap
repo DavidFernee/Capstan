@@ -2429,7 +2429,7 @@ bool fmt_constructor_allowed(string f, string file) {
     string p = normal_path(file);
     if (f == "c_source") { return path_in_dir(p, "compiler/"); }
     if (f == "json_text") { return path_ends(p, "lib/shroud/a11y.cap"); }
-    if (f == "bytes_of") {
+    if (f == "file_bytes") {
         return path_in_dir(p, "compiler/") || path_ends(p, "tools/native_driver.cap") || path_ends(p, "tools/native_aggregate_driver.cap")
             || path_ends(p, "tools/fmt.cap") || path_ends(p, "lib/shroud/png.cap") || path_in_dir(p, "verification/")
             || path_ends(p, "tests/unit/native_direct_elf_vectors.cap") || path_ends(p, "tests/unit/native_assurance_vectors.cap")
@@ -2546,7 +2546,7 @@ List<string> builtin_names() {
     b.push("host_directory"); b.push("host_start_directory"); b.push("host_temp_directory"); b.push("host_arg_directory");
     b.push("host_arg_parent"); b.push("arg_name"); b.push("dir_sub"); b.push("dir_read"); b.push("dir_write"); b.push("dir_create");
     b.push("dir_make"); b.push("dir_remove"); b.push("dir_write_html"); b.push("dir_write_log"); b.push("dir_write_csv"); b.push("dir_list"); b.push("dir_error");
-    b.push("dir_write_json"); b.push("dir_write_c"); b.push("c_source"); b.push("json_text"); b.push("bytes_of");
+    b.push("dir_write_json"); b.push("dir_write_c"); b.push("c_source"); b.push("json_text"); b.push("file_bytes");
     b.push("path_name"); b.push("path_parent"); b.push("dir_remove_dir");
     b.push("net_deadline_after"); b.push("net_deadline_left_ms");
     b.push("host_tcp"); b.push("host_tcp4"); b.push("tcp_connect"); b.push("tcp_send"); b.push("tcp_receive"); b.push("net_status");
@@ -2885,7 +2885,7 @@ Type check_call(Checker c, Node e) {
     // value with escape_json(); its PNG encoder, the native drivers, the formatter (which writes the
     // operator's own file back after checking that only whitespace changed) and the CCAM
     // verification programs make Bytes. A program outside these modules cannot make one.
-    if (f == "c_source" || f == "json_text" || f == "bytes_of") {
+    if (f == "c_source" || f == "json_text" || f == "file_bytes") {
         want_args(c, e, 0, 1, f);
         if (n == 1) {
             Type at = ty_of(e.kids[0]);
@@ -5886,7 +5886,7 @@ Type? builtin_result(string f) {
     if (f == "escape_csv") { return mk_type(TY_CSV); }
     if (f == "c_source") { return fmt_type("CSource"); }
     if (f == "json_text") { return fmt_type("JsonText"); }
-    if (f == "bytes_of") { return fmt_type("Bytes"); }
+    if (f == "file_bytes") { return fmt_type("Bytes"); }
     if (f == "wrapping_add" || f == "wrapping_sub" || f == "wrapping_mul" || f == "wrapping_shl") { return mk_type(TY_INT); }
     return none;
 }
