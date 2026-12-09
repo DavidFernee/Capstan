@@ -2,7 +2,7 @@
 # Capstan test suite.
 #
 #   tests/run.sh          standard run (about an hour and a half on four cores; CAPSTAN_SHARD=hol,
-#                         native or rest runs one of its three parts)
+#                         hol2, native, rest or rest2 runs one of its five parts)
 #   tests/run.sh --full   adds long fuzzing campaigns and the benchmark gate
 #
 # Sections:
@@ -61,12 +61,13 @@ ok()  { pass=$((pass+1)); printf '  pass  %s\n' "$1"; }
 bad() { fail=$((fail+1)); printf '  FAIL  %s: %s\n' "$1" "$2"; }
 section() { echo; echo "== $1"; }
 
-# Shards. CI runs the pull-request suite as three parallel jobs: CAPSTAN_SHARD=hol, native or rest.
+# Shards. CI runs the pull-request suite as five parallel jobs: CAPSTAN_SHARD=hol, hol2, native, rest
+# or rest2.
 # Together they are exactly the whole suite: every section is in one shard block (`if in_shard X`
 # ... `fi  # shard X`), which tests/unit/run_shards.py checks. The default, all, runs everything
 # (the nightly --full run, releases and local runs).
 SHARD="${CAPSTAN_SHARD:-all}"
-case "$SHARD" in all|hol|native|rest) ;; *) echo "CAPSTAN_SHARD must be all, hol, native or rest, not $SHARD" >&2; exit 2 ;; esac
+case "$SHARD" in all|hol|hol2|native|rest|rest2) ;; *) echo "CAPSTAN_SHARD must be all, hol, hol2, native, rest or rest2, not $SHARD" >&2; exit 2 ;; esac
 in_shard() { [[ "$SHARD" == all || "$SHARD" == "$1" ]]; }
 # Generated reports (docs/CONFORMANCE.md, docs/CWE-ATLAS.md, docs/CWE-CATALOGUE.md) are regenerated
 # by the merge train in its own mechanical commit, so pull requests leave them alone and never
@@ -82,6 +83,41 @@ doc_current() {   # doc_current file label generator-output
     echo "  defer $1 differs from the generator's output; the merge train regenerates it, and trains and main check it"
     git -C "$ROOT" checkout -q -- "$1"
   else bad "$2 documentation drift" "$(git -C "$ROOT" diff -- "$1" | head -40)"; fi
+}
+
+# The HOL libraries (shards hol and hol2). Each is an independent `capstan test` run (it re-proves
+# the libraries it imports), so they run in parallel, CAPSTAN_JOBS at a time (default: the number of
+# CPUs), the longest first. They are the longest part of the suite, so two shards share them:
+# hol_order lists every library once, the longest first, and hol_part 1 and hol_part 0 take
+# alternate lines of that list, so each library is in exactly one part whatever is added to
+# HOL_LIBS. CAPSTAN_SHARD=all runs them all at once, as before. tests/unit/run_shards.py checks
+# that shard hol runs and reports part 1 and shard hol2 part 0.
+HOL_LIBS=(rewrite:"rewriting (matching, instantiation, depth rewriting, beta)" classical:"classical logic (excluded middle derived from the choice axiom)" taut:"tautology checker" parse:"term parser with type inference" quant:"existential reasoning" nums:"natural numbers from the axiom of infinity: the Peano properties" arith:"arithmetic: addition and multiplication by recursion, their laws by induction" order:"order, predecessor and subtraction" pairs:"pairs: the product type, equality, FST and SND" div:"division with remainder, DIV and MOD" exp:"exponentiation and its laws" numeral:"binary numerals: 2 EXP 64 computed by proof" lemmas:"order lemmas, uniqueness of quotient and remainder" word:"64-bit words: modular addition and multiplication" wordlaws:"remainder laws; word addition and multiplication associate and distribute" wordcmp:"unsigned and signed word comparison" checked:"checked arithmetic: the overflow rules and their laws" int:"the integers: a new type of equivalence classes, its ring and order laws" sval:"signed values of words; checked +, - and * exact unless the true result is out of range" x64:"x86-64 add, sub and imul: OF is exactly overflow of the true result" arith_dp:"a proof-producing decision procedure for linear arithmetic over num" cap_sem:"the semantics of a Capstan subset: checked int expressions, assignment, if, while, return" x64cmp:"x86-64 cmp with setl/setle/sete is the true signed comparison" x64m:"an x86-64 machine model; the checked + - * blocks native code emits" compile_e:"the model compiler for expressions, with native.cap's templates" wordring:"group laws for 64-bit words" ce_correct:"correctness of the model compiler for every expression" fuel:"fuel monotonicity for statement execution" compile_s:"the model compiler for statements, with native.cap's templates" cs_correct:"correctness of the model compiler for every well-formed statement" fn_frame:"the function frame: prologue, epilogue and frame addresses" fn_correct:"correctness of the model compiler for a function" compile_c:"the model compiler with calls: stage 1's on every tree without calls" compile_sc:"the statement and function compilers with calls: stage 1's on every program without calls" call_frame:"calls on the machine model: the return slot survives the callee, and a call returns to the instruction after it" da:"definite assignment: an expression depends only on the variables it reads (callee locals start anywhere)" stack_budget:"the stack budget for calls: a callee entered below its caller's pushes has the rest of the budget" fn_ok:"the statements of theorems 4' to 6': the program in place (PROGAT), a callee's arguments (ARGST) and every function behaving as the semantics says (FNOK)" ce_calls:"theorem 4' with calls, case by case: the leaves (a literal, a variable read through the frame)" cap_calls:"the semantics with calls (stage 2): it agrees with stage 1 on every program without calls" manifest:"the key-theorem manifest: specification closures, same-named definitions told apart" list:"lists: NIL and CONS distinct, CONS injective, induction" listrec:"list recursion, LENGTH and APPEND" cond:"the conditional and pair surjectivity" tree:"binary trees: LEAF and NODE distinct and injective, induction" treerec:"recursion on binary trees" expr:"expressions over 64-bit words and their evaluator" stack:"a verified compiler from expressions to a stack machine" stackv:"the verified compiler with variables" stmt:"verified compilation of assignment programs over a store" regs:"a verified compiler to a register machine" ccam:"a model of the single-frame scalar fragment of CCAM v0.1: the step rule of every instruction, stopped machines stay stopped" ccam_lower:"cap_sem related to CCAM v0.1 (RFC D3): every integer expression, lowered as ccam_lowering.cap lowers it, is simulated step for step" bytes:"little-endian bytes: the eight bytes of a word decode to it" bits:"bits: ODD, BITW for bitwise operations on k-bit words, its bound, and evaluation on numerals" word32:"32-bit words: SHA-256's operations, their bounds, and evaluation on numerals" sha256_spec:"SHA-256's functions and constants as FIPS 180-4 defines them, evaluated on numerals" x64enc_eval:"#871: the in-logic encoding of the model compiler's code for the pinned artifact's function is exactly the 217 bytes the production compiler emitted")
+HOL_JOBS="${CAPSTAN_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)}"
+# macOS runners have 7 GB: at most two of the large libraries (~0.8 GB each, more on macOS) at once.
+[[ -z "${CAPSTAN_JOBS:-}" && "$(uname -s)" == Darwin && "$HOL_JOBS" -gt 2 ]] && HOL_JOBS=2
+HOL_FIRST=" x64enc_eval ccam_lower ce_calls fn_ok fn_correct cs_correct compile_sc compile_s ce_correct cap_calls compile_c da stack_budget call_frame fn_frame compile_e x64m "
+hol_order() { local lib n
+  for lib in "${HOL_LIBS[@]}"; do n="${lib%%:*}"; [[ "$HOL_FIRST" != *" $n "* ]] || echo "$n"; done
+  for lib in "${HOL_LIBS[@]}"; do n="${lib%%:*}"; [[ "$HOL_FIRST" == *" $n "* ]] || echo "$n"; done; }
+hol_part() { hol_order | awk -v part="$1" 'NR % 2 == part'; }   # hol_part 1: lines 1, 3, 5...; hol_part 0: lines 2, 4, 6...
+hol_run() {   # runs the libraries named on standard input
+  mkdir -p "$tmp/holpar"
+  xargs -P "$HOL_JOBS" -I{} bash -c 's=$SECONDS; "$1/bin/capstan" test "$1/lib/hol/$2_tests.cap" >"$3/$2.out" 2>&1; echo $? >"$3/$2.rc"; echo $((SECONDS-s)) >"$3/$2.secs"' _ "$ROOT" {} "$tmp/holpar"
+}
+hol_report() {   # hol_report part: one result per library of that part, in the order of HOL_LIBS, with the same pass condition as one at a time
+  local lib name what out part times=""
+  part=" $(hol_part "$1" | tr '\n' ' ')"
+  for lib in "${HOL_LIBS[@]}"; do
+    name="${lib%%:*}"; what="${lib#*:}"
+    [[ "$part" == *" $name "* ]] || continue
+    out="$(cat "$tmp/holpar/$name.out" 2>/dev/null)"
+    if [[ "$(cat "$tmp/holpar/$name.rc" 2>/dev/null)" == 0 ]] && grep -q ', 0 failed' <<<"$out"; then
+      ok "$what: $(tail -1 <<<"$out")"
+    else bad "HOL $name" "$(grep -E 'FAIL|error|Killed' <<<"$out" | head -5)"; fi
+    times="$times $name=$(cat "$tmp/holpar/$name.secs" 2>/dev/null || echo '?')"
+  done
+  echo "  time  HOL libraries, seconds each (for balancing the shards):$times"
 }
 
 [[ -x "$C" ]] || make -s -C "$ROOT" bootstrap
@@ -1256,25 +1292,10 @@ else bad "HOL kernel" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
 if out="$("$ROOT/bin/capstan" test "$ROOT/lib/hol/bool_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
   ok "basic logic (lib/hol/bool.cap) $(tail -1 <<<"$out"): derived rules, and a first theorem proved from scratch"
 else bad "HOL basic logic" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
-HOL_LIBS=(rewrite:"rewriting (matching, instantiation, depth rewriting, beta)" classical:"classical logic (excluded middle derived from the choice axiom)" taut:"tautology checker" parse:"term parser with type inference" quant:"existential reasoning" nums:"natural numbers from the axiom of infinity: the Peano properties" arith:"arithmetic: addition and multiplication by recursion, their laws by induction" order:"order, predecessor and subtraction" pairs:"pairs: the product type, equality, FST and SND" div:"division with remainder, DIV and MOD" exp:"exponentiation and its laws" numeral:"binary numerals: 2 EXP 64 computed by proof" lemmas:"order lemmas, uniqueness of quotient and remainder" word:"64-bit words: modular addition and multiplication" wordlaws:"remainder laws; word addition and multiplication associate and distribute" wordcmp:"unsigned and signed word comparison" checked:"checked arithmetic: the overflow rules and their laws" int:"the integers: a new type of equivalence classes, its ring and order laws" sval:"signed values of words; checked +, - and * exact unless the true result is out of range" x64:"x86-64 add, sub and imul: OF is exactly overflow of the true result" arith_dp:"a proof-producing decision procedure for linear arithmetic over num" cap_sem:"the semantics of a Capstan subset: checked int expressions, assignment, if, while, return" x64cmp:"x86-64 cmp with setl/setle/sete is the true signed comparison" x64m:"an x86-64 machine model; the checked + - * blocks native code emits" compile_e:"the model compiler for expressions, with native.cap's templates" wordring:"group laws for 64-bit words" ce_correct:"correctness of the model compiler for every expression" fuel:"fuel monotonicity for statement execution" compile_s:"the model compiler for statements, with native.cap's templates" cs_correct:"correctness of the model compiler for every well-formed statement" fn_frame:"the function frame: prologue, epilogue and frame addresses" fn_correct:"correctness of the model compiler for a function" compile_c:"the model compiler with calls: stage 1's on every tree without calls" compile_sc:"the statement and function compilers with calls: stage 1's on every program without calls" call_frame:"calls on the machine model: the return slot survives the callee, and a call returns to the instruction after it" da:"definite assignment: an expression depends only on the variables it reads (callee locals start anywhere)" stack_budget:"the stack budget for calls: a callee entered below its caller's pushes has the rest of the budget" fn_ok:"the statements of theorems 4' to 6': the program in place (PROGAT), a callee's arguments (ARGST) and every function behaving as the semantics says (FNOK)" ce_calls:"theorem 4' with calls, case by case: the leaves (a literal, a variable read through the frame)" cap_calls:"the semantics with calls (stage 2): it agrees with stage 1 on every program without calls" manifest:"the key-theorem manifest: specification closures, same-named definitions told apart" list:"lists: NIL and CONS distinct, CONS injective, induction" listrec:"list recursion, LENGTH and APPEND" cond:"the conditional and pair surjectivity" tree:"binary trees: LEAF and NODE distinct and injective, induction" treerec:"recursion on binary trees" expr:"expressions over 64-bit words and their evaluator" stack:"a verified compiler from expressions to a stack machine" stackv:"the verified compiler with variables" stmt:"verified compilation of assignment programs over a store" regs:"a verified compiler to a register machine" ccam:"a model of the single-frame scalar fragment of CCAM v0.1: the step rule of every instruction, stopped machines stay stopped" ccam_lower:"cap_sem related to CCAM v0.1 (RFC D3): every integer expression, lowered as ccam_lowering.cap lowers it, is simulated step for step" bytes:"little-endian bytes: the eight bytes of a word decode to it" bits:"bits: ODD, BITW for bitwise operations on k-bit words, its bound, and evaluation on numerals" word32:"32-bit words: SHA-256's operations, their bounds, and evaluation on numerals" sha256_spec:"SHA-256's functions and constants as FIPS 180-4 defines them, evaluated on numerals" x64enc_eval:"#871: the in-logic encoding of the model compiler's code for the pinned artifact's function is exactly the 217 bytes the production compiler emitted")
-# The libraries are independent `capstan test` runs (each re-proves the libraries it imports), so
-# they run in parallel, CAPSTAN_JOBS at a time (default: the number of CPUs), the longest first.
-# Results are reported in the order above, with the same pass condition as one at a time.
-HOL_JOBS="${CAPSTAN_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)}"
-# macOS runners have 7 GB: at most two of the large libraries (~0.8 GB each, more on macOS) at once.
-[[ -z "${CAPSTAN_JOBS:-}" && "$(uname -s)" == Darwin && "$HOL_JOBS" -gt 2 ]] && HOL_JOBS=2
-HOL_FIRST=" x64enc_eval ccam_lower ce_calls fn_ok fn_correct cs_correct compile_sc compile_s ce_correct cap_calls compile_c da stack_budget call_frame fn_frame compile_e x64m "
-mkdir -p "$tmp/holpar"
-{ for lib in "${HOL_LIBS[@]}"; do n="${lib%%:*}"; [[ "$HOL_FIRST" != *" $n "* ]] || echo "$n"; done
-  for lib in "${HOL_LIBS[@]}"; do n="${lib%%:*}"; [[ "$HOL_FIRST" == *" $n "* ]] || echo "$n"; done; } |
-  xargs -P "$HOL_JOBS" -I{} bash -c '"$1/bin/capstan" test "$1/lib/hol/$2_tests.cap" >"$3/$2.out" 2>&1; echo $? >"$3/$2.rc"' _ "$ROOT" {} "$tmp/holpar"
-for lib in "${HOL_LIBS[@]}"; do
-  name="${lib%%:*}"; what="${lib#*:}"
-  out="$(cat "$tmp/holpar/$name.out" 2>/dev/null)"
-  if [[ "$(cat "$tmp/holpar/$name.rc" 2>/dev/null)" == 0 ]] && grep -q ', 0 failed' <<<"$out"; then
-    ok "$what: $(tail -1 <<<"$out")"
-  else bad "HOL $name" "$(grep -E 'FAIL|error|Killed' <<<"$out" | head -5)"; fi
-done
+# This shard's libraries (with CAPSTAN_SHARD=all, every library, in one parallel batch; shard hol2
+# then reports the rest).
+if [[ "$SHARD" == all ]]; then hol_order | hol_run; else hol_part 1 | hol_run; fi
+hol_report 1
 # A theorem can come only from the kernel's rules: code outside lib/hol/kernel.cap cannot
 # construct a Thm, or read or change the fields of a Thm, HolTerm or HolType.
 mkdir -p "$tmp/hol"; cp "$ROOT/lib/hol/kernel.cap" "$tmp/hol/"
@@ -1308,6 +1329,22 @@ else
 fi
 if [[ -n "$kopen" ]]; then bad "HOL kernel" "internal functions callable from other files: $(sed -E 's/\(.*//; s/.* //' <<<"$kopen" | tr '\n' ' ')"; hfail=1; fi
 (( hfail )) || ok "theorems cannot be forged: constructing a Thm, reaching into a Thm, its proof record, a HolTerm or the raw term view, or calling one of the kernel's unchecked constructors is refused (CAP-PRIVATE), and only hol_ and raw_ functions leave the kernel"
+# Library-by-library replay seals every theorem a theory keeps; the sealing functions are
+# generated from the theory structs, so they must match them (and type-check).
+if $PY "$ROOT/tools/hol_seal_gen.py" "$ROOT" --check >"$tmp/sealgen.out" 2>&1 && "$C" check "$ROOT/lib/hol/seal_gen.cap" >>"$tmp/sealgen.out" 2>&1; then
+  ok "lib/hol/seal_gen.cap matches the theory structs (tools/hol_seal_gen.py) and type-checks"
+else bad "HOL replay" "$(head -3 "$tmp/sealgen.out")"; fi
+# The key-theorem manifest (RFC D4): the pinned closures are in generated form and the readers'
+# page is what they give. fn_correct's tests and the replay compare them with the theorems.
+if $PY "$ROOT/tools/hol_key_theorems.py" "$ROOT" --check >"$tmp/keythm.out" 2>&1; then
+  ok "the key-theorem manifest (docs/architecture/KEY-THEOREMS.md) matches the pinned closures (lib/hol/key_theorems.cap)"
+else bad "HOL key theorems" "$(head -3 "$tmp/keythm.out")"; fi
+
+fi  # shard hol
+if in_shard hol2; then  # shard hol2
+section "HOL proof libraries (the other half) and independent replay"
+[[ "$SHARD" == all ]] || hol_part 0 | hol_run
+hol_report 0
 # Independent replay: in a copy of lib/hol with proof logging on, proofs are written out
 # (lib/hol/serialise.cap) and re-derived by a checker that shares no code with the kernel
 # (lib/hol/replay.cap), which must also reject a tampered step and a wrong statement.
@@ -1324,16 +1361,6 @@ if grep -q '^const bool K_LOG = true;' "$tmp/hollog/kernel.cap"; then
     ok "independent replay: checked subtraction stated with true integers (and through it checked addition) re-derived by the separate checker"
   else bad "HOL replay (checked arithmetic)" "$(grep -E 'FAIL|error|Killed' <<<"$out" | head -5)"; fi
 fi
-# Library-by-library replay seals every theorem a theory keeps; the sealing functions are
-# generated from the theory structs, so they must match them (and type-check).
-if $PY "$ROOT/tools/hol_seal_gen.py" "$ROOT" --check >"$tmp/sealgen.out" 2>&1 && "$C" check "$ROOT/lib/hol/seal_gen.cap" >>"$tmp/sealgen.out" 2>&1; then
-  ok "lib/hol/seal_gen.cap matches the theory structs (tools/hol_seal_gen.py) and type-checks"
-else bad "HOL replay" "$(head -3 "$tmp/sealgen.out")"; fi
-# The key-theorem manifest (RFC D4): the pinned closures are in generated form and the readers'
-# page is what they give. fn_correct's tests and the replay compare them with the theorems.
-if $PY "$ROOT/tools/hol_key_theorems.py" "$ROOT" --check >"$tmp/keythm.out" 2>&1; then
-  ok "the key-theorem manifest (docs/architecture/KEY-THEOREMS.md) matches the pinned closures (lib/hol/key_theorems.cap)"
-else bad "HOL key theorems" "$(head -3 "$tmp/keythm.out")"; fi
 # The end-to-end slice (theorems 1 to 6), replayed library by library within its budget (RFC D5):
 # every theorem the theories keep is re-derived by the separate checker and sealed before the next
 # library's proofs begin. Long, so in the full run (nightly and for releases).
@@ -1348,7 +1375,7 @@ if (( FULL )) && grep -q '^const bool K_LOG = true;' "$tmp/hollog/kernel.cap"; t
   else bad "HOL replay (the CCAM v0.1 correspondence)" "$(head -6 <<<"$out")"; fi
 fi
 
-fi  # shard hol
+fi  # shard hol2
 if in_shard native; then  # shard native
 section "native backend: x86-64 executables with no C compiler, differential against the C backend"
 # compiler/native.cap. Each program is built by both backends; standard output,
@@ -1669,6 +1696,8 @@ PWN=""; [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]] && PWN="--native
 if out="$($PY "$ROOT/tests/crypto/password_schemes.py" "$ROOT" "$C" "$CC" "$tmp/pwschemes" $PWN 2>&1)"; then ok "$out"; else bad "password schemes" "$out"; fi
 if out="$($PY "$ROOT/tests/crypto/builtins_reference.py" "$C" "$CC" "$tmp/builtinsref" $PWN 2>&1)"; then ok "$out"; else bad "builtins against hashlib" "$out"; fi
 
+fi  # shard rest
+if in_shard rest2; then  # shard rest2
 section "Seachest: the cryptographic module's services, error state and boundary"
 if out="$($PY "$ROOT/tests/seachest/check.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "seachest" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/seachest_builtins_integrity.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "seachest builtins integrity: $out"; else bad "seachest builtins integrity" "$out"; fi
@@ -2073,6 +2102,6 @@ else
   bad "80-module research batch integration" "$out"
 fi
 
-fi  # shard rest
+fi  # shard rest2
 echo "$pass passed, $fail failed$([[ "$SHARD" != all ]] && echo " (shard $SHARD)")"
 [[ $fail -eq 0 ]]
