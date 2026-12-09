@@ -32,9 +32,9 @@ const int SEALED_EVENT_INTERVAL_MS = 1000;      // at most one event recorded pe
 
 // A security event: an unauthenticated datagram (dropped) or a refused authentic one
 // (association closed). Counted always; recorded at most once a second, and at most 64.
-struct SealedEvent { int at_ms; string kind; }
+export struct SealedEvent { int at_ms; string kind; }
 
-struct SealedUdp {
+export struct SealedUdp {
     UdpChannel channel;
     SeachestModule module;
     SeachestAeadKey send_key;
@@ -51,10 +51,10 @@ struct SealedUdp {
     List<SealedEvent> events;
 }
 
-enum SealedReceive { Message(Tainted text), Timeout, Closed(string reason) }
+export enum SealedReceive { Message(Tainted text), Timeout, Closed(string reason) }
 
 // An association over an open channel. initiator says which role this end sends as.
-SealedUdp sealed_udp(UdpChannel channel, SeachestModule module, SeachestAeadKey send_key, SeachestAeadKey receive_key, MonotonicClock clock, bool initiator) {
+export SealedUdp sealed_udp(UdpChannel channel, SeachestModule module, SeachestAeadKey send_key, SeachestAeadKey receive_key, MonotonicClock clock, bool initiator) {
     int role = 2;
     if (initiator) { role = 1; }
     return new SealedUdp{channel: channel, module: module, send_key: send_key, receive_key: receive_key, clock: clock,
@@ -62,11 +62,11 @@ SealedUdp sealed_udp(UdpChannel channel, SeachestModule module, SeachestAeadKey 
         last_event_ms: -SEALED_EVENT_INTERVAL_MS, events: new List<SealedEvent>()};
 }
 
-int sealed_unauthenticated(SealedUdp p) { return p.unauthenticated; }
-int sealed_refused(SealedUdp p) { return p.refused; }
-bool sealed_closed(SealedUdp p) { return p.closed; }
+export int sealed_unauthenticated(SealedUdp p) { return p.unauthenticated; }
+export int sealed_refused(SealedUdp p) { return p.refused; }
+export bool sealed_closed(SealedUdp p) { return p.closed; }
 string sealed_reason(SealedUdp p) { return p.reason; }
-List<SealedEvent> sealed_events(SealedUdp p) { return p.events; }
+export List<SealedEvent> sealed_events(SealedUdp p) { return p.events; }
 
 void sealed_event(SealedUdp p, string kind) {
     int now = clock_now_ms(p.clock);
@@ -85,7 +85,7 @@ void sealed_close(SealedUdp p, string reason) {
     }
 }
 
-List<int> sealed_header(int length, int sequence) {
+export List<int> sealed_header(int length, int sequence) {
     List<int> h = new List<int>();
     h.push(SEALED_VERSION);
     h.push(0);
@@ -107,7 +107,7 @@ List<int> sealed_aad(List<int> header, int role) {
 // Seal and send one message of 1..65,467 bytes: 0, or a negative HostError (the UDP
 // send's, or HOST_LIMIT_EXCEEDED for a bad size, or HOST_INVALID_CAPABILITY once closed,
 // or HOST_PROTOCOL_VIOLATION if Seachest refuses to seal).
-int sealed_send(SealedUdp p, string message, NetDeadline d) {
+export int sealed_send(SealedUdp p, string message, NetDeadline d) {
     if (p.closed) { return HOST_INVALID_CAPABILITY; }
     if (message.len() < 1 || message.len() > SEALED_MAX_MESSAGE) { return HOST_LIMIT_EXCEEDED; }
     List<int> header = sealed_header(message.len() + SEALED_OVERHEAD, p.next_send);
@@ -128,7 +128,7 @@ int sealed_send(SealedUdp p, string message, NetDeadline d) {
 // The next authentic message before the deadline. Datagrams that do not fit the header
 // grammar or fail authentication are dropped and counted, and the wait goes on; an
 // authentic datagram that repeats or goes back in sequence closes the association.
-SealedReceive sealed_receive(SealedUdp p, NetDeadline d) {
+export SealedReceive sealed_receive(SealedUdp p, NetDeadline d) {
     if (p.closed) { return SealedReceive.Closed(p.reason); }
     int expect_role = 1;
     if (p.role == 1) { expect_role = 2; }

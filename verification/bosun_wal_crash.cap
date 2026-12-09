@@ -19,53 +19,53 @@
 // validate physical page repair. Bounds limit both input and
 // the number of images examined; exhaustion is never reported as success.
 
-const int BW_WRITE_0 = 1;
-const int BW_WRITE_1 = 2;
-const int BW_COMMIT = 3;
-const int BW_FLUSH_STABLE = 4;
-const int BW_FLUSH_UNCERTAIN = 5;
-const int BW_PAGE_WRITE = 6;
-const int BW_CHECKPOINT = 7;
-const int BW_ACK = 8;
-const int BW_CRASH = 9;
-const int BW_ACCEPT = 0;
+export const int BW_WRITE_0 = 1;
+export const int BW_WRITE_1 = 2;
+export const int BW_COMMIT = 3;
+export const int BW_FLUSH_STABLE = 4;
+export const int BW_FLUSH_UNCERTAIN = 5;
+export const int BW_PAGE_WRITE = 6;
+export const int BW_CHECKPOINT = 7;
+export const int BW_ACK = 8;
+export const int BW_CRASH = 9;
+export const int BW_ACCEPT = 0;
 const int BW_REJECT = 1;
-const int BW_INCONCLUSIVE = 2;
-const int BW_INVALID = 3;
-const int BW_MAX_EVENTS = 64;
+export const int BW_INCONCLUSIVE = 2;
+export const int BW_INVALID = 3;
+export const int BW_MAX_EVENTS = 64;
 const int BW_MAX_RECORDS = 32;
-const int BW_MAX_IMAGES = 10000;
+export const int BW_MAX_IMAGES = 10000;
 
-struct BWEvent {
+export struct BWEvent {
     int kind;
     int value;
 }
 
-struct BWRecord {
+export struct BWRecord {
     int kind;
     int value;
 }
 
-struct BWRecovered {
+export struct BWRecovered {
     int value0;
     int value1;
     int commits;
 }
 
-struct BWImage {
+export struct BWImage {
     int complete;
     bool torn_tail;
     int page0;
     int page1;
 }
 
-struct BWResult {
+export struct BWResult {
     int status;
     int images;
 }
 
 // Only complete records are replayed. A torn tail and page contents are ignored.
-BWRecovered bw_recover(List<BWRecord> log, BWImage image) {
+export BWRecovered bw_recover(List<BWRecord> log, BWImage image) {
     int a = 0; int b = 0; int pending0 = 0; int pending1 = 0;
     int commits = 0;
     for (int i = 0; i < image.complete; i += 1) {
@@ -83,7 +83,7 @@ BWRecovered bw_recover(List<BWRecord> log, BWImage image) {
 
 // Independent oracle: each committed transaction occupies three records.
 // Checkpoint records are skipped; uncommitted suffixes have no visibility.
-bool bw_oracle(List<BWRecord> log, int complete, int acknowledged, BWRecovered got) {
+export bool bw_oracle(List<BWRecord> log, int complete, int acknowledged, BWRecovered got) {
     int expected0 = 0; int expected1 = 0; int commits = 0;
     int stage = 0; int first = 0; int second = 0;
     for (int i = 0; i < complete; i += 1) {
@@ -109,7 +109,7 @@ BWResult bw_result(int status, int images) {
     return new BWResult{status: status, images: images};
 }
 
-BWResult bw_explore(List<BWEvent> events, int budget) {
+export BWResult bw_explore(List<BWEvent> events, int budget) {
     if (events.len() > BW_MAX_EVENTS || budget < 1 || budget > BW_MAX_IMAGES) {
         return bw_result(BW_INVALID, 0);
     }

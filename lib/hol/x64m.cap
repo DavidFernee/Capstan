@@ -37,7 +37,7 @@
 
 import "x64cmp.cap";
 
-struct X64M {
+export struct X64M {
     X64Cmp xc;
     HolContext ctx;
     List<Thm> rw;
@@ -75,9 +75,9 @@ struct X64M {
     Thm? imul_block_trap;
 }
 
-HolTerm xm(X64M m, string s) { return atm(m.ctx, s); }
+export HolTerm xm(X64M m, string s) { return atm(m.ctx, s); }
 
-string su(int k) {
+export string su(int k) {
     string s = "0";
     for (int i = 0; i < k; i += 1) { s = "SUC (" + s + ")"; }
     return s;
@@ -101,9 +101,9 @@ List<HolType> xt2(HolType a, HolType b) {
     return l;
 }
 
-X64M x64_machine() { return x64_machine_from(x64_cmp()); }
+export X64M x64_machine() { return x64_machine_from(x64_cmp()); }
 
-X64M x64_machine_from(X64Cmp xc) {
+export X64M x64_machine_from(X64Cmp xc) {
     SvalTheory sv = xc.x.sv;
     HolContext ctx = ctx_with_vars(xc.ctx);
     ctx_add_const(ctx, ",", const_named(sv.cond.ctx, ","));
@@ -327,14 +327,14 @@ string xm_cmp(string R, string M, string a, string b, string nx) {
 }
 
 // |- l = r' from |- l = r, with r rewritten.
-Thm? xm_rhs(List<Thm> eqs, Thm? th) {
+export Thm? xm_rhs(List<Thm> eqs, Thm? th) {
     if (let c = concl_of(th)) {
         if (let r = rhs_of(c)) { return trans(th, rewrite_with(eqs, r)); }
     }
     return none;
 }
 
-List<Thm> xm_join(List<Thm> a, List<Thm> b) {
+export List<Thm> xm_join(List<Thm> a, List<Thm> b) {
     List<Thm> out = new List<Thm>();
     add_all(out, a);
     add_all(out, b);
@@ -490,7 +490,7 @@ bool xm_is_def_of(Thm t, Thm? d) {
 }
 
 // The step rule for the instruction named, instantiated, and discharged with |- code (PC s) = ins.
-Thm? xm_step_at(X64M m, string name, List<string> vars, List<HolTerm> vals, Thm? fetch) {
+export Thm? xm_step_at(X64M m, string name, List<string> vars, List<HolTerm> vals, Thm? fetch) {
     for (int i = 0; i < m.step_names.len(); i += 1) {
         if (m.step_names[i] == name) {
             Thm? r = int_inst(xm_names(vars), vals, m.steps[i]);
@@ -509,14 +509,14 @@ string xm_names(List<string> v) {
     return out;
 }
 
-List<string> xm_strs(string a, string b) {
+export List<string> xm_strs(string a, string b) {
     List<string> l = new List<string>();
     if (a.len() > 0) { l.push(a); }
     if (b.len() > 0) { l.push(b); }
     return l;
 }
 
-List<HolTerm> xm_tms(HolTerm a, HolTerm? b) {
+export List<HolTerm> xm_tms(HolTerm a, HolTerm? b) {
     List<HolTerm> l = new List<HolTerm>();
     l.push(a);
     if (let x = b) { l.push(x); }
@@ -551,15 +551,15 @@ void xm_push_pop(X64M m) {
     }
 }
 
-HolTerm? mk_comb_opt(HolTerm? f, HolTerm x) { return mk_comb(f, x); }
+export HolTerm? mk_comb_opt(HolTerm? f, HolTerm x) { return mk_comb(f, x); }
 
 // |- UPD r v rf k = rf k for k the given term, from |- ~(k = r).
-Thm? xm_inst_upd_other(X64M m, string k, string r, HolTerm ne) {
+export Thm? xm_inst_upd_other(X64M m, string k, string r, HolTerm ne) {
     Thm? u = spec_all(m.xc.x.upd_other);
     return gen(xm(m, "v"), gen(xm(m, "rf"), mp(int_inst("r k", int_tms(m.ctx, r + "; " + k), u), hol_assume(ne))));
 }
 
-Thm? xm_rw_opt(List<Thm> eqs, HolTerm? t) {
+export Thm? xm_rw_opt(List<Thm> eqs, HolTerm? t) {
     if (let x = t) { return rewrite_with(eqs, x); }
     return none;
 }

@@ -45,14 +45,14 @@ const int RC = 5;
 const int AP = 6;
 const int LM = 7;
 
-struct TyNode {
+export struct TyNode {
     int k;
     string name;
     List<int> args;
     int entry;
 }
 
-struct TmNode {
+export struct TmNode {
     int k;
     string name;
     int ty;
@@ -64,17 +64,17 @@ struct TmNode {
     int bty;
 }
 
-struct RThm {
+export struct RThm {
     List<int> hyps;
     int concl;
 }
 
-struct DefEntry {
+export struct DefEntry {
     string name;
     int body;
 }
 
-struct TyEntry {
+export struct TyEntry {
     string name;
     string absn;
     string repn;
@@ -83,7 +83,7 @@ struct TyEntry {
     List<string> params;
 }
 
-struct Replay {
+export struct Replay {
     List<TyNode> tyn;
     Map<int> tyk;
     List<TmNode> tmn;
@@ -110,7 +110,7 @@ struct Replay {
     int ind_ty;
 }
 
-Replay replay_new() {
+export Replay replay_new() {
     Replay rp = new Replay{tyn: new List<TyNode>(), tyk: new Map<int>(), tmn: new List<TmNode>(), tmk: new Map<int>(), defs: new List<DefEntry>(), tys: new List<TyEntry>(), thms: new List<RThm>(), file_ty: new List<int>(), file_tm: new List<int>(), file_def: new List<int>(), file_tyent: new List<int>(), certs: new Map<int>(), cert_thms: new List<RThm>(), store: none, imported: new Map<int>(), final_thm: 0, bool_ty: 0, ind_ty: 0};
     // node 0 of each table is a placeholder, so 0 can mean "none"
     rp.tyn.push(new TyNode{k: -1, name: "", args: new List<int>(), entry: 0});
@@ -143,9 +143,9 @@ int ty_fun(Replay rp, int a, int b) {
 
 bool is_fun(Replay rp, int t) { return rp.tyn[t].k == TF; }
 
-int dom(Replay rp, int t) { return rp.tyn[t].args[0]; }
+export int dom(Replay rp, int t) { return rp.tyn[t].args[0]; }
 
-int rng(Replay rp, int t) { return rp.tyn[t].args[1]; }
+export int rng(Replay rp, int t) { return rp.tyn[t].args[1]; }
 
 int ty_subst(Replay rp, List<string> names, List<int> tys, int t) {
     TyNode n = rp.tyn[t];
@@ -206,10 +206,10 @@ int tm_ty(Replay rp, int t) { return rp.tmn[t].ty; }
 
 int free_var(Replay rp, string name, int ty) { return mk_tm(rp, FV, name, ty, 0, 0, 0, 0, 0); }
 
-int bound(Replay rp, int idx, int ty) { return mk_tm(rp, BV, "", ty, idx, 0, 0, 0, 0); }
+export int bound(Replay rp, int idx, int ty) { return mk_tm(rp, BV, "", ty, idx, 0, 0, 0, 0); }
 
 // f x, if f's type is a function type with x's type as its domain; 0 otherwise.
-int ap(Replay rp, int f, int x) {
+export int ap(Replay rp, int f, int x) {
     if (f == 0 || x == 0) { return 0; }
     int ft = tm_ty(rp, f);
     if (!is_fun(rp, ft) || dom(rp, ft) != tm_ty(rp, x)) { return 0; }
@@ -241,7 +241,7 @@ int abstract(Replay rp, int t, int v, int depth, Map<int> memo) {
 }
 
 // \v. body, for a free variable v
-int lam(Replay rp, int v, int body) {
+export int lam(Replay rp, int v, int body) {
     if (v == 0 || body == 0 || rp.tmn[v].k != FV) { return 0; }
     return lam_raw(rp, tm_ty(rp, v), abstract(rp, body, v, 0, new Map<int>()));
 }
@@ -287,7 +287,7 @@ bool has_free(Replay rp, int t, Map<bool> memo) {
 }
 
 // Loose bound variables: whether t has a bound index at or above depth.
-bool loose(Replay rp, int t, int depth, Map<bool> memo) {
+export bool loose(Replay rp, int t, int depth, Map<bool> memo) {
     TmNode n = rp.tmn[t];
     if (n.k == BV) { return n.idx >= depth; }
     if (n.k != AP && n.k != LM) { return false; }
@@ -345,13 +345,13 @@ int tm_inst(Replay rp, List<int> vars, List<int> terms, int t, Map<int> memo) {
 
 int eq_const(Replay rp, int a) { return mk_tm(rp, PC, "=", ty_fun(rp, a, ty_fun(rp, a, rp.bool_ty)), 0, 0, 0, 0, 0); }
 
-int mk_eq(Replay rp, int a, int b) {
+export int mk_eq(Replay rp, int a, int b) {
     if (a == 0 || b == 0 || tm_ty(rp, a) != tm_ty(rp, b)) { return 0; }
     return ap(rp, ap(rp, eq_const(rp, tm_ty(rp, a)), a), b);
 }
 
 // The two sides of an equation, or 0 0.
-List<int> dest_eq(Replay rp, int t) {
+export List<int> dest_eq(Replay rp, int t) {
     List<int> out = new List<int>();
     TmNode n = rp.tmn[t];
     if (n.k == AP) {
@@ -513,7 +513,7 @@ int entry_ty(Replay rp, int k) {
     return mk_ty(rp, TD, te.name, args, k);
 }
 
-RThm? step(Replay rp, int rule, RThm? p1, RThm? p2, List<string> args) {
+export RThm? step(Replay rp, int rule, RThm? p1, RThm? p2, List<string> args) {
     List<int> none_h = new List<int>();
     if ((rule == 1 || rule == 5 || rule == 6 || rule == 14) && args.len() == 1) {
         int t = file_term(rp, args[0]);
@@ -676,7 +676,7 @@ RThm? step(Replay rp, int rule, RThm? p1, RThm? p2, List<string> args) {
 
 // ---- reading a proof ---------------------------------------------------------------------------
 
-List<string> fields(string line) {
+export List<string> fields(string line) {
     List<string> out = new List<string>();
     int start = 0;
     for (int i = 0; i <= line.len(); i += 1) {
@@ -862,14 +862,14 @@ int read_term_node(Replay rp, List<string> f) {
     return 0;
 }
 
-string at_line(int li, string why) { return "line " + int_to_str(li + 1) + ": " + why; }
+export string at_line(int li, string why) { return "line " + int_to_str(li + 1) + ": " + why; }
 
 // Check a serialised proof; "ok" or the reason it was rejected.
-string replay_check(List<string> lines) { return replay_cert(replay_new(), lines, ""); }
+export string replay_check(List<string> lines) { return replay_cert(replay_new(), lines, ""); }
 
 // Check a serialised proof with this checker, which keeps the certificates it has checked;
 // if it is accepted and name is not empty, record its theorem under name. "ok" or the reason.
-string replay_cert(Replay st, List<string> lines, string name) { return replay_cert_keep(st, lines, name, new List<int>(), new List<string>()); }
+export string replay_cert(Replay st, List<string> lines, string name) { return replay_cert_keep(st, lines, name, new List<int>(), new List<string>()); }
 
 // Record a checked theorem under name in the store; "ok", or the reason if name was already
 // checked with another statement.
@@ -887,7 +887,7 @@ string keep_thm(Replay st, Replay rp, RThm th, string name, Map<int> memo) {
 
 // replay_cert(), also recording the theorems of steps keep[i] under keep_names[i], so that later
 // certificates may use those steps by reference (a sealed sub-proof).
-string replay_cert_keep(Replay st, List<string> lines, string name, List<int> keep, List<string> keep_names) {
+export string replay_cert_keep(Replay st, List<string> lines, string name, List<int> keep, List<string> keep_names) {
     Replay rp = replay_new();
     rp.store = st;
     copy_entries(st, rp, 0, 0, rp.imported);

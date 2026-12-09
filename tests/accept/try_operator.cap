@@ -1,0 +1,40 @@
+// spec: decl.try decl.generic
+// Result and ?: an Err returned from the enclosing function, an Ok value used in place, in
+// declarations, assignments, compound assignments, conditions, returns and expression statements.
+enum Result<T, E> { Ok(T value), Err(E error) }
+
+Result<int, string> digit(int c) {
+    if (c >= '0' && c <= '9') { return Result.Ok(c - '0'); }
+    return Result.Err("not a digit: " + char_str(c));
+}
+
+Result<int, string> two_digits(int a, int b) {
+    int hi = digit(a)?;
+    int lo = digit(b)?;
+    return Result.Ok(hi * 10 + lo);
+}
+
+Result<int, string> sum3(int a, int b, int c) {
+    int total = 0;
+    total = digit(a)?;
+    total += digit(b)?;
+    digit(c)?;
+    if (digit(c)? > 5) { return Result.Ok(total + 100); }
+    return Result.Ok(total + digit(c)?);
+}
+
+void show(Result<int, string> r) {
+    match (r) {
+        case Ok(v) { println("ok " + int_to_str(v)); }
+        case Err(e) { println("err " + e); }
+    }
+}
+
+int main() {
+    show(two_digits('4', '2'));
+    show(two_digits('4', 'x'));
+    show(sum3('1', '2', '3'));
+    show(sum3('1', '2', '9'));
+    show(sum3('1', '?', '9'));
+    return 0;
+}

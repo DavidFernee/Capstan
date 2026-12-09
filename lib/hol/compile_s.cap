@@ -16,7 +16,7 @@
 import "ce_correct.cap";
 import "fuel.cap";
 
-struct CompileS {
+export struct CompileS {
     CeCorrect k;
     CompileE c;
     HolContext ctx;
@@ -48,14 +48,14 @@ struct CompileS {
     Thm? store_ok;
 }
 
-HolTerm cst(CompileS x, string s) { return atm(x.ctx, s); }
+export HolTerm cst(CompileS x, string s) { return atm(x.ctx, s); }
 
-string cs_nil() { return "(COND T NIL (CONS I_PANIC NIL))"; }
+export string cs_nil() { return "(COND T NIL (CONS I_PANIC NIL))"; }
 
-CompileS compile_s() { return compile_s_from(ce_correct()); }
+export CompileS compile_s() { return compile_s_from(ce_correct()); }
 
 // From already-proved expression correctness (so a replay harness can check and seal it first).
-CompileS compile_s_from(CeCorrect k) {
+export CompileS compile_s_from(CeCorrect k) {
     CompileE c = k.c;
     CompileS x = new CompileS{k: k, c: c, ctx: c.ctx, dp: k.dp, fu: fuel_from(c.cs), rw: new List<Thm>(), csx_spec: none, oks_spec: none, tree_cases: none, cs_skip: none, cs_assign: none, cs_seq: none, cs_if: none, cs_while: none, cs_return: none, oks_skip: none, oks_assign: none, oks_seq: none, oks_if: none, oks_while: none, oks_return: none, neg_inj: none, slot_inj: none, mfr_def: none, mfr_refl: none, mfr_trans: none, tj_ok: none, jmp_ok: none, store_ok: none};
     HolType num = hol_type_of(cst(x, "0"));
@@ -262,7 +262,7 @@ void cs_segs(CompileS x) {
 // t and nv slots at index k: the prologue (fn_frame.cap), the body, mov rax, 0 and the epilogue.
 // Defined here so that theorem 6 (fn_correct.cap) and translation validation (tools/e2e_model.cap)
 // use the one definition.
-Thm? fnc_define(HolContext ctx) {
+export Thm? fnc_define(HolContext ctx) {
     string k8 = "k";
     for (int i = 0; i < 8; i += 1) { k8 = "SUC (" + k8 + ")"; }
     k8 = "(" + k8 + ")";

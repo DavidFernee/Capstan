@@ -10,17 +10,17 @@
 // that needs a key takes it as an optional and refuses when it is absent, so no key is ever
 // derived from an unset or default value (P5.11; the 2026 uninitialised-chain-key attack).
 
-const int ALDIS_SK_LEN = 48;       // SK and every root and chain key: the SHA-384 size
-const int ALDIS_DH_LEN = 48;       // one elliptic-curve contribution (aldis_agree's output)
-const int ALDIS_SS_LEN = 32;       // the ML-KEM-1024 contribution
+export const int ALDIS_SK_LEN = 48;       // SK and every root and chain key: the SHA-384 size
+export const int ALDIS_DH_LEN = 48;       // one elliptic-curve contribution (aldis_agree's output)
+export const int ALDIS_SS_LEN = 32;       // the ML-KEM-1024 contribution
 
-const string ALDIS_LABEL_P4 = "Aldis-v1-P4";
+export const string ALDIS_LABEL_P4 = "Aldis-v1-P4";
 const string ALDIS_LABEL_P4_SK = "Aldis-v1-P4-SK";
 const string ALDIS_LABEL_P5_MK = "Aldis-v1-P5-MK";
 const string ALDIS_LABEL_P5_CK = "Aldis-v1-P5-CK";
 
 // SHA-384 of a transcript (or any public encoding).
-AldisBytes aldis_sha384(SeachestModule m, List<int> data) {
+export AldisBytes aldis_sha384(SeachestModule m, List<int> data) {
     match (seachest_digest(m, SEACHEST_SHA384, data)) {
         case Ok(d, _approved) { return AldisBytes.Ok(d); }
         case Error(why) { return AldisBytes.Error("SHA-384 refused: " + why); }
@@ -47,7 +47,7 @@ AldisBytes aldis_hmac384(SeachestModule m, List<int> key, List<int> msg) {
 }
 
 // HKDF-SHA-384(salt, ikm, info), length bytes.
-AldisBytes aldis_hkdf384(SeachestModule m, List<int> ikm, List<int> salt, List<int> info, int length) {
+export AldisBytes aldis_hkdf384(SeachestModule m, List<int> ikm, List<int> salt, List<int> info, int length) {
     match (seachest_hkdf(m, SEACHEST_SHA384, ikm, salt, info, length)) {
         case Ok(out, _approved) { return AldisBytes.Ok(out); }
         case Error(why) { return AldisBytes.Error("HKDF-SHA-384 refused: " + why); }
@@ -62,7 +62,7 @@ AldisBytes aldis_hkdf384(SeachestModule m, List<int> ikm, List<int> salt, List<i
 // transcript records that absence, so the shorter input cannot be confused with another
 // (lib/aldis/README.md, decision A3). ss, the ML-KEM contribution, is required: without it
 // there is no session key (P4.8, fail closed).
-AldisBytes aldis_p4_kdf(SeachestModule m, List<int> dh1, List<int> dh2, List<int> dh3, List<int>? dh4, List<int>? ss, List<int> th) {
+export AldisBytes aldis_p4_kdf(SeachestModule m, List<int> dh1, List<int> dh2, List<int> dh3, List<int>? dh4, List<int>? ss, List<int> th) {
     if (dh1.len() != ALDIS_DH_LEN || dh2.len() != ALDIS_DH_LEN || dh3.len() != ALDIS_DH_LEN) {
         return AldisBytes.Error("P4: an elliptic-curve contribution has the wrong length");
     }
@@ -96,9 +96,9 @@ AldisBytes aldis_p4_kdf(SeachestModule m, List<int> dh1, List<int> dh2, List<int
 // SND the message key.
 //   MK  = HMAC-SHA384(CK, 0x01 || "Aldis-v1-P5-MK")
 //   CK' = HMAC-SHA384(CK, 0x02 || "Aldis-v1-P5-CK")
-enum AldisStep { Ok(List<int> next, List<int> mk), Error(string reason) }
+export enum AldisStep { Ok(List<int> next, List<int> mk), Error(string reason) }
 
-AldisStep aldis_chain_step(SeachestModule m, List<int>? ck) {
+export AldisStep aldis_chain_step(SeachestModule m, List<int>? ck) {
     if (let c = ck) {
         if (c.len() != ALDIS_SK_LEN) { return AldisStep.Error("P5: a chain key has the wrong length"); }
         List<int> mk_in = new List<int>();
@@ -125,9 +125,9 @@ AldisStep aldis_chain_step(SeachestModule m, List<int>? ck) {
 
 // chain G n c: the n message keys, in order, and the chain key after them. The intermediate
 // chain keys are wiped as soon as the next one exists.
-enum AldisChain { Ok(List<List<int>> mks, List<int> ck), Error(string reason) }
+export enum AldisChain { Ok(List<List<int>> mks, List<int> ck), Error(string reason) }
 
-AldisChain aldis_chain(SeachestModule m, int n, List<int>? ck) {
+export AldisChain aldis_chain(SeachestModule m, int n, List<int>? ck) {
     if (n < 0) { return AldisChain.Error("P5: a negative chain length"); }
     if (let c0 = ck) {
         List<List<int>> mks = new List<List<int>>();

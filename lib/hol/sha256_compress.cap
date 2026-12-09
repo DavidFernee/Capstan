@@ -40,7 +40,7 @@
 
 import "sha256_spec.cap";
 
-struct Sha256Compress {
+export struct Sha256Compress {
     Sha256Spec sp;
     HolContext ctx;
     ArithDP dp;
@@ -77,12 +77,12 @@ struct Sha256Compress {
 }
 
 // f x, or a placeholder no rule matches when the types do not fit.
-HolTerm sha_ap(HolTerm f, HolTerm x) {
+export HolTerm sha_ap(HolTerm f, HolTerm x) {
     if (let t = hol_mk_comb(f, x)) { return t; }
     return hol_mk_var("<ill-typed application>", hol_ty_bool());
 }
 
-HolTerm sha_konst(HolContext ctx, string name) {
+export HolTerm sha_konst(HolContext ctx, string name) {
     if (let c = const_named(ctx, name)) { return c; }
     return hol_mk_var("<no constant " + name + ">", hol_ty_bool());
 }
@@ -110,7 +110,7 @@ string sha_w_sum(string sched) {
     return "ADD32 (ADD32 (ADD32 (SSIG1 (" + sched + " (14 + n))) (" + sched + " (9 + n))) (SSIG0 (" + sched + " (1 + n)))) (" + sched + " n)";
 }
 
-Sha256Compress sha256_compress() { return sha256_compress_from(sha256_spec()); }
+export Sha256Compress sha256_compress() { return sha256_compress_from(sha256_spec()); }
 
 Sha256Compress sha256_compress_from(Sha256Spec sp) {
     Word32 w = sp.w;
@@ -327,14 +327,14 @@ Thm? sha_tuple_cong(HolTerm t, List<Thm> comps, int at) {
 
 // The block whose sixteen words are vs, as a term: a trie on the index's low four bits, like
 // the tables of constants (sha_table).
-HolTerm sha_block(Sha256Compress c, List<int> vs) {
+export HolTerm sha_block(Sha256Compress c, List<int> vs) {
     if (vs.len() != 16) { return hol_mk_var("<a block is 16 words>", hol_ty_bool()); }
     return atm(c.ctx, sha_table(vs, 4));
 }
 
 // |- m i = v for the block m = sha_block(c, vs) and i below 16: beta, then the trie walked
 // with ODD and DIV 2 on the index, as sha_const walks the tables.
-Ev sha_block_word(Sha256Compress c, HolTerm m, List<int> vs, int i) {
+export Ev sha_block_word(Sha256Compress c, HolTerm m, List<int> vs, int i) {
     Word32 w = c.sp.w;
     BitsTheory bt = w.bt;
     HolTerm it = num_tm(c.ctx, i);
@@ -374,7 +374,7 @@ List<Ev> sha_evs3(Ev a, Ev b, Ev c) {
 
 // The message schedule of a block: entry t is W256 m t with its value and
 // |- W256 m t = v (t a numeral), for t from 0 to count - 1 (count at most 64).
-List<Ev> sha_schedule(Sha256Compress c, HolTerm m, List<int> vs, int count) {
+export List<Ev> sha_schedule(Sha256Compress c, HolTerm m, List<int> vs, int count) {
     Word32 w = c.sp.w;
     HolTerm wm = sha_ap(sha_konst(c.ctx, "W256"), m);
     List<Ev> out = new List<Ev>();
@@ -414,13 +414,13 @@ Ev sha_word_at(Sha256Compress c, HolTerm wm, HolTerm ix, Ev known) {
 }
 
 // The working variables after some rounds: |- ROUNDS256 n m s0 = (a, ..., h), all numerals.
-struct ShaState {
+export struct ShaState {
     List<int> v;
     Thm? th;
 }
 
 // The tuple of eight numerals.
-HolTerm sha_tuple(Sha256Compress c, List<int> v) {
+export HolTerm sha_tuple(Sha256Compress c, List<int> v) {
     if (v.len() != 8) { return hol_mk_var("<a state is 8 words>", hol_ty_bool()); }
     string s = "";
     for (int j = 0; j < 8; j += 1) {
@@ -432,7 +432,7 @@ HolTerm sha_tuple(Sha256Compress c, List<int> v) {
 
 // `count` rounds (at most 64) from the working variables s0, on the block m whose schedule
 // is sched: |- ROUNDS256 count m s0 = the working variables after them.
-ShaState sha_rounds(Sha256Compress c, HolTerm m, List<Ev> sched, List<int> s0, int count) {
+export ShaState sha_rounds(Sha256Compress c, HolTerm m, List<Ev> sched, List<int> s0, int count) {
     Word32 w = c.sp.w;
     HolTerm suc = sha_konst(c.ctx, "SUC");
     HolTerm rounds = sha_konst(c.ctx, "ROUNDS256");
@@ -506,7 +506,7 @@ ShaState sha_rounds(Sha256Compress c, HolTerm m, List<Ev> sched, List<int> s0, i
 
 // One compression: |- COMPRESS256 m s0 = (the next hash value), for the block m with words
 // vs (m = sha_block(c, vs)) and the hash value s0, eight numerals.
-ShaState sha_compress(Sha256Compress c, HolTerm m, List<int> vs, List<int> s0) {
+export ShaState sha_compress(Sha256Compress c, HolTerm m, List<int> vs, List<int> s0) {
     Word32 w = c.sp.w;
     List<int> out = new List<int>();
     if (s0.len() != 8 || vs.len() != 16) { return new ShaState{v: out, th: none}; }
@@ -526,7 +526,7 @@ ShaState sha_compress(Sha256Compress c, HolTerm m, List<int> vs, List<int> s0) {
 }
 
 // The first compression of a message: |- COMPRESS256 m IV256 = (the next hash value).
-ShaState sha_compress_iv(Sha256Compress c, HolTerm m, List<int> vs) {
+export ShaState sha_compress_iv(Sha256Compress c, HolTerm m, List<int> vs) {
     ShaState r = sha_compress(c, m, vs, sha256_h_values());
     HolTerm cm = sha_ap(sha_konst(c.ctx, "COMPRESS256"), m);
     return new ShaState{v: r.v, th: trans(ap_term(cm, c.iv_value), r.th)};

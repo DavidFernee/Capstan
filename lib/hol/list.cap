@@ -14,7 +14,7 @@
 
 import "div.cap";
 
-struct ListTheory {
+export struct ListTheory {
     DivTheory dt;
     HolContext ctx;
     Thm? ex_false;
@@ -32,7 +32,7 @@ struct ListTheory {
 }
 
 // The position-k function of CONS h l, beta-reduced.
-string ck(string h, string l, string k) {
+export string ck(string h, string l, string k) {
     return "(\\x. ((" + k + " = 0) /\\ (x = " + h + ")) \\/ (?j. (" + k + " = SUC j) /\\ REP_list " + l + " j x))";
 }
 
@@ -45,7 +45,7 @@ string is_list_pred() {
 }
 
 // |- lam t (beta-reduced), from |- s = t and |- lam s (beta-reduced).
-Thm? subst_at(HolTerm? lam, Thm? eq, Thm? th) {
+export Thm? subst_at(HolTerm? lam, Thm? eq, Thm? th) {
     if (let p = lam) {
         if (let e = eq) {
             if (let s = lhs_of(hol_concl(e))) {
@@ -61,19 +61,19 @@ Thm? subst_at(HolTerm? lam, Thm? eq, Thm? th) {
     return none;
 }
 
-Thm? beta_norm_opt(HolTerm? t) {
+export Thm? beta_norm_opt(HolTerm? t) {
     if (let x = t) { return beta_norm(x); }
     return none;
 }
 
 // |- (\v. body) = (\v. body'), from |- body = body'.
-Thm? abs_th(HolTerm v, Thm? th) {
+export Thm? abs_th(HolTerm v, Thm? th) {
     if (let t = th) { return hol_abs_rule(v, t); }
     return none;
 }
 
 // |- Q k for every k, from |- Q 0 and |- Q (SUC i) (with i free), where lam is \k. Q k.
-Thm? by_num_cases(DivTheory dt, HolContext ctx, HolTerm lam, HolTerm k, HolTerm i, Thm? q0, Thm? qs) {
+export Thm? by_num_cases(DivTheory dt, HolContext ctx, HolTerm lam, HolTerm k, HolTerm i, Thm? q0, Thm? qs) {
     HolTerm k0 = atm(ctx, "k = 0");
     HolTerm ks = atm(ctx, "k = SUC i");
     Thm? c0 = subst_at(lam, sym(hol_assume(k0)), q0);
@@ -81,10 +81,10 @@ Thm? by_num_cases(DivTheory dt, HolContext ctx, HolTerm lam, HolTerm k, HolTerm 
     return gen(k, disj_cases(spec(k, dt.num_cases), c0, cs));
 }
 
-ListTheory list_theory() { return list_theory_from(div_theory()); }
+export ListTheory list_theory() { return list_theory_from(div_theory()); }
 
 // Lists over an existing number theory, so that one number type serves every library.
-ListTheory list_theory_from(DivTheory dt) {
+export ListTheory list_theory_from(DivTheory dt) {
     OrderTheory ot = dt.ot;
     HolContext ctx = ctx_with_vars(dt.ctx);
     ctx_vars(ctx, "k i j n", "num");
@@ -148,7 +148,7 @@ HolType atm_ty(HolContext ctx, string s) {
     return hol_ty_bool();
 }
 
-Thm? inst_r(HolTerm v, HolTerm t, Thm? th) {
+export Thm? inst_r(HolTerm v, HolTerm t, Thm? th) {
     List<HolTerm> vars = new List<HolTerm>();
     vars.push(v);
     List<HolTerm> terms = new List<HolTerm>();
@@ -167,7 +167,7 @@ List<Thm> cons_simps(ListTheory lt) {
 }
 
 // |- (?j. (i = j) /\ B j) = B i, where lam_b is \j. B j.
-Thm? unwind(HolContext ctx, HolTerm lam_b, HolTerm i, HolTerm j) {
+export Thm? unwind(HolContext ctx, HolTerm lam_b, HolTerm i, HolTerm j) {
     Thm? bi = beta_norm_opt(hol_mk_comb(lam_b, i));
     Thm? bj = beta_norm_opt(hol_mk_comb(lam_b, j));
     if (let bic = concl_of(bi)) {
@@ -191,7 +191,7 @@ Thm? unwind(HolContext ctx, HolTerm lam_b, HolTerm i, HolTerm j) {
 
 HolTerm? mk_conj_tm(HolTerm a, HolTerm b) { return mk_comb(mk_comb(and_const(), a), b); }
 
-HolTerm mk_exists_tm(HolTerm v, HolTerm body) {
+export HolTerm mk_exists_tm(HolTerm v, HolTerm body) {
     if (let t = mk_exists(v, body)) { return t; }
     return v;
 }

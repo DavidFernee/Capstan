@@ -20,7 +20,7 @@
 import "arith_dp.cap";
 import "cond.cap";
 
-struct BitsTheory {
+export struct BitsTheory {
     LemmaTheory lt;
     CondTheory cond;
     HolContext ctx;
@@ -79,7 +79,7 @@ struct BitsTheory {
     List<HolTerm> cond_vars;
 }
 
-BitsTheory bits_theory() { return bits_theory_from(lemma_theory()); }
+export BitsTheory bits_theory() { return bits_theory_from(lemma_theory()); }
 
 BitsTheory bits_theory_from(LemmaTheory lt) {
     NumeralTheory nm = lt.nm;
@@ -180,7 +180,7 @@ BitsTheory bits_theory_from(LemmaTheory lt) {
 }
 
 // th with its outer quantifiers stripped; their variables, outermost first, are added to vars.
-Thm? bits_strip(Thm? th, List<HolTerm> vars) {
+export Thm? bits_strip(Thm? th, List<HolTerm> vars) {
     Thm? open = th;
     if (let t = th) {
         Goal g = strip_forall(hol_concl(t));
@@ -193,18 +193,18 @@ Thm? bits_strip(Thm? th, List<HolTerm> vars) {
 }
 
 // The open theorem at the terms `to`, one for each of its variables.
-Thm? bits_inst(Thm? open, List<HolTerm> vars, List<HolTerm> to) {
+export Thm? bits_inst(Thm? open, List<HolTerm> vars, List<HolTerm> to) {
     if (vars.len() != to.len() || vars.len() == 0) { return none; }
     if (let o = open) { return hol_inst(vars, to, o); }
     return none;
 }
 
 // The open theorem th (free variable n) at the numeral m.
-Thm? bits_at(BitsTheory bt, Thm? th, HolTerm m) { return inst1(atm(bt.ctx, "n"), m, th); }
+export Thm? bits_at(BitsTheory bt, Thm? th, HolTerm m) { return inst1(atm(bt.ctx, "n"), m, th); }
 
 // |- COND T on off = on (when taken) or |- COND F on off = off, at type num: one
 // instantiation of the open rule.
-Thm? bits_cond(BitsTheory bt, bool taken, HolTerm on, HolTerm off) {
+export Thm? bits_cond(BitsTheory bt, bool taken, HolTerm on, HolTerm off) {
     if (bt.cond_vars.len() != 2) { return none; }
     List<HolTerm> to = new List<HolTerm>();
     to.push(on);
@@ -212,13 +212,6 @@ Thm? bits_cond(BitsTheory bt, bool taken, HolTerm on, HolTerm off) {
     if (taken) { return bits_inst(bt.open_cond_t, bt.cond_vars, to); }
     return bits_inst(bt.open_cond_f, bt.cond_vars, to);
 }
-
-// Rules with their outer quantifiers stripped, once, for rewrite_open.
-List<Thm> open_rules(List<Thm> eqns) { return rewriter(eqns).eqns; }
-
-// |- t = t', rewriting with rules open_rules has stripped: as rewrite_with, without
-// specialising every rule again on every call.
-Thm? rewrite_open(List<Thm> open, HolTerm t) { return rewrite_conv(new Rewriter{eqns: open, ordered: new List<Thm>(), budget: 100000}, t); }
 
 // |- !k f a b. BITW k f a b < EXP 2 k. Base: 0 < 1. Step: with c = COND (...) 1 0 <= 1 and
 // X = BITW k f (DIV a 2) (DIV b 2) < E = EXP 2 k, c + 2 * X < 2 * E is linear in c, X and E.
@@ -268,7 +261,7 @@ Thm? bitw_bound(BitsTheory bt, NumTheory nt, ExpTheory et, CondTheory cond) {
 }
 
 // From |- p = q where linear arithmetic proves q, |- p.
-Thm? by_arith(ArithDP dp, Thm? eq) {
+export Thm? by_arith(ArithDP dp, Thm? eq) {
     if (let c = concl_of(eq)) {
         if (let q = rhs_of(c)) { return eq_mp(sym(eq), arith_prove(dp, q)); }
     }
@@ -299,14 +292,14 @@ Thm? inst_ty(HolType ty, Thm? th) {
 // DIV 2 of each operand read off its outermost BIT0 or BIT1, f on the two bits from its truth
 // table (four rewrites per call), COND on T or F, the inner BITW by recursion, and then
 // 1 + 2 * n = BIT1 n or 0 + 2 * n = BIT0 n (with BIT0 0 = 0 for a leading zero).
-Thm? bitw_eval(BitsTheory bt, int k, HolTerm f, int a, int b) {
+export Thm? bitw_eval(BitsTheory bt, int k, HolTerm f, int a, int b) {
     List<Thm> table = bitw_table(bt, f);
     if (table.len() != 4) { return none; }
     return bitw_eval_tm(bt, k, f, table, num_tm(bt.ctx, a), num_tm(bt.ctx, b));
 }
 
 // |- f x y = v for x, y in T and F, in the order FF, FT, TF, TT.
-List<Thm> bitw_table(BitsTheory bt, HolTerm f) {
+export List<Thm> bitw_table(BitsTheory bt, HolTerm f) {
     List<Thm> out = new List<Thm>();
     List<Thm> step = new List<Thm>();
     add_all(step, bt.step);
@@ -329,7 +322,7 @@ List<Thm> bitw_table(BitsTheory bt, HolTerm f) {
     return out;
 }
 
-Thm? bitw_eval_tm(BitsTheory bt, int k, HolTerm f, List<Thm> table, HolTerm a, HolTerm b) {
+export Thm? bitw_eval_tm(BitsTheory bt, int k, HolTerm f, List<Thm> table, HolTerm a, HolTerm b) {
     if (k == 0) {
         List<HolTerm> at0 = new List<HolTerm>();
         at0.push(f);
@@ -379,14 +372,14 @@ Thm? bitw_eval_tm(BitsTheory bt, int k, HolTerm f, List<Thm> table, HolTerm a, H
 }
 
 // |- k = SUC p for the numeral k > 0: kept with the theory up to 32, proved afresh above.
-Thm? bitw_width(BitsTheory bt, int k) {
+export Thm? bitw_width(BitsTheory bt, int k) {
     if (k >= 1 && k <= bt.widths.len()) { return bt.widths[k - 1]; }
     if (k < 1) { return none; }
     return num_prove(bt.lt.nm, binary(k) + " = SUC (" + binary(k - 1) + ")");
 }
 
 // |- ODD n = T or F, n a numeral: 0, BIT0 m or BIT1 m.
-Thm? bits_odd(BitsTheory bt, HolTerm n) {
+export Thm? bits_odd(BitsTheory bt, HolTerm n) {
     if (bits_is(n, "0")) { return bt.odd_0; }
     HolTerm m = bits_rand(n);
     if (bits_is(bits_rator(n), "BIT1")) { return bits_at(bt, bt.open_odd_bit1, m); }
@@ -394,7 +387,7 @@ Thm? bits_odd(BitsTheory bt, HolTerm n) {
 }
 
 // |- DIV n 2 = m, n a numeral: 0, BIT0 m or BIT1 m.
-Thm? bits_div2(BitsTheory bt, HolTerm n) {
+export Thm? bits_div2(BitsTheory bt, HolTerm n) {
     if (bits_is(n, "0")) { return bt.div2_0; }
     HolTerm m = bits_rand(n);
     if (bits_is(bits_rator(n), "BIT1")) { return bits_at(bt, bt.open_div2_bit1, m); }
@@ -402,7 +395,7 @@ Thm? bits_div2(BitsTheory bt, HolTerm n) {
 }
 
 // n as a numeral term, BIT0 and BIT1 over 0, built without the parser.
-HolTerm num_tm(HolContext ctx, int n) {
+export HolTerm num_tm(HolContext ctx, int n) {
     if (n == 0) { return atm(ctx, "0"); }
     string bit = "BIT0";
     if (n % 2 == 1) { bit = "BIT1"; }
@@ -413,28 +406,28 @@ HolTerm num_tm(HolContext ctx, int n) {
 }
 
 // The left-hand side of an equation theorem (or a placeholder that no rule matches).
-HolTerm bits_lhs(Thm? th) {
+export HolTerm bits_lhs(Thm? th) {
     if (let c = concl_of(th)) {
         if (let l = lhs_of(c)) { return l; }
     }
     return hol_mk_var("<no lhs>", hol_ty_bool());
 }
 
-bool bits_is(HolTerm t, string name) { return hol_is_const(t) && hol_name(t) == name; }
+export bool bits_is(HolTerm t, string name) { return hol_is_const(t) && hol_name(t) == name; }
 
-HolTerm bits_rator(HolTerm t) {
+export HolTerm bits_rator(HolTerm t) {
     if (let r = hol_rator(t)) { return r; }
     return hol_mk_var("<no rator>", hol_ty_bool());
 }
 
-HolTerm bits_rand(HolTerm t) {
+export HolTerm bits_rand(HolTerm t) {
     if (let r = hol_rand(t)) { return r; }
     return hol_mk_var("<no rand>", hol_ty_bool());
 }
 
 // n as a binary numeral in the kernel's form: 6 is BIT0 (BIT1 (BIT1 0)). (A decimal "1"
 // would parse as the constant 1, which the numeral rules rewrite.)
-string binary(int n) {
+export string binary(int n) {
     if (n == 0) { return "0"; }
     string bit = "BIT0";
     if (n % 2 == 1) { bit = "BIT1"; }
@@ -442,7 +435,7 @@ string binary(int n) {
 }
 
 // The right-hand side of an equation theorem (or a placeholder that no rule matches).
-HolTerm bits_rhs(Thm? th) {
+export HolTerm bits_rhs(Thm? th) {
     if (let c = concl_of(th)) {
         if (let r = rhs_of(c)) { return r; }
     }
