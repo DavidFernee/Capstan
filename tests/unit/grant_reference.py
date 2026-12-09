@@ -177,6 +177,45 @@ def self_test():
     checks += [not may_enter(g, "CanDebit", ptypes, ptypes, (10,), pred, shapes),
                not may_enter(g, "CanDebit", ptypes, ptypes, (10, account, account), pred, shapes),
                not may_enter(g, "CanDebit", (I,), (I,), (10,), lambda *_: True, shapes)]
+    # I05 v0.1.0 vectors (programme/native-compiler/G1-WP5-I05-CONTRACT.md §9.1). They pin what this
+    # reference decides today and change none of it.
+    # N01: identities of different kinds are never interchangeable, even over one token (X06).
+    checks += [not equivalent(A, Ref(token), Secret(token), shapes),
+               not equivalent(Ty("Secret"), Secret(token), Ref(token), shapes),
+               not equivalent(Ty("Secret"), Ref(token), Ref(token), shapes),
+               not equivalent(A, Secret(token), Secret(token), shapes)]
+    # N02: an integer or a byte string is never an object identity (no integer-to-capability forgery).
+    checks += [not equivalent(A, 7, 7, shapes),
+               not equivalent(A, b"x", b"x", shapes),
+               not equivalent(Ty("Secret"), 7, 7, shapes),
+               not equivalent(Ty("list"), 0, 0, shapes)]
+    # N03: a grant binds each object to its policy role; the same two objects swapped are refused.
+    other = Ref(object())
+    both = lambda a, b: True
+    g2 = Grant("CanMove", (account, other))
+    checks += [roles((A, A), (A, A)) == (0, 1),
+               may_enter(g2, "CanMove", (A, A), (A, A), (account, other), both, shapes),
+               not may_enter(g2, "CanMove", (A, A), (A, A), (other, account), both, shapes),
+               not may_enter(g2, "CanMove", (A, A), (A, A), (account, account), both, shapes)]
+    # N04: the policy is evaluated again on the arguments it was issued for, not on those supplied:
+    # the decision follows the current state of the bound object (CWE-367).
+    state = {"owner": 1}
+    owns = lambda user, obj: state["owner"] == user
+    g3 = Grant("CanEdit", (1, account))
+    checks.append(may_enter(g3, "CanEdit", ptypes, ptypes, (1, account), owns, shapes))
+    state["owner"] = 2
+    checks += [not may_enter(g3, "CanEdit", ptypes, ptypes, (1, account), owns, shapes),
+               not may_enter(g3, "CanEdit", ptypes, ptypes, (2, account), owns, shapes)]
+    # N05: a grant of one policy never enters a function protected by another, whatever it binds.
+    checks += [not may_enter(g3, "CanDebit", ptypes, ptypes, (1, account), lambda *_: True, shapes),
+               not may_enter(Grant("", (1, account)), "CanEdit", ptypes, ptypes, (1, account), lambda *_: True, shapes)]
+    # N06: a type with no equivalence rule (a host handle, say) raises: no rule is invented for it.
+    H = Ty("host")
+    try:
+        equivalent(H, Ref(token), Ref(token), shapes)
+        checks.append(False)
+    except SpecError:
+        checks.append(True)
     if not all(checks):
         raise AssertionError("grant reference self-check failed: %d/%d" % (checks.count(True), len(checks)))
     print("grant reference semantics: %d specification self-checks passed" % len(checks))
