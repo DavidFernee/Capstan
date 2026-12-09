@@ -26,7 +26,9 @@ and run against the suite's behavioural oracles until one fails ("killed"):
   7. the mutant's built-in copy of Seachest must still be what tools/seachest/embed.py
      writes, and a program's altered Seachest file must still be refused
      (tests/unit/seachest_builtins_integrity.py);
-  8. a short differential fuzzing campaign against stage 0 must still agree.
+  8. on x86-64 Linux, native executables must still record the names of their sources as
+     tests/unit/native_path_names.py requires;
+  9. a short differential fuzzing campaign against stage 0 must still agree.
 
 A mutant that survives all of them points at behaviour no test pins down. The
 report lists every survivor with its change, so it can be turned into a test or
@@ -44,7 +46,7 @@ ISO year and week in UTC (202650 for 2026-W50), or the value of MUTATION_SEED if
 a week of nightly runs tests the same mutants, and `MUTATION_SEED=202650` reproduces one.
 The seed is printed first and in the summary line.
 """
-import datetime, glob, hashlib, os, re, shutil, subprocess, sys, tempfile
+import datetime, glob, hashlib, os, platform, re, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -403,6 +405,10 @@ def oracles(mc, d):
     why = seachest_oracles(mc, d)
     if why is not None:
         return why
+    if platform.system() == "Linux" and platform.machine() == "x86_64":    # as tests/run.sh: native executables run here only
+        r = run([sys.executable, "-I", os.path.join(ROOT, "tests/unit/native_path_names.py"), ROOT, mc], timeout=900)
+        if r is None or r.returncode != 0:
+            return "tests/unit/native_path_names.py failed"
     env = dict(os.environ, CAPSTANC=mc, CAPSTAN_SRC=(os.path.join(d, "compiler") if os.path.isdir(os.path.join(d, "compiler")) else os.path.join(ROOT, "compiler")), FUZZ_FAILURES=os.path.join(d, "fuzz-failures"))
     for script, what in (("tests/unit/lint_table.py", "the lint table"), ("tests/unit/ranges_props.py", "the interval property tests"),
                          ("tests/cwe/atlas.py", "the CWE atlas")):

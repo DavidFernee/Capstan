@@ -14,12 +14,15 @@ relative to the current directory. Checks:
 4. The longest matching prefix wins, whole segments only, and an empty NEW leaves the rest.
 5. Malformed maps and maps outside native mode are refused.
 
-usage: native_path_names.py ROOT
+usage: native_path_names.py ROOT [CAPSTANC]
+
+With CAPSTANC, the checks of `capstanc native` (2 to 5) run that compiler instead of
+ROOT/build/capstanc; the compiler mutation campaign passes each mutant (tests/mutate_compiler.py).
 """
 import hashlib, os, shutil, subprocess, sys, tempfile
 
 ROOT = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-CAPSTANC = os.path.join(ROOT, "build", "capstanc")
+CAPSTANC = os.path.abspath(sys.argv[2]) if len(sys.argv) > 2 else os.path.join(ROOT, "build", "capstanc")
 SOURCE = """int f() {
     int a = 9223372036854775000;
     int b = %d;
