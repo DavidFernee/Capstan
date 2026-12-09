@@ -176,6 +176,35 @@ class CheckedInListTests(unittest.TestCase):
         problems = runner.list_problems(loaded[0], loaded[1], runner.all_keys(texts))
         self.assertEqual(problems, [], "\n".join(problems))
 
+class LaterInventoryTests(unittest.TestCase):
+    """Modules that join the gate after the list was created have a frozen inventory of their
+    own, so that an equivalent mutant of the code they had that day can be listed, and one of
+    anything written since cannot."""
+
+    def test_each_later_inventory_holds_only_its_modules(self):
+        first = runner.parse_baseline(open(runner.BASELINE).read())
+        for path, names, _ in runner.LATER_BASELINES:
+            self.assertTrue(os.path.isfile(path), path)
+            rows = runner.parse_baseline(open(path).read())
+            self.assertTrue(rows)
+            self.assertEqual({r[0] for r in rows}, set(names))
+            self.assertFalse(rows & first)
+            self.assertFalse(set(names) & set(runner.INVENTORY_FILES))
+            for name in names:
+                self.assertIn(name, runner.NAMES)
+
+    def test_gate_reads_the_later_inventories(self):
+        _, baseline = runner.load_list()
+        for path, _, _ in runner.LATER_BASELINES:
+            self.assertLessEqual(runner.parse_baseline(open(path).read()), baseline)
+
+    def test_inventories_are_written_once(self):
+        err = io.StringIO()
+        with patch.object(runner.sys, "argv", ["mutate_compiler.py", "--write-baseline"]), contextlib.redirect_stderr(err):
+            self.assertEqual(runner.main(), 2)
+        self.assertIn("frozen", err.getvalue())
+
+
 class WeeklySeedTests(unittest.TestCase):
     """The nightly gate builds the same mutants all week (decided 9 December 2026): its seed is
     the ISO year and week, and the sample depends on nothing but the seed and the sources."""

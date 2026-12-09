@@ -121,6 +121,14 @@ def sites(text):
 KNOWN = os.path.join(ROOT, "tests/mutation/known-survivors.txt")
 BASELINE = os.path.join(ROOT, "tests/mutation/baseline-sites.txt")
 INVENTORY_FILES = ("ast", "lexer", "parser", "checker", "ranges", "codegen", "native", "main")
+# Modules that became mutable after the list was created have an inventory of their own,
+# frozen on the day they joined: (file, modules, heading).
+LATER_BASELINES = (
+    (os.path.join(ROOT, "tests/mutation/baseline-sites-seachest.txt"), ("seachest_embed", "seachest_pin"),
+     "# Every mutation site of compiler/seachest_embed.cap and compiler/seachest_pin.cap when they joined the\n"
+     "# mutation gate (9 December 2026): file, operator, rank on the line, hash of the normalised line.\n"
+     "# Frozen; see README.md.\n"),
+)
 
 
 def _norm(line):
@@ -291,7 +299,10 @@ def load_list():
     """(known, baseline), or None when the list has not been set up."""
     if not os.path.exists(KNOWN) or not os.path.exists(BASELINE):
         return None
-    return parse_known(open(KNOWN).read()), parse_baseline(open(BASELINE).read())
+    baseline = parse_baseline(open(BASELINE).read())
+    for path, _, _ in LATER_BASELINES:
+        baseline |= parse_baseline(open(path).read())
+    return parse_known(open(KNOWN).read()), baseline
 
 
 class Ran:
@@ -479,15 +490,19 @@ def list_tool(cmd, args):
             print(f"{format_key(k, '<why it survives>')}\t# {d}")
         return 0 if hits else 1
     if cmd == "--write-baseline":
-        if os.path.exists(BASELINE):
-            print("the baseline inventory is frozen; it is written once, when the list is created", file=sys.stderr)
+        first = (BASELINE, INVENTORY_FILES,
+                 "# Every compiler mutation site when tests/mutation/known-survivors.txt was created:\n"
+                 "# file, operator, rank on the line, hash of the normalised line. Frozen; see README.md.\n")
+        missing = [inv for inv in (first,) + LATER_BASELINES if not os.path.exists(inv[0])]
+        if not missing:
+            print("the baseline inventories are frozen; each is written once, when its modules join the gate", file=sys.stderr)
             return 2
-        rows = sorted({"\t".join(baseline_key(k)) for k in all_keys(texts, INVENTORY_FILES)})
-        os.makedirs(os.path.dirname(BASELINE), exist_ok=True)
-        with open(BASELINE, "w") as f:
-            f.write("# Every compiler mutation site when tests/mutation/known-survivors.txt was created:\n"
-                    "# file, operator, rank on the line, hash of the normalised line. Frozen; see README.md.\n")
-            f.write("\n".join(rows) + "\n")
+        for path, names, heading in missing:
+            rows = sorted({"\t".join(baseline_key(k)) for k in all_keys(texts, names)})
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as f:
+                f.write(heading)
+                f.write("\n".join(rows) + "\n")
         return 0
     known, baseline = load_list()
     problems = list_problems(known, baseline, current)

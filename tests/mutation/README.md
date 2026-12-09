@@ -1,11 +1,34 @@
 # Compiler mutation testing: the known-survivors ratchet
 
-The nightly `--full` run builds 24 mutants of the compiler, picked at random from about 3,670
-sites in `ranges.cap`, `checker.cap`, `lexer.cap`, `parser.cap` and `codegen.cap`, and
-runs the suite's oracles against each (`tests/mutate_compiler.py`, `docs/TESTING.md`). Until
-1 Dec 2026 any survivor failed the run. About a quarter of all mutants survived, so the gate
-almost never passed and told nobody anything new. The project owner chose a ratchet instead
-(1 Dec 2026): known survivors in existing code are recorded, and the list may only shrink.
+The nightly `--full` run builds 24 mutants of the compiler, drawn from about 9,000 sites in
+`ranges.cap`, `checker.cap`, `lexer.cap`, `parser.cap`, `codegen.cap`, `seachest_embed.cap`
+and `seachest_pin.cap`, and runs the suite's oracles against each (`tests/mutate_compiler.py`,
+`docs/TESTING.md`). Until 1 Dec 2026 any survivor failed the run. About a quarter of all
+mutants survived, so the gate almost never passed and told nobody anything new. The project
+owner chose a ratchet instead (1 Dec 2026): known survivors in existing code are recorded, and
+the list may only shrink.
+
+## The seed: one sample a week
+
+Until 9 Dec 2026 each night drew a fresh random sample, so each night met new survivors and a
+failure could not be run again. The project owner chose a fixed weekly seed (9 Dec 2026):
+
+- The gate's seed is the **ISO year and week in UTC**: `202650` for 2026-W50 (7 to 13 December
+  2026). Every run of a week, on both Linux compilers, builds the same 24 mutants.
+- `MUTATION_SEED=N` overrides it, to reproduce an earlier week or try a later one:
+  `MUTATION_SEED=202650 tests/run.sh --full`, or directly
+  `python3 -I tests/mutate_compiler.py 24 202650 compiler/ranges.cap ...`.
+- The report's first line and its summary line name the seed, and `tests/run.sh` prints the
+  first line with the result.
+- The sample depends only on the seed and the sources. Sites are ordered by SHA-256 of the seed
+  and the site's key (below), and the first 24 that compile are built. No random-number
+  generator is involved, so Python's version does not matter, and an edit to the compiler
+  changes the sample only where it changes a site's key.
+
+A new week brings a new sample, and about a quarter of it will be survivors nobody has seen. So
+the first run of a week fails until they are dealt with: kill each with a test, or list it if it
+is pre-existing and equivalent. To deal with them before the week starts, run the gate with the
+coming week's seed. The weeks 2026-W50 to 2026-W53 were cleared this way on 9 December 2026.
 
 ## Files
 
@@ -42,6 +65,25 @@ A campaign with the list fails when:
 
 The sample size (24) and the two Linux compilers (gcc and clang) are unchanged. No coverage
 floor or other threshold changed with this policy.
+
+A campaign also stops, before building anything, if a target file is not a module that mutants
+are built from or has no mutation sites. `tools/assurance/test_mutation_campaign.py`, run on
+every pull request, fails if a file the gate names has gone, or if a mutation operator or one
+of the functions named by a line-deletion pattern no longer matches any line of the gate's
+modules. (By December 2026 `mark`, `rg_declare` and `bound` matched nothing: the first no
+longer existed and every call of the others had moved inside a one-line `if`.)
+
+## Notes in the list
+
+A note says which kind of entry it is:
+
+- `equivalent: <why>`: the mutant cannot change what the compiler does or emits in a way any
+  program or user could observe, with the reason. These stay.
+- `accepted: <why>`: the mutant does change behaviour, and no test can pin the present
+  behaviour without pinning a defect. Each names the defect; fixing it removes the entry.
+
+`seachest_embed.cap` and `seachest_pin.cap` joined the gate on 9 December 2026. They are not in
+the baseline inventory, so a surviving mutant of either can only be killed, never listed.
 
 ## Commands
 
