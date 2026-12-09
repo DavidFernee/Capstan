@@ -59,3 +59,6 @@
   (`error[CAP-SHADOW]`), like a closure's parameter and like every other nested scope, nested
   closures included. `int x = 1; fn() -> int f = || -> int { int x = 2; return x; };` compiled,
   with two variables called `x` in one function.
+- **A deeply nested type gives a diagnostic.** `List<List<...>>` nested 100,000 deep ran the
+  parser out of stack; types now count towards the nesting limit (1000) like expressions and
+  blocks, and the compiler reports CWE-674.

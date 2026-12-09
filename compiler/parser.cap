@@ -278,7 +278,17 @@ List<Node> parse_type_params(Parser p) {
     return out;
 }
 
+// A type nests in itself (List<List<...>>, fn(fn(...) -> ...) -> ...), so it counts towards the
+// nesting limit like an expression or a block: a type nested 100,000 deep used to run the
+// parser, and every later pass over the type, out of stack instead of giving a diagnostic.
 export Type parse_type(Parser p) {
+    if (!enter(p)) { return mk_type(TY_ERR); }
+    Type t = parse_type_inner(p);
+    leave(p);
+    return t;
+}
+
+Type parse_type_inner(Parser p) {
     string name = expect_ident(p);
     Type t = mk_type(TY_ERR);
     if (name == "int") { t = mk_type(TY_INT); }
