@@ -432,6 +432,9 @@ explicitly. Their meaning therefore never depends on precedence.
 - `==` and `!=` compare `int`, `bool` and strings. Structs and optionals cannot be compared.
 - `/` truncates toward zero. Division by zero stops the program (CWE-369).
 - **Evaluation is strictly left to right**, including function arguments.
+  An assignment evaluates its target's receiver (`a` in `a.f = e`), or its list and then its
+  index (`a[i] = e`), then the value, and then stores; an index out of range stops the program
+  after the value has been evaluated.
 
 ### Methods
 

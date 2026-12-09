@@ -1731,6 +1731,14 @@ class Gen:
                 return
             if op != "=":
                 rhs = self.e(("bin", op[0], tgt, s[3]))
+            if tgt[0] == "field":
+                # The receiver, then the value, as both backends do (compiler/codegen.cap and
+                # nx_assign in compiler/native.cap): Python alone would evaluate the right-hand
+                # side of `a.f = e` first.
+                receiver = self.fresh()
+                self.emit(ind, f"{receiver} = {self.e(tgt[1])}")
+                self.emit(ind, f"{receiver}.u_{tgt[2]} = {rhs}")
+                return
             if tgt[0] == "index":
                 self.emit(ind, f"_setidx({self.e(tgt[1])}, {self.e(tgt[2])}, {rhs})")
             else:

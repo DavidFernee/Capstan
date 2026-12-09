@@ -29,3 +29,6 @@
   variables** (`error[CWE-694]`), as they already were for structs, enums, interfaces and type
   parameters. `int string(int bool) { return bool + 1; }` and `int List = 5;` compiled. The
   words come from the checker's type tables. No file in the repository used one.
+- **Stage 0 evaluates `a.f = e` in the compiler's order**: the receiver `a`, then `e`. It
+  evaluated `e` first, so a program whose receiver and value both print disagreed with the
+  compiled one. `tests/accept/assignment_order.cap` pins the order for fields and elements.
