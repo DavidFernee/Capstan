@@ -735,9 +735,14 @@ int c_tok_class(List<int> b, int kind, int from, int to, bool right) {
 //     line. #define defines an object-like macro whose name is CAPSTAN_ and capital letters,
 //     digits and underscores (no c_ident() result is such a name: no prefix begins with
 //     CAPSTAN_, c_prefix_fault; nor is a keyword or a macro of the listed headers); its body
-//     holds no tabled or reserved name. #undef takes a name of the same shape. A function-like macro is refused: its body would have to be
-//     read at every use, in every piece. "#line " ends its piece, and the join completes it
-//     (c_mark_intc);
+//     holds no tabled or reserved name, no '[' or ']', and closes every parenthesis it opens,
+//     so that no use of it opens an attribute or moves the parentheses the text shows. #undef
+//     takes a name of the same shape. A function-like macro is refused: its body would have to
+//     be read at every use, in every piece. #error is the one other directive: the conditionals
+//     (#if, #ifdef ...) leave out lines the rules here read as code. "#line " ends its piece,
+//     and the join completes it (c_mark_intc). A directive's tokens are not code: the rules
+//     below about the token before or after one look past its line, and no directive stands
+//     between a tabled or reserved name and the end of its parentheses;
 //   - the token after a tabled or reserved name (c_macro_kind, other than c_plain_reserved)
 //     stands in the same piece; if it is '(' its parentheses close in the piece; after a
 //     steering word (c_steering_word) it is '('. So no constructor result and no other piece
@@ -772,9 +777,10 @@ CLit c_lex(string s) {
     int i = 0;
     bool ls = true;             // only blanks and comments since the last line break (or the start)
     int dir = 0;                // on a directive's line: 1 its tokens are read as code, 2 a macro's body
-    int pk = 0;                 // the token before: its kind and where it stands
+    int pk = 0;                 // the code token before (not a directive's): its kind and where it stands
     int pa = 0;
     int pz = 0;
+    int mdepth = 0;             // in a macro's body: parentheses open
     bool res_wait = false;      // the token before is a tabled or reserved name
     bool res_steer = false;     // ... and a steering word
     int res_kind = 0;
@@ -785,6 +791,8 @@ CLit c_lex(string s) {
         int x = b[i];
         if (x == ' ' || x == 9) { i += 1; continue; }
         if (x == 10) {
+            if (dir == 2 && mdepth != 0) { f = "defines a macro whose body opens a parenthesis it does not close, so the parentheses C reads around its uses are not the ones the text shows (a '(' hidden in a macro makes the ')' after it close the wrong one); write a body whose parentheses close in it"; }
+            mdepth = 0;
             ls = true;
             dir = 0;
             i += 1;
@@ -856,6 +864,8 @@ CLit c_lex(string s) {
         } else if (x == '#') {
             if (!ls || dir != 0) {
                 f = "holds '#' where no line begins, which quotes or joins tokens inside a macro; C source built as CSource has '#' only at the start of a directive";
+            } else if (res_wait || grp > 0) {
+                f = "holds a preprocessor directive after a macro that joins or reads its arguments, asm, _Pragma, __attribute__ or a reserved name, before its parentheses close; C reads the directive's line apart from the tokens around it, so the parentheses it shows are not the ones C reads; write the call whole before the directive";
             } else {
                 r.toks.push(CT_HASH);
                 r.toks.push(i);
@@ -926,7 +936,7 @@ CLit c_lex(string s) {
                         dir = 1;
                         if (dn == "define") { dir = 2; }
                     }
-                } else if (dn == "if" || dn == "ifdef" || dn == "ifndef" || dn == "elif" || dn == "else" || dn == "endif" || dn == "error") {
+                } else if (dn == "error") {
                     i = dj;
                     dir = 1;
                 } else if (dn == "line" && dk >= n && dk > dj) {
@@ -936,10 +946,9 @@ CLit c_lex(string s) {
                 } else if (dn == "line") {
                     f = "holds #line written as fixed text; it is written \"#line \" + c_digits(n) + \"\\n\" or \"#line \" + c_digits(n) + \" \" + c_string(file) + \"\\n\", in one expression";
                 } else {
-                    f = "holds the preprocessor directive '#" + dn + "'; C source built as CSource has only #include of a listed header, #define of an object-like macro, #undef, #if, #ifdef, #ifndef, #elif, #else, #endif, #error and the emitter's #line (a #pragma steers the compiler)";
+                    f = "holds the preprocessor directive '#" + dn + "'; C source built as CSource has only #include of a listed header, #define of an object-like macro, #undef, #error and the emitter's #line (a #pragma steers the compiler; #if, #ifdef and the other conditionals leave out text that the compiler reads as if it were there)";
                 }
                 ls = false;
-                pk = CT_HASH;
                 continue;
             }
         } else {
@@ -1000,11 +1009,24 @@ CLit c_lex(string s) {
         bool is_open = kind == CT_PUNCT && i - a == 1 && b[a] == '(';
         bool is_close = kind == CT_PUNCT && i - a == 1 && b[a] == ')';
         bool is_brack = kind == CT_PUNCT && i - a == 1 && b[a] == '[';
-        if (is_brack && pk == CT_PUNCT && pz - pa == 1 && b[pa] == '[') {
+        if (dir == 2 && kind == CT_PUNCT && i - a == 1 && f == "") {
+            if (b[a] == '[' || b[a] == ']') {
+                f = "defines a macro whose body holds '" + char_str(b[a]) + "'; two uses of it, or a use beside '[', would open an attribute ('[[') that the text does not show; write the bracket itself where it is used";
+            } else if (is_open) {
+                mdepth += 1;
+            } else if (is_close) {
+                if (mdepth == 0) {
+                    f = "defines a macro whose body closes a parenthesis it did not open, so the parentheses C reads around its uses are not the ones the text shows; write a body whose parentheses close in it";
+                } else {
+                    mdepth -= 1;
+                }
+            }
+        }
+        if (dir == 0 && is_brack && pk == CT_PUNCT && pz - pa == 1 && b[pa] == '[') {
             f = "holds '[[', which opens an attribute in C23 and C++ (weakref, section and alias name another symbol or place); C source built as CSource has no attribute";
         }
         bool counted = false;
-        if (res_wait) {
+        if (res_wait && dir == 0) {
             res_wait = false;
             if (is_open) {
                 if (grp == 0) {
@@ -1017,7 +1039,7 @@ CLit c_lex(string s) {
                 f = "holds asm, _Pragma, __attribute__ or __declspec without '(' directly after it; it is written with its parentheses, whole in one piece";
             }
         }
-        if (grp > 0 && !counted) {
+        if (grp > 0 && !counted && dir == 0) {
             grp_ntok += 1;
             if (is_open) { grp += 1; }
             if (is_close) { grp -= 1; }
@@ -1030,16 +1052,18 @@ CLit c_lex(string s) {
             } else if (c_macro_kind(w) != 0 && !c_plain_reserved(w)) {
                 if (dir == 2) {
                     f = "defines a macro whose body holds '" + w + "', a macro that joins or reads its arguments or a name reserved for the C implementation; the macro would hide it from the rule that keeps constructor results out of its parentheses";
-                } else {
+                } else if (dir == 0) {
                     res_wait = true;
                     res_steer = c_steering_word(w);
                     res_kind = c_macro_kind(w);
                 }
             }
         }
-        pk = kind;
-        pa = a;
-        pz = i;
+        if (dir == 0) {
+            pk = kind;
+            pa = a;
+            pz = i;
+        }
     }
     if (f != "") {
         r.fault = f;

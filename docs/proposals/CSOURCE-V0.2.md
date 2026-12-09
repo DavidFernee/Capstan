@@ -350,6 +350,20 @@ therefore separates nothing that matters.
 - *Directives.* `#pragma`, `#ident`, `#warning`, `#assert`, `#sccs`, `#embed`,
   `#include_next`, `#import`, line markers and the null directive are refused: the emitter
   needs none (it writes `#include "capstan_rt.h"`, `#define CAPSTAN_NET_IPV4 1` and `#line`).
+- *What a directive's line or a macro hides* (found by the review session's check of this
+  round). The rules about neighbouring tokens read the text as it is written, and C reads it
+  after the preprocessor: a directive's line is taken out, a conditional takes out the lines
+  it skips, and a macro puts its body in. Three spellings used that gap: `#if 0` around a `)`
+  left `asm (` open for a constructor result as an operand constraint, and around a `]` made
+  `a[` and `[deprecated(...)]]` one attribute; `#define CAPSTAN_L [` used twice is `[[`; and
+  `#define CAPSTAN_O "r" (0), "r" (0 + f (` hid a `(` that took the `)` the text shows closing
+  `asm`. So the conditionals are refused (the emitter needs none); a macro body holds no `[` or
+  `]` and closes the parentheses it opens, so its uses neither open an attribute nor move a
+  parenthesis; no directive stands between a tabled or reserved name and the end of its
+  parentheses; and a directive's tokens are not the token before or after anything, so
+  `[`, a directive, `[` is `[[`. With conditionals gone, every line the lexer reads is a line C
+  reads, and every token C reads is one the lexer read or the body of a `CAPSTAN_` macro, which
+  holds no `#`, `[`, `]`, unbalanced parenthesis, tabled or reserved name.
 - *`c_string()` writes an apostrophe as `\047`* in the C runtime, the native runtime and
   stage 0, so that no result holds a byte C23 could read as a digit separator.
 
@@ -364,6 +378,8 @@ literals; nothing else changes.
 regular expressions agrees with the checker on random pieces and random joins of two pieces
 (12,000 at the suite's setting); every random function the checker accepts is read token by
 token by the independent C tokeniser, with no class of fixed text left out; 121 listed
-attempts are refused. `tests/reject/text_csource_lex_*.cap`: one program for each reproducer
-of review round 7 and each family of the attack pass.
+attempts are refused (128 with the seven above). `tests/reject/text_csource_lex_*.cap`: one
+program for each reproducer of review round 7, each family of the attack pass and each of
+the seven (`_conditional_*`, `_directive_after_macro`, `_directive_between_brackets`,
+`_macro_bracket`, `_macro_open_paren`, `_macro_close_paren`).
 

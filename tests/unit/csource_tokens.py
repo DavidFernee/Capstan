@@ -491,7 +491,7 @@ M_TABLED = set("INT8_C INT16_C INT32_C INT64_C INTMAX_C UINT8_C UINT16_C UINT32_
 M_PLAIN = set("__auto_type _Bool _Noreturn __int128 __func__".split())
 M_STEER = set("asm __asm __asm__ _Pragma __pragma __attribute__ __attribute __declspec".split())
 M_NEVER = set("import module export __has_include __has_include_next __has_embed".split())
-M_DIRECTIVES = set("if ifdef ifndef elif else endif error".split())
+M_DIRECTIVES = {"error"}      # the conditionals leave out lines the rule reads as code
 
 
 def m_special(word):
@@ -503,14 +503,17 @@ def model_fixed(b):
     if re.search(rb"[^\t\n\x20-\x7e]|\?\?|\?\Z|\\[ \t]*(?:\n|\Z)|/\Z", b):
         return None
     toks, words = [], []            # words: (index in toks, text) for identifiers; "(" and ")" too
-    pos, line_start, directive = 0, True, ""
+    code = []                       # the code tokens (text, kind), and ("#", "hash") where a directive stands
+    pos, line_start, directive, depth = 0, True, "", 0
     while pos < len(b):
         m = M_TOKEN.match(b, pos)
         if m is None or (b.startswith((b"/*", b"//"), pos) and m.lastgroup != "blank"):
             return None             # nothing the rule knows, or a comment that does not end here
         kind = m.lastgroup
         if kind == "nl":
-            line_start, directive = True, ""
+            if directive == "define" and depth != 0:
+                return None         # a macro's body closes the parentheses it opens
+            line_start, directive, depth = True, "", 0
         elif kind == "blank":
             if directive and b"\n" in m.group():
                 return None
@@ -521,6 +524,7 @@ def model_fixed(b):
             if b"\n" not in rest:
                 return None         # "#line " alone is completed by a join: not a piece on its own
             line = rest[:rest.index(b"\n")]
+            code.append(("#", "hash"))
             d = re.match(rb"[ \t]*([A-Za-z0-9_]*)[ \t]*", line)
             name, after = d.group(1).decode(), line[d.end():]
             toks.append((pos, pos + 1))
@@ -555,30 +559,39 @@ def model_fixed(b):
                 # nothing between this token and a literal, a number or a name before it
                 if kind == "lit" or (words[-1][2] == "lit" and re.match(rb"[A-Za-z0-9_]", b[pos:pos + 1])):
                     return None
-            if kind == "punct" and text == "[" and words and words[-1][0] == len(toks) - 1 and words[-1][1] == "[":
-                return None
+            if directive == "define" and kind == "punct" and text in ("[", "]", "(", ")"):
+                if text in "[]" or (text == ")" and depth == 0):
+                    return None     # no bracket in a macro's body, and no ')' it did not open
+                depth += 1 if text == "(" else -1
+            last = [c for c in code if c[1] != "hash"][-1:]
+            if not directive and kind == "punct" and text == "[" and last == [("[", "punct")]:
+                return None         # '[[', with nothing but blanks and directives' lines between
             if kind == "id":
                 if text in M_NEVER or (directive == "define" and m_special(text)):
                     return None
             words.append((len(toks), text, kind))
+            if not directive:
+                code.append((text, kind))
             toks.append((pos, m.end()))
             line_start = False
         pos = m.end()
     if directive:
         return None
-    if words and words[-1][0] == len(toks) - 1 and words[-1][1:] == ("[", "punct"):
+    if [c for c in code if c[1] != "hash"][-1:] == [("[", "punct")]:
         return None                 # the token after '[' stands in the same piece
-    for k, (i, text, kind) in enumerate(words):
+    for k, (text, kind) in enumerate(code):
         if kind != "id" or not m_special(text):
             continue
-        if k + 1 >= len(words):
-            return None
-        if words[k + 1][1] != "(" or words[k + 1][2] != "punct":
+        if k + 1 >= len(code) or code[k + 1][1] == "hash":
+            return None             # its next token is in the piece, and no directive is between
+        if code[k + 1] != ("(", "punct"):
             if text in M_STEER:
                 return None
             continue
         depth = 0
-        for _, t2, k2 in words[k + 1:]:
+        for t2, k2 in code[k + 1:]:
+            if k2 == "hash":
+                return None         # no directive inside its parentheses
             if k2 == "punct" and t2 == "(":
                 depth += 1
             if k2 == "punct" and t2 == ")":
@@ -605,7 +618,8 @@ M_FRAGMENTS = [b"x", b"asm", b"__asm__", b"_Pragma", b"assert", b"INT64_C", b"L"
                b",", b";", b"{", b"}", b"\"a\"", b"'b'", b"\"", b"'", b"\n", b" ", b" ", b"\t", b"/*", b"*/", b"//", b"\\", b"$", b"@", b"`",
                b"#include <stdio.h>\n", b"#include \"capstan_rt.h\"\n", b"#include <evil.h>\n", b"#define CAPSTAN_X 1\n", b"#define ", b"#undef CAPSTAN_X\n",
                b"#if ", b"#endif\n", b"#else\n", b"#pragma ", b"#line ", b"#error ", b"include", b"define", b"<stdio.h>", b"\"capstan_rt.h\"",
-               b"__has_include", b"defined", b"\xc3\xa9", b"\r", b"->", b"...", b"<<=", b"==", b"u", b"U", b"\"\\\"\"", b"'\\''", b"(x)", b"((x))"]
+               b"__has_include", b"defined", b"\xc3\xa9", b"\r", b"->", b"...", b"<<=", b"==", b"u", b"U", b"\"\\\"\"", b"'\\''", b"(x)", b"((x))",
+               b"#if 0\n", b"#error x\n", b"#define CAPSTAN_L [\n", b"#define CAPSTAN_P (\n", b"#define CAPSTAN_P (x)\n", b"#define CAPSTAN_Q )\n"]
 
 
 def check_fixed_model(capstanc, work, r, count):
@@ -1008,6 +1022,14 @@ MUST_REFUSE = [
     ("a constructor result inside assert()", "return \"assert(\" + s2 + \");\";"),
     ("a string inside INT64_C()", "return \"INT64_C(\" + c_string(s) + \")\";"),
     ("a reserved macro's argument", "return \"__CONCAT(\" + c_digits(0) + \", \" + c_digits(17) + \")\";"),
+    # after round 7: what a directive's line or a macro hides from the rules about neighbours
+    ("a conditional that hides a bracket", "return \"int b = a[\\n#if 0\\n0]\\n#endif\\n[deprecated(\" + c_string(s) + \")]] 0];\\n\";"),
+    ("a conditional that hides asm's ')'", "return \"asm (\\\"nop\\\" : : \\\"r\\\" (0),\\n#if 0\\n)\\n#endif\\n\" + c_string(s) + \" (0));\\n\";"),
+    ("a directive between INT64_C and '('", "return \"INT64_C\\n#define CAPSTAN_Z 1\\n(\" + c_ident(\"u_\", s) + \");\\n\";"),
+    ("a directive between two brackets", "return \"int b = a[\\n#define CAPSTAN_Z 1\\n[deprecated(\" + c_string(s) + \")]] 0];\\n\";"),
+    ("a macro that stands for '['", "return \"#define CAPSTAN_L [\\nCAPSTAN_L CAPSTAN_L deprecated(\" + c_string(s) + \")]] int b;\\n\";"),
+    ("a macro that opens a parenthesis", "return \"#define CAPSTAN_O \\\"r\\\" (0), \\\"r\\\" (0 + f (\\nasm (\\\"nop\\\" : : CAPSTAN_O ) ), \" + c_string(s) + \" (0));\\n\";"),
+    ("a macro that closes a parenthesis", "return \"#define CAPSTAN_C )\\nint a = (\" + c_digits(1) + \" CAPSTAN_C;\\n\";"),
 ]
 MUST_REFUSE_CONST = "CSource f(const string p) { return p + c_digits(17); }"
 
@@ -1031,7 +1053,7 @@ MUST_ACCEPT = [
     "return \"cap_add\" + \"(\" + s2 + \", \" + ZERO + \")\";",
     "return c_ident(\"u_\", s) + \"[(\" + c_digits(3) + \")]\" + \" = *\" + c_ident(\"u_\", s) + \".\" + c_ident(\"f_\", s) + \";\";",
     "return \"#line \" + c_digits(12) + \"\\nx = 1;\";",
-    "return \"#include <stdio.h>\\n#define CAPSTAN_N 1\\n#ifdef CAPSTAN_N\\n\" + c_ident(\"u_\", s) + \" = __builtin_expect(1, 1) + sizeof(__typeof__(x));\\n#endif\\n\";",
+    "return \"#include <stdio.h>\\n#define CAPSTAN_N (1)\\n#undef CAPSTAN_N\\n\" + c_ident(\"u_\", s) + \" = __builtin_expect(1, 1) + sizeof(__typeof__(x));\\n#error \\\"x\\\"\\n\";",
 ]
 
 

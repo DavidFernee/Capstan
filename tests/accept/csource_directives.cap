@@ -1,13 +1,14 @@
 // spec: types.html
 // The preprocessor directives C source may hold, and _Pragma and asm with their parentheses:
 // whole inside one literal. #line alone is continued, in the two forms the emitter writes.
-// (#pragma, and '#' anywhere but at the start of a line, are refused: tests/reject/text_csource_lex_pragma.cap.)
+// (#pragma, the conditionals, and '#' anywhere but at the start of a line, are refused:
+// tests/reject/text_csource_lex_pragma.cap, tests/reject/text_csource_lex_conditional_skip.cap.)
 void show(CSource c) { println(escape_log(c)); }
 int main() {
     show("#include <stdint.h>\n#include \"capstan_rt.h\"\n#define CAPSTAN_LIMIT 10\nint64_t " + c_ident("u_", "x") + " = CAPSTAN_LIMIT;\n");
     show("#line " + c_digits(12) + " " + c_string("dir/file.cap") + "\n");
     show("#line " + c_digits(13) + "\nx = 1;\n");
-    show("#ifndef CAPSTAN_LIMIT\n#error \"no limit\"\n#else\n#undef CAPSTAN_LIMIT\n#endif\n" + c_ident("u_", "y") + " = " + c_digits(2) + ";\n");
+    show("#undef CAPSTAN_LIMIT\n#error \"no limit\"\n" + c_ident("u_", "y") + " = " + c_digits(2) + ";\n");
     show("_Pragma(\"once\") __asm__(\"nop\"); " + c_ident("u_", "z") + " = a + b;\n");
     show("x = a % b; /* a note */\n");
     return 0;
