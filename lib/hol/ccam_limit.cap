@@ -27,7 +27,17 @@
 //   - if EXEC n s st stops on a failed check: the machine has stopped with step_limit_exceeded
 //     or with integer_overflow (whichever its run reaches first: the theorem does not say which).
 //
-// If EXEC n s st runs out of fuel (3) it still says nothing. Untrusted, like the other libraries.
+// About a lowered function (`flim`): under fsim's hypotheses without its limit hypothesis, from
+// the entry frame CINIT np st sn with sn <= mx:
+//
+//   - if EXEC n s st returns and mx < sn + STEPS n s st: after STEPS n s st steps the machine has
+//     stopped with step_limit_exceeded;
+//   - if it stops on a failed check and mx < sn + STEPS n s st: with step_limit_exceeded or with
+//     integer_overflow;
+//   - if it ends without returning and mx <= sn + STEPS n s st (so the trap after the body cannot
+//     run): after one more step the machine has stopped with step_limit_exceeded.
+//
+// If EXEC n s st runs out of fuel (3) these still say nothing. Untrusted, like the other libraries.
 
 import "ccam_fn.cap";
 
@@ -46,6 +56,7 @@ export struct CcamLimit {
     Thm? run_count;
     Thm? run_limit;
     Thm? slim;
+    Thm? flim;
 }
 
 HolTerm lmt(CcamLimit q, string s) { return atm(q.ctx, s); }
@@ -86,11 +97,12 @@ export CcamLimit ccam_limit_from(CcamFn f) {
     tdeclare(ctx, "ssz tsz", hol_type_of(atm(ctx, "sz")));
     tdeclare(ctx, "insz", hol_type_of(atm(ctx, "code 0")));
     tdeclare(ctx, "mxz iz jz dz az", num);
-    CcamLimit q = new CcamLimit{f: f, ctx: ctx, cond_steps: none, cond_same: none, exec_steps: none, step_count: none, step_le: none, step_run: none, step_limit: none, run_limit_free: none, run_le: none, run_count: none, run_limit: none, slim: none};
+    CcamLimit q = new CcamLimit{f: f, ctx: ctx, cond_steps: none, cond_same: none, exec_steps: none, step_count: none, step_le: none, step_run: none, step_limit: none, run_limit_free: none, run_le: none, run_count: none, run_limit: none, slim: none, flim: none};
     lm_steps(q);
     lm_runs(q);
     lm_run_limit(q);
     lm_slim(q);
+    lm_flim(q);
     return q;
 }
 
@@ -380,4 +392,89 @@ List<HolTerm> ss_run_add_args(CcamLimit q, string mx2) {
     a.push(lmt(q, "iz"));
     a.push(lmt(q, "sz"));
     return a;
+}
+
+// A lowered function with the limit inside its body, or just after it.
+void lm_flim(CcamLimit q) {
+    CcamFn f = q.f;
+    CcamStmt z = f.z;
+    CcamLower k = z.k;
+    Ccam m = k.m;
+    HolContext ctx = q.ctx;
+    string M = clo_m();
+    string s0 = cf_s0();
+    string R = ss_R("n", "tz", "stz");
+    string J = ss_m("n", "tz", "stz");
+    string S = ss_S("n", "tz", "stz", s0);
+    string S1 = "(CRUN (" + J + " + SUC 0) " + M + " " + s0 + ")";
+    string nine = clo_su(9);
+    string is9 = "CSTAT " + S + " = " + nine;
+    string is4 = "CSTAT " + S + " = " + clo_su(4);
+    List<string> hs = cf_hyp_parts();
+    hs[8] = "snz <= mx";
+    HolTerm H = lmt(q, clo_conj_str(hs));
+    List<Thm> hp = ss_list(hol_assume(H), 9, "a hypothesis");
+    if (hp.len() != 9 || f.acc.len() != 6) { return; }
+    List<Thm> E = clo_join(f.acc, ss_none());
+    HolTerm hlt = lmt(q, "mx < snz + " + J);
+    HolTerm nlt = lmt(q, "~(mx < snz + " + J + ")");
+    // the hypotheses ssim and slim share, at instruction 0, register nv and the entry frame
+    List<string> parts = ss_hyp_parts("n", "tz", "0", "nvz", s0, "stz", "npz");
+    List<HolTerm> args = vars_of(ctx, "n tz " + M + " stz nvz npz");
+    args.push(lmt(q, "0"));
+    args.push(lmt(q, "nvz"));
+    args.push(lmt(q, s0));
+    Thm? sl = none;
+    Thm? b = none;
+    for (int pass = 0; pass < 2; pass += 1) {
+        List<Thm> facts = thms(hp[3], hp[4], hp[5], hp[8]);
+        if (pass == 0) { add_all(facts, clo_l1(hol_assume(hlt))); } else { add_all(facts, clo_l1(hol_assume(nlt))); }
+        List<Thm> y = thms(hp[0], hp[1], hp[2], none);
+        clo_push(y, ss_auto(z, E, facts, parts[3]), parts[3]);
+        clo_push(y, ss_auto(z, E, facts, parts[4]), parts[4]);
+        clo_push(y, ss_auto(z, E, facts, parts[5]), parts[5]);
+        y.push(hp[7]);
+        clo_push(y, ss_stored(z, s0, "stz", "npz", clo_join(E, clo_l1(eqt_intro(hol_assume(lmt(q, "xz < npz"))))), facts, ss_none()), parts[7]);
+        clo_push(y, ss_auto(z, E, facts, parts[8]), parts[8]);
+        clo_push(y, ss_auto(z, E, facts, parts[9]), parts[9]);
+        if (pass == 0) {
+            clo_push(y, conj(ss_auto(z, E, facts, "CSTEPS " + s0 + " <= mx"), ss_auto(z, E, facts, "mx < CSTEPS " + s0 + " + " + J)), "the limit is nearer");
+        } else {
+            clo_push(y, ss_auto(z, E, facts, parts[10]), parts[10]);
+        }
+        y.push(hp[3]);
+        if (pass == 0) { sl = mp(spec_all_list(q.slim, args), clo_conj_all(y, 12)); } else { b = mp(spec_all_list(z.ssim, args), clo_conj_all(y, 12)); }
+    }
+    lm_check(sl, "slim at the entry frame");
+    lm_check(b, "ssim at the entry frame");
+    // it returns, or a check fails: slim as it is
+    HolTerm a1 = lmt(q, "FST " + R + " = SUC 0");
+    HolTerm a2 = lmt(q, "FST " + R + " = SUC (SUC 0)");
+    HolTerm a0 = lmt(q, "FST " + R + " = 0");
+    Thm? g1 = disch(a1, disch(hlt, mp(conjunct1(conjunct2(sl)), hol_assume(a1))));
+    Thm? g2 = disch(a2, disch(hlt, mp(conjunct2(conjunct2(sl)), hol_assume(a2))));
+    // it ends without returning: the limit is inside the body, or exactly at its end
+    HolTerm hle = lmt(q, "mx <= snz + " + J);
+    string want = "CSTAT " + S1 + " = " + nine;
+    List<HolTerm> at_s = vars_of(ctx, M);
+    at_s.push(lmt(q, S));
+    Thm? s9 = mp(conjunct1(sl), hol_assume(a0));
+    Thm? off = clo_not_of_eqf(rewrite_with(clo_join(clo_l1(s9), m.rw), lmt(q, "CSTAT " + S + " = 0")));
+    Thm? stay = mp(spec_all_list(m.stuck, at_s), off);
+    Thm? inside = ss_auto(z, thms(stay, s9, none, none), ss_none(), want);
+    List<Thm> o = ss_list(mp(conjunct1(b), hol_assume(a0)), 5, "the body's normal end");
+    Thm? atend = none;
+    if (o.len() == 5) {
+        List<Thm> E0 = clo_join(E, thms(o[0], o[2], none, none));
+        Thm? full = ss_auto(z, E0, clo_l1(hol_assume(hle)), "~(CSTEPS " + S + " < mx)");
+        Thm? stop = mp(mp(spec_all_list(m.limit, at_s), th_of(o[0])), full);
+        string trapped = "(CTRAP (" + nine + ") " + S + ")";
+        Thm? to = rewrite_with(thms(m.run_add, m.run_1, stop, none), lmt(q, S1));
+        atend = trans(ap_term_opt(const_named(ctx, "CSTAT"), to), rewrite_with(m.run, lmt(q, "CSTAT " + trapped)));
+    }
+    lm_check(inside, "flim, the limit inside the body");
+    lm_check(atend, "flim, the limit at the body's end");
+    Thm? g0 = disch(a0, disch(hle, disj_cases(spec(hlt, k.em), inside, atend)));
+    q.flim = gen_all(vars_of(ctx, "n tz " + M + " stz nvz npz snz"), disch(H, conj(g1, conj(g2, g0))));
+    lm_check(q.flim, "flim");
 }

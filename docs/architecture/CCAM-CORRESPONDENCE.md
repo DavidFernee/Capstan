@@ -245,13 +245,29 @@ of its limit hypothesis, after `STEPS n s st` steps:
 - if it stops on a failed check: the machine has stopped with `step_limit_exceeded` or with
   `integer_overflow`.
 
-What it does **not** say: which of the two it is when a check fails (the trap may come before or
-after the limit; `ssim` does not count the steps to a trap); anything when `EXEC` runs out of
-fuel, so a source program that never ends is still not shown to stop with
-`step_limit_exceeded` (that needs `STEPS` to grow without bound with the fuel for such a
-program, which is not proved); and there is no corollary for `fsim` yet (the function from its
-entry frame with the limit nearer), though `slim` applies to its body as it stands. This library
-is not yet in the independent replay.
+`flim` is the same for a function from its entry frame `CINIT np st sn`, under `fsim`'s
+hypotheses with `sn <= mx` in place of its limit hypothesis: if `EXEC n s st` returns and
+`mx < sn + STEPS n s st`, the machine has stopped with `step_limit_exceeded`; if a check fails,
+with that or with `integer_overflow`; and if the body ends without returning and
+`mx <= sn + STEPS n s st` (so the trap after the body cannot run), one step later it has stopped
+with `step_limit_exceeded`.
+
+What these do **not** say:
+
+- Which of the two it is when a check fails (the trap may come before or after the limit; `ssim`
+  does not count the steps to a trap).
+- **Non-termination is not connected to `step_limit_exceeded`.** `ssim`, `fsim`, `slim` and
+  `flim` all start from an outcome of `EXEC n s st` other than "out of fuel". For a source
+  program that never ends, `EXEC n s st` is out of fuel for every `n`, and nothing here says what
+  the machine does: in particular not that it stops with `step_limit_exceeded`. What would
+  connect them is a *partial-run* lemma: if `EXEC n s st` is out of fuel, the machine started as
+  in `ssim` is still running after some number of steps that grows without bound with `n` (a
+  lower bound `STEPSLOW n s st`, defined like `STEPS` but counting what has run when the fuel
+  gives out, with `STEPSLOW n s st >= n` whenever `EXEC n s st` is out of fuel in a loop). With
+  that, `run_limit` gives `step_limit_exceeded` for any limit once `n` is large enough. Neither
+  the definition nor the lemma exists yet; `ssim`'s induction does not give it, because at
+  outcome 3 it records nothing about the state.
+- `ccam_limit` is not yet in the independent replay.
 
 ## Can the hypotheses hold together? (`lib/hol/ccam_inst.cap`)
 
@@ -310,8 +326,9 @@ None of these theorems is in the key-theorem manifest
 2. **Variables' registers**: a declaration in whatever register the lowering gives it (the next
    fresh one, among the temporaries) rather than in one of `nv` set aside. This goes with the
    lowering as a function (item 4).
-3. **The step limit, the rest**: `slim` for the function from its entry frame; `ccam_limit` in
-   the independent replay; and `STEPS` related to the fuel for programs that do not end.
+3. **The step limit, the rest**: the partial-run lemma that connects non-termination (out of fuel
+   for every `n`) to `step_limit_exceeded` (see the step-limit section); and `ccam_limit` in the
+   independent replay.
 4. **The lowering as a function** returning an instruction list and a register type vector, with
    `LAT`, `BAT` and `SAT` derived from it, so that the statement can be compared with
    `ccam_lowering.cap`'s output on a corpus (translation validation, as step 7 of the slice does
