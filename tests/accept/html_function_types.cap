@@ -1,0 +1,13 @@
+// spec: decl.closure
+// `fn(Html, Flow) -> int`, with a struct called Flow, and `fn(Html<Flow>) -> int` are different
+// function types and get different names: an HTML category is not spelled like a type's name.
+struct Flow { int v; }
+
+int both(fn(Html, Flow) -> int f) { return f(escape_html("x"), new Flow{v: 1}); }
+
+int one(fn(Html<Flow>) -> int f) { return f(html"<p>y</p>"); }
+
+int main() {
+    println(int_to_str(both(|Html h, Flow w| w.v) + one(|Html<Flow> h| 2)));
+    return 0;
+}

@@ -311,6 +311,7 @@ bool is_enum_ref(Checker c, Node recv) {
 Type check_enum_value(Checker c, Node e, int first) {
     string ename = e.kids[0].s;
     if (let en = c.enums.get(ename)) {
+        if (private_elsewhere(c, e, en, "enum")) { return mk_type(TY_ERR); }
         List<string> names = new List<string>();
         for (int i = 0; i < en.kids.len(); i += 1) {
             Node v = en.kids[i];
@@ -409,6 +410,7 @@ Type check_expr(Checker c, Node e) {
             return typed(e, mk_type(TY_ERR));
         }
         if (let sst = c.structs.get(ot.name)) {
+            if (private_elsewhere(c, e, sst, "type")) { return typed(e, mk_type(TY_ERR)); }
             if (sst.n == 2 && !lock_held(c, e.kids[0])) {
                 error_at(c.ctx, e, "CWE-667", ot.name + " is lockable: field '" + e.s + "' can be reached only inside locking (" + path_text(e.kids[0]) + ") { ... }");
                 return typed(e, mk_type(TY_ERR));
@@ -1858,6 +1860,12 @@ List<string> method_names(Checker c, string sname) {
 Type check_method(Checker c, Node e) {
     Type rt = check_expr(c, e.kids[0]);
     if (rt.k == TY_STRUCT) {
+        if (let owner = c.structs.get(rt.name)) {
+            if (private_elsewhere(c, e, owner, "type")) {
+                for (int a = 1; a < e.kids.len(); a += 1) { check_expr(c, e.kids[a]); }
+                return mk_type(TY_ERR);
+            }
+        }
         string mangled = rt.name + "__" + e.s;
         if (c.fns.has(mangled)) {
             e.k = N_CALL;
@@ -2018,6 +2026,9 @@ bool const_text(Checker c, Node e, int depth) {
 //   join the module. The module's validated boundary is its build (the pinned files of
 //   lib/seachest/) and its integrity test.
 void check_module_access(Checker c, Node use, Node decl, string what) {
+    string kind = "function";
+    if (decl.k == N_CONST) { kind = "constant"; }
+    if (private_elsewhere(c, use, decl, kind)) { return; }
     if (decl.s3 == "private" && use.file != decl.file) {
         error_at(c.ctx, use, "CAP-PRIVATE", what + " is private to " + c.ctx.files[decl.file]);
         return;
@@ -2955,6 +2966,7 @@ Type check_call(Checker c, Node e) {
 
 Type check_new(Checker c, Node e) {
     if (let st = c.structs.get(e.s)) {
+        if (private_elsewhere(c, e, st, "struct")) { return mk_type(TY_ERR); }
         bool opaque_external = st.s3 == "opaque" && e.file != st.file;
         if (opaque_external) {
             error_at(c.ctx, e, "CAP-PRIVATE", "opaque struct " + e.s + " may be constructed only within its defining module");
@@ -3229,6 +3241,7 @@ void check_match(Checker c, Node s) {
         return;
     }
     if (let en = c.enums.get(mt.name)) {
+        if (private_elsewhere(c, s, en, "type")) { return; }
         // A function value is the enum its closures were lowered to (see "closures" below). Only
         // the generated dispatcher may open it: a match written in a program would read, or
         // through a struct change, what a closure captured.
@@ -3573,8 +3586,11 @@ bool is_fn_enum(string name) {
 // make that visible. Every reference from another file, by type, call, `new`, constant, enum
 // value, policy (`authorize`, `protected(...)`, `Grant<...>`, routes, tests) or interface
 // (constraints, impls), needs an exported declaration, and an exported declaration may not
-// expose a private type in its signature, fields or payloads. Checked on the declarations as
-// written, before instantiation, so a generic used with another file's private type is fine.
+// expose a private type ("an exported declaration exposes no private type", below). A struct's
+// methods are exported with it. Checked on the declarations as written, before instantiation, so
+// a generic used with another file's private type is fine; names are read as the checker will
+// resolve them, so a local or a type parameter hides another file's private name (VisScope).
+// The checker asks again where names are resolved and values used (private_elsewhere()).
 // Seachest keeps its own, stricter boundary (only api.cap is visible), checked elsewhere.
 
 bool is_exported(Node d) {
@@ -3595,79 +3611,292 @@ void need_visible(Ctx ctx, Map<Node> named, string name, Node at, string kind) {
     }
 }
 
-void vis_type(Ctx ctx, Map<Node> named, Type t, Node at, int depth) {
-    if (depth > 64) { return; }
-    if (t.k == TY_STRUCT || t.k == TY_ENUM) { need_visible(ctx, named, t.name, at, "type"); }
-    if (t.k == TY_GRANT) { need_visible(ctx, named, t.name, at, "policy"); }
-    for (int i = 0; i < t.args.len(); i += 1) { vis_type(ctx, named, t.args[i], at, depth + 1); }
+// Names a declaration brings into scope, for the visibility pass. A local name (a parameter, a
+// local variable, a closure parameter, an `if (let x = ...)` name, a pattern binding) hides a
+// top-level name wherever the checker would find the local first, and a type parameter hides a
+// type name throughout its declaration: there, another file's private declaration of that name is
+// simply not what the name means, so nothing is reported. kinds[i] is VIS_VALUE for a local
+// whose declared type is not a function type and VIS_CALLABLE for one that is, or whose type is
+// not written (a `let` or pattern binding): only the second can be what a call `name(...)` means.
+//
+// A local may not take a constant's name (CAP-SHADOW: the analyses that follow know a constant by
+// its name). That must not make another file's private constant a name this file cannot use, so
+// a local named like one is given a name of its own here, `name$local` (actual[i]), in its
+// declaration and in every reference to it, before anything else reads the tree. No program can
+// write that name, the constant keeps its own, and diagnostics show the name as written
+// (`renamed`: the name given -> the name written). `self` is never renamed.
+const int VIS_VALUE = 0;
+const int VIS_CALLABLE = 1;
+
+struct VisScope {
+    List<string> names;
+    List<int> kinds;
+    List<string> actual;
+    List<string> tparams;
+    Map<string> renamed;
 }
 
-void vis_node(Ctx ctx, Map<Node> named, Node n, int depth) {
+int vis_find(VisScope sc, string name) {
+    for (int i = sc.names.len() - 1; i >= 0; i -= 1) {
+        if (sc.names[i] == name) { return i; }
+    }
+    return -1;
+}
+
+bool vis_tparam(VisScope sc, string name) {
+    for (int i = 0; i < sc.tparams.len(); i += 1) {
+        if (sc.tparams[i] == name) { return true; }
+    }
+    return false;
+}
+
+// Declares a local; the result is the name it has from here on.
+string vis_declare(Ctx ctx, Map<Node> named, VisScope sc, Node at, string name, int kind) {
+    string actual = name;
+    if (name != "self") {
+        if (let d = named.get(name)) {
+            if (d.k == N_CONST && !visible_from(ctx, d, at.file)) {
+                actual = name + "$local";
+                sc.renamed.set(actual, name);
+            }
+        }
+    }
+    sc.names.push(name);
+    sc.kinds.push(kind);
+    sc.actual.push(actual);
+    return actual;
+}
+
+string vis_declare_typed(Ctx ctx, Map<Node> named, VisScope sc, Node at) {
+    int kind = VIS_CALLABLE;
+    if (let t = at.ty) {
+        if (!(t.k == TY_STRUCT && t.name == "fn")) { kind = VIS_VALUE; }
+    }
+    return vis_declare(ctx, named, sc, at, at.s, kind);
+}
+
+void vis_leave(VisScope sc, int mark) {
+    while (sc.names.len() > mark) {
+        sc.names.pop();
+        sc.kinds.pop();
+        sc.actual.pop();
+    }
+}
+
+// Defence in depth: the same question, asked again by the checker where a call or a constant is
+// resolved and where a value is used through its type (a method call, a field read or write, a
+// `new`, an enum value, a `match`). The pass above reads names as written; this sees what they
+// resolved to and the types values really have, so a value whose type is private to another file
+// cannot be opened here however it arrived (a result, an inferred type argument, a `let`, a
+// pattern binding or a closure parameter). Names starting with '$' are the compiler's own
+// (function types and their dispatchers, impl methods, placeholders) and belong to no file.
+bool private_elsewhere(Checker c, Node use, Node decl, string kind) {
+    if (decl.s.len() > 0 && decl.s.at(0) == '$') { return false; }
+    if (decl.file < 0 || decl.file >= c.ctx.files.len() || visible_from(c.ctx, decl, use.file)) { return false; }
+    error_at(c.ctx, use, "CAP-PRIVATE", kind + " '" + decl.s + "' is private to " + c.ctx.files[decl.file] + "; mark its declaration `export` to use it from another file");
+    return true;
+}
+
+void vis_type(Ctx ctx, Map<Node> named, VisScope sc, Type t, Node at, int depth) {
+    if (depth > 64) { return; }
+    if ((t.k == TY_STRUCT || t.k == TY_ENUM) && !vis_tparam(sc, t.name)) { need_visible(ctx, named, t.name, at, "type"); }
+    if (t.k == TY_GRANT) { need_visible(ctx, named, t.name, at, "policy"); }
+    for (int i = 0; i < t.args.len(); i += 1) { vis_type(ctx, named, sc, t.args[i], at, depth + 1); }
+}
+
+void vis_kids(Ctx ctx, Map<Node> named, VisScope sc, Node n, int from, int depth) {
+    for (int k = from; k < n.kids.len(); k += 1) { vis_node(ctx, named, sc, n.kids[k], depth + 1); }
+}
+
+void vis_node(Ctx ctx, Map<Node> named, VisScope sc, Node n, int depth) {
     if (depth > 10000) { return; }
-    if (let t = n.ty) { vis_type(ctx, named, t, n, 0); }
-    if (n.k == N_CALL) { need_visible(ctx, named, n.s, n, "function"); }
-    if (n.k == N_NEW) { need_visible(ctx, named, n.s, n, "struct"); }
+    if (let t = n.ty) { vis_type(ctx, named, sc, t, n, 0); }
+    int mark = sc.names.len();
+    if (n.k == N_FN || n.k == N_POLICY || n.k == N_ACCESS || n.k == N_CLOSURE) {
+        // parameters, then the body (an interface's signature has none)
+        if (n.k == N_FN && n.s2 != "") { need_visible(ctx, named, n.s2, n, "policy"); }
+        for (int p = 0; p < n.n && p < n.kids.len(); p += 1) {
+            if (n.kids[p].k == N_PARAM) { n.kids[p].s = vis_declare_typed(ctx, named, sc, n.kids[p]); }
+        }
+        vis_kids(ctx, named, sc, n, 0, depth);
+        vis_leave(sc, mark);
+        return;
+    }
+    if (n.k == N_BLOCK || n.k == N_FOR || n.k == N_TEST) {
+        vis_kids(ctx, named, sc, n, 0, depth);
+        vis_leave(sc, mark);
+        return;
+    }
+    if (n.k == N_DECL) {
+        // the initialiser is read before the name exists
+        vis_kids(ctx, named, sc, n, 0, depth);
+        n.s = vis_declare_typed(ctx, named, sc, n);
+        return;
+    }
+    if (n.k == N_IF && n.kids.len() > 1) {
+        vis_node(ctx, named, sc, n.kids[0], depth + 1);
+        if (n.n == 1) { n.s2 = vis_declare(ctx, named, sc, n, n.s2, VIS_CALLABLE); }
+        vis_node(ctx, named, sc, n.kids[1], depth + 1);
+        vis_leave(sc, mark);
+        vis_kids(ctx, named, sc, n, 2, depth);
+        return;
+    }
+    if (n.k == N_CASE) {
+        for (int b = 0; b < n.kids.len(); b += 1) {
+            if (n.kids[b].k == N_PARAM) { n.kids[b].s = vis_declare(ctx, named, sc, n.kids[b], n.kids[b].s, VIS_CALLABLE); }
+        }
+        vis_kids(ctx, named, sc, n, 0, depth);
+        vis_leave(sc, mark);
+        return;
+    }
+    if (n.k == N_CALL) {
+        // A call through a local of function type is not a call of the top-level function of
+        // that name; any other call is (check_module_access() asks again once calls are resolved).
+        int callee = vis_find(sc, n.s);
+        if (callee >= 0 && sc.kinds[callee] == VIS_CALLABLE) { n.s = sc.actual[callee]; }
+        else { need_visible(ctx, named, n.s, n, "function"); }
+    }
+    if (n.k == N_NEW && !vis_tparam(sc, n.s)) { need_visible(ctx, named, n.s, n, "struct"); }
     if (n.k == N_AUTHORIZE || n.k == N_ASSERT_DENIED || n.k == N_ASSERT_GRANTED) { need_visible(ctx, named, n.s, n, "policy"); }
     if (n.k == N_VAR) {
-        if (let d = named.get(n.s)) {
+        int local = vis_find(sc, n.s);
+        if (local >= 0) {
+            n.s = sc.actual[local];
+        } else if (let d = named.get(n.s)) {
             if (d.k == N_CONST) { need_visible(ctx, named, n.s, n, "constant"); }
             if (d.k == N_ENUM) { need_visible(ctx, named, n.s, n, "enum"); }
         }
     }
-    if (n.k == N_FN && n.s2 != "") { need_visible(ctx, named, n.s2, n, "policy"); }
     if (n.k == N_IMPL) { need_visible(ctx, named, n.s, n, "interface"); }
     if (n.k == N_ROUTE) {
         for (int r = 0; r < n.kids.len(); r += 1) { need_visible(ctx, named, n.kids[r].s, n.kids[r], "route target"); }
+        return;
     }
-    for (int k = 0; k < n.kids.len(); k += 1) { vis_node(ctx, named, n.kids[k], depth + 1); }
+    vis_kids(ctx, named, sc, n, 0, depth);
 }
 
-// A private type named in an exported declaration's signature would leak through it.
-void vis_exposed_type(Ctx ctx, Map<Node> named, Node owner, Type t, Node at, int depth) {
+// ---- an exported declaration exposes no private type ---------------------------------
+// Everything another file can see of an exported declaration is checked: a function's, policy's
+// or constant's types; the types of an exported struct's fields, unless the struct is `opaque` or
+// the field `private` (no other file can read, write or initialise those, so their types stay
+// the module's own); the parameter and result types of its methods; an exported enum's payloads;
+// an exported interface's signatures; the bounds of the type parameters of any of them; and the
+// methods of an impl other files can select (its interface is exported and neither its type nor
+// its interface arguments name a private type). A type is looked through: `List<Vault>`,
+// `Vault?`, `Map<Vault>`, `Box<Vault>` and `fn(Vault) -> int` all name Vault. A type parameter
+// named like a private type is the parameter, not that type.
+bool vis_private_here(Ctx ctx, Map<Node> named, int file, string name) {
+    if (let d = named.get(name)) {
+        return d.file == file && !is_exported(d) && (d.k == N_STRUCT || d.k == N_ENUM || d.k == N_INTERFACE)
+            && !(d.file < ctx.files.len() && path_in_seachest(ctx.files[d.file]));
+    }
+    return false;
+}
+
+bool vis_names_private(Ctx ctx, Map<Node> named, VisScope sc, int file, Type t, int depth) {
+    if (depth > 64) { return false; }
+    if ((t.k == TY_STRUCT || t.k == TY_ENUM) && !vis_tparam(sc, t.name) && vis_private_here(ctx, named, file, t.name)) { return true; }
+    for (int i = 0; i < t.args.len(); i += 1) {
+        if (vis_names_private(ctx, named, sc, file, t.args[i], depth + 1)) { return true; }
+    }
+    return false;
+}
+
+void vis_exposed_type(Ctx ctx, Map<Node> named, VisScope sc, Node owner, string shown, Type t, Node at, int depth) {
     if (depth > 64) { return; }
-    if (t.k == TY_STRUCT || t.k == TY_ENUM) {
-        if (let d = named.get(t.name)) {
-            if (d.file == owner.file && !is_exported(d) && (d.k == N_STRUCT || d.k == N_ENUM)
-                && !(d.file < ctx.files.len() && path_in_seachest(ctx.files[d.file]))) {
-                error_at(ctx, at, "CAP-PRIVATE", "exported '" + owner.s + "' exposes the private type '" + t.name + "'; export it too, or keep '" + owner.s + "' private");
+    if ((t.k == TY_STRUCT || t.k == TY_ENUM) && !vis_tparam(sc, t.name) && vis_private_here(ctx, named, owner.file, t.name)) {
+        error_at(ctx, at, "CAP-PRIVATE", "exported '" + shown + "' exposes the private type '" + t.name + "'; export it too, or keep '" + shown + "' private");
+    }
+    for (int i = 0; i < t.args.len(); i += 1) { vis_exposed_type(ctx, named, sc, owner, shown, t.args[i], at, depth + 1); }
+}
+
+// A function's result and parameter types.
+void vis_exposed_sig(Ctx ctx, Map<Node> named, VisScope sc, Node owner, string shown, Node f) {
+    if (let rt = f.ty) { vis_exposed_type(ctx, named, sc, owner, shown, rt, f, 0); }
+    for (int i = 0; i < f.n && i < f.kids.len(); i += 1) {
+        if (let pt = f.kids[i].ty) { vis_exposed_type(ctx, named, sc, owner, shown, pt, f.kids[i], 0); }
+    }
+}
+
+// The bounds of a declaration's type parameters (`T: Shape + Ord<T>`).
+void vis_exposed_bounds(Ctx ctx, Map<Node> named, VisScope sc, Node owner, string shown, Node d) {
+    for (int i = 0; i < d.kids.len(); i += 1) {
+        Node tp = d.kids[i];
+        if (tp.k != N_TYPEARG || tp.s == "") { continue; }
+        for (int b = 0; b < tp.kids.len(); b += 1) {
+            if (let bt = tp.kids[b].ty) { vis_exposed_type(ctx, named, sc, owner, shown, bt, tp.kids[b], 0); }
+        }
+    }
+}
+
+// The struct a method's function belongs to ("" for any other function): the parser names the
+// function `Struct__method`, gives it the receiver `self` first and exports it with its struct.
+string method_struct(Node f) {
+    if (f.k != N_FN || f.n < 1 || f.kids.len() < 1 || f.kids[0].s != "self") { return ""; }
+    if (let st = f.kids[0].ty) {
+        if (st.k == TY_STRUCT && f.s.len() > st.name.len() + 2 && f.s.slice(0, st.name.len() + 2) == st.name + "__") { return st.name; }
+    }
+    return "";
+}
+
+void vis_exposure(Ctx ctx, Map<Node> named, VisScope sc, Node d) {
+    if (d.k == N_IMPL) {
+        bool selectable = true;
+        if (let it = named.get(d.s)) { selectable = is_exported(it) || it.file != d.file; }
+        if (let ft = d.ty) {
+            if (vis_names_private(ctx, named, sc, d.file, ft, 0)) { selectable = false; }
+        }
+        for (int a = 0; a < d.kids.len(); a += 1) {
+            if (d.kids[a].k == N_TYPEARG) {
+                if (let ia = d.kids[a].ty) {
+                    if (vis_names_private(ctx, named, sc, d.file, ia, 0)) { selectable = false; }
+                }
             }
         }
-    }
-    for (int i = 0; i < t.args.len(); i += 1) { vis_exposed_type(ctx, named, owner, t.args[i], at, depth + 1); }
-}
-
-void vis_exposure(Ctx ctx, Map<Node> named, Node d) {
-    if (!is_exported(d)) { return; }
-    if (d.k == N_FN || d.k == N_POLICY || d.k == N_CONST) {
-        if (let rt = d.ty) { vis_exposed_type(ctx, named, d, rt, d, 0); }
-        for (int i = 0; i < d.n && i < d.kids.len(); i += 1) {
-            if (let pt = d.kids[i].ty) { vis_exposed_type(ctx, named, d, pt, d.kids[i], 0); }
+        if (!selectable) { return; }
+        for (int m = 0; m < d.kids.len(); m += 1) {
+            Node mf = d.kids[m];
+            if (mf.k != N_FN) { continue; }
+            bool leaks = false;
+            if (let mrt = mf.ty) { leaks = vis_names_private(ctx, named, sc, d.file, mrt, 0); }
+            for (int mp = 0; mp < mf.n && mp < mf.kids.len(); mp += 1) {
+                if (let mpt = mf.kids[mp].ty) {
+                    if (vis_names_private(ctx, named, sc, d.file, mpt, 0)) { leaks = true; }
+                }
+            }
+            if (leaks) {
+                error_at(ctx, mf, "CAP-PRIVATE", "an impl of exported '" + d.s + "' exposes a private type in '" + mf.s + "'; export the type, or keep it out of the method's signature");
+            }
         }
+        return;
     }
-    if (d.k == N_STRUCT) {
+    if (!is_exported(d)) { return; }
+    string shown = d.s;
+    string owner_struct = method_struct(d);
+    if (owner_struct != "") { shown = owner_struct; }
+    if (d.k == N_FN || d.k == N_POLICY || d.k == N_CONST) { vis_exposed_sig(ctx, named, sc, d, shown, d); }
+    if (d.k == N_STRUCT && d.s3 != "opaque") {
         for (int f = 0; f < d.kids.len(); f += 1) {
-            if (d.kids[f].k == N_FIELD) {
-                if (let ft = d.kids[f].ty) { vis_exposed_type(ctx, named, d, ft, d.kids[f], 0); }
+            if (d.kids[f].k == N_FIELD && d.kids[f].s2 != "private") {
+                if (let ft2 = d.kids[f].ty) { vis_exposed_type(ctx, named, sc, d, shown, ft2, d.kids[f], 0); }
             }
         }
     }
     if (d.k == N_ENUM) {
         for (int v = 0; v < d.kids.len(); v += 1) {
+            if (d.kids[v].k != N_VARIANT) { continue; }
             for (int f2 = 0; f2 < d.kids[v].kids.len(); f2 += 1) {
-                if (let vt = d.kids[v].kids[f2].ty) { vis_exposed_type(ctx, named, d, vt, d.kids[v].kids[f2], 0); }
+                if (let vt = d.kids[v].kids[f2].ty) { vis_exposed_type(ctx, named, sc, d, shown, vt, d.kids[v].kids[f2], 0); }
             }
         }
     }
     if (d.k == N_INTERFACE) {
         for (int s = 0; s < d.kids.len(); s += 1) {
-            if (d.kids[s].k == N_FN) {
-                if (let st = d.kids[s].ty) { vis_exposed_type(ctx, named, d, st, d.kids[s], 0); }
-                for (int p = 0; p < d.kids[s].n; p += 1) {
-                    if (let spt = d.kids[s].kids[p].ty) { vis_exposed_type(ctx, named, d, spt, d.kids[s].kids[p], 0); }
-                }
-            }
+            if (d.kids[s].k == N_FN) { vis_exposed_sig(ctx, named, sc, d, shown, d.kids[s]); }
         }
     }
+    // a method's type parameters are its struct's, whose bounds are reported there
+    if (owner_struct == "") { vis_exposed_bounds(ctx, named, sc, d, shown, d); }
 }
 
 // A program has one namespace for its top-level names: struct, enum, interface, function,
@@ -3750,17 +3979,27 @@ void check_reserved_type_names(Ctx ctx, List<Node> decls) {
     }
 }
 
-void check_visibility(Ctx ctx, List<Node> decls) {
+// Returns how many of its errors are exposure errors (an exported declaration naming a private
+// type): the program is otherwise well formed, so check_program() goes on to check its uses too.
+int check_visibility(Ctx ctx, List<Node> decls, Map<string> renamed) {
     Map<Node> named = new Map<Node>();
     for (int i = 0; i < decls.len(); i += 1) {
         Node d = decls[i];
         bool named_decl = d.k == N_STRUCT || d.k == N_ENUM || d.k == N_FN || d.k == N_CONST || d.k == N_POLICY || d.k == N_INTERFACE;
         if (named_decl && d.s != "" && !named.has(d.s)) { named.set(d.s, d); }
     }
+    int exposures = 0;
     for (int j = 0; j < decls.len(); j += 1) {
-        vis_node(ctx, named, decls[j], 0);
-        vis_exposure(ctx, named, decls[j]);
+        VisScope sc = new VisScope{names: new List<string>(), kinds: new List<int>(), actual: new List<string>(), tparams: new List<string>(), renamed: renamed};
+        for (int t = 0; t < decls[j].kids.len(); t += 1) {
+            if (decls[j].kids[t].k == N_TYPEARG && decls[j].kids[t].s != "") { sc.tparams.push(decls[j].kids[t].s); }
+        }
+        vis_node(ctx, named, sc, decls[j], 0);
+        int before = ctx.diags.len();
+        vis_exposure(ctx, named, sc, decls[j]);
+        exposures += ctx.diags.len() - before;
     }
+    return exposures;
 }
 
 // ---- generics: monomorphisation -------------------------------------------------
@@ -3840,10 +4079,12 @@ string mangle(Type t) {
     if (t.k == TY_TAINT) { return "Tainted"; }
     if (t.k == TY_SECRET) { return "Secret"; }
     // Html<Flow>, Html<Phrasing> and Url are different types, so they are spelled differently.
+    // The category follows a `0`: no name a program can write starts with a digit, so `Html<Flow>`
+    // (`Html$0Flow`) is never spelled like `Html` followed by a type called Flow (`Html$Flow`).
     if (t.k == TY_HTML) {
         if (t.name == "") { return "Html"; }
         if (t.name == "Url") { return "Url"; }
-        return "Html$" + t.name;
+        return "Html$0" + t.name;
     }
     if (t.k == TY_LOG) { return "LogText"; }
     if (t.k == TY_CSV) { return "CsvText"; }
@@ -5660,10 +5901,18 @@ export void check_program(Checker c, List<Node> decls, bool need_main) {
     int first = c.ctx.diags.len();
     check_reserved_type_names(c.ctx, decls);
     check_unique_names(c.ctx, decls);
-    check_visibility(c.ctx, decls);
-    if (error_count(c.ctx) > 0) { return; }
+    // An exposure error (an exported declaration names a private type) leaves a program the
+    // later passes can read, so they run and report every use of the exposed type from another
+    // file as well (private_elsewhere()); after any other error here, nothing more is checked.
+    Map<string> renamed = new Map<string>();
+    int exposures = check_visibility(c.ctx, decls, renamed);
+    if (error_count(c.ctx) > exposures) { return; }
     MonoResult mr = monomorphise(c.ctx, decls);
-    if (error_count(c.ctx) == 0) { check_concrete(c, decls, need_main); }
+    if (error_count(c.ctx) == exposures) { check_concrete(c, decls, need_main); }
+    List<string> given = renamed.keys();
+    for (int g = 0; g < given.len(); g += 1) {
+        if (let written = renamed.get(given[g])) { mr.display.set(given[g], written); }
+    }
     if (mr.display.keys().len() > 0) {
         for (int d = first; d < c.ctx.diags.len(); d += 1) {
             c.ctx.diags[d].msg = display_names(c.ctx.diags[d].msg, mr.display);
