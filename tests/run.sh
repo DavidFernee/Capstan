@@ -1245,11 +1245,16 @@ section "diagnostics: ordinary errors"; expect_reject diagnostics
 # A diagnostics or reject test that says `// stage0: refuses` is refused by stage 0 too, with a
 # message of its own and not a Python traceback: what the lexer and the parser refuse, stage 0
 # refuses, and so does what it can see without types (a variable with a written function type
-# named like a function or builtin, CWE-694).
+# named like a function or builtin, CWE-694). Its message must contain the test's expected
+# message, without the position, `error:`/`error[ID]:` and `, found '...'` the compiler adds; where
+# stage 0 words it differently, `// stage0: refuses: <text>` gives the text to look for instead.
 s0n=0; s0bad=0
 for f in $(grep -l '^// stage0: refuses' "$ROOT"/tests/diagnostics/*.cap "$ROOT"/tests/reject/*.cap); do
+  s0msg="$(sed -n 's|^// stage0: refuses: ||p' "$f" | head -1)"
+  [[ -n "$s0msg" ]] || s0msg="$(sed -n 's|^// expect: ||p' "$f" | head -1 | sed -E "s/^([0-9]+:[0-9]+: )?error(\[[A-Z]+-[0-9A-Z]+\])?: //; s/, found '[^']*'\$//")"
   out="$($PY "$ROOT/bootstrap/capstan0.py" "$tmp/d0.py" "$f" 2>&1)"; code=$?
-  if [[ $code -eq 1 ]] && ! grep -q 'Traceback' <<<"$out"; then s0n=$((s0n+1)); else s0bad=1; bad "${f#$ROOT/tests/}" "stage 0: exit $code: $(tail -1 <<<"$out")"; fi
+  if [[ $code -eq 1 ]] && ! grep -q 'Traceback' <<<"$out" && [[ -n "$s0msg" ]] && grep -qF -- "$s0msg" <<<"$out"; then s0n=$((s0n+1))
+  else s0bad=1; bad "${f#$ROOT/tests/}" "stage 0: exit $code, expected '$s0msg': $(tail -1 <<<"$out")"; fi
 done
 (( s0bad )) || ok "stage 0 refuses the $s0n programs marked for it"
 # A reject test that says `// expect-stage0: <text>` is one stage 0 cannot refuse, having no types

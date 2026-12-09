@@ -3,10 +3,12 @@
 ## E.0 General
 
 This annex records where the implementations in the repository, at commit `042a197b`, were
-found to differ from this document or from each other while the document was written. Each
-entry was reproduced with the program shown (the test suite reports when one of the programs
-shown is no longer accepted, so that its entry can be removed), using the self-hosted compiler with its C backend
-("the compiler") and the stage 0 translator ("stage 0"). The native backend runs only on
+found to differ from this document or from each other while the document was written, and
+were later kept up to date as defects were corrected. Each entry was reproduced, with the
+program shown where there is one (the test suite reports when one of those programs is no longer
+accepted, so that its entry can be removed; the stage 0 entries are reproduced by the examples
+of §B that record them), using the self-hosted compiler with its C backend ("the compiler") and
+the stage 0 translator ("stage 0"). The native backend runs only on
 x86-64 Linux and was not run; statements about it come from reading `compiler/native.cap`.
 
 Nothing here is normative. An entry is a defect in an implementation, an undecided point of
@@ -17,6 +19,8 @@ three is for the language's owner to decide.
 
 **E.1.1 A method is also a function.** A method `m` of struct `S` can be called as
 `S__m(value, args)`. This document does not specify that name.
+
+{{example: deviations/method_as_function.cap}}
 
 Entries for the following were removed when the compiler was corrected: a constant read before
 it had a value (§7.3, now `CWE-457`); holes of interpolated strings that were not one expression
@@ -33,10 +37,13 @@ documentation said was allowed (§5.1).
 Stage 0 performs no type checking (§4.5), so it accepts programs the compiler rejects. Since the
 corrections above it refuses, with a message, the programs that the compiler's lexer and parser
 are tested to refuse, and a parameter or variable whose written type is a function type and
-whose name is that of a function or a built-in function (§11.3). A binding of `if (let ...)` or
-`match` with such a name, whose type stage 0 cannot know, makes the translated program stop with
-`CWE-694` when the binding receives a function value. For accepted programs, these differences
-in execution were found:
+whose name is that of a built-in function or of a function that its file can see (§11.3); a
+function of Seachest is visible everywhere, and another file's private function is not, as in
+the compiler. A binding of `if (let ...)` or `match` with such a name, whose type stage 0 cannot
+know, makes the translated program stop with `CWE-694` when the binding receives a function
+value, where the compiler refuses the program; that is the one difference in what the two
+accept or stop on for these names. For accepted programs, these differences in execution were
+found:
 
 **E.2.1** Its stop messages have no file or line.
 

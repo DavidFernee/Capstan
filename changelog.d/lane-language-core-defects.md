@@ -95,3 +95,13 @@
 - The CWE-694 rule for variables of a function type counts only the functions and policies the
   declaring file can see, as module visibility (#1028) intends: another file's private function
   cannot be called by its name, so a local may have it. Stage 0 resolves calls the same way.
+- **Stage 0 resolves the calls in a method body by its file's visibility too.** Methods were
+  not recorded with their file, so in a method every function counted as visible: a local of a
+  function type named like another file's private function called that function (stage 0
+  printed 2 where the compiled program printed 101), and an `if (let ...)` binding with such a
+  name stopped stage 0 with CWE-694 although the compiler accepts it.
+- **A function value bound by `if (let f = xs.pop())` can be called** (`f(1)`). The closure
+  lowering typed `pop()` as `T` rather than `T?`, so the binding had no type there and the call
+  was "unknown function" (or CAP-PRIVATE beside another file's private function `f`).
+- `// stage0: refuses` now also requires stage 0's message to contain the expected one;
+  `// stage0: refuses: <text>` gives stage 0's wording where it differs.

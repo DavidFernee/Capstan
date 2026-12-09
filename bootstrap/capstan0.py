@@ -415,10 +415,15 @@ class Parser:
         out = []
         while self.peek().kind != "eof":
             tk = self.peek()
+            exported = tk.kind == "id" and tk.text == "export"
             out.append(self.decl())
-            if out[-1][0] == "fn":
-                # Top-level names are unique in a program, so a name says which file it is from.
-                FN_FILES[out[-1][1]] = (tk.file, tk.kind == "id" and tk.text == "export")
+            # Every function body records its file, a method's (Type__m, from self.pending) that of
+            # its struct or impl, so that a call in it is resolved against the names that file can
+            # see. Top-level names are unique in a program, so a name says which file it is from;
+            # a method is exported with an exported struct, as in compiler/parser.cap.
+            for d in [out[-1]] + self.pending:
+                if d[0] == "fn":
+                    FN_FILES[d[1]] = (tk.file, exported)
             out += self.pending
             self.pending = []
         return out
@@ -1581,6 +1586,20 @@ def _uses_try(t):
     return False
 
 
+def _in_seachest(path):
+    """compiler/checker.cap's path_in_seachest(): Seachest's functions are visible everywhere."""
+    parts = []
+    for seg in path.split("/"):
+        if seg == "." or seg == "":
+            continue
+        if seg == ".." and parts and parts[-1] != "..":
+            parts.pop()
+        else:
+            parts.append(seg)
+    norm = "/".join(parts)
+    return norm.startswith("lib/seachest/") or "/lib/seachest/" in "/" + norm
+
+
 class Gen:
     def __init__(self):
         self.enums = set()
@@ -1616,8 +1635,8 @@ class Gen:
         """Whether a function or policy can be named from `file`: one of its own, or exported.
         Another file's private names are invisible, and a local may use one (decl.import)."""
         if name not in self.fns: return False
-        home, exported = FN_FILES.get(name, (None, True))
-        return file is None or home is None or home == file or exported
+        home, exported = FN_FILES[name]
+        return file is None or home == file or exported or _in_seachest(home)
 
     def held(self, name, file):
         """What a variable of a function type called `name`, declared in `file`, would take the
@@ -1931,7 +1950,7 @@ class Gen:
                     self.const_text.add(d[1]); changed = True
         for d in decls:
             if d[0] == "fn":
-                self.cur_file = FN_FILES.get(d[1], (None, True))[0]
+                self.cur_file = FN_FILES[d[1]][0]   # never None in a function body
                 self.emit(0, f"def fn_{d[1]}({', '.join('u_' + p for p in d[2])}):")
                 self.fn_body(1, d[3], d[2])
         self.cur_file = None

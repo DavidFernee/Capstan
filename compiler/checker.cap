@@ -5882,7 +5882,12 @@ Type? mono_expr(Mono m, MonoEnv env, Node e, Type? expected, int depth) {
             if (mn == "slice") { return base; }
         }
         if (base.k == TY_LIST && base.args.len() == 1) {
-            if (mn == "pop" || mn == "remove_at") { return base.args[0]; }
+            // pop() yields T? (none for an empty list), as the checker types it; remove_at() yields T.
+            // With T for pop(), `if (let f = fs.pop())` gave f no type here, so a call f(...) of a
+            // binding of a function type was not recognised as one ("unknown function", or
+            // CAP-PRIVATE beside another file's private function of that name).
+            if (mn == "pop") { return mk_wrap(TY_OPT, base.args[0]); }
+            if (mn == "remove_at") { return base.args[0]; }
             return none;
         }
         if (base.k == TY_MAP && base.args.len() == 1) {
