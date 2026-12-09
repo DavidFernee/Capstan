@@ -1058,6 +1058,9 @@ Node parse_decl(Parser p) {
         List<Node> etp = parse_type_params(p);
         for (int ep = 0; ep < etp.len(); ep += 1) { en.kids.push(etp[ep]); }
         expect(p, "{");
+        // An enum has at least one variant, as the grammar says (spec/grammar.ebnf). The checker
+        // refused `enum E { }` only after parsing it, and named a generic one by its mangled name.
+        if (at(p, "}")) { parse_fail(p, "an enum has at least one variant, and " + en.s + " has none"); }
         while (!at(p, "}") && !is_eof(p)) {
             Node v = node_here(p, N_VARIANT);
             v.s = expect_ident(p);
