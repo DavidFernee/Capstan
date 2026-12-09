@@ -416,3 +416,5 @@ result means to C the token the checker reads, or a token sequence the checker h
 What it does not cover: a macro only another C library or another target defines (the table
 is the CI host's; on another host the drift check says so and does not compare), and macros
 given on the C compiler's command line.
+
+**Decision (David, 10 December 2026):** conditional directives (`#if`, `#ifdef`, `#ifndef`, `#elif`, `#else`, `#endif`) stay refused in CSource, so every line the checker reads is a line the C compiler reads.
