@@ -207,6 +207,10 @@ if [[ "$GENERATED" == defer ]]; then
 elif out="$($PY "$ROOT/tests/spec_coverage.py" --check 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "spec coverage" "$out"; fi
 # SPEC.md's built-in signatures take as many arguments as the compiler accepts (they drifted once).
 if out="$($PY "$ROOT/tests/spec_signatures.py" "$C" 2>&1)"; then ok "$out"; else bad "spec signatures" "$out"; fi
+# The stable-core specification (spec/): its grammar agrees with the lexer and recognises the test corpus.
+if out="$($PY "$ROOT/tests/spec/grammar_test.py" "$C" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "spec grammar" "$out"; fi
+if out="$($PY "$ROOT/tests/spec/examples_test.py" "$C" "$CC" "$ROOT/runtime" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "spec examples" "$out"; fi
+if out="$($PY "$ROOT/tests/spec/site_test.py" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "spec site" "$out"; fi
 
 section "Capstan-native verification: F1 compositional guarantee model"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/f1_guarantee_model.cap" 2>&1)"; then
