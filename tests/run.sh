@@ -1057,6 +1057,11 @@ if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lex
     else
       bad "native Seachest source pinning" "$out"
     fi
+    if out="$($PY "$ROOT/tests/unit/seachest_membership.py" --native "$ROOT" 2>&1)"; then
+      ok "$out"
+    else
+      bad "native Seachest membership is the pinned identity, not the path" "$out"
+    fi
 
     native_workspace="$tmp/native-workspace"
     native_outside="$tmp/native-outside"
@@ -1880,6 +1885,7 @@ if out="$($PY "$ROOT/tests/unit/read_line_eof.py" "$C" "$CC" $WFLAGS 2>&1)"; the
 if out="$($PY "$ROOT/tests/unit/input_api_bounds.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "io: explicit input API bounds" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/import_graph_budget.py" "$C" 2>&1)"; then ok "$out"; else bad "compiler: import graph budgets" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/stage0_import_graph_budget.py" "$ROOT/bootstrap/capstan0.py" 2>&1)"; then ok "$out"; else bad "bootstrap: stage-0 import graph budgets" "$out"; fi
+if out="$($PY "$ROOT/tests/unit/seachest_membership.py" "$ROOT" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "Seachest membership is the pinned identity, not the path" "$out"; fi
 
 section "crypto: the hash and password builtins, compiled to Seachest"
 # Hash and password scheme tables: identical in the three runtimes, no entry below the

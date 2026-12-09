@@ -102,6 +102,8 @@
   name stopped stage 0 with CWE-694 although the compiler accepts it.
 - **A function value bound by `if (let f = xs.pop())` can be called** (`f(1)`). The closure
   lowering typed `pop()` as `T` rather than `T?`, so the binding had no type there and the call
-  was "unknown function" (or CAP-PRIVATE beside another file's private function `f`).
+  was "unknown function" (or CAP-PRIVATE beside another file's private function `f`). The same
+  change reaches generic inference: `desc(xs.pop())` for a generic `desc<T>(T x)` is now
+  accepted as `desc<int?>`, where it was refused with CWE-476.
 - `// stage0: refuses` now also requires stage 0's message to contain the expected one;
   `// stage0: refuses: <text>` gives stage 0's wording where it differs.

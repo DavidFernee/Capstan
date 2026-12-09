@@ -182,6 +182,11 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   public API file, `api.cap`, is visible only to Seachest's own files and its tests
   (`tests/seachest/`); a use from anywhere else is `error[CWE-284]`. The hash and password
   builtins reach Seachest through code generation, not through a call the program wrote.
+  A file is one of Seachest's files only when its text is the text the compiler pins for its
+  name, wherever it is and however its path is spelt; "source files in `lib/seachest/`" below
+  means these files. A file directly in a `lib/seachest/` directory that is not Seachest, and a
+  file Seachest would run (one its files import, or the `builtins.cap` beside its `api.cap`)
+  that is not Seachest, are refused with `error[CWE-494]`.
 - A struct field may be prefixed with `private`, for example
   `struct Vault { private int key; int label; }`. A private field may be read, written or
   initialised only by source code in the same defining file (module). Imported callers cannot

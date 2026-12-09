@@ -210,10 +210,14 @@ integrity test, and always false in a C build. The registration covers PBKDF2 at
 ## 5. Software/firmware security
 
 - **Pinned source.** The compiler pins every file of `lib/seachest/` by its SHA-256 (or, for
-  the files the hash and password builtins run, by an embedded copy). It refuses a program
-  whose Seachest files differ, or that adds a file to `lib/seachest/` (CWE-494), however the
-  path is spelt. So what the backend seals is always Seachest as released with that
-  compiler, and the integrity test attests that.
+  the files the hash and password builtins run, by an embedded copy). A file is part of the
+  module only when its text is the text pinned for its name, never because of its directory or
+  how its path is spelt, in the compiler, the native backend and stage 0 alike. The compiler
+  refuses (CWE-494) a file in a `lib/seachest/` directory that is not Seachest (a modified,
+  substituted or added file), and any file that Seachest would run (a file one of its files
+  imports, or the builtins' `builtins.cap`) that is not Seachest, whatever its directory is
+  called. So what the backend seals is always Seachest as released with that compiler, and
+  the integrity test attests that.
 - **Integrity test.** When Capstan's native backend builds a program, it computes a
   SHA-256 digest over the executable's code and Seachest's constant data, and seals the
   digest into a fixed data word of the executable. `seachest_open()` recomputes the digest
