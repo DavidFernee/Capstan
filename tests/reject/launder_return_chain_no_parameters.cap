@@ -1,0 +1,15 @@
+// expect: CWE-20
+// spec: types.tainted decl.function
+// Helpers without parameters, declared before the ones they call: that each returns a byte of
+// untrusted input is learned one helper per round, and the rounds must go on while only that
+// changes.
+int outer() { return middle(); }
+int middle() { return inner(); }
+int inner() {
+    if (let input = read_line(1048576)) { return input.at(0); }
+    return 0;
+}
+int main() {
+    println(char_str(outer()));
+    return 0;
+}
