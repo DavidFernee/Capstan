@@ -178,7 +178,9 @@ bool contains_grant(Type t) {
 }
 
 export void mismatch(Checker c, Node at, Type from, Type to, string where) {
-    if (from.k == TY_TAINT && is_contextual_text(to)) {
+    if (from.k == TY_TAINT && text_wanted(to).k == TY_ARG) {
+        error_at(c.ctx, at, "CWE-88", "untrusted input cannot be an argument of run() (Arg) in " + where + "; " + ARG_SOURCES);
+    } else if (from.k == TY_TAINT && is_contextual_text(to)) {
         error_at(c.ctx, at, "CWE-20", "untrusted input must pass through the matching context escaper before " + where);
     } else if (from.k == TY_TAINT && to.k == TY_STR) {
         error_at(c.ctx, at, "CWE-20", "untrusted input (Tainted) used as a trusted string in " + where + "; pass it through a validator or escaper first");
@@ -188,6 +190,8 @@ export void mismatch(Checker c, Node at, Type from, Type to, string where) {
         error_at(c.ctx, at, "", fs + " cannot stand where " + type_str(to) + " is expected, in " + where + "; phrasing content may stand where flow content is expected, and no other category converts");
     } else if (is_contextual_text(from) && (to.k == TY_STR || is_contextual_text(to))) {
         error_at(c.ctx, at, "CWE-116", "text encoded for " + type_str(from) + " cannot be used in " + where + " (expected " + type_str(to) + ")");
+    } else if (text_wanted(to).k == TY_ARG && (from.k == TY_STR || (from.k == TY_OPT && from.args.len() == 1 && from.args[0].k == TY_STR))) {
+        error_at(c.ctx, at, "CWE-88", "text computed at run time cannot be an argument of run() (Arg) in " + where + "; " + ARG_SOURCES);
     } else if (from.k == TY_STR && is_contextual_text(text_wanted(to))) {
         Type tw = text_wanted(to);
         string how = "; only fixed text (a literal or a constant) or " + text_encoder(tw) + " output is " + type_str(tw);
@@ -217,6 +221,11 @@ void expect_type(Checker c, Node at, Type from, Type to, string where) {
 // (text_meets); everything else is ordinary assignability.
 void expect_value(Checker c, Node at, Node v, Type from, Type to, string where) {
     Type want = text_wanted(to);
+    if (want.k == TY_ARG && to.k == TY_OPT && is_validate_ident(c, v) && from.k == TY_OPT && from.args.len() == 1 && from.args[0].k == TY_STR) {
+        // The one constructor of Arg from input: validate_ident() output, taken where it is made.
+        v.ty = to;
+        return;
+    }
     if (from.k == TY_STR && is_contextual_text(want) && is_expr_kind(v.k)) {
         if (let own = v.ty) {
             if (own.k == TY_STR && text_meets(c, v, want)) {
@@ -269,6 +278,7 @@ string text_encoder(Type t) {
     if (t.k == TY_LOG) { return "escape_log()"; }
     if (t.k == TY_CSV) { return "escape_csv()"; }
     if (t.k == TY_CSRC) { return "a C token constructor (c_ident(), c_digits() or c_string())"; }
+    if (t.k == TY_ARG) { return "validate_ident()"; }
     return "the matching context escaper";
 }
 
@@ -295,7 +305,162 @@ bool text_meets(Checker c, Node v, Type t) {
         return true;
     }
     if (t.k == TY_CSRC && c_fixed_fault(c, v, v, 0)) { return true; }
+    if (t.k == TY_ARG) {
+        arg_text(c, v, false);
+        return true;
+    }
     return fixed_or_encoded(c, v, t.k, 0);
+}
+
+// ---- Arg: one argument of run() (sink types, decision S3) --------------------------
+// run() hands each argument to another program, which reads it as an option, a file name or
+// a command. So no argument is text computed at run time. An Arg is made in three ways:
+//
+//   - fixed text: a literal, a const, a constant parameter, and joins of those;
+//   - a number: an int passed to run() after a literal "--" is converted by the compiler, and
+//     int_to_str(n) or an interpolated int may follow non-empty literal text in the same join
+//     ("--lines=" + int_to_str(n)). A number can be negative, so one that could stand first in
+//     an argument is refused before "--" (CWE-88). "--" counts only where the program is sure
+//     to read it as the end of its options (ends_options). An int literal that is not negative
+//     (8080) is fixed text and stands anywhere;
+//   - validate_ident() output, taken where it is made: `Arg? a = validate_ident(t);`. An
+//     identifier is letters, digits and '_', not starting with a digit, so it is never an
+//     option and holds no separator or path.
+//
+// There is no constructor from `string` and no conversion back. The fourth source the proposal
+// names, a Path, arrives with directory capabilities; until then a file name taken from input
+// cannot be an argument. Like the other text types, each rule looks only at the expression in
+// front of it.
+const string ARG_SOURCES = "an argument is fixed text (a literal, a const, a constant parameter), an int after \"--\", or validate_ident() output held as Arg (Arg? a = validate_ident(t)); a file name needs Path, which arrives with directory capabilities, and validate_path() output is not accepted";
+
+struct ArgScan {
+    bool lead;      // non-empty literal text already stands before this point of the join
+    bool bad;       // something was refused (and reported)
+}
+
+bool is_validate_ident(Checker c, Node v) {
+    return v.k == N_CALL && v.s == "validate_ident" && v.kids.len() == 1 && !c.fns.has("validate_ident");
+}
+
+// `e` (a string, or a join that holds an Arg) stands where an Arg is wanted. `lead`: literal
+// text or "--" already stands before it. False when it was refused (reported here).
+bool arg_text(Checker c, Node e, bool lead) {
+    ArgScan s = new ArgScan{lead: lead, bad: false};
+    arg_scan(c, e, s, 0);
+    return !s.bad;
+}
+
+// Constant text known not to be empty: a non-empty literal, a join that holds one, or a const
+// declared as one. A constant parameter may be "".
+bool const_lead(Checker c, Node e, int depth) {
+    if (depth > 64) { return false; }
+    if (e.k == N_STR) { return e.s != ""; }
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
+        return const_lead(c, e.kids[0], depth + 1) || const_lead(c, e.kids[1], depth + 1);
+    }
+    if (e.k == N_VAR && !is_const_param(c, e.s)) {
+        if (let _local = find_local(c, e.s)) { return false; }
+        if (let d = c.consts.get(e.s)) { return d.kids.len() > 0 && const_lead(c, d.kids[0], depth + 1); }
+    }
+    return false;
+}
+
+void arg_scan(Checker c, Node e, ArgScan s, int depth) {
+    if (s.bad) { return; }
+    if (e.k == N_STR) {
+        if (e.s != "") { s.lead = true; }
+        return;
+    }
+    if (depth < 64 && e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
+        arg_scan(c, e.kids[0], s, depth + 1);
+        arg_scan(c, e.kids[1], s, depth + 1);
+        return;
+    }
+    Type t = ty_of(e);
+    if (t.k == TY_ARG || t.k == TY_ERR) { return; }
+    if (t.k == TY_STR && const_text(c, e, 0)) {
+        if (const_lead(c, e, 0)) { s.lead = true; }
+        return;
+    }
+    if (e.k == N_CALL && (e.s == "int_to_str" || e.s == "to_text") && e.kids.len() == 1 && !c.fns.has(e.s)) {
+        Type at = ty_of(e.kids[0]);
+        if (at.k == TY_BOOL) { s.lead = true; return; }
+        if (at.k == TY_INT) {
+            if (!s.lead) {
+                s.bad = true;
+                error_at(c.ctx, e, "CWE-88", "a number can be negative, and an argument that begins with '-' is read as an option; write the option's text before it (\"--lines=\" + int_to_str(n)), or pass the int to run() after a literal \"--\"");
+            }
+            return;
+        }
+        if (e.s == "to_text") { arg_scan(c, e.kids[0], s, depth + 1); return; }
+    }
+    s.bad = true;
+    string what = "text computed at run time";
+    if (t.k == TY_TAINT) { what = "untrusted input"; }
+    if (is_contextual_text(t)) { what = "text encoded for " + type_str(t); }
+    if (t.k == TY_SECRET) {
+        error_at(c.ctx, e, "CWE-532", "a Secret cannot be an argument of run()");
+        return;
+    }
+    error_at(c.ctx, e, "CWE-88", what + " cannot be an argument of run() (Arg), even after \"--\"; " + ARG_SOURCES);
+}
+
+// The fixed text an argument is known to begin with: a literal, a const declared as fixed text,
+// and the left end of a join, read through operands that are entirely fixed. "" when nothing
+// is known (an Arg value, a constant parameter, a call).
+string arg_fixed_lead(Checker c, Node e, int depth) {
+    if (depth > 64) { return ""; }
+    if (e.k == N_STR) { return e.s; }
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
+        string l = arg_fixed_lead(c, e.kids[0], depth + 1);
+        if (arg_fixed_whole(c, e.kids[0], depth + 1)) { return l + arg_fixed_lead(c, e.kids[1], depth + 1); }
+        return l;
+    }
+    if (e.k == N_VAR && !is_const_param(c, e.s)) {
+        if (let _local = find_local(c, e.s)) { return ""; }
+        if (let d = c.consts.get(e.s)) {
+            if (d.kids.len() > 0) { return arg_fixed_lead(c, d.kids[0], depth + 1); }
+        }
+    }
+    return "";
+}
+
+// All of `e` is text arg_fixed_lead() reads: literals, consts declared as such, joins of those.
+bool arg_fixed_whole(Checker c, Node e, int depth) {
+    if (depth > 64) { return false; }
+    if (e.k == N_STR) { return true; }
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
+        return arg_fixed_whole(c, e.kids[0], depth + 1) && arg_fixed_whole(c, e.kids[1], depth + 1);
+    }
+    if (e.k == N_VAR && !is_const_param(c, e.s)) {
+        if (let _local = find_local(c, e.s)) { return false; }
+        if (let d = c.consts.get(e.s)) { return d.kids.len() > 0 && arg_fixed_whole(c, d.kids[0], depth + 1); }
+    }
+    return false;
+}
+
+// An argument that carries its own value and so cannot take the next argument as one: its
+// fixed leading text is a long option with '=' ("--file=" + name, "--depth=3"). Everything
+// else may be an option waiting for a value: "-c", "--file", an Arg whose text the checker
+// does not see, and a plain word too, which may itself be the first value of an option that
+// takes two.
+bool arg_carries_value(Checker c, Node e) {
+    string lead = arg_fixed_lead(c, e, 0);
+    if (lead.len() < 4 || lead.at(0) != '-' || lead.at(1) != '-' || lead.at(2) == '-' || lead.at(2) == '=') { return false; }
+    for (int i = 3; i < lead.len(); i += 1) {
+        if (lead.at(i) == '=') { return true; }
+    }
+    return false;
+}
+
+// Whether the literal "--" at args[j] of a run() call ends the options. A program reads "--"
+// as the end of its options only where it expects an option; after "-c" the same text is the
+// value of -c, and what follows is read as options again. So "--" counts in two places only:
+// as the first argument after the program, and directly after an argument that carries its
+// own value (arg_carries_value). Anywhere else a number after it is refused as before "--".
+bool ends_options(Checker c, Node call, int j) {
+    if (j == 1) { return true; }
+    return j > 1 && arg_carries_value(c, call.kids[j - 1]);
 }
 
 // A string-typed operand `part` of a join (`+` or `+=`) whose other side has text type kind
@@ -306,6 +471,8 @@ bool text_joins(Checker c, Node part, int ctx_k) {
     // a string that is not a literal there, with the HTML context in its message.
     if (ctx_k == TY_HTML) { return true; }
     if (ctx_k == TY_CSRC && c_fixed_fault(c, part, part, 0)) { return false; }
+    // Arg: a number may not stand first, and what is joined to may be empty (arg_text).
+    if (ctx_k == TY_ARG) { return arg_text(c, part, false); }
     if (fixed_or_encoded(c, part, ctx_k, 0)) { return true; }
     if (ctx_k == TY_LOG) {
         log_encode(c, part, 0);
@@ -2208,6 +2375,11 @@ Type check_binary(Checker c, Node e) {
             }
             ctx_k = b.k;
         }
+        if (ctx_k == TY_ARG) {
+            // The whole join is read at once: a number may follow literal text in it.
+            if (!arg_text(c, e, false)) { return mk_type(TY_ERR); }
+            return mk_type(TY_ARG);
+        }
         if (a.k == TY_TAINT || b.k == TY_TAINT) {
             error_at(c.ctx, e, "CWE-116", "untrusted input cannot be joined to " + type_str(mk_type(ctx_k)) + " unescaped; wrap it in " + text_encoder(mk_type(ctx_k)));
             return mk_type(TY_ERR);
@@ -2352,14 +2524,32 @@ void bytes_compare(Node e) {
 }
 
 // Programs that execute their arguments: shells, interpreters, and launchers that run another
-// program named in their arguments. The name is matched without its directory or ".exe".
+// program named in their arguments. Defence in depth, and necessarily incomplete: no computed
+// text reaches any program's arguments because every argument of run() is an Arg (see "Arg");
+// this list only adds that a validated identifier or a number is not handed to a program known
+// to run a bare word as a command. The name is matched without its directory, in lower case,
+// without ".exe" and without a version suffix ("tclsh8.6", "node18", "bash-5.2"), and with or
+// without the "g" that Homebrew and the BSDs put before a GNU tool ("genv", "gxargs", "gsed":
+// every listed name is matched in that form too, so the two lists cannot drift apart).
 bool is_launcher(string prog) {
+    string p = launcher_name(prog);
+    if (launcher_listed(p)) { return true; }
+    return p.len() > 1 && p.at(0) == 'g' && launcher_listed(p.slice(1, p.len()));
+}
+
+string launcher_name(string prog) {
     int start = 0;
     for (int i = 0; i < prog.len(); i += 1) {
         if (prog.at(i) == '/' || prog.at(i) == '\\') { start = i + 1; }
     }
-    string p = prog.slice(start, prog.len());
+    string p = lower(prog.slice(start, prog.len()));
     if (p.len() > 4 && p.slice(p.len() - 4, p.len()) == ".exe") { p = p.slice(0, p.len() - 4); }
+    int end = p.len();
+    while (end > 1 && ((p.at(end - 1) >= '0' && p.at(end - 1) <= '9') || p.at(end - 1) == '.' || p.at(end - 1) == '-' || p.at(end - 1) == '_')) { end -= 1; }
+    return p.slice(0, end);
+}
+
+bool launcher_listed(string p) {
     List<string> exact = new List<string>();
     exact.push("sh"); exact.push("bash"); exact.push("dash"); exact.push("zsh"); exact.push("ksh"); exact.push("mksh");
     exact.push("csh"); exact.push("tcsh"); exact.push("fish"); exact.push("ash"); exact.push("busybox"); exact.push("cmd");
@@ -2373,6 +2563,20 @@ bool is_launcher(string prog) {
     exact.push("rundll32"); exact.push("regsvr32"); exact.push("at"); exact.push("batch"); exact.push("crontab"); exact.push("expect");
     exact.push("script"); exact.push("docker"); exact.push("podman"); exact.push("kubectl"); exact.push("systemd-run");
     exact.push("pkexec"); exact.push("eval"); exact.push("exec"); exact.push("command"); exact.push("start");
+    exact.push("ionice"); exact.push("taskset"); exact.push("chrt"); exact.push("setpriv"); exact.push("fakeroot");
+    exact.push("valgrind"); exact.push("parallel"); exact.push("rbash"); exact.push("rksh"); exact.push("rzsh"); exact.push("setarch");
+    exact.push("linux"); exact.push("numactl"); exact.push("cgexec"); exact.push("firejail"); exact.push("bwrap");
+    exact.push("proot"); exact.push("fakechroot"); exact.push("torsocks"); exact.push("proxychains"); exact.push("chpst");
+    exact.push("softlimit"); exact.push("setuidgid"); exact.push("envdir"); exact.push("daemonize"); exact.push("start-stop-daemon");
+    exact.push("runcon"); exact.push("sg"); exact.push("newgrp"); exact.push("systemd-inhibit"); exact.push("dbus-run-session");
+    exact.push("xvfb-run"); exact.push("screen"); exact.push("tmux"); exact.push("rlwrap"); exact.push("caffeinate"); exact.push("arch");
+    exact.push("sshpass"); exact.push("mosh"); exact.push("wsl"); exact.push("jshell"); exact.push("rscript"); exact.push("julia");
+    exact.push("guile"); exact.push("racket"); exact.push("runghc"); exact.push("runhaskell"); exact.push("groovy"); exact.push("elixir");
+    exact.push("escript"); exact.push("xterm"); exact.push("prlimit"); exact.push("perf"); exact.push("ld.so"); exact.push("uftrace");
+    exact.push("toybox"); exact.push("busybox.static"); exact.push("tini"); exact.push("dumb-init"); exact.push("chronic");
+    exact.push("eatmydata"); exact.push("unbuffer"); exact.push("entr"); exact.push("faketime"); exact.push("gosu");
+    exact.push("su-exec"); exact.push("npx"); exact.push("pipx"); exact.push("uvx"); exact.push("bunx"); exact.push("yash");
+    exact.push("elvish"); exact.push("nu"); exact.push("xonsh"); exact.push("osh"); exact.push("posh"); exact.push("pdksh");
     for (int k = 0; k < exact.len(); k += 1) {
         if (p == exact[k]) { return true; }
     }
@@ -2596,6 +2800,12 @@ void log_encode(Checker c, Node e, int depth) {
         e.ty = mk_type(TY_LOG);
         return;
     }
+    wrap_call(e, "escape_log", mk_type(TY_LOG));
+}
+
+// Rewrite node `e` where it stands into the builtin call f(e), of type `t`, so every place that
+// holds the node sees the converted value.
+void wrap_call(Node e, string f, Type t) {
     Node inner = mk_node(e.k, e.file, e.line);
     inner.s = e.s;
     inner.s2 = e.s2;
@@ -2608,13 +2818,13 @@ void log_encode(Checker c, Node e, int depth) {
     List<Node> arg = new List<Node>();
     arg.push(inner);
     e.k = N_CALL;
-    e.s = "escape_log";
+    e.s = f;
     e.s2 = "";
     e.s3 = "";
     e.n = 0;
     e.binding_id = 0;
     e.kids = arg;
-    e.ty = mk_type(TY_LOG);
+    e.ty = t;
 }
 
 // ---- constant parameters ---------------------------------------------------------
@@ -3540,32 +3750,57 @@ Type check_call(Checker c, Node e) {
         if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_STR), "taint()"); }
         return mk_type(TY_TAINT);
     }
-    if (f == "sql_query" || f == "run") {
-        // A shell, interpreter or launcher runs its arguments as code or as another program, so
-        // passing it anything but literals is command injection by another route (CWE-78).
-        bool launcher = f == "run" && n > 0 && is_literal_str(e.kids[0]) && is_launcher(e.kids[0].s);
-        string cwe = "CWE-89";
-        string what = "SQL query text";
-        if (f == "run") { cwe = "CWE-78"; what = "program name"; }
+    if (f == "sql_query") {
         if (n == 0 || !is_literal_str(e.kids[0])) {
-            error_at(c.ctx, e, cwe, "the " + what + " passed to " + f + "() must be a string literal; pass untrusted values as separate arguments");
+            error_at(c.ctx, e, "CWE-89", "the SQL query text passed to sql_query() must be a string literal; pass untrusted values as separate arguments");
         }
-        bool options_ended = false;
         for (int j = 1; j < n; j += 1) {
             Type argt = ty_of(e.kids[j]);
-            if (e.kids[j].k == N_STR && e.kids[j].s == "--") { options_ended = true; }
-            bool literal = is_literal_str(e.kids[j]);
-            if (launcher && !literal) {
-                error_at(c.ctx, e.kids[j], "CWE-78", "'" + e.kids[0].s + "' runs its arguments as code or as another program; every argument to it must be a string literal. Call the program you need directly");
-            } else if (f == "run" && argt.k == TY_TAINT && !options_ended) {
-                error_at(c.ctx, e.kids[j], "CWE-88", "untrusted argument to run() could be read as an option (for example --upload-pack=...); put \"--\" before untrusted arguments");
-            } else if (f == "run" && !literal && !options_ended) {
-                error_at(c.ctx, e.kids[j], "CWE-88", "a computed argument to run() could begin with '-' and be read as an option (validated numbers can be negative); put \"--\" before computed arguments");
-            }
             if (argt.k == TY_SECRET) {
-                error_at(c.ctx, e.kids[j], "CWE-532", "a Secret cannot be passed to " + f + "()");
+                error_at(c.ctx, e.kids[j], "CWE-532", "a Secret cannot be passed to sql_query()");
             } else if (!is_stringish(argt)) {
-                expect_type(c, e.kids[j], argt, mk_type(TY_STR), f + "() argument");
+                expect_type(c, e.kids[j], argt, mk_type(TY_STR), "sql_query() argument");
+            }
+        }
+        return mk_type(TY_VOID);
+    }
+    if (f == "run") {
+        // The program is a literal and every argument is an Arg (see "Arg" above): that rule,
+        // not the launcher list, is what keeps computed text out of another program's command
+        // line, whatever the program. The list covers what the rule cannot: a shell, interpreter
+        // or launcher runs a bare word as a program or a script, so a validated identifier or a
+        // number is refused there too, and every argument to one must be a literal (CWE-78).
+        bool launcher = n > 0 && is_literal_str(e.kids[0]) && is_launcher(e.kids[0].s);
+        if (n == 0 || !is_literal_str(e.kids[0])) {
+            error_at(c.ctx, e, "CWE-78", "the program name passed to run() must be a string literal; pass untrusted values as separate arguments");
+        }
+        bool options_ended = false;
+        bool dashes_unsure = false;     // a "--" that may be the value of the option before it
+        for (int j = 1; j < n; j += 1) {
+            Node arg = e.kids[j];
+            Type argt = ty_of(arg);
+            if (arg.k == N_STR && arg.s == "--" && !options_ended) {
+                if (ends_options(c, e, j)) { options_ended = true; } else { dashes_unsure = true; }
+            }
+            if (launcher && !is_literal_str(arg)) {
+                error_at(c.ctx, arg, "CWE-78", "'" + e.kids[0].s + "' runs its arguments as code or as another program; every argument to it must be a string literal. Call the program you need directly");
+            }
+            // The Arg rule is checked for every program, a listed launcher included.
+            if (argt.k == TY_INT) {
+                if (arg.k == N_INT && arg.n >= 0) {
+                    // A literal that is not negative is fixed text that cannot begin with '-'.
+                    wrap_call(arg, "int_to_str", mk_type(TY_STR));
+                } else if (!options_ended && dashes_unsure) {
+                    error_at(c.ctx, arg, "CWE-88", "a number passed to run() can be negative and be read as an option, and the \"--\" before it may be read as the value of the option it follows; \"--\" ends the options only as the first argument or directly after an option written with its value (\"--name=value\"). Move \"--\" there, or write the option's text before the number (\"--lines=\" + int_to_str(n))");
+                } else if (!options_ended) {
+                    error_at(c.ctx, arg, "CWE-88", "a number passed to run() can be negative and be read as an option; put \"--\" before it (as the first argument, or directly after an option written with its value, \"--name=value\"), or write the option's text before the number (\"--lines=\" + int_to_str(n))");
+                } else {
+                    wrap_call(arg, "int_to_str", mk_type(TY_STR));
+                }
+            } else if (argt.k == TY_STR || argt.k == TY_TAINT || argt.k == TY_SECRET || (is_contextual_text(argt) && argt.k != TY_ARG)) {
+                arg_text(c, arg, options_ended);
+            } else if (argt.k != TY_ARG) {
+                expect_type(c, arg, argt, mk_type(TY_ARG), "run() argument");
             }
         }
         return mk_type(TY_VOID);
@@ -4637,6 +4872,7 @@ string mangle(Type t) {
         if (is_cchunk(t)) { return "CChunk"; }
         return "CSource";
     }
+    if (t.k == TY_ARG) { return "Arg"; }
     if (t.k == TY_BYTES) { return "Bytes"; }
     if (t.k == TY_BBUF) { return "ByteBuffer"; }
     if (t.k == TY_LIST && t.args.len() == 1) { return "List$" + mangle(t.args[0]); }
@@ -5901,7 +6137,7 @@ Type? builtin_result(string f) {
 }
 
 bool texty(Type t) {
-    return t.k == TY_STR || t.k == TY_TAINT || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV || t.k == TY_CSRC;
+    return t.k == TY_STR || t.k == TY_TAINT || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV || t.k == TY_CSRC || t.k == TY_ARG;
 }
 
 // Infer and instantiate a generic call written without type arguments.
@@ -7631,7 +7867,7 @@ string pe_builtin(string f) {
 // one under judgement counts as not a value, so recursive and deeply nested enums cost linear time
 // and come out conservatively.
 bool pe_value_type_c(Checker c, Type t, Map<int> memo) {
-    if (t.k == TY_INT || t.k == TY_BOOL || t.k == TY_STR || t.k == TY_TAINT || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV || t.k == TY_CSRC || t.k == TY_BYTES) { return true; }
+    if (t.k == TY_INT || t.k == TY_BOOL || t.k == TY_STR || t.k == TY_TAINT || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV || t.k == TY_CSRC || t.k == TY_ARG || t.k == TY_BYTES) { return true; }
     if (t.k == TY_OPT && t.args.len() == 1) { return pe_value_type_c(c, t.args[0], memo); }
     if (t.k == TY_ENUM) {
         if (let known = memo.get(t.name)) { return known == 1; }
@@ -9227,7 +9463,7 @@ void lookup_sink(Flow f, Node at) {
 }
 
 bool texty_type(Type t) {
-    return t.k == TY_STR || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV || t.k == TY_CSRC;
+    return t.k == TY_STR || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV || t.k == TY_CSRC || t.k == TY_ARG;
 }
 
 void flow_walk(Flow f, Node n) {

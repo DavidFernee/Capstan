@@ -1542,7 +1542,10 @@ def b_validate_range(t, lo, hi):
     return v if v is not None and lo <= v <= hi else None
 def b_taint(s): return s
 def b_sql_query(tmpl, *a): b_println("[sql] " + b_escape_log(tmpl) + "".join(" $%d=%s" % (i + 1, b_escape_log(x)) for i, x in enumerate(a)))
-def b_run(prog, *a): b_println("[run] " + b_escape_log(prog) + "".join(" argv[%d]=%s" % (i + 1, b_escape_log(x)) for i, x in enumerate(a)))
+def b_run(prog, *a):
+    # An int argument is an Arg too: the compiler converts it (sink types, S3).
+    a = [b_int_to_str(x) if isinstance(x, int) else x for x in a]
+    b_println("[run] " + b_escape_log(prog) + "".join(" argv[%d]=%s" % (i + 1, b_escape_log(x)) for i, x in enumerate(a)))
 def b_secret_env(n, mx):
     if mx < 0 or mx > (1 << 20): _panic("secret_env() limit outside 0..1 MiB", "CWE-789")
     value = os.environ.get(n)
