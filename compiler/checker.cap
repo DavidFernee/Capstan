@@ -3173,8 +3173,12 @@ Type check_call(Checker c, Node e) {
                 error_at(c.ctx, e.kids[j], "CWE-78", "'" + e.kids[0].s + "' runs its arguments as code or as another program; every argument to it must be a string literal. Call the program you need directly");
             } else if (f == "run" && argt.k == TY_TAINT && !options_ended) {
                 error_at(c.ctx, e.kids[j], "CWE-88", "untrusted argument to run() could be read as an option (for example --upload-pack=...); put \"--\" before untrusted arguments");
-            } else if (f == "run" && !literal && !options_ended && argt.k != TY_PATH) {
-                // A path never begins with '-' (every name is checked), so it cannot be an option.
+            } else if (f == "run" && argt.k == TY_PATH) {
+                // A path names a file to the program it is passed to, which may then run it, write it
+                // or read it as an option's value (tar --to-command=, sort --compress-program=):
+                // what a path means to a program is its interface, and none is declared (S3a).
+                error_at(c.ctx, e.kids[j], "CWE-88", "a path cannot be passed to run(): what a path means to another program is that program's interface, and run() has none declared (SINK-TYPES-V0.1, S3a); open the file beneath a Directory yourself");
+            } else if (f == "run" && !literal && !options_ended) {
                 error_at(c.ctx, e.kids[j], "CWE-88", "a computed argument to run() could begin with '-' and be read as an option (validated numbers can be negative); put \"--\" before computed arguments");
             }
             if (argt.k == TY_SECRET) {

@@ -46,3 +46,7 @@
   it cannot tell the mount, on Linux without `/proc` as elsewhere. `tests/fs/fs_privilege.py`:
   set-user-ID and set-group-ID programs get none from the three operator issuers and still a
   temporary directory, and a 0711 directory is passed through as nobody, on all three runtimes.
+- `run()` refuses a `RelPath` or `PathName` argument (CWE-88, rv14 B3): what a path means to
+  another program is that program's interface, and `run()` declares none (S3a). The full S3a rule
+  (data only as a computed non-negative `int` in a `--name=` value) comes with the merge of
+  `lane/language/sink-stack`.
