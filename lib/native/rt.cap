@@ -724,10 +724,11 @@ int rt_take_free(int size) {
         // and the next sweep joins those still free with their neighbours. If no large
         // block holds the group, one block is taken as before. A group is cut only for a
         // size that can stand as a free block: the guard excludes a 16-byte block (a bare
-        // header), which rt_free_block refuses. The allocator never asks for one (every
-        // request native.cap emits has at least 8 payload bytes, so a block is at least
-        // RT_MIN_BLOCK), but emit_alloc would turn a request for no payload into one, and
-        // it is then served singly, as a block of any size was before groups.
+        // header), which the heap never holds (rt_free_block and the sweep refuse one).
+        // The allocator never asks for one (every request native.cap emits has at least
+        // 8 payload bytes, so a block is at least RT_MIN_BLOCK), but emit_alloc would
+        // turn a request for no payload into one: that request is not cut into a group
+        // here, and the block it gets stops the next sweep.
         int count = RT_REFILL / size;
         if (count >= 2 && size >= RT_MIN_BLOCK) {
             int group = rt_take_fit(rt_data_base() + RT_D_FREE, size * count);
@@ -1033,10 +1034,12 @@ void rt_sweep() {
     while (end - p >= 16) {
         // p is a block start in [base, end): base and end were checked against the heap
         // (rt_check_sweep), a header fits below end, and each size is checked to stay
-        // within [p, end).
+        // within [p, end). No block is smaller than RT_MIN_BLOCK, the bound the linking
+        // of a dead run below and rt_free_block use: a header and one payload word, which
+        // a free block needs for its link.
         int hdr = rt_peek(p);
         int size = rt_peek(p + 8);
-        if (size < 16 || (size & 7) != 0 || size > end - p) { rt_mem_fault("a corrupted block size", "CWE-787"); }
+        if (size < RT_MIN_BLOCK || (size & 7) != 0 || size > end - p) { rt_mem_fault("a corrupted block size", "CWE-787"); }
         if ((hdr & 1) == 1) {
             rt_poke(p, hdr - 1);
             live += size;
