@@ -49,7 +49,7 @@ export string ctype(Type t) {
     int k = t.k;
     if (k == TY_INT) { return "int64_t"; }
     if (k == TY_BOOL) { return "bool"; }
-    if (k == TY_STR || k == TY_TAINT || k == TY_SECRET || k == TY_HTML || k == TY_LOG || k == TY_CSV) { return "CapStr*"; }
+    if (k == TY_STR || k == TY_TAINT || k == TY_SECRET || k == TY_HTML || k == TY_LOG || k == TY_CSV || k == TY_CSRC) { return "CapStr*"; }
     if (k == TY_STRUCT) { return "S_" + t.name + "*"; }
     if (k == TY_ENUM) { return "E_" + t.name + "*"; }
     if (k == TY_LIST) {
@@ -392,7 +392,7 @@ string builtin_c(string f) {
     if (f == "read_line") { return "cap_read_line_max"; }
     if (f == "read_bytes") { return "cap_read_bytes"; }
     if (f == "flush") { return "cap_flush"; }
-    if (f == "write_file" || f == "write_html_file" || f == "write_log_file" || f == "write_csv_file") { return "cap_write_file"; }
+    if (f == "write_file" || f == "write_html_file" || f == "write_log_file" || f == "write_csv_file" || f == "write_c_file") { return "cap_write_file"; }
     if (f == "args") { return "cap_args_bounded"; }
     if (f == "exit") { return "cap_exit"; }
     if (f == "join") { return "cap_join"; }
@@ -403,6 +403,9 @@ string builtin_c(string f) {
     if (f == "escape_html") { return "cap_escape_html"; }
     if (f == "escape_log") { return "cap_escape_log"; }
     if (f == "escape_csv") { return "cap_escape_csv"; }
+    if (f == "c_ident") { return "cap_c_ident"; }
+    if (f == "c_digits") { return "cap_c_digits"; }
+    if (f == "c_escaped") { return "cap_c_escaped"; }
     if (f == "escape_json") { return "cap_escape_json"; }
     if (f == "taint_char") { return "cap_taint_char"; }
     if (f == "validate_path") { return "cap_validate_path"; }
@@ -423,7 +426,7 @@ string builtin_c(string f) {
 }
 
 bool builtin_needs_loc(string f) {
-    return f == "char_str" || f == "join" || f == "assert" || f == "wrapping_shl" || f == "read_bytes" || f == "taint_char" || f == "workspace_read_file" || f == "dir_read" || f == "dir_list" || f == "read_file" || f == "read_line" || f == "args" || f == "secret_env" || f == "os_random_bytes" || f == "seachest_fail_closed" || f == "seachest_process_flags" || f == "seachest_jitter_steps";
+    return f == "char_str" || f == "join" || f == "c_ident" || f == "c_digits" || f == "c_escaped" || f == "assert" || f == "wrapping_shl" || f == "read_bytes" || f == "taint_char" || f == "workspace_read_file" || f == "dir_read" || f == "dir_list" || f == "read_file" || f == "read_line" || f == "args" || f == "secret_env" || f == "os_random_bytes" || f == "seachest_fail_closed" || f == "seachest_process_flags" || f == "seachest_jitter_steps";
 }
 
 string gen_call(Gen g, Node e) {
@@ -821,7 +824,7 @@ string grant_value_equal(Gen g, Type t, string x, string y) {
         if (is_scalar(inner)) { ix = "(*" + x + ")"; iy = "(*" + y + ")"; }
         return "((" + x + " == NULL && " + y + " == NULL) || (" + x + " != NULL && " + y + " != NULL && " + grant_value_equal(g, inner, ix, iy) + "))";
     }
-    if (t.k == TY_STR || t.k == TY_TAINT || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV) {
+    if (t.k == TY_STR || t.k == TY_TAINT || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV || t.k == TY_CSRC) {
         return "cap_str_eq(" + x + ", " + y + ")";
     }
     // Secret values are opaque capabilities; compare their identity, never their contents.

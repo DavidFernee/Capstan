@@ -1276,6 +1276,54 @@ static CapStr *cap_escape_c(CapStr *t) {
     return r;
 }
 
+/* ---- CSource constructors (docs/proposals/CSOURCE-V0.1.md) ----------------------------
+   Each returns one C token built from data, or stops the program: none can return text
+   outside its token class, whatever it is given. */
+
+/* One identifier: prefix (a literal the compiler has checked: a letter, then letters, digits
+   or underscores, ending in an underscore) followed by name, which must be one or more of
+   [A-Za-z0-9_]. */
+static CapStr *cap_c_ident(CapStr *prefix, CapStr *name, int64_t loc) {
+    if (!prefix || !name) cap_panic("null string passed to c_ident()", "CWE-476", loc);
+    if (name->len == 0) cap_panic("c_ident() name is empty", "CWE-94", loc);
+    for (int64_t i = 0; i < name->len; i++) {
+        unsigned char c = (unsigned char)name->data[i];
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'))
+            cap_panic("c_ident() name has a byte outside [A-Za-z0-9_]", "CWE-94", loc);
+    }
+    return cap_str_concat(prefix, name, loc);
+}
+
+/* The decimal digits of a non-negative number. */
+static CapStr *cap_c_digits(int64_t v, int64_t loc) {
+    if (v < 0) cap_panic("c_digits() of a negative number", "CWE-94", loc);
+    return cap_int_to_str(v);
+}
+
+/* One string literal: body, which must be exactly what cap_escape_c() produces (printable
+   ASCII with no double quote or question mark outside the escapes \\ \" \? and \ooo, three
+   octal digits up to 377), between double quotes. */
+static CapStr *cap_c_escaped(CapStr *t, int64_t loc) {
+    if (!t) cap_panic("null string passed to c_escaped()", "CWE-476", loc);
+    int64_t n = t->len;
+    const unsigned char *p = (const unsigned char *)t->data;
+    for (int64_t i = 0; i < n; i++) {
+        unsigned char c = p[i];
+        if (c < 32 || c >= 127 || c == '"' || c == '?') cap_panic("c_escaped() text is not an escaped C string body", "CWE-94", loc);
+        if (c != '\\') continue;
+        if (i + 1 < n && (p[i + 1] == '\\' || p[i + 1] == '"' || p[i + 1] == '?')) { i += 1; continue; }
+        if (i + 3 < n && p[i + 1] >= '0' && p[i + 1] <= '3' && p[i + 2] >= '0' && p[i + 2] <= '7' && p[i + 3] >= '0' && p[i + 3] <= '7') { i += 3; continue; }
+        cap_panic("c_escaped() text is not an escaped C string body", "CWE-94", loc);
+    }
+    CapStr *r = (CapStr *)cap_alloc_atomic(cap_rt_checked_string_bytes(n, 1, 2, 0));
+    r->data[0] = '"';
+    memcpy(r->data + 1, t->data, (size_t)n);
+    r->data[n + 1] = '"';
+    r->data[n + 2] = 0;
+    r->len = n + 2;
+    return r;
+}
+
 static CapStr *cap_escape_html(CapStr *t) {
     if (!t) cap_panic("null string passed to cap_escape_html", "CWE-476", 0);
     CapStr *r = (CapStr *)cap_alloc_atomic(cap_rt_checked_string_bytes(t->len, 6, 1, 0));

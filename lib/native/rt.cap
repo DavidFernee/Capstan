@@ -1115,6 +1115,44 @@ string rt_escape_c(string t) {
     return join(out, "");
 }
 
+// cap_c_ident: one C identifier, a checked prefix and a name of [A-Za-z0-9_].
+string rt_c_ident(string prefix, string name, int loc) {
+    if (name.len() == 0) { rt_panic("c_ident() name is empty", "CWE-94", loc); }
+    for (int i = 0; i < name.len(); i += 1) {
+        int c = name.at(i);
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_')) {
+            rt_panic("c_ident() name has a byte outside [A-Za-z0-9_]", "CWE-94", loc);
+        }
+    }
+    return prefix + name;
+}
+
+// cap_c_digits: the decimal digits of a non-negative number.
+string rt_c_digits(int v, int loc) {
+    if (v < 0) { rt_panic("c_digits() of a negative number", "CWE-94", loc); }
+    return int_to_str(v);
+}
+
+// cap_c_escaped: one C string literal from a body in escape_c() form.
+string rt_c_escaped(string t, int loc) {
+    int n = t.len();
+    int i = 0;
+    while (i < n) {
+        int c = t.at(i);
+        if (c < 32 || c >= 127 || c == '"' || c == '?') { rt_panic("c_escaped() text is not an escaped C string body", "CWE-94", loc); }
+        if (c != '\\') {
+            i += 1;
+        } else if (i + 1 < n && (t.at(i + 1) == '\\' || t.at(i + 1) == '"' || t.at(i + 1) == '?')) {
+            i += 2;
+        } else if (i + 3 < n && t.at(i + 1) >= '0' && t.at(i + 1) <= '3' && t.at(i + 2) >= '0' && t.at(i + 2) <= '7' && t.at(i + 3) >= '0' && t.at(i + 3) <= '7') {
+            i += 4;
+        } else {
+            rt_panic("c_escaped() text is not an escaped C string body", "CWE-94", loc);
+        }
+    }
+    return "\"" + t + "\"";
+}
+
 // cap_utf8_seq: length of the well-formed UTF-8 sequence at t[i], or 0.
 int rt_utf8_len(string t, int i) {
     int c = t.at(i);
