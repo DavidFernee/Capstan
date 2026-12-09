@@ -72,7 +72,14 @@ programs and examples compile natively and behave identically").
   What the program printed before is written out first, as at every other stop.
 - **Memory.** A garbage-collected heap (below), reserved at start-up to the C
   runtime's heap limit (`CAPSTAN_MAX_HEAP`, or three quarters of physical memory);
-  exceeding it stops the program with the same CWE-400 check.
+  exceeding it stops the program with the same CWE-400 check. The standard output
+  and input buffers are mapped beside the heap and the environment is read on the
+  start-up heap, so the limit counts only what the program allocates, from one
+  byte up. If the address space refuses the heap, its bitmap or its mark stack,
+  start-up gives back what it reserved and tries half, down to 1 MiB; a program
+  that then runs out of that smaller heap stops with `capstan: out of memory`,
+  status 102, as the C runtime does when the system refuses memory, not with the
+  limit's CWE-400.
 - **Pages.** Code is mapped read+execute, data read+write, and the stack is not
   executable: no page is ever both writable and executable.
 - **Unsupported constructs are refused.** A program using something the backend

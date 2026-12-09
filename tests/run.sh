@@ -1543,6 +1543,36 @@ PYEOF
     if [[ -z "$oasfail" ]]; then ok "native: output printed before a stop is written out (stack overflow, bounds check, exit(), heap limit, return), as the C build's"
     else bad "native output before a stop" "lost, or differs from the C build, for:$oasfail"; fi
   else bad "native output before a stop" "tests/native/output_at_stop.cap did not build"; fi
+  # The heap limit and the address space: the same message and status from both runtimes.
+  # A limit of one byte still runs a program that allocates nothing (the runtime's own
+  # buffers are not the program's heap: every limit below 132 KiB failed at start-up), and
+  # exceeding any limit is CWE-400. Running out of address space (ulimit -v) before the
+  # limit is reached is "out of memory", status 102, never the limit's message, including
+  # when start-up could only reserve part of the limit.
+  if native_pair hlim "$ROOT/tests/native/heap_limits.cap" && native_pair hidle "$ROOT/tests/native/heap_limits_idle.cap"; then
+    hlfail=""
+    hl_run() {   # hl_run exe address-space-KiB-or-0 limit-or-- : "status|stderr|stdout"
+      local exe="$1" as="$2" lim="$3"
+      ( [[ "$as" == 0 ]] || ulimit -v "$as"; [[ "$lim" == - ]] || export CAPSTAN_MAX_HEAP="$lim"
+        out="$(cd "$tmp" && timeout 120 "./$exe" 2>"$tmp/$exe.hle")"; echo "$?|$(cat "$tmp/$exe.hle")|$out" )
+    }
+    hl_case() {  # hl_case program want-status want-stderr-fragment address-space limit
+      local c n; c="$(hl_run $1.c $4 $5)"; n="$(hl_run $1.n $4 $5)"
+      [[ "$c" == "$n" && "$c" == "$2|"*"$3"*"|start" ]] || hlfail="$hlfail [$1 $4 $5: C '${c:0:70}' native '${n:0:70}']"
+    }
+    for lim in 1 4K 100K 131K 140K 4M; do
+      hl_case hidle 0 "" 0 $lim
+      hl_case hlim 101 "memory limit exceeded (raise it with CAPSTAN_MAX_HEAP) [CWE-400 prevented]" 0 $lim
+    done
+    hl_case hidle 0 "" 20000 -
+    hl_case hidle 0 "" 2000000 -
+    hl_case hlim 102 "capstan: out of memory" 20000 -
+    hl_case hlim 102 "capstan: out of memory" 100000 -
+    hl_case hlim 102 "capstan: out of memory" 20000 32M
+    hl_case hlim 101 "[CWE-400 prevented]" 300000 32M
+    if [[ -z "$hlfail" ]]; then ok "heap limit and address space: C and native give the same message and status (limits from 1 byte; out of address space is status 102, never CWE-400)"
+    else bad "heap limit and address space" "$hlfail"; fi
+  else bad "heap limit and address space" "tests/native/heap_limits.cap did not build"; fi
   # escape_log, escape_html and read_line build their result from slices of the input, not
   # from one string a byte: the native runtime against the C runtime on adversarial input,
   # and a megabyte of control bytes within a 32 MiB heap.

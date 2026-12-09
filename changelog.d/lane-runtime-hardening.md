@@ -17,3 +17,11 @@
   byte. They now take slices of the input between the bytes that need escaping (`read_line` slices the input
   buffer up to the newline), return text that needs no escape as it is, and join long results in blocks, so
   memory stays close to the size of the result. The results are byte for byte the C runtime's.
+- **Native runtime: the heap limit and the address space behave as in the C runtime.** Start-up failed with
+  "out of memory" for every `CAPSTAN_MAX_HEAP` below about 132 KiB, because the runtime's two 64 KiB I/O buffers
+  and its reading of the environment came out of the program's heap; they no longer do, and a program that
+  exceeds a tiny limit stops with CWE-400 (status 101), as on the C backend. When the address space refuses the
+  heap (for example under `ulimit -v`), start-up reserves less (now also when only the bitmap or the mark stack
+  is refused, and down to 1 MiB instead of failing below 64 MiB); a program that then runs out stops with
+  `capstan: out of memory`, status 102, where it used to report the limit as exceeded: a physical cause is never
+  reported as the quota.

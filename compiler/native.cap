@@ -89,7 +89,8 @@ const int ND_SEACHEST_DATA = 4912;         // [start][end]
 const int ND_SEACHEST_DIGEST = 4928;       // 32 bytes
 const int ND_SEACHEST_JITTER = 4960;       // the noise source's calibration (seachest_jitter_steps)
 const int ND_SEACHEST_PRE = 4968;          // [start][end]: the file names and their table, sealed
-const int ND_FIXED_END = 4984;
+const int ND_HEAP_SHORT = 4984;            // nonzero: the address space refused the heap limit, less is reserved
+const int ND_FIXED_END = 4992;
 const int NX_SMALL_BLOCK = 512;
 const int NX_PANIC_RESERVE = 65536;        // beyond the heap limit, for the CWE-400 message            // blocks up to this size have exact-size free lists
 const int NX_IN_CAP = 65536;
@@ -3633,29 +3634,92 @@ void emit_start(NGen g, List<Node> decls) {
     store(g, RDX, ND_HEAP_END, RAX);
     call_l(g, fn_label(g, "rt_heap_limit"));
     push_r(g, RAX);
+    // The rest of the environment (CAPSTAN_GC_STRESS, CAPSTAN_GC_STATS) is read here too,
+    // on the start-up heap, from its beginning again (nothing rt_heap_limit allocated is
+    // kept): the heap proper may be far too small for that (CAPSTAN_MAX_HEAP=1), and a
+    // limit the program has not exceeded must not stop it.
+    mov_ri(g, RDX, NX_DATA_BASE);
+    load(g, RAX, RDX, ND_HEAP_END);
+    mov_ri(g, RCX, NX_BOOT_HEAP);
+    op_rr(g, 41, RAX, RCX);
+    store(g, RDX, ND_HEAP, RAX);
+    call_l(g, fn_label(g, "rt_gc_stress"));
+    push_r(g, RAX);
     mov_ri(g, RDX, NX_DATA_BASE);
     mov_ri(g, RCX, g.nfiles);
     store(g, RDX, ND_NFILES, RCX);
-    pop_r(g, RAX);
-    // The heap proper: reserve the limit, halving if the address space refuses.
+    // The stack holds the limit and, above it, the stress setting, until the heap is ready.
+    load(g, RAX, RSP, 8);
+    // The heap proper, with the block-start bitmap (one bit per heap word) and the mark
+    // stack (one word per possible block) beside it: reserve them for the limit, halving
+    // while the address space refuses any of the three (what was reserved is given back
+    // first). A heap reserved short of its limit is noted: running out of it is then
+    // running out of memory (status 102), not exceeding the limit (CWE-400), as in the C
+    // runtime.
     int retry = new_label(g);
     int have_heap = new_label(g);
+    int shrink = new_label(g);
+    int unmap_heap = new_label(g);
     mov_rr(g, RSI, RAX);
     bind(g, retry);
-    push_r(g, RSI);
+    push_r(g, RSI);                            // [size]
     alu_ri(g, 0, RSI, NX_PANIC_RESERVE);       // room to report the limit once it is reached
     emit_mmap(g);
-    pop_r(g, RSI);
+    mov_ri(g, RCX, -4096);
+    op_rr(g, 57, RAX, RCX);
+    jcc_l(g, CC_AE, shrink);
+    push_r(g, RAX);                            // [size][heap]
+    load(g, RSI, RSP, 8);
+    shift_ri(g, 5, RSI, 6);
+    alu_ri(g, 0, RSI, 4096);
+    emit_mmap(g);
+    mov_ri(g, RCX, -4096);
+    op_rr(g, 57, RAX, RCX);
+    jcc_l(g, CC_AE, unmap_heap);
+    push_r(g, RAX);                            // [size][heap][bitmap]
+    load(g, RSI, RSP, 16);
+    shift_ri(g, 5, RSI, 1);
+    alu_ri(g, 0, RSI, 4096);
+    emit_mmap(g);
     mov_ri(g, RCX, -4096);
     op_rr(g, 57, RAX, RCX);
     jcc_l(g, CC_B, have_heap);
+    if (g.kernel) {
+        // Helm answers no munmap: its one region is sized from the memory map (NK_REGION).
+        jmp_l(g, no_heap);
+        bind(g, unmap_heap);
+        jmp_l(g, no_heap);
+    } else {
+        pop_r(g, RDI);
+        load(g, RSI, RSP, 8);
+        shift_ri(g, 5, RSI, 6);
+        alu_ri(g, 0, RSI, 4096);
+        mov_ri(g, RAX, 11);
+        syscall_i(g);
+        bind(g, unmap_heap);
+        pop_r(g, RDI);
+        load(g, RSI, RSP, 0);
+        alu_ri(g, 0, RSI, NX_PANIC_RESERVE);
+        mov_ri(g, RAX, 11);
+        syscall_i(g);
+    }
+    bind(g, shrink);
+    pop_r(g, RSI);
     shift_ri(g, 5, RSI, 1);
-    mov_ri(g, RCX, 67108864);
+    mov_ri(g, RDX, NX_DATA_BASE);
+    mov_ri(g, RCX, 1);
+    store(g, RDX, ND_HEAP_SHORT, RCX);
+    mov_ri(g, RCX, NX_BOOT_HEAP);              // never less than 1 MiB
     op_rr(g, 57, RSI, RCX);
     jcc_l(g, CC_AE, retry);
     jmp_l(g, no_heap);
     bind(g, have_heap);
     mov_ri(g, RDX, NX_DATA_BASE);
+    store(g, RDX, ND_MARKSTACK, RAX);
+    pop_r(g, RAX);
+    store(g, RDX, ND_BITMAP, RAX);
+    pop_r(g, RAX);
+    pop_r(g, RSI);
     store(g, RDX, ND_HEAP, RAX);
     store(g, RDX, ND_HEAP_BASE, RAX);
     mov_rr(g, RCX, RAX);
@@ -3664,42 +3728,21 @@ void emit_start(NGen g, List<Node> decls) {
     // The first collection after 4 MiB of allocation.
     mov_ri(g, R8, 4194304);
     store(g, RDX, ND_TRIGGER, R8);
-    // The block-start bitmap (one bit per heap word) and the mark stack (one word per
-    // possible block), reserved beside the heap.
-    push_r(g, RSI);
-    shift_ri(g, 5, RSI, 6);
-    alu_ri(g, 0, RSI, 4096);
+    // The standard output and input buffers are mapped beside the heap, not taken from it:
+    // they are the runtime's, and CAPSTAN_MAX_HEAP limits what the program allocates (the
+    // two buffers alone made every limit below 132 KiB fail at start-up).
+    mov_ri(g, RSI, NX_OUT_CAP + NX_IN_CAP);
     emit_mmap(g);
     mov_ri(g, RCX, -4096);
     op_rr(g, 57, RAX, RCX);
     jcc_l(g, CC_AE, no_heap);
-    mov_ri(g, RDX, NX_DATA_BASE);
-    store(g, RDX, ND_BITMAP, RAX);
-    pop_r(g, RSI);
-    shift_ri(g, 5, RSI, 1);
-    alu_ri(g, 0, RSI, 4096);
-    emit_mmap(g);
-    mov_ri(g, RCX, -4096);
-    op_rr(g, 57, RAX, RCX);
-    jcc_l(g, CC_AE, no_heap);
-    mov_ri(g, RDX, NX_DATA_BASE);
-    store(g, RDX, ND_MARKSTACK, RAX);
-    mov_ri(g, RCX, 0);
-    store(g, RDX, ND_STRESS, RCX);
-    mov_ri(g, RDI, NX_OUT_CAP);
-    mov_ri(g, RSI, atomic_desc(g));
-    call_l(g, rt_label(g, "alloc"));
     mov_ri(g, RDX, NX_DATA_BASE);
     store(g, RDX, ND_OUTBUF, RAX);
-    mov_ri(g, RDI, NX_IN_CAP);
-    mov_ri(g, RSI, atomic_desc(g));
-    call_l(g, rt_label(g, "alloc"));
-    mov_ri(g, RDX, NX_DATA_BASE);
+    alu_ri(g, 0, RAX, NX_OUT_CAP);
     store(g, RDX, ND_INBUF, RAX);
-    g.roots.push(NX_DATA_BASE + ND_OUTBUF);
-    g.roots.push(NX_DATA_BASE + ND_INBUF);
     // Collection is on from here; CAPSTAN_GC_STRESS was validated with the heap limit.
-    call_l(g, fn_label(g, "rt_gc_stress"));
+    pop_r(g, RAX);
+    alu_ri(g, 0, RSP, 8);
     mov_ri(g, RDX, NX_DATA_BASE);
     store(g, RDX, ND_STRESS, RAX);
     mov_ri(g, RCX, 0);

@@ -408,7 +408,11 @@ int rt_gc_stress() {
 }
 
 // cap_gc_alloc past the limit. Further allocations (the message) only bump.
+// If the address space refused the limit at start-up and less was reserved
+// (RT_D_HEAP_SHORT), the heap has run out before the limit was reached: that is out of
+// memory (status 102, as when the C runtime's malloc fails), not the limit exceeded.
 void rt_heap_exhausted() {
+    if (rt_word(RT_D_HEAP_SHORT) != 0) { rt_oom(); }
     rt_set_word(RT_D_INGC, 1);
     // The reserve mapped beyond the limit (NX_PANIC_RESERVE): room for the message.
     rt_set_word(RT_D_HEAP_END, rt_word(RT_D_HEAP_END) + 65536);
@@ -499,7 +503,8 @@ const int RT_D_SEACHEST_DATA = 4912;
 const int RT_D_SEACHEST_DIGEST = 4928;
 const int RT_D_SEACHEST_JITTER = 4960;
 const int RT_D_SEACHEST_PRE = 4968;
-const int RT_D_FIXED_END = 4984;
+const int RT_D_HEAP_SHORT = 4984;
+const int RT_D_FIXED_END = 4992;
 const int RT_BOOT_HEAP = 1048576;
 
 // A failed check. No allocation: the heap may be what is wrong.

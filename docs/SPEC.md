@@ -593,7 +593,13 @@ claimed to provide that property.
   of memory, or the CWE-674 stop above), everything it printed before is written to standard output first. Both
   runtimes keep printed text in their own 64 KiB buffer and write it out with `write` alone on every such path.
 - The heap is limited by `CAPSTAN_MAX_HEAP` (bytes, with K/M/G suffixes; default three quarters of
-  physical memory). Exceeding it stops the program with CWE-400.
+  physical memory). Exceeding it stops the program with CWE-400 (status 101). The limit counts what the program
+  allocates, not the runtime's own buffers: a program that allocates nothing runs under a limit of one byte.
+  (The C runtime counts whole 4 KiB pages, the native runtime bytes, so just below a limit of a few pages one
+  may stop where the other does not.)
+- Running out of memory for a physical reason (the operating system refuses memory or address space before the
+  limit is reached, for example under `ulimit -v`) stops the program with `capstan: out of memory` and status
+  102. It is never reported as the limit being exceeded, on either runtime.
 - Secrets are kept in their own memory and zeroed when collected (CWE-244).
 - String literals in known credential formats (payment, cloud, source-hosting and chat tokens, private keys) are rejected (CWE-798).
   Comments are scanned too: a line or block comment holding a word of 12–256 bytes in one of those
