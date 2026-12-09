@@ -25,3 +25,7 @@
   parameter. A hole's conversion is now the builtin itself whatever is in scope, and a
   parameter or variable of a function type may not have the name of a builtin function (`run`
   included), a function or a policy: `error[CWE-694]`. Variables of other types are unaffected.
+- **Builtin type names are reserved for functions, policies, constants, parameters and
+  variables** (`error[CWE-694]`), as they already were for structs, enums, interfaces and type
+  parameters. `int string(int bool) { return bool + 1; }` and `int List = 5;` compiled. The
+  words come from the checker's type tables. No file in the repository used one.

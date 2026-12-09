@@ -64,6 +64,15 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   handle types, and `Opt`, `fn` and `to`, which generated names are spelled with):
   `error[CWE-694]`. The compiler takes the list from its own type tables, so a builtin type added
   later is reserved with it.
+- No function, policy, constant, parameter or variable may take a builtin type's name either
+  (`string`, `int`, `bool`, `void`, `List`, `Map`, `Grant`, `Tainted`, `Secret`, `Html`, `Url`,
+  `LogText`, `CsvText` and the host handle types; from the same tables): `error[CWE-694]`. The
+  parser reads such a word as a type wherever a statement may begin, so a function or variable
+  with one would mean different things in different places. This covers the parameters of
+  functions, methods, interface and impl methods, policies and closures, and the variables of a
+  declaration, `if (let ...)`, a `for` loop and a `match` case. `Opt`, `fn` and `to` stay
+  available for these, and fields, methods and enum variants may be spelled like a builtin type
+  or function: they are written only after a `.`, in a `case` or in an initialiser.
 - Top-level names are unique across the whole program: a struct, enum, interface, function,
   constant or policy name may be declared once, generic or not, exported or private, in whichever
   file. `private` limits who may refer to a name; it does not let another file declare the name

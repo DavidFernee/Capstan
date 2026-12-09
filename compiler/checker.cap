@@ -3869,7 +3869,9 @@ string leading_word(string s) {
 
 const int MAX_TYPE_KIND = 64;
 
-Map<int> builtin_type_names() {
+// The words the parser reads as a type where a type may stand: what type_str() calls each
+// builtin type kind, the host type names (is_host_type_name) and `Url`.
+Map<int> builtin_type_words() {
     Map<int> out = new Map<int>();
     for (int k = 1; k < MAX_TYPE_KIND; k += 1) {
         if (k == TY_STRUCT || k == TY_ENUM || k == TY_HOST) { continue; }   // named by the program or below
@@ -3877,10 +3879,20 @@ Map<int> builtin_type_names() {
         t.args.push(mk_named(TY_STRUCT, ""));
         string shown = leading_word(type_str(t));
         if (shown != "") { out.set(shown, 1); }
+    }
+    out.set("Url", 1);
+    return out;
+}
+
+Map<int> builtin_type_names() {
+    Map<int> out = builtin_type_words();
+    for (int k = 1; k < MAX_TYPE_KIND; k += 1) {
+        if (k == TY_STRUCT || k == TY_ENUM || k == TY_HOST) { continue; }
+        Type t = mk_named(k, "");
+        t.args.push(mk_named(TY_STRUCT, ""));
         string spelled = leading_word(mangle(t));
         if (spelled != "") { out.set(spelled, 1); }
     }
-    out.set("Url", 1);
     out.set("fn", 1);
     out.set("to", 1);
     return out;
@@ -3903,6 +3915,51 @@ void check_reserved_type_names(Ctx ctx, List<Node> decls) {
             for (int a = 0; a < d.kids.len(); a += 1) {
                 if (d.kids[a].k == N_TYPEARG) { reserve_type_name(ctx, reserved, d.kids[a], d.kids[a].s, "a type parameter"); }
             }
+        }
+    }
+}
+
+// ---- builtin type names are reserved for functions, constants, parameters and variables ----
+// `int string(int bool) { return bool + 1; }` and `int List = 5;` compiled. The parser reads
+// such a word as a type wherever a statement may begin, so the same text meant different things
+// in different places: `string(x);` could not be written as a call at the start of a
+// statement, and `List < n` was a comparison or the start of a type depending on what followed.
+// So a builtin type's name is refused for a function, a policy, a constant, a parameter and a
+// variable, as it already is for a struct, an enum, an interface and a type parameter. The
+// words are builtin_type_words(), taken from the checker's own type tables: `Opt`, `fn` and
+// `to`, which only generated type names are spelled with, stay free for these (`fn` begins a
+// function type only before `(...) ->`, and the compiler's own code has variables called fn).
+// Checked on the program as written, before instantiation: functions, policies and constants;
+// parameters of functions, methods, interface and impl methods, policies, access blocks and
+// closures; variables declared by a statement, by if (let ...) and by a match case. Fields,
+// methods and enum variants are not: they are written only after a `.`, in a case or in an
+// initialiser, where no type can stand.
+void reserve_value_name(Ctx ctx, Map<int> types, Node at, string name, string what) {
+    if (types.has(name) || is_host_type_name(name)) {
+        error_at(ctx, at, "CWE-694", "'" + name + "' is a builtin type name and cannot name " + what + "; choose another name");
+    }
+}
+
+void check_reserved_value_names(Ctx ctx, List<Node> decls) {
+    Map<int> types = builtin_type_words();
+    List<Node> pending = new List<Node>();
+    for (int i = decls.len() - 1; i >= 0; i -= 1) {
+        Node d = decls[i];
+        if (d.k == N_FN) { reserve_value_name(ctx, types, d, d.s, "a function"); }
+        if (d.k == N_POLICY) { reserve_value_name(ctx, types, d, d.s, "a policy"); }
+        if (d.k == N_CONST) { reserve_value_name(ctx, types, d, d.s, "a constant"); }
+        pending.push(d);
+    }
+    while (pending.len() > 0) {
+        Node n = pending[pending.len() - 1];
+        pending.pop();
+        if (n.k == N_DECL) { reserve_value_name(ctx, types, n, n.s, "a variable"); }
+        if (n.k == N_IF && n.n == 1) { reserve_value_name(ctx, types, n, n.s2, "a variable"); }
+        for (int k = n.kids.len() - 1; k >= 0; k -= 1) {
+            Node kid = n.kids[k];
+            if (kid.k == N_PARAM && n.k == N_CASE) { reserve_value_name(ctx, types, kid, kid.s, "a variable"); }
+            else if (kid.k == N_PARAM) { reserve_value_name(ctx, types, kid, kid.s, "a parameter"); }
+            pending.push(kid);
         }
     }
 }
@@ -6024,6 +6081,7 @@ void check_const_order(Checker c, List<Node> decls) {
 export void check_program(Checker c, List<Node> decls, bool need_main) {
     int first = c.ctx.diags.len();
     check_reserved_type_names(c.ctx, decls);
+    check_reserved_value_names(c.ctx, decls);
     check_unique_names(c.ctx, decls);
     check_visibility(c.ctx, decls);
     if (error_count(c.ctx) > 0) { return; }
