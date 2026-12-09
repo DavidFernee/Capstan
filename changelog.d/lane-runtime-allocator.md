@@ -5,8 +5,10 @@
   (`runtime/capstan_gc.h`): marking checks the page table's invariants once a collection and finds a
   slot by multiplication, allocation finds its size class in a table and its page without a lookup,
   and a page whose every slot is live is not swept slot by slot. The compiler compiling itself to C
-  takes 43% fewer instructions when built natively (58.2e9 to 33.2e9) and 11% fewer when built
-  through C (7.83e9 to 7.00e9); `bench/alloc.cap` takes half as many natively. Every check, the heap
+  takes 42% fewer instructions when built natively (57.5e9 to 33.2e9) and 10% fewer when built
+  through C (8.05e9 to 7.22e9), against `main` at 9f2a52c1; `bench/alloc.cap` and
+  `tests/gc/churn.cap` take half as many natively, with cache misses and peak memory unchanged
+  (`docs/NATIVE-BACKEND.md`, `docs/assurance/RUNTIME-ARCHITECTURE.md`). Every check, the heap
   limit, the zeroing of fresh and freed memory, `CAPSTAN_GC_VERIFY` and `CAPSTAN_GC_STRESS` are as
   before; the machine code `compiler/native.cap` emits is unchanged. After review: a page table
   the C runtime's marking would misread stops a collection (an entry without a base, a base that

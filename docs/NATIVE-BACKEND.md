@@ -104,7 +104,9 @@ scanning, and no word is treated as a reference unless the compiler says it is o
   the start of a live block, so a mistake in the maps could keep garbage alive but
   never make the collector touch something that is not an object.
 - **Allocation** is a machine-code fast path (an exact-size free block, or bumping);
-  everything else is Capstan: free lists by size, splitting of larger blocks, and a
+  everything else is Capstan: free lists by size, splitting of larger blocks (when no
+  small block serves, about 256 bytes are taken from the large list at once and cut into
+  blocks of the size asked, so the search is paid once for the group), and a
   collection once max(4 MiB, live bytes) have been allocated since the last, so the
   heap stays within about twice the live data. Near a heap limit the collection comes
   sooner, after half of what is left above the heap: blocks are never moved, so the top
@@ -127,6 +129,24 @@ scanning, and no word is treated as a reference unless the compiler says it is o
 
 Compared with the C collector on the same work: compiling the compiler peaks at
 39 MB of heap (C: 28 MB), and `tests/gc/churn.cap` at 6 MB.
+
+Marking is one loop over the mark stack, with the heap bounds read once, and the sweep
+links short runs of dead blocks onto the free lists itself; both check every word they
+touch against bounds shown once for the loop, and `tests/native/checked_collector.py`
+plants a fault for each of those checks. Instructions (cachegrind, x86-64) with the runtime
+of `main` at 9f2a52c1 and with the allocator changes, the program and its output unchanged:
+
+| Program | Before | After | Change |
+|---|---|---|---|
+| the compiler compiling itself to C | 57.48e9 | 33.21e9 | −42% |
+| `bench/alloc.cap` | 16.51e9 | 8.17e9 | −51% |
+| `bench/strings.cap` | 28.68e9 | 18.39e9 | −36% |
+| `tests/native/map_remove_all.cap` | 8.15e9 | 6.22e9 | −24% |
+| `tests/gc/churn.cap` | 82.71e9 | 39.35e9 | −52% |
+
+Last-level cache misses and peak RSS are within about 1% of before in each, and L1 data
+misses too, except in `map_remove_all.cap` (−3%) and `churn.cap` (−4%). `tests/native/map_remove_after_peak.cap`, which took more
+than a minute before (each removal was linear in the map's past peak size), takes 7.18e9.
 
 ## Secrets and cryptography
 
