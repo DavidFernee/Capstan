@@ -30,6 +30,7 @@ PUNCT = ["&&", "||", "==", "!=", "<=", ">=", "+=", "-=", "++", "--", "<<",
          "+", "-", "*", "/", "%", "!", "&", "|", "^", "~"]
 TYPE_WORDS = {"int", "bool", "string", "void", "Tainted", "Secret", "Url"}
 GENERIC_WORDS = {"List", "Map", "Grant", "Html"}
+I64MIN_T = -(1 << 63)   # the value stage 0's lexer gives 0x8000000000000000
 LOG_FNS = set()        # functions declared to return LogText (see Parser.log_vars)
 
 
@@ -1848,7 +1849,9 @@ class Gen:
         # After the functions, so constant initialisers may call them. A constant whose value is
         # an integer or Boolean literal has it from the start, as in the compiler's backends:
         # a function called by another constant's initialiser may read it wherever it is declared.
-        literal = lambda d: d[2][0] == "int" or (d[2][0] == "lit" and d[2][1] in ("True", "False"))
+        # A negated integer literal that fits (-1, but not -0x8000000000000000) is one too.
+        literal = lambda d: (d[2][0] == "int" or (d[2][0] == "lit" and d[2][1] in ("True", "False"))
+                             or (d[2][0] == "neg" and d[2][1][0] == "int" and d[2][1][1] != I64MIN_T))
         for first in (True, False):
             for d in decls:
                 if d[0] == "const" and literal(d) == first:

@@ -3947,7 +3947,11 @@ export string? native_generate(Checker c, List<Node> decls, int rt_file, string 
         if (d.k == N_CONST) {
             d_align8(g);
             g.globals.set(d.s, d_here(g));
-            d64(g, 0);
+            // A negated literal (`const int NONE = -1;`) is a literal constant too
+            // (const_is_literal): its word holds its value from the start, so code that runs
+            // while the other constants are initialised reads it. Its initialiser still runs in
+            // its turn and stores the same value; no instruction changes.
+            if (const_is_literal(d) && d.kids[0].k == N_NEG) { d64(g, const_literal_value(d)); } else { d64(g, 0); }
             // A literal integer or boolean constant is a compile-time value: usable even
             // before constants are initialised (the runtime's start-up code needs them).
             Node init = d.kids[0];

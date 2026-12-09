@@ -5946,14 +5946,29 @@ struct ConstOrder {
     Map<string> late_via;     // ... and the function it is read through ("" if read by itself)
 }
 
-// A constant with its value from the start: an int or bool whose initialiser is a literal.
-// The native backend folds exactly these (native_generate, const_ints), the C backend writes
-// them as static initialisers, and stage 0 assigns them before any other constant.
+// A constant with its value from the start: an int or bool whose initialiser is a literal, or an
+// int whose initialiser is a negated literal that fits (`const int NONE = -1;`, which the parser
+// reads as - applied to 1). The native backend gives these their value in the image
+// (native_generate: const_ints, and the constant's data word), the C backend writes them as
+// static initialisers, and stage 0 assigns them before any other constant. -0x8000000000000000
+// does not fit: it is an ordinary initialiser that stops with CWE-190 when it is evaluated.
 export bool const_is_literal(Node d) {
     if (d.k != N_CONST || d.kids.len() == 0) { return false; }
     Type t = ty_of(d);
     Node init = d.kids[0];
+    if (t.k == TY_INT && init.k == N_NEG && init.kids.len() == 1 && init.kids[0].k == N_INT) {
+        return init.kids[0].n != I64_MIN_LITERAL;
+    }
     return (t.k == TY_INT && init.k == N_INT) || (t.k == TY_BOOL && init.k == N_BOOL);
+}
+
+const int I64_MIN_LITERAL = 0x8000000000000000;
+
+// The value of a constant for which const_is_literal() holds.
+export int const_literal_value(Node d) {
+    Node init = d.kids[0];
+    if (init.k == N_NEG) { return 0 - init.kids[0].n; }
+    return init.n;
 }
 
 // True for a constant of Seachest, which is initialised before the program's constants.
