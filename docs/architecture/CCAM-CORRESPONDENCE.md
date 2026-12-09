@@ -1,6 +1,7 @@
 # `cap_sem` related to CCAM v0.1 by proof
 
-**Status:** first part proved, 9 December 2026: integer expressions. This is step 3 of the
+**Status:** four parts proved, 9 December 2026: integer expressions, comparisons, statements and
+the function. This is step 3 of the
 sequence in [RFC §22.4](NATIVE-COMPILER-ARCHITECTURE-RFC.md#224-sequence) (decision D3): the
 end-to-end slice's source semantics, `cap_sem`, is to be re-based on CCAM v0.1 or related to it
 by proof. This page takes the second route, says exactly what is proved, and lists what is left.
@@ -13,7 +14,11 @@ It is not a claim about the production compiler, the production lowering
 |---|---|
 | `lib/hol/ccam.cap` | A HOL model of the single-frame scalar fragment of CCAM v0.1 |
 | `lib/hol/ccam_lower.cap` | The lowering of `cap_sem` integer expressions, and the simulation theorem |
-| `lib/hol/replay_ccam_tests.cap` | The independent replay of both, library by library (`tests/run.sh --full`) |
+| `lib/hol/ccam_cmp.cap` | The lowering of comparisons, and its simulation theorem `csim` |
+| `lib/hol/ccam_stmt.cap` | The lowering of statements, the step count `STEPS`, and the simulation theorem `ssim` |
+| `lib/hol/ccam_fn.cap` | The entry frame and the function theorem `fsim` |
+| `lib/hol/replay_ccam_tests.cap` | The independent replay of the model and of integer expressions, library by library (`tests/run.sh --full`) |
+| `lib/hol/replay_ccam_stmt_tests.cap` | The same for comparisons, statements and the function (`tests/run.sh --full`); **not yet run** |
 
 ## The model of CCAM v0.1 (`lib/hol/ccam.cap`)
 
@@ -41,7 +46,8 @@ Proved: the step rule of every instruction; a stopped machine stays stopped unde
 `CRUN`; `CRUN (a + b) = CRUN b` after `CRUN a`; and what the state is after each instruction whose
 checks pass: `const_i`, `move` of an int and `add_i`/`sub_i`/`mul_i` with and without overflow
 (the rules the theorem below uses), and `lt_i`, `eq_i`, `not_b`, `jump`, `branch`, `ret` of an int
-or a bool, `ret_void` and `trap` (ready for the parts that are not proved yet).
+or a bool, `ret_void` and `trap` (used by the comparison, statement and function theorems below, except `ret` of a bool and
+`ret_void`, which nothing uses yet).
 
 **Not modelled**, so nothing here is a claim about it: `div_i` and `rem_i` (HOL has no signed
 division yet; their opcodes stop the model with status 13, "outside this model"), `call` and every
@@ -94,28 +100,144 @@ What the statement does **not** say:
 
 - It is about `LAT`, a placement relation, not yet about a function that returns the instruction
   list; and nothing ties `LAT` to the bytes or the output of `verification/ccam_lowering.cap`.
-- Hypothesis 3 asks that every register below `r + LN e` is an int, so frames with boolean
-  variables are outside it. Hypothesis 4 asks that the variables are initialised: `cap_sem` has no
+- Hypothesis 3 asks that every register below `r + LN e` is an int (`simg`, below, asks it only
+  of the variables and the expression's own registers); frames with boolean variables are
+  outside both. Hypothesis 4 asks that the variables are initialised: `cap_sem` has no
   uninitialised variables, and definite assignment is the checker's job.
 - It gives the trap's code, not its `pc`.
 - The theorem is not in the key-theorem manifest ([KEY-THEOREMS.md](KEY-THEOREMS.md)) and has no
   Lean restatement yet (step 4).
 
+`sim` is proved through a more general form, `simg`, whose third hypothesis asks for int
+registers only where the expression needs them: the variables (below `nv`) and the expression's
+own registers (`r` to `r + LN e`). Comparisons and statements use `simg`, because their frames
+have bool registers between the int ones. `sim`'s statement is unchanged.
+
+## Comparisons (`lib/hol/ccam_cmp.cap`, theorem `csim`)
+
+A comparison is `e1 < e2`, `e1 <= e2` or `e1 == e2` with `e1` and `e2` integer expressions
+(`BEX`); these are all the comparison forms `cap_sem` has. As `ccam_lower_expression` does, the
+code is `e1`'s, then `e2`'s above `e1`'s registers, then `lt_i d, l, r` for `<`, `eq_i d, l, r`
+for `==`, and `lt_i d, r, l ; not_b d + 1, d` for `<=`. `BN e` is the number of instructions and
+registers, `BR e r` the result register, and `BAT e code tys k r` says the code is in place and
+the registers are declared as the lowering declares them (the operands' int, the results bool).
+
+`csim`: under `sim`'s hypotheses, read for `BEX`, `BAT` and `BN` and with int registers asked
+only of the variables: if `EVAL e st` gives a value, then after exactly `BN e` steps the machine
+is running at `k + BN e`, register `BR e r` is initialised, is declared bool, lies below
+`r + BN e`, and holds T exactly when `SND (EVAL e st)` is not 0 (`cap_sem`'s test of a
+condition), and every register below `r` is as it was; if `EVAL e st` stops, the machine has
+stopped with `integer_overflow`. No hypotheses, no new induction.
+
+Limits: `cap_sem`'s `==` compares the two words and CCAM's `eq_i` the two signed values; the
+proof uses that `sval` is injective. `!=`, `>`, `>=`, `&&`, `||`, bool variables and bool
+literals are not in `cap_sem`, so nothing is said of them.
+
+## Statements (`lib/hol/ccam_stmt.cap`, theorem `ssim`)
+
+As `ccam_lower_statement` does: `x = e;` is `e`'s code then `move x, r`; `s1 s2` is one code
+after the other; `if (c) s1 else s2` is `c`'s code, `branch b, then, else`, `s1`, `jump join`,
+`s2`; `while (c) s` is `c`'s code, `branch b, body, exit`, `s`, `jump top`; `return e;` is `e`'s
+code then `ret r`; a skip is no code. Registers are handed out in order through the whole
+statement and never reused in the text (a loop writes the same ones again each time round).
+`SN s` and `SRN s` count instructions and registers, `SAT s code tys k r` says the code is in
+place with its registers declared, and `SOK s nv` says the statement is built from the
+constructors, its variables are below `nv`, what it assigns and returns are integer expressions
+and its conditions are comparisons.
+
+**Fuel and steps.** `STEPS n s st` is the number of instructions the machine runs for
+`EXEC n s st`. It is defined by recursion on the fuel alongside `EXEC`, case by case as the code
+runs (an assignment is `LN e + 1` steps, or `LN e` when `e` stops; a loop that goes round is the
+condition, the branch, the body, the jump back and the rest of the loop with the fuel that is
+left). It is a definition, not a bound: it depends on the store, and it grows with the fuel only
+as `EXEC` uses the fuel.
+
+`ssim`: for every fuel `n`, statement `s`, `code`, `ni`, `tys`, `nr`, `mx`, store `st`, `nv`, `k`,
+`r` and state `sz`: **if** `SOK s nv` and `s` is not the inner node of an `if`; `SAT s code tys k r`;
+`nv <= r`, `r + SRN s <= nr` and `k + SN s <= ni`; every register below `nv` is declared int, is
+initialised and holds `st`; the machine is running with `pc = k`; and
+`CSTEPS sz + STEPS n s st <= mx`; **then**, for `S` the state after exactly `STEPS n s st` steps:
+
+- if `EXEC n s st` ends normally (status 0): `S` is running, `pc = k + SN s`, the step counter
+  has advanced by exactly `STEPS n s st`, and every register below `nv` is initialised and holds
+  the new store;
+- if it returns (1): `S` has halted with `Halt(Int64 v)`, `v` exactly the returned value, the
+  step counter has advanced by exactly `STEPS n s st`, and the registers below `nv` hold the store
+  at the return;
+- if it stops on a failed check (2): `S` has stopped with `integer_overflow`.
+
+It has no hypotheses and uses no axiom beyond the kernel's three; it is proved by induction on
+`n`, by cases on the statement, with the loop using the hypothesis twice (the body, then the loop
+again).
+
+What the statement does **not** say:
+
+- **Out of fuel.** If `EXEC n s st` has status 3 the theorem says nothing at all about the
+  machine. In particular it does not say that a source program that never ends makes the machine
+  stop with `step_limit_exceeded`.
+- **The step limit.** The theorem assumes the limit leaves `STEPS n s st` steps. When it does
+  not, it says nothing: not that the machine stops with `step_limit_exceeded`, and not what it
+  does before that. Proving that needs the fact that a run does not depend on the limit until the
+  counter reaches it, which is not proved.
+- **Variables.** Every variable is an int held in the register of its number, below every
+  temporary, and is initialised before the statement runs. Declarations (`int x = e;`, which the
+  production lowering gives a fresh register where it stands), bool variables and definite
+  assignment are outside it.
+- **Other statements.** `+=`, `-=`, `for`, `break`, `continue`, calls and a `return` without a
+  value are not in `cap_sem`.
+- On a trap it gives the code, not the `pc` or the step count.
+- It is about `SAT`, a placement relation (see the last section).
+
+## The function (`lib/hol/ccam_fn.cap`, theorem `fsim`)
+
+`CINIT nv st sn` is a frame on entry: the registers below `nv` (the parameters, CCAM.md §3)
+initialised and holding `st`, every other register uninitialised, `pc = 0`, the step counter at
+`sn`, running. The entry function of a program is `nv = 0`, `sn = 0`. As
+`ccam_lower_checked_program` does for a function that returns an int, the body's code is at
+instruction 0, its temporaries start at register `nv`, and a `trap` follows the body.
+
+`fsim`: if `SOK s nv`, `s` is not the inner node of an `if`, `SAT s code tys 0 nv`,
+`nv + SRN s <= nr`, `SN s < ni`, `code (SN s)` is `trap`, the registers below `nv` are declared
+int, and `sn + STEPS n s st <= mx`, then from `CINIT nv st sn`:
+
+- if `EXEC n s st` returns: after `STEPS n s st` steps the machine has halted with
+  `Halt(Int64 v)`, `v` the returned value;
+- if it stops on a failed check: after `STEPS n s st` steps it has stopped with
+  `integer_overflow`;
+- if it ends without returning, and `sn + STEPS n s st < mx`: after one more step it has stopped
+  with `explicit_trap`.
+
+Limits: those of `ssim`; the variables are the parameters, so for the entry function (no
+parameters) the body has no variables at all until definite assignment is proved; the trap's
+reason is not modelled; a void function (`ret_void` at the end) is not covered; `call` is not
+modelled, so this is one frame.
+
+## How these are checked
+
+Each library is kernel-checked by `tests/run.sh` (shard `hol`, libraries `ccam_cmp`, `ccam_stmt`,
+`ccam_fn`), whose test files assert every definition and theorem word for word and that the
+theorems have no hypotheses. On a 4-core aarch64 Linux VM, each run alone: `ccam_cmp` 34 s,
+`ccam_stmt` 62 s, `ccam_fn` 67 s of CPU, about 220 MB each (each re-proves what it imports).
+`replay_ccam_stmt_tests.cap` and its `tests/run.sh --full` line are in place for the independent
+checker but **have not been run**; its budget (6 GB, 40 minutes) is the slice's, not a
+measurement. None of these theorems is in the key-theorem manifest
+([KEY-THEOREMS.md](KEY-THEOREMS.md)) or has a Lean restatement yet (step 4).
+
 ## What is left of step 3, in order
 
-1. **Comparisons** (`<`, `<=`, `==` of two integer expressions, giving a CCAM bool): a corollary
-   of `sim` and the model's `lt_i`, `eq_i` and `not_b` rules (no new induction). With it
-   every well-typed expression of the subset is covered, since its variables are all ints. Needs
-   the relation between a `cap_sem` condition (`B2W b`, tested against 0) and a CCAM bool.
-2. **Statements**: assignment (`move` into the variable's register), sequencing, `if` and `while`
-   (`branch`, `jump`), `return` (`ret`), by induction on `EXEC`'s fuel as theorem 5 does, with the
-   step limit taking the place of fuel on the machine side. About the size of
-   `lib/hol/cs_correct.cap`.
-3. **The function**: the entry frame's initial state (all registers uninitialised, parameters
-   none), and `Halt(value)` against `EXEC`'s returned value, as theorem 6 does for x86-64.
-4. **The lowering as a function** returning an instruction list, with `LAT` derived from it, so
-   that the statement can be compared with `ccam_lowering.cap`'s output on a corpus (translation
-   validation, as step 7 of the slice does for `native.cap`).
+1. **The independent replay** of comparisons, statements and the function: run
+   `replay_ccam_stmt_tests.cap`, measure it and set its budget; then the key-theorem manifest.
+2. **Definite assignment**: a variable's register initialised by its declaration rather than on
+   entry, in whatever register the lowering gives it, so that the entry function's locals are
+   covered.
+3. **The step limit when it is reached**: a run does not depend on the limit until the counter
+   reaches it; with that, `ssim` can say that a machine whose limit is nearer than
+   `STEPS n s st` stops with `step_limit_exceeded` or earlier with the trap `EXEC` reports, and
+   `STEPS` can be related to the fuel for programs that do not end.
+4. **The lowering as a function** returning an instruction list and a register type vector, with
+   `LAT`, `BAT` and `SAT` derived from it, so that the statement can be compared with
+   `ccam_lowering.cap`'s output on a corpus (translation validation, as step 7 of the slice does
+   for `native.cap`).
 5. **Composition with theorems 4 to 6**, which are stated from `cap_sem` to x86-64: either a
    CCAM-to-x86-64 theorem that replaces them (D3's end state), or the statement that the two
    routes from `cap_sem` agree.
