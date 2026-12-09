@@ -1503,6 +1503,23 @@ PYEOF
      grep -q ' big 6291456$' "$tmp/headroom.out" && (cd "$tmp" && ./headroom.c) | cmp -s - "$tmp/headroom.out"; then
     ok "N5: a 6 MiB block fits late in a run with 10 MiB live, within a 28 MiB heap (tests/native/heap_headroom.cap)"
   else bad "N5 headroom" "a late large block did not fit within 28 MiB: $(head -2 "$tmp/headroom.out" 2>/dev/null)"; fi
+  # CAPSTAN_GC_STATS at exit when the heap has grown to its limit: the statistics line is
+  # still written and the status is the program's own (it was "out of memory", status 102).
+  # The heap reported is never above the peak, and the peak never above the limit.
+  if native_pair statlim "$ROOT/tests/native/stats_at_limit.cap"; then
+    slfail=""
+    for lim in 2M 3M; do
+      (cd "$tmp" && CAPSTAN_GC_STATS=1 CAPSTAN_MAX_HEAP=$lim ./statlim.n >statlim.out 2>statlim.err); slcode=$?
+      slheap="$(sed -n 's/^gc: collections=[0-9]* .* heap=\([0-9]*\) peak_heap=[0-9]*$/\1/p' "$tmp/statlim.err")"
+      slpeak="$(sed -n 's/^gc: collections=[0-9]* .* peak_heap=\([0-9]*\)$/\1/p' "$tmp/statlim.err")"
+      if [[ $slcode -ne 0 || "$(wc -l <"$tmp/statlim.err")" -ne 1 || -z "$slheap" || -z "$slpeak" ]] ||
+         (( slheap > slpeak || slpeak > ${lim%M} * 1048576 )) || ! (cd "$tmp" && ./statlim.c) | cmp -s - "$tmp/statlim.out"; then
+        slfail="$lim: status $slcode: $(head -2 "$tmp/statlim.err" 2>/dev/null)"; break
+      fi
+    done
+    if [[ -z "$slfail" ]]; then ok "N5: statistics at exit with the heap at its limit, 2 MiB and 3 MiB (tests/native/stats_at_limit.cap)"
+    else bad "N5 statistics at the heap limit" "$slfail"; fi
+  else bad "N5 statistics at the heap limit" "tests/native/stats_at_limit.cap did not build"; fi
   # The collector's raw memory accesses are checked: confined to the checked accessors,
   # and planted collector bugs stop the program instead of corrupting memory.
   if out="$($PY "$ROOT/tests/native/checked_collector.py" "$ROOT" "$C" "$tmp/checked-collector" 2>&1)"; then
