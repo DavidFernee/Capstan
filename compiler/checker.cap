@@ -57,11 +57,12 @@ void push_scope(Checker c) {
 }
 
 // Leaving a scope reports locals that were declared but never read (CWE-563).
+// A local the compiler made (`$try_ok1`) is not the program's to use.
 void pop_scope(Checker c) {
     int top = c.depth - 1;
     List<string> names = c.decl_at[top].keys();
     for (int i = 0; i < names.len(); i += 1) {
-        if (!c.used[top].has(names[i]) && names[i].at(0) != '_') {
+        if (!c.used[top].has(names[i]) && names[i].at(0) != '_' && names[i].at(0) != '$') {
             if (let at = c.decl_at[top].get(names[i])) {
                 warn_at(c.ctx, at, "CWE-563", "'" + names[i] + "' is never used; remove it, or name it _" + names[i] + " if that is intended");
             }
