@@ -897,7 +897,7 @@ BUILTINS = {
     "escape_html", "escape_log", "trust", "taint", "sql_query", "run", "secret_env",
     "secret_eq", "hash", "hash_verify", "hash_password", "verify_password", "needs_rehash", "os_random_bytes", "seachest_fail_closed", "seachest_process_flags", "seachest_code_block", "seachest_code_digest", "seachest_clock_ns", "seachest_jitter_steps",
     "escape_csv", "write_c_file", "c_ident", "c_digits", "c_string", "validate_path", "validate_range", "to_text",
-    "bytes", "bytes_of_text", "bytes_of_list", "byte_buffer",
+    "bytes", "bytes_of_text", "bytes_of_list", "byte_buffer", "text_of_bytes",
     "wrapping_add", "wrapping_sub", "wrapping_mul", "wrapping_shl", "read_bytes", "flush", "escape_json", "taint_char",
     "destroy", "html_lit", "url", "host_stdout", "stdout_write",
     "host_directory", "host_close", "dir_sub", "dir_read", "dir_write", "dir_create", "dir_make", "dir_remove", "dir_list", "dir_error",
@@ -1464,6 +1464,16 @@ def _utf8_seq(b, i):
     else: return 0, 0
     if len(b) - i < n or not lo <= b[i + 1] <= hi or any(not 0x80 <= b[i + k] <= 0xBF for k in range(2, n)): return 0, 0
     return n, ord(bytes(b[i:i + n]).decode("utf-8"))
+def b_text_of_bytes(b):
+    # the text of bytes that are well-formed UTF-8 with no NUL; none otherwise (cap_text_of_bytes)
+    i = 0
+    while i < len(b):
+        if b[i] == 0: return None
+        if b[i] < 0x80: i += 1; continue
+        n, _cp = _utf8_seq(b, i)
+        if n == 0: return None
+        i += n
+    return bytes(b).decode("latin-1")
 def _log_hostile(cp):
     return 0x80 <= cp <= 0x9F or cp in (0x061C, 0x200E, 0x200F, 0xFEFF) or 0x2028 <= cp <= 0x202E or 0x2066 <= cp <= 0x2069
 def b_escape_log(t):
@@ -1499,6 +1509,13 @@ def b_escape_json(t):
             out.append("\\ufffd"); i += 1; continue
         out.append("\\u%04x" % cp if cp in (0x2028, 0x2029) else bytes(b[i:i + n]).decode("latin-1")); i += n
     return "".join(out)
+def _argnat(v):
+    # a number in a value position of run() must not be negative (cap_arg_nat; decision S3a);
+    # the checker lets nothing else be computed there, so anything else is fixed text
+    if isinstance(v, int) and not isinstance(v, bool):
+        if v < 0: _panic("run() argument number is negative", "CWE-88")
+        return str(v)
+    return b_to_text(v)
 def b_taint_char(c):
     if c < 0 or c > 255: _panic("taint_char() byte outside 0..255", "CWE-704")
     return chr(c)
@@ -1749,6 +1766,19 @@ class Gen:
                     builtin = "None"
                 return f"(_mcall({t}, {x[2]!r}{''.join(', ' + self.e(a) for a in x[3])}) if isinstance(({t} := {recv}), _Struct) else {builtin})"
             return METHODS[x[2]](self.e(x[1]), [self.e(a) for a in x[3]])
+        if k == "call" and x[1] == "$argnat":
+            return f"_argnat({self.e(x[2][0])})"
+        if k == "call" and x[1] == "run" and x[1] in BUILTINS and not any(x[1] in sc for sc in self.scopes):
+            # Numbers in run() arguments (int_to_str() or an interpolation) are checked (S3a).
+            def nat(t):
+                if isinstance(t, tuple) and len(t) == 3 and t[0] == "call" and t[1] in ("int_to_str", "to_text") and isinstance(t[2], list) and len(t[2]) == 1:
+                    return ("call", "$argnat", [t[2][0]])
+                if isinstance(t, tuple):
+                    return tuple(nat(c) for c in t)
+                if isinstance(t, list):
+                    return [nat(c) for c in t]
+                return t
+            return f"b_run({', '.join(self.e(a) if i == 0 else self.e(nat(a)) for i, a in enumerate(x[2]))})"
         if k == "call":
             if any(x[1] in sc for sc in self.scopes):
                 # A call through a local of function type.

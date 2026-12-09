@@ -1353,6 +1353,23 @@ bool rt_log_hostile(int cp) {
         || (cp >= 0x2028 && cp <= 0x202E) || (cp >= 0x2066 && cp <= 0x2069) || cp == 0xFEFF;
 }
 
+// cap_text_of_bytes: the bytes as text when they are well-formed UTF-8 with no NUL, else none.
+string? rt_text_of_bytes(string b) {
+    int i = 0;
+    while (i < b.len()) {
+        int c = b.at(i);
+        if (c == 0) { return none; }
+        if (c < 0x80) {
+            i += 1;
+        } else {
+            int len = rt_utf8_len(b, i);
+            if (len == 0) { return none; }
+            i += len;
+        }
+    }
+    return b;
+}
+
 // cap_escape_log: controls, invalid UTF-8 and hostile code points become \xNN.
 string rt_escape_log(string t) {
     List<string> out = new List<string>();
@@ -1382,6 +1399,12 @@ string rt_escape_log(string t) {
         }
     }
     return join(out, "");
+}
+
+// cap_arg_nat: a number in a value position of run(), which must not be negative (S3a).
+string rt_arg_nat(int v, int loc) {
+    if (v < 0) { rt_panic("run() argument number is negative", "CWE-88", loc); }
+    return int_to_str(v);
 }
 
 // cap_taint_char.
