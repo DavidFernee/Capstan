@@ -2239,42 +2239,25 @@ static int64_t cap_dir_errno(int e) {
 #if (defined(__APPLE__) || defined(__linux__)) && defined(O_NOFOLLOW) && defined(O_DIRECTORY) && defined(AT_SYMLINK_NOFOLLOW)
 #define CAP_FS_SUPPORTED 1
 #define CAP_FS_WALK 1
-/* A Directory's own descriptor: readable, because there is no O_PATH. */
-#define CAP_FS_DIR_FLAGS (O_RDONLY | O_DIRECTORY | O_CLOEXEC)
 #ifndef NAME_MAX
 #define NAME_MAX 255
 #endif
+#if defined(__linux__)
+#include <sys/vfs.h>
+#include <sys/ioctl.h>
+/* A Directory's own descriptor, and each directory the walk passes through: O_PATH, so search
+   permission is all a directory needs (a 0711 directory can be passed through). */
+#define CAP_FS_DIR_FLAGS (O_PATH | O_DIRECTORY | O_CLOEXEC)
+#define CAP_FS_RESOLVE (CAP_RESOLVE_BENEATH | CAP_RESOLVE_NO_SYMLINKS | CAP_RESOLVE_NO_MAGICLINKS | CAP_RESOLVE_NO_XDEV)
+#else
+/* macOS has no O_PATH: a Directory's descriptor is readable. */
+#define CAP_FS_DIR_FLAGS (O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+#endif
 
-/* Open path beneath the directory descriptor base, one component at a time.
-
-   Confinement. The caller has checked path with cap_workspace_components_ok,
-   and the loop checks again: path is not absolute and no component is empty,
-   "." or "..". Each component is one name with no '/', opened with
-   openat(previous descriptor, name, O_NOFOLLOW): the kernel looks that one
-   name up in the directory the previous descriptor pins, and refuses it if it
-   is a symlink. A component that is not the last is opened O_DIRECTORY, so the
-   next lookup starts from a real directory that is an entry of the one before.
-   By induction every descriptor the walk holds is base or a descendant of base
-   reached through directory entries only: no step can go up (no ".."), start
-   again from the root (no absolute path, no symlink) or be redirected (no
-   symlink at any component, the last included). Nothing is resolved from a
-   path string twice, so replacing a component with a symlink during the walk
-   makes that step fail (ELOOP) instead of being followed; the check and the
-   use are the same system call. With same_dev, a component on another device
-   than base is refused (EXDEV), as RESOLVE_NO_XDEV does.
-
-   As with RESOLVE_BENEATH, a directory that another process moves out of the
-   tree while a descriptor to it is held is still reached through that
-   descriptor; with no ".." component that gives access to what the directory
-   holds and to nothing above it.
-
-   flags are those of the last component; O_NOFOLLOW and O_CLOEXEC are always
-   added. -1 and errno on failure: ELOOP for a symlink at any component,
-   whatever the kernel reported for it. base stays open. */
-/* CAP_FS_TEST_FOLD (tests/fs/fs_fold.py only): the lookups of the walk and of the
-   exact-name check behave as on a case-folding file system, so the rule can be
-   tested where no such volume can be mounted. A name with no entry of its own
-   resolves to an entry that differs from it only in ASCII case. */
+/* CAP_FS_TEST_FOLD (tests/fs/fs_names.py only): the lookups of the walk and of the
+   exact-name check behave as on a case-folding file system, and every directory counts as one
+   that may fold, so the rule can be tested where no such volume can be mounted. A name with no
+   entry of its own resolves to an entry that differs from it only in ASCII case. */
 #if defined(CAP_FS_TEST_FOLD)
 #include <strings.h>
 static const char *cap_fs_fold(int dirfd, const char *name, char *buf) {
@@ -2295,40 +2278,127 @@ static const char *cap_fs_fold(int dirfd, const char *name, char *buf) {
 #define CAP_FS_LOOKUP(dirfd, name, buf) ((void)(buf), (name))
 #endif
 
-/* The exact-name rule (SINK-TYPES-PATHS-V0.1 C16, D8). Whether the directory
-   dirfd holds an entry whose stored name is, byte for byte, name: 1 if it does;
-   0 if it does not and the name reaches nothing; -1 if it does not but the
-   file system resolves the name to some entry all the same (another spelling:
-   a case-folded, normalised or 8.3 name), which an operation must not reach;
-   -2 and errno if the directory cannot be listed. */
-static int cap_fs_name_state(int dirfd, const char *name) {
-    int lfd = openat(dirfd, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-    if (lfd < 0) return -2;
-    DIR *dir = fdopendir(lfd);
-    if (!dir) { int e = errno; close(lfd); errno = e; return -2; }
-    struct dirent *ent;
-    bool found = false;
-    errno = 0;
-    while (!found && (ent = readdir(dir)) != NULL) found = strcmp(ent->d_name, name) == 0;
-    int e = errno;
-    closedir(dir);
-    if (found) return 1;
-    if (e) { errno = e; return -2; }
+/* One step of a walk: the single name seg beneath the directory descriptor cur, never through a
+   link, never across a mount (Linux: openat2 with RESOLVE_BENEATH, RESOLVE_NO_SYMLINKS,
+   RESOLVE_NO_MAGICLINKS and RESOLVE_NO_XDEV, which also sees a bind mount of the same file
+   system; macOS: openat with O_NOFOLLOW, and the device compared by the caller). -1 and errno. */
+static int cap_fs_step(int cur, const char *seg, int flags) {
+#if defined(__linux__)
+    struct cap_open_how how = {0};
+    how.flags = (uint64_t)(flags | O_CLOEXEC | O_NOFOLLOW);
+    how.resolve = CAP_FS_RESOLVE;
+    char fold[NAME_MAX + 1];
+    return (int)syscall(SYS_openat2, cur, CAP_FS_LOOKUP(cur, seg, fold), &how, sizeof how);
+#else
+    char fold[NAME_MAX + 1];
+    return openat(cur, CAP_FS_LOOKUP(cur, seg, fold), flags | O_NOFOLLOW | O_CLOEXEC);
+#endif
+}
+
+/* The exact-name rule (SINK-TYPES-PATHS-V0.1 C16, D8): whether the directory dirfd may match a
+   name under another spelling. 0: no, the kernel compares bytes. 1: it may; its entries must be
+   listed. 2: it may fold ASCII case only, or it is a directory whose case-folding flag cannot be
+   read (search permission only); the name is then probed (cap_fs_exact). Linux: by file-system
+   type; ext4, f2fs, tmpfs and overlayfs directories by their FS_CASEFOLD_FL flag. vfat, exfat,
+   NTFS, SMB/CIFS, HFS+, FUSE, NFS, ZFS and every type not named here may fold. macOS: APFS and
+   HFS+ fold case or normalisation, so every directory may. */
+#define CAP_FS_CASEFOLD_FL 0x40000000
+static int cap_fs_may_fold(int dirfd) {
+#if defined(CAP_FS_TEST_FOLD)
+    (void)dirfd;
+    return 1;
+#elif defined(__linux__)
+    struct statfs sf;
+    if (fstatfs(dirfd, &sf) != 0) return 1;
+    unsigned long t = (unsigned long)sf.f_type;
+    if (t == 0x9123683EUL /* btrfs */ || t == 0x9FA0UL /* proc */ || t == 0x62656572UL /* sysfs */ ||
+        t == 0x858458F6UL /* ramfs */) return 0;
+    if (t == 0x58465342UL /* xfs: ascii-ci folds ASCII case */) return 2;
+    if (t == 0xEF53UL /* ext2-4 */ || t == 0xF2F52010UL /* f2fs */ || t == 0x01021994UL /* tmpfs */ ||
+        t == 0x794C7630UL /* overlayfs */) {
+        int rfd = openat(dirfd, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        if (rfd < 0) return 2;
+        int flags = 0;
+        int got = ioctl(rfd, 0x80086601UL /* FS_IOC_GETFLAGS */, &flags);
+        close(rfd);
+        if (got != 0) return errno == ENOTTY || errno == EOPNOTSUPP || errno == EINVAL ? 0 : 1;
+        return (flags & CAP_FS_CASEFOLD_FL) ? 1 : 0;
+    }
+    return 1;
+#else
+    (void)dirfd;
+    return 1;
+#endif
+}
+
+/* Whether name, which reached the object with inode ino in dirfd (ino 0: nothing yet), is the
+   entry stored with exactly those bytes. 0 if it is, or if nothing in dirfd answers to it by
+   any spelling (ino 0); EILSEQ if another spelling answers, or if that cannot be ruled out. */
+static int cap_fs_exact(int dirfd, const char *name, ino_t ino) {
+    int k = cap_fs_may_fold(dirfd);
+    if (k == 0) return 0;
     struct stat st;
     char fold[NAME_MAX + 1];
-    if (fstatat(dirfd, CAP_FS_LOOKUP(dirfd, name, fold), &st, AT_SYMLINK_NOFOLLOW) == 0) return -1;
-    return errno == ENOENT ? 0 : -1;
+    bool exists = fstatat(dirfd, CAP_FS_LOOKUP(dirfd, name, fold), &st, AT_SYMLINK_NOFOLLOW) == 0;
+    if (ino == 0) {
+        if (!exists) return 0;   /* nothing answers to the name: it may be made */
+        ino = st.st_ino;
+    }
+    if (k == 1) {
+        int lfd = openat(dirfd, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        if (lfd < 0) return EILSEQ;   /* may fold, cannot be listed: refused */
+        DIR *dir = fdopendir(lfd);
+        if (!dir) { close(lfd); return EILSEQ; }
+        struct dirent *ent;
+        bool found = false;
+        while (!found && (ent = readdir(dir)) != NULL)
+            found = strcmp(ent->d_name, name) == 0 && (ino_t)ent->d_ino == ino;
+        closedir(dir);
+        return found ? 0 : EILSEQ;
+    }
+    /* k == 2: a directory that can only fold ASCII case, or whose flag is unreadable. A name with a
+       byte above 0x7F cannot be ruled out; for an ASCII name, the same name with every letter's
+       case swapped reaches the same object only in a directory that folds case. */
+    bool letters = false;
+    char swapped[NAME_MAX + 1];
+    size_t n = strlen(name);
+    if (n > NAME_MAX) return EILSEQ;
+    for (size_t i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)name[i];
+        if (c >= 0x80) return EILSEQ;
+        if (c >= 'a' && c <= 'z') { swapped[i] = (char)(c - 32); letters = true; }
+        else if (c >= 'A' && c <= 'Z') { swapped[i] = (char)(c + 32); letters = true; }
+        else swapped[i] = (char)c;
+    }
+    swapped[n] = 0;
+    if (!letters) return 0;
+    struct stat sw;
+    if (fstatat(dirfd, CAP_FS_LOOKUP(dirfd, swapped, fold), &sw, AT_SYMLINK_NOFOLLOW) == 0 && sw.st_ino == ino) return EILSEQ;
+    return 0;
 }
 
-/* For an operation on the last name of a path: 0 if name may be acted on (it is
-   the stored name, or there is no entry by any spelling), or the error. */
+/* For an operation on the last name of a path: 0 if name may be acted on (it is the stored
+   name, or nothing answers to it), or the error. */
 static int64_t cap_fs_exact_last(int pdir, const char *name) {
-    int k = cap_fs_name_state(pdir, name);
-    if (k >= 0) return 0;
-    if (k == -1) return CAP_HE_FS_NAME_COLLISION;
-    return cap_dir_errno(errno);
+    return cap_fs_exact(pdir, name, 0) ? CAP_HE_FS_NAME_COLLISION : 0;
 }
 
+/* Open path beneath the directory descriptor base, one component at a time (cap_fs_step).
+
+   Confinement. The caller has checked path with cap_workspace_components_ok, and the loop
+   checks again: no component is empty, "." or "..", and none is absolute. Each component is one
+   name with no '/', opened beneath the descriptor of the one before without following a link
+   or crossing a mount; a component that is not the last is a directory (O_DIRECTORY). By
+   induction every descriptor the walk holds is base or a descendant of base reached through
+   directory entries only: no step can go up, start again from the root or be redirected.
+   Nothing is resolved from a path string twice, so replacing a component with a link during the
+   walk makes that step fail instead of being followed. Each component must also be the name its
+   directory stores, the same entry by inode (cap_fs_exact). As with RESOLVE_BENEATH, a
+   directory moved out of the tree while a descriptor to it is held is still reached through
+   that descriptor, and with no ".." nothing above it is.
+
+   flags are those of the last component. -1 and errno on failure: ELOOP for a link at any
+   component, EXDEV for a mount, EILSEQ for another spelling. base stays open. */
 static int cap_fs_walk(int base, const char *path, int flags, bool same_dev) {
     struct stat root, st;
     if (fstat(base, &root) != 0) return -1;
@@ -2345,12 +2415,11 @@ static int cap_fs_walk(int base, const char *path, int flags, bool same_dev) {
         if (e) { if (cur != base) close(cur); errno = e; return -1; }
         memcpy(seg, p, n);
         seg[n] = 0;
-        char fold[NAME_MAX + 1];
-        int fd = openat(cur, CAP_FS_LOOKUP(cur, seg, fold), (slash ? (O_RDONLY | O_DIRECTORY) : flags) | O_NOFOLLOW | O_CLOEXEC);
+        int fd = cap_fs_step(cur, seg, slash ? CAP_FS_DIR_FLAGS : flags);
         if (fd < 0) {
-            /* Kernels disagree on the error for a refused symlink (ELOOP, EMLINK,
-               or ENOTDIR with O_DIRECTORY); report one. This lstat only chooses
-               the error code of a step that has already failed. */
+            /* Kernels disagree on the error for a refused symlink (ELOOP, EMLINK, or ENOTDIR
+               with O_DIRECTORY); report one. This lstat only chooses the error code of a step
+               that has already failed. */
             e = errno;
             if (fstatat(cur, seg, &st, AT_SYMLINK_NOFOLLOW) == 0 && S_ISLNK(st.st_mode)) e = ELOOP;
         } else if (fstat(fd, &st) != 0) {
@@ -2359,10 +2428,8 @@ static int cap_fs_walk(int base, const char *path, int flags, bool same_dev) {
             e = EXDEV; close(fd); fd = -1;
         } else if (slash && !S_ISDIR(st.st_mode)) {
             e = ENOTDIR; close(fd); fd = -1;
-        } else if (same_dev) {
-            /* Beneath a Directory (not an operator's root): the exact-name rule. */
-            int k = cap_fs_name_state(cur, seg);
-            if (k != 1) { e = k == -2 ? errno : EILSEQ; close(fd); fd = -1; }
+        } else if (same_dev && (e = cap_fs_exact(cur, seg, st.st_ino)) != 0) {
+            close(fd); fd = -1;
         }
         if (cur != base) close(cur);
         if (fd < 0) { errno = e; return -1; }
@@ -2395,12 +2462,13 @@ static int cap_dir_open_parent(CapHost *d, CapStr *rel, const char **name) {
    on Linux. */
 static int64_t cap_fs_open_root(CapStr *root) {
     if (!cap_workspace_components_ok(root, true)) return -1;
-    int slash = open("/", CAP_FS_DIR_FLAGS);
-    if (slash < 0) return -1;
-    if (root->len == 1) return slash;
-    int fd = cap_fs_walk(slash, root->data + 1, O_RDONLY | O_DIRECTORY, false);
-    close(slash);
-    return fd < 0 ? -1 : (int64_t)fd;
+    /* The system's temporary location: one fixed name, opened without following a link in it
+       (mount points may be crossed on the way: /tmp is often a mount). */
+    int fd = open(root->data, CAP_FS_DIR_FLAGS | O_NOFOLLOW);
+    if (fd < 0) return -1;
+    struct stat st;
+    if (fstat(fd, &st) != 0 || !S_ISDIR(st.st_mode)) { close(fd); return -1; }
+    return (int64_t)fd;
 }
 #endif
 
@@ -2647,10 +2715,12 @@ static int64_t cap_dir_write(CapHost *d, CapStr *rel, CapStr *data) {
     if (exact) { close(pdir); return cap_dir_fail(d, exact); }
     struct stat st;
     mode_t mode = 0644;
+    bool existed = false;
     if (fstatat(pdir, name, &st, AT_SYMLINK_NOFOLLOW) == 0) {
         if (!S_ISREG(st.st_mode) || st.st_nlink != 1) { close(pdir); return cap_dir_fail(d, CAP_HE_FS_NOT_REGULAR); }
         if (!(d->size & CAP_FS_WRITE)) { close(pdir); return cap_dir_fail(d, CAP_HE_FS_DENIED); }
         mode = st.st_mode & 0777;
+        existed = true;
     } else if (errno == ENOENT) {
         if (!(d->size & CAP_FS_CREATE)) { close(pdir); return cap_dir_fail(d, CAP_HE_FS_DENIED); }
     } else {
@@ -2659,9 +2729,13 @@ static int64_t cap_dir_write(CapHost *d, CapStr *rel, CapStr *data) {
     char tmp[40];
     int64_t err = cap_dir_write_temp(pdir, data, mode, tmp);
     if (err) { close(pdir); return cap_dir_fail(d, err); }
-    if (renameat(pdir, tmp, pdir, name) != 0) {
+    /* A file that was there (by its exact name) is replaced; a new one is linked, which never
+       replaces, so no entry that appeared meanwhile under another spelling is overwritten. */
+    int moved = existed ? renameat(pdir, tmp, pdir, name) : linkat(pdir, tmp, pdir, name, 0);
+    if (moved != 0) {
         int e = errno; unlinkat(pdir, tmp, 0); close(pdir); return cap_dir_fail(d, cap_dir_errno(e));
     }
+    if (!existed) unlinkat(pdir, tmp, 0);
     int synced = fsync(pdir);
     close(pdir);
     if (synced != 0) return cap_dir_fail(d, CAP_HE_PLATFORM_FAILURE);

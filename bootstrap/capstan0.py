@@ -996,33 +996,76 @@ def _fs_errno(e):
     if n in (E.EFBIG, E.ENOSPC, E.EDQUOT, E.ENAMETOOLONG): return _HE_LIMIT
     if n == E.EILSEQ: return _HE_FS_NAME_COLLISION   # _fs_walk: not the stored name
     return _HE_PLATFORM
-def _fs_name_state(dirfd, name):
-    # cap_fs_name_state, the exact-name rule: 1 if the directory holds an entry stored as exactly
-    # these bytes; 0 if not and the name reaches nothing; -1 if not but the file system resolves
-    # the name to some entry all the same (another spelling). Raises OSError if it cannot list.
-    lfd = os.open(b".", _FS_DIR, dir_fd=dirfd)
-    try:
-        with os.scandir(lfd) as it:
-            if any(os.fsencode(ent.name) == name for ent in it): return 1
-    finally: os.close(lfd)
-    try: os.stat(name, dir_fd=dirfd, follow_symlinks=False)
-    except FileNotFoundError: return 0
-    except OSError: return -1
-    return -1
+def _fs_may_fold(dirfd):
+    # cap_fs_may_fold: 0 if the directory compares names by bytes, 1 if it may match another
+    # spelling (its entries are listed), 2 if it folds ASCII case only or its case-folding flag
+    # cannot be read (the name is probed). By file-system type, as in the C runtime.
+    if not sys.platform.startswith("linux"): return 1
+    import ctypes, fcntl, array
+    buf = ctypes.create_string_buffer(256)
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.fstatfs(dirfd, buf) != 0: return 1
+    t = int.from_bytes(buf.raw[:8], "little") & 0xFFFFFFFF
+    if t in (0x9123683E, 0x9FA0, 0x62656572, 0x858458F6): return 0
+    if t == 0x58465342: return 2
+    if t in (0xEF53, 0xF2F52010, 0x01021994, 0x794C7630):
+        try: rfd = os.open(b".", _FS_DIR, dir_fd=dirfd)
+        except OSError: return 2
+        try:
+            flags = array.array("i", [0])
+            fcntl.ioctl(rfd, 0x80086601, flags, True)
+        except OSError as e:
+            import errno as E
+            return 0 if e.errno in (E.ENOTTY, E.EOPNOTSUPP, E.EINVAL) else 1
+        finally: os.close(rfd)
+        return 1 if flags[0] & 0x40000000 else 0
+    return 1
+def _fs_exact(dirfd, name, ino):
+    # cap_fs_exact: True if name, which reached the object with inode ino in dirfd (None: nothing
+    # yet), is the entry stored with exactly those bytes, or if nothing answers to it.
+    k = _fs_may_fold(dirfd)
+    if k == 0: return True
+    if ino is None:
+        try: ino = os.stat(name, dir_fd=dirfd, follow_symlinks=False).st_ino
+        except OSError: return True
+    if k == 1:
+        try: lfd = os.open(b".", _FS_DIR, dir_fd=dirfd)
+        except OSError: return False
+        try:
+            with os.scandir(lfd) as it:
+                return any(os.fsencode(ent.name) == name and ent.inode() == ino for ent in it)
+        except OSError: return False
+        finally: os.close(lfd)
+    if any(c >= 0x80 for c in name): return False
+    sw = name.swapcase()
+    if sw == name: return True
+    try: return os.stat(sw, dir_fd=dirfd, follow_symlinks=False).st_ino != ino
+    except OSError: return True
 def _fs_exact_last(pdir, name):
     # cap_fs_exact_last: 0 if the last name may be acted on, or the error.
-    try: k = _fs_name_state(pdir, name)
-    except OSError as e: return _fs_errno(e)
-    return _HE_FS_NAME_COLLISION if k < 0 else 0
+    return 0 if _fs_exact(pdir, name, None) else _HE_FS_NAME_COLLISION
+def _fs_mount(fd):
+    # The mount a descriptor is on: mnt_id on Linux, which a bind mount of the same file system
+    # changes (st_dev does not); the device elsewhere.
+    if sys.platform.startswith("linux"):
+        try:
+            with open("/proc/self/fdinfo/%d" % fd, "rb") as f:
+                for line in f:
+                    if line.startswith(b"mnt_id:"): return int(line.split()[1])
+        except OSError: pass
+        return None
+    return os.fstat(fd).st_dev
 def _fs_walk(base, path, flags, same_dev):
     # cap_fs_walk. Open path (bytes) beneath the directory descriptor base. No component is
     # empty, "." or "..", and each is one name opened with O_NOFOLLOW relative to the descriptor
     # of the one before, which is a real directory: so every step goes down exactly one
     # directory entry, a symlink at any component (the last included) is refused, not followed,
     # and nothing is looked up from a path string twice. With same_dev a component on another
-    # device than base is refused. Raises OSError; ELOOP for any symlink. base stays open.
+    # mount than base (a bind mount included) is refused, and each name must be the one its
+    # directory stores. Raises OSError; ELOOP for any symlink. base stays open.
     import errno as E
     root = os.fstat(base)
+    root_mount = _fs_mount(base) if same_dev else None
     cur, parts = base, path.split(b"/")
     try:
         for k, seg in enumerate(parts):
@@ -1030,7 +1073,7 @@ def _fs_walk(base, path, flags, same_dev):
             if seg in (b"", b".", b".."): raise OSError(E.EINVAL, "component")
             if len(seg) > 255: raise OSError(E.ENAMETOOLONG, "component")
             try:
-                fd = os.open(seg, (flags if last else os.O_RDONLY | os.O_DIRECTORY) | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=cur)
+                fd = os.open(seg, (flags if last else _FS_HANDLE) | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=cur)
             except OSError as e:
                 # Kernels disagree on the error for a refused symlink; report one.
                 try: link = stat.S_ISLNK(os.stat(seg, dir_fd=cur, follow_symlinks=False).st_mode)
@@ -1039,10 +1082,10 @@ def _fs_walk(base, path, flags, same_dev):
                 raise e
             try:
                 st = os.fstat(fd)
-                if same_dev and st.st_dev != root.st_dev: raise OSError(E.EXDEV, "device")
+                if same_dev and (st.st_dev != root.st_dev or _fs_mount(fd) != root_mount): raise OSError(E.EXDEV, "mount")
                 if not last and not stat.S_ISDIR(st.st_mode): raise OSError(E.ENOTDIR, "component")
                 # Beneath a Directory (not an operator's root): the exact-name rule.
-                if same_dev and _fs_name_state(cur, seg) != 1: raise OSError(E.EILSEQ, "name")
+                if same_dev and not _fs_exact(cur, seg, st.st_ino): raise OSError(E.EILSEQ, "name")
             except OSError:
                 os.close(fd); raise
             if cur != base: os.close(cur)
@@ -1052,6 +1095,9 @@ def _fs_walk(base, path, flags, same_dev):
     finally:
         if cur != base: os.close(cur)
 _FS_DIR = getattr(os, "O_RDONLY", 0) | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_CLOEXEC", 0)
+# A Directory's descriptor, and each directory a walk passes through: O_PATH where there is one,
+# so search permission is all a directory needs (as in the C and native runtimes).
+_FS_HANDLE = getattr(os, "O_PATH", 0) | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_CLOEXEC", 0) if hasattr(os, "O_PATH") else _FS_DIR
 def _dir_open_beneath(d, rel, flags):
     if rel == "": return os.open(b".", flags | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=d.fd)
     return _fs_walk(d.fd, _fs_bytes(rel), flags, True)
@@ -1082,7 +1128,7 @@ def _fs_issue(fd, bits):
 def b_host_start_directory(rights):
     bits = _fs_rights(rights)
     if not _FS_OK or bits <= 0 or _fs_secure_process(): return None
-    try: return _fs_issue(os.open(b".", _FS_DIR), bits)
+    try: return _fs_issue(os.open(b".", _FS_HANDLE), bits)
     except OSError: return None
 def _fs_arg(i):
     if i < 0 or i >= len(sys.argv) - 1 or _fs_secure_process(): return None
@@ -1098,14 +1144,14 @@ def b_arg_name(i):
 def b_host_arg_directory(i, rights):
     bits, a = _fs_rights(rights), _fs_arg(i)
     if not _FS_OK or bits <= 0 or a is None: return None
-    try: return _fs_issue(os.open(a, _FS_DIR), bits)
+    try: return _fs_issue(os.open(a, _FS_HANDLE), bits)
     except OSError: return None
 def b_host_arg_parent(i, rights):
     bits, a = _fs_rights(rights), _fs_arg(i)
     if not _FS_OK or bits <= 0 or a is None: return None
     cut = _fs_arg_cut(a)
     if cut < 0: return None
-    try: return _fs_issue(os.open(a[:cut] if cut else b".", _FS_DIR), bits)
+    try: return _fs_issue(os.open(a[:cut] if cut else b".", _FS_HANDLE), bits)
     except OSError: return None
 def b_host_temp_directory():
     if not _FS_OK: return None
@@ -1119,8 +1165,14 @@ def b_host_temp_directory():
         try: os.mkdir(name, 0o700, dir_fd=base)
         except FileExistsError: continue
         except OSError: break
-        try: fd = os.open(name, _FS_DIR | os.O_NOFOLLOW, dir_fd=base)
+        try: fd = os.open(name, _FS_HANDLE | os.O_NOFOLLOW, dir_fd=base)
         except OSError:
+            try: os.rmdir(name, dir_fd=base)
+            except OSError: pass
+            break
+        st = os.fstat(fd)
+        if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.geteuid() or st.st_mode & 0o777 != 0o700:
+            os.close(fd)
             try: os.rmdir(name, dir_fd=base)
             except OSError: pass
             break
@@ -1151,7 +1203,7 @@ def b_dir_sub(d, rel, rights):
     if bits <= 0: _dir_fail(d, _HE_INVALID_ARGUMENT); return None
     if bits & ~d.rights: _dir_fail(d, _HE_FS_DENIED); return None   # attenuate only
     if not _fs_components_ok(rel, False): _dir_fail(d, _HE_INVALID_ARGUMENT); return None
-    try: fd = _dir_open_beneath(d, rel, _FS_DIR)
+    try: fd = _dir_open_beneath(d, rel, _FS_HANDLE)
     except OSError as e: _dir_fail(d, _fs_errno(e)); return None
     d.err = 0
     return _Dir(fd, bits, d)
@@ -1218,22 +1270,28 @@ def b_dir_write(d, rel, data):
     try:
         exact = _fs_exact_last(pdir, name)
         if exact: return _dir_fail(d, exact)
-        mode = 0o644
+        mode, existed = 0o644, False
         try:
             st = _dir_lstat(pdir, name)
             if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1: return _dir_fail(d, _HE_FS_NOT_REGULAR)
             if not d.rights & 2: return _dir_fail(d, _HE_FS_DENIED)
-            mode = st.st_mode & 0o777
+            mode, existed = st.st_mode & 0o777, True
         except FileNotFoundError:
             if not d.rights & 4: return _dir_fail(d, _HE_FS_DENIED)
         except OSError as e: return _dir_fail(d, _fs_errno(e))
         err, tmp = _dir_write_temp(pdir, data, mode)
         if err: return _dir_fail(d, err)
-        try: os.rename(tmp, name, src_dir_fd=pdir, dst_dir_fd=pdir)
+        # A file that was there is replaced; a new one is linked, which never replaces.
+        try:
+            if existed: os.rename(tmp, name, src_dir_fd=pdir, dst_dir_fd=pdir)
+            else: os.link(tmp, name, src_dir_fd=pdir, dst_dir_fd=pdir, follow_symlinks=False)
         except OSError as e:
             try: os.unlink(tmp, dir_fd=pdir)
             except OSError: pass
             return _dir_fail(d, _fs_errno(e))
+        if not existed:
+            try: os.unlink(tmp, dir_fd=pdir)
+            except OSError: pass
         try: os.fsync(pdir)
         except OSError: return _dir_fail(d, _HE_PLATFORM)
         d.err = 0
