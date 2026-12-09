@@ -221,20 +221,22 @@ changes there. A program using them under stage 0 is refused as before ("unknown
 
 ### 5.2 The size of the breakage
 
-Every call site of the issuers on `main` at `9f2a52c1`, in `*.cap`: 41 calls in 10 files, all in
+Every call site of the issuers on `main` at `9f2a52c1`, in `*.cap`: 44 calls in 12 files, all in
 `tests/`. None in `lib/`, `tools/`, `examples/`, `compiler/` or the Aldis, Shroud and Schooner
 trees: `lib/net/sealed.cap` receives authorities, it never issues them.
 
 | File | Calls | Migration |
 |---|---|---|
-| `tests/net/issue.cap` | 10 | the class table moves to the command line (`host_arg_address`); the address grammar cases are now also checker cases |
-| `tests/net/tcp4_client.cap` | 22 | the same, IPv4 |
+| `tests/net/issue.cap` | 11 | the class table moves to the command line (`host_arg_address`), driven by `tests/net/address.py`, which also runs every text through the checker |
+| `tests/net/tcp4_client.cap` | 22 | its IPv4 class table moves to `address.py`; two literals and the operator's peer remain |
 | `tests/net/tcp_client.cap`, `udp_client.cap` | 1 each | `host_arg_address(1)`; the harness passes `[::1]:PORT` (or `127.0.0.1:PORT`) |
 | `tests/net/sealed.cap` | 2 | `host_arg_address(0)`, `(1)` |
-| `tests/reject/net_*.cap` (4), `tests/diagnostics/net_*4_not_in_build.cap` (2) | 6 | `net_address(...)` literals |
+| `tests/reject/net_*.cap` (5), `tests/diagnostics/net_*4_not_in_build.cap` (2) | 7 | `net_address(...)` literals |
 
-The Python harnesses (`tcp_client.py`, `udp_client.py`, `sealed.py`) change how they make the IPv4
-variant and what they pass.
+The Python harnesses (`tcp_client.py`, `udp_client.py`, `sealed.py`; 9 textual references) change
+how they make the IPv4 variant and pass `[::1]:PORT` or `127.0.0.1:PORT` instead of a port.
+New: `tests/net/address.py`, `tests/net/pick.cap`, and fifteen reject tests and one diagnostic
+test, one per route of section 4.
 
 ### 5.3 The atlas
 
