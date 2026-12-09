@@ -727,15 +727,17 @@ const int RT_FIT_LOOK = 16;
 int rt_take_fit(int head, int size) {
     int best = 0;
     int best_prev = 0;
+    int best_size = 0;
     int prev = head;
     int cur = rt_link(head);
     int seen = 0;
     while (cur != 0 && seen < RT_FIT_LOOK) {
         int have = rt_hword(cur + 8);
         seen += 1;
-        if (have >= size && (best == 0 || have < rt_hword(best + 8))) {
+        if (have >= size && (best == 0 || have < best_size)) {
             best = cur;
             best_prev = prev;
+            best_size = have;
             if (have == size) { break; }
         }
         prev = cur + 16;
@@ -876,7 +878,9 @@ void rt_trace(int block, int stack) {
         for (int j = 0; j < n; j += 1) {
             int off = 16 + 8 * j;
             if (kind == RT_KIND_FIXED) {
-                off = 16 + 8 * rt_table(desc + 16 + 8 * j);
+                // rt_table(desc) passed, so the aligned words above desc are in the
+                // compiler's tables as rt_table would require of them.
+                off = 16 + 8 * rt_peek(desc + 16 + 8 * j);
                 if (off < 16 || off > size - 8) { rt_mem_fault("a reference field outside its block", "CWE-125"); }
             }
             // [block + off, block + off + 8) is inside the block, which is inside [base, top).
@@ -991,14 +995,16 @@ void rt_sweep() {
     int bitmap = rt_word(RT_D_BITMAP);
     int heads = rt_data_base() + RT_D_FREE;
     int classes = 0;
-    while (p < end) {
+    // A marked header is odd; the free descriptor must not look like one.
+    if ((free & 1) != 0) { rt_mem_fault("a corrupted free descriptor", "CWE-787"); }
+    while (end - p >= 16) {
         // p is a block start in [base, end): base and end were checked against the heap
-        // (rt_check_sweep), and each size is checked to stay within [p, end).
-        if (end - p < 16) { rt_mem_fault("a corrupted block size", "CWE-787"); }
+        // (rt_check_sweep), a header fits below end, and each size is checked to stay
+        // within [p, end).
         int hdr = rt_peek(p);
         int size = rt_peek(p + 8);
         if (size < 16 || (size & 7) != 0 || size > end - p) { rt_mem_fault("a corrupted block size", "CWE-787"); }
-        if (hdr != free && (hdr & 1) == 1) {
+        if ((hdr & 1) == 1) {
             rt_poke(p, hdr - 1);
             live += size;
             if (run != 0) {
@@ -1042,6 +1048,7 @@ void rt_sweep() {
         }
         p += size;
     }
+    if (p != end) { rt_mem_fault("a corrupted block size", "CWE-787"); }
     rt_set_word(RT_D_CLASSES, rt_word(RT_D_CLASSES) | classes);
     if (run != 0) { rt_set_word(RT_D_HEAP, run); }
     rt_set_word(RT_D_LIVE, live);
