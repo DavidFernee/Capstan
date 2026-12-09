@@ -9,15 +9,15 @@
 import "coordinates.cap";
 import "spatial.cap";
 
-const int KEEL_MESH3_MAX_VERTICES = 65536;
-const int KEEL_MESH3_MAX_INDICES = 393216;
-const int KEEL_MESH3_MAX_TRIANGLES = 131072;
+export const int KEEL_MESH3_MAX_VERTICES = 65536;
+export const int KEEL_MESH3_MAX_INDICES = 393216;
+export const int KEEL_MESH3_MAX_TRIANGLES = 131072;
 
 // Exact non-degeneracy test for a triangle in 3D. Each coordinate is first
 // validated against the 2^18-1 domain. Coordinate differences are < 2^19;
 // products and their differences fit signed int64. A triangle is non-degenerate
 // iff at least one component of (b-a) cross (c-a) is non-zero.
-bool? keel_triangle3_non_degenerate(KPoint3 a, KPoint3 b, KPoint3 c) {
+export bool? keel_triangle3_non_degenerate(KPoint3 a, KPoint3 b, KPoint3 c) {
     if (!keel_coord3_in_domain(a.x) || !keel_coord3_in_domain(a.y) ||
         !keel_coord3_in_domain(a.z) || !keel_coord3_in_domain(b.x) ||
         !keel_coord3_in_domain(b.y) || !keel_coord3_in_domain(b.z) ||
@@ -41,7 +41,7 @@ bool? keel_triangle3_non_degenerate(KPoint3 a, KPoint3 b, KPoint3 c) {
 // Empty meshes are not accepted as renderable geometry. Unreferenced vertices
 // are permitted: importers may preserve source vertex tables, but bounds include
 // all vertices and a later canonicalisation pass may remove unused entries.
-bool? keel_mesh3_valid(List<KPoint3> vertices, List<int> indices) {
+export bool? keel_mesh3_valid(List<KPoint3> vertices, List<int> indices) {
     int vertex_count = vertices.len();
     int index_count = indices.len();
 
@@ -83,7 +83,7 @@ bool? keel_mesh3_valid(List<KPoint3> vertices, List<int> indices) {
 // Compute a closed AABB over all vertices. This function validates the full
 // vertex domain and count independently; it does not assume mesh3_valid was
 // called earlier. It does not validate index topology.
-KBounds3? keel_mesh3_bounds(List<KPoint3> vertices) {
+export KBounds3? keel_mesh3_bounds(List<KPoint3> vertices) {
     int count = vertices.len();
     if (count < 1 || count > KEEL_MESH3_MAX_VERTICES) { return none; }
 
@@ -120,7 +120,7 @@ KBounds3? keel_mesh3_bounds(List<KPoint3> vertices) {
 // Topology incidence summary for a validated indexed triangle list.
 // This is a call-time report only: it retains no caller storage and makes no
 // manifoldness, connectedness, watertightness or self-intersection claim.
-struct KMesh3Topology {
+export struct KMesh3Topology {
     int unique_edges;
     int boundary_edges;
     int two_face_edges;
@@ -190,7 +190,7 @@ void keel_mesh3_component_union(List<int> parent, List<int> rank, int a, int b) 
 // The implementation uses integer sort-and-scan rather than a hash table:
 // O(T log T) comparisons and O(T) bounded scratch entries, deterministic
 // independent of process hash seeds and map iteration behaviour.
-KMesh3Topology? keel_mesh3_topology(List<KPoint3> vertices, List<int> indices) {
+export KMesh3Topology? keel_mesh3_topology(List<KPoint3> vertices, List<int> indices) {
     if (let valid = keel_mesh3_valid(vertices, indices)) {
         if (!valid) { return none; }
     } else {
