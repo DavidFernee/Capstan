@@ -26,7 +26,10 @@ string combine(string first, string second) {
 
 int main() {
     println(combine("first", make()));
-    println("left" + make());
+    // The join is made in its own statement: as a print() argument its computed part would be
+    // wrapped in escape_log(), and this test is about the order of the operands of a plain join.
+    string joined = "left" + make();
+    println(joined);
     sql_query("select ?", make());
     run("echo", "--", make_arg());
     return 0;
