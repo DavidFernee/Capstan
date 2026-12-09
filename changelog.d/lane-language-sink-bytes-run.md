@@ -18,3 +18,8 @@
   `uname26`), and gains the review's names (`ssh-agent`, `ccache`, `git`, `ninja`, `cargo`, `npm`,
   `java`, every `ld-linux…`/`ld64.so…` loader, `qemu-…`, `wine…` and others). Positional data
   arguments return with a declared program interface.
+- **Review rv10:** `ByteInt main()` is refused (CWE-20), as `exit()` of a `ByteInt` already was:
+  the exit status leaves the program. The launcher list now matches a name with architecture and
+  build suffixes taken off as well as version suffixes (`busybox-x86_64`, `toybox-x86_64`,
+  `python3.12-amd64.static`), and adds `py`, `R`, `sqlite3`, `lldb`, `psql`, `mysql`, `mariadb`,
+  `duckdb` and the editors `vi`, `vim`, `nvim`, `gvim`, `ex` and `emacs`.

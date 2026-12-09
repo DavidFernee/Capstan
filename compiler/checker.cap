@@ -3080,8 +3080,40 @@ void bytes_compare(Node e) {
 // without the "g" that Homebrew and the BSDs put before a GNU tool ("genv", "gxargs", "gsed":
 // every listed name is matched in that form too, so the two lists cannot drift apart).
 bool is_launcher(string prog) {
-    string whole = launcher_base(prog);
-    return launcher_matches(whole) || launcher_matches(launcher_unversioned(whole));
+    // Each form of the name is tried: as written, and with version and architecture suffixes
+    // taken off one at a time ("busybox-x86_64", "toybox-armv7l", "python3.12-amd64.static").
+    string p = launcher_base(prog);
+    for (int round = 0; round < 8; round += 1) {
+        if (launcher_matches(p) || launcher_matches(launcher_unversioned(p))) { return true; }
+        string shorter = launcher_unarched(p);
+        if (shorter == p) { shorter = launcher_unversioned(p); }
+        if (shorter == p) { return false; }
+        p = shorter;
+    }
+    return launcher_matches(p);
+}
+
+// The name without one trailing architecture, platform or build tag ("-x86_64", "_amd64",
+// ".static", "-musl"), joined by '-', '_' or '.'; the name itself when it ends in none.
+string launcher_unarched(string p) {
+    List<string> tags = new List<string>();
+    tags.push("x86_64"); tags.push("x86-64"); tags.push("amd64"); tags.push("x64"); tags.push("x86"); tags.push("i386");
+    tags.push("i486"); tags.push("i586"); tags.push("i686"); tags.push("aarch64"); tags.push("arm64"); tags.push("armhf");
+    tags.push("armel"); tags.push("armv5l"); tags.push("armv6l"); tags.push("armv7l"); tags.push("armv7"); tags.push("armv8");
+    tags.push("arm"); tags.push("riscv64"); tags.push("riscv32"); tags.push("ppc64le"); tags.push("ppc64"); tags.push("ppc");
+    tags.push("s390x"); tags.push("mips64el"); tags.push("mips64"); tags.push("mipsel"); tags.push("mips");
+    tags.push("loongarch64"); tags.push("sparc64"); tags.push("static"); tags.push("musl"); tags.push("gnu");
+    tags.push("linux"); tags.push("darwin"); tags.push("macos"); tags.push("osx"); tags.push("windows"); tags.push("win32");
+    tags.push("win64"); tags.push("unknown"); tags.push("pc"); tags.push("apple"); tags.push("bin"); tags.push("portable");
+    for (int k = 0; k < tags.len(); k += 1) {
+        string t = tags[k];
+        int cut = p.len() - t.len() - 1;
+        if (cut >= 1 && p.slice(cut + 1, p.len()) == t) {
+            int sep = p.at(cut);
+            if (sep == '-' || sep == '_' || sep == '.') { return p.slice(0, cut); }
+        }
+    }
+    return p;
 }
 
 bool launcher_matches(string p) {
@@ -3147,6 +3179,12 @@ bool launcher_listed(string p) {
     exact.push("tox"); exact.push("nox"); exact.push("mise"); exact.push("asdf"); exact.push("rbenv"); exact.push("pyenv");
     exact.push("i386"); exact.push("i486"); exact.push("i586"); exact.push("i686"); exact.push("x86_64"); exact.push("uname26");
     exact.push("linux32"); exact.push("linux64"); exact.push("aarch64"); exact.push("ppc64"); exact.push("s390x");
+    // Review rv10: the Windows Python launcher, interpreters and shells with a command for running
+    // programs or code (R's system(), sqlite3's .shell, lldb's platform shell, psql's \!,
+    // mysql's system, an editor's --eval or -c).
+    exact.push("py"); exact.push("pyw"); exact.push("r"); exact.push("sqlite3"); exact.push("sqlite"); exact.push("lldb");
+    exact.push("psql"); exact.push("mysql"); exact.push("mariadb"); exact.push("duckdb"); exact.push("emacs");
+    exact.push("vim"); exact.push("nvim"); exact.push("vi"); exact.push("ex"); exact.push("gvim");
     // "run" is run0 (launcher_unversioned() drops the digit); "ld-linux-x86-64.so" is the loader run as a program.
     exact.push("ipython"); exact.push("capsh"); exact.push("run"); exact.push("ysh"); exact.push("coreutils");
     exact.push("ld-linux-x86-64.so"); exact.push("ld-linux.so"); exact.push("ld-linux-aarch64.so"); exact.push("ld-musl-x86_64.so"); exact.push("ld-musl-aarch64.so");
@@ -7476,6 +7514,10 @@ void check_concrete(Checker c, List<Node> decls, bool need_main) {
             Type mt = ty_of(m);
             if (m.n != 0 || (mt.k != TY_INT && mt.k != TY_VOID)) {
                 error_at(c.ctx, m, "", "main must be declared as int main() or void main()");
+            } else if (is_byteint(mt)) {
+                // The exit status reaches the parent process: a ByteInt there is a byte of input
+                // handed out of the program, as exit(b.at(0)) would be (review rv10).
+                error_at(c.ctx, m, "CWE-20", "main must be declared as int main() or void main(), not ByteInt main(): the exit status leaves the program, and " + BYTEINT_RULE);
             }
         } else {
             report(c.ctx, 0, 1, true, "", "program has no main() function");
