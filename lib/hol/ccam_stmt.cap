@@ -408,14 +408,23 @@ CcamStmt ccam_stmt_from(CcamCmp q) {
     tdeclare(ctx, "gz", hol_ty_fun(tree, hol_ty_fun(store, outt)));
     tdeclare(ctx, "hz", hol_ty_fun(tree, hol_ty_fun(store, num)));
     CcamStmt z = new CcamStmt{q: q, k: k, ctx: ctx, defs: new List<Thm>(), base: new List<Thm>(), rwx: new List<Thm>(), sn_spec: none, srn_spec: none, sat_spec: none, sok_spec: none, pair_spec: none, sstp_def: none, steps_spec: none, ssim_def: none, ih: none, tree_cases: none, base0: none, leaf: none, case_assign: none, case_return: none, case_seq: none, case_while: none, case_if: none, step: none, all: none, ssim: none};
+    println("M start");
     ss_defs(z, lab, num, boolt, tree, store);
+    println("M ss_defs");
     ss_lemmas(z, lab);
+    println("M ss_lemmas");
     ss_simple(z);
+    println("M ss_simple");
     ss_asg_ret(z);
+    println("M ss_asg_ret");
     ss_seq(z);
+    println("M ss_seq");
     ss_while(z);
+    println("M ss_while");
     ss_if(z);
+    println("M ss_if");
     ss_assemble(z);
+    println("M ss_assemble");
     return z;
 }
 
@@ -437,6 +446,7 @@ void ss_defs(CcamStmt z, HolType lab, HolType num, HolType boolt, HolType tree, 
     // PAIR
     Thm? rec_b = cs_inst_tys(lb, cs_tys(lab, boolt), tr.recursion);
     z.pair_spec = new_spec(ctx, "PAIR", rewrite_rule(new List<Thm>(), spec(sst(z, "\\p1 p2 cz e1z e2z. FST cz = 0"), spec(sst(z, "\\lz. F"), rec_b))));
+    println("M d");
     // SN
     List<string> c = new List<string>();
     c.push("(n1 + SUC 0) + n2");
@@ -447,6 +457,7 @@ void ss_defs(CcamStmt z, HolType lab, HolType num, HolType boolt, HolType tree, 
     c.push("LN e1z + SUC 0");
     Thm? rec_n = cs_inst_tys(lb, cs_tys(lab, num), tr.recursion);
     z.sn_spec = new_spec(ctx, "SN", rewrite_rule(new List<Thm>(), spec(sst(z, "\\n1 n2 cz e1z e2z. " + ss_by_tag(c, "0")), spec(sst(z, "\\lz. 0"), rec_n))));
+    println("M d");
     // SRN
     c = new List<string>();
     c.push("n1 + n2");
@@ -456,6 +467,7 @@ void ss_defs(CcamStmt z, HolType lab, HolType num, HolType boolt, HolType tree, 
     c.push("BN e1z + n2");
     c.push("LN e1z");
     z.srn_spec = new_spec(ctx, "SRN", rewrite_rule(new List<Thm>(), spec(sst(z, "\\n1 n2 cz e1z e2z. " + ss_by_tag(c, "0")), spec(sst(z, "\\lz. 0"), rec_n))));
+    println("M d");
     // SAT
     string ints = "(!qz. (rz <= qz) /\\ (qz < rz + LN e1z) ==> tys qz = SUC 0)";
     string kb = "((kz + BN e1z) + SUC 0)";
@@ -470,6 +482,7 @@ void ss_defs(CcamStmt z, HolType lab, HolType num, HolType boolt, HolType tree, 
     c.push("LAT e1z code kz rz /\\ (" + ints + " /\\ (code (kz + LN e1z) = K_RET (LR e1z rz)))");
     Thm? rec_a = cs_inst_tys(lb, cs_tys(lab, hol_ty_fun(codet, hol_ty_fun(tyst, hol_ty_fun(num, hol_ty_fun(num, boolt))))), tr.recursion);
     z.sat_spec = new_spec(ctx, "SAT", rewrite_rule(new List<Thm>(), spec(sst(z, "\\hb1 hb2 cz e1z e2z code tys kz rz. " + ss_by_tag(c, "F")), spec(sst(z, "\\lz code tys kz rz. T"), rec_a))));
+    println("M d");
     // SOK
     string kids = "(w1 nvz /\\ (w2 nvz /\\ (~(PAIR e1z) /\\ ~(PAIR e2z))))";
     c = new List<string>();
@@ -485,6 +498,7 @@ void ss_defs(CcamStmt z, HolType lab, HolType num, HolType boolt, HolType tree, 
     add_all(z.defs, thms(conjunct1(z.srn_spec), conjunct2(z.srn_spec), conjunct1(z.sat_spec), conjunct2(z.sat_spec)));
     add_all(z.defs, thms(conjunct1(z.sok_spec), conjunct2(z.sok_spec), none, none));
     if (z.defs.len() != 10) { println("ccam_stmt: a definition failed"); }
+    println("M d");
     // STEPS, alongside EXEC
     string tg = "FST (ROOT tz)";
     string ev = "(EVAL (KID1 tz) stz)";
@@ -502,9 +516,11 @@ void ss_defs(CcamStmt z, HolType lab, HolType num, HolType boolt, HolType tree, 
     ctx_add_const(ctx, "SSTP", defined(z.sstp_def));
     Thm? rec = cs_inst_tys(cs_names("A", ""), cs_tys(hol_ty_fun(tree, hol_ty_fun(store, num)), none), cs.sv.it.lt.nm.et.dt.ot.at.nt.recursion);
     z.steps_spec = new_spec(ctx, "STEPS", rewrite_rule(new List<Thm>(), spec(sst(z, "\\hz n. SSTP (EXEC n) hz"), spec(sst(z, "\\tz stz. 0"), rec))));
+    println("M d");
     // the simulation predicate
     z.ssim_def = hol_new_definition("SSIM", sst(z, "\\n. !tz " + ss_vars() + ". " + ss_stmt("n", "tz", "kz", "rz", "sz", "stz")));
     ctx_add_const(ctx, "SSIM", defined(z.ssim_def));
+    println("M d");
     // rewriting: evaluation, the conditional, negation of T and F, runs
     add_all(z.base, k.ev);
     add_all(z.base, thms(taut(sst(z, "(~T) = F")), taut(sst(z, "(~F) = T")), k.m.run_add, k.m.run_0));
