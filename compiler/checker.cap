@@ -3099,7 +3099,9 @@ Type check_call(Checker c, Node e) {
             if (arg.k == N_STR && arg.s == "--") { options_ended = true; }
             if (launcher && !is_literal_str(arg)) {
                 error_at(c.ctx, arg, "CWE-78", "'" + e.kids[0].s + "' runs its arguments as code or as another program; every argument to it must be a string literal. Call the program you need directly");
-            } else if (argt.k == TY_INT) {
+            }
+            // The Arg rule is checked for every program, a listed launcher included.
+            if (argt.k == TY_INT) {
                 if (!options_ended) {
                     error_at(c.ctx, arg, "CWE-88", "a number passed to run() can be negative and be read as an option; put \"--\" before it, or write the option's text before the number (\"--lines=\" + int_to_str(n))");
                 } else {
