@@ -1,0 +1,162 @@
+// cap_sem related to CCAM v0.1 by proof: the lowering of integer expressions as a function
+// (RFC section 22, decision D3; docs/architecture/CCAM-CORRESPONDENCE.md).
+//
+// `sim` and `simg` (ccam_lower.cap) are stated with LAT e code k r, a relation that says where
+// e's code sits. Here the lowering is a function that returns the instruction list, as
+// `ccam_lower_expression` in verification/ccam_lowering.cap does, and LAT is derived from it:
+//
+//     LEL e r               the instructions of e, its registers starting at r:
+//         LEL (LEAF l) r        = [ if FST l = 0 then const_i r, (SND (SND l))
+//                                   else move r, (FST (SND l)) ]
+//         LEL (NODE c e1 e2) r  = LEL e1 r  ++  LEL e2 (r + LN e1)  ++
+//                                 [ K_BIN (SUC (FST c)) ((r + LN e1) + LN e2) (LR e1 r)
+//                                                       (LR e2 (r + LN e1)) ]
+//     CPL code k l          the list l is in `code` from index k (by list recursion):
+//         CPL code k []         = T
+//         CPL code k (i :: t)   = (code k = i) /\ CPL code (SUC k) t
+//
+// Proved: CPL of an APPEND (`cpl_append`); LENGTH (LEL e r) = LN e (`lel_length`: the function
+// emits exactly the count the theorems use); and (`lat_of`)
+//
+//     CPL code k (LEL e r) = LAT e code k r
+//
+// so the placement relation is exactly "the function's output is in the code at k". `simg_fn` and
+// `sim_fn` are `simg` and `sim` with that in place of LAT: theorems about the output of a defined
+// lowering. Comparisons and statements are not done here: their code is still given by BAT and
+// SAT. Untrusted, like the other libraries.
+
+import "ccam_lower.cap";
+import "listrec.cap";
+
+export struct CcamLfun {
+    CcamLower k;
+    ListRec lr;
+    HolContext ctx;
+    Thm? cpl_spec;
+    Thm? cpl_append;
+    Thm? lel_spec;
+    Thm? lel_length;
+    Thm? lat_of;
+    Thm? simg_fn;
+    Thm? sim_fn;
+}
+
+HolTerm lft(CcamLfun q, string s) { return atm(q.ctx, s); }
+
+void lf_check(Thm? th, string what) {
+    if (let _t = th) { } else { println("ccam_lfun: no proof of " + what); }
+}
+
+export CcamLfun ccam_lfun() { return ccam_lfun_from(ccam_lower()); }
+
+export CcamLfun ccam_lfun_from(CcamLower k) {
+    CapSem cs = k.cs;
+    HolContext ctx = k.ctx;
+    ListRec lr = list_rec_from(cs.tr.tt.lt);
+    ctx_add_const(ctx, "NIL", const_named(lr.ctx, "NIL"));
+    ctx_add_const(ctx, "CONS", const_named(lr.ctx, "CONS"));
+    ctx_add_const(ctx, "LENGTH", const_named(lr.ctx, "LENGTH"));
+    ctx_add_const(ctx, "APPEND", const_named(lr.ctx, "APPEND"));
+    HolType num = hol_type_of(atm(ctx, "0"));
+    HolType ins = hol_type_of(atm(ctx, "code 0"));
+    HolType codet = hol_type_of(atm(ctx, "code"));
+    HolType lst = hol_ty_subst(cs_names("A", ""), cs_tys(ins, none), hol_type_of(atm(lr.ctx, "l")));
+    HolType lab = hol_type_of(atm(ctx, "cz"));
+    tdeclare(ctx, "ia", ins);
+    tdeclare(ctx, "la lb lc", lst);
+    tdeclare(ctx, "ga", hol_ty_fun(codet, hol_ty_fun(num, hol_ty_bool())));
+    tdeclare(ctx, "fa fb", hol_ty_fun(num, lst));
+    CcamLfun q = new CcamLfun{k: k, lr: lr, ctx: ctx, cpl_spec: none, cpl_append: none, lel_spec: none, lel_length: none, lat_of: none, simg_fn: none, sim_fn: none};
+    lf_placed(q, ins, codet, num);
+    lf_lower(q, ins, lst, lab, num);
+    return q;
+}
+
+// CPL and its law for APPEND.
+void lf_placed(CcamLfun q, HolType ins, HolType codet, HolType num) {
+    HolContext ctx = q.ctx;
+    ListRec lr = q.lr;
+    CapSem cs = q.k.cs;
+    ArithTheory at = cs.sv.it.lt.nm.et.dt.ot.at;
+    HolType b = hol_ty_fun(codet, hol_ty_fun(num, hol_ty_bool()));
+    Thm? rec = cs_inst_tys(cs_names("A", "B"), cs_tys(ins, b), lr.recursion);
+    Thm? cpll = new_spec(ctx, "CPLL", rewrite_rule(new List<Thm>(), spec(lft(q, "\\ga ia la code kz. (code kz = ia) /\\ ga code (SUC kz)"), spec(lft(q, "\\code kz. T"), rec))));
+    Thm? cpd = hol_new_definition("CPL", lft(q, "\\code kz la. CPLL la code kz"));
+    ctx_add_const(ctx, "CPL", defined(cpd));
+    Thm? fold = gen_all(vars_of(ctx, "code kz la"), sym(unfold_norm(cpd, lft(q, "CPL code kz la"))));
+    List<Thm> ue = thms(cpd, conjunct1(cpll), conjunct2(cpll), none);
+    Thm? a0 = gen_all(vars_of(ctx, "code kz"), rewrite_with(ue, lft(q, "CPL code kz NIL")));
+    Thm? a1 = gen_all(vars_of(ctx, "code kz ia la"), ccm_rhs(clo_l1(fold), rewrite_with(ue, lft(q, "CPL code kz (CONS ia la)"))));
+    q.cpl_spec = conj(a0, a1);
+    lf_check(q.cpl_spec, "cpl_spec");
+    // CPL code k (APPEND l1 l2) = CPL code k l1 /\ CPL code (k + LENGTH l1) l2, by induction on l1
+    Thm? app = cs_inst_tys(cs_names("A", ""), cs_tys(ins, none), lr.append);
+    Thm? len = cs_inst_tys(cs_names("A", ""), cs_tys(ins, none), lr.length);
+    List<Thm> eqs = thms(conjunct1(app), conjunct2(app), conjunct1(len), conjunct2(len));
+    add_all(eqs, thms(a0, a1, at.add_0_right, at.add_suc_right));
+    add_all(eqs, thms(at.add_suc, refl_clause(), taut(lft(q, "((p1 /\\ p2) /\\ pb) = (p1 /\\ (p2 /\\ pb))")), none));
+    add_all(eqs, q.k.simps);
+    HolTerm lam = lft(q, "\\la. !kz. CPL code kz (APPEND la lb) = (CPL code kz la /\\ CPL code (kz + LENGTH la) lb)");
+    Thm? ind2 = rewrite_rule(new List<Thm>(), spec(lam, cs_inst_tys(cs_names("A", ""), cs_tys(ins, none), lr.lt.induction)));
+    // the base goal is taken from the induction theorem, so that NIL has the instruction type
+    Thm? base = none;
+    if (let ci = concl_of(ind2)) {
+        if (let ante = hol_rand_opt(hol_rator(ci))) {
+            if (let b0 = hol_rand_opt(hol_rator(ante))) {
+                if (let lamk = hol_rand(b0)) {
+                    if (let body = open_with(lamk, lft(q, "kz"))) { base = gen(lft(q, "kz"), rw_prove(eqs, body)); }
+                }
+            }
+        }
+    }
+    HolTerm ih = lft(q, "!kz. CPL code kz (APPEND la lb) = (CPL code kz la /\\ CPL code (kz + LENGTH la) lb)");
+    List<Thm> se = clo_join(clo_l1(hol_assume(ih)), eqs);
+    Thm? stp = gen(lft(q, "ia"), gen(lft(q, "la"), disch(ih, gen(lft(q, "kz"), rw_prove(se, lft(q, "CPL code kz (APPEND (CONS ia la) lb) = (CPL code kz (CONS ia la) /\\ CPL code (kz + LENGTH (CONS ia la)) lb)"))))));
+    q.cpl_append = gen_all(vars_of(ctx, "code lb"), mp(ind2, conj(base, stp)));
+    lf_check(q.cpl_append, "cpl_append");
+}
+
+// LEL, its length, and LAT from it.
+void lf_lower(CcamLfun q, HolType ins, HolType lst, HolType lab, HolType num) {
+    HolContext ctx = q.ctx;
+    CcamLower k = q.k;
+    CapSem cs = k.cs;
+    ListRec lr = q.lr;
+    string leaf = "\\lz rz. CONS (COND (FST lz = 0) (K_CONSTI rz (SND (SND lz))) (K_MOVE rz (FST (SND lz)))) NIL";
+    string op = "(K_BIN (SUC (FST cz)) ((rz + LN e1z) + LN e2z) (LR e1z rz) (LR e2z (rz + LN e1z)))";
+    string node = "\\fa fb cz e1z e2z rz. APPEND (fa rz) (APPEND (fb (rz + LN e1z)) (CONS " + op + " NIL))";
+    Thm? rec = cs_inst_tys(cs_names("L", "B"), cs_tys(lab, hol_ty_fun(num, lst)), cs.tr.recursion);
+    q.lel_spec = new_spec(ctx, "LEL", rewrite_rule(new List<Thm>(), spec(lft(q, node), spec(lft(q, leaf), rec))));
+    lf_check(q.lel_spec, "lel_spec");
+    Thm? ind = cs_inst_tys(cs_names("L", ""), cs_tys(lab, none), cs.tr.tt.induction);
+    Thm? len = cs_inst_tys(cs_names("A", ""), cs_tys(ins, none), lr.length);
+    Thm? lapp = cs_inst_tys(cs_names("A", ""), cs_tys(ins, none), lr.length_append);
+    List<Thm> base = thms(conjunct1(q.lel_spec), conjunct2(q.lel_spec), conjunct1(len), conjunct2(len));
+    add_all(base, clo_l1(lapp));
+    add_all(base, k.cl);
+    // LENGTH (LEL e r) = LN e
+    List<Thm> none_f = new List<Thm>();
+    Thm? ip = rewrite_rule(new List<Thm>(), spec(lft(q, "\\ez. !rz. LENGTH (LEL ez rz) = LN ez"), ind));
+    Thm? l0 = gen(lft(q, "lz"), gen(lft(q, "rz"), clo_auto(k, base, none_f, lft(q, "LENGTH (LEL (LEAF lz) rz) = LN (LEAF lz)"))));
+    HolTerm ih = lft(q, "(!rz. LENGTH (LEL e1z rz) = LN e1z) /\\ (!rz. LENGTH (LEL e2z rz) = LN e2z)");
+    List<Thm> le = clo_join(thms(conjunct1(hol_assume(ih)), conjunct2(hol_assume(ih)), none, none), base);
+    Thm? l1 = gen_all(vars_of(ctx, "cz e1z e2z"), disch(ih, gen(lft(q, "rz"), clo_auto(k, le, none_f, lft(q, "LENGTH (LEL (NODE cz e1z e2z) rz) = LN (NODE cz e1z e2z)")))));
+    q.lel_length = mp(ip, conj(l0, l1));
+    lf_check(q.lel_length, "lel_length");
+    // CPL code k (LEL e r) = LAT e code k r
+    List<Thm> pe = clo_join(base, thms(conjunct1(q.cpl_spec), conjunct2(q.cpl_spec), q.cpl_append, q.lel_length));
+    add_all(pe, k.simps);
+    Thm? ip2 = rewrite_rule(new List<Thm>(), spec(lft(q, "\\ez. !kz rz. CPL code kz (LEL ez rz) = LAT ez code kz rz"), ind));
+    Thm? p0 = gen(lft(q, "lz"), gen_all(vars_of(ctx, "kz rz"), rw_prove(pe, lft(q, "CPL code kz (LEL (LEAF lz) rz) = LAT (LEAF lz) code kz rz"))));
+    HolTerm ih2 = lft(q, "(!kz rz. CPL code kz (LEL e1z rz) = LAT e1z code kz rz) /\\ (!kz rz. CPL code kz (LEL e2z rz) = LAT e2z code kz rz)");
+    List<Thm> pn = clo_join(thms(conjunct1(hol_assume(ih2)), conjunct2(hol_assume(ih2)), none, none), pe);
+    Thm? p1 = gen_all(vars_of(ctx, "cz e1z e2z"), disch(ih2, gen_all(vars_of(ctx, "kz rz"), rw_prove(pn, lft(q, "CPL code kz (LEL (NODE cz e1z e2z) rz) = LAT (NODE cz e1z e2z) code kz rz")))));
+    q.lat_of = gen(lft(q, "code"), mp(ip2, conj(p0, p1)));
+    lf_check(q.lat_of, "lat_of");
+    // the theorems with the function's output in place of LAT
+    Thm? back = sym(spec_all(q.lat_of));
+    q.simg_fn = rewrite_rule(clo_l1(back), k.simg);
+    q.sim_fn = rewrite_rule(clo_l1(back), k.sim);
+    lf_check(q.simg_fn, "simg_fn");
+    lf_check(q.sim_fn, "sim_fn");
+}

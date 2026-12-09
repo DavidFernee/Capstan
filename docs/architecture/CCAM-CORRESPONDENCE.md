@@ -294,6 +294,34 @@ every other hypothesis; `EXEC` and `STEPS` are evaluated in the kernel. What the
 They rest on numeral lemmas proved here: `4 <= 2^63` (`four_le`), the signed value of the words
 0 to 3 (`sval_small`) and of 2^63 (`sval_min`).
 
+## The lowering as a function (`lib/hol/ccam_lfun.cap`)
+
+`LAT`, `BAT` and `SAT` are relations: they say where a piece of code sits, and the theorems above
+hold of any code that satisfies them. `ccam_lfun.cap` defines the lowering itself, as a function
+from an expression to its instruction list, the shape `ccam_lower_expression` has:
+
+- `LEL e r`: the instructions of `e`, its registers starting at `r`. A literal is the one-element
+  list `const_i r, v`; a variable is `move r, x`; and `e1 op e2` is
+  `LEL e1 r ++ LEL e2 (r + LN e1) ++ [op]`.
+- `CPL code k l`: the list `l` is in `code` from index `k` (`code k` is its first element, and
+  so on), by recursion on the list.
+
+Proved, with no hypotheses:
+
+- `cpl_append`: `CPL code k (l1 ++ l2) = CPL code k l1 /\ CPL code (k + LENGTH l1) l2`.
+- `lel_length`: `LENGTH (LEL e r) = LN e`. The function emits exactly the number of instructions
+  the theorems count.
+- `lat_of`: `CPL code k (LEL e r) = LAT e code k r`. The placement relation is exactly "the
+  function's output is in the code at `k`".
+- `simg_fn`, `sim_fn`: `simg` and `sim` with `CPL code k (LEL e r)` where they had
+  `LAT e code k r`. These are theorems about the output of a defined lowering.
+
+What this does not say. `LEL` is a HOL function written to follow `ccam_lower_expression`; that
+the Capstan function in `verification/ccam_lowering.cap` computes the same list is still a tie
+made by reading (comparing the two on a corpus is the translation validation of item 4 below).
+`LEL` returns instructions only: the register types are still the hypothesis on `tys`.
+Comparisons and statements are not yet functions; their code is still given by `BAT` and `SAT`.
+
 ## How these are checked
 
 Each library is kernel-checked by `tests/run.sh` (shard `hol`, libraries `ccam_cmp`, `ccam_stmt`,
