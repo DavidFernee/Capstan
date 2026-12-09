@@ -1,0 +1,26 @@
+import "ccam_stmt.cap";
+
+string show(Thm? th) {
+    if (let t = th) { return hol_thm_string(t); }
+    return "none";
+}
+
+int hyps(Thm? th) {
+    if (let t = th) { return hol_hyp_count(t); }
+    return -1;
+}
+
+test "cap_sem related to CCAM v0.1: the lowering of statements and its simulation theorem" {
+    CcamStmt z = ccam_stmt();
+    println("@base0 " + show(z.base0));
+    println("@leaf " + int_to_str(hyps(z.leaf)));
+    println("@assign " + int_to_str(hyps(z.case_assign)));
+    println("@return " + int_to_str(hyps(z.case_return)));
+    println("@seq " + int_to_str(hyps(z.case_seq)));
+    println("@while " + int_to_str(hyps(z.case_while)));
+    println("@if " + int_to_str(hyps(z.case_if)));
+    println("@step " + show(z.step));
+    println("@all " + show(z.all));
+    println("@ssim " + show(z.ssim));
+    assert(hyps(z.ssim) == 0);
+}

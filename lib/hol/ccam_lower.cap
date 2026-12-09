@@ -206,17 +206,12 @@ Thm? clo_not_of_eqf(Thm? pf) {
 }
 
 CcamLower ccam_lower() {
-    println("M0 begin");
     SvalTheory sv = sval_theory();
-    println("M0 sval");
-    CapSem cs0 = cap_sem_from(sv);
-    println("M0 cap_sem");
-    return ccam_lower_from(cs0, ccam_theory_from(sv));
+    return ccam_lower_from(cap_sem_from(sv), ccam_theory_from(sv));
 }
 
 // From cap_sem and the CCAM model built on the same signed-value theory.
 CcamLower ccam_lower_from(CapSem cs, Ccam m) {
-    println("M0 start");
     HolContext ctx = ctx_with_vars(cs.ctx);
     for (int i = 0; i < m.def_names.len(); i += 1) { ctx_add_const(ctx, m.def_names[i], const_named(m.ctx, m.def_names[i])); }
     ctx_add_const(ctx, "CEXEC", const_named(m.ctx, "CEXEC"));
@@ -242,13 +237,9 @@ CcamLower ccam_lower_from(CapSem cs, Ccam m) {
     tdeclare(ctx, "h1 h2", hol_ty_fun(codet, hol_ty_fun(num, hol_ty_fun(num, boolt))));
     CcamLower k = new CcamLower{cs: cs, m: m, ctx: ctx, dp: arith_dp_from(cs.sv.it.lt), cl: new List<Thm>(), ev: new List<Thm>(), simps: new List<Thm>(), em: excluded_middle(), ln_spec: none, lr_spec: none, lat_spec: none, iex_spec: none, vlt_spec: none, lr_bounds: none, stop4: none, leaf_ok: none, node_ok: none, simg: none, sim: none};
     clo_defs(k, lab, num, boolt, codet);
-    println("M0 lower defs");
     clo_lemmas(k, lab);
-    println("M0 lemmas");
     clo_leaf(k);
-    println("M0 leaf");
     clo_node(k);
-    println("M0 node");
     // tree induction
     tdeclare(ctx, "tr", tree);
     Thm? all = clo_tree_induct(k, lab, "LSIM", clo_m() + " stz nvz", clo_body("ez"), k.leaf_ok, k.node_ok);

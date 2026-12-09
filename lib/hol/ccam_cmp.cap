@@ -126,7 +126,6 @@ CcamCmp ccam_cmp_from(CcamLower k) {
     HolType num = hol_type_of(atm(ctx, "0"));
     HolType word = hol_type_of(atm(ctx, "n2w 0"));
     HolType boolt = hol_ty_bool();
-    println("M start");
     HolType lab = hol_type_of(atm(ctx, "(0, (0, n2w 0))"));
     HolType codet = hol_type_of(atm(ctx, "code"));
     HolType tyst = hol_ty_fun(num, num);
@@ -136,13 +135,9 @@ CcamCmp ccam_cmp_from(CcamLower k) {
     tdeclare(ctx, "ii jj", hol_type_of(atm(ctx, "int_of_num 0")));
     CcamCmp q = new CcamCmp{k: k, ctx: ctx, defs: new List<Thm>(), bn_spec: none, br_spec: none, bat_spec: none, bex_spec: none, b2w_zero: none, sval_eq: none, not_not: none, leaf_ok: none, node_ok: none, csim: none};
     cm_defs(q, lab, num, boolt, codet, tyst);
-    println("M defs");
     cm_lemmas(q);
-    println("M lemmas");
     cm_leaf(q);
-    println("M leaf");
     cm_node(q);
-    println("M node");
     Thm? all = clo_tree_induct(k, lab, "BSIM", clo_m() + " stz nvz", cm_body("ez"), q.leaf_ok, q.node_ok);
     q.csim = gen_all(vars_of(ctx, clo_m() + " stz nvz"), all);
     return q;
@@ -368,7 +363,6 @@ void cm_node(CcamCmp q) {
         Thm? fst2 = rewrite_with(clo_join(thms(eqt_intro(hol_assume(a)), eqf_intro(hol_assume(nb)), none, none), k.ev), cmt(q, clo_evaluates(e)));
         Thm? g_nb = cm_goal_fail(q, e, fst2, trap2);
         if (let _c = g_nb) { } else { println("ccam_cmp: the case where e2 stops failed"); }
-        println("M operands");
         // e2 gives a value: the comparison
         List<Thm> p2 = clo_facts(mp(conjunct1(c2), hol_assume(b)));
         Thm? g_b = none;
@@ -527,7 +521,6 @@ Thm? cm_compare(CcamCmp q, List<Thm> p1, List<Thm> p2, Thm? h_bex, Thm? h_ins, T
             }
         }
         if (let _c = g) { } else { println("ccam_cmp: comparison " + int_to_str(tag) + " failed"); }
-        println("M tag");
         if (tag == 5) { g5 = g; }
         if (tag == 6) { g6 = g; }
         if (tag == 7) { g7 = g; }
