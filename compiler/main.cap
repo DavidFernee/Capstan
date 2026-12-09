@@ -385,6 +385,7 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
     Map<int> loaded = new Map<int>();
     List<Source> queue = new List<Source>();
     List<Source> read = new List<Source>();
+    List<bool> imported = new List<bool>();
     List<int> from_file = new List<int>();
     List<int> from_line = new List<int>();
     for (int q = 0; q < paths.len(); q += 1) {
@@ -427,6 +428,9 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
         read.push(here);
         int index = ctx.files.len();
         ctx.files.push(path);
+        // A file the program imports (or the compiler adds) is a library: its main is not the
+        // program's entry point, which only a file named on the command line declares.
+        imported.push(ofile >= 0 || qi - 1 >= paths.len());
         if (budget.files >= MAX_IMPORT_FILES) {
             ctx.sources.push(taint(""));
             budget.exhausted = true;
@@ -484,6 +488,14 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
             } else {
                 report(ctx, index, 0, true, "", "cannot read file (missing, unreadable, a directory, over 16 MiB, or aggregate source budget exceeded)");
             }
+        }
+    }
+    // The entry point, and with it the issuers of host authority (CWE-250), belongs to the files
+    // the operator named: a `main` in an imported module would let a library run as the program.
+    for (int m = 0; m < decls.len(); m += 1) {
+        Node dm = decls[m];
+        if (dm.k == N_FN && dm.s == "main" && dm.file >= 0 && dm.file < imported.len() && imported[dm.file]) {
+            error_at(ctx, dm, "CWE-250", "an imported module cannot declare main: the program's entry point is in a file named on the command line, so that no library can issue host authority");
         }
     }
     if (error_count(ctx) > 0) {

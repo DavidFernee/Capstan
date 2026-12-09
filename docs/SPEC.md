@@ -146,7 +146,7 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   `else { ... }` (CWE-478). Enums without values can be compared with `==`.
 - Methods are declared inside a struct and called as `value.method(args)`; the receiver is available as `self`.
   Methods get no extra access: on a sensitive struct they still need a grant to read fields.
-- `import "lib/util.cap";` loads a file once, relative to the importing file; no `..` or absolute paths.
+- `import "lib/util.cap";` loads a file once, relative to the importing file; no `..` or absolute paths. An imported module cannot declare `main` (CWE-250): the entry point, and with it the issuers of host authority, is in a file named on the command line. A file is read beneath the directory that holds the file that imports it, never through a link.
 - `import std "utf8";` loads a module of the standard library (T1): the file `utf8.cap` in the
   directory given by `capstanc --stdlib DIR`, which `bin/capstan`, stage 0 and `capstan lsp` set to
   their own `lib/std`. A module name is lowercase letters, digits and `_`, starting with a letter,
