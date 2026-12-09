@@ -42,9 +42,9 @@ import time
 REPO = "DavidFernee/Capstan"
 OWNER_LOGIN = "DavidFernee"
 COPILOT_LOGINS = ("Copilot", "copilot-swe-agent[bot]")
-COORDINATION_ISSUE = 25
+COORDINATION_ISSUE = 1033
 # The approving session. Since 9 December 2026 David has one session doing all work on the
-# repository and responsible for every merge (issue #25), so its approval is the gate. An approval
+# repository and responsible for every merge (issue #25, continued in #1033), so its approval is the gate. An approval
 # is still one comment per pull request naming the exact commit.
 LEAD_PREFIX = "**Claude (review session):**"
 WORKER_PREFIX = "**Claude (review session, merge train):**"
