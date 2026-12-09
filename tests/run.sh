@@ -2028,8 +2028,10 @@ if (( FULL )); then
 
   section "compiler mutation"
   if [[ "$(uname)" != Linux ]]; then echo "  skip  (Linux only)"
-  elif out="$($PY "$ROOT/tests/mutate_compiler.py" "${MUTANTS:-24}" "${FUZZ_SEED:-$RANDOM}" compiler/ranges.cap compiler/checker.cap compiler/lexer.cap compiler/parser.cap compiler/codegen.cap 2>&1)"; then ok "$(tail -1 <<<"$out")"
-  else bad "compiler mutation" "$(grep SURVIVED <<<"$out" | head -5; tail -1 <<<"$out")"; fi
+  # The seed is the ISO year and week (UTC), so a week's runs build the same mutants and a
+  # failure can be reproduced; MUTATION_SEED=N overrides it. The first line of the report names it.
+  elif out="$($PY "$ROOT/tests/mutate_compiler.py" "${MUTANTS:-24}" week compiler/ranges.cap compiler/checker.cap compiler/lexer.cap compiler/parser.cap compiler/codegen.cap compiler/seachest_embed.cap compiler/seachest_pin.cap 2>&1)"; then ok "$(tail -1 <<<"$out") [$(grep -m1 '^compiler mutation testing: seed ' <<<"$out")]"
+  else bad "compiler mutation" "$(grep -m1 '^compiler mutation testing: seed ' <<<"$out"; grep -E 'SURVIVED|KILLED|STALE|NOT PRE-EXISTING' <<<"$out" | head -8; tail -1 <<<"$out")"; fi
 
   section "bench"
   if out="$("$ROOT/bench/run.sh" 2>&1)"; then ok "benchmarks within limit"; echo "$out" | sed 's/^/        /'; else bad "bench" "$out"; fi

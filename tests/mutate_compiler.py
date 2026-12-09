@@ -23,7 +23,10 @@ and run against the suite's behavioural oracles until one fails ("killed"):
   5. the compiler's own sources must still pass --strict --release (no false warnings);
   6. the lint table, the examples (--release and their tests), the interval property
      tests (built from the mutant's own sources) and the CWE atlas must still pass;
-  7. a short differential fuzzing campaign against stage 0 must still agree.
+  7. the mutant's built-in copy of Seachest must still be what tools/seachest/embed.py
+     writes, and a program's altered Seachest file must still be refused
+     (tests/unit/seachest_builtins_integrity.py);
+  8. a short differential fuzzing campaign against stage 0 must still agree.
 
 A mutant that survives all of them points at behaviour no test pins down. The
 report lists every survivor with its change, so it can be turned into a test or
@@ -46,9 +49,12 @@ from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CC = os.environ.get("CC", "cc")
-NAMES = ("ast", "lexer", "parser", "checker", "ranges", "codegen", "native", "main")
-# Every source file of the compiler, in the Makefile's order (SRC): the modules above, which
-# are the ones read for mutation sites, and the Seachest files the compiler is built with.
+# The modules a mutant is built from its own copy of, and so the ones that can be mutated. The
+# last two hold the compiler's built-in copy of Seachest and the check of a program's own copy
+# against it (CWE-494); until 9 December 2026 they were built into every mutant but never mutated.
+NAMES = ("ast", "lexer", "parser", "checker", "ranges", "codegen", "native", "main", "seachest_embed", "seachest_pin")
+# Every source file of the compiler, in the Makefile's order (SRC): the modules above, and
+# lib/seachest/sha256.cap, which the compiler is built with.
 # tools/assurance/test_mutation_campaign.py fails if this list and the Makefile's differ.
 SOURCES = ("compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "compiler/checker.cap", "compiler/ranges.cap",
            "compiler/codegen.cap", "compiler/native.cap", "compiler/seachest_embed.cap", "lib/seachest/sha256.cap",
@@ -74,7 +80,12 @@ OPERATORS = [
     (r"\+ 1\b", "- 1"), (r"- 1\b", "+ 1"), (r"\+=", "-="),
     (r"return true;", "return false;"), (r"return false;", "return true;"),
 ]
-LINE_DELETIONS = [r"^\s*(error_at|warn_at|report_at|report)\(", r"^\s*if \(.*\) \{ return [^}]*; \}$", r"^\s*(mark|learn|forget|rg_declare|bound)\("]
+# Each alternative must still match a line of the modules the nightly gate mutates:
+# tools/assurance/test_mutation_campaign.py fails when one stops matching (as `mark`, which
+# was removed, and `rg_declare` and `bound`, whose every call moved inside a one-line `if`,
+# had by December 2026, so that no range fact's recording was ever deleted).
+LINE_DELETIONS = [r"^\s*(error_at|warn_at|report_at|report)\(", r"^\s*if \(.*\) \{ return [^}]*; \}$", r"^\s*(learn|forget)\(",
+                  r"^\s*if \(.*\) \{ (rg_declare|bound)\(.*\); \}"]
 
 
 def sites(text):
@@ -378,6 +389,9 @@ def oracles(mc, d):
         p = run([exe])
         if p is None or p.returncode != 0:
             return f"{os.path.relpath(f, ROOT)} tests fail"
+    why = seachest_oracles(mc, d)
+    if why is not None:
+        return why
     env = dict(os.environ, CAPSTANC=mc, CAPSTAN_SRC=(os.path.join(d, "compiler") if os.path.isdir(os.path.join(d, "compiler")) else os.path.join(ROOT, "compiler")), FUZZ_FAILURES=os.path.join(d, "fuzz-failures"))
     for script, what in (("tests/unit/lint_table.py", "the lint table"), ("tests/unit/ranges_props.py", "the interval property tests"),
                          ("tests/cwe/atlas.py", "the CWE atlas")):
@@ -390,10 +404,23 @@ def oracles(mc, d):
     return None
 
 
+def seachest_oracles(mc, d):
+    """The oracles for the compiler's built-in Seachest and its pin check, or None."""
+    own = os.path.join(d, "compiler", "seachest_embed.cap")
+    if os.path.isfile(own):     # a mutant: its copy must be the one the generator writes
+        r = run([sys.executable, "-I", os.path.join(ROOT, "tools/seachest/embed.py"), "--check", own])
+        if r is None or r.returncode != 0:
+            return "the built-in copy of Seachest is no longer what tools/seachest/embed.py writes"
+    r = run([sys.executable, "-I", os.path.join(ROOT, "tests/unit/seachest_builtins_integrity.py"), mc, CC] + CF, timeout=900)
+    if r is None or r.returncode != 0:
+        return "tests/unit/seachest_builtins_integrity.py failed"
+    return None
+
+
 def compiler_sources(srcdir=None):
     """The compiler's source files in build order. With srcdir, the modules in NAMES are the
-    (mutated) copies there; the Seachest files are never mutated and stay in the tree, since
-    the compiler identifies them by their lib/seachest/ path."""
+    (mutated) copies there; lib/seachest/sha256.cap is never mutated and stays in the tree,
+    since the compiler identifies Seachest's files by their lib/seachest/ path."""
     out = []
     for rel in SOURCES:
         name = os.path.basename(rel)[:-4]

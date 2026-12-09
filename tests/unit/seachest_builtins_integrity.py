@@ -28,6 +28,12 @@ refused with CWE-494.
    refused, since sc_jitter_new and sc_jitter_sample are private to jitter.cap; only
    the exported entry points (sc_jitter_take and sc_jitter_samples) take their samples back
    to back, after a fresh clock read and a discarded sample.
+11. Every file of Seachest in turn, altered by one comment line in an otherwise unmodified
+   vendored copy: refused with CWE-494, naming that file. Only 13 of the 27 files are in
+   the compiler's built-in copy; the others are held to their text by the pinned SHA-256
+   alone (compiler/seachest_pin.cap), which nothing else here exercises one file at a time.
+   The same copy unaltered, and with the altered line then removed, is accepted, so the
+   refusal is of the alteration and each pin is the digest of the real file.
 """
 import os, shutil, subprocess, sys, tempfile
 
@@ -184,9 +190,37 @@ def main():
         if r.returncode == 0 or "CAP-PRIVATE" not in out or "sc_jitter_" not in out:
             print("FAIL other code importing an unmodified jitter.cap must not reach its per-sample timer (CAP-PRIVATE):\n" + out[-600:])
             ok = False
+    with tempfile.TemporaryDirectory() as d:
+        v = vendor(d)
+        with open(os.path.join(d, "app.cap"), "w") as f:
+            f.write(APP)
+        check = lambda: subprocess.run([capstanc, "check", "app.cap"], cwd=d, capture_output=True, text=True)
+        names = sorted(n for n in os.listdir(v) if n.endswith(".cap"))
+        r = check()
+        if len(names) < 27 or r.returncode != 0:
+            print(f"FAIL an unmodified vendored Seachest ({len(names)} files) must pass check:\n" + (r.stdout + r.stderr)[-600:])
+            ok = False
+        for name in names:
+            path = os.path.join(v, name)
+            with open(path, "rb") as f:
+                real = f.read()
+            with open(path, "ab") as f:
+                f.write(b"\n// one altered line\n")
+            r = check()
+            out = r.stdout + r.stderr
+            refusal = [l for l in out.split("\n") if "CWE-494" in l]
+            if r.returncode != 1 or len(refusal) != 1 or f"vendor/lib/seachest/{name}:" not in refusal[0] or f"lib/seachest/{name} is not Seachest" not in refusal[0]:
+                print(f"FAIL an altered lib/seachest/{name} must be refused once with CWE-494, naming it:\n" + out[-600:])
+                ok = False
+            with open(path, "wb") as f:
+                f.write(real)
+        r = check()
+        if r.returncode != 0:
+            print("FAIL the vendored Seachest with every alteration removed must pass check:\n" + (r.stdout + r.stderr)[-600:])
+            ok = False
     if not ok:
         return 1
-    print("11 cases: a forged or substituted Seachest beside a vendored api.cap is refused (CWE-494); "
+    print("12 cases: every file of Seachest altered in turn is refused by name (CWE-494); a forged or substituted Seachest beside a vendored api.cap is refused (CWE-494); "
           "a nested forged copy never makes a wrong password verify; two copies are refused; a forged jitter.cap cannot read the clock; a file added beside an unmodified one is refused, and other code cannot time itself with it; an unmodified copy and the built-in copy both reject a wrong password")
     return 0
 

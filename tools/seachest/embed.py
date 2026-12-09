@@ -4,13 +4,15 @@ hash and password builtins need (lib/seachest/builtins.cap and its imports), and
 of every file of Seachest, which the compiler pins (it refuses any other text under a
 lib/seachest/ directory).
 
-    embed.py [--check]
+    embed.py [--check [FILE]]
 
 The compiler adds builtins.cap to every program that calls hash(), hash_verify(),
 hash_password(), verify_password() or needs_rehash() (compiler/main.cap): from the
 program's own lib/seachest/ directory when it loads Seachest, otherwise from this copy,
 so a program needs no library path. --check fails if the committed copy differs from what
 this script would write, so the copy can never drift from lib/seachest/ (tests/run.sh).
+With FILE, --check compares that file instead of the committed copy: the compiler mutation
+campaign checks each mutant's copy this way (tests/mutate_compiler.py).
 
 Every CHUNK source lines become one string literal (newlines escaped). The lexer builds a
 literal one character at a time, so one literal per file would cost quadratic time; one
@@ -94,13 +96,21 @@ def render():
 
 def main():
     text = render()
-    if "--check" in sys.argv[1:]:
-        with open(OUT, encoding="utf-8") as f:
+    args = sys.argv[1:]
+    if args[:1] == ["--check"] and len(args) <= 2:
+        path = args[1] if len(args) == 2 else OUT
+        with open(path, encoding="utf-8") as f:
             if f.read() != text:
-                print("FAIL compiler/seachest_embed.cap differs from lib/seachest/: run tools/seachest/embed.py")
+                print(f"FAIL {os.path.relpath(path, ROOT) if path == OUT else path} differs from lib/seachest/: run tools/seachest/embed.py")
                 return 1
+        if path != OUT:
+            print(f"{path} matches lib/seachest/ ({len(closure())} files embedded, {len(pinned())} pinned)")
+            return 0
         print(f"compiler/seachest_embed.cap matches lib/seachest/ ({len(closure())} files embedded, {len(pinned())} pinned)")
         return 0
+    if args:
+        print("usage: embed.py [--check [FILE]]", file=sys.stderr)
+        return 2
     with open(OUT, "w", encoding="utf-8") as f:
         f.write(text)
     print(f"wrote compiler/seachest_embed.cap ({len(closure())} files embedded, {len(pinned())} pinned)")

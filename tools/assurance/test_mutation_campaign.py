@@ -1,9 +1,11 @@
 """Test mutation campaign accounting without compiling the production compiler."""
 import contextlib
+import datetime
 import importlib.util
 import io
 import os
 from pathlib import Path
+import re
 import unittest
 from unittest.mock import patch
 
@@ -44,6 +46,9 @@ class MutationCampaignTests(unittest.TestCase):
 
     def test_survivor(self):
         self.assertEqual(self.run_campaign([candidate(1)], 1, oracle=None), 1)
+
+PINNED_ORDER = ["line 2: deleted 'if (a == b && a == 0) { return 1; }'", "line 2 col 21: '==' -> '!='",
+                "line 6 col 11: '==' -> '!='", "line 7: deleted 'if (a == 1) { return 2; }'"]
 
 SRC = """int f(int a, int b) {
     if (a == b && a == 0) { return 1; }
@@ -170,6 +175,163 @@ class CheckedInListTests(unittest.TestCase):
         texts = {n: open(os.path.join(runner.ROOT, f"compiler/{n}.cap")).read() for n in runner.NAMES}
         problems = runner.list_problems(loaded[0], loaded[1], runner.all_keys(texts))
         self.assertEqual(problems, [], "\n".join(problems))
+
+class WeeklySeedTests(unittest.TestCase):
+    """The nightly gate builds the same mutants all week (decided 9 December 2026): its seed is
+    the ISO year and week, and the sample depends on nothing but the seed and the sources."""
+
+    def test_week_seed_is_iso_year_and_week(self):
+        day = datetime.date
+        self.assertEqual(runner.week_seed(day(2026, 12, 9)), 202650)
+        self.assertEqual(runner.week_seed(day(2026, 12, 7)), runner.week_seed(day(2026, 12, 13)))    # Monday to Sunday
+        self.assertEqual(runner.week_seed(day(2026, 12, 14)), 202651)
+        self.assertEqual(runner.week_seed(day(2027, 1, 1)), 202653)      # ISO week 53 of 2026
+        self.assertEqual(runner.week_seed(day(2024, 12, 30)), 202501)    # ISO week 1 of 2025
+
+    def test_seed_argument(self):
+        day = datetime.date(2026, 12, 9)
+        self.assertEqual(runner.resolve_seed("4242", {}, day)[0], 4242)
+        self.assertEqual(runner.resolve_seed("4242", {"MUTATION_SEED": "7"}, day)[0], 4242)
+        seed, origin = runner.resolve_seed("week", {}, day)
+        self.assertEqual(seed, 202650)
+        self.assertIn("2026-W50", origin)
+        self.assertIn("MUTATION_SEED=202650", origin)
+        self.assertEqual(runner.resolve_seed("week", {"MUTATION_SEED": "202649"}, day), (202649, "from MUTATION_SEED"))
+        self.assertEqual(runner.resolve_seed("week", {"MUTATION_SEED": ""}, day)[0], 202650)
+        for arg, env in (("random", {}), ("-1", {}), ("", {}), ("week", {"MUTATION_SEED": "last week"})):
+            with self.assertRaises(ValueError):
+                runner.resolve_seed(arg, env, day)
+
+    def pool(self, text):
+        return [("checker", site) for site in runner.sites(text)]
+
+    def order(self, text, seed):
+        return [runner.site_key(n, text, site) for n, site in runner.order_pool(self.pool(text), {"checker": text}, seed)]
+
+    def test_order_is_pinned(self):
+        # Pinned so that a change of Python version or of the ordering itself is noticed: a
+        # seed in an old report must go on naming the same mutants.
+        got = [site[3] for _, site in runner.order_pool(self.pool(SRC), {"checker": SRC}, 202650)]
+        self.assertEqual(sorted(got), sorted(site[3] for site in runner.sites(SRC)))
+        self.assertEqual(got[:4], PINNED_ORDER)
+
+    def test_order_depends_on_seed_only(self):
+        self.assertEqual(self.order(SRC, 202650), self.order(SRC, 202650))
+        self.assertNotEqual(self.order(SRC, 202650), self.order(SRC, 202651))
+        shuffled = list(reversed(self.pool(SRC)))
+        self.assertEqual(runner.order_pool(shuffled, {"checker": SRC}, 5), runner.order_pool(self.pool(SRC), {"checker": SRC}, 5))
+
+    def test_order_survives_unrelated_edits(self):
+        moved = "// a comment\n\nint unrelated() { return 0; }\n" + SRC
+        old, new = self.order(SRC, 202650), self.order(moved, 202650)
+        kept = set(old) & set(new)      # all but the sites within two lines of the edit
+        self.assertGreaterEqual(len(kept), len(old) - 5)
+        self.assertEqual([k for k in new if k in kept], [k for k in old if k in kept])
+
+    def test_campaign_reports_its_seed(self):
+        out = io.StringIO()
+        with patch.dict(os.environ, {"JOBS": "1"}), patch.object(runner, "build_mutant", return_value="compiler"), \
+             patch.object(runner, "oracles", side_effect=lambda exe, _: None if exe == os.path.join(runner.ROOT, "build/capstanc") else "detected"), \
+             contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(runner.campaign({}, [candidate(1)], 1, 202650), 0)
+        self.assertIn("seed 202650", out.getvalue())
+
+    def test_bad_seed_stops_before_anything_is_built(self):
+        err = io.StringIO()
+        with patch.object(runner.sys, "argv", ["mutate_compiler.py", "24", "tonight"]), \
+             patch.object(runner, "campaign", side_effect=AssertionError("campaign started")), \
+             contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            self.assertEqual(runner.main(), 2)
+        self.assertIn("SEED", err.getvalue())
+
+
+class NightlyGateDriftTests(unittest.TestCase):
+    """What the nightly gate mutates must go on existing. A target module that is renamed, or a
+    pattern whose function is renamed or whose calls change shape, would otherwise drop out of
+    the campaign without a word: by December 2026 three of the five functions named by the
+    range-fact deletion pattern matched no line at all."""
+
+    def gate(self):
+        lines = [l for l in (Path(runner.ROOT) / "tests" / "run.sh").read_text().splitlines() if "tests/mutate_compiler.py" in l]
+        self.assertEqual(len(lines), 1, "tests/run.sh no longer runs tests/mutate_compiler.py exactly once")
+        return lines[0]
+
+    def targets(self):
+        got = re.findall(r"compiler/(\w+)\.cap", self.gate())
+        self.assertGreaterEqual(len(got), 7)
+        return got
+
+    def test_gate_uses_the_weekly_seed(self):
+        self.assertRegex(self.gate(), r'mutate_compiler\.py" "\$\{MUTANTS:-24\}" week compiler/')
+        self.assertNotIn("RANDOM", self.gate())
+
+    def test_gate_targets_exist_and_can_be_mutated(self):
+        for name in self.targets():
+            self.assertIn(name, runner.NAMES, f"tests/run.sh mutates compiler/{name}.cap, which no mutant is built from")
+            path = Path(runner.ROOT) / "compiler" / (name + ".cap")
+            self.assertTrue(path.is_file(), str(path))
+            self.assertTrue(runner.sites(path.read_text()), f"compiler/{name}.cap has no mutation sites")
+
+    def test_gate_mutates_the_seachest_copy_and_its_pin_check(self):
+        self.assertIn("seachest_embed", self.targets())
+        self.assertIn("seachest_pin", self.targets())
+
+    def test_unknown_or_empty_target_fails(self):
+        for target, message in (("compiler/renamed.cap", "not a compiler module"), ("compiler/ranges.cap:999999", "no mutation sites")):
+            err = io.StringIO()
+            with patch.object(runner.sys, "argv", ["mutate_compiler.py", "1", "1", "compiler/ranges.cap", target]), \
+                 patch.object(runner, "campaign", side_effect=AssertionError("campaign started")), \
+                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+                self.assertEqual(runner.main(), 2, target)
+            self.assertIn(message, err.getvalue())
+
+    def gate_code(self):
+        return [l.split("//")[0] for name in self.targets()
+                for l in (Path(runner.ROOT) / "compiler" / (name + ".cap")).read_text().split("\n")]
+
+    def test_every_operator_matches_somewhere(self):
+        found = {runner._op(site) for name in self.targets()
+                 for site in runner.sites((Path(runner.ROOT) / "compiler" / (name + ".cap")).read_text())}
+        for pattern, replacement in runner.OPERATORS:
+            hits = [op for op in found if op.endswith(f"-> '{replacement}'")]
+            self.assertTrue(hits, f"operator {pattern!r} -> {replacement!r} matches nothing in the gate's modules")
+
+    def alternatives(self, pattern):
+        """A deletion pattern once per alternative of its (a|b|c) group of function names."""
+        m = re.search(r"\((\w+(?:\|\w+)+)\)", pattern)
+        if not m:
+            return [pattern]
+        return [pattern[:m.start()] + "(" + alt + ")" + pattern[m.end():] for alt in m.group(1).split("|")]
+
+    def deleted(self, pattern, code):
+        # as sites() decides a deletion
+        return [c for c in code if re.search(pattern, c) and c.rstrip().endswith((";", "}")) and c.count("{") == c.count("}")]
+
+    def test_every_deletion_alternative_matches_somewhere(self):
+        code = self.gate_code()
+        seen = 0
+        for pattern in runner.LINE_DELETIONS:
+            for one in self.alternatives(pattern):
+                seen += 1
+                self.assertTrue(self.deleted(one, code), f"deletion pattern {one!r} matches no line of the gate's modules: "
+                                f"the function was renamed or removed, or its calls changed shape; update LINE_DELETIONS")
+        self.assertGreaterEqual(seen, 9)
+
+    def test_drift_check_notices_a_dead_alternative(self):
+        code = self.gate_code()
+        dead = self.alternatives(r"^\s*(learn|no_such_function_anywhere)\(")
+        self.assertEqual(len(dead), 2)
+        self.assertTrue(self.deleted(dead[0], code))
+        self.assertFalse(self.deleted(dead[1], code))
+
+    def test_every_range_fact_recording_can_be_deleted(self):
+        # rg_declare() and bound() record what the range analysis knows; every statement that
+        # calls one, other than inside their own definitions' module-level helpers, is a site.
+        for name, fn, least in (("ranges", "bound", 2), ("ranges", "rg_declare", 1), ("codegen", "rg_declare", 2)):
+            text = (Path(runner.ROOT) / "compiler" / (name + ".cap")).read_text()
+            hits = [s for s in runner.sites(text) if ": deleted '" in s[3] and fn + "(" in s[3]]
+            self.assertGreaterEqual(len(hits), least, f"no deletion site for {fn}() in {name}.cap")
+
 
 class CompilerSourceListTests(unittest.TestCase):
     """The nightly tools build and check the compiler from their own copy of its source list.
