@@ -1,0 +1,13 @@
+// A module that breaks the exposure rule in several ways, for the use-site tests: each of its
+// exported declarations is reported, and so is every use of its private types from another file.
+struct Vault { int v; int open() { return self.v; } }
+enum Gate { Open(int v), Shut }
+export struct Pub {
+    int v;
+    Vault leak() { return new Vault{v: self.v}; }
+    Gate gate() { return Gate.Open(self.v); }
+    Vault? maybe() { return new Vault{v: self.v}; }
+}
+export enum Carrier { Holds(Vault inner), Empty }
+export Pub mk(int v) { return new Pub{v: v}; }
+export Carrier carry(int v) { return Carrier.Holds(new Vault{v: v}); }
