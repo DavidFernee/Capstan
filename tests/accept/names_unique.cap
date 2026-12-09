@@ -1,0 +1,28 @@
+// spec: decl.import decl.generic decl.closure decl.struct
+// Each file has its own private generics, under different names, and uses an exported generic of
+// another file. Names that merely begin like a builtin type are ordinary names. Function types
+// over Html<Flow>, Html<Phrasing> and Url are three types and live side by side.
+import "lib/names_generics.cap";
+struct Option { int v; }
+struct Listing<T> { T v; }
+enum Mapping { On, Off }
+T mine<T>(T x) { return x; }
+int flow(fn(Html<Flow>) -> int g) { return g(html"<p>x</p>"); }
+int phrasing(fn(Html<Phrasing>) -> int g) { return g(html"<b>x</b>"); }
+int link(fn(Url) -> int g, Tainted t) {
+    if (let u = url(t)) { return g(u); }
+    return 0;
+}
+int main() {
+    Option o = new Option{v: pass(1)};
+    Listing<string> l = new Listing<string>{v: pass("two")};
+    Mapping m = Mapping.On;
+    int on = 0;
+    match (m) { case On { on = 1; } case Off { on = 0; } }
+    println(int_to_str(mine(o.v)) + " " + mine(l.v) + " " + int_to_str(on));
+    int a = flow(|Html<Flow> h| -> int { return 10; });
+    int b = phrasing(|Html<Phrasing> h| -> int { return 20; });
+    int c = link(|Url u| -> int { return 30; }, taint("https://example.org/"));
+    println(int_to_str(a + b + c));
+    return 0;
+}

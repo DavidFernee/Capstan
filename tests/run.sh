@@ -155,6 +155,33 @@ if errors != 30000 or warnings < 30000 or "30000 error(s); no code generated" no
 PYEOF
 )"; then ok "60,000 diagnostics printed with their excerpts within 20 s"; else bad "many diagnostics" "$out"; fi
 
+section "lexer: a long literal takes linear time"
+# String, interpolated-string and HTML literals of 2 MB, plain and made of escapes: the lexer
+# decodes whole runs between escapes and joins them once. Appending byte by byte took time
+# quadratic in the length (72 s for 800,000 bytes); each file must now check within 20 s (about
+# 0.1 s is usual). tests/accept/long_literals.cap checks that the decoded bytes are right.
+if out="$($PY - "$C" "$tmp/long_literal.cap" <<'PYEOF' 2>&1
+import subprocess, sys
+capstanc, path = sys.argv[1], sys.argv[2]
+n = 2 * 1024 * 1024
+cases = [
+    ("plain string", 'int main() { string s = "%s"; return s.len() - s.len(); }' % ("x" * n)),
+    ("string of escapes", 'int main() { string s = "%s"; return s.len() - s.len(); }' % ("\\n\\\\" * (n // 4))),
+    ("interpolated string", 'int main() { int k = 1; string s = $"%s{k}%s"; return s.len() - s.len(); }' % ("y" * (n // 2), "\\t" * (n // 4))),
+    ("HTML literal", 'int main() { Html<Flow> h = html"<p>%s</p>"; return 0; }' % ("z\\\\" * (n // 3))),
+]
+for name, source in cases:
+    with open(path, "w") as fh:
+        fh.write(source + "\n")
+    try:
+        r = subprocess.run([capstanc, "check", path], capture_output=True, text=True, timeout=20)
+    except subprocess.TimeoutExpired:
+        sys.exit("%s of %d bytes: did not finish within 20 s" % (name, n))
+    if r.returncode != 0 or "error" in r.stdout + r.stderr:
+        sys.exit("%s: check failed: %s" % (name, (r.stdout + r.stderr)[:300]))
+PYEOF
+)"; then ok "2 MB string, escape, interpolated and HTML literals each checked within 20 s"; else bad "long literals" "$out"; fi
+
 # Numbering tables that two branches can both extend without a merge conflict: node and type kinds
 # in the compiler, and host handle kinds, which the C and native runtimes must number alike.
 if out="$($PY "$ROOT/tests/unit/const_tables.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "const tables" "$out"; fi
@@ -1530,6 +1557,23 @@ PYEOF
      grep -q ' big 6291456$' "$tmp/headroom.out" && (cd "$tmp" && ./headroom.c) | cmp -s - "$tmp/headroom.out"; then
     ok "N5: a 6 MiB block fits late in a run with 10 MiB live, within a 28 MiB heap (tests/native/heap_headroom.cap)"
   else bad "N5 headroom" "a late large block did not fit within 28 MiB: $(head -2 "$tmp/headroom.out" 2>/dev/null)"; fi
+  # CAPSTAN_GC_STATS at exit when the heap has grown to its limit: the statistics line is
+  # still written and the status is the program's own (it was "out of memory", status 102).
+  # The heap reported is never above the peak, and the peak never above the limit.
+  if native_pair statlim "$ROOT/tests/native/stats_at_limit.cap"; then
+    slfail=""
+    for lim in 2M 3M; do
+      (cd "$tmp" && CAPSTAN_GC_STATS=1 CAPSTAN_MAX_HEAP=$lim ./statlim.n >statlim.out 2>statlim.err); slcode=$?
+      slheap="$(sed -n 's/^gc: collections=[0-9]* .* heap=\([0-9]*\) peak_heap=[0-9]*$/\1/p' "$tmp/statlim.err")"
+      slpeak="$(sed -n 's/^gc: collections=[0-9]* .* peak_heap=\([0-9]*\)$/\1/p' "$tmp/statlim.err")"
+      if [[ $slcode -ne 0 || "$(wc -l <"$tmp/statlim.err")" -ne 1 || -z "$slheap" || -z "$slpeak" ]] ||
+         (( slheap > slpeak || slpeak > ${lim%M} * 1048576 )) || ! (cd "$tmp" && ./statlim.c) | cmp -s - "$tmp/statlim.out"; then
+        slfail="$lim: status $slcode: $(head -2 "$tmp/statlim.err" 2>/dev/null)"; break
+      fi
+    done
+    if [[ -z "$slfail" ]]; then ok "N5: statistics at exit with the heap at its limit, 2 MiB and 3 MiB (tests/native/stats_at_limit.cap)"
+    else bad "N5 statistics at the heap limit" "$slfail"; fi
+  else bad "N5 statistics at the heap limit" "tests/native/stats_at_limit.cap did not build"; fi
   # The collector's raw memory accesses are checked: confined to the checked accessors,
   # and planted collector bugs stop the program instead of corrupting memory.
   if out="$($PY "$ROOT/tests/native/checked_collector.py" "$ROOT" "$C" "$tmp/checked-collector" 2>&1)"; then
@@ -1926,18 +1970,37 @@ else
   bad "std import root" "$out"
 fi
 
-section "std/fs host operations: directory capabilities (C and native backends)"
-if [[ "$(uname -s)" == Linux ]]; then
+section "std/fs host operations: directory capabilities (C and native backends, stage 0)"
+case "$(uname -s)" in
+Linux)
   if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations" "$out"; fi
   if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --sanitize 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (sanitizers)" "$out"; fi
   if [[ "$(uname -m)" == x86_64 ]]; then
     if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --native 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (native backend)" "$out"; fi
   fi
   if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --big 2>&1)"; then ok "${out#pass  }"; else bad "std/fs large listing" "$out"; fi
-else
-  # Elsewhere host_directory() gives none (no openat2 confinement); check exactly that.
+  # The component-wise resolution that macOS uses, run here too (-DCAP_FS_FORCE_WALK).
+  if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --walk 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (component-wise resolution)" "$out"; fi
+  if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --walk --sanitize 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (component-wise resolution, sanitizers)" "$out"; fi
+  if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --walk --big 2>&1)"; then ok "${out#pass  }"; else bad "std/fs large listing (component-wise resolution)" "$out"; fi
+  ;;
+Darwin)
+  # No openat2 or O_PATH: the C runtime resolves names one component at a time (cap_fs_walk).
+  if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations" "$out"; fi
+  if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --sanitize 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (sanitizers)" "$out"; fi
+  if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --big 2>&1)"; then ok "${out#pass  }"; else bad "std/fs large listing" "$out"; fi
+  ;;
+*)
+  # Elsewhere host_directory() gives none (no confinement implemented); check exactly that.
   if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --expect-unsupported 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (unsupported platform)" "$out"; fi
-fi
+  ;;
+esac
+case "$(uname -s)" in
+Linux|Darwin)
+  if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --stage0 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (stage 0)" "$out"; fi
+  if out="$($PY "$ROOT/tests/fs/fs_escape.py" "$ROOT" 2>&1)"; then ok "${out#pass  }"; else bad "directory capability escapes" "$out"; fi
+  ;;
+esac
 
 section "lsp"
 L="$ROOT/build/capstan-lsp"
