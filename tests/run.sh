@@ -207,6 +207,10 @@ if [[ "$GENERATED" == defer ]]; then
 elif out="$($PY "$ROOT/tests/spec_coverage.py" --check 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "spec coverage" "$out"; fi
 # SPEC.md's built-in signatures take as many arguments as the compiler accepts (they drifted once).
 if out="$($PY "$ROOT/tests/spec_signatures.py" "$C" 2>&1)"; then ok "$out"; else bad "spec signatures" "$out"; fi
+# The stable-core specification (spec/): its grammar agrees with the lexer and recognises the test corpus.
+if out="$($PY "$ROOT/tests/spec/grammar_test.py" "$C" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "spec grammar" "$out"; fi
+if out="$($PY "$ROOT/tests/spec/examples_test.py" "$C" "$CC" "$ROOT/runtime" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "spec examples" "$out"; fi
+if out="$($PY "$ROOT/tests/spec/site_test.py" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "spec site" "$out"; fi
 
 section "Capstan-native verification: F1 compositional guarantee model"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/f1_guarantee_model.cap" 2>&1)"; then
@@ -1273,6 +1277,18 @@ for f in "$ROOT"/tests/runtime/*.cap; do
   err="$(env $envs "$tmp/r" 2>&1 >/dev/null)"; code=$?
   if [[ $code -eq 101 ]] && grep -qF -- "$want" <<<"$err"; then ok "$n  ($want)"; else bad "$n" "exit $code: $err"; fi
 done
+# What the program printed before a stop reaches a pipe (fully buffered output), however it
+# stops: the stack guard's signal handler writes it out too, with write(2) alone.
+oas_want="$(printf 'audit: about to process request 42\npartial line')"
+if "$C" build -o "$tmp/oas.c" "$ROOT/tests/native/output_at_stop.cap" >"$tmp/log" 2>&1 && "$CC" $WFLAGS -Wno-infinite-recursion "$tmp/oas.c" -o "$tmp/oas" 2>"$tmp/cc"; then
+  oasfail=""
+  for m in recursion:101 bounds:101 exit:7 heap:101 none:3; do
+    got="$(CAPSTAN_MAX_HEAP=4M "$tmp/oas" ${m%:*} 2>/dev/null | cat; echo "/${PIPESTATUS[0]}")"
+    [[ "$got" == "$oas_want/${m#*:}" ]] || oasfail="$oasfail ${m%:*}"
+  done
+  if [[ -z "$oasfail" ]]; then ok "output printed before a stop is written out: stack overflow, bounds check, exit(), heap limit, return"
+  else bad "output before a stop" "lost or wrong status for:$oasfail"; fi
+else bad "output before a stop" "tests/native/output_at_stop.cap did not build: $(head -2 "$tmp/log" "$tmp/cc" 2>/dev/null)"; fi
 
 section "ranges: run-time checks proved unnecessary"
 for f in $(grep -l '^// expect-proved: ' "$ROOT"/tests/*/*.cap); do
@@ -1393,12 +1409,52 @@ if grep -q '^const bool K_LOG = true;' "$tmp/hollog/kernel.cap"; then
     ok "proof format names: a name the checker would read back differently is refused by the serialiser, ordinary names replay: $(tail -1 <<<"$out")"
   else bad "HOL replay (names in the proof format)" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
 fi
-# The checked-arithmetic theorems are large, so they replay in their own process.
+# The statement the checker derived is the kernel's theorem: written out by the checker from its own
+# nodes and by lib/hol/thm_stmt.cap from the kernel's read-only views, not through the serialiser,
+# and compared byte for byte. A proof file that states another derivable theorem must be caught.
+if grep -q '^const bool K_LOG = true;' "$tmp/hollog/kernel.cap"; then
+  if out="$("$ROOT/bin/capstan" test "$tmp/hollog/replay_bind_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
+    ok "replayed statements are the kernel's: compared without the serialiser, and a file stating another derivable theorem is caught: $(tail -1 <<<"$out")"
+  else bad "HOL replay (the statement is the kernel's)" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
+fi
 if grep -q '^const bool K_LOG = true;' "$tmp/hollog/kernel.cap"; then
   if out="$("$ROOT/bin/capstan" test "$tmp/hollog/replay_sval_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
     ok "independent replay: checked subtraction stated with true integers (and through it checked addition) re-derived by the separate checker"
   else bad "HOL replay (checked arithmetic)" "$(grep -E 'FAIL|error|Killed' <<<"$out" | head -5)"; fi
 fi
+# Forged proofs, written by hand and given to the checker alone (no kernel, no logging): a term with
+# a loose bound variable used as a term (a 40-line file proved |- q before this was refused), a
+# bound variable of another type than its binder's, two defined types whose names and arguments
+# spelt one lookup key, numbers with leading zeros, empty lines, and a refusal line with control
+# bytes. Each has a control that differs in the one thing at fault and is accepted.
+if out="$("$ROOT/bin/capstan" test "$ROOT/lib/hol/replay_forge_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
+  ok "independent replay: forged proofs are rejected (terms must be closed, bound variables have their binder's type, different types are different nodes): $(tail -1 <<<"$out")"
+else bad "HOL replay (forged proofs)" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
+# What the checker holds can be changed only by the checker: code outside lib/hol/replay.cap cannot
+# read, build or change a theorem, an entry or a node in it, nor call its rules, and code outside
+# lib/hol/checkpoint.cap cannot replace a Checkpoint's checker. (Dropping the hypothesis of a
+# checked `p |- p` this way gave `|- p` to every later proof that cited it.)
+mkdir -p "$tmp/holrp"; cp "$ROOT/lib/hol/"*.cap "$tmp/holrp/"
+rp_pre='import "replay.cap";\nint main() {\n    Replay st = replay_new();\n    List<string> g = new List<string>();\n    g.push("T 1 B bool"); g.push("M 1 v p 1"); g.push("S 1 6 0 0 1"); g.push("F 1"); g.push("C 1"); g.push("H 1");\n    println(replay_cert(st, g, "assume_p"));\n'
+printf "$rp_pre"'    st.cert_thms[0].hyps = new List<int>();\n    return 0;\n}\n' > "$tmp/holrp/forge_rp_hyps.cap"
+printf "$rp_pre"'    st.certs.set("q", 0);\n    return 0;\n}\n' > "$tmp/holrp/forge_rp_certs.cap"
+printf "$rp_pre"'    RThm t = new RThm{hyps: new List<int>(), concl: 1};\n    return 0;\n}\n' > "$tmp/holrp/forge_rp_new.cap"
+printf "$rp_pre"'    st.tmn[1].lz = 0;\n    return 0;\n}\n' > "$tmp/holrp/forge_rp_node.cap"
+printf "$rp_pre"'    st.defs.clear();\n    return 0;\n}\n' > "$tmp/holrp/forge_rp_defs.cap"
+printf "$rp_pre"'    if (let t = step(st, 15, none, none, new List<string>())) { println("a step"); }\n    return 0;\n}\n' > "$tmp/holrp/forge_rp_step.cap"
+printf "$rp_pre"'    println(int_to_str(bound(st, 0, 1)));\n    return 0;\n}\n' > "$tmp/holrp/forge_rp_bound.cap"
+printf "$rp_pre"'    println(int_to_str(mk_tm(st, 0, "q", 1, 0, 0, 0, 0, 0)));\n    return 0;\n}\n' > "$tmp/holrp/forge_rp_mk_tm.cap"
+printf 'import "checkpoint.cap";\nint main() {\n    Checkpoint c = checkpoint_new();\n    c.rp = replay_new();\n    return 0;\n}\n' > "$tmp/holrp/forge_cp_rp.cap"
+printf 'import "checkpoint.cap";\nint main() {\n    Checkpoint c = checkpoint_new();\n    c.failures.clear();\n    return 0;\n}\n' > "$tmp/holrp/forge_cp_failures.cap"
+rpfail=0
+for f in forge_rp_hyps forge_rp_certs forge_rp_new forge_rp_node forge_rp_defs forge_rp_step forge_rp_bound forge_rp_mk_tm forge_cp_rp forge_cp_failures; do
+  if "$C" check "$tmp/holrp/$f.cap" >"$tmp/holrp/$f.out" 2>&1 || ! grep -q 'CAP-PRIVATE' "$tmp/holrp/$f.out"; then bad "HOL replay" "$f was not refused with CAP-PRIVATE"; rpfail=1; fi
+done
+# The checker's interface is its replay_ functions and nothing else (as the kernel's is hol_ and raw_).
+rpopen="$(grep -E '^export [A-Za-z][A-Za-z<>?]* [a-z_0-9]+\(' "$ROOT/lib/hol/replay.cap" | grep -vE '^export [A-Za-z][A-Za-z<>?]* replay_[a-z_0-9]*\(' || true)"
+if [[ -n "$rpopen" ]]; then bad "HOL replay" "internal functions callable from other files: $(sed -E 's/\(.*//; s/.* //' <<<"$rpopen" | tr '\n' ' ')"; rpfail=1; fi
+if grep -E '^export struct ' "$ROOT/lib/hol/replay.cap" "$ROOT/lib/hol/checkpoint.cap" >/dev/null; then bad "HOL replay" "a struct of the checker or of checkpoint.cap is not opaque"; rpfail=1; fi
+(( rpfail )) || ok "what the checker holds cannot be changed from another file: reaching into a checker, a theorem, a node, an entry or a Checkpoint, building a theorem, or calling a rule or a node constructor is refused (CAP-PRIVATE), and only replay_ functions leave the checker"
 # The end-to-end slice (theorems 1 to 6), replayed library by library within its budget (RFC D5):
 # every theorem the theories keep is re-derived by the separate checker and sealed before the next
 # library's proofs begin. Long, so in the full run (nightly and for releases).
@@ -1590,6 +1646,61 @@ PYEOF
     if [[ -z "$slfail" ]]; then ok "N5: statistics at exit with the heap at its limit, 2 MiB and 3 MiB (tests/native/stats_at_limit.cap)"
     else bad "N5 statistics at the heap limit" "$slfail"; fi
   else bad "N5 statistics at the heap limit" "tests/native/stats_at_limit.cap did not build"; fi
+  # What the program printed before a stop reaches a pipe, natively too, for every way of
+  # stopping (the stack limit's stop did not write it out), and all three channels agree.
+  if native_pair oasn "$ROOT/tests/native/output_at_stop.cap"; then
+    oasfail=""
+    for m in recursion:101 bounds:101 exit:7 heap:101 none:3; do
+      got="$(CAPSTAN_MAX_HEAP=4M "$tmp/oasn.n" ${m%:*} 2>/dev/null | cat; echo "/${PIPESTATUS[0]}")"
+      [[ "$got" == "$(printf 'audit: about to process request 42\npartial line')/${m#*:}" ]] && native_same oasn CAPSTAN_MAX_HEAP=4M -- ${m%:*} || oasfail="$oasfail ${m%:*}"
+    done
+    if [[ -z "$oasfail" ]]; then ok "native: output printed before a stop is written out (stack overflow, bounds check, exit(), heap limit, return), as the C build's"
+    else bad "native output before a stop" "lost, or differs from the C build, for:$oasfail"; fi
+  else bad "native output before a stop" "tests/native/output_at_stop.cap did not build"; fi
+  # The heap limit and the address space: the same message and status from both runtimes.
+  # A limit of one byte still runs a program that allocates nothing (the runtime's own
+  # buffers are not the program's heap: every limit below 132 KiB failed at start-up), and
+  # exceeding any limit is CWE-400. Running out of address space (ulimit -v) before the
+  # limit is reached is "out of memory", status 102, never the limit's message, including
+  # when start-up could only reserve part of the limit.
+  if native_pair hlim "$ROOT/tests/native/heap_limits.cap" && native_pair hidle "$ROOT/tests/native/heap_limits_idle.cap"; then
+    hlfail=""
+    hl_run() {   # hl_run exe address-space-KiB-or-0 limit-or-- : "status|stderr|stdout"
+      local exe="$1" as="$2" lim="$3"
+      ( [[ "$as" == 0 ]] || ulimit -v "$as"; [[ "$lim" == - ]] || export CAPSTAN_MAX_HEAP="$lim"
+        out="$(cd "$tmp" && timeout 120 "./$exe" 2>"$tmp/$exe.hle")"; echo "$?|$(cat "$tmp/$exe.hle")|$out" )
+    }
+    hl_case() {  # hl_case program want-status want-stderr-fragment address-space limit
+      local c n; c="$(hl_run $1.c $4 $5)"; n="$(hl_run $1.n $4 $5)"
+      [[ "$c" == "$n" && "$c" == "$2|"*"$3"*"|start" ]] || hlfail="$hlfail [$1 $4 $5: C '${c:0:70}' native '${n:0:70}']"
+    }
+    for lim in 1 4K 100K 131K 140K 4M; do
+      hl_case hidle 0 "" 0 $lim
+      hl_case hlim 101 "memory limit exceeded (raise it with CAPSTAN_MAX_HEAP) [CWE-400 prevented]" 0 $lim
+    done
+    hl_case hidle 0 "" 20000 -
+    hl_case hidle 0 "" 2000000 -
+    hl_case hlim 102 "capstan: out of memory" 20000 -
+    hl_case hlim 102 "capstan: out of memory" 100000 -
+    hl_case hlim 102 "capstan: out of memory" 20000 32M
+    hl_case hlim 101 "[CWE-400 prevented]" 300000 32M
+    if [[ -z "$hlfail" ]]; then ok "heap limit and address space: C and native give the same message and status (limits from 1 byte; out of address space is status 102, never CWE-400)"
+    else bad "heap limit and address space" "$hlfail"; fi
+  else bad "heap limit and address space" "tests/native/heap_limits.cap did not build"; fi
+  # escape_log, escape_html and read_line build their result from slices of the input, not
+  # from one string a byte: the native runtime against the C runtime on adversarial input,
+  # and a megabyte of control bytes within a 32 MiB heap.
+  if native_pair escag "$ROOT/tests/native/escapes_agree.cap"; then
+    if out="$($PY "$ROOT/tests/native/escapes_agree.py" "$tmp/escag.c" "$tmp/escag.n" "$tmp/escag-work" 2>&1)"; then ok "$out"; else bad "native escapes and read_line" "$out"; fi
+  else bad "native escapes and read_line" "tests/native/escapes_agree.cap did not build: $(head -2 "$tmp/escag.nerr")"; fi
+  # Map.remove takes constant time: emptying a 200,000-key map twice, key by key, finishes
+  # in seconds on both backends (each removal was linear in the map's size, CWE-407: hours).
+  if native_pair mapall "$ROOT/tests/native/map_remove_all.cap"; then
+    mrc="$(cd "$tmp" && timeout 60 ./mapall.c 2>&1; echo "status $?")"; mrn="$(cd "$tmp" && timeout 120 ./mapall.n 2>&1; echo "status $?")"
+    if [[ "$mrc" == "$mrn" && "$mrc" == 200000\ 0$'\n'400000\ *\ 0$'\n'status\ 0 ]]; then
+      ok "Map.remove: 400,000 removals from a 200,000-key map within the time limit, C and native agree (tests/native/map_remove_all.cap)"
+    else bad "Map.remove scaling" "C: $(tr '\n' ' ' <<<"$mrc") native: $(tr '\n' ' ' <<<"$mrn")"; fi
+  else bad "Map.remove scaling" "tests/native/map_remove_all.cap did not build"; fi
   # The collector's raw memory accesses are checked: confined to the checked accessors,
   # and planted collector bugs stop the program instead of corrupting memory.
   if out="$($PY "$ROOT/tests/native/checked_collector.py" "$ROOT" "$C" "$tmp/checked-collector" 2>&1)"; then

@@ -386,7 +386,7 @@ class TrainHandling(unittest.TestCase):
         self.assertEqual(merge[0][1], "pulls/100/merge")
         self.assertEqual(merge[0][2]["sha"], sha("h"))
         self.assertEqual(merge[0][2]["merge_method"], "merge")
-        self.assertTrue(any(w[1] == "issues/25/comments" and "Landed train #100" in w[2]["body"]
+        self.assertTrue(any(w[1] == "issues/1033/comments" and "Landed train #100" in w[2]["body"]
                             for w in gh.writes))
         self.assertIn(("DELETE", "git/refs/heads/train/2026-12-01-1", None), gh.writes)
         self.assertFalse(any("not show it as merged" in (w[2] or {}).get("body", "") for w in gh.writes))
@@ -444,7 +444,7 @@ class TrainHandling(unittest.TestCase):
         self.assertEqual(len(c), 1)
         self.assertIn(mt.FAILED_MARKER.format(sha=sha("3")), c[0][2]["body"])
         self.assertIn("test (ubuntu-latest, gcc) (failure)", c[0][2]["body"])
-        self.assertTrue(any(w[1] == "issues/25/comments" for w in gh.writes))
+        self.assertTrue(any(w[1] == "issues/1033/comments" for w in gh.writes))
         # Next run: #3 is no longer a candidate at this head.
         gh.comments_[3].append(dict(c[0][2], created_at="2026-12-01T09:00:00Z", user={"login": "DavidFernee"}))
         self.assertEqual(run.candidates(MAIN), [])
@@ -471,7 +471,7 @@ class TrainHandling(unittest.TestCase):
         run.run()
         self.assertFalse(any(w[0] == "PUT" for w in gh.writes))
         self.assertIn(("PATCH", "pulls/100", {"state": "closed"}), gh.writes)
-        self.assertTrue(any(w[1] == "issues/25/comments" and "macos-latest, clang" in w[2]["body"]
+        self.assertTrue(any(w[1] == "issues/1033/comments" and "macos-latest, clang" in w[2]["body"]
                             for w in gh.writes))
         self.assertFalse(any(w[1] in ("issues/1/comments", "issues/2/comments") for w in gh.writes))
 

@@ -98,12 +98,12 @@ done
 # Exercise the real first compiler record layout, with a small entry fixture.
 {
     sed -n '1,/^CompileBudget new_compile_budget()/p' ../../compiler/ast.cap | sed '$d'
-    printf 'int main(){ CompileBudget item = new CompileBudget{source_bytes: 4, tokens: 7, ast_nodes: 150000, files: 2, exhausted: false}; return item.ast_nodes; }\n'
+    printf 'int main(){ CompileBudget item = new CompileBudget{source_bytes: 4, tokens: 7, ast_nodes: 250000, files: 2, exhausted: false}; return item.ast_nodes; }\n'
 } | compile > "$scratch/record"
 chmod +x "$scratch/record"
 check_static "$scratch/record"
 env -i PATH="$scratch/empty" "$scratch/record" 3>"$scratch/result"
-[[ "$(od -An -td8 "$scratch/result" | tr -d '[:space:]')" == 150000 ]]
+[[ "$(od -An -td8 "$scratch/result" | tr -d '[:space:]')" == 250000 ]]
 for case_source in \
     'struct Cell { int field; int field; } int main(){return 0;}' \
     'struct Cell { int field; } int main(){ Cell item = new Cell{field: true}; return item.field; }' \
@@ -741,7 +741,7 @@ printf '%s' 'struct Ref { int n; } struct Holder { Ref? optional; } int main(){ 
 printf '%s' 'struct Budget { int count; } struct Node { int k; List<Node> kids; } bool _charge(Budget item, List<Node> roots){ List<Node> pending = new List<Node>(); pending.push(item); return true; } int main(){ Budget item = new Budget{count: 42}; if (_charge(item, new List<Node>())) { return 42; } return 17; }' |
     reject
 
-for budget in fresh 149999 150000; do
+for budget in fresh 249999 250000; do
     {
         sed '/^void report(/,$d' ../../compiler/ast.cap
         if [[ "$budget" == fresh ]]; then
@@ -754,7 +754,7 @@ for budget in fresh 149999 150000; do
     chmod +x "$scratch/nonempty-distinct-roots"
     env -i PATH="$scratch/empty" "$scratch/nonempty-distinct-roots" 3>"$scratch/result"
     expected=42
-    [[ "$budget" != 150000 ]] || expected=17
+    [[ "$budget" != 250000 ]] || expected=17
     [[ "$(od -An -td8 "$scratch/result" | tr -d '[:space:]')" == "$expected" ]]
 done
 

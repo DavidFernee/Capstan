@@ -602,6 +602,105 @@ static void trigger_full_map_index(void) {
     m.index = index; m.index_cap = 2;
     (void)cap_map_find(&m, missing);
 }
+/* The same corruptions in maps whose every other invariant holds (entries in use, kept
+   hashes), so that the index checks themselves are what stops the lookup. */
+static void trigger_out_of_range_map_index_entry_in_valid_map(void) {
+    CapMap m = {0};
+    CapStr *key = cap_str_new("k", 1);
+    CapStr *keys[1] = {key};
+    CapVal vals[1] = {{.i = 1}};
+    uint64_t hashes[1] = {cap_hash_str(key)};
+    int64_t index[2] = {2, 2};
+    m.len = 1; m.used = 1; m.cap = 1; m.keys = keys; m.vals = vals; m.hashes = hashes;
+    m.index = index; m.index_cap = 2;
+    (void)cap_map_find(&m, key);
+}
+static void trigger_full_map_index_in_valid_map(void) {
+    CapMap m = {0};
+    CapStr *stored = cap_str_new("stored", 6);
+    CapStr *missing = cap_str_new("missing", 7);
+    CapStr *keys[1] = {stored};
+    CapVal vals[1] = {{.i = 1}};
+    uint64_t hashes[1] = {cap_hash_str(stored)};
+    int64_t index[2] = {1, 1};
+    m.len = 1; m.used = 1; m.cap = 1; m.keys = keys; m.vals = vals; m.hashes = hashes;
+    m.index = index; m.index_cap = 2;
+    (void)cap_map_find(&m, missing);
+}
+/* An index with nothing but removed-entry markers has no empty slot either. */
+static void trigger_map_index_all_removed(void) {
+    CapMap m = {0};
+    CapStr *keys[1] = {NULL};
+    CapVal vals[1] = {{.i = 0}};
+    uint64_t hashes[1] = {0};
+    int64_t index[2] = {-1, -1};
+    m.len = 0; m.used = 1; m.cap = 1; m.keys = keys; m.vals = vals; m.hashes = hashes;
+    m.index = index; m.index_cap = 2;
+    (void)cap_map_find(&m, CAP_LIT("k", 1));
+}
+static void trigger_map_more_live_than_used(void) {
+    CapMap *m = cap_map_new();
+    cap_map_set(m, CAP_LIT("a", 1), cap_vi(1));
+    m->used = 0;
+    (void)cap_map_find(m, CAP_LIT("a", 1));
+}
+
+/* Removal leaves a dead entry (constant time) until half the entries are dead; then the
+   live ones are moved down in order. Whatever the internal state, the keys come back in
+   insertion order, and removing every key costs time linear in their number. */
+__attribute__((noinline)) static void test_map_removal(void) {
+    CapMap *m = cap_map_new();
+    char name[32];
+    for (int i = 0; i < 8; i++) { int n = snprintf(name, sizeof name, "k%d", i); cap_map_set(m, cap_str_new(name, n), cap_vi(i)); }
+    CHECK(m->len == 8 && m->used == 8);
+    CHECK(cap_map_remove(m, CAP_LIT("k2", 2)) && !cap_map_remove(m, CAP_LIT("k2", 2)));
+    /* One dead entry of eight: it stays where it is, and its index slot is marked. */
+    CHECK(m->len == 7 && m->used == 8 && m->keys[2] == NULL && m->vals[2].p == NULL);
+    int marked = 0;
+    for (int64_t s = 0; s < m->index_cap; s++) if (m->index[s] == -1) marked++;
+    CHECK(marked == 1);
+    CHECK(!cap_map_has(m, CAP_LIT("k2", 2)) && cap_map_has(m, CAP_LIT("k3", 2)) && cap_map_has(m, CAP_LIT("k7", 2)));
+    CapList *keys = cap_map_keys(m);
+    CHECK(keys->len == 7 && cap_str_eq((CapStr *)keys->items[2].p, CAP_LIT("k3", 2)));
+    /* Set again: a new entry at the end, not the dead one revived. */
+    cap_map_set(m, CAP_LIT("k2", 2), cap_vi(22));
+    CHECK(m->len == 8 && m->used == 9 && cap_str_eq(m->keys[8], CAP_LIT("k2", 2)));
+    int64_t index_cap = m->index_cap;
+    /* Three more removals make four dead of nine, still under half; the fifth compacts. */
+    CHECK(cap_map_remove(m, CAP_LIT("k0", 2)) && cap_map_remove(m, CAP_LIT("k1", 2)) && cap_map_remove(m, CAP_LIT("k3", 2)));
+    CHECK(m->len == 5 && m->used == 9);
+    CHECK(cap_map_remove(m, CAP_LIT("k4", 2)));
+    CHECK(m->len == 4 && m->used == 4 && m->index_cap == index_cap);
+    static const char *want[4] = {"k5", "k6", "k7", "k2"};
+    marked = 0;
+    for (int64_t s = 0; s < m->index_cap; s++) if (m->index[s] == -1) marked++;
+    CHECK(marked == 0);
+    for (int i = 0; i < 4; i++) CHECK(m->keys[i] && cap_str_eq(m->keys[i], cap_str_new(want[i], 2)));
+    for (int i = 4; i < 9; i++) CHECK(m->keys[i] == NULL && m->vals[i].p == NULL);
+    int64_t *v = cap_map_get_i(m, CAP_LIT("k2", 2));
+    CHECK(v && *v == 22);
+    /* The kept hash is the key's hash, through growth and compaction. */
+    for (int64_t i = 0; i < m->used; i++) CHECK(m->hashes[i] == cap_hash_str(m->keys[i]));
+    /* Emptying a large map key by key: 200,000 removals. Quadratic removal took minutes. */
+    CapMap *big = cap_map_new();
+    for (int i = 0; i < 200000; i++) cap_map_set(big, cap_int_to_str(i), cap_vi(i));
+    int removed = 0;
+    for (int i = 0; i < 200000; i += 2) removed += cap_map_remove(big, cap_int_to_str(i));
+    CHECK(removed == 100000 && big->len == 100000 && big->used == 100000);
+    keys = cap_map_keys(big);
+    int ordered = keys->len == 100000;
+    for (int i = 0; ordered && i < 100000; i++) ordered = cap_str_eq((CapStr *)keys->items[i].p, cap_int_to_str(2 * i + 1));
+    CHECK(ordered);
+    for (int i = 199999; i > 0; i -= 2) removed += cap_map_remove(big, cap_int_to_str(i));
+    CHECK(removed == 200000 && big->len == 0 && big->used == 0);
+    cap_map_set(big, CAP_LIT("again", 5), cap_vi(1));
+    CHECK(big->len == 1 && big->used == 1 && cap_map_has(big, CAP_LIT("again", 5)));
+    CHECK(expect_runtime_panic(trigger_out_of_range_map_index_entry_in_valid_map));
+    CHECK(expect_runtime_panic(trigger_full_map_index_in_valid_map));
+    CHECK(expect_runtime_panic(trigger_map_index_all_removed));
+    CHECK(expect_runtime_panic(trigger_map_more_live_than_used));
+}
+
 static void trigger_missing_list_storage(void) {
     CapList l = {.len = 0, .cap = 1, .items = NULL};
     cap_list_push(&l, cap_vi(1));
@@ -1405,6 +1504,7 @@ int main(void) {
     test_runtime_bound_checks();
     test_runtime_growth_arithmetic();
     test_collections();
+    test_map_removal();
     test_collection_slot_clearing();
     test_arithmetic();
     scrub_stack(16);    /* the 100,000-key map from test_collections must not look live */

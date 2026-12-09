@@ -1,7 +1,7 @@
 # Capstan build. `make` bootstraps the self-hosted compiler and verifies the fixpoint.
 CC      ?= cc
 CFLAGS  ?= -O2 -std=gnu11 -Wall -Wno-unused-function -Wno-unused-variable -Wno-unused-but-set-variable -Wno-parentheses-equality
-HARDEN_FLAGS = -fstack-protector-strong -fPIE
+HARDEN_FLAGS = -fstack-protector-strong -fPIE -fno-optimize-sibling-calls
 ifeq ($(shell uname -s),Linux)
 HARDEN_FLAGS += -pie -D_FORTIFY_SOURCE=2
 endif
