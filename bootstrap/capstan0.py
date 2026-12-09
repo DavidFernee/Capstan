@@ -1410,6 +1410,9 @@ class Gen:
             fn = ("b_" if x[1] in BUILTINS else "fn_") + x[1]
             if x[1] in ("print", "println") and len(x[2]) == 1:
                 return f"{fn}({self.log_enc(x[2][0])})"
+            if x[1] == "write_log_file" and x[1] in BUILTINS and len(x[2]) == 2:
+                # The log file is a LogText sink too: its text is encoded like a print() argument.
+                return f"{fn}({self.e(x[2][0])}, {self.log_enc(x[2][1])})"
             vals = x[2] if x[1] in BUILTINS else self.log_args(x[2], LOG_PARAMS.get(x[1], ()))
             return f"{fn}({', '.join(self.e(a) for a in vals)})"
         if k == "closure":
