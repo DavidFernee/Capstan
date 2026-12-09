@@ -898,10 +898,18 @@ static void cap_grant_check(CapGrant *g, int64_t policy, int64_t slot, void *obj
 /* I/O                                                                 */
 /* ------------------------------------------------------------------ */
 
-static void cap_print(CapStr *s) { fwrite(s->data, 1, (size_t)s->len, stdout); }
-static void cap_println(CapStr *s) { cap_print(s); fputc('\n', stdout); }
+/* Standard output goes through the runtime's own buffer (capstan_gc.h), which every
+   path that ends the program writes out. */
+static void cap_print(CapStr *s) { cap_out_write(s->data, (size_t)s->len); }
+static void cap_println(CapStr *s) { cap_print(s); cap_out_write("\n", 1); }
+static void cap_out_text(const char *s) { cap_out_write(s, strlen(s)); }
+static void cap_out_int(long long v) {
+    char b[24];
+    int n = snprintf(b, sizeof b, "%lld", v);
+    if (n > 0) cap_out_write(b, (size_t)n);
+}
 
-__attribute__((noreturn)) static void cap_exit(int64_t code) { fflush(stdout); exit((int)code); }
+__attribute__((noreturn)) static void cap_exit(int64_t code) { exit((int)code); }
 
 #define CAP_ARGS_MAX_COUNT 4096
 #define CAP_ARGS_MAX_ARG_BYTES ((int64_t)1 << 20)
@@ -1151,6 +1159,7 @@ static CapStr *cap_read_line_max(int64_t max, int64_t loc) {
         cap_panic("read_line() limit outside 0..1 MiB", "CWE-789", loc);
     CapBuf b = cap_buf_new(128);
     int c, got = 0;
+    cap_out_before_input();
     while ((c = getc(stdin)) != EOF) {
         got = 1;
         if (c == '\n') break;
@@ -1177,6 +1186,7 @@ static CapStr *cap_read_bytes(int64_t n, int64_t loc) {
     char chunk[65536];
     int64_t left = n;
     bool any = n == 0;
+    cap_out_before_input();
     while (left > 0) {
         size_t want = left < (int64_t)sizeof chunk ? (size_t)left : sizeof chunk;
         size_t got = fread(chunk, 1, want, stdin);
@@ -1191,7 +1201,7 @@ static CapStr *cap_read_bytes(int64_t n, int64_t loc) {
 
 /* Everything printed so far is written out now (for programs that talk to
    another process through a pipe). */
-static void cap_flush(void) { fflush(stdout); }
+static void cap_flush(void) { cap_out_drain(); }
 
 static bool cap_write_file(CapStr *path, CapStr *data) {
     if (!cap_path_ok(path)) return false;
@@ -1498,17 +1508,21 @@ static CapStr *cap_taint_char(int64_t c, int64_t loc) {
 /* ------------------------------------------------------------------ */
 
 static void cap_sql_query(CapStr *tmpl, CapList *params) {
-    printf("[sql] %s", tmpl->data);
-    for (int64_t i = 0; i < params->len; i++)
-        printf(" $%lld=%s", (long long)(i + 1), cap_escape_log((CapStr *)params->items[i].p)->data);
-    printf("\n");
+    cap_out_text("[sql] "); cap_out_text(tmpl->data);
+    for (int64_t i = 0; i < params->len; i++) {
+        cap_out_text(" $"); cap_out_int((long long)(i + 1)); cap_out_text("=");
+        cap_out_text(cap_escape_log((CapStr *)params->items[i].p)->data);
+    }
+    cap_out_text("\n");
 }
 
 static void cap_run(CapStr *prog, CapList *argv) {
-    printf("[run] %s", prog->data);
-    for (int64_t i = 0; i < argv->len; i++)
-        printf(" argv[%lld]=%s", (long long)(i + 1), cap_escape_log((CapStr *)argv->items[i].p)->data);
-    printf("\n");
+    cap_out_text("[run] "); cap_out_text(prog->data);
+    for (int64_t i = 0; i < argv->len; i++) {
+        cap_out_text(" argv["); cap_out_int((long long)(i + 1)); cap_out_text("]=");
+        cap_out_text(cap_escape_log((CapStr *)argv->items[i].p)->data);
+    }
+    cap_out_text("\n");
 }
 
 /* ------------------------------------------------------------------ */
@@ -2888,16 +2902,16 @@ static void cap_run_test(const char *name, void (*fn)(void)) {
     cap_test_mode = 1;
     if (setjmp(cap_test_jmp) == 0) {
         fn();
-        printf("  pass  %s\n", name);
+        cap_out_text("  pass  "); cap_out_text(name); cap_out_text("\n");
     } else {
         cap_tests_failed++;
-        printf("  FAIL  %s\n", name);
+        cap_out_text("  FAIL  "); cap_out_text(name); cap_out_text("\n");
     }
     cap_test_mode = 0;
 }
 
 static int cap_test_summary(void) {
-    printf("%d test(s), %d failed\n", cap_tests_run, cap_tests_failed);
+    cap_out_int(cap_tests_run); cap_out_text(" test(s), "); cap_out_int(cap_tests_failed); cap_out_text(" failed\n");
     return cap_tests_failed ? 1 : 0;
 }
 

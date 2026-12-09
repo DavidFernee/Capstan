@@ -3,3 +3,7 @@
   turned the call into a jump and the stack guard was never reached. `runtime/capstan_rt.h` now keeps every call
   in generated code a real call (an `optimize` pragma for gcc, the `disable_tail_calls` attribute for clang), so
   it holds however the C is compiled; `make` and `bin/capstan` also pass `-fno-optimize-sibling-calls`.
+- **Output printed before a stack-overflow stop is no longer lost**: with standard output going to a pipe or a
+  file, a program stopped by CWE-674 lost everything it had printed (an audit line, say), on both backends; other
+  stops kept it. The C runtime now keeps printed text in its own buffer and writes it out with `write` alone,
+  including from the stack guard's signal handler; the native runtime flushes on its stack-limit stop.

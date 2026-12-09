@@ -69,6 +69,7 @@ programs and examples compile natively and behave identically").
   check it has proved cannot fail; the native backend keeps every check.
 - **Deep recursion** stops with the C runtime's CWE-674 message: each function
   compares the stack pointer with a limit derived from `RLIMIT_STACK` at start-up.
+  What the program printed before is written out first, as at every other stop.
 - **Memory.** A garbage-collected heap (below), reserved at start-up to the C
   runtime's heap limit (`CAPSTAN_MAX_HEAP`, or three quarters of physical memory);
   exceeding it stops the program with the same CWE-400 check.

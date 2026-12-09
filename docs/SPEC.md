@@ -589,6 +589,9 @@ claimed to provide that property.
   the last thing a function does, at every optimisation level of the C compiler: the runtime header keeps every
   call in generated code a real call (`-fno-optimize-sibling-calls` for gcc, `disable_tail_calls` for clang), so the
   recursion reaches the stack guard instead of becoming an endless loop.
+- Whatever stops a program (a `return` from `main`, `exit()`, a failed run-time check, the heap limit, running out
+  of memory, or the CWE-674 stop above), everything it printed before is written to standard output first. Both
+  runtimes keep printed text in their own 64 KiB buffer and write it out with `write` alone on every such path.
 - The heap is limited by `CAPSTAN_MAX_HEAP` (bytes, with K/M/G suffixes; default three quarters of
   physical memory). Exceeding it stops the program with CWE-400.
 - Secrets are kept in their own memory and zeroed when collected (CWE-244).

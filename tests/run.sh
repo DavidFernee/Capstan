@@ -1206,6 +1206,18 @@ for f in "$ROOT"/tests/runtime/*.cap; do
   err="$(env $envs "$tmp/r" 2>&1 >/dev/null)"; code=$?
   if [[ $code -eq 101 ]] && grep -qF -- "$want" <<<"$err"; then ok "$n  ($want)"; else bad "$n" "exit $code: $err"; fi
 done
+# What the program printed before a stop reaches a pipe (fully buffered output), however it
+# stops: the stack guard's signal handler writes it out too, with write(2) alone.
+oas_want="$(printf 'audit: about to process request 42\npartial line')"
+if "$C" build -o "$tmp/oas.c" "$ROOT/tests/native/output_at_stop.cap" >"$tmp/log" 2>&1 && "$CC" $WFLAGS -Wno-infinite-recursion "$tmp/oas.c" -o "$tmp/oas" 2>"$tmp/cc"; then
+  oasfail=""
+  for m in recursion:101 bounds:101 exit:7 heap:101 none:3; do
+    got="$(CAPSTAN_MAX_HEAP=4M "$tmp/oas" ${m%:*} 2>/dev/null | cat; echo "/${PIPESTATUS[0]}")"
+    [[ "$got" == "$oas_want/${m#*:}" ]] || oasfail="$oasfail ${m%:*}"
+  done
+  if [[ -z "$oasfail" ]]; then ok "output printed before a stop is written out: stack overflow, bounds check, exit(), heap limit, return"
+  else bad "output before a stop" "lost or wrong status for:$oasfail"; fi
+else bad "output before a stop" "tests/native/output_at_stop.cap did not build: $(head -2 "$tmp/log" "$tmp/cc" 2>/dev/null)"; fi
 
 section "ranges: run-time checks proved unnecessary"
 for f in $(grep -l '^// expect-proved: ' "$ROOT"/tests/*/*.cap); do
@@ -1520,6 +1532,17 @@ PYEOF
     if [[ -z "$slfail" ]]; then ok "N5: statistics at exit with the heap at its limit, 2 MiB and 3 MiB (tests/native/stats_at_limit.cap)"
     else bad "N5 statistics at the heap limit" "$slfail"; fi
   else bad "N5 statistics at the heap limit" "tests/native/stats_at_limit.cap did not build"; fi
+  # What the program printed before a stop reaches a pipe, natively too, for every way of
+  # stopping (the stack limit's stop did not write it out), and all three channels agree.
+  if native_pair oasn "$ROOT/tests/native/output_at_stop.cap"; then
+    oasfail=""
+    for m in recursion:101 bounds:101 exit:7 heap:101 none:3; do
+      got="$(CAPSTAN_MAX_HEAP=4M "$tmp/oasn.n" ${m%:*} 2>/dev/null | cat; echo "/${PIPESTATUS[0]}")"
+      [[ "$got" == "$(printf 'audit: about to process request 42\npartial line')/${m#*:}" ]] && native_same oasn CAPSTAN_MAX_HEAP=4M -- ${m%:*} || oasfail="$oasfail ${m%:*}"
+    done
+    if [[ -z "$oasfail" ]]; then ok "native: output printed before a stop is written out (stack overflow, bounds check, exit(), heap limit, return), as the C build's"
+    else bad "native output before a stop" "lost, or differs from the C build, for:$oasfail"; fi
+  else bad "native output before a stop" "tests/native/output_at_stop.cap did not build"; fi
   # The collector's raw memory accesses are checked: confined to the checked accessors,
   # and planted collector bugs stop the program instead of corrupting memory.
   if out="$($PY "$ROOT/tests/native/checked_collector.py" "$ROOT" "$C" "$tmp/checked-collector" 2>&1)"; then
