@@ -80,3 +80,7 @@
   statement), takes `a[i]` as an argument only where `a` holds `args()` in the same function, and
   lists every other site (rv14 L1). The 13 sites it had already moved were rechecked: each was such
   a statement, so none lost a condition or a short circuit.
+- A new file is named by `renameat2(RENAME_NOREPLACE)` on Linux and `renameatx_np(RENAME_EXCL)` on
+  macOS, with a hard link only as the fallback, in all three runtimes (rv14 L3); on a file system
+  with neither (vfat, exfat or SMB without them) the write fails with `HOST_UNSUPPORTED` rather
+  than by a rename that could replace. `tests/fs/fs_ops.py --no-rename2` runs the fallback.

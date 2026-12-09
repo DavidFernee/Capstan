@@ -1303,6 +1303,33 @@ def _dir_write_temp(pdir, data, mode):
     return 0, tmp
 def _dir_lstat(pdir, name):
     return os.stat(name, dir_fd=pdir, follow_symlinks=False)
+def _fs_place_new(pdir, tmp, name):
+    # cap_fs_place_new: give the temporary tmp in pdir the name name, which must not exist, never
+    # replacing: renameat2(RENAME_NOREPLACE) on Linux, renameatx_np(RENAME_EXCL) on macOS; where
+    # the file system lacks it, a hard link; where it has no hard links, refused (EOPNOTSUPP). tmp
+    # is gone on return. Raises OSError.
+    import ctypes, errno as E
+    e = E.ENOSYS
+    try:
+        libc = ctypes.CDLL(None, use_errno=True)
+        p, q = os.fsencode(tmp), os.fsencode(name)
+        if sys.platform.startswith("linux") and hasattr(libc, "renameat2"):
+            if libc.renameat2(pdir, p, pdir, q, 1) == 0: return
+            e = ctypes.get_errno()
+        elif sys.platform == "darwin" and hasattr(libc, "renameatx_np"):
+            if libc.renameatx_np(pdir, p, pdir, q, 0x4) == 0: return
+            e = ctypes.get_errno()
+        if e in (E.EINVAL, E.ENOSYS, E.EOPNOTSUPP):
+            try:
+                os.link(tmp, name, src_dir_fd=pdir, dst_dir_fd=pdir, follow_symlinks=False)
+                e = 0
+            except OSError as x:
+                e = E.EOPNOTSUPP if x.errno in (E.EPERM, E.EOPNOTSUPP, E.ENOSYS) else x.errno
+            except NotImplementedError: e = E.EOPNOTSUPP
+    finally:
+        try: os.unlink(tmp, dir_fd=pdir)
+        except OSError: pass
+    if e: raise OSError(e, "place")
 def b_dir_write(d, rel, data):
     if _dir_live(d): return _dir_fail(d, _HE_INVALID_CAPABILITY)
     if not _fs_components_ok(rel, False): return _dir_fail(d, _HE_INVALID_ARGUMENT)
@@ -1322,17 +1349,15 @@ def b_dir_write(d, rel, data):
         except OSError as e: return _dir_fail(d, _fs_errno(e))
         err, tmp = _dir_write_temp(pdir, data, mode)
         if err: return _dir_fail(d, err)
-        # A file that was there is replaced; a new one is linked, which never replaces.
+        # A file that was there is replaced; a new one is placed by a rename that never replaces.
         try:
             if existed: os.rename(tmp, name, src_dir_fd=pdir, dst_dir_fd=pdir)
-            else: os.link(tmp, name, src_dir_fd=pdir, dst_dir_fd=pdir, follow_symlinks=False)
+            else: _fs_place_new(pdir, tmp, name)
         except OSError as e:
-            try: os.unlink(tmp, dir_fd=pdir)
-            except OSError: pass
+            if existed:
+                try: os.unlink(tmp, dir_fd=pdir)
+                except OSError: pass
             return _dir_fail(d, _fs_errno(e))
-        if not existed:
-            try: os.unlink(tmp, dir_fd=pdir)
-            except OSError: pass
         try: os.fsync(pdir)
         except OSError: return _dir_fail(d, _HE_PLATFORM)
         d.err = 0
@@ -1367,14 +1392,9 @@ def b_dir_create(d, rel, data):
         if exact: return _dir_fail(d, exact)
         err, tmp = _dir_write_temp(pdir, data, 0o644)
         if err: return _dir_fail(d, err)
-        # A link never replaces: the content is complete before the name appears.
-        failed = None
-        try: os.link(tmp, name, src_dir_fd=pdir, dst_dir_fd=pdir, follow_symlinks=False)
-        except OSError as e: failed = _fs_errno(e)
-        except NotImplementedError: failed = _HE_UNSUPPORTED
-        try: os.unlink(tmp, dir_fd=pdir)
-        except OSError: pass
-        if failed: return _dir_fail(d, failed)
+        # A rename that never replaces: the content is complete before the name appears.
+        try: _fs_place_new(pdir, tmp, name)
+        except OSError as e: return _dir_fail(d, _fs_errno(e))
         try: os.fsync(pdir)
         except OSError: return _dir_fail(d, _HE_PLATFORM)
         d.err = 0

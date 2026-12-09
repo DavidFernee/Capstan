@@ -3346,6 +3346,21 @@ int rt_dir_write_log(RtHost d, string rel, string data) { return rt_dir_write_as
 int rt_dir_write_json(RtHost d, string rel, string data) { return rt_dir_write_as(d, rel, data, "json"); }
 int rt_dir_write_c(RtHost d, string rel, string data) { return rt_dir_write_as(d, rel, data, "c h"); }
 
+// cap_fs_place_new: give the temporary tmp in pdir the name name, which must not exist, never
+// replacing an entry that appeared meanwhile: renameat2(RENAME_NOREPLACE) (316, flag 1); where the
+// file system lacks it, a hard link (265); where it has no hard links either, -95 (refused). tmp is
+// gone on return. 0 or a negative kernel result.
+int rt_fs_place_new(int pdir, string tmp, string name) {
+    int r = rt_sys_at2(316, pdir, tmp, pdir, name, 1);
+    if (r == 0) { return 0; }
+    if (r == -22 || r == -38 || r == -95) {
+        r = rt_sys_at2(265, pdir, tmp, pdir, name, 0);
+        if (r == -1 || r == -95 || r == -38) { r = -95; }
+    }
+    rt_sys_at1(263, pdir, tmp, 0);
+    return r;
+}
+
 int rt_dir_write(RtHost d, string rel, string data) {
     if (rt_dir_live(d) != 0) { return rt_dir_fail(d, -2); }
     if (!rt_fs_components_ok(rel, false)) { return rt_dir_fail(d, -1); }
@@ -3385,15 +3400,19 @@ int rt_dir_write(RtHost d, string rel, string data) {
         rt_close(pdir);
         return rt_dir_fail(d, err[0]);
     }
-    // cap_dir_write: a file that was there is replaced; a new one is linked, which never replaces.
+    // cap_dir_write: a file that was there is replaced; a new one is placed by a rename that never
+    // replaces (rt_fs_place_new).
     int moved = 0;
-    if (r == 0) { moved = rt_sys_at2(264, pdir, tmp, pdir, name, 0); } else { moved = rt_sys_at2(265, pdir, tmp, pdir, name, 0); }
+    if (r == 0) {
+        moved = rt_sys_at2(264, pdir, tmp, pdir, name, 0);
+        if (moved != 0) { rt_sys_at1(263, pdir, tmp, 0); }
+    } else {
+        moved = rt_fs_place_new(pdir, tmp, name);
+    }
     if (moved != 0) {
-        rt_sys_at1(263, pdir, tmp, 0);
         rt_close(pdir);
         return rt_dir_fail(d, rt_dir_errno(moved));
     }
-    if (r != 0) { rt_sys_at1(263, pdir, tmp, 0); }
     int synced = rt_sys_fsync(pdir);
     rt_close(pdir);
     if (synced != 0) { return rt_dir_fail(d, -16); }
@@ -3418,8 +3437,7 @@ int rt_dir_create(RtHost d, string rel, string data) {
         rt_close(pdir);
         return rt_dir_fail(d, err[0]);
     }
-    int linked = rt_sys_at2(265, pdir, tmp, pdir, rt_dir_name(rel), 0);
-    rt_sys_at1(263, pdir, tmp, 0);
+    int linked = rt_fs_place_new(pdir, tmp, rt_dir_name(rel));
     if (linked != 0) {
         rt_close(pdir);
         return rt_dir_fail(d, rt_dir_errno(linked));

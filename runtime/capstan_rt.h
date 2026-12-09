@@ -3037,6 +3037,39 @@ static int64_t cap_dir_write_temp(int pdir, CapStr *data, mode_t mode, char *tmp
 }
 #endif
 
+/* Give the fsynced temporary file tmp in pdir the name name, which must not exist: never
+   replacing an entry that appeared meanwhile (by that spelling or, on a folding volume, another).
+   Linux: renameat2(RENAME_NOREPLACE), which ext4, xfs, btrfs, tmpfs, f2fs, vfat, exfat and SMB
+   support; macOS: renameatx_np(RENAME_EXCL). Where the file system has neither, a hard link, which
+   never replaces either; where it has no hard links (vfat, exfat or SMB on an old kernel), the
+   operation is refused (-15) rather than done by a rename that could replace. tmp is gone on
+   return either way; the mode bits are the temporary file's. 0, or -1 and errno. */
+#if defined(__linux__) && !defined(SYS_renameat2) && defined(__x86_64__)
+#define SYS_renameat2 316
+#endif
+static int cap_fs_place_new(int pdir, const char *tmp, const char *name) {
+    int r = -1, e = ENOSYS;
+#if defined(CAP_FS_TEST_NO_RENAME2)
+    /* tests/fs/fs_ops.py: as on a file system without a rename that never replaces */
+#elif defined(__linux__) && defined(SYS_renameat2)
+    r = (int)syscall(SYS_renameat2, pdir, tmp, pdir, name, 1u /* RENAME_NOREPLACE */);
+    e = errno;
+    if (r == 0) return 0;
+#elif defined(__APPLE__) && defined(RENAME_EXCL)
+    r = renameatx_np(pdir, tmp, pdir, name, RENAME_EXCL);
+    e = errno;
+    if (r == 0) return 0;
+#endif
+    if (e == EINVAL || e == ENOSYS || e == EOPNOTSUPP || e == ENOTSUP) {
+        r = linkat(pdir, tmp, pdir, name, 0);
+        e = errno;
+        if (r != 0 && (e == EPERM || e == EOPNOTSUPP || e == ENOTSUP || e == ENOSYS)) e = EOPNOTSUPP;
+    }
+    (void)unlinkat(pdir, tmp, 0);
+    if (r != 0) { errno = e; return -1; }
+    return 0;
+}
+
 /* Replace (or, with the create right, create) the regular file rel beneath d
    with exactly data: written to a temporary file in the same directory,
    fsynced, renamed over the target, and the directory fsynced. Readers see the
@@ -3066,13 +3099,16 @@ static int64_t cap_dir_write(CapHost *d, CapStr *rel, CapStr *data) {
     char tmp[40];
     int64_t err = cap_dir_write_temp(pdir, data, mode, tmp);
     if (err) { close(pdir); return cap_dir_fail(d, err); }
-    /* A file that was there (by its exact name) is replaced; a new one is linked, which never
-       replaces, so no entry that appeared meanwhile under another spelling is overwritten. */
-    int moved = existed ? renameat(pdir, tmp, pdir, name) : linkat(pdir, tmp, pdir, name, 0);
-    if (moved != 0) {
-        int e = errno; unlinkat(pdir, tmp, 0); close(pdir); return cap_dir_fail(d, cap_dir_errno(e));
+    /* A file that was there (by its exact name) is replaced; a new one is placed by a rename that
+       never replaces (cap_fs_place_new), so no entry that appeared meanwhile, under this spelling
+       or another, is overwritten. */
+    if (existed) {
+        if (renameat(pdir, tmp, pdir, name) != 0) {
+            int e = errno; unlinkat(pdir, tmp, 0); close(pdir); return cap_dir_fail(d, cap_dir_errno(e));
+        }
+    } else if (cap_fs_place_new(pdir, tmp, name) != 0) {
+        int e = errno; close(pdir); return cap_dir_fail(d, cap_dir_errno(e));
     }
-    if (!existed) unlinkat(pdir, tmp, 0);
     int synced = fsync(pdir);
     close(pdir);
     if (synced != 0) return cap_dir_fail(d, CAP_HE_PLATFORM_FAILURE);
@@ -3127,7 +3163,7 @@ static int64_t cap_dir_write_c(CapHost *d, CapStr *rel, CapStr *data) { return c
 
 /* Create the regular file rel beneath d with exactly data, failing with
    EXISTS if anything is already there: the content is complete before the
-   name appears (link of a fsynced temporary, which never replaces). */
+   name appears (a fsynced temporary given the name by cap_fs_place_new, which never replaces). */
 static int64_t cap_dir_create(CapHost *d, CapStr *rel, CapStr *data) {
     if (cap_dir_live(d)) return cap_dir_fail(d, CAP_HE_INVALID_CAPABILITY);
     if (!(d->size & CAP_FS_CREATE)) return cap_dir_fail(d, CAP_HE_FS_DENIED);
@@ -3141,10 +3177,7 @@ static int64_t cap_dir_create(CapHost *d, CapStr *rel, CapStr *data) {
     char tmp[40];
     int64_t err = cap_dir_write_temp(pdir, data, 0644, tmp);
     if (err) { close(pdir); return cap_dir_fail(d, err); }
-    int linked = linkat(pdir, tmp, pdir, name, 0);
-    int e = errno;
-    unlinkat(pdir, tmp, 0);
-    if (linked != 0) { close(pdir); return cap_dir_fail(d, cap_dir_errno(e)); }
+    if (cap_fs_place_new(pdir, tmp, name) != 0) { int e = errno; close(pdir); return cap_dir_fail(d, cap_dir_errno(e)); }
     int synced = fsync(pdir);
     close(pdir);
     if (synced != 0) return cap_dir_fail(d, CAP_HE_PLATFORM_FAILURE);
