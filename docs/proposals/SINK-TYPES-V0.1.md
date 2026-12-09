@@ -62,6 +62,15 @@ with its encoders, joins only with itself, with literals, and with `int` and `bo
 the only thing its sinks accept. New instances needed: `CSource` (from `escape_c`), `JsonText`
 (from `escape_json` and `std/json`), `Arg` (one argument of `run()`).
 
+**The exception: CSV has no fixed text** ([SINK-TYPES-CSV-V0.1.md](SINK-TYPES-CSV-V0.1.md),
+decided 9 December 2026). For `Html` or `CSource` the fixed text is the grammar and the
+constructors fill holes in it. In CSV the grammar is two things, the comma and the line break, and
+a program that may write them may also write a field without quotes, a formula, or text next to a
+field. So `CsvText` no longer joins with literals: there are three types (`CsvField`, `CsvRow`,
+`CsvText`), each made only by its constructors (`escape_csv()` and `csv_int()`; `csv_row()` and
+`csv_row_of()`; rows and joins of them), `+` is not defined on a field, and the only literal that
+converts is `""`, the `CsvText` of no records. Interpolation follows: no CSV value stands in one.
+
 ### 3.3 `const` parameters (new)
 
 The literal-only rule is hard-coded today for five builtins. A library author cannot write it. A

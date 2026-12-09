@@ -1,8 +1,10 @@
 # CSV fields and rows v0.1: adjacency is not text
 
-**Status: design accepted by David on 9 December 2026 (19:40 AEDT, in conversation); the decisions are
-recorded in section 6. Nothing in this document is implemented yet.** It is stacked on
-`lane/language/sink-stack` (a89e9206) so that the stack is not delayed by it. Coordination issue:
+**Status: design accepted by David on 9 December 2026 (19:40 AEDT, in conversation), with the
+decisions recorded in section 6, and implemented as section 7 describes** (checker, C backend,
+native backend, stage 0, both runtimes, the migration tool, tests). Sections 1 to 5 are the design
+as it was reviewed; where they differ from sections 6 and 7, those govern. It is stacked on
+`lane/language/sink-stack` so that the stack is not delayed by it. Coordination issue:
 [#1033](https://github.com/DavidFernee/Capstan/issues/1033). It follows the sink types
 ([SINK-TYPES-V0.1.md](SINK-TYPES-V0.1.md), section 3.2) and uses the method of
 [CSOURCE-V0.2.md](CSOURCE-V0.2.md): where a spelling rule had ways round it, the rule moves into the type.
@@ -159,3 +161,47 @@ first draft on the fourth.
 
 Where sections 3 and 5 above say `csv_row_of()` is left out, or that the runtimes need no change,
 decisions 4 and 2 govern: `csv_row_of()` is part of v0.1 and `csv_int()` is a constructor.
+
+## 7. As implemented
+
+What the compiler does, where it differs from or adds to sections 2 to 5.
+
+- **Three types, one kind.** `CsvField` and `CsvRow` are `TY_CSV` with a name no declared type can
+  have (`compiler/ast.cap`); `CsvField`, `CsvRow` and `CsvText` are reserved type names, and
+  `csv_int`, `csv_row` and `csv_row_of` are builtin names (CWE-694). A `CsvRow` is assignable to
+  `CsvText` (and to `CsvText?`); nothing else converts in either direction.
+- **`+` and `+=`.** `+` takes `CsvText` and `CsvRow` operands, in any combination, and gives
+  `CsvText`. With a `CsvField` on either side, or with a `string` (fixed or computed, the empty
+  literal included), `Tainted`, a number, `Bytes` or another text type beside any CSV type, it is
+  refused. `+=` adds a `CsvText` or a `CsvRow` to a `CsvText`, and nothing to a `CsvRow` or a
+  `CsvField`. An interpolation is a join with fixed text, so no CSV value stands in one.
+- **Fixed text.** The one literal that converts is `""`, to `CsvText` (and `CsvText?`), wherever a
+  value meets the type. It must be the literal: a `const` holding `""`, a constant parameter and
+  `"" + ""` are refused, so the rule reads no values.
+- **`csv_row(f1, ..., fn)`**: at least one argument, each exactly a `CsvField`. The checker lowers
+  it to two operations no source text can name, `"CsvRow.end"("CsvRow.sep"("CsvRow.sep"(f1, f2),
+  f3))`, which both back ends compile as runtime calls (`cap_csv_sep`, `cap_csv_end` in
+  `runtime/capstan_rt.h`; `rt_csv_sep`, `rt_csv_end` in `lib/native/rt.cap`). This differs from
+  C4, which lowered to string concatenation: a `+` on fields would then exist in the checked
+  tree, and anything that checks a tree twice would have to be told it is allowed. Stage 0 has
+  `b_csv_row(*fields)`.
+- **`csv_row_of(List<CsvField>)` → `CsvRow?`** (decision 4) and **`csv_int(n)` → `CsvField`**
+  (decision 2) are runtime constructors in all three implementations. The runtimes stop
+  (CWE-682) if they are handed an empty field, which no checked program can produce.
+- **`join()`**: a `List<CsvRow>` with the literal `""` as separator gives `CsvText`. A
+  `List<CsvField>` is refused with a pointer to `csv_row_of()`, and a `List<CsvText>` is refused.
+- **No methods.** None of the three has `len()`, `at()` or `slice()` (a slice could cut a record
+  from its line break), none is compared, printed or passed to an escaper other than
+  `escape_log()`, and `bytes_of_text()` takes them, because no sink accepts `Bytes`.
+- **`tokens_apart()` is deleted**, and `token_call()` knows only the `CSource` constructors.
+  Nothing after the laundering marker of `compiler/checker.cap` changed; the Lean source pin
+  passes unchanged.
+- **Migration.** `python3 -I tools/migrate/csv_rows.py file.cap ...` rewrites
+  `escape_csv(a) + "," + escape_csv(b) + "\n"` (any number of fields, `"\n"` or `"\r\n"`) to
+  `csv_row(...)` and lists every other join beside `escape_csv()` for the hand.
+  `tools/inventory.cap` was migrated (its records now go through `csv_row_of()`).
+- **Tests.** `tests/accept/csv_rows.cap` (every intended form, each type through a helper, a
+  generic, a struct, a list, a map, an optional, an enum, a `Result`, an interface and a closure),
+  one `tests/reject/csv_*.cap` per refused route, and `tests/unit/csv_agree.py`, which holds the
+  C backend, stage 0 and the native backend to one model byte for byte and reads the result back
+  with a strict RFC 4180 reader.
