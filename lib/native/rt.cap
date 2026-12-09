@@ -690,6 +690,8 @@ int rt_class_at_least(int size) {
 // (the small size classes first, then the best fit in the large list). Splitting keeps freed
 // memory usable for objects of any size; taking the smallest block that fits keeps the large
 // ones whole for the large requests (a list's backing array) that only they can serve.
+const int RT_REFILL = 256;
+
 int rt_take_free(int size) {
     if (size <= RT_SMALL_BLOCK) {
         int head = rt_free_head(size);
@@ -713,6 +715,25 @@ int rt_take_free(int size) {
             // the class's bit outlived its list: clear it and look further
             rt_set_word(RT_D_CLASSES, rt_word(RT_D_CLASSES) & ~wrapping_shl(1, (c >>> 3) - 1));
             c += 8;
+        }
+        // No small block serves: take about RT_REFILL bytes from the large list at once
+        // and cut them into blocks of this size. The first is returned and the rest go on
+        // this size's list, where the allocator's fast path finds them, so the search of
+        // the large list is paid once for the group and not once for each block. The
+        // pieces are free blocks like any other: a request of another size can split one,
+        // and the next sweep joins those still free with their neighbours. If no large
+        // block holds the group, one block is taken as before.
+        int count = RT_REFILL / size;
+        if (count >= 2) {
+            int group = rt_take_fit(rt_data_base() + RT_D_FREE, size * count);
+            if (group != 0) {
+                // rt_take_fit leaves up to 16 spare bytes in the block; the first piece keeps them.
+                int first = rt_hword(group + 8) - size * (count - 1);
+                if (first < size) { rt_mem_fault("a corrupted block size", "CWE-787"); }
+                for (int k = count - 2; k >= 0; k -= 1) { rt_free_block(group + first + size * k, size); }
+                rt_set_hword(group + 8, first);
+                return group;
+            }
         }
     }
     return rt_take_fit(rt_data_base() + RT_D_FREE, size);
