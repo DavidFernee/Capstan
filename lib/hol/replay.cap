@@ -688,6 +688,25 @@ export List<string> fields(string line) {
     return out;
 }
 
+// Why a line is not in the one shape the checker reads; "" if it is. A line must be its fields
+// joined by single spaces: no space at either end, no two spaces together, and no control byte
+// (0 to 31) or DEL (127) anywhere. fields() drops empty fields, so without this check lines that
+// differ only in such spaces would be read as the same fields (a name with a space at either end
+// was read back without it). With it, a line that is read is exactly its fields joined by single
+// spaces, so two different lines never give the same fields, and every field, hence every name
+// the checker takes from a file, is non-empty with no space, control byte or DEL.
+string line_shape(string line) {
+    int n = line.len();
+    for (int i = 0; i < n; i += 1) {
+        int b = line.at(i);
+        if ((b >= 0 && b < 32) || b == 127) { return "a control byte or DEL in a line"; }
+        if (b == 32 && i == 0) { return "a line begins with a space"; }
+        if (b == 32 && i == n - 1) { return "a line ends with a space"; }
+        if (b == 32 && line.at(i + 1) == 32) { return "two spaces together in a line"; }
+    }
+    return "";
+}
+
 int to_int(string s) {
     if (s.len() == 0 || s.len() > 12) { return -1; }
     int n = 0;
@@ -915,9 +934,14 @@ string replay_lines(Replay rp, List<string> lines) {
     List<int> want_h = new List<int>();
     for (int li = 0; li < lines.len(); li += 1) {
         List<string> f = fields(lines[li]);
+        // a refusal is rejected whatever else it holds, with its own text as the reason
+        if (f.len() > 0 && f[0] == "!") { return at_line(li, lines[li]); }
+        // every other line must be in the one shape that reads back as itself, or it is rejected
+        string shape = line_shape(lines[li]);
+        if (shape.len() > 0) { return at_line(li, shape); }
+        // only the empty line has no fields now (a refused proof keeps its length with them)
         if (f.len() == 0) { continue; }
         string tag = f[0];
-        if (tag == "!") { return at_line(li, lines[li]); }
         if (tag == "T" || tag == "M") {
             if (f.len() < 4) { return at_line(li, "bad node"); }
             int id = to_int(f[1]);

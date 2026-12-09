@@ -155,11 +155,25 @@ Most such names made the checker reject the file, but a name with a space at eit
 back without it: the kernel's variables ` x` and `x` are different, the checker read both as `x`,
 and it accepted the proof of `( x = x) |- ( x = x)` as a proof of `(x = x) |- (x = x)`. What
 the checker accepted was still a theorem it had derived itself, but it was not the kernel's
-statement. No library uses such a name. The checker's reader is unchanged (it still drops empty
-fields), so this rests on the serialiser: the statement the checker compares with is the one the
-file states, and it is the serialiser that writes it from the kernel's theorem.
+statement. No library uses such a name.
 `lib/hol/replay_names_tests.cap` tries every kind of name with each such byte, and ordinary names
 of every kind as the control.
+
+**The checker's own reading of a line.** The serialiser's refusal is no longer what this rests on.
+The checker rejects any line that is not its fields joined by single spaces: one that begins or
+ends with a space, has two spaces together, or holds a control byte (0 to 31) or DEL (127)
+anywhere. An empty line is still skipped (a refused proof keeps its length with them), and a line
+whose first field is `!` is still rejected with its own text. The check is made once, where each
+line is first read (`line_shape` in `replay_lines`); `fields()` is unchanged. So the reading is
+one to one: a line the checker reads has at least one field, every field is non-empty and holds
+only bytes 33 to 126 and 128 to 255, and the line is exactly those fields joined by single spaces.
+Two different lines therefore never give the same fields, the same fields never come from two
+different lines, and every name the checker takes from a file is one such field, byte for byte.
+The file of the example above holds the line `M 2 v  x 1`, and the checker now rejects it itself,
+given lines written by hand that no serialiser has seen (the same test file, with a hand-written
+proof in the strict shape as the control). What this does not change: the statement the checker
+compares the final theorem with is still the one the file states, and it is the serialiser that
+writes it from the kernel's theorem.
 
 `tests/run.sh` switches logging on in a copy of `lib/hol` and replays the proofs of `T`,
 excluded middle (through the choice axiom), number induction (from the axiom of

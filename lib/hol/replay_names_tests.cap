@@ -273,3 +273,126 @@ test "a certificate name the format cannot carry is refused, and nothing is seal
         assert(replay_cert(c.rp, s.out, "") != "ok");
     } else { assert(false); }
 }
+
+// ---- the checker's own reading of a line -----------------------------------------------------
+//
+// The tests above show the serialiser refusing such names. These show that the checker does not
+// rest on that: fed lines written by hand, which no serialiser has seen, it rejects every line
+// that is not its fields joined by single spaces, so no two different lines are read alike.
+
+// x |- x by ASSUME, written by hand in the strict shape.
+List<string> hand_proof() {
+    List<string> l = new List<string>();
+    l.push("T 1 B bool");
+    l.push("M 1 v x 1");
+    l.push("S 1 6 0 0 1");
+    l.push("F 1");
+    l.push("C 1");
+    l.push("H 1");
+    return l;
+}
+
+// lines, with line k replaced by s
+List<string> with_line(List<string> lines, int k, string s) {
+    List<string> out = new List<string>();
+    for (int i = 0; i < lines.len(); i += 1) {
+        if (i == k) { out.push(s); } else { out.push(lines[i]); }
+    }
+    return out;
+}
+
+// The negative control: the hand-written proof is accepted as it stands, with empty lines among
+// its lines (a refused proof's placeholders), and with bytes from 128 up in a name.
+test "the checker accepts a hand-written proof in the strict shape" {
+    List<string> good = hand_proof();
+    assert(replay_check(good) == "ok");
+    List<string> gaps = new List<string>();
+    gaps.push("");
+    for (int i = 0; i < good.len(); i += 1) {
+        gaps.push(good[i]);
+        gaps.push("");
+    }
+    assert(replay_check(gaps) == "ok");
+    assert(replay_check(with_line(good, 1, "M 1 v " + char_str(128) + "x" + char_str(255) + " 1")) == "ok");
+    assert(replay_check(with_line(good, 1, "M 1 v !~ 1")) == "ok");
+}
+
+test "the checker rejects a line that is not its fields joined by single spaces" {
+    List<string> good = hand_proof();
+    int tried = 0;
+    for (int k = 0; k < good.len(); k += 1) {
+        string l = good[k];
+        string where = "line " + int_to_str(k + 1) + ": ";
+        assert(replay_check(with_line(good, k, " " + l)) == where + "a line begins with a space");
+        assert(replay_check(with_line(good, k, l + " ")) == where + "a line ends with a space");
+        tried += 2;
+        for (int i = 0; i < l.len(); i += 1) {
+            if (l.at(i) == 32) {
+                string a = l.slice(0, i);
+                string b = l.slice(i + 1, l.len());
+                // a space doubled, and a space replaced by a tab
+                assert(replay_check(with_line(good, k, a + "  " + b)) == where + "two spaces together in a line");
+                assert(replay_check(with_line(good, k, a + "\t" + b)) == where + "a control byte or DEL in a line");
+                tried += 2;
+            }
+        }
+        // every control byte and DEL, at the start, inside and at the end
+        for (int c = 0; c < 128; c += 1) {
+            if (c < 32 || c == 127) {
+                assert(replay_check(with_line(good, k, char_str(c) + l)) == where + "a control byte or DEL in a line");
+                assert(replay_check(with_line(good, k, l.slice(0, 1) + char_str(c) + l.slice(1, l.len()))) == where + "a control byte or DEL in a line");
+                assert(replay_check(with_line(good, k, l + char_str(c))) == where + "a control byte or DEL in a line");
+                tried += 3;
+            }
+        }
+    }
+    assert(tried == 6 * (2 + 99) + 2 * 15);
+    // a line of spaces only is no longer skipped
+    assert(replay_check(with_line(good, 3, " ")) == "line 4: a line begins with a space");
+    assert(replay_check(with_line(good, 3, "   ")) == "line 4: a line begins with a space");
+    List<string> extra = hand_proof();
+    extra.push("  ");
+    assert(replay_check(extra) == "line 7: a line begins with a space");
+    // a second line smuggled into one string
+    assert(replay_check(with_line(good, 4, "C 1\nH 1")) == "line 5: a control byte or DEL in a line");
+}
+
+// A refusal is rejected with its own text, whatever its shape.
+test "the checker still rejects a refusal line, whatever else it holds" {
+    List<string> good = hand_proof();
+    assert(replay_check(with_line(good, 0, "!")) == "line 1: !");
+    assert(replay_check(with_line(good, 0, "! refused: the variable [ x] cannot")) == "line 1: ! refused: the variable [ x] cannot");
+    assert(replay_check(with_line(good, 0, "! two  spaces and one at the end ")) == "line 1: ! two  spaces and one at the end ");
+    assert(replay_check(with_line(good, 0, " ! x")) != "ok");
+    assert(replay_check(with_line(good, 0, "!x")) != "ok");
+    List<string> last = hand_proof();
+    last.push("! at the end");
+    assert(replay_check(last) == "line 7: ! at the end");
+}
+
+// The case of pull request #1025, given to the checker directly: the kernel's theorem
+// `( x = x) |- ( x = x)`, written as the serialiser wrote it before it refused such names. The
+// variable " x" is the line `M 2 v  x 1`, which the checker used to read as `M 2 v x 1`, the
+// variable "x", and so accepted the file as a proof of `(x = x) |- (x = x)`.
+test "the checker itself rejects the line that was read back as another name" {
+    List<string> l = new List<string>();
+    l.push("T 1 B bool");
+    l.push("T 2 F 1 1");
+    l.push("T 3 F 1 2");
+    l.push("M 1 v x 1");
+    l.push("M 2 v  x 1");
+    l.push("M 3 p = 3");
+    l.push("M 4 o 3 2");
+    l.push("M 5 o 4 1");
+    l.push("S 1 6 0 0 5");
+    l.push("F 1");
+    l.push("C 5");
+    l.push("H 5");
+    assert(replay_check(l) == "line 5: two spaces together in a line");
+    // the control: with the name "x'" in its place, the same file is a proof and is accepted
+    assert(replay_check(with_line(l, 4, "M 2 v x' 1")) == "ok");
+    // and the other spellings of a space at either end of that name
+    assert(replay_check(with_line(l, 4, "M 2 v x  1")) == "line 5: two spaces together in a line");
+    assert(replay_check(with_line(l, 4, " M 2 v x' 1")) == "line 5: a line begins with a space");
+    assert(replay_check(with_line(l, 4, "M 2 v x' 1 ")) == "line 5: a line ends with a space");
+}
