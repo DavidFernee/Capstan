@@ -1205,6 +1205,18 @@ METHODS = {
 }
 
 
+def _uses_try(t):
+    """Whether a body applies postfix ? itself; a ? inside a closure belongs to the closure."""
+    if isinstance(t, tuple):
+        if t[:1] == ("closure",):
+            return False
+        if t[:2] == ("call", "_try"):
+            return True
+    if isinstance(t, (tuple, list)):
+        return any(_uses_try(c) for c in t)
+    return False
+
+
 class Gen:
     def __init__(self):
         self.enums = set()
@@ -1222,6 +1234,17 @@ class Gen:
         self.scopes.append(set(names))
         self.body(ind, stmts)
         self.scopes.pop()
+
+    def fn_body(self, ind, stmts, params):
+        """The body of a function or of a closure. Postfix ? returns from the innermost of
+        these: _try raises on Err, and the body that wrote the ? returns that Err."""
+        if _uses_try(stmts):
+            self.emit(ind, "try:")
+            self.scoped(ind + 1, stmts, params)
+            self.emit(ind, "except _Propagate as _p:")
+            self.emit(ind + 1, "return _p.err")
+        else:
+            self.scoped(ind, stmts, params)
 
     def fresh(self):
         self.tmp += 1
@@ -1314,17 +1337,19 @@ class Gen:
             caps = sorted(n for n in used if n in outer and n not in params)
             self.tmp += 1
             name = f"_clo{self.tmp}"
-            self.emit(self.cur_ind, f"def {name}({', '.join('u_' + p for p in caps + params)}):")
+            # Emitting the body's statements moves cur_ind; a second closure in the same
+            # statement must still be hoisted to this statement's level, not into this def.
+            ind = self.cur_ind
+            self.emit(ind, f"def {name}({', '.join('u_' + p for p in caps + params)}):")
             saved = self.scopes
             self.scopes = [set()]
             # In the compiled backends a closure body is its own function, where a captured
             # constant parameter is an ordinary value: print() encodes it there.
             self.in_closure = getattr(self, "in_closure", 0) + 1
-            self.scoped(self.cur_ind + 1, body, caps + params)
+            self.fn_body(ind + 1, body, caps + params)
             self.in_closure -= 1
-            if not body:
-                self.emit(self.cur_ind + 1, "pass")
             self.scopes = saved
+            self.cur_ind = ind
             bound = "".join(f"u_{c}, " for c in caps)
             return f"(lambda *_a, _f={name}, _c=({bound}): _f(*_c, *_a))"
         if k == "new":
@@ -1484,14 +1509,7 @@ class Gen:
         for d in decls:
             if d[0] == "fn":
                 self.emit(0, f"def fn_{d[1]}({', '.join('u_' + p for p in d[2])}):")
-                if "'_try'" in repr(d[3]):
-                    # The body uses ?: an Err raised by _try is this function's result.
-                    self.emit(1, "try:")
-                    self.scoped(2, d[3], d[2])
-                    self.emit(1, "except _Propagate as _p:")
-                    self.emit(2, "return _p.err")
-                else:
-                    self.scoped(1, d[3], d[2])
+                self.fn_body(1, d[3], d[2])
         for d in decls:   # after the functions, so constant initialisers may call them
             if d[0] == "const":
                 self.emit(0, f"u_{d[1]} = {self.e(d[2])}")
