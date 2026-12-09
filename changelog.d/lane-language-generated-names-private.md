@@ -22,3 +22,26 @@
 - The lexer decodes string, interpolated-string and HTML literals in linear time (800,000 bytes
   took 72 s; 2 MB now takes about 10 ms), and the checker's second decoding of an HTML literal
   likewise.
+- **A name is declared once in a program, generics included.** Two generic functions, structs or
+  enums of one name were accepted and the later one silently replaced the earlier, while the
+  visibility check looked at the first: a file could declare `export T unlock<T>(T x)` beside
+  another file's private `unlock<T>`, and its call, checked against its own declaration, ran the
+  private one. A second declaration of a top-level name is now an error wherever it is and
+  whatever it is (generic or not, a function beside a struct, an interface beside a struct, a
+  function named like a generic struct's `Struct__method`), as it already was for two
+  non-generic declarations. Top-level names are unique across the program; `private` limits who
+  may refer to a name, not who may declare it.
+- **Different function types are different types.** A function type's generated name left out
+  the HTML content category, so `fn(Html<Flow>) -> int`, `fn(Html<Phrasing>) -> int` and
+  `fn(Url) -> int` were one type, and with a struct named `Opt` so were `fn(Opt?, int) -> int` and
+  `fn(Opt, int?) -> int`. Generated names now spell `Html<Flow>` as `Html$Flow` and `Url` as
+  `Url` (this renames, in generated C, instances and function types over those types; two
+  instances such as `Box<Html<Flow>>` and `Box<Html<Phrasing>>` are no longer refused as sharing
+  a name), and a function type whose name is already held by a different type is
+  `error[CAP-CLOSURE]`, as a generic's instances already were.
+- **Builtin type names are reserved** for struct, enum, interface and type-parameter names
+  (`error[CWE-694]`): `string`, `List`, `Html`, `LogText`, `Grant`, `Opt`, `fn`, `to`, the host
+  handle types and the rest, taken from the checker's own type tables so a type added later is
+  covered. Such a declaration was accepted and unusable ("expected Html, found Html").
+- A policy refused because a closure of the function type it calls has an effect now says where
+  that closure is.

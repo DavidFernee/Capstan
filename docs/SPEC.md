@@ -55,6 +55,16 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   so a dependency could swap a check for its own (CWE-694). `run` is the one exception for now,
   because the native test harness and a few examples and tests use it as a function name; a
   replaced `run` can start nothing, but its launcher checks no longer apply.
+- No struct, enum, interface or type parameter may take a builtin type's name (`string`, `int`,
+  `List`, `Map`, `Grant`, `Tainted`, `Secret`, `Html`, `Url`, `LogText`, `CsvText`, the host
+  handle types, and `Opt`, `fn` and `to`, which generated names are spelled with):
+  `error[CWE-694]`. The compiler takes the list from its own type tables, so a builtin type added
+  later is reserved with it.
+- Top-level names are unique across the whole program: a struct, enum, interface, function,
+  constant or policy name may be declared once, generic or not, exported or private, in whichever
+  file. `private` limits who may refer to a name; it does not let another file declare the name
+  again. A second declaration is an error ("declared more than once"), so a name always means one
+  declaration, and a call can never be checked against one declaration and run another.
 - `sensitive struct Record { ... }`: fields of a sensitive struct can only be read or changed
   in protected functions, policies and tests, so every path to the data needs a grant (CWE-862).
   Values can be created and passed around anywhere.
@@ -316,7 +326,9 @@ As in V0.5-DESIGN.md section 7:
   its captures, and a call becomes a `match` that calls the closure's code. There are no code
   pointers, so every rule in this reference, both backends and the collector apply unchanged.
   The enum, its variants, the closures' functions and the dispatcher have generated names, which
-  no program can write. The enum has one more variant, which nothing builds; the dispatcher has
+  no program can write. Two different function types never share an enum (`fn(Html<Flow>) -> int`
+  and `fn(Url) -> int` are two types); if two would be spelled alike, the program is refused
+  (`error[CAP-CLOSURE]`). The enum has one more variant, which nothing builds; the dispatcher has
   no case for it, so a value of it would stop the program with CWE-617 (exit 101) on either
   backend at any optimisation level.
 
