@@ -8,6 +8,9 @@ format-agnostic write, and the cost is the compiler's code generator).
 **Revised** the same day, on David's decision: `c_escaped()`, a constructor from text that was
 already escaped, is removed (section 2.1); the emitter decodes each literal and gives the bytes
 to `c_string()` (decision S2-7 of SINK-TYPES-S2-FILE-CONTENTS.md).
+**Revised again** after an independent review: `c_string()` writes no comment delimiter (section
+2); two constructor results may not be joined with nothing between them (section 3, limit 3);
+the emitter's struct prefix is `St_`, not `S_` (section 3, limit 4).
 
 ## 1. What it is
 
@@ -37,7 +40,7 @@ text outside its token class, whatever it is given.
 |---|---|---|
 | `c_ident(prefix, name)` | one identifier, `prefix` followed by `name` | `prefix` is a string literal that the compiler reads: a letter, then letters, digits or underscores, ending in `_`, and not one of the seventeen prefixes that begin a C or C++ keyword with an inner underscore (`static_`, `thread_`, `typeof_`, `and_`, `not_`, `or_`, `xor_`, `co_`, `const_`, `contract_`, `dynamic_`, `reinterpret_`, `char8_`, `char16_`, `char32_`, `wchar_`, `atomic_`). `name` is a `string` of one or more bytes in `[A-Za-z0-9_]`, checked at run time |
 | `c_digits(n)` | the decimal digits of `n` | `n` is an `int` and must not be negative |
-| `c_string(t)` | one string literal, quotes included, holding the bytes of `t` | `t` is `string` or `Tainted`; any bytes at all. It refuses no input (only the runtime's limit on the length of a string applies) |
+| `c_string(t)` | one string literal, quotes included, holding the bytes of `t` | `t` is `string` or `Tainted`; any bytes at all. It refuses no input (only the runtime's limit on the length of a string applies). The token holds neither `*/` nor `/*` |
 
 The prefix list is every prefix, ending in an underscore, of a keyword of C11, C17 and C23, of
 C++ up to C++26 with its alternative spellings, and of the C++ transactional memory extension.
@@ -49,7 +52,7 @@ and two more, in compilers that implement the extension).
 Why each exists, and why in this form:
 
 - **`c_ident` takes the prefix.** The emitter never writes a source name bare: it writes `u_x`,
-  `fn_main`, `S_List__int`, `f_name`. Requiring the prefix makes that the only way, and it is what
+  `fn_main`, `St_List__int`, `f_name`. Requiring the prefix makes that the only way, and it is what
   makes the keyword question disappear: the result starts with a letter (so it is not a reserved
   identifier, C11 7.1.3) and has an underscore after its first character, and every C and C++
   keyword of that shape is excluded by the prefix check at compile time. So `name` needs only a
@@ -88,8 +91,32 @@ What is hazardous inside a string literal and how `c_string` handles it: `"` and
 escaped; `?` becomes `\?`, so no trigraph can form (`??/` is a backslash under `-trigraphs` and in
 ISO modes); every byte outside printable ASCII, including NUL, line breaks and all non-ASCII,
 becomes three octal digits, the longest octal escape C reads, so it cannot absorb a following
-digit (a hexadecimal escape would: `\x41` followed by `1` is one character); `*/`, `//` and `%`
-are inert in a literal. No escape that `c_string` writes depends on what follows it.
+digit (a hexadecimal escape would: `\x41` followed by `1` is one character); `//` and `%` are
+inert in a literal. No escape that `c_string` writes depends on what follows it.
+
+**Comments.** `*/` is inert in a literal only while the literal stands in code. The first
+versions wrote it as it stood, so fixed text `/* name: ` + `c_string(x)` + ` */` with `x` =
+`*/ return 42; /*` was a program that returned 42: inside a comment a quote means nothing, and
+the token's own bytes closed the comment. Now a `/` that follows `*` is written `\057` and a `*`
+that follows `/` is written `\052` (the test is on the bytes of the input, so `*/*` is
+`*\057\052`). The token therefore holds neither `*/` nor `/*`, whatever it is given: placed in a
+block comment it cannot close it, and it cannot open one there either (which `-Wcomment`
+reports, an error under `-Werror`) or in code read by a tool that does not know string
+literals. A line comment needs nothing more: the token holds no line break (they are octal), no
+backslash before a line break, and ends in a quote, so it cannot end `// ...` or splice the
+next line into it, and `??/` cannot form because every `?` is `\?`. What is covered is the
+token itself. Fixed text that puts a token after an unclosed quote, inside a character
+constant, or in the file name of `#include` (where C reads no escapes) is the programmer's own
+wrong C (limit 2). `tests/unit/csource_tokens.py` puts every token of its corpus inside block
+and line comments and requires the preprocessor to leave nothing behind.
+
+`escape_c()` is unchanged: it still writes `*/` as it stands. Its output is a `string` that no
+sink takes as C, and the lexer's stored text and both decoders (`lit_decode()` here,
+`lit_bytes()` in the native backend) are therefore untouched. So `c_string(lit_decode(s))` is
+no longer `"` + `s` + `"` for every stored text `s`: it is that except where `s` has a `/`
+after a `*` or a `*` after a `/`, which now appear in octal. The generated C of a program
+changes in exactly the string literals that hold `*/` or `/*` (and stays the same bytes at run
+time): in the compiler's own generated C that is the literals of its comment fragments.
 
 ### 2.1 Why there is no constructor from escaped text
 
@@ -110,8 +137,9 @@ rewritten by the checker to `c_escaped(escape_c(t))`. It is removed, for three r
    each byte in exactly one way, and `lit_decode()` reads exactly that language (a printable
    ASCII character other than `"`, `?` and `\` as itself; those three after a backslash; any
    other byte as a backslash and three octal digits, and only those bytes), so
-   `c_string(lit_decode(s))` is `"` + `s` + `"` for every text it accepts, and the generated C is
-   byte for byte what it was. Any other text is not something the lexer produced from any source
+   `c_string(lit_decode(s))` is `"` + `s` + `"` for every text it accepts that holds no `*/` or
+   `/*` (those two are written in octal since the review; see "Comments" in section 2), and the
+   generated C was byte for byte what it had been. Any other text is not something the lexer produced from any source
    file: the stored text of every `N_STR` node and every test name is the output of
    `escape_c()` (`lexer.cap`, the four places that make a `T_STR` token; `checker.cap`, the
    pieces of an `html"..."` literal) or the empty string. So it is reported as an internal
@@ -144,25 +172,41 @@ Limits, plainly:
    sensible. Data can still choose which fixed fragments are joined, in what order and how
    often (`if (x) { c += "("; }`, a `bool` in an interpolation, `c_op()`): a program that maps
    input to one-character fragments can spell anything, and that is the program's own doing.
-3. **One token each, when something separates them.** A join of two constructor results with
-   nothing between them is one token or none: `c_digits(1) + c_digits(2)` is `12`,
-   `c_digits(0) + c_digits(17)` is `017` (octal), `c_ident("u_", a) + c_digits(5)` is another
-   identifier, `c_digits(1) + c_ident("e_", "5")` is not a token at all. Digits after a name are
-   meant (`_t12`, `v_Some_0`); the rest are the emitter's to avoid, and it does: every
-   constructor result in `codegen.cap` has fixed text on both sides, or is the digit tail of a
-   name. The type does not check it. A separator rule (a join of two constructor results needs
-   fixed text between them) would be a rule about values the checker does not track, so it is
-   not proposed here.
+3. **One token each, and the checker keeps two results apart.** A join of two constructor
+   results with nothing between them is one token or none: `c_digits(0) + c_digits(17)` is
+   `017` (octal 15), two `c_ident()` results are one name, two `c_string()` results are one
+   literal, `c_digits(1) + c_ident("e_", "5")` is `1e_5`. So the checker refuses it
+   (`tokens_apart` in `compiler/checker.cap`, CWE-116). The rule, as a programmer reads it:
+   **in a join, two constructor results may not stand next to each other; fixed text, not
+   empty, must come between them.** A join is `+`, the right side of `+=`, and an
+   interpolation (two holes with nothing between them); grouping does not separate, and an
+   empty literal separates nothing. The digit tail of a name is written after fixed text
+   (`c_ident("v_", name) + "_" + c_digits(i)`, `"_t" + c_digits(n)`), which is how the emitter
+   already wrote every one: the compiler builds under the rule with no change to
+   `codegen.cap`. The same rule holds for `CsvText`: `escape_csv(a) + escape_csv(b)` is
+   `"a""b"`, one field holding `a"b`, and is refused.
+   What the rule does not see, plainly: like every text-type rule it looks at the expression
+   in front of it. A result kept in a variable, returned from a function, or stored in a list
+   and joined later (`c += c_digits(n)` after `c = c_digits(m)`; `join(parts, "")`) is not
+   seen, because nothing is tracked; and fixed text is trusted to separate (`c_digits(0) + "1"`
+   is the programmer's own `01`). Closing that needs the type to say how a value ends, which
+   is a larger design than this rule.
 4. **Lexical, not semantic.** `c_ident` returns one identifier that is not a keyword. It does not
    know what that identifier names in the C environment: `c_ident("INT64_", "MAX")`,
    `c_ident("cap_", "panic")` and `c_ident("EXIT_", "FAILURE")` are a macro of `<stdint.h>`, a
    function of the runtime and a macro of `<stdlib.h>`. Choosing a prefix that the runtime and the
-   headers leave free is the emitter's job, and one of the compiler's prefixes is not free: the
-   runtime includes `<sys/stat.h>`, whose macros begin with `S_`, so a Capstan struct named
-   `IFMT`, `IFDIR` or `IRUSR` (27 such names with glibc) becomes `S_IFMT`, a number, and the
-   generated C does not compile. That is older than this work (the prefixes are unchanged by it)
-   and is a failed build, not different code; it is listed in section 6. `u_` meets the BSD
-   typedefs (`u_char`, `u_long`), which a local or a parameter may shadow.
+   headers leave free is the emitter's job. One of its prefixes was not free: the runtime
+   includes `<sys/stat.h>`, whose macros begin with `S_` (a prefix POSIX reserves for that
+   header), so a Capstan struct named `IFMT`, `IFDIR` or `IRUSR` (about thirty such macros with glibc)
+   became `S_IFMT`, a number, and the generated C did not compile. Structs are now `St_Name`,
+   and `tests/unit/emitter_prefixes.py` holds the emitter to it on every machine the suite
+   runs on: it takes the prefixes from the `c_ident()` calls in `codegen.cap`, preprocesses
+   the runtime header with the C compiler, and requires that no macro begins with any of them
+   and that no other identifier of the headers begins with a prefix the emitter uses at file
+   scope. Two prefixes are used only where a system name cannot be met: `f_` names struct
+   members (glibc declares the member `f_handle` and the tag `f_owner_ex`, in other name
+   spaces), and `u_` names locals and parameters, which may shadow the BSD typedefs `u_char`,
+   `u_int` and `u_long` in the one function that declares them.
 5. **Each constructor can be wrong**, and the guarantee is conditional on each, by name (SINK-TYPES
    section 6.1). They are small and total, and the tests give each its hostile inputs on all three
    implementations.
@@ -259,7 +303,10 @@ compiler before the revision against the compiler after it, same input, identica
   middle and end of a name stops the program. `c_digits` at the edges of `int64`. The refused
   prefixes are derived from the keyword sets.
 - `tests/accept/csource.cap`: every position and every constructor's edge cases, the same bytes
-  from the C backend, the native backend and stage 0. `tests/reject/text_csource_*.cap` (49):
+  from the C backend, the native backend and stage 0. `tests/accept/csource_separated.cap`:
+  separated results, and `c_string()` inside a comment. `tests/reject/text_csource_adjacent_*.cap`
+  and `text_csv_adjacent_*.cap`: two constructor results with nothing between them.
+  `tests/reject/text_csource_*.cap` (49 others):
   every position refuses computed text; the prefix rules; no number hole; `escape_c()` output is
   not `CSource`; `c_escaped()` is not a function. `tests/runtime/csource_*.cap` (3): `c_ident`
   and `c_digits` stop on a hostile value.
@@ -272,10 +319,8 @@ compiler before the revision against the compiler after it, same input, identica
    the emitter would unwrap in about a hundred places for a case that is a compiler bug.
 3. `join(List<CSource>, fixed)` gives `CSource`. `CsvText` and `LogText` could have the same rule;
    this pull request does not add it.
-4. The emitter's `S_` prefix meets the macros of `<sys/stat.h>` (limit 4): `struct IFMT { int x; }`
-   compiles to C that the C compiler refuses. The cure is a prefix no header uses, which changes
-   every generated file, or a check in the compiler against the names the runtime's headers
-   define; neither is in this pull request.
+4. Answered by the review: the emitter's struct prefix is `St_` (limit 4), which changes every
+   generated file that names a struct.
 5. A program may declare `struct CSource` (or `Html`, `LogText`, `string`): the builtin type wins
    wherever the name is used as a type, so nothing reaches `CSource` that way, but the
    declaration is accepted and the diagnostics read "expected CSource, found CSource". Refusing
@@ -284,5 +329,6 @@ compiler before the revision against the compiler after it, same input, identica
 6. The generator runs up to twelve times for one compilation (section 4.1). Literals no longer
    pay for the discarded passes; names and numbers still do, and a collection pass that built no
    text at all would save more than this revision did.
-7. Should a join of two constructor results with no fixed text between them be refused (limit
-   3)? The emitter never writes one.
+7. Answered by the review: a join of two constructor results with no fixed text between them
+   is refused (limit 3). What remains open is the stronger property, across variables and
+   lists, which the type does not carry.

@@ -60,8 +60,10 @@ void gather(Gen g) {
 // a printable ASCII character other than a double quote, a question mark and a backslash as
 // itself; those three after a backslash; and any other byte as a backslash and three octal
 // digits. This reads exactly that language and nothing else, so it is the inverse of
-// escape_c(): c_string(lit_decode(s)) is "\"" + s + "\"", byte for byte, for every text it
-// accepts. C never sees the stored text: it sees what c_string() makes of the decoded bytes.
+// escape_c(). c_string(lit_decode(s)) is "\"" + s + "\"", byte for byte, for every text it
+// accepts that holds neither a slash after a star nor a star after a slash; those two
+// c_string() writes in octal, so that no literal can close or open a comment, and escape_c()
+// does not. C never sees the stored text: it sees what c_string() makes of the decoded bytes.
 //
 // Any other text (a bare quote, a backslash at the end, a short or out-of-range octal escape,
 // an octal escape for a character that stands for itself, a byte outside printable ASCII) is
@@ -168,7 +170,7 @@ export CSource ctype(Type t) {
     if (k == TY_INT) { return "int64_t"; }
     if (k == TY_BOOL) { return "bool"; }
     if (k == TY_STR || k == TY_TAINT || k == TY_SECRET || k == TY_HTML || k == TY_LOG || k == TY_CSV || k == TY_CSRC) { return "CapStr*"; }
-    if (k == TY_STRUCT) { return c_ident("S_", t.name) + "*"; }
+    if (k == TY_STRUCT) { return c_ident("St_", t.name) + "*"; }
     if (k == TY_ENUM) { return c_ident("E_", t.name) + "*"; }
     if (k == TY_LIST) {
         if (t.args[0].k == TY_BOOL) { return "CapBList*"; }
@@ -308,7 +310,7 @@ CSource gen_expr(Gen g, Node e) {
     if (k == N_CALL) { return gen_call(g, e); }
     if (k == N_NEW) {
         CSource t = fresh(g);
-        CSource sname = c_ident("S_", e.s);
+        CSource sname = c_ident("St_", e.s);
         List<CSource> parts = new List<CSource>();
         parts.push("({ " + sname + " *" + t + " = (" + sname + " *)cap_alloc(sizeof(" + sname + ")); ");
         for (int i = 0; i < e.kids.len(); i += 1) {
@@ -1067,7 +1069,7 @@ List<CSource> generate_pass(Checker c, List<Node> decls, bool test_mode, Rg r) {
     emit(g, "static const char *cap_file_names[] = {" + join(fnames, ", ") + "};");
     emit(g, "");
     for (int i2 = 0; i2 < decls.len(); i2 += 1) {
-        if (decls[i2].k == N_STRUCT) { emit(g, "typedef struct " + c_ident("S_", decls[i2].s) + " " + c_ident("S_", decls[i2].s) + ";"); }
+        if (decls[i2].k == N_STRUCT) { emit(g, "typedef struct " + c_ident("St_", decls[i2].s) + " " + c_ident("St_", decls[i2].s) + ";"); }
         if (decls[i2].k == N_ENUM) { emit(g, "typedef struct " + c_ident("E_", decls[i2].s) + " " + c_ident("E_", decls[i2].s) + ";"); }
     }
     for (int ie = 0; ie < decls.len(); ie += 1) {
@@ -1089,7 +1091,7 @@ List<CSource> generate_pass(Checker c, List<Node> decls, bool test_mode, Rg r) {
     for (int i3 = 0; i3 < decls.len(); i3 += 1) {
         Node d = decls[i3];
         if (d.k == N_STRUCT) {
-            emit(g, "struct " + c_ident("S_", d.s) + " {");
+            emit(g, "struct " + c_ident("St_", d.s) + " {");
             g.ind += 1;
             for (int j = 0; j < d.kids.len(); j += 1) {
                 emit(g, ctype(ty_of(d.kids[j])) + " " + c_ident("f_", d.kids[j].s) + ";");

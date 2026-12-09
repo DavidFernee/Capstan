@@ -18,6 +18,12 @@ write_c_file(). For each implementation:
              exactly the input bytes with exactly the input lengths, one record a token. A token
              that ended early, absorbed a following digit, formed a trigraph or left anything
              outside the literal fails to compile, changes a length or changes the record count.
+             The same tokens are then put inside block comments and line comments
+             (`/* name: TOKEN */`, `// name: TOKEN`, and with no space before the closing `*/`
+             or after the opening `/*`) in a unit that is preprocessed with -Wall -Wextra
+             -Werror: nothing but the declaration that follows the comments may be left, so no
+             token closes its comment, opens another or splices a line. No token holds `*/` or
+             `/*`.
   c_ident    names over [A-Za-z0-9_] (keywords, reserved spellings, digits first, long names)
              after each of five prefixes give prefix + name, which is no keyword of C11, C17,
              C23 or C++ and compiles as a variable name in each C dialect (and as C++ where a
@@ -30,7 +36,9 @@ write_c_file(). For each implementation:
              prefix of a keyword that ends in an underscore), not copied from the checker, and
              `capstanc check` must refuse each of them and accept near misses.
 
-A wrong model token is planted once, as a negative control: the C check must notice it.
+Wrong model tokens are planted as negative controls: a raw trigraph in the table of literals,
+and a literal that closes a comment and one that opens a comment in the comment unit; each
+check must notice.
 """
 import itertools
 import os
@@ -114,13 +122,15 @@ def fail(msg):
 
 def model_string(b):
     out = ['"']
+    prev = -1
     for c in b:
         if c in (0x22, 0x5C, 0x3F):
             out.append("\\" + chr(c))
-        elif 32 <= c < 127:
+        elif 32 <= c < 127 and not (c == 0x2F and prev == 0x2A) and not (c == 0x2A and prev == 0x2F):
             out.append(chr(c))
         else:
             out.append("\\%d%d%d" % (c >> 6, (c >> 3) & 7, c & 7))
+        prev = c
     out.append('"')
     return "".join(out).encode()
 
@@ -258,6 +268,27 @@ def c_check_strings(work, compilers, strings, tokens, label):
     return ok
 
 
+def c_check_comments(work, compilers, tokens, label):
+    """Each token inside a block comment and inside a line comment: nothing of it may act
+    outside the comment. The unit is preprocessed only, and all that may be left is `int ok;`:
+    a token that closed its comment leaves text behind, and one that opened a comment or spliced
+    a line is an error under -Wall -Werror (-Wcomment)."""
+    src = os.path.join(work, "comments.c")
+    with open(src, "wb") as f:
+        for t in tokens:
+            f.write(b"/* name: " + t + b" */\n// name: " + t + b"\n/* " + t + b"*/ /*" + t + b" */\n")
+        f.write(b"int ok;\n")
+    ok = True
+    for name, argv in compilers:
+        p = subprocess.run(argv + ["-E", "-P", src], capture_output=True)
+        if p.returncode != 0 or p.stdout.split() != [b"int", b"ok;"]:
+            ok = False
+            if label:
+                left = b" ".join(p.stdout.split())[:120]
+                fail("%s: under %s a token acts outside its comment: exit %d, left %r %s" % (label, name, p.returncode, left, p.stderr.decode("latin-1")[:200]))
+    return ok
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     full = "--full" in sys.argv
@@ -284,6 +315,8 @@ def main():
         for s, t in zip(strings, model):
             if not token.match(t):
                 fail("model token for %r is not one literal" % s[:40])
+            if b"*/" in t or b"/*" in t:
+                fail("model token for %r holds the end or the start of a comment" % s[:40])
         records = [("s", s.hex().encode()) for s in strings]
         for im in impls:
             code, err, data = im.run(work, records)
@@ -304,6 +337,14 @@ def main():
         planted[k] = b'"??/"'
         if compilers and c_check_strings(work, compilers, strings, planted, ""):
             fail("negative control: a literal holding a raw trigraph was not noticed")
+
+        # the same tokens inside comments: none closes its comment, opens one or splices a line
+        c_check_comments(work, compilers, model, "c_string in a comment")
+        # negative controls: a literal that closes its comment, and one that opens a comment
+        if compilers and c_check_comments(work, compilers, [b'"*/ int x; /*"'], ""):
+            fail("negative control: a literal that closes its comment was not noticed")
+        if compilers and c_check_comments(work, compilers, [b'"/*"'], ""):
+            fail("negative control: a literal that opens a comment inside a comment was not noticed")
 
         # ---- c_ident --------------------------------------------------------------------
         names = ident_names(r)

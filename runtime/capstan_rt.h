@@ -1304,16 +1304,21 @@ static CapStr *cap_c_digits(int64_t v, int64_t loc) {
    Escaping and quoting are one function, so there is no body without its quotes: a double
    quote and a backslash are escaped, a question mark is written \? (no trigraph can form),
    and every byte outside printable ASCII is three octal digits, which is the longest octal
-   escape C reads, so a digit that follows is never absorbed. It cannot fail on its input. */
+   escape C reads, so a digit that follows is never absorbed. A slash that follows a star and
+   a star that follows a slash are written in octal too, so the token holds neither the end
+   nor the start of a comment: placed inside a comment it cannot close it or nest one. It
+   cannot fail on its input. */
 static CapStr *cap_c_string(CapStr *t, int64_t loc) {
     if (!t) cap_panic("null string passed to c_string()", "CWE-476", loc);
     /* The exact size first: most literals need no escape, and four bytes for each byte would
        quadruple what the collector has to account for. */
     int64_t escapes = 0, octal = 0;
+    unsigned char prev = 0;
     for (int64_t i = 0; i < t->len; i++) {
         unsigned char c = (unsigned char)t->data[i];
         if (c == '\\' || c == '"' || c == '?') escapes++;
-        else if (c < 32 || c >= 127) octal++;
+        else if (c < 32 || c >= 127 || (c == '/' && prev == '*') || (c == '*' && prev == '/')) octal++;
+        prev = c;
     }
     /* the bound: at most four bytes for each byte, two quotes and the terminating NUL */
     (void)cap_rt_checked_string_bytes(t->len, 4, 3, loc);
@@ -1321,16 +1326,18 @@ static CapStr *cap_c_string(CapStr *t, int64_t loc) {
     CapStr *r = (CapStr *)cap_alloc_atomic(cap_rt_checked_string_bytes(n, 1, 1, loc));
     char *w = r->data;
     *w++ = '"';
+    prev = 0;
     for (int64_t i = 0; i < t->len; i++) {
         unsigned char c = (unsigned char)t->data[i];
         if (c == '\\' || c == '"' || c == '?') { *w++ = '\\'; *w++ = (char)c; }
-        else if (c >= 32 && c < 127) *w++ = (char)c;
+        else if (c >= 32 && c < 127 && !(c == '/' && prev == '*') && !(c == '*' && prev == '/')) *w++ = (char)c;
         else {
             *w++ = '\\';
             *w++ = (char)('0' + (c >> 6));
             *w++ = (char)('0' + ((c >> 3) & 7));
             *w++ = (char)('0' + (c & 7));
         }
+        prev = c;
     }
     *w++ = '"';
     *w = 0;

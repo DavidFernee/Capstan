@@ -295,6 +295,57 @@ bool text_joins(Checker c, Node part, int ctx_k) {
     return false;
 }
 
+// ---- one token each: constructor results are kept apart ---------------------------
+// A constructor of CSource returns one C token and escape_csv() one CSV field, and each is one
+// only while something separates it from the next: c_digits(0) + c_digits(17) is 017 (octal),
+// two c_ident() results are one name, and escape_csv(a) + escape_csv(b) is "a""b", one field
+// holding a"b. So in a join (`+`, the right side of `+=`, an interpolation) two constructor
+// results may not stand next to each other: fixed text, not empty, must come between them.
+// Like every text-type rule it looks at the expression in front of it: a result kept in a
+// variable, returned or stored and joined later is not seen (nothing is tracked).
+
+// Whether `e` is a call of a constructor of text type `kind` that returns one token or field.
+bool token_call(Checker c, Node e, int kind) {
+    if (e.k != N_CALL || c.fns.has(e.s)) { return false; }
+    if (kind == TY_CSRC) { return e.s == "c_ident" || e.s == "c_digits" || e.s == "c_string"; }
+    if (kind == TY_CSV) { return e.s == "escape_csv"; }
+    return false;
+}
+
+// The operand at the right end (`right`) or the left end of a join, passing over empty
+// literals, which separate nothing, and the to_text() an interpolation puts round each hole.
+Node join_edge(Node e, bool right, int depth) {
+    if (depth > 4000) { return e; }
+    if (e.k == N_CALL && e.s == "to_text" && e.kids.len() == 1) { return join_edge(e.kids[0], right, depth + 1); }
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
+        Node near = e.kids[0];
+        Node far = e.kids[1];
+        if (right) {
+            near = e.kids[1];
+            far = e.kids[0];
+        }
+        Node end = join_edge(near, right, depth + 1);
+        if (end.k == N_STR && end.s == "") { return join_edge(far, right, depth + 1); }
+        return end;
+    }
+    return e;
+}
+
+// The join `e` (a + b) of text type `kind`: false, with a diagnostic, when the operand that
+// ends a and the operand that begins b are both constructor results.
+bool tokens_apart(Checker c, Node e, int kind) {
+    if (kind != TY_CSRC && kind != TY_CSV) { return true; }
+    Node l = join_edge(e.kids[0], true, 0);
+    Node r = join_edge(e.kids[1], false, 0);
+    if (!token_call(c, l, kind) || !token_call(c, r, kind)) { return true; }
+    if (kind == TY_CSV) {
+        error_at(c.ctx, r, "CWE-116", "two escape_csv() results are joined with nothing between them, so they would read as one field (\"a\"\"b\" is the field a\"b); put the separator between them as fixed text");
+    } else {
+        error_at(c.ctx, r, "CWE-116", "the results of " + l.s + "() and " + r.s + "() are joined with nothing between them, so they would read as one C token or none (c_digits(0) + c_digits(17) is 017); put fixed text between them");
+    }
+    return false;
+}
+
 // The value expect_value() reports at: where LogText is wanted, the value itself (as before);
 // otherwise the statement.
 Node text_value(Node stmt, int kid, Type want) {
@@ -1882,6 +1933,7 @@ Type check_binary(Checker c, Node e) {
         for (int side = 0; side < 2 && e.kids.len() == 2; side += 1) {
             if (!text_joins(c, e.kids[side], ctx_k)) { return mk_type(TY_ERR); }
         }
+        if (e.kids.len() == 2 && !tokens_apart(c, e, ctx_k)) { return mk_type(TY_ERR); }
         return mk_type(ctx_k);
     }
     if (op == "+" && is_stringish(a) && is_stringish(b)) {

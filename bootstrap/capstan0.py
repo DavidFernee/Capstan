@@ -1123,13 +1123,16 @@ def b_c_digits(v):
     if v < 0: _panic("c_digits() of a negative number", "CWE-94")
     return str(v)
 def b_c_string(t):
-    # one string literal, quotes included, from any bytes: escaping and quoting in one place
+    # one string literal, quotes included, from any bytes: escaping and quoting in one place;
+    # a slash after a star and a star after a slash go in octal, so no comment ends or starts
     o = ['"']
+    prev = ""
     for ch in t:
         c = ord(ch)
         if ch == "\\" or ch == '"' or ch == "?": o.append("\\" + ch)
-        elif 32 <= c < 127: o.append(ch)
+        elif 32 <= c < 127 and not (ch == "/" and prev == "*") and not (ch == "*" and prev == "/"): o.append(ch)
         else: o.append("\\%d%d%d" % (c >> 6, (c >> 3) & 7, c & 7))
+        prev = ch
     o.append('"')
     return "".join(o)
 def b_escape_html(t):
