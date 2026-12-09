@@ -1238,6 +1238,65 @@ expect_reject() {   # dir label
 section "reject: vulnerabilities rejected at compile time"; expect_reject reject
 section "diagnostics: ordinary errors"; expect_reject diagnostics
 
+section "policy witnesses: the compiler's evaluation of denial tests agrees with the built tests (CWE-863)"
+# A release build is refused unless the compiler has itself evaluated an assert_denied for every
+# policy and found it denied (compiler/checker.cap, "witnesses of refusal"). The guarantee rests
+# on that evaluation agreeing with the program, so each verdict is compared with the test
+# program built from the same file: where the compiler finds every assert_denied denied, every
+# test passes; where it finds one granted, that test fails when run.
+f="$ROOT/tests/accept/policy_witness.cap"
+if "$C" check --release "$f" >"$tmp/log" 2>&1 && "$C" test -o "$tmp/pw.c" "$f" >>"$tmp/log" 2>&1 && "$CC" $CFLAGS "$tmp/pw.c" -o "$tmp/pw" \
+   && "$tmp/pw" >"$tmp/pwout" 2>&1 && grep -q "^7 test(s), 0 failed" "$tmp/pwout"; then ok "accept/policy_witness.cap: every denial the compiler found is a test that passes"
+else bad "policy witnesses (denied)" "$(tail -3 "$tmp/log" "$tmp/pwout" 2>/dev/null | tr '\n' ' ')"; fi
+for f in "$ROOT"/tests/reject/witness_granted_*.cap; do
+  n="reject/$(basename "$f")"
+  out="$("$C" check "$f" 2>&1)"; code=$?
+  if [[ $code -ne 0 ]] || ! grep -qF "warning[CWE-863]: this assert_denied fails" <<<"$out"; then bad "$n" "without --release the failing denial should be a warning: $(head -1 <<<"$out")"; continue; fi
+  if ! "$C" test -o "$tmp/wg.c" "$f" >"$tmp/log" 2>&1 || ! "$CC" $CFLAGS "$tmp/wg.c" -o "$tmp/wg"; then bad "$n" "test program did not build: $(head -1 "$tmp/log")"; continue; fi
+  out="$("$tmp/wg" 2>/dev/null)"; code=$?
+  if [[ $code -eq 1 ]] && grep -q "FAIL  denied" <<<"$out"; then ok "$n  (the compiler finds the request granted; the built test fails)"
+  else bad "$n" "the compiler says this assert_denied fails, but the built test gave exit $code: $(tail -1 <<<"$out")"; fi
+done
+# Not being able to tell is not acceptance: refused with --release (the reject section), a
+# warning without it, and an error again under --strict.
+for f in "$ROOT"/tests/reject/witness_unevaluated_*.cap; do
+  n="reject/$(basename "$f")"
+  out="$("$C" check "$f" 2>&1)"; code=$?
+  "$C" check --strict "$f" >/dev/null 2>&1; strict=$?
+  if [[ $code -eq 0 && $strict -eq 1 ]] && grep -qF "warning[CWE-863]: policy 'CanRead' is not shown to refuse a request" <<<"$out"; then ok "$n  (a warning without --release, an error with --strict)"
+  else bad "$n" "exit $code, --strict exit $strict: $(head -1 <<<"$out")"; fi
+done
+# Deciding whether a policy can refuse takes bounded time, and running out of budget is an
+# error, never acceptance. A chain of 40 bool locals, each used twice by the next, took time
+# doubling with each local (26 s for 24) while every use re-read its definition; each case here
+# must be decided within 10 s (about 0.01 s is usual, 0.3 s for the one that uses up the budget).
+if out="$($PY - "$C" "$tmp/chain.cap" <<'PYEOF' 2>&1
+import subprocess, sys
+capstanc, path = sys.argv[1], sys.argv[2]
+n = 40
+head = "struct User { int id; }\n"
+tail = 'test "denied" { assert_denied P(new User{id: 2}); }\nint main() { return 0; }\n'
+chain = "".join("    bool a%d = a%d || a%d;\n" % (i, i - 1, i - 1) for i in range(1, n + 1))
+calls = "bool f0(User u) { return false; }\n" + "".join("bool f%d(User u) { return f%d(u) || f%d(u); }\n" % (i, i - 1, i - 1) for i in range(1, n + 1))
+cases = [
+    ("a chain of bool locals that can refuse", head + "policy P(User u) {\n    bool a0 = u.id == 1;\n" + chain + "    return a%d;\n}\n" % n + tail, 0, None),
+    ("a chain of bool locals that cannot refuse", head + "policy P(User u) {\n    bool a0 = u.id == u.id;\n" + chain + "    return a%d;\n}\n" % n + tail, 1, "grants every request whatever its arguments"),
+    ("a chain of calls that doubles at each level", head + calls + "policy P(User u) { return f%d(u) || u.id == 1; }\n" % n + tail, 1, "is too complex to show it can refuse"),
+]
+for name, source, want_code, want_text in cases:
+    for flags in ([], ["--release"]):
+        with open(path, "w") as fh:
+            fh.write(source)
+        try:
+            r = subprocess.run([capstanc, "check"] + flags + [path], capture_output=True, text=True, timeout=10)
+        except subprocess.TimeoutExpired:
+            sys.exit("%s %s: not decided within 10 s" % (name, " ".join(flags)))
+        text = r.stdout + r.stderr
+        if r.returncode != want_code or (want_text is not None and want_text not in text):
+            sys.exit("%s %s: exit %d, expected %d%s: %s" % (name, " ".join(flags), r.returncode, want_code, " and '%s'" % want_text if want_text else "", text[:300]))
+PYEOF
+)"; then ok "policies with 40 chained locals or calls are decided or refused within 10 s"; else bad "policy analysis budget" "$out"; fi
+
 section "recovery: every independent syntax error reported in one run"
 for f in "$ROOT"/tests/recovery/*.cap; do
   n="recovery/$(basename "$f")"
@@ -1872,6 +1931,9 @@ section "fuzz"
 DIFF_N=60; MUT_N=3000; (( FULL )) && { DIFF_N=1000; MUT_N=50000; }
 if out="$($PY "$ROOT/tests/fuzz/gen.py" $DIFF_N "${FUZZ_SEED:-$RANDOM}" 2>&1)"; then ok "$out"; else bad "differential fuzz" "$out"; fi
 if out="$($PY "$ROOT/tests/fuzz/mutate.py" $MUT_N "${FUZZ_SEED:-$RANDOM}" 2>&1)"; then ok "$out"; else bad "mutation fuzz" "$out"; fi
+# Policy witnesses (CWE-863): the compiler's own evaluation of assert_denied against the built tests.
+WIT_N=5; (( FULL )) && WIT_N=200
+if out="$($PY "$ROOT/tests/fuzz/witness.py" $WIT_N "${FUZZ_SEED:-$RANDOM}" 2>&1)"; then ok "$out"; else bad "witness fuzz" "$out"; fi
 
 section "sanitizers"
 "$C" build -o "$tmp/ref.c" $SRCF    # reference output for this checkout's paths

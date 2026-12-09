@@ -3496,175 +3496,6 @@ bool trivially_permits(Node body) {
     return v.k == N_BOOL && v.n == 1;
 }
 
-// ---- policies that cannot refuse (CWE-863) ---------------------------------------
-// A policy is a Boolean function of its arguments. If every assignment of truth values to
-// the comparisons it makes leads to `true`, it grants every request whatever the arguments,
-// however many parameters it mentions: `u.id == u.id || d.owner == d.owner`, `a < b || a >= b`,
-// `owner || !owner`. Comparisons are atoms, normalised so that `!=`, `>=`, `>` and `<=` are
-// written with `==` and `<`; a comparison of an expression with itself is a constant. Bodies
-// made of `return e;`, `if`/`else` whose branches return, and `bool` locals are decided; any
-// other body is left to the tests (assert_denied) and to #942's access blocks.
-
-bool comparison_op(string op) {
-    return op == "==" || op == "!=" || op == "<" || op == "<=" || op == ">" || op == ">=";
-}
-
-struct PolicyLogic {
-    Map<int> atoms;          // atom key -> bit index
-    Map<Node> locals;        // bool local name -> its initialiser
-    bool unsupported;
-}
-
-string logic_key(Node e) {
-    if (e.k == N_VAR) { return "v:" + e.s; }
-    if (e.k == N_INT) { return "i:" + int_to_str(e.n); }
-    if (e.k == N_STR) { return "s:" + int_to_str(e.s.len()) + ":" + e.s; }
-    if (e.k == N_BOOL) { return "b:" + int_to_str(e.n); }
-    string out = "(" + int_to_str(e.k) + ":" + int_to_str(e.s.len()) + ":" + e.s;
-    for (int i = 0; i < e.kids.len(); i += 1) { out = out + " " + logic_key(e.kids[i]); }
-    return out + ")";
-}
-
-// Value of a comparison of an expression with itself: 1 or 0; -1 when not such a comparison.
-int self_comparison(Node e) {
-    if (e.k != N_BIN || e.kids.len() != 2 || !comparison_op(e.s)) { return -1; }
-    if (logic_key(e.kids[0]) != logic_key(e.kids[1])) { return -1; }
-    if (e.s == "==" || e.s == "<=" || e.s == ">=") { return 1; }
-    return 0;
-}
-
-// Byte-wise order on keys, so `a == b` and `b == a` are the same atom.
-bool text_before(string a, string b) {
-    int n = a.len();
-    if (b.len() < n) { n = b.len(); }
-    for (int i = 0; i < n; i += 1) {
-        if (a.at(i) != b.at(i)) { return a.at(i) < b.at(i); }
-    }
-    return a.len() < b.len();
-}
-
-// The canonical atom for a comparison, and whether the comparison is its negation.
-string atom_of(Node e) {
-    string a = logic_key(e.kids[0]);
-    string b = logic_key(e.kids[1]);
-    if (e.s == "==" || e.s == "!=") {
-        if (text_before(b, a)) { return "eq " + b + " " + a; }
-        return "eq " + a + " " + b;
-    }
-    if (e.s == "<" || e.s == ">=") { return "lt " + a + " " + b; }
-    return "lt " + b + " " + a;
-}
-
-bool atom_negated(Node e) {
-    return e.s == "!=" || e.s == ">=" || e.s == "<=";
-}
-
-void logic_atom(PolicyLogic l, string key) {
-    if (!l.atoms.has(key)) { l.atoms.set(key, l.atoms.keys().len()); }
-}
-
-// First pass: collect the atoms of an expression.
-void logic_collect(PolicyLogic l, Node e, int depth) {
-    if (depth > 64) { l.unsupported = true; return; }
-    if (e.k == N_BOOL) { return; }
-    if (e.k == N_NOT) { logic_collect(l, e.kids[0], depth + 1); return; }
-    if (e.k == N_BIN && (e.s == "&&" || e.s == "||")) {
-        logic_collect(l, e.kids[0], depth + 1);
-        logic_collect(l, e.kids[1], depth + 1);
-        return;
-    }
-    if (e.k == N_VAR) {
-        if (let init = l.locals.get(e.s)) { logic_collect(l, init, depth + 1); return; }
-    }
-    if (self_comparison(e) >= 0) { return; }
-    if (e.k == N_BIN && comparison_op(e.s)) { logic_atom(l, atom_of(e)); return; }
-    logic_atom(l, "x " + logic_key(e));
-}
-
-int logic_value(PolicyLogic l, Node e, int mask, int depth) {
-    if (depth > 64) { return -1; }
-    if (e.k == N_BOOL) { return e.n; }
-    if (e.k == N_NOT) {
-        int v = logic_value(l, e.kids[0], mask, depth + 1);
-        if (v < 0) { return -1; }
-        return 1 - v;
-    }
-    if (e.k == N_BIN && (e.s == "&&" || e.s == "||")) {
-        int a = logic_value(l, e.kids[0], mask, depth + 1);
-        int b = logic_value(l, e.kids[1], mask, depth + 1);
-        if (a < 0 || b < 0) { return -1; }
-        if (e.s == "&&") { return a * b; }
-        if (a + b > 0) { return 1; }
-        return 0;
-    }
-    if (e.k == N_VAR) {
-        if (let init = l.locals.get(e.s)) { return logic_value(l, init, mask, depth + 1); }
-    }
-    int fixed = self_comparison(e);
-    if (fixed >= 0) { return fixed; }
-    string key = "x " + logic_key(e);
-    bool negated = false;
-    if (e.k == N_BIN && comparison_op(e.s)) {
-        key = atom_of(e);
-        negated = atom_negated(e);
-    }
-    if (let bit = l.atoms.get(key)) {
-        int v = (mask >> bit) & 1;
-        if (negated) { return 1 - v; }
-        return v;
-    }
-    return -1;
-}
-
-// Walk the statements from index i; collect atoms (mask < 0) or evaluate (mask >= 0).
-// Returns the decision, or -1 when the body is outside the decided fragment.
-int logic_stmts(PolicyLogic l, List<Node> stmts, int i, int mask) {
-    if (i >= stmts.len()) { l.unsupported = true; return -1; }
-    Node st = stmts[i];
-    if (st.k == N_RETURN && st.kids.len() == 1) {
-        if (mask < 0) { logic_collect(l, st.kids[0], 0); return -1; }
-        return logic_value(l, st.kids[0], mask, 0);
-    }
-    if (st.k == N_DECL && ty_of(st).k == TY_BOOL && st.kids.len() == 1) {
-        l.locals.set(st.s, st.kids[0]);
-        return logic_stmts(l, stmts, i + 1, mask);
-    }
-    if (st.k == N_BLOCK && i == stmts.len() - 1) { return logic_stmts(l, st.kids, 0, mask); }
-    if (st.k == N_IF && st.n == 0 && st.kids.len() >= 2) {
-        Node thn = st.kids[1];
-        if (!always_returns(thn)) { l.unsupported = true; return -1; }
-        if (st.kids.len() > 2 && !always_returns(st.kids[2])) { l.unsupported = true; return -1; }
-        if (mask < 0) {
-            logic_collect(l, st.kids[0], 0);
-            logic_stmts(l, thn.kids, 0, mask);
-            if (st.kids.len() > 2) { logic_stmts(l, st.kids[2].kids, 0, mask); }
-            else { logic_stmts(l, stmts, i + 1, mask); }
-            return -1;
-        }
-        int cv = logic_value(l, st.kids[0], mask, 0);
-        if (cv < 0) { return -1; }
-        if (cv == 1) { return logic_stmts(l, thn.kids, 0, mask); }
-        if (st.kids.len() > 2) { return logic_stmts(l, st.kids[2].kids, 0, mask); }
-        return logic_stmts(l, stmts, i + 1, mask);
-    }
-    l.unsupported = true;
-    return -1;
-}
-
-// True when the policy's body is decided and grants under every assignment of its atoms.
-bool policy_cannot_refuse(Node body) {
-    PolicyLogic l = new PolicyLogic{atoms: new Map<int>(), locals: new Map<Node>(), unsupported: false};
-    logic_stmts(l, body.kids, 0, -1);
-    if (l.unsupported || l.atoms.keys().len() > 12) { return false; }
-    int n = l.atoms.keys().len();
-    for (int mask = 0; mask < (1 << n); mask += 1) {
-        PolicyLogic run = new PolicyLogic{atoms: l.atoms, locals: new Map<Node>(), unsupported: false};
-        int v = logic_stmts(run, body.kids, 0, mask);
-        if (v != 1 || run.unsupported) { return false; }
-    }
-    return true;
-}
-
 void check_policy(Checker c, Node p) {
     Node body = p.kids[p.n];
     bool is_public = p.s2 == "public";
@@ -3690,15 +3521,601 @@ void check_policy(Checker c, Node p) {
     if (trivially_permits(body) && !is_public) {
         error_at(c.ctx, p, "CWE-862", "policy '" + p.s + "' permits every request; declare it 'public policy' if that is intended");
     }
-    else if (!is_public && policy_cannot_refuse(body)) {
-        error_at(c.ctx, p, "CWE-863", "policy '" + p.s + "' grants every request whatever its arguments: its decision is true for every outcome of the comparisons it makes (a value compared with itself, or a condition joined to its opposite); declare it 'public policy' if that is intended");
-    }
     if (compares_string_literal(body)) {
         warn_at(c.ctx, p, "CAP-ROLE", "policy '" + p.s + "' compares against a string literal; use an enum for roles so a typo cannot fail open");
     }
     if (!always_returns(body)) {
         error_at(c.ctx, p, "", "policy '" + p.s + "' must return a decision on every path (default deny)");
     }
+}
+
+// ---- policies that cannot refuse (CWE-863) ---------------------------------------
+// A policy must be able to refuse. Whether it can is undecidable in general, so no analysis
+// of its text can be the guarantee. The sound rule is a witness: `assert_denied P(args)`
+// passes only if P refuses the request `args`, and one request refused is exactly "P can
+// refuse". A test that exists is not a test that passes, so the compiler runs the denial tests
+// itself, here, while checking: a release build (any command with --release) is refused
+// unless, for every policy that is not `public`, at least one `assert_denied` was evaluated
+// and found denied, and no `assert_denied` that was evaluated was found granted. Nothing
+// outside the compiler takes part: there is no step to skip, no test program to forget to run
+// and no flag that turns it off.
+//
+// The evaluator (wit_*) runs each test's statements in order, up to the first assertion that
+// fails or statement it cannot evaluate (a failed assertion ends a test at run time, too). It
+// evaluates a deliberately small, deterministic part of the language: int, bool and string
+// literals and constants; struct, enum, optional and list values; fields, indexing, `len`,
+// `push`; checked `+ - * / %`; comparisons, `!`, `&&`, `||`; locals and assignment; `if`,
+// `if (let ...)`, `while`, `for`, `match`, `return`, `break`, `continue`; calls to the
+// program's own unprotected functions and methods; and `authorize` and the two policy
+// assertions. Everything else (builtins, which may read the world; maps; text operations, whose
+// results depend on a literal's encoding; arithmetic that would stop the program; anything over
+// the step or depth budget) stops the evaluation with the reason, and what was not evaluated
+// is never counted as a witness: not being able to tell is not acceptance.
+//
+// A policy with no witness is then run by the same evaluator on symbolic arguments
+// (policy_logic), once for every outcome of the comparisons it makes on them, to give an
+// earlier and clearer error in every build when it can be shown never to refuse. Two symbolic
+// operands form one variable: equal or not, and for ints less, equal or greater, so `a <= b ||
+// b <= a` and `a == b || a < b || a > b` are seen to cover every case; a value compared with
+// itself is equal; any other symbolic bool is a variable of its own. Constants, locals, loops
+// and calls are simply evaluated. If every outcome returns true the policy cannot refuse
+// (POL_CANNOT_REFUSE). An outcome that returns false, or that the evaluator cannot follow,
+// leaves the question open (POL_UNKNOWN). Too many outcomes or steps is POL_TOO_COMPLEX,
+// which is an error: running out of budget never counts as acceptance.
+
+const int POL_UNKNOWN = 0;
+const int POL_CANNOT_REFUSE = 1;
+const int POL_TOO_COMPLEX = 2;
+const int LOGIC_MAX_OUTCOMES = 65536;
+const int LOGIC_MAX_STEPS = 1000000;
+const int LOGIC_MAX_LOOP = 64;      // turns of one loop on symbolic arguments
+
+const int WV_BAD = 0;      // evaluation has stopped
+const int WV_INT = 1;
+const int WV_BOOL = 2;
+const int WV_STR = 3;      // s: the literal as the lexer encodes it (one spelling per value); n: byte length
+const int WV_NONE = 4;
+const int WV_STRUCT = 5;   // names and items: the fields
+const int WV_ENUM = 6;     // s: the variant; items: its payload
+const int WV_LIST = 7;
+const int WV_GRANT = 8;
+const int WV_SYM = 9;      // s: a spelling of a value that depends on a policy's arguments
+
+const int WIT_MAX_STEPS = 200000;   // per test, and per outcome
+const int WIT_MAX_DEPTH = 48;       // calls in progress
+const int WIT_MAX_NEST = 1200;      // expressions and statements in progress, calls included
+const int WIT_MAX_KEY = 2000;       // bytes in the spelling of a symbolic value
+const int WIT_I64_MAX = 9223372036854775807;
+const int WIT_I64_MIN = -9223372036854775807 - 1;
+const int WIT_MUL_SAFE = 3037000499;   // |a|, |b| <= this: a * b fits in 64 bits
+
+const int WF_NEXT = 0;
+const int WF_RETURN = 1;
+const int WF_BREAK = 2;
+const int WF_CONTINUE = 3;
+
+struct WVal {
+    int k;
+    int n;
+    string s;
+    List<WVal> items;
+    List<string> names;
+}
+
+struct Wit {
+    Checker c;
+    List<string> names;      // the locals in scope, innermost last
+    List<WVal> vals;
+    int steps;
+    int depth;
+    int nest;
+    string why;              // why evaluation stopped; "" while it has not
+    bool over;               // it stopped because the step budget ran out
+    int flow;
+    WVal ret;
+    Map<int> denied;         // policy -> number of assert_denied evaluated and found denied
+    Map<string> unshown;     // policy -> why an assert_denied of it is no witness
+    bool symbolic;           // running a policy on symbolic arguments
+    Map<int> sym;            // this outcome's variables, in the order they were met
+    int met;
+    List<int> choice;        // the outcome: the value of each variable
+    List<int> sizes;         // how many values each variable has
+}
+
+WVal wv(int k, int n) {
+    return new WVal{k: k, n: n, s: "", items: new List<WVal>(), names: new List<string>()};
+}
+
+WVal wv_text(int k, int n, string s) {
+    WVal v = wv(k, n);
+    v.s = s;
+    return v;
+}
+
+// Stop the evaluation; the first reason is the one reported.
+WVal wit_stop(Wit w, Node at, string why) {
+    if (w.why == "") { w.why = why + " (line " + int_to_str(at.line) + ")"; }
+    return wv(WV_BAD, 0);
+}
+
+bool wit_step(Wit w, Node at) {
+    w.steps += 1;
+    if (w.steps > WIT_MAX_STEPS) {
+        w.over = true;
+        wit_stop(w, at, "it takes more than " + int_to_str(WIT_MAX_STEPS) + " steps to evaluate");
+    }
+    if (w.nest > WIT_MAX_NEST) { wit_stop(w, at, "it nests too deeply to evaluate"); }
+    return w.why == "";
+}
+
+void wit_bind(Wit w, string name, WVal v) {
+    w.names.push(name);
+    w.vals.push(v);
+}
+
+void wit_unbind(Wit w, int mark) {
+    while (w.names.len() > mark) {
+        w.names.pop();
+        w.vals.pop();
+    }
+}
+
+// The value of variable `key` in the outcome being run; a variable met for the first time
+// takes its first value.
+int wit_choice(Wit w, string key, int size) {
+    if (let known = w.sym.get(key)) { return w.choice[known]; }
+    int at = w.met;
+    w.met += 1;
+    w.sym.set(key, at);
+    if (at >= w.choice.len()) {
+        w.choice.push(0);
+        w.sizes.push(size);
+    }
+    return w.choice[at];
+}
+
+// A value that depends on a policy's arguments. A bool is decided here, by the outcome.
+WVal wit_sym(Wit w, Node at, string key) {
+    if (key.len() > WIT_MAX_KEY) { return wit_stop(w, at, "a value too long to follow"); }
+    if (ty_of(at).k == TY_BOOL) { return wv(WV_BOOL, wit_choice(w, "x" + key, 2)); }
+    return wv_text(WV_SYM, 0, key);
+}
+
+// A spelling of a value that can be compared: equal values have equal spellings, and so do
+// the same symbolic value met twice. "" for a value that cannot be compared.
+string wv_key(WVal v) {
+    if (v.k == WV_SYM) { return v.s; }
+    if (v.k == WV_INT) { return "i" + int_to_str(v.n); }
+    if (v.k == WV_BOOL) { return "b" + int_to_str(v.n); }
+    if (v.k == WV_STR) { return "s" + v.s; }
+    if (v.k == WV_ENUM && v.items.len() == 0) { return "e" + v.s; }
+    return "";
+}
+
+// How two different symbolic operands compare in this outcome: 0 equal, 1 the first is less
+// (or, of values with no order, differs), 2 it is greater. The pair is one variable whichever
+// way round it is written.
+int wit_relation(Wit w, string ka, string kb, bool ordered) {
+    int size = 2;
+    if (ordered) { size = 3; }
+    string turned = int_to_str(kb.len()) + ":" + kb + ka;
+    if (w.sym.has(turned)) {
+        int v = wit_choice(w, turned, size);
+        if (ordered && v > 0) { return 3 - v; }
+        return v;
+    }
+    return wit_choice(w, int_to_str(ka.len()) + ":" + ka + kb, size);
+}
+
+// A comparison as the set of relations (bit 0 equal, bit 1 less, bit 2 greater) it holds for;
+// 0 for an operator that is not a comparison.
+int cmp_mask(string op) {
+    if (op == "==") { return 1; }
+    if (op == "!=") { return 6; }
+    if (op == "<") { return 2; }
+    if (op == "<=") { return 3; }
+    if (op == ">") { return 4; }
+    if (op == ">=") { return 5; }
+    return 0;
+}
+
+WVal wit_arith(Wit w, Node e, string op, WVal a, WVal b) {
+    string ka = wv_key(a);
+    string kb = wv_key(b);
+    if (a.k == WV_SYM || b.k == WV_SYM) {
+        // `x + 0`, `x - 0` and `x * 1` are x
+        if ((kb == "i0" && (op == "+" || op == "-")) || (kb == "i1" && op == "*")) { return a; }
+        if ((ka == "i0" && op == "+") || (ka == "i1" && op == "*")) { return b; }
+        if (ka == "" || kb == "") { return wit_stop(w, e, "the compiler does not evaluate '" + op + "' on these values"); }
+        return wit_sym(w, e, "(" + ka + op + kb + ")");
+    }
+    if (a.k != WV_INT || b.k != WV_INT) { return wit_stop(w, e, "the compiler does not evaluate '" + op + "' on these values"); }
+    int x = a.n;
+    int y = b.n;
+    if (op == "+" && !((y > 0 && x > WIT_I64_MAX - y) || (y < 0 && x < WIT_I64_MIN - y))) { return wv(WV_INT, x + y); }
+    if (op == "-" && !((y < 0 && x > WIT_I64_MAX + y) || (y > 0 && x < WIT_I64_MIN + y))) { return wv(WV_INT, x - y); }
+    if (op == "*" && x >= -WIT_MUL_SAFE && x <= WIT_MUL_SAFE && y >= -WIT_MUL_SAFE && y <= WIT_MUL_SAFE) { return wv(WV_INT, x * y); }
+    if (op == "/" && x >= 0 && y > 0) { return wv(WV_INT, x / y); }
+    if (op == "%" && x >= 0 && y > 0) { return wv(WV_INT, x % y); }
+    return wit_stop(w, e, "the compiler does not evaluate this '" + op + "': it could stop the program (overflow, a negative dividend, a divisor that is not positive) or is not one of + - * / %");
+}
+
+WVal wit_binary(Wit w, Node e) {
+    string op = e.s;
+    WVal a = wit_expr(w, e.kids[0]);
+    if (op == "&&" || op == "||") {
+        if (a.k != WV_BOOL) { return wit_stop(w, e, "'" + op + "' on a value that is not a bool"); }
+        // `false && ...` and `true || ...` do not evaluate the right-hand side
+        if ((op == "&&") == (a.n == 0)) { return a; }
+        WVal r = wit_expr(w, e.kids[1]);
+        if (r.k != WV_BOOL) { return wit_stop(w, e, "'" + op + "' on a value that is not a bool"); }
+        return r;
+    }
+    WVal b = wit_expr(w, e.kids[1]);
+    int mask = cmp_mask(op);
+    if (mask == 0) { return wit_arith(w, e, op, a, b); }
+    string ka = wv_key(a);
+    string kb = wv_key(b);
+    if (ka == "" || kb == "") { return wit_stop(w, e, "the compiler does not evaluate '" + op + "' on these values"); }
+    int rel = 1;
+    if (ka == kb) {
+        rel = 0;
+    } else if (a.k == WV_SYM || b.k == WV_SYM) {
+        rel = wit_relation(w, ka, kb, ty_of(e.kids[0]).k == TY_INT);
+    } else if (a.k == WV_INT && a.n > b.n) {
+        rel = 2;
+    }
+    return wv(WV_BOOL, (mask >> rel) & 1);
+}
+
+// The arguments of a call, from kid `first`.
+List<WVal> wit_args(Wit w, Node e, int first) {
+    List<WVal> out = new List<WVal>();
+    for (int i = first; i < e.kids.len(); i += 1) { out.push(wit_expr(w, e.kids[i])); }
+    return out;
+}
+
+// Run a function's or a policy's body with its parameters bound to args, in a scope of its own.
+WVal wit_invoke(Wit w, Node at, Node f, List<WVal> args) {
+    if (w.why != "") { return wv(WV_BAD, 0); }
+    if (f.kids.len() != f.n + 1 || args.len() != f.n || w.depth >= WIT_MAX_DEPTH) {
+        return wit_stop(w, at, "the compiler cannot evaluate a call to '" + f.s + "' here (no body, or calls more than " + int_to_str(WIT_MAX_DEPTH) + " deep)");
+    }
+    List<string> outer_names = w.names;
+    List<WVal> outer_vals = w.vals;
+    w.names = new List<string>();
+    w.vals = new List<WVal>();
+    for (int i = 0; i < f.n; i += 1) { wit_bind(w, f.kids[i].s, args[i]); }
+    w.depth += 1;
+    w.ret = wv(WV_NONE, 0);
+    wit_stmt(w, f.kids[f.n]);
+    w.depth -= 1;
+    w.names = outer_names;
+    w.vals = outer_vals;
+    WVal result = w.ret;
+    w.flow = WF_NEXT;
+    if (w.why != "") { return wv(WV_BAD, 0); }
+    return result;
+}
+
+// 1 when policy `name` grants args, 0 when it refuses; -1 when that could not be evaluated.
+int wit_policy(Wit w, Node at, string name, List<WVal> args) {
+    if (let pol = w.c.policies.get(name)) {
+        WVal r = wit_invoke(w, at, pol, args);
+        if (r.k == WV_BOOL) { return r.n; }
+    }
+    wit_stop(w, at, "policy '" + name + "' could not be evaluated");
+    return -1;
+}
+
+WVal wit_expr(Wit w, Node e) {
+    w.nest += 1;
+    WVal v = wv(WV_BAD, 0);
+    if (wit_step(w, e)) { v = wit_eval(w, e); }
+    w.nest -= 1;
+    return v;
+}
+
+WVal wit_eval(Wit w, Node e) {
+    int k = e.k;
+    if (k == N_INT) { return wv(WV_INT, e.n); }
+    if (k == N_BOOL) { return wv(WV_BOOL, e.n); }
+    if (k == N_NONE) { return wv(WV_NONE, 0); }
+    if (k == N_STR) { return wv_text(WV_STR, e.n, e.s); }
+    if (k == N_VAR) {
+        for (int i = w.names.len() - 1; i >= 0; i -= 1) {
+            if (w.names[i] == e.s) { return w.vals[i]; }
+        }
+        if (let cd = w.c.consts.get(e.s)) {
+            // Only a plain value: a constant list or struct is one shared object, which
+            // evaluating its initialiser again would not be. No local shadows a constant, so
+            // the initialiser means the same wherever it is evaluated.
+            WVal cv = wit_expr(w, cd.kids[0]);
+            if (cv.k == WV_INT || cv.k == WV_BOOL || cv.k == WV_STR || (cv.k == WV_ENUM && cv.items.len() == 0)) { return cv; }
+        }
+        return wit_stop(w, e, "the compiler cannot evaluate '" + e.s + "' here (it evaluates int, bool, string and plain enum constants)");
+    }
+    if (k == N_NOT) {
+        WVal v = wit_expr(w, e.kids[0]);
+        if (v.k != WV_BOOL) { return wit_stop(w, e, "'!' on a value that is not a bool"); }
+        return wv(WV_BOOL, 1 - v.n);
+    }
+    if (k == N_NEG) {
+        WVal v = wit_expr(w, e.kids[0]);
+        if (v.k == WV_SYM) { return wit_sym(w, e, "(-" + v.s + ")"); }
+        if (v.k != WV_INT || v.n == WIT_I64_MIN) { return wit_stop(w, e, "the compiler does not evaluate this unary '-'"); }
+        return wv(WV_INT, 0 - v.n);
+    }
+    if (k == N_BIN) { return wit_binary(w, e); }
+    if (k == N_GETF) {
+        WVal base = wit_expr(w, e.kids[0]);
+        if (base.k == WV_SYM) { return wit_sym(w, e, base.s + "." + e.s); }
+        for (int i = 0; i < base.names.len(); i += 1) {
+            if (base.k == WV_STRUCT && base.names[i] == e.s) { return base.items[i]; }
+        }
+        return wit_stop(w, e, "the compiler cannot read field '" + e.s + "' here");
+    }
+    if (k == N_INDEX) {
+        WVal base = wit_expr(w, e.kids[0]);
+        WVal at = wit_expr(w, e.kids[1]);
+        if (base.k == WV_SYM && wv_key(at) != "") { return wit_sym(w, e, base.s + "[" + wv_key(at) + "]"); }
+        if (base.k != WV_LIST || at.k != WV_INT || at.n < 0 || at.n >= base.items.len()) {
+            return wit_stop(w, e, "the compiler does not evaluate this indexing (not a list it knows, or an index out of range, which stops the program)");
+        }
+        return base.items[at.n];
+    }
+    if (k == N_METHOD) {
+        WVal recv = wit_expr(w, e.kids[0]);
+        List<WVal> args = wit_args(w, e, 1);
+        if (e.s == "len" && recv.k == WV_SYM) { return wit_sym(w, e, recv.s + ".len()"); }
+        if (e.s == "len" && recv.k == WV_STR) { return wv(WV_INT, recv.n); }
+        if (e.s == "len" && recv.k == WV_LIST) { return wv(WV_INT, recv.items.len()); }
+        if (e.s == "push" && recv.k == WV_LIST && args.len() == 1 && w.why == "") {
+            recv.items.push(args[0]);
+            return wv(WV_NONE, 0);
+        }
+        return wit_stop(w, e, "the compiler does not evaluate the method " + e.s + "() here");
+    }
+    if (k == N_CALL) {
+        if (let f = w.c.fns.get(e.s)) {
+            if (f.s2 == "") { return wit_invoke(w, e, f, wit_args(w, e, 0)); }
+        }
+        return wit_stop(w, e, "the compiler does not evaluate " + e.s + "() (a builtin or a protected function)");
+    }
+    if (k == N_NEW || (k == N_ENUMVAL && !is_fn_enum(e.s2))) {
+        WVal made = wv_text(WV_STRUCT, 0, e.s);
+        if (k == N_ENUMVAL) { made.k = WV_ENUM; }
+        for (int i = 0; i < e.kids.len(); i += 1) {
+            Node part = e.kids[i];
+            if (k == N_NEW) {
+                made.names.push(part.s);
+                part = part.kids[0];
+            }
+            made.items.push(wit_expr(w, part));
+        }
+        return made;
+    }
+    if (k == N_NEWLIST) { return wv(WV_LIST, 0); }
+    if (k == N_AUTHORIZE) {
+        int granted = wit_policy(w, e, e.s, wit_args(w, e, 0));
+        if (granted == 1) { return wv(WV_GRANT, 0); }
+        if (granted == 0) { return wv(WV_NONE, 0); }
+    }
+    return wit_stop(w, e, "the compiler does not evaluate this expression");
+}
+
+void wit_assign(Wit w, Node s) {
+    Node target = s.kids[0];
+    WVal next = wit_expr(w, s.kids[1]);
+    if (s.s != "=") {
+        string op = "+";
+        if (s.s == "-=") { op = "-"; }
+        next = wit_arith(w, s, op, wit_expr(w, target), next);
+    }
+    if (w.why != "") { return; }
+    if (target.k == N_VAR) {
+        for (int i = w.names.len() - 1; i >= 0; i -= 1) {
+            if (w.names[i] == target.s) {
+                w.vals[i] = next;
+                return;
+            }
+        }
+    }
+    if (target.k == N_GETF) {
+        WVal base = wit_expr(w, target.kids[0]);
+        for (int j = 0; j < base.names.len(); j += 1) {
+            if (base.k == WV_STRUCT && base.names[j] == target.s) {
+                base.items[j] = next;
+                return;
+            }
+        }
+    }
+    wit_stop(w, s, "the compiler does not evaluate this assignment");
+}
+
+// A condition: true or false, or evaluation stops.
+bool wit_true(Wit w, Node e) {
+    WVal v = wit_expr(w, e);
+    if (v.k != WV_BOOL) { wit_stop(w, e, "a condition that is not a bool"); }
+    return v.k == WV_BOOL && v.n == 1;
+}
+
+// A policy assertion in a test. One that fails ends the test, as it does when the test runs.
+void wit_assertion(Wit w, Node s) {
+    int granted = wit_policy(w, s, s.s, wit_args(w, s, 0));
+    if (granted < 0) { return; }
+    if (s.k == N_ASSERT_GRANTED) {
+        if (granted == 0) { wit_stop(w, s, "assert_granted " + s.s + " fails here, so the test stops"); }
+        return;
+    }
+    if (granted == 0) {
+        w.denied.set(s.s, 1);
+        return;
+    }
+    // A release build cannot contain a denial test known to fail.
+    report_at(w.c.ctx, s.file, s.line, s.col, w.c.ctx.release || w.c.ctx.strict, "CWE-863", "this assert_denied fails: policy '" + s.s + "' grants the request, so the test shows no refusal");
+    if (!w.unshown.has(s.s)) { w.unshown.set(s.s, "its assert_denied on line " + int_to_str(s.line) + " fails: the policy grants that request"); }
+    wit_stop(w, s, "assert_denied " + s.s + " fails here, so the test stops");
+}
+
+void wit_stmt(Wit w, Node s) {
+    w.nest += 1;
+    if (wit_step(w, s)) { wit_exec(w, s); }
+    w.nest -= 1;
+}
+
+void wit_exec(Wit w, Node s) {
+    int k = s.k;
+    int mark = w.names.len();
+    if (k == N_DECL) {
+        wit_bind(w, s.s, wit_expr(w, s.kids[0]));
+        return;
+    }
+    if (k == N_BLOCK) {
+        for (int i = 0; i < s.kids.len() && w.flow == WF_NEXT && w.why == ""; i += 1) { wit_stmt(w, s.kids[i]); }
+    } else if (k == N_ASSIGN) {
+        wit_assign(w, s);
+    } else if (k == N_EXPR) {
+        Node ex = s.kids[0];
+        if (ex.k == N_CALL && ex.s == "assert" && ex.kids.len() == 1) {
+            if (!wit_true(w, ex.kids[0])) { wit_stop(w, s, "this assert fails, which stops the program"); }
+        } else {
+            wit_expr(w, ex);
+        }
+    } else if (k == N_IF && s.n == 1) {
+        WVal v = wit_expr(w, s.kids[0]);
+        Type ot = ty_of(s.kids[0]);
+        if (v.k == WV_SYM || v.k == WV_BAD || ot.k != TY_OPT || ot.args[0].k == TY_OPT) {
+            wit_stop(w, s, "the compiler does not evaluate this if (let ...)");
+        } else if (v.k != WV_NONE) {
+            wit_bind(w, s.s2, v);
+            wit_stmt(w, s.kids[1]);
+        } else if (s.kids.len() > 2) {
+            wit_stmt(w, s.kids[2]);
+        }
+    } else if (k == N_IF) {
+        if (wit_true(w, s.kids[0])) {
+            wit_stmt(w, s.kids[1]);
+        } else if (s.kids.len() > 2 && w.why == "") {
+            wit_stmt(w, s.kids[2]);
+        }
+    } else if (k == N_WHILE || k == N_FOR) {
+        // while: condition, body. for: first statement, condition, step, body.
+        int cond = 0;
+        if (k == N_FOR) {
+            cond = 1;
+            wit_stmt(w, s.kids[0]);
+        }
+        int turns = 0;
+        while (w.why == "" && wit_true(w, s.kids[cond])) {
+            turns += 1;
+            if (w.symbolic && turns > LOGIC_MAX_LOOP) { wit_stop(w, s, "a loop too long to follow"); }
+            wit_stmt(w, s.kids[s.kids.len() - 1]);
+            if (w.flow == WF_CONTINUE) { w.flow = WF_NEXT; }
+            if (w.flow != WF_NEXT) { break; }
+            if (k == N_FOR) { wit_stmt(w, s.kids[2]); }
+        }
+        if (w.flow == WF_BREAK) { w.flow = WF_NEXT; }
+    } else if (k == N_RETURN) {
+        if (s.kids.len() == 1) { w.ret = wit_expr(w, s.kids[0]); }
+        w.flow = WF_RETURN;
+    } else if (k == N_BREAK) {
+        w.flow = WF_BREAK;
+    } else if (k == N_CONTINUE) {
+        w.flow = WF_CONTINUE;
+    } else if (k == N_MATCH && s.s != "apply$") {
+        WVal v = wit_expr(w, s.kids[0]);
+        // the case for this variant, or else the `else` case, which is last
+        int taken = 0;
+        for (int i = s.kids.len() - 1; i >= 1 && v.k == WV_ENUM; i -= 1) {
+            if (s.kids[i].n == 1 || s.kids[i].s == v.s) { taken = i; }
+        }
+        if (taken == 0) {
+            wit_stop(w, s, "the compiler does not evaluate this match");
+        } else {
+            Node cs = s.kids[taken];
+            int binds = cs.kids.len() - 1;
+            for (int b = 0; b < binds && b < v.items.len(); b += 1) { wit_bind(w, cs.kids[b].s, v.items[b]); }
+            wit_stmt(w, cs.kids[binds]);
+        }
+    } else if (k == N_ASSERT_DENIED || k == N_ASSERT_GRANTED) {
+        wit_assertion(w, s);
+    } else {
+        wit_stop(w, s, "the compiler does not evaluate this statement");
+    }
+    wit_unbind(w, mark);
+}
+
+void wit_reset(Wit w) {
+    w.names = new List<string>();
+    w.vals = new List<WVal>();
+    w.steps = 0;
+    w.depth = 0;
+    w.nest = 0;
+    w.why = "";
+    w.over = false;
+    w.flow = WF_NEXT;
+    w.sym = new Map<int>();
+    w.met = 0;
+}
+
+// Every assert_denied in a statement that was not evaluated: note, once per policy, why.
+void wit_note_unshown(Wit w, Node n, int depth) {
+    if (depth > WIT_MAX_NEST) { return; }
+    if (n.k == N_ASSERT_DENIED && !w.unshown.has(n.s)) { w.unshown.set(n.s, "its assert_denied on line " + int_to_str(n.line) + " was not evaluated: " + w.why); }
+    for (int i = 0; i < n.kids.len(); i += 1) { wit_note_unshown(w, n.kids[i], depth + 1); }
+}
+
+// Run every test's policy assertions. Called only on a program with no errors: every node is
+// typed and every name resolves.
+Wit wit_run_tests(Checker c, List<Node> decls) {
+    Wit w = new Wit{c: c, names: new List<string>(), vals: new List<WVal>(), steps: 0, depth: 0, nest: 0, why: "", over: false,
+        flow: WF_NEXT, ret: wv(WV_NONE, 0), denied: new Map<int>(), unshown: new Map<string>(), symbolic: false,
+        sym: new Map<int>(), met: 0, choice: new List<int>(), sizes: new List<int>()};
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node t = decls[i];
+        if (t.k != N_TEST || t.kids.len() == 0) { continue; }
+        wit_reset(w);
+        Node body = t.kids[0];
+        // Statement by statement, so that when one stops the evaluation the assertions after
+        // it (in that statement and the rest of the test) are known not to have been evaluated.
+        int at = 0;
+        while (at < body.kids.len() && w.flow == WF_NEXT && w.why == "") {
+            wit_stmt(w, body.kids[at]);
+            if (w.why == "") { at += 1; }
+        }
+        for (int j = at; j < body.kids.len() && w.why != ""; j += 1) { wit_note_unshown(w, body.kids[j], 0); }
+    }
+    return w;
+}
+
+// Run policy p on symbolic arguments for every outcome of the comparisons it makes on them.
+// The outcomes are explored in order: each run follows w.choice as far as it goes and gives
+// the first value to any variable it meets beyond that; the next outcome advances the last
+// variable that has a value left and forgets those after it.
+int policy_logic(Wit w, Node p) {
+    w.symbolic = true;
+    w.choice = new List<int>();
+    w.sizes = new List<int>();
+    int steps = 0;
+    for (int runs = 0; runs < LOGIC_MAX_OUTCOMES && steps <= LOGIC_MAX_STEPS; runs += 1) {
+        wit_reset(w);
+        List<WVal> args = new List<WVal>();
+        for (int i = 0; i < p.n; i += 1) { args.push(wit_sym(w, p.kids[i], "$" + p.kids[i].s)); }
+        int granted = wit_policy(w, p, p.s, args);
+        steps += w.steps;
+        if (w.over) { return POL_TOO_COMPLEX; }
+        if (granted != 1) { return POL_UNKNOWN; }
+        int last = w.choice.len() - 1;
+        while (last >= 0 && w.choice[last] + 1 >= w.sizes[last]) {
+            w.choice.pop();
+            w.sizes.pop();
+            last -= 1;
+        }
+        if (last < 0) { return POL_CANNOT_REFUSE; }
+        w.choice[last] = w.choice[last] + 1;
+    }
+    return POL_TOO_COMPLEX;
 }
 
 // ---- declarations -------------------------------------------------------------
@@ -6108,12 +6525,33 @@ void check_concrete(Checker c, List<Node> decls, bool need_main) {
     check_routes(c, decls);
     check_access(c, decls);
     if (error_count(c.ctx) == 0) { check_labels(c, decls); }
+    // Policies that cannot refuse (CWE-863): the compiler runs the denial tests of a program
+    // that has no errors, then runs each policy they do not show to refuse on symbolic arguments.
+    Wit? ran = none;
+    if (error_count(c.ctx) == 0) { ran = wit_run_tests(c, decls); }
     List<string> pols = c.policies.keys();
     for (int i5 = 0; i5 < pols.len(); i5 += 1) {
         if (let pn = c.policies.get(pols[i5])) {
-            if (pn.s2 != "public" && !c.denials.has(pols[i5])) {
+            if (pn.s2 == "public") { continue; }
+            string pname = pols[i5];
+            bool tested = c.denials.has(pname);
+            if (!tested) {
                 report(c.ctx, pn.file, pn.line, c.ctx.release || c.ctx.strict, "CAP-TEST",
-                    "policy '" + pols[i5] + "' has no test showing a request being denied; add assert_denied " + pols[i5] + "(...) in a test");
+                    "policy '" + pname + "' has no test showing a request being denied; add assert_denied " + pname + "(...) in a test");
+            }
+            if (let wit = ran) {
+                if (wit.denied.has(pname)) { continue; }
+                string why = "no assert_denied " + pname + " was reached";
+                if (let noted = wit.unshown.get(pname)) { why = noted; }
+                int verdict = policy_logic(wit, pn);
+                if (verdict == POL_CANNOT_REFUSE) {
+                    error_at(c.ctx, pn, "CWE-863", "policy '" + pname + "' grants every request whatever its arguments: its decision is true for every outcome of the comparisons it makes (a value compared with itself, a condition joined to its opposite, comparisons that between them cover every case, or a constant); declare it 'public policy' if that is intended");
+                } else if (verdict == POL_TOO_COMPLEX) {
+                    // Out of budget is never acceptance: without a witness the policy is refused in every build.
+                    error_at(c.ctx, pn, "CWE-863", "policy '" + pname + "' is too complex to show it can refuse (over " + int_to_str(LOGIC_MAX_OUTCOMES) + " outcomes of its comparisons, or " + int_to_str(LOGIC_MAX_STEPS) + " steps), and no evaluated assert_denied shows a refusal; simplify it, or add an assert_denied " + pname + "(...) the compiler can evaluate");
+                } else if (tested) {
+                    report_at(c.ctx, pn.file, pn.line, pn.col, c.ctx.release || c.ctx.strict, "CWE-863", "policy '" + pname + "' is not shown to refuse a request: " + why + "; a release build is refused until the compiler evaluates an assert_denied " + pname + "(...) and finds it denied");
+                }
             }
         }
     }

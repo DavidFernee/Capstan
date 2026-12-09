@@ -1,0 +1,10 @@
+// expect: this assert_denied fails
+// spec: auth.policy auth.tests modes
+// flags: --release
+// Two string literals with the same bytes are equal.
+struct Doc { int id; string owner; }
+policy CanRead(string user, Doc d) { return d.owner == user && user != "bob"; }
+test "denied" {
+    assert_denied CanRead("ada", new Doc{id: 1, owner: "ada"});
+}
+int main() { return 0; }
