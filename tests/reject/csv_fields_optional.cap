@@ -1,0 +1,16 @@
+// expect: '+' is not defined on a CsvField
+// spec: types.csv
+// Fields unwrapped from optionals and joined.
+CsvField fa() { return escape_csv(taint("a")); }
+CsvField fb() { return escape_csv(taint("b")); }
+int main() {
+    CsvField? a = fa();
+    CsvField? b = fb();
+    if (let x = a) {
+        if (let y = b) {
+            CsvText row = x + y;
+            if (!write_csv_file("out.csv", row)) { return 1; }
+        }
+    }
+    return 0;
+}

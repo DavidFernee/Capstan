@@ -1,0 +1,11 @@
+// expect: needs int operands
+// spec: types.csv
+// A generic cannot join its type parameter, so none can be instantiated to join fields.
+CsvField fa() { return escape_csv(taint("a")); }
+CsvField fb() { return escape_csv(taint("b")); }
+T both<T>(T x, T y) { return x + y; }
+int main() {
+    CsvField f = both<CsvField>(fa(), fb());
+    if (!write_csv_file("out.csv", csv_row(f))) { return 1; }
+    return 0;
+}

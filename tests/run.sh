@@ -1154,6 +1154,9 @@ if out="$($PY "$ROOT/tests/unit/emitter_prefixes.py" "$CC" 2>&1)"; then ok "$(ta
 # Bytes and ByteBuffer: the C backend, stage 0 and (on Linux x86-64) the native backend against one model.
 BYN=""; [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]] && BYN="--native $ROOT/lib/native/rt.cap"
 if out="$($PY "$ROOT/tests/unit/bytes_agree.py" "$C" 150 "${FUZZ_SEED:-1}" $BYN 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "Bytes agreement" "$out"; fi
+# CSV fields and rows: the same three against one model and a strict RFC 4180 reader; and the migration tool.
+if out="$($PY "$ROOT/tests/unit/csv_agree.py" "$C" 150 "${FUZZ_SEED:-1}" $BYN 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "CSV agreement" "$out"; fi
+if out="$($PY "$ROOT/tools/migrate/csv_rows.py" --self-test 2>&1)"; then ok "$out"; else bad "csv_rows migration" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/lint_table.py" 2>&1)"; then ok "$out"; else bad "lint table" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/grant_reference.py" 2>&1)"; then ok "$out"; else bad "grant reference semantics" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/assurance_freshness.py" 2>&1)"; then ok "$out"; else bad "assurance evidence freshness" "$out"; fi

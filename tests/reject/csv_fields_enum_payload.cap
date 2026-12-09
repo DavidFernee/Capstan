@@ -1,0 +1,17 @@
+// expect: '+' is not defined on a CsvField
+// spec: types.csv
+// Fields carried by an enum and joined in a match.
+CsvField fa() { return escape_csv(taint("a")); }
+CsvField fb() { return escape_csv(taint("b")); }
+enum Cell { One(CsvField f), Two(CsvField f, CsvField g) }
+int main() {
+    Cell c = Cell.Two(fa(), fb());
+    match (c) {
+        case One(_f) { return 2; }
+        case Two(f, g) {
+            CsvText row = f + g;
+            if (!write_csv_file("out.csv", row)) { return 1; }
+        }
+    }
+    return 0;
+}

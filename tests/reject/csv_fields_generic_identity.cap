@@ -1,0 +1,11 @@
+// expect: '+' is not defined on a CsvField
+// spec: types.csv
+// Fields passed through a generic identity are still fields.
+CsvField fa() { return escape_csv(taint("a")); }
+CsvField fb() { return escape_csv(taint("b")); }
+T same<T>(T x) { return x; }
+int main() {
+    CsvText row = same(fa()) + same(fb());
+    if (!write_csv_file("out.csv", row)) { return 1; }
+    return 0;
+}

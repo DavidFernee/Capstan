@@ -1,0 +1,12 @@
+// expect: '+' is not defined on a CsvField
+// spec: types.csv
+// The comma between two fields is written by csv_row(), not by an interpolation.
+CsvField fa() { return escape_csv(taint("a")); }
+CsvField fb() { return escape_csv(taint("b")); }
+int main() {
+    CsvField x = fa();
+    CsvField y = fb();
+    CsvText row = $"{x},{y}\r\n";
+    if (!write_csv_file("out.csv", row)) { return 1; }
+    return 0;
+}

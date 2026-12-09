@@ -1,0 +1,11 @@
+// expect: the separator of a join() of CsvRow must be the literal ""
+// spec: types.csv
+// The separator is the literal, not a const: the rule reads no values.
+CsvRow ra() { return csv_row(escape_csv(taint("a")), escape_csv(taint("b"))); }
+const string NONE = "";
+int main() {
+    List<CsvRow> l = new List<CsvRow>();
+    l.push(ra());
+    if (!write_csv_file("out.csv", join(l, NONE))) { return 1; }
+    return 0;
+}

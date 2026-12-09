@@ -4,8 +4,10 @@
 // field, a list element, a map value, an enum value, an optional, a type argument, an argument,
 // a closure, an interpolation, `+` and `+=`. Fixed text is taken as written in all of them. For
 // LogText the compiler encodes computed text in all of them too, and stage 0 agrees byte for byte.
+// CSV is the exception (docs/proposals/SINK-TYPES-CSV-V0.1.md): it has no fixed text, so the same
+// slots hold fields, rows and records made by escape_csv(), csv_int() and csv_row().
 const string HEAD = "name,score";
-const CsvText CSV_HEAD = "id," + HEAD;
+const CsvText CSV_NONE = "";
 struct Line { LogText text; int n; }
 struct Plain { string text; }
 struct Box<T> { T v; }
@@ -25,12 +27,12 @@ LogText? maybe_log(string s, bool some) {
     if (some) { return s; }
     return none;
 }
-CsvText csv_head() { return "a,b"; }
+CsvText csv_head() { return csv_row(escape_csv("a"), escape_csv("b")); }
 CsvText? csv_maybe(bool some) {
-    if (some) { return "x,y"; }
+    if (some) { return csv_row(escape_csv("x"), escape_csv("y")); }
     return none;
 }
-CsvText csv_row(CsvText first, int n) { return first + "," + int_to_str(n) + $",{n + 1},{true}"; }
+CsvRow csv_line(CsvField first, int n) { return csv_row(first, csv_int(n), escape_csv($"{n + 1},{true}")); }
 Html page_head() { return "<h1>Report</h1>"; }
 void show_html(Html h) { println(escape_log(h)); }
 void show_csv(CsvText c) { println(escape_log(c)); }
@@ -114,31 +116,31 @@ int main() {
         case Ok(t) { println(t); }
         case Err(why) { println(why); }
     }
-    // CsvText: fixed text is accepted wherever the type is wanted; nothing is encoded for it.
-    CsvText head = HEAD;
+    // CSV: no fixed text. The same slots hold records made by csv_row(); "" is no records.
+    CsvText head = csv_row(escape_csv(HEAD));
     show_csv(head);
-    show_csv(CSV_HEAD);
-    show_csv("lit,eral");
+    show_csv(CSV_NONE);
+    show_csv("");
     show_csv(csv_head());
-    show_csv(csv_row(escape_csv(taint("=1+1")), 7));
+    show_csv(csv_line(escape_csv(taint("=1+1")), 7));
     if (let v = csv_maybe(true)) { show_csv(v); }
-    Sheet sheet = new Sheet{head: "h1,h2", rows: new List<CsvText>()};
-    sheet.rows.push("r,1");
-    sheet.rows.push(escape_csv(taint(s)) + ",2");
-    sheet.rows[0] = "r,0";
-    sheet.rows[0] += ",more";
-    sheet.head = "h3,h4";
-    sheet.head += "," + int_to_str(5);
+    Sheet sheet = new Sheet{head: "", rows: new List<CsvText>()};
+    sheet.rows.push("");
+    sheet.rows.push(csv_row(escape_csv(taint(s)), csv_int(2)));
+    sheet.rows[0] = csv_row(escape_csv("r"), csv_int(0));
+    sheet.rows[0] += csv_row(escape_csv("more"));
+    sheet.head = csv_row(escape_csv("h3"), escape_csv("h4"));
+    sheet.head += csv_row(csv_int(0 - 5));
     show_csv(sheet.head);
     for (int i = 0; i < sheet.rows.len(); i += 1) { show_csv(sheet.rows[i]); }
     Map<CsvText> cells = new Map<CsvText>();
-    cells.set("a", "1,2");
+    cells.set("a", csv_row(csv_int(1), csv_int(2)));
     if (let v = cells.get("a")) { show_csv(v); }
-    Box<CsvText> cb = new Box<CsvText>{v: "boxed"};
+    Box<CsvText> cb = new Box<CsvText>{v: csv_row(escape_csv("boxed"))};
     show_csv(cb.v);
-    CsvText? oc = "opt";
+    CsvText? oc = csv_row(escape_csv("opt"));
     if (let v = oc) { show_csv(v); }
-    fn(int) -> CsvText cf = |int n| -> CsvText { return "n=" + int_to_str(n); };
+    fn(int) -> CsvText cf = |int n| -> CsvText { return csv_row(escape_csv("n"), csv_int(n)); };
     show_csv(cf(3));
     // Html: a literal is a value when it is complete markup.
     Html h = "<p>fixed</p>";

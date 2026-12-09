@@ -1,0 +1,13 @@
+// expect: '+' is not defined on a CsvField
+// spec: types.csv
+// Fields stored in a list and joined later.
+CsvField fa() { return escape_csv(taint("a")); }
+CsvField fb() { return escape_csv(taint("b")); }
+int main() {
+    List<CsvField> l = new List<CsvField>();
+    l.push(fa());
+    l.push(fb());
+    CsvText row = l[0] + l[1];
+    if (!write_csv_file("out.csv", row)) { return 1; }
+    return 0;
+}

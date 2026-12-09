@@ -1,0 +1,10 @@
+// expect: '+' is not defined on a CsvField
+// spec: types.csv
+// A closure that joins the fields it is given.
+CsvField fa() { return escape_csv(taint("a")); }
+CsvField fb() { return escape_csv(taint("b")); }
+int main() {
+    fn(CsvField, CsvField) -> CsvText j = |CsvField x, CsvField y| -> CsvText { return x + y; };
+    if (!write_csv_file("out.csv", j(fa(), fb()))) { return 1; }
+    return 0;
+}

@@ -1,0 +1,12 @@
+// expect: '+' is not defined on a CsvField
+// spec: types.csv
+// Fields stored in a struct and joined later.
+CsvField fa() { return escape_csv(taint("a")); }
+CsvField fb() { return escape_csv(taint("b")); }
+struct Pair { CsvField x; CsvField y; }
+int main() {
+    Pair p = new Pair{x: fa(), y: fb()};
+    CsvText row = p.x + p.y;
+    if (!write_csv_file("out.csv", row)) { return 1; }
+    return 0;
+}

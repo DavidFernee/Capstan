@@ -1,0 +1,13 @@
+// expect: a CsvField is one field, not a record
+// spec: types.csv
+// A field where an enum carries CsvText.
+CsvField fa() { return escape_csv(taint("a")); }
+enum Out { Some(CsvText t), Nothing }
+int main() {
+    Out o = Out.Some(fa());
+    match (o) {
+        case Some(t) { if (!write_csv_file("out.csv", t)) { return 1; } }
+        case Nothing { return 2; }
+    }
+    return 0;
+}

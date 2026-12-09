@@ -1,0 +1,13 @@
+// expect: '+' is not defined on a CsvField
+// spec: types.csv
+// Fields stored in a map and joined later.
+CsvField fa() { return escape_csv(taint("a")); }
+int main() {
+    Map<CsvField> m = new Map<CsvField>();
+    m.set("a", fa());
+    if (let x = m.get("a")) {
+        CsvText row = x + x;
+        if (!write_csv_file("out.csv", row)) { return 1; }
+    }
+    return 0;
+}

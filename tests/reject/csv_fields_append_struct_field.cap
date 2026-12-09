@@ -1,0 +1,12 @@
+// expect: '+=' is not defined on a CsvField
+// spec: types.csv
+// `+=` on a struct field that is a CsvField.
+CsvField fa() { return escape_csv(taint("a")); }
+CsvField fb() { return escape_csv(taint("b")); }
+struct Cell { CsvField f; }
+int main() {
+    Cell c = new Cell{f: fa()};
+    c.f += fb();
+    if (!write_csv_file("out.csv", csv_row(c.f))) { return 1; }
+    return 0;
+}

@@ -1,0 +1,9 @@
+// expect: '+' is not defined on a CsvField (here with untrusted input)
+// spec: types.csv
+// Untrusted input beside a field.
+CsvField fa() { return escape_csv(taint("a")); }
+int main() {
+    CsvText row = fa() + taint("=cmd()");
+    if (!write_csv_file("out.csv", row)) { return 1; }
+    return 0;
+}

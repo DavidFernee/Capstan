@@ -303,19 +303,19 @@ add(116, "Improper encoding: JSON-escaped fragment written into a CSV file", "ga
 add(116, "HTML context passed to CSV sink", "reject",
     'int main() { Html cell = escape_html(taint("=1+1")); bool ok = write_csv_file("out.csv", cell); return 0; }', "CWE-116")
 add(116, "CSV context passed to HTML sink", "reject",
-    'int main() { CsvText cell = escape_csv(taint("=1+1")); bool ok = write_html_file("out.html", cell); return 0; }', "CWE-116")
+    'int main() { CsvText cell = csv_row(escape_csv(taint("=1+1"))); bool ok = write_html_file("out.html", cell); return 0; }', "CWE-116")
 add(116, "CSV context passed to terminal output", "reject",
-    'int main() { CsvText cell = escape_csv(taint("=1+1")); println(cell); return 0; }', "CWE-116")
+    'int main() { CsvText cell = csv_row(escape_csv(taint("=1+1"))); println(cell); return 0; }', "CWE-116")
 add(116, "Plain string passed to CSV sink", "reject",
     'int main() { string cell = "ordinary"; bool ok = write_csv_file("out.csv", cell); return 0; }', "CWE-116")
 add(116, "HTML context passed to format-agnostic file sink", "reject",
     'int main() { Html cell = escape_html(taint("x")); bool ok = write_file("out.html", cell); return 0; }', "CWE-116")
 add(116, "Mixed CSV and HTML contexts concatenated", "reject",
-    'int main() { CsvText csv = escape_csv(taint("cell")); Html html = escape_html(taint("markup")); CsvText invalid = csv + html; return 0; }', "CWE-116")
+    'int main() { CsvText csv = csv_row(escape_csv(taint("cell"))); Html html = escape_html(taint("markup")); CsvText invalid = csv + html; return 0; }', "CWE-116")
 add(116, "CSV context erased by assignment to string", "reject",
     'int main() { string raw = escape_csv(taint("cell")); return 0; }', "CWE-116")
 add(116, "Tainted value concatenated into CSV context", "reject",
-    'int main() { CsvText csv = escape_csv(taint("cell")); CsvText invalid = csv + taint("untrusted"); return 0; }', "CWE-116")
+    'int main() { CsvText csv = csv_row(escape_csv(taint("cell"))); CsvText invalid = csv + taint("untrusted"); return 0; }', "CWE-116")
 add(117, "Improper output neutralization for logs", "reject",
     'int main() { println("login failed: " + taint("bob\\nINFO admin ok")); return 0; }', "CWE-117")
 add(117, "Log injection (attempt after escape_log)", "neutral",
@@ -329,7 +329,7 @@ add(1236, "CSV formula injection", "reject",
     'int main() { Tainted cell = taint("=HYPERLINK(\\\"http://evil\\\")"); bool ok = write_csv_file("export.csv", cell); return 0; }', "escape_csv",
     "Untrusted text cannot be written to a file unchanged.")
 add(1236, "CSV formula injection (attempt after escape_csv)", "neutral",
-    'int main() { CsvText csv = escape_csv(taint("=HYPERLINK(1)")); bool ok = write_csv_file("/tmp/capstan-cwe1236.csv", csv); println(escape_log(csv)); return 0; }', "\"'=HYPERLINK(1)\"")
+    'int main() { CsvText csv = csv_row(escape_csv(taint("=HYPERLINK(1)"))); bool ok = write_csv_file("/tmp/capstan-cwe1236.csv", csv); println(escape_log(csv)); return 0; }', "\"'=HYPERLINK(1)\"")
 add(1333, "Inefficient regular expression complexity (ReDoS)", "absent", REGEX)
 add(185, "Incorrect regular expression", "absent", REGEX)
 

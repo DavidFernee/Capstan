@@ -1,0 +1,145 @@
+// spec: types.csv
+// CSV fields, rows and records (docs/proposals/SINK-TYPES-CSV-V0.1.md). A CsvField is made by
+// escape_csv() or csv_int(), a CsvRow by csv_row() or csv_row_of(), and CsvText is "" (no
+// records), a CsvRow, or a join of CsvText and CsvRow. Each type is carried by a variable, a
+// helper, a generic, a struct field, a list, a map, an optional, an enum, a Result, an interface
+// and a closure. Every record is its fields with ',' between them and CRLF after the last; the
+// C backend, the native backend and stage 0 write the same bytes.
+struct Box<T> { T v; }
+struct Cells { CsvField name; CsvField? note; List<CsvField> rest; }
+struct Sheet { CsvRow head; CsvText body; List<CsvRow> rows; }
+enum Cell { Text(CsvField f), Pair(CsvField a, CsvField b), Blank }
+enum Result<T, E> { Ok(T value), Err(E error) }
+interface Record<T> { CsvRow record(T self); }
+struct User { string name; int score; }
+impl Record<User> for User {
+    CsvRow record(User self) { return csv_row(escape_csv(self.name), csv_int(self.score)); }
+}
+const CsvText NO_RECORDS = "";
+
+T same<T>(T x) { return x; }
+string hostile(int n) {
+    string s = "";
+    for (int i = 0; i < n; i += 1) { s = s + "a,b\"c" + char_str(13) + char_str(10) + "=d"; }
+    return s;
+}
+CsvField cell(string t) { return escape_csv(t); }
+CsvRow pair(CsvField a, CsvField b) { return csv_row(a, b); }
+CsvText two(CsvRow a, CsvRow b) { return a + b; }
+CsvText none_yet() { return ""; }
+CsvRow? maybe_row(List<CsvField> fs) { return csv_row_of(fs); }
+Result<CsvField, string> checked(string t) {
+    if (t.len() == 0) { return Result.Err("empty"); }
+    return Result.Ok(escape_csv(t));
+}
+Result<CsvRow, string> relay(string a, string b) {
+    CsvField x = checked(a)?;
+    CsvField y = checked(b)?;
+    return Result.Ok(csv_row(x, y));
+}
+CsvRow of_cell(Cell c) {
+    match (c) {
+        case Text(f) { return csv_row(f); }
+        case Pair(a, b) { return csv_row(a, b); }
+        case Blank { return csv_row(escape_csv("")); }
+    }
+}
+CsvRow record_of<T: Record<T>>(T x) { return x.record(); }
+void show(CsvText t) { println(escape_log(t)); }
+
+int main() {
+    // A field: always quoted; a formula leader gets an apostrophe inside the quotes.
+    show(csv_row(escape_csv("plain")));
+    show(csv_row(escape_csv("")));
+    show(csv_row(escape_csv("=1+1"), escape_csv("+1"), escape_csv("-1"), escape_csv("@x"), escape_csv("  =1")));
+    show(csv_row(escape_csv(hostile(1))));
+    show(csv_row(escape_csv(taint("a\"b")), escape_csv(taint("c,d"))));
+    // A number: digits, a leading '-' for a negative one, no quotes.
+    show(csv_row(csv_int(0), csv_int(7), csv_int(0 - 5), csv_int(9223372036854775807), csv_int(0 - 9223372036854775807 - 1)));
+    // One field, many fields.
+    show(csv_row(cell("one")));
+    show(csv_row(cell("a"), cell("b"), cell("c"), cell("d"), cell("e"), cell("f"), cell("g"), cell("h")));
+    // A helper, a generic, a variable.
+    CsvField f = same(cell("generic"));
+    CsvField g = same<CsvField>(csv_int(3));
+    CsvRow r = same(pair(f, g));
+    show(r);
+    show(same<CsvText>(r));
+    // CsvText: "" is no records; a row is records; records join records.
+    CsvText out = "";
+    show(out);
+    show(NO_RECORDS);
+    show(none_yet());
+    out = r;
+    out += pair(cell("x"), cell("y"));
+    out += out;
+    out = out + r;
+    out = r + out;
+    out = out + none_yet() + NO_RECORDS;
+    show(out);
+    show(two(r, r));
+    // Struct fields, list elements, map values, optionals.
+    Cells cs = new Cells{name: cell("n"), note: none, rest: new List<CsvField>()};
+    cs.rest.push(cell("r1"));
+    cs.rest.push(csv_int(2));
+    cs.rest[0] = cell("r0");
+    show(csv_row(cs.name, cs.rest[0], cs.rest[1]));
+    cs.note = cell("noted");
+    if (let n = cs.note) { show(csv_row(cs.name, n)); }
+    Map<CsvField> by_name = new Map<CsvField>();
+    by_name.set("k", cell("v"));
+    if (let v = by_name.get("k")) { show(csv_row(v, v)); }
+    Box<CsvField> bf = new Box<CsvField>{v: cell("boxed")};
+    Box<CsvRow> br = new Box<CsvRow>{v: csv_row(bf.v)};
+    Box<CsvText> bt = new Box<CsvText>{v: br.v};
+    show(bt.v);
+    Sheet sheet = new Sheet{head: pair(cell("name"), cell("total")), body: "", rows: new List<CsvRow>()};
+    sheet.body += sheet.head;
+    sheet.rows.push(pair(cell("a"), csv_int(1)));
+    sheet.rows.push(pair(cell("b"), csv_int(2)));
+    for (int i = 0; i < sheet.rows.len(); i += 1) { sheet.body += sheet.rows[i]; }
+    show(sheet.body);
+    // join() of rows, with the separator "", is CsvText.
+    show(join(sheet.rows, ""));
+    List<CsvRow> no_rows = new List<CsvRow>();
+    show(join(no_rows, ""));
+    // csv_row_of(): a record from a list; none for an empty list, so no empty line.
+    List<CsvField> fs = new List<CsvField>();
+    if (let none_row = csv_row_of(fs)) { show(none_row); } else { println("no record"); }
+    fs.push(cell("only"));
+    if (let one_row = csv_row_of(fs)) { show(one_row); } else { println("no record"); }
+    for (int j = 0; j < 4; j += 1) { fs.push(csv_int(j - 2)); }
+    if (let many = maybe_row(fs)) { show(many); } else { println("no record"); }
+    CsvRow? kept = csv_row_of(fs);
+    CsvText? kept_text = none;
+    if (let k = kept) { kept_text = k; }
+    if (let kt = kept_text) { show(kt); }
+    // An enum, a Result with `?`, an interface, a closure.
+    show(of_cell(Cell.Text(cell("t"))));
+    show(of_cell(Cell.Pair(cell("p"), csv_int(1))));
+    show(of_cell(Cell.Blank));
+    match (relay("a", "=b")) {
+        case Ok(row) { show(row); }
+        case Err(why) { println(why); }
+    }
+    match (relay("a", "")) {
+        case Ok(row) { show(row); }
+        case Err(why) { println(why); }
+    }
+    User u = new User{name: "@dmin", score: 0 - 1};
+    show(record_of(u));
+    fn(string, int) -> CsvRow line = |string name, int n| -> CsvRow { return csv_row(escape_csv(name), csv_int(n)); };
+    fn(CsvField) -> CsvField keep = |CsvField c| -> CsvField { return c; };
+    show(line("closure", 9));
+    show(csv_row(keep(cell("kept"))));
+    // The file holds exactly the records.
+    if (!write_csv_file("/tmp/capstan-csv-rows.csv", sheet.body)) { return 1; }
+    if (!write_csv_file("/tmp/capstan-csv-rows.csv", sheet.head)) { return 2; }
+    if (!write_csv_file("/tmp/capstan-csv-rows.csv", "")) { return 3; }
+    // CSV re-encoded for another sink leaves as that sink's type.
+    LogText logged = escape_log(sheet.head);
+    println(logged);
+    Bytes raw = bytes_of_text(sheet.head);
+    println(int_to_str(raw.len()));
+    return 0;
+}

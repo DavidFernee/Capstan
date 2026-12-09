@@ -245,7 +245,24 @@ static void test_csv(void) {
     fw = cap_escape_csv(cap_str_new(fullwidth_plus, (int64_t)(sizeof fullwidth_plus - 1)));
     CHECK(fw->data[1] == '\'');
     CHECK(str_is(cap_escape_csv(CAP_LIT("\n=1", 3)), "\"'\n=1\"", 6));
-
+    /* csv_int(): digits, '-' first for a negative number; never a formula leader other than '-'. */
+    CHECK(str_is(cap_csv_int(0), "0", 1));
+    CHECK(str_is(cap_csv_int(-5), "-5", 2));
+    CHECK(str_is(cap_csv_int(INT64_MAX), "9223372036854775807", 19));
+    CHECK(str_is(cap_csv_int(INT64_MIN), "-9223372036854775808", 20));
+    /* csv_row(a, b, c) is end(sep(sep(a, b), c)): ',' between fields, CR LF after the last. */
+    CapStr *fa = cap_escape_csv(CAP_LIT("a\"b", 3)), *fb = cap_escape_csv(CAP_LIT("=c,d\r\n", 6));
+    CHECK(str_is(cap_csv_end(fa, 0), "\"a\"\"b\"\r\n", 8));
+    CHECK(str_is(cap_csv_sep(fa, fb, 0), "\"a\"\"b\",\"'=c,d\r\n\"", 16));
+    CHECK(str_is(cap_csv_end(cap_csv_sep(cap_csv_sep(fa, cap_csv_int(-1), 0), fa, 0), 0), "\"a\"\"b\",-1,\"a\"\"b\"\r\n", 18));
+    /* csv_row_of(): none (NULL) for an empty list, otherwise the same record. */
+    CapList *fields = cap_list_new();
+    CHECK(cap_csv_row_of(fields, 0) == NULL);
+    cap_list_push(fields, cap_vp(fa));
+    CHECK(str_is(cap_csv_row_of(fields, 0), "\"a\"\"b\"\r\n", 8));
+    cap_list_push(fields, cap_vp(cap_csv_int(-1)));
+    cap_list_push(fields, cap_vp(fa));
+    CHECK(str_is(cap_csv_row_of(fields, 0), "\"a\"\"b\",-1,\"a\"\"b\"\r\n", 18));
 }
 
 /* secret_eq(): constant-time comparison gives the right answer in every case. */
