@@ -2076,8 +2076,39 @@ export int field_count(NGen g, string sname) {
     return 0;
 }
 
-// Evaluate two operands: left in rax, right in rcx.
+// A right operand that one instruction loads into rcx without touching rax or the stack: an
+// integer or boolean literal, a local, a folded constant or a global. Its code is the code
+// nx_expr emits for it, with rcx as the destination, so it is evaluated at the same point
+// (after the left operand) and reads the same value.
+bool nx_direct(NGen g, Node b) {
+    if (b.k == N_INT || b.k == N_BOOL) { return true; }
+    if (b.k != N_VAR) { return false; }
+    if (b.n == 1) { return g.const_ints.has(b.s) || g.globals.has(b.s); }
+    return lookup_var(g, b.s) != 0;
+}
+
+void nx_direct_rcx(NGen g, Node b) {
+    if (b.k != N_VAR) {
+        mov_ri(g, RCX, b.n);
+    } else if (b.n != 1) {
+        load(g, RCX, RBP, lookup_var(g, b.s));
+    } else if (let folded = g.const_ints.get(b.s)) {
+        mov_ri(g, RCX, folded);
+    } else if (let addr = g.globals.get(b.s)) {
+        mov_ri(g, RCX, addr);
+        load(g, RCX, RCX, 0);
+    }
+}
+
+// Evaluate two operands: left in rax, right in rcx. The left operand is kept in a tracked
+// stack temporary while the right is evaluated, unless the right needs only rcx: then
+// nothing is pushed, and no call (so no safepoint) lies between the two.
 export void two(NGen g, Node a, Node b) {
+    if (nx_direct(g, b)) {
+        nx_expr(g, a);
+        nx_direct_rcx(g, b);
+        return;
+    }
     nx_expr(g, a);
     tpush(g, nx_ref(ty_of(a)));
     nx_expr(g, b);
@@ -2141,6 +2172,70 @@ export void int_op(NGen g, string op, int loc) {
     }
 }
 
+// The condition code that holds after cmp rax, rcx when "rax op rcx" is true (signed), or -1
+// when op is not a comparison.
+int nx_cmp_cc(string op) {
+    if (op == "==") { return CC_E; }
+    if (op == "!=") { return CC_NE; }
+    if (op == "<") { return CC_L; }
+    if (op == "<=") { return CC_LE; }
+    if (op == ">") { return CC_G; }
+    if (op == ">=") { return CC_GE; }
+    return -1;
+}
+
+// A comparison nx_binary compiles to cmp rax, rcx and a setcc: not of enums (compared by
+// variant) and not of strings (compared by a call).
+bool nx_plain_cmp(Node e) {
+    if (e.k != N_BIN || nx_cmp_cc(e.s) < 0) { return false; }
+    Type a = ty_of(e.kids[0]);
+    return a.k != TY_ENUM && !is_stringish(a);
+}
+
+// A condition whose truth nx_branch decides from flags and jumps alone.
+bool nx_flaggable(Node e) {
+    if (e.k == N_NOT) { return nx_flaggable(e.kids[0]); }
+    if (e.k == N_BIN) { return e.s == "&&" || e.s == "||" || nx_plain_cmp(e); }
+    return false;
+}
+
+// Jump to target when the condition e evaluates to sense; fall through otherwise. The
+// operands are evaluated in the same order, with the same short-circuiting and the same
+// checks, as nx_expr evaluates e; only the boolean is not built in rax when a comparison's
+// flags or a jump already decide the branch. Anything else is evaluated by nx_expr and
+// tested as before.
+void nx_branch(NGen g, Node e, int target, bool sense) {
+    if (e.k == N_NOT && nx_flaggable(e.kids[0])) {
+        nx_branch(g, e.kids[0], target, !sense);
+        return;
+    }
+    if (e.k == N_BIN && (e.s == "&&" || e.s == "||")) {
+        // "&&" is decided false, and "||" true, by its left operand alone.
+        bool early = e.s == "||";
+        if (sense == early) {
+            nx_branch(g, e.kids[0], target, early);
+            nx_branch(g, e.kids[1], target, early);
+        } else {
+            int skip = new_label(g);
+            nx_branch(g, e.kids[0], skip, early);
+            nx_branch(g, e.kids[1], target, sense);
+            bind(g, skip);
+        }
+        return;
+    }
+    if (nx_plain_cmp(e)) {
+        two(g, e.kids[0], e.kids[1]);
+        op_rr(g, 57, RAX, RCX);
+        int cc = nx_cmp_cc(e.s);
+        if (!sense) { cc = cc + 1 - 2 * (cc % 2); }   // the inverse condition
+        jcc_l(g, cc, target);
+        return;
+    }
+    nx_expr(g, e);
+    op_rr(g, 133, RAX, RAX);
+    if (sense) { jcc_l(g, CC_NE, target); } else { jcc_l(g, CC_E, target); }
+}
+
 void nx_binary(NGen g, Node e) {
     string op = e.s;
     Type a = ty_of(e.kids[0]);
@@ -2169,14 +2264,9 @@ void nx_binary(NGen g, Node e) {
         if (op == "!=") { alu_ri(g, 6, RAX, 1); }
         return;
     }
-    if (op == "==" || op == "!=" || op == "<" || op == "<=" || op == ">" || op == ">=") {
+    int cc = nx_cmp_cc(op);
+    if (cc >= 0) {
         op_rr(g, 57, RAX, RCX);
-        int cc = CC_E;
-        if (op == "!=") { cc = CC_NE; }
-        if (op == "<") { cc = CC_L; }
-        if (op == "<=") { cc = CC_LE; }
-        if (op == ">") { cc = CC_G; }
-        if (op == ">=") { cc = CC_GE; }
         setcc_rax(g, cc);
         return;
     }
@@ -2736,9 +2826,14 @@ void nx_stmt(NGen g, Node s) {
     } else if (k == N_IF) {
         int else_l = new_label(g);
         int end_l = new_label(g);
-        nx_expr(g, s.kids[0]);
-        op_rr(g, 133, RAX, RAX);
-        jcc_l(g, CC_E, else_l);
+        if (s.n == 1) {
+            // if (let x = e): the optional's value is bound below, so it is needed in rax.
+            nx_expr(g, s.kids[0]);
+            op_rr(g, 133, RAX, RAX);
+            jcc_l(g, CC_E, else_l);
+        } else {
+            nx_branch(g, s.kids[0], else_l, false);
+        }
         if (s.n == 1) {
             Type ot = ty_of(s.kids[0]);
             open_scope(g);
@@ -2759,9 +2854,7 @@ void nx_stmt(NGen g, Node s) {
         int top = new_label(g);
         int end_l = new_label(g);
         bind(g, top);
-        nx_expr(g, s.kids[0]);
-        op_rr(g, 133, RAX, RAX);
-        jcc_l(g, CC_E, end_l);
+        nx_branch(g, s.kids[0], end_l, false);
         loop_enter(g, end_l, top);
         nx_block(g, s.kids[1]);
         loop_leave(g);
@@ -2774,9 +2867,7 @@ void nx_stmt(NGen g, Node s) {
         open_scope(g);
         nx_simple(g, s.kids[0]);
         bind(g, top);
-        nx_expr(g, s.kids[1]);
-        op_rr(g, 133, RAX, RAX);
-        jcc_l(g, CC_E, end_l);
+        nx_branch(g, s.kids[1], end_l, false);
         loop_enter(g, end_l, step_l);
         nx_block(g, s.kids[3]);
         loop_leave(g);
