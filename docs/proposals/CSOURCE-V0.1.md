@@ -5,6 +5,9 @@
 the emitter" (decision S2 of [SINK-TYPES-V0.1.md](SINK-TYPES-V0.1.md): file contents have no
 format-agnostic write, and the cost is the compiler's code generator).
 **Author:** Claude (review session, CSource sub-agent).
+**Revised** the same day, on David's decision: `c_escaped()`, a constructor from text that was
+already escaped, is removed (section 2.1); the emitter decodes each literal and gives the bytes
+to `c_string()` (decision S2-7 of SINK-TYPES-S2-FILE-CONTENTS.md).
 
 ## 1. What it is
 
@@ -27,15 +30,21 @@ it for display. `write_c_file(path, data)` is its file sink.
 
 ## 2. The constructors
 
-Four builtins. Each returns one token or stops the program (exit 101, CWE-94); none can return
+Three builtins. Each returns one token or stops the program (exit 101, CWE-94); none can return
 text outside its token class, whatever it is given.
 
 | Constructor | Result | Rule |
 |---|---|---|
-| `c_ident(prefix, name)` | one identifier, `prefix` followed by `name` | `prefix` is a string literal that the compiler reads: a letter, then letters, digits or underscores, ending in `_`, and not one of the fourteen prefixes that begin a C or C++ keyword with an inner underscore (`static_`, `thread_`, `and_`, `not_`, `or_`, `xor_`, `co_`, `const_`, `dynamic_`, `reinterpret_`, `char8_`, `char16_`, `char32_`, `wchar_`). `name` is a `string` of one or more bytes in `[A-Za-z0-9_]`, checked at run time |
+| `c_ident(prefix, name)` | one identifier, `prefix` followed by `name` | `prefix` is a string literal that the compiler reads: a letter, then letters, digits or underscores, ending in `_`, and not one of the seventeen prefixes that begin a C or C++ keyword with an inner underscore (`static_`, `thread_`, `typeof_`, `and_`, `not_`, `or_`, `xor_`, `co_`, `const_`, `contract_`, `dynamic_`, `reinterpret_`, `char8_`, `char16_`, `char32_`, `wchar_`, `atomic_`). `name` is a `string` of one or more bytes in `[A-Za-z0-9_]`, checked at run time |
 | `c_digits(n)` | the decimal digits of `n` | `n` is an `int` and must not be negative |
-| `c_string(t)` | one string literal, quotes included, holding the bytes of `t` | `t` is `string` or `Tainted`; any bytes at all. It cannot fail |
-| `c_escaped(body)` | one string literal, quotes included, around `body` | `body` must be exactly what `escape_c()` produces: printable ASCII with no `"` and no `?` outside the escapes `\\`, `\"`, `\?` and `\ooo` (three octal digits, at most `377`) |
+| `c_string(t)` | one string literal, quotes included, holding the bytes of `t` | `t` is `string` or `Tainted`; any bytes at all. It refuses no input (only the runtime's limit on the length of a string applies) |
+
+The prefix list is every prefix, ending in an underscore, of a keyword of C11, C17 and C23, of
+C++ up to C++26 with its alternative spellings, and of the C++ transactional memory extension.
+`tests/unit/csource_tokens.py` derives it from the keyword sets and requires the checker to
+refuse exactly those. The first version listed fourteen by hand and missed `typeof_`
+(`typeof_unqual`, C23), `contract_` (`contract_assert`, C++26) and `atomic_` (`atomic_cancel`
+and two more, in compilers that implement the extension).
 
 Why each exists, and why in this form:
 
@@ -63,14 +72,11 @@ Why each exists, and why in this form:
   `escape_c` to return `CSource`. It does not, deliberately: the body of a string literal is C
   source only between quotes. Outside them, `escape_c("x; system(0)")` is `x; system(0)`
   unchanged, so a `CSource` body joined in the wrong place would be code. A constructor must
-  return a whole token, so the quotes belong to it. `escape_c()` keeps its meaning and its type
-  (the compiler's lexer still stores its output as a literal's text, and the native backend still
-  decodes that form), and its output reaches C only through `c_escaped`.
-- **`c_escaped` is a validator.** The syntax tree holds a string literal as the escaped body the
-  lexer made. Rather than decode and re-encode every literal, the emitter passes that body to
-  `c_escaped`, which checks it in one pass and adds the quotes. `c_string(t)` is
-  `c_escaped(escape_c(t))`: the checker rewrites the call that way, so the compiled backends
-  have three functions to get right, not four.
+  return a whole token, so the quotes belong to it, and escaping and quoting are one function in
+  each implementation (`cap_c_string` in `runtime/capstan_rt.h`, `rt_c_string` in
+  `lib/native/rt.cap`, `b_c_string` in `bootstrap/capstan0.py`). `escape_c()` keeps its meaning
+  and its type: the compiler's lexer still stores its output as a literal's text, and the code
+  generators decode that form. Nothing takes its output as C.
 - **Operators need no constructor.** `c_op()` in `codegen.cap` maps the eleven operators Capstan
   shares with C to fixed text (`if (op == "<=") { return "<="; }`). An unknown one becomes the
   undeclared name `CAP_UNSUPPORTED_OPERATOR`, which no C compiler accepts.
@@ -78,11 +84,43 @@ Why each exists, and why in this form:
   computed text in a comment, that is a new constructor with its own rule (no `*/`, no line
   break, no backslash before a line break), not a relaxation of these.
 
-What stays hazardous inside a string literal and how `escape_c` already handles it: `"` and `\`
-are escaped; `?` becomes `\?`, so no trigraph can form (`??/` is a backslash under `-trigraphs`
-and ISO modes); every byte outside printable ASCII, including NUL, line breaks and all non-ASCII,
-becomes three octal digits, which cannot absorb a following digit; `*/` and `%` are inert in a
-literal. `c_escaped` refuses a body that breaks any of these.
+What is hazardous inside a string literal and how `c_string` handles it: `"` and `\` are
+escaped; `?` becomes `\?`, so no trigraph can form (`??/` is a backslash under `-trigraphs` and in
+ISO modes); every byte outside printable ASCII, including NUL, line breaks and all non-ASCII,
+becomes three octal digits, the longest octal escape C reads, so it cannot absorb a following
+digit (a hexadecimal escape would: `\x41` followed by `1` is one character); `*/`, `//` and `%`
+are inert in a literal. No escape that `c_string` writes depends on what follows it.
+
+### 2.1 Why there is no constructor from escaped text
+
+The first version had a fourth builtin, `c_escaped(body)`: it took a string said to be in
+`escape_c()` form, checked it at run time, and put quotes around it. The emitter used it because
+the syntax tree holds each literal as the escaped text the lexer made, and `c_string(t)` was
+rewritten by the checker to `c_escaped(escape_c(t))`. It is removed, for three reasons.
+
+1. **It was a validator, and nothing proved it.** If it accepted one form that `escape_c()`
+   cannot produce (a short octal escape that takes in the digit after it, a backslash at the end,
+   a `?` that completes a trigraph) a crafted string became C. `c_string` has no such question:
+   it takes bytes, and every byte has exactly one spelling.
+2. **It made a run-time stop of what the types can rule out.** Whether a `string` is a
+   well-formed body is not a property the checker can see. With no function from a body to
+   `CSource`, there is nothing to get wrong: a program cannot say "this is already escaped".
+3. **The emitter did not need it.** `lit_decode()` in `compiler/codegen.cap` turns the stored
+   text back into the literal's bytes, and `c_string()` escapes them again. `escape_c()` writes
+   each byte in exactly one way, and `lit_decode()` reads exactly that language (a printable
+   ASCII character other than `"`, `?` and `\` as itself; those three after a backslash; any
+   other byte as a backslash and three octal digits, and only those bytes), so
+   `c_string(lit_decode(s))` is `"` + `s` + `"` for every text it accepts, and the generated C is
+   byte for byte what it was. Any other text is not something the lexer produced from any source
+   file: the stored text of every `N_STR` node and every test name is the output of
+   `escape_c()` (`lexer.cap`, the four places that make a `T_STR` token; `checker.cap`, the
+   pieces of an `html"..."` literal) or the empty string. So it is reported as an internal
+   compiler error and the compiler stops (exit 70) without writing C. No source program can
+   reach that stop; a later change to the compiler that built a literal node some other way
+   would, and would be told at once.
+
+The length in `CAP_LIT(literal, n)` is now the length of the same decoded bytes, so the literal
+and its length cannot disagree (open question 4 of the first version).
 
 ## 3. The property, and its limits
 
@@ -91,8 +129,10 @@ constructor that returns one token of a known class.** So data (a name from the 
 the contents of a string literal, a file path, a number) cannot end a token early, start a new
 one, or otherwise change the structure of the generated C around it. It follows from the
 text-type rule (nothing is tracked: each rule looks at the expression in front of it) and from the
-four constructors, which are the trusted part: about 45 lines in `runtime/capstan_rt.h`, 40 in
-`lib/native/rt.cap` and 12 in `bootstrap/capstan0.py`, plus `c_prefix_fault` in the checker.
+three constructors, which are the trusted part: about 55 lines in `runtime/capstan_rt.h`, 45 in
+`lib/native/rt.cap` and 17 in `bootstrap/capstan0.py`, plus `c_prefix_fault` in the checker.
+`lit_decode()` is not part of it: C never sees the text it reads, only what `c_string()` makes of
+the bytes it returns, so a wrong decoder gives a wrong string in the program, not different C.
 
 Limits, plainly:
 
@@ -101,21 +141,39 @@ Limits, plainly:
    compiler bug. Translation validation is a separate line of work.
 2. **Fixed text is trusted as written.** A programmer can write `"u_" + c_digits(n)`, or fixed
    text that makes no sense in C. The type says where each byte came from, not that the join is
-   sensible.
-3. **Lexical, not semantic.** `c_ident` returns one identifier that is not a keyword. It does not
-   know what that identifier names in the C environment: `c_ident("u_", "char")` is `u_char`, a
-   typedef in some system headers. Choosing a prefix that the runtime and the headers leave free
-   is the emitter's job (the compiler's prefixes are unchanged by this work).
-4. **Each constructor can be wrong**, and the guarantee is conditional on each, by name (SINK-TYPES
+   sensible. Data can still choose which fixed fragments are joined, in what order and how
+   often (`if (x) { c += "("; }`, a `bool` in an interpolation, `c_op()`): a program that maps
+   input to one-character fragments can spell anything, and that is the program's own doing.
+3. **One token each, when something separates them.** A join of two constructor results with
+   nothing between them is one token or none: `c_digits(1) + c_digits(2)` is `12`,
+   `c_digits(0) + c_digits(17)` is `017` (octal), `c_ident("u_", a) + c_digits(5)` is another
+   identifier, `c_digits(1) + c_ident("e_", "5")` is not a token at all. Digits after a name are
+   meant (`_t12`, `v_Some_0`); the rest are the emitter's to avoid, and it does: every
+   constructor result in `codegen.cap` has fixed text on both sides, or is the digit tail of a
+   name. The type does not check it. A separator rule (a join of two constructor results needs
+   fixed text between them) would be a rule about values the checker does not track, so it is
+   not proposed here.
+4. **Lexical, not semantic.** `c_ident` returns one identifier that is not a keyword. It does not
+   know what that identifier names in the C environment: `c_ident("INT64_", "MAX")`,
+   `c_ident("cap_", "panic")` and `c_ident("EXIT_", "FAILURE")` are a macro of `<stdint.h>`, a
+   function of the runtime and a macro of `<stdlib.h>`. Choosing a prefix that the runtime and the
+   headers leave free is the emitter's job, and one of the compiler's prefixes is not free: the
+   runtime includes `<sys/stat.h>`, whose macros begin with `S_`, so a Capstan struct named
+   `IFMT`, `IFDIR` or `IRUSR` (27 such names with glibc) becomes `S_IFMT`, a number, and the
+   generated C does not compile. That is older than this work (the prefixes are unchanged by it)
+   and is a failed build, not different code; it is listed in section 6. `u_` meets the BSD
+   typedefs (`u_char`, `u_long`), which a local or a parameter may shadow.
+5. **Each constructor can be wrong**, and the guarantee is conditional on each, by name (SINK-TYPES
    section 6.1). They are small and total, and the tests give each its hostile inputs on all three
    implementations.
-5. **Stage 0 does not enforce the rule.** `bootstrap/capstan0.py` has no static types. It accepts
+6. **Stage 0 does not enforce the rule.** `bootstrap/capstan0.py` has no static types. It accepts
    the type name and implements the constructors, so it prints the same bytes; the self-hosted
    checker is what refuses a program.
-6. **The constructors stop the program** on a name or body that is not one, as an index out of
-   range does. For the compiler that is right: such a value is a compiler bug, and the stop names
-   it instead of emitting C. A program that builds C from input validates first
-   (`validate_ident`); `c_ident` and `c_escaped` therefore take `string`, not `Tainted`.
+7. **`c_ident` and `c_digits` stop the program** on a name that is not one or a negative number,
+   as an index out of range does. For the compiler that is right: such a value is a compiler bug,
+   and the stop names it instead of emitting C. A program that builds C from input validates
+   first (`validate_ident`); `c_ident` therefore takes `string`, not `Tainted`. `c_string` takes
+   either and stops on nothing.
 
 ## 4. The emitter
 
@@ -154,23 +212,77 @@ field access or a string literal than the plain join it replaces); the saving in
 larger. The CPU times are noisy, because the machine is shared; the instruction count is the
 steadier figure.
 
+### 4.1 Literals after the revision
+
+`gen_expr()` decodes a literal's stored text (`lit_decode()`, which allocates nothing when the
+text holds no escape, as 93% of the compiler's own literals do) and passes the bytes to
+`c_string()`, which measures first and allocates the exact size. Done naively this was slower:
+7,168 M instructions against 6,974 M (+2.8%), most of it one more collection. The reason was not
+the decoding but that `generate_lines()` runs the generator up to twelve times (eleven passes
+that collect range facts and discard their text, then the one that is kept), so each of the
+5,504 literals was decoded and escaped twelve times, as it had been validated twelve times
+before. A collection pass now writes an empty literal in its place: the facts do not depend on
+what a literal holds, and only the pass that is kept pays. Measured the same way as above, the
+compiler before the revision against the compiler after it, same input, identical output:
+
+| | before the revision | after | |
+|---|---|---|---|
+| instructions, `valgrind --tool=cachegrind --cache-sim=no` (cloud, x86-64) | 6,974 M | 6,751 M | -3.2% |
+| bytes allocated, C-built compiler (`CAPSTAN_GC_STATS`) | 555.8 MB | 521.0 MB | -6.3% |
+| bytes allocated, native compiler | 814.9 MB | 770.1 MB | -5.5% |
+| peak heap, native compiler under `CAPSTAN_MAX_HEAP=64M` (N5) | 51.2 MB | 51.2 MB | none |
+| user and system CPU time, 20 runs each, alternating (aarch64 VM on the MacBook) | median 0.583 s (0.552 to 0.704) | median 0.558 s (0.514 to 0.585) | -4% |
+
 ## 5. Evidence
 
-- Generated C is byte-identical before and after for the compiler itself (build, `--keep-checks`
-  and test mode), the language server, and every `.cap` file in the repository outside
-  `tests/reject` and `tests/diagnostics`, in build and test mode: 787 outputs compared.
+- Generated C is byte-identical before and after the first version for the compiler itself
+  (build, `--keep-checks` and test mode), the language server, and every `.cap` file in the
+  repository outside `tests/reject` and `tests/diagnostics`, in build and test mode: 787 outputs
+  compared. The revision was compared the same way against the first version: the same 787
+  outputs of the base sources are identical, and so are the 795 outputs of the revised tree
+  except in six that call `c_string()` themselves (the compiler in four configurations, four
+  calls each, and `tests/accept/csource.cap` in two, twenty calls each), where
+  `cap_c_escaped(cap_escape_c(x), loc)` is now `cap_c_string(x, loc)` and nothing else differs.
+  No literal changed its spelling: the lexer's escaping is canonical, and the decoder refuses
+  anything that is not.
+- `lit_decode()` was run outside the compiler against an independent model: the inverse of
+  `escape_c()` on every 1-byte and 2-byte string and 20,000 random ones; and on every text of up
+  to four symbols (and a sample of five) over a hostile alphabet, accepted exactly when it is
+  `escape_c()` of something and otherwise the internal error (32,232 rejections).
+- `tests/unit/csource_tokens.py` (run by `tests/run.sh`): the three constructors on the C
+  backend, stage 0 and, with `--native`, the native backend, against a model and against C
+  compilers. `c_string` on every 1-byte and 2-byte string, about 900 hostile strings and random
+  ones: the same token from each implementation, and a C program built from the tokens, compiled
+  with `-Wall -Wextra -Werror` as ISO C11 (trigraphs on), GNU C11, GNU C11 with `-trigraphs` and
+  the C23 modes, writes back exactly the input bytes and lengths. `c_ident` on keywords, reserved
+  spellings and long names after five prefixes; every byte outside `[A-Za-z0-9_]` at the start,
+  middle and end of a name stops the program. `c_digits` at the edges of `int64`. The refused
+  prefixes are derived from the keyword sets.
 - `tests/accept/csource.cap`: every position and every constructor's edge cases, the same bytes
-  from the C backend, the native backend and stage 0. `tests/reject/text_csource_*.cap` (41):
+  from the C backend, the native backend and stage 0. `tests/reject/text_csource_*.cap` (49):
   every position refuses computed text; the prefix rules; no number hole; `escape_c()` output is
-  not `CSource`. `tests/runtime/csource_*.cap` (7): each constructor stops on a hostile value.
+  not `CSource`; `c_escaped()` is not a function. `tests/runtime/csource_*.cap` (3): `c_ident`
+  and `c_digits` stop on a hostile value.
 
 ## 6. Open questions for David
 
 1. `escape_c` stays `string` (section 2), where SINK-TYPES section 4 said it would give `CSource`.
    If you agree, that line of the inventory wants a one-line amendment by the docs lane.
-2. The constructors stop the program on a bad value. The alternative is `CSource?`, which the
-   emitter would unwrap in about a hundred places for a case that is a compiler bug.
+2. `c_ident` and `c_digits` stop the program on a bad value. The alternative is `CSource?`, which
+   the emitter would unwrap in about a hundred places for a case that is a compiler bug.
 3. `join(List<CSource>, fixed)` gives `CSource`. `CsvText` and `LogText` could have the same rule;
    this pull request does not add it.
-4. `CAP_LIT(body, n)` still takes its length from the syntax tree, separately from the literal
-   (limit 1). A constructor that returns both from the same bytes would close that.
+4. The emitter's `S_` prefix meets the macros of `<sys/stat.h>` (limit 4): `struct IFMT { int x; }`
+   compiles to C that the C compiler refuses. The cure is a prefix no header uses, which changes
+   every generated file, or a check in the compiler against the names the runtime's headers
+   define; neither is in this pull request.
+5. A program may declare `struct CSource` (or `Html`, `LogText`, `string`): the builtin type wins
+   wherever the name is used as a type, so nothing reaches `CSource` that way, but the
+   declaration is accepted and the diagnostics read "expected CSource, found CSource". Refusing
+   a declaration named like a builtin type, as one named like a builtin function already is
+   (CWE-694), would be a checker change outside this work.
+6. The generator runs up to twelve times for one compilation (section 4.1). Literals no longer
+   pay for the discarded passes; names and numbers still do, and a collection pass that built no
+   text at all would save more than this revision did.
+7. Should a join of two constructor results with no fixed text between them be refused (limit
+   3)? The emitter never writes one.
