@@ -1,0 +1,14 @@
+// spec: compiler.ranges decl.function
+// expect-proved: 3
+// A parameter's range across recursive calls: countdown(5) calls itself with 4, 3, ... 0, and
+// the lower bound settles at exactly 0, not below it, so n + 1 is never 0.
+int countdown(int n) {
+    int share = 100 / (n + 1);                   // n + 1: proved; /: proved (n >= 0, so n + 1 >= 1)
+    if (n > 0) { return share + countdown(n - 1); }   // n - 1: proved; +: kept
+    return share;
+}
+
+int main() {
+    println(int_to_str(countdown(5)));
+    return 0;
+}
