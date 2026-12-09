@@ -69,6 +69,9 @@ def big(root):
     import random
     rnd = random.Random(20261208)
     with tempfile.TemporaryDirectory() as tmp:
+        # A root must be named without symlinks, and on macOS the temporary directory is under
+        # /var, which is a symlink to /private/var.
+        tmp = os.path.realpath(tmp)
         top = os.path.join(tmp, "big"); os.mkdir(top)
         names = set()
         while len(names) < 3000:
