@@ -1,0 +1,64 @@
+// Escape attempts against a Directory, driven by tests/fs/fs_escape.py, which builds the tree,
+// chooses the names and checks this output and that nothing outside the root changed.
+//   fs_escape roots CANDIDATE...   prints whether host_directory() issues each candidate
+//   fs_escape ops ROOT NAME...     tries every operation on each name beneath ROOT
+string outcome(Directory d, bool ok) {
+    if (ok) { return "ok"; }
+    return int_to_str(dir_error(d));
+}
+
+void attempt(Directory d, string n, string rel) {
+    bool got = false;
+    if (let _t = dir_read(d, rel, 1024)) { got = true; }
+    println(n + " read " + outcome(d, got));
+    println(n + " write " + int_to_str(dir_write(d, rel, "PWNED")));
+    println(n + " create " + int_to_str(dir_create(d, rel, "PWNED")));
+    println(n + " make " + int_to_str(dir_make(d, rel)));
+    println(n + " remove " + int_to_str(dir_remove(d, rel)));
+    got = false;
+    if (let _l = dir_list(d, rel, 100)) { got = true; }
+    println(n + " list " + outcome(d, got));
+    got = false;
+    if (let s = dir_sub(d, rel, "read,write,create,list")) { got = true; host_close(s); }
+    println(n + " sub " + outcome(d, got));
+}
+
+int main() {
+    List<string> a = args(64, 4096, 65536);
+    if (a.len() < 2) { return 2; }
+    if (a[0] == "roots") {
+        for (int i = 1; i < a.len(); i += 1) {
+            if (let d = host_directory(a[i], "read,list")) {
+                println(int_to_str(i) + " issued");
+                host_close(d);
+            } else {
+                println(int_to_str(i) + " none");
+            }
+        }
+        return 0;
+    }
+    if (a[0] != "ops" || a.len() < 3) { return 2; }
+    if (let d = host_directory(a[1], "read,write,create,list")) {
+        for (int i = 2; i < a.len(); i += 1) { attempt(d, int_to_str(i - 2), a[i]); }
+        // The same from an attenuated sub-directory: its own root is the limit.
+        if (let s = dir_sub(d, "sub", "read,list")) {
+            bool got = false;
+            if (let _t = dir_read(s, "deep/leaf.txt", 1024)) { got = true; }
+            println("sub-inside " + outcome(s, got));
+            got = false;
+            if (let _t = dir_read(s, "../in.txt", 1024)) { got = true; }
+            println("sub-dotdot " + outcome(s, got));
+            got = false;
+            if (let _t = dir_read(s, "up/in.txt", 1024)) { got = true; }
+            println("sub-uplink " + outcome(s, got));
+            got = false;
+            if (let _l = dir_list(s, "up", 100)) { got = true; }
+            println("sub-uplink-list " + outcome(s, got));
+        } else {
+            println("no sub");
+        }
+        return 0;
+    }
+    println("no directory");
+    return 1;
+}

@@ -1,0 +1,10 @@
+// expect: CWE-694
+// spec: decl.struct decl.closure
+// `Opt` is how `T?` is spelled in generated names: with a struct of that name, fn(Opt?, int) -> int
+// and fn(Opt, int?) -> int were one type, and the second could be called with none.
+struct Opt { int v; }
+int main() {
+    fn(Opt?, int) -> int f = |Opt? o, int x| -> int { return x; };
+    fn(Opt, int?) -> int g = f;
+    return g(none, 5) - 5;
+}

@@ -55,6 +55,16 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   so a dependency could swap a check for its own (CWE-694). `run` is the one exception for now,
   because the native test harness and a few examples and tests use it as a function name; a
   replaced `run` can start nothing, but its launcher checks no longer apply.
+- No struct, enum, interface or type parameter may take a builtin type's name (`string`, `int`,
+  `List`, `Map`, `Grant`, `Tainted`, `Secret`, `Html`, `Url`, `LogText`, `CsvText`, the host
+  handle types, and `Opt`, `fn` and `to`, which generated names are spelled with):
+  `error[CWE-694]`. The compiler takes the list from its own type tables, so a builtin type added
+  later is reserved with it.
+- Top-level names are unique across the whole program: a struct, enum, interface, function,
+  constant or policy name may be declared once, generic or not, exported or private, in whichever
+  file. `private` limits who may refer to a name; it does not let another file declare the name
+  again. A second declaration is an error ("declared more than once"), so a name always means one
+  declaration, and a call can never be checked against one declaration and run another.
 - `sensitive struct Record { ... }`: fields of a sensitive struct can only be read or changed
   in protected functions, policies and tests, so every path to the data needs a grant (CWE-862).
   Values can be created and passed around anywhere.
@@ -82,7 +92,8 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   test, or interface in a constraint or impl) is `error[CAP-PRIVATE]`, and an exported declaration
   may not name a private type of its file in its signature, fields or payloads. A generic's
   instances are not checked again, so a file may instantiate an imported generic with its own
-  private type. `export` is not `public`: `public struct`, `public enum` and `public policy` keep
+  private type; an instance cannot be reached by any other route, because its name cannot be
+  written (see "Generated names cannot be written" under generics). `export` is not `public`: `public struct`, `public enum` and `public policy` keep
   their meaning (data or a decision that may be served without authorisation), and the two are
   independent. Seachest keeps its own boundary (below). The entry point may stay private.
 - Seachest's boundary: a function or constant declared in `lib/seachest/` outside its
@@ -193,10 +204,20 @@ string s = first_of(names, "nobody");     // first_of<string>, inferred
   only if every token between the brackets is a type word, a capitalised identifier, `<`, `>`, `,`
   or `?`; otherwise `<` and `>` are comparisons, so `f(a < b, c > (d))` is unchanged.
 - **Instantiation.** Before any other check, every use is instantiated into an ordinary
-  declaration named after its type arguments: `Box<int>` is the struct `Box__int` (its method
-  `get` is `Box__int__get`), `Result<int, string>` is the enum `Result__int__string`,
-  `first_of<string>` is the function `first_of__string`. Diagnostics
-  write them as written in source (`Box<int>`, `Box<int>.get`). Every instance is then checked, and compiled by either backend, exactly as if
+  declaration named after its type arguments: `Box<int>` is the struct `Box$int` (its method
+  `get` is `Box$int__get`), `Result<int, string>` is the enum `Result$int$string`,
+  `first_of<string>` is the function `first_of$string`. Diagnostics
+  write them as written in source (`Box<int>`, `Box<int>.get`).
+  **Generated names cannot be written.** Every declaration the compiler makes after parsing
+  (these instances, an impl's methods, the enum, functions and dispatcher a function type is
+  lowered to, the placeholders generics are checked with, the locals of a rewritten `?`) has a
+  `$` in its name, and no identifier can contain `$`. So a program can neither name, call,
+  construct or match on such a declaration nor declare something that collides with it: what a
+  program can reach is what it declared, under module visibility. The one made-up name without
+  `$` is a method's function, `Struct__method`, which comes from a declaration the program wrote,
+  obeys module visibility and may be called by that name. The C backend writes a generated name
+  as `0`, then the name with each `_` doubled and each `$` as `_S` (no written name starts with a
+  digit, so the two cannot meet); the native backend keeps the name. Every instance is then checked, and compiled by either backend, exactly as if
   it had been written by hand, so every rule in this reference applies to it: a type argument
   keeps its meaning (`Box<Tainted>` holds untrusted text, `Box<Secret>` a credential), a
   `Grant` or a linear value cannot be stored through a type argument, and the modifiers of a
@@ -296,11 +317,20 @@ As in V0.5-DESIGN.md section 7:
   variable inside the closure is an error. A closure cannot capture a `Grant` (CWE-613) or a
   linear value (CWE-772); captured `Tainted` and `Secret` values keep their types.
 - A function value is called through a local variable or parameter, `f(x)`; there is no
-  conversion from named functions or anything else, and function values cannot be compared.
+  conversion from named functions or anything else, and function values cannot be compared
+  (`==` and `!=` are `error[CAP-CLOSURE]`). **A function value can only be called.** A closure
+  expression is the only thing that makes one, and `match` on one is `error[CAP-CLOSURE]`, so
+  what a closure captured cannot be read or changed from outside it, in its own file or another.
 - **How it compiles.** The whole program is known, so function types are defunctionalised before
   checking: each function type becomes an enum with one variant per closure of that type, holding
   its captures, and a call becomes a `match` that calls the closure's code. There are no code
   pointers, so every rule in this reference, both backends and the collector apply unchanged.
+  The enum, its variants, the closures' functions and the dispatcher have generated names, which
+  no program can write. Two different function types never share an enum (`fn(Html<Flow>) -> int`
+  and `fn(Url) -> int` are two types); if two would be spelled alike, the program is refused
+  (`error[CAP-CLOSURE]`). The enum has one more variant, which nothing builds; the dispatcher has
+  no case for it, so a value of it would stop the program with CWE-617 (exit 101) on either
+  backend at any optimisation level.
 
 ## Proposed reference values and object identity
 
@@ -342,6 +372,9 @@ this remainder pair before any host operation that could overflow or be
 undefined. The sign is a unary operator, not part of a decimal token; use the
 hexadecimal literal `0x8000000000000000` or an in-range arithmetic expression
 to denote the minimum signed integer.
+Negating the minimum, `-0x8000000000000000`, stops with CWE-190 where it is
+evaluated, in a constant's initialiser as anywhere else (when the constant is
+initialised): the compiler never evaluates it itself.
 
 Bitwise operators `&`, `|`, `^` and shifts `<<`, `>>`, `>>>` **may not be combined with any other
 operator without parentheses** (CWE-783): `(x & 1) == 0`, never `x & 1 == 0`, which C reads as
@@ -417,8 +450,8 @@ explicitly. Their meaning therefore never depends on precedence.
 | `display_send(c, bytes, shm?, timeout_ms)` → `int`, `display_receive(c, max, timeout_ms)` → `Tainted?`, `display_status(c)` → `int` | `display_send` sends all of 1..2^20 bytes, attaching `shm`'s descriptor once, and gives 0; on any failure it gives a negative HostError and poisons the connection, so partial bytes or a committed descriptor are never resent. `display_receive` gives up to `max` (1..2^20) bytes, `""` on timeout, or `none` once the peer closed or the connection is poisoned; a descriptor from the peer is a protocol violation (closed, connection poisoned). Timeouts are 0..60,000 ms, measured against an absolute monotonic deadline |
 | `display_expect_fd(c)` → `int`, `display_read_fd(c, size, max)` → `Tainted?` | inbound descriptors, such as the keymap of `wl_keyboard.keymap`. `display_expect_fd` announces exactly one descriptor: 0; the connection's status if it is poisoned or closed; or `HOST_INVALID_ARGUMENT` (-1) if one is already expected or held. A later `display_receive` keeps that one descriptor (close-on-exec, never visible to the program) if it arrives alone while none is held. Any other inbound descriptor is closed and poisons the connection (`HOST_PROTOCOL_VIOLATION`). `display_read_fd` gives the held descriptor's first `size` bytes, read from offset 0, as untrusted text, and closes the descriptor exactly once on every path. It needs `0 <= size <= max <= 2^20`, and `max` must be an integer literal or a named constant (CWE-789). It gives `none` with the connection unchanged if no descriptor is held (none announced, or already read). It gives `none` and poisons the connection with `HOST_LIMIT_EXCEEDED` if `size`/`max` are out of range, and with `HOST_PROTOCOL_VIOLATION` if the descriptor is not a regular file of at least `size` bytes, or a read fails or ends early: a pipe or socket is refused, never read, so it never blocks. Ignoring `display_expect_fd`'s result is warning CWE-252 |
 | `shm_create(auth, n)` → `SharedMemory?`, `shm_write_pixels(m, offset, px, first, count)` → `int` | an anonymous, sealed (no grow, no shrink) object of exactly `n` bytes within the authority's remaining budget; `shm_write_pixels` writes the low 32 bits of each `int` as little-endian words, range-checked before any write; 0 or a negative HostError |
-| `host_directory(root, "rights")` → `Directory?`, `dir_sub(d, rel, "rights")` → `Directory?` | std/fs directory capabilities, on both backends. `host_directory` is an issuer, callable only in `main` or a test (CWE-250): `root` is an absolute, symlink-free directory. `rights` must be a string literal of `read`, `write`, `create` and `list`, comma-separated, each at most once (CWE-732). `dir_sub` opens a subdirectory with at most its parent's rights (asking for more gives none and `HOST_FS_DENIED`); closing a Directory revokes every Directory made from it. Linux only; elsewhere `host_directory` gives `none` |
-| `dir_read(d, rel, max)` → `Tainted?`, `dir_list(d, rel, max)` → `List<Tainted>?` | `rel` is a relative path resolved beneath `d` by the kernel with no symlink (at any component), magic link, mount crossing, `.`, `..` or absolute path. `dir_read` needs `read`, reads only a regular file with one link and at most `max` (0..2^30) bytes, and never opens a FIFO, device or socket for reading, so it cannot block. `dir_list` needs `list` and gives the names in `rel` (`""` for `d` itself), sorted by bytes, without `.` and `..`, or none past `max` (1..2^20) names. Both are untrusted input; on none, `dir_error(d)` says why |
+| `host_directory(root, "rights")` → `Directory?`, `dir_sub(d, rel, "rights")` → `Directory?` | std/fs directory capabilities, on both backends. `host_directory` is an issuer, callable only in `main` or a test (CWE-250): `root` is an absolute, symlink-free directory. `rights` must be a string literal of `read`, `write`, `create` and `list`, comma-separated, each at most once (CWE-732). `dir_sub` opens a subdirectory with at most its parent's rights (asking for more gives none and `HOST_FS_DENIED`); closing a Directory revokes every Directory made from it. Linux (`openat2`) and macOS (component-wise `openat` with `O_NOFOLLOW`; `/tmp` and `/var` are symlinks there, so name `/private/tmp`), and stage 0 on both; elsewhere `host_directory` gives `none` |
+| `dir_read(d, rel, max)` → `Tainted?`, `dir_list(d, rel, max)` → `List<Tainted>?` | `rel` is a relative path resolved beneath `d` with no symlink (at any component), magic link, mount crossing, `.`, `..` or absolute path: by the kernel in one call on Linux, and one component at a time, each opened without following a symlink relative to the descriptor of the one before, on macOS and in stage 0. `dir_read` needs `read`, reads only a regular file with one link and at most `max` (0..2^30) bytes, and never opens a FIFO, device or socket for reading, so it cannot block. `dir_list` needs `list` and gives the names in `rel` (`""` for `d` itself), sorted by bytes, without `.` and `..`, or none past `max` (1..2^20) names. Both are untrusted input; on none, `dir_error(d)` says why |
 | `dir_write(d, rel, data)`, `dir_create(d, rel, data)`, `dir_make(d, rel)`, `dir_remove(d, rel)` → `int` | 0 or a negative error. `dir_write` replaces a regular file atomically (temporary file in the same directory, fsync, rename, directory fsync), needing `write`, or `create` for a new file; it never follows or replaces a symlink. `dir_create` needs `create` and fails with `HOST_FS_EXISTS` if anything is there; the content is complete before the name appears. `dir_make` needs `create`; `dir_remove` needs `write` and removes only a regular file. `data` is trusted `string` only, as for `write_file`. Ignoring the result is warning CWE-252 |
 | `dir_error(d)` → `int` | the error of `d`'s last failed operation (0 if it succeeded), or `HOST_INVALID_CAPABILITY` (-2) once `d` or a Directory it came from is closed. Errors: -1 invalid argument, -2 closed, -8 over a limit, -15 unsupported, -16 platform failure, -20 denied (rights, or a refused symlink or crossing), -21 not found, -22 exists, -23 not a regular file (or a directory where a file is meant). Errors never carry a path or the system's message (CWE-209) |
 | `clock_now_ms(clock)` → `int`, `host_close(handle)` | monotonic milliseconds (a regression poisons the clock); `host_close` releases any host handle exactly once (and its shared-memory reservation); later operations give `HOST_INVALID_CAPABILITY` (-2). Error codes are in `lib/shroud/host_errors.cap` |
@@ -494,6 +527,13 @@ claimed to provide that property.
 ## Authorisation
 
 - `policy P(params) { ... }` returns `bool` and must return on every path.
+- **A policy decides; it does not act.** `authorize` runs a policy before any grant exists, and
+  each protected call runs it again, so through every function, method and policy it reaches a
+  policy may call only reading builtins and pure computation (the list a route's loader may
+  use, below), may not assign to a field or element, may not call a collection method that
+  changes the collection, and may not call a protected function: `error[CWE-862]` at the policy.
+  Locals may be assigned. All a policy gives back is its `bool`, so it cannot change, print or
+  copy out what it was asked about, a `sensitive` struct included, while refusing.
 - `authorize P(args)` evaluates the policy and returns `Grant<P>?`.
 - A `Grant<P>` can only come from `authorize`. It can't be constructed, stored in
   a field, collection or constant, or returned from a function.
