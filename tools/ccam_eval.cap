@@ -75,16 +75,23 @@ int main() {
     }
     CCAMCallMachine machine = created.machine;
     while (!machine.halted) { ccam_call_machine_step(machine); }
-    string out = "";
-    for (int i = 0; i < machine.output_bytes.len(); i += 1) {
-        out = out + char_str(machine.output_bytes[i]);
-        if (out.len() >= 4096) {
-            print(out);
-            out = "";
+    // The evaluated program's output is data: the test compares it byte for byte with what the
+    // native executable wrote. It goes through the standard-output channel, which writes bytes
+    // as given; print() would encode them as text for a terminal.
+    if (let so = host_stdout()) {
+        string out = "";
+        for (int i = 0; i < machine.output_bytes.len(); i += 1) {
+            out = out + char_str(machine.output_bytes[i]);
+            if (out.len() >= 4096) {
+                if (stdout_write(so, out) < 0) { return 4; }
+                out = "";
+            }
         }
+        if (stdout_write(so, out) < 0) { return 4; }
+    } else {
+        println("ccam_eval: standard output is not available");
+        return 4;
     }
-    print(out);
-    flush();
     if (machine.trap_code != "") {
         println("");
         println("@@ccam trap " + machine.trap_code);
