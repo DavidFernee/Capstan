@@ -142,8 +142,264 @@ structure through a read-only view (`RawTm`, `raw_*`) and keeps a scratch number
 term and type (`raw_mark`, `hol_ty_mark`). These are kernel changes, but they cannot
 affect soundness: the view is opaque (constructing a `RawTm` or reaching its term is
 refused with CAP-PRIVATE, and tested), exposes nothing that `hol_dest_*` does not already
-reveal, and the kernel never reads the marks. A wrong mark can only corrupt the file,
-which replay then rejects.
+reveal, and the kernel never reads the marks. A wrong mark can only corrupt the file. A corrupt
+file is rejected, or, if it happens to be a right proof of something else, is caught by the
+comparison of statements described below, which reads no mark.
+
+**Names in the file.** A line is fields separated by single spaces, with no escaping, and the
+checker's reader splits a line on spaces and drops empty fields. The kernel accepts any string as
+the name of a variable or a type variable, and any non-empty string as the name of a constant, a
+type or its abstraction and representation constants. The serialiser therefore writes a name only
+if it reads back as itself: not empty, and with no space, control byte (0 to 31, so no tab,
+newline or carriage return) or DEL (127). Bytes from 128 up are written as they are; the checker
+compares names byte for byte. For any other name, of a variable, bound variable, type variable,
+constant, type, instantiated type variable or certificate, it refuses the whole proof: the output
+is one `!` line naming the name, which the checker rejects (the list keeps its length with bare `!`
+lines, because callers advance the mark base by it), and `checkpoint` refuses such a
+certificate name before writing anything. Until 9 December 2026 it wrote every name as it was.
+Most such names made the checker reject the file, but a name with a space at either end was read
+back without it: the kernel's variables ` x` and `x` are different, the checker read both as `x`,
+and it accepted the proof of `( x = x) |- ( x = x)` as a proof of `(x = x) |- (x = x)`. What
+the checker accepted was still a theorem it had derived itself, but it was not the kernel's
+statement. No library uses such a name.
+`lib/hol/replay_names_tests.cap` tries every kind of name with each such byte, and ordinary names
+of every kind as the control.
+
+**The checker's own reading of a line.** The serialiser's refusal is no longer what this rests on.
+The checker rejects any line that is not its fields joined by single spaces: one that begins or
+ends with a space, has two spaces together, or holds a control byte (0 to 31) or DEL (127)
+anywhere. An empty line is rejected too (it was skipped until the change described under "Closed
+terms" below, because a refused proof kept its length with empty lines; the serialiser now pads
+with `!` lines), and a line whose first field is `!` is rejected with its own text as the reason,
+made printable: a backslash doubled, and every byte outside 32 to 126 written as `\x` and two hex
+digits, so a control byte in a forged file does not reach whoever prints the reason. A number is
+read in one way: digits only, with no leading zero (`S 01 1 0 0 2` was read as step 1). The check
+of the line is made once, where each line is first read (`line_shape` in `replay_lines`);
+`fields()` is unchanged. So the reading is
+one to one: a line the checker reads has at least one field, every field is non-empty and holds
+only bytes 33 to 126 and 128 to 255, and the line is exactly those fields joined by single spaces.
+Two different lines therefore never give the same fields, the same fields never come from two
+different lines, and every name the checker takes from a file is one such field, byte for byte.
+The file of the example above holds the line `M 2 v  x 1`, and the checker now rejects it itself,
+given lines written by hand that no serialiser has seen (the same test file, with a hand-written
+proof in the strict shape as the control). What this does not change: the statement the checker
+compares the final theorem with is still the one the file states, and it is the serialiser that
+writes it from the kernel's theorem. The section after the next is about that.
+
+### Closed terms, one node per structure, and state no other file can change
+
+An independent review on 9 December 2026 found three ways in which the checker was not what this
+page said. All three were in `main`. None needed a kernel bug: each made the checker, alone, accept
+or hold something it had not derived. They are fixed in `lib/hol/replay.cap`; the kernel is
+unchanged. `lib/hol/replay_forge_tests.cap` has each as a hand-written file that is now rejected,
+beside a control that differs in the one thing at fault and is accepted.
+
+**Closed terms.** The checker never required a term to be closed. A file builds terms bottom-up,
+so a bound variable (`M id b INDEX TYPE`) is a node before its binder is, with any index and any
+type; only ETA, definition bodies and type predicates looked for a loose one. INST therefore took
+a loose bound variable as the replacement for a variable, substitution put it under binders
+without shifting, and those binders captured it. A 40-line file used this to prove `|- q` for a
+free boolean `q`: from `|- (\y. (\z. v) c) = (\y. v)`, replacing `v` by `b 0` gave
+`|- (\y. (\z. b0) c) = (\y. b0)`, in which the left `b0` belongs to `\z` and the right one to
+`\y`, that is `(\y. c) = (\y. y)`. A second form of the same gap: a bound variable could have a
+type other than its binder's, and REFL of such a term replayed.
+
+What the checker does now:
+
+- Every term node carries the set of its loose bound variables, each as an index and a type. The
+  set is computed once, when the node is made, in the one function that makes nodes (`mk_tm`): a
+  bound variable's set is itself; a combination's is the union of its parts'; an abstraction with
+  binder type `B` is refused unless every pair of its body's set with index 0 has type `B`, and
+  its set is the rest, each index one less. A variable or a constant has the empty set. `mk_tm`
+  also refuses a combination whose type is not its function's range at an argument of the
+  function's domain type, and an abstraction whose type is not its binder's type to its body's.
+  Since substitution, instantiation, beta-reduction, abstraction and copying between tables all
+  make their nodes through `mk_tm`, the set is right for every node however it came to be, and
+  **in every node, every bound variable whose binder is inside the node has that binder's type.**
+- A term is *closed* when its set is empty. A node with a loose bound variable may exist, as a
+  part of a larger term, and that is all it can be: `file_closed` is how a term from the file
+  enters anything but a larger term, and it gives nothing for a term that is not closed. It is
+  used for the argument of REFL (rule 1), BETA (5), ASSUME (6) and ETA (14), the variable of ABS
+  (4), both the variables and the replacements of INST (10), and the `C` and `H` lines; a
+  definition body (`D`) is refused unless closed. The other rules take no term from the file:
+  TRANS, MK_COMB, EQ_MP and DEDUCT (2, 3, 7, 8) use their premises only, INST_TYPE (9) takes types,
+  rules 11 to 13 use an entry's body or predicate, 15 builds the axiom itself, and 16 copies a
+  statement the checker already holds.
+- Every theorem is checked as it is derived (`thm_bad`, called in `replay_lines` on the result of
+  every step, which includes a statement brought in by name, and in `keep_thm` on every statement
+  kept): its conclusion and each hypothesis must be a closed term of type `bool`, or the step is
+  rejected. This does not rest on the rules being right.
+
+**The invariant, and why it holds.** *Every term in a theorem, a definition entry or a type entry
+that the checker holds is closed, and each of its bound variables has its binder's type.* The
+second half follows from the first and the property of nodes above. For the first half, theorems
+are covered directly by `thm_bad`. That check would be a way to reject right proofs if the rules
+did not preserve closedness, so here is the argument that they do, rule by rule, assuming the
+premises closed: REFL, ASSUME, BETA and ETA start from a closed file term; BETA replaces index 0
+of the body of `(\x:B. b) a` by `a`, where `a` is closed (it is a part of a combination that is
+closed, and a combination's set is the union of its parts') and of type `B` (the combination is
+typed), and the body's only loose index is 0, at type `B`, so the result is closed and typed; ETA
+builds `\x. t x` from a closed `t`. TRANS, MK_COMB, EQ_MP and DEDUCT build equations from the
+sides of closed equations. ABS replaces a variable by index 0 in closed terms and puts the binder
+on. INST_TYPE changes types only, in a bound variable and its binder alike. INST replaces
+variables by closed terms, so nothing can be captured. A definition's theorem is its closed body;
+a type definition's are built from its predicate, which is a part of the conclusion of a theorem
+(closed) and is checked again; the axioms are built from variables. A statement copied from the
+checker that keeps them is rebuilt node by node through `mk_tm` and checked again.
+
+**One node per structure.** Equality of types and terms is equality of node numbers, so two
+different structures must never share a node. A node is found by a text key, and the key of a type
+was `kind|name|entry|arguments` with the name as written and no count of arguments. A name may
+hold `|`, so `(ind, X)a` of type entry 1 and `(X)a|1` of entry 2 both had the key `4|a|1|2|X` and
+were one node: the representation function of entry 1 could be applied to a value of the other
+type. That was enough for a proof of `|- q` with no loose bound variable in it (110 lines, in the
+tests): one type defined by a predicate true of every boolean, the other by a predicate true of
+one value, and the shared node in one-to-one correspondence with both. (The sentence further down this page that the checker's nodes "are equal exactly when they
+have the same kind, name, type, parts and entry" was therefore not true of types.) The keys are
+now one to one:
+
+| table | key | why two structures never share it |
+|---|---|---|
+| types (`mk_ty`) | kind, entry, number of arguments, each argument, then the name's length, `:` and the name, with `\|` between | the numbers are digits, so the first three are read up to their bars; the third says how many arguments follow; the name is the rest after its length |
+| terms (`mk_tm`) | kind, type, index, the two parts, entry and binder type, then the name's length, `:` and the name | seven numbers, then the name as the rest. (The old key, with the name second, was already one to one because exactly six numbers followed it; it is written like the types' so one argument covers both) |
+| sets of loose bound variables | each number followed by a comma | a list of numbers |
+| certificates | the name itself | the whole key is the name |
+| memo tables inside one operation | a node number, or `number:depth`, or `y`/`m`/`d` and a number | one or two numbers with a fixed separator or prefix |
+
+Definition and type entries are not found by a key: a file's entry is the checker's entry when
+their names and body (or names and predicate) are equal, compared field by field.
+
+**State no other file can change.** `Replay`, the checker's state, and the theorems, entries and
+nodes in it were ordinary exported structs, so any file that imported the checker could write to
+them: after replaying `p |- p`, `st.cert_thms[0].hyps = new List<int>()` made it `|- p`, and a
+later proof citing that certificate replayed. They are now `opaque` (docs/SPEC.md: only code in
+the defining file can read, write or initialise an opaque struct's fields, or construct one), as
+the kernel's `Thm` is, and so is `Checkpoint` in `lib/hol/checkpoint.cap`. What another file can
+do with a checker is what `replay.cap` exports: `replay_new`, `replay_check`, `replay_cert`,
+`replay_cert_keep`, `replay_statement`, and `replay_fields`, which splits a line and touches no
+checker. The rule function, the node constructors and the rest, which were exported for tests
+that no longer use them, are private. `Checkpoint` is read through `checkpoint_replay`,
+`checkpoint_base`, `checkpoint_certs`, `checkpoint_lines`, `checkpoint_steps`, `checkpoint_kept`,
+`checkpoint_failure_count` and `checkpoint_failure`; the one thing a caller can set is the mark
+base (`checkpoint_set_base`), which only the untrusted serialiser reads. `tests/run.sh` checks
+that reaching into any of these from another file, building a theorem, or calling a rule or a
+node constructor is refused with CAP-PRIVATE, that every exported function of `replay.cap` is a
+`replay_` function, and that neither file has a struct that is not opaque. A file that imports
+the checker can still give it any lines and any names: what it cannot do is make it hold a
+statement it did not derive.
+
+**A type defined twice with different constants.** The kernel identifies a defined type by its
+name and predicate. The checker, the proof format and the written statement (below) identify it
+by its name, predicate and the names of its abstraction and representation constants. So if one
+type is defined twice from the same witness with different constant names, the kernel has one
+type with four constants and the checker cannot hold that. This is a false rejection only, and
+the kernel is left as it is. The serialiser now refuses such a proof in words (a `!` line naming
+the type and the constants) where it used to write the second pair with the first pair's entry,
+which the checker rejected as an ill-formed node. No library defines a type twice.
+
+### The theorem replay accepts is the kernel's theorem
+
+The checker never sees the kernel's theorem. It re-derives the proof in the file and compares the
+final theorem with the statement the file gives (its `C` and `H` lines), and the serialiser writes
+the whole file. So the checker's "ok" means that the file's statement is a theorem the checker
+derived itself. It does not mean that this is the statement of the kernel's theorem. Until
+9 December 2026 this page called the serialiser untrusted without qualification, and the
+serialiser's own header said that a mistake in it "can only make replay reject a proof". That was
+not true: a serialiser that wrote a right proof of another theorem, or stated a theorem that the
+proof derives on the way, had the checker accept it, and the kernel's theorem was then counted as
+replayed although the checker had derived something else. (The name with a space above was a
+case of this.) No false theorem could be accepted this way, since the checker derives what it
+accepts; what could be wrong is which theorem had been checked.
+
+The two are now tied together without the serialiser:
+
+- **The checker writes out what it derived.** `replay_statement(checker, name)` in
+  `lib/hol/replay.cap` writes the theorem recorded under a certificate's name: the final theorem
+  it derived, from its own type and term nodes. It does not use the file's `C` and `H` lines.
+- **The kernel's theorem is written out separately.** `thm_statement(th)` in
+  `lib/hol/thm_stmt.cap` writes the theorem in the same form, reading it through the kernel's
+  read-only views (`hol_concl`, `hol_hyp`, `raw_*`, `hol_ty_*`). It imports the kernel and
+  nothing else, shares no code with the serialiser or the checker, and neither reads nor sets the
+  serialiser's marks, nor reads proof records.
+- **The caller compares the two byte for byte.** `checkpoint()` does so before it seals a theorem
+  and refuses to seal if they differ; `replayed(checkpoint, th)` makes the comparison again for
+  a sealed theorem, from the certificate name in its record; the replay tests make it for every
+  theorem they replay, and `replay_slice_tests.cap` for the release theorems after the slice.
+
+There are thus two paths from the theorem to the comparison, kernel theorem → `thm_statement`,
+and kernel theorem → serialiser → file → checker's derivation → `replay_statement`, and the
+serialiser is on one only. It cannot make them agree by what it writes in the `C` and `H`
+lines, because neither side reads them; it can make them agree only by giving the checker a proof
+from which the checker derives exactly the kernel's statement.
+
+**The form.** Names are written as their length, a colon and their bytes; numbers as digits and a
+colon.
+
+| | |
+|---|---|
+| type | `V` name · `B` (bool) · `I` (ind) · `F` domain range · `Y` name abs rep predicate n args · `y` k n args |
+| term | `v` name type · `b` index type · `p` name type · `D` name body type · `d` k type · `a` name type · `r` name type · `o` function argument · `l` binder-type body |
+| statement | `S` n, then each of the n hypotheses and last the conclusion, each as its length, a colon and its term; the hypotheses in byte order |
+
+A defined constant is written with its definition (`D`), and a defined type with the names of its
+abstraction and representation constants and its predicate (`Y`), the first time each is met in a
+term, and by its number in order of completion (`d`, `y`) after that. So a statement carries the
+definition of everything it mentions, all the way down, once each, and its size is that of the
+terms as trees plus each definition once. Each hypothesis and the conclusion starts afresh, so
+each stands alone and the hypotheses can be put in byte order: the order in which the kernel or
+the checker happens to hold them is not part of the statement. A binder has no name: as in the
+kernel and the checker, a bound variable is its index, and here also its type.
+
+**Why two different statements are never written alike.** Every item starts with a tag of its
+own and then has a fixed number of parts, or says how many; a name says how long it is, so no
+byte in a name (after the two changes above a name can hold any byte from 33 up but 127) can be
+taken for anything else. A written term can therefore be read back in one way only. And each
+node is written with everything that distinguishes it from another node. For the checker's
+nodes, which are equal exactly when they have the same kind, name, type, parts and entry (for
+types this was not so until the lookup keys were made one to one, see above): a
+variable has its name and type; a bound variable its index and type; a primitive constant its
+name and type; a defined constant its type and its entry's name and body; an abstraction or
+representation constant its name and type, in which its type entry is written; a defined type its
+entry's names and predicate and its arguments. A combination's or an abstraction's own type is
+not written, so `replay_statement` checks it instead: it gives nothing (`""`) for a combination
+whose type is not its function's range at that argument, an abstraction whose type is not its
+binder's type to its body's, a bound variable with no binder or whose type is not its binder's,
+or a constant that does not fit its entry. When this was written the checker accepted a few such
+terms in a file (a bound variable could be given any type); it now refuses them where they are
+read (see "Closed terms" above), so these refusals are a second check that is not expected to
+fire. The kernel has no such term. `thm_statement` never gives `""`: when it cannot write a
+statement (an unknown primitive type; a defined type with logging off, since the kernel keeps
+the constants' names only on the type's definition theorem, which exists only then) it gives `!`
+and the reason, which equals nothing the checker writes.
+
+**What is trusted after this change, and what is not.** For "the kernel proved it" nothing
+changes: the kernel alone. For "an independent checker re-derived exactly this theorem":
+
+- trusted: `lib/hol/replay.cap` (the derivation, and now `replay_statement`); the kernel's
+  read-only views, to report the theorem as it is; `lib/hol/thm_stmt.cap`, about 230 lines with its comments, to
+  write it faithfully (if it left something out, a difference there would pass); the comparison
+  itself, one line in `checkpoint()` and in `replayed()`, or in a test; and, as everywhere, the
+  Capstan compiler and runtime;
+- not trusted: `lib/hol/serialise.cap`. A mistake in it can make the checker reject a proof, or
+  make the comparison fail; it cannot make a theorem count as replayed when the checker derived
+  another. The rest of `lib/hol/checkpoint.cap` (which steps to keep, the bookkeeping) is in the
+  same position.
+
+A caller that takes the checker's "ok" alone, without the comparison (`replay_check`, or
+`replay_cert` without `replay_statement`), has what it had before: the file's statement is a
+theorem. The kept sub-proofs of a certificate (`name#step`) are not compared with anything in the
+kernel, which keeps no theorem for an inner step; they do not need to be, since a later proof
+that refers to one gets what the checker derived, and its own final theorem is compared.
+
+`lib/hol/replay_bind_tests.cap` pins the written form of small theorems from both sides; checks,
+for a name of every kind, that the checker's statement is the kernel's and that two of these
+theorems are written alike exactly when the kernel says their statements are equal; checks
+statements that print alike (a variable at two types, two constants of one name) and hypotheses
+held in different orders; and has the negative test: the proof of `|- (p = p) = (p = p)`, altered
+by hand so that its last lines state `p = p |- p = p`, which the same proof derives on the way,
+is accepted by the checker and caught by the comparison, which shows it to be exactly that other
+theorem. It also gives `checkpoint` a right proof of another theorem in place of the one
+it was asked to seal: the checker accepts the proof and `checkpoint` refuses to seal.
 
 `tests/run.sh` switches logging on in a copy of `lib/hol` and replays the proofs of `T`,
 excluded middle (through the choice axiom), number induction (from the axiom of
@@ -166,7 +422,8 @@ freed. Inside each certificate, every step whose sub-proof has at least 2,000 st
 a step already kept below it as one) is kept by the checker and sealed in place, so a helper
 lemma that many theorems use is checked once rather than once per theorem.
 
-- `lib/hol/checkpoint.cap` (untrusted) writes, checks and seals.
+- `lib/hol/checkpoint.cap` writes, checks, compares the statement the checker derived with the
+  kernel's theorem (see above), and only then seals. Apart from that comparison it is untrusted.
 - `lib/hol/seal_gen.cap` seals every theorem a theory struct holds, nested theories first.
   It is generated from the structs by `tools/hol_seal_gen.py`, and `tests/run.sh` checks
   that it is current.

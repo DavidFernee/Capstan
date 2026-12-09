@@ -1,0 +1,228 @@
+// A kernel theorem's statement, written out for comparison with the statement the independent
+// checker derived (replay_statement() in lib/hol/replay.cap).
+//
+// Replay re-derives a proof and compares its final theorem with the statement the proof file
+// gives. The file is written by lib/hol/serialise.cap, so that comparison alone shows that the
+// file's statement is a theorem, not that it is the kernel's theorem. This file closes that gap
+// without the serialiser: thm_statement() reads the theorem through the kernel's read-only views
+// and writes it in the form replay.cap describes; the checker writes the theorem it derived from
+// its own nodes; a caller compares the two byte for byte (checkpoint() does, before it seals).
+// The two are equal only if the checker derived exactly this theorem: the same hypotheses and
+// conclusion, with every variable, type and constant the same, and every defined constant and
+// defined type with the same definition, all the way down.
+//
+// It imports the kernel and nothing else. It shares no code with serialise.cap or replay.cap,
+// reads none of the serialiser's marks and sets none, and does not read proof records, so
+// nothing the serialiser writes or leaves behind can change what it gives. Being wrong here
+// could let a wrong statement pass (if it also left out the difference), so it is part of what
+// the comparison trusts, with the kernel's views and the checker; it is kept small for that.
+//
+// A defined type is written with the names of its abstraction and representation constants,
+// which the kernel keeps only on the type's definition theorem, and that only with K_LOG on.
+// Without logging a statement that reaches a defined type cannot be written ("!...").
+
+import "kernel.cap";
+
+struct KsOut {
+    List<string> out;
+    // the definitions and defined types written so far in this term, in order of completion
+    List<string> def_names;
+    List<HolTerm> def_bodies;
+    List<string> ty_names;
+    List<string> ty_abs;
+    List<string> ty_rep;
+    List<HolTerm> ty_preds;
+    // why the term cannot be written; "" if it can
+    string bad;
+}
+
+string ks_name(string s) { return int_to_str(s.len()) + ":" + s; }
+
+void ks_bad(KsOut o, string why) {
+    if (o.bad.len() == 0) { o.bad = why; }
+}
+
+// The name of the constant c if it is the abstraction (kind 2) or representation (kind 3)
+// constant of a type with this name and predicate; "" otherwise.
+string ks_tydef_const(HolTerm c, int kind, string tyname, HolTerm pred) {
+    if (raw_const_kind(hol_raw(c)) != kind) { return ""; }
+    if (let dt = hol_const_type_of_def(c)) {
+        if (let p = hol_ty_definition(dt)) {
+            if (hol_ty_name(dt) == tyname && hol_tm_eq(p, pred)) { return hol_name(c); }
+        }
+    }
+    return "";
+}
+
+void ks_ty(KsOut o, HolType t) {
+    if (o.bad.len() > 0) { return; }
+    if (hol_ty_is_var(t)) {
+        o.out.push("V" + ks_name(hol_ty_name(t)));
+        return;
+    }
+    string name = hol_ty_name(t);
+    int n = hol_ty_arity(t);
+    if (hol_ty_is_defined(t)) {
+        // the constants' names, from the statement of the type's theorem abs (rep a) = a
+        string absn = "";
+        string repn = "";
+        if (let p = hol_ty_definition(t)) {
+            if (let td = hol_ty_definition_thm(t)) {
+                if (let e = hol_dest_eq(hol_concl(td))) {
+                    if (let ab = hol_rator(e.var)) {
+                        if (let ra = hol_rand(e.var)) {
+                            if (let rp = hol_rator(ra)) {
+                                absn = ks_tydef_const(ab, 2, name, p);
+                                repn = ks_tydef_const(rp, 3, name, p);
+                            }
+                        }
+                    }
+                }
+            }
+            if (absn.len() == 0 || repn.len() == 0) {
+                ks_bad(o, "the defined type " + name + " has no definition theorem to read (is logging off?)");
+                return;
+            }
+            int k = 0;
+            for (int i = 0; i < o.ty_names.len() && k == 0; i += 1) {
+                if (o.ty_names[i] == name && o.ty_abs[i] == absn && o.ty_rep[i] == repn && hol_tm_eq(o.ty_preds[i], p)) { k = i + 1; }
+            }
+            if (k > 0) {
+                o.out.push("y" + int_to_str(k) + ":");
+            } else {
+                o.out.push("Y" + ks_name(name) + ks_name(absn) + ks_name(repn));
+                ks_tm(o, hol_raw(p));
+                o.ty_names.push(name);
+                o.ty_abs.push(absn);
+                o.ty_rep.push(repn);
+                o.ty_preds.push(p);
+            }
+            o.out.push(int_to_str(n) + ":");
+            for (int i = 0; i < n; i += 1) {
+                if (let a = hol_ty_arg(t, i)) { ks_ty(o, a); } else { ks_bad(o, "a type without an argument"); }
+            }
+            return;
+        }
+        ks_bad(o, "a defined type without a predicate");
+        return;
+    }
+    if (name == "bool" && n == 0) {
+        o.out.push("B");
+        return;
+    }
+    if (name == "ind" && n == 0) {
+        o.out.push("I");
+        return;
+    }
+    if (name == "fun" && n == 2) {
+        o.out.push("F");
+        if (let a = hol_ty_arg(t, 0)) { ks_ty(o, a); } else { ks_bad(o, "a type without an argument"); }
+        if (let b = hol_ty_arg(t, 1)) { ks_ty(o, b); } else { ks_bad(o, "a type without an argument"); }
+        return;
+    }
+    ks_bad(o, "an unknown primitive type " + name);
+}
+
+void ks_tm(KsOut o, RawTm r) {
+    if (o.bad.len() > 0) { return; }
+    int k = raw_kind(r);
+    if (k == 0) {
+        o.out.push("v" + ks_name(raw_name(r)));
+        ks_ty(o, raw_type(r));
+        return;
+    }
+    if (k == 1) {
+        o.out.push("b" + int_to_str(raw_index(r)) + ":");
+        ks_ty(o, raw_type(r));
+        return;
+    }
+    if (k == 3) {
+        o.out.push("o");
+        if (let f = raw_left(r)) { ks_tm(o, f); } else { ks_bad(o, "a combination without a function"); }
+        if (let x = raw_right(r)) { ks_tm(o, x); } else { ks_bad(o, "a combination without an argument"); }
+        return;
+    }
+    if (k == 4) {
+        o.out.push("l");
+        if (let bt = raw_binder_type(r)) { ks_ty(o, bt); } else { ks_bad(o, "an abstraction without a binder type"); }
+        if (let body = raw_left(r)) { ks_tm(o, body); } else { ks_bad(o, "an abstraction without a body"); }
+        return;
+    }
+    int ck = raw_const_kind(r);
+    string name = raw_name(r);
+    if (ck == 0) {
+        o.out.push("p" + ks_name(name));
+    } else if (ck == 1) {
+        if (let body = raw_const_definition(r)) {
+            int d = 0;
+            for (int i = 0; i < o.def_names.len() && d == 0; i += 1) {
+                if (o.def_names[i] == name && hol_tm_eq(o.def_bodies[i], body)) { d = i + 1; }
+            }
+            if (d > 0) {
+                o.out.push("d" + int_to_str(d) + ":");
+            } else {
+                o.out.push("D" + ks_name(name));
+                ks_tm(o, hol_raw(body));
+                o.def_names.push(name);
+                o.def_bodies.push(body);
+            }
+        } else {
+            ks_bad(o, "a defined constant without a definition");
+            return;
+        }
+    } else if (ck == 2) {
+        o.out.push("a" + ks_name(name));
+    } else if (ck == 3) {
+        o.out.push("r" + ks_name(name));
+    } else {
+        ks_bad(o, "a constant of an unknown kind");
+        return;
+    }
+    ks_ty(o, raw_type(r));
+}
+
+// One term, standing alone; "!" and the reason if it cannot be written.
+string ks_term(HolTerm t) {
+    KsOut o = new KsOut{out: new List<string>(), def_names: new List<string>(), def_bodies: new List<HolTerm>(), ty_names: new List<string>(), ty_abs: new List<string>(), ty_rep: new List<string>(), ty_preds: new List<HolTerm>(), bad: ""};
+    ks_tm(o, hol_raw(t));
+    if (o.bad.len() > 0) { return "!" + o.bad; }
+    return join(o.out, "");
+}
+
+bool ks_lt(string a, string b) {
+    int n = a.len();
+    if (b.len() < n) { n = b.len(); }
+    for (int i = 0; i < n; i += 1) {
+        if (a.at(i) != b.at(i)) { return a.at(i) < b.at(i); }
+    }
+    return a.len() < b.len();
+}
+
+// th's statement, written out: "S", the number of hypotheses, then each hypothesis (in byte
+// order) and last the conclusion, each as its length and its term. Never empty; it begins with
+// "!" and gives the reason if the statement cannot be written, and then equals nothing the
+// checker gives.
+export string thm_statement(Thm th) {
+    List<string> hs = new List<string>();
+    for (int i = 0; i < hol_hyp_count(th); i += 1) {
+        if (let h = hol_hyp(th, i)) {
+            string s = ks_term(h);
+            if (s.at(0) == 33) { return s; }
+            hs.push(s);
+            int j = hs.len() - 1;
+            while (j > 0 && ks_lt(hs[j], hs[j - 1])) {
+                string tmp = hs[j];
+                hs[j] = hs[j - 1];
+                hs[j - 1] = tmp;
+                j -= 1;
+            }
+        } else { return "!a hypothesis that cannot be read"; }
+    }
+    string c = ks_term(hol_concl(th));
+    if (c.at(0) == 33) { return c; }
+    List<string> out = new List<string>();
+    out.push("S" + int_to_str(hs.len()) + ":");
+    for (int i = 0; i < hs.len(); i += 1) { out.push(int_to_str(hs[i].len()) + ":" + hs[i]); }
+    out.push(int_to_str(c.len()) + ":" + c);
+    return join(out, "");
+}
