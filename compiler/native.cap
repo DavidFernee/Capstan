@@ -3710,6 +3710,21 @@ void emit_start(NGen g, List<Node> decls) {
     mov_ri(g, RDX, NX_DATA_BASE);
     mov_ri(g, RCX, g.nfiles);
     store(g, RDX, ND_NFILES, RCX);
+    // The standard output and input buffers are mapped beside the heap, not taken from it:
+    // they are the runtime's, and CAPSTAN_MAX_HEAP limits what the program allocates (the
+    // two buffers alone made every limit below 132 KiB fail at start-up). They are mapped
+    // before the heap, whose reservation below halves until it fits the address space: mapped
+    // after it, they found none left whenever the halving ended just under the limit (ulimit -v
+    // 20000 failed where 19000 and 21000 ran).
+    mov_ri(g, RSI, NX_OUT_CAP + NX_IN_CAP);
+    emit_mmap(g);
+    mov_ri(g, RCX, -4096);
+    op_rr(g, 57, RAX, RCX);
+    jcc_l(g, CC_AE, no_heap);
+    mov_ri(g, RDX, NX_DATA_BASE);
+    store(g, RDX, ND_OUTBUF, RAX);
+    alu_ri(g, 0, RAX, NX_OUT_CAP);
+    store(g, RDX, ND_INBUF, RAX);
     // The stack holds the limit and, above it, the stress setting, until the heap is ready.
     load(g, RAX, RSP, 8);
     // The heap proper, with the block-start bitmap (one bit per heap word) and the mark
@@ -3790,18 +3805,6 @@ void emit_start(NGen g, List<Node> decls) {
     // The first collection after 4 MiB of allocation.
     mov_ri(g, R8, 4194304);
     store(g, RDX, ND_TRIGGER, R8);
-    // The standard output and input buffers are mapped beside the heap, not taken from it:
-    // they are the runtime's, and CAPSTAN_MAX_HEAP limits what the program allocates (the
-    // two buffers alone made every limit below 132 KiB fail at start-up).
-    mov_ri(g, RSI, NX_OUT_CAP + NX_IN_CAP);
-    emit_mmap(g);
-    mov_ri(g, RCX, -4096);
-    op_rr(g, 57, RAX, RCX);
-    jcc_l(g, CC_AE, no_heap);
-    mov_ri(g, RDX, NX_DATA_BASE);
-    store(g, RDX, ND_OUTBUF, RAX);
-    alu_ri(g, 0, RAX, NX_OUT_CAP);
-    store(g, RDX, ND_INBUF, RAX);
     // Collection is on from here; CAPSTAN_GC_STRESS was validated with the heap limit.
     pop_r(g, RAX);
     alu_ri(g, 0, RSP, 8);
