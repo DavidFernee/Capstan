@@ -1,0 +1,45 @@
+// The first known-answer theorem for SHA-256 (docs/architecture/HOL-CRYPTO.md, layer 4):
+// FIPS 180-4's example "abc". Its padded message is one block, so its digest is one
+// compression from the initial hash value:
+//     |- COMPRESS256 (the block) IV256 = (ba7816bf, 8f01cfea, 414140de, 5dae2223,
+//                                         b00361a3, 96177a9c, b410ff61, f20015ad)
+// proved by evaluating the 48 schedule words and 64 rounds in the kernel. The block is
+// written out here; padding is not yet a definition in the logic, so the theorem is about
+// the compression of this block, not yet about a hash of the three bytes.
+// Long (about a quarter of an hour), so tests/run.sh runs it in the full run only.
+
+import "sha256_compress.cap";
+
+test "SHA-256 on abc: one compression from the initial hash value is the published digest" {
+    Sha256Compress c = sha256_compress();
+    // 61 62 63, then the bit 1 (the byte 80), zeros, and the length in bits (24) last
+    List<int> vs = new List<int>();
+    vs.push(0x61626380);
+    for (int i = 1; i < 15; i += 1) { vs.push(0); }
+    vs.push(0x18);
+    HolTerm m = sha_block(c, vs);
+    for (int i = 0; i < 16; i += 1) {
+        Ev bw = sha_block_word(c, m, vs, i);
+        bool word_ok = false;
+        if (let th = bw.th) {
+            if (let eq = hol_mk_eq(sha_ap(m, num_tm(c.ctx, i)), num_tm(c.ctx, vs[i]))) { word_ok = hol_hyp_count(th) == 0 && hol_tm_eq(hol_concl(th), eq); }
+        }
+        assert(word_ok);
+    }
+    List<int> digest = sha_hex_words("ba7816bf 8f01cfea 414140de 5dae2223 b00361a3 96177a9c b410ff61 f20015ad");
+    assert(digest.len() == 8);
+    ShaState r = sha_compress_iv(c, m, vs);
+    assert(r.v.len() == 8);
+    for (int j = 0; j < 8; j += 1) { assert(r.v[j] == digest[j]); }
+    HolTerm lhs = sha_ap(sha_ap(sha_konst(c.ctx, "COMPRESS256"), m), sha_konst(c.ctx, "IV256"));
+    bool proved = false;
+    bool other = true;
+    if (let th = r.th) {
+        if (let eq = hol_mk_eq(lhs, sha_tuple(c, digest))) { proved = hol_hyp_count(th) == 0 && hol_tm_eq(hol_concl(th), eq); }
+        // a different digest is not what is proved
+        digest[0] = digest[0] + 1;
+        if (let ne = hol_mk_eq(lhs, sha_tuple(c, digest))) { other = hol_tm_eq(hol_concl(th), ne); }
+    }
+    assert(proved);
+    assert(!other);
+}

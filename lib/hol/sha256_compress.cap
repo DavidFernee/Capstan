@@ -1,0 +1,521 @@
+// SHA-256's message schedule and compression function (FIPS 180-4 §6.2.2) as definitions in
+// the Capstan HOL kernel, with the theorems that say they are the standard's, and their
+// evaluation on a block of numerals: the rest of layer 3 bar padding, and the first
+// known-answer theorem of layer 4, of the proofs about Seachest's cryptography
+// (docs/architecture/HOL-CRYPTO.md).
+//
+// A block M is a function from the index of a word to the word (the standard's M_0 to M_15);
+// the eight working variables are a tuple (a, b, c, d, e, f, g, h).
+//
+//     WSCHED 0 M i = M i
+//     WSCHED (SUC n) M i = COND (i = 16 + n) (the standard's W_(16+n) from WSCHED n M) (WSCHED n M i)
+//     W256 M t = WSCHED 48 M t                                               (the schedule, W_t)
+//     T1_256 e f g h k w = h + BSIG1 e + CH e f g + k + w                    (T1; + is ADD32)
+//     T2_256 a b c = BSIG0 a + MAJ a b c                                     (T2)
+//     ROUND256 k w s = (T1 + T2, a, b, c, d + T1, e, f, g), by FST and SND of s
+//     ROUNDS256 0 M s = s        ROUNDS256 (SUC n) M s = ROUND256 (K256 n) (W256 M n) (ROUNDS256 n M s)
+//     COMPRESS256 M s = s + ROUNDS256 64 M s, word by word                   (H(i) from H(i-1))
+//     IV256 = (H256 0, ..., H256 7)                                          (H(0), §5.3.3)
+//
+// WSCHED n M is the schedule with its first 16 + n words filled in: each step defines one more
+// word from four earlier ones. That W256 is the standard's schedule is proved, for every block:
+//     |- !M t. t < 16 ==> W256 M t = M t
+//     |- !M n. n < 48 ==> W256 M (16 + n) = ADD32 (ADD32 (ADD32 (SSIG1 (W256 M (14 + n)))
+//                             (W256 M (9 + n))) (SSIG0 (W256 M (1 + n)))) (W256 M n)
+// which is W_t = σ1(W_(t-2)) + W_(t-7) + σ0(W_(t-15)) + W_(t-16) at t = 16 + n, written without
+// subtraction. A computed word is a 32-bit word whatever the block holds:
+//     |- !M n. n < 48 ==> W256 M (16 + n) < EXP 2 32
+// The round and the compression on explicit working variables:
+//     |- !k w a b c d e f g h. ROUND256 k w (a, b, c, d, e, f, g, h) =
+//            (ADD32 (T1_256 e f g h k w) (T2_256 a b c), a, b, c, ADD32 d (T1_256 e f g h k w), e, f, g)
+//     |- ROUNDS256 64 M (a, ..., h) = (a1, ..., h1) ==>
+//            COMPRESS256 M (a, ..., h) = (ADD32 a a1, ..., ADD32 h h1)
+// sha_schedule, sha_rounds and sha_compress prove the values on a block of numerals, by
+// instantiating those theorems and evaluating the word operations (word32.cap), so that
+//     |- COMPRESS256 (the padded block of "abc") IV256 = (the eight words of its digest)
+// is a theorem (sha256_compress_tests.cap). Padding, and the hash of a message of any length,
+// come next; nothing here is about Seachest's own code yet.
+// Untrusted, like the other libraries.
+
+import "sha256_spec.cap";
+
+struct Sha256Compress {
+    Sha256Spec sp;
+    HolContext ctx;
+    ArithDP dp;
+    Thm? ws_0;
+    Thm? ws_suc;
+    // |- !n M i. i < 16 + n ==> WSCHED (SUC n) M i = WSCHED n M i, and the same k steps on:
+    // |- !k n M i. i < 16 + n ==> WSCHED (n + k) M i = WSCHED n M i
+    Thm? ws_keep1;
+    Thm? ws_keep;
+    // |- !n k M. WSCHED (SUC n + k) M (16 + n) = the standard's sum over WSCHED (SUC n + k) M
+    Thm? ws_step;
+    Thm? w_def;
+    Thm? w_lo;
+    Thm? w_hi;
+    // |- !M n. n < 48 ==> W256 M (16 + n) < EXP 2 32: a computed word is a 32-bit word
+    Thm? w_hi_lt;
+    Thm? t1_def;
+    Thm? t2_def;
+    Thm? round_def;
+    Thm? round_tuple;
+    Thm? rounds_0;
+    Thm? rounds_suc;
+    Thm? compress_def;
+    Thm? compress_tuple;
+    Thm? iv_def;
+    // |- IV256 = (the eight initial hash words as numerals)
+    Thm? iv_value;
+}
+
+// f x, or a placeholder no rule matches when the types do not fit.
+HolTerm sha_ap(HolTerm f, HolTerm x) {
+    if (let t = hol_mk_comb(f, x)) { return t; }
+    return hol_mk_var("<ill-typed application>", hol_ty_bool());
+}
+
+HolTerm sha_konst(HolContext ctx, string name) {
+    if (let c = const_named(ctx, name)) { return c; }
+    return hol_mk_var("<no constant " + name + ">", hol_ty_bool());
+}
+
+void sha_declare(HolContext ctx, string names, HolType ty) {
+    Tokens toks = tokenize(names);
+    for (int i = 0; i < toks.toks.len(); i += 1) {
+        ctx.var_names.push(toks.toks[i]);
+        ctx.var_types.push(ty);
+    }
+}
+
+// Component i (0 to 7) of the 8-tuple s, by FST and SND.
+string sha_proj(string s, int i) {
+    string t = s;
+    int snds = i;
+    if (i == 7) { snds = 7; }
+    for (int j = 0; j < snds; j += 1) { t = "SND (" + t + ")"; }
+    if (i == 7) { return "(" + t + ")"; }
+    return "(FST (" + t + "))";
+}
+
+// The standard's W_(16+n) from the schedule so far: sched is applied to an index.
+string sha_w_sum(string sched) {
+    return "ADD32 (ADD32 (ADD32 (SSIG1 (" + sched + " (14 + n))) (" + sched + " (9 + n))) (SSIG0 (" + sched + " (1 + n)))) (" + sched + " n)";
+}
+
+Sha256Compress sha256_compress() { return sha256_compress_from(sha256_spec()); }
+
+Sha256Compress sha256_compress_from(Sha256Spec sp) {
+    Word32 w = sp.w;
+    BitsTheory bt = w.bt;
+    NumTheory nt = bt.lt.nm.et.dt.ot.at.nt;
+    HolContext ctx = ctx_with_vars(sp.ctx);
+    HolContext pctx = bt.cond.pt.ctx;
+    ctx_add_const(ctx, ",", const_named(pctx, ","));
+    ctx_add_const(ctx, "FST", const_named(pctx, "FST"));
+    ctx_add_const(ctx, "SND", const_named(pctx, "SND"));
+    ctx_vars(ctx, "a b c d e f g h k w n i t a1 b1 c1 d1 e1 f1 g1 h1", "num");
+    ctx_vars(ctx, "M", "num->num");
+    ctx_vars(ctx, "G", "(num->num)->num->num");
+    HolType st = hol_type_of(atm(ctx, "(a, b, c, d, e, f, g, h)"));
+    HolType blk = hol_type_of(atm(ctx, "M"));
+    sha_declare(ctx, "s", st);
+    sha_declare(ctx, "R", hol_ty_fun(blk, hol_ty_fun(st, st)));
+    ArithDP dp = arith_dp_from(bt.lt);
+    Sha256Compress c = new Sha256Compress{sp: sp, ctx: ctx, dp: dp, ws_0: none, ws_suc: none, ws_keep1: none, ws_keep: none, ws_step: none, w_def: none, w_lo: none, w_hi: none, w_hi_lt: none, t1_def: none, t2_def: none, round_def: none, round_tuple: none, rounds_0: none, rounds_suc: none, compress_def: none, compress_tuple: none, iv_def: none, iv_value: none};
+    // WSCHED, by recursion on the number of words added, at the type of a schedule builder.
+    Thm? ws_ex = recursion_at(nt, hol_type_of(atm(ctx, "G")), atm(ctx, "\\M i. M i"), atm(ctx, "\\G n M i. COND (i = 16 + n) (" + sha_w_sum("G M") + ") (G M i)"));
+    Thm? ws_spec = new_spec(ctx, "WSCHED", ws_ex);
+    List<Thm> raw = thms(conjunct1(ws_spec), conjunct2(ws_spec), none, none);
+    c.ws_0 = rw_goal(raw, atm(ctx, "!M i. WSCHED 0 M i = M i"));
+    c.ws_suc = rw_goal(raw, atm(ctx, "!n M i. WSCHED (SUC n) M i = COND (i = 16 + n) (" + sha_w_sum("WSCHED n M") + ") (WSCHED n M i)"));
+    c.w_def = w32_define(ctx, "W256", "\\M t. WSCHED 48 M t");
+    sha_schedule_theorems(c, nt);
+    // The round.
+    c.t1_def = w32_define(ctx, "T1_256", "\\e f g h k w. ADD32 (ADD32 (ADD32 (ADD32 h (BSIG1 e)) (CH e f g)) k) w");
+    c.t2_def = w32_define(ctx, "T2_256", "\\a b c. ADD32 (BSIG0 a) (MAJ a b c)");
+    string t1s = "T1_256 " + sha_proj("s", 4) + " " + sha_proj("s", 5) + " " + sha_proj("s", 6) + " " + sha_proj("s", 7) + " k w";
+    string t2s = "T2_256 " + sha_proj("s", 0) + " " + sha_proj("s", 1) + " " + sha_proj("s", 2);
+    c.round_def = w32_define(ctx, "ROUND256", "\\k w s. (ADD32 (" + t1s + ") (" + t2s + "), " + sha_proj("s", 0) + ", " + sha_proj("s", 1) + ", " + sha_proj("s", 2) + ", ADD32 " + sha_proj("s", 3) + " (" + t1s + "), " + sha_proj("s", 4) + ", " + sha_proj("s", 5) + ", " + sha_proj("s", 6) + ")");
+    PairTheory pt = bt.cond.pt;
+    List<Thm> proj = thms(pt.fst, pt.snd, none, none);
+    string tup = "(a, b, c, d, e, f, g, h)";
+    HolTerm round_goal = atm(ctx, "!k w a b c d e f g h. ROUND256 k w " + tup + " = (ADD32 (T1_256 e f g h k w) (T2_256 a b c), a, b, c, ADD32 d (T1_256 e f g h k w), e, f, g)");
+    Goal rg = strip_forall(round_goal);
+    if (let rl = lhs_of(rg.body)) {
+        Thm? ru = unfold_norm(c.round_def, rl);
+        c.round_tuple = as_goal(round_goal, gen_all(rg.vars, trans(ru, rewrite_with(proj, bits_rhs(ru)))));
+    }
+    // ROUNDS256, by recursion on the number of rounds.
+    Thm? rs_ex = recursion_at(nt, hol_type_of(atm(ctx, "R")), atm(ctx, "\\M s. s"), atm(ctx, "\\R n M s. ROUND256 (K256 n) (W256 M n) (R M s)"));
+    Thm? rs_spec = new_spec(ctx, "ROUNDS256", rs_ex);
+    List<Thm> rraw = thms(conjunct1(rs_spec), conjunct2(rs_spec), none, none);
+    c.rounds_0 = rw_goal(rraw, atm(ctx, "!M s. ROUNDS256 0 M s = s"));
+    c.rounds_suc = rw_goal(rraw, atm(ctx, "!n M s. ROUNDS256 (SUC n) M s = ROUND256 (K256 n) (W256 M n) (ROUNDS256 n M s)"));
+    // The compression: the working variables after 64 rounds, added to the hash value.
+    string body = "";
+    for (int j = 0; j < 8; j += 1) {
+        if (j > 0) { body = body + ", "; }
+        body = body + "ADD32 " + sha_proj("s", j) + " " + sha_proj("ROUNDS256 64 M s", j);
+    }
+    c.compress_def = w32_define(ctx, "COMPRESS256", "\\M s. (" + body + ")");
+    string tup1 = "(a1, b1, c1, d1, e1, f1, g1, h1)";
+    HolTerm hyp = atm(ctx, "ROUNDS256 64 M " + tup + " = " + tup1);
+    HolTerm cgoal = atm(ctx, "!M a b c d e f g h a1 b1 c1 d1 e1 f1 g1 h1. ROUNDS256 64 M " + tup + " = " + tup1 + " ==> COMPRESS256 M " + tup + " = (ADD32 a a1, ADD32 b b1, ADD32 c c1, ADD32 d d1, ADD32 e e1, ADD32 f f1, ADD32 g g1, ADD32 h h1)");
+    Goal cg = strip_forall(cgoal);
+    Thm? cu = unfold_norm(c.compress_def, atm(ctx, "COMPRESS256 M " + tup));
+    List<Thm> crw = thms(hol_assume(hyp), pt.fst, pt.snd, none);
+    c.compress_tuple = as_goal(cgoal, gen_all(cg.vars, disch(hyp, trans(cu, rewrite_with(crw, bits_rhs(cu))))));
+    // The initial hash value, and its eight words.
+    c.iv_def = hol_new_definition("IV256", atm(ctx, "(H256 0, H256 1, H256 2, H256 3, H256 4, H256 5, H256 6, H256 7)"));
+    ctx_add_const(ctx, "IV256", defined(c.iv_def));
+    List<Thm> hs = new List<Thm>();
+    HolTerm h256 = sha_konst(ctx, "H256");
+    // H256 0 and H256 1 are written with the constants 0 and 1; sha_const proves H256 at
+    // the numeral, which for 1 is BIT1 0.
+    Thm? one = num_prove(bt.lt.nm, "1 = BIT1 0");
+    for (int j = 0; j < 8; j += 1) {
+        Thm? hv = sha_const(sp, "H256", j).th;
+        if (j == 1) { hv = trans(ap_term(h256, one), hv); }
+        sha_push(hs, hv);
+    }
+    c.iv_value = trans(c.iv_def, sha_tuple_cong(bits_rhs(c.iv_def), hs, 0));
+    return c;
+}
+
+// The schedule theorems (see Sha256Compress and the top of the file).
+void sha_schedule_theorems(Sha256Compress c, NumTheory nt) {
+    HolContext ctx = c.ctx;
+    ArithDP dp = c.dp;
+    BitsTheory bt = c.sp.w.bt;
+    HolTerm n = atm(ctx, "n");
+    HolTerm k = atm(ctx, "k");
+    HolTerm i = atm(ctx, "i");
+    HolTerm m = atm(ctx, "M");
+    HolTerm ws = sha_konst(ctx, "WSCHED");
+    HolTerm below = atm(ctx, "i < 16 + n");
+    // One step keeps the words already there: i < 16 + n is not the index 16 + n, so the
+    // COND takes its second branch.
+    Thm? ne = mp(arith_prove(dp, atm(ctx, "i < 16 + n ==> ~(i = 16 + n)")), hol_assume(below));
+    Thm? s1 = spec(i, spec(m, spec(n, c.ws_suc)));
+    HolTerm cnd = bits_rhs(s1);
+    HolTerm on = bits_rand(bits_rator(cnd));
+    HolTerm off = bits_rand(cnd);
+    Thm? pick = trans(ap_thm(ap_thm(ap_term(bits_rator(bits_rator(bits_rator(cnd))), eqf_intro(ne)), on), off), spec(off, spec(on, bt.cond_num_f)));
+    c.ws_keep1 = gen(n, gen(m, gen(i, disch(below, trans(s1, pick)))));
+    // k steps keep them, by induction on k.
+    HolTerm goal = atm(ctx, "!k n M i. i < 16 + n ==> WSCHED (n + k) M i = WSCHED n M i");
+    if (let lam = hol_rand(goal)) {
+        if (let o = hol_dest_abs(lam)) {
+            HolTerm kv = o.var;
+            HolTerm ih_tm = o.body;
+            Thm? ind = rewrite_rule(new List<Thm>(), spec(lam, nt.induction));
+            Thm? base = none;
+            if (let b0 = open_with(lam, atm(ctx, "0"))) {
+                Thm? z = arith_prove(dp, atm(ctx, "n + 0 = n"));
+                Thm? eq0 = ap_thm(ap_thm(ap_term(ws, z), m), i);
+                base = as_goal(b0, gen(n, gen(m, gen(i, disch(below, eq0)))));
+            }
+            Thm? step = none;
+            if (let bs = open_with(lam, atm(ctx, "SUC k"))) {
+                Thm? e1 = ap_thm(ap_thm(ap_term(ws, arith_prove(dp, atm(ctx, "n + SUC k = SUC (n + k)"))), m), i);
+                Thm? far = mp(arith_prove(dp, atm(ctx, "i < 16 + n ==> i < 16 + (n + k)")), hol_assume(below));
+                Thm? e2 = mp(spec(i, spec(m, spec(atm(ctx, "n + k"), c.ws_keep1))), far);
+                Thm? e3 = mp(spec(i, spec(m, spec(n, hol_assume(ih_tm)))), hol_assume(below));
+                Thm? all = gen(n, gen(m, gen(i, disch(below, trans(e1, trans(e2, e3))))));
+                step = gen(kv, disch(ih_tm, as_goal(bs, all)));
+            }
+            c.ws_keep = as_goal(goal, mp(ind, conj(base, step)));
+        }
+    }
+    // Word 16 + n, once it is there (after SUC n steps or more), is the standard's sum of the
+    // four earlier words, which later steps keep as well.
+    HolTerm at = atm(ctx, "16 + n");
+    Thm? lt_at = arith_prove(dp, atm(ctx, "16 + n < 16 + SUC n"));
+    Thm? a1 = mp(spec(at, spec(m, spec(atm(ctx, "SUC n"), spec(k, c.ws_keep)))), lt_at);
+    Thm? s2 = spec(at, spec(m, spec(n, c.ws_suc)));
+    HolTerm cnd2 = bits_rhs(s2);
+    HolTerm on2 = bits_rand(bits_rator(cnd2));
+    HolTerm off2 = bits_rand(cnd2);
+    Thm? pick2 = trans(ap_thm(ap_thm(ap_term(bits_rator(bits_rator(bits_rator(cnd2))), eqt_intro(hol_refl(at))), on2), off2), spec(off2, spec(on2, bt.cond_num_t)));
+    Thm? swap = arith_prove(dp, atm(ctx, "SUC n + k = n + SUC k"));
+    List<Thm> kept = new List<Thm>();
+    List<string> idx = new List<string>();
+    idx.push("14 + n");
+    idx.push("9 + n");
+    idx.push("1 + n");
+    idx.push("n");
+    for (int j = 0; j < 4; j += 1) {
+        HolTerm ix = atm(ctx, idx[j]);
+        Thm? lt_j = arith_prove(dp, atm(ctx, idx[j] + " < 16 + n"));
+        Thm? to_n = mp(spec(ix, spec(m, spec(n, spec(atm(ctx, "SUC k"), c.ws_keep)))), lt_j);
+        sha_push(kept, trans(ap_thm(ap_thm(ap_term(ws, swap), m), ix), to_n));
+    }
+    Thm? sum = sha_sum_cong(c, kept);
+    c.ws_step = gen(n, gen(k, gen(m, trans(a1, trans(trans(s2, pick2), sym(sum))))));
+    // W256 M t = M t below 16: 48 steps keep the block's own words.
+    HolTerm t = atm(ctx, "t");
+    HolTerm lo = atm(ctx, "t < 16");
+    Thm? wu = unfold_norm(c.w_def, atm(ctx, "W256 M t"));
+    Thm? z48 = arith_prove(dp, atm(ctx, "48 = 0 + 48"));
+    Thm? lo0 = mp(arith_prove(dp, atm(ctx, "t < 16 ==> t < 16 + 0")), hol_assume(lo));
+    Thm? k48 = mp(spec(t, spec(m, spec(atm(ctx, "0"), spec(atm(ctx, "48"), c.ws_keep)))), lo0);
+    Thm? w_lo = trans(wu, trans(ap_thm(ap_thm(ap_term(ws, z48), m), t), trans(k48, spec(t, spec(m, c.ws_0)))));
+    c.w_lo = gen(m, gen(t, disch(lo, w_lo)));
+    // W256 M (16 + n) for n < 48: 48 = SUC n + d for some d, and the step theorem at d.
+    HolTerm hi = atm(ctx, "n < 48");
+    HolTerm d = atm(ctx, "d");
+    LemmaTheory lt = bt.lt;
+    Thm? le = eq_mp(spec(atm(ctx, "48"), spec(n, lt.nm.et.dt.ot.lt_unf)), hol_assume(hi));
+    Thm? ex = eq_mp(spec(atm(ctx, "48"), spec(atm(ctx, "SUC n"), lt.le_exists)), le);
+    HolTerm split = atm(ctx, "48 = SUC n + d");
+    Thm? at_d = spec(m, spec(d, spec(n, c.ws_step)));
+    Thm? w_at = sha_w_as(c, at, hol_assume(split));
+    List<Thm> ws4 = new List<Thm>();
+    for (int j = 0; j < 4; j += 1) { sha_push(ws4, sha_w_as(c, atm(ctx, idx[j]), hol_assume(split))); }
+    Thm? w_hi = trans(w_at, trans(at_d, sym(sha_sum_cong(c, ws4))));
+    c.w_hi = gen(m, gen(n, disch(hi, choose(d, ex, w_hi))));
+    // A computed word is an ADD32, so it is below 2^32 whatever the block holds.
+    Thm? at_n = mp(spec(n, spec(m, c.w_hi)), hol_assume(hi));
+    HolTerm sum_tm = bits_rhs(at_n);
+    Thm? bound = spec(bits_rand(sum_tm), spec(bits_rand(bits_rator(sum_tm)), c.sp.w.add_lt));
+    c.w_hi_lt = gen(m, gen(n, disch(hi, eq_mp(sym(ap_lt(c.sp.w, at_n, atm(ctx, "EXP 2 32"))), bound))));
+}
+
+// |- W256 M j = WSCHED (SUC n + d) M j, from |- 48 = SUC n + d.
+Thm? sha_w_as(Sha256Compress c, HolTerm j, Thm? split) {
+    HolContext ctx = c.ctx;
+    HolTerm m = atm(ctx, "M");
+    Thm? wu = unfold_norm(c.w_def, sha_ap(sha_ap(sha_konst(ctx, "W256"), m), j));
+    return trans(wu, ap_thm(ap_thm(ap_term(sha_konst(ctx, "WSCHED"), split), m), j));
+}
+
+// Keep a theorem that is there; one that is missing leaves the list short, which the
+// congruences below refuse.
+void sha_push(List<Thm> to, Thm? th) {
+    if (let t = th) { to.push(t); }
+}
+
+// From |- A = A', |- B = B', |- C = C' and |- D = D' (in that order),
+// |- ADD32 (ADD32 (ADD32 (SSIG1 A) B) (SSIG0 C)) D = the same of A', B', C' and D'.
+Thm? sha_sum_cong(Sha256Compress c, List<Thm> four) {
+    if (four.len() != 4) { return none; }
+    HolTerm add = sha_konst(c.ctx, "ADD32");
+    Thm? x = mk_comb_th(ap_term(add, ap_term(sha_konst(c.ctx, "SSIG1"), four[0])), four[1]);
+    x = mk_comb_th(ap_term(add, x), ap_term(sha_konst(c.ctx, "SSIG0"), four[2]));
+    return mk_comb_th(ap_term(add, x), four[3]);
+}
+
+// For the tuple t = (x_at, ..., x_last) and |- x_j = y_j for each component from `at` on,
+// |- t = (y_at, ..., y_last).
+Thm? sha_tuple_cong(HolTerm t, List<Thm> comps, int at) {
+    if (comps.len() != 8 || at < 0 || at >= 8) { return none; }
+    if (at == comps.len() - 1) { return comps[at]; }
+    return mk_comb_th(ap_term(bits_rator(bits_rator(t)), comps[at]), sha_tuple_cong(bits_rand(t), comps, at + 1));
+}
+
+// ---- evaluation on numerals ----------------------------------------------------------------
+
+// The block whose sixteen words are vs, as a term: a trie on the index's low four bits, like
+// the tables of constants (sha_table).
+HolTerm sha_block(Sha256Compress c, List<int> vs) {
+    if (vs.len() != 16) { return hol_mk_var("<a block is 16 words>", hol_ty_bool()); }
+    return atm(c.ctx, sha_table(vs, 4));
+}
+
+// |- m i = v for the block m = sha_block(c, vs) and i below 16: beta, then the trie walked
+// with ODD and DIV 2 on the index, as sha_const walks the tables.
+Ev sha_block_word(Sha256Compress c, HolTerm m, List<int> vs, int i) {
+    Word32 w = c.sp.w;
+    BitsTheory bt = w.bt;
+    HolTerm it = num_tm(c.ctx, i);
+    HolTerm t = sha_ap(m, it);
+    if (i < 0 || i >= 16 || vs.len() != 16) { return new Ev{t: t, v: 0, th: none}; }
+    Thm? th = hol_beta(t);
+    Thm? ds = hol_refl(it);
+    for (int j = 0; j < 4; j += 1) {
+        HolTerm cnd = bits_rhs(th);
+        HolTerm on = bits_rand(bits_rator(cnd));
+        HolTerm off = bits_rand(cnd);
+        Thm? odd = trans(ap_term_opt(const_named(c.ctx, "ODD"), ds), bits_odd(bt, bits_rhs(ds)));
+        Thm? rule = bt.cond_num_f;
+        if (bits_is(bits_rhs(odd), "T")) { rule = bt.cond_num_t; }
+        th = trans(th, trans(ap_thm(ap_thm(ap_term(bits_rator(bits_rator(bits_rator(cnd))), odd), on), off), spec(off, spec(on, rule))));
+        ds = trans(ap_thm(ap_term_opt(const_named(c.ctx, "DIV"), ds), num_tm(c.ctx, 2)), bits_div2(bt, bits_rhs(ds)));
+    }
+    return new Ev{t: t, v: vs[i], th: th};
+}
+
+// CH, MAJ or a sigma applied to evaluated arguments: the arguments rewritten to their
+// numerals, then sha_fn.
+Ev sha_fn_ev(Sha256Compress c, string f, List<Ev> args) {
+    Word32 w = c.sp.w;
+    List<int> vals = new List<int>();
+    for (int i = 0; i < args.len(); i += 1) { vals.push(args[i].v); }
+    Ev r = sha_fn(c.sp, f, vals);
+    return new Ev{t: w32_app(w, f, args), v: r.v, th: trans(w32_args(w, f, args), r.th)};
+}
+
+List<Ev> sha_evs3(Ev a, Ev b, Ev c) {
+    List<Ev> out = new List<Ev>();
+    out.push(a);
+    out.push(b);
+    out.push(c);
+    return out;
+}
+
+// The message schedule of a block: entry t is W256 m t with its value and
+// |- W256 m t = v (t a numeral), for t from 0 to count - 1 (count at most 64).
+List<Ev> sha_schedule(Sha256Compress c, HolTerm m, List<int> vs, int count) {
+    Word32 w = c.sp.w;
+    NumeralTheory nm = w.bt.lt.nm;
+    HolTerm wm = sha_ap(sha_konst(c.ctx, "W256"), m);
+    List<Ev> out = new List<Ev>();
+    for (int t = 0; t < count && t < 64; t += 1) {
+        HolTerm tt = num_tm(c.ctx, t);
+        HolTerm app = sha_ap(wm, tt);
+        if (t < 16) {
+            Ev bw = sha_block_word(c, m, vs, t);
+            Thm? lo = mp(spec(tt, spec(m, c.w_lo)), lt_eval(w, t, 16));
+            out.push(new Ev{t: app, v: bw.v, th: trans(lo, bw.th)});
+        } else {
+            int n = t - 16;
+            HolTerm nt = num_tm(c.ctx, n);
+            // |- W256 m (16 + n) = ADD32 (... (W256 m (14 + n)) ...), n a numeral
+            Thm? hi = mp(spec(nt, spec(m, c.w_hi)), lt_eval(w, n, 48));
+            // the four earlier words, each index evaluated and its word looked up
+            HolTerm sum = bits_rhs(hi);
+            HolTerm s3 = bits_rand(bits_rator(sum));
+            HolTerm s2 = bits_rand(bits_rator(s3));
+            Ev e_a = sha_word_at(c, wm, bits_rand(bits_rand(bits_rand(bits_rator(s2)))), out[t - 2], nm);
+            Ev e_b = sha_word_at(c, wm, bits_rand(bits_rand(s2)), out[t - 7], nm);
+            Ev e_c = sha_word_at(c, wm, bits_rand(bits_rand(bits_rand(s3))), out[t - 15], nm);
+            Ev e_d = out[t - 16];
+            Ev s = w32_add(w, w32_add(w, w32_add(w, sha_fn_ev(c, "SSIG1", evs(e_a, none)), e_b), sha_fn_ev(c, "SSIG0", evs(e_c, none))), e_d);
+            // 16 + n is the numeral t
+            Thm? at = ap_term(wm, num_eval(nm, bits_rand(bits_lhs(hi))));
+            out.push(new Ev{t: app, v: s.v, th: trans(sym(at), trans(hi, s.th))});
+        }
+    }
+    return out;
+}
+
+// |- W256 m ix = v, for an index ix (a sum of numerals) that evaluates to the numeral whose
+// word is known.
+Ev sha_word_at(Sha256Compress c, HolTerm wm, HolTerm ix, Ev known, NumeralTheory nm) {
+    return new Ev{t: sha_ap(wm, ix), v: known.v, th: trans(ap_term(wm, num_eval(nm, ix)), known.th)};
+}
+
+// The working variables after some rounds: |- ROUNDS256 n m s0 = (a, ..., h), all numerals.
+struct ShaState {
+    List<int> v;
+    Thm? th;
+}
+
+// The tuple of eight numerals.
+HolTerm sha_tuple(Sha256Compress c, List<int> v) {
+    if (v.len() != 8) { return hol_mk_var("<a state is 8 words>", hol_ty_bool()); }
+    string s = "";
+    for (int j = 0; j < 8; j += 1) {
+        if (j > 0) { s = s + ", "; }
+        s = s + binary(v[j]);
+    }
+    return atm(c.ctx, "(" + s + ")");
+}
+
+// `count` rounds (at most 64) from the working variables s0, on the block m whose schedule
+// is sched: |- ROUNDS256 count m s0 = the working variables after them.
+ShaState sha_rounds(Sha256Compress c, HolTerm m, List<Ev> sched, List<int> s0, int count) {
+    Word32 w = c.sp.w;
+    NumeralTheory nm = w.bt.lt.nm;
+    HolTerm rounds = sha_konst(c.ctx, "ROUNDS256");
+    HolTerm round = sha_konst(c.ctx, "ROUND256");
+    HolTerm start = sha_tuple(c, s0);
+    List<int> v = new List<int>();
+    if (s0.len() != 8 || count > 64 || count > sched.len()) { return new ShaState{v: v, th: none}; }
+    for (int j = 0; j < 8; j += 1) { v.push(s0[j]); }
+    Thm? th = spec(start, spec(m, c.rounds_0));
+    for (int r = 0; r < count; r += 1) {
+        HolTerm rt = num_tm(c.ctx, r);
+        // ROUNDS256 (r + 1) m s0 = ROUNDS256 (SUC r) m s0 = ROUND256 (K256 r) (W256 m r) (ROUNDS256 r m s0)
+        Thm? up = num_prove(nm, binary(r + 1) + " = SUC (" + binary(r) + ")");
+        Thm? step = trans(ap_thm(ap_thm(ap_term(rounds, up), m), start), spec(start, spec(m, spec(rt, c.rounds_suc))));
+        // ... = ROUND256 k w (a, ..., h), the constant, the schedule word and the state so far
+        Ev kv = sha_const(c.sp, "K256", r);
+        Ev wv = sched[r];
+        step = trans(step, mk_comb_th(mk_comb_th(ap_term(round, kv.th), wv.th), th));
+        // ... = (ADD32 (T1 ...) (T2 ...), a, b, c, ADD32 d (T1 ...), e, f, g)
+        Thm? rtup = c.round_tuple;
+        rtup = spec(num_tm(c.ctx, wv.v), spec(num_tm(c.ctx, kv.v), rtup));
+        for (int j = 0; j < 8; j += 1) { rtup = spec(num_tm(c.ctx, v[j]), rtup); }
+        step = trans(step, rtup);
+        // T1 and T2 on the numerals
+        Ev ea = w32_num(w, v[0]);
+        Ev eb = w32_num(w, v[1]);
+        Ev ec = w32_num(w, v[2]);
+        Ev ed = w32_num(w, v[3]);
+        Ev ee = w32_num(w, v[4]);
+        Ev ef = w32_num(w, v[5]);
+        Ev eg = w32_num(w, v[6]);
+        Ev eh = w32_num(w, v[7]);
+        Ev t1b = w32_add(w, w32_add(w, w32_add(w, w32_add(w, eh, sha_fn_ev(c, "BSIG1", evs(ee, none))), sha_fn_ev(c, "CH", sha_evs3(ee, ef, eg))), w32_num(w, kv.v)), w32_num(w, wv.v));
+        HolTerm tupt = bits_rhs(step);
+        HolTerm first = bits_rand(bits_rator(tupt));
+        HolTerm t1t = bits_rand(bits_rator(first));
+        HolTerm t2t = bits_rand(first);
+        Ev t1 = new Ev{t: t1t, v: t1b.v, th: trans(unfold_norm(c.t1_def, t1t), t1b.th)};
+        Ev t2b = w32_add(w, sha_fn_ev(c, "BSIG0", evs(ea, none)), sha_fn_ev(c, "MAJ", sha_evs3(ea, eb, ec)));
+        Ev t2 = new Ev{t: t2t, v: t2b.v, th: trans(unfold_norm(c.t2_def, t2t), t2b.th)};
+        Ev na = w32_add(w, t1, t2);
+        Ev ne = w32_add(w, ed, t1);
+        List<Thm> comps = new List<Thm>();
+        sha_push(comps, na.th);
+        sha_push(comps, ea.th);
+        sha_push(comps, eb.th);
+        sha_push(comps, ec.th);
+        sha_push(comps, ne.th);
+        sha_push(comps, ee.th);
+        sha_push(comps, ef.th);
+        sha_push(comps, eg.th);
+        th = trans(step, sha_tuple_cong(tupt, comps, 0));
+        List<int> nv = new List<int>();
+        nv.push(na.v);
+        nv.push(v[0]);
+        nv.push(v[1]);
+        nv.push(v[2]);
+        nv.push(ne.v);
+        nv.push(v[4]);
+        nv.push(v[5]);
+        nv.push(v[6]);
+        v = nv;
+    }
+    return new ShaState{v: v, th: th};
+}
+
+// One compression: |- COMPRESS256 m s0 = (the next hash value), for the block m with words
+// vs (m = sha_block(c, vs)) and the hash value s0, eight numerals.
+ShaState sha_compress(Sha256Compress c, HolTerm m, List<int> vs, List<int> s0) {
+    Word32 w = c.sp.w;
+    List<int> out = new List<int>();
+    if (s0.len() != 8 || vs.len() != 16) { return new ShaState{v: out, th: none}; }
+    List<Ev> sched = sha_schedule(c, m, vs, 64);
+    ShaState fin = sha_rounds(c, m, sched, s0, 64);
+    Thm? ct = spec(m, c.compress_tuple);
+    for (int j = 0; j < 8; j += 1) { ct = spec(num_tm(c.ctx, s0[j]), ct); }
+    for (int j = 0; j < 8; j += 1) { ct = spec(num_tm(c.ctx, fin.v[j]), ct); }
+    Thm? sums = mp(ct, fin.th);
+    List<Thm> comps = new List<Thm>();
+    for (int j = 0; j < 8; j += 1) {
+        Ev s = w32_add(w, w32_num(w, s0[j]), w32_num(w, fin.v[j]));
+        sha_push(comps, s.th);
+        out.push(s.v);
+    }
+    return new ShaState{v: out, th: trans(sums, sha_tuple_cong(bits_rhs(sums), comps, 0))};
+}
+
+// The first compression of a message: |- COMPRESS256 m IV256 = (the next hash value).
+ShaState sha_compress_iv(Sha256Compress c, HolTerm m, List<int> vs) {
+    ShaState r = sha_compress(c, m, vs, sha256_h_values());
+    HolTerm cm = sha_ap(sha_konst(c.ctx, "COMPRESS256"), m);
+    return new ShaState{v: r.v, th: trans(ap_term(cm, c.iv_value), r.th)};
+}
