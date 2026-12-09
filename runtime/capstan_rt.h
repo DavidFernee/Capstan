@@ -1152,21 +1152,20 @@ static int64_t cap_workspace_open(CapStr *root) {
 #endif
 }
 
-/* Reads only regular files beneath a previously opened workspace root.
-   Relative components are validated lexically and resolved atomically by the
-   kernel; symlinks, magic links, mount crossings and path replacement races
-   are rejected. The opened descriptor pins the selected inode for the read. */
-static CapStr *cap_workspace_read_file(int64_t root_fd, CapStr *relative, int64_t max, int64_t loc) {
-    if (CAP_UNLIKELY(max < 0 || max > CAP_READ_FILE_MAX_BYTES))
-        cap_panic("workspace_read_file() limit outside 0..2^30", "CWE-789", loc);
-#if defined(__linux__) && defined(CAP_RESOLVE_BENEATH) && defined(CAP_RESOLVE_NO_SYMLINKS) && defined(CAP_RESOLVE_NO_XDEV)
-    if (root_fd < 0 || root_fd > INT_MAX || !cap_workspace_components_ok(relative, false)) return NULL;
-    struct stat root_st;
-    if (fstat((int)root_fd, &root_st) != 0 || !S_ISDIR(root_st.st_mode)) return NULL;
-    int fd = cap_openat2_checked((int)root_fd, relative->data,
-        O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC | O_NOFOLLOW,
-        CAP_RESOLVE_BENEATH | CAP_RESOLVE_NO_SYMLINKS | CAP_RESOLVE_NO_MAGICLINKS | CAP_RESOLVE_NO_XDEV);
-    if (fd < 0) return NULL;
+/* Nanosecond modification and status-change times: POSIX.1-2008 names on Linux,
+   the BSD names on macOS. */
+#if defined(__APPLE__)
+#define CAP_ST_MTIM st_mtimespec
+#define CAP_ST_CTIM st_ctimespec
+#else
+#define CAP_ST_MTIM st_mtim
+#define CAP_ST_CTIM st_ctim
+#endif
+
+/* The bytes of the open descriptor fd, which is closed on every path: none unless
+   it is a regular file with one link and at most max bytes, and the inode it pins
+   did not change while it was read. */
+static CapStr *cap_read_pinned_fd(int fd, int64_t max) {
     struct stat before;
     if (fstat(fd, &before) != 0 || !S_ISREG(before.st_mode) ||
         before.st_nlink != 1 || before.st_size < 0 || before.st_size > max) {
@@ -1193,14 +1192,32 @@ static CapStr *cap_workspace_read_file(int64_t root_fd, CapStr *relative, int64_
         failed = true;
     } else if (before.st_dev != after.st_dev || before.st_ino != after.st_ino ||
         before.st_nlink != after.st_nlink || before.st_size != after.st_size ||
-        before.st_mtim.tv_sec != after.st_mtim.tv_sec ||
-        before.st_mtim.tv_nsec != after.st_mtim.tv_nsec ||
-        before.st_ctim.tv_sec != after.st_ctim.tv_sec ||
-        before.st_ctim.tv_nsec != after.st_ctim.tv_nsec) {
+        before.CAP_ST_MTIM.tv_sec != after.CAP_ST_MTIM.tv_sec ||
+        before.CAP_ST_MTIM.tv_nsec != after.CAP_ST_MTIM.tv_nsec ||
+        before.CAP_ST_CTIM.tv_sec != after.CAP_ST_CTIM.tv_sec ||
+        before.CAP_ST_CTIM.tv_nsec != after.CAP_ST_CTIM.tv_nsec) {
         failed = true;
     }
     close(fd);
     return failed || too_long ? NULL : b.s;
+}
+
+/* Reads only regular files beneath a previously opened workspace root.
+   Relative components are validated lexically and resolved atomically by the
+   kernel; symlinks, magic links, mount crossings and path replacement races
+   are rejected. The opened descriptor pins the selected inode for the read. */
+static CapStr *cap_workspace_read_file(int64_t root_fd, CapStr *relative, int64_t max, int64_t loc) {
+    if (CAP_UNLIKELY(max < 0 || max > CAP_READ_FILE_MAX_BYTES))
+        cap_panic("workspace_read_file() limit outside 0..2^30", "CWE-789", loc);
+#if defined(__linux__) && defined(CAP_RESOLVE_BENEATH) && defined(CAP_RESOLVE_NO_SYMLINKS) && defined(CAP_RESOLVE_NO_XDEV)
+    if (root_fd < 0 || root_fd > INT_MAX || !cap_workspace_components_ok(relative, false)) return NULL;
+    struct stat root_st;
+    if (fstat((int)root_fd, &root_st) != 0 || !S_ISDIR(root_st.st_mode)) return NULL;
+    int fd = cap_openat2_checked((int)root_fd, relative->data,
+        O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC | O_NOFOLLOW,
+        CAP_RESOLVE_BENEATH | CAP_RESOLVE_NO_SYMLINKS | CAP_RESOLVE_NO_MAGICLINKS | CAP_RESOLVE_NO_XDEV);
+    if (fd < 0) return NULL;
+    return cap_read_pinned_fd(fd, max);
 #else
     (void)root_fd; (void)relative;
     return NULL;
@@ -2143,15 +2160,25 @@ static int64_t cap_shm_write_pixels(CapHost *m, int64_t offset, CapList *px, int
 /* ------------------------------------------------------------------ */
 /* Directory capabilities (std/fs, STDLIB-V06 P1)                        */
 /* ------------------------------------------------------------------ */
-/* A Directory is an O_PATH descriptor of one directory plus its rights.
-   Every operation names a file relative to it, and the kernel resolves the
-   name beneath it with no symlink, magic link or mount crossing (openat2,
-   RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS |
-   RESOLVE_NO_XDEV). A sub-directory capability carries at most its parent's
-   rights, and closing a Directory revokes every Directory made from it. The
-   last error of a call that returns none is kept in the handle for
-   dir_error(). Linux only: elsewhere host_directory gives none, and
-   without openat2 the operations fail closed with UNSUPPORTED. */
+/* A Directory is a descriptor of one directory plus its rights. Every
+   operation names a file relative to it, resolved beneath it with no symlink,
+   magic link or mount crossing. A sub-directory capability carries at most its
+   parent's rights, and closing a Directory revokes every Directory made from
+   it. The last error of a call that returns none is kept in the handle for
+   dir_error().
+
+   Linux: the descriptor is O_PATH and the kernel resolves each name in one
+   call (openat2, RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS
+   | RESOLVE_NO_XDEV); without openat2 the operations fail closed with
+   UNSUPPORTED.
+
+   macOS, which has neither openat2 nor O_PATH: the descriptor is
+   O_RDONLY | O_DIRECTORY and cap_fs_walk resolves a name one component at a
+   time, each with openat(.., O_NOFOLLOW) on the descriptor of the one before.
+   The confinement argument is beside cap_fs_walk. CAP_FS_FORCE_WALK selects
+   the same code on Linux, which is how tests/fs/fs_ops.py exercises it there.
+
+   Elsewhere host_directory gives none. */
 #define CAP_FS_READ    1
 #define CAP_FS_WRITE   2
 #define CAP_FS_CREATE  4
@@ -2204,8 +2231,112 @@ static int64_t cap_dir_errno(int e) {
     return CAP_HE_PLATFORM_FAILURE;
 }
 
-#if defined(__linux__) && defined(O_PATH) && defined(CAP_RESOLVE_BENEATH) && defined(CAP_RESOLVE_NO_SYMLINKS) && defined(CAP_RESOLVE_NO_XDEV)
+#if (defined(__APPLE__) || (defined(__linux__) && defined(CAP_FS_FORCE_WALK))) && defined(O_NOFOLLOW) && defined(O_DIRECTORY) && defined(AT_SYMLINK_NOFOLLOW)
 #define CAP_FS_SUPPORTED 1
+#define CAP_FS_WALK 1
+/* A Directory's own descriptor: readable, because there is no O_PATH. */
+#define CAP_FS_DIR_FLAGS (O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+#ifndef NAME_MAX
+#define NAME_MAX 255
+#endif
+
+/* Open path beneath the directory descriptor base, one component at a time.
+
+   Confinement. The caller has checked path with cap_workspace_components_ok,
+   and the loop checks again: path is not absolute and no component is empty,
+   "." or "..". Each component is one name with no '/', opened with
+   openat(previous descriptor, name, O_NOFOLLOW): the kernel looks that one
+   name up in the directory the previous descriptor pins, and refuses it if it
+   is a symlink. A component that is not the last is opened O_DIRECTORY, so the
+   next lookup starts from a real directory that is an entry of the one before.
+   By induction every descriptor the walk holds is base or a descendant of base
+   reached through directory entries only: no step can go up (no ".."), start
+   again from the root (no absolute path, no symlink) or be redirected (no
+   symlink at any component, the last included). Nothing is resolved from a
+   path string twice, so replacing a component with a symlink during the walk
+   makes that step fail (ELOOP) instead of being followed; the check and the
+   use are the same system call. With same_dev, a component on another device
+   than base is refused (EXDEV), as RESOLVE_NO_XDEV does.
+
+   As with RESOLVE_BENEATH, a directory that another process moves out of the
+   tree while a descriptor to it is held is still reached through that
+   descriptor; with no ".." component that gives access to what the directory
+   holds and to nothing above it.
+
+   flags are those of the last component; O_NOFOLLOW and O_CLOEXEC are always
+   added. -1 and errno on failure: ELOOP for a symlink at any component,
+   whatever the kernel reported for it. base stays open. */
+static int cap_fs_walk(int base, const char *path, int flags, bool same_dev) {
+    struct stat root, st;
+    if (fstat(base, &root) != 0) return -1;
+    if (!S_ISDIR(root.st_mode)) { errno = ENOTDIR; return -1; }
+    int cur = base;
+    const char *p = path;
+    for (;;) {
+        const char *slash = strchr(p, '/');
+        size_t n = slash ? (size_t)(slash - p) : strlen(p);
+        char seg[NAME_MAX + 1];
+        int e = 0;
+        if (n == 0 || (n == 1 && p[0] == '.') || (n == 2 && p[0] == '.' && p[1] == '.')) e = EINVAL;
+        else if (n > NAME_MAX) e = ENAMETOOLONG;
+        if (e) { if (cur != base) close(cur); errno = e; return -1; }
+        memcpy(seg, p, n);
+        seg[n] = 0;
+        int fd = openat(cur, seg, (slash ? (O_RDONLY | O_DIRECTORY) : flags) | O_NOFOLLOW | O_CLOEXEC);
+        if (fd < 0) {
+            /* Kernels disagree on the error for a refused symlink (ELOOP, EMLINK,
+               or ENOTDIR with O_DIRECTORY); report one. This lstat only chooses
+               the error code of a step that has already failed. */
+            e = errno;
+            if (fstatat(cur, seg, &st, AT_SYMLINK_NOFOLLOW) == 0 && S_ISLNK(st.st_mode)) e = ELOOP;
+        } else if (fstat(fd, &st) != 0) {
+            e = errno; close(fd); fd = -1;
+        } else if (same_dev && st.st_dev != root.st_dev) {
+            e = EXDEV; close(fd); fd = -1;
+        } else if (slash && !S_ISDIR(st.st_mode)) {
+            e = ENOTDIR; close(fd); fd = -1;
+        }
+        if (cur != base) close(cur);
+        if (fd < 0) { errno = e; return -1; }
+        if (!slash) return fd;
+        cur = fd;
+        p = slash + 1;
+    }
+}
+
+/* Open rel (a validated relative path, or "" for d itself) beneath d. */
+static int cap_dir_open_beneath(CapHost *d, CapStr *rel, int flags) {
+    if (rel->len == 0) return openat(d->fd, ".", flags | O_NOFOLLOW | O_CLOEXEC);
+    return cap_fs_walk(d->fd, rel->data, flags, true);
+}
+
+/* Split rel into its directory part (opened beneath d, O_RDONLY|O_DIRECTORY,
+   so it can be fsynced) and its last segment. -1 and errno on failure. */
+static int cap_dir_open_parent(CapHost *d, CapStr *rel, const char **name) {
+    int64_t cut = -1;
+    for (int64_t i = 0; i < rel->len; i++) if (rel->data[i] == '/') cut = i;
+    *name = rel->data + cut + 1;
+    if (cut < 0) return openat(d->fd, ".", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    CapStr *dir = cap_str_new(rel->data, cut);
+    return cap_fs_walk(d->fd, dir->data, O_RDONLY | O_DIRECTORY, true);
+}
+
+/* The descriptor of the absolute directory root, which must hold no symlink,
+   "." or ".." component (on macOS /tmp and /var are symlinks: name
+   /private/tmp), or -1. Mount points may be crossed on the way to a root, as
+   on Linux. */
+static int64_t cap_fs_open_root(CapStr *root) {
+    if (!cap_workspace_components_ok(root, true)) return -1;
+    int slash = open("/", CAP_FS_DIR_FLAGS);
+    if (slash < 0) return -1;
+    if (root->len == 1) return slash;
+    int fd = cap_fs_walk(slash, root->data + 1, O_RDONLY | O_DIRECTORY, false);
+    close(slash);
+    return fd < 0 ? -1 : (int64_t)fd;
+}
+#elif defined(__linux__) && defined(O_PATH) && defined(CAP_RESOLVE_BENEATH) && defined(CAP_RESOLVE_NO_SYMLINKS) && defined(CAP_RESOLVE_NO_XDEV)
+#define CAP_FS_SUPPORTED 1
+#define CAP_FS_DIR_FLAGS (O_PATH | O_DIRECTORY | O_CLOEXEC)
 #define CAP_FS_RESOLVE (CAP_RESOLVE_BENEATH | CAP_RESOLVE_NO_SYMLINKS | CAP_RESOLVE_NO_MAGICLINKS | CAP_RESOLVE_NO_XDEV)
 
 /* Open rel (a validated relative path, or "" for d itself) beneath d. */
@@ -2225,13 +2356,15 @@ static int cap_dir_open_parent(CapHost *d, CapStr *rel, const char **name) {
     /* RESOLVE_NO_SYMLINKS refuses a symlink at every component, the last included (ELOOP). */
     return cap_openat2_checked(d->fd, dir->data, O_RDONLY | O_DIRECTORY | O_CLOEXEC, CAP_FS_RESOLVE);
 }
+
+static int64_t cap_fs_open_root(CapStr *root) { return cap_workspace_open(root); }
 #endif
 
 static CapHost *cap_host_directory(CapStr *root, CapStr *rights) {
 #if defined(CAP_FS_SUPPORTED)
     int64_t bits = cap_fs_rights(rights);
     if (bits <= 0) return NULL;
-    int64_t fd = cap_workspace_open(root);
+    int64_t fd = cap_fs_open_root(root);
     if (fd < 0) return NULL;
     CapHost *h = cap_host_new(CAP_HK_DIR);
     h->fd = (int)fd; h->size = bits; h->live = 0;
@@ -2255,7 +2388,7 @@ static CapHost *cap_dir_sub(CapHost *d, CapStr *rel, CapStr *rights) {
     if ((bits & ~d->size) != 0) { cap_dir_fail(d, CAP_HE_FS_DENIED); return NULL; }   /* attenuate only */
     if (!cap_workspace_components_ok(rel, false)) { cap_dir_fail(d, CAP_HE_INVALID_ARGUMENT); return NULL; }
 #if defined(CAP_FS_SUPPORTED)
-    int fd = cap_dir_open_beneath(d, rel, O_PATH | O_DIRECTORY | O_CLOEXEC);
+    int fd = cap_dir_open_beneath(d, rel, CAP_FS_DIR_FLAGS);
     if (fd < 0) { cap_dir_fail(d, cap_dir_errno(errno)); return NULL; }
     CapHost *h = cap_host_new(CAP_HK_DIR);
     h->fd = fd; h->size = bits; h->live = 0; h->auth = d;
@@ -2282,12 +2415,20 @@ static CapStr *cap_dir_read(CapHost *d, CapStr *rel, int64_t max, int64_t loc) {
     if (fd < 0) { cap_dir_fail(d, cap_dir_errno(errno)); return NULL; }
     struct stat st;
     if (fstat(fd, &st) != 0) { close(fd); cap_dir_fail(d, CAP_HE_PLATFORM_FAILURE); return NULL; }
+#if defined(CAP_FS_WALK)
+    /* The descriptor the walk opened is the one that is read: nothing is
+       resolved a second time. */
+    if (!S_ISREG(st.st_mode) || st.st_nlink != 1) { close(fd); cap_dir_fail(d, CAP_HE_FS_NOT_REGULAR); return NULL; }
+    if (st.st_size > max) { close(fd); cap_dir_fail(d, CAP_HE_LIMIT_EXCEEDED); return NULL; }
+    CapStr *got = cap_read_pinned_fd(fd, max);
+#else
     close(fd);
     if (!S_ISREG(st.st_mode) || st.st_nlink != 1) { cap_dir_fail(d, CAP_HE_FS_NOT_REGULAR); return NULL; }
     if (st.st_size > max) { cap_dir_fail(d, CAP_HE_LIMIT_EXCEEDED); return NULL; }
     /* The read itself is workspace_read_file's: the inode is pinned and must not
        change while it is read. */
     CapStr *got = cap_workspace_read_file(d->fd, rel, max, loc);
+#endif
     if (!got) { cap_dir_fail(d, CAP_HE_PLATFORM_FAILURE); return NULL; }
     d->live = 0;
     return got;

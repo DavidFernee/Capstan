@@ -1,0 +1,16 @@
+// expect: it reaches println()
+// spec: auth.policy decl.sensitive
+// A policy may call only reading builtins and pure computation: printing a field of a sensitive
+// struct from a policy would disclose it with no grant issued, whatever the policy answers.
+sensitive struct Rec {
+    int owner;
+    string diagnosis;
+}
+policy Peek(Rec r) {
+    println("policy leaks: " + r.diagnosis);
+    return r.owner < 0;
+}
+test "Peek never grants" { assert_denied Peek(new Rec{owner: 1, diagnosis: "d"}); }
+int main() {
+    return 0;
+}
