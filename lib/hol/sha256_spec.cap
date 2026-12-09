@@ -48,7 +48,7 @@ export List<int> sha256_h_values() {
     return sha_hex_words("6a09e667 bb67ae85 3c6ef372 a54ff53a 510e527f 9b05688c 1f83d9ab 5be0cd19");
 }
 
-List<int> sha_hex_words(string hex) {
+export List<int> sha_hex_words(string hex) {
     List<int> out = new List<int>();
     int v = 0;
     int digits = 0;
@@ -153,9 +153,8 @@ export Ev sha_const(Sha256Spec sp, string name, int i) {
         HolTerm off = bits_rand(c);
         // ODD s = T or F, from s = n (n a numeral)
         Thm? odd = trans(ap_term_opt(const_named(w.ctx, "ODD"), ds), bits_odd(bt, bits_rhs(ds)));
-        Thm? rule = bt.cond_num_f;
-        if (bits_is(bits_rhs(odd), "T")) { rule = bt.cond_num_t; }
-        th = trans(th, trans(ap_thm(ap_thm(ap_term(bits_rator(bits_rator(bits_rator(c))), odd), on), off), spec(off, spec(on, rule))));
+        Thm? rule = bits_cond(bt, bits_is(bits_rhs(odd), "T"), on, off);
+        th = trans(th, trans(ap_thm(ap_thm(ap_term(bits_rator(bits_rator(bits_rator(c))), odd), on), off), rule));
         // DIV s 2 = n'
         ds = trans(ap_thm(ap_term_opt(const_named(w.ctx, "DIV"), ds), num_tm(w.ctx, 2)), bits_div2(bt, bits_rhs(ds)));
     }
