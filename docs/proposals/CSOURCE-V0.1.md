@@ -132,9 +132,25 @@ waiting for `Bytes`. `write_c_file` follows `write_csv_file` and `write_log_file
 per text type, all compiled to the runtime's one file write, so no new runtime code was needed.
 
 `emit()` used to build a list of pads, join it, and concatenate twice for every line. It now
-pushes the indentation (kept per depth), the text and the line break as three pieces of the
-output list, which is joined once at the end; `#line` directives are pushed the same way. A line
-costs no allocation of its own.
+pushes the indentation (kept per depth), the text and the line break as three pieces, so a line
+costs no allocation of its own; `#line` directives are pushed the same way. Every 4,096 pieces are
+joined into one chunk, which keeps the list of pieces short and the finished output compact while
+the syntax tree is still live.
+
+Measured on the compiler compiling the base branch's own sources (`capstanc build`, the same
+input for both compilers, identical output):
+
+| | before | after | |
+|---|---|---|---|
+| instructions, `valgrind --tool=cachegrind --cache-sim=no` (cloud, x86-64) | 7,803 M | 6,973 M | -10.6% |
+| of which after checking (`build` minus `check`, 2,321 M in both) | 5,482 M | 4,652 M | -15.1% |
+| bytes allocated, native compiler (`CAPSTAN_GC_STATS`) | 944 MB | 815 MB | -13.7% |
+| peak heap, native compiler under `CAPSTAN_MAX_HEAP=64M` (N5) | 57.8 MB | 51.2 MB | -11.4% |
+| user CPU time, median of 7, twice (aarch64 VM on the MacBook) | 0.58 s (0.57 to 0.61) | 0.50 s (0.49 to 0.52, one run 0.69) | -14% |
+
+The constructors add work (a pass over each name and literal, and one more allocation for a
+field access or a string literal than the plain join it replaces); the saving in `emit()` is
+larger. The CPU-time row was taken before the chunking was added; the other rows after.
 
 ## 5. Evidence
 
