@@ -1,0 +1,10 @@
+// expect: type 'Vault' is private to
+// spec: decl.import
+// A closure parameter cannot be given another file's private type.
+import "visibility/leaky.cap";
+int twice<T>(T x, fn(T) -> int f) { return f(x) + f(x); }
+int main() {
+    Pub p = mk(7);
+    fn(int) -> int f = |int n| n + p.v;
+    return twice(p.leak(), |Vault x| f(1));
+}
