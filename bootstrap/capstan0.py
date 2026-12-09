@@ -90,6 +90,31 @@ def _alpha(c): return ("a" <= c <= "z") or ("A" <= c <= "Z") or c == "_"
 def _digit(c): return "0" <= c <= "9"
 
 
+def _hole_end(src, j, where, what):
+    """The index of the '}' closing the hole whose '{' is at j, as compiler/lexer.cap finds it:
+    braces nest, a string literal inside the hole is skipped, and the hole ends on its line."""
+    depth, e, n = 1, j + 1, len(src)
+    while e < n and depth > 0:
+        d = src[e]
+        if d == "\n":
+            break
+        if d == '"':
+            e += 1
+            while e < n and src[e] != '"' and src[e] != "\n":
+                e += 2 if src[e] == "\\" else 1
+            if e >= n or src[e] == "\n":
+                break
+        elif d == "{":
+            depth += 1
+        elif d == "}":
+            depth -= 1
+        if depth > 0:
+            e += 1
+    if depth != 0:
+        raise SystemExit(f"{where}: unclosed {{ in {what}")
+    return e
+
+
 def lex(src, file, budget=None, account=True):
     if budget is None:
         budget = {"tokens": 0}
@@ -116,29 +141,29 @@ def lex(src, file, budget=None, account=True):
             # hole inside a tag (an attribute value), 1 for a child; only \" and \\ are escapes
             j, piece, in_tag, in_val = i + 5, [], False, False
             toks.append(Tok("id", "html_lit", line, file)); toks.append(Tok("op", "(", line, file))
-            while src[j] != '"':
+            while True:
+                if j >= n or src[j] == "\n":
+                    raise SystemExit(f"{file}:{line}: unterminated HTML literal (it must end on the line it starts)")
                 ch = src[j]
-                if ch == "\\" and src[j + 1] in '"\\':
+                if ch == '"':
+                    break
+                if ch == "\x01":
+                    raise SystemExit(f"{file}:{line}: control character in HTML literal")
+                if ch == "\\" and src[j + 1:j + 2] in ('"', "\\"):
                     piece.append(src[j + 1]); j += 2; continue
                 if ch in "{}" and src[j + 1:j + 2] == ch:
                     piece.append(ch); j += 2; continue
                 if ch == "{":
                     toks.append(Tok("str", "".join(piece), line, file)); piece = []
-                    depth, e = 1, j + 1
-                    while depth:
-                        if src[e] == '"':
-                            e += 1
-                            while src[e] != '"':
-                                e += 2 if src[e] == "\\" else 1
-                        elif src[e] == "{": depth += 1
-                        elif src[e] == "}": depth -= 1
-                        e += 1 if depth else 0
+                    e = _hole_end(src, j, f"{file}:{line}", "HTML literal")
                     toks += [Tok("op", ",", line, file), Tok("int", "0" if in_tag else "1", line, file), Tok("op", ",", line, file)]
                     toks.append(Tok("op", "html{", line, file))     # a hole is one expression: see primary()
                     toks += lex(src[j + 1:e], file, budget, False)[:-1]
                     toks.append(Tok("op", "$}", line, file))
                     toks.append(Tok("op", ",", line, file))
                     j = e + 1; continue
+                if ch == "}":
+                    raise SystemExit(f"{file}:{line}: unmatched }} in HTML literal; write }}}} for a literal brace")
                 if in_tag and ch == '"': in_val = not in_val
                 elif ch == "<" and not in_tag and _alpha(src[j + 1:j + 2] or " ") and src[j + 1] != "_": in_tag = True
                 elif ch == ">" and in_tag and not in_val: in_tag = False
@@ -165,6 +190,8 @@ def lex(src, file, budget=None, account=True):
             j = i
             while j < n and _digit(src[j]):
                 j += 1
+            if int(src[i:j]) > (1 << 63) - 1:
+                raise SystemExit(f"{file}:{line}: integer literal does not fit in 64 bits [CWE-190]")
             toks.append(Tok("int", src[i:j], line, file))
             i = j; continue
         if c == "'":
@@ -181,7 +208,11 @@ def lex(src, file, budget=None, account=True):
         if c == "$" and src.startswith('$"', i):
             j, parts, k = i + 2, [], i + 2
             toks.append(Tok("op", "(", line, file)); toks.append(Tok("str", "", line, file))
-            while src[j] != '"':
+            while True:
+                if j >= n or src[j] == "\n":
+                    raise SystemExit(f"{file}:{line}: unterminated interpolated string")
+                if src[j] == '"':
+                    break
                 if src[j] == "\\":
                     j += 2; continue
                 if src[j] in "{}" and src[j + 1:j + 2] == src[j]:
@@ -191,21 +222,15 @@ def lex(src, file, budget=None, account=True):
                 if src[j] == "{":
                     if j > k:
                         toks.append(Tok("op", "+", line, file)); toks.append(Tok("str", decode_escapes(src[k:j], file), line, file))
-                    depth, e = 1, j + 1
-                    while depth:
-                        if src[e] == '"':
-                            e += 1
-                            while src[e] != '"':
-                                e += 2 if src[e] == "\\" else 1
-                        elif src[e] == "{": depth += 1
-                        elif src[e] == "}": depth -= 1
-                        e += 1 if depth else 0
+                    e = _hole_end(src, j, f"{file}:{line}", "interpolated string")
                     # The hole's tokens go between two that no source can spell, and primary()
                     # reads exactly one expression there (compiler/lexer.cap, HOLE_OPEN).
                     toks += [Tok("op", "+", line, file), Tok("op", "${", line, file)]
                     toks += lex(src[j + 1:e], file, budget, False)[:-1]
                     toks.append(Tok("op", "$}", line, file))
                     j = e + 1; k = j; continue
+                if src[j] == "}":
+                    raise SystemExit(f"{file}:{line}: unmatched }} in interpolated string; write }}}} for a literal brace")
                 j += 1
             if j > k:
                 toks.append(Tok("op", "+", line, file)); toks.append(Tok("str", decode_escapes(src[k:j], file), line, file))
@@ -216,9 +241,11 @@ def lex(src, file, budget=None, account=True):
             while j < n and src[j] != '"':
                 if src[j] == "\\":
                     j += 1
-                if src[j] == "\n":
+                if j >= n or src[j] == "\n":
                     raise SystemExit(f"{file}:{line}: newline in string literal")
                 j += 1
+            if j >= n:
+                raise SystemExit(f"{file}:{line}: unterminated string literal")
             toks.append(Tok("str", decode_escapes(src[i + 1:j], f"{file}:{line}"), line, file))
             i = j + 1; continue
         for p in PUNCT:
@@ -314,6 +341,9 @@ class Parser:
     def skip_type_params(self):
         if self.at("<"):
             self.p += 1
+            if self.at(">"):
+                tk = self.peek()
+                raise SystemExit(f"{tk.file}:{tk.line}: a generic declaration needs at least one type parameter")
             while not self.at(">"):
                 self.ident()
                 if self.at(":"):           # constraints: T: I<T> + J
@@ -501,6 +531,9 @@ class Parser:
                     self.eat(")")
                 variants.append((v, n))
                 self.sep("}")
+            if not variants:
+                tk = self.peek()
+                raise SystemExit(f"{tk.file}:{tk.line}: enum {name} has no variants")
             self.eat("}")
             return ("enum", name, variants)
         # `public struct` (R3): skip `public` only when a struct declaration follows (`public policy` is below)
@@ -1629,6 +1662,8 @@ class Gen:
                     # (`box.get()`): the receiver is always a struct, so the built-in arm is dead.
                     builtin = "None"
                 return f"(_mcall({t}, {x[2]!r}{''.join(', ' + self.e(a) for a in x[3])}) if isinstance(({t} := {recv}), _Struct) else {builtin})"
+            if x[2] not in METHODS:
+                raise SystemExit(f"stage0: no function, method or builtin method '{x[2]}' for this call")
             return METHODS[x[2]](self.e(x[1]), [self.e(a) for a in x[3]])
         if k == "call":
             if x[1] not in BUILTINS and x[1] not in self.fns and any(x[1] in sc for sc in self.scopes):
@@ -1949,7 +1984,11 @@ def main():
         file_limit = min(MAX_SOURCE_BYTES, remaining)
         src = _read_source_bounded(path, file_limit)
         budget["source_bytes"] += len(src)
-        parsed = Parser(lex(src, path, budget)).program()
+        try:
+            parsed = Parser(lex(src, path, budget)).program()
+        except RecursionError:
+            # Stage 0 parses by recursion; the compiler stops at a nesting depth of 1000.
+            raise SystemExit(f"{path}: nesting is too deep [CWE-674]")
         _charge_ast_nodes(parsed, budget, path)
         for declaration in parsed:
             decls.append(declaration)
@@ -1969,7 +2008,11 @@ def main():
                 imported = os.path.join(os.path.dirname(path), spec)
                 queue.append(imported)
     with open(out_path, "w", encoding="latin-1") as f:
-        f.write(Gen().program(decls))
+        try:
+            text = Gen().program(decls)
+        except RecursionError:
+            raise SystemExit(f"{out_path}: nesting is too deep [CWE-674]")
+        f.write(text)
 
 
 if __name__ == "__main__":

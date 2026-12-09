@@ -68,3 +68,13 @@
   refused by stage 0 too, without a traceback; the lexer and parser tests of this branch are
   marked.
 - The CWE atlas gains the attempt for a constant read before it has a value (CWE-457).
+- **A variable of a function type cannot take a generic function's name either**
+  (`error[CWE-694]`): the check looked only at instantiated functions, so `esc(1)` called a
+  parameter called `esc` beside `Html esc<T>(T x)`, and the C backend and stage 0 disagreed.
+- **`const int NONE = -1;` is a literal constant** with its value from the start, like
+  `const int N = 1;`, in the C and native backends and stage 0.
+- **Stage 0 refuses what the compiler's lexer refuses** in interpolated strings and HTML
+  literals (an unmatched `}`, a hole or string that does not end on its line or at all), a
+  string literal at the end of the file, a decimal literal above the largest int, an enum with
+  no variants, empty type parameters and a call of an unknown method, with messages instead of
+  Python tracebacks; and nesting too deep for it is reported as CWE-674.
