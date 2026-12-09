@@ -144,43 +144,42 @@ Inventory record_file(Inventory inv, string language, int line_count, int byte_c
     return inv;
 }
 
-CsvText csv_cell(string value) {
+CsvField csv_cell(string value) {
     return escape_csv(taint(value));
 }
 
-// Escape each cell independently; concatenate only CSV-context values and trusted delimiters.
-CsvText csv_row(List<string> cells) {
-    if (cells.len() == 0) { return csv_cell(""); }
-    CsvText row = csv_cell(cells[0]);
-    for (int i = 1; i < cells.len(); i += 1) {
-        row = row + "," + csv_cell(cells[i]);
-    }
-    return row + "\n";
+// One record from its cells. Each cell is escaped on its own, and csv_row_of() writes the commas
+// between the fields and the line break after the last; a record of no cells is one empty field.
+CsvRow csv_line(List<string> cells) {
+    List<CsvField> fields = new List<CsvField>();
+    for (int i = 0; i < cells.len(); i += 1) { fields.push(csv_cell(cells[i])); }
+    if (let row = csv_row_of(fields)) { return row; }
+    return csv_row(csv_cell(""));
 }
 
 CsvText inventory_summary(Inventory inv) {
     List<string> cells = new List<string>();
     cells.push("SUMMARY");
-    CsvText report = csv_row(cells);
+    CsvText report = csv_line(cells);
     cells = new List<string>();
     cells.push("language"); cells.push("files"); cells.push("lines"); cells.push("bytes");
-    report = report + csv_row(cells);
+    report = report + csv_line(cells);
     for (int i = 0; i < inv.languages.len(); i += 1) {
         cells = new List<string>();
         cells.push(inv.languages[i]);
         cells.push(int_to_str(inv.files[i]));
         cells.push(int_to_str(inv.lines[i]));
         cells.push(int_to_str(inv.bytes[i]));
-        report = report + csv_row(cells);
+        report = report + csv_line(cells);
     }
     cells = new List<string>();
     cells.push("TOTAL"); cells.push(int_to_str(inv.total_files));
     cells.push(int_to_str(inv.total_lines)); cells.push(int_to_str(inv.total_bytes));
-    report = report + csv_row(cells);
+    report = report + csv_line(cells);
     cells = new List<string>();
     cells.push("UNREADABLE"); cells.push(int_to_str(inv.unreadable));
     cells.push("0"); cells.push("0");
-    return report + csv_row(cells);
+    return report + csv_line(cells);
 }
 
 export void usage() {
@@ -245,7 +244,7 @@ int main() {
     List<string> cells = new List<string>();
     cells.push("path"); cells.push("classification"); cells.push("language");
     cells.push("lines"); cells.push("bytes"); cells.push("status");
-    CsvText report = csv_row(cells);
+    CsvText report = csv_line(cells);
 
     for (int p = 0; p < paths.len(); p += 1) {
         string path = paths[p];
@@ -258,21 +257,21 @@ int main() {
                 cells = new List<string>();
                 cells.push(path); cells.push(classification); cells.push("Binary (NUL)");
                 cells.push("0"); cells.push(int_to_str(nbytes)); cells.push("nul_byte_detected");
-                report = report + csv_row(cells);
+                report = report + csv_line(cells);
             } else {
                 int nlines = physical_lines(source);
                 inv = record_file(inv, language, nlines, nbytes);
                 cells = new List<string>();
                 cells.push(path); cells.push(classification); cells.push(language);
                 cells.push(int_to_str(nlines)); cells.push(int_to_str(nbytes)); cells.push("ok");
-                report = report + csv_row(cells);
+                report = report + csv_line(cells);
             }
         } else {
             inv.unreadable += 1;
             cells = new List<string>();
             cells.push(path); cells.push(classification); cells.push(language);
             cells.push("0"); cells.push("0"); cells.push("unreadable_or_over_limit");
-            report = report + csv_row(cells);
+            report = report + csv_line(cells);
             println("cannot inventory: " + path + " (unreadable, non-regular, or exceeds 16 MiB)");
         }
     }
