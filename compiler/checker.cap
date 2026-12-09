@@ -2096,7 +2096,13 @@ string c_prefix_fault(string p) {
         if (!(alpha || (rest && i > 0))) { return "must be a letter followed by letters, digits or underscores, ending in an underscore"; }
     }
     if (p.at(n - 1) != '_') { return "must end in an underscore, so that the name joined to it cannot complete a C keyword"; }
-    if (p == "static_" || p == "thread_" || p == "and_" || p == "not_" || p == "or_" || p == "xor_" || p == "co_" || p == "const_" || p == "dynamic_" || p == "reinterpret_" || p == "char8_" || p == "char16_" || p == "char32_" || p == "wchar_") {
+    // Every prefix that ends in an underscore and begins a keyword of C11, C17 or C23, of C++
+    // up to C++26 (alternative spellings included) or of the C++ transactional memory
+    // extension: static_assert, static_cast, thread_local, typeof_unqual, and_eq, not_eq,
+    // or_eq, xor_eq, co_await, co_return, co_yield, const_cast, contract_assert, dynamic_cast,
+    // reinterpret_cast, char8_t, char16_t, char32_t, wchar_t, atomic_cancel, atomic_commit,
+    // atomic_noexcept. tests/unit/csource_tokens.py derives the list from the keyword sets.
+    if (p == "static_" || p == "thread_" || p == "typeof_" || p == "and_" || p == "not_" || p == "or_" || p == "xor_" || p == "co_" || p == "const_" || p == "contract_" || p == "dynamic_" || p == "reinterpret_" || p == "char8_" || p == "char16_" || p == "char32_" || p == "wchar_" || p == "atomic_") {
         return "'" + p + "' begins a C or C++ keyword (such as static_assert or and_eq); choose another";
     }
     return "";
