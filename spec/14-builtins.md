@@ -11,8 +11,12 @@ the type given.
 
 NOTE The examples in this document write their results with the built-in function `println`,
 which is not part of the stable core (see [Not yet stable](not-yet-stable.md)). For the purpose
-of the examples, `println(s)` with `s` of type `string` writes the bytes of `s` and a line feed
-to the program's standard output.
+of the examples, `println(s)` with `s` of type `string` writes `s` and a line feed to the
+program's standard output. Fixed text (a literal, a constant, `int_to_str()` of an `int`, or an
+interpolated `int` or `bool`) is written as its bytes stand. Any part of `s` computed at run
+time, which includes the value of a `string` variable, is written as `escape_log()` encodes it:
+a control byte other than the line feed of a literal shows as `\x` and two hexadecimal digits
+(a horizontal tab as `\x09`), and a backslash shows as two backslashes.
 
 ## 14.2 Methods of `string`
 
