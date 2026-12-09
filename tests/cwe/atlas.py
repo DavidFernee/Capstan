@@ -248,9 +248,9 @@ add(77, "Command injection", "reject",
     "int main() { Tainted f = taint(\"x; reboot\"); run(\"tar -czf \" + f); return 0; }", "CWE-78")
 add(78, "OS command injection", "reject",
     "int main() { system(\"ping 127.0.0.1\"); return 0; }", "CWE-78", layer="stdlib")
-add(78, "OS command injection (via run with untrusted argument)", "neutral",
-    'int main() { run("ping", "--", taint("127.0.0.1; cat /etc/shadow")); return 0; }', "argv[2]=127.0.0.1; cat /etc/shadow",
-    "No shell exists: the whole value stays one argument.")
+add(78, "OS command injection (via run with untrusted argument)", "reject",
+    'int main() { run("ping", "--", taint("127.0.0.1; cat /etc/shadow")); return 0; }', "CWE-88",
+    "No shell exists, and every argument of run() is an Arg (fixed text, a number or a validated identifier): untrusted or computed text is refused in every position, after \"--\" too.")
 add(79, "Cross-site scripting", "reject",
     "string page(string body) { return \"<p>\" + body + \"</p>\"; }\nint main() { Tainted c = taint(\"<script>x()</script>\"); string h = page(c); return 0; }", "CWE-20")
 add(79, "Cross-site scripting (via the wrong escaper)", "reject",
@@ -755,7 +755,7 @@ add(78, "OS command injection (through a shell named as the program)", "reject",
     "Shells, interpreters and launchers (sh, env, python, xargs and others) take only literal arguments.")
 add(88, "Argument injection (computed argument read as an option)", "reject",
     'int main() { if (let t = read_line(65536)) { if (let n = validate_int(t)) { run("head", "-n", int_to_str(n), "log"); } } return 0; }', "CWE-88",
-    "Every computed argument must follow a literal \"--\"; validate_path() also refuses a leading '-'.")
+    "No argument of run() is computed text (Arg), and a number, which can be negative, must follow a literal \"--\" or the option's own text; validate_path() also refuses a leading '-'.")
 add(79, "Cross-site scripting (escaped text in an unquoted attribute)", "reject",
     'int main() { if (let t = read_line(65536)) { bool ok = write_file("p.html", "<img src=" + escape_html(t) + ">"); } return 0; }', "CWE-79")
 add(79, "Cross-site scripting (escaped text in a URL attribute)", "reject",
@@ -876,9 +876,9 @@ add(838, "Encoding for the wrong output context (HTML-escaped text into CSV)", "
 # Delimiter and special-element variants of injection (CWE-138 to CWE-165), each at the sink where it matters.
 add(141, "Improper neutralisation of argument delimiters", "reject",
     'int main() { run("grep", taint("-e x")); return 0; }', "CWE-88")
-add(146, "Improper neutralisation of command delimiters", "neutral",
-    'int main() { run("ls", "--", taint("; rm -rf /")); return 0; }', "argv[2]=; rm -rf /",
-    note="The delimiter reaches the program as one argument; no shell interprets it.")
+add(146, "Improper neutralisation of command delimiters", "reject",
+    'int main() { run("ls", "--", taint("; rm -rf /")); return 0; }', "CWE-88",
+    note="No shell interprets a delimiter, and untrusted text is not an argument of run() at all (Arg).")
 add(149, "Improper neutralisation of quoting syntax (SQL)", "reject",
     'int main() { sql_query("SELECT * FROM users WHERE name = \'" + taint("x\' OR \'1\'=\'1") + "\'"); return 0; }', "CWE-89")
 add(151, "Improper neutralisation of comment delimiters (SQL)", "neutral",
