@@ -752,7 +752,9 @@ class Parser:
             self.eat(")")
             return e
         if self.at("${") or self.at("html{"):
-            # A hole of an interpolated string or an HTML literal: exactly one expression.
+            # A hole of an interpolated string or an HTML literal: exactly one expression. In an
+            # interpolated string it is the builtin to_text of it (Gen.e never takes a builtin's
+            # name for a local).
             interpolated = self.at("${")
             self.p += 1
             e = self.expr()
@@ -1520,6 +1522,7 @@ class Gen:
         self.loops = []
         self.scopes = [set()]   # names of locals in scope: a local may share an enum's name
         self.const_text = set() # constants whose value is fixed text
+        self.fns = set()        # the program's functions and policies
 
     def enum_ref(self, x):
         return x[0] == "var" and x[1] in self.enums and not any(x[1] in s for s in self.scopes)
@@ -1605,8 +1608,12 @@ class Gen:
                 return f"(_mcall({t}, {x[2]!r}{''.join(', ' + self.e(a) for a in x[3])}) if isinstance(({t} := {recv}), _Struct) else {builtin})"
             return METHODS[x[2]](self.e(x[1]), [self.e(a) for a in x[3]])
         if k == "call":
-            if any(x[1] in sc for sc in self.scopes):
-                # A call through a local of function type.
+            if x[1] not in BUILTINS and x[1] not in self.fns and any(x[1] in sc for sc in self.scopes):
+                # A call through a local of function type. The checker gives no such local the
+                # name of a builtin, a function or a policy, so a call of one of those names is
+                # never this, whatever a local of another type is called (a local `to_text`
+                # used to take over interpolation here too, and a string named like a function
+                # was called).
                 return f"u_{x[1]}({', '.join(self.e(a) for a in x[2])})"
             fn = ("b_" if x[1] in BUILTINS else "fn_") + x[1]
             if x[1] in ("print", "println") and len(x[2]) == 1:
@@ -1786,6 +1793,7 @@ class Gen:
 
     def program(self, decls):
         self.enums = {d[1] for d in decls if d[0] == "enum"}
+        self.fns = {d[1] for d in decls if d[0] == "fn"}
         self.methods = {d[1].split("__", 1)[1] for d in decls if d[0] == "fn" and "__" in d[1]}
         for d in decls:
             if d[0] == "struct":

@@ -103,6 +103,24 @@ export void declare(Checker c, Node at, string name, Type t) {
         error_at(c.ctx, at, "CAP-SHADOW", "'" + name + "' would shadow the constant of the same name");
         return;
     }
+    // A call `name(...)` calls a variable of a function type called `name` if one is in scope,
+    // before any function or builtin: `fn(int) -> string to_text = ...;` took over the
+    // conversion of every interpolation hole below it, and any builtin, function or policy
+    // could be replaced the same way within a function, or by a parameter of the caller's
+    // choosing. So a parameter or variable of a function type cannot have such a name (a
+    // closure's copy of a captured variable is the same variable, reported where it is declared).
+    if (is_fn_enum(t.name) && at.s3 != "capture") {
+        string held = "";
+        if (c.policies.has(name)) { held = "a policy"; }
+        if (c.fns.has(name)) { held = "a function"; }
+        List<string> bi = builtin_names();
+        for (int b = 0; b < bi.len(); b += 1) {
+            if (bi[b] == name) { held = "a builtin function"; }
+        }
+        if (held != "") {
+            error_at(c.ctx, at, "CWE-694", "'" + name + "' is " + held + "; a variable of a function type with that name would be called in its place, so choose another name");
+        }
+    }
     // Assign a stable lexical identity to the declaration. Provenance analysis
     // must never key facts by source spelling: sibling blocks may reuse names.
     if (c.next_binding_id <= 0 || c.next_binding_id == 2147483647) {
@@ -4943,6 +4961,7 @@ Type? mono_closure(Mono m, MonoEnv env, Node e, Type? expected) {
     for (int c = 0; c < cap_names.len(); c += 1) {
         Node cp = mk_node(N_PARAM, e.file, e.line);
         cp.s = cap_names[c];
+        cp.s3 = "capture";
         cp.ty = copy_type(cap_types[c]);
         fn.kids.push(cp);
     }
@@ -5356,7 +5375,8 @@ Type? mono_expr(Mono m, MonoEnv env, Node e, Type? expected, int depth) {
         return none;
     }
     if (k == N_CLOSURE) { return mono_closure(m, env, e, expected); }
-    if (k == N_CALL && !has_type_args(e)) {
+    // (Not the to_text of an interpolation hole, which is the builtin whatever is in scope.)
+    if (k == N_CALL && !has_type_args(e) && e.s3 != "hole") {
         if (let vt = env_lookup(env, e.s)) {
             Type cv = canon_type(m, vt);
             if (let fsig = m.fn_sigs.get(cv.name)) {

@@ -524,7 +524,8 @@ Node parse_primary(Parser p) {
     }
     if (at(p, HOLE_OPEN) || at(p, HOLE_HTML)) {
         // A hole of an interpolated string or an HTML literal: one complete expression, with
-        // nothing left over. In an interpolated string it is converted by to_text.
+        // nothing left over. In an interpolated string it is converted by the builtin to_text;
+        // the call is marked, so that it is the builtin whatever the name means around it.
         bool interpolated = at(p, HOLE_OPEN);
         Node hole = node_here(p, N_CALL);
         advance(p);
@@ -536,6 +537,7 @@ Node parse_primary(Parser p) {
         advance(p);
         if (!interpolated) { return held; }
         hole.s = "to_text";
+        hole.s3 = "hole";
         hole.kids.push(held);
         return hole;
     }

@@ -18,3 +18,10 @@
   after a comma, and an empty hole are syntax errors. HTML literals (`html"...{x}..."`) had the
   same defect, and a second expression in one of their holes was checked and then never
   evaluated; their holes are delimited the same way.
+- **A variable can no longer take over a builtin or a function.** A call `name(...)` calls a
+  variable of a function type named `name` before anything else, so `fn(int) -> string to_text
+  = |int x| "pwned";` made every interpolation hole below it call the variable, and any
+  builtin, function or policy could be replaced the same way within a function, or through a
+  parameter. A hole's conversion is now the builtin itself whatever is in scope, and a
+  parameter or variable of a function type may not have the name of a builtin function (`run`
+  included), a function or a policy: `error[CWE-694]`. Variables of other types are unaffected.

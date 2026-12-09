@@ -55,6 +55,10 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   so a dependency could swap a check for its own (CWE-694). `run` is the one exception for now,
   because the native test harness and a few examples and tests use it as a function name; a
   replaced `run` can start nothing, but its launcher checks no longer apply.
+- No parameter or variable of a function type may take the name of a builtin function (`run`
+  included), of a function or of a policy (`error[CWE-694]`): a call `name(...)` calls such a
+  variable when one is in scope, so it would be called in their place. A variable of any other
+  type may share such a name; a call of the name is then still the builtin or the function.
 - No struct, enum, interface or type parameter may take a builtin type's name (`string`, `int`,
   `List`, `Map`, `Grant`, `Tainted`, `Secret`, `Html`, `Url`, `LogText`, `CsvText`, the host
   handle types, and `Opt`, `fn` and `to`, which generated names are spelled with):
@@ -413,7 +417,8 @@ explicitly. Their meaning therefore never depends on precedence.
   Each hole holds exactly one expression, parsed on its own: what is written in a hole cannot
   close, continue or add to the expression around it (`$"{1) + to_text(2}"` and `$"{a, b}"` are
   syntax errors), and an empty hole is an error. The same holds for the holes of an `html"..."`
-  literal.
+  literal. The conversion of a hole is the builtin `to_text` itself: nothing a program declares
+  can stand in for it.
 - `+` adds `int`s or concatenates strings. If either string operand is `Tainted`, the result is `Tainted`. A contextual value (`Html`, `LogText`, `CsvText`) joined with trusted `string` or the same context preserves its context; mixed contexts and unescaped `Tainted` concatenation are rejected (CWE-116).
 - `==` and `!=` compare `int`, `bool` and strings. Structs and optionals cannot be compared.
 - `/` truncates toward zero. Division by zero stops the program (CWE-369).
