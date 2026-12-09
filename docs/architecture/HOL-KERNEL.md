@@ -141,6 +141,26 @@ refused with CAP-PRIVATE, and tested), exposes nothing that `hol_dest_*` does no
 reveal, and the kernel never reads the marks. A wrong mark can only corrupt the file,
 which replay then rejects.
 
+**Names in the file.** A line is fields separated by single spaces, with no escaping, and the
+checker's reader splits a line on spaces and drops empty fields. The kernel accepts any string as
+the name of a variable or a type variable, and any non-empty string as the name of a constant, a
+type or its abstraction and representation constants. The serialiser therefore writes a name only
+if it reads back as itself: not empty, and with no space, control byte (0 to 31, so no tab,
+newline or carriage return) or DEL (127). Bytes from 128 up are written as they are; the checker
+compares names byte for byte. For any other name, of a variable, bound variable, type variable,
+constant, type, instantiated type variable or certificate, it refuses the whole proof: the output
+is one `!` line naming the name, which the checker rejects, and `checkpoint` refuses such a
+certificate name before writing anything. Until 9 December 2026 it wrote every name as it was.
+Most such names made the checker reject the file, but a name with a space at either end was read
+back without it: the kernel's variables ` x` and `x` are different, the checker read both as `x`,
+and it accepted the proof of `( x = x) |- ( x = x)` as a proof of `(x = x) |- (x = x)`. What
+the checker accepted was still a theorem it had derived itself, but it was not the kernel's
+statement. No library uses such a name. The checker's reader is unchanged (it still drops empty
+fields), so this rests on the serialiser: the statement the checker compares with is the one the
+file states, and it is the serialiser that writes it from the kernel's theorem.
+`lib/hol/replay_names_tests.cap` tries every kind of name with each such byte, and ordinary names
+of every kind as the control.
+
 `tests/run.sh` switches logging on in a copy of `lib/hol` and replays the proofs of `T`,
 excluded middle (through the choice axiom), number induction (from the axiom of
 infinity), the commutativity of addition, and the correctness theorems of the stack
