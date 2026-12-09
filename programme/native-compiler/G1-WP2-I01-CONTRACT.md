@@ -79,7 +79,7 @@ Ceilings in force (decision D-G1-5: both layers keep their own, and the tighter 
 | Native loader's documented ceiling | 64 MiB | so 32 MiB is effective |
 | Imported files | 256 | `MAX_IMPORT_FILES` |
 | Tokens, all files | 500,000 | `MAX_TOTAL_TOKENS` |
-| Syntax-tree nodes, all files | 150,000 | `MAX_TOTAL_AST_NODES` |
+| Syntax-tree nodes, all files | 250,000 | `MAX_TOTAL_AST_NODES` |
 | Nesting depth | 1,000 | `MAX_NESTING` (CWE-674) |
 | Syntax errors before stopping | 50 | `MAX_SYNTAX_ERRORS` (CWE-400) |
 
