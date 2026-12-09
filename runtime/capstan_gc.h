@@ -704,25 +704,51 @@ static inline void cap_gc_push(void *p, size_t n) {
 
 /* The page table's invariants, which cap_gc_page_of checks at every call. Marking looks
    up a page for every word that could be a pointer, so it checks them once, before it
-   starts (cap_gc_collect): nothing changes the table during a collection. That includes
-   the check cap_gc_page_of makes of each entry it probes, that the page has a base:
-   here every entry is checked, one pass over the table a collection, where marking
-   would otherwise step over such an entry without noticing the corruption. */
+   starts (cap_gc_collect): nothing changes the table during a collection. The lookup
+   marking uses (cap_gc_page_marking) compares an entry's base with the address's page
+   and steps over any other entry, so a table it would misread must be stopped here: an
+   object in a page it cannot find is not marked, and the sweep, which walks the page
+   list, frees it. One pass over the table and one over the page list a collection:
+   every entry has a base, as cap_gc_page_of requires of each entry it probes, and the
+   base is the start of a page; the table holds as many entries as there are pages; and
+   every page in the list is found in the table by its base, so each is within reach of
+   a probe from its own slot and the table and the list name the same pages. */
 static void cap_gc_ptab_check(void) {
-    if (!cap_gc.ptab_cap) return;
+    if (!cap_gc.ptab_cap) {
+        if (cap_gc.npages)
+            cap_panic("page-table page-count invariant violated", "CWE-682", 0);
+        return;
+    }
     if (!cap_gc.ptab)
         cap_panic("page-table storage is missing", "CWE-476", 0);
     if ((cap_gc.ptab_cap & (cap_gc.ptab_cap - 1)) != 0)
         cap_panic("page-table capacity is not a power of two", "CWE-682", 0);
     if (cap_gc.npages > cap_gc.ptab_cap / 2)
         cap_panic("page-table page-count invariant violated", "CWE-682", 0);
-    for (size_t i = 0; i < cap_gc.ptab_cap; i++)
-        if (cap_gc.ptab[i] && !cap_gc.ptab[i]->base)
+    size_t entries = 0;
+    for (size_t i = 0; i < cap_gc.ptab_cap; i++) {
+        CapPage *pg = cap_gc.ptab[i];
+        if (!pg) continue;
+        if (!pg->base)
             cap_panic("page-table entry has no base", "CWE-682", 0);
+        if (((uintptr_t)pg->base & (CAP_PAGE_SIZE - 1)) != 0)
+            cap_panic("page-table entry's base is not the start of a page", "CWE-682", 0);
+        entries++;
+    }
+    if (entries != cap_gc.npages)
+        cap_panic("page table and page list differ in size", "CWE-682", 0);
+    if (cap_gc.npages && !cap_gc.pages)
+        cap_panic("page-list storage is missing", "CWE-476", 0);
+    for (size_t i = 0; i < cap_gc.npages; i++) {
+        CapPage *pg = cap_gc.pages[i];
+        if (!pg || !pg->base || cap_gc_page_of((uintptr_t)pg->base) != pg)
+            cap_panic("page table does not hold a page of the page list", "CWE-682", 0);
+    }
 }
 
-/* cap_gc_page_of for marking, after cap_gc_ptab_check: every entry has a base, so one
-   whose base is not the address's page is another page. The probe count is still bounded. */
+/* cap_gc_page_of for marking, after cap_gc_ptab_check: every entry's base is the start of
+   its page and every page is within reach of a probe from its slot, so an entry whose base
+   is not the address's page is another page. The probe count is still bounded. */
 static inline CapPage *cap_gc_page_marking(uintptr_t addr) {
     size_t cap = cap_gc.ptab_cap;
     if (!cap) return NULL;

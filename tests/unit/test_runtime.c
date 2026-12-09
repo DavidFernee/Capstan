@@ -1285,6 +1285,7 @@ static void test_gc_invariant_checks(void) {
     CHECK(expect_runtime_panic(trigger_heap_limit_range));
     CapPage **saved_table = cap_gc.ptab;
     size_t saved_cap = cap_gc.ptab_cap, saved_pages = cap_gc.npages;
+    CapPage **saved_list = cap_gc.pages;
     CHECK(!expect_runtime_panic(trigger_page_table_check));               /* the table as it is passes */
     cap_gc.ptab = NULL; cap_gc.ptab_cap = 4; cap_gc.npages = 0;           /* storage missing */
     CHECK(expect_runtime_panic(trigger_page_table_insert));
@@ -1309,13 +1310,51 @@ static void test_gc_invariant_checks(void) {
            in the table the entry is. */
         CHECK(expect_runtime_panic(trigger_page_table_check));
         CapPage good = {.base = (char *)(uintptr_t)0x70000};
-        CapPage *last[4] = {&good, NULL, NULL, &nobase};
-        cap_gc.ptab = last; cap_gc.ptab_cap = 4; cap_gc.npages = 2;
+        size_t home = cap_gc_slot((uintptr_t)0x70000 >> CAP_PAGE_SHIFT, 8);
+        CapPage *sound[8] = {NULL};
+        CapPage *list[2] = {&good, &nobase};
+        sound[home] = &good; sound[(home + 1) & 7] = &nobase;
+        cap_gc.ptab = sound; cap_gc.ptab_cap = 8; cap_gc.pages = list; cap_gc.npages = 2;
         CHECK(expect_runtime_panic(trigger_page_table_check));
-        last[3] = NULL; cap_gc.npages = 1;                                /* the same table without it passes */
+        sound[(home + 1) & 7] = NULL; cap_gc.npages = 1;                  /* the same table without it passes */
         CHECK(!expect_runtime_panic(trigger_page_table_check));
-        cap_gc.npages = 3;                                                /* more pages than half the table */
+        CHECK(cap_gc_page_marking((uintptr_t)0x70010) == &good);
+        cap_gc.npages = 5;                                                /* more pages than half the table */
         CHECK(expect_runtime_panic(trigger_page_table_check));
+        cap_gc.npages = 1;
+        /* Tables marking would misread without noticing: its lookup compares an entry's
+           base with the address's page, where cap_gc_page_of compares page numbers.
+           The page stored outside the reach of a probe from its own slot: */
+        sound[home] = NULL; sound[(home + 2) & 7] = &good;
+        CHECK(cap_gc_page_marking((uintptr_t)0x70010) == NULL);
+        CHECK(expect_runtime_panic(trigger_page_table_check));
+        sound[(home + 2) & 7] = NULL; sound[home] = &good;
+        /* A base that is not the start of its page (cap_gc_page_of still finds it): */
+        good.base = (char *)(uintptr_t)0x70008;
+        CHECK(cap_gc_page_of((uintptr_t)0x70010) == &good && cap_gc_page_marking((uintptr_t)0x70010) == NULL);
+        CHECK(expect_runtime_panic(trigger_page_table_check));
+        good.base = (char *)(uintptr_t)0x70000;
+        /* More entries than pages, and fewer: */
+        CapPage other = {.base = (char *)(uintptr_t)0x90000};
+        size_t home2 = cap_gc_slot((uintptr_t)0x90000 >> CAP_PAGE_SHIFT, 8);
+        while (home2 == home || sound[home2]) home2 = (home2 + 1) & 7;
+        sound[home2] = &other;
+        CHECK(expect_runtime_panic(trigger_page_table_check));
+        sound[home2] = NULL; list[1] = &other; cap_gc.npages = 2;
+        CHECK(expect_runtime_panic(trigger_page_table_check));
+        /* As many entries as pages, but not the same pages: */
+        cap_gc.npages = 1; list[0] = &other;
+        CHECK(expect_runtime_panic(trigger_page_table_check));
+        list[0] = NULL;                                                   /* a page list with a hole */
+        CHECK(expect_runtime_panic(trigger_page_table_check));
+        cap_gc.pages = NULL;                                              /* page-list storage missing */
+        CHECK(expect_runtime_panic(trigger_page_table_check));
+        cap_gc.pages = list; list[0] = &good;
+        CHECK(!expect_runtime_panic(trigger_page_table_check));
+        cap_gc.ptab = NULL; cap_gc.ptab_cap = 0;                          /* pages but no table */
+        CHECK(expect_runtime_panic(trigger_page_table_check));
+        cap_gc.npages = 0;
+        CHECK(!expect_runtime_panic(trigger_page_table_check));
     }
     {
         CapPage a = {.base = (char *)(uintptr_t)0x70000}, b = {.base = (char *)(uintptr_t)0x70000};
@@ -1324,6 +1363,8 @@ static void test_gc_invariant_checks(void) {
         CHECK(expect_runtime_panic(trigger_page_table_insert));
     }
     cap_gc.ptab = saved_table; cap_gc.ptab_cap = saved_cap; cap_gc.npages = saved_pages;
+    cap_gc.pages = saved_list;
+    CHECK(!expect_runtime_panic(trigger_page_table_check));
 
     size_t saved_heap = cap_gc.heap;
     cap_gc.heap = CAP_PAGE_SIZE - 1;
