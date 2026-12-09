@@ -11,3 +11,16 @@
   and is checked for listed programs as well. The list stays as defence in depth against a validated identifier or a
   number read as a command; it now ignores letter case and version suffixes (`eNv`, `SH`, `tclsh8.6`, `node18`,
   `bash-5.2`) and gains `ionice`, `taskset`, `chrt`, `setpriv`, `fakeroot`, `valgrind`, `parallel`, `rbash` and others.
+- **`"--"` ends the options only where the program is sure to read it so**: as the first argument after the program, or
+  directly after an option written with its value (`"--file=" + name`, `"--depth=3"`). An independent review found that
+  `run("prog", "-c", "--", n)` accepted a negative `n` although that `"--"` may be the value of `-c`. **Behaviour change
+  within this branch:** a number after a `"--"` that follows `-c`, `--file`, a plain word, an `Arg` value or a constant
+  parameter is refused (CWE-88); `tests/accept/run_args.cap` moves one opaque `Arg` away from before `"--"` for that
+  reason.
+- An `int` literal that is not negative is a bare argument of `run()` anywhere (`run("nc", "-l", 8080)`): it is fixed
+  text that cannot begin with `-`. `-9`, computed integers and every argument of a listed launcher keep their rules.
+- The launcher list gains `toybox`, `busybox.static`, `tini`, `dumb-init`, `chronic`, `eatmydata`, `unbuffer`, `entr`,
+  `faketime`, `gosu`, `su-exec`, `npx`, `pipx`, `uvx`, `bunx` and the shells `yash`, `elvish`, `nu`, `xonsh`, `osh`,
+  `posh`, `pdksh`, and matches every listed name with Homebrew's `g` prefix as well (`genv`, `gnice`, `gxargs`,
+  `gtimeout`, `gsed`, ...), derived from the list so the two cannot drift apart. `docs/SPEC.md` now says what `Arg`
+  promises and what a deny-list of program names cannot.
