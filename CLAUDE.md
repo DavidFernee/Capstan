@@ -98,3 +98,15 @@ Shared files are laid out so that independent pull requests never conflict over 
 - **Execution boundary register:** when you change a file that `docs/assurance/execution-boundaries.json`
   lists, review the boundaries that list it, then record the review with `python3 -I
   scripts/assurance-validate.py --record-review <path>`, which updates only that file's sha256.
+- **Specification, documentation and the published site:** a change to the language changes its
+  documentation in the same pull request. If the change touches a feature the stable-core
+  specification covers (`spec/`), update the clause, the grammar (`spec/grammar.ebnf`) and the
+  examples there; `spec/MAINTENANCE.md` says how, including what to do with Annex E when a recorded
+  deviation is fixed. If it touches a feature listed on `spec/not-yet-stable.md`, update
+  `docs/SPEC.md` and the feature's own design document, and move the feature into `spec/` only when
+  David has said it is settled. The site at https://davidfernee.github.io/Capstan/ is built from
+  `spec/` by `.github/workflows/pages.yml` on every merge to `main` that touches it, so merging the
+  text publishes it: never let the published specification say something the compiler on `main`
+  does not do. The grammar, example and site tests (`tests/spec/`) fail when they drift; a failure
+  there is fixed by correcting the specification or the code, whichever is wrong, not by removing
+  the example.
