@@ -18,7 +18,8 @@ and run against the suite's behavioural oracles until one fails ("killed"):
   1. every reject and diagnostics test must still fail with its expected message, and every
      recovery test must report exactly its syntax errors;
   2. every runtime test must still stop with its CWE;
-  3. every conformance and io program must still give its expected output;
+  3. every conformance and io program must still give its expected output, and every
+     host-directory program (tests/fs) must still compile;
   4. the range-analysis counts must still hold;
   5. the compiler's own sources must still pass --strict --release (no false warnings);
   6. the lint table, the examples (--release and their tests), the interval property
@@ -380,6 +381,12 @@ def oracles(mc, d):
         want = expect(f, "expect-proved")
         if want is not None and len(re.findall(r"cap_[a-z_]*_proved\(", open(out).read())) != int(want):
             return f"{os.path.relpath(f, ROOT)} proves a different number of checks"
+    # The host-directory programs, compiled as tests/fs/fs_ops.py compiles them (it runs them on
+    # Linux only; compiling them needs no host directory).
+    for f in sorted(glob.glob(os.path.join(ROOT, "tests/fs/*.cap"))):
+        r = run([mc, "build", "--strict", "-o", out, f])
+        if r is None or r.returncode != 0:
+            return f"{os.path.relpath(f, ROOT)} no longer compiles"
     r = run([mc, "check", "--strict", "--release"] + SELF_FLAGS + compiler_sources())
     if r is None or r.returncode != 0:
         return "the compiler's own sources no longer pass --strict --release"
