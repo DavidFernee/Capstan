@@ -722,9 +722,14 @@ int rt_take_free(int size) {
         // the large list is paid once for the group and not once for each block. The
         // pieces are free blocks like any other: a request of another size can split one,
         // and the next sweep joins those still free with their neighbours. If no large
-        // block holds the group, one block is taken as before.
+        // block holds the group, one block is taken as before. A group is cut only for a
+        // size that can stand as a free block: the guard excludes a 16-byte block (a bare
+        // header), which rt_free_block refuses. The allocator never asks for one (every
+        // request native.cap emits has at least 8 payload bytes, so a block is at least
+        // RT_MIN_BLOCK), but emit_alloc would turn a request for no payload into one, and
+        // it is then served singly, as a block of any size was before groups.
         int count = RT_REFILL / size;
-        if (count >= 2) {
+        if (count >= 2 && size >= RT_MIN_BLOCK) {
             int group = rt_take_fit(rt_data_base() + RT_D_FREE, size * count);
             if (group != 0) {
                 // rt_take_fit leaves up to 16 spare bytes in the block; the first piece keeps them.
