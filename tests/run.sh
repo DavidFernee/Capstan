@@ -1670,6 +1670,7 @@ if out="$($PY "$ROOT/tests/unit/seachest_builtins_integrity.py" "$C" "$CC" $WFLA
 if out="$($PY "$ROOT/tests/seachest/inventory.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "seachest inventory" "$out"; fi
 if out="$($PY "$ROOT/tools/seachest/embed.py" --check 2>&1)"; then ok "$out"; else bad "seachest embedded copy" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/seachest_acvp_verdicts.py" 2>&1)"; then ok "$out"; else bad "seachest ACVP verdict handling" "$out"; fi
+if out="$($PY "$ROOT/tests/unit/artifact_evidence_record.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "#871 evidence record" "$out"; fi
 # Each Seachest algorithm stage has its own tests/seachest/<stage>/check.py, run with the same
 # arguments as check.py above.
 for sc in "$ROOT"/tests/seachest/*/check.py; do
