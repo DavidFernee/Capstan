@@ -1,100 +1,42 @@
 // spec: builtins.sinks types.html
-// Every argument of run() is an Arg (sink types, decision S3). Fixed text stands anywhere. Data
-// (a number computed at run time, validate_ident() output, any other Arg value) stands only as
-// the value of a long option written before it in the same argument, "--name=" + value: never
-// as a word of its own, before "--" or after it. An Arg is a text type like the others, so it is
-// built the same way wherever a string meets it: an initialiser, a return, an assignment, a
-// field, a list element, a type argument, an argument, a closure, an interpolation, `?`, `+`
-// and `+=`.
+// Every argument of run() is an Arg (sink types, decisions S3 and S3a). Fixed text stands
+// anywhere. Data is a number computed at run time, and stands only as the value of a long option
+// written before it in the same argument, "--name=" + int_to_str(n): never as a word of its own,
+// before "--" or after it, and never a word made from data (a validated identifier included),
+// until programs declare their interfaces. A number there must not be negative: the program
+// stops if it is (CWE-88). An Arg is a text type like the others, so fixed text is built the
+// same way wherever a string meets it.
 const string TOOL_FLAG = "--quiet";
 const string DEPTH = "--depth=";
 const Arg VERBOSE = "--verbose";
-struct Job { Arg target; int jobs; }
-struct Box<T> { T v; }
-enum Result<T, E> { Ok(T value), Err(E error) }
+const Arg MODE = "--mode=" + "fast";
 
-Arg? ident(Tainted t) { return validate_ident(t); }
-Arg fixed() { return "force"; }
-Arg depth(int n) { return DEPTH + int_to_str(n); }
-Arg labelled(const string label, Arg name) { return label + name; }
-void archive(const string mode, Arg name, int level) {
-    // the options that hold data come first: a constant parameter may be "--"
-    run("tar", "--file=" + name, "--level=" + int_to_str(level), mode);
-}
 void tool(const string flag, const string sub) {
     // constant parameters are fixed text: words of their own, anywhere
     run("prog", flag, sub, "--", sub);
 }
-Result<Arg, string> branch(Tainted t) {
-    Arg? a = validate_ident(t);
-    if (let b = a) { return Result.Ok(b); }
-    return Result.Err("not an identifier");
-}
-Result<int, string> checkout(Tainted t) {
-    Arg b = branch(t)?;
-    run("vcs", "checkout", "--branch=" + b);
-    return Result.Ok(0);
+void sized(const string name, int n) {
+    run("prog", "--size=" + int_to_str(n), name);
 }
 
 int main() {
     int n = 3;
     // fixed text: literals, constants and joins of them are words of their own, before "--"
     // and after it
-    run("ls", "-l", TOOL_FLAG, VERBOSE, "a" + "b", TOOL_FLAG + "=yes", "--", "file", "-file", VERBOSE);
+    run("ls", "-l", TOOL_FLAG, VERBOSE, MODE, "a" + "b", TOOL_FLAG + "=yes", "--", "file", "-file", VERBOSE);
     // an int literal that is not negative is fixed text and stands anywhere
     run("nc", "-l", 8080, 0);
     run("prog", "-c", "--", 5);
     tool("--fast", "build");
-    // a number computed at run time is the value of an option; there a negative one is harmless
-    run("head", "--lines=" + int_to_str(n), $"--bytes={n * 2}", DEPTH + int_to_str(0 - n), "--exact=" + $"{n == 3}");
-    run("kill", "--signal=TERM", "--pid=" + int_to_str(0 - n));
+    sized("--name", n * 2);
+    // a number computed at run time is the value of an option
+    run("head", "--lines=" + int_to_str(n), $"--bytes={n * 2}", DEPTH + int_to_str(n - 3), "--also=" + VERBOSE);
+    run("kill", "--signal=TERM", "--pid=" + int_to_str(n + 1000));
     run("sleep", "--seconds=" + int_to_str(n + 1), "--", "fixed");
-    // the option's name: letters, digits, '-' and '_'; what follows the first '=' is the value
-    run("prog", "--a-b_c=" + int_to_str(n), "--0=" + int_to_str(n), "--k=v=" + int_to_str(n), "--x=" + "y" + int_to_str(n));
-    // an Arg value whose text is not seen here is data too
-    run("prog", "--opt=" + depth(n), "--mode=" + fixed(), "--also=" + VERBOSE);
-    // a validated identifier
-    Arg? who = validate_ident(taint("user_42"));
-    if (let w = who) {
-        run("id", "--user=" + w, $"--group={w}", "--name=" + w + "_backup", "--label=" + labelled("x-", w));
-        // not launchers: a leading "g" counts only before a listed name
-        run("grep", "--regexp=" + w, "--", "file");
-        run("/usr/bin/gzip", "--suffix=" + w);
-        Arg tag = w;
-        tag = "v" + w;
-        tag += "_" + int_to_str(n);
-        tag += w;
-        run("vcs", "tag", "--name=" + tag);
-        Job j = new Job{target: w, jobs: n};
-        j.target = "release_" + w;
-        j.target += "_x";
-        run("build", "--jobs=" + int_to_str(j.jobs), "--target=" + j.target);
-        List<Arg> list = new List<Arg>();
-        list.push("first");
-        list.push(w);
-        list.push("n" + int_to_str(n));
-        list[0] = "zero";
-        list[1] += "_more";
-        run("echo", "--a=" + list[0], "--b=" + list[1], "--c=" + list[2]);
-        Box<Arg> box = new Box<Arg>{v: w};
-        Box<Arg> box2 = new Box<Arg>{v: "boxed"};
-        run("echo", "--v=" + box.v, "--w=" + box2.v);
-        fn(Arg) -> Arg suffixed = |Arg a| -> Arg { return a + ".bak"; };
-        run("cp", "--from=" + w, "--to=" + suffixed(w), "--also=" + suffixed("fixed"), "--", "dest");
-        archive("--create", w, n);
-        println(escape_log(tag));
-    }
-    Arg? bad = validate_ident(taint("x; rm -rf ~"));
-    if (let _b = bad) { println("unexpected"); } else { println("rejected: not an identifier"); }
-    Arg? option = ident(taint("--upload-pack=evil"));
-    if (let _o = option) { println("unexpected"); } else { println("rejected: an option is not an identifier"); }
-    match (checkout(taint("main"))) {
-        case Ok(_n) { println("checked out"); }
-        case Err(why) { println(why); }
-    }
-    match (checkout(taint("../../etc/passwd"))) {
-        case Ok(_n) { println("unexpected"); }
-        case Err(why) { println(why); }
-    }
+    // the option's name: letters, digits, '-' and '_'; what follows the first '=' is the value,
+    // and fixed text may stand round the numbers in it
+    run("prog", "--a-b_c=" + int_to_str(n), "--0=" + int_to_str(n), "--k=v=" + int_to_str(n), "--range=" + int_to_str(n) + "," + int_to_str(n * 4), $"--box={n}x{n + 1}");
+    // a number that turns out negative stops the program before the program is started
+    // (tests/runtime/run_argument_negative.cap)
     return 0;
 }

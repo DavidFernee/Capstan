@@ -1711,6 +1711,13 @@ static CapStr *cap_escape_json(CapStr *t) {
     return r;
 }
 
+/* A number in a value position of run() ("--lines=" + int_to_str(n)): a computed int there
+   must not be negative (sink types, decision S3a), and the program stops if it is. */
+static CapStr *cap_arg_nat(int64_t v, int64_t loc) {
+    if (CAP_UNLIKELY(v < 0)) cap_panic("run() argument number is negative", "CWE-88", loc);
+    return cap_int_to_str(v);
+}
+
 /* A one-byte string that stays untrusted: decoding escapes in untrusted text
    (%41, \u0041) cannot launder it, because the result is Tainted. */
 static CapStr *cap_taint_char(int64_t c, int64_t loc) {

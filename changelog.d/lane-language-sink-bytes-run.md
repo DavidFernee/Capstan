@@ -23,3 +23,10 @@
   build suffixes taken off as well as version suffixes (`busybox-x86_64`, `toybox-x86_64`,
   `python3.12-amd64.static`), and adds `py`, `R`, `sqlite3`, `lldb`, `psql`, `mysql`, `mariadb`,
   `duckdb` and the editors `vi`, `vim`, `nvim`, `gvim`, `ex` and `emacs`.
+- **`run()`: data is only a number until programs declare their interfaces (decision S3a).** In an
+  option's value (`"--name=" + …`) the data is `int_to_str(n)` or an interpolated `int`, checked
+  when the argument is made: a negative number stops the program (CWE-88). A `validate_ident()`
+  result and every other `Arg` value whose text the call does not show are refused in every
+  position (CWE-88), because a word can name a program that the program runs
+  (`tar --to-command=`, `sort --compress-program=`, `rsync --rsh=`, `man --pager=`). **Source
+  change:** `run("id", "--user=" + who)` no longer compiles.

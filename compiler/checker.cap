@@ -337,10 +337,12 @@ bool text_meets(Checker c, Node v, Type t) {
 //     join ("--lines=" + int_to_str(n)). An int literal that is not negative (8080) is fixed
 //     text;
 //   - validate_ident() output, taken where it is made: `Arg? a = validate_ident(t);`. An
-//     identifier is letters, digits and '_', not starting with a digit.
+//     identifier is letters, digits and '_', not starting with a digit. Under decision S3a no
+//     call of run() accepts one (run_numbers_only), so it is kept only until programs declare
+//     their interfaces.
 //
 // A number computed at run time and a validated identifier are data. In a call of run(), data
-// stands only in a value position: inside an argument whose fixed text, written in the call,
+// is only a number (run_numbers_only; decision S3a), and stands only in a value position: inside an argument whose fixed text, written in the call,
 // begins with a long option and its '=' ("--name=", arg_value_lead). An argument that is a word
 // of its own (a subcommand, a file name, a program for a launcher to start, a process number)
 // is fixed text, before "--" and after it. So what a program does with a bare word never
@@ -348,7 +350,7 @@ bool text_meets(Checker c, Node v, Type t) {
 //
 // There is no constructor from `string` and no conversion back. Like the other text types,
 // each rule looks only at the expression in front of it.
-const string ARG_SOURCES = "an argument is fixed text (a literal, a const, a constant parameter), or an option written with its value, whose value may hold a number or validate_ident() output held as Arg (\"--user=\" + a, with Arg? a = validate_ident(t)); validate_path() output is not accepted";
+const string ARG_SOURCES = "an argument is fixed text (a literal, a const, a constant parameter), or an option written with its value, whose value may hold a number (\"--lines=\" + int_to_str(n)); a word made from data, validate_ident() and validate_path() output included, returns with declared program interfaces (decision S3a)";
 const string ARG_VALUE_ONLY = "stands only as the value of a long option written before it in the same argument (\"--name=\" + value, the name made of letters, digits, '-' and '_'); an argument that is a word of its own must be fixed text, before \"--\" and after it";
 
 struct ArgScan {
@@ -489,6 +491,38 @@ bool arg_value_lead(Checker c, Node e) {
         if (b == '=') { return true; }
         if (!is_alnum_byte(b) && b != '-' && b != '_') { return false; }
     }
+    return false;
+}
+
+// Decision S3a (PR #1038): until programs declare their interfaces, the data in an option's
+// value is a number and nothing else. A word, even a validated identifier, can name a program
+// for the program to run (tar --to-command=, sort --compress-program=, rsync --rsh=,
+// man --pager=, nmap --script=), and no list of programs or options can know them all. So the
+// pieces of a run() argument are fixed text and int holes (int_to_str(n), an interpolated int);
+// each hole is checked at run time not to be negative ($argnat), because a negative number has
+// meanings of its own (-1: every process). False when something was refused (reported here).
+bool run_numbers_only(Checker c, Node e, int depth) {
+    if (depth > 64) {
+        error_at(c.ctx, e, "CWE-88", "this argument of run() is nested too deeply to read");
+        return false;
+    }
+    if (e.k == N_STR || (e.k == N_CALL && e.s == "$argnat")) { return true; }
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
+        return run_numbers_only(c, e.kids[0], depth + 1) && run_numbers_only(c, e.kids[1], depth + 1);
+    }
+    Type t = ty_of(e);
+    if (t.k == TY_ERR) { return true; }
+    if (t.k == TY_STR && const_text(c, e, 0)) { return true; }
+    if (t.k == TY_ARG && arg_fixed_whole(c, e, 0)) { return true; }
+    if (e.k == N_CALL && (e.s == "int_to_str" || e.s == "to_text") && e.kids.len() == 1 && !c.fns.has(e.s)) {
+        Type at = ty_of(e.kids[0]);
+        if (is_plain_int(at)) {
+            e.s = "$argnat";
+            return true;
+        }
+        if (e.s == "to_text" && at.k == TY_STR && const_text(c, e.kids[0], 0)) { return true; }
+    }
+    error_at(c.ctx, e, "CWE-88", "in this version run() takes data only as a number in an option's value (\"--lines=\" + int_to_str(n)); a word made from data, a validated identifier or any other Arg value included, can name a program that the program runs (tar --to-command=, sort --compress-program=, rsync --rsh=). Words return with declared program interfaces (decision S3a)");
     return false;
 }
 
@@ -4457,6 +4491,8 @@ Type check_call(Checker c, Node e) {
                     error_at(c.ctx, arg, "CWE-88", "this argument of run() holds data (a number, validate_ident() output or another Arg value), and data " + ARG_VALUE_ONLY);
                 } else if (held && after_dashes) {
                     error_at(c.ctx, arg, "CWE-88", "this argument of run() holds data and follows \"--\" (or a constant parameter that may be \"--\"), where the program reads every argument as a word of its own, not as an option with its value; data " + ARG_VALUE_ONLY);
+                } else if (held) {
+                    run_numbers_only(c, arg, 0);
                 }
             } else {
                 expect_type(c, arg, argt, mk_type(TY_ARG), "run() argument");

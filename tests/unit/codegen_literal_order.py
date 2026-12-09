@@ -16,8 +16,8 @@ source.write_text(
     return "later";
 }
 
-Arg make_arg() {
-    return "later";
+int make_num() {
+    return 7;
 }
 
 string combine(string first, string second) {
@@ -31,7 +31,7 @@ int main() {
     string joined = "left" + make();
     println(joined);
     sql_query("select ?", make());
-    run("echo", "--quiet", "--name=" + make_arg());
+    run("echo", "--quiet", "--count=" + int_to_str(make_num()));
     return 0;
 }
 """,
@@ -116,7 +116,8 @@ if not program or not dash:
     print("run literal program or --quiet option is missing from generated C")
     raise SystemExit(1)
 dash_end = program.end() + dash.end()
-run_arg = re.search(r'__auto_type\s+\w+\s*=\s*fn_make_arg\(\)', c[dash_end:])
+# the number is checked not to be negative where it is converted (cap_arg_nat; decision S3a)
+run_arg = re.search(r'__auto_type\s+\w+\s*=\s*cap_arg_nat\(fn_make_num\(\)', c[dash_end:])
 if not run_arg:
     print("run later argument is missing from generated C")
     raise SystemExit(1)

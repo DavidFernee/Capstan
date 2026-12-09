@@ -250,7 +250,7 @@ add(78, "OS command injection", "reject",
     "int main() { system(\"ping 127.0.0.1\"); return 0; }", "CWE-78", layer="stdlib")
 add(78, "OS command injection (via run with untrusted argument)", "reject",
     'int main() { run("ping", "--", taint("127.0.0.1; cat /etc/shadow")); return 0; }', "CWE-88",
-    "No shell exists, and every argument of run() is an Arg: fixed text, or an option written with its value (\"--name=\" + value), whose value may be a number or a validated identifier. Untrusted or computed text is refused in every position, after \"--\" too, and data is never a word of its own.")
+    "No shell exists, and every argument of run() is an Arg: fixed text, or an option written with its value (\"--name=\" + value), whose value may hold a number. Untrusted or computed text is refused in every position, after \"--\" too, and data is never a word: a validated identifier waits for declared program interfaces (S3a).")
 add(79, "Cross-site scripting", "reject",
     "string page(string body) { return \"<p>\" + body + \"</p>\"; }\nint main() { Tainted c = taint(\"<script>x()</script>\"); string h = page(c); return 0; }", "CWE-20")
 add(79, "Cross-site scripting (via the wrong escaper)", "reject",

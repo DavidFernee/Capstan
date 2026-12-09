@@ -223,7 +223,18 @@ therefore text the programmer wrote. The reasoning about where `"--"` ends the o
 with the forms that needed it. The list of launchers stays as defence in depth for the program
 position: for a listed program every argument is a literal.
 
-**Not in this version: positional data arguments.** `run("id", who)` and `run("kill", "--",
+**Decision S3a (David, recorded in PR #1038): programs declare their interfaces first.**
+Review rv10 showed that a validated identifier in an option's value can still name a program
+that the program runs: `tar --to-command=`, `--checkpoint-action=exec=` and
+`--use-compress-program=`, `sort --compress-program=`, `rsync --rsh=`, `man --pager=`,
+`wget --use-askpass=`, `nmap --script=`, `gcc --specs=`. Which options run what is a fact
+about each program, which no list can hold. So until a program's interface is declared, the
+data in an option's value is a number and nothing else (`"--lines=" + int_to_str(n)`, checked
+at run time not to be negative), and a word made from data, a validated identifier included,
+is refused in every position.
+
+**Not in this version: positional data arguments and words made from data.** `run("id", who)`,
+`run("id", "--user=" + who)` and `run("kill", "--",
 pid)` are refused. They return when a program's interface can be declared (each position of its
 command line given a kind: an operand of a stated type, an option, a subcommand), so that the
 checker holds a call to a statement about that program instead of guessing from its name. Until

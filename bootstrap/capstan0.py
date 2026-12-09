@@ -1508,6 +1508,13 @@ def b_escape_json(t):
             out.append("\\ufffd"); i += 1; continue
         out.append("\\u%04x" % cp if cp in (0x2028, 0x2029) else bytes(b[i:i + n]).decode("latin-1")); i += n
     return "".join(out)
+def _argnat(v):
+    # a number in a value position of run() must not be negative (cap_arg_nat; decision S3a);
+    # the checker lets nothing else be computed there, so anything else is fixed text
+    if isinstance(v, int) and not isinstance(v, bool):
+        if v < 0: _panic("run() argument number is negative", "CWE-88")
+        return str(v)
+    return b_to_text(v)
 def b_taint_char(c):
     if c < 0 or c > 255: _panic("taint_char() byte outside 0..255", "CWE-704")
     return chr(c)
@@ -1758,6 +1765,19 @@ class Gen:
                     builtin = "None"
                 return f"(_mcall({t}, {x[2]!r}{''.join(', ' + self.e(a) for a in x[3])}) if isinstance(({t} := {recv}), _Struct) else {builtin})"
             return METHODS[x[2]](self.e(x[1]), [self.e(a) for a in x[3]])
+        if k == "call" and x[1] == "$argnat":
+            return f"_argnat({self.e(x[2][0])})"
+        if k == "call" and x[1] == "run" and x[1] in BUILTINS and not any(x[1] in sc for sc in self.scopes):
+            # Numbers in run() arguments (int_to_str() or an interpolation) are checked (S3a).
+            def nat(t):
+                if isinstance(t, tuple) and len(t) == 3 and t[0] == "call" and t[1] in ("int_to_str", "to_text") and isinstance(t[2], list) and len(t[2]) == 1:
+                    return ("call", "$argnat", [t[2][0]])
+                if isinstance(t, tuple):
+                    return tuple(nat(c) for c in t)
+                if isinstance(t, list):
+                    return [nat(c) for c in t]
+                return t
+            return f"b_run({', '.join(self.e(a) if i == 0 else self.e(nat(a)) for i, a in enumerate(x[2]))})"
         if k == "call":
             if any(x[1] in sc for sc in self.scopes):
                 # A call through a local of function type.
