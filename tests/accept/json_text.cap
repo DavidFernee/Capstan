@@ -26,11 +26,19 @@ Tainted percent_decode(Tainted t) {
     return out;
 }
 
-int main() {
+// JSON is data for another program to read, so it goes to standard output as a data channel,
+// which writes it as given. println() is for a terminal or a log and would encode it for one.
+int emit(StandardOutput out) {
     Tainted raw = taint("file%3A%2F%2Fhome%2Fa%20b%22%3Cscript%3E%0A");
     Tainted path = percent_decode(raw);
-    println("{\"path\": \"" + escape_json(path) + "\"}");
-    println("{\"text\": \"" + escape_json(taint("tab\there, quote \" backslash \\ é €") + taint_char(226) + taint_char(128) + taint_char(168)) + "\"}");
-    println("{\"bad\": \"" + escape_json(taint_char(255) + taint_char(0) + taint_char(127)) + "\"}");
+    int a = stdout_write(out, "{\"path\": \"" + escape_json(path) + "\"}\n");
+    int b = stdout_write(out, "{\"text\": \"" + escape_json(taint("tab\there, quote \" backslash \\ é €") + taint_char(226) + taint_char(128) + taint_char(168)) + "\"}\n");
+    int c = stdout_write(out, "{\"bad\": \"" + escape_json(taint_char(255) + taint_char(0) + taint_char(127)) + "\"}\n");
+    if (a < 0 || b < 0 || c < 0) { return 1; }
     return 0;
+}
+
+int main() {
+    if (let out = host_stdout()) { return emit(out); }
+    return 1;
 }
