@@ -25,3 +25,6 @@
   acceptance. Twelve reject tests `policy_tautology_*.cap` and `policy_too_complex.cap`; the
   differential fuzzer `tests/fuzz/witness.py` compares the compiler's evaluation with built test
   programs; SPEC's policy analysis and compiler modes updated.
+- Decision (David, 10 December 2026): a policy must be shown able to refuse (the witness-of-refusal
+  design of this PR), and access blocks that always grant (for example `read: w.name == w.name;`) are
+  fixed in the same change, so an always-granting policy or access block is not expressible.
