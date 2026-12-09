@@ -1,0 +1,268 @@
+// cap_sem related to CCAM v0.1 by proof: the lowering of statements as a function
+// (RFC section 22, decision D3; docs/architecture/CCAM-CORRESPONDENCE.md).
+//
+// `ssim` and `fsim` (ccam_stmt.cap, ccam_fn.cap) are stated with SAT s code tys k r, a relation
+// that says where the statement's code sits and how its registers are declared. Here both are the
+// output of functions, as `ccam_lower_statement` in verification/ccam_lowering.cap returns
+// instructions and gives each fresh register its type:
+//
+//     SEL s k r   the instructions of s when its first instruction is at index k and its
+//                 registers start at r (k matters: branch and jump targets are absolute):
+//                     x = e;              LEL e r ++ [move x, (LR e r)]
+//                     s1 s2               SEL s1 k r ++ SEL s2 (k + SN s1) (r + SRN s1)
+//                     if (c) s1 else s2   BEL c r ++ [branch b, then, else] ++ SEL s1 .. ++
+//                                         [jump join] ++ SEL s2 ..
+//                     while (c) s         BEL c r ++ [branch b, body, exit] ++ SEL s .. ++ [jump k]
+//                     return e;           LEL e r ++ [ret (LR e r)]
+//                 and no code for a skip
+//     STL s       the types of its registers, in order
+//
+// Proved: LENGTH (SEL s k r) = SN s, LENGTH (STL s) = SRN s, and (`sat_of`), for a statement
+// that SOK accepts,
+//
+//     (CPL code k (SEL s k r) /\ TPL tys r (STL s)) = SAT s code tys k r
+//
+// by induction on the statement. `ssim_fn` and `fsim_fn` are `ssim` and `fsim` with those two in
+// place of SAT: theorems about the output of a defined lowering. Untrusted, like the other
+// libraries.
+
+import "ccam_lcmp.cap";
+import "ccam_fn.cap";
+
+export struct CcamLstmt {
+    CcamLcmp c;
+    CcamFn fn;
+    CcamStmt z;
+    CcamLower k;
+    HolContext ctx;
+    List<Thm> eqs;
+    Thm? sel_spec;
+    Thm? stl_spec;
+    Thm? sel_length;
+    Thm? stl_length;
+    Thm? sat_of;
+    Thm? ssim_fn;
+    Thm? fsim_fn;
+}
+
+HolTerm lst_t(CcamLstmt w, string s) { return atm(w.ctx, s); }
+
+export CcamLstmt ccam_lstmt() {
+    CcamLower k = ccam_lower();
+    CcamLfun f = ccam_lfun_from(k);
+    CcamCmp q = ccam_cmp_from(k);
+    CcamLcmp c = ccam_lcmp_from(f, q);
+    return ccam_lstmt_from(c, ccam_fn_from(ccam_stmt_from(q)));
+}
+
+// From the comparison lowering and the function theorem built on the same CcamCmp.
+export CcamLstmt ccam_lstmt_from(CcamLcmp c, CcamFn fn) {
+    CcamLower k = c.k;
+    HolContext ctx = k.ctx;
+    CcamLstmt w = new CcamLstmt{c: c, fn: fn, z: fn.z, k: k, ctx: ctx, eqs: new List<Thm>(), sel_spec: none, stl_spec: none, sel_length: none, stl_length: none, sat_of: none, ssim_fn: none, fsim_fn: none};
+    HolType num = hol_type_of(atm(ctx, "0"));
+    tdeclare(ctx, "sa sb", hol_ty_fun(num, hol_ty_fun(num, c.f.lst)));
+    ls_defs(w, num);
+    ls_lengths(w);
+    ls_sat(w);
+    List<string> vs = new List<string>();
+    w.ssim_fn = ls_swap(w, spec(lst_t(w, "n"), w.z.ssim), ss_hyp_parts("n", "tz", "kz", "rz", "sz", "stz", "dvz"), "n tz " + clo_m() + " stz nvz dvz kz rz sz", "tz " + clo_m() + " stz nvz dvz kz rz sz", "dvz", "kz", "rz");
+    lf_check(w.ssim_fn, "ssim_fn");
+    w.fsim_fn = ls_swap(w, w.fn.fsim, cf_hyp_parts(), "n tz " + clo_m() + " stz nvz npz snz", "n tz " + clo_m() + " stz nvz npz snz", "npz", "0", "nvz");
+    lf_check(w.fsim_fn, "fsim_fn");
+    return w;
+}
+
+// c0 when the tag is 0, c1 when it is 1, ... and last otherwise.
+string ls_by_tag(List<string> cases, string last) {
+    string out = last;
+    for (int i = cases.len() - 1; i >= 0; i -= 1) { out = "COND (FST cz = " + clo_su(i) + ") (" + cases[i] + ") (" + out + ")"; }
+    return out;
+}
+
+// SEL and STL, by tree recursion.
+void ls_defs(CcamLstmt w, HolType num) {
+    HolContext ctx = w.ctx;
+    CcamLower k = w.k;
+    TreeRec tr = k.cs.tr;
+    HolType lab = hol_type_of(atm(ctx, "cz"));
+    HolType nl = hol_type_of(atm(ctx, "ta"));
+    string kb = "((kz + BN e1z) + SUC 0)";
+    string rb = "(rz + BN e1z)";
+    string br = "K_BRANCH (BR e1z rz) " + kb + " ";
+    List<string> c = new List<string>();
+    c.push("APPEND (sa kz rz) (CONS (K_JUMP (((kz + SN e1z) + SUC 0) + SN e2z)) (sb ((kz + SN e1z) + SUC 0) (rz + SRN e1z)))");
+    c.push("APPEND (LEL e1z rz) (CONS (K_MOVE (FST (SND cz)) (LR e1z rz)) NIL)");
+    c.push("APPEND (sa kz rz) (sb (kz + SN e1z) (rz + SRN e1z))");
+    c.push("APPEND (BEL e1z rz) (CONS (" + br + "((" + kb + " + SN (KID1 e2z)) + SUC 0)) (sb " + kb + " " + rb + "))");
+    c.push("APPEND (BEL e1z rz) (CONS (" + br + "((" + kb + " + SN e2z) + SUC 0)) (APPEND (sb " + kb + " " + rb + ") (CONS (K_JUMP kz) NIL)))");
+    c.push("APPEND (LEL e1z rz) (CONS (K_RET (LR e1z rz)) NIL)");
+    Thm? rec = cs_inst_tys(cs_names("L", "B"), cs_tys(lab, hol_ty_fun(num, hol_ty_fun(num, w.c.f.lst))), tr.recursion);
+    if (let leaf = lf_typed(ctx, "\\lz kz rz. NIL", "\\lz kz rz. la")) { w.sel_spec = new_spec(ctx, "SEL", rewrite_rule(new List<Thm>(), spec(lst_t(w, "\\sa sb cz e1z e2z kz rz. " + ls_by_tag(c, "NIL")), spec(leaf, rec)))); }
+    lf_check(w.sel_spec, "sel_spec");
+    c = new List<string>();
+    c.push("APPEND ta tb");
+    c.push("ONES (LN e1z)");
+    c.push("APPEND ta tb");
+    c.push("APPEND (BTL e1z) tb");
+    c.push("APPEND (BTL e1z) tb");
+    c.push("ONES (LN e1z)");
+    Thm? rec_t = cs_inst_tys(cs_names("L", "B"), cs_tys(lab, nl), tr.recursion);
+    if (let leaf = lf_typed(ctx, "\\lz. NIL", "\\lz. ta")) { w.stl_spec = new_spec(ctx, "STL", rewrite_rule(new List<Thm>(), spec(lst_t(w, "\\ta tb cz e1z e2z. " + ls_by_tag(c, "NIL")), spec(leaf, rec_t)))); }
+    lf_check(w.stl_spec, "stl_spec");
+    OrderTheory ot = k.cs.sv.it.lt.nm.et.dt.ot;
+    add_all(w.eqs, thms(conjunct1(w.sel_spec), conjunct2(w.sel_spec), conjunct1(w.stl_spec), conjunct2(w.stl_spec)));
+    add_all(w.eqs, thms(ot.suc_inj_eq, ot.suc_not_0, ot.zero_not_suc, w.c.bel_length));
+    add_all(w.eqs, thms(w.c.btl_length, none, none, none));
+    add_all(w.eqs, w.z.defs);
+    add_all(w.eqs, w.c.eqs);
+}
+
+// |- l (r none), by rewriting and linear arithmetic, or |- l = r, by rewriting both to
+// conjunctions of the same conjuncts, by cases on the node's tag: 0 to 5 with `eqs`, and any
+// other tag with `eqs` alone when `sok` is none; when `sok` is |- SOK (NODE cz e1z e2z) nvz dvz
+// (assumed), the kids' and the condition's rules come from it and `ih`, and no other tag is
+// possible.
+Thm? ls_tags(CcamLstmt w, List<Thm> eqs, HolTerm l, HolTerm? r, Thm? sok, Thm? ih) {
+    HolContext ctx = w.ctx;
+    List<Thm> none_f = new List<Thm>();
+    List<Thm> negs = new List<Thm>();
+    List<Thm> got = new List<Thm>();
+    List<HolTerm> tags = new List<HolTerm>();
+    for (int i = 0; i < 6; i += 1) {
+        HolTerm h = lst_t(w, "FST cz = " + clo_su(i));
+        tags.push(h);
+        if (let ng = eqf_intro(hol_assume(lst_t(w, "~(FST cz = " + clo_su(i) + ")")))) { negs.push(ng); }
+        List<Thm> rules = clo_join(clo_l1(hol_assume(h)), eqs);
+        Thm? g = none;
+        if (let rr = r) {
+            List<Thm> kid = ls_kids(w, rules, sok, ih);
+            g = gen_all(vars_of(ctx, "kz rz"), lf_sides(ctx, clo_join(kid, rules), l, rr));
+        } else {
+            g = clo_auto(w.k, rules, none_f, l);
+        }
+        lf_check(g, "tag " + int_to_str(i));
+        if (let t = g) { got.push(t); }
+    }
+    if (got.len() != 6 || negs.len() != 6) { return none; }
+    Thm? acc = none;
+    if (let rr = r) {
+        // no other tag: SOK is F
+        if (let s = sok) {
+            Thm? f = eq_mp(rewrite_with(clo_join(negs, eqs), hol_concl(s)), sok);
+            acc = gen_all(vars_of(ctx, "kz rz"), contr(lst_t(w, ls_sat_eq("(NODE cz e1z e2z)")), f));
+        }
+    } else {
+        acc = clo_auto(w.k, clo_join(negs, eqs), none_f, l);
+    }
+    lf_check(acc, "no tag");
+    for (int i = 5; i >= 0; i -= 1) { acc = disj_cases(spec(tags[i], w.k.em), th_of(got[i]), acc); }
+    return acc;
+}
+
+// The rules SAT e = (CPL .. /\ TPL ..) for the kids, and BAT e1z = .. for a condition, that
+// follow from the node's SOK under the tag's rules.
+List<Thm> ls_kids(CcamLstmt w, List<Thm> rules, Thm? sok, Thm? ih) {
+    HolContext ctx = w.ctx;
+    List<Thm> out = new List<Thm>();
+    List<Thm> facts = new List<Thm>();
+    lf_split(rewrite_rule(rules, sok), facts);
+    List<Thm> fr = clo_join(facts, w.k.simps);
+    List<Thm> from = new List<Thm>();
+    for (int j = 0; j < 2; j += 1) {
+        Thm? one = conjunct1(ih);
+        if (j == 1) { one = conjunct2(ih); }
+        clo_push(from, spec_all_list(one, vars_of(ctx, "nvz dvz")), "ih");
+        clo_push(from, spec_all_list(one, ls_two(w, "nvz", "DV e1z dvz")), "ih");
+    }
+    clo_push(from, spec(lst_t(w, "e1z"), spec_all_list(w.c.bat_of, vars_of(ctx, "code tys"))), "bat_of");
+    for (int j = 0; j < from.len(); j += 1) {
+        if (let rule = sym(spec_all_list(rewrite_rule(fr, th_of(from[j])), vars_of(ctx, "kz rz")))) { out.push(rule); }
+    }
+    return out;
+}
+
+List<HolTerm> ls_two(CcamLstmt w, string a, string b) {
+    List<HolTerm> out = new List<HolTerm>();
+    out.push(lst_t(w, a));
+    out.push(lst_t(w, b));
+    return out;
+}
+
+void ls_lengths(CcamLstmt w) {
+    string nd = "(NODE cz e1z e2z)";
+    // LENGTH (SEL s k r) = SN s
+    string ih = "(!kz rz. LENGTH (SEL e1z kz rz) = SN e1z) /\\ (!kz rz. LENGTH (SEL e2z kz rz) = SN e2z)";
+    Thm? hi = hol_assume(lst_t(w, ih));
+    Thm? l0 = gen_all(vars_of(w.ctx, "kz rz"), rw_prove(w.eqs, lst_t(w, "LENGTH (SEL (LEAF lz) kz rz) = SN (LEAF lz)")));
+    Thm? l1 = gen_all(vars_of(w.ctx, "kz rz"), ls_tags(w, clo_join(thms(conjunct1(hi), conjunct2(hi), none, none), w.eqs), lst_t(w, "LENGTH (SEL " + nd + " kz rz) = SN " + nd), none, none, none));
+    w.sel_length = lf_tree_ind(w.c.f, "\\ez. !kz rz. LENGTH (SEL ez kz rz) = SN ez", ih, l0, l1);
+    lf_check(w.sel_length, "sel_length");
+    // LENGTH (STL s) = SRN s
+    ih = "(LENGTH (STL e1z) = SRN e1z) /\\ (LENGTH (STL e2z) = SRN e2z)";
+    hi = hol_assume(lst_t(w, ih));
+    l0 = rw_prove(w.eqs, lst_t(w, "LENGTH (STL (LEAF lz)) = SRN (LEAF lz)"));
+    l1 = ls_tags(w, clo_join(thms(conjunct1(hi), conjunct2(hi), none, none), w.eqs), lst_t(w, "LENGTH (STL " + nd + ") = SRN " + nd), none, none, none);
+    w.stl_length = lf_tree_ind(w.c.f, "\\ez. LENGTH (STL ez) = SRN ez", ih, l0, l1);
+    lf_check(w.stl_length, "stl_length");
+}
+
+string ls_sat_eq(string e) { return "(CPL code kz (SEL " + e + " kz rz) /\\ TPL tys rz (STL " + e + ")) = SAT " + e + " code tys kz rz"; }
+
+string ls_sat_body(string e) { return "!nvz dvz. SOK " + e + " nvz dvz ==> (!kz rz. " + ls_sat_eq(e) + ")"; }
+
+// (CPL code k (SEL s k r) /\ TPL tys r (STL s)) = SAT s code tys k r for a statement SOK accepts.
+void ls_sat(CcamLstmt w) {
+    HolContext ctx = w.ctx;
+    CcamLower k = w.k;
+    CcamLfun f = w.c.f;
+    ArithTheory at = k.cs.sv.it.lt.nm.et.dt.ot.at;
+    List<Thm> eqs = thms(conjunct1(f.cpl_spec), conjunct2(f.cpl_spec), f.cpl_append, f.lat_of);
+    add_all(eqs, thms(conjunct1(w.c.tpl_spec), conjunct2(w.c.tpl_spec), w.c.tpl_append, w.c.ones_placed));
+    add_all(eqs, thms(at.add_assoc, taut(lst_t(w, "((p1 /\\ p2) /\\ pb) = (p1 /\\ (p2 /\\ pb))")), w.sel_length, w.stl_length));
+    add_all(eqs, thms(at.add_0_right, at.add_suc_right, at.add_suc, none));
+    add_all(eqs, w.eqs);
+    string nd = "(NODE cz e1z e2z)";
+    string ih = "(" + ls_sat_body("e1z") + ") /\\ (" + ls_sat_body("e2z") + ")";
+    HolTerm sok_t = lst_t(w, "SOK " + nd + " nvz dvz");
+    Thm? sok = hol_assume(sok_t);
+    Thm? node = ls_tags(w, eqs, lst_t(w, "CPL code kz (SEL " + nd + " kz rz) /\\ TPL tys rz (STL " + nd + ")"), lst_t(w, "SAT " + nd + " code tys kz rz"), sok, hol_assume(lst_t(w, ih)));
+    node = gen_all(vars_of(ctx, "nvz dvz"), disch(sok_t, node));
+    lf_check(node, "sat_of, node");
+    string lf = "(LEAF lz)";
+    Thm? leaf = gen_all(vars_of(ctx, "nvz dvz"), disch(lst_t(w, "SOK " + lf + " nvz dvz"), gen_all(vars_of(ctx, "kz rz"), rw_prove(eqs, lst_t(w, ls_sat_eq(lf))))));
+    lf_check(leaf, "sat_of, leaf");
+    w.sat_of = gen_all(vars_of(ctx, "code tys"), lf_tree_ind(f, "\\ez. " + ls_sat_body("ez"), ih, leaf, node));
+    lf_check(w.sat_of, "sat_of");
+}
+
+// `th` (|- !vars. hyp ==> concl, `parts` its hypotheses, the first SOK t nvz dv and the third
+// SAT t code tys k r) with the function's output in place of SAT. `th` is specialised to
+// `inner` (the last of `vars`) before use.
+Thm? ls_swap(CcamLstmt w, Thm? th, List<string> old, string vars, string inner, string dv, string kk, string rr) {
+    HolContext ctx = w.ctx;
+    List<string> parts = new List<string>();
+    for (int i = 0; i < old.len(); i += 1) {
+        if (i == 2) {
+            parts.push("CPL code " + kk + " (SEL tz " + kk + " " + rr + ")");
+            parts.push("TPL tys " + rr + " (STL tz)");
+        } else {
+            parts.push(old[i]);
+        }
+    }
+    int n = parts.len();
+    HolTerm hyp = lst_t(w, clo_conj_str(parts));
+    Thm? h = hol_assume(hyp);
+    Thm? eq = spec_all_list(mp(spec_all_list(w.sat_of, vars_of(ctx, "code tys tz nvz " + dv)), clo_nth(h, 0, n)), ls_two(w, kk, rr));
+    Thm? sat = eq_mp(eq, conj(clo_nth(h, 2, n), clo_nth(h, 3, n)));
+    lf_check(sat, "SAT from the function's output");
+    List<Thm> got = new List<Thm>();
+    for (int i = 0; i < old.len(); i += 1) {
+        Thm? p = sat;
+        if (i < 2) { p = clo_nth(h, i, n); }
+        if (i > 2) { p = clo_nth(h, i + 1, n); }
+        if (let t = p) { got.push(t); }
+    }
+    Thm? used = mp(spec_all_list(th, vars_of(ctx, inner)), clo_conj_all(got, old.len()));
+    return gen_all(vars_of(ctx, vars), disch(hyp, used));
+}

@@ -335,21 +335,55 @@ Proved, with no hypotheses:
 - `bat_of`: `BEX e ==> ((CPL code k (BEL e r) /\ TPL tys r (BTL e)) = BAT e code tys k r)`.
 - `csim_fn`: `csim` with `CPL code k (BEL e r)` and `TPL tys r (BTL e)` where it had `BAT`.
 
+### Statements (`lib/hol/ccam_lstmt.cap`)
+
+- `SEL s k r`: the instructions of the statement `s` when its first instruction is at index `k`
+  and its registers start at `r`. The index is an argument because `branch` and `jump` targets
+  are absolute: `if` is `BEL c r ++ [branch] ++ SEL s1 .. ++ [jump join] ++ SEL s2 ..`, `while`
+  is `BEL c r ++ [branch] ++ SEL s .. ++ [jump k]`, an assignment is `LEL e r ++ [move]`, a
+  `return` is `LEL e r ++ [ret]`, a sequence is `SEL s1 k r ++ SEL s2 (k + SN s1) (r + SRN s1)`,
+  and a skip is the empty list.
+- `STL s`: the types of its registers in order.
+
+Proved, with no hypotheses:
+
+- `sel_length`, `stl_length`: `LENGTH (SEL s k r) = SN s` and `LENGTH (STL s) = SRN s`.
+- `sat_of`: `SOK s nv dv ==> ((CPL code k (SEL s k r) /\ TPL tys r (STL s)) = SAT s code tys k r)`,
+  by induction on the statement.
+- `ssim_fn`, `fsim_fn`: `ssim` and `fsim` with `CPL code k (SEL s k r)` and `TPL tys r (STL s)`
+  where they had `SAT` (in `fsim_fn`, `k` is 0 and `r` is `nv`). Their other hypotheses and their
+  conclusions are word for word those of `ssim` and `fsim`.
+
+So the simulation theorems now speak about the output of a defined lowering: any `code` that
+contains the list `SEL s k r` at `k`, and any type vector that contains `STL s` at `r`.
+
 ### What the functions do not say
 
-`LEL`, `BEL` and `BTL` are HOL functions written to follow `ccam_lower_expression`; that the
-Capstan function in `verification/ccam_lowering.cap` computes the same lists is still a tie
-made by reading (comparing the two on a corpus is the translation validation of item 4 below).
-For an integer expression alone (`sim_fn`), the register types are still the hypothesis on `tys`.
-Statements are not yet functions; their code is still given by `SAT`.
+- `LEL`, `BEL`, `BTL`, `SEL` and `STL` are HOL functions written to follow
+  `ccam_lower_expression` and `ccam_lower_statement`. That the Capstan functions in
+  `verification/ccam_lowering.cap` compute the same lists is still a tie made by reading;
+  comparing the two on a corpus (translation validation) is not done.
+- Variables still live in `nv` registers set aside below the temporaries (variable `x` is
+  register `x`); `ccam_lowering.cap` gives a declaration the next fresh register. The functions
+  did not change that, so `SEL` is not yet the list the Capstan lowering emits for a program with
+  locals, only the same shape with the variables' registers renamed.
+- The functions return the body's instructions and the types of the temporaries. The whole
+  `function` record (parameter count, the types of the `nv` variable registers, the final `trap`)
+  is still described by `fsim_fn`'s other hypotheses, not built.
+- For an integer expression alone (`sim_fn`), the register types are still the hypothesis on `tys`.
+- The step-limit theorems (`slim`, `flim`) and the closed instances (`ssim_loop`, `fsim_ret`) are
+  still stated with `SAT`; `sat_of` turns either into the function form, but that has not been
+  done or checked.
 
 ## How these are checked
 
 Each library is kernel-checked by `tests/run.sh` (shard `hol`, libraries `ccam_cmp`, `ccam_stmt`,
 `ccam_fn`), whose test files assert every definition and theorem word for word and that the
 theorems have no hypotheses. On a 4-core aarch64 Linux VM, each run alone: `ccam_cmp` 34 s,
-`ccam_inst` 40 s, `ccam_stmt` and `ccam_fn` 85 s, `ccam_limit` 89 s, `ccam_prog` 140 s of CPU,
-about 230 MB each (each re-proves what it imports).
+`ccam_inst` 40 s, `ccam_stmt` and `ccam_fn` 85 s, `ccam_limit` 89 s, `ccam_prog` 140 s,
+`ccam_lfun` 32 s, `ccam_lcmp` 36 s and `ccam_lstmt` 86 s of CPU, about 230 MB each (each
+re-proves what it imports). `ccam_limit`, `ccam_inst`, `ccam_prog` and the three lowering-function
+libraries are not in the independent replay.
 The independent checker re-derives them library by library, the statement proof in three sealed
 parts (`replay_ccam_stmt_tests.cap`, run by `tests/run.sh --full`, budget 5 GB and 15 minutes).
 What has been measured, on the same VM, whose calls are limited to 180 seconds:
@@ -378,10 +412,11 @@ None of these theorems is in the key-theorem manifest
 3. **The step limit, the rest**: the partial-run lemma that connects non-termination (out of fuel
    for every `n`) to `step_limit_exceeded` (see the step-limit section); and `ccam_limit` in the
    independent replay.
-4. **The lowering as a function** returning an instruction list and a register type vector, with
-   `LAT`, `BAT` and `SAT` derived from it, so that the statement can be compared with
-   `ccam_lowering.cap`'s output on a corpus (translation validation, as step 7 of the slice does
-   for `native.cap`).
+4. **The lowering as a function, the rest**: the functions exist (`LEL`, `BEL`, `BTL`, `SEL`,
+   `STL`) and `LAT`, `BAT` and `SAT` are derived from them; left are the variables' registers
+   (item 2), the whole `function` record, and comparing the functions' output with
+   `ccam_lowering.cap`'s on a corpus (translation validation, as step 7 of the slice does for
+   `native.cap`).
 5. **Composition with theorems 4 to 6**, which are stated from `cap_sem` to x86-64: either a
    CCAM-to-x86-64 theorem that replaces them (D3's end state), or the statement that the two
    routes from `cap_sem` agree.
