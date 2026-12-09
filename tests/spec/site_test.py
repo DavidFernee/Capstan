@@ -58,6 +58,8 @@ class Page(HTMLParser):
         if tag == "pre" or (tag == "div" and a.get("class") == "table"):
             if a.get("tabindex") != "0":
                 self.errors.append("has a scrolling block without keyboard access")
+            if a.get("role") != "region" or not a.get("aria-label"):
+                self.errors.append("has a focusable scrolling block without an accessible name")
         if tag == "img" and not a.get("alt"):
             self.errors.append("has an image without a text alternative")
         for name in LOADS.get(tag, []):
@@ -202,7 +204,7 @@ def main():
                 text = f.read()
             if "Working draft" not in text.split("</header>")[0]:
                 errors.append("%s does not say in its header that it is a working draft" % name)
-            for block in re.findall(r'<pre class="grammar[^"]*" tabindex="0"><code>(.*?)</code></pre>', text, re.S):
+            for block in re.findall(r'<pre class="grammar[^"]*" tabindex="0"[^>]*><code>(.*?)</code></pre>', text, re.S):
                 for line in html_text(block).split("\n"):
                     longest = max(longest, len(line))
                     if len(line) > build.GRAMMAR_WIDTH:

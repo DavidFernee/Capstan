@@ -245,7 +245,7 @@ class Site:
             if name not in self.grammar.productions:
                 raise BuildError("%s shows the production %s, which the grammar does not have" % (where, name))
             parts.append(self.production_html(self.grammar.productions[name], False))
-        return '<pre class="grammar" tabindex="0"><code>%s</code></pre>' % "\n".join(parts)
+        return '<pre class="grammar" tabindex="0" role="region" aria-label="Grammar productions"><code>%s</code></pre>' % "\n".join(parts)
 
     def grammar_all(self):
         out, run, stable = [], [], True
@@ -254,7 +254,7 @@ class Site:
             if run:
                 cls = "grammar" if run[0][1] else "grammar unstable"
                 label = "" if run[0][1] else '<p class="badge">Not yet stable</p>'
-                out.append('%s<pre class="%s" tabindex="0"><code>%s</code></pre>' % (label, cls, "\n".join(r[0] for r in run)))
+                out.append('%s<pre class="%s" tabindex="0" role="region" aria-label="Grammar productions"><code>%s</code></pre>' % (label, cls, "\n".join(r[0] for r in run)))
                 del run[:]
 
         first_comment = True
@@ -297,7 +297,7 @@ class Site:
         heads = dict(re.findall(r"^// (expect|stops|env|deviation|stage0): (.+)$", source, re.M))
         body = re.sub(r"^// (?:expect|stops|env|deviation|stage0): .+\n", "", source, flags=re.M)
         parts = ['<figure class="example"><figcaption>EXAMPLE <span class="file">%s</span></figcaption>' % esc(name),
-                 '<pre class="code" tabindex="0"><code>%s</code></pre>' % esc(body.rstrip("\n"))]
+                 '<pre class="code" tabindex="0" role="region" aria-label="Example program"><code>%s</code></pre>' % esc(body.rstrip("\n"))]
         if name.startswith("reject/"):
             parts.append('<p class="outcome rejected">Rejected. The diagnostic contains: <code>%s</code></p>' % esc(heads.get("expect", "")))
         elif name.startswith("deviations/"):
@@ -310,7 +310,7 @@ class Site:
             except OSError:
                 raise BuildError("the example %s has no .out file" % name)
             if output:
-                parts.append('<p class="outcome">Output:</p><pre class="output" tabindex="0"><code>%s</code></pre>' % esc(output.rstrip("\n")))
+                parts.append('<p class="outcome">Output:</p><pre class="output" tabindex="0" role="region" aria-label="Program output"><code>%s</code></pre>' % esc(output.rstrip("\n")))
             if "stops" in heads:
                 env = " (run with <code>%s</code>)" % esc(heads["env"]) if "env" in heads else ""
                 parts.append('<p class="outcome stops">Stops with <code>%s</code>%s.</p>' % (esc(heads["stops"]), env))
@@ -371,7 +371,7 @@ class Site:
                     j += 1
                 if j >= n:
                     raise BuildError("%s: unclosed code block" % where)
-                out.append('<pre class="code" tabindex="0"><code>%s</code></pre>' % esc("\n".join(lines[i + 1:j])))
+                out.append('<pre class="code" tabindex="0" role="region" aria-label="Code"><code>%s</code></pre>' % esc("\n".join(lines[i + 1:j])))
                 i = j + 1
                 continue
             if line.startswith("|"):

@@ -20,8 +20,8 @@ def evidence(path, label):
 
 HERO = """<section class="hero-spread"><div class="hero-inner">
 <div class="hero-copy"><h1>%s</h1>
-<p class="hero-title">Precision by design.<span>Safety by construction.</span></p>
-<p class="hero-lede">A security-first systems language. Defined behaviour, explicit guarantees and verifiable engineering.</p>
+<p class="hero-title">Precision by design.<span>Built for safety by construction.</span></p>
+<p class="hero-lede">A security-first systems language. Its stable core is specified for defined behaviour, and its guarantees, their evidence and their known deviations are stated openly.</p>
 <p class="actions"><a class="button" href="contents.html">Read the specification</a><a class="button quiet" href="assurance.html">Explore the evidence</a></p>
 <p class="hero-caption">Stable core · Working draft · <a href="annex-e-deviations.html">Known deviations</a></p></div>
 <figure class="chart-plate" aria-label="Capstan maritime brand artwork">
