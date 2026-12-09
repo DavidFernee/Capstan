@@ -16,6 +16,10 @@ source.write_text(
     return "later";
 }
 
+Arg make_arg() {
+    return "later";
+}
+
 string combine(string first, string second) {
     return first + second;
 }
@@ -24,7 +28,7 @@ int main() {
     println(combine("first", make()));
     println("left" + make());
     sql_query("select ?", make());
-    run("echo", "--", make());
+    run("echo", "--", make_arg());
     return 0;
 }
 """,
@@ -109,7 +113,7 @@ if not program or not dash:
     print("run literal program or -- marker is missing from generated C")
     raise SystemExit(1)
 dash_end = program.end() + dash.end()
-run_arg = re.search(r'__auto_type\s+\w+\s*=\s*fn_make\(\)', c[dash_end:])
+run_arg = re.search(r'__auto_type\s+\w+\s*=\s*fn_make_arg\(\)', c[dash_end:])
 if not run_arg:
     print("run later argument is missing from generated C")
     raise SystemExit(1)
