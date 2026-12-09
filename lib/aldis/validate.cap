@@ -10,7 +10,7 @@
 
 const string ALDIS_LABEL_CHECK = "Aldis-v1-key-check";
 
-bool aldis_check_p384(SeachestModule m, List<int> point) {
+export bool aldis_check_p384(SeachestModule m, List<int> point) {
     if (point.len() != ALDIS_P384_POINT) { return false; }
     match (seachest_kem_encapsulate(m, SEACHEST_ECDH_P384, point, aldis_text(ALDIS_LABEL_CHECK), 16)) {
         case Ok(_ct, key, _a) {
@@ -21,7 +21,7 @@ bool aldis_check_p384(SeachestModule m, List<int> point) {
     }
 }
 
-bool aldis_check_mlkem(SeachestModule m, List<int> ek) {
+export bool aldis_check_mlkem(SeachestModule m, List<int> ek) {
     if (ek.len() != ALDIS_MLKEM_EK) { return false; }
     match (seachest_kem_encapsulate(m, SEACHEST_MLKEM_1024, ek, aldis_text(ALDIS_LABEL_CHECK), 16)) {
         case Ok(_ct, key, _a) {
@@ -33,7 +33,7 @@ bool aldis_check_mlkem(SeachestModule m, List<int> ek) {
 }
 
 // A received key of the given role: the right length for its tag, and valid for its algorithm.
-bool aldis_check_key(SeachestModule m, int tag, List<int> key) {
+export bool aldis_check_key(SeachestModule m, int tag, List<int> key) {
     if (key.len() != aldis_key_len(tag)) { return false; }
     if (aldis_is_p384_role(tag)) { return aldis_check_p384(m, key); }
     if (aldis_is_kem_role(tag)) { return aldis_check_mlkem(m, key); }

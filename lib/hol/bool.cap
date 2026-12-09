@@ -11,19 +11,19 @@ import "kernel.cap";
 
 // ---- plumbing ----------------------------------------------------------------------------
 
-Thm? th_of(Thm? th) { return th; }
+export Thm? th_of(Thm? th) { return th; }
 
-HolTerm? lhs_of(HolTerm t) {
+export HolTerm? lhs_of(HolTerm t) {
     if (let e = hol_dest_eq(t)) { return e.var; }
     return none;
 }
 
-HolTerm? rhs_of(HolTerm t) {
+export HolTerm? rhs_of(HolTerm t) {
     if (let e = hol_dest_eq(t)) { return e.body; }
     return none;
 }
 
-HolTerm? concl_of(Thm? th) {
+export HolTerm? concl_of(Thm? th) {
     if (let t = th) { return hol_concl(t); }
     return none;
 }
@@ -33,21 +33,21 @@ Thm? refl(HolTerm? t) {
     return none;
 }
 
-Thm? trans(Thm? a, Thm? b) {
+export Thm? trans(Thm? a, Thm? b) {
     if (let x = a) {
         if (let y = b) { return hol_trans(x, y); }
     }
     return none;
 }
 
-Thm? mk_comb_th(Thm? a, Thm? b) {
+export Thm? mk_comb_th(Thm? a, Thm? b) {
     if (let x = a) {
         if (let y = b) { return hol_mk_comb_rule(x, y); }
     }
     return none;
 }
 
-Thm? eq_mp(Thm? a, Thm? b) {
+export Thm? eq_mp(Thm? a, Thm? b) {
     if (let x = a) {
         if (let y = b) { return hol_eq_mp(x, y); }
     }
@@ -59,19 +59,19 @@ Thm? assume(HolTerm? p) {
     return none;
 }
 
-Thm? beta(HolTerm? t) {
+export Thm? beta(HolTerm? t) {
     if (let x = t) { return hol_beta(x); }
     return none;
 }
 
-Thm? deduct_antisym(Thm? a, Thm? b) {
+export Thm? deduct_antisym(Thm? a, Thm? b) {
     if (let x = a) {
         if (let y = b) { return hol_deduct_antisym(x, y); }
     }
     return none;
 }
 
-HolTerm? mk_comb(HolTerm? f, HolTerm? x) {
+export HolTerm? mk_comb(HolTerm? f, HolTerm? x) {
     if (let a = f) {
         if (let b = x) { return hol_mk_comb(a, b); }
     }
@@ -81,7 +81,7 @@ HolTerm? mk_comb(HolTerm? f, HolTerm? x) {
 // ---- equality ------------------------------------------------------------------------------
 
 // SYM: |- l = r  gives  |- r = l
-Thm? sym(Thm? th) {
+export Thm? sym(Thm? th) {
     if (let t = th) {
         if (let l = lhs_of(hol_concl(t))) {
             Thm? r_l = hol_refl(l);
@@ -93,16 +93,16 @@ Thm? sym(Thm? th) {
 }
 
 // AP_TERM: |- x = y  gives  |- f x = f y
-Thm? ap_term(HolTerm f, Thm? th) { return mk_comb_th(hol_refl(f), th); }
+export Thm? ap_term(HolTerm f, Thm? th) { return mk_comb_th(hol_refl(f), th); }
 
 // AP_THM: |- f = g  gives  |- f x = g x
-Thm? ap_thm(Thm? th, HolTerm x) { return mk_comb_th(th, hol_refl(x)); }
+export Thm? ap_thm(Thm? th, HolTerm x) { return mk_comb_th(th, hol_refl(x)); }
 
 // |- t = t', where t' is t with its outermost beta-redex reduced, if it is one.
-Thm? beta_conv(HolTerm t) { return hol_beta(t); }
+export Thm? beta_conv(HolTerm t) { return hol_beta(t); }
 
 // With |- s = (\x. b) a, give |- s = b[a/x].
-Thm? beta_rhs(Thm? th) {
+export Thm? beta_rhs(Thm? th) {
     if (let c = concl_of(th)) { return trans(th, beta(rhs_of(c))); }
     return none;
 }
@@ -111,7 +111,7 @@ Thm? beta_rhs(Thm? th) {
 
 // Match a generic type against an instance, collecting the substitution. Untrusted:
 // a wrong match only makes INST_TYPE give a theorem that later steps reject.
-bool match_ty(HolType pat, HolType target, List<string> names, List<HolType> tys) {
+export bool match_ty(HolType pat, HolType target, List<string> names, List<HolType> tys) {
     if (hol_ty_is_var(pat)) {
         for (int i = 0; i < names.len(); i += 1) {
             if (names[i] == hol_ty_name(pat)) { return hol_ty_eq(tys[i], target); }
@@ -158,7 +158,7 @@ Thm? def_at(Thm? def, HolTerm k) {
 }
 
 // For t = c a1 ... an, with def |- c = \x1 ... xn. body, give |- t = body[a1..an].
-Thm? unfold(Thm? def, HolTerm t) {
+export Thm? unfold(Thm? def, HolTerm t) {
     List<HolTerm> args = new List<HolTerm>();
     HolTerm head = t;
     bool more = true;
@@ -179,7 +179,7 @@ Thm? unfold(Thm? def, HolTerm t) {
 
 // ---- truth ----------------------------------------------------------------------------------
 
-HolTerm? truth_tm() { return lhs_of(hol_concl_or_false(hol_def_truth())); }
+export HolTerm? truth_tm() { return lhs_of(hol_concl_or_false(hol_def_truth())); }
 
 HolTerm hol_concl_or_false(Thm? th) {
     if (let t = th) { return hol_concl(t); }
@@ -187,7 +187,7 @@ HolTerm hol_concl_or_false(Thm? th) {
 }
 
 // TRUTH: |- T
-Thm? truth() {
+export Thm? truth() {
     if (let d = hol_def_truth()) {
         if (let r = rhs_of(hol_concl(d))) {
             if (let idf = lhs_of(r)) { return eq_mp(sym(d), hol_refl(idf)); }
@@ -197,15 +197,15 @@ Thm? truth() {
 }
 
 // EQT_ELIM: |- t = T  gives  |- t
-Thm? eqt_elim(Thm? th) { return eq_mp(sym(th), truth()); }
+export Thm? eqt_elim(Thm? th) { return eq_mp(sym(th), truth()); }
 
 // EQT_INTRO: |- t  gives  |- t = T
-Thm? eqt_intro(Thm? th) { return deduct_antisym(th, truth()); }
+export Thm? eqt_intro(Thm? th) { return deduct_antisym(th, truth()); }
 
 // ---- the universal quantifier ----------------------------------------------------------------
 
 // The constant (!) at the type for binding a variable of type ty.
-HolTerm? forall_const(HolType ty) {
+export HolTerm? forall_const(HolType ty) {
     if (let c = lhs_of(hol_concl_or_false(hol_def_forall()))) {
         return hol_mk_const_inst(c, hol_ty_fun(hol_ty_fun(ty, hol_ty_bool()), hol_ty_bool()));
     }
@@ -213,7 +213,7 @@ HolTerm? forall_const(HolType ty) {
 }
 
 // !x. p
-HolTerm? mk_forall(HolTerm x, HolTerm p) {
+export HolTerm? mk_forall(HolTerm x, HolTerm p) {
     if (let c = forall_const(hol_type_of(x))) { return mk_comb(c, hol_mk_abs(x, p)); }
     return none;
 }
@@ -222,7 +222,7 @@ HolTerm? mk_forall(HolTerm x, HolTerm p) {
 Thm? forall_unfold(HolTerm t) { return unfold(hol_def_forall(), t); }
 
 // SPEC: |- !x. p  gives  |- p[t/x]
-Thm? spec(HolTerm t, Thm? th) {
+export Thm? spec(HolTerm t, Thm? th) {
     if (let c = concl_of(th)) {
         if (let lam = hol_rand(c)) {
             // |- (\x. p) = (\x. T), then apply both sides to t and reduce.
@@ -236,7 +236,7 @@ Thm? spec(HolTerm t, Thm? th) {
 }
 
 // GEN: |- p  gives  |- !x. p, if x is not free in the hypotheses
-Thm? gen(HolTerm x, Thm? th) {
+export Thm? gen(HolTerm x, Thm? th) {
     if (let t = th) {
         if (let all = mk_forall(x, hol_concl(t))) {
             if (let abs_th = hol_abs_rule_opt(x, eqt_intro(th))) {
@@ -248,20 +248,20 @@ Thm? gen(HolTerm x, Thm? th) {
     return none;
 }
 
-Thm? hol_abs_rule_opt(HolTerm x, Thm? th) {
+export Thm? hol_abs_rule_opt(HolTerm x, Thm? th) {
     if (let t = th) { return hol_abs_rule(x, t); }
     return none;
 }
 
 // ---- conjunction ---------------------------------------------------------------------------
 
-HolTerm? and_const() { return lhs_of(hol_concl_or_false(hol_def_and())); }
+export HolTerm? and_const() { return lhs_of(hol_concl_or_false(hol_def_and())); }
 
-HolTerm? mk_conj(HolTerm p, HolTerm q) { return mk_comb(mk_comb(and_const(), p), q); }
+export HolTerm? mk_conj(HolTerm p, HolTerm q) { return mk_comb(mk_comb(and_const(), p), q); }
 
 // A variable named like base that is free in none of the given theorems' hypotheses or
 // conclusions (so ABS may bind it).
-HolTerm fresh_var(string base, HolType ty, Thm? a, Thm? b) {
+export HolTerm fresh_var(string base, HolType ty, Thm? a, Thm? b) {
     string name = base;
     bool clash = true;
     while (clash) {
@@ -275,7 +275,7 @@ HolTerm fresh_var(string base, HolType ty, Thm? a, Thm? b) {
     return hol_mk_var(name, ty);
 }
 
-bool thm_mentions(Thm? th, HolTerm v) {
+export bool thm_mentions(Thm? th, HolTerm v) {
     if (let t = th) {
         if (hol_free_in(v, hol_concl(t))) { return true; }
         for (int i = 0; i < hol_hyp_count(t); i += 1) {
@@ -288,7 +288,7 @@ bool thm_mentions(Thm? th, HolTerm v) {
 }
 
 // CONJ: |- p and |- q give |- p /\ q
-Thm? conj(Thm? thp, Thm? thq) {
+export Thm? conj(Thm? thp, Thm? thq) {
     if (let p = concl_of(thp)) {
         if (let q = concl_of(thq)) {
             if (let pq = mk_conj(p, q)) {
@@ -353,7 +353,7 @@ Thm? head_beta(HolTerm t) {
 }
 
 // CONJUNCT1: |- p /\ q  gives  |- p
-Thm? conjunct1(Thm? th) {
+export Thm? conjunct1(Thm? th) {
     HolTerm p = hol_mk_var("p", hol_ty_bool());
     HolTerm q = hol_mk_var("q", hol_ty_bool());
     if (let sel = hol_mk_abs(p, hol_or_self(hol_mk_abs(q, p)))) { return eqt_elim(conj_select(th, sel)); }
@@ -361,7 +361,7 @@ Thm? conjunct1(Thm? th) {
 }
 
 // CONJUNCT2: |- p /\ q  gives  |- q
-Thm? conjunct2(Thm? th) {
+export Thm? conjunct2(Thm? th) {
     HolTerm p = hol_mk_var("p", hol_ty_bool());
     HolTerm q = hol_mk_var("q", hol_ty_bool());
     if (let sel = hol_mk_abs(p, hol_or_self(hol_mk_abs(q, q)))) { return eqt_elim(conj_select(th, sel)); }
@@ -375,12 +375,12 @@ HolTerm hol_or_self(HolTerm? t) {
 
 // ---- implication ---------------------------------------------------------------------------
 
-HolTerm? imp_const() { return lhs_of(hol_concl_or_false(hol_def_imp())); }
+export HolTerm? imp_const() { return lhs_of(hol_concl_or_false(hol_def_imp())); }
 
-HolTerm? mk_imp(HolTerm p, HolTerm q) { return mk_comb(mk_comb(imp_const(), p), q); }
+export HolTerm? mk_imp(HolTerm p, HolTerm q) { return mk_comb(mk_comb(imp_const(), p), q); }
 
 // MP: |- p ==> q and |- p give |- q
-Thm? mp(Thm? thi, Thm? thp) {
+export Thm? mp(Thm? thi, Thm? thp) {
     if (let c = concl_of(thi)) {
         // |- (p ==> q) = ((p /\ q) = p), so |- (p /\ q) = p, so |- p /\ q, so |- q
         Thm? th1 = eq_mp(unfold(hol_def_imp(), c), thi);
@@ -390,7 +390,7 @@ Thm? mp(Thm? thi, Thm? thp) {
 }
 
 // DISCH: A |- q  gives  A - {p} |- p ==> q
-Thm? disch(HolTerm p, Thm? th) {
+export Thm? disch(HolTerm p, Thm? th) {
     if (let q = concl_of(th)) {
         if (let pq = mk_conj(p, q)) {
             if (let imp = mk_imp(p, q)) {
@@ -404,7 +404,7 @@ Thm? disch(HolTerm p, Thm? th) {
 }
 
 // UNDISCH: A |- p ==> q  gives  A u {p} |- q
-Thm? undisch(Thm? th) {
+export Thm? undisch(Thm? th) {
     if (let c = concl_of(th)) {
         if (let pr = hol_rator(c)) {
             if (let p = hol_rand(pr)) { return mp(th, hol_assume(p)); }

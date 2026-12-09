@@ -9,14 +9,14 @@
 // screens on every platform.
 
 // The most views one interface may contain, and the deepest nesting (CWE-400, CWE-674).
-const int MAX_VIEWS = 100000;
-const int MAX_DEPTH = 200;
+export const int MAX_VIEWS = 100000;
+export const int MAX_DEPTH = 200;
 
 // Aggregate rendered text lines per frame, including explicit and soft wraps.
-const int MAX_FRAME_LINES = 131072;
+export const int MAX_FRAME_LINES = 131072;
 
 // A view after layout: its frame, in absolute FX device pixels, and its children.
-struct Laid {
+export struct Laid {
     View v;
     string id;
     Rect frame;
@@ -27,23 +27,23 @@ struct Laid {
     int scroll_y;           // SCROLL: how far the child is scrolled
 }
 
-Laid new_laid(View v, string id) {
+export Laid new_laid(View v, string id) {
     return new Laid{v: v, id: id, frame: rect(0, 0, 0, 0), kids: new List<Laid>(), cps: new List<int>(), lines: new List<int>(), content_h: 0, scroll_y: 0};
 }
 
-int dp(Ui ui, int v) { return v * ui.scale; }
+export int dp(Ui ui, int v) { return v * ui.scale; }
 
-int dp_or(Ui ui, int v, int fallback) {
+export int dp_or(Ui ui, int v, int fallback) {
     if (v == AUTO) { return dp(ui, fallback); }
     return dp(ui, v);
 }
 
-Font font_of(Ui ui, View v) {
+export Font font_of(Ui ui, View v) {
     if (v.bold) { return ui.bold_font; }
     return ui.font;
 }
 
-int text_size_of(Ui ui, View v) { return dp_or(ui, v.font_size, ui.theme.font_size); }
+export int text_size_of(Ui ui, View v) { return dp_or(ui, v.font_size, ui.theme.font_size); }
 
 List<int> codepoints_of(View v) {
     if (v.has_value) {
@@ -62,9 +62,9 @@ List<int> codepoints_of(View v) {
 // Bound cumulative view-tree text and metadata before allocating per-view
 // code-point and line arrays. Per-value limits alone allow MAX_VIEWS separate
 // large strings to amplify memory and layout work (CWE-400).
-const int MAX_FRAME_TEXT_BYTES = 2097152;
+export const int MAX_FRAME_TEXT_BYTES = 2097152;
 
-bool frame_text_budget_add(List<int> budget, int n) {
+export bool frame_text_budget_add(List<int> budget, int n) {
     if (n < 0 || n > MAX_FRAME_TEXT_BYTES - budget[0]) { return false; }
     budget[0] += n;
     return true;
@@ -73,7 +73,7 @@ bool frame_text_budget_add(List<int> budget, int n) {
 // budget[0] is aggregate string bytes; budget[1] is view count. Count every
 // string retained by a view, not only the text currently painted: keys and
 // accessibility metadata also feed identity, inspection and serialization.
-bool preflight_frame_view(View v, List<int> budget, int depth) {
+export bool preflight_frame_view(View v, List<int> budget, int depth) {
     if (depth > MAX_DEPTH) { return false; }
     budget[1] += 1;
     if (budget[1] > MAX_VIEWS) { return false; }
@@ -95,7 +95,7 @@ bool preflight_frame_view(View v, List<int> budget, int depth) {
     return true;
 }
 
-bool frame_text_budget_valid(View root) {
+export bool frame_text_budget_valid(View root) {
     List<int> budget = new List<int>();
     budget.push(0);
     budget.push(0);
@@ -103,7 +103,7 @@ bool frame_text_budget_valid(View root) {
 }
 
 // Lays out the whole tree for a window of the given size (FX).
-Laid layout_root(Ui ui, View root, int w, int h) {
+export Laid layout_root(Ui ui, View root, int w, int h) {
     if (!frame_text_budget_valid(root)) {
         println("shroud: frame view or text budget exceeded");
         exit(101);
@@ -401,7 +401,7 @@ Size measure_stack(Ui ui, View v, Laid l, Constraints c, string id, int depth, L
     return size_of(w, h);
 }
 
-int align_off(int align, int room) {
+export int align_off(int align, int room) {
     if (align == ALIGN_CENTER) { return room / 2; }
     if (align == ALIGN_END) { return room; }
     return 0;

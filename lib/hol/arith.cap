@@ -10,7 +10,7 @@
 
 import "nums.cap";
 
-struct ArithTheory {
+export struct ArithTheory {
     NumTheory nt;
     HolContext ctx;
     Thm? add_0;
@@ -32,13 +32,13 @@ struct ArithTheory {
 }
 
 // |- (x = x) = T, for rewriting equations that have become trivial.
-Thm? refl_clause() {
+export Thm? refl_clause() {
     HolTerm x = hol_mk_var("x", hol_ty_var("A"));
     return eqt_intro(hol_refl(x));
 }
 
 // From |- ?c. P c, define name = @c. P c and give |- P name.
-Thm? new_spec(HolContext ctx, string name, Thm? ex) {
+export Thm? new_spec(HolContext ctx, string name, Thm? ex) {
     if (let e = concl_of(ex)) {
         if (let lam = hol_rand(e)) {
             if (let sel = mk_comb(hol_mk_select_const(fun_dom(hol_type_of(lam))), lam)) {
@@ -52,12 +52,12 @@ Thm? new_spec(HolContext ctx, string name, Thm? ex) {
 }
 
 // Strip the outer universal quantifiers of a goal, giving fresh variables and the body.
-struct Goal {
+export struct Goal {
     List<HolTerm> vars;
     HolTerm body;
 }
 
-Goal strip_forall(HolTerm t) {
+export Goal strip_forall(HolTerm t) {
     List<HolTerm> vars = new List<HolTerm>();
     HolTerm cur = t;
     bool more = true;
@@ -83,7 +83,7 @@ Goal strip_forall(HolTerm t) {
 }
 
 // Generalise a theorem over variables, innermost last.
-Thm? gen_all(List<HolTerm> vars, Thm? th) {
+export Thm? gen_all(List<HolTerm> vars, Thm? th) {
     Thm? cur = th;
     for (int i = vars.len() - 1; i >= 0; i -= 1) { cur = gen(vars[i], cur); }
     return cur;
@@ -91,14 +91,14 @@ Thm? gen_all(List<HolTerm> vars, Thm? th) {
 
 // Equations applied only when they make a term smaller (commutativity and the like);
 // set by the theory as it proves them.
-struct Ordered {
+export struct Ordered {
     List<Thm> eqns;
 }
 
-Ordered no_ordered() { return new Ordered{eqns: new List<Thm>()}; }
+export Ordered no_ordered() { return new Ordered{eqns: new List<Thm>()}; }
 
 // Prove t by rewriting it to T with the equations (and reflexivity).
-Thm? rw_prove_ord(List<Thm> eqns, Ordered ord, HolTerm t) {
+export Thm? rw_prove_ord(List<Thm> eqns, Ordered ord, HolTerm t) {
     List<Thm> all = new List<Thm>();
     for (int i = 0; i < eqns.len(); i += 1) { all.push(eqns[i]); }
     if (let r = refl_clause()) { all.push(r); }
@@ -113,24 +113,24 @@ Thm? rw_prove_ord(List<Thm> eqns, Ordered ord, HolTerm t) {
     return none;
 }
 
-Thm? rw_prove(List<Thm> eqns, HolTerm t) { return rw_prove_ord(eqns, no_ordered(), t); }
+export Thm? rw_prove(List<Thm> eqns, HolTerm t) { return rw_prove_ord(eqns, no_ordered(), t); }
 
 // A theorem alpha-equivalent to goal, restated exactly as goal (its binder names).
-Thm? as_goal(HolTerm goal, Thm? th) { return eq_mp(hol_refl(goal), th); }
+export Thm? as_goal(HolTerm goal, Thm? th) { return eq_mp(hol_refl(goal), th); }
 
 // Prove a goal !x1 .. xk. body by rewriting alone.
-Thm? rw_goal_ord(List<Thm> eqns, Ordered ord, HolTerm goal) {
+export Thm? rw_goal_ord(List<Thm> eqns, Ordered ord, HolTerm goal) {
     Goal g = strip_forall(goal);
     return as_goal(goal, gen_all(g.vars, rw_prove_ord(eqns, ord, g.body)));
 }
 
-Thm? rw_goal(List<Thm> eqns, HolTerm goal) { return rw_goal_ord(eqns, no_ordered(), goal); }
+export Thm? rw_goal(List<Thm> eqns, HolTerm goal) { return rw_goal_ord(eqns, no_ordered(), goal); }
 
 // Prove !n. body (n the first quantified variable of goal, of type num) by induction,
 // closing base and step by rewriting with eqns and the induction hypothesis.
-Thm? induct_rw(NumTheory nt, List<Thm> eqns, HolTerm goal) { return induct_rw_ord(nt, eqns, no_ordered(), goal); }
+export Thm? induct_rw(NumTheory nt, List<Thm> eqns, HolTerm goal) { return induct_rw_ord(nt, eqns, no_ordered(), goal); }
 
-Thm? induct_rw_ord(NumTheory nt, List<Thm> eqns, Ordered ord, HolTerm goal) {
+export Thm? induct_rw_ord(NumTheory nt, List<Thm> eqns, Ordered ord, HolTerm goal) {
     if (let lam = hol_rand(goal)) {
         if (let o = hol_dest_abs(lam)) {
             HolTerm n = o.var;
@@ -167,11 +167,11 @@ Thm? induct_rw_ord(NumTheory nt, List<Thm> eqns, Ordered ord, HolTerm goal) {
     return none;
 }
 
-HolTerm atm(HolContext ctx, string s) { return ptm(ctx, s); }
+export HolTerm atm(HolContext ctx, string s) { return ptm(ctx, s); }
 
 Thm? spec_all_opt(Thm? th) { return spec_all(th); }
 
-List<Thm> thms(Thm? a, Thm? b, Thm? c, Thm? d) {
+export List<Thm> thms(Thm? a, Thm? b, Thm? c, Thm? d) {
     List<Thm> out = new List<Thm>();
     if (let x = a) { out.push(x); }
     if (let y = b) { out.push(y); }
@@ -180,12 +180,12 @@ List<Thm> thms(Thm? a, Thm? b, Thm? c, Thm? d) {
     return out;
 }
 
-void add_all(List<Thm> to, List<Thm> from) {
+export void add_all(List<Thm> to, List<Thm> from) {
     for (int i = 0; i < from.len(); i += 1) { to.push(from[i]); }
 }
 
 // The recursion theorem at type A := ty, specialised to e and f and beta-reduced.
-Thm? recursion_at(NumTheory nt, HolType ty, HolTerm e, HolTerm f) {
+export Thm? recursion_at(NumTheory nt, HolType ty, HolTerm e, HolTerm f) {
     List<string> names = new List<string>();
     names.push("A");
     List<HolType> tys = new List<HolType>();
@@ -199,11 +199,11 @@ Thm? recursion_at(NumTheory nt, HolType ty, HolTerm e, HolTerm f) {
 
 // From |- c 0 = (\n. a) /\ !m. c (SUC m) = (\n. b), the pointwise clauses
 // |- !n. c 0 n = a  and  |- !m n. c (SUC m) n = b.
-Thm? pointwise0(Thm? th, HolTerm n) { return gen(n, beta_rhs(ap_thm(conjunct1(th), n))); }
+export Thm? pointwise0(Thm? th, HolTerm n) { return gen(n, beta_rhs(ap_thm(conjunct1(th), n))); }
 
-Thm? pointwise_suc(Thm? th, HolTerm m, HolTerm n) { return gen(m, gen(n, beta_rhs(ap_thm(spec(m, conjunct2(th)), n)))); }
+export Thm? pointwise_suc(Thm? th, HolTerm m, HolTerm n) { return gen(m, gen(n, beta_rhs(ap_thm(spec(m, conjunct2(th)), n)))); }
 
-ArithTheory arith_theory() {
+export ArithTheory arith_theory() {
     NumTheory nt = num_theory();
     HolContext ctx = ctx_with_vars(nt.ctx);
     ctx_vars(ctx, "m n p", "num");
@@ -261,7 +261,7 @@ ArithTheory arith_theory() {
 }
 
 // |- !m n p. m + (n + p) = n + (m + p)
-Thm? add_left_comm(ArithTheory at) {
+export Thm? add_left_comm(ArithTheory at) {
     HolContext ctx = at.ctx;
     HolTerm m = atm(ctx, "m");
     HolTerm n = atm(ctx, "n");

@@ -15,7 +15,7 @@
 import "quant.cap";
 import "parse.cap";
 
-struct NumTheory {
+export struct NumTheory {
     HolContext ctx;
     Thm? ind_suc_inj;
     Thm? ind_suc_0;
@@ -30,13 +30,13 @@ struct NumTheory {
     Thm? recursion;
 }
 
-HolTerm ptm(HolContext ctx, string s) {
+export HolTerm ptm(HolContext ctx, string s) {
     if (let t = parse_tm(ctx, s)) { return t; }
     return hol_mk_var("<parse error: " + s + ">", hol_ty_bool());
 }
 
 // |- t = t' where t' is t's definition unfolded and fully beta-reduced.
-Thm? unfold_norm(Thm? def, HolTerm t) {
+export Thm? unfold_norm(Thm? def, HolTerm t) {
     Thm? th = unfold(def, t);
     if (let c = concl_of(th)) {
         if (let r = rhs_of(c)) { return trans(th, beta_norm(r)); }
@@ -45,21 +45,21 @@ Thm? unfold_norm(Thm? def, HolTerm t) {
 }
 
 // From |- t, |- t' where t' is t unfolded (def applied at t's head).
-Thm? unfold_thm(Thm? def, Thm? th) {
+export Thm? unfold_thm(Thm? def, Thm? th) {
     if (let c = concl_of(th)) { return eq_mp(unfold_norm(def, c), th); }
     return none;
 }
 
 // |- t from |- t' where t' is t unfolded.
-Thm? fold_thm(Thm? def, HolTerm t, Thm? th) { return eq_mp(sym(unfold_norm(def, t)), th); }
+export Thm? fold_thm(Thm? def, HolTerm t, Thm? th) { return eq_mp(sym(unfold_norm(def, t)), th); }
 
-Thm? ap_term_opt(HolTerm? f, Thm? th) {
+export Thm? ap_term_opt(HolTerm? f, Thm? th) {
     if (let x = f) { return ap_term(x, th); }
     return none;
 }
 
 // |- ?f:ind->ind. ?z. (!x1 x2. (f x1 = f x2) = (x1 = x2)) /\ (!x. ~(f x = z))
-Thm? ind_suc_0_exists(HolContext ctx) {
+export Thm? ind_suc_0_exists(HolContext ctx) {
     HolTerm f = ptm(ctx, "f:ind->ind");
     HolTerm z = ptm(ctx, "z:ind");
     HolTerm a = ptm(ctx, "ONE_ONE (f:ind->ind) /\\ ~(ONTO f)");
@@ -94,13 +94,13 @@ Thm? ind_suc_0_exists(HolContext ctx) {
 
 // Rewrite the select term in a theorem to the constant its definition names:
 // with |- c = @x. p and |- q[@x. p], give |- q[c].
-Thm? name_select(Thm? def, Thm? th) {
+export Thm? name_select(Thm? def, Thm? th) {
     List<Thm> eqns = new List<Thm>();
     if (let d = sym(def)) { eqns.push(d); }
     return rewrite_rule(eqns, th);
 }
 
-NumTheory num_theory() {
+export NumTheory num_theory() {
     HolContext ctx = logic_context();
     NumTheory nt = new NumTheory{ctx: ctx, ind_suc_inj: none, ind_suc_0: none, num_rep_def: none, abs_rep: none, rep_abs: none, zero_def: none, suc_def: none, not_suc: none, suc_inj: none, induction: none, recursion: none};
     Thm? exists_th = ind_suc_0_exists(ctx);
@@ -187,7 +187,7 @@ void num_peano(NumTheory nt, Thm? rep0) {
     nt.induction = num_induction(nt, rep0, rep_suc);
 }
 
-HolTerm? const_named(HolContext ctx, string name) {
+export HolTerm? const_named(HolContext ctx, string name) {
     for (int i = ctx.const_names.len() - 1; i >= 0; i -= 1) {
         if (ctx.const_names[i] == name) { return ctx.consts[i]; }
     }

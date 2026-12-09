@@ -84,7 +84,7 @@ MUTATIONS = [
      {"CAPSTAN_GC_STRESS": "1"}, "a sweep outside the heap [CWE-787 prevented]"),
 ]
 
-FN = re.compile(r"^[A-Za-z][A-Za-z0-9_<>?]* +(rt_[a-z0-9_]+)\(")
+FN = re.compile(r"^(?:export )?[A-Za-z][A-Za-z0-9_<>?]* +(rt_[a-z0-9_]+)\(")
 RAW = re.compile(r"\b(rt_peek|rt_poke|rt_zero)\(")
 
 

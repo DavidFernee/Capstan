@@ -1,0 +1,18 @@
+// expect: would run its operand before something written earlier in the statement
+// spec: decl.try
+// Hoisting the operand must not change the order of evaluation: g() runs before d(1).
+enum Result<T, E> { Ok(T value), Err(E error) }
+Result<int, string> d(int c) {
+    if (c > 0) { return Result.Ok(c); }
+    return Result.Err("negative");
+}
+int g() {
+    println("g");
+    return 1;
+}
+int add(int a, int b) { return a + b; }
+Result<int, string> f() {
+    int y = add(g(), d(1)?);
+    return Result.Ok(y);
+}
+int main() { return 0; }

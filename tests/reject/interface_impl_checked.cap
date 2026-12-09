@@ -1,0 +1,14 @@
+// expect: CWE-532
+// spec: decl.interface types.secret
+// An impl's methods are ordinary functions to the checker: an impl for Secret cannot print it.
+interface Show<T> {
+    void show(T self);
+}
+impl Show<Secret> for Secret {
+    void show(Secret self) { println(self); }
+}
+void show_it<T: Show<T>>(T x) { x.show(); }
+int main() {
+    if (let k = secret_env("API_KEY", 256)) { show_it(k); }
+    return 0;
+}

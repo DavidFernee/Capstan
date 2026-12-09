@@ -4,24 +4,24 @@
 // during copying; this is not a concurrent snapshot or normative CCAM format.
 import "ccam_aggregate_invoke.cap";
 
-const int AG_SEALED_MAX_FUNCTIONS = 256;
-const int AG_SEALED_MAX_REGISTERS = 262144;
-const int AG_SEALED_MAX_BLOCKS = 65536;
-const int AG_SEALED_MAX_INSTRUCTIONS = 65536;
+export const int AG_SEALED_MAX_FUNCTIONS = 256;
+export const int AG_SEALED_MAX_REGISTERS = 262144;
+export const int AG_SEALED_MAX_BLOCKS = 65536;
+export const int AG_SEALED_MAX_INSTRUCTIONS = 65536;
 const int AG_SEALED_MAX_OPERANDS = 196608;
 
-opaque struct AGSealedProgram {
+export opaque struct AGSealedProgram {
     List<AGFunction> functions;
     List<AGNominalSignature> signatures;
 }
 
-struct AGSealResult {
+export struct AGSealResult {
     bool ok;
     AGSealedProgram program;
     string error;
 }
 
-AGSealResult ag_seal_failure(string error) {
+export AGSealResult ag_seal_failure(string error) {
     return new AGSealResult{ok: false, error: error,
         program: new AGSealedProgram{functions: new List<AGFunction>(),
             signatures: new List<AGNominalSignature>()}};
@@ -33,7 +33,7 @@ List<int> ag_seal_copy_ints(List<int> source) {
     return copy;
 }
 
-bool ag_seal_signature_matches(AGCallSignature coarse, AGNominalSignature nominal) {
+export bool ag_seal_signature_matches(AGCallSignature coarse, AGNominalSignature nominal) {
     if (!ag_call_signature(coarse) || !ag_nominal_signature(nominal) ||
         coarse.result_kind != nominal.coarse.result_kind ||
         coarse.parameters.len() != nominal.coarse.parameters.len()) { return false; }
@@ -94,7 +94,7 @@ AGCFGBlock ag_seal_copy_block(AGCFGBlock source) {
 }
 
 // Validate direct-call edges across the owned graph, including unreachable blocks.
-bool ag_seal_validate_edges(List<AGFunction> functions) {
+export bool ag_seal_validate_edges(List<AGFunction> functions) {
     for (int i = 0; i < functions.len(); i += 1) {
         AGFunction caller = functions[i];
         for (int b = 0; b < caller.blocks.len(); b += 1) {
@@ -117,7 +117,7 @@ bool ag_seal_validate_edges(List<AGFunction> functions) {
     return true;
 }
 
-AGSealResult ag_seal_program(List<AGFunction> functions, List<AGNominalSignature> signatures) {
+export AGSealResult ag_seal_program(List<AGFunction> functions, List<AGNominalSignature> signatures) {
     string error = ag_seal_preflight(functions, signatures);
     if (error != "") { return ag_seal_failure(error); }
     List<AGFunction> owned_functions = new List<AGFunction>();
@@ -162,7 +162,7 @@ struct AGSealedCursor {
     int instruction;
 }
 
-string ag_sealed_invoke(AGSealedProgram program, AGStack stack, int id,
+export string ag_sealed_invoke(AGSealedProgram program, AGStack stack, int id,
     List<int> arguments, int destination) {
     if (stack.active.trap_code != "") { return stack.active.trap_code; }
     if (id < 0 || id >= program.functions.len()) {

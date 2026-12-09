@@ -72,7 +72,7 @@ def main() -> int:
     counts = []
     for prefix in ("N_", "TY_"):
         table = {m.group(1): int(m.group(2))
-                 for m in re.finditer(rf"^const int ({prefix}[A-Z0-9_]+) = (\d+);", ast, re.M)}
+                 for m in re.finditer(rf"^(?:export )?const int ({prefix}[A-Z0-9_]+) = (\d+);", ast, re.M)}
         if len(table) < 10:
             errors.append(f"compiler/ast.cap: only {len(table)} {prefix} constants found; the format changed")
         distinct(table, "compiler/ast.cap", errors)
@@ -85,7 +85,7 @@ def main() -> int:
         errors.append("runtime/capstan_rt.h: the CAP_HK_ enumeration was not found")
     distinct(cap_hk, "runtime/capstan_rt.h", errors)
     rt_hk = {m.group(1): int(m.group(2))
-             for m in re.finditer(r"^const int (RT_HK_[A-Z0-9_]+) = (\d+);", rt_text, re.M)}
+             for m in re.finditer(r"^(?:export )?const int (RT_HK_[A-Z0-9_]+) = (\d+);", rt_text, re.M)}
     for name, value in rt_hk.items():
         twin = "CAP_HK_" + name[len("RT_HK_"):]
         if twin not in cap_hk:
@@ -94,7 +94,7 @@ def main() -> int:
             errors.append(f"lib/native/rt.cap: {name} is {value}, but {twin} is {cap_hk[twin]}")
 
     c_fns = functions(c_text, r"^static [A-Za-z0-9_ \*]*?\b(cap_[a-z0-9_]+)\([^;{]*\)\s*\{")
-    rt_fns = functions(rt_text, r"^[A-Za-z<>?]+ (rt_[a-z0-9_]+)\([^;{]*\)\s*\{")
+    rt_fns = functions(rt_text, r"^(?:export )?[A-Za-z<>?]+ (rt_[a-z0-9_]+)\([^;{]*\)\s*\{")
     c_use = re.compile(r"cap_host_(?:new|kind)\((?:[^,()]*,\s*)?(CAP_HK_[A-Z0-9_]+)\)")
     rt_use = re.compile(r"rt_host_(?:new|kind)\((?:[^,()]*,\s*)?(RT_HK_[A-Z0-9_]+|\d+)\)")
     checked = 0
