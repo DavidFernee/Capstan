@@ -39,3 +39,6 @@
   large; reporting the direction instead would change the code the native backend emits for
   `+`, `-` and `*`, which is pinned, and is left for a decision. A runtime test may now state
   `// expect-stage0: <text>`, and `tests/run.sh` then requires the same stop from stage 0.
+- **A failed `assert()` reports `CWE-617`** in the C runtime, the native runtime and stage 0.
+  It reported the word `test`, which is not a CWE identifier, while the compiler's warning for
+  `assert()` outside a test cites CWE-617.

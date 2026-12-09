@@ -679,6 +679,8 @@ claimed to provide that property.
   reports every independent syntax error; it stops after 50 (CWE-400). Nesting that is too deep
   ends parsing at once.
 - A program stopped by a runtime check exits with code 101.
+  A failed `assert()` (and a failed `assert_denied` or `assert_granted`) is such a stop and
+  reports CWE-617, in the C backend, the native backend and stage 0.
 - The compiler may leave out a check that it proves can never fail (range analysis); this
   never changes what a program does. `--keep-checks` keeps every check.
 

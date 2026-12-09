@@ -1300,7 +1300,7 @@ def b_args(max_count, max_arg_bytes, max_total_bytes):
 def b_exit(c): sys.stdout.flush(); sys.exit(c)
 def b_join(l, sep): return sep.join(l)
 def b_assert(c):
-    if not c: _panic("assertion failed", "test")
+    if not c: _panic("assertion failed", "CWE-617")
 _ID = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 def b_url(t):
     if not 0 < len(t) <= 2048 or any(ord(c) <= 32 or ord(c) >= 127 or c in "\"'<>\\`" for c in t): return None
