@@ -1,0 +1,383 @@
+// cap_sem related to CCAM v0.1 by proof, fifth part: the step limit when it is reached
+// (RFC section 22, decision D3; docs/architecture/CCAM-CORRESPONDENCE.md).
+//
+// `ssim` and `fsim` assume that the step limit leaves STEPS n s st steps. This library says what
+// the machine does when it does not.
+//
+// About the machine alone (any code, nothing about the lowering):
+//
+//     exec_steps      an instruction does not change the step counter (CSTEP counts the step
+//                     before running it)
+//     step_count      a step from a running state below the limit, at a valid pc, counts one
+//     step_le         a step counts at most one
+//     step_run        a step that leaves the machine running counted one
+//     step_limit      below both of two limits, a step is the same under either
+//     run_limit_free  a run of j steps is the same under two limits when both leave j steps
+//     run_le          j steps count at most j
+//     run_count       a machine still running after j steps has counted exactly j
+//     run_limit       with the limit i steps away (mx = CSTEPS s + i) and any limit mxz at least as
+//                     far: after more than i steps the machine has stopped with step_limit_exceeded
+//                     if the mxz-machine is still running after i steps, and otherwise is exactly
+//                     where the mxz-machine stopped
+//
+// About lowered statements (`slim`): under ssim's hypotheses, but with the limit nearer than
+// STEPS n s st (CSTEPS sz <= mx < CSTEPS sz + STEPS n s st), after STEPS n s st steps:
+//
+//   - if EXEC n s st ends normally or returns: the machine has stopped with step_limit_exceeded;
+//   - if EXEC n s st stops on a failed check: the machine has stopped with step_limit_exceeded
+//     or with integer_overflow (whichever its run reaches first: the theorem does not say which).
+//
+// If EXEC n s st runs out of fuel (3) it still says nothing. Untrusted, like the other libraries.
+
+import "ccam_fn.cap";
+
+export struct CcamLimit {
+    CcamFn f;
+    HolContext ctx;
+    Thm? cond_steps;
+    Thm? cond_same;
+    Thm? exec_steps;
+    Thm? step_count;
+    Thm? step_le;
+    Thm? step_run;
+    Thm? step_limit;
+    Thm? run_limit_free;
+    Thm? run_le;
+    Thm? run_count;
+    Thm? run_limit;
+    Thm? slim;
+}
+
+HolTerm lmt(CcamLimit q, string s) { return atm(q.ctx, s); }
+
+// The machine's parameters with the other limit.
+string lm_m2() { return "code ni tys nr mxz"; }
+
+void lm_check(Thm? th, string what) {
+    if (let _t = th) { } else { println("ccam_limit: no proof of " + what); }
+}
+
+// |- goal, by cases on the proposition p: rewriting with p = T, then with p = F.
+Thm? lm_by_cases(CcamLimit q, string p, List<Thm> eqs, string goal) {
+    HolTerm pt = lmt(q, p);
+    HolTerm np = lmt(q, "~(" + p + ")");
+    Thm? a = rw_prove(clo_join(clo_l1(eqt_intro(hol_assume(pt))), eqs), lmt(q, goal));
+    Thm? b = rw_prove(clo_join(clo_l1(eqf_intro(hol_assume(np))), eqs), lmt(q, goal));
+    return disj_cases(spec(pt, q.f.z.k.em), a, b);
+}
+
+// |- goal from its proof in each of the four ways a step can go: the machine has stopped (a,
+// under ~(CSTAT s = 0)); it is at the limit (b, under CSTAT s = 0 and ~(CSTEPS s < mx)); its pc
+// is out of range (c); it runs an instruction (d).
+Thm? lm_four(CcamLimit q, Thm? a, Thm? b, Thm? c, Thm? d) {
+    Thm? em = q.f.z.k.em;
+    Thm? pc = disj_cases(spec(lmt(q, "CPC s < ni"), em), d, c);
+    Thm? lim = disj_cases(spec(lmt(q, "CSTEPS s < mx"), em), pc, b);
+    return disj_cases(spec(lmt(q, "CSTAT s = 0"), em), lim, a);
+}
+
+export CcamLimit ccam_limit() { return ccam_limit_from(ccam_fn()); }
+
+// From the function theorem (and, through it, the model and the statement theorem).
+export CcamLimit ccam_limit_from(CcamFn f) {
+    HolContext ctx = f.ctx;
+    HolType num = hol_type_of(atm(ctx, "0"));
+    tdeclare(ctx, "pbz", hol_ty_bool());
+    tdeclare(ctx, "ssz tsz", hol_type_of(atm(ctx, "sz")));
+    tdeclare(ctx, "insz", hol_type_of(atm(ctx, "code 0")));
+    tdeclare(ctx, "mxz iz jz dz az", num);
+    CcamLimit q = new CcamLimit{f: f, ctx: ctx, cond_steps: none, cond_same: none, exec_steps: none, step_count: none, step_le: none, step_run: none, step_limit: none, run_limit_free: none, run_le: none, run_count: none, run_limit: none, slim: none};
+    lm_steps(q);
+    lm_runs(q);
+    lm_run_limit(q);
+    lm_slim(q);
+    return q;
+}
+
+// One step and the counter.
+void lm_steps(CcamLimit q) {
+    CcamLower k = q.f.z.k;
+    Ccam m = k.m;
+    HolContext ctx = q.ctx;
+    string M = clo_m();
+    List<Thm> none_f = new List<Thm>();
+    q.cond_steps = gen_all(vars_of(ctx, "pbz ssz tsz"), lm_by_cases(q, "pbz", m.rw, "CSTEPS (COND pbz ssz tsz) = COND pbz (CSTEPS ssz) (CSTEPS tsz)"));
+    q.cond_same = gen_all(vars_of(ctx, "pbz az"), lm_by_cases(q, "pbz", m.rw, "COND pbz az az = az"));
+    lm_check(q.cond_steps, "cond_steps");
+    lm_check(q.cond_same, "cond_same");
+    // every instruction leaves the counter as it is
+    List<Thm> ex = clo_join(clo_l1(m.exec_def), m.run);
+    add_all(ex, thms(q.cond_steps, q.cond_same, none, none));
+    Thm? es = rewrite_with(ex, lmt(q, "CSTEPS (CEXEC tys nr insz tsz)"));
+    if (let c = concl_of(es)) {
+        if (let r = rhs_of(c)) {
+            if (!hol_tm_eq(r, lmt(q, "CSTEPS tsz"))) {
+                println("ccam_limit: exec_steps is left with " + hol_tm_string(r));
+                es = none;
+            }
+        }
+    }
+    q.exec_steps = gen_all(vars_of(ctx, "tys nr insz tsz"), es);
+    lm_check(q.exec_steps, "exec_steps");
+    // the four ways a step goes
+    HolTerm h0 = lmt(q, "CSTAT s = 0");
+    HolTerm n0 = lmt(q, "~(CSTAT s = 0)");
+    HolTerm h1 = lmt(q, "CSTEPS s < mx");
+    HolTerm n1 = lmt(q, "~(CSTEPS s < mx)");
+    HolTerm h2 = lmt(q, "CPC s < ni");
+    HolTerm n2 = lmt(q, "~(CPC s < ni)");
+    string st = "(CSTEP " + M + " s)";
+    List<HolTerm> ms = vars_of(ctx, M + " s");
+    Thm? e_a = mp(spec_all_list(m.stuck, ms), hol_assume(n0));
+    Thm? e_b = mp(mp(spec_all_list(m.limit, ms), hol_assume(h0)), hol_assume(n1));
+    List<Thm> un = clo_join(thms(m.step_def, hol_assume(h0), eqt_intro(hol_assume(h1)), none), m.rw);
+    Thm? e_c = rewrite_with(clo_join(clo_l1(eqf_intro(hol_assume(n2))), un), lmt(q, st));
+    Thm? e_d = rewrite_with(clo_join(clo_l1(eqt_intro(hol_assume(h2))), un), lmt(q, st));
+    // it runs an instruction: one step counted
+    List<Thm> cnt = clo_join(thms(e_d, q.exec_steps, none, none), m.run);
+    Thm? sc = rw_prove(cnt, lmt(q, "CSTEPS " + st + " = SUC (CSTEPS s)"));
+    q.step_count = gen_all(ms, disch(h0, disch(h1, disch(h2, sc))));
+    lm_check(q.step_count, "step_count");
+    // at most one
+    string le = "CSTEPS " + st + " <= SUC (CSTEPS s)";
+    Thm? l_a = clo_auto(k, clo_l1(e_a), none_f, lmt(q, le));
+    Thm? l_b = clo_auto(k, clo_join(clo_l1(e_b), m.run), none_f, lmt(q, le));
+    Thm? l_c = clo_auto(k, clo_join(clo_l1(e_c), m.run), none_f, lmt(q, le));
+    Thm? l_d = clo_auto(k, clo_l1(sc), none_f, lmt(q, le));
+    q.step_le = gen_all(ms, lm_four(q, l_a, l_b, l_c, l_d));
+    lm_check(q.step_le, "step_le");
+    // still running: exactly one
+    HolTerm hr = lmt(q, "CSTAT " + st + " = 0");
+    HolTerm goal = lmt(q, "CSTEPS " + st + " = SUC (CSTEPS s)");
+    Thm? r_a = contr(goal, mp(not_elim(hol_assume(n0)), rewrite_rule(clo_l1(e_a), hol_assume(hr))));
+    Thm? r_b = contr(goal, rewrite_rule(clo_join(clo_l1(e_b), m.run), hol_assume(hr)));
+    Thm? r_c = contr(goal, rewrite_rule(clo_join(clo_l1(e_c), m.run), hol_assume(hr)));
+    q.step_run = gen_all(ms, disch(hr, lm_four(q, r_a, r_b, r_c, sc)));
+    lm_check(q.step_run, "step_run");
+    // the same step under another limit
+    HolTerm h1z = lmt(q, "CSTEPS s < mxz");
+    List<Thm> two = clo_join(thms(m.step_def, eqt_intro(hol_assume(h1)), eqt_intro(hol_assume(h1z)), none), m.rw);
+    Thm? sl = rw_prove(two, lmt(q, st + " = (CSTEP " + lm_m2() + " s)"));
+    q.step_limit = gen_all(vars_of(ctx, M + " mxz s"), disch(h1, disch(h1z, sl)));
+    lm_check(q.step_limit, "step_limit");
+}
+
+// |- !jz. body, by induction on jz from the base and the step.
+Thm? lm_induct(CcamLimit q, string body, Thm? base, Thm? step) {
+    ArithTheory at = q.f.z.k.cs.sv.it.lt.nm.et.dt.ot.at;
+    Thm? ind = rewrite_rule(new List<Thm>(), spec(lmt(q, "\\jz. " + body), at.nt.induction));
+    return mp(ind, conj(base, step));
+}
+
+// Runs and the counter.
+void lm_runs(CcamLimit q) {
+    CcamLower k = q.f.z.k;
+    Ccam m = k.m;
+    HolContext ctx = q.ctx;
+    string M = clo_m();
+    string M2 = lm_m2();
+    List<Thm> none_f = new List<Thm>();
+    HolTerm s = lmt(q, "s");
+    HolTerm jz = lmt(q, "jz");
+    string s1 = "(CSTEP " + M + " s)";
+    string s2 = "(CSTEP " + M2 + " s)";
+    // a run does not depend on the limit while the counter is below it
+    string b1 = "!s. (CSTEPS s + jz <= mx) /\\ (CSTEPS s + jz <= mxz) ==> CRUN jz " + M + " s = CRUN jz " + M2 + " s";
+    HolTerm h0 = lmt(q, "(CSTEPS s + 0 <= mx) /\\ (CSTEPS s + 0 <= mxz)");
+    Thm? base = gen(s, disch(h0, rw_prove(clo_l1(m.run_0), lmt(q, "CRUN 0 " + M + " s = CRUN 0 " + M2 + " s"))));
+    HolTerm ih = lmt(q, b1);
+    HolTerm hs = lmt(q, "(CSTEPS s + SUC jz <= mx) /\\ (CSTEPS s + SUC jz <= mxz)");
+    Thm? ha = hol_assume(hs);
+    Thm? l1 = clo_auto(k, none_f, clo_l1(conjunct1(ha)), lmt(q, "CSTEPS s < mx"));
+    Thm? l2 = clo_auto(k, none_f, clo_l1(conjunct2(ha)), lmt(q, "CSTEPS s < mxz"));
+    Thm? se = mp(mp(spec_all_list(q.step_limit, vars_of(ctx, M + " mxz s")), l1), l2);
+    Thm? sl = spec_all_list(q.step_le, vars_of(ctx, M2 + " s"));
+    Thm? c1 = clo_auto(k, none_f, thms(sl, conjunct1(ha), none, none), lmt(q, "CSTEPS " + s2 + " + jz <= mx"));
+    Thm? c2 = clo_auto(k, none_f, thms(sl, conjunct2(ha), none, none), lmt(q, "CSTEPS " + s2 + " + jz <= mxz"));
+    Thm? ihs = mp(spec(lmt(q, s2), hol_assume(ih)), conj(c1, c2));
+    Thm? stp = rw_prove(thms(m.run_suc, se, ihs, none), lmt(q, "CRUN (SUC jz) " + M + " s = CRUN (SUC jz) " + M2 + " s"));
+    q.run_limit_free = gen_all(vars_of(ctx, M + " mxz"), lm_induct(q, b1, base, gen(jz, disch(ih, gen(s, disch(hs, stp))))));
+    lm_check(q.run_limit_free, "run_limit_free");
+    // j steps count at most j
+    string b2 = "!s. CSTEPS (CRUN jz " + M + " s) <= CSTEPS s + jz";
+    Thm? base2 = gen(s, clo_auto(k, clo_l1(m.run_0), none_f, lmt(q, "CSTEPS (CRUN 0 " + M + " s) <= CSTEPS s + 0")));
+    HolTerm ih2 = lmt(q, b2);
+    Thm? sl1 = spec_all_list(q.step_le, vars_of(ctx, M + " s"));
+    Thm? i2 = spec(lmt(q, s1), hol_assume(ih2));
+    Thm? stp2 = clo_auto(k, clo_l1(m.run_suc), thms(i2, sl1, none, none), lmt(q, "CSTEPS (CRUN (SUC jz) " + M + " s) <= CSTEPS s + SUC jz"));
+    q.run_le = gen_all(vars_of(ctx, M), lm_induct(q, b2, base2, gen(jz, disch(ih2, gen(s, stp2)))));
+    lm_check(q.run_le, "run_le");
+    // still running after j steps: exactly j counted
+    string b3 = "!s. CSTAT (CRUN jz " + M + " s) = 0 ==> CSTEPS (CRUN jz " + M + " s) = CSTEPS s + jz";
+    HolTerm r0 = lmt(q, "CSTAT (CRUN 0 " + M + " s) = 0");
+    Thm? base3 = gen(s, disch(r0, clo_auto(k, clo_l1(m.run_0), none_f, lmt(q, "CSTEPS (CRUN 0 " + M + " s) = CSTEPS s + 0"))));
+    HolTerm ih3 = lmt(q, b3);
+    HolTerm hr = lmt(q, "CSTAT (CRUN (SUC jz) " + M + " s) = 0");
+    HolTerm goal = lmt(q, "CSTEPS (CRUN (SUC jz) " + M + " s) = CSTEPS s + SUC jz");
+    Thm? hr1 = rewrite_rule(clo_l1(m.run_suc), hol_assume(hr));
+    HolTerm on = lmt(q, "CSTAT " + s1 + " = 0");
+    HolTerm off = lmt(q, "~(CSTAT " + s1 + " = 0)");
+    Thm? sr = mp(spec_all_list(q.step_run, vars_of(ctx, M + " s")), hol_assume(on));
+    Thm? i3 = mp(spec(lmt(q, s1), hol_assume(ih3)), hr1);
+    Thm? yes = clo_auto(k, thms(m.run_suc, i3, sr, none), none_f, goal);
+    List<HolTerm> ra = vars_of(ctx, M + " jz");
+    ra.push(lmt(q, s1));
+    Thm? stay = mp(spec_all_list(m.run_stuck, ra), hol_assume(off));
+    Thm? no = contr(goal, mp(not_elim(hol_assume(off)), rewrite_rule(clo_l1(stay), hr1)));
+    Thm? stp3 = disj_cases(spec(on, k.em), yes, no);
+    q.run_count = gen_all(vars_of(ctx, M), lm_induct(q, b3, base3, gen(jz, disch(ih3, gen(s, disch(hr, stp3))))));
+    lm_check(q.run_count, "run_count");
+}
+
+// The limit reached.
+void lm_run_limit(CcamLimit q) {
+    CcamLower k = q.f.z.k;
+    Ccam m = k.m;
+    HolContext ctx = q.ctx;
+    string M = clo_m();
+    string M2 = lm_m2();
+    List<Thm> none_f = new List<Thm>();
+    string si = "(CRUN iz " + M2 + " s)";
+    string run = "CRUN (iz + SUC dz) " + M + " s";
+    string nine = clo_su(9);
+    HolTerm H = lmt(q, "(mx = CSTEPS s + iz) /\\ (CSTEPS s + iz <= mxz)");
+    Thm? ha = hol_assume(H);
+    Thm? fits = clo_auto(k, none_f, clo_l1(conjunct1(ha)), lmt(q, "CSTEPS s + iz <= mx"));
+    Thm? same = mp(spec(lmt(q, "s"), spec(lmt(q, "iz"), spec_all_list(q.run_limit_free, vars_of(ctx, M + " mxz")))), conj(fits, conjunct2(ha)));
+    List<Thm> split = thms(m.run_add, m.run_suc, same, none);
+    HolTerm on = lmt(q, "CSTAT " + si + " = 0");
+    HolTerm off = lmt(q, "~(CSTAT " + si + " = 0)");
+    List<HolTerm> at_si = vars_of(ctx, M);
+    at_si.push(lmt(q, si));
+    // still running under the other limit: the counter is at this limit, and the next step stops
+    Thm? cnt = mp(spec(lmt(q, "s"), spec(lmt(q, "iz"), spec_all_list(q.run_count, vars_of(ctx, M2)))), hol_assume(on));
+    Thm? full = clo_auto(k, clo_l1(cnt), clo_l1(conjunct1(ha)), lmt(q, "~(CSTEPS " + si + " < mx)"));
+    Thm? stop = mp(mp(spec_all_list(m.limit, at_si), hol_assume(on)), full);
+    string trapped = "(CTRAP (" + nine + ") " + si + ")";
+    Thm? ne = clo_not_of_eqf(rewrite_with(m.run, lmt(q, "CSTAT " + trapped + " = 0")));
+    List<HolTerm> rt = vars_of(ctx, M + " dz");
+    rt.push(lmt(q, trapped));
+    Thm? stay = mp(spec_all_list(m.run_stuck, rt), ne);
+    Thm? to = rewrite_with(clo_join(split, thms(stop, stay, none, none)), lmt(q, run));
+    Thm? g1 = trans(ap_term_opt(const_named(ctx, "CSTAT"), to), rewrite_with(m.run, lmt(q, "CSTAT " + trapped)));
+    // stopped already: it is where it stopped
+    Thm? stk = mp(spec_all_list(m.stuck, at_si), hol_assume(off));
+    List<HolTerm> rs = vars_of(ctx, M + " dz");
+    rs.push(lmt(q, si));
+    Thm? stay2 = mp(spec_all_list(m.run_stuck, rs), hol_assume(off));
+    Thm? g2 = rewrite_with(clo_join(split, thms(stk, stay2, none, none)), lmt(q, run));
+    q.run_limit = gen_all(vars_of(ctx, M + " mxz iz dz s"), disch(H, conj(disch(on, g1), disch(off, g2))));
+    lm_check(q.run_limit, "run_limit");
+}
+
+// A lowered statement with the limit nearer than its steps.
+void lm_slim(CcamLimit q) {
+    CcamStmt z = q.f.z;
+    CcamLower k = z.k;
+    Ccam m = k.m;
+    HolContext ctx = q.ctx;
+    string M = clo_m();
+    string R = ss_R("n", "tz", "stz");
+    string J = ss_m("n", "tz", "stz");
+    string S = ss_S("n", "tz", "stz", "sz");
+    string mx2 = "(CSTEPS sz + " + J + ")";
+    string M2 = "code ni tys nr " + mx2;
+    string S2 = "(CRUN " + J + " " + M2 + " sz)";
+    string si = "(CRUN iz " + M2 + " sz)";
+    string nine = clo_su(9);
+    List<Thm> none_f = new List<Thm>();
+    List<string> hs = ss_hyp_parts("n", "tz", "kz", "rz", "sz", "stz", "dvz");
+    hs[10] = "(CSTEPS sz <= mx) /\\ (mx < CSTEPS sz + " + J + ")";
+    HolTerm H = lmt(q, clo_conj_str(hs));
+    List<Thm> hp = ss_list(hol_assume(H), 12, "a hypothesis");
+    if (hp.len() != 12) { return; }
+    // mx = CSTEPS sz + iz and the steps are iz + SUC dz
+    LemmaTheory lt = k.cs.sv.it.lt;
+    HolTerm e1 = lmt(q, "mx = CSTEPS sz + iz");
+    HolTerm e2 = lmt(q, J + " = SUC iz + dz");
+    Thm? ex1 = eq_mp(int_inst("m n", int_tms(ctx, "CSTEPS sz; mx"), spec_all(lt.le_exists)), conjunct1(th_of(hp[10])));
+    Thm? lt2 = clo_auto(k, none_f, thms(hol_assume(e1), conjunct2(th_of(hp[10])), none, none), lmt(q, "SUC iz <= " + J));
+    Thm? ex2 = eq_mp(int_inst("m n", int_tms(ctx, "SUC iz; " + J), spec_all(lt.le_exists)), lt2);
+    Thm? e2b = clo_auto(k, none_f, clo_l1(hol_assume(e2)), lmt(q, J + " = iz + SUC dz"));
+    // ssim with a limit that is far enough
+    List<Thm> y = new List<Thm>();
+    for (int i = 0; i < 12; i += 1) {
+        if (i == 10) { clo_push(y, clo_auto(k, none_f, none_f, lmt(q, "CSTEPS sz + " + J + " <= " + mx2)), "the far limit"); } else { y.push(hp[i]); }
+    }
+    List<HolTerm> args = vars_of(ctx, "n tz code ni tys nr");
+    args.push(lmt(q, mx2));
+    add_all_tm(args, vars_of(ctx, "stz nvz dvz kz rz sz"));
+    Thm? b = mp(spec_all_list(z.ssim, args), clo_conj_all(y, 12));
+    lm_check(b, "ssim under the far limit");
+    // the two machines
+    List<HolTerm> la = vars_of(ctx, M);
+    la.push(lmt(q, mx2));
+    add_all_tm(la, vars_of(ctx, "iz dz sz"));
+    Thm? far = clo_auto(k, none_f, clo_l1(e2b), lmt(q, "CSTEPS sz + iz <= " + mx2));
+    Thm? rl = mp(spec_all_list(q.run_limit, la), conj(hol_assume(e1), far));
+    lm_check(rl, "run_limit at this statement");
+    HolTerm? crun = const_named(ctx, "CRUN");
+    Thm? eq_s = ap_term_opt(crun, e2b);
+    Thm? eq_s2 = ap_term_opt(crun, e2b);
+    List<HolTerm> ms = vars_of(ctx, "code ni tys nr mx sz");
+    for (int i = 0; i < ms.len(); i += 1) { eq_s = ap_thm(eq_s, ms[i]); }
+    List<HolTerm> ms2 = vars_of(ctx, "code ni tys nr");
+    ms2.push(lmt(q, mx2));
+    ms2.push(lmt(q, "sz"));
+    for (int i = 0; i < ms2.len(); i += 1) { eq_s2 = ap_thm(eq_s2, ms2[i]); }
+    HolTerm on = lmt(q, "CSTAT " + si + " = 0");
+    HolTerm off = lmt(q, "~(CSTAT " + si + " = 0)");
+    HolTerm? cstat = const_named(ctx, "CSTAT");
+    string is9 = "CSTAT " + S + " = " + nine;
+    string is4 = "CSTAT " + S + " = " + clo_su(4);
+    // still running where the limit is: step_limit_exceeded
+    Thm? st9 = trans(ap_term_opt(cstat, eq_s), mp(conjunct1(rl), hol_assume(on)));
+    // stopped before the limit: both machines are where that one stopped
+    Thm? s_eq = trans(eq_s, mp(conjunct2(rl), hol_assume(off)));
+    List<HolTerm> rs = vars_of(ctx, "code ni tys nr");
+    rs.push(lmt(q, mx2));
+    rs.push(lmt(q, "SUC dz"));
+    rs.push(lmt(q, si));
+    Thm? add = spec_all_list(m.run_add, ss_run_add_args(q, mx2));
+    Thm? s2_eq = trans(trans(eq_s2, add), mp(spec_all_list(m.run_stuck, rs), hol_assume(off)));
+    lm_check(s2_eq, "the far machine where it stopped");
+    List<HolTerm> le_a = vars_of(ctx, "code ni tys nr");
+    le_a.push(lmt(q, mx2));
+    Thm? le = spec(lmt(q, "sz"), spec(lmt(q, "iz"), spec_all_list(q.run_le, le_a)));
+    List<Thm> out = new List<Thm>();
+    for (int v = 0; v < 3; v += 1) {
+        HolTerm ante = lmt(q, "FST " + R + " = " + ss_v(v));
+        string want = is9;
+        if (v == 2) { want = "(" + is9 + ") \\/ (" + is4 + ")"; }
+        Thm? imp = conjunct1(b);
+        if (v == 1) { imp = conjunct1(conjunct2(b)); }
+        if (v == 2) { imp = conjunct2(conjunct2(b)); }
+        Thm? sub = rewrite_rule(clo_l1(s2_eq), mp(imp, hol_assume(ante)));
+        Thm? run = st9;
+        Thm? stopped = none;
+        if (v == 0) { stopped = contr(lmt(q, want), mp(not_elim(hol_assume(off)), conjunct1(sub))); }
+        if (v == 1) { stopped = contr(lmt(q, want), clo_auto(k, none_f, thms(clo_nth(sub, 2, 4), le, e2b, none), lmt(q, "F"))); }
+        if (v == 2) {
+            run = disj1(st9, lmt(q, is4));
+            stopped = disj2(lmt(q, is9), trans(ap_term_opt(cstat, s_eq), sub));
+        }
+        lm_check(stopped, "slim, outcome " + int_to_str(v) + ", stopped before the limit");
+        clo_push(out, disch(ante, disj_cases(spec(on, k.em), run, stopped)), "slim, outcome " + int_to_str(v));
+    }
+    if (out.len() != 3) { return; }
+    Thm? all = conj(th_of(out[0]), conj(th_of(out[1]), th_of(out[2])));
+    Thm? chosen = choose(lmt(q, "iz"), ex1, choose(lmt(q, "dz"), ex2, all));
+    q.slim = gen_all(vars_of(ctx, "n tz " + M + " stz nvz dvz kz rz sz"), disch(H, chosen));
+    lm_check(q.slim, "slim");
+}
+
+// The arguments of run_add for CRUN (iz + SUC dz) under the far limit, from sz.
+List<HolTerm> ss_run_add_args(CcamLimit q, string mx2) {
+    List<HolTerm> a = new List<HolTerm>();
+    a.push(lmt(q, "SUC dz"));
+    add_all_tm(a, vars_of(q.ctx, "code ni tys nr"));
+    a.push(lmt(q, mx2));
+    a.push(lmt(q, "iz"));
+    a.push(lmt(q, "sz"));
+    return a;
+}

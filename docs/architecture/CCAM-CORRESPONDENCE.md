@@ -17,6 +17,7 @@ It is not a claim about the production compiler, the production lowering
 | `lib/hol/ccam_cmp.cap` | The lowering of comparisons, and its simulation theorem `csim` |
 | `lib/hol/ccam_stmt.cap` | The lowering of statements, the step count `STEPS`, and the simulation theorem `ssim` |
 | `lib/hol/ccam_fn.cap` | The entry frame and the function theorem `fsim` |
+| `lib/hol/ccam_limit.cap` | The step limit when it is reached: `run_limit` for the machine, `slim` for statements |
 | `lib/hol/replay_ccam_tests.cap` | The independent replay of the model and of integer expressions, library by library (`tests/run.sh --full`) |
 | `lib/hol/replay_ccam_stmt_tests.cap` | The same for comparisons, statements and the function (`tests/run.sh --full`) |
 
@@ -189,9 +190,7 @@ What the statement does **not** say:
   machine. In particular it does not say that a source program that never ends makes the machine
   stop with `step_limit_exceeded`.
 - **The step limit.** The theorem assumes the limit leaves `STEPS n s st` steps. When it does
-  not, it says nothing: not that the machine stops with `step_limit_exceeded`, and not what it
-  does before that. Proving that needs the fact that a run does not depend on the limit until the
-  counter reaches it, which is not proved.
+  not, `slim` (below) says what the machine does.
 - **Variables.** Every variable is an int held in the register of its number, below every
   temporary: `nv` registers are set aside for variables, where the production lowering gives a
   declaration the next fresh register where it stands, among the temporaries. Variables are
@@ -228,12 +227,39 @@ uninitialised and the body declares what it uses.
 Limits: those of `ssim`; the trap's reason is not modelled; a void function (`ret_void` at the
 end) is not covered; `call` is not modelled, so this is one frame.
 
+## The step limit when it is reached (`lib/hol/ccam_limit.cap`)
+
+About the machine alone, for any code: an instruction does not change the step counter
+(`exec_steps`); a step counts at most one (`step_le`), and exactly one if it leaves the machine
+running (`step_run`); a run of `j` steps is the same under two limits that both leave `j` steps
+(`run_limit_free`); a machine still running after `j` steps has counted exactly `j`
+(`run_count`). And `run_limit`: if the limit is `i` steps away (`mx = CSTEPS s + i`) and `mxz` is
+any limit at least as far, then after more than `i` steps under `mx` the machine has stopped with
+`step_limit_exceeded` if the `mxz`-machine is still running after `i` steps, and is otherwise
+exactly where the `mxz`-machine stopped.
+
+`slim`: under `ssim`'s hypotheses, but with `CSTEPS sz <= mx < CSTEPS sz + STEPS n s st` in place
+of its limit hypothesis, after `STEPS n s st` steps:
+
+- if `EXEC n s st` ends normally or returns: the machine has stopped with `step_limit_exceeded`;
+- if it stops on a failed check: the machine has stopped with `step_limit_exceeded` or with
+  `integer_overflow`.
+
+What it does **not** say: which of the two it is when a check fails (the trap may come before or
+after the limit; `ssim` does not count the steps to a trap); anything when `EXEC` runs out of
+fuel, so a source program that never ends is still not shown to stop with
+`step_limit_exceeded` (that needs `STEPS` to grow without bound with the fuel for such a
+program, which is not proved); and there is no corollary for `fsim` yet (the function from its
+entry frame with the limit nearer), though `slim` applies to its body as it stands. This library
+is not yet in the independent replay.
+
 ## How these are checked
 
 Each library is kernel-checked by `tests/run.sh` (shard `hol`, libraries `ccam_cmp`, `ccam_stmt`,
 `ccam_fn`), whose test files assert every definition and theorem word for word and that the
 theorems have no hypotheses. On a 4-core aarch64 Linux VM, each run alone: `ccam_cmp` 34 s,
-`ccam_stmt` 62 s, `ccam_fn` 67 s of CPU, about 220 MB each (each re-proves what it imports).
+`ccam_stmt` and `ccam_fn` 85 s, `ccam_limit` 89 s of CPU, about 230 MB each (each re-proves
+what it imports).
 The independent checker re-derives them library by library, the statement proof in three sealed
 parts (`replay_ccam_stmt_tests.cap`, run by `tests/run.sh --full`, budget 5 GB and 15 minutes).
 What has been measured, on the same VM, whose calls are limited to 180 seconds:
@@ -259,10 +285,8 @@ None of these theorems is in the key-theorem manifest
 2. **Variables' registers**: a declaration in whatever register the lowering gives it (the next
    fresh one, among the temporaries) rather than in one of `nv` set aside. This goes with the
    lowering as a function (item 4).
-3. **The step limit when it is reached**: a run does not depend on the limit until the counter
-   reaches it; with that, `ssim` can say that a machine whose limit is nearer than
-   `STEPS n s st` stops with `step_limit_exceeded` or earlier with the trap `EXEC` reports, and
-   `STEPS` can be related to the fuel for programs that do not end.
+3. **The step limit, the rest**: `slim` for the function from its entry frame; `ccam_limit` in
+   the independent replay; and `STEPS` related to the fuel for programs that do not end.
 4. **The lowering as a function** returning an instruction list and a register type vector, with
    `LAT`, `BAT` and `SAT` derived from it, so that the statement can be compared with
    `ccam_lowering.cap`'s output on a corpus (translation validation, as step 7 of the slice does

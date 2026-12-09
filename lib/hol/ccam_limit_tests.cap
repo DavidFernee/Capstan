@@ -1,0 +1,39 @@
+import "ccam_limit.cap";
+
+export string show(Thm? th) {
+    if (let t = th) { return hol_thm_string(t); }
+    return "none";
+}
+
+export int hyps(Thm? th) {
+    if (let t = th) { return hol_hyp_count(t); }
+    return -1;
+}
+
+test "cap_sem related to CCAM v0.1: the step limit when it is reached" {
+    CcamLimit q = ccam_limit();
+    assert(show(q.cond_steps) == " |- (! (\\pbz. (! (\\ssz. (! (\\tsz. ((CSTEPS (((COND pbz) ssz) tsz)) = (((COND pbz) (CSTEPS ssz)) (CSTEPS tsz)))))))))");
+    assert(hyps(q.cond_steps) == 0);
+    assert(show(q.cond_same) == " |- (! (\\pbz. (! (\\az. ((((COND pbz) az) az) = az)))))");
+    assert(hyps(q.cond_same) == 0);
+    assert(show(q.exec_steps) == " |- (! (\\tys. (! (\\nr. (! (\\insz. (! (\\tsz. ((CSTEPS ((((CEXEC tys) nr) insz) tsz)) = (CSTEPS tsz))))))))))");
+    assert(hyps(q.exec_steps) == 0);
+    assert(show(q.step_count) == " |- (! (\\code. (! (\\ni. (! (\\tys. (! (\\nr. (! (\\mx. (! (\\s. ((==> ((CSTAT s) = 0)) ((==> ((< (CSTEPS s)) mx)) ((==> ((< (CPC s)) ni)) ((CSTEPS ((((((CSTEP code) ni) tys) nr) mx) s)) = (SUC (CSTEPS s))))))))))))))))))");
+    assert(hyps(q.step_count) == 0);
+    assert(show(q.step_le) == " |- (! (\\code. (! (\\ni. (! (\\tys. (! (\\nr. (! (\\mx. (! (\\s. ((<= (CSTEPS ((((((CSTEP code) ni) tys) nr) mx) s))) (SUC (CSTEPS s)))))))))))))))");
+    assert(hyps(q.step_le) == 0);
+    assert(show(q.step_run) == " |- (! (\\code. (! (\\ni. (! (\\tys. (! (\\nr. (! (\\mx. (! (\\s. ((==> ((CSTAT ((((((CSTEP code) ni) tys) nr) mx) s)) = 0)) ((CSTEPS ((((((CSTEP code) ni) tys) nr) mx) s)) = (SUC (CSTEPS s))))))))))))))))");
+    assert(hyps(q.step_run) == 0);
+    assert(show(q.step_limit) == " |- (! (\\code. (! (\\ni. (! (\\tys. (! (\\nr. (! (\\mx. (! (\\mxz. (! (\\s. ((==> ((< (CSTEPS s)) mx)) ((==> ((< (CSTEPS s)) mxz)) (((((((CSTEP code) ni) tys) nr) mx) s) = ((((((CSTEP code) ni) tys) nr) mxz) s))))))))))))))))))");
+    assert(hyps(q.step_limit) == 0);
+    assert(show(q.run_limit_free) == " |- (! (\\code. (! (\\ni. (! (\\tys. (! (\\nr. (! (\\mx. (! (\\mxz. (! (\\n. (! (\\s. ((==> ((/\\ ((<= ((+ (CSTEPS s)) n)) mx)) ((<= ((+ (CSTEPS s)) n)) mxz))) ((((((((CRUN n) code) ni) tys) nr) mx) s) = (((((((CRUN n) code) ni) tys) nr) mxz) s)))))))))))))))))))");
+    assert(hyps(q.run_limit_free) == 0);
+    assert(show(q.run_le) == " |- (! (\\code. (! (\\ni. (! (\\tys. (! (\\nr. (! (\\mx. (! (\\n. (! (\\s. ((<= (CSTEPS (((((((CRUN n) code) ni) tys) nr) mx) s))) ((+ (CSTEPS s)) n))))))))))))))))");
+    assert(hyps(q.run_le) == 0);
+    assert(show(q.run_count) == " |- (! (\\code. (! (\\ni. (! (\\tys. (! (\\nr. (! (\\mx. (! (\\n. (! (\\s. ((==> ((CSTAT (((((((CRUN n) code) ni) tys) nr) mx) s)) = 0)) ((CSTEPS (((((((CRUN n) code) ni) tys) nr) mx) s)) = ((+ (CSTEPS s)) n)))))))))))))))))");
+    assert(hyps(q.run_count) == 0);
+    assert(show(q.run_limit) == " |- (! (\\code. (! (\\ni. (! (\\tys. (! (\\nr. (! (\\mx. (! (\\mxz. (! (\\iz. (! (\\dz. (! (\\s. ((==> ((/\\ (mx = ((+ (CSTEPS s)) iz))) ((<= ((+ (CSTEPS s)) iz)) mxz))) ((/\\ ((==> ((CSTAT (((((((CRUN iz) code) ni) tys) nr) mxz) s)) = 0)) ((CSTAT (((((((CRUN ((+ iz) (SUC dz))) code) ni) tys) nr) mx) s)) = (SUC (SUC (SUC (SUC (SUC (SUC (SUC (SUC (SUC 0)))))))))))) ((==> (~ ((CSTAT (((((((CRUN iz) code) ni) tys) nr) mxz) s)) = 0))) ((((((((CRUN ((+ iz) (SUC dz))) code) ni) tys) nr) mx) s) = (((((((CRUN iz) code) ni) tys) nr) mxz) s)))))))))))))))))))))))");
+    assert(hyps(q.run_limit) == 0);
+    assert(show(q.slim) == " |- (! (\\n. (! (\\tz. (! (\\code. (! (\\ni. (! (\\tys. (! (\\nr. (! (\\mx. (! (\\stz. (! (\\nvz. (! (\\dvz. (! (\\kz. (! (\\rz. (! (\\sz. ((==> ((/\\ (((SOK tz) nvz) dvz)) ((/\\ (~ (PAIR tz))) ((/\\ (((((SAT tz) code) tys) kz) rz)) ((/\\ ((<= nvz) rz)) ((/\\ ((<= ((+ rz) (SRN tz))) nr)) ((/\\ ((<= ((+ kz) (SN tz))) ni)) ((/\\ (! (\\qz. ((==> ((< qz) nvz)) ((tys qz) = (SUC 0)))))) ((/\\ (! (\\xz. ((==> ((< xz) dvz)) ((/\\ ((CINI sz) xz)) (((CIV sz) xz) = (stz xz))))))) ((/\\ ((CSTAT sz) = 0)) ((/\\ ((CPC sz) = kz)) ((/\\ ((/\\ ((<= (CSTEPS sz)) mx)) ((< mx) ((+ (CSTEPS sz)) (((STEPS n) tz) stz))))) ((<= dvz) nvz))))))))))))) ((/\\ ((==> ((FST (((EXEC n) tz) stz)) = 0)) ((CSTAT (((((((CRUN (((STEPS n) tz) stz)) code) ni) tys) nr) mx) sz)) = (SUC (SUC (SUC (SUC (SUC (SUC (SUC (SUC (SUC 0)))))))))))) ((/\\ ((==> ((FST (((EXEC n) tz) stz)) = (SUC 0))) ((CSTAT (((((((CRUN (((STEPS n) tz) stz)) code) ni) tys) nr) mx) sz)) = (SUC (SUC (SUC (SUC (SUC (SUC (SUC (SUC (SUC 0)))))))))))) ((==> ((FST (((EXEC n) tz) stz)) = (SUC (SUC 0)))) ((\\/ ((CSTAT (((((((CRUN (((STEPS n) tz) stz)) code) ni) tys) nr) mx) sz)) = (SUC (SUC (SUC (SUC (SUC (SUC (SUC (SUC (SUC 0))))))))))) ((CSTAT (((((((CRUN (((STEPS n) tz) stz)) code) ni) tys) nr) mx) sz)) = (SUC (SUC (SUC (SUC 0))))))))))))))))))))))))))))))))))))");
+    assert(hyps(q.slim) == 0);
+}
