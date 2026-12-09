@@ -4,12 +4,12 @@
 // in the repository. Build it together with compiler/ast.cap and compiler/lexer.cap.
 
 int main() {
-    List<string> files = args(4096, 4096, 16777216);
+    List<Tainted> files = args(4096, 4096, 16777216);
     Ctx ctx = new Ctx{files: new List<string>(), sources: new List<Tainted>(), diags: new List<Diag>(), release: false, strict: false, keep_checks: false, seachest_tests: false};
     CompileBudget budget = new_compile_budget();
     int total = 0;
     for (int f = 0; f < files.len(); f += 1) {
-        ctx.files.push(files[f]);
+        ctx.files.push(escape_c(files[f]));
         // Each file is the operator's argument: its directory and its name (SINK-TYPES-PATHS-V0.1).
         Tainted? read = none;
         if (let d = host_arg_parent(f, "read")) {
@@ -19,7 +19,7 @@ int main() {
         if (let src = read) {
             ctx.sources.push(src);
             List<Token> toks = lex_bounded(ctx, src, f, budget);
-            println("== " + files[f] + " " + int_to_str(src.len()) + " bytes, " + int_to_str(toks.len()) + " tokens");
+            println("== " + escape_log(files[f]) + " " + int_to_str(src.len()) + " bytes, " + int_to_str(toks.len()) + " tokens");
             for (int i = 0; i < toks.len(); i += 1) {
                 Token t = toks[i];
                 println(int_to_str(t.k) + " " + int_to_str(t.line) + ":" + int_to_str(t.col) + " " + int_to_str(t.n) + " " + t.s);
@@ -27,7 +27,7 @@ int main() {
             total += toks.len();
         } else {
             ctx.sources.push(taint(""));
-            println("== " + files[f] + " unreadable");
+            println("== " + escape_log(files[f]) + " unreadable");
         }
     }
     print_diags(ctx);

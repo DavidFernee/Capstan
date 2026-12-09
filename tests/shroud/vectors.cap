@@ -156,12 +156,12 @@ void fuzz(List<Tainted> fonts) {
 
 int main() {
     if (let cwd = host_start_directory("read")) {
-        List<string> a = args(4096, 4096, 16777216);
+        List<Tainted> a = args(4096, 4096, 16777216);
         if (a.len() < 1) {
             println("usage: vectors raster|font|utf8|png|fuzz ...");
             return 2;
         }
-        string mode = a[0];
+        Tainted mode = a[0];
         if (mode == "fuzz") {
             List<Tainted> fonts = new List<Tainted>();
             for (int i = 1; i < a.len(); i += 1) {
@@ -200,7 +200,7 @@ int main() {
             if (mode == "utf8") { utf8(data); }
             return 0;
         }
-        println("cannot read " + a[1]);
+        println("cannot read " + escape_log(a[1]));
         return 1;
     } else {
         println("cannot open the start directory");

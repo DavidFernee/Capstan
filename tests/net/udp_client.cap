@@ -98,14 +98,16 @@ void unsupported(Count c, MonotonicClock clock, UdpAuthority auth) {
 }
 
 int main() {
-    List<string> a = args(4, 64, 256);
+    List<Tainted> a = args(4, 64, 256);
     if (a.len() != 2) {
         println("usage: udp_client SCENARIO PORT");
         return 2;
     }
-    string scenario = a[0];
+    // The scenario is the operator's argument: an identifier, or nothing runs.
+    string scenario = "";
+    if (let sc = validate_ident(a[0])) { scenario = sc; } else { return 2; }
     int port = 0;
-    if (let p = validate_int(taint(a[1]))) { port = p; }
+    if (let p = validate_int(a[1])) { port = p; }
     Count c = new Count{n: 0};
     int max_bytes = 1048576;
     int max_live = 4;

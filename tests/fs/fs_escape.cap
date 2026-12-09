@@ -1,6 +1,6 @@
 // Escape attempts against a Directory, driven by tests/fs/fs_escape.py, which builds the tree,
 // chooses the names and checks this output and that nothing outside the root changed.
-//   fs_escape roots CANDIDATE...   prints whether host_directory() issues each candidate
+//   fs_escape roots CANDIDATE...   prints whether host_arg_directory() issues each candidate
 //   fs_escape ops ROOT NAME...     tries every operation on each name beneath ROOT
 string outcome(Directory d, bool ok) {
     if (ok) { return "ok"; }
@@ -10,7 +10,7 @@ string outcome(Directory d, bool ok) {
 // A name is a RelPath only through validate_path(), which refuses "..", absolute names, "." and
 // empty components before any operation can be asked (SINK-TYPES-PATHS-V0.1); what it accepts
 // meets the runtime's resolution beneath d.
-void attempt(Directory d, string n, string text) {
+void attempt(Directory d, string n, Tainted text) {
     if (let rel = validate_path(text)) {
         attempt_path(d, n, rel);
     } else {
@@ -37,11 +37,11 @@ void attempt_path(Directory d, string n, RelPath rel) {
 }
 
 int main() {
-    List<string> a = args(64, 4096, 65536);
+    List<Tainted> a = args(64, 4096, 65536);
     if (a.len() < 2) { return 2; }
     if (a[0] == "roots") {
         for (int i = 1; i < a.len(); i += 1) {
-            if (let d = host_directory(a[i], "read,list")) {
+            if (let d = host_arg_directory(i, "read,list")) {
                 println(int_to_str(i) + " issued");
                 host_close(d);
             } else {

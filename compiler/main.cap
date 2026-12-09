@@ -157,26 +157,30 @@ export void usage() {
 }
 
 int main() {
-    List<string> a = args(256, 4096, 1048576);
+    List<Tainted> a = args(256, 4096, 1048576);
     if (a.len() == 0) {
         usage();
         return 2;
     }
-    string cmd = a[0];
-    if (cmd == "--version" || cmd == "version") {
+    Tainted command = a[0];
+    if (command == "--version" || command == "version") {
         println("Capstan " + VERSION);
         return 0;
     }
-    if (cmd != "check" && cmd != "build" && cmd != "test" && cmd != "native") {
+    if (command != "check" && command != "build" && command != "test" && command != "native") {
         usage();
         return 2;
     }
+    string cmd = "native";
+    if (command == "check") { cmd = "check"; } else if (command == "build") { cmd = "build"; } else if (command == "test") { cmd = "test"; }
     Ctx ctx = new Ctx{files: new List<string>(), sources: new List<Tainted>(), diags: new List<Diag>(), release: false, strict: false, keep_checks: false, seachest_tests: false};
     string out = "";
     string rt_path = "";
     string stdlib = "";
     string map_path = "";
-    // Positions in args() of each file the operator names, opened below by position.
+    // Positions in args() of each file the operator names, opened below by position. Arguments are
+    // untrusted text (Tainted): a name kept for diagnostics is escape_c() of it, and no name is
+    // ever opened by its text.
     int out_at = -1;
     int rt_at = -1;
     int std_at = -1;
@@ -188,7 +192,7 @@ int main() {
     List<string> prefix_new = new List<string>();
     List<string> paths = new List<string>();
     for (int i = 1; i < a.len(); i += 1) {
-        string arg = a[i];
+        Tainted arg = a[i];
         if (arg == "--strict") {
             ctx.strict = true;
         } else if (arg == "--release") {
@@ -209,7 +213,7 @@ int main() {
             ctx.keep_checks = true;
         } else if (arg == "--map") {
             if (i + 1 < a.len()) {
-                map_path = a[i + 1];
+                map_path = escape_c(a[i + 1]);
                 map_at = i + 1;
                 i += 1;
             }
@@ -218,7 +222,7 @@ int main() {
                 println("capstanc: --path-prefix-map needs OLD=NEW");
                 return 2;
             }
-            string spec = a[i + 1];
+            string spec = escape_c(a[i + 1]);
             i += 1;
             int eq = -1;
             for (int k = 0; k < spec.len(); k += 1) {
@@ -240,24 +244,24 @@ int main() {
                 println("capstanc: --stdlib needs a directory");
                 return 2;
             }
-            stdlib = a[i + 1];
+            stdlib = escape_c(a[i + 1]);
             std_at = i + 1;
             if (stdlib.at(stdlib.len() - 1) != '/') { stdlib = stdlib + "/"; }
             i += 1;
         } else if (arg == "--rt") {
             if (i + 1 < a.len()) {
-                rt_path = a[i + 1];
+                rt_path = escape_c(a[i + 1]);
                 rt_at = i + 1;
                 i += 1;
             }
         } else if (arg == "-o") {
             if (i + 1 < a.len()) {
-                out = a[i + 1];
+                out = escape_c(a[i + 1]);
                 out_at = i + 1;
                 i += 1;
             }
         } else {
-            paths.push(arg);
+            paths.push(escape_c(arg));
             path_at.push(i);
         }
     }

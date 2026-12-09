@@ -96,15 +96,15 @@ int run(WaylandWindow w, Font font, Font bold, bool dark, int exit_after_ms, int
 
 int main() {
     if (let cwd = host_start_directory("read")) {
-        List<string> a = args(8, 64, 256);
+        List<Tainted> a = args(8, 64, 256);
         bool dark = false;
         int exit_after_ms = 0;
         int width = 640;
         int height = 480;
         for (int i = 0; i < a.len(); i += 1) {
             if (a[i] == "--size" && i + 2 < a.len()) {
-                if (let w = validate_range(taint(a[i + 1]), 64, 4096)) {
-                    if (let h = validate_range(taint(a[i + 2]), 64, 4096)) {
+                if (let w = validate_range(a[i + 1], 64, 4096)) {
+                    if (let h = validate_range(a[i + 2], 64, 4096)) {
                         width = w;
                         height = h;
                     }
@@ -112,7 +112,7 @@ int main() {
             }
             if (a[i] == "--dark") { dark = true; }
             if (a[i] == "--exit-after" && i + 1 < a.len()) {
-                if (let ms = validate_int(taint(a[i + 1]))) { exit_after_ms = ms; }
+                if (let ms = validate_int(a[i + 1])) { exit_after_ms = ms; }
             }
         }
         Font? regular = none;

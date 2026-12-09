@@ -1410,9 +1410,9 @@ int serve(StandardOutput so, Directory? work, Directory? std) {
     Server srv = new Server{state: S_NEW, utf8: false, strict: false, release: false, root: taint(""), stdlib: "", work: work, std: std, docs: new List<Doc>(), jp: new JParse{s: taint(""), pos: 0, err: "", values: 0, string_bytes: 0, string_parts: 0}, so: so};
     // T1: `capstan lsp` passes --stdlib with its own lib/std, so `import std "name";` is checked
     // against the library the compiler uses. Nothing else sets it.
-    List<string> a = args(2, 4096, 8192);
+    List<Tainted> a = args(2, 4096, 8192);
     if (a.len() == 2 && a[0] == "--stdlib" && a[1] != "") {
-        srv.stdlib = a[1];
+        srv.stdlib = escape_c(a[1]);
         if (srv.stdlib.at(srv.stdlib.len() - 1) != '/') { srv.stdlib = srv.stdlib + "/"; }
     }
     Reader r = new Reader{eof: false};
@@ -1471,7 +1471,7 @@ int main() {
     // (--stdlib DIR, the operator's argument 1), each read only (SINK-TYPES-PATHS-V0.1).
     Directory? work = host_start_directory("read");
     Directory? std = none;
-    List<string> a = args(2, 4096, 8192);
+    List<Tainted> a = args(2, 4096, 8192);
     if (a.len() == 2 && a[0] == "--stdlib" && a[1] != "") { std = host_arg_directory(1, "read"); }
     if (let so = host_stdout()) { return serve(so, work, std); }
     return 1;

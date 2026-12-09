@@ -7,7 +7,8 @@ a symlink loop. tests/fs/fs_escape.cap then tries every operation (read, write, 
 remove, list, sub) on names that use "..", absolute paths, "." and empty components, and those
 symlinks as a last or an inner component. Each must be refused with the error given here, the
 same on every backend, and afterwards nothing outside the root and nothing inside it may have
-changed. host_directory() must refuse a root named through a symlink or a dot component.
+changed. A root is the operator's argument (host_arg_directory, SINK-TYPES-PATHS-V0.1 D2, D6): it is
+resolved once as the shell would, links and dot components included, and must be a directory.
 
 Backends: the C runtime as built for this platform (openat2 on Linux, component-wise resolution
 on macOS), the C runtime with -DCAP_FS_FORCE_WALK (the component-wise resolution, on Linux too),
@@ -134,17 +135,19 @@ def main():
                 fails.append("%s: the root changed: %r" % (label, changed[:5]))
 
             # 2. Roots the issuer must refuse, and two it must issue.
+            # The operator names the root: the shell's resolution applies to it (links, dot components,
+            # a relative name from the start directory), once; beneath it nothing is followed.
             roots = [(top, "issued"), (os.path.join(top, "sub", "deep"), "issued"),
-                     (os.path.join(work, "rootlink"), "none"),                 # a symlink as the last component
-                     (os.path.join(work, "rootlink", "sub"), "none"),          # and as an inner one
-                     (os.path.join(top, "sub", "up"), "none"),
-                     (os.path.join(top, "out-dir"), "none"),
-                     (os.path.join(top, "..", "root"), "none"),
-                     (os.path.join(top, ".", "sub"), "none"),
-                     (top + "/", "none"), (top + "//sub", "none"),
+                     (os.path.join(work, "rootlink"), "issued"),               # a symlink as the last component
+                     (os.path.join(work, "rootlink", "sub"), "issued"),        # and as an inner one
+                     (os.path.join(top, "sub", "up"), "issued"),
+                     (os.path.join(top, "out-dir"), "issued"),
+                     (os.path.join(top, "..", "root"), "issued"),
+                     (os.path.join(top, ".", "sub"), "issued"),
+                     (top + "/", "issued"), (top + "//sub", "issued"),
                      (os.path.join(top, "in.txt"), "none"),                    # not a directory
                      (os.path.join(top, "missing"), "none"),
-                     ("root", "none"), ("", "none")]
+                     ("root", "issued"), ("", "none")]
             got = subprocess.run(cmd + ["roots"] + [r for r, _ in roots], capture_output=True, text=True, timeout=120, cwd=work)
             lines = got.stdout.splitlines()
             for i, (r, w) in enumerate(roots):

@@ -3073,7 +3073,10 @@ Type check_call(Checker c, Node e) {
             expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "args() maximum bytes per argument");
             expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), "args() maximum aggregate bytes");
         }
-        return mk_wrap(TY_LIST, mk_type(TY_STR));
+        // The operator is authority, not a source of well-formed text: arguments are untrusted
+        // input for every caller (SINK-TYPES-PATHS-V0.1 C13, I05 Q3). A file the operator names
+        // is opened by position (host_arg_directory, host_arg_parent, arg_name).
+        return mk_wrap(TY_LIST, mk_type(TY_TAINT));
     }
     if (f == "exit") {
         want_args(c, e, 0, 1, f);
@@ -5533,7 +5536,7 @@ Type? builtin_result(string f) {
     if (f == "taint" || f == "taint_char") { return mk_type(TY_TAINT); }
     if (f == "secret_env") { return mk_wrap(TY_OPT, mk_type(TY_SECRET)); }
     if (f == "join") { return mk_type(TY_STR); }
-    if (f == "args") { return mk_wrap(TY_LIST, mk_type(TY_STR)); }
+    if (f == "args") { return mk_wrap(TY_LIST, mk_type(TY_TAINT)); }
     if (f == "validate_int" || f == "validate_range") { return mk_wrap(TY_OPT, mk_type(TY_INT)); }
     if (f == "validate_ident") { return mk_wrap(TY_OPT, mk_type(TY_STR)); }
     if (f == "validate_path") { return mk_wrap(TY_OPT, rel_path_type()); }
