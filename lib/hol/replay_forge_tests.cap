@@ -1,0 +1,201 @@
+// Forged proofs, written by hand, that the independent checker (lib/hol/replay.cap) must reject,
+// each beside a control that differs in the one thing at fault and is accepted. These import the
+// checker alone: no kernel, no serialiser, no proof logging.
+//
+// - A term from a file must be closed wherever it enters a rule, a definition or the statement.
+//   A file builds terms bottom-up, so a node with a loose bound variable may exist as a part of
+//   a larger term; it may not be used as a term. Before this, INST took a loose bound variable
+//   as a replacement, the binders it was put under captured it, and a 40-line file proved `|- q`.
+// - A bound variable has its binder's type.
+// - Two different types are never one node, whatever their names.
+// - A number is written in one way, an empty line is not a line, and a refusal's text is given
+//   back printable.
+
+import "replay.cap";
+
+// The lines of a proof written on one line with " | " between them.
+List<string> log(string s) {
+    List<string> out = new List<string>();
+    int start = 0;
+    for (int i = 0; i + 2 < s.len(); i += 1) {
+        if (s.at(i) == 32 && s.at(i + 1) == 124 && s.at(i + 2) == 32) {
+            out.push(s.slice(start, i));
+            start = i + 3;
+        }
+    }
+    out.push(s.slice(start, s.len()));
+    return out;
+}
+
+string check(string s) { return replay_check(log(s)); }
+
+// The reviewer's file (9 December 2026). Steps 1 and 2 are right: |- (\z. v) c = v, then by ABS
+// |- (\y. (\z. v) c) = (\y. v). Step 3 is INST with the replacement for v the loose bound
+// variable `b 0`, which the \y captured: |- (\y. (\z. b0) c) = (\y. b0), where the left side's b0
+// is bound by \z and the right side's by \y. The rest turns that into |- q.
+const string FORGED_Q = "T 1 B bool | T 2 F 1 1 | M 1 v v 1 | M 2 v c 1 | M 3 l z 1 1 | M 4 o 3 2 | S 1 5 0 0 4 | M 5 v y 1 | S 2 4 1 0 5 | M 6 b 0 1 | S 3 10 2 0 1 6 | M 7 v d 1 | S 4 1 0 0 7 | S 5 3 3 4 | M 8 l z 1 6 | M 9 o 8 2 | M 10 l y 1 9 | M 11 o 10 7 | S 6 5 0 0 11 | S 7 5 0 0 9 | S 8 2 6 7 | M 12 o 8 7 | S 9 5 0 0 12 | T 3 F 1 2 | M 13 p = 3 | S 10 1 0 0 13 | S 11 3 10 8 | S 12 1 0 0 11 | S 13 3 11 12 | S 14 7 13 12 | S 15 2 14 5 | S 16 2 15 9 | M 14 v q 1 | M 15 o 13 14 | M 16 o 15 14 | S 17 10 16 0 2 7 16 14 | S 18 1 0 0 14 | S 19 7 17 18 | F 19 | C 14";
+
+test "the forged proof of |- q for a free boolean q is rejected, at the INST that takes a loose bound variable" {
+    List<string> l = log(FORGED_Q);
+    assert(l.len() == 40);
+    Replay st = replay_new();
+    assert(replay_cert(st, l, "q") == "line 11: step 3 (rule 10) does not follow");
+    assert(replay_statement(st, "q") == "");
+    // the control: the same first eleven lines with a closed replacement (the variable c) are a
+    // proof of |- (\y. (\z. c) c) = (\y. c)
+    string head = "T 1 B bool | T 2 F 1 1 | M 1 v v 1 | M 2 v c 1 | M 3 l z 1 1 | M 4 o 3 2 | S 1 5 0 0 4 | M 5 v y 1 | S 2 4 1 0 5 | M 6 b 0 1 | ";
+    string tail = " | M 7 l z 1 2 | M 8 o 7 2 | M 9 l y 1 8 | M 10 l y 1 2 | T 3 F 2 1 | T 4 F 2 3 | M 11 p = 4 | M 12 o 11 9 | M 13 o 12 10 | F 3 | C 13";
+    assert(check(head + "S 3 10 2 0 1 2" + tail) == "ok");
+    assert(check(head + "S 3 10 2 0 1 6" + tail) == "line 11: step 3 (rule 10) does not follow");
+}
+
+// One file for each place a term enters from a file. In each, node 1 is the loose bound variable
+// `b 0 : bool`, node 2 the variable p, node 3 `b 0 : bool -> bool` and node 4 the variable f of
+// that type.
+const string PRE = "T 1 B bool | T 2 F 1 1 | M 1 b 0 1 | M 2 v p 1 | M 3 b 0 2 | M 4 v f 2 | T 3 F 1 2 | M 5 p = 3 | T 4 F 2 1 | T 5 F 2 4 | M 6 p = 5 | ";
+
+test "every rule that takes a term from the file refuses one with a loose bound variable" {
+    // REFL (1)
+    assert(check(PRE + "S 1 1 0 0 2 | M 7 o 5 2 | M 8 o 7 2 | F 1 | C 8") == "ok");
+    assert(check(PRE + "S 1 1 0 0 1 | M 7 o 5 1 | M 8 o 7 1 | F 1 | C 8") == "line 12: step 1 (rule 1) does not follow");
+    // ASSUME (6)
+    assert(check(PRE + "S 1 6 0 0 2 | F 1 | C 2 | H 2") == "ok");
+    assert(check(PRE + "S 1 6 0 0 1 | F 1 | C 1 | H 1") == "line 12: step 1 (rule 6) does not follow");
+    // BETA (5): (\x. x) p, and (\x. x) b0
+    assert(check(PRE + "M 7 l x 1 1 | M 8 o 7 2 | S 1 5 0 0 8 | M 9 o 5 8 | M 10 o 9 2 | F 1 | C 10") == "ok");
+    assert(check(PRE + "M 7 l x 1 1 | M 8 o 7 1 | S 1 5 0 0 8 | M 9 o 5 8 | M 10 o 9 1 | F 1 | C 10") == "line 14: step 1 (rule 5) does not follow");
+    // ETA (14): (\x. f x) = f, and the same of b0 : bool -> bool
+    assert(check(PRE + "S 1 14 0 0 4 | M 7 o 4 1 | M 8 l x 1 7 | M 9 o 6 8 | M 10 o 9 4 | F 1 | C 10") == "ok");
+    assert(check(PRE + "S 1 14 0 0 3 | F 1 | C 2") == "line 12: step 1 (rule 14) does not follow");
+    // ABS (4): over the variable p, and over b0
+    assert(check(PRE + "S 1 1 0 0 2 | S 2 4 1 0 2 | M 7 l x 1 1 | M 8 o 6 7 | M 9 o 8 7 | F 2 | C 9") == "ok");
+    assert(check(PRE + "S 1 1 0 0 2 | S 2 4 1 0 1 | F 2 | C 2") == "line 13: step 2 (rule 4) does not follow");
+    // INST (10): the replacement, and the variable replaced
+    assert(check(PRE + "M 7 v q 1 | S 1 6 0 0 2 | S 2 10 1 0 2 7 | F 2 | C 7 | H 7") == "ok");
+    assert(check(PRE + "M 7 v q 1 | S 1 6 0 0 2 | S 2 10 1 0 2 1 | F 2 | C 1 | H 1") == "line 14: step 2 (rule 10) does not follow");
+    assert(check(PRE + "M 7 v q 1 | S 1 6 0 0 2 | S 2 10 1 0 1 7 | F 2 | C 2 | H 2") == "line 14: step 2 (rule 10) does not follow");
+    // a definition's body: \x. x, and b0
+    assert(check(PRE + "M 7 l x 1 1 | D 1 I 7 | S 1 11 0 0 1 | M 8 c 1 I 2 | M 9 o 6 8 | M 10 o 9 7 | F 1 | C 10") == "ok");
+    assert(check(PRE + "D 1 I 1 | S 1 11 0 0 1 | F 1 | C 2") == "line 12: definition body is not closed");
+    // the stated conclusion and a stated hypothesis
+    assert(check(PRE + "S 1 6 0 0 2 | F 1 | C 1 | H 2") == "line 14: bad statement");
+    assert(check(PRE + "S 1 6 0 0 2 | F 1 | C 2 | H 1") == "line 15: bad statement");
+}
+
+test "a node with a loose bound variable may exist as a part, and is a term once its binders are around it" {
+    // \x. \y. x is built from `b 1`, then `\y. b 1`, each with a loose index; REFL of the whole
+    // is a step, REFL of either part is not
+    string pre = "T 1 B bool | M 1 b 1 1 | M 2 l y 1 1 | M 3 l x 1 2 | T 2 F 1 1 | T 3 F 1 2 | T 4 F 3 1 | T 5 F 3 4 | M 4 p = 5 | M 5 o 4 3 | M 6 o 5 3 | ";
+    assert(check(pre + "S 1 1 0 0 3 | F 1 | C 6") == "ok");
+    assert(check(pre + "S 1 1 0 0 2 | F 1 | C 6") == "line 12: step 1 (rule 1) does not follow");
+    assert(check(pre + "S 1 1 0 0 1 | F 1 | C 6") == "line 12: step 1 (rule 1) does not follow");
+    // an index beyond every binder stays loose however many binders are put around it
+    assert(check("T 1 B bool | M 1 b 2 1 | M 2 l y 1 1 | M 3 l x 1 2 | S 1 1 0 0 3") == "line 5: step 1 (rule 1) does not follow");
+}
+
+test "a bound variable whose type is not its binder's is refused where the abstraction is read" {
+    // \x:bool. b0 with b0 : bool -> bool (REFL of it used to replay "ok"), and the control
+    assert(check("T 1 B bool | T 2 F 1 1 | M 1 b 0 2 | M 2 l x 1 1 | S 1 1 0 0 2") == "line 4: ill-formed or ill-typed node");
+    assert(check("T 1 B bool | T 2 F 1 1 | M 1 b 0 1 | M 2 l x 1 1 | S 1 1 0 0 2 | T 3 F 2 1 | T 4 F 2 3 | M 3 p = 4 | M 4 o 3 2 | M 5 o 4 2 | F 1 | C 5") == "ok");
+    // under two binders: \x:bool. \y:ind. b1, with b1 given y's type, is refused at the outer
+    // binder, which is the one it belongs to; with x's type it is a term
+    assert(check("T 1 B bool | T 2 B ind | M 1 b 1 2 | M 2 l y 2 1 | M 3 l x 1 2") == "line 5: ill-formed or ill-typed node");
+    assert(check("T 1 B bool | T 2 B ind | M 1 b 1 1 | M 2 l y 2 1 | M 3 l x 1 2 | S 1 1 0 0 3 | T 3 F 2 1 | T 4 F 1 3 | T 5 F 4 1 | T 6 F 4 5 | M 4 p = 6 | M 5 o 4 3 | M 6 o 5 3 | F 1 | C 6") == "ok");
+    // one index at two types in one body (b0 : bool -> bool applied to b0 : bool): a part, but
+    // no binder can take it
+    string two = "T 1 B bool | T 2 F 1 1 | M 1 b 0 2 | M 2 b 0 1 | M 3 o 1 2 | ";
+    assert(check(two + "M 4 l x 1 3") == "line 6: ill-formed or ill-typed node");
+    assert(check(two + "M 4 l x 2 3") == "line 6: ill-formed or ill-typed node");
+}
+
+// The reviewer's second file. Entry 1 is the type `a` with two parameters, entry 2 the type
+// `a|1` with one. The key of a type node was kind|name|entry|arguments, so `(ind, bool)a` of
+// entry 1 and `(bool)a|1` of entry 2 were both 4|a|1|2|1 (ind is node 2, bool node 1) and one
+// node, and rep1, the representation of entry 1, was applied to x : (bool)a|1.
+const string TWO_TYPES = "T 1 V A | T 2 V B | M 1 b 1 1 | M 2 l y 2 1 | M 3 l x 1 2 | S 1 1 0 0 3 | Y 1 a abs1 rep1 1 | M 4 b 0 1 | M 5 l x 1 4 | S 2 1 0 0 5 | Y 2 a|1 abs2 rep2 2 | T 3 B ind | T 4 B bool | T 5 D 1 3 4 | T 6 D 2 4 | M 6 v x 5 | M 7 v x 6 | T 7 F 4 3 | T 8 F 3 7 | T 9 F 5 8 | M 8 r 1 rep1 9 | ";
+
+test "two defined types whose names and arguments spell one key are two types" {
+    string rest = " | S 3 1 0 0 9 | T 10 F 8 4 | T 11 F 8 10 | M 10 p = 11 | M 11 o 10 9 | M 12 o 11 9 | F 3 | C 12";
+    Replay st = replay_new();
+    assert(replay_cert(st, log(TWO_TYPES + "M 9 o 8 7" + rest), "t") == "line 22: ill-formed or ill-typed node");
+    assert(replay_statement(st, "t") == "");
+    // the control: rep1 applied to x : (ind, bool)a, its own type
+    Replay st2 = replay_new();
+    assert(replay_cert(st2, log(TWO_TYPES + "M 9 o 8 6" + rest), "t") == "ok");
+    assert(replay_statement(st2, "t").len() > 0);
+    // and the two variables x, one of each type, are two variables: x = x at one type is not
+    // the statement x = x with the other on one side
+    string eq = "T 10 F 5 4 | T 11 F 5 10 | M 9 p = 11 | M 10 o 9 6 | ";
+    assert(check(TWO_TYPES + eq + "M 11 o 10 6 | S 3 1 0 0 6 | F 3 | C 11") == "ok");
+    assert(check(TWO_TYPES + eq + "M 11 o 10 7 | S 3 1 0 0 6 | F 3 | C 11") == "line 26: ill-formed or ill-typed node");
+}
+
+// What the shared node was worth: a proof of `|- q` for a free boolean q, with every term closed
+// and well typed (110 lines, generated; no loose bound variable is used). Entry 1, `a`, is defined
+// by a predicate true of every boolean; entry 2, `a|1`, by one true of a single value. Entry 2's
+// own type `(P)a|1` had the key of `(ind, P)a` of entry 1 (line 37), so entry 2's constants and
+// theorems were about that type of entry 1: it was in one-to-one correspondence with all the
+// booleans and with a one-element set, hence u = v for any booleans, hence q. It is now rejected
+// where rep2 is given the type `(ind, P)a -> P -> P` (line 46): that is not entry 2's type.
+const string SHARED_NODE_Q = "T 1 B bool | T 2 V A | T 3 V B | T 4 F 3 1 | T 5 F 2 4 | T 6 F 5 1 | T 7 F 5 6 | M 1 p = 7 | M 2 b 2 1 | M 3 l x 3 2 | M 4 l x 2 3 | M 5 o 1 4 | M 6 o 5 4 | M 7 l x 1 6 | M 8 v u 1 | M 9 o 7 8 | S 1 5 0 0 9 | S 2 1 0 0 9 | T 8 F 1 1 | T 9 F 1 8 | M 10 p = 9 | S 3 1 0 0 10 | S 4 3 3 1 | S 5 3 4 2 | S 6 7 5 2 | M 11 l x 3 8 | M 12 l x 2 11 | S 7 1 0 0 12 | S 8 7 6 7 | Y 1 a abs1 rep1 8 | T 10 V P | M 13 b 0 10 | M 14 l x 10 13 | S 9 1 0 0 14 | Y 2 a|1 abs2 rep2 9 | T 11 B ind | T 12 D 1 11 10 | S 10 13 0 0 1 | S 11 9 10 0 A 11 B 10 | S 12 9 8 0 A 11 B 10 | S 13 12 0 0 2 | S 14 13 0 0 2 | T 13 F 10 10 | M 15 v r 13 | T 14 F 12 13 | M 16 r 2 rep2 14 | M 17 v a 12 | M 18 o 16 17 | S 15 10 14 0 15 18 | T 15 F 13 1 | T 16 F 13 15 | M 19 p = 16 | M 20 o 19 14 | M 21 o 20 18 | S 16 1 0 0 21 | S 17 1 0 0 10 | S 18 3 17 15 | S 19 3 18 16 | S 20 7 19 16 | S 21 1 0 0 16 | S 22 3 21 13 | S 23 7 20 22 | T 17 F 13 12 | M 22 a 2 abs2 17 | S 24 1 0 0 22 | S 25 3 24 23 | S 26 2 25 13 | T 18 F 1 12 | M 23 a 1 abs1 18 | M 24 o 23 8 | S 27 10 26 0 17 24 | M 25 v v 1 | M 26 o 23 25 | S 28 10 26 0 17 26 | M 27 o 22 14 | S 29 1 0 0 27 | T 19 F 12 1 | T 20 F 12 19 | M 28 p = 20 | S 30 1 0 0 28 | S 31 3 30 27 | S 32 3 31 29 | S 33 7 32 29 | S 34 2 33 28 | M 29 v r 1 | S 35 10 11 0 29 8 | S 36 10 12 0 8 8 | S 37 7 35 36 | M 30 r 1 rep1 19 | M 31 o 30 24 | S 38 1 0 0 31 | S 39 1 0 0 10 | S 40 3 39 37 | S 41 3 40 38 | S 42 7 41 38 | S 43 1 0 0 30 | S 44 3 43 34 | S 45 2 42 44 | S 46 10 11 0 29 25 | S 47 10 12 0 8 25 | S 48 7 46 47 | S 49 2 45 48 | M 32 v q 1 | M 33 o 10 32 | M 34 o 33 32 | S 50 10 49 0 8 25 34 32 | S 51 1 0 0 32 | S 52 7 50 51 | F 52 | C 32";
+
+test "the proof of |- q through two types that shared a node is rejected" {
+    List<string> l = log(SHARED_NODE_Q);
+    assert(l.len() == 110);
+    assert(l[36] == "T 12 D 1 11 10" && l[45] == "M 16 r 2 rep2 14");
+    Replay st = replay_new();
+    assert(replay_cert(st, l, "q") == "line 46: ill-formed or ill-typed node");
+    assert(replay_statement(st, "q") == "");
+}
+
+test "a number is written in one way" {
+    string good = "T 1 B bool | M 1 v x 1 | S 1 6 0 0 1 | F 1 | C 1 | H 1";
+    assert(check(good) == "ok");
+    assert(check("T 01 B bool | M 1 v x 1 | S 1 6 0 0 1 | F 1 | C 1 | H 1") == "line 1: ill-formed or ill-typed node");
+    assert(check("T 1 B bool | M 01 v x 1 | S 1 6 0 0 1 | F 1 | C 1 | H 1") == "line 2: ill-formed or ill-typed node");
+    assert(check("T 1 B bool | M 1 v x 01 | S 1 6 0 0 1 | F 1 | C 1 | H 1") == "line 2: ill-formed or ill-typed node");
+    assert(check("T 1 B bool | M 1 v x 1 | S 01 6 0 0 1 | F 1 | C 1 | H 1") == "line 3: step out of order");
+    assert(check("T 1 B bool | M 1 v x 1 | S 1 06 0 0 1 | F 1 | C 1 | H 1") == "line 3: step 1 (rule -1) does not follow");
+    assert(check("T 1 B bool | M 1 v x 1 | S 1 6 00 0 1 | F 1 | C 1 | H 1") == "line 3: premise not yet derived");
+    assert(check("T 1 B bool | M 1 v x 1 | S 1 6 0 00 1 | F 1 | C 1 | H 1") == "line 3: premise not yet derived");
+    assert(check("T 1 B bool | M 1 v x 1 | S 1 6 0 0 01 | F 1 | C 1 | H 1") == "line 3: step 1 (rule 6) does not follow");
+    assert(check("T 1 B bool | M 1 v x 1 | S 1 6 0 0 1 | F 01 | C 1 | H 1") == "no final theorem and statement");
+    assert(check("T 1 B bool | M 1 v x 1 | S 1 6 0 0 1 | F 1 | C 01 | H 1") == "line 5: bad statement");
+    assert(check("T 1 B bool | M 1 v x 1 | S 1 6 0 0 1 | F 1 | C 1 | H 01") == "line 6: bad statement");
+    // a name that is digits is a name, not a number
+    assert(check("T 1 B bool | M 1 v 01 1 | S 1 6 0 0 1 | F 1 | C 1 | H 1") == "ok");
+}
+
+test "an empty line is rejected" {
+    List<string> l = log("T 1 B bool | M 1 v x 1 | S 1 6 0 0 1 | F 1 | C 1 | H 1");
+    assert(replay_check(l) == "ok");
+    l.push("");
+    assert(replay_check(l) == "line 7: an empty line");
+    List<string> m = new List<string>();
+    m.push("");
+    assert(replay_check(m) == "line 1: an empty line");
+}
+
+test "a refusal line's text is given back printable" {
+    List<string> l = new List<string>();
+    l.push("! a\tb" + char_str(27) + "[31m" + char_str(127) + char_str(0) + "c" + char_str(200) + char_str(255) + "\\d ~");
+    string r = replay_check(l);
+    assert(r == "line 1: ! a\\x09b\\x1b[31m\\x7f\\x00c\\xc8\\xff\\\\d ~");
+    for (int i = 0; i < r.len(); i += 1) { assert(r.at(i) >= 32 && r.at(i) <= 126); }
+    // a line already printable is given back as it is
+    List<string> m = new List<string>();
+    m.push("! refused: the variable [ x] cannot");
+    assert(replay_check(m) == "line 1: ! refused: the variable [ x] cannot");
+}
+
+// What a later proof gets by name is what was checked under that name, and nothing else.
+test "a checked statement is used by name, with its hypotheses" {
+    Replay st = replay_new();
+    assert(replay_cert(st, log("T 1 B bool | M 1 v p 1 | S 1 6 0 0 1 | F 1 | C 1 | H 1"), "assume_p") == "ok");
+    string by_name = "T 1 B bool | M 1 v p 1 | S 1 16 0 0 assume_p | F 1 | C 1";
+    assert(replay_cert(st, log(by_name + " | H 1"), "again") == "ok");
+    assert(replay_statement(st, "again") == replay_statement(st, "assume_p"));
+    assert(replay_cert(st, log(by_name), "p") == "the final theorem's hypotheses differ from the statement");
+    assert(replay_statement(st, "p") == "");
+    assert(replay_cert(st, log("T 1 B bool | M 1 v p 1 | S 1 16 0 0 never | F 1 | C 1"), "p") == "line 3: step 1 (rule 16) does not follow");
+}
