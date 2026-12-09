@@ -544,6 +544,9 @@ def model_fixed(b):
                 start = m.end() + d.end()
                 toks.append((start, start + mn.end()))
                 pos = start + mn.end()
+                tail = re.sub(rb"/\*.*?\*/", b" ", after[mn.end():]).strip(b" \t")
+                if name == "undef" and tail and not tail.startswith(b"//"):
+                    return None     # nothing after the name in #undef
                 line_start, directive = False, name
                 continue
             if name not in M_DIRECTIVES:
@@ -619,7 +622,7 @@ M_FRAGMENTS = [b"x", b"asm", b"__asm__", b"_Pragma", b"assert", b"INT64_C", b"L"
                b"#include <stdio.h>\n", b"#include \"capstan_rt.h\"\n", b"#include <evil.h>\n", b"#define CAPSTAN_X 1\n", b"#define ", b"#undef CAPSTAN_X\n",
                b"#if ", b"#endif\n", b"#else\n", b"#pragma ", b"#line ", b"#error ", b"include", b"define", b"<stdio.h>", b"\"capstan_rt.h\"",
                b"__has_include", b"defined", b"\xc3\xa9", b"\r", b"->", b"...", b"<<=", b"==", b"u", b"U", b"\"\\\"\"", b"'\\''", b"(x)", b"((x))",
-               b"#if 0\n", b"#error x\n", b"#define CAPSTAN_L [\n", b"#define CAPSTAN_P (\n", b"#define CAPSTAN_P (x)\n", b"#define CAPSTAN_Q )\n"]
+               b"#if 0\n", b"#error x\n", b"#define CAPSTAN_L [\n", b"#define CAPSTAN_P (\n", b"#define CAPSTAN_P (x)\n", b"#define CAPSTAN_Q )\n", b"#undef CAPSTAN_X x\n", b"#undef CAPSTAN_X /* c */\n"]
 
 
 def check_fixed_model(capstanc, work, r, count):
@@ -1029,6 +1032,7 @@ MUST_REFUSE = [
     ("a directive between two brackets", "return \"int b = a[\\n#define CAPSTAN_Z 1\\n[deprecated(\" + c_string(s) + \")]] 0];\\n\";"),
     ("a macro that stands for '['", "return \"#define CAPSTAN_L [\\nCAPSTAN_L CAPSTAN_L deprecated(\" + c_string(s) + \")]] int b;\\n\";"),
     ("a macro that opens a parenthesis", "return \"#define CAPSTAN_O \\\"r\\\" (0), \\\"r\\\" (0 + f (\\nasm (\\\"nop\\\" : : CAPSTAN_O ) ), \" + c_string(s) + \" (0));\\n\";"),
+    ("tokens after #undef", "return \"#undef CAPSTAN_A __asm__ (\\n\" + s2;"),
     ("a macro that closes a parenthesis", "return \"#define CAPSTAN_C )\\nint a = (\" + c_digits(1) + \" CAPSTAN_C;\\n\";"),
 ]
 MUST_REFUSE_CONST = "CSource f(const string p) { return p + c_digits(17); }"

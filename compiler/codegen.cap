@@ -698,8 +698,12 @@ CSource gen_call(Gen g, Node e) {
             parts.push("__auto_type " + arg + " = " + gen_expr(g, e.kids[j]) + "; ");
             args.push(arg);
         }
-        CSource lt = fresh(g);
-        parts.push("CapList * " + lt + " = cap_list_new(); ");
+        // The name is made in the join, so that the checker sees a constructor result beside
+        // '*' and the declaration is written "CapList *_tN" as before round 7.
+        g.tmp += 1;
+        int lt_n = g.tmp;
+        parts.push("CapList *" + c_ident("_t", int_to_str(lt_n)) + " = cap_list_new(); ");
+        CSource lt = c_ident("_t", int_to_str(lt_n));
         for (int k = 0; k < args.len(); k += 1) {
             parts.push("cap_list_push(" + lt + ", cap_vp(" + args[k] + ")); ");
         }

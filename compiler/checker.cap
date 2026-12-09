@@ -589,8 +589,8 @@ bool tokens_apart(Checker c, Node e, int kind) {
 //                (<: :> <% %> %: %:%:), no '::' '.*' '->*' '<=>', no '#' or '##' in code;
 //   blank        a space, a tab, a line feed, a whole comment;
 //   directive    a line that begins with '#', whole with its line break: #include of a listed
-//                header, #define of an object-like macro, #undef, #if #ifdef #ifndef #elif
-//                #else #endif #error, and "#line " completed by the emitter's two forms.
+//                header, #define of an object-like macro, #undef of one and nothing after
+//                it, #error, and "#line " completed by the emitter's two forms.
 const int CE_SEP = 1;     // a blank or a closed punctuator: nothing runs into it
 const int CE_WORD = 2;    // fixed text: an identifier, a number, a literal, a '#'
 const int CE_OPEN = 4;    // not known: whatever a CSource value holds
@@ -737,7 +737,7 @@ int c_tok_class(List<int> b, int kind, int from, int to, bool right) {
 //     CAPSTAN_, c_prefix_fault; nor is a keyword or a macro of the listed headers); its body
 //     holds no tabled or reserved name, no '[' or ']', and closes every parenthesis it opens,
 //     so that no use of it opens an attribute or moves the parentheses the text shows. #undef
-//     takes a name of the same shape. A function-like macro is refused: its body would have to
+//     takes a name of the same shape and nothing after it. A function-like macro is refused: its body would have to
 //     be read at every use, in every piece. #error is the one other directive: the conditionals
 //     (#if, #ifdef ...) leave out lines the rules here read as code. "#line " ends its piece,
 //     and the join completes it (c_mark_intc). A directive's tokens are not code: the rules
@@ -776,7 +776,7 @@ CLit c_lex(string s) {
     if (f == "" && splice) { f = "ends with a backslash, which would join the next line to this one, and so two tokens that the text around them keeps apart"; }
     int i = 0;
     bool ls = true;             // only blanks and comments since the last line break (or the start)
-    int dir = 0;                // on a directive's line: 1 its tokens are read as code, 2 a macro's body
+    int dir = 0;                // on a directive's line: 1 its tokens are read as code, 2 a macro's body, 3 after #undef's name
     int pk = 0;                 // the code token before (not a directive's): its kind and where it stands
     int pa = 0;
     int pz = 0;
@@ -935,6 +935,7 @@ CLit c_lex(string s) {
                         i = dk;
                         dir = 1;
                         if (dn == "define") { dir = 2; }
+                        if (dn == "undef") { dir = 3; }
                     }
                 } else if (dn == "error") {
                     i = dj;
@@ -1001,6 +1002,7 @@ CLit c_lex(string s) {
             if (close2 == 39) { kind = CT_CHR; }
             i = sj;
         }
+        if (f == "" && dir == 3) { f = "holds a token after the name in #undef; the line is #undef and the name, and nothing else"; }
         if (f != "") { continue; }
         r.toks.push(kind);
         r.toks.push(a);
