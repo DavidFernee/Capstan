@@ -1,0 +1,21 @@
+// expect: it reaches an assignment to a field or element
+// spec: auth.policy decl.sensitive
+// The rule follows calls: a policy may call only functions and methods that are themselves free
+// of effects, so the write cannot be moved into a helper or a method.
+sensitive struct Rec {
+    int owner;
+    string diagnosis;
+}
+struct Sink {
+    string out;
+    void keep(string s) { self.out = s; }
+}
+bool note(Rec r, Sink s) {
+    s.keep(r.diagnosis);
+    return false;
+}
+policy Peek(Rec r, Sink s) { return note(r, s) && r.owner < 0; }
+test "Peek never grants" { assert_denied Peek(new Rec{owner: 1, diagnosis: "d"}, new Sink{out: ""}); }
+int main() {
+    return 0;
+}

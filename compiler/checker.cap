@@ -5667,6 +5667,7 @@ void check_concrete(Checker c, List<Node> decls, bool need_main) {
     if (error_count(c.ctx) == 0) { check_password_flow(c, decls); }
     if (error_count(c.ctx) == 0) { check_linear(c, decls); }
     check_lock_order(c, decls);
+    check_policy_effects(c, decls);
     check_routes(c, decls);
     check_access(c, decls);
     if (error_count(c.ctx) == 0) { check_labels(c, decls); }
@@ -6653,6 +6654,25 @@ string rt_effect_node(Checker c, Node n, Map<int> seen) {
         if (r != "") { return r; }
     }
     return "";
+}
+
+// A policy decides; it does not act. `authorize P(...)` runs P's body before any grant exists,
+// and runs it again at each protected call, so whatever P does happens without authorisation
+// and whatever the answer: a policy that wrote to one of its arguments, printed a field of a
+// sensitive struct or copied it into another argument would do so while denying. So every
+// policy, not only a route's, must meet the loader rule above through every function, method
+// and policy it reaches: reading builtins and pure computation only, no assignment to a field
+// or element, no collection method that changes the collection, no protected function. All a
+// policy can hand back is its bool. Locals may be assigned.
+void check_policy_effects(Checker c, List<Node> decls) {
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node p = decls[i];
+        if (p.k != N_POLICY || p.kids.len() <= p.n) { continue; }
+        string eff = rt_effect_node(c, p.kids[p.n], new Map<int>());
+        if (eff != "") {
+            error_at(c.ctx, p, "CWE-862", "policy '" + p.s + "' is evaluated before any grant exists, so it must decide without acting on the world or changing state, but it reaches " + eff);
+        }
+    }
 }
 
 // ---- protected by default at the boundary (docs/architecture/PROTECTED-BY-DEFAULT.md) ---------
