@@ -420,3 +420,6 @@ None of these theorems is in the key-theorem manifest
 5. **Composition with theorems 4 to 6**, which are stated from `cap_sem` to x86-64: either a
    CCAM-to-x86-64 theorem that replaces them (D3's end state), or the statement that the two
    routes from `cap_sem` agree.
+   Not started: the native code's shape is about to change, so
+   [CCAM-X86-THEOREM-PLAN.md](CCAM-X86-THEOREM-PLAN.md) proposes what the CCAM-to-x86-64 theorem
+   should state and what it needs first. It is a proposal for the owner, with no proof behind it.
