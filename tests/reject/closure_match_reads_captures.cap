@@ -1,0 +1,17 @@
+// expect: a function value can only be called
+// spec: decl.closure stmt.match
+// A function value is not an enum a program can open: matching on it would read what the
+// closure captured (here another file's private Key) and, through a struct, change it.
+import "closures/bank.cap";
+int main() {
+    fn(int) -> bool c = checker(424242);
+    match (c) {
+        case Closure2(k) {
+            println(int_to_str(k.bits));
+            k.set(1);
+        }
+        else {}
+    }
+    if (c(1)) { println("accepted"); }
+    return 0;
+}

@@ -57,11 +57,12 @@ void push_scope(Checker c) {
 }
 
 // Leaving a scope reports locals that were declared but never read (CWE-563).
+// A local the compiler made (`$try_ok1`) is not the program's to use.
 void pop_scope(Checker c) {
     int top = c.depth - 1;
     List<string> names = c.decl_at[top].keys();
     for (int i = 0; i < names.len(); i += 1) {
-        if (!c.used[top].has(names[i]) && names[i].at(0) != '_') {
+        if (!c.used[top].has(names[i]) && names[i].at(0) != '_' && names[i].at(0) != '$') {
             if (let at = c.decl_at[top].get(names[i])) {
                 warn_at(c.ctx, at, "CWE-563", "'" + names[i] + "' is never used; remove it, or name it _" + names[i] + " if that is intended");
             }
@@ -768,11 +769,15 @@ void html_feed(HtmlScan h, int ch) {
 
 // String literals are kept escaped for C: decode them to the bytes they stand for.
 string html_literal(string s) {
-    string out = "";
+    // Whole runs between escapes, joined once: appending byte by byte took time quadratic in
+    // the literal's length (see lex_string in lexer.cap).
+    List<string> parts = new List<string>();
+    int run = 0;
     int i = 0;
     while (i < s.len()) {
         int ch = s.at(i);
         if (ch == '\\' && i + 1 < s.len()) {
+            if (i > run) { parts.push(s.slice(run, i)); }
             int nx = s.at(i + 1);
             if (nx >= '0' && nx <= '7') {
                 int v = 0;
@@ -781,7 +786,7 @@ string html_literal(string s) {
                     v = v * 8 + (s.at(j) - '0');
                     j += 1;
                 }
-                out = out + char_str(v & 255);
+                parts.push(char_str(v & 255));
                 i = j;
             } else {
                 int dec = nx;
@@ -790,15 +795,16 @@ string html_literal(string s) {
                 if (nx == 'r') { dec = 13; }
                 if (nx == 'f') { dec = 12; }
                 if (nx == '0') { dec = 0; }
-                out = out + char_str(dec);
+                parts.push(char_str(dec));
                 i += 2;
             }
+            run = i;
         } else {
-            out = out + s.slice(i, i + 1);
             i += 1;
         }
     }
-    return out;
+    if (s.len() > run) { parts.push(s.slice(run, s.len())); }
+    return join(parts, "");
 }
 
 void html_feed_text(HtmlScan h, string text) {
@@ -1727,6 +1733,8 @@ Type check_binary(Checker c, Node e) {
     if ((op == "==" || op == "!=") && a.k == TY_ENUM) {
         if (!type_eq(a, b)) {
             error_at(c.ctx, e, "", "cannot compare " + type_str(a) + " with " + type_str(b));
+        } else if (is_fn_enum(a.name)) {
+            error_at(c.ctx, e, "CAP-CLOSURE", "function values cannot be compared with '" + op + "'; a function value can only be called");
         } else if (!simple_enum(c, a.name)) {
             error_at(c.ctx, e, "", "enum " + a.name + " carries values, so it cannot be compared with '" + op + "'; use match");
         }
@@ -3221,6 +3229,14 @@ void check_match(Checker c, Node s) {
         return;
     }
     if (let en = c.enums.get(mt.name)) {
+        // A function value is the enum its closures were lowered to (see "closures" below). Only
+        // the generated dispatcher may open it: a match written in a program would read, or
+        // through a struct change, what a closure captured.
+        bool fn_value = is_fn_enum(mt.name);
+        if (fn_value && s.s != "apply$") {
+            error_at(c.ctx, s, "CAP-CLOSURE", "match needs an enum value, found " + mt.name + "; a function value can only be called");
+            return;
+        }
         Map<int> seen = new Map<int>();
         bool has_else = false;
         List<string> names = new List<string>();
@@ -3259,7 +3275,7 @@ void check_match(Checker c, Node s) {
         }
         List<string> missing = new List<string>();
         for (int m = 0; m < en.kids.len(); m += 1) {
-            if (!seen.has(en.kids[m].s)) { missing.push(en.kids[m].s); }
+            if (!seen.has(en.kids[m].s) && !(fn_value && en.kids[m].s == "Never$")) { missing.push(en.kids[m].s); }
         }
         if (missing.len() > 0 && !has_else) {
             error_at(c.ctx, s, "CWE-478", "match on " + mt.name + " does not handle " + join(missing, ", ") + "; add those cases or an else branch");
@@ -3283,7 +3299,8 @@ bool always_returns(Node s) {
     }
     if (s.k == N_WHILE && s.kids[0].k == N_BOOL && s.kids[0].n == 1) { return !breaks_out(s.kids[1]); }
     if (s.k == N_EXPR && s.kids[0].k == N_CALL && s.kids[0].s == "exit") { return true; }
-    if (s.k == N_MATCH && s.n == 1 && s.kids.len() > 1) {
+    // (A dispatcher for a function type with no closures has no cases: it stops with CWE-617.)
+    if (s.k == N_MATCH && s.n == 1 && (s.kids.len() > 1 || s.s == "apply$")) {
         for (int i = 1; i < s.kids.len(); i += 1) {
             Node cs = s.kids[i];
             if (!always_returns(cs.kids[cs.kids.len() - 1])) { return false; }
@@ -3522,6 +3539,34 @@ void check_fn(Checker c, Node f) {
     }
 }
 
+// ---- generated names ---------------------------------------------------------------
+// Every declaration the compiler makes after parsing has '$' in its name. An instance of a
+// generic is its name and its type arguments joined by '$' (`Box$int`, `first$string`,
+// `Pair$int$List$string`): each generic takes a fixed number of arguments, so the spelling
+// determines the instance. Everything else starts with '$': impl methods
+// (`$impl$Show$for$int__show`), function-type enums, closures' functions and dispatchers
+// (`$fn$int$to$int`, with variants `Closure$1` and `Never$`; `$closure$1`;
+// `$apply$fn$int$to$int`), the placeholders generics are checked with (`$type$T`) and the
+// locals of a rewritten `?` (`$try1`). The lexer accepts no '$' in an identifier, so no program
+// can name, call, construct, match on or collide with any of them: what a program can reach is
+// exactly what it declared, under the visibility rules below, which see every name a program
+// can write. The one made-up name without '$' is a method's function, `Struct__method`, which
+// the parser makes from a declaration the program wrote: it is in the visibility table and
+// may be called by that name. Diagnostics show the display form (`Box<int>`,
+// `fn(int) -> int`); the C backend spells these names with cn() in codegen.cap.
+
+bool is_generated_name(string name) {
+    for (int i = 0; i < name.len(); i += 1) {
+        if (name.at(i) == '$') { return true; }
+    }
+    return false;
+}
+
+// The enum a function type was lowered to.
+bool is_fn_enum(string name) {
+    return name.len() > 4 && name.slice(0, 4) == "$fn$";
+}
+
 // ---- module visibility (V0.5-DESIGN.md section 6) ---------------------------------
 // Each source file is a module. A top-level declaration (struct, enum, interface, function,
 // constant, policy) is private to its file unless marked `export`; `private` may be written to
@@ -3625,6 +3670,86 @@ void vis_exposure(Ctx ctx, Map<Node> named, Node d) {
     }
 }
 
+// A program has one namespace for its top-level names: struct, enum, interface, function,
+// constant and policy names, generic or not, exported or private, in every file. `private` limits
+// who may refer to a name; it does not let another file declare the name again. So a second
+// declaration of a name is refused wherever it is and whatever it is, here, before anything
+// looks a name up. monomorphise() would otherwise keep the last of two generics while the
+// visibility table below keeps the first, so that a call checked against an exported generic
+// ran another file's private one of the same name; and for two concrete declarations the
+// visibility check would speak first and call the caller's own function private to the other
+// file. register() and monomorphise() still refuse the duplicates they see.
+void check_unique_names(Ctx ctx, List<Node> decls) {
+    Map<Node> first = new Map<Node>();
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node d = decls[i];
+        bool named_decl = d.k == N_STRUCT || d.k == N_ENUM || d.k == N_FN || d.k == N_CONST || d.k == N_POLICY || d.k == N_INTERFACE;
+        if (!named_decl || d.s == "") { continue; }
+        if (let e = first.get(d.s)) {
+            string where = "";
+            if (e.file >= 0 && e.file < ctx.files.len()) { where = " (the other declaration is at " + ctx.files[e.file] + ":" + int_to_str(e.line) + ")"; }
+            error_at(ctx, d, "", "'" + d.s + "' is declared more than once" + where + "; top-level names are unique across the whole program, private ones included");
+        } else {
+            first.set(d.s, d);
+        }
+    }
+}
+
+// ---- builtin type names are reserved ------------------------------------------------
+// A struct, enum, interface or type parameter named like a builtin type (`string`, `List`,
+// `Html`, `LogText`, `Grant`, ...) could never be used (the parser reads the name as the builtin)
+// and, worse, its generated names would be spelled like the builtin's: `Opt?` beside `int?`
+// made two function types share one enum. The list is not typed here: it is every word that
+// type_str() or mangle() gives a builtin type kind, asked of those two tables for each kind, plus
+// the host type names, so a text type added to them is reserved from the day it is added. The
+// only words written out are the ones those tables do not hold: `Url` (a named form of Html),
+// and `fn` and `to`, which fn_sig_name() writes into a function type's name.
+string leading_word(string s) {
+    int i = 0;
+    while (i < s.len() && display_ident_byte(s.at(i)) && s.at(i) != '$') { i += 1; }
+    return s.slice(0, i);
+}
+
+const int MAX_TYPE_KIND = 64;
+
+Map<int> builtin_type_names() {
+    Map<int> out = new Map<int>();
+    for (int k = 1; k < MAX_TYPE_KIND; k += 1) {
+        if (k == TY_STRUCT || k == TY_ENUM || k == TY_HOST) { continue; }   // named by the program or below
+        Type t = mk_named(k, "");
+        t.args.push(mk_named(TY_STRUCT, ""));
+        string shown = leading_word(type_str(t));
+        if (shown != "") { out.set(shown, 1); }
+        string spelled = leading_word(mangle(t));
+        if (spelled != "") { out.set(spelled, 1); }
+    }
+    out.set("Url", 1);
+    out.set("fn", 1);
+    out.set("to", 1);
+    return out;
+}
+
+void reserve_type_name(Ctx ctx, Map<int> reserved, Node at, string name, string what) {
+    if (reserved.has(name) || is_host_type_name(name)) {
+        error_at(ctx, at, "CWE-694", "'" + name + "' is a builtin type name and cannot name " + what + "; choose another name");
+    }
+}
+
+void check_reserved_type_names(Ctx ctx, List<Node> decls) {
+    Map<int> reserved = builtin_type_names();
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node d = decls[i];
+        if (d.k == N_STRUCT) { reserve_type_name(ctx, reserved, d, d.s, "a struct"); }
+        if (d.k == N_ENUM) { reserve_type_name(ctx, reserved, d, d.s, "an enum"); }
+        if (d.k == N_INTERFACE) { reserve_type_name(ctx, reserved, d, d.s, "an interface"); }
+        if (d.k == N_STRUCT || d.k == N_ENUM || d.k == N_FN || d.k == N_INTERFACE) {
+            for (int a = 0; a < d.kids.len(); a += 1) {
+                if (d.kids[a].k == N_TYPEARG) { reserve_type_name(ctx, reserved, d.kids[a], d.kids[a].s, "a type parameter"); }
+            }
+        }
+    }
+}
+
 void check_visibility(Ctx ctx, List<Node> decls) {
     Map<Node> named = new Map<Node>();
     for (int i = 0; i < decls.len(); i += 1) {
@@ -3640,8 +3765,9 @@ void check_visibility(Ctx ctx, List<Node> decls) {
 
 // ---- generics: monomorphisation -------------------------------------------------
 // Generic structs and functions are instantiated, before any other check, into ordinary
-// declarations named after their type arguments: `Box<int>` becomes struct `Box__int`, its
-// method `get` becomes `Box__int__get`, `first<string>` becomes `first__string`. Everything after
+// declarations named after their type arguments: `Box<int>` becomes struct `Box$int`, its
+// method `get` becomes `Box$int__get`, `first<string>` becomes `first$string` (names no program
+// can write: see "generated names" above). Everything after
 // this pass (every security check, both backends, the language server) sees only concrete
 // declarations, so each instance is checked exactly as if it had been written out by hand.
 // Limits: type arguments are explicit at calls (no inference yet); a generic declaration that is
@@ -3666,11 +3792,13 @@ export struct Mono {
     Map<string> display;         // instance name -> how diagnostics write it (`Box<int>`, `Box<int>.get`)
     Map<int> temp;               // placeholder types and instances made from them: checked, then dropped
     Map<Node> ifaces;            // interface name -> declaration
-    Map<int> impls;              // impl key (impl__I__A__for__X) -> 1
+    Map<int> impls;              // impl key ($impl$I$A$for$X) -> 1
     int try_count;               // fresh names for rewritten `?`
     int closure_count;           // fresh names for closures
     Map<List<Type>> fn_sigs;     // function-type enum name -> parameter types, then result
     Map<List<Node>> fn_variants; // function-type enum name -> one variant per closure
+    Map<string> fn_keys;         // function-type enum name -> structural key of its types
+    Map<int> fn_clash;           // name clashes between function types already reported
     bool in_temp;                // rewriting a declaration that is checked, then dropped
     List<Node> out;
     List<Node> work;             // instances still to rewrite
@@ -3711,13 +3839,18 @@ string mangle(Type t) {
     if (t.k == TY_STR) { return "string"; }
     if (t.k == TY_TAINT) { return "Tainted"; }
     if (t.k == TY_SECRET) { return "Secret"; }
-    if (t.k == TY_HTML) { return "Html"; }
+    // Html<Flow>, Html<Phrasing> and Url are different types, so they are spelled differently.
+    if (t.k == TY_HTML) {
+        if (t.name == "") { return "Html"; }
+        if (t.name == "Url") { return "Url"; }
+        return "Html$" + t.name;
+    }
     if (t.k == TY_LOG) { return "LogText"; }
     if (t.k == TY_CSV) { return "CsvText"; }
-    if (t.k == TY_LIST && t.args.len() == 1) { return "List__" + mangle(t.args[0]); }
-    if (t.k == TY_MAP && t.args.len() == 1) { return "Map__" + mangle(t.args[0]); }
-    if (t.k == TY_OPT && t.args.len() == 1) { return "Opt__" + mangle(t.args[0]); }
-    if (t.k == TY_GRANT) { return "Grant__" + t.name; }
+    if (t.k == TY_LIST && t.args.len() == 1) { return "List$" + mangle(t.args[0]); }
+    if (t.k == TY_MAP && t.args.len() == 1) { return "Map$" + mangle(t.args[0]); }
+    if (t.k == TY_OPT && t.args.len() == 1) { return "Opt$" + mangle(t.args[0]); }
+    if (t.k == TY_GRANT) { return "Grant$" + t.name; }
     return t.name;
 }
 
@@ -3782,7 +3915,7 @@ string generic_display(string name, List<Type> args) {
 
 string instance_name(string name, List<Type> args) {
     string out = name;
-    for (int i = 0; i < args.len(); i += 1) { out = out + "__" + mangle(args[i]); }
+    for (int i = 0; i < args.len(); i += 1) { out = out + "$" + mangle(args[i]); }
     return out;
 }
 
@@ -3837,7 +3970,7 @@ bool mentions_placeholder(Mono m, Type t) {
 // with no fields, so the body can store, pass, return and collect it but nothing else (no
 // arithmetic, comparison, printing, fields or construction).
 Type placeholder_type(Mono m, Node at, string name) {
-    string pname = "TypeParam__" + name;
+    string pname = "$type$" + name;
     if (!m.temp.has(pname)) {
         if (m.concrete.has(pname)) {
             error_at(m.ctx, at, "CAP-GENERIC", "'" + pname + "' is reserved for checking generics; rename that declaration");
@@ -3881,7 +4014,7 @@ string instantiate_struct(Mono m, Node at, string name, List<Type> args) {
             m.inst_generic.set(inst, name);
             m.inst_args.set(inst, args);
             m.display.set(inst, generic_display(name, args));
-            // Its methods: Box__get becomes Box__int__get.
+            // Its methods: Box__get becomes Box$int__get.
             List<string> fnames = m.gfns.keys();
             for (int i = 0; i < fnames.len(); i += 1) {
                 Node f = d;
@@ -3929,7 +4062,7 @@ string instantiate_fn(Mono m, Node at, string name, List<Type> args) {
 void mono_type(Mono m, Node at, Type t) {
     for (int i = 0; i < t.args.len(); i += 1) { mono_type(m, at, t.args[i]); }
     if (t.k == TY_STRUCT && t.name == "fn" && t.args.len() > 0) {
-        t.name = fn_type_name(m, t);
+        t.name = fn_type_name(m, at, t);
         t.args = new List<Type>();
         return;
     }
@@ -4002,7 +4135,7 @@ void mono_node(Mono m, Node n, int depth) {
 
 // ---- generics: interfaces, impls and constraints (V0.5-DESIGN.md section 3) -------
 // `interface I<T> { R m(T self, ...); }` declares method signatures; `impl I<A> for X { ... }`
-// supplies them for one type, as ordinary functions named `impl__I__A__for__X__m`; a type
+// supplies them for one type, as ordinary functions named `$impl$I$A$for$X__m`; a type
 // parameter may be constrained, `T: I<T>`. In a generic body, `x.m(...)` on a value of a
 // constrained type parameter is the only way to reach an interface method: it becomes a call
 // that each instance resolves to the one impl for its type, a direct call with no runtime
@@ -4012,9 +4145,9 @@ void mono_node(Mono m, Node n, int depth) {
 // placeholder for a constrained T gets stub implementations (dropped with the placeholder).
 
 string impl_key(Mono m, string iface, List<Type> iargs, Type for_type) {
-    string out = "impl__" + iface;
-    for (int i = 0; i < iargs.len(); i += 1) { out = out + "__" + mangle(canon_type(m, iargs[i])); }
-    return out + "__for__" + mangle(canon_type(m, for_type));
+    string out = "$impl$" + iface;
+    for (int i = 0; i < iargs.len(); i += 1) { out = out + "$" + mangle(canon_type(m, iargs[i])); }
+    return out + "$for$" + mangle(canon_type(m, for_type));
 }
 
 string iface_display(string iface, List<Type> iargs) {
@@ -4455,7 +4588,7 @@ bool desugar_try(Mono m, MonoEnv env, Node b, int i) {
     if (rd.kids.len() < 2) { return true; }
     m.try_count += 1;
     string suffix = int_to_str(m.try_count);
-    string tmp = "_try" + suffix;
+    string tmp = "$try" + suffix;
     Node decl = mk_node(N_DECL, tr.file, tr.line);
     decl.s = tmp;
     decl.ty = copy_type(opty);
@@ -4464,11 +4597,11 @@ bool desugar_try(Mono m, MonoEnv env, Node b, int i) {
     Node mv = mk_node(N_VAR, tr.file, tr.line);
     mv.s = tmp;
     mt.kids.push(mv);
-    // case Err(_try_errN) { return Ret.Err(_try_errN); }
+    // case Err($try_errN) { return Ret.Err($try_errN); }
     Node ce = mk_node(N_CASE, tr.file, tr.line);
     ce.s = "Err";
     Node pe = mk_node(N_PARAM, tr.file, tr.line);
-    pe.s = "_try_err" + suffix;
+    pe.s = "$try_err" + suffix;
     ce.kids.push(pe);
     Node eb = mk_node(N_BLOCK, tr.file, tr.line);
     Node ret = mk_node(N_RETURN, tr.file, tr.line);
@@ -4483,11 +4616,11 @@ bool desugar_try(Mono m, MonoEnv env, Node b, int i) {
     ret.kids.push(ctor);
     eb.kids.push(ret);
     ce.kids.push(eb);
-    // case Ok(_try_okN) { statement with _try_okN in place of e?; rest of the block }
+    // case Ok($try_okN) { statement with $try_okN in place of e?; rest of the block }
     Node co = mk_node(N_CASE, tr.file, tr.line);
     co.s = "Ok";
     Node po = mk_node(N_PARAM, tr.file, tr.line);
-    po.s = "_try_ok" + suffix;
+    po.s = "$try_ok" + suffix;
     co.kids.push(po);
     Node ob = mk_node(N_BLOCK, tr.file, tr.line);
     Node okv = mk_node(N_VAR, tr.file, tr.line);
@@ -4511,26 +4644,45 @@ bool desugar_try(Mono m, MonoEnv env, Node b, int i) {
 }
 
 // ---- closures (V0.5-DESIGN.md section 7), by defunctionalisation -------------------
-// A function type `fn(P...) -> R` becomes a generated enum `Fn__P__to__R` whose variants are the
-// closures of that type in the program (plus `Never`, never built), each carrying its captured
+// A function type `fn(P...) -> R` becomes a generated enum `$fn$P$to$R` whose variants are the
+// closures of that type in the program (plus `Never$`, never built), each carrying its captured
 // values. A closure literal becomes an ordinary function taking its captures, then its
 // parameters, and the literal itself becomes a value of that variant. A call through a local of
-// function type becomes a call to the generated `apply__Fn__P__to__R`, which matches on the
+// function type becomes a call to the generated `$apply$fn$P$to$R`, which matches on the
 // variant and calls its function. No code pointers: both backends, the collector and every rule
 // (grants cannot be stored in enum values, so they cannot be captured; Tainted and Secret keep
 // their types) apply unchanged. Captures are by value: assigning to one inside the closure is
 // an error. The whole program is known, so the set of variants is complete.
 
 string fn_sig_name(Mono m, List<Type> args) {
-    string out = "Fn";
-    for (int i = 0; i + 1 < args.len(); i += 1) { out = out + "__" + mangle(canon_type(m, args[i])); }
-    return out + "__to__" + mangle(canon_type(m, args[args.len() - 1]));
+    string out = "$fn";
+    for (int i = 0; i + 1 < args.len(); i += 1) { out = out + "$" + mangle(canon_type(m, args[i])); }
+    return out + "$to$" + mangle(canon_type(m, args[args.len() - 1]));
 }
 
 // Record (once) the signature of a function type and return its enum name.
-string fn_type_name(Mono m, Type t) {
+// The name is made of the parameter and result types' spellings, and two different function
+// types must never share one (a closure of one would be a value of the other). So the name is
+// claimed with the structural key of its types, as claim_instance() does for a generic's
+// instances, and a different function type that would be spelled the same is refused.
+string fn_type_name(Mono m, Node at, Type t) {
     string name = fn_sig_name(m, t.args);
+    string key = "";
+    for (int q = 0; q < t.args.len(); q += 1) { key = key + type_key(canon_type(m, t.args[q])) + ";"; }
+    if (let prev = m.fn_keys.get(name)) {
+        if (prev != key && !m.fn_clash.has(name + " " + key)) {
+            m.fn_clash.set(name + " " + key, 1);
+            string mine = "fn(";
+            for (int w = 0; w + 1 < t.args.len(); w += 1) {
+                if (w > 0) { mine = mine + ", "; }
+                mine = mine + type_str(t.args[w]);
+            }
+            mine = mine + ") -> " + type_str(t.args[t.args.len() - 1]);
+            error_at(m.ctx, at, "CAP-CLOSURE", "the function type " + mine + " would be named like another function type; rename one of the types");
+        }
+    }
     if (!m.fn_sigs.has(name)) {
+        m.fn_keys.set(name, key);
         List<Type> sig = new List<Type>();
         for (int i = 0; i < t.args.len(); i += 1) { sig.push(canon_type(m, t.args[i])); }
         m.fn_sigs.set(name, sig);
@@ -4541,13 +4693,14 @@ string fn_type_name(Mono m, Type t) {
             shown = shown + type_str(t.args[j]);
         }
         m.display.set(name, shown + ") -> " + type_str(t.args[t.args.len() - 1]));
+        m.display.set("$apply" + name, "a call through " + shown + ") -> " + type_str(t.args[t.args.len() - 1]));
         bool temp = false;
         for (int k = 0; k < sig.len(); k += 1) {
             if (mentions_placeholder(m, sig[k])) { temp = true; }
         }
         if (temp) {
             m.temp.set(name, 1);
-            m.temp.set("apply__" + name, 1);
+            m.temp.set("$apply" + name, 1);
         }
     }
     return name;
@@ -4600,7 +4753,7 @@ Type? mono_closure(Mono m, MonoEnv env, Node e, Type? expected) {
     }
     Type ft = mk_named(TY_STRUCT, "fn");
     for (int s = 0; s < sig.len(); s += 1) { ft.args.push(sig[s]); }
-    string sname = fn_type_name(m, ft);
+    string sname = fn_type_name(m, e, ft);
     // Captures: names the body uses that are locals here and are not declared in the closure.
     Node body = e.kids[e.kids.len() - 1];
     Map<int> used = new Map<int>();
@@ -4638,7 +4791,7 @@ Type? mono_closure(Mono m, MonoEnv env, Node e, Type? expected) {
     // The closure's function: captures first, then the parameters.
     Node fn = mk_node(N_FN, e.file, e.line);
     fn.col = e.col;
-    fn.s = "closure__" + id;
+    fn.s = "$closure$" + id;
     fn.ty = copy_type(sig[sig.len() - 1]);
     for (int c = 0; c < cap_names.len(); c += 1) {
         Node cp = mk_node(N_PARAM, e.file, e.line);
@@ -4657,7 +4810,7 @@ Type? mono_closure(Mono m, MonoEnv env, Node e, Type? expected) {
     if (temp) { m.temp.set(fn.s, 1); }
     // Its variant.
     Node variant = mk_node(N_VARIANT, e.file, e.line);
-    variant.s = "Closure" + id;
+    variant.s = "Closure$" + id;
     variant.s3 = fn.s;
     variant.n = 0;
     if (temp) { variant.n = 1; }
@@ -4703,7 +4856,7 @@ void emit_fn_types(Mono m) {
         Node en = mk_node(N_ENUM, 0, 1);
         en.s = name;
         Node never = mk_node(N_VARIANT, 0, 1);
-        never.s = "Never";
+        never.s = "Never$";
         en.kids.push(never);
         for (int pass = 0; pass < 2; pass += 1) {
             for (int v = 0; v < vs.len(); v += 1) {
@@ -4711,9 +4864,13 @@ void emit_fn_types(Mono m) {
             }
         }
         m.out.push(en);
-        // R apply__Fn(Fn f, P a0, ...) { match (f) { case Never { <self-call> } case ClosureN(c...) { closure__N(c..., a...) } } }
+        // R $apply$fn..(Fn f, P a0, ...) { match (f) { case Closure$N(c...) { $closure$N(c..., a...) } ... } }
+        // The match is marked as the dispatcher's own (check_match refuses any other match on a
+        // function value) and has no case for Never$: no code can build that value, and if one
+        // ever arrived both backends stop with CWE-617 at the end of the match, at every
+        // optimisation level.
         Node ap = mk_node(N_FN, 0, 1);
-        ap.s = "apply__" + name;
+        ap.s = "$apply" + name;
         Type rt = sig[sig.len() - 1];
         ap.ty = copy_type(rt);
         Node fp = mk_node(N_PARAM, 0, 1);
@@ -4729,6 +4886,7 @@ void emit_fn_types(Mono m) {
         ap.n = sig.len();
         Node body = mk_node(N_BLOCK, 0, 1);
         Node mt = mk_node(N_MATCH, 0, 1);
+        mt.s = "apply$";
         Node fv = mk_node(N_VAR, 0, 1);
         fv.s = "f";
         mt.kids.push(fv);
@@ -4754,18 +4912,6 @@ void emit_fn_types(Mono m) {
             cs.kids.push(fn_arm(call, rt));
             mt.kids.push(cs);
         }
-        // Never is never built; its arm calls apply again so it needs no value of R.
-        Node ns = mk_node(N_CASE, 0, 1);
-        ns.s = "Never";
-        Node self_call = mk_node(N_CALL, 0, 1);
-        self_call.s = ap.s;
-        for (int a3 = 0; a3 < sig.len(); a3 += 1) {
-            Node sv = mk_node(N_VAR, 0, 1);
-            sv.s = ap.kids[a3].s;
-            self_call.kids.push(sv);
-        }
-        ns.kids.push(fn_arm(self_call, rt));
-        mt.kids.push(ns);
         body.kids.push(mt);
         ap.kids.push(body);
         m.out.push(ap);
@@ -4790,10 +4936,10 @@ Node fn_arm(Node call, Type rt) {
 void drop_temp_closures(List<Node> decls, Map<int> temp) {
     for (int i = 0; i < decls.len(); i += 1) {
         Node d = decls[i];
-        if (d.k == N_ENUM && d.s.len() > 4 && d.s.slice(0, 4) == "Fn__" && !temp.has(d.s)) {
+        if (d.k == N_ENUM && is_fn_enum(d.s) && !temp.has(d.s)) {
             while (d.kids.len() > 1 && d.kids[d.kids.len() - 1].n == 1) { d.kids.pop(); }
         }
-        if (d.k == N_FN && d.s.len() > 11 && d.s.slice(0, 11) == "apply__Fn__" && !temp.has(d.s)) {
+        if (d.k == N_FN && d.s.len() > 10 && d.s.slice(0, 10) == "$apply$fn$" && !temp.has(d.s)) {
             Node mt = d.kids[d.n].kids[0];
             List<Node> keep = new List<Node>();
             for (int c = 0; c < mt.kids.len(); c += 1) {
@@ -4842,8 +4988,8 @@ void env_declare(MonoEnv env, string name, Type t) {
 }
 
 // The generic declaration and arguments an instance name stands for, if it is one.
-// One spelling for a type: `Box<int>` (not yet rewritten) and `Box__int` (rewritten) are the
-// same instance, so both become `Box__int`.
+// One spelling for a type: `Box<int>` (not yet rewritten) and `Box$int` (rewritten) are the
+// same instance, so both become `Box$int`.
 Type canon_type(Mono m, Type t) {
     if (t.k == TY_STRUCT && t.name == "fn" && t.args.len() > 0) { return mk_named(TY_STRUCT, fn_sig_name(m, t.args)); }
     Type out = mk_named(t.k, t.name);
@@ -5067,7 +5213,7 @@ Type? mono_expr(Mono m, MonoEnv env, Node e, Type? expected, int depth) {
         if (let vt = env_lookup(env, e.s)) {
             Type cv = canon_type(m, vt);
             if (let fsig = m.fn_sigs.get(cv.name)) {
-                // A call through a value of function type: apply__Fn...(value, args).
+                // A call through a value of function type: $apply$fn...(value, args).
                 Node fvar = mk_node(N_VAR, e.file, e.line);
                 fvar.s = e.s;
                 fvar.col = e.col;
@@ -5079,7 +5225,7 @@ Type? mono_expr(Mono m, MonoEnv env, Node e, Type? expected, int depth) {
                     kids.push(e.kids[ai]);
                 }
                 e.kids = kids;
-                e.s = "apply__" + cv.name;
+                e.s = "$apply" + cv.name;
                 return fsig[fsig.len() - 1];
             }
         }
@@ -5407,7 +5553,7 @@ MonoResult monomorphise(Ctx ctx, List<Node> decls) {
     for (int i = 0; i < decls.len(); i += 1) {
         if (is_generic_decl(decls[i]) || decls[i].k == N_INTERFACE || decls[i].k == N_IMPL || has_closure(decls[i], 0)) { any = true; }
     }
-    Mono m = new Mono{ctx: ctx, gstructs: new Map<Node>(), gfns: new Map<Node>(), made: new Map<string>(), per_generic: new Map<int>(), concrete: new Map<int>(), decl_of: new Map<Node>(), inst_generic: new Map<string>(), inst_args: new Map<List<Type>>(), display: new Map<string>(), temp: new Map<int>(), ifaces: new Map<Node>(), impls: new Map<int>(), try_count: 0, closure_count: 0, fn_sigs: new Map<List<Type>>(), fn_variants: new Map<List<Node>>(), in_temp: false, out: new List<Node>(), work: new List<Node>(), count: 0};
+    Mono m = new Mono{ctx: ctx, gstructs: new Map<Node>(), gfns: new Map<Node>(), made: new Map<string>(), per_generic: new Map<int>(), concrete: new Map<int>(), decl_of: new Map<Node>(), inst_generic: new Map<string>(), inst_args: new Map<List<Type>>(), display: new Map<string>(), temp: new Map<int>(), ifaces: new Map<Node>(), impls: new Map<int>(), try_count: 0, closure_count: 0, fn_sigs: new Map<List<Type>>(), fn_keys: new Map<string>(), fn_clash: new Map<int>(), fn_variants: new Map<List<Node>>(), in_temp: false, out: new List<Node>(), work: new List<Node>(), count: 0};
     for (int j = 0; j < decls.len(); j += 1) {
         Node d = decls[j];
         if (d.k == N_INTERFACE) {
@@ -5486,7 +5632,7 @@ MonoResult monomorphise(Ctx ctx, List<Node> decls) {
 }
 
 bool display_ident_byte(int c) {
-    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '$';
 }
 
 // Replace whole identifiers that name instances by their display form.
@@ -5512,6 +5658,8 @@ string display_names(string msg, Map<string> display) {
 
 export void check_program(Checker c, List<Node> decls, bool need_main) {
     int first = c.ctx.diags.len();
+    check_reserved_type_names(c.ctx, decls);
+    check_unique_names(c.ctx, decls);
     check_visibility(c.ctx, decls);
     if (error_count(c.ctx) > 0) { return; }
     MonoResult mr = monomorphise(c.ctx, decls);
@@ -5633,6 +5781,7 @@ void check_concrete(Checker c, List<Node> decls, bool need_main) {
     if (error_count(c.ctx) == 0) { check_password_flow(c, decls); }
     if (error_count(c.ctx) == 0) { check_linear(c, decls); }
     check_lock_order(c, decls);
+    check_policy_effects(c, decls);
     check_routes(c, decls);
     check_access(c, decls);
     if (error_count(c.ctx) == 0) { check_labels(c, decls); }
@@ -5844,7 +5993,7 @@ void lin_use(Lin l, Node e) {
 
 bool lin_is_method(Checker c, string name) {
     // An interface method borrows its receiver unless the interface marks it `take`.
-    if (name.len() > 6 && name.slice(0, 6) == "impl__") {
+    if (name.len() > 6 && name.slice(0, 6) == "$impl$") {
         if (let f = c.fns.get(name)) {
             return f.n > 0 && f.kids[0].s3 != "take";
         }
@@ -6572,7 +6721,13 @@ string rt_effect_fn(Checker c, Node f, Map<int> seen) {
     seen.set(f.s, 1);
     if (f.s2 != "") { return "protected function '" + f.s + "'"; }
     if (f.kids.len() <= f.n) { return ""; }
-    return rt_effect_node(c, f.kids[f.n], seen);
+    string r = rt_effect_node(c, f.kids[f.n], seen);
+    // A call through a function type may run any closure of that type, so the effect may be in
+    // a closure the policy never names: say which one.
+    if (r != "" && f.s.len() > 9 && f.s.slice(0, 9) == "$closure$" && f.file >= 0 && f.file < c.ctx.files.len()) {
+        r = r + " (in the closure at " + c.ctx.files[f.file] + ":" + int_to_str(f.line) + "; a call through a function type may run any closure of that type)";
+    }
+    return r;
 }
 
 string rt_effect_node(Checker c, Node n, Map<int> seen) {
@@ -6619,6 +6774,25 @@ string rt_effect_node(Checker c, Node n, Map<int> seen) {
         if (r != "") { return r; }
     }
     return "";
+}
+
+// A policy decides; it does not act. `authorize P(...)` runs P's body before any grant exists,
+// and runs it again at each protected call, so whatever P does happens without authorisation
+// and whatever the answer: a policy that wrote to one of its arguments, printed a field of a
+// sensitive struct or copied it into another argument would do so while denying. So every
+// policy, not only a route's, must meet the loader rule above through every function, method
+// and policy it reaches: reading builtins and pure computation only, no assignment to a field
+// or element, no collection method that changes the collection, no protected function. All a
+// policy can hand back is its bool. Locals may be assigned.
+void check_policy_effects(Checker c, List<Node> decls) {
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node p = decls[i];
+        if (p.k != N_POLICY || p.kids.len() <= p.n) { continue; }
+        string eff = rt_effect_node(c, p.kids[p.n], new Map<int>());
+        if (eff != "") {
+            error_at(c.ctx, p, "CWE-862", "policy '" + p.s + "' is evaluated before any grant exists, so it must decide without acting on the world or changing state, but it reaches " + eff);
+        }
+    }
 }
 
 // ---- protected by default at the boundary (docs/architecture/PROTECTED-BY-DEFAULT.md) ---------
