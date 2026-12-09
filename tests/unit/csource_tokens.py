@@ -25,16 +25,20 @@ write_c_file(). For each implementation:
              token closes its comment, opens another or splices a line. No token holds `*/` or
              `/*`.
   c_ident    names over [A-Za-z0-9_] (keywords, reserved spellings, digits first, long names)
-             after each of five prefixes give prefix + name, which is no keyword of C11, C17,
-             C23 or C++ and compiles as a variable name in each C dialect (and as C++ where a
-             C++ compiler is found). A name that is empty or holds any other byte stops the
+             after each of five prefixes in the namespace cv_ give prefix + name, which is no
+             keyword of C11, C17, C23 or C++ and compiles as a variable name in each C dialect
+             (and as C++ where a C++ compiler is found, although C++ is not in the promise). A name that is empty or holds any other byte stops the
              program (exit 101, CWE-94) on every implementation: all 193 such bytes, at the
              start, the middle and the end of a name (stage 0: a sample, all of them with --full).
   c_digits   0, the edges of int64 and random values give their decimal digits, never a sign,
              never a leading zero; every negative value stops the program.
   prefixes   the prefixes the checker must refuse are derived here from the keyword sets (every
              prefix of a keyword that ends in an underscore), not copied from the checker, and
-             `capstanc check` must refuse each of them and accept near misses.
+             `capstanc check` must refuse each of them; every prefix outside the namespace cv_
+             is refused for that, and prefixes in it are accepted.
+  vocabulary the model of fixed text holds its own copy of the C vocabulary (M_VOCAB), written
+             here and not read from the checker: a word one lists and the other does not shows
+             as a disagreement on random pieces.
 
   joins      (docs/proposals/CSOURCE-V0.2.md) COUNT random functions that build C source from
              constructor results, fixed fragments (separators, and letters, digits, dots, signs,
@@ -101,11 +105,11 @@ int main() {
                 List<Tainted> ns = new List<Tainted>();
                 for (int j = i + 1; j + 1 < e; j += 2) { ns.push(taint_char(hexv(data.at(j)) * 16 + hexv(data.at(j + 1)))); }
                 string name = trust(join(ns, ""), "test driver: c_ident() is given hostile names on purpose");
-                if (kind == 'i') { out.push(c_ident("u_", name)); }
-                if (kind == 'j') { out.push(c_ident("fn_", name)); }
-                if (kind == 'k') { out.push(c_ident("St_", name)); }
-                if (kind == 'l') { out.push(c_ident("x9_", name)); }
-                if (kind == 'm') { out.push(c_ident("CapPolArgs_", name)); }
+                if (kind == 'i') { out.push(c_ident("cv_u_", name)); }
+                if (kind == 'j') { out.push(c_ident("cv_fn_", name)); }
+                if (kind == 'k') { out.push(c_ident("cv_St_", name)); }
+                if (kind == 'l') { out.push(c_ident("cv_x9_", name)); }
+                if (kind == 'm') { out.push(c_ident("cv_CapPolArgs_", name)); }
             }
             i = e + 1;
         }
@@ -115,7 +119,7 @@ int main() {
     return 0;
 }
 '''
-PREFIX = {"i": "u_", "j": "fn_", "k": "St_", "l": "x9_", "m": "CapPolArgs_"}
+PREFIX = {"i": "cv_u_", "j": "cv_fn_", "k": "cv_St_", "l": "cv_x9_", "m": "cv_CapPolArgs_"}
 
 C_KEYWORDS = """auto break case char const continue default do double else enum extern float for goto if
 inline int long register restrict return short signed sizeof static struct switch typedef union
@@ -492,16 +496,44 @@ M_PLAIN = set("__auto_type _Bool _Noreturn __int128 __func__".split())
 M_STEER = set("asm __asm __asm__ _Pragma __pragma __attribute__ __attribute __declspec".split())
 M_NEVER = set("import module export __has_include __has_include_next __has_embed".split())
 M_DIRECTIVES = {"error"}
-_CHECKER = open(os.path.join(ROOT, "compiler", "checker.cap")).read()
-# the macro table and the allowed macros, read from the checker's source (tools/gen_c_macros.py
-# keeps the table equal to what the headers define, and checks the allowed expansions)
-M_MACROS = set(" ".join(re.findall(r'"([^"]*)"', _CHECKER[_CHECKER.index("// ---- C macro table: generated"):_CHECKER.index("// ---- end of the C macro table")])).split())
-M_ALLOW = set(re.search(r'const string C_MACRO_ALLOW = "([^"]*)";', _CHECKER).group(1).split())      # the conditionals leave out lines the rule reads as code
+# The C vocabulary (docs/SPEC.md, "Fixed text of C source"; David, 10 December 2026), written
+# here again from the rule's text and not read from the checker, so that a word the checker lists
+# and this model does not (or the other way round) shows up as a disagreement on random pieces.
+M_VOCAB = set("""auto break case char const continue default do double else enum extern float for goto if
+    inline int long register restrict return short signed sizeof static struct switch typedef union unsigned
+    void volatile while __auto_type NULL bool true false INT64_C INT64_MIN int64_t stdout fflush main CAP_LIT
+    CAP_UNSUPPORTED_OPERATOR CapStr CapList CapMap CapBList CapByteBuf CapGrant CapHost argc argv r i p x len
+    tag args recheck""".split())
+# The runtime's functions the emitter calls: every one the emitter's fixed text names.
+M_VOCAB |= set("cap_" + w for w in """add add_proved alloc arg_nat argc args_bounded argv assert bbuf_append bbuf_at
+    bbuf_freeze bbuf_len bbuf_push bbuf_set blist_clear blist_get blist_get_proved blist_insert blist_new blist_pop
+    blist_push blist_remove blist_set blist_set_proved boot_clock_now_ms box_int byte_buffer bytes_at bytes_eq
+    bytes_len bytes_of_list bytes_of_text bytes_slice c_digits c_ident c_string char_str clock_now_ms deadline_after
+    deadline_left_ms dir_create dir_error dir_list dir_make dir_read dir_remove dir_sub dir_write display_expect_fd
+    display_read_fd display_receive display_send display_status div div_proved escape_c escape_csv escape_html
+    escape_json escape_log exit file_names files flush gc_init gc_root grant_bind grant_check grant_new
+    grant_policy_check grant_recheck host_boot_clock host_clock host_close host_directory host_display host_shm
+    host_stdout host_tcp host_tcp4 host_udp host_udp4 host_wall_clock init_globals int_to_str join list_clear
+    list_get list_get_proved list_insert list_new list_pop_i list_pop_p list_pop_peek_i list_push list_remove
+    list_set list_set_proved list_sort_i list_sort_s map_get_i map_get_p map_has map_keys map_new map_peek_i
+    map_remove map_set mod mod_proved mul mul_proved neg neg_proved net_status os_random_bytes panic print println
+    read_bytes read_file_max read_line_max run run_test sar sar_proved seachest_clock_ns seachest_fail_closed
+    seachest_jitter_steps seachest_process_flags seachest_unsealed secret_env_bounded secret_eq shl shl_proved
+    shm_create shm_write_pixels shr shr_proved sql_query stdout_write str_at str_at_proved str_concat str_eq
+    str_slice sub sub_proved taint_char tcp_connect tcp_receive tcp_send test_summary text_of_bytes udp_open
+    udp_receive udp_send unreachable url validate_ident validate_int validate_path validate_range vi vp
+    wall_clock_read workspace_close workspace_open workspace_read_file wrapping_add wrapping_mul wrapping_shl
+    wrapping_sub write_file""".split())
+M_NAMESPACE = "cv_"
+M_RUNTIME = {"CAPSTAN_RT_H", "CAPSTAN_GC_H"}      # the runtime's own CAPSTAN_ macros, its empty header guards
 
 
 def m_macro(word):
-    """A name fixed text may not use: a macro of the headers, not allowed and not tabled."""
-    return word in M_MACROS and word not in M_ALLOW and word not in M_TABLED
+    """A name fixed text may not use: not in the vocabulary, not in the namespace cv_, and not
+    a CAPSTAN_ name of the program's own."""
+    if word in M_VOCAB or word.startswith(M_NAMESPACE):
+        return False
+    return not (re.fullmatch(r"CAPSTAN_[A-Z0-9_]+", word) and word not in M_RUNTIME)
 
 
 def m_special(word):
@@ -555,8 +587,8 @@ def model_fixed(b):
                 mn = re.match(rb"CAPSTAN_[A-Z0-9_]+(?![A-Za-z0-9_])", after)
                 if mn is None or (name == "define" and (b"#" in line or after[mn.end():mn.end() + 1] == b"(")):
                     return None
-                if m_macro(mn.group().decode()):
-                    return None     # the headers define it (CAPSTAN_RT_H)
+                if mn.group().decode() in M_RUNTIME:
+                    return None     # the runtime's headers define it (CAPSTAN_RT_H)
                 start = m.end() + d.end()
                 toks.append((start, start + mn.end()))
                 pos = start + mn.end()
@@ -641,7 +673,7 @@ M_FRAGMENTS = [b"x", b"asm", b"__asm__", b"_Pragma", b"assert", b"INT64_C", b"L"
                b"#if ", b"#endif\n", b"#else\n", b"#pragma ", b"#line ", b"#error ", b"include", b"define", b"<stdio.h>", b"\"capstan_rt.h\"",
                b"__has_include", b"defined", b"\xc3\xa9", b"\r", b"->", b"...", b"<<=", b"==", b"u", b"U", b"\"\\\"\"", b"'\\''", b"(x)", b"((x))",
                b"#if 0\n", b"#error x\n", b"#define CAPSTAN_L [\n", b"#define CAPSTAN_P (\n", b"#define CAPSTAN_P (x)\n", b"#define CAPSTAN_Q )\n", b"#undef CAPSTAN_X x\n", b"#undef CAPSTAN_X /* c */\n",
-               b"CAPSTAN_RT_H", b"NULL", b"__THROW", b"printf", b"CAP_UNLIKELY", b"#define CAPSTAN_E\n", b"#define CAPSTAN_S \"s\"\n"]
+               b"CAPSTAN_RT_H", b"NULL", b"__THROW", b"printf", b"CAP_UNLIKELY", b"cv_x", b"system", b"CAPSTAN_GC_H", b"cap_add", b"int64_t", b"Cv_x", b"stdout", b"#define CAPSTAN_E\n", b"#define CAPSTAN_S \"s\"\n"]
 
 
 def check_fixed_model(capstanc, work, r, count):
@@ -686,14 +718,14 @@ def check_fixed_model(capstanc, work, r, count):
 # the rule refuses; the checker decides, the tokeniser judges what it lets through.
 SEPARATED = [b" ", b", ", b" = ", b";", b"; ", b"(", b")", b" + ", b" - ", b"\n", b" * ", b"[", b"]", b"{ ", b" }", b" (-", b"->",
              b" /* note */ ", b" ? ", b" : ", b"&", b" == ", b"!", b" <", b"> ", b"/", b"%", b"|", b"^", b"~", b",", b"=", b"\t",
-             b") + (", b"; x = ", b" return ", b"( y ) ", b" = (", b" 0x10 + ", b" 1e9 * ", b" 'a' , ", b" \"lit\" , ", b" L\"w\" + "]
+             b") + (", b"; x = ", b" return ", b"( x ) ", b" = (", b" 0x10 + ", b" 1e9 * ", b" 'a' , ", b" \"lit\" , ", b" L\"w\" + "]
 WHOLE = [b for b in SEPARATED + [b" /* and */ "] if b'"' in b or b"'" in b or b"/*" in b]
 ROUGH = [b"", b"1", b"0", b"e", b"0x", b"x", b"_", b"L", b"u8", b"U", b"R", b".", b"+", b"-", b"1e+", b"0x1p-", b"1e", b"$", b"\\", b"#", b"##",
-         b"\"", b"'", b"x ", b" x", b"1 ", b" 1", b"_t", b" a", b"a ", b"._", b" .", b". ", b"e+", b"E-", b" .5", b"0\\\n", b"0\\ \n", b"??/\n",
+         b"\"", b"'", b"x ", b" x", b"1 ", b" 1", b"_t", b" cv_a", b"cv_a ", b"._", b" .", b". ", b"e+", b"E-", b" .5", b"0\\\n", b"0\\ \n", b"??/\n",
          b"?", b"??", b" ?", b"\xc3\xa9", b"@", b"`", b"\\u00e9", b" x\\", b"u", b"8", b"u8 ", b" u8", b"0 ", b"e9", b"\r", b"cap_", b"\\ x ",
          b"/*", b"*/", b"//", b" L", b"\" \"", b"1'", b"'"]
-IDENTS = [("u_", "x"), ("u_", "e"), ("fn_", "main"), ("St_", "L"), ("x9_", "9"), ("u_", "u8"), ("g_", "E5"), ("u_", "while"), ("v_", "Some_0")]
-NUMBERED = ["_t", "a_", "cap_test_", "u_n", "L_", "e_", "x9_", "T_"]     # each has an underscore: i386 and unix are macros somewhere
+IDENTS = [("cv_u_", "x"), ("cv_u_", "e"), ("cv_fn_", "main"), ("cv_St_", "L"), ("cv_x9_", "9"), ("cv_u_", "u8"), ("cv_g_", "E5"), ("cv_u_", "while"), ("cv_v_", "Some_0")]
+NUMBERED = ["cv_t", "cv_a_", "cv_test_", "cv_u_n", "cv_L_", "cv_e_", "cv_x9_", "cv_T_"]     # each in the namespace cv_
 STRINGS = [b"abc", b"", b"a\"b", b"x\\", b"*/", b"??/", b"9", b"e+5", b"\n", b"L", b"\xc3\xa9"]
 
 
@@ -744,7 +776,7 @@ class Maker:
         if k < 0.52:
             return self.token() + (False, False)
         if k < 0.58:
-            name, b = r.choice([("NOTHING", b""), ("SPACE", b" "), ("ZERO", b"0"), ("COMMA", b", "), ("ZSRC", b"0;"), ("HEAD", b"h;\n"), ("NAME", b"cap_x")])
+            name, b = r.choice([("NOTHING", b""), ("SPACE", b" "), ("ZERO", b"0"), ("COMMA", b", "), ("ZSRC", b"0;"), ("HEAD", b"cv_h;\n"), ("NAME", b"cv_x")])
             return name, [("fix", b)], name in ("SPACE", "COMMA"), name in ("SPACE", "COMMA", "ZSRC", "HEAD")
         names = sorted(self.vars)
         if k < 0.84 and names:
@@ -910,8 +942,8 @@ const string ZERO = "0";
 const string PCT = "%";
 const string COMMA = ", ";
 const CSource ZSRC = "0;";
-const CChunk HEAD = "h;\\n";
-const CSource NAME = "cap_x";
+const CChunk HEAD = "cv_h;\\n";
+const CSource NAME = "cv_x";
 struct Holder { CSource v; }
 struct Box<T> { T v; }
 T same<T>(T x) { return x; }
@@ -923,29 +955,29 @@ CSource paren(CSource x) { return "(" + x + ")"; }
 MUST_REFUSE = [
     ("a name written across two pieces", "return \"cap_\" + \"add\" + \"(\" + s2 + \")\";"),
     ("a number written across two pieces", "return \"x = \" + ZERO + \"1 + \" + s2;"),
-    ("a digit separator", "return \"f(0.'0) + ' ' + 0; int y = ' \" + c_string(s) + \" //'\\n;\";"),
-    ("a digit separator across two pieces", "return \"f(0.\" + \"'0' + 1); y = \" + c_string(s) + \";\";"),
-    ("a digraph across two pieces", "return \"int a;\\n%\" + \":include \" + c_string(s) + \"\\n\";"),
-    ("a digraph through a chunk", "CChunk k = \"int a;\\n%\"; k += \":include \" + c_string(s) + \"\\n\"; return k;"),
+    ("a digit separator", "return \"cv_f(0.'0) + ' ' + 0; int cv_y = ' \" + c_string(s) + \" //'\\n;\";"),
+    ("a digit separator across two pieces", "return \"cv_f(0.\" + \"'0' + 1); cv_y = \" + c_string(s) + \";\";"),
+    ("a digraph across two pieces", "return \"int cv_a;\\n%\" + \":include \" + c_string(s) + \"\\n\";"),
+    ("a digraph through a chunk", "CChunk k = \"int cv_a;\\n%\"; k += \":include \" + c_string(s) + \"\\n\"; return k;"),
     ("a digraph through a list", "List<CChunk> p = new List<CChunk>(); p.push(\"%\"); p.push(\":include \"); return join(p, \"\") + c_string(s) + \"\\n\";"),
     ("a digraph through an empty constant", "return $\"%{NOTHING}:include {c_string(s)}\\n\";"),
-    ("a digraph through a constant", "return \"int a;\\n\" + PCT + \":include \" + c_string(s) + \"\\n\";"),
+    ("a digraph through a constant", "return \"int cv_a;\\n\" + PCT + \":include \" + c_string(s) + \"\\n\";"),
     ("a function-like macro", "return \"#define CAPSTAN_A(x) __asm__(x)\\nCAPSTAN_A(\" + c_string(s) + \");\\n\";"),
     ("a macro named for asm", "return \"#define CAPSTAN_A __asm__\\nCAPSTAN_A(\" + c_string(s) + \");\\n\";"),
-    ("a macro a result could name", "return \"#define v_x abort\\n\" + c_ident(\"v_\", s) + \"();\";"),
+    ("a macro a result could name", "return \"#define cv_v_x abort\\n\" + c_ident(\"cv_v_\", s) + \"();\";"),
     ("a result that names a macro", "return \"#define CAPSTAN_X abort\\n\" + c_ident(\"CAPSTAN_\", s) + \"();\";"),
-    ("an attribute with data", "return \"int f(const char *) __attribute__((weakref(\" + c_string(s) + \")));\";"),
-    ("an attribute across a value", "CSource a = \"int f(const char *) __attribute__\"; return a + \"((weakref(\" + c_string(s) + \")));\";"),
-    ("a bracket attribute", "return \"[[deprecated(\" + c_string(s) + \")]] int f(void);\";"),
-    ("a bracket attribute across two pieces", "return \"[\" + \"[deprecated(\" + c_string(s) + \")]] int f(void);\";"),
-    ("a bracket before a value", "return \"int g(void);\\n[\" + s2;"),
+    ("an attribute with data", "return \"int cv_f(const char *) __attribute__((weakref(\" + c_string(s) + \")));\";"),
+    ("an attribute across a value", "CSource a = \"int cv_f(const char *) __attribute__\"; return a + \"((weakref(\" + c_string(s) + \")));\";"),
+    ("a bracket attribute", "return \"[[deprecated(\" + c_string(s) + \")]] int cv_f(void);\";"),
+    ("a bracket attribute across two pieces", "return \"[\" + \"[deprecated(\" + c_string(s) + \")]] int cv_f(void);\";"),
+    ("a bracket before a value", "return \"int cv_g(void);\\n[\" + s2;"),
     ("assert across a value", "CSource a = \"assert\"; return a + \"(\" + c_string(s) + \");\";"),
     ("a hash after a result", "return c_digits(1) + \" # x\\n\";"),
     ("a module import", "return \"import \" + c_string(s) + \";\\n\";"),
-    ("a suffix after a literal", "return \"s = \" + c_string(s) + \"_x;\";"),
+    ("a suffix after a literal", "return \"x = \" + c_string(s) + \"_x;\";"),
     ("a pragma", "return \"#pragma GCC poison puts\\n\" + s2;"),
     ("an operator before a value", "return \"x *\" + s2;"),
-    ("an operator after a value", "return s2 + \"->f\";"),
+    ("an operator after a value", "return s2 + \"->cv_f\";"),
     ("a line marker flag", "return \"#line \" + c_digits(7) + \" \" + c_string(s) + \" 3\\n\";"),
     ("a helper function", "return one(0) + one(17);"),
     ("a generic identity", "return same<CSource>(c_digits(0)) + same<CSource>(c_digits(17));"),
@@ -977,7 +1009,7 @@ MUST_REFUSE = [
     ("fixed u8 before a literal", "return \"u8\" + c_string(s);"),
     ("fixed U before a literal", "return \"x = U\" + c_string(s);"),
     ("fixed R before a literal", "return \"R\" + c_string(s);"),
-    ("two identifiers", "return c_ident(\"u_\", s) + c_ident(\"u_\", s);"),
+    ("two identifiers", "return c_ident(\"cv_u_\", s) + c_ident(\"cv_u_\", s);"),
     ("two literals", "return c_string(s) + c_string(s);"),
     ("a name after a literal", "return c_string(s) + \"x\";"),
     ("a quote after a literal", "return c_string(s) + \"\\\"x\\\"\";"),
@@ -991,15 +1023,15 @@ MUST_REFUSE = [
     ("a sign after a variable", "CSource a = \"1e\"; return a + \"-\" + c_digits(5);"),
     ("a digit separator", "return c_digits(1) + \"'\" + c_digits(0);"),
     ("the tail of a fixed name", "return \"_t\" + c_digits(1);"),
-    ("an underscore tail", "return c_ident(\"v_\", s) + \"_\" + c_digits(0);"),
+    ("an underscore tail", "return c_ident(\"cv_v_\", s) + \"_\" + c_digits(0);"),
     ("a line splice", "return \"0\\\\\\n\" + c_digits(17);"),
     ("a line splice with blanks", "return \"0\\\\ \\n\" + c_digits(17);"),
     ("a backslash at the end of a variable", "CSource a = \"0\\\\\"; return a + \"\\n\" + c_digits(17);"),
     ("a trigraph splice", "return \"0??/\\n\" + c_digits(17);"),
     ("a trigraph in two pieces", "CSource a = \"0?\"; return a + \"?/\\n\" + c_digits(17);"),
-    ("a universal character name", "return c_ident(\"u_\", s) + \"\\\\u00e9\";"),
-    ("a byte outside ASCII", "return c_ident(\"u_\", s) + \"\xc3\xa9\";"),
-    ("a dollar", "return c_ident(\"u_\", s) + \"$\";"),
+    ("a universal character name", "return c_ident(\"cv_u_\", s) + \"\\\\u00e9\";"),
+    ("a byte outside ASCII", "return c_ident(\"cv_u_\", s) + \"\xc3\xa9\";"),
+    ("a dollar", "return c_ident(\"cv_u_\", s) + \"$\";"),
     ("an interpolation", "return $\"0{c_digits(17)}\";"),
     ("two holes", "return $\"{c_digits(0)}{c_digits(17)}\";"),
     ("a Boolean hole", "return $\"{c_digits(1)}{true}\";"),
@@ -1027,13 +1059,13 @@ MUST_REFUSE = [
     ("a slash at the end of fixed text", "return s2 + \"/\" + s2;"),
     ("a slash before a star in the next piece", "return s2 + \" /\" + \"* \" + s2 + \"; /* x */ \";"),
     ("a line comment left open", "return \"x = 1; // \" + s2;"),
-    ("a comment closed only inside a C string", "return \"t = \\\"/*\\\"; y = a */\" + \"*p; /* x */ \";"),
+    ("a comment closed only inside a C string", "return \"cv_t = \\\"/*\\\"; cv_y = cv_a */\" + \"*p; /* x */ \";"),
     ("a NUL between a backslash and the line break", "return \"x = 0\\\\\\0\\n\" + c_digits(17);"),
     ("a control byte in fixed text", "return \"x = 1;\\0 \" + s2;"),
     # review round 5: a literal ends in code; no carriage return; directives are whole
-    ("a string left open", "return \"puts(\\\"hello \" + c_string(s) + \" \\\");\";"),
-    ("a character literal left open", "return \"c = '\" + s2 + \" ';\";"),
-    ("a backslash before a carriage return", "return \"d = 1e\\\\\\r-\" + c_digits(5) + \";\";"),
+    ("a string left open", "return \"cv_puts(\\\"hello \" + c_string(s) + \" \\\");\";"),
+    ("a character literal left open", "return \"cv_c = '\" + s2 + \" ';\";"),
+    ("a backslash before a carriage return", "return \"cv_d = 1e\\\\\\r-\" + c_digits(5) + \";\";"),
     ("a comment's last slash at the end", "return s2 + \"; /* done */\";"),
     ("an include with a constructed name", "return \"#include \" + c_string(s) + \"\\n\";"),
     ("a line marker", "return \"# \" + c_digits(7) + \" \" + c_string(s) + \" 3\\n\";"),
@@ -1045,24 +1077,41 @@ MUST_REFUSE = [
     ("a string inside INT64_C()", "return \"INT64_C(\" + c_string(s) + \")\";"),
     ("a reserved macro's argument", "return \"__CONCAT(\" + c_digits(0) + \", \" + c_digits(17) + \")\";"),
     # after round 7: what a directive's line or a macro hides from the rules about neighbours
-    ("a conditional that hides a bracket", "return \"int b = a[\\n#if 0\\n0]\\n#endif\\n[deprecated(\" + c_string(s) + \")]] 0];\\n\";"),
+    ("a conditional that hides a bracket", "return \"int cv_b = cv_a[\\n#if 0\\n0]\\n#endif\\n[deprecated(\" + c_string(s) + \")]] 0];\\n\";"),
     ("a conditional that hides asm's ')'", "return \"asm (\\\"nop\\\" : : \\\"r\\\" (0),\\n#if 0\\n)\\n#endif\\n\" + c_string(s) + \" (0));\\n\";"),
-    ("a directive between INT64_C and '('", "return \"INT64_C\\n#define CAPSTAN_Z 1\\n(\" + c_ident(\"u_\", s) + \");\\n\";"),
-    ("a directive between two brackets", "return \"int b = a[\\n#define CAPSTAN_Z 1\\n[deprecated(\" + c_string(s) + \")]] 0];\\n\";"),
-    ("a macro that stands for '['", "return \"#define CAPSTAN_L [\\nCAPSTAN_L CAPSTAN_L deprecated(\" + c_string(s) + \")]] int b;\\n\";"),
-    ("a macro that opens a parenthesis", "return \"#define CAPSTAN_O \\\"r\\\" (0), \\\"r\\\" (0 + f (\\nasm (\\\"nop\\\" : : CAPSTAN_O ) ), \" + c_string(s) + \" (0));\\n\";"),
+    ("a directive between INT64_C and '('", "return \"INT64_C\\n#define CAPSTAN_Z 1\\n(\" + c_ident(\"cv_u_\", s) + \");\\n\";"),
+    ("a directive between two brackets", "return \"int cv_b = cv_a[\\n#define CAPSTAN_Z 1\\n[deprecated(\" + c_string(s) + \")]] 0];\\n\";"),
+    ("a macro that stands for '['", "return \"#define CAPSTAN_L [\\nCAPSTAN_L CAPSTAN_L deprecated(\" + c_string(s) + \")]] int cv_b;\\n\";"),
+    ("a macro that opens a parenthesis", "return \"#define CAPSTAN_O \\\"r\\\" (0), \\\"r\\\" (0 + cv_f (\\nasm (\\\"nop\\\" : : CAPSTAN_O ) ), \" + c_string(s) + \" (0));\\n\";"),
     # review rv13: a macro the checker does not see
-    ("an empty macro between two brackets", "return \"#define CAPSTAN_E\\nint u_v [CAPSTAN_E[deprecated(\" + c_string(s) + \")]] = 0;\\n\";"),
-    ("a header guard between two brackets", "return \"int u_v [CAPSTAN_RT_H[deprecated(\" + c_string(s) + \")]] = 0;\\n\";"),
-    ("a header guard before a join", "CChunk k = \"int u_v [CAPSTAN_RT_H \"; CSource r = \"[deprecated(\" + c_string(s) + \")]] = 0;\\n\"; return k + r;"),
-    ("an empty macro after a builtin", "return \"#define CAPSTAN_E\\nint u_x = __builtin_cpu_supports CAPSTAN_E (\" + c_string(s) + \");\\n\";"),
-    ("a header macro after __typeof__", "return \"__typeof__ CAPSTAN_GC_H (\" + c_string(s) + \") u_x;\\n\";"),
-    ("a result that names CAP_NO_SANITIZE", "return c_ident(\"CAP_\", s) + \" int u_f(void);\\n\";"),
+    ("an empty macro between two brackets", "return \"#define CAPSTAN_E\\nint cv_u_v [CAPSTAN_E[deprecated(\" + c_string(s) + \")]] = 0;\\n\";"),
+    ("a header guard between two brackets", "return \"int cv_u_v [CAPSTAN_RT_H[deprecated(\" + c_string(s) + \")]] = 0;\\n\";"),
+    ("a header guard before a join", "CChunk k = \"int cv_u_v [CAPSTAN_RT_H \"; CSource r = \"[deprecated(\" + c_string(s) + \")]] = 0;\\n\"; return k + r;"),
+    ("an empty macro after a builtin", "return \"#define CAPSTAN_E\\nint cv_u_x = __builtin_cpu_supports CAPSTAN_E (\" + c_string(s) + \");\\n\";"),
+    ("a header macro after __typeof__", "return \"__typeof__ CAPSTAN_GC_H (\" + c_string(s) + \") cv_u_x;\\n\";"),
+    ("a result that names CAP_NO_SANITIZE", "return c_ident(\"CAP_\", s) + \" int cv_u_f(void);\\n\";"),
     ("a result that names st_atime", "return \"x.\" + c_ident(\"st_\", s) + \";\";"),
-    ("CAP_UNLIKELY in fixed text", "return \"if (CAP_UNLIKELY(\" + c_ident(\"u_\", s) + \")) { }\\n\";"),
+    ("CAP_UNLIKELY in fixed text", "return \"if (CAP_UNLIKELY(\" + c_ident(\"cv_u_\", s) + \")) { }\\n\";"),
     ("a definition of a header guard", "return \"#define CAPSTAN_RT_H 1\\n\" + s2;"),
     ("tokens after #undef", "return \"#undef CAPSTAN_A __asm__ (\\n\" + s2;"),
-    ("a macro that closes a parenthesis", "return \"#define CAPSTAN_C )\\nint a = (\" + c_digits(1) + \" CAPSTAN_C;\\n\";"),
+    # review rv15 and the C vocabulary (David, 10 December 2026): every name is listed, in cv_ or CAPSTAN_
+    ("an empty aarch64 macro between two brackets", "return \"int cv_u_v [__ARCH_WANT_RENAMEAT[deprecated(\" + c_string(s) + \")]] = 0;\\n\";"),
+    ("an empty C++ macro between two brackets", "return \"int cv_u_v [_GLIBCXX_TXN_SAFE[using gnu : section(\" + c_string(s) + \")]] = 0;\\n\";"),
+    ("printf with a constructed format", "return \"printf(\" + c_string(s) + \");\\n\";"),
+    ("fprintf with a constructed format", "return \"fprintf(stderr, \" + c_string(s) + \");\\n\";"),
+    ("printf with a fixed format", "return \"printf(\\\"%s\\\", \" + c_string(s) + \");\\n\";"),
+    ("puts", "return \"puts(\" + c_string(s) + \");\\n\";"),
+    ("system with a constructed command", "return \"system(\" + c_string(s) + \");\\n\";"),
+    ("popen", "return \"popen(\" + c_string(s) + \", \\\"r\\\");\\n\";"),
+    ("an exec function", "return \"execl(\" + c_string(s) + \", \" + c_string(s) + \", (char *)0);\\n\";"),
+    ("a reserved name the vocabulary does not list", "return \"__x = \" + c_digits(1) + \";\\n\";"),
+    ("a name the vocabulary does not list", "return \"y = \" + c_digits(1) + \";\\n\";"),
+    ("a c_ident() prefix outside the namespace: sve_", "return c_ident(\"sve_\", s) + \" = 1;\";"),
+    ("a c_ident() prefix outside the namespace: ITIMER_", "return c_ident(\"ITIMER_\", s) + \" = 1;\";"),
+    ("a c_ident() prefix outside the namespace: sigcontext_", "return c_ident(\"sigcontext_\", s) + \" = 1;\";"),
+    ("a numbered name outside the namespace", "return c_ident(\"u_\", int_to_str(1)) + \" = 1;\";"),
+    ("a definition of the runtime's other guard", "return \"#define CAPSTAN_GC_H 1\\n\" + s2;"),
+    ("a macro that closes a parenthesis", "return \"#define CAPSTAN_C )\\nint cv_a = (\" + c_digits(1) + \" CAPSTAN_C;\\n\";"),
 ]
 MUST_REFUSE_CONST = "CSource f(const string p) { return p + c_digits(17); }"
 
@@ -1070,23 +1119,23 @@ MUST_REFUSE_CONST = "CSource f(const string p) { return p + c_digits(17); }"
 MUST_ACCEPT = [
     "return \"INT64_C(-\" + c_digits(5) + \")\";",
     "return \"CAP_LIT(\" + c_string(s) + \", \" + c_digits(3) + \")\";",
-    "return \"(\" + s2 + \")->\" + c_ident(\"f_\", s);",
-    "return c_ident(\"_t\", int_to_str(3)) + \"->\" + c_ident(\"v_\", s + \"_\" + int_to_str(0)) + \" = \" + s2 + \"; \";",
-    "return c_ident(\"St_\", s) + \"*\";",
+    "return \"(\" + s2 + \")->\" + c_ident(\"cv_f_\", s);",
+    "return c_ident(\"cv_t\", int_to_str(3)) + \"->\" + c_ident(\"cv_v_\", s + \"_\" + int_to_str(0)) + \" = \" + s2 + \"; \";",
+    "return c_ident(\"cv_St_\", s) + \"*\";",
     "CChunk f = \"cap_add(\"; return f + s2 + \", \" + s2 + \", \" + c_digits(12) + \")\";",
     "List<CChunk> p = new List<CChunk>(); p.push(\"({ \"); p.push(\"__auto_type \" + s2 + \" = \" + s2 + \"; \"); p.push(s2 + \"; })\"); return join(p, \"\");",
-    "List<CSource> p = new List<CSource>(); p.push(s2); p.push(c_digits(1)); return \"f(\" + join(p, \", \") + \")\";",
+    "List<CSource> p = new List<CSource>(); p.push(s2); p.push(c_digits(1)); return \"cv_f(\" + join(p, \", \") + \")\";",
     "CSource c = s2; c += \" && ((\" + s2 + \")->tag != \" + c_digits(1) + \")\"; return c + \")\";",
     "return $\"{s2} = {c_digits(1)}; /* flag */ {true}\";",
     "return \"(\" + s2 + \") / (\" + s2 + \"); /* whole */ \";",
     "return c_string(s) + \" \" + c_string(s);",
     "return \"#line \" + c_digits(12) + \" \" + c_string(s) + \"\\n\";",
-    "return \"static void \" + c_ident(\"cap_test_\", int_to_str(0)) + \"(void)\";",
+    "return \"static void \" + c_ident(\"cv_test_\", int_to_str(0)) + \"(void)\";",
     "return HEAD + s2 + SPACE + c_digits(1) + NOTHING;",
     "return \"cap_add\" + \"(\" + s2 + \", \" + ZERO + \")\";",
-    "return c_ident(\"u_\", s) + \"[(\" + c_digits(3) + \")]\" + \" = *\" + c_ident(\"u_\", s) + \".\" + c_ident(\"f_\", s) + \";\";",
+    "return c_ident(\"cv_u_\", s) + \"[(\" + c_digits(3) + \")]\" + \" = *\" + c_ident(\"cv_u_\", s) + \".\" + c_ident(\"cv_f_\", s) + \";\";",
     "return \"#line \" + c_digits(12) + \"\\nx = 1;\";",
-    "return \"#include <stdio.h>\\n#define CAPSTAN_N 1\\n#undef CAPSTAN_N\\n\" + c_ident(\"u_\", s) + \" = __builtin_expect(1, 1) + sizeof(__typeof__(x));\\n#error \\\"x\\\"\\n\";",
+    "return \"#include <stdio.h>\\n#define CAPSTAN_N 1\\n#undef CAPSTAN_N\\n\" + c_ident(\"cv_u_\", s) + \" = sizeof(x);\\n#error \\\"x\\\"\\n\";",
 ]
 
 
@@ -1351,10 +1400,19 @@ def main():
         out = subprocess.run([capstanc, "check", cap], capture_output=True).stdout.decode("latin-1")
         if len(re.findall(r"error\[CWE-94\]: the prefix of c_ident\(\)", out)) != len(cuts):
             fail("keyword prefixes: not every cut of a keyword at an underscore is refused")
-        near = ["u_", "Static_", "statics_", "s_", "typeofs_", "c_", "cons_", "x9_", "CapPolArgs_", "a_b_", "and__"]
+        # every other prefix outside the namespace cv_ is refused for that (David, 10 December 2026):
+        # a name made under it could be a macro of some C library or target (review rv15)
+        outside = ["u_", "Static_", "statics_", "s_", "typeofs_", "c_", "cons_", "x9_", "CapPolArgs_", "a_b_", "and__",
+                   "sve_", "ITIMER_", "sigcontext_", "CAP_", "st_", "S_", "cap_", "Cv_", "cvx_", "c_v_"]
+        open(cap, "w").write(head + "".join("    n += w(c_ident(\"%s\", \"x\"));\n" % p for p in outside) + "    return n;\n}\n")
+        out = subprocess.run([capstanc, "check", cap], capture_output=True).stdout.decode("latin-1")
+        refused = set(re.findall(r"the prefix of c_ident\(\) '([A-Za-z0-9_]+)' does not begin with cv_", out))
+        if refused != set(outside):
+            fail("namespace: prefixes outside cv_ that are not refused for it: %s" % sorted(set(outside) - refused))
+        near = ["cv_u_", "cv_Static_", "cv_static_", "cv_and_", "cv_x9_", "cv_CapPolArgs_", "cv_a_b_", "cv_and__", "cv_"]
         open(cap, "w").write(head + "".join("    n += w(c_ident(\"%s\", \"x\"));\n" % p for p in near) + "    return n;\n}\n")
         if subprocess.run([capstanc, "check", cap], capture_output=True).returncode != 0:
-            fail("keyword prefixes: a prefix that begins no keyword is refused")
+            fail("namespace: a prefix in cv_ is refused")
 
         # ---- joins: what the checker accepts, an independent tokeniser reads token by token ----
         joined = check_joins(capstanc, work, r, max(count, 300))

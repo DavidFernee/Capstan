@@ -76,13 +76,13 @@ def check_special_order(label, source_arg_ends, call_name, required_pushes):
 
 call = re.compile(
     r'__auto_type\s+(\w+)\s*=\s*CAP_LIT\("first",\s*5\);\s*'
-    r'__auto_type\s+(\w+)\s*=\s*fn_make\(\);\s*'
-    r'fn_combine\(\1,\s*\2\)',
+    r'__auto_type\s+(\w+)\s*=\s*cv_fn_make\(\);\s*'
+    r'cv_fn_combine\(\1,\s*\2\)',
     re.S,
 )
 binary = re.compile(
     r'__auto_type\s+(\w+)\s*=\s*CAP_LIT\("left",\s*4\);\s*'
-    r'__auto_type\s+(\w+)\s*=\s*fn_make\(\);\s*'
+    r'__auto_type\s+(\w+)\s*=\s*cv_fn_make\(\);\s*'
     r'cap_str_concat\(\1,\s*\2,',
     re.S,
 )
@@ -94,7 +94,7 @@ if not binary.search(c):
     raise SystemExit(1)
 
 query = re.search(r'CAP_LIT\("select \\?\?",\s*8\)', c)
-query_arg = re.search(r'__auto_type\s+\w+\s*=\s*fn_make\(\)', c[query.end():]) if query else None
+query_arg = re.search(r'__auto_type\s+\w+\s*=\s*cv_fn_make\(\)', c[query.end():]) if query else None
 if not query:
     print("sql_query literal is missing from generated C")
     pos = c.find("cap_sql_query(")
@@ -117,7 +117,7 @@ if not program or not dash:
     raise SystemExit(1)
 dash_end = program.end() + dash.end()
 # the number is checked not to be negative where it is converted (cap_arg_nat; decision S3a)
-run_arg = re.search(r'__auto_type\s+\w+\s*=\s*cap_arg_nat\(fn_make_num\(\)', c[dash_end:])
+run_arg = re.search(r'__auto_type\s+\w+\s*=\s*cap_arg_nat\(cv_fn_make_num\(\)', c[dash_end:])
 if not run_arg:
     print("run later argument is missing from generated C")
     raise SystemExit(1)

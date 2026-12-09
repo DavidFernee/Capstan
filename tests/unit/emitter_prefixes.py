@@ -33,22 +33,27 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 FILE, MEMBER, LOCAL = "file scope", "struct member", "local or parameter"
 SCOPE = {
-    "St_": FILE,            # struct types
-    "E_": FILE,             # enum types
-    "fn_": FILE,            # functions
-    "g_": FILE,             # constants
-    "pol_": FILE,           # policies
-    "CapPolArgs_": FILE,    # a policy's saved arguments
-    "cap_recheck_": FILE,   # a policy's recheck function
-    "f_": MEMBER,           # fields
-    "v_": MEMBER,           # enum payloads
-    "u_": LOCAL,            # locals and parameters
+    "cv_St_": FILE,             # struct types
+    "cv_E_": FILE,              # enum types
+    "cv_fn_": FILE,             # functions
+    "cv_g_": FILE,              # constants
+    "cv_pol_": FILE,            # policies
+    "cv_CapPolArgs_": FILE,     # a policy's saved arguments
+    "cv_recheck_": FILE,        # a policy's recheck function
+    "cv_f_": MEMBER,            # fields
+    "cv_v_": MEMBER,            # enum payloads
+    "cv_u_": LOCAL,             # locals and parameters
 }
 NUMBERED = {
-    "_t": LOCAL,            # temporaries
-    "a_": MEMBER,           # a policy's saved arguments
-    "cap_test_": FILE,      # test functions
+    "cv_t": LOCAL,              # temporaries
+    "cv_a_": MEMBER,            # a policy's saved arguments
+    "cv_test_": FILE,           # test functions
 }
+# The namespace every c_ident() prefix begins with (C_NAMESPACE in compiler/checker.cap; David,
+# 10 December 2026), and the runtime's own CAPSTAN_ macros (C_RUNTIME_MACROS), which fixed text
+# may not name. Written here again, not read from the checker.
+NAMESPACE = "cv_"
+RUNTIME_CAPSTAN = {"CAPSTAN_RT_H", "CAPSTAN_GC_H"}
 
 
 def main():
@@ -90,14 +95,33 @@ def main():
         hit = sorted(x for x in idents if shape.match(x) and x not in macros)
         if hit and NUMBERED.get(p, FILE) == FILE:
             fails.append("file-scope numbered name %s<n> meets %d identifier(s) of the runtime's headers: %s" % (p, len(hit), ", ".join(hit[:6])))
+    # The namespace: every prefix is in it, and the runtime's headers (preprocessed, every
+    # identifier and every macro, the predefined ones included) have no name in it.
+    for p in sorted(used | numbered):
+        if not p.startswith(NAMESPACE):
+            fails.append("prefix %s is not in the namespace %s" % (p, NAMESPACE))
+    hit = sorted(x for x in idents if x.startswith(NAMESPACE))
+    if hit:
+        fails.append("the runtime's headers name %d identifier(s) in the namespace %s: %s" % (len(hit), NAMESPACE, ", ".join(hit[:6])))
+    raw = "".join(open(os.path.join(ROOT, "runtime", h)).read() for h in sorted(os.listdir(os.path.join(ROOT, "runtime"))) if h.endswith(".h"))
+    if re.search(r"\b" + NAMESPACE, raw):
+        fails.append("the runtime's header source holds a name in the namespace %s" % NAMESPACE)
+    # The runtime's own CAPSTAN_ macros are exactly the listed ones; the checker's list must match
+    # (a CAPSTAN_ name the runtime defines and fixed text could name or #define again).
+    defined = set(re.findall(r"^\s*#\s*define\s+(CAPSTAN_\w+)", raw, re.M))
+    if defined != RUNTIME_CAPSTAN:
+        fails.append("the runtime's headers #define %s, not the listed CAPSTAN_ macros %s" % (sorted(defined), sorted(RUNTIME_CAPSTAN)))
+    chk = re.search(r'const string C_RUNTIME_MACROS = "([^"]*)";', open(os.path.join(ROOT, "compiler", "checker.cap")).read())
+    if not chk or set(chk.group(1).split()) != RUNTIME_CAPSTAN:
+        fails.append("C_RUNTIME_MACROS in compiler/checker.cap is not %s" % sorted(RUNTIME_CAPSTAN))
     # negative control: the prefix this replaced is caught wherever <sys/stat.h> has its macros
     if "S_IFMT" in macros and not [x for x in macros if x.startswith("S_")]:
         fails.append("negative control: S_IFMT is defined but not found by prefix")
     control = "S_ would meet %d macros" % len([x for x in macros if x.startswith("S_")])
     for f in fails:
         print("  " + f)
-    print("emitter prefixes: %d prefixes and %d numbered names from codegen.cap against %d macros and %d identifiers of the runtime's headers (%s): none meets a macro, none at file scope meets an identifier; %s%s"
-          % (len(used), len(numbered), len(macros), len(idents), cc, control, "" if not fails else "; %d FAILURES" % len(fails)))
+    print("emitter prefixes: %d prefixes and %d numbered names from codegen.cap against %d macros and %d identifiers of the runtime's headers (%s): all in %s, which no name of the runtime's headers begins; none meets a macro, none at file scope meets an identifier; %s%s"
+          % (len(used), len(numbered), len(macros), len(idents), cc, NAMESPACE, control, "" if not fails else "; %d FAILURES" % len(fails)))
     sys.exit(1 if fails else 0)
 
 

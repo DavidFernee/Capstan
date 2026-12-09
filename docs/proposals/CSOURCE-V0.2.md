@@ -413,8 +413,96 @@ result means to C the token the checker reads, or a token sequence the checker h
   non-empty, a piece that ends `[` and macro names ends with a token after `[` that is not
   `[`.
 
-What it does not cover: a macro only another C library or another target defines (the table
+What it did not cover (section 9 replaces the table): a macro only another C library or another target defines (the table
 is the CI host's; on another host the drift check says so and does not compare), and macros
 given on the C compiler's command line.
 
 **Decision (David, 10 December 2026):** conditional directives (`#if`, `#ifdef`, `#ifndef`, `#elif`, `#else`, `#endif`) stay refused in CSource, so every line the checker reads is a line the C compiler reads.
+
+## 9. After review rv15: a positive vocabulary (December 2026)
+
+Review rv13's answer (section 8, last part) was a table of every macro GCC and Clang define on the
+CI host, and a refusal of the names in it. Review rv15 showed that a table describes one host and
+refuses only what it lists, so anything it lacks is allowed:
+
+- an empty implementation macro the table did not hold made `[[` with the `[` after it:
+  `int u_v [__ARCH_WANT_RENAMEAT[deprecated(" + c_string(t) + ")]] = 0;` with `<sys/syscall.h>`
+  on aarch64 Linux, and `[_GLIBCXX_TXN_SAFE[using gnu : section(...)]]` in C++ mode on the CI host;
+- `printf(" + c_string(t) + ")` and `fprintf(stderr, " + c_string(t) + ")` (CWE-134), and
+  `system(c_string(t))` (CWE-78), were accepted;
+- `c_ident()` prefixes such as `sve_`, `ITIMER_` and `sigcontext_` begin aarch64 macros the table
+  lacked;
+- the expansion check covered 8 configurations, not the 48 it claimed; the drift check keyed only
+  on `Linux-x86_64`; the independent model read the table from the checker.
+
+**Decisions (David, 10 December 2026).**
+
+1. *CSource names only a positive vocabulary.* Every identifier in fixed text is one of three
+   kinds: a word of the C vocabulary, `c_vocab_rows()` in `compiler/checker.cap` (238 words,
+   each with a one-line reason: the C11 keywords, `__auto_type`, `int64_t`, the runtime's types
+   and the 174 runtime functions the emitter calls, the macros `NULL`, `bool`, `true`, `false`,
+   `INT64_C`, `INT64_MIN`, `stdout`, `main`, `CAP_LIT`, the function `fflush`, and the ten names
+   the emitted C declares: `argc`, `argv`, `args`, `i`, `len`, `p`, `r`, `recheck`, `tag`, `x`);
+   a name that begins with `cv_`; or a `CAPSTAN_` macro of the program's own, which is any
+   `CAPSTAN_` name but the runtime's header guards `CAPSTAN_RT_H` and `CAPSTAN_GC_H`
+   (`C_RUNTIME_MACROS`; `tests/unit/emitter_prefixes.py` checks that the runtime defines no other).
+   Not in the vocabulary, so refused on every host: `system`, `popen`, the `exec` family, every
+   reserved `__x` or `_X` name but `__auto_type`, `assert`, `offsetof`, `_Pragma`, `__asm__`,
+   `__builtin_expect`, and the other `INTn_C` macros.
+2. *Every name made from data is in one namespace, `cv_`.* A `c_ident()` prefix must begin with
+   `cv_` (CWE-94 otherwise). No C implementation, header or the runtime defines a name in it:
+   `tests/unit/emitter_prefixes.py` checks the runtime's headers (preprocessed and as written)
+   and `tools/gen_c_macros.py --check` every macro and identifier of the listed headers in all 48
+   configurations. The emitter's prefixes moved into it: `u_` is `cv_u_`, `fn_` `cv_fn_`, `St_`
+   `cv_St_`, `E_` `cv_E_`, `g_` `cv_g_`, `f_` `cv_f_`, `v_` `cv_v_`, `pol_` `cv_pol_`,
+   `CapPolArgs_` `cv_CapPolArgs_`, `a_` `cv_a_`, `cap_recheck_` `cv_recheck_`, `cap_test_`
+   `cv_test_`, and the numbered temporaries `_t` are `cv_t`; the emitter's fixed `fn_main` is
+   `cv_fn_main` and the member of an empty struct `_empty` is `cv_empty`. So every name in the
+   generated C changes, and nothing else does.
+3. *printf, fprintf and puts are dropped* from the vocabulary entirely: the emitter needs none of
+   them, and a fixed-format rule would be one more rule to get right.
+
+**C++ is not in the promise.** The emitter produces only C, so `docs/SPEC.md` promises the token
+structure in C11, C17, C23 and GNU C. The lexer still refuses what C++ reads differently (`::`,
+literal suffixes, `[[`), which costs nothing and keeps the rule conservative.
+
+**The macro check is live and keyed.** With the vocabulary positive, what a host's headers define
+outside it does not matter, and the checker holds no macro table. `tools/gen_c_macros.py --check`
+now shows the two things that do matter, with the compilers of the host it runs on, in every
+configuration (GCC and Clang; `gnu11`, `c11`, `gnu17`, `c17`, `gnu2x`, `c2x`; plain, optimised and
+fortified, sanitised, and with the network switch: 48, each preprocessed): every macro of the
+vocabulary expands to tokens the rules allow (with three named exceptions: `main`'s fixed
+`_Pragma`, `bool`'s `_Bool`, `INT64_C`'s `##`), and no macro or identifier of the headers begins
+with `cv_`. Its result names the host, both compiler versions and the C library version. Where it
+cannot run every configuration (a compiler missing, a host that is not Linux, a C library that is
+not glibc, a standard not supported) it says NOT CHECKED and exits with status 2, which
+`tests/run.sh` reports as a skip on a workstation and as a failure in CI. It has negative
+controls for the shapes rv13 and rv15 used. Its output is deterministic.
+
+**The model is independent.** `tests/unit/csource_tokens.py` holds its own copy of the vocabulary
+and of the namespace and runtime-macro rules, written there and not read from the checker; random
+pieces that use vocabulary words, `cv_` names, `system`, `printf` and the runtime's guards must be
+judged the same way by both. Every rv15 reproducer is a `MUST_REFUSE` case there and a program in
+`tests/reject/text_csource_vocab_*.cap`, together with the shapes the accept tests used to show
+(`_Pragma`, `__asm__`, `assert`, `offsetof`, `__builtin_expect`, `printf`, `puts`).
+
+**Reporting.** A name outside the vocabulary is reported as its own diagnostic ("names '...',
+which is not in the C vocabulary of CSource"), beside any other fault of the piece and without
+stopping the reading of the join it stands in, so the rules of sections 7 and 8 still speak where
+they apply and their tests keep their diagnostics. The runtime's guards keep the diagnostic of
+round rv13 ("names 'CAPSTAN_RT_H', a macro of the C headers").
+
+**What it cost.** The emitter's fixed text was already inside the vocabulary (it was derived from
+what `compiler/codegen.cap` writes); its 58 `c_ident()` prefixes and two fixed names moved into
+`cv_`. Of the tests, about 30 pieces of fixed text in the seven accept programs and one runtime
+program used names outside the vocabulary (`a`, `y`, `name`, `printf`, `_Pragma` ...): they use
+`cv_` names now, and the five steering shapes moved to reject programs. Two reject programs
+changed their expected diagnostic (`text_csource_ident_runtime_macro.cap`, whose prefix `CAP_` is
+now refused as outside `cv_`, and `text_csource_lex_runtime_macro.cap`, whose `CAP_UNLIKELY` is
+now outside the vocabulary); 41 test programs had their `c_ident()` prefixes moved into `cv_` so
+that each still fails only for its own reason.
+
+**What it does not cover.** Macros given on the C compiler's command line (a `-D` of a vocabulary
+word); a host where the check says NOT CHECKED; and what a listed function does with the values it
+is given (a listed runtime function called with the wrong arguments is a wrong program, not a
+changed token structure).

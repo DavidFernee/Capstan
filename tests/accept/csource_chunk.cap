@@ -17,9 +17,9 @@ string computed(string s) {
     return out;
 }
 
-CSource local(string name) { return c_ident("u_", name); }
+CSource local(string name) { return c_ident("cv_u_", name); }
 // A numbered name is one identifier: the prefix needs no underscore when the name is a number.
-CSource temp(int n) { return c_ident("_t", int_to_str(n)); }
+CSource temp(int n) { return c_ident("cv_t", int_to_str(n)); }
 CSource c_int(int n) {
     if (n < 0) { return "INT64_C(-" + c_digits(0 - n) + ")"; }
     return "INT64_C(" + c_digits(n) + ")";
@@ -48,11 +48,11 @@ T same<T>(T x) { return x; }
 int main() {
     // Tokens next to fixed text that begins and ends with separators.
     show(local(computed("x")) + " = " + c_int(0 - 5) + ";");
-    show("f(" + c_digits(1) + ", " + c_string(computed("two")) + ")");
-    show(temp(12) + " ->" + c_ident("f_", computed("next")) + "[(" + c_digits(3) + ")]");
-    show("(" + local("a") + ")->" + c_ident("v_", computed("Some") + "_" + int_to_str(0)));
-    show("x = y -" + c_digits(1) + " - " + c_digits(2) + ";");
-    show(c_ident("a_", int_to_str(0)) + "," + c_ident("cap_test_", int_to_str(7)) + "," + c_ident("T9_", int_to_str(1)));
+    show("cv_f(" + c_digits(1) + ", " + c_string(computed("two")) + ")");
+    show(temp(12) + " ->" + c_ident("cv_f_", computed("next")) + "[(" + c_digits(3) + ")]");
+    show("(" + local("a") + ")->" + c_ident("cv_v_", computed("Some") + "_" + int_to_str(0)));
+    show("x = cv_y -" + c_digits(1) + " - " + c_digits(2) + ";");
+    show(c_ident("cv_a_", int_to_str(0)) + "," + c_ident("cv_test_", int_to_str(7)) + "," + c_ident("cv_T9_", int_to_str(1)));
     show(c_string("one") + " " + c_string("two"));
     show(c_digits(1) + " +" + c_digits(2) + "- " + c_digits(3) + "*" + c_digits(4) + "/ " + c_digits(5) + "%" + c_digits(6) + "=-" + c_digits(7));
     show(c_digits(1) + "<" + c_digits(2) + ">" + c_digits(3) + " ? " + c_digits(4) + ":" + c_digits(5) + "&" + c_digits(6) + "|" + c_digits(7) + "^" + c_digits(8));
@@ -89,7 +89,7 @@ int main() {
     show(neg + "(-" + c_digits(9) + ")");
     show(HEADER + local("first"));
     if (let m = maybe(true)) { show(m + c_digits(1)); }
-    if (let m = maybe(false)) { show(m); } else { show("none"); }
+    if (let m = maybe(false)) { show(m); } else { show("cv_none"); }
     // A CChunk is a CSource wherever one is wanted.
     CSource asrc = k;
     show("{ " + asrc + " }");
@@ -116,7 +116,7 @@ int main() {
     args.push(local("a"));
     args.push(c_digits(2));
     args.push(c_string("c"));
-    show("g(" + join(args, ", ") + ")");
+    show("cv_g(" + join(args, ", ") + ")");
     show(join(args, "\n"));
     show(join(args, " /* and */ "));
     List<CChunk> parts = new List<CChunk>();

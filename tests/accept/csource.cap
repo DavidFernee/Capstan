@@ -29,7 +29,7 @@ CSource c_int(int n) {
     return "INT64_C(" + c_digits(n) + ")";
 }
 
-CSource local(string name) { return c_ident("u_", name); }
+CSource local(string name) { return c_ident("cv_u_", name); }
 CSource fixed() { return "return 0;"; }
 CSource? maybe(bool some) {
     if (some) { return "/* some */ "; }
@@ -53,9 +53,9 @@ int main() {
     show(local(computed("while")));
     show(local(computed("_")));
     show(local(computed("9lives")));
-    show(c_ident("St_", computed("List__Map__int")));
-    show(c_ident("cap_recheck_", computed("p")));
-    show(c_ident("CapPolArgs_", "Policy_9"));
+    show(c_ident("cv_St_", computed("List__Map__int")));
+    show(c_ident("cv_recheck_", computed("p")));
+    show(c_ident("cv_CapPolArgs_", "Policy_9"));
     // Numbers.
     show(c_digits(0));
     show(c_digits(42));
@@ -65,7 +65,7 @@ int main() {
     show(c_int(9223372036854775807));
     show(c_int(0 - 9223372036854775807));
     show(c_int(0 - 9223372036854775807 - 1));
-    show("x = y - " + c_int(0 - 1) + ";");
+    show("x = cv_y - " + c_int(0 - 1) + ";");
     // String literals: any bytes become one literal.
     show(c_string(computed("plain")));
     show(c_string(computed("")));
@@ -94,13 +94,13 @@ int main() {
     a += " /* seven */ ";
     a += " " + local("y");
     show(a);
-    a = "reassigned";
+    a = "cv_reassigned";
     show(a);
     a = fixed();
     show(a);
     show(HEADER + fixed());
     show(declare("int64_t", computed("total"), 0 - 12));
-    Unit u = new Unit{text: "void f(void) {", lines: 1};
+    Unit u = new Unit{text: "void cv_f(void) {", lines: 1};
     u.text += " " + fixed() + " }";
     show(u.text);
     u.text = local("field");
@@ -108,45 +108,45 @@ int main() {
     Unit u2 = new Unit{text: c_string("in a field"), lines: 1};
     show(u2.text);
     List<CSource> parts = new List<CSource>();
-    parts.push("a");
+    parts.push("cv_a");
     parts.push(local("b"));
     parts.push(c_digits(3));
     parts.insert(0, c_string("first"));
-    parts[1] = "A";
+    parts[1] = "cv_A";
     parts[1] += " + " + local("a");
     show(join(parts, ", "));
     show(join(parts, " "));
     show(join(new List<CSource>(), ", "));
     Map<CSource> names = new Map<CSource>();
     names.set("k", local("k"));
-    names.set("lit", "literal");
+    names.set("lit", "cv_literal");
     if (let v = names.get("k")) { show(v); }
     if (let v = names.get("lit")) { show(v); }
     Box<CSource> b = new Box<CSource>{v: local("boxed")};
     show(b.v);
-    Box<CSource> b2 = new Box<CSource>{v: "fixed in a box"};
+    Box<CSource> b2 = new Box<CSource>{v: "cv_fixed_in_a_box"};
     show(b2.v);
     Piece p = Piece.Code(local("piece"));
     match (p) {
         case Code(c) { show(c); }
-        case Gap { show("gap"); }
+        case Gap { show("cv_gap"); }
     }
-    Piece p2 = Piece.Code("fixed piece");
+    Piece p2 = Piece.Code("cv_fixed_piece");
     match (p2) {
         case Code(c) { show(c); }
-        case Gap { show("gap"); }
+        case Gap { show("cv_gap"); }
     }
     if (let v = maybe(true)) { show(v); }
-    if (let v = maybe(false)) { show(v); } else { show("none"); }
+    if (let v = maybe(false)) { show(v); } else { show("cv_none"); }
     CSource? o = local("opt");
     if (let v = o) { show(v); }
-    CSource? o2 = "fixed optional";
+    CSource? o2 = "cv_fixed_optional";
     if (let v = o2) { show(v); }
-    fn(string) -> CSource addr = |string n| -> CSource { return "&" + c_ident("g_", n); };
+    fn(string) -> CSource addr = |string n| -> CSource { return "&" + c_ident("cv_g_", n); };
     show(addr(computed("global")));
     fn(CSource) -> CSource paren = |CSource c| -> CSource { return "(" + c + ")"; };
     show(paren(local("inner")));
-    show(paren("fixed argument"));
+    show(paren("cv_fixed_argument"));
     CSource id = local(computed("interp"));
     show($"{id} = {c_int(1)}; /* flag */ {true}");
     match (relay(computed("ok"))) {
