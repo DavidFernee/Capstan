@@ -1926,18 +1926,37 @@ else
   bad "std import root" "$out"
 fi
 
-section "std/fs host operations: directory capabilities (C and native backends)"
-if [[ "$(uname -s)" == Linux ]]; then
+section "std/fs host operations: directory capabilities (C and native backends, stage 0)"
+case "$(uname -s)" in
+Linux)
   if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations" "$out"; fi
   if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --sanitize 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (sanitizers)" "$out"; fi
   if [[ "$(uname -m)" == x86_64 ]]; then
     if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --native 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (native backend)" "$out"; fi
   fi
   if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --big 2>&1)"; then ok "${out#pass  }"; else bad "std/fs large listing" "$out"; fi
-else
-  # Elsewhere host_directory() gives none (no openat2 confinement); check exactly that.
+  # The component-wise resolution that macOS uses, run here too (-DCAP_FS_FORCE_WALK).
+  if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --walk 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (component-wise resolution)" "$out"; fi
+  if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --walk --sanitize 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (component-wise resolution, sanitizers)" "$out"; fi
+  if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --walk --big 2>&1)"; then ok "${out#pass  }"; else bad "std/fs large listing (component-wise resolution)" "$out"; fi
+  ;;
+Darwin)
+  # No openat2 or O_PATH: the C runtime resolves names one component at a time (cap_fs_walk).
+  if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations" "$out"; fi
+  if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --sanitize 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (sanitizers)" "$out"; fi
+  if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --big 2>&1)"; then ok "${out#pass  }"; else bad "std/fs large listing" "$out"; fi
+  ;;
+*)
+  # Elsewhere host_directory() gives none (no confinement implemented); check exactly that.
   if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --expect-unsupported 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (unsupported platform)" "$out"; fi
-fi
+  ;;
+esac
+case "$(uname -s)" in
+Linux|Darwin)
+  if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --stage0 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (stage 0)" "$out"; fi
+  if out="$($PY "$ROOT/tests/fs/fs_escape.py" "$ROOT" 2>&1)"; then ok "${out#pass  }"; else bad "directory capability escapes" "$out"; fi
+  ;;
+esac
 
 section "lsp"
 L="$ROOT/build/capstan-lsp"
