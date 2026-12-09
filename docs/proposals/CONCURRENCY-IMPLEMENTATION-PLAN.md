@@ -332,7 +332,8 @@ settled, because they change the surface.
 - **D2: the task model is actors, as in Pony, not 1:1 OS threads.** An actor owns its state and its own heap, handles one message at a time, and never blocks: no join, no blocking receive, no lock wait. Actors run on an M:N work-stealing scheduler in both runtimes. Blocking system calls never run on an actor's thread; I/O goes through the event loop (Watch generalised) or an I/O thread that answers with messages. (Chosen after comparing with OS threads: deadlock becomes inexpressible by construction, per-actor heaps remove the stop-the-world collector across threads, and lockables are no longer needed for actor state.)
 - **D3: a trap in any actor stops the whole program**, as today.
 - **D4: no session types.** Under D2 nothing blocks, so a wait cycle cannot be written; deadlock is inexpressible without them.
-- **Open (being designed):** how mailbox exhaustion, Pony's weak spot, is made inexpressible rather than mitigated.
+- **D15: mailbox exhaustion is made inexpressible, not mitigated** (Pony's weak spot): (1) sending consumes a linear `Credit` for the receiver, issued one per mailbox slot and returned by the runtime when the message is handled, so a full mailbox cannot be written; (2) a message's deep copy is reserved against the receiver's heap budget at send, too large is a typed outcome; (3) `spawn` draws on a spawn budget handed down from `main`, exhausted is a typed outcome; (4) each actor's heap has a quota set at spawn, exceeding it traps (stops the program, D3); (5) the scheduler is fair, a bounded number of messages per actor per turn. Request-reply carries its reply credit implicitly.
+- **Open (being designed):** infinite loops and livelock.
 
 The chain in section 4 is to be revised for D2: P7 (stop-the-world collector across threads), P10 (FIFO locks for user code) and P12's knot detection are no longer needed; a scheduler, per-actor heaps and mailboxes replace them.
 

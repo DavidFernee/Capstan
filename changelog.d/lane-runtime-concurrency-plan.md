@@ -6,3 +6,4 @@
   for David. Nothing is implemented by it.
 - Concurrency plan: David's decisions D1–D4 recorded (deep copy across actors; Pony-style actors that never
   block, on an M:N scheduler with per-actor heaps; a trap stops the program; no session types).
+- Concurrency plan: David's decision D15, credits and four bounds make mailbox exhaustion inexpressible.
