@@ -1,0 +1,32 @@
+import "ccam_lower.cap";
+
+string show(Thm? th) {
+    if (let t = th) { return hol_thm_string(t); }
+    return "none";
+}
+
+int hyps(Thm? th) {
+    if (let t = th) { return hol_hyp_count(t); }
+    return -1;
+}
+
+test "cap_sem related to CCAM v0.1: the lowering of integer expressions and its simulation theorem" {
+    CcamLower k = ccam_lower();
+    assert(show(k.ln_spec) == " |- ((/\\ (! (\\a. ((LN (LEAF a)) = (SUC 0))))) (! (\\c. (! (\\t1. (! (\\t2. ((LN (((NODE c) t1) t2)) = ((+ ((+ (LN t1)) (LN t2))) (SUC 0))))))))))");
+    assert(hyps(k.ln_spec) == 0);
+    assert(show(k.lr_spec) == " |- ((/\\ (! (\\a. ((LR (LEAF a)) = (\\rz. rz))))) (! (\\c. (! (\\t1. (! (\\t2. ((LR (((NODE c) t1) t2)) = (\\rz. ((+ ((+ rz) (LN t1))) (LN t2)))))))))))");
+    assert(hyps(k.lr_spec) == 0);
+    assert(show(k.lat_spec) == " |- ((/\\ (! (\\a. ((LAT (LEAF a)) = (\\code. (\\kz. (\\rz. ((code kz) = (((COND ((FST a) = 0)) ((K_CONSTI rz) (SND (SND a)))) ((K_MOVE rz) (FST (SND a)))))))))))) (! (\\c. (! (\\t1. (! (\\t2. ((LAT (((NODE c) t1) t2)) = (\\code. (\\kz. (\\rz. ((/\\ ((((LAT t1) code) kz) rz)) ((/\\ ((((LAT t2) code) ((+ kz) (LN t1))) ((+ rz) (LN t1)))) ((code ((+ ((+ kz) (LN t1))) (LN t2))) = ((((K_BIN (SUC (FST c))) ((+ ((+ rz) (LN t1))) (LN t2))) ((LR t1) rz)) ((LR t2) ((+ rz) (LN t1))))))))))))))))))");
+    assert(hyps(k.lat_spec) == 0);
+    assert(show(k.iex_spec) == " |- ((/\\ (! (\\a. ((IEX (LEAF a)) = T)))) (! (\\c. (! (\\t1. (! (\\t2. ((IEX (((NODE c) t1) t2)) = ((/\\ ((\\/ ((FST c) = (SUC (SUC 0)))) ((\\/ ((FST c) = (SUC (SUC (SUC 0))))) ((FST c) = (SUC (SUC (SUC (SUC 0)))))))) ((/\\ (IEX t1)) (IEX t2)))))))))))");
+    assert(hyps(k.iex_spec) == 0);
+    assert(show(k.vlt_spec) == " |- ((/\\ (! (\\a. ((VLT (LEAF a)) = (\\nvz. ((\\/ ((FST a) = 0)) ((< (FST (SND a))) nvz))))))) (! (\\c. (! (\\t1. (! (\\t2. ((VLT (((NODE c) t1) t2)) = (\\nvz. ((/\\ ((VLT t1) nvz)) ((VLT t2) nvz)))))))))))");
+    assert(hyps(k.vlt_spec) == 0);
+    assert(show(k.lr_bounds) == " |- (! (\\tr. (! (\\rz. ((/\\ ((<= rz) ((LR tr) rz))) ((< ((LR tr) rz)) ((+ rz) (LN tr))))))))");
+    assert(hyps(k.lr_bounds) == 0);
+    assert(show(k.stop4) == " |- (! (\\code. (! (\\ni. (! (\\tys. (! (\\nr. (! (\\mx. (! (\\s. ((==> ((CSTAT s) = (SUC (SUC (SUC (SUC 0)))))) ((/\\ (((((((CSTEP code) ni) tys) nr) mx) s) = s)) (! (\\n. ((((((((CRUN n) code) ni) tys) nr) mx) s) = s)))))))))))))))))");
+    assert(hyps(k.stop4) == 0);
+    // the theorem: no hypotheses, and exactly this statement
+    assert(show(k.sim) == " |- (! (\\code. (! (\\ni. (! (\\tys. (! (\\nr. (! (\\mx. (! (\\stz. (! (\\nvz. (! (\\tr. (! (\\kz. (! (\\rz. (! (\\sz. ((==> ((/\\ (IEX tr)) ((/\\ ((VLT tr) nvz)) ((/\\ ((((LAT tr) code) kz) rz)) ((/\\ ((<= nvz) rz)) ((/\\ ((<= ((+ rz) (LN tr))) nr)) ((/\\ ((<= ((+ kz) (LN tr))) ni)) ((/\\ (! (\\qz. ((==> ((< qz) ((+ rz) (LN tr)))) ((tys qz) = (SUC 0)))))) ((/\\ (! (\\xz. ((==> ((< xz) nvz)) ((/\\ ((CINI sz) xz)) (((CIV sz) xz) = (stz xz))))))) ((/\\ ((CSTAT sz) = 0)) ((/\\ ((CPC sz) = kz)) ((<= ((+ (CSTEPS sz)) (LN tr))) mx)))))))))))) ((/\\ ((==> (FST ((EVAL tr) stz))) ((/\\ ((CSTAT (((((((CRUN (LN tr)) code) ni) tys) nr) mx) sz)) = 0)) ((/\\ ((CPC (((((((CRUN (LN tr)) code) ni) tys) nr) mx) sz)) = ((+ kz) (LN tr)))) ((/\\ ((CSTEPS (((((((CRUN (LN tr)) code) ni) tys) nr) mx) sz)) = ((+ (CSTEPS sz)) (LN tr)))) ((/\\ ((CINI (((((((CRUN (LN tr)) code) ni) tys) nr) mx) sz)) ((LR tr) rz))) ((/\\ (((CIV (((((((CRUN (LN tr)) code) ni) tys) nr) mx) sz)) ((LR tr) rz)) = (SND ((EVAL tr) stz)))) ((/\\ (! (\\qz. ((==> ((< qz) rz)) ((/\\ (((CINI (((((((CRUN (LN tr)) code) ni) tys) nr) mx) sz)) qz) = ((CINI sz) qz))) (((CIV (((((((CRUN (LN tr)) code) ni) tys) nr) mx) sz)) qz) = ((CIV sz) qz))))))) ((CBV (((((((CRUN (LN tr)) code) ni) tys) nr) mx) sz)) = (CBV sz)))))))))) ((==> (~ (FST ((EVAL tr) stz)))) ((CSTAT (((((((CRUN (LN tr)) code) ni) tys) nr) mx) sz)) = (SUC (SUC (SUC (SUC 0))))))))))))))))))))))))))))))");
+    assert(hyps(k.sim) == 0);
+}
