@@ -11,6 +11,9 @@ unless a line `// stage0: differs (reason)` records a known difference (Annex E.
 spec/examples/reject/NAME.cap is a program the compiler must refuse, with a diagnostic that
 contains the text of its `// expect:` line.
 
+spec/examples/deviations/NAME.cap is a program shown in Annex E: one the compiler accepts
+although the specification does not allow it. These are only reported, never a failure.
+
 Without a compiler only the bookkeeping is checked: every example is shown by a clause, every
 `{{example: ...}}` in a clause names an example, every accepted example has its .out file, and
 every test file the specification names exists.
@@ -49,7 +52,7 @@ def bookkeeping(errors):
                 errors.append("%s names %s, which does not exist" % (os.path.basename(md), path))
     accepted = sorted(glob.glob(os.path.join(EX, "*.cap")))
     rejected = sorted(glob.glob(os.path.join(EX, "reject", "*.cap")))
-    for path in accepted + rejected:
+    for path in accepted + rejected + sorted(glob.glob(os.path.join(EX, "deviations", "*.cap"))):
         rel = os.path.relpath(path, EX)
         if rel not in shown:
             errors.append("the example %s is shown by no clause" % rel)
@@ -142,10 +145,21 @@ def main():
                 errors.append("%s: the compiler accepts it" % name)
             elif want and want not in text:
                 errors.append("%s: the diagnostic does not contain %r: %s" % (name, want, text.strip().split("\n")[0]))
+    # Annex E shows programs that the compiler accepts although the specification does not allow
+    # them. One that is no longer accepted is good news, not a failure: its entry is out of date.
+    deviations = sorted(glob.glob(os.path.join(EX, "deviations", "*.cap")))
+    gone = []
+    for path in deviations:
+        code, out, err = run([compiler, "check", path])
+        if code != 0:
+            gone.append("%s (Annex %s)" % (os.path.basename(path), header(path, "deviation")))
     for e in errors:
         print("  " + e)
     if errors:
         return 1
+    if gone:
+        print("  note: no longer accepted by the compiler, so the entry in spec/annex-e-deviations.md can go: " + ", ".join(gone))
+    print("spec examples: %d of %d known deviations (Annex E) are still accepted by the compiler" % (len(deviations) - len(gone), len(deviations)))
     print("spec examples: %d programs give the output and status the specification shows (%d also under stage 0); "
           "%d programs are refused with the diagnostic shown"
           % (len(accepted), len(accepted) - differs, len(rejected)))
