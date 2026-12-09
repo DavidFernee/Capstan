@@ -74,6 +74,9 @@ def stage0(b: bytes) -> str:
 
 
 # The rule as D4 states it, over unicodedata: an independent oracle.
+# Decision D9: what a Windows best-fit conversion maps to '/', '\\', '.' or ':' (the published
+# tables, as tools/unicode/bestfit.py reads them).
+BESTFIT = {0x00A5, 0x00B4, 0x0589, 0x2044, 0x20A9, 0x2215, 0x2216, 0x2236, 0xFF0E, 0xFF0F, 0xFF1A, 0xFF3C}
 DEVICES = {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"} | {p + d for p in ("COM", "LPT") for d in "0123456789¹²³"}
 
 
@@ -86,7 +89,7 @@ def oracle_name(b: bytes) -> bool:
         return False
     for ch in s:
         cat = unicodedata.category(ch)
-        if cat in ("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp") or (cat == "Zs" and ch != " ") or ch in '/\\:*?"<>|':
+        if cat in ("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp") or (cat == "Zs" and ch != " ") or ch in '/\\:*?"<>|' or ord(ch) in BESTFIT:
             return False
     if s[0] in "- " or s[-1] in " ." or s == "." or s.startswith(("..", "._")):
         return False

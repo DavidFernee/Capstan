@@ -50,3 +50,8 @@
   another program is that program's interface, and `run()` declares none (S3a). The full S3a rule
   (data only as a computed non-negative `int` in a `--name=` value) comes with the merge of
   `lane/language/sink-stack`.
+- A name may not hold a character that a Windows best-fit ("A" API) conversion turns into `/`,
+  `\`, `.` or `:` (decision D9, the WorstFit attack): U+00A5, U+00B4, U+0589, U+2044, U+20A9,
+  U+2215, U+2216, U+2236, U+FF0E, U+FF0F, U+FF1A and U+FF3C, derived from Microsoft's published
+  best-fit tables by `tools/unicode/bestfit.py` into the pinned name tables of all four
+  implementations, and held together by `tests/unit/path_names_agree.py`.

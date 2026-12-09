@@ -23,6 +23,10 @@ four letters, 24 bits, most significant first; see enc()):
   COMP     [a, b, cp]: the primary composites, sorted by (a, b): DECOMP entries of two code
            points whose composite is not excluded from composition
 
+ALLOWED also leaves out every character that a Windows best-fit ("A" API) conversion maps to
+'/', '\\', '.' or ':' (decision D9, the WorstFit attack): BESTFIT below, derived from the
+published tables by tools/unicode/bestfit.py.
+
 Pinning: the data is generated from Python's unicodedata, so this script refuses to write, and
 --check fails, unless that is UCD_VERSION (Python 3.13; CI pins it). The data in the four files is what the implementations use; it does not
 change when Python's does. tests/unit/path_names_agree.py checks the four copies are identical,
@@ -39,6 +43,17 @@ import sys
 import unicodedata
 
 UCD_VERSION = "15.1.0"
+# Decision D9: the characters a Windows best-fit conversion maps to '/', '\\', '.' or ':', from
+# the best-fit tables Microsoft published at
+# https://www.unicode.org/Public/MAPPINGS/VENDORS/MICSFT/WindowsBestFit/ (bestfit874, 932, 936,
+# 949, 950, 1250 to 1258 and 1361.txt; tools/unicode/bestfit.py derives this list from them and
+# lists their SHA-256).
+BESTFIT = {
+    0x00A5: "\\ (932)", 0x00B4: "/ (1253)", 0x0589: ": (1250, 1252, 1254)", 0x2044: "/ (1250, 1252, 1254)",
+    0x20A9: "\\ (949, 1361)", 0x2215: "/ (1250, 1252, 1254)", 0x2216: "\\ (1250, 1252, 1254)",
+    0x2236: ": (1250, 1252, 1254)", 0xFF0E: ". (874, 1250-1258)", 0xFF0F: "/ (874, 1250-1258)",
+    0xFF1A: ": (874, 1250-1258)", 0xFF3C: "\\ (874, 1250-1258)",
+}
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ALPHA = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 SBASE, LBASE, VBASE, TBASE, LCOUNT, VCOUNT, TCOUNT = 0xAC00, 0x1100, 0x1161, 0x11A7, 19, 21, 28
@@ -57,7 +72,7 @@ def tables() -> dict[str, str]:
     for cp in range(0x110000):
         c = chr(cp)
         cat = u.category(c)
-        if cat not in ("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp") and not (cat == "Zs" and cp != 0x20):
+        if cat not in ("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp") and not (cat == "Zs" and cp != 0x20) and cp not in BESTFIT:
             if allowed and allowed[-1][1] == cp - 1:
                 allowed[-1][1] = cp
             else:
