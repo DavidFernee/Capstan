@@ -1307,8 +1307,18 @@ static CapStr *cap_c_digits(int64_t v, int64_t loc) {
    escape C reads, so a digit that follows is never absorbed. It cannot fail on its input. */
 static CapStr *cap_c_string(CapStr *t, int64_t loc) {
     if (!t) cap_panic("null string passed to c_string()", "CWE-476", loc);
-    /* at most four bytes for each byte, two quotes and the terminating NUL */
-    CapStr *r = (CapStr *)cap_alloc_atomic(cap_rt_checked_string_bytes(t->len, 4, 3, loc));
+    /* The exact size first: most literals need no escape, and four bytes for each byte would
+       quadruple what the collector has to account for. */
+    int64_t escapes = 0, octal = 0;
+    for (int64_t i = 0; i < t->len; i++) {
+        unsigned char c = (unsigned char)t->data[i];
+        if (c == '\\' || c == '"' || c == '?') escapes++;
+        else if (c < 32 || c >= 127) octal++;
+    }
+    /* the bound: at most four bytes for each byte, two quotes and the terminating NUL */
+    (void)cap_rt_checked_string_bytes(t->len, 4, 3, loc);
+    int64_t n = t->len + escapes + 3 * octal + 2;
+    CapStr *r = (CapStr *)cap_alloc_atomic(cap_rt_checked_string_bytes(n, 1, 1, loc));
     char *w = r->data;
     *w++ = '"';
     for (int64_t i = 0; i < t->len; i++) {
@@ -1324,7 +1334,7 @@ static CapStr *cap_c_string(CapStr *t, int64_t loc) {
     }
     *w++ = '"';
     *w = 0;
-    r->len = (int64_t)(w - r->data);
+    r->len = n;
     return r;
 }
 

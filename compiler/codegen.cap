@@ -72,8 +72,10 @@ string lit_decode(string s, Node at) {
     int n = s.len();
     int i = 0;
     // Most literals hold no escape: they are their own bytes, and nothing is allocated.
-    while (i < n && s.at(i) != '\\') {
-        if (!lit_plain(s.at(i))) { lit_fault(s, at); }
+    while (i < n) {
+        int c0 = s.at(i);
+        if (c0 == '\\') { break; }
+        if (c0 < 32 || c0 >= 127 || c0 == '"' || c0 == '?') { lit_fault(s, at); }
         i += 1;
     }
     if (i == n) { return s; }
@@ -268,6 +270,10 @@ CSource gen_expr(Gen g, Node e) {
         return c_int(e.n);
     }
     if (k == N_STR) {
+        // A collection pass (generate_lines) keeps range facts and discards its text, and the
+        // facts do not depend on what a literal holds: only the pass that is kept pays for
+        // decoding and escaping.
+        if (g.r.collecting) { return "CAP_LIT(\"\", 0)"; }
         // The literal and its length come from the same decoded bytes, so they cannot disagree.
         string bytes = lit_decode(e.s, e);
         return "CAP_LIT(" + c_string(bytes) + ", " + c_digits(bytes.len()) + ")";
