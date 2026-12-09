@@ -837,8 +837,10 @@ sys.setrecursionlimit(200000)
 I64MIN, I64MAX = -(1 << 63), (1 << 63) - 1
 def _panic(msg, cwe):
     sys.stderr.write("runtime check failed: %s [%s prevented]\n" % (msg, cwe)); sys.exit(101)
-def _chk(v):
-    if v < I64MIN or v > I64MAX: _panic("integer overflow", "CWE-190")
+def _chk(v, op="+", cwe="CWE-190"):
+    # The message and the identifier of the compiler's runtime (runtime/capstan_rt.h): the
+    # identifier follows the operator, CWE-191 for binary - and CWE-190 for every other.
+    if v < I64MIN or v > I64MAX: _panic("integer overflow in " + op, cwe)
     return v
 class _Fx(str):
     """Fixed text (a literal, a constant, a constant parameter) as a direct operand of `+`."""
@@ -864,23 +866,23 @@ def _aslog(v):
 def _auto_text(v):
     if isinstance(v, (bool, int)): return b_to_text(v)
     return _auto_log(v)
-def _sub(a, b): return _chk(a - b)
-def _mul(a, b): return _chk(a * b)
+def _sub(a, b): return _chk(a - b, "-", "CWE-191")
+def _mul(a, b): return _chk(a * b, "*")
 def _div(a, b):
     if b == 0: _panic("division by zero", "CWE-369")
     q = abs(a) // abs(b)
-    return _chk(q if (a >= 0) == (b >= 0) else -q)
+    return _chk(q if (a >= 0) == (b >= 0) else -q, "/")
 def _mod(a, b):
     if b == 0: _panic("division by zero", "CWE-369")
     return a - b * _div(a, b) if not (a == I64MIN and b == -1) else 0
-def _neg(a): return _chk(-a)
+def _neg(a): return _chk(-a, "unary -")
 def _signed(v):
     v &= (1 << 64) - 1
     return v - (1 << 64) if v >= 1 << 63 else v
 def _count(n):
     if n < 0 or n > 63: _panic("shift count outside 0..63", "CWE-1335")
     return n
-def _shl(a, n): return _chk(a << _count(n))
+def _shl(a, n): return _chk(a << _count(n), "<<")
 def _sar(a, n): return a >> _count(n)
 def _shr(a, n): return _signed((a & ((1 << 64) - 1)) >> _count(n))
 # destroy(r) ends a linear value (K1.1); the compiler removes the call, so it does nothing.

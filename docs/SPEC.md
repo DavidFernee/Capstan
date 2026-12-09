@@ -389,7 +389,10 @@ then postfix `.field`, `.method(args)`, `[index]`.
 
 Integer arithmetic uses signed 64-bit two's-complement values. Addition,
 subtraction, multiplication and unary negation are checked; an unrepresentable
-result stops the program with CWE-190. Division truncates toward zero.
+result stops the program. The identifier reported follows the operator, the same
+in the C backend, the native backend and stage 0: CWE-191 for binary `-` (and
+`-=`, `--`), whichever way the result is out of range, and CWE-190 for `+`, `*`,
+unary `-`, `/` and `<<`. Division truncates toward zero.
 Remainder is defined by `a = q*b + r`, where `q` is that truncating quotient;
 a nonzero remainder has the sign of the dividend and `|r| < |b|`.
 Division or remainder by zero stops the program with CWE-369.

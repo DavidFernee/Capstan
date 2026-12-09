@@ -32,3 +32,10 @@
 - **Stage 0 evaluates `a.f = e` in the compiler's order**: the receiver `a`, then `e`. It
   evaluated `e` first, so a program whose receiver and value both print disagreed with the
   compiled one. `tests/accept/assignment_order.cap` pins the order for fields and elements.
+- **Stage 0 reports integer overflow as the compiler does**: `CWE-191` for binary `-` and
+  `CWE-190` for every other operator, with the same message ("integer overflow in -"). It
+  reported `CWE-190` for all of them. The identifier follows the operator in all three
+  implementations, so `INT_MAX - (-1)` reports `CWE-191` although the true result is too
+  large; reporting the direction instead would change the code the native backend emits for
+  `+`, `-` and `*`, which is pinned, and is left for a decision. A runtime test may now state
+  `// expect-stage0: <text>`, and `tests/run.sh` then requires the same stop from stage 0.

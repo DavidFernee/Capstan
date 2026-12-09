@@ -1268,6 +1268,13 @@ for f in "$ROOT"/tests/runtime/*.cap; do
   "$CC" $WFLAGS -Wno-infinite-recursion -Wno-for-loop-analysis "$tmp/r.c" -o "$tmp/r" 2>"$tmp/cc" || { bad "$n" "generated C has warnings or does not compile: $(head -2 "$tmp/cc")"; continue; }
   err="$(env $envs "$tmp/r" 2>&1 >/dev/null)"; code=$?
   if [[ $code -eq 101 ]] && grep -qF -- "$want" <<<"$err"; then ok "$n  ($want)"; else bad "$n" "exit $code: $err"; fi
+  # A test that also says `// expect-stage0: <text>` must stop the same way under stage 0:
+  # exit code 101 and that text (the CWE identifier) in the message.
+  s0want="$(sed -n 's|^// expect-stage0: ||p' "$f" | head -1)"
+  if [[ -n "$s0want" ]]; then
+    err="$($PY "$ROOT/bootstrap/capstan0.py" "$tmp/rs0.py" "$f" 2>&1 && $PY "$tmp/rs0.py" 2>&1 >/dev/null)"; code=$?
+    if [[ $code -eq 101 ]] && grep -qF -- "$s0want" <<<"$err"; then ok "$n  (stage 0: $s0want)"; else bad "$n" "stage 0: exit $code: $err"; fi
+  fi
 done
 
 section "ranges: run-time checks proved unnecessary"
