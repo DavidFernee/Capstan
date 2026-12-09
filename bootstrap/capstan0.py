@@ -232,6 +232,15 @@ class Parser:
     # Stage 0 is untyped, but LogText is the one type that changes what a program prints: text
     # that meets it is encoded (the checker's log_encode). So the parser notes which locals,
     # parameters and functions are declared LogText, and marks the values assigned to them.
+    # The same goes for every other slot a declaration types as LogText and that can be found
+    # without types: a function's or a method's parameters, a struct's fields (the receiver's
+    # class decides at run time), an enum's values, a local or parameter that is a
+    # List<LogText>, a Map<LogText> or a function type, and a closure's own parameters and
+    # result. Not followed: LogText reached only through an inferred type argument, a
+    # collection that is a field or a call result, a method whose name two structs declare
+    # with different LogText parameters, and a field of a generic struct assigned after it is
+    # built. There computed text is still encoded when it is printed, so the bytes agree; fixed
+    # text is encoded there too, which the compiled backends would write as it stands.
     cur_const = frozenset()
     log_vars = frozenset()
     loglist_vars = frozenset()   # locals and parameters declared List<LogText> or Map<LogText>
