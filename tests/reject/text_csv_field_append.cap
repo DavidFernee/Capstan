@@ -1,0 +1,11 @@
+// expect: text computed at run time cannot be joined to CsvText as it stands
+// spec: types.html
+// `+=` on a field is a join.
+string name() { string s = ""; for (int i = 0; i < 2; i += 1) { s = s + "=cmd()"; } return s; }
+struct Sheet { CsvText head; }
+int main() {
+    Sheet s = new Sheet{head: "a"};
+    s.head += name();
+    if (!write_csv_file("out.csv", s.head)) { return 1; }
+    return 0;
+}

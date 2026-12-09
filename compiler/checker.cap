@@ -188,8 +188,11 @@ export void mismatch(Checker c, Node at, Type from, Type to, string where) {
         error_at(c.ctx, at, "", fs + " cannot stand where " + type_str(to) + " is expected, in " + where + "; phrasing content may stand where flow content is expected, and no other category converts");
     } else if (is_contextual_text(from) && (to.k == TY_STR || is_contextual_text(to))) {
         error_at(c.ctx, at, "CWE-116", "text encoded for " + type_str(from) + " cannot be used in " + where + " (expected " + type_str(to) + ")");
-    } else if (from.k == TY_STR && is_contextual_text(to)) {
-        error_at(c.ctx, at, "CWE-116", "plain string is not encoded for " + type_str(to) + " required by " + where);
+    } else if (from.k == TY_STR && is_contextual_text(text_wanted(to))) {
+        Type tw = text_wanted(to);
+        string how = "; only fixed text (a literal or a constant) or " + text_encoder(tw) + " output is " + type_str(tw);
+        if (tw.k == TY_HTML && tw.name != "") { how = "; write the markup as an html\"...\" literal"; }
+        error_at(c.ctx, at, "CWE-116", "plain string is not encoded for " + type_str(tw) + " required by " + where + how);
     } else if (from.k == TY_SECRET) {
         error_at(c.ctx, at, "CWE-200", "a Secret cannot be used as " + type_str(to) + " in " + where);
     } else if (from.k == TY_OPT && type_eq(from.args[0], to)) {
@@ -200,23 +203,102 @@ export void mismatch(Checker c, Node at, Type from, Type to, string where) {
 }
 
 void expect_type(Checker c, Node at, Type from, Type to, string where) {
-    // A string where LogText is required (a return, an initialiser, an argument) is converted by
-    // escape_log(), which the compiler applies to its computed parts (log_encode).
-    if (from.k == TY_STR && to.k == TY_LOG && is_expr_kind(at.k)) {
-        if (let own = at.ty) {
-            if (own.k == TY_STR) {
-                log_encode(c, at, 0);
-                return;
-            }
+    expect_value(c, at, at, from, to, where);
+}
+
+// expect_type() for a value `v` reported at `at` (its statement or call). Where a text type is
+// wanted (or an optional of one) and the value is a string, the text-type rule decides
+// (text_meets); everything else is ordinary assignability.
+void expect_value(Checker c, Node at, Node v, Type from, Type to, string where) {
+    Type want = text_wanted(to);
+    if (from.k == TY_STR && is_contextual_text(want) && is_expr_kind(v.k)) {
+        if (let own = v.ty) {
+            if (own.k == TY_STR && text_meets(c, v, want)) { return; }
         }
     }
     if (!assignable(from, to)) { mismatch(c, at, from, to, where); }
 }
 
-// The node expect_type() should look at: where LogText is wanted, the value itself (so that it
-// can be encoded where it stands); otherwise the statement, as before, for the diagnostic.
+// The text type a slot of type `to` holds: `to` itself, or T for T?.
+Type text_wanted(Type to) {
+    if (to.k == TY_OPT && to.args.len() == 1) { return to.args[0]; }
+    return to;
+}
+
+// ---- text types: one rule (docs/proposals/SINK-TYPES-V0.1.md, section 3.2) --------
+// A text type (Html, LogText, CsvText) is text that is safe in one output grammar. A value of
+// such a type T is made in two ways only: by fixed text, which the programmer wrote, and by
+// T's encoder. So wherever a `string` meets T (joined to it by `+` or `+=`, returned,
+// initialised, assigned, stored in a field or an element, passed as an argument, placed in an
+// interpolation) the string must be fixed text or the compiler must be able to encode it:
+//
+//   - fixed text (const_text, and an int or bool turned into text) is taken as written;
+//   - for LogText the compiler applies escape_log() to every computed part (log_encode),
+//     because escaping for a terminal never changes what the text means;
+//   - for every other text type computed text is refused (CWE-116) and the diagnostic names
+//     the encoder: quoting a fragment for CSV or HTML changes its meaning, so the program
+//     must say where a value begins and ends.
+//
+// Html has one rule more: its fixed text is markup, which the HTML scanner must be able to
+// follow, so only literals (not named constants) count as fixed there and the value must be
+// complete markup (html_scan_join). Typed fragments (Html<Flow> and the rest) are built only
+// by html"..." literals and keep their category rules.
+// Nothing is tracked: each rule looks only at the expression in front of it.
+
+// The encoder of a text type, as diagnostics name it.
+string text_encoder(Type t) {
+    if (t.k == TY_HTML) { return "escape_html()"; }
+    if (t.k == TY_LOG) { return "escape_log()"; }
+    if (t.k == TY_CSV) { return "escape_csv()"; }
+    return "the matching context escaper";
+}
+
+// A string-typed value `v` stands where text type `t` is wanted as a whole value. True when it
+// is accepted (and, for LogText, encoded where it stands) or refused here with its own
+// diagnostic; false when the caller should report the plain mismatch.
+bool text_meets(Checker c, Node v, Type t) {
+    if (t.k == TY_LOG) {
+        log_encode(c, v, 0);
+        return true;
+    }
+    if (t.k == TY_HTML) {
+        if (t.name != "") { return false; }
+        List<Node> parts = new List<Node>();
+        html_parts(v, parts);
+        for (int i = 0; i < parts.len(); i += 1) {
+            if (parts[i].k != N_STR && !html_escaped_part(parts[i])) { return false; }
+        }
+        HtmlScan h = html_scan_join(c, parts);
+        string why = html_incomplete(h);
+        if (why != "") {
+            error_at(c.ctx, v, "CWE-79", "this Html value ends " + why + "; a value of type Html must be complete markup, so that text joined to it later cannot land inside a tag or script; open and close the tag in the one expression that fills it");
+        }
+        return true;
+    }
+    return fixed_or_encoded(c, v, t.k, 0);
+}
+
+// A string-typed operand `part` of a join (`+` or `+=`) whose other side has text type kind
+// `ctx_k`. False when it was refused (reported here).
+bool text_joins(Checker c, Node part, int ctx_k) {
+    if (ty_of(part).k != TY_STR) { return true; }
+    // Html: the scanner reads every part of the join in order (check_html_values) and refuses
+    // a string that is not a literal there, with the HTML context in its message.
+    if (ctx_k == TY_HTML) { return true; }
+    if (fixed_or_encoded(c, part, ctx_k, 0)) { return true; }
+    if (ctx_k == TY_LOG) {
+        log_encode(c, part, 0);
+        return true;
+    }
+    Type t = mk_type(ctx_k);
+    error_at(c.ctx, part, "CWE-116", "text computed at run time cannot be joined to " + type_str(t) + " as it stands; pass it through " + text_encoder(t));
+    return false;
+}
+
+// The value expect_value() reports at: where LogText is wanted, the value itself (as before);
+// otherwise the statement.
 Node text_value(Node stmt, int kid, Type want) {
-    if (want.k == TY_LOG && kid < stmt.kids.len()) { return stmt.kids[kid]; }
+    if (text_wanted(want).k == TY_LOG && kid < stmt.kids.len()) { return stmt.kids[kid]; }
     return stmt;
 }
 
@@ -1798,27 +1880,14 @@ Type check_binary(Checker c, Node e) {
             }
             ctx_k = b.k;
         }
-        string esc = "the matching context escaper";
-        if (ctx_k == TY_HTML) { esc = "escape_html()"; }
-        if (ctx_k == TY_LOG) { esc = "escape_log()"; }
-        if (ctx_k == TY_CSV) { esc = "escape_csv()"; }
         if (a.k == TY_TAINT || b.k == TY_TAINT) {
-            error_at(c.ctx, e, "CWE-116", "untrusted input cannot be joined to " + type_str(mk_type(ctx_k)) + " unescaped; wrap it in " + esc);
+            error_at(c.ctx, e, "CWE-116", "untrusted input cannot be joined to " + type_str(mk_type(ctx_k)) + " unescaped; wrap it in " + text_encoder(mk_type(ctx_k)));
             return mk_type(TY_ERR);
         }
-        // A string joined to encoded text is part of it from then on, so it must be fixed text or
-        // be encoded too: otherwise `s + escape_log("")` would be LogText holding s as it stands.
-        // For LogText the compiler encodes the computed parts itself; a CSV field has no such
-        // default (quoting a fragment changes its meaning), so there the program must say.
+        // A string joined to encoded text is part of it from then on, so it meets the text-type
+        // rule (text_joins): otherwise `s + escape_log("")` would be LogText holding s as it stands.
         for (int side = 0; side < 2 && e.kids.len() == 2; side += 1) {
-            Node part = e.kids[side];
-            if (ty_of(part).k != TY_STR || fixed_or_encoded(c, part, 0)) { continue; }
-            if (ctx_k == TY_LOG) {
-                log_encode(c, part, 0);
-            } else if (ctx_k == TY_CSV) {
-                error_at(c.ctx, part, "CWE-116", "text computed at run time cannot be joined to CsvText as it stands; pass it through escape_csv()");
-                return mk_type(TY_ERR);
-            }
+            if (!text_joins(c, e.kids[side], ctx_k)) { return mk_type(TY_ERR); }
         }
         return mk_type(ctx_k);
     }
@@ -1940,7 +2009,7 @@ Type check_method(Checker c, Node e) {
             want_args(c, e, 1, 2, "insert");
             if (e.kids.len() == 3) {
                 expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "insert() position");
-                expect_type(c, e, ty_of(e.kids[2]), el, "insert()");
+                expect_value(c, e, e.kids[2], ty_of(e.kids[2]), el, "insert()");
             }
             return mk_type(TY_VOID);
         }
@@ -1951,7 +2020,7 @@ Type check_method(Checker c, Node e) {
         }
         if (m == "push") {
             want_args(c, e, 1, 1, "push");
-            if (e.kids.len() == 2) { expect_type(c, e, ty_of(e.kids[1]), el, "push()"); }
+            if (e.kids.len() == 2) { expect_value(c, e, e.kids[1], ty_of(e.kids[1]), el, "push()"); }
             return mk_type(TY_VOID);
         }
     }
@@ -1967,7 +2036,7 @@ Type check_method(Checker c, Node e) {
             want_args(c, e, 1, 2, "set");
             if (e.kids.len() == 3) {
                 expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), "set()");
-                expect_type(c, e, ty_of(e.kids[2]), mv, "set()");
+                expect_value(c, e, e.kids[2], ty_of(e.kids[2]), mv, "set()");
             }
             return mk_type(TY_VOID);
         }
@@ -2002,17 +2071,17 @@ void check_args(Checker c, Node e, Node callee, int first, string what) {
 // Text a sink may take without a constructor: constant text, a number or a Boolean turned
 // into text, text already encoded for the sink (its own text type), and joins of those. Like
 // const_text it looks only at the expression, so nothing is tracked.
-bool fixed_or_encoded(Checker c, Node e, int depth) {
+bool fixed_or_encoded(Checker c, Node e, int kind, int depth) {
     if (depth > 64) { return false; }
     if (const_text(c, e, 0)) { return true; }
-    if (ty_of(e).k == TY_LOG) { return true; }
+    if (ty_of(e).k == kind) { return true; }
     if (e.k == N_CALL && (e.s == "int_to_str" || e.s == "to_text") && e.kids.len() == 1 && !c.fns.has(e.s)) {
         Type at = ty_of(e.kids[0]);
         if (at.k == TY_INT || at.k == TY_BOOL) { return true; }
-        return e.s == "to_text" && fixed_or_encoded(c, e.kids[0], depth + 1);
+        return e.s == "to_text" && fixed_or_encoded(c, e.kids[0], kind, depth + 1);
     }
     if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
-        return fixed_or_encoded(c, e.kids[0], depth + 1) && fixed_or_encoded(c, e.kids[1], depth + 1);
+        return fixed_or_encoded(c, e.kids[0], kind, depth + 1) && fixed_or_encoded(c, e.kids[1], kind, depth + 1);
     }
     return false;
 }
@@ -2025,7 +2094,7 @@ bool fixed_or_encoded(Checker c, Node e, int depth) {
 // The node is rewritten where it stands, so every place that holds it sees the encoded form.
 void log_encode(Checker c, Node e, int depth) {
     if (ty_of(e).k != TY_STR) { return; }
-    if (fixed_or_encoded(c, e, 0)) { return; }
+    if (fixed_or_encoded(c, e, TY_LOG, 0)) { return; }
     if (depth < 64 && e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
         log_encode(c, e.kids[0], depth + 1);
         log_encode(c, e.kids[1], depth + 1);
@@ -3101,7 +3170,7 @@ Type check_new(Checker c, Node e) {
                     if (field_is_private(c, e.s, fd) && init.file != st.file) {
                         error_at(c.ctx, init, "CAP-PRIVATE", "private field '" + init.s + "' of " + e.s + " may be initialised only within its defining module");
                     } else {
-                        expect_type(c, text_value(init, 0, ty_of(fd)), vt, ty_of(fd), "field '" + init.s + "'");
+                        expect_value(c, text_value(init, 0, ty_of(fd)), init.kids[0], vt, ty_of(fd), "field '" + init.s + "'");
                     }
                 } else {
                     error_at(c.ctx, init, "", "struct " + e.s + " has no field '" + init.s + "'");
@@ -3187,7 +3256,7 @@ void check_stmt(Checker c, Node s) {
         Type dt = ty_of(s);
         check_type(c, s, dt, false);
         Type vt = check_expr(c, s.kids[0]);
-        expect_type(c, text_value(s, 0, dt), vt, dt, "initialiser of '" + s.s + "'");
+        expect_value(c, text_value(s, 0, dt), s.kids[0], vt, dt, "initialiser of '" + s.s + "'");
         check_hardcoded(c, s, s.s, s.kids[0]);
         declare(c, s, s.s, dt);
         return;
@@ -3221,22 +3290,14 @@ void check_stmt(Checker c, Node s) {
                     return;
                 }
             }
-            // `t += s` is `t = t + s`, so the joined text meets the same rule as `+`: fixed text is
-            // taken as written, computed text is encoded for LogText and refused for CsvText.
-            if (ctx_ok && rv.k == TY_STR && !fixed_or_encoded(c, s.kids[1], 0)) {
-                if (tt.k == TY_LOG) {
-                    log_encode(c, s.kids[1], 0);
-                } else if (tt.k == TY_CSV) {
-                    error_at(c.ctx, s.kids[1], "CWE-116", "text computed at run time cannot be joined to CsvText as it stands; pass it through escape_csv()");
-                    return;
-                }
-            }
+            // `t += s` is `t = t + s`, so the joined text meets the same rule as `+` (text_joins).
+            if (ctx_ok && rv.k == TY_STR && !text_joins(c, s.kids[1], tt.k)) { return; }
             if (!ctx_ok && !(tt.k == TY_INT && rv.k == TY_INT) && !(s.s == "+=" && is_stringish(tt) && is_stringish(rv) && (tt.k == TY_TAINT || rv.k == TY_STR))) {
                 error_at(c.ctx, s, "", "'" + s.s + "' is not defined for " + type_str(tt) + " and " + type_str(rv));
             }
             return;
         }
-        expect_type(c, text_value(s, 1, tt), rv, tt, "assignment");
+        expect_value(c, text_value(s, 1, tt), s.kids[1], rv, tt, "assignment");
         if (rebinds_held(c, target)) {
             error_at(c.ctx, s, "CWE-667", "'" + path_text(target) + "' names a value whose lock is held here; replacing it would leave this block working on data it has not locked");
         }
@@ -3328,7 +3389,7 @@ void check_stmt(Checker c, Node s) {
             if (c.ret.k == TY_VOID) {
                 error_at(c.ctx, s, "", "void function cannot return a value");
             } else {
-                expect_type(c, text_value(s, 0, c.ret), rt, c.ret, "return");
+                expect_value(c, text_value(s, 0, c.ret), s.kids[0], rt, c.ret, "return");
             }
         }
         return;
@@ -5882,7 +5943,7 @@ void check_concrete(Checker c, List<Node> decls, bool need_main) {
             push_scope(c);
             Type vt = check_expr(c, d3.kids[0]);
             pop_scope(c);
-            expect_type(c, d3, vt, ct, "constant '" + d3.s + "'");
+            expect_value(c, d3, d3.kids[0], vt, ct, "constant '" + d3.s + "'");
             string dl = lower(d3.s);
             if (c.ctx.release && ct.k == TY_BOOL && d3.kids[0].k == N_BOOL && d3.kids[0].n == 1
                 && (contains(dl, "debug") || contains(dl, "dev_mode") || contains(dl, "test_mode") || contains(dl, "insecure"))) {
