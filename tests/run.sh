@@ -1587,6 +1587,16 @@ PYEOF
       ok "Map.remove: 400,000 removals from a 200,000-key map within the time limit, C and native agree (tests/native/map_remove_all.cap)"
     else bad "Map.remove scaling" "C: $(tr '\n' ' ' <<<"$mrc") native: $(tr '\n' ' ' <<<"$mrn")"; fi
   else bad "Map.remove scaling" "tests/native/map_remove_all.cap did not build"; fi
+  # Map.remove in a map that was once large: 400,000 set-and-remove pairs in a map emptied
+  # of 200,000 keys finish in seconds on both backends (each pair was linear in the map's
+  # peak size, CWE-407: minutes), and the keys keep their insertion order as the index
+  # shrinks and grows again.
+  if native_pair mappeak "$ROOT/tests/native/map_remove_after_peak.cap"; then
+    mpc="$(cd "$tmp" && timeout 30 ./mappeak.c 2>&1; echo "status $?")"; mpn="$(cd "$tmp" && timeout 60 ./mappeak.n 2>&1; echo "status $?")"
+    if [[ "$mpc" == "$mpn" && "$mpc" == "$(cat "$ROOT/tests/native/map_remove_after_peak.out")"$'\n'"status 0" ]]; then
+      ok "Map.remove: 400,000 set-and-remove pairs in a map emptied of 200,000 keys within the time limit, C and native agree (tests/native/map_remove_after_peak.cap)"
+    else bad "Map.remove after a peak" "C: $(tr '\n' ' ' <<<"$mpc" | cut -c1-300) native: $(tr '\n' ' ' <<<"$mpn" | cut -c1-300)"; fi
+  else bad "Map.remove after a peak" "tests/native/map_remove_after_peak.cap did not build"; fi
   # The collector's raw memory accesses are checked: confined to the checked accessors,
   # and planted collector bugs stop the program instead of corrupting memory.
   if out="$($PY "$ROOT/tests/native/checked_collector.py" "$ROOT" "$C" "$tmp/checked-collector" 2>&1)"; then

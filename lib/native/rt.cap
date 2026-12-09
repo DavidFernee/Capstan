@@ -1945,7 +1945,14 @@ void rt_map_compact(RtMap m) {
         rt_list_drop_last(m.hashes);
         rt_list_drop_last(m.slots);
     }
-    rt_map_reindex(m, m.index.len());
+    // cap_map_compact: a map far below its peak keeps a prefix of its index, halved while
+    // fewer than an eighth of the slots would be used (never below 16), so that a later
+    // compaction is not linear in the peak (CWE-407). The list keeps its storage.
+    int newcap = m.index.len();
+    while (newcap > 16 && w < newcap / 8) { newcap = newcap / 2; }
+    List<int> index = m.index;
+    while (index.len() > newcap) { rt_list_drop_last(index); }
+    rt_map_reindex(m, newcap);
 }
 
 // cap_map_keys: a new list of the live keys, in insertion order.
