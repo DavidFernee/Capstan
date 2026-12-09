@@ -82,7 +82,8 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   test, or interface in a constraint or impl) is `error[CAP-PRIVATE]`, and an exported declaration
   may not name a private type of its file in its signature, fields or payloads. A generic's
   instances are not checked again, so a file may instantiate an imported generic with its own
-  private type. `export` is not `public`: `public struct`, `public enum` and `public policy` keep
+  private type; an instance cannot be reached by any other route, because its name cannot be
+  written (see "Generated names cannot be written" under generics). `export` is not `public`: `public struct`, `public enum` and `public policy` keep
   their meaning (data or a decision that may be served without authorisation), and the two are
   independent. Seachest keeps its own boundary (below). The entry point may stay private.
 - Seachest's boundary: a function or constant declared in `lib/seachest/` outside its
@@ -193,10 +194,20 @@ string s = first_of(names, "nobody");     // first_of<string>, inferred
   only if every token between the brackets is a type word, a capitalised identifier, `<`, `>`, `,`
   or `?`; otherwise `<` and `>` are comparisons, so `f(a < b, c > (d))` is unchanged.
 - **Instantiation.** Before any other check, every use is instantiated into an ordinary
-  declaration named after its type arguments: `Box<int>` is the struct `Box__int` (its method
-  `get` is `Box__int__get`), `Result<int, string>` is the enum `Result__int__string`,
-  `first_of<string>` is the function `first_of__string`. Diagnostics
-  write them as written in source (`Box<int>`, `Box<int>.get`). Every instance is then checked, and compiled by either backend, exactly as if
+  declaration named after its type arguments: `Box<int>` is the struct `Box$int` (its method
+  `get` is `Box$int__get`), `Result<int, string>` is the enum `Result$int$string`,
+  `first_of<string>` is the function `first_of$string`. Diagnostics
+  write them as written in source (`Box<int>`, `Box<int>.get`).
+  **Generated names cannot be written.** Every declaration the compiler makes after parsing
+  (these instances, an impl's methods, the enum, functions and dispatcher a function type is
+  lowered to, the placeholders generics are checked with, the locals of a rewritten `?`) has a
+  `$` in its name, and no identifier can contain `$`. So a program can neither name, call,
+  construct or match on such a declaration nor declare something that collides with it: what a
+  program can reach is what it declared, under module visibility. The one made-up name without
+  `$` is a method's function, `Struct__method`, which comes from a declaration the program wrote,
+  obeys module visibility and may be called by that name. The C backend writes a generated name
+  as `0`, then the name with each `_` doubled and each `$` as `_S` (no written name starts with a
+  digit, so the two cannot meet); the native backend keeps the name. Every instance is then checked, and compiled by either backend, exactly as if
   it had been written by hand, so every rule in this reference applies to it: a type argument
   keeps its meaning (`Box<Tainted>` holds untrusted text, `Box<Secret>` a credential), a
   `Grant` or a linear value cannot be stored through a type argument, and the modifiers of a
@@ -296,11 +307,18 @@ As in V0.5-DESIGN.md section 7:
   variable inside the closure is an error. A closure cannot capture a `Grant` (CWE-613) or a
   linear value (CWE-772); captured `Tainted` and `Secret` values keep their types.
 - A function value is called through a local variable or parameter, `f(x)`; there is no
-  conversion from named functions or anything else, and function values cannot be compared.
+  conversion from named functions or anything else, and function values cannot be compared
+  (`==` and `!=` are `error[CAP-CLOSURE]`). **A function value can only be called.** A closure
+  expression is the only thing that makes one, and `match` on one is `error[CAP-CLOSURE]`, so
+  what a closure captured cannot be read or changed from outside it, in its own file or another.
 - **How it compiles.** The whole program is known, so function types are defunctionalised before
   checking: each function type becomes an enum with one variant per closure of that type, holding
   its captures, and a call becomes a `match` that calls the closure's code. There are no code
   pointers, so every rule in this reference, both backends and the collector apply unchanged.
+  The enum, its variants, the closures' functions and the dispatcher have generated names, which
+  no program can write. The enum has one more variant, which nothing builds; the dispatcher has
+  no case for it, so a value of it would stop the program with CWE-617 (exit 101) on either
+  backend at any optimisation level.
 
 ## Proposed reference values and object identity
 
@@ -342,6 +360,9 @@ this remainder pair before any host operation that could overflow or be
 undefined. The sign is a unary operator, not part of a decimal token; use the
 hexadecimal literal `0x8000000000000000` or an in-range arithmetic expression
 to denote the minimum signed integer.
+Negating the minimum, `-0x8000000000000000`, stops with CWE-190 where it is
+evaluated, in a constant's initialiser as anywhere else (when the constant is
+initialised): the compiler never evaluates it itself.
 
 Bitwise operators `&`, `|`, `^` and shifts `<<`, `>>`, `>>>` **may not be combined with any other
 operator without parentheses** (CWE-783): `(x & 1) == 0`, never `x & 1 == 0`, which C reads as
@@ -493,6 +514,13 @@ claimed to provide that property.
 ## Authorisation
 
 - `policy P(params) { ... }` returns `bool` and must return on every path.
+- **A policy decides; it does not act.** `authorize` runs a policy before any grant exists, and
+  each protected call runs it again, so through every function, method and policy it reaches a
+  policy may call only reading builtins and pure computation (the list a route's loader may
+  use, below), may not assign to a field or element, may not call a collection method that
+  changes the collection, and may not call a protected function: `error[CWE-862]` at the policy.
+  Locals may be assigned. All a policy gives back is its `bool`, so it cannot change, print or
+  copy out what it was asked about, a `sensitive` struct included, while refusing.
 - `authorize P(args)` evaluates the policy and returns `Grant<P>?`.
 - A `Grant<P>` can only come from `authorize`. It can't be constructed, stored in
   a field, collection or constant, or returned from a function.
