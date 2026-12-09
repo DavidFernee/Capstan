@@ -824,10 +824,18 @@ def _panic(msg, cwe):
 def _chk(v):
     if v < I64MIN or v > I64MAX: _panic("integer overflow", "CWE-190")
     return v
+class _Fx(str):
+    """Fixed text (a literal, a constant, a constant parameter) as a direct operand of `+`."""
 def _plus(a, b):
     if isinstance(a, str):
-        # LogText joined with text is LogText (the checker has made sure the text is fixed or encoded).
-        return _Log(str.__add__(a, b)) if isinstance(a, _Log) or isinstance(b, _Log) else a + b
+        # Text joined to LogText is LogText: fixed text as written, computed text encoded, which
+        # is what the checker arranges in the compiled backends.
+        la, lb = isinstance(a, _Log), isinstance(b, _Log)
+        if la or lb:
+            if not la and not isinstance(a, _Fx): a = b_escape_log(a)
+            if not lb and not isinstance(b, _Fx): b = b_escape_log(b)
+            return _Log(str.__add__(a, b))
+        return str.__add__(a, b)
     return _chk(a + b)
 class _Log(str):
     """LogText: text encoded by escape_log(). print() writes it as it is."""
@@ -912,7 +920,12 @@ class _StandardOutput:
     """Standard output as a data channel: stdout_write() writes its bytes as given and flushes."""
 def b_host_stdout(): return _StandardOutput()
 def b_stdout_write(out, data):
-    b_print(data); sys.stdout.buffer.flush()
+    if getattr(out, "status", 0): return out.status
+    try:
+        b_print(data); sys.stdout.buffer.flush()
+    except (OSError, ValueError):
+        out.status = -16   # PLATFORM_FAILURE, and the handle stays failed, as in the runtimes
+        return out.status
     return 0
 def b_println(s): b_print(s + "\n")
 def b_int_to_str(i): return str(i)
@@ -1025,17 +1038,15 @@ def _utf8_seq(b, i):
     return n, ord(bytes(b[i:i + n]).decode("utf-8"))
 def _log_hostile(cp):
     return 0x80 <= cp <= 0x9F or cp in (0x061C, 0x200E, 0x200F, 0xFEFF) or 0x2028 <= cp <= 0x202E or 0x2066 <= cp <= 0x2069
-_HEX = "0123456789abcdefABCDEF"
 def b_escape_log(t):
+    if isinstance(t, _Log):
+        return t   # already encoded: encoding is applied once
     b, out, i = t.encode("latin-1"), [], 0
     while i < len(b):
         c = b[i]
         if c == 0x5C:
-            # doubled only where it would otherwise read as one of our own escapes (cap_escape_log)
-            n1 = b[i + 1] if i + 1 < len(b) else None
-            dbl = n1 is not None and (n1 == 0x5C or n1 < 32 or n1 >= 127 or
-                (n1 == 0x78 and i + 3 < len(b) and chr(b[i + 2]) in _HEX and chr(b[i + 3]) in _HEX))
-            out.append("\\\\" if dbl else "\\"); i += 1; continue
+            # every backslash is doubled, so no escape can form across a join (cap_escape_log)
+            out.append("\\\\"); i += 1; continue
         if 32 <= c < 127:
             out.append(chr(c)); i += 1; continue
         n, cp = _utf8_seq(b, i) if c >= 0x80 else (0, 0)
@@ -1238,7 +1249,10 @@ class Gen:
             if x[1] == "+" and self.is_log(x):
                 return self.log_enc(x)       # text joined to LogText is encoded
             op, a, b = x[1], self.e(x[2]), self.e(x[3])
-            if op == "+": return f"_plus({a}, {b})"
+            if op == "+":
+                if self.fixed_text(x[2]): a = f"_Fx({a})"
+                if self.fixed_text(x[3]): b = f"_Fx({b})"
+                return f"_plus({a}, {b})"
             if op == "-": return f"_sub({a}, {b})"
             if op == "*": return f"_mul({a}, {b})"
             if op == "/": return f"_div({a}, {b})"
@@ -1303,7 +1317,11 @@ class Gen:
             self.emit(self.cur_ind, f"def {name}({', '.join('u_' + p for p in caps + params)}):")
             saved = self.scopes
             self.scopes = [set()]
+            # In the compiled backends a closure body is its own function, where a captured
+            # constant parameter is an ordinary value: print() encodes it there.
+            self.in_closure = getattr(self, "in_closure", 0) + 1
             self.scoped(self.cur_ind + 1, body, caps + params)
+            self.in_closure -= 1
             if not body:
                 self.emit(self.cur_ind + 1, "pass")
             self.scopes = saved
@@ -1321,7 +1339,8 @@ class Gen:
     # other text is encoded.
     def fixed_text(self, x):
         k = x[0]
-        if k == "str" or k == "cvar": return True
+        if k == "str": return True
+        if k == "cvar": return not getattr(self, "in_closure", 0)
         if k == "var": return x[1] in self.const_text and not any(x[1] in s for s in self.scopes)
         if k == "bin" and x[1] == "+": return self.fixed_text(x[2]) and self.fixed_text(x[3])
         return False
@@ -1338,7 +1357,11 @@ class Gen:
         k = x[0]
         if k == "logwant": return self.log_enc(x[1])
         if self.fixed_text(x): return self.e(x)
-        if k == "bin" and x[1] == "+": return f"_plus({self.log_enc(x[2])}, {self.log_enc(x[3])})"
+        if k == "bin" and x[1] == "+":
+            def opnd(y):
+                inner = y[1] if y[0] == "logwant" else y
+                return f"_Fx({self.log_enc(y)})" if self.fixed_text(inner) else self.log_enc(y)
+            return f"_plus({opnd(x[2])}, {opnd(x[3])})"
         if k == "call" and x[1] in ("int_to_str", "to_text") and x[1] in BUILTINS and len(x[2]) == 1:
             if x[1] == "to_text" and self.fixed_text(x[2][0]): return self.e(x)
             return f"_auto_text({self.e(x[2][0])})" if x[1] == "to_text" else self.e(x)

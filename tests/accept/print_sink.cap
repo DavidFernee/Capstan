@@ -4,10 +4,12 @@
 // computed part of what is printed, or joined to LogText, passes through escape_log(); fixed text
 // (literals, constants, constant parameters, numbers) is written as it stands. So a control byte
 // or a newline in a value cannot reach the terminal or forge a line, and nothing has to be
-// written for that. A backslash is doubled only where it would read as one of the escapes.
+// written for that. Every backslash in computed text is doubled, so encoded pieces can be joined
+// and still read back: no escape can form across a join.
 const string SEP = " | ";
 string name() { return "Ada" + char_str(27) + "[31m" + char_str(10) + "forged"; }
 string path() { return "C:\\dir\\new \\x41 \\\\ end\\"; }
+struct Rec { LogText t; }
 LogText banner(string who) { return "== " + who + " =="; }
 void say(const string heading, string body) { println(heading + ": " + body); }
 int main() {
@@ -27,5 +29,24 @@ int main() {
     println("");
     println(escape_log(s) + "!");
     sql_query("SELECT\t1 WHERE a = ?", s);
+    // `+=` is `+`: the computed part is encoded, in a local, a field and a list element.
+    LogText acc = "";
+    acc += s;
+    acc += " fixed\ttab ";
+    println(acc);
+    Rec r = new Rec{t: ""};
+    r.t += s;
+    println(r.t);
+    List<LogText> l = new List<LogText>();
+    l.push(escape_log(""));
+    l[0] += s;
+    println(l[0]);
+    // A backslash computed in one piece and the rest of a would-be escape in another.
+    string bs = char_str(92);
+    string rest = "x1b[31m";
+    println(bs + rest);
+    println(bs + char_str(10));
+    // Encoding is applied once.
+    println(escape_log(escape_log(s)));
     return 0;
 }

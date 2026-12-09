@@ -1422,10 +1422,6 @@ static bool cap_log_hostile(uint32_t cp) {
 /* Neutralise anything that could forge or disguise a log line (CWE-117, CWE-150):
    ASCII controls, invalid UTF-8, and the hostile code points above become \xNN
    escapes, one per byte. Printable ASCII and other valid UTF-8 text are kept. */
-static int cap_is_hex(unsigned char c) {
-    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
-}
-
 static CapStr *cap_escape_log(CapStr *t) {
     if (!t) cap_panic("null string passed to cap_escape_log", "CWE-476", 0);
     CapStr *r = (CapStr *)cap_alloc_atomic(cap_rt_checked_string_bytes(t->len, 4, 1, 0));
@@ -1434,23 +1430,11 @@ static CapStr *cap_escape_log(CapStr *t) {
     int64_t i = 0;
     while (i < t->len) {
         unsigned char c = s[i];
-        /* A backslash is doubled where it would otherwise read as one of this function's own
-           escapes: before another backslash, before "xHH", and before a byte that is not
-           printable ASCII (which may itself be escaped). So the output reads back without
-           ambiguity ("\\" is a backslash, "\xHH" a byte, any other backslash itself), and
-           ordinary text such as "\n" in a source line or C:\dir is left as written. */
-        if (c == '\\') {
-            int dbl = 0;
-            if (i + 1 < t->len) {
-                unsigned char n1 = s[i + 1];
-                if (n1 == '\\' || n1 < 32 || n1 >= 127) dbl = 1;
-                else if (n1 == 'x' && i + 3 < t->len && cap_is_hex(s[i + 2]) && cap_is_hex(s[i + 3])) dbl = 1;
-            }
-            *w++ = '\\';
-            if (dbl) *w++ = '\\';
-            i++;
-            continue;
-        }
+        /* Every backslash is doubled, so the output has exactly two escapes, "\\" for a backslash
+           and "\xHH" for a byte, and no backslash outside them. Encoded pieces can therefore be
+           joined in any order and still read back to the joined input: no escape can form across
+           a boundary between two of them. */
+        if (c == '\\') { *w++ = '\\'; *w++ = '\\'; i++; continue; }
         if (c >= 32 && c < 127) { *w++ = (char)c; i++; continue; }
         uint32_t cp = 0;
         int len = c >= 0x80 ? cap_utf8_seq(s + i, t->len - i, &cp) : 0;

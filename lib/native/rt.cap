@@ -65,6 +65,7 @@ string rt_stdin_take(int n) { if (n < 0) { return ""; } return ""; }
 // INTRINSIC: write out what has been printed.
 void rt_flush() { return; }
 void rt_out_raw(string s) { if (s.len() < 0) { return; } }
+int rt_flush_left() { return 0; }
 
 // INTRINSIC (inlined by the backend): the word at address a. Only this file may call it.
 export int rt_peek(int a) { return a; }
@@ -1166,26 +1167,14 @@ bool rt_log_hostile(int cp) {
 }
 
 // cap_escape_log: controls, invalid UTF-8 and hostile code points become \xNN.
-bool rt_is_hex(int c) {
-    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
-}
-
 string rt_escape_log(string t) {
     List<string> out = new List<string>();
     int i = 0;
     while (i < t.len()) {
         int c = t.at(i);
         if (c == 92) {
-            // A backslash is doubled where it would otherwise read as one of this function's own
-            // escapes: before another backslash, before "xHH", and before a byte that is not
-            // printable ASCII. Elsewhere it is left as written (see cap_escape_log).
-            bool dbl = false;
-            if (i + 1 < t.len()) {
-                int n1 = t.at(i + 1);
-                if (n1 == 92 || n1 < 32 || n1 >= 127) { dbl = true; }
-                if (n1 == 'x' && i + 3 < t.len() && rt_is_hex(t.at(i + 2)) && rt_is_hex(t.at(i + 3))) { dbl = true; }
-            }
-            if (dbl) { out.push("\\\\"); } else { out.push("\\"); }
+            // Every backslash is doubled (see cap_escape_log): no escape can form across a join.
+            out.push("\\\\");
             i += 1;
         } else if (c >= 32 && c < 127) {
             out.push(char_str(c));
@@ -2046,8 +2035,21 @@ RtHost? rt_host_stdout() {
 int rt_stdout_write(RtHost h, string data) {
     rt_host_kind(h, RT_HK_STDOUT);
     if (h.status != 0) { return h.status; }
-    rt_out_raw(data);
+    // Text print() has buffered goes first, so order is kept; a failure there is not this call's.
     rt_flush();
+    // The data goes out in pieces that fit the output buffer, each flushed at once, so that a
+    // failed write is seen here and not swallowed by the buffer filling.
+    int at = 0;
+    while (at < data.len()) {
+        int end = at + 32768;
+        if (end > data.len()) { end = data.len(); }
+        rt_out_raw(data.slice(at, end));
+        if (rt_flush_left() != 0) {
+            h.status = RT_HE_PLATFORM_FAILURE;
+            return h.status;
+        }
+        at = end;
+    }
     return 0;
 }
 

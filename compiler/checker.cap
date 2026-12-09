@@ -2630,7 +2630,9 @@ Type check_call(Checker c, Node e) {
         // program to read (a protocol stream, a file of JSON, generated code), so they are
         // written as given. print() is for a terminal or a log and encodes what it is given.
         // Writing raw bytes takes a StandardOutput, which only main can issue, so a library
-        // cannot reach the terminal unencoded unless the program hands it the means.
+        // cannot write to standard output unencoded through print() or stdout_write() unless the
+        // program hands it the handle. (Until file contents are typed, write_file() on a device
+        // path still can.)
         want_args(c, e, 0, 2, f);
         if (n == 2) {
             expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "StandardOutput"), "stdout_write() output");
@@ -2832,6 +2834,19 @@ Type check_call(Checker c, Node e) {
             expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_TAINT), f + "()");
         }
         if (f == "escape_html") { return mk_type(TY_HTML); }
+        if (f == "escape_log" && ty_of(e.kids[0]).k == TY_LOG) {
+            // Already encoded: encoding is applied once, so escape_log() of LogText is that text.
+            Node k0 = e.kids[0];
+            e.k = k0.k;
+            e.s = k0.s;
+            e.s2 = k0.s2;
+            e.s3 = k0.s3;
+            e.n = k0.n;
+            e.binding_id = k0.binding_id;
+            e.kids = k0.kids;
+            e.ty = k0.ty;
+            return mk_type(TY_LOG);
+        }
         if (f == "escape_log") { return mk_type(TY_LOG); }
         if (f == "escape_csv") { return mk_type(TY_CSV); }
         return mk_type(TY_STR);
@@ -3195,6 +3210,16 @@ void check_stmt(Checker c, Node s) {
                     ctx_ok = true;
                 } else {
                     error_at(c.ctx, s, "", "'+=' cannot add " + type_str(rv) + " to " + type_str(tt));
+                    return;
+                }
+            }
+            // `t += s` is `t = t + s`, so the joined text meets the same rule as `+`: fixed text is
+            // taken as written, computed text is encoded for LogText and refused for CsvText.
+            if (ctx_ok && rv.k == TY_STR && !fixed_or_encoded(c, s.kids[1], 0)) {
+                if (tt.k == TY_LOG) {
+                    log_encode(c, s.kids[1], 0);
+                } else if (tt.k == TY_CSV) {
+                    error_at(c.ctx, s.kids[1], "CWE-116", "text computed at run time cannot be joined to CsvText as it stands; pass it through escape_csv()");
                     return;
                 }
             }
@@ -4719,7 +4744,15 @@ Type? mono_closure(Mono m, MonoEnv env, Node e, Type? expected) {
     Node body = e.kids[e.kids.len() - 1];
     Map<int> used = new Map<int>();
     Map<int> declared = new Map<int>();
-    for (int q = 0; q < e.n; q += 1) { declared.set(e.kids[q].s, 1); }
+    for (int q = 0; q < e.n; q += 1) {
+        // The same rule as everywhere else: a name stands for one thing in a function, which is
+        // also what lets a constant parameter be recognised by name.
+        if (let _outer = env_lookup(env, e.kids[q].s)) {
+            error_at(m.ctx, e.kids[q], "CAP-SHADOW", "'" + e.kids[q].s + "' is already declared in an enclosing scope; shadowing is not allowed");
+            return none;
+        }
+        declared.set(e.kids[q].s, 1);
+    }
     collect_names(body, used, declared, 0);
     List<string> cap_names = new List<string>();
     List<Type> cap_types = new List<Type>();
