@@ -1,0 +1,107 @@
+// spec: decl.closure decl.try
+// ? inside a closure returns from the closure, never from the function that wrote it; and
+// several closures in one statement (one call, one struct literal, nested) are each their own.
+enum Result<T, E> { Ok(T value), Err(E error) }
+
+struct Pair {
+    fn(int) -> int first;
+    fn(int) -> int second;
+}
+
+struct Steps {
+    fn(int) -> Result<int, string> down;
+    fn(int) -> Result<int, string> up;
+}
+
+Result<int, string> half(int v) {
+    if (v % 2 != 0) { return Result.Err("odd " + int_to_str(v)); }
+    return Result.Ok(v / 2);
+}
+
+Result<int, string> wrap(int v) { return Result.Ok(v); }
+
+void show(string label, Result<int, string> r) {
+    match (r) {
+        case Ok(v) { println(label + ": ok " + int_to_str(v)); }
+        case Err(e) { println(label + ": err " + e); }
+    }
+}
+
+int both(fn(int) -> int f, fn(int) -> int g) { return f(1) * 100 + g(10); }
+
+Result<int, string> chain(int v, fn(int) -> Result<int, string> f, fn(int) -> Result<int, string> g) {
+    int a = f(v)?;
+    int b = g(a)?;
+    return Result.Ok(a * 1000 + b);
+}
+
+// The closure's ? leaves the closure only: this function goes on and prints after each call.
+int closure_returns_alone() {
+    fn(int) -> Result<int, string> quarter = |int x| -> Result<int, string> { int h = half(x)?; return half(h); };
+    show("quarter 8", quarter(8));
+    show("quarter 6", quarter(6));
+    show("quarter 3", quarter(3));
+    fn(int) -> Result<int, string> bumped = |int x| wrap(half(x)? + 1);
+    show("bumped 4", bumped(4));
+    show("bumped 5", bumped(5));
+    println("still here");
+    return 0;
+}
+
+// A function that uses ? itself and holds a closure that does too: each returns its own Err.
+Result<int, string> outer(int v) {
+    int base = half(v)?;
+    fn(int) -> Result<int, string> inner = |int x| -> Result<int, string> { int h = half(x + base)?; return Result.Ok(h + base); };
+    show("  inner 1", inner(1));
+    show("  inner 2", inner(2));
+    int got = inner(v)?;
+    return Result.Ok(got + 1);
+}
+
+int two_in_one_statement() {
+    int k = 5;
+    println(int_to_str(both(|int x| x + 1, |int x| x * 2)));
+    println(int_to_str(both(|int x| x + k, |int x| { int y = x - k; return y * k; })));
+    Pair p = new Pair{first: |int x| x + k, second: |int x| x * k};
+    k = 0;
+    fn(int) -> int first = p.first;
+    fn(int) -> int second = p.second;
+    println(int_to_str(first(1)) + " " + int_to_str(second(3)));
+    Steps s = new Steps{
+        down: |int x| -> Result<int, string> { int h = half(x)?; return Result.Ok(h); },
+        up: |int x| wrap(x * 2)
+    };
+    fn(int) -> Result<int, string> down = s.down;
+    fn(int) -> Result<int, string> up = s.up;
+    show("down 10", down(10));
+    show("down 7", down(7));
+    show("up 7", up(7));
+    show("chain 12", chain(12, |int x| -> Result<int, string> { int h = half(x)?; return half(h); }, |int x| half(x + 1)));
+    show("chain 10", chain(10, |int x| -> Result<int, string> { int h = half(x)?; return half(h); }, |int x| half(x + 1)));
+    show("chain 8", chain(8, |int x| -> Result<int, string> { int h = half(x)?; return half(h); }, |int x| half(x + 1)));
+    return 0;
+}
+
+// A closure that makes closures: the inner ? returns from the inner one.
+int nested() {
+    fn(int) -> fn(int) -> Result<int, string> divider = |int n| |int x| -> Result<int, string> {
+        int h = half(x)?;
+        return Result.Ok(h + n);
+    };
+    fn(int) -> Result<int, string> plus_ten = divider(10);
+    show("nested 4", plus_ten(4));
+    show("nested 9", plus_ten(9));
+    println(int_to_str(both(|int x| both(|int y| y + x, |int y| y - x), |int x| x)));
+    return 0;
+}
+
+int main() {
+    closure_returns_alone();
+    show("outer 6", outer(6));
+    show("outer 4", outer(4));
+    show("outer 5", outer(5));
+    two_in_one_statement();
+    nested();
+    println("done");
+    return 0;
+}
