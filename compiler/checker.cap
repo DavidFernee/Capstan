@@ -3522,6 +3522,34 @@ void check_fn(Checker c, Node f) {
     }
 }
 
+// ---- generated names ---------------------------------------------------------------
+// Every declaration the compiler makes after parsing has '$' in its name. An instance of a
+// generic is its name and its type arguments joined by '$' (`Box$int`, `first$string`,
+// `Pair$int$List$string`): each generic takes a fixed number of arguments, so the spelling
+// determines the instance. Everything else starts with '$': impl methods
+// (`$impl$Show$for$int__show`), function-type enums, closures' functions and dispatchers
+// (`$fn$int$to$int`, with variants `Closure$1` and `Never$`; `$closure$1`;
+// `$apply$fn$int$to$int`), the placeholders generics are checked with (`$type$T`) and the
+// locals of a rewritten `?` (`$try1`). The lexer accepts no '$' in an identifier, so no program
+// can name, call, construct, match on or collide with any of them: what a program can reach is
+// exactly what it declared, under the visibility rules below, which see every name a program
+// can write. The one made-up name without '$' is a method's function, `Struct__method`, which
+// the parser makes from a declaration the program wrote: it is in the visibility table and
+// may be called by that name. Diagnostics show the display form (`Box<int>`,
+// `fn(int) -> int`); the C backend spells these names with cn() in codegen.cap.
+
+bool is_generated_name(string name) {
+    for (int i = 0; i < name.len(); i += 1) {
+        if (name.at(i) == '$') { return true; }
+    }
+    return false;
+}
+
+// The enum a function type was lowered to.
+bool is_fn_enum(string name) {
+    return name.len() > 4 && name.slice(0, 4) == "$fn$";
+}
+
 // ---- module visibility (V0.5-DESIGN.md section 6) ---------------------------------
 // Each source file is a module. A top-level declaration (struct, enum, interface, function,
 // constant, policy) is private to its file unless marked `export`; `private` may be written to
@@ -3640,8 +3668,9 @@ void check_visibility(Ctx ctx, List<Node> decls) {
 
 // ---- generics: monomorphisation -------------------------------------------------
 // Generic structs and functions are instantiated, before any other check, into ordinary
-// declarations named after their type arguments: `Box<int>` becomes struct `Box__int`, its
-// method `get` becomes `Box__int__get`, `first<string>` becomes `first__string`. Everything after
+// declarations named after their type arguments: `Box<int>` becomes struct `Box$int`, its
+// method `get` becomes `Box$int__get`, `first<string>` becomes `first$string` (names no program
+// can write: see "generated names" above). Everything after
 // this pass (every security check, both backends, the language server) sees only concrete
 // declarations, so each instance is checked exactly as if it had been written out by hand.
 // Limits: type arguments are explicit at calls (no inference yet); a generic declaration that is
@@ -3666,7 +3695,7 @@ export struct Mono {
     Map<string> display;         // instance name -> how diagnostics write it (`Box<int>`, `Box<int>.get`)
     Map<int> temp;               // placeholder types and instances made from them: checked, then dropped
     Map<Node> ifaces;            // interface name -> declaration
-    Map<int> impls;              // impl key (impl__I__A__for__X) -> 1
+    Map<int> impls;              // impl key ($impl$I$A$for$X) -> 1
     int try_count;               // fresh names for rewritten `?`
     int closure_count;           // fresh names for closures
     Map<List<Type>> fn_sigs;     // function-type enum name -> parameter types, then result
@@ -3714,10 +3743,10 @@ string mangle(Type t) {
     if (t.k == TY_HTML) { return "Html"; }
     if (t.k == TY_LOG) { return "LogText"; }
     if (t.k == TY_CSV) { return "CsvText"; }
-    if (t.k == TY_LIST && t.args.len() == 1) { return "List__" + mangle(t.args[0]); }
-    if (t.k == TY_MAP && t.args.len() == 1) { return "Map__" + mangle(t.args[0]); }
-    if (t.k == TY_OPT && t.args.len() == 1) { return "Opt__" + mangle(t.args[0]); }
-    if (t.k == TY_GRANT) { return "Grant__" + t.name; }
+    if (t.k == TY_LIST && t.args.len() == 1) { return "List$" + mangle(t.args[0]); }
+    if (t.k == TY_MAP && t.args.len() == 1) { return "Map$" + mangle(t.args[0]); }
+    if (t.k == TY_OPT && t.args.len() == 1) { return "Opt$" + mangle(t.args[0]); }
+    if (t.k == TY_GRANT) { return "Grant$" + t.name; }
     return t.name;
 }
 
@@ -3782,7 +3811,7 @@ string generic_display(string name, List<Type> args) {
 
 string instance_name(string name, List<Type> args) {
     string out = name;
-    for (int i = 0; i < args.len(); i += 1) { out = out + "__" + mangle(args[i]); }
+    for (int i = 0; i < args.len(); i += 1) { out = out + "$" + mangle(args[i]); }
     return out;
 }
 
@@ -3837,7 +3866,7 @@ bool mentions_placeholder(Mono m, Type t) {
 // with no fields, so the body can store, pass, return and collect it but nothing else (no
 // arithmetic, comparison, printing, fields or construction).
 Type placeholder_type(Mono m, Node at, string name) {
-    string pname = "TypeParam__" + name;
+    string pname = "$type$" + name;
     if (!m.temp.has(pname)) {
         if (m.concrete.has(pname)) {
             error_at(m.ctx, at, "CAP-GENERIC", "'" + pname + "' is reserved for checking generics; rename that declaration");
@@ -3881,7 +3910,7 @@ string instantiate_struct(Mono m, Node at, string name, List<Type> args) {
             m.inst_generic.set(inst, name);
             m.inst_args.set(inst, args);
             m.display.set(inst, generic_display(name, args));
-            // Its methods: Box__get becomes Box__int__get.
+            // Its methods: Box__get becomes Box$int__get.
             List<string> fnames = m.gfns.keys();
             for (int i = 0; i < fnames.len(); i += 1) {
                 Node f = d;
@@ -4002,7 +4031,7 @@ void mono_node(Mono m, Node n, int depth) {
 
 // ---- generics: interfaces, impls and constraints (V0.5-DESIGN.md section 3) -------
 // `interface I<T> { R m(T self, ...); }` declares method signatures; `impl I<A> for X { ... }`
-// supplies them for one type, as ordinary functions named `impl__I__A__for__X__m`; a type
+// supplies them for one type, as ordinary functions named `$impl$I$A$for$X__m`; a type
 // parameter may be constrained, `T: I<T>`. In a generic body, `x.m(...)` on a value of a
 // constrained type parameter is the only way to reach an interface method: it becomes a call
 // that each instance resolves to the one impl for its type, a direct call with no runtime
@@ -4012,9 +4041,9 @@ void mono_node(Mono m, Node n, int depth) {
 // placeholder for a constrained T gets stub implementations (dropped with the placeholder).
 
 string impl_key(Mono m, string iface, List<Type> iargs, Type for_type) {
-    string out = "impl__" + iface;
-    for (int i = 0; i < iargs.len(); i += 1) { out = out + "__" + mangle(canon_type(m, iargs[i])); }
-    return out + "__for__" + mangle(canon_type(m, for_type));
+    string out = "$impl$" + iface;
+    for (int i = 0; i < iargs.len(); i += 1) { out = out + "$" + mangle(canon_type(m, iargs[i])); }
+    return out + "$for$" + mangle(canon_type(m, for_type));
 }
 
 string iface_display(string iface, List<Type> iargs) {
@@ -4455,7 +4484,7 @@ bool desugar_try(Mono m, MonoEnv env, Node b, int i) {
     if (rd.kids.len() < 2) { return true; }
     m.try_count += 1;
     string suffix = int_to_str(m.try_count);
-    string tmp = "_try" + suffix;
+    string tmp = "$try" + suffix;
     Node decl = mk_node(N_DECL, tr.file, tr.line);
     decl.s = tmp;
     decl.ty = copy_type(opty);
@@ -4464,11 +4493,11 @@ bool desugar_try(Mono m, MonoEnv env, Node b, int i) {
     Node mv = mk_node(N_VAR, tr.file, tr.line);
     mv.s = tmp;
     mt.kids.push(mv);
-    // case Err(_try_errN) { return Ret.Err(_try_errN); }
+    // case Err($try_errN) { return Ret.Err($try_errN); }
     Node ce = mk_node(N_CASE, tr.file, tr.line);
     ce.s = "Err";
     Node pe = mk_node(N_PARAM, tr.file, tr.line);
-    pe.s = "_try_err" + suffix;
+    pe.s = "$try_err" + suffix;
     ce.kids.push(pe);
     Node eb = mk_node(N_BLOCK, tr.file, tr.line);
     Node ret = mk_node(N_RETURN, tr.file, tr.line);
@@ -4483,11 +4512,11 @@ bool desugar_try(Mono m, MonoEnv env, Node b, int i) {
     ret.kids.push(ctor);
     eb.kids.push(ret);
     ce.kids.push(eb);
-    // case Ok(_try_okN) { statement with _try_okN in place of e?; rest of the block }
+    // case Ok($try_okN) { statement with $try_okN in place of e?; rest of the block }
     Node co = mk_node(N_CASE, tr.file, tr.line);
     co.s = "Ok";
     Node po = mk_node(N_PARAM, tr.file, tr.line);
-    po.s = "_try_ok" + suffix;
+    po.s = "$try_ok" + suffix;
     co.kids.push(po);
     Node ob = mk_node(N_BLOCK, tr.file, tr.line);
     Node okv = mk_node(N_VAR, tr.file, tr.line);
@@ -4511,20 +4540,20 @@ bool desugar_try(Mono m, MonoEnv env, Node b, int i) {
 }
 
 // ---- closures (V0.5-DESIGN.md section 7), by defunctionalisation -------------------
-// A function type `fn(P...) -> R` becomes a generated enum `Fn__P__to__R` whose variants are the
-// closures of that type in the program (plus `Never`, never built), each carrying its captured
+// A function type `fn(P...) -> R` becomes a generated enum `$fn$P$to$R` whose variants are the
+// closures of that type in the program (plus `Never$`, never built), each carrying its captured
 // values. A closure literal becomes an ordinary function taking its captures, then its
 // parameters, and the literal itself becomes a value of that variant. A call through a local of
-// function type becomes a call to the generated `apply__Fn__P__to__R`, which matches on the
+// function type becomes a call to the generated `$apply$fn$P$to$R`, which matches on the
 // variant and calls its function. No code pointers: both backends, the collector and every rule
 // (grants cannot be stored in enum values, so they cannot be captured; Tainted and Secret keep
 // their types) apply unchanged. Captures are by value: assigning to one inside the closure is
 // an error. The whole program is known, so the set of variants is complete.
 
 string fn_sig_name(Mono m, List<Type> args) {
-    string out = "Fn";
-    for (int i = 0; i + 1 < args.len(); i += 1) { out = out + "__" + mangle(canon_type(m, args[i])); }
-    return out + "__to__" + mangle(canon_type(m, args[args.len() - 1]));
+    string out = "$fn";
+    for (int i = 0; i + 1 < args.len(); i += 1) { out = out + "$" + mangle(canon_type(m, args[i])); }
+    return out + "$to$" + mangle(canon_type(m, args[args.len() - 1]));
 }
 
 // Record (once) the signature of a function type and return its enum name.
@@ -4541,13 +4570,14 @@ string fn_type_name(Mono m, Type t) {
             shown = shown + type_str(t.args[j]);
         }
         m.display.set(name, shown + ") -> " + type_str(t.args[t.args.len() - 1]));
+        m.display.set("$apply" + name, "a call through " + shown + ") -> " + type_str(t.args[t.args.len() - 1]));
         bool temp = false;
         for (int k = 0; k < sig.len(); k += 1) {
             if (mentions_placeholder(m, sig[k])) { temp = true; }
         }
         if (temp) {
             m.temp.set(name, 1);
-            m.temp.set("apply__" + name, 1);
+            m.temp.set("$apply" + name, 1);
         }
     }
     return name;
@@ -4638,7 +4668,7 @@ Type? mono_closure(Mono m, MonoEnv env, Node e, Type? expected) {
     // The closure's function: captures first, then the parameters.
     Node fn = mk_node(N_FN, e.file, e.line);
     fn.col = e.col;
-    fn.s = "closure__" + id;
+    fn.s = "$closure$" + id;
     fn.ty = copy_type(sig[sig.len() - 1]);
     for (int c = 0; c < cap_names.len(); c += 1) {
         Node cp = mk_node(N_PARAM, e.file, e.line);
@@ -4657,7 +4687,7 @@ Type? mono_closure(Mono m, MonoEnv env, Node e, Type? expected) {
     if (temp) { m.temp.set(fn.s, 1); }
     // Its variant.
     Node variant = mk_node(N_VARIANT, e.file, e.line);
-    variant.s = "Closure" + id;
+    variant.s = "Closure$" + id;
     variant.s3 = fn.s;
     variant.n = 0;
     if (temp) { variant.n = 1; }
@@ -4703,7 +4733,7 @@ void emit_fn_types(Mono m) {
         Node en = mk_node(N_ENUM, 0, 1);
         en.s = name;
         Node never = mk_node(N_VARIANT, 0, 1);
-        never.s = "Never";
+        never.s = "Never$";
         en.kids.push(never);
         for (int pass = 0; pass < 2; pass += 1) {
             for (int v = 0; v < vs.len(); v += 1) {
@@ -4711,9 +4741,9 @@ void emit_fn_types(Mono m) {
             }
         }
         m.out.push(en);
-        // R apply__Fn(Fn f, P a0, ...) { match (f) { case Never { <self-call> } case ClosureN(c...) { closure__N(c..., a...) } } }
+        // R $apply$fn..(Fn f, P a0, ...) { match (f) { case Never$ { <self-call> } case Closure$N(c...) { $closure$N(c..., a...) } } }
         Node ap = mk_node(N_FN, 0, 1);
-        ap.s = "apply__" + name;
+        ap.s = "$apply" + name;
         Type rt = sig[sig.len() - 1];
         ap.ty = copy_type(rt);
         Node fp = mk_node(N_PARAM, 0, 1);
@@ -4754,9 +4784,9 @@ void emit_fn_types(Mono m) {
             cs.kids.push(fn_arm(call, rt));
             mt.kids.push(cs);
         }
-        // Never is never built; its arm calls apply again so it needs no value of R.
+        // Never$ is never built; its arm calls apply again so it needs no value of R.
         Node ns = mk_node(N_CASE, 0, 1);
-        ns.s = "Never";
+        ns.s = "Never$";
         Node self_call = mk_node(N_CALL, 0, 1);
         self_call.s = ap.s;
         for (int a3 = 0; a3 < sig.len(); a3 += 1) {
@@ -4790,10 +4820,10 @@ Node fn_arm(Node call, Type rt) {
 void drop_temp_closures(List<Node> decls, Map<int> temp) {
     for (int i = 0; i < decls.len(); i += 1) {
         Node d = decls[i];
-        if (d.k == N_ENUM && d.s.len() > 4 && d.s.slice(0, 4) == "Fn__" && !temp.has(d.s)) {
+        if (d.k == N_ENUM && is_fn_enum(d.s) && !temp.has(d.s)) {
             while (d.kids.len() > 1 && d.kids[d.kids.len() - 1].n == 1) { d.kids.pop(); }
         }
-        if (d.k == N_FN && d.s.len() > 11 && d.s.slice(0, 11) == "apply__Fn__" && !temp.has(d.s)) {
+        if (d.k == N_FN && d.s.len() > 10 && d.s.slice(0, 10) == "$apply$fn$" && !temp.has(d.s)) {
             Node mt = d.kids[d.n].kids[0];
             List<Node> keep = new List<Node>();
             for (int c = 0; c < mt.kids.len(); c += 1) {
@@ -4842,8 +4872,8 @@ void env_declare(MonoEnv env, string name, Type t) {
 }
 
 // The generic declaration and arguments an instance name stands for, if it is one.
-// One spelling for a type: `Box<int>` (not yet rewritten) and `Box__int` (rewritten) are the
-// same instance, so both become `Box__int`.
+// One spelling for a type: `Box<int>` (not yet rewritten) and `Box$int` (rewritten) are the
+// same instance, so both become `Box$int`.
 Type canon_type(Mono m, Type t) {
     if (t.k == TY_STRUCT && t.name == "fn" && t.args.len() > 0) { return mk_named(TY_STRUCT, fn_sig_name(m, t.args)); }
     Type out = mk_named(t.k, t.name);
@@ -5067,7 +5097,7 @@ Type? mono_expr(Mono m, MonoEnv env, Node e, Type? expected, int depth) {
         if (let vt = env_lookup(env, e.s)) {
             Type cv = canon_type(m, vt);
             if (let fsig = m.fn_sigs.get(cv.name)) {
-                // A call through a value of function type: apply__Fn...(value, args).
+                // A call through a value of function type: $apply$fn...(value, args).
                 Node fvar = mk_node(N_VAR, e.file, e.line);
                 fvar.s = e.s;
                 fvar.col = e.col;
@@ -5079,7 +5109,7 @@ Type? mono_expr(Mono m, MonoEnv env, Node e, Type? expected, int depth) {
                     kids.push(e.kids[ai]);
                 }
                 e.kids = kids;
-                e.s = "apply__" + cv.name;
+                e.s = "$apply" + cv.name;
                 return fsig[fsig.len() - 1];
             }
         }
@@ -5486,7 +5516,7 @@ MonoResult monomorphise(Ctx ctx, List<Node> decls) {
 }
 
 bool display_ident_byte(int c) {
-    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '$';
 }
 
 // Replace whole identifiers that name instances by their display form.
@@ -5844,7 +5874,7 @@ void lin_use(Lin l, Node e) {
 
 bool lin_is_method(Checker c, string name) {
     // An interface method borrows its receiver unless the interface marks it `take`.
-    if (name.len() > 6 && name.slice(0, 6) == "impl__") {
+    if (name.len() > 6 && name.slice(0, 6) == "$impl$") {
         if (let f = c.fns.get(name)) {
             return f.n > 0 && f.kids[0].s3 != "take";
         }

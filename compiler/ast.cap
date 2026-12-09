@@ -292,11 +292,21 @@ int edit_distance(string a, string b) {
     return prev[b.len()];
 }
 
+bool has_dollar(string name) {
+    for (int i = 0; i < name.len(); i += 1) {
+        if (name.at(i) == '$') { return true; }
+    }
+    return false;
+}
+
 export string suggest(string name, List<string> candidates) {
     string best = "";
     int best_d = 3;
     if (name.len() <= 3) { best_d = 2; }
     for (int i = 0; i < candidates.len(); i += 1) {
+        // A name with '$' was made by the compiler (checker.cap, "generated names"): no program
+        // can write it, so it is never a suggestion.
+        if (has_dollar(candidates[i])) { continue; }
         int d = edit_distance(lower(name), lower(candidates[i]));
         if (d < best_d && candidates[i] != name) {
             best_d = d;
