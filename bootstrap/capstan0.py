@@ -30,6 +30,7 @@ PUNCT = ["&&", "||", "==", "!=", "<=", ">=", "+=", "-=", "++", "--", "<<",
          "+", "-", "*", "/", "%", "!", "&", "|", "^", "~"]
 TYPE_WORDS = {"int", "bool", "string", "void", "Tainted", "Secret", "Url"}
 GENERIC_WORDS = {"List", "Map", "Grant", "Html"}
+LOG_FNS = set()        # functions declared to return LogText (see Parser.log_vars)
 
 
 class Tok:
@@ -220,6 +221,13 @@ def lex(src, file, budget=None, account=True):
 
 
 class Parser:
+    # Stage 0 is untyped, but LogText is the one type that changes what a program prints: text
+    # that meets it is encoded (the checker's log_encode). So the parser notes which locals,
+    # parameters and functions are declared LogText, and marks the values assigned to them.
+    cur_const = frozenset()
+    log_vars = frozenset()
+    ret_log = False
+    next_ret_log = False
     def __init__(self, toks):
         self.t, self.p = toks, 0
         self.tmp = 0
@@ -350,15 +358,24 @@ class Parser:
     def params(self):
         self.eat("(")
         ps = []
+        self.cur_const = set()
+        self.log_vars = set()
+        self.ret_log, self.next_ret_log = self.next_ret_log, False
         # `take` marks a consuming interface receiver; it changes only checking.
         if self.peek().kind == "id" and self.peek().text == "take" and self.peek(1).kind == "id" and not (self.at(",", 2) or self.at(")", 2)):
             self.p += 1
         while not self.at(")"):
-            if self.at("const"):
-                # A constant parameter: a rule about its callers, with no run-time meaning.
+            const = self.at("const")
+            if const:
+                # A constant parameter: a rule about its callers, with no run-time meaning. Its
+                # uses in the body are marked, because print() leaves fixed text as written.
                 self.eat("const")
-            self.parse_type()
+            ty = self.parse_type()
             ps.append(self.ident())
+            if const:
+                self.cur_const.add(ps[-1])
+            if ty == "LogText":
+                self.log_vars.add(ps[-1])
             if not self.at(")"):
                 self.eat(",")
         self.eat(")")
@@ -506,9 +523,12 @@ class Parser:
         if self.at("protected"):
             self.p += 1
             self.eat("("); self.ident(); self.eat(")")
-        self.parse_type()
+        rt = self.parse_type()
         name = self.ident()
         self.skip_type_params()
+        if rt == "LogText":
+            LOG_FNS.add(name)
+            self.next_ret_log = True
         ps = self.params()
         return ("fn", name, ps, self.block())
 
@@ -593,6 +613,8 @@ class Parser:
             self.p += 1
             e = None if self.at(";") else self.expr()
             self.eat(";")
+            if self.ret_log and e is not None:
+                e = ("logwant", e)
             return ("return", e)
         if self.at("break"):
             self.p += 1; self.eat(";"); return ("break",)
@@ -608,11 +630,14 @@ class Parser:
 
     def simple_stmt(self, end=";"):
         if self.is_decl_start():
-            self.parse_type()
+            ty = self.parse_type()
             name = self.ident()
             self.eat("=")
             e = self.expr()
             self.eat(end)
+            if ty == "LogText":
+                self.log_vars.add(name)
+                e = ("logwant", e)
             return ("decl", name, e)
         e = self.expr()
         if self.at("++") or self.at("--"):
@@ -625,6 +650,10 @@ class Parser:
             self.p += 1
             rhs = self.expr()
             self.eat(end)
+            if e[0] == "lvar":
+                e = ("var", e[1])
+                if op in ("=", "+="):
+                    rhs = ("logwant", rhs)
             return ("assign", e, op, rhs)
         self.eat(end)
         return ("expr", e)
@@ -772,7 +801,7 @@ class Parser:
                 return ("call", tk.text, self.args())
             if self.at("("):
                 return ("call", tk.text, self.args())
-            return ("var", tk.text)
+            return ("cvar" if tk.text in self.cur_const else "lvar" if tk.text in self.log_vars else "var", tk.text)
         raise SystemExit(f"{tk.file}:{tk.line}: unexpected {tk.text!r}")
 
 
@@ -783,7 +812,8 @@ BUILTINS = {
     "secret_eq", "hash", "hash_verify", "hash_password", "verify_password", "needs_rehash", "os_random_bytes", "seachest_fail_closed", "seachest_process_flags", "seachest_code_block", "seachest_code_digest", "seachest_clock_ns", "seachest_jitter_steps",
     "escape_csv", "validate_path", "validate_range", "to_text",
     "wrapping_add", "wrapping_sub", "wrapping_mul", "wrapping_shl", "read_bytes", "flush", "escape_json", "taint_char",
-    "destroy", "html_lit", "url",
+    "destroy", "html_lit", "url", "host_stdout", "stdout_write",
+    "host_directory", "host_close", "dir_sub", "dir_read", "dir_write", "dir_create", "dir_make", "dir_remove", "dir_list", "dir_error",
 }
 
 PRELUDE = r'''
@@ -795,9 +825,30 @@ def _panic(msg, cwe):
 def _chk(v):
     if v < I64MIN or v > I64MAX: _panic("integer overflow", "CWE-190")
     return v
+class _Fx(str):
+    """Fixed text (a literal, a constant, a constant parameter) as a direct operand of `+`."""
 def _plus(a, b):
-    if isinstance(a, str): return a + b
+    if isinstance(a, str):
+        # Text joined to LogText is LogText: fixed text as written, computed text encoded, which
+        # is what the checker arranges in the compiled backends.
+        la, lb = isinstance(a, _Log), isinstance(b, _Log)
+        if la or lb:
+            if not la and not isinstance(a, _Fx): a = b_escape_log(a)
+            if not lb and not isinstance(b, _Fx): b = b_escape_log(b)
+            return _Log(str.__add__(a, b))
+        return str.__add__(a, b)
     return _chk(a + b)
+class _Log(str):
+    """LogText: text encoded by escape_log(). print() writes it as it is."""
+def _auto_log(v):
+    # What the checker inserts around each computed part of a print() argument.
+    return v if isinstance(v, _Log) else b_escape_log(v)
+def _aslog(v):
+    # A value the checker has made LogText: its computed parts are encoded already.
+    return v if isinstance(v, _Log) else _Log(v)
+def _auto_text(v):
+    if isinstance(v, (bool, int)): return b_to_text(v)
+    return _auto_log(v)
 def _sub(a, b): return _chk(a - b)
 def _mul(a, b): return _chk(a * b)
 def _div(a, b):
@@ -866,6 +917,17 @@ class _Grant:
 def _authorize(pol, args):
     return _Grant(args) if pol(*args) else None
 def b_print(s): sys.stdout.buffer.write(s.encode("latin-1"))
+class _StandardOutput:
+    """Standard output as a data channel: stdout_write() writes its bytes as given and flushes."""
+def b_host_stdout(): return _StandardOutput()
+def b_stdout_write(out, data):
+    if getattr(out, "status", 0): return out.status
+    try:
+        b_print(data); sys.stdout.buffer.flush()
+    except (OSError, ValueError):
+        out.status = -16   # PLATFORM_FAILURE, and the handle stays failed, as in the runtimes
+        return out.status
+    return 0
 def b_println(s): b_print(s + "\n")
 def b_int_to_str(i): return str(i)
 def b_char_str(c):
@@ -912,6 +974,286 @@ def b_write_file(p, d):
 def b_write_html_file(p, d): return b_write_file(p, d)
 def b_write_log_file(p, d): return b_write_file(p, d)
 def b_write_csv_file(p, d): return b_write_file(p, d)
+
+# Directory capabilities (std/fs): the decisions of runtime/capstan_rt.h, "Directory
+# capabilities", made in the same order with the same errors. A name is resolved beneath its
+# Directory one component at a time (_fs_walk), as the C runtime does on macOS, because Python
+# has no openat2.
+_FS_RIGHTS = {"read": 1, "write": 2, "create": 4, "list": 8}
+_HE_INVALID_ARGUMENT, _HE_INVALID_CAPABILITY, _HE_LIMIT, _HE_UNSUPPORTED, _HE_PLATFORM = -1, -2, -8, -15, -16
+_HE_FS_DENIED, _HE_FS_NOT_FOUND, _HE_FS_EXISTS, _HE_FS_NOT_REGULAR = -20, -21, -22, -23
+_FS_OK = hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_DIRECTORY") and all(
+    f in os.supports_dir_fd for f in (os.open, os.stat, os.mkdir, os.unlink, os.rename, os.link)) and os.scandir in os.supports_fd
+class _Dir:
+    __slots__ = ("fd", "rights", "err", "parent")
+    def __init__(self, fd, rights, parent): self.fd, self.rights, self.err, self.parent = fd, rights, 0, parent
+def _fs_rights(r):
+    bits = 0
+    for w in r.split(","):
+        if w not in _FS_RIGHTS: return -1
+        bits |= _FS_RIGHTS[w]
+    return bits
+def _fs_bytes(t):
+    # Program text is one character per byte; a command-line argument Python decoded otherwise
+    # goes back to the bytes it came from.
+    try: return t.encode("latin-1")
+    except UnicodeEncodeError: return os.fsencode(t)
+def _fs_components_ok(t, absolute):
+    # cap_workspace_components_ok: not empty, no NUL, no empty, "." or ".." component.
+    if t == "" or "\0" in t: return False
+    if absolute:
+        if t[0] != "/": return False
+        if t == "/": return True
+        t = t[1:]
+    elif t[0] == "/": return False
+    return all(seg not in ("", ".", "..") for seg in t.split("/"))
+def _fs_errno(e):
+    import errno as E
+    n = e.errno
+    if n in (E.ENOENT, E.ENOTDIR): return _HE_FS_NOT_FOUND
+    if n in (E.EEXIST, E.ENOTEMPTY): return _HE_FS_EXISTS
+    if n in (E.EACCES, E.EPERM, E.EROFS): return _HE_FS_DENIED
+    if n in (E.ELOOP, E.EXDEV, E.EAGAIN): return _HE_FS_DENIED
+    if n in (E.ENOSYS, E.EOPNOTSUPP): return _HE_UNSUPPORTED
+    if n in (E.EFBIG, E.ENOSPC, E.EDQUOT, E.ENAMETOOLONG): return _HE_LIMIT
+    return _HE_PLATFORM
+def _fs_walk(base, path, flags, same_dev):
+    # cap_fs_walk. Open path (bytes) beneath the directory descriptor base. No component is
+    # empty, "." or "..", and each is one name opened with O_NOFOLLOW relative to the descriptor
+    # of the one before, which is a real directory: so every step goes down exactly one
+    # directory entry, a symlink at any component (the last included) is refused, not followed,
+    # and nothing is looked up from a path string twice. With same_dev a component on another
+    # device than base is refused. Raises OSError; ELOOP for any symlink. base stays open.
+    import errno as E
+    root = os.fstat(base)
+    cur, parts = base, path.split(b"/")
+    try:
+        for k, seg in enumerate(parts):
+            last = k == len(parts) - 1
+            if seg in (b"", b".", b".."): raise OSError(E.EINVAL, "component")
+            if len(seg) > 255: raise OSError(E.ENAMETOOLONG, "component")
+            try:
+                fd = os.open(seg, (flags if last else os.O_RDONLY | os.O_DIRECTORY) | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=cur)
+            except OSError as e:
+                # Kernels disagree on the error for a refused symlink; report one.
+                try: link = stat.S_ISLNK(os.stat(seg, dir_fd=cur, follow_symlinks=False).st_mode)
+                except OSError: link = False
+                if link: raise OSError(E.ELOOP, "symlink")
+                raise e
+            try:
+                st = os.fstat(fd)
+                if same_dev and st.st_dev != root.st_dev: raise OSError(E.EXDEV, "device")
+                if not last and not stat.S_ISDIR(st.st_mode): raise OSError(E.ENOTDIR, "component")
+            except OSError:
+                os.close(fd); raise
+            if cur != base: os.close(cur)
+            cur = fd
+        fd, cur = cur, base
+        return fd
+    finally:
+        if cur != base: os.close(cur)
+_FS_DIR = getattr(os, "O_RDONLY", 0) | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_CLOEXEC", 0)
+def _dir_open_beneath(d, rel, flags):
+    if rel == "": return os.open(b".", flags | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=d.fd)
+    return _fs_walk(d.fd, _fs_bytes(rel), flags, True)
+def _dir_open_parent(d, rel):
+    # The directory part of rel, opened beneath d, and the last segment.
+    b = _fs_bytes(rel)
+    cut = b.rfind(b"/")
+    if cut < 0: return os.open(b".", _FS_DIR | os.O_NOFOLLOW, dir_fd=d.fd), b
+    return _fs_walk(d.fd, b[:cut], _FS_DIR, True), b[cut + 1:]
+def _dir_live(d):
+    if not isinstance(d, _Dir): _panic("host handle of the wrong kind", "CWE-843")
+    h = d
+    while h is not None:
+        if h.fd < 0: return _HE_INVALID_CAPABILITY
+        h = h.parent
+    return 0
+def _dir_fail(d, err):
+    d.err = err
+    return err
+def b_host_directory(root, rights):
+    bits = _fs_rights(rights)
+    if not _FS_OK or bits <= 0 or not _fs_components_ok(root, True): return None
+    try:
+        slash = os.open(b"/", _FS_DIR)
+    except OSError: return None
+    if root == "/": return _Dir(slash, bits, None)
+    try:
+        return _Dir(_fs_walk(slash, _fs_bytes(root)[1:], _FS_DIR, False), bits, None)
+    except OSError: return None
+    finally: os.close(slash)
+def b_host_close(h):
+    if h is None: return
+    if not isinstance(h, _Dir): _panic("host handle of the wrong kind", "CWE-843")
+    if h.fd >= 0:
+        try: os.close(h.fd)
+        except OSError: pass
+        h.fd = -1
+def b_dir_error(d):
+    live = _dir_live(d)
+    return live if live else d.err
+def b_dir_sub(d, rel, rights):
+    if _dir_live(d): _dir_fail(d, _HE_INVALID_CAPABILITY); return None
+    bits = _fs_rights(rights)
+    if bits <= 0: _dir_fail(d, _HE_INVALID_ARGUMENT); return None
+    if bits & ~d.rights: _dir_fail(d, _HE_FS_DENIED); return None   # attenuate only
+    if not _fs_components_ok(rel, False): _dir_fail(d, _HE_INVALID_ARGUMENT); return None
+    try: fd = _dir_open_beneath(d, rel, _FS_DIR)
+    except OSError as e: _dir_fail(d, _fs_errno(e)); return None
+    d.err = 0
+    return _Dir(fd, bits, d)
+def b_dir_read(d, rel, mx):
+    if mx < 0 or mx > (1 << 30): _panic("dir_read() limit outside 0..2^30", "CWE-789")
+    if _dir_live(d): _dir_fail(d, _HE_INVALID_CAPABILITY); return None
+    if not d.rights & 1: _dir_fail(d, _HE_FS_DENIED); return None
+    if not _fs_components_ok(rel, False): _dir_fail(d, _HE_INVALID_ARGUMENT); return None
+    try: fd = _dir_open_beneath(d, rel, os.O_RDONLY | os.O_NONBLOCK | os.O_NOCTTY)
+    except OSError as e: _dir_fail(d, _fs_errno(e)); return None
+    try:
+        # The descriptor the walk opened is the one that is read: a FIFO, device, directory or
+        # hard-linked file is refused, never read, and the inode must not change meanwhile.
+        try: a = os.fstat(fd)
+        except OSError: _dir_fail(d, _HE_PLATFORM); return None
+        if not stat.S_ISREG(a.st_mode) or a.st_nlink != 1: _dir_fail(d, _HE_FS_NOT_REGULAR); return None
+        if a.st_size > mx: _dir_fail(d, _HE_LIMIT); return None
+        out = bytearray()
+        try:
+            while len(out) <= mx:
+                got = os.read(fd, min(65536, mx + 1 - len(out)))
+                if not got: break
+                out.extend(got)
+            b = os.fstat(fd)
+        except OSError: _dir_fail(d, _HE_PLATFORM); return None
+        if len(out) > mx or (a.st_dev, a.st_ino, a.st_nlink, a.st_size, a.st_mtime_ns, a.st_ctime_ns) != \
+                (b.st_dev, b.st_ino, b.st_nlink, b.st_size, b.st_mtime_ns, b.st_ctime_ns):
+            _dir_fail(d, _HE_PLATFORM); return None
+        d.err = 0
+        return bytes(out).decode("latin-1")
+    finally: os.close(fd)
+_FS_TEMP = [0]
+def _dir_write_temp(pdir, data, mode):
+    # data in a fresh, fsynced temporary file in pdir: (0, its name) or (error, None).
+    import time
+    fd, tmp = -1, None
+    for attempt in range(16):
+        _FS_TEMP[0] += 1
+        tmp = (".capstan-%x-%x-%x" % (os.getpid(), _FS_TEMP[0] ^ (time.monotonic_ns() % 1000000000), attempt)).encode("ascii")
+        try:
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, mode, dir_fd=pdir)
+            break
+        except FileExistsError: continue
+        except OSError as e: return _fs_errno(e), None
+    if fd < 0: return _HE_FS_EXISTS, None
+    try:
+        try:
+            view = memoryview(data.encode("latin-1"))
+            while len(view): view = view[os.write(fd, view):]
+            os.fsync(fd)
+        finally: os.close(fd)
+    except OSError as e:
+        try: os.unlink(tmp, dir_fd=pdir)
+        except OSError: pass
+        return _fs_errno(e), None
+    return 0, tmp
+def _dir_lstat(pdir, name):
+    return os.stat(name, dir_fd=pdir, follow_symlinks=False)
+def b_dir_write(d, rel, data):
+    if _dir_live(d): return _dir_fail(d, _HE_INVALID_CAPABILITY)
+    if not _fs_components_ok(rel, False): return _dir_fail(d, _HE_INVALID_ARGUMENT)
+    try: pdir, name = _dir_open_parent(d, rel)
+    except OSError as e: return _dir_fail(d, _fs_errno(e))
+    try:
+        mode = 0o644
+        try:
+            st = _dir_lstat(pdir, name)
+            if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1: return _dir_fail(d, _HE_FS_NOT_REGULAR)
+            if not d.rights & 2: return _dir_fail(d, _HE_FS_DENIED)
+            mode = st.st_mode & 0o777
+        except FileNotFoundError:
+            if not d.rights & 4: return _dir_fail(d, _HE_FS_DENIED)
+        except OSError as e: return _dir_fail(d, _fs_errno(e))
+        err, tmp = _dir_write_temp(pdir, data, mode)
+        if err: return _dir_fail(d, err)
+        try: os.rename(tmp, name, src_dir_fd=pdir, dst_dir_fd=pdir)
+        except OSError as e:
+            try: os.unlink(tmp, dir_fd=pdir)
+            except OSError: pass
+            return _dir_fail(d, _fs_errno(e))
+        try: os.fsync(pdir)
+        except OSError: return _dir_fail(d, _HE_PLATFORM)
+        d.err = 0
+        return 0
+    finally: os.close(pdir)
+def b_dir_create(d, rel, data):
+    if _dir_live(d): return _dir_fail(d, _HE_INVALID_CAPABILITY)
+    if not d.rights & 4: return _dir_fail(d, _HE_FS_DENIED)
+    if not _fs_components_ok(rel, False): return _dir_fail(d, _HE_INVALID_ARGUMENT)
+    try: pdir, name = _dir_open_parent(d, rel)
+    except OSError as e: return _dir_fail(d, _fs_errno(e))
+    try:
+        err, tmp = _dir_write_temp(pdir, data, 0o644)
+        if err: return _dir_fail(d, err)
+        # A link never replaces: the content is complete before the name appears.
+        failed = None
+        try: os.link(tmp, name, src_dir_fd=pdir, dst_dir_fd=pdir, follow_symlinks=False)
+        except OSError as e: failed = _fs_errno(e)
+        except NotImplementedError: failed = _HE_UNSUPPORTED
+        try: os.unlink(tmp, dir_fd=pdir)
+        except OSError: pass
+        if failed: return _dir_fail(d, failed)
+        try: os.fsync(pdir)
+        except OSError: return _dir_fail(d, _HE_PLATFORM)
+        d.err = 0
+        return 0
+    finally: os.close(pdir)
+def b_dir_make(d, rel):
+    if _dir_live(d): return _dir_fail(d, _HE_INVALID_CAPABILITY)
+    if not d.rights & 4: return _dir_fail(d, _HE_FS_DENIED)
+    if not _fs_components_ok(rel, False): return _dir_fail(d, _HE_INVALID_ARGUMENT)
+    try: pdir, name = _dir_open_parent(d, rel)
+    except OSError as e: return _dir_fail(d, _fs_errno(e))
+    try:
+        try:
+            os.mkdir(name, 0o755, dir_fd=pdir)
+            os.fsync(pdir)
+        except OSError as e: return _dir_fail(d, _fs_errno(e))
+        d.err = 0
+        return 0
+    finally: os.close(pdir)
+def b_dir_remove(d, rel):
+    if _dir_live(d): return _dir_fail(d, _HE_INVALID_CAPABILITY)
+    if not d.rights & 2: return _dir_fail(d, _HE_FS_DENIED)
+    if not _fs_components_ok(rel, False): return _dir_fail(d, _HE_INVALID_ARGUMENT)
+    try: pdir, name = _dir_open_parent(d, rel)
+    except OSError as e: return _dir_fail(d, _fs_errno(e))
+    try:
+        try:
+            if not stat.S_ISREG(_dir_lstat(pdir, name).st_mode): return _dir_fail(d, _HE_FS_NOT_REGULAR)
+            os.unlink(name, dir_fd=pdir)
+            os.fsync(pdir)
+        except OSError as e: return _dir_fail(d, _fs_errno(e))
+        d.err = 0
+        return 0
+    finally: os.close(pdir)
+def b_dir_list(d, rel, mx):
+    if mx < 1 or mx > (1 << 20): _panic("dir_list() limit outside 1..2^20", "CWE-789")
+    if _dir_live(d): _dir_fail(d, _HE_INVALID_CAPABILITY); return None
+    if not d.rights & 8: _dir_fail(d, _HE_FS_DENIED); return None
+    if rel != "" and not _fs_components_ok(rel, False): _dir_fail(d, _HE_INVALID_ARGUMENT); return None
+    try: fd = _dir_open_beneath(d, rel, _FS_DIR)
+    except OSError as e: _dir_fail(d, _fs_errno(e)); return None
+    try:
+        names = []
+        try:
+            with os.scandir(fd) as it:
+                for ent in it:
+                    if len(names) == mx: _dir_fail(d, _HE_LIMIT); return None
+                    names.append(os.fsencode(ent.name))
+        except OSError as e: _dir_fail(d, _fs_errno(e)); return None
+        d.err = 0
+        return [n.decode("latin-1") for n in sorted(names)]
+    finally: os.close(fd)
 
 def _filesystem_bytes_len(value):
     # Count host argv/environment bytes incrementally; do not make a second
@@ -978,9 +1320,14 @@ def _utf8_seq(b, i):
 def _log_hostile(cp):
     return 0x80 <= cp <= 0x9F or cp in (0x061C, 0x200E, 0x200F, 0xFEFF) or 0x2028 <= cp <= 0x202E or 0x2066 <= cp <= 0x2069
 def b_escape_log(t):
+    if isinstance(t, _Log):
+        return t   # already encoded: encoding is applied once
     b, out, i = t.encode("latin-1"), [], 0
     while i < len(b):
         c = b[i]
+        if c == 0x5C:
+            # every backslash is doubled, so no escape can form across a join (cap_escape_log)
+            out.append("\\\\"); i += 1; continue
         if 32 <= c < 127:
             out.append(chr(c)); i += 1; continue
         n, cp = _utf8_seq(b, i) if c >= 0x80 else (0, 0)
@@ -988,7 +1335,7 @@ def b_escape_log(t):
             out.append(bytes(b[i:i + n]).decode("latin-1")); i += n; continue
         n = n or 1
         out.extend("\\x%02x" % b[i + k] for k in range(n)); i += n
-    return "".join(out)
+    return _Log("".join(out))
 def b_escape_json(t):
     b, out, i = t.encode("latin-1"), [], 0
     simple = {0x22: '\\"', 0x5C: "\\\\", 0x0A: "\\n", 0x09: "\\t", 0x0D: "\\r"}
@@ -1048,8 +1395,8 @@ def b_validate_range(t, lo, hi):
     v = b_validate_int(t)
     return v if v is not None and lo <= v <= hi else None
 def b_taint(s): return s
-def b_sql_query(tmpl, *a): b_println("[sql] " + tmpl + "".join(" $%d=%s" % (i + 1, b_escape_log(x)) for i, x in enumerate(a)))
-def b_run(prog, *a): b_println("[run] " + prog + "".join(" argv[%d]=%s" % (i + 1, b_escape_log(x)) for i, x in enumerate(a)))
+def b_sql_query(tmpl, *a): b_println("[sql] " + b_escape_log(tmpl) + "".join(" $%d=%s" % (i + 1, b_escape_log(x)) for i, x in enumerate(a)))
+def b_run(prog, *a): b_println("[run] " + b_escape_log(prog) + "".join(" argv[%d]=%s" % (i + 1, b_escape_log(x)) for i, x in enumerate(a)))
 def b_secret_env(n, mx):
     if mx < 0 or mx > (1 << 20): _panic("secret_env() limit outside 0..1 MiB", "CWE-789")
     value = os.environ.get(n)
@@ -1159,6 +1506,7 @@ class Gen:
         self.tmp = 0
         self.loops = []
         self.scopes = [set()]   # names of locals in scope: a local may share an enum's name
+        self.const_text = set() # constants whose value is fixed text
 
     def enum_ref(self, x):
         return x[0] == "var" and x[1] in self.enums and not any(x[1] in s for s in self.scopes)
@@ -1191,8 +1539,10 @@ class Gen:
             return ascii(x[1])
         if k == "lit":
             return x[1]
-        if k == "var":
+        if k == "var" or k == "cvar" or k == "lvar":
             return "u_" + x[1]
+        if k == "logwant":
+            return f"_aslog({self.log_enc(x[1])})"
         if k == "not":
             return f"(not {self.e(x[1])})"
         if k == "bnot":
@@ -1200,8 +1550,13 @@ class Gen:
         if k == "neg":
             return f"_neg({self.e(x[1])})"
         if k == "bin":
+            if x[1] == "+" and self.is_log(x):
+                return self.log_enc(x)       # text joined to LogText is encoded
             op, a, b = x[1], self.e(x[2]), self.e(x[3])
-            if op == "+": return f"_plus({a}, {b})"
+            if op == "+":
+                if self.fixed_text(x[2]): a = f"_Fx({a})"
+                if self.fixed_text(x[3]): b = f"_Fx({b})"
+                return f"_plus({a}, {b})"
             if op == "-": return f"_sub({a}, {b})"
             if op == "*": return f"_mul({a}, {b})"
             if op == "/": return f"_div({a}, {b})"
@@ -1241,6 +1596,11 @@ class Gen:
                 # A call through a local of function type.
                 return f"u_{x[1]}({', '.join(self.e(a) for a in x[2])})"
             fn = ("b_" if x[1] in BUILTINS else "fn_") + x[1]
+            if x[1] in ("print", "println") and len(x[2]) == 1:
+                return f"{fn}({self.log_enc(x[2][0])})"
+            if x[1] == "write_log_file" and x[1] in BUILTINS and len(x[2]) == 2:
+                # The log file is a LogText sink too: its text is encoded like a print() argument.
+                return f"{fn}({self.e(x[2][0])}, {self.log_enc(x[2][1])})"
             return f"{fn}({', '.join(self.e(a) for a in x[2])})"
         if k == "closure":
             # Hoisted to a nested def before the statement; captures by value as leading
@@ -1267,7 +1627,11 @@ class Gen:
             self.emit(ind, f"def {name}({', '.join('u_' + p for p in caps + params)}):")
             saved = self.scopes
             self.scopes = [set()]
+            # In the compiled backends a closure body is its own function, where a captured
+            # constant parameter is an ordinary value: print() encodes it there.
+            self.in_closure = getattr(self, "in_closure", 0) + 1
             self.fn_body(ind + 1, body, caps + params)
+            self.in_closure -= 1
             self.scopes = saved
             self.cur_ind = ind
             bound = "".join(f"u_{c}, " for c in caps)
@@ -1277,6 +1641,40 @@ class Gen:
         if k == "authorize":
             return f"_authorize(fn_pol_{x[1]}, [{', '.join(self.e(a) for a in x[2])}])"
         raise SystemExit(f"stage0: cannot translate {k}")
+
+    # print() and println() encode every computed part of their argument with escape_log() and
+    # leave fixed text as written (the checker's log_encode). Stage 0 has no types, so the parts
+    # it cannot tell statically are decided when they are evaluated: LogText and numbers pass,
+    # other text is encoded.
+    def fixed_text(self, x):
+        k = x[0]
+        if k == "str": return True
+        if k == "cvar": return not getattr(self, "in_closure", 0)
+        if k == "var": return x[1] in self.const_text and not any(x[1] in s for s in self.scopes)
+        if k == "bin" and x[1] == "+": return self.fixed_text(x[2]) and self.fixed_text(x[3])
+        return False
+
+    def is_log(self, x):
+        k = x[0]
+        if k == "lvar" or k == "logwant": return True
+        if k == "bin" and x[1] == "+": return self.is_log(x[2]) or self.is_log(x[3])
+        if k == "call" and len(x[2]) == 1 and x[1] in BUILTINS and x[1] in ("escape_log", "to_text"):
+            return x[1] == "escape_log" or self.is_log(x[2][0])
+        return k == "call" and x[1] not in BUILTINS and x[1] in LOG_FNS
+
+    def log_enc(self, x):
+        k = x[0]
+        if k == "logwant": return self.log_enc(x[1])
+        if self.fixed_text(x): return self.e(x)
+        if k == "bin" and x[1] == "+":
+            def opnd(y):
+                inner = y[1] if y[0] == "logwant" else y
+                return f"_Fx({self.log_enc(y)})" if self.fixed_text(inner) else self.log_enc(y)
+            return f"_plus({opnd(x[2])}, {opnd(x[3])})"
+        if k == "call" and x[1] in ("int_to_str", "to_text") and x[1] in BUILTINS and len(x[2]) == 1:
+            if x[1] == "to_text" and self.fixed_text(x[2][0]): return self.e(x)
+            return f"_auto_text({self.e(x[2][0])})" if x[1] == "to_text" else self.e(x)
+        return f"_auto_log({self.e(x)})"
 
     def emit(self, ind, s):
         self.out.append("    " * ind + s)
@@ -1386,6 +1784,12 @@ class Gen:
                     self.emit(2, f"self.u_{f} = u_{f}")
                 if not fs:
                     self.emit(2, "pass")
+        changed = True
+        while changed:          # a constant is fixed text if its value is made of literals and such constants
+            changed = False
+            for d in decls:
+                if d[0] == "const" and d[1] not in self.const_text and self.fixed_text(d[2]):
+                    self.const_text.add(d[1]); changed = True
         for d in decls:
             if d[0] == "fn":
                 self.emit(0, f"def fn_{d[1]}({', '.join('u_' + p for p in d[2])}):")

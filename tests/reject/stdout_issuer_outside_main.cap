@@ -1,0 +1,14 @@
+// expect: host_stdout() issues host authority and may only be called in main or a test
+// spec: types.html
+// Raw bytes to standard output take a StandardOutput, which only main can issue (sink types, S1),
+// so a library cannot write to standard output unencoded through print() or stdout_write() unless the program
+// hands it the handle. (Until file contents are typed, write_file() on a device path still can.)
+void library() {
+    if (let out = host_stdout()) {
+        if (stdout_write(out, "raw") < 0) { exit(1); }
+    }
+}
+int main() {
+    library();
+    return 0;
+}
