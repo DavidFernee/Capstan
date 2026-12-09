@@ -500,5 +500,86 @@ def main(capstan):
     print(f"{len(cases)} direct execution cases and {vector_count} CCAM, arena, and record reference vectors passed")
 
 
+def check_i06_vectors():
+    """Image vectors listed in programme/native-compiler/G1-WP6-I06-CONTRACT.md (section 9).
+
+    They pin what valid_direct_image, the test-only validator of the scalar layout, does today,
+    on images built here by hand; they need no compiler and add no check to the validator.
+    """
+    def build(code, entry=0x4000B0, kind=2, machine=62, load=None, stack=None, phnum=2,
+              ident=b"\x7fELF\x02\x01\x01" + bytes(9)):
+        size = 176 + len(code)
+        header = struct.pack("<16sHHIQQQIHHHHHH", ident, kind, machine, 1, entry, 64, 0, 0, 64, 56, phnum, 0, 0, 0)
+        load = (1, 5, 0, 0x400000, 0x400000, size, size, 4096) if load is None else load
+        stack = (0x6474E551, 6, 0, 0, 0, 0, 0, 16) if stack is None else stack
+        return header + struct.pack("<IIQQQQQQ", *load) + struct.pack("<IIQQQQQQ", *stack) + code
+
+    # W01: the byte-exact smallest image: 176 header bytes and one code byte (ret).
+    smallest = bytes.fromhex(
+        "7f454c46020101000000000000000000" "02003e0001000000b000400000000000"
+        "40000000000000000000000000000000" "00000000400038000200000000000000"
+        "0100000005000000" "0000000000000000" "0000400000000000" "0000400000000000"
+        "b100000000000000" "b100000000000000" "0010000000000000"
+        "51e5746406000000" + "00" * 40 + "1000000000000000"
+        "c3"
+    )
+    assert len(smallest) == 177 and build(b"\xc3") == smallest
+    assert valid_direct_image(smallest)
+
+    # W02: the size ceilings: 1 to 1,048,576 code bytes, so 177 to 1,048,752 image bytes.
+    assert not valid_direct_image(build(b""))
+    assert valid_direct_image(build(bytes(1048576)))
+    assert not valid_direct_image(build(bytes(1048577)))
+
+    # W03: the entry lies in the code: first byte, last byte, one before and one past.
+    four = b"\x90\x90\x90\xc3"
+    assert valid_direct_image(build(four, entry=0x4000B0))
+    assert valid_direct_image(build(four, entry=0x4000B3))
+    assert not valid_direct_image(build(four, entry=0x4000AF))
+    assert not valid_direct_image(build(four, entry=0x4000B4))
+    assert not valid_direct_image(build(four, entry=0xB0))
+
+    # W04: every bit of the 176 header bytes of the smallest image is fixed.
+    for offset in range(176):
+        for bit in range(8):
+            mutated = bytearray(smallest)
+            mutated[offset] ^= 1 << bit
+            assert not valid_direct_image(mutated), (offset, bit)
+
+    # W05: no other class, byte order, file type or machine.
+    assert not valid_direct_image(build(four, ident=b"\x7fELF\x01\x01\x01" + bytes(9)))  # 32-bit
+    assert not valid_direct_image(build(four, ident=b"\x7fELF\x02\x02\x01" + bytes(9)))  # big-endian
+    for kind in (0, 1, 3, 4):  # none, relocatable, shared object or PIE, core
+        assert not valid_direct_image(build(four, kind=kind))
+    for machine in (3, 40, 183, 243):  # x86, ARM, AArch64, RISC-V
+        assert not valid_direct_image(build(four, machine=machine))
+
+    # W06: the load segment is read+execute and never writable; it is the whole file at
+    # 0x400000 with no zero-filled tail; the page size is 4,096.
+    size = 176 + len(four)
+    for flags in (7, 6, 3, 4, 1, 0):
+        assert not valid_direct_image(build(four, load=(1, flags, 0, 0x400000, 0x400000, size, size, 4096)))
+    assert not valid_direct_image(build(four, load=(1, 5, 0, 0x400000, 0x400000, size, size + 1, 4096)))
+    assert not valid_direct_image(build(four, load=(1, 5, 0, 0x400000, 0x400000, size - 1, size - 1, 4096)))
+    assert not valid_direct_image(build(four, load=(1, 5, 0, 0x401000, 0x401000, size, size, 4096)))
+    assert not valid_direct_image(build(four, load=(1, 5, 4096, 0x400000, 0x400000, size, size, 4096)))
+    assert not valid_direct_image(build(four, load=(1, 5, 0, 0x400000, 0x400000, size, size, 0x200000)))
+
+    # W07: the stack header is PT_GNU_STACK, read+write and never executable; an interpreter,
+    # a dynamic section, thread-local storage or a second load segment in its place is refused,
+    # and so is a third program header.
+    assert not valid_direct_image(build(four, stack=(0x6474E551, 7, 0, 0, 0, 0, 0, 16)))
+    for kind in (1, 2, 3, 4, 6, 7, 0x6474E550, 0x6474E552):
+        assert not valid_direct_image(build(four, stack=(kind, 6, 0, 0, 0, 0, 0, 16)))
+    for phnum in (0, 1, 3):
+        assert not valid_direct_image(build(four, phnum=phnum))
+
+    # W08: nothing follows the code, and nothing is cut from it.
+    assert not valid_direct_image(build(four) + b"\0")
+    assert not valid_direct_image(build(four)[:-1])
+    assert not valid_direct_image(b"")
+
+
 if __name__ == "__main__":
+    check_i06_vectors()
     main(str(Path(sys.argv[1]).resolve()))
