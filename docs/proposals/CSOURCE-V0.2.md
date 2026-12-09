@@ -23,6 +23,10 @@ not a value. All of these compiled and gave `017`, `1e9`, a wide literal or one 
 
 ## 2. The rule, as a programmer reads it
 
+*(Sections 2 to 7 are the history. Since round 7 the rule is the one of section 8 and of
+`docs/SPEC.md`, "Fixed text of C source": the set of separators below is narrower there, and two
+pieces of fixed text no longer meet freely.)*
+
 A `CSource` value is a piece of C text that may begin and end with a token made from data. So:
 
 > **Wherever two pieces of C text meet, one of the two bytes that meet must be a separator
@@ -287,3 +291,79 @@ generated C of the corpus is byte for byte what it was.
 What it refuses that C accepts is listed in the SPEC row. Section 4 above still holds for what
 is not promised, with one item fewer: the macros of included headers are no longer outside
 the rule, because the headers are listed.
+
+## 8. After review round 7: fixed text is whole tokens of a listed set (December 2026)
+
+Rounds 4 to 6 added rules that refuse known bad shapes, and each review found a spelling the
+rules did not name: a C23 digit separator (`0.'0`, after which the quotes pair differently),
+`%` and `:` in two pieces (the digraph for `#`), an attribute or `asm` reached through a macro
+or with no macro at all (`__attribute__((weakref("system")))`), `#define v_x abort` before a
+name chosen by data. Section 7's reader is therefore replaced by a rule in the positive form.
+`docs/SPEC.md` ("Fixed text of C source") is the normative text; this is why it holds.
+
+**The rule.** (1) A piece of fixed text is a sequence of whole tokens of a listed set, read by
+one lexer (`c_lex`) from its first byte to its last; what the lexer does not recognise is
+refused. The set is the union of C11, C17, C23, GNU C and C++ to C++23 read conservatively:
+whatever is one token in any of them is one token in the set or is refused outright (digraphs,
+`::`, `.*`, `->*`, `<=>`, digit separators, raw strings, literal suffixes, `$`, universal
+character names, bytes outside ASCII), so no two dialects divide accepted text differently.
+(2) Two pieces of fixed text that an expression puts side by side are read again as one text,
+which must be accepted and have exactly the tokens of the first followed by the tokens of the
+second. (3) Fixed text beside a constructor result shows a punctuator or a blank; beside a
+value the checker cannot read it shows a blank or a closed punctuator, one that begins and
+ends no longer token: `( ) { } ] ; , ~`, and `[` at the start of fixed text. A `CChunk` is
+empty or ends with a blank or one of those.
+
+**Why it is sound.** Invariant: every `CSource` value is a sequence of whole accepted tokens,
+constructor results and blanks, and reading it as C from its first byte gives exactly those
+tokens, in code state at each boundary between pieces. A piece alone satisfies it by (1): the
+lexer accepts no piece that ends inside a literal, a comment, a number it could extend, or a
+directive's line. A join adds one boundary. If both sides are fixed text the checker can read,
+(2) compares the joined reading with the separate ones, which is the property itself. If one
+side is a constructor result, its neighbour is a blank or a punctuator: an identifier, a digit
+sequence and a string literal with no prefix each end at any punctuator or blank and begin
+after one (digits excepted beside `.`), and the result holds no byte that changes the state
+(`c_string()` writes `?`, `'`, the comment pairs and every byte outside printable ASCII as
+escapes). If one side is a value of unknown text, the fixed side shows a blank or a closed
+punctuator, and no token of the set begins or ends by joining one of those. Two unknown values
+meet only after a `CChunk`, which ends the same way. Rules that are about more than one token
+are local to a piece, so that no join can undo them: a directive is whole in its piece; the
+token after a tabled or reserved name is in the same piece, and its parentheses close there;
+the token after `[` is in the same piece and is not `[`. A blank piece between two values
+therefore separates nothing that matters.
+
+**Decisions.**
+
+- *Macros.* Fixed text defines only object-like macros named `CAPSTAN_` and capitals, digits,
+  underscores, and no `c_ident()` prefix begins with `CAPSTAN_`: so no result is the name of a
+  macro of the program, and no such macro is a keyword or a header's macro. The body holds no
+  `#`, no tabled and no reserved name, so it cannot stand for `__asm__` or `INT64_C`. A
+  function-like macro is refused: tracking its uses through every piece of a program cannot be
+  done by a rule that looks at one expression, and a function does the same work. A macro that
+  stands for `(` does not make a call of the name before it (C11 6.10.3p10: the `(` must be
+  the next preprocessing token), which the attack pass confirmed on GCC.
+- *Reserved names* (`__x`, `_X`) are treated as macros that may quote or join, as in round 6,
+  and that now covers `__asm__`, `__attribute__`, `_Pragma`, `__declspec`, `__builtin_...`,
+  `_Generic`, `__typeof__` and `__extension__` without a table: their parentheses close in
+  the piece, so they take no constructor result. The emitter's `__auto_type` and four other
+  plain keywords are listed as taking no parentheses.
+- *Directives.* `#pragma`, `#ident`, `#warning`, `#assert`, `#sccs`, `#embed`,
+  `#include_next`, `#import`, line markers and the null directive are refused: the emitter
+  needs none (it writes `#include "capstan_rt.h"`, `#define CAPSTAN_NET_IPV4 1` and `#line`).
+- *`c_string()` writes an apostrophe as `\047`* in the C runtime, the native runtime and
+  stage 0, so that no result holds a byte C23 could read as a digit separator.
+
+**What it costs the emitter** (no exemption; `compiler/codegen.cap` is checked like any other
+program): 21 joins of an operator with a value held in a variable are written with a blank or
+parentheses (`" * " + t`, `t + " ->"`, `"(*(" + t + "))"`, `"(!(" + eq + "))"`), and the two
+forms of `#line` are one expression each. So the generated C differs from the previous
+commit's in blanks and parentheses at those places and in `\047` for `'` inside string
+literals; nothing else changes.
+
+**Evidence.** `tests/unit/csource_tokens.py`: the model of the rule written again with
+regular expressions agrees with the checker on random pieces and random joins of two pieces
+(12,000 at the suite's setting); every random function the checker accepts is read token by
+token by the independent C tokeniser, with no class of fixed text left out; 121 listed
+attempts are refused. `tests/reject/text_csource_lex_*.cap`: one program for each reproducer
+of review round 7 and each family of the attack pass.
+

@@ -559,48 +559,65 @@ bool tokens_apart(Checker c, Node e, int kind) {
     return false;
 }
 
-// ---- CSource: where two pieces of C meet (docs/proposals/CSOURCE-V0.2.md) ----------
-// The rule above reads one spelling. For CSource the rule is in the type instead. A CSource
-// value may begin and end with a token made from data, so the compiler lets nothing stand next
-// to it but a separator it can see:
+// ---- CSource: fixed text is whole C tokens (docs/proposals/CSOURCE-V0.2.md, section 8) ----
+// A CSource value is C text made of constructor results (one identifier, one integer, one
+// string literal each) and fixed text. The rule has three parts, and each is positive: what
+// is not recognised is refused.
 //
-//   wherever two pieces of C text meet (in `+`, in `+=`, in an interpolation, in join()), one
-//   of the two bytes that meet must be a separator the compiler can see, unless both pieces
-//   are fixed text.
+//   1. Every piece of fixed text (a literal, a `const` whose value is one) is read by one
+//      lexer (c_lex) and must be a sequence of whole tokens of the set below, from its first
+//      byte to its last: it begins and ends in code, between two tokens.
+//   2. Where two pieces of fixed text meet in an expression, the joined text is read again and
+//      must give exactly the tokens the two pieces give apart (c_run_fault).
+//   3. Where fixed text meets anything else, the token on the fixed side must be one that
+//      cannot run into its neighbour (c_pair_ok): next to a constructor result a punctuator or
+//      a blank; next to a value the checker cannot read (a variable, a field, a call) a blank
+//      or one of the closed punctuators ( ) { } ] ; , ~ (and [ on the left of fixed text).
+//      Two values the checker cannot read never meet, unless the left one is a CChunk, the
+//      CSource that is empty or ends with a blank or a closed punctuator.
 //
-// It sees a separator in two places: at the end or the beginning of fixed text written in the
-// join itself (a literal, or a `const` whose value is a literal), and at the end of a CChunk,
-// the CSource that is empty or ends with a separator. A variable, a field, an element, a
-// function result, an unwrapped optional and a constructor call of type CSource all show
-// nothing: two of them never meet, whatever they hold. Each end of an expression is a set of
-// the states below; a piece that may be empty lets the piece beyond it show through.
-const int CE_SEP = 1;     // a separator byte
-const int CE_FIX = 2;     // fixed text that is not a separator (a letter, a digit, a quote...)
-const int CE_OPEN = 4;    // not known: a token made from data, or whatever a CSource holds
+// The token set, the union of C11, C17, C23, GNU C and C++ to C++23 read conservatively
+// (whatever is one token in any of them is one token here, or is refused):
+//
+//   identifier   letters, digits and '_' (no '$', no universal character name, ASCII only);
+//   number       a preprocessing number: a digit, or '.' and a digit, then letters, digits,
+//                '_', '.', and a sign after e, E, p or P. No digit separator (1'000);
+//   literal      "..." or '...' with a prefix L, u, U or u8 or none, closed on its line; no raw
+//                string; no letter, digit or quote directly after it (a C++ literal suffix);
+//   punctuator   [ ] ( ) { } . -> ++ -- & * + - ~ ! / % << >> < > <= >= == != ^ | && || ? : ;
+//                ... = *= /= %= += -= <<= >>= &= ^= |= ,   and nothing else: no digraph
+//                (<: :> <% %> %: %:%:), no '::' '.*' '->*' '<=>', no '#' or '##' in code;
+//   blank        a space, a tab, a line feed, a whole comment;
+//   directive    a line that begins with '#', whole with its line break: #include of a listed
+//                header, #define of an object-like macro, #undef, #if #ifdef #ifndef #elif
+//                #else #endif #error, and "#line " completed by the emitter's two forms.
+const int CE_SEP = 1;     // a blank or a closed punctuator: nothing runs into it
+const int CE_WORD = 2;    // fixed text: an identifier, a number, a literal, a '#'
+const int CE_OPEN = 4;    // not known: whatever a CSource value holds
 const int CE_EMPTY = 8;   // the piece may be empty
+const int CE_PUNCT = 16;  // fixed text: a punctuator that is not closed
+const int CE_DOT = 32;    // fixed text: '.' or '...', which continues a number
+const int CE_RID = 64;    // a c_ident() result
+const int CE_RINT = 128;  // a c_digits() result
+const int CE_RSTR = 256;  // a c_string() result
 
-// The bytes after which a new C token always begins and before which one always ends, in
-// code: white space and the punctuators that are part of no identifier, number, literal or
-// prefix. Not here: letters, digits, `_` and `$` (they extend a name or a number), `.` (1.5,
-// and .5 after anything), a quote (a prefix such as L or u8 before it, a suffix after it, and
-// two literals with nothing between), `\` (a universal character name, a line splice), `#`
-// (a directive name, token pasting), `@`, a backquote and every byte outside ASCII. `+` and
-// `-` are in c_edge(): 1e+5 is one number.
-bool c_sep(int b) {
-    return b == ' ' || b == 9 || b == 10 || b == '(' || b == ')' || b == '[' || b == ']' || b == '{' || b == '}'
-        || b == ',' || b == ';' || b == '=' || b == '*' || b == '&' || b == '|' || b == '^' || b == '!' || b == '~'
-        || b == '?' || b == ':' || b == '<' || b == '>' || b == '/' || b == '%';
-}
+const int CT_ID = 1;
+const int CT_NUM = 2;
+const int CT_STR = 3;
+const int CT_CHR = 4;
+const int CT_PUNCT = 5;
+const int CT_HASH = 6;
+const int CT_HDR = 7;
 
-// What the checker reads of a piece of fixed text: its length in bytes, its first byte, its
-// last and the one before that, and what is wrong with it as C fixed text ("" if nothing).
+// What the checker reads of a piece of fixed text.
 struct CLit {
-    int n;
-    int first;
-    int last;
-    int prev;
-    string fault;
-    bool intc;      // no fault, but the text ends just inside INT64_C( or one of its family
+    int n;              // its length in bytes
+    string fault;       // what is wrong with it as C fixed text ("" if nothing)
+    bool intc;          // no fault, but it ends just inside INT64_C( or one of its family
+    bool line;          // no fault, but it ends as "#line ", before the number
+    List<int> toks;     // its tokens: kind, first byte, byte after the last, for each
+    int lcls;           // what its left end is to a neighbour (CE_)
+    int rcls;           // and its right end
 }
 
 // The headers C source built as CSource may include: the C runtime's own and the system
@@ -627,10 +644,12 @@ bool c_header_listed(string name) {
 // (assert, static_assert, offsetof, the va_ family), and asm; 2 the INTn_C family, which
 // joins a fixed suffix to its argument; 3 a name reserved for the C implementation (two
 // underscores, or an underscore and a capital), which is how the headers name their own
-// helper macros (__CONCAT, __STRING), so that the table need not know them. The runtime's own
-// headers define no macro with '#' or '##' in it. No constructor result stands inside the
-// parentheses of any of them; the one exception is a c_digits() result as the whole argument
-// of kind 2 (c_mark_intc).
+// helper macros (__CONCAT, __STRING) and how compilers name what steers them (__asm__,
+// __attribute__, _Pragma, __declspec, __builtin_...), so that the table need not know them.
+// The runtime's own headers define no macro with '#' or '##' in it. The token after such a
+// name stands in the same piece, and if it is '(' the parentheses close there, so no
+// constructor result stands inside them; the one exception is a c_digits() result as the
+// whole argument of kind 2 (c_mark_intc).
 int c_macro_kind(string w) {
     int n = w.len();
     if (n >= 2 && w.at(0) == '_' && (w.at(1) == '_' || (w.at(1) >= 'A' && w.at(1) <= 'Z'))) { return 3; }
@@ -640,103 +659,37 @@ int c_macro_kind(string w) {
     return 0;
 }
 
-// Reads the text kept for a literal (escape_c() form: lexer.cap) as C, from the first byte,
-// in code. That is where every literal begins: a constructor result is one whole token, and
-// the rules below let no literal end anywhere else, so the one before it ended in code. What
-// is refused is whatever would undo a separator, or put the C source joined after the literal
-// somewhere other than code:
-//
-//   - a backslash that ends a line (C joins the next line to it before it reads tokens, so
-//     "0\\\n" + c_digits(17) would be 017), which is a backslash followed by a line break or by
-//     the end of the text, blanks between them or not;
-//   - `??` or a final `?`, which can spell the trigraph for that backslash;
-//   - a control byte other than a tab and a line feed, and DEL. Compilers differ on which of
-//     them are blanks: GCC passes over a NUL between a backslash and the line break, and GCC
-//     and Clang read a backslash before a lone carriage return as a line splice. C source
-//     needs none of them, and a carriage return is not a separator (c_sep);
-//   - a comment the literal does not finish, and a final `/` (the next piece may begin with
-//     `*` or `/`). Every `/*` needs a later `*/` and every `//` a later line break, whatever
-//     stands round them, and the literal must end in code as it is read here;
-//   - a string or character literal the literal does not finish: text joined after "puts(\""
-//     would be inside the string, and a c_string() result after it would close the string and
-//     put what follows it into the program. A string or character literal closes on its own
-//     line. A raw string (R"...") is refused whole, and so is a quote after a digit or a
-//     letter other than the prefixes L, u, U and u8 (1'000 is a number in C23 and an open
-//     character literal before it);
-//   - a preprocessor directive the literal does not finish, other than #line. What follows
-//     `#include ` is a header name, which C reads without escapes, so a c_string() result
-//     there names another file than its bytes; a string in a #pragma or a _Pragma() steers
-//     the compiler, and one in an asm statement is assembler text. So a directive is written
-//     whole, with its line break, in one literal, and so are the parentheses of _Pragma and
-//     of asm, __asm and __asm__: no constructor result stands on a directive's line or
-//     inside those parentheses. #line may be continued ("#line " + c_digits(n) + " " +
-//     c_string(file) + "\n" is the emitter's line): its number is a digit sequence and its
-//     file name a string literal by the grammar (C11 6.10.4), read as in code, and it chooses
-//     no file. A '#' (or `%:`) begins a directive where only blanks and comments stand before
-//     it on its line; the start of the literal counts as the start of a line. On a
-//     directive's line a backslash is refused, and so is a quote or a comment after a '<'
-//     (a header name <...> is read without them, so the reading here would part from C's);
-//     a macro definition may not hold '#' or '##' (it would join or quote the tokens of its
-//     arguments, which the join rule keeps apart). Two pieces of fixed text join freely, so
-//     c_split_word() below refuses the joins that would write one of those words, or a word
-//     before a quote, across two literals ("__as" + "m__(", "R" + "\"x(").
-CLit c_lit(string s) {
-    CLit r = new CLit{n: 0, first: -1, last: -1, prev: -1, fault: "", intc: false};
+// Reserved names that are keywords of the compiler and take no argument list a result could
+// stand in: a type, a specifier, the name of the function. They may end a piece.
+bool c_plain_reserved(string w) {
+    return w == "__auto_type" || w == "_Bool" || w == "_Noreturn" || w == "__int128" || w == "__func__";
+}
+
+// Names that are a statement or an operator of the compiler when '(' follows, and steer it by
+// a string or a name inside: assembler text, a pragma, an attribute (weakref, section, alias).
+// '(' must follow, so that the rule for its parentheses applies.
+bool c_steering_word(string w) {
+    return w == "asm" || w == "__asm" || w == "__asm__" || w == "_Pragma" || w == "__pragma"
+        || w == "__attribute__" || w == "__attribute" || w == "__declspec";
+}
+
+bool c_is_alpha(int x) { return (x >= 'a' && x <= 'z') || (x >= 'A' && x <= 'Z') || x == '_'; }
+bool c_is_digit(int x) { return x >= '0' && x <= '9'; }
+
+// The bytes of the text kept for a literal (escape_c() form: lexer.cap).
+List<int> c_bytes(string s) {
+    List<int> b = new List<int>();
     int n = s.len();
     int i = 0;
-    bool splice = false;
-    string dir_name = "";       // the directive's name, once read
-    int inc = 0;                // #include: 1 before the header's name, 2 in it, 3 after it
-    int inc_close = 0;          // the byte that ends the name
-    string inc_name = "";
-    int cur_start = 0;          // where the identifier being read begins in s
-    int lw_start = 0;           // the last identifier read in code, and its length
-    int lw_len = 0;
-    bool lw_live = false;       // only blanks stand after it so far
-    int mk_depth = 0;           // open parentheses of a macro call that must close here
-    int mk_kind = 0;            // its kind (c_macro_kind)
-    int mk_seen = 0;            // bytes read since its '('
-
-    bool block_open = false;    // the last `/*` has no `*/` after it yet, wherever it stands
-    int block_star = -1;        // where that `/*` has its star, so that `/*/` does not close it
-    bool line_open = false;     // the last `//` has no line break after it yet
-    int cs = 0;                 // read as C: 0 code, 1 in /* */, 2 in a // line, 3 in "...", 4 in '...'
-    bool c_slash = false;       // in code, the byte before is a '/' that may begin a comment
-    bool c_star = false;        // in a block comment, the byte before is a '*' that may end it
-    bool c_esc = false;         // in a string or character literal, after a backslash
-    bool ls = true;             // only blanks and comments since the last line break (or the start)
-    bool ls_saved = false;      // ls before a '/' that may begin a comment
-    bool pct = false;           // the byte before is a '%' at the start of a line (`%:` is '#')
-    bool dir_open = false;      // inside a directive whose line has not ended
-    int dir_phase = 0;          // 1 before its name, 2 in its name, 3 after it
-    int dir_len = 0;            // letters of the name read
-    bool dir_line = false;      // the name so far is a beginning of "line"
-    bool dir_define = false;    // ... of "define"
-    bool dir_lt = false;        // a '<' stands on the directive's line
-    int word_len = 0;           // length of the identifier being read (in any state)
-    int word_first = 0;         // its first two bytes
-    int word_second = 0;
-    bool w_asm = false;         // the identifier so far is a beginning of "asm"
-    bool w_asm2 = false;        // ... of "__asm__" ("__asm" is its first five bytes)
-    bool w_pragma = false;      // ... of "_Pragma"
-    bool kw_wait = false;       // one of those words was read; its '(' has not come
-    int kw_depth = 0;           // open parentheses after it
-    string k_line = "line";
-    string k_define = "define";
-    string k_asm = "asm";
-    string k_asm2 = "__asm__";
-    string k_pragma = "_Pragma";
     while (i < n) {
-        int b = s.at(i);
-        int at = i;
-        if (mk_depth > 0) { mk_seen += 1; }
-        if (b == '\\' && i + 1 < n) {
+        int x = s.at(i);
+        if (x == '\\' && i + 1 < n) {
             int d = s.at(i + 1);
             if (d == '\\' || d == '"' || d == '?') {
-                b = d;
+                x = d;
                 i += 2;
             } else if (i + 3 < n) {
-                b = (d - '0') * 64 + (s.at(i + 2) - '0') * 8 + (s.at(i + 3) - '0');
+                x = (d - '0') * 64 + (s.at(i + 2) - '0') * 8 + (s.at(i + 3) - '0');
                 i += 4;
             } else {
                 i += 1;
@@ -744,260 +697,476 @@ CLit c_lit(string s) {
         } else {
             i += 1;
         }
-        string f = "";
-        if (b == '?' && r.last == '?') { f = "holds '??', which can begin a trigraph, so it could join two tokens that the text around them keeps apart"; }
-        if (splice && b == 10 && f == "") { f = "holds a backslash at the end of a line, which joins the next line to it, so it would join two tokens that the text around them keeps apart"; }
-        if (((b < 32 && b != 9 && b != 10) || b == 127) && f == "") {
-            f = "holds a control byte (" + int_to_str(b) + "), which a C compiler may pass over, read as a blank or read as a line break; only a tab and a line feed may stand in it";
-        }
-        if (b == '\\') {
-            splice = true;
-        } else if (!(b == ' ' || b == 9)) {
-            splice = false;
-        }
-        // ---- comments, whatever stands round them
-        if (b == '*' && r.last == '/') {
-            block_open = true;
-            block_star = r.n;
-        } else if (b == '/' && r.last == '*' && block_open && r.n - 1 != block_star) {
-            block_open = false;
-        }
-        if (b == '/' && r.last == '/') { line_open = true; }
-        if (b == 10) { line_open = false; }
-        // ---- the text as C reads it
-        bool blank = b == ' ' || b == 9;
-        bool wordy = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || b == '_' || (b >= '0' && b <= '9');
-        int was = cs;
-        bool opened_comment = false;
-        if (cs == 0) {
-            if (c_slash && b == '*') {
-                cs = 1;
-                c_slash = false;
-                c_star = false;
-                opened_comment = true;
-            } else if (c_slash && b == '/') {
-                cs = 2;
-                c_slash = false;
-                opened_comment = true;
-            } else {
-                c_slash = b == '/';
-                if (b == '"' || b == 39) {
-                    // A prefix is L, u, U or u8; any other word before a quote is refused.
-                    bool prefix = word_len == 0 || (word_len == 1 && (word_first == 'L' || word_first == 'u' || word_first == 'U'))
-                        || (word_len == 2 && word_first == 'u' && word_second == '8');
-                    if (b == '"' && word_len > 0 && r.last == 'R' && f == "") {
-                        f = "holds a raw string literal (R\"...\"), which the compiler does not read; write an ordinary string literal";
-                    } else if (!prefix && f == "") {
-                        f = "holds a quote directly after a letter or a digit, which C reads as a number (1'000), a literal with a prefix or the start of a new literal, depending on the dialect; write a separator before the quote";
-                    }
-                    if (b == '"') { cs = 3; } else { cs = 4; }
-                    c_esc = false;
-                }
-            }
-        } else if (cs == 1) {
-            if (c_star && b == '/') {
-                cs = 0;
-                c_star = false;
-            } else {
-                c_star = b == '*';
-            }
-        } else if (cs == 2) {
-            if (b == 10) { cs = 0; }
-        } else {
-            if (b == 10) {
-                if (f == "") { f = "holds a string or character literal that is not closed on its line"; }
-                cs = 0;
-            } else if (c_esc) {
-                c_esc = false;
-            } else if (b == '\\') {
-                c_esc = true;
-            } else if ((cs == 3 && b == '"') || (cs == 4 && b == 39)) {
-                cs = 0;
-            }
-        }
-        // ---- directives: where a line begins, and whether one is open
-        bool dir_starts = was == 0 && ((b == '#' && ls) || (b == ':' && pct));
-        pct = was == 0 && b == '%' && ls;
-        if (was == 0 && cs == 0) {
-            if (b == 10) {
-                ls = true;
-            } else if (b == '/') {
-                ls_saved = ls;
-                ls = false;
-            } else if (!blank) {
-                ls = false;
-            }
-        } else if (opened_comment) {
-            ls = ls_saved;              // the '/' before began a comment: it is a blank
-        } else if (was == 2 && b == 10) {
-            ls = true;
-        } else if (was == 0) {
-            ls = false;                 // a quote
-        }
-        if (dir_open) {
-            // The line ends at a line break that is in no comment, however the text is read.
-            if (b == 10 && !block_open && cs != 1) {
-                dir_open = false;
-                if (inc != 0 && inc != 3 && f == "") { f = "holds an #include whose header is not written <name> or \"name\"; a macro there could name any file"; }
-                inc = 0;
-            } else {
-                if (b == '\\' && f == "") { f = "holds a backslash on a preprocessor directive's line, where C may read it as part of a header name"; }
-                if (dir_lt && (b == '"' || b == 39 || opened_comment) && f == "") {
-                    f = "holds a quote or a comment after '<' on a preprocessor directive's line, where C may read it as part of a header name";
-                }
-                if (b == '<') { dir_lt = true; }
-                bool named = false;
-                if (dir_phase == 1 || dir_phase == 2) {
-                    if (wordy && !(dir_phase == 1 && b >= '0' && b <= '9')) {
-                        dir_line = (dir_phase == 1 || dir_line) && dir_len < 4 && k_line.at(dir_len) == b;
-                        dir_define = (dir_phase == 1 || dir_define) && dir_len < 6 && k_define.at(dir_len) == b;
-                        if (dir_len < 16) { dir_name = dir_name + char_str(b); }
-                        dir_len += 1;
-                        dir_phase = 2;
-                    } else if (!(blank && dir_phase == 1)) {
-                        dir_phase = 3;
-                        named = true;
-                        if (dir_name == "include") { inc = 1; }
-                        if ((dir_name == "include_next" || dir_name == "import" || dir_name == "embed") && f == "") {
-                            f = "holds #" + dir_name + ", which reads a file the compiler cannot name; C source built as CSource includes only the listed headers, with #include";
-                        }
-                    }
-                }
-                // ---- #include names a listed header, written <name> or "name"
-                if (inc == 1 && !blank) {
-                    if (b == '<' || b == '"') {
-                        inc = 2;
-                        inc_close = '>';
-                        if (b == '"') { inc_close = '"'; }
-                        inc_name = "";
-                    } else if (!(named && wordy) && f == "") {
-                        f = "holds an #include whose header is not written <name> or \"name\"; a macro there could name any file";
-                    }
-                } else if (inc == 2) {
-                    if (b == inc_close) {
-                        inc = 3;
-                        if (!c_header_listed(inc_name) && f == "") {
-                            f = "includes '" + inc_name + "', which is not one of the headers C source built as CSource may include (" + C_HEADERS + "): another header could define a macro that quotes or joins its arguments, which the compiler would never read";
-                        }
-                    } else if (inc_name.len() < 40) {
-                        inc_name = inc_name + char_str(b);
-                    } else {
-                        inc_name = " ";
-                    }
-                }
-                if (dir_phase == 3 && dir_define && dir_len == 6 && was == 0 && (b == '#' || (b == ':' && r.last == '%')) && f == "") {
-                    f = "defines a macro with '#' or '##' in it, which would quote or join the tokens of its arguments; the join rule keeps those apart";
-                }
-            }
-        } else if (dir_starts) {
-            dir_open = true;
-            dir_phase = 1;
-            dir_name = "";
-            inc = 0;
-            dir_len = 0;
-            dir_line = false;
-            dir_define = false;
-            dir_lt = false;
-        }
-        // ---- _Pragma( ) and asm( ): the parentheses close in this literal
-        if (wordy) {
-            bool first = word_len == 0;
-            if (first) { cur_start = at; }
-            lw_live = false;
-            w_asm = (first || w_asm) && word_len < 3 && k_asm.at(word_len) == b;
-            w_asm2 = (first || w_asm2) && word_len < 7 && k_asm2.at(word_len) == b;
-            w_pragma = (first || w_pragma) && word_len < 7 && k_pragma.at(word_len) == b;
-            if (word_len == 0) { word_first = b; }
-            if (word_len == 1) { word_second = b; }
-            word_len += 1;
-        } else {
-            if (was == 0 && ((w_asm && word_len == 3) || (w_asm2 && (word_len == 5 || word_len == 7)) || (w_pragma && word_len == 7))) {
-                if (kw_depth == 0) { kw_wait = true; }
-            }
-            if (word_len > 0 && was == 0) {
-                lw_start = cur_start;
-                lw_len = word_len;
-                lw_live = true;
-            }
-            if (was == 0 && cs == 0) {
-                if (mk_depth > 0) {
-                    if (b == '(') { mk_depth += 1; }
-                    if (b == ')') { mk_depth -= 1; }
-                } else if (b == '(' && lw_live) {
-                    mk_kind = c_macro_kind(s.slice(lw_start, lw_start + lw_len));
-                    if (mk_kind != 0) {
-                        mk_depth = 1;
-                        mk_seen = 0;
-                    }
-                }
-                if (!blank) { lw_live = false; }
-            } else {
-                lw_live = false;
-            }
-            word_len = 0;
-            w_asm = false;
-            w_asm2 = false;
-            w_pragma = false;
-            if ((kw_wait || kw_depth > 0) && was == 0 && cs == 0) {
-                if (b == '(') {
-                    kw_depth += 1;
-                    kw_wait = false;
-                } else if (b == ')' && kw_depth > 0) {
-                    kw_depth -= 1;
-                }
-            }
-        }
-        if (r.fault == "") { r.fault = f; }
-        if (r.n == 0) { r.first = b; }
-        r.prev = r.last;
-        r.last = b;
-        r.n += 1;
+        b.push(x);
     }
-    if (r.fault != "") { return r; }
-    if (splice) { r.fault = "ends with a backslash, which would join the next line to this one, and so two tokens that the text around them keeps apart"; return r; }
-    if (r.last == '?') { r.fault = "ends with '?', which could begin a trigraph with what follows, and so join two tokens that the text around them keeps apart"; return r; }
-    if (block_open || cs == 1) { r.fault = "holds '/*' with no '*/' after it, so the C source joined after it would be inside a comment; write the whole comment in one literal"; return r; }
-    if (line_open || cs == 2) { r.fault = "holds '//' with no line break after it, so the C source joined after it would be inside a comment; end the comment's line in the same literal"; return r; }
-    if (cs == 3 || cs == 4) {
-        r.fault = "ends inside a string or character literal, so the C source joined after it would be inside the literal, and a c_string() result there would close it and put what follows into the program; write the whole literal in one piece, or make it with c_string()";
-        return r;
-    }
-    if (dir_open && !(dir_line && dir_len == 4)) {
-        r.fault = "begins a preprocessor directive and does not end its line, so the C source joined after it would be part of the directive (after #include a c_string() result is a header name, which C reads without escapes); write the whole directive, with its line break, in one literal. Only #line may be continued";
-        return r;
-    }
-    bool kw_last = (w_asm && word_len == 3) || (w_asm2 && (word_len == 5 || word_len == 7)) || (w_pragma && word_len == 7);
-    if (kw_wait || kw_depth > 0 || kw_last) {
-        r.fault = "holds _Pragma or asm with parentheses that do not close in the same literal, so the C source joined after it could stand inside them (a string there steers the compiler or is assembler text); write it whole in one literal";
-        return r;
-    }
-    if (mk_depth > 0) {
-        if (mk_kind == 2 && mk_depth == 1 && (mk_seen == 0 || (mk_seen == 1 && r.last == '-'))) {
-            r.intc = true;
-        } else {
-            r.fault = "holds a call of a macro that quotes or joins its arguments (assert, offsetof, va_arg, INT64_C and the like) or of a name reserved for the C implementation, with parentheses that do not close in the same literal, so a constructor result could stand inside them; write the call whole in one literal. Only \"INT64_C(\" + c_digits(n) + \")\" and its family take a result";
-        }
-        return r;
-    }
-    if (r.last == '/') { r.fault = "ends with '/', which would begin a comment with a '*' or a '/' at the start of what follows; write a space or a line break after it"; }
+    return b;
+}
+
+string c_text(List<int> b, int from, int to) {
+    string r = "";
+    for (int i = from; i < to; i += 1) { r = r + char_str(b[i]); }
     return r;
 }
 
+// What the end of fixed text that is the token `kind` spelt b[from..to) is to a neighbour:
+// its right end (`right`) or its left end.
+int c_tok_class(List<int> b, int kind, int from, int to, bool right) {
+    if (kind != CT_PUNCT) { return CE_WORD; }
+    int x = b[from];
+    if (to - from == 1) {
+        if (x == '(' || x == ')' || x == '{' || x == '}' || x == ']' || x == ';' || x == ',' || x == '~') { return CE_SEP; }
+        if (x == '[' && !right) { return CE_SEP; }
+    }
+    if (x == '.') { return CE_DOT; }
+    return CE_PUNCT;
+}
+
+// The one lexer of C fixed text. It reads the whole piece from its first byte, in code, and
+// refuses whatever it does not recognise. Besides the token set above:
+//
+//   - only a tab and a line feed among the control bytes, and no byte outside ASCII;
+//   - no '??' anywhere and no final '?' (a trigraph before C23), no backslash that ends a line
+//     or the piece (a line splice), no backslash in code at all;
+//   - a comment whole in the piece; no final '/';
+//   - '#' only as the first token of a line, where it begins one of the listed directives,
+//     written whole with its line break. The start of the piece counts as the start of a
+//     line: if it is not one in the output, C reads a stray '#', which no grammar accepts.
+//     #include names a listed header as <name> or "name" and nothing else stands on its
+//     line. #define defines an object-like macro whose name is CAPSTAN_ and capital letters,
+//     digits and underscores (no c_ident() result is such a name: no prefix begins with
+//     CAPSTAN_, c_prefix_fault; nor is a keyword or a macro of the listed headers); its body
+//     holds no tabled or reserved name. #undef takes a name of the same shape. A function-like macro is refused: its body would have to be
+//     read at every use, in every piece. "#line " ends its piece, and the join completes it
+//     (c_mark_intc);
+//   - the token after a tabled or reserved name (c_macro_kind, other than c_plain_reserved)
+//     stands in the same piece; if it is '(' its parentheses close in the piece; after a
+//     steering word (c_steering_word) it is '('. So no constructor result and no other piece
+//     stands inside the parentheses of a macro that quotes or joins, of asm, _Pragma,
+//     __attribute__, __declspec or a builtin;
+//   - '[' is followed, in the same piece, by a token that is not '[': '[[' opens an attribute
+//     in C23 and C++ (blanks between the two or not), and a blank piece between two values
+//     separates nothing there, so the token after '[' is never left to a join;
+//   - import, module and export (C++20 reads a line that begins with one as a directive) and
+//     the __has_include family (its argument is a header name, read by other rules).
+CLit c_lex(string s) {
+    List<int> b = c_bytes(s);
+    int n = b.len();
+    CLit r = new CLit{n: n, fault: "", intc: false, line: false, toks: new List<int>(), lcls: CE_EMPTY, rcls: CE_EMPTY};
+    string f = "";
+    bool splice = false;
+    for (int p = 0; p < n && f == ""; p += 1) {
+        int x0 = b[p];
+        if (x0 == '?' && p + 1 < n && b[p + 1] == '?') { f = "holds '??', which can begin a trigraph, so it could join two tokens that the text around them keeps apart"; }
+        if (splice && x0 == 10 && f == "") { f = "holds a backslash at the end of a line, which joins the next line to it, so it would join two tokens that the text around them keeps apart"; }
+        if (((x0 < 32 && x0 != 9 && x0 != 10) || x0 == 127) && f == "") {
+            f = "holds a control byte (" + int_to_str(x0) + "), which a C compiler may pass over, read as a blank or read as a line break; only a tab and a line feed may stand in it";
+        }
+        if (x0 > 127 && f == "") { f = "holds a byte outside ASCII (" + int_to_str(x0) + "), which a C compiler may read as part of a name or as a character of another encoding; write it as an octal escape inside a literal, or make the literal with c_string()"; }
+        if (x0 == '\\') {
+            splice = true;
+        } else if (!(x0 == ' ' || x0 == 9)) {
+            splice = false;
+        }
+    }
+    if (f == "" && splice) { f = "ends with a backslash, which would join the next line to this one, and so two tokens that the text around them keeps apart"; }
+    int i = 0;
+    bool ls = true;             // only blanks and comments since the last line break (or the start)
+    int dir = 0;                // on a directive's line: 1 its tokens are read as code, 2 a macro's body
+    int pk = 0;                 // the token before: its kind and where it stands
+    int pa = 0;
+    int pz = 0;
+    bool res_wait = false;      // the token before is a tabled or reserved name
+    bool res_steer = false;     // ... and a steering word
+    int res_kind = 0;
+    int grp = 0;                // open parentheses after such a name
+    int grp_kind = 0;
+    int grp_ntok = 0;           // tokens read since its '('
+    while (i < n && f == "") {
+        int x = b[i];
+        if (x == ' ' || x == 9) { i += 1; continue; }
+        if (x == 10) {
+            ls = true;
+            dir = 0;
+            i += 1;
+            continue;
+        }
+        if (x == '/' && i + 1 < n && b[i + 1] == '*') {
+            int cj = i + 2;
+            bool closed = false;
+            while (cj + 1 < n && !closed) {
+                if (b[cj] == '*' && b[cj + 1] == '/') {
+                    closed = true;
+                } else {
+                    if (b[cj] == 10 && dir != 0 && f == "") { f = "holds a comment that runs over the end of a preprocessor directive's line, which C reads as part of the directive; close the comment on the line"; }
+                    cj += 1;
+                }
+            }
+            if (!closed) { f = "holds '/*' with no '*/' after it, so the C source joined after it would be inside a comment; write the whole comment in one literal"; }
+            i = cj + 2;
+            continue;
+        }
+        if (x == '/' && i + 1 < n && b[i + 1] == '/') {
+            int lj = i + 2;
+            while (lj < n && b[lj] != 10) { lj += 1; }
+            if (lj >= n) { f = "holds '//' with no line break after it, so the C source joined after it would be inside a comment; end the comment's line in the same literal"; }
+            i = lj;
+            continue;
+        }
+        int a = i;
+        int kind = 0;
+        int q = -1;             // where the quote of a literal stands
+        string w = "";
+        if (c_is_alpha(x)) {
+            int j = i;
+            while (j < n && (c_is_alpha(b[j]) || c_is_digit(b[j]))) { j += 1; }
+            w = c_text(b, i, j);
+            if (j < n && (b[j] == '"' || b[j] == 39)) {
+                if (w == "L" || w == "u" || w == "U" || w == "u8") {
+                    q = j;
+                } else if (b[j] == '"' && b[j - 1] == 'R') {
+                    f = "holds a raw string literal (R\"...\"), which the compiler does not read; write an ordinary string literal";
+                } else {
+                    f = "holds a quote directly after a letter or a digit, which C reads as a number (1'000), a literal with a prefix or the start of a new literal, depending on the dialect; write a separator before the quote";
+                }
+            } else {
+                kind = CT_ID;
+                i = j;
+            }
+        } else if (x == '"' || x == 39) {
+            q = i;
+        } else if (c_is_digit(x) || (x == '.' && i + 1 < n && c_is_digit(b[i + 1]))) {
+            int nj = i + 1;
+            bool more = true;
+            while (nj < n && more) {
+                int y = b[nj];
+                int before = b[nj - 1];
+                if (c_is_alpha(y) || c_is_digit(y) || y == '.') {
+                    nj += 1;
+                } else if ((y == '+' || y == '-') && (before == 'e' || before == 'E' || before == 'p' || before == 'P')) {
+                    nj += 1;
+                } else {
+                    more = false;
+                }
+            }
+            if (nj < n && (b[nj] == '"' || b[nj] == 39)) {
+                f = "holds a quote directly after a letter or a digit, which C reads as a number (1'000), a literal with a prefix or the start of a new literal, depending on the dialect; write a separator before the quote";
+            }
+            kind = CT_NUM;
+            i = nj;
+        } else if (x == '#') {
+            if (!ls || dir != 0) {
+                f = "holds '#' where no line begins, which quotes or joins tokens inside a macro; C source built as CSource has '#' only at the start of a directive";
+            } else {
+                r.toks.push(CT_HASH);
+                r.toks.push(i);
+                r.toks.push(i + 1);
+                int dj = i + 1;
+                while (dj < n && (b[dj] == ' ' || b[dj] == 9)) { dj += 1; }
+                int ds = dj;
+                while (dj < n && (c_is_alpha(b[dj]) || c_is_digit(b[dj]))) { dj += 1; }
+                string dn = c_text(b, ds, dj);
+                int dk = dj;
+                while (dk < n && (b[dk] == ' ' || b[dk] == 9)) { dk += 1; }
+                bool ends_line = false;     // the directive's line break stands in the piece
+                bool hash_again = false;    // and another '#' before it
+                for (int de = i + 1; de < n && !ends_line; de += 1) {
+                    if (b[de] == 10) { ends_line = true; }
+                    if (b[de] == '#') { hash_again = true; }
+                }
+                if (dn == "include_next" || dn == "import" || dn == "embed") {
+                    f = "holds #" + dn + ", which reads a file the compiler cannot name; C source built as CSource includes only the listed headers, with #include";
+                } else if (!ends_line && !(dn == "line" && dk >= n && dk > dj)) {
+                    f = "begins a preprocessor directive and does not end its line, so the C source joined after it would be part of the directive (after #include a c_string() result is a header name, which C reads without escapes); write the whole directive, with its line break, in one literal. Only #line may be continued";
+                } else if (dn == "define" && hash_again) {
+                    f = "defines a macro with '#' or '##' in it, which would quote or join the tokens of its arguments; the join rule keeps those apart";
+                } else if (dn == "include") {
+                    int close = 0;
+                    if (dk < n && b[dk] == '<') { close = '>'; }
+                    if (dk < n && b[dk] == '"') { close = '"'; }
+                    int hj = dk + 1;
+                    bool plain = close != 0;
+                    while (plain && hj < n && b[hj] != close) {
+                        int hb = b[hj];
+                        if (!(c_is_alpha(hb) || c_is_digit(hb) || hb == '.' || hb == '/')) { plain = false; }
+                        hj += 1;
+                    }
+                    if (!plain || hj >= n) {
+                        f = "holds an #include whose header is not written <name> or \"name\"; a macro there could name any file";
+                    } else {
+                        string hn = c_text(b, dk + 1, hj);
+                        if (!c_header_listed(hn)) {
+                            f = "includes '" + hn + "', which is not one of the headers C source built as CSource may include (" + C_HEADERS + "): another header could define a macro that quotes or joins its arguments, which the compiler would never read";
+                        }
+                        r.toks.push(CT_HDR);
+                        r.toks.push(dk);
+                        r.toks.push(hj + 1);
+                        int he = hj + 1;
+                        while (he < n && (b[he] == ' ' || b[he] == 9)) { he += 1; }
+                        if (he < n && b[he] != 10 && f == "") { f = "holds an #include with more than the header's name on its line"; }
+                        i = he;
+                        dir = 1;
+                    }
+                } else if (dn == "define" || dn == "undef") {
+                    int ms = dk;
+                    while (dk < n && (c_is_alpha(b[dk]) || c_is_digit(b[dk]))) { dk += 1; }
+                    string mn = c_text(b, ms, dk);
+                    bool shape = mn.len() > 8 && mn.slice(0, 8) == "CAPSTAN_";
+                    for (int mi = 0; mi < mn.len(); mi += 1) {
+                        if (mn.at(mi) >= 'a' && mn.at(mi) <= 'z') { shape = false; }
+                    }
+                    if (!shape) {
+                        f = "holds #" + dn + " of '" + mn + "'; a macro named in C source built as CSource is CAPSTAN_ followed by capital letters, digits and underscores (CAPSTAN_NET_IPV4), so that no c_ident() result, no keyword and no macro of the C headers is its name";
+                    } else if (dn == "define" && dk < n && b[dk] == '(') {
+                        f = "defines the function-like macro '" + mn + "'; its body would decide what C reads of every argument, in every piece that uses it, so C source built as CSource defines only object-like macros; write a function";
+                    } else {
+                        r.toks.push(CT_ID);
+                        r.toks.push(ms);
+                        r.toks.push(dk);
+                        i = dk;
+                        dir = 1;
+                        if (dn == "define") { dir = 2; }
+                    }
+                } else if (dn == "if" || dn == "ifdef" || dn == "ifndef" || dn == "elif" || dn == "else" || dn == "endif" || dn == "error") {
+                    i = dj;
+                    dir = 1;
+                } else if (dn == "line" && dk >= n && dk > dj) {
+                    r.line = true;
+                    i = n;
+                    dir = 1;
+                } else if (dn == "line") {
+                    f = "holds #line written as fixed text; it is written \"#line \" + c_digits(n) + \"\\n\" or \"#line \" + c_digits(n) + \" \" + c_string(file) + \"\\n\", in one expression";
+                } else {
+                    f = "holds the preprocessor directive '#" + dn + "'; C source built as CSource has only #include of a listed header, #define of an object-like macro, #undef, #if, #ifdef, #ifndef, #elif, #else, #endif, #error and the emitter's #line (a #pragma steers the compiler)";
+                }
+                ls = false;
+                pk = CT_HASH;
+                continue;
+            }
+        } else {
+            int y1 = -1;
+            int y2 = -1;
+            if (i + 1 < n) { y1 = b[i + 1]; }
+            if (i + 2 < n) { y2 = b[i + 2]; }
+            int len = 0;
+            if ((x == '%' && (y1 == ':' || y1 == '>')) || (x == '<' && (y1 == ':' || y1 == '%')) || (x == ':' && y1 == '>')) {
+                f = "holds a digraph ('<:', ':>', '<%', '%>' or '%:'), which C reads as '[', ']', '{', '}' or '#'; write the bracket itself, and a space between the two bytes where they are two operators";
+            } else if ((x == ':' && y1 == ':') || (x == '.' && y1 == '*') || (x == '-' && y1 == '>' && y2 == '*') || (x == '<' && y1 == '=' && y2 == '>')) {
+                f = "holds '::', '.*', '->*' or '<=>', which C++ reads as one token and C as two; write a space between the operators";
+            } else if ((x == '<' && y1 == '<' && y2 == '=') || (x == '>' && y1 == '>' && y2 == '=') || (x == '.' && y1 == '.' && y2 == '.')) {
+                len = 3;
+            } else if ((x == '-' && y1 == '>') || (y1 == x && (x == '+' || x == '-' || x == '<' || x == '>' || x == '&' || x == '|' || x == '='))
+                || (y1 == '=' && (x == '<' || x == '>' || x == '!' || x == '*' || x == '/' || x == '%' || x == '+' || x == '-' || x == '&' || x == '^' || x == '|'))) {
+                len = 2;
+            } else if (x == '[' || x == ']' || x == '(' || x == ')' || x == '{' || x == '}' || x == '.' || x == '&' || x == '*' || x == '+' || x == '-'
+                || x == '~' || x == '!' || x == '/' || x == '%' || x == '<' || x == '>' || x == '^' || x == '|' || x == '?' || x == ':' || x == ';' || x == '=' || x == ',') {
+                len = 1;
+            } else {
+                f = "holds the byte '" + char_str(x) + "' in code, which is part of no token that C source built as CSource is made of (a backslash, '$', '@' and a backquote are read differently by different compilers)";
+            }
+            kind = CT_PUNCT;
+            i += len;
+        }
+        if (q >= 0 && f == "") {
+            int close2 = b[q];
+            int sj = q + 1;
+            bool done = false;
+            while (sj < n && !done && f == "") {
+                int sy = b[sj];
+                if (sy == 10) {
+                    f = "holds a string or character literal that is not closed on its line";
+                } else if (sy == '\\') {
+                    sj += 2;
+                } else {
+                    if (sy == close2) { done = true; }
+                    sj += 1;
+                }
+            }
+            if (f == "" && !done) {
+                f = "ends inside a string or character literal, so the C source joined after it would be inside the literal, and a c_string() result there would close it and put what follows into the program; write the whole literal in one piece, or make it with c_string()";
+            }
+            if (f == "" && close2 == 39 && sj == q + 2) { f = "holds an empty character literal (''), which is no token of C"; }
+            if (f == "" && sj < n && (c_is_alpha(b[sj]) || c_is_digit(b[sj]) || b[sj] == '"' || b[sj] == 39)) {
+                f = "holds a letter, a digit or a quote directly after a string or character literal, which C++ reads as a suffix of the literal (\"...\"_x) or C as a second literal; write a space after the literal";
+            }
+            kind = CT_STR;
+            if (close2 == 39) { kind = CT_CHR; }
+            i = sj;
+        }
+        if (f != "") { continue; }
+        r.toks.push(kind);
+        r.toks.push(a);
+        r.toks.push(i);
+        ls = false;
+        bool is_open = kind == CT_PUNCT && i - a == 1 && b[a] == '(';
+        bool is_close = kind == CT_PUNCT && i - a == 1 && b[a] == ')';
+        bool is_brack = kind == CT_PUNCT && i - a == 1 && b[a] == '[';
+        if (is_brack && pk == CT_PUNCT && pz - pa == 1 && b[pa] == '[') {
+            f = "holds '[[', which opens an attribute in C23 and C++ (weakref, section and alias name another symbol or place); C source built as CSource has no attribute";
+        }
+        bool counted = false;
+        if (res_wait) {
+            res_wait = false;
+            if (is_open) {
+                if (grp == 0) {
+                    grp = 1;
+                    grp_kind = res_kind;
+                    grp_ntok = 0;
+                    counted = true;
+                }
+            } else if (res_steer && f == "") {
+                f = "holds asm, _Pragma, __attribute__ or __declspec without '(' directly after it; it is written with its parentheses, whole in one piece";
+            }
+        }
+        if (grp > 0 && !counted) {
+            grp_ntok += 1;
+            if (is_open) { grp += 1; }
+            if (is_close) { grp -= 1; }
+        }
+        if (kind == CT_ID && f == "") {
+            if (w == "import" || w == "module" || w == "export") {
+                f = "holds the word '" + w + "', which begins a module directive in C++20 (import \"file\"; reads a file); choose another name";
+            } else if (w == "__has_include" || w == "__has_include_next" || w == "__has_embed") {
+                f = "holds " + w + ", whose argument is a header name, which C reads by other rules than the rest of the text";
+            } else if (c_macro_kind(w) != 0 && !c_plain_reserved(w)) {
+                if (dir == 2) {
+                    f = "defines a macro whose body holds '" + w + "', a macro that joins or reads its arguments or a name reserved for the C implementation; the macro would hide it from the rule that keeps constructor results out of its parentheses";
+                } else {
+                    res_wait = true;
+                    res_steer = c_steering_word(w);
+                    res_kind = c_macro_kind(w);
+                }
+            }
+        }
+        pk = kind;
+        pa = a;
+        pz = i;
+    }
+    if (f != "") {
+        r.fault = f;
+        return r;
+    }
+    int nt = r.toks.len();
+    if (n > 0 && b[n - 1] == '?') { r.fault = "ends with '?', which could begin a trigraph with what follows, and so join two tokens that the text around them keeps apart"; return r; }
+    if (dir != 0 && !r.line) {
+        r.fault = "begins a preprocessor directive and does not end its line, so the C source joined after it would be part of the directive (after #include a c_string() result is a header name, which C reads without escapes); write the whole directive, with its line break, in one literal. Only #line may be continued";
+        return r;
+    }
+    if (res_wait) {
+        r.fault = "ends with the name of a macro that joins or reads its arguments (assert, offsetof, va_arg, INT64_C), with asm, _Pragma or __attribute__, or with a name reserved for the C implementation, so its '(' would stand in the next piece, with parentheses that do not close in the same literal; write the name and what it takes whole in one literal";
+        return r;
+    }
+    if (grp > 0) {
+        if (grp_kind == 2 && grp == 1 && (grp_ntok == 0 || (grp_ntok == 1 && b[n - 1] == '-' && pk == CT_PUNCT && pz - pa == 1))) {
+            r.intc = true;
+        } else {
+            r.fault = "holds a call of a macro that quotes or joins its arguments (assert, offsetof, va_arg, INT64_C and the like), of asm, _Pragma or __attribute__, or of a name reserved for the C implementation, with parentheses that do not close in the same literal, so a constructor result could stand inside them; write the call whole in one literal. Only \"INT64_C(\" + c_digits(n) + \")\" and its family take a result";
+            return r;
+        }
+    }
+    if (pk == CT_PUNCT && pz - pa == 1 && b[pa] == '[' && nt > 0) {
+        r.fault = "ends with '[', and a '[' at the start of what follows would open an attribute ('[[') in C23 and C++; write the token after it in the same piece: \"[(\" + index + \")]\"";
+        return r;
+    }
+    if (n > 0 && b[n - 1] == '/') { r.fault = "ends with '/', which would begin a comment with a '*' or a '/' at the start of what follows; write a space or a line break after it"; return r; }
+    if (n == 0) { return r; }
+    r.lcls = CE_SEP;
+    r.rcls = CE_SEP;
+    if (nt == 0) { return r; }
+    if (r.toks[1] == 0) { r.lcls = c_tok_class(b, r.toks[0], r.toks[1], r.toks[2], false); }
+    if (r.toks[nt - 1] == n) {
+        r.rcls = c_tok_class(b, r.toks[nt - 3], r.toks[nt - 2], r.toks[nt - 1], true);
+        // A sign that is the whole piece shows nothing of what is before it, and is kept as
+        // strict as it was: write a space or a parenthesis beside it (" - ", "(-").
+        if (n == 1 && (b[0] == '+' || b[0] == '-')) { r.rcls = CE_WORD; }
+    }
+
+    return r;
+}
+
+// The fixed text at the right end (`right`) or the left end of `e`, read through the literals
+// and constants of a join: `whole` when it is all of `e`, so that a join goes on into the
+// piece beyond; `deep` when it is nested too deeply to read.
+struct CRun {
+    string text;
+    bool whole;
+    bool deep;
+}
+
+CRun c_run(Checker c, Node e, bool right, int depth) {
+    if (depth > 64) { return new CRun{text: "", whole: false, deep: true}; }
+    if (e.k == N_STR) { return new CRun{text: e.s, whole: true, deep: false}; }
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
+        Node near = e.kids[0];
+        Node far = e.kids[1];
+        if (right) {
+            near = e.kids[1];
+            far = e.kids[0];
+        }
+        CRun w = c_run(c, near, right, depth + 1);
+        if (!w.whole || w.deep) { return w; }
+        CRun more = c_run(c, far, right, depth + 1);
+        if (more.deep) { return more; }
+        if (right) { return new CRun{text: more.text + w.text, whole: more.whole, deep: false}; }
+        return new CRun{text: w.text + more.text, whole: more.whole, deep: false};
+    }
+    if (e.k == N_CALL && e.s == "to_text" && e.kids.len() == 1 && !c.fns.has(e.s) && ty_of(e.kids[0]).k == TY_STR) {
+        return c_run(c, e.kids[0], right, depth + 1);
+    }
+    if (let d = c_const_value(c, e)) { return c_run(c, d, right, depth + 1); }
+    return new CRun{text: "", whole: false, deep: false};
+}
+
+// Two pieces of fixed text, `x` then `y`, meet in an expression: the joined text must be
+// fixed text C reads as exactly the tokens of `x` followed by the tokens of `y`. That one
+// comparison refuses every join that makes a token or changes one ("as" + "m", "%" + ":",
+// "/" + "*", "0." + "'0", "<" + "<=", "." + "..", "#" + "#", "-" + ">", "1e" + "+5", a word
+// and a quote), and whatever the joined text is refused for as a piece ("[" + "["). True when
+// a fault was reported (at `at`).
+bool c_run_fault(Checker c, string x, string y, Node at) {
+    CLit lx = c_lex(x);
+    CLit ly = c_lex(y);
+    if (lx.fault != "" || ly.fault != "") { return false; }      // reported where the piece stands
+    CLit both = c_lex(x + y);
+    if (both.fault != "") {
+        error_at(c.ctx, at, "CWE-116", "two pieces of fixed text are joined here, and the joined text " + both.fault + "; C source built as CSource may not hold it");
+        return true;
+    }
+    bool same = both.toks.len() == lx.toks.len() + ly.toks.len();
+    for (int i = 0; same && i < both.toks.len(); i += 1) {
+        int want = 0;
+        if (i < lx.toks.len()) {
+            want = lx.toks[i];
+        } else {
+            want = ly.toks[i - lx.toks.len()];
+            if (i % 3 != 0) { want += lx.n; }
+        }
+        if (both.toks[i] != want) { same = false; }
+    }
+    if (same) { return false; }
+    error_at(c.ctx, at, "CWE-116", "two pieces of fixed text are joined here, and C reads the end of the first and the start of the second as other tokens than each piece shows (\"as\" + \"m\" is asm, \"%\" + \":\" is '#', \"/\" + \"*\" opens a comment, \"0.\" + \"'0\" is one number in C23); write each token whole in one piece, or a space between the two");
+    return true;
+}
+
+const string C_TOO_DEEP = "this fixed text is nested too deeply for the compiler to read (more than 64 joins and constants inside one another); C source built as CSource must be read where it is joined, so build it in fewer steps or keep the parts as CSource or CChunk values";
+
 // The fixed text of C source is read by the checker, so it must be visible: every literal in
-// the string-typed expression `e` is checked (c_lit), a `const` is followed to its value, and
-// a constant parameter is refused, because its text is written somewhere else. True when a
-// fault was reported (at `at`). Text nested deeper than the checker reads is a fault too: what
-// is not read is not accepted (fixed_or_encoded() starts const_text() again at each join, so
-// it accepts deeper text than one walk from the top reaches).
+// the string-typed expression `e` is read (c_lex), a `const` is followed to its value, and
+// a constant parameter is refused, because its text is written somewhere else; every join in
+// it is a meeting of two pieces (c_meet_fault). True when a fault was reported (at `at`).
+// Text nested deeper than the checker reads is a fault too: what is not read is not accepted.
 bool c_fixed_fault(Checker c, Node e, Node at, int depth) {
     if (depth > 64) {
-        error_at(c.ctx, at, "CWE-116", "this fixed text is nested too deeply for the compiler to read (more than 64 joins and constants inside one another); C source built as CSource must be read where it is joined, so build it in fewer steps or keep the parts as CSource or CChunk values");
+        error_at(c.ctx, at, "CWE-116", C_TOO_DEEP);
         return true;
     }
     if (e.k == N_STR) {
-        CLit l = c_lit(e.s);
+        CLit l = c_lex(e.s);
         if (l.intc && e.s3 != "intc") {
             error_at(c.ctx, at, "CWE-116", "this fixed text ends inside INT64_C( or one of its family, which joins a suffix to its argument; the argument is one c_digits() result and the parenthesis closes in the same expression: \"INT64_C(\" + c_digits(n) + \")\"");
+            return true;
+        }
+        if (l.line && e.s3 != "line") {
+            error_at(c.ctx, at, "CWE-116", "this fixed text begins a preprocessor directive and does not end its line; #line is completed in the same expression, as \"#line \" + c_digits(n) + \"\\n\" or \"#line \" + c_digits(n) + \" \" + c_string(file) + \"\\n\", and no other directive may be continued");
             return true;
         }
         if (l.fault == "") { return false; }
@@ -1007,7 +1176,7 @@ bool c_fixed_fault(Checker c, Node e, Node at, int depth) {
     if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
         if (c_fixed_fault(c, e.kids[0], at, depth + 1)) { return true; }
         if (c_fixed_fault(c, e.kids[1], at, depth + 1)) { return true; }
-        return c_split_word(c, e.kids[0], e.kids[1], at);
+        return c_meet_fault(c, e.kids[0], e.kids[1], at, true);
     }
     if (e.k == N_CALL && e.s == "to_text" && e.kids.len() == 1 && !c.fns.has(e.s)) { return c_fixed_fault(c, e.kids[0], at, depth + 1); }
     if (e.k == N_VAR) {
@@ -1016,97 +1185,6 @@ bool c_fixed_fault(Checker c, Node e, Node at, int depth) {
             return true;
         }
         if (let d = c_const_value(c, e)) { return c_fixed_fault(c, d, at, depth + 1); }
-    }
-    return false;
-}
-
-// The letters, digits and underscores that fixed text ends with (`right`) or begins with, read
-// through the literals and constants of a join that are nothing else ("as" + "m" ends with
-// "asm"). The result begins with "^" when the text read is all of it, so that a join can go
-// on into the piece beyond; it is "\"" when the text begins with a quote, and "?" when it is
-// nested too deeply to read. A value, a constructor result and to_text() end the word: "".
-string c_word(Checker c, Node e, bool right, int depth) {
-    if (depth > 64) { return "?"; }
-    if (e.k == N_STR) {
-        string s = e.s;
-        int n = s.len();
-        if (n == 0) { return "^"; }
-        if (!right && (s.at(0) == 39 || (n > 1 && s.at(0) == '\\' && s.at(1) == '"'))) { return "\""; }
-        // No letter, digit or underscore is written with an escape, but the digits of an octal
-        // escape are not text: the run is counted on the decoded bytes.
-        int i = 0;
-        int start = 0;          // where the run that reaches position i began
-        int lead = -1;          // where the first run ended, once it has
-        while (i < n) {
-            int b = s.at(i);
-            int step = 1;
-            bool wordy = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || b == '_' || (b >= '0' && b <= '9');
-            if (b == '\\' && i + 1 < n) {
-                wordy = false;
-                int d = s.at(i + 1);
-                step = 2;
-                if (!(d == '\\' || d == '"' || d == '?') && i + 3 < n) { step = 4; }
-            }
-            if (!wordy) {
-                if (lead < 0) { lead = i; }
-                start = i + step;
-            }
-            i += step;
-        }
-        if (lead < 0) { return "^" + s; }
-        if (right) { return s.slice(start, n); }
-        return s.slice(0, lead);
-    }
-    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
-        Node near = e.kids[0];
-        Node far = e.kids[1];
-        if (right) {
-            near = e.kids[1];
-            far = e.kids[0];
-        }
-        string w = c_word(c, near, right, depth + 1);
-        if (w.len() == 0 || w.at(0) != '^') { return w; }
-        string more = c_word(c, far, right, depth + 1);
-        if (more == "?" || more == "\"") { return more; }
-        string rest = w.slice(1, w.len());
-        string all = "";
-        if (more.len() > 0 && more.at(0) == '^') {
-            all = "^";
-            more = more.slice(1, more.len());
-        }
-        if (right) { return all + more + rest; }
-        return all + rest + more;
-    }
-    if (let d = c_const_value(c, e)) { return c_word(c, d, right, depth + 1); }
-    return "";
-}
-
-// The join l + r inside fixed text, or of fixed text with fixed text in C source. Each
-// literal is read by c_lit() on its own, so a word that matters to it may not be written
-// across two of them: _Pragma, asm, __asm and __asm__ (their parentheses must close in one
-// literal), and any word but a literal's prefix directly before a quote (R"x( is a raw
-// string, which is refused, and "R" + "\"x(" would be read as an ordinary one). True when a
-// fault was reported (at `at`).
-bool c_split_word(Checker c, Node l, Node r, Node at) {
-    string a = c_word(c, l, true, 0);
-    string b = c_word(c, r, false, 0);
-    if (a == "?" || b == "?") {
-        error_at(c.ctx, at, "CWE-116", "this fixed text is nested too deeply for the compiler to read (more than 64 joins and constants inside one another); C source built as CSource must be read where it is joined");
-        return true;
-    }
-    if (a.len() > 0 && a.at(0) == '^') { a = a.slice(1, a.len()); }
-    if (a.len() == 0) { return false; }
-    if (b == "\"") {
-        if (a == "L" || a == "u" || a == "U" || a == "u8") { return false; }
-        error_at(c.ctx, at, "CWE-116", "a quote follows the word '" + a + "' written in another piece of fixed text, and C may read the two as one literal with a prefix (R\"...\" is a raw string); write a separator between them, or the whole literal in one piece");
-        return true;
-    }
-    if (b.len() > 0 && b.at(0) == '^') { b = b.slice(1, b.len()); }
-    if (b.len() == 0) { return false; }
-    string w = a + b;
-    if (w == "asm" || w == "__asm" || w == "__asm__" || w == "_Pragma" || c_macro_kind(w) != 0) {
-        error_at(c.ctx, at, "CWE-116", "these pieces of fixed text spell '" + w + "' between them; its parentheses must close in the literal that holds it, so write the word and what it takes in one literal");
-        return true;
     }
     return false;
 }
@@ -1128,12 +1206,24 @@ void c_leaves(Checker c, Node e, List<Node> out, int depth) {
     out.push(e);
 }
 
-// The one place a constructor result stands inside a macro that joins tokens: a literal that
-// ends "INT64_C(" or "INT64_C(-" (any of the family), then a c_digits() call, then a literal
-// that begins ")", all in one join. Digits joined to the fixed suffix the macro adds are one
-// integer constant, and nothing else is inside the parentheses. The literal is marked here,
-// before the join's operands are checked, and c_fixed_fault() refuses an unmarked one; a
-// constant is not marked, because its literal is shared by every use.
+bool c_starts_line_break(Node e) {
+    return e.k == N_STR && e.s.len() >= 4 && e.s.slice(0, 4) == "\\012";
+}
+
+// The two places where a literal may end somewhere other than between two tokens in code,
+// because the operands that follow it in the same join are read here and complete it:
+//
+//   - a literal that ends "INT64_C(" or "INT64_C(-" (any of the family), then a c_digits()
+//     call, then a literal that begins ")". Digits joined to the fixed suffix the macro adds
+//     are one integer constant, and nothing else is inside the parentheses;
+//   - a literal that ends "#line ", then a c_digits() call, then a literal that begins with a
+//     line break; or then the literal " ", a c_string() call and a literal that begins with a
+//     line break. The number is a digit sequence and the file name a string literal by the
+//     grammar of #line (C11 6.10.4), and it chooses no file.
+//
+// The literal is marked here, before the join's operands are checked, and c_fixed_fault()
+// refuses an unmarked one; a constant is not marked, because its literal is shared by every
+// use.
 void c_mark_intc(Checker c, Node e) {
     if (e.s3 == "j") { return; }
     List<Node> leaves = new List<Node>();
@@ -1142,12 +1232,18 @@ void c_mark_intc(Checker c, Node e) {
         Node l = leaves[i];
         if (l.k != N_STR || l.s.len() < 2) { continue; }
         int last = l.s.at(l.s.len() - 1);
-        if (last != '(' && last != '-') { continue; }
+        if (last != '(' && last != '-' && last != ' ') { continue; }
         Node d = leaves[i + 1];
         Node close = leaves[i + 2];
-        if (d.k == N_CALL && d.s == "c_digits" && !c.fns.has("c_digits") && close.k == N_STR && close.s.len() > 0 && close.s.at(0) == ')') {
-            CLit read = c_lit(l.s);
-            if (read.intc) { l.s3 = "intc"; }
+        if (d.k != N_CALL || d.s != "c_digits" || c.fns.has("c_digits") || close.k != N_STR) { continue; }
+        CLit read = c_lex(l.s);
+        if (read.intc && close.s.len() > 0 && close.s.at(0) == ')') { l.s3 = "intc"; }
+        if (read.line) {
+            if (c_starts_line_break(close)) { l.s3 = "line"; }
+            if (close.s == " " && i + 4 < leaves.len()) {
+                Node file = leaves[i + 3];
+                if (file.k == N_CALL && file.s == "c_string" && !c.fns.has("c_string") && c_starts_line_break(leaves[i + 4])) { l.s3 = "line"; }
+            }
         }
     }
 }
@@ -1162,20 +1258,16 @@ Node? c_const_value(Checker c, Node e) {
     return none;
 }
 
-// The right end (`right`) or the left end of the C text `e`, as a set of CE_ states.
+// The right end (`right`) or the left end of the C text `e`, as a set of CE_ states. A piece
+// that may be empty lets the piece beyond it show through.
 int c_edge(Checker c, Node e, bool right, int depth) {
     if (depth > 64) { return CE_OPEN | CE_EMPTY; }
     if (e.k == N_STR) {
-        CLit l = c_lit(e.s);
-        if (l.n == 0) { return CE_EMPTY; }
-        if (right) {
-            if (c_sep(l.last)) { return CE_SEP; }
-            // A sign ends a piece only where the text shows that no number runs up to it.
-            if ((l.last == '+' || l.last == '-') && l.n >= 2 && c_sep(l.prev)) { return CE_SEP; }
-            return CE_FIX;
-        }
-        if (c_sep(l.first) || l.first == '+' || l.first == '-') { return CE_SEP; }
-        return CE_FIX;
+        CLit l = c_lex(e.s);
+        // A piece that is refused shows nothing: whatever reads its end refuses it too.
+        if (l.fault != "" || (l.intc && e.s3 != "intc") || (l.line && e.s3 != "line")) { return CE_WORD | CE_OPEN; }
+        if (right) { return l.rcls; }
+        return l.lcls;
     }
     if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
         Node near = e.kids[0];
@@ -1189,7 +1281,7 @@ int c_edge(Checker c, Node e, bool right, int depth) {
         return st;
     }
     if (e.k == N_CALL && e.s == "to_text" && e.kids.len() == 1 && !c.fns.has(e.s)) {
-        if (ty_of(e.kids[0]).k == TY_BOOL) { return CE_FIX; }      // "true" or "false"
+        if (ty_of(e.kids[0]).k == TY_BOOL) { return CE_WORD; }      // "true" or "false"
         return c_edge(c, e.kids[0], right, depth + 1);
     }
     if (let d = c_const_value(c, e)) { return c_edge(c, d, right, depth + 1); }
@@ -1199,21 +1291,47 @@ int c_edge(Checker c, Node e, bool right, int depth) {
         return CE_OPEN | CE_EMPTY;
     }
     // A constructor's result is never empty; anything else may be.
-    if (token_call(c, e, TY_CSRC)) { return CE_OPEN; }
+    if (e.k == N_CALL && !c.fns.has(e.s)) {
+        if (e.s == "c_ident") { return CE_RID; }
+        if (e.s == "c_digits") { return CE_RINT; }
+        if (e.s == "c_string") { return CE_RSTR; }
+    }
     return CE_OPEN | CE_EMPTY;
 }
 
-// Whether a piece that ends in `l` may be followed by one that begins in `r`.
+// Whether a piece whose end is the one state `x` may be followed by one whose start is `y`.
+// A blank or a closed punctuator meets anything. A constructor result meets a punctuator: an
+// identifier ends at one and a string literal takes no prefix or suffix from one; digits do
+// not meet '.' (1. and .5 are numbers). Fixed text that is a word, and a value that is not
+// read, meet nothing else: two pieces of fixed text that the checker can read side by side
+// are compared as text instead (c_run_fault).
+bool c_pair_ok(int x, int y) {
+    if (x == CE_SEP || y == CE_SEP) { return true; }
+    if (x == CE_PUNCT) { return y == CE_RID || y == CE_RINT || y == CE_RSTR; }
+    if (x == CE_DOT) { return y == CE_RID || y == CE_RSTR; }
+    if (x == CE_RID || x == CE_RSTR) { return y == CE_PUNCT || y == CE_DOT; }
+    if (x == CE_RINT) { return y == CE_PUNCT; }
+    return false;
+}
+
 bool c_edges_meet(int l, int r) {
-    if ((l & CE_OPEN) != 0 && (r & (CE_OPEN | CE_FIX)) != 0) { return false; }
-    if ((l & CE_FIX) != 0 && (r & CE_OPEN) != 0) { return false; }
+    int x = 1;
+    while (x <= CE_RSTR) {
+        int y = 1;
+        while (y <= CE_RSTR) {
+            if (x != CE_EMPTY && y != CE_EMPTY && (l & x) != 0 && (r & y) != 0 && !c_pair_ok(x, y)) { return false; }
+            y = y * 2;
+        }
+        x = x * 2;
+    }
     return true;
 }
 
 // Reports why the ends `l` and `r` may not meet, at `at`. `ln` and `rn` are the operands that
 // end the left side and begin the right side, where the expression shows them.
 void c_meet_error(Checker c, Node at, int l, int r, Node ln, Node rn) {
-    if ((l & CE_OPEN) != 0 && (r & CE_OPEN) != 0) {
+    int values = CE_OPEN | CE_RID | CE_RINT | CE_RSTR;
+    if ((l & values) != 0 && (r & values) != 0) {
         if (token_call(c, ln, TY_CSRC) && token_call(c, rn, TY_CSRC)) {
             error_at(c.ctx, at, "CWE-116", "the results of " + ln.s + "() and " + rn.s + "() are joined with nothing between them, so they would read as one C token or none (c_digits(0) + c_digits(17) is 017); put fixed text that begins and ends with a separator between them");
         } else {
@@ -1221,23 +1339,43 @@ void c_meet_error(Checker c, Node at, int l, int r, Node ln, Node rn) {
         }
         return;
     }
-    if ((l & CE_OPEN) != 0) {
-        error_at(c.ctx, at, "CWE-116", "this fixed text follows C source that may end with a token, and does not begin with a separator, so it could become part of that token (c_digits(1) + \"e9\" is 1e9); begin it with a space or with punctuation that ends a token, such as ( ) , ; = *");
+    if ((l & values) != 0) {
+        error_at(c.ctx, at, "CWE-116", "this fixed text follows C source that may end with a token, and does not begin with a separator, so it could become part of that token (c_digits(1) + \"e9\" is 1e9); begin it with a space or with punctuation that ends a token: after a constructor result any operator but '.' after digits, after a value held in a variable one of ( ) { } [ ] ; , ~");
         return;
     }
-    error_at(c.ctx, at, "CWE-116", "this C source may begin with a token, and the fixed text before it does not end with a separator, so the two could read as one token (\"0\" + c_digits(17) is 017, \"L\" + c_string(s) is a wide literal); end the fixed text with a space or with punctuation that ends a token, such as ( ) , ; = *, or build a numbered name with c_ident(\"prefix\", int_to_str(n))");
+    if ((r & values) != 0) {
+        error_at(c.ctx, at, "CWE-116", "this C source may begin with a token, and the fixed text before it does not end with a separator, so the two could read as one token (\"0\" + c_digits(17) is 017, \"L\" + c_string(s) is a wide literal); end the fixed text with a space or with punctuation that ends a token (before a constructor result any operator but '.' before digits, before a value held in a variable one of ( ) { } ] ; , ~), or build a numbered name with c_ident(\"prefix\", int_to_str(n))");
+        return;
+    }
+    error_at(c.ctx, at, "CWE-116", "two pieces of fixed text meet here across a piece that may be empty, and neither shows a separator, so C could read the end of one and the start of the other as one token (\"%\" and \":\" are '#'); end the first or begin the second with a space");
 }
 
-// The join a + b of C source: false, with a diagnostic, when the two ends that meet show no
-// separator.
+// The pieces `l` and `r` meet (l + r). True, with a diagnostic at `at`, when they may not:
+// two pieces of fixed text are compared as text (c_run_fault), anything else by its ends.
+// `in_fixed`: inside a string-typed expression, where the diagnostic is reported at `at`.
+bool c_meet_fault(Checker c, Node l, Node r, Node at, bool in_fixed) {
+    CRun a = c_run(c, l, true, 0);
+    CRun b = c_run(c, r, false, 0);
+    if (a.deep || b.deep) {
+        error_at(c.ctx, at, "CWE-116", C_TOO_DEEP);
+        return true;
+    }
+    if (a.text != "" && b.text != "") { return c_run_fault(c, a.text, b.text, at); }
+    int le = c_edge(c, l, true, 0);
+    int re = c_edge(c, r, false, 0);
+    // Inside a string-typed expression a part that is not fixed text is computed text, which
+    // is refused where the expression meets CSource (fixed_or_encoded), with its own message.
+    if (in_fixed && ((le | re) & CE_OPEN) != 0) { return false; }
+    if (c_edges_meet(le, re)) { return false; }
+    Node rn = join_edge(r, false, 0);
+    if (in_fixed) { rn = at; }
+    c_meet_error(c, rn, le, re, join_edge(l, true, 0), rn);
+    return true;
+}
+
+// The join a + b of C source: false, with a diagnostic, when the two ends that meet may not.
 bool c_join_ok(Checker c, Node e) {
-    int l = c_edge(c, e.kids[0], true, 0);
-    int r = c_edge(c, e.kids[1], false, 0);
-    if (c_split_word(c, e.kids[0], e.kids[1], e.kids[1])) { return false; }
-    if (c_edges_meet(l, r)) { return true; }
-    Node rn = join_edge(e.kids[1], false, 0);
-    c_meet_error(c, rn, l, r, join_edge(e.kids[0], true, 0), rn);
-    return false;
+    return !c_meet_fault(c, e.kids[0], e.kids[1], e.kids[1], false);
 }
 
 // `target += rhs` where target has type `tt` (CSource or CChunk): the same meeting, with the
@@ -1256,16 +1394,17 @@ bool c_append_ok(Checker c, Node s, Type tt, Node rhs) {
 }
 
 // The C text `v` stands where a CChunk is wanted: it must show that it is empty or ends with
-// a separator. False, with a diagnostic at `at`, when it does not.
+// a blank or a closed punctuator. False, with a diagnostic at `at`, when it does not.
 bool chunk_meets(Checker c, Node at, Node v, string where) {
     int r = c_edge(c, v, true, 0);
-    if ((r & (CE_OPEN | CE_FIX)) == 0) { return true; }
-    error_at(c.ctx, at, "CWE-116", "a CChunk is C source that ends with a separator, and the value in " + where + " does not show one: end it with fixed text whose last byte is a space, a line break or punctuation that ends a token, such as ) } ; ,");
+    if ((r | CE_SEP | CE_EMPTY) == (CE_SEP | CE_EMPTY)) { return true; }
+    error_at(c.ctx, at, "CWE-116", "a CChunk is C source that ends with a separator, and the value in " + where + " does not show one: end it with fixed text whose last byte is a space, a line break or punctuation that no token continues: ) } ] ; , { ( ~");
     return false;
 }
 
 // join(list, sep) of C source. A List<CSource> needs a separator that is not empty and begins
-// and ends with a separator byte; a List<CChunk> needs one that is empty or ends with one.
+// and ends with a blank or a closed punctuator; a List<CChunk> needs one that is empty or
+// ends with one.
 void c_join_list(Checker c, Node e, Type el) {
     Node sep = e.kids[1];
     if (ty_of(sep).k != TY_STR) { return; }
@@ -1277,7 +1416,7 @@ void c_join_list(Checker c, Node e, Type el) {
     int l = c_edge(c, sep, false, 0);
     int r = c_edge(c, sep, true, 0);
     if (is_cchunk(el)) {
-        if ((r & (CE_FIX | CE_OPEN)) != 0) {
+        if ((r | CE_SEP | CE_EMPTY) != (CE_SEP | CE_EMPTY)) {
             error_at(c.ctx, sep, "CWE-116", "the separator of a join() of CChunk must be empty or end with a separator byte, because the element after it may begin with a token");
         }
         return;
@@ -3263,6 +3402,9 @@ bool fixed_or_encoded(Checker c, Node e, int kind, int depth) {
 // of that shape are excluded by their prefixes here, so no name can complete one.
 string c_prefix_fault(string p, bool numbered) {
     int n = p.len();
+    // A macro that fixed text defines is named CAPSTAN_ and capitals, digits and underscores
+    // (c_lex), and no prefix begins that way, so no c_ident() result is the name of one.
+    if (n >= 8 && p.slice(0, 8) == "CAPSTAN_") { return "may not begin with CAPSTAN_: those names are the macros that C source built as CSource may define (#define CAPSTAN_NET_IPV4 1), and no c_ident() result may be the name of one"; }
     if (numbered) {
         // The whole name is the prefix and decimal digits. It begins with a letter, or with an
         // underscore and a lowercase letter (reserved at file scope only, C11 7.1.3; `__` and

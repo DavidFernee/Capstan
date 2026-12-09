@@ -1456,7 +1456,7 @@ static CapStr *cap_c_string(CapStr *t, int64_t loc) {
     for (int64_t i = 0; i < t->len; i++) {
         unsigned char c = (unsigned char)t->data[i];
         if (c == '\\' || c == '"' || c == '?') escapes++;
-        else if (c < 32 || c >= 127 || (c == '/' && prev == '*') || (c == '*' && prev == '/')) octal++;
+        else if (c < 32 || c >= 127 || c == '\'' || (c == '/' && prev == '*') || (c == '*' && prev == '/')) octal++;
         prev = c;
     }
     /* the bound: at most four bytes for each byte, two quotes and the terminating NUL */
@@ -1469,7 +1469,7 @@ static CapStr *cap_c_string(CapStr *t, int64_t loc) {
     for (int64_t i = 0; i < t->len; i++) {
         unsigned char c = (unsigned char)t->data[i];
         if (c == '\\' || c == '"' || c == '?') { *w++ = '\\'; *w++ = (char)c; }
-        else if (c >= 32 && c < 127 && !(c == '/' && prev == '*') && !(c == '*' && prev == '/')) *w++ = (char)c;
+        else if (c >= 32 && c < 127 && c != '\'' && !(c == '/' && prev == '*') && !(c == '*' && prev == '/')) *w++ = (char)c;
         else {
             *w++ = '\\';
             *w++ = (char)('0' + (c >> 6));

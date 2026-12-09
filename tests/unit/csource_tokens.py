@@ -147,7 +147,7 @@ def model_string(b):
     for c in b:
         if c in (0x22, 0x5C, 0x3F):
             out.append("\\" + chr(c))
-        elif 32 <= c < 127 and not (c == 0x2F and prev == 0x2A) and not (c == 0x2A and prev == 0x2F):
+        elif 32 <= c < 127 and c != 0x27 and not (c == 0x2F and prev == 0x2A) and not (c == 0x2A and prev == 0x2F):
             out.append(chr(c))
         else:
             out.append("\\%d%d%d" % (c >> 6, (c >> 3) & 7, c & 7))
@@ -473,6 +473,179 @@ def cap_literal(b):
     return '"' + "".join(esc.get(c, chr(c)) for c in b.decode("latin-1").encode("latin-1")) + '"'
 
 
+# ---- the rule for fixed text, written again (docs/SPEC.md, "Fixed text of C source") --------
+# The checker reads fixed text with a state machine over bytes (c_lex in compiler/checker.cap).
+# This model is written from the rule's text, with one regular expression per token kind, and
+# decides the same two questions: is this piece whole tokens of the allowed set, and do two
+# pieces joined read as the tokens they show apart.
+M_HEADERS = set("""capstan_rt.h capstan_gc.h dirent.h errno.h fcntl.h limits.h netinet/in.h poll.h pthread.h setjmp.h signal.h stdbool.h
+    stddef.h stdint.h stdio.h stdlib.h string.h sys/mman.h sys/socket.h sys/stat.h sys/syscall.h sys/un.h time.h unistd.h""".split())
+M_TOKEN = re.compile(rb"""(?P<blank>[ \t]+|/\*.*?\*/|//[^\n]*(?=\n))|(?P<nl>\n)
+    |(?P<lit>(?:u8|[LuU])?(?:"(?:[^"\\\n]|\\[^\n])*"|'(?:[^'\\\n]|\\[^\n])+'))
+    |(?P<num>\.?[0-9](?:[eEpP][+-]|[A-Za-z0-9_.])*)
+    |(?P<id>[A-Za-z_][A-Za-z0-9_]*)
+    |(?P<punct><<=|>>=|\.\.\.|->|\+\+|--|<<|>>|<=|>=|==|!=|&&|\|\||[*/%+\-&^|]=|[\[\](){}.&*+\-~!/%<>^|?:;=,])
+    |(?P<hash>\#)""", re.S | re.X)
+M_REFUSED = re.compile(rb"%:|%>|<:|<%|:>|::|\.\*|->\*|<=>")
+M_TABLED = set("INT8_C INT16_C INT32_C INT64_C INTMAX_C UINT8_C UINT16_C UINT32_C UINT64_C UINTMAX_C assert static_assert offsetof va_arg va_start va_end va_copy asm".split())
+M_PLAIN = set("__auto_type _Bool _Noreturn __int128 __func__".split())
+M_STEER = set("asm __asm __asm__ _Pragma __pragma __attribute__ __attribute __declspec".split())
+M_NEVER = set("import module export __has_include __has_include_next __has_embed".split())
+M_DIRECTIVES = set("if ifdef ifndef elif else endif error".split())
+
+
+def m_special(word):
+    return word not in M_PLAIN and (word in M_TABLED or re.match(r"_[_A-Z]", word) is not None)
+
+
+def model_fixed(b):
+    """None when the piece is refused; else its tokens [(start, end)] in order."""
+    if re.search(rb"[^\t\n\x20-\x7e]|\?\?|\?\Z|\\[ \t]*(?:\n|\Z)|/\Z", b):
+        return None
+    toks, words = [], []            # words: (index in toks, text) for identifiers; "(" and ")" too
+    pos, line_start, directive = 0, True, ""
+    while pos < len(b):
+        m = M_TOKEN.match(b, pos)
+        if m is None or (b.startswith((b"/*", b"//"), pos) and m.lastgroup != "blank"):
+            return None             # nothing the rule knows, or a comment that does not end here
+        kind = m.lastgroup
+        if kind == "nl":
+            line_start, directive = True, ""
+        elif kind == "blank":
+            if directive and b"\n" in m.group():
+                return None
+        elif kind == "hash":
+            if not line_start or directive:
+                return None
+            rest = b[m.end():]
+            if b"\n" not in rest:
+                return None         # "#line " alone is completed by a join: not a piece on its own
+            line = rest[:rest.index(b"\n")]
+            d = re.match(rb"[ \t]*([A-Za-z0-9_]*)[ \t]*", line)
+            name, after = d.group(1).decode(), line[d.end():]
+            toks.append((pos, pos + 1))
+            if name == "include":
+                h = re.fullmatch(rb'(?:<([A-Za-z0-9_./]+)>|"([A-Za-z0-9_./]+)")[ \t]*', after)
+                if h is None or (h.group(1) or h.group(2)).decode() not in M_HEADERS:
+                    return None
+                start = m.end() + d.end()
+                toks.append((start, start + len(after.rstrip(b" \t"))))
+                pos = m.end() + len(line)
+                line_start, directive = False, "include"
+                continue
+            if name in ("define", "undef"):
+                mn = re.match(rb"CAPSTAN_[A-Z0-9_]+(?![A-Za-z0-9_])", after)
+                if mn is None or (name == "define" and (b"#" in line or after[mn.end():mn.end() + 1] == b"(")):
+                    return None
+                start = m.end() + d.end()
+                toks.append((start, start + mn.end()))
+                pos = start + mn.end()
+                line_start, directive = False, name
+                continue
+            if name not in M_DIRECTIVES:
+                return None
+            pos = m.end() + d.end() - len(re.search(rb"[ \t]*\Z", d.group()).group())
+            line_start, directive = False, name
+            continue
+        else:
+            if kind == "punct" and M_REFUSED.match(b, pos):
+                return None
+            text = m.group().decode()
+            if toks and toks[-1][1] == pos and words and words[-1][0] == len(toks) - 1 and words[-1][2] in ("lit", "num", "id"):
+                # nothing between this token and a literal, a number or a name before it
+                if kind == "lit" or (words[-1][2] == "lit" and re.match(rb"[A-Za-z0-9_]", b[pos:pos + 1])):
+                    return None
+            if kind == "punct" and text == "[" and words and words[-1][0] == len(toks) - 1 and words[-1][1] == "[":
+                return None
+            if kind == "id":
+                if text in M_NEVER or (directive == "define" and m_special(text)):
+                    return None
+            words.append((len(toks), text, kind))
+            toks.append((pos, m.end()))
+            line_start = False
+        pos = m.end()
+    if directive:
+        return None
+    if words and words[-1][0] == len(toks) - 1 and words[-1][1:] == ("[", "punct"):
+        return None                 # the token after '[' stands in the same piece
+    for k, (i, text, kind) in enumerate(words):
+        if kind != "id" or not m_special(text):
+            continue
+        if k + 1 >= len(words):
+            return None
+        if words[k + 1][1] != "(" or words[k + 1][2] != "punct":
+            if text in M_STEER:
+                return None
+            continue
+        depth = 0
+        for _, t2, k2 in words[k + 1:]:
+            if k2 == "punct" and t2 == "(":
+                depth += 1
+            if k2 == "punct" and t2 == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+        if depth != 0:
+            return None
+    return toks
+
+
+def model_join(a, b):
+    """Whether fixed text a then b may be joined: both are pieces, and so is the joined text,
+    with the same tokens."""
+    ta, tb = model_fixed(a), model_fixed(b)
+    if ta is None or tb is None:
+        return False
+    return model_fixed(a + b) == ta + [(x + len(a), y + len(a)) for x, y in tb]
+
+
+M_FRAGMENTS = [b"x", b"asm", b"__asm__", b"_Pragma", b"assert", b"INT64_C", b"L", b"u8", b"R", b"import", b"__auto_type", b"__x", b"_Bool",
+               b"CAPSTAN_A", b"offsetof", b"__attribute__", b"e", b"p", b"0", b"1e", b"0x1p", b".5", b"1.", b"017", b"9",
+               b"%", b":", b"<", b">", b"-", b"+", b".", b"*", b"/", b"=", b"#", b"[", b"]", b"(", b")", b"?", b"&", b"|", b"!", b"~", b"^",
+               b",", b";", b"{", b"}", b"\"a\"", b"'b'", b"\"", b"'", b"\n", b" ", b" ", b"\t", b"/*", b"*/", b"//", b"\\", b"$", b"@", b"`",
+               b"#include <stdio.h>\n", b"#include \"capstan_rt.h\"\n", b"#include <evil.h>\n", b"#define CAPSTAN_X 1\n", b"#define ", b"#undef CAPSTAN_X\n",
+               b"#if ", b"#endif\n", b"#else\n", b"#pragma ", b"#line ", b"#error ", b"include", b"define", b"<stdio.h>", b"\"capstan_rt.h\"",
+               b"__has_include", b"defined", b"\xc3\xa9", b"\r", b"->", b"...", b"<<=", b"==", b"u", b"U", b"\"\\\"\"", b"'\\''", b"(x)", b"((x))"]
+
+
+def check_fixed_model(capstanc, work, r, count):
+    """Random pieces of fixed text and random joins of two: the checker and the model agree on
+    which are refused. Returns (cases, accepted)."""
+    def piece():
+        return b"".join(r.choice(M_FRAGMENTS) for _ in range(r.choice([1, 1, 2, 2, 3, 4, 6])))
+    cases = []
+    for i in range(count * 4):
+        a = piece()
+        if i % 2:
+            cases.append((cap_literal(a), model_fixed(a) is not None, a))
+        else:
+            b = piece()
+            if a == b"" or b == b"":
+                continue
+            cases.append((cap_literal(a) + " + " + cap_literal(b), model_join(a, b), a + b" | " + b))
+    accepted = 0
+    for batch in range(0, len(cases), 400):
+        part = cases[batch:batch + 400]
+        lines = ["CSource p%d() { return %s; }" % (i, text) for i, (text, _, _) in enumerate(part)]
+        lines.append("int main() { return 0; }")
+        cap = os.path.join(work, "pieces.cap")
+        open(cap, "wb").write(("\n".join(lines) + "\n").encode("latin-1"))
+        p = subprocess.run([capstanc, "check", cap], capture_output=True)
+        out = p.stdout.decode("latin-1") + p.stderr.decode("latin-1")
+        bad = {int(m) for m in re.findall(r":(\d+):\d+: error[\[:]", out)}
+        if p.returncode not in (0, 1) or (p.returncode == 1 and not bad):
+            fail("fixed text: the checker stopped (exit %d): %s" % (p.returncode, out[-300:]))
+            continue
+        for i, (text, ok, raw) in enumerate(part):
+            if ok:
+                accepted += 1
+            if ok != (i + 1 not in bad):
+                fail("fixed text: the checker %s %r, the model %s it" % ("accepts" if ok is False else "refuses", raw[:90], "accepts" if ok else "refuses"))
+    if accepted < len(cases) // 20:
+        fail("fixed text: only %d of %d random pieces and joins are accepted: the generator does not exercise the rule" % (accepted, len(cases)))
+    return len(cases), accepted
+
+
 # Fixed fragments. SEPARATED begin and end with a separator byte; ROUGH do not, or hold what
 # the rule refuses; the checker decides, the tokeniser judges what it lets through.
 SEPARATED = [b" ", b", ", b" = ", b";", b"; ", b"(", b")", b" + ", b" - ", b"\n", b" * ", b"[", b"]", b"{ ", b" }", b" (-", b"->",
@@ -698,6 +871,7 @@ class Maker:
 JOIN_HEAD = """const string NOTHING = "";
 const string SPACE = " ";
 const string ZERO = "0";
+const string PCT = "%";
 const string COMMA = ", ";
 const CSource ZSRC = "0;";
 const CChunk HEAD = "h;\\n";
@@ -711,6 +885,32 @@ CSource paren(CSource x) { return "(" + x + ")"; }
 
 # Each must be refused (the body of a function that returns CSource; `s` is a parameter).
 MUST_REFUSE = [
+    ("a name written across two pieces", "return \"cap_\" + \"add\" + \"(\" + s2 + \")\";"),
+    ("a number written across two pieces", "return \"x = \" + ZERO + \"1 + \" + s2;"),
+    ("a digit separator", "return \"f(0.'0) + ' ' + 0; int y = ' \" + c_string(s) + \" //'\\n;\";"),
+    ("a digit separator across two pieces", "return \"f(0.\" + \"'0' + 1); y = \" + c_string(s) + \";\";"),
+    ("a digraph across two pieces", "return \"int a;\\n%\" + \":include \" + c_string(s) + \"\\n\";"),
+    ("a digraph through a chunk", "CChunk k = \"int a;\\n%\"; k += \":include \" + c_string(s) + \"\\n\"; return k;"),
+    ("a digraph through a list", "List<CChunk> p = new List<CChunk>(); p.push(\"%\"); p.push(\":include \"); return join(p, \"\") + c_string(s) + \"\\n\";"),
+    ("a digraph through an empty constant", "return $\"%{NOTHING}:include {c_string(s)}\\n\";"),
+    ("a digraph through a constant", "return \"int a;\\n\" + PCT + \":include \" + c_string(s) + \"\\n\";"),
+    ("a function-like macro", "return \"#define CAPSTAN_A(x) __asm__(x)\\nCAPSTAN_A(\" + c_string(s) + \");\\n\";"),
+    ("a macro named for asm", "return \"#define CAPSTAN_A __asm__\\nCAPSTAN_A(\" + c_string(s) + \");\\n\";"),
+    ("a macro a result could name", "return \"#define v_x abort\\n\" + c_ident(\"v_\", s) + \"();\";"),
+    ("a result that names a macro", "return \"#define CAPSTAN_X abort\\n\" + c_ident(\"CAPSTAN_\", s) + \"();\";"),
+    ("an attribute with data", "return \"int f(const char *) __attribute__((weakref(\" + c_string(s) + \")));\";"),
+    ("an attribute across a value", "CSource a = \"int f(const char *) __attribute__\"; return a + \"((weakref(\" + c_string(s) + \")));\";"),
+    ("a bracket attribute", "return \"[[deprecated(\" + c_string(s) + \")]] int f(void);\";"),
+    ("a bracket attribute across two pieces", "return \"[\" + \"[deprecated(\" + c_string(s) + \")]] int f(void);\";"),
+    ("a bracket before a value", "return \"int g(void);\\n[\" + s2;"),
+    ("assert across a value", "CSource a = \"assert\"; return a + \"(\" + c_string(s) + \");\";"),
+    ("a hash after a result", "return c_digits(1) + \" # x\\n\";"),
+    ("a module import", "return \"import \" + c_string(s) + \";\\n\";"),
+    ("a suffix after a literal", "return \"s = \" + c_string(s) + \"_x;\";"),
+    ("a pragma", "return \"#pragma GCC poison puts\\n\" + s2;"),
+    ("an operator before a value", "return \"x *\" + s2;"),
+    ("an operator after a value", "return s2 + \"->f\";"),
+    ("a line marker flag", "return \"#line \" + c_digits(7) + \" \" + c_string(s) + \" 3\\n\";"),
     ("a helper function", "return one(0) + one(17);"),
     ("a generic identity", "return same<CSource>(c_digits(0)) + same<CSource>(c_digits(17));"),
     ("a generic identity, inferred", "return same(c_digits(0)) + same(c_digits(17));"),
@@ -828,7 +1028,10 @@ MUST_ACCEPT = [
     "return \"#line \" + c_digits(12) + \" \" + c_string(s) + \"\\n\";",
     "return \"static void \" + c_ident(\"cap_test_\", int_to_str(0)) + \"(void)\";",
     "return HEAD + s2 + SPACE + c_digits(1) + NOTHING;",
-    "return \"cap_\" + \"add\" + \"(\" + ZERO + \"1, \" + s2 + \")\";",
+    "return \"cap_add\" + \"(\" + s2 + \", \" + ZERO + \")\";",
+    "return c_ident(\"u_\", s) + \"[(\" + c_digits(3) + \")]\" + \" = *\" + c_ident(\"u_\", s) + \".\" + c_ident(\"f_\", s) + \";\";",
+    "return \"#line \" + c_digits(12) + \"\\nx = 1;\";",
+    "return \"#include <stdio.h>\\n#define CAPSTAN_N 1\\n#ifdef CAPSTAN_N\\n\" + c_ident(\"u_\", s) + \" = __builtin_expect(1, 1) + sizeof(__typeof__(x));\\n#endif\\n\";",
 ]
 
 
@@ -926,7 +1129,7 @@ def check_joins(capstanc, work, r, count):
         for _, _, body, _ in accepted:
             lines.append("    out.push(%s());" % body[0].split()[1].split("(")[0])
         lines.append("    out.push(\"\");")
-        lines.append("    if (!write_c_file(a[0], join(out, \"\\n@@\\n\"))) { return 4; }")
+        lines.append("    if (!write_c_file(a[0], join(out, \"\\n/*@@*/\\n\"))) { return 4; }")
         lines.append("    return 0;")
         lines.append("}")
         run_cap, run_c, run_exe, run_out = (os.path.join(work, "joinrun" + e) for e in (".cap", ".c", "", ".out"))
@@ -939,7 +1142,7 @@ def check_joins(capstanc, work, r, count):
         if os.path.exists(run_out):
             os.remove(run_out)
         p = subprocess.run([run_exe, run_out], capture_output=True)
-        got = open(run_out, "rb").read().split(b"\n@@\n")[:-1] if p.returncode == 0 and os.path.exists(run_out) else None
+        got = open(run_out, "rb").read().split(b"\n/*@@*/\n")[:-1] if p.returncode == 0 and os.path.exists(run_out) else None
         if got is None or len(got) != len(accepted):
             fail("joins: the accepted functions did not run (exit %d): %s" % (p.returncode, p.stderr.decode("latin-1")[:200]))
             continue
@@ -948,12 +1151,8 @@ def check_joins(capstanc, work, r, count):
             if text != want:
                 fail("joins: %r returns %r, the model says %r" % (" ".join(body)[:200], text[:80], want[:80]))
                 continue
-            # fixed text that itself opens a literal, a comment or a directive is the stated limit
-            # (a fragment that holds a whole literal or a whole comment opens nothing)
-            skeleton = b"".join(b"\0" if k != "fix" else b" " if b in WHOLE else b for k, b in val)
-            if any(x in skeleton for x in (b'"', b"'", b"/*", b"//", b"#")):
-                skipped += 1
-                continue
+            # no limit is left: fixed text that opens a literal, a comment or a directive is
+            # refused, so every accepted function is read token by token
             checked += 1
             why = glued(val)
             if why:
@@ -1104,11 +1303,13 @@ def main():
 
         # ---- joins: what the checker accepts, an independent tokeniser reads token by token ----
         joined = check_joins(capstanc, work, r, max(count, 300))
+        # ---- fixed text: the checker's lexer against the model of the rule ----
+        lexed = check_fixed_model(capstanc, work, r, max(count, 300))
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    print("CSource tokens: %d strings, %d names and %d numbers agree on %s and the model, compile as one token each under %d compiler settings; %d hostile values stop; %d keyword prefixes refused; joins: %d gluing attempts refused, %d of %d random functions accepted, %d of them read token by token (%d not: their fixed text opens a literal, a comment or a directive)%s"
+    print("CSource tokens: %d strings, %d names and %d numbers agree on %s and the model, compile as one token each under %d compiler settings; %d hostile values stop; %d keyword prefixes refused; joins: %d gluing attempts refused, %d of %d random functions accepted, %d of them read token by token; fixed text: %d pieces and joins agree with the model (%d accepted)%s"
           % (len(strings), len(names) * len(PREFIX), len(nums), ", ".join(im.name for im in impls), len(compilers), stops, len(derived),
-             len(MUST_REFUSE) + 1, joined[0], max(count, 300), joined[1], joined[2],
+             len(MUST_REFUSE) + 1, joined[0], max(count, 300), joined[1], lexed[0], lexed[1],
              "" if not fails else "; %d FAILURES" % len(fails)))
     sys.exit(1 if fails else 0)
 

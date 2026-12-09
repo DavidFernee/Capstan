@@ -49,16 +49,17 @@ int main() {
     // Tokens next to fixed text that begins and ends with separators.
     show(local(computed("x")) + " = " + c_int(0 - 5) + ";");
     show("f(" + c_digits(1) + ", " + c_string(computed("two")) + ")");
-    show(temp(12) + "->" + c_ident("f_", computed("next")) + "[" + c_digits(3) + "]");
+    show(temp(12) + " ->" + c_ident("f_", computed("next")) + "[(" + c_digits(3) + ")]");
     show("(" + local("a") + ")->" + c_ident("v_", computed("Some") + "_" + int_to_str(0)));
     show("x = y -" + c_digits(1) + " - " + c_digits(2) + ";");
     show(c_ident("a_", int_to_str(0)) + "," + c_ident("cap_test_", int_to_str(7)) + "," + c_ident("T9_", int_to_str(1)));
     show(c_string("one") + " " + c_string("two"));
     show(c_digits(1) + " +" + c_digits(2) + "- " + c_digits(3) + "*" + c_digits(4) + "/ " + c_digits(5) + "%" + c_digits(6) + "=-" + c_digits(7));
     show(c_digits(1) + "<" + c_digits(2) + ">" + c_digits(3) + " ? " + c_digits(4) + ":" + c_digits(5) + "&" + c_digits(6) + "|" + c_digits(7) + "^" + c_digits(8));
-    show("!" + local("b") + "\t~" + local("c") + "\n{" + local("d") + "}");
-    // Fixed text meets fixed text freely, constants included, and an empty piece shows what is beyond it.
-    show("cap_" + "add" + OPEN + c_digits(1) + NOTHING + ")" + NOTHING);
+    show("!(" + local("b") + ")" + "\t~" + local("c") + "\n{" + local("d") + "}");
+    // Fixed text meets fixed text where the two read as the same tokens joined, constants included,
+    // and an empty piece shows what is beyond it.
+    show("cap_add" + OPEN + c_digits(1) + NOTHING + ")" + NOTHING);
     show(OPEN + local("p") + NOTHING + ")");
     // A variable shows nothing, so fixed text with separators stands on each side of it.
     CSource e = local("left");
@@ -75,15 +76,17 @@ int main() {
     show(call + c_digits(1) + ", " + c_digits(2) + ")");
     show(callee(false) + local("x") + ")");
     CChunk k = "";
-    show("[" + k + "]");
+    show("(" + k + ")");
     k += "int64_t ";
     k += local("n") + " = ";
     k += c_digits(7) + ";";
     show(k);
     k = statement(local("r") + " = " + temp(1));
     show(k + k + local("after"));
-    CChunk neg = "x = (-";
-    show(neg + c_digits(9) + ")");
+    // A sign does not end a CChunk (the next piece may begin with '-', '=' or '>'); it stands
+    // beside the constructor result in the expression that holds both.
+    CChunk neg = "x = ";
+    show(neg + "(-" + c_digits(9) + ")");
     show(HEADER + local("first"));
     if (let m = maybe(true)) { show(m + c_digits(1)); }
     if (let m = maybe(false)) { show(m); } else { show("none"); }

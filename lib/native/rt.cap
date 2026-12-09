@@ -1272,7 +1272,8 @@ string rt_c_digits(int v, int loc) {
 // Runs of bytes that stand for themselves are copied whole; a double quote, a backslash and a
 // question mark take a backslash, and every byte outside printable ASCII is three octal digits.
 // So are a slash that follows a star and a star that follows a slash: the token holds neither
-// the end nor the start of a comment.
+// the end nor the start of a comment. An apostrophe is octal too (\047): C23 and C++14 read
+// one after a number as a digit separator, and the token then holds none.
 string rt_c_string(string t) {
     List<string> out = new List<string>();
     out.push("\"");
@@ -1281,7 +1282,7 @@ string rt_c_string(string t) {
     int prev = 0;
     for (int i = 0; i < n; i += 1) {
         int c = t.at(i);
-        if (c == '\\' || c == '"' || c == '?' || c < 32 || c >= 127 || (c == '/' && prev == '*') || (c == '*' && prev == '/')) {
+        if (c == '\\' || c == '"' || c == '?' || c < 32 || c >= 127 || c == 39 || (c == '/' && prev == '*') || (c == '*' && prev == '/')) {
             if (from < i) { out.push(t.slice(from, i)); }
             if (c == '\\') {
                 out.push("\\\\");
