@@ -1,0 +1,9 @@
+// expect-runtime: c_escaped() text is not an escaped C string body
+// spec: types.html runtime.checks
+// c_escaped() takes what escape_c() gives. A bare quote would end the literal early.
+string hostile() { string s = ""; for (int i = 0; i < 1; i += 1) { s = s + "\"); system(\"x"; } return s; }
+int main() {
+    CSource c = "puts(" + c_escaped(hostile()) + ");";
+    if (!write_c_file("/dev/null", c)) { return 1; }
+    return 0;
+}

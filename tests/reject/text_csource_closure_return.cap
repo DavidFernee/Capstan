@@ -1,0 +1,9 @@
+// expect: plain string is not encoded for CSource required by return
+// spec: types.html
+// A computed string is not C source: returned from a closure.
+string name() { string s = ""; for (int i = 0; i < 2; i += 1) { s = s + "x; system(0)"; } return s; }
+int main() {
+    fn(string) -> CSource f = |string q| -> CSource { return q; };
+    if (!write_c_file("out.c", f(name()))) { return 1; }
+    return 0;
+}
