@@ -1,0 +1,22 @@
+// spec: decl.linear
+// A method of struct Obj is compiled to a function named Obj__<method>, which borrows its
+// receiver. A function whose whole name is `Obj__` has no method name after the prefix: it is
+// an ordinary function, and takes the linear value it is given.
+struct Obj { string name; int count; }
+linear struct Ref { Obj obj; }
+Ref get(Obj o) {
+    o.count += 1;
+    return new Ref{obj: o};
+}
+void Obj__(Ref r) {
+    r.obj.count -= 1;
+    destroy(r);
+}
+int main() {
+    Obj o = new Obj{name: "o", count: 0};
+    Ref r = get(o);
+    println(int_to_str(o.count));
+    Obj__(r);
+    println(int_to_str(o.count));
+    return 0;
+}
