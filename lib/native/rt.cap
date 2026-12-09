@@ -1752,6 +1752,23 @@ string? rt_validate_name(string t) {
 // cap_path_text.
 string rt_path_text(string p) { return p; }
 
+// cap_path_name, cap_path_parent.
+string rt_path_name(string p) {
+    int cut = 0;
+    for (int i = 0; i < p.len(); i += 1) {
+        if (p.at(i) == 47) { cut = i + 1; }
+    }
+    return p.slice(cut, p.len());
+}
+string? rt_path_parent(string p) {
+    int cut = -1;
+    for (int i = 0; i < p.len(); i += 1) {
+        if (p.at(i) == 47) { cut = i; }
+    }
+    if (cut < 0) { return none; }
+    return p.slice(0, cut);
+}
+
 // cap_validate_path: one or more names joined by '/', at most 4,096 bytes (CWE-22).
 string? rt_validate_path(string t) {
     if (t.len() == 0 || t.len() > 4096) { return none; }
@@ -3491,6 +3508,37 @@ int rt_dir_remove(RtHost d, string rel) {
         return rt_dir_fail(d, -23);
     }
     int gone = rt_sys_at1(263, pdir, name, 0);
+    if (gone == 0) { gone = rt_sys_fsync(pdir); }
+    rt_close(pdir);
+    if (gone != 0) { return rt_dir_fail(d, rt_dir_errno(gone)); }
+    d.live = 0;
+    return 0;
+}
+
+// cap_dir_remove_dir: the empty directory rel beneath d, never recursive.
+int rt_dir_remove_dir(RtHost d, string rel) {
+    if (rt_dir_live(d) != 0) { return rt_dir_fail(d, -2); }
+    if ((d.size & 2) == 0) { return rt_dir_fail(d, -20); }
+    if (!rt_fs_components_ok(rel, false)) { return rt_dir_fail(d, -1); }
+    int pdir = rt_dir_open_parent(d, rel);
+    if (pdir < 0) { return rt_dir_fail(d, rt_dir_errno(pdir)); }
+    string name = rt_dir_name(rel);
+    int exact = rt_fs_exact_last(pdir, name);
+    if (exact != 0) {
+        rt_close(pdir);
+        return rt_dir_fail(d, exact);
+    }
+    string st = rt_sys_stat(pdir, name, 256);
+    int r = rt_le(st, 0, 8);
+    if (r != 0) {
+        rt_close(pdir);
+        return rt_dir_fail(d, rt_dir_errno(r));
+    }
+    if (rt_stat_type(st) != 16384) {
+        rt_close(pdir);
+        return rt_dir_fail(d, -23);
+    }
+    int gone = rt_sys_at1(263, pdir, name, 512);
     if (gone == 0) { gone = rt_sys_fsync(pdir); }
     rt_close(pdir);
     if (gone != 0) { return rt_dir_fail(d, rt_dir_errno(gone)); }

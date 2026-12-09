@@ -84,3 +84,8 @@
   macOS, with a hard link only as the fallback, in all three runtimes (rv14 L3); on a file system
   with neither (vfat, exfat or SMB without them) the write fails with `HOST_UNSUPPORTED` rather
   than by a rename that could replace. `tests/fs/fs_ops.py --no-rename2` runs the fallback.
+- `path_name(p)` (the last name of a `RelPath`, a `PathName`) and `path_parent(p)` (`RelPath?`),
+  and `dir_remove_dir(d, rel)`, which removes an empty directory, never recursively (rv14 L6). A
+  literal that is not in NFC is reported as such, not as a Windows device name, and one that holds
+  a best-fit character names it. Symlinked imports are refused, now noted with the compatibility
+  notes.

@@ -533,6 +533,14 @@ int main() {
   met by the first branch. `--path-prefix-map` has nothing left to map and goes; `bin/capstan`
   passes `--root`.
 - `--map` and `--rt` are a file argument each, as `-o` and the sources are.
+- **Compatibility: symlinked imports.** An import is opened beneath the importer's directory one
+  component at a time, never through a link, so a source tree that reaches a module through a
+  symbolic link (a vendored library linked in, a `lib` directory that is a link) no longer
+  compiles: the import fails with −20. Copy the module, or name its directory on the command line
+  (`--root`, or the file itself as an argument), whose own links the operator's shell resolves
+  once. The same holds for `capstan native` and the language server. `capstanc -o` likewise
+  refuses an output that is a link (−23), and C output is written only to a name ending in `.c`
+  or `.h` (S2).
 
 ## 6. How this closes I05 F05, in the contract's terms
 

@@ -813,7 +813,7 @@ BUILTINS = {
     "escape_csv", "validate_path", "validate_name", "path_join", "path_text", "validate_range", "to_text",
     "wrapping_add", "wrapping_sub", "wrapping_mul", "wrapping_shl", "read_bytes", "flush", "escape_json", "taint_char",
     "destroy", "html_lit", "url", "host_stdout", "stdout_write",
-    "host_start_directory", "host_temp_directory", "host_arg_directory", "host_arg_parent", "arg_name", "host_close", "dir_sub", "dir_read", "dir_write", "dir_create", "dir_make", "dir_remove", "dir_write_html", "dir_write_log", "dir_write_csv", "dir_write_json", "dir_write_c", "c_source", "json_text", "bytes_of", "dir_list", "dir_error",
+    "host_start_directory", "host_temp_directory", "host_arg_directory", "host_arg_parent", "arg_name", "host_close", "dir_sub", "dir_read", "dir_write", "dir_create", "dir_make", "dir_remove", "dir_write_html", "dir_write_log", "dir_write_csv", "dir_write_json", "dir_write_c", "c_source", "json_text", "bytes_of", "path_name", "path_parent", "dir_remove_dir", "dir_list", "dir_error",
 }
 
 PRELUDE = r'''
@@ -1433,6 +1433,24 @@ def b_dir_remove(d, rel):
         d.err = 0
         return 0
     finally: os.close(pdir)
+def b_dir_remove_dir(d, rel):
+    # cap_dir_remove_dir: the empty directory rel beneath d, never recursive.
+    if _dir_live(d): return _dir_fail(d, _HE_INVALID_CAPABILITY)
+    if not d.rights & 2: return _dir_fail(d, _HE_FS_DENIED)
+    if not _fs_components_ok(rel, False): return _dir_fail(d, _HE_INVALID_ARGUMENT)
+    try: pdir, name = _dir_open_parent(d, rel)
+    except OSError as e: return _dir_fail(d, _fs_errno(e))
+    try:
+        exact = _fs_exact_last(pdir, name)
+        if exact: return _dir_fail(d, exact)
+        try:
+            if not stat.S_ISDIR(_dir_lstat(pdir, name).st_mode): return _dir_fail(d, _HE_FS_NOT_REGULAR)
+            os.rmdir(name, dir_fd=pdir)
+            os.fsync(pdir)
+        except OSError as e: return _dir_fail(d, _fs_errno(e))
+        d.err = 0
+        return 0
+    finally: os.close(pdir)
 def b_dir_list(d, rel, mx=None):
     if mx is None: rel, mx = "", rel   # dir_list(d, max): d itself
     if mx < 1 or mx > (1 << 20): _panic("dir_list() limit outside 1..2^20", "CWE-789")
@@ -1781,6 +1799,8 @@ def b_validate_name(t):
     return t if _name_ok(t) else None
 def b_path_join(*ps): return "/".join(ps)
 def b_path_text(p): return p
+def b_path_name(p): return p.rsplit("/", 1)[-1]
+def b_path_parent(p): return p.rsplit("/", 1)[0] if "/" in p else None
 def b_validate_path(t):
     # one or more names joined by '/': never absolute, never empty, never up (CWE-22)
     if not t or len(t) > 4096: return None

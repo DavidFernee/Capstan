@@ -698,6 +698,59 @@ export bool pn_name_ok(string t, int s, int n) {
     return ascii || pn_ucd_is_nfc(cps);
 }
 
+// Why pn_name_ok refuses the name t[s, s + n), for the compiler's message: "device" for a
+// Windows device name, "bestfit XXXX c" for a character a Windows best-fit conversion turns into
+// c (decision D9; XXXX its code point in hexadecimal), "nfc" for valid, allowed text that is not
+// in Normalization Form C, and "" for anything else.
+export string pn_name_problem(string t, int s, int n) {
+    if (n <= 0 || n > 255) { return ""; }
+    List<int> cps = new List<int>();
+    int i = 0;
+    while (i < n) {
+        int c = t.at(s + i);
+        if (c < 0x80) {
+            cps.push(c);
+            i += 1;
+        } else {
+            int k = pn_utf8_len(t, s + i, s + n);
+            if (k == 0) { return ""; }
+            int cp = pn_utf8_cp(t, s + i, k);
+            string to = "";
+            if (cp == 0xFF0F || cp == 0x2215 || cp == 0x2044 || cp == 0xB4) { to = "/"; }
+            if (cp == 0xFF3C || cp == 0x2216 || cp == 0xA5 || cp == 0x20A9) { to = "\\"; }
+            if (cp == 0xFF0E) { to = "."; }
+            if (cp == 0xFF1A || cp == 0x2236 || cp == 0x589) { to = ":"; }
+            if (to != "") {
+                List<string> hex = new List<string>();
+                string digits = "0123456789ABCDEF";
+                int v = cp;
+                while (v > 0 || hex.len() < 4) {
+                    hex.push(digits.slice(v % 16, v % 16 + 1));
+                    v = v / 16;
+                }
+                List<string> rev = new List<string>();
+                for (int j = hex.len() - 1; j >= 0; j -= 1) { rev.push(hex[j]); }
+                return "bestfit " + join(rev, "") + " " + to;
+            }
+            if (pn_ucd_range(UCD_ALLOWED, 8, cp) < 0) { return ""; }
+            cps.push(cp);
+            i += k;
+        }
+    }
+    int stem = 0;
+    while (stem < n && t.at(s + stem) != '.') { stem += 1; }
+    while (stem > 0 && t.at(s + stem - 1) == ' ') { stem -= 1; }
+    if (pn_stem_is(t, s, stem, "CON") || pn_stem_is(t, s, stem, "PRN") || pn_stem_is(t, s, stem, "AUX") || pn_stem_is(t, s, stem, "NUL")
+        || pn_stem_is(t, s, stem, "CONIN$") || pn_stem_is(t, s, stem, "CONOUT$")) { return "device"; }
+    if (stem >= 4 && (pn_stem_is(t, s, 3, "COM") || pn_stem_is(t, s, 3, "LPT"))) {
+        int d = t.at(s + 3);
+        if (stem == 4 && d >= '0' && d <= '9') { return "device"; }
+        if (stem == 5 && d == 0xC2 && (t.at(s + 4) == 0xB9 || t.at(s + 4) == 0xB2 || t.at(s + 4) == 0xB3)) { return "device"; }
+    }
+    if (!pn_ucd_is_nfc(cps)) { return "nfc"; }
+    return "";
+}
+
 // validate_path() of the runtimes: one or more names joined by '/', at most 4,096 bytes.
 export bool pn_path_ok(string t) {
     if (t.len() == 0 || t.len() > 4096) { return false; }

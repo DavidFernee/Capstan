@@ -1692,6 +1692,18 @@ static CapStr *cap_validate_name(CapStr *t) {
 /* path_text: a path's own text. */
 static CapStr *cap_path_text(CapStr *p) { return p; }
 
+/* path_name: a path's last name; path_parent: the names before it, or none for one name. */
+static CapStr *cap_path_name(CapStr *p) {
+    int64_t cut = 0;
+    for (int64_t i = 0; i < p->len; i++) if (p->data[i] == '/') cut = i + 1;
+    return cap_str_new(p->data + cut, p->len - cut);
+}
+static CapStr *cap_path_parent(CapStr *p) {
+    int64_t cut = -1;
+    for (int64_t i = 0; i < p->len; i++) if (p->data[i] == '/') cut = i;
+    return cut < 0 ? NULL : cap_str_new(p->data, cut);
+}
+
 /* validate_path: one or more names joined by '/', at most 4,096 bytes: never absolute, never
    empty, never up (CWE-22). */
 static CapStr *cap_validate_path(CapStr *t) {
@@ -3229,6 +3241,33 @@ static int64_t cap_dir_remove(CapHost *d, CapStr *rel) {
     if (fstatat(pdir, name, &st, AT_SYMLINK_NOFOLLOW) != 0) { int e = errno; close(pdir); return cap_dir_fail(d, cap_dir_errno(e)); }
     if (!S_ISREG(st.st_mode)) { close(pdir); return cap_dir_fail(d, CAP_HE_FS_NOT_REGULAR); }
     int gone = unlinkat(pdir, name, 0);
+    int e = errno;
+    if (gone == 0) gone = fsync(pdir);
+    close(pdir);
+    if (gone != 0) return cap_dir_fail(d, cap_dir_errno(e));
+    d->live = 0;
+    return 0;
+#else
+    return cap_dir_fail(d, CAP_HE_UNSUPPORTED);
+#endif
+}
+
+/* Remove the empty directory rel beneath d: never a file, a link or anything in it (a directory
+   that is not empty fails with EXISTS), never recursive. Needs write. */
+static int64_t cap_dir_remove_dir(CapHost *d, CapStr *rel) {
+    if (cap_dir_live(d)) return cap_dir_fail(d, CAP_HE_INVALID_CAPABILITY);
+    if (!(d->size & CAP_FS_WRITE)) return cap_dir_fail(d, CAP_HE_FS_DENIED);
+    if (!cap_workspace_components_ok(rel, false)) return cap_dir_fail(d, CAP_HE_INVALID_ARGUMENT);
+#if defined(CAP_FS_SUPPORTED)
+    const char *name;
+    int pdir = cap_dir_open_parent(d, rel, &name);
+    if (pdir < 0) return cap_dir_fail(d, cap_dir_errno(errno));
+    int64_t exact = cap_fs_exact_last(pdir, name);
+    if (exact) { close(pdir); return cap_dir_fail(d, exact); }
+    struct stat st;
+    if (fstatat(pdir, name, &st, AT_SYMLINK_NOFOLLOW) != 0) { int e = errno; close(pdir); return cap_dir_fail(d, cap_dir_errno(e)); }
+    if (!S_ISDIR(st.st_mode)) { close(pdir); return cap_dir_fail(d, CAP_HE_FS_NOT_REGULAR); }
+    int gone = unlinkat(pdir, name, AT_REMOVEDIR);
     int e = errno;
     if (gone == 0) gone = fsync(pdir);
     close(pdir);

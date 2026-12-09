@@ -295,7 +295,14 @@ void path_literal(Checker c, Node at, Type want) {
         else if (v.len() > 0 && v.at(0) == '/') { why = ": it is absolute; a path names a place beneath a Directory"; }
         else if (path_has_dotdot(v)) { why = ": it goes up ('..')"; }
         else if (v.len() == 0 || v.at(v.len() - 1) == '/' || contains(v, "//")) { why = ": it has an empty name"; }
-        else if (path_has_device(v)) { cwe = "CWE-67"; why = ": it names a Windows device"; }
+        else {
+            string problem = path_problem(v);
+            if (problem == "device") { cwe = "CWE-67"; why = ": it names a Windows device"; }
+            else if (problem == "nfc") { why = ": it is not in Normalization Form C, and a name is refused rather than normalised, so that the name a program holds is the name on disk; write it composed"; }
+            else if (problem.len() > 8 && problem.slice(0, 8) == "bestfit ") {
+                why = ": it holds U+" + problem.slice(8, problem.len() - 2) + ", which a Windows best-fit conversion turns into '" + problem.slice(problem.len() - 1, problem.len()) + "' (decision D9)";
+            }
+        }
         error_at(c.ctx, at, cwe, "\"" + display_path(v) + "\" is not " + what + why + " (validate_path() refuses it)");
         return;
     }
@@ -320,21 +327,16 @@ bool path_has_dotdot(string v) {
     return false;
 }
 
-bool path_has_device(string v) {
+// The reason the first refused name of v is refused (pn_name_problem), or "".
+string path_problem(string v) {
     int seg = 0;
     for (int i = 0; i <= v.len(); i += 1) {
         if (i == v.len() || v.at(i) == '/') {
-            // A segment that fails only as a device name passes once its first byte is changed.
-            if (i > seg && !pn_name_ok(v, seg, i - seg) && pn_name_ok("q" + v.slice(seg + 1, i), 0, i - seg)) {
-                string w = v.slice(seg, i);
-                int stem = 0;
-                while (stem < w.len() && w.at(stem) != '.') { stem += 1; }
-                if (stem >= 3 && stem <= 7) { return true; }
-            }
+            if (i > seg && !pn_name_ok(v, seg, i - seg)) { return pn_name_problem(v, seg, i - seg); }
             seg = i + 1;
         }
     }
-    return false;
+    return "";
 }
 
 // Fixed text for a diagnostic: printable ASCII as it is, every other byte as \xNN.
@@ -2545,6 +2547,7 @@ List<string> builtin_names() {
     b.push("host_arg_parent"); b.push("arg_name"); b.push("dir_sub"); b.push("dir_read"); b.push("dir_write"); b.push("dir_create");
     b.push("dir_make"); b.push("dir_remove"); b.push("dir_write_html"); b.push("dir_write_log"); b.push("dir_write_csv"); b.push("dir_list"); b.push("dir_error");
     b.push("dir_write_json"); b.push("dir_write_c"); b.push("c_source"); b.push("json_text"); b.push("bytes_of");
+    b.push("path_name"); b.push("path_parent"); b.push("dir_remove_dir");
     b.push("net_deadline_after"); b.push("net_deadline_left_ms");
     b.push("host_tcp"); b.push("host_tcp4"); b.push("tcp_connect"); b.push("tcp_send"); b.push("tcp_receive"); b.push("net_status");
     b.push("host_udp"); b.push("host_udp4"); b.push("udp_open"); b.push("udp_send"); b.push("udp_receive");
@@ -2900,7 +2903,7 @@ Type check_call(Checker c, Node e) {
         if (f == "json_text") { return fmt_type("JsonText"); }
         return fmt_type("Bytes");
     }
-    if (f == "dir_make" || f == "dir_remove") {
+    if (f == "dir_make" || f == "dir_remove" || f == "dir_remove_dir") {
         want_args(c, e, 0, 2, f);
         if (n == 2) {
             expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), f + "() directory");
@@ -2918,6 +2921,15 @@ Type check_call(Checker c, Node e) {
         for (int j = 0; j < n; j += 1) { expect_path(c, e.kids[j], "path_join() argument " + int_to_str(j + 1)); }
         lower_path_join(e);
         return rel_path_type();
+    }
+    // A path's last name, and the path above it (SINK-TYPES-PATHS-V0.1 sections 2 and 4.2): every
+    // name of a RelPath is a name, so its last one is a PathName and the names before it a RelPath;
+    // a path of one name has no parent.
+    if (f == "path_name" || f == "path_parent") {
+        want_args(c, e, 0, 1, f);
+        if (n == 1 && ty_of(e.kids[0]).k != TY_ERR) { expect_type(c, e, ty_of(e.kids[0]), rel_path_type(), f + "()"); }
+        if (f == "path_name") { return path_name_type(); }
+        return mk_wrap(TY_OPT, rel_path_type());
     }
     if (f == "path_text") {
         want_args(c, e, 0, 1, f);
@@ -3646,7 +3658,7 @@ void check_stmt(Checker c, Node s) {
         if (ex.k != N_CALL && ex.k != N_METHOD && et.k != TY_ERR) {
             error_at(c.ctx, s, "", "expression result is unused");
         }
-        if (ex.k == N_CALL && (ex.s == "dir_write" || ex.s == "dir_write_json" || ex.s == "dir_write_c" || ex.s == "dir_write_html" || ex.s == "dir_write_log" || ex.s == "dir_write_csv" || ex.s == "dir_create" || ex.s == "dir_make" || ex.s == "dir_remove")) {
+        if (ex.k == N_CALL && (ex.s == "dir_write" || ex.s == "dir_write_json" || ex.s == "dir_write_c" || ex.s == "dir_write_html" || ex.s == "dir_write_log" || ex.s == "dir_write_csv" || ex.s == "dir_create" || ex.s == "dir_make" || ex.s == "dir_remove" || ex.s == "dir_remove_dir")) {
             warn_at(c.ctx, s, "CWE-252", "result of " + ex.s + "() is ignored; a negative result means nothing was changed");
         }
         if (ex.k == N_CALL && ex.s == "stdout_write") {
@@ -5866,6 +5878,8 @@ Type? builtin_result(string f) {
     if (f == "validate_path") { return mk_wrap(TY_OPT, rel_path_type()); }
     if (f == "validate_name" || f == "arg_name") { return mk_wrap(TY_OPT, path_name_type()); }
     if (f == "path_join") { return rel_path_type(); }
+    if (f == "path_name") { return path_name_type(); }
+    if (f == "path_parent") { return mk_wrap(TY_OPT, rel_path_type()); }
     if (f == "path_text") { return mk_type(TY_STR); }
     if (f == "escape_html") { return mk_type(TY_HTML); }
     if (f == "escape_log") { return mk_type(TY_LOG); }
@@ -7492,7 +7506,7 @@ bool rt_overlap(string a, string b) {
 string rt_effect_builtin(string f) {
     if (f == "int_to_str" || f == "char_str" || f == "join" || f == "to_text" || f == "taint" || f == "taint_char") { return ""; }
     if (f == "validate_ident" || f == "validate_int" || f == "validate_path" || f == "validate_name" || f == "validate_range" || f == "url") { return ""; }
-    if (f == "path_join" || f == "path_text") { return ""; }
+    if (f == "path_join" || f == "path_text" || f == "path_name" || f == "path_parent") { return ""; }
     if (f == "escape_c" || f == "escape_html" || f == "escape_log" || f == "escape_csv" || f == "escape_json") { return ""; }
     if (f == "wrapping_add" || f == "wrapping_sub" || f == "wrapping_mul" || f == "wrapping_shl") { return ""; }
     if (f == "hash" || f == "hash_verify" || f == "verify_password" || f == "needs_rehash" || f == "secret_eq") { return ""; }
