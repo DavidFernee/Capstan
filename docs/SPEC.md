@@ -1,5 +1,7 @@
 # Capstan v0.1 language reference
 
+The stable core of the language (the part that will not change before 1.0) is specified, with a checked grammar and examples, in [`spec/`](../spec/index.md); where that document and this reference differ, that document was verified against the implementation more recently.
+
 ## Lexical structure
 
 - Comments: `// line` and `/* block */`.
