@@ -1,0 +1,163 @@
+// spec: types.html builtins.escapers
+// CSource is C source text (docs/proposals/CSOURCE-V0.1.md): fixed text, CSource joined to
+// CSource or fixed text, and the output of the C token constructors. c_ident() gives one
+// identifier, c_digits() the digits of a non-negative number, and c_string() one string literal
+// from any bytes. Fixed text
+// is accepted wherever the type is wanted, as for the other text types. The three
+// implementations print the same bytes.
+const string KEYWORD = "static ";
+const CSource HEADER = "#include <stdint.h>\n";
+struct Unit { CSource text; int lines; }
+struct Box<T> { T v; }
+enum Piece { Code(CSource c), Gap }
+enum Result<T, E> { Ok(T value), Err(E error) }
+
+void show(CSource c) { println(escape_log(c)); }
+
+// A value computed at run time, so that nothing below is constant text by accident.
+string computed(string s) {
+    string out = "";
+    for (int i = 0; i < s.len(); i += 1) { out = out + char_str(s.at(i)); }
+    return out;
+}
+
+// An int64_t constant, written in Capstan from the constructors: no builtin is needed.
+CSource c_int(int n) {
+    if (n == 0 - 9223372036854775807 - 1) { return "INT64_MIN"; }
+    if (n < 0) { return "INT64_C(-" + c_digits(0 - n) + ")"; }
+    return "INT64_C(" + c_digits(n) + ")";
+}
+
+CSource local(string name) { return c_ident("u_", name); }
+CSource fixed() { return "return 0;"; }
+CSource? maybe(bool some) {
+    if (some) { return "/* some */"; }
+    return none;
+}
+CSource declare(const string ctype, string name, int value) {
+    return KEYWORD + ctype + " " + local(name) + " = " + c_int(value) + ";";
+}
+Result<CSource, string> checked(string name) {
+    if (name.len() == 0) { return Result.Err("empty"); }
+    return Result.Ok(local(name));
+}
+Result<CSource, string> relay(string name) {
+    CSource id = checked(name)?;
+    return Result.Ok("&" + id);
+}
+
+int main() {
+    // Identifiers: a fixed prefix and a name of letters, digits and underscores.
+    show(local(computed("count")));
+    show(local(computed("while")));
+    show(local(computed("_")));
+    show(local(computed("9lives")));
+    show(c_ident("S_", computed("List__Map__int")));
+    show(c_ident("cap_recheck_", computed("p")));
+    show(c_ident("CapPolArgs_", "Policy_9"));
+    // Numbers.
+    show(c_digits(0));
+    show(c_digits(42));
+    show(c_digits(9223372036854775807));
+    show(c_int(0));
+    show(c_int(0 - 5));
+    show(c_int(9223372036854775807));
+    show(c_int(0 - 9223372036854775807));
+    show(c_int(0 - 9223372036854775807 - 1));
+    show("x = y - " + c_int(0 - 1) + ";");
+    // String literals: any bytes become one literal.
+    show(c_string(computed("plain")));
+    show(c_string(computed("")));
+    show(c_string(computed("say \"hi\"); system(\"x")));
+    show(c_string(computed("back\\slash and tail\\")));
+    show(c_string(computed("trigraph ??/ and ??) and ?")));
+    show(c_string(computed("comment */ and /* and //")));
+    show(c_string(computed("percent %s %n %%")));
+    show(c_string(computed("line") + char_str(10) + computed("break") + char_str(13) + char_str(9)));
+    show(c_string(computed("nul") + char_str(0) + computed("inside")));
+    show(c_string(char_str(0)));
+    show(c_string(computed("caf") + char_str(195) + char_str(169)));
+    show(c_string(char_str(255) + char_str(254) + char_str(128) + char_str(192) + char_str(175)));
+    show(c_string(char_str(127) + char_str(31) + char_str(27) + computed("[31m")));
+    show(c_string(taint(computed("tainted \" text"))));
+    show(c_string(computed("7") + char_str(0) + computed("7")));
+    // There is no constructor from text that is already escaped: c_string() takes bytes, so
+    // an escaped body, or anything that looks like an escape, is escaped again and comes back
+    // from the C compiler as the same bytes.
+    show(c_string(escape_c(computed("a\"b\\c?d") + char_str(10))));
+    show(c_string(computed("\\x41") + computed("1 \\101 \\u0041 \\U00000041 \\")));
+    show("CAP_LIT(" + c_string(computed("two words")) + ", " + c_digits(9) + ")");
+    // Every position takes fixed text and CSource.
+    CSource a = "int64_t " + local(computed("x")) + " = " + c_int(7) + ";";
+    show(a);
+    a += " /* seven */";
+    a += " " + local("y");
+    show(a);
+    a = "reassigned";
+    show(a);
+    a = fixed();
+    show(a);
+    show(HEADER + fixed());
+    show(declare("int64_t", computed("total"), 0 - 12));
+    Unit u = new Unit{text: "void f(void) {", lines: 1};
+    u.text += " " + fixed() + " }";
+    show(u.text);
+    u.text = local("field");
+    show(u.text);
+    Unit u2 = new Unit{text: c_string("in a field"), lines: 1};
+    show(u2.text);
+    List<CSource> parts = new List<CSource>();
+    parts.push("a");
+    parts.push(local("b"));
+    parts.push(c_digits(3));
+    parts.insert(0, c_string("first"));
+    parts[1] = "A";
+    parts[1] += local("a");
+    show(join(parts, ", "));
+    show(join(parts, ""));
+    show(join(new List<CSource>(), ", "));
+    Map<CSource> names = new Map<CSource>();
+    names.set("k", local("k"));
+    names.set("lit", "literal");
+    if (let v = names.get("k")) { show(v); }
+    if (let v = names.get("lit")) { show(v); }
+    Box<CSource> b = new Box<CSource>{v: local("boxed")};
+    show(b.v);
+    Box<CSource> b2 = new Box<CSource>{v: "fixed in a box"};
+    show(b2.v);
+    Piece p = Piece.Code(local("piece"));
+    match (p) {
+        case Code(c) { show(c); }
+        case Gap { show("gap"); }
+    }
+    Piece p2 = Piece.Code("fixed piece");
+    match (p2) {
+        case Code(c) { show(c); }
+        case Gap { show("gap"); }
+    }
+    if (let v = maybe(true)) { show(v); }
+    if (let v = maybe(false)) { show(v); } else { show("none"); }
+    CSource? o = local("opt");
+    if (let v = o) { show(v); }
+    CSource? o2 = "fixed optional";
+    if (let v = o2) { show(v); }
+    fn(string) -> CSource addr = |string n| -> CSource { return "&" + c_ident("g_", n); };
+    show(addr(computed("global")));
+    fn(CSource) -> CSource paren = |CSource c| -> CSource { return "(" + c + ")"; };
+    show(paren(local("inner")));
+    show(paren("fixed argument"));
+    CSource id = local(computed("interp"));
+    show($"{id} = {c_int(1)}; /* {true} */");
+    match (relay(computed("ok"))) {
+        case Ok(c) { show(c); }
+        case Err(why) { println(why); }
+    }
+    match (relay("")) {
+        case Ok(c) { show(c); }
+        case Err(why) { println(why); }
+    }
+    // The file sink.
+    CSource program = HEADER + "int main(void) { return " + c_digits(0) + "; }\n";
+    if (!write_c_file("/dev/null", program)) { return 1; }
+    return parts.len() - 4;
+}

@@ -1276,6 +1276,75 @@ static CapStr *cap_escape_c(CapStr *t) {
     return r;
 }
 
+/* ---- CSource constructors (docs/proposals/CSOURCE-V0.1.md) ----------------------------
+   Each returns one C token built from data, or stops the program: none can return text
+   outside its token class, whatever it is given. */
+
+/* One identifier: prefix (a literal the compiler has checked: a letter, then letters, digits
+   or underscores, ending in an underscore) followed by name, which must be one or more of
+   [A-Za-z0-9_]. */
+static CapStr *cap_c_ident(CapStr *prefix, CapStr *name, int64_t loc) {
+    if (!prefix || !name) cap_panic("null string passed to c_ident()", "CWE-476", loc);
+    if (name->len == 0) cap_panic("c_ident() name is empty", "CWE-94", loc);
+    for (int64_t i = 0; i < name->len; i++) {
+        unsigned char c = (unsigned char)name->data[i];
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'))
+            cap_panic("c_ident() name has a byte outside [A-Za-z0-9_]", "CWE-94", loc);
+    }
+    return cap_str_concat(prefix, name, loc);
+}
+
+/* The decimal digits of a non-negative number. */
+static CapStr *cap_c_digits(int64_t v, int64_t loc) {
+    if (v < 0) cap_panic("c_digits() of a negative number", "CWE-94", loc);
+    return cap_int_to_str(v);
+}
+
+/* One string literal, quotes included, holding exactly the bytes of t, whatever they are.
+   Escaping and quoting are one function, so there is no body without its quotes: a double
+   quote and a backslash are escaped, a question mark is written \? (no trigraph can form),
+   and every byte outside printable ASCII is three octal digits, which is the longest octal
+   escape C reads, so a digit that follows is never absorbed. A slash that follows a star and
+   a star that follows a slash are written in octal too, so the token holds neither the end
+   nor the start of a comment: placed inside a comment it cannot close it or nest one. It
+   cannot fail on its input. */
+static CapStr *cap_c_string(CapStr *t, int64_t loc) {
+    if (!t) cap_panic("null string passed to c_string()", "CWE-476", loc);
+    /* The exact size first: most literals need no escape, and four bytes for each byte would
+       quadruple what the collector has to account for. */
+    int64_t escapes = 0, octal = 0;
+    unsigned char prev = 0;
+    for (int64_t i = 0; i < t->len; i++) {
+        unsigned char c = (unsigned char)t->data[i];
+        if (c == '\\' || c == '"' || c == '?') escapes++;
+        else if (c < 32 || c >= 127 || (c == '/' && prev == '*') || (c == '*' && prev == '/')) octal++;
+        prev = c;
+    }
+    /* the bound: at most four bytes for each byte, two quotes and the terminating NUL */
+    (void)cap_rt_checked_string_bytes(t->len, 4, 3, loc);
+    int64_t n = t->len + escapes + 3 * octal + 2;
+    CapStr *r = (CapStr *)cap_alloc_atomic(cap_rt_checked_string_bytes(n, 1, 1, loc));
+    char *w = r->data;
+    *w++ = '"';
+    prev = 0;
+    for (int64_t i = 0; i < t->len; i++) {
+        unsigned char c = (unsigned char)t->data[i];
+        if (c == '\\' || c == '"' || c == '?') { *w++ = '\\'; *w++ = (char)c; }
+        else if (c >= 32 && c < 127 && !(c == '/' && prev == '*') && !(c == '*' && prev == '/')) *w++ = (char)c;
+        else {
+            *w++ = '\\';
+            *w++ = (char)('0' + (c >> 6));
+            *w++ = (char)('0' + ((c >> 3) & 7));
+            *w++ = (char)('0' + (c & 7));
+        }
+        prev = c;
+    }
+    *w++ = '"';
+    *w = 0;
+    r->len = n;
+    return r;
+}
+
 static CapStr *cap_escape_html(CapStr *t) {
     if (!t) cap_panic("null string passed to cap_escape_html", "CWE-476", 0);
     CapStr *r = (CapStr *)cap_alloc_atomic(cap_rt_checked_string_bytes(t->len, 6, 1, 0));

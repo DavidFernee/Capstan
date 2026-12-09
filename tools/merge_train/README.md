@@ -25,9 +25,11 @@ A pull request is eligible when it meets all of the following:
   in the body (proposed, for review, on hold, do not merge, WIP), the phrases *do not merge*,
   *not to merge* or *on hold* anywhere in the body, or David's own comment asking to hold or
   wait. A later comment from David saying go ahead releases his hold.
-- The native-path lead session has approved it: a comment from `DavidFernee` that starts with
-  `**Claude (native-path lead session):**` and contains `OK to merge at <sha>`, with the full
-  40-character SHA. The latest approval counts. A later comment from the lead withdrawing approval
+- The approving session has approved it: a comment from `DavidFernee` that starts with
+  `**Claude (review session):**` and contains `OK to merge at <sha>`, with the full
+  40-character SHA. (Until 9 December 2026 the approver was the native-path lead session. David
+  then gave one session all work on the repository and every merge, recorded on #25, so that
+  session reviews each pull request and approves it by commit.) The latest approval counts. A later comment from the lead withdrawing approval
   cancels it.
 - The approval covers the head. The head is either the approved commit itself, or every commit on
   the branch's first-parent line after the approval is a merge of `main` into the branch that adds

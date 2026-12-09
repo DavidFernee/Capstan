@@ -896,7 +896,7 @@ BUILTINS = {
     "args", "exit", "join", "assert", "validate_ident", "validate_int", "escape_c",
     "escape_html", "escape_log", "trust", "taint", "sql_query", "run", "secret_env",
     "secret_eq", "hash", "hash_verify", "hash_password", "verify_password", "needs_rehash", "os_random_bytes", "seachest_fail_closed", "seachest_process_flags", "seachest_code_block", "seachest_code_digest", "seachest_clock_ns", "seachest_jitter_steps",
-    "escape_csv", "validate_path", "validate_range", "to_text",
+    "escape_csv", "write_c_file", "c_ident", "c_digits", "c_string", "validate_path", "validate_range", "to_text",
     "wrapping_add", "wrapping_sub", "wrapping_mul", "wrapping_shl", "read_bytes", "flush", "escape_json", "taint_char",
     "destroy", "html_lit", "url", "host_stdout", "stdout_write",
 }
@@ -1060,6 +1060,7 @@ def b_write_file(p, d):
 def b_write_html_file(p, d): return b_write_file(p, d)
 def b_write_log_file(p, d): return b_write_file(p, d)
 def b_write_csv_file(p, d): return b_write_file(p, d)
+def b_write_c_file(p, d): return b_write_file(p, d)
 
 def _filesystem_bytes_len(value):
     # Count host argv/environment bytes incrementally; do not make a second
@@ -1111,6 +1112,28 @@ def b_escape_c(t):
         elif ch == "?": o.append("\\?")
         elif 32 <= c < 127: o.append(ch)
         else: o.append("\\%03o" % c)
+    return "".join(o)
+# CSource constructors (docs/proposals/CSOURCE-V0.1.md): one C token each, or a stop.
+_C_NAME = re.compile(r"[A-Za-z0-9_]+\Z")
+def b_c_ident(prefix, name):
+    if name == "": _panic("c_ident() name is empty", "CWE-94")
+    if not _C_NAME.match(name): _panic("c_ident() name has a byte outside [A-Za-z0-9_]", "CWE-94")
+    return prefix + name
+def b_c_digits(v):
+    if v < 0: _panic("c_digits() of a negative number", "CWE-94")
+    return str(v)
+def b_c_string(t):
+    # one string literal, quotes included, from any bytes: escaping and quoting in one place;
+    # a slash after a star and a star after a slash go in octal, so no comment ends or starts
+    o = ['"']
+    prev = ""
+    for ch in t:
+        c = ord(ch)
+        if ch == "\\" or ch == '"' or ch == "?": o.append("\\" + ch)
+        elif 32 <= c < 127 and not (ch == "/" and prev == "*") and not (ch == "*" and prev == "/"): o.append(ch)
+        else: o.append("\\%d%d%d" % (c >> 6, (c >> 3) & 7, c & 7))
+        prev = ch
+    o.append('"')
     return "".join(o)
 def b_escape_html(t):
     t = t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;").replace("'", "&#39;")

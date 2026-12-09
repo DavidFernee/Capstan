@@ -249,6 +249,7 @@ string text_encoder(Type t) {
     if (t.k == TY_HTML) { return "escape_html()"; }
     if (t.k == TY_LOG) { return "escape_log()"; }
     if (t.k == TY_CSV) { return "escape_csv()"; }
+    if (t.k == TY_CSRC) { return "a C token constructor (c_ident(), c_digits() or c_string())"; }
     return "the matching context escaper";
 }
 
@@ -291,6 +292,57 @@ bool text_joins(Checker c, Node part, int ctx_k) {
     }
     Type t = mk_type(ctx_k);
     error_at(c.ctx, part, "CWE-116", "text computed at run time cannot be joined to " + type_str(t) + " as it stands; pass it through " + text_encoder(t));
+    return false;
+}
+
+// ---- one token each: constructor results are kept apart ---------------------------
+// A constructor of CSource returns one C token and escape_csv() one CSV field, and each is one
+// only while something separates it from the next: c_digits(0) + c_digits(17) is 017 (octal),
+// two c_ident() results are one name, and escape_csv(a) + escape_csv(b) is "a""b", one field
+// holding a"b. So in a join (`+`, the right side of `+=`, an interpolation) two constructor
+// results may not stand next to each other: fixed text, not empty, must come between them.
+// Like every text-type rule it looks at the expression in front of it: a result kept in a
+// variable, returned or stored and joined later is not seen (nothing is tracked).
+
+// Whether `e` is a call of a constructor of text type `kind` that returns one token or field.
+bool token_call(Checker c, Node e, int kind) {
+    if (e.k != N_CALL || c.fns.has(e.s)) { return false; }
+    if (kind == TY_CSRC) { return e.s == "c_ident" || e.s == "c_digits" || e.s == "c_string"; }
+    if (kind == TY_CSV) { return e.s == "escape_csv"; }
+    return false;
+}
+
+// The operand at the right end (`right`) or the left end of a join, passing over empty
+// literals, which separate nothing, and the to_text() an interpolation puts round each hole.
+Node join_edge(Node e, bool right, int depth) {
+    if (depth > 4000) { return e; }
+    if (e.k == N_CALL && e.s == "to_text" && e.kids.len() == 1) { return join_edge(e.kids[0], right, depth + 1); }
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
+        Node near = e.kids[0];
+        Node far = e.kids[1];
+        if (right) {
+            near = e.kids[1];
+            far = e.kids[0];
+        }
+        Node end = join_edge(near, right, depth + 1);
+        if (end.k == N_STR && end.s == "") { return join_edge(far, right, depth + 1); }
+        return end;
+    }
+    return e;
+}
+
+// The join `e` (a + b) of text type `kind`: false, with a diagnostic, when the operand that
+// ends a and the operand that begins b are both constructor results.
+bool tokens_apart(Checker c, Node e, int kind) {
+    if (kind != TY_CSRC && kind != TY_CSV) { return true; }
+    Node l = join_edge(e.kids[0], true, 0);
+    Node r = join_edge(e.kids[1], false, 0);
+    if (!token_call(c, l, kind) || !token_call(c, r, kind)) { return true; }
+    if (kind == TY_CSV) {
+        error_at(c.ctx, r, "CWE-116", "two escape_csv() results are joined with nothing between them, so they would read as one field (\"a\"\"b\" is the field a\"b); put the separator between them as fixed text");
+    } else {
+        error_at(c.ctx, r, "CWE-116", "the results of " + l.s + "() and " + r.s + "() are joined with nothing between them, so they would read as one C token or none (c_digits(0) + c_digits(17) is 017); put fixed text between them");
+    }
     return false;
 }
 
@@ -1881,6 +1933,7 @@ Type check_binary(Checker c, Node e) {
         for (int side = 0; side < 2 && e.kids.len() == 2; side += 1) {
             if (!text_joins(c, e.kids[side], ctx_k)) { return mk_type(TY_ERR); }
         }
+        if (e.kids.len() == 2 && !tokens_apart(c, e, ctx_k)) { return mk_type(TY_ERR); }
         return mk_type(ctx_k);
     }
     if (op == "+" && is_stringish(a) && is_stringish(b)) {
@@ -2069,6 +2122,9 @@ bool fixed_or_encoded(Checker c, Node e, int kind, int depth) {
     if (ty_of(e).k == kind) { return true; }
     if (e.k == N_CALL && (e.s == "int_to_str" || e.s == "to_text") && e.kids.len() == 1 && !c.fns.has(e.s)) {
         Type at = ty_of(e.kids[0]);
+        // C source has no number hole: a negative number after a `-` would join into `--`, so a
+        // number enters through c_digits() (docs/proposals/CSOURCE-V0.1.md, section 3).
+        if (kind == TY_CSRC && at.k == TY_INT) { return false; }
         if (at.k == TY_INT || at.k == TY_BOOL) { return true; }
         return e.s == "to_text" && fixed_or_encoded(c, e.kids[0], kind, depth + 1);
     }
@@ -2076,6 +2132,32 @@ bool fixed_or_encoded(Checker c, Node e, int kind, int depth) {
         return fixed_or_encoded(c, e.kids[0], kind, depth + 1) && fixed_or_encoded(c, e.kids[1], kind, depth + 1);
     }
     return false;
+}
+
+// What is wrong with a c_ident() prefix (escaped literal text), or "". The prefix starts with
+// a letter and ends with an underscore, so the identifier is not reserved (C11 7.1.3) and has
+// an underscore after its first character; the C and C++ keywords and alternative spellings
+// of that shape are excluded by their prefixes here, so no name can complete one.
+string c_prefix_fault(string p) {
+    int n = p.len();
+    if (n < 2) { return "must be a letter followed by letters, digits or underscores, ending in an underscore"; }
+    for (int i = 0; i < n; i += 1) {
+        int ch = p.at(i);
+        bool alpha = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z');
+        bool rest = (ch >= '0' && ch <= '9') || ch == '_';
+        if (!(alpha || (rest && i > 0))) { return "must be a letter followed by letters, digits or underscores, ending in an underscore"; }
+    }
+    if (p.at(n - 1) != '_') { return "must end in an underscore, so that the name joined to it cannot complete a C keyword"; }
+    // Every prefix that ends in an underscore and begins a keyword of C11, C17 or C23, of C++
+    // up to C++26 (alternative spellings included) or of the C++ transactional memory
+    // extension: static_assert, static_cast, thread_local, typeof_unqual, and_eq, not_eq,
+    // or_eq, xor_eq, co_await, co_return, co_yield, const_cast, contract_assert, dynamic_cast,
+    // reinterpret_cast, char8_t, char16_t, char32_t, wchar_t, atomic_cancel, atomic_commit,
+    // atomic_noexcept. tests/unit/csource_tokens.py derives the list from the keyword sets.
+    if (p == "static_" || p == "thread_" || p == "typeof_" || p == "and_" || p == "not_" || p == "or_" || p == "xor_" || p == "co_" || p == "const_" || p == "contract_" || p == "dynamic_" || p == "reinterpret_" || p == "char8_" || p == "char16_" || p == "char32_" || p == "wchar_" || p == "atomic_") {
+        return "'" + p + "' begins a C or C++ keyword (such as static_assert or and_eq); choose another";
+    }
+    return "";
 }
 
 // The conversion from string to LogText is escape_log(), and the compiler applies it wherever
@@ -2295,7 +2377,7 @@ List<string> builtin_names() {
     b.push("os_random_bytes"); b.push("seachest_fail_closed"); b.push("seachest_process_flags");
     b.push("seachest_code_block"); b.push("seachest_code_digest"); b.push("seachest_clock_ns"); b.push("seachest_jitter_steps");
     b.push("seachest_test_build");
-    b.push("escape_csv"); b.push("validate_path"); b.push("validate_range"); b.push("to_text");
+    b.push("escape_csv"); b.push("write_c_file"); b.push("c_ident"); b.push("c_digits"); b.push("c_string"); b.push("validate_path"); b.push("validate_range"); b.push("to_text");
     b.push("wrapping_add"); b.push("wrapping_sub"); b.push("wrapping_mul"); b.push("wrapping_shl");
     b.push("read_bytes"); b.push("flush"); b.push("escape_json"); b.push("taint_char");
     b.push("workspace_open"); b.push("workspace_read_file"); b.push("workspace_close");
@@ -2813,7 +2895,7 @@ Type check_call(Checker c, Node e) {
         want_args(c, e, 0, 0, f);
         return mk_type(TY_VOID);
     }
-    if (f == "write_file" || f == "write_html_file" || f == "write_log_file" || f == "write_csv_file") {
+    if (f == "write_file" || f == "write_html_file" || f == "write_log_file" || f == "write_csv_file" || f == "write_c_file") {
         want_args(c, e, 0, 2, f);
         if (n == 2) {
             expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_STR), f + "() path");
@@ -2826,6 +2908,7 @@ Type check_call(Checker c, Node e) {
             }
             if (f == "write_log_file") { expected = mk_type(TY_LOG); }
             if (f == "write_csv_file") { expected = mk_type(TY_CSV); }
+            if (f == "write_c_file") { expected = mk_type(TY_CSRC); }
             if (mentions_deep(e.kids[1], 2)) {
                 error_at(c.ctx, e.kids[1], "CWE-256", "passwords must never be written out; store hash_password() of it instead");
             } else if (f == "write_file" && is_contextual_text(wt)) {
@@ -2859,6 +2942,14 @@ Type check_call(Checker c, Node e) {
         if (n == 2) {
             Type parts = ty_of(e.kids[0]);
             expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), "join() separator");
+            if (parts.k == TY_LIST && parts.args.len() == 1 && parts.args[0].k == TY_CSRC) {
+                // A list of C source joined by fixed text is C source: every byte still comes
+                // from fixed text or a constructor (docs/proposals/CSOURCE-V0.1.md).
+                if (ty_of(e.kids[1]).k == TY_STR && !const_text(c, e.kids[1], 0)) {
+                    error_at(c.ctx, e.kids[1], "CWE-116", "the separator of a join() of CSource must be fixed text (a literal or a constant): text computed at run time cannot become C source as it stands");
+                }
+                return mk_type(TY_CSRC);
+            }
             if (parts.k == TY_LIST && parts.args.len() == 1 && parts.args[0].k == TY_TAINT) {
                 // cap_join() allocates the joined bytes once; retain the
                 // untrusted type when any input part is Tainted.
@@ -2919,6 +3010,36 @@ Type check_call(Checker c, Node e) {
         if (f == "escape_log") { return mk_type(TY_LOG); }
         if (f == "escape_csv") { return mk_type(TY_CSV); }
         return mk_type(TY_STR);
+    }
+    if (f == "c_ident") {
+        // One C identifier: a fixed prefix and a name made of letters, digits and underscores.
+        // The prefix is a literal the checker can read, so the result is never a keyword.
+        want_args(c, e, 0, 2, f);
+        if (n == 2) {
+            Node px = e.kids[0];
+            if (px.k != N_STR) {
+                error_at(c.ctx, px, "CWE-94", "the prefix of c_ident() must be a string literal, such as \"u_\"");
+            } else {
+                string why = c_prefix_fault(px.s);
+                if (why != "") { error_at(c.ctx, px, "CWE-94", "the prefix of c_ident() " + why); }
+            }
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), "c_ident() name");
+        }
+        return mk_type(TY_CSRC);
+    }
+    if (f == "c_digits") {
+        want_args(c, e, 0, 1, f);
+        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "c_digits()"); }
+        return mk_type(TY_CSRC);
+    }
+    if (f == "c_string") {
+        // One C string literal, quotes included, from any bytes: the runtime escapes and
+        // quotes in one function. There is no constructor from text that is already escaped
+        // (docs/proposals/CSOURCE-V0.1.md, section 2): whether a string is a well-formed body
+        // is a run-time question, and a body is C source only between quotes.
+        want_args(c, e, 0, 1, f);
+        if (n == 1 && !is_stringish(ty_of(e.kids[0]))) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_TAINT), "c_string()"); }
+        return mk_type(TY_CSRC);
     }
     if (f == "validate_path") {
         want_args(c, e, 0, 1, f);
@@ -3305,7 +3426,7 @@ void check_stmt(Checker c, Node s) {
         if (ex.k != N_CALL && ex.k != N_METHOD && et.k != TY_ERR) {
             error_at(c.ctx, s, "", "expression result is unused");
         }
-        if (ex.k == N_CALL && (ex.s == "write_file" || ex.s == "write_html_file" || ex.s == "write_log_file" || ex.s == "write_csv_file")) {
+        if (ex.k == N_CALL && (ex.s == "write_file" || ex.s == "write_html_file" || ex.s == "write_log_file" || ex.s == "write_csv_file" || ex.s == "write_c_file")) {
             warn_at(c.ctx, s, "CWE-252", "result of " + ex.s + "() is ignored; check whether the write succeeded");
         }
         if (ex.k == N_CALL && (ex.s == "dir_write" || ex.s == "dir_create" || ex.s == "dir_make" || ex.s == "dir_remove")) {
@@ -3914,6 +4035,7 @@ string mangle(Type t) {
     if (t.k == TY_HTML) { return "Html"; }
     if (t.k == TY_LOG) { return "LogText"; }
     if (t.k == TY_CSV) { return "CsvText"; }
+    if (t.k == TY_CSRC) { return "CSource"; }
     if (t.k == TY_LIST && t.args.len() == 1) { return "List__" + mangle(t.args[0]); }
     if (t.k == TY_MAP && t.args.len() == 1) { return "Map__" + mangle(t.args[0]); }
     if (t.k == TY_OPT && t.args.len() == 1) { return "Opt__" + mangle(t.args[0]); }
@@ -5154,12 +5276,13 @@ Type? builtin_result(string f) {
     if (f == "escape_html") { return mk_type(TY_HTML); }
     if (f == "escape_log") { return mk_type(TY_LOG); }
     if (f == "escape_csv") { return mk_type(TY_CSV); }
+    if (f == "c_ident" || f == "c_digits" || f == "c_string") { return mk_type(TY_CSRC); }
     if (f == "wrapping_add" || f == "wrapping_sub" || f == "wrapping_mul" || f == "wrapping_shl") { return mk_type(TY_INT); }
     return none;
 }
 
 bool texty(Type t) {
-    return t.k == TY_STR || t.k == TY_TAINT || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV;
+    return t.k == TY_STR || t.k == TY_TAINT || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV || t.k == TY_CSRC;
 }
 
 // Infer and instantiate a generic call written without type arguments.
@@ -6763,6 +6886,7 @@ string rt_effect_builtin(string f) {
     if (f == "int_to_str" || f == "char_str" || f == "join" || f == "to_text" || f == "taint" || f == "taint_char") { return ""; }
     if (f == "validate_ident" || f == "validate_int" || f == "validate_path" || f == "validate_range" || f == "url") { return ""; }
     if (f == "escape_c" || f == "escape_html" || f == "escape_log" || f == "escape_csv" || f == "escape_json") { return ""; }
+    if (f == "c_ident" || f == "c_digits" || f == "c_string") { return ""; }
     if (f == "wrapping_add" || f == "wrapping_sub" || f == "wrapping_mul" || f == "wrapping_shl") { return ""; }
     if (f == "hash" || f == "hash_verify" || f == "verify_password" || f == "needs_rehash" || f == "secret_eq") { return ""; }
     if (f == "read_file" || f == "clock_now_ms" || f == "boot_clock_now_ms") { return ""; }
@@ -6854,7 +6978,7 @@ string pe_builtin(string f) {
 // one under judgement counts as not a value, so recursive and deeply nested enums cost linear time
 // and come out conservatively.
 bool pe_value_type_c(Checker c, Type t, Map<int> memo) {
-    if (t.k == TY_INT || t.k == TY_BOOL || t.k == TY_STR || t.k == TY_TAINT || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV) { return true; }
+    if (t.k == TY_INT || t.k == TY_BOOL || t.k == TY_STR || t.k == TY_TAINT || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV || t.k == TY_CSRC) { return true; }
     if (t.k == TY_OPT && t.args.len() == 1) { return pe_value_type_c(c, t.args[0], memo); }
     if (t.k == TY_ENUM) {
         if (let known = memo.get(t.name)) { return known == 1; }
@@ -8443,7 +8567,7 @@ void lookup_sink(Flow f, Node at) {
 }
 
 bool texty_type(Type t) {
-    return t.k == TY_STR || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV;
+    return t.k == TY_STR || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV || t.k == TY_CSRC;
 }
 
 void flow_walk(Flow f, Node n) {

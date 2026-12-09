@@ -1115,6 +1115,57 @@ string rt_escape_c(string t) {
     return join(out, "");
 }
 
+// cap_c_ident: one C identifier, a checked prefix and a name of [A-Za-z0-9_].
+string rt_c_ident(string prefix, string name, int loc) {
+    if (name.len() == 0) { rt_panic("c_ident() name is empty", "CWE-94", loc); }
+    for (int i = 0; i < name.len(); i += 1) {
+        int c = name.at(i);
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_')) {
+            rt_panic("c_ident() name has a byte outside [A-Za-z0-9_]", "CWE-94", loc);
+        }
+    }
+    return prefix + name;
+}
+
+// cap_c_digits: the decimal digits of a non-negative number.
+string rt_c_digits(int v, int loc) {
+    if (v < 0) { rt_panic("c_digits() of a negative number", "CWE-94", loc); }
+    return int_to_str(v);
+}
+
+// cap_c_string: one C string literal, quotes included, holding exactly the bytes of t.
+// Runs of bytes that stand for themselves are copied whole; a double quote, a backslash and a
+// question mark take a backslash, and every byte outside printable ASCII is three octal digits.
+// So are a slash that follows a star and a star that follows a slash: the token holds neither
+// the end nor the start of a comment.
+string rt_c_string(string t) {
+    List<string> out = new List<string>();
+    out.push("\"");
+    int n = t.len();
+    int from = 0;
+    int prev = 0;
+    for (int i = 0; i < n; i += 1) {
+        int c = t.at(i);
+        if (c == '\\' || c == '"' || c == '?' || c < 32 || c >= 127 || (c == '/' && prev == '*') || (c == '*' && prev == '/')) {
+            if (from < i) { out.push(t.slice(from, i)); }
+            if (c == '\\') {
+                out.push("\\\\");
+            } else if (c == '"') {
+                out.push("\\\"");
+            } else if (c == '?') {
+                out.push("\\?");
+            } else {
+                out.push("\\" + rt_octal3(c));
+            }
+            from = i + 1;
+        }
+        prev = c;
+    }
+    if (from < n) { out.push(t.slice(from, n)); }
+    out.push("\"");
+    return join(out, "");
+}
+
 // cap_utf8_seq: length of the well-formed UTF-8 sequence at t[i], or 0.
 int rt_utf8_len(string t, int i) {
     int c = t.at(i);
