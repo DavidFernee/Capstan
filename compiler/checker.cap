@@ -218,7 +218,19 @@ void expect_value(Checker c, Node at, Node v, Type from, Type to, string where) 
     Type want = text_wanted(to);
     if (from.k == TY_STR && is_contextual_text(want) && is_expr_kind(v.k)) {
         if (let own = v.ty) {
-            if (own.k == TY_STR && text_meets(c, v, want)) { return; }
+            if (own.k == TY_STR && text_meets(c, v, want)) {
+                if (is_cchunk(want)) { chunk_meets(c, at, v, where); }
+                return;
+            }
+        }
+    }
+    // CSource where a CChunk is wanted: the expression must show that it ends with a separator.
+    if (from.k == TY_CSRC && from.name == "" && is_cchunk(want) && is_expr_kind(v.k)) {
+        if (let own2 = v.ty) {
+            if (own2.k == TY_CSRC && own2.name == "") {
+                chunk_meets(c, at, v, where);
+                return;
+            }
         }
     }
     if (!assignable(from, to)) { mismatch(c, at, from, to, where); }
@@ -281,6 +293,7 @@ bool text_meets(Checker c, Node v, Type t) {
         }
         return true;
     }
+    if (t.k == TY_CSRC && c_fixed_fault(c, v, v, 0)) { return true; }
     return fixed_or_encoded(c, v, t.k, 0);
 }
 
@@ -291,6 +304,7 @@ bool text_joins(Checker c, Node part, int ctx_k) {
     // Html: the scanner reads every part of the join in order (check_html_values) and refuses
     // a string that is not a literal there, with the HTML context in its message.
     if (ctx_k == TY_HTML) { return true; }
+    if (ctx_k == TY_CSRC && c_fixed_fault(c, part, part, 0)) { return false; }
     if (fixed_or_encoded(c, part, ctx_k, 0)) { return true; }
     if (ctx_k == TY_LOG) {
         log_encode(c, part, 0);
@@ -301,14 +315,13 @@ bool text_joins(Checker c, Node part, int ctx_k) {
     return false;
 }
 
-// ---- one token each: constructor results are kept apart ---------------------------
-// A constructor of CSource returns one C token and escape_csv() one CSV field, and each is one
-// only while something separates it from the next: c_digits(0) + c_digits(17) is 017 (octal),
-// two c_ident() results are one name, and escape_csv(a) + escape_csv(b) is "a""b", one field
-// holding a"b. So in a join (`+`, the right side of `+=`, an interpolation) two constructor
-// results may not stand next to each other: fixed text, not empty, must come between them.
-// Like every text-type rule it looks at the expression in front of it: a result kept in a
-// variable, returned or stored and joined later is not seen (nothing is tracked).
+// ---- one field each: two escape_csv() results are kept apart -----------------------
+// escape_csv() returns one CSV field, and it is one only while something separates it from the
+// next: escape_csv(a) + escape_csv(b) is "a""b", one field holding a"b. So in a join (`+`,
+// the right side of `+=`, an interpolation) two results may not stand next to each other:
+// fixed text, not empty, must come between them. This rule looks at the expression in front
+// of it: a result kept in a variable, returned or stored and joined later is not seen. For
+// CSource that was not enough, and the type carries the rule (c_join_ok below).
 
 // Whether `e` is a call of a constructor of text type `kind` that returns one token or field.
 bool token_call(Checker c, Node e, int kind) {
@@ -337,19 +350,262 @@ Node join_edge(Node e, bool right, int depth) {
     return e;
 }
 
-// The join `e` (a + b) of text type `kind`: false, with a diagnostic, when the operand that
-// ends a and the operand that begins b are both constructor results.
+// The join `e` (a + b) of CsvText: false, with a diagnostic, when the operand that ends a and
+// the operand that begins b are both escape_csv() results.
 bool tokens_apart(Checker c, Node e, int kind) {
-    if (kind != TY_CSRC && kind != TY_CSV) { return true; }
+    if (kind != TY_CSV) { return true; }     // CSource: c_join_ok(), which the type carries
     Node l = join_edge(e.kids[0], true, 0);
     Node r = join_edge(e.kids[1], false, 0);
     if (!token_call(c, l, kind) || !token_call(c, r, kind)) { return true; }
-    if (kind == TY_CSV) {
-        error_at(c.ctx, r, "CWE-116", "two escape_csv() results are joined with nothing between them, so they would read as one field (\"a\"\"b\" is the field a\"b); put the separator between them as fixed text");
-    } else {
-        error_at(c.ctx, r, "CWE-116", "the results of " + l.s + "() and " + r.s + "() are joined with nothing between them, so they would read as one C token or none (c_digits(0) + c_digits(17) is 017); put fixed text between them");
+    error_at(c.ctx, r, "CWE-116", "two escape_csv() results are joined with nothing between them, so they would read as one field (\"a\"\"b\" is the field a\"b); put the separator between them as fixed text");
+    return false;
+}
+
+// ---- CSource: where two pieces of C meet (docs/proposals/CSOURCE-V0.2.md) ----------
+// The rule above reads one spelling. For CSource the rule is in the type instead. A CSource
+// value may begin and end with a token made from data, so the compiler lets nothing stand next
+// to it but a separator it can see:
+//
+//   wherever two pieces of C text meet (in `+`, in `+=`, in an interpolation, in join()), one
+//   of the two bytes that meet must be a separator the compiler can see, unless both pieces
+//   are fixed text.
+//
+// It sees a separator in two places: at the end or the beginning of fixed text written in the
+// join itself (a literal, or a `const` whose value is a literal), and at the end of a CChunk,
+// the CSource that is empty or ends with a separator. A variable, a field, an element, a
+// function result, an unwrapped optional and a constructor call of type CSource all show
+// nothing: two of them never meet, whatever they hold. Each end of an expression is a set of
+// the states below; a piece that may be empty lets the piece beyond it show through.
+const int CE_SEP = 1;     // a separator byte
+const int CE_FIX = 2;     // fixed text that is not a separator (a letter, a digit, a quote...)
+const int CE_OPEN = 4;    // not known: a token made from data, or whatever a CSource holds
+const int CE_EMPTY = 8;   // the piece may be empty
+
+// The bytes after which a new C token always begins and before which one always ends, in
+// code: white space and the punctuators that are part of no identifier, number, literal or
+// prefix. Not here: letters, digits, `_` and `$` (they extend a name or a number), `.` (1.5,
+// and .5 after anything), a quote (a prefix such as L or u8 before it, a suffix after it, and
+// two literals with nothing between), `\` (a universal character name, a line splice), `#`
+// (a directive name, token pasting), `@`, a backquote and every byte outside ASCII. `+` and
+// `-` are in c_edge(): 1e+5 is one number.
+bool c_sep(int b) {
+    return b == ' ' || b == 9 || b == 10 || b == 13 || b == '(' || b == ')' || b == '[' || b == ']' || b == '{' || b == '}'
+        || b == ',' || b == ';' || b == '=' || b == '*' || b == '&' || b == '|' || b == '^' || b == '!' || b == '~'
+        || b == '?' || b == ':' || b == '<' || b == '>' || b == '/' || b == '%';
+}
+
+// What the checker reads of a piece of fixed text: its length in bytes, its first byte, its
+// last and the one before that, and what is wrong with it as C fixed text ("" if nothing).
+struct CLit {
+    int n;
+    int first;
+    int last;
+    int prev;
+    string fault;
+}
+
+// Reads the text kept for a literal (escape_c() form: lexer.cap). Two things are refused in
+// fixed text because they would undo every separator: a backslash that ends a line (C joins
+// the next line to it before it reads tokens, so "0\\\n" + c_digits(17) would be 017), which
+// is a backslash followed by a line break or by the end of the text, blanks between them or
+// not; and `??` or a final `?`, which can spell the trigraph for that backslash.
+CLit c_lit(string s) {
+    CLit r = new CLit{n: 0, first: -1, last: -1, prev: -1, fault: ""};
+    int n = s.len();
+    int i = 0;
+    bool splice = false;
+    while (i < n) {
+        int b = s.at(i);
+        if (b == '\\' && i + 1 < n) {
+            int d = s.at(i + 1);
+            if (d == '\\' || d == '"' || d == '?') {
+                b = d;
+                i += 2;
+            } else if (i + 3 < n) {
+                b = (d - '0') * 64 + (s.at(i + 2) - '0') * 8 + (s.at(i + 3) - '0');
+                i += 4;
+            } else {
+                i += 1;
+            }
+        } else {
+            i += 1;
+        }
+        if (b == '?' && r.last == '?' && r.fault == "") { r.fault = "holds '??', which can begin a trigraph"; }
+        if (splice && b == 10 && r.fault == "") { r.fault = "holds a backslash at the end of a line, which joins the next line to it"; }
+        if (b == '\\') {
+            splice = true;
+        } else if (!(b == ' ' || b == 9 || b == 13 || b == 11 || b == 12)) {
+            splice = false;
+        }
+        if (r.n == 0) { r.first = b; }
+        r.prev = r.last;
+        r.last = b;
+        r.n += 1;
+    }
+    if (r.fault == "" && splice) { r.fault = "ends with a backslash, which would join the next line to this one"; }
+    if (r.fault == "" && r.last == '?') { r.fault = "ends with '?', which could begin a trigraph with what follows"; }
+    return r;
+}
+
+// The fixed text of C source is read by the checker, so it must be visible: every literal in
+// the string-typed expression `e` is checked (c_lit), a `const` is followed to its value, and
+// a constant parameter is refused, because its text is written somewhere else. True when a
+// fault was reported (at `at`).
+bool c_fixed_fault(Checker c, Node e, Node at, int depth) {
+    if (depth > 64) { return false; }
+    if (e.k == N_STR) {
+        CLit l = c_lit(e.s);
+        if (l.fault == "") { return false; }
+        error_at(c.ctx, at, "CWE-116", "this fixed text " + l.fault + "; C source built as CSource may not hold it, because it would join two tokens that the text around them keeps apart");
+        return true;
+    }
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
+        if (c_fixed_fault(c, e.kids[0], at, depth + 1)) { return true; }
+        return c_fixed_fault(c, e.kids[1], at, depth + 1);
+    }
+    if (e.k == N_CALL && e.s == "to_text" && e.kids.len() == 1 && !c.fns.has(e.s)) { return c_fixed_fault(c, e.kids[0], at, depth + 1); }
+    if (e.k == N_VAR) {
+        if (is_const_param(c, e.s)) {
+            error_at(c.ctx, at, "CWE-116", "the constant parameter '" + e.s + "' cannot be joined to CSource: the compiler must read fixed text to know how it begins and ends, and this text is written by the caller; pass a CSource or a CChunk instead");
+            return true;
+        }
+        if (let d = c_const_value(c, e)) { return c_fixed_fault(c, d, at, depth + 1); }
     }
     return false;
+}
+
+// The value of the global constant that `e` names, when that value is constant text.
+Node? c_const_value(Checker c, Node e) {
+    if (e.k != N_VAR || is_const_param(c, e.s)) { return none; }
+    if (let _local = find_local(c, e.s)) { return none; }
+    if (let d = c.consts.get(e.s)) {
+        if (d.kids.len() > 0 && const_text(c, d.kids[0], 0)) { return d.kids[0]; }
+    }
+    return none;
+}
+
+// The right end (`right`) or the left end of the C text `e`, as a set of CE_ states.
+int c_edge(Checker c, Node e, bool right, int depth) {
+    if (depth > 64) { return CE_OPEN | CE_EMPTY; }
+    if (e.k == N_STR) {
+        CLit l = c_lit(e.s);
+        if (l.n == 0) { return CE_EMPTY; }
+        if (right) {
+            if (c_sep(l.last)) { return CE_SEP; }
+            // A sign ends a piece only where the text shows that no number runs up to it.
+            if ((l.last == '+' || l.last == '-') && l.n >= 2 && c_sep(l.prev)) { return CE_SEP; }
+            return CE_FIX;
+        }
+        if (c_sep(l.first) || l.first == '+' || l.first == '-') { return CE_SEP; }
+        return CE_FIX;
+    }
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
+        Node near = e.kids[0];
+        Node far = e.kids[1];
+        if (right) {
+            near = e.kids[1];
+            far = e.kids[0];
+        }
+        int st = c_edge(c, near, right, depth + 1);
+        if ((st & CE_EMPTY) != 0) { st = (st - CE_EMPTY) | c_edge(c, far, right, depth + 1); }
+        return st;
+    }
+    if (e.k == N_CALL && e.s == "to_text" && e.kids.len() == 1 && !c.fns.has(e.s)) {
+        if (ty_of(e.kids[0]).k == TY_BOOL) { return CE_FIX; }      // "true" or "false"
+        return c_edge(c, e.kids[0], right, depth + 1);
+    }
+    if (let d = c_const_value(c, e)) { return c_edge(c, d, right, depth + 1); }
+    Type t = ty_of(e);
+    if (is_cchunk(t)) {
+        if (right) { return CE_SEP | CE_EMPTY; }
+        return CE_OPEN | CE_EMPTY;
+    }
+    // A constructor's result is never empty; anything else may be.
+    if (token_call(c, e, TY_CSRC)) { return CE_OPEN; }
+    return CE_OPEN | CE_EMPTY;
+}
+
+// Whether a piece that ends in `l` may be followed by one that begins in `r`.
+bool c_edges_meet(int l, int r) {
+    if ((l & CE_OPEN) != 0 && (r & (CE_OPEN | CE_FIX)) != 0) { return false; }
+    if ((l & CE_FIX) != 0 && (r & CE_OPEN) != 0) { return false; }
+    return true;
+}
+
+// Reports why the ends `l` and `r` may not meet, at `at`. `ln` and `rn` are the operands that
+// end the left side and begin the right side, where the expression shows them.
+void c_meet_error(Checker c, Node at, int l, int r, Node ln, Node rn) {
+    if ((l & CE_OPEN) != 0 && (r & CE_OPEN) != 0) {
+        if (token_call(c, ln, TY_CSRC) && token_call(c, rn, TY_CSRC)) {
+            error_at(c.ctx, at, "CWE-116", "the results of " + ln.s + "() and " + rn.s + "() are joined with nothing between them, so they would read as one C token or none (c_digits(0) + c_digits(17) is 017); put fixed text that begins and ends with a separator between them");
+        } else {
+            error_at(c.ctx, at, "CWE-116", "two pieces of C source are joined with nothing between them that the compiler can see, so a token at the end of one could run into a token at the start of the other (c_digits(0) + c_digits(17) is 017); put fixed text that begins and ends with a separator between them, or give the left one the type CChunk");
+        }
+        return;
+    }
+    if ((l & CE_OPEN) != 0) {
+        error_at(c.ctx, at, "CWE-116", "this fixed text follows C source that may end with a token, and does not begin with a separator, so it could become part of that token (c_digits(1) + \"e9\" is 1e9); begin it with a space or with punctuation that ends a token, such as ( ) , ; = *");
+        return;
+    }
+    error_at(c.ctx, at, "CWE-116", "this C source may begin with a token, and the fixed text before it does not end with a separator, so the two could read as one token (\"0\" + c_digits(17) is 017, \"L\" + c_string(s) is a wide literal); end the fixed text with a space or with punctuation that ends a token, such as ( ) , ; = *, or build a numbered name with c_ident(\"prefix\", int_to_str(n))");
+}
+
+// The join a + b of C source: false, with a diagnostic, when the two ends that meet show no
+// separator.
+bool c_join_ok(Checker c, Node e) {
+    int l = c_edge(c, e.kids[0], true, 0);
+    int r = c_edge(c, e.kids[1], false, 0);
+    if (c_edges_meet(l, r)) { return true; }
+    Node rn = join_edge(e.kids[1], false, 0);
+    c_meet_error(c, rn, l, r, join_edge(e.kids[0], true, 0), rn);
+    return false;
+}
+
+// `target += rhs` where target has type `tt` (CSource or CChunk): the same meeting, with the
+// target's end taken from its type; and a CChunk must still end with a separator afterwards.
+bool c_append_ok(Checker c, Node s, Type tt, Node rhs) {
+    int l = CE_OPEN | CE_EMPTY;
+    if (is_cchunk(tt)) { l = CE_SEP | CE_EMPTY; }
+    int r = c_edge(c, rhs, false, 0);
+    if (!c_edges_meet(l, r)) {
+        Node rn = join_edge(rhs, false, 0);
+        c_meet_error(c, rn, l, r, s.kids[0], rn);
+        return false;
+    }
+    if (is_cchunk(tt)) { return chunk_meets(c, s, rhs, "'+='"); }
+    return true;
+}
+
+// The C text `v` stands where a CChunk is wanted: it must show that it is empty or ends with
+// a separator. False, with a diagnostic at `at`, when it does not.
+bool chunk_meets(Checker c, Node at, Node v, string where) {
+    int r = c_edge(c, v, true, 0);
+    if ((r & (CE_OPEN | CE_FIX)) == 0) { return true; }
+    error_at(c.ctx, at, "CWE-116", "a CChunk is C source that ends with a separator, and the value in " + where + " does not show one: end it with fixed text whose last byte is a space, a line break or punctuation that ends a token, such as ) } ; ,");
+    return false;
+}
+
+// join(list, sep) of C source. A List<CSource> needs a separator that is not empty and begins
+// and ends with a separator byte; a List<CChunk> needs one that is empty or ends with one.
+void c_join_list(Checker c, Node e, Type el) {
+    Node sep = e.kids[1];
+    if (ty_of(sep).k != TY_STR) { return; }
+    if (!const_text(c, sep, 0)) {
+        error_at(c.ctx, sep, "CWE-116", "the separator of a join() of " + type_str(el) + " must be fixed text (a literal or a constant): text computed at run time cannot become C source as it stands");
+        return;
+    }
+    if (c_fixed_fault(c, sep, sep, 0)) { return; }
+    int l = c_edge(c, sep, false, 0);
+    int r = c_edge(c, sep, true, 0);
+    if (is_cchunk(el)) {
+        if ((r & (CE_FIX | CE_OPEN)) != 0) {
+            error_at(c.ctx, sep, "CWE-116", "the separator of a join() of CChunk must be empty or end with a separator byte, because the element after it may begin with a token");
+        }
+        return;
+    }
+    if (l != CE_SEP || r != CE_SEP) {
+        error_at(c.ctx, sep, "CWE-116", "the elements of a List<CSource> are joined with nothing between them that keeps their tokens apart: the separator of this join() must be fixed text that is not empty and begins and ends with a separator byte (\", \" or \"\\n\"), or the list must be a List<CChunk>");
+    }
 }
 
 // The value expect_value() reports at: where LogText is wanted, the value itself (as before);
@@ -1954,6 +2210,7 @@ Type check_binary(Checker c, Node e) {
             if (!text_joins(c, e.kids[side], ctx_k)) { return mk_type(TY_ERR); }
         }
         if (e.kids.len() == 2 && !tokens_apart(c, e, ctx_k)) { return mk_type(TY_ERR); }
+        if (e.kids.len() == 2 && ctx_k == TY_CSRC && !c_join_ok(c, e)) { return mk_type(TY_ERR); }
         return mk_type(ctx_k);
     }
     if (op == "+" && is_stringish(a) && is_stringish(b)) {
@@ -2275,8 +2532,27 @@ bool fixed_or_encoded(Checker c, Node e, int kind, int depth) {
 // a letter and ends with an underscore, so the identifier is not reserved (C11 7.1.3) and has
 // an underscore after its first character; the C and C++ keywords and alternative spellings
 // of that shape are excluded by their prefixes here, so no name can complete one.
-string c_prefix_fault(string p) {
+string c_prefix_fault(string p, bool numbered) {
     int n = p.len();
+    if (numbered) {
+        // The whole name is the prefix and decimal digits. It begins with a letter, or with an
+        // underscore and a lowercase letter (reserved at file scope only, C11 7.1.3; `__` and
+        // an underscore with a capital are reserved everywhere and begin every keyword that
+        // ends in a digit, such as _Decimal32). No keyword of C or C++ is a name of this shape
+        // followed by digits (tests/unit/csource_tokens.py derives that from the keyword sets).
+        string shape = "of a numbered name must be a letter, or an underscore and a lowercase letter, followed by letters, digits or underscores";
+        if (n < 1) { return shape; }
+        for (int j = 0; j < n; j += 1) {
+            int cj = p.at(j);
+            bool low = cj >= 'a' && cj <= 'z';
+            bool letter = low || (cj >= 'A' && cj <= 'Z');
+            bool tail = (cj >= '0' && cj <= '9') || cj == '_';
+            if (j == 0 && !(letter || (cj == '_' && n >= 2))) { return shape; }
+            if (j == 1 && p.at(0) == '_' && !low) { return shape; }
+            if (j > 0 && !(letter || tail)) { return shape; }
+        }
+        return "";
+    }
     if (n < 2) { return "must be a letter followed by letters, digits or underscores, ending in an underscore"; }
     for (int i = 0; i < n; i += 1) {
         int ch = p.at(i);
@@ -3087,10 +3363,10 @@ Type check_call(Checker c, Node e) {
             expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), "join() separator");
             if (parts.k == TY_LIST && parts.args.len() == 1 && parts.args[0].k == TY_CSRC) {
                 // A list of C source joined by fixed text is C source: every byte still comes
-                // from fixed text or a constructor (docs/proposals/CSOURCE-V0.1.md).
-                if (ty_of(e.kids[1]).k == TY_STR && !const_text(c, e.kids[1], 0)) {
-                    error_at(c.ctx, e.kids[1], "CWE-116", "the separator of a join() of CSource must be fixed text (a literal or a constant): text computed at run time cannot become C source as it stands");
-                }
+                // from fixed text or a constructor, and the separator keeps the elements'
+                // tokens apart (c_join_list). A list of CChunk gives a CChunk.
+                c_join_list(c, e, parts.args[0]);
+                if (is_cchunk(parts.args[0])) { return mk_named(TY_CSRC, CCHUNK); }
                 return mk_type(TY_CSRC);
             }
             if (parts.k == TY_LIST && parts.args.len() == 1 && parts.args[0].k == TY_TAINT) {
@@ -3200,7 +3476,11 @@ Type check_call(Checker c, Node e) {
             if (px.k != N_STR) {
                 error_at(c.ctx, px, "CWE-94", "the prefix of c_ident() must be a string literal, such as \"u_\"");
             } else {
-                string why = c_prefix_fault(px.s);
+                // A numbered name, c_ident("_t", int_to_str(n)): the name is digits (or a
+                // stop, for a negative number), so the prefix need not end in an underscore.
+                Node nm = e.kids[1];
+                bool numbered = nm.k == N_CALL && nm.s == "int_to_str" && !c.fns.has(nm.s);
+                string why = c_prefix_fault(px.s, numbered);
                 if (why != "") { error_at(c.ctx, px, "CWE-94", "the prefix of c_ident() " + why); }
             }
             expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), "c_ident() name");
@@ -3574,7 +3854,7 @@ void check_stmt(Checker c, Node s) {
             if (!pure_path(target) && target.k != N_GETF) {
                 error_at(c.ctx, s, "", "'" + s.s + "' needs a variable, field or simply-indexed element on the left; write x = x + v");
             }
-            bool ctx_ok = s.s == "+=" && is_contextual_text(tt) && (rv.k == tt.k || rv.k == TY_STR) && tt.name == "" && rv.name == "";
+            bool ctx_ok = s.s == "+=" && is_contextual_text(tt) && (rv.k == tt.k || rv.k == TY_STR) && ((tt.name == "" && rv.name == "") || tt.k == TY_CSRC);
             if (s.s == "+=" && tt.k == TY_HTML && (tt.name != "" || rv.name != "")) {
                 if (rv.k == TY_HTML && tt.name != "" && rv.name != "" && html_category_join(tt.name, rv.name) == tt.name) {
                     ctx_ok = true;
@@ -3585,6 +3865,7 @@ void check_stmt(Checker c, Node s) {
             }
             // `t += s` is `t = t + s`, so the joined text meets the same rule as `+` (text_joins).
             if (ctx_ok && rv.k == TY_STR && !text_joins(c, s.kids[1], tt.k)) { return; }
+            if (ctx_ok && tt.k == TY_CSRC && !c_append_ok(c, s, tt, s.kids[1])) { return; }
             if (!ctx_ok && !(tt.k == TY_INT && rv.k == TY_INT) && !(s.s == "+=" && is_stringish(tt) && is_stringish(rv) && (tt.k == TY_TAINT || rv.k == TY_STR))) {
                 if (is_bytes_type(tt) || is_bytes_type(rv)) {
                     error_at(c.ctx, s, "CWE-704", "'" + s.s + "' is not defined for " + type_str(tt) + " and " + type_str(rv) + ": " + BYTES_NOT_TEXT);
@@ -4219,7 +4500,10 @@ string mangle(Type t) {
     if (t.k == TY_HTML) { return "Html"; }
     if (t.k == TY_LOG) { return "LogText"; }
     if (t.k == TY_CSV) { return "CsvText"; }
-    if (t.k == TY_CSRC) { return "CSource"; }
+    if (t.k == TY_CSRC) {
+        if (is_cchunk(t)) { return "CChunk"; }
+        return "CSource";
+    }
     if (t.k == TY_BYTES) { return "Bytes"; }
     if (t.k == TY_BBUF) { return "ByteBuffer"; }
     if (t.k == TY_LIST && t.args.len() == 1) { return "List__" + mangle(t.args[0]); }

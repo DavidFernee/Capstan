@@ -46,6 +46,10 @@ export const int TY_HTML = 15;      // text escaped for HTML; usable only where 
 export const int TY_LOG = 16;       // text escaped for logs and terminals
 export const int TY_CSV = 17;       // text encoded as CSV fields/rows
 export const int TY_CSRC = 19;      // C source text built from fixed text and the C token constructors (CSource)
+// CChunk is CSource that ends where a token ends (docs/proposals/CSOURCE-V0.2.md): the same kind
+// with this name, which no declared type can have, so that every rule written for CSource
+// holds for it and only the join rules tell the two apart.
+export const string CCHUNK = "<chunk>";
 export const int TY_BYTES = 21;     // Bytes: an immutable packed byte sequence that is not text (sink types, decision S2, section 3.1)
 export const int TY_BBUF = 22;      // ByteBuffer: the growable byte sequence that freeze() turns into Bytes
 export const int TY_HOST = 18;      // opaque owned host handle (DisplayConnection, ShmAuthority, SharedMemory, MonotonicClock, BootClock, WallClock, Directory, network handles)
@@ -372,7 +376,10 @@ export string type_str(Type t) {
     }
     if (t.k == TY_LOG) { return "LogText"; }
     if (t.k == TY_CSV) { return "CsvText"; }
-    if (t.k == TY_CSRC) { return "CSource"; }
+    if (t.k == TY_CSRC) {
+        if (t.name == CCHUNK) { return "CChunk"; }
+        return "CSource";
+    }
     if (t.k == TY_BYTES) { return "Bytes"; }
     if (t.k == TY_BBUF) { return "ByteBuffer"; }
     if (t.k == TY_STRUCT || t.k == TY_ENUM) { return t.name; }
@@ -411,12 +418,18 @@ export bool assignable(Type from, Type to) {
     if (from.k == TY_ERR || to.k == TY_ERR) { return true; }
     if (type_eq(from, to)) { return true; }
     if (from.k == TY_HTML && to.k == TY_HTML && from.name != "" && to.name != "" && html_category_fits(from.name, to.name)) { return true; }
+    // A CChunk is a CSource that says more about its end; the other direction is decided on
+    // the expression (chunk_meets in checker.cap), never here.
+    if (is_cchunk(from) && to.k == TY_CSRC && to.name == "") { return true; }
     if (to.k == TY_OPT) {
         if (from.k == TY_NONE) { return true; }
         if (type_eq(from, to.args[0])) { return true; }
+        if (is_cchunk(from) && to.args.len() == 1 && to.args[0].k == TY_CSRC && to.args[0].name == "") { return true; }
     }
     return false;
 }
+
+export bool is_cchunk(Type t) { return t.k == TY_CSRC && t.name == CCHUNK; }
 
 export bool is_stringish(Type t) {
     return t.k == TY_STR || t.k == TY_TAINT;

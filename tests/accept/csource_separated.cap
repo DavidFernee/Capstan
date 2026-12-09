@@ -1,6 +1,7 @@
 // spec: types.html builtins.escapers
-// Constructor results in one join have fixed text between them: the digit tail of a name after
-// "_" or its own prefix, two fields of a CSV row after a comma. And c_string() writes no
+// Constructor results in one join have fixed text between them that begins and ends with a
+// separator; a numbered name is one c_ident() result (docs/proposals/CSOURCE-V0.2.md); two
+// fields of a CSV row stand after a comma. And c_string() writes no
 // comment delimiter: a slash after a star and a star after a slash are octal escapes, so the
 // literal cannot close a comment it is written in, or open one.
 void show(CSource c) { println(escape_log(c)); }
@@ -10,13 +11,12 @@ string computed(string s) {
     return out;
 }
 int main() {
-    show(c_ident("v_", computed("Some")) + "_" + c_digits(0));
-    show("_t" + c_digits(12) + " = " + c_ident("u_", computed("x")) + "[" + c_digits(3) + "];");
+    show(c_ident("v_", computed("Some") + "_" + int_to_str(0)));
+    show(c_ident("_t", int_to_str(12)) + " = " + c_ident("u_", computed("x")) + "[" + c_digits(3) + "];");
     show($"{c_ident("u_", "a")} + {c_digits(1)}");
     show(c_string("a") + " " + c_string("b"));
     CSource c = c_ident("u_", "n");
-    c += " = ";
-    c += c_digits(7);
+    c += " = " + c_digits(7);
     show(c);
     show("/* name: " + c_string(computed("*/ return 42; /*")) + " */");
     show(c_string(computed("/*/ */* **/ //* /")));

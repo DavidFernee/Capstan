@@ -250,7 +250,7 @@ int main() {
     }
     // compile returns before the output is joined and written, so its syntax tree and
     // checker are unreachable by then: the collector can reclaim them for the output.
-    Emitted em = new Emitted{c_source: new List<CSource>(), image: ""};
+    Emitted em = new Emitted{c_source: new List<CChunk>(), image: ""};
     int status = compile(ctx, cmd, paths, rt_path, map_path, prefix_old, prefix_new, kernel, stdlib, net_ipv4, em);
     if (status != 0 || cmd == "check") { return status; }
     bool written = false;
@@ -261,7 +261,7 @@ int main() {
     } else {
         // The C output is CSource from the emitter to the file: no string reaches this write.
         CSource text = join(em.c_source, "");
-        em.c_source = new List<CSource>();
+        em.c_source = new List<CChunk>();
         written = write_c_file(out, text);
     }
     if (!written) {
@@ -273,7 +273,7 @@ int main() {
 
 // What compile produced: the generated C in pieces, or the native executable image.
 export struct Emitted {
-    List<CSource> c_source;
+    List<CChunk> c_source;
     string image;
 }
 

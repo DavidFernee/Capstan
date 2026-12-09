@@ -4,7 +4,8 @@
 // identifier, c_digits() the digits of a non-negative number, and c_string() one string literal
 // from any bytes. Fixed text
 // is accepted wherever the type is wanted, as for the other text types. The three
-// implementations print the same bytes.
+// implementations print the same bytes. Where two pieces meet, one of them shows a separator
+// (docs/proposals/CSOURCE-V0.2.md; tests/accept/csource_chunk.cap has the shapes).
 const string KEYWORD = "static ";
 const CSource HEADER = "#include <stdint.h>\n";
 struct Unit { CSource text; int lines; }
@@ -34,7 +35,7 @@ CSource? maybe(bool some) {
     if (some) { return "/* some */"; }
     return none;
 }
-CSource declare(const string ctype, string name, int value) {
+CSource declare(CSource ctype, string name, int value) {
     return KEYWORD + ctype + " " + local(name) + " = " + c_int(value) + ";";
 }
 Result<CSource, string> checked(string name) {
@@ -112,9 +113,9 @@ int main() {
     parts.push(c_digits(3));
     parts.insert(0, c_string("first"));
     parts[1] = "A";
-    parts[1] += local("a");
+    parts[1] += " + " + local("a");
     show(join(parts, ", "));
-    show(join(parts, ""));
+    show(join(parts, " "));
     show(join(new List<CSource>(), ", "));
     Map<CSource> names = new Map<CSource>();
     names.set("k", local("k"));

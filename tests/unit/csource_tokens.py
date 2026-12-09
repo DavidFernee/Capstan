@@ -36,6 +36,27 @@ write_c_file(). For each implementation:
              prefix of a keyword that ends in an underscore), not copied from the checker, and
              `capstanc check` must refuse each of them and accept near misses.
 
+  joins      (docs/proposals/CSOURCE-V0.2.md) COUNT random functions that build C source from
+             constructor results, fixed fragments (separators, and letters, digits, dots, signs,
+             quotes, prefixes, backslashes and trigraphs that are not), constants, variables of
+             type CSource and CChunk, fields, lists, join(), helper functions, a generic identity,
+             `+=` across statements and interpolations. `capstanc check` says which it accepts.
+             The accepted ones are run on the C backend; the text each returns must be the text a
+             model of the pieces gives, and an independent C tokeniser (TOKENISER below:
+             trigraphs, line splices, comments, identifiers with `$` and universal character
+             names, preprocessing numbers with exponent signs and digit separators, string and
+             character literals with every encoding prefix, raw strings, punctuators) must read
+             every constructor result as exactly one token of its class, beginning and ending
+             where the result does: never merged with a neighbour, never a different kind of
+             token. Fixed text that itself opens a literal, a comment or a directive is the
+             stated limit and is not token-checked. A list of gluing attempts (a helper function,
+             a generic identity, a field, a variable, an optional, `+=` across statements,
+             join() with an empty or half separator, an empty constant, fixed digits, letters,
+             dots, signs, prefixes, a line splice, a trigraph, a constant parameter) must each be
+             refused, and a list of legitimate emitter shapes must each be accepted. Planted
+             controls: glued texts (017, 1e9, 1.5, L"x", two names, a spliced line, a trigraph
+             splice) given to the tokeniser check must each be noticed.
+
 Wrong model tokens are planted as negative controls: a raw trigraph in the table of literals,
 and a literal that closes a comment and one that opens a comment in the comment unit; each
 check must notice.
@@ -289,6 +310,638 @@ def c_check_comments(work, compilers, tokens, label):
     return ok
 
 
+# ---- joins: an independent C tokeniser and a random-program check of the join rule --------------
+# (docs/proposals/CSOURCE-V0.2.md)
+
+TRIGRAPHS = {"=": "#", "(": "[", "/": "\\", ")": "]", "'": "^", "<": "{", "!": "|", ">": "}", "-": "~"}
+PUNCTUATORS = sorted(["%:%:", "...", "<<=", ">>=", "->", "++", "--", "<<", ">>", "<=", ">=", "==", "!=", "&&", "||", "*=", "/=", "%=",
+                      "+=", "-=", "&=", "^=", "|=", "##", "<:", ":>", "<%", "%>", "%:", "::", "[", "]", "(", ")", "{", "}", ".", "&", "*",
+                      "+", "-", "~", "!", "/", "%", "<", ">", "^", "|", "?", ":", ";", "=", ",", "#"], key=len, reverse=True)
+ENC_PREFIXES = ("u8R", "LR", "uR", "UR", "u8", "L", "u", "U", "R")
+
+
+def c_tokens(text):
+    """The preprocessing tokens of `text` (bytes), as (class, first, end): the positions are in
+    `text` as given, before trigraphs and line splices are removed, so a token that was put
+    together across a splice covers more of the text than its own bytes. Classes: ident, number,
+    string, char, punct, other. Reads C11 and C23 with what widens a token elsewhere: `$` in
+    names and blanks before the line break of a splice (GNU), a raw string and a literal's
+    suffix (C++), and every byte outside ASCII as part of a name. Two string literals side by
+    side are two tokens here, as in C (they become one literal in translation phase 6, with or
+    without white space between them)."""
+    # phases 1 and 2, keeping for each remaining character the place it came from
+    chars = []
+    i, n = 0, len(text)
+    while i < n:
+        if text[i:i + 2] == b"??" and i + 2 < n and chr(text[i + 2]) in TRIGRAPHS:
+            chars.append((TRIGRAPHS[chr(text[i + 2])], i, i + 3))
+            i += 3
+        else:
+            chars.append((chr(text[i]), i, i + 1))
+            i += 1
+    spliced = []
+    i = 0
+    while i < len(chars):
+        if chars[i][0] == "\\":
+            j = i + 1
+            while j < len(chars) and chars[j][0] in " \t\r\v\f":
+                j += 1
+            if j < len(chars) and chars[j][0] == "\n":
+                i = j + 1
+                continue
+        spliced.append(chars[i])
+        i += 1
+    ch = [c for c, _, _ in spliced]
+    m = len(ch)
+
+    def at(k):
+        return ch[k] if k < m else ""
+
+    def name_start(k):
+        c = at(k)
+        return c != "" and (c.isalpha() and c.isascii() or c in "_$" or ord(c) >= 128 or (c == "\\" and at(k + 1) in ("u", "U")))
+
+    def name_more(k):
+        c = at(k)
+        return name_start(k) or (c != "" and c.isdigit() and c.isascii())
+
+    def quoted(k, q):
+        k += 1
+        while k < m and ch[k] != q and ch[k] != "\n":
+            k += 2 if ch[k] == "\\" else 1
+        return min(k + 1, m)
+
+    toks = []
+    i = 0
+    while i < m:
+        c = ch[i]
+        j = i
+        if c in " \t\n\r\v\f":
+            i += 1
+            continue
+        if c == "/" and at(i + 1) == "*":
+            j = i + 2
+            while j < m and not (ch[j] == "*" and at(j + 1) == "/"):
+                j += 1
+            i = min(j + 2, m)
+            continue
+        if c == "/" and at(i + 1) == "/":
+            while i < m and ch[i] != "\n":
+                i += 1
+            continue
+        if c.isdigit() and c.isascii() or (c == "." and at(i + 1).isdigit() and at(i + 1).isascii()):
+            j = i + 1
+            while j < m:
+                d = ch[j]
+                if d in "eEpP" and at(j + 1) in ("+", "-"):
+                    j += 2
+                elif d == "'" and name_more(j + 1) and at(j + 1) != "\\":
+                    j += 2
+                elif d == "." or name_more(j):
+                    j += 1
+                else:
+                    break
+            kind = "number"
+        elif name_start(i):
+            j = i
+            while name_more(j):
+                j += 1
+            word = "".join(ch[i:j])
+            kind = "ident"
+            if word in ENC_PREFIXES and at(j) == '"':
+                kind = "string"
+                if word.endswith("R"):
+                    k = j + 1
+                    while k < m and ch[k] != "(":
+                        k += 1
+                    close = ")" + "".join(ch[j + 1:k]) + '"'
+                    rest = "".join(ch[k:])
+                    e = rest.find(close)
+                    j = m if e < 0 else k + e + len(close)
+                else:
+                    j = quoted(j, '"')
+            elif word in ("L", "u", "U", "u8") and at(j) == "'":
+                kind = "char"
+                j = quoted(j, "'")
+        elif c == '"':
+            j = quoted(i, '"')
+            kind = "string"
+        elif c == "'":
+            j = quoted(i, "'")
+            kind = "char"
+        else:
+            kind = "other"
+            j = i + 1
+            for p in PUNCTUATORS:
+                if "".join(ch[i:i + len(p)]) == p:
+                    kind, j = "punct", i + len(p)
+                    break
+        if kind in ("string", "char"):
+            # C++: a name directly after a literal is its suffix, one token with it
+            while name_more(j):
+                j += 1
+        toks.append((kind, spliced[i][1], spliced[j - 1][2]))
+        i = j
+    return toks
+
+
+def glued(pieces):
+    """`pieces` is the text of one value in order, [(class, bytes)] with class fix, ident, number
+    or string. Returns "" when every piece that is not fixed text is exactly one token of its
+    class in the whole text, and otherwise what is wrong with the first that is not."""
+    text = b"".join(b for _, b in pieces)
+    spans = {}
+    for kind, a, e in c_tokens(text):
+        spans[a] = (kind, e)
+    pos = 0
+    for kind, b in pieces:
+        if kind != "fix":
+            got = spans.get(pos)
+            if got is None:
+                return "%s %r does not begin a token in %r" % (kind, b[:30], text[:120])
+            if got[1] != pos + len(b):
+                return "%s %r is part of the longer or shorter token %r in %r" % (kind, b[:30], text[pos:got[1]][:40], text[:120])
+            if got[0] != kind:
+                return "%s %r is read as a %s token in %r" % (kind, b[:30], got[0], text[:120])
+        pos += len(b)
+    return ""
+
+
+def cap_literal(b):
+    """A Capstan string literal for the bytes b (no braces, no vertical tab or form feed)."""
+    esc = {0x0A: "\\n", 0x09: "\\t", 0x0D: "\\r", 0x5C: "\\\\", 0x22: "\\\""}
+    return '"' + "".join(esc.get(c, chr(c)) for c in b.decode("latin-1").encode("latin-1")) + '"'
+
+
+# Fixed fragments. SEPARATED begin and end with a separator byte; ROUGH do not, or hold what
+# the rule refuses; the checker decides, the tokeniser judges what it lets through.
+SEPARATED = [b" ", b", ", b" = ", b";", b"; ", b"(", b")", b" + ", b" - ", b"\n", b" * ", b"[", b"]", b"{ ", b" }", b" (-", b"->",
+             b" /* note */ ", b" ? ", b" : ", b"&", b" == ", b"!", b" <", b"> ", b"/", b"%", b"|", b"^", b"~", b",", b"=", b"\t",
+             b") + (", b"; x = ", b" return ", b"( y ) ", b" = (", b" 0x10 + ", b" 1e9 * ", b" 'a' , ", b" \"lit\" , ", b" L\"w\" + "]
+WHOLE = [b for b in SEPARATED + [b" /* and */ "] if b'"' in b or b"'" in b or b"/*" in b]
+ROUGH = [b"", b"1", b"0", b"e", b"0x", b"x", b"_", b"L", b"u8", b"U", b"R", b".", b"+", b"-", b"1e+", b"0x1p-", b"1e", b"$", b"\\", b"#", b"##",
+         b"\"", b"'", b"x ", b" x", b"1 ", b" 1", b"_t", b" a", b"a ", b"._", b" .", b". ", b"e+", b"E-", b" .5", b"0\\\n", b"0\\ \n", b"??/\n",
+         b"?", b"??", b" ?", b"\xc3\xa9", b"@", b"`", b"\\u00e9", b" x\\", b"u", b"8", b"u8 ", b" u8", b"0 ", b"e9", b"\r", b"cap_", b"\\ x ",
+         b"/*", b"*/", b"//", b" L", b"\" \"", b"1'", b"'"]
+IDENTS = [("u_", "x"), ("u_", "e"), ("fn_", "main"), ("St_", "L"), ("x9_", "9"), ("u_", "u8"), ("g_", "E5"), ("u_", "while"), ("v_", "Some_0")]
+NUMBERED = ["_t", "a", "cap_test_", "u", "L", "e", "x9", "T"]
+STRINGS = [b"abc", b"", b"a\"b", b"x\\", b"*/", b"??/", b"9", b"e+5", b"\n", b"L", b"\xc3\xa9"]
+
+
+class Maker:
+    """One random function that returns C source, as Capstan text and as the pieces its result
+    holds. Values are lists of (class, bytes). Most functions are written tidily: where two
+    operands meet and one of them is not known to show a separator, a separated fragment is put
+    between them with probability `tidy`, so that a function is usually refused for one
+    untidy place and not for several, and a rule that stopped looking at that kind of place
+    would let it through to the tokeniser."""
+
+    def __init__(self, r, rough, tidy):
+        self.r, self.rough, self.tidy = r, rough, tidy
+        self.lines = []
+        self.vars = {}        # name -> (type, value)
+        self.count = 0
+
+    def fixed(self):
+        return self.r.choice(ROUGH if self.r.random() < self.rough else SEPARATED)
+
+    def token(self):
+        r = self.r
+        k = r.randrange(5)
+        if k == 0:
+            n = r.choice([0, 1, 7, 17, 9, 10, 123, 2**63 - 1])
+            return "c_digits(%d)" % n, [("number", str(n).encode())]
+        if k == 1:
+            p, nm = r.choice(IDENTS)
+            return 'c_ident("%s", "%s")' % (p, nm), [("ident", (p + nm).encode())]
+        if k == 2:
+            p, n = r.choice(NUMBERED), r.choice([0, 1, 8, 12, 128])
+            return 'c_ident("%s", int_to_str(%d))' % (p, n), [("ident", (p + str(n)).encode())]
+        if k == 3:
+            t = r.choice(STRINGS)
+            return "c_string(%s)" % cap_literal(t), [("string", model_string(t))]
+        n = r.choice([0, 17, 5])
+        return "one(%d)" % n, [("number", str(n).encode())]
+
+    def operand(self, depth):
+        """(text, value, shows a separator on the left, on the right): the last two are this
+        generator's guess, used only to decide where to put a fragment."""
+        r = self.r
+        k = r.random()
+        if k < 0.30:
+            b = self.fixed()
+            ok = b in SEPARATED
+            return cap_literal(b), [("fix", b)], ok, ok
+        if k < 0.52:
+            return self.token() + (False, False)
+        if k < 0.58:
+            name, b = r.choice([("NOTHING", b""), ("SPACE", b" "), ("ZERO", b"0"), ("COMMA", b", "), ("ZSRC", b"0;"), ("HEAD", b"h;\n"), ("NAME", b"cap_x")])
+            return name, [("fix", b)], name in ("SPACE", "COMMA"), name in ("SPACE", "COMMA", "ZSRC", "HEAD")
+        names = sorted(self.vars)
+        if k < 0.84 and names:
+            v = r.choice(names)
+            return v, list(self.vars[v][1]), False, self.vars[v][0] == "CChunk"
+        if k < 0.89 and depth < 2:
+            text, val = self.expr(depth + 1)
+            return "same<CSource>(%s)" % text, val, False, False
+        if k < 0.93 and depth < 2:
+            text, val = self.expr(depth + 1)
+            return "paren(%s)" % text, [("fix", b"(")] + val + [("fix", b")")], False, False
+        if k < 0.96 and depth < 2:
+            text, val = self.expr(depth + 1)
+            return "(%s)" % text, val, False, False
+        if depth < 2:
+            return self.interpolation(depth + 1) + (False, False)
+        return self.token() + (False, False)
+
+    def interpolation(self, depth):
+        r = self.r
+        text, val = ['$"'], []
+        shown = True
+        for _ in range(r.randint(1, 4)):
+            if r.random() < 0.4 or (not shown and r.random() < self.tidy):
+                b = r.choice(SEPARATED) if not shown and r.random() < self.tidy else self.fixed()
+                if b"{" in b or b"}" in b:
+                    continue
+                text.append(cap_literal(b)[1:-1])
+                val.append(("fix", b))
+                shown = b in SEPARATED
+            elif r.random() < 0.15:
+                text.append("{true}")
+                val.append(("fix", b"true"))
+                shown = False
+            else:
+                t, v = self.token() if r.random() < 0.7 or not self.vars else self.operand(2)[:2]
+                if '"' in t and "$" in t:
+                    continue
+                text.append("{" + t + "}")
+                val += v
+                shown = False
+        return "".join(text) + '"', val
+
+    def expr(self, depth=0, left_shown=True):
+        """A join of one to five operands. `left_shown` says that whatever this expression is
+        appended to shows a separator (or nothing stands before it)."""
+        r = self.r
+        text, val, shown = "", [], left_shown
+        for i in range(r.choice([1, 1, 2, 2, 3, 3, 4, 5])):
+            t, v, lsep, rsep = self.operand(depth)
+            if not shown and not lsep and r.random() < self.tidy:
+                b = r.choice(SEPARATED)
+                text += (" + " if text else "") + cap_literal(b)
+                val.append(("fix", b))
+            text += (" + " if text else "") + t
+            val += v
+            shown = rsep
+        return text, val
+
+    def closed(self, text, val):
+        """The expression with a separated fragment at its end, as a CChunk is written."""
+        b = self.r.choice(SEPARATED)
+        return text + " + " + cap_literal(b), val + [("fix", b)]
+
+    def statement(self):
+        r = self.r
+        k = r.random()
+        names = sorted(self.vars)
+        srcs = [n for n in names if self.vars[n][0] in ("CSource", "CChunk")]
+        if k < 0.40 or not srcs:
+            ty = "CChunk" if r.random() < 0.35 else "CSource"
+            self.count += 1
+            name = "v%d" % self.count
+            text, val = self.expr()
+            if ty == "CChunk" and r.random() < self.tidy:
+                text, val = self.closed(text, val)
+            self.lines.append("    %s %s = %s;" % (ty, name, text))
+            self.vars[name] = (ty, val)
+        elif k < 0.70:
+            name = r.choice(srcs)
+            ty = self.vars[name][0]
+            text, val = self.expr(0, ty == "CChunk")
+            if ty == "CChunk" and r.random() < self.tidy:
+                text, val = self.closed(text, val)
+            self.lines.append("    %s += %s;" % (name, text))
+            self.vars[name] = (ty, self.vars[name][1] + val)
+        elif k < 0.78:
+            name = r.choice(srcs)
+            ty = self.vars[name][0]
+            text, val = self.expr()
+            if ty == "CChunk" and r.random() < self.tidy:
+                text, val = self.closed(text, val)
+            self.lines.append("    %s = %s;" % (name, text))
+            self.vars[name] = (ty, val)
+        elif k < 0.90:
+            # a list of up to three elements and its join
+            ty = "CChunk" if r.random() < 0.4 else "CSource"
+            self.count += 1
+            lst, name = "l%d" % self.count, "v%d" % self.count
+            self.lines.append("    List<%s> %s = new List<%s>();" % (ty, lst, ty))
+            vals = []
+            for _ in range(r.randint(0, 3)):
+                text, val = self.expr()
+                if ty == "CChunk" and r.random() < self.tidy:
+                    text, val = self.closed(text, val)
+                self.lines.append("    %s.push(%s);" % (lst, text))
+                vals.append(val)
+            if vals and r.random() < 0.3:
+                text, val = self.expr(0, ty == "CChunk")
+                if ty == "CChunk" and r.random() < self.tidy:
+                    text, val = self.closed(text, val)
+                self.lines.append("    %s[0] += %s;" % (lst, text))
+                vals[0] = vals[0] + val
+            if r.random() < self.tidy * 0.8:
+                sep = r.choice([b", ", b"\n", b" ", b";", b" /* and */ "] + ([b""] * 4 if ty == "CChunk" else []))
+            else:
+                sep = r.choice([b"", b"e", b"0", b", 0", b"x, ", b".", b"e, ", b" x", b"_", b"-", b"+"] + [self.fixed()])
+            rty = r.choice(["CSource", ty])
+            self.lines.append("    %s %s = join(%s, %s);" % (rty, name, lst, cap_literal(sep)))
+            joined = []
+            for i, v in enumerate(vals):
+                if i:
+                    joined.append(("fix", sep))
+                joined += v
+            self.vars[name] = (rty, joined)
+        else:
+            # a field, a generic box or an optional, written and read back
+            self.count += 1
+            name = "v%d" % self.count
+            text, val = self.expr()
+            how = r.randrange(3)
+            if how == 0:
+                self.lines.append("    Holder h%d = new Holder{v: %s};" % (self.count, text))
+                self.lines.append("    CSource %s = h%d.v;" % (name, self.count))
+            elif how == 1:
+                self.lines.append("    Box<CSource> h%d = new Box<CSource>{v: %s};" % (self.count, text))
+                self.lines.append("    CSource %s = h%d.v;" % (name, self.count))
+            else:
+                self.lines.append("    CSource? o%d = %s;" % (self.count, text))
+                self.lines.append("    CSource %s = \"\";" % name)
+                self.lines.append("    if (let u%d = o%d) { %s = u%d; }" % (self.count, self.count, name, self.count))
+            self.vars[name] = ("CSource", val)
+
+    def function(self, name):
+        for _ in range(self.r.choice([0, 0, 1, 1, 2, 3, 4])):
+            self.statement()
+        text, val = self.expr()
+        # the result holds every variable, each between separators, so that what a statement
+        # glued inside a variable is read too
+        tail, allv = ["    List<CSource> all = new List<CSource>();"], []
+        for v in sorted(self.vars):
+            tail.append("    all.push(%s);" % v)
+            allv += self.vars[v][1] + [("fix", b" | ")]
+        tail.append("    all.push(%s);" % text)
+        tail.append("    return join(all, \" | \");")
+        body = ["CSource %s() {" % name] + self.lines + tail + ["}"]
+        return body, [(k, b) for k, b in allv + val if b != b""]
+
+
+JOIN_HEAD = """const string NOTHING = "";
+const string SPACE = " ";
+const string ZERO = "0";
+const string COMMA = ", ";
+const CSource ZSRC = "0;";
+const CChunk HEAD = "h;\\n";
+const CSource NAME = "cap_x";
+struct Holder { CSource v; }
+struct Box<T> { T v; }
+T same<T>(T x) { return x; }
+CSource one(int n) { return c_digits(n); }
+CSource paren(CSource x) { return "(" + x + ")"; }
+"""
+
+# Each must be refused (the body of a function that returns CSource; `s` is a parameter).
+MUST_REFUSE = [
+    ("a helper function", "return one(0) + one(17);"),
+    ("a generic identity", "return same<CSource>(c_digits(0)) + same<CSource>(c_digits(17));"),
+    ("a generic identity, inferred", "return same(c_digits(0)) + same(c_digits(17));"),
+    ("a struct field", "Holder h = new Holder{v: c_digits(0)}; return h.v + c_digits(17);"),
+    ("a generic field", "Box<CSource> h = new Box<CSource>{v: c_digits(0)}; return h.v + c_digits(17);"),
+    ("a variable", "CSource a = c_digits(0); return a + c_digits(17);"),
+    ("two variables", "CSource a = c_digits(0); CSource b = c_digits(17); return a + b;"),
+    ("an unwrapped optional", "CSource? o = c_digits(0); if (let v = o) { return v + c_digits(17); } return \"\";"),
+    ("+= across statements", "CSource c = \"\"; c += c_digits(0); c += c_digits(17); return c;"),
+    ("+= of a token to a token", "CSource c = c_digits(0); c += c_digits(17); return c;"),
+    ("join with an empty separator", "List<CSource> p = new List<CSource>(); p.push(c_digits(0)); p.push(c_digits(17)); return join(p, \"\");"),
+    ("join with an empty constant", "List<CSource> p = new List<CSource>(); p.push(c_digits(0)); p.push(c_digits(17)); return join(p, NOTHING);"),
+    ("join with a letter", "List<CSource> p = new List<CSource>(); p.push(c_digits(1)); p.push(c_digits(9)); return join(p, \"e\");"),
+    ("join with a separator that begins with a letter", "List<CSource> p = new List<CSource>(); p.push(c_digits(1)); p.push(c_digits(9)); return join(p, \"e, \");"),
+    ("join with a separator that ends with a digit", "List<CSource> p = new List<CSource>(); p.push(c_digits(1)); p.push(c_digits(17)); return join(p, \", 0\");"),
+    ("join with a dot", "List<CSource> p = new List<CSource>(); p.push(c_digits(1)); p.push(c_digits(5)); return join(p, \".\");"),
+    ("a join result and a token", "List<CSource> p = new List<CSource>(); p.push(c_digits(0)); return join(p, \"\") + c_digits(1);"),
+    ("a separated join result and a token", "List<CSource> p = new List<CSource>(); p.push(c_digits(0)); return join(p, \", \") + c_digits(1);"),
+    ("an empty named constant", "return c_digits(0) + NOTHING + c_digits(17);"),
+    ("an empty literal", "return c_digits(0) + \"\" + c_digits(17);"),
+    ("a fixed digit between", "return c_digits(0) + \"1\" + c_digits(7);"),
+    ("a fixed e between", "return c_digits(1) + \"e\" + c_digits(9);"),
+    ("fixed 0x before", "return \"0x\" + c_digits(10);"),
+    ("fixed 0 before", "return \"0\" + c_digits(17);"),
+    ("a constant 0 before", "return ZERO + c_digits(17);"),
+    ("a CSource constant before", "return NAME + c_digits(17);"),
+    ("fixed L before a literal", "return \"L\" + c_string(s);"),
+    ("fixed u8 before a literal", "return \"u8\" + c_string(s);"),
+    ("fixed U before a literal", "return \"x = U\" + c_string(s);"),
+    ("fixed R before a literal", "return \"R\" + c_string(s);"),
+    ("two identifiers", "return c_ident(\"u_\", s) + c_ident(\"u_\", s);"),
+    ("two literals", "return c_string(s) + c_string(s);"),
+    ("a name after a literal", "return c_string(s) + \"x\";"),
+    ("a quote after a literal", "return c_string(s) + \"\\\"x\\\"\";"),
+    ("a dot between numbers", "return c_digits(1) + \".\" + c_digits(5);"),
+    ("a dot before a number", "return \" .\" + c_digits(5);"),
+    ("a dot after a number", "return c_digits(1) + \". \";"),
+    ("a fraction after a number", "return c_digits(1) + \".5;\";"),
+    ("a suffix after a number", "return c_digits(1) + \"u;\";"),
+    ("a number after a number", "return c_digits(1) + \"0;\";"),
+    ("an exponent sign", "return \"1e+\" + c_digits(5);"),
+    ("a sign after a variable", "CSource a = \"1e\"; return a + \"-\" + c_digits(5);"),
+    ("a digit separator", "return c_digits(1) + \"'\" + c_digits(0);"),
+    ("the tail of a fixed name", "return \"_t\" + c_digits(1);"),
+    ("an underscore tail", "return c_ident(\"v_\", s) + \"_\" + c_digits(0);"),
+    ("a line splice", "return \"0\\\\\\n\" + c_digits(17);"),
+    ("a line splice with blanks", "return \"0\\\\ \\n\" + c_digits(17);"),
+    ("a backslash at the end of a variable", "CSource a = \"0\\\\\"; return a + \"\\n\" + c_digits(17);"),
+    ("a trigraph splice", "return \"0??/\\n\" + c_digits(17);"),
+    ("a trigraph in two pieces", "CSource a = \"0?\"; return a + \"?/\\n\" + c_digits(17);"),
+    ("a universal character name", "return c_ident(\"u_\", s) + \"\\\\u00e9\";"),
+    ("a byte outside ASCII", "return c_ident(\"u_\", s) + \"\xc3\xa9\";"),
+    ("a dollar", "return c_ident(\"u_\", s) + \"$\";"),
+    ("an interpolation", "return $\"0{c_digits(17)}\";"),
+    ("two holes", "return $\"{c_digits(0)}{c_digits(17)}\";"),
+    ("a Boolean hole", "return $\"{c_digits(1)}{true}\";"),
+    ("an empty CChunk between", "CChunk k = \"\"; return c_digits(0) + k + c_digits(17);"),
+    ("a CChunk after a token", "CChunk k = \"17;\"; return c_digits(0) + k;"),
+    ("a CChunk after fixed text", "CChunk k = c_digits(17) + \";\"; return \"0\" + k;"),
+    ("a CChunk appended to a token", "CChunk k = c_digits(17) + \";\"; CSource c = c_digits(0); c += k; return c;"),
+    ("a CChunk made of a token and an empty CChunk", "CChunk e = \"\"; CChunk k = c_digits(0) + e; return k + c_digits(17);"),
+    ("a token as a CChunk", "CChunk k = c_digits(0); return k + c_digits(17);"),
+    ("a variable as a CChunk", "CSource a = c_digits(0); CChunk k = a; return k + c_digits(17);"),
+    ("a CChunk appended with a token", "CChunk k = \"\"; k += c_digits(0); return k + c_digits(17);"),
+    ("a list of CChunk given a token", "List<CChunk> p = new List<CChunk>(); p.push(c_digits(0)); p.push(c_digits(17)); return join(p, \"\");"),
+    ("a list of CSource as a list of CChunk", "List<CSource> p = new List<CSource>(); List<CChunk> q = p; return join(q, \"\");"),
+    ("a CChunk join with a digit", "List<CChunk> p = new List<CChunk>(); p.push(\"x;\"); p.push(c_digits(7) + \";\"); return join(p, \"0\");"),
+    ("a closure result", "fn(int) -> CSource d = |int n| -> CSource { return c_digits(n); }; return d(0) + d(17);"),
+    ("a list element", "List<CSource> p = new List<CSource>(); p.push(c_digits(0)); return p[0] + c_digits(17);"),
+    ("+= on a list element", "List<CSource> p = new List<CSource>(); p.push(c_digits(0)); p[0] += c_digits(17); return p[0];"),
+    ("+= on a field", "Holder h = new Holder{v: c_digits(0)}; h.v += c_digits(17); return h.v;"),
+    ("a parameter", "return s2 + s2;"),
+    ("a numbered name with a reserved prefix", "return c_ident(\"_Decimal\", int_to_str(32));"),
+    ("a numbered name with two underscores", "return c_ident(\"__int\", int_to_str(128));"),
+    ("a short prefix with a name", "return c_ident(\"_t\", s);"),
+]
+MUST_REFUSE_CONST = "CSource f(const string p) { return p + c_digits(17); }"
+
+# Each must be accepted: the shapes the emitter is written in.
+MUST_ACCEPT = [
+    "return \"INT64_C(-\" + c_digits(5) + \")\";",
+    "return \"CAP_LIT(\" + c_string(s) + \", \" + c_digits(3) + \")\";",
+    "return \"(\" + s2 + \")->\" + c_ident(\"f_\", s);",
+    "return c_ident(\"_t\", int_to_str(3)) + \"->\" + c_ident(\"v_\", s + \"_\" + int_to_str(0)) + \" = \" + s2 + \"; \";",
+    "return c_ident(\"St_\", s) + \"*\";",
+    "CChunk f = \"cap_add(\"; return f + s2 + \", \" + s2 + \", \" + c_digits(12) + \")\";",
+    "List<CChunk> p = new List<CChunk>(); p.push(\"({ \"); p.push(\"__auto_type \" + s2 + \" = \" + s2 + \"; \"); p.push(s2 + \"; })\"); return join(p, \"\");",
+    "List<CSource> p = new List<CSource>(); p.push(s2); p.push(c_digits(1)); return \"f(\" + join(p, \", \") + \")\";",
+    "CSource c = s2; c += \" && ((\" + s2 + \")->tag != \" + c_digits(1) + \")\"; return c + \")\";",
+    "return $\"{s2} = {c_digits(1)}; /* {true} */\";",
+    "return c_string(s) + \" \" + c_string(s);",
+    "return \"#line \" + c_digits(12) + \" \" + c_string(s) + \"\\n\";",
+    "return \"static void \" + c_ident(\"cap_test_\", int_to_str(0)) + \"(void)\";",
+    "return HEAD + s2 + SPACE + c_digits(1) + NOTHING;",
+    "return \"cap_\" + \"add\" + \"(\" + ZERO + \"1, \" + s2 + \")\";",
+]
+
+
+def check_joins(capstanc, work, r, count):
+    """The join rule, tried: see the module text. Returns (accepted, token-checked, skipped)."""
+    cc = os.environ.get("CC", "cc")
+    # the tokeniser check itself notices each kind of gluing
+    planted = [
+        [("number", b"0"), ("number", b"17")], [("number", b"1"), ("fix", b"e"), ("number", b"9")],
+        [("number", b"1"), ("fix", b"."), ("number", b"5")], [("fix", b"x = ."), ("number", b"5")],
+        [("fix", b"L"), ("string", b'"x"')], [("fix", b"u8"), ("string", b'"x"')], [("fix", b"R"), ("string", b'"x"')],
+        [("ident", b"u_a"), ("ident", b"u_b")], [("string", b'"a"'), ("fix", b"_km")], [("string", b'"a"'), ("ident", b"u_b")],
+        [("fix", b"0\\\n"), ("number", b"17")], [("fix", b"0\\ \t\n"), ("number", b"17")], [("fix", b"0??/\n"), ("number", b"17")],
+        [("fix", b"1e+"), ("number", b"5")], [("fix", b"0x1p-"), ("number", b"5")], [("fix", b"_t"), ("number", b"5")],
+        [("ident", b"u_x"), ("fix", b"\\u00e9")], [("ident", b"u_x"), ("fix", b"\xc3\xa9")], [("ident", b"u_x"), ("fix", b"$")],
+        [("number", b"1"), ("fix", b"'"), ("number", b"0")], [("fix", b"0"), ("ident", b"u_x")], [("fix", b"1."), ("ident", b"u_x")],
+        [("fix", b"/* "), ("ident", b"u_x"), ("fix", b" */")], [("fix", b'" '), ("number", b"1"), ("fix", b' "')],
+    ]
+    for p in planted:
+        if glued(p) == "":
+            fail("joins: negative control: the tokeniser check did not notice %r" % b"".join(b for _, b in p))
+    clean = [[("fix", b"x = (-"), ("number", b"5"), ("fix", b") + "), ("ident", b"u_e"), ("fix", b"+"), ("number", b"1"), ("fix", b"; f("), ("string", b'"a\\"b"'), ("fix", b" "), ("string", b'"c"'), ("fix", b");\n")],
+             [("ident", b"_t1"), ("fix", b"->"), ("ident", b"f_x"), ("fix", b"["), ("number", b"0"), ("fix", b"] = 1e+5 + L\"w\" + 0x1p-3 + '\\'' ? "), ("ident", b"u_y"), ("fix", b":>")]]
+    for p in clean:
+        if glued(p) != "":
+            fail("joins: the tokeniser check refuses clean text: " + glued(p))
+
+    # the keyword sets hold no numbered name (a letter, or an underscore and a lowercase letter, ... digits)
+    numbered = re.compile(r"(?:[A-Za-z]|_[a-z])[A-Za-z0-9_]*[0-9]\Z")
+    for kw in sorted(KEYWORDS):
+        if numbered.match(kw):
+            fail("numbered names: the keyword %s is a prefix the checker accepts followed by digits" % kw)
+
+    def check(path):
+        p = subprocess.run([capstanc, "check", path], capture_output=True)
+        out = p.stdout.decode("latin-1") + p.stderr.decode("latin-1")
+        return p.returncode, {int(m) for m in re.findall(r":(\d+):\d+: error[\[:]", out)}, out
+
+    # ---- the listed attempts are refused, the listed shapes accepted --------------------------
+    cap = os.path.join(work, "refuse.cap")
+    lines = JOIN_HEAD.rstrip("\n").split("\n")
+    where = {}
+    for i, (what, body) in enumerate(MUST_REFUSE):
+        lines.append("CSource r%d(string s, CSource s2) { %s }" % (i, body))
+        where[len(lines)] = what
+    lines.append(MUST_REFUSE_CONST)
+    where[len(lines)] = "a constant parameter"
+    lines.append("int main() { return 0; }")
+    open(cap, "wb").write(("\n".join(lines) + "\n").encode("latin-1"))
+    code, bad_lines, out = check(cap)
+    for ln, what in sorted(where.items()):
+        if ln not in bad_lines:
+            fail("joins: not refused: %s: %s" % (what, lines[ln - 1][:150]))
+    if bad_lines - set(where):
+        fail("joins: an error outside the attempts: " + out[:300])
+    lines = JOIN_HEAD.rstrip("\n").split("\n")
+    for i, body in enumerate(MUST_ACCEPT):
+        lines.append("CSource a%d(string s, CSource s2) { %s }" % (i, body))
+    lines.append("int main() { return 0; }")
+    open(cap, "w").write("\n".join(lines) + "\n")
+    code, bad_lines, out = check(cap)
+    if code != 0 or bad_lines:
+        fail("joins: a legitimate shape is refused: " + out[:400])
+
+    # ---- random functions, a few hundred to a file (the compiler bounds the size of a program) ----
+    n_accepted = checked = skipped = 0
+    for batch in range(0, count, 250):
+        made = []
+        lines = JOIN_HEAD.rstrip("\n").split("\n")
+        for i in range(batch, min(batch + 250, count)):
+            body, val = Maker(r, r.choice([0.0, 0.04, 0.1, 0.3]), r.choice([1.0, 0.97, 0.9, 0.8, 0.5])).function("f%d" % i)
+            first = len(lines) + 1
+            lines += body
+            made.append((first, len(lines), body, val))
+        lines.append("int main() { return 0; }")
+        cap = os.path.join(work, "joins.cap")
+        open(cap, "wb").write(("\n".join(lines) + "\n").encode("latin-1"))
+        code, bad_lines, out = check(cap)
+        inside = {ln for ln in bad_lines if any(a <= ln <= e for a, e, _, _ in made)}
+        if code not in (0, 1) or (code == 1 and not bad_lines) or inside != bad_lines:
+            fail("joins: the checker stopped (exit %d), or reported an error outside the random functions: %s" % (code, out[-300:]))
+            continue
+        accepted = [m for m in made if not any(m[0] <= ln <= m[1] for ln in bad_lines)]
+        n_accepted += len(accepted)
+        if not accepted:
+            continue
+        # the accepted ones, run: the text is the model's text
+        lines = JOIN_HEAD.rstrip("\n").split("\n")
+        for _, _, body, _ in accepted:
+            lines += body
+        lines.append("int main() {")
+        lines.append("    List<string> a = args(1, 4096, 4096);")
+        lines.append("    if (a.len() != 1) { return 2; }")
+        lines.append("    List<CSource> out = new List<CSource>();")
+        for _, _, body, _ in accepted:
+            lines.append("    out.push(%s());" % body[0].split()[1].split("(")[0])
+        lines.append("    out.push(\"\");")
+        lines.append("    if (!write_c_file(a[0], join(out, \"\\n@@\\n\"))) { return 4; }")
+        lines.append("    return 0;")
+        lines.append("}")
+        run_cap, run_c, run_exe, run_out = (os.path.join(work, "joinrun" + e) for e in (".cap", ".c", "", ".out"))
+        open(run_cap, "wb").write(("\n".join(lines) + "\n").encode("latin-1"))
+        p = subprocess.run([capstanc, "build", "-o", run_c, run_cap], capture_output=True)
+        if p.returncode != 0:
+            fail("joins: the accepted functions do not compile together: " + p.stdout.decode("latin-1")[:300])
+            continue
+        subprocess.run([cc, "-O0", "-std=gnu11", "-w", "-I" + os.path.join(ROOT, "runtime"), run_c, "-o", run_exe], check=True)
+        if os.path.exists(run_out):
+            os.remove(run_out)
+        p = subprocess.run([run_exe, run_out], capture_output=True)
+        got = open(run_out, "rb").read().split(b"\n@@\n")[:-1] if p.returncode == 0 and os.path.exists(run_out) else None
+        if got is None or len(got) != len(accepted):
+            fail("joins: the accepted functions did not run (exit %d): %s" % (p.returncode, p.stderr.decode("latin-1")[:200]))
+            continue
+        for (_, _, body, val), text in zip(accepted, got):
+            want = b"".join(b for _, b in val)
+            if text != want:
+                fail("joins: %r returns %r, the model says %r" % (" ".join(body)[:200], text[:80], want[:80]))
+                continue
+            # fixed text that itself opens a literal, a comment or a directive is the stated limit
+            # (a fragment that holds a whole literal or a whole comment opens nothing)
+            skeleton = b"".join(b"\0" if k != "fix" else b" " if b in WHOLE else b for k, b in val)
+            if any(x in skeleton for x in (b'"', b"'", b"/*", b"//", b"#")):
+                skipped += 1
+                continue
+            checked += 1
+            why = glued(val)
+            if why:
+                fail("joins: ACCEPTED BY THE CHECKER, GLUED IN C: %s\n      %s" % (why, "\n      ".join(body)))
+    if n_accepted < count // 5 or n_accepted > count - count // 5:
+        fail("joins: %d of %d random functions accepted: the generator does not exercise the rule" % (n_accepted, count))
+    if checked < count // 8:
+        fail("joins: only %d accepted functions were token-checked" % checked)
+    return n_accepted, checked, skipped
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     full = "--full" in sys.argv
@@ -300,6 +953,7 @@ def main():
     seed = int(args[2]) if len(args) > 2 else 1
     r = random.Random(seed)
     work = tempfile.mkdtemp()
+    joined = (0, 0, 0)
     try:
         impls = build_impls(capstanc, work, native_rt)
         compilers = c_compilers(work)
@@ -424,10 +1078,14 @@ def main():
         open(cap, "w").write(head + "".join("    n += w(c_ident(\"%s\", \"x\"));\n" % p for p in near) + "    return n;\n}\n")
         if subprocess.run([capstanc, "check", cap], capture_output=True).returncode != 0:
             fail("keyword prefixes: a prefix that begins no keyword is refused")
+
+        # ---- joins: what the checker accepts, an independent tokeniser reads token by token ----
+        joined = check_joins(capstanc, work, r, max(count, 300))
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    print("CSource tokens: %d strings, %d names and %d numbers agree on %s and the model, compile as one token each under %d compiler settings; %d hostile values stop; %d keyword prefixes refused%s"
+    print("CSource tokens: %d strings, %d names and %d numbers agree on %s and the model, compile as one token each under %d compiler settings; %d hostile values stop; %d keyword prefixes refused; joins: %d gluing attempts refused, %d of %d random functions accepted, %d of them read token by token (%d not: their fixed text opens a literal, a comment or a directive)%s"
           % (len(strings), len(names) * len(PREFIX), len(nums), ", ".join(im.name for im in impls), len(compilers), stops, len(derived),
+             len(MUST_REFUSE) + 1, joined[0], max(count, 300), joined[1], joined[2],
              "" if not fails else "; %d FAILURES" % len(fails)))
     sys.exit(1 if fails else 0)
 
