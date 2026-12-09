@@ -769,11 +769,15 @@ void html_feed(HtmlScan h, int ch) {
 
 // String literals are kept escaped for C: decode them to the bytes they stand for.
 string html_literal(string s) {
-    string out = "";
+    // Whole runs between escapes, joined once: appending byte by byte took time quadratic in
+    // the literal's length (see lex_string in lexer.cap).
+    List<string> parts = new List<string>();
+    int run = 0;
     int i = 0;
     while (i < s.len()) {
         int ch = s.at(i);
         if (ch == '\\' && i + 1 < s.len()) {
+            if (i > run) { parts.push(s.slice(run, i)); }
             int nx = s.at(i + 1);
             if (nx >= '0' && nx <= '7') {
                 int v = 0;
@@ -782,7 +786,7 @@ string html_literal(string s) {
                     v = v * 8 + (s.at(j) - '0');
                     j += 1;
                 }
-                out = out + char_str(v & 255);
+                parts.push(char_str(v & 255));
                 i = j;
             } else {
                 int dec = nx;
@@ -791,15 +795,16 @@ string html_literal(string s) {
                 if (nx == 'r') { dec = 13; }
                 if (nx == 'f') { dec = 12; }
                 if (nx == '0') { dec = 0; }
-                out = out + char_str(dec);
+                parts.push(char_str(dec));
                 i += 2;
             }
+            run = i;
         } else {
-            out = out + s.slice(i, i + 1);
             i += 1;
         }
     }
-    return out;
+    if (s.len() > run) { parts.push(s.slice(run, s.len())); }
+    return join(parts, "");
 }
 
 void html_feed_text(HtmlScan h, string text) {

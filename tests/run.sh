@@ -132,7 +132,7 @@ cases = [
     ("plain string", 'int main() { string s = "%s"; return s.len() - s.len(); }' % ("x" * n)),
     ("string of escapes", 'int main() { string s = "%s"; return s.len() - s.len(); }' % ("\\n\\\\" * (n // 4))),
     ("interpolated string", 'int main() { int k = 1; string s = $"%s{k}%s"; return s.len() - s.len(); }' % ("y" * (n // 2), "\\t" * (n // 4))),
-    ("HTML literal", 'int main() { Html h = html"<p>%s</p>"; return 0; }' % ("z\\\\" * (n // 3))),
+    ("HTML literal", 'int main() { Html<Flow> h = html"<p>%s</p>"; return 0; }' % ("z\\\\" * (n // 3))),
 ]
 for name, source in cases:
     with open(path, "w") as fh:
