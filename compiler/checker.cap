@@ -1727,6 +1727,8 @@ Type check_binary(Checker c, Node e) {
     if ((op == "==" || op == "!=") && a.k == TY_ENUM) {
         if (!type_eq(a, b)) {
             error_at(c.ctx, e, "", "cannot compare " + type_str(a) + " with " + type_str(b));
+        } else if (is_fn_enum(a.name)) {
+            error_at(c.ctx, e, "CAP-CLOSURE", "function values cannot be compared with '" + op + "'; a function value can only be called");
         } else if (!simple_enum(c, a.name)) {
             error_at(c.ctx, e, "", "enum " + a.name + " carries values, so it cannot be compared with '" + op + "'; use match");
         }
@@ -3221,6 +3223,14 @@ void check_match(Checker c, Node s) {
         return;
     }
     if (let en = c.enums.get(mt.name)) {
+        // A function value is the enum its closures were lowered to (see "closures" below). Only
+        // the generated dispatcher may open it: a match written in a program would read, or
+        // through a struct change, what a closure captured.
+        bool fn_value = is_fn_enum(mt.name);
+        if (fn_value && s.s != "apply$") {
+            error_at(c.ctx, s, "CAP-CLOSURE", "match needs an enum value, found " + mt.name + "; a function value can only be called");
+            return;
+        }
         Map<int> seen = new Map<int>();
         bool has_else = false;
         List<string> names = new List<string>();
@@ -3259,7 +3269,7 @@ void check_match(Checker c, Node s) {
         }
         List<string> missing = new List<string>();
         for (int m = 0; m < en.kids.len(); m += 1) {
-            if (!seen.has(en.kids[m].s)) { missing.push(en.kids[m].s); }
+            if (!seen.has(en.kids[m].s) && !(fn_value && en.kids[m].s == "Never$")) { missing.push(en.kids[m].s); }
         }
         if (missing.len() > 0 && !has_else) {
             error_at(c.ctx, s, "CWE-478", "match on " + mt.name + " does not handle " + join(missing, ", ") + "; add those cases or an else branch");
@@ -3283,7 +3293,8 @@ bool always_returns(Node s) {
     }
     if (s.k == N_WHILE && s.kids[0].k == N_BOOL && s.kids[0].n == 1) { return !breaks_out(s.kids[1]); }
     if (s.k == N_EXPR && s.kids[0].k == N_CALL && s.kids[0].s == "exit") { return true; }
-    if (s.k == N_MATCH && s.n == 1 && s.kids.len() > 1) {
+    // (A dispatcher for a function type with no closures has no cases: it stops with CWE-617.)
+    if (s.k == N_MATCH && s.n == 1 && (s.kids.len() > 1 || s.s == "apply$")) {
         for (int i = 1; i < s.kids.len(); i += 1) {
             Node cs = s.kids[i];
             if (!always_returns(cs.kids[cs.kids.len() - 1])) { return false; }
@@ -4741,7 +4752,11 @@ void emit_fn_types(Mono m) {
             }
         }
         m.out.push(en);
-        // R $apply$fn..(Fn f, P a0, ...) { match (f) { case Never$ { <self-call> } case Closure$N(c...) { $closure$N(c..., a...) } } }
+        // R $apply$fn..(Fn f, P a0, ...) { match (f) { case Closure$N(c...) { $closure$N(c..., a...) } ... } }
+        // The match is marked as the dispatcher's own (check_match refuses any other match on a
+        // function value) and has no case for Never$: no code can build that value, and if one
+        // ever arrived both backends stop with CWE-617 at the end of the match, at every
+        // optimisation level.
         Node ap = mk_node(N_FN, 0, 1);
         ap.s = "$apply" + name;
         Type rt = sig[sig.len() - 1];
@@ -4759,6 +4774,7 @@ void emit_fn_types(Mono m) {
         ap.n = sig.len();
         Node body = mk_node(N_BLOCK, 0, 1);
         Node mt = mk_node(N_MATCH, 0, 1);
+        mt.s = "apply$";
         Node fv = mk_node(N_VAR, 0, 1);
         fv.s = "f";
         mt.kids.push(fv);
@@ -4784,18 +4800,6 @@ void emit_fn_types(Mono m) {
             cs.kids.push(fn_arm(call, rt));
             mt.kids.push(cs);
         }
-        // Never$ is never built; its arm calls apply again so it needs no value of R.
-        Node ns = mk_node(N_CASE, 0, 1);
-        ns.s = "Never$";
-        Node self_call = mk_node(N_CALL, 0, 1);
-        self_call.s = ap.s;
-        for (int a3 = 0; a3 < sig.len(); a3 += 1) {
-            Node sv = mk_node(N_VAR, 0, 1);
-            sv.s = ap.kids[a3].s;
-            self_call.kids.push(sv);
-        }
-        ns.kids.push(fn_arm(self_call, rt));
-        mt.kids.push(ns);
         body.kids.push(mt);
         ap.kids.push(body);
         m.out.push(ap);

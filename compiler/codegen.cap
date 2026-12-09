@@ -773,6 +773,8 @@ void gen_stmt(Gen g, Node s) {
         emit(g, ctype(mt) + " " + mv + " = " + gen_expr(g, s.kids[0]) + ";");
         if (let en = g.c.enums.get(mt.name)) {
             bool first = true;
+            // No cases: the dispatcher of a function type that has no closures.
+            if (s.kids.len() == 1) { emit(g, "cap_unreachable(" + loc(s) + ");"); }
             for (int i = 1; i < s.kids.len(); i += 1) {
                 Node cs = s.kids[i];
                 Node body = cs.kids[cs.kids.len() - 1];
@@ -799,7 +801,7 @@ void gen_stmt(Gen g, Node s) {
                 first = false;
             }
             Node lastc = s.kids[s.kids.len() - 1];
-            if (lastc.n != 1) { emit(g, "else { cap_unreachable(" + loc(s) + "); }"); }
+            if (s.kids.len() > 1 && lastc.n != 1) { emit(g, "else { cap_unreachable(" + loc(s) + "); }"); }
         }
         g.ind -= 1;
         emit(g, "}");
