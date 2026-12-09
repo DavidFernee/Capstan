@@ -1525,6 +1525,11 @@ static CapStr *cap_escape_log(CapStr *t) {
     int64_t i = 0;
     while (i < t->len) {
         unsigned char c = s[i];
+        /* Every backslash is doubled, so the output has exactly two escapes, "\\" for a backslash
+           and "\xHH" for a byte, and no backslash outside them. Encoded pieces can therefore be
+           joined in any order and still read back to the joined input: no escape can form across
+           a boundary between two of them. */
+        if (c == '\\') { *w++ = '\\'; *w++ = '\\'; i++; continue; }
         if (c >= 32 && c < 127) { *w++ = (char)c; i++; continue; }
         uint32_t cp = 0;
         int len = c >= 0x80 ? cap_utf8_seq(s + i, t->len - i, &cp) : 0;
@@ -1593,7 +1598,7 @@ static CapStr *cap_taint_char(int64_t c, int64_t loc) {
 /* ------------------------------------------------------------------ */
 
 static void cap_sql_query(CapStr *tmpl, CapList *params) {
-    cap_out_text("[sql] "); cap_out_text(tmpl->data);
+    cap_out_text("[sql] "); cap_out_text(cap_escape_log(tmpl)->data);
     for (int64_t i = 0; i < params->len; i++) {
         cap_out_text(" $"); cap_out_int((long long)(i + 1)); cap_out_text("=");
         cap_out_text(cap_escape_log((CapStr *)params->items[i].p)->data);
@@ -1602,7 +1607,7 @@ static void cap_sql_query(CapStr *tmpl, CapList *params) {
 }
 
 static void cap_run(CapStr *prog, CapList *argv) {
-    cap_out_text("[run] "); cap_out_text(prog->data);
+    cap_out_text("[run] "); cap_out_text(cap_escape_log(prog)->data);
     for (int64_t i = 0; i < argv->len; i++) {
         cap_out_text(" argv["); cap_out_int((long long)(i + 1)); cap_out_text("]=");
         cap_out_text(cap_escape_log((CapStr *)argv->items[i].p)->data);
@@ -1730,7 +1735,7 @@ static bool cap_secret_eq(CapStr *a, CapStr *b) { return cap_ct_eq(a->data, a->l
 #define CAP_HOST_MAX_SHM           ((int64_t)1 << 30)
 
 enum { CAP_HK_DISPLAY = 1, CAP_HK_SHM_AUTH, CAP_HK_SHM, CAP_HK_CLOCK, CAP_HK_BOOT_CLOCK, CAP_HK_WALL_CLOCK, CAP_HK_DIR,
-       CAP_HK_DEADLINE, CAP_HK_TCP_AUTH, CAP_HK_TCP, CAP_HK_UDP_AUTH, CAP_HK_UDP };
+       CAP_HK_DEADLINE, CAP_HK_TCP_AUTH, CAP_HK_TCP, CAP_HK_UDP_AUTH, CAP_HK_UDP, CAP_HK_STDOUT };
 typedef struct CapHost {
     int kind;
     int fd;              /* -1 once closed; never exposed */
@@ -1863,6 +1868,26 @@ static CapHost *cap_host_wall_clock(void) {
 #else
     return NULL;
 #endif
+}
+
+/* StandardOutput: standard output as a data channel, on every platform. stdout_write() writes
+   its bytes as given and flushes, so a reader on a pipe sees each message when it is written;
+   it shares stdio's buffer with print(), so their output keeps its order. A failed write
+   poisons the handle. */
+static CapHost *cap_host_stdout(void) {
+    return cap_host_new(CAP_HK_STDOUT);
+}
+
+static int64_t cap_stdout_write(CapHost *h, CapStr *data) {
+    cap_host_kind(h, CAP_HK_STDOUT);
+    if (h->status) return h->status;
+    if (!data) cap_panic("null string passed to stdout_write", "CWE-476", 0);
+    size_t w = fwrite(data->data, 1, (size_t)data->len, stdout);
+    if (w != (size_t)data->len || fflush(stdout) != 0) {
+        h->status = CAP_HE_PLATFORM_FAILURE;
+        return h->status;
+    }
+    return 0;
 }
 
 static CapStr *cap_wall_clock_read(CapHost *h) {
