@@ -119,6 +119,33 @@ if errors != 30000 or warnings < 30000 or "30000 error(s); no code generated" no
 PYEOF
 )"; then ok "60,000 diagnostics printed with their excerpts within 20 s"; else bad "many diagnostics" "$out"; fi
 
+section "lexer: a long literal takes linear time"
+# String, interpolated-string and HTML literals of 2 MB, plain and made of escapes: the lexer
+# decodes whole runs between escapes and joins them once. Appending byte by byte took time
+# quadratic in the length (72 s for 800,000 bytes); each file must now check within 20 s (about
+# 0.1 s is usual). tests/accept/long_literals.cap checks that the decoded bytes are right.
+if out="$($PY - "$C" "$tmp/long_literal.cap" <<'PYEOF' 2>&1
+import subprocess, sys
+capstanc, path = sys.argv[1], sys.argv[2]
+n = 2 * 1024 * 1024
+cases = [
+    ("plain string", 'int main() { string s = "%s"; return s.len() - s.len(); }' % ("x" * n)),
+    ("string of escapes", 'int main() { string s = "%s"; return s.len() - s.len(); }' % ("\\n\\\\" * (n // 4))),
+    ("interpolated string", 'int main() { int k = 1; string s = $"%s{k}%s"; return s.len() - s.len(); }' % ("y" * (n // 2), "\\t" * (n // 4))),
+    ("HTML literal", 'int main() { Html h = html"<p>%s</p>"; return 0; }' % ("z\\\\" * (n // 3))),
+]
+for name, source in cases:
+    with open(path, "w") as fh:
+        fh.write(source + "\n")
+    try:
+        r = subprocess.run([capstanc, "check", path], capture_output=True, text=True, timeout=20)
+    except subprocess.TimeoutExpired:
+        sys.exit("%s of %d bytes: did not finish within 20 s" % (name, n))
+    if r.returncode != 0 or "error" in r.stdout + r.stderr:
+        sys.exit("%s: check failed: %s" % (name, (r.stdout + r.stderr)[:300]))
+PYEOF
+)"; then ok "2 MB string, escape, interpolated and HTML literals each checked within 20 s"; else bad "long literals" "$out"; fi
+
 # Numbering tables that two branches can both extend without a merge conflict: node and type kinds
 # in the compiler, and host handle kinds, which the C and native runtimes must number alike.
 if out="$($PY "$ROOT/tests/unit/const_tables.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "const tables" "$out"; fi
