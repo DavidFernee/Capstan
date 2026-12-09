@@ -257,6 +257,14 @@ program-declared budget (`rt.cap` lines 1893–1894 and 1971–1976).
 Three places where today's native runtime blurs the line are findings F06a–F06c. The launcher
 deadline is external and is not fuel (X04's last clause; `G1-WP3-I03-CONTRACT.md` §5.3).
 
+**Decided for F06a (Q5; David, 9 December 2026).** When the address space refuses the configured
+heap limit, a native runtime never reports the resulting shortage as the logical quota. If it
+continues with a smaller reservation, it records that less than the limit was reserved, and
+running out of that smaller heap stops with status 102 (`capstan: out of memory`), never with
+status 101 and the CWE-400 "memory limit exceeded" message. Status 101 with CWE-400 is reported
+only when the configured limit itself was reserved and reached. `main` at `042a197b` does not yet
+do this; pull request #1019 (`lane/runtime/hardening`, commit `fa55223d`) implements it.
+
 ### 4.6 A retained aggregate reference across a right-hand side (X05)
 
 For an assignment `target = rhs` or `target op= rhs` whose target is `a[i]` or `a.f`:
@@ -481,7 +489,7 @@ Each vector is **existing** (file and line of the test) or **missing** (a G2 tas
 | G11 | native: each injected collector fault stops with status 101 | existing: `tests/native/checked_collector.py` |
 | G12 | native: about 1 GiB of garbage within a 16 MiB heap; a large late block near the limit | existing: `tests/run.sh` 1497–1503 |
 | M12 | native: the host refuses memory at start-up: status 102, and never the CWE-400 message | missing |
-| M13 | native: the address space refuses the full reservation; the effective limit and the status then reported (F06a) | missing |
+| M13 | native: the address space refuses the full reservation; the effective limit and the status then reported (F06a): status 102, never the CWE-400 message (Q5, decided) | missing on `main`; added by #1019 (`tests/native/heap_limits.cap`, `heap_limits_idle.cap` and their stanza in `tests/run.sh`), not run for this package |
 | M14 | native: a freed block's payload is zero before reuse, observed | missing as a direct observation (G09 relies on the quarantine pattern) |
 | M15 | root-chain cycle and invalid safepoint map rejected before sweep, on the native runtime | missing (the frame walk checks only that frames ascend, `rt.cap` line 897) |
 | M16 | metadata exhaustion before publication | missing: the native runtime reserves its metadata at start-up and has no such state |
@@ -542,7 +550,7 @@ models are executable Capstan with tests, and `NATIVE-CAPSTAN-GC.md` §14 lists 
 | F03 | "stale generations fail closed" | true, but which name is reported after a close depends on slot reuse: a region-level use of a closed identity is `region_closed` until the slot is reused, then `stale_region_capability` (`ccam_mem_find` finds closed slots, lines 89–94, 216–218). A view on a closed region is always `stale_region_capability`, because close sets the generation to 0 (region model test 294–295) | deterministic, so §4.2 keeps it; M06 pins it; Q4 asks whether one name is wanted |
 | F04 | "reject reset before mutation at generation ceiling; retire exhausted slots, reserve cleanup ability" | R: reset is rejected atomically and close still works, but the trap is the general `scratch_arithmetic_overflow` and nothing is retired (a closed slot is reused under a new identity). Retirement exists only in the G model | §4.3 states each profile as it is; Q3 |
 | F05 | "specify reset zero-initialization before exposing new reservations, including bool canonicality" | implemented in the store model (line 450) and tested on the bytes; the single-region model has no bytes | §4.4; M05 |
-| F06a | "do not identify arbitrary host OOM with deterministic quota exhaustion" | at start-up the native runtime reserves the heap limit and, **if the address space refuses, halves it** down to 64 MiB (`compiler/native.cap` 3618–3634). The program then runs under a smaller limit than configured and, on reaching it, stops with status 101 and the CWE-400 "memory limit exceeded" message. A physical condition is reported as the logical quota | recorded, not changed. Under I04-PA this path does not conform; M13; G2 task; Q5 |
+| F06a | "do not identify arbitrary host OOM with deterministic quota exhaustion" | at start-up the native runtime reserves the heap limit and, **if the address space refuses, halves it** down to 64 MiB (`compiler/native.cap` 3618–3634). The program then runs under a smaller limit than configured and, on reaching it, stops with status 101 and the CWE-400 "memory limit exceeded" message. A physical condition is reported as the logical quota | recorded, not changed by this package. Under I04-PA this path does not conform; M13. **Decided (Q5; David, 9 December 2026):** a physical cause is not reported as quota; the stop is status 102 (§4.5). Implemented by #1019, not yet on `main` |
 | F06b | as above | the heap is mapped `MAP_NORESERVE` (`compiler/native.cap` 3429). After start-up a host that cannot back a page ends the process by a signal, not by status 102 | recorded. I03 already reports a signal as `NoResult`. Status 102 covers start-up only |
 | F06c | as above | while the collector flag is set (start-up, and while the limit's own message is built) a bump that does not fit calls `rt_oom`, status 102 (`rt.cap` 771–774). Exhausting the fixed 1 MiB start-up heap, which is a logical bound, is thus reported as out of memory | recorded; G2 task |
 | F06d | "allocation failure at each preflight" | only the R store model has an admission oracle. A has none; the G models have none | M11; G2 task |
@@ -567,7 +575,8 @@ behaviour. The missing vectors of §9 are G2 tasks. No behaviour was changed.
 
 ## 13. Open questions and acknowledgements required to freeze
 
-Questions for David. None is decided here:
+Questions for David. Q5 was decided on 9 December 2026 and is recorded below; no other question
+is decided here:
 
 - **Q1. Scope of the freeze for I04-R (F07).** Is it acceptable to freeze state, fault order,
   ceilings and zeroing at v0.1.0 while the instruction schema (opcodes, the envelope, and whether
@@ -583,6 +592,11 @@ Questions for David. None is decided here:
   the address space refuses, and then reports the logical-quota message, mixes the two causes.
   Should the native runtime stop with status 102 in that case, or record the lowered limit? This
   would change behaviour and is not part of this package.
+  **Decided by David, 9 December 2026 (decision I04-5, under D-G1-3):** a physical cause is not
+  reported as quota. A native runtime whose address space refused the configured limit stops
+  with status 102 (`capstan: out of memory`) when the memory it could reserve runs out, and never
+  with the logical-quota message. The requirement is §4.5; the implementation is pull request
+  #1019 (commit `fa55223d`), which is not yet on `main`. This contract changes no code.
 - **Q6. Handles in the native collector (F08).** Is the generation-tagged handle the contract for
   I04-G, with the address-based runtime a non-conforming implementation until it changes, or is
   I04-G v0.1.0 the address-based runtime, with the handle model a later version?
@@ -602,7 +616,7 @@ Questions for David. None is decided here:
 | Consumer: Native | to be named (Q9) | pending |
 | Consumer: Formal | to be named (Q9) | pending |
 | Independent review | the reviewer agent | pending |
-| Programme authority | David | D-G1-3 taken, 6 December 2026; Q1–Q9 open; freeze pending |
+| Programme authority | David | D-G1-3 taken, 6 December 2026; Q5 decided, 9 December 2026; Q1–Q4 and Q6–Q9 open; freeze pending |
 
 No acknowledgement is recorded by this package. Its author prepared the contract and is not
 recorded as acknowledging for any role. The separate producer and consumer sessions that were to
