@@ -146,11 +146,13 @@ input for both compilers, identical output):
 | of which after checking (`build` minus `check`, 2,321 M in both) | 5,482 M | 4,652 M | -15.1% |
 | bytes allocated, native compiler (`CAPSTAN_GC_STATS`) | 944 MB | 815 MB | -13.7% |
 | peak heap, native compiler under `CAPSTAN_MAX_HEAP=64M` (N5) | 57.8 MB | 51.2 MB | -11.4% |
-| user CPU time, median of 7, twice (aarch64 VM on the MacBook) | 0.58 s (0.57 to 0.61) | 0.50 s (0.49 to 0.52, one run 0.69) | -14% |
+| user CPU time, medians of two rounds of 7 (aarch64 VM on the MacBook, shared with other agents) | 0.59 s and 0.69 s (0.59 to 0.73) | 0.55 s and 0.55 s (0.54 to 0.87) | -7% to -20% |
+| maximum resident set, same runs (C runtime) | 69.0 MB | 63.7 MB | -7.7% |
 
 The constructors add work (a pass over each name and literal, and one more allocation for a
 field access or a string literal than the plain join it replaces); the saving in `emit()` is
-larger. The CPU-time row was taken before the chunking was added; the other rows after.
+larger. The CPU times are noisy, because the machine is shared; the instruction count is the
+steadier figure.
 
 ## 5. Evidence
 
