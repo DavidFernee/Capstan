@@ -905,7 +905,14 @@ void rt_trace(int block, int stack) {
             int off = 16 + 8 * j;
             if (kind == RT_KIND_FIXED) {
                 // rt_table(desc) passed, so the aligned words above desc are in the
-                // compiler's tables as rt_table would require of them.
+                // compiler's tables as rt_table would require of them: it bounds a table
+                // address from below only, and desc + 16 + 8 * j cannot wrap to a lower
+                // one, because the addition is checked (an overflow stops the program).
+                // The count n comes from the same descriptor, and is not bounded here
+                // by the block's size: each offset read is checked against the block
+                // just below, as before, and a check of n for every block traced cost
+                // 0.9% of the instructions of a compilation (1.7% of a run that only
+                // collects).
                 off = 16 + 8 * rt_peek(desc + 16 + 8 * j);
                 if (off < 16 || off > size - 8) { rt_mem_fault("a reference field outside its block", "CWE-125"); }
             }
