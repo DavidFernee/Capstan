@@ -309,7 +309,7 @@ test "a proof file that states another derivable theorem is accepted by the chec
                 string term = "";
                 int stated = 0;
                 for (int i = 0; i < lines.len(); i += 1) {
-                    List<string> w = fields(lines[i]);
+                    List<string> w = replay_fields(lines[i]);
                     if (w.len() == 6 && w[0] == "S" && w[2] == "6") {
                         step = w[1];
                         term = w[5];
@@ -344,9 +344,10 @@ test "a proof file that states another derivable theorem is accepted by the chec
     } else { assert(false); }
 }
 
-// Nothing the checker has not checked compares equal, and a theorem the checker can derive but
-// cannot write (here a bound variable whose type is not its binder's, which no kernel term has)
-// compares equal to nothing.
+// Nothing the checker has not checked compares equal. A term with a bound variable whose type is
+// not its binder's, which no kernel term has, used to be accepted by the checker (REFL of it
+// replayed "ok") and only could not be written out; the checker now refuses the abstraction
+// itself, where it is read, so nothing is derived from it and nothing is recorded.
 test "no statement, or one that cannot be written, equals no theorem's" {
     Replay st = replay_new();
     assert(replay_statement(st, "th") == "");
@@ -378,7 +379,7 @@ test "no statement, or one that cannot be written, equals no theorem's" {
     l.push("F 1");
     l.push("C 5");
     Replay st3 = replay_new();
-    assert(replay_cert(st3, l, "odd") == "ok");
+    assert(replay_cert(st3, l, "odd") == "line 4: ill-formed or ill-typed node");
     assert(replay_statement(st3, "odd") == "");
     // the control: with b0 of the binder's type the same file is written out
     List<string> g = new List<string>();
@@ -408,7 +409,7 @@ test "checkpoint seals a theorem only as itself" {
         assert(checkpoint(c, th, "p_refl") == "ok");
         assert(sealed(th));
         assert(replayed(c, th));
-        assert(replay_statement(c.rp, "p_refl") == thm_statement(th));
+        assert(replay_statement(checkpoint_replay(c), "p_refl") == thm_statement(th));
     } else { assert(false); }
     // a theorem sealed by hand under a name the checker holds for another theorem, or does not
     // hold: its record says it was checked, the comparison says it was not
@@ -431,24 +432,24 @@ test "checkpoint seals a theorem only as itself" {
     // and checkpoint refuses to seal the theorem it was asked about
     if (let tu = hol_refl(hol_mk_var("u", bb))) {
         if (let tv = hol_refl(hol_mk_var("v", bb))) {
-            int before = c.certs;
-            string r = checkpoint_written(c, tu, "u_refl", serialise_full(tv, c.base));
+            int before = checkpoint_certs(c);
+            string r = checkpoint_written(c, tu, "u_refl", serialise_full(tv, checkpoint_base(c)));
             assert(r == "the checker accepted the proof written, but the theorem it derived is not this theorem's statement");
             assert(!sealed(tu) && !sealed(tv));
             assert(!replayed(c, tu));
-            assert(c.certs == before);
+            assert(checkpoint_certs(c) == before);
             // what the checker holds under that name is the theorem it derived, not the one asked about
-            assert(replay_statement(c.rp, "u_refl") == thm_statement(tv));
+            assert(replay_statement(checkpoint_replay(c), "u_refl") == thm_statement(tv));
             // the control: the same call with the theorem's own proof seals it
-            assert(checkpoint_written(c, tv, "v_refl", serialise_full(tv, c.base)) == "ok");
+            assert(checkpoint_written(c, tv, "v_refl", serialise_full(tv, checkpoint_base(c))) == "ok");
             assert(sealed(tv) && replayed(c, tv));
-            assert(c.certs == before + 1);
+            assert(checkpoint_certs(c) == before + 1);
         } else { assert(false); }
     } else { assert(false); }
     // a type definition's theorem is not sealed, so it is compared directly
     if (let th = named(7, "rp")) {
         Replay st = replay_new();
-        assert(replay_cert(st, serialise(th, c.base), "td") == "ok");
+        assert(replay_cert(st, serialise(th, checkpoint_base(c)), "td") == "ok");
         assert(replay_statement(st, "td") == thm_statement(th));
     } else { assert(false); }
 }

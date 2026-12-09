@@ -17,7 +17,10 @@ import "serialise.cap";
 import "replay.cap";
 import "thm_stmt.cap";
 
-export struct Checkpoint {
+// Opaque: another file reads a Checkpoint through the functions below and cannot replace its
+// checker or change its counts. The one thing it can set is the mark base (checkpoint_set_base),
+// which only the untrusted serialiser reads.
+export opaque struct Checkpoint {
     Replay rp;
     // the next serialisation's mark base: above every mark an earlier one used
     int base;
@@ -29,6 +32,33 @@ export struct Checkpoint {
     int kept;
     // theorems the checker rejected, with its reasons
     List<string> failures;
+}
+
+// The checker a Checkpoint holds, to give it further lines (replay_cert) or to ask it for a
+// statement it has checked (replay_statement).
+export Replay checkpoint_replay(Checkpoint c) { return c.rp; }
+
+// The next serialisation's mark base, and setting it for a caller that serialises for itself:
+// it must exceed every mark an earlier serialisation used. A wrong base can only spoil what the
+// serialiser writes, which the checker then rejects or the comparison of statements catches.
+export int checkpoint_base(Checkpoint c) { return c.base; }
+
+export void checkpoint_set_base(Checkpoint c, int base) { c.base = base; }
+
+export int checkpoint_certs(Checkpoint c) { return c.certs; }
+
+export int checkpoint_lines(Checkpoint c) { return c.lines; }
+
+export int checkpoint_steps(Checkpoint c) { return c.steps; }
+
+export int checkpoint_kept(Checkpoint c) { return c.kept; }
+
+// How many theorems the checker rejected (seal_thm), and the i-th's name and reason.
+export int checkpoint_failure_count(Checkpoint c) { return c.failures.len(); }
+
+export string checkpoint_failure(Checkpoint c, int i) {
+    if (i < 0 || i >= c.failures.len()) { return ""; }
+    return c.failures[i];
 }
 
 export Checkpoint checkpoint_new() { return new Checkpoint{rp: replay_new(), base: 0, certs: 0, lines: 0, steps: 0, kept: 0, failures: new List<string>()}; }

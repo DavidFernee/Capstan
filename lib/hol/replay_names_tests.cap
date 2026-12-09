@@ -109,13 +109,14 @@ List<string> good_names() {
 
 bool starts(string s, string prefix) { return s.len() >= prefix.len() && s.slice(0, prefix.len()) == prefix; }
 
-// Whether s is a refusal: it says why, holds one "!" line and otherwise only empty lines, keeps
-// no step, and the checker rejects it.
+// Whether s is a refusal: it says why, holds one "!" line with the reason and otherwise only bare
+// "!" lines (the list keeps its length; it held empty lines until the checker began to reject
+// them), keeps no step, and the checker rejects it.
 bool is_refusal(Ser s) {
     if (s.refused.len() == 0 || s.out.len() == 0 || s.recs.len() != 0 || s.root != 0) { return false; }
     if (!starts(s.out[0], "! refused: ")) { return false; }
     for (int i = 1; i < s.out.len(); i += 1) {
-        if (s.out[i].len() != 0) { return false; }
+        if (s.out[i] != "!") { return false; }
     }
     return starts(replay_check(s.out), "line 1: ! refused: ");
 }
@@ -254,23 +255,23 @@ test "a certificate name the format cannot carry is refused, and nothing is seal
             assert(!sealed(th));
         } else { assert(false); }
     }
-    assert(c.certs == 0 && c.lines == 0 && c.base == 0);
+    assert(checkpoint_certs(c) == 0 && checkpoint_lines(c) == 0 && checkpoint_base(c) == 0);
     // an ordinary name is checked and sealed, and used through its certificate
     if (let th = hol_refl(hol_mk_var("p", bb))) {
         assert(checkpoint(c, th, "p_refl") == "ok");
         assert(sealed(th));
-        List<string> lines = serialise(th, c.base);
-        c.base = c.base + lines.len() + 1;
-        assert(replay_cert(c.rp, lines, "") == "ok");
+        List<string> lines = serialise(th, checkpoint_base(c));
+        checkpoint_set_base(c, checkpoint_base(c) + lines.len() + 1);
+        assert(replay_cert(checkpoint_replay(c), lines, "") == "ok");
         assert(replay_check(lines) != "ok");
     } else { assert(false); }
     // a record sealed directly under such a name is refused when it is written
     if (let th = hol_refl(hol_mk_var("q", bb))) {
         hol_seal(th, " p_refl");
-        Ser s = serialise_full(th, c.base);
+        Ser s = serialise_full(th, checkpoint_base(c));
         assert(is_refusal(s));
         assert(s.refused == "the certificate name [ p_refl]");
-        assert(replay_cert(c.rp, s.out, "") != "ok");
+        assert(replay_cert(checkpoint_replay(c), s.out, "") != "ok");
     } else { assert(false); }
 }
 
@@ -301,9 +302,11 @@ List<string> with_line(List<string> lines, int k, string s) {
     return out;
 }
 
-// The negative control: the hand-written proof is accepted as it stands, with empty lines among
-// its lines (a refused proof's placeholders), and with bytes from 128 up in a name.
-test "the checker accepts a hand-written proof in the strict shape" {
+// The negative control: the hand-written proof is accepted as it stands, and with bytes from 128
+// up in a name. An empty line among its lines is rejected like any other line that is not in the
+// format (until the change that made terms closed it was skipped, because a refused proof kept
+// its length with empty lines; the serialiser now pads with "!" lines, so no proof has one).
+test "the checker accepts a hand-written proof in the strict shape, and rejects an empty line" {
     List<string> good = hand_proof();
     assert(replay_check(good) == "ok");
     List<string> gaps = new List<string>();
@@ -312,7 +315,11 @@ test "the checker accepts a hand-written proof in the strict shape" {
         gaps.push(good[i]);
         gaps.push("");
     }
-    assert(replay_check(gaps) == "ok");
+    assert(replay_check(gaps) == "line 1: an empty line");
+    for (int k = 0; k < good.len(); k += 1) { assert(replay_check(with_line(good, k, "")) == "line " + int_to_str(k + 1) + ": an empty line"); }
+    List<string> tail = hand_proof();
+    tail.push("");
+    assert(replay_check(tail) == "line 7: an empty line");
     assert(replay_check(with_line(good, 1, "M 1 v " + char_str(128) + "x" + char_str(255) + " 1")) == "ok");
     assert(replay_check(with_line(good, 1, "M 1 v !~ 1")) == "ok");
 }
@@ -395,4 +402,42 @@ test "the checker itself rejects the line that was read back as another name" {
     assert(replay_check(with_line(l, 4, "M 2 v x  1")) == "line 5: two spaces together in a line");
     assert(replay_check(with_line(l, 4, " M 2 v x' 1")) == "line 5: a line begins with a space");
     assert(replay_check(with_line(l, 4, "M 2 v x' 1 ")) == "line 5: a line ends with a space");
+}
+
+// One type, two pairs of constants. The kernel identifies a defined type by its name and
+// predicate, so defining `t` twice from one witness with other names for the constants gives one
+// type with four constants, and `ab (rp2 a)` is a term. The checker and the written statement take
+// a type with its constants, so they cannot hold it. This is a false rejection, and it is made in
+// words by the serialiser rather than as an ill-formed node by the checker.
+test "a type defined twice with different constants is refused in words" {
+    if (let w = witness()) {
+        if (let d1 = hol_new_type_definition("twice", "ab", "rp", w)) {
+            if (let d2 = hol_new_type_definition("twice", "ab2", "rp2", w)) {
+                // the control: a theorem of the first definition alone is written and replays
+                Ser s1 = serialise_full(d1.abs_rep, 0);
+                assert(s1.refused.len() == 0);
+                assert(replay_check(s1.out) == "ok");
+                if (let e1 = hol_dest_eq(hol_concl(d1.abs_rep))) {
+                    if (let e2 = hol_dest_eq(hol_concl(d2.abs_rep))) {
+                        // e1.var is ab (rp a), e2.var is ab2 (rp2 a): the kernel lets ab take rp2 a
+                        if (let mixed = hol_mk_comb(tm(hol_rator(e1.var)), tm(hol_rand(e2.var)))) {
+                            if (let th = hol_refl(mixed)) {
+                                Ser s = serialise_full(th, 1000);
+                                assert(s.refused == "the defined type twice is defined twice with different constants");
+                                assert(is_refusal(s));
+                                string want = "! refused: the type twice is defined more than once with the same predicate and different abstraction and representation constants (";
+                                assert(starts(s.out[0], want));
+                                assert(starts(replay_check(s.out), "line 1: " + want));
+                                Checkpoint c = checkpoint_new();
+                                checkpoint_set_base(c, 2000 + s.out.len());
+                                assert(starts(checkpoint(c, th, "mixed"), "line 1: " + want));
+                                assert(!sealed(th));
+                                assert(checkpoint_certs(c) == 0);
+                            } else { assert(false); }
+                        } else { assert(false); }
+                    } else { assert(false); }
+                } else { assert(false); }
+            } else { assert(false); }
+        } else { assert(false); }
+    } else { assert(false); }
 }

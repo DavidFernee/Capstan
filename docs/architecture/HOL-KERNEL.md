@@ -150,7 +150,8 @@ if it reads back as itself: not empty, and with no space, control byte (0 to 31,
 newline or carriage return) or DEL (127). Bytes from 128 up are written as they are; the checker
 compares names byte for byte. For any other name, of a variable, bound variable, type variable,
 constant, type, instantiated type variable or certificate, it refuses the whole proof: the output
-is one `!` line naming the name, which the checker rejects, and `checkpoint` refuses such a
+is one `!` line naming the name, which the checker rejects (the list keeps its length with bare `!`
+lines, because callers advance the mark base by it), and `checkpoint` refuses such a
 certificate name before writing anything. Until 9 December 2026 it wrote every name as it was.
 Most such names made the checker reject the file, but a name with a space at either end was read
 back without it: the kernel's variables ` x` and `x` are different, the checker read both as `x`,
@@ -163,9 +164,14 @@ of every kind as the control.
 **The checker's own reading of a line.** The serialiser's refusal is no longer what this rests on.
 The checker rejects any line that is not its fields joined by single spaces: one that begins or
 ends with a space, has two spaces together, or holds a control byte (0 to 31) or DEL (127)
-anywhere. An empty line is still skipped (a refused proof keeps its length with them), and a line
-whose first field is `!` is still rejected with its own text. The check is made once, where each
-line is first read (`line_shape` in `replay_lines`); `fields()` is unchanged. So the reading is
+anywhere. An empty line is rejected too (it was skipped until the change described under "Closed
+terms" below, because a refused proof kept its length with empty lines; the serialiser now pads
+with `!` lines), and a line whose first field is `!` is rejected with its own text as the reason,
+made printable: a backslash doubled, and every byte outside 32 to 126 written as `\x` and two hex
+digits, so a control byte in a forged file does not reach whoever prints the reason. A number is
+read in one way: digits only, with no leading zero (`S 01 1 0 0 2` was read as step 1). The check
+of the line is made once, where each line is first read (`line_shape` in `replay_lines`);
+`fields()` is unchanged. So the reading is
 one to one: a line the checker reads has at least one field, every field is non-empty and holds
 only bytes 33 to 126 and 128 to 255, and the line is exactly those fields joined by single spaces.
 Two different lines therefore never give the same fields, the same fields never come from two
@@ -174,7 +180,118 @@ The file of the example above holds the line `M 2 v  x 1`, and the checker now r
 given lines written by hand that no serialiser has seen (the same test file, with a hand-written
 proof in the strict shape as the control). What this does not change: the statement the checker
 compares the final theorem with is still the one the file states, and it is the serialiser that
-writes it from the kernel's theorem. The next section is about that.
+writes it from the kernel's theorem. The section after the next is about that.
+
+### Closed terms, one node per structure, and state no other file can change
+
+An independent review on 9 December 2026 found three ways in which the checker was not what this
+page said. All three were in `main`. None needed a kernel bug: each made the checker, alone, accept
+or hold something it had not derived. They are fixed in `lib/hol/replay.cap`; the kernel is
+unchanged. `lib/hol/replay_forge_tests.cap` has each as a hand-written file that is now rejected,
+beside a control that differs in the one thing at fault and is accepted.
+
+**Closed terms.** The checker never required a term to be closed. A file builds terms bottom-up,
+so a bound variable (`M id b INDEX TYPE`) is a node before its binder is, with any index and any
+type; only ETA, definition bodies and type predicates looked for a loose one. INST therefore took
+a loose bound variable as the replacement for a variable, substitution put it under binders
+without shifting, and those binders captured it. A 40-line file used this to prove `|- q` for a
+free boolean `q`: from `|- (\y. (\z. v) c) = (\y. v)`, replacing `v` by `b 0` gave
+`|- (\y. (\z. b0) c) = (\y. b0)`, in which the left `b0` belongs to `\z` and the right one to
+`\y`, that is `(\y. c) = (\y. y)`. A second form of the same gap: a bound variable could have a
+type other than its binder's, and REFL of such a term replayed.
+
+What the checker does now:
+
+- Every term node carries the set of its loose bound variables, each as an index and a type. The
+  set is computed once, when the node is made, in the one function that makes nodes (`mk_tm`): a
+  bound variable's set is itself; a combination's is the union of its parts'; an abstraction with
+  binder type `B` is refused unless every pair of its body's set with index 0 has type `B`, and
+  its set is the rest, each index one less. A variable or a constant has the empty set. `mk_tm`
+  also refuses a combination whose type is not its function's range at an argument of the
+  function's domain type, and an abstraction whose type is not its binder's type to its body's.
+  Since substitution, instantiation, beta-reduction, abstraction and copying between tables all
+  make their nodes through `mk_tm`, the set is right for every node however it came to be, and
+  **in every node, every bound variable whose binder is inside the node has that binder's type.**
+- A term is *closed* when its set is empty. A node with a loose bound variable may exist, as a
+  part of a larger term, and that is all it can be: `file_closed` is how a term from the file
+  enters anything but a larger term, and it gives nothing for a term that is not closed. It is
+  used for the argument of REFL (rule 1), BETA (5), ASSUME (6) and ETA (14), the variable of ABS
+  (4), both the variables and the replacements of INST (10), and the `C` and `H` lines; a
+  definition body (`D`) is refused unless closed. The other rules take no term from the file:
+  TRANS, MK_COMB, EQ_MP and DEDUCT (2, 3, 7, 8) use their premises only, INST_TYPE (9) takes types,
+  rules 11 to 13 use an entry's body or predicate, 15 builds the axiom itself, and 16 copies a
+  statement the checker already holds.
+- Every theorem is checked as it is derived (`thm_bad`, called in `replay_lines` on the result of
+  every step, which includes a statement brought in by name, and in `keep_thm` on every statement
+  kept): its conclusion and each hypothesis must be a closed term of type `bool`, or the step is
+  rejected. This does not rest on the rules being right.
+
+**The invariant, and why it holds.** *Every term in a theorem, a definition entry or a type entry
+that the checker holds is closed, and each of its bound variables has its binder's type.* The
+second half follows from the first and the property of nodes above. For the first half, theorems
+are covered directly by `thm_bad`. That check would be a way to reject right proofs if the rules
+did not preserve closedness, so here is the argument that they do, rule by rule, assuming the
+premises closed: REFL, ASSUME, BETA and ETA start from a closed file term; BETA replaces index 0
+of the body of `(\x:B. b) a` by `a`, where `a` is closed (it is a part of a combination that is
+closed, and a combination's set is the union of its parts') and of type `B` (the combination is
+typed), and the body's only loose index is 0, at type `B`, so the result is closed and typed; ETA
+builds `\x. t x` from a closed `t`. TRANS, MK_COMB, EQ_MP and DEDUCT build equations from the
+sides of closed equations. ABS replaces a variable by index 0 in closed terms and puts the binder
+on. INST_TYPE changes types only, in a bound variable and its binder alike. INST replaces
+variables by closed terms, so nothing can be captured. A definition's theorem is its closed body;
+a type definition's are built from its predicate, which is a part of the conclusion of a theorem
+(closed) and is checked again; the axioms are built from variables. A statement copied from the
+checker that keeps them is rebuilt node by node through `mk_tm` and checked again.
+
+**One node per structure.** Equality of types and terms is equality of node numbers, so two
+different structures must never share a node. A node is found by a text key, and the key of a type
+was `kind|name|entry|arguments` with the name as written and no count of arguments. A name may
+hold `|`, so `(ind, X)a` of type entry 1 and `(X)a|1` of entry 2 both had the key `4|a|1|2|X` and
+were one node: the representation function of entry 1 could be applied to a value of the other
+type. That was enough for a proof of `|- q` with no loose bound variable in it (110 lines, in the
+tests): one type defined by a predicate true of every boolean, the other by a predicate true of
+one value, and the shared node in one-to-one correspondence with both. (The sentence further down this page that the checker's nodes "are equal exactly when they
+have the same kind, name, type, parts and entry" was therefore not true of types.) The keys are
+now one to one:
+
+| table | key | why two structures never share it |
+|---|---|---|
+| types (`mk_ty`) | kind, entry, number of arguments, each argument, then the name's length, `:` and the name, with `\|` between | the numbers are digits, so the first three are read up to their bars; the third says how many arguments follow; the name is the rest after its length |
+| terms (`mk_tm`) | kind, type, index, the two parts, entry and binder type, then the name's length, `:` and the name | seven numbers, then the name as the rest. (The old key, with the name second, was already one to one because exactly six numbers followed it; it is written like the types' so one argument covers both) |
+| sets of loose bound variables | each number followed by a comma | a list of numbers |
+| certificates | the name itself | the whole key is the name |
+| memo tables inside one operation | a node number, or `number:depth`, or `y`/`m`/`d` and a number | one or two numbers with a fixed separator or prefix |
+
+Definition and type entries are not found by a key: a file's entry is the checker's entry when
+their names and body (or names and predicate) are equal, compared field by field.
+
+**State no other file can change.** `Replay`, the checker's state, and the theorems, entries and
+nodes in it were ordinary exported structs, so any file that imported the checker could write to
+them: after replaying `p |- p`, `st.cert_thms[0].hyps = new List<int>()` made it `|- p`, and a
+later proof citing that certificate replayed. They are now `opaque` (docs/SPEC.md: only code in
+the defining file can read, write or initialise an opaque struct's fields, or construct one), as
+the kernel's `Thm` is, and so is `Checkpoint` in `lib/hol/checkpoint.cap`. What another file can
+do with a checker is what `replay.cap` exports: `replay_new`, `replay_check`, `replay_cert`,
+`replay_cert_keep`, `replay_statement`, and `replay_fields`, which splits a line and touches no
+checker. The rule function, the node constructors and the rest, which were exported for tests
+that no longer use them, are private. `Checkpoint` is read through `checkpoint_replay`,
+`checkpoint_base`, `checkpoint_certs`, `checkpoint_lines`, `checkpoint_steps`, `checkpoint_kept`,
+`checkpoint_failure_count` and `checkpoint_failure`; the one thing a caller can set is the mark
+base (`checkpoint_set_base`), which only the untrusted serialiser reads. `tests/run.sh` checks
+that reaching into any of these from another file, building a theorem, or calling a rule or a
+node constructor is refused with CAP-PRIVATE, that every exported function of `replay.cap` is a
+`replay_` function, and that neither file has a struct that is not opaque. A file that imports
+the checker can still give it any lines and any names: what it cannot do is make it hold a
+statement it did not derive.
+
+**A type defined twice with different constants.** The kernel identifies a defined type by its
+name and predicate. The checker, the proof format and the written statement (below) identify it
+by its name, predicate and the names of its abstraction and representation constants. So if one
+type is defined twice from the same witness with different constant names, the kernel has one
+type with four constants and the checker cannot hold that. This is a false rejection only, and
+the kernel is left as it is. The serialiser now refuses such a proof in words (a `!` line naming
+the type and the constants) where it used to write the second pair with the first pair's entry,
+which the checker rejected as an ill-formed node. No library defines a type twice.
 
 ### The theorem replay accepts is the kernel's theorem
 
@@ -234,7 +351,8 @@ own and then has a fixed number of parts, or says how many; a name says how long
 byte in a name (after the two changes above a name can hold any byte from 33 up but 127) can be
 taken for anything else. A written term can therefore be read back in one way only. And each
 node is written with everything that distinguishes it from another node. For the checker's
-nodes, which are equal exactly when they have the same kind, name, type, parts and entry: a
+nodes, which are equal exactly when they have the same kind, name, type, parts and entry (for
+types this was not so until the lookup keys were made one to one, see above): a
 variable has its name and type; a bound variable its index and type; a primitive constant its
 name and type; a defined constant its type and its entry's name and body; an abstraction or
 representation constant its name and type, in which its type entry is written; a defined type its
@@ -242,9 +360,10 @@ entry's names and predicate and its arguments. A combination's or an abstraction
 not written, so `replay_statement` checks it instead: it gives nothing (`""`) for a combination
 whose type is not its function's range at that argument, an abstraction whose type is not its
 binder's type to its body's, a bound variable with no binder or whose type is not its binder's,
-or a constant that does not fit its entry. The checker accepts a few such terms in a file (a
-bound variable may be given any type: found while writing this); the kernel has none, and such a
-statement is now equal to no theorem's. `thm_statement` never gives `""`: when it cannot write a
+or a constant that does not fit its entry. When this was written the checker accepted a few such
+terms in a file (a bound variable could be given any type); it now refuses them where they are
+read (see "Closed terms" above), so these refusals are a second check that is not expected to
+fire. The kernel has no such term. `thm_statement` never gives `""`: when it cannot write a
 statement (an unknown primitive type; a defined type with logging off, since the kernel keeps
 the constants' names only on the type's definition theorem, which exists only then) it gives `!`
 and the reason, which equals nothing the checker writes.

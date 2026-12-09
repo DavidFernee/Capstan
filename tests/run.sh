@@ -1375,6 +1375,39 @@ if grep -q '^const bool K_LOG = true;' "$tmp/hollog/kernel.cap"; then
     ok "independent replay: checked subtraction stated with true integers (and through it checked addition) re-derived by the separate checker"
   else bad "HOL replay (checked arithmetic)" "$(grep -E 'FAIL|error|Killed' <<<"$out" | head -5)"; fi
 fi
+# Forged proofs, written by hand and given to the checker alone (no kernel, no logging): a term with
+# a loose bound variable used as a term (a 40-line file proved |- q before this was refused), a
+# bound variable of another type than its binder's, two defined types whose names and arguments
+# spelt one lookup key, numbers with leading zeros, empty lines, and a refusal line with control
+# bytes. Each has a control that differs in the one thing at fault and is accepted.
+if out="$("$ROOT/bin/capstan" test "$ROOT/lib/hol/replay_forge_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
+  ok "independent replay: forged proofs are rejected (terms must be closed, bound variables have their binder's type, different types are different nodes): $(tail -1 <<<"$out")"
+else bad "HOL replay (forged proofs)" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
+# What the checker holds can be changed only by the checker: code outside lib/hol/replay.cap cannot
+# read, build or change a theorem, an entry or a node in it, nor call its rules, and code outside
+# lib/hol/checkpoint.cap cannot replace a Checkpoint's checker. (Dropping the hypothesis of a
+# checked `p |- p` this way gave `|- p` to every later proof that cited it.)
+mkdir -p "$tmp/holrp"; cp "$ROOT/lib/hol/"*.cap "$tmp/holrp/"
+rp_pre='import "replay.cap";\nint main() {\n    Replay st = replay_new();\n    List<string> g = new List<string>();\n    g.push("T 1 B bool"); g.push("M 1 v p 1"); g.push("S 1 6 0 0 1"); g.push("F 1"); g.push("C 1"); g.push("H 1");\n    println(replay_cert(st, g, "assume_p"));\n'
+printf "$rp_pre"'    st.cert_thms[0].hyps = new List<int>();\n    return 0;\n}\n' > "$tmp/holrp/forge_rp_hyps.cap"
+printf "$rp_pre"'    st.certs.set("q", 0);\n    return 0;\n}\n' > "$tmp/holrp/forge_rp_certs.cap"
+printf "$rp_pre"'    RThm t = new RThm{hyps: new List<int>(), concl: 1};\n    return 0;\n}\n' > "$tmp/holrp/forge_rp_new.cap"
+printf "$rp_pre"'    st.tmn[1].lz = 0;\n    return 0;\n}\n' > "$tmp/holrp/forge_rp_node.cap"
+printf "$rp_pre"'    st.defs.clear();\n    return 0;\n}\n' > "$tmp/holrp/forge_rp_defs.cap"
+printf "$rp_pre"'    if (let t = step(st, 15, none, none, new List<string>())) { println("a step"); }\n    return 0;\n}\n' > "$tmp/holrp/forge_rp_step.cap"
+printf "$rp_pre"'    println(int_to_str(bound(st, 0, 1)));\n    return 0;\n}\n' > "$tmp/holrp/forge_rp_bound.cap"
+printf "$rp_pre"'    println(int_to_str(mk_tm(st, 0, "q", 1, 0, 0, 0, 0, 0)));\n    return 0;\n}\n' > "$tmp/holrp/forge_rp_mk_tm.cap"
+printf 'import "checkpoint.cap";\nint main() {\n    Checkpoint c = checkpoint_new();\n    c.rp = replay_new();\n    return 0;\n}\n' > "$tmp/holrp/forge_cp_rp.cap"
+printf 'import "checkpoint.cap";\nint main() {\n    Checkpoint c = checkpoint_new();\n    c.failures.clear();\n    return 0;\n}\n' > "$tmp/holrp/forge_cp_failures.cap"
+rpfail=0
+for f in forge_rp_hyps forge_rp_certs forge_rp_new forge_rp_node forge_rp_defs forge_rp_step forge_rp_bound forge_rp_mk_tm forge_cp_rp forge_cp_failures; do
+  if "$C" check "$tmp/holrp/$f.cap" >"$tmp/holrp/$f.out" 2>&1 || ! grep -q 'CAP-PRIVATE' "$tmp/holrp/$f.out"; then bad "HOL replay" "$f was not refused with CAP-PRIVATE"; rpfail=1; fi
+done
+# The checker's interface is its replay_ functions and nothing else (as the kernel's is hol_ and raw_).
+rpopen="$(grep -E '^export [A-Za-z][A-Za-z<>?]* [a-z_0-9]+\(' "$ROOT/lib/hol/replay.cap" | grep -vE '^export [A-Za-z][A-Za-z<>?]* replay_[a-z_0-9]*\(' || true)"
+if [[ -n "$rpopen" ]]; then bad "HOL replay" "internal functions callable from other files: $(sed -E 's/\(.*//; s/.* //' <<<"$rpopen" | tr '\n' ' ')"; rpfail=1; fi
+if grep -E '^export struct ' "$ROOT/lib/hol/replay.cap" "$ROOT/lib/hol/checkpoint.cap" >/dev/null; then bad "HOL replay" "a struct of the checker or of checkpoint.cap is not opaque"; rpfail=1; fi
+(( rpfail )) || ok "what the checker holds cannot be changed from another file: reaching into a checker, a theorem, a node, an entry or a Checkpoint, building a theorem, or calling a rule or a node constructor is refused (CAP-PRIVATE), and only replay_ functions leave the checker"
 # The end-to-end slice (theorems 1 to 6), replayed library by library within its budget (RFC D5):
 # every theorem the theories keep is re-derived by the separate checker and sealed before the next
 # library's proofs begin. Long, so in the full run (nightly and for releases).

@@ -29,6 +29,15 @@
 // whole proof is replaced by one "!" line saying which name, which the checker rejects. Without
 // this, the kernel's variables " x" and "x" (different variables) were both read back as "x",
 // so the checker could accept a statement that was not the kernel's.
+//
+// One type, two pairs of constants. The kernel identifies a defined type by its name and
+// predicate, so a second definition with the same name and witness but other names for the
+// abstraction and representation constants gives the same type with two more constants. The
+// checker (and the statement both sides write, thm_stmt.cap and replay_statement) identifies a
+// defined type by its name, predicate and both constant names, so it cannot hold such a pair as
+// one type. A proof that uses a constant of the second pair is refused here, in words (a "!"
+// line saying which type and which constants), rather than written with the first pair's entry
+// for the checker to reject as an ill-formed node. No library defines a type twice.
 
 import "kernel.cap";
 
@@ -44,18 +53,24 @@ export struct Ser {
     List<HolTerm> def_bodies;
     List<string> ty_names;
     List<HolTerm> ty_preds;
+    // each type entry's abstraction and representation constant names, as written in its Y line
+    List<string> ty_abs;
+    List<string> ty_rep;
     // each step written: its record, and its premises' step numbers (0 if none)
     List<Proof> recs;
     List<int> prem1;
     List<int> prem2;
     // the step number of the theorem's own proof (written in the F line)
     int root;
-    // why the proof was refused (a name the format cannot carry); "" if it was written
+    // why the proof was refused (a name the format cannot carry, or a type defined twice with
+    // different constants); "" if it was written
     string refused;
+    // the whole refusal line, when the reason is not a name
+    string refusal;
 }
 
 Ser ser_new(int base) {
-    return new Ser{out: new List<string>(), base: base, next_thm: 0, next_ty: 0, next_tm: 0, ty_keys: new Map<int>(), tm_keys: new Map<int>(), def_names: new List<string>(), def_bodies: new List<HolTerm>(), ty_names: new List<string>(), ty_preds: new List<HolTerm>(), recs: new List<Proof>(), prem1: new List<int>(), prem2: new List<int>(), root: 0, refused: ""};
+    return new Ser{out: new List<string>(), base: base, next_thm: 0, next_ty: 0, next_tm: 0, ty_keys: new Map<int>(), tm_keys: new Map<int>(), def_names: new List<string>(), def_bodies: new List<HolTerm>(), ty_names: new List<string>(), ty_preds: new List<HolTerm>(), ty_abs: new List<string>(), ty_rep: new List<string>(), recs: new List<Proof>(), prem1: new List<int>(), prem2: new List<int>(), root: 0, refused: "", refusal: ""};
 }
 
 // Whether a name can be written as one field that the checker reads back as the same name.
@@ -75,14 +90,19 @@ string nm(Ser s, string what, string name) {
     return name;
 }
 
-// A refused proof: one line that the checker rejects, giving the name, and nothing of the proof.
-// The list keeps its length (the other lines are empty, which the checker skips), because
-// callers advance the mark base by the number of lines, and it must stay above every mark set.
+// A refused proof: one line that the checker rejects, giving the reason, and nothing of the proof.
+// The list keeps its length, because callers advance the mark base by the number of lines, and it
+// must stay above every mark set. The other lines are "!" too: the checker rejects an empty line
+// like any other line that is not in its format, so nothing written here is one.
 void ser_refuse(Ser s) {
     int n = s.out.len();
     s.out = new List<string>();
-    s.out.push("! refused: " + s.refused + " cannot be written in a proof (a name must be non-empty, with no space, control byte or DEL)");
-    for (int i = 1; i < n; i += 1) { s.out.push(""); }
+    if (s.refusal.len() > 0) {
+        s.out.push(s.refusal);
+    } else {
+        s.out.push("! refused: " + s.refused + " cannot be written in a proof (a name must be non-empty, with no space, control byte or DEL)");
+    }
+    for (int i = 1; i < n; i += 1) { s.out.push("!"); }
     s.recs = new List<Proof>();
     s.prem1 = new List<int>();
     s.prem2 = new List<int>();
@@ -183,6 +203,8 @@ int new_ty_entry(Ser s, HolType t, List<Proof> deps) {
                     if (s.refused.len() > 0) { return 0; }
                     s.ty_names.push(hol_ty_name(t));
                     s.ty_preds.push(p);
+                    s.ty_abs.push(hol_pf_name(tw, 1));
+                    s.ty_rep.push(hol_pf_name(tw, 2));
                     s.out.push("Y " + int_to_str(s.ty_names.len()) + " " + names + " " + int_to_str(wid));
                     return s.ty_names.len();
                 }
@@ -242,7 +264,19 @@ int em_tm(Ser s, RawTm r, List<Proof> deps) {
                 if (em_ty(s, dt, deps) == 0) { return 0; }
                 string tag = "a";
                 if (ck == 3) { tag = "r"; }
-                desc = tag + " " + int_to_str(ty_entry(s, dt)) + " " + nm(s, "the type definition's constant", raw_name(r)) + " " + int_to_str(ty);
+                int te = ty_entry(s, dt);
+                // the entry was written with the constants of the definition first met; a
+                // constant of another definition of the same type cannot be written (see above)
+                string cn = nm(s, "the type definition's constant", raw_name(r));
+                if (te > 0 && s.refused.len() == 0) {
+                    string first = s.ty_abs[te - 1];
+                    if (ck == 3) { first = s.ty_rep[te - 1]; }
+                    if (first != raw_name(r)) {
+                        s.refused = "the defined type " + s.ty_names[te - 1] + " is defined twice with different constants";
+                        s.refusal = "! refused: the type " + escape_c(s.ty_names[te - 1]) + " is defined more than once with the same predicate and different abstraction and representation constants (" + escape_c(s.ty_abs[te - 1]) + " and " + escape_c(s.ty_rep[te - 1]) + " first, " + escape_c(raw_name(r)) + " here); the kernel takes these for one type, the proof format and the checker take a type with its constants, so this proof cannot be written";
+                    }
+                }
+                desc = tag + " " + int_to_str(te) + " " + cn + " " + int_to_str(ty);
             }
         } else {
             desc = "p " + nm(s, "the constant", raw_name(r)) + " " + int_to_str(ty);
