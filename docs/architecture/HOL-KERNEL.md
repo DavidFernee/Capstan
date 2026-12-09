@@ -59,6 +59,9 @@ exported to, those systems.
    record; two records are first tested for being the same object, and if they are
    distinct but structurally equal they are linked (union-find), so the full comparison
    happens once per pair and every later comparison is a same-object test (0.074 s).
+   Finding a record's representative links every record passed on the way straight to it
+   (path compression), so a chain of links is walked at full length once; the
+   representative found, and so every answer, is the same as without it.
    Capstan exposes no reference identity, so the kernel tests it directly: it sets a
    private field of one record to two different values in turn and checks whether the
    other record's field follows both, which only the same object can do. Nothing is
@@ -105,9 +108,10 @@ probabilistic assumption.
 
 ## Evidence
 
-- 23 kernel tests: 11 derivations (truth, symmetry, beta without capture, alpha-equivalence,
-  eta, discharge, instantiation, a type definition, the axioms) and 11 attempted unsound
-  steps, each refused.
+- 24 kernel tests: 11 derivations (truth, symmetry, beta without capture, alpha-equivalence,
+  eta, discharge, instantiation, a type definition, the axioms), 11 attempted unsound
+  steps, each refused, and a chain of 300 copies of one constant, each still that constant
+  and none a same-named constant with another definition.
 - Mutation check: eleven deliberately planted soundness bugs were tried; ten are caught,
   among them every bug in the identity mechanism that can change a result (constants or
   types ignoring identity, a same-object test that always says yes, identity ignoring the
