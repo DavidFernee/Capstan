@@ -1,0 +1,131 @@
+// cap_sem related to CCAM v0.1 by proof, fourth part: the function
+// (RFC section 22, decision D3; docs/architecture/CCAM-CORRESPONDENCE.md).
+//
+// A function with nv int parameters and body s is lowered, as `ccam_lower_checked_program` in
+// verification/ccam_lowering.cap lowers a function that returns an int, to the code of s at
+// instruction 0 with its temporaries from register nv, then `trap` ("lowering_fallthrough": the
+// body ended without a return). The parameters are the registers below nv, as CCAM.md section 3
+// has them, and they are cap_sem's variables.
+//
+//     CINIT nv st sn     the frame on entry: the registers below nv initialised and holding st,
+//                        every other register uninitialised, pc 0, the step counter at sn, running
+//
+// (the entry function of a program is the case nv = 0, sn = 0: no parameters, every register
+// uninitialised, no step counted).
+//
+// The theorem (`fsim`): for every fuel n, body s, code, limits, register types and arguments st:
+// if SOK s nv and s is not a pair, SAT s code tys 0 nv, the registers exist, the instruction after
+// the body exists and is `trap`, the parameters are declared int, and the step limit leaves
+// STEPS n s st steps (sn + STEPS n s st <= mx), then from CINIT nv st sn:
+//
+//   - if EXEC n s st returns (1): after STEPS n s st steps the machine has halted with
+//     Halt(Int64 v), v exactly the value returned;
+//   - if it stops on a failed check (2): after STEPS n s st steps the machine has stopped with
+//     integer_overflow;
+//   - if it ends without returning (0) and the limit leaves one more step: after one more step
+//     the machine has stopped with explicit_trap.
+//
+// It says nothing when EXEC n s st runs out of fuel (3), or when the limit leaves fewer steps.
+// A corollary of `ssim` (ccam_stmt.cap) and the model's rule for `trap`.
+// Untrusted, like the other libraries.
+
+import "ccam_stmt.cap";
+
+struct CcamFn {
+    CcamStmt z;
+    HolContext ctx;
+    Thm? cinit_def;
+    List<Thm> acc;
+    Thm? fsim;
+}
+
+string cf_s0() { return "(CINIT nvz stz snz)"; }
+
+List<string> cf_hyp_parts() {
+    List<string> p = new List<string>();
+    p.push("SOK tz nvz");
+    p.push("~(PAIR tz)");
+    p.push("SAT tz code tys 0 nvz");
+    p.push("nvz + SRN tz <= nr");
+    p.push("SN tz < ni");
+    p.push("code (SN tz) = K_TRAP 0");
+    p.push("!qz. qz < nvz ==> tys qz = SUC 0");
+    p.push("snz + STEPS n tz stz <= mx");
+    return p;
+}
+
+string cf_concl() {
+    string R = ss_R("n", "tz", "stz");
+    string m = ss_m("n", "tz", "stz");
+    string S = ss_S("n", "tz", "stz", cf_s0());
+    string S1 = "(CRUN (" + m + " + SUC 0) " + clo_m() + " " + cf_s0() + ")";
+    string ret = "FST " + R + " = SUC 0 ==> (CSTAT " + S + " = SUC 0) /\\ (CHW " + S + " = SND (SND " + R + "))";
+    string bad = "FST " + R + " = SUC (SUC 0) ==> CSTAT " + S + " = SUC (SUC (SUC (SUC 0)))";
+    string off = "FST " + R + " = 0 ==> snz + " + m + " < mx ==> CSTAT " + S1 + " = " + clo_su(10);
+    return "(" + ret + ") /\\ ((" + bad + ") /\\ (" + off + "))";
+}
+
+CcamFn ccam_fn() { return ccam_fn_from(ccam_stmt()); }
+
+// From the statement lowering and its simulation theorem.
+CcamFn ccam_fn_from(CcamStmt z) {
+    HolContext ctx = z.ctx;
+    Ccam m = z.k.m;
+    tdeclare(ctx, "snz", hol_type_of(sst(z, "0")));
+    CcamFn f = new CcamFn{z: z, ctx: ctx, cinit_def: none, acc: new List<Thm>(), fsim: none};
+    f.cinit_def = hol_new_definition("CINIT", sst(z, "\\nvz stz snz. CMK (\\qz. qz < nvz) stz (\\qz. F) 0 snz 0 (n2w 0) F"));
+    ctx_add_const(ctx, "CINIT", defined(f.cinit_def));
+    // the entry frame, read through the accessors
+    string s0 = cf_s0();
+    List<Thm> unf = clo_join(m.acc, clo_l1(f.cinit_def));
+    List<string> names = ccm_strs("CINI;CIV;CBV;CPC;CSTEPS;CSTAT");
+    for (int i = 0; i < names.len(); i += 1) { clo_push(f.acc, rewrite_with(unf, sst(z, names[i] + " " + s0)), names[i] + " of the entry frame"); }
+    string M = clo_m();
+    HolTerm H = sst(z, clo_conj_str(cf_hyp_parts()));
+    List<Thm> hp = ss_list(hol_assume(H), 8, "a hypothesis");
+    if (hp.len() != 8 || f.acc.len() != 6) { return f; }
+    List<Thm> E = clo_join(f.acc, ss_none());
+    List<Thm> facts = thms(hp[3], hp[4], hp[7], none);
+    // the body, by ssim at instruction 0 and register nv
+    List<string> parts = ss_hyp_parts("n", "tz", "0", "nvz", s0, "stz");
+    List<Thm> y = thms(hp[0], hp[1], hp[2], none);
+    clo_push(y, ss_auto(z, E, facts, parts[3]), parts[3]);
+    clo_push(y, ss_auto(z, E, facts, parts[4]), parts[4]);
+    clo_push(y, ss_auto(z, E, facts, parts[5]), parts[5]);
+    y.push(hp[6]);
+    clo_push(y, ss_stored(z, s0, "stz", clo_join(E, clo_l1(eqt_intro(hol_assume(sst(z, "xz < nvz")))))), parts[7]);
+    clo_push(y, ss_auto(z, E, facts, parts[8]), parts[8]);
+    clo_push(y, ss_auto(z, E, facts, parts[9]), parts[9]);
+    clo_push(y, ss_auto(z, E, facts, parts[10]), parts[10]);
+    List<HolTerm> args = vars_of(ctx, "n tz " + M + " stz nvz");
+    args.push(sst(z, "0"));
+    args.push(sst(z, "nvz"));
+    args.push(sst(z, s0));
+    Thm? b = mp(spec_all_list(z.ssim, args), clo_conj_all(y, 11));
+    if (let _b = b) { } else { println("ccam_fn: ssim does not apply"); }
+    string R = ss_R("n", "tz", "stz");
+    string S = ss_S("n", "tz", "stz", s0);
+    // it returns: Halt(Int64 v)
+    HolTerm a1 = sst(z, "FST " + R + " = SUC 0");
+    Thm? r1 = mp(conjunct1(conjunct2(b)), hol_assume(a1));
+    Thm? g1 = disch(a1, conj(conjunct1(r1), conjunct1(conjunct2(r1))));
+    // a check fails: integer_overflow
+    Thm? g2 = conjunct2(conjunct2(b));
+    // it ends without returning: the trap after the body
+    HolTerm a0 = sst(z, "FST " + R + " = 0");
+    HolTerm lt = sst(z, "snz + " + ss_m("n", "tz", "stz") + " < mx");
+    List<Thm> o = ss_list(mp(conjunct1(b), hol_assume(a0)), 4, "the body's normal end");
+    Thm? g0 = none;
+    if (o.len() == 4) {
+        List<Thm> E0 = clo_join(E, thms(o[0], o[1], o[2], none));
+        List<Thm> f0 = clo_join(facts, clo_l1(hol_assume(lt)));
+        Thm? fetch = ss_fetch(z, E0, S, "SN tz", hp[5]);
+        List<Thm> tr = ss_rule(z, m.trap_ok, ss_l2(S, "0"), 4, fetch, E0, f0, 6, "trap");
+        ss_eqs(E0, tr);
+        string goal = "CSTAT (CRUN (" + ss_m("n", "tz", "stz") + " + SUC 0) " + M + " " + s0 + ") = " + clo_su(10);
+        g0 = disch(a0, disch(lt, ss_auto(z, E0, ss_none(), goal)));
+    }
+    f.fsim = gen_all(vars_of(ctx, "n tz " + M + " stz nvz snz"), disch(H, conj(g1, conj(g2, g0))));
+    if (let _f = f.fsim) { } else { println("ccam_fn: the function theorem failed"); }
+    return f;
+}
