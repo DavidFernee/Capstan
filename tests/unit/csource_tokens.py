@@ -794,6 +794,14 @@ MUST_REFUSE = [
     ("a comment closed only inside a C string", "return \"t = \\\"/*\\\"; y = a */\" + \"*p; /* x */ \";"),
     ("a NUL between a backslash and the line break", "return \"x = 0\\\\\\0\\n\" + c_digits(17);"),
     ("a control byte in fixed text", "return \"x = 1;\\0 \" + s2;"),
+    # review round 5: a literal ends in code; no carriage return; directives are whole
+    ("a string left open", "return \"puts(\\\"hello \" + c_string(s) + \" \\\");\";"),
+    ("a character literal left open", "return \"c = '\" + s2 + \" ';\";"),
+    ("a backslash before a carriage return", "return \"d = 1e\\\\\\r-\" + c_digits(5) + \";\";"),
+    ("a comment's last slash at the end", "return s2 + \"; /* done */\";"),
+    ("an include with a constructed name", "return \"#include \" + c_string(s) + \"\\n\";"),
+    ("a line marker", "return \"# \" + c_digits(7) + \" \" + c_string(s) + \" 3\\n\";"),
+    ("a pasting macro", "return \"#define CAT(a, b) a##b\\nint x = CAT(\" + c_digits(0) + \", \" + c_digits(17) + \");\\n\";"),
 ]
 MUST_REFUSE_CONST = "CSource f(const string p) { return p + c_digits(17); }"
 
@@ -809,7 +817,7 @@ MUST_ACCEPT = [
     "List<CSource> p = new List<CSource>(); p.push(s2); p.push(c_digits(1)); return \"f(\" + join(p, \", \") + \")\";",
     "CSource c = s2; c += \" && ((\" + s2 + \")->tag != \" + c_digits(1) + \")\"; return c + \")\";",
     "return $\"{s2} = {c_digits(1)}; /* flag */ {true}\";",
-    "return \"(\" + s2 + \") / (\" + s2 + \"); /* whole */\";",
+    "return \"(\" + s2 + \") / (\" + s2 + \"); /* whole */ \";",
     "return c_string(s) + \" \" + c_string(s);",
     "return \"#line \" + c_digits(12) + \" \" + c_string(s) + \"\\n\";",
     "return \"static void \" + c_ident(\"cap_test_\", int_to_str(0)) + \"(void)\";",

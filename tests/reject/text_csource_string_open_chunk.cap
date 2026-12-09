@@ -1,0 +1,10 @@
+// expect: ends inside a string or character literal
+// spec: types.html
+// A CChunk is fixed text too: it may not end inside a string.
+int main() {
+    Tainted t = taint("); puts(\"PWNED\"); (");
+    CChunk k = "puts(\"hello ";
+    CSource c = k + c_string(t) + " \");\n";
+    if (!write_c_file("out.c", c)) { return 1; }
+    return 0;
+}
