@@ -24,6 +24,12 @@
 // two integer expressions; the comparison is the next step (CCAM-CORRESPONDENCE.md).
 // VLT e nv says e's variables are below nv.
 //
+// The theorem is proved as `simg`, which asks for int registers only where the expression needs
+// them: the variables (below nv) and the expression's own registers (r to r + LN e). `sim` is the
+// first form of the statement, which asks it of every register below r + LN e, and follows from
+// `simg`; comparisons and statements (ccam_cmp.cap, ccam_stmt.cap) use `simg`, because a frame
+// with a comparison has bool registers between the int ones.
+//
 // The theorem (`sim`): for every tree e and all code, limits, register types, store st and state
 // s, if e is an integer expression over variables below nv, its code is at k using registers from
 // r >= nv, those registers exist and are declared int, the variables' registers are initialised
@@ -60,6 +66,7 @@ struct CcamLower {
     Thm? stop4;
     Thm? leaf_ok;
     Thm? node_ok;
+    Thm? simg;
     Thm? sim;
 }
 
@@ -78,11 +85,19 @@ List<string> clo_hyp_parts(string e, string k, string r, string s) {
     p.push("nvz <= " + r);
     p.push(r + " + LN " + e + " <= nr");
     p.push(k + " + LN " + e + " <= ni");
-    p.push("!qz. qz < " + r + " + LN " + e + " ==> tys qz = SUC 0");
+    p.push("(!qz. qz < nvz ==> tys qz = SUC 0) /\\ (!qz. (" + r + " <= qz) /\\ (qz < " + r + " + LN " + e + ") ==> tys qz = SUC 0)");
     p.push("!xz. xz < nvz ==> CINI " + s + " xz /\\ (CIV " + s + " xz = stz xz)");
     p.push("CSTAT " + s + " = 0");
     p.push("CPC " + s + " = " + k);
     p.push("CSTEPS " + s + " + LN " + e + " <= mx");
+    return p;
+}
+
+// The hypotheses of `sim`, the first form of the theorem: every register below the expression's
+// last is an int. `simg` asks it only of the variables and of the expression's own registers.
+List<string> clo_hyp_parts_all_int(string e, string k, string r, string s) {
+    List<string> p = clo_hyp_parts(e, k, r, s);
+    p[6] = "!qz. qz < " + r + " + LN " + e + " ==> tys qz = SUC 0";
     return p;
 }
 
@@ -220,7 +235,7 @@ CcamLower ccam_lower_from(CapSem cs, Ccam m) {
     tdeclare(ctx, "g1 g2", hol_ty_fun(num, num));
     tdeclare(ctx, "w1 w2", hol_ty_fun(num, boolt));
     tdeclare(ctx, "h1 h2", hol_ty_fun(codet, hol_ty_fun(num, hol_ty_fun(num, boolt))));
-    CcamLower k = new CcamLower{cs: cs, m: m, ctx: ctx, dp: arith_dp_from(cs.sv.it.lt), cl: new List<Thm>(), ev: new List<Thm>(), simps: new List<Thm>(), em: excluded_middle(), ln_spec: none, lr_spec: none, lat_spec: none, iex_spec: none, vlt_spec: none, lr_bounds: none, stop4: none, leaf_ok: none, node_ok: none, sim: none};
+    CcamLower k = new CcamLower{cs: cs, m: m, ctx: ctx, dp: arith_dp_from(cs.sv.it.lt), cl: new List<Thm>(), ev: new List<Thm>(), simps: new List<Thm>(), em: excluded_middle(), ln_spec: none, lr_spec: none, lat_spec: none, iex_spec: none, vlt_spec: none, lr_bounds: none, stop4: none, leaf_ok: none, node_ok: none, simg: none, sim: none};
     clo_defs(k, lab, num, boolt, codet);
     clo_lemmas(k, lab);
     clo_leaf(k);
@@ -229,8 +244,31 @@ CcamLower ccam_lower_from(CapSem cs, Ccam m) {
     Thm? ind = cs_inst_tys(cs_names("L", ""), cs_tys(lab, none), cs.tr.tt.induction);
     Thm? ind_p = rewrite_rule(new List<Thm>(), spec(clo(k, "\\ez. " + clo_body("ez")), ind));
     Thm? all = mp(ind_p, conj(k.leaf_ok, k.node_ok));
-    k.sim = gen_all(vars_of(ctx, clo_m() + " stz nvz"), all);
+    k.simg = gen_all(vars_of(ctx, clo_m() + " stz nvz"), all);
+    clo_first_form(k, tree);
     return k;
+}
+
+// `sim`, the theorem as first stated (every register below r + LN e an int), from `simg`.
+void clo_first_form(CcamLower k, HolType tree) {
+    HolContext ctx = k.ctx;
+    tdeclare(ctx, "tr", tree);
+    List<Thm> none_f = new List<Thm>();
+    HolTerm H = clo(k, clo_conj_str(clo_hyp_parts_all_int("tr", "kz", "rz", "sz")));
+    Thm? ha = hol_assume(H);
+    Thm? h_nv = clo_nth(ha, 3, 11);
+    Thm? h_ty = clo_nth(ha, 6, 11);
+    HolTerm hv = clo(k, "qz < nvz");
+    Thm? tv = gen(clo(k, "qz"), disch(hv, mp(spec(clo(k, "qz"), h_ty), clo_auto_s(k, none_f, thms(hol_assume(hv), h_nv, none, none), "qz < rz + LN tr"))));
+    HolTerm hr = clo(k, "(rz <= qz) /\\ (qz < rz + LN tr)");
+    Thm? trg = gen(clo(k, "qz"), disch(hr, mp(spec(clo(k, "qz"), h_ty), conjunct2(hol_assume(hr)))));
+    List<Thm> y = new List<Thm>();
+    for (int i = 0; i < 11; i += 1) {
+        if (i == 6) { clo_push(y, conj(tv, trg), "the register types"); } else { clo_push(y, clo_nth(ha, i, 11), "a hypothesis"); }
+    }
+    Thm? g = spec_all_list(k.simg, vars_of(ctx, clo_m() + " stz nvz tr kz rz sz"));
+    Thm? out = disch(H, mp(g, clo_conj_all(y, 11)));
+    k.sim = gen_all(vars_of(ctx, clo_m() + " stz nvz tr kz rz sz"), out);
 }
 
 string clo_su(int n) {
@@ -368,7 +406,8 @@ void clo_leaf(CcamLower k) {
     Thm? h_nv = clo_nth(ha, 3, 11);
     Thm? h_nr = rewrite_rule(k.cl, clo_nth(ha, 4, 11));
     Thm? h_ni = rewrite_rule(k.cl, clo_nth(ha, 5, 11));
-    Thm? h_ty = rewrite_rule(k.cl, clo_nth(ha, 6, 11));
+    Thm? h_tyv = conjunct1(clo_nth(ha, 6, 11));
+    Thm? h_ty = rewrite_rule(k.cl, conjunct2(clo_nth(ha, 6, 11)));
     Thm? h_st = clo_nth(ha, 7, 11);
     Thm? h_run = clo_nth(ha, 8, 11);
     Thm? h_pc = clo_nth(ha, 9, 11);
@@ -377,7 +416,7 @@ void clo_leaf(CcamLower k) {
     Thm? a_steps = clo_auto_s(k, none_f, clo_l1(h_mx), "CSTEPS sz < mx");
     Thm? a_pc = clo_auto_s(k, clo_l1(h_pc), clo_l1(h_ni), "CPC sz < ni");
     Thm? a_rnr = clo_auto_s(k, none_f, clo_l1(h_nr), "rz < nr");
-    Thm? a_rty = mp(spec(clo(k, "rz"), h_ty), clo_auto_s(k, none_f, none_f, "rz < rz + SUC 0"));
+    Thm? a_rty = mp(spec(clo(k, "rz"), h_ty), conj(clo_auto_s(k, none_f, none_f, "rz <= rz"), clo_auto_s(k, none_f, none_f, "rz < rz + SUC 0")));
     HolTerm z = clo(k, "FST lz = 0");
     HolTerm nz = clo(k, "~(FST lz = 0)");
     Thm? goal = none;
@@ -413,7 +452,7 @@ void clo_leaf(CcamLower k) {
             clo_push(hy, clo_auto_s(k, none_f, thms(vx, h_nv, h_nr, none), xv + " < nr"), "x < nr");
             clo_push(hy, a_rnr, "rz < nr");
             clo_push(hy, conjunct1(held), "x initialised");
-            clo_push(hy, mp(spec(clo(k, xv), h_ty), clo_auto_s(k, none_f, thms(vx, h_nv, none, none), xv + " < rz + SUC 0")), "tys x");
+            clo_push(hy, mp(spec(clo(k, xv), h_tyv), vx), "tys x");
             clo_push(hy, a_rty, "tys rz");
             facts = clo_mp_all(rule, hy, 9, "move");
             add_all(eqs, clo_l1(conjunct2(held)));
@@ -460,7 +499,8 @@ void clo_node(CcamLower k) {
     Thm? h_nv = clo_nth(ha, 3, 11);
     Thm? h_nr = rewrite_rule(k.cl, clo_nth(ha, 4, 11));
     Thm? h_ni = rewrite_rule(k.cl, clo_nth(ha, 5, 11));
-    Thm? h_ty = rewrite_rule(k.cl, clo_nth(ha, 6, 11));
+    Thm? h_tyv = conjunct1(clo_nth(ha, 6, 11));
+    Thm? h_ty = rewrite_rule(k.cl, conjunct2(clo_nth(ha, 6, 11)));
     Thm? h_st = clo_nth(ha, 7, 11);
     Thm? h_run = clo_nth(ha, 8, 11);
     Thm? h_pc = clo_nth(ha, 9, 11);
@@ -477,8 +517,9 @@ void clo_node(CcamLower k) {
     clo_push(y1, h_nv, "nv <= r");
     clo_push(y1, clo_auto_s(k, none_f, clo_l1(h_nr), "rz + LN e1z <= nr"), "registers of e1");
     clo_push(y1, clo_auto_s(k, none_f, clo_l1(h_ni), "kz + LN e1z <= ni"), "code of e1");
-    HolTerm hq1 = clo(k, "qz < rz + LN e1z");
-    clo_push(y1, gen(clo(k, "qz"), disch(hq1, mp(spec(clo(k, "qz"), h_ty), clo_auto_s(k, none_f, clo_l1(hol_assume(hq1)), "qz < " + top)))), "types for e1");
+    HolTerm hq1 = clo(k, "(rz <= qz) /\\ (qz < rz + LN e1z)");
+    Thm? own1 = gen(clo(k, "qz"), disch(hq1, mp(spec(clo(k, "qz"), h_ty), conj(conjunct1(hol_assume(hq1)), clo_auto_s(k, none_f, clo_l1(conjunct2(hol_assume(hq1))), "qz < " + top)))));
+    clo_push(y1, conj(h_tyv, own1), "types for e1");
     clo_push(y1, h_st, "store");
     clo_push(y1, h_run, "running");
     clo_push(y1, h_pc, "pc");
@@ -511,8 +552,9 @@ void clo_node(CcamLower k) {
         clo_push(y2, clo_auto_s(k, none_f, clo_l1(h_nv), "nvz <= " + r2), "nv <= r2");
         clo_push(y2, clo_auto_s(k, none_f, clo_l1(h_nr), r2 + " + LN e2z <= nr"), "registers of e2");
         clo_push(y2, clo_auto_s(k, none_f, clo_l1(h_ni), k2 + " + LN e2z <= ni"), "code of e2");
-        HolTerm hq2 = clo(k, "qz < " + r2 + " + LN e2z");
-        clo_push(y2, gen(clo(k, "qz"), disch(hq2, mp(spec(clo(k, "qz"), h_ty), clo_auto_s(k, none_f, clo_l1(hol_assume(hq2)), "qz < " + top)))), "types for e2");
+        HolTerm hq2 = clo(k, "(" + r2 + " <= qz) /\\ (qz < " + r2 + " + LN e2z)");
+        Thm? own2 = gen(clo(k, "qz"), disch(hq2, mp(spec(clo(k, "qz"), h_ty), conj(clo_auto_s(k, none_f, clo_l1(conjunct1(hol_assume(hq2))), "rz <= qz"), clo_auto_s(k, none_f, clo_l1(conjunct2(hol_assume(hq2))), "qz < " + top)))));
+        clo_push(y2, conj(h_tyv, own2), "types for e2");
         HolTerm hx = clo(k, "xz < nvz");
         Thm? xr = clo_auto_s(k, none_f, thms(hol_assume(hx), h_nv, none, none), "xz < rz");
         Thm? kept = mp(spec(clo(k, "xz"), th_of(p1[5])), xr);
@@ -571,12 +613,12 @@ Thm? clo_operator(CcamLower k, List<Thm> p1, List<Thm> p2, Thm? run_eq, Thm? h_i
     Thm? a_l = clo_auto_s(k, none_f, thms(conjunct2(lb1), h_nr, none, none), L + " < nr");
     Thm? keptl = mp(spec(clo(k, L), th_of(p2[5])), conjunct2(lb1));
     Thm? a_lini = clo_auto_s(k, thms(conjunct1(keptl), eqt_intro(th_of(p1[3])), none, none), none_f, "CINI " + s2 + " " + L);
-    Thm? a_lty = mp(spec(clo(k, L), h_ty), clo_auto_s(k, none_f, clo_l1(conjunct2(lb1)), L + " < " + top));
+    Thm? a_lty = mp(spec(clo(k, L), h_ty), conj(conjunct1(lb1), clo_auto_s(k, none_f, clo_l1(conjunct2(lb1)), L + " < " + top)));
     Thm? a_r = clo_auto_s(k, none_f, thms(conjunct2(lb2), h_nr, none, none), R + " < nr");
     Thm? a_rini = th_of(p2[3]);
-    Thm? a_rty = mp(spec(clo(k, R), h_ty), clo_auto_s(k, none_f, clo_l1(conjunct2(lb2)), R + " < " + top));
+    Thm? a_rty = mp(spec(clo(k, R), h_ty), conj(clo_auto_s(k, none_f, clo_l1(conjunct1(lb2)), "rz <= " + R), clo_auto_s(k, none_f, clo_l1(conjunct2(lb2)), R + " < " + top)));
     Thm? a_d = clo_auto_s(k, none_f, clo_l1(h_nr), D + " < nr");
-    Thm? a_dty = mp(spec(clo(k, D), h_ty), clo_auto_s(k, none_f, none_f, D + " < " + top));
+    Thm? a_dty = mp(spec(clo(k, D), h_ty), conj(clo_auto_s(k, none_f, none_f, "rz <= " + D), clo_auto_s(k, none_f, none_f, D + " < " + top)));
     Thm? val_l = trans(conjunct2(keptl), th_of(p1[4]));
     Thm? val_r = th_of(p2[4]);
     Thm? at_op = conjunct2(conjunct2(h_lat));

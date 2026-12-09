@@ -1,0 +1,529 @@
+// cap_sem related to CCAM v0.1 by proof, second part: comparisons
+// (RFC section 22, decision D3; docs/architecture/CCAM-CORRESPONDENCE.md).
+//
+// A comparison is NODE c e1 e2 with cap_sem's tag 5 (<), 6 (<=) or 7 (==) and two integer
+// expressions. The lowering follows `ccam_lower_expression` in verification/ccam_lowering.cap:
+// the code of e1, the code of e2 above e1's registers, then
+//
+//     e1 <  e2     lt_i d, l, r                      one bool register d
+//     e1 == e2     eq_i d, l, r                      one bool register d
+//     e1 <= e2     lt_i d, r, l ; not_b d + 1, d     two bool registers (not (e2 < e1))
+//
+// where l and r hold e1 and e2 and d is the first register after theirs.
+//
+//     BN e            the number of instructions (and of registers) of the comparison e
+//     BR e r          the bool register that holds its value
+//     BAT e code tys k r   e's code is in `code` from index k using registers from r, and those
+//                     registers are declared as the lowering declares them: e1's and e2's int,
+//                     the result registers bool
+//     BEX e           e is a comparison of two integer expressions
+//
+// The theorem (`csim`): for every tree e, if BEX e, its variables are below nv, BAT e code tys k r,
+// nv <= r, the registers and the code exist, the variables' registers are declared int, are
+// initialised and hold the store, the machine is running at k and the step limit leaves BN e
+// steps, then after exactly BN e steps:
+//
+//   - if EVAL e st gives a value: the machine is running at k + BN e, has counted BN e steps,
+//     register BR e r is initialised and holds T exactly when that value is not 0 (cap_sem's
+//     test of a condition), and every register below r is as it was;
+//   - if EVAL e st stops (an operand overflowed): the machine has stopped with integer_overflow.
+//
+// A corollary of `simg` (ccam_lower.cap) and the model's lt_i, eq_i and not_b rules: no new
+// induction, only the split of a tree into leaf and node. Untrusted, like the other libraries.
+
+import "ccam_lower.cap";
+
+struct CcamCmp {
+    CcamLower k;
+    HolContext ctx;
+    List<Thm> defs;
+    Thm? bn_spec;
+    Thm? br_spec;
+    Thm? bat_spec;
+    Thm? bex_spec;
+    Thm? b2w_zero;
+    Thm? sval_eq;
+    Thm? not_not;
+    Thm? leaf_ok;
+    Thm? node_ok;
+    Thm? csim;
+}
+
+HolTerm cmt(CcamCmp q, string s) { return atm(q.ctx, s); }
+
+string cm_run(string e, string s) { return "(CRUN (BN " + e + ") " + clo_m() + " " + s + ")"; }
+
+string cm_step(string s) { return "(CSTEP " + clo_m() + " " + s + ")"; }
+
+// The hypotheses of the simulation for the comparison e at code index k, first free register r,
+// state s.
+List<string> cm_hyp_parts(string e, string k, string r, string s) {
+    List<string> p = new List<string>();
+    p.push("BEX " + e);
+    p.push("VLT " + e + " nvz");
+    p.push("BAT " + e + " code tys " + k + " " + r);
+    p.push("nvz <= " + r);
+    p.push(r + " + BN " + e + " <= nr");
+    p.push(k + " + BN " + e + " <= ni");
+    p.push("!qz. qz < nvz ==> tys qz = SUC 0");
+    p.push("!xz. xz < nvz ==> CINI " + s + " xz /\\ (CIV " + s + " xz = stz xz)");
+    p.push("CSTAT " + s + " = 0");
+    p.push("CPC " + s + " = " + k);
+    p.push("CSTEPS " + s + " + BN " + e + " <= mx");
+    return p;
+}
+
+// What holds after the run when e evaluates.
+List<string> cm_post_parts(string e, string k, string r, string s) {
+    string S = cm_run(e, s);
+    List<string> p = new List<string>();
+    p.push("CSTAT " + S + " = 0");
+    p.push("CPC " + S + " = " + k + " + BN " + e);
+    p.push("CSTEPS " + S + " = CSTEPS " + s + " + BN " + e);
+    p.push("CINI " + S + " (BR " + e + " " + r + ")");
+    p.push("CBV " + S + " (BR " + e + " " + r + ") = ~(SND (EVAL " + e + " stz) = n2w 0)");
+    p.push("!qz. qz < " + r + " ==> (CINI " + S + " qz = CINI " + s + " qz) /\\ (CIV " + S + " qz = CIV " + s + " qz)");
+    return p;
+}
+
+string cm_trapped(string e, string s) { return "CSTAT " + cm_run(e, s) + " = SUC (SUC (SUC (SUC 0)))"; }
+
+string cm_concl(string e, string k, string r, string s) {
+    return "(" + clo_evaluates(e) + " ==> (" + clo_conj_str(cm_post_parts(e, k, r, s)) + ")) /\\ (~(" + clo_evaluates(e) + ") ==> (" + cm_trapped(e, s) + "))";
+}
+
+string cm_stmt(string e, string k, string r, string s) {
+    return "(" + clo_conj_str(cm_hyp_parts(e, k, r, s)) + ") ==> (" + cm_concl(e, k, r, s) + ")";
+}
+
+string cm_body(string e) { return "!kz rz sz. " + cm_stmt(e, "kz", "rz", "sz"); }
+
+// The goal's two halves from |- FST (EVAL e st) = F and |- the machine has trapped.
+Thm? cm_goal_fail(CcamCmp q, string e, Thm? fst_f, Thm? trapped) {
+    HolTerm p = cmt(q, clo_evaluates(e));
+    HolTerm np = cmt(q, "~(" + clo_evaluates(e) + ")");
+    HolTerm post = cmt(q, clo_conj_str(cm_post_parts(e, "kz", "rz", "sz")));
+    Thm? left = disch(p, contr(post, eq_mp(fst_f, hol_assume(p))));
+    return conj(left, disch(np, trapped));
+}
+
+// The goal's two halves from |- FST (EVAL e st) = T and |- the post-condition.
+Thm? cm_goal_ok(CcamCmp q, string e, Thm? fst_t, Thm? post) {
+    HolTerm p = cmt(q, clo_evaluates(e));
+    HolTerm np = cmt(q, "~(" + clo_evaluates(e) + ")");
+    HolTerm trapped = cmt(q, cm_trapped(e, "sz"));
+    Thm? right = disch(np, contr(trapped, mp(not_elim(hol_assume(np)), eqt_elim(fst_t))));
+    return conj(disch(p, post), right);
+}
+
+CcamCmp ccam_cmp() { return ccam_cmp_from(ccam_lower()); }
+
+// From the expression lowering and its simulation theorem.
+CcamCmp ccam_cmp_from(CcamLower k) {
+    HolContext ctx = k.ctx;
+    HolType num = hol_type_of(atm(ctx, "0"));
+    HolType word = hol_type_of(atm(ctx, "n2w 0"));
+    HolType boolt = hol_ty_bool();
+    HolType lab = hol_type_of(atm(ctx, "(0, (0, n2w 0))"));
+    HolType codet = hol_type_of(atm(ctx, "code"));
+    HolType tyst = hol_ty_fun(num, num);
+    tdeclare(ctx, "hb1 hb2", hol_ty_fun(codet, hol_ty_fun(tyst, hol_ty_fun(num, hol_ty_fun(num, boolt)))));
+    tdeclare(ctx, "wa wb", word);
+    tdeclare(ctx, "pb", boolt);
+    CcamCmp q = new CcamCmp{k: k, ctx: ctx, defs: new List<Thm>(), bn_spec: none, br_spec: none, bat_spec: none, bex_spec: none, b2w_zero: none, sval_eq: none, not_not: none, leaf_ok: none, node_ok: none, csim: none};
+    cm_defs(q, lab, num, boolt, codet, tyst);
+    cm_lemmas(q);
+    cm_leaf(q);
+    cm_node(q);
+    Thm? ind = cs_inst_tys(cs_names("L", ""), cs_tys(lab, none), k.cs.tr.tt.induction);
+    Thm? ind_p = rewrite_rule(new List<Thm>(), spec(cmt(q, "\\ez. " + cm_body("ez")), ind));
+    Thm? all = mp(ind_p, conj(q.leaf_ok, q.node_ok));
+    q.csim = gen_all(vars_of(ctx, clo_m() + " stz nvz"), all);
+    return q;
+}
+
+// BN, BR, BAT and BEX, by tree recursion (a leaf is not a comparison).
+void cm_defs(CcamCmp q, HolType lab, HolType num, HolType boolt, HolType codet, HolType tyst) {
+    HolContext ctx = q.ctx;
+    TreeRec tr = q.k.cs.tr;
+    List<string> lb = cs_names("L", "B");
+    string five = clo_su(5);
+    string six = clo_su(6);
+    string seven = clo_su(7);
+    string two = clo_su(2);
+    string D = "((rz + LN e1z) + LN e2z)";
+    string K = "((kz + LN e1z) + LN e2z)";
+    string L = "(LR e1z rz)";
+    string R = "(LR e2z (rz + LN e1z))";
+    Thm? rec_n = cs_inst_tys(lb, cs_tys(lab, num), tr.recursion);
+    q.bn_spec = new_spec(ctx, "BN", rewrite_rule(new List<Thm>(), spec(cmt(q, "\\n1 n2 cz e1z e2z. (LN e1z + LN e2z) + COND (FST cz = " + six + ") (SUC (SUC 0)) (SUC 0)"), spec(cmt(q, "\\lz. 0"), rec_n))));
+    Thm? rec_r = cs_inst_tys(lb, cs_tys(lab, hol_ty_fun(num, num)), tr.recursion);
+    q.br_spec = new_spec(ctx, "BR", rewrite_rule(new List<Thm>(), spec(cmt(q, "\\g1 g2 cz e1z e2z rz. COND (FST cz = " + six + ") (SUC " + D + ") " + D), spec(cmt(q, "\\lz rz. rz"), rec_r))));
+    Thm? rec_a = cs_inst_tys(lb, cs_tys(lab, hol_ty_fun(codet, hol_ty_fun(tyst, hol_ty_fun(num, hol_ty_fun(num, boolt))))), tr.recursion);
+    string ints = "(!qz. (rz <= qz) /\\ (qz < " + D + ") ==> tys qz = SUC 0)";
+    string le = "(tys " + D + " = " + two + ") /\\ ((tys (SUC " + D + ") = " + two + ") /\\ ((code " + K + " = K_BIN (" + clo_su(9) + ") " + D + " " + R + " " + L + ") /\\ (code (SUC " + K + ") = K_NOT (SUC " + D + ") " + D + ")))";
+    string other = "(tys " + D + " = " + two + ") /\\ (code " + K + " = K_BIN (COND (FST cz = " + five + ") (" + clo_su(9) + ") (" + clo_su(8) + ")) " + D + " " + L + " " + R + ")";
+    string node = "\\hb1 hb2 cz e1z e2z code tys kz rz. LAT e1z code kz rz /\\ (LAT e2z code (kz + LN e1z) (rz + LN e1z) /\\ (" + ints + " /\\ COND (FST cz = " + six + ") (" + le + ") (" + other + ")))";
+    q.bat_spec = new_spec(ctx, "BAT", rewrite_rule(new List<Thm>(), spec(cmt(q, node), spec(cmt(q, "\\lz code tys kz rz. F"), rec_a))));
+    Thm? rec_b = cs_inst_tys(lb, cs_tys(lab, boolt), tr.recursion);
+    string ops = "(FST cz = " + five + ") \\/ ((FST cz = " + six + ") \\/ (FST cz = " + seven + "))";
+    q.bex_spec = new_spec(ctx, "BEX", rewrite_rule(new List<Thm>(), spec(cmt(q, "\\p1 p2 cz e1z e2z. (" + ops + ") /\\ (IEX e1z /\\ IEX e2z)"), spec(cmt(q, "\\lz. F"), rec_b))));
+    add_all(q.defs, thms(conjunct1(q.bn_spec), conjunct2(q.bn_spec), conjunct1(q.br_spec), conjunct2(q.br_spec)));
+    add_all(q.defs, thms(conjunct1(q.bat_spec), conjunct2(q.bat_spec), conjunct1(q.bex_spec), conjunct2(q.bex_spec)));
+    if (q.defs.len() != 8) { println("ccam_cmp: a definition failed"); }
+}
+
+// |- p when p rewrites to T.
+Thm? cm_rw(List<Thm> eqs, HolTerm p, string what) {
+    Thm? th = rewrite_with(eqs, p);
+    if (let c = concl_of(th)) {
+        if (let r = rhs_of(c)) {
+            if (let tt = truth_tm()) {
+                if (hol_tm_eq(r, tt)) { return eqt_elim(th); }
+            }
+            println("ccam_cmp: " + what + ": left with " + hol_tm_string(r));
+        }
+    }
+    return none;
+}
+
+void cm_lemmas(CcamCmp q) {
+    HolContext ctx = q.ctx;
+    CcamLower k = q.k;
+    CapSem cs = k.cs;
+    // ~~p = p
+    q.not_not = taut(cmt(q, "(~~pb) = pb"));
+    Thm? not_t = taut(cmt(q, "(~T) = F"));
+    Thm? not_f = taut(cmt(q, "(~F) = T"));
+    // (B2W p = n2w 0) = ~p: cap_sem's test of a condition against a CCAM bool
+    HolTerm goal = cmt(q, "(B2W pb = n2w 0) = ~pb");
+    HolTerm hp = cmt(q, "pb");
+    HolTerm hn = cmt(q, "~pb");
+    List<Thm> base = clo_join(thms(cs.b2w_def, eqf_intro(cs.one_ne_zero), not_t, not_f), k.ev);
+    Thm? ct = cm_rw(clo_join(clo_l1(eqt_intro(hol_assume(hp))), base), goal, "B2W T");
+    Thm? cf = cm_rw(clo_join(clo_l1(eqf_intro(hol_assume(hn))), base), goal, "B2W F");
+    q.b2w_zero = gen(hp, disj_cases(spec(hp, k.em), ct, cf));
+    // (sval a = sval b) = (a = b)
+    HolTerm se = cmt(q, "sval wa = sval wb");
+    HolTerm we = cmt(q, "wa = wb");
+    Thm? fwd = spec(cmt(q, "wb"), spec(cmt(q, "wa"), cs.sv.sval_inj));
+    Thm? back = disch(we, ap_term_opt(const_named(ctx, "sval"), hol_assume(we)));
+    q.sval_eq = gen(cmt(q, "wa"), gen(cmt(q, "wb"), mp(mp(sv_taut(cs.sv, "(p ==> q) ==> (q ==> p) ==> (p = q)", se, we, we), fwd), back)));
+}
+
+// A leaf is not a comparison.
+void cm_leaf(CcamCmp q) {
+    string e = "(LEAF lz)";
+    HolTerm H = cmt(q, clo_conj_str(cm_hyp_parts(e, "kz", "rz", "sz")));
+    Thm? f = rewrite_rule(q.defs, clo_nth(hol_assume(H), 0, 11));
+    Thm? goal = contr(cmt(q, cm_concl(e, "kz", "rz", "sz")), f);
+    q.leaf_ok = gen(cmt(q, "lz"), gen_all(vars_of(q.ctx, "kz rz sz"), disch(H, goal)));
+    if (let _t = q.leaf_ok) { } else { println("ccam_cmp: the leaf case failed"); }
+}
+
+// The post-condition of the comparison e from equations that reduce each part, the facts that
+// arithmetic may use, and |- (CINI S' qz = CINI sz qz) /\ (CIV S' qz = CIV sz qz) under qz < rz.
+Thm? cm_post(CcamCmp q, string e, List<Thm> eqs, List<Thm> val_eqs, Thm? below) {
+    CcamLower k = q.k;
+    List<string> parts = cm_post_parts(e, "kz", "rz", "sz");
+    List<Thm> out = new List<Thm>();
+    List<Thm> none_f = new List<Thm>();
+    for (int i = 0; i < parts.len(); i += 1) {
+        if (i == 5) {
+            string S = cm_run(e, "sz");
+            List<Thm> e2 = clo_join(thms(conjunct1(below), conjunct2(below), none, none), clo_join(eqs, k.simps));
+            Thm? body = clo_auto_s(k, e2, none_f, "(CINI " + S + " qz = CINI sz qz) /\\ (CIV " + S + " qz = CIV sz qz)");
+            clo_push(out, gen(cmt(q, "qz"), disch(cmt(q, "qz < rz"), body)), parts[i]);
+        } else {
+            if (i == 4) {
+                clo_push(out, clo_auto_s(k, clo_join(eqs, val_eqs), none_f, parts[i]), parts[i]);
+            } else {
+                clo_push(out, clo_auto_s(k, clo_join(eqs, k.m.rw), none_f, parts[i]), parts[i]);
+            }
+        }
+    }
+    return clo_conj_all(out, parts.len());
+}
+
+// The six facts of a rule that writes a bool, as a list.
+List<Thm> cm_facts(Thm? f) {
+    List<Thm> out = new List<Thm>();
+    for (int i = 0; i < 7; i += 1) { clo_push(out, clo_nth(f, i, 7), "a fact of the step"); }
+    return out;
+}
+
+// e1 cmp e2: e1's code, e2's code above e1's registers, then lt_i or eq_i (and not_b for <=).
+void cm_node(CcamCmp q) {
+    HolContext ctx = q.ctx;
+    CcamLower k = q.k;
+    Ccam m = k.m;
+    string M = clo_m();
+    string e = "(NODE cz e1z e2z)";
+    string k2 = "(kz + LN e1z)";
+    string r2 = "(rz + LN e1z)";
+    string s1 = clo_run("e1z", "sz");
+    string s2 = clo_run("e2z", s1);
+    string D = "(" + r2 + " + LN e2z)";
+    string L = "(LR e1z rz)";
+    string R = "(LR e2z " + r2 + ")";
+    string v1 = "(SND (EVAL e1z stz))";
+    string v2 = "(SND (EVAL e2z stz))";
+    string six = clo_su(6);
+    string cnt = "(COND (FST cz = " + six + ") (SUC (SUC 0)) (SUC 0))";
+    List<Thm> none_f = new List<Thm>();
+    List<Thm> cl = clo_join(q.defs, k.cl);
+    HolTerm H = cmt(q, clo_conj_str(cm_hyp_parts(e, "kz", "rz", "sz")));
+    Thm? ha = hol_assume(H);
+    Thm? h_bex = rewrite_rule(cl, clo_nth(ha, 0, 11));
+    Thm? h_vlt = rewrite_rule(cl, clo_nth(ha, 1, 11));
+    Thm? h_bat = rewrite_rule(cl, clo_nth(ha, 2, 11));
+    Thm? h_nv = clo_nth(ha, 3, 11);
+    Thm? h_nr = rewrite_rule(cl, clo_nth(ha, 4, 11));
+    Thm? h_ni = rewrite_rule(cl, clo_nth(ha, 5, 11));
+    Thm? h_tyv = clo_nth(ha, 6, 11);
+    Thm? h_st = clo_nth(ha, 7, 11);
+    Thm? h_run = clo_nth(ha, 8, 11);
+    Thm? h_pc = clo_nth(ha, 9, 11);
+    Thm? h_mx = rewrite_rule(cl, clo_nth(ha, 10, 11));
+    Thm? h_tyi = conjunct1(conjunct2(conjunct2(h_bat)));
+    Thm? h_ins = conjunct2(conjunct2(conjunct2(h_bat)));
+    Thm? bn_u = rewrite_with(cl, cmt(q, "BN " + e));
+    // the run, as e1's, e2's and the comparison's
+    Thm? run_u = rewrite_with(thms(bn_u, m.run_add, none, none), cmt(q, cm_run(e, "sz")));
+    // e1
+    Thm? i1 = spec_all_list(k.simg, vars_of(ctx, M + " stz nvz e1z kz rz sz"));
+    List<Thm> y1 = new List<Thm>();
+    clo_push(y1, conjunct1(conjunct2(h_bex)), "IEX e1");
+    clo_push(y1, conjunct1(h_vlt), "VLT e1");
+    clo_push(y1, conjunct1(h_bat), "LAT e1");
+    clo_push(y1, h_nv, "nv <= r");
+    clo_push(y1, clo_auto_s(k, none_f, clo_l1(h_nr), "rz + LN e1z <= nr"), "registers of e1");
+    clo_push(y1, clo_auto_s(k, none_f, clo_l1(h_ni), "kz + LN e1z <= ni"), "code of e1");
+    HolTerm hq1 = cmt(q, "(rz <= qz) /\\ (qz < rz + LN e1z)");
+    Thm? own1 = gen(cmt(q, "qz"), disch(hq1, mp(spec(cmt(q, "qz"), h_tyi), conj(conjunct1(hol_assume(hq1)), clo_auto_s(k, none_f, clo_l1(conjunct2(hol_assume(hq1))), "qz < " + D)))));
+    clo_push(y1, conj(h_tyv, own1), "types for e1");
+    clo_push(y1, h_st, "store");
+    clo_push(y1, h_run, "running");
+    clo_push(y1, h_pc, "pc");
+    clo_push(y1, clo_auto_s(k, none_f, clo_l1(h_mx), "CSTEPS sz + LN e1z <= mx"), "steps for e1");
+    Thm? c1 = mp(i1, clo_conj_all(y1, 11));
+    if (let _c = c1) { } else { println("ccam_cmp: simg does not apply to e1"); }
+    HolTerm a = cmt(q, clo_evaluates("e1z"));
+    HolTerm na = cmt(q, "~(" + clo_evaluates("e1z") + ")");
+    HolTerm b = cmt(q, clo_evaluates("e2z"));
+    HolTerm nb = cmt(q, "~(" + clo_evaluates("e2z") + ")");
+    // e1 stops: so does everything
+    Thm? t1 = mp(conjunct2(c1), hol_assume(na));
+    List<HolTerm> at1 = vars_of(ctx, M);
+    at1.push(cmt(q, s1));
+    Thm? stay1 = mp(spec_all_list(k.stop4, at1), t1);
+    List<Thm> q1 = thms(run_u, spec(cmt(q, "LN e2z"), conjunct2(stay1)), spec(cmt(q, cnt), conjunct2(stay1)), t1);
+    Thm? trap1 = clo_auto_s(k, clo_join(q1, m.rw), none_f, cm_trapped(e, "sz"));
+    Thm? fst1 = rewrite_with(clo_join(clo_l1(eqf_intro(hol_assume(na))), k.ev), cmt(q, clo_evaluates(e)));
+    Thm? g_na = cm_goal_fail(q, e, fst1, trap1);
+    if (let _c = g_na) { } else { println("ccam_cmp: the case where e1 stops failed"); }
+    // e1 gives a value
+    List<Thm> p1 = clo_facts(mp(conjunct1(c1), hol_assume(a)));
+    Thm? g_a = none;
+    if (p1.len() == 7) {
+        Thm? i2 = spec_all_list(k.simg, vars_of(ctx, M + " stz nvz e2z"));
+        i2 = spec(cmt(q, s1), spec(cmt(q, r2), spec(cmt(q, k2), i2)));
+        List<Thm> y2 = new List<Thm>();
+        clo_push(y2, conjunct2(conjunct2(h_bex)), "IEX e2");
+        clo_push(y2, conjunct2(h_vlt), "VLT e2");
+        clo_push(y2, conjunct1(conjunct2(h_bat)), "LAT e2");
+        clo_push(y2, clo_auto_s(k, none_f, clo_l1(h_nv), "nvz <= " + r2), "nv <= r2");
+        clo_push(y2, clo_auto_s(k, none_f, clo_l1(h_nr), r2 + " + LN e2z <= nr"), "registers of e2");
+        clo_push(y2, clo_auto_s(k, none_f, clo_l1(h_ni), k2 + " + LN e2z <= ni"), "code of e2");
+        HolTerm hq2 = cmt(q, "(" + r2 + " <= qz) /\\ (qz < " + r2 + " + LN e2z)");
+        Thm? own2 = gen(cmt(q, "qz"), disch(hq2, mp(spec(cmt(q, "qz"), h_tyi), conj(clo_auto_s(k, none_f, clo_l1(conjunct1(hol_assume(hq2))), "rz <= qz"), conjunct2(hol_assume(hq2))))));
+        clo_push(y2, conj(h_tyv, own2), "types for e2");
+        HolTerm hx = cmt(q, "xz < nvz");
+        Thm? xr = clo_auto_s(k, none_f, thms(hol_assume(hx), h_nv, none, none), "xz < rz");
+        Thm? kept = mp(spec(cmt(q, "xz"), th_of(p1[5])), xr);
+        Thm? held = mp(spec(cmt(q, "xz"), h_st), hol_assume(hx));
+        List<Thm> se = clo_join(thms(conjunct1(kept), conjunct2(kept), eqt_intro(conjunct1(held)), conjunct2(held)), k.simps);
+        clo_push(y2, gen(cmt(q, "xz"), disch(hx, clo_auto_s(k, se, none_f, "CINI " + s1 + " xz /\\ (CIV " + s1 + " xz = stz xz)"))), "store after e1");
+        clo_push(y2, th_of(p1[0]), "running after e1");
+        clo_push(y2, th_of(p1[1]), "pc after e1");
+        clo_push(y2, clo_auto_s(k, clo_l1(th_of(p1[2])), clo_l1(h_mx), "CSTEPS " + s1 + " + LN e2z <= mx"), "steps for e2");
+        Thm? c2 = mp(i2, clo_conj_all(y2, 11));
+        if (let _c = c2) { } else { println("ccam_cmp: simg does not apply to e2"); }
+        // e2 stops
+        Thm? t2 = mp(conjunct2(c2), hol_assume(nb));
+        List<HolTerm> at2 = vars_of(ctx, M);
+        at2.push(cmt(q, s2));
+        Thm? stay2 = mp(spec_all_list(k.stop4, at2), t2);
+        Thm? trap2 = clo_auto_s(k, clo_join(thms(run_u, spec(cmt(q, cnt), conjunct2(stay2)), t2, none), m.rw), none_f, cm_trapped(e, "sz"));
+        Thm? fst2 = rewrite_with(clo_join(thms(eqt_intro(hol_assume(a)), eqf_intro(hol_assume(nb)), none, none), k.ev), cmt(q, clo_evaluates(e)));
+        Thm? g_nb = cm_goal_fail(q, e, fst2, trap2);
+        if (let _c = g_nb) { } else { println("ccam_cmp: the case where e2 stops failed"); }
+        // e2 gives a value: the comparison
+        List<Thm> p2 = clo_facts(mp(conjunct1(c2), hol_assume(b)));
+        Thm? g_b = none;
+        if (p2.len() == 7) { g_b = cm_compare(q, p1, p2, h_bex, h_ins, h_nr, h_ni, h_tyi, h_mx); }
+        g_a = disj_cases(spec(b, k.em), g_b, g_nb);
+    }
+    Thm? goal = disj_cases(spec(a, k.em), g_a, g_na);
+    HolTerm ih = cmt(q, "(" + cm_body("e1z") + ") /\\ (" + cm_body("e2z") + ")");
+    q.node_ok = gen_all(vars_of(ctx, "cz e1z e2z"), disch(ih, gen_all(vars_of(ctx, "kz rz sz"), disch(H, goal))));
+    if (let _t = q.node_ok) { } else { println("ccam_cmp: the node case failed"); }
+}
+
+// Both operands have values (p1 after e1, p2 after e2): the comparison's step or steps.
+Thm? cm_compare(CcamCmp q, List<Thm> p1, List<Thm> p2, Thm? h_bex, Thm? h_ins, Thm? h_nr, Thm? h_ni, Thm? h_tyi, Thm? h_mx) {
+    HolContext ctx = q.ctx;
+    CcamLower k = q.k;
+    Ccam m = k.m;
+    string M = clo_m();
+    string e = "(NODE cz e1z e2z)";
+    string k2 = "(kz + LN e1z)";
+    string r2 = "(rz + LN e1z)";
+    string s1 = clo_run("e1z", "sz");
+    string s2 = clo_run("e2z", s1);
+    string s3 = cm_step(s2);
+    string D = "(" + r2 + " + LN e2z)";
+    string L = "(LR e1z rz)";
+    string R = "(LR e2z " + r2 + ")";
+    List<Thm> none_f = new List<Thm>();
+    List<Thm> cl = clo_join(q.defs, k.cl);
+    Thm? a_t = eqt_intro(hol_assume(cmt(q, clo_evaluates("e1z"))));
+    Thm? b_t = eqt_intro(hol_assume(cmt(q, clo_evaluates("e2z"))));
+    Thm? lb1 = spec(cmt(q, "rz"), spec(cmt(q, "e1z"), k.lr_bounds));
+    Thm? lb2 = spec(cmt(q, r2), spec(cmt(q, "e2z"), k.lr_bounds));
+    Thm? keptl = mp(spec(cmt(q, L), th_of(p2[5])), conjunct2(lb1));
+    Thm? val_l = trans(conjunct2(keptl), th_of(p1[4]));
+    Thm? val_r = th_of(p2[4]);
+    Thm? a_l = clo_auto_s(k, none_f, thms(conjunct2(lb1), h_nr, none, none), L + " < nr");
+    Thm? a_lini = clo_auto_s(k, thms(conjunct1(keptl), eqt_intro(th_of(p1[3])), none, none), none_f, "CINI " + s2 + " " + L);
+    Thm? a_lty = mp(spec(cmt(q, L), h_tyi), conj(conjunct1(lb1), clo_auto_s(k, none_f, clo_l1(conjunct2(lb1)), L + " < " + D)));
+    Thm? a_r = clo_auto_s(k, none_f, thms(conjunct2(lb2), h_nr, none, none), R + " < nr");
+    Thm? a_rini = th_of(p2[3]);
+    Thm? a_rty = mp(spec(cmt(q, R), h_tyi), conj(clo_auto_s(k, none_f, clo_l1(conjunct1(lb2)), "rz <= " + R), conjunct2(lb2)));
+    Thm? ops = conjunct1(h_bex);
+    Thm? g5 = none;
+    Thm? g6 = none;
+    Thm? g7 = none;
+    for (int tag = 5; tag <= 7; tag += 1) {
+        HolTerm ho = cmt(q, "FST cz = " + clo_su(tag));
+        List<Thm> tg = clo_join(clo_l1(hol_assume(ho)), m.rw);
+        Thm? ins = rewrite_rule(tg, h_ins);
+        Thm? bn_t = rewrite_with(clo_join(tg, cl), cmt(q, "BN " + e));
+        Thm? br_t = rewrite_with(clo_join(tg, cl), cmt(q, "BR " + e + " rz"));
+        Thm? nr_t = rewrite_rule(tg, h_nr);
+        Thm? ni_t = rewrite_rule(tg, h_ni);
+        Thm? mx_t = rewrite_rule(tg, h_mx);
+        Thm? run_t = rewrite_with(thms(bn_t, m.run_add, m.run_suc, m.run_0), cmt(q, cm_run(e, "sz")));
+        Thm? a_dty = conjunct1(ins);
+        Thm? a_d = clo_auto_s(k, none_f, clo_l1(nr_t), D + " < nr");
+        Thm? a_steps = clo_auto_s(k, thms(th_of(p2[2]), th_of(p1[2]), none, none), clo_l1(mx_t), "CSTEPS " + s2 + " < mx");
+        Thm? a_pc = clo_auto_s(k, clo_l1(th_of(p2[1])), clo_l1(ni_t), "CPC " + s2 + " < ni");
+        List<Thm> evs = thms(a_t, b_t, hol_assume(ho), none);
+        List<Thm> val_eqs = clo_join(thms(q.b2w_zero, q.not_not, q.sval_eq, none), clo_join(evs, k.ev));
+        Thm? fst_t = rewrite_with(clo_join(evs, k.ev), cmt(q, clo_evaluates(e)));
+        HolTerm hq = cmt(q, "qz < rz");
+        Thm? o2 = mp(spec(cmt(q, "qz"), th_of(p2[5])), clo_auto_s(k, none_f, clo_l1(hol_assume(hq)), "qz < " + r2));
+        Thm? o1 = mp(spec(cmt(q, "qz"), th_of(p1[5])), hol_assume(hq));
+        Thm? g = none;
+        List<HolTerm> args = vars_of(ctx, M);
+        args.push(cmt(q, s2));
+        args.push(cmt(q, D));
+        if (tag == 6) {
+            // lt_i d, r, l then not_b d + 1, d
+            args.push(cmt(q, R));
+            args.push(cmt(q, L));
+            Thm? fetch = trans(ap_term(cmt(q, "code"), th_of(p2[1])), conjunct1(conjunct2(conjunct2(ins))));
+            List<Thm> hy = new List<Thm>();
+            clo_push(hy, th_of(p2[0]), "running after e2");
+            clo_push(hy, a_steps, "steps after e2");
+            clo_push(hy, a_pc, "pc after e2");
+            clo_push(hy, fetch, "fetch lt_i");
+            clo_push(hy, a_r, "rhs < nr");
+            clo_push(hy, a_rini, "rhs initialised");
+            clo_push(hy, a_rty, "tys rhs");
+            clo_push(hy, a_l, "lhs < nr");
+            clo_push(hy, a_lini, "lhs initialised");
+            clo_push(hy, a_lty, "tys lhs");
+            clo_push(hy, a_d, "dst < nr");
+            clo_push(hy, a_dty, "tys dst");
+            List<Thm> f = cm_facts(clo_mp_all(spec_all_list(m.lt_ok, args), hy, 12, "lt_i"));
+            if (f.len() == 7) {
+                List<HolTerm> args2 = vars_of(ctx, M);
+                args2.push(cmt(q, s3));
+                args2.push(cmt(q, "SUC " + D));
+                args2.push(cmt(q, D));
+                Thm? pc3 = trans(th_of(f[1]), ap_term_opt(const_named(ctx, "SUC"), th_of(p2[1])));
+                Thm? fetch2 = trans(ap_term(cmt(q, "code"), pc3), conjunct2(conjunct2(conjunct2(ins))));
+                List<Thm> hy2 = new List<Thm>();
+                clo_push(hy2, th_of(f[0]), "running after lt_i");
+                clo_push(hy2, clo_auto_s(k, thms(th_of(f[2]), th_of(p2[2]), th_of(p1[2]), none), clo_l1(mx_t), "CSTEPS " + s3 + " < mx"), "steps after lt_i");
+                clo_push(hy2, clo_auto_s(k, clo_l1(pc3), clo_l1(ni_t), "CPC " + s3 + " < ni"), "pc after lt_i");
+                clo_push(hy2, fetch2, "fetch not_b");
+                clo_push(hy2, a_d, "src < nr");
+                clo_push(hy2, eqt_elim(th_of(f[3])), "src initialised");
+                clo_push(hy2, a_dty, "tys src");
+                clo_push(hy2, clo_auto_s(k, none_f, clo_l1(nr_t), "SUC " + D + " < nr"), "dst < nr");
+                clo_push(hy2, conjunct1(conjunct2(ins)), "tys dst");
+                List<Thm> f2 = cm_facts(clo_mp_all(spec_all_list(m.not_ok, args2), hy2, 9, "not_b"));
+                if (f2.len() == 7) {
+                    Thm? lt_unf = gen(cmt(q, "ii"), gen(cmt(q, "jj"), unfold_norm(k.cs.sv.it.lt_def, cmt(q, "int_lt ii jj"))));
+                    List<Thm> eqs = thms(run_t, bn_t, br_t, none);
+                    add_all(eqs, thms(f2[0], f2[1], f2[2], f2[3]));
+                    add_all(eqs, thms(f2[4], f2[6], f[1], f[2]));
+                    add_all(eqs, thms(f[4], f[6], th_of(p2[1]), th_of(p2[2])));
+                    add_all(eqs, thms(th_of(p1[2]), val_l, val_r, none));
+                    Thm? ne3 = mp(clo_auto_s(k, none_f, none_f, "qz < rz ==> ~(qz = SUC " + D + ")"), hol_assume(hq));
+                    Thm? o4 = mp(spec(cmt(q, "qz"), th_of(f2[5])), ne3);
+                    Thm? civ4 = ap_thm(trans(th_of(f2[6]), th_of(f[6])), cmt(q, "qz"));
+                    Thm? ne2 = mp(clo_auto_s(k, none_f, none_f, "qz < rz ==> ~(qz = " + D + ")"), hol_assume(hq));
+                    Thm? o3 = mp(spec(cmt(q, "qz"), th_of(f[5])), ne2);
+                    Thm? below = conj(trans(conjunct1(o4), trans(conjunct1(o3), trans(conjunct1(o2), conjunct1(o1)))), trans(civ4, trans(conjunct2(o2), conjunct2(o1))));
+                    Thm? post = cm_post(q, e, eqs, clo_join(clo_l1(lt_unf), val_eqs), below);
+                    g = cm_goal_ok(q, e, fst_t, post);
+                }
+            }
+        } else {
+            // lt_i or eq_i d, l, r
+            args.push(cmt(q, L));
+            args.push(cmt(q, R));
+            Thm? fetch = trans(ap_term(cmt(q, "code"), th_of(p2[1])), conjunct2(ins));
+            List<Thm> hy = new List<Thm>();
+            clo_push(hy, th_of(p2[0]), "running after e2");
+            clo_push(hy, a_steps, "steps after e2");
+            clo_push(hy, a_pc, "pc after e2");
+            clo_push(hy, fetch, "fetch the comparison");
+            clo_push(hy, a_l, "lhs < nr");
+            clo_push(hy, a_lini, "lhs initialised");
+            clo_push(hy, a_lty, "tys lhs");
+            clo_push(hy, a_r, "rhs < nr");
+            clo_push(hy, a_rini, "rhs initialised");
+            clo_push(hy, a_rty, "tys rhs");
+            clo_push(hy, a_d, "dst < nr");
+            clo_push(hy, a_dty, "tys dst");
+            Thm? rule = m.lt_ok;
+            if (tag == 7) { rule = m.eq_ok; }
+            List<Thm> f = cm_facts(clo_mp_all(spec_all_list(rule, args), hy, 12, "the comparison"));
+            if (f.len() == 7) {
+                List<Thm> eqs = thms(run_t, bn_t, br_t, none);
+                add_all(eqs, thms(f[0], f[1], f[2], f[3]));
+                add_all(eqs, thms(f[4], f[6], th_of(p2[1]), th_of(p2[2])));
+                add_all(eqs, thms(th_of(p1[2]), val_l, val_r, none));
+                Thm? ne2 = mp(clo_auto_s(k, none_f, none_f, "qz < rz ==> ~(qz = " + D + ")"), hol_assume(hq));
+                Thm? o3 = mp(spec(cmt(q, "qz"), th_of(f[5])), ne2);
+                Thm? civ3 = ap_thm(th_of(f[6]), cmt(q, "qz"));
+                Thm? below = conj(trans(conjunct1(o3), trans(conjunct1(o2), conjunct1(o1))), trans(civ3, trans(conjunct2(o2), conjunct2(o1))));
+                Thm? post = cm_post(q, e, eqs, val_eqs, below);
+                g = cm_goal_ok(q, e, fst_t, post);
+            }
+        }
+        if (let _c = g) { } else { println("ccam_cmp: comparison " + int_to_str(tag) + " failed"); }
+        if (tag == 5) { g5 = g; }
+        if (tag == 6) { g6 = g; }
+        if (tag == 7) { g7 = g; }
+    }
+    // FST c = 5 \/ (FST c = 6 \/ FST c = 7)
+    if (let oc = concl_of(ops)) {
+        if (let rest = hol_rand(oc)) { return disj_cases(ops, g5, disj_cases(hol_assume(rest), g6, g7)); }
+    }
+    return none;
+}
