@@ -9,3 +9,10 @@
 - Concurrency plan: David's decision D15, credits and four bounds make mailbox exhaustion inexpressible.
 - Concurrency plan: David's decision D16, termination checking, handler step budgets and message hop
   budgets make infinite loops (CWE-835), unbounded recursion and livelock inexpressible, language-wide.
+- Concurrency plan: sections 3–5 rewritten for actors. The pull-request chain drops the
+  stop-the-world collector, runtime locks, blocking channels, task handles and knot detection, and
+  adds per-actor heaps, copy-on-send, mailboxes with linear credits, spawn/heap/step/hop budgets,
+  actor-safe I/O, a seeded single-worker scheduler as the C/native oracle, an M:N work-stealing
+  scheduler, ThreadSanitizer and stress runs, and proofs of copy separation, credit conservation,
+  scheduler exclusion and fairness, and hop-budget termination; maps every threat-matrix class;
+  lists decisions D17–D29 for David.

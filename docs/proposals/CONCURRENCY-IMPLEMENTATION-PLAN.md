@@ -168,146 +168,251 @@ function instantiated with a lockable type, are both rejected (CWE-833).
 
 ## 3. The proposed 1.0 surface, in one page
 
-The smallest surface that is useful (Aldis, Seachest, a worker pool) and keeps every class closed.
-Syntax is illustrative; the spec pull request (S1) fixes it.
+Revised for David's decisions of 10 December (§5.1): D1 deep copy, D2 actors, D3 trap stops the
+program, D4 no session types, D15 credits and budgets, D16 termination and step/hop budgets. The
+smallest surface that is useful (Aldis, Seachest, a worker pool) and keeps every class closed.
+Syntax is illustrative: the keywords, the outcome types and the request-reply form are David's
+(§5.3, D17–D20), and the spec pull request (S1) fixes them. §1.6's last column was written for
+OS threads and is superseded by the mapping in §4.7.
 
 ```capstan
-lockable struct Stats { int done; }
+actor struct Counter {
+    int total;                                   // actor state: in this actor's own heap
+    Link<Printer> out;                           // linear: this actor's credits for the printer
 
-int main() {
-    Stats st = new Stats{done: 0};            // lockable: shared by reference
-    List<int> work = load();                  // ordinary: copied into the task
-    Result<Task<int>, SpawnError> r = spawn(|| -> int {
-        int sum = 0;
-        for (int i = 0; i < work.len(); i += 1) { sum += work[i]; }
-        locking (st) { st.done += 1; }
-        return sum;
-    });
-    match (r) {
-        case Ok(t) { int s = t.join(); ... }  // Task<int> is linear: joined exactly once
-        case Err(e) { ... }                   // task budget or thread creation refused; nothing started
+    new(int start, Link<Printer> out) { total = start; this.out = out; }
+
+    behaviour add(int n) { total += n; }         // a behaviour: runs later, one message at a time
+
+    behaviour report(Reply<int> r) { r.answer(total); } // Reply<T> is linear: answered exactly once
+}
+
+actor struct Main {
+    new(Env env) {
+        Budget b = env.budget;                   // linear: actors, heap bytes, mailbox slots
+        match (spawn Counter(0, ...) with b.take(actors: 1, heap: 1 << 20, slots: 16)) {
+            case Spawned(link) { ... }           // Link<Counter>: all 16 credits for its mailbox
+            case Refused(b2, why) { ... }        // budget too small: nothing was created
+        }
     }
-    Channel<Msg> ch = channel<Msg>(64);       // bounded; capacity 1..65,536
-    let Channel{tx, rx} = ch;                 // linear Sender<Msg> and Receiver<Msg>
-    ...
-    match (rx.receive(deadline)) {            // Received<Msg>: Message(m), Closed, Cancelled, TimedOut
-        ...
+}
+
+// Sending, inside any behaviour:
+match (link.credit()) {                          // Credit<Counter>? : none means no free slot
+    case Some(c) {
+        match (c.add(5)) {                       // consumes the credit; arguments deep-copied
+            case Sent { }
+            case Refused(c2, kept, why) { ... }  // hops spent or receiver's heap budget too small;
+        }                                        // credit and any linear arguments come back
     }
+    case None { link.notify(); }                 // a credit_returned message arrives when one frees
 }
 ```
 
-- **Tasks are OS threads, 1:1** (D2), started by `spawn(closure)`, which copies the closure's
-  environment (D1) and returns a linear `Task<R>`. `t.join()` returns `R`; `t.cancel()` requests
-  cooperative cancellation and joins. There is no detach. The number of live tasks is bounded
-  (`CAPSTAN_MAX_TASKS`, default proposed 256) and refused with a typed error before anything runs.
-- **Transfer is a copy** of everything except `Share`-by-construction runtime objects (lockable
-  structs and channel endpoints, passed by identity). Strings and other immutable values may be
-  shared without copying. Internal aliasing and cycles in the copied graph are preserved.
-- **Shared mutable state is lockable structs only.** Fields are plain values, `Share` enums or other
-  lockables (A1). `locking` becomes a real lock with FIFO hand-off. Lock order and self-deadlock
-  rules are unchanged; nothing that may block can run under a lock (A6).
-- **Channels are bounded, MPSC, FIFO**, with linear endpoints. `send` moves (copies) the message and
-  returns it on refusal (full with deadline expired, closed, cancelled). Receive distinguishes
-  message, closed-and-drained, cancelled and timed-out. Every blocking operation takes a deadline
-  (D4).
-- **A trap in any task stops the whole program** (D3), exactly as a trap stops a sequential program
-  now. Recoverable task errors are ordinary `Result` values returned by the task.
-- **Deadlock among tasks, joins and channels is detected the moment it closes** and stops the
-  program with error CWE-833 and the cycle (P12).
-- **Deterministic mode.** With `CAPSTAN_SCHED_SEED=n` the runtime lets one task run at a time and
-  chooses, at every synchronisation point, the next task from a seeded generator. Because safe
-  programs are data-race-free by construction, their outcomes are determined by the order of
-  synchronisation events, so this mode explores real behaviours, replays any trace, and is the
-  oracle against the reference machine and between backends (P12, G3).
-- **Not in 1.0:** `async`/`await`, green threads, user atomics, `try_lock`/`try_receive`, priorities,
-  scoped borrows across tasks, RCU, sequence locks, per-CPU data, multi-lock by identity
-  (`locking (a, b)`), concurrency on ARM64 (refused until its memory-model evidence exists, N5),
-  concurrency in stage 0 (refused, E1).
+- **Actors, not threads** (D2). An actor is a declared type with fields, a constructor and
+  behaviours. Its fields are reachable only from its own constructor and behaviours; no
+  reference to an actor's state leaves it. A behaviour runs to completion, one message at a time,
+  and returns nothing. Nothing inside an actor can block: there is no join, no blocking receive, no
+  lock wait, no blocking system call (A6). Actors run on an M:N work-stealing scheduler with one
+  worker thread per core (P6, N4).
+- **Sending is the only interaction, and it needs a credit** (D15.1). Each actor has a mailbox of
+  `slots` set at spawn. The spawner receives a linear `Link<A>` holding exactly that many
+  credits; `link.split(k)` hands some to another actor (by moving the new `Link` in a message or at
+  spawn). A send consumes one linear `Credit<A>`; when the receiver finishes handling the message,
+  the runtime returns the credit to the `Link` it came from. A full mailbox cannot be written: there
+  is no send without a credit, and the credits for an actor never exceed its slots. Replies and I/O
+  completions use slots reserved before the request is made (a reply slot, an I/O slot), never a
+  free-standing enqueue.
+- **Crossing is a deep copy** (D1). A send copies the argument graph into storage charged to the
+  receiver (aliasing and cycles preserved). Only static immutable values (scalars, literal strings,
+  enums of those) are shared; every heap object, strings included, is copied. D1 as recorded lists
+  strings among the shared values, but under D2's per-actor heaps a shared heap string would be a
+  pointer into another actor's heap, so this plan proposes copying them; that is David's (D24). Linear runtime
+  objects (`Link`, `Credit`, `Reply`, `Budget`, host authorities if D25 allows) are moved by
+  identity, never copied. `Grant` never crosses (it cannot be stored or captured today).
+- **Every bound is a reservation, made before anything is published** (D15). The copy's size is
+  reserved against the receiver's heap budget at send; too large is the typed `Refused` above.
+  `spawn` draws actors, heap and mailbox slots from a linear `Budget` handed down from `main`; too
+  little is a typed outcome. The sum of all heap quotas never exceeds `CAPSTAN_HEAP_LIMIT`.
+  Allocating past one's own quota (after a collection) traps (D15.4, D3).
+- **Time is bounded** (D16). Every loop and recursion carries a termination argument (the
+  termination design, separate). Each behaviour has a step budget set at spawn; exceeding it traps.
+  Every message carries a hop budget: an external event (input, network, timer, I/O completion)
+  starts a full budget, a send made while handling a message inherits it minus one, and zero is the
+  typed `Refused(…, HopsSpent)`. Internal activity therefore dies out unless fed from outside.
+- **Fair** (D15.5). A worker runs at most a fixed batch of messages from one actor before moving
+  it to the back of its queue; with step budgets this bounds how long any runnable actor waits.
+- **A trap in any actor stops the whole program** (D3), exactly as a trap stops a sequential program
+  now. Recoverable errors are values in messages.
+- **I/O never blocks an actor.** Sockets, standard input, timers and display events are handled by
+  the scheduler's event loop (Watch generalised); files by a small I/O thread pool. Each request
+  reserves an I/O slot in the requester's mailbox; the completion arrives as a message with a full
+  hop budget.
+- **Sequential programs are unchanged.** `int main()` without actors keeps today's semantics and
+  its blocking builtins (D23). An actor program starts from `actor Main`.
+- **Deterministic mode.** With `CAPSTAN_SCHED_SEED=n` the runtime uses one worker and chooses the
+  next runnable actor and the order of I/O completions from a seeded generator, and can print the
+  trace. Actors share no memory, so a program's behaviour is a function of these choices and its
+  inputs: this mode replays any run and is the differential oracle between the reference machine,
+  the C runtime and the native runtime (P4, N3, G6).
+- **Not in 1.0:** any shared mutable memory; user locks in actor programs (§5.3, D27); user atomics;
+  `async`/`await`; blocking anything inside an actor; priorities; `Frozen<T>` zero-copy sharing;
+  actor garbage collection (actors end by `stop()` or at program end, D22); session types (D4);
+  concurrency on ARM64 (refused until its evidence exists, N5); concurrency in stage 0 (refused,
+  E1).
 
 ## 4. The pull-request chain
 
-Each is small and stacked on the one before within its series; series can run in parallel where
-the dependency column allows. Sizes are rough changed lines including tests. "Lane" is the lane
-that should own it under `CLAUDE.md`.
+Each is small and stacked on the one before within its series; series run in parallel where the
+dependency column allows. Sizes are rough changed lines including tests. "Lane" is the lane that
+should own it under `CLAUDE.md`. Termination checking (D16.1: `decreases` measures) is being
+designed by another agent and is not in this chain; nothing here depends on it, because the step
+budget alone bounds every handler (§4.6, G4).
 
-### Series A — checker (language lane). No runtime change; everything lands as compile-time rules first.
+**Dropped from the first chain, and why.** P7 (stop-the-world collector across threads): heaps are
+per actor and each is collected only by the worker running its actor. P10 (FIFO runtime locks for
+lockables): actor state is never shared, so user code needs no lock. P11 (MPSC channels with
+blocking receive and deadlines) and P9 (`Task<R>`, `join`, `cancel`): replaced by mailboxes,
+credits and behaviours, which never block. P12 knot detection and the old G4 knot theorem: nothing
+waits, so no wait cycle can be written (D4). A7 (stale reads across critical sections) and D12:
+there are no critical sections in actor code; a behaviour is itself the atomic unit. The old A6
+("nothing that blocks under a lock") becomes "nothing that blocks inside an actor". G1 (lock-order
+soundness) moves to the kernel lane with lockables (D27).
 
-| # | Pull request | Closes, and how | Files | Depends | Size | Risks |
+### 4.1 Series A — checker (language lane). Compile-time rules first; no runtime change.
+
+| # | Pull request | Inexpressible, and how | Files | Depends | Size | Risk |
 |---|---|---|---|---|---|---|
-| A1 | **Lockable fields: payloads too.** An enum field of a lockable struct is admitted only if every payload is, recursively, a plain value or another such enum; no function types | data race / unsafe publication through escaped references (§2.1): by construction | `compiler/checker.cap` (`guarded_field_ok`), `tests/reject/lockable_enum_*.cap`, `docs/SPEC.md` K1.2 paragraph | — | ~120 | none: no lockable struct exists outside `tests/` (checked on `main`) |
-| A2 | **L1: linear payloads in enum values** (C2 plan) | prerequisite for `Result<Task<R>, SpawnError>`, `Received<T>`, refused sends: message loss/duplication by construction | checker (linear pass), C and native codegen for linear `match`, accept/reject tests, SPEC | — | ~500 | the linear pass's branch-merge rules for `match`; mutants |
-| A3 | **L2: linear fields in linear structs** (C2 plan) | `Channel<T>{tx, rx}`, envelopes: endpoint duplication by construction | checker, tests, SPEC | A2 | ~350 | destructuring `let` must take every field |
-| A4 | **L4: `Share` and `Transfer`, sealed and structural** | data race: `Share` = immutable scalars/strings/`Tainted`/`Secret`, enums of `Share`, lockable structs, channel endpoints' shared core; `Transfer` = everything copyable, minus `Grant` (identity-bound, already uncapturable, CWE-613), host authorities (linear move only) and anything containing them; no user impls | checker (type predicates, generic constraints `T: Share`/`T: Transfer`), tests for every built-in type and for closures through their defunctionalised environment, SPEC | A1 | ~600 | completeness of the classification for every built-in type; an omission is a hole, so the default for an unclassified type is "neither" (fail closed) |
-| A5 | **Constants confined.** A function that reads a constant whose type is not `Share` (directly or through calls) carries a `global` effect; a closure passed to `spawn` may not have it | data race through global mutable state (§2.4): by construction | checker (effect summary on the `lo_summaries` pattern), tests | A4 | ~250 | D5 may choose the stricter rule instead |
-| A6 | **`blocks` effect; nothing that may block under a lock.** Builtins that wait (`display_receive`, network and file reads with deadlines, `t.join`, `receive`, `send` on a full channel, sleeps) carry `blocks`; summaries to a fixpoint; any `blocks` call inside `locking` is error CWE-833 | lock held across blocking, and every lock-plus-wait deadlock: by construction | checker (reuse of the K1.4 summary walk), tests through calls, closures, generics, methods and policies | — | ~300 | classifying every existing builtin; unclassified host builtins default to `blocks` |
-| A7 | **Stale decisions across critical sections (CWE-367).** A value read under `locking (g)` is labelled with `g`'s path; using it, after that section has ended, to choose or compute a write under a later `locking (g)` in the same function is an error ("re-read it under the same lock") | TOCTOU/atomicity violation between sections, intra-procedurally: by construction | checker (a label on the existing taint-style flow), tests | A1 | ~300 | false positives on legitimate snapshots; D12 decides error vs. narrower rule |
-| A8 | **Main-only operations.** `exit()` and the host-authority issuers stay callable only from `main` and tests, now also never from a spawned closure (the existing rule, extended through `spawn`) | a task ending the process with other tasks' linear resources open; authority duplication | checker, tests | A4 | ~100 | — |
+| A2 | **L1: linear payloads in enum values** (C2 plan) | prerequisite for `Spawned(Link)`, `Refused(Credit, …)`, `Some(Credit)`: a credit or reply cannot be dropped or duplicated through a `match` | `compiler/checker.cap` (linear pass), C and native codegen for linear `match`, accept/reject tests, `docs/SPEC.md` | — | ~500 | branch-merge rules for `match`; mutation tests |
+| A3 | **L2: linear fields in linear structs and in actors** (C2 plan) | an actor can hold `Link`s, pending `Reply`s and budgets as state; every linear field must be consumed before `stop()` | checker, tests, SPEC | A2 | ~350 | destructuring must take every field |
+| A4 | **Sendable classification** (C2 L4 rewritten): `Static` (shared: scalars, literal strings, enums of `Static`), `Copy` (deep-copied: every struct, collection, string and closure environment whose reachable types are all sendable), `Move` (linear runtime objects: `Link`, `Credit`, `Reply`, `Budget`, authorities per D25), and *not sendable* (`Grant`, anything containing it, unclassified types). Sealed; no user impls; generic constraint `T: Send` | data race through a shared object (§2.2, §2.5): only `Static` values are ever referenced from two actors, and they are immutable. Fail closed: an unclassified built-in type is not sendable | checker (type predicate, generic constraint), tests for every built-in type and for closures through their defunctionalised environment, SPEC | A3 | ~600 | completeness of the classification; the default is "not sendable" |
+| A5 | **Constants confined** (D5, re-scoped) | shared mutable global state (§2.4): per D5's answer, either a constant of non-`Static` type may be read only by sequential code and `actor Main`, or every constant must be `Static` | checker (effect summary on the `lo_summaries` pattern), tests | A4 | ~250 | measuring how many constants change |
+| A6 | **`blocks` effect; nothing blocks inside an actor.** Waiting builtins (`read_line`, `display_receive`, network and file reads, sleeps, `run()`, `watch` loops) carry `blocks`; summaries to a fixpoint; a `blocks` call reachable from a constructor or behaviour is an error | deadlock (CWE-833) and scheduler starvation by a blocked worker: no actor code can wait on anything | checker (reuse of the K1.4 summary walk), tests through calls, closures, generics, methods and policies | — | ~300 | classifying every builtin; an unclassified host builtin defaults to `blocks` |
+| A8 | **Main-only operations.** `exit()` and the host-authority issuers stay callable only from sequential `main`, `actor Main`'s constructor and tests | an actor ending the process mid-handler; authority duplication | checker, tests | A9 | ~100 | — |
+| A9 | **Actor declarations** (D17): actor types, constructor, behaviours; fields reachable only through `this` inside the actor; `this` cannot be stored, returned or sent; behaviours cannot be called directly; behaviour parameters must be sendable | data race on actor state and invariant exposure by reentrancy: nothing outside an actor can name its state, and a behaviour cannot run inside another | checker, parser (`compiler/parser.cap`), tests, SPEC | A4 | ~700 | closures inside a behaviour capturing `this` (they may, but cannot leave the behaviour: covered by A4's not-sendable rule for `this`) |
+| A10 | **Credits, links, replies and outcomes typed** (D18–D20): `link.credit()`, `c.behaviour(args)` consuming `c`, the linear send outcome that must be matched, `Reply<T>` answered or refused exactly once, `link.split`, `link.notify` | mailbox overflow (D15.1) by construction: a send without a credit is a type error; lost or duplicate replies: linearity | checker (builtins on the linear pass), tests | A9 | ~500 | the outcome type's ergonomics (D19) |
+| A11 | **Budgets typed**: `Budget` linear, `take`/`split`/`give_back`, `spawn … with` consuming it, typed `Refused`; per-actor-type default budgets in the declaration (D21) | spawn and heap exhaustion (D15.3): a spawn without a budget is a type error | checker, tests | A10 | ~300 | — |
 
-`Ring<T>` (C2 L5, decided) is single-task and stays in the C2 plan; channels do not depend on it.
+Unchanged from the first chain: `Ring<T>` (C2 L5, decided) stays single-actor in the C2 plan.
+A1 (lockable enum payloads, §2.1) moves to the kernel lane with lockables (D27); it is still worth
+landing, because K1.2's promise is false on `main` today.
 
-### Series S — specification and model (docs lane for shared files; runtime lane for its own design note)
+### 4.2 Series S — specification and model (docs lane for shared files; runtime lane for its own design note)
 
 | # | Pull request | What | Files | Depends | Size |
 |---|---|---|---|---|---|
-| S1 | **Concurrency v1 surface and semantics** | the §3 surface made exact: typing rules, outcomes, linearisation points, deadline rules, trap and cancellation semantics, the DRF-SC statement that defines deterministic mode; records David's decisions from §5 | new `docs/architecture/CONCURRENCY-V1.md`; `docs/SPEC.md` section; `spec/not-yet-stable.md` row (docs lane) | decisions | ~600 |
-| S2 | **Reference machine to the v1 surface** | `verification/concurrency_model.cap` extended to spawn/join/cancel, MPSC channels with deadlines, lockable locks and knot detection, so it can be the oracle for P12 | `verification/concurrency_*.cap`, `tests/run.sh` registration | S1 | ~800 |
+| S1 | **Actors v1: surface and semantics** | the §3 surface made exact: typing rules, the send relation (credit consumed, copy reserved, hop decremented, outcome), handling (credit returned, budget charged), spawn, `stop()`, quiescence and program end, trap semantics, the scheduler's fairness contract, the determinism statement that defines seeded mode; records David's answers to §5.3 | new `docs/architecture/CONCURRENCY-ACTORS-V1.md`; `docs/SPEC.md` section and `spec/not-yet-stable.md` row (docs lane) | §5.3 decisions | ~700 |
+| S2 | **Reference machine for actors** | `verification/concurrency_model.cap` rewritten as an actor machine: actors, mailboxes with credits and reserved reply/I/O slots, copy as fresh-node creation, budgets, hops, seeded scheduling and quiescence; bounded exhaustive exploration; it is the oracle for P4, P7 and N3 | `verification/concurrency_*.cap`, `tests/run.sh` registration; retire the blocking, wait-for and knot models (kept in history, removed from the run list only in the same pull request that says why) | S1 | ~900 |
 
-### Series P — C backend and runtime (runtime lane)
+### 4.3 Series P — C backend and runtime (runtime lane)
 
-| # | Pull request | Closes, and how | Files | Depends | Size | Risks |
+The order puts the whole actor semantics on one thread first (P2–P5), so it can be tested
+deterministically against S2 before any parallelism exists; P6 then adds worker threads without
+changing what a program can observe.
+
+| # | Pull request | Inexpressible, and how | Files | Depends | Size | Risk |
 |---|---|---|---|---|---|---|
-| P6 | **Per-thread runtime state, still one thread.** A thread record (stack bounds, altstack, guard, test `jmp_buf`, call-depth state); the output buffer behind a lock with a lock-free signal-time drain; map keys fixed before any task starts | signal-safety and per-thread guard correctness, before threads exist | `runtime/capstan_gc.h`, `runtime/capstan_rt.h`, `tests/runtime/` | — | ~400 | the overflow handler on a non-main stack |
-| P7 | **Stop-the-world collector.** Thread registry; an allocation lock; codegen emits a safepoint poll at loop back-edges and function entry (one load of a flag); a thread parks at allocation, at polls and around every blocking runtime call (registers spilled with `setjmp`, stack pointer published); the collector scans every registered stack | use-after-free and lost roots under threads: collector serialised with every mutator | `capstan_gc.h`, `compiler/codegen.cap` (polls), GC stress tests with C-level threads (`tests/gc/`) | P6 | ~900 | the largest risk in the plan: a missed park point is a lost root. Mitigation: parking only inside the runtime, `CAPSTAN_GC_STRESS` under threads, TSan (P13). Poll cost on hot loops to be measured (`bench/`) |
-| P8 | **Copy transfer.** Compiler-generated copier per transferred type (monomorphised types are known), sharing immutable values, passing lockables and endpoints by identity, preserving aliasing and cycles with a runtime identity memo; refusal on the heap limit before publication | data race through aliases (§2.2, §2.5): by construction | `compiler/checker.cap` or a lowering pass, `compiler/codegen.cap`, `capstan_rt.h` (memo), tests | A4, P7 | ~700 | copy cost; secrets copied into secret pages |
-| P9 | **Tasks.** `spawn`, linear `Task<R>`, `join`, `cancel`; task budget; trap in any task stops the program (D3); cooperative cancellation delivered at blocking points | orphaned tasks, thread exhaustion, teardown races: linear handles and typed refusal | checker (builtins), codegen, `capstan_rt.h` (pthreads with fixed stack size and guard), `tests/accept/`, `tests/reject/`, `tests/runtime/` | A2, A5, A8, P8 | ~900 | pthread failure paths; cancellation at every blocking point |
-| P10 | **Lockable at run time.** One mutex per lockable object (FIFO hand-off), `locking` lowers to acquire/release on every exit (`return`, `break`, `continue`, `?`) | lock misuse (CWE-667) and starvation by barging | `codegen.cap` (stop discarding the section, checker.cap:6721), `capstan_rt.h`, tests | P9, A6 | ~400 | exits through `?` and `match` arms |
-| P11 | **Channels.** Bounded MPSC FIFO; linear `Sender`/`Receiver`; `send`/`receive` with deadlines and typed outcomes; close; cancellation at one linearisation point; FIFO waiters; buffers counted against the heap limit | message loss/duplication, lost wakeup, waiter leak, unbounded queues | `capstan_rt.h`, checker builtins, codegen, tests, a mapping table to S2 states | A3, P9 | ~1,000 | the wait-registration protocol (threat matrix rows on lost wakeups) |
-| P12 | **Deadlock stop and deterministic mode.** Every wait records its potential wakers (join: the child; receive: the tasks holding senders, or channels buffering them; send on full: the receiver's holder; lock: the holder). On each block the runtime checks for a knot of tasks all waiting internally; if so it stops with CWE-833 and prints the cycle. `CAPSTAN_SCHED_SEED` runs tasks one at a time with seeded choice at sync points and can print the trace | join/channel deadlock becomes a safe stop; reproducible interleavings | `capstan_rt.h`, `tests/runtime/`, S2 differential harness | P10, P11, S2 | ~800 | false positives must be impossible (a knot is a real deadlock by definition: G4 proves it); cost bounded by the task cap |
-| P13 | **ThreadSanitizer, stress and exhaustive small-program exploration in CI.** A `-fsanitize=thread` job over every concurrency test in free-running mode; seeded stress (many seeds × many tasks); bounded exhaustive exploration of small programs in deterministic mode, compared with S2 | evidence for P6–P12 | `.github/workflows/ci.yml` (CI lane), `tests/run.sh`, `tests/concurrency/` | P12 | ~500 | TSan and the conservative scan of other stacks: if annotations are needed, they are scoped to the scan and justified in the pull request, never a blanket suppression |
+| P1 | **Per-thread runtime state, still one thread** (was P6). A worker record (stack bounds, altstack, guard page, test `jmp_buf`, call depth); the output buffer with a single-writer hand-off and a lock-free signal-time drain; map hash keys fixed before any worker starts | signal-safety and per-thread stack-guard correctness, before threads exist (§2.9) | `runtime/capstan_gc.h`, `runtime/capstan_rt.h`, `tests/runtime/` | — | ~400 | the overflow handler on a non-main stack |
+| P2 | **Per-actor heaps, still one thread.** The global `cap_gc` state becomes a `CapHeap` record (free lists, large objects, secret pages, quota, used, reserved) and a current-heap pointer the scheduler sets; pages come from one page allocator that records each page's owning heap. A heap is collected only between its actor's behaviours (roots: the actor's fields and pending messages; no stack scan) or, when an allocation inside a behaviour needs it, with a conservative scan of that behaviour's stack segment only. Debug and CI builds check every marked pointer's page owner and trap on a foreign one. Sequential programs run with one heap and pass every existing test unchanged | use-after-free across actors: no heap is ever collected while another actor could point into it, because none can (G1); global heap exhaustion: quotas are carved from `CAPSTAN_HEAP_LIMIT` at spawn | `runtime/capstan_gc.h`, `capstan_rt.h`, `tests/gc/` | P1 | ~900 | the largest refactor in the plan; mitigated by landing it with one heap first and running `CAPSTAN_GC_STRESS` over the whole suite |
+| P3 | **Copy-on-send generation.** A compiler-generated copier per sendable type (monomorphised types are known): a sizing pass, then reservation against the receiver, then the copy into fresh pages owned by an in-transit region that is adopted by the receiver's heap at handling (no second copy). An identity memo preserves aliasing and cycles; `Secret` is copied into secret pages; `Tainted` labels are preserved; `Static` values are not copied; `Move` objects are transferred by identity | data race through aliases (§2.2, §2.5), dangling cross-heap pointers: the copy shares nothing mutable with the source (G1); message-size exhaustion: reservation before publication | `compiler/codegen.cap` (or a lowering pass), `capstan_rt.h` (memo, regions), tests including cyclic and aliased graphs and closures | A4, P2 | ~800 | copy cost on large messages (measure in `bench/`); the sizing and copy passes must agree (one generator emits both) |
+| P4 | **Actor runtime on one thread, with the seeded scheduler.** Actor records, mailboxes, `Link`/`Credit` counters, reserved reply and I/O slots, spawn with budgets, step-budget charges (a counter at back-edges and function entries, the charging rule of `DETERMINISTIC-EXECUTION-BUDGET.md`), hop counters in message headers, `stop()`, quiescence and program end, trap stops all. The run queue is chosen from `CAPSTAN_SCHED_SEED`; `CAPSTAN_SCHED_TRACE` prints the trace; differential runs against S2 | mailbox exhaustion (credits), spawn and heap exhaustion (budgets), runaway handlers (step budget, trap), message storms (hop budget, typed refusal): each enforced at the one place the runtime admits work | codegen (actor dispatch, behaviour stubs, step charges), `capstan_rt.h`, `tests/actors/`, differential harness | A11, P3, S2 | ~1,200 | step-charge cost on hot loops (measure); the step charge must not be optimised away |
+| P5 | **Actor-safe I/O.** Watch generalised into the scheduler's event loop (timers, standard input, sockets made non-blocking, display events) polled when no actor is runnable; file reads and writes on a bounded I/O thread pool that answers with messages; every request takes an I/O slot; completions start a full hop budget | starvation of the scheduler by blocking calls, and completion overflow: no blocking call runs on a worker, and every completion has its slot before the request is made | `capstan_rt.h`, `lib/watch/` (or its successor in `std/`), tests with deadlines in seeded mode | P4, A6 | ~900 | which builtins get asynchronous forms in 1.0 (network and stdin first) |
+| P6 | **M:N work-stealing scheduler.** `CAPSTAN_WORKERS` threads (default: cores); a Chase–Lev deque per worker; a lock-free MPSC mailbox per actor; an atomic "scheduled" flag so an actor runs on at most one worker; fair batches; idle workers park on a condition variable; the page allocator behind a lock with per-worker caches; a trap sets a global stop flag, other workers stop at their next message boundary or step charge, the trapping worker drains output and exits | data race on actor state: mutual exclusion by the scheduled flag (G3); starvation: fair batches plus step budgets bound every runnable actor's wait (G3); scheduler shutdown races: fail-stop by D3 | `capstan_rt.h`, `tests/actors/`, `tests/runtime/` | P5 | ~1,000 | memory ordering in the deque and mailbox: C11 atomics with the published orderings only, checked by TSan and by the S2 refinement mapping |
+| P7 | **ThreadSanitizer, stress and exhaustive small-program exploration in CI.** A `-fsanitize=thread` job over every actor test with several workers; seeded stress (many seeds × many actors × GC stress); bounded exhaustive exploration of small programs in seeded mode compared with S2; a fault-injection run that makes every reservation fail in turn | evidence for P1–P6 | `.github/workflows/ci.yml` (CI lane), `tests/run.sh`, `tests/actors/` | P6 | ~500 | TSan and the conservative scan: if an annotation is needed it is scoped to the scan and justified in the pull request, never a blanket suppression |
 
-### Series N — native backend (native lane), after P12 settles the semantics
+### 4.4 Series N — native backend (native lane), after P4 settles the semantics
 
-| # | Pull request | What | Files | Depends | Size |
-|---|---|---|---|---|---|
-| N1 | **x64 atomic and fence encodings with HOL proofs**: `LOCK XADD`, `LOCK CMPXCHG`, `XCHG`, `MFENCE` | `lib/hol/x64enc*.cap`, `compiler/native.cap` encoder | — | ~400 |
-| N2 | **Native thread layer**: `clone` with TLS, `futex` wait/wake, mmap'd stacks with guard pages, per-thread record through `fs` | `lib/native/rt.cap` | N1 | ~700 |
-| N3 | **Precise multi-thread collector**: park at safepoints (each park is a call, so a safepoint record exists), walk every parked thread's frames, polls at back-edges | `rt.cap`, `native.cap` | N2 | ~800 |
-| N4 | **Tasks, locks, channels, copy transfer and knot detection in the native runtime**, plus C-versus-native differential runs under identical seeds (traces must be identical) | `rt.cap`, `native.cap`, `tests/native/` | N3, P12 | ~1,500 |
-| N5 | **ARM64 refuses `spawn`** until its memory-model evidence (litmus suite, barrier mapping) exists: a compile error, not a silent single-thread fallback | `native.cap` ARM64 path | #921 | ~50 |
+| # | Pull request | What | Files | Depends | Size | Risk |
+|---|---|---|---|---|---|---|
+| N1 | **x64 atomic and fence encodings with HOL proofs**: `LOCK CMPXCHG`, `LOCK XADD`, `XCHG`, `MFENCE` (runtime use only: deque, mailbox, flags, credit counters) | `lib/hol/x64enc*.cap`, `compiler/native.cap` encoder | — | ~400 | none beyond the encoder's existing proof pattern |
+| N2 | **Per-actor heaps in the native runtime, one thread.** Heap state moves from the fixed `RT_D_*` data-segment words into a heap record reached through a per-worker current-heap word; the precise collector walks only the current behaviour's frames (or none, between behaviours). GC17's single-threaded contract is restated per heap: no reentry and no concurrent mutation *of the same heap*; the concurrency profile is a separately versioned contract whose extra hypothesis, heap disjointness, G1 discharges | `lib/native/rt.cap`, `compiler/native.cap`, `programme/native-compiler/` contract note (native lane) | — | ~800 | an extra indirection on every allocation; the existing GC proofs must be re-stated over a heap record, not re-done |
+| N3 | **Native actor runtime on one thread, seeded**: copier, mailboxes, credits, budgets, step and hop counters, the event loop on `epoll`. C and native must produce identical traces under identical seeds and inputs over the whole `tests/actors/` suite | `rt.cap`, `native.cap`, `tests/native/` | N2, P5 | ~1,500 | copier code size; the differential harness is the gate |
+| N4 | **Native workers**: `clone` with TLS through `fs`, mmap'd stacks with guard pages, `futex` only for idle parking (never reachable from user code), the deque and mailbox on N1's instructions, the I/O pool | `rt.cap` | N1, N3, P6 | ~900 | memory ordering on x64 (TSO) is simpler than ARM64, but the mapping is still stated and litmus-tested |
+| N5 | **ARM64 refuses actors** until its memory-model evidence (litmus suite, barrier mapping) exists: a compile error, not a silent single-thread fallback | `native.cap` ARM64 path | #921 | ~50 | — |
 
-### Series E, L, G, D
+### 4.5 Series E, L, G, D
 
 | # | Pull request | What | Depends | Size |
 |---|---|---|---|---|
-| E1 | **Stage 0 refuses concurrency** with a clear message; a test that `compiler/` uses none of it (bootstrap lane) | A4 | ~60 |
-| L1 | **Standard library**: `std/tasks` (`parallel_map` over a bounded worker pool, built only from `spawn`, channels and lockables); Watch documented as per-task (it is not `Share`, so this already holds); network reads in tasks with deadlines | P11 | ~400 |
-| G1 | **HOL: lock-order soundness.** For the summary relation computed by K1.4, a lock taken while others are held is strictly above all of them in a strict partial order, so the lock-wait graph has no cycle | — | ~500 |
-| G2 | **HOL: copy transfer separates.** On a heap-graph model, the copier's result shares with the source only `Share` nodes; therefore no mutable location is reachable from two tasks except lockables | A4 | ~700 |
-| G3 | **Model: DRF implies sync-order determinism** for the S2 machine, which justifies deterministic mode as an oracle (bounded check first, theorem second) | S2 | research-sized; the bounded check ~400 |
-| G4 | **Model: channel conservation and knot soundness/completeness**: every message is in exactly one place; a knot is reported if and only if the tasks in it can never be woken | S2 | ~600 |
-| D1 | **Docs lane batch**: DESIGN-MAP v0.7 entry, STATUS row, threat-matrix status column, V1 scorecard row, the stale SPEC sentence (§2.10), `spec/not-yet-stable.md` | after each milestone | small |
+| E1 | **Stage 0 refuses actors** with a clear message; a test that `compiler/` uses none of it (bootstrap lane) | A9 | ~60 |
+| L1 | **Standard library**: `std/actors` — a bounded worker pool (`Pool<A>` holding links and splitting credits), request-reply helpers, timers; asynchronous network and standard-input forms; Watch's single-thread API documented as the sequential profile | P5 | ~500 |
+| G1 | **HOL: copy separation.** On a heap-graph model with heaps labelled by owner: the copier's output is fresh, isomorphic to the source graph (aliasing and cycles preserved), and shares with the source only `Static` nodes; sending preserves the invariant that heaps are pairwise disjoint and every pointer stays inside its owner's heap or the static area. The per-heap GC proofs (C via tests, native via GC17) are instantiated under this invariant | A4 | ~800 |
+| G2 | **Model and HOL: credit conservation.** For every actor: credits in all `Link`s + credits in hand + messages queued + the message being handled = slots, at every step; reply and I/O slots likewise; hence no enqueue ever exceeds capacity. Bounded check in S2 first, theorem on the abstract machine second | S2 | ~500 |
+| G3 | **Scheduler: exclusion and fairness.** An actor runs on at most one worker at a time; with batch size B, step budget K and W workers, a runnable actor is scheduled within a bound in B, K and the number of runnable actors. Model-checked on the deque/mailbox/flag protocol at small sizes (including weak orderings the C11 code admits), theorem on the abstract scheduler | S2 | research-sized; bounded check ~500 |
+| G4 | **Hop-budget termination.** With no external event after time t, the system reaches quiescence: each handler ends within its step budget (or traps), so each makes at most K sends; each message's hops strictly decrease along a causal chain; so the message tree rooted at each external event is finite (depth ≤ H, branching ≤ K) and the total remaining work is bounded. Does not depend on D16.1's termination checking, only on the step budget | S2 | ~400 |
+| G5 | **Seeded determinism.** For the S2 machine: an actor program's observable behaviour is a function of its inputs, the scheduling choices and the completion order; therefore seeded mode replays exactly and the differential oracle is sound | S2 | ~400 bounded check; theorem research-sized |
+| D1 | **Docs lane batch**: DESIGN-MAP v0.7 entry rewritten for actors, STATUS row, the threat matrix's status column using §4.7 below, V1 scorecard row, the stale SPEC sentence (§2.10), `spec/not-yet-stable.md` | after each milestone | small |
 
-### Order and parallelism
+### 4.6 Order and parallelism
 
 ```
-A1 ─ A4 ─ A5 ─ A8 ┐
-A2 ─ A3 ──────────┼─ P9 ─ P10 ─ P11 ─ P12 ─ P13 ─ L1
-A6 ───────────────┤        (A6 before P10)
-P6 ─ P7 ─ P8 ─────┘
-S1 ─ S2 ──────────────────────────── P12, G3, G4
-N1 ─ N2 ─ N3 ───────────────────────────────── N4 (after P12)
-A7, E1, G1, G2 independent
+A2 ─ A3 ─ A4 ─ A9 ─ A10 ─ A11 ┐
+             └ A5     A8 (A9) │
+A6 ───────────────────────────┼──────────── P5
+P1 ─ P2 ─ P3 (A4) ────────────┴─ P4 ─ P5 ─ P6 ─ P7 ─ L1
+S1 ─ S2 ──────────────────────── P4, G2, G3, G4, G5
+N1 ─────────────────────────────────────────── N4
+N2 ─ N3 (after P5) ─ N4 (after P6) ; N5 independent
+G1 (after A4), E1 (after A9), A1 and G1-lock-order (kernel lane) independent
 ```
 
-Roughly 25 pull requests and 13,000 changed lines. The C backend milestone (A1–A8, P6–P13, S1–S2)
-gives a usable, checked feature; the native milestone (N1–N4) follows it. A feature is advertised
-only when its row in the threat matrix's evidence ledger (§6) is filled, per the matrix's release
-gate (§8).
+About 30 pull requests and 16,000 changed lines. The C milestone (A2–A11, S1–S2, P1–P7, G1–G2)
+gives a usable, checked feature; P4 alone already gives a complete single-threaded actor system,
+useful for testing programs before P6. The native milestone (N1–N4) follows. A feature is
+advertised only when its row in the threat matrix's evidence ledger is filled, per the matrix's
+release gate.
+
+### 4.7 Threat matrix mapping (supersedes §1.6's last column)
+
+The rows are those of `CONCURRENCY-THREAT-MODEL-AND-ELIMINATION-MATRIX.md` §3. That file is shared;
+the docs lane copies this mapping into its status column (D1). "Inexpressible" means no program
+that compiles can exhibit the class; "safe stop" means the program traps (D3) before the harm.
+
+| Class | Under the actor model | By |
+|---|---|---|
+| Data races, conflicting unsynchronised access | inexpressible: no memory is shared except immutable statics; actor state is reachable only from its own behaviours, which run one at a time | A4, A9, P3, P6; G1, G3 |
+| Use-after-free, dangling task references | inexpressible: no cross-heap pointer exists to dangle; there are no task references, only linear runtime objects | P2, P3; G1 |
+| Double free/close/unlock, duplicate completion | inexpressible: credits, replies, links and budgets are linear | A2, A3, A10 |
+| Use-after-scope, stack escape | inexpressible: nothing on a stack crosses (copy); `this` cannot escape | A9, P3 |
+| Iterator/container invalidation races | inexpressible across actors (no shared container); within an actor it is the sequential language's rule | A4 |
+| Torn or non-atomic shared state | inexpressible: no shared mutable state; a behaviour is the atomic unit | A9, P6 |
+| Memory-ordering and publication bugs | not in user code (no atomics, D7); runtime orderings checked by TSan, model-checked (G3) and, native, by N1 proofs and litmus tests; ARM64 refused (N5) | P6, P7, N1, N5 |
+| ABA, unsafe reclamation | inexpressible: no user atomics or raw pointers; runtime deque/mailbox reclamation covered by G3 and TSan | D7, P7 |
+| Lock-order inversion, lock cycles | inexpressible in actor programs (no locks); kernel lockables keep K1.4 | A9, D27 |
+| Self-deadlock, recursive locking | as above | D27 |
+| Lock held across blocking/callback | inexpressible: no locks and no blocking in actors | A6 |
+| Lost wakeups, missed notifications | inexpressible in user code (no waiting); the runtime's idle-parking and scheduled-flag protocol model-checked | P6; G3 |
+| Waiter leaks, stale registrations | inexpressible: no waiters; reply and I/O slots are linear reservations returned exactly once | A10; G2 |
+| Message loss/duplication/reordering | inexpressible: linear credits and replies; per-pair FIFO order specified (D26) | A10, P4; G2 |
+| Close/send/receive races | no close operation; send to a stopped actor is a typed refusal decided at one linearisation point | P4, P6; S2 |
+| Cancellation races, skipped cleanup | no cancellation in 1.0; `stop()` requires every linear field consumed | A3, P4 |
+| Callback after destruction, teardown race | inexpressible: completions go to reserved slots of a live actor; a stopping actor's reservations are drained before it ends | P4, P5 |
+| Reentrancy, invariant exposure | inexpressible: behaviours cannot call each other; a message is handled only after the current one ends | A9 |
+| Deadlock (locks, joins, channels, protocols) | inexpressible: nothing waits (D2, D4); a protocol that never answers is a logical error, but `Reply` linearity forces an answer or explicit refusal | A6, A10 |
+| Starvation, unfair selection | inexpressible within the stated assumption (the OS runs every worker): fair batches and step budgets | P6; G3 |
+| Livelock, retry storms | inexpressible internally: hop budgets make activity die out without external input; handler loops terminate (D16.1) and are step-bounded | P4; G4 |
+| Priority inversion | inexpressible: no priorities in 1.0 | — |
+| Task/thread/stack/queue exhaustion | inexpressible: actors from the spawn budget, mailboxes by credits, worker count fixed, stacks guarded | A11, P4, P1 |
+| Memory and buffer exhaustion | inexpressible as an unaccounted failure: copies reserved at send (typed), quotas carved from the global limit, own over-allocation a safe stop | P2, P3, P4 |
+| Cleanup/finalizer stalls | inexpressible: no finalizers; heap wiping of secrets is bounded per page | P2 |
+| Scheduler shutdown, worker loss | safe stop: fail-stop on any trap (D3); quiescence is the only normal end | P4, P6 |
+| Executor starvation by blocking calls | inexpressible: `blocks` rejected in actors; files on the I/O pool | A6, P5 |
+| Cross-task information leakage | labels are types, preserved by copy; noninterference is a separate workstream (not claimed) | P3 |
+| Timing/cache/power side channels | not claimed (unchanged) | — |
+| Speculative execution | not claimed (unchanged) | — |
+| TOCTOU on shared resources | inexpressible for actor state (no sharing); for host resources, the capability I/O API's handles (unchanged) | A9 |
+| Logical races, transaction ordering | not a language class; S1 specifies ordering, and per-behaviour atomicity removes interleaving inside a handler | S1 |
+| Interrupt, DMA, MMIO races | outside actors; kernel lane (K1.3, D27) | — |
+| Foreign-thread entry, FFI races | inexpressible: no FFI thread entry; runtime threads are the only threads | P6 |
+| Fault-induced partial state | inexpressible at sends and spawns: reservation before publication, typed refusal leaves no partial state; a trap stops everything | P3, P4; P7 fault injection |
+| Unsafe library code | the runtime is the only unverified concurrent code; covered by TSan, S2 differential tests and G3 | P7 |
 
 ## 5. Decisions for David
 
-Each states the options and a recommendation. Nothing in §4 past A1 should start before D1–D4 are
-settled, because they change the surface.
+The table below is the first decision list, as put to David before D2; it is kept unchanged as the
+record of the options he chose among. §5.1 records his decisions. §5.2 says what became of the rest
+of the first list under the actor model, and §5.3 lists the decisions still his. Nothing in §4 past
+A2–A4, P1–P2 and N1–N2 should start before D17–D21 are settled, because they fix the surface.
 
 | # | Decision | Options | Recommendation |
 |---|---|---|---|
@@ -337,17 +442,50 @@ settled, because they change the surface.
 
 The chain in section 4 is to be revised for D2: P7 (stop-the-world collector across threads), P10 (FIFO locks for user code) and P12's knot detection are no longer needed; a scheduler, per-actor heaps and mailboxes replace them.
 
+### 5.2 The rest of the first list under the actor model
+
+| # | Status | Recommendation now |
+|---|---|---|
+| D5 | **Open, re-scoped** (A5) | Options: (a) a constant of non-`Static` type may be read only by sequential code and `actor Main`; (b) every constant must be `Static`; (c) each actor gets its own lazily built copy. **(a) for 1.0**, after measuring how many constants (b) would break; (c) silently changes what a constant means and is not recommended |
+| D6 | Superseded: no shared collections; lockables go to the kernel lane (D27) | — |
+| D7 | **Reaffirm (a)**: no user atomics. With no shared memory they have no use | close as decided, if David agrees |
+| D8 | Superseded (kernel lane, D27) | — |
+| D9 | Superseded: a mailbox is many-to-one by nature; `link.split` gives several senders | — |
+| D10 | Decided by D2: per-actor heaps. The first list's objection (a checker bug becomes a dangling cross-heap pointer) is answered by making the compiler-generated copier the only path between heaps, G1, and P2's owner check in debug and CI builds | — |
+| D11 | **Open**: stage 0 | **Refuse actors** (E1); the compiler needs none |
+| D12 | Superseded: A7 dropped (no critical sections in actor code) | — |
+| D13 | Re-scoped as D25 | — |
+| D14 | Superseded: no task handles; actor lifetime is D22 | — |
+
+### 5.3 Decisions still David's
+
+| # | Decision | Options | Recommendation |
+|---|---|---|---|
+| D17 | **Surface syntax for actors and behaviours** | (a) Pony-like: `actor A { fields; new(…) { } be name(…) { } }`; (b) `actor struct A` with `behaviour` methods, closer to Capstan's `linear struct`/`lockable struct`; (c) an ordinary struct plus `spawn` of a handler table | **(b)**: `actor struct` reads like the existing modifiers and `behaviour` is self-explanatory; it costs one new keyword (`behaviour`), and `actor` joins `linear` and `lockable` as a struct modifier. (a) is shorter but `be` is opaque to a reader new to Pony. (c) loses the checker's grip on who may touch the state |
+| D18 | **How credits appear in code** | (a) explicit linear `Credit<A>` taken from a linear `Link<A>` pool, as in §3; returned credits go back to the `Link` automatically, and `link.notify()` asks for one `credit_returned` message (in a reserved slot) when the pool is empty; (b) no credit values: `link.send.add(5)` and a typed `NoCredit` outcome; (c) credits delivered to the sender as messages | **(a).** It is what D15 says — no send can be written without a credit — and it keeps backpressure visible. (b) turns the static rule into a run-time outcome; (c) needs a slot for every returning credit and recurses |
+| D19 | **What a refused send or spawn looks like** (the "no credit" case is `None` from `link.credit()`, not a send outcome) | (a) one linear outcome per send, `Sent \| Refused(Credit<A>, Kept, SendRefusal)`, where `Kept` is a generated record of only the message's linear arguments (empty when none; copied arguments stay with the sender anyway) and `SendRefusal` is `HopsSpent`, `ReceiverHeapFull`, `MessageTooLarge`, `Stopped`; (b) separate outcome types per cause; (c) a refused send traps | **(a)** for sends, and the same shape for spawn: `Spawned(Link<A>) \| Refused(Budget, SpawnRefusal)`. (c) would let an attacker who can make a message large turn it into a stop of the whole program |
+| D20 | **Request-reply** | (a) explicit: the request carries `Reply<T>` made from a reply slot and naming one of the requester's behaviours, `c.report(reply_to(got_total))`; the answer arrives there as `Answer<T>` = `Value(T) \| Refused(why)`; (b) a promise object with `.then(closure)` whose closure runs as a behaviour of the requester; (c) `await`, which needs continuations and blocks the actor's logical flow | **(a) for 1.0, (b) as sugar after it.** (a) needs no closures across actors and makes the reserved slot explicit; `Reply<T>` is linear, so it must be answered or refused (refusal is how a handler whose hops are spent still discharges it). (c) is excluded by D2 |
+| D21 | **Default budgets** | per actor type in its declaration, overridable at spawn within the parent's `Budget`; command-line settings may lower but never raise them | Proposed starting values, to be measured on Aldis and Seachest: mailbox 64 slots; reply slots 16; I/O slots 16; heap quota 16 MiB; step budget 10⁸ steps per behaviour; hop budget 64 (as IP's default TTL); batch 100 messages per turn (Pony's default); `main`'s `Budget` = 1,024 actors and the whole `CAPSTAN_HEAP_LIMIT`; workers = cores |
+| D22 | **Actor lifetime and program end** | (a) an actor ends when one of its behaviours calls `stop()` (all linear fields consumed); later sends are refused with `Stopped`; its budget returns to its spawner's `Budget`; the program ends at quiescence (no runnable actor, no pending I/O or timer) with the exit status `actor Main` set; (b) Pony-style actor collection (reference counting plus a cycle detector); (c) actors live until program end | **(a).** (b) is a large distributed protocol with its own proof burden; (c) leaks the spawn budget in long-running servers |
+| D23 | **Sequential programs and how an actor program starts** | (a) `int main()` programs keep today's semantics and blocking builtins; a program with `actor Main` is an actor program; a file may not have both; (b) every program becomes an actor program | **(a).** Nothing existing breaks (the compiler itself is sequential), and the `blocks` rule applies only where actors exist |
+| D24 | **What "shared" means under per-actor heaps.** D1 (§5.1) lists strings as shared; with per-actor heaps a heap-allocated string referenced from two actors is a cross-heap pointer that the owner's collector could free | (a) only static immutable values (scalars, literal strings, enums of those) are shared; heap strings are copied like everything else; (b) a global immutable heap for strings with reference counting or a global collector | **(a) for 1.0.** (b) reintroduces exactly the cross-heap collection D2 removed. `Frozen<T>` (§6) is the later answer for large read-only data |
+| D25 | **Grants, host authorities and secrets across actors** | `Grant`: never crosses, or crosses; host authorities: never cross, move-only by identity, or attenuated copies; `Secret`: copied or never crosses | **`Grant` never crosses** (it is identity-bound and already cannot be stored; the receiver authorises locally). **Host authorities move only** (linear, by identity, at spawn or in a message; the runtime also records the holder and traps on a foreign use as defence in depth). **`Secret` is copied** into the receiver's secret pages and wiped on collection; labels on `Tainted` are preserved |
+| D26 | **Message ordering** | (a) FIFO per sender–receiver pair; (b) causal order (Pony); (c) no order | **(a).** It is what the MPSC mailbox gives for free and what S2 can state exactly; causal order costs more and is rarely needed once request-reply is explicit |
+| D27 | **Lockables and `lock_order`** (decide nothing now; this is the recommendation) | (a) keep them for actor-internal structure; (b) deprecate them; (c) keep them as kernel-profile forms (DESIGN-MAP §7 K1.2–K1.5, where they came from), not used for user concurrency | **(c).** In an actor they protect nothing: a behaviour is already exclusive, and the lock compiles to nothing today. The kernel will still need real locks for SMP and interrupt code, where actors do not apply. So: leave them in `spec/not-yet-stable.md` as kernel forms, land A1 in the kernel lane (K1.2's promise is false on `main` today), and move G1's lock-order proof there. No program outside `tests/` uses them (checked on `main`), so nothing breaks either way |
+| D28 | **Which events start a full hop budget** | (a) input, network, I/O completions and timers; (b) the same, but a timer set while handling a message inherits that message's hops | **(a) with a rate bound**: timers count as external (periodic work is legitimate) but each actor has a bounded number of timers with a minimum period, so a timer cannot be used to refresh hops faster than time passes |
+| D29 | **Heap accounting at send** | (a) reserve against quota − (used + reserved), refusing typed; the receiver's own allocation past quota after a collection traps; (b) a separate inbox budget per actor | **(a).** One number per actor is simpler to state and to prove; it means an external sender can only ever cause a typed refusal, never a trap in another actor |
+
 ## 6. After 1.0
 
-`Frozen<T>` (deep-immutable copies shared without copying), D6(b), D8, `async` with an executor
-(Watch scopes as task scopes, C2–C4 of the C1 note), ARM64 concurrency, a real-time profile with
-priorities, user atomics with a proved memory model, and session-typed channels that make join and
-channel deadlock a compile-time error rather than a safe stop.
+`Frozen<T>` (deep-immutable values shared between actors without copying, in a separately
+collected immutable area), promise sugar for request-reply (D20(b)), actor collection (D22(b)),
+ARM64 actors, a real-time profile with priorities, and lockable extensions (D6(b), D8) in the kernel
+lane. Session types are not planned (D4).
 
 ## 7. Not claimed
 
 This plan implements nothing. Until each pull request lands with its tests, and the matrix's
 evidence ledger has its row, Capstan has no concurrency, and the statements in §1.6's "after"
-column are targets, not facts. Model theorems (G1–G4) are about models; the C and native
+column and §4.7 are targets, not facts. Model theorems (G1–G5) are about models; the C and native
 runtimes are connected to them by differential tests against the reference machine, which is
 evidence, not proof.
