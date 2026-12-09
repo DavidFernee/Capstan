@@ -1,0 +1,275 @@
+// Names in the proof format. These need theorems that carry proof records, so tests/run.sh
+// runs this file in a copy of lib/hol with K_LOG switched on, like replay_tests.cap.
+//
+// A written proof is lines of fields separated by spaces, with no escaping, and the checker's
+// reader drops empty fields. The kernel accepts any string as the name of a variable or a type
+// variable, and any non-empty string as the name of a constant or a type. So the serialiser
+// must refuse a name that would not read back as itself: before it did, the variables " x" and
+// "x", which the kernel keeps apart, were read back as one, and the checker accepted the proof
+// of `( x = x) |- ( x = x)` as a proof of `(x = x) |- (x = x)`.
+
+import "bool.cap";
+import "serialise.cap";
+import "replay.cap";
+import "checkpoint.cap";
+
+HolTerm tm(HolTerm? t) {
+    if (let x = t) { return x; }
+    return hol_mk_var("MISSING", hol_ty_bool());
+}
+
+// |- (\b. b) T, a witness for a type definition
+Thm? witness() {
+    HolTerm b = hol_mk_var("b", hol_ty_bool());
+    HolTerm pred = tm(hol_mk_abs(b, b));
+    return eq_mp(sym(hol_beta(tm(hol_mk_comb(pred, tm(truth_tm()))))), truth());
+}
+
+const int KINDS = 8;
+
+// A theorem whose proof carries the name n as: 1 a variable, 2 a type variable, 3 a bound
+// variable, 4 a defined constant, 5 a defined type, 6 its abstraction constant, 7 its
+// representation constant, 8 a type variable instantiated by INST_TYPE (which need not occur).
+Thm? named(int kind, string n) {
+    HolType bb = hol_ty_bool();
+    if (kind == 1) { return hol_refl(hol_mk_var(n, bb)); }
+    if (kind == 2) { return hol_refl(hol_mk_var("x", hol_ty_var(n))); }
+    if (kind == 3) {
+        HolTerm v = hol_mk_var(n, bb);
+        return hol_refl(tm(hol_mk_abs(v, v)));
+    }
+    if (kind == 4) {
+        HolTerm p = hol_mk_var("p", bb);
+        return hol_new_definition(n, tm(hol_mk_abs(p, p)));
+    }
+    if (kind >= 5 && kind <= 7) {
+        string a = "ty";
+        string b = "ab";
+        string c = "rp";
+        if (kind == 5) { a = n; }
+        if (kind == 6) { b = n; }
+        if (kind == 7) { c = n; }
+        if (let w = witness()) {
+            if (let td = hol_new_type_definition(a, b, c, w)) { return td.abs_rep; }
+        }
+        return none;
+    }
+    List<string> ns = new List<string>();
+    ns.push(n);
+    List<HolType> ts = new List<HolType>();
+    ts.push(bb);
+    if (let r = hol_refl(hol_mk_var("x", hol_ty_var("A")))) { return hol_inst_type(ns, ts, r); }
+    return none;
+}
+
+// Names the format cannot carry: empty, or with a space, a control byte or DEL anywhere.
+List<string> bad_names() {
+    List<string> l = new List<string>();
+    l.push("");
+    l.push(" ");
+    l.push("a b");
+    l.push(" a");
+    l.push("a ");
+    l.push("1 2");
+    l.push("a\nb");
+    l.push("\n");
+    l.push("a\nS 1 15 0 0 SELECT");
+    l.push("a\rb");
+    l.push("a\r");
+    l.push("a\tb");
+    l.push("\ta");
+    l.push("a\0b");
+    l.push("a\0");
+    l.push("a" + char_str(1));
+    l.push("a" + char_str(31) + "b");
+    l.push("a" + char_str(127));
+    return l;
+}
+
+// Names it carries, among them ones that look like a number, a line's tag or a field of another
+// kind, and bytes from 128 up.
+List<string> good_names() {
+    List<string> l = new List<string>();
+    l.push("x");
+    l.push("x'");
+    l.push("7");
+    l.push("0");
+    l.push("v");
+    l.push("S");
+    l.push("T");
+    l.push("!");
+    l.push("=");
+    l.push("a|b");
+    l.push("a#1");
+    l.push("<no-lhs>");
+    l.push("a" + char_str(128));
+    l.push(char_str(200) + char_str(255));
+    return l;
+}
+
+bool starts(string s, string prefix) { return s.len() >= prefix.len() && s.slice(0, prefix.len()) == prefix; }
+
+// Whether s is a refusal: it says why, holds one "!" line and otherwise only empty lines, keeps
+// no step, and the checker rejects it.
+bool is_refusal(Ser s) {
+    if (s.refused.len() == 0 || s.out.len() == 0 || s.recs.len() != 0 || s.root != 0) { return false; }
+    if (!starts(s.out[0], "! refused: ")) { return false; }
+    for (int i = 1; i < s.out.len(); i += 1) {
+        if (s.out[i].len() != 0) { return false; }
+    }
+    return starts(replay_check(s.out), "line 1: ! refused: ");
+}
+
+test "logging is on in this build" {
+    assert(hol_logging());
+}
+
+test "which names can be written: every byte" {
+    assert(!ser_name_ok(""));
+    for (int b = 0; b < 256; b += 1) {
+        bool want = b > 32 && b != 127;
+        assert(ser_name_ok(char_str(b)) == want);
+        assert(ser_name_ok("a" + char_str(b)) == want);
+        assert(ser_name_ok(char_str(b) + "a") == want);
+        assert(ser_name_ok("a" + char_str(b) + "a") == want);
+    }
+}
+
+// The negative control: an ordinary name of every kind is written, and the checker accepts it.
+test "ordinary names of every kind are written and replay" {
+    List<string> ns = good_names();
+    int base = 0;
+    int done = 0;
+    for (int kind = 1; kind <= KINDS; kind += 1) {
+        for (int i = 0; i < ns.len(); i += 1) {
+            // the abstraction and representation constants must differ
+            if ((kind == 6 && ns[i] == "rp") || (kind == 7 && ns[i] == "ab")) { continue; }
+            if (let th = named(kind, ns[i])) {
+                Ser s = serialise_full(th, base);
+                base = base + s.out.len() + 1;
+                assert(s.refused == "");
+                assert(s.out.len() > 2);
+                assert(replay_check(s.out) == "ok");
+                done += 1;
+            } else { assert(false); }
+        }
+    }
+    assert(done == KINDS * ns.len());
+}
+
+test "a name the format cannot carry is refused, for every kind of name" {
+    List<string> ns = bad_names();
+    int base = 0;
+    int refused = 0;
+    int kernel_refused = 0;
+    for (int kind = 1; kind <= KINDS; kind += 1) {
+        for (int i = 0; i < ns.len(); i += 1) {
+            if (let th = named(kind, ns[i])) {
+                Ser s = serialise_full(th, base);
+                base = base + s.out.len() + 1;
+                assert(is_refusal(s));
+                // serialise() gives the same lines
+                List<string> again = serialise(th, base);
+                base = base + again.len() + 1;
+                assert(again.len() > 0 && starts(again[0], "! refused: "));
+                assert(replay_check(again) != "ok");
+                refused += 1;
+            } else {
+                // the kernel itself refuses only an empty name, for a constant or a type
+                assert(ns[i] == "" && kind >= 4 && kind <= 7);
+                kernel_refused += 1;
+            }
+        }
+    }
+    assert(kernel_refused == 4);
+    assert(refused == KINDS * ns.len() - 4);
+}
+
+test "the refusal names the kind and the name, escaped" {
+    if (let th = named(1, "a\nb")) {
+        Ser s = serialise_full(th, 0);
+        assert(s.refused == "the variable [a\\012b]");
+        assert(s.out[0] == "! refused: the variable [a\\012b] cannot be written in a proof (a name must be non-empty, with no space, control byte or DEL)");
+        // no line holds a newline: the name is not in the output
+        for (int i = 0; i < s.out.len(); i += 1) {
+            for (int j = 0; j < s.out[i].len(); j += 1) { assert(s.out[i].at(j) != 10); }
+        }
+    } else { assert(false); }
+    if (let th = named(2, " A")) { assert(serialise_full(th, 1000).refused == "the type variable [ A]"); } else { assert(false); }
+    if (let th = named(3, "")) { assert(serialise_full(th, 2000).refused == "the bound variable []"); } else { assert(false); }
+    if (let th = named(4, "c ")) { assert(serialise_full(th, 3000).refused == "the defined constant [c ]"); } else { assert(false); }
+    if (let th = named(5, "a b")) { assert(serialise_full(th, 4000).refused == "the defined type [a b]"); } else { assert(false); }
+    if (let th = named(6, "a b")) { assert(serialise_full(th, 5000).refused == "the abstraction constant [a b]"); } else { assert(false); }
+    if (let th = named(7, "a b")) { assert(serialise_full(th, 6000).refused == "the representation constant [a b]"); } else { assert(false); }
+    if (let th = named(8, " A")) { assert(serialise_full(th, 7000).refused == "the instantiated type variable [ A]"); } else { assert(false); }
+}
+
+// The case that was accepted with another statement: " x" and "x" are different variables.
+test "two variables that would be read back as one are refused" {
+    HolType bb = hol_ty_bool();
+    HolTerm x = hol_mk_var("x", bb);
+    HolTerm sx = hol_mk_var(" x", bb);
+    assert(!hol_tm_eq(x, sx));
+    if (let th = hol_assume(tm(hol_mk_eq(sx, x)))) {
+        assert(hol_thm_string(th) == "( x = x) |- ( x = x)");
+        assert(is_refusal(serialise_full(th, 0)));
+    } else { assert(false); }
+    // a bad name deep inside the statement, or only in a hypothesis, or only in a premise's step
+    if (let th2 = hol_assume(tm(hol_mk_eq(x, x)))) {
+        if (let r = hol_refl(sx)) {
+            assert(is_refusal(serialise_full(r, 1000)));
+            if (let d = hol_deduct_antisym(th2, r)) { assert(is_refusal(serialise_full(d, 2000))); } else { assert(false); }
+        } else { assert(false); }
+    } else { assert(false); }
+}
+
+// A refusal keeps the number of lines, so a mark base advanced by it stays above every mark the
+// refused proof set (here on x = x, written before the bad name is met).
+test "after a refusal the next proof is still written and replays" {
+    HolType bb = hol_ty_bool();
+    HolTerm x = hol_mk_var("x", bb);
+    HolTerm sx = hol_mk_var(" x", bb);
+    if (let h1 = hol_assume(tm(hol_mk_eq(x, x)))) {
+        if (let h2 = hol_assume(tm(hol_mk_eq(sx, sx)))) {
+            if (let d = hol_deduct_antisym(h1, h2)) {
+                Ser s = serialise_full(d, 0);
+                assert(is_refusal(s));
+                assert(s.out.len() > 1);
+                Ser t = serialise_full(h1, s.out.len() + 1);
+                assert(t.refused == "");
+                assert(replay_check(t.out) == "ok");
+            } else { assert(false); }
+        } else { assert(false); }
+    } else { assert(false); }
+}
+
+test "a certificate name the format cannot carry is refused, and nothing is sealed" {
+    List<string> ns = bad_names();
+    Checkpoint c = checkpoint_new();
+    HolType bb = hol_ty_bool();
+    for (int i = 0; i < ns.len(); i += 1) {
+        if (let th = hol_refl(hol_mk_var("p" + int_to_str(i), bb))) {
+            string r = checkpoint(c, th, ns[i]);
+            assert(starts(r, "refused: the certificate name ["));
+            assert(!sealed(th));
+        } else { assert(false); }
+    }
+    assert(c.certs == 0 && c.lines == 0 && c.base == 0);
+    // an ordinary name is checked and sealed, and used through its certificate
+    if (let th = hol_refl(hol_mk_var("p", bb))) {
+        assert(checkpoint(c, th, "p_refl") == "ok");
+        assert(sealed(th));
+        List<string> lines = serialise(th, c.base);
+        c.base = c.base + lines.len() + 1;
+        assert(replay_cert(c.rp, lines, "") == "ok");
+        assert(replay_check(lines) != "ok");
+    } else { assert(false); }
+    // a record sealed directly under such a name is refused when it is written
+    if (let th = hol_refl(hol_mk_var("q", bb))) {
+        hol_seal(th, " p_refl");
+        Ser s = serialise_full(th, c.base);
+        assert(is_refusal(s));
+        assert(s.refused == "the certificate name [ p_refl]");
+        assert(replay_cert(c.rp, s.out, "") != "ok");
+    } else { assert(false); }
+}
