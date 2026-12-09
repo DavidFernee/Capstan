@@ -36,6 +36,8 @@ import ebnf  # noqa: E402
 CSP = "default-src 'none'; img-src 'self'; style-src 'self'"
 ARTWORK = [("assets/branding/Capstan-Ecosystem-Blueprint-Poster.png", "img/capstan-ecosystem-blueprint.png")]
 NUMBER = r"(?:[0-9]+|[A-E])(?:\.[0-9]+)*"
+GRAMMAR_WIDTH = 78   # the longest line of a typeset production, in characters
+GRAMMAR_NAME = 22    # productions are aligned after names up to this length
 
 
 class BuildError(Exception):
@@ -165,29 +167,74 @@ class Site:
     # ---- grammar -----------------------------------------------------------------------------
 
     def production_html(self, p, define):
-        """One production as it is written in the grammar file, with its names linked."""
-        out, pos, text = [], 0, p.text
-        first = True
+        """One production, laid out here so that no line is longer than GRAMMAR_WIDTH: lines are
+        broken at the bars between alternatives, and within an alternative between tokens, with
+        the continuation indented. Nothing depends on the browser wrapping the text."""
+        toks, pos, text = [], 0, p.text
         while pos < len(text):
             m = ebnf.TOKEN.match(text, pos)
             if not m:
                 raise BuildError("cannot typeset production %s" % p.name)
             s = m.group(0)
-            if m.group("name"):
-                if first:
-                    ident = ' id="g-%s"' % esc(s) if define else ""
-                    out.append('<a class="def"%s href="%s#g-%s">%s</a>' % (ident, self.grammar_page, esc(s), esc(s)))
-                    first = False
-                else:
-                    out.append('<a href="%s#g-%s">%s</a>' % (self.grammar_page, esc(s), esc(s)))
-            elif m.group("sq") or m.group("dq") or m.group("byte"):
-                out.append('<span class="t">%s</span>' % esc(s))
-            elif m.group("special") or m.group("comment"):
-                out.append('<span class="w">%s</span>' % esc(s))
-            else:
-                out.append(esc(s))
             pos = m.end()
-        return "".join(out)
+            if m.group("ws") or m.group("comment"):
+                continue
+            if m.group("name"):
+                toks.append((s, '<a href="%s#g-%s">%s</a>' % (self.grammar_page, esc(s), esc(s))))
+            elif m.group("sq") or m.group("dq") or m.group("byte"):
+                toks.append((s, '<span class="t">%s</span>' % esc(s)))
+            elif m.group("special"):
+                words = s.split()
+                for w in words:
+                    toks.append((w, '<span class="w">%s</span>' % esc(w)))
+            else:
+                toks.append((s, esc(s)))
+        if len(toks) < 3 or toks[1][0] != "=" or toks[-1][0] != ";":
+            raise BuildError("cannot typeset production %s" % p.name)
+        ident = ' id="g-%s"' % esc(p.name) if define else ""
+        head = '<a class="def"%s href="%s#g-%s">%s</a>' % (ident, self.grammar_page, esc(p.name), esc(p.name))
+        # the alternatives at the top level, each a list of tokens
+        alts, depth = [[]], 0
+        for t in toks[2:-1]:
+            if t[0] in "[{(":
+                depth += 1
+            elif t[0] in "]})":
+                depth -= 1
+            if t[0] == "|" and depth == 0:
+                alts.append([])
+            else:
+                alts[-1].append(t)
+        alts[-1].append(toks[-1])
+        if len(p.name) <= GRAMMAR_NAME:
+            lines, width = [head + " " * (GRAMMAR_NAME - len(p.name)) + " = "], GRAMMAR_NAME + 3
+        else:
+            lines, width = [head, " " * GRAMMAR_NAME + " = "], GRAMMAR_NAME + 3
+        indent = GRAMMAR_NAME + 1
+        for n, alt in enumerate(alts):
+            plain = " ".join(t[0] for t in alt)
+            if n > 0:
+                if width + 3 + len(plain) <= GRAMMAR_WIDTH - 2:
+                    lines[-1] += " | "
+                    width += 3
+                else:
+                    lines.append(" " * indent + "| ")
+                    width = indent + 2
+            first = True
+            for t in alt:
+                if not first:
+                    # two columns are kept free so that the closing ';' never stands alone
+                    if width + 1 + len(t[0]) > GRAMMAR_WIDTH - (0 if t[0] == ";" else 2):
+                        lines.append(" " * (indent + 4))
+                        width = indent + 4
+                    else:
+                        lines[-1] += " "
+                        width += 1
+                if width + len(t[0]) > GRAMMAR_WIDTH:
+                    raise BuildError("production %s has a token too long to typeset" % p.name)
+                lines[-1] += t[1]
+                width += len(t[0])
+                first = False
+        return "\n".join(lines)
 
     def grammar_block(self, names, where):
         parts = []
@@ -408,6 +455,7 @@ class Site:
                 '<header class="masthead"><div class="wrap">'
                 '<a class="brand" href="index.html"><span class="mark" aria-hidden="true"></span>'
                 '<span class="name">Capstan</span> <span class="what">Language Specification</span></a>'
+                '<p class="draft"><strong>Working draft</strong> not a standard</p>'
                 '<nav aria-label="Document"><ul>%s</ul></nav></div></header>\n'
                 '<main id="main" class="wrap">\n%s\n%s</main>\n'
                 '<footer class="colophon"><div class="wrap"><p>%s: %s. Working draft of %s, verified against commit <code>%s</code>.</p>'
@@ -456,14 +504,22 @@ class Site:
         page = {"file": "index.md", "text": text}
         hero = ('<div class="hero"><img src="%s" alt="The Capstan ecosystem: a capstan wound with rope, the words '
                 'Capstan Ecosystem, Build, Isolate, Trust, and a schooner at sunset" width="1536" height="1024"></div>' % ARTWORK[0][1])
-        meta = ('<dl class="meta"><div><dt>Status</dt><dd>%s</dd></div><div><dt>Date</dt><dd>%s</dd></div>'
+        meta = ('<dl class="meta"><div><dt>Document</dt><dd>The specification of the Capstan programming language</dd></div>'
+                '<div><dt>Status</dt><dd>%s; not a standard</dd></div><div><dt>Date</dt><dd>%s</dd></div>'
                 '<div><dt>Verified against</dt><dd>commit <code>%s</code></dd></div></dl>'
                 % (esc(doc["subtitle"]), esc(doc["date"]), esc(doc["verified_commit"])))
+        items = []
+        for p in self.pages:
+            lab = self.label(p)
+            status = ' <span class="status">(%s)</span>' % esc(p["status"]) if p["status"] else ""
+            items.append('<li><a href="%s"><span class="num">%s</span> %s</a>%s</li>'
+                         % (p["out"], esc(lab), self.inline(p["title"], "the home page"), status))
+        inside = '<section class="inside"><h2>What is in this document</h2><ol>%s</ol></section>' % "".join(items)
         start = ('<p class="actions"><a class="button" href="contents.html">Read the contents</a> '
                  '<a class="button quiet" href="%s">Start at clause 1</a> '
                  '<a class="button quiet" href="%s">The grammar</a></p>' % (self.pages[0]["out"], self.grammar_page))
-        main = '%s<article class="home"><p class="kicker">%s</p><h1>%s</h1>\n%s\n%s\n%s</article>' % (
-            hero, esc(doc["subtitle"]), esc(doc["title"]), meta, self.body(page), start)
+        main = '%s<article class="home"><p class="kicker">The language specification</p><h1>%s</h1>\n%s\n%s\n%s\n%s</article>' % (
+            hero, esc(doc["title"]), meta, self.body(page), inside, start)
         return self.shell(doc["title"], main, "index.html")
 
     def build(self, out):

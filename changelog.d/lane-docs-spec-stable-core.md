@@ -8,3 +8,5 @@
 - Specification: `tools/site/build.py` builds the specification into a self-contained static site
   (`tests/spec/site_test.py`), and the workflow `pages.yml` publishes it with GitHub Pages; the
   workflow policy allows that workflow's deploy job `pages: write` and `id-token: write`.
+- Specification: `spec/MAINTENANCE.md` says how Annex E and the deviation examples are updated as
+  each recorded defect is fixed.

@@ -62,6 +62,11 @@ class Page(HTMLParser):
                 self.loads.append((tag, a[name]))
 
 
+def html_text(fragment):
+    import html
+    return html.unescape(re.sub(r"<[^>]+>", "", fragment))
+
+
 def luminance(colour):
     parts = [int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
     lin = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in parts]
@@ -183,6 +188,24 @@ def main():
         for prod in site.grammar.productions:
             if "g-" + prod not in pages[site.grammar_page].ids:
                 errors.append("production %s has no anchor" % prod)
+        # The grammar is laid out by the builder; no line of it may be longer than the measure.
+        longest = 0
+        for name in names:
+            with open(os.path.join(one, name), encoding="utf-8") as f:
+                text = f.read()
+            if "Working draft" not in text.split("</header>")[0]:
+                errors.append("%s does not say in its header that it is a working draft" % name)
+            for block in re.findall(r'<pre class="grammar[^"]*"><code>(.*?)</code></pre>', text, re.S):
+                for line in html_text(block).split("\n"):
+                    longest = max(longest, len(line))
+                    if len(line) > build.GRAMMAR_WIDTH:
+                        errors.append("%s: a grammar line is %d characters long (limit %d): %s" % (name, len(line), build.GRAMMAR_WIDTH, line[:60]))
+        if longest < 40:
+            errors.append("no grammar blocks were found to measure")
+        home = open(os.path.join(one, "index.html"), encoding="utf-8").read()
+        for page in site.pages:
+            if 'href="%s"' % page["out"] not in home:
+                errors.append("the home page does not list %s" % page["out"])
         with open(os.path.join(one, "style.css"), encoding="utf-8") as f:
             css = f.read()
         if re.search(r"url\(|@import|@font-face|expression\(", css):
@@ -195,8 +218,8 @@ def main():
     if errors:
         return 1
     print("spec site: %d pages, %d internal links and %d anchors resolve; no outside resource; reproducible "
-          "(%d files, %d bytes); lowest text contrast %.1f" % (len(names), links, len(site.anchors) + len(site.grammar.productions),
-                                                             len(written), total, worst))
+          "(%d files, %d bytes); longest grammar line %d; lowest text contrast %.1f"
+          % (len(names), links, len(site.anchors) + len(site.grammar.productions), len(written), total, longest, worst))
     return 0
 
 
