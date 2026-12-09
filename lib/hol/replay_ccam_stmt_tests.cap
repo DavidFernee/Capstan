@@ -29,7 +29,16 @@ test "replay library by library: cap_sem's comparisons, statements and function 
     CcamCmp q = ccam_cmp_from(k);
     seal_CcamCmp(c, q, "ccam_cmp");
     rcs_stage(c, "comparisons");
-    CcamStmt z = ccam_stmt_from(q);
+    // the statement proof is sealed part by part: it is the largest, and its proof records
+    // would otherwise all be held until its end
+    CcamStmt z = ccam_stmt_begin(q);
+    seal_CcamStmt(c, z, "ccam_stmt");
+    for (int part = 0; part < 3; part += 1) {
+        ccam_stmt_cases(z, part);
+        seal_CcamStmt(c, z, "ccam_stmt");
+        rcs_stage(c, "statements, part " + int_to_str(part + 1) + " of 3");
+    }
+    ccam_stmt_end(z);
     seal_CcamStmt(c, z, "ccam_stmt");
     rcs_stage(c, "statements");
     CcamFn f = ccam_fn_from(z);

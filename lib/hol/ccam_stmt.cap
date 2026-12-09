@@ -487,6 +487,14 @@ export CcamStmt ccam_stmt() { return ccam_stmt_from(ccam_cmp()); }
 
 // From the comparison lowering (and, through it, the expression lowering).
 export CcamStmt ccam_stmt_from(CcamCmp q) {
+    CcamStmt z = ccam_stmt_begin(q);
+    for (int part = 0; part < 3; part += 1) { ccam_stmt_cases(z, part); }
+    ccam_stmt_end(z);
+    return z;
+}
+
+// The definitions, the lemmas, SSIM 0 and the leaves.
+export CcamStmt ccam_stmt_begin(CcamCmp q) {
     CcamLower k = q.k;
     HolContext ctx = q.ctx;
     HolType num = hol_type_of(atm(ctx, "0"));
@@ -505,13 +513,21 @@ export CcamStmt ccam_stmt_from(CcamCmp q) {
     ss_defs(z, lab, num, boolt, tree, store);
     ss_lemmas(z, lab);
     ss_simple(z);
-    ss_asg_ret(z);
-    ss_seq(z);
-    ss_while(z);
-    ss_if(z);
-    ss_assemble(z);
     return z;
 }
+
+// The cases of the step, in three parts (a replay seals what each part proves before the next).
+export void ccam_stmt_cases(CcamStmt z, int part) {
+    if (part == 0) { ss_asg_ret(z); }
+    if (part == 1) {
+        ss_seq(z);
+        ss_while(z);
+    }
+    if (part == 2) { ss_if(z); }
+}
+
+// The step from its cases, and the induction.
+export void ccam_stmt_end(CcamStmt z) { ss_assemble(z); }
 
 // c0 when the tag is 0, c1 when it is 1, ... and last otherwise.
 string ss_by_tag(List<string> cases, string last) {
