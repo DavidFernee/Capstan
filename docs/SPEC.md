@@ -65,6 +65,21 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   file. `private` limits who may refer to a name; it does not let another file declare the name
   again. A second declaration is an error ("declared more than once"), so a name always means one
   declaration, and a call can never be checked against one declaration and run another.
+- **Constants have a value before they are read.** Before `main` runs, the constants get their
+  values one after another: Seachest's own first, then the program's in the order they are
+  declared (the files in the order they are loaded: those named on the command line, then each
+  imported file where an import first names it). An `int` or `bool` constant whose initialiser
+  is a literal (`const int LIMIT = 100;`, `const int SEP = ',';`, `const bool DEBUG = false;`)
+  has its value from the start. The initialiser of any other constant is ordinary code and may
+  call functions, and it may read only constants that already have a value, whether it names
+  them or reaches them through anything it may call: functions, methods, instances of generics,
+  interface methods, policies (`authorize`, a protected function), the hash builtins, and
+  closures, which are counted where they are created (creating a closure counts as calling it,
+  so a call through a function value needs no rule of its own). Reaching a constant declared
+  later, or the constant being initialised, is `error[CWE-457]`, so no cycle among constants
+  compiles; an initialiser cannot name a later constant at all ("unknown variable"). No order
+  is decided at run time. The check is made on the whole program after instantiation, so the
+  functions an initialiser may reach are exactly the ones the compiled program can call.
 - `sensitive struct Record { ... }`: fields of a sensitive struct can only be read or changed
   in protected functions, policies and tests, so every path to the data needs a grant (CWE-862).
   Values can be created and passed around anywhere.

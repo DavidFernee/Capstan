@@ -5803,6 +5803,204 @@ string display_names(string msg, Map<string> display) {
     return out + msg.slice(start, msg.len());
 }
 
+// ---- constants are read only once they have a value (CWE-457) ---------------------
+// Before main runs, the constants get their values one after another: Seachest's first, then
+// the program's in the order they are declared (the files in the order they are loaded). An
+// initialiser is ordinary code, so it may call functions, and a function may read any constant
+// by name: without a rule, one called from the initialiser of an earlier constant would read a
+// constant that has no value yet (0 for an int; for a struct, list or string the program ended
+// in an invalid access). So what an initialiser may reach is worked out here, and it may reach
+// only constants that already have a value:
+//   - a constant whose type is int or bool and whose initialiser is a literal has its value
+//     from the start (both backends and stage 0 build it into the program), so it may be read
+//     anywhere;
+//   - every other constant has a rank, its place in the order above, and the initialiser of a
+//     constant may read, itself or through any function it may call, only constants of a
+//     lower rank. That refuses a later constant and the constant itself, and so every cycle.
+// What a function may call is exact after instantiation: every call names its function
+// (methods, generic instances and interface methods are resolved by then), a protected
+// function also runs its policy, authorize and the test assertions run theirs, and a hash
+// builtin runs Seachest's function. A call through a function value is the one call whose
+// target is not known where it is written, so a closure is counted where it is created:
+// creating one counts as calling it. Every function value that exists while constants are
+// being initialised was created by code that an initialiser of the same or an earlier constant
+// reached, so what its body reads was checked against that constant, whose rank is no higher.
+struct ConstOrder {
+    Checker c;
+    Map<int> rank;            // a constant that is not a literal -> its place in the order
+    Map<int> late;            // function or policy -> the highest rank it may read
+    Map<string> late_const;   // ... the constant that has it
+    Map<string> late_via;     // ... and the function it is read through ("" if read by itself)
+}
+
+// A constant with its value from the start: an int or bool whose initialiser is a literal.
+// The native backend folds exactly these (native_generate, const_ints), the C backend writes
+// them as static initialisers, and stage 0 assigns them before any other constant.
+export bool const_is_literal(Node d) {
+    if (d.k != N_CONST || d.kids.len() == 0) { return false; }
+    Type t = ty_of(d);
+    Node init = d.kids[0];
+    return (t.k == TY_INT && init.k == N_INT) || (t.k == TY_BOOL && init.k == N_BOOL);
+}
+
+// True for a constant of Seachest, which is initialised before the program's constants.
+export bool const_in_seachest(Ctx ctx, Node d) {
+    return d.file >= 0 && d.file < ctx.files.len() && path_in_seachest(ctx.files[d.file]);
+}
+
+// The function, policy or closure that evaluating n runs, or "" if n runs none of the program's.
+string co_target(ConstOrder o, Node n) {
+    if (n.k == N_CALL) {
+        // A call through a function value: its closures were counted where they were created.
+        if (n.s.len() > 6 && n.s.slice(0, 6) == "$apply") { return ""; }
+        if (o.c.fns.has(n.s)) { return n.s; }
+        string sb = seachest_builtin_fn(n.s);
+        if (sb != "" && o.c.fns.has(sb)) { return sb; }
+        return "";
+    }
+    if (n.k == N_ENUMVAL && is_fn_enum(n.s2)) {
+        if (let en = o.c.enums.get(n.s2)) {
+            if (n.n >= 0 && n.n < en.kids.len()) { return en.kids[n.n].s3; }
+        }
+        return "";
+    }
+    if ((n.k == N_AUTHORIZE || n.k == N_ASSERT_DENIED || n.k == N_ASSERT_GRANTED) && o.c.policies.has(n.s)) { return n.s; }
+    return "";
+}
+
+// The constants root reads by name and the places where it runs other code, without recursion.
+void co_scan(ConstOrder o, Node root, List<Node> reads, List<Node> calls) {
+    List<Node> pending = new List<Node>();
+    pending.push(root);
+    while (pending.len() > 0) {
+        Node n = pending[pending.len() - 1];
+        pending.pop();
+        if (n.k == N_VAR && n.n == 1 && o.rank.has(n.s)) { reads.push(n); }
+        if (co_target(o, n) != "") { calls.push(n); }
+        for (int i = n.kids.len() - 1; i >= 0; i -= 1) { pending.push(n.kids[i]); }
+    }
+}
+
+string co_show(string name) {
+    if (name.len() > 9 && name.slice(0, 9) == "$closure$") { return "a closure"; }
+    return name + "()";
+}
+
+// "f(), which calls g(), which calls h()": how the constant of late[name] is reached.
+string co_chain(ConstOrder o, string name) {
+    string out = co_show(name);
+    string at = name;
+    for (int hop = 0; hop < 6; hop += 1) {
+        string next = "";
+        if (let v = o.late_via.get(at)) { next = v; }
+        if (next == "") { return out; }
+        out = out + ", which calls " + co_show(next);
+        at = next;
+    }
+    return out + ", and so on";
+}
+
+void co_report(ConstOrder o, Node d, Node at, string name, string how) {
+    if (name == d.s) {
+        error_at(o.c.ctx, at, "CWE-457", "the initialiser of constant '" + d.s + "' may read '" + d.s + "' itself" + how + ": a constant has no value until its initialiser has finished");
+    } else {
+        error_at(o.c.ctx, at, "CWE-457", "the initialiser of constant '" + d.s + "' may read constant '" + name + "' before '" + name + "' has a value" + how + ": constants are initialised in the order they are declared, so declare '" + name + "' before '" + d.s + "'");
+    }
+}
+
+void check_const_order(Checker c, List<Node> decls) {
+    ConstOrder o = new ConstOrder{c: c, rank: new Map<int>(), late: new Map<int>(), late_const: new Map<string>(), late_via: new Map<string>()};
+    int ranked = 0;
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node d = decls[i];
+        if (d.k == N_CONST && !const_is_literal(d)) {
+            int r = i;
+            if (!const_in_seachest(c.ctx, d)) { r = i + decls.len(); }
+            o.rank.set(d.s, r);
+            ranked += 1;
+        }
+    }
+    if (ranked == 0) { return; }
+    // What each function reads by itself, and what it may call.
+    List<string> names = new List<string>();
+    List<List<string>> callees = new List<List<string>>();
+    for (int f = 0; f < decls.len(); f += 1) {
+        Node fd = decls[f];
+        if ((fd.k != N_FN && fd.k != N_POLICY) || fd.n >= fd.kids.len()) { continue; }
+        List<Node> reads = new List<Node>();
+        List<Node> calls = new List<Node>();
+        co_scan(o, fd.kids[fd.n], reads, calls);
+        for (int q = 0; q < reads.len(); q += 1) {
+            int rr = -1;
+            if (let r0 = o.rank.get(reads[q].s)) { rr = r0; }
+            int have = -1;
+            if (let h0 = o.late.get(fd.s)) { have = h0; }
+            if (rr > have) {
+                o.late.set(fd.s, rr);
+                o.late_const.set(fd.s, reads[q].s);
+                o.late_via.set(fd.s, "");
+            }
+        }
+        List<string> cs = new List<string>();
+        for (int k = 0; k < calls.len(); k += 1) { cs.push(co_target(o, calls[k])); }
+        // A protected function evaluates its policy again on entry.
+        if (fd.k == N_FN && fd.s2 != "" && c.policies.has(fd.s2)) { cs.push(fd.s2); }
+        names.push(fd.s);
+        callees.push(cs);
+    }
+    // A function may read what the functions it may call may read: to a fixed point.
+    bool changed = true;
+    while (changed) {
+        changed = false;
+        for (int n = 0; n < names.len(); n += 1) {
+            int mine = -1;
+            if (let m0 = o.late.get(names[n])) { mine = m0; }
+            List<string> cl = callees[n];
+            for (int e = 0; e < cl.len(); e += 1) {
+                if (let theirs = o.late.get(cl[e])) {
+                    if (theirs > mine) {
+                        mine = theirs;
+                        o.late.set(names[n], theirs);
+                        if (let tc = o.late_const.get(cl[e])) { o.late_const.set(names[n], tc); }
+                        o.late_via.set(names[n], cl[e]);
+                        changed = true;
+                    }
+                }
+            }
+        }
+    }
+    for (int j = 0; j < decls.len(); j += 1) {
+        Node cd = decls[j];
+        if (cd.k != N_CONST || cd.kids.len() == 0) { continue; }
+        int own = -1;
+        if (let own0 = o.rank.get(cd.s)) { own = own0; }
+        if (own < 0) { continue; }
+        List<Node> creads = new List<Node>();
+        List<Node> ccalls = new List<Node>();
+        co_scan(o, cd.kids[0], creads, ccalls);
+        bool reported = false;
+        for (int a = 0; a < creads.len() && !reported; a += 1) {
+            if (let ar = o.rank.get(creads[a].s)) {
+                if (ar >= own) {
+                    co_report(o, cd, creads[a], creads[a].s, "");
+                    reported = true;
+                }
+            }
+        }
+        for (int b = 0; b < ccalls.len() && !reported; b += 1) {
+            string target = co_target(o, ccalls[b]);
+            if (let br = o.late.get(target)) {
+                if (br >= own) {
+                    string which = "";
+                    if (let bc = o.late_const.get(target)) { which = bc; }
+                    co_report(o, cd, ccalls[b], which, " (through " + co_chain(o, target) + ")");
+                    reported = true;
+                }
+            }
+        }
+    }
+}
+
 export void check_program(Checker c, List<Node> decls, bool need_main) {
     int first = c.ctx.diags.len();
     check_reserved_type_names(c.ctx, decls);
@@ -5811,6 +6009,7 @@ export void check_program(Checker c, List<Node> decls, bool need_main) {
     if (error_count(c.ctx) > 0) { return; }
     MonoResult mr = monomorphise(c.ctx, decls);
     if (error_count(c.ctx) == 0) { check_concrete(c, decls, need_main); }
+    if (error_count(c.ctx) == 0) { check_const_order(c, decls); }
     if (mr.display.keys().len() > 0) {
         for (int d = first; d < c.ctx.diags.len(); d += 1) {
             c.ctx.diags[d].msg = display_names(c.ctx.diags[d].msg, mr.display);

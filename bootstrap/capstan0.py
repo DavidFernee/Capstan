@@ -1794,9 +1794,14 @@ class Gen:
             if d[0] == "fn":
                 self.emit(0, f"def fn_{d[1]}({', '.join('u_' + p for p in d[2])}):")
                 self.fn_body(1, d[3], d[2])
-        for d in decls:   # after the functions, so constant initialisers may call them
-            if d[0] == "const":
-                self.emit(0, f"u_{d[1]} = {self.e(d[2])}")
+        # After the functions, so constant initialisers may call them. A constant whose value is
+        # an integer or Boolean literal has it from the start, as in the compiler's backends:
+        # a function called by another constant's initialiser may read it wherever it is declared.
+        literal = lambda d: d[2][0] == "int" or (d[2][0] == "lit" and d[2][1] in ("True", "False"))
+        for first in (True, False):
+            for d in decls:
+                if d[0] == "const" and literal(d) == first:
+                    self.emit(0, f"u_{d[1]} = {self.e(d[2])}")
         self.emit(0, "if __name__ == '__main__':")
         self.emit(1, "_r = fn_main()")
         self.emit(1, "sys.stdout.flush()")

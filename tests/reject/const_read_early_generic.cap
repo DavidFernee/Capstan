@@ -1,0 +1,14 @@
+// expect: error[CWE-457]: the initialiser of constant 'SMALLEST' may read constant 'FLOOR' before 'FLOOR' has a value (through smaller<Level>(), which calls Ordered<Level>.less for Level())
+// spec: decl.const decl.generic decl.interface
+// Through an instance of a generic function and an interface method: both are ordinary
+// functions once the program is instantiated.
+struct Level { int n; }
+interface Ordered<T> { bool less(T self, T other); }
+impl Ordered<Level> for Level { bool less(Level self, Level other) { return self.n + FLOOR.n < other.n; } }
+T smaller<T: Ordered<T>>(T a, T b) {
+    if (a.less(b)) { return a; }
+    return b;
+}
+const Level SMALLEST = smaller<Level>(new Level{n: 1}, new Level{n: 2});
+const Level FLOOR = new Level{n: 0};
+int main() { return SMALLEST.n; }

@@ -1,0 +1,13 @@
+// expect: error[CWE-457]: the initialiser of constant 'ADD' may read constant 'TABLE' before 'TABLE' has a value (through make(), which calls a closure)
+// spec: decl.const decl.closure
+// A closure kept in a constant may be called by any later initialiser, so the constant that
+// holds it is the one checked: the closure reads TABLE, which comes after it.
+fn(int) -> int make() { return |int x| x + TABLE.len(); }
+const fn(int) -> int ADD = make();
+const List<int> TABLE = new List<int>();
+int use(int x) {
+    fn(int) -> int f = ADD;
+    return f(x);
+}
+const int USED = use(1);
+int main() { return USED; }
