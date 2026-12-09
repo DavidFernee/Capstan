@@ -30,6 +30,8 @@ import "listrec.cap";
 
 export struct CcamLfun {
     CcamLower k;
+    HolType ins;
+    HolType lst;
     ListRec lr;
     HolContext ctx;
     Thm? cpl_spec;
@@ -43,7 +45,7 @@ export struct CcamLfun {
 
 HolTerm lft(CcamLfun q, string s) { return atm(q.ctx, s); }
 
-void lf_check(Thm? th, string what) {
+export void lf_check(Thm? th, string what) {
     if (let _t = th) { } else { println("ccam_lfun: no proof of " + what); }
 }
 
@@ -62,58 +64,122 @@ export CcamLfun ccam_lfun_from(CcamLower k) {
     HolType codet = hol_type_of(atm(ctx, "code"));
     HolType lst = hol_ty_subst(cs_names("A", ""), cs_tys(ins, none), hol_type_of(atm(lr.ctx, "l")));
     HolType lab = hol_type_of(atm(ctx, "cz"));
-    tdeclare(ctx, "ia", ins);
-    tdeclare(ctx, "la lb lc", lst);
-    tdeclare(ctx, "ga", hol_ty_fun(codet, hol_ty_fun(num, hol_ty_bool())));
+    tdeclare(ctx, "pb", hol_ty_bool());
     tdeclare(ctx, "fa fb", hol_ty_fun(num, lst));
-    CcamLfun q = new CcamLfun{k: k, lr: lr, ctx: ctx, cpl_spec: none, cpl_append: none, lel_spec: none, lel_length: none, lat_of: none, simg_fn: none, sim_fn: none};
-    lf_placed(q, ins, codet, num);
+    CcamLfun q = new CcamLfun{k: k, ins: ins, lst: lst, lr: lr, ctx: ctx, cpl_spec: none, cpl_append: none, lel_spec: none, lel_length: none, lat_of: none, simg_fn: none, sim_fn: none};
+    Placed cp = lf_place(k, lr, "CPL", ins, "code", "ia", "la", "lb", "ga");
+    q.cpl_spec = cp.spec;
+    q.cpl_append = cp.append;
     lf_lower(q, ins, lst, lab, num);
     return q;
 }
 
-// CPL and its law for APPEND.
-void lf_placed(CcamLfun q, HolType ins, HolType codet, HolType num) {
-    HolContext ctx = q.ctx;
-    ListRec lr = q.lr;
-    CapSem cs = q.k.cs;
+// A placement relation and its law for APPEND.
+export struct Placed {
+    Thm? spec;
+    Thm? append;
+}
+
+// `name f k l`: the list l is in the function f from index k. `fv` names the function variable
+// (already declared), `ev` an element, `l1` and `l2` lists and `gv` the recursion's result; these
+// four are declared here.
+export Placed lf_place(CcamLower k, ListRec lr, string name, HolType elem, string fv, string ev, string l1, string l2, string gv) {
+    HolContext ctx = k.ctx;
+    CapSem cs = k.cs;
     ArithTheory at = cs.sv.it.lt.nm.et.dt.ot.at;
-    HolType b = hol_ty_fun(codet, hol_ty_fun(num, hol_ty_bool()));
-    Thm? rec = cs_inst_tys(cs_names("A", "B"), cs_tys(ins, b), lr.recursion);
-    Thm? cpll = new_spec(ctx, "CPLL", rewrite_rule(new List<Thm>(), spec(lft(q, "\\ga ia la code kz. (code kz = ia) /\\ ga code (SUC kz)"), spec(lft(q, "\\code kz. T"), rec))));
-    Thm? cpd = hol_new_definition("CPL", lft(q, "\\code kz la. CPLL la code kz"));
-    ctx_add_const(ctx, "CPL", defined(cpd));
-    Thm? fold = gen_all(vars_of(ctx, "code kz la"), sym(unfold_norm(cpd, lft(q, "CPL code kz la"))));
+    HolType num = hol_type_of(atm(ctx, "0"));
+    HolType fnt = hol_type_of(atm(ctx, fv));
+    HolType b = hol_ty_fun(fnt, hol_ty_fun(num, hol_ty_bool()));
+    HolType lst = hol_ty_subst(cs_names("A", ""), cs_tys(elem, none), hol_type_of(atm(lr.ctx, "l")));
+    tdeclare(ctx, ev, elem);
+    tdeclare(ctx, l1 + " " + l2, lst);
+    tdeclare(ctx, gv, b);
+    Placed out = new Placed{spec: none, append: none};
+    Thm? rec = cs_inst_tys(cs_names("A", "B"), cs_tys(elem, b), lr.recursion);
+    Thm? cpll = new_spec(ctx, name + "L", rewrite_rule(new List<Thm>(), spec(atm(ctx, "\\" + gv + " " + ev + " " + l1 + " " + fv + " kz. (" + fv + " kz = " + ev + ") /\\ " + gv + " " + fv + " (SUC kz)"), spec(atm(ctx, "\\" + fv + " kz. T"), rec))));
+    Thm? cpd = hol_new_definition(name, atm(ctx, "\\" + fv + " kz " + l1 + ". " + name + "L " + l1 + " " + fv + " kz"));
+    ctx_add_const(ctx, name, defined(cpd));
+    string at_k = name + " " + fv + " kz ";
+    Thm? fold = gen_all(vars_of(ctx, fv + " kz " + l1), sym(unfold_norm(cpd, atm(ctx, at_k + l1))));
     List<Thm> ue = thms(cpd, conjunct1(cpll), conjunct2(cpll), none);
-    Thm? a0 = gen_all(vars_of(ctx, "code kz"), rewrite_with(ue, lft(q, "CPL code kz NIL")));
-    Thm? a1 = gen_all(vars_of(ctx, "code kz ia la"), ccm_rhs(clo_l1(fold), rewrite_with(ue, lft(q, "CPL code kz (CONS ia la)"))));
-    q.cpl_spec = conj(a0, a1);
-    lf_check(q.cpl_spec, "cpl_spec");
-    // CPL code k (APPEND l1 l2) = CPL code k l1 /\ CPL code (k + LENGTH l1) l2, by induction on l1
-    Thm? app = cs_inst_tys(cs_names("A", ""), cs_tys(ins, none), lr.append);
-    Thm? len = cs_inst_tys(cs_names("A", ""), cs_tys(ins, none), lr.length);
+    Thm? a0 = gen_all(vars_of(ctx, fv + " kz"), rewrite_with(ue, atm(ctx, at_k + "NIL")));
+    Thm? a1 = gen_all(vars_of(ctx, fv + " kz " + ev + " " + l1), ccm_rhs(clo_l1(fold), rewrite_with(ue, atm(ctx, at_k + "(CONS " + ev + " " + l1 + ")"))));
+    out.spec = conj(a0, a1);
+    // name f k (APPEND l1 l2) = name f k l1 /\ name f (k + LENGTH l1) l2, by induction on l1
+    Thm? app = cs_inst_tys(cs_names("A", ""), cs_tys(elem, none), lr.append);
+    Thm? len = cs_inst_tys(cs_names("A", ""), cs_tys(elem, none), lr.length);
     List<Thm> eqs = thms(conjunct1(app), conjunct2(app), conjunct1(len), conjunct2(len));
     add_all(eqs, thms(a0, a1, at.add_0_right, at.add_suc_right));
-    add_all(eqs, thms(at.add_suc, refl_clause(), taut(lft(q, "((p1 /\\ p2) /\\ pb) = (p1 /\\ (p2 /\\ pb))")), none));
-    add_all(eqs, q.k.simps);
-    HolTerm lam = lft(q, "\\la. !kz. CPL code kz (APPEND la lb) = (CPL code kz la /\\ CPL code (kz + LENGTH la) lb)");
-    Thm? ind2 = rewrite_rule(new List<Thm>(), spec(lam, cs_inst_tys(cs_names("A", ""), cs_tys(ins, none), lr.lt.induction)));
-    // the base goal is taken from the induction theorem, so that NIL has the instruction type
+    add_all(eqs, thms(at.add_suc, refl_clause(), taut(atm(ctx, "((p1 /\\ p2) /\\ pb) = (p1 /\\ (p2 /\\ pb))")), none));
+    add_all(eqs, k.simps);
+    string law = "!kz. " + at_k + "(APPEND " + l1 + " " + l2 + ") = (" + at_k + l1 + " /\\ " + name + " " + fv + " (kz + LENGTH " + l1 + ") " + l2 + ")";
+    Thm? ind2 = rewrite_rule(new List<Thm>(), spec(atm(ctx, "\\" + l1 + ". " + law), cs_inst_tys(cs_names("A", ""), cs_tys(elem, none), lr.lt.induction)));
+    // the base goal is taken from the induction theorem, so that NIL has the element type
     Thm? base = none;
     if (let ci = concl_of(ind2)) {
         if (let ante = hol_rand_opt(hol_rator(ci))) {
             if (let b0 = hol_rand_opt(hol_rator(ante))) {
                 if (let lamk = hol_rand(b0)) {
-                    if (let body = open_with(lamk, lft(q, "kz"))) { base = gen(lft(q, "kz"), rw_prove(eqs, body)); }
+                    if (let body = open_with(lamk, atm(ctx, "kz"))) { base = gen(atm(ctx, "kz"), rw_prove(eqs, body)); }
                 }
             }
         }
     }
-    HolTerm ih = lft(q, "!kz. CPL code kz (APPEND la lb) = (CPL code kz la /\\ CPL code (kz + LENGTH la) lb)");
+    HolTerm ih = atm(ctx, law);
     List<Thm> se = clo_join(clo_l1(hol_assume(ih)), eqs);
-    Thm? stp = gen(lft(q, "ia"), gen(lft(q, "la"), disch(ih, gen(lft(q, "kz"), rw_prove(se, lft(q, "CPL code kz (APPEND (CONS ia la) lb) = (CPL code kz (CONS ia la) /\\ CPL code (kz + LENGTH (CONS ia la)) lb)"))))));
-    q.cpl_append = gen_all(vars_of(ctx, "code lb"), mp(ind2, conj(base, stp)));
-    lf_check(q.cpl_append, "cpl_append");
+    string cons = "(CONS " + ev + " " + l1 + ")";
+    Thm? stp = gen(atm(ctx, ev), gen(atm(ctx, l1), disch(ih, gen(atm(ctx, "kz"), rw_prove(se, atm(ctx, at_k + "(APPEND " + cons + " " + l2 + ") = (" + at_k + cons + " /\\ " + name + " " + fv + " (kz + LENGTH " + cons + ") " + l2 + ")"))))));
+    out.append = gen_all(vars_of(ctx, fv + " " + l2), mp(ind2, conj(base, stp)));
+    lf_check(out.spec, name + " spec");
+    lf_check(out.append, name + " append");
+    return out;
+}
+
+// The conjuncts of a theorem, each as a rule `c = T` (a conjunct T is left out).
+export void lf_split(Thm? th, List<Thm> out) {
+    if (let _a = conjunct1(th)) {
+        lf_split(conjunct1(th), out);
+        lf_split(conjunct2(th), out);
+        return;
+    }
+    if (let c = concl_of(th)) {
+        if (let tt = truth_tm()) {
+            if (hol_tm_eq(c, tt)) { return; }
+        }
+        if (let r = eqt_intro(th)) { out.push(r); }
+    }
+}
+
+// a |- b, when b's conjuncts are among a's.
+Thm? lf_among(HolContext ctx, HolTerm a, HolTerm b) {
+    List<Thm> rules = new List<Thm>();
+    lf_split(hol_assume(a), rules);
+    add_all(rules, thms(taut(atm(ctx, "(T /\\ pb) = pb")), taut(atm(ctx, "(pb /\\ T) = pb")), none, none));
+    return rw_prove(rules, b);
+}
+
+// |- a = b for two conjunctions of the same conjuncts in any order and nesting.
+export Thm? lf_conj_eq(HolContext ctx, HolTerm a, HolTerm b) {
+    Thm? out = deduct_antisym(lf_among(ctx, b, a), lf_among(ctx, a, b));
+    if (let _o = out) { return out; }
+    println("ccam_lfun: not the same conjuncts:");
+    println("    " + hol_tm_string(a));
+    println("    " + hol_tm_string(b));
+    return none;
+}
+
+// |- l = r from the two sides rewritten with `eqs` to conjunctions of the same conjuncts.
+export Thm? lf_sides(HolContext ctx, List<Thm> eqs, HolTerm l, HolTerm r) {
+    Thm? tl = rewrite_with(eqs, l);
+    Thm? tr = rewrite_with(eqs, r);
+    if (let cl = concl_of(tl)) {
+        if (let cr = concl_of(tr)) {
+            if (let l2 = rhs_of(cl)) {
+                if (let r2 = rhs_of(cr)) { return trans(tl, trans(lf_conj_eq(ctx, l2, r2), sym(tr))); }
+            }
+        }
+    }
+    return none;
 }
 
 // LEL, its length, and LAT from it.
@@ -159,4 +225,20 @@ void lf_lower(CcamLfun q, HolType ins, HolType lst, HolType lab, HolType num) {
     q.sim_fn = rewrite_rule(clo_l1(back), k.sim);
     lf_check(q.simg_fn, "simg_fn");
     lf_check(q.sim_fn, "sim_fn");
+}
+
+// A term of the type it has on the left of `left = right` (for NIL, whose type the right fixes).
+export HolTerm? lf_typed(HolContext ctx, string left, string right) { return lhs_of(atm(ctx, "(" + left + ") = (" + right + ")")); }
+
+// |- !ez. P ez by tree induction: `lam` is \ez. P ez, `ih` is P e1z /\ P e2z (which `node` may
+// have assumed), `leaf` is |- P (LEAF lz) and `node` is |- P (NODE cz e1z e2z).
+export Thm? lf_tree_ind(CcamLfun q, string lam, string ih, Thm? leaf, Thm? node) {
+    HolContext ctx = q.ctx;
+    HolType lab = hol_type_of(atm(ctx, "cz"));
+    Thm? ind = cs_inst_tys(cs_names("L", ""), cs_tys(lab, none), q.k.cs.tr.tt.induction);
+    Thm? ip = rewrite_rule(new List<Thm>(), spec(atm(ctx, lam), ind));
+    Thm? out = mp(ip, conj(gen(atm(ctx, "lz"), leaf), gen_all(vars_of(ctx, "cz e1z e2z"), disch(atm(ctx, ih), node))));
+    if (let _o = out) { return out; }
+    println("ccam_lfun: tree induction failed for " + lam);
+    return none;
 }

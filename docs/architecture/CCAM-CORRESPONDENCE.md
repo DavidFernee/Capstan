@@ -316,11 +316,32 @@ Proved, with no hypotheses:
 - `simg_fn`, `sim_fn`: `simg` and `sim` with `CPL code k (LEL e r)` where they had
   `LAT e code k r`. These are theorems about the output of a defined lowering.
 
-What this does not say. `LEL` is a HOL function written to follow `ccam_lower_expression`; that
-the Capstan function in `verification/ccam_lowering.cap` computes the same list is still a tie
+### Comparisons (`lib/hol/ccam_lcmp.cap`)
+
+`BAT` says two things: where the comparison's code is, and how its registers are declared. Both
+are now outputs of functions, as `ccam_lower_expression` returns instructions and gives each
+fresh register its type:
+
+- `BEL e r`: the instructions of the comparison `e`: `LEL e1 r ++ LEL e2 (r + LN e1)` and then
+  `lt_i`, `eq_i`, or `lt_i ; not_b` for `<=`.
+- `BTL e`: the types of its registers in order: `LN e1 + LN e2` ints, then one bool (two for
+  `<=`). `ONES n` is the list of `n` ones (int is type 1).
+- `TPL tys r l`: the list `l` is in the type vector `tys` from register `r` (as `CPL` for code).
+
+Proved, with no hypotheses:
+
+- `ones_placed`: `TPL tys r (ONES n) = (!q. r <= q /\ q < r + n ==> tys q = 1)`.
+- `bel_length`, `btl_length`: `LENGTH (BEL e r) = BN e` and `LENGTH (BTL e) = BN e`.
+- `bat_of`: `BEX e ==> ((CPL code k (BEL e r) /\ TPL tys r (BTL e)) = BAT e code tys k r)`.
+- `csim_fn`: `csim` with `CPL code k (BEL e r)` and `TPL tys r (BTL e)` where it had `BAT`.
+
+### What the functions do not say
+
+`LEL`, `BEL` and `BTL` are HOL functions written to follow `ccam_lower_expression`; that the
+Capstan function in `verification/ccam_lowering.cap` computes the same lists is still a tie
 made by reading (comparing the two on a corpus is the translation validation of item 4 below).
-`LEL` returns instructions only: the register types are still the hypothesis on `tys`.
-Comparisons and statements are not yet functions; their code is still given by `BAT` and `SAT`.
+For an integer expression alone (`sim_fn`), the register types are still the hypothesis on `tys`.
+Statements are not yet functions; their code is still given by `SAT`.
 
 ## How these are checked
 

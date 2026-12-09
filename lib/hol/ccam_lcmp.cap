@@ -1,0 +1,265 @@
+// cap_sem related to CCAM v0.1 by proof: the lowering of comparisons as a function
+// (RFC section 22, decision D3; docs/architecture/CCAM-CORRESPONDENCE.md).
+//
+// `csim` (ccam_cmp.cap) is stated with BAT e code tys k r, a relation that says where the code of
+// the comparison sits and how its registers are declared. Here both are the output of functions,
+// as `ccam_lower_expression` in verification/ccam_lowering.cap returns an instruction list and
+// pushes each fresh register's type:
+//
+//     BEL e r     the instructions of the comparison e, its registers starting at r:
+//                     LEL e1 r ++ LEL e2 (r + LN e1) ++ [lt_i d, l, r]            for <
+//                     LEL e1 r ++ LEL e2 (r + LN e1) ++ [eq_i d, l, r]            for ==
+//                     LEL e1 r ++ LEL e2 (r + LN e1) ++ [lt_i d, r, l ; not_b d + 1, d]   for <=
+//     BTL e       the types of its registers, in order: LN e1 + LN e2 ints (1), then one bool (2),
+//                 or two for <=
+//     ONES n      the list of n ones
+//     TPL tys r l the list l is in the type vector `tys` from register r (as CPL for the code)
+//
+// Proved: TPL tys r (ONES n) says exactly that the registers r to r + n are int (`ones_placed`);
+// LENGTH (BEL e r) = BN e and LENGTH (BTL e) = BN e; and (`bat_of`), for a comparison e,
+//
+//     (CPL code k (BEL e r) /\ TPL tys r (BTL e)) = BAT e code tys k r
+//
+// `csim_fn` is `csim` with those two in place of BAT: a theorem about the output of a defined
+// lowering. Untrusted, like the other libraries.
+
+import "ccam_lfun.cap";
+import "ccam_cmp.cap";
+
+export struct CcamLcmp {
+    CcamLfun f;
+    CcamCmp q;
+    CcamLower k;
+    HolContext ctx;
+    List<Thm> eqs;
+    Thm? tpl_spec;
+    Thm? tpl_append;
+    Thm? ones_spec;
+    Thm? ones_length;
+    Thm? ones_placed;
+    Thm? bel_spec;
+    Thm? btl_spec;
+    Thm? bel_length;
+    Thm? btl_length;
+    Thm? bat_of;
+    Thm? csim_fn;
+}
+
+export HolTerm lct(CcamLcmp c, string s) { return atm(c.ctx, s); }
+
+export CcamLcmp ccam_lcmp() {
+    CcamLower k = ccam_lower();
+    CcamLfun f = ccam_lfun_from(k);
+    return ccam_lcmp_from(f, ccam_cmp_from(k));
+}
+
+// From the expression lowering and the comparison theorem built on the same CcamLower.
+export CcamLcmp ccam_lcmp_from(CcamLfun f, CcamCmp q) {
+    CcamLower k = f.k;
+    HolContext ctx = k.ctx;
+    CcamLcmp c = new CcamLcmp{f: f, q: q, k: k, ctx: ctx, eqs: new List<Thm>(), tpl_spec: none, tpl_append: none, ones_spec: none, ones_length: none, ones_placed: none, bel_spec: none, btl_spec: none, bel_length: none, btl_length: none, bat_of: none, csim_fn: none};
+    HolType num = hol_type_of(atm(ctx, "0"));
+    Placed tp = lf_place(k, f.lr, "TPL", num, "tys", "ua", "ta", "tb", "gt");
+    c.tpl_spec = tp.spec;
+    c.tpl_append = tp.append;
+    lc_ones(c, num);
+    lc_defs(c, num);
+    lc_bat(c);
+    lc_csim(c);
+    return c;
+}
+
+// ONES, its length, and what placing it says.
+void lc_ones(CcamLcmp c, HolType num) {
+    HolContext ctx = c.ctx;
+    CcamLower k = c.k;
+    NumTheory nt = k.cs.sv.it.lt.nm.et.dt.ot.at.nt;
+    HolType nl = hol_type_of(atm(ctx, "ta"));
+    Thm? rec = cs_inst_tys(cs_names("A", ""), cs_tys(nl, none), nt.recursion);
+    if (let nil = lf_typed(ctx, "NIL", "ta")) { c.ones_spec = new_spec(ctx, "ONES", rewrite_rule(new List<Thm>(), spec(lct(c, "\\ta n. CONS (SUC 0) ta"), spec(nil, rec)))); }
+    lf_check(c.ones_spec, "ones_spec");
+    Thm? o0 = conjunct1(c.ones_spec);
+    Thm? o1 = conjunct2(c.ones_spec);
+    Thm? len = cs_inst_tys(cs_names("A", ""), cs_tys(num, none), c.f.lr.length);
+    c.ones_length = induct_rw(nt, thms(o0, o1, conjunct1(len), conjunct2(len)), lct(c, "!n. LENGTH (ONES n) = n"));
+    lf_check(c.ones_length, "ones_length");
+    // TPL tys r (ONES n) = !q. r <= q /\ q < r + n ==> tys q = 1, by induction on n
+    string all_n = "(!qz. rz <= qz /\\ qz < rz + n ==> tys qz = SUC 0)";
+    string ihs = "!rz. TPL tys rz (ONES n) = " + all_n;
+    Thm? ip = rewrite_rule(new List<Thm>(), spec(lct(c, "\\n. " + ihs), nt.induction));
+    HolTerm qz = lct(c, "qz");
+    HolTerm rz = lct(c, "rz");
+    HolTerm want = lct(c, "tys qz = SUC 0");
+    HolTerm a0 = lct(c, "rz <= qz /\\ qz < rz + 0");
+    Thm? never = mp(arith_prove(k.dp, lct(c, "(rz <= qz /\\ qz < rz + 0) ==> F")), hol_assume(a0));
+    Thm? rhs_t = eqt_intro(gen(qz, disch(a0, contr(want, never))));
+    Thm? lhs_t = rewrite_with(thms(o0, conjunct1(c.tpl_spec), none, none), lct(c, "TPL tys rz (ONES 0)"));
+    Thm? base = gen(rz, trans(lhs_t, sym(rhs_t)));
+    lf_check(base, "ones_placed, base");
+    HolTerm ih = lct(c, ihs);
+    Thm? lhs_s = rewrite_with(thms(o1, conjunct2(c.tpl_spec), hol_assume(ih), none), lct(c, "TPL tys rz (ONES (SUC n))"));
+    Thm? step = none;
+    if (let cl = concl_of(lhs_s)) {
+        if (let m = rhs_of(cl)) {
+            string A = "rz <= qz /\\ qz < rz + SUC n";
+            string B = "SUC rz <= qz /\\ qz < SUC rz + n";
+            HolTerm r = lct(c, "!qz. " + A + " ==> tys qz = SUC 0");
+            // m |- r
+            Thm? hm = hol_assume(m);
+            HolTerm e = lct(c, "qz <= rz");
+            HolTerm ne = lct(c, "~(qz <= rz)");
+            HolTerm ta = lct(c, A);
+            Thm? ha = hol_assume(ta);
+            Thm? same = mp(mp(arith_prove(k.dp, lct(c, "(" + A + ") ==> (qz <= rz ==> qz = rz)")), ha), hol_assume(e));
+            Thm? case_e = eq_mp(sym(rewrite_with(clo_l1(same), want)), conjunct1(hm));
+            Thm? b1 = mp(mp(arith_prove(k.dp, lct(c, "(" + A + ") ==> (~(qz <= rz) ==> SUC rz <= qz)")), ha), hol_assume(ne));
+            Thm? b2 = mp(mp(arith_prove(k.dp, lct(c, "(" + A + ") ==> (~(qz <= rz) ==> qz < SUC rz + n)")), ha), hol_assume(ne));
+            Thm? case_n = mp(spec(qz, conjunct2(hm)), conj(b1, b2));
+            Thm? th_r = gen(qz, disch(ta, disj_cases(spec(e, k.em), case_e, case_n)));
+            lf_check(th_r, "ones_placed, list to registers");
+            // r |- m
+            Thm? hr = hol_assume(r);
+            Thm? t1 = mp(spec(rz, hr), conj(arith_prove(k.dp, lct(c, "rz <= rz")), arith_prove(k.dp, lct(c, "rz < rz + SUC n"))));
+            HolTerm tb = lct(c, B);
+            Thm? hb = hol_assume(tb);
+            Thm? a1 = mp(arith_prove(k.dp, lct(c, "(" + B + ") ==> rz <= qz")), hb);
+            Thm? a2 = mp(arith_prove(k.dp, lct(c, "(" + B + ") ==> qz < rz + SUC n")), hb);
+            Thm? t2 = gen(qz, disch(tb, mp(spec(qz, hr), conj(a1, a2))));
+            Thm? th_m = conj(t1, t2);
+            lf_check(th_m, "ones_placed, registers to list");
+            step = gen(lct(c, "n"), disch(ih, gen(rz, trans(lhs_s, deduct_antisym(th_m, th_r)))));
+        }
+    }
+    lf_check(step, "ones_placed, step");
+    c.ones_placed = gen(lct(c, "tys"), mp(ip, conj(base, step)));
+    lf_check(c.ones_placed, "ones_placed");
+}
+
+string lc_six() { return clo_su(6); }
+
+// BEL and BTL, by tree recursion (a leaf is not a comparison: no code).
+void lc_defs(CcamLcmp c, HolType num) {
+    HolContext ctx = c.ctx;
+    CcamLower k = c.k;
+    TreeRec tr = k.cs.tr;
+    HolType lab = hol_type_of(atm(ctx, "cz"));
+    HolType nl = hol_type_of(atm(ctx, "ta"));
+    string two = clo_su(2);
+    string D = "((rz + LN e1z) + LN e2z)";
+    string L = "(LR e1z rz)";
+    string R = "(LR e2z (rz + LN e1z))";
+    string le = "CONS (K_BIN (" + clo_su(9) + ") " + D + " " + R + " " + L + ") (CONS (K_NOT (SUC " + D + ") " + D + ") NIL)";
+    string other = "CONS (K_BIN (COND (FST cz = " + clo_su(5) + ") (" + clo_su(9) + ") (" + clo_su(8) + ")) " + D + " " + L + " " + R + ") NIL";
+    string node = "\\fa fb cz e1z e2z rz. APPEND (LEL e1z rz) (APPEND (LEL e2z (rz + LN e1z)) (COND (FST cz = " + lc_six() + ") (" + le + ") (" + other + ")))";
+    Thm? rec = cs_inst_tys(cs_names("L", "B"), cs_tys(lab, hol_ty_fun(num, c.f.lst)), tr.recursion);
+    if (let leaf = lf_typed(ctx, "\\lz rz. NIL", "\\lz rz. la")) { c.bel_spec = new_spec(ctx, "BEL", rewrite_rule(new List<Thm>(), spec(lct(c, node), spec(leaf, rec)))); }
+    lf_check(c.bel_spec, "bel_spec");
+    string tnode = "\\ta tb cz e1z e2z. APPEND (ONES (LN e1z + LN e2z)) (COND (FST cz = " + lc_six() + ") (CONS (" + two + ") (CONS (" + two + ") NIL)) (CONS (" + two + ") NIL))";
+    Thm? rec_t = cs_inst_tys(cs_names("L", "B"), cs_tys(lab, nl), tr.recursion);
+    if (let leaf = lf_typed(ctx, "\\lz. NIL", "\\lz. ta")) { c.btl_spec = new_spec(ctx, "BTL", rewrite_rule(new List<Thm>(), spec(lct(c, tnode), spec(leaf, rec_t)))); }
+    lf_check(c.btl_spec, "btl_spec");
+    // the rules every proof below uses
+    ListRec lr = c.f.lr;
+    CondTheory cond = k.cs.sv.cond;
+    Thm? len_i = cs_inst_tys(cs_names("A", ""), cs_tys(c.f.ins, none), lr.length);
+    Thm? len_n = cs_inst_tys(cs_names("A", ""), cs_tys(num, none), lr.length);
+    add_all(c.eqs, thms(conjunct1(c.bel_spec), conjunct2(c.bel_spec), conjunct1(c.btl_spec), conjunct2(c.btl_spec)));
+    add_all(c.eqs, thms(conjunct1(len_i), conjunct2(len_i), conjunct1(len_n), conjunct2(len_n)));
+    add_all(c.eqs, thms(cs_inst_tys(cs_names("A", ""), cs_tys(c.f.ins, none), lr.length_append), cs_inst_tys(cs_names("A", ""), cs_tys(num, none), lr.length_append), c.f.lel_length, c.ones_length));
+    add_all(c.eqs, thms(cs_inst_tys(cs_names("A", ""), cs_tys(c.f.lst, none), cond.cond_t), cs_inst_tys(cs_names("A", ""), cs_tys(c.f.lst, none), cond.cond_f), cs_inst_tys(cs_names("A", ""), cs_tys(nl, none), cond.cond_t), cs_inst_tys(cs_names("A", ""), cs_tys(nl, none), cond.cond_f)));
+    add_all(c.eqs, thms(cs_inst_tys(cs_names("A", ""), cs_tys(num, none), cond.cond_t), cs_inst_tys(cs_names("A", ""), cs_tys(num, none), cond.cond_f), cs_inst_tys(cs_names("A", ""), cs_tys(hol_ty_bool(), none), cond.cond_t), cs_inst_tys(cs_names("A", ""), cs_tys(hol_ty_bool(), none), cond.cond_f)));
+    add_all(c.eqs, c.q.defs);
+    add_all(c.eqs, k.simps);
+    // the lengths
+    for (int w = 0; w < 2; w += 1) {
+        string fn = "BEL";
+        string arg = " rz";
+        string all = "!rz. ";
+        if (w == 1) {
+            fn = "BTL";
+            arg = "";
+            all = "";
+        }
+        string leaf_g = "LENGTH (" + fn + " (LEAF lz)" + arg + ") = BN (LEAF lz)";
+        string node_g = "LENGTH (" + fn + " (NODE cz e1z e2z)" + arg + ") = BN (NODE cz e1z e2z)";
+        Thm? l0 = rw_prove(c.eqs, lct(c, leaf_g));
+        Thm? l1 = lc_by_six(c, node_g);
+        if (w == 0) {
+            l0 = gen(lct(c, "rz"), l0);
+            l1 = gen(lct(c, "rz"), l1);
+        }
+        lf_check(l0, fn + " length, leaf");
+        lf_check(l1, fn + " length, node");
+        string ih = "(" + all + "LENGTH (" + fn + " e1z" + arg + ") = BN e1z) /\\ (" + all + "LENGTH (" + fn + " e2z" + arg + ") = BN e2z)";
+        Thm? th = lf_tree_ind(c.f, "\\ez. " + all + "LENGTH (" + fn + " ez" + arg + ") = BN ez", ih, l0, l1);
+        if (w == 0) { c.bel_length = th; } else { c.btl_length = th; }
+        lf_check(th, fn + " length");
+    }
+}
+
+// |- goal by cases on whether the node's tag is 6 (<=), each by rewriting and linear arithmetic.
+Thm? lc_by_six(CcamLcmp c, string goal) {
+    HolTerm h = lct(c, "FST cz = " + lc_six());
+    HolTerm nh = lct(c, "~(FST cz = " + lc_six() + ")");
+    List<Thm> none_f = new List<Thm>();
+    Thm? a = clo_auto(c.k, clo_join(clo_l1(hol_assume(h)), c.eqs), none_f, lct(c, goal));
+    Thm? b = clo_auto(c.k, clo_join(clo_l1(eqf_intro(hol_assume(nh))), c.eqs), none_f, lct(c, goal));
+    return disj_cases(spec(h, c.k.em), a, b);
+}
+
+string lc_bat_body(string e) { return "BEX " + e + " ==> (!kz rz. (CPL code kz (BEL " + e + " rz) /\\ TPL tys rz (BTL " + e + ")) = BAT " + e + " code tys kz rz)"; }
+
+// (CPL code k (BEL e r) /\ TPL tys r (BTL e)) = BAT e code tys k r for a comparison e.
+void lc_bat(CcamLcmp c) {
+    HolContext ctx = c.ctx;
+    CcamLower k = c.k;
+    ArithTheory at = k.cs.sv.it.lt.nm.et.dt.ot.at;
+    List<Thm> eqs = clo_join(thms(conjunct1(c.f.cpl_spec), conjunct2(c.f.cpl_spec), c.f.cpl_append, c.f.lat_of), c.eqs);
+    add_all(eqs, thms(conjunct1(c.tpl_spec), conjunct2(c.tpl_spec), c.tpl_append, c.ones_placed));
+    add_all(eqs, thms(at.add_assoc, taut(lct(c, "((p1 /\\ p2) /\\ pb) = (p1 /\\ (p2 /\\ pb))")), none, none));
+    string nd = "(NODE cz e1z e2z)";
+    HolTerm l = lct(c, "CPL code kz (BEL " + nd + " rz) /\\ TPL tys rz (BTL " + nd + ")");
+    HolTerm r = lct(c, "BAT " + nd + " code tys kz rz");
+    HolTerm h = lct(c, "FST cz = " + lc_six());
+    HolTerm nh = lct(c, "~(FST cz = " + lc_six() + ")");
+    Thm? a = lf_sides(ctx, clo_join(clo_l1(hol_assume(h)), eqs), l, r);
+    lf_check(a, "bat_of, <=");
+    Thm? b = lf_sides(ctx, clo_join(clo_l1(eqf_intro(hol_assume(nh))), eqs), l, r);
+    lf_check(b, "bat_of, < and ==");
+    Thm? node = disch(lct(c, "BEX " + nd), gen_all(vars_of(ctx, "kz rz"), disj_cases(spec(h, k.em), a, b)));
+    Thm? leaf = rw_prove(c.eqs, lct(c, lc_bat_body("(LEAF lz)")));
+    lf_check(leaf, "bat_of, leaf");
+    c.bat_of = gen_all(vars_of(ctx, "code tys"), lf_tree_ind(c.f, "\\ez. " + lc_bat_body("ez"), "(" + lc_bat_body("e1z") + ") /\\ (" + lc_bat_body("e2z") + ")", leaf, node));
+    lf_check(c.bat_of, "bat_of");
+}
+
+// csim with the function's output in place of BAT.
+void lc_csim(CcamLcmp c) {
+    HolContext ctx = c.ctx;
+    List<string> old = cm_hyp_parts("ez", "kz", "rz", "sz");
+    List<string> parts = new List<string>();
+    for (int i = 0; i < old.len(); i += 1) {
+        if (i == 2) {
+            parts.push("CPL code kz (BEL ez rz)");
+            parts.push("TPL tys rz (BTL ez)");
+        } else {
+            parts.push(old[i]);
+        }
+    }
+    int n = parts.len();
+    HolTerm hyp = lct(c, clo_conj_str(parts));
+    Thm? h = hol_assume(hyp);
+    Thm? bat = eq_mp(spec_all_list(mp(spec(lct(c, "ez"), spec_all_list(c.bat_of, vars_of(ctx, "code tys"))), clo_nth(h, 0, n)), vars_of(ctx, "kz rz")), conj(clo_nth(h, 2, n), clo_nth(h, 3, n)));
+    lf_check(bat, "csim_fn, BAT");
+    List<Thm> got = new List<Thm>();
+    for (int i = 0; i < old.len(); i += 1) {
+        Thm? p = bat;
+        if (i < 2) { p = clo_nth(h, i, n); }
+        if (i > 2) { p = clo_nth(h, i + 1, n); }
+        if (let t = p) { got.push(t); }
+    }
+    string vs = clo_m() + " stz nvz ez kz rz sz";
+    Thm? used = mp(spec_all_list(c.q.csim, vars_of(ctx, vs)), clo_conj_all(got, old.len()));
+    c.csim_fn = gen_all(vars_of(ctx, vs), disch(hyp, used));
+    lf_check(c.csim_fn, "csim_fn");
+}
