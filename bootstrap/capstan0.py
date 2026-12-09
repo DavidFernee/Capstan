@@ -82,6 +82,13 @@ class _BudgetedTokens(list):
         return self
 
 
+# Letters and digits are the ASCII ones, as in compiler/lexer.cap (is_alpha, is_digit). Python's
+# str.isalpha() and str.isdigit() also accept the Latin-1 letters and digits a source file decoded
+# as Latin-1 may hold, so stage 0 read `caf\xe9` as an identifier, which the compiler refuses.
+def _alpha(c): return ("a" <= c <= "z") or ("A" <= c <= "Z") or c == "_"
+def _digit(c): return "0" <= c <= "9"
+
+
 def lex(src, file, budget=None, account=True):
     if budget is None:
         budget = {"tokens": 0}
@@ -132,14 +139,14 @@ def lex(src, file, budget=None, account=True):
                     toks.append(Tok("op", ",", line, file))
                     j = e + 1; continue
                 if in_tag and ch == '"': in_val = not in_val
-                elif ch == "<" and not in_tag and src[j + 1:j + 2].isalpha(): in_tag = True
+                elif ch == "<" and not in_tag and _alpha(src[j + 1:j + 2] or " ") and src[j + 1] != "_": in_tag = True
                 elif ch == ">" and in_tag and not in_val: in_tag = False
                 piece.append(ch); j += 1
             toks.append(Tok("str", "".join(piece), line, file)); toks.append(Tok("op", ")", line, file))
             i = j + 1; continue
-        if c.isalpha() or c == "_":
+        if _alpha(c):
             j = i
-            while j < n and (src[j].isalnum() or src[j] == "_"):
+            while j < n and (_alpha(src[j]) or _digit(src[j])):
                 j += 1
             w = src[i:j]
             toks.append(Tok("kw" if w in KEYWORDS else "id", w, line, file))
@@ -148,14 +155,14 @@ def lex(src, file, budget=None, account=True):
             j = i + 2
             while j < n and src[j] in "0123456789abcdefABCDEF":
                 j += 1
-            if j == i + 2 or (j < n and (src[j].isalnum() or src[j] == "_")) or int(src[i + 2:j], 16) >= 1 << 64:
+            if j == i + 2 or (j < n and (_alpha(src[j]) or _digit(src[j]))) or int(src[i + 2:j], 16) >= 1 << 64:
                 raise SystemExit(f"{file}:{line}: malformed hexadecimal literal")
             v = int(src[i + 2:j], 16)
             toks.append(Tok("int", str(v - (1 << 64) if v >= 1 << 63 else v), line, file))
             i = j; continue
-        if c.isdigit():
+        if _digit(c):
             j = i
-            while j < n and src[j].isdigit():
+            while j < n and _digit(src[j]):
                 j += 1
             toks.append(Tok("int", src[i:j], line, file))
             i = j; continue

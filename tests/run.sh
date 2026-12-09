@@ -1238,6 +1238,15 @@ expect_reject() {   # dir label
 section "reject: vulnerabilities rejected at compile time"; expect_reject reject
 section "diagnostics: ordinary errors"; expect_reject diagnostics
 
+# A diagnostics test that says `// stage0: refuses` is refused by stage 0 too, with a message of
+# its own and not a Python traceback: what the lexer and the parser refuse, stage 0 refuses.
+s0n=0; s0bad=0
+for f in $(grep -l '^// stage0: refuses' "$ROOT"/tests/diagnostics/*.cap); do
+  out="$($PY "$ROOT/bootstrap/capstan0.py" "$tmp/d0.py" "$f" 2>&1)"; code=$?
+  if [[ $code -eq 1 ]] && ! grep -q 'Traceback' <<<"$out"; then s0n=$((s0n+1)); else s0bad=1; bad "${f#$ROOT/tests/}" "stage 0: exit $code: $(tail -1 <<<"$out")"; fi
+done
+(( s0bad )) || ok "stage 0 refuses the $s0n programs marked for it"
+
 section "recovery: every independent syntax error reported in one run"
 for f in "$ROOT"/tests/recovery/*.cap; do
   n="recovery/$(basename "$f")"
