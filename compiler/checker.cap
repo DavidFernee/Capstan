@@ -299,7 +299,9 @@ bool text_meets(Checker c, Node v, Type t) {
 //   - a number: an int passed to run() after a literal "--" is converted by the compiler, and
 //     int_to_str(n) or an interpolated int may follow non-empty literal text in the same join
 //     ("--lines=" + int_to_str(n)). A number can be negative, so one that could stand first in
-//     an argument is refused before "--" (CWE-88);
+//     an argument is refused before "--" (CWE-88). "--" counts only where the program is sure
+//     to read it as the end of its options (ends_options). An int literal that is not negative
+//     (8080) is fixed text and stands anywhere;
 //   - validate_ident() output, taken where it is made: `Arg? a = validate_ident(t);`. An
 //     identifier is letters, digits and '_', not starting with a digit, so it is never an
 //     option and holds no separator or path.
@@ -380,6 +382,64 @@ void arg_scan(Checker c, Node e, ArgScan s, int depth) {
         return;
     }
     error_at(c.ctx, e, "CWE-88", what + " cannot be an argument of run() (Arg), even after \"--\"; " + ARG_SOURCES);
+}
+
+// The fixed text an argument is known to begin with: a literal, a const declared as fixed text,
+// and the left end of a join, read through operands that are entirely fixed. "" when nothing
+// is known (an Arg value, a constant parameter, a call).
+string arg_fixed_lead(Checker c, Node e, int depth) {
+    if (depth > 64) { return ""; }
+    if (e.k == N_STR) { return e.s; }
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
+        string l = arg_fixed_lead(c, e.kids[0], depth + 1);
+        if (arg_fixed_whole(c, e.kids[0], depth + 1)) { return l + arg_fixed_lead(c, e.kids[1], depth + 1); }
+        return l;
+    }
+    if (e.k == N_VAR && !is_const_param(c, e.s)) {
+        if (let _local = find_local(c, e.s)) { return ""; }
+        if (let d = c.consts.get(e.s)) {
+            if (d.kids.len() > 0) { return arg_fixed_lead(c, d.kids[0], depth + 1); }
+        }
+    }
+    return "";
+}
+
+// All of `e` is text arg_fixed_lead() reads: literals, consts declared as such, joins of those.
+bool arg_fixed_whole(Checker c, Node e, int depth) {
+    if (depth > 64) { return false; }
+    if (e.k == N_STR) { return true; }
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
+        return arg_fixed_whole(c, e.kids[0], depth + 1) && arg_fixed_whole(c, e.kids[1], depth + 1);
+    }
+    if (e.k == N_VAR && !is_const_param(c, e.s)) {
+        if (let _local = find_local(c, e.s)) { return false; }
+        if (let d = c.consts.get(e.s)) { return d.kids.len() > 0 && arg_fixed_whole(c, d.kids[0], depth + 1); }
+    }
+    return false;
+}
+
+// An argument that carries its own value and so cannot take the next argument as one: its
+// fixed leading text is a long option with '=' ("--file=" + name, "--depth=3"). Everything
+// else may be an option waiting for a value: "-c", "--file", an Arg whose text the checker
+// does not see, and a plain word too, which may itself be the first value of an option that
+// takes two.
+bool arg_carries_value(Checker c, Node e) {
+    string lead = arg_fixed_lead(c, e, 0);
+    if (lead.len() < 4 || lead.at(0) != '-' || lead.at(1) != '-' || lead.at(2) == '-' || lead.at(2) == '=') { return false; }
+    for (int i = 3; i < lead.len(); i += 1) {
+        if (lead.at(i) == '=') { return true; }
+    }
+    return false;
+}
+
+// Whether the literal "--" at args[j] of a run() call ends the options. A program reads "--"
+// as the end of its options only where it expects an option; after "-c" the same text is the
+// value of -c, and what follows is read as options again. So "--" counts in two places only:
+// as the first argument after the program, and directly after an argument that carries its
+// own value (arg_carries_value). Anywhere else a number after it is refused as before "--".
+bool ends_options(Checker c, Node call, int j) {
+    if (j == 1) { return true; }
+    return j > 1 && arg_carries_value(c, call.kids[j - 1]);
 }
 
 // A string-typed operand `part` of a join (`+` or `+=`) whose other side has text type kind
@@ -2014,8 +2074,16 @@ Type check_binary(Checker c, Node e) {
 // text reaches any program's arguments because every argument of run() is an Arg (see "Arg");
 // this list only adds that a validated identifier or a number is not handed to a program known
 // to run a bare word as a command. The name is matched without its directory, in lower case,
-// without ".exe" and without a version suffix ("tclsh8.6", "node18", "bash-5.2").
+// without ".exe" and without a version suffix ("tclsh8.6", "node18", "bash-5.2"), and with or
+// without the "g" that Homebrew and the BSDs put before a GNU tool ("genv", "gxargs", "gsed":
+// every listed name is matched in that form too, so the two lists cannot drift apart).
 bool is_launcher(string prog) {
+    string p = launcher_name(prog);
+    if (launcher_listed(p)) { return true; }
+    return p.len() > 1 && p.at(0) == 'g' && launcher_listed(p.slice(1, p.len()));
+}
+
+string launcher_name(string prog) {
     int start = 0;
     for (int i = 0; i < prog.len(); i += 1) {
         if (prog.at(i) == '/' || prog.at(i) == '\\') { start = i + 1; }
@@ -2024,7 +2092,10 @@ bool is_launcher(string prog) {
     if (p.len() > 4 && p.slice(p.len() - 4, p.len()) == ".exe") { p = p.slice(0, p.len() - 4); }
     int end = p.len();
     while (end > 1 && ((p.at(end - 1) >= '0' && p.at(end - 1) <= '9') || p.at(end - 1) == '.' || p.at(end - 1) == '-' || p.at(end - 1) == '_')) { end -= 1; }
-    p = p.slice(0, end);
+    return p.slice(0, end);
+}
+
+bool launcher_listed(string p) {
     List<string> exact = new List<string>();
     exact.push("sh"); exact.push("bash"); exact.push("dash"); exact.push("zsh"); exact.push("ksh"); exact.push("mksh");
     exact.push("csh"); exact.push("tcsh"); exact.push("fish"); exact.push("ash"); exact.push("busybox"); exact.push("cmd");
@@ -2048,6 +2119,10 @@ bool is_launcher(string prog) {
     exact.push("sshpass"); exact.push("mosh"); exact.push("wsl"); exact.push("jshell"); exact.push("rscript"); exact.push("julia");
     exact.push("guile"); exact.push("racket"); exact.push("runghc"); exact.push("runhaskell"); exact.push("groovy"); exact.push("elixir");
     exact.push("escript"); exact.push("xterm"); exact.push("prlimit"); exact.push("perf"); exact.push("ld.so"); exact.push("uftrace");
+    exact.push("toybox"); exact.push("busybox.static"); exact.push("tini"); exact.push("dumb-init"); exact.push("chronic");
+    exact.push("eatmydata"); exact.push("unbuffer"); exact.push("entr"); exact.push("faketime"); exact.push("gosu");
+    exact.push("su-exec"); exact.push("npx"); exact.push("pipx"); exact.push("uvx"); exact.push("bunx"); exact.push("yash");
+    exact.push("elvish"); exact.push("nu"); exact.push("xonsh"); exact.push("osh"); exact.push("posh"); exact.push("pdksh");
     for (int k = 0; k < exact.len(); k += 1) {
         if (p == exact[k]) { return true; }
     }
@@ -3111,17 +3186,25 @@ Type check_call(Checker c, Node e) {
             error_at(c.ctx, e, "CWE-78", "the program name passed to run() must be a string literal; pass untrusted values as separate arguments");
         }
         bool options_ended = false;
+        bool dashes_unsure = false;     // a "--" that may be the value of the option before it
         for (int j = 1; j < n; j += 1) {
             Node arg = e.kids[j];
             Type argt = ty_of(arg);
-            if (arg.k == N_STR && arg.s == "--") { options_ended = true; }
+            if (arg.k == N_STR && arg.s == "--" && !options_ended) {
+                if (ends_options(c, e, j)) { options_ended = true; } else { dashes_unsure = true; }
+            }
             if (launcher && !is_literal_str(arg)) {
                 error_at(c.ctx, arg, "CWE-78", "'" + e.kids[0].s + "' runs its arguments as code or as another program; every argument to it must be a string literal. Call the program you need directly");
             }
             // The Arg rule is checked for every program, a listed launcher included.
             if (argt.k == TY_INT) {
-                if (!options_ended) {
-                    error_at(c.ctx, arg, "CWE-88", "a number passed to run() can be negative and be read as an option; put \"--\" before it, or write the option's text before the number (\"--lines=\" + int_to_str(n))");
+                if (arg.k == N_INT && arg.n >= 0) {
+                    // A literal that is not negative is fixed text that cannot begin with '-'.
+                    wrap_call(arg, "int_to_str", mk_type(TY_STR));
+                } else if (!options_ended && dashes_unsure) {
+                    error_at(c.ctx, arg, "CWE-88", "a number passed to run() can be negative and be read as an option, and the \"--\" before it may be read as the value of the option it follows; \"--\" ends the options only as the first argument or directly after an option written with its value (\"--name=value\"). Move \"--\" there, or write the option's text before the number (\"--lines=\" + int_to_str(n))");
+                } else if (!options_ended) {
+                    error_at(c.ctx, arg, "CWE-88", "a number passed to run() can be negative and be read as an option; put \"--\" before it (as the first argument, or directly after an option written with its value, \"--name=value\"), or write the option's text before the number (\"--lines=\" + int_to_str(n))");
                 } else {
                     wrap_call(arg, "int_to_str", mk_type(TY_STR));
                 }

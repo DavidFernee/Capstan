@@ -34,11 +34,23 @@ int main() {
     run("ls", "-l", TOOL_FLAG, VERBOSE, fixed(), "a" + "b", TOOL_FLAG + "=yes");
     // a number: after "--", or after literal text in the same argument
     run("sleep", "--", n, n + 1, 0 - n);
-    run("head", "--lines=" + int_to_str(n), $"--bytes={n * 2}", depth(n), "--", int_to_str(0 - n), $"{n}", $"{n == 3}");
+    // "--" ends the options as the first argument, or directly after an option written with its
+    // value ("--name=value"); depth(n) is an Arg whose text is not seen, so it does not stand last
+    run("head", depth(n), "--lines=" + int_to_str(n), $"--bytes={n * 2}", "--", int_to_str(0 - n), $"{n}", $"{n == 3}");
+    run("kill", "--signal=TERM", "--", 0 - n);
+    run("tail", DEPTH + "2", "--", n);
+    run("prog", "-c", "--", "--depth=1", "--", n);
+    // an int literal that is not negative is fixed text and stands anywhere
+    run("nc", "-l", 8080, 0);
+    run("prog", "-c", "--", 5);
     // a validated identifier
     Arg? who = validate_ident(taint("user_42"));
     if (let w = who) {
         run("id", w);
+        // not launchers: a leading "g" counts only before a listed name
+        run("grep", "--", w);
+        run("gzip", w);
+        run("/usr/bin/git", "branch", w);
         run("id", "--user=" + w, $"--group={w}", w + "_backup", labelled("--name=", w));
         Arg tag = w;
         tag = "v" + w;
