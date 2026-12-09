@@ -1,6 +1,6 @@
 # G1 contracts I03 to I07: open decisions, with proposed answers
 
-Status: **proposal, not decided.** Written 9 December 2026 by the review session from the
+Status: **proposal, not decided** (revised once, see "Governing rule"). Written 9 December 2026 by the review session from the
 contracts sub-agent's reading of the five freeze candidates (#1004, #1006, #1007, #1008, #1009).
 
 Why this file exists. On the morning of 9 December David accepted a set of recommended answers to
@@ -22,6 +22,12 @@ Decisions David has made since, which constrain the answers:
 
 "Forced" below means those decisions leave one direction.
 
+**Governing rule, in David's words (9 December 2026, 17:43 AEDT):** "we're not to go against that
+basic design principle", the principle being that all classes of vulnerability are to be
+inexpressible. He approved revising five proposed answers that tolerated something the principle
+removes. They are marked **Revised** below. A proposed answer that records a known hole and
+freezes around it is not acceptable; the hole is closed first.
+
 ## Decided
 
 | Q | Decision | Code |
@@ -30,9 +36,11 @@ Decisions David has made since, which constrain the answers:
 
 ## Acknowledgement procedure (I03 Q1, I04 Q9, I05 Q8, I06 Q7, I07 Q8)
 
-Agreed in outline on 9 December: an independent reviewer agent of the single session, which did
-not write the contract, may act as the acknowledging party. The author must not acknowledge.
-Exact wording for the contracts needs David.
+**Revised.** The first proposal was an independent reviewer agent of the single session. That is
+a weak second party: the same model, started by the author's session, under its brief. Proposed
+instead: the acknowledging party is outside the authoring session, either David himself or an
+outside reviewer he engages (he has used Gemini as one since 9 December). The author, and agents
+the author starts, must not acknowledge. Exact wording for the contracts needs David.
 
 ## I03 (terminal result)
 
@@ -60,8 +68,8 @@ Exact wording for the contracts needs David.
 | Q | Question | Proposed answer | Constraint or code | Decision |
 | --- | --- | --- | --- | --- |
 | Q1 | Namespace representation | Type and tag suffice; freeze rules, not representation. | Consistent with decision 1. | |
-| Q2 | Integer workspace descriptors | Replace with an opaque handle, or retire in favour of `Directory`; until then outside the assured profile. | Forced in direction by decision 3. Not compliant today (`compiler/checker.cap`, `runtime/capstan_rt.h`). | |
-| Q3 | `args()` | Freeze with the difference recorded (tracked by #989), fixed before the next I05 version. | Forced in direction by decision 3. Not compliant: returns `List<string>`. | |
+| Q2 | Integer workspace descriptors | **Revised.** Replace with an opaque handle, or retire in favour of `Directory`, **as a condition of freezing I05**. A descriptor that can be forged by its number is not left in the language under an "unassured" label. | Forced by decision 3. Not compliant today (`compiler/checker.cap`, `runtime/capstan_rt.h`); no branch does this yet. | |
+| Q3 | `args()` | **Revised.** `args()` returns tainted text **as a condition of freezing I05**. The contract does not freeze around a known injection source. | Forced by decision 3. Not compliant: returns `List<string>`; tracked by #989; waits on the paths and S4 design. | |
 | Q4 | W3 (spills) required; is exit in scope? | W3 required, stated as a property, built into the new code generator; controlled exit out of scope. | Constrained by decision 1. No backend complies today. | |
 | Q5 | Reference machine's byte output | Specify in a later I05 profile; the direct profile keeps rejecting it. | No conflict with S2 strict. | |
 | Q6 | Budget on effect attempts | No separate budget in v0.1.0. | No code change. | |
@@ -83,12 +91,17 @@ Exact wording for the contracts needs David.
 | Q | Question | Proposed answer | Constraint or code | Decision |
 | --- | --- | --- | --- | --- |
 | Q1 | One certificate class? | Artifact slice only; define the class, with #871 as an instance to be re-pinned. | Constrained by decision 1. | |
-| Q2 | Profile digest; `budget: none` | Contract-file digest plus layout name; `none` only when written explicitly; validator limits always recorded. | The record lacks both fields today. | |
-| Q3 | Digest framing | Plain SHA-256 for v0.1.0; framed form in the next version. | The second changes every digest. | |
+| Q2 | Profile digest; `budget: none` | **Revised.** Contract-file digest plus layout name. A certificate always states a budget; there is no `none`. Validator limits always recorded. | An unbounded budget is the unbounded-resource class. The record lacks both fields today. | |
+| Q3 | Digest framing | **Revised.** Domain-separated (framed) digests from v0.1.0. | Without framing, the same bytes can be a valid digest of two kinds of thing. The cost named for deferring, that every digest changes, is paid anyway: the #871 record is re-pinned for the new code shape. | |
 | Q4 | Validator limits | 1 MiB, 4,096 fields, 8 levels; proof default 40 minutes and 6 GB. | As `tests/hol_replay_budget.py` uses. | |
 | Q5 | Independent re-checking | Require replay and a manifest entry before `accepted`. | Not met today; note that the replay checker itself has soundness fixes in progress (9 December). | |
 | Q6 | Private sources | Always public in v0.1.0. | | |
 | Q7 | CI target for the artifact check | Nightly and at release until the code shape is final, then per train. | Nothing calls `tools/artifact_evidence.py` today. | |
+
+## Effect of the revisions on the freeze
+
+I05 cannot freeze until tainted `args()` and the descriptor replacement exist, so it freezes later
+than I03, I04, I06 and I07. That is deliberate.
 
 ## Passages that conflict with the later decisions and must be reworded before any freeze
 
