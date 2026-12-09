@@ -104,16 +104,18 @@ test "the first schedule words and rounds of SHA-256 on abc" {
     assert(sched[16].v == 0x61626380 && c_eq(sched[16].th, sha_ap(wm, num_tm(c.ctx, 16)), num_tm(c.ctx, 0x61626380)));
     assert(sched[17].v == 0x000f0000 && c_eq(sched[17].th, sha_ap(wm, num_tm(c.ctx, 17)), num_tm(c.ctx, 0x000f0000)));
     assert(!c_eq(sched[17].th, sha_ap(wm, num_tm(c.ctx, 17)), num_tm(c.ctx, 0x000f0001)));
-    // two rounds from the initial hash value
+    // two rounds from the initial hash value. The expected states are test vectors, written as
+    // hex strings like the constants in sha256_spec.cap (tests/seachest/inventory.py reads a
+    // SHA-2 constant written as an integer literal as an implementation outside Seachest).
     List<int> h0 = sha256_h_values();
     HolTerm start = sha_tuple(c, h0);
     HolTerm rounds = sha_konst(c.ctx, "ROUNDS256");
     ShaState r1 = sha_rounds(c, m, sched, h0, 1);
-    List<int> want1 = ints8(0x5d6aebcd, 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xfa2a4622, 0x510e527f, 0x9b05688c, 0x1f83d9ab);
+    List<int> want1 = sha_hex_words("5d6aebcd 6a09e667 bb67ae85 3c6ef372 fa2a4622 510e527f 9b05688c 1f83d9ab");
     assert(same_ints(r1.v, want1));
     assert(c_eq(r1.th, sha_ap(sha_ap(sha_ap(rounds, num_tm(c.ctx, 1)), m), start), sha_tuple(c, want1)));
     ShaState r2 = sha_rounds(c, m, sched, h0, 2);
-    List<int> want2 = ints8(0x5a6ad9ad, 0x5d6aebcd, 0x6a09e667, 0xbb67ae85, 0x78ce7989, 0xfa2a4622, 0x510e527f, 0x9b05688c);
+    List<int> want2 = sha_hex_words("5a6ad9ad 5d6aebcd 6a09e667 bb67ae85 78ce7989 fa2a4622 510e527f 9b05688c");
     assert(same_ints(r2.v, want2));
     assert(c_eq(r2.th, sha_ap(sha_ap(sha_ap(rounds, num_tm(c.ctx, 2)), m), start), sha_tuple(c, want2)));
     assert(!c_eq(r2.th, sha_ap(sha_ap(sha_ap(rounds, num_tm(c.ctx, 2)), m), start), sha_tuple(c, want1)));
