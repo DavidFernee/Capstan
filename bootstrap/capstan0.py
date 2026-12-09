@@ -32,6 +32,7 @@ TYPE_WORDS = {"int", "bool", "string", "void", "Tainted", "Secret", "Url"}
 GENERIC_WORDS = {"List", "Map", "Grant", "Html"}
 I64MIN_T = -(1 << 63)   # the value stage 0's lexer gives 0x8000000000000000
 LOG_FNS = set()        # functions declared to return LogText (see Parser.log_vars)
+FN_VARS = []           # (name, file, line) of each parameter or variable with a written function type
 
 
 class Tok:
@@ -302,6 +303,12 @@ class Parser:
             raise SystemExit(f"{tk.file}:{tk.line}: the arrow is written '->', with no space in it")
         self.p += 1
 
+    def fn_var(self, ty, tk):
+        """Note a parameter or variable declared with a function type: Gen.program() refuses one
+        named like a function, policy or builtin, as the checker's declare() does (CWE-694)."""
+        if ty == "fn":
+            FN_VARS.append((tk.text, tk.file, tk.line))
+
     def ident(self):
         tk = self.peek()
         if tk.kind != "id":
@@ -427,6 +434,7 @@ class Parser:
                 # uses in the body are marked, because print() leaves fixed text as written.
                 self.eat("const")
             ty = self.parse_type()
+            self.fn_var(ty, self.peek())
             ps.append(self.ident())
             if const:
                 self.cur_const.add(ps[-1])
@@ -533,7 +541,7 @@ class Parser:
                 self.sep("}")
             if not variants:
                 tk = self.peek()
-                raise SystemExit(f"{tk.file}:{tk.line}: enum {name} has no variants")
+                raise SystemExit(f"{tk.file}:{tk.line}: an enum has at least one variant, and {name} has none")
             self.eat("}")
             return ("enum", name, variants)
         # `public struct` (R3): skip `public` only when a struct declaration follows (`public policy` is below)
@@ -690,6 +698,7 @@ class Parser:
     def simple_stmt(self, end=";"):
         if self.is_decl_start():
             ty = self.parse_type()
+            self.fn_var(ty, self.peek())
             name = self.ident()
             self.eat("=")
             e = self.expr()
@@ -841,7 +850,7 @@ class Parser:
             else:
                 self.p += 1
                 while not self.at("|"):
-                    self.parse_type()
+                    self.fn_var(self.parse_type(), self.peek())
                     params.append(self.ident())
                     self.sep("|")
                 self.eat("|")
@@ -1597,6 +1606,24 @@ class Gen:
         else:
             self.scoped(ind, stmts, params)
 
+    def held(self, name):
+        """What a variable of a function type called `name` would take the place of, as the
+        checker's declare() words it, or "" when the name is free."""
+        if name in BUILTINS: return "a builtin function"
+        if name in self.fns: return "a function"
+        if "pol_" + name in self.fns: return "a policy"
+        return ""
+
+    def bind_check(self, ind, name):
+        """A binding of if (let ...) or of a case has no written type, and stage 0 has none to
+        work out, so a binding named like a function, policy or builtin is checked when it is
+        bound: a function value there is the variable the checker refuses (CWE-694), and the
+        program stops before a call of that name could mean either."""
+        held = self.held(name)
+        if held:
+            msg = f"'{name}' is {held}; a variable of a function type with that name would be called in its place"
+            self.emit(ind, f"if callable(u_{name}): _panic({msg!r}, 'CWE-694')")
+
     def fresh(self):
         self.tmp += 1
         return f"_t{self.tmp}"
@@ -1820,6 +1847,7 @@ class Gen:
                 self.emit(ind, f"{t} = {self.e(cond[2])}")
                 self.emit(ind, f"if {t} is not None:")
                 self.emit(ind + 1, f"u_{cond[1]} = {t}")
+                self.bind_check(ind + 1, cond[1])
                 bound = (cond[1],)
             else:
                 self.emit(ind, f"if {self.e(cond)}:")
@@ -1852,6 +1880,7 @@ class Gen:
                     self.emit(ind, f"{'if' if first else 'elif'} {t}.v == {v!r}:")
                     for i, b in enumerate(binds):
                         self.emit(ind + 1, f"u_{b} = {t}.vals[{i}]")
+                        self.bind_check(ind + 1, b)
                 self.scoped(ind + 1, body, binds or ())
                 first = False
         else:
@@ -1861,6 +1890,15 @@ class Gen:
         self.enums = {d[1] for d in decls if d[0] == "enum"}
         self.fns = {d[1] for d in decls if d[0] == "fn"}
         self.methods = {d[1].split("__", 1)[1] for d in decls if d[0] == "fn" and "__" in d[1]}
+        # A parameter or variable of a function type is called in place of a function, policy or
+        # builtin of the same name (the call `name(...)` above), so the checker refuses one with
+        # such a name, a generic function's included: stage 0 refuses it too, rather than
+        # calling the function where the compiled program would have called the variable.
+        for name, file, line in FN_VARS:
+            held = self.held(name)
+            if held:
+                raise SystemExit(f"{file}:{line}: error[CWE-694]: '{name}' is {held}; a variable of a "
+                                 "function type with that name would be called in its place, so choose another name")
         for d in decls:
             if d[0] == "struct":
                 fs = d[2]
