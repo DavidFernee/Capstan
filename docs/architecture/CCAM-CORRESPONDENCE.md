@@ -266,6 +266,15 @@ machine's final state alone. Each has no hypotheses and is asserted word for wor
 | `sim_overflow` | `min + min`, `min` the word 2^63 (signed value -2^63), the same instructions | after 3 steps: stopped with `integer_overflow` |
 | `csim_1_lt_2` | `1 < 2`: `const_i r0, 1`; `const_i r1, 2`; `lt_i r2, r0, r1`, register 2 a bool | after 3 steps: running, `pc = 3`, 3 steps counted, register 2 initialised and holding T |
 
+| `ssim_loop` (`lib/hol/ccam_prog.cap`) | `x = 0; while (x < 2) { x = x + 1; } if (x == 2) { x = 1; } else { x = 0; }`, fuel 6, 20 instructions, the variable in register 0 (declared by the first assignment), two bool registers | after 31 steps: running, `pc = 20` (the end of the code), 31 steps counted, register 0 initialised and holding the word 1. The loop goes round twice |
+| `fsim_ret` (`lib/hol/ccam_prog.cap`) | the entry function `x = 1; return x + 2;`, fuel 3, six instructions and the fall-through `trap` | from the frame with every register uninitialised, after 6 steps: halted with `Halt(Int64 3)` |
+
+For the two programs the code and the register types are not written by hand: they are read off
+`SAT`'s own unfolding for the program, made into functions, and `SAT` is then proved of them like
+every other hypothesis; `EXEC` and `STEPS` are evaluated in the kernel. What the instances do
+**not** show: nothing about an instance where `EXEC` runs out of fuel or the limit is nearer
+(`slim` has no instance), and they are single programs, not a corpus.
+
 They rest on numeral lemmas proved here: `4 <= 2^63` (`four_le`), the signed value of the words
 0 to 3 (`sval_small`) and of 2^63 (`sval_min`).
 
@@ -274,8 +283,8 @@ They rest on numeral lemmas proved here: `4 <= 2^63` (`four_le`), the signed val
 Each library is kernel-checked by `tests/run.sh` (shard `hol`, libraries `ccam_cmp`, `ccam_stmt`,
 `ccam_fn`), whose test files assert every definition and theorem word for word and that the
 theorems have no hypotheses. On a 4-core aarch64 Linux VM, each run alone: `ccam_cmp` 34 s,
-`ccam_stmt` and `ccam_fn` 85 s, `ccam_limit` 89 s of CPU, about 230 MB each (each re-proves
-what it imports).
+`ccam_inst` 40 s, `ccam_stmt` and `ccam_fn` 85 s, `ccam_limit` 89 s, `ccam_prog` 140 s of CPU,
+about 230 MB each (each re-proves what it imports).
 The independent checker re-derives them library by library, the statement proof in three sealed
 parts (`replay_ccam_stmt_tests.cap`, run by `tests/run.sh --full`, budget 5 GB and 15 minutes).
 What has been measured, on the same VM, whose calls are limited to 180 seconds:
@@ -301,9 +310,6 @@ None of these theorems is in the key-theorem manifest
 2. **Variables' registers**: a declaration in whatever register the lowering gives it (the next
    fresh one, among the temporaries) rather than in one of `nv` set aside. This goes with the
    lowering as a function (item 4).
-   Also here: **concrete instances** of `csim`, `ssim` and `fsim` with every hypothesis
-   discharged, and closed conclusions (register values, status, step count) for them and for
-   `sim_1_plus_2`, which need the signed values of small numerals and an overflowing sum.
 3. **The step limit, the rest**: `slim` for the function from its entry frame; `ccam_limit` in
    the independent replay; and `STEPS` related to the fuel for programs that do not end.
 4. **The lowering as a function** returning an instruction list and a register type vector, with

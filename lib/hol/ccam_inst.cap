@@ -122,6 +122,16 @@ export Thm? ci_arith(CcamInst c, List<Thm> facts, HolTerm goal) {
     return none;
 }
 
+// |- goal with 2^63 for hh9 and 2^64 for ww9, by linear arithmetic from 4 <= 2^63 and
+// 2^64 = 2^63 + 2^63. The arithmetic is done with the two as variables: as the numerals they are,
+// the decision procedure would unfold them each time.
+export Thm? ci_big(CcamInst c, string goal) {
+    Thm? g = arith_prove(c.k.dp, cit(c, clo_su(4) + " <= hh9 ==> ww9 = hh9 + hh9 ==> " + goal));
+    Thm? out = mp(mp(int_inst("hh9 ww9", int_tms(c.ctx, "EXP 2 63; EXP 2 64"), g), c.four_le), c.k.cs.sv.two64);
+    if (let _o = out) { } else { println("ccam_inst: cannot prove " + goal); }
+    return out;
+}
+
 // A theorem of the shape !args. H ==> C at the given arguments, with H proved: |- C there.
 export Thm? ci_instance(CcamInst c, Thm? th, List<HolTerm> args, List<Thm> rules, List<HolTerm> bools, string what) {
     Thm? inst = spec_all_list(th, args);
@@ -140,10 +150,17 @@ export Thm? ci_instance(CcamInst c, Thm? th, List<HolTerm> args, List<Thm> rules
 export CcamInst ccam_inst() { return ccam_inst_from(ccam_cmp()); }
 
 export CcamInst ccam_inst_from(CcamCmp q) {
+    CcamInst c = ccam_inst_kit(q);
+    ci_exprs(c);
+    return c;
+}
+
+// The numeral lemmas and the evaluation rules alone (for ccam_prog.cap).
+export CcamInst ccam_inst_kit(CcamCmp q) {
     CcamLower k = q.k;
+    tdeclare(q.ctx, "hh9 ww9 ee9", hol_type_of(atm(q.ctx, "0")));
     CcamInst c = new CcamInst{q: q, k: k, ctx: q.ctx, ev: new List<Thm>(), four_le: none, sval_small: new List<Thm>(), sval_min: none, sim_1_plus_2: none, sim_overflow: none, csim_1_lt_2: none};
     ci_numerals(c);
-    ci_exprs(c);
     return c;
 }
 
@@ -177,10 +194,16 @@ void ci_numerals(CcamInst c) {
                         if (let c2 = concl_of(es2)) { r2 = rhs_of(c2); }
                         if (let e61 = hol_rand_opt(r2)) {
                             if (let ez = hol_mk_eq(e61, cit(c, "0"))) {
-                                Thm? w0 = ci_arith(c, thms(hq, hol_assume(ez), sv.two64, none), cit(c, W + " = 0"));
+                                // with 2^63, 2^64 and 2^61 as variables
+                                List<HolTerm> pw = int_tms(ctx, H + ";" + W);
+                                pw.push(e61);
+                                string two2 = "hh9 = SUC (SUC 0) * (SUC (SUC 0) * ee9)";
+                                Thm? g0 = int_inst("hh9 ww9 ee9", pw, arith_prove(k.dp, cit(c, two2 + " ==> ee9 = 0 ==> ww9 = hh9 + hh9 ==> ww9 = 0")));
+                                Thm? w0 = mp(mp(mp(g0, hq), hol_assume(ez)), sv.two64);
                                 Thm? ne = not_intro(disch(ez, mp(not_elim(wt.w_nz), w0)));
                                 Thm? pos = mp(spec(e61, dt.nonzero_pos), ne);
-                                c.four_le = ci_arith(c, thms(hq, pos, none, none), cit(c, clo_su(4) + " <= " + H));
+                                Thm? g4 = int_inst("hh9 ww9 ee9", pw, arith_prove(k.dp, cit(c, two2 + " ==> 0 < ee9 ==> " + clo_su(4) + " <= hh9")));
+                                c.four_le = mp(mp(g4, hq), pos);
                             }
                         }
                     }
@@ -189,22 +212,21 @@ void ci_numerals(CcamInst c) {
         }
     }
     if (let _f = c.four_le) { } else { println("ccam_inst: four_le failed"); }
-    List<Thm> big = thms(c.four_le, sv.two64, none, none);
     // the words 0 to 3: not negative, so their signed value is themselves
     List<Thm> reps = new List<Thm>();
     for (int i = 0; i <= 3; i += 1) {
         string n = "(" + clo_su(i) + ")";
-        Thm? rep = trans(spec(cit(c, n), wt.w2n_n2w), mp(spec(cit(c, n), wt.mod_small), ci_arith(c, big, cit(c, n + " < " + W))));
+        Thm? rep = trans(spec(cit(c, n), wt.w2n_n2w), mp(spec(cit(c, n), wt.mod_small), ci_big(c, n + " < ww9")));
         Thm? msb = unfold_norm(wt.msb_def, cit(c, "word_msb (n2w " + n + ")"));
-        Thm? nmsb = clo_auto(k, thms(msb, rep, none, none), big, cit(c, "~(word_msb (n2w " + n + "))"));
+        Thm? nmsb = eq_mp(sym(rewrite_with(thms(msb, rep, none, none), cit(c, "~(word_msb (n2w " + n + "))"))), ci_big(c, "~(hh9 <= " + n + ")"));
         Thm? s = ccm_rhs(clo_l1(rep), mp(spec(cit(c, "n2w " + n), sv.sval_pos), nmsb));
         clo_push(c.sval_small, s, "the signed value of " + int_to_str(i));
         clo_push(reps, rep, "the word " + int_to_str(i));
     }
     // the word 2^63: negative, with signed value 2^63 - 2^64
     string hw = "(n2w (" + H + "))";
-    Thm? reph = trans(spec(cit(c, H), wt.w2n_n2w), mp(spec(cit(c, H), wt.mod_small), ci_arith(c, big, cit(c, H + " < " + W))));
-    Thm? msbh = clo_auto(k, thms(unfold_norm(wt.msb_def, cit(c, "word_msb " + hw)), reph, none, none), none_f, cit(c, "word_msb " + hw));
+    Thm? reph = trans(spec(cit(c, H), wt.w2n_n2w), mp(spec(cit(c, H), wt.mod_small), ci_big(c, "hh9 < ww9")));
+    Thm? msbh = eq_mp(sym(rewrite_with(thms(unfold_norm(wt.msb_def, cit(c, "word_msb " + hw)), reph, none, none), cit(c, "word_msb " + hw))), ci_big(c, "hh9 <= hh9"));
     c.sval_min = ccm_rhs(clo_l1(reph), mp(spec(cit(c, hw), sv.sval_neg), msbh));
     if (let _m = c.sval_min) { } else { println("ccam_inst: sval_min failed"); }
     // evaluation: cap_sem's rules, the constructors, numerals
@@ -228,20 +250,14 @@ void ci_numerals(CcamInst c) {
             HolTerm rg = cit(c, "in_range64 (int_add (INT " + an + " 0) (INT " + bn + " 0))");
             List<Thm> rr = thms(it.add_int, sv.range_int, none, none);
             Thm? ru = rewrite_with(rr, rg);
-            Thm? ok = none;
-            if (let rc = concl_of(ru)) {
-                if (let r = rhs_of(rc)) {
-                    if (let l1 = hol_rand_opt(hol_rator(r))) {
-                        if (let l2 = hol_rand(r)) { ok = eq_mp(sym(ru), conj(ci_arith(c, big, l1), ci_arith(c, big, l2))); }
-                    }
-                }
-            }
+            string ab = "(" + an + " + " + bn + ")";
+            Thm? ok = eq_mp(sym(ru), conj(ci_big(c, "0 + 0 <= " + ab + " + hh9"), ci_big(c, "~(hh9 + (0 + 0) <= " + ab + ")")));
             clo_push(c.ev, eqt_intro(ok), "in range");
             // word_add (n2w a) (n2w b) = n2w (a + b)
             string sum = "word_add (n2w " + an + ") (n2w " + bn + ")";
             Thm? back = sym(spec(cit(c, sum), wt.n2w_w2n));
             Thm? wa = spec(cit(c, "n2w " + bn), spec(cit(c, "n2w " + an), wt.w2n_add));
-            Thm? small = mp(spec(cit(c, an + " + " + bn), wt.mod_small), ci_arith(c, big, cit(c, an + " + " + bn + " < " + W)));
+            Thm? small = mp(spec(cit(c, an + " + " + bn), wt.mod_small), ci_big(c, an + " + " + bn + " < ww9"));
             Thm? w1 = ccm_rhs(thms(wa, reps[a], reps[b], small), back);
             clo_push(c.ev, ccm_rhs(ar, w1), "the word of a sum");
         }
@@ -251,13 +267,9 @@ void ci_numerals(CcamInst c) {
     Thm? mu = rewrite_with(thms(it.add_int, sv.range_int, none, none), cit(c, mm));
     if (let mc = concl_of(mu)) {
         if (let r = rhs_of(mc)) {
-            if (let l1 = hol_rand_opt(hol_rator(r))) {
-                if (let nl = mk_not(l1)) {
-                    Thm? n1 = ci_arith(c, big, nl);
-                    Thm? nboth = not_intro(disch(r, mp(not_elim(n1), conjunct1(hol_assume(r)))));
-                    clo_push(c.ev, trans(mu, eqf_intro(nboth)), "min + min out of range");
-                }
-            }
+            Thm? n1 = ci_big(c, "~(ww9 + ww9 <= (hh9 + hh9) + hh9)");
+            Thm? nboth = not_intro(disch(r, mp(not_elim(n1), conjunct1(hol_assume(r)))));
+            clo_push(c.ev, trans(mu, eqf_intro(nboth)), "min + min out of range");
         }
     }
 }
