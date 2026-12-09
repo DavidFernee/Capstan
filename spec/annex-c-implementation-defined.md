@@ -27,7 +27,7 @@ with a diagnostic; a program that exceeds an execution limit stops as §B.3 spec
 | Number of source files in a program | 256 | `compiler/ast.cap` |
 | Total size of a program's source files | 33,554,432 bytes | `compiler/ast.cap` |
 | Number of tokens in a program | 500,000 | `compiler/ast.cap` |
-| Number of syntax tree nodes in a program | 150,000 | `compiler/ast.cap` |
+| Number of syntax tree nodes in a program | 250,000 | `compiler/ast.cap` |
 | Depth of nesting of expressions, statements and chains of operators | 1,000 | `compiler/parser.cap` |
 | Length of an identifier (§5.4; a constraint, not a limit an implementation may change) | 255 bytes | `runtime/capstan_rt.h` |
 | Type parameters of one declaration (§8.2; likewise a constraint) | 8 | `compiler/parser.cap` |
