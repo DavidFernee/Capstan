@@ -25,10 +25,15 @@ failure could not be run again. The project owner chose a fixed weekly seed (9 D
   generator is involved, so Python's version does not matter, and an edit to the compiler
   changes the sample only where it changes a site's key.
 
-A new week brings a new sample, and about a quarter of it will be survivors nobody has seen. So
-the first run of a week fails until they are dealt with: kill each with a test, or list it if it
-is pre-existing and equivalent. To deal with them before the week starts, run the gate with the
-coming week's seed. The weeks 2026-W50 to 2026-W53 were cleared this way on 9 December 2026.
+A new week brings a new sample, and part of it will be survivors nobody has seen (7 to 10 of
+the 24 in each of the four samples drawn on 9 December 2026). So the first run of a week fails
+until they are dealt with: kill each with a test, or list it if it is pre-existing and
+equivalent. To deal with them before the week starts, run the gate with the coming week's
+seed. The samples of 2026-W50 to 2026-W53 were worked through this way on 9 December 2026.
+
+One oracle depends on the machine: `tests/unit/native_path_names.py` runs native executables,
+so it is an oracle on x86-64 Linux only, as in `tests/run.sh`. The nightly runs there. On
+another machine a mutant that only that test kills is reported as a survivor.
 
 ## Files
 
@@ -77,13 +82,18 @@ longer existed and every call of the others had moved inside a one-line `if`.)
 
 A note says which kind of entry it is:
 
-- `equivalent: <why>`: the mutant cannot change what the compiler does or emits in a way any
-  program or user could observe, with the reason. These stay.
+- `equivalent: <why>`: the mutant cannot change the compiler's verdict on any program, its
+  diagnostics, or what a compiled program does, with the reason. (Two change only the text of
+  the generated C.) These stay.
 - `accepted: <why>`: the mutant does change behaviour, and no test can pin the present
   behaviour without pinning a defect. Each names the defect; fixing it removes the entry.
 
-`seachest_embed.cap` and `seachest_pin.cap` joined the gate on 9 December 2026. They are not in
-the baseline inventory, so a surviving mutant of either can only be killed, never listed.
+`seachest_embed.cap` and `seachest_pin.cap` joined the gate on 9 December 2026: until then they
+were built into every mutant but never mutated. A mutant of the built-in copy is killed by
+`tools/seachest/embed.py --check` on the mutant's own copy, and one of the pin table or the
+pin check by `tests/unit/seachest_builtins_integrity.py`, which alters each of Seachest's files
+in turn. Neither file is in the baseline inventory, so a surviving mutant of either can only be
+killed, never listed.
 
 ## Commands
 
