@@ -8,8 +8,8 @@
 // The generated text is CSource (docs/proposals/CSOURCE-V0.1.md): every piece of it is fixed
 // text written in this file or the output of a C token constructor. A name from the program
 // enters through c_ident(), a number through c_digits() or c_int(), a string literal or a file
-// name through c_escaped() or c_string(), and an operator through c_op(); nothing computed is
-// joined in as it stands, so no source program can change the shape of the C around its data.
+// name through c_string(), and an operator through c_op(); nothing computed is joined in as it
+// stands, so no source program can change the shape of the C around its data.
 
 export struct Gen {
     Checker c;
@@ -50,6 +50,72 @@ void gather(Gen g) {
     if (g.out.len() == 0) { return; }
     g.chunks.push(join(g.out, ""));
     g.out.clear();
+}
+
+// The bytes of a string literal, from the text the syntax tree keeps for it.
+//
+// The lexer stores a literal as escape_c() of its bytes (lexer.cap, every T_STR token), and
+// the checker makes the pieces of an html"..." literal the same way; nothing else makes the
+// text of an N_STR node or the name of a test. escape_c() writes each byte in exactly one way:
+// a printable ASCII character other than a double quote, a question mark and a backslash as
+// itself; those three after a backslash; and any other byte as a backslash and three octal
+// digits. This reads exactly that language and nothing else, so it is the inverse of
+// escape_c(): c_string(lit_decode(s)) is "\"" + s + "\"", byte for byte, for every text it
+// accepts. C never sees the stored text: it sees what c_string() makes of the decoded bytes.
+//
+// Any other text (a bare quote, a backslash at the end, a short or out-of-range octal escape,
+// an octal escape for a character that stands for itself, a byte outside printable ASCII) is
+// not something the lexer produced from any source file, whatever the file holds: it means
+// another part of the compiler built the node wrongly. So it is reported as an internal error
+// and the compiler stops without writing C; it is not a diagnostic about the program.
+string lit_decode(string s, Node at) {
+    int n = s.len();
+    int i = 0;
+    // Most literals hold no escape: they are their own bytes, and nothing is allocated.
+    while (i < n && s.at(i) != '\\') {
+        if (!lit_plain(s.at(i))) { lit_fault(s, at); }
+        i += 1;
+    }
+    if (i == n) { return s; }
+    List<string> out = new List<string>();
+    int from = 0;
+    while (i < n) {
+        int c = s.at(i);
+        if (c != '\\') {
+            if (!lit_plain(c)) { lit_fault(s, at); }
+            i += 1;
+        } else {
+            if (from < i) { out.push(s.slice(from, i)); }
+            int d = -1;
+            if (i + 1 < n) { d = s.at(i + 1); }
+            if (d == '\\' || d == '"' || d == '?') {
+                out.push(char_str(d));
+                i += 2;
+            } else {
+                int v = -1;
+                if (i + 3 < n && d >= '0' && d <= '3' && s.at(i + 2) >= '0' && s.at(i + 2) <= '7' && s.at(i + 3) >= '0' && s.at(i + 3) <= '7') {
+                    v = (d - '0') * 64 + (s.at(i + 2) - '0') * 8 + (s.at(i + 3) - '0');
+                }
+                // escape_c() keeps octal for the bytes it does not write as themselves
+                if (v < 0 || (v >= 32 && v < 127)) { lit_fault(s, at); }
+                out.push(char_str(v));
+                i += 4;
+            }
+            from = i;
+        }
+    }
+    if (from < n) { out.push(s.slice(from, n)); }
+    return join(out, "");
+}
+
+// Whether escape_c() writes the byte c as itself.
+bool lit_plain(int c) {
+    return c >= 32 && c < 127 && c != '"' && c != '?' && c != '\\';
+}
+
+void lit_fault(string s, Node at) {
+    println("internal compiler error: the text kept for a string literal is not in escape_c() form (file " + int_to_str(at.file) + ", line " + int_to_str(at.line) + ", " + int_to_str(s.len()) + " bytes); no code generated");
+    exit(70);
 }
 
 // An int64_t constant. C cannot write the smallest one as a literal.
@@ -201,7 +267,11 @@ CSource gen_expr(Gen g, Node e) {
         // A hex literal may be the smallest int, which C cannot write as a literal.
         return c_int(e.n);
     }
-    if (k == N_STR) { return "CAP_LIT(" + c_escaped(e.s) + ", " + c_digits(e.n) + ")"; }
+    if (k == N_STR) {
+        // The literal and its length come from the same decoded bytes, so they cannot disagree.
+        string bytes = lit_decode(e.s, e);
+        return "CAP_LIT(" + c_string(bytes) + ", " + c_digits(bytes.len()) + ")";
+    }
     if (k == N_BOOL) {
         if (e.n == 1) { return "true"; }
         return "false";
@@ -462,7 +532,7 @@ CSource builtin_c(string f) {
     if (f == "escape_csv") { return "cap_escape_csv"; }
     if (f == "c_ident") { return "cap_c_ident"; }
     if (f == "c_digits") { return "cap_c_digits"; }
-    if (f == "c_escaped") { return "cap_c_escaped"; }
+    if (f == "c_string") { return "cap_c_string"; }
     if (f == "escape_json") { return "cap_escape_json"; }
     if (f == "taint_char") { return "cap_taint_char"; }
     if (f == "validate_path") { return "cap_validate_path"; }
@@ -483,7 +553,7 @@ CSource builtin_c(string f) {
 }
 
 bool builtin_needs_loc(string f) {
-    return f == "char_str" || f == "join" || f == "c_ident" || f == "c_digits" || f == "c_escaped" || f == "assert" || f == "wrapping_shl" || f == "read_bytes" || f == "taint_char" || f == "workspace_read_file" || f == "dir_read" || f == "dir_list" || f == "read_file" || f == "read_line" || f == "args" || f == "secret_env" || f == "os_random_bytes" || f == "seachest_fail_closed" || f == "seachest_process_flags" || f == "seachest_jitter_steps";
+    return f == "char_str" || f == "join" || f == "c_ident" || f == "c_digits" || f == "c_string" || f == "assert" || f == "wrapping_shl" || f == "read_bytes" || f == "taint_char" || f == "workspace_read_file" || f == "dir_read" || f == "dir_list" || f == "read_file" || f == "read_line" || f == "args" || f == "secret_env" || f == "os_random_bytes" || f == "seachest_fail_closed" || f == "seachest_process_flags" || f == "seachest_jitter_steps";
 }
 
 CSource gen_call(Gen g, Node e) {
@@ -1092,7 +1162,7 @@ List<CSource> generate_pass(Checker c, List<Node> decls, bool test_mode, Rg r) {
         int ti = 0;
         for (int i7 = 0; i7 < decls.len(); i7 += 1) {
             if (decls[i7].k == N_TEST) {
-                emit(g, "cap_run_test(" + c_escaped(decls[i7].s) + ", cap_test_" + c_digits(ti) + ");");
+                emit(g, "cap_run_test(" + c_string(lit_decode(decls[i7].s, decls[i7])) + ", cap_test_" + c_digits(ti) + ");");
                 ti += 1;
             }
         }

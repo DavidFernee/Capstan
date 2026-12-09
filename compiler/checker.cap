@@ -249,7 +249,7 @@ string text_encoder(Type t) {
     if (t.k == TY_HTML) { return "escape_html()"; }
     if (t.k == TY_LOG) { return "escape_log()"; }
     if (t.k == TY_CSV) { return "escape_csv()"; }
-    if (t.k == TY_CSRC) { return "a C token constructor (c_ident(), c_digits(), c_string() or c_escaped())"; }
+    if (t.k == TY_CSRC) { return "a C token constructor (c_ident(), c_digits() or c_string())"; }
     return "the matching context escaper";
 }
 
@@ -2319,7 +2319,7 @@ List<string> builtin_names() {
     b.push("os_random_bytes"); b.push("seachest_fail_closed"); b.push("seachest_process_flags");
     b.push("seachest_code_block"); b.push("seachest_code_digest"); b.push("seachest_clock_ns"); b.push("seachest_jitter_steps");
     b.push("seachest_test_build");
-    b.push("escape_csv"); b.push("write_c_file"); b.push("c_ident"); b.push("c_digits"); b.push("c_string"); b.push("c_escaped"); b.push("validate_path"); b.push("validate_range"); b.push("to_text");
+    b.push("escape_csv"); b.push("write_c_file"); b.push("c_ident"); b.push("c_digits"); b.push("c_string"); b.push("validate_path"); b.push("validate_range"); b.push("to_text");
     b.push("wrapping_add"); b.push("wrapping_sub"); b.push("wrapping_mul"); b.push("wrapping_shl");
     b.push("read_bytes"); b.push("flush"); b.push("escape_json"); b.push("taint_char");
     b.push("workspace_open"); b.push("workspace_read_file"); b.push("workspace_close");
@@ -2974,27 +2974,13 @@ Type check_call(Checker c, Node e) {
         if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "c_digits()"); }
         return mk_type(TY_CSRC);
     }
-    if (f == "c_escaped") {
-        want_args(c, e, 0, 1, f);
-        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_STR), "c_escaped()"); }
-        return mk_type(TY_CSRC);
-    }
     if (f == "c_string") {
-        // c_string(t) is c_escaped(escape_c(t)): the escaper builds the body and the one
-        // trusted constructor checks it and adds the quotes, so the backends have one
-        // function to get right. The call is rewritten where it stands.
+        // One C string literal, quotes included, from any bytes: the runtime escapes and
+        // quotes in one function. There is no constructor from text that is already escaped
+        // (docs/proposals/CSOURCE-V0.1.md, section 2): whether a string is a well-formed body
+        // is a run-time question, and a body is C source only between quotes.
         want_args(c, e, 0, 1, f);
-        if (n == 1) {
-            if (!is_stringish(ty_of(e.kids[0]))) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_TAINT), "c_string()"); }
-            Node inner = mk_node_s(N_CALL, "escape_c", e.file, e.line);
-            inner.col = e.col;
-            inner.kids = e.kids;
-            inner.ty = mk_type(TY_STR);
-            List<Node> arg = new List<Node>();
-            arg.push(inner);
-            e.s = "c_escaped";
-            e.kids = arg;
-        }
+        if (n == 1 && !is_stringish(ty_of(e.kids[0]))) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_TAINT), "c_string()"); }
         return mk_type(TY_CSRC);
     }
     if (f == "validate_path") {
@@ -5232,7 +5218,7 @@ Type? builtin_result(string f) {
     if (f == "escape_html") { return mk_type(TY_HTML); }
     if (f == "escape_log") { return mk_type(TY_LOG); }
     if (f == "escape_csv") { return mk_type(TY_CSV); }
-    if (f == "c_ident" || f == "c_digits" || f == "c_string" || f == "c_escaped") { return mk_type(TY_CSRC); }
+    if (f == "c_ident" || f == "c_digits" || f == "c_string") { return mk_type(TY_CSRC); }
     if (f == "wrapping_add" || f == "wrapping_sub" || f == "wrapping_mul" || f == "wrapping_shl") { return mk_type(TY_INT); }
     return none;
 }
@@ -6842,7 +6828,7 @@ string rt_effect_builtin(string f) {
     if (f == "int_to_str" || f == "char_str" || f == "join" || f == "to_text" || f == "taint" || f == "taint_char") { return ""; }
     if (f == "validate_ident" || f == "validate_int" || f == "validate_path" || f == "validate_range" || f == "url") { return ""; }
     if (f == "escape_c" || f == "escape_html" || f == "escape_log" || f == "escape_csv" || f == "escape_json") { return ""; }
-    if (f == "c_ident" || f == "c_digits" || f == "c_string" || f == "c_escaped") { return ""; }
+    if (f == "c_ident" || f == "c_digits" || f == "c_string") { return ""; }
     if (f == "wrapping_add" || f == "wrapping_sub" || f == "wrapping_mul" || f == "wrapping_shl") { return ""; }
     if (f == "hash" || f == "hash_verify" || f == "verify_password" || f == "needs_rehash" || f == "secret_eq") { return ""; }
     if (f == "read_file" || f == "clock_now_ms" || f == "boot_clock_now_ms") { return ""; }

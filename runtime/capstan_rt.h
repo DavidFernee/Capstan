@@ -1300,28 +1300,31 @@ static CapStr *cap_c_digits(int64_t v, int64_t loc) {
     return cap_int_to_str(v);
 }
 
-/* One string literal: body, which must be exactly what cap_escape_c() produces (printable
-   ASCII with no double quote or question mark outside the escapes \\ \" \? and \ooo, three
-   octal digits up to 377), between double quotes. */
-static CapStr *cap_c_escaped(CapStr *t, int64_t loc) {
-    if (!t) cap_panic("null string passed to c_escaped()", "CWE-476", loc);
-    int64_t n = t->len;
-    const unsigned char *p = (const unsigned char *)t->data;
-    for (int64_t i = 0; i < n; i++) {
-        unsigned char c = p[i];
-        if (c < 32 || c >= 127 || c == '"' || c == '?') cap_panic("c_escaped() text is not an escaped C string body", "CWE-94", loc);
-        if (c != '\\') continue;
-        if (i + 1 < n && (p[i + 1] == '\\' || p[i + 1] == '"' || p[i + 1] == '?')) { i += 1; continue; }
-        if (i + 3 < n && p[i + 1] >= '0' && p[i + 1] <= '3' && p[i + 2] >= '0' && p[i + 2] <= '7' && p[i + 3] >= '0' && p[i + 3] <= '7') { i += 3; continue; }
-        cap_panic("c_escaped() text is not an escaped C string body", "CWE-94", loc);
+/* One string literal, quotes included, holding exactly the bytes of t, whatever they are.
+   Escaping and quoting are one function, so there is no body without its quotes: a double
+   quote and a backslash are escaped, a question mark is written \? (no trigraph can form),
+   and every byte outside printable ASCII is three octal digits, which is the longest octal
+   escape C reads, so a digit that follows is never absorbed. It cannot fail on its input. */
+static CapStr *cap_c_string(CapStr *t, int64_t loc) {
+    if (!t) cap_panic("null string passed to c_string()", "CWE-476", loc);
+    /* at most four bytes for each byte, two quotes and the terminating NUL */
+    CapStr *r = (CapStr *)cap_alloc_atomic(cap_rt_checked_string_bytes(t->len, 4, 3, loc));
+    char *w = r->data;
+    *w++ = '"';
+    for (int64_t i = 0; i < t->len; i++) {
+        unsigned char c = (unsigned char)t->data[i];
+        if (c == '\\' || c == '"' || c == '?') { *w++ = '\\'; *w++ = (char)c; }
+        else if (c >= 32 && c < 127) *w++ = (char)c;
+        else {
+            *w++ = '\\';
+            *w++ = (char)('0' + (c >> 6));
+            *w++ = (char)('0' + ((c >> 3) & 7));
+            *w++ = (char)('0' + (c & 7));
+        }
     }
-    /* the body, two quotes and the terminating NUL */
-    CapStr *r = (CapStr *)cap_alloc_atomic(cap_rt_checked_string_bytes(n, 1, 3, loc));
-    r->data[0] = '"';
-    memcpy(r->data + 1, t->data, (size_t)n);
-    r->data[n + 1] = '"';
-    r->data[n + 2] = 0;
-    r->len = n + 2;
+    *w++ = '"';
+    *w = 0;
+    r->len = (int64_t)(w - r->data);
     return r;
 }
 
