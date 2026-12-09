@@ -253,6 +253,21 @@ program, which is not proved); and there is no corollary for `fsim` yet (the fun
 entry frame with the limit nearer), though `slim` applies to its body as it stands. This library
 is not yet in the independent replay.
 
+## Can the hypotheses hold together? (`lib/hol/ccam_inst.cap`)
+
+A theorem whose hypotheses could never hold together would say nothing. `sim_1_plus_2`
+discharges all eleven hypotheses of `sim` for the expression `1 + 2`, its three instructions
+(`const_i r0, 1`; `const_i r1, 2`; `add_i r2, r0, r1`), three int registers, a step limit of
+three and the state with every register uninitialised: it has no hypotheses, and is `sim`'s
+conclusion at that instance.
+
+It is **not** yet a closed statement of the final state: it still says "if `EVAL (1 + 2) st`
+gives a value, register 2 holds it; if it stops, the machine has trapped", because that `1 + 2`
+is in range needs the signed values of the words 1 and 2 as numerals, which no library proves
+yet. And there is no such instance yet for `csim`, `ssim` (a sequence with an `if` and a loop that
+goes round twice), `fsim`, or an expression that overflows. For those theorems, that the
+hypotheses can hold together is still by reading.
+
 ## How these are checked
 
 Each library is kernel-checked by `tests/run.sh` (shard `hol`, libraries `ccam_cmp`, `ccam_stmt`,
@@ -285,6 +300,9 @@ None of these theorems is in the key-theorem manifest
 2. **Variables' registers**: a declaration in whatever register the lowering gives it (the next
    fresh one, among the temporaries) rather than in one of `nv` set aside. This goes with the
    lowering as a function (item 4).
+   Also here: **concrete instances** of `csim`, `ssim` and `fsim` with every hypothesis
+   discharged, and closed conclusions (register values, status, step count) for them and for
+   `sim_1_plus_2`, which need the signed values of small numerals and an overflowing sum.
 3. **The step limit, the rest**: `slim` for the function from its entry frame; `ccam_limit` in
    the independent replay; and `STEPS` related to the fuel for programs that do not end.
 4. **The lowering as a function** returning an instruction list and a register type vector, with

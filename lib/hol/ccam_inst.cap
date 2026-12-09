@@ -1,0 +1,95 @@
+// cap_sem related to CCAM v0.1 by proof: a concrete instance of `sim`
+// (docs/architecture/CCAM-CORRESPONDENCE.md).
+//
+// `sim` has eleven hypotheses. This library shows they can hold together, by discharging every
+// one of them for the expression 1 + 2 and its lowered code:
+//
+//     0: const_i r0, 1        1: const_i r1, 2        2: add_i r2, r0, r1
+//
+// in a frame of three int registers, three instructions and a step limit of three, from the
+// state with every register uninitialised, pc 0 and no step counted (no variables: nv = 0).
+//
+// The result (`sim_1_plus_2`) has no hypotheses. It is `sim`'s conclusion at this instance: if
+// EVAL (1 + 2) st gives a value, then after three steps the machine is running at pc 3 with three
+// steps counted and register 2 initialised and holding that value; if it stops, the machine has
+// stopped with integer_overflow. It does NOT evaluate EVAL (1 + 2) st: that 1 + 2 is in range,
+// and so that register 2 holds 3, needs the signed value of the words 1 and 2 as numerals, which
+// this library does not prove. Untrusted, like the other libraries.
+
+import "ccam_lower.cap";
+
+export struct CcamInst {
+    CcamLower k;
+    HolContext ctx;
+    Thm? sim_1_plus_2;
+}
+
+export CcamInst ccam_inst() { return ccam_inst_from(ccam_lower()); }
+
+export CcamInst ccam_inst_from(CcamLower k) {
+    HolContext ctx = k.ctx;
+    Ccam m = k.m;
+    CapSem cs = k.cs;
+    ArithTheory at = cs.sv.it.lt.nm.et.dt.ot.at;
+    CcamInst q = new CcamInst{k: k, ctx: ctx, sim_1_plus_2: none};
+    string e = "(ADDE (LIT (n2w 1)) (LIT (n2w 2)))";
+    string code = "(\\kz. COND (kz = 0) (K_CONSTI 0 (n2w 1)) (COND (kz = SUC 0) (K_CONSTI (SUC 0) (n2w 2)) (K_BIN (" + clo_su(3) + ") (" + clo_su(2) + ") 0 (SUC 0))))";
+    string tys = "(\\qz. SUC 0)";
+    string three = clo_su(3);
+    string s0 = "(CMK (\\qz. F) stz (\\qz. F) 0 0 0 (n2w 0) F)";
+    List<HolTerm> args = int_tms(ctx, code + ";" + three + ";" + tys + ";" + three + ";" + three + ";stz;0;" + e + ";0;0;" + s0);
+    Thm? inst = spec_all_list(k.sim, args);
+    // rewriting: the constructors, the lowering's definitions, the accessors, sums of numerals
+    List<Thm> rw = clo_join(thms(cs.adde_def, cs.lit_def, at.add_0, at.add_suc), k.cl);
+    add_all(rw, m.acc);
+    add_all(rw, k.ev);
+    add_all(rw, k.simps);
+    List<Thm> none_f = new List<Thm>();
+    Thm? cur = inst;
+    if (let c = concl_of(inst)) {
+        if (let pa = hol_rator(c)) {
+            if (let hyp = hol_rand(pa)) {
+                // the eleven hypotheses, in order
+                List<Thm> y = new List<Thm>();
+                HolTerm rest = hyp;
+                for (int i = 0; i < 11; i += 1) {
+                    HolTerm part = rest;
+                    if (i < 10) {
+                        if (let l = hol_rator(rest)) {
+                            if (let p = hol_rand(l)) { part = p; }
+                        }
+                        if (let r = hol_rand(rest)) { rest = r; }
+                    }
+                    Thm? th = none;
+                    if (i == 6) {
+                        // every register is declared int
+                        HolTerm hq = clo(k, "qz < 0 + LN " + e);
+                        th = gen(clo(k, "qz"), disch(hq, rw_prove(rw, clo(k, tys + " qz = SUC 0"))));
+                    } else if (i == 7) {
+                        // there are no variables
+                        HolTerm hx = clo(k, "xz < 0");
+                        Thm? f = clo_auto(k, none_f, clo_l1(hol_assume(hx)), clo(k, "F"));
+                        th = gen(clo(k, "xz"), disch(hx, contr(clo(k, "CINI " + s0 + " xz /\\ (CIV " + s0 + " xz = stz xz)"), f)));
+                    } else {
+                        th = clo_auto(k, rw, none_f, part);
+                    }
+                    if (let t = th) {
+                        if (!hol_tm_eq(hol_concl(t), part)) { println("ccam_inst: hypothesis " + int_to_str(i) + " is proved as " + hol_tm_string(hol_concl(t))); }
+                    } else {
+                        println("ccam_inst: hypothesis " + int_to_str(i) + " is not proved: " + hol_tm_string(part));
+                    }
+                    clo_push(y, th, "hypothesis " + int_to_str(i));
+                }
+                cur = mp(inst, clo_conj_all(y, 11));
+            }
+        }
+    }
+    // the conclusion with the sizes and registers of 1 + 2 worked out (EVAL is left as it is)
+    List<Thm> sizes = clo_join(thms(cs.adde_def, cs.lit_def, at.add_0, at.add_suc), k.cl);
+    add_all(sizes, m.acc);
+    Thm? shown = rewrite_rule(sizes, cur);
+    Thm? fold = sym(rewrite_with(thms(cs.adde_def, cs.lit_def, none, none), clo(k, e)));
+    q.sim_1_plus_2 = gen(clo(k, "stz"), rewrite_rule(clo_l1(fold), shown));
+    if (let _t = q.sim_1_plus_2) { } else { println("ccam_inst: the instance failed"); }
+    return q;
+}
