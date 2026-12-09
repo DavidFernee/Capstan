@@ -1,0 +1,1 @@
+- Design for review, not implemented: `docs/proposals/SINK-TYPES-CSV-V0.1.md` proposes `CsvField`, `CsvRow` and a narrower `CsvText`, so that two CSV fields next to each other, and a field next to text, cannot be written. It lists every choice with its reason and five decisions for David.
