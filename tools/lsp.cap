@@ -904,7 +904,7 @@ Tainted? uri_decode(Tainted s) {
 string doc_name(Server srv, Tainted uri) {
     if (srv.root.len() > 0 && uri.len() > srv.root.len() && uri.slice(0, srv.root.len()) == srv.root) {
         if (let rel = uri_decode(uri.slice(srv.root.len(), uri.len()))) {
-            if (let path = validate_path(rel)) { return path; }
+            if (let path = validate_path(rel)) { return path_text(path); }
         }
     }
     return "document";
@@ -928,12 +928,12 @@ Tainted? import_text(Server srv, Tainted uri, int max_bytes) {
     int sp = LSP_STD_SCHEME.len();
     if (uri.len() > sp && uri.slice(0, sp) == taint(LSP_STD_SCHEME)) {
         if (srv.stdlib.len() == 0) { return none; }
-        if (let rel = validate_path(uri.slice(sp, uri.len()))) { return read_file(srv.stdlib + rel, max_bytes); }
+        if (let rel = validate_path(uri.slice(sp, uri.len()))) { return read_file(srv.stdlib + path_text(rel), max_bytes); }
         return none;
     }
     if (srv.root.len() == 0 || uri.len() <= srv.root.len() || uri.slice(0, srv.root.len()) != srv.root) { return none; }
     if (let rel = uri_decode(uri.slice(srv.root.len(), uri.len()))) {
-        if (let path = validate_path(rel)) { return read_file(path, max_bytes); }
+        if (let path = validate_path(rel)) { return read_file(path_text(path), max_bytes); }
     }
     return none;
 }

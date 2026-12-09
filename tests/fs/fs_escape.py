@@ -22,7 +22,7 @@ OPS = ["read", "write", "create", "make", "remove", "list", "sub"]
 
 def cases(outside):
     """(name, expected result of each operation in OPS order)."""
-    lexical = [str(INVALID)] * 7                      # refused before any system call
+    lexical = ["not-a-path"] * 7                      # validate_path() refuses it: no operation is asked
     through_link = [str(DENIED)] * 7                  # a symlink as an inner component
     last_link = [str(DENIED), str(NOT_REGULAR), str(EXISTS), str(EXISTS), str(NOT_REGULAR), str(DENIED), str(DENIED)]
     under_file = [str(NOT_FOUND)] * 7                 # a regular file as an inner component
@@ -118,7 +118,7 @@ def main():
             # 1. Every operation on every name.
             got = subprocess.run(cmd + ["ops", top] + [n for n, _ in want_cases], capture_output=True, text=True, timeout=120)
             want = ["%d %s %s" % (i, op, r) for i, (_, rs) in enumerate(want_cases) for op, r in zip(OPS, rs)]
-            want += ["sub-inside ok", "sub-dotdot %d" % INVALID, "sub-uplink %d" % DENIED, "sub-uplink-list %d" % DENIED]
+            want += ["sub-inside ok", "sub-dotdot not-a-path", "sub-uplink %d" % DENIED, "sub-uplink-list %d" % DENIED]
             lines = got.stdout.splitlines()
             if got.returncode != 0: fails.append("%s: exit %d: %s" % (label, got.returncode, got.stderr[-300:]))
             for i, w in enumerate(want):

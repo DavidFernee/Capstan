@@ -7,7 +7,20 @@ string outcome(Directory d, bool ok) {
     return int_to_str(dir_error(d));
 }
 
-void attempt(Directory d, string n, string rel) {
+// A name is a RelPath only through validate_path(), which refuses "..", absolute names, "." and
+// empty components before any operation can be asked (SINK-TYPES-PATHS-V0.1); what it accepts
+// meets the runtime's resolution beneath d.
+void attempt(Directory d, string n, string text) {
+    if (let rel = validate_path(text)) {
+        attempt_path(d, n, rel);
+    } else {
+        List<string> ops = new List<string>();
+        ops.push("read"); ops.push("write"); ops.push("create"); ops.push("make"); ops.push("remove"); ops.push("list"); ops.push("sub");
+        for (int i = 0; i < ops.len(); i += 1) { println(n + " " + ops[i] + " not-a-path"); }
+    }
+}
+
+void attempt_path(Directory d, string n, RelPath rel) {
     bool got = false;
     if (let _t = dir_read(d, rel, 1024)) { got = true; }
     println(n + " read " + outcome(d, got));
@@ -45,9 +58,7 @@ int main() {
             bool got = false;
             if (let _t = dir_read(s, "deep/leaf.txt", 1024)) { got = true; }
             println("sub-inside " + outcome(s, got));
-            got = false;
-            if (let _t = dir_read(s, "../in.txt", 1024)) { got = true; }
-            println("sub-dotdot " + outcome(s, got));
+            if (let _p = validate_path("../in.txt")) { println("sub-dotdot is a path"); } else { println("sub-dotdot not-a-path"); }
             got = false;
             if (let _t = dir_read(s, "up/in.txt", 1024)) { got = true; }
             println("sub-uplink " + outcome(s, got));

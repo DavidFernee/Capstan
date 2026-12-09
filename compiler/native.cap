@@ -2172,7 +2172,7 @@ void nx_binary(NGen g, Node e) {
         if (op == "!=") { setcc_rax(g, CC_NE); } else { setcc_rax(g, CC_E); }
         return;
     }
-    if ((op == "==" || op == "!=") && is_stringish(a)) {
+    if ((op == "==" || op == "!=") && (is_stringish(a) || is_path_type(a))) {
         tpush(g, true);
         tpush_r(g, RCX, true);
         tcall_rt(g, "streq", 2);
@@ -2190,7 +2190,7 @@ void nx_binary(NGen g, Node e) {
         setcc_rax(g, cc);
         return;
     }
-    if (op == "+" && is_texty(a)) {
+    if (op == "+" && is_runtime_text(a)) {
         tpush(g, true);
         tpush_r(g, RCX, true);
         mov_ri(g, RAX, loc_of(e));
@@ -2357,6 +2357,8 @@ string prelude_builtin(string f) {
     if (f == "escape_csv") { return "rt_escape_csv"; }
     if (f == "escape_json") { return "rt_escape_json"; }
     if (f == "validate_path") { return "rt_validate_path"; }
+    if (f == "validate_name") { return "rt_validate_name"; }
+    if (f == "path_text") { return "rt_path_text"; }
     if (f == "validate_range") { return "rt_validate_range"; }
     if (f == "taint_char") { return "rt_taint_char"; }
     if (f == "read_line") { return "rt_read_line"; }
@@ -4185,7 +4187,7 @@ void nx_authorize(NGen g, Node e) {
 // rax = 1 if x (rax) and y (rcx) are equal as values of type t (grant_value_equal).
 void emit_equal(NGen g, Type t) {
     int k = t.k;
-    if (is_texty(t)) {
+    if (is_runtime_text(t)) {
         tpush(g, true);
         tpush_r(g, RCX, true);
         tcall_rt(g, "streq", 2);

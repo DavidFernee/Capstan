@@ -2,7 +2,13 @@
 // checks this output and the files left behind. The only argument is the root directory.
 void show(string label, int r) { println(label + " " + int_to_str(r)); }
 
-void read(Directory d, string label, string rel, int max) {
+// Names reach the operations through validate_path(), the one way text computed at run time
+// becomes a RelPath (SINK-TYPES-PATHS-V0.1).
+void read(Directory d, string label, string text, int max) {
+    if (let rel = validate_path(text)) { read_path(d, label, rel, max); } else { println(label + " not-a-path"); }
+}
+
+void read_path(Directory d, string label, RelPath rel, int max) {
     if (let t = dir_read(d, rel, max)) {
         println(label + " ok " + int_to_str(t.len()) + " " + escape_log(t));
     } else {
@@ -10,8 +16,17 @@ void read(Directory d, string label, string rel, int max) {
     }
 }
 
-void list(Directory d, string label, string rel, int max) {
-    if (let names = dir_list(d, rel, max)) {
+void list(Directory d, string label, string text, int max) {
+    List<Tainted>? got = none;
+    if (text == "") {
+        got = dir_list(d, max);
+    } else if (let rel = validate_path(text)) {
+        got = dir_list(d, rel, max);
+    } else {
+        println(label + " not-a-path");
+        return;
+    }
+    if (let names = got) {
         println(label + " ok " + int_to_str(names.len()));
         for (int i = 0; i < names.len(); i += 1) { println("  " + escape_log(names[i])); }
     } else {
