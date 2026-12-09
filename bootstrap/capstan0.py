@@ -252,6 +252,21 @@ class Parser:
         self.p += 1
         return tk
 
+    def sep(self, close):
+        """Between two items of a list: a comma, and then another item (no trailing comma)."""
+        if self.at(close):
+            return
+        tk = self.eat(",")
+        if self.at(close):
+            raise SystemExit(f"{tk.file}:{tk.line}: expected another item after ',' (a list has no trailing comma)")
+
+    def arrow(self):
+        """'->': a '-' and the '>' right after it."""
+        tk = self.eat("-")
+        if not (self.at(">") and self.peek().pos == tk.pos + 1):
+            raise SystemExit(f"{tk.file}:{tk.line}: the arrow is written '->', with no space in it")
+        self.p += 1
+
     def ident(self):
         tk = self.peek()
         if tk.kind != "id":
@@ -266,9 +281,8 @@ class Parser:
             self.p += 1
             while not self.at(")"):
                 self.parse_type()
-                if not self.at(")"):
-                    self.eat(",")
-            self.eat(")"); self.eat("-"); self.eat(">")
+                self.sep(")")
+            self.eat(")"); self.arrow()
             self.parse_type()
         elif name in GENERIC_WORDS and (name != "Html" or self.at("<")):
             self.eat("<"); self.parse_type(); self.eat(">")
@@ -281,11 +295,12 @@ class Parser:
     # Generics are erased: stage 0 is untyped, so `Box<int>`, `first<int>(...)` and the type
     # parameters of `struct Box<T>` and `T first<T>(...)` are skipped (same rule as the parser).
     def skip_type_args(self):
-        self.eat("<")
+        tk = self.eat("<")
+        if self.at(">"):
+            raise SystemExit(f"{tk.file}:{tk.line}: type arguments need at least one type between '<' and '>'")
         while not self.at(">"):
             self.parse_type()
-            if not self.at(">"):
-                self.eat(",")
+            self.sep(">")
         self.eat(">")
 
     def skip_type_params(self):
@@ -299,8 +314,7 @@ class Parser:
                     while self.at("+"):
                         self.p += 1
                         self.parse_type()
-                if not self.at(">"):
-                    self.eat(",")
+                self.sep(">")
             self.eat(">")
 
     def type_args_end(self, off):
@@ -380,8 +394,7 @@ class Parser:
                 self.cur_const.add(ps[-1])
             if ty == "LogText":
                 self.log_vars.add(ps[-1])
-            if not self.at(")"):
-                self.eat(",")
+            self.sep(")")
         self.eat(")")
         return ps
 
@@ -472,14 +485,14 @@ class Parser:
                 n = 0
                 if self.at("("):
                     self.p += 1
+                    if self.at(")"):
+                        raise SystemExit(f"{self.peek().file}:{self.peek().line}: a variant holds at least one value between '(' and ')'")
                     while not self.at(")"):
                         self.parse_type(); self.ident(); n += 1
-                        if not self.at(")"):
-                            self.eat(",")
+                        self.sep(")")
                     self.eat(")")
                 variants.append((v, n))
-                if not self.at("}"):
-                    self.eat(",")
+                self.sep("}")
             self.eat("}")
             return ("enum", name, variants)
         # `public struct` (R3): skip `public` only when a struct declaration follows (`public policy` is below)
@@ -565,10 +578,11 @@ class Parser:
                 binds = []
                 if self.at("("):
                     self.p += 1
+                    if self.at(")"):
+                        raise SystemExit(f"{self.peek().file}:{self.peek().line}: a case binds at least one name between '(' and ')'")
                     while not self.at(")"):
                         binds.append(self.ident())
-                        if not self.at(")"):
-                            self.eat(",")
+                        self.sep(")")
                     self.eat(")")
                 cases.append((v, binds, self.block()))
             self.eat("}")
@@ -706,8 +720,7 @@ class Parser:
         a = []
         while not self.at(")"):
             a.append(self.expr())
-            if not self.at(")"):
-                self.eat(",")
+            self.sep(")")
         self.eat(")")
         return a
 
@@ -777,8 +790,7 @@ class Parser:
                 f = self.ident()
                 self.eat(":")
                 inits.append((f, self.expr()))
-                if not self.at("}"):
-                    self.eat(",")
+                self.sep("}")
             self.eat("}")
             return ("new", name, inits)
         if self.at("|") or self.at("||"):
@@ -790,11 +802,10 @@ class Parser:
                 while not self.at("|"):
                     self.parse_type()
                     params.append(self.ident())
-                    if not self.at("|"):
-                        self.eat(",")
+                    self.sep("|")
                 self.eat("|")
             if self.at("-") and self.at(">", 1):
-                self.p += 2
+                self.arrow()
                 self.parse_type()
             if self.at("{"):
                 body = self.block()
@@ -1594,6 +1605,8 @@ class Gen:
             return f"_idx({self.e(x[1])}, {self.e(x[2])})"
         if k == "method":
             if self.enum_ref(x[1]):
+                if not x[3]:
+                    raise SystemExit(f"stage0: {x[1][1]}.{x[2]} holds no values: write it without '()'")
                 return f"_Enum({x[2]!r}, [{', '.join(self.e(a) for a in x[3])}])"
             if x[2] in self.methods:
                 recv = self.e(x[1])

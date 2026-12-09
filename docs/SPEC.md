@@ -16,6 +16,12 @@
   broken across two lines are errors).
 - String literals: `"..."` with escapes `\n \t \r \0 \\ \" \'`. Strings are byte sequences.
 - Keywords: `struct const if else while for return break continue true false none new let protected policy public private opaque linear lockable locking lock_order route test authorize assert_denied assert_granted`.
+- Lists in the syntax have no trailing comma and are not empty where they stand for "one or
+  more": `f(1, 2,)`, `new P{x: 1,}`, `enum E { A, B, }`, `Pair<int, int,>` and `|int a,| a` are
+  syntax errors, and so are empty type arguments (`P<>`, `g<>(x)`), an empty payload
+  (`enum E { A() }`) and empty bindings (`case A()`). A variant without values is written `E.A`,
+  not `E.A()`. The arrow of a function type and of a closure's result is the single symbol
+  `->`, with no space in it. `new List<T>()` and `new Map<T>()` take no `?`.
 
 ## Types
 

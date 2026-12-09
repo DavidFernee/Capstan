@@ -357,6 +357,11 @@ Type check_enum_value(Checker c, Node e, int first) {
             if (v.s == e.s) {
                 List<Node> args = new List<Node>();
                 for (int j = first; j < e.kids.len(); j += 1) { args.push(e.kids[j]); }
+                if (e.k == N_METHOD && args.len() == 0 && v.kids.len() == 0) {
+                    // `E.A()` for a variant without values was accepted beside `E.A`.
+                    error_at(c.ctx, e, "", ename + "." + v.s + " holds no values: write " + ename + "." + v.s + ", without '()'");
+                    return mk_type(TY_ERR);
+                }
                 e.k = N_ENUMVAL;
                 e.s2 = ename;
                 e.n = i;

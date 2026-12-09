@@ -49,3 +49,9 @@
   and a comment in the lexer said a leading mark was allowed; the compiler refused it with three
   "unexpected character" errors. It still refuses it, with one `error[CWE-1007]` that says what
   it is, and the documentation says so.
+- **The parser accepts only what the grammar allows**, in the compiler and in stage 0. Refused
+  now, each with its own message: a trailing comma in any list (parameters, arguments, field
+  initialisers, variants, payloads, bindings, type parameters and arguments, closure
+  parameters); `- >` with a space as an arrow; empty type arguments (`P<>`, `g<>(x)`, `new
+  P<>{...}`); an empty payload (`enum E { A() }`), `E.A()` for a variant without values and
+  `case A()`; and `new List<int>?()`, which the compiler accepted with the type `List<int>?`.
