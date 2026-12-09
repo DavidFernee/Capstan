@@ -69,10 +69,7 @@ work).
 
 ## E.4 Observations on stops
 
-**E.4.1** When the compiler's runtime stops a program with `CWE-674`, output that the program
-has written and that is still buffered is lost; for other stops it is written. Output is not
-part of the stable core.
-
-The identifier that `a - b` reports when the difference is too large (§B.2), and the identifier
-of a failed `assert`, formerly recorded here, are now settled: the first by §B.2, the second as
-`CWE-617` in every implementation (§B.4).
+The observations formerly recorded here are settled: the identifier that `a - b` reports when
+the difference is too large, by §B.2; the identifier of a failed `assert`, `CWE-617` in every
+implementation (§B.4); and output written before a stop with `CWE-674`, which the compiler's
+runtime now writes out as it does for every other stop.
