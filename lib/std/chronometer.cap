@@ -29,9 +29,9 @@
 // between tasks is not yet possible in Capstan, and nothing here claims to be task-safe.
 
 // The longest Duration: 1000 Julian years in milliseconds.
-const int CHRONO_MAX_DURATION_MS = 31557600000000;
+export const int CHRONO_MAX_DURATION_MS = 31557600000000;
 // The largest Instant reading (2^62). Instant + Duration never leaves int range.
-const int CHRONO_MAX_INSTANT_MS = 4611686018427387904;
+export const int CHRONO_MAX_INSTANT_MS = 4611686018427387904;
 
 // Clock domains. Instants from different domains are never compared or subtracted.
 const int CHRONO_DOMAIN_MONOTONIC = 1;
@@ -45,7 +45,7 @@ const int CHRONO_MS_PER_DAY = 86400000;
 
 // ---------------------------------------------------------------- Duration
 
-opaque struct Duration {
+export opaque struct Duration {
     int ms;
 
     // The length in whole milliseconds, 0 .. CHRONO_MAX_DURATION_MS.
@@ -77,7 +77,7 @@ opaque struct Duration {
 }
 
 // A Duration of ms milliseconds, or none if ms is negative or longer than 1000 years.
-Duration? duration_ms(int ms) {
+export Duration? duration_ms(int ms) {
     if (ms < 0 || ms > CHRONO_MAX_DURATION_MS) { return none; }
     return new Duration{ms: ms};
 }
@@ -88,15 +88,15 @@ private Duration? chrono_units(int n, int unit_ms) {
     return new Duration{ms: n * unit_ms};
 }
 
-Duration? duration_seconds(int n) { return chrono_units(n, CHRONO_MS_PER_SECOND); }
-Duration? duration_minutes(int n) { return chrono_units(n, CHRONO_MS_PER_MINUTE); }
-Duration? duration_hours(int n) { return chrono_units(n, CHRONO_MS_PER_HOUR); }
-Duration? duration_days(int n) { return chrono_units(n, CHRONO_MS_PER_DAY); }
-Duration duration_zero() { return new Duration{ms: 0}; }
+export Duration? duration_seconds(int n) { return chrono_units(n, CHRONO_MS_PER_SECOND); }
+export Duration? duration_minutes(int n) { return chrono_units(n, CHRONO_MS_PER_MINUTE); }
+export Duration? duration_hours(int n) { return chrono_units(n, CHRONO_MS_PER_HOUR); }
+export Duration? duration_days(int n) { return chrono_units(n, CHRONO_MS_PER_DAY); }
+export Duration duration_zero() { return new Duration{ms: 0}; }
 
 // ---------------------------------------------------------------- Instant
 
-opaque struct Instant {
+export opaque struct Instant {
     int domain;
     int ms;
 
@@ -127,7 +127,7 @@ opaque struct Instant {
 
 // ---------------------------------------------------------------- Clock
 
-opaque struct Clock {
+export opaque struct Clock {
     int domain;
     MonotonicClock? host;
     BootClock? boot;
@@ -163,14 +163,14 @@ opaque struct Clock {
 
 // A Clock reading the host's monotonic clock through a handle from host_clock(). It stops while
 // the machine is suspended (CLOCK_MONOTONIC).
-Clock clock_monotonic(MonotonicClock handle) {
+export Clock clock_monotonic(MonotonicClock handle) {
     return new Clock{domain: CHRONO_DOMAIN_MONOTONIC, host: handle, boot: none, test_ms: 0, failed: false};
 }
 
 // A Clock reading the host's boot clock through a handle from host_boot_clock(). It keeps
 // counting while the machine is suspended (CLOCK_BOOTTIME), so a phone asleep for a day has
 // still waited a day. Use it for long delays; its instants never compare with clock_monotonic's.
-Clock clock_boot(BootClock handle) {
+export Clock clock_boot(BootClock handle) {
     return new Clock{domain: CHRONO_DOMAIN_BOOT, host: none, boot: handle, test_ms: 0, failed: false};
 }
 
@@ -179,7 +179,7 @@ Clock clock_boot(BootClock handle) {
 // The control side of a deterministic clock. Code given only test.clock() can read time but
 // cannot move it; only the TestClock's holder can. It never moves on its own and never goes
 // backwards.
-opaque struct TestClock {
+export opaque struct TestClock {
     Clock c;
 
     Clock clock() { return self.c; }
@@ -197,7 +197,7 @@ opaque struct TestClock {
 }
 
 // A test clock reading start_ms, or none if start_ms is outside 0 .. CHRONO_MAX_INSTANT_MS.
-TestClock? test_clock(int start_ms) {
+export TestClock? test_clock(int start_ms) {
     if (start_ms < 0 || start_ms > CHRONO_MAX_INSTANT_MS) { return none; }
     return new TestClock{c: new Clock{domain: CHRONO_DOMAIN_TEST, host: none, boot: none, test_ms: start_ms, failed: false}};
 }
@@ -206,7 +206,7 @@ TestClock? test_clock(int start_ms) {
 
 // A timeout. It fails closed towards "expired": if the clock fails, or is not the clock the
 // deadline was set on, the deadline has passed, so a wait guarded by it ends.
-opaque struct Deadline {
+export opaque struct Deadline {
     Instant at;
     bool spent;
 
@@ -261,7 +261,7 @@ opaque struct Deadline {
 }
 
 // A deadline d from now on c, or none if c has failed or the instant is out of range.
-Deadline? deadline_in(Clock c, Duration d) {
+export Deadline? deadline_in(Clock c, Duration d) {
     if (let now = c.now()) {
         if (let at = now.plus(d)) { return new Deadline{at: at, spent: false}; }
     }
@@ -269,7 +269,7 @@ Deadline? deadline_in(Clock c, Duration d) {
 }
 
 // A deadline at a given instant (for example one computed from a protocol's start).
-Deadline deadline_at(Instant at) { return new Deadline{at: at, spent: false}; }
+export Deadline deadline_at(Instant at) { return new Deadline{at: at, spent: false}; }
 
 // ---------------------------------------------------------------- Embargo
 
@@ -277,7 +277,7 @@ Deadline deadline_at(Instant at) { return new Deadline{at: at, spent: false}; }
 // towards "still in force": if the clock fails or is not the clock the embargo was set on,
 // it is not lifted. A monotonic clock restarts at boot, so an embargo lasts at most one boot;
 // a delay that must survive a restart uses an Accrual.
-opaque struct Embargo {
+export opaque struct Embargo {
     Instant until;
     bool broken;
 
@@ -315,7 +315,7 @@ opaque struct Embargo {
 }
 
 // An embargo lasting d from now on c, or none if c has failed or the instant is out of range.
-Embargo? embargo_for(Clock c, Duration d) {
+export Embargo? embargo_for(Clock c, Duration d) {
     if (let now = c.now()) {
         if (let until = now.plus(d)) { return new Embargo{until: until, broken: false}; }
     }
@@ -332,7 +332,7 @@ Embargo? embargo_for(Clock c, Duration d) {
 // clock change or a crash can only lengthen the delay, never shorten it.
 //
 // The saved value is the program's to protect: anyone who can rewrite it can shorten the delay.
-opaque struct Accrual {
+export opaque struct Accrual {
     int saved;          // milliseconds accrued before the current mark
     Instant? mark;      // the last reading counted, on the accrual's clock
     bool broken;
@@ -377,7 +377,7 @@ opaque struct Accrual {
 // A new accrual resuming from a saved total (zero for a fresh one). Starts counting at its first
 // observe(). The saved total is the program's own record; if it comes from storage an attacker
 // could write, it must be authenticated first.
-Accrual accrual_resume(Duration saved) {
+export Accrual accrual_resume(Duration saved) {
     return new Accrual{saved: saved.millis(), mark: none, broken: false};
 }
 
@@ -388,7 +388,7 @@ Accrual accrual_resume(Duration saved) {
 // forwards. It is never converted to an Instant, a Deadline or an Embargo; use it for display,
 // for logs and as one claim among others (a certificate's validity, a peer's timestamp), never
 // alone for a security decision.
-opaque struct WallTime {
+export opaque struct WallTime {
     int ms;
 
     // Milliseconds since 1970, as claimed.
@@ -402,11 +402,11 @@ opaque struct WallTime {
 }
 
 // The latest wall-clock time Chronometer accepts: 9999-12-31T23:59:59.999Z.
-const int CHRONO_MAX_WALL_MS = 253402300799999;
+export const int CHRONO_MAX_WALL_MS = 253402300799999;
 
 // The wall clock's claim now, or none if it cannot be read, the handle is closed, or the value
 // is outside 1970 .. 9999 (validated from the untrusted text, CWE-20).
-WallTime? wall_now(WallClock w) {
+export WallTime? wall_now(WallClock w) {
     if (let t = wall_clock_read(w)) {
         if (let ms = validate_range(t, 0, CHRONO_MAX_WALL_MS)) { return new WallTime{ms: ms}; }
     }
@@ -415,7 +415,7 @@ WallTime? wall_now(WallClock w) {
 
 // A WallTime from a number the program already holds (a peer's timestamp, a test), or none if
 // outside 1970 .. 9999. It is a claim, like any other WallTime.
-WallTime? wall_time_claimed(int unix_ms) {
+export WallTime? wall_time_claimed(int unix_ms) {
     if (unix_ms < 0 || unix_ms > CHRONO_MAX_WALL_MS) { return none; }
     return new WallTime{ms: unix_ms};
 }

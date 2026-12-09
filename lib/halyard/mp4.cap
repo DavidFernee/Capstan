@@ -5,12 +5,12 @@
 // are rejected rather than guessed. All parser and test logic is Capstan.
 import "core.cap";
 
-const int DEADEYE_MP4_MAX_INPUT_BYTES = 67108864;
-const int DEADEYE_MP4_MAX_BOXES = 4096;
+export const int DEADEYE_MP4_MAX_INPUT_BYTES = 67108864;
+export const int DEADEYE_MP4_MAX_BOXES = 4096;
 const int DEADEYE_MP4_MAX_DEPTH = 8;
-const int DEADEYE_MP4_MAX_TRACKS = 16;
+export const int DEADEYE_MP4_MAX_TRACKS = 16;
 
-struct DeadeyeMp4Box {
+export struct DeadeyeMp4Box {
     int start;
     int size;
     int header_size;
@@ -22,13 +22,13 @@ struct DeadeyeMp4Box {
     int type_d;
 }
 
-struct DeadeyeMp4BoxResult {
+export struct DeadeyeMp4BoxResult {
     bool ok;
     DeadeyeMp4Box box;
     string error;
 }
 
-struct DeadeyeMp4ScanState {
+export struct DeadeyeMp4ScanState {
     int box_count;
     int track_count;
     bool has_mvhd;
@@ -54,7 +54,7 @@ struct DeadeyeMp4SummaryResult {
     string error;
 }
 
-int deadeye_mp4_u32_be(List<int> bytes, int at) {
+export int deadeye_mp4_u32_be(List<int> bytes, int at) {
     if (at < 0 || bytes.len() < 4 || at > bytes.len() - 4) { return -1; }
     for (int i = 0; i < 4; i += 1) {
         if (bytes[at + i] < 0 || bytes[at + i] > 255) { return -1; }
@@ -74,14 +74,14 @@ bool deadeye_mp4_fourcc(
         bytes[at + 2] == c && bytes[at + 3] == d;
 }
 
-bool deadeye_mp4_box_type(
+export bool deadeye_mp4_box_type(
     DeadeyeMp4Box box, int a, int b, int c, int d
 ) {
     return box.type_a == a && box.type_b == b &&
         box.type_c == c && box.type_d == d;
 }
 
-DeadeyeMp4BoxResult deadeye_mp4_box_read(
+export DeadeyeMp4BoxResult deadeye_mp4_box_read(
     List<int> bytes, int offset, int parent_end
 ) {
     if (bytes.len() > DEADEYE_MP4_MAX_INPUT_BYTES ||
@@ -165,7 +165,7 @@ bool deadeye_mp4_is_container(DeadeyeMp4Box box) {
         deadeye_mp4_box_type(box, 'i', 'p', 'r', 'o');
 }
 
-bool deadeye_mp4_is_encryption_marker(DeadeyeMp4Box box) {
+export bool deadeye_mp4_is_encryption_marker(DeadeyeMp4Box box) {
     return deadeye_mp4_box_type(box, 's', 'i', 'n', 'f') ||
         deadeye_mp4_box_type(box, 's', 'c', 'h', 'm') ||
         deadeye_mp4_box_type(box, 't', 'e', 'n', 'c') ||
@@ -179,7 +179,7 @@ bool deadeye_mp4_is_encryption_marker(DeadeyeMp4Box box) {
 
 // Walk only explicitly recognised child-box containers. Depth and total boxes
 // are global limits, so nesting and sibling-count attacks fail closed.
-bool deadeye_mp4_scan_children(
+export bool deadeye_mp4_scan_children(
     List<int> bytes, int start, int end, int depth,
     bool direct_moov_child, DeadeyeMp4ScanState state
 ) {
@@ -232,7 +232,7 @@ bool deadeye_mp4_scan_children(
     return at == end;
 }
 
-bool deadeye_mp4_brand_supported(List<int> bytes, int at) {
+export bool deadeye_mp4_brand_supported(List<int> bytes, int at) {
     return deadeye_mp4_fourcc(bytes, at, 'i', 's', 'o', 'm') ||
         deadeye_mp4_fourcc(bytes, at, 'i', 's', 'o', '2') ||
         deadeye_mp4_fourcc(bytes, at, 'm', 'p', '4', '1') ||
@@ -380,7 +380,7 @@ void deadeye_mp4_test_push_u32(List<int> bytes, int value) {
     bytes.push((value >>> 8) & 255); bytes.push(value & 255);
 }
 
-void deadeye_mp4_test_push_box(
+export void deadeye_mp4_test_push_box(
     List<int> bytes, int a, int b, int c, int d, List<int> payload
 ) {
     deadeye_mp4_test_push_u32(bytes, payload.len() + 8);
@@ -388,7 +388,7 @@ void deadeye_mp4_test_push_box(
     for (int i = 0; i < payload.len(); i += 1) { bytes.push(payload[i]); }
 }
 
-List<int> deadeye_mp4_test_minimal_file() {
+export List<int> deadeye_mp4_test_minimal_file() {
     List<int> file = new List<int>();
     List<int> ftyp = new List<int>();
     ftyp.push('i'); ftyp.push('s'); ftyp.push('o'); ftyp.push('m');

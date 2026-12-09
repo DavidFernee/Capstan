@@ -250,7 +250,15 @@ class Parser:
     # -- types (stage 0 only needs to skip them) --
     def parse_type(self):
         name = self.ident()
-        if name in GENERIC_WORDS and (name != "Html" or self.at("<")):
+        if name == "fn" and self.at("("):
+            self.p += 1
+            while not self.at(")"):
+                self.parse_type()
+                if not self.at(")"):
+                    self.eat(",")
+            self.eat(")"); self.eat("-"); self.eat(">")
+            self.parse_type()
+        elif name in GENERIC_WORDS and (name != "Html" or self.at("<")):
             self.eat("<"); self.parse_type(); self.eat(">")
         elif self.at("<"):
             self.skip_type_args()
@@ -273,6 +281,12 @@ class Parser:
             self.p += 1
             while not self.at(">"):
                 self.ident()
+                if self.at(":"):           # constraints: T: I<T> + J
+                    self.p += 1
+                    self.parse_type()
+                    while self.at("+"):
+                        self.p += 1
+                        self.parse_type()
                 if not self.at(">"):
                     self.eat(",")
             self.eat(">")
@@ -308,6 +322,15 @@ class Parser:
         end = self.type_args_end(1)
         if end > 0 and (self.peek(end).kind == "id" or (self.at("?", end) and self.peek(end + 1).kind == "id")):
             return True
+        if tk.text == "fn" and self.at("(", 1):
+            depth, i = 0, 1
+            while i < 128 and self.peek(i).kind != "eof":
+                if self.at("(", i): depth += 1
+                if self.at(")", i):
+                    depth -= 1
+                    if depth == 0:
+                        return self.at("-", i + 1) and self.at(">", i + 2)
+                i += 1
         nxt = self.peek(1)
         if nxt.kind == "id":
             return True
@@ -327,7 +350,13 @@ class Parser:
     def params(self):
         self.eat("(")
         ps = []
+        # `take` marks a consuming interface receiver; it changes only checking.
+        if self.peek().kind == "id" and self.peek().text == "take" and self.peek(1).kind == "id" and not (self.at(",", 2) or self.at(")", 2)):
+            self.p += 1
         while not self.at(")"):
+            if self.at("const"):
+                # A constant parameter: a rule about its callers, with no run-time meaning.
+                self.eat("const")
             self.parse_type()
             ps.append(self.ident())
             if not self.at(")"):
@@ -384,6 +413,33 @@ class Parser:
             return ("import", "std:" + path if from_std else path)
         if self.at("public") and self.at("enum", 1):  # `public enum` (R3)
             self.p += 1
+        tk0 = self.peek()
+        if tk0.kind == "id" and tk0.text == "export" and self.peek(1).kind in ("id", "kw"):
+            self.p += 1           # module visibility does not change what a program does
+            return self.decl()
+        if tk0.kind == "id" and tk0.text == "interface" and self.peek(1).kind == "id" and (self.at("<", 2) or self.at("{", 2)):
+            self.p += 2
+            self.skip_type_params()
+            self.eat("{")
+            while not self.at("}"):
+                self.parse_type(); self.ident(); self.params(); self.eat(";")
+            self.eat("}")
+            return ("skip",)
+        if tk0.kind == "id" and tk0.text == "impl" and self.peek(1).kind == "id":
+            # Methods become fn_<type>__<method>; _mcall dispatches on the receiver's runtime type.
+            self.p += 2
+            if self.at("<"):
+                self.skip_type_args()
+            self.eat("for")
+            target = self.parse_type()
+            self.eat("{")
+            while not self.at("}"):
+                self.parse_type()
+                mname = self.ident()
+                ps = self.params()
+                self.pending.append(("fn", f"{target}__{mname}", ps, self.block()))
+            self.eat("}")
+            return ("skip",)
         if self.at("enum"):
             self.p += 1
             name = self.ident()
@@ -636,6 +692,10 @@ class Parser:
                 i = self.expr()
                 self.eat("]")
                 e = ("index", e, i)
+            elif self.at("?"):
+                # Postfix ? on a Result: _try raises on Err and the function returns that Err.
+                self.p += 1
+                e = ("call", "_try", [e])
             else:
                 return e
 
@@ -677,6 +737,26 @@ class Parser:
                     self.eat(",")
             self.eat("}")
             return ("new", name, inits)
+        if self.at("|") or self.at("||"):
+            params = []
+            if self.at("||"):
+                self.p += 1
+            else:
+                self.p += 1
+                while not self.at("|"):
+                    self.parse_type()
+                    params.append(self.ident())
+                    if not self.at("|"):
+                        self.eat(",")
+                self.eat("|")
+            if self.at("-") and self.at(">", 1):
+                self.p += 2
+                self.parse_type()
+            if self.at("{"):
+                body = self.block()
+            else:
+                body = [("return", self.expr())]
+            return ("closure", params, body)
         if self.at("authorize"):
             self.p += 1
             name = self.ident()
@@ -755,6 +835,11 @@ def _idx(l, i):
 def _setidx(l, i, v):
     if i < 0 or i >= len(l): _panic("list index out of bounds", "CWE-787")
     l[i] = v
+class _Propagate(Exception):
+    def __init__(self, err): self.err = err
+def fn__try(r):
+    if r.v == "Err": raise _Propagate(r)
+    return r.vals[0]
 class _Enum:
     __slots__ = ("v", "vals")
     def __init__(self, v, vals): self.v, self.vals = v, vals
@@ -771,7 +856,11 @@ _MISSING = object()
 class _Struct:
     __slots__ = ()
 def _mcall(recv, name, *args):
-    return globals()["fn_" + type(recv).__name__[2:] + "__" + name](recv, *args)
+    if isinstance(recv, bool): owner = "bool"
+    elif isinstance(recv, int): owner = "int"
+    elif isinstance(recv, str): owner = "string"
+    else: owner = type(recv).__name__[2:]
+    return globals()["fn_" + owner + "__" + name](recv, *args)
 class _Grant:
     def __init__(self, bound): self.bound = bound
 def _authorize(pol, args):
@@ -1050,6 +1139,18 @@ METHODS = {
 }
 
 
+def _uses_try(t):
+    """Whether a body applies postfix ? itself; a ? inside a closure belongs to the closure."""
+    if isinstance(t, tuple):
+        if t[:1] == ("closure",):
+            return False
+        if t[:2] == ("call", "_try"):
+            return True
+    if isinstance(t, (tuple, list)):
+        return any(_uses_try(c) for c in t)
+    return False
+
+
 class Gen:
     def __init__(self):
         self.enums = set()
@@ -1066,6 +1167,17 @@ class Gen:
         self.scopes.append(set(names))
         self.body(ind, stmts)
         self.scopes.pop()
+
+    def fn_body(self, ind, stmts, params):
+        """The body of a function or of a closure. Postfix ? returns from the innermost of
+        these: _try raises on Err, and the body that wrote the ? returns that Err."""
+        if _uses_try(stmts):
+            self.emit(ind, "try:")
+            self.scoped(ind + 1, stmts, params)
+            self.emit(ind, "except _Propagate as _p:")
+            self.emit(ind + 1, "return _p.err")
+        else:
+            self.scoped(ind, stmts, params)
 
     def fresh(self):
         self.tmp += 1
@@ -1125,8 +1237,41 @@ class Gen:
                 return f"(_mcall({t}, {x[2]!r}{''.join(', ' + self.e(a) for a in x[3])}) if isinstance(({t} := {recv}), _Struct) else {builtin})"
             return METHODS[x[2]](self.e(x[1]), [self.e(a) for a in x[3]])
         if k == "call":
+            if any(x[1] in sc for sc in self.scopes):
+                # A call through a local of function type.
+                return f"u_{x[1]}({', '.join(self.e(a) for a in x[2])})"
             fn = ("b_" if x[1] in BUILTINS else "fn_") + x[1]
             return f"{fn}({', '.join(self.e(a) for a in x[2])})"
+        if k == "closure":
+            # Hoisted to a nested def before the statement; captures by value as leading
+            # arguments, bound now (V0.5 section 7).
+            params, body = x[1], x[2]
+            used = set()
+            def walk(t):
+                if isinstance(t, tuple):
+                    if len(t) >= 2 and t[0] in ("var", "call") and isinstance(t[1], str):
+                        used.add(t[1])
+                    for c in t:
+                        walk(c)
+                elif isinstance(t, list):
+                    for c in t:
+                        walk(c)
+            walk(body)
+            outer = set().union(*self.scopes) if self.scopes else set()
+            caps = sorted(n for n in used if n in outer and n not in params)
+            self.tmp += 1
+            name = f"_clo{self.tmp}"
+            # Emitting the body's statements moves cur_ind; a second closure in the same
+            # statement must still be hoisted to this statement's level, not into this def.
+            ind = self.cur_ind
+            self.emit(ind, f"def {name}({', '.join('u_' + p for p in caps + params)}):")
+            saved = self.scopes
+            self.scopes = [set()]
+            self.fn_body(ind + 1, body, caps + params)
+            self.scopes = saved
+            self.cur_ind = ind
+            bound = "".join(f"u_{c}, " for c in caps)
+            return f"(lambda *_a, _f={name}, _c=({bound}): _f(*_c, *_a))"
         if k == "new":
             return f"S_{x[1]}({', '.join('u_' + f + '=' + self.e(v) for f, v in x[2])})"
         if k == "authorize":
@@ -1143,6 +1288,7 @@ class Gen:
             self.stmt(ind, s)
 
     def stmt(self, ind, s):
+        self.cur_ind = ind
         k = s[0]
         if k == "block":
             self.scoped(ind, s[1]) if s[1] else None
@@ -1243,7 +1389,7 @@ class Gen:
         for d in decls:
             if d[0] == "fn":
                 self.emit(0, f"def fn_{d[1]}({', '.join('u_' + p for p in d[2])}):")
-                self.scoped(1, d[3], d[2])
+                self.fn_body(1, d[3], d[2])
         for d in decls:   # after the functions, so constant initialisers may call them
             if d[0] == "const":
                 self.emit(0, f"u_{d[1]} = {self.e(d[2])}")

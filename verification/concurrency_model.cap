@@ -20,27 +20,27 @@ const int CCM_HANDLE_NONE = 0;
 const int CCM_HANDLE_HELD = 1;
 const int CCM_HANDLE_CONSUMED = 2;
 
-const int CCM_OWNER_NONE = 0;
-const int CCM_OWNER_PRODUCER = 1;
-const int CCM_OWNER_CHANNEL = 2;
-const int CCM_OWNER_CONSUMER = 3;
+export const int CCM_OWNER_NONE = 0;
+export const int CCM_OWNER_PRODUCER = 1;
+export const int CCM_OWNER_CHANNEL = 2;
+export const int CCM_OWNER_CONSUMER = 3;
 
-const int CCM_PROTO_EMPTY = 0;
-const int CCM_PROTO_PRODUCED = 1;
-const int CCM_PROTO_ENQUEUED = 2;
-const int CCM_PROTO_RECEIVED = 3;
-const int CCM_PROTO_RELEASED = 4;
-const int CCM_PROTO_ABORTED = 5;
+export const int CCM_PROTO_EMPTY = 0;
+export const int CCM_PROTO_PRODUCED = 1;
+export const int CCM_PROTO_ENQUEUED = 2;
+export const int CCM_PROTO_RECEIVED = 3;
+export const int CCM_PROTO_RELEASED = 4;
+export const int CCM_PROTO_ABORTED = 5;
 
-const int CCM_ACT_SPAWN_PRODUCER = 1;
-const int CCM_ACT_SPAWN_CONSUMER = 2;
-const int CCM_ACT_PRODUCE = 3;
-const int CCM_ACT_SEND = 4;
-const int CCM_ACT_RECEIVE = 5;
-const int CCM_ACT_RELEASE = 6;
+export const int CCM_ACT_SPAWN_PRODUCER = 1;
+export const int CCM_ACT_SPAWN_CONSUMER = 2;
+export const int CCM_ACT_PRODUCE = 3;
+export const int CCM_ACT_SEND = 4;
+export const int CCM_ACT_RECEIVE = 5;
+export const int CCM_ACT_RELEASE = 6;
 const int CCM_ACT_JOIN_PRODUCER = 7;
 const int CCM_ACT_JOIN_CONSUMER = 8;
-const int CCM_ACT_CANCEL_PRODUCER = 9;
+export const int CCM_ACT_CANCEL_PRODUCER = 9;
 const int CCM_ACT_COMPLETE_SCOPE = 10;
 const int CCM_ACT_CLOSE_CHANNEL = 11;
 const int CCM_ACT_CANCEL_CONSUMER = 12;
@@ -48,7 +48,7 @@ const int CCM_ACT_REQUEST_SCOPE_CANCEL = 13;
 const int CCM_ACT_FAIL_PRODUCER = 14;
 const int CCM_ACT_FAIL_CONSUMER = 15;
 
-struct CCMState {
+export struct CCMState {
     int root_status;
     int producer_status;
     int consumer_status;
@@ -77,13 +77,13 @@ struct CCMState {
     bool scope_closed;
 }
 
-struct CCMTransition {
+export struct CCMTransition {
     bool ok;
     CCMState state;
     string error;
 }
 
-CCMState ccm_initial_state() {
+export CCMState ccm_initial_state() {
     return new CCMState{
         root_status: CCM_TASK_RUNNABLE,
         producer_status: CCM_TASK_NEW,
@@ -331,7 +331,7 @@ bool ccm_invariant(CCMState state) {
 
 // A transition is selected by (actor, action). The actor IDs are fixed:
 // 0=root, 1=producer, 2=consumer. Invalid operations fail before mutation.
-CCMTransition ccm_step(CCMState before, int actor, int action) {
+export CCMTransition ccm_step(CCMState before, int actor, int action) {
     if (!ccm_invariant(before)) { return ccm_reject(before, "invalid_input_state"); }
     if (before.scope_closed) { return ccm_reject(before, "scope_already_closed"); }
     if (before.steps >= before.max_steps && !ccm_cleanup_action(action)) {

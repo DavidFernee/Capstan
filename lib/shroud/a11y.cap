@@ -10,7 +10,7 @@
 // screen reader could not name and every text that fails WCAG 2.2 contrast (found while
 // painting), and tests can require an empty report.
 
-struct A11yNode {
+export struct A11yNode {
     string id;
     string role;
     Tainted name;           // raw accessible name; escaped only by a11y_json()
@@ -23,7 +23,7 @@ struct A11yNode {
 // Accessibility exposes the exact logical value. Security-sensitive formatting
 // is reported separately in JSON annotations; it is never substituted into or
 // deleted from the accessible name/value.
-Tainted utf8_from_codepoints(List<int> cps) {
+export Tainted utf8_from_codepoints(List<int> cps) {
     // Validate scalar values and the encoded-byte budget before allocating any
     // output fragments. The helper can also be called with a hand-built list.
     int byte_count = 0;
@@ -68,13 +68,13 @@ Tainted utf8_from_codepoints(List<int> cps) {
     return taint(join(chunks, ""));
 }
 
-Tainted visible_untrusted_text(Tainted value) {
+export Tainted visible_untrusted_text(Tainted value) {
     // Kept as a compatibility-named helper; this is the logical value, not a
     // sanitised reconstruction of the visual presentation.
     return value;
 }
 
-string a11y_security_annotations_json(Tainted name, Tainted value) {
+export string a11y_security_annotations_json(Tainted name, Tainted value) {
     List<string> parts = new List<string>();
     List<string> name_annotations = unicode_security_annotations(name, "name");
     for (int i = 0; i < name_annotations.len(); i += 1) {
@@ -212,7 +212,7 @@ void a11y_json_append(A11yNode n, List<List<string>> batches) {
     }
     a11y_json_push(batches, "}");
 }
-string a11y_json(A11yNode n) {
+export string a11y_json(A11yNode n) {
     List<int> budget = new List<int>();
     budget.push(0);
     budget.push(0);
@@ -278,7 +278,7 @@ A11yNode? a11y_node(Ui ui, Laid l, Rect clip) {
 }
 
 // The current frame's accessibility tree, or none before the first render.
-A11yNode? a11y_tree(Ui ui) {
+export A11yNode? a11y_tree(Ui ui) {
     if (let l = ui.root) { return a11y_node(ui, l, rect(0, 0, fx(ui.pixmap.w), fx(ui.pixmap.h))); }
     return none;
 }
@@ -300,7 +300,7 @@ void collect_a11y_problems(Ui ui, Laid l, Rect clip, List<string> out) {
 }
 
 // Problems an assistive-technology user would meet in the current frame.
-List<string> a11y_problems(Ui ui) {
+export List<string> a11y_problems(Ui ui) {
     List<string> out = new List<string>();
     if (let l = ui.root) {
         collect_a11y_problems(ui, l, rect(0, 0, fx(ui.pixmap.w), fx(ui.pixmap.h)), out);

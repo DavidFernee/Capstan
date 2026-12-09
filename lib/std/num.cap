@@ -24,9 +24,9 @@
 // and formatting against int_to_str() and Python, on both backends.
 
 // The smallest int, -2^63, which has no positive counterpart.
-const int NUM_MIN = 0x8000000000000000;
+export const int NUM_MIN = 0x8000000000000000;
 // The largest int, 2^63 - 1.
-const int NUM_MAX = 0x7FFFFFFFFFFFFFFF;
+export const int NUM_MAX = 0x7FFFFFFFFFFFFFFF;
 // The longest canonical decimal: "-9223372036854775808".
 const int NUM_DEC_MAX_LEN = 20;
 
@@ -47,7 +47,7 @@ private int num_hex_digit(int c) {
 // The canonical signed decimal number t spells, or none. The grammar is validate_int()'s:
 // "0", or an optional '-' then a nonzero digit then digits, with a value in int range. Longer
 // input than any int can spell is refused before any arithmetic.
-int? num_parse_dec(Tainted t) {
+export int? num_parse_dec(Tainted t) {
     int n = t.len();
     if (n == 0 || n > NUM_DEC_MAX_LEN) { return none; }
     int i = 0;
@@ -78,7 +78,7 @@ int? num_parse_dec(Tainted t) {
 
 // The canonical decimal number t spells if it lies within lo..hi inclusive, or none, exactly as
 // validate_range(t, lo, hi). A range with lo > hi accepts nothing.
-int? num_parse_dec_in(Tainted t, int lo, int hi) {
+export int? num_parse_dec_in(Tainted t, int lo, int hi) {
     if (let v = num_parse_dec(t)) {
         if (v >= lo && v <= hi) { return v; }
     }
@@ -88,7 +88,7 @@ int? num_parse_dec_in(Tainted t, int lo, int hi) {
 // The 64-bit value of 1..max_digits hexadecimal digits (either case, no prefix, no sign), or
 // none. max_digits outside 1..16 accepts nothing. Sixteen digits use all 64 bits, as hexadecimal
 // literals do, so "ffffffffffffffff" is -1; ask for fewer digits to bound the value.
-int? num_parse_hex(Tainted t, int max_digits) {
+export int? num_parse_hex(Tainted t, int max_digits) {
     if (max_digits < 1 || max_digits > 16) { return none; }
     int n = t.len();
     if (n == 0 || n > max_digits) { return none; }
@@ -104,7 +104,7 @@ int? num_parse_hex(Tainted t, int max_digits) {
 }
 
 // v in decimal: the same bytes as int_to_str(v).
-string num_to_dec(int v) {
+export string num_to_dec(int v) {
     if (v == 0) { return "0"; }
     // Work with the negative magnitude, which can hold NUM_MIN.
     int m = v;
@@ -124,7 +124,7 @@ string num_to_dec(int v) {
 // The 64 bits of v in lowercase hexadecimal, with no prefix, zero-padded to at least width
 // digits (width is clamped to 1..16). Negative values show their two's complement, so
 // num_to_hex(-1, 1) is "ffffffffffffffff": the inverse of num_parse_hex(t, 16).
-string num_to_hex(int v, int width) {
+export string num_to_hex(int v, int width) {
     int w = width;
     if (w < 1) { w = 1; }
     if (w > 16) { w = 16; }

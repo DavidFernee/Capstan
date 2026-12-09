@@ -1,14 +1,14 @@
 import "ccam_aggregate_stack.cap";
 import "ccam_aggregate_fixedpoint.cap";
 
-struct AGFunction {
+export struct AGFunction {
     AGCallSignature signature;
     List<int> kinds;
     List<AGCFGBlock> blocks;
     List<int> returns;
 }
 
-bool ag_function_validate(AGFunction f) {
+export bool ag_function_validate(AGFunction f) {
     return ag_function_validate_budget(f, new AGFPBudget{remaining: AG_FP_MAX_WORK});
 }
 
@@ -48,17 +48,17 @@ bool ag_function_validate_budget(AGFunction f, AGFPBudget budget) {
     return true;
 }
 
-const int AG_PROGRAM_DEFAULT_FUNCTIONS = 256;
+export const int AG_PROGRAM_DEFAULT_FUNCTIONS = 256;
 const int AG_PROGRAM_CANDIDATE_FUNCTIONS = 512;
 
 // Explicit candidate profile only. The original shared entry retains its
 // 256-function contract. Neither profile refreshes the cumulative work
 // budget between functions; all other structural limits remain unchanged.
-bool ag_program_validate(List<AGFunction> functions) {
+export bool ag_program_validate(List<AGFunction> functions) {
     return ag_program_validate_profile(functions, AG_PROGRAM_DEFAULT_FUNCTIONS);
 }
 
-bool ag_program_validate_profile(List<AGFunction> functions, int function_limit) {
+export bool ag_program_validate_profile(List<AGFunction> functions, int function_limit) {
     if ((function_limit != AG_PROGRAM_DEFAULT_FUNCTIONS &&
         function_limit != AG_PROGRAM_CANDIDATE_FUNCTIONS) ||
         functions.len() == 0 || functions.len() > function_limit) { return false; }

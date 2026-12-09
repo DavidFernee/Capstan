@@ -17,13 +17,13 @@ const int CCAM_AGG_TYPE_BOOL = 2;
 const int CCAM_AGG_TYPE_REF = 3;
 const int CCAM_AGG_MAX_STEPS = 10000000;
 
-struct CCAMAggregateRegister {
+export struct CCAMAggregateRegister {
     int declared_type;
     bool initialised;
     CCAMHeapValue value;
 }
 
-struct CCAMAggregateMachine {
+export struct CCAMAggregateMachine {
     CCAMHeap heap;
     List<CCAMAggregateRegister> registers;
     int steps;
@@ -31,19 +31,19 @@ struct CCAMAggregateMachine {
     string trap_code;
 }
 
-struct CCAMAggregateCreateResult {
+export struct CCAMAggregateCreateResult {
     bool ok;
     CCAMAggregateMachine machine;
     string error;
 }
 
-struct CCAMAggregateValueResult {
+export struct CCAMAggregateValueResult {
     bool ok;
     CCAMHeapValue value;
     string trap;
 }
 
-CCAMAggregateMachine ccam_aggregate_empty_machine() {
+export CCAMAggregateMachine ccam_aggregate_empty_machine() {
     return new CCAMAggregateMachine{
         heap: ccam_heap_create(0, 0).heap,
         registers: new List<CCAMAggregateRegister>(),
@@ -53,7 +53,7 @@ CCAMAggregateMachine ccam_aggregate_empty_machine() {
     };
 }
 
-CCAMAggregateCreateResult ccam_aggregate_create(
+export CCAMAggregateCreateResult ccam_aggregate_create(
     List<int> register_types,
     int max_heap_bytes,
     int max_heap_objects,
@@ -109,7 +109,7 @@ CCAMAggregateCreateResult ccam_aggregate_create(
 
 // A dispatched operation consumes one step. An exhausted budget traps before
 // the operation and leaves the heap and register file unchanged.
-string ccam_aggregate_begin_step(CCAMAggregateMachine machine) {
+export string ccam_aggregate_begin_step(CCAMAggregateMachine machine) {
     if (machine.trap_code != "") { return machine.trap_code; }
     if (machine.steps >= machine.max_steps) {
         machine.trap_code = "step_limit";
@@ -119,7 +119,7 @@ string ccam_aggregate_begin_step(CCAMAggregateMachine machine) {
     return "";
 }
 
-string ccam_aggregate_register_check(
+export string ccam_aggregate_register_check(
     CCAMAggregateMachine machine, int index, int expected_type
 ) {
     if (index < 0 || index >= machine.registers.len()) {
@@ -131,7 +131,7 @@ string ccam_aggregate_register_check(
     return "";
 }
 
-CCAMAggregateValueResult ccam_aggregate_read(
+export CCAMAggregateValueResult ccam_aggregate_read(
     CCAMAggregateMachine machine, int index, int expected_type
 ) {
     string check = ccam_aggregate_register_check(machine, index, expected_type);
@@ -156,7 +156,7 @@ CCAMAggregateValueResult ccam_aggregate_read(
     };
 }
 
-string ccam_aggregate_write(
+export string ccam_aggregate_write(
     CCAMAggregateMachine machine, int index, CCAMHeapValue value
 ) {
     if (index < 0 || index >= machine.registers.len()) {
@@ -180,18 +180,18 @@ string ccam_aggregate_write(
     return "";
 }
 
-CCAMAggregateValueResult ccam_aggregate_read_ref(
+export CCAMAggregateValueResult ccam_aggregate_read_ref(
     CCAMAggregateMachine machine, int index
 ) {
     return ccam_aggregate_read(machine, index, CCAM_AGG_TYPE_REF);
 }
 
-string ccam_aggregate_trap(CCAMAggregateMachine machine, string trap) {
+export string ccam_aggregate_trap(CCAMAggregateMachine machine, string trap) {
     if (machine.trap_code == "") { machine.trap_code = trap; }
     return machine.trap_code;
 }
 
-string ccam_aggregate_alloc_record(
+export string ccam_aggregate_alloc_record(
     CCAMAggregateMachine machine, int destination, CCAMHeapLayout layout
 ) {
     string check = ccam_aggregate_register_check(
@@ -209,7 +209,7 @@ string ccam_aggregate_alloc_record(
     return "";
 }
 
-string ccam_aggregate_alloc_array(
+export string ccam_aggregate_alloc_array(
     CCAMAggregateMachine machine,
     int destination,
     int element_type,
@@ -233,7 +233,7 @@ string ccam_aggregate_alloc_array(
     return "";
 }
 
-string ccam_aggregate_alloc_bytes(
+export string ccam_aggregate_alloc_bytes(
     CCAMAggregateMachine machine, int destination, string data
 ) {
     string check = ccam_aggregate_register_check(
@@ -251,7 +251,7 @@ string ccam_aggregate_alloc_bytes(
     return "";
 }
 
-string ccam_aggregate_field_set(
+export string ccam_aggregate_field_set(
     CCAMAggregateMachine machine,
     int object_register,
     int descriptor_id,
@@ -309,7 +309,7 @@ string ccam_aggregate_field_get(
     return ccam_aggregate_trap(machine, "invalid_reference");
 }
 
-string ccam_aggregate_array_append(
+export string ccam_aggregate_array_append(
     CCAMAggregateMachine machine,
     int array_register,
     int value_register,
@@ -335,7 +335,7 @@ string ccam_aggregate_array_append(
     return ccam_aggregate_trap(machine, "invalid_reference");
 }
 
-string ccam_aggregate_array_get(
+export string ccam_aggregate_array_get(
     CCAMAggregateMachine machine,
     int destination,
     int array_register,
@@ -364,7 +364,7 @@ string ccam_aggregate_array_get(
     return ccam_aggregate_trap(machine, "invalid_reference");
 }
 
-string ccam_aggregate_array_set(
+export string ccam_aggregate_array_set(
     CCAMAggregateMachine machine,
     int array_register,
     int index,
@@ -385,7 +385,7 @@ string ccam_aggregate_array_set(
     return ccam_aggregate_trap(machine, "invalid_reference");
 }
 
-string ccam_aggregate_array_len(
+export string ccam_aggregate_array_len(
     CCAMAggregateMachine machine, int destination, int array_register, int element_type
 ) {
     string check = ccam_aggregate_register_check(machine, destination, CCAM_AGG_TYPE_INT);
@@ -404,7 +404,7 @@ string ccam_aggregate_array_len(
     return ccam_aggregate_trap(machine, "invalid_reference");
 }
 
-string ccam_aggregate_bytes_len(
+export string ccam_aggregate_bytes_len(
     CCAMAggregateMachine machine, int destination, int bytes_register
 ) {
     string check = ccam_aggregate_register_check(machine, destination, CCAM_AGG_TYPE_INT);
@@ -423,7 +423,7 @@ string ccam_aggregate_bytes_len(
     return ccam_aggregate_trap(machine, "invalid_reference");
 }
 
-string ccam_aggregate_byte_get(
+export string ccam_aggregate_byte_get(
     CCAMAggregateMachine machine, int destination, int bytes_register, int index
 ) {
     string check = ccam_aggregate_register_check(machine, destination, CCAM_AGG_TYPE_INT);
@@ -442,7 +442,7 @@ string ccam_aggregate_byte_get(
     return ccam_aggregate_trap(machine, "invalid_reference");
 }
 
-string ccam_aggregate_bytes_concat(
+export string ccam_aggregate_bytes_concat(
     CCAMAggregateMachine machine, int destination, int left_register, int right_register
 ) {
     string check = ccam_aggregate_register_check(machine, destination, CCAM_AGG_TYPE_REF);

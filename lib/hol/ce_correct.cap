@@ -10,7 +10,7 @@
 
 import "compile_e.cap";
 
-struct CeCorrect {
+export struct CeCorrect {
     CompileE c;
     HolContext ctx;
     ArithDP dp;
@@ -26,7 +26,7 @@ struct CeCorrect {
 }
 
 // What the binary case knows once e1, the push, e2 and mov/pop have run.
-struct CcN {
+export struct CcN {
     List<Thm> eqs;
     List<Thm> lens;
     List<Thm> atr;
@@ -47,9 +47,9 @@ struct CcN {
     string w;
 }
 
-string cc_r4() { return "(SUC (SUC (SUC (SUC 0))))"; }
+export string cc_r4() { return "(SUC (SUC (SUC (SUC 0))))"; }
 
-string cc_r5() { return "(SUC (SUC (SUC (SUC (SUC 0)))))"; }
+export string cc_r5() { return "(SUC (SUC (SUC (SUC (SUC 0)))))"; }
 
 HolTerm cct(CeCorrect k, string s) { return atm(k.ctx, s); }
 
@@ -61,7 +61,7 @@ Thm? cc_neq(CeCorrect k, string a, string b) {
 }
 
 // From |- RUNM n code s = st': the accessor applied to the state, rewritten on the right.
-Thm? cc_acc(CeCorrect k, List<Thm> eqs, string acc, Thm? run) {
+export Thm? cc_acc(CeCorrect k, List<Thm> eqs, string acc, Thm? run) {
     HolTerm? f = const_named(k.ctx, acc);
     return xm_rhs(eqs, ap_term_opt(f, run));
 }
@@ -70,10 +70,10 @@ Thm? cc_reg(CeCorrect k, List<Thm> eqs, string r, Thm? run) {
     return xm_rhs(eqs, ap_thm(ap_term_opt(const_named(k.ctx, "REGS"), run), cct(k, r)));
 }
 
-CeCorrect ce_correct() { return ce_correct_from(compile_e()); }
+export CeCorrect ce_correct() { return ce_correct_from(compile_e()); }
 
 // From an already-built expression compiler (so a replay harness can check and seal it first).
-CeCorrect ce_correct_from(CompileE c) {
+export CeCorrect ce_correct_from(CompileE c) {
     CeCorrect k = new CeCorrect{c: c, ctx: c.ctx, dp: arith_dp_from(c.cs.sv.it.lt), neq45: none, push_ok: none, movpop_ok: none, cmp_ok: none, fr_keep: none, corr_def: none, leaf_ok: none, node_ok: none, correct: none};
     HolType num = hol_type_of(cct(k, "0"));
     tdeclare(k.ctx, "n n1 n2 len1 len2 d2 dd", num);
@@ -212,7 +212,7 @@ void cc_fr_keep(CeCorrect k) {
 }
 
 // The conclusion of CORR for the expression e after n steps.
-string cc_body(string e, string n) { return cc_body_at(e, n, "k", "s"); }
+export string cc_body(string e, string n) { return cc_body_at(e, n, "k", "s"); }
 
 string cc_body_at(string e, string n, string kk, string ss) {
     string r4 = cc_r4();
@@ -370,7 +370,7 @@ void cc_leaf(CeCorrect k) {
 }
 
 // Arithmetic facts, over variables, instantiated where used.
-Thm? cc_ar(CeCorrect k, string t, string names, string vals) {
+export Thm? cc_ar(CeCorrect k, string t, string names, string vals) {
     Thm? g = arith_prove(k.dp, cct(k, t));
     return int_inst(names, int_tms(k.ctx, vals), g);
 }
@@ -691,7 +691,7 @@ Thm? cc_finish_ok(CeCorrect k, CcN n, Thm? pc7, Thm? r0, Thm? r4_7, Thm? r5_7, T
 }
 
 // |- RUNM (a + b) code s = RUNM b code (RUNM a code s)
-Thm? cc_split(CeCorrect k, string a, string b, string st) {
+export Thm? cc_split(CeCorrect k, string a, string b, string st) {
     return spec(cct(k, st), spec(cct(k, a), spec(cct(k, "code"), spec(cct(k, b), k.c.run_add))));
 }
 

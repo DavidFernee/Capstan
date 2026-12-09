@@ -12,7 +12,7 @@
 
 import "list.cap";
 
-struct TreeTheory {
+export struct TreeTheory {
     ListTheory lt;
     HolContext ctx;
     Thm? list_cases;
@@ -39,7 +39,7 @@ struct TreeTheory {
     Thm? induction;
 }
 
-void tdeclare(HolContext ctx, string names, HolType ty) {
+export void tdeclare(HolContext ctx, string names, HolType ty) {
     Tokens toks = tokenize(names);
     for (int i = 0; i < toks.toks.len(); i += 1) {
         ctx.var_names.push(toks.toks[i]);
@@ -47,18 +47,18 @@ void tdeclare(HolContext ctx, string names, HolType ty) {
     }
 }
 
-string leaf_case(string f) {
+export string leaf_case(string f) {
     return "(?a. " + f + " NIL = (\\x. x = a) /\\ (!p. ~(p = NIL) ==> " + f + " p = (\\x. F)))";
 }
 
-string node_case(string tn, string f) {
+export string node_case(string tn, string f) {
     return "(?c. " + f + " NIL = (\\x. x = c) /\\ " + tn + " (\\p. " + f + " (CONS F p)) /\\ " + tn + " (\\p. " + f + " (CONS T p)))";
 }
 
-TreeTheory tree_theory() { return tree_theory_from(list_theory()); }
+export TreeTheory tree_theory() { return tree_theory_from(list_theory()); }
 
 // Trees over an existing list theory.
-TreeTheory tree_theory_from(ListTheory lt) {
+export TreeTheory tree_theory_from(ListTheory lt) {
     NumTheory nt = lt.dt.ot.at.nt;
     HolContext ctx = ctx_with_vars(lt.ctx);
     HolType pth = hol_type_of(atm(lt.ctx, "CONS T NIL"));
@@ -165,7 +165,7 @@ Thm? inst_list_bool(ListTheory lt) {
     return none;
 }
 
-HolTerm hol_rand_or(HolTerm t) {
+export HolTerm hol_rand_or(HolTerm t) {
     if (let r = hol_rand(t)) { return r; }
     return t;
 }
@@ -200,13 +200,13 @@ Thm? at_bool(Thm? th) {
 }
 
 // |- p = F, from |- ~p (as a hypothesis-free schema instance of ~p ==> (p = F)).
-Thm? eqf(HolTerm p, Thm? not_p) {
+export Thm? eqf(HolTerm p, Thm? not_p) {
     Thm? f = mp(not_elim(not_p), hol_assume(p));
     Thm? back = contr(p, hol_assume(atm_false()));
     return deduct_antisym(back, f);
 }
 
-HolTerm atm_false() {
+export HolTerm atm_false() {
     if (let f = false_tm()) { return f; }
     return hol_mk_var("F", hol_ty_bool());
 }
@@ -380,7 +380,7 @@ Thm? beta_both(Thm? th) {
 }
 
 // |- REP x = REP y from |- x = y, through the representations of both sides.
-Thm? rep_eq(TreeTheory tt, Thm? eq, Thm? rep_l, Thm? rep_r) {
+export Thm? rep_eq(TreeTheory tt, Thm? eq, Thm? rep_l, Thm? rep_r) {
     return trans(trans(sym(rep_l), ap_term_opt(const_named(tt.ctx, "REP_tree"), eq)), rep_r);
 }
 
@@ -460,7 +460,7 @@ void tree_free(TreeTheory tt) {
     tt.node_inj = gen_all(vars_of(ctx, "c1 s1 s2 c2 t1 t2"), deduct_antisym(nback, fwd));
 }
 
-List<HolTerm> vars_of(HolContext ctx, string names) {
+export List<HolTerm> vars_of(HolContext ctx, string names) {
     List<HolTerm> out = new List<HolTerm>();
     Tokens toks = tokenize(names);
     for (int i = 0; i < toks.toks.len(); i += 1) { out.push(atm(ctx, toks.toks[i])); }

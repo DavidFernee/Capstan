@@ -187,9 +187,9 @@ def main():
         os.makedirs(os.path.join(d, "x", "lib", "seachest"))
         os.makedirs(os.path.join(d, "compiler"))
         with open(os.path.join(d, "dotdot.cap"), "w") as f:
-            f.write("void peek() { println(to_text(os_random_bytes(16).len())); }\n")
+            f.write("export void peek() { println(to_text(os_random_bytes(16).len())); }\n")
         with open(os.path.join(d, "compiler", "peek.cap"), "w") as f:
-            f.write("void peek() { println(to_text(sc_sha256(new List<int>()).len())); }\n")
+            f.write("export void peek() { println(to_text(sc_sha256(new List<int>()).len())); }\n")
         with open(os.path.join(d, "boundary.cap"), "w") as f:
             f.write('import "real/lib/seachest/api.cap";\nvoid main() { peek(); }\n')
         for via, why in [("x/lib/seachest/../../../dotdot.cap", "os_random_bytes() is reserved for Seachest"),
