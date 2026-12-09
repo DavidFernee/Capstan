@@ -43,9 +43,12 @@ REPO = "DavidFernee/Capstan"
 OWNER_LOGIN = "DavidFernee"
 COPILOT_LOGINS = ("Copilot", "copilot-swe-agent[bot]")
 COORDINATION_ISSUE = 25
-LEAD_PREFIX = "**Claude (native-path lead session):**"
-WORKER_PREFIX = "**Claude (merge worker):**"
-AGENT_TRAILER = "Agent: Claude (merge worker)"
+# The approving session. Since 9 December 2026 David has one session doing all work on the
+# repository and responsible for every merge (issue #25), so its approval is the gate. An approval
+# is still one comment per pull request naming the exact commit.
+LEAD_PREFIX = "**Claude (review session):**"
+WORKER_PREFIX = "**Claude (review session, merge train):**"
+AGENT_TRAILER = "Agent: Claude (review session)"
 BATCH = 6       # default train size
 MAX_BATCH = 8
 MAX_RERUNS = 2  # run_attempt limit for re-running cancelled jobs
@@ -452,7 +455,7 @@ def evaluate(gh, pr, main_sha, comments=None, repo_dir=None):
         return None, "held: " + held
     appr = latest_approval(comments)
     if not appr:
-        return None, "no standing 'OK to merge at <sha>' from the lead session"
+        return None, "no standing 'OK to merge at <sha>' from the approving session"
     approved, approved_at, _ = appr
     head = pr["head"]["sha"]
     if head != approved and repo_dir is not None:
