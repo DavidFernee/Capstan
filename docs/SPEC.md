@@ -1,5 +1,7 @@
 # Capstan v0.1 language reference
 
+The stable core of the language (the part that will not change before 1.0) is specified, with a checked grammar and examples, in [`spec/`](../spec/index.md); where that document and this reference differ, that document was verified against the implementation more recently.
+
 ## Lexical structure
 
 - Comments: `// line` and `/* block */`.
@@ -89,11 +91,41 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   (`export struct Point { ... }`, `export int area(Point p) { ... }`); `private` may still be
   written for emphasis. A reference from another file to a private declaration (by type, call,
   `new`, constant, enum value, policy in `authorize`, `protected(...)`, `Grant<...>`, a route or a
-  test, or interface in a constraint or impl) is `error[CAP-PRIVATE]`, and an exported declaration
-  may not name a private type of its file in its signature, fields or payloads. A generic's
-  instances are not checked again, so a file may instantiate an imported generic with its own
-  private type; an instance cannot be reached by any other route, because its name cannot be
-  written (see "Generated names cannot be written" under generics). `export` is not `public`: `public struct`, `public enum` and `public policy` keep
+  test, or interface in a constraint or impl) is `error[CAP-PRIVATE]`.
+  - **An exported declaration exposes no private type** (`exported 'Pub' exposes the private type
+    'Vault'; export it too, or keep 'Pub' private`). What is checked is everything another file
+    can see of it: the result and parameter types of an exported function or policy; the type of
+    an exported constant; the fields of an exported struct; the parameter and result types of its
+    **methods**, which are exported with the struct (the error names the struct); the payloads of
+    an exported enum; the method signatures of an exported interface; the bounds of the type
+    parameters of any of these (`T: Hidden` exposes the interface `Hidden`); and the methods of an
+    impl other files can select (its interface is exported and its header names no private type).
+    A type is looked through, so `List<Vault>`, `Vault?`, `Map<Vault>`, `Box<Vault>` and
+    `fn(Vault) -> int` all name `Vault`. Two things other files cannot reach may keep private
+    types: the fields of an `opaque` struct and a `private` field (their methods are still held
+    to the rule), and an impl whose type or interface arguments name a private type (no other file
+    can ask for it).
+  - **Uses are checked as well as names.** Where a call or a constant is resolved, and where a
+    value is used through its type (a method call, a field read or write, `new`, an enum value, a
+    `match`), the declaration must be visible from the file of the use, whatever route the value
+    took: a result, an inferred type argument, an `if (let ...)` name, a pattern binding. So if a
+    private type did escape a module, another file could hold the value and pass it back, and
+    nothing more. A program that breaks the rule above is reported at the exported declaration
+    and at each such use.
+  - **Local names come first.** A parameter, a local variable, a closure parameter, an
+    `if (let x = ...)` name or a pattern binding hides a top-level name from its declaration to
+    the end of its scope, and a type parameter hides a type name throughout its declaration; a
+    private declaration of another file with that name is then simply not what the name means,
+    and nothing is reported. This includes a local named like another file's private constant,
+    although a constant this file can see may still not be shadowed. A call `name(...)` means the
+    local only if the local is a function value; otherwise it is the top-level function, private
+    or not. Top-level names themselves remain unique across the program (above;
+    `docs/proposals/MODULE-PRIVATE-NAMES-V0.1.md` proposes changing that).
+  - A generic's instances are not checked again, so a file may instantiate an imported generic
+    with its own private type; an instance cannot be reached by any other route, because its name
+    cannot be written (see "Generated names cannot be written" under generics).
+
+  `export` is not `public`: `public struct`, `public enum` and `public policy` keep
   their meaning (data or a decision that may be served without authorisation), and the two are
   independent. Seachest keeps its own boundary (below). The entry point may stay private.
 - Seachest's boundary: a function or constant declared in `lib/seachest/` outside its
@@ -172,7 +204,8 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   [SINK-TYPES-V0.1.md](proposals/SINK-TYPES-V0.1.md), decision S5.
 - Every variable must be initialised where it is declared.
 - Every field must be given a value in `new S{field: value, ...}`.
-- A variable may not shadow a variable or constant from an enclosing scope.
+- A variable may not shadow a variable or constant from an enclosing scope. A constant that is
+  private to another file is not in scope, so a local may have its name (module visibility, above).
 - A non-void function must return on every path.
 - The program entry point is `int main()` or `void main()`.
 
@@ -207,7 +240,10 @@ string s = first_of(names, "nobody");     // first_of<string>, inferred
   declaration named after its type arguments: `Box<int>` is the struct `Box$int` (its method
   `get` is `Box$int__get`), `Result<int, string>` is the enum `Result$int$string`,
   `first_of<string>` is the function `first_of$string`. Diagnostics
-  write them as written in source (`Box<int>`, `Box<int>.get`).
+  write them as written in source (`Box<int>`, `Box<int>.get`). A builtin type is spelled by its
+  name, a wrapper by its name, `$` and its argument (`List$int`, `Opt$int`), and `Html<Flow>` as
+  `Html$0Flow`: no written name starts with a digit, so it differs from `Html` followed by a type
+  called `Flow`, and two different function types never share a name.
   **Generated names cannot be written.** Every declaration the compiler makes after parsing
   (these instances, an impl's methods, the enum, functions and dispatcher a function type is
   lowered to, the placeholders generics are checked with, the locals of a rewritten `?`) has a

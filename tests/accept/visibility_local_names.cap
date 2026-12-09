@@ -1,0 +1,40 @@
+// spec: decl.import
+// Another file's private names are invisible here: a local, a parameter, a closure parameter, a
+// `let` name, a pattern binding and a type parameter may have the same name, and mean the local
+// thing. The library's own uses of its names are unchanged.
+import "lib/visible_private_names.cap";
+
+enum Reading { Level(int limit), Missing }
+
+Vault same<Vault>(Vault x) { return x; }
+
+int twice(int limit) { return limit * 2; }
+
+int apply(fn(int) -> int helper, int x) { return helper(x); }
+
+// The closure parameter has the library's private name. It is in its own function because a closure
+// parameter may not shadow a local of the enclosing function (CAP-SHADOW), and main has a local `limit`.
+int through_closure() { return apply(|int limit| limit + 100, 1); }
+
+int main() {
+    int limit = 3;
+    int helper = 4;
+    fn(int) -> int add = |int y| y + limit;
+    int? maybe = 9;
+    if (let found = maybe) { limit += found; }
+    for (int i = 0; i < 2; i += 1) { limit += 1; }
+    println($"{limit} {helper} {add(1)} {through(1)} {same<int>(2)} {twice(5)}");
+    println(int_to_str(through_closure()));
+    return report(Reading.Level(41));
+}
+
+int report(Reading r) {
+    fn(int) -> int helper = |int v| v + 1;
+    match (r) {
+        case Level(limit) { println(int_to_str(helper(limit))); }
+        case Missing { println("missing"); }
+    }
+    int? opt = 6;
+    if (let limit = opt) { println(int_to_str(limit + through(0))); }
+    return 0;
+}

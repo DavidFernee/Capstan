@@ -1,0 +1,27 @@
+// A module for tests/accept/visibility_opaque.cap: what other files cannot reach may use
+// private types. An opaque struct's fields and an impl whose header names a private type are the
+// module's own. (A `private` field holding a private type is in tests/unit/private_fields/.)
+struct Cell { int v; }
+enum State { Fresh, Used(int times) }
+
+export opaque struct Handle {
+    Cell cell;
+    State state;
+    int read() { return self.cell.v; }
+    int uses() {
+        match (self.state) {
+            case Fresh { return 0; }
+            case Used(times) { return times; }
+        }
+    }
+}
+
+export interface Into<T, R> { R into(T self); }
+
+impl Into<int, Cell> for int {
+    Cell into(int self) { return new Cell{v: self}; }
+}
+
+Cell cell_of<T: Into<T, Cell>>(T x) { return x.into(); }
+
+export Handle handle(int v) { return new Handle{cell: cell_of(v), state: State.Used(2)}; }
