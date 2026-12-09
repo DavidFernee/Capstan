@@ -21,9 +21,10 @@ The stable core of the language (the part that will not change before 1.0) is sp
 - Lists in the syntax have no trailing comma and are not empty where they stand for "one or
   more": `f(1, 2,)`, `new P{x: 1,}`, `enum E { A, B, }`, `Pair<int, int,>` and `|int a,| a` are
   syntax errors, and so are empty type arguments (`P<>`, `g<>(x)`), an empty payload
-  (`enum E { A() }`) and empty bindings (`case A()`). A variant without values is written `E.A`,
-  not `E.A()`. The arrow of a function type and of a closure's result is the single symbol
-  `->`, with no space in it. `new List<T>()` and `new Map<T>()` take no `?`.
+  (`enum E { A() }`), empty bindings (`case A()`) and an enum with no variants (`enum E { }`).
+  A variant without values is written `E.A`, not `E.A()`. The arrow of a function type and of
+  a closure's result is the single symbol `->`, with no space in it. `new List<T>()` and
+  `new Map<T>()` take no `?`.
 
 ## Types
 
@@ -67,8 +68,12 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   because the native test harness and a few examples and tests use it as a function name; a
   replaced `run` can start nothing, but its launcher checks no longer apply.
 - No parameter or variable of a function type may take the name of a builtin function (`run`
-  included), of a function or of a policy (`error[CWE-694]`): a call `name(...)` calls such a
-  variable when one is in scope, so it would be called in their place. A variable of any other
+  included), of a function (a generic one included) or of a policy (`error[CWE-694]`): a call
+  `name(...)` calls such a variable when one is in scope, so it would be called in their place.
+  This covers the parameters of functions and closures, declared variables, and the bindings of
+  `if (let ...)` and of a `match` case whose type is a function type. Stage 0, which has no
+  types, refuses a parameter or variable whose written type is a function type and stops
+  (CWE-694, status 101) where such a binding receives a function value. A variable of any other
   type may share such a name (`List<string> args`, `string url`, `int hash`): it cannot be
   called, so a call of the name is still the builtin or the function and the name alone is the
   variable, and nothing is read two ways. Such names are deliberately not reserved: reserving
@@ -97,8 +102,10 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   values one after another: Seachest's own first, then the program's in the order they are
   declared (the files in the order they are loaded: those named on the command line, then each
   imported file where an import first names it). An `int` or `bool` constant whose initialiser
-  is a literal (`const int LIMIT = 100;`, `const int SEP = ',';`, `const bool DEBUG = false;`)
-  has its value from the start. The initialiser of any other constant is ordinary code and may
+  is a literal (`const int LIMIT = 100;`, `const int SEP = ',';`, `const bool DEBUG = false;`),
+  or an `int` constant whose initialiser is `-` applied to an integer literal
+  (`const int NONE = -1;`, but not `-0x8000000000000000`, whose negation overflows), has its
+  value from the start. The initialiser of any other constant is ordinary code and may
   call functions, and it may read only constants that already have a value, whether it names
   them or reaches them through anything it may call: functions, methods, instances of generics,
   interface methods, policies (`authorize`, a protected function), the hash builtins, and

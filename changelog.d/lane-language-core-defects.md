@@ -78,3 +78,17 @@
   string literal at the end of the file, a decimal literal above the largest int, an enum with
   no variants, empty type parameters and a call of an unknown method, with messages instead of
   Python tracebacks; and nesting too deep for it is reported as CWE-674.
+- **Stage 0 refuses a variable of a function type named like a function or a builtin**
+  (`error[CWE-694]`), when its type is written (parameters, variables, closure parameters), as
+  the compiler does. A binding of `if (let ...)` or of a `match` case has no written type, so
+  the program stage 0 translates stops with CWE-694 where such a binding receives a function
+  value. Reject tests may now say `// stage0: refuses` or `// expect-stage0: <text>`.
+- **An enum with no variants is a syntax error** (`enum E { }`, `enum E<T> { }`), as the
+  grammar says, in the compiler and stage 0. The checker refused it only after parsing, and
+  named a generic one by its mangled name.
+- **The specification (`spec/`) follows these fixes**: Annex E loses the entries they remove,
+  their programs are now refused examples, §7.3 states which constants an initialiser may
+  reach and has no open issue left, §7.1 and §11.3 state which names are reserved (a variable
+  that is not of a function type may still share a builtin function's name, by decision), and
+  §B.2 records that a stop's identifier follows its operator. The grammar's HTML-literal hole
+  holds one expression.

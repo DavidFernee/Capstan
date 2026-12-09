@@ -14,5 +14,4 @@ designed are named, without rules, on the page [Not yet stable](not-yet-stable.m
 
 The language is built around one property, stated in §4.3: the stable core has no undefined
 behaviour, so a program is either rejected, or every execution of it follows the semantics
-given here until it finishes or stops. There is one known exception, an open defect that is
-being fixed: a constant can be read before it has been initialised (§7.3, §E.1).
+given here until it finishes or stops.
