@@ -1,0 +1,15 @@
+// expect: would run its operand before something written earlier in the statement
+// spec: decl.try
+// -n can trap (the most negative int has no negation), and it is written first: hoisting
+// d(n)? would return Err where the program as written panics.
+enum Result<T, E> { Ok(T value), Err(E error) }
+Result<int, string> d(int c) {
+    if (c > 0) { return Result.Ok(c); }
+    return Result.Err("negative");
+}
+int add(int a, int b) { return a + b; }
+Result<int, string> f(int n) {
+    int y = add(-n, d(n)?);
+    return Result.Ok(y);
+}
+int main() { return 0; }

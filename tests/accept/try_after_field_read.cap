@@ -1,0 +1,30 @@
+// spec: decl.try
+// Reading a field of a name, or negating one with `!`, can neither have an effect nor trap,
+// so `?` may follow it in the same statement.
+enum Result<T, E> { Ok(T value), Err(E error) }
+struct Pair { int base; bool off; }
+Result<int, string> d(int c) {
+    if (c > 0) { return Result.Ok(c); }
+    return Result.Err("negative");
+}
+int add(int a, int b) { return a + b; }
+int pick(bool on, int v) {
+    if (on) { return v; }
+    return 0;
+}
+Result<int, string> f(Pair p, int n) {
+    int y = add(p.base, d(n)?);
+    int z = pick(!p.off, d(y)?);
+    return Result.Ok(y + z);
+}
+int main() {
+    match (f(new Pair{base: 40, off: false}, 2)) {
+        case Ok(v) { println(int_to_str(v)); }
+        case Err(e) { println(e); }
+    }
+    match (f(new Pair{base: 40, off: true}, -2)) {
+        case Ok(v) { println(int_to_str(v)); }
+        case Err(e) { println(e); }
+    }
+    return 0;
+}
