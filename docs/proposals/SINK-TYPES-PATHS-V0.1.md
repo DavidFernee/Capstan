@@ -597,3 +597,5 @@ the implementation: section 1.2's reproducers show they are not prevented today.
 - Designation as authority (the command line as a powerbox): Miller, "Robust Composition", 2006;
   Seaborn's Plash. The confused deputy: Hardy, 1988.
 - SINK-TYPES-V0.1 section 9, for types whose values are safe by construction.
+
+**D9 (David, 10 December 2026): Windows best-fit characters are refused.** In addition to the D4 categories, a name may not contain any character that a Windows best-fit ("A" API) conversion maps to `/`, `\`, `.` or `:` (the WorstFit attack), for example U+FF0F, U+FF3C, U+FF0E, U+FF1A, U+2215 and U+00A5. The set is generated from the Windows best-fit tables into the same pinned name tables as D4.
