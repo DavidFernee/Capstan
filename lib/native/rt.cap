@@ -651,21 +651,6 @@ int rt_init_block(int block, int size, int desc) {
     return block + 16;
 }
 
-// Free the dead blocks from run up to (not including) stop.
-void rt_free_run(int run, int stop) {
-    if (stop - run >= 4096) {
-        rt_free_block(run, stop - run);
-        return;
-    }
-    int q = run;
-    while (q < stop) {
-        int size = rt_hword(q + 8);
-        if (size < 16 || size % 8 != 0) { rt_mem_fault("a corrupted block size", "CWE-787"); }
-        rt_free_block(q, size);
-        q += size;
-    }
-}
-
 // The size-class head address for a free block of this size.
 int rt_free_head(int size) {
     if (size <= RT_SMALL_BLOCK) { return rt_data_base() + RT_D_FREE + size; }
@@ -959,6 +944,8 @@ void rt_sweep() {
     }
     rt_check_sweep(base, end);
     int bitmap = rt_word(RT_D_BITMAP);
+    int heads = rt_data_base() + RT_D_FREE;
+    int classes = 0;
     while (p < end) {
         // p is a block start in [base, end): base and end were checked against the heap
         // (rt_check_sweep), and each size is checked to stay within [p, end).
@@ -970,7 +957,31 @@ void rt_sweep() {
             rt_poke(p, hdr - 1);
             live += size;
             if (run != 0) {
-                rt_free_run(run, p);
+                // The dead blocks [run, p) go back on the free lists. A run of 4 KiB or
+                // more becomes one large block (rt_free_block). A shorter one keeps its
+                // blocks, linked here in address order exactly as rt_free_block links one:
+                // every block of the run was walked just above, so each lies in
+                // [base, end), which rt_check_sweep showed to be in the heap, and each
+                // size is checked again to stay within the run. The list heads are the
+                // fixed words RT_D_FREE + 24 .. RT_D_FREE + RT_SMALL_BLOCK and RT_D_FREE.
+                if (p - run >= 4096) {
+                    rt_free_block(run, p - run);
+                } else {
+                    int q = run;
+                    while (q < p) {
+                        int s = rt_peek(q + 8);
+                        if (s < RT_MIN_BLOCK || (s & 7) != 0 || s > p - q) { rt_mem_fault("a corrupted block size", "CWE-787"); }
+                        int head = heads;
+                        if (s <= RT_SMALL_BLOCK) {
+                            head = heads + s;
+                            classes = classes | wrapping_shl(1, (s >>> 3) - 1);
+                        }
+                        rt_poke(q, free);
+                        rt_poke(q + 16, rt_peek(head));
+                        rt_poke(head, q);
+                        q += s;
+                    }
+                }
                 run = 0;
             }
         } else {
@@ -986,6 +997,7 @@ void rt_sweep() {
         }
         p += size;
     }
+    rt_set_word(RT_D_CLASSES, rt_word(RT_D_CLASSES) | classes);
     if (run != 0) { rt_set_word(RT_D_HEAP, run); }
     rt_set_word(RT_D_LIVE, live);
     // The next collection after max(4 MiB, live bytes) more allocation: the heap stays
