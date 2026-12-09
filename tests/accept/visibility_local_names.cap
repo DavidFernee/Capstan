@@ -12,6 +12,10 @@ int twice(int limit) { return limit * 2; }
 
 int apply(fn(int) -> int helper, int x) { return helper(x); }
 
+// The closure parameter has the library's private name. It is in its own function because a closure
+// parameter may not shadow a local of the enclosing function (CAP-SHADOW), and main has a local `limit`.
+int through_closure() { return apply(|int limit| limit + 100, 1); }
+
 int main() {
     int limit = 3;
     int helper = 4;
@@ -20,7 +24,7 @@ int main() {
     if (let found = maybe) { limit += found; }
     for (int i = 0; i < 2; i += 1) { limit += 1; }
     println($"{limit} {helper} {add(1)} {through(1)} {same<int>(2)} {twice(5)}");
-    println(int_to_str(apply(|int limit| limit + 100, 1)));
+    println(int_to_str(through_closure()));
     return report(Reading.Level(41));
 }
 
