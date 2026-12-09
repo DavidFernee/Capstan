@@ -326,6 +326,16 @@ settled, because they change the surface.
 | D13 | **Secrets and authorities across tasks** | `Secret` copied into secret pages, or move-only; host authorities move-only or main-only | **`Secret`: copied (pointer-free, wiped on collection). Host authorities: move-only, never copied. `Grant`: never crosses** |
 | D14 | **Structured scopes** | linear `Task<R>` handles only, or also a `scope { }` construct with fail-fast sibling cancellation | **Handles only for 1.0.** Linearity already forbids detach; with D3 there is no task failure to propagate. A `scope` construct can come with task failure, if ever |
 
+### 5.1 David's decisions (10 December 2026)
+
+- **D1: crossing a task boundary is a deep copy.** Only `Share` values (scalars, strings, `Tainted`, plain enums, runtime endpoints) are shared; everything else is copied by compiler-generated code.
+- **D2: the task model is actors, as in Pony, not 1:1 OS threads.** An actor owns its state and its own heap, handles one message at a time, and never blocks: no join, no blocking receive, no lock wait. Actors run on an M:N work-stealing scheduler in both runtimes. Blocking system calls never run on an actor's thread; I/O goes through the event loop (Watch generalised) or an I/O thread that answers with messages. (Chosen after comparing with OS threads: deadlock becomes inexpressible by construction, per-actor heaps remove the stop-the-world collector across threads, and lockables are no longer needed for actor state.)
+- **D3: a trap in any actor stops the whole program**, as today.
+- **D4: no session types.** Under D2 nothing blocks, so a wait cycle cannot be written; deadlock is inexpressible without them.
+- **Open (being designed):** how mailbox exhaustion, Pony's weak spot, is made inexpressible rather than mitigated.
+
+The chain in section 4 is to be revised for D2: P7 (stop-the-world collector across threads), P10 (FIFO locks for user code) and P12's knot detection are no longer needed; a scheduler, per-actor heaps and mailboxes replace them.
+
 ## 6. After 1.0
 
 `Frozen<T>` (deep-immutable copies shared without copying), D6(b), D8, `async` with an executor

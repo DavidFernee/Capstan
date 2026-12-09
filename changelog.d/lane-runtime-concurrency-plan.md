@@ -4,3 +4,5 @@
   of reference type are global mutable state), a chain of about 25 stacked pull requests across
   checker, C runtime, collector, native backend, proofs and specification, and fourteen decisions
   for David. Nothing is implemented by it.
+- Concurrency plan: David's decisions D1–D4 recorded (deep copy across actors; Pony-style actors that never
+  block, on an M:N scheduler with per-actor heaps; a trap stops the program; no session types).
