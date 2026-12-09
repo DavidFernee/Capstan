@@ -1,6 +1,7 @@
 # CSV fields and rows v0.1: adjacency is not text
 
-**Status: design for review. Nothing in this document is implemented.** It is stacked on
+**Status: design accepted by David on 9 December 2026 (19:40 AEDT, in conversation); the decisions are
+recorded in section 6. Nothing in this document is implemented yet.** It is stacked on
 `lane/language/sink-stack` (a89e9206) so that the stack is not delayed by it. Coordination issue:
 [#1033](https://github.com/DavidFernee/Capstan/issues/1033). It follows the sink types
 ([SINK-TYPES-V0.1.md](SINK-TYPES-V0.1.md), section 3.2) and uses the method of
@@ -143,10 +144,18 @@ The argument is three lines because the grammar is.
 - `docs/SPEC.md` (the three rows, `+`, "Text types", the builtin table), `SINK-TYPES-V0.1.md`
   section 3.2 (the exception of C3), a changelog fragment.
 
-## 6. Decisions asked of David
+## 6. Decisions (David, 9 December 2026)
 
-1. C3: fixed text is not CSV at all (recommended), or fixed text is allowed as a whole row only.
-2. C5: `csv_int()` (recommended) or nothing.
-3. C6: CRLF (recommended, RFC 4180) or LF (today's bytes).
-4. C4: is `csv_row_of(List<CsvField>)` wanted in v0.1.
-5. C9: no compatibility period (recommended).
+David accepted all five as recommended by the review session, which differs from this document's
+first draft on the fourth.
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | C3: is fixed text CSV | No. Fixed text is not CSV at all; the only literal that converts is `""`, the empty `CsvText`. |
+| 2 | C5: negative numbers | `csv_int(n)` returns a `CsvField`: unquoted digits, a leading `-` allowed. |
+| 3 | C6: the line break | CRLF (RFC 4180). The bytes of existing output change. |
+| 4 | C4: a row whose length is known only at run time | In v0.1: `csv_row_of(List<CsvField>)` returns `CsvRow?`, none for an empty list, so there is no run-time stop and an empty line cannot be written through it. |
+| 5 | C9: compatibility | No period in which the old form compiles. The diagnostic shows the replacement and `tools/migrate/` rewrites the common shape. |
+
+Where sections 3 and 5 above say `csv_row_of()` is left out, or that the runtimes need no change,
+decisions 4 and 2 govern: `csv_row_of()` is part of v0.1 and `csv_int()` is a constructor.
