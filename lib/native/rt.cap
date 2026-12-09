@@ -1441,6 +1441,41 @@ string rt_escape_csv(string t) {
     return join(out, "");
 }
 
+// cap_csv_int: a number as a field, digits with '-' first for a negative one.
+string rt_csv_int(int v) {
+    return int_to_str(v);
+}
+
+// cap_csv_sep and cap_csv_end: csv_row(a, b, c) is rt_csv_end(rt_csv_sep(rt_csv_sep(a, b), c)).
+// The checker gives them only fields, which are never empty.
+string rt_csv_sep(string a, string b) {
+    if (a.len() == 0 || b.len() == 0) { rt_panic("invalid CSV field", "CWE-682", 0); }
+    List<string> out = new List<string>();
+    out.push(a);
+    out.push(b);
+    return join(out, ",");
+}
+
+string rt_csv_end(string a) {
+    if (a.len() == 0) { rt_panic("invalid CSV field", "CWE-682", 0); }
+    List<string> out = new List<string>();
+    out.push(a);
+    out.push("\r\n");
+    return join(out, "");
+}
+
+// cap_csv_row_of: the record of a list of fields, or none for an empty list.
+string? rt_csv_row_of(List<string> fields) {
+    if (fields.len() == 0) { return none; }
+    for (int i = 0; i < fields.len(); i += 1) {
+        if (fields[i].len() == 0) { rt_panic("invalid CSV field", "CWE-682", 0); }
+    }
+    List<string> out = new List<string>();
+    out.push(join(fields, ","));
+    out.push("\r\n");
+    return join(out, "");
+}
+
 // cap_escape_json: the body of a JSON string literal, always valid JSON.
 string rt_escape_json(string t) {
     List<string> out = new List<string>();

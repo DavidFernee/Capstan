@@ -1597,6 +1597,71 @@ static CapStr *cap_escape_csv(CapStr *t) {
     return r;
 }
 
+/* CSV records (docs/proposals/SINK-TYPES-CSV-V0.1.md). A record is its fields with ',' between
+   them and CRLF after the last (RFC 4180). The checker gives these operations only CsvField
+   values (cap_escape_csv and cap_csv_int results), so no field is empty and none is text the
+   program wrote: csv_row(a, b, c) is cap_csv_end(cap_csv_sep(cap_csv_sep(a, b), c)). */
+static CapStr *cap_csv_int(int64_t v) {
+    /* Decimal digits, '-' first for a negative number: no comma, quote or line break, and
+       never '=', '+' or '@'. */
+    return cap_int_to_str(v);
+}
+
+static CapStr *cap_csv_sep(CapStr *a, CapStr *b, int64_t loc) {
+    if (!a || !b || a->len <= 0 || b->len <= 0)
+        cap_panic("invalid CSV field", "CWE-682", loc);
+    int64_t n = cap_add(cap_add(a->len, b->len, loc), 1, loc);
+    CapStr *r = (CapStr *)cap_alloc_atomic(cap_rt_checked_string_bytes(n, 1, 1, loc));
+    r->len = n;
+    memcpy(r->data, a->data, (size_t)a->len);
+    r->data[a->len] = ',';
+    memcpy(r->data + a->len + 1, b->data, (size_t)b->len);
+    r->data[n] = 0;
+    return r;
+}
+
+static CapStr *cap_csv_end(CapStr *a, int64_t loc) {
+    if (!a || a->len <= 0)
+        cap_panic("invalid CSV field", "CWE-682", loc);
+    int64_t n = cap_add(a->len, 2, loc);
+    CapStr *r = (CapStr *)cap_alloc_atomic(cap_rt_checked_string_bytes(n, 1, 1, loc));
+    r->len = n;
+    memcpy(r->data, a->data, (size_t)a->len);
+    r->data[a->len] = '\r';
+    r->data[a->len + 1] = '\n';
+    r->data[n] = 0;
+    return r;
+}
+
+/* csv_row_of(): the record of a list of fields, or none (NULL) for an empty list, so that no
+   empty line is written. */
+static CapStr *cap_csv_row_of(CapList *fields, int64_t loc) {
+    if (!fields || fields->len < 0 || fields->cap < 0 || fields->len > fields->cap ||
+        (fields->cap > 0 && !fields->items))
+        cap_panic("invalid CSV field list", "CWE-682", loc);
+    if (fields->len == 0) return NULL;
+    int64_t total = 1;
+    for (int64_t i = 0; i < fields->len; i++) {
+        CapStr *f = (CapStr *)fields->items[i].p;
+        if (!f || f->len <= 0)
+            cap_panic("invalid CSV field", "CWE-682", loc);
+        total = cap_add(cap_add(total, f->len, loc), 1, loc);
+    }
+    CapStr *r = (CapStr *)cap_alloc_atomic(cap_rt_checked_string_bytes(total, 1, 1, loc));
+    r->len = total;
+    char *w = r->data;
+    for (int64_t i = 0; i < fields->len; i++) {
+        if (i > 0) *w++ = ',';
+        CapStr *f = (CapStr *)fields->items[i].p;
+        memcpy(w, f->data, (size_t)f->len);
+        w += f->len;
+    }
+    *w++ = '\r';
+    *w++ = '\n';
+    *w = 0;
+    return r;
+}
+
 /* Neutralise line breaks and control bytes so input cannot forge log lines (CWE-117). */
 /* Length of the valid UTF-8 sequence at p (n bytes available), or 0 if invalid;
    overlong forms and surrogates are invalid. *cp receives the code point. */

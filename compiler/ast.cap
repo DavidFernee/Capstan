@@ -44,7 +44,14 @@ export const int TY_ERR = 13;
 export const int TY_ENUM = 14;
 export const int TY_HTML = 15;      // text escaped for HTML; usable only where HTML is expected
 export const int TY_LOG = 16;       // text escaped for logs and terminals
-export const int TY_CSV = 17;       // text encoded as CSV fields/rows
+export const int TY_CSV = 17;       // CSV: CsvText (records), and CsvField and CsvRow, the same kind with a name
+// CSV has three types (docs/proposals/SINK-TYPES-CSV-V0.1.md). CsvText, the kind with no name, is
+// zero or more records. CsvField (one field, made only by escape_csv() and csv_int()) and CsvRow
+// (one record with its line break, made only by csv_row() and csv_row_of()) are the same kind
+// with a name no declared type can have, so the back ends see one representation and only the
+// checker tells the three apart. A CsvRow is a CsvText; nothing else converts.
+export const string CSV_FIELD = "<field>";
+export const string CSV_ROW = "<row>";
 export const int TY_CSRC = 19;      // C source text built from fixed text and the C token constructors (CSource)
 // CChunk is CSource that ends where a token ends (docs/proposals/CSOURCE-V0.2.md): the same kind
 // with this name, which no declared type can have, so that every rule written for CSource
@@ -386,7 +393,11 @@ export string type_str(Type t) {
         return "Html";
     }
     if (t.k == TY_LOG) { return "LogText"; }
-    if (t.k == TY_CSV) { return "CsvText"; }
+    if (t.k == TY_CSV) {
+        if (t.name == CSV_FIELD) { return "CsvField"; }
+        if (t.name == CSV_ROW) { return "CsvRow"; }
+        return "CsvText";
+    }
     if (t.k == TY_CSRC) {
         if (t.name == CCHUNK) { return "CChunk"; }
         return "CSource";
@@ -433,15 +444,22 @@ export bool assignable(Type from, Type to) {
     // A CChunk is a CSource that says more about its end; the other direction is decided on
     // the expression (chunk_meets in checker.cap), never here.
     if (is_cchunk(from) && to.k == TY_CSRC && to.name == "") { return true; }
+    // A CsvRow is one record, and CsvText is zero or more of them. A CsvField is neither.
+    if (is_csv_row(from) && is_csv_text(to)) { return true; }
     if (to.k == TY_OPT) {
         if (from.k == TY_NONE) { return true; }
         if (type_eq(from, to.args[0])) { return true; }
+        if (is_csv_row(from) && to.args.len() == 1 && is_csv_text(to.args[0])) { return true; }
         if (is_cchunk(from) && to.args.len() == 1 && to.args[0].k == TY_CSRC && to.args[0].name == "") { return true; }
     }
     return false;
 }
 
 export bool is_cchunk(Type t) { return t.k == TY_CSRC && t.name == CCHUNK; }
+
+export bool is_csv_field(Type t) { return t.k == TY_CSV && t.name == CSV_FIELD; }
+export bool is_csv_row(Type t) { return t.k == TY_CSV && t.name == CSV_ROW; }
+export bool is_csv_text(Type t) { return t.k == TY_CSV && t.name == ""; }
 
 export bool is_stringish(Type t) {
     return t.k == TY_STR || t.k == TY_TAINT;

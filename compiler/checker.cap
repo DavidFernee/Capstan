@@ -135,7 +135,7 @@ export List<string> type_names(Checker c) {
     List<string> out = c.structs.keys();
     List<string> en = c.enums.keys();
     for (int i = 0; i < en.len(); i += 1) { out.push(en[i]); }
-    out.push("int"); out.push("bool"); out.push("string"); out.push("Tainted"); out.push("Secret"); out.push("Html"); out.push("LogText"); out.push("CsvText");
+    out.push("int"); out.push("bool"); out.push("string"); out.push("Tainted"); out.push("Secret"); out.push("Html"); out.push("LogText"); out.push("CsvText"); out.push("CsvField"); out.push("CsvRow");
     return out;
 }
 
@@ -178,7 +178,9 @@ bool contains_grant(Type t) {
 }
 
 export void mismatch(Checker c, Node at, Type from, Type to, string where) {
-    if (from.k == TY_TAINT && text_wanted(to).k == TY_ARG) {
+    if (csv_mismatch(c, at, from, to, where)) {
+        return;
+    } else if (from.k == TY_TAINT && text_wanted(to).k == TY_ARG) {
         error_at(c.ctx, at, "CWE-88", "untrusted input cannot be an argument of run() (Arg) in " + where + "; " + ARG_SOURCES);
     } else if (from.k == TY_TAINT && is_contextual_text(to)) {
         error_at(c.ctx, at, "CWE-20", "untrusted input must pass through the matching context escaper before " + where);
@@ -226,6 +228,12 @@ void expect_value(Checker c, Node at, Node v, Type from, Type to, string where) 
         v.ty = to;
         return;
     }
+    if (from.k == TY_STR && want.k == TY_CSV) {
+        // CSV has no fixed text: the one literal that converts is "", the CsvText of no records.
+        if (is_csv_text(want) && v.k == N_STR && v.s == "" && v.n == 0) { return; }
+        csv_from_text(c, at, v, want, where);
+        return;
+    }
     if (from.k == TY_STR && is_contextual_text(want) && is_expr_kind(v.k)) {
         if (let own = v.ty) {
             if (own.k == TY_STR && text_meets(c, v, want)) {
@@ -253,7 +261,8 @@ Type text_wanted(Type to) {
 }
 
 // ---- text types: one rule (docs/proposals/SINK-TYPES-V0.1.md, section 3.2) --------
-// A text type (Html, LogText, CsvText) is text that is safe in one output grammar. A value of
+// A text type (Html, LogText, CSource, Arg) is text that is safe in one output grammar. CSV is
+// the exception: its three types take no fixed text and have their own section below. A value of
 // such a type T is made in two ways only: by fixed text, which the programmer wrote, and by
 // T's encoder. So wherever a `string` meets T (joined to it by `+` or `+=`, returned,
 // initialised, assigned, stored in a field or an element, passed as an argument, placed in an
@@ -492,19 +501,201 @@ bool text_joins(Checker c, Node part, int ctx_k) {
     return false;
 }
 
-// ---- one field each: two escape_csv() results are kept apart -----------------------
-// escape_csv() returns one CSV field, and it is one only while something separates it from the
-// next: escape_csv(a) + escape_csv(b) is "a""b", one field holding a"b. So in a join (`+`,
-// the right side of `+=`, an interpolation) two results may not stand next to each other:
-// fixed text, not empty, must come between them. This rule looks at the expression in front
-// of it: a result kept in a variable, returned or stored and joined later is not seen. For
-// CSource that was not enough, and the type carries the rule (c_join_ok below).
+// ---- CSV: fields, rows and records (docs/proposals/SINK-TYPES-CSV-V0.1.md) -----------
+// The grammar of CSV is two things, the comma and the line break, so a program that may write
+// fixed text into CSV may write a field without quotes, a formula, or text next to a field.
+// CSV therefore has no fixed text and no `+` on a field. Three types, each made one way:
+//
+//   CsvField   one field       escape_csv(t), always quoted; csv_int(n), digits with a leading '-'
+//   CsvRow     one record      csv_row(f1, ..., fn), n >= 1; csv_row_of(List<CsvField>) -> CsvRow?,
+//                              none for an empty list
+//   CsvText    zero or more    "" (the literal, and nothing else that is text), a CsvRow,
+//              records         CsvText + CsvText, CsvText += CsvText, join(List<CsvRow>, "")
+//
+// Nothing else has these types and nothing converts to them: not fixed text, not computed text,
+// not another text type, not Bytes. A CsvRow is a CsvText; a CsvField is neither. `+` and `+=`
+// are not defined on a CsvField with anything, so its bytes reach output only through csv_row()
+// and csv_row_of(), which write ',' between two fields and CRLF after the last. Every CsvRow is
+// therefore field ("," field)* CRLF and every CsvText is row*. No rule here reads how an
+// expression is spelled: a helper, a generic, a struct field, a list element, an optional and
+// a closure carry the type, so there is no spelling to route round.
+//
+// csv_row(a, b, c) is lowered here to "CsvRow.end"("CsvRow.sep"("CsvRow.sep"(a, b), c)): two
+// operations no source text can name (CsvRow is a reserved type name, so no enum has it), which
+// both back ends compile as ordinary runtime calls. The type "CsvRow.sep" gives is CsvField only
+// because the value it gives is never seen outside the "CsvRow.end" that wraps it.
+const string CSV_FIELD_HOW = "a field is escape_csv(text), always quoted, or csv_int(n) for a number";
+const string CSV_RECORD = "a field is escape_csv(text), and a record is csv_row(escape_csv(a), escape_csv(b)): csv_row() writes the comma between its fields and the line break after the last, and nothing else does; a number is csv_int(n)";
 
-// Whether `e` is a call of a constructor of text type `kind` that returns one token or field.
+// What a value of type `t` is called when it meets a CSV type it cannot be.
+string csv_what(Checker c, Node v, Type t) {
+    if (t.k == TY_TAINT) { return "untrusted input"; }
+    if (t.k == TY_STR && is_expr_kind(v.k) && const_text(c, v, 0)) { return "fixed text"; }
+    if (t.k == TY_STR) { return "text computed at run time"; }
+    return type_str(t);
+}
+
+// A string-typed value `v` stands where CSV type `want` is wanted: always refused here (the
+// one literal that converts, "", is taken by expect_value() before this is asked).
+void csv_from_text(Checker c, Node at, Node v, Type want, string where) {
+    string how = CSV_RECORD;
+    if (is_csv_field(want)) { how = CSV_FIELD_HOW; }
+    if (is_expr_kind(v.k) && const_text(c, v, 0)) {
+        string only = "";
+        if (is_csv_text(want)) { only = "; the only literal that is CsvText is \"\", no records"; }
+        error_at(c.ctx, at, "CWE-116", "fixed text is not CSV, so it cannot be " + type_str(want) + " in " + where + only + "; " + how);
+        return;
+    }
+    error_at(c.ctx, at, "CWE-116", "plain string is not encoded for " + type_str(want) + " required by " + where + "; " + how);
+}
+
+// The diagnostic for a value of type `from` where CSV type `to` (or its optional) is wanted.
+// False when this is not such a meeting, or when the ordinary diagnostic says it well (a
+// Secret, Bytes, an optional, a CSV value where another type is wanted).
+bool csv_mismatch(Checker c, Node at, Type from, Type to, string where) {
+    Type want = text_wanted(to);
+    if (want.k != TY_CSV) { return false; }
+    if (from.k == TY_OPT && from.args.len() == 1 && to.k != TY_OPT && assignable(from.args[0], to)) {
+        error_at(c.ctx, at, "CWE-476", "value may be none in " + where + "; unwrap it with if (let x = ...)");
+        return true;
+    }
+    if (from.k == TY_STR) {
+        error_at(c.ctx, at, "CWE-116", "plain string is not encoded for " + type_str(want) + " required by " + where + "; " + CSV_RECORD);
+        return true;
+    }
+    if (from.k == TY_TAINT) {
+        error_at(c.ctx, at, "CWE-20", "untrusted input must pass through escape_csv() before " + where + " (expected " + type_str(to) + "); " + CSV_RECORD);
+        return true;
+    }
+    if (is_csv_field(from)) {
+        error_at(c.ctx, at, "CWE-116", "a CsvField is one field, not a record, so it cannot be " + type_str(want) + " in " + where + "; " + CSV_RECORD);
+        return true;
+    }
+    if (from.k == TY_CSV && is_csv_field(want)) {
+        error_at(c.ctx, at, "CWE-116", "a " + type_str(from) + " is not one field, so it cannot be CsvField in " + where + "; a field is made only by escape_csv(text) or csv_int(n)");
+        return true;
+    }
+    if (from.k == TY_CSV) {
+        error_at(c.ctx, at, "CWE-116", "CsvText is any number of records, so it cannot be CsvRow, exactly one, in " + where + "; a CsvRow is made only by csv_row() or csv_row_of()");
+        return true;
+    }
+    if (is_contextual_text(from)) {
+        error_at(c.ctx, at, "CWE-116", "text encoded for " + type_str(from) + " cannot be used in " + where + " (expected " + type_str(to) + ")");
+        return true;
+    }
+    return false;
+}
+
+// `a + b` where at least one side is a CSV type. CsvText and CsvRow join to CsvText; nothing
+// else joins: not a CsvField with anything, and not text with any of the three.
+Type csv_join(Checker c, Node e, Type a, Type b) {
+    if (a.k == TY_ERR || b.k == TY_ERR) { return mk_type(TY_ERR); }
+    if (a.k == TY_CSV && b.k == TY_CSV && !is_csv_field(a) && !is_csv_field(b)) { return mk_type(TY_CSV); }
+    csv_join_error(c, e, e.kids[0], a, e.kids[1], b, "'+'");
+    return mk_type(TY_ERR);
+}
+
+// `target += rhs` where the target or the value has a CSV type: CsvText += CsvText or CsvRow.
+bool csv_append(Checker c, Node s, Type tt, Type rv) {
+    if (tt.k == TY_ERR || rv.k == TY_ERR) { return false; }
+    if (tt.k == TY_OPT || rv.k == TY_OPT) {
+        error_at(c.ctx, s, "CWE-476", "operand of '+=' may be none; unwrap it with if (let x = ...)");
+        return false;
+    }
+    if (is_csv_text(tt) && rv.k == TY_CSV && !is_csv_field(rv)) { return true; }
+    if (is_csv_row(tt) && rv.k == TY_CSV && !is_csv_field(rv)) {
+        error_at(c.ctx, s, "CWE-116", "'+=' cannot add to a CsvRow, which is exactly one record; collect records in a CsvText (CsvText out = \"\"; out += row;)");
+        return false;
+    }
+    csv_join_error(c, s, s.kids[0], tt, s.kids[1], rv, "'+='");
+    return false;
+}
+
+void csv_join_error(Checker c, Node at, Node l, Type a, Node r, Type b, string op) {
+    Type csv = a;
+    Type o = b;
+    Node on = r;
+    if (a.k != TY_CSV) {
+        csv = b;
+        o = a;
+        on = l;
+    }
+    if (o.k != TY_CSV && is_contextual_text(o)) {
+        error_at(c.ctx, at, "CWE-116", "cannot combine " + type_str(a) + " with " + type_str(b));
+        return;
+    }
+    if (is_csv_field(a) || is_csv_field(b)) {
+        string other = "";
+        if (o.k != TY_CSV) { other = " (here with " + csv_what(c, on, o) + ")"; }
+        error_at(c.ctx, at, "CWE-116", op + " is not defined on a CsvField" + other + ": two fields with nothing between them read as one (\"a\"\"b\" is the field a\"b), and a field next to text is not a field. Write csv_row(escape_csv(a), escape_csv(b)) where the program wrote escape_csv(a) + \",\" + escape_csv(b) + \"\\n\": csv_row() writes the comma between its fields and the line break after the last, and nothing else does");
+        return;
+    }
+    if (o.k == TY_STR || o.k == TY_TAINT) {
+        error_at(c.ctx, at, "CWE-116", csv_what(c, on, o) + " cannot be joined to " + type_str(csv) + " as it stands: CSV has no fixed text, and " + type_str(csv) + " joins only with CsvText and CsvRow; " + CSV_RECORD);
+        return;
+    }
+    error_at(c.ctx, at, "CWE-116", op + " is not defined for " + type_str(a) + " and " + type_str(b) + ": " + type_str(csv) + " joins only with CsvText and CsvRow");
+}
+
+bool is_csv_op(string f) { return f == "CsvRow.sep" || f == "CsvRow.end"; }
+
+// csv_row(f1, ..., fn): at least one argument, each a CsvField. Lowered to the two operations.
+Type check_csv_row(Checker c, Node e) {
+    int n = e.kids.len();
+    Type row = mk_named(TY_CSV, CSV_ROW);
+    if (n == 0) {
+        error_at(c.ctx, e, "CWE-116", "csv_row() needs at least one field: a record of none is an empty line, which readers of CSV do not agree on");
+        return row;
+    }
+    bool ok = true;
+    for (int i = 0; i < n; i += 1) {
+        Type t = ty_of(e.kids[i]);
+        if (t.k == TY_ERR) {
+            ok = false;
+        } else if (!is_csv_field(t)) {
+            ok = false;
+            expect_type(c, e.kids[i], t, mk_named(TY_CSV, CSV_FIELD), "argument " + int_to_str(i + 1) + " of csv_row()");
+        }
+    }
+    if (!ok) { return row; }
+    Node acc = e.kids[0];
+    for (int j = 1; j < n; j += 1) {
+        Node sep = mk_node(N_CALL, e.file, e.line);
+        sep.s = "CsvRow.sep";
+        sep.col = e.col;
+        sep.kids.push(acc);
+        sep.kids.push(e.kids[j]);
+        sep.ty = mk_named(TY_CSV, CSV_FIELD);
+        acc = sep;
+    }
+    List<Node> one = new List<Node>();
+    one.push(acc);
+    e.s = "CsvRow.end";
+    e.kids = one;
+    return row;
+}
+
+// The two operations csv_row() becomes, checked again if the node is.
+Type check_csv_op(Checker c, Node e) {
+    for (int i = 0; i < e.kids.len(); i += 1) { check_expr(c, e.kids[i]); }
+    int want = 1;
+    if (e.s == "CsvRow.sep") { want = 2; }
+    bool ok = e.kids.len() == want;
+    for (int j = 0; j < e.kids.len(); j += 1) {
+        if (!is_csv_field(ty_of(e.kids[j]))) { ok = false; }
+    }
+    if (!ok) {
+        error_at(c.ctx, e, "CWE-116", "a record is made by csv_row() from CsvField values");
+        return mk_type(TY_ERR);
+    }
+    if (e.s == "CsvRow.sep") { return mk_named(TY_CSV, CSV_FIELD); }
+    return mk_named(TY_CSV, CSV_ROW);
+}
+
+// Whether `e` is a call of a CSource constructor, which returns one token.
 bool token_call(Checker c, Node e, int kind) {
     if (e.k != N_CALL || c.fns.has(e.s)) { return false; }
     if (kind == TY_CSRC) { return e.s == "c_ident" || e.s == "c_digits" || e.s == "c_string"; }
-    if (kind == TY_CSV) { return e.s == "escape_csv"; }
     return false;
 }
 
@@ -527,19 +718,9 @@ Node join_edge(Node e, bool right, int depth) {
     return e;
 }
 
-// The join `e` (a + b) of CsvText: false, with a diagnostic, when the operand that ends a and
-// the operand that begins b are both escape_csv() results.
-bool tokens_apart(Checker c, Node e, int kind) {
-    if (kind != TY_CSV) { return true; }     // CSource: c_join_ok(), which the type carries
-    Node l = join_edge(e.kids[0], true, 0);
-    Node r = join_edge(e.kids[1], false, 0);
-    if (!token_call(c, l, kind) || !token_call(c, r, kind)) { return true; }
-    error_at(c.ctx, r, "CWE-116", "two escape_csv() results are joined with nothing between them, so they would read as one field (\"a\"\"b\" is the field a\"b); put the separator between them as fixed text");
-    return false;
-}
-
 // ---- CSource: where two pieces of C meet (docs/proposals/CSOURCE-V0.2.md) ----------
-// The rule above reads one spelling. For CSource the rule is in the type instead. A CSource
+// CSV once kept two fields apart by reading one spelling, and CSource did the same; for both
+// the rule is now in the type. A CSource
 // value may begin and end with a token made from data, so the compiler lets nothing stand next
 // to it but a separator it can see:
 //
@@ -2680,6 +2861,7 @@ Type check_binary(Checker c, Node e) {
         if (a.k != TY_INT || b.k != TY_INT) { error_at(c.ctx, e, "", "'" + op + "' needs int operands"); }
         return mk_type(TY_BOOL);
     }
+    if (op == "+" && (a.k == TY_CSV || b.k == TY_CSV)) { return csv_join(c, e, a, b); }
     if (op == "+" && ((a.k == TY_HTML && a.name != "") || (b.k == TY_HTML && b.name != ""))) {
         // typed fragments join only with typed fragments, where the content model allows the result
         if (a.k != TY_HTML || b.k != TY_HTML || a.name == "" || b.name == "") {
@@ -2719,7 +2901,6 @@ Type check_binary(Checker c, Node e) {
         for (int side = 0; side < 2 && e.kids.len() == 2; side += 1) {
             if (!text_joins(c, e.kids[side], ctx_k)) { return mk_type(TY_ERR); }
         }
-        if (e.kids.len() == 2 && !tokens_apart(c, e, ctx_k)) { return mk_type(TY_ERR); }
         if (e.kids.len() == 2 && ctx_k == TY_CSRC && !c_join_ok(c, e)) { return mk_type(TY_ERR); }
         return mk_type(ctx_k);
     }
@@ -3341,7 +3522,7 @@ List<string> builtin_names() {
     b.push("os_random_bytes"); b.push("seachest_fail_closed"); b.push("seachest_process_flags");
     b.push("seachest_code_block"); b.push("seachest_code_digest"); b.push("seachest_clock_ns"); b.push("seachest_jitter_steps");
     b.push("seachest_test_build");
-    b.push("escape_csv"); b.push("write_c_file"); b.push("c_ident"); b.push("c_digits"); b.push("c_string");
+    b.push("escape_csv"); b.push("csv_int"); b.push("csv_row"); b.push("csv_row_of"); b.push("write_c_file"); b.push("c_ident"); b.push("c_digits"); b.push("c_string");
     b.push("bytes"); b.push("bytes_of_text"); b.push("bytes_of_list"); b.push("byte_buffer");
     // The two type names: a struct or enum of either name could never be named in a type.
     b.push("Bytes"); b.push("ByteBuffer"); b.push("validate_path"); b.push("validate_range"); b.push("to_text");
@@ -3456,6 +3637,7 @@ Type check_call(Checker c, Node e) {
     string f = e.s;
     if (f == "html\"") { return check_html_literal(c, e); }
     if (is_bytes_op(f)) { return check_bytes_op(c, e); }
+    if (is_csv_op(f)) { return check_csv_op(c, e); }
     if (let fnode = c.fns.get(f)) {
         check_module_access(c, e, fnode, f + "()");
         if (fnode.s2 != "") {
@@ -3920,6 +4102,24 @@ Type check_call(Checker c, Node e) {
                 if (is_cchunk(parts.args[0])) { return mk_named(TY_CSRC, CCHUNK); }
                 return mk_type(TY_CSRC);
             }
+            if (parts.k == TY_LIST && parts.args.len() == 1 && parts.args[0].k == TY_CSV) {
+                // Rows joined by nothing are records. A separator would be text between two
+                // records, and a list of fields is a record only through csv_row_of().
+                Node sep = e.kids[1];
+                if (is_csv_field(parts.args[0])) {
+                    error_at(c.ctx, e, "CWE-116", "join() does not make a record from a List<CsvField>: use csv_row_of(fields), which writes the commas and the line break and gives none for an empty list");
+                    return mk_type(TY_ERR);
+                }
+                if (!is_csv_row(parts.args[0])) {
+                    error_at(c.ctx, e, "CWE-116", "join() takes a List<CsvRow> (with the separator \"\") to make CsvText, not a " + type_str(parts) + "; add each CsvText to one with '+='");
+                    return mk_type(TY_ERR);
+                }
+                if (ty_of(sep).k == TY_STR && !(sep.k == N_STR && sep.s == "" && sep.n == 0)) {
+                    error_at(c.ctx, sep, "CWE-116", "the separator of a join() of CsvRow must be the literal \"\": every row already ends with its line break, and CSV has no fixed text");
+                    return mk_type(TY_ERR);
+                }
+                return mk_type(TY_CSV);
+            }
             if (parts.k == TY_LIST && parts.args.len() == 1 && parts.args[0].k == TY_TAINT) {
                 // cap_join() allocates the joined bytes once; retain the
                 // untrusted type when any input part is Tainted.
@@ -3978,8 +4178,23 @@ Type check_call(Checker c, Node e) {
             return mk_type(TY_LOG);
         }
         if (f == "escape_log") { return mk_type(TY_LOG); }
-        if (f == "escape_csv") { return mk_type(TY_CSV); }
+        if (f == "escape_csv") { return mk_named(TY_CSV, CSV_FIELD); }
         return mk_type(TY_STR);
+    }
+    if (f == "csv_int") {
+        // A number as a field: digits with a leading '-' for a negative one, not quoted. An int
+        // holds no comma, quote or line break and is never a formula.
+        want_args(c, e, 0, 1, f);
+        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "csv_int()"); }
+        return mk_named(TY_CSV, CSV_FIELD);
+    }
+    if (f == "csv_row") { return check_csv_row(c, e); }
+    if (f == "csv_row_of") {
+        // A record from a list whose length is known only when the program runs: none for an
+        // empty list, so no empty line is written and nothing stops.
+        want_args(c, e, 0, 1, f);
+        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_wrap(TY_LIST, mk_named(TY_CSV, CSV_FIELD)), "csv_row_of()"); }
+        return mk_wrap(TY_OPT, mk_named(TY_CSV, CSV_ROW));
     }
     if (f == "bytes") {
         // Bytes from fixed text: the argument is a constant parameter (a literal, a const, the
@@ -4432,6 +4647,11 @@ void check_stmt(Checker c, Node s) {
             // exactly once; indexed targets retain the stricter pure-path rule.
             if (!pure_path(target) && target.k != N_GETF) {
                 error_at(c.ctx, s, "", "'" + s.s + "' needs a variable, field or simply-indexed element on the left; write x = x + v");
+            }
+            if (s.s == "+=" && (tt.k == TY_CSV || rv.k == TY_CSV)) {
+                // CSV: only records are added to records (csv_append); never text, never a field.
+                csv_append(c, s, tt, rv);
+                return;
             }
             bool ctx_ok = s.s == "+=" && is_contextual_text(tt) && (rv.k == tt.k || rv.k == TY_STR) && ((tt.name == "" && rv.name == "") || tt.k == TY_CSRC);
             if (s.s == "+=" && tt.k == TY_HTML && (tt.name != "" || rv.name != "")) {
@@ -5060,8 +5280,8 @@ void check_unique_names(Ctx ctx, List<Node> decls) {
 // type_str() or mangle() gives a builtin type kind, asked of those two tables for each kind, plus
 // the host type names, so a text type added to them is reserved from the day it is added. The
 // only words written out are the ones those tables do not hold: `Url` (a named form of Html),
-// `CChunk` (a named form of CSource), and `fn` and `to`, which fn_sig_name() writes into a
-// function type's name.
+// `CChunk` (a named form of CSource), `CsvField` and `CsvRow` (named forms of CsvText), and `fn`
+// and `to`, which fn_sig_name() writes into a function type's name.
 string leading_word(string s) {
     int i = 0;
     while (i < s.len() && display_ident_byte(s.at(i)) && s.at(i) != '$') { i += 1; }
@@ -5083,6 +5303,8 @@ Map<int> builtin_type_names() {
     }
     out.set("Url", 1);
     out.set("CChunk", 1);
+    out.set("CsvField", 1);
+    out.set("CsvRow", 1);
     out.set("fn", 1);
     out.set("to", 1);
     return out;
@@ -5205,7 +5427,12 @@ string mangle(Type t) {
         return "Html$" + t.name;
     }
     if (t.k == TY_LOG) { return "LogText"; }
-    if (t.k == TY_CSV) { return "CsvText"; }
+    // CsvField, CsvRow and CsvText are different types, so they are spelled differently.
+    if (t.k == TY_CSV) {
+        if (is_csv_field(t)) { return "CsvField"; }
+        if (is_csv_row(t)) { return "CsvRow"; }
+        return "CsvText";
+    }
     if (t.k == TY_CSRC) {
         if (is_cchunk(t)) { return "CChunk"; }
         return "CSource";
@@ -6465,7 +6692,9 @@ Type? builtin_result(string f) {
     if (f == "validate_ident" || f == "validate_path") { return mk_wrap(TY_OPT, mk_type(TY_STR)); }
     if (f == "escape_html") { return mk_type(TY_HTML); }
     if (f == "escape_log") { return mk_type(TY_LOG); }
-    if (f == "escape_csv") { return mk_type(TY_CSV); }
+    if (f == "escape_csv" || f == "csv_int") { return mk_named(TY_CSV, CSV_FIELD); }
+    if (f == "csv_row") { return mk_named(TY_CSV, CSV_ROW); }
+    if (f == "csv_row_of") { return mk_wrap(TY_OPT, mk_named(TY_CSV, CSV_ROW)); }
     if (f == "c_ident" || f == "c_digits" || f == "c_string") { return mk_type(TY_CSRC); }
     if (f == "bytes" || f == "bytes_of_text") { return mk_type(TY_BYTES); }
     if (f == "bytes_of_list") { return mk_wrap(TY_OPT, mk_type(TY_BYTES)); }
@@ -6731,7 +6960,9 @@ Type? mono_expr(Mono m, MonoEnv env, Node e, Type? expected, int depth) {
     if (k == N_AUTHORIZE) { return mk_wrap(TY_OPT, mk_named(TY_GRANT, e.s)); }
     if (k == N_BIN) {
         if (e.s == "&&" || e.s == "||" || (e.s == "==" || e.s == "!=" || e.s == "<" || e.s == "<=" || e.s == ">" || e.s == ">=")) { return mk_type(TY_BOOL); }
+        if (e.s == "+" && kknown.len() == 2 && kknown[0] && kts[0].k == TY_CSV) { return mk_type(TY_CSV); }
         if (e.s == "+" && kknown.len() == 2 && kknown[0] && texty(kts[0])) { return kts[0]; }
+        if (e.s == "+" && kknown.len() == 2 && kknown[1] && kts[1].k == TY_CSV) { return mk_type(TY_CSV); }
         if (e.s == "+" && kknown.len() == 2 && kknown[1] && texty(kts[1])) { return kts[1]; }
         return mk_type(TY_INT);
     }
@@ -8083,6 +8314,7 @@ string rt_effect_builtin(string f) {
     if (f == "validate_ident" || f == "validate_int" || f == "validate_path" || f == "validate_range" || f == "url") { return ""; }
     if (f == "escape_c" || f == "escape_html" || f == "escape_log" || f == "escape_csv" || f == "escape_json") { return ""; }
     if (f == "c_ident" || f == "c_digits" || f == "c_string") { return ""; }
+    if (f == "csv_int" || f == "csv_row" || f == "csv_row_of" || f == "CsvRow.sep" || f == "CsvRow.end") { return ""; }
     // Bytes: making, reading and comparing are pure. What changes a ByteBuffer (push, set, append,
     // freeze) is refused here like a collection's mutating methods.
     if (f == "bytes" || f == "bytes_of_text" || f == "bytes_of_list" || f == "byte_buffer") { return ""; }

@@ -896,7 +896,7 @@ BUILTINS = {
     "args", "exit", "join", "assert", "validate_ident", "validate_int", "escape_c",
     "escape_html", "escape_log", "trust", "taint", "sql_query", "run", "secret_env",
     "secret_eq", "hash", "hash_verify", "hash_password", "verify_password", "needs_rehash", "os_random_bytes", "seachest_fail_closed", "seachest_process_flags", "seachest_code_block", "seachest_code_digest", "seachest_clock_ns", "seachest_jitter_steps",
-    "escape_csv", "write_c_file", "c_ident", "c_digits", "c_string", "validate_path", "validate_range", "to_text",
+    "escape_csv", "csv_int", "csv_row", "csv_row_of", "write_c_file", "c_ident", "c_digits", "c_string", "validate_path", "validate_range", "to_text",
     "bytes", "bytes_of_text", "bytes_of_list", "byte_buffer",
     "wrapping_add", "wrapping_sub", "wrapping_mul", "wrapping_shl", "read_bytes", "flush", "escape_json", "taint_char",
     "destroy", "html_lit", "url", "host_stdout", "stdout_write",
@@ -1530,6 +1530,11 @@ def _csv_formula_prefix(t):
     return len(t) - i >= 3 and ord(t[i]) == 0xEF and ord(t[i + 1]) == 0xBC and ord(t[i + 2]) in (0x9D, 0x8B, 0x8D, 0xA0)
 def b_escape_csv(t):
     return '"' + ("'" if _csv_formula_prefix(t) else "") + t.replace('"', '""') + '"'
+# CSV records (docs/proposals/SINK-TYPES-CSV-V0.1.md): a number as a field, the fields of a record
+# with ',' between them and CRLF after the last, and none for a record of no fields.
+def b_csv_int(n): return str(n)
+def b_csv_row(*fields): return ",".join(fields) + "\r\n"
+def b_csv_row_of(fields): return ",".join(fields) + "\r\n" if len(fields) > 0 else None
 def b_validate_path(t):
     # each segment names exactly the file it spells on every target: see cap_path_segment_ok
     if not t or len(t) > 4096 or t[0] in ("/", "-"): return None
