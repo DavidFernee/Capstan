@@ -529,7 +529,9 @@ bool lex_op(Lexer lx) {
 // Trojan Source (CVE-2021-42574, CWE-1007): bidirectional controls make code display in a
 // different order from the one it compiles in, and zero-width characters hide text. Neither has
 // any use in Capstan source, so both are rejected everywhere, in comments and strings included.
-// A byte-order mark is allowed only as the first character of a file.
+// A byte-order mark is refused too, at the start of a file as anywhere else: Capstan source is
+// UTF-8 without one (this comment and docs/SPEC.md used to say that a leading one was allowed,
+// while the lexer refused it as three unexpected characters).
 string invisible_name(Tainted src, int i) {
     int n = src.len();
     if (i + 1 < n && src.at(i) == 0xD8 && src.at(i + 1) == 0x9C) { return "U+061C ARABIC LETTER MARK"; }
@@ -543,6 +545,7 @@ string invisible_name(Tainted src, int i) {
     if (b0 == 0xE2 && b1 == 0x80 && b2 >= 0x8B && b2 <= 0x8D) { return "a zero-width character (U+200B to U+200D)"; }
     if (b0 == 0xE2 && b1 == 0x81 && b2 == 0xA0) { return "a word joiner (U+2060)"; }
     if (b0 == 0xEF && b1 == 0xBB && b2 == 0xBF && i > 0) { return "a byte-order mark after the start of the file (U+FEFF)"; }
+    if (b0 == 0xEF && b1 == 0xBB && b2 == 0xBF) { return "a byte-order mark at the start of the file (U+FEFF)"; }
     return "";
 }
 
@@ -566,6 +569,12 @@ void check_invisible(Lexer lx) {
 export List<Token> lex_bounded(Ctx ctx, Tainted src, int file, CompileBudget budget) {
     Lexer lx = new Lexer{src: src, pos: 0, end: src.len(), line: 1, line_start: 0, tok_start: 0, file: file, ctx: ctx, budget: budget, toks: new List<Token>()};
     check_invisible(lx);
+    // A leading byte-order mark has just been reported, once; its three bytes are not also
+    // reported as unexpected characters.
+    if (lx.end >= 3 && src.at(0) == 0xEF && src.at(1) == 0xBB && src.at(2) == 0xBF) {
+        lx.pos = 3;
+        lx.line_start = 3;
+    }
     lex_run(lx);
     lx.tok_start = lx.pos;
     lx.toks.push(new Token{k: T_EOF, s: "", n: 0, line: lx.line, col: lx.pos - lx.line_start + 1, file: file});

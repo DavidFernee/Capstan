@@ -45,3 +45,7 @@
 - **Character literals: a quote and a line feed are written as escapes.** The compiler accepted
   `'''` as 39 (stage 0 refused it) and a literal holding a raw line feed as 10, after which
   the lines of later diagnostics were one short. Both are errors in the compiler and stage 0.
+- **A byte-order mark at the start of a file is refused, as documented now.** `docs/SPEC.md`
+  and a comment in the lexer said a leading mark was allowed; the compiler refused it with three
+  "unexpected character" errors. It still refuses it, with one `error[CWE-1007]` that says what
+  it is, and the documentation says so.

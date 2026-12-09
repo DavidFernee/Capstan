@@ -4,8 +4,9 @@
 
 - Comments: `// line` and `/* block */`.
 - Bidirectional text controls (U+202A–U+202E, U+2066–U+2069, U+200E, U+200F, U+061C), zero-width
-  characters (U+200B–U+200D, U+2060) and a byte-order mark after the first character are errors
-  anywhere in a source file, comments and strings included (CWE-1007, Trojan Source).
+  characters (U+200B–U+200D, U+2060) and a byte-order mark (U+FEFF) are errors anywhere in a
+  source file, comments and strings included (CWE-1007, Trojan Source). That includes a
+  byte-order mark at the very start of a file: Capstan source is UTF-8 without one.
 - Identifiers: `[A-Za-z_][A-Za-z0-9_]*`.
 - Integer literals: decimal, must fit in a signed 64-bit integer (otherwise a compile error);
   or hexadecimal, `0x` followed by up to 16 significant hex digits, which use all 64 bits as in
