@@ -11,7 +11,7 @@ itself, and this file can be thrown away.
 
 Usage:  python3 capstan0.py out.py file1.cap [file2.cap ...]
 """
-import os, sys, stat, codecs
+import os, sys, stat, codecs, hashlib, re
 
 MAX_SOURCE_BYTES = 16 * 1024 * 1024
 MAX_IMPORT_FILES = 256
@@ -1586,18 +1586,38 @@ def _uses_try(t):
     return False
 
 
+SEACHEST_FILES = set()  # the loaded files that are part of Seachest (_seachest_member)
+_SEACHEST_PINS = None
+
+
+def _seachest_pins():
+    """Seachest's pinned SHA-256 for each of its file names, read from the compiler's own table
+    (compiler/seachest_embed.cap, seachest_pinned_sha256) beside this bootstrap."""
+    global _SEACHEST_PINS
+    if _SEACHEST_PINS is None:
+        table = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                             "compiler", "seachest_embed.cap")
+        try:
+            with open(table, encoding="latin-1") as f:
+                text = f.read()
+        except OSError:
+            text = ""
+        body = text.split("export string seachest_pinned_sha256(string name) {", 1)[-1].split("\n}", 1)[0] if text else ""
+        _SEACHEST_PINS = dict(re.findall(r'if \(name == "([a-z0-9_]+\.cap)"\) \{ return "([0-9a-f]{64})"; \}', body))
+    return _SEACHEST_PINS
+
+
+def _seachest_member(given, src):
+    """compiler/seachest_pin.cap's seachest_member(): a file is part of Seachest when its text is
+    exactly the text pinned for its name (the base name of the path it was given by), never
+    because of the directory it is in or how its path is spelt."""
+    pin = _seachest_pins().get(os.path.basename(given))
+    return pin is not None and hashlib.sha256(src.encode("latin-1")).hexdigest() == pin
+
+
 def _in_seachest(path):
-    """compiler/checker.cap's path_in_seachest(): Seachest's functions are visible everywhere."""
-    parts = []
-    for seg in path.split("/"):
-        if seg == "." or seg == "":
-            continue
-        if seg == ".." and parts and parts[-1] != "..":
-            parts.pop()
-        else:
-            parts.append(seg)
-    norm = "/".join(parts)
-    return norm.startswith("lib/seachest/") or "/lib/seachest/" in "/" + norm
+    """compiler/checker.cap's file_in_seachest(): Seachest's functions are visible everywhere."""
+    return path in SEACHEST_FILES
 
 
 class Gen:
@@ -2045,7 +2065,8 @@ def main():
     decls, queue, loaded = [], list(argv[1:]), set()
     budget = {"source_bytes": 0, "tokens": 0, "ast_nodes": 0}
     while queue:
-        path = os.path.realpath(queue.pop(0))
+        given = queue.pop(0)
+        path = os.path.realpath(given)
         if path in loaded:
             continue
         if len(loaded) >= MAX_IMPORT_FILES:
@@ -2057,6 +2078,8 @@ def main():
         file_limit = min(MAX_SOURCE_BYTES, remaining)
         src = _read_source_bounded(path, file_limit)
         budget["source_bytes"] += len(src)
+        if _seachest_member(given, src):
+            SEACHEST_FILES.add(path)
         try:
             parsed = Parser(lex(src, path, budget)).program()
         except RecursionError:

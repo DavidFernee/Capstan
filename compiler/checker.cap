@@ -30,6 +30,15 @@ export struct Checker {
     string fn_name;             // the function being checked; "" in tests and policies
     List<Node> held;            // K1.2: paths whose lock is held (enclosing locking blocks)
     Map<Node> fn_names;         // every function and policy as declared, generic ones included
+    List<bool> seachest_files;  // per file of ctx.files: part of Seachest (seachest_member, set by the loader)
+}
+
+// True when file (an index into ctx.files) is part of Seachest, Capstan's cryptographic module.
+// The loader decides it from the module's pinned identity (compiler/seachest_pin.cap,
+// seachest_member: the file's text is the text pinned for its name), never from its path, and
+// stores it in seachest_files; a checker no loader told is Seachest-free.
+export bool file_in_seachest(Checker c, int file) {
+    return file >= 0 && file < c.seachest_files.len() && c.seachest_files[file];
 }
 
 export Type ty_of(Node n) {
@@ -116,16 +125,16 @@ export void declare(Checker c, Node at, string name, Type t) {
         // be called here by its name, so a local with that name is the only thing the name can
         // call (decl.import: another file's private names are invisible, and locals may use them).
         if (let pd = c.policies.get(name)) {
-            if (visible_from(c.ctx, pd, at.file)) { held = "a policy"; }
+            if (visible_from(c.seachest_files, pd, at.file)) { held = "a policy"; }
         }
         // c.fns holds the functions after instantiation, where a generic function is known
         // only by its instances' names; fn_names holds every name as declared, so a variable
         // cannot take the name of a generic function either (`esc(1)` with esc<T> declared
         // called a parameter called esc).
         if (let fd = c.fn_names.get(name)) {
-            if (visible_from(c.ctx, fd, at.file)) { held = "a function"; }
+            if (visible_from(c.seachest_files, fd, at.file)) { held = "a function"; }
         } else if (let fi = c.fns.get(name)) {
-            if (visible_from(c.ctx, fi, at.file)) { held = "a function"; }
+            if (visible_from(c.seachest_files, fi, at.file)) { held = "a function"; }
         }
         List<string> bi = builtin_names();
         for (int b = 0; b < bi.len(); b += 1) {
@@ -2145,11 +2154,11 @@ bool const_text(Checker c, Node e, int depth) {
 //   (seachest_internals_granted). So a program can reach the module only through api.cap,
 //   where the self-tests, the error state and the key handles are enforced. The hash and
 //   password builtins reach builtins.cap through code generation, not through a call the
-//   program wrote. Paths are normalised (".." and "." resolved) before they are matched.
-//   Code in a lib/seachest/ directory is part of the module only if its text is Seachest's
-//   own: the compiler refuses a lib/seachest/ file whose SHA-256 is not the one pinned for
-//   its name (compiler/seachest_pin.cap, seachest_copy_differs), so a modified or extra file cannot
-//   join the module. The module's validated boundary is its build (the pinned files of
+//   program wrote. Which files are Seachest is decided by the loader from the module's
+//   pinned identity, never from a file's path (file_in_seachest; compiler/seachest_pin.cap,
+//   seachest_member): a file is part of the module only if its text is the text pinned for its
+//   name, so a modified or extra file cannot join the module however its path is spelt, and the
+//   loader refuses one that takes Seachest's place or that Seachest would run (CWE-494). The module's validated boundary is its build (the pinned files of
 //   lib/seachest/) and its integrity test.
 void check_module_access(Checker c, Node use, Node decl, string what) {
     string kind = "function";
@@ -2159,21 +2168,21 @@ void check_module_access(Checker c, Node use, Node decl, string what) {
         error_at(c.ctx, use, "CAP-PRIVATE", what + " is private to " + c.ctx.files[decl.file]);
         return;
     }
-    string dp = c.ctx.files[decl.file];
-    if (decl.k == N_FN && seachest_test_service(dp, decl.s)) {
+    if (decl.k == N_FN && seachest_test_service(c, decl.file, decl.s)) {
         // Seachest's test services exist for its own tests: seachest_open_for_failure_test
         // corrupts self-tests on purpose and can put the whole process in the error state, and
         // the *_for_test indicators report what a build of the validated module would. Only a
         // build that passes --seachest-tests may call them, from its tests (CWE-489, debug code
         // in production). The rule follows the declaration (its file and name), not a message.
         string tp = c.ctx.files[use.file];
-        if (!path_in_seachest(tp) && !seachest_internals_granted(c, tp)) {
+        if (!file_in_seachest(c, use.file) && !seachest_internals_granted(c, tp)) {
             error_at(c.ctx, use, "CWE-489", decl.s + "() is for Seachest's own tests; build them with --seachest-tests");
         }
     }
-    if (path_in_seachest(dp) && dp.slice(dir_end(dp), dp.len()) != "api.cap") {
+    string dp = c.ctx.files[decl.file];
+    if (file_in_seachest(c, decl.file) && dp.slice(dir_end(dp), dp.len()) != "api.cap") {
         string up = c.ctx.files[use.file];
-        if (!path_in_seachest(up) && !seachest_internals_granted(c, up)) {
+        if (!file_in_seachest(c, use.file) && !seachest_internals_granted(c, up)) {
             error_at(c.ctx, use, "CWE-284", what + " is internal to Seachest, Capstan's cryptographic module; use the services in lib/seachest/api.cap");
         }
     }
@@ -2183,8 +2192,10 @@ void check_module_access(Checker c, Node use, Node decl, string what) {
 // (seachest_open_for_failure_test, seachest_approved_for_test,
 // seachest_builtins_approved_for_test). Not seachest_self_test or
 // seachest_open_known_answer_test, which are services of the module.
-bool seachest_test_service(string path, string name) {
-    if (!path_in_seachest(path) || path.slice(dir_end(path), path.len()) != "api.cap") { return false; }
+bool seachest_test_service(Checker c, int file, string name) {
+    if (!file_in_seachest(c, file)) { return false; }
+    string path = c.ctx.files[file];
+    if (path.slice(dir_end(path), path.len()) != "api.cap") { return false; }
     if (name.len() < 14 || name.slice(0, 9) != "seachest_" || name.slice(name.len() - 4, name.len()) != "test") { return false; }
     for (int i = 9; i + 5 <= name.len(); i += 1) {
         if (name.slice(i, i + 5) == "_for_") { return true; }
@@ -2244,8 +2255,10 @@ export string normal_path(string path) {
     return join(segs, "/");
 }
 
-// True for a source file in Seachest's directory, lib/seachest/ (the path as given on the
-// command line or reached by import).
+// True for a source file whose path, as given on the command line or reached by import, lies
+// in a directory lib/seachest/. Grants nothing: only the loader's refusal of a file that takes
+// Seachest's place uses it (compiler/seachest_pin.cap, seachest_copy_differs); membership of
+// the module is file_in_seachest.
 export bool path_in_seachest(string path) {
     return path_in_dir(path, "lib/seachest/");
 }
@@ -3017,7 +3030,7 @@ Type check_call(Checker c, Node e) {
         // the SP 800-90B health tests and the module's error state.
         want_args(c, e, 0, 1, f);
         if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "os_random_bytes() count"); }
-        if (!path_in_seachest(c.ctx.files[e.file])) {
+        if (!file_in_seachest(c, e.file)) {
             error_at(c.ctx, e, "CWE-330", "os_random_bytes() is reserved for Seachest; draw random bytes with seachest_random() from lib/seachest/api.cap");
         }
         return mk_wrap(TY_LIST, mk_type(TY_INT));
@@ -3028,7 +3041,7 @@ Type check_call(Checker c, Node e) {
         // empty in a build without a sealed block (the C backend). Only Seachest may call
         // them.
         want_args(c, e, 0, 0, f);
-        if (!path_in_seachest(c.ctx.files[e.file])) {
+        if (!file_in_seachest(c, e.file)) {
             error_at(c.ctx, e, "CWE-284", f + "() is internal to Seachest");
         }
         return mk_wrap(TY_LIST, mk_type(TY_INT));
@@ -3043,7 +3056,7 @@ Type check_call(Checker c, Node e) {
         // a fine-grained timer by where it puts a file.
         want_args(c, e, 0, 0, f);
         string at = c.ctx.files[e.file];
-        bool source = path_in_seachest(at) && seachest_rel(at) == "jitter.cap";
+        bool source = file_in_seachest(c, e.file) && at.slice(dir_end(at), at.len()) == "jitter.cap";
         if (!source && !(c.ctx.seachest_tests && path_in_dir(at, "tests/seachest/"))) {
             error_at(c.ctx, e, "CWE-284", "seachest_clock_ns() is internal to Seachest");
         }
@@ -3060,7 +3073,7 @@ Type check_call(Checker c, Node e) {
         want_args(c, e, 0, 1, f);
         if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "seachest_jitter_steps() steps"); }
         string at = c.ctx.files[e.file];
-        bool source = path_in_seachest(at) && seachest_rel(at) == "jitter.cap";
+        bool source = file_in_seachest(c, e.file) && at.slice(dir_end(at), at.len()) == "jitter.cap";
         if (!source && !(c.ctx.seachest_tests && path_in_dir(at, "tests/seachest/"))) {
             error_at(c.ctx, e, "CWE-284", "seachest_jitter_steps() is internal to Seachest");
         }
@@ -3073,7 +3086,7 @@ Type check_call(Checker c, Node e) {
         // its results as approved. The flag is known now, so the call becomes the constant:
         // every backend sees a plain true or false. Only Seachest may call it.
         want_args(c, e, 0, 0, f);
-        if (!path_in_seachest(c.ctx.files[e.file])) {
+        if (!file_in_seachest(c, e.file)) {
             error_at(c.ctx, e, "CWE-284", "seachest_test_build() is internal to Seachest");
         }
         e.k = N_BOOL;
@@ -3089,7 +3102,7 @@ Type check_call(Checker c, Node e) {
         // call it.
         want_args(c, e, 0, 1, f);
         if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "seachest_process_flags() bits"); }
-        if (!path_in_seachest(c.ctx.files[e.file])) {
+        if (!file_in_seachest(c, e.file)) {
             error_at(c.ctx, e, "CWE-284", "seachest_process_flags() is internal to Seachest");
         }
         return mk_type(TY_INT);
@@ -3103,7 +3116,7 @@ Type check_call(Checker c, Node e) {
             expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_STR), "seachest_fail_closed() reason");
             expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), "seachest_fail_closed() CWE");
         }
-        if (!path_in_seachest(c.ctx.files[e.file])) {
+        if (!file_in_seachest(c, e.file)) {
             error_at(c.ctx, e, "CWE-284", "seachest_fail_closed() is internal to Seachest");
         }
         return mk_type(TY_VOID);
@@ -3584,7 +3597,7 @@ export Checker new_checker(Ctx ctx) {
         scopes: new List<Map<Type>>(), depth: 0, ret: mk_type(TY_VOID), loops: 0,
         in_test: false, in_policy: false, denials: new Map<int>(), asserts: 0,
         used: new List<Map<int>>(), decl_at: new List<Map<Node>>(), enums: new Map<Node>(), privileged: false, next_binding_id: 1, fn_name: "",
-        held: new List<Node>(), fn_names: new Map<Node>()
+        held: new List<Node>(), fn_names: new Map<Node>(), seachest_files: new List<bool>()
     };
 }
 
@@ -3773,15 +3786,15 @@ bool is_exported(Node d) {
     return d.binding_id == EXPORTED;
 }
 
-bool visible_from(Ctx ctx, Node decl, int use_file) {
+bool visible_from(List<bool> seachest, Node decl, int use_file) {
     if (decl.file < 0 || use_file < 0 || decl.file == use_file || is_exported(decl)) { return true; }
-    if (decl.file < ctx.files.len() && path_in_seachest(ctx.files[decl.file])) { return true; }
+    if (decl.file < seachest.len() && seachest[decl.file]) { return true; }
     return false;
 }
 
-void need_visible(Ctx ctx, Map<Node> named, string name, Node at, string kind) {
+void need_visible(Ctx ctx, VisScope sc, Map<Node> named, string name, Node at, string kind) {
     if (let d = named.get(name)) {
-        if (!visible_from(ctx, d, at.file)) {
+        if (!visible_from(sc.seachest, d, at.file)) {
             error_at(ctx, at, "CAP-PRIVATE", kind + " '" + name + "' is private to " + ctx.files[d.file] + "; mark its declaration `export` to use it from another file");
         }
     }
@@ -3810,6 +3823,7 @@ struct VisScope {
     List<string> actual;
     List<string> tparams;
     Map<string> renamed;
+    List<bool> seachest;    // Checker.seachest_files
 }
 
 int vis_find(VisScope sc, string name) {
@@ -3831,7 +3845,7 @@ string vis_declare(Ctx ctx, Map<Node> named, VisScope sc, Node at, string name, 
     string actual = name;
     if (name != "self") {
         if (let d = named.get(name)) {
-            if (d.k == N_CONST && !visible_from(ctx, d, at.file)) {
+            if (d.k == N_CONST && !visible_from(sc.seachest, d, at.file)) {
                 actual = name + "$local";
                 sc.renamed.set(actual, name);
             }
@@ -3868,15 +3882,15 @@ void vis_leave(VisScope sc, int mark) {
 // (function types and their dispatchers, impl methods, placeholders) and belong to no file.
 bool private_elsewhere(Checker c, Node use, Node decl, string kind) {
     if (decl.s.len() > 0 && decl.s.at(0) == '$') { return false; }
-    if (decl.file < 0 || decl.file >= c.ctx.files.len() || visible_from(c.ctx, decl, use.file)) { return false; }
+    if (decl.file < 0 || decl.file >= c.ctx.files.len() || visible_from(c.seachest_files, decl, use.file)) { return false; }
     error_at(c.ctx, use, "CAP-PRIVATE", kind + " '" + decl.s + "' is private to " + c.ctx.files[decl.file] + "; mark its declaration `export` to use it from another file");
     return true;
 }
 
 void vis_type(Ctx ctx, Map<Node> named, VisScope sc, Type t, Node at, int depth) {
     if (depth > 64) { return; }
-    if ((t.k == TY_STRUCT || t.k == TY_ENUM) && !vis_tparam(sc, t.name)) { need_visible(ctx, named, t.name, at, "type"); }
-    if (t.k == TY_GRANT) { need_visible(ctx, named, t.name, at, "policy"); }
+    if ((t.k == TY_STRUCT || t.k == TY_ENUM) && !vis_tparam(sc, t.name)) { need_visible(ctx, sc, named, t.name, at, "type"); }
+    if (t.k == TY_GRANT) { need_visible(ctx, sc, named, t.name, at, "policy"); }
     for (int i = 0; i < t.args.len(); i += 1) { vis_type(ctx, named, sc, t.args[i], at, depth + 1); }
 }
 
@@ -3890,7 +3904,7 @@ void vis_node(Ctx ctx, Map<Node> named, VisScope sc, Node n, int depth) {
     int mark = sc.names.len();
     if (n.k == N_FN || n.k == N_POLICY || n.k == N_ACCESS || n.k == N_CLOSURE) {
         // parameters, then the body (an interface's signature has none)
-        if (n.k == N_FN && n.s2 != "") { need_visible(ctx, named, n.s2, n, "policy"); }
+        if (n.k == N_FN && n.s2 != "") { need_visible(ctx, sc, named, n.s2, n, "policy"); }
         for (int p = 0; p < n.n && p < n.kids.len(); p += 1) {
             if (n.kids[p].k == N_PARAM) { n.kids[p].s = vis_declare_typed(ctx, named, sc, n.kids[p]); }
         }
@@ -3930,22 +3944,22 @@ void vis_node(Ctx ctx, Map<Node> named, VisScope sc, Node n, int depth) {
         // that name; any other call is (check_module_access() asks again once calls are resolved).
         int callee = vis_find(sc, n.s);
         if (callee >= 0 && sc.kinds[callee] == VIS_CALLABLE) { n.s = sc.actual[callee]; }
-        else { need_visible(ctx, named, n.s, n, "function"); }
+        else { need_visible(ctx, sc, named, n.s, n, "function"); }
     }
-    if (n.k == N_NEW && !vis_tparam(sc, n.s)) { need_visible(ctx, named, n.s, n, "struct"); }
-    if (n.k == N_AUTHORIZE || n.k == N_ASSERT_DENIED || n.k == N_ASSERT_GRANTED) { need_visible(ctx, named, n.s, n, "policy"); }
+    if (n.k == N_NEW && !vis_tparam(sc, n.s)) { need_visible(ctx, sc, named, n.s, n, "struct"); }
+    if (n.k == N_AUTHORIZE || n.k == N_ASSERT_DENIED || n.k == N_ASSERT_GRANTED) { need_visible(ctx, sc, named, n.s, n, "policy"); }
     if (n.k == N_VAR) {
         int local = vis_find(sc, n.s);
         if (local >= 0) {
             n.s = sc.actual[local];
         } else if (let d = named.get(n.s)) {
-            if (d.k == N_CONST) { need_visible(ctx, named, n.s, n, "constant"); }
-            if (d.k == N_ENUM) { need_visible(ctx, named, n.s, n, "enum"); }
+            if (d.k == N_CONST) { need_visible(ctx, sc, named, n.s, n, "constant"); }
+            if (d.k == N_ENUM) { need_visible(ctx, sc, named, n.s, n, "enum"); }
         }
     }
-    if (n.k == N_IMPL) { need_visible(ctx, named, n.s, n, "interface"); }
+    if (n.k == N_IMPL) { need_visible(ctx, sc, named, n.s, n, "interface"); }
     if (n.k == N_ROUTE) {
-        for (int r = 0; r < n.kids.len(); r += 1) { need_visible(ctx, named, n.kids[r].s, n.kids[r], "route target"); }
+        for (int r = 0; r < n.kids.len(); r += 1) { need_visible(ctx, sc, named, n.kids[r].s, n.kids[r], "route target"); }
         return;
     }
     vis_kids(ctx, named, sc, n, 0, depth);
@@ -3961,17 +3975,17 @@ void vis_node(Ctx ctx, Map<Node> named, VisScope sc, Node n, int depth) {
 // its interface arguments name a private type). A type is looked through: `List<Vault>`,
 // `Vault?`, `Map<Vault>`, `Box<Vault>` and `fn(Vault) -> int` all name Vault. A type parameter
 // named like a private type is the parameter, not that type.
-bool vis_private_here(Ctx ctx, Map<Node> named, int file, string name) {
+bool vis_private_here(Ctx ctx, VisScope sc, Map<Node> named, int file, string name) {
     if (let d = named.get(name)) {
         return d.file == file && !is_exported(d) && (d.k == N_STRUCT || d.k == N_ENUM || d.k == N_INTERFACE)
-            && !(d.file < ctx.files.len() && path_in_seachest(ctx.files[d.file]));
+            && !(d.file < sc.seachest.len() && sc.seachest[d.file]);
     }
     return false;
 }
 
 bool vis_names_private(Ctx ctx, Map<Node> named, VisScope sc, int file, Type t, int depth) {
     if (depth > 64) { return false; }
-    if ((t.k == TY_STRUCT || t.k == TY_ENUM) && !vis_tparam(sc, t.name) && vis_private_here(ctx, named, file, t.name)) { return true; }
+    if ((t.k == TY_STRUCT || t.k == TY_ENUM) && !vis_tparam(sc, t.name) && vis_private_here(ctx, sc, named, file, t.name)) { return true; }
     for (int i = 0; i < t.args.len(); i += 1) {
         if (vis_names_private(ctx, named, sc, file, t.args[i], depth + 1)) { return true; }
     }
@@ -3980,7 +3994,7 @@ bool vis_names_private(Ctx ctx, Map<Node> named, VisScope sc, int file, Type t, 
 
 void vis_exposed_type(Ctx ctx, Map<Node> named, VisScope sc, Node owner, string shown, Type t, Node at, int depth) {
     if (depth > 64) { return; }
-    if ((t.k == TY_STRUCT || t.k == TY_ENUM) && !vis_tparam(sc, t.name) && vis_private_here(ctx, named, owner.file, t.name)) {
+    if ((t.k == TY_STRUCT || t.k == TY_ENUM) && !vis_tparam(sc, t.name) && vis_private_here(ctx, sc, named, owner.file, t.name)) {
         error_at(ctx, at, "CAP-PRIVATE", "exported '" + shown + "' exposes the private type '" + t.name + "'; export it too, or keep '" + shown + "' private");
     }
     for (int i = 0; i < t.args.len(); i += 1) { vis_exposed_type(ctx, named, sc, owner, shown, t.args[i], at, depth + 1); }
@@ -4214,7 +4228,7 @@ void check_reserved_value_names(Ctx ctx, List<Node> decls) {
 
 // Returns how many of its errors are exposure errors (an exported declaration naming a private
 // type): the program is otherwise well formed, so check_program() goes on to check its uses too.
-int check_visibility(Ctx ctx, List<Node> decls, Map<string> renamed) {
+int check_visibility(Ctx ctx, List<bool> seachest, List<Node> decls, Map<string> renamed) {
     Map<Node> named = new Map<Node>();
     for (int i = 0; i < decls.len(); i += 1) {
         Node d = decls[i];
@@ -4223,7 +4237,7 @@ int check_visibility(Ctx ctx, List<Node> decls, Map<string> renamed) {
     }
     int exposures = 0;
     for (int j = 0; j < decls.len(); j += 1) {
-        VisScope sc = new VisScope{names: new List<string>(), kinds: new List<int>(), actual: new List<string>(), tparams: new List<string>(), renamed: renamed};
+        VisScope sc = new VisScope{names: new List<string>(), kinds: new List<int>(), actual: new List<string>(), tparams: new List<string>(), renamed: renamed, seachest: seachest};
         for (int t = 0; t < decls[j].kids.len(); t += 1) {
             if (decls[j].kids[t].k == N_TYPEARG && decls[j].kids[t].s != "") { sc.tparams.push(decls[j].kids[t].s); }
         }
@@ -6227,8 +6241,8 @@ export int const_literal_value(Node d) {
 }
 
 // True for a constant of Seachest, which is initialised before the program's constants.
-export bool const_in_seachest(Ctx ctx, Node d) {
-    return d.file >= 0 && d.file < ctx.files.len() && path_in_seachest(ctx.files[d.file]);
+export bool const_in_seachest(Checker c, Node d) {
+    return file_in_seachest(c, d.file);
 }
 
 // The function, policy or closure that evaluating n runs, or "" if n runs none of the program's.
@@ -6298,7 +6312,7 @@ void check_const_order(Checker c, List<Node> decls) {
         Node d = decls[i];
         if (d.k == N_CONST && !const_is_literal(d)) {
             int r = i;
-            if (!const_in_seachest(c.ctx, d)) { r = i + decls.len(); }
+            if (!const_in_seachest(c, d)) { r = i + decls.len(); }
             o.rank.set(d.s, r);
             ranked += 1;
         }
@@ -6396,7 +6410,7 @@ export void check_program(Checker c, List<Node> decls, bool need_main) {
     // later passes can read, so they run and report every use of the exposed type from another
     // file as well (private_elsewhere()); after any other error here, nothing more is checked.
     Map<string> renamed = new Map<string>();
-    int exposures = check_visibility(c.ctx, decls, renamed);
+    int exposures = check_visibility(c.ctx, c.seachest_files, decls, renamed);
     if (error_count(c.ctx) > exposures) { return; }
     MonoResult mr = monomorphise(c.ctx, decls);
     if (error_count(c.ctx) == exposures) { check_concrete(c, decls, need_main); }
