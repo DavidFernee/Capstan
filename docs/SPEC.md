@@ -74,9 +74,18 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
     `main`; a method of a struct (`Struct__method`), wherever it is written, so a method cannot
     be added to or replaced in another file's struct by declaring a function of that name; and
     the names of the compiler's own runtime files (Seachest and the native runtime).
-  - A private name may not hide a shared one (`error[CAP-SHADOW]`, "a private name may not hide
-    an exported one"). An export is visible in every file of a program, so a private declaration
-    with its name is refused in whichever file it is, the importing or the imported one.
+  - A private name may not hide a shared one (`error[CAP-SHADOW]`: "a private name may not hide
+    an exported one", "... a method's name"). An export is visible in every file of a program,
+    so a private declaration with its name is refused in whichever file it is, the importing or
+    the imported one. A method's name is shared whether or not its struct is exported: beside
+    another file's private `struct Vault { int open() ... }`, no file may declare a function
+    `Vault__open`. (Two files that each have a private `Vault` with `open` are fine: each
+    method belongs to its own struct.)
+  - A private declaration never changes what a name means in another file. In particular a
+    builtin's name that a file does not declare is the builtin there, also when another file
+    has a private `run` (the one builtin name a function may take) or a private interface of
+    that name.
+  - `lock_order` and `access` name structs the file can see, like every other reference.
   A second declaration that breaks these rules is an error ("declared more than once", with the
   reason). So in any one file a name means one declaration, and a call can never be checked
   against one declaration and run another.
@@ -92,13 +101,21 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   the same name (so every rule about a local and a top-level name of one spelling still
   applies); a method of such a struct is `Struct$<digits>__method`. From there on every check
   and both backends see names that are unique, as before. The spelling is a generated name (see
-  "Generated names cannot be written"): no program can write it, the digits have a fixed length,
-  and no other generated name has a digit after `$` except `Html$0Flow`, where a letter follows.
+  "Generated names cannot be written"): no program can write it, and `$` followed by exactly 24
+  digits is always a module's identity. The other generated names with a digit after `$` are
+  `Html$0Flow`, where a letter follows the `0`, and the numbers of closures (`Closure$7`,
+  `$closure$7`), counters of at most 19 digits. The identity follows a written name and has a
+  fixed length, so a spelling reads back one way: name, identity, then anything after
+  (`$int` of an instance, `__method`).
   Two files with one identity are refused, whether two paths have the same hash or one file was
   loaded under two spellings of its path; the hash is never assumed to be free of collisions.
   A private name declared in one file only keeps its spelling. Diagnostics always show names as
-  written. Stage 0 keeps the same names apart with the same identity (of the resolved path),
-  spelled `0<digits>name` in the Python it writes.
+  written; where one message names two declarations spelled alike, each is followed by its
+  file (`expected Vault (lib/a.cap), found Vault (main.cap)`). A type nested more than 64 levels
+  deep is refused (`error[CWE-674]`) rather than left unchecked. Stage 0 keeps the same names apart with the same identity (of the resolved path),
+  spelled `0<digits>name` in the Python it writes. Stage 0 knows no types: where a struct has a
+  method and an impl gives it another of the same name, it refuses the program rather than
+  choose (the compiler calls the struct's own for `x.m()` and the impl's through a bound).
 - `sensitive struct Record { ... }`: fields of a sensitive struct can only be read or changed
   in protected functions, policies and tests, so every path to the data needs a grant (CWE-862).
   Values can be created and passed around anywhere.

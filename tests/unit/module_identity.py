@@ -7,7 +7,9 @@ A module's identity is a hash of its normalised path. Checked here:
 - two modules whose path hashes collide are refused, by the compiler and by stage 0 (the pair of
   file names in tests/unit/module_identity/ is a real 64-bit FNV-1a collision);
 - one file loaded under two spellings of its path is refused;
-- a path is normalised before it is hashed.
+- a path is normalised before it is hashed;
+- stage 0's Python names: a policy, an impl method and stage 0's own helpers can never be spelled
+  like a function, and a program it cannot dispatch correctly is refused.
 
 Usage: module_identity.py <capstanc> <work dir>
 """
@@ -75,6 +77,9 @@ except SystemExit as stop:
 code, out = run(["check", "two.cap", "./one.cap"])
 if code != 1 or "two spellings of its path" not in out:
     fail("a file loaded under two spellings was not refused (exit %d): %s" % (code, out[:400]))
+if "declared more than once" in out or out.count("error") != 2:
+    # one diagnostic and the summary line: the duplicated file's names are not reported one by one
+    fail("a file loaded under two spellings is reported with other errors: %s" % out[:600])
 
 # The emitted names: one per module, each with the tag stage 0 computes for that module's path.
 c_file = os.path.join(work, "two.c")
@@ -111,4 +116,63 @@ r = subprocess.run([sys.executable, "-I", py_file], capture_output=True, text=Tr
 if r.stdout.strip() != "1110":
     fail("stage 0's program printed %r, expected 1110" % r.stdout)
 
-print("module identity: tags agree between the compiler and stage 0; a real hash collision and a file under two spellings are refused")
+
+
+def stage0_run(source):
+    """Translate with stage 0 and run: (translator's exit status, its messages, program output)."""
+    out_py = os.path.join(work, os.path.basename(source) + ".py")
+    t = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "bootstrap", "capstan0.py"), out_py, source],
+                       capture_output=True, text=True, timeout=120)
+    if t.returncode != 0:
+        return t.returncode, t.stdout + t.stderr, ""
+    r = subprocess.run([sys.executable, "-I", out_py], capture_output=True, text=True, timeout=120)
+    return 0, "", r.stdout
+
+
+# Stage 0 gives each kind of declaration its own Python prefix: a policy May and a function
+# pol_May are two names, and `authorize May` asks the policy (review rv8, finding 1).
+policy_test = os.path.join(ROOT, "tests", "accept", "module_private_policy_names.cap")
+code, messages, printed = stage0_run(policy_test)
+with open(policy_test[:-4] + ".out") as fh:
+    want_printed = fh.read()
+if code != 0 or printed != want_printed:
+    fail("stage 0 on module_private_policy_names.cap printed %r (exit %d %s), expected %r" % (printed, code, messages[:200], want_printed))
+with open(os.path.join(work, "module_private_policy_names.cap.py")) as fh:
+    text = fh.read()
+if not re.search(r"^def pol_May\(", text, re.M) or len(re.findall(r"^def fn_0\d{24}pol_May\(", text, re.M)) != 2:
+    fail("stage 0 does not keep the policy May (pol_May) apart from the two functions pol_May (fn_0<tag>pol_May)")
+# No user declaration can be spelled like something stage 0 makes: a function named _try is not
+# the `?` helper.
+try_src = os.path.join(work, "try_name.cap")
+with open(try_src, "w") as fh:
+    fh.write("""enum Result<T, E> { Ok(T value), Err(E error) }
+Result<int, string> half(int v) {
+    if (v % 2 != 0) { return Result.Err("odd"); }
+    return Result.Ok(v / 2);
+}
+int _try(int x) { return x + 1000; }
+Result<int, string> quarter(int v) {
+    int h = half(v)?;
+    return Result.Ok(_try(h));
+}
+int main() {
+    match (quarter(8)) { case Ok(v) { println(int_to_str(v)); } case Err(e) { println(e); } }
+    match (quarter(7)) { case Ok(v) { println(int_to_str(v)); } case Err(e) { println(e); } }
+    return 0;
+}
+""")
+code, messages, printed = stage0_run(try_src)
+if code != 0 or printed != "1004\nodd\n":
+    fail("stage 0 confuses a function named _try with its own helper: %r (exit %d %s)" % (printed, code, messages[:200]))
+
+# A struct's own method and an impl's method of one name: the compiler tells them apart by how
+# the call is written; stage 0 cannot, and refuses the program rather than run the wrong one
+# (finding 2).
+code, out = run(["check", "inherent.cap"])
+if code != 0:
+    fail("inherent.cap is a valid program, but the compiler refused it: %s" % out[:400])
+code, messages, printed = stage0_run(os.path.join(HERE, "inherent.cap"))
+if code == 0 or "both a method of Chest and a method an impl gives it" not in messages:
+    fail("stage 0 did not refuse a method and an impl method of one name (exit %d): %s %s" % (code, messages[:300], printed[:100]))
+
+print("module identity: tags agree between the compiler and stage 0; a real hash collision and a file under two spellings are refused; stage 0 keeps policies, impl methods and its own helpers apart from functions")

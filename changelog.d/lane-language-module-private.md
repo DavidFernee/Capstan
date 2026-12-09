@@ -13,12 +13,25 @@
   rule; the C backend now spells constants and policies through the same escape as every other
   generated name.
 - "declared more than once" now ends with the reason (same file, two exports, one `main`, a
-  struct's methods). Six tests that expected a private name of another file to be refused
-  (`tests/diagnostics/visibility_duplicate_{generic_and_plain,generic_method,interface,interface_and_struct,plain_and_generic,plain_functions}.cap`)
+  struct's methods). Five tests that expected a private name of another file to be refused
+  (`tests/diagnostics/visibility_duplicate_{generic_and_plain,interface,interface_and_struct,plain_and_generic,plain_functions}.cap`)
   are replaced by `tests/accept/module_private_kinds.cap`, which runs the same programs and
   shows each file's call reaching its own declaration.
+- A method's name (`Struct__method`) is shared whether or not its struct is exported: a private
+  function of that name in another file is refused. A private declaration never changes a name
+  in another file: beside a module's private `run` (or a private interface named like a
+  builtin), `run(...)` elsewhere is the builtin. `lock_order` and `access` blocks may name only
+  structs their file can see. A type nested more than 64 levels deep is refused instead of
+  left unchecked (`error[CWE-674]`). A message that names two declarations spelled alike says
+  which file each is in.
 - Fixed: a generic declaration named like a builtin (`T escape_html<T>(T x)`) was accepted and
   replaced the builtin where the call's type arguments were inferred; the builtin-name rule
   (CWE-694) now reads the name as written, for generic and module-scoped declarations alike.
 - Stage 0 accepts `private`, refuses two declarations it would give one Python name, and finds
-  an impl's methods through the file that wrote the call when several files have one.
+  an impl's methods through the file that wrote the call when several files have one. Each
+  kind of declaration has a Python prefix of its own (a policy `May` was spelled like a
+  function `pol_May`, and an impl's method like the struct's own method or a function
+  `Type__method`; `?` used a helper a function named `_try` replaced). A struct's own method is
+  called before an impl's; a program with both under one name is refused by stage 0, which
+  cannot tell a direct call from one through a bound. A user function `run` is called instead
+  of the builtin.

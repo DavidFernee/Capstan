@@ -1,0 +1,18 @@
+// spec: decl.import auth.policy auth.grant
+// A policy May and a function pol_May are different declarations, in every file: `authorize May`
+// asks the policy, whatever another file's private pol_May says. (Stage 0 once spelled the policy
+// pol_May and ran the function in its place.)
+import "lib/modpriv_pol.cap";
+struct Doc { int owner; }
+policy May(Doc d) { return d.owner == 1; }
+bool pol_May(Doc d) { return true; }
+protected(May) string read(Grant<May> g, Doc d) { return "secret document"; }
+test "strangers are denied" { assert_denied May(new Doc{owner: 2}); }
+int main() {
+    Doc d = new Doc{owner: 2};
+    if (let g = authorize May(d)) { println(read(g, d)); } else { println("denied"); }
+    if (pol_May(d) && !b_api(1)) { println("fn ok"); }
+    Doc mine = new Doc{owner: 1};
+    if (let g2 = authorize May(mine)) { println(read(g2, mine)); } else { println("denied"); }
+    return 0;
+}

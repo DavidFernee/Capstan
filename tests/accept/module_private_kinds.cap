@@ -1,16 +1,15 @@
 // spec: decl.import decl.generic decl.interface
 // A private name of another file may be declared here as anything: a function where the other
 // file has a generic function, a generic function where it has a plain one, a struct where it
-// has an interface, a constant where it has a generic struct, a function named like a method of
-// its generic struct, a function where it has a struct, a struct where it has a constant, an
+// has an interface, a constant where it has a generic struct, a function where it has a struct, a struct where it has a constant, an
 // enum where it has a generic enum. Each file's uses mean its own declaration: a call checked
-// against one declaration never runs another.
+// against one declaration never runs another. (A method's name, Struct__method, is the one
+// thing that cannot be taken: tests/diagnostics/visibility_duplicate_generic_method.cap.)
 import "lib/modpriv_kinds.cap";
 int unlock(int x) { println("my unlock"); return x + 1; }
 T plain<T>(T x) { println("my plain"); return x; }
 struct Sealed { int v; }
 const int Tok = 100;
-T Crate__get<T>(T x) { println("my Crate__get"); return x; }
 int Shape(int x) { return x * 2; }
 struct width { int w; }
 enum Slot { Mine }
@@ -19,7 +18,7 @@ int main() {
     width w = new width{w: Shape(5)};
     int n = 0;
     if (Slot.Mine == Slot.Mine) { n = 1; }
-    println(int_to_str(s.v + plain(Tok) + Crate__get(1000) + w.w + n));
+    println(int_to_str(s.v + plain(Tok) + w.w + n));
     println(int_to_str(api(7)));
     return 0;
 }
