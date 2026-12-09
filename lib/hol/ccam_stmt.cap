@@ -182,12 +182,17 @@ List<Thm> ss_none() { return new List<Thm>(); }
 // the facts, rewritten the same way.
 Thm? ss_auto_t(CcamStmt z, List<Thm> eqs, List<Thm> facts, HolTerm goal) {
     List<Thm> all = clo_join(eqs, z.base);
+    return clo_auto(z.k, all, ss_pre(all, facts), goal);
+}
+
+// The facts, rewritten.
+List<Thm> ss_pre(List<Thm> all, List<Thm> facts) {
     List<Thm> fs = new List<Thm>();
     for (int i = 0; i < facts.len(); i += 1) {
         Thm? f = rewrite_rule(all, th_of(facts[i]));
         if (let x = f) { fs.push(x); }
     }
-    return clo_auto(z.k, all, fs, goal);
+    return fs;
 }
 
 Thm? ss_auto(CcamStmt z, List<Thm> eqs, List<Thm> facts, string goal) { return ss_auto_t(z, eqs, facts, sst(z, goal)); }
@@ -236,13 +241,15 @@ List<Thm> ss_rule(CcamStmt z, Thm? rule, List<string> extras, int nh, Thm? fetch
     List<HolTerm> args = vars_of(z.ctx, clo_m());
     for (int i = 0; i < extras.len(); i += 1) { args.push(sst(z, extras[i])); }
     Thm? cur = spec_all_list(rule, args);
+    List<Thm> all = clo_join(E, z.base);
+    List<Thm> fs = ss_pre(all, facts);
     for (int i = 0; i < nh; i += 1) {
         Thm? h = fetch;
         if (i != 3) {
             h = none;
             if (let c = concl_of(cur)) {
                 if (let pa = hol_rator(c)) {
-                    if (let p = hol_rand(pa)) { h = ss_auto_t(z, E, facts, p); }
+                    if (let p = hol_rand(pa)) { h = clo_auto(z.k, all, fs, p); }
                 }
             }
         }
@@ -302,14 +309,16 @@ Thm? ss_use_ih(CcamStmt z, SsEnv v, string t, string kk, string rr, string ss, s
     clo_push(y, sok, what + ": SOK");
     clo_push(y, npair, what + ": not a pair");
     clo_push(y, sat, what + ": SAT");
-    clo_push(y, ss_auto(z, E, facts, parts[3]), parts[3]);
-    clo_push(y, ss_auto(z, E, facts, parts[4]), parts[4]);
-    clo_push(y, ss_auto(z, E, facts, parts[5]), parts[5]);
+    List<Thm> all = clo_join(E, z.base);
+    List<Thm> fs = ss_pre(all, facts);
+    clo_push(y, clo_auto(z.k, all, fs, sst(z, parts[3])), parts[3]);
+    clo_push(y, clo_auto(z.k, all, fs, sst(z, parts[4])), parts[4]);
+    clo_push(y, clo_auto(z.k, all, fs, sst(z, parts[5])), parts[5]);
     clo_push(y, th_of(v.hp[6]), "types");
     clo_push(y, ss_stored(z, ss, st, clo_join(E, xs)), parts[7]);
-    clo_push(y, ss_auto(z, E, facts, parts[8]), parts[8]);
-    clo_push(y, ss_auto(z, E, facts, parts[9]), parts[9]);
-    clo_push(y, ss_auto(z, E, facts, parts[10]), parts[10]);
+    clo_push(y, clo_auto(z.k, all, fs, sst(z, parts[8])), parts[8]);
+    clo_push(y, clo_auto(z.k, all, fs, sst(z, parts[9])), parts[9]);
+    clo_push(y, clo_auto(z.k, all, fs, sst(z, parts[10])), parts[10]);
     if (y.len() == 11) {
         for (int i = 0; i < 11; i += 1) {
             if (!hol_tm_eq(hol_concl(y[i]), sst(z, parts[i]))) { println("ccam_stmt: " + what + ": hypothesis " + int_to_str(i) + " is " + hol_tm_string(hol_concl(y[i])) + ", wanted " + parts[i]); }
@@ -347,13 +356,12 @@ Thm? ss_finish(CcamStmt z, string nstr, string t, List<Thm> E, List<Thm> facts, 
     string S = ss_S(nstr, t, "stz", "sz");
     List<Thm> out = new List<Thm>();
     List<Thm> all = clo_join(E, z.base);
+    List<Thm> fs = ss_pre(all, facts);
     for (int v = 0; v < 3; v += 1) {
         List<string> cp = ss_c_parts(v, nstr, t, "kz", "sz", "stz");
-        println("M finish " + what + " " + int_to_str(v));
         HolTerm ante = sst(z, "FST " + R + " = " + ss_v(v));
         HolTerm goalc = sst(z, clo_conj_str(cp));
         Thm? a2 = eq_mp(rewrite_with(all, ante), hol_assume(ante));
-        println("M ante");
         Thm? res = none;
         if (let ac = concl_of(a2)) {
             if (ss_is(ac, false_tm())) {
@@ -380,7 +388,7 @@ Thm? ss_finish(CcamStmt z, string nstr, string t, List<Thm> E, List<Thm> facts, 
                         if (let _g = st) { } else { st = ss_stored(z, S, "(FST (SND " + R + "))", clo_join(eqs, xs2)); }
                         clo_push(cj, st, what + ": " + cp[j]);
                     } else {
-                        clo_push(cj, ss_auto(z, eqs, facts, cp[j]), what + ": " + cp[j]);
+                        clo_push(cj, clo_auto(z.k, clo_join(eqs, z.base), fs, sst(z, cp[j])), what + ": " + cp[j]);
                     }
                 }
                 res = clo_conj_all(cj, cp.len());
@@ -410,23 +418,14 @@ CcamStmt ccam_stmt_from(CcamCmp q) {
     tdeclare(ctx, "gz", hol_ty_fun(tree, hol_ty_fun(store, outt)));
     tdeclare(ctx, "hz", hol_ty_fun(tree, hol_ty_fun(store, num)));
     CcamStmt z = new CcamStmt{q: q, k: k, ctx: ctx, defs: new List<Thm>(), base: new List<Thm>(), rwx: new List<Thm>(), sn_spec: none, srn_spec: none, sat_spec: none, sok_spec: none, pair_spec: none, sstp_def: none, steps_spec: none, ssim_def: none, ih: none, tree_cases: none, base0: none, leaf: none, case_assign: none, case_return: none, case_seq: none, case_while: none, case_if: none, step: none, all: none, ssim: none};
-    println("M start");
     ss_defs(z, lab, num, boolt, tree, store);
-    println("M ss_defs");
     ss_lemmas(z, lab);
-    println("M ss_lemmas");
     ss_simple(z);
-    println("M ss_simple");
     ss_asg_ret(z);
-    println("M ss_asg_ret");
     ss_seq(z);
-    println("M ss_seq");
     ss_while(z);
-    println("M ss_while");
     ss_if(z);
-    println("M ss_if");
     ss_assemble(z);
-    println("M ss_assemble");
     return z;
 }
 
@@ -448,7 +447,6 @@ void ss_defs(CcamStmt z, HolType lab, HolType num, HolType boolt, HolType tree, 
     // PAIR
     Thm? rec_b = cs_inst_tys(lb, cs_tys(lab, boolt), tr.recursion);
     z.pair_spec = new_spec(ctx, "PAIR", rewrite_rule(new List<Thm>(), spec(sst(z, "\\p1 p2 cz e1z e2z. FST cz = 0"), spec(sst(z, "\\lz. F"), rec_b))));
-    println("M d");
     // SN
     List<string> c = new List<string>();
     c.push("(n1 + SUC 0) + n2");
@@ -459,7 +457,6 @@ void ss_defs(CcamStmt z, HolType lab, HolType num, HolType boolt, HolType tree, 
     c.push("LN e1z + SUC 0");
     Thm? rec_n = cs_inst_tys(lb, cs_tys(lab, num), tr.recursion);
     z.sn_spec = new_spec(ctx, "SN", rewrite_rule(new List<Thm>(), spec(sst(z, "\\n1 n2 cz e1z e2z. " + ss_by_tag(c, "0")), spec(sst(z, "\\lz. 0"), rec_n))));
-    println("M d");
     // SRN
     c = new List<string>();
     c.push("n1 + n2");
@@ -469,7 +466,6 @@ void ss_defs(CcamStmt z, HolType lab, HolType num, HolType boolt, HolType tree, 
     c.push("BN e1z + n2");
     c.push("LN e1z");
     z.srn_spec = new_spec(ctx, "SRN", rewrite_rule(new List<Thm>(), spec(sst(z, "\\n1 n2 cz e1z e2z. " + ss_by_tag(c, "0")), spec(sst(z, "\\lz. 0"), rec_n))));
-    println("M d");
     // SAT
     string ints = "(!qz. (rz <= qz) /\\ (qz < rz + LN e1z) ==> tys qz = SUC 0)";
     string kb = "((kz + BN e1z) + SUC 0)";
@@ -484,7 +480,6 @@ void ss_defs(CcamStmt z, HolType lab, HolType num, HolType boolt, HolType tree, 
     c.push("LAT e1z code kz rz /\\ (" + ints + " /\\ (code (kz + LN e1z) = K_RET (LR e1z rz)))");
     Thm? rec_a = cs_inst_tys(lb, cs_tys(lab, hol_ty_fun(codet, hol_ty_fun(tyst, hol_ty_fun(num, hol_ty_fun(num, boolt))))), tr.recursion);
     z.sat_spec = new_spec(ctx, "SAT", rewrite_rule(new List<Thm>(), spec(sst(z, "\\hb1 hb2 cz e1z e2z code tys kz rz. " + ss_by_tag(c, "F")), spec(sst(z, "\\lz code tys kz rz. T"), rec_a))));
-    println("M d");
     // SOK
     string kids = "(w1 nvz /\\ (w2 nvz /\\ (~(PAIR e1z) /\\ ~(PAIR e2z))))";
     c = new List<string>();
@@ -500,7 +495,6 @@ void ss_defs(CcamStmt z, HolType lab, HolType num, HolType boolt, HolType tree, 
     add_all(z.defs, thms(conjunct1(z.srn_spec), conjunct2(z.srn_spec), conjunct1(z.sat_spec), conjunct2(z.sat_spec)));
     add_all(z.defs, thms(conjunct1(z.sok_spec), conjunct2(z.sok_spec), none, none));
     if (z.defs.len() != 10) { println("ccam_stmt: a definition failed"); }
-    println("M d");
     // STEPS, alongside EXEC
     string tg = "FST (ROOT tz)";
     string ev = "(EVAL (KID1 tz) stz)";
@@ -518,11 +512,9 @@ void ss_defs(CcamStmt z, HolType lab, HolType num, HolType boolt, HolType tree, 
     ctx_add_const(ctx, "SSTP", defined(z.sstp_def));
     Thm? rec = cs_inst_tys(cs_names("A", ""), cs_tys(hol_ty_fun(tree, hol_ty_fun(store, num)), none), cs.sv.it.lt.nm.et.dt.ot.at.nt.recursion);
     z.steps_spec = new_spec(ctx, "STEPS", rewrite_rule(new List<Thm>(), spec(sst(z, "\\hz n. SSTP (EXEC n) hz"), spec(sst(z, "\\tz stz. 0"), rec))));
-    println("M d");
     // the simulation predicate
     z.ssim_def = hol_new_definition("SSIM", sst(z, "\\n. !tz " + ss_vars() + ". " + ss_stmt("n", "tz", "kz", "rz", "sz", "stz")));
     ctx_add_const(ctx, "SSIM", defined(z.ssim_def));
-    println("M d");
     // rewriting: evaluation, the conditional, negation of T and F, runs
     add_all(z.base, k.ev);
     add_all(z.base, thms(taut(sst(z, "(~T) = F")), taut(sst(z, "(~F) = T")), k.m.run_add, k.m.run_0));
@@ -553,16 +545,15 @@ void ss_lemmas(CcamStmt z, HolType lab) {
 
 SsEnv ss_env(CcamStmt z, string nstr, string t, List<Thm> extra) {
     HolTerm H = sst(z, clo_conj_str(ss_hyp_parts(nstr, t, "kz", "rz", "sz", "stz")));
-    println("M H");
     List<Thm> hp = ss_list(hol_assume(H), 11, "a hypothesis");
-    List<Thm> E = clo_join(z.defs, z.rwx);
-    add_all(E, extra);
+    // EXEC and STEPS of t are unfolded once, here; the cases then only choose among their branches
+    List<Thm> all = clo_join(clo_join(z.defs, z.rwx), extra);
+    add_all(all, z.base);
+    List<Thm> E = clo_join(z.defs, extra);
+    add_all(E, thms(rewrite_with(all, sst(z, ss_R(nstr, t, "stz"))), rewrite_with(all, sst(z, ss_m(nstr, t, "stz"))), none, none));
     SsEnv v = new SsEnv{t: t, H: H, hp: hp, E: E, facts: new List<Thm>(), xs: new List<Thm>(), sok: none, sat: none};
     if (hp.len() == 11) {
-        List<Thm> all = clo_join(E, z.base);
-        println("M hp");
         v.sok = rewrite_rule(all, th_of(hp[0]));
-        println("M sok");
         v.sat = rewrite_rule(all, th_of(hp[2]));
         add_all(v.E, thms(hp[8], hp[9], none, none));
         add_all(v.facts, thms(hp[3], hp[4], hp[5], hp[10]));
@@ -578,9 +569,7 @@ Thm? ss_wrap(CcamStmt z, SsEnv v, Thm? body) { return gen_all(vars_of(z.ctx, ss_
 void ss_simple(CcamStmt z) {
     CapSem cs = z.k.cs;
     // out of fuel: no outcome's hypothesis holds
-    println("M simple");
     SsEnv v0 = ss_env(z, "0", "tz", clo_l1(conjunct1(cs.exec_spec)));
-    println("M env");
     Thm? b0 = ss_finish(z, "0", "tz", v0.E, v0.facts, v0.xs, none, none, "no fuel");
     z.base0 = eq_mp(sym(unfold_norm(z.ssim_def, sst(z, "SSIM 0"))), gen(sst(z, "tz"), ss_wrap(z, v0, b0)));
     if (let _b = z.base0) { } else { println("ccam_stmt: SSIM 0 failed"); }
@@ -842,7 +831,7 @@ void ss_if(CcamStmt z) {
 Thm? ss_vacuous(CcamStmt z, string t, List<Thm> eqs, int part, int at, int of) {
     SsEnv v = ss_env(z, "(SUC n)", t, eqs);
     if (v.hp.len() != 11) { return none; }
-    Thm? f = clo_nth(rewrite_rule(clo_join(v.E, z.base), th_of(v.hp[part])), at, of);
+    Thm? f = clo_nth(rewrite_rule(clo_join(clo_join(v.E, z.rwx), z.base), th_of(v.hp[part])), at, of);
     Thm? out = ss_wrap(z, v, contr(sst(z, ss_body("(SUC n)", t, "kz", "sz", "stz")), f));
     if (let _o = out) { } else { println("ccam_stmt: a vacuous case of " + t + " failed"); }
     return out;
