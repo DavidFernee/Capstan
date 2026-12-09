@@ -50,6 +50,23 @@ struct Word32 {
     Thm? mod_exp_suc;
     Thm? mul_exp_0;
     Thm? mul_exp_suc;
+    // For evaluation, proved or stripped once with the theory rather than at every operation:
+    // the powers-of-two steps with their quantifiers stripped (free n and x), the numeral
+    // rules stripped (for rewrite_open), |- 32 - n = d for n from 0 to 32 (entry n), and the
+    // four-row truth tables of the bitwise operations with the operation each is for.
+    Thm? open_div_exp_0;
+    Thm? open_div_exp_suc;
+    Thm? open_mod_exp_0;
+    Thm? open_mod_exp_suc;
+    Thm? open_mul_exp_0;
+    Thm? open_mul_exp_suc;
+    List<Thm> num_open;
+    List<Thm> sub32;
+    List<Thm> tab_and;
+    List<Thm> tab_or;
+    List<Thm> tab_xor;
+    List<Thm> tab_not;
+    List<HolTerm> bit_fns;
 }
 
 Word32 word32() { return word32_from(bits_theory()); }
@@ -58,7 +75,7 @@ Word32 word32_from(BitsTheory bt) {
     HolContext ctx = ctx_with_vars(bt.ctx);
     ctx_vars(ctx, "a b n x", "num");
     ctx_vars(ctx, "p q", "bool");
-    Word32 w = new Word32{bt: bt, ctx: ctx, and_def: none, or_def: none, xor_def: none, not_def: none, shr_def: none, rotr_def: none, add_def: none, shl_def: none, and_lt: none, or_lt: none, xor_lt: none, not_lt: none, add_lt: none, shl_lt: none, rotr_lt: none, exp_nz: none, div_exp_0: none, div_exp_suc: none, mod_exp_0: none, mod_exp_suc: none, mul_exp_0: none, mul_exp_suc: none};
+    Word32 w = new Word32{bt: bt, ctx: ctx, and_def: none, or_def: none, xor_def: none, not_def: none, shr_def: none, rotr_def: none, add_def: none, shl_def: none, and_lt: none, or_lt: none, xor_lt: none, not_lt: none, add_lt: none, shl_lt: none, rotr_lt: none, exp_nz: none, div_exp_0: none, div_exp_suc: none, mod_exp_0: none, mod_exp_suc: none, mul_exp_0: none, mul_exp_suc: none, open_div_exp_0: none, open_div_exp_suc: none, open_mod_exp_0: none, open_mod_exp_suc: none, open_mul_exp_0: none, open_mul_exp_suc: none, num_open: new List<Thm>(), sub32: new List<Thm>(), tab_and: new List<Thm>(), tab_or: new List<Thm>(), tab_xor: new List<Thm>(), tab_not: new List<Thm>(), bit_fns: new List<HolTerm>()};
     w.and_def = w32_define(ctx, "AND32", "\\a b. BITW 32 (\\p q. p /\\ q) a b");
     w.or_def = w32_define(ctx, "OR32", "\\a b. BITW 32 (\\p q. p \\/ q) a b");
     w.xor_def = w32_define(ctx, "XOR32", "\\a b. BITW 32 (\\p q. ~(p = q)) a b");
@@ -87,7 +104,34 @@ Word32 word32_from(BitsTheory bt) {
     Thm? or_b = spec(atm(ctx, "SHL (32 - n) x"), spec(atm(ctx, "SHR n x"), w.or_lt));
     w.rotr_lt = gen(atm(ctx, "n"), gen(atm(ctx, "x"), eq_mp(sym(ap_lt(w, u3, big)), or_b)));
     w32_pow2(w);
+    // What evaluation uses at every operation (see Word32).
+    HolTerm nv = atm(ctx, "n");
+    HolTerm xv = atm(ctx, "x");
+    w.open_div_exp_0 = spec(xv, w.div_exp_0);
+    w.open_div_exp_suc = spec(xv, spec(nv, w.div_exp_suc));
+    w.open_mod_exp_0 = spec(xv, w.mod_exp_0);
+    w.open_mod_exp_suc = spec(xv, spec(nv, w.mod_exp_suc));
+    w.open_mul_exp_0 = spec(xv, w.mul_exp_0);
+    w.open_mul_exp_suc = spec(xv, spec(nv, w.mul_exp_suc));
+    w.num_open = open_rules(bt.lt.nm.rules);
+    for (int k = 0; k <= 32; k += 1) {
+        if (let sb = sub_eval(w, 32, k)) { w.sub32.push(sb); }
+    }
+    w.bit_fns.push(atm(ctx, "\\p q. p /\\ q"));
+    w.bit_fns.push(atm(ctx, "\\p q. p \\/ q"));
+    w.bit_fns.push(atm(ctx, "\\p q. ~(p = q)"));
+    w.bit_fns.push(atm(ctx, "\\p q. ~p"));
+    w.tab_and = bitw_table(bt, w.bit_fns[0]);
+    w.tab_or = bitw_table(bt, w.bit_fns[1]);
+    w.tab_xor = bitw_table(bt, w.bit_fns[2]);
+    w.tab_not = bitw_table(bt, w.bit_fns[3]);
     return w;
+}
+
+// The open theorem th (free n and x) at the numerals p and x; with no p, th has only x free.
+Thm? w32_at(Word32 w, Thm? th, HolTerm? p, HolTerm x) {
+    if (let n = p) { return inst2(atm(w.ctx, "n"), n, atm(w.ctx, "x"), x, th); }
+    return inst1(atm(w.ctx, "x"), x, th);
 }
 
 // The powers-of-two theorems (see Word32). The division ones by div_mod_unique: with
@@ -163,11 +207,11 @@ HolTerm w32_ap(Word32 w, string name, HolTerm a) {
 
 // |- DIV x (EXP 2 n) = v for a numeral x: n steps, each dropping x's low bit.
 Thm? pow_div(Word32 w, int n, HolTerm x) {
-    if (n == 0) { return spec(x, w.div_exp_0); }
+    if (n == 0) { return w32_at(w, w.open_div_exp_0, none, x); }
     Thm? ks = bitw_width(w.bt, n);
     HolTerm p = bits_rand(bits_rhs(ks));
     Thm? th = ap_term(w32_ap(w, "DIV", x), ap_term(w32_ap(w, "EXP", num_tm(w.ctx, 2)), ks));
-    th = trans(th, spec(x, spec(p, w.div_exp_suc)));
+    th = trans(th, w32_at(w, w.open_div_exp_suc, p, x));
     Thm? d = bits_div2(w.bt, x);
     th = trans(th, ap_thm(ap_term_opt(const_named(w.ctx, "DIV"), d), w32_exp2(w, p)));
     return trans(th, pow_div(w, n - 1, bits_rhs(d)));
@@ -176,38 +220,38 @@ Thm? pow_div(Word32 w, int n, HolTerm x) {
 // |- MOD x (EXP 2 n) = v for a numeral x: x's low n bits, one at a time.
 Thm? pow_mod(Word32 w, int n, HolTerm x) {
     BitsTheory bt = w.bt;
-    if (n == 0) { return spec(x, w.mod_exp_0); }
+    if (n == 0) { return w32_at(w, w.open_mod_exp_0, none, x); }
     Thm? ks = bitw_width(bt, n);
     HolTerm p = bits_rand(bits_rhs(ks));
     Thm? th = ap_term(w32_ap(w, "MOD", x), ap_term(w32_ap(w, "EXP", num_tm(w.ctx, 2)), ks));
-    th = trans(th, spec(x, spec(p, w.mod_exp_suc)));
+    th = trans(th, w32_at(w, w.open_mod_exp_suc, p, x));
     HolTerm sum = bits_rhs(th);
     Thm? m = bt.mod2_bit0;
     bool one = false;
     if (bits_is(x, "0")) { m = bt.mod2_0; } else {
         if (bits_is(bits_rator(x), "BIT1")) {
-            m = spec(bits_rand(x), bt.mod2_bit1);
+            m = bits_at(bt, bt.open_mod2_bit1, bits_rand(x));
             one = true;
-        } else { m = spec(bits_rand(x), bt.mod2_bit0); }
+        } else { m = bits_at(bt, bt.open_mod2_bit0, bits_rand(x)); }
     }
     Thm? d = bits_div2(bt, x);
     Thm? inner = trans(ap_thm(ap_term_opt(const_named(w.ctx, "MOD"), d), w32_exp2(w, p)), pow_mod(w, n - 1, bits_rhs(d)));
     th = trans(th, mk_comb_th(ap_term(bits_rator(bits_rator(sum)), m), ap_term(bits_rator(bits_rand(sum)), inner)));
     HolTerm v = bits_rhs(inner);
-    if (one) { return trans(th, spec(v, bt.bit1_step)); }
-    th = trans(th, spec(v, bt.bit0_step));
+    if (one) { return trans(th, bits_at(bt, bt.open_bit1_step, v)); }
+    th = trans(th, bits_at(bt, bt.open_bit0_step, v));
     if (bits_is(v, "0")) { th = trans(th, bt.bit0_zero); }
     return th;
 }
 
 // |- x * EXP 2 n = v for a numeral x: n zero bits put below x.
 Thm? pow_mul(Word32 w, int n, HolTerm x) {
-    if (n == 0) { return spec(x, w.mul_exp_0); }
+    if (n == 0) { return w32_at(w, w.open_mul_exp_0, none, x); }
     Thm? ks = bitw_width(w.bt, n);
     HolTerm p = bits_rand(bits_rhs(ks));
-    HolTerm xm = bits_rator(bits_lhs(spec(x, w.mul_exp_0)));
+    HolTerm xm = bits_rator(bits_lhs(w32_at(w, w.open_mul_exp_0, none, x)));
     Thm? th = ap_term(xm, ap_term(w32_ap(w, "EXP", num_tm(w.ctx, 2)), ks));
-    th = trans(th, spec(x, spec(p, w.mul_exp_suc)));
+    th = trans(th, w32_at(w, w.open_mul_exp_suc, p, x));
     Thm? inner = pow_mul(w, n - 1, x);
     th = trans(th, ap_term_opt(const_named(w.ctx, "BIT0"), inner));
     if (bits_is(bits_rhs(inner), "0")) { th = trans(th, w.bt.bit0_zero); }
@@ -351,7 +395,8 @@ Ev w32_bitwise(Word32 w, string op, List<Ev> args) {
     HolTerm t = w32_app(w, op, args);
     Thm? th = w32_args(w, op, args);
     Thm? def = w.and_def;
-    string f = "\\p q. p /\\ q";
+    int fi = 0;
+    List<Thm> table = w.tab_and;
     int a = args[0].v;
     int b = 0;
     int v = 0;
@@ -360,21 +405,26 @@ Ev w32_bitwise(Word32 w, string op, List<Ev> args) {
     if (op == "AND32") { v = a & b & 0xFFFFFFFF; }
     if (op == "OR32") {
         def = w.or_def;
-        f = "\\p q. p \\/ q";
+        fi = 1;
+        table = w.tab_or;
         v = (a | b) & 0xFFFFFFFF;
     }
     if (op == "XOR32") {
         def = w.xor_def;
-        f = "\\p q. ~(p = q)";
+        fi = 2;
+        table = w.tab_xor;
         v = (a ^ b) & 0xFFFFFFFF;
     }
     if (op == "NOT32") {
         def = w.not_def;
-        f = "\\p q. ~p";
+        fi = 3;
+        table = w.tab_not;
         v = ~a & 0xFFFFFFFF;
     }
     th = trans(th, unfold_norm(def, bits_rhs(th)));
-    th = trans(th, bitw_eval(w.bt, 32, atm(w.ctx, f), a, b));
+    // the truth table proved with the theory; a missing one (no theorem) is refused
+    if (table.len() != 4 || w.bit_fns.len() != 4) { return new Ev{t: t, v: v, th: none}; }
+    th = trans(th, bitw_eval_tm(w.bt, 32, w.bit_fns[fi], table, num_tm(w.ctx, a), num_tm(w.ctx, b)));
     return new Ev{t: t, v: v, th: th};
 }
 
@@ -417,7 +467,9 @@ Ev w32_rotr(Word32 w, int n, Ev x) {
     // OR32 (SHR n x) (SHL (32 - n) x), with 32 - n evaluated, then the shifted parts
     HolTerm o = bits_rhs(th);
     HolTerm shl = bits_rand(o);
-    Thm? lo_n = ap_thm(ap_term(bits_rator(bits_rator(shl)), sub_eval(w, 32, n)), bits_rand(shl));
+    Thm? diff = none;
+    if (w.sub32.len() == 33 && n >= 0 && n <= 32) { diff = w.sub32[n]; }
+    Thm? lo_n = ap_thm(ap_term(bits_rator(bits_rator(shl)), diff), bits_rand(shl));
     th = trans(th, mk_comb_th(hol_refl(bits_rator(o)), lo_n));
     Ev hi = w32_shr(w, n, w32_num(w, x.v));
     Ev lo = w32_shl(w, 32 - n, w32_num(w, x.v));
@@ -437,7 +489,7 @@ Ev w32_add(Word32 w, Ev a, Ev b) {
     th = trans(th, unfold_norm(w.add_def, bits_rhs(th)));
     // MOD (a + b) (EXP 2 32): the sum by numeral arithmetic, then its low 32 bits
     HolTerm m = bits_rhs(th);
-    Thm? sum = num_eval(w.bt.lt.nm, bits_rand(bits_rator(m)));
+    Thm? sum = rewrite_open(w.num_open, bits_rand(bits_rator(m)));
     th = trans(th, ap_thm(ap_term_opt(const_named(w.ctx, "MOD"), sum), bits_rand(m)));
     th = trans(th, pow_mod(w, 32, bits_rhs(sum)));
     return new Ev{t: t, v: (a.v + b.v) & 0xFFFFFFFF, th: th};

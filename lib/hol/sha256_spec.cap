@@ -153,9 +153,8 @@ Ev sha_const(Sha256Spec sp, string name, int i) {
         HolTerm off = bits_rand(c);
         // ODD s = T or F, from s = n (n a numeral)
         Thm? odd = trans(ap_term_opt(const_named(w.ctx, "ODD"), ds), bits_odd(bt, bits_rhs(ds)));
-        Thm? rule = bt.cond_num_f;
-        if (bits_is(bits_rhs(odd), "T")) { rule = bt.cond_num_t; }
-        th = trans(th, trans(ap_thm(ap_thm(ap_term(bits_rator(bits_rator(bits_rator(c))), odd), on), off), spec(off, spec(on, rule))));
+        Thm? rule = bits_cond(bt, bits_is(bits_rhs(odd), "T"), on, off);
+        th = trans(th, trans(ap_thm(ap_thm(ap_term(bits_rator(bits_rator(bits_rator(c))), odd), on), off), rule));
         // DIV s 2 = n'
         ds = trans(ap_thm(ap_term_opt(const_named(w.ctx, "DIV"), ds), num_tm(w.ctx, 2)), bits_div2(bt, bits_rhs(ds)));
     }

@@ -31,7 +31,8 @@
 //     |- ROUNDS256 64 M (a, ..., h) = (a1, ..., h1) ==>
 //            COMPRESS256 M (a, ..., h) = (ADD32 a a1, ..., ADD32 h h1)
 // sha_schedule, sha_rounds and sha_compress prove the values on a block of numerals, by
-// instantiating those theorems and evaluating the word operations (word32.cap), so that
+// instantiating those theorems and evaluating the word operations (word32.cap); a round
+// instantiates the open forms of its theorems (bits_inst) rather than specialising them, so that
 //     |- COMPRESS256 (the padded block of "abc") IV256 = (the eight words of its digest)
 // is a theorem (sha256_compress_tests.cap). Padding, and the hash of a message of any length,
 // come next; nothing here is about Seachest's own code yet.
@@ -62,6 +63,12 @@ struct Sha256Compress {
     Thm? round_tuple;
     Thm? rounds_0;
     Thm? rounds_suc;
+    // rounds_suc and round_tuple with their quantifiers stripped (free variables in
+    // rounds_vars and round_vars), which sha_rounds instantiates once a round.
+    Thm? open_rounds_suc;
+    List<HolTerm> rounds_vars;
+    Thm? open_round_tuple;
+    List<HolTerm> round_vars;
     Thm? compress_def;
     Thm? compress_tuple;
     Thm? iv_def;
@@ -122,7 +129,7 @@ Sha256Compress sha256_compress_from(Sha256Spec sp) {
     sha_declare(ctx, "s", st);
     sha_declare(ctx, "R", hol_ty_fun(blk, hol_ty_fun(st, st)));
     ArithDP dp = arith_dp_from(bt.lt);
-    Sha256Compress c = new Sha256Compress{sp: sp, ctx: ctx, dp: dp, ws_0: none, ws_suc: none, ws_keep1: none, ws_keep: none, ws_step: none, w_def: none, w_lo: none, w_hi: none, w_hi_lt: none, t1_def: none, t2_def: none, round_def: none, round_tuple: none, rounds_0: none, rounds_suc: none, compress_def: none, compress_tuple: none, iv_def: none, iv_value: none};
+    Sha256Compress c = new Sha256Compress{sp: sp, ctx: ctx, dp: dp, ws_0: none, ws_suc: none, ws_keep1: none, ws_keep: none, ws_step: none, w_def: none, w_lo: none, w_hi: none, w_hi_lt: none, t1_def: none, t2_def: none, round_def: none, round_tuple: none, rounds_0: none, rounds_suc: none, open_rounds_suc: none, rounds_vars: new List<HolTerm>(), open_round_tuple: none, round_vars: new List<HolTerm>(), compress_def: none, compress_tuple: none, iv_def: none, iv_value: none};
     // WSCHED, by recursion on the number of words added, at the type of a schedule builder.
     Thm? ws_ex = recursion_at(nt, hol_type_of(atm(ctx, "G")), atm(ctx, "\\M i. M i"), atm(ctx, "\\G n M i. COND (i = 16 + n) (" + sha_w_sum("G M") + ") (G M i)"));
     Thm? ws_spec = new_spec(ctx, "WSCHED", ws_ex);
@@ -152,6 +159,8 @@ Sha256Compress sha256_compress_from(Sha256Spec sp) {
     List<Thm> rraw = thms(conjunct1(rs_spec), conjunct2(rs_spec), none, none);
     c.rounds_0 = rw_goal(rraw, atm(ctx, "!M s. ROUNDS256 0 M s = s"));
     c.rounds_suc = rw_goal(rraw, atm(ctx, "!n M s. ROUNDS256 (SUC n) M s = ROUND256 (K256 n) (W256 M n) (ROUNDS256 n M s)"));
+    c.open_rounds_suc = bits_strip(c.rounds_suc, c.rounds_vars);
+    c.open_round_tuple = bits_strip(c.round_tuple, c.round_vars);
     // The compression: the working variables after 64 rounds, added to the hash value.
     string body = "";
     for (int j = 0; j < 8; j += 1) {
@@ -338,9 +347,8 @@ Ev sha_block_word(Sha256Compress c, HolTerm m, List<int> vs, int i) {
         HolTerm on = bits_rand(bits_rator(cnd));
         HolTerm off = bits_rand(cnd);
         Thm? odd = trans(ap_term_opt(const_named(c.ctx, "ODD"), ds), bits_odd(bt, bits_rhs(ds)));
-        Thm? rule = bt.cond_num_f;
-        if (bits_is(bits_rhs(odd), "T")) { rule = bt.cond_num_t; }
-        th = trans(th, trans(ap_thm(ap_thm(ap_term(bits_rator(bits_rator(bits_rator(cnd))), odd), on), off), spec(off, spec(on, rule))));
+        Thm? rule = bits_cond(bt, bits_is(bits_rhs(odd), "T"), on, off);
+        th = trans(th, trans(ap_thm(ap_thm(ap_term(bits_rator(bits_rator(bits_rator(cnd))), odd), on), off), rule));
         ds = trans(ap_thm(ap_term_opt(const_named(c.ctx, "DIV"), ds), num_tm(c.ctx, 2)), bits_div2(bt, bits_rhs(ds)));
     }
     return new Ev{t: t, v: vs[i], th: th};
@@ -368,7 +376,6 @@ List<Ev> sha_evs3(Ev a, Ev b, Ev c) {
 // |- W256 m t = v (t a numeral), for t from 0 to count - 1 (count at most 64).
 List<Ev> sha_schedule(Sha256Compress c, HolTerm m, List<int> vs, int count) {
     Word32 w = c.sp.w;
-    NumeralTheory nm = w.bt.lt.nm;
     HolTerm wm = sha_ap(sha_konst(c.ctx, "W256"), m);
     List<Ev> out = new List<Ev>();
     for (int t = 0; t < count && t < 64; t += 1) {
@@ -387,13 +394,13 @@ List<Ev> sha_schedule(Sha256Compress c, HolTerm m, List<int> vs, int count) {
             HolTerm sum = bits_rhs(hi);
             HolTerm s3 = bits_rand(bits_rator(sum));
             HolTerm s2 = bits_rand(bits_rator(s3));
-            Ev e_a = sha_word_at(c, wm, bits_rand(bits_rand(bits_rand(bits_rator(s2)))), out[t - 2], nm);
-            Ev e_b = sha_word_at(c, wm, bits_rand(bits_rand(s2)), out[t - 7], nm);
-            Ev e_c = sha_word_at(c, wm, bits_rand(bits_rand(bits_rand(s3))), out[t - 15], nm);
+            Ev e_a = sha_word_at(c, wm, bits_rand(bits_rand(bits_rand(bits_rator(s2)))), out[t - 2]);
+            Ev e_b = sha_word_at(c, wm, bits_rand(bits_rand(s2)), out[t - 7]);
+            Ev e_c = sha_word_at(c, wm, bits_rand(bits_rand(bits_rand(s3))), out[t - 15]);
             Ev e_d = out[t - 16];
             Ev s = w32_add(w, w32_add(w, w32_add(w, sha_fn_ev(c, "SSIG1", evs(e_a, none)), e_b), sha_fn_ev(c, "SSIG0", evs(e_c, none))), e_d);
             // 16 + n is the numeral t
-            Thm? at = ap_term(wm, num_eval(nm, bits_rand(bits_lhs(hi))));
+            Thm? at = ap_term(wm, rewrite_open(w.num_open, bits_rand(bits_lhs(hi))));
             out.push(new Ev{t: app, v: s.v, th: trans(sym(at), trans(hi, s.th))});
         }
     }
@@ -402,8 +409,8 @@ List<Ev> sha_schedule(Sha256Compress c, HolTerm m, List<int> vs, int count) {
 
 // |- W256 m ix = v, for an index ix (a sum of numerals) that evaluates to the numeral whose
 // word is known.
-Ev sha_word_at(Sha256Compress c, HolTerm wm, HolTerm ix, Ev known, NumeralTheory nm) {
-    return new Ev{t: sha_ap(wm, ix), v: known.v, th: trans(ap_term(wm, num_eval(nm, ix)), known.th)};
+Ev sha_word_at(Sha256Compress c, HolTerm wm, HolTerm ix, Ev known) {
+    return new Ev{t: sha_ap(wm, ix), v: known.v, th: trans(ap_term(wm, rewrite_open(c.sp.w.num_open, ix)), known.th)};
 }
 
 // The working variables after some rounds: |- ROUNDS256 n m s0 = (a, ..., h), all numerals.
@@ -427,7 +434,7 @@ HolTerm sha_tuple(Sha256Compress c, List<int> v) {
 // is sched: |- ROUNDS256 count m s0 = the working variables after them.
 ShaState sha_rounds(Sha256Compress c, HolTerm m, List<Ev> sched, List<int> s0, int count) {
     Word32 w = c.sp.w;
-    NumeralTheory nm = w.bt.lt.nm;
+    HolTerm suc = sha_konst(c.ctx, "SUC");
     HolTerm rounds = sha_konst(c.ctx, "ROUNDS256");
     HolTerm round = sha_konst(c.ctx, "ROUND256");
     HolTerm start = sha_tuple(c, s0);
@@ -438,17 +445,22 @@ ShaState sha_rounds(Sha256Compress c, HolTerm m, List<Ev> sched, List<int> s0, i
     for (int r = 0; r < count; r += 1) {
         HolTerm rt = num_tm(c.ctx, r);
         // ROUNDS256 (r + 1) m s0 = ROUNDS256 (SUC r) m s0 = ROUND256 (K256 r) (W256 m r) (ROUNDS256 r m s0)
-        Thm? up = num_prove(nm, binary(r + 1) + " = SUC (" + binary(r) + ")");
-        Thm? step = trans(ap_thm(ap_thm(ap_term(rounds, up), m), start), spec(start, spec(m, spec(rt, c.rounds_suc))));
+        Thm? up = sym(rewrite_open(w.num_open, sha_ap(suc, rt)));
+        List<HolTerm> at = new List<HolTerm>();
+        at.push(rt);
+        at.push(m);
+        at.push(start);
+        Thm? step = trans(ap_thm(ap_thm(ap_term(rounds, up), m), start), bits_inst(c.open_rounds_suc, c.rounds_vars, at));
         // ... = ROUND256 k w (a, ..., h), the constant, the schedule word and the state so far
         Ev kv = sha_const(c.sp, "K256", r);
         Ev wv = sched[r];
         step = trans(step, mk_comb_th(mk_comb_th(ap_term(round, kv.th), wv.th), th));
         // ... = (ADD32 (T1 ...) (T2 ...), a, b, c, ADD32 d (T1 ...), e, f, g)
-        Thm? rtup = c.round_tuple;
-        rtup = spec(num_tm(c.ctx, wv.v), spec(num_tm(c.ctx, kv.v), rtup));
-        for (int j = 0; j < 8; j += 1) { rtup = spec(num_tm(c.ctx, v[j]), rtup); }
-        step = trans(step, rtup);
+        List<HolTerm> vals = new List<HolTerm>();
+        vals.push(num_tm(c.ctx, kv.v));
+        vals.push(num_tm(c.ctx, wv.v));
+        for (int j = 0; j < 8; j += 1) { vals.push(num_tm(c.ctx, v[j])); }
+        step = trans(step, bits_inst(c.open_round_tuple, c.round_vars, vals));
         // T1 and T2 on the numerals
         Ev ea = w32_num(w, v[0]);
         Ev eb = w32_num(w, v[1]);

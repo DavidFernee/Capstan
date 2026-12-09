@@ -49,22 +49,28 @@ libraries checked by the kernel, like the rest of `lib/hol/`.
    and for the one block of the padded "abc", `COMPRESS256 block IV256 = (ba7816bf, 8f01cfea,
    414140de, 5dae2223, b00361a3, 96177a9c, b410ff61, f20015ad)` is a theorem. The block is
    written out in the test, since padding is not yet a definition: the theorem is about the
-   compression of that block, not yet about a hash of the three bytes. It takes about a quarter
-   of an hour, so it runs in the full test run (nightly and for releases); every pull request
-   checks the schedule's first computed words and the first two rounds against the intermediate
-   values NIST publishes with the example. To do: the two-block example, and both as theorems
-   about the hash once layer 3 has padding. Done earlier: the word
-   evaluators work by inference, with no numeral arithmetic (bar the sum in `ADD32`) and no
-   rewriting beyond each bitwise operation's four-row truth table. `bitw_eval` instantiates `BITW`'s clause one bit at a time, reading `ODD`
-   and `DIV 2` off the operands' outermost `BIT0` or `BIT1`, with `f` on two bits from a
-   four-row truth table. The shifts and the reduction modulo `2^32` use the proved
+   compression of that block, not yet about a hash of the three bytes. The schedule's first
+   computed words and the first two rounds are also checked against the intermediate values
+   NIST publishes with the example. To do: the two-block example, and both as theorems about
+   the hash once layer 3 has padding. The word evaluators work by inference, with no numeral
+   arithmetic (bar the sum in `ADD32`) and no rewriting beyond each bitwise operation's
+   four-row truth table, which is proved once with the theory. `bitw_eval` instantiates
+   `BITW`'s clause one bit at a time, reading `ODD` and `DIV 2` off the operands' outermost
+   `BIT0` or `BIT1`, with `f` on two bits from the truth table. The shifts and the reduction
+   modulo `2^32` use the proved
    `DIV x (EXP 2 (SUC n)) = DIV (DIV x 2) (EXP 2 n)`, `MOD x (EXP 2 (SUC n)) = MOD x 2 +
-   2 * MOD (DIV x 2) (EXP 2 n)` and `x * EXP 2 (SUC n) = BIT0 (x * EXP 2 n)`. A 32-bit
-   operation now takes about a tenth of a second rather than seconds (measured again with the
-   compression: a bitwise operation takes about 0.4 s on a shared two-core machine, a schedule
-   word about 4 s and a round about 10 s). That is still a quarter of an hour a block, so to do: a proved byte-at-a-time split of `BITW`, `BITW (8 + k) f a b =
-   BITW 8 f a b + 256 * BITW k f (a DIV 256) (b DIV 256)`, with each byte's result cached,
-   and the same for the other operations.
+   2 * MOD (DIV x 2) (EXP 2 n)` and `x * EXP 2 (SUC n) = BIT0 (x * EXP 2 n)`. Each theorem
+   used at every bit is kept with its quantifiers stripped and instantiated in one kernel step
+   (`bits_inst`), rather than specialised a quantifier at a time: specialising (`spec`) makes
+   a new copy of the definitions of `!` and `T` on every call, and the kernel's comparison of
+   constants (`k_find` in `kernel.cap`) follows a chain of such copies that grows with each
+   one, so evaluation that specialised at every bit slowed down as it went and one compression
+   did not finish in forty minutes. Without it, the compression of a block takes about a
+   minute of processor time. To do, in the kernel (its owner's
+   file): keep those chains short. To do here if blocks need to be faster still: a proved
+   byte-at-a-time split of `BITW`, `BITW (8 + k) f a b = BITW 8 f a b + 256 * BITW k f
+   (a DIV 256) (b DIV 256)`, with each byte's result cached, and an adder by inference for
+   `ADD32`'s sum.
 5. **The implementation.** `lib/seachest/sha256.cap` related to the specification through the
    semantics of the Capstan subset (`lib/hol/cap_sem.cap`), once that semantics covers the
    list and bitwise operations the code uses.

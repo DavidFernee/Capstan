@@ -5,5 +5,10 @@
   sum of four earlier ones. The round and the compression are proved on explicit working
   variables. They are evaluated on numerals by proof, and one compression of the block of the
   standard's example "abc" from the initial hash value is proved equal to its published digest
-  (`lib/hol/sha256_kat_tests.cap`, in the full test run). Padding and the hash of a whole
-  message are still to do, and nothing here is about Seachest's own code yet.
+  (`lib/hol/sha256_kat_tests.cap`). Padding and the hash of a whole message are still to do, and
+  nothing here is about Seachest's own code yet.
+- HOL: the evaluators for bits and 32-bit words (`lib/hol/bits.cap`, `lib/hol/word32.cap`)
+  instantiate each theorem they use in one step instead of specialising it a quantifier at a
+  time, and keep the truth tables and numeral rules they need with the theory. They prove the
+  same theorems, and one SHA-256 compression now takes about a minute rather than not finishing
+  in forty.
