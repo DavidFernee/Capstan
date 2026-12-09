@@ -67,7 +67,11 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
 - No parameter or variable of a function type may take the name of a builtin function (`run`
   included), of a function or of a policy (`error[CWE-694]`): a call `name(...)` calls such a
   variable when one is in scope, so it would be called in their place. A variable of any other
-  type may share such a name; a call of the name is then still the builtin or the function.
+  type may share such a name (`List<string> args`, `string url`, `int hash`): it cannot be
+  called, so a call of the name is still the builtin or the function and the name alone is the
+  variable, and nothing is read two ways. Such names are deliberately not reserved: reserving
+  them would add no protection, and every builtin added later would break the programs that
+  already use its name for a variable.
 - No struct, enum, interface or type parameter may take a builtin type's name (`string`, `int`,
   `List`, `Map`, `Grant`, `Tainted`, `Secret`, `Html`, `Url`, `LogText`, `CsvText`, the host
   handle types, and `Opt`, `fn` and `to`, which generated names are spelled with):

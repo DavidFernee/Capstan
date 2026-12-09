@@ -62,3 +62,9 @@
 - **A deeply nested type gives a diagnostic.** `List<List<...>>` nested 100,000 deep ran the
   parser out of stack; types now count towards the nesting limit (1000) like expressions and
   blocks, and the compiler reports CWE-674.
+- **Stage 0 reads identifiers and numbers as the compiler does**: ASCII letters, digits and
+  `_`. It used Python's idea of a letter and a digit, so it accepted `café` as a name and died
+  in `int()` on a superscript digit. A diagnostics test marked `// stage0: refuses` must now be
+  refused by stage 0 too, without a traceback; the lexer and parser tests of this branch are
+  marked.
+- The CWE atlas gains the attempt for a constant read before it has a value (CWE-457).
