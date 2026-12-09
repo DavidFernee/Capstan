@@ -1,0 +1,16 @@
+// expect: policy 'Peek' is evaluated before any grant exists
+// spec: auth.policy decl.sensitive
+// A policy decides and does not act: `authorize` runs it with no grant issued, so a policy that
+// changes the record it is asked about would change it for a caller it then refuses (CWE-862).
+sensitive struct Rec {
+    int owner;
+    string diagnosis;
+}
+policy Peek(Rec r) {
+    r.owner = 666;
+    return r.owner < 0;
+}
+test "Peek never grants" { assert_denied Peek(new Rec{owner: 1, diagnosis: "d"}); }
+int main() {
+    return 0;
+}
