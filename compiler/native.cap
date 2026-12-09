@@ -2395,7 +2395,8 @@ string prelude_builtin(string f) {
     if (f == "arg_name") { return "rt_arg_name"; }
     if (f == "dir_sub") { return "rt_dir_sub"; }
     if (f == "dir_read") { return "rt_dir_read"; }
-    if (f == "dir_write" || f == "dir_write_html" || f == "dir_write_log" || f == "dir_write_csv") { return "rt_dir_write"; }
+    if (f == "dir_write") { return "rt_dir_write"; }
+    if (f == "dir_write_html" || f == "dir_write_log" || f == "dir_write_csv" || f == "dir_write_json" || f == "dir_write_c") { return "rt_" + f; }
     if (f == "dir_create") { return "rt_dir_create"; }
     if (f == "dir_make") { return "rt_dir_make"; }
     if (f == "dir_remove") { return "rt_dir_remove"; }
@@ -2482,7 +2483,7 @@ void nx_call(NGen g, Node e) {
         tcall(g, fn_label(g, f), e.kids.len());
         return;
     }
-    if (f == "trust" || f == "taint") {
+    if (f == "trust" || f == "taint" || f == "c_source" || f == "json_text" || f == "bytes_of") {
         nx_expr(g, e.kids[0]);
         return;
     }
@@ -4132,7 +4133,7 @@ export string? native_generate(Checker c, List<Node> decls, int rt_file, string 
     // The symbol map is a file the operator named (--map), opened by main (SINK-TYPES-PATHS-V0.1).
     int map_written = -1;
     if (let md = map_dir) {
-        if (let mr = map_rel) { map_written = dir_write(md, mr, native_symbol_map(g)); }
+        if (let mr = map_rel) { map_written = dir_write(md, mr, bytes_of(native_symbol_map(g))); }
     }
     if (map_path != "" && map_written != 0) {
         report(c.ctx, 0, 0, true, "", "cannot write the symbol map " + map_path);

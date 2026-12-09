@@ -75,7 +75,7 @@ export string ctype(Type t) {
     int k = t.k;
     if (k == TY_INT) { return "int64_t"; }
     if (k == TY_BOOL) { return "bool"; }
-    if (k == TY_STR || k == TY_TAINT || k == TY_SECRET || k == TY_HTML || k == TY_LOG || k == TY_CSV || k == TY_PATH) { return "CapStr*"; }
+    if (k == TY_STR || k == TY_TAINT || k == TY_SECRET || k == TY_HTML || k == TY_LOG || k == TY_CSV || k == TY_PATH || k == TY_FMT) { return "CapStr*"; }
     if (k == TY_STRUCT) { return "S_" + cn(t.name) + "*"; }
     if (k == TY_ENUM) { return "E_" + cn(t.name) + "*"; }
     if (k == TY_LIST) {
@@ -381,7 +381,8 @@ string builtin_c(string f) {
     if (f == "arg_name") { return "cap_arg_name"; }
     if (f == "dir_sub") { return "cap_dir_sub"; }
     if (f == "dir_read") { return "cap_dir_read"; }
-    if (f == "dir_write" || f == "dir_write_html" || f == "dir_write_log" || f == "dir_write_csv") { return "cap_dir_write"; }
+    if (f == "dir_write") { return "cap_dir_write"; }
+    if (f == "dir_write_html" || f == "dir_write_log" || f == "dir_write_csv" || f == "dir_write_json" || f == "dir_write_c") { return "cap_" + f; }
     if (f == "dir_create") { return "cap_dir_create"; }
     if (f == "dir_make") { return "cap_dir_make"; }
     if (f == "dir_remove") { return "cap_dir_remove"; }
@@ -482,7 +483,7 @@ string gen_call(Gen g, Node e) {
         Seq s = hoist(g, codes, simple);
         return wrap(s, "fn_" + cn(f) + "(" + call_list(s.names, 0, "") + ")");
     }
-    if (f == "trust" || f == "taint") { return gen_expr(g, e.kids[0]); }
+    if (f == "trust" || f == "taint" || f == "c_source" || f == "json_text" || f == "bytes_of") { return gen_expr(g, e.kids[0]); }
     if (f == "to_text") {
         Type xt = ty_of(e.kids[0]);
         if (xt.k == TY_INT) { return "cap_int_to_str(" + gen_expr(g, e.kids[0]) + ")"; }
@@ -850,7 +851,7 @@ string grant_value_equal(Gen g, Type t, string x, string y) {
         if (is_scalar(inner)) { ix = "(*" + x + ")"; iy = "(*" + y + ")"; }
         return "((" + x + " == NULL && " + y + " == NULL) || (" + x + " != NULL && " + y + " != NULL && " + grant_value_equal(g, inner, ix, iy) + "))";
     }
-    if (t.k == TY_STR || t.k == TY_TAINT || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV || t.k == TY_PATH) {
+    if (t.k == TY_STR || t.k == TY_TAINT || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV || t.k == TY_PATH || t.k == TY_FMT) {
         return "cap_str_eq(" + x + ", " + y + ")";
     }
     // Secret values are opaque capabilities; compare their identity, never their contents.

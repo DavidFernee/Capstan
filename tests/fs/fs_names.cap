@@ -43,11 +43,31 @@ int unicode(Directory d) {
     return 0;
 }
 
+// Typed writes are bound to their format's extensions (SINK-TYPES-V0.1, S2; rv14 B2): a validated
+// name of another format is refused at run time with HOST_FS_FORMAT_MISMATCH (-25), and nothing is
+// written; the extension is compared without ASCII case.
+int formats(Directory d) {
+    if (let html = validate_name("page.html")) { show("f-html-html", dir_write_html(d, html, escape_html("<b>"))); }
+    if (let upper = validate_name("PAGE2.HTM")) { show("f-html-upper", dir_write_html(d, upper, escape_html("x"))); }
+    if (let csv = validate_name("evil.html")) { show("f-csv-html", dir_write_csv(d, csv, escape_csv("a,b"))); }
+    if (let log = validate_name("run.log")) { show("f-log-log", dir_write_log(d, log, "line")); }
+    if (let txt = validate_name("run.csv")) { show("f-log-csv", dir_write_log(d, txt, "line")); }
+    if (let bare = validate_name("noext")) { show("f-log-noext", dir_write_log(d, bare, "line")); }
+    if (let dot = validate_name("a.txt.html")) { show("f-log-double", dir_write_log(d, dot, "line")); }
+    read(d, "f-read-evil", "evil.html");
+    return 0;
+}
+
 int main() {
     List<Tainted> a = args(4, 4096, 16384);
     if (a.len() < 2) { return 2; }
     if (a[0] == "fold") {
         if (let d = host_arg_directory(1, "read,write,create,list")) { return fold(d); }
+        println("no directory");
+        return 1;
+    }
+    if (a[0] == "formats") {
+        if (let d = host_arg_directory(1, "read,write,create")) { return formats(d); }
         println("no directory");
         return 1;
     }

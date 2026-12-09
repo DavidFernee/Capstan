@@ -65,3 +65,13 @@
   probe partners) comes from UCD 15.1.0 through `tools/unicode/gen_names.py` into the three
   runtimes, agreement-tested. xfs: the ascii-ci flag is read (`XFS_IOC_FSGEOMETRY`), and a
   directory without it compares bytes.
+- S2 is enforced (rv14 B2): `dir_write` and `dir_create` take fixed text or `Bytes`, never
+  computed text (CWE-434: `escape_c()` of input written as `evil.html` was a script). Each text
+  format has its own sink, bound to its format's extensions: `dir_write_html` (.html, .htm),
+  `dir_write_csv` (.csv), `dir_write_log` (.log, .txt), and new `dir_write_json` (`JsonText`,
+  .json) and `dir_write_c` (`CSource`, .c, .h); a fixed name that does not fit is refused at
+  compile time, a validated one at run time with `HOST_FS_FORMAT_MISMATCH` (-25). New types
+  `CSource`, `JsonText` and `Bytes`, made only by `c_source()`, `json_text()` and `bytes_of()` in
+  the modules whose encoders define them (the compiler, Shroud's accessibility and PNG encoders,
+  the native drivers, the formatter, the CCAM verification programs); none takes `Tainted`.
+  `capstanc` writes C only to a name ending in `.c` or `.h`.

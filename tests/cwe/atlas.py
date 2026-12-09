@@ -297,9 +297,15 @@ add(113, "HTTP response splitting", "na", note="No HTTP facility yet; header out
 add(116, "Improper encoding or escaping of output", "reject",
     'int main() { if (let here = host_start_directory("read,write,create")) { string csv = escape_html(taint("=cmd|\' /C calc\'!A0")) + ",1"; bool ok = (dir_write(here, "out.csv", csv) == 0); } return 0; }', "CWE-116",
     "Escaped text is typed by its context (Html, LogText) and cannot pass as a plain string.")
-add(116, "Improper encoding: JSON-escaped fragment written into a CSV file", "gap",
-    'int main() { if (let here = host_start_directory("read,write,create")) { string cell = escape_json(taint("=cmd|\' /C calc\'!A0")); bool ok = (dir_write(here, "out.csv", cell) == 0); } return 0; }',
-    note="escape_json() returns an untyped string fragment for JSON serializers; typed JSON fragments and sinks are tracked in #250.")
+add(116, "Improper encoding: JSON-escaped fragment written into a CSV file", "reject",
+    'int main() { if (let here = host_start_directory("read,write,create")) { string cell = escape_json(taint("=cmd|\' /C calc\'!A0")); bool ok = (dir_write(here, "out.csv", cell) == 0); } return 0; }', "CWE-434",
+    "SINK-TYPES-V0.1 S2 (rv14 B2): no format-agnostic write. dir_write() takes fixed text or Bytes; computed text is written only by the sink of its format, bound to that format's extensions.")
+add(434, "Unrestricted file type: C-escaped input written as a web page", "reject",
+    'int main() { if (let here = host_start_directory("read,write,create")) { if (let t = read_line(4096)) { bool ok = (dir_write(here, "evil.html", escape_c(t)) == 0); } } return 0; }', "CWE-434",
+    "S2: computed text has no format, so a name chosen for it cannot make a browser read it as HTML.")
+add(434, "Unrestricted file type: CSV text written under an .html name", "reject",
+    'int main() { if (let here = host_start_directory("read,write,create")) { if (let t = read_line(4096)) { bool ok = (dir_write_csv(here, "report.html", escape_csv(t)) == 0); } } return 0; }', "CWE-434",
+    "S2: each typed write is bound to its format's extensions; a validated name that does not fit fails at run time (HOST_FS_FORMAT_MISMATCH, -25).")
 # Typed CSV-context regressions: matching sink, cross-context use, and taint preservation.
 add(116, "HTML context passed to CSV sink", "reject",
     'int main() { if (let here = host_start_directory("read,write,create")) { Html cell = escape_html(taint("=1+1")); bool ok = (dir_write_csv(here, "out.csv", cell) == 0); } return 0; }', "CWE-116")
@@ -355,7 +361,6 @@ add(59, "Improper link resolution before file access (link following)", "na",
 add(73, "External control of file name or path", "reject",
     "int main() { if (let here = host_start_directory(\"read,write,create\")) { if (let p = read_line(65536)) { bool ok = (dir_write(here, p, \"data\") == 0); } } return 0; }", "CWE-22",
     note="SINK-TYPES-PATHS-V0.1: no file operation takes a string or Tainted; a RelPath is made only by validate_path(), validate_name(), arg_name(), path_join() or fixed text the compiler checks, and every operation resolves beneath a Directory.")
-add(434, "Unrestricted upload of file with dangerous type", "na", note="No upload facility.")
 add(538, "Insertion of sensitive information into externally-accessible file", "reject",
     'int main() { if (let here = host_start_directory("read,write,create")) { if (let key = secret_env("API_KEY", 65536)) { bool ok = (dir_write(here, "public/config.txt", key) == 0); } } return 0; }', "CWE-532")
 add(552, "Files or directories accessible to external parties", "na", note="Deployment concern.")

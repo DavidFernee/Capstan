@@ -33,6 +33,8 @@ FOLD = ["read-exact ok S", "read-other-case none -24", "read-through-dir none -2
         "remove-other-case -24", "list-other-case none -24", "sub-other-case none -24",
         "write-new 0", "read-new ok fresh", "remove-exact 0"]
 FOLD_NONE[8] = "remove-other-case -21"
+FORMATS = ["f-html-html 0", "f-html-upper 0", "f-csv-html -25", "f-log-log 0", "f-log-csv -25", "f-log-noext -25",
+           "f-log-double -25", "f-read-evil none -21"]
 UNICODE = {
     0: ["u-semicolon none -21", "u-grave none -21", "u-digits ok D", "u-letters ok A", "u-nfd none -21"],
     1: ["u-semicolon none -24", "u-grave none -24", "u-digits ok D", "u-letters ok A", "u-nfd none -24"],
@@ -92,6 +94,9 @@ def main():
             tree(work)
             before = sorted(os.listdir(os.path.join(work, "fr")))
             checks = [("unicode", ["unicode", "ur"], UNICODE[folding])]
+            if folding == 0:
+                os.makedirs(os.path.join(work, "fm"))
+                checks.append(("formats", ["formats", "fm"], FORMATS))
             if folding in (0, 1):
                 checks += [("fold", ["fold", "fr"], FOLD if folding else FOLD_NONE),
                            ("roots", ["roots", "d", "d/file.txt"], ROOTS),
@@ -115,7 +120,7 @@ def main():
     if fails:
         for f in fails[:20]: print("FAIL  " + f)
         sys.exit(1)
-    print("pass  root issuers and the exact-name rule: %d runs on %s; every other spelling refused (-24) on folding lookups, U+037E and U+1FEF for ';' and '`' included, and in a search-only folding directory every name not provably exact; no temporary directory left"
+    print("pass  root issuers and the exact-name rule: %d runs on %s; every other spelling refused (-24) on folding lookups, U+037E and U+1FEF for ';' and '`' included, and in a search-only folding directory every name not provably exact; typed writes refused (-25) under a name of another format; no temporary directory left"
           % (runs, ", ".join(b[0] for b in builds)))
 
 

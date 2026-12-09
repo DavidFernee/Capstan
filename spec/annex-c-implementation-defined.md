@@ -61,7 +61,7 @@ At the verified commit the reference implementation reserves the following.
 
 **Built-in types** (not available as the name of a struct, enum, interface or type parameter):
 `int`, `bool`, `string`, `void`, `List`, `Map`, `fn`, `Opt`, `to`, and, from parts that are not
-yet stable, `Tainted`, `Secret`, `Html`, `Url`, `LogText`, `CsvText`, `RelPath`, `PathName`, `Grant`,
+yet stable, `Tainted`, `Secret`, `Html`, `Url`, `LogText`, `CsvText`, `RelPath`, `PathName`, `CSource`, `JsonText`, `Bytes`, `Grant`,
 `DisplayConnection`, `ShmAuthority`, `SharedMemory`, `MonotonicClock`, `BootClock`,
 `WallClock`, `Directory`, `NetDeadline`, `TcpAuthority`, `TcpStream`, `UdpAuthority` and
 `UdpChannel`.

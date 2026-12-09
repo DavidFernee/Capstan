@@ -2433,6 +2433,7 @@ static int64_t cap_shm_write_pixels(CapHost *m, int64_t offset, CapList *px, int
 #define CAP_HE_FS_EXISTS       (-22)
 #define CAP_HE_FS_NOT_REGULAR  (-23)
 #define CAP_HE_FS_NAME_COLLISION (-24)
+#define CAP_HE_FS_FORMAT_MISMATCH (-25)   /* a typed write to a name of another format (S2) */
 #define CAP_FS_MAX_LIST        (1 << 20)
 
 /* The rights a literal such as "read,write" names, or -1 if it names none or
@@ -3082,6 +3083,47 @@ static int64_t cap_dir_write(CapHost *d, CapStr *rel, CapStr *data) {
     return cap_dir_fail(d, CAP_HE_UNSUPPORTED);
 #endif
 }
+
+/* The typed writes (SINK-TYPES-V0.1, S2): each format is written only to a name whose
+   extension, the part after the last '.' of the last name, compared without ASCII case, is one
+   of its own (exts, separated by spaces), so that whoever chooses the name cannot choose how the
+   program's text is read (CWE-434). The checker refuses a fixed name that does not fit; this
+   refuses a validated one: HOST_FS_FORMAT_MISMATCH, and nothing is written. */
+static bool cap_fs_ext_fits(CapStr *rel, const char *exts) {
+    int64_t dot = -1;
+    for (int64_t i = 0; i < rel->len; i++) {
+        if (rel->data[i] == '.') dot = i;
+        if (rel->data[i] == '/') dot = -1;
+    }
+    if (dot < 0) return false;
+    int64_t n = rel->len - dot - 1;
+    const char *e = exts;
+    while (*e) {
+        size_t w = strcspn(e, " ");
+        if ((int64_t)w == n) {
+            bool same = true;
+            for (int64_t k = 0; k < n && same; k++) {
+                unsigned char c = (unsigned char)rel->data[dot + 1 + k];
+                if (c >= 'A' && c <= 'Z') c = (unsigned char)(c + 32);
+                same = c == (unsigned char)e[k];
+            }
+            if (same) return true;
+        }
+        e += w;
+        while (*e == ' ') e++;
+    }
+    return false;
+}
+static int64_t cap_dir_write_as(CapHost *d, CapStr *rel, CapStr *data, const char *exts) {
+    if (cap_dir_live(d)) return cap_dir_fail(d, CAP_HE_INVALID_CAPABILITY);
+    if (!cap_fs_ext_fits(rel, exts)) return cap_dir_fail(d, CAP_HE_FS_FORMAT_MISMATCH);
+    return cap_dir_write(d, rel, data);
+}
+static int64_t cap_dir_write_html(CapHost *d, CapStr *rel, CapStr *data) { return cap_dir_write_as(d, rel, data, "html htm"); }
+static int64_t cap_dir_write_csv(CapHost *d, CapStr *rel, CapStr *data) { return cap_dir_write_as(d, rel, data, "csv"); }
+static int64_t cap_dir_write_log(CapHost *d, CapStr *rel, CapStr *data) { return cap_dir_write_as(d, rel, data, "log txt"); }
+static int64_t cap_dir_write_json(CapHost *d, CapStr *rel, CapStr *data) { return cap_dir_write_as(d, rel, data, "json"); }
+static int64_t cap_dir_write_c(CapHost *d, CapStr *rel, CapStr *data) { return cap_dir_write_as(d, rel, data, "c h"); }
 
 /* Create the regular file rel beneath d with exactly data, failing with
    EXISTS if anything is already there: the content is complete before the

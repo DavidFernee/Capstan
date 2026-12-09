@@ -550,7 +550,7 @@ bool ccam_x64_write_test_program(
         lowered.functions, lowered.entry_function, max_steps, max_depth);
     if (!native.ok) { return false; }
     if (let d = out) {
-        bool ok = dir_write(d, output_path, native.assembly) == 0;
+        bool ok = dir_write(d, output_path, bytes_of(native.assembly)) == 0;
         host_close(d);
         return ok;
     }
@@ -595,7 +595,7 @@ test "CCAM x86-64 backend emits freestanding checked native assembly" {
         assert(ccam_x64_contains(native.assembly, ".Lcap_trap_stack_allocation"));
         assert(!ccam_x64_contains(native.assembly, "#include"));
         assert(!ccam_x64_contains(native.assembly, "capstan_rt"));
-        assert((dir_write(cwd, "build/ccam-native-x64.s", native.assembly) == 0));
+        assert((dir_write(cwd, "build/ccam-native-x64.s", bytes_of(native.assembly)) == 0));
     } else {
         assert(false);
     }
@@ -667,7 +667,7 @@ test "CCAM x86-64 backend preserves uninitialised register traps" {
             });
         CCAMNativeResult native = ccam_x64_emit_linux_elf(functions, 0, 100, 16);
         assert(native.ok);
-        assert((dir_write(cwd, "build/ccam-native-x64-uninitialised.s", native.assembly) == 0));
+        assert((dir_write(cwd, "build/ccam-native-x64-uninitialised.s", bytes_of(native.assembly)) == 0));
     } else {
         assert(false);
     }

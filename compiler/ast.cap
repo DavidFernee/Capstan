@@ -47,6 +47,7 @@ export const int TY_LOG = 16;       // text escaped for logs and terminals
 export const int TY_CSV = 17;       // text encoded as CSV fields/rows
 export const int TY_HOST = 18;      // opaque owned host handle (DisplayConnection, ShmAuthority, SharedMemory, MonotonicClock, BootClock, WallClock, Directory, network handles)
 export const int TY_PATH = 19;      // a validated name beneath a Directory: RelPath, or PathName (one name); a string at run time
+export const int TY_FMT = 20;       // a file format S2 lets a file hold (SINK-TYPES-V0.1): CSource, JsonText, Bytes; a string at run time
 
 export struct Type {
     int k;
@@ -386,6 +387,7 @@ export string type_str(Type t) {
     if (t.k == TY_GRANT) { return "Grant<" + t.name + ">"; }
     if (t.k == TY_HOST) { return t.name; }
     if (t.k == TY_PATH) { return t.name; }
+    if (t.k == TY_FMT) { return t.name; }
     if (t.k == TY_OPT) { return type_str(t.args[0]) + "?"; }
     if (t.k == TY_NONE) { return "none"; }
     return "<error>";
@@ -437,7 +439,12 @@ export Type rel_path_type() { return mk_named(TY_PATH, "RelPath"); }
 export Type path_name_type() { return mk_named(TY_PATH, "PathName"); }
 
 // Text at run time: the backends represent each of these as the runtime's string.
-export bool is_runtime_text(Type t) { return is_texty(t) || t.k == TY_PATH; }
+export bool is_runtime_text(Type t) { return is_texty(t) || t.k == TY_PATH || t.k == TY_FMT; }
+
+// The file formats of S2 that are text: CSource and JsonText join with fixed text and with their
+// own kind, as CsvText does. Bytes is binary and has no operations.
+export Type fmt_type(string name) { return mk_named(TY_FMT, name); }
+export bool is_fmt_text(Type t) { return t.k == TY_FMT && (t.name == "CSource" || t.name == "JsonText"); }
 
 export bool is_stringish(Type t) {
     return t.k == TY_STR || t.k == TY_TAINT;
@@ -450,7 +457,7 @@ export bool is_host_type_name(string s) {
         || s == "NetDeadline" || s == "TcpAuthority" || s == "TcpStream" || s == "UdpAuthority" || s == "UdpChannel";
 }
 
-export bool is_contextual_text(Type t) { return t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV; }
+export bool is_contextual_text(Type t) { return t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV || is_fmt_text(t); }
 
 // Any text value, whatever its trust level or escaping context.
 export bool is_texty(Type t) {

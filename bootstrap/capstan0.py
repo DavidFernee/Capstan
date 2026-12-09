@@ -813,7 +813,7 @@ BUILTINS = {
     "escape_csv", "validate_path", "validate_name", "path_join", "path_text", "validate_range", "to_text",
     "wrapping_add", "wrapping_sub", "wrapping_mul", "wrapping_shl", "read_bytes", "flush", "escape_json", "taint_char",
     "destroy", "html_lit", "url", "host_stdout", "stdout_write",
-    "host_start_directory", "host_temp_directory", "host_arg_directory", "host_arg_parent", "arg_name", "host_close", "dir_sub", "dir_read", "dir_write", "dir_create", "dir_make", "dir_remove", "dir_write_html", "dir_write_log", "dir_write_csv", "dir_list", "dir_error",
+    "host_start_directory", "host_temp_directory", "host_arg_directory", "host_arg_parent", "arg_name", "host_close", "dir_sub", "dir_read", "dir_write", "dir_create", "dir_make", "dir_remove", "dir_write_html", "dir_write_log", "dir_write_csv", "dir_write_json", "dir_write_c", "c_source", "json_text", "bytes_of", "dir_list", "dir_error",
 }
 
 PRELUDE = r'''
@@ -960,6 +960,7 @@ def b_flush(): sys.stdout.flush()
 _FS_RIGHTS = {"read": 1, "write": 2, "create": 4, "list": 8}
 _HE_INVALID_ARGUMENT, _HE_INVALID_CAPABILITY, _HE_LIMIT, _HE_UNSUPPORTED, _HE_PLATFORM = -1, -2, -8, -15, -16
 _HE_FS_DENIED, _HE_FS_NOT_FOUND, _HE_FS_EXISTS, _HE_FS_NOT_REGULAR, _HE_FS_NAME_COLLISION = -20, -21, -22, -23, -24
+_HE_FS_FORMAT_MISMATCH = -25   # a typed write to a name of another format (S2)
 _FS_OK = hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_DIRECTORY") and all(
     f in os.supports_dir_fd for f in (os.open, os.stat, os.mkdir, os.unlink, os.rename, os.link)) and os.scandir in os.supports_fd
 class _Dir:
@@ -1337,9 +1338,24 @@ def b_dir_write(d, rel, data):
         d.err = 0
         return 0
     finally: os.close(pdir)
-def b_dir_write_html(d, rel, data): return b_dir_write(d, rel, data)
-def b_dir_write_log(d, rel, data): return b_dir_write(d, rel, data)
-def b_dir_write_csv(d, rel, data): return b_dir_write(d, rel, data)
+def _fs_ext_fits(rel, exts):
+    # cap_fs_ext_fits: the extension of the last name, without ASCII case, is one of exts (S2).
+    last = rel.rsplit("/", 1)[-1]
+    if "." not in last: return False
+    ext = last.rsplit(".", 1)[1]
+    return "".join(chr(ord(c) + 32) if "A" <= c <= "Z" else c for c in ext) in exts.split()
+def _dir_write_as(d, rel, data, exts):
+    if _dir_live(d): return _dir_fail(d, _HE_INVALID_CAPABILITY)
+    if not _fs_ext_fits(rel, exts): return _dir_fail(d, _HE_FS_FORMAT_MISMATCH)
+    return b_dir_write(d, rel, data)
+def b_dir_write_html(d, rel, data): return _dir_write_as(d, rel, data, "html htm")
+def b_dir_write_log(d, rel, data): return _dir_write_as(d, rel, data, "log txt")
+def b_dir_write_csv(d, rel, data): return _dir_write_as(d, rel, data, "csv")
+def b_dir_write_json(d, rel, data): return _dir_write_as(d, rel, data, "json")
+def b_dir_write_c(d, rel, data): return _dir_write_as(d, rel, data, "c h")
+def b_c_source(t): return t
+def b_json_text(t): return t
+def b_bytes_of(t): return t
 def b_dir_create(d, rel, data):
     if _dir_live(d): return _dir_fail(d, _HE_INVALID_CAPABILITY)
     if not d.rights & 4: return _dir_fail(d, _HE_FS_DENIED)

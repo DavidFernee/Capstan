@@ -1998,20 +1998,23 @@ Type check_binary(Checker c, Node e) {
     }
     if (op == "+" && is_texty(a) && is_texty(b) && (is_contextual_text(a) || is_contextual_text(b))) {
         int ctx_k = TY_STR;
-        if (is_contextual_text(a)) { ctx_k = a.k; }
+        Type ctx_t = mk_type(TY_STR);
+        if (is_contextual_text(a)) { ctx_k = a.k; ctx_t = a; }
         if (is_contextual_text(b)) {
-            if (ctx_k != TY_STR && ctx_k != b.k) {
-                error_at(c.ctx, e, "CWE-116", "cannot combine " + type_str(mk_type(ctx_k)) + " with " + type_str(b));
+            if (ctx_k != TY_STR && !(ctx_k == b.k && ctx_t.name == b.name)) {
+                error_at(c.ctx, e, "CWE-116", "cannot combine " + type_str(ctx_t) + " with " + type_str(b));
                 return mk_type(TY_ERR);
             }
             ctx_k = b.k;
+            ctx_t = b;
         }
         string esc = "the matching context escaper";
         if (ctx_k == TY_HTML) { esc = "escape_html()"; }
         if (ctx_k == TY_LOG) { esc = "escape_log()"; }
         if (ctx_k == TY_CSV) { esc = "escape_csv()"; }
+        if (ctx_k == TY_FMT) { esc = "the encoder that makes " + type_str(ctx_t); }
         if (a.k == TY_TAINT || b.k == TY_TAINT) {
-            error_at(c.ctx, e, "CWE-116", "untrusted input cannot be joined to " + type_str(mk_type(ctx_k)) + " unescaped; wrap it in " + esc);
+            error_at(c.ctx, e, "CWE-116", "untrusted input cannot be joined to " + type_str(ctx_t) + " unescaped; wrap it in " + esc);
             return mk_type(TY_ERR);
         }
         // A string joined to encoded text is part of it from then on, so it must be fixed text or
@@ -2026,8 +2029,12 @@ Type check_binary(Checker c, Node e) {
             } else if (ctx_k == TY_CSV) {
                 error_at(c.ctx, part, "CWE-116", "text computed at run time cannot be joined to CsvText as it stands; pass it through escape_csv()");
                 return mk_type(TY_ERR);
+            } else if (ctx_k == TY_FMT) {
+                error_at(c.ctx, part, "CWE-116", "text computed at run time cannot be joined to " + type_str(ctx_t) + " as it stands: only fixed text, numbers and " + type_str(ctx_t) + " join it (SINK-TYPES-V0.1, S2)");
+                return mk_type(TY_ERR);
             }
         }
+        if (ctx_k == TY_FMT) { return ctx_t; }
         return mk_type(ctx_k);
     }
     if (op == "+" && is_stringish(a) && is_stringish(b)) {
@@ -2415,6 +2422,78 @@ export string normal_path(string path) {
 
 // True for a source file in Seachest's directory, lib/seachest/ (the path as given on the
 // command line or reached by import).
+// The modules whose encoders may make each S2 format (see the constructors in check_call).
+bool fmt_constructor_allowed(string f, string file) {
+    string p = normal_path(file);
+    if (f == "c_source") { return path_in_dir(p, "compiler/"); }
+    if (f == "json_text") { return path_ends(p, "lib/shroud/a11y.cap"); }
+    if (f == "bytes_of") {
+        return path_in_dir(p, "compiler/") || path_ends(p, "tools/native_driver.cap") || path_ends(p, "tools/native_aggregate_driver.cap")
+            || path_ends(p, "tools/fmt.cap") || path_ends(p, "lib/shroud/png.cap") || path_in_dir(p, "verification/")
+            || path_ends(p, "tests/unit/native_direct_elf_vectors.cap") || path_ends(p, "tests/unit/native_assurance_vectors.cap")
+            || path_ends(p, "tests/io/input_and_files.cap") || path_ends(p, "tests/shroud/png_budget.cap");
+    }
+    return false;
+}
+
+bool path_ends(string p, string tail) {
+    if (p.len() < tail.len()) { return false; }
+    int at = p.len() - tail.len();
+    return p.slice(at, p.len()) == tail && (at == 0 || p.at(at - 1) == '/');
+}
+
+// The extensions a typed sink binds its format to: the part after the last '.' of the last name,
+// compared without ASCII case.
+export string fmt_extensions(string f) {
+    if (f == "dir_write_html") { return "html htm"; }
+    if (f == "dir_write_csv") { return "csv"; }
+    if (f == "dir_write_log") { return "log txt"; }
+    if (f == "dir_write_json") { return "json"; }
+    if (f == "dir_write_c") { return "c h"; }
+    return "";
+}
+
+// Whether the path text v ends in a name whose extension is one of exts.
+export bool fmt_name_fits(string v, string exts) {
+    int dot = -1;
+    for (int i = 0; i < v.len(); i += 1) {
+        if (v.at(i) == '.') { dot = i; }
+        if (v.at(i) == '/') { dot = -1; }
+    }
+    if (dot < 0) { return false; }
+    string ext = lower(v.slice(dot + 1, v.len()));
+    int start = 0;
+    for (int i = 0; i <= exts.len(); i += 1) {
+        if (i == exts.len() || exts.at(i) == ' ') {
+            if (exts.slice(start, i) == ext) { return true; }
+            start = i + 1;
+        }
+    }
+    return false;
+}
+
+// A typed sink's name, where it is fixed text: its extension must be its format's (CWE-434).
+void fmt_check_literal_name(Checker c, string f, Node at) {
+    if (let v = fixed_value(c, at, 0)) {
+        string exts = fmt_extensions(f);
+        if (exts != "" && !fmt_name_fits(v, exts)) {
+            error_at(c.ctx, at, "CWE-434", f + "() writes a file of its own format, and \"" + display_path(v) + "\" does not end in ." + join_words(exts, " or .") + " (SINK-TYPES-V0.1, S2)");
+        }
+    }
+}
+
+string join_words(string words, string sep) {
+    List<string> out = new List<string>();
+    int start = 0;
+    for (int i = 0; i <= words.len(); i += 1) {
+        if (i == words.len() || words.at(i) == ' ') {
+            out.push(words.slice(start, i));
+            start = i + 1;
+        }
+    }
+    return join(out, sep);
+}
+
 export bool path_in_seachest(string path) {
     return path_in_dir(path, "lib/seachest/");
 }
@@ -2465,6 +2544,7 @@ List<string> builtin_names() {
     b.push("host_directory"); b.push("host_start_directory"); b.push("host_temp_directory"); b.push("host_arg_directory");
     b.push("host_arg_parent"); b.push("arg_name"); b.push("dir_sub"); b.push("dir_read"); b.push("dir_write"); b.push("dir_create");
     b.push("dir_make"); b.push("dir_remove"); b.push("dir_write_html"); b.push("dir_write_log"); b.push("dir_write_csv"); b.push("dir_list"); b.push("dir_error");
+    b.push("dir_write_json"); b.push("dir_write_c"); b.push("c_source"); b.push("json_text"); b.push("bytes_of");
     b.push("net_deadline_after"); b.push("net_deadline_left_ms");
     b.push("host_tcp"); b.push("host_tcp4"); b.push("tcp_connect"); b.push("tcp_send"); b.push("tcp_receive"); b.push("net_status");
     b.push("host_udp"); b.push("host_udp4"); b.push("udp_open"); b.push("udp_send"); b.push("udp_receive");
@@ -2752,11 +2832,15 @@ Type check_call(Checker c, Node e) {
         if (f == "dir_list") { return mk_wrap(TY_OPT, mk_wrap(TY_LIST, mk_type(TY_TAINT))); }
         return mk_wrap(TY_OPT, mk_type(TY_TAINT));
     }
-    // The file sinks (S2 of SINK-TYPES-V0.1): the program says the format, and the data must be
-    // text of that format. dir_write and dir_create take trusted string only; dir_write_html
-    // takes Html (a typed fragment only as a whole document), dir_write_log LogText and
-    // dir_write_csv CsvText: the rules of write_file and its typed variants.
-    if (f == "dir_write" || f == "dir_create" || f == "dir_write_html" || f == "dir_write_log" || f == "dir_write_csv") {
+    // The file sinks (S2 of SINK-TYPES-V0.1): no format-agnostic write. dir_write and dir_create
+    // take fixed text (the program's own) or Bytes; every text format has its own sink, bound to
+    // the extensions of its format (fmt_extensions), so that whoever chooses a file's name cannot
+    // also choose what format the program's text is read as (CWE-434): dir_write_html takes Html
+    // (a typed fragment only as a whole document), dir_write_csv CsvText, dir_write_log LogText,
+    // dir_write_json JsonText and dir_write_c CSource. A name that is fixed text is checked here;
+    // a validated name is checked by the runtime (HOST_FS_FORMAT_MISMATCH, -25).
+    if (f == "dir_write" || f == "dir_create" || f == "dir_write_html" || f == "dir_write_log" || f == "dir_write_csv"
+        || f == "dir_write_json" || f == "dir_write_c") {
         want_args(c, e, 0, 3, f);
         if (n == 3) {
             expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), f + "() directory");
@@ -2769,19 +2853,52 @@ Type check_call(Checker c, Node e) {
             }
             if (f == "dir_write_log") { expected = mk_type(TY_LOG); }
             if (f == "dir_write_csv") { expected = mk_type(TY_CSV); }
+            if (f == "dir_write_json") { expected = fmt_type("JsonText"); }
+            if (f == "dir_write_c") { expected = fmt_type("CSource"); }
+            bool generic = f == "dir_write" || f == "dir_create";
             if (mentions_deep(e.kids[2], 2)) {
                 error_at(c.ctx, e.kids[2], "CWE-256", "passwords must never be written out; store hash_password() of it instead");
-            } else if ((f == "dir_write" || f == "dir_create") && is_contextual_text(wt)) {
-                error_at(c.ctx, e.kids[2], "CWE-116", "context-encoded " + type_str(wt) + " cannot pass through format-agnostic " + f + "(); use the matching typed sink (dir_write_html, dir_write_log, dir_write_csv)");
+            } else if (generic && is_contextual_text(wt)) {
+                error_at(c.ctx, e.kids[2], "CWE-116", "context-encoded " + type_str(wt) + " cannot pass through format-agnostic " + f + "(); use the matching typed sink (dir_write_html, dir_write_log, dir_write_csv, dir_write_json, dir_write_c)");
             } else if (wt.k == TY_TAINT) {
                 error_at(c.ctx, e.kids[2], "CWE-20", "untrusted input written to a file unchanged; use escape_csv() with dir_write_csv(), escape_html() with dir_write_html(), or the matching context escaper");
             } else if (wt.k == TY_SECRET) {
                 error_at(c.ctx, e.kids[2], "CWE-532", "a Secret cannot be written by " + f + "()");
-            } else {
+            } else if (generic && wt.k == TY_STR && !const_text(c, e.kids[2], 0)) {
+                error_at(c.ctx, e.kids[2], "CWE-434", f + "() writes fixed text or Bytes; text computed at run time names no format, so whoever chooses the file's name chooses how it is read (escape_c() of input, written as evil.html, is a script). Write it with the sink of its format: dir_write_html, dir_write_csv, dir_write_log, dir_write_json or dir_write_c (SINK-TYPES-V0.1, S2)");
+            } else if (generic && !(wt.k == TY_STR || (wt.k == TY_FMT && wt.name == "Bytes") || wt.k == TY_ERR)) {
+                expect_type(c, e.kids[2], wt, mk_type(TY_STR), f + "() data");
+            } else if (!generic) {
                 expect_type(c, e.kids[2], wt, expected, f + "() data");
+                fmt_check_literal_name(c, f, e.kids[1]);
             }
         }
         return mk_type(TY_INT);
+    }
+    // The constructors of the file formats S2 adds (SINK-TYPES-V0.1 section 5: a value reaching a
+    // sink was made by a literal or by the module that defines its type). Each is an encoder whose
+    // module is listed here and reviewed as one: the compiler's code generator makes CSource and its
+    // images and symbol maps Bytes; Shroud's accessibility encoder makes JsonText, escaping every
+    // value with escape_json(); its PNG encoder, the native drivers, the formatter (which writes the
+    // operator's own file back after checking that only whitespace changed) and the CCAM
+    // verification programs make Bytes. A program outside these modules cannot make one.
+    if (f == "c_source" || f == "json_text" || f == "bytes_of") {
+        want_args(c, e, 0, 1, f);
+        if (n == 1) {
+            Type at = ty_of(e.kids[0]);
+            if (at.k == TY_TAINT) {
+                error_at(c.ctx, e.kids[0], "CWE-20", "untrusted input cannot become " + f + "(): bytes of input are not written (SINK-TYPES-V0.1, S2)");
+            } else {
+                expect_type(c, e, at, mk_type(TY_STR), f + "()");
+            }
+        }
+        string file = c.ctx.files[e.file];
+        if (!fmt_constructor_allowed(f, file)) {
+            error_at(c.ctx, e, "CWE-434", f + "() is the encoder of a module that defines its format, and this file is not one of them (SINK-TYPES-V0.1, S2); write fixed text, or text of a format through its sink");
+        }
+        if (f == "c_source") { return fmt_type("CSource"); }
+        if (f == "json_text") { return fmt_type("JsonText"); }
+        return fmt_type("Bytes");
     }
     if (f == "dir_make" || f == "dir_remove") {
         want_args(c, e, 0, 2, f);
@@ -3482,7 +3599,7 @@ void check_stmt(Checker c, Node s) {
             if (!pure_path(target) && target.k != N_GETF) {
                 error_at(c.ctx, s, "", "'" + s.s + "' needs a variable, field or simply-indexed element on the left; write x = x + v");
             }
-            bool ctx_ok = s.s == "+=" && is_contextual_text(tt) && (rv.k == tt.k || rv.k == TY_STR) && tt.name == "" && rv.name == "";
+            bool ctx_ok = s.s == "+=" && is_contextual_text(tt) && ((rv.k == tt.k && rv.name == tt.name) || rv.k == TY_STR) && !(tt.k == TY_HTML && (tt.name != "" || rv.name != ""));
             if (s.s == "+=" && tt.k == TY_HTML && (tt.name != "" || rv.name != "")) {
                 if (rv.k == TY_HTML && tt.name != "" && rv.name != "" && html_category_join(tt.name, rv.name) == tt.name) {
                     ctx_ok = true;
@@ -3498,6 +3615,9 @@ void check_stmt(Checker c, Node s) {
                     log_encode(c, s.kids[1], 0);
                 } else if (tt.k == TY_CSV) {
                     error_at(c.ctx, s.kids[1], "CWE-116", "text computed at run time cannot be joined to CsvText as it stands; pass it through escape_csv()");
+                    return;
+                } else if (is_fmt_text(tt)) {
+                    error_at(c.ctx, s.kids[1], "CWE-116", "text computed at run time cannot be joined to " + type_str(tt) + " as it stands: only fixed text, numbers and " + type_str(tt) + " join it (SINK-TYPES-V0.1, S2)");
                     return;
                 }
             }
@@ -3526,7 +3646,7 @@ void check_stmt(Checker c, Node s) {
         if (ex.k != N_CALL && ex.k != N_METHOD && et.k != TY_ERR) {
             error_at(c.ctx, s, "", "expression result is unused");
         }
-        if (ex.k == N_CALL && (ex.s == "dir_write" || ex.s == "dir_write_html" || ex.s == "dir_write_log" || ex.s == "dir_write_csv" || ex.s == "dir_create" || ex.s == "dir_make" || ex.s == "dir_remove")) {
+        if (ex.k == N_CALL && (ex.s == "dir_write" || ex.s == "dir_write_json" || ex.s == "dir_write_c" || ex.s == "dir_write_html" || ex.s == "dir_write_log" || ex.s == "dir_write_csv" || ex.s == "dir_create" || ex.s == "dir_make" || ex.s == "dir_remove")) {
             warn_at(c.ctx, s, "CWE-252", "result of " + ex.s + "() is ignored; a negative result means nothing was changed");
         }
         if (ex.k == N_CALL && ex.s == "stdout_write") {
@@ -4353,6 +4473,9 @@ Map<int> builtin_type_names() {
     out.set("Url", 1);
     out.set("RelPath", 1);    // the two names of the path kind (TY_PATH)
     out.set("PathName", 1);
+    out.set("CSource", 1);    // the three names of the format kind (TY_FMT)
+    out.set("JsonText", 1);
+    out.set("Bytes", 1);
     out.set("fn", 1);
     out.set("to", 1);
     return out;
@@ -4489,6 +4612,7 @@ string mangle(Type t) {
     if (t.k == TY_LOG) { return "LogText"; }
     if (t.k == TY_CSV) { return "CsvText"; }
     if (t.k == TY_PATH) { return t.name; }
+    if (t.k == TY_FMT) { return t.name; }
     if (t.k == TY_LIST && t.args.len() == 1) { return "List$" + mangle(t.args[0]); }
     if (t.k == TY_MAP && t.args.len() == 1) { return "Map$" + mangle(t.args[0]); }
     if (t.k == TY_OPT && t.args.len() == 1) { return "Opt$" + mangle(t.args[0]); }
@@ -5746,6 +5870,9 @@ Type? builtin_result(string f) {
     if (f == "escape_html") { return mk_type(TY_HTML); }
     if (f == "escape_log") { return mk_type(TY_LOG); }
     if (f == "escape_csv") { return mk_type(TY_CSV); }
+    if (f == "c_source") { return fmt_type("CSource"); }
+    if (f == "json_text") { return fmt_type("JsonText"); }
+    if (f == "bytes_of") { return fmt_type("Bytes"); }
     if (f == "wrapping_add" || f == "wrapping_sub" || f == "wrapping_mul" || f == "wrapping_shl") { return mk_type(TY_INT); }
     return none;
 }
@@ -7483,7 +7610,7 @@ string pe_builtin(string f) {
 // one under judgement counts as not a value, so recursive and deeply nested enums cost linear time
 // and come out conservatively.
 bool pe_value_type_c(Checker c, Type t, Map<int> memo) {
-    if (t.k == TY_INT || t.k == TY_BOOL || t.k == TY_STR || t.k == TY_TAINT || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV || t.k == TY_PATH) { return true; }
+    if (t.k == TY_INT || t.k == TY_BOOL || t.k == TY_STR || t.k == TY_TAINT || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV || t.k == TY_PATH || t.k == TY_FMT) { return true; }
     if (t.k == TY_OPT && t.args.len() == 1) { return pe_value_type_c(c, t.args[0], memo); }
     if (t.k == TY_ENUM) {
         if (let known = memo.get(t.name)) { return known == 1; }

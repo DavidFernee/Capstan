@@ -3309,6 +3309,43 @@ string rt_dir_write_temp(int pdir, string data, int mode, List<int> err) {
     return name;
 }
 
+// cap_fs_ext_fits: the extension of rel's last name, without ASCII case, is one of exts (S2).
+bool rt_fs_ext_fits(string rel, string exts) {
+    int dot = -1;
+    for (int i = 0; i < rel.len(); i += 1) {
+        if (rel.at(i) == 46) { dot = i; }
+        if (rel.at(i) == 47) { dot = -1; }
+    }
+    if (dot < 0) { return false; }
+    List<string> low = new List<string>();
+    for (int i = dot + 1; i < rel.len(); i += 1) {
+        int c = rel.at(i);
+        if (c >= 'A' && c <= 'Z') { c = c + 32; }
+        low.push(char_str(c));
+    }
+    string ext = join(low, "");
+    int start = 0;
+    for (int i = 0; i <= exts.len(); i += 1) {
+        if (i == exts.len() || exts.at(i) == 32) {
+            if (exts.slice(start, i) == ext) { return true; }
+            start = i + 1;
+        }
+    }
+    return false;
+}
+
+// cap_dir_write_as: a typed write (S2), only to a name of its format's extensions; -25 otherwise.
+int rt_dir_write_as(RtHost d, string rel, string data, string exts) {
+    if (rt_dir_live(d) != 0) { return rt_dir_fail(d, -2); }
+    if (!rt_fs_ext_fits(rel, exts)) { return rt_dir_fail(d, -25); }
+    return rt_dir_write(d, rel, data);
+}
+int rt_dir_write_html(RtHost d, string rel, string data) { return rt_dir_write_as(d, rel, data, "html htm"); }
+int rt_dir_write_csv(RtHost d, string rel, string data) { return rt_dir_write_as(d, rel, data, "csv"); }
+int rt_dir_write_log(RtHost d, string rel, string data) { return rt_dir_write_as(d, rel, data, "log txt"); }
+int rt_dir_write_json(RtHost d, string rel, string data) { return rt_dir_write_as(d, rel, data, "json"); }
+int rt_dir_write_c(RtHost d, string rel, string data) { return rt_dir_write_as(d, rel, data, "c h"); }
+
 int rt_dir_write(RtHost d, string rel, string data) {
     if (rt_dir_live(d) != 0) { return rt_dir_fail(d, -2); }
     if (!rt_fs_components_ok(rel, false)) { return rt_dir_fail(d, -1); }

@@ -155,7 +155,7 @@ int summarise(Directory reports, PathName name) {
 | | |
 |---|---|
 | `dir_read(d, p, max)` → `Tainted?`, `dir_list(d, p, max)` and `dir_list(d, max)` (for `d` itself) → `List<Tainted>?` | as now |
-| `dir_write(d, p, data)`, `dir_create(d, p, data)`, `dir_make(d, p)`, `dir_remove(d, p)` → `int` | as now; `data` is whatever decision S2 lets a file hold (a text type, fixed text, a declared format) |
+| `dir_write(d, p, data)`, `dir_create(d, p, data)`, `dir_make(d, p)`, `dir_remove(d, p)` → `int` | as now; `data` is whatever decision S2 lets a file hold. As implemented (rv14 B2): `dir_write` and `dir_create` take fixed text or `Bytes`; each text format has its own sink bound to its extensions (`dir_write_html` .html/.htm, `dir_write_csv` .csv, `dir_write_log` .log/.txt, `dir_write_json` .json, `dir_write_c` .c/.h), checked at compile time for a fixed name and at run time (−25, `HOST_FS_FORMAT_MISMATCH`) for a validated one; `CSource`, `JsonText` and `Bytes` are made only by the encoders of the modules SPEC lists |
 | `dir_sub(d, p, "rights")` → `Directory?`, `dir_error(d)`, `host_close(d)` | as now |
 
 `read_file`, `write_file`, `write_html_file`, `write_log_file`, `write_csv_file`, `write_c_file`,

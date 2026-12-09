@@ -326,7 +326,11 @@ int main() {
     em.parts = new List<string>();
     int wrote = -1;
     if (let d = host_arg_parent(out_at, "write,create")) {
-        if (let n = arg_name(out_at)) { wrote = dir_write(d, n, data); }
+        // S2: a native executable is the code generator's Bytes; C is its CSource, written only
+        // to a name ending in .c or .h.
+        if (let n = arg_name(out_at)) {
+            if (cmd == "native") { wrote = dir_write(d, n, bytes_of(data)); } else { wrote = dir_write_c(d, n, c_source(data)); }
+        }
     }
     if (wrote != 0) {
         println("capstanc: cannot write " + out);
