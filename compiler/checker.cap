@@ -447,20 +447,29 @@ bool arg_fixed_whole(Checker c, Node e, int depth) {
 bool arg_carries_value(Checker c, Node e) {
     string lead = arg_fixed_lead(c, e, 0);
     if (lead.len() < 4 || lead.at(0) != '-' || lead.at(1) != '-' || lead.at(2) == '-' || lead.at(2) == '=') { return false; }
-    for (int i = 3; i < lead.len(); i += 1) {
-        if (lead.at(i) == '=') { return true; }
+    for (int i = 2; i < lead.len(); i += 1) {
+        // The text is kept escaped (lexer.cap): a backslash before the '=' is a quote, a
+        // backslash or a byte outside printable ASCII in the option's name. A NUL there ends
+        // the argument for the program ("--force\0=x" is --force), so the name must be plain.
+        if (lead.at(i) == '\\') { return false; }
+        if (i >= 3 && lead.at(i) == '=') { return true; }
     }
     return false;
 }
 
 // Whether the literal "--" at args[j] of a run() call ends the options. A program reads "--"
 // as the end of its options only where it expects an option; after "-c" the same text is the
-// value of -c, and what follows is read as options again. So "--" counts in two places only:
-// as the first argument after the program, and directly after an argument that carries its
-// own value (arg_carries_value). Anywhere else a number after it is refused as before "--".
+// value of -c, and what follows is read as options again. An option may take two values, so
+// looking at the one argument before "--" is not enough: in ("--pair", "--k=v", "--") both
+// arguments after --pair may be its values. So "--" counts only where every argument between
+// the program and it carries its own value (arg_carries_value): as the first argument, or
+// after nothing but arguments of the form "--name=value". Anywhere else a number after it is
+// refused as before "--".
 bool ends_options(Checker c, Node call, int j) {
-    if (j == 1) { return true; }
-    return j > 1 && arg_carries_value(c, call.kids[j - 1]);
+    for (int i = 1; i < j; i += 1) {
+        if (!arg_carries_value(c, call.kids[i])) { return false; }
+    }
+    return j >= 1;
 }
 
 // A string-typed operand `part` of a join (`+` or `+=`) whose other side has text type kind
@@ -572,16 +581,39 @@ struct CLit {
     string fault;
 }
 
-// Reads the text kept for a literal (escape_c() form: lexer.cap). Two things are refused in
-// fixed text because they would undo every separator: a backslash that ends a line (C joins
-// the next line to it before it reads tokens, so "0\\\n" + c_digits(17) would be 017), which
-// is a backslash followed by a line break or by the end of the text, blanks between them or
-// not; and `??` or a final `?`, which can spell the trigraph for that backslash.
+// Reads the text kept for a literal (escape_c() form: lexer.cap). Four things are refused in
+// fixed text because they would undo every separator, or take the tokens after them out of
+// the program:
+//
+//   - a backslash that ends a line (C joins the next line to it before it reads tokens, so
+//     "0\\\n" + c_digits(17) would be 017), which is a backslash followed by a line break or by
+//     the end of the text, blanks between them or not;
+//   - `??` or a final `?`, which can spell the trigraph for that backslash;
+//   - a control byte other than a tab, a line feed and a carriage return, and DEL: compilers
+//     differ on which of them are blanks (GCC passes over a NUL between a backslash and the
+//     line break), and C source needs none;
+//   - a comment the literal does not finish: a final `/` (the next piece may begin with `*` or
+//     `/`), `/*` with no `*/` after it, and `//` with no line break after it. So a comment
+//     delimiter exists only whole, inside one literal, and what follows a literal is never
+//     inside a comment it opened. The literal is not read as C for this (a `/*` inside a C
+//     string counts): every `/*` needs a later `*/` and every `//` a later line break,
+//     whatever stands round them. One final `/` is allowed, the one that closes a comment
+//     ("/* done */"): the literal must then hold no quote, so that read from its first byte
+//     as C (com_*) it is the same text whether or not a C string was open before it, and the
+//     `/` is the comment's last byte in the one case and part of the string in the other.
 CLit c_lit(string s) {
     CLit r = new CLit{n: 0, first: -1, last: -1, prev: -1, fault: ""};
     int n = s.len();
     int i = 0;
     bool splice = false;
+    bool block_open = false;    // the last `/*` has no `*/` after it yet
+    int block_star = -1;        // where that `/*` has its star, so that `/*/` does not close it
+    bool line_open = false;     // the last `//` has no line break after it yet
+    int com_state = 0;          // read as C from the first byte: 0 code, 1 in /* */, 2 in a // line
+    bool com_slash = false;     // in code, the byte before is a '/' that may begin a comment
+    bool com_star = false;      // in a block comment, the byte before is a '*' that may end it
+    bool com_closed = false;    // the byte just read is the '/' that closed a block comment
+    bool quoted = false;        // the literal holds a quote
     while (i < n) {
         int b = s.at(i);
         if (b == '\\' && i + 1 < n) {
@@ -598,33 +630,76 @@ CLit c_lit(string s) {
         } else {
             i += 1;
         }
-        if (b == '?' && r.last == '?' && r.fault == "") { r.fault = "holds '??', which can begin a trigraph"; }
-        if (splice && b == 10 && r.fault == "") { r.fault = "holds a backslash at the end of a line, which joins the next line to it"; }
+        if (b == '?' && r.last == '?' && r.fault == "") { r.fault = "holds '??', which can begin a trigraph, so it could join two tokens that the text around them keeps apart"; }
+        if (splice && b == 10 && r.fault == "") { r.fault = "holds a backslash at the end of a line, which joins the next line to it, so it would join two tokens that the text around them keeps apart"; }
+        if (((b < 32 && b != 9 && b != 10 && b != 13) || b == 127) && r.fault == "") {
+            r.fault = "holds a control byte (" + int_to_str(b) + "), which a C compiler may pass over or read as a blank; only a tab, a line feed and a carriage return may stand in it";
+        }
         if (b == '\\') {
             splice = true;
-        } else if (!(b == ' ' || b == 9 || b == 13 || b == 11 || b == 12)) {
+        } else if (!(b == ' ' || b == 9 || b == 13)) {
             splice = false;
+        }
+        if (b == '*' && r.last == '/') {
+            block_open = true;
+            block_star = r.n;
+        } else if (b == '/' && r.last == '*' && block_open && r.n - 1 != block_star) {
+            block_open = false;
+        }
+        if (b == '/' && r.last == '/') { line_open = true; }
+        if (b == 10) { line_open = false; }
+        if (b == '"' || b == 39) { quoted = true; }
+        com_closed = false;
+        if (com_state == 0) {
+            if (com_slash && b == '*') {
+                com_state = 1;
+                com_slash = false;
+                com_star = false;
+            } else if (com_slash && b == '/') {
+                com_state = 2;
+                com_slash = false;
+            } else {
+                com_slash = b == '/';
+            }
+        } else if (com_state == 1) {
+            if (com_star && b == '/') {
+                com_state = 0;
+                com_closed = true;
+                com_star = false;
+            } else {
+                com_star = b == '*';
+            }
+        } else if (b == 10) {
+            com_state = 0;
         }
         if (r.n == 0) { r.first = b; }
         r.prev = r.last;
         r.last = b;
         r.n += 1;
     }
-    if (r.fault == "" && splice) { r.fault = "ends with a backslash, which would join the next line to this one"; }
-    if (r.fault == "" && r.last == '?') { r.fault = "ends with '?', which could begin a trigraph with what follows"; }
+    if (r.fault == "" && splice) { r.fault = "ends with a backslash, which would join the next line to this one, and so two tokens that the text around them keeps apart"; }
+    if (r.fault == "" && r.last == '?') { r.fault = "ends with '?', which could begin a trigraph with what follows, and so join two tokens that the text around them keeps apart"; }
+    if (r.fault == "" && block_open) { r.fault = "holds '/*' with no '*/' after it, so the C source joined after it would be inside a comment; write the whole comment in one literal"; }
+    if (r.fault == "" && line_open) { r.fault = "holds '//' with no line break after it, so the C source joined after it would be inside a comment; end the comment's line in the same literal"; }
+    if (r.fault == "" && r.last == '/' && !(com_closed && !quoted)) { r.fault = "ends with '/', which would begin a comment with a '*' or a '/' at the start of what follows; write a space after it"; }
     return r;
 }
 
 // The fixed text of C source is read by the checker, so it must be visible: every literal in
 // the string-typed expression `e` is checked (c_lit), a `const` is followed to its value, and
 // a constant parameter is refused, because its text is written somewhere else. True when a
-// fault was reported (at `at`).
+// fault was reported (at `at`). Text nested deeper than the checker reads is a fault too: what
+// is not read is not accepted (fixed_or_encoded() starts const_text() again at each join, so
+// it accepts deeper text than one walk from the top reaches).
 bool c_fixed_fault(Checker c, Node e, Node at, int depth) {
-    if (depth > 64) { return false; }
+    if (depth > 64) {
+        error_at(c.ctx, at, "CWE-116", "this fixed text is nested too deeply for the compiler to read (more than 64 joins and constants inside one another); C source built as CSource must be read where it is joined, so build it in fewer steps or keep the parts as CSource or CChunk values");
+        return true;
+    }
     if (e.k == N_STR) {
         CLit l = c_lit(e.s);
         if (l.fault == "") { return false; }
-        error_at(c.ctx, at, "CWE-116", "this fixed text " + l.fault + "; C source built as CSource may not hold it, because it would join two tokens that the text around them keeps apart");
+        error_at(c.ctx, at, "CWE-116", "this fixed text " + l.fault + "; C source built as CSource may not hold it");
         return true;
     }
     if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
@@ -2577,6 +2652,9 @@ bool launcher_listed(string p) {
     exact.push("eatmydata"); exact.push("unbuffer"); exact.push("entr"); exact.push("faketime"); exact.push("gosu");
     exact.push("su-exec"); exact.push("npx"); exact.push("pipx"); exact.push("uvx"); exact.push("bunx"); exact.push("yash");
     exact.push("elvish"); exact.push("nu"); exact.push("xonsh"); exact.push("osh"); exact.push("posh"); exact.push("pdksh");
+    // "run" is run0 (launcher_name() drops the digit); "ld-linux-x86-64.so" is the loader run as a program.
+    exact.push("ipython"); exact.push("capsh"); exact.push("run"); exact.push("ysh"); exact.push("coreutils");
+    exact.push("ld-linux-x86-64.so"); exact.push("ld-linux.so"); exact.push("ld-linux-aarch64.so"); exact.push("ld-musl-x86_64.so"); exact.push("ld-musl-aarch64.so");
     for (int k = 0; k < exact.len(); k += 1) {
         if (p == exact[k]) { return true; }
     }
@@ -3773,6 +3851,9 @@ Type check_call(Checker c, Node e) {
         bool launcher = n > 0 && is_literal_str(e.kids[0]) && is_launcher(e.kids[0].s);
         if (n == 0 || !is_literal_str(e.kids[0])) {
             error_at(c.ctx, e, "CWE-78", "the program name passed to run() must be a string literal; pass untrusted values as separate arguments");
+        } else if (literal_has_nul(e.kids[0])) {
+            // The operating system reads the name up to the NUL: another program than the one written.
+            error_at(c.ctx, e.kids[0], "CWE-158", "run() program name must not contain NUL");
         }
         bool options_ended = false;
         bool dashes_unsure = false;     // a "--" that may be the value of the option before it
@@ -3791,9 +3872,9 @@ Type check_call(Checker c, Node e) {
                     // A literal that is not negative is fixed text that cannot begin with '-'.
                     wrap_call(arg, "int_to_str", mk_type(TY_STR));
                 } else if (!options_ended && dashes_unsure) {
-                    error_at(c.ctx, arg, "CWE-88", "a number passed to run() can be negative and be read as an option, and the \"--\" before it may be read as the value of the option it follows; \"--\" ends the options only as the first argument or directly after an option written with its value (\"--name=value\"). Move \"--\" there, or write the option's text before the number (\"--lines=\" + int_to_str(n))");
+                    error_at(c.ctx, arg, "CWE-88", "a number passed to run() can be negative and be read as an option, and the \"--\" before it may be read as the value of the option it follows; \"--\" ends the options only as the first argument, or where every argument before it is an option written with its value (\"--name=value\"). Move \"--\" there, or write the option's text before the number (\"--lines=\" + int_to_str(n))");
                 } else if (!options_ended) {
-                    error_at(c.ctx, arg, "CWE-88", "a number passed to run() can be negative and be read as an option; put \"--\" before it (as the first argument, or directly after an option written with its value, \"--name=value\"), or write the option's text before the number (\"--lines=\" + int_to_str(n))");
+                    error_at(c.ctx, arg, "CWE-88", "a number passed to run() can be negative and be read as an option; put \"--\" before it (as the first argument, or after nothing but options written with their values, \"--name=value\"), or write the option's text before the number (\"--lines=\" + int_to_str(n))");
                 } else {
                     wrap_call(arg, "int_to_str", mk_type(TY_STR));
                 }

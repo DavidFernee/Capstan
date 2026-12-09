@@ -15,7 +15,7 @@ Arg fixed() { return "--force"; }
 Arg depth(int n) { return DEPTH + int_to_str(n); }
 Arg labelled(const string label, Arg name) { return label + name; }
 void archive(const string mode, Arg name, int level) {
-    run("tar", mode, "--file=" + name, "--", level, name);
+    run("tar", mode, "--file=" + name, "--level=" + int_to_str(level), name);
 }
 Result<Arg, string> branch(Tainted t) {
     Arg? a = validate_ident(t);
@@ -34,12 +34,13 @@ int main() {
     run("ls", "-l", TOOL_FLAG, VERBOSE, fixed(), "a" + "b", TOOL_FLAG + "=yes");
     // a number: after "--", or after literal text in the same argument
     run("sleep", "--", n, n + 1, 0 - n);
-    // "--" ends the options as the first argument, or directly after an option written with its
-    // value ("--name=value"); depth(n) is an Arg whose text is not seen, so it does not stand last
-    run("head", depth(n), "--lines=" + int_to_str(n), $"--bytes={n * 2}", "--", int_to_str(0 - n), $"{n}", $"{n == 3}");
+    // "--" ends the options as the first argument, or where every argument before it is an option
+    // written with its value ("--name=value"); depth(n) is an Arg whose text is not seen, so it
+    // stands after "--", not before it
+    run("head", "--lines=" + int_to_str(n), $"--bytes={n * 2}", "--", int_to_str(0 - n), $"{n}", $"{n == 3}", depth(n));
     run("kill", "--signal=TERM", "--", 0 - n);
     run("tail", DEPTH + "2", "--", n);
-    run("prog", "-c", "--", "--depth=1", "--", n);
+    run("prog", "--depth=1", "--mode=fast", "--", n);
     // an int literal that is not negative is fixed text and stands anywhere
     run("nc", "-l", 8080, 0);
     run("prog", "-c", "--", 5);

@@ -786,6 +786,14 @@ MUST_REFUSE = [
     ("a numbered name with a reserved prefix", "return c_ident(\"_Decimal\", int_to_str(32));"),
     ("a numbered name with two underscores", "return c_ident(\"__int\", int_to_str(128));"),
     ("a short prefix with a name", "return c_ident(\"_t\", s);"),
+    # review round 4: a comment exists only whole inside one literal; control bytes; a NUL splice
+    ("a comment closed in another piece", "return $\"{s2} = {c_digits(1)}; /* {true} */\";"),
+    ("a slash at the end of fixed text", "return s2 + \"/\" + s2;"),
+    ("a slash before a star in the next piece", "return s2 + \" /\" + \"* \" + s2 + \"; /* x */ \";"),
+    ("a line comment left open", "return \"x = 1; // \" + s2;"),
+    ("a comment closed only inside a C string", "return \"t = \\\"/*\\\"; y = a */\" + \"*p; /* x */ \";"),
+    ("a NUL between a backslash and the line break", "return \"x = 0\\\\\\0\\n\" + c_digits(17);"),
+    ("a control byte in fixed text", "return \"x = 1;\\0 \" + s2;"),
 ]
 MUST_REFUSE_CONST = "CSource f(const string p) { return p + c_digits(17); }"
 
@@ -800,7 +808,8 @@ MUST_ACCEPT = [
     "List<CChunk> p = new List<CChunk>(); p.push(\"({ \"); p.push(\"__auto_type \" + s2 + \" = \" + s2 + \"; \"); p.push(s2 + \"; })\"); return join(p, \"\");",
     "List<CSource> p = new List<CSource>(); p.push(s2); p.push(c_digits(1)); return \"f(\" + join(p, \", \") + \")\";",
     "CSource c = s2; c += \" && ((\" + s2 + \")->tag != \" + c_digits(1) + \")\"; return c + \")\";",
-    "return $\"{s2} = {c_digits(1)}; /* {true} */\";",
+    "return $\"{s2} = {c_digits(1)}; /* flag */ {true}\";",
+    "return \"(\" + s2 + \") / (\" + s2 + \"); /* whole */\";",
     "return c_string(s) + \" \" + c_string(s);",
     "return \"#line \" + c_digits(12) + \" \" + c_string(s) + \"\\n\";",
     "return \"static void \" + c_ident(\"cap_test_\", int_to_str(0)) + \"(void)\";",
