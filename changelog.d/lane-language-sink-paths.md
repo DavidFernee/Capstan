@@ -22,3 +22,12 @@
   asked for, byte for byte, and fails with `HOST_FS_NAME_COLLISION` (-24) where the file system
   would match another spelling. The C runtime now resolves names one component at a time on
   Linux too (the walk macOS used), listing each directory it passes through.
+- File sinks that declare their format: `dir_write_html`, `dir_write_log` and `dir_write_csv` take
+  `Html`, `LogText` and `CsvText`; `dir_write` and `dir_create` take trusted `string` only.
+- `args()` returns `List<Tainted>` (I05 decision Q3): arguments are untrusted input for every
+  caller; a file an argument names is opened by its position, never by its text.
+- Removed: `read_file`, `write_file`, `write_html_file`, `write_log_file`, `write_csv_file`,
+  `workspace_open`, `workspace_read_file`, `workspace_close` and `host_directory(root, …)` (I05
+  decision Q2, finding F05). Their names are reserved for one release and say what replaces them.
+  No builtin that reaches a file takes a string. `capstanc -o out.c` where `out.c` is a link is
+  refused. `tools/migrate/paths.py` rewrites the mechanical cases.

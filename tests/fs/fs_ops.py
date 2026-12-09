@@ -57,7 +57,7 @@ def expected():
         "sub-widen none %d" % e["DENIED"],
         "sub-after-parent-closed none %d" % e["INVALID_CAPABILITY"],
         "read-after-close none %d" % e["INVALID_CAPABILITY"],
-        "relative root none",
+        "missing argument root none",
         "readonly-write %d" % e["DENIED"],
         "readonly-create %d" % e["DENIED"],
         "readonly-list none %d" % e["DENIED"],
@@ -165,9 +165,9 @@ def main():
         if "--expect-unsupported" in sys.argv:
             # No confinement is implemented for this platform: the issuer must refuse, nothing else.
             if got.stdout.strip() != "no directory" or got.returncode != 1:
-                print("FAIL host_directory() should give none here: %r" % got.stdout[:300])
+                print("FAIL host_arg_directory() should give none here: %r" % got.stdout[:300])
                 sys.exit(1)
-            print("pass  std/fs: host_directory() gives none on a platform with no confinement implemented")
+            print("pass  std/fs: host_arg_directory() gives none on a platform with no confinement implemented")
             return
         want = expected()
         fails = []

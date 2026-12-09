@@ -984,55 +984,12 @@ static CapBuf cap_buf_new(int64_t cap) {
     return b;
 }
 
-/* File contents are untrusted input: returned as Tainted. Reads regular files
-   (including procfs entries exposed as regular files) to EOF, without trusting
-   the reported size. Non-regular sources such as FIFOs, devices and sockets are
-   rejected before any read: a finite byte ceiling does not prevent an idle
-   stream from blocking forever (CWE-400; issue #473). This removes attacker-controlled
-   FIFO/device reads, but does not provide a deadline for slow or stalled host filesystems.
-   Gives none for a directory, non-regular source, unreadable file, or file longer than
-   the caller-supplied max (hard ceiling 2^30). */
+/* The largest read a dir_read() may ask for: 2^30 bytes. */
 #define CAP_READ_FILE_MAX_BYTES ((int64_t)1 << 30)
-static CapStr *cap_read_file_max(CapStr *path, int64_t max, int64_t loc) {
-    if (CAP_UNLIKELY(max < 0 || max > CAP_READ_FILE_MAX_BYTES)) cap_panic("read_file() limit outside 0..2^30", "CWE-789", loc);
-    if (!cap_path_ok(path)) return NULL;
-    int fd = open(path->data, O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC);
-    if (fd < 0) return NULL;
-    struct stat st;
-    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) { close(fd); return NULL; }
-    FILE *f = fdopen(fd, "rb");
-    if (!f) { close(fd); return NULL; }
-    int64_t hint = st.st_size > 0 && st.st_size <= max ? (int64_t)st.st_size + 1 : 4096;
-    CapBuf b = cap_buf_new(hint);
-    char chunk[65536];
-    size_t got;
-    int64_t total = 0;
-    bool too_long = false;
-    while (total <= max) {
-        int64_t remaining = max - total;
-        size_t want = sizeof chunk;
-        if (remaining < (int64_t)want) want = (size_t)remaining + 1;
-        got = fread(chunk, 1, want, f);
-        if (got == 0) break;
-        if ((int64_t)got > remaining) { too_long = true; break; }
-        cap_buf_put(&b, chunk, (int64_t)got);
-        total += (int64_t)got;
-    }
-    int failed = ferror(f);
-    fclose(f);
-    return failed || too_long ? NULL : b.s;
-}
-/* Native unit-test compatibility wrapper; source programs must pass a bound. */
-static CapStr *cap_read_file(CapStr *path) {
-    return cap_read_file_max(path, CAP_READ_FILE_MAX_BYTES, 0);
-}
 
-/*
- * Workspace-scoped source loading for the experimental native compiler.
- * The root is opened once; all child files are resolved relative to that
- * descriptor. Kernels without openat2 fail closed rather than using a
- * check-then-open fallback.
- */
+/* A path's components, checked lexically before a Directory operation resolves it (the
+   second line behind the RelPath type): not empty, no NUL, no empty, "." or ".." component;
+   absolute exactly when absolute is true. */
 static bool cap_workspace_components_ok(CapStr *path, bool absolute) {
     if (!cap_path_ok(path)) return false;
     if (absolute) {
@@ -1053,38 +1010,6 @@ static bool cap_workspace_components_ok(CapStr *path, bool absolute) {
         }
     }
     return true;
-}
-
-static int cap_openat2_checked(int dirfd, const char *path, uint64_t flags, uint64_t resolve) {
-#if defined(__linux__) && defined(SYS_openat2)
-    struct cap_open_how how = {0};
-    how.flags = flags;
-    how.resolve = resolve;
-    return (int)syscall(SYS_openat2, dirfd, path, &how, sizeof how);
-#else
-    (void)dirfd; (void)path; (void)flags; (void)resolve;
-    errno = ENOSYS;
-    return -1;
-#endif
-}
-
-/* Returns an O_PATH directory descriptor, or -1. The root path itself must
-   be absolute and contain no symlink, magic-link or dot component. */
-static int64_t cap_workspace_open(CapStr *root) {
-#if defined(__linux__) && defined(O_PATH) && defined(CAP_RESOLVE_BENEATH) && defined(CAP_RESOLVE_NO_SYMLINKS)
-    if (!cap_workspace_components_ok(root, true)) return -1;
-    int slash = open("/", O_PATH | O_DIRECTORY | O_CLOEXEC);
-    if (slash < 0) return -1;
-    if (root->len == 1) return slash;
-    int fd = cap_openat2_checked(slash, root->data + 1,
-        O_PATH | O_DIRECTORY | O_CLOEXEC,
-        CAP_RESOLVE_BENEATH | CAP_RESOLVE_NO_SYMLINKS | CAP_RESOLVE_NO_MAGICLINKS);
-    close(slash);
-    return fd < 0 ? -1 : (int64_t)fd;
-#else
-    (void)root;
-    return -1;
-#endif
 }
 
 /* Nanosecond modification and status-change times: POSIX.1-2008 names on Linux,
@@ -1137,32 +1062,6 @@ static CapStr *cap_read_pinned_fd(int fd, int64_t max) {
     return failed || too_long ? NULL : b.s;
 }
 
-/* Reads only regular files beneath a previously opened workspace root.
-   Relative components are validated lexically and resolved atomically by the
-   kernel; symlinks, magic links, mount crossings and path replacement races
-   are rejected. The opened descriptor pins the selected inode for the read. */
-static CapStr *cap_workspace_read_file(int64_t root_fd, CapStr *relative, int64_t max, int64_t loc) {
-    if (CAP_UNLIKELY(max < 0 || max > CAP_READ_FILE_MAX_BYTES))
-        cap_panic("workspace_read_file() limit outside 0..2^30", "CWE-789", loc);
-#if defined(__linux__) && defined(CAP_RESOLVE_BENEATH) && defined(CAP_RESOLVE_NO_SYMLINKS) && defined(CAP_RESOLVE_NO_XDEV)
-    if (root_fd < 0 || root_fd > INT_MAX || !cap_workspace_components_ok(relative, false)) return NULL;
-    struct stat root_st;
-    if (fstat((int)root_fd, &root_st) != 0 || !S_ISDIR(root_st.st_mode)) return NULL;
-    int fd = cap_openat2_checked((int)root_fd, relative->data,
-        O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC | O_NOFOLLOW,
-        CAP_RESOLVE_BENEATH | CAP_RESOLVE_NO_SYMLINKS | CAP_RESOLVE_NO_MAGICLINKS | CAP_RESOLVE_NO_XDEV);
-    if (fd < 0) return NULL;
-    return cap_read_pinned_fd(fd, max);
-#else
-    (void)root_fd; (void)relative;
-    return NULL;
-#endif
-}
-
-static void cap_workspace_close(int64_t root_fd) {
-    if (root_fd >= 0 && root_fd <= INT_MAX) (void)close((int)root_fd);
-}
-
 /* One line of standard input without its newline, or none at end of input.
    The caller supplies the payload limit; the implementation ceiling is explicit. */
 #define CAP_READ_LINE_MAX ((int64_t)1 << 20)
@@ -1212,14 +1111,6 @@ static CapStr *cap_read_bytes(int64_t n, int64_t loc) {
 /* Everything printed so far is written out now (for programs that talk to
    another process through a pipe). */
 static void cap_flush(void) { fflush(stdout); }
-
-static bool cap_write_file(CapStr *path, CapStr *data) {
-    if (!cap_path_ok(path)) return false;
-    FILE *f = fopen(path->data, "wb");
-    if (!f) return false;
-    size_t w = fwrite(data->data, 1, (size_t)data->len, f);
-    return fclose(f) == 0 && w == (size_t)data->len;
-}
 
 /* ------------------------------------------------------------------ */
 /* Validators: the only ways out of Tainted (CWE-20)                   */
@@ -2401,7 +2292,7 @@ static const char *cap_fs_fold(int dirfd, const char *name, char *buf) {
 }
 #define CAP_FS_LOOKUP(dirfd, name, buf) cap_fs_fold(dirfd, name, buf)
 #else
-#define CAP_FS_LOOKUP(dirfd, name, buf) (name)
+#define CAP_FS_LOOKUP(dirfd, name, buf) ((void)(buf), (name))
 #endif
 
 /* The exact-name rule (SINK-TYPES-PATHS-V0.1 C16, D8). Whether the directory
@@ -2513,20 +2404,6 @@ static int64_t cap_fs_open_root(CapStr *root) {
 }
 #endif
 
-static CapHost *cap_host_directory(CapStr *root, CapStr *rights) {
-#if defined(CAP_FS_SUPPORTED)
-    int64_t bits = cap_fs_rights(rights);
-    if (bits <= 0) return NULL;
-    int64_t fd = cap_fs_open_root(root);
-    if (fd < 0) return NULL;
-    CapHost *h = cap_host_new(CAP_HK_DIR);
-    h->fd = (int)fd; h->size = bits; h->live = 0;
-    return h;
-#else
-    (void)root; (void)rights;
-    return NULL;
-#endif
-}
 
 /* Root issuers (SINK-TYPES-PATHS-V0.1 section 2, decisions D2, D5, D6). None takes text from
    the program: the start directory, a new private temporary directory, or a command-line

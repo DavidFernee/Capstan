@@ -1564,63 +1564,6 @@ void rt_run(string prog, List<string> argv) {
 
 // ---- input --------------------------------------------------------------------
 
-// cap_read_file_max: a regular file of at most max bytes, else none.
-string? rt_read_file(string path, int max, int loc) {
-    if (max < 0 || max > 1073741824) { rt_panic("read_file() limit outside 0..2^30", "CWE-789", loc); }
-    // A path is handed to the kernel NUL-terminated (CWE-158).
-    if (path.len() == 0) { return none; }
-    for (int i = 0; i < path.len(); i += 1) {
-        if (path.at(i) == 0) { return none; }
-    }
-    int fd = rt_open_ro(path);
-    if (fd < 0) { return none; }
-    int size = rt_fstat_reg(fd);
-    if (size < 0) {
-        rt_close(fd);
-        return none;
-    }
-    List<string> parts = new List<string>();
-    int total = 0;
-    bool failed = false;
-    bool too_long = false;
-    bool done = false;
-    while (!done && total <= max) {
-        int want = 65536;
-        int remaining = max - total;
-        if (remaining < want) { want = remaining + 1; }
-        if (let chunk = rt_read_chunk(fd, want)) {
-            if (chunk.len() == 0) {
-                done = true;
-            } else if (chunk.len() > remaining) {
-                too_long = true;
-                done = true;
-            } else {
-                parts.push(chunk);
-                total += chunk.len();
-            }
-        } else {
-            failed = true;
-            done = true;
-        }
-    }
-    rt_close(fd);
-    if (failed || too_long) { return none; }
-    return join(parts, "");
-}
-
-// cap_write_file: false if the path is empty or contains NUL, or on any error.
-bool rt_write_file(string path, string data) {
-    if (path.len() == 0) { return false; }
-    for (int i = 0; i < path.len(); i += 1) {
-        if (path.at(i) == 0) { return false; }
-    }
-    int fd = rt_open_wr(path);
-    if (fd < 0) { return false; }
-    bool wrote = rt_write_fd(fd, data);
-    bool closed = rt_close_ok(fd);
-    return wrote && closed;
-}
-
 // cap_read_line_max: a line without its newline; none at end of input.
 string? rt_read_line(int max, int loc) {
     if (max < 0 || max > 1048576) { rt_panic("read_line() limit outside 0..1 MiB", "CWE-789", loc); }
@@ -2725,28 +2668,9 @@ string rt_dir_name(string rel) {
 // st_mode's file type (S_IFMT) from an rt_sys_stat result.
 int rt_stat_type(string st) { return rt_le(st, 8 + 24, 4) & 61440; }
 
-RtHost? rt_host_directory(string root, string rights) {
-    int bits = rt_fs_rights(rights);
-    if (bits <= 0) { return none; }
-    if (!rt_fs_components_ok(root, true)) { return none; }
-    // cap_workspace_open: "/" then the rest beneath it, with no symlink or magic link.
-    int slash = rt_sys_openat(-100, "/", 2686976, 0);
-    if (slash < 0) { return none; }
-    int fd = slash;
-    if (root.len() > 1) {
-        fd = rt_sys_openat2(slash, root.slice(1, root.len()), 2686976, 14);
-        rt_close(slash);
-    }
-    if (fd < 0) { return none; }
-    RtHost h = rt_host_new(7);
-    h.fd = fd;
-    h.size = bits;
-    return h;
-}
-
 // Root issuers (SINK-TYPES-PATHS-V0.1 section 2): cap_host_start_directory and the rest, the
 // same decisions. A Directory here is an O_PATH descriptor (2686976 = O_PATH|O_DIRECTORY|
-// O_CLOEXEC), as rt_host_directory's.
+// O_CLOEXEC).
 
 // cap_fs_secure_process: AT_SECURE (23) from /proc/self/auxv; true if it cannot be read.
 bool rt_fs_secure_process() {

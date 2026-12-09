@@ -806,14 +806,14 @@ class Parser:
 
 
 BUILTINS = {
-    "print", "println", "int_to_str", "char_str", "read_file", "read_line", "write_file", "write_html_file", "write_log_file", "write_csv_file",
+    "print", "println", "int_to_str", "char_str", "read_line",
     "args", "exit", "join", "assert", "validate_ident", "validate_int", "escape_c",
     "escape_html", "escape_log", "trust", "taint", "sql_query", "run", "secret_env",
     "secret_eq", "hash", "hash_verify", "hash_password", "verify_password", "needs_rehash", "os_random_bytes", "seachest_fail_closed", "seachest_process_flags", "seachest_code_block", "seachest_code_digest", "seachest_clock_ns", "seachest_jitter_steps",
     "escape_csv", "validate_path", "validate_name", "path_join", "path_text", "validate_range", "to_text",
     "wrapping_add", "wrapping_sub", "wrapping_mul", "wrapping_shl", "read_bytes", "flush", "escape_json", "taint_char",
     "destroy", "html_lit", "url", "host_stdout", "stdout_write",
-    "host_directory", "host_start_directory", "host_temp_directory", "host_arg_directory", "host_arg_parent", "arg_name", "host_close", "dir_sub", "dir_read", "dir_write", "dir_create", "dir_make", "dir_remove", "dir_write_html", "dir_write_log", "dir_write_csv", "dir_list", "dir_error",
+    "host_start_directory", "host_temp_directory", "host_arg_directory", "host_arg_parent", "arg_name", "host_close", "dir_sub", "dir_read", "dir_write", "dir_create", "dir_make", "dir_remove", "dir_write_html", "dir_write_log", "dir_write_csv", "dir_list", "dir_error",
 }
 
 PRELUDE = r'''
@@ -933,18 +933,6 @@ def b_int_to_str(i): return str(i)
 def b_char_str(c):
     if c < 0 or c > 255: _panic("char_str out of range", "CWE-704")
     return chr(c)
-def b_read_file(p, mx):
-    if mx < 0 or mx > (1 << 30): _panic("read_file() limit outside 0..2^30", "CWE-789")
-    if p == "" or "\0" in p: return None
-    try:
-        fd = os.open(p, os.O_RDONLY | os.O_NONBLOCK | os.O_NOCTTY | os.O_CLOEXEC)
-    except OSError: return None
-    try:
-        with os.fdopen(fd, "rb") as f:
-            if not stat.S_ISREG(os.fstat(f.fileno()).st_mode): return None
-            data = f.read(mx + 1)
-            return None if len(data) > mx else data.decode("latin-1")
-    except OSError: return None
 def b_read_line(mx):
     if mx < 0 or mx > (1 << 20): _panic("read_line() limit outside 0..1 MiB", "CWE-789")
     out = bytearray()
@@ -965,16 +953,6 @@ def b_read_bytes(n):
         out.extend(got)
     return None if not out else bytes(out).decode("latin-1")
 def b_flush(): sys.stdout.flush()
-def b_write_file(p, d):
-    if p == "" or "\0" in p: return False
-    try:
-        with open(p, "wb") as f: f.write(d.encode("latin-1"))
-        return True
-    except OSError: return False
-def b_write_html_file(p, d): return b_write_file(p, d)
-def b_write_log_file(p, d): return b_write_file(p, d)
-def b_write_csv_file(p, d): return b_write_file(p, d)
-
 # Directory capabilities (std/fs): the decisions of runtime/capstan_rt.h, "Directory
 # capabilities", made in the same order with the same errors. A name is resolved beneath its
 # Directory one component at a time (_fs_walk), as the C runtime does on macOS, because Python
@@ -1093,17 +1071,6 @@ def _dir_live(d):
 def _dir_fail(d, err):
     d.err = err
     return err
-def b_host_directory(root, rights):
-    bits = _fs_rights(rights)
-    if not _FS_OK or bits <= 0 or not _fs_components_ok(root, True): return None
-    try:
-        slash = os.open(b"/", _FS_DIR)
-    except OSError: return None
-    if root == "/": return _Dir(slash, bits, None)
-    try:
-        return _Dir(_fs_walk(slash, _fs_bytes(root)[1:], _FS_DIR, False), bits, None)
-    except OSError: return None
-    finally: os.close(slash)
 # Root issuers (SINK-TYPES-PATHS-V0.1 section 2): cap_host_start_directory and the rest of
 # runtime/capstan_rt.h, the same decisions.
 def _fs_secure_process():

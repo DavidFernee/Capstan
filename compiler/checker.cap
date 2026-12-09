@@ -1951,6 +1951,14 @@ Type check_binary(Checker c, Node e) {
         // A path is made by a validator, fixed text or path_join(), and by nothing else: no
         // operator writes a separator or a name into one (SINK-TYPES-PATHS-V0.1, C2).
         if ((op == "==" || op == "!=") && a.k == TY_PATH && b.k == TY_PATH) { return mk_type(TY_BOOL); }
+        // A path compared with fixed text: the text must itself be a valid path (path_literal), so
+        // `p == "secret.key"` compares two paths byte for byte.
+        if ((op == "==" || op == "!=") && (a.k == TY_STR || b.k == TY_STR)) {
+            int side = 0;
+            if (a.k == TY_PATH) { side = 1; }
+            path_literal(c, e.kids[side], rel_path_type());
+            return mk_type(TY_BOOL);
+        }
         if (op == "+") {
             error_at(c.ctx, e, "CWE-22", "'+' is not defined on " + type_str(a) + " and " + type_str(b) + "; join names with path_join(), and take a path's text with path_text()");
         } else {
@@ -2628,18 +2636,24 @@ Type check_call(Checker c, Node e) {
         }
         return mk_type(TY_INT);
     }
+    // Removed by SINK-TYPES-PATHS-V0.1 (D1, step 6): no file operation takes a string. The names
+    // stay reserved for one release and say what replaces them; then they are unknown.
+    if (f == "read_file" || f == "write_file" || f == "write_html_file" || f == "write_log_file" || f == "write_csv_file"
+        || f == "workspace_open" || f == "workspace_read_file" || f == "workspace_close" || f == "host_directory") {
+        string use = "dir_read(d, path, max) beneath a Directory";
+        if (f == "write_file") { use = "dir_write(d, path, data)"; }
+        if (f == "write_html_file") { use = "dir_write_html(d, path, data)"; }
+        if (f == "write_log_file") { use = "dir_write_log(d, path, data)"; }
+        if (f == "write_csv_file") { use = "dir_write_csv(d, path, data)"; }
+        if (f == "workspace_open" || f == "host_directory") { use = "host_arg_directory(i, \"rights\"), host_arg_parent(i, \"rights\"), host_start_directory(\"rights\") or host_temp_directory() in main"; }
+        if (f == "workspace_close") { use = "host_close(d) on a Directory"; }
+        error_at(c.ctx, e, "CWE-22", f + "() is removed: no file operation takes a string, which could name any place; use " + use + ", with a RelPath (SINK-TYPES-PATHS-V0.1)");
+        return mk_type(TY_ERR);
+    }
     if (f == "int_to_str" || f == "char_str") {
         want_args(c, e, 0, 1, f);
         if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), f + "()"); }
         return mk_type(TY_STR);
-    }
-    if (f == "read_file") {
-        want_args(c, e, 0, 2, f);
-        if (n == 2) {
-            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_STR), "read_file() path");
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "read_file() explicit byte limit");
-        }
-        return mk_wrap(TY_OPT, mk_type(TY_TAINT));
     }
     if (f == "host_display" || f == "host_shm" || f == "host_clock" || f == "host_boot_clock" || f == "host_wall_clock" || f == "host_stdout") {
         // Issuers: host authority is handed out only by main (or a test), never
@@ -2661,17 +2675,6 @@ Type check_call(Checker c, Node e) {
     }
     // std/fs: directory capabilities (STDLIB-V06 P1). A Directory names one directory and its
     // rights; every operation is relative to one, resolved beneath it by the kernel.
-    if (f == "host_directory") {
-        if (c.fn_name != "main" && !c.in_test) {
-            error_at(c.ctx, e, "CWE-250", "host_directory() issues host authority and may only be called in main or a test; pass the Directory to the code that needs it");
-        }
-        want_args(c, e, 0, 2, f);
-        if (n == 2) {
-            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_STR), "host_directory() root");
-            fs_check_rights(c, f, e.kids[1]);
-        }
-        return mk_wrap(TY_OPT, mk_named(TY_HOST, "Directory"));
-    }
     // The root issuers of SINK-TYPES-PATHS-V0.1 (D2, D5, D6): none takes text from the program.
     // A root is the start directory, a new private temporary directory, or a command-line
     // argument named by its position, which the runtime reads itself; rights are a literal.
@@ -3006,25 +3009,6 @@ Type check_call(Checker c, Node e) {
         }
         return mk_type(TY_INT);
     }
-    if (f == "workspace_open") {
-        want_args(c, e, 0, 1, f);
-        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_STR), "workspace_open() root"); }
-        return mk_type(TY_INT);
-    }
-    if (f == "workspace_read_file") {
-        want_args(c, e, 0, 3, f);
-        if (n == 3) {
-            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "workspace_read_file() root");
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), "workspace_read_file() relative path");
-            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), "workspace_read_file() limit");
-        }
-        return mk_wrap(TY_OPT, mk_type(TY_TAINT));
-    }
-    if (f == "workspace_close") {
-        want_args(c, e, 0, 1, f);
-        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "workspace_close() root"); }
-        return mk_type(TY_VOID);
-    }
     if (f == "read_line") {
         want_args(c, e, 0, 1, f);
         if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "read_line() explicit byte limit"); }
@@ -3038,33 +3022,6 @@ Type check_call(Checker c, Node e) {
     if (f == "flush") {
         want_args(c, e, 0, 0, f);
         return mk_type(TY_VOID);
-    }
-    if (f == "write_file" || f == "write_html_file" || f == "write_log_file" || f == "write_csv_file") {
-        want_args(c, e, 0, 2, f);
-        if (n == 2) {
-            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_STR), f + "() path");
-            Type wt = ty_of(e.kids[1]);
-            Type expected = mk_type(TY_STR);
-            if (f == "write_html_file") {
-                expected = mk_type(TY_HTML);
-                // a typed fragment is written only as a whole document (docs/HTML-TYPED-TREE.md section 8)
-                if (wt.k == TY_HTML && wt.name != "") { expected = mk_named(TY_HTML, "Document"); }
-            }
-            if (f == "write_log_file") { expected = mk_type(TY_LOG); }
-            if (f == "write_csv_file") { expected = mk_type(TY_CSV); }
-            if (mentions_deep(e.kids[1], 2)) {
-                error_at(c.ctx, e.kids[1], "CWE-256", "passwords must never be written out; store hash_password() of it instead");
-            } else if (f == "write_file" && is_contextual_text(wt)) {
-                error_at(c.ctx, e.kids[1], "CWE-116", "context-encoded " + type_str(wt) + " cannot pass through format-agnostic write_file(); use the matching typed sink");
-            } else if (wt.k == TY_TAINT) {
-                error_at(c.ctx, e.kids[1], "CWE-20", "untrusted input written to a file unchanged; use escape_csv() with write_csv_file(), escape_html() with write_html_file(), or the matching context escaper");
-            } else if (wt.k == TY_SECRET) {
-                error_at(c.ctx, e.kids[1], "CWE-532", "a Secret cannot be written by " + f + "()");
-            } else {
-                expect_type(c, e.kids[1], wt, expected, f + "() data");
-            }
-        }
-        return mk_type(TY_BOOL);
     }
     if (f == "args") {
         want_args(c, e, 0, 3, f);
@@ -3551,9 +3508,6 @@ void check_stmt(Checker c, Node s) {
         Type et = check_expr(c, ex);
         if (ex.k != N_CALL && ex.k != N_METHOD && et.k != TY_ERR) {
             error_at(c.ctx, s, "", "expression result is unused");
-        }
-        if (ex.k == N_CALL && (ex.s == "write_file" || ex.s == "write_html_file" || ex.s == "write_log_file" || ex.s == "write_csv_file")) {
-            warn_at(c.ctx, s, "CWE-252", "result of " + ex.s + "() is ignored; check whether the write succeeded");
         }
         if (ex.k == N_CALL && (ex.s == "dir_write" || ex.s == "dir_write_html" || ex.s == "dir_write_log" || ex.s == "dir_write_csv" || ex.s == "dir_create" || ex.s == "dir_make" || ex.s == "dir_remove")) {
             warn_at(c.ctx, s, "CWE-252", "result of " + ex.s + "() is ignored; a negative result means nothing was changed");
@@ -5532,7 +5486,7 @@ Type? mono_field_type(Mono m, string sname, string field) {
 
 Type? builtin_result(string f) {
     if (f == "int_to_str" || f == "char_str" || f == "escape_c" || f == "escape_json" || f == "trust" || f == "to_text") { return mk_type(TY_STR); }
-    if (f == "read_line" || f == "read_file" || f == "read_bytes") { return mk_wrap(TY_OPT, mk_type(TY_TAINT)); }
+    if (f == "read_line" || f == "read_bytes") { return mk_wrap(TY_OPT, mk_type(TY_TAINT)); }
     if (f == "taint" || f == "taint_char") { return mk_type(TY_TAINT); }
     if (f == "secret_env") { return mk_wrap(TY_OPT, mk_type(TY_SECRET)); }
     if (f == "join") { return mk_type(TY_STR); }
@@ -7161,7 +7115,7 @@ string rt_effect_builtin(string f) {
     if (f == "escape_c" || f == "escape_html" || f == "escape_log" || f == "escape_csv" || f == "escape_json") { return ""; }
     if (f == "wrapping_add" || f == "wrapping_sub" || f == "wrapping_mul" || f == "wrapping_shl") { return ""; }
     if (f == "hash" || f == "hash_verify" || f == "verify_password" || f == "needs_rehash" || f == "secret_eq") { return ""; }
-    if (f == "read_file" || f == "clock_now_ms" || f == "boot_clock_now_ms") { return ""; }
+    if (f == "clock_now_ms" || f == "boot_clock_now_ms") { return ""; }
     return f;
 }
 
@@ -7865,8 +7819,8 @@ LbVal lb_fresh(LbState s, Node e, int b) {
 
 // Builtins whose results come from outside the program.
 bool lb_source(string f) {
-    return f == "read_file" || f == "read_line" || f == "read_bytes" || f == "args" || f == "secret_env"
-        || f == "workspace_read_file" || f == "display_receive" || f == "display_read_fd"
+    return f == "read_line" || f == "read_bytes" || f == "args" || f == "secret_env"
+        || f == "display_receive" || f == "display_read_fd"
         || f == "dir_read" || f == "dir_list" || f == "tcp_receive" || f == "udp_receive";
 }
 
