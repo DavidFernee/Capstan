@@ -1362,7 +1362,14 @@ if grep -q '^const bool K_LOG = true;' "$tmp/hollog/kernel.cap"; then
     ok "proof format names: a name the checker would read back differently is refused by the serialiser, ordinary names replay: $(tail -1 <<<"$out")"
   else bad "HOL replay (names in the proof format)" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
 fi
-# The checked-arithmetic theorems are large, so they replay in their own process.
+# The statement the checker derived is the kernel's theorem: written out by the checker from its own
+# nodes and by lib/hol/thm_stmt.cap from the kernel's read-only views, not through the serialiser,
+# and compared byte for byte. A proof file that states another derivable theorem must be caught.
+if grep -q '^const bool K_LOG = true;' "$tmp/hollog/kernel.cap"; then
+  if out="$("$ROOT/bin/capstan" test "$tmp/hollog/replay_bind_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
+    ok "replayed statements are the kernel's: compared without the serialiser, and a file stating another derivable theorem is caught: $(tail -1 <<<"$out")"
+  else bad "HOL replay (the statement is the kernel's)" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
+fi
 if grep -q '^const bool K_LOG = true;' "$tmp/hollog/kernel.cap"; then
   if out="$("$ROOT/bin/capstan" test "$tmp/hollog/replay_sval_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
     ok "independent replay: checked subtraction stated with true integers (and through it checked addition) re-derived by the separate checker"

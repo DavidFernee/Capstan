@@ -1059,3 +1059,192 @@ string replay_lines(Replay rp, List<string> lines) {
     rp.final_thm = final_id - 1;
     return "ok";
 }
+
+// ---- the statement a checked certificate proved, written out -----------------------------------
+//
+// replay_statement() writes the theorem recorded under a certificate's name, from this checker's
+// own nodes: the theorem it derived, not the file's C and H lines. A caller that holds the
+// kernel's theorem writes that out in the same form with code that does not go through the
+// serialiser (lib/hol/thm_stmt.cap) and compares the two byte for byte; if they are equal, what
+// this checker derived is that theorem, whatever the serialiser wrote.
+//
+// The form (names are N:bytes, numbers are digits then ":"):
+//   type  V name | B (bool) | I (ind) | F dom rng | Y name abs rep pred n args | y k n args
+//   term  v name type | b index type | p name type | D name body type | d k type
+//         | a name type | r name type | o fun arg | l binder-type body
+//   a statement is S, the number of hypotheses, then each hypothesis and last the conclusion,
+//   each as its length and its term; the hypotheses in byte order.
+// A defined constant is written with its definition (D) and a defined type with its names and
+// predicate (Y) the first time each is met in a term, and by its number in order of completion
+// (d, y) after that; each hypothesis and the conclusion starts afresh, so each stands alone.
+// A binder has no name: bound variables are their index and type.
+//
+// Every item begins with its own tag and has a fixed number of parts or states its length, so a
+// written term can be read back in one way only, and each node is written with everything that
+// tells it from another (st_tm and st_ty refuse a node whose type is not what its parts give,
+// rather than write it without that type). So two different statements are never written alike.
+
+struct StOut {
+    List<string> out;
+    // "d" or "y" with an entry's number -> its number in this term
+    Map<int> seen;
+    int ndefs;
+    int ntys;
+    bool bad;
+}
+
+string st_name(string s) { return int_to_str(s.len()) + ":" + s; }
+
+void st_ty(Replay rp, int t, StOut o) {
+    TyNode n = rp.tyn[t];
+    if (n.k == TV) {
+        o.out.push("V" + st_name(n.name));
+        return;
+    }
+    if (n.k == TB && n.name == "bool" && n.args.len() == 0) {
+        o.out.push("B");
+        return;
+    }
+    if (n.k == TI && n.name == "ind" && n.args.len() == 0) {
+        o.out.push("I");
+        return;
+    }
+    if (n.k == TF && n.args.len() == 2) {
+        o.out.push("F");
+        st_ty(rp, n.args[0], o);
+        st_ty(rp, n.args[1], o);
+        return;
+    }
+    if (n.k == TD && n.entry >= 1 && n.entry <= rp.tys.len()) {
+        TyEntry te = rp.tys[n.entry - 1];
+        if (te.name == n.name && te.params.len() == n.args.len()) {
+            string key = "y" + int_to_str(n.entry);
+            if (let k = o.seen.get(key)) {
+                o.out.push("y" + int_to_str(k) + ":");
+            } else {
+                o.out.push("Y" + st_name(te.name) + st_name(te.absn) + st_name(te.repn));
+                st_tm(rp, te.pred, o, new List<int>());
+                o.ntys += 1;
+                o.seen.set(key, o.ntys);
+            }
+            o.out.push(int_to_str(n.args.len()) + ":");
+            for (int i = 0; i < n.args.len(); i += 1) { st_ty(rp, n.args[i], o); }
+            return;
+        }
+    }
+    o.bad = true;
+}
+
+// binders: the types of the binders around t, the innermost last.
+void st_tm(Replay rp, int t, StOut o, List<int> binders) {
+    TmNode n = rp.tmn[t];
+    if (n.k == FV) {
+        o.out.push("v" + st_name(n.name));
+        st_ty(rp, n.ty, o);
+        return;
+    }
+    if (n.k == BV) {
+        int at = binders.len() - 1 - n.idx;
+        if (n.idx < 0 || at < 0 || binders[at] != n.ty) {
+            o.bad = true;
+            return;
+        }
+        o.out.push("b" + int_to_str(n.idx) + ":");
+        st_ty(rp, n.ty, o);
+        return;
+    }
+    if (n.k == PC) {
+        o.out.push("p" + st_name(n.name));
+        st_ty(rp, n.ty, o);
+        return;
+    }
+    if (n.k == DC && n.entry >= 1 && n.entry <= rp.defs.len()) {
+        DefEntry de = rp.defs[n.entry - 1];
+        if (de.name == n.name) {
+            string key = "d" + int_to_str(n.entry);
+            if (let k = o.seen.get(key)) {
+                o.out.push("d" + int_to_str(k) + ":");
+            } else {
+                o.out.push("D" + st_name(de.name));
+                st_tm(rp, de.body, o, new List<int>());
+                o.ndefs += 1;
+                o.seen.set(key, o.ndefs);
+            }
+            st_ty(rp, n.ty, o);
+            return;
+        }
+    }
+    if ((n.k == AC || n.k == RC) && n.entry >= 1 && n.entry <= rp.tys.len() && is_fun(rp, n.ty)) {
+        // the constant's own type is the range of an abstraction, the domain of a representation
+        TyEntry te = rp.tys[n.entry - 1];
+        int own = rng(rp, n.ty);
+        string want = te.absn;
+        string tag = "a";
+        if (n.k == RC) {
+            own = dom(rp, n.ty);
+            want = te.repn;
+            tag = "r";
+        }
+        if (n.name == want && rp.tyn[own].k == TD && rp.tyn[own].entry == n.entry) {
+            o.out.push(tag + st_name(n.name));
+            st_ty(rp, n.ty, o);
+            return;
+        }
+    }
+    if (n.k == AP && n.l != 0 && n.r != 0) {
+        int ft = tm_ty(rp, n.l);
+        if (is_fun(rp, ft) && dom(rp, ft) == tm_ty(rp, n.r) && rng(rp, ft) == n.ty) {
+            o.out.push("o");
+            st_tm(rp, n.l, o, binders);
+            st_tm(rp, n.r, o, binders);
+            return;
+        }
+    }
+    if (n.k == LM && n.l != 0 && is_fun(rp, n.ty) && dom(rp, n.ty) == n.bty && rng(rp, n.ty) == tm_ty(rp, n.l)) {
+        o.out.push("l");
+        st_ty(rp, n.bty, o);
+        binders.push(n.bty);
+        st_tm(rp, n.l, o, binders);
+        binders.pop();
+        return;
+    }
+    o.bad = true;
+}
+
+// One term, standing alone; "" if it cannot be written.
+string st_term(Replay rp, int t) {
+    StOut o = new StOut{out: new List<string>(), seen: new Map<int>(), ndefs: 0, ntys: 0, bad: false};
+    st_tm(rp, t, o, new List<int>());
+    if (o.bad) { return ""; }
+    return join(o.out, "");
+}
+
+// The theorem this checker derived and recorded under name, written out; "" if it has checked no
+// certificate of that name (or the theorem cannot be written). Never equal to what
+// thm_statement() gives for a theorem unless it is that theorem's statement.
+export string replay_statement(Replay st, string name) {
+    if (let ci = st.certs.get(name)) {
+        RThm th = st.cert_thms[ci];
+        List<string> hs = new List<string>();
+        for (int i = 0; i < th.hyps.len(); i += 1) {
+            string h = st_term(st, th.hyps[i]);
+            if (h.len() == 0) { return ""; }
+            hs.push(h);
+            int j = hs.len() - 1;
+            while (j > 0 && k_lt(hs[j], hs[j - 1])) {
+                string tmp = hs[j];
+                hs[j] = hs[j - 1];
+                hs[j - 1] = tmp;
+                j -= 1;
+            }
+        }
+        string c = st_term(st, th.concl);
+        if (c.len() == 0) { return ""; }
+        List<string> out = new List<string>();
+        out.push("S" + int_to_str(hs.len()) + ":");
+        for (int i = 0; i < hs.len(); i += 1) { out.push(int_to_str(hs[i].len()) + ":" + hs[i]); }
+        out.push(int_to_str(c.len()) + ":" + c);
+        return join(out, "");
+    }
+    return "";
+}

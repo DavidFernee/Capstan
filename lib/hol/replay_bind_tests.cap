@@ -1,0 +1,454 @@
+// The statement the checker derived is the kernel's theorem. These need theorems that carry proof
+// records, so tests/run.sh runs this file in a copy of lib/hol with K_LOG switched on, like
+// replay_tests.cap.
+//
+// The checker compares the theorem it re-derives with the statement the proof file gives (its C
+// and H lines), and the serialiser writes that file. So "ok" alone says that the file's statement
+// is a theorem, not that it is the kernel's. The binding tested here does not go through the
+// serialiser: replay_statement() writes the theorem the checker derived from the checker's own
+// nodes, thm_statement() (lib/hol/thm_stmt.cap) writes the kernel's theorem from the kernel's
+// read-only views, and the two are compared byte for byte.
+
+import "bool.cap";
+import "serialise.cap";
+import "replay.cap";
+import "checkpoint.cap";
+import "thm_stmt.cap";
+
+HolTerm tm(HolTerm? t) {
+    if (let x = t) { return x; }
+    return hol_mk_var("MISSING", hol_ty_bool());
+}
+
+bool starts(string s, string prefix) { return s.len() >= prefix.len() && s.slice(0, prefix.len()) == prefix; }
+
+// |- (\b. b) T, a witness for a type definition
+Thm? witness() {
+    HolTerm b = hol_mk_var("b", hol_ty_bool());
+    HolTerm pred = tm(hol_mk_abs(b, b));
+    return eq_mp(sym(hol_beta(tm(hol_mk_comb(pred, tm(truth_tm()))))), truth());
+}
+
+const int KINDS = 8;
+
+// A theorem whose statement carries the name n as: 1 a variable, 2 a type variable, 3 a bound
+// variable, 4 a defined constant, 5 a defined type, 6 its abstraction constant, 7 its
+// representation constant; 8 a type variable that INST_TYPE replaced (so not in the statement).
+Thm? named(int kind, string n) {
+    HolType bb = hol_ty_bool();
+    if (kind == 1) { return hol_refl(hol_mk_var(n, bb)); }
+    if (kind == 2) { return hol_refl(hol_mk_var("x", hol_ty_var(n))); }
+    if (kind == 3) {
+        HolTerm v = hol_mk_var(n, bb);
+        return hol_refl(tm(hol_mk_abs(v, v)));
+    }
+    if (kind == 4) {
+        HolTerm p = hol_mk_var("p", bb);
+        return hol_new_definition(n, tm(hol_mk_abs(p, p)));
+    }
+    if (kind >= 5 && kind <= 7) {
+        string a = "ty";
+        string b = "ab";
+        string c = "rp";
+        if (kind == 5) { a = n; }
+        if (kind == 6) { b = n; }
+        if (kind == 7) { c = n; }
+        if (let w = witness()) {
+            if (let td = hol_new_type_definition(a, b, c, w)) {
+                if (kind == 7) { return td.rep_abs; }
+                return td.abs_rep;
+            }
+        }
+        return none;
+    }
+    List<string> ns = new List<string>();
+    ns.push(n);
+    List<HolType> ts = new List<HolType>();
+    ts.push(bb);
+    if (let r = hol_refl(hol_mk_var("x", hol_ty_var(n)))) { return hol_inst_type(ns, ts, r); }
+    return none;
+}
+
+// Names the proof format carries, among them ones that look like parts of a written statement.
+List<string> names() {
+    List<string> l = new List<string>();
+    l.push("x");
+    l.push("x'");
+    l.push("7");
+    l.push("1:x");
+    l.push("S0:");
+    l.push("v1:pB");
+    l.push("B");
+    l.push("=");
+    l.push("@");
+    l.push("bool");
+    l.push("fun");
+    l.push(":");
+    l.push("a" + char_str(128));
+    l.push(char_str(200) + char_str(255));
+    return l;
+}
+
+// The statement a fresh checker derives from th's written proof; "" if it rejects the proof.
+string derived(Thm th, int base) {
+    Replay st = replay_new();
+    if (replay_cert(st, serialise(th, base), "th") != "ok") { return ""; }
+    return replay_statement(st, "th");
+}
+
+test "logging is on in this build" {
+    assert(hol_logging());
+}
+
+// The form itself, on the smallest theorems, so that a change to either writer is seen.
+test "the written statement of small theorems, from the kernel and from the checker" {
+    HolType bb = hol_ty_bool();
+    HolTerm p = hol_mk_var("p", bb);
+    if (let th = hol_assume(p)) {
+        assert(thm_statement(th) == "S1:5:v1:pB5:v1:pB");
+        assert(derived(th, 0) == "S1:5:v1:pB5:v1:pB");
+    } else { assert(false); }
+    if (let th = hol_refl(hol_mk_var("x", hol_ty_var("A")))) {
+        assert(thm_statement(th) == "S0:33:oop1:=FV1:AFV1:ABv1:xV1:Av1:xV1:A");
+        assert(derived(th, 100) == thm_statement(th));
+    } else { assert(false); }
+    // a binder has no name: \p. p and \q. q are one term, and one statement
+    if (let th = named(3, "p")) {
+        if (let th2 = named(3, "q")) {
+            assert(thm_statement(th) == "S0:27:oop1:=FFBBFFBBBlBb0:BlBb0:B");
+            assert(thm_statement(th2) == thm_statement(th));
+            assert(derived(th, 200) == thm_statement(th));
+            assert(derived(th2, 300) == thm_statement(th));
+        } else { assert(false); }
+    } else { assert(false); }
+    // under two binders the index says which: \x y. x and \x y. y
+    HolTerm x = hol_mk_var("x", bb);
+    HolTerm y = hol_mk_var("y", bb);
+    if (let th = hol_refl(tm(hol_mk_abs(x, tm(hol_mk_abs(y, x)))))) {
+        if (let th2 = hol_refl(tm(hol_mk_abs(x, tm(hol_mk_abs(y, y)))))) {
+            assert(thm_statement(th) == "S0:35:oop1:=FFBFBBFFBFBBBlBlBb1:BlBlBb1:B");
+            assert(thm_statement(th2) == "S0:35:oop1:=FFBFBBFFBFBBBlBlBb0:BlBlBb0:B");
+            assert(derived(th, 310) == thm_statement(th));
+            assert(derived(th2, 320) == thm_statement(th2));
+        } else { assert(false); }
+    } else { assert(false); }
+    // a defined constant carries its definition, a defined type its names and predicate
+    if (let th = named(4, "c")) {
+        assert(thm_statement(th) == "S0:34:oop1:=FFBBFFBBBD1:clBb0:BFBBlBb0:B");
+        assert(derived(th, 400) == thm_statement(th));
+    } else { assert(false); }
+    if (let th = named(5, "t")) {
+        string s = thm_statement(th);
+        assert(starts(s, "S0:"));
+        assert(derived(th, 500) == s);
+        // the type is written in full once, then by number
+        int full = 0;
+        int refs = 0;
+        for (int i = 0; i + 14 <= s.len(); i += 1) {
+            if (s.slice(i, i + 14) == "Y1:t2:ab2:rplB") { full += 1; }
+            if (s.slice(i, i + 5) == "y1:0:") { refs += 1; }
+        }
+        assert(full == 1);
+        assert(refs > 0);
+    } else { assert(false); }
+}
+
+// The positive control, and the rendering told apart: for a name of every kind, the checker
+// derives exactly the kernel's statement, and no two of these theorems are written alike unless
+// the kernel says they are the same statement.
+test "every kind of name: the checker's statement is the kernel's, and different theorems differ" {
+    List<string> ns = names();
+    List<string> all = new List<string>();
+    List<Thm> ths = new List<Thm>();
+    int base = 0;
+    for (int kind = 1; kind <= KINDS; kind += 1) {
+        for (int i = 0; i < ns.len(); i += 1) {
+            if ((kind == 6 && ns[i] == "rp") || (kind == 7 && ns[i] == "ab")) { continue; }
+            if (let th = named(kind, ns[i])) {
+                List<string> lines = serialise(th, base);
+                base = base + lines.len() + 1;
+                Replay st = replay_new();
+                assert(replay_cert(st, lines, "th") == "ok");
+                string s = thm_statement(th);
+                assert(starts(s, "S0:"));
+                assert(replay_statement(st, "th") == s);
+                all.push(s);
+                ths.push(th);
+            } else { assert(false); }
+        }
+    }
+    assert(all.len() == KINDS * ns.len());
+    int same = 0;
+    for (int i = 0; i < all.len(); i += 1) {
+        for (int j = i + 1; j < all.len(); j += 1) {
+            bool eq = hol_tm_eq(hol_concl(ths[i]), hol_concl(ths[j]));
+            assert((all[i] == all[j]) == eq);
+            if (eq) { same += 1; }
+        }
+    }
+    // alike: the bound-variable theorems among themselves (kind 3), the INST_TYPE results among
+    // themselves (kind 8, where the name is gone from the statement: all are |- x = x at bool),
+    // and each of those with the variable x of kind 1
+    int n = ns.len();
+    assert(same == n * (n - 1) + n);
+}
+
+// What the printers do not show is in the statement.
+test "statements that print alike are written differently" {
+    HolType bb = hol_ty_bool();
+    if (let a = hol_refl(hol_mk_var("x", bb))) {
+        if (let b = hol_refl(hol_mk_var("x", hol_ty_var("A")))) {
+            assert(hol_thm_string(a) == hol_thm_string(b));
+            assert(thm_statement(a) != thm_statement(b));
+        } else { assert(false); }
+    } else { assert(false); }
+    // two constants of one name with different definitions, and the same definition made twice
+    HolTerm p = hol_mk_var("p", bb);
+    HolTerm q = hol_mk_var("q", bb);
+    HolTerm t = tm(truth_tm());
+    HolTerm c1 = hol_mk_var("?", bb);
+    HolTerm c2 = hol_mk_var("?", bb);
+    HolTerm c3 = hol_mk_var("?", bb);
+    if (let d = hol_new_definition("c", tm(hol_mk_abs(p, p)))) { c1 = tm(lhs_of(hol_concl(d))); } else { assert(false); }
+    if (let d = hol_new_definition("c", tm(hol_mk_abs(p, t)))) { c2 = tm(lhs_of(hol_concl(d))); } else { assert(false); }
+    if (let d = hol_new_definition("c", tm(hol_mk_abs(q, q)))) { c3 = tm(lhs_of(hol_concl(d))); } else { assert(false); }
+    assert(!hol_tm_eq(c1, c2));
+    assert(hol_tm_eq(c1, c3));
+    if (let r1 = hol_refl(c1)) {
+        if (let r2 = hol_refl(c2)) {
+            if (let r3 = hol_refl(c3)) {
+                assert(hol_thm_string(r1) == hol_thm_string(r2));
+                assert(thm_statement(r1) != thm_statement(r2));
+                assert(thm_statement(r1) == thm_statement(r3));
+                assert(derived(r1, 0) == thm_statement(r1));
+                assert(derived(r2, 1000) == thm_statement(r2));
+                assert(derived(r2, 2000) != thm_statement(r1));
+            } else { assert(false); }
+        } else { assert(false); }
+    } else { assert(false); }
+    // both constants in one statement, one of them twice: each definition is written once, and
+    // the second use is by number
+    if (let th = hol_assume(tm(hol_mk_eq(tm(hol_mk_comb(c1, tm(hol_mk_comb(c1, p)))), tm(hol_mk_comb(c2, p)))))) {
+        string s = thm_statement(th);
+        assert(derived(th, 3000) == s);
+        int defs = 0;
+        int refs = 0;
+        for (int i = 0; i + 4 <= s.len(); i += 1) {
+            if (s.slice(i, i + 4) == "D1:c") { defs += 1; }
+            if (s.slice(i, i + 3) == "d1:") { refs += 1; }
+        }
+        // in the hypothesis and again in the conclusion, each of which stands alone
+        assert(defs == 4);
+        assert(refs == 2);
+    } else { assert(false); }
+}
+
+// Hypotheses are a set: the order the kernel or the checker happens to hold them in is not part
+// of the statement.
+test "hypotheses are written in one order whatever order they are held in" {
+    HolType bb = hol_ty_bool();
+    HolTerm p = hol_mk_var("p", bb);
+    HolTerm q = hol_mk_var("q", bb);
+    // {q, p} |- q = p, and the same from {p, q} |- p = q turned round
+    if (let a = hol_deduct_antisym(tm_refl_assume(q), tm_refl_assume(p))) {
+        if (let b = sym(hol_deduct_antisym(tm_refl_assume(p), tm_refl_assume(q)))) {
+            assert(hol_hyp_count(a) == 2 && hol_hyp_count(b) == 2);
+            assert(hol_tm_eq(hol_concl(a), hol_concl(b)));
+            // held in different orders
+            assert(!hol_tm_eq(tm(hol_hyp(a, 0)), tm(hol_hyp(b, 0))));
+            assert(hol_tm_eq(tm(hol_hyp(a, 0)), tm(hol_hyp(b, 1))));
+            string s = thm_statement(a);
+            assert(starts(s, "S2:5:v1:pB5:v1:qB"));
+            assert(thm_statement(b) == s);
+            assert(derived(a, 0) == s);
+            assert(derived(b, 1000) == s);
+        } else { assert(false); }
+    } else { assert(false); }
+    // the same statement by another proof is the same statement; a hypothesis more is another
+    if (let c = hol_assume(p)) {
+        if (let r = hol_refl(p)) {
+            if (let d = hol_eq_mp(r, c)) {
+                assert(hol_tm_eq(hol_concl(c), hol_concl(d)));
+                assert(thm_statement(c) == thm_statement(d));
+            } else { assert(false); }
+        } else { assert(false); }
+    } else { assert(false); }
+    if (let e = hol_assume(tm(hol_mk_eq(p, p)))) {
+        if (let r = hol_refl(p)) {
+            assert(hol_tm_eq(hol_concl(e), hol_concl(r)));
+            assert(thm_statement(e) != thm_statement(r));
+        } else { assert(false); }
+    } else { assert(false); }
+}
+
+Thm tm_refl_assume(HolTerm p) {
+    if (let a = hol_assume(p)) { return a; }
+    return hol_axiom_select();
+}
+
+// The negative test. The kernel's theorem is |- (p = p) = (p = p), from REFL p and
+// ASSUME (p = p). Its written proof is altered by hand so that its last lines state another
+// theorem that the same proof derives on the way, p = p |- p = p: the F line names the ASSUME
+// step and the C and H lines its statement. Every step is still right and the stated theorem is
+// the final theorem, so the checker accepts the file: it cannot know that this is not what the
+// kernel proved. The comparison knows.
+test "a proof file that states another derivable theorem is accepted by the checker and caught by the comparison" {
+    HolTerm p = hol_mk_var("p", hol_ty_bool());
+    if (let r = hol_refl(p)) {
+        if (let a = hol_assume(tm(hol_mk_eq(p, p)))) {
+            if (let th = hol_deduct_antisym(r, a)) {
+                assert(hol_thm_string(th) == " |- ((p = p) = (p = p))");
+                List<string> lines = serialise(th, 0);
+                // the control: the file as written is this theorem's
+                Replay st0 = replay_new();
+                assert(replay_cert(st0, lines, "th") == "ok");
+                assert(replay_statement(st0, "th") == thm_statement(th));
+                // the altered file
+                List<string> altered = new List<string>();
+                string step = "";
+                string term = "";
+                int stated = 0;
+                for (int i = 0; i < lines.len(); i += 1) {
+                    List<string> w = fields(lines[i]);
+                    if (w.len() == 6 && w[0] == "S" && w[2] == "6") {
+                        step = w[1];
+                        term = w[5];
+                    }
+                    if (w.len() == 2 && (w[0] == "F" || w[0] == "C" || w[0] == "H")) { stated += 1; } else { altered.push(lines[i]); }
+                }
+                assert(step.len() > 0 && term.len() > 0);
+                assert(stated == 2);
+                altered.push("F " + step);
+                altered.push("C " + term);
+                altered.push("H " + term);
+                Replay st = replay_new();
+                assert(replay_cert(st, altered, "th") == "ok");
+                string got = replay_statement(st, "th");
+                assert(got.len() > 0);
+                assert(got != thm_statement(th));
+                // what the checker derived is the other theorem, and it says so
+                assert(got == thm_statement(a));
+                assert(thm_statement(a) != thm_statement(th));
+            } else { assert(false); }
+        } else { assert(false); }
+    } else { assert(false); }
+    // the same with a whole proof in place of another: a right proof of q = q, offered for p = p
+    HolTerm q = hol_mk_var("q", hol_ty_bool());
+    if (let rp = hol_refl(p)) {
+        if (let rq = hol_refl(q)) {
+            Replay st = replay_new();
+            assert(replay_cert(st, serialise(rq, 1000), "th") == "ok");
+            assert(replay_statement(st, "th") != thm_statement(rp));
+            assert(replay_statement(st, "th") == thm_statement(rq));
+        } else { assert(false); }
+    } else { assert(false); }
+}
+
+// Nothing the checker has not checked compares equal, and a theorem the checker can derive but
+// cannot write (here a bound variable whose type is not its binder's, which no kernel term has)
+// compares equal to nothing.
+test "no statement, or one that cannot be written, equals no theorem's" {
+    Replay st = replay_new();
+    assert(replay_statement(st, "th") == "");
+    assert(replay_statement(st, "") == "");
+    HolTerm p = hol_mk_var("p", hol_ty_bool());
+    if (let th = hol_refl(p)) {
+        assert(thm_statement(th).len() > 0);
+        assert(replay_cert(st, serialise(th, 0), "th") == "ok");
+        assert(replay_statement(st, "th") == thm_statement(th));
+        assert(replay_statement(st, "other") == "");
+        // checked without a name: nothing is recorded
+        Replay st2 = replay_new();
+        assert(replay_cert(st2, serialise(th, 1000), "") == "ok");
+        assert(replay_statement(st2, "") == "");
+    } else { assert(false); }
+    // |- (\x:bool. b0) = (\x:bool. b0) with b0 given the type bool -> bool, written by hand
+    List<string> l = new List<string>();
+    l.push("T 1 B bool");
+    l.push("T 2 F 1 1");
+    l.push("M 1 b 0 2");
+    l.push("M 2 l x 1 1");
+    l.push("S 1 1 0 0 2");
+    l.push("T 3 F 1 2");
+    l.push("T 4 F 3 1");
+    l.push("T 5 F 3 4");
+    l.push("M 3 p = 5");
+    l.push("M 4 o 3 2");
+    l.push("M 5 o 4 2");
+    l.push("F 1");
+    l.push("C 5");
+    Replay st3 = replay_new();
+    assert(replay_cert(st3, l, "odd") == "ok");
+    assert(replay_statement(st3, "odd") == "");
+    // the control: with b0 of the binder's type the same file is written out
+    List<string> g = new List<string>();
+    g.push("T 1 B bool");
+    g.push("T 2 F 1 1");
+    g.push("M 1 b 0 1");
+    g.push("M 2 l x 1 1");
+    g.push("S 1 1 0 0 2");
+    g.push("T 3 F 2 1");
+    g.push("T 4 F 2 3");
+    g.push("M 3 p = 4");
+    g.push("M 4 o 3 2");
+    g.push("M 5 o 4 2");
+    g.push("F 1");
+    g.push("C 5");
+    Replay st4 = replay_new();
+    assert(replay_cert(st4, g, "id") == "ok");
+    assert(replay_statement(st4, "id") == "S0:27:oop1:=FFBBFFBBBlBb0:BlBb0:B");
+}
+
+// checkpoint() makes the comparison before it seals, and replayed() makes it again.
+test "checkpoint seals a theorem only as itself" {
+    HolType bb = hol_ty_bool();
+    Checkpoint c = checkpoint_new();
+    if (let th = hol_refl(hol_mk_var("p", bb))) {
+        assert(!replayed(c, th));
+        assert(checkpoint(c, th, "p_refl") == "ok");
+        assert(sealed(th));
+        assert(replayed(c, th));
+        assert(replay_statement(c.rp, "p_refl") == thm_statement(th));
+    } else { assert(false); }
+    // a theorem sealed by hand under a name the checker holds for another theorem, or does not
+    // hold: its record says it was checked, the comparison says it was not
+    if (let th = hol_refl(hol_mk_var("q", bb))) {
+        hol_seal(th, "p_refl");
+        assert(sealed(th));
+        assert(!replayed(c, th));
+    } else { assert(false); }
+    if (let th = hol_refl(hol_mk_var("r", bb))) {
+        hol_seal(th, "never_checked");
+        assert(sealed(th));
+        assert(!replayed(c, th));
+    } else { assert(false); }
+    // a name the checker already holds for another theorem: the checker itself refuses
+    if (let th = hol_refl(hol_mk_var("s", bb))) {
+        assert(checkpoint(c, th, "p_refl") != "ok");
+        assert(!sealed(th));
+    } else { assert(false); }
+    // a serialiser that writes a right proof of another theorem: the checker accepts the proof,
+    // and checkpoint refuses to seal the theorem it was asked about
+    if (let tu = hol_refl(hol_mk_var("u", bb))) {
+        if (let tv = hol_refl(hol_mk_var("v", bb))) {
+            int before = c.certs;
+            string r = checkpoint_written(c, tu, "u_refl", serialise_full(tv, c.base));
+            assert(r == "the checker accepted the proof written, but the theorem it derived is not this theorem's statement");
+            assert(!sealed(tu) && !sealed(tv));
+            assert(!replayed(c, tu));
+            assert(c.certs == before);
+            // what the checker holds under that name is the theorem it derived, not the one asked about
+            assert(replay_statement(c.rp, "u_refl") == thm_statement(tv));
+            // the control: the same call with the theorem's own proof seals it
+            assert(checkpoint_written(c, tv, "v_refl", serialise_full(tv, c.base)) == "ok");
+            assert(sealed(tv) && replayed(c, tv));
+            assert(c.certs == before + 1);
+        } else { assert(false); }
+    } else { assert(false); }
+    // a type definition's theorem is not sealed, so it is compared directly
+    if (let th = named(7, "rp")) {
+        Replay st = replay_new();
+        assert(replay_cert(st, serialise(th, c.base), "td") == "ok");
+        assert(replay_statement(st, "td") == thm_statement(th));
+    } else { assert(false); }
+}

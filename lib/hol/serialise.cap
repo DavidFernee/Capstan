@@ -1,6 +1,11 @@
 // Proof serialisation for independent replay. Untrusted: it only reads theorems through
-// the kernel's read-only accessors, and a mistake here can only make replay reject a
-// proof (lib/hol/replay.cap re-derives every step itself).
+// the kernel's read-only accessors, and lib/hol/replay.cap re-derives every step itself, so a
+// mistake here cannot make the checker accept a false theorem. It can make the checker reject a
+// proof, or accept a right proof of another theorem than the one asked for (the checker compares
+// its final theorem with the statement written here, in the C and H lines). That second case is
+// caught without this file: a caller compares the statement the checker derived
+// (replay_statement) with the kernel's theorem written by lib/hol/thm_stmt.cap, as checkpoint()
+// does before sealing.
 //
 // Requires a build with K_LOG on, so that theorems carry their proof records. Terms are
 // written in their stored de Bruijn form (through the kernel's raw views), each shared

@@ -9,6 +9,7 @@ import "arith_dp.cap";
 import "serialise.cap";
 import "replay.cap";
 import "checkpoint.cap";
+import "thm_stmt.cap";
 
 // A proof with the first TRANS step's premises swapped, which must be rejected.
 List<string> swap_trans(List<string> lines) {
@@ -33,6 +34,26 @@ List<string> wrong_statement(List<string> lines) {
     return out;
 }
 
+// lines are accepted by a fresh checker, and the theorem that checker derived from them is th:
+// its statement, written from the checker's own nodes, is byte for byte the statement of the
+// kernel's theorem written without the serialiser (lib/hol/thm_stmt.cap). The first half is
+// replay_check(lines) == "ok", made through replay_cert so that the theorem can be read back.
+// (The checker is local to this function so that nothing of it is held while a later proof is
+// replayed: held across the stack compiler's other replays it raised the peak by 0.5 GB.)
+bool stated(List<string> lines, Thm th) {
+    Replay st = replay_new();
+    string r = replay_cert(st, lines, "th");
+    if (r != "ok") {
+        println("replay: " + r);
+        return false;
+    }
+    string got = replay_statement(st, "th");
+    return got.len() > 0 && got == thm_statement(th);
+}
+
+// th's proof is written, re-derived, and the theorem derived is th.
+bool replays(Thm th, int base) { return stated(serialise(th, base), th); }
+
 test "logging is on in this build" {
     assert(hol_logging());
 }
@@ -40,17 +61,17 @@ test "logging is on in this build" {
 test "replay: T, excluded middle, commutativity of addition, induction" {
     ArithTheory at = arith_theory();
     NumTheory nt = at.nt;
-    if (let th = truth()) { assert(replay_check(serialise(th, 0)) == "ok"); } else { assert(false); }
-    if (let em = excluded_middle()) { assert(replay_check(serialise(em, 10000000)) == "ok"); } else { assert(false); }
-    if (let ind = nt.induction) { assert(replay_check(serialise(ind, 20000000)) == "ok"); } else { assert(false); }
-    if (let s = at.add_sym) { assert(replay_check(serialise(s, 30000000)) == "ok"); } else { assert(false); }
+    if (let th = truth()) { assert(replays(th, 0)); } else { assert(false); }
+    if (let em = excluded_middle()) { assert(replays(em, 10000000)); } else { assert(false); }
+    if (let ind = nt.induction) { assert(replays(ind, 20000000)); } else { assert(false); }
+    if (let s = at.add_sym) { assert(replays(s, 30000000)); } else { assert(false); }
 }
 
 test "replay rejects a tampered step and a wrong statement" {
     ArithTheory at = arith_theory();
     if (let s = at.add_sym) {
         List<string> lines = serialise(s, 0);
-        assert(replay_check(lines) == "ok");
+        assert(stated(lines, s));
         assert(replay_check(swap_trans(lines)) != "ok");
         assert(replay_check(wrong_statement(lines)) != "ok");
     } else { assert(false); }
@@ -59,24 +80,24 @@ test "replay rejects a tampered step and a wrong statement" {
 test "replay: the stack and register compiler correctness theorems" {
     if (let th = stack_theory().correct) {
         List<string> lines = serialise(th, 0);
-        assert(replay_check(lines) == "ok");
+        assert(stated(lines, th));
         assert(replay_check(swap_trans(lines)) != "ok");
         assert(replay_check(wrong_statement(lines)) != "ok");
     } else { assert(false); }
-    if (let rt = reg_theory().correct) { assert(replay_check(serialise(rt, 40000000)) == "ok"); } else { assert(false); }
+    if (let rt = reg_theory().correct) { assert(replays(rt, 40000000)); } else { assert(false); }
 }
 
 test "replay: integer theorems, through the integer type definition" {
     IntTheory it = int_theory();
-    if (let th = it.left_distrib) { assert(replay_check(serialise(th, 50000000)) == "ok"); } else { assert(false); }
-    if (let th = it.le_trans) { assert(replay_check(serialise(th, 60000000)) == "ok"); } else { assert(false); }
+    if (let th = it.left_distrib) { assert(replays(th, 50000000)); } else { assert(false); }
+    if (let th = it.le_trans) { assert(replays(th, 60000000)); } else { assert(false); }
 }
 
 test "replay: a theorem proved by the linear arithmetic procedure" {
     ArithDP dp = arith_dp();
     HolContext ctx = ctx_with_vars(dp.ctx);
     ctx_vars(ctx, "x y", "num");
-    if (let th = arith_prove(dp, atm(ctx, "x < EXP 2 63 ==> y < EXP 2 63 ==> x + y < EXP 2 63 + EXP 2 63"))) { assert(replay_check(serialise(th, 70000000)) == "ok"); } else { assert(false); }
+    if (let th = arith_prove(dp, atm(ctx, "x < EXP 2 63 ==> y < EXP 2 63 ==> x + y < EXP 2 63 + EXP 2 63"))) { assert(replays(th, 70000000)); } else { assert(false); }
 }
 
 // Library-by-library replay: a theorem checked and sealed is used by later proofs through its
@@ -88,7 +109,9 @@ test "replay library by library: a sealed theorem is used through its certificat
         string before = hol_tm_string(hol_concl(s));
         int full = serialise(s, 0).len();
         c.base = full + 1;
+        assert(!replayed(c, s));
         assert(checkpoint(c, s, "add_sym") == "ok");
+        assert(replayed(c, s));
         assert(hol_tm_string(hol_concl(s)) == before);
         if (let t = spec_all(s)) {
             List<string> lines = serialise(t, c.base);
@@ -107,6 +130,8 @@ test "replay library by library: a sealed theorem is used through its certificat
             other.base = c.base;
             if (let tr = truth()) { assert(checkpoint(other, tr, "add_sym") == "ok"); } else { assert(false); }
             assert(replay_cert(other.rp, lines, "") != "ok");
+            // add_sym is sealed under a name that the other checker holds for another theorem
+            assert(!replayed(other, s));
             // a name, once checked, cannot be given another statement
             if (let tr2 = truth()) { assert(replay_cert(c.rp, serialise(tr2, c.base + lines.len() + 1), "add_sym") != "ok"); } else { assert(false); }
         } else { assert(false); }
@@ -120,6 +145,7 @@ test "replay library by library: shared sub-proofs are checked once" {
     Checkpoint c = checkpoint_new();
     assert(checkpoint_opt(c, it.left_distrib, "left_distrib") == "ok");
     assert(c.kept > 0);
+    if (let ld = it.left_distrib) { assert(replayed(c, ld)); } else { assert(false); }
     if (let th = it.le_trans) {
         Ser s = serialise_full(th, c.base);
         c.base = c.base + s.out.len() + 1;
@@ -130,6 +156,7 @@ test "replay library by library: shared sub-proofs are checked once" {
         }
         assert(refers);
         assert(replay_cert(c.rp, s.out, "le_trans") == "ok");
+        assert(replay_statement(c.rp, "le_trans") == thm_statement(th));
         assert(replay_check(s.out) != "ok");
     } else { assert(false); }
 }
