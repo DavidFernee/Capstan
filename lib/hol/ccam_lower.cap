@@ -72,12 +72,12 @@ export struct CcamLower {
 
 export HolTerm clo(CcamLower k, string s) { return atm(k.ctx, s); }
 
-string clo_m() { return "code ni tys nr mx"; }
+export string clo_m() { return "code ni tys nr mx"; }
 
-string clo_run(string e, string s) { return "(CRUN (LN " + e + ") " + clo_m() + " " + s + ")"; }
+export string clo_run(string e, string s) { return "(CRUN (LN " + e + ") " + clo_m() + " " + s + ")"; }
 
 // The hypotheses of the simulation for expression e at code index k, first free register r, state s.
-List<string> clo_hyp_parts(string e, string k, string r, string s) {
+export List<string> clo_hyp_parts(string e, string k, string r, string s) {
     List<string> p = new List<string>();
     p.push("IEX " + e);
     p.push("VLT " + e + " nvz");
@@ -116,13 +116,13 @@ List<string> clo_post_parts(string e, string k, string r, string s) {
 }
 
 // (p0) /\ ((p1) /\ (... (pn)))
-string clo_conj_str(List<string> p) {
+export string clo_conj_str(List<string> p) {
     string out = "(" + p[p.len() - 1] + ")";
     for (int i = p.len() - 2; i >= 0; i -= 1) { out = "(" + p[i] + ") /\\ (" + out + ")"; }
     return out;
 }
 
-string clo_evaluates(string e) { return "FST (EVAL " + e + " stz)"; }
+export string clo_evaluates(string e) { return "FST (EVAL " + e + " stz)"; }
 
 string clo_trapped(string e, string s) { return "CSTAT " + clo_run(e, s) + " = SUC (SUC (SUC (SUC 0)))"; }
 
@@ -138,7 +138,7 @@ string clo_stmt(string e, string k, string r, string s) {
 string clo_body(string e) { return "!kz rz sz. " + clo_stmt(e, "kz", "rz", "sz"); }
 
 // Conjunct i of a right-nested conjunction of n.
-Thm? clo_nth(Thm? th, int i, int n) {
+export Thm? clo_nth(Thm? th, int i, int n) {
     Thm? cur = th;
     for (int j = 0; j < i; j += 1) { cur = conjunct2(cur); }
     if (i < n - 1) { return conjunct1(cur); }
@@ -146,7 +146,7 @@ Thm? clo_nth(Thm? th, int i, int n) {
 }
 
 // The right-nested conjunction of the theorems.
-Thm? clo_conj_all(List<Thm> ths, int n) {
+export Thm? clo_conj_all(List<Thm> ths, int n) {
     if (ths.len() != n) {
         println("ccam_lower: " + int_to_str(n - ths.len()) + " of " + int_to_str(n) + " conjuncts are missing");
         return none;
@@ -156,22 +156,22 @@ Thm? clo_conj_all(List<Thm> ths, int n) {
     return cur;
 }
 
-void clo_push(List<Thm> to, Thm? th, string what) {
+export void clo_push(List<Thm> to, Thm? th, string what) {
     if (let t = th) { to.push(t); } else { println("ccam_lower: no proof of " + what); }
 }
 
-List<Thm> clo_join(List<Thm> a, List<Thm> b) {
+export List<Thm> clo_join(List<Thm> a, List<Thm> b) {
     List<Thm> out = new List<Thm>();
     add_all(out, a);
     add_all(out, b);
     return out;
 }
 
-List<Thm> clo_l1(Thm? a) { return thms(a, none, none, none); }
+export List<Thm> clo_l1(Thm? a) { return thms(a, none, none, none); }
 
 // |- goal: rewrite it with eqs; if that leaves T, done; otherwise what is left must follow from
 // the facts by linear arithmetic.
-Thm? clo_auto(CcamLower k, List<Thm> eqs, List<Thm> facts, HolTerm goal) {
+export Thm? clo_auto(CcamLower k, List<Thm> eqs, List<Thm> facts, HolTerm goal) {
     Thm? th = rewrite_with(eqs, goal);
     if (let c = concl_of(th)) {
         if (let r = rhs_of(c)) {
@@ -195,7 +195,7 @@ Thm? clo_auto(CcamLower k, List<Thm> eqs, List<Thm> facts, HolTerm goal) {
     return none;
 }
 
-Thm? clo_auto_s(CcamLower k, List<Thm> eqs, List<Thm> facts, string goal) { return clo_auto(k, eqs, facts, clo(k, goal)); }
+export Thm? clo_auto_s(CcamLower k, List<Thm> eqs, List<Thm> facts, string goal) { return clo_auto(k, eqs, facts, clo(k, goal)); }
 
 // |- ~p from |- p = F
 Thm? clo_not_of_eqf(Thm? pf) {
@@ -253,7 +253,7 @@ export CcamLower ccam_lower_from(CapSem cs, Ccam m) {
 // ==> body about NODE cz e1z e2z). The induction is on a defined predicate `name` (name pvars ez
 // = body), which is unfolded at the five trees it is used at: instantiating the induction theorem
 // with the body itself would beta-normalise a term five times the statement's size.
-Thm? clo_tree_induct(CcamLower k, HolType lab, string name, string pvars, string body_ez, Thm? leaf_ok, Thm? node_ok) {
+export Thm? clo_tree_induct(CcamLower k, HolType lab, string name, string pvars, string body_ez, Thm? leaf_ok, Thm? node_ok) {
     HolContext ctx = k.ctx;
     Thm? def = hol_new_definition(name, clo(k, "\\" + pvars + " ez. " + body_ez));
     ctx_add_const(ctx, name, defined(def));
@@ -296,7 +296,7 @@ void clo_first_form(CcamLower k) {
     k.sim = gen_all(vars_of(ctx, clo_m() + " stz nvz tr kz rz sz"), out);
 }
 
-string clo_su(int n) {
+export string clo_su(int n) {
     string s = "0";
     for (int i = 0; i < n; i += 1) { s = "SUC (" + s + ")"; }
     return s;
@@ -398,13 +398,13 @@ Thm? clo_post(CcamLower k, string e, string kk, string r, string s, List<Thm> eq
 }
 
 // The seven facts of a write rule, as a list.
-List<Thm> clo_facts(Thm? f) {
+export List<Thm> clo_facts(Thm? f) {
     List<Thm> out = new List<Thm>();
     for (int i = 0; i < 7; i += 1) { clo_push(out, clo_nth(f, i, 7), "a fact of the step"); }
     return out;
 }
 
-Thm? clo_mp_all(Thm? rule, List<Thm> hyps, int n, string what) {
+export Thm? clo_mp_all(Thm? rule, List<Thm> hyps, int n, string what) {
     if (hyps.len() != n) {
         println("ccam_lower: " + what + ": " + int_to_str(n - hyps.len()) + " hypotheses unproved");
         return none;

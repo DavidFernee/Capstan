@@ -43,7 +43,7 @@
 
 import "ccam_cmp.cap";
 
-struct CcamStmt {
+export struct CcamStmt {
     CcamCmp q;
     CcamLower k;
     HolContext ctx;
@@ -73,7 +73,7 @@ struct CcamStmt {
 }
 
 // What a case knows: the statement, the hypotheses, and what rewriting and arithmetic may use.
-struct SsEnv {
+export struct SsEnv {
     string t;
     HolTerm H;
     List<Thm> hp;
@@ -85,7 +85,7 @@ struct SsEnv {
 }
 
 // After a condition: the goal when it stops, and what is known after its branch when it does not.
-struct SsCond {
+export struct SsCond {
     Thm? g_na;
     List<Thm> E;
     List<Thm> facts;
@@ -93,13 +93,13 @@ struct SsCond {
     string sb;
 }
 
-HolTerm sst(CcamStmt z, string s) { return atm(z.ctx, s); }
+export HolTerm sst(CcamStmt z, string s) { return atm(z.ctx, s); }
 
-string ss_R(string n, string t, string st) { return "(EXEC " + n + " " + t + " " + st + ")"; }
+export string ss_R(string n, string t, string st) { return "(EXEC " + n + " " + t + " " + st + ")"; }
 
-string ss_m(string n, string t, string st) { return "(STEPS " + n + " " + t + " " + st + ")"; }
+export string ss_m(string n, string t, string st) { return "(STEPS " + n + " " + t + " " + st + ")"; }
 
-string ss_S(string n, string t, string st, string s) { return "(CRUN " + ss_m(n, t, st) + " " + clo_m() + " " + s + ")"; }
+export string ss_S(string n, string t, string st, string s) { return "(CRUN " + ss_m(n, t, st) + " " + clo_m() + " " + s + ")"; }
 
 string ss_store(string S, string ST) { return "!xz. xz < nvz ==> CINI " + S + " xz /\\ (CIV " + S + " xz = " + ST + " xz)"; }
 
@@ -107,7 +107,7 @@ string ss_node() { return "(NODE cz e1z e2z)"; }
 
 string ss_vars() { return clo_m() + " stz nvz kz rz sz"; }
 
-List<string> ss_hyp_parts(string n, string t, string k, string r, string s, string st) {
+export List<string> ss_hyp_parts(string n, string t, string k, string r, string s, string st) {
     List<string> p = new List<string>();
     p.push("SOK " + t + " nvz");
     p.push("~(PAIR " + t + ")");
@@ -170,13 +170,13 @@ List<string> ss_l1(string a) {
     return out;
 }
 
-List<string> ss_l2(string a, string b) {
+export List<string> ss_l2(string a, string b) {
     List<string> out = ss_l1(a);
     out.push(b);
     return out;
 }
 
-List<Thm> ss_none() { return new List<Thm>(); }
+export List<Thm> ss_none() { return new List<Thm>(); }
 
 // |- goal: rewrite it with the equations; what is left must follow by linear arithmetic from
 // the facts, rewritten the same way.
@@ -195,16 +195,16 @@ List<Thm> ss_pre(List<Thm> all, List<Thm> facts) {
     return fs;
 }
 
-Thm? ss_auto(CcamStmt z, List<Thm> eqs, List<Thm> facts, string goal) { return ss_auto_t(z, eqs, facts, sst(z, goal)); }
+export Thm? ss_auto(CcamStmt z, List<Thm> eqs, List<Thm> facts, string goal) { return ss_auto_t(z, eqs, facts, sst(z, goal)); }
 
 // The theorems as equations: an equation as it is, anything else as p = T.
-void ss_eqs(List<Thm> to, List<Thm> ths) {
+export void ss_eqs(List<Thm> to, List<Thm> ths) {
     for (int i = 0; i < ths.len(); i += 1) {
         if (let _l = lhs_of(hol_concl(ths[i]))) { to.push(ths[i]); } else { add_all(to, clo_l1(eqt_intro(th_of(ths[i])))); }
     }
 }
 
-List<Thm> ss_list(Thm? th, int n, string what) {
+export List<Thm> ss_list(Thm? th, int n, string what) {
     List<Thm> out = new List<Thm>();
     for (int i = 0; i < n; i += 1) { clo_push(out, clo_nth(th, i, n), what); }
     return out;
@@ -224,20 +224,20 @@ List<Thm> ss_kept(CcamStmt z, Thm? below, Thm? h_nv) {
 }
 
 // |- !xz. xz < nvz ==> CINI S xz /\ (CIV S xz = ST xz), by rewriting.
-Thm? ss_stored(CcamStmt z, string S, string ST, List<Thm> eqs) {
+export Thm? ss_stored(CcamStmt z, string S, string ST, List<Thm> eqs) {
     Thm? body = ss_auto(z, clo_join(eqs, z.k.simps), ss_none(), "CINI " + S + " xz /\\ (CIV " + S + " xz = " + ST + " xz)");
     return gen(sst(z, "xz"), disch(sst(z, "xz < nvz"), body));
 }
 
 // |- code (CPC X) = the instruction, from |- code expr = the instruction.
-Thm? ss_fetch(CcamStmt z, List<Thm> E, string X, string expr, Thm? h_code) {
+export Thm? ss_fetch(CcamStmt z, List<Thm> E, string X, string expr, Thm? h_code) {
     Thm? pc = ss_auto(z, E, ss_none(), "CPC " + X + " = " + expr);
     return trans(ap_term(sst(z, "code"), pc), h_code);
 }
 
 // A rule of the model at the given state and operands: its first nh hypotheses are proved (the
 // fourth is the fetch), and its nf facts are returned.
-List<Thm> ss_rule(CcamStmt z, Thm? rule, List<string> extras, int nh, Thm? fetch, List<Thm> E, List<Thm> facts, int nf, string what) {
+export List<Thm> ss_rule(CcamStmt z, Thm? rule, List<string> extras, int nh, Thm? fetch, List<Thm> E, List<Thm> facts, int nf, string what) {
     List<HolTerm> args = vars_of(z.ctx, clo_m());
     for (int i = 0; i < extras.len(); i += 1) { args.push(sst(z, extras[i])); }
     Thm? cur = spec_all_list(rule, args);
@@ -401,10 +401,10 @@ Thm? ss_finish(CcamStmt z, string nstr, string t, List<Thm> E, List<Thm> facts, 
     return conj(th_of(out[0]), conj(th_of(out[1]), th_of(out[2])));
 }
 
-CcamStmt ccam_stmt() { return ccam_stmt_from(ccam_cmp()); }
+export CcamStmt ccam_stmt() { return ccam_stmt_from(ccam_cmp()); }
 
 // From the comparison lowering (and, through it, the expression lowering).
-CcamStmt ccam_stmt_from(CcamCmp q) {
+export CcamStmt ccam_stmt_from(CcamCmp q) {
     CcamLower k = q.k;
     HolContext ctx = q.ctx;
     HolType num = hol_type_of(atm(ctx, "0"));
