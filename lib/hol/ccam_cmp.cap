@@ -37,10 +37,10 @@ struct CcamCmp {
     CcamLower k;
     HolContext ctx;
     List<Thm> defs;
-    Thm? bn_spec;
-    Thm? br_spec;
-    Thm? bat_spec;
-    Thm? bex_spec;
+    List<Thm> bn;
+    List<Thm> br;
+    List<Thm> bat;
+    List<Thm> bex;
     Thm? b2w_zero;
     Thm? sval_eq;
     Thm? not_not;
@@ -83,6 +83,8 @@ List<string> cm_post_parts(string e, string k, string r, string s) {
     p.push("CINI " + S + " (BR " + e + " " + r + ")");
     p.push("CBV " + S + " (BR " + e + " " + r + ") = ~(SND (EVAL " + e + " stz) = n2w 0)");
     p.push("!qz. qz < " + r + " ==> (CINI " + S + " qz = CINI " + s + " qz) /\\ (CIV " + S + " qz = CIV " + s + " qz)");
+    p.push("BR " + e + " " + r + " < " + r + " + BN " + e);
+    p.push("tys (BR " + e + " " + r + ") = SUC (SUC 0)");
     return p;
 }
 
@@ -132,7 +134,7 @@ CcamCmp ccam_cmp_from(CcamLower k) {
     tdeclare(ctx, "wa wb", word);
     tdeclare(ctx, "pb", boolt);
     tdeclare(ctx, "ii jj", hol_type_of(atm(ctx, "int_of_num 0")));
-    CcamCmp q = new CcamCmp{k: k, ctx: ctx, defs: new List<Thm>(), bn_spec: none, br_spec: none, bat_spec: none, bex_spec: none, b2w_zero: none, sval_eq: none, not_not: none, leaf_ok: none, node_ok: none, csim: none};
+    CcamCmp q = new CcamCmp{k: k, ctx: ctx, defs: new List<Thm>(), bn: new List<Thm>(), br: new List<Thm>(), bat: new List<Thm>(), bex: new List<Thm>(), b2w_zero: none, sval_eq: none, not_not: none, leaf_ok: none, node_ok: none, csim: none};
     cm_defs(q, lab, num, boolt, codet, tyst);
     println("M defs");
     cm_lemmas(q);
@@ -141,18 +143,14 @@ CcamCmp ccam_cmp_from(CcamLower k) {
     println("M leaf");
     cm_node(q);
     println("M node");
-    Thm? ind = cs_inst_tys(cs_names("L", ""), cs_tys(lab, none), k.cs.tr.tt.induction);
-    Thm? ind_p = rewrite_rule(new List<Thm>(), spec(cmt(q, "\\ez. " + cm_body("ez")), ind));
-    Thm? all = mp(ind_p, conj(q.leaf_ok, q.node_ok));
+    Thm? all = clo_tree_induct(k, lab, "BSIM", clo_m() + " stz nvz", cm_body("ez"), q.leaf_ok, q.node_ok);
     q.csim = gen_all(vars_of(ctx, clo_m() + " stz nvz"), all);
     return q;
 }
 
 // BN, BR, BAT and BEX, by tree recursion (a leaf is not a comparison).
 void cm_defs(CcamCmp q, HolType lab, HolType num, HolType boolt, HolType codet, HolType tyst) {
-    HolContext ctx = q.ctx;
-    TreeRec tr = q.k.cs.tr;
-    List<string> lb = cs_names("L", "B");
+    CcamLower k = q.k;
     string five = clo_su(5);
     string six = clo_su(6);
     string seven = clo_su(7);
@@ -161,21 +159,19 @@ void cm_defs(CcamCmp q, HolType lab, HolType num, HolType boolt, HolType codet, 
     string K = "((kz + LN e1z) + LN e2z)";
     string L = "(LR e1z rz)";
     string R = "(LR e2z (rz + LN e1z))";
-    Thm? rec_n = cs_inst_tys(lb, cs_tys(lab, num), tr.recursion);
-    q.bn_spec = new_spec(ctx, "BN", rewrite_rule(new List<Thm>(), spec(cmt(q, "\\n1 n2 cz e1z e2z. (LN e1z + LN e2z) + COND (FST cz = " + six + ") (SUC (SUC 0)) (SUC 0)"), spec(cmt(q, "\\lz. 0"), rec_n))));
-    Thm? rec_r = cs_inst_tys(lb, cs_tys(lab, hol_ty_fun(num, num)), tr.recursion);
-    q.br_spec = new_spec(ctx, "BR", rewrite_rule(new List<Thm>(), spec(cmt(q, "\\g1 g2 cz e1z e2z rz. COND (FST cz = " + six + ") (SUC " + D + ") " + D), spec(cmt(q, "\\lz rz. rz"), rec_r))));
-    Thm? rec_a = cs_inst_tys(lb, cs_tys(lab, hol_ty_fun(codet, hol_ty_fun(tyst, hol_ty_fun(num, hol_ty_fun(num, boolt))))), tr.recursion);
+    q.bn = clo_tree_def(k, lab, num, "BN", "\\lz. 0", "n1 n2", "", "(LN e1z + LN e2z) + COND (FST cz = " + six + ") (SUC (SUC 0)) (SUC 0)");
+    q.br = clo_tree_def(k, lab, hol_ty_fun(num, num), "BR", "\\lz rz. rz", "g1 g2", "rz", "COND (FST cz = " + six + ") (SUC " + D + ") " + D);
     string ints = "(!qz. (rz <= qz) /\\ (qz < " + D + ") ==> tys qz = SUC 0)";
     string le = "(tys " + D + " = " + two + ") /\\ ((tys (SUC " + D + ") = " + two + ") /\\ ((code " + K + " = K_BIN (" + clo_su(9) + ") " + D + " " + R + " " + L + ") /\\ (code (SUC " + K + ") = K_NOT (SUC " + D + ") " + D + ")))";
     string other = "(tys " + D + " = " + two + ") /\\ (code " + K + " = K_BIN (COND (FST cz = " + five + ") (" + clo_su(9) + ") (" + clo_su(8) + ")) " + D + " " + L + " " + R + ")";
-    string node = "\\hb1 hb2 cz e1z e2z code tys kz rz. LAT e1z code kz rz /\\ (LAT e2z code (kz + LN e1z) (rz + LN e1z) /\\ (" + ints + " /\\ COND (FST cz = " + six + ") (" + le + ") (" + other + ")))";
-    q.bat_spec = new_spec(ctx, "BAT", rewrite_rule(new List<Thm>(), spec(cmt(q, node), spec(cmt(q, "\\lz code tys kz rz. F"), rec_a))));
-    Thm? rec_b = cs_inst_tys(lb, cs_tys(lab, boolt), tr.recursion);
+    string node = "LAT e1z code kz rz /\\ (LAT e2z code (kz + LN e1z) (rz + LN e1z) /\\ (" + ints + " /\\ COND (FST cz = " + six + ") (" + le + ") (" + other + ")))";
+    q.bat = clo_tree_def(k, lab, hol_ty_fun(codet, hol_ty_fun(tyst, hol_ty_fun(num, hol_ty_fun(num, boolt)))), "BAT", "\\lz code tys kz rz. F", "hb1 hb2", "code tys kz rz", node);
     string ops = "(FST cz = " + five + ") \\/ ((FST cz = " + six + ") \\/ (FST cz = " + seven + "))";
-    q.bex_spec = new_spec(ctx, "BEX", rewrite_rule(new List<Thm>(), spec(cmt(q, "\\p1 p2 cz e1z e2z. (" + ops + ") /\\ (IEX e1z /\\ IEX e2z)"), spec(cmt(q, "\\lz. F"), rec_b))));
-    add_all(q.defs, thms(conjunct1(q.bn_spec), conjunct2(q.bn_spec), conjunct1(q.br_spec), conjunct2(q.br_spec)));
-    add_all(q.defs, thms(conjunct1(q.bat_spec), conjunct2(q.bat_spec), conjunct1(q.bex_spec), conjunct2(q.bex_spec)));
+    q.bex = clo_tree_def(k, lab, boolt, "BEX", "\\lz. F", "p1 p2", "", "(" + ops + ") /\\ (IEX e1z /\\ IEX e2z)");
+    add_all(q.defs, q.bn);
+    add_all(q.defs, q.br);
+    add_all(q.defs, q.bat);
+    add_all(q.defs, q.bex);
     if (q.defs.len() != 8) { println("ccam_cmp: a definition failed"); }
 }
 
@@ -229,7 +225,7 @@ void cm_leaf(CcamCmp q) {
 
 // The post-condition of the comparison e from equations that reduce each part, the facts that
 // arithmetic may use, and |- (CINI S' qz = CINI sz qz) /\ (CIV S' qz = CIV sz qz) under qz < rz.
-Thm? cm_post(CcamCmp q, string e, List<Thm> eqs, List<Thm> val_eqs, Thm? below) {
+Thm? cm_post(CcamCmp q, string e, List<Thm> eqs, List<Thm> val_eqs, Thm? below, Thm? res_ty) {
     CcamLower k = q.k;
     List<string> parts = cm_post_parts(e, "kz", "rz", "sz");
     List<Thm> out = new List<Thm>();
@@ -243,6 +239,10 @@ Thm? cm_post(CcamCmp q, string e, List<Thm> eqs, List<Thm> val_eqs, Thm? below) 
         } else {
             if (i == 4) {
                 clo_push(out, clo_auto_s(k, clo_join(eqs, val_eqs), none_f, parts[i]), parts[i]);
+            } else if (i == 6) {
+                clo_push(out, clo_auto_s(k, thms(eqs[0], eqs[1], none, none), none_f, parts[i]), parts[i]);
+            } else if (i == 7) {
+                clo_push(out, clo_auto_s(k, clo_join(thms(eqs[1], res_ty, none, none), k.m.rw), none_f, parts[i]), parts[i]);
             } else {
                 clo_push(out, clo_auto_s(k, clo_join(eqs, k.m.rw), none_f, parts[i]), parts[i]);
             }
@@ -484,7 +484,7 @@ Thm? cm_compare(CcamCmp q, List<Thm> p1, List<Thm> p2, Thm? h_bex, Thm? h_ins, T
                     Thm? ne2 = mp(clo_auto_s(k, none_f, none_f, "qz < rz ==> ~(qz = " + D + ")"), hol_assume(hq));
                     Thm? o3 = mp(spec(cmt(q, "qz"), th_of(f[5])), ne2);
                     Thm? below = conj(trans(conjunct1(o4), trans(conjunct1(o3), trans(conjunct1(o2), conjunct1(o1)))), trans(conjunct2(o2), conjunct2(o1)));
-                    Thm? post = cm_post(q, e, eqs, clo_join(clo_l1(lt_unf), val_eqs), below);
+                    Thm? post = cm_post(q, e, eqs, clo_join(clo_l1(lt_unf), val_eqs), below, conjunct1(conjunct2(ins)));
                     g = cm_goal_ok(q, e, fst_t, post);
                 }
             }
@@ -518,7 +518,7 @@ Thm? cm_compare(CcamCmp q, List<Thm> p1, List<Thm> p2, Thm? h_bex, Thm? h_ins, T
                 Thm? ne2 = mp(clo_auto_s(k, none_f, none_f, "qz < rz ==> ~(qz = " + D + ")"), hol_assume(hq));
                 Thm? o3 = mp(spec(cmt(q, "qz"), th_of(f[5])), ne2);
                 Thm? below = conj(trans(conjunct1(o3), trans(conjunct1(o2), conjunct1(o1))), trans(conjunct2(o2), conjunct2(o1)));
-                Thm? post = cm_post(q, e, eqs, val_eqs, below);
+                Thm? post = cm_post(q, e, eqs, val_eqs, below, a_dty);
                 g = cm_goal_ok(q, e, fst_t, post);
             }
         }

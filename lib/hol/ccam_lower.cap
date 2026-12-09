@@ -250,18 +250,67 @@ CcamLower ccam_lower_from(CapSem cs, Ccam m) {
     clo_node(k);
     println("M0 node");
     // tree induction
-    Thm? ind = cs_inst_tys(cs_names("L", ""), cs_tys(lab, none), cs.tr.tt.induction);
-    Thm? ind_p = rewrite_rule(new List<Thm>(), spec(clo(k, "\\ez. " + clo_body("ez")), ind));
-    Thm? all = mp(ind_p, conj(k.leaf_ok, k.node_ok));
+    tdeclare(ctx, "tr", tree);
+    Thm? all = clo_tree_induct(k, lab, "LSIM", clo_m() + " stz nvz", clo_body("ez"), k.leaf_ok, k.node_ok);
     k.simg = gen_all(vars_of(ctx, clo_m() + " stz nvz"), all);
-    clo_first_form(k, tree);
+    clo_first_form(k);
     return k;
 }
 
-// `sim`, the theorem as first stated (every register below r + LN e an int), from `simg`.
-void clo_first_form(CcamLower k, HolType tree) {
+// |- !tr. body, where body_ez is the body about the tree ez, from its leaf case
+// (|- !lz. body about LEAF lz) and its node case (|- !cz e1z e2z. body about e1z /\ body about e2z
+// ==> body about NODE cz e1z e2z). The induction is on a defined predicate `name` (name pvars ez
+// = body), which is unfolded at the five trees it is used at: instantiating the induction theorem
+// with the body itself would beta-normalise a term five times the statement's size.
+Thm? clo_tree_induct(CcamLower k, HolType lab, string name, string pvars, string body_ez, Thm? leaf_ok, Thm? node_ok) {
     HolContext ctx = k.ctx;
-    tdeclare(ctx, "tr", tree);
+    Thm? def = hol_new_definition(name, clo(k, "\\" + pvars + " ez. " + body_ez));
+    ctx_add_const(ctx, name, defined(def));
+    string P = name + " " + pvars + " ";
+    Thm? f_leaf = unfold(def, clo(k, P + "(LEAF lz)"));
+    Thm? f_1 = unfold(def, clo(k, P + "e1z"));
+    Thm? f_2 = unfold(def, clo(k, P + "e2z"));
+    Thm? f_node = unfold(def, clo(k, P + "(NODE cz e1z e2z)"));
+    Thm? f_tr = unfold(def, clo(k, P + "tr"));
+    Thm? leaf = gen(clo(k, "lz"), eq_mp(sym(f_leaf), spec(clo(k, "lz"), leaf_ok)));
+    HolTerm ih = clo(k, "(" + P + "e1z) /\\ (" + P + "e2z)");
+    Thm? ihb = conj(eq_mp(f_1, conjunct1(hol_assume(ih))), eq_mp(f_2, conjunct2(hol_assume(ih))));
+    Thm? nd = mp(spec_all_list(node_ok, vars_of(ctx, "cz e1z e2z")), ihb);
+    Thm? node = gen_all(vars_of(ctx, "cz e1z e2z"), disch(ih, eq_mp(sym(f_node), nd)));
+    Thm? ind = spec(clo(k, name + " " + pvars), cs_inst_tys(cs_names("L", ""), cs_tys(lab, none), k.cs.tr.tt.induction));
+    Thm? all = mp(ind, conj(leaf, node));
+    Thm? out = gen(clo(k, "tr"), eq_mp(f_tr, spec(clo(k, "tr"), all)));
+    if (let _o = out) { } else { println("ccam_lower: the induction for " + name + " failed"); }
+    return out;
+}
+
+// name, by tree recursion: name (LEAF lz) = leaf lz and name (NODE cz e1z e2z) args = body, where
+// body may use the variables rv for name e1z and name e2z. The node's body is first given a name
+// of its own (name + "N"), which keeps the recursion theorem's instance small. Returns the
+// leaf clause and the node clause |- name (NODE cz e1z e2z) args = body.
+List<Thm> clo_tree_def(CcamLower k, HolType lab, HolType res, string name, string leaf, string rv, string args, string body) {
+    HolContext ctx = k.ctx;
+    List<Thm> out = new List<Thm>();
+    string nn = name + "N";
+    Thm? ndef = hol_new_definition(nn, clo(k, "\\" + rv + " cz e1z e2z " + args + ". " + body));
+    ctx_add_const(ctx, nn, defined(ndef));
+    Thm? rec = cs_inst_tys(cs_names("L", "B"), cs_tys(lab, res), k.cs.tr.recursion);
+    Thm? sp = new_spec(ctx, name, rewrite_rule(new List<Thm>(), spec(clo(k, "\\" + rv + " cz e1z e2z. " + nn + " " + rv + " cz e1z e2z"), spec(clo(k, leaf), rec))));
+    Thm? cl = int_inst("c t1 t2", int_tms(ctx, "cz; e1z; e2z"), spec_all(conjunct2(sp)));
+    Tokens toks = tokenize(args);
+    for (int i = 0; i < toks.toks.len(); i += 1) { cl = ap_thm(cl, clo(k, toks.toks[i])); }
+    if (let c = concl_of(cl)) {
+        if (let r = rhs_of(c)) { cl = trans(cl, unfold(ndef, r)); }
+    }
+    if (let a = conjunct1(sp)) { out.push(a); }
+    if (let b = cl) { out.push(b); }
+    if (out.len() != 2) { println("ccam_lower: the definition of " + name + " failed"); }
+    return out;
+}
+
+// `sim`, the theorem as first stated (every register below r + LN e an int), from `simg`.
+void clo_first_form(CcamLower k) {
+    HolContext ctx = k.ctx;
     List<Thm> none_f = new List<Thm>();
     HolTerm H = clo(k, clo_conj_str(clo_hyp_parts_all_int("tr", "kz", "rz", "sz")));
     Thm? ha = hol_assume(H);
