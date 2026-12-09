@@ -57,8 +57,11 @@ List<int> keep_steps(Ser s) {
 }
 
 // Write th's proof, check it, record it as name and seal th, and keep and seal its large
-// sub-proofs (as name#step). "ok" or the checker's reason (nothing is then sealed).
+// sub-proofs (as name#step). "ok" or the checker's reason (nothing is then sealed), or that the
+// name was refused (nothing is then written, checked or sealed).
 export string checkpoint(Checkpoint c, Thm th, string name) {
+    // the name is written into later proofs that use this one, so it must be one the format carries
+    if (!ser_name_ok(name)) { return "refused: the certificate name [" + escape_c(name) + "] cannot be written in a proof (a name must be non-empty, with no space, control byte or DEL)"; }
     Ser ser = serialise_full(th, c.base);
     List<string> lines = ser.out;
     c.base = c.base + lines.len() + 1;

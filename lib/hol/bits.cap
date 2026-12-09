@@ -50,6 +50,33 @@ export struct BitsTheory {
     Thm? bit0_zero;
     // |- k = SUC p for the widths 1 to 32 (entry i is width i + 1), proved with the theory.
     List<Thm> widths;
+    // The theorems evaluation instantiates at every bit, with their quantifiers stripped, so
+    // that one instantiation of the free variables (open_vars for BITW's clause, the variable
+    // n for the rest) does what several specialisations did:
+    //     |- BITW (SUC k) f a b = COND (f (ODD a) (ODD b)) 1 0 + 2 * BITW k f (DIV a 2) (DIV b 2)
+    //     |- ODD (BIT0 n) = F    |- ODD (BIT1 n) = T    |- DIV (BIT0 n) 2 = n    |- DIV (BIT1 n) 2 = n
+    //     |- 0 + 2 * n = BIT0 n  |- 1 + 2 * n = BIT1 n
+    // and |- COND T 1 0 = 1 and |- COND F 1 0 = 0, the two values of a bit.
+    Thm? open_bitw_suc;
+    List<HolTerm> open_vars;
+    Thm? open_odd_bit0;
+    Thm? open_odd_bit1;
+    Thm? open_div2_bit0;
+    Thm? open_div2_bit1;
+    Thm? open_bit0_step;
+    Thm? open_bit1_step;
+    Thm? cond_t_10;
+    Thm? cond_f_10;
+    // Likewise |- BITW 0 f a b = 0 (free f, a and b, in open_vars0), |- MOD (BIT0 n) 2 = 0 and
+    // |- MOD (BIT1 n) 2 = 1, and |- COND T u v = u and |- COND F u v = v at type num (free u
+    // and v, in cond_vars).
+    Thm? open_bitw_0;
+    List<HolTerm> open_vars0;
+    Thm? open_mod2_bit0;
+    Thm? open_mod2_bit1;
+    Thm? open_cond_t;
+    Thm? open_cond_f;
+    List<HolTerm> cond_vars;
 }
 
 export BitsTheory bits_theory() { return bits_theory_from(lemma_theory()); }
@@ -72,7 +99,7 @@ BitsTheory bits_theory_from(LemmaTheory lt) {
     ctx_vars(ctx, "x y", "bool");
     ctx_vars(ctx, "f", "bool->bool->bool");
     ctx_vars(ctx, "h", "(bool->bool->bool)->num->num->num");
-    BitsTheory bt = new BitsTheory{lt: lt, cond: cond, ctx: ctx, odd_0: none, odd_suc: none, odd_bit0: none, odd_bit1: none, div2_bit0: none, div2_bit1: none, div2_0: none, mod2_bit0: none, mod2_bit1: none, mod2_0: none, bitw_0: none, bitw_suc: none, bitw_lt: none, step: new List<Thm>(), bit1_step: none, bit0_step: none, cond_num_t: none, cond_num_f: none, bit0_zero: none, widths: new List<Thm>()};
+    BitsTheory bt = new BitsTheory{lt: lt, cond: cond, ctx: ctx, odd_0: none, odd_suc: none, odd_bit0: none, odd_bit1: none, div2_bit0: none, div2_bit1: none, div2_0: none, mod2_bit0: none, mod2_bit1: none, mod2_0: none, bitw_0: none, bitw_suc: none, bitw_lt: none, step: new List<Thm>(), bit1_step: none, bit0_step: none, cond_num_t: none, cond_num_f: none, bit0_zero: none, widths: new List<Thm>(), open_bitw_suc: none, open_vars: new List<HolTerm>(), open_odd_bit0: none, open_odd_bit1: none, open_div2_bit0: none, open_div2_bit1: none, open_bit0_step: none, open_bit1_step: none, cond_t_10: none, cond_f_10: none, open_bitw_0: none, open_vars0: new List<HolTerm>(), open_mod2_bit0: none, open_mod2_bit1: none, open_cond_t: none, open_cond_f: none, cond_vars: new List<HolTerm>()};
     HolTerm n = atm(ctx, "n");
     // ODD, by recursion at type bool.
     Thm? odd_ex = recursion_at(nt, hol_ty_bool(), atm(ctx, "F"), atm(ctx, "\\x n. ~x"));
@@ -134,7 +161,56 @@ BitsTheory bits_theory_from(LemmaTheory lt) {
         if (let th = num_prove(nm, binary(w) + " = SUC (" + binary(w - 1) + ")")) { bt.widths.push(th); }
     }
     add_all(bt.step, bs);
+    // The open forms (see BitsTheory).
+    bt.open_bitw_suc = bits_strip(bt.bitw_suc, bt.open_vars);
+    bt.open_odd_bit0 = spec(n, bt.odd_bit0);
+    bt.open_odd_bit1 = spec(n, bt.odd_bit1);
+    bt.open_div2_bit0 = spec(n, bt.div2_bit0);
+    bt.open_div2_bit1 = spec(n, bt.div2_bit1);
+    bt.open_bit0_step = spec(n, bt.bit0_step);
+    bt.open_bit1_step = spec(n, bt.bit1_step);
+    bt.cond_t_10 = spec(atm(ctx, "0"), spec(atm(ctx, "1"), bt.cond_num_t));
+    bt.cond_f_10 = spec(atm(ctx, "0"), spec(atm(ctx, "1"), bt.cond_num_f));
+    bt.open_bitw_0 = bits_strip(bt.bitw_0, bt.open_vars0);
+    bt.open_mod2_bit0 = spec(n, bt.mod2_bit0);
+    bt.open_mod2_bit1 = spec(n, bt.mod2_bit1);
+    bt.open_cond_t = bits_strip(bt.cond_num_t, bt.cond_vars);
+    bt.open_cond_f = bits_strip(bt.cond_num_f, new List<HolTerm>());
     return bt;
+}
+
+// th with its outer quantifiers stripped; their variables, outermost first, are added to vars.
+export Thm? bits_strip(Thm? th, List<HolTerm> vars) {
+    Thm? open = th;
+    if (let t = th) {
+        Goal g = strip_forall(hol_concl(t));
+        for (int j = 0; j < g.vars.len(); j += 1) {
+            open = spec(g.vars[j], open);
+            vars.push(g.vars[j]);
+        }
+    }
+    return open;
+}
+
+// The open theorem at the terms `to`, one for each of its variables.
+export Thm? bits_inst(Thm? open, List<HolTerm> vars, List<HolTerm> to) {
+    if (vars.len() != to.len() || vars.len() == 0) { return none; }
+    if (let o = open) { return hol_inst(vars, to, o); }
+    return none;
+}
+
+// The open theorem th (free variable n) at the numeral m.
+export Thm? bits_at(BitsTheory bt, Thm? th, HolTerm m) { return inst1(atm(bt.ctx, "n"), m, th); }
+
+// |- COND T on off = on (when taken) or |- COND F on off = off, at type num: one
+// instantiation of the open rule.
+export Thm? bits_cond(BitsTheory bt, bool taken, HolTerm on, HolTerm off) {
+    if (bt.cond_vars.len() != 2) { return none; }
+    List<HolTerm> to = new List<HolTerm>();
+    to.push(on);
+    to.push(off);
+    if (taken) { return bits_inst(bt.open_cond_t, bt.cond_vars, to); }
+    return bits_inst(bt.open_cond_f, bt.cond_vars, to);
 }
 
 // |- !k f a b. BITW k f a b < EXP 2 k. Base: 0 < 1. Step: with c = COND (...) 1 0 <= 1 and
@@ -223,7 +299,7 @@ export Thm? bitw_eval(BitsTheory bt, int k, HolTerm f, int a, int b) {
 }
 
 // |- f x y = v for x, y in T and F, in the order FF, FT, TF, TT.
-List<Thm> bitw_table(BitsTheory bt, HolTerm f) {
+export List<Thm> bitw_table(BitsTheory bt, HolTerm f) {
     List<Thm> out = new List<Thm>();
     List<Thm> step = new List<Thm>();
     add_all(step, bt.step);
@@ -246,13 +322,24 @@ List<Thm> bitw_table(BitsTheory bt, HolTerm f) {
     return out;
 }
 
-Thm? bitw_eval_tm(BitsTheory bt, int k, HolTerm f, List<Thm> table, HolTerm a, HolTerm b) {
-    if (k == 0) { return spec(b, spec(a, spec(f, bt.bitw_0))); }
+export Thm? bitw_eval_tm(BitsTheory bt, int k, HolTerm f, List<Thm> table, HolTerm a, HolTerm b) {
+    if (k == 0) {
+        List<HolTerm> at0 = new List<HolTerm>();
+        at0.push(f);
+        at0.push(a);
+        at0.push(b);
+        return bits_inst(bt.open_bitw_0, bt.open_vars0, at0);
+    }
     Thm? ks = bitw_width(bt, k);
     HolTerm p = bits_rand(bits_rhs(ks));
     // BITW k f a b = BITW (SUC p) f a b = COND (f (ODD a) (ODD b)) 1 0 + 2 * BITW p f (DIV a 2) (DIV b 2)
     Thm? th = ap_thm(ap_thm(ap_thm(ap_term_opt(const_named(bt.ctx, "BITW"), ks), f), a), b);
-    th = trans(th, spec(b, spec(a, spec(f, spec(p, bt.bitw_suc)))));
+    List<HolTerm> at = new List<HolTerm>();
+    at.push(p);
+    at.push(f);
+    at.push(a);
+    at.push(b);
+    th = trans(th, bits_inst(bt.open_bitw_suc, bt.open_vars, at));
     HolTerm sum = bits_rhs(th);
     HolTerm cond = bits_rand(bits_rator(sum));
     HolTerm twice = bits_rand(sum);
@@ -267,9 +354,9 @@ Thm? bitw_eval_tm(BitsTheory bt, int k, HolTerm f, List<Thm> table, HolTerm a, H
     HolTerm c3 = bits_rator(bits_rator(bits_rator(cond)));
     HolTerm on = bits_rand(bits_rator(cond));
     HolTerm off = bits_rand(cond);
-    Thm? rule = bt.cond_num_f;
-    if (one) { rule = bt.cond_num_t; }
-    Thm? cv = trans(ap_thm(ap_thm(ap_term(c3, fv), on), off), spec(off, spec(on, rule)));
+    Thm? rule = bt.cond_f_10;
+    if (one) { rule = bt.cond_t_10; }
+    Thm? cv = trans(ap_thm(ap_thm(ap_term(c3, fv), on), off), rule);
     // BITW p f (DIV a 2) (DIV b 2) = BITW p f a' b' = v'
     HolTerm inner = bits_rand(twice);
     Thm? da = bits_div2(bt, a);
@@ -278,8 +365,8 @@ Thm? bitw_eval_tm(BitsTheory bt, int k, HolTerm f, List<Thm> table, HolTerm a, H
     iv = trans(iv, bitw_eval_tm(bt, k - 1, f, table, bits_rhs(da), bits_rhs(db)));
     th = trans(th, mk_comb_th(ap_term(bits_rator(bits_rator(sum)), cv), ap_term(bits_rator(twice), iv)));
     HolTerm v = bits_rhs(iv);
-    if (one) { return trans(th, spec(v, bt.bit1_step)); }
-    th = trans(th, spec(v, bt.bit0_step));
+    if (one) { return trans(th, bits_at(bt, bt.open_bit1_step, v)); }
+    th = trans(th, bits_at(bt, bt.open_bit0_step, v));
     if (bits_is(v, "0")) { th = trans(th, bt.bit0_zero); }
     return th;
 }
@@ -295,16 +382,16 @@ export Thm? bitw_width(BitsTheory bt, int k) {
 export Thm? bits_odd(BitsTheory bt, HolTerm n) {
     if (bits_is(n, "0")) { return bt.odd_0; }
     HolTerm m = bits_rand(n);
-    if (bits_is(bits_rator(n), "BIT1")) { return spec(m, bt.odd_bit1); }
-    return spec(m, bt.odd_bit0);
+    if (bits_is(bits_rator(n), "BIT1")) { return bits_at(bt, bt.open_odd_bit1, m); }
+    return bits_at(bt, bt.open_odd_bit0, m);
 }
 
 // |- DIV n 2 = m, n a numeral: 0, BIT0 m or BIT1 m.
 export Thm? bits_div2(BitsTheory bt, HolTerm n) {
     if (bits_is(n, "0")) { return bt.div2_0; }
     HolTerm m = bits_rand(n);
-    if (bits_is(bits_rator(n), "BIT1")) { return spec(m, bt.div2_bit1); }
-    return spec(m, bt.div2_bit0);
+    if (bits_is(bits_rator(n), "BIT1")) { return bits_at(bt, bt.open_div2_bit1, m); }
+    return bits_at(bt, bt.open_div2_bit0, m);
 }
 
 // n as a numeral term, BIT0 and BIT1 over 0, built without the parser.
