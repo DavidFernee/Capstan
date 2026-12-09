@@ -1,8 +1,10 @@
 # G1 WP6: interface I06, the executable, v0.1.0 (freeze candidate)
 
-- **Status:** freeze candidate, 9 December 2026, under the G1 action plan (`G1-ACTION-PLAN.md`). It
-  becomes frozen when the acknowledgements in §13 are recorded; until then nothing here is
-  normative. It is stacked on WP3 (I03, `G1-WP3-I03-CONTRACT.md`, pull request #1004): the
+- **Status:** freeze candidate, decisions recorded, awaiting acknowledgement (9 December 2026),
+  under the G1 action plan (`G1-ACTION-PLAN.md`). David's decisions on every question this
+  contract raised are written in (§13; the record is `G1-OPEN-DECISIONS-PROPOSED.md`). It becomes
+  frozen when the acknowledgements in §13 are recorded, by David or an outside reviewer he
+  engages; until then nothing here is normative. It is stacked on WP3 (I03, `G1-WP3-I03-CONTRACT.md`, pull request #1004): the
   executable is what produces the I03 record.
 - **Author:** Claude (review session, native-programme sub-agent).
 - **Interface:** I06, from encoded machine code and its fixups to the bytes of an executable file,
@@ -36,8 +38,12 @@ that profile is:
 | Build host | the same profile: the driver refuses any host but Linux x86-64 | `bin/capstan` lines 101–104 |
 
 Two image **layouts** exist in that profile, written by different emitters and checked by
-different validators. This contract specifies both and identifies each by a letter. Whether v0.1.0
-freezes both, or one, is finding F01 and open question Q1.
+different validators. This contract specifies both and identifies each by a letter. **I06 v0.1.0
+freezes both, as two named layouts, and freezes the structure of the image only** (finding F01;
+decision Q1, §13). The shape of the machine code inside an image is not frozen: the native code
+generator's emitted code will change, and the compiler-correctness theorems 4 to 6 are re-proved
+once for the final shape. Where this contract shows what the code looks like today it says "the
+current emitter", and that text is description, not requirement.
 
 | | Layout S (scalar) | Layout P (production) |
 | --- | --- | --- |
@@ -59,7 +65,8 @@ Outside I06 v0.1.0, and never accepted as a v0.1.0 executable:
   objects, dynamic linking, an interpreter, thread-local storage and external symbols. None may be
   inferred from either layout.
 
-A change to any value in §3 to §7 is a new I06 version.
+A change to any value in §3 to §7 is a new I06 version, except a value this contract marks as
+the current emitter's.
 
 ## 2. Inputs and outputs
 
@@ -131,9 +138,14 @@ Source: `native.cap` lines 32–34 (`NX_TEXT_BASE`, `NX_DATA_BASE`, `NX_HDR`) an
 
 In both layouts the first load segment starts at file offset 0, so the header bytes are mapped
 read and execute with the code. No segment has a memory size larger than its file size: there is
-no zero-filled tail. The data of layout P holds, at fixed offsets from `0x10000000`, the addresses
-of the collector's root table (4,808), safepoint table (4,816), safepoint count (4,824) and
-free-block descriptor (4,840) (`native.cap` lines 71–75 and 3786–3806).
+no zero-filled tail.
+
+The current emitter of layout P places, at fixed offsets from `0x10000000`, the addresses of the
+collector's root table (4,808), safepoint table (4,816), safepoint count (4,824) and free-block
+descriptor (4,840) (`native.cap` lines 71–75 and 3786–3806). These offsets are the current
+emitter's and are not frozen: they belong to the code generator and the runtime, and may change
+with them. The requirement is the property that the collector's tables can be found from the
+image alone and are well-formed (§5.1 item 7).
 
 ## 4. The relocation domain
 
@@ -168,10 +180,11 @@ The layouts differ in what else they check:
 | Overlapping fields | rejected (lines 43–47) | not checked |
 | Counts | at most 256 symbols and 1,024 fixups (line 19) | no limit |
 
-Layout P also places absolute 32-bit data addresses in instructions (`push imm32`, `mov r, imm32`).
-These are not relocations: the emitter writes the final address `0x10000000 + offset` itself,
-because the data's address is fixed. They are outside the relocation domain and are named here
-because I07's first instance treats them as open fields (WP7 §3.3).
+The current emitter of layout P also places absolute 32-bit data addresses in instructions
+(`push imm32`, `mov r, imm32`). These are not relocations: the emitter writes the final address
+`0x10000000 + offset` itself, because the data's address is fixed. They are outside the
+relocation domain, whatever instructions carry them, and are named here because I07's first
+instance treats them as open fields (WP7 §3.3).
 
 The stricter column is the contract. Where layout P checks less, §11 records it (finding F03).
 
@@ -200,7 +213,9 @@ They are stated in §5.5 and §6.3 as obligations, not as current checks (findin
 ### 5.2 Layout S: what `valid_direct_image` checks today
 
 It is a Python function in the test harness (`native_direct_elf.py` lines 11–24). The harness calls
-it on every image before running it (line 43).
+it on every image before running it (line 43). It stands as a **test validator** and is not a
+validator of record; the validator of record for layout S is `tools/native_check.cap`, extended
+to this layout at G2 (finding F04; decision Q3, §13).
 
 | ID | Check | Line |
 | --- | --- | ---: |
@@ -248,6 +263,13 @@ at most twenty are printed (line 243).
 | C23 | with a map: each function not marked `rt:` begins `55 48 89 e5 68` (`push rbp; mov rbp, rsp; push imm32`) | 175–179 |
 | C24 | with a map: the pushed descriptor is inside the data with a count of 0 to 65,536, and each entry is a multiple of 8 in −1,048,576..−16 or 16..1,048,576 | 181–192 |
 
+C17, C23 and C24 check the shape of the code the current emitter produces: a `call rel32`
+immediately before each safepoint's return address (C17), and the prologue
+`push rbp; mov rbp, rsp; push imm32` through which the frame descriptor is found (C23, and so
+C24). They are what `native_check` does today for today's code shape. They are not requirements
+of I06 v0.1.0. The requirement is the property of §5.1 item 7, and the checks that establish it
+follow the code generator's final shape.
+
 C04, C06, C07 and C08 together give W^X at the page level: the code's last page ends at or before
 the data's first, in the file and in memory. C03, C04, C06 and C11 fix the three program headers,
 so an interpreter, a dynamic section or thread-local storage cannot appear.
@@ -280,8 +302,9 @@ and no more: a conforming validator of record must, before an image is accepted 
 profile, decode the code from the entry and from every label, accept only the encodings its
 emitter's templates use, and check that every control transfer reaches an instruction boundary
 inside the code. No such validator exists. The one in-logic statement about emitted bytes is the
-#871 theorem, for 217 bytes of one image (WP7 §9). Whether this obligation belongs to v0.1.0 or to
-a later version is open question Q5.
+#871 theorem, for 217 bytes of one image (WP7 §9). **This is an obligation of v0.1.0**, due with
+the re-proof of theorems 4 to 6 for the final code shape, so that the validator is written once,
+against the encodings that shape uses (decision Q5, §13).
 
 ## 6. Conditions and failure priority
 
@@ -376,8 +399,12 @@ values compared; it does not echo the file's bytes otherwise.
 | Validator errors printed | none | 20 |
 | Validator work | one pass over 176 bytes | bounded only by G11; no deadline |
 
-Every ceiling in the layout-P column that cites a check C*n* exists in the validator alone: the
-emitter checks neither the size of the code or the data nor any of these counts (finding F09). For
+**The validator's numbers in the layout-P column are the contract's ceilings** (decision Q4,
+§13): 268,435,456 bytes, 10,000,000 safepoints, 65,536 references per safepoint, 1,000,000 roots
+and 65,536 frame-descriptor entries. The emitter enforces them at G2, and the validator's work
+gets a bound (G11). Today every ceiling in that column that cites a check C*n* exists in the
+validator alone: the emitter checks neither the size of the code or the data nor any of these
+counts (finding F09). For
 layout S the emitter enforces every ceiling before it returns bytes. All arithmetic on sizes is
 checked before a list is sized or sliced: Capstan integers trap on overflow, and the validators
 compare before they subtract (`native_check.cap` lines 44 and 77).
@@ -423,8 +450,10 @@ The same inputs give byte-identical output:
   (`native_link_model.cap` lines 94–116).
 - The symbol map is sorted (`native.cap` line 3819).
 
-Not established: `capstanc native` given an absolute path and no matching prefix map records that
-path, so a host path can reach the image (finding F10).
+An image built with an unmapped absolute path is **non-conforming for any reproducibility or
+certificate claim** (decision Q6, §13). Today `capstanc native` given an absolute path and no
+matching prefix map records that path, so a host path can reach the image (finding F10); it is to
+refuse or map such a path.
 
 ## 9. Vectors
 
@@ -536,16 +565,16 @@ At G1 this relation is the specification. Proving it is G3.
 
 | ID | Candidate (`G1-I06-I07`, I06 half) or plan | Code today | Disposition proposed |
 | --- | --- | --- | --- |
-| F01 | one "direct static ELF" profile; the plan cites `native_check`, the rel32 fixup tests and #879 as its evidence | two layouts. `native_check`, `tests/native/rel32_fixups.cap`, `native_backend_fixup.cap`, #879 and the #871 artifact all concern layout P (`compiler/native.cap`). I03's reference producer (WP3) is layout S, which `native_check` rejects at C03 (two program headers, not three) | specify both (§1, §3); Q1 asks which v0.1.0 freezes |
-| F02 | "Linux x86-64 SysV" | the object format and process start are System V (`EI_OSABI` 0, the kernel's initial stack). Neither layout uses the System V calling convention: layout P pushes arguments left to right and the caller removes them (`native.cap` lines 10–12), and layout S keeps registers in frame slots. Neither calls foreign code | §1 states the profile without a calling-convention claim; Q2 |
+| F01 | one "direct static ELF" profile; the plan cites `native_check`, the rel32 fixup tests and #879 as its evidence | two layouts. `native_check`, `tests/native/rel32_fixups.cap`, `native_backend_fixup.cap`, #879 and the #871 artifact all concern layout P (`compiler/native.cap`). I03's reference producer (WP3) is layout S, which `native_check` rejects at C03 (two program headers, not three) | specify both (§1, §3). Decided (Q1): both, as named layouts, image structure only |
+| F02 | "Linux x86-64 SysV" | the object format and process start are System V (`EI_OSABI` 0, the kernel's initial stack). Neither current emitter uses the System V calling convention: the current emitter of layout P pushes arguments left to right and the caller removes them (`native.cap` lines 10–12), and that of layout S keeps registers in frame slots. Neither calls foreign code | §1 states the profile without a calling-convention claim. Decided (Q2): "SysV" means the object format and the process-start convention only. No calling convention is part of I06; the present one is the current emitter's and will change |
 | F03 | reject overlapping fixups and fields outside the admitted instruction ranges; check all arithmetic first | layout S does. Layout P checks only the unresolved label and the range (§4 table) | the stricter rule is the contract; N02; G2 task for layout P |
-| F04 | an "independent image validator" | layout P has one, in Capstan. Layout S has a Python function inside its own test harness and no tool | Q3 |
-| F05 | validate "actual permitted instruction encodings and control transfers separately" | no validator reads the code beyond five prologue bytes and one call opcode (G05, G06) | §5.5 states the obligation; Q5 |
+| F04 | an "independent image validator" | layout P has one, in Capstan. Layout S has a Python function inside its own test harness and no tool | decided (Q3): the Python function stands as a test validator, not of record; G2 extends `tools/native_check.cap` to layout S |
+| F05 | validate "actual permitted instruction encodings and control transfers separately" | no validator reads the code beyond five prologue bytes and one call opcode (G05, G06) | §5.5 states the obligation. Decided (Q5): an obligation of v0.1.0, due with the re-proof of theorems 4 to 6 |
 | F06 | "entry in file-backed executable range" | both validators check it. `valid_direct_image` accepts any entry in the code; the emitter only ever writes the first byte (`py` line 394 asserts `0x4000b0`) | §3.1 fixes `0x4000b0`; tightening D04 is a G2 task |
 | F07 | atomic publication; execute the same verified bytes through an immutable handle; reject substitution after validation | layout S publishes by rename in the output's directory. Layout P moves from a temporary directory that may be on another file system, and `capstanc` writes in place. No publisher validates before publishing, and nothing binds validation to execution | §6.3 keeps the candidate's rule; G2 task |
 | F08 | output includes a canonical mapping from input instruction and relocation identities to byte ranges | none exists. Layout P can write function start addresses (the symbol map); layout S writes nothing | G2 task; I07 needs it to name covered ranges without a map file |
-| F09 | "explicit numeric ceilings required before freeze", checked before allocation | layout S enforces its ceilings in the emitter. Layout P's emitter enforces none on the image: the 256 MiB file, the code below `0x10000000` and every table count are checked only by `native_check`, after the file exists | §7 records where each ceiling lives; Q4 |
-| F10 | "no timestamps or host paths in output" | no timestamps. Host paths are removed by the `capstan native --x64` driver's prefix maps; `capstanc native` with an absolute path and no map records the path | §8.2; Q6 |
+| F09 | "explicit numeric ceilings required before freeze", checked before allocation | layout S enforces its ceilings in the emitter. Layout P's emitter enforces none on the image: the 256 MiB file, the code below `0x10000000` and every table count are checked only by `native_check`, after the file exists | §7 records where each ceiling lives. Decided (Q4): the validator's numbers are the contract's ceilings; the emitter enforces them at G2, with a work bound |
+| F10 | "no timestamps or host paths in output" | no timestamps. Host paths are removed by the `capstan native --x64` driver's prefix maps; `capstanc native` with an absolute path and no map records the path | §8.2. Decided (Q6): such an image is non-conforming for any reproducibility or certificate claim |
 | F11 | "file size ≤ memory size", "entry in zero-fill" vectors | both layouts fix file size equal to memory size, so there is no zero-filled region to enter | the stricter equality is the contract; the candidate's zero-fill vectors reduce to W06 and C05–C06 |
 | F12 | resource ledger includes "encoding/validation work" | `native_check` has no work bound short of G11 and no deadline | §7; G2 task (X10) |
 | F13 | (not in the candidate) | `native_check`'s header comment says it checks the image "against the image contract in `docs/assurance/NATIVE-BACKEND-ASSURANCE.md`"; that document has no image contract section, only a row in its §4 table | this contract becomes the reference; the docs lane is asked to correct the comment's pointer when the contract freezes |
@@ -561,39 +590,38 @@ Not run: `make`, `tests/run.sh`, and every vector of §9 other than W01–W08, w
 compiler. `native_check` was read, not executed: the statement in F01 that it rejects a layout-S
 image follows from line 95 (`e_phnum` must be 3) and was not observed. No behaviour was changed.
 
-## 13. Open questions and acknowledgements required to freeze
+## 13. Decisions and acknowledgements required to freeze
 
-Questions for David. None is decided here:
+Every question this contract raised is decided. Each line below is Decided by David, 9 December 2026 (`G1-OPEN-DECISIONS-PROPOSED.md`),
+where each answer is recorded as "Accepted as proposed"; the requirement is stated in the section
+named.
 
-- **Q1. Which layouts does I06 v0.1.0 freeze (F01)?** Both, as two named layouts of one target
-  profile, as this candidate is written; layout S only, as the one I03 uses; or layout P only, as
-  the one the plan's evidence and the #871 theorem concern. D-G1-6 fixes the target and does not
-  settle this.
-- **Q2. "SysV" (F02).** Is it meant as the object format and process-start convention only, as §1
-  reads it, or is a System V calling convention intended for a later profile with foreign calls?
-- **Q3. The validator of record for layout S (F04).** May the Python test function stand until G2,
-  or must a Capstan validator exist (for example `native_check` extended to both layouts) before
-  the interface is called frozen?
-- **Q4. Layout P's ceilings (F09).** Do the validator's numbers (256 MiB, 10,000,000 safepoints,
-  65,536 references, 1,000,000 roots) become the contract's ceilings, to be enforced by the emitter
-  at G2, or should the contract fix smaller ones?
-- **Q5. Instruction-level validation (F05, §5.5).** Is it an obligation of v0.1.0, to be met at G2
-  or G3, or explicitly outside v0.1.0 and reserved for a later version?
-- **Q6. Host paths (F10).** Is an image built with an unmapped absolute path a non-conforming
-  build, or a conforming one whose reproducibility claim is limited to the driver?
-- **Q7. Acknowledgement procedure.** WP3's Q1 applies here unchanged.
+- **Q1. Which layouts I06 v0.1.0 freezes (F01).** Both, as two named layouts of one target
+  profile, freezing the structure of the image only (§1).
+- **Q2. "SysV" (F02).** The object format and the process-start convention only. No calling
+  convention is part of I06 v0.1.0.
+- **Q3. The validator of record for layout S (F04).** The Python function stands as a test
+  validator and is not "of record". G2 extends `tools/native_check.cap` to layout S (§5.2).
+- **Q4. Layout P's ceilings (F09).** The validator's numbers become the contract's ceilings. The
+  emitter enforces them at G2, with a bound on the validator's work (§7).
+- **Q5. Instruction-level validation (F05, §5.5).** An obligation of v0.1.0, due with the
+  re-proof of theorems 4 to 6.
+- **Q6. Host paths (F10).** An image built with an unmapped absolute path is non-conforming for
+  any reproducibility or certificate claim (§8.2).
+- **Q7. Acknowledgement procedure.** The acknowledging party for every role is David or an outside reviewer he engages. The author of
+  this contract, and any agent the author starts, must not acknowledge (Decided by David, 9 December 2026 (`G1-OPEN-DECISIONS-PROPOSED.md`)).
 
 | Role | Who | Acknowledged |
 | --- | --- | --- |
-| Producer: Native | to be named (Q7) | pending |
-| Consumer: Formal | to be named (Q7) | pending |
-| Consumer: Security | to be named (Q7) | pending |
-| Consumer: Integration | to be named (Q7) | pending |
-| Programme authority | David | D-G1-6 taken, 6 December 2026; Q1–Q7 open; freeze pending |
+| Producer: Native | David, or an outside reviewer he engages (Q7) | pending |
+| Consumer: Formal | David, or an outside reviewer he engages (Q7) | pending |
+| Consumer: Security | David, or an outside reviewer he engages (Q7) | pending |
+| Consumer: Integration | David, or an outside reviewer he engages (Q7) | pending |
+| Programme authority | David | D-G1-6 taken, 6 December 2026; Q1–Q7 decided, 9 December 2026; acknowledgements and freeze pending |
 
 No acknowledgement is recorded by this package. David consolidated the work into one session on
-9 December 2026, so the separate producer and consumer sessions the plan assumed no longer exist;
-an independent reviewer agent now performs review, and its review is not an acknowledgement for
-any role above. The author prepared the contract and is not recorded as acknowledging for any
+9 December 2026, so the separate producer and consumer sessions the plan assumed no longer exist.
+A review by an agent that this session starts is not an acknowledgement for any role above (Q7).
+The author prepared the contract and is not recorded as acknowledging for any
 role. When the rows are acknowledged, the freeze is recorded in `G1-DECISION-LEDGER.md` (D-G1-6;
 X10's validator-budget part by §7; X12's artifact part jointly with WP7) through the docs lane.

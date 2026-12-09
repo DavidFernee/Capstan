@@ -1,8 +1,10 @@
 # G1 WP4: interface I04, memory and resources, v0.1.0 (freeze candidate)
 
-- **Status:** freeze candidate, 9 December 2026, under the G1 action plan (`G1-ACTION-PLAN.md`). It
-  becomes frozen when the acknowledgements in §13 are recorded; until then nothing here is
-  normative. It depends on WP2 (I01, `G1-WP2-I01-CONTRACT.md`) for the source rules of X05 and on
+- **Status:** freeze candidate, decisions recorded, awaiting acknowledgement (9 December 2026),
+  under the G1 action plan (`G1-ACTION-PLAN.md`). David's decisions on every question this
+  contract raised are written in (§13; the record is `G1-OPEN-DECISIONS-PROPOSED.md`). It becomes
+  frozen when the acknowledgements in §13 are recorded, by David or an outside reviewer he
+  engages; until then nothing here is normative. It depends on WP2 (I01, `G1-WP2-I01-CONTRACT.md`) for the source rules of X05 and on
   WP3 (I03, `G1-WP3-I03-CONTRACT.md`, branch `lane/native/g1-wp3-i03`) for how an outcome is
   reported.
 - **Author:** Claude (review session, native-programme sub-agent).
@@ -94,15 +96,23 @@ Logical charges: record header 16 bytes, array header 24, bytes header 8, slot 1
 
 ### 3.3 I04-G: collecting heap
 
-The logical state is that of `gc_handle_model.cap` (lines 24–49): a heap with a positive
+I04-G v0.1.0 is stated as properties: root completeness, no false reclamation and zeroing
+(§4.4 item 4; §5.2 items 5 and 6; §10 item 8). It requires no representation of a reference
+(decision Q6, §13). The handle model below is a reference model, and the address-based native
+runtime is the implementation that must have the properties.
+
+The reference model's state is that of `gc_handle_model.cap` (lines 24–49): a heap with a positive
 `heap_token`, a table of immutable layouts (`descriptor_id`, `field_count`, reference offsets and
 their target descriptors), and a dense table of slots (`slot_id`, `generation` ≥ 1, `allocated`,
 `retired`, `descriptor_id`). A handle is (`heap_token`, `slot_id`, `generation`). Allocation kinds
 are traced 1, atomic 2 and secret 3 (`gc_model.cap` lines 13–15).
 
-The native implementation does not use this representation (finding F08). Its block is
-`[descriptor | mark bit][size][payload]`; a reference is the payload's address; layout kinds are
-atomic 1, reference array 2 and fixed 3 (`rt.cap` lines 411–414 and 447–449).
+The current native runtime does not use the model's representation (finding F08). In the
+current runtime a block is `[descriptor | mark bit][size][payload]`, a reference is the payload's
+address, and the layout kinds are atomic 1, reference array 2 and fixed 3 (`rt.cap` lines 411–414
+and 447–449). This describes the implementation at the grounding commit. It is not a requirement
+of I04-G v0.1.0, and it may change with the code generator without a new version of the profile,
+provided the properties hold.
 
 ## 4. Frozen values
 
@@ -189,8 +199,9 @@ A closed R region is not retired: its slot is reused by a later `create`, which 
 identity and generation 1 (lines 211–218). Reuse is safe because the identity, not the slot,
 names the region.
 
-The trap reported at an R ceiling today is `scratch_arithmetic_overflow`, the name also used for
-byte-offset overflow. Whether the ceiling gets its own name is open question Q3 (finding F04).
+The trap reported at an R ceiling is `scratch_arithmetic_overflow`, the name also used for
+byte-offset overflow. I04-R v0.1.0 keeps that name; a name of its own for the ceiling is for a
+later version (finding F04; decision Q3, §13).
 
 ### 4.4 Zeroing
 
@@ -271,17 +282,23 @@ For an assignment `target = rhs` or `target op= rhs` whose target is `a[i]` or `
 
 1. the receiver `a` and the index `i` are evaluated once, before `rhs`, left to right;
 2. for a compound assignment the old value is read then, with its own bounds check;
-3. the receiver is **rooted** while `rhs` runs: it is held in a slot that the safepoint record
-   lists as a reference, so a collection during `rhs` cannot free or move it;
+3. the receiver is **rooted** while `rhs` runs: at every safepoint reached during `rhs` it is
+   published to the collector as a live reference, so a collection during `rhs` cannot free or
+   move it;
 4. after `rhs`, the location is **validated again** before the store: the index is checked
    against the receiver's length at that moment;
 5. a field target keeps the receiver object, not the path that led to it: if `rhs` replaces
    `xs[0]`, `xs[0].f op= rhs` still writes the old object.
 
-Grounding: `nx_assign`, `compiler/native.cap` lines 2616–2688. The receiver is pushed with
-`tpush(g, true)` (lines 2646 and 2663), the index with `tpush(g, false)` (line 2665), the old
-element is read with a CWE-125 check (line 2669), and `list_slot` runs again with a CWE-787 check
-after the right-hand side (line 2684). The scalar subset has no aggregate, so the rule is vacuous
+Rules 1 to 5 are the requirement, stated as properties of the execution. How the receiver is
+held is not part of it. What the current emitter does (`nx_assign`, `compiler/native.cap` lines
+2616–2688, at the grounding commit): it pushes the receiver on the machine stack with
+`tpush(g, true)` (lines 2646 and 2663), which marks that stack slot as a reference in the
+safepoint record, and the index with `tpush(g, false)` (line 2665); it reads the old element with
+a CWE-125 check (line 2669); and it runs `list_slot` again with a CWE-787 check after the
+right-hand side (line 2684). The emitted code shape will change with the code generator, and the
+compiler-correctness theorems 4 to 6 are re-proved once for the final shape; the rules above bind
+whatever shape that is. The scalar subset has no aggregate, so the rule is vacuous
 for I02 v0.1.0 and binds I04-G (and I04-A when it gains mutation through references).
 
 ## 5. Pre- and postconditions
@@ -343,8 +360,10 @@ machine traps (the candidate's rule). Unwind has its own three: `invalid_frame_o
 Resource: `object_limit`, `heap_limit`, `work_limit`, `temporary_limit`, `object_id_limit`.
 Access: `invalid_reference`, `object_type_mismatch`, `invalid_field_index`, `array_bounds`,
 `byte_bounds`, `uninitialised_field`, `uninitialised_element`, and the layout and shape names of
-`ccam_heap.cap`. A reference from another arena does not produce a trap name: it stops the
-process (finding F12).
+`ccam_heap.cap`. A reference from another arena **is a trap of the memory profile** (decision
+Q7, §13). Known difference: in the reference model today it produces no trap name and stops the
+process with status 101 and CWE-639, through the authorisation mechanism (finding F12; vector
+A04 pins today's behaviour; M19).
 
 ### 6.3 I04-G
 
@@ -386,19 +405,27 @@ resident memory, allocator overhead, page rounding or fragmentation.
 | A | tainted and log objects; map entries and key bytes | 4,096 bytes each; 4,096 each | lines 20–21, 325–326 |
 | G (model) | layouts; slots; fields per layout | 4,096; 65,536; 4,096 | `gc_handle_model.cap` lines 15–17 |
 | G (model) | mark worklist | the configured capacity; exhaustion fails closed | `gc_model.cap` lines 160, 187 |
-| G (native) | heap limit | `CAPSTAN_MAX_HEAP`; default three quarters of physical memory, 16 GiB if unknown; never above 2^48 | `rt.cap` lines 328–358 |
-| G (native) | start-up heap | 1 MiB | `RT_BOOT_HEAP`, line 488 |
-| G (native) | reserve beyond the limit, for the limit's own message | 64 KiB | `compiler/native.cap` line 94 |
-| G (native) | block-start bitmap; mark stack | heap/64 + 4 KiB; heap/2 + 4 KiB, reserved beside the heap and not charged to the limit | `compiler/native.cap` lines 3645–3662; `rt.cap` lines 566–570 |
-| G (native) | first collection; smallest block | after 4 MiB allocated; 24 bytes | `rt.cap` lines 445–446 |
+| G (current native runtime) | heap limit | `CAPSTAN_MAX_HEAP`; default three quarters of physical memory, 16 GiB if unknown; never above 2^48 | `rt.cap` lines 328–358 |
+| G (current native runtime) | start-up heap | 1 MiB | `RT_BOOT_HEAP`, line 488 |
+| G (current native runtime) | reserve beyond the limit, for the limit's own message | 64 KiB | `compiler/native.cap` line 94 |
+| G (current native runtime) | block-start bitmap; mark stack | heap/64 + 4 KiB; heap/2 + 4 KiB, reserved beside the heap and not charged to the limit | `compiler/native.cap` lines 3645–3662; `rt.cap` lines 566–570 |
+| G (current native runtime) | first collection; smallest block | after 4 MiB allocated; 24 bytes | `rt.cap` lines 445–446 |
 
 Rules: a charge is computed with checked arithmetic before the storage it pays for grows
 (`ccam_heap.cap` lines 599–625; store model lines 165–178); metadata is never allocated from the
 managed heap it describes (the native collector "allocates nothing", `rt.cap` line 414); a
 physical failure publishes no partial allocation (§4.5).
 
-The R ceilings of 8 regions and 4,096 bytes are the prototype's. Whether they are the frozen
-ceilings of I04-R v0.1.0 or placeholders is open question Q2.
+The rows marked "G (current native runtime)" describe what the current runtime and the current
+emitter do, with their values at the grounding commit. They are not ceilings of I04-G v0.1.0 and
+may change with the code generator. What I04-G requires of any native runtime is the property:
+one logical heap limit, fixed before the first allocation; metadata that is never allocated from
+the managed heap it describes; and no loop without a bound fixed before it starts (the rules
+above, §4.5 and §8).
+
+The R ceilings of 8 regions and 4,096 aggregate bytes, and the A ceilings of 64 MiB and 65,536
+objects, are **frozen as the reference-model ceilings of v0.1.0**. Raising one is a new version
+of its profile (decision Q2, §13).
 
 ## 8. Security metadata
 
@@ -471,6 +498,7 @@ Each vector is **existing** (file and line of the test) or **missing** (a G2 tas
 | A05 | references cannot be constructed or inspected outside the module | existing: `tests/run.sh` 1111–1131 |
 | M10 | `object_id_limit` at the ceiling | missing |
 | M11 | physical failure of the arena's backing (I04-PA) | missing: the model has no admission oracle (F06d) |
+| M19 | a reference from another arena is a trap of the memory profile, not a CWE-639 stop (Q7) | missing: today it is the stop that A04 pins (F12) |
 
 ### 9.3 I04-G
 
@@ -524,7 +552,7 @@ profile:
 6. **Zeroing.** After `create` or `reset`, every byte a later load can read is zero until it is
    stored (§4.4).
 7. **No reuse.** No identity or (slot, generation) pair is issued twice in one heap incarnation
-   (§4.3).
+   (§4.3). For I04-G this is a property of the reference model (§3.3, decision Q6).
 8. **Root completeness and no false reclaim (G).** Every object reachable from the published
    roots is allocated after a collection; the roots published at a safepoint include every
    reference live after it.
@@ -547,20 +575,20 @@ models are executable Capstan with tests, and `NATIVE-CAPSTAN-GC.md` §14 lists 
 | --- | --- | --- | --- |
 | F01 | resolve "§6.3 index-first versus §7 capability-first" | the code is capability-first (`ccam_mem_check`, store model 268–303). `CCAM-MEMORY-EXTENSION.md` §6.3 still says index first | §4.2 freezes capability-first; the docs lane is asked to correct §6.3 |
 | F02 | "checks fuel before dispatch, charges exactly one step, reads operands left-to-right" | no machine executes a memory instruction. The models are pure transition functions with no fuel, registers or steps; the unwind model says it is "not yet wired into ccam_calls.cap" | steps 1–2 of §4.2 are specification only; M01 and M08; G2 task |
-| F03 | "stale generations fail closed" | true, but which name is reported after a close depends on slot reuse: a region-level use of a closed identity is `region_closed` until the slot is reused, then `stale_region_capability` (`ccam_mem_find` finds closed slots, lines 89–94, 216–218). A view on a closed region is always `stale_region_capability`, because close sets the generation to 0 (region model test 294–295) | deterministic, so §4.2 keeps it; M06 pins it; Q4 asks whether one name is wanted |
-| F04 | "reject reset before mutation at generation ceiling; retire exhausted slots, reserve cleanup ability" | R: reset is rejected atomically and close still works, but the trap is the general `scratch_arithmetic_overflow` and nothing is retired (a closed slot is reused under a new identity). Retirement exists only in the G model | §4.3 states each profile as it is; Q3 |
+| F03 | "stale generations fail closed" | true, but which name is reported after a close depends on slot reuse: a region-level use of a closed identity is `region_closed` until the slot is reused, then `stale_region_capability` (`ccam_mem_find` finds closed slots, lines 89–94, 216–218). A view on a closed region is always `stale_region_capability`, because close sets the generation to 0 (region model test 294–295) | deterministic, so §4.2 keeps it; M06 pins it. Decided (Q4): the two names stay as the code reports them |
+| F04 | "reject reset before mutation at generation ceiling; retire exhausted slots, reserve cleanup ability" | R: reset is rejected atomically and close still works, but the trap is the general `scratch_arithmetic_overflow` and nothing is retired (a closed slot is reused under a new identity). Retirement exists only in the G model | §4.3 states each profile as it is. Decided (Q3): the name stays for v0.1.0 |
 | F05 | "specify reset zero-initialization before exposing new reservations, including bool canonicality" | implemented in the store model (line 450) and tested on the bytes; the single-region model has no bytes | §4.4; M05 |
 | F06a | "do not identify arbitrary host OOM with deterministic quota exhaustion" | at start-up the native runtime reserves the heap limit and, **if the address space refuses, halves it** down to 64 MiB (`compiler/native.cap` 3618–3634). The program then runs under a smaller limit than configured and, on reaching it, stops with status 101 and the CWE-400 "memory limit exceeded" message. A physical condition is reported as the logical quota | recorded, not changed by this package. Under I04-PA this path does not conform; M13. **Decided (Q5; David, 9 December 2026):** a physical cause is not reported as quota; the stop is status 102 (§4.5). Implemented by #1019, not yet on `main` |
 | F06b | as above | the heap is mapped `MAP_NORESERVE` (`compiler/native.cap` 3429). After start-up a host that cannot back a page ends the process by a signal, not by status 102 | recorded. I03 already reports a signal as `NoResult`. Status 102 covers start-up only |
 | F06c | as above | while the collector flag is set (start-up, and while the limit's own message is built) a bump that does not fit calls `rt_oom`, status 102 (`rt.cap` 771–774). Exhausting the fixed 1 MiB start-up heap, which is a logical bound, is thus reported as out of memory | recorded; G2 task |
 | F06d | "allocation failure at each preflight" | only the R store model has an admission oracle. A has none; the G models have none | M11; G2 task |
 | F06e | `CCAM-MEMORY-EXTENSION.md` §6.1: a native physical failure "must map to the same observable `allocation_failed` outcome", and §7 lists it among the dynamic traps | superseded by D-G1-3 and §4.5: it is a platform failure natively, and a named outcome only under a declared oracle | the docs lane is asked to amend §6.1, §7 and §12 item 2 |
-| F07 | "v0.1 rejects extension opcodes; versioned envelope required for R/G"; "propose register operands for capacity/count" | I02 rejects them. But there is no v0.2 schema, envelope, opcode encoding or evaluator; the flow validator works on its own fifteen abstract opcodes (lines 7–21) that carry no capacity or count, and "is not yet connected to CCAM decoding" (`CCAM-MEMORY-EXTENSION.md` §13) | the instruction schema of I04-R is **not** frozen by v0.1.0, only its state, order and values; Q1 |
-| F08 | "handle identity includes nonrecycled heap incarnation, slot, generation; retire exhausted slots" | true of `gc_handle_model.cap` only. The native runtime's reference is an address; a freed block is reused with no generation; there is no heap token. The model also assumes token uniqueness without modelling it (`NATIVE-CAPSTAN-GC.md` §4) | §3.3 states both. Safety of the native runtime rests on root completeness and not on stale-handle rejection. Q6 |
+| F07 | "v0.1 rejects extension opcodes; versioned envelope required for R/G"; "propose register operands for capacity/count" | I02 rejects them. But there is no v0.2 schema, envelope, opcode encoding or evaluator; the flow validator works on its own fifteen abstract opcodes (lines 7–21) that carry no capacity or count, and "is not yet connected to CCAM decoding" (`CCAM-MEMORY-EXTENSION.md` §13) | decided (Q1): v0.1.0 freezes the state, fault order, ceilings and zeroing of I04-R; its instruction schema is a later version |
+| F08 | "handle identity includes nonrecycled heap incarnation, slot, generation; retire exhausted slots" | true of `gc_handle_model.cap` only. The native runtime's reference is an address; a freed block is reused with no generation; there is no heap token. The model also assumes token uniqueness without modelling it (`NATIVE-CAPSTAN-GC.md` §4) | §3.3 states both. Safety of the native runtime rests on root completeness and not on stale-handle rejection. Decided (Q6): I04-G states properties; the handle model is a reference model |
 | F09 | "no partial reclaim on invalid metadata or worklist exhaustion" | model: yes. Native: the mark stack cannot overflow by construction and a violation stops with status 101 before the sweep (`rt.cap` 835–837). But a corrupted block size found **during** the sweep stops the process part-way through it (lines 945–948), and a word that is not a block start is ignored during marking, not rejected, outside verify mode (lines 822–828) | the process ends, so no partially swept heap is ever used; recorded as a difference from the model |
 | F10 | "normal exit requires explicit close; controlled traps unwind owned regions exactly once" | the validator rejects a live region on return; the unwind model is idempotent and tested; neither is connected to a machine | §5; G2 task |
 | F11 | "separate logical payload, object/region count, metadata, temporary peak, native mapping/guard overhead, and work budgets" | R has payload and region count only. A has bytes, objects, work and temporary peak. Native G has one heap limit; its bitmap and mark stack are outside it | §7 lists what exists; a metadata and mapping ledger is a G2 task |
-| F12 | (not in the candidate) | in A, a reference from another arena does not return `invalid_reference`. The identity check is a protected call under a policy grant (`ccam_heap.cap` 576–591), so a foreign reference stops the process with status 101 and CWE-639 (`tests/run.sh` 1134–1145). The memory profile's identity check is implemented with the authorisation mechanism | recorded for X06 (WP5): the namespaces are distinct in meaning but the model borrows one mechanism for the other. Q7 |
+| F12 | (not in the candidate) | in A, a reference from another arena does not return `invalid_reference`. The identity check is a protected call under a policy grant (`ccam_heap.cap` 576–591), so a foreign reference stops the process with status 101 and CWE-639 (`tests/run.sh` 1134–1145). The memory profile's identity check is implemented with the authorisation mechanism | recorded for X06 (WP5): the namespaces are distinct in meaning but the model borrows one mechanism for the other. Decided (Q7): a foreign-arena reference is a trap of the memory profile; today's stop is a known difference (§6.2, M19) |
 | F13 | "sweep only after complete validated root chain" | native: the frame walk checks only that each frame is above its callee (`rt.cap` 897) and that table reads lie in the compiler's tables; there is no frame limit and no check for a repeated frame beyond the ascent | M15; G2 task |
 | F14 | (not in the candidate) | `docs/SPEC.md` "Memory and limits" says secrets are "kept in their own memory". The native runtime has no secret kind (kinds 1–3, `rt.cap` 447–449); it zeroes every freed block instead | passed to WP5 (X08) |
 
@@ -573,53 +601,48 @@ built compiler, and the machine is shared. **No test was added:** a vector for I
 Capstan test, and one that could not be run here could not be shown to pass against current
 behaviour. The missing vectors of §9 are G2 tasks. No behaviour was changed.
 
-## 13. Open questions and acknowledgements required to freeze
+## 13. Decisions and acknowledgements required to freeze
 
-Questions for David. Q5 was decided on 9 December 2026 and is recorded below; no other question
-is decided here:
+Every question this contract raised is decided. Each line below is Decided by David, 9 December 2026 (`G1-OPEN-DECISIONS-PROPOSED.md`),
+where each answer is recorded as "Accepted as proposed"; the requirement is stated in the section
+named.
 
-- **Q1. Scope of the freeze for I04-R (F07).** Is it acceptable to freeze state, fault order,
-  ceilings and zeroing at v0.1.0 while the instruction schema (opcodes, the envelope, and whether
-  capacity and count are registers or literals) waits for a later version, or must the schema be
-  settled first?
-- **Q2. Ceilings (§7).** Are 8 regions and 4,096 aggregate bytes the frozen ceilings of I04-R
-  v0.1.0, or prototype values to be replaced before the freeze? The same question holds for the
-  64 MiB and 65,536-object ceilings of I04-A.
-- **Q3. A name for the ceiling (F04).** Should reaching a generation or identity ceiling keep the
-  name `scratch_arithmetic_overflow`, or get its own trap name? A new name changes behaviour.
-- **Q4. Use after close (F03).** Keep the two names as the code reports them, or require one?
-- **Q5. The halving reservation (F06a).** Under D-G1-3 a runtime that lowers its own limit when
-  the address space refuses, and then reports the logical-quota message, mixes the two causes.
-  Should the native runtime stop with status 102 in that case, or record the lowered limit? This
-  would change behaviour and is not part of this package.
-  **Decided by David, 9 December 2026 (decision I04-5, under D-G1-3):** a physical cause is not
+- **Q1. Scope of the freeze for I04-R (F07).** v0.1.0 freezes the state, the fault order, the
+  ceilings and the zeroing rules. The instruction schema (opcodes, the envelope, and whether
+  capacity and count are registers or literals) is a later version.
+- **Q2. Ceilings (§7).** 8 regions and 4,096 aggregate bytes for I04-R, and 64 MiB and 65,536
+  objects for I04-A, are frozen as the reference-model ceilings of v0.1.0. Raising one is a new
+  version.
+- **Q3. A name for the ceiling (F04).** Reaching a generation or identity ceiling keeps the name
+  `scratch_arithmetic_overflow` in v0.1.0. A name of its own is for a later version (§4.3).
+- **Q4. Use after close (F03).** The two names stay as the code reports them; the outcome is
+  deterministic (§4.2).
+- **Q5. The halving reservation (F06a).** Decision I04-5, under D-G1-3: a physical cause is not
   reported as quota. A native runtime whose address space refused the configured limit stops
   with status 102 (`capstan: out of memory`) when the memory it could reserve runs out, and never
   with the logical-quota message. The requirement is §4.5; the implementation is pull request
   #1019 (commit `fa55223d`), which is not yet on `main`. This contract changes no code.
-- **Q6. Handles in the native collector (F08).** Is the generation-tagged handle the contract for
-  I04-G, with the address-based runtime a non-conforming implementation until it changes, or is
-  I04-G v0.1.0 the address-based runtime, with the handle model a later version?
-- **Q7. Arena identity by grant (F12).** Should a foreign-arena reference be a trap
-  (`invalid_reference`) of the memory profile, not a CWE-639 stop from the authorisation
-  mechanism?
-- **Q8. The name `allocation_failed` (§4.5).** Keep it as the oracle's outcome in I04-PA, or
-  rename it so that no reader takes it for a quota outcome?
-- **Q9. Acknowledgement procedure.** As in WP3's Q1: David consolidated the work into one session
-  on 9 December 2026, and an independent reviewer agent now performs review. Who acknowledges for
-  each role below needs his decision.
+- **Q6. Handles in the native collector (F08).** I04-G states properties: root completeness, no
+  false reclamation and zeroing. The address-based runtime implements them, and the
+  generation-tagged handle model is a reference model. No representation is required (§3.3).
+- **Q7. Arena identity by grant (F12).** A foreign-arena reference is a trap of the memory
+  profile. Today's CWE-639 stop from the authorisation mechanism is recorded as a known
+  difference (§6.2, M19).
+- **Q8. The name `allocation_failed` (§4.5).** Kept, as the oracle's outcome in I04-PA.
+- **Q9. Acknowledgement procedure.** The acknowledging party for every role is David or an outside reviewer he engages. The author of
+  this contract, and any agent the author starts, must not acknowledge (Decided by David, 9 December 2026 (`G1-OPEN-DECISIONS-PROPOSED.md`)).
 
 | Role | Who | Acknowledged |
 | --- | --- | --- |
-| Producer: Runtime | to be named (Q9) | pending |
-| Producer: CCAM | to be named (Q9) | pending |
-| Consumer: Native | to be named (Q9) | pending |
-| Consumer: Formal | to be named (Q9) | pending |
-| Independent review | the reviewer agent | pending |
-| Programme authority | David | D-G1-3 taken, 6 December 2026; Q5 decided, 9 December 2026; Q1–Q4 and Q6–Q9 open; freeze pending |
+| Producer: Runtime | David, or an outside reviewer he engages (Q9) | pending |
+| Producer: CCAM | David, or an outside reviewer he engages (Q9) | pending |
+| Consumer: Native | David, or an outside reviewer he engages (Q9) | pending |
+| Consumer: Formal | David, or an outside reviewer he engages (Q9) | pending |
+| Independent review (a review, not an acknowledgement) | the reviewer agent | pending |
+| Programme authority | David | D-G1-3 taken, 6 December 2026; Q1–Q9 decided, 9 December 2026; acknowledgements and freeze pending |
 
 No acknowledgement is recorded by this package. Its author prepared the contract and is not
 recorded as acknowledging for any role. The separate producer and consumer sessions that were to
-acknowledge no longer exist: David consolidated the work into one session on 9 December 2026, and
-an independent reviewer agent now performs review. When the rows are acknowledged, the freeze is
+acknowledge no longer exist: David consolidated the work into one session on 9 December 2026. A
+review by an agent that this session starts is not an acknowledgement (Q9). When the rows are acknowledged, the freeze is
 recorded in `G1-DECISION-LEDGER.md` (X04 by D-G1-3 and §4.5, X05 by §4.6) through the docs lane.

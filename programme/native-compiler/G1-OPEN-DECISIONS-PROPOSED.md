@@ -5,7 +5,10 @@ acknowledging party being himself or an outside reviewer, on 9 December 2026 at 
 conversation with the review session (his words: "Yes, thank you.", in answer to "Do you accept
 the revised set of proposed answers in `G1-OPEN-DECISIONS-PROPOSED.md`, with the acknowledging
 party being you or an outside reviewer?"). The file keeps its name so that references to it hold.
-The decisions are not yet written into the five contracts; until they are, this file is the record. Written 9 December 2026 by the review session from the
+The decisions are written into the five contracts (each contract's last section, and the sections
+it names); this file stays the record of what David decided. None of the five is frozen: each
+awaits acknowledgement by David or an outside reviewer, and I05 also awaits its two conditions.
+Written 9 December 2026 by the review session from the
 contracts sub-agent's reading of the five freeze candidates (#1004, #1006, #1007, #1008, #1009).
 
 Why this file exists. On the morning of 9 December David accepted a set of recommended answers to
@@ -118,3 +121,35 @@ than I03, I04, I06 and I07. That is deliberate.
   `string` and any path.
 - **`trust()`.** I05 §8 lists it as a recorded decision and §10 item 6 allows "an audited
   `trust()`"; it is an error under `--release` (#1001) and is to be removed.
+
+## Follow-ups in code
+
+The decisions above that need a change to code or tests which has not been made. The contracts
+change no code. Each item names the file and what is needed. Nothing here is implemented by the
+branch that carries this file.
+
+| Decision | Where | What is needed |
+| --- | --- | --- |
+| I04 Q5 | pull request #1019 (`lane/runtime/hardening`, commit `fa55223d`): `compiler/native.cap`, `lib/native/rt.cap`, `tests/native/heap_limits.cap`, `heap_limits_idle.cap` | Land it. Until then `main` reports the CWE-400 quota message after the address space refused the limit. It adds a run-time word, so I06's figure of 4,984 for the fixed data area (G12, F14) must be re-read afterwards. |
+| I04 Q7 | `verification/ccam_heap.cap` (the arena-identity check, lines 576–591 at `70d66f35`); `verification/ccam_heap_cross_arena.cap`; the cross-arena stanzas of `tests/run.sh` | A reference from another arena returns a trap of the memory profile, not a CWE-639 stop through a policy grant. This changes an expected output, so it is the point of its own pull request. Vector M19. |
+| I05 Q2 (condition of freezing I05) | `compiler/checker.cap` (`workspace_open`, `workspace_read_file`, `workspace_close`); `runtime/capstan_rt.h` (`cap_workspace_*`); `bootstrap/capstan0.py`; `docs/SPEC.md`; the users of `workspace_*` | Replace the integer descriptor with an opaque handle, or retire the builtins in favour of `Directory`. No branch does this yet. Vector M08. |
+| I05 Q3 (condition of freezing I05) | `compiler/checker.cap` (the type of `args()`), both runtimes, `bootstrap/capstan0.py`, `docs/SPEC.md`, every caller of `args()`; issue #989 | `args()` returns tainted text. Waits on the paths and S4 design. Vector M17. |
+| I05 Q4 | the new code generator (`lane/native/codegen-speed`, `compiler/native.cap`); `compiler/codegen.cap` and `runtime/capstan_rt.h` for the C backend; `lib/native/rt.cap` | W3: emitted code makes no copy of secret bytes in a stack slot or register that outlives the operation, or overwrites it. W2 on the native backend: the working buffers of comparison, hashing and key derivation are wiped. Vectors M12 and M13. |
+| I06 Q3 | `tools/native_check.cap` | Extend the validator of record to layout S (today only the Python test function `valid_direct_image` checks it). |
+| I06 Q4 | `compiler/native.cap` (the emitter); `tools/native_check.cap` | The emitter enforces the ceilings (268,435,456 bytes, 10,000,000 safepoints, 65,536 references, 1,000,000 roots, 65,536 frame entries) before it writes. The validator gets a work bound (G11), and its checks G01–G04, G09 and G12 are added. |
+| I06 Q5 | a new instruction-level validator, in `tools/native_check.cap` or beside it | Decode the code from the entry and every label, accept only the encodings the final emitter uses, and check every control transfer. Written against the final code shape, with the re-proof of theorems 4 to 6. Checks C17, C23 and C24 are rewritten for that shape at the same time. |
+| I06 Q6 | `compiler/main.cap` (`recorded_name`, line 280) | `capstanc native` refuses, or maps, an absolute path with no matching `--path-prefix-map`. |
+| I07 Q2 | `verification/artifacts/a871/EVIDENCE.json`; `tools/artifact_evidence.py`; `tests/unit/artifact_evidence_record.py` | The record gains `schema`, `profile` (the frozen I06 contract file's digest and the layout's name), `budget` (always stated, never `none`), `statement`, `checker` and `validator`; the validator checks them and reports the five results distinctly. |
+| I07 Q3 | the same three files | Domain-separated, framed digests. The tags and the framing encoding must first be written into I07 §3.4; the contract states the rule and not yet the encoding. Done with the re-pin for the new code shape. |
+| I07 Q4 | `tools/artifact_evidence.py`; `tests/run.sh` (the #871 theorem in the HOL shard); `tests/hol_replay_budget.py` | Enforce 1 MiB, 4,096 fields and 8 levels on the record, and 40 minutes and 6 GB on the theorem's proof, with a deadline on the build and the model evaluation. |
+| I07 Q5 | `tests/run.sh` (the independent replay); `lib/hol/replay.cap`; `docs/architecture/KEY-THEOREMS.md` | Replay the #871 theorem with the independent checker and list its statement in the key-theorem manifest. The replay checker has soundness fixes in progress (9 December). |
+| I07 Q7 | the nightly `--full` run and `.github/workflows/release.yml`; later the merge train | Run `tools/artifact_evidence.py` nightly and at release until the code shape is final, then on every train. Nothing calls it today. |
+| I03 Q5 | `verification/ccam_native_x64.cap` (lines 486–487); `tests/run.sh` | Not now. When the assembler-backed profile next changes, renumber its output-limit status so that 76 has one meaning. |
+
+Also to be done in documents, by the docs lane, as the contracts' findings ask:
+`research/native-bootstrap/NATIVE-RESULT-ABI.md` (the zero-sentinel prose, I03 F08);
+`docs/architecture/CCAM-NATIVE-BACKEND.md` (status 74, I03 F10);
+`docs/architecture/CCAM-MEMORY-EXTENSION.md` (§6.3 fault order and §6.1, §7 and §12 on
+`allocation_failed`, I04 F01 and F06e); `docs/SPEC.md` "Memory and limits" (the secret-memory
+sentence, I05 F08a); the header comment of `tools/native_check.cap` (I06 F13); the stale text in
+`verification/artifacts/a871/EVIDENCE.json` (I07 F13).

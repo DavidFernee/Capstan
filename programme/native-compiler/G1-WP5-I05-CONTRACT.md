@@ -1,8 +1,13 @@
 # G1 WP5: interface I05, effects and capabilities, v0.1.0 (freeze candidate)
 
-- **Status:** freeze candidate, 9 December 2026, under the G1 action plan (`G1-ACTION-PLAN.md`). It
-  becomes frozen when the acknowledgements in §13 are recorded; until then nothing here is
-  normative. It is stacked on WP4 (I04, `G1-WP4-I04-CONTRACT.md`, branch
+- **Status:** freeze candidate, decisions recorded, awaiting two conditions and acknowledgement
+  (9 December 2026), under the G1 action plan (`G1-ACTION-PLAN.md`). David's decisions on every
+  question this contract raised are written in (§13; the record is
+  `G1-OPEN-DECISIONS-PROPOSED.md`). **I05 cannot freeze until both conditions are met in the
+  code:** `args()` returns tainted text (Q3), and the integer workspace descriptors are replaced
+  by an opaque handle or retired in favour of `Directory` (Q2). Neither is met on `main`. After
+  that it becomes frozen when the acknowledgements in §13 are recorded, by David or an outside
+  reviewer he engages; until then nothing here is normative. It is stacked on WP4 (I04, `G1-WP4-I04-CONTRACT.md`, branch
   `lane/native/g1-wp4-i04`) and depends on WP2 (I01) and WP3 (I03,
   `G1-WP3-I03-CONTRACT.md`, branch `lane/native/g1-wp3-i03`).
 - **Author:** Claude (review session, native-programme sub-agent).
@@ -120,11 +125,18 @@ later is in the most restricted class until it is classified.
 | --- | --- | --- |
 | E0, computes or reads | conversions, `join`, `taint`, `taint_char`, the `validate_*` and `escape_*` functions, `url`, the `wrapping_*` functions, `hash`, `hash_verify`, `verify_password`, `needs_rehash`, `secret_eq`, `read_file`, `clock_now_ms`, `boot_clock_now_ms` | `rt_effect_builtin`, lines 5402–5410 |
 | E1, output to the program's own log | `print`, `println`, `flush`, `assert` | `pe_builtin`, lines 5485–5489 |
-| E2, critical effect | every other builtin, including `write_file` and its typed variants, `run`, `sql_query`, every `host_*`, `dir_*`, `display_*`, `shm_*`, network and `workspace_*` operation, and `exit` | the complement of E0 and E1 |
+| E2, critical effect | every other builtin, including every file write, `run`, `sql_query`, every `host_*`, `dir_*`, `display_*`, `shm_*`, network and `workspace_*` operation, and `exit` | the complement of E0 and E1 |
 | Reading method | `len`, `at`, `get`, `has`, `keys`, `slice`; every other built-in method changes a collection | `rt_read_method`, lines 5414–5416 |
 
 An assignment to a field or element, and any use of a constant that could change it, counts as a
 change to state that outlives a request (lines 5550–5571).
+
+**File contents (sink types, decision S2, kept strict by David on 9 December 2026).** A file
+write takes a text type, fixed text or a declared format. `Bytes` alone is never written, and no
+write takes a run-time `string`. The rule is decision S2 of `docs/proposals/SINK-TYPES-V0.1.md`
+(approved 9 December 2026); its design is `docs/proposals/SINK-TYPES-S2-FILE-CONTENTS.md` (pull
+request #1014, not yet on `main`). The checker at the grounding commit predates the rule; what
+it accepts in a file write is not part of this contract.
 
 ## 4. Frozen values
 
@@ -166,7 +178,8 @@ The cross rules, frozen:
    (CWE-843, `rt_host_kind`, lines 1929–1931); it does not return an error that could be
    ignored. Static typing already refuses it at compile time.
 
-How these are kept apart today is by static type and by tag, not by separate tables: finding F01.
+How these are kept apart today is by static type and by tag, not by separate tables (finding
+F01). That suffices for v0.1.0, which freezes the rules and no representation (decision Q1, §13).
 
 ### 4.2 The private result descriptor (X07)
 
@@ -202,7 +215,7 @@ backends, which do not use the record transport: finding F04.
 **Out of scope, and never claimed:** the host's copy of an environment variable (`secret_env`
 "does not remove the host process-environment copy", SPEC); kernel buffers, pipes, files and
 descriptors; swap, core dumps and physical remanence; a process ended by a signal or by the
-host; and the moment of wiping, which is that of reuse or release, not of the last use.
+host; a controlled process exit (decision Q4, §13); and the moment of wiping, which is that of reuse or release, not of the last use.
 Reachability is not destruction: no rule says a secret is erased when it goes out of scope.
 
 **Reset.** A region reset or close never exposes earlier contents; that is I04 §4.4.
@@ -210,8 +223,10 @@ Reachability is not destruction: no rule says a secret is erased when it goes ou
 What exists: the native collector zeroes the payload of every block it frees, of any type
 (`rt.cap` lines 957–963), and zeroes every new block (line 630); the C runtime has a separate
 secret allocation kind and observed wipes of its hashing scratch
-(`tests/unit/test_runtime.c` lines 22–60). W2 for the native backend, W3 for both backends, and
-whether a controlled exit is in scope are findings F08a–F08d.
+(`tests/unit/test_runtime.c` lines 22–60). W2 for the native backend and W3 for both backends
+are findings F08a–F08c. **W3 is a requirement of v0.1.0** (decision Q4, §13). It is stated as a
+property of the emitted code, pins no code shape, and is to be built into the new code
+generator; no backend meets it today. A controlled exit is out of scope (F08d).
 
 **Comparison.** `secret_eq` is content-independent for operands of equal length and is not
 length-hiding: both lengths are public (SPEC "Secret comparison"; `rt_ct_eq`, `rt.cap` lines
@@ -270,7 +285,10 @@ differ from the design note `PROTECTED-BY-DEFAULT.md`, §11 says how.
   program with a public type or route (`lb_wanted`, line 6554), and refuses to compile if it has
   not reached a fixpoint in 200 rounds (line 6648).
 - **Untrusted input (D3).** Input builtins return `Tainted`, which no sink accepts until it is
-  validated or escaped for that sink's context; `args()` is the exception (finding F06e).
+  validated or escaped for that sink's context. `args()` returns tainted text like every other
+  input builtin: this is a **condition of freezing I05** (decision Q3, §13). The checker at the
+  grounding commit still returns `List<string>` (finding F06e, issue #989), so the condition is
+  not met.
 - **`main` and tests.** Code reached only from `main` or a test is not subject to R2, R3 or the
   labels: the operating system authenticated the user who runs it (assumption A1).
 
@@ -369,12 +387,18 @@ effect attempts are bounded separately from steps, memory and wall time (X10).
 - **Trusted base.** The checker (R1–R3, labels, taint, secret and grant rules: both backends
   share it); the grant checks each backend emits; the runtime's host operations and their use of
   the kernel (`openat2` resolution beneath a directory, `O_CLOEXEC`); the launcher.
-- **Compatibility boundaries, not capabilities.** `read_file` and the `write_*_file` builtins
-  take any path the process can reach; `workspace_*` uses an integer descriptor. They are
-  ambient authority and are no evidence of unforgeable authority (findings F03 and F05). They
-  are outside I05-S.
-- **Recorded decisions.** Every `public` route, `public struct`, `public enum`, `public policy`
-  and `trust()` is a visible, greppable declaration.
+- **Ambient file access in the current implementation.** At the grounding commit `read_file`
+  and the file-write builtins take any path the process can reach. That is ambient authority and
+  no evidence of unforgeable authority (finding F05). It is outside I05-S. What a file write may
+  carry is the strict S2 rule of §3.5.
+- **Integer workspace descriptors.** `workspace_*` uses an integer descriptor, which a program
+  can forge by its number (finding F03). Replacing it with an opaque handle, or retiring it in
+  favour of `Directory`, is a **condition of freezing I05** (decision Q2, §13): it is not left
+  in the language under an "unassured" label.
+- **Recorded decisions.** Every `public` route, `public struct`, `public enum` and
+  `public policy` is a visible, greppable declaration. `trust()` is not among them: it is an
+  error under `--release` (pull request #1001), so no release build contains one, and it is to
+  be removed.
 - **Public observables.** §4.4, item 2. No noninterference (D-G1-4).
 - **Wipe.** §4.3; nothing after an external kill.
 - **Not claimed.** That a `Directory` is a sandbox against a process with other authority; that
@@ -413,7 +437,7 @@ decides today and change no behaviour. `reject/` and `runtime/` are `tests/rejec
 | M05 | a closed handle: every operation of every kind gives −2 and makes no system call | missing as a systematic vector (N13 covers `Directory`) |
 | M06 | an unreachable, unclosed handle is not closed by collection; a collected handle revokes nothing | missing |
 | M07 | revocation for kinds other than `Directory` and network connections | missing (F02) |
-| M08 | integer descriptor forgery through `workspace_read_file` and `workspace_close` | missing; today it is accepted (F03). No test was written to pin the acceptance |
+| M08 | integer descriptor forgery through `workspace_read_file` and `workspace_close` | missing; today it is accepted (F03). No test was written to pin the acceptance. The descriptors are replaced or retired before I05 freezes (Q2) |
 
 ### 9.2 The private result descriptor (X07)
 
@@ -454,7 +478,7 @@ decides today and change no behaviour. `reject/` and `runtime/` are `tests/rejec
 | P09 | the CWE-306 and CWE-862 attempts of the atlas | existing: `tests/cwe/atlas.py` |
 | P10 | taint: untrusted text to a file, as trusted, through join, through a decoded byte, into HTML; wrong-context sinks | existing: `reject/file_write_tainted.cap`, `tainted_as_trusted.cap`, `tainted_join_laundering.cap`, `taint_char_trusted.cap`, `tainted_into_html.cap`, `csv_to_html_sink.cap`, `html_to_csv_sink.cap`, `html_to_generic_file.cap`, and the other `html_*`, `csv_*` files |
 | M16 | a window as an entry point (D4): input that fails the session policy reaches no critical effect | missing: not implemented (F06b) |
-| M17 | `args()` as untrusted input (D3) | missing: `args()` returns trusted strings (F06e) |
+| M17 | `args()` as untrusted input (D3) | missing: `args()` returns trusted strings (F06e). Required before I05 freezes (Q3) |
 | M18 | a write of labelled data to a sink below its level | missing: no levels and no sink check exist (F06d) |
 | M19 | a denied effect leaves the state and the trace unchanged, compared by snapshot | missing as a systematic matrix |
 | M20 | an effect instruction presented to I05-S is rejected before emission, for every effect class | missing as a systematic matrix (D03 covers the path) |
@@ -481,7 +505,8 @@ The HOL kernel in Capstan is the proof of record (RFC Amendment 2). I05 must sat
    a typing theorem of the checker, preserved by lowering.
 6. **Sink context.** A value reaches a sink only with that sink's context type, and no operation
    turns `Tainted` into a trusted or contextual type except a registered validator or escaper
-   that succeeded, or an audited `trust()`.
+   that succeeded. `trust()` is no exception to this: it is an error under `--release` (pull
+   request #1001) and is to be removed.
 7. **Checker soundness for R2, R3, L1 and L2.** If the checker accepts, no execution from a
    public entry point performs a class E2 effect without a grant, reads a non-public type
    without a grant, or stores or returns a labelled value where L1 or L2 forbids it. This is the
@@ -506,28 +531,28 @@ At G1 this relation is the specification. Proving it is G3. None of it is proved
 
 | ID | Candidate (`G1-B05`) or design (#880) | Code today | Disposition proposed |
 | --- | --- | --- | --- |
-| F01 | "distinguish policy `Grant<P>` from host resource capability and memory handle"; X06: "distinct identity namespaces" | distinct by static type and by tag only. In the native backend a grant and a host handle are both ordinary collected objects (`native.cap` 4129–4131; `rt.cap` 1911–1927), told apart by the checker's types, the grant's policy id and the handle's kind. There is no separate table and no generation on either | §4.1 freezes the rules, not a representation. Q1 asks whether separate tables or generations are required |
+| F01 | "distinguish policy `Grant<P>` from host resource capability and memory handle"; X06: "distinct identity namespaces" | distinct by static type and by tag only. In the native backend a grant and a host handle are both ordinary collected objects (`native.cap` 4129–4131; `rt.cap` 1911–1927), told apart by the checker's types, the grant's policy id and the handle's kind. There is no separate table and no generation on either | §4.1 freezes the rules, not a representation. Decided (Q1): static type and tag suffice for v0.1.0 |
 | F02 | "revocation invalidates descendants (proposed)" | implemented for `Directory` (`rt_dir_live`) and for network connections (`rt_net_check`), and tested for `Directory`. Not established here for shared memory or the display | §4.1 rule 6 states it for those two kinds; M07 |
-| F03 | "no integer-to-capability conversion"; "integer workspace descriptors are compatibility/TCB boundaries" | `workspace_open` returns `int`, and `workspace_read_file` and `workspace_close` accept any `int` as the root (`checker.cap` 2561–2577; `runtime/capstan_rt.h` 1091–1095 and 1142). A program can name any descriptor by number. The native backend does not implement these builtins | outside I05-S; recorded as a compatibility boundary (§8); M08; Q2 |
+| F03 | "no integer-to-capability conversion"; "integer workspace descriptors are compatibility/TCB boundaries" | `workspace_open` returns `int`, and `workspace_read_file` and `workspace_close` accept any `int` as the root (`checker.cap` 2561–2577; `runtime/capstan_rt.h` 1091–1095 and 1142). A program can name any descriptor by number. The native backend does not implement these builtins | outside I05-S; M08. Decided (Q2): replaced by an opaque handle, or retired in favour of `Directory`, as a condition of freezing I05 (§8) |
 | F04 | X07: "ordinary source effects must not write terminal transport" | true of I05-S because it has no effects. Nothing in the general backends reserves a descriptor: `write_file` takes any path, including one that names an inherited descriptor, and `workspace_close` takes any number. Those backends report by exit status, not by the record, so nothing conflicts today | §4.2 freezes the rule for any future profile that has both; M09; G2 task |
 | F05 | "no implicit ambient authority or unregistered syscall" in assured profiles | I05-L has ambient file access (`read_file`, `write_file` and its typed variants) beside `Directory` capabilities; R2 limits it only behind a public entry point | outside I05-S; stated in §8 |
 | F06a | #880 R1: "every entry-point form the language adds must name a policy or say public"; "the build's assurance report lists every public entry point" | routes only. No assurance-report listing of public entry points was found | §4.5; G2 task |
 | F06b | #880 D4: windows are entry points with a session policy | not implemented: "until then R2 does not cover a GUI" (`checker.cap` 5475–5476) | M16; recorded, outside v0.1.0 |
 | F06c | #880 R2: "the list is a table in the checker" of critical effects (`write_file`, `run`, `sql_query`, storage writes) | an **allow-list** of what is safe (§3.5), so everything else, including every host operation and `exit`, is critical. Also covers changes to constants. Stricter than the design | §3.5 freezes the allow-list |
-| F06d | #880 D1: every input is classified at the project's level; labels only rise; writing labelled data to a lower sink is refused; `declassify` | two label bits, request and other (§3.4). No levels, no sink check, no `declassify`; request echo is allowed (SPEC: David's decision of 7 December). The analysis runs only when the program has a public type or route | §3.4 and §4.5 state what is enforced; the level scheme is CLASSIFICATION-RFC work and a later I05 version; M18 |
-| F06e | #880 D3 and §5 item 6: `args()` returns `List<Tainted>` | `args()` returns `List<string>` (`checker.cap` 2621–2629; SPEC). It is a label source (line 6087) but its text is trusted | M17; Q3 |
+| F06d | #880 D1: every input is classified at the project's level; labels only rise; writing labelled data to a lower sink is refused; `declassify` | two label bits, request and other (§3.4). No levels, no sink check, no `declassify`; request echo is allowed (SPEC: David's decision of 7 December). The analysis runs only when the program has a public type or route | §3.4 and §4.5 state what is enforced; the level scheme is CLASSIFICATION-RFC work and a later I05 version (decided, Q7: I05 names no levels); M18 |
+| F06e | #880 D3 and §5 item 6: `args()` returns `List<Tainted>` | `args()` returns `List<string>` (`checker.cap` 2621–2629; SPEC). It is a label source (line 6087) but its text is trusted | M17. Decided (Q3): `args()` returns tainted text, as a condition of freezing I05 (§4.5) |
 | F06f | #880 R3: `public struct` | as designed, and `public enum` as well (`parser.cap` 812); access blocks for sensitive structs in a program with routes (CWE-863, `checker.cap` 6753–6858) go beyond the note | §4.5; §6.1 |
 | F07 | "define low-equivalence on public inputs, authority and declared observable trace" | not defined anywhere. The label analysis excludes termination and is function-granular for implicit flows | deferred by D-G1-4 (§4.4). No definition is proposed here |
 | F08a | SPEC "Memory and limits": "secrets are kept in their own memory and zeroed when collected" | true of the C runtime (a secret allocation kind). The native runtime has no secret kind (`rt.cap` 447–449); it zeroes every freed block instead | W1 is met by both, by different means; the SPEC sentence is not true of the native backend as worded. Docs lane |
 | F08b | "track copies/spills" | no vector observes the native backend's working buffers of comparison or hashing after use | M12; G2 task |
-| F08c | X08: wipe scopes "must include managed copies and spills" | neither backend wipes stack slots or registers after an operation on secret bytes | W3 is specified and unmet as far as this review found; M13; Q4 |
-| F08d | R06.04: "controlled exit wipe" | the native runtime ends the process without wiping the heap (`rt_exit`, `rt.cap` 367–376) | §4.3 leaves process exit out of scope; Q4 asks whether it should be in |
+| F08c | X08: wipe scopes "must include managed copies and spills" | neither backend wipes stack slots or registers after an operation on secret bytes | W3 is specified and unmet as far as this review found; M13. Decided (Q4): W3 is required, as a property, and is built into the new code generator |
+| F08d | R06.04: "controlled exit wipe" | the native runtime ends the process without wiping the heap (`rt_exit`, `rt.cap` 367–376) | §4.3 leaves process exit out of scope. Decided (Q4): a controlled exit is out of scope |
 | F09 | "equal-length content-independent comparison is scoped, not general constant time" | agrees (`rt_ct_eq`) | §4.3 |
-| F10 | "scalar v0.1 admits no host effects" | the Capstan reference machines carry a literal byte-output instruction with a 1 MiB ceiling and an `output_limit` trap (`verification/ccam_core.cap` 401, 578, 592), and `tools/ccam_eval.cap` prints that output (lines 78–87). `docs/architecture/CCAM.md` does not describe it, and the direct profile rejects it | not part of I05-S. It is the one effect of the reference call machine, a literal with no data operand; whether it is admitted in a later profile is Q5 |
+| F10 | "scalar v0.1 admits no host effects" | the Capstan reference machines carry a literal byte-output instruction with a 1 MiB ceiling and an `output_limit` trap (`verification/ccam_core.cap` 401, 578, 592), and `tools/ccam_eval.cap` prints that output (lines 78–87). `docs/architecture/CCAM.md` does not describe it, and the direct profile rejects it | not part of I05-S. It is the one effect of the reference call machine, a literal with no data operand; decided (Q5): it is specified in a later I05 profile, and the direct profile keeps rejecting it |
 | F11 | X06, from WP4 finding F12 | the compiler-arena model checks arena identity with a policy grant (`verification/ccam_heap.cap` 576–591), so a foreign memory reference is refused by the authorisation mechanism (CWE-639) | the meanings stay distinct; the model borrows one mechanism for the other. WP4 Q7 |
 | F12 | "validated authority operands" | the independent grant reference has binding rules for `int`, `bool`, `string`, struct, list, map, `Secret`, optional and enum, and none for a host handle (N06). What the checker and the backends do with a host handle as a policy parameter was not established | M03 |
-| F13 | "stale generations fail closed, no reuse/wrap" for host authority | host handles have no generation. A closed handle keeps its object and its permanent status, so it cannot be confused with a later one; the descriptor number is reused by the kernel but is never visible | §4.1; no generation is required by v0.1.0 (Q1) |
-| F14 | "bound input/output and effect attempts before allocation or dispatch" | inputs and outputs are bounded per call (§7). There is no bound on the **number** of effect attempts other than steps and the network authority's byte and connection budgets | §7 states what exists; Q6 |
+| F13 | "stale generations fail closed, no reuse/wrap" for host authority | host handles have no generation. A closed handle keeps its object and its permanent status, so it cannot be confused with a later one; the descriptor number is reused by the kernel but is never visible | §4.1; no generation is required by v0.1.0 (decided, Q1) |
+| F14 | "bound input/output and effect attempts before allocation or dispatch" | inputs and outputs are bounded per call (§7). There is no bound on the **number** of effect attempts other than steps and the network authority's byte and connection budgets | §7 states what exists. Decided (Q6): no separate budget for effect attempts in v0.1.0 |
 | F15 | "password hash policy and mandatory bounded-input rules remain separate enforced obligations" | agrees: CWE-916, CWE-256 and CWE-789 are enforced by the checker and the runtime and are not restated here | none |
 
 ## 12. What was run for this package
@@ -541,45 +566,49 @@ At G1 this relation is the specification. Proving it is G3. None of it is proved
 Not run: `make`, `tests/run.sh`, and every vector that needs a built compiler (all of §9 except
 `ref` and P08). No behaviour was changed; `compiler/checker.cap` was not edited.
 
-## 13. Open questions and acknowledgements required to freeze
+## 13. Decisions, conditions and acknowledgements required to freeze
 
-Questions for David. None is decided here:
+Every question this contract raised is decided. Each line below is Decided by David, 9 December 2026 (`G1-OPEN-DECISIONS-PROPOSED.md`),
+where each answer is recorded as "Accepted as proposed". The answers to Q2 and Q3 are in the
+revised form that file gives, under its governing rule: no answer records a known hole and
+freezes around it; the hole is closed first.
 
-- **Q1. Representation of the namespaces (F01, F13).** Is separation by static type and tag
-  enough for I05 v0.1.0, or must grants and host capabilities have their own tables, or
-  generations, before the freeze?
-- **Q2. Integer workspace descriptors (F03).** Leave `workspace_*` as a compatibility boundary
-  outside the assured profile, or replace the integer with an opaque handle? The second changes
-  behaviour and is not part of this package.
-- **Q3. `args()` (F06e).** #880 D3 says `args()` returns `List<Tainted>`. It does not yet. Is
-  I05 v0.1.0 to be frozen with the present behaviour recorded as a known difference, or only
-  after that change lands?
-- **Q4. Wipe scope (F08c, F08d).** Is W3 (spills) a requirement of v0.1.0, as X08 says, although
-  no backend meets it? And is a controlled process exit inside the scope (R06.04) or outside it,
-  as §4.3 has it?
-- **Q5. The reference machine's byte output (F10).** Is it an effect to be specified in a later
-  I05 profile, or to be removed from the reference machines so that scalar v0.1 has no effect in
-  any implementation?
-- **Q6. A bound on effect attempts (F14).** Is a separate budget for the number of host
-  operations wanted, or are steps and the per-authority budgets enough?
-- **Q7. The level scheme (F06d).** Should I05 name the classification levels now, as reserved,
-  or leave them entirely to the classification RFC?
-- **Q8. Acknowledgement procedure.** As in WP3's Q1 and WP4's Q9: David consolidated the work
-  into one session on 9 December 2026, and an independent reviewer agent now performs review.
-  Who acknowledges for each role below needs his decision.
+**Conditions of freezing I05.** Both must be met in the code before the acknowledgements can
+freeze this contract. Neither is met on `main` at `042a197b`, and no open branch does either.
+
+1. `args()` returns tainted text (Q3).
+2. The integer workspace descriptors are replaced by an opaque handle, or retired in favour of
+   `Directory` (Q2).
+
+- **Q1. Representation of the namespaces (F01, F13).** Separation by static type and tag
+  suffices. v0.1.0 freezes the rules of §4.1 and no representation.
+- **Q2. Integer workspace descriptors (F03).** Replace with an opaque handle, or retire in
+  favour of `Directory`, as a condition of freezing I05. A descriptor that can be forged by its
+  number is not left in the language under an "unassured" label.
+- **Q3. `args()` (F06e).** `args()` returns tainted text as a condition of freezing I05. The
+  contract does not freeze around a known injection source.
+- **Q4. Wipe scope (F08c, F08d).** W3 (spills) is a requirement of v0.1.0, stated as a property
+  and built into the new code generator. A controlled process exit is out of scope (§4.3).
+- **Q5. The reference machine's byte output (F10).** It is specified in a later I05 profile. The
+  direct profile keeps rejecting it, so I05-S has no effect.
+- **Q6. A bound on effect attempts (F14).** No separate budget in v0.1.0; steps and the
+  per-authority budgets stand (§7).
+- **Q7. The level scheme (F06d).** Left entirely to the classification RFC; I05 names no levels.
+- **Q8. Acknowledgement procedure.** The acknowledging party for every role is David or an outside reviewer he engages. The author of
+  this contract, and any agent the author starts, must not acknowledge (Decided by David, 9 December 2026 (`G1-OPEN-DECISIONS-PROPOSED.md`)).
 
 | Role | Who | Acknowledged |
 | --- | --- | --- |
-| Producer: Security | to be named (Q8) | pending |
-| Producer: Runtime | to be named (Q8) | pending |
-| Consumer: CCAM | to be named (Q8) | pending |
-| Consumer: Native | to be named (Q8) | pending |
-| Independent review | the reviewer agent | pending |
-| Programme authority | David | D-G1-4 taken, 6 December 2026; Q1–Q8 open; freeze pending |
+| Producer: Security | David, or an outside reviewer he engages (Q8) | pending |
+| Producer: Runtime | David, or an outside reviewer he engages (Q8) | pending |
+| Consumer: CCAM | David, or an outside reviewer he engages (Q8) | pending |
+| Consumer: Native | David, or an outside reviewer he engages (Q8) | pending |
+| Independent review (a review, not an acknowledgement) | the reviewer agent | pending |
+| Programme authority | David | D-G1-4 taken, 6 December 2026; Q1–Q8 decided, 9 December 2026; two conditions (Q2, Q3), acknowledgements and freeze pending |
 
 No acknowledgement is recorded by this package. Its author prepared the contract and is not
 recorded as acknowledging for any role. The separate producer and consumer sessions that were to
-acknowledge no longer exist: David consolidated the work into one session on 9 December 2026, and
-an independent reviewer agent now performs review. When the rows are acknowledged, the freeze is
+acknowledge no longer exist: David consolidated the work into one session on 9 December 2026. A
+review by an agent that this session starts is not an acknowledgement (Q8). When the rows are acknowledged, the freeze is
 recorded in `G1-DECISION-LEDGER.md` (X06 by §4.1, X07 by §4.2, X08 by §4.3, X11 by D-G1-4 and
 §4.4) through the docs lane.

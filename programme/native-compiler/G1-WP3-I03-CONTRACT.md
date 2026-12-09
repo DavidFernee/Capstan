@@ -1,8 +1,10 @@
 # G1 WP3: interface I03, the terminal result, v0.1.0 (freeze candidate)
 
-- **Status:** freeze candidate, 9 December 2026, under the G1 action plan (`G1-ACTION-PLAN.md`). It
-  becomes frozen when the acknowledgements in §13 are recorded; until then nothing here is
-  normative. It is stacked logically on WP1 (I02, `G1-WP1-I02-CONTRACT.md`): the program whose
+- **Status:** freeze candidate, decisions recorded, awaiting acknowledgement (9 December 2026),
+  under the G1 action plan (`G1-ACTION-PLAN.md`). David's decisions on every question this
+  contract raised are written in (§13; the record is `G1-OPEN-DECISIONS-PROPOSED.md`). It becomes
+  frozen when the acknowledgements in §13 are recorded, by David or an outside reviewer he
+  engages; until then nothing here is normative. It is stacked logically on WP1 (I02, `G1-WP1-I02-CONTRACT.md`): the program whose
   result is reported is a validated I02 v0.1.0 program.
 - **Author:** Claude (review session, native-programme sub-agent).
 - **Interface:** I03, the terminal outcome of one native execution of a validated scalar CCAM
@@ -151,7 +153,8 @@ The five admitted codes are the ones the reference producer can emit (`ccam_dire
 81). The direct profile rejects, at compile time, a program in which a register could be read
 before it is written (`ccam_direct_profile`, `ccam_direct_elf.cap` lines 234–299), so code 3 cannot
 arise. Code 0 and every code above 10 are unknown. A consumer rejects every code that is not
-admitted.
+admitted. Codes 3, 4, 5, 9 and 10 keep their assigned numbers and stay not admitted in v0.1.0
+(decision Q4, §13); admitting one is a new I03 version.
 
 ## 5. Transport: conditions on the launcher and the producer
 
@@ -182,7 +185,10 @@ transport failure, as is the seventeenth `EINTR`. No loop runs without one of th
 The reference producer is stricter than these bounds allow: it makes **one** attempt and treats any
 result other than the full length as a transport failure (`ccam_direct_elf.cap` lines 70–91). It
 never exceeds the bounds, but it does not continue after a short write or retry after `EINTR`.
-Whether that single-write producer conforms to v0.1.0 is finding F01 and open question Q2.
+That single-write producer **conforms to v0.1.0 as a restricted producer**: it is within every
+bound and fails closed with status 76 (finding F01; decision Q2, §13). A producer that continues
+after a short write or retries after `EINTR` within the bounds conforms too; building one is an
+optional G2 task.
 
 ### 5.3 The launcher deadline (X10)
 
@@ -196,9 +202,9 @@ machine steps and call depth (this record's `steps`, bounded by `maxSteps`), run
 is a `NoResult`. Neither is ever reported as the other.
 
 The only deadline in the repository today is the test harness's five seconds
-(`native_direct_elf.py` lines 48, 322, 405, 411 and 448). This contract fixes **5 seconds** for the
-conformance harness and leaves any other launcher's value to that launcher's configuration, subject
-to the rules above. The number is open question Q3.
+(`native_direct_elf.py` lines 48, 322, 405, 411 and 448). The contract is the rules above; no
+number is normative. **5 seconds** is the conformance harness's value, and any other launcher's
+value is that launcher's configuration, subject to the rules (decision Q3, §13).
 
 ### 5.4 Postconditions
 
@@ -381,12 +387,12 @@ At G1 this relation is the specification. Proving it is G3.
 
 | ID | Candidate (`G1-B03`) | Code today | Disposition proposed |
 | --- | --- | --- | --- |
-| F01 | bounded retry: 1,136 progress writes and 16 `EINTR` retries | one write; a short write or `EINTR` is status 76 (`ccam_direct_elf.cap` 70–91). The candidate itself calls this "a restricted profile, not claimed compliant" | freeze the bounds (§5.2); the retrying producer is a G2 task; Q2 asks whether the single-write producer conforms meanwhile |
-| F02 | a launcher with a deadline, accepting only an exact canonical record | no launcher exists in Capstan. The only consumer is the Python test function `decode_record`, and the only deadline is `subprocess`'s 5-second timeout | freeze the rules (§5.3, §6); the launcher is a G2 task; Q3 |
+| F01 | bounded retry: 1,136 progress writes and 16 `EINTR` retries | one write; a short write or `EINTR` is status 76 (`ccam_direct_elf.cap` 70–91). The candidate itself calls this "a restricted profile, not claimed compliant" | freeze the bounds (§5.2). Decided (Q2): the single-write producer conforms as a restricted producer; a retrying producer is an optional G2 task |
+| F02 | a launcher with a deadline, accepting only an exact canonical record | no launcher exists in Capstan. The only consumer is the Python test function `decode_record`, and the only deadline is `subprocess`'s 5-second timeout | freeze the rules (§5.3, §6); the launcher is a G2 task. Decided (Q3): the rules only are normative; 5 seconds is the harness's value |
 | F03 | a fresh, exclusive sink whose size the host limits | the harness opens the sink with the shell's `3>file`, which truncates an existing file, reuses one path across cases (`py` 377) and reads the whole file before checking its length (`py` 51). Only T03 sets a host limit | §5.1 keeps the candidate's rule; G2 task |
 | F04 | reject an index and name that disagree, a PC outside the function, invalid UTF-8, a wrong detail | the consumer checks none of these. It accepts any non-empty name, any PC below 252 whatever the function's length, any detail bytes on code 8 including none, and any step count. Probed directly on 9 December 2026 | §6 step 6 specifies the checks; vectors M04–M08; G2 task. No test was written to pin the acceptance |
 | F05 | "unknown code" is rejected | the ABI table assigns codes 1–10, but the producer emits and the consumer accepts only 1, 2, 6, 7 and 8 | §4.4: five admitted, five assigned and not admitted |
-| F06 | status 76 is "reserved for record transport failure" | true in record mode. But the assembler-backed profile exits with 76 for an output-limit trap (`ccam_native_x64.cap` 486–487; `tests/run.sh` 968), and with 77 for an output failure, the number raw mode uses for a failed result write | no conflict inside I03, which excludes both profiles (§1). A launcher must know which profile it started. Reported for the profile's owner |
+| F06 | status 76 is "reserved for record transport failure" | true in record mode. But the assembler-backed profile exits with 76 for an output-limit trap (`ccam_native_x64.cap` 486–487; `tests/run.sh` 968), and with 77 for an output failure, the number raw mode uses for a failed result write | no conflict inside I03, which excludes both profiles (§1). A launcher must know which profile it started. Decided (Q5): left as it is for v0.1.0; the assembler-backed profile's output-limit status is renumbered when that profile next changes |
 | F07 | the comparison is against "the same validated CCAM and budget" | the budget is narrower than CCAM.md §5: steps to 10,000,000, not 2^63−1, and a fixed depth of 16, not a configured `maxDepth`. The producer computes `steps` in 32 bits (`ccam_direct_elf.cap` 133–135), which is exact within that limit | §2 and §7 state the profile's limits; a larger budget is a new version |
 | F08 | the sentinel is `0xffffffff`; the zero-sentinel prose is historical | agrees with the code. `NATIVE-RESULT-ABI.md` still says "zero function/PC sentinels" in §3.1 and "not implemented" in its status line | §4.1; the docs lane is asked to correct the record |
 | F09 | "explicit reason 1/64 bytes", "0/256", "void" vectors | 64 bytes, void and MIN exist end to end; 1 byte, 255 and 256 exist only at the decoder or in raw mode | M01, M02 |
@@ -402,31 +408,32 @@ At G1 this relation is the specification. Proving it is G3.
 Not run: `make`, `tests/run.sh`, and the emitted vectors (E01–E10, T01–T05), which need a built
 compiler. No behaviour was changed.
 
-## 13. Open questions and acknowledgements required to freeze
+## 13. Decisions and acknowledgements required to freeze
 
-Questions for David. None is decided here:
+Every question this contract raised is decided. Each line below is Decided by David, 9 December 2026 (`G1-OPEN-DECISIONS-PROPOSED.md`),
+where each answer is recorded as "Accepted as proposed"; the requirement is stated in the section
+named.
 
-- **Q1. Acknowledgement procedure.** WP1 and WP2 were to be acknowledged by separate producer and
-  consumer sessions. David consolidated the work into one session on 9 December 2026, so those
-  sessions no longer exist. Who acknowledges, and whether one session may hold both a producer's
-  and a consumer's role, needs his decision. It also affects the pending rows of WP1 and WP2.
-- **Q2. The single-write producer (F01).** Does it conform to I03 v0.1.0 as a restricted producer,
-  since it stays within every bound, or is v0.1.0 unmet until the retrying producer exists?
-- **Q3. The deadline's value (§5.3).** Is 5 seconds the conformance value, or should the contract
-  fix only the rules and leave every number to the launcher?
-- **Q4. Codes 3, 4, 5, 9 and 10 (§4.4).** Keep their numbers assigned and not admitted, as written,
-  or leave them unassigned until a profile can emit them?
-- **Q5. Status 76 in the assembler-backed profile (F06).** Leave it, as a separate profile, or
-  renumber its output-limit status so that 76 has one meaning across the native backends? That
-  would change behaviour and is not part of this package.
+- **Q1. Acknowledgement procedure.** The acknowledging party for every role is David or an outside reviewer he engages. The author of
+  this contract, and any agent the author starts, must not acknowledge (Decided by David, 9 December 2026 (`G1-OPEN-DECISIONS-PROPOSED.md`)).
+  The same rule applies to the pending rows of WP1 and WP2.
+- **Q2. The single-write producer (F01).** It conforms to I03 v0.1.0 as a restricted producer:
+  it is within every bound and fails closed with status 76. A retrying producer is an optional G2
+  task (§5.2).
+- **Q3. The deadline's value (§5.3).** The rules are normative and no number is. 5 seconds is the
+  conformance harness's value.
+- **Q4. Codes 3, 4, 5, 9 and 10 (§4.4).** They keep their assigned numbers and are not admitted.
+- **Q5. Status 76 in the assembler-backed profile (F06).** Left as it is for v0.1.0, as a
+  separate profile outside I03. Its output-limit status is renumbered when that profile next
+  changes, so that 76 then has one meaning across the native backends.
 
 | Role | Who | Acknowledged |
 | --- | --- | --- |
-| Producer: Native | to be named (Q1) | pending |
-| Producer: CCAM | to be named (Q1) | pending |
-| Consumer: Formal | to be named (Q1) | pending |
-| Consumer: launcher | to be named (Q1) | pending |
-| Programme authority | David | D-G1-2 taken, 6 December 2026; Q1–Q5 open; freeze pending |
+| Producer: Native | David, or an outside reviewer he engages (Q1) | pending |
+| Producer: CCAM | David, or an outside reviewer he engages (Q1) | pending |
+| Consumer: Formal | David, or an outside reviewer he engages (Q1) | pending |
+| Consumer: launcher | David, or an outside reviewer he engages (Q1) | pending |
+| Programme authority | David | D-G1-2 taken, 6 December 2026; Q1–Q5 decided, 9 December 2026; acknowledgements and freeze pending |
 
 No acknowledgement is recorded by this package. Its author prepared the contract and is not
 recorded as acknowledging for any role. When the rows are acknowledged, the freeze is recorded in

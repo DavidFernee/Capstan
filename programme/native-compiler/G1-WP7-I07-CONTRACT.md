@@ -1,8 +1,10 @@
 # G1 WP7: interface I07, certificates, v0.1.0 (freeze candidate)
 
-- **Status:** freeze candidate, 9 December 2026, under the G1 action plan (`G1-ACTION-PLAN.md`). It
-  becomes frozen when the acknowledgements in §14 are recorded; until then nothing here is
-  normative. It is stacked on WP6 (I06, `G1-WP6-I06-CONTRACT.md`): a certificate binds the exact
+- **Status:** freeze candidate, decisions recorded, awaiting acknowledgement (9 December 2026),
+  under the G1 action plan (`G1-ACTION-PLAN.md`). David's decisions on every question this
+  contract raised are written in (§14; the record is `G1-OPEN-DECISIONS-PROPOSED.md`). It becomes
+  frozen when the acknowledgements in §14 are recorded, by David or an outside reviewer he
+  engages; until then nothing here is normative. It is stacked on WP6 (I06, `G1-WP6-I06-CONTRACT.md`): a certificate binds the exact
   bytes of an I06 executable.
 - **Author:** Claude (review session, native-programme sub-agent).
 - **Interface:** I07, the record that binds one executable to its source, compiler, profile, budget
@@ -13,14 +15,17 @@
   **Consumers:** Security, and whoever relies on a certified executable.
 - **Grounding:** every value below was read from the code at `main` commit `70d66f35`. The only
   certificate-like object in the repository is the #871 evidence record and its theorem, so this
-  contract is written around that first instance. Where the candidate and the code disagree, §12
+  contract is illustrated by that first instance. The instance does not define the class: its
+  bytes, addresses, open fields and theorem constants are those of the current emitter, and it
+  is to be re-pinned when the code generator's shape is final (decision Q1, §14). Where the candidate and the code disagree, §12
   records it as a finding; nothing was chosen silently.
 
 ## 1. Version and identity
 
 This contract is **I07 v0.1.0**. It has one certificate class, the **artifact-slice certificate**:
 a statement about a named range of bytes of one executable, with everything it rests on recorded
-beside it. Its first and only instance is #871:
+beside it. The class is defined by §2 to §8 and §11. Its first and only instance today is #871,
+an instance to be re-pinned, not the definition:
 
 | Part | Where | Added by |
 | --- | --- | --- |
@@ -69,7 +74,9 @@ validator re-derives or checks each one (§5).
 ## 3. Record schema
 
 The record is one JSON object, UTF-8. §3.1 lists the fields of the first instance, which v0.1.0
-keeps with their names. §3.2 lists what v0.1.0 requires and the first instance lacks.
+keeps with their names. §3.2 lists what v0.1.0 requires and the first instance lacks. The values
+quoted from the instance (its sizes, addresses and counts) are the current emitter's at the
+grounding commit. They are not part of the contract and change when the instance is re-pinned.
 
 ### 3.1 Fields present in the first instance
 
@@ -105,7 +112,7 @@ Line numbers are those of `EVIDENCE.json`.
 | --- | --- | --- |
 | `schema` | the string `I07/0.1.0`; a validator returns `unknown` for any other | F03 |
 | `profile` | the I06 contract version and layout (`I06/0.1.0`, layout `P`), and the digest of the frozen contract file that defines it | F04 |
-| `budget` | the execution budget the statement holds under, as explicit numbers, or the explicit value `none` where the profile has no fuel; and the validator's own limits (§7) | F04 |
+| `budget` | the execution budget the statement holds under, as explicit numbers, and the validator's own limits (§7), always recorded. A certificate always states a budget: there is no `none` (decision Q2, §14) | F04 |
 | `statement` | the exact theorem statement the certificate rests on, as text, and the file and test that prove it | F05 |
 | `checker` | the identity of what checked the theorem: the digest of `lib/hol/kernel.cap`, and the digests of the definitions the statement uses | F06 |
 | `validator` | the digest of the record's validator | F06 |
@@ -133,17 +140,22 @@ and two `immediate`.
 
 ### 3.4 Digests
 
-Every digest is SHA-256 over the exact bytes of one file or one byte range, written as 64
-lowercase hexadecimal digits, in a field whose name says what was hashed. That is what the first
-instance does (`artifact_evidence.py` lines 43–45, 148 and 156).
+Every digest in an I07 v0.1.0 record is a SHA-256 that is **domain-separated and framed**
+(decision Q3, §14): what is hashed begins with a versioned tag that names the kind of thing
+hashed and carries its length unambiguously, so that the same bytes are never a valid digest of
+two kinds of thing. A digest is written as 64 lowercase hexadecimal digits, in a field whose name
+says what was hashed.
 
-A digest binds bytes. It says nothing about what the bytes mean, and equal digests of two
-different kinds of thing are told apart only by the field they stand in. The candidate asks for
-versioned, domain-separated digests with length framing; the first instance has neither (finding
-F07, open question Q3).
+The first instance does not do this: it has the plain SHA-256 of one file's or one range's exact
+bytes, told apart only by the field it stands in (`artifact_evidence.py` lines 43–45, 148 and
+156; finding F07). Every digest in it changes when it is re-pinned, which it must be for the new
+code shape in any case. The exact tags and the framing encoding are not yet written down; fixing
+them is part of that re-pin (a G2 task).
+
+A digest binds bytes. It says nothing about what the bytes mean.
 
 The record itself has no digest and nothing refers to it by one. A certificate is identified in
-v0.1.0 by the SHA-256 of the record file's bytes at a named commit.
+v0.1.0 by the digest of the record file's bytes at a named commit.
 
 ## 4. What a certificate binds (X12)
 
@@ -157,7 +169,7 @@ artifact are bound together, and that no unsupported profile is substituted. For
 | Checked program (I01) | the snapshot digest of WP2 | no: layout P's compiler has no snapshot object |
 | Validated CCAM (I02) | the program digest | no: layout P does not lower through CCAM (WP6 §1). The statement names a `cap_sem` tree instead, produced by `tools/e2e_tree.cap` |
 | Profile | `profile` (§3.2) | no: a host string only |
-| Budget | `budget` (§3.2) | no |
+| Budget | `budget` (§3.2); always stated, never `none` | no |
 | Artifact (I06) | `artifact.sha256` and `artifact.size` | yes: the artifact is rebuilt and its digest compared (line 148) |
 | Covered range | `covered.*` | yes (lines 150–157) |
 | Statement | `statement` (§3.2) | by constants only: the validator compares the theorem file's byte constant, tree, parameters and statement text with the record (lines 212–254) |
@@ -189,7 +201,7 @@ does; the others are required by v0.1.0 and not implemented.
 | 7 | open fields: no duplicate, each inside the range, each of its derived kind, each resolving as recorded | `rejected` | lines 162–191 |
 | 8 | the model leaves open exactly the recorded offsets and agrees with every other covered byte | `rejected` | lines 192–201, by running the model outside the logic |
 | 9 | the theorem's constants and statement are the record's | `rejected` | lines 212–254 |
-| 10 | the theorem is proved by the checker of record, with no hypotheses, within the limits of §7 | `rejected` (not proved), `timeout`, `over_budget` | separate: `tests/run.sh` proves it in the HOL shard (line 1259); the validator does not run or await it |
+| 10 | the theorem is proved by the checker of record, with no hypotheses, within the limits of §7; it has been replayed by the independent checker and is listed in the key-theorem manifest (decision Q5, §14) | `rejected` (not proved, not replayed or not listed), `timeout`, `over_budget` | separate: `tests/run.sh` proves it in the HOL shard (line 1259); the validator does not run or await it. The theorem is not replayed and not in the manifest (finding F12) |
 | 11 | the validator can fail: a changed covered byte, a changed byte with a matching digest, a downgraded field, a duplicated field, a stale digest, a theorem about other bytes and a changed parameter are each refused | `unknown` (the validator is not sound enough to trust) | lines 275–322 |
 
 Today's validator has two outcomes, exit status 0 and 1, and an uncaught Python error also ends
@@ -229,14 +241,14 @@ and cannot be exchanged for steps (X10).
 
 | Resource | v0.1.0 | Today |
 | --- | --- | --- |
-| Record file | at most 1 MiB | no limit; the first instance is 7,129 bytes |
-| Open fields | at most 4,096, each 4 bytes | no limit; 8 |
+| Record file | at most 1 MiB (decided, Q4) | no limit; the first instance is 7,129 bytes |
+| Open fields | at most 4,096, each 4 bytes (decided, Q4) | no limit; 8 |
 | Covered range | at most the code of one I06 image | 217 bytes |
 | Artifact | the I06 ceiling of its layout (WP6 §7) | 201,848 bytes; read whole |
-| JSON nesting | at most 8 levels | Python's default |
+| JSON nesting | at most 8 levels (decided, Q4) | Python's default |
 | Build of the artifact | a deadline set before it starts | none (line 53) |
 | Model evaluation (step 8) | a deadline | none (lines 126 and 133) |
-| Proof of the theorem (step 10) | a wall-clock deadline and a peak-memory limit, both recorded in `budget` | none for this theorem. It takes about 14 minutes (`changelog.d/lane-hol-x64enc-871.md`); `tests/run.sh` runs it with no limit (lines 1266–1277), and `ci.yml` sets no job timeout |
+| Proof of the theorem (step 10) | a wall-clock deadline and a peak-memory limit, both recorded in `budget`; by default 40 minutes and 6 GB (decided, Q4) | none for this theorem. It takes about 14 minutes (`changelog.d/lane-hol-x64enc-871.md`); `tests/run.sh` runs it with no limit (lines 1266–1277), and `ci.yml` sets no job timeout |
 | Counterexample output | bounded: at most eight offsets per message | lines 195–196 |
 | Recursion | none in the validator | none |
 
@@ -246,8 +258,10 @@ budget") or its peak memory ("over the memory budget"). `tests/run.sh` applies i
 minutes, to the replay of theorems 1 to 6 in the full run (line 1341), not to the #871 theorem.
 
 The numbers in the v0.1.0 column that have no counterpart today (1 MiB, 4,096 fields, 8 levels) are
-proposals; the deadlines' values are left to the validator's configuration and recorded in
-`budget`. Open question Q4.
+the contract's limits, and the proof of a certificate's theorem has by default 40 minutes and 6 GB,
+the values `tests/hol_replay_budget.py` is run with (decision Q4, §14). The other deadlines' values
+are left to the validator's configuration. Every limit a validation ran under is recorded in
+`budget`.
 
 ## 8. Security metadata and the validator's trust basis
 
@@ -273,7 +287,8 @@ checks them; it is not believed because it emitted a record. For every other byt
 
 ### 8.2 Security properties of the interface
 
-- A certificate is public: it holds the source's digest and path, the covered bytes and addresses.
+- A certificate is always public in v0.1.0 (decision Q6, §14): it holds the source's digest and
+  path, the covered bytes and addresses.
   The first instance's source is public. A certificate for a private source would disclose 217
   bytes of its code and the strings its open fields name; v0.1.0 makes no provision to redact them.
 - The validator runs the recorded build command's fixed form (`capstanc native -o … --rt … --map …`,
@@ -299,6 +314,12 @@ Recorded in `EVIDENCE.json` lines 94–101, and part of what an `accepted` resul
 6. the covered slice is `f` alone.
 
 ## 9. The #871 theorem: what it proves and what it does not
+
+This section describes the one instance, as it stands at the grounding commit. Its 217 bytes at
+`0x400f94`, its eight open fields and the theorem's constants are what the current emitter
+produces for this source. They are not requirements of I07. When the code generator's shape is
+final and theorems 4 to 6 are re-proved, the instance is re-pinned and these values change; the
+class and its rules (§2 to §8, §11) do not.
 
 ### 9.1 What it proves
 
@@ -367,6 +388,8 @@ to the impossible byte 256, so the equation can only fail on a form the encoder 
 
 - The theorem is re-proved on every run of the HOL shard (`tests/run.sh` line 1259, library
   `x64enc_eval`).
+- The validator is to run nightly and at each release until the code shape is final, and then on
+  every merge train (decision Q7, §14). Today it does not, as the next point says.
 - The record's validator is run by nothing: no line of `tests/run.sh`, the `Makefile`, `scripts/`
   or `.github/workflows/` calls `tools/artifact_evidence.py`. #876 left the CI target open because
   the artifact's digest changes with every change to the compiler or the runtime, and issue #871's
@@ -439,8 +462,10 @@ The HOL kernel in Capstan is the proof of record (RFC Amendment 2). For I07 the 
 parts.
 
 **The certificate's statement** (per instance): a theorem of the kernel, with no hypotheses, whose
-statement is the one in the record. For the artifact-slice class it has the form of §9.1:
-`ENC params (FNC params tree 0) = bytes`.
+statement is the one in the record, replayed by the independent checker and listed in the
+key-theorem manifest (decision Q5). For the first instance it has the form of §9.1:
+`ENC params (FNC params tree 0) = bytes`, where `ENC` and `FNC` are today's encoder and model
+compiler; the statement of a re-pinned instance follows the definitions the re-proof uses.
 
 **The validator** (once): over a decoder `decode` for records and a function `validate`:
 
@@ -473,20 +498,20 @@ program and is proved in no sense.
 
 | ID | Candidate (`G1-I06-I07`, I07 half) or plan | Code today | Disposition proposed |
 | --- | --- | --- | --- |
-| F01 | the plan cites the #871 theorem as the first instance of the I06/I07 binding | the theorem is re-proved on every run; the tool that binds it to the artifact, `tools/artifact_evidence.py`, is called by no test, script or workflow (§9.3) | G2 task: the CI target #876 deferred; this package adds the compiler-free part only (`rec`) |
-| F02 | input includes exact pre- and post-pass representations, versioned pass identifiers, and a chain from each pass's output to the next input | the native compiler has no optimisation pass and emits no trace; layout P does not pass through CCAM | v0.1.0 has one certificate class, the artifact slice (§1); pass certificates are a later version |
+| F01 | the plan cites the #871 theorem as the first instance of the I06/I07 binding | the theorem is re-proved on every run; the tool that binds it to the artifact, `tools/artifact_evidence.py`, is called by no test, script or workflow (§9.3) | G2 task: the CI target #876 deferred; this package adds the compiler-free part only (`rec`). Decided (Q7): nightly and at release until the code shape is final, then per train |
+| F02 | input includes exact pre- and post-pass representations, versioned pass identifiers, and a chain from each pass's output to the next input | the native compiler has no optimisation pass and emits no trace; layout P does not pass through CCAM | decided (Q1): v0.1.0 has one certificate class, the artifact slice (§1), with #871 as an instance to be re-pinned; pass certificates are a later version |
 | F03 | versioned schema; stale version rejected | the record has no version field | §3.2 `schema`; G2 task |
-| F04 | bind semantic and target profiles, policy and budgets | `build.host` is the only profile information; there is no budget anywhere in the record or the theorem | §3.2 `profile` and `budget`; Q2 asks what bytes the profile digest covers |
+| F04 | bind semantic and target profiles, policy and budgets | `build.host` is the only profile information; there is no budget anywhere in the record or the theorem | §3.2 `profile` and `budget`. Decided (Q2): the profile digest is that of the frozen I06 contract file, with the layout's name; a budget is always stated, never `none`; validator limits are always recorded |
 | F05 | the certificate binds all fields | the statement is not in the record: it is a comment and a test in `lib/hol/x64enc_eval_tests.cap`, matched to the record by regular expressions over that file's text (`tool` 218–253) | §3.2 `statement`; G2 task |
 | F06 | validator identity is an input; TCB inventory | no digest of the kernel, of the definitions or of the validator is recorded | §3.2 `checker` and `validator`; §8.1 is the inventory |
-| F07 | versioned, domain-separated SHA-256 with unambiguous length framing | plain SHA-256 of file bytes, lowercase hexadecimal, told apart by field name | §3.4 records what exists; Q3 |
+| F07 | versioned, domain-separated SHA-256 with unambiguous length framing | plain SHA-256 of file bytes, lowercase hexadecimal, told apart by field name | decided (Q3): domain-separated, framed digests from v0.1.0 (§3.4); the first instance is re-pinned with them |
 | F08 | compiler identity | `compiler.revision` is recorded and compared with nothing; only two of the compiler's source files are digested, and the binary that built the artifact is whatever path the validator is given | §4; G2 task |
 | F09 | hints are untrusted | the covered range is found through the symbol map, which the same build writes and nothing digests (WP6 G10) | §4; needs WP6's F08 (a mapping from the emitter) |
 | F10 | explicit rejected, unknown, timeout and over-budget results; finite limits and an external deadline | two exit statuses; an uncaught error is the same status as a rejection; no time limit on any step; no size limit on the record | §2, §5 and §7 specify them; G2 task |
 | F11 | the certificate binds I06's exact artifact bytes and the validator's identity | the artifact's digest is bound; that `native_check` accepts the artifact is checked nowhere for this instance | §6.1 item 1; G2 task |
-| F12 | TCB: checker/kernel, formal semantics and soundness theorem | the theorem is checked by the kernel alone: the independent replay (`tests/run.sh` 1311–1345) covers theorems 1 to 6, and the key-theorem manifest does not list the #871 statement | §8.1; Q5 |
+| F12 | TCB: checker/kernel, formal semantics and soundness theorem | the theorem is checked by the kernel alone: the independent replay (`tests/run.sh` 1311–1345) covers theorems 1 to 6, and the key-theorem manifest does not list the #871 statement | §8.1. Decided (Q5): replay by the independent checker and a manifest entry are required before `accepted` (§5 step 10) |
 | F13 | (not in the candidate) | stale text in the instance. `EVIDENCE.json` line 3 says "not a theorem" and line 105 says the comparison is not proved, though #882 proved the byte equation; line 10 says `f` moved to `0x400d97` where line 33 gives `0x400f94`; line 97 and the theorem file's line 11 give the frame descriptor as `0x10001608` where the open field (line 45) and the theorem's parameter give `0x10001678` | no effect on any check; the record's owner is asked to correct the text at the next re-pin. This package does not edit the record |
-| F14 | counterexamples bounded, secrets redacted | counterexamples are bounded (eight offsets); nothing is redacted, and the record holds the covered bytes in clear | §8.2; acceptable for a public source; Q6 |
+| F14 | counterexamples bounded, secrets redacted | counterexamples are bounded (eight offsets); nothing is redacted, and the record holds the covered bytes in clear | §8.2. Decided (Q6): a certificate is always public in v0.1.0 |
 | F15 | a fallback may start a new, independently validated unoptimised compilation | there is no optimised compilation to fall back from | §1; not applicable to v0.1.0 |
 | F16 | hints are untrusted; explicit finite parse limits | `source.path` and the two compiler paths come from the record and are opened, and the source passed to the compiler, without confining them to the repository (`tool` 262–268) | §8.2; G2 task; missing vector M16 |
 
@@ -507,42 +532,39 @@ theorem (about fourteen minutes). So this package did not observe the artifact's
 reproduced, nor the theorem being proved, at this commit. No behaviour was changed; neither the
 record nor the validator was edited.
 
-## 14. Open questions and acknowledgements required to freeze
+## 14. Decisions and acknowledgements required to freeze
 
-Questions for David. None is decided here:
+Every question this contract raised is decided. Each line below is Decided by David, 9 December 2026 (`G1-OPEN-DECISIONS-PROPOSED.md`),
+where each answer is recorded as "Accepted as proposed". The answers to Q2 and Q3 are in the
+revised form that file gives.
 
-- **Q1. Scope of v0.1.0 (F02).** Is one certificate class, the artifact slice, an acceptable first
-  frozen I07, with pass certificates deferred to a version that has passes to certify? The
-  candidate was written for a compiler with a pass pipeline.
-- **Q2. What a profile digest covers (F04).** §3.2 proposes the digest of the frozen I06 contract
-  file with the layout's name. The alternative is a separate, machine-readable profile file. And
-  is `budget: none` acceptable for a layout with no fuel, or must every certified artifact run
-  under an explicit budget?
-- **Q3. Digest framing (F07).** Keep plain SHA-256 in named fields for v0.1.0, as the first
-  instance has it, or require the candidate's domain-separated, length-framed form before freeze?
-  The second changes every recorded digest.
-- **Q4. The validator's limits (§7).** Are the proposed numbers (1 MiB, 4,096 fields, 8 levels)
-  right, and what deadline and memory limit apply to the proof of a certificate's theorem?
-- **Q5. Independent re-checking (F12).** Must a certificate's theorem be replayed by the
-  independent checker and listed in the key-theorem manifest before a certificate can be
-  `accepted`, or is the kernel alone the checker of record for v0.1.0?
-- **Q6. Private sources (F14).** Is a certificate always public, as now, or must v0.1.0 provide for
-  a record that does not disclose the covered bytes?
-- **Q7. The CI target (F01).** #876 left open how to pin the compiler so that a per-change check of
-  the artifact does not block unrelated work. That design decision is still open and is not taken
-  here.
-- **Q8. Acknowledgement procedure.** WP3's Q1 applies here unchanged.
+- **Q1. Scope of v0.1.0 (F02).** One certificate class, the artifact slice. The contract defines
+  the class, with #871 as an instance to be re-pinned. Pass certificates are a later version.
+- **Q2. What a profile digest covers (F04).** The digest of the frozen I06 contract file, with
+  the layout's name. A certificate always states a budget; there is no `none`. The validator's
+  limits are always recorded (§3.2).
+- **Q3. Digest framing (F07).** Domain-separated (framed) digests from v0.1.0 (§3.4).
+- **Q4. The validator's limits (§7).** 1 MiB, 4,096 fields and 8 levels; the proof of a
+  certificate's theorem has by default 40 minutes and 6 GB.
+- **Q5. Independent re-checking (F12).** A certificate's theorem is replayed by the independent
+  checker and listed in the key-theorem manifest before the certificate can be `accepted`
+  (§5 step 10).
+- **Q6. Private sources (F14).** A certificate is always public in v0.1.0.
+- **Q7. The CI target (F01).** The validator runs nightly and at each release until the code
+  shape is final, and then on every merge train.
+- **Q8. Acknowledgement procedure.** The acknowledging party for every role is David or an outside reviewer he engages. The author of
+  this contract, and any agent the author starts, must not acknowledge (Decided by David, 9 December 2026 (`G1-OPEN-DECISIONS-PROPOSED.md`)).
 
 | Role | Who | Acknowledged |
 | --- | --- | --- |
-| Producer: Formal | to be named (Q8) | pending |
-| Producer: Native | to be named (Q8) | pending |
-| Consumer: Security | to be named (Q8) | pending |
-| Programme authority | David | Q1–Q8 open; freeze pending |
+| Producer: Formal | David, or an outside reviewer he engages (Q8) | pending |
+| Producer: Native | David, or an outside reviewer he engages (Q8) | pending |
+| Consumer: Security | David, or an outside reviewer he engages (Q8) | pending |
+| Programme authority | David | Q1–Q8 decided, 9 December 2026; acknowledgements and freeze pending |
 
 No acknowledgement is recorded by this package. David consolidated the work into one session on
-9 December 2026, so the separate producer and consumer sessions the plan assumed no longer exist;
-an independent reviewer agent now performs review, and its review is not an acknowledgement for
-any role above. The author prepared the contract and is not recorded as acknowledging for any
+9 December 2026, so the separate producer and consumer sessions the plan assumed no longer exist.
+A review by an agent that this session starts is not an acknowledgement for any role above (Q8).
+The author prepared the contract and is not recorded as acknowledging for any
 role. When the rows are acknowledged, the freeze is recorded in `G1-DECISION-LEDGER.md` (X12 by §4
 and §2; X10's validator-budget part by §7) through the docs lane.
