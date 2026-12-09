@@ -5,7 +5,7 @@
 // opens them and never seals. One line per case, "<kind>-<case> <value>"; check.py holds the
 // expected values (native build) and rewrites them for a C build.
 
-List<int> bytes(int n, int v) {
+List<int> filled(int n, int v) {
     List<int> out = new List<int>();
     for (int i = 0; i < n; i += 1) { out.push((v + 7 * i) & 0xFF); }
     return out;
@@ -32,9 +32,9 @@ string opens(SeachestModule m, SeachestAeadKey k, List<int> aad, List<int> seale
 }
 
 void kind_cases(SeachestModule m, string name, int kind) {
-    List<int> info = bytes(12, 1);
-    List<int> aad = bytes(9, 2);
-    List<int> msg = bytes(100, 3);
+    List<int> info = filled(12, 1);
+    List<int> aad = filled(9, 2);
+    List<int> msg = filled(100, 3);
     match (seachest_kem_key_generate(m, kind)) {
         case Ok(recipient, _ka) {
             List<int> pk = seachest_kem_public_key(recipient);
@@ -61,7 +61,7 @@ void kind_cases(SeachestModule m, string name, int kind) {
                                 case Error(why) { println(name + "-decapsulate error " + why); }
                             }
                             // Other info gives another key.
-                            match (seachest_kem_decapsulate_aead(m, recipient, ct, bytes(12, 9))) {
+                            match (seachest_kem_decapsulate_aead(m, recipient, ct, filled(12, 9))) {
                                 case Ok(wkey, _w) { println(name + "-wrong-info " + opens(m, wkey, aad, sealed)); }
                                 case Error(_why) { println(name + "-wrong-info refused"); }
                             }
@@ -96,7 +96,7 @@ void kind_cases(SeachestModule m, string name, int kind) {
             // The receiver's key opens only for its own handle's keys: another handle's
             // KEM key is refused, as everywhere in the module.
             SeachestModule other = seachest_open();
-            match (seachest_kem_decapsulate_aead(other, recipient, bytes(seachest_kem_public_key(recipient).len(), 0), info)) {
+            match (seachest_kem_decapsulate_aead(other, recipient, filled(seachest_kem_public_key(recipient).len(), 0), info)) {
                 case Ok(_k, _a) { println(name + "-other-handle ACCEPTED"); }
                 case Error(_why) { println(name + "-other-handle refused"); }
             }
@@ -112,15 +112,15 @@ void main() {
     kind_cases(m, "mlkem", SEACHEST_MLKEM_1024);
     kind_cases(m, "hybrid", SEACHEST_KEM_HYBRID);
     // Wrong lengths and kinds are refused before any key is made.
-    match (seachest_kem_encapsulate_aead(m, SEACHEST_KEM_HYBRID, bytes(10, 0), bytes(4, 0))) {
+    match (seachest_kem_encapsulate_aead(m, SEACHEST_KEM_HYBRID, filled(10, 0), filled(4, 0))) {
         case Ok(_c, _k, _a) { println("short-public-key ACCEPTED"); }
         case Error(_why) { println("short-public-key refused"); }
     }
-    match (seachest_kem_encapsulate_aead(m, 99, bytes(10, 0), bytes(4, 0))) {
+    match (seachest_kem_encapsulate_aead(m, 99, filled(10, 0), filled(4, 0))) {
         case Ok(_c, _k, _a) { println("unknown-kind ACCEPTED"); }
         case Error(_why) { println("unknown-kind refused"); }
     }
-    match (seachest_kem_encapsulate_aead(m, SEACHEST_ECDH_P256, bytes(64, 0), bytes(1025, 0))) {
+    match (seachest_kem_encapsulate_aead(m, SEACHEST_ECDH_P256, filled(64, 0), filled(1025, 0))) {
         case Ok(_c, _k, _a) { println("long-info ACCEPTED"); }
         case Error(_why) { println("long-info refused"); }
     }
