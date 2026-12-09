@@ -122,7 +122,7 @@ with tempfile.TemporaryDirectory(prefix="capstan-stage0-import-budget-") as td:
 
     graph = base / "ast-over"
     graph.mkdir()
-    declarations = "".join(f"const int value{i} = {AST_SUM};\n" for i in range(2_501))
+    declarations = "".join(f"const int value{i} = {AST_SUM};\n" for i in range(2_500)) + "const int over = 0;\n"
     (graph / "main.cap").write_text(declarations)
     expect_failure(graph / "main.cap", "AST-node limit", "stage0-AST-budget-over")
 

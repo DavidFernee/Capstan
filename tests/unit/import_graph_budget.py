@@ -102,6 +102,7 @@ with tempfile.TemporaryDirectory(prefix="capstan-import-budget-") as td:
     # Each constant is its declaration node plus a 50-literal sum (99 expression nodes): 100 nodes
     # in 104 tokens, so 2,500 constants are exactly 250,000 nodes inside the 500,000-token budget.
     # (One-literal constants cost three tokens per node and would hit the token budget first.)
+    # The over-limit graph adds one 2-node constant: 250,002 nodes.
     AST_SUM = " + ".join(["0"] * 50)
     graph = base / "ast-exact"
     graph.mkdir()
@@ -111,7 +112,7 @@ with tempfile.TemporaryDirectory(prefix="capstan-import-budget-") as td:
 
     graph = base / "ast-over"
     graph.mkdir()
-    declarations = "".join(f"const int value{i} = {AST_SUM};\n" for i in range(2_501))
+    declarations = "".join(f"const int value{i} = {AST_SUM};\n" for i in range(2_500)) + "const int over = 0;\n"
     (graph / "main.cap").write_text(declarations)
     expect_failure(graph / "main.cap", "AST-node limit", "aggregate AST-node budget")
 
