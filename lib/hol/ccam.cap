@@ -49,9 +49,11 @@
 // the state ts in which the step has been counted.
 //
 // Proved here: the state accessors, the step rule of every instruction, that a stopped machine
-// stays stopped (CSTEP and CRUN), run composition CRUN (a + b) = CRUN b after CRUN a, and the
-// rules the lowering proof uses (const_i, move of an int, and add_i, sub_i and mul_i with and
-// without overflow). Untrusted, like the other libraries.
+// stays stopped (CSTEP and CRUN), run composition CRUN (a + b) = CRUN b after CRUN a, and what
+// the state is after each instruction whose checks pass: const_i, move of an int, add_i, sub_i
+// and mul_i with and without overflow (the rules the lowering proof uses), and lt_i, eq_i, not_b,
+// jump, branch, ret of an int or a bool, ret_void and trap (for comparisons, statements and the
+// function, which are not proved yet). Untrusted, like the other libraries.
 
 import "sval.cap";
 import "arith_dp.cap";
@@ -92,6 +94,15 @@ struct Ccam {
     Thm? sub_trap;
     Thm? mul_ok;
     Thm? mul_trap;
+    Thm? lt_ok;
+    Thm? eq_ok;
+    Thm? not_ok;
+    Thm? jump_ok;
+    Thm? branch_ok;
+    Thm? ret_int_ok;
+    Thm? ret_bool_ok;
+    Thm? ret_void_ok;
+    Thm? trap_ok;
 }
 
 HolTerm ccm(Ccam m, string s) { return atm(m.ctx, s); }
@@ -170,7 +181,7 @@ Ccam ccam_theory_from(SvalTheory sv) {
     tdeclare(ctx, "s", st);
     tdeclare(ctx, "ins", ins);
     tdeclare(ctx, "code", hol_ty_fun(num, ins));
-    Ccam m = new Ccam{sv: sv, ctx: ctx, dp: arith_dp_from(sv.it.lt), rw: new List<Thm>(), def_names: new List<string>(), def_thms: new List<Thm>(), acc: new List<Thm>(), dec: new List<Thm>(), run: new List<Thm>(), exec_def: none, execs: new List<Thm>(), step_def: none, run_spec: none, run_0: none, run_suc: none, run_1: none, run_add: none, updb_same: none, updb_other: none, updw_same: none, updw_other: none, stuck: none, run_stuck: none, limit: none, step_names: new List<string>(), steps: new List<Thm>(), consti_ok: none, move_ok: none, add_ok: none, add_trap: none, sub_ok: none, sub_trap: none, mul_ok: none, mul_trap: none};
+    Ccam m = new Ccam{sv: sv, ctx: ctx, dp: arith_dp_from(sv.it.lt), rw: new List<Thm>(), def_names: new List<string>(), def_thms: new List<Thm>(), acc: new List<Thm>(), dec: new List<Thm>(), run: new List<Thm>(), exec_def: none, execs: new List<Thm>(), step_def: none, run_spec: none, run_0: none, run_suc: none, run_1: none, run_add: none, updb_same: none, updb_other: none, updw_same: none, updw_other: none, stuck: none, run_stuck: none, limit: none, step_names: new List<string>(), steps: new List<Thm>(), consti_ok: none, move_ok: none, add_ok: none, add_trap: none, sub_ok: none, sub_trap: none, mul_ok: none, mul_trap: none, lt_ok: none, eq_ok: none, not_ok: none, jump_ok: none, branch_ok: none, ret_int_ok: none, ret_bool_ok: none, ret_void_ok: none, trap_ok: none};
     CondTheory cond = sv.cond;
     OrderTheory ot = sv.it.lt.nm.et.dt.ot;
     // pairs, the conditional and numerals written with SUC
@@ -180,6 +191,7 @@ Ccam ccam_theory_from(SvalTheory sv) {
     ccm_step(m, st, hol_ty_fun(num, ins), hol_ty_fun(num, num), num);
     ccm_rules(m);
     ccm_ok_rules(m);
+    ccm_more_rules(m);
     return m;
 }
 
@@ -507,4 +519,89 @@ void ccm_ok_rules(Ccam m) {
             m.mul_trap = trap;
         }
     }
+}
+
+// |- acc (CSTEP ... s) [arg] = ... for each accessor named, with its argument after a space if it
+// has one, as one right-nested conjunction.
+Thm? ccm_acc_facts(Ccam m, Thm? st, List<Thm> eqs, List<string> what) {
+    Thm? out = none;
+    for (int i = what.len() - 1; i >= 0; i -= 1) {
+        string w = what[i];
+        int sp = -1;
+        for (int j = 0; j < w.len(); j += 1) {
+            if (sp < 0 && w.slice(j, j + 1) == " ") { sp = j; }
+        }
+        Thm? f = none;
+        if (sp < 0) {
+            f = ap_term_opt(const_named(m.ctx, w), st);
+        } else {
+            f = ap_thm(ap_term_opt(const_named(m.ctx, w.slice(0, sp)), st), ccm(m, w.slice(sp + 1, w.len())));
+        }
+        f = ccm_rhs(eqs, f);
+        if (i == what.len() - 1) { out = f; } else { out = conj(f, out); }
+    }
+    return out;
+}
+
+List<string> ccm_strs(string semis) {
+    List<string> out = new List<string>();
+    int start = 0;
+    for (int i = 0; i <= semis.len(); i += 1) {
+        if (i == semis.len() || semis.slice(i, i + 1) == ";") {
+            out.push(semis.slice(start, i));
+            start = i + 1;
+        }
+    }
+    return out;
+}
+
+// What a step that writes a bool to register d leaves: running, the next pc, one more step, d
+// initialised and holding the value, every other register's bool view and every int as before.
+Thm? ccm_bool_facts(Ccam m, Thm? st, HolTerm h0) {
+    HolContext ctx = m.ctx;
+    List<Thm> eqs = ccm_join(thms(hol_assume(h0), m.updb_same, none, none), ccm_join(m.rw, m.acc));
+    Thm? first = ccm_acc_facts(m, st, eqs, ccm_strs("CSTAT;CPC;CSTEPS;CINI d;CBV d"));
+    HolTerm ne = ccm(m, "~(j = d)");
+    Thm? ob = mp(int_inst("q", ccm_terms(m, "d"), spec_all(m.updb_other)), hol_assume(ne));
+    Thm? others = gen(ccm(m, "j"), disch(ne, ccm_acc_facts(m, st, ccm_join(ccm_one(ob), eqs), ccm_strs("CINI j;CBV j"))));
+    Thm? f_iv = ccm_acc_facts(m, st, eqs, ccm_strs("CIV"));
+    Thm? tail = conj(others, f_iv);
+    // first is five conjuncts: put the tail after them
+    return conj(conjunct1(first), conj(conjunct1(conjunct2(first)), conj(conjunct1(conjunct2(conjunct2(first))), conj(conjunct1(conjunct2(conjunct2(conjunct2(first)))), conj(conjunct2(conjunct2(conjunct2(conjunct2(first)))), tail)))));
+}
+
+// The remaining instructions when their checks pass.
+void ccm_more_rules(Ccam m) {
+    HolContext ctx = m.ctx;
+    string M = ccm_mp();
+    string one = ccm_su(1);
+    string two = ccm_su(2);
+    string run = "CSTAT s = 0; CSTEPS s < mx; CPC s < ni; ";
+    // lt_i and eq_i: a bool from two ints
+    for (int k = 0; k < 2; k += 1) {
+        List<HolTerm> h = ccm_terms(m, run + "code (CPC s) = K_BIN (" + ccm_su(8 + k) + ") d l r; l < nr; CINI s l; tys l = " + one + "; r < nr; CINI s r; tys r = " + one + "; d < nr; tys d = " + two);
+        Thm? th = gen_all(vars_of(ctx, M + " s d l r"), ccm_disch_all(h, ccm_bool_facts(m, ccm_step_under(m, h), h[0])));
+        if (k == 0) { m.eq_ok = th; } else { m.lt_ok = th; }
+    }
+    // not_b
+    List<HolTerm> hn = ccm_terms(m, run + "code (CPC s) = K_NOT d r; r < nr; CINI s r; tys r = " + two + "; d < nr; tys d = " + two);
+    m.not_ok = gen_all(vars_of(ctx, M + " s d r"), ccm_disch_all(hn, ccm_bool_facts(m, ccm_step_under(m, hn), hn[0])));
+    // jump and branch: only the pc and the step counter change
+    string frame = "CSTAT;CPC;CSTEPS;CINI;CIV;CBV";
+    List<HolTerm> hj = ccm_terms(m, run + "code (CPC s) = K_JUMP k");
+    List<Thm> ej = ccm_join(ccm_one(hol_assume(hj[0])), ccm_join(m.rw, m.acc));
+    m.jump_ok = gen_all(vars_of(ctx, M + " s k"), ccm_disch_all(hj, ccm_acc_facts(m, ccm_step_under(m, hj), ej, ccm_strs(frame))));
+    List<HolTerm> hb = ccm_terms(m, run + "code (CPC s) = K_BRANCH q k n; q < nr; CINI s q; tys q = " + two);
+    m.branch_ok = gen_all(vars_of(ctx, M + " s q k n"), ccm_disch_all(hb, ccm_acc_facts(m, ccm_step_under(m, hb), ej, ccm_strs(frame))));
+    // ret, ret_void and trap: the outcome, with the pc and the registers as they were
+    string halt = "CSTAT;CHW;CHB;CPC;CSTEPS;CINI;CIV;CBV";
+    List<Thm> eh = ccm_join(m.rw, m.acc);
+    List<HolTerm> hi = ccm_terms(m, run + "code (CPC s) = K_RET q; q < nr; tys q = " + one + "; CINI s q");
+    m.ret_int_ok = gen_all(vars_of(ctx, M + " s q"), ccm_disch_all(hi, ccm_acc_facts(m, ccm_step_under(m, hi), eh, ccm_strs(halt))));
+    List<HolTerm> hbo = ccm_terms(m, run + "code (CPC s) = K_RET q; q < nr; ~(tys q = " + one + "); tys q = " + two + "; CINI s q");
+    m.ret_bool_ok = gen_all(vars_of(ctx, M + " s q"), ccm_disch_all(hbo, ccm_acc_facts(m, ccm_step_under(m, hbo), eh, ccm_strs(halt))));
+    List<HolTerm> hv = ccm_terms(m, run + "code (CPC s) = K_RETV");
+    m.ret_void_ok = gen_all(vars_of(ctx, M + " s"), ccm_disch_all(hv, ccm_acc_facts(m, ccm_step_under(m, hv), eh, ccm_strs(halt))));
+    List<HolTerm> ht = ccm_terms(m, run + "code (CPC s) = K_TRAP q");
+    m.trap_ok = gen_all(vars_of(ctx, M + " s q"), ccm_disch_all(ht, ccm_acc_facts(m, ccm_step_under(m, ht), eh, ccm_strs("CSTAT;CPC;CSTEPS;CINI;CIV;CBV"))));
 }

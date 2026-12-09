@@ -38,8 +38,10 @@ Written from [CCAM.md](CCAM.md) §§2–7 and read against the reference evaluat
   `n` steps.
 
 Proved: the step rule of every instruction; a stopped machine stays stopped under `CSTEP` and
-`CRUN`; `CRUN (a + b) = CRUN b` after `CRUN a`; and, for `const_i`, `move` of an int and
-`add_i`/`sub_i`/`mul_i`, what the state is after the step, with and without overflow.
+`CRUN`; `CRUN (a + b) = CRUN b` after `CRUN a`; and what the state is after each instruction whose
+checks pass: `const_i`, `move` of an int and `add_i`/`sub_i`/`mul_i` with and without overflow
+(the rules the theorem below uses), and `lt_i`, `eq_i`, `not_b`, `jump`, `branch`, `ret` of an int
+or a bool, `ret_void` and `trap` (ready for the parts that are not proved yet).
 
 **Not modelled**, so nothing here is a claim about it: `div_i` and `rem_i` (HOL has no signed
 division yet; their opcodes stop the model with status 13, "outside this model"), `call` and every
@@ -83,8 +85,10 @@ state `s`: **if**
 
 It has no hypotheses and uses no axiom beyond the kernel's three. It is proved by tree induction
 in the kernel (`tests/run.sh`, library `ccam_lower`, which asserts the statement word for word)
-and re-derived by the independent checker (`replay_ccam_tests.cap`: 480 certificates, 2.9 million
-steps, none rejected, 5 minutes, 3 GB peak).
+and re-derived by the independent checker (`replay_ccam_tests.cap`, run by `tests/run.sh --full`:
+480 certificates, 2.9 million steps, none rejected, 5 minutes, 3 GB peak, measured at commit
+`d70efa11`; the rules for `lt_i` to `trap` were added after that measurement and are replayed by
+the same test from the next full run).
 
 What the statement does **not** say:
 
@@ -99,8 +103,8 @@ What the statement does **not** say:
 
 ## What is left of step 3, in order
 
-1. **Comparisons** (`<`, `<=`, `==` of two integer expressions, giving a CCAM bool): `lt_i`,
-   `eq_i` and `not_b` rules for the model, then a corollary of `sim` (no new induction). With it
+1. **Comparisons** (`<`, `<=`, `==` of two integer expressions, giving a CCAM bool): a corollary
+   of `sim` and the model's `lt_i`, `eq_i` and `not_b` rules (no new induction). With it
    every well-typed expression of the subset is covered, since its variables are all ints. Needs
    the relation between a `cap_sem` condition (`B2W b`, tested against 0) and a CCAM bool.
 2. **Statements**: assignment (`move` into the variable's register), sequencing, `if` and `while`
