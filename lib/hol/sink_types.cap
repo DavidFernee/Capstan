@@ -1,0 +1,551 @@
+// The sink-types claim (docs/proposals/SINK-TYPES-V0.1.md, section 5), for a core calculus.
+//
+// The proposal's rule: no operation that reaches outside the program accepts a run-time
+// `string`; each sink parameter has its own opaque type T, and a T is made only from a literal
+// or by a constructor that T's module exports. Its claim: for every sink parameter of type T,
+// the value that arrives was produced by a literal or by a constructor exported by the module
+// that defines T. This library states that for a small calculus and proves it through the
+// kernel. It is a theorem about the calculus below, not about compiler/checker.cap.
+//
+// The calculus. Strings are numbers (any countable data). A term is a binary tree whose labels
+// are num # (num # num), (tag, (k, s)):
+//     SLIT s        = LEAF (0, (0, s))            a string literal                   : string
+//     TLIT k s      = LEAF (1, (k, s))            a literal of sink type k           : sink k
+//     SVAR x        = LEAF (2, (x, 0))            a variable; a free one is an input : G x
+//     CAT e1 e2     = NODE (0, (0, 0)) e1 e2      a string computed at run time      : string
+//     ENC k e       = NODE (1, (k, 0)) e (SLIT 0) sink type k's constructor, string -> sink k
+//     SINK k e      = NODE (2, (k, 0)) e (SLIT 0) the sink whose parameter is sink k : unit
+//     LET x e1 e2   = NODE (3, (x, 0)) e1 e2      binding, and so sequencing
+// There is one sink type for each number k, each with its own literal form, constructor and
+// sink. No other term former yields a sink k: that is the opacity assumption (CAP-PRIVATE),
+// built into the syntax here and not proved of the compiler.
+//
+// Types are num # num: TERR = (0, 0) (no type), TSTR = (1, 0), TUNIT = (2, 0), TSNK k = (3, k).
+// TYOF e G is the type of e where variable x has type G x, by tree recursion; e is well typed
+// in G when ~(TYOF e G = TERR). SINK k e has a type only when e has type TSNK k.
+//
+// Values are num # (num # num) and carry how they were made: VSTR s = (0, (0, s)) a string,
+// VUNIT = (1, (0, 0)), VLIT k s = (2, (k, s)) a sink k written as a literal, VCON k s =
+// (3, (k, s)) a sink k built by its constructor. SRUN e enc cat r, by tree recursion, runs e on
+// the store r and gives (value, the sink calls made, in order); a sink call is (k, the value
+// that arrived). The run does not look at types: it hands SINK k whatever its argument
+// evaluates to, so an ill-typed program does deliver a string to a sink (sink_untyped). enc
+// (what constructor k makes of a string) and cat (how two strings join) are arbitrary
+// functions: nothing is assumed about them, and nothing is proved about them.
+//
+//     MADE k v    = (FST v = 2 \/ FST v = 3) /\ FST (SND v) = k     v is a VLIT k _ or a VCON k _
+//     VALOK t v   = FST t = 3 ==> MADE (SND t) v                    a value fit for type t
+//     ENVOK G r   = !x. VALOK (G x) (r x)                           a store fit for G
+//     SINKSOK tr  = every call (k, v) in tr has MADE k v
+//
+// Proved (the test file pins each statement):
+//     sink_sound      |- !e enc cat G r. ENVOK G r ==> ~(TYOF e G = TERR) ==>
+//                           VALOK (TYOF e G) (FST (SRUN e enc cat r)) /\ SINKSOK (SND (SRUN e enc cat r))
+//     sink_claim      |- !e enc cat G r. ENVOK G r ==> ~(TYOF e G = TERR) ==> SINKSOK (SND (SRUN e enc cat r))
+//     sink_canonical  |- !e enc cat G r k. ENVOK G r ==> TYOF e G = TSNK k ==> MADE k (FST (SRUN e enc cat r))
+//     sink_inputs     |- !e enc cat r. ~(TYOF e (\x. TSTR) = TERR) ==> SINKSOK (SND (SRUN e enc cat r))
+//     sink_closed     |- !e enc cat r. ~(TYOF e (\x. TERR) = TERR) ==> SINKSOK (SND (SRUN e enc cat r))
+//     sink_no_string  |- !k e G. TYOF e G = TSTR ==> TYOF (SINK k e) G = TERR
+//     sink_only_own   |- !k e G. ~(TYOF e G = TSNK k) ==> TYOF (SINK k e) G = TERR
+//     sink_untyped    |- !k s enc cat r. ~SINKSOK (SND (SRUN (SINK k (SLIT s)) enc cat r))
+//     made_cases      |- !k v. MADE k v = (?s. v = VLIT k s) \/ (?s. v = VCON k s)
+// sink_claim is the proposal's claim; sink_inputs is its usual reading, a program all of whose
+// free variables are strings, run on any store at all. sink_sound is proved by tree induction
+// on e; it uses no fact about how a value flows, only the type of each subterm.
+//
+// What this does not say (the proposal's section 6, and the limits of the model):
+//   - nothing about enc: a constructor can be wrong, and the guarantee is conditional on each;
+//   - nothing about compiler/checker.cap, which is not modelled: that it implements TYOF's
+//     rule for sinks, and that only T's module builds a T, are assumed;
+//   - no functions, closures, generics, aggregates, aliasing, loops or concurrency in the
+//     calculus, no text-type joins or interpolation, no `const` parameters, no Tainted;
+//   - nothing about which literal or which constructed value arrives (influence), nor about
+//     data channels, nor about a library that makes its own sink from a string.
+// Untrusted, like the other libraries.
+
+import "treerec.cap";
+import "listrec.cap";
+import "cond.cap";
+
+export struct SinkTypes {
+    TreeRec tr;
+    ListRec lr;
+    CondTheory ct;
+    HolContext ctx;
+    // the calculus
+    Thm? terr_def;
+    Thm? tstr_def;
+    Thm? tunit_def;
+    Thm? tsnk_def;
+    Thm? vstr_def;
+    Thm? vunit_def;
+    Thm? vlit_def;
+    Thm? vcon_def;
+    Thm? made_def;
+    Thm? valok_def;
+    Thm? envok_def;
+    Thm? supd_def;
+    Thm? sinksok;
+    Thm? slit_def;
+    Thm? tlit_def;
+    Thm? svar_def;
+    Thm? cat_def;
+    Thm? enc_def;
+    Thm? sink_def;
+    Thm? let_def;
+    Thm? tyof_spec;
+    Thm? srun_spec;
+    // typing and running, one equation for each term former
+    Thm? tyof_slit;
+    Thm? tyof_tlit;
+    Thm? tyof_svar;
+    Thm? tyof_cat;
+    Thm? tyof_enc;
+    Thm? tyof_sink;
+    Thm? tyof_let;
+    Thm? srun_slit;
+    Thm? srun_tlit;
+    Thm? srun_svar;
+    Thm? srun_cat;
+    Thm? srun_enc;
+    Thm? srun_sink;
+    Thm? srun_let;
+    // lemmas
+    Thm? sinksok_append;
+    Thm? envok_upd;
+    Thm? envok_inputs;
+    Thm? envok_closed;
+    Thm? valok_snk;
+    Thm? made_cases;
+    // the claim
+    Thm? sink_sound;
+    Thm? sink_claim;
+    Thm? sink_canonical;
+    Thm? sink_inputs;
+    Thm? sink_closed;
+    Thm? sink_no_string;
+    Thm? sink_only_own;
+    Thm? sink_untyped;
+    List<Thm> rw;
+}
+
+HolTerm skt(SinkTypes k, string s) { return atm(k.ctx, s); }
+
+void sink_copy_const(HolContext dst, HolContext src, string name) { ctx_add_const(dst, name, const_named(src, name)); }
+
+// name = body, added to the context; the definition theorem.
+Thm? sink_define(SinkTypes k, string name, string body) {
+    Thm? d = hol_new_definition(name, skt(k, body));
+    ctx_add_const(k.ctx, name, defined(d));
+    return d;
+}
+
+Thm? sink_inst(List<string> names, List<HolType> tys, Thm? th) {
+    if (let t = th) { return hol_inst_type(names, tys, t); }
+    return none;
+}
+
+void sink_push(List<Thm> to, Thm? th) {
+    if (let t = th) { to.push(t); }
+}
+
+// The conjuncts of a theorem, each as |- p = T, for rewriting.
+void sink_facts(List<Thm> to, Thm? th) {
+    if (let a = conjunct1(th)) {
+        sink_facts(to, a);
+        sink_facts(to, conjunct2(th));
+        return;
+    }
+    sink_push(to, eqt_intro(th));
+}
+
+bool sink_is_false(Thm? th) {
+    if (let c = concl_of(th)) {
+        if (let f = false_tm()) { return hol_tm_eq(c, f); }
+    }
+    return false;
+}
+
+// One case of the induction: |- env ==> wt ==> goal, under the case assumptions that rules
+// carries. wt is normalised with rules; if that is F the case is vacuous. Otherwise each
+// instance of an induction hypothesis (already given its store) is normalised too, its typing
+// premise discharged by the normalised wt where it has one left, and the goal rewritten to T.
+Thm? sink_case(List<Thm> rules, HolTerm env, HolTerm wt, HolTerm goal, List<Thm> insts) {
+    Thm? wn = rewrite_rule(rules, hol_assume(wt));
+    if (sink_is_false(wn)) { return disch(env, disch(wt, contr(goal, wn))); }
+    List<Thm> all = new List<Thm>();
+    for (int i = 0; i < insts.len(); i += 1) {
+        Thm? fn = rewrite_rule(rules, insts[i]);
+        if (let m = mp(fn, wn)) { fn = m; }
+        sink_facts(all, fn);
+    }
+    add_all(all, rules);
+    return disch(env, disch(wt, prove_by_rewriting(all, goal)));
+}
+
+// |- goal from |- p \/ ~p, with one proof for each side.
+Thm? sink_split(HolTerm p, Thm? when_p, Thm? when_not) { return disj_cases(spec(p, excluded_middle()), when_p, when_not); }
+
+// rest, with the rule that p does not hold: |- p' = F under ~p, where p' is p as rest leaves it
+// (the rewriter works inside out, so that is the form it will meet).
+List<Thm> sink_unless(HolTerm p, List<Thm> rest) {
+    List<Thm> out = new List<Thm>();
+    if (let np = mk_not(p)) { sink_push(out, rewrite_rule(rest, eqf(p, hol_assume(np)))); }
+    add_all(out, rest);
+    return out;
+}
+
+// rest, with the equation eq assumed and used left to right.
+List<Thm> sink_given(HolTerm eq, List<Thm> rest) {
+    List<Thm> out = thms(hol_assume(eq), none, none, none);
+    add_all(out, rest);
+    return out;
+}
+
+export SinkTypes sink_types() {
+    TreeRec tr = tree_rec();
+    ListRec lr = list_rec_from(tr.tt.lt);
+    CondTheory ct = cond_theory();
+    HolContext ctx = ctx_with_vars(tr.ctx);
+    SinkTypes k = new SinkTypes{tr: tr, lr: lr, ct: ct, ctx: ctx, terr_def: none, tstr_def: none, tunit_def: none, tsnk_def: none, vstr_def: none, vunit_def: none, vlit_def: none, vcon_def: none, made_def: none, valok_def: none, envok_def: none, supd_def: none, sinksok: none, slit_def: none, tlit_def: none, svar_def: none, cat_def: none, enc_def: none, sink_def: none, let_def: none, tyof_spec: none, srun_spec: none, tyof_slit: none, tyof_tlit: none, tyof_svar: none, tyof_cat: none, tyof_enc: none, tyof_sink: none, tyof_let: none, srun_slit: none, srun_tlit: none, srun_svar: none, srun_cat: none, srun_enc: none, srun_sink: none, srun_let: none, sinksok_append: none, envok_upd: none, envok_inputs: none, envok_closed: none, valok_snk: none, made_cases: none, sink_sound: none, sink_claim: none, sink_canonical: none, sink_inputs: none, sink_closed: none, sink_no_string: none, sink_only_own: none, sink_untyped: none, rw: new List<Thm>()};
+    sink_copy_const(ctx, ct.ctx, "COND");
+    sink_copy_const(ctx, ct.ctx, ",");
+    sink_copy_const(ctx, ct.ctx, "FST");
+    sink_copy_const(ctx, ct.ctx, "SND");
+    sink_copy_const(ctx, lr.ctx, "APPEND");
+    sink_calculus(k);
+    sink_equations(k);
+    sink_lemmas(k);
+    sink_soundness(k);
+    sink_corollaries(k);
+    return k;
+}
+
+string sk1() { return "SUC 0"; }
+string sk2() { return "SUC (SUC 0)"; }
+string sk3() { return "SUC (SUC (SUC 0))"; }
+
+// Types, values, the predicates, the term formers, TYOF and SRUN.
+void sink_calculus(SinkTypes k) {
+    HolContext ctx = k.ctx;
+    HolType num = hol_type_of(atm(ctx, "0"));
+    HolType ty = hol_type_of(atm(ctx, "(0, 0)"));
+    HolType val = hol_type_of(atm(ctx, "(0, (0, 0))"));
+    HolType ev = hol_type_of(atm(ctx, "(0, (0, (0, 0)))"));
+    HolType lty = hol_type_of(atm(k.lr.ctx, "l"));
+    HolType trace = hol_ty_subst(sink_names("A", ""), sink_tys1(ev), lty);
+    HolType tree_l = hol_type_of(atm(k.tr.tt.ctx, "tr"));
+    HolType term = hol_ty_subst(sink_names("L", ""), sink_tys1(val), tree_l);
+    HolType tenv = hol_ty_fun(num, ty);
+    HolType store = hol_ty_fun(num, val);
+    HolType fn2 = hol_ty_fun(num, hol_ty_fun(num, num));
+    tdeclare(ctx, "pk ps px py kk ss xx", num);
+    tdeclare(ctx, "pt tt", ty);
+    tdeclare(ctx, "pv pl pc vv aa cc", val);
+    tdeclare(ctx, "pg gg", ev);
+    tdeclare(ctx, "pm pn tr1 tr2", trace);
+    tdeclare(ctx, "pe pe1 pe2 ee u1 u2", term);
+    tdeclare(ctx, "pG GG", tenv);
+    tdeclare(ctx, "pr rr", store);
+    tdeclare(ctx, "penc pcat en ca", fn2);
+    tdeclare(ctx, "pb", hol_ty_bool());
+    tdeclare(ctx, "pf", hol_ty_fun(num, hol_ty_var("A")));
+    tdeclare(ctx, "pw", hol_ty_var("A"));
+    k.terr_def = sink_define(k, "TERR", "(0, 0)");
+    k.tstr_def = sink_define(k, "TSTR", "(" + sk1() + ", 0)");
+    k.tunit_def = sink_define(k, "TUNIT", "(" + sk2() + ", 0)");
+    k.tsnk_def = sink_define(k, "TSNK", "\\pk. (" + sk3() + ", pk)");
+    k.vstr_def = sink_define(k, "VSTR", "\\ps. (0, (0, ps))");
+    k.vunit_def = sink_define(k, "VUNIT", "(" + sk1() + ", (0, 0))");
+    k.vlit_def = sink_define(k, "VLIT", "\\pk ps. (" + sk2() + ", (pk, ps))");
+    k.vcon_def = sink_define(k, "VCON", "\\pk ps. (" + sk3() + ", (pk, ps))");
+    k.made_def = sink_define(k, "MADE", "\\pk pv. (FST pv = " + sk2() + " \\/ FST pv = " + sk3() + ") /\\ FST (SND pv) = pk");
+    k.valok_def = sink_define(k, "VALOK", "\\pt pv. FST pt = " + sk3() + " ==> MADE (SND pt) pv");
+    k.envok_def = sink_define(k, "ENVOK", "\\pG pr. !px. VALOK (pG px) (pr px)");
+    k.supd_def = sink_define(k, "SUPD", "\\pf px pw py. COND (py = px) pw (pf py)");
+    // SINKSOK, by list recursion at A = a sink call, B = bool
+    Thm? lrec = sink_inst(sink_names("A", "B"), sink_tys2(ev, hol_ty_bool()), k.lr.recursion);
+    k.sinksok = new_spec(ctx, "SINKSOK", rewrite_rule(new List<Thm>(), spec(atm(ctx, "\\pb pg pm. MADE (FST pg) (SND pg) /\\ pb"), spec(atm(ctx, "T"), lrec))));
+    // the term formers
+    string none_s = "(LEAF (0, (0, 0)))";
+    k.slit_def = sink_define(k, "SLIT", "\\ps. LEAF (0, (0, ps))");
+    k.tlit_def = sink_define(k, "TLIT", "\\pk ps. LEAF (" + sk1() + ", (pk, ps))");
+    k.svar_def = sink_define(k, "SVAR", "\\px. LEAF (" + sk2() + ", (px, 0))");
+    k.cat_def = sink_define(k, "CAT", "\\pe1 pe2. NODE (0, (0, 0)) pe1 pe2");
+    k.enc_def = sink_define(k, "ENC", "\\pk pe. NODE (" + sk1() + ", (pk, 0)) pe " + none_s);
+    k.sink_def = sink_define(k, "SINK", "\\pk pe. NODE (" + sk2() + ", (pk, 0)) pe " + none_s);
+    k.let_def = sink_define(k, "LET", "\\px pe1 pe2. NODE (" + sk3() + ", (px, 0)) pe1 pe2");
+    // TYOF, by tree recursion at B = type environment -> type
+    tdeclare(ctx, "q1 q2", hol_ty_fun(tenv, ty));
+    Thm? trec = sink_inst(sink_names("L", "B"), sink_tys2(val, hol_ty_fun(tenv, ty)), k.tr.recursion);
+    string tlf = "\\pl pG. COND (FST pl = 0) TSTR (COND (FST pl = " + sk1() + ") (TSNK (FST (SND pl))) (pG (FST (SND pl))))";
+    string t_cat = "COND (q1 pG = TSTR /\\ q2 pG = TSTR) TSTR TERR";
+    string t_enc = "COND (q1 pG = TSTR) (TSNK (FST (SND pc))) TERR";
+    string t_sink = "COND (q1 pG = TSNK (FST (SND pc))) TUNIT TERR";
+    string t_let = "COND (q1 pG = TERR) TERR (q2 (SUPD pG (FST (SND pc)) (q1 pG)))";
+    string tnf = "\\q1 q2 pc pe1 pe2 pG. COND (FST pc = 0) (" + t_cat + ") (COND (FST pc = " + sk1() + ") (" + t_enc + ") (COND (FST pc = " + sk2() + ") (" + t_sink + ") (" + t_let + ")))";
+    k.tyof_spec = new_spec(ctx, "TYOF", rewrite_rule(new List<Thm>(), spec(atm(ctx, tnf), spec(atm(ctx, tlf), trec))));
+    // SRUN, by tree recursion at B = enc -> cat -> store -> value # sink calls
+    HolType res = hol_type_of(atm(ctx, "(vv, tr1)"));
+    HolType runs = hol_ty_fun(fn2, hol_ty_fun(fn2, hol_ty_fun(store, res)));
+    tdeclare(ctx, "w1 w2", runs);
+    Thm? rrec = sink_inst(sink_names("L", "B"), sink_tys2(val, runs), k.tr.recursion);
+    // (NIL is given its type by the bound pm)
+    string rlf = "\\pl penc pcat pr. (\\pm. COND (FST pl = 0) (VSTR (SND (SND pl)), pm) (COND (FST pl = " + sk1() + ") (VLIT (FST (SND pl)) (SND (SND pl)), pm) (pr (FST (SND pl)), pm))) NIL";
+    string r1 = "(w1 penc pcat pr)";
+    string r2 = "(w2 penc pcat pr)";
+    string r2u = "(w2 penc pcat (SUPD pr (FST (SND pc)) (FST " + r1 + ")))";
+    string r_cat = "(VSTR (pcat (SND (SND (FST " + r1 + "))) (SND (SND (FST " + r2 + ")))), APPEND (SND " + r1 + ") (SND " + r2 + "))";
+    string r_enc = "(VCON (FST (SND pc)) (penc (FST (SND pc)) (SND (SND (FST " + r1 + ")))), SND " + r1 + ")";
+    string r_sink = "(VUNIT, APPEND (SND " + r1 + ") (CONS (FST (SND pc), FST " + r1 + ") NIL))";
+    string r_let = "(FST " + r2u + ", APPEND (SND " + r1 + ") (SND " + r2u + "))";
+    string rnf = "\\w1 w2 pc pe1 pe2 penc pcat pr. COND (FST pc = 0) " + r_cat + " (COND (FST pc = " + sk1() + ") " + r_enc + " (COND (FST pc = " + sk2() + ") " + r_sink + " " + r_let + "))";
+    k.srun_spec = new_spec(ctx, "SRUN", rewrite_rule(new List<Thm>(), spec(atm(ctx, rnf), spec(atm(ctx, rlf), rrec))));
+}
+
+List<string> sink_names(string a, string b) {
+    List<string> out = new List<string>();
+    if (a.len() > 0) { out.push(a); }
+    if (b.len() > 0) { out.push(b); }
+    return out;
+}
+
+List<HolType> sink_tys1(HolType a) {
+    List<HolType> out = new List<HolType>();
+    out.push(a);
+    return out;
+}
+
+List<HolType> sink_tys2(HolType a, HolType b) {
+    List<HolType> out = new List<HolType>();
+    out.push(a);
+    out.push(b);
+    return out;
+}
+
+// |- goal for all the named variables, by rewriting.
+Thm? sink_eq(SinkTypes k, List<Thm> rules, string vars, string goal) { return gen_all(vars_of(k.ctx, vars), prove_by_rewriting(rules, skt(k, goal))); }
+
+// The rewrite set, and one equation for each term former.
+void sink_equations(SinkTypes k) {
+    HolContext ctx = k.ctx;
+    OrderTheory ot = k.tr.tt.lt.dt.ot;
+    tdeclare(ctx, "b", hol_ty_bool());
+    List<Thm> rw = k.rw;
+    add_all(rw, thms(conjunct1(k.tyof_spec), conjunct2(k.tyof_spec), conjunct1(k.srun_spec), conjunct2(k.srun_spec)));
+    add_all(rw, thms(k.ct.pt.fst, k.ct.pt.snd, k.ct.cond_t, k.ct.cond_f));
+    add_all(rw, thms(k.ct.pt.pair_eq, ot.suc_not_0, ot.zero_not_suc, ot.suc_inj_eq));
+    add_all(rw, bool_simps(ctx));
+    add_all(rw, thms(refl_clause(), k.terr_def, k.tstr_def, k.tunit_def));
+    add_all(rw, thms(k.vunit_def, unfold_norm(k.tsnk_def, skt(k, "TSNK pk")), unfold_norm(k.vstr_def, skt(k, "VSTR ps")), unfold_norm(k.vlit_def, skt(k, "VLIT pk ps"))));
+    add_all(rw, thms(unfold_norm(k.vcon_def, skt(k, "VCON pk ps")), unfold_norm(k.made_def, skt(k, "MADE pk pv")), unfold_norm(k.valok_def, skt(k, "VALOK pt pv")), none));
+    List<HolType> evt = sink_tys1(hol_type_of(skt(k, "gg")));
+    List<string> an = sink_names("A", "");
+    add_all(rw, thms(conjunct1(k.sinksok), conjunct2(k.sinksok), sink_inst(an, evt, conjunct1(k.lr.append)), sink_inst(an, evt, conjunct2(k.lr.append))));
+    // with the term formers unfolded
+    List<Thm> fm = thms(unfold_norm(k.slit_def, skt(k, "SLIT ps")), unfold_norm(k.tlit_def, skt(k, "TLIT pk ps")), unfold_norm(k.svar_def, skt(k, "SVAR px")), unfold_norm(k.cat_def, skt(k, "CAT pe1 pe2")));
+    add_all(fm, thms(unfold_norm(k.enc_def, skt(k, "ENC pk pe")), unfold_norm(k.sink_def, skt(k, "SINK pk pe")), unfold_norm(k.let_def, skt(k, "LET px pe1 pe2")), none));
+    add_all(fm, rw);
+    string r1 = "(SRUN u1 en ca rr)";
+    string r2 = "(SRUN u2 en ca rr)";
+    string r2u = "(SRUN u2 en ca (SUPD rr xx (FST " + r1 + ")))";
+    k.tyof_slit = sink_eq(k, fm, "ss GG", "TYOF (SLIT ss) GG = TSTR");
+    k.tyof_tlit = sink_eq(k, fm, "kk ss GG", "TYOF (TLIT kk ss) GG = TSNK kk");
+    k.tyof_svar = sink_eq(k, fm, "xx GG", "TYOF (SVAR xx) GG = GG xx");
+    k.tyof_cat = sink_eq(k, fm, "u1 u2 GG", "TYOF (CAT u1 u2) GG = COND (TYOF u1 GG = TSTR /\\ TYOF u2 GG = TSTR) TSTR TERR");
+    k.tyof_enc = sink_eq(k, fm, "kk u1 GG", "TYOF (ENC kk u1) GG = COND (TYOF u1 GG = TSTR) (TSNK kk) TERR");
+    k.tyof_sink = sink_eq(k, fm, "kk u1 GG", "TYOF (SINK kk u1) GG = COND (TYOF u1 GG = TSNK kk) TUNIT TERR");
+    k.tyof_let = sink_eq(k, fm, "xx u1 u2 GG", "TYOF (LET xx u1 u2) GG = COND (TYOF u1 GG = TERR) TERR (TYOF u2 (SUPD GG xx (TYOF u1 GG)))");
+    k.srun_slit = sink_eq(k, fm, "ss en ca rr", "SRUN (SLIT ss) en ca rr = (VSTR ss, NIL)");
+    k.srun_tlit = sink_eq(k, fm, "kk ss en ca rr", "SRUN (TLIT kk ss) en ca rr = (VLIT kk ss, NIL)");
+    k.srun_svar = sink_eq(k, fm, "xx en ca rr", "SRUN (SVAR xx) en ca rr = (rr xx, NIL)");
+    k.srun_cat = sink_eq(k, fm, "u1 u2 en ca rr", "SRUN (CAT u1 u2) en ca rr = (VSTR (ca (SND (SND (FST " + r1 + "))) (SND (SND (FST " + r2 + ")))), APPEND (SND " + r1 + ") (SND " + r2 + "))");
+    k.srun_enc = sink_eq(k, fm, "kk u1 en ca rr", "SRUN (ENC kk u1) en ca rr = (VCON kk (en kk (SND (SND (FST " + r1 + ")))), SND " + r1 + ")");
+    k.srun_sink = sink_eq(k, fm, "kk u1 en ca rr", "SRUN (SINK kk u1) en ca rr = (VUNIT, APPEND (SND " + r1 + ") (CONS (kk, FST " + r1 + ") NIL))");
+    k.srun_let = sink_eq(k, fm, "xx u1 u2 en ca rr", "SRUN (LET xx u1 u2) en ca rr = (FST " + r2u + ", APPEND (SND " + r1 + ") (SND " + r2u + "))");
+    // an ill-typed program does hand a string to a sink
+    k.sink_untyped = sink_eq(k, fm, "kk ss en ca rr", "~SINKSOK (SND (SRUN (SINK kk (SLIT ss)) en ca rr))");
+    // and the checker's rule refuses it
+    HolTerm is_str = skt(k, "TYOF ee GG = TSTR");
+    k.sink_no_string = gen_all(vars_of(ctx, "kk ee GG"), disch(is_str, prove_by_rewriting(sink_given(is_str, fm), skt(k, "TYOF (SINK kk ee) GG = TERR"))));
+    HolTerm is_own = skt(k, "TYOF ee GG = TSNK kk");
+    if (let not_own = mk_not(is_own)) { k.sink_only_own = gen_all(vars_of(ctx, "kk ee GG"), disch(not_own, prove_by_rewriting(sink_unless(is_own, fm), skt(k, "TYOF (SINK kk ee) GG = TERR")))); }
+}
+
+void sink_lemmas(SinkTypes k) {
+    HolContext ctx = k.ctx;
+    tdeclare(ctx, "yy", hol_type_of(skt(k, "0")));
+    tdeclare(ctx, "b1 b2 b3", hol_ty_bool());
+    List<Thm> rw = k.rw;
+    // SINKSOK (APPEND pm pn) = SINKSOK pm /\ SINKSOK pn, by list induction on pm
+    HolType ev = hol_type_of(skt(k, "gg"));
+    tdeclare(ctx, "hh", ev);
+    HolTerm lam = skt(k, "\\pm. SINKSOK (APPEND pm tr2) = (SINKSOK pm /\\ SINKSOK tr2)");
+    Thm? lind = rewrite_rule(new List<Thm>(), spec(lam, sink_inst(sink_names("A", ""), sink_tys1(ev), k.lr.lt.induction)));
+    List<string> an = sink_names("A", "");
+    List<HolType> evt = sink_tys1(ev);
+    List<Thm> le = thms(conjunct1(k.sinksok), conjunct2(k.sinksok), sink_inst(an, evt, conjunct1(k.lr.append)), sink_inst(an, evt, conjunct2(k.lr.append)));
+    if (let assoc_t = parse_tm(ctx, "((b1 /\\ b2) /\\ b3) = (b1 /\\ (b2 /\\ b3))")) { sink_push(le, taut(assoc_t)); }
+    add_all(le, bool_simps(ctx));
+    sink_push(le, refl_clause());
+    Thm? lbase = prove_by_rewriting(le, skt(k, "SINKSOK (APPEND NIL tr2) = (SINKSOK NIL /\\ SINKSOK tr2)"));
+    HolTerm lih = skt(k, "SINKSOK (APPEND tr1 tr2) = (SINKSOK tr1 /\\ SINKSOK tr2)");
+    Thm? lstep = gen_all(vars_of(ctx, "hh tr1"), disch(lih, prove_by_rewriting(sink_given(lih, le), skt(k, "SINKSOK (APPEND (CONS hh tr1) tr2) = (SINKSOK (CONS hh tr1) /\\ SINKSOK tr2)"))));
+    k.sinksok_append = gen_all(vars_of(ctx, "tr1 tr2"), spec(skt(k, "tr1"), mp(lind, conj(lbase, lstep))));
+    sink_push(rw, k.sinksok_append);
+    // a store stays fit when a fit value is bound
+    HolTerm env = skt(k, "ENVOK GG rr");
+    HolTerm fit = skt(k, "VALOK tt vv");
+    HolTerm same = skt(k, "yy = xx");
+    List<Thm> ur = thms(unfold_norm(k.supd_def, skt(k, "SUPD pf px pw py")), k.ct.cond_t, k.ct.cond_f, refl_clause());
+    HolTerm at_y = skt(k, "VALOK (SUPD GG xx tt yy) (SUPD rr xx vv yy)");
+    List<Thm> ur_same = thms(eqt_intro(hol_assume(fit)), none, none, none);
+    add_all(ur_same, sink_given(same, ur));
+    List<Thm> ur_other = thms(eqt_intro(spec(skt(k, "yy"), unfold_thm(k.envok_def, hol_assume(env)))), none, none, none);
+    add_all(ur_other, sink_unless(same, ur));
+    Thm? each = gen(skt(k, "yy"), sink_split(same, prove_by_rewriting(ur_same, at_y), prove_by_rewriting(ur_other, at_y)));
+    Thm? upd = fold_thm(k.envok_def, skt(k, "ENVOK (SUPD GG xx tt) (SUPD rr xx vv)"), each);
+    k.envok_upd = gen_all(vars_of(ctx, "GG rr xx tt vv"), disch(env, disch(fit, upd)));
+    // every store is fit for an environment of strings, and for the empty one
+    Thm? str_y = gen(skt(k, "yy"), prove_by_rewriting(rw, skt(k, "VALOK TSTR (rr yy)")));
+    k.envok_inputs = gen(skt(k, "rr"), fold_thm(k.envok_def, skt(k, "ENVOK (\\px. TSTR) rr"), str_y));
+    Thm? err_y = gen(skt(k, "yy"), prove_by_rewriting(rw, skt(k, "VALOK TERR (rr yy)")));
+    k.envok_closed = gen(skt(k, "rr"), fold_thm(k.envok_def, skt(k, "ENVOK (\\px. TERR) rr"), err_y));
+    // canonical forms: a value fit for sink type k was made as one
+    k.valok_snk = sink_eq(k, rw, "kk vv", "VALOK (TSNK kk) vv = MADE kk vv");
+    sink_made_cases(k);
+}
+
+// One half of made_cases, for the value former named con with tag tag:
+//     FST vv = tag, FST (SND vv) = kk |- ?ps. vv = con kk ps      (the witness is SND (SND vv))
+Thm? sink_made_by(SinkTypes k, string con, Thm? con_def, string tag) {
+    HolType num = hol_type_of(skt(k, "0"));
+    HolType nn = hol_type_of(skt(k, "(0, 0)"));
+    Thm? s1 = spec(skt(k, "vv"), sink_inst(sink_names("A", "B"), sink_tys2(num, nn), k.ct.pair_surj));
+    Thm? s2 = spec(skt(k, "SND vv"), sink_inst(sink_names("A", "B"), sink_tys2(num, num), k.ct.pair_surj));
+    HolTerm is_tag = skt(k, "FST vv = " + tag);
+    HolTerm is_k = skt(k, "FST (SND vv) = kk");
+    // SND vv = (kk, SND (SND vv))
+    Thm? rest = rewrite_rule(sink_thms2(hol_assume(is_k), none), s2);
+    List<Thm> rules = thms(hol_assume(is_tag), eqt_intro(rest), k.ct.pt.pair_eq, refl_clause());
+    add_all(rules, bool_simps(k.ctx));
+    Thm? shape = trans(s1, prove_by_rewriting(rules, skt(k, "(FST vv, SND vv) = (" + tag + ", (kk, SND (SND vv)))")));
+    Thm? named = trans(shape, sym(unfold_norm(con_def, skt(k, con + " kk (SND (SND vv))"))));
+    return exists_intro(skt(k, "?ps. vv = " + con + " kk ps"), skt(k, "SND (SND vv)"), named);
+}
+
+// |- MADE kk vv = (?ps. vv = VLIT kk ps) \/ (?ps. vv = VCON kk ps)
+void sink_made_cases(SinkTypes k) {
+    HolTerm made = skt(k, "MADE kk vv");
+    HolTerm ex_lit = skt(k, "?ps. vv = VLIT kk ps");
+    HolTerm ex_con = skt(k, "?ps. vv = VCON kk ps");
+    HolTerm either = skt(k, "(?ps. vv = VLIT kk ps) \\/ (?ps. vv = VCON kk ps)");
+    // from MADE
+    Thm? m = unfold_thm(k.made_def, hol_assume(made));
+    HolTerm is_k = skt(k, "FST (SND vv) = kk");
+    Thm? as_lit = mp(disch(is_k, disj1(sink_made_by(k, "VLIT", k.vlit_def, sk2()), ex_con)), conjunct2(m));
+    Thm? as_con = mp(disch(is_k, disj2(ex_lit, sink_made_by(k, "VCON", k.vcon_def, sk3()))), conjunct2(m));
+    Thm? fwd = disj_cases(conjunct1(m), as_lit, as_con);
+    // to MADE
+    HolTerm eq_lit = skt(k, "vv = VLIT kk ss");
+    HolTerm eq_con = skt(k, "vv = VCON kk ss");
+    HolTerm sv = skt(k, "ss");
+    Thm? of_lit = choose(sv, hol_assume(ex_lit), prove_by_rewriting(sink_given(eq_lit, k.rw), made));
+    Thm? of_con = choose(sv, hol_assume(ex_con), prove_by_rewriting(sink_given(eq_con, k.rw), made));
+    Thm? bwd = disj_cases(hol_assume(either), of_lit, of_con);
+    k.made_cases = gen_all(vars_of(k.ctx, "kk vv"), deduct_antisym(bwd, fwd));
+}
+
+string sink_goal(string e, string g, string r) {
+    return "VALOK (TYOF " + e + " " + g + ") (FST (SRUN " + e + " en ca " + r + ")) /\\ SINKSOK (SND (SRUN " + e + " en ca " + r + "))";
+}
+
+string sink_wt(string e, string g) { return "~(TYOF " + e + " " + g + " = TERR)"; }
+
+List<Thm> sink_thms2(Thm? a, Thm? b) { return thms(a, b, none, none); }
+
+// sink_sound, by tree induction.
+void sink_soundness(SinkTypes k) {
+    HolContext ctx = k.ctx;
+    List<Thm> rw = k.rw;
+    HolTerm env = skt(k, "ENVOK GG rr");
+    Thm? env_th = hol_assume(env);
+    HolTerm gv = skt(k, "GG");
+    HolTerm rv = skt(k, "rr");
+    HolTerm pl = skt(k, "\\pe. !pG pr. ENVOK pG pr ==> " + sink_wt("pe", "pG") + " ==> " + sink_goal("pe", "pG", "pr"));
+    Thm? ind = rewrite_rule(new List<Thm>(), spec(pl, sink_inst(sink_names("L", ""), sink_tys1(hol_type_of(skt(k, "vv"))), k.tr.tt.induction)));
+    // a leaf: a string literal, a sink-type literal, or a variable (fit because the store is)
+    HolTerm lwt = skt(k, sink_wt("(LEAF aa)", "GG"));
+    HolTerm lgoal = skt(k, sink_goal("(LEAF aa)", "GG", "rr"));
+    HolTerm a0 = skt(k, "FST aa = 0");
+    HolTerm a1 = skt(k, "FST aa = " + sk1());
+    Thm? var_fit = spec(skt(k, "FST (SND aa)"), unfold_thm(k.envok_def, env_th));
+    Thm? l_str = sink_case(sink_given(a0, rw), env, lwt, lgoal, new List<Thm>());
+    Thm? l_lit = sink_case(sink_given(a1, sink_unless(a0, rw)), env, lwt, lgoal, new List<Thm>());
+    Thm? l_var = sink_case(sink_unless(a1, sink_unless(a0, rw)), env, lwt, lgoal, sink_thms2(var_fit, none));
+    Thm? leaf = sink_split(a0, l_str, sink_split(a1, l_lit, l_var));
+    Thm? base = gen_all(vars_of(ctx, "aa GG rr"), leaf);
+    // a node
+    HolTerm ih = skt(k, "(!pG pr. ENVOK pG pr ==> " + sink_wt("u1", "pG") + " ==> " + sink_goal("u1", "pG", "pr") + ") /\\ (!pG pr. ENVOK pG pr ==> " + sink_wt("u2", "pG") + " ==> " + sink_goal("u2", "pG", "pr") + ")");
+    Thm? ih1 = conjunct1(hol_assume(ih));
+    Thm? ih2 = conjunct2(hol_assume(ih));
+    Thm? i1 = mp(spec(rv, spec(gv, ih1)), env_th);
+    Thm? i2 = mp(spec(rv, spec(gv, ih2)), env_th);
+    HolTerm nwt = skt(k, sink_wt("(NODE cc u1 u2)", "GG"));
+    HolTerm ngoal = skt(k, sink_goal("(NODE cc u1 u2)", "GG", "rr"));
+    HolTerm c0 = skt(k, "FST cc = 0");
+    HolTerm c1 = skt(k, "FST cc = " + sk1());
+    HolTerm c2 = skt(k, "FST cc = " + sk2());
+    HolTerm s1 = skt(k, "TYOF u1 GG = TSTR");
+    HolTerm s2 = skt(k, "TYOF u2 GG = TSTR");
+    HolTerm own = skt(k, "TYOF u1 GG = TSNK (FST (SND cc))");
+    HolTerm bad = skt(k, "TYOF u1 GG = TERR");
+    List<Thm> no_ih = new List<Thm>();
+    // CAT: both strings, or no type
+    List<Thm> r_cat = sink_given(c0, rw);
+    Thm? cat_ok = sink_case(sink_given(s2, sink_given(s1, r_cat)), env, nwt, ngoal, sink_thms2(i1, i2));
+    Thm? cat = sink_split(s1, sink_split(s2, cat_ok, sink_case(sink_unless(s2, sink_given(s1, r_cat)), env, nwt, ngoal, no_ih)), sink_case(sink_unless(s1, r_cat), env, nwt, ngoal, no_ih));
+    // ENC: a string in, a constructed value out
+    List<Thm> r_enc = sink_given(c1, sink_unless(c0, rw));
+    Thm? enc = sink_split(s1, sink_case(sink_given(s1, r_enc), env, nwt, ngoal, sink_thms2(i1, none)), sink_case(sink_unless(s1, r_enc), env, nwt, ngoal, no_ih));
+    // SINK: the argument has this sink's type, so the hypothesis says how it was made
+    List<Thm> r_sink = sink_given(c2, sink_unless(c1, sink_unless(c0, rw)));
+    Thm? snk = sink_split(own, sink_case(sink_given(own, r_sink), env, nwt, ngoal, sink_thms2(i1, none)), sink_case(sink_unless(own, r_sink), env, nwt, ngoal, no_ih));
+    // LET: the body runs on a store that is still fit
+    List<Thm> r_let = sink_unless(c2, sink_unless(c1, sink_unless(c0, rw)));
+    Thm? let_ok = none;
+    if (let nb = mk_not(bad)) {
+        Thm? f1 = mp(i1, hol_assume(nb));
+        HolTerm g2 = skt(k, "SUPD GG (FST (SND cc)) (TYOF u1 GG)");
+        HolTerm r2 = skt(k, "SUPD rr (FST (SND cc)) (FST (SRUN u1 en ca rr))");
+        Thm? upd = spec(skt(k, "FST (SRUN u1 en ca rr)"), spec(skt(k, "TYOF u1 GG"), spec(skt(k, "FST (SND cc)"), spec(rv, spec(gv, k.envok_upd)))));
+        Thm? env2 = mp(mp(upd, env_th), conjunct1(f1));
+        Thm? i2u = mp(spec(r2, spec(g2, ih2)), env2);
+        let_ok = sink_case(sink_unless(bad, r_let), env, nwt, ngoal, sink_thms2(f1, i2u));
+    }
+    Thm? lt = sink_split(bad, sink_case(sink_given(bad, r_let), env, nwt, ngoal, no_ih), let_ok);
+    Thm? node = sink_split(c0, cat, sink_split(c1, enc, sink_split(c2, snk, lt)));
+    Thm? step = gen_all(vars_of(ctx, "cc u1 u2"), disch(ih, gen_all(vars_of(ctx, "GG rr"), node)));
+    Thm? all = spec(rv, spec(gv, spec(skt(k, "ee"), mp(ind, conj(base, step)))));
+    k.sink_sound = gen_all(vars_of(ctx, "ee en ca GG rr"), all);
+}
+
+// The claim and its readings.
+void sink_corollaries(SinkTypes k) {
+    HolContext ctx = k.ctx;
+    HolTerm env = skt(k, "ENVOK GG rr");
+    HolTerm wt = skt(k, sink_wt("ee", "GG"));
+    Thm? at = spec(skt(k, "rr"), spec(skt(k, "GG"), spec(skt(k, "ca"), spec(skt(k, "en"), spec(skt(k, "ee"), k.sink_sound)))));
+    Thm? both = mp(mp(at, hol_assume(env)), hol_assume(wt));
+    k.sink_claim = gen_all(vars_of(ctx, "ee en ca GG rr"), disch(env, disch(wt, conjunct2(both))));
+    // a term of sink type k evaluates to a value made as a sink k
+    HolTerm is_k = skt(k, "TYOF ee GG = TSNK kk");
+    Thm? typed = prove_by_rewriting(sink_given(is_k, k.rw), wt);
+    Thm? fit = conjunct1(mp(mp(at, hol_assume(env)), typed));
+    Thm? made = rewrite_rule(sink_thms2(hol_assume(is_k), k.valok_snk), fit);
+    k.sink_canonical = gen_all(vars_of(ctx, "ee en ca GG rr kk"), disch(env, disch(is_k, made)));
+    // a program whose free variables are all strings, on any store; and a closed program
+    Thm? claim_at = spec(skt(k, "ca"), spec(skt(k, "en"), spec(skt(k, "ee"), k.sink_claim)));
+    k.sink_inputs = gen_all(vars_of(ctx, "ee en ca rr"), mp(spec(skt(k, "rr"), spec(skt(k, "\\px. TSTR"), claim_at)), spec(skt(k, "rr"), k.envok_inputs)));
+    k.sink_closed = gen_all(vars_of(ctx, "ee en ca rr"), mp(spec(skt(k, "rr"), spec(skt(k, "\\px. TERR"), claim_at)), spec(skt(k, "rr"), k.envok_closed)));
+}
