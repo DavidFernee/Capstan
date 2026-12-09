@@ -448,6 +448,22 @@ bool arg_fixed_whole(Checker c, Node e, int depth) {
     return false;
 }
 
+// Whether the fixed text of a run() argument holds a NUL: its literals, the constants it
+// names and their joins. Text nested too deeply to read counts as holding one.
+bool arg_has_nul(Checker c, Node e, int depth) {
+    if (depth > 64) { return true; }
+    if (e.k == N_STR) { return literal_has_nul(e); }
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
+        return arg_has_nul(c, e.kids[0], depth + 1) || arg_has_nul(c, e.kids[1], depth + 1);
+    }
+    if (e.k == N_CALL && e.s == "to_text" && e.kids.len() == 1 && !c.fns.has(e.s)) { return arg_has_nul(c, e.kids[0], depth + 1); }
+    if (e.k == N_VAR && !is_const_param(c, e.s)) {
+        if (let _local = find_local(c, e.s)) { return false; }
+        if (let d = c.consts.get(e.s)) { return d.kids.len() > 0 && ty_of(d).k == TY_STR && arg_has_nul(c, d.kids[0], depth + 1); }
+    }
+    return false;
+}
+
 // An argument that carries its own value and so cannot take the next argument as one: its
 // fixed leading text is a long option with '=' ("--file=" + name, "--depth=3"). Everything
 // else may be an option waiting for a value: "-c", "--file", an Arg whose text the checker
@@ -760,6 +776,44 @@ struct CLit {
     int last;
     int prev;
     string fault;
+    bool intc;      // no fault, but the text ends just inside INT64_C( or one of its family
+}
+
+// The headers C source built as CSource may include: the C runtime's own and the system
+// headers it includes (runtime/capstan_rt.h, runtime/capstan_gc.h), which are the ones the
+// emitter's output is ever compiled with. A header outside the list could define a macro that
+// quotes or joins its arguments, which the checker would never read.
+const string C_HEADERS = "capstan_rt.h capstan_gc.h dirent.h errno.h fcntl.h limits.h netinet/in.h poll.h pthread.h setjmp.h signal.h stdbool.h stddef.h stdint.h stdio.h stdlib.h string.h sys/mman.h sys/socket.h sys/stat.h sys/syscall.h sys/un.h time.h unistd.h";
+
+bool c_header_listed(string name) {
+    if (name.len() == 0) { return false; }
+    for (int i = 0; i < name.len(); i += 1) {
+        if (name.at(i) == ' ') { return false; }
+    }
+    string hay = " " + C_HEADERS + " ";
+    string needle = " " + name + " ";
+    for (int j = 0; j + needle.len() <= hay.len(); j += 1) {
+        if (hay.slice(j, j + needle.len()) == needle) { return true; }
+    }
+    return false;
+}
+
+// What a call of the name `w` is to the fixed text of C source: 0 nothing special; 1 a macro
+// of the listed headers that quotes or joins an argument, or reads one as a type or a member
+// (assert, static_assert, offsetof, the va_ family), and asm; 2 the INTn_C family, which
+// joins a fixed suffix to its argument; 3 a name reserved for the C implementation (two
+// underscores, or an underscore and a capital), which is how the headers name their own
+// helper macros (__CONCAT, __STRING), so that the table need not know them. The runtime's own
+// headers define no macro with '#' or '##' in it. No constructor result stands inside the
+// parentheses of any of them; the one exception is a c_digits() result as the whole argument
+// of kind 2 (c_mark_intc).
+int c_macro_kind(string w) {
+    int n = w.len();
+    if (n >= 2 && w.at(0) == '_' && (w.at(1) == '_' || (w.at(1) >= 'A' && w.at(1) <= 'Z'))) { return 3; }
+    if (w == "INT8_C" || w == "INT16_C" || w == "INT32_C" || w == "INT64_C" || w == "INTMAX_C"
+        || w == "UINT8_C" || w == "UINT16_C" || w == "UINT32_C" || w == "UINT64_C" || w == "UINTMAX_C") { return 2; }
+    if (w == "assert" || w == "static_assert" || w == "offsetof" || w == "va_arg" || w == "va_start" || w == "va_end" || w == "va_copy" || w == "asm") { return 1; }
+    return 0;
 }
 
 // Reads the text kept for a literal (escape_c() form: lexer.cap) as C, from the first byte,
@@ -803,10 +857,22 @@ struct CLit {
 //     c_split_word() below refuses the joins that would write one of those words, or a word
 //     before a quote, across two literals ("__as" + "m__(", "R" + "\"x(").
 CLit c_lit(string s) {
-    CLit r = new CLit{n: 0, first: -1, last: -1, prev: -1, fault: ""};
+    CLit r = new CLit{n: 0, first: -1, last: -1, prev: -1, fault: "", intc: false};
     int n = s.len();
     int i = 0;
     bool splice = false;
+    string dir_name = "";       // the directive's name, once read
+    int inc = 0;                // #include: 1 before the header's name, 2 in it, 3 after it
+    int inc_close = 0;          // the byte that ends the name
+    string inc_name = "";
+    int cur_start = 0;          // where the identifier being read begins in s
+    int lw_start = 0;           // the last identifier read in code, and its length
+    int lw_len = 0;
+    bool lw_live = false;       // only blanks stand after it so far
+    int mk_depth = 0;           // open parentheses of a macro call that must close here
+    int mk_kind = 0;            // its kind (c_macro_kind)
+    int mk_seen = 0;            // bytes read since its '('
+
     bool block_open = false;    // the last `/*` has no `*/` after it yet, wherever it stands
     int block_star = -1;        // where that `/*` has its star, so that `/*/` does not close it
     bool line_open = false;     // the last `//` has no line break after it yet
@@ -838,6 +904,8 @@ CLit c_lit(string s) {
     string k_pragma = "_Pragma";
     while (i < n) {
         int b = s.at(i);
+        int at = i;
+        if (mk_depth > 0) { mk_seen += 1; }
         if (b == '\\' && i + 1 < n) {
             int d = s.at(i + 1);
             if (d == '\\' || d == '"' || d == '?') {
@@ -946,20 +1014,51 @@ CLit c_lit(string s) {
             // The line ends at a line break that is in no comment, however the text is read.
             if (b == 10 && !block_open && cs != 1) {
                 dir_open = false;
+                if (inc != 0 && inc != 3 && f == "") { f = "holds an #include whose header is not written <name> or \"name\"; a macro there could name any file"; }
+                inc = 0;
             } else {
                 if (b == '\\' && f == "") { f = "holds a backslash on a preprocessor directive's line, where C may read it as part of a header name"; }
                 if (dir_lt && (b == '"' || b == 39 || opened_comment) && f == "") {
                     f = "holds a quote or a comment after '<' on a preprocessor directive's line, where C may read it as part of a header name";
                 }
                 if (b == '<') { dir_lt = true; }
+                bool named = false;
                 if (dir_phase == 1 || dir_phase == 2) {
                     if (wordy && !(dir_phase == 1 && b >= '0' && b <= '9')) {
                         dir_line = (dir_phase == 1 || dir_line) && dir_len < 4 && k_line.at(dir_len) == b;
                         dir_define = (dir_phase == 1 || dir_define) && dir_len < 6 && k_define.at(dir_len) == b;
+                        if (dir_len < 16) { dir_name = dir_name + char_str(b); }
                         dir_len += 1;
                         dir_phase = 2;
                     } else if (!(blank && dir_phase == 1)) {
                         dir_phase = 3;
+                        named = true;
+                        if (dir_name == "include") { inc = 1; }
+                        if ((dir_name == "include_next" || dir_name == "import" || dir_name == "embed") && f == "") {
+                            f = "holds #" + dir_name + ", which reads a file the compiler cannot name; C source built as CSource includes only the listed headers, with #include";
+                        }
+                    }
+                }
+                // ---- #include names a listed header, written <name> or "name"
+                if (inc == 1 && !blank) {
+                    if (b == '<' || b == '"') {
+                        inc = 2;
+                        inc_close = '>';
+                        if (b == '"') { inc_close = '"'; }
+                        inc_name = "";
+                    } else if (!(named && wordy) && f == "") {
+                        f = "holds an #include whose header is not written <name> or \"name\"; a macro there could name any file";
+                    }
+                } else if (inc == 2) {
+                    if (b == inc_close) {
+                        inc = 3;
+                        if (!c_header_listed(inc_name) && f == "") {
+                            f = "includes '" + inc_name + "', which is not one of the headers C source built as CSource may include (" + C_HEADERS + "): another header could define a macro that quotes or joins its arguments, which the compiler would never read";
+                        }
+                    } else if (inc_name.len() < 40) {
+                        inc_name = inc_name + char_str(b);
+                    } else {
+                        inc_name = " ";
                     }
                 }
                 if (dir_phase == 3 && dir_define && dir_len == 6 && was == 0 && (b == '#' || (b == ':' && r.last == '%')) && f == "") {
@@ -969,6 +1068,8 @@ CLit c_lit(string s) {
         } else if (dir_starts) {
             dir_open = true;
             dir_phase = 1;
+            dir_name = "";
+            inc = 0;
             dir_len = 0;
             dir_line = false;
             dir_define = false;
@@ -977,6 +1078,8 @@ CLit c_lit(string s) {
         // ---- _Pragma( ) and asm( ): the parentheses close in this literal
         if (wordy) {
             bool first = word_len == 0;
+            if (first) { cur_start = at; }
+            lw_live = false;
             w_asm = (first || w_asm) && word_len < 3 && k_asm.at(word_len) == b;
             w_asm2 = (first || w_asm2) && word_len < 7 && k_asm2.at(word_len) == b;
             w_pragma = (first || w_pragma) && word_len < 7 && k_pragma.at(word_len) == b;
@@ -986,6 +1089,26 @@ CLit c_lit(string s) {
         } else {
             if (was == 0 && ((w_asm && word_len == 3) || (w_asm2 && (word_len == 5 || word_len == 7)) || (w_pragma && word_len == 7))) {
                 if (kw_depth == 0) { kw_wait = true; }
+            }
+            if (word_len > 0 && was == 0) {
+                lw_start = cur_start;
+                lw_len = word_len;
+                lw_live = true;
+            }
+            if (was == 0 && cs == 0) {
+                if (mk_depth > 0) {
+                    if (b == '(') { mk_depth += 1; }
+                    if (b == ')') { mk_depth -= 1; }
+                } else if (b == '(' && lw_live) {
+                    mk_kind = c_macro_kind(s.slice(lw_start, lw_start + lw_len));
+                    if (mk_kind != 0) {
+                        mk_depth = 1;
+                        mk_seen = 0;
+                    }
+                }
+                if (!blank) { lw_live = false; }
+            } else {
+                lw_live = false;
             }
             word_len = 0;
             w_asm = false;
@@ -1024,6 +1147,14 @@ CLit c_lit(string s) {
         r.fault = "holds _Pragma or asm with parentheses that do not close in the same literal, so the C source joined after it could stand inside them (a string there steers the compiler or is assembler text); write it whole in one literal";
         return r;
     }
+    if (mk_depth > 0) {
+        if (mk_kind == 2 && mk_depth == 1 && (mk_seen == 0 || (mk_seen == 1 && r.last == '-'))) {
+            r.intc = true;
+        } else {
+            r.fault = "holds a call of a macro that quotes or joins its arguments (assert, offsetof, va_arg, INT64_C and the like) or of a name reserved for the C implementation, with parentheses that do not close in the same literal, so a constructor result could stand inside them; write the call whole in one literal. Only \"INT64_C(\" + c_digits(n) + \")\" and its family take a result";
+        }
+        return r;
+    }
     if (r.last == '/') { r.fault = "ends with '/', which would begin a comment with a '*' or a '/' at the start of what follows; write a space or a line break after it"; }
     return r;
 }
@@ -1041,6 +1172,10 @@ bool c_fixed_fault(Checker c, Node e, Node at, int depth) {
     }
     if (e.k == N_STR) {
         CLit l = c_lit(e.s);
+        if (l.intc && e.s3 != "intc") {
+            error_at(c.ctx, at, "CWE-116", "this fixed text ends inside INT64_C( or one of its family, which joins a suffix to its argument; the argument is one c_digits() result and the parenthesis closes in the same expression: \"INT64_C(\" + c_digits(n) + \")\"");
+            return true;
+        }
         if (l.fault == "") { return false; }
         error_at(c.ctx, at, "CWE-116", "this fixed text " + l.fault + "; C source built as CSource may not hold it");
         return true;
@@ -1145,11 +1280,52 @@ bool c_split_word(Checker c, Node l, Node r, Node at) {
     if (b.len() > 0 && b.at(0) == '^') { b = b.slice(1, b.len()); }
     if (b.len() == 0) { return false; }
     string w = a + b;
-    if (w == "asm" || w == "__asm" || w == "__asm__" || w == "_Pragma") {
+    if (w == "asm" || w == "__asm" || w == "__asm__" || w == "_Pragma" || c_macro_kind(w) != 0) {
         error_at(c.ctx, at, "CWE-116", "these pieces of fixed text spell '" + w + "' between them; its parentheses must close in the literal that holds it, so write the word and what it takes in one literal");
         return true;
     }
     return false;
+}
+
+// The operands of the join `e`, left to right, through `+` and the to_text() of an
+// interpolation. Every `+` passed is marked, so that the join is read once, from its top.
+void c_leaves(Checker c, Node e, List<Node> out, int depth) {
+    if (depth > 4000) { return; }
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
+        e.s3 = "j";
+        c_leaves(c, e.kids[0], out, depth + 1);
+        c_leaves(c, e.kids[1], out, depth + 1);
+        return;
+    }
+    if (e.k == N_CALL && e.s == "to_text" && e.kids.len() == 1 && !c.fns.has(e.s)) {
+        c_leaves(c, e.kids[0], out, depth + 1);
+        return;
+    }
+    out.push(e);
+}
+
+// The one place a constructor result stands inside a macro that joins tokens: a literal that
+// ends "INT64_C(" or "INT64_C(-" (any of the family), then a c_digits() call, then a literal
+// that begins ")", all in one join. Digits joined to the fixed suffix the macro adds are one
+// integer constant, and nothing else is inside the parentheses. The literal is marked here,
+// before the join's operands are checked, and c_fixed_fault() refuses an unmarked one; a
+// constant is not marked, because its literal is shared by every use.
+void c_mark_intc(Checker c, Node e) {
+    if (e.s3 == "j") { return; }
+    List<Node> leaves = new List<Node>();
+    c_leaves(c, e, leaves, 0);
+    for (int i = 0; i + 2 < leaves.len(); i += 1) {
+        Node l = leaves[i];
+        if (l.k != N_STR || l.s.len() < 2) { continue; }
+        int last = l.s.at(l.s.len() - 1);
+        if (last != '(' && last != '-') { continue; }
+        Node d = leaves[i + 1];
+        Node close = leaves[i + 2];
+        if (d.k == N_CALL && d.s == "c_digits" && !c.fns.has("c_digits") && close.k == N_STR && close.s.len() > 0 && close.s.at(0) == ')') {
+            CLit read = c_lit(l.s);
+            if (read.intc) { l.s3 = "intc"; }
+        }
+    }
 }
 
 // The value of the global constant that `e` names, when that value is constant text.
@@ -1490,7 +1666,10 @@ Type check_expr(Checker c, Node e) {
         }
         return typed(e, mk_type(TY_INT));
     }
-    if (k == N_BIN) { return typed(e, check_binary(c, e)); }
+    if (k == N_BIN) {
+        if (e.s == "+") { c_mark_intc(c, e); }
+        return typed(e, check_binary(c, e));
+    }
     if (k == N_GETF && is_enum_ref(c, e.kids[0])) { return typed(e, check_enum_value(c, e, 1)); }
     if (k == N_METHOD && is_enum_ref(c, e.kids[0])) { return typed(e, check_enum_value(c, e, 1)); }
     if (k == N_GETF) {
@@ -3266,8 +3445,16 @@ string c_prefix_fault(string p, bool numbered) {
         // an underscore with a capital are reserved everywhere and begin every keyword that
         // ends in a digit, such as _Decimal32). No keyword of C or C++ is a name of this shape
         // followed by digits (tests/unit/csource_tokens.py derives that from the keyword sets).
-        string shape = "of a numbered name must be a letter, or an underscore and a lowercase letter, followed by letters, digits or underscores";
+        string shape = "of a numbered name must be a letter, or an underscore and a lowercase letter, followed by letters, digits or underscores, with an underscore in it";
         if (n < 1) { return shape; }
+        // An underscore somewhere: i386, R3000, mc68000, unix and linux are names some targets
+        // predefine, and none of those has one. No prefix of a name does without it either
+        // (the other kind ends with one), so no c_ident() result is such a name.
+        bool under = false;
+        for (int u = 0; u < n; u += 1) {
+            if (p.at(u) == '_') { under = true; }
+        }
+        if (!under) { return shape; }
         for (int j = 0; j < n; j += 1) {
             int cj = p.at(j);
             bool low = cj >= 'a' && cj <= 'z';
@@ -3295,6 +3482,11 @@ string c_prefix_fault(string p, bool numbered) {
     // atomic_noexcept. tests/unit/csource_tokens.py derives the list from the keyword sets.
     if (p == "static_" || p == "thread_" || p == "typeof_" || p == "and_" || p == "not_" || p == "or_" || p == "xor_" || p == "co_" || p == "const_" || p == "contract_" || p == "dynamic_" || p == "reinterpret_" || p == "char8_" || p == "char16_" || p == "char32_" || p == "wchar_" || p == "atomic_") {
         return "'" + p + "' begins a C or C++ keyword (such as static_assert or and_eq); choose another";
+    }
+    // And every prefix that begins a macro of the listed headers which quotes or joins its
+    // arguments (c_macro_kind): no c_ident() result is the name of one.
+    if (p == "INT8_" || p == "INT16_" || p == "INT32_" || p == "INT64_" || p == "INTMAX_" || p == "UINT8_" || p == "UINT16_" || p == "UINT32_" || p == "UINT64_" || p == "UINTMAX_" || p == "va_") {
+        return "'" + p + "' begins a macro of the C headers that joins or reads its arguments (INT64_C, va_arg); choose another";
     }
     return "";
 }
@@ -4332,6 +4524,10 @@ Type check_call(Checker c, Node e) {
             Type argt = ty_of(arg);
             if (arg.k == N_STR && arg.s == "--" && !options_ended) {
                 if (ends_options(c, e, j)) { options_ended = true; } else { dashes_unsure = true; }
+            }
+            if (arg_has_nul(c, arg, 0)) {
+                // The program reads an argument up to the NUL: not the text that was checked.
+                error_at(c.ctx, arg, "CWE-158", "run() argument must not contain NUL");
             }
             if (launcher && !is_literal_str(arg)) {
                 error_at(c.ctx, arg, "CWE-78", "'" + e.kids[0].s + "' runs its arguments as code or as another program; every argument to it must be a string literal. Call the program you need directly");

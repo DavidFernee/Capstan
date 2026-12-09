@@ -242,3 +242,48 @@ The measurements are in section 6.
   end with a word are five. The saving is the `#line` directives no longer built in the
   passes whose text is discarded, eleven of the twelve passes of a self-compilation. The
   checks read each literal of a C join once or twice and are not measurable.
+
+## 7. After review: fixed text is read as C (rounds 4 to 6, December 2026)
+
+The rule of section 2 keeps two tokens apart. Three rounds of independent review showed that
+fixed text can undo it without joining any two tokens, by changing what C reads the next piece
+as. The rule that answers all of them is one sentence: **every literal of fixed text is read
+as C from its first byte, in code, and must end in code**. A constructor result is one whole
+token, so if no literal ends anywhere else, every literal begins in code, and the reading is
+exact. `c_lit()` in `compiler/checker.cap` is that reader; `docs/SPEC.md` (the `CSource` row)
+states each rule with its diagnostic. In the order they were found:
+
+- **Depth.** Fixed text nested more deeply than the checker reads was accepted unread. Every
+  limit in the sink rules now fails closed.
+- **Control bytes.** Only a tab and a line feed stand in fixed text. GCC passes over a NUL
+  between a backslash and the line break, and GCC and Clang splice a line at a backslash before
+  a lone carriage return, which is therefore not a separator either.
+- **Comments.** A comment exists only whole inside one literal, and fixed text never ends with
+  `/`. `l + "/" + r` with `"*" + p` after it had written `v_a/*v_p; check(1); /* done */`.
+- **String and character literals.** A literal exists only whole inside one piece and closes
+  on its line: `"puts(\"hello " + c_string(t) + " \");"` let the input close the string and
+  write code after it. Raw strings are refused, and a quote after a word that is no prefix.
+- **Directives.** A directive exists only whole, with its line break, inside one literal, so no
+  constructor result stands on a directive's line; `#line` alone may be continued. `#include`
+  names a header on a list kept in the checker (the runtime's headers and the system headers
+  they include), so that no macro exists which the checker cannot know of. A macro defined in
+  fixed text may not hold `#` or `##`.
+- **Macros that quote or join.** No constructor result stands inside the parentheses of
+  `assert`, `offsetof`, the `va_` family, `asm`, `_Pragma` or any name reserved for the C
+  implementation. The one exception is the `INTn_C` family with exactly one `c_digits()` result
+  as its argument, which is how `c_int()` writes a constant: digits joined to the macro's
+  fixed suffix are one integer constant.
+- **Words across two literals.** Two pieces of fixed text join freely, so a join may not write
+  `asm`, `_Pragma`, a tabled macro's name, a reserved name or a word before a quote across two
+  literals.
+- **Names.** Every `c_ident()` result has an underscore in it (a numbered prefix must hold
+  one), so none is `i386`, `unix` or another name a target predefines; no prefix begins a
+  tabled macro's name. The emitter's member `a<n>` of a policy's saved arguments is `a_<n>`.
+
+What it cost the emitter: the three lines it wrote as a directive or a comment without their
+line break are whole literals now, and `a<n>` is `a_<n>`. Apart from that member's name the
+generated C of the corpus is byte for byte what it was.
+
+What it refuses that C accepts is listed in the SPEC row. Section 4 above still holds for what
+is not promised, with one item fewer: the macros of included headers are no longer outside
+the rule, because the headers are listed.

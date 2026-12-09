@@ -450,7 +450,7 @@ CSource gen_authorize(Gen g, Node e) {
     CSource pa = fresh(g);
     parts.push(c_ident("CapPolArgs_", e.s) + " *" + pa + " = (" + c_ident("CapPolArgs_", e.s) + " *)cap_alloc(sizeof(" + c_ident("CapPolArgs_", e.s) + ")); ");
     for (int k = 0; k < names.len(); k += 1) {
-        parts.push(pa + "->" + c_ident("a", int_to_str(k)) + " = " + names[k] + "; ");
+        parts.push(pa + "->" + c_ident("a_", int_to_str(k)) + " = " + names[k] + "; ");
     }
     parts.push(gt + "->recheck = " + c_ident("cap_recheck_", e.s) + "; " + gt + "->args = " + pa + "; ");
     parts.push("} " + gt + "; })");
@@ -1116,7 +1116,7 @@ void gen_grant_checks(Gen g, Node f) {
                     }
                     emit(g, "cap_grant_check(" + c_ident("u_", cn(f.kids[0].s)) + ", " + c_digits(id) + ", " + c_digits(slot) + ", (void *)" + c_ident("u_", cn(f.kids[i].s)) + ", " + loc(f) + ");");
                 } else {
-                    CSource saved = "((" + c_ident("CapPolArgs_", f.s2) + " *)" + c_ident("u_", cn(f.kids[0].s)) + "->args)->" + c_ident("a", int_to_str(policy_index));
+                    CSource saved = "((" + c_ident("CapPolArgs_", f.s2) + " *)" + c_ident("u_", cn(f.kids[0].s)) + "->args)->" + c_ident("a_", int_to_str(policy_index));
                     CSource equal = grant_value_equal(g, pt, c_ident("u_", cn(f.kids[i].s)), saved);
                     emit(g, "if (!" + equal + ") cap_panic(\"grant used with a different policy argument value\", \"CWE-639\", " + loc(f) + ");");
                 }
@@ -1219,8 +1219,8 @@ List<CChunk> generate_pass(Checker c, List<Node> decls, bool test_mode, Rg r) {
             List<CSource> fields = new List<CSource>();
             List<CSource> uses = new List<CSource>();
             for (int a8 = 0; a8 < d8.n; a8 += 1) {
-                fields.push(ctype(ty_of(d8.kids[a8])) + " " + c_ident("a", int_to_str(a8)) + ";");
-                uses.push("x->" + c_ident("a", int_to_str(a8)));
+                fields.push(ctype(ty_of(d8.kids[a8])) + " " + c_ident("a_", int_to_str(a8)) + ";");
+                uses.push("x->" + c_ident("a_", int_to_str(a8)));
             }
             if (d8.n == 0) { fields.push("char _empty;"); }
             emit(g, "typedef struct { " + join(fields, " ") + " } " + c_ident("CapPolArgs_", d8.s) + ";");
