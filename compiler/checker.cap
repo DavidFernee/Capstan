@@ -4933,6 +4933,20 @@ void collect_names(Node n, Map<int> used, Map<int> declared, int depth) {
     for (int i = 0; i < n.kids.len(); i += 1) { collect_names(n.kids[i], used, declared, depth + 1); }
 }
 
+// The first node under root that declares name, as collect_names() finds declarations.
+Node? declaring_node(Node root, string name) {
+    List<Node> pending = new List<Node>();
+    pending.push(root);
+    while (pending.len() > 0) {
+        Node n = pending[pending.len() - 1];
+        pending.pop();
+        if ((n.k == N_DECL || n.k == N_PARAM) && n.s == name) { return n; }
+        if (n.k == N_IF && n.n == 1 && n.s2 == name) { return n; }
+        for (int i = n.kids.len() - 1; i >= 0; i -= 1) { pending.push(n.kids[i]); }
+    }
+    return none;
+}
+
 bool assigns_capture(Node n, Map<Type> caps, Mono m) {
     if (n.k == N_ASSIGN && n.kids.len() > 0 && n.kids[0].k == N_VAR && caps.has(n.kids[0].s)) {
         error_at(m.ctx, n.kids[0], "CAP-CLOSURE", "'" + n.kids[0].s + "' is captured by value; a closure cannot assign to it");
@@ -4987,6 +5001,18 @@ Type? mono_closure(Mono m, MonoEnv env, Node e, Type? expected) {
         declared.set(e.kids[q].s, 1);
     }
     collect_names(body, used, declared, 0);
+    // Nor may a variable declared in the closure's body, or in a closure nested in it: such a
+    // name was taken to be the closure's own, so the enclosing variable silently stopped being
+    // captured for the whole body, uses before the declaration included.
+    List<string> own = declared.keys();
+    for (int w = 0; w < own.len(); w += 1) {
+        if (let _enclosing = env_lookup(env, own[w])) {
+            Node where = e;
+            if (let dn = declaring_node(body, own[w])) { where = dn; }
+            error_at(m.ctx, where, "CAP-SHADOW", "'" + own[w] + "' is already declared in an enclosing scope; shadowing is not allowed");
+            return none;
+        }
+    }
     List<string> cap_names = new List<string>();
     List<Type> cap_types = new List<Type>();
     Map<Type> caps = new Map<Type>();

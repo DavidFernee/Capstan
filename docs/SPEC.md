@@ -353,6 +353,10 @@ As in V0.5-DESIGN.md section 7:
   the reference for structs and collections (the object stays shared). Assigning to a captured
   variable inside the closure is an error. A closure cannot capture a `Grant` (CWE-613) or a
   linear value (CWE-772); captured `Tainted` and `Secret` values keep their types.
+- Names in a closure follow the rule of every other scope: neither a closure's parameter nor a
+  variable declared in its body (by a statement, `if (let ...)`, a `for` loop or a `match`
+  case, in the closure or in a closure nested in it) may reuse the name of a variable that is
+  in scope where the closure is written (`error[CAP-SHADOW]`).
 - A function value is called through a local variable or parameter, `f(x)`; there is no
   conversion from named functions or anything else, and function values cannot be compared
   (`==` and `!=` are `error[CAP-CLOSURE]`). **A function value can only be called.** A closure

@@ -55,3 +55,7 @@
   parameters); `- >` with a space as an arrow; empty type arguments (`P<>`, `g<>(x)`, `new
   P<>{...}`); an empty payload (`enum E { A() }`), `E.A()` for a variant without values and
   `case A()`; and `new List<int>?()`, which the compiler accepted with the type `List<int>?`.
+- **A variable declared in a closure's body may not shadow an enclosing variable**
+  (`error[CAP-SHADOW]`), like a closure's parameter and like every other nested scope, nested
+  closures included. `int x = 1; fn() -> int f = || -> int { int x = 2; return x; };` compiled,
+  with two variables called `x` in one function.
