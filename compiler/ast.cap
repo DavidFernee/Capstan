@@ -211,7 +211,9 @@ LogText? source_excerpt_at(Ctx c, Diag d, List<int> starts, int base, int count)
     while (end < src.len() && end - start < 200 && src.at(end) != '\n') { end += 1; }
     // The line is quoted as written, backslashes included; only bytes that could drive a terminal
     // are shown as \xHH.
-    LogText out = "    ";
+    // (The empty slice starts the text as a join: the candidate native backend, which must
+    // admit this function as written, does not yet take a bare literal as LogText.)
+    LogText out = "    " + escape_log(src.slice(start, start));
     int run = start;
     for (int i = start; i < end; i += 1) {
         int ch = src.at(i);
@@ -222,9 +224,9 @@ LogText? source_excerpt_at(Ctx c, Diag d, List<int> starts, int base, int count)
     }
     out = out + escape_log(src.slice(run, end));
     if (d.col > 0 && d.col <= end - start + 1) {
-        LogText pad = "";
-        for (int k = 1; k < d.col; k += 1) { pad = pad + " "; }
-        out = out + "\n    " + pad + "^";
+        List<string> pad = new List<string>();
+        for (int k = 1; k < d.col; k += 1) { pad.push(" "); }
+        out = out + "\n    " + join(pad, "") + "^";
     }
     return out;
 }
@@ -235,7 +237,7 @@ LogText? source_excerpt_at(Ctx c, Diag d, List<int> starts, int base, int count)
 // It takes Tainted because it reads the text byte by byte and slices it, which only the
 // untrusted type may do; the result is encoded either way.
 LogText display_text(Tainted s) {
-    LogText out = "";
+    LogText out = "" + escape_log(s.slice(0, 0));
     int run = 0;
     for (int i = 0; i < s.len(); i += 1) {
         if (s.at(i) == 92) {
