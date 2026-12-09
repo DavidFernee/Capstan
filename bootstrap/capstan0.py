@@ -813,7 +813,7 @@ BUILTINS = {
     "escape_csv", "validate_path", "validate_name", "path_join", "path_text", "validate_range", "to_text",
     "wrapping_add", "wrapping_sub", "wrapping_mul", "wrapping_shl", "read_bytes", "flush", "escape_json", "taint_char",
     "destroy", "html_lit", "url", "host_stdout", "stdout_write",
-    "host_directory", "host_start_directory", "host_temp_directory", "host_arg_directory", "host_arg_parent", "arg_name", "host_close", "dir_sub", "dir_read", "dir_write", "dir_create", "dir_make", "dir_remove", "dir_list", "dir_error",
+    "host_directory", "host_start_directory", "host_temp_directory", "host_arg_directory", "host_arg_parent", "arg_name", "host_close", "dir_sub", "dir_read", "dir_write", "dir_create", "dir_make", "dir_remove", "dir_write_html", "dir_write_log", "dir_write_csv", "dir_list", "dir_error",
 }
 
 PRELUDE = r'''
@@ -1272,6 +1272,9 @@ def b_dir_write(d, rel, data):
         d.err = 0
         return 0
     finally: os.close(pdir)
+def b_dir_write_html(d, rel, data): return b_dir_write(d, rel, data)
+def b_dir_write_log(d, rel, data): return b_dir_write(d, rel, data)
+def b_dir_write_csv(d, rel, data): return b_dir_write(d, rel, data)
 def b_dir_create(d, rel, data):
     if _dir_live(d): return _dir_fail(d, _HE_INVALID_CAPABILITY)
     if not d.rights & 4: return _dir_fail(d, _HE_FS_DENIED)

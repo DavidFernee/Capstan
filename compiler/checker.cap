@@ -2444,7 +2444,7 @@ List<string> builtin_names() {
     b.push("host_stdout"); b.push("stdout_write");
     b.push("host_directory"); b.push("host_start_directory"); b.push("host_temp_directory"); b.push("host_arg_directory");
     b.push("host_arg_parent"); b.push("arg_name"); b.push("dir_sub"); b.push("dir_read"); b.push("dir_write"); b.push("dir_create");
-    b.push("dir_make"); b.push("dir_remove"); b.push("dir_list"); b.push("dir_error");
+    b.push("dir_make"); b.push("dir_remove"); b.push("dir_write_html"); b.push("dir_write_log"); b.push("dir_write_csv"); b.push("dir_list"); b.push("dir_error");
     b.push("net_deadline_after"); b.push("net_deadline_left_ms");
     b.push("host_tcp"); b.push("host_tcp4"); b.push("tcp_connect"); b.push("tcp_send"); b.push("tcp_receive"); b.push("net_status");
     b.push("host_udp"); b.push("host_udp4"); b.push("udp_open"); b.push("udp_send"); b.push("udp_receive");
@@ -2737,13 +2737,34 @@ Type check_call(Checker c, Node e) {
         if (f == "dir_list") { return mk_wrap(TY_OPT, mk_wrap(TY_LIST, mk_type(TY_TAINT))); }
         return mk_wrap(TY_OPT, mk_type(TY_TAINT));
     }
-    if (f == "dir_write" || f == "dir_create") {
+    // The file sinks (S2 of SINK-TYPES-V0.1): the program says the format, and the data must be
+    // text of that format. dir_write and dir_create take trusted string only; dir_write_html
+    // takes Html (a typed fragment only as a whole document), dir_write_log LogText and
+    // dir_write_csv CsvText: the rules of write_file and its typed variants.
+    if (f == "dir_write" || f == "dir_create" || f == "dir_write_html" || f == "dir_write_log" || f == "dir_write_csv") {
         want_args(c, e, 0, 3, f);
         if (n == 3) {
             expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), f + "() directory");
             expect_path(c, e.kids[1], f + "() relative path");
-            // Like write_file: trusted text only (CWE-20/CWE-116).
-            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_STR), f + "() data");
+            Type wt = ty_of(e.kids[2]);
+            Type expected = mk_type(TY_STR);
+            if (f == "dir_write_html") {
+                expected = mk_type(TY_HTML);
+                if (wt.k == TY_HTML && wt.name != "") { expected = mk_named(TY_HTML, "Document"); }
+            }
+            if (f == "dir_write_log") { expected = mk_type(TY_LOG); }
+            if (f == "dir_write_csv") { expected = mk_type(TY_CSV); }
+            if (mentions_deep(e.kids[2], 2)) {
+                error_at(c.ctx, e.kids[2], "CWE-256", "passwords must never be written out; store hash_password() of it instead");
+            } else if ((f == "dir_write" || f == "dir_create") && is_contextual_text(wt)) {
+                error_at(c.ctx, e.kids[2], "CWE-116", "context-encoded " + type_str(wt) + " cannot pass through format-agnostic " + f + "(); use the matching typed sink (dir_write_html, dir_write_log, dir_write_csv)");
+            } else if (wt.k == TY_TAINT) {
+                error_at(c.ctx, e.kids[2], "CWE-20", "untrusted input written to a file unchanged; use escape_csv() with dir_write_csv(), escape_html() with dir_write_html(), or the matching context escaper");
+            } else if (wt.k == TY_SECRET) {
+                error_at(c.ctx, e.kids[2], "CWE-532", "a Secret cannot be written by " + f + "()");
+            } else {
+                expect_type(c, e.kids[2], wt, expected, f + "() data");
+            }
         }
         return mk_type(TY_INT);
     }
@@ -3531,7 +3552,7 @@ void check_stmt(Checker c, Node s) {
         if (ex.k == N_CALL && (ex.s == "write_file" || ex.s == "write_html_file" || ex.s == "write_log_file" || ex.s == "write_csv_file")) {
             warn_at(c.ctx, s, "CWE-252", "result of " + ex.s + "() is ignored; check whether the write succeeded");
         }
-        if (ex.k == N_CALL && (ex.s == "dir_write" || ex.s == "dir_create" || ex.s == "dir_make" || ex.s == "dir_remove")) {
+        if (ex.k == N_CALL && (ex.s == "dir_write" || ex.s == "dir_write_html" || ex.s == "dir_write_log" || ex.s == "dir_write_csv" || ex.s == "dir_create" || ex.s == "dir_make" || ex.s == "dir_remove")) {
             warn_at(c.ctx, s, "CWE-252", "result of " + ex.s + "() is ignored; a negative result means nothing was changed");
         }
         if (ex.k == N_CALL && ex.s == "stdout_write") {
