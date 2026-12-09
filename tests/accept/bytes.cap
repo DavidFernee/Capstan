@@ -2,8 +2,8 @@
 // Bytes is an immutable packed sequence of bytes that is not text, and ByteBuffer is the
 // growable one that freeze() turns into Bytes (sink types, decision S2, section 3.1). Every
 // result here is shown as numbers: nothing converts Bytes to text.
-const string MAGIC = "\x89PNG";
-const Bytes HEADER = bytes("CAP" + "\x00\x01");
+const string MAGIC = "\0PNG";
+const Bytes HEADER = bytes("CAP" + "\0\n");
 struct Packet { Bytes body; int kind; }
 struct Box<T> { T v; }
 enum Result<T, E> { Ok(T value), Err(E error) }
@@ -36,17 +36,17 @@ Result<Bytes, string> prefix(List<int> values) {
 }
 
 int main() {
-    // from fixed text: every byte value a literal can spell, NUL and 255 included
+    // from fixed text: the bytes of the literal as written, NUL and bytes above 127 included
     Bytes magic = bytes(MAGIC);
     println(show(magic));
     println(show(bytes("")));
     println(show(HEADER));
-    println(show(bytes("\x00\xff\x7f\x80")));
+    println(show(bytes("\0\t\\\"é")));
     // from any text: a string computed at run time, untrusted input, encoded text
     string word = "a";
     for (int i = 0; i < 2; i += 1) { word = word + "b"; }
     println(show(bytes_of_text(word)));
-    println(show(bytes_of_text(taint("in\xffput"))));
+    println(show(bytes_of_text(taint("in\0put"))));
     println(show(bytes_of_text(escape_html("<b>"))));
     // from numbers: all 256 values, and none when one is out of range
     List<int> all = new List<int>();
