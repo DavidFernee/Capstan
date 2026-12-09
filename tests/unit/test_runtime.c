@@ -457,6 +457,14 @@ static void test_gc_allocator_arithmetic(void) {
     CHECK(expect_runtime_panic(trigger_negative_heap_limit));
     CHECK(expect_runtime_panic(trigger_signed_heap_limit));
     CHECK(expect_runtime_panic(trigger_plus_heap_limit));
+    /* The slot index by multiplication equals the index by division, for every offset. */
+    for (int c = 0; c < CAP_NCLASS; c++) {
+        uint32_t d = cap_class_size[c], m = cap_gc_inverse(d);
+        int same = 1;
+        for (uint32_t x = 0; x < CAP_PAGE_SIZE; x++)
+            if ((uint32_t)(((uint64_t)x * m) >> 32) != x / d) same = 0;
+        CHECK(same);
+    }
     CHECK(cap_gc_parse_heap_limit("128K") == ((size_t)128 << 10));
     CHECK(cap_gc_parse_heap_limit("0") == 0);
     CHECK(cap_gc_effective_heap_limit(cap_gc_parse_heap_limit("0")) == CAP_MAX_LEN);
