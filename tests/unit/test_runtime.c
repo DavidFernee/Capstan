@@ -457,6 +457,12 @@ static void test_gc_allocator_arithmetic(void) {
     CHECK(expect_runtime_panic(trigger_negative_heap_limit));
     CHECK(expect_runtime_panic(trigger_signed_heap_limit));
     CHECK(expect_runtime_panic(trigger_plus_heap_limit));
+    /* The size-class table gives, for every small size, the class a search finds. */
+    for (size_t n = 1; n <= cap_class_size[CAP_NCLASS - 1]; n++) {
+        int searched = 0;
+        while (cap_class_size[searched] < n) searched++;
+        CHECK(cap_class_of[(n + 15) >> 4] == searched);
+    }
     /* The slot index by multiplication equals the index by division, for every offset. */
     for (int c = 0; c < CAP_NCLASS; c++) {
         uint32_t d = cap_class_size[c], m = cap_gc_inverse(d);

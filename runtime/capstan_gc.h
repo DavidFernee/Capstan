@@ -113,6 +113,18 @@ static size_t cap_gc_saturating_add(size_t a, size_t b) {
 static const uint32_t cap_class_size[CAP_NCLASS] =
     {16, 32, 48, 64, 96, 128, 192, 256, 384, 512, 768, 1024, 1536, 2048};
 
+/* The size class for n bytes (1 <= n <= 2048), by (n + 15) / 16: the first class of at
+   least n bytes, as a search of cap_class_size finds it (tests/unit checks every n). */
+static const uint8_t cap_class_of[129] = {
+    0, 0, 1, 2, 3, 4, 4, 5, 5, 6, 6, 6, 6, 7, 7, 7, 7,
+    8, 8, 8, 8, 8, 8, 8, 8, 9, 9, 9, 9, 9, 9, 9, 9,
+    10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10,
+    11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11,
+    12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12,
+    12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12,
+    13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13,
+    13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13};
+
 /* For a slot size d of at most 2048 bytes: m with (x * m) >> 32 == x / d for every offset x
    in a page. m = ceil(2^32 / d) is exact while x * d < 2^32, and here x < 2^16 and
    d <= 2^11 (tests/unit checks every offset of every class). */
@@ -142,6 +154,7 @@ static struct {
     CapPage **pages; size_t npages, cappages;
     CapPage **ptab; size_t ptab_cap;          /* hash table keyed by page number */
     void *freelist[CAP_KINDS][CAP_NCLASS];
+    CapPage *recent[CAP_KINDS][CAP_NCLASS];   /* the page the last slot of this kind and class came from */
     size_t max_heap;
     CapLarge *large; size_t nlarge, caplarge;
     void ***roots; size_t nroots, caproots;
@@ -804,6 +817,13 @@ CAP_NO_SANITIZE static void cap_gc_collect(void) {
         while (cap_class_size[cls] != pg->objsize) cls++;
         int any = 0;
         void *head = cap_gc.freelist[pg->atomic][cls];
+        if (pg->atomic != 2 && !memchr(pg->mark, 0, pg->nobj)) {
+            /* Every slot is marked, so every slot is allocated and live (a mark is only
+               ever set on an allocated slot): nothing to free and nothing to thread. */
+            memset(pg->mark, 0, pg->nobj);
+            live = cap_gc_checked_add(live, (size_t)pg->nobj * pg->objsize);
+            continue;
+        }
         if (pg->atomic == 2) pg->free_count = 0;
         for (uint32_t j = pg->nobj; j-- > 0;) {
             if (pg->mark[j]) {
@@ -944,8 +964,7 @@ static void *cap_gc_alloc(size_t n, int atomic) {
         cap_gc_range((uintptr_t)p, (uintptr_t)p + n);
         return p;
     }
-    int cls = 0;
-    while (cap_class_size[cls] < n) cls++;
+    int cls = cap_class_of[(n + 15) >> 4];
     if (cap_gc.nspare > cap_gc.capspare ||
         (cap_gc.nspare > 0 && !cap_gc.spare))
         cap_panic("spare-page storage invariant violated", "CWE-682", 0);
@@ -981,7 +1000,13 @@ static void *cap_gc_alloc(size_t n, int atomic) {
     }
     void **slot = (void **)cap_gc.freelist[atomic][cls];
     cap_gc.freelist[atomic][cls] = *slot;
-    CapPage *pg = cap_gc_page_of((uintptr_t)slot);
+    /* The slot's page: a sweep threads a page's slots one after another, so it is nearly
+       always the page the last slot came from; otherwise it is looked up as before. */
+    CapPage *pg = cap_gc.recent[atomic][cls];
+    if (!pg || ((uintptr_t)slot & ~(CAP_PAGE_SIZE - 1)) != (uintptr_t)pg->base) {
+        pg = cap_gc_page_of((uintptr_t)slot);
+        cap_gc.recent[atomic][cls] = pg;
+    }
     pg->alloc[((uintptr_t)slot - (uintptr_t)pg->base) / pg->objsize] = 1;
     memset(slot, 0, cap_class_size[cls]);
     return slot;
