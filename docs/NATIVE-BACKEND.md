@@ -163,7 +163,9 @@ The native runtime is in two parts.
    `Map` is here too: keys in insertion order, an open-addressing index, and
    SipHash-1-3 under a random per-process key (getrandom), as in the C runtime, so
    chosen keys cannot be made to collide (CWE-407); it is checked against an
-   independent model that reproduces the published SipHash vectors. So are list
+   independent model that reproduces the published SipHash vectors. Each key's
+   hash is kept, and `remove` marks the entry dead in constant time (dead entries
+   are squeezed out when they are half of the map), as in the C runtime. So are list
    `insert`, `remove_at`, a stable merge sort, and `write_file`; `escape_html`,
    `escape_csv` (with the spreadsheet-formula guard, CWE-1236), `escape_json`,
    `validate_path`, `validate_range`, `taint_char`, `read_line`, `read_bytes`, and the

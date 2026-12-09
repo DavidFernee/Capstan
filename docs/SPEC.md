@@ -28,7 +28,7 @@
 | `CsvText` | CSV field/row text from `escape_csv()`; formula-leading values are neutralised and the value is accepted directly only by `write_csv_file()` |
 | `S` | a `struct` (reference type) |
 | `List<T>` | growable, bounds-checked list |
-| `Map<T>` | map from `string` keys to `T`, iterated in insertion order. Keys are hashed with SipHash-1-3 under a random per-process key, so chosen keys cannot be made to collide (CWE-407) |
+| `Map<T>` | map from `string` keys to `T`, iterated in insertion order. Keys are hashed with SipHash-1-3 under a random per-process key, so chosen keys cannot be made to collide (CWE-407). `set`, `get`, `has` and `remove` each take constant time on average whatever the size of the map (removal does not move the other entries), so a table that sessions are added to and removed from cannot be made quadratic (CWE-407); a removed key that is set again goes to the end of the order |
 | `Grant<P>` | proof that policy `P` approved a request |
 | `DisplayConnection`, `ShmAuthority`, `SharedMemory`, `MonotonicClock`, `Directory` | opaque owned host handles (Linux; see host I/O below). Issued only in `main` or a test; cannot be compared with `==`, printed, converted to `int` or constructed; a closed handle stays closed |
 | `T?` | optional: a `T` or `none` |

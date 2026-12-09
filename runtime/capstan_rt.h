@@ -524,12 +524,24 @@ static CapStr *cap_join(CapList *parts, CapStr *sep, int64_t loc) {
 /* Maps: string keys, insertion-ordered (deterministic iteration)      */
 /* ------------------------------------------------------------------ */
 
+/* Entries are kept in insertion order: entry i is keys[i], vals[i], hashes[i], for
+   i < used. Removing a key takes constant time: the entry is left where it is as a dead
+   entry (its key NULL) and its index slot becomes -1, so that probes for other keys pass
+   over it. When half the entries are dead, the live ones are moved down in order and the
+   index is rebuilt (cap_map_compact), which costs no more than the removals that led to
+   it. Removal was linear in the size of the map (a memmove and a full rehash), so
+   emptying a map key by key, as a session table does, was quadratic (CWE-407). Each key's
+   hash is computed once and kept: growing or rebuilding the index hashes nothing, and a
+   probe compares hashes before it compares strings. keys() lists the live entries, so
+   insertion order is exactly as before. */
 typedef struct CapMap {
-    int64_t len, cap;
+    int64_t len, cap;   /* live entries; capacity of the entry arrays */
     CapStr **keys;
     CapVal *vals;
-    int64_t *index;     /* open addressing: slot -> position+1, 0 = empty */
+    int64_t *index;     /* open addressing: slot -> position+1, 0 = empty, -1 = removed */
     int64_t index_cap;
+    int64_t used;       /* entries in use, live and dead: len <= used <= cap */
+    uint64_t *hashes;   /* SipHash of each entry's key */
 } CapMap;
 
 /* Map keys are hashed with SipHash-1-3 under a random key chosen once per process
@@ -721,34 +733,55 @@ static CapMap *cap_map_new(void) {
     return (CapMap *)cap_alloc(sizeof(CapMap));
 }
 
-static int64_t cap_map_find(CapMap *m, CapStr *k) {
+/* The position of k (and, through slot, where the index points to it), or -1. h is k's hash. */
+static int64_t cap_map_find_h(CapMap *m, CapStr *k, uint64_t h, int64_t *slot) {
     /* Validate the complete probe invariant before deriving an index or
        dereferencing any backing array. A corrupt index entry must not turn a
        lookup into an out-of-bounds read. */
-    if (!m || !k || m->len < 0 || m->cap < 0 || m->len > m->cap ||
-        (m->cap > 0 && (!m->keys || !m->vals)) ||
-        (m->len > 0 && (!m->keys || !m->vals)) ||
+    if (!m || !k || m->len < 0 || m->cap < 0 || m->len > m->used || m->used > m->cap ||
+        (m->cap > 0 && (!m->keys || !m->vals || !m->hashes)) ||
         m->index_cap < 0 ||
         (m->index_cap != 0 && (m->index_cap & (m->index_cap - 1)) != 0) ||
         (m->index_cap > 0 && !m->index) ||
-        (m->index_cap == 0 && m->len != 0) ||
-        (m->index_cap > 0 && m->len > m->index_cap / 2))
+        (m->index_cap == 0 && m->used != 0) ||
+        (m->index_cap > 0 && m->used > m->index_cap / 2))
         cap_panic("invalid map lookup invariants", "CWE-682", 0);
     if (m->index_cap == 0) return -1;
     uint64_t mask = (uint64_t)m->index_cap - 1;
-    uint64_t s = cap_hash_str(k) & mask;
+    uint64_t s = h & mask;
     for (int64_t probes = 0; probes < m->index_cap; probes++) {
         int64_t entry = m->index[s];
         if (entry == 0) return -1;
-        if (entry < 1 || entry > m->len)
-            cap_panic("map index entry outside live range", "CWE-125", 0);
-        int64_t pos = entry - 1;
-        if (!m->keys[pos])
-            cap_panic("null key in live map entry", "CWE-476", 0);
-        if (cap_str_eq(m->keys[pos], k)) return pos;
+        if (entry != -1) {
+            if (entry < 1 || entry > m->used)
+                cap_panic("map index entry outside live range", "CWE-125", 0);
+            int64_t pos = entry - 1;
+            if (!m->keys[pos])
+                cap_panic("null key in live map entry", "CWE-476", 0);
+            if (m->hashes[pos] == h && cap_str_eq(m->keys[pos], k)) {
+                if (slot) *slot = (int64_t)s;
+                return pos;
+            }
+        }
         s = (s + 1) & mask;
     }
     cap_panic("map index has no empty slot", "CWE-400", 0);
+}
+
+static int64_t cap_map_find(CapMap *m, CapStr *k) {
+    if (!k) cap_panic("invalid map lookup invariants", "CWE-682", 0);
+    return cap_map_find_h(m, k, cap_hash_str(k), NULL);
+}
+
+/* Point a cleared index at every live entry, from the kept hashes. */
+static void cap_map_fill_index(CapMap *m) {
+    uint64_t mask = (uint64_t)m->index_cap - 1;
+    for (int64_t pos = 0; pos < m->used; pos++) {
+        if (!m->keys[pos]) continue;
+        uint64_t s = m->hashes[pos] & mask;
+        while (m->index[s]) s = (s + 1) & mask;
+        m->index[s] = pos + 1;
+    }
 }
 
 static void cap_map_reindex(CapMap *m, int64_t newcap) {
@@ -758,60 +791,83 @@ static void cap_map_reindex(CapMap *m, int64_t newcap) {
     int64_t *new_index = (int64_t *)cap_alloc_atomic(bytes);
     m->index = new_index;
     m->index_cap = newcap;
-    uint64_t mask = (uint64_t)newcap - 1;
-    for (int64_t pos = 0; pos < m->len; pos++) {
-        uint64_t s = cap_hash_str(m->keys[pos]) & mask;
-        while (m->index[s]) s = (s + 1) & mask;
-        m->index[s] = pos + 1;
+    cap_map_fill_index(m);
+}
+
+/* Squeeze out the dead entries, keeping the live ones in order, and rebuild the index in
+   place. Allocates nothing. */
+static void cap_map_compact(CapMap *m) {
+    int64_t w = 0;
+    for (int64_t r = 0; r < m->used; r++) {
+        if (!m->keys[r]) continue;
+        if (w != r) { m->keys[w] = m->keys[r]; m->vals[w] = m->vals[r]; m->hashes[w] = m->hashes[r]; }
+        w++;
+    }
+    /* Clear the vacated traced slots. */
+    for (int64_t t = w; t < m->used; t++) { m->keys[t] = NULL; m->vals[t] = cap_vp(NULL); m->hashes[t] = 0; }
+    m->used = w;
+    if (m->index_cap > 0) {
+        memset(m->index, 0, sizeof(int64_t) * (size_t)m->index_cap);
+        cap_map_fill_index(m);
     }
 }
 
 static void cap_map_set(CapMap *m, CapStr *k, CapVal v) {
-    int64_t pos = cap_map_find(m, k);
+    if (!k) cap_panic("invalid map lookup invariants", "CWE-682", 0);
+    uint64_t h = cap_hash_str(k);
+    int64_t pos = cap_map_find_h(m, k, h, NULL);
     if (pos >= 0) { m->vals[pos] = v; return; }
-    if (CAP_UNLIKELY(m->len < 0 || m->cap < 0 || m->len > m->cap ||
+    if (CAP_UNLIKELY(m->len < 0 || m->cap < 0 || m->len > m->used || m->used > m->cap ||
                      m->index_cap < 0 ||
                      (m->index_cap != 0 && (m->index_cap & (m->index_cap - 1)) != 0)))
         cap_panic("invalid map length/capacity", "CWE-682", 0);
-    if (m->len == m->cap) {
-        if (m->len == INT64_MAX)
+    if (m->used == m->cap) {
+        if (m->used == INT64_MAX)
             cap_panic("map length exceeds allocation limit", "CWE-789", 0);
-        int64_t nc = cap_rt_growth_capacity(m->cap, m->len + 1, 8,
+        int64_t nc = cap_rt_growth_capacity(m->cap, m->used + 1, 8,
                                             sizeof(CapVal) > sizeof(CapStr *) ? sizeof(CapVal) : sizeof(CapStr *),
                                             0, 0);
         CapStr **nk = (CapStr **)cap_alloc(cap_rt_checked_bytes((size_t)nc, sizeof(CapStr *), 0, 0));
         CapVal *nv = (CapVal *)cap_alloc(cap_rt_checked_bytes((size_t)nc, sizeof(CapVal), 0, 0));
-        if (m->len) {
-            size_t key_bytes = cap_rt_checked_bytes((size_t)m->len, sizeof(CapStr *), 0, 0);
-            size_t val_bytes = cap_rt_checked_bytes((size_t)m->len, sizeof(CapVal), 0, 0);
+        uint64_t *nh = (uint64_t *)cap_alloc_atomic(cap_rt_checked_bytes((size_t)nc, sizeof(uint64_t), 0, 0));
+        if (m->used) {
+            size_t key_bytes = cap_rt_checked_bytes((size_t)m->used, sizeof(CapStr *), 0, 0);
+            size_t val_bytes = cap_rt_checked_bytes((size_t)m->used, sizeof(CapVal), 0, 0);
             memcpy(nk, m->keys, key_bytes);
             memcpy(nv, m->vals, val_bytes);
+            memcpy(nh, m->hashes, cap_rt_checked_bytes((size_t)m->used, sizeof(uint64_t), 0, 0));
         }
-        m->keys = nk; m->vals = nv; m->cap = nc;
+        m->keys = nk; m->vals = nv; m->hashes = nh; m->cap = nc;
     }
-    if (m->len == INT64_MAX)
+    if (m->used == INT64_MAX)
         cap_panic("map length exceeds allocation limit", "CWE-789", 0);
-    int64_t new_len = m->len + 1;
-    if (m->index_cap == 0 || new_len > m->index_cap / 2) {
-        if (new_len > INT64_MAX / 2)
+    int64_t new_used = m->used + 1;
+    /* The index has a slot for every entry in use, live or dead, and stays at most half
+       full, so a probe always ends at an empty slot. */
+    if (m->index_cap == 0 || new_used > m->index_cap / 2) {
+        if (new_used > INT64_MAX / 2)
             cap_panic("map index capacity overflow", "CWE-190", 0);
-        int64_t required = new_len * 2;
+        int64_t required = new_used * 2;
         int64_t newcap = cap_rt_growth_capacity(m->index_cap, required, 16,
                                                 sizeof(int64_t), 0, 0);
         /* Publish the entry before allocation: a collection during index
            growth must see the new key/value through the map's traced arrays. */
-        m->keys[m->len] = k;
-        m->vals[m->len] = v;
-        m->len = new_len;
+        m->keys[m->used] = k;
+        m->vals[m->used] = v;
+        m->hashes[m->used] = h;
+        m->used = new_used;
+        m->len++;
         cap_map_reindex(m, newcap);
     } else {
-        m->keys[m->len] = k;
-        m->vals[m->len] = v;
-        m->len = new_len;
+        m->keys[m->used] = k;
+        m->vals[m->used] = v;
+        m->hashes[m->used] = h;
+        m->used = new_used;
+        m->len++;
         uint64_t mask = (uint64_t)m->index_cap - 1;
-        uint64_t s = cap_hash_str(k) & mask;
+        uint64_t s = h & mask;
         while (m->index[s]) s = (s + 1) & mask;
-        m->index[s] = m->len;
+        m->index[s] = m->used;
     }
 }
 
@@ -834,23 +890,27 @@ static int64_t *cap_map_peek_i(CapMap *m, CapStr *k) {
     return pos < 0 ? NULL : &m->vals[pos].i;
 }
 
-/* Remove a key, keeping the remaining keys in insertion order. */
+/* Remove a key, keeping the remaining keys in insertion order. Constant time, apart
+   from the compaction that half the entries being dead brings on. */
 static bool cap_map_remove(CapMap *m, CapStr *k) {
-    int64_t pos = cap_map_find(m, k);
+    if (!k) cap_panic("invalid map lookup invariants", "CWE-682", 0);
+    int64_t slot = -1;
+    int64_t pos = cap_map_find_h(m, k, cap_hash_str(k), &slot);
     if (pos < 0) return false;
-    memmove(m->keys + pos, m->keys + pos + 1, sizeof(CapStr *) * (size_t)(m->len - pos - 1));
-    memmove(m->vals + pos, m->vals + pos + 1, sizeof(CapVal) * (size_t)(m->len - pos - 1));
+    m->index[slot] = -1;
+    /* Clear the traced slots: the key and value can be collected. */
+    m->keys[pos] = NULL;
+    m->vals[pos] = cap_vp(NULL);
+    m->hashes[pos] = 0;
     m->len--;
-    /* Clear vacated traced slots before reindexing can allocate and collect. */
-    m->keys[m->len] = NULL;
-    m->vals[m->len] = cap_vp(NULL);
-    cap_map_reindex(m, m->index_cap);
+    if ((m->used - m->len) * 2 >= m->used) cap_map_compact(m);
     return true;
 }
 
 static CapList *cap_map_keys(CapMap *m) {
     CapList *l = cap_list_new();
-    for (int64_t i = 0; i < m->len; i++) cap_list_push(l, cap_vp(m->keys[i]));
+    for (int64_t i = 0; i < m->used; i++)
+        if (m->keys[i]) cap_list_push(l, cap_vp(m->keys[i]));
     return l;
 }
 

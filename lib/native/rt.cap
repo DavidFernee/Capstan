@@ -1613,22 +1613,33 @@ void rt_sort_s(List<string> a, List<string> tmp, int lo, int n) {
 
 // ---- maps ---------------------------------------------------------------------
 //
-// CapMap: keys in insertion order, values as words, and an open-addressing index
-// (slot -> position + 1, 0 empty) at most half full. Keys are hashed with
-// SipHash-1-3 under the process's random key, so chosen keys cannot be made to
-// collide (hash flooding, CWE-407). len is the first field: m.len() reads it.
+// CapMap: entries in insertion order (key, value as a word, the key's hash) and an
+// open-addressing index (slot -> position + 1, 0 empty, -1 a removed entry's slot) at
+// most half full. Keys are hashed with SipHash-1-3 under the process's random key, so
+// chosen keys cannot be made to collide (hash flooding, CWE-407). The hash is computed
+// once per key and kept: growing the index and removing a key hash nothing, and a probe
+// compares hashes before it compares strings.
+//
+// Removing a key takes constant time (it was linear in the size of the map, so emptying
+// a map key by key, as a session table does, was quadratic: CWE-407). The entry is marked
+// dead where it stands (slots[pos] = -1) and its index slot becomes -1; when half the
+// entries are dead, the live ones are moved down in order and the index is rebuilt from
+// the kept hashes. Insertion order is unchanged by any of this: keys() lists the live
+// entries in the order they were first set. len is the first field: m.len() reads it.
 
 struct RtMap {
-    int len;
-    List<string> keys;
+    int len;                // live entries
+    List<string> keys;      // every entry, live or dead; a dead entry's key is ""
     List<int> vals;
     List<int> index;
+    List<int> hashes;       // the key's SipHash, per entry
+    List<int> slots;        // the entry's slot in the index, or -1 if it is dead
 }
 
 // refs: the values are references (the map's value type is not int or bool).
 RtMap rt_map_new(bool refs) {
     rt_map_key(0);
-    RtMap m = new RtMap{len: 0, keys: new List<string>(), vals: new List<int>(), index: new List<int>()};
+    RtMap m = new RtMap{len: 0, keys: new List<string>(), vals: new List<int>(), index: new List<int>(), hashes: new List<int>(), slots: new List<int>()};
     if (refs) { rt_list_set_refs(m.vals); }
     return m;
 }
@@ -1685,26 +1696,27 @@ int rt_siphash13(string s, int k0, int k1) {
     return v0 ^ v1 ^ v2 ^ v3;
 }
 
-int rt_map_slot(RtMap m, string k) {
-    return rt_siphash13(k, rt_map_key(0), rt_map_key(1)) & (m.index.len() - 1);
-}
+int rt_map_hash(string k) { return rt_siphash13(k, rt_map_key(0), rt_map_key(1)); }
 
-// cap_map_find: the position of k, or -1.
-int rt_map_find(RtMap m, string k) {
+// cap_map_find: the position of the key with hash h, or -1.
+int rt_map_find_h(RtMap m, string k, int h) {
     int cap = m.index.len();
     if (cap == 0) { return -1; }
-    int s = rt_map_slot(m, k);
+    int s = h & (cap - 1);
     for (int probes = 0; probes < cap; probes += 1) {
         int entry = m.index[s];
         if (entry == 0) { return -1; }
-        if (m.keys[entry - 1] == k) { return entry - 1; }
+        if (entry > 0 && m.hashes[entry - 1] == h && m.keys[entry - 1] == k) { return entry - 1; }
         s = (s + 1) & (cap - 1);
     }
     rt_panic("map index has no empty slot", "CWE-400", 0);
     return -1;
 }
 
-// Rebuild the index; reuse its storage when the capacity is unchanged.
+int rt_map_find(RtMap m, string k) { return rt_map_find_h(m, k, rt_map_hash(k)); }
+
+// Rebuild the index from the kept hashes (no key is hashed again); reuse its storage
+// when the capacity is unchanged. Dead entries get no slot.
 void rt_map_reindex(RtMap m, int newcap) {
     List<int> index = m.index;
     if (index.len() == newcap) {
@@ -1714,32 +1726,41 @@ void rt_map_reindex(RtMap m, int newcap) {
         for (int i = 0; i < newcap; i += 1) { index.push(0); }
         m.index = index;
     }
-    for (int pos = 0; pos < m.len; pos += 1) {
-        int s = rt_map_slot(m, m.keys[pos]);
-        while (index[s] != 0) { s = (s + 1) & (newcap - 1); }
-        index[s] = pos + 1;
+    for (int pos = 0; pos < m.keys.len(); pos += 1) {
+        if (m.slots[pos] >= 0) {
+            int s = m.hashes[pos] & (newcap - 1);
+            while (index[s] != 0) { s = (s + 1) & (newcap - 1); }
+            index[s] = pos + 1;
+            m.slots[pos] = s;
+        }
     }
 }
 
-// cap_map_set.
+// cap_map_set. The index holds a slot for every entry, live or dead, and stays at most
+// half full, so a probe always ends at an empty slot.
 void rt_map_set(RtMap m, string k, int v) {
-    int pos = rt_map_find(m, k);
+    int h = rt_map_hash(k);
+    int pos = rt_map_find_h(m, k, h);
     if (pos >= 0) {
         m.vals[pos] = v;
         return;
     }
     m.keys.push(k);
     m.vals.push(v);
+    m.hashes.push(h);
+    m.slots.push(0);
     m.len += 1;
-    if (m.index.len() == 0 || m.len > m.index.len() / 2) {
+    int used = m.keys.len();
+    if (m.index.len() == 0 || used > m.index.len() / 2) {
         int newcap = m.index.len();
         if (newcap == 0) { newcap = 16; }
-        while (newcap < 2 * m.len) { newcap = newcap * 2; }
+        while (newcap < 2 * used) { newcap = newcap * 2; }
         rt_map_reindex(m, newcap);
     } else {
-        int s = rt_map_slot(m, k);
+        int s = h & (m.index.len() - 1);
         while (m.index[s] != 0) { s = (s + 1) & (m.index.len() - 1); }
-        m.index[s] = m.len;
+        m.index[s] = used;
+        m.slots[used - 1] = s;
     }
 }
 
@@ -1759,40 +1780,57 @@ int? rt_map_get_i(RtMap m, string k) {
     return m.vals[pos];
 }
 
-// cap_map_remove: the remaining keys keep their insertion order. The index entry goes by
-// backward-shift deletion (linear probing needs no tombstones), so only the probe cluster
-// after it is rehashed; then positions above the removed one move down by one.
+// cap_map_remove: the remaining keys keep their insertion order. Constant time: the entry
+// is marked dead and its index slot is left as -1, so that probes for other keys pass over
+// it. When half the entries are dead they are squeezed out (rt_map_compact), which costs
+// no more than the removals that led to it.
 bool rt_map_remove(RtMap m, string k) {
     int pos = rt_map_find(m, k);
     if (pos < 0) { return false; }
-    int mask = m.index.len() - 1;
-    int s = rt_map_slot(m, k);
-    while (m.index[s] != pos + 1) { s = (s + 1) & mask; }
-    int hole = s;
-    int j = (s + 1) & mask;
-    while (m.index[j] != 0) {
-        int entry = m.index[j];
-        int home = rt_map_slot(m, m.keys[entry - 1]);
-        if (((j - home) & mask) >= ((j - hole) & mask)) {
-            m.index[hole] = entry;
-            hole = j;
-        }
-        j = (j + 1) & mask;
-    }
-    m.index[hole] = 0;
-    for (int t = 0; t <= mask; t += 1) {
-        if (m.index[t] > pos + 1) { m.index[t] = m.index[t] - 1; }
-    }
-    rt_list_remove_at(rt_as_words(m.keys), pos, 0);
-    rt_list_remove_at(m.vals, pos, 0);
+    m.index[m.slots[pos]] = -1;
+    m.slots[pos] = -1;
+    m.keys[pos] = "";
+    m.vals[pos] = 0;
+    m.hashes[pos] = 0;
     m.len -= 1;
+    if ((m.keys.len() - m.len) * 2 >= m.keys.len()) { rt_map_compact(m); }
     return true;
 }
 
-// cap_map_keys: a new list.
+// Move the live entries down over the dead ones, in order, and rebuild the index. No
+// allocation: the lists only shrink and the index keeps its storage.
+void rt_map_compact(RtMap m) {
+    int used = m.keys.len();
+    int w = 0;
+    for (int r = 0; r < used; r += 1) {
+        if (m.slots[r] >= 0) {
+            if (w != r) {
+                m.keys[w] = m.keys[r];
+                m.vals[w] = m.vals[r];
+                m.hashes[w] = m.hashes[r];
+                m.slots[w] = m.slots[r];
+            }
+            w += 1;
+        }
+    }
+    List<int> key_words = rt_as_words(m.keys);
+    for (int t = used; t > w; t -= 1) {
+        key_words[t - 1] = 0;
+        m.vals[t - 1] = 0;
+        rt_list_drop_last(key_words);
+        rt_list_drop_last(m.vals);
+        rt_list_drop_last(m.hashes);
+        rt_list_drop_last(m.slots);
+    }
+    rt_map_reindex(m, m.index.len());
+}
+
+// cap_map_keys: a new list of the live keys, in insertion order.
 List<string> rt_map_keys(RtMap m) {
     List<string> out = new List<string>();
-    for (int i = 0; i < m.len; i += 1) { out.push(m.keys[i]); }
+    for (int i = 0; i < m.keys.len(); i += 1) {
+        if (m.slots[i] >= 0) { out.push(m.keys[i]); }
+    }
     return out;
 }
 

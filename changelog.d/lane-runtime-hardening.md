@@ -7,3 +7,8 @@
   file, a program stopped by CWE-674 lost everything it had printed (an audit line, say), on both backends; other
   stops kept it. The C runtime now keeps printed text in its own buffer and writes it out with `write` alone,
   including from the stack guard's signal handler; the native runtime flushes on its stack-limit stop.
+- **`Map.remove` takes constant time** on both runtimes (CWE-407): each removal moved every later entry and
+  rebuilt or rescanned the whole index, so emptying a map key by key was quadratic (8,000 keys: 11 to 16 billion
+  instructions; now 20 to 62 million). A removed entry is marked dead and squeezed out when half the entries are
+  dead; each key's SipHash is kept, so growth and compaction hash nothing and a probe compares hashes before
+  strings. Insertion order, `keys()` and every other result are unchanged.

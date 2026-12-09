@@ -1543,6 +1543,14 @@ PYEOF
     if [[ -z "$oasfail" ]]; then ok "native: output printed before a stop is written out (stack overflow, bounds check, exit(), heap limit, return), as the C build's"
     else bad "native output before a stop" "lost, or differs from the C build, for:$oasfail"; fi
   else bad "native output before a stop" "tests/native/output_at_stop.cap did not build"; fi
+  # Map.remove takes constant time: emptying a 200,000-key map twice, key by key, finishes
+  # in seconds on both backends (each removal was linear in the map's size, CWE-407: hours).
+  if native_pair mapall "$ROOT/tests/native/map_remove_all.cap"; then
+    mrc="$(cd "$tmp" && timeout 60 ./mapall.c 2>&1; echo "status $?")"; mrn="$(cd "$tmp" && timeout 120 ./mapall.n 2>&1; echo "status $?")"
+    if [[ "$mrc" == "$mrn" && "$mrc" == 200000\ 0$'\n'400000\ *\ 0$'\n'status\ 0 ]]; then
+      ok "Map.remove: 400,000 removals from a 200,000-key map within the time limit, C and native agree (tests/native/map_remove_all.cap)"
+    else bad "Map.remove scaling" "C: $(tr '\n' ' ' <<<"$mrc") native: $(tr '\n' ' ' <<<"$mrn")"; fi
+  else bad "Map.remove scaling" "tests/native/map_remove_all.cap did not build"; fi
   # The collector's raw memory accesses are checked: confined to the checked accessors,
   # and planted collector bugs stop the program instead of corrupting memory.
   if out="$($PY "$ROOT/tests/native/checked_collector.py" "$ROOT" "$C" "$tmp/checked-collector" 2>&1)"; then
