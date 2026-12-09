@@ -126,7 +126,9 @@ def lex(src, file, budget=None, account=True):
                         elif src[e] == "}": depth -= 1
                         e += 1 if depth else 0
                     toks += [Tok("op", ",", line, file), Tok("int", "0" if in_tag else "1", line, file), Tok("op", ",", line, file)]
+                    toks.append(Tok("op", "html{", line, file))     # a hole is one expression: see primary()
                     toks += lex(src[j + 1:e], file, budget, False)[:-1]
+                    toks.append(Tok("op", "$}", line, file))
                     toks.append(Tok("op", ",", line, file))
                     j = e + 1; continue
                 if in_tag and ch == '"': in_val = not in_val
@@ -190,9 +192,11 @@ def lex(src, file, budget=None, account=True):
                         elif src[e] == "{": depth += 1
                         elif src[e] == "}": depth -= 1
                         e += 1 if depth else 0
-                    toks += [Tok("op", "+", line, file), Tok("id", "to_text", line, file), Tok("op", "(", line, file)]
+                    # The hole's tokens go between two that no source can spell, and primary()
+                    # reads exactly one expression there (compiler/lexer.cap, HOLE_OPEN).
+                    toks += [Tok("op", "+", line, file), Tok("op", "${", line, file)]
                     toks += lex(src[j + 1:e], file, budget, False)[:-1]
-                    toks.append(Tok("op", ")", line, file))
+                    toks.append(Tok("op", "$}", line, file))
                     j = e + 1; k = j; continue
                 j += 1
             if j > k:
@@ -747,6 +751,15 @@ class Parser:
             e = self.expr()
             self.eat(")")
             return e
+        if self.at("${") or self.at("html{"):
+            # A hole of an interpolated string or an HTML literal: exactly one expression.
+            interpolated = self.at("${")
+            self.p += 1
+            e = self.expr()
+            if not self.at("$}"):
+                raise SystemExit(f"{tk.file}:{tk.line}: a {{hole}} holds exactly one expression")
+            self.p += 1
+            return ("call", "to_text", [e]) if interpolated else e
         if self.at("new"):
             self.p += 1
             name = self.ident()

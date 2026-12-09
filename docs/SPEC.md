@@ -410,6 +410,10 @@ explicitly. Their meaning therefore never depends on precedence.
 - `$"Hello {name}, {count} new"` is an interpolated string: it means `"Hello " + to_text(name) + ", " + to_text(count) + " new"`,
   so every rule for `+` applies (interpolating `Tainted` yields `Tainted`, interpolating into `Html` stays `Html`, a `Secret`
   cannot be interpolated). `int` and `bool` are converted to text; `{{` and `}}` are literal braces.
+  Each hole holds exactly one expression, parsed on its own: what is written in a hole cannot
+  close, continue or add to the expression around it (`$"{1) + to_text(2}"` and `$"{a, b}"` are
+  syntax errors), and an empty hole is an error. The same holds for the holes of an `html"..."`
+  literal.
 - `+` adds `int`s or concatenates strings. If either string operand is `Tainted`, the result is `Tainted`. A contextual value (`Html`, `LogText`, `CsvText`) joined with trusted `string` or the same context preserves its context; mixed contexts and unescaped `Tainted` concatenation are rejected (CWE-116).
 - `==` and `!=` compare `int`, `bool` and strings. Structs and optionals cannot be compared.
 - `/` truncates toward zero. Division by zero stops the program (CWE-369).

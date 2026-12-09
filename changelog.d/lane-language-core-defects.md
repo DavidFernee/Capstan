@@ -10,3 +10,11 @@
   one is always allowed; the C backend used to give 0 for one read early. The C backend now
   initialises Seachest's constants first, as the native backend does: `const string H =
   hash("x");` stopped with CWE-327 on C and worked on native.
+- **A hole of an interpolated string is one expression.** The lexer used to put a hole's text
+  between parentheses of its own before parsing, so a hole could close them and continue the
+  surrounding expression: `println($"{1) + to_text(2}");` compiled and printed `12`, in the
+  compiler and in stage 0. A hole's tokens are now delimited by tokens no source can spell, and
+  the parser reads exactly one expression between them: anything left over, a second expression
+  after a comma, and an empty hole are syntax errors. HTML literals (`html"...{x}..."`) had the
+  same defect, and a second expression in one of their holes was checked and then never
+  evaluated; their holes are delimited the same way.

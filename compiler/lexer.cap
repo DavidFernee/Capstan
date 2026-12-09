@@ -353,16 +353,31 @@ void lex_html(Lexer lx) {
     add_tok(lx, T_STR, escape_c(markup), markup.len());
     for (int h = 0; h < holes_at.len(); h += 1) {
         add_tok(lx, T_OP, ",", 0);
+        lx.tok_start = holes_at[h] - 1;
+        add_tok(lx, T_OP, HOLE_HTML, 0);
         Lexer sub = new Lexer{src: lx.src, pos: holes_at[h], end: holes_end[h], line: lx.line, line_start: lx.line_start, tok_start: holes_at[h], file: lx.file, ctx: lx.ctx, budget: lx.budget, toks: lx.toks};
         lex_run(sub);
+        lx.tok_start = holes_end[h];
+        add_tok(lx, T_OP, HOLE_CLOSE, 0);
     }
     lx.tok_start = close;
     add_tok(lx, T_OP, ")", 0);
     lx.pos = close + 1;
 }
 
-// $"text {expr} text" becomes ("" + to_text(expr) + "text"), so every typing
-// and safety rule for + applies unchanged. {{ and }} are literal braces.
+// A hole of an interpolated string or of an HTML literal holds exactly one expression. Its
+// tokens are put between two tokens that no source text can spell (no operator begins with '$'
+// or is longer than two characters), and the parser reads one expression between them and
+// refuses anything left over. The hole's text used to be spliced between a "(" and a ")" of
+// the lexer's own, so a hole such as {1) + to_text(2} closed the lexer's parenthesis itself and
+// went on as part of the surrounding expression.
+export const string HOLE_OPEN = "${";      // a hole of $"...": the parser makes it to_text(expression)
+export const string HOLE_HTML = "html{";   // a hole of html"...": the expression itself
+export const string HOLE_CLOSE = "$}";
+
+// $"text {expr} text" becomes ("" + {expr} + "text") with the hole delimited as above, which the
+// parser reads as the builtin to_text(expr): every typing and safety rule for + applies
+// unchanged. {{ and }} are literal braces.
 void lex_interp(Lexer lx) {
     lx.pos += 2;
     add_tok(lx, T_OP, "(", 0);
@@ -413,12 +428,11 @@ void lex_interp(Lexer lx) {
                 return;
             }
             add_tok(lx, T_OP, "+", 0);
-            add_tok(lx, T_ID, "to_text", 0);
-            add_tok(lx, T_OP, "(", 0);
+            add_tok(lx, T_OP, HOLE_OPEN, 0);
             Lexer sub = new Lexer{src: lx.src, pos: lx.pos + 1, end: j, line: lx.line, line_start: lx.line_start, tok_start: lx.pos + 1, file: lx.file, ctx: lx.ctx, budget: lx.budget, toks: lx.toks};
             lex_run(sub);
             lx.tok_start = j;
-            add_tok(lx, T_OP, ")", 0);
+            add_tok(lx, T_OP, HOLE_CLOSE, 0);
             lx.pos = j + 1;
             part = lx.pos;
         } else if (c == '}') {
