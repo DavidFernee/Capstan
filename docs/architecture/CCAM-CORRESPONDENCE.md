@@ -255,18 +255,19 @@ is not yet in the independent replay.
 
 ## Can the hypotheses hold together? (`lib/hol/ccam_inst.cap`)
 
-A theorem whose hypotheses could never hold together would say nothing. `sim_1_plus_2`
-discharges all eleven hypotheses of `sim` for the expression `1 + 2`, its three instructions
-(`const_i r0, 1`; `const_i r1, 2`; `add_i r2, r0, r1`), three int registers, a step limit of
-three and the state with every register uninitialised: it has no hypotheses, and is `sim`'s
-conclusion at that instance.
+A theorem whose hypotheses could never hold together would say nothing. These instances discharge
+**every** hypothesis for a concrete expression, concrete code, register types and limits, from
+the state with every register uninitialised, and work the conclusion out to a statement about the
+machine's final state alone. Each has no hypotheses and is asserted word for word by its test.
 
-It is **not** yet a closed statement of the final state: it still says "if `EVAL (1 + 2) st`
-gives a value, register 2 holds it; if it stops, the machine has trapped", because that `1 + 2`
-is in range needs the signed values of the words 1 and 2 as numerals, which no library proves
-yet. And there is no such instance yet for `csim`, `ssim` (a sequence with an `if` and a loop that
-goes round twice), `fsim`, or an expression that overflows. For those theorems, that the
-hypotheses can hold together is still by reading.
+| Instance | Program and code | What is proved of the final state |
+|---|---|---|
+| `sim_1_plus_2` | `1 + 2`: `const_i r0, 1`; `const_i r1, 2`; `add_i r2, r0, r1` | after 3 steps: running, `pc = 3`, 3 steps counted, register 2 initialised and holding the word 3 |
+| `sim_overflow` | `min + min`, `min` the word 2^63 (signed value -2^63), the same instructions | after 3 steps: stopped with `integer_overflow` |
+| `csim_1_lt_2` | `1 < 2`: `const_i r0, 1`; `const_i r1, 2`; `lt_i r2, r0, r1`, register 2 a bool | after 3 steps: running, `pc = 3`, 3 steps counted, register 2 initialised and holding T |
+
+They rest on numeral lemmas proved here: `4 <= 2^63` (`four_le`), the signed value of the words
+0 to 3 (`sval_small`) and of 2^63 (`sval_min`).
 
 ## How these are checked
 

@@ -1,95 +1,309 @@
-// cap_sem related to CCAM v0.1 by proof: a concrete instance of `sim`
+// cap_sem related to CCAM v0.1 by proof: concrete instances of `sim` and `csim`
 // (docs/architecture/CCAM-CORRESPONDENCE.md).
 //
-// `sim` has eleven hypotheses. This library shows they can hold together, by discharging every
-// one of them for the expression 1 + 2 and its lowered code:
+// A theorem whose hypotheses could never hold together would say nothing. Here every hypothesis
+// of `sim` and of `csim` is discharged for a concrete expression, its concrete code, register
+// types and limits, from the state with every register uninitialised, pc 0 and no step counted
+// (no variables: nv = 0), and the conclusion is worked out to a statement about the machine's
+// final state alone:
 //
-//     0: const_i r0, 1        1: const_i r1, 2        2: add_i r2, r0, r1
+//     sim_1_plus_2     1 + 2, as  const_i r0, 1 ; const_i r1, 2 ; add_i r2, r0, r1 : after three
+//                      steps the machine is running at pc 3, has counted three steps, and register
+//                      2 is initialised and holds the word 3
+//     sim_overflow     min + min (min the word 2^63, whose signed value is -2^63), the same three
+//                      instructions: after three steps the machine has stopped with integer_overflow
+//     csim_1_lt_2      1 < 2, as  const_i r0, 1 ; const_i r1, 2 ; lt_i r2, r0, r1  with r2 a bool
+//                      register: after three steps the machine is running at pc 3 and register 2
+//                      is initialised and holds T
 //
-// in a frame of three int registers, three instructions and a step limit of three, from the
-// state with every register uninitialised, pc 0 and no step counted (no variables: nv = 0).
+// For these it proves what no library had: the signed value of the words 0 to 3 and of 2^63 as
+// numerals (`sval_small`, `sval_min`), from 4 <= 2^63 (`four_le`).
 //
-// The result (`sim_1_plus_2`) has no hypotheses. It is `sim`'s conclusion at this instance: if
-// EVAL (1 + 2) st gives a value, then after three steps the machine is running at pc 3 with three
-// steps counted and register 2 initialised and holding that value; if it stops, the machine has
-// stopped with integer_overflow. It does NOT evaluate EVAL (1 + 2) st: that 1 + 2 is in range,
-// and so that register 2 holds 3, needs the signed value of the words 1 and 2 as numerals, which
-// this library does not prove. Untrusted, like the other libraries.
+// The machinery (an evaluation rule set, and a prover for a theorem's hypotheses at closed
+// arguments) is reused by ccam_prog.cap for statements and the function.
+// Untrusted, like the other libraries.
 
-import "ccam_lower.cap";
+import "ccam_cmp.cap";
 
 export struct CcamInst {
+    CcamCmp q;
     CcamLower k;
     HolContext ctx;
+    List<Thm> ev;
+    Thm? four_le;
+    List<Thm> sval_small;
+    Thm? sval_min;
     Thm? sim_1_plus_2;
+    Thm? sim_overflow;
+    Thm? csim_1_lt_2;
 }
 
-export CcamInst ccam_inst() { return ccam_inst_from(ccam_lower()); }
+export HolTerm cit(CcamInst c, string s) { return atm(c.ctx, s); }
 
-export CcamInst ccam_inst_from(CcamLower k) {
-    HolContext ctx = k.ctx;
-    Ccam m = k.m;
-    CapSem cs = k.cs;
-    ArithTheory at = cs.sv.it.lt.nm.et.dt.ot.at;
-    CcamInst q = new CcamInst{k: k, ctx: ctx, sim_1_plus_2: none};
-    string e = "(ADDE (LIT (n2w 1)) (LIT (n2w 2)))";
-    string code = "(\\kz. COND (kz = 0) (K_CONSTI 0 (n2w 1)) (COND (kz = SUC 0) (K_CONSTI (SUC 0) (n2w 2)) (K_BIN (" + clo_su(3) + ") (" + clo_su(2) + ") 0 (SUC 0))))";
-    string tys = "(\\qz. SUC 0)";
-    string three = clo_su(3);
-    string s0 = "(CMK (\\qz. F) stz (\\qz. F) 0 0 0 (n2w 0) F)";
-    List<HolTerm> args = int_tms(ctx, code + ";" + three + ";" + tys + ";" + three + ";" + three + ";stz;0;" + e + ";0;0;" + s0);
-    Thm? inst = spec_all_list(k.sim, args);
-    // rewriting: the constructors, the lowering's definitions, the accessors, sums of numerals
-    List<Thm> rw = clo_join(thms(cs.adde_def, cs.lit_def, at.add_0, at.add_suc), k.cl);
-    add_all(rw, m.acc);
-    add_all(rw, k.ev);
-    add_all(rw, k.simps);
+// The state with every register uninitialised, at pc 0, no step counted, running.
+export string ci_s0() { return "(CMK (\\qz. F) stz (\\qz. F) 0 0 0 (n2w 0) F)"; }
+
+// |- t, for a closed t that the rules rewrite to T, to a conjunction of such, to inequalities
+// that linear arithmetic proves, or to !v. P v ==> Q v where P v is impossible or Q v rewrites
+// to T once v is known to differ from each of the registers `bools`.
+export Thm? ci_prove(CcamInst c, List<Thm> rules, List<HolTerm> bools, HolTerm t) {
+    Thm? th = rewrite_with(rules, t);
+    if (let cc = concl_of(th)) {
+        if (let r = rhs_of(cc)) { return eq_mp(sym(th), ci_solve(c, rules, bools, r)); }
+    }
+    return none;
+}
+
+bool ci_head_is(HolTerm t, HolTerm? c) {
+    if (let x = c) {
+        if (let f = hol_rator(t)) {
+            if (let g = hol_rator(f)) { return hol_tm_eq(g, x); }
+        }
+    }
+    return false;
+}
+
+Thm? ci_solve(CcamInst c, List<Thm> rules, List<HolTerm> bools, HolTerm t) {
     List<Thm> none_f = new List<Thm>();
-    Thm? cur = inst;
-    if (let c = concl_of(inst)) {
-        if (let pa = hol_rator(c)) {
-            if (let hyp = hol_rand(pa)) {
-                // the eleven hypotheses, in order
-                List<Thm> y = new List<Thm>();
-                HolTerm rest = hyp;
-                for (int i = 0; i < 11; i += 1) {
-                    HolTerm part = rest;
-                    if (i < 10) {
-                        if (let l = hol_rator(rest)) {
-                            if (let p = hol_rand(l)) { part = p; }
+    if (let tt = truth_tm()) {
+        if (hol_tm_eq(t, tt)) { return truth(); }
+    }
+    HolTerm? andc = const_named(c.ctx, "/\\");
+    if (ci_head_is(t, andc)) {
+        if (let l = hol_rand_opt(hol_rator(t))) {
+            if (let r = hol_rand(t)) { return conj(ci_solve(c, rules, bools, l), ci_solve(c, rules, bools, r)); }
+        }
+    }
+    if (let lam = hol_rand(t)) {
+        if (hol_is_abs(lam)) {
+            if (let o = hol_dest_abs(lam)) {
+                HolTerm v = o.var;
+                HolTerm body = o.body;
+                if (ci_head_is(body, imp_const())) {
+                    if (let ante = hol_rand_opt(hol_rator(body))) {
+                        if (let goal = hol_rand(body)) {
+                            List<Thm> facts = clo_l1(hol_assume(ante));
+                            // nothing satisfies the antecedent
+                            if (let ff = false_tm()) {
+                                Thm? no = ci_arith(c, facts, ff);
+                                if (let _n = no) { return gen(v, disch(ante, contr(goal, no))); }
+                            }
+                            // v is none of the bool registers
+                            List<Thm> eqs = new List<Thm>();
+                            for (int i = 0; i < bools.len(); i += 1) {
+                                if (let e = hol_mk_eq(v, bools[i])) {
+                                    if (let ne = mk_not(e)) { add_all(eqs, clo_l1(eqf_intro(ci_arith(c, facts, ne)))); }
+                                }
+                            }
+                            return gen(v, disch(ante, ci_prove(c, clo_join(eqs, rules), bools, goal)));
                         }
-                        if (let r = hol_rand(rest)) { rest = r; }
                     }
-                    Thm? th = none;
-                    if (i == 6) {
-                        // every register is declared int
-                        HolTerm hq = clo(k, "qz < 0 + LN " + e);
-                        th = gen(clo(k, "qz"), disch(hq, rw_prove(rw, clo(k, tys + " qz = SUC 0"))));
-                    } else if (i == 7) {
-                        // there are no variables
-                        HolTerm hx = clo(k, "xz < 0");
-                        Thm? f = clo_auto(k, none_f, clo_l1(hol_assume(hx)), clo(k, "F"));
-                        th = gen(clo(k, "xz"), disch(hx, contr(clo(k, "CINI " + s0 + " xz /\\ (CIV " + s0 + " xz = stz xz)"), f)));
-                    } else {
-                        th = clo_auto(k, rw, none_f, part);
-                    }
-                    if (let t = th) {
-                        if (!hol_tm_eq(hol_concl(t), part)) { println("ccam_inst: hypothesis " + int_to_str(i) + " is proved as " + hol_tm_string(hol_concl(t))); }
-                    } else {
-                        println("ccam_inst: hypothesis " + int_to_str(i) + " is not proved: " + hol_tm_string(part));
-                    }
-                    clo_push(y, th, "hypothesis " + int_to_str(i));
                 }
-                cur = mp(inst, clo_conj_all(y, 11));
+                return gen(v, ci_solve(c, rules, bools, body));
             }
         }
     }
-    // the conclusion with the sizes and registers of 1 + 2 worked out (EVAL is left as it is)
-    List<Thm> sizes = clo_join(thms(cs.adde_def, cs.lit_def, at.add_0, at.add_suc), k.cl);
-    add_all(sizes, m.acc);
-    Thm? shown = rewrite_rule(sizes, cur);
-    Thm? fold = sym(rewrite_with(thms(cs.adde_def, cs.lit_def, none, none), clo(k, e)));
-    q.sim_1_plus_2 = gen(clo(k, "stz"), rewrite_rule(clo_l1(fold), shown));
-    if (let _t = q.sim_1_plus_2) { } else { println("ccam_inst: the instance failed"); }
-    return q;
+    Thm? a = ci_arith(c, none_f, t);
+    if (let _a = a) { } else { println("ccam_inst: cannot prove " + hol_tm_string(t)); }
+    return a;
+}
+
+// |- goal from the facts by linear arithmetic, or none (no message).
+export Thm? ci_arith(CcamInst c, List<Thm> facts, HolTerm goal) {
+    HolTerm? imp = goal;
+    for (int i = facts.len() - 1; i >= 0; i -= 1) {
+        if (let cur = imp) { imp = mk_imp(hol_concl(facts[i]), cur); }
+    }
+    if (let g = imp) {
+        Thm? a = arith_prove(c.k.dp, g);
+        for (int i = 0; i < facts.len(); i += 1) { a = mp(a, th_of(facts[i])); }
+        return a;
+    }
+    return none;
+}
+
+// A theorem of the shape !args. H ==> C at the given arguments, with H proved: |- C there.
+export Thm? ci_instance(CcamInst c, Thm? th, List<HolTerm> args, List<Thm> rules, List<HolTerm> bools, string what) {
+    Thm? inst = spec_all_list(th, args);
+    if (let cc = concl_of(inst)) {
+        if (let hyp = hol_rand_opt(hol_rator(cc))) {
+            Thm? h = ci_prove(c, rules, bools, hyp);
+            Thm? out = mp(inst, h);
+            if (let _o = out) { } else { println("ccam_inst: the hypotheses of " + what + " are not discharged"); }
+            return out;
+        }
+    }
+    println("ccam_inst: " + what + " does not take these arguments");
+    return none;
+}
+
+export CcamInst ccam_inst() { return ccam_inst_from(ccam_cmp()); }
+
+export CcamInst ccam_inst_from(CcamCmp q) {
+    CcamLower k = q.k;
+    CcamInst c = new CcamInst{q: q, k: k, ctx: q.ctx, ev: new List<Thm>(), four_le: none, sval_small: new List<Thm>(), sval_min: none, sim_1_plus_2: none, sim_overflow: none, csim_1_lt_2: none};
+    ci_numerals(c);
+    ci_exprs(c);
+    return c;
+}
+
+// 4 <= 2^63, the signed values of small words and of 2^63, and the evaluation rules.
+void ci_numerals(CcamInst c) {
+    CcamLower k = c.k;
+    CapSem cs = k.cs;
+    SvalTheory sv = cs.sv;
+    IntTheory it = sv.it;
+    LemmaTheory lt = it.lt;
+    DivTheory dt = lt.nm.et.dt;
+    OrderTheory ot = dt.ot;
+    ArithTheory at = ot.at;
+    WordTheory wt = sv.ct.wc.wt;
+    HolContext ctx = c.ctx;
+    List<Thm> none_f = new List<Thm>();
+    string H = "EXP 2 63";
+    string W = "EXP 2 64";
+    List<Thm> ar = thms(at.add_0, at.add_suc, at.add_0_right, at.add_suc_right);
+    // 2^63 = 2 * (2 * 2^61), and 2^61 is not 0 (or 2^64 would be)
+    Thm? s63 = rewrite_rule(ar, rewrite_with(thms(lt.nm.bit0_def, lt.nm.bit1_def, none, none), cit(c, H)));
+    if (let c63 = concl_of(s63)) {
+        if (let r63 = rhs_of(c63)) {
+            if (let two = hol_rand_opt(hol_rator(r63))) {
+                if (let x1 = hol_rand_opt(hol_rand(r63))) {
+                    if (let x = hol_rand(x1)) {
+                        Thm? es1 = spec(x1, spec(two, lt.nm.et.exp_suc));
+                        Thm? es2 = spec(x, spec(two, lt.nm.et.exp_suc));
+                        Thm? hq = trans(trans(s63, es1), ap_term_opt(mk_comb(const_named(ctx, "*"), two), es2));
+                        HolTerm? r2 = none;
+                        if (let c2 = concl_of(es2)) { r2 = rhs_of(c2); }
+                        if (let e61 = hol_rand_opt(r2)) {
+                            if (let ez = hol_mk_eq(e61, cit(c, "0"))) {
+                                Thm? w0 = ci_arith(c, thms(hq, hol_assume(ez), sv.two64, none), cit(c, W + " = 0"));
+                                Thm? ne = not_intro(disch(ez, mp(not_elim(wt.w_nz), w0)));
+                                Thm? pos = mp(spec(e61, dt.nonzero_pos), ne);
+                                c.four_le = ci_arith(c, thms(hq, pos, none, none), cit(c, clo_su(4) + " <= " + H));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (let _f = c.four_le) { } else { println("ccam_inst: four_le failed"); }
+    List<Thm> big = thms(c.four_le, sv.two64, none, none);
+    // the words 0 to 3: not negative, so their signed value is themselves
+    List<Thm> reps = new List<Thm>();
+    for (int i = 0; i <= 3; i += 1) {
+        string n = "(" + clo_su(i) + ")";
+        Thm? rep = trans(spec(cit(c, n), wt.w2n_n2w), mp(spec(cit(c, n), wt.mod_small), ci_arith(c, big, cit(c, n + " < " + W))));
+        Thm? msb = unfold_norm(wt.msb_def, cit(c, "word_msb (n2w " + n + ")"));
+        Thm? nmsb = clo_auto(k, thms(msb, rep, none, none), big, cit(c, "~(word_msb (n2w " + n + "))"));
+        Thm? s = ccm_rhs(clo_l1(rep), mp(spec(cit(c, "n2w " + n), sv.sval_pos), nmsb));
+        clo_push(c.sval_small, s, "the signed value of " + int_to_str(i));
+        clo_push(reps, rep, "the word " + int_to_str(i));
+    }
+    // the word 2^63: negative, with signed value 2^63 - 2^64
+    string hw = "(n2w (" + H + "))";
+    Thm? reph = trans(spec(cit(c, H), wt.w2n_n2w), mp(spec(cit(c, H), wt.mod_small), ci_arith(c, big, cit(c, H + " < " + W))));
+    Thm? msbh = clo_auto(k, thms(unfold_norm(wt.msb_def, cit(c, "word_msb " + hw)), reph, none, none), none_f, cit(c, "word_msb " + hw));
+    c.sval_min = ccm_rhs(clo_l1(reph), mp(spec(cit(c, hw), sv.sval_neg), msbh));
+    if (let _m = c.sval_min) { } else { println("ccam_inst: sval_min failed"); }
+    // evaluation: cap_sem's rules, the constructors, numerals
+    add_all(c.ev, k.ev);
+    add_all(c.ev, thms(cs.lit_def, cs.var_def, cs.adde_def, cs.sube_def));
+    add_all(c.ev, thms(cs.mule_def, cs.lte_def, cs.lee_def, cs.eqe_def));
+    add_all(c.ev, thms(cs.b2w_def, eqf_intro(cs.one_ne_zero), cs.upds_same, none));
+    add_all(c.ev, ar);
+    add_all(c.ev, thms(ot.le_suc_suc, eqt_intro(spec_all(ot.le_0)), dt.lt_0, dt.lt_suc_suc));
+    add_all(c.ev, thms(eqt_intro(spec_all(dt.lt_0_suc)), rewrite_with(thms(ot.le_0_clause, ot.suc_not_0, none, none), cit(c, "SUC n <= 0")), none, none));
+    add_all(c.ev, thms(taut(cit(c, "(~T) = F")), taut(cit(c, "(~F) = T")), none, none));
+    add_all(c.ev, k.simps);
+    add_all(c.ev, c.sval_small);
+    add_all(c.ev, clo_l1(c.sval_min));
+    add_all(c.ev, thms(gen(cit(c, "ii"), gen(cit(c, "jj"), unfold_norm(it.lt_def, cit(c, "int_lt ii jj")))), it.le_int, none, none));
+    // sums of two small words: in range, and the word of the sum
+    for (int a = 0; a <= 2; a += 1) {
+        for (int b = 0; a + b <= 3 && b <= 2; b += 1) {
+            string an = "(" + clo_su(a) + ")";
+            string bn = "(" + clo_su(b) + ")";
+            HolTerm rg = cit(c, "in_range64 (int_add (INT " + an + " 0) (INT " + bn + " 0))");
+            List<Thm> rr = thms(it.add_int, sv.range_int, none, none);
+            Thm? ru = rewrite_with(rr, rg);
+            Thm? ok = none;
+            if (let rc = concl_of(ru)) {
+                if (let r = rhs_of(rc)) {
+                    if (let l1 = hol_rand_opt(hol_rator(r))) {
+                        if (let l2 = hol_rand(r)) { ok = eq_mp(sym(ru), conj(ci_arith(c, big, l1), ci_arith(c, big, l2))); }
+                    }
+                }
+            }
+            clo_push(c.ev, eqt_intro(ok), "in range");
+            // word_add (n2w a) (n2w b) = n2w (a + b)
+            string sum = "word_add (n2w " + an + ") (n2w " + bn + ")";
+            Thm? back = sym(spec(cit(c, sum), wt.n2w_w2n));
+            Thm? wa = spec(cit(c, "n2w " + bn), spec(cit(c, "n2w " + an), wt.w2n_add));
+            Thm? small = mp(spec(cit(c, an + " + " + bn), wt.mod_small), ci_arith(c, big, cit(c, an + " + " + bn + " < " + W)));
+            Thm? w1 = ccm_rhs(thms(wa, reps[a], reps[b], small), back);
+            clo_push(c.ev, ccm_rhs(ar, w1), "the word of a sum");
+        }
+    }
+    // min + min is out of range
+    string mm = "in_range64 (int_add (INT (" + H + ") (" + W + ")) (INT (" + H + ") (" + W + ")))";
+    Thm? mu = rewrite_with(thms(it.add_int, sv.range_int, none, none), cit(c, mm));
+    if (let mc = concl_of(mu)) {
+        if (let r = rhs_of(mc)) {
+            if (let l1 = hol_rand_opt(hol_rator(r))) {
+                if (let nl = mk_not(l1)) {
+                    Thm? n1 = ci_arith(c, big, nl);
+                    Thm? nboth = not_intro(disch(r, mp(not_elim(n1), conjunct1(hol_assume(r)))));
+                    clo_push(c.ev, trans(mu, eqf_intro(nboth)), "min + min out of range");
+                }
+            }
+        }
+    }
+}
+
+// The three instructions of a binary operation on two literals, and the rules for an instance.
+string ci_code3(string w1, string w2, int opcode) {
+    return "(\\kz. COND (kz = 0) (K_CONSTI 0 " + w1 + ") (COND (kz = SUC 0) (K_CONSTI (SUC 0) " + w2 + ") (K_BIN (" + clo_su(opcode) + ") (" + clo_su(2) + ") 0 (SUC 0))))";
+}
+
+export List<Thm> ci_rules(CcamInst c) {
+    List<Thm> rw = clo_join(c.ev, c.k.cl);
+    add_all(rw, c.q.defs);
+    add_all(rw, c.k.m.acc);
+    return rw;
+}
+
+void ci_exprs(CcamInst c) {
+    CcamLower k = c.k;
+    HolContext ctx = c.ctx;
+    string three = clo_su(3);
+    string one = "(n2w (SUC 0))";
+    string two = "(n2w (SUC (SUC 0)))";
+    string min = "(n2w (EXP 2 63))";
+    string ints = "(\\qz. SUC 0)";
+    List<Thm> rw = ci_rules(c);
+    List<HolTerm> nob = new List<HolTerm>();
+    // 1 + 2
+    string e = "(ADDE (LIT " + one + ") (LIT " + two + "))";
+    string front = ";" + three + ";" + ints + ";" + three + ";" + three + ";stz;0;";
+    Thm? i1 = ci_instance(c, k.sim, int_tms(ctx, ci_code3(one, two, 3) + front + e + ";0;0;" + ci_s0()), rw, nob, "sim at 1 + 2");
+    Thm? v1 = eqt_elim(rewrite_with(rw, cit(c, "FST (EVAL " + e + " stz)")));
+    c.sim_1_plus_2 = gen(cit(c, "stz"), rewrite_rule(rw, mp(conjunct1(i1), v1)));
+    if (let _t = c.sim_1_plus_2) { } else { println("ccam_inst: sim at 1 + 2 failed"); }
+    // min + min
+    string e2 = "(ADDE (LIT " + min + ") (LIT " + min + "))";
+    Thm? i2 = ci_instance(c, k.sim, int_tms(ctx, ci_code3(min, min, 3) + front + e2 + ";0;0;" + ci_s0()), rw, nob, "sim at min + min");
+    Thm? v2 = clo_not_of_eqf(rewrite_with(rw, cit(c, "FST (EVAL " + e2 + " stz)")));
+    c.sim_overflow = gen(cit(c, "stz"), rewrite_rule(rw, mp(conjunct2(i2), v2)));
+    if (let _t = c.sim_overflow) { } else { println("ccam_inst: sim at min + min failed"); }
+    // 1 < 2, the result in the bool register 2
+    string e3 = "(LTE (LIT " + one + ") (LIT " + two + "))";
+    string tys = "(\\qz. COND (qz = SUC (SUC 0)) (SUC (SUC 0)) (SUC 0))";
+    string front3 = ";" + three + ";" + tys + ";" + three + ";" + three + ";stz;0;";
+    List<HolTerm> bools = int_tms(ctx, "SUC (SUC 0)");
+    Thm? i3 = ci_instance(c, c.q.csim, int_tms(ctx, ci_code3(one, two, 9) + front3 + e3 + ";0;0;" + ci_s0()), rw, bools, "csim at 1 < 2");
+    Thm? v3 = eqt_elim(rewrite_with(rw, cit(c, "FST (EVAL " + e3 + " stz)")));
+    c.csim_1_lt_2 = gen(cit(c, "stz"), rewrite_rule(rw, mp(conjunct1(i3), v3)));
+    if (let _t = c.csim_1_lt_2) { } else { println("ccam_inst: csim at 1 < 2 failed"); }
 }
