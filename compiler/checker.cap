@@ -3673,16 +3673,12 @@ void vis_exposure(Ctx ctx, Map<Node> named, Node d) {
 // A program has one namespace for its top-level names: struct, enum, interface, function,
 // constant and policy names, generic or not, exported or private, in every file. `private` limits
 // who may refer to a name; it does not let another file declare the name again. So a second
-// declaration of a name is refused wherever it is. For two concrete declarations register()
-// says so, and for two interfaces monomorphise() does; this covers every other pair: two
-// generics (which monomorphise() would otherwise keep the last of, while the visibility table
-// below keeps the first, so that a call checked against an exported generic ran another file's
-// private one of the same name), a generic beside a concrete declaration, and an interface
-// beside anything else.
-bool is_plain_decl(Node d) {
-    return (d.k == N_STRUCT || d.k == N_ENUM || d.k == N_FN || d.k == N_CONST || d.k == N_POLICY) && type_param_count(d) == 0;
-}
-
+// declaration of a name is refused wherever it is and whatever it is, here, before anything
+// looks a name up. monomorphise() would otherwise keep the last of two generics while the
+// visibility table below keeps the first, so that a call checked against an exported generic
+// ran another file's private one of the same name; and for two concrete declarations the
+// visibility check would speak first and call the caller's own function private to the other
+// file. register() and monomorphise() still refuse the duplicates they see.
 void check_unique_names(Ctx ctx, List<Node> decls) {
     Map<Node> first = new Map<Node>();
     for (int i = 0; i < decls.len(); i += 1) {
@@ -3690,12 +3686,9 @@ void check_unique_names(Ctx ctx, List<Node> decls) {
         bool named_decl = d.k == N_STRUCT || d.k == N_ENUM || d.k == N_FN || d.k == N_CONST || d.k == N_POLICY || d.k == N_INTERFACE;
         if (!named_decl || d.s == "") { continue; }
         if (let e = first.get(d.s)) {
-            bool reported_later = (is_plain_decl(e) && is_plain_decl(d)) || (e.k == N_INTERFACE && d.k == N_INTERFACE);
-            if (!reported_later) {
-                string where = "";
-                if (e.file >= 0 && e.file < ctx.files.len()) { where = " (the other declaration is at " + ctx.files[e.file] + ":" + int_to_str(e.line) + ")"; }
-                error_at(ctx, d, "", "'" + d.s + "' is declared more than once" + where + "; top-level names are unique across the whole program, private ones included");
-            }
+            string where = "";
+            if (e.file >= 0 && e.file < ctx.files.len()) { where = " (the other declaration is at " + ctx.files[e.file] + ":" + int_to_str(e.line) + ")"; }
+            error_at(ctx, d, "", "'" + d.s + "' is declared more than once" + where + "; top-level names are unique across the whole program, private ones included");
         } else {
             first.set(d.s, d);
         }
