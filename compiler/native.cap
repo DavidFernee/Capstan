@@ -1875,6 +1875,21 @@ void emit_intrinsic(NGen g, string name) {
         load(g, RDX, RBP, -16);
         store(g, RDX, 8, RAX);
         mov_rr(g, RAX, RDX);
+    } else if (name == "rt_sys_xfsgeom") {
+        // (fd) -> 120 bytes: the result word at 0, struct xfs_fsop_geom_v1 (112 bytes) at 8, from
+        // ioctl XFS_IOC_FSGEOMETRY_V1 (_IOR('X', 100, 112 bytes) = 0x80705864).
+        mov_ri(g, RDI, 120);
+        call_l(g, rt_label(g, "stralloc"));
+        push_r(g, RAX);
+        load(g, RDI, RBP, arg_disp(0, 1));
+        mov_ri(g, RSI, 2154846308);
+        mov_rr(g, RDX, RAX);
+        alu_ri(g, 0, RDX, 16);
+        mov_ri(g, RAX, 16);
+        syscall_i(g);
+        load(g, RDX, RBP, -16);
+        store(g, RDX, 8, RAX);
+        mov_rr(g, RAX, RDX);
     } else if (name == "rt_sys_fsync") {
         load(g, RDI, RBP, arg_disp(0, 1));
         mov_ri(g, RAX, 74);
@@ -2040,7 +2055,7 @@ bool is_intrinsic(string name) {
         || name == "rt_sys_recvmsg" || name == "rt_sys_poll" || name == "rt_sys_clock_ns" || name == "rt_sys_clock_id_ns" || name == "rt_sys_memfd"
         || name == "rt_sys_ftruncate" || name == "rt_sys_pwrite" || name == "rt_pack_px"
         || name == "rt_sys_openat2" || name == "rt_sys_openat" || name == "rt_sys_at1" || name == "rt_sys_at2"
-        || name == "rt_sys_stat" || name == "rt_sys_fsync" || name == "rt_sys_getdents" || name == "rt_sys_fstatfs" || name == "rt_sys_getflags"
+        || name == "rt_sys_stat" || name == "rt_sys_fsync" || name == "rt_sys_getdents" || name == "rt_sys_fstatfs" || name == "rt_sys_getflags" || name == "rt_sys_xfsgeom"
         || name == "rt_sys_socket" || name == "rt_sys_connect" || name == "rt_sys_so_error";
 }
 

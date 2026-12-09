@@ -13,6 +13,10 @@
   4. Given a compiler (argument 2), its own run of the validator on a whole literal agrees: a
      literal converts to PathName exactly when validate_name() accepts its value.
   5. Given a native compiler on Linux x86-64 (argument 3, with --native), the native runtime agrees.
+  6. The folding data of the exact-name rule (the "unicode-fold" block) is the same text in the
+     three runtimes, and their fold keys, sole-spelling tests and probes agree with each other
+     and with the generator's statement of the kernel's tables over unicodedata (the native
+     runtime's functions compiled from lib/native/rt.cap as a program, given a compiler).
 
   python3 -I tests/unit/path_names_agree.py ROOT [CAPSTANC] [--native]
 """
@@ -222,10 +226,184 @@ if NATIVE and CAPSTANC and not errors and platform.system() == "Linux" and platf
                 break
     native = len(sample)
 
+# 6. Folding.
+def fold_blocks() -> list[tuple[str, dict[str, str]]]:
+    out = []
+    for rel in ("runtime/capstan_rt.h", "lib/native/rt.cap", "bootstrap/capstan0.py"):
+        text = open(os.path.join(ROOT, rel), encoding="utf-8").read()
+        a = text.find("BEGIN GENERATED unicode-fold")
+        b = text.find("END GENERATED unicode-fold")
+        if a < 0 or b < a:
+            errors.append(f"{rel}: no generated unicode-fold block")
+            continue
+        found = dict(re.findall(r'(FOLDCLASS|FOLD|IGNORE|PARTNER|OLD|foldclass|fold|ignore|partner|old)\w*\s*(?:\[\])?\s*=\s*"([A-Za-z0-9+/]*)"', text[a:b]))
+        out.append((rel, {k.upper(): v for k, v in found.items()}))
+    return out
+
+
+ftabs = fold_blocks()
+for rel, t in ftabs[1:]:
+    if t != ftabs[0][1]:
+        errors.append(f"{rel}: generated folding tables differ from {ftabs[0][0]}")
+if ftabs and set(ftabs[0][1]) != {"FOLD", "IGNORE", "FOLDCLASS", "PARTNER", "OLD"}:
+    errors.append("folding tables: " + ", ".join(sorted(ftabs[0][1])))
+exec(src[src.index("def _fs_casefold"):src.index("def _name_ok")], ns)
+sys.path.insert(0, os.path.join(ROOT, "tools", "unicode"))
+import gen_names  # noqa: E402
+
+fr = random.Random(int(os.environ.get("CAPSTAN_SEED", "1")) + 6)
+fpool = [0x3B, 0x60, 0x31, 0x41, 0x61, 0x4B, 0x6B, 0xDF, 0xE9, 0x65, 0x301, 0x323, 0x37E, 0x1FEF, 0x212A, 0x212B,
+         0xC5, 0x130, 0x1E9E, 0x3A3, 0x3C2, 0x3C3, 0x390, 0x1F82, 0xAC00, 0xAC01, 0x1100, 0x1161, 0x11A8, 0x627, 0x653,
+         0x65E5, 0xF900, 0x8C48, 0xAD, 0x34F, 0x200B, 0xFE00, 0x2D, 0x2E, 0x5F, 0x20, 0x1F600, 0xA7C0, 0xA7C1, 0x13A0, 0xAB70]
+fcorpus = [chr(c).encode() for c in fpool] + ["1;2", "1`2", "123", "abc", "café", "cafe\u0301", "straße", "STRASSE"]
+fcorpus = [x if isinstance(x, bytes) else x.encode() for x in fcorpus]
+fcorpus += ["".join(chr(fr.choice(fpool)) for _ in range(fr.randint(1, 5))).encode() for _ in range(3000)]
+fcorpus += [chr(cp).encode() for cp in range(0x20, 0x3000, 7) if not 0xD800 <= cp < 0xE000]
+memo: dict = {}
+
+
+def fold_line(key, sole, probe, soft) -> str:
+    h = lambda b: "-" if b is None else b.hex()
+    return " ".join(["-" if key is None else ",".join("%x" % c for c in key), "1" if sole else "0", h(probe), h(soft)])
+
+
+def fold_oracle(x: bytes) -> tuple:
+    try:
+        cps = [ord(ch) for ch in x.decode("utf-8")]
+    except UnicodeDecodeError:
+        return None
+    return gen_names.fold_key(cps, True, memo)
+
+
+fc = os.path.join(work, "fold.c")
+open(fc, "w").write('#include "capstan_rt.h"\nstatic const char *f[] = {"x"};\n'
+                    "static void hex(const char *p) { if (!p) { printf(\"-\"); return; } if (!*p) printf(\"\"); for (; *p; p++) printf(\"%02x\", (unsigned char)*p); }\n"
+                    "int main(void) { cap_gc_init(); cap_files = f; static char b[8192]; static int64_t k[255 * 18]; int n; char pr[256], so[256];\n"
+                    "  while ((n = getchar()) != EOF) { n = n * 256 + getchar(); for (int i = 0; i < n; i++) b[i] = (char)getchar();\n"
+                    "    int64_t m = cap_fs_fold_key(b, n, true, k, 255 * 18);\n"
+                    "    if (m < 0) printf(\"-\"); for (int64_t i = 0; i < m; i++) printf(i ? \",%llx\" : \"%llx\", (long long)k[i]);\n"
+                    "    printf(\" %d \", cap_fs_sole_spelling(b, n));\n"
+                    "    hex(cap_fs_fold_probe(b, n, false, pr) ? pr : NULL); printf(\" \"); hex(cap_fs_fold_probe(b, n, true, so) ? so : NULL); printf(\"\\n\"); }\n"
+                    "  return 0; }\n")
+fexe = os.path.join(work, "fold")
+subprocess.run([CC, "-O2", "-std=gnu11", "-w", "-I" + os.path.join(ROOT, "runtime"), fc, "-o", fexe], check=True)
+ffeed = b"".join(bytes([len(x) >> 8, len(x) & 255]) + x for x in fcorpus)
+fold_c = subprocess.run([fexe], input=ffeed, capture_output=True, check=True).stdout.decode().splitlines()
+pre1 = {k[0] for cp in range(0x110000) if not 0xD800 <= cp < 0xE000 for k in [gen_names.fold_key([cp], False, memo)] if k != [cp] and len(k) == 1}
+prem = {k[0] for cp in range(0x110000) if not 0xD800 <= cp < 0xE000 for k in [gen_names.fold_key([cp], False, memo)] if len(k) > 1}
+for x, got in zip(fcorpus, fold_c):
+    s0 = fold_line(ns["_fs_fold_key"](x, True), ns["_fs_sole_spelling"](x), ns["_fs_fold_probe"](x, False), ns["_fs_fold_probe"](x, True))
+    if got != s0:
+        errors.append(f"fold {x!r}: C runtime {got}, stage 0 {s0}")
+        continue
+    if pinned:
+        if got.split(" ")[0] != fold_line(fold_oracle(x), 0, None, None).split(" ")[0]:
+            errors.append(f"fold {x!r}: key {got.split(' ')[0]}, the kernel's tables over unicodedata {fold_line(fold_oracle(x), 0, None, None).split(' ')[0]}")
+        cps = [ord(ch) for ch in x.decode("utf-8")]
+        if len(cps) == 1:
+            c = cps[0]
+            # A key of two or more code points never equals a key of one: prem does not count here.
+            want = gen_names.fold_key([c], False, memo) == [c] and c not in pre1
+            if (got.split(" ")[1] == "1") != want:
+                errors.append(f"fold {x!r}: sole spelling {got.split(' ')[1]}, by the tables {want}")
+        probe = ns["_fs_fold_probe"](x, False)
+        if probe is not None and (probe == x or gen_names.fold_key([ord(ch) for ch in probe.decode()], False, memo) != gen_names.fold_key(cps, False, memo)):
+            errors.append(f"fold {x!r}: probe {probe!r} is not another spelling of the same key")
+        if probe is not None:
+            # One code point replaced, and the code point and what replaced it were assigned by 3.2.
+            pc = [ord(ch) for ch in probe.decode()]
+            a = 0
+            while a < min(len(cps), len(pc)) and cps[a] == pc[a]:
+                a += 1
+            tail = len(cps) - a - 1
+            new_part = pc[a:len(pc) - tail] if tail else pc[a:]
+            if tail < 0 or pc[len(pc) - tail:] != cps[len(cps) - tail:] if tail else False:
+                errors.append(f"fold {x!r}: probe {probe!r} is not one code point replaced")
+            elif any(gen_names.unicodedata.ucd_3_2_0.category(chr(c)) == "Cn" for c in [cps[a]] + new_part):
+                errors.append(f"fold {x!r}: probe {probe!r} replaces or uses a code point Unicode 3.2 did not assign")
+    if len(errors) > 20:
+        break
+fold_native = 0
+if CAPSTANC and not errors:
+    # The native runtime's folding functions, compiled from lib/native/rt.cap as a program.
+    rt = open(os.path.join(ROOT, "lib/native/rt.cap"), encoding="utf-8").read()
+    def fn(name: str) -> str:
+        m = re.search(r"^[A-Za-z<>]+ " + name + r"\(.*?^}\n", rt, re.S | re.M)
+        if not m:
+            errors.append(f"lib/native/rt.cap: no {name}")
+            return ""
+        return m.group(0)
+    consts = [ln for ln in rt.splitlines() if ln.startswith("const string RT_UCD_")]
+    fnames = ["rt_utf8_len", "rt_utf8_cp", "rt_pn_ucd_val", "rt_pn_ucd_range", "rt_pn_ucd_class", "rt_pn_ucd_decompose",
+             "rt_fs_casefold", "rt_fs_key_cp", "rt_fs_fold_key", "rt_fs_sole_spelling", "rt_fs_utf8", "rt_fs_fold_probe"]
+    prog = "\n".join(consts) + "\n" + "\n".join(fn(n) for n in fnames) + """
+string hexs(string s) {
+    List<string> out = new List<string>();
+    string d = "0123456789abcdef";
+    for (int i = 0; i < s.len(); i += 1) { out.push(d.slice(s.at(i) / 16, s.at(i) / 16 + 1) + d.slice(s.at(i) % 16, s.at(i) % 16 + 1)); }
+    return join(out, "");
+}
+string hexn(int v) {
+    string d = "0123456789abcdef";
+    if (v < 16) { return d.slice(v, v + 1); }
+    return hexn(v / 16) + d.slice(v % 16, v % 16 + 1);
+}
+int main() {
+    while (true) {
+        if (let line = read_line(8192)) {
+            string x = "";
+            if (let h = validate_ident(line)) { x = h; }
+            List<string> raw = new List<string>();
+            for (int i = 1; i + 1 < x.len(); i += 2) {
+                string d = "0123456789abcdef";
+                int hi = 0;
+                int lo = 0;
+                for (int k = 0; k < 16; k += 1) {
+                    if (d.at(k) == x.at(i)) { hi = k; }
+                    if (d.at(k) == x.at(i + 1)) { lo = k; }
+                }
+                raw.push(char_str(hi * 16 + lo));
+            }
+            string b = join(raw, "");
+            List<int> key = rt_fs_fold_key(b, true);
+            List<string> ks = new List<string>();
+            for (int i = 0; i < key.len(); i += 1) { ks.push(hexn(key[i])); }
+            string out = join(ks, ",");
+            if (key.len() == 1 && key[0] == -1) { out = "-"; }
+            if (rt_fs_sole_spelling(b)) { out = out + " 1"; } else { out = out + " 0"; }
+            string p = rt_fs_fold_probe(b, false);
+            if (p.len() == 0) { out = out + " -"; } else { out = out + " " + hexs(p); }
+            string q = rt_fs_fold_probe(b, true);
+            if (q.len() == 0) { out = out + " -"; } else { out = out + " " + hexs(q); }
+            println(out);
+        } else { return 0; }
+    }
+}
+"""
+    fp = os.path.join(work, "fold.cap")
+    open(fp, "w", encoding="utf-8").write(prog)
+    sample = fcorpus[::5]
+    fcc = os.path.join(work, "foldcap.c")
+    r = subprocess.run([CAPSTANC, "build", "-o", fcc, fp], capture_output=True, text=True)
+    if r.returncode != 0:
+        errors.append("the native runtime's folding functions do not compile as a program: " + (r.stdout + r.stderr)[-600:])
+    else:
+        fce = os.path.join(work, "foldcap")
+        subprocess.run([CC, "-O2", "-std=gnu11", "-w", "-I" + os.path.join(ROOT, "runtime"), fcc, "-o", fce], check=True)
+        out = subprocess.run([fce], input="".join("z" + x.hex() + "\n" for x in sample).encode(), capture_output=True, check=True).stdout.decode().splitlines()
+        for x, got in zip(sample, out):
+            want = fold_line(ns["_fs_fold_key"](x, True), ns["_fs_sole_spelling"](x), ns["_fs_fold_probe"](x, False), ns["_fs_fold_probe"](x, True))
+            if got != want:
+                errors.append(f"fold {x!r}: lib/native/rt.cap {got}, stage 0 {want}")
+                if len(errors) > 20:
+                    break
+        fold_native = len(sample)
+
 for e in errors[:20]:
     print("  " + e)
 print(f"path names: {len(inputs)} inputs ({names} names), C runtime and stage 0"
       + (" and the rule over unicodedata" if pinned else f" (UCD {unicodedata.unidata_version}: oracle skipped)")
       + (f", {checked} literals in the compiler" if checked else "") + (f", {native} in the native runtime" if native else "")
+      + f"; folding: {len(fcorpus)} names in the C runtime and stage 0" + (f", {fold_native} in lib/native/rt.cap's functions" if fold_native else "")
       + (": agree" if not errors else f": {len(errors)} disagreements"))
 sys.exit(1 if errors else 0)

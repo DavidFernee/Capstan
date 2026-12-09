@@ -55,3 +55,13 @@
   U+2215, U+2216, U+2236, U+FF0E, U+FF0F, U+FF1A and U+FF3C, derived from Microsoft's published
   best-fit tables by `tools/unicode/bestfit.py` into the pinned name tables of all four
   implementations, and held together by `tests/unit/path_names_agree.py`.
+- The exact-name rule is Unicode-aware where a folding directory cannot be listed (rv14 B1):
+  ext4, f2fs and tmpfs casefolding is Unicode (U+037E folds to `;`, U+1FEF to `` ` ``), so a
+  search-only directory no longer accepts a name on the assumption that folding is ASCII. The
+  stored spelling cannot be learned there (`/proc/self/fd` shows the dentry's spelling), so a name
+  is accepted only where a probe proves it exact: a spelling every kernel's tables fold together
+  with it must miss, or else the name with U+00AD inserted must miss and the name must be the only
+  spelling of its fold key. The fold data (full case folding, default-ignorables, fold classes,
+  probe partners) comes from UCD 15.1.0 through `tools/unicode/gen_names.py` into the three
+  runtimes, agreement-tested. xfs: the ascii-ci flag is read (`XFS_IOC_FSGEOMETRY`), and a
+  directory without it compares bytes.

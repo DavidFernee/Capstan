@@ -2,6 +2,7 @@
 // tests/fs/fs_names.py, which builds the tree and checks this output.
 //   fs_names fold DIR       every operation by a spelling that differs from the stored name only
 //                           in case (the driver builds the C runtime as on a case-folding volume)
+//   fs_names unicode DIR    reads by spellings whose stored form differs by more than ASCII case
 //   fs_names roots DIR FILE what the issuers give for a directory argument and a file argument
 //   fs_names search DIR SUB FILE
 //                           a walk through SUB, a directory with search permission only (0711)
@@ -30,11 +31,28 @@ int fold(Directory d) {
     return 0;
 }
 
+// Names whose other spellings are not ASCII case (rv14 B1): on disk, the driver makes "1" U+037E
+// "2" (GREEK QUESTION MARK, which folds to ';'), "1" U+1FEF "2" (GREEK VARIA, which folds to '`'),
+// "cafe" U+0301 (the decomposed spelling of "café"), "123" and "abc".
+int unicode(Directory d) {
+    read(d, "u-semicolon", "1;2");
+    read(d, "u-grave", "1`2");
+    read(d, "u-digits", "123");
+    read(d, "u-letters", "abc");
+    read(d, "u-nfd", "café");
+    return 0;
+}
+
 int main() {
     List<Tainted> a = args(4, 4096, 16384);
     if (a.len() < 2) { return 2; }
     if (a[0] == "fold") {
         if (let d = host_arg_directory(1, "read,write,create,list")) { return fold(d); }
+        println("no directory");
+        return 1;
+    }
+    if (a[0] == "unicode") {
+        if (let d = host_arg_directory(1, "read")) { return unicode(d); }
         println("no directory");
         return 1;
     }
