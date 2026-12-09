@@ -1380,7 +1380,7 @@ def b_dir_write_json(d, rel, data): return _dir_write_as(d, rel, data, "json")
 def b_dir_write_c(d, rel, data): return _dir_write_as(d, rel, data, "c h")
 def b_c_source(t): return t
 def b_json_text(t): return t
-def b_bytes_of(t): return t
+def b_file_bytes(t): return t
 def b_dir_create(d, rel, data):
     if _dir_live(d): return _dir_fail(d, _HE_INVALID_CAPABILITY)
     if not d.rights & 4: return _dir_fail(d, _HE_FS_DENIED)
