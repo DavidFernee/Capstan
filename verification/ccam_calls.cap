@@ -11,16 +11,16 @@
 import "ccam_core.cap";
 import "ccam_memory_unwind_model.cap";
 
-const int CCAM_OP_CALL = 17;
-const int CCAM_MAX_FUNCTIONS = 4096;
-const int CCAM_MAX_CALL_ARGUMENTS = 262144;
-const int CCAM_MAX_TOTAL_REGISTERS = 262144;
-const int CCAM_MAX_FUNCTION_NAME_BYTES = 1024;
-const int CCAM_MAX_TOTAL_FUNCTION_NAME_BYTES = 262144;
-const int CCAM_MAX_CALL_DEPTH = 256;
-const int CCAM_MAX_STEPS = 10000000;
+export const int CCAM_OP_CALL = 17;
+export const int CCAM_MAX_FUNCTIONS = 4096;
+export const int CCAM_MAX_CALL_ARGUMENTS = 262144;
+export const int CCAM_MAX_TOTAL_REGISTERS = 262144;
+export const int CCAM_MAX_FUNCTION_NAME_BYTES = 1024;
+export const int CCAM_MAX_TOTAL_FUNCTION_NAME_BYTES = 262144;
+export const int CCAM_MAX_CALL_DEPTH = 256;
+export const int CCAM_MAX_STEPS = 10000000;
 
-struct CCAMCallSite {
+export struct CCAMCallSite {
     int instruction_index;
     int callee_index;
     List<int> argument_registers;
@@ -28,7 +28,7 @@ struct CCAMCallSite {
     bool has_destination;
 }
 
-struct CCAMFunction {
+export struct CCAMFunction {
     string name;
     List<int> register_types;
     int parameter_count;
@@ -37,7 +37,7 @@ struct CCAMFunction {
     List<CCAMCallSite> call_sites;
 }
 
-struct CCAMFrame {
+export struct CCAMFrame {
     int frame_id;
     int function_index;
     int pc;
@@ -46,7 +46,7 @@ struct CCAMFrame {
     bool caller_has_destination;
 }
 
-struct CCAMCallMachine {
+export struct CCAMCallMachine {
     List<CCAMFunction> functions;
     List<CCAMFrame> frames;
     List<List<int>> call_site_lookup;
@@ -68,7 +68,7 @@ struct CCAMCallMachine {
     int max_output_bytes;
 }
 
-struct CCAMCallMachineCreateResult {
+export struct CCAMCallMachineCreateResult {
     bool ok;
     CCAMCallMachine machine;
     string error;
@@ -239,7 +239,7 @@ CCAMValidationResult ccam_validate_call_sites(
 // replaced with a valid terminal TRAP placeholder; the separate worklist pass
 // below models CALL's sequential continuation edge and rejects reachable
 // fall-through after a call. Call signatures and destinations are checked above.
-CCAMValidationResult ccam_validate_multi_function(
+export CCAMValidationResult ccam_validate_multi_function(
     List<CCAMFunction> functions,
     int entry_function
 ) {
@@ -393,7 +393,7 @@ CCAMCallMachine ccam_empty_call_machine() {
     };
 }
 
-CCAMCallMachineCreateResult ccam_call_machine_create_with_output_budget(
+export CCAMCallMachineCreateResult ccam_call_machine_create_with_output_budget(
     List<CCAMFunction> functions,
     int entry_function,
     int max_steps,
@@ -497,7 +497,7 @@ CCAMCallMachineCreateResult ccam_call_machine_create_with_output_budget(
     return new CCAMCallMachineCreateResult{ok: true, machine: machine, error: ""};
 }
 
-CCAMCallMachineCreateResult ccam_call_machine_create(
+export CCAMCallMachineCreateResult ccam_call_machine_create(
     List<CCAMFunction> functions,
     int entry_function,
     int max_steps,
@@ -543,7 +543,7 @@ CCAMCallMachine ccam_call_machine_trap(
     return machine;
 }
 
-void ccam_call_machine_step(CCAMCallMachine machine) {
+export void ccam_call_machine_step(CCAMCallMachine machine) {
     if (machine.halted) {
         return;
     }

@@ -9,7 +9,7 @@
 import "compile_s.cap";
 
 
-struct TvEnc {
+export struct TvEnc {
     List<string> bytes;
     bool ok;
     string err;
@@ -103,7 +103,7 @@ int tv_ev(TvEval ev, HolTerm t) {
 }
 
 // An instruction term: its constructor's name and arguments.
-string tv_ins_name(HolTerm t) {
+export string tv_ins_name(HolTerm t) {
     HolTerm cur = t;
     while (hol_is_comb(cur)) {
         if (let f = hol_rator(cur)) { cur = f; } else { return ""; }
@@ -112,7 +112,7 @@ string tv_ins_name(HolTerm t) {
     return "";
 }
 
-List<HolTerm> tv_ins_args(HolTerm t) {
+export List<HolTerm> tv_ins_args(HolTerm t) {
     List<HolTerm> rev = new List<HolTerm>();
     HolTerm cur = t;
     while (hol_is_comb(cur)) {
@@ -126,7 +126,7 @@ List<HolTerm> tv_ins_args(HolTerm t) {
 
 bool tv_fits32(int v) { return v >= -2147483648 && v <= 2147483647; }
 
-int tv_ins_size(TvEval ev, HolTerm t) {
+export int tv_ins_size(TvEval ev, HolTerm t) {
     string n = tv_ins_name(t);
     List<HolTerm> a = tv_ins_args(t);
     if (n == "I_MOVI") {
@@ -145,7 +145,7 @@ int tv_ins_size(TvEval ev, HolTerm t) {
 }
 
 // The register field of native.cap's encodings for rax, rcx, rsp, rbp, r11.
-void tv_enc_ins(TvEval ev, TvEnc e, HolTerm t, int pos, List<int> offs) {
+export void tv_enc_ins(TvEval ev, TvEnc e, HolTerm t, int pos, List<int> offs) {
     string n = tv_ins_name(t);
     List<HolTerm> a = tv_ins_args(t);
     int r1 = -1;
@@ -250,7 +250,7 @@ void tv_enc_ins(TvEval ev, TvEnc e, HolTerm t, int pos, List<int> offs) {
 }
 
 // The instructions of a list term CONS i (CONS ...) NIL; anything else at the end is reported.
-List<HolTerm> tv_list_items(HolTerm t) {
+export List<HolTerm> tv_list_items(HolTerm t) {
     List<HolTerm> out = new List<HolTerm>();
     HolTerm cur = t;
     while (tv_ins_name(cur) == "CONS") {
@@ -274,7 +274,7 @@ List<HolTerm> tv_list_items(HolTerm t) {
     return out;
 }
 
-int tv_tab(string s, int from) {
+export int tv_tab(string s, int from) {
     for (int i = from; i < s.len(); i += 1) {
         if (s.at(i) == 9) { return i; }
     }
@@ -288,7 +288,7 @@ int tv_tab(string s, int from) {
 // spine (APPEND and CONS), each child's equation instantiated at its position with INST. Jump
 // targets keep their LENGTH (CE ...) and LENGTH (CSX ...) terms; the encoder takes those lengths
 // from the same equations, since a list's length does not depend on k.
-struct TvEval {
+export struct TvEval {
     List<Thm> local;
     Thm? ce_l;
     Thm? ce_n;
@@ -323,7 +323,7 @@ void tv_spine(HolTerm t, List<HolTerm> out) {
 // |- t = t' with the code occurrences on t's spine replaced by their code, by congruence along
 // the spine only: a position may mention LENGTH (CE ...) of a sibling at the same position, and a
 // rewriter working bottom-up would change that position before the occurrence itself could match.
-Thm? tv_eval(TvEval ev, HolTerm t) {
+export Thm? tv_eval(TvEval ev, HolTerm t) {
     string n = tv_ins_name(t);
     List<HolTerm> a = tv_ins_args(t);
     if ((n == "APPEND" || n == "CONS") && a.len() == 2) {
@@ -400,7 +400,7 @@ int tv_code_len(TvEval ev, HolTerm o) {
 
 // What e2e_fnc needs: the compiler theories, FNC's definition, the tree constructors' unfolding
 // and the memoising evaluator.
-struct E2E {
+export struct E2E {
     CompileS x;
     HolContext ctx;
     Thm? fnc;
@@ -408,9 +408,9 @@ struct E2E {
     TvEval ev;
 }
 
-E2E e2e_setup() { return e2e_setup_from(compile_s()); }
+export E2E e2e_setup() { return e2e_setup_from(compile_s()); }
 
-E2E e2e_setup_from(CompileS x) {
+export E2E e2e_setup_from(CompileS x) {
     HolContext ctx = x.ctx;
     CapSem cs = x.c.cs;
     tdeclare(ctx, "desc data lim", hol_type_of(atm(ctx, "n2w 0")));
@@ -439,7 +439,7 @@ E2E e2e_setup_from(CompileS x) {
 
 // |- FNC desc data lim so nv tree 0 = L, L built from CONS, NIL and APPEND with jump targets
 // still holding their LENGTH terms; none if rewriting fails.
-Thm? e2e_fnc(E2E s, string nv, string tree) {
+export Thm? e2e_fnc(E2E s, string nv, string tree) {
     Thm? u = unfold_norm(s.fnc, atm(s.ctx, "FNC desc data lim so " + nv + " " + tree + " 0"));
     Thm? u2 = ce_rhs(s.cons, u);
     if (let uc = concl_of(u2)) {

@@ -1,23 +1,23 @@
 // Shroud: bounded wl_registry global tracking and dynamic bind validation.
 // Interface IDs are assigned by the trusted generated protocol catalogue;
 // interface names arriving from the compositor are always treated as tainted.
-const int WAYLAND_GLOBAL_SLOTS_MAX = 256;
-const int WAYLAND_REGISTRY_GLOBAL_OPCODE = 0;
-const int WAYLAND_REGISTRY_REMOVE_OPCODE = 1;
+export const int WAYLAND_GLOBAL_SLOTS_MAX = 256;
+export const int WAYLAND_REGISTRY_GLOBAL_OPCODE = 0;
+export const int WAYLAND_REGISTRY_REMOVE_OPCODE = 1;
 
-struct WaylandInterfaceSpec {
+export struct WaylandInterfaceSpec {
     int interface_id;
     string name;
     int max_version;
 }
-struct WaylandGlobal {
+export struct WaylandGlobal {
     int name;
     int interface_id; // zero means valid but unsupported interface
     int advertised_version;
     int state;
 }
-struct WaylandGlobalTable { List<WaylandGlobal> slots; }
-struct WaylandRegistryResult {
+export struct WaylandGlobalTable { List<WaylandGlobal> slots; }
+export struct WaylandRegistryResult {
     int status;
     int global_name;
     int interface_id;
@@ -28,7 +28,7 @@ struct WaylandRegistryResult {
 WaylandGlobal wayland_empty_global() {
     return new WaylandGlobal{name: 0, interface_id: 0, advertised_version: 0, state: 0};
 }
-WaylandGlobalTable wayland_global_table() {
+export WaylandGlobalTable wayland_global_table() {
     List<WaylandGlobal> slots = new List<WaylandGlobal>();
     for (int i = 0; i < WAYLAND_GLOBAL_SLOTS_MAX; i += 1) {
         slots.push(wayland_empty_global());
@@ -46,7 +46,7 @@ WaylandRegistryResult wayland_registry_error() {
 WaylandRegistryResult wayland_registry_incomplete() {
     return wayland_registry_result(0, 0, 0, 0, 0);
 }
-int wayland_global_index(WaylandGlobalTable globals, int name) {
+export int wayland_global_index(WaylandGlobalTable globals, int name) {
     for (int i = 0; i < globals.slots.len(); i += 1) {
         if (globals.slots[i].state == 1 && globals.slots[i].name == name) { return i; }
     }
@@ -58,7 +58,7 @@ int wayland_interface_index(List<WaylandInterfaceSpec> interfaces, int interface
     }
     return -1;
 }
-bool wayland_interface_catalog_valid(List<WaylandInterfaceSpec> interfaces) {
+export bool wayland_interface_catalog_valid(List<WaylandInterfaceSpec> interfaces) {
     if (interfaces.len() > WAYLAND_OBJECT_SLOTS_MAX) { return false; }
     for (int i = 0; i < interfaces.len(); i += 1) {
         if (interfaces[i].interface_id <= 0 || interfaces[i].name.len() == 0
@@ -88,14 +88,14 @@ int wayland_wire_name_interface(Tainted bytes, WaylandPayloadSpan span,
     }
     return found;
 }
-int wayland_global_free_slots(WaylandGlobalTable globals) {
+export int wayland_global_free_slots(WaylandGlobalTable globals) {
     int free = 0;
     for (int i = 0; i < globals.slots.len(); i += 1) {
         if (globals.slots[i].state == 0) { free += 1; }
     }
     return free;
 }
-bool wayland_global_add(WaylandGlobalTable globals, int name, int interface_id, int version) {
+export bool wayland_global_add(WaylandGlobalTable globals, int name, int interface_id, int version) {
     if (name <= 0 || version <= 0 || interface_id < 0
         || wayland_global_index(globals, name) >= 0 || wayland_global_free_slots(globals) == 0) {
         return false;
@@ -117,7 +117,7 @@ bool wayland_global_remove(WaylandGlobalTable globals, int name) {
 // Process wl_registry.global (event opcode 0, signature "usu").
 // Unknown interfaces are retained with interface_id=0 so their global names
 // remain reserved and duplicate announcements cannot alias supported globals.
-WaylandRegistryResult wayland_registry_global(Tainted bytes, WaylandFrameHeader frame,
+export WaylandRegistryResult wayland_registry_global(Tainted bytes, WaylandFrameHeader frame,
     WaylandObjectTable objects, int registry_object_id, int registry_interface_id,
     WaylandGlobalTable globals, List<WaylandInterfaceSpec> interfaces) {
     if (frame.status == 0) { return wayland_registry_incomplete(); }
@@ -146,7 +146,7 @@ WaylandRegistryResult wayland_registry_global(Tainted bytes, WaylandFrameHeader 
 }
 
 // Process wl_registry.global_remove (event opcode 1, signature "u").
-WaylandRegistryResult wayland_registry_global_remove(Tainted bytes, WaylandFrameHeader frame,
+export WaylandRegistryResult wayland_registry_global_remove(Tainted bytes, WaylandFrameHeader frame,
     WaylandObjectTable objects, int registry_object_id, int registry_interface_id,
     WaylandGlobalTable globals) {
     if (frame.status == 0) { return wayland_registry_incomplete(); }
@@ -166,7 +166,7 @@ WaylandRegistryResult wayland_registry_global_remove(Tainted bytes, WaylandFrame
 // Process wl_registry.bind (request opcode 0, signature "usun").
 // The interface string must identify the exact interface advertised by this
 // global; the selected version is bounded by both the global and local catalog.
-WaylandRegistryResult wayland_registry_bind(Tainted bytes, WaylandFrameHeader frame,
+export WaylandRegistryResult wayland_registry_bind(Tainted bytes, WaylandFrameHeader frame,
     WaylandObjectTable objects, int registry_object_id, int registry_interface_id,
     WaylandGlobalTable globals, List<WaylandInterfaceSpec> interfaces) {
     if (frame.status == 0) { return wayland_registry_incomplete(); }

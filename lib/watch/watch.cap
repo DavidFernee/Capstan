@@ -33,30 +33,30 @@
 // Costs: timers and scopes are kept in bounded lists, so each operation does a linear scan of
 // at most WATCH_MAX_TIMERS or WATCH_MAX_SCOPES entries.
 
-const int WATCH_MAX_TIMERS = 1024;
-const int WATCH_MAX_SCOPES = 256;
-const int WATCH_MAX_QUEUE = 4096;
-const int WATCH_MAX_DEPTH = 16;
+export const int WATCH_MAX_TIMERS = 1024;
+export const int WATCH_MAX_SCOPES = 256;
+export const int WATCH_MAX_QUEUE = 4096;
+export const int WATCH_MAX_DEPTH = 16;
 
 // Results of post(), after() and open_scope() (negative), beside a positive id or 0.
-const int WATCH_OK = 0;
-const int WATCH_FULL = -1;          // mailbox, timer table or scope table at its bound
-const int WATCH_CANCELLED = -2;     // the scope was cancelled
-const int WATCH_NO_SCOPE = -3;      // no such scope, or it is closed
-const int WATCH_TOO_DEEP = -4;      // scopes nest at most WATCH_MAX_DEPTH deep
-const int WATCH_CLOCK_FAILED = -5;  // the clock failed, so no new timer can be set
+export const int WATCH_OK = 0;
+export const int WATCH_FULL = -1;          // mailbox, timer table or scope table at its bound
+export const int WATCH_CANCELLED = -2;     // the scope was cancelled
+export const int WATCH_NO_SCOPE = -3;      // no such scope, or it is closed
+export const int WATCH_TOO_DEEP = -4;      // scopes nest at most WATCH_MAX_DEPTH deep
+export const int WATCH_CLOCK_FAILED = -5;  // the clock failed, so no new timer can be set
 
 // The root scope: always open, never cancelled or closed.
-const int WATCH_ROOT = 0;
+export const int WATCH_ROOT = 0;
 
-enum WatchEvent {
+export enum WatchEvent {
     Timer(int timer, int scope, int tag),
     Message(int scope, int tag, int value),
     Cancelled(int scope),
     Idle
 }
 
-struct WatchTimerSlot {
+export struct WatchTimerSlot {
     int id;         // 0 when the slot is free
     int scope;
     int tag;
@@ -64,13 +64,13 @@ struct WatchTimerSlot {
     Deadline? due;
 }
 
-struct WatchMsgSlot {
+export struct WatchMsgSlot {
     int scope;
     int tag;
     int value;
 }
 
-struct WatchScopeSlot {
+export struct WatchScopeSlot {
     int id;         // 0 when the slot is free (the root is not stored)
     int parent;
     int depth;
@@ -78,7 +78,7 @@ struct WatchScopeSlot {
     bool notified;  // its Cancelled event has been delivered
 }
 
-opaque struct Watch {
+export opaque struct Watch {
     Clock clock;
     List<WatchTimerSlot> timers;
     List<WatchMsgSlot> ring;
@@ -384,7 +384,7 @@ WatchScopeSlot watch_free_scope() {
 
 // A Watch on clock whose mailbox holds up to capacity messages (1 .. WATCH_MAX_QUEUE), or none.
 // All of its storage is allocated here, so later operations allocate only event values.
-Watch? watch_new(Clock clock, int capacity) {
+export Watch? watch_new(Clock clock, int capacity) {
     if (capacity < 1 || capacity > WATCH_MAX_QUEUE) { return none; }
     List<WatchTimerSlot> timers = new List<WatchTimerSlot>();
     for (int i = 0; i < WATCH_MAX_TIMERS; i += 1) { timers.push(watch_free_timer()); }

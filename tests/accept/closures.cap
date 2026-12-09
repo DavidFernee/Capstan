@@ -1,0 +1,60 @@
+// spec: decl.closure decl.generic
+// Closures: by-value capture, references shared, returned from functions, passed to generic
+// and concrete functions, written inside generic bodies, block bodies and no parameters.
+struct Counter { int n; }
+
+int apply_twice(fn(int) -> int f, int x) {
+    return f(f(x));
+}
+
+fn(int) -> int adder(int k) {
+    return |int x| x + k;
+}
+
+void each(List<int> xs, fn(int) -> void visit) {
+    for (int i = 0; i < xs.len(); i += 1) { visit(xs[i]); }
+}
+
+int main_closures() {
+    int offset = 4;
+    fn(int) -> int add_offset = |int x| x + offset;
+    offset = 100;
+    println(int_to_str(add_offset(1)));
+    println(int_to_str(apply_twice(add_offset, 10)));
+    println(int_to_str(apply_twice(adder(3), 0)));
+    fn(int, int) -> int mul = |int a, int b| -> int { int p = a * b; return p; };
+    println(int_to_str(mul(6, 7)));
+    Counter c = new Counter{n: 0};
+    List<int> xs = new List<int>();
+    xs.push(5); xs.push(6);
+    each(xs, |int v| { c.n += v; });
+    println(int_to_str(c.n));
+    fn() -> string hello = || "hello";
+    println(hello());
+    return 0;
+}
+
+List<T> twice_each<T>(List<T> xs, fn(T) -> T f) {
+    fn(T) -> T both = |T v| f(f(v));
+    fn(int) -> int bump = |int n| n + 1;
+    List<T> out = new List<T>();
+    for (int i = 0; i < xs.len(); i = bump(i)) { out.push(both(xs[i])); }
+    return out;
+}
+int main_generic() {
+    List<int> xs = new List<int>();
+    xs.push(1); xs.push(2);
+    List<int> ys = twice_each(xs, |int v| v * 3);
+    println(int_to_str(ys[0]) + " " + int_to_str(ys[1]));
+    List<string> ss = new List<string>();
+    ss.push("a");
+    List<string> ts = twice_each(ss, |string s| s + "!");
+    println(ts[0]);
+    return 0;
+}
+
+int main() {
+    main_closures();
+    main_generic();
+    return 0;
+}

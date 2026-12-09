@@ -1,0 +1,9 @@
+// expect: CWE-1341
+// spec: decl.interface decl.linear
+// An interface method borrows its receiver unless the interface says take: it cannot release it.
+linear struct H { int id; }
+H acquire(int i) { return new H{id: i}; }
+void release(H h) { destroy(h); }
+interface Peek<T> { int peek(T self); }
+impl Peek<H> for H { int peek(H self) { release(self); return 0; } }
+int main() { return 0; }
