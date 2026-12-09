@@ -69,9 +69,17 @@ programs and examples compile natively and behave identically").
   check it has proved cannot fail; the native backend keeps every check.
 - **Deep recursion** stops with the C runtime's CWE-674 message: each function
   compares the stack pointer with a limit derived from `RLIMIT_STACK` at start-up.
+  What the program printed before is written out first, as at every other stop.
 - **Memory.** A garbage-collected heap (below), reserved at start-up to the C
   runtime's heap limit (`CAPSTAN_MAX_HEAP`, or three quarters of physical memory);
-  exceeding it stops the program with the same CWE-400 check.
+  exceeding it stops the program with the same CWE-400 check. The standard output
+  and input buffers are mapped beside the heap and the environment is read on the
+  start-up heap, so the limit counts only what the program allocates, from one
+  byte up. If the address space refuses the heap, its bitmap or its mark stack,
+  start-up gives back what it reserved and tries half, down to 1 MiB; a program
+  that then runs out of that smaller heap stops with `capstan: out of memory`,
+  status 102, as the C runtime does when the system refuses memory, not with the
+  limit's CWE-400.
 - **Pages.** Code is mapped read+execute, data read+write, and the stack is not
   executable: no page is ever both writable and executable.
 - **Unsupported constructs are refused.** A program using something the backend
@@ -162,7 +170,12 @@ The native runtime is in two parts.
    `Map` is here too: keys in insertion order, an open-addressing index, and
    SipHash-1-3 under a random per-process key (getrandom), as in the C runtime, so
    chosen keys cannot be made to collide (CWE-407); it is checked against an
-   independent model that reproduces the published SipHash vectors. So are list
+   independent model that reproduces the published SipHash vectors. Each key's
+   hash is kept, and `remove` marks the entry dead in constant time (dead entries
+   are squeezed out when they are half of the map), as in the C runtime.
+   `escape_log`, `escape_html` and `read_line` build their result from slices of
+   the input (text that needs no escape is returned as it is), so untrusted input
+   costs memory close to the size of the result. So are list
    `insert`, `remove_at`, a stable merge sort, and `write_file`; `escape_html`,
    `escape_csv` (with the spreadsheet-formula guard, CWE-1236), `escape_json`,
    `validate_path`, `validate_range`, `taint_char`, `read_line`, `read_bytes`, and the

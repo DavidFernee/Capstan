@@ -43,3 +43,22 @@ export EmptyCapability make_empty_capability() {
 export bool empty_capability_is_issued(EmptyCapability value) {
     return true;
 }
+
+// A private field may hold a type that is private to this module: no other file can read,
+// write or initialise the field, so the type is not exposed by the exported struct.
+struct Tumbler {
+    int pins;
+}
+
+export struct Lock {
+    private Tumbler tumbler;
+    int label;
+}
+
+export Lock make_lock() {
+    return new Lock{tumbler: new Tumbler{pins: 5}, label: 9};
+}
+
+export int lock_pins(Lock value) {
+    return value.tumbler.pins;
+}

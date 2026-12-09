@@ -1,0 +1,22 @@
+// Emptying a map key by key takes time linear in the number of keys. Each removal used
+// to cost time linear in the size of the map (CWE-407): this program took hours.
+// tests/run.sh runs it under a time limit on both backends.
+int main() {
+    int n = 200000;
+    Map<int> m = new Map<int>();
+    for (int i = 0; i < n; i += 1) { m.set("k" + int_to_str(i), i); }
+    int removed = 0;
+    for (int i = 0; i < n; i += 1) {
+        if (m.remove("k" + int_to_str(i))) { removed += 1; }
+    }
+    println(int_to_str(removed) + " " + int_to_str(m.keys().len()));
+    // And from the newest key back, with lookups in between.
+    for (int i = 0; i < n; i += 1) { m.set("k" + int_to_str(i), i); }
+    int sum = 0;
+    for (int i = n - 1; i >= 0; i -= 1) {
+        if (let v = m.get("k" + int_to_str(i / 2))) { sum = (sum + v) % 1000003; }
+        if (m.remove("k" + int_to_str(i))) { removed += 1; }
+    }
+    println(int_to_str(removed) + " " + int_to_str(sum) + " " + int_to_str(m.keys().len()));
+    return 0;
+}

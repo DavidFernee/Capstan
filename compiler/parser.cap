@@ -960,6 +960,12 @@ Node parse_decl(Parser p) {
             return ed;
         }
         ed.binding_id = EXPORTED;
+        // A struct's methods (functions named Struct__method, waiting in p.extra) are exported
+        // with it: they are how other files use the struct, and their signatures are held to
+        // the rule for exported declarations.
+        if (ed.k == N_STRUCT) {
+            for (int xm = 0; xm < p.extra.len(); xm += 1) { p.extra[xm].binding_id = EXPORTED; }
+        }
         return ed;
     }
     if (at(p, "route")) { return parse_route(p); }

@@ -1299,6 +1299,18 @@ for f in "$ROOT"/tests/runtime/*.cap; do
     if [[ $code -eq 101 ]] && grep -qF -- "$s0want" <<<"$err"; then ok "$n  (stage 0: $s0want)"; else bad "$n" "stage 0: exit $code: $err"; fi
   fi
 done
+# What the program printed before a stop reaches a pipe (fully buffered output), however it
+# stops: the stack guard's signal handler writes it out too, with write(2) alone.
+oas_want="$(printf 'audit: about to process request 42\npartial line')"
+if "$C" build -o "$tmp/oas.c" "$ROOT/tests/native/output_at_stop.cap" >"$tmp/log" 2>&1 && "$CC" $WFLAGS -Wno-infinite-recursion "$tmp/oas.c" -o "$tmp/oas" 2>"$tmp/cc"; then
+  oasfail=""
+  for m in recursion:101 bounds:101 exit:7 heap:101 none:3; do
+    got="$(CAPSTAN_MAX_HEAP=4M "$tmp/oas" ${m%:*} 2>/dev/null | cat; echo "/${PIPESTATUS[0]}")"
+    [[ "$got" == "$oas_want/${m#*:}" ]] || oasfail="$oasfail ${m%:*}"
+  done
+  if [[ -z "$oasfail" ]]; then ok "output printed before a stop is written out: stack overflow, bounds check, exit(), heap limit, return"
+  else bad "output before a stop" "lost or wrong status for:$oasfail"; fi
+else bad "output before a stop" "tests/native/output_at_stop.cap did not build: $(head -2 "$tmp/log" "$tmp/cc" 2>/dev/null)"; fi
 
 section "ranges: run-time checks proved unnecessary"
 for f in $(grep -l '^// expect-proved: ' "$ROOT"/tests/*/*.cap); do
@@ -1656,6 +1668,61 @@ PYEOF
     if [[ -z "$slfail" ]]; then ok "N5: statistics at exit with the heap at its limit, 2 MiB and 3 MiB (tests/native/stats_at_limit.cap)"
     else bad "N5 statistics at the heap limit" "$slfail"; fi
   else bad "N5 statistics at the heap limit" "tests/native/stats_at_limit.cap did not build"; fi
+  # What the program printed before a stop reaches a pipe, natively too, for every way of
+  # stopping (the stack limit's stop did not write it out), and all three channels agree.
+  if native_pair oasn "$ROOT/tests/native/output_at_stop.cap"; then
+    oasfail=""
+    for m in recursion:101 bounds:101 exit:7 heap:101 none:3; do
+      got="$(CAPSTAN_MAX_HEAP=4M "$tmp/oasn.n" ${m%:*} 2>/dev/null | cat; echo "/${PIPESTATUS[0]}")"
+      [[ "$got" == "$(printf 'audit: about to process request 42\npartial line')/${m#*:}" ]] && native_same oasn CAPSTAN_MAX_HEAP=4M -- ${m%:*} || oasfail="$oasfail ${m%:*}"
+    done
+    if [[ -z "$oasfail" ]]; then ok "native: output printed before a stop is written out (stack overflow, bounds check, exit(), heap limit, return), as the C build's"
+    else bad "native output before a stop" "lost, or differs from the C build, for:$oasfail"; fi
+  else bad "native output before a stop" "tests/native/output_at_stop.cap did not build"; fi
+  # The heap limit and the address space: the same message and status from both runtimes.
+  # A limit of one byte still runs a program that allocates nothing (the runtime's own
+  # buffers are not the program's heap: every limit below 132 KiB failed at start-up), and
+  # exceeding any limit is CWE-400. Running out of address space (ulimit -v) before the
+  # limit is reached is "out of memory", status 102, never the limit's message, including
+  # when start-up could only reserve part of the limit.
+  if native_pair hlim "$ROOT/tests/native/heap_limits.cap" && native_pair hidle "$ROOT/tests/native/heap_limits_idle.cap"; then
+    hlfail=""
+    hl_run() {   # hl_run exe address-space-KiB-or-0 limit-or-- : "status|stderr|stdout"
+      local exe="$1" as="$2" lim="$3"
+      ( [[ "$as" == 0 ]] || ulimit -v "$as"; [[ "$lim" == - ]] || export CAPSTAN_MAX_HEAP="$lim"
+        out="$(cd "$tmp" && timeout 120 "./$exe" 2>"$tmp/$exe.hle")"; echo "$?|$(cat "$tmp/$exe.hle")|$out" )
+    }
+    hl_case() {  # hl_case program want-status want-stderr-fragment address-space limit
+      local c n; c="$(hl_run $1.c $4 $5)"; n="$(hl_run $1.n $4 $5)"
+      [[ "$c" == "$n" && "$c" == "$2|"*"$3"*"|start" ]] || hlfail="$hlfail [$1 $4 $5: C '${c:0:70}' native '${n:0:70}']"
+    }
+    for lim in 1 4K 100K 131K 140K 4M; do
+      hl_case hidle 0 "" 0 $lim
+      hl_case hlim 101 "memory limit exceeded (raise it with CAPSTAN_MAX_HEAP) [CWE-400 prevented]" 0 $lim
+    done
+    hl_case hidle 0 "" 20000 -
+    hl_case hidle 0 "" 2000000 -
+    hl_case hlim 102 "capstan: out of memory" 20000 -
+    hl_case hlim 102 "capstan: out of memory" 100000 -
+    hl_case hlim 102 "capstan: out of memory" 20000 32M
+    hl_case hlim 101 "[CWE-400 prevented]" 300000 32M
+    if [[ -z "$hlfail" ]]; then ok "heap limit and address space: C and native give the same message and status (limits from 1 byte; out of address space is status 102, never CWE-400)"
+    else bad "heap limit and address space" "$hlfail"; fi
+  else bad "heap limit and address space" "tests/native/heap_limits.cap did not build"; fi
+  # escape_log, escape_html and read_line build their result from slices of the input, not
+  # from one string a byte: the native runtime against the C runtime on adversarial input,
+  # and a megabyte of control bytes within a 32 MiB heap.
+  if native_pair escag "$ROOT/tests/native/escapes_agree.cap"; then
+    if out="$($PY "$ROOT/tests/native/escapes_agree.py" "$tmp/escag.c" "$tmp/escag.n" "$tmp/escag-work" 2>&1)"; then ok "$out"; else bad "native escapes and read_line" "$out"; fi
+  else bad "native escapes and read_line" "tests/native/escapes_agree.cap did not build: $(head -2 "$tmp/escag.nerr")"; fi
+  # Map.remove takes constant time: emptying a 200,000-key map twice, key by key, finishes
+  # in seconds on both backends (each removal was linear in the map's size, CWE-407: hours).
+  if native_pair mapall "$ROOT/tests/native/map_remove_all.cap"; then
+    mrc="$(cd "$tmp" && timeout 60 ./mapall.c 2>&1; echo "status $?")"; mrn="$(cd "$tmp" && timeout 120 ./mapall.n 2>&1; echo "status $?")"
+    if [[ "$mrc" == "$mrn" && "$mrc" == 200000\ 0$'\n'400000\ *\ 0$'\n'status\ 0 ]]; then
+      ok "Map.remove: 400,000 removals from a 200,000-key map within the time limit, C and native agree (tests/native/map_remove_all.cap)"
+    else bad "Map.remove scaling" "C: $(tr '\n' ' ' <<<"$mrc") native: $(tr '\n' ' ' <<<"$mrn")"; fi
+  else bad "Map.remove scaling" "tests/native/map_remove_all.cap did not build"; fi
   # The collector's raw memory accesses are checked: confined to the checked accessors,
   # and planted collector bugs stop the program instead of corrupting memory.
   if out="$($PY "$ROOT/tests/native/checked_collector.py" "$ROOT" "$C" "$tmp/checked-collector" 2>&1)"; then
