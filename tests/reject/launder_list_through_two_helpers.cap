@@ -1,0 +1,17 @@
+// expect: CWE-20
+// spec: types.tainted decl.function
+// A list of untrusted bytes handed on to a second helper, in a statement that is not the
+// first helper's return, still reaches the char_str() there.
+string first_char(List<int> bytes) { return char_str(bytes[0]); }
+void show(List<int> bytes) {
+    string text = first_char(bytes);
+    println(text);
+}
+int main() {
+    if (let input = read_line(1048576)) {
+        List<int> bytes = new List<int>();
+        bytes.push(input.at(0));
+        show(bytes);
+    }
+    return 0;
+}
