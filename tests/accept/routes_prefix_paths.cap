@@ -1,0 +1,19 @@
+// spec: decl.route
+// C1: routes overlap only if one path could match both. A path and a longer path that begins
+// with it have different numbers of segments, so no request matches both, in either order.
+struct Request { string user; int id; }
+struct Doc { int id; string owner; }
+struct ViewArgs { string user; Doc doc; }
+policy CanView(string user, Doc doc) { return doc.owner == user; }
+test "deny" { assert_denied CanView("bob", new Doc{id: 1, owner: "ada"}); }
+ViewArgs? load_view(Request r) { return new ViewArgs{user: r.user, doc: new Doc{id: r.id, owner: "ada"}}; }
+protected(CanView) string view(Grant<CanView> g, string user, Doc doc) { return user; }
+route GET "/doc" policy CanView load load_view handle view;
+route GET "/doc/{id}" policy CanView load load_view handle view;
+route GET "/doc/{id}/history" policy CanView load load_view handle view;
+route GET "/archive/{year}/doc" policy CanView load load_view handle view;
+route GET "/archive/{year}" policy CanView load load_view handle view;
+int main() {
+    println("prefix routes accepted");
+    return 0;
+}
