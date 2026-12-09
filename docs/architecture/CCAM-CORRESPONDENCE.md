@@ -140,10 +140,19 @@ after the other; `if (c) s1 else s2` is `c`'s code, `branch b, then, else`, `s1`
 `s2`; `while (c) s` is `c`'s code, `branch b, body, exit`, `s`, `jump top`; `return e;` is `e`'s
 code then `ret r`; a skip is no code. Registers are handed out in order through the whole
 statement and never reused in the text (a loop writes the same ones again each time round).
-`SN s` and `SRN s` count instructions and registers, `SAT s code tys k r` says the code is in
-place with its registers declared, and `SOK s nv` says the statement is built from the
-constructors, its variables are below `nv`, what it assigns and returns are integer expressions
-and its conditions are comparisons.
+`SN s` and `SRN s` count instructions and registers, and `SAT s code tys k r` says the code is in
+place with its registers declared.
+
+**Declarations and definite assignment.** `cap_sem` has no declarations, so a variable is taken
+to be declared by the first assignment to it, in order: with the variables below `dv` declared,
+`x = e;` either assigns a declared variable (`x < dv`) or declares the next one (`x = dv`), as
+Capstan's `int x = e;` declares and initialises at once. `DV s dv` is the number of variables
+declared after `s`; what a branch or a loop body declares is out of scope after it (`DV` of an
+`if` or a `while` is `dv`). `SOK s nv dv` says the statement is built from the constructors,
+assigns only as above, with `x < nv`, and that what it assigns and returns are integer
+expressions and its conditions comparisons, **over declared variables only**. So an expression
+never names an undeclared variable, which is definite assignment by scope. Proved besides:
+`dv <= DV s dv` (`dv_mono`).
 
 **Fuel and steps.** `STEPS n s st` is the number of instructions the machine runs for
 `EXEC n s st`. It is defined by recursion on the fuel alongside `EXEC`, case by case as the code
@@ -152,19 +161,23 @@ condition, the branch, the body, the jump back and the rest of the loop with the
 left). It is a definition, not a bound: it depends on the store, and it grows with the fuel only
 as `EXEC` uses the fuel.
 
-`ssim`: for every fuel `n`, statement `s`, `code`, `ni`, `tys`, `nr`, `mx`, store `st`, `nv`, `k`,
-`r` and state `sz`: **if** `SOK s nv` and `s` is not the inner node of an `if`; `SAT s code tys k r`;
-`nv <= r`, `r + SRN s <= nr` and `k + SN s <= ni`; every register below `nv` is declared int, is
-initialised and holds `st`; the machine is running with `pc = k`; and
-`CSTEPS sz + STEPS n s st <= mx`; **then**, for `S` the state after exactly `STEPS n s st` steps:
+`ssim`: for every fuel `n`, statement `s`, `code`, `ni`, `tys`, `nr`, `mx`, store `st`, `nv`, `dv`,
+`k`, `r` and state `sz`: **if** `SOK s nv dv` and `s` is not the inner node of an `if`;
+`SAT s code tys k r`; `dv <= nv <= r`, `r + SRN s <= nr` and `k + SN s <= ni`; every register
+below `nv` is declared int; every register below `dv` is initialised and holds `st`; the machine
+is running with `pc = k`; and `CSTEPS sz + STEPS n s st <= mx`; **then**, for `S` the state after
+exactly `STEPS n s st` steps:
 
 - if `EXEC n s st` ends normally (status 0): `S` is running, `pc = k + SN s`, the step counter
-  has advanced by exactly `STEPS n s st`, and every register below `nv` is initialised and holds
-  the new store;
+  has advanced by exactly `STEPS n s st`, `DV s dv <= nv`, and every register below `DV s dv` is
+  initialised and holds the new store;
 - if it returns (1): `S` has halted with `Halt(Int64 v)`, `v` exactly the returned value, the
-  step counter has advanced by exactly `STEPS n s st`, and the registers below `nv` hold the store
+  step counter has advanced by exactly `STEPS n s st`, and the registers below `dv` hold the store
   at the return;
 - if it stops on a failed check (2): `S` has stopped with `integer_overflow`.
+
+The registers from `dv` to `nv` may be uninitialised before the statement: nothing is assumed of
+them.
 
 It has no hypotheses and uses no axiom beyond the kernel's three; it is proved by induction on
 `n`, by cases on the statement, with the loop using the hypothesis twice (the body, then the loop
@@ -180,9 +193,10 @@ What the statement does **not** say:
   does before that. Proving that needs the fact that a run does not depend on the limit until the
   counter reaches it, which is not proved.
 - **Variables.** Every variable is an int held in the register of its number, below every
-  temporary, and is initialised before the statement runs. Declarations (`int x = e;`, which the
-  production lowering gives a fresh register where it stands), bool variables and definite
-  assignment are outside it.
+  temporary: `nv` registers are set aside for variables, where the production lowering gives a
+  declaration the next fresh register where it stands, among the temporaries. Variables are
+  declared in order of their numbers, and a number is reused by a later scope. Bool variables are
+  outside it.
 - **Other statements.** `+=`, `-=`, `for`, `break`, `continue`, calls and a `return` without a
   value are not in `cap_sem`.
 - On a trap it gives the code, not the `pc` or the step count.
@@ -190,15 +204,16 @@ What the statement does **not** say:
 
 ## The function (`lib/hol/ccam_fn.cap`, theorem `fsim`)
 
-`CINIT nv st sn` is a frame on entry: the registers below `nv` (the parameters, CCAM.md §3)
+`CINIT np st sn` is a frame on entry: the registers below `np` (the parameters, CCAM.md §3)
 initialised and holding `st`, every other register uninitialised, `pc = 0`, the step counter at
-`sn`, running. The entry function of a program is `nv = 0`, `sn = 0`. As
+`sn`, running. The entry function of a program is `np = 0`, `sn = 0`. As
 `ccam_lower_checked_program` does for a function that returns an int, the body's code is at
-instruction 0, its temporaries start at register `nv`, and a `trap` follows the body.
+instruction 0 and a `trap` follows it. The parameters are the first `np` variables, the body
+declares the rest (up to `nv`), and its temporaries start at register `nv`.
 
-`fsim`: if `SOK s nv`, `s` is not the inner node of an `if`, `SAT s code tys 0 nv`,
+`fsim`: if `SOK s nv np`, `s` is not the inner node of an `if`, `SAT s code tys 0 nv`, `np <= nv`,
 `nv + SRN s <= nr`, `SN s < ni`, `code (SN s)` is `trap`, the registers below `nv` are declared
-int, and `sn + STEPS n s st <= mx`, then from `CINIT nv st sn`:
+int, and `sn + STEPS n s st <= mx`, then from `CINIT np st sn`:
 
 - if `EXEC n s st` returns: after `STEPS n s st` steps the machine has halted with
   `Halt(Int64 v)`, `v` the returned value;
@@ -207,10 +222,11 @@ int, and `sn + STEPS n s st <= mx`, then from `CINIT nv st sn`:
 - if it ends without returning, and `sn + STEPS n s st < mx`: after one more step it has stopped
   with `explicit_trap`.
 
-Limits: those of `ssim`; the variables are the parameters, so for the entry function (no
-parameters) the body has no variables at all until definite assignment is proved; the trap's
-reason is not modelled; a void function (`ret_void` at the end) is not covered; `call` is not
-modelled, so this is one frame.
+With `np = 0` this is the entry function with local variables: every register starts
+uninitialised and the body declares what it uses.
+
+Limits: those of `ssim`; the trap's reason is not modelled; a void function (`ret_void` at the
+end) is not covered; `call` is not modelled, so this is one frame.
 
 ## How these are checked
 
@@ -229,9 +245,9 @@ steps, none rejected, 2.6 minutes, 3.3 GB peak, measured on the same VM at commi
 1. **The key-theorem manifest**: it lists the release theorems of the proof of record (the
    slice's theorems 1 to 6); whether `csim`, `ssim` and `fsim` join it is decided with the
    CCAM-to-x86-64 theorem (item 5).
-2. **Definite assignment**: a variable's register initialised by its declaration rather than on
-   entry, in whatever register the lowering gives it, so that the entry function's locals are
-   covered.
+2. **Variables' registers**: a declaration in whatever register the lowering gives it (the next
+   fresh one, among the temporaries) rather than in one of `nv` set aside. This goes with the
+   lowering as a function (item 4).
 3. **The step limit when it is reached**: a run does not depend on the limit until the counter
    reaches it; with that, `ssim` can say that a machine whose limit is nearer than
    `STEPS n s st` stops with `step_limit_exceeded` or earlier with the trap `EXEC` reports, and

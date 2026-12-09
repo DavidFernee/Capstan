@@ -1,22 +1,22 @@
 // cap_sem related to CCAM v0.1 by proof, fourth part: the function
 // (RFC section 22, decision D3; docs/architecture/CCAM-CORRESPONDENCE.md).
 //
-// A function with nv int parameters and body s is lowered, as `ccam_lower_checked_program` in
+// A function with np int parameters and body s is lowered, as `ccam_lower_checked_program` in
 // verification/ccam_lowering.cap lowers a function that returns an int, to the code of s at
-// instruction 0 with its temporaries from register nv, then `trap` ("lowering_fallthrough": the
-// body ended without a return). The parameters are the registers below nv, as CCAM.md section 3
-// has them, and they are cap_sem's variables.
+// instruction 0, then `trap` ("lowering_fallthrough": the body ended without a return). The
+// parameters are the registers below np, as CCAM.md section 3 has them; they are cap_sem's first
+// np variables, and the body declares the rest (up to nv) in order. Temporaries start at nv.
 //
-//     CINIT nv st sn     the frame on entry: the registers below nv initialised and holding st,
+//     CINIT np st sn     the frame on entry: the registers below np initialised and holding st,
 //                        every other register uninitialised, pc 0, the step counter at sn, running
 //
-// (the entry function of a program is the case nv = 0, sn = 0: no parameters, every register
+// (the entry function of a program is the case np = 0, sn = 0: no parameters, every register
 // uninitialised, no step counted).
 //
 // The theorem (`fsim`): for every fuel n, body s, code, limits, register types and arguments st:
-// if SOK s nv and s is not a pair, SAT s code tys 0 nv, the registers exist, the instruction after
-// the body exists and is `trap`, the parameters are declared int, and the step limit leaves
-// STEPS n s st steps (sn + STEPS n s st <= mx), then from CINIT nv st sn:
+// if SOK s nv np and s is not a pair, SAT s code tys 0 nv, np <= nv, the registers exist, the
+// instruction after the body exists and is `trap`, the registers below nv are declared int, and
+// the step limit leaves STEPS n s st steps (sn + STEPS n s st <= mx), then from CINIT np st sn:
 //
 //   - if EXEC n s st returns (1): after STEPS n s st steps the machine has halted with
 //     Halt(Int64 v), v exactly the value returned;

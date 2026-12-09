@@ -18,24 +18,34 @@
 //     SRN s              the number of registers of s
 //     SAT s code tys k r     s's code is in `code` from k using registers from r, and those
 //                        registers are declared as the lowering declares them
-//     SOK s nv           s is built from the constructors, its variables are below nv, what it
-//                        assigns and returns are integer expressions (IEX) and its conditions
-//                        are comparisons of integer expressions (BEX)
-//     DV s dv            the variables declared after s, when those below dv are declared before it
+//     DV s dv            the variables declared after s, when those below dv are declared before
+//                        it. Variable dv is declared by the first assignment to it, x_dv = e, as
+//                        Capstan's `int x = e;` declares and initialises at once; what a branch
+//                        or a loop body declares is out of scope after it
+//     SOK s nv dv        s is built from the constructors; it assigns only to a declared variable
+//                        or to the next one (which declares it); what it assigns and returns are
+//                        integer expressions (IEX) and its conditions comparisons of integer
+//                        expressions (BEX), over declared variables only; nv registers are set
+//                        aside for variables
 //     STEPS n s st       the number of instructions the machine runs for EXEC n s st: defined by
 //                        recursion on the fuel alongside EXEC, case by case as the code runs
 //
 // The theorem (`ssim`): for every fuel n, statement s, code, limits, register types, store st
-// and state sz: if SOK s nv and s is not a pair, SAT s code tys k r, nv <= r, the registers and
-// the code exist, the variables' registers are declared int, are initialised and hold st, the
-// machine is running at k, and the step limit leaves STEPS n s st steps
-// (CSTEPS sz + STEPS n s st <= mx), then after exactly STEPS n s st steps:
+// and state sz: if SOK s nv dv and s is not a pair, SAT s code tys k r, dv <= nv <= r, the
+// registers and the code exist, the registers below nv are declared int, those below dv (the
+// variables declared so far) are initialised and hold st, the machine is running at k, and the
+// step limit leaves STEPS n s st steps (CSTEPS sz + STEPS n s st <= mx), then after exactly
+// STEPS n s st steps:
 //
 //   - if EXEC n s st ends normally (0): the machine is running at k + SN s, has counted exactly
-//     STEPS n s st steps, and the variables' registers are initialised and hold the new store;
+//     STEPS n s st steps, DV s dv <= nv, and the registers below DV s dv (the variables declared
+//     now) are initialised and hold the new store;
 //   - if it returns (1): the machine has halted with Halt(Int64 v), v the returned value, has
-//     counted exactly STEPS n s st steps, and the variables' registers hold the store at the return;
+//     counted exactly STEPS n s st steps, and the registers below dv hold the store at the return;
 //   - if it stops on a failed check (2): the machine has stopped with integer_overflow.
+//
+// A register at or above dv may be uninitialised: the theorem never reads one, because SOK lets an
+// expression name declared variables only (definite assignment, by scope).
 //
 // If EXEC n s st runs out of fuel (3) the theorem says nothing, and it says nothing when the step
 // limit leaves fewer than STEPS n s st steps. By induction on the fuel, by cases on the statement;
