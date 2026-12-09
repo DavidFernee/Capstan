@@ -17,10 +17,12 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  # Pull requests and pushes run the suite as three shards in parallel (hol, native, rest:
-  # tests/run.sh, CAPSTAN_SHARD), which together are exactly the whole suite
-  # (tests/unit/run_shards.py checks that every section is in one shard and that this matrix runs
-  # all three). The nightly run is unsharded and adds --full.
+  # Pull requests and pushes run the suite as five shards in parallel (hol, hol2, native, rest,
+  # rest2: tests/run.sh, CAPSTAN_SHARD), which together are exactly the whole suite
+  # (tests/unit/run_shards.py checks that every section and every HOL library is in one shard and
+  # that this matrix runs all five). The nightly run is unsharded and adds --full.
+  # Each shard bootstraps the compiler itself (about 40 s of a 15 to 30 minute job): building it
+  # once in a job the shards wait for would put a second wait for a runner in front of every shard.
   test:
     name: test (${{ matrix.target.os }}, ${{ matrix.target.cc }}, ${{ matrix.shard }})
     strategy:
@@ -30,7 +32,7 @@ jobs:
         # train/*), pushes, workflow_dispatch and the nightly: all three platforms. Every platform
         # still tests every change before it reaches main, through the train.
         target: ${{ fromJSON((github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/')) && '[{"os":"ubuntu-latest","cc":"gcc"},{"os":"ubuntu-latest","cc":"clang"},{"os":"macos-latest","cc":"clang"}]' || '[{"os":"ubuntu-latest","cc":"gcc"}]') }}
-        shard: ${{ fromJSON(github.event_name == 'schedule' && '["all"]' || '["hol","native","rest"]') }}
+        shard: ${{ fromJSON(github.event_name == 'schedule' && '["all"]' || '["hol","hol2","native","rest","rest2"]') }}
     runs-on: ${{ matrix.target.os }}
     env:
       CC: ${{ matrix.target.cc }}
@@ -105,8 +107,14 @@ jobs:
       - name: Every shard job passed
         env:
           RESULT: ${{ needs.test.result }}
+        # A cancelled run (a newer commit superseded this one, or someone cancelled it) still
+        # fails this gate: a skipped gate would count as passed wherever the gate is required. The
+        # notice says that it is not a test failure.
         run: |
           echo "shard jobs: ${RESULT}"
+          if [ "${RESULT}" = cancelled ]; then
+            echo "::notice::The shard jobs were cancelled (superseded by a newer commit, or cancelled by hand) before they finished. This gate fails because they did not pass, not because a test failed."
+          fi
           test "${RESULT}" = success
 
   # The release pipeline's evidence, checked on every change: the workflows lint clean, and the
