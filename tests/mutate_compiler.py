@@ -2,6 +2,7 @@
 """Mutation testing of the compiler: does the test suite notice a compiler bug?
 
     mutate_compiler.py COUNT SEED [file.cap[:FROM-TO] ...]
+    mutate_compiler.py COUNT week [file.cap[:FROM-TO] ...]     the nightly gate's seed (below)
     mutate_compiler.py --replay REPORT      re-run the survivors listed in an earlier report
     mutate_compiler.py --check-list         check tests/mutation/known-survivors.txt
     mutate_compiler.py --key "file.cap line N"   list entries for that line's sites
@@ -30,8 +31,17 @@ recognised as equivalent (a change that cannot alter behaviour). Mutants that do
 not compile are discarded and replaced.
 
 Defaults to mutating compiler/ranges.cap and compiler/checker.cap.
+
+Which mutants a campaign builds depends only on SEED and on the sources: the candidate sites
+are ordered by SHA-256 of the seed and each site's key (the drift-tolerant key the
+known-survivors list uses), and the first COUNT that compile are built. So a seed names the
+same mutants on every machine and Python version, and an edit elsewhere in the compiler
+changes the sample only at the sites it touches. With SEED given as `week`, the seed is the
+ISO year and week in UTC (202650 for 2026-W50), or the value of MUTATION_SEED if that is set:
+a week of nightly runs tests the same mutants, and `MUTATION_SEED=202650` reproduces one.
+The seed is printed first and in the summary line.
 """
-import glob, os, random, re, shutil, subprocess, sys, tempfile
+import datetime, glob, hashlib, os, re, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -160,6 +170,45 @@ def all_keys(texts, names=None):
         for k, site in zip(_keys(name, texts[name], ss), ss):
             out[k] = f"{name}.cap {site[3]}"
     return out
+
+
+def week_seed(day=None):
+    """The nightly gate's seed: ISO year * 100 + ISO week, in UTC. 9 December 2026 -> 202650."""
+    year, week, _ = (day or datetime.datetime.now(datetime.timezone.utc).date()).isocalendar()
+    return year * 100 + week
+
+
+def resolve_seed(arg, env=None, day=None):
+    """(seed, where it came from) for a SEED argument: a number, or `week` for the ISO week's
+    seed unless MUTATION_SEED overrides it. Raises ValueError on anything else."""
+    env = os.environ if env is None else env
+    if arg != "week":
+        if not arg.isdecimal():
+            raise ValueError(f"SEED must be a non-negative whole number or `week`, not {arg!r}")
+        return int(arg), "given on the command line"
+    override = env.get("MUTATION_SEED", "")
+    if override:
+        if not override.isdecimal():
+            raise ValueError(f"MUTATION_SEED must be a non-negative whole number, not {override!r}")
+        return int(override), "from MUTATION_SEED"
+    seed = week_seed(day)
+    return seed, f"ISO week {seed // 100}-W{seed % 100:02d} (UTC); reproduce with MUTATION_SEED={seed}"
+
+
+def order_pool(pool, texts, seed):
+    """The candidates (name, site) in the order a campaign with this seed tries them: by
+    SHA-256 of the seed and the site's key. No random-number generator is involved, so the
+    order is the same everywhere, and a site keeps its place while its key is unchanged."""
+    by_name = {}
+    for name, site in pool:
+        by_name.setdefault(name, []).append(site)
+    ranked = []
+    for name in sorted(by_name):
+        for key, site in zip(_keys(name, texts[name], by_name[name]), by_name[name]):
+            digest = hashlib.sha256(f"{seed}\t{format_key(key, '')}".encode()).hexdigest()
+            ranked.append((digest, site[0], name, site))
+    ranked.sort(key=lambda x: x[:3])
+    return [(name, site) for _, _, name, site in ranked]
 
 
 def format_key(key, note):
@@ -433,7 +482,13 @@ def main():
             return 2
         count, seed = len(pool), 0
         return campaign(texts, pool, count, seed)
-    count, seed = int(sys.argv[1]), int(sys.argv[2])
+    count = int(sys.argv[1])
+    try:
+        seed, origin = resolve_seed(sys.argv[2])
+    except ValueError as exc:
+        print(f"incomplete mutation campaign: {exc}", file=sys.stderr)
+        return 2
+    print(f"compiler mutation testing: seed {seed} ({origin})", flush=True)
     targets = sys.argv[3:] or ["compiler/ranges.cap", "compiler/checker.cap"]
     texts = {n: open(os.path.join(ROOT, f"compiler/{n}.cap")).read() for n in NAMES}
     try:
@@ -447,18 +502,24 @@ def main():
             print("\n".join(problems))
             print(f"known-survivors gate: FAILED: {len(problems)} problem(s) with tests/mutation/known-survivors.txt; run tests/mutate_compiler.py --check-list")
             return 1
-    r = random.Random(seed)
     pool = []
     for t in targets:        # file.cap, or file.cap:FROM-TO to mutate only those lines
         path, _, span = t.partition(":")
         name = os.path.basename(path)[:-4]
         lo, _, hi = span.partition("-")
+        if name not in texts:
+            print(f"incomplete mutation campaign: {t} is not a compiler module that can be mutated ({', '.join(NAMES)})", file=sys.stderr)
+            return 2
+        found = 0
         for site in sites(texts[name]):
             line = int(re.match(r"line (\d+)", site[3]).group(1))
             if not span or int(lo) <= line <= int(hi or lo):
                 pool.append((name, site))
-    r.shuffle(pool)
-    return campaign(texts, pool, count, seed, known)
+                found += 1
+        if not found:    # a target that has drifted away from the sources must not be skipped silently
+            print(f"incomplete mutation campaign: {t} has no mutation sites", file=sys.stderr)
+            return 2
+    return campaign(texts, order_pool(pool, texts, seed), count, seed, known)
 
 
 def campaign(texts, pool, count, seed, known=None):
