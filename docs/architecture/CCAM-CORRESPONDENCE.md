@@ -18,7 +18,7 @@ It is not a claim about the production compiler, the production lowering
 | `lib/hol/ccam_stmt.cap` | The lowering of statements, the step count `STEPS`, and the simulation theorem `ssim` |
 | `lib/hol/ccam_fn.cap` | The entry frame and the function theorem `fsim` |
 | `lib/hol/replay_ccam_tests.cap` | The independent replay of the model and of integer expressions, library by library (`tests/run.sh --full`) |
-| `lib/hol/replay_ccam_stmt_tests.cap` | The same for comparisons, statements and the function (`tests/run.sh --full`); **not yet run** |
+| `lib/hol/replay_ccam_stmt_tests.cap` | The same for comparisons, statements and the function (`tests/run.sh --full`) |
 
 ## The model of CCAM v0.1 (`lib/hol/ccam.cap`)
 
@@ -218,15 +218,17 @@ Each library is kernel-checked by `tests/run.sh` (shard `hol`, libraries `ccam_c
 `ccam_fn`), whose test files assert every definition and theorem word for word and that the
 theorems have no hypotheses. On a 4-core aarch64 Linux VM, each run alone: `ccam_cmp` 34 s,
 `ccam_stmt` 62 s, `ccam_fn` 67 s of CPU, about 220 MB each (each re-proves what it imports).
-`replay_ccam_stmt_tests.cap` and its `tests/run.sh --full` line are in place for the independent
-checker but **have not been run**; its budget (6 GB, 40 minutes) is the slice's, not a
-measurement. None of these theorems is in the key-theorem manifest
+They are re-derived by the independent checker, library by library
+(`replay_ccam_stmt_tests.cap`, run by `tests/run.sh --full`): 550 certificates, 4.4 million
+steps, none rejected, 2.6 minutes, 3.3 GB peak, measured on the same VM at commit `e7ff8064`
+(budget 5 GB, 15 minutes). None of these theorems is in the key-theorem manifest
 ([KEY-THEOREMS.md](KEY-THEOREMS.md)) or has a Lean restatement yet (step 4).
 
 ## What is left of step 3, in order
 
-1. **The independent replay** of comparisons, statements and the function: run
-   `replay_ccam_stmt_tests.cap`, measure it and set its budget; then the key-theorem manifest.
+1. **The key-theorem manifest**: it lists the release theorems of the proof of record (the
+   slice's theorems 1 to 6); whether `csim`, `ssim` and `fsim` join it is decided with the
+   CCAM-to-x86-64 theorem (item 5).
 2. **Definite assignment**: a variable's register initialised by its declaration rather than on
    entry, in whatever register the lowering gives it, so that the entry function's locals are
    covered.
