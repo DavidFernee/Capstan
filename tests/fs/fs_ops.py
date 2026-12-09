@@ -7,9 +7,15 @@ directory, a FIFO with a writer attached that never writes (a read that blocked 
 a file with a second hard link, and a subdirectory. Everything the program must refuse it
 must refuse without following, blocking or changing anything.
 
-Usage: python3 -I tests/fs/fs_ops.py ROOT
+Usage: python3 -I tests/fs/fs_ops.py ROOT [--sanitize | --native | --stage0 | --big | --expect-unsupported] [--walk]
+
+--walk builds the C runtime with -DCAP_FS_FORCE_WALK, which selects on Linux the component-wise
+resolution that macOS always uses (runtime/capstan_rt.h, cap_fs_walk), so that code is run
+against the same hostile tree on every platform.
 """
 import os, subprocess, sys, tempfile, threading, time
+
+WALK = ["-DCAP_FS_FORCE_WALK"] if "--walk" in sys.argv else []
 
 HE = {"INVALID_ARGUMENT": -1, "INVALID_CAPABILITY": -2, "LIMIT": -8, "DENIED": -20,
       "NOT_FOUND": -21, "EXISTS": -22, "NOT_REGULAR": -23}
@@ -66,7 +72,13 @@ def big(root):
         top = os.path.join(tmp, "big"); os.mkdir(top)
         names = set()
         while len(names) < 3000:
-            n = bytes(rnd.choice(b"abcXYZ019_-.~\xc3\xa9 ") for _ in range(rnd.randrange(1, 40)))
+            if sys.platform == "darwin":
+                # APFS refuses names that are not UTF-8 and treats two spellings of one name as
+                # the same file, so draw whole characters and no letter in both cases.
+                n = b"".join(rnd.choice([b"a", b"b", b"c", b"X", b"Y", b"Z", b"0", b"1", b"9", b"_", b"-", b".", b"~", b"\xc3\xa9", b" "])
+                             for _ in range(rnd.randrange(1, 40)))
+            else:
+                n = bytes(rnd.choice(b"abcXYZ019_-.~\xc3\xa9 ") for _ in range(rnd.randrange(1, 40)))
             if n not in (b".", b"..") and b"/" not in n: names.add(n)
         for n in names:
             open(os.path.join(top.encode(), n), "wb").close()
@@ -75,23 +87,28 @@ def big(root):
         c = os.path.join(tmp, "l.c"); cexe = os.path.join(tmp, "l"); nexe = os.path.join(tmp, "ln")
         cc = os.path.join(root, "build", "capstanc")
         subprocess.run([cc, "build", "--strict", "-o", c, src], check=True)
-        subprocess.run([os.environ.get("CC", "cc"), "-O2", "-std=gnu11", "-w", "-I" + os.path.join(root, "runtime"), c, "-o", cexe], check=True)
-        builds = [("C", cexe)]
-        if sys.platform.startswith("linux") and os.uname().machine == "x86_64":
+        subprocess.run([os.environ.get("CC", "cc"), "-O2", "-std=gnu11", "-w"] + WALK + ["-I" + os.path.join(root, "runtime"), c, "-o", cexe], check=True)
+        builds = [("C, component-wise resolution" if WALK else "C", cexe)]
+        if sys.platform.startswith("linux") and os.uname().machine == "x86_64" and not WALK:
             subprocess.run([cc, "native", "--strict", "--rt", os.path.join(root, "lib", "native", "rt.cap"), "-o", nexe, src], check=True)
             os.chmod(nexe, 0o700)
             builds.append(("native", nexe))
+        if not WALK:
+            s0 = os.path.join(tmp, "l0.py")
+            subprocess.run([sys.executable, "-I", os.path.join(root, "bootstrap", "capstan0.py"), s0, src], check=True)
+            builds.append(("stage 0", [sys.executable, "-I", s0]))
         for name, exe in builds:
-            got = subprocess.run([exe, top, "5000"], capture_output=True, text=True, timeout=120).stdout.splitlines()
+            exe = exe if isinstance(exe, list) else [exe]
+            got = subprocess.run(exe + [top, "5000"], capture_output=True, text=True, timeout=120).stdout.splitlines()
             if got != want:
                 print("FAIL %s backend: listing of 3,000 names differs from Python's (%d lines)" % (name, len(got)))
                 sys.exit(1)
-            over = subprocess.run([exe, top, "2999"], capture_output=True, text=True, timeout=120).stdout.strip()
+            over = subprocess.run(exe + [top, "2999"], capture_output=True, text=True, timeout=120).stdout.strip()
             if over != "none -8":
                 print("FAIL %s backend: 3,000 names against a limit of 2,999 gave %r" % (name, over[:80]))
                 sys.exit(1)
         print("pass  std/fs dir_list: 3,000 random names sorted by bytes exactly as Python sorts them, "
-              "and refused one past the limit (%s)" % ", ".join(n + " backend" for n, _ in builds))
+              "and refused one past the limit (%s)" % ", ".join(n if n == "stage 0" else n + " backend" for n, _ in builds))
 
 
 def main():
@@ -119,10 +136,16 @@ def main():
         c = os.path.join(tmp, "p.c"); exe = os.path.join(tmp, "p")
         subprocess.run([os.path.join(root, "build", "capstanc"), "build", "--strict", "-o", c,
                         os.path.join(root, "tests", "fs", "fs_ops.cap")], check=True)
-        subprocess.run([os.environ.get("CC", "cc"), "-O2", "-std=gnu11", "-w", "-I" + os.path.join(root, "runtime"),
+        subprocess.run([os.environ.get("CC", "cc"), "-O2", "-std=gnu11", "-w"] + WALK + ["-I" + os.path.join(root, "runtime"),
                         c, "-o", exe], check=True)
         env = dict(os.environ)
-        if "--native" in sys.argv:
+        if "--stage0" in sys.argv:
+            # The Python bootstrap (bootstrap/capstan0.py) makes the same decisions in its prelude.
+            s0 = os.path.join(tmp, "p0.py")
+            subprocess.run([sys.executable, "-I", os.path.join(root, "bootstrap", "capstan0.py"), s0,
+                            os.path.join(root, "tests", "fs", "fs_ops.cap")], check=True)
+            exe = [sys.executable, "-I", s0]
+        elif "--native" in sys.argv:
             exe = exe + "-native"
             subprocess.run([os.path.join(root, "build", "capstanc"), "native", "--strict", "--rt",
                             os.path.join(root, "lib", "native", "rt.cap"), "-o", exe,
@@ -131,17 +154,17 @@ def main():
         elif "--sanitize" in sys.argv:
             san = exe + "-san"
             subprocess.run([os.environ.get("CC", "cc"), "-O1", "-g", "-std=gnu11", "-w", "-fsanitize=address,undefined",
-                            "-fno-sanitize-recover=undefined", "-I" + os.path.join(root, "runtime"), c, "-o", san], check=True)
+                            "-fno-sanitize-recover=undefined"] + WALK + ["-I" + os.path.join(root, "runtime"), c, "-o", san], check=True)
             exe = san
             env["CAPSTAN_GC_STRESS"] = "1"
-        got = subprocess.run([exe, top], capture_output=True, text=True, timeout=120, env=env)
+        got = subprocess.run((exe if isinstance(exe, list) else [exe]) + [top], capture_output=True, text=True, timeout=120, env=env)
         lines = got.stdout.splitlines()
         if "--expect-unsupported" in sys.argv:
-            # No openat2 confinement on this platform: the issuer must refuse, nothing else.
+            # No confinement is implemented for this platform: the issuer must refuse, nothing else.
             if got.stdout.strip() != "no directory" or got.returncode != 1:
                 print("FAIL host_directory() should give none here: %r" % got.stdout[:300])
                 sys.exit(1)
-            print("pass  std/fs: host_directory() gives none on a platform without openat2 confinement")
+            print("pass  std/fs: host_directory() gives none on a platform with no confinement implemented")
             return
         want = expected()
         fails = []
@@ -169,6 +192,10 @@ def main():
         mode = "C backend under ASan+UBSan with a collection at every allocation" if "--sanitize" in sys.argv else "C backend"
         if "--native" in sys.argv:
             mode = "native backend, system calls from lib/native/rt.cap"
+        if "--stage0" in sys.argv:
+            mode = "stage 0, the Python bootstrap"
+        elif WALK or sys.platform == "darwin":
+            mode += ", component-wise resolution"
         print("pass  std/fs host operations (%s): %d checks, symlinks, FIFO, hard link, "
               "traversal, rights, attenuation and revocation" % (mode, len(want) + 8))
 
