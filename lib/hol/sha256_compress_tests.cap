@@ -1,0 +1,135 @@
+import "sha256_compress.cap";
+
+// |- exactly the statement st, with no hypotheses.
+bool c_states(Sha256Compress c, Thm? th, string st) {
+    if (let t = th) { return hol_hyp_count(t) == 0 && hol_tm_eq(hol_concl(t), atm(c.ctx, st)); }
+    return false;
+}
+
+// |- lhs = rhs, exactly, with no hypotheses.
+bool c_eq(Thm? th, HolTerm lhs, HolTerm rhs) {
+    if (let t = th) {
+        if (let eq = hol_mk_eq(lhs, rhs)) { return hol_hyp_count(t) == 0 && hol_tm_eq(hol_concl(t), eq); }
+    }
+    return false;
+}
+
+bool c_none(Thm? th) {
+    if (let _t = th) { return false; }
+    return true;
+}
+
+// The one block of the padded message "abc" (FIPS 180-4 §5.1.1): the bytes 61 62 63, the
+// bit 1 (so the byte 80), zeros, and the length in bits, 24, in the last word.
+List<int> abc_block() {
+    List<int> vs = new List<int>();
+    vs.push(0x61626380);
+    for (int i = 1; i < 15; i += 1) { vs.push(0); }
+    vs.push(0x18);
+    return vs;
+}
+
+List<int> ints8(int a, int b, int c, int d, int e, int f, int g, int h) {
+    List<int> out = new List<int>();
+    out.push(a);
+    out.push(b);
+    out.push(c);
+    out.push(d);
+    out.push(e);
+    out.push(f);
+    out.push(g);
+    out.push(h);
+    return out;
+}
+
+bool same_ints(List<int> a, List<int> b) {
+    if (a.len() != b.len()) { return false; }
+    for (int i = 0; i < a.len(); i += 1) {
+        if (a[i] != b[i]) { return false; }
+    }
+    return true;
+}
+
+test "the schedule, the round and the compression are FIPS 180-4's" {
+    Sha256Compress c = sha256_compress();
+    string tup = "(a, b, c, d, e, f, g, h)";
+    string tup1 = "(a1, b1, c1, d1, e1, f1, g1, h1)";
+    // the definitions
+    assert(c_states(c, c.ws_0, "!M i. WSCHED 0 M i = M i"));
+    assert(c_states(c, c.ws_suc, "!n M i. WSCHED (SUC n) M i = COND (i = 16 + n) (ADD32 (ADD32 (ADD32 (SSIG1 (WSCHED n M (14 + n))) (WSCHED n M (9 + n))) (SSIG0 (WSCHED n M (1 + n)))) (WSCHED n M n)) (WSCHED n M i)"));
+    assert(c_states(c, c.w_def, "W256 = (\\M t. WSCHED 48 M t)"));
+    assert(c_states(c, c.t1_def, "T1_256 = (\\e f g h k w. ADD32 (ADD32 (ADD32 (ADD32 h (BSIG1 e)) (CH e f g)) k) w)"));
+    assert(c_states(c, c.t2_def, "T2_256 = (\\a b c. ADD32 (BSIG0 a) (MAJ a b c))"));
+    assert(c_states(c, c.rounds_0, "!M s. ROUNDS256 0 M s = s"));
+    assert(c_states(c, c.rounds_suc, "!n M s. ROUNDS256 (SUC n) M s = ROUND256 (K256 n) (W256 M n) (ROUNDS256 n M s)"));
+    assert(c_states(c, c.iv_def, "IV256 = (H256 0, H256 1, H256 2, H256 3, H256 4, H256 5, H256 6, H256 7)"));
+    // the schedule is the standard's: the block's sixteen words, then the recurrence
+    assert(c_states(c, c.w_lo, "!M t. t < 16 ==> W256 M t = M t"));
+    assert(c_states(c, c.w_hi, "!M n. n < 48 ==> W256 M (16 + n) = ADD32 (ADD32 (ADD32 (SSIG1 (W256 M (14 + n))) (W256 M (9 + n))) (SSIG0 (W256 M (1 + n)))) (W256 M n)"));
+    assert(c_states(c, c.w_hi_lt, "!M n. n < 48 ==> W256 M (16 + n) < EXP 2 32"));
+    // the lemmas under it
+    assert(c_states(c, c.ws_keep1, "!n M i. i < 16 + n ==> WSCHED (SUC n) M i = WSCHED n M i"));
+    assert(c_states(c, c.ws_keep, "!k n M i. i < 16 + n ==> WSCHED (n + k) M i = WSCHED n M i"));
+    assert(c_states(c, c.ws_step, "!n k M. WSCHED (SUC n + k) M (16 + n) = ADD32 (ADD32 (ADD32 (SSIG1 (WSCHED (SUC n + k) M (14 + n))) (WSCHED (SUC n + k) M (9 + n))) (SSIG0 (WSCHED (SUC n + k) M (1 + n)))) (WSCHED (SUC n + k) M n)"));
+    // one round, and the compression, on explicit working variables
+    assert(c_states(c, c.round_tuple, "!k w a b c d e f g h. ROUND256 k w " + tup + " = (ADD32 (T1_256 e f g h k w) (T2_256 a b c), a, b, c, ADD32 d (T1_256 e f g h k w), e, f, g)"));
+    assert(c_states(c, c.compress_tuple, "!M a b c d e f g h a1 b1 c1 d1 e1 f1 g1 h1. ROUNDS256 64 M " + tup + " = " + tup1 + " ==> COMPRESS256 M " + tup + " = (ADD32 a a1, ADD32 b b1, ADD32 c c1, ADD32 d d1, ADD32 e e1, ADD32 f f1, ADD32 g g1, ADD32 h h1)"));
+    // the initial hash value is the standard's eight words
+    HolTerm iv = sha_konst(c.ctx, "IV256");
+    assert(c_eq(c.iv_value, iv, sha_tuple(c, sha256_h_values())));
+    List<int> wrong = sha256_h_values();
+    wrong[7] = wrong[7] + 1;
+    assert(!c_eq(c.iv_value, iv, sha_tuple(c, wrong)));
+    // a statement that is not the theorem is not what is proved
+    assert(!c_states(c, c.w_lo, "!M t. t < 17 ==> W256 M t = M t"));
+    assert(!c_states(c, c.w_hi, "!M n. n < 48 ==> W256 M (16 + n) = ADD32 (ADD32 (ADD32 (SSIG1 (W256 M (14 + n))) (W256 M (9 + n))) (SSIG0 (W256 M (1 + n)))) (W256 M (1 + n))"));
+}
+
+// FIPS 180-4's example "abc" (the intermediate values NIST publishes with it): the schedule's
+// first computed words, and the working variables after the first two rounds.
+test "the first schedule words and rounds of SHA-256 on abc" {
+    Sha256Compress c = sha256_compress();
+    List<int> vs = abc_block();
+    HolTerm m = sha_block(c, vs);
+    HolTerm wm = sha_ap(sha_konst(c.ctx, "W256"), m);
+    // every word of the block is the word the term gives at that index
+    for (int i = 0; i < 16; i += 1) {
+        Ev bw = sha_block_word(c, m, vs, i);
+        assert(bw.v == vs[i] && c_eq(bw.th, sha_ap(m, num_tm(c.ctx, i)), num_tm(c.ctx, vs[i])));
+    }
+    assert(c_none(sha_block_word(c, m, vs, 16).th));
+    List<Ev> sched = sha_schedule(c, m, vs, 18);
+    assert(sched.len() == 18);
+    for (int t = 0; t < 16; t += 1) { assert(sched[t].v == vs[t] && c_eq(sched[t].th, sha_ap(wm, num_tm(c.ctx, t)), num_tm(c.ctx, vs[t]))); }
+    assert(sched[16].v == 0x61626380 && c_eq(sched[16].th, sha_ap(wm, num_tm(c.ctx, 16)), num_tm(c.ctx, 0x61626380)));
+    assert(sched[17].v == 0x000f0000 && c_eq(sched[17].th, sha_ap(wm, num_tm(c.ctx, 17)), num_tm(c.ctx, 0x000f0000)));
+    assert(!c_eq(sched[17].th, sha_ap(wm, num_tm(c.ctx, 17)), num_tm(c.ctx, 0x000f0001)));
+    // two rounds from the initial hash value. The expected states are test vectors, written as
+    // hex strings like the constants in sha256_spec.cap (tests/seachest/inventory.py reads a
+    // SHA-2 constant written as an integer literal as an implementation outside Seachest).
+    List<int> h0 = sha256_h_values();
+    HolTerm start = sha_tuple(c, h0);
+    HolTerm rounds = sha_konst(c.ctx, "ROUNDS256");
+    ShaState r1 = sha_rounds(c, m, sched, h0, 1);
+    List<int> want1 = sha_hex_words("5d6aebcd 6a09e667 bb67ae85 3c6ef372 fa2a4622 510e527f 9b05688c 1f83d9ab");
+    assert(same_ints(r1.v, want1));
+    assert(c_eq(r1.th, sha_ap(sha_ap(sha_ap(rounds, num_tm(c.ctx, 1)), m), start), sha_tuple(c, want1)));
+    ShaState r2 = sha_rounds(c, m, sched, h0, 2);
+    List<int> want2 = sha_hex_words("5a6ad9ad 5d6aebcd 6a09e667 bb67ae85 78ce7989 fa2a4622 510e527f 9b05688c");
+    assert(same_ints(r2.v, want2));
+    assert(c_eq(r2.th, sha_ap(sha_ap(sha_ap(rounds, num_tm(c.ctx, 2)), m), start), sha_tuple(c, want2)));
+    assert(!c_eq(r2.th, sha_ap(sha_ap(sha_ap(rounds, num_tm(c.ctx, 2)), m), start), sha_tuple(c, want1)));
+    // no rounds leave the working variables as they were
+    ShaState r0 = sha_rounds(c, m, sched, h0, 0);
+    assert(c_eq(r0.th, sha_ap(sha_ap(sha_ap(rounds, num_tm(c.ctx, 0)), m), start), start));
+    // refused rather than guessed: more rounds than schedule words, a state that is not eight
+    // words, a block that is not sixteen
+    assert(c_none(sha_rounds(c, m, sched, h0, 19).th));
+    List<int> short_state = ints8(1, 2, 3, 4, 5, 6, 7, 8);
+    short_state.pop();
+    assert(c_none(sha_rounds(c, m, sched, short_state, 1).th));
+    List<int> short_block = abc_block();
+    short_block.pop();
+    assert(c_none(sha_compress(c, m, short_block, h0).th));
+    assert(c_none(sha_compress(c, m, vs, short_state).th));
+}
