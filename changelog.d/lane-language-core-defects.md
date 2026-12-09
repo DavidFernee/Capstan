@@ -42,3 +42,6 @@
 - **A failed `assert()` reports `CWE-617`** in the C runtime, the native runtime and stage 0.
   It reported the word `test`, which is not a CWE identifier, while the compiler's warning for
   `assert()` outside a test cites CWE-617.
+- **Character literals: a quote and a line feed are written as escapes.** The compiler accepted
+  `'''` as 39 (stage 0 refused it) and a literal holding a raw line feed as 10, after which
+  the lines of later diagnostics were one short. Both are errors in the compiler and stage 0.

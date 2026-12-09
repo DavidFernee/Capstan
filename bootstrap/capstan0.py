@@ -166,7 +166,7 @@ def lex(src, file, budget=None, account=True):
                     j += 1
                 j += 1
             ch = decode_escapes(src[i + 1:j].replace("\\'", "'"), f"{file}:{line}")
-            if len(ch) != 1:
+            if len(ch) != 1 or src[i + 1:j] == "\n":       # a line feed is written '\n', as in the compiler
                 raise SystemExit(f"{file}:{line}: bad character literal")
             toks.append(Tok("int", str(ord(ch)), line, file))
             i = j + 1; continue

@@ -10,7 +10,9 @@
 - Integer literals: decimal, must fit in a signed 64-bit integer (otherwise a compile error);
   or hexadecimal, `0x` followed by up to 16 significant hex digits, which use all 64 bits as in
   Java (`0xFFFFFFFFFFFFFFFF` is `-1`, `0x8000000000000000` is the smallest int).
-- Character literals: `'a'`, `'\n'`, `'\''`; they are `int` values 0–255.
+- Character literals: `'a'`, `'\n'`, `'\''`; they are `int` values 0–255. One holds exactly one
+  byte or one escape; a quote and a line feed must be written as escapes (`'''` and a literal
+  broken across two lines are errors).
 - String literals: `"..."` with escapes `\n \t \r \0 \\ \" \'`. Strings are byte sequences.
 - Keywords: `struct const if else while for return break continue true false none new let protected policy public private opaque linear lockable locking lock_order route test authorize assert_denied assert_granted`.
 

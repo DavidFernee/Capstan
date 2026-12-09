@@ -233,6 +233,20 @@ void lex_string(Lexer lx) {
 
 void lex_char(Lexer lx) {
     int c = peek_ch(lx, 1);
+    // A quote and a line feed are written as escapes. ''' was read as 39, and a literal
+    // holding a raw line feed as 10 without the line being counted, so every later diagnostic
+    // named the line before its own.
+    if (c == '\'' || c == '\n') {
+        if (c == '\n') {
+            lex_error(lx, "malformed character literal: a line feed is written '\\n'");
+            lx.pos += 1;
+            return;
+        }
+        lex_error(lx, "malformed character literal: it holds one character, and a quote is written '\\''");
+        lx.pos += 2;
+        if (peek_ch(lx, 0) == '\'') { lx.pos += 1; }
+        return;
+    }
     int v = c;
     int width = 1;
     if (c == '\\') {
