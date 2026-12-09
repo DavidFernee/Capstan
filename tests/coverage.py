@@ -188,6 +188,30 @@ def compiler(work, counts, branches=None):
     usage_jobs = [["native", "-o", out, os.path.join(ROOT, "tests/fixtures/native_return_42.cap")],
                   ["build", os.path.join(ROOT, "tests/fixtures/native_return_42.cap")]]
     jobs += native_jobs + usage_jobs
+    # Suites that tests/run.sh drives from directories of their own. Their programs are compiled
+    # here as the suites compile them, so the compiler code behind host directories, the network
+    # clients, the kernel target, the std import root and the native path options is measured.
+    r42 = os.path.join(ROOT, "tests/fixtures/native_return_42.cap")
+    std, lib = os.path.join(ROOT, "tests/stdroot"), os.path.join(ROOT, "tests/stdroot/lib")
+    uses_std = os.path.join(std, "uses_std.cap")
+    for f in tests("tests/fs", "tests/net"):
+        jobs += [["build", "--strict", "-o", out, f], ["build", "--strict", "--net-ipv4", "-o", out, f],
+                 ["native", "--strict", "--rt", nrt, "-o", out, f], ["native", "--strict", "--net-ipv4", "--rt", nrt, "-o", out, f]]
+    jobs += [["native", "--kernel", "-o", out, "--rt", nrt, f] for f in tests("tests/helm")]
+    must_pass = [["build", "--strict", "--stdlib", lib, "-o", out, uses_std], ["check", "--stdlib", lib + "/", uses_std],
+                 ["native", "--stdlib", lib, "--rt", nrt, "-o", out, uses_std],
+                 ["native", "--kernel", "-o", out, "--rt", nrt, os.path.join(ROOT, "tests/helm/spin.cap")],
+                 ["native", "-o", out, "--rt", nrt, "--path-prefix-map", ROOT + "=/src", "--path-prefix-map", ROOT + "/tests/=", r42],
+                 ["native", "-o", out, "--rt", nrt, "--path-prefix-map", os.path.dirname(r42) + "=", "--path-prefix-map", r42 + "=", r42],
+                 ["native", "-o", out, "--rt", nrt, "--path-prefix-map", r42 + "=x/", r42]]
+    must_reject = [["check", "--stdlib", lib, os.path.join(std, "bad_name.cap")], ["check", "--stdlib", lib, os.path.join(std, "bad_upper.cap")],
+                   ["check", uses_std], ["check", "--stdlib", lib, os.path.join(std, "missing.cap")]]
+    must_refuse = [["check", uses_std, "--stdlib"], ["check", "--stdlib", "", uses_std], ["build", "--kernel", "-o", out, r42],
+                   ["build", "--path-prefix-map", "/a=/b", "-o", out, r42], ["native", "-o", out, "--rt", nrt, r42, "--path-prefix-map"],
+                   ["native", "-o", out, "--rt", nrt, "--path-prefix-map", "no-equals", r42],
+                   ["native", "-o", out, "--rt", nrt, "--path-prefix-map", "=/b", r42],
+                   ["native", "-o", out, "--rt", nrt, "--path-prefix-map", ".=/b", r42]]
+    jobs += must_pass + must_reject + must_refuse
     for j in jobs:
         # These deliberately mixed check/build/test invocations include
         # incomplete modules and strict-mode probes. Only normal compiler
@@ -197,7 +221,9 @@ def compiler(work, counts, branches=None):
         elif j in ([], ["bogus"], ["build"], ["build", "-o"]): allowed = (2,)
         elif j == ["check", os.path.join(work, "missing.cap")]: allowed = (1,)
         elif j in usage_jobs: allowed = (2,)
-        elif j in self_jobs: allowed = (0,)
+        elif j in self_jobs or j in must_pass: allowed = (0,)
+        elif j in must_reject: allowed = (1,)
+        elif j in must_refuse: allowed = (2,)
         checked_workload("compiler probe: " + " ".join(j), [exe] + j,
                          allowed=allowed, cwd=ROOT)
     env = dict(os.environ, CAPSTANC=exe, FUZZ_FAILURES=os.path.join(work, "fuzz-failures"))
@@ -214,6 +240,12 @@ def compiler(work, counts, branches=None):
                          ("tests/unit/lint_table.py", []), ("tests/unit/ranges_props.py", []),
                          ("tests/unit/import_graph_budget.py", [exe])):
         checked_workload(script, [sys.executable, "-I", os.path.join(ROOT, script)] + args, timeout=3000, env=env, cwd=ROOT)
+    # The library checkers again, this time for the compiler: each compiles its own programs
+    # (several files, their own flags, programs that must be rejected) with the compiler it is given.
+    for script in COMPILER_CHECKERS:
+        checked_workload(script + " (instrumented compiler)",
+                         [sys.executable, "-I", os.path.join(ROOT, script), exe, GCC, "-O0", "-std=gnu11", "-w", "-I" + RT],
+                         timeout=3000, cwd=ROOT)
     gcov_lines(d, counts, branches)
 
 
@@ -244,8 +276,14 @@ def formatter(work, counts, branches=None):
 # Checkers that tests/run.sh runs as `checker.py CAPSTANC CC CFLAGS...`.
 # tests/seachest/check.py took the place of tests/crypto/check.py when the hash and password
 # builtins moved from the C runtime to Seachest (2 December 2026).
-RUNTIME_CHECKERS = ("tests/shroud/check.py", "tests/shroud/wayland_host.py", "tests/seachest/check.py",
-                    "tests/keel/check.py", "tests/keel/mesh_check.py")
+RUNTIME_CHECKERS = ("tests/shroud/check.py", "tests/shroud/wayland_host.py", "tests/shroud/inbound_fd.py", "tests/seachest/check.py",
+                    "tests/keel/check.py", "tests/keel/mesh_check.py",
+                    "tests/net/tcp_client.py", "tests/net/udp_client.py", "tests/net/sealed.py")
+# The same form, run with the instrumented compiler for the compiler's own coverage.
+COMPILER_CHECKERS = ("tests/shroud/wayland_host.py", "tests/shroud/inbound_fd.py", "tests/seachest/check.py",
+                     "tests/net/tcp_client.py", "tests/net/udp_client.py", "tests/net/sealed.py")
+# Checkers that tests/run.sh runs as `checker.py ROOT [option]` and that take the C compiler from CC.
+ROOT_CHECKERS = (("tests/fs/fs_ops.py", ()), ("tests/fs/fs_ops.py", ("--big",)))
 
 
 def runtime(work, counts, branches=None):
@@ -296,6 +334,12 @@ def runtime(work, counts, branches=None):
     for script in RUNTIME_CHECKERS:
         checked_workload(script, [sys.executable, "-I", os.path.join(ROOT, script), capstanc, cc] + FLAGS,
                          timeout=3000, cwd=ROOT)
+    for script, options in ROOT_CHECKERS:
+        if platform.system() != "Linux":     # as tests/run.sh: host directories exist on Linux only
+            WORKLOADS.append({"label": " ".join((script,) + options), "status": "excluded", "reason": "Linux only"})
+            continue
+        checked_workload(" ".join((script,) + options), [sys.executable, "-I", os.path.join(ROOT, script), ROOT] + list(options),
+                         timeout=3000, env=dict(os.environ, CC=cc), cwd=ROOT)
     native_workspace(work, cc)
     gcov_lines(d, counts, branches)
 
