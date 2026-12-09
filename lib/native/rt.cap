@@ -844,27 +844,75 @@ void rt_mark_word(int v, int stack) {
     rt_poke(stack, n + 1);
 }
 
-// Mark the references of one block.
+// Mark everything reachable from one marked block: its references, then the blocks on
+// the mark stack until it is empty. Run after the roots have been marked (rt_mark_word),
+// with block the last one popped. The loop marks each reference as rt_mark_word does,
+// with the same checks in the same order, and pops as rt_mark_pop does; the heap bounds,
+// the bitmap and the stack depth are read once and kept in locals, because a call per
+// reference and per block made up most of the marking time. Nothing else runs meanwhile,
+// so the depth is written back only at the end, when the stack is empty.
 void rt_trace(int block, int stack) {
     int d = rt_data_base();
     int base = rt_peek(d + RT_D_HEAP_BASE);
     int top = rt_peek(d + RT_D_HEAP);
     if (base == 0 || block < base || ((block - base) & 7) != 0 || block > top - 16 || top > rt_peek(d + RT_D_HEAP_END)) { rt_mem_fault("tracing a block outside the heap", "CWE-125"); }
+    if (stack != rt_peek(d + RT_D_MARKSTACK) || stack == 0) { rt_mem_fault("not the mark stack", "CWE-787"); }
+    int bitmap = rt_peek(d + RT_D_BITMAP);
+    int verify = rt_peek(d + RT_D_VERIFY);
+    int lowest = base + 16;
+    int depth = rt_peek(stack);
     int size = rt_peek(block + 8);
     if (size < 16 || size > top - block) { rt_mem_fault("tracing a block of corrupted size", "CWE-125"); }
     int desc = rt_peek(block) & ~1;
     int kind = rt_table(desc);
-    if (kind == RT_KIND_REFARRAY) {
-        int end = block + size - 8;
-        for (int at = block + 16; at <= end; at += 8) { rt_mark_word(rt_peek(at), stack); }
-    } else if (kind == RT_KIND_FIXED) {
-        int n = rt_table(desc + 8);
+    while (block != 0) {
+        // The reference words of this block: all of them, or those its layout names.
+        int n = 0;
+        if (kind == RT_KIND_REFARRAY) {
+            n = (size - 16) >>> 3;
+        } else if (kind == RT_KIND_FIXED) {
+            n = rt_table(desc + 8);
+        }
         for (int j = 0; j < n; j += 1) {
-            int off = 16 + 8 * rt_table(desc + 16 + 8 * j);
-            if (off < 16 || off > size - 8) { rt_mem_fault("a reference field outside its block", "CWE-125"); }
-            rt_mark_word(rt_peek(block + off), stack);
+            int off = 16 + 8 * j;
+            if (kind == RT_KIND_FIXED) {
+                off = 16 + 8 * rt_table(desc + 16 + 8 * j);
+                if (off < 16 || off > size - 8) { rt_mem_fault("a reference field outside its block", "CWE-125"); }
+            }
+            // [block + off, block + off + 8) is inside the block, which is inside [base, top).
+            int v = rt_peek(block + off);
+            if (v >= lowest && v < top && ((v - base) & 7) == 0) {
+                // v - 16 is in [base, top), so its start bit is in the bitmap.
+                int index = (v - lowest) >>> 3;
+                int w = rt_peek(bitmap + 8 * (index >>> 6));
+                if (((w >>> (index & 63)) & 1) == 1) {
+                    int hdr = rt_peek(v - 16);
+                    if (hdr == RT_QUARANTINED) { rt_panic("collector freed a reachable object (CAPSTAN_GC_VERIFY)", "CWE-416", 0); }
+                    if ((hdr & 1) == 0) {
+                        rt_poke(v - 16, hdr | 1);
+                        if (depth < 0 || 16 * (depth + 1) > top - base) { rt_mem_fault("mark stack overflow", "CWE-787"); }
+                        rt_poke(stack + 8 + 8 * depth, v - 16);
+                        depth += 1;
+                    }
+                } else if (verify != 0) {
+                    rt_panic("collector found a reference into the middle of a block (CAPSTAN_GC_VERIFY)", "CWE-416", 0);
+                }
+            }
+        }
+        // The next block, as rt_mark_pop takes it; its bounds as checked above.
+        block = 0;
+        if (depth != 0) {
+            if (depth < 0 || 16 * depth > top - base) { rt_mem_fault("mark stack corrupted", "CWE-125"); }
+            depth -= 1;
+            block = rt_peek(stack + 8 + 8 * depth);
+            if (block < base || ((block - base) & 7) != 0 || block > top - 16) { rt_mem_fault("tracing a block outside the heap", "CWE-125"); }
+            size = rt_peek(block + 8);
+            if (size < 16 || size > top - block) { rt_mem_fault("tracing a block of corrupted size", "CWE-125"); }
+            desc = rt_peek(block) & ~1;
+            kind = rt_table(desc);
         }
     }
+    rt_poke(stack, 0);
 }
 
 // The safepoint record for a return address, or 0.
@@ -913,10 +961,7 @@ void rt_gc_collect(int frame, int ret, int sp) {
         f = rt_stack_word(f);
     }
     int block = rt_mark_pop(stack);
-    while (block != 0) {
-        rt_trace(block, stack);
-        block = rt_mark_pop(stack);
-    }
+    if (block != 0) { rt_trace(block, stack); }
     rt_sweep();
     rt_set_word(RT_D_INGC, 0);
 }
