@@ -1543,6 +1543,12 @@ PYEOF
     if [[ -z "$oasfail" ]]; then ok "native: output printed before a stop is written out (stack overflow, bounds check, exit(), heap limit, return), as the C build's"
     else bad "native output before a stop" "lost, or differs from the C build, for:$oasfail"; fi
   else bad "native output before a stop" "tests/native/output_at_stop.cap did not build"; fi
+  # escape_log, escape_html and read_line build their result from slices of the input, not
+  # from one string a byte: the native runtime against the C runtime on adversarial input,
+  # and a megabyte of control bytes within a 32 MiB heap.
+  if native_pair escag "$ROOT/tests/native/escapes_agree.cap"; then
+    if out="$($PY "$ROOT/tests/native/escapes_agree.py" "$tmp/escag.c" "$tmp/escag.n" "$tmp/escag-work" 2>&1)"; then ok "$out"; else bad "native escapes and read_line" "$out"; fi
+  else bad "native escapes and read_line" "tests/native/escapes_agree.cap did not build: $(head -2 "$tmp/escag.nerr")"; fi
   # Map.remove takes constant time: emptying a 200,000-key map twice, key by key, finishes
   # in seconds on both backends (each removal was linear in the map's size, CWE-407: hours).
   if native_pair mapall "$ROOT/tests/native/map_remove_all.cap"; then

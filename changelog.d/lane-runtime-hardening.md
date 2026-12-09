@@ -12,3 +12,8 @@
   instructions; now 20 to 62 million). A removed entry is marked dead and squeezed out when half the entries are
   dead; each key's SipHash is kept, so growth and compaction hash nothing and a probe compares hashes before
   strings. Insertion order, `keys()` and every other result are unchanged.
+- **Native runtime: `read_line`, `escape_log` and `escape_html` no longer allocate a string for every byte**:
+  a megabyte of untrusted input needed 21 MB of heap (a twenty-fold amplification) and 135 to 675 instructions a
+  byte. They now take slices of the input between the bytes that need escaping (`read_line` slices the input
+  buffer up to the newline), return text that needs no escape as it is, and join long results in blocks, so
+  memory stays close to the size of the result. The results are byte for byte the C runtime's.

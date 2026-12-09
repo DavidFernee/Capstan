@@ -165,7 +165,10 @@ The native runtime is in two parts.
    chosen keys cannot be made to collide (CWE-407); it is checked against an
    independent model that reproduces the published SipHash vectors. Each key's
    hash is kept, and `remove` marks the entry dead in constant time (dead entries
-   are squeezed out when they are half of the map), as in the C runtime. So are list
+   are squeezed out when they are half of the map), as in the C runtime.
+   `escape_log`, `escape_html` and `read_line` build their result from slices of
+   the input (text that needs no escape is returned as it is), so untrusted input
+   costs memory close to the size of the result. So are list
    `insert`, `remove_at`, a stable merge sort, and `write_file`; `escape_html`,
    `escape_csv` (with the spreadsheet-formula guard, CWE-1236), `escape_json`,
    `validate_path`, `validate_range`, `taint_char`, `read_line`, `read_bytes`, and the

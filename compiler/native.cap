@@ -1497,7 +1497,7 @@ void emit_intrinsic(NGen g, string name) {
         alu_ri(g, 5, RAX, 1);
         store(g, R8, 0, RAX);
         bind(g, empty3);
-    } else if (name == "rt_stdin_byte" || name == "rt_stdin_take") {
+    } else if (name == "rt_stdin_byte" || name == "rt_stdin_take" || name == "rt_stdin_line") {
         int have = new_label(g);
         int eof = new_label(g);
         int fin6 = new_label(g);
@@ -1532,6 +1532,25 @@ void emit_intrinsic(NGen g, string name) {
             jcc_l(g, CC_GE, keep);
             mov_rr(g, RDI, RCX);
             bind(g, keep);
+            if (name == "rt_stdin_line") {
+                // Shorten k to the bytes before the first newline among them.
+                int scan = new_label(g);
+                int found = new_label(g);
+                load(g, RSI, RDX, ND_INBUF);
+                op_rr(g, 1, RSI, RAX);
+                mov_ri(g, RCX, 0);
+                bind(g, scan);
+                op_rr(g, 57, RCX, RDI);
+                jcc_l(g, CC_AE, found);
+                loadb(g, R8, RSI, 0);
+                alu_ri(g, 7, R8, 10);
+                jcc_l(g, CC_E, found);
+                alu_ri(g, 0, RSI, 1);
+                alu_ri(g, 0, RCX, 1);
+                jmp_l(g, scan);
+                bind(g, found);
+                mov_rr(g, RDI, RCX);
+            }
             push_r(g, RDI);
             call_l(g, rt_label(g, "stralloc"));
             pop_r(g, RCX);
@@ -1977,7 +1996,7 @@ bool is_intrinsic(string name) {
         || name == "rt_argv_copy" || name == "rt_open_ro" || name == "rt_fstat_reg" || name == "rt_read_chunk"
         || name == "rt_close" || name == "rt_file_name" || name == "rt_map_key" || name == "rt_open_wr"
         || name == "rt_write_fd" || name == "rt_close_ok" || name == "rt_list_drop_last" || name == "rt_as_words"
-        || name == "rt_stdin_byte" || name == "rt_stdin_take" || name == "rt_flush" || name == "rt_zero"
+        || name == "rt_stdin_byte" || name == "rt_stdin_take" || name == "rt_stdin_line" || name == "rt_flush" || name == "rt_zero"
         || name == "rt_data_base" || name == "rt_list_set_refs" || name == "rt_env_slice" || name == "rt_random16"
         || name == "rt_sys_socket_unix" || name == "rt_sys_connect_unix" || name == "rt_sys_fcntl" || name == "rt_sys_sendmsg"
         || name == "rt_sys_recvmsg" || name == "rt_sys_poll" || name == "rt_sys_clock_ns" || name == "rt_sys_clock_id_ns" || name == "rt_sys_memfd"
