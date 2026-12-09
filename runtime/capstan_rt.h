@@ -2409,19 +2409,21 @@ static int64_t cap_shm_write_pixels(CapHost *m, int64_t offset, CapList *px, int
    it. The last error of a call that returns none is kept in the handle for
    dir_error().
 
-   Linux and macOS: the descriptor is O_RDONLY | O_DIRECTORY and cap_fs_walk
-   resolves a name one component at a time, each with openat(.., O_NOFOLLOW)
-   on the descriptor of the one before. The confinement argument is beside
-   cap_fs_walk. Each component must also be, byte for byte, the name stored in
-   the directory it is looked up in (the exact-name rule, SINK-TYPES-PATHS-V0.1
-   C16 and decision D8): where a file system would match another spelling (case
-   folding, a normalisation form, an 8.3 short name), the operation fails with
-   NAME_COLLISION instead of reaching that entry. The rule is checked by listing
-   the directory, on every file system, so it holds the same on all of them; the
-   cost is a listing per component, and a directory that can be searched but not
-   read cannot be passed through. (Before the path types, Linux resolved a name
-   with one openat2 call; the walk replaces it, and needs no openat2.)
-   CAP_FS_FORCE_WALK is accepted and changes nothing.
+   Linux and macOS: cap_fs_walk resolves a name one component at a time, each opened beneath
+   the descriptor of the one before: on Linux by openat2 with RESOLVE_BENEATH,
+   RESOLVE_NO_SYMLINKS, RESOLVE_NO_MAGICLINKS and RESOLVE_NO_XDEV, on macOS by openat with
+   O_NOFOLLOW and the mount compared (cap_fs_same_mount). A Directory's descriptor, and each
+   directory the walk passes through, is O_PATH | O_DIRECTORY on Linux, so search permission is
+   enough to pass through one, and O_RDONLY | O_DIRECTORY on macOS. The confinement argument is
+   beside cap_fs_walk. Each component must also be, byte for byte, the name stored in the
+   directory it is looked up in (the exact-name rule, SINK-TYPES-PATHS-V0.1 C16 and decision D8):
+   where a file system would match another spelling (case or Unicode folding, a normalisation
+   form, an 8.3 short name), the operation fails with NAME_COLLISION instead of reaching that
+   entry. cap_fs_may_fold says which directories may match another spelling; only those are
+   listed, and one that cannot be listed (search permission only) is accepted only where a probe
+   proves the name exact (cap_fs_exact). CAP_FS_FORCE_WALK is accepted and changes nothing. A
+   new file is named by a rename that never replaces (cap_fs_place_new); a typed write only
+   under a name of its format (cap_dir_write_as, FORMAT_MISMATCH).
 
    Elsewhere every issuer gives none. */
 #define CAP_FS_READ    1
