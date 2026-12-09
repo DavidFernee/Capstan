@@ -25,10 +25,12 @@ import os, shutil, subprocess, sys, tempfile
 NOBODY = 65534
 ROOTS = ["arg-directory ok I", "arg-directory-of-file none", "arg-directory-out-of-range none",
          "arg-name file.txt", "arg-parent ok F", "arg-name-of-directory d", "start ok T",
-         "temp-create 0", "temp-read ok temp", "temp-remove 0", "temp closed"]
+         "temp-create 0", "temp-read ok temp", "temp-rmdir-file -23", "temp-remove 0", "temp-mkdir 0", "temp-file-in-sub 0",
+         "temp-rmdir-full -22", "temp-rm-f 0", "temp-rmdir 0", "temp closed"]
 SETID = ["arg-directory none", "arg-directory-of-file none", "arg-directory-out-of-range none",
          "arg-parent none", "arg-name-of-directory none", "start none",
-         "temp-create 0", "temp-read ok temp", "temp-remove 0", "temp closed"]
+         "temp-create 0", "temp-read ok temp", "temp-rmdir-file -23", "temp-remove 0", "temp-mkdir 0", "temp-file-in-sub 0",
+         "temp-rmdir-full -22", "temp-rm-f 0", "temp-rmdir 0", "temp closed"]
 SEARCH = ["through-read ok F", "through-list none -20", "sub-read ok F", "arg-directory-read ok F",
           "arg-parent-read ok F"]
 
