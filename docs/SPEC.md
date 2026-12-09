@@ -71,7 +71,9 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   included), of a function (a generic one included) or of a policy (`error[CWE-694]`): a call
   `name(...)` calls such a variable when one is in scope, so it would be called in their place.
   This covers the parameters of functions and closures, declared variables, and the bindings of
-  `if (let ...)` and of a `match` case whose type is a function type. Stage 0, which has no
+  `if (let ...)` and of a `match` case whose type is a function type. Only names the file can
+  see count: another file's private function cannot be called here by its name, so a local of
+  a function type may have it (and a call of the name is the local's). Stage 0, which has no
   types, refuses a parameter or variable whose written type is a function type and stops
   (CWE-694, status 101) where such a binding receives a function value. A variable of any other
   type may share such a name (`List<string> args`, `string url`, `int hash`): it cannot be

@@ -33,6 +33,7 @@ GENERIC_WORDS = {"List", "Map", "Grant", "Html"}
 I64MIN_T = -(1 << 63)   # the value stage 0's lexer gives 0x8000000000000000
 LOG_FNS = set()        # functions declared to return LogText (see Parser.log_vars)
 FN_VARS = []           # (name, file, line) of each parameter or variable with a written function type
+FN_FILES = {}          # function or policy name -> (its file, whether it is exported)
 
 
 class Tok:
@@ -413,7 +414,11 @@ class Parser:
     def program(self):
         out = []
         while self.peek().kind != "eof":
+            tk = self.peek()
             out.append(self.decl())
+            if out[-1][0] == "fn":
+                # Top-level names are unique in a program, so a name says which file it is from.
+                FN_FILES[out[-1][1]] = (tk.file, tk.kind == "id" and tk.text == "export")
             out += self.pending
             self.pending = []
         return out
@@ -1586,6 +1591,7 @@ class Gen:
         self.scopes = [set()]   # names of locals in scope: a local may share an enum's name
         self.const_text = set() # constants whose value is fixed text
         self.fns = set()        # the program's functions and policies
+        self.cur_file = None    # the file of the function being translated (None: a constant)
 
     def enum_ref(self, x):
         return x[0] == "var" and x[1] in self.enums and not any(x[1] in s for s in self.scopes)
@@ -1606,12 +1612,19 @@ class Gen:
         else:
             self.scoped(ind, stmts, params)
 
-    def held(self, name):
-        """What a variable of a function type called `name` would take the place of, as the
-        checker's declare() words it, or "" when the name is free."""
+    def visible(self, name, file):
+        """Whether a function or policy can be named from `file`: one of its own, or exported.
+        Another file's private names are invisible, and a local may use one (decl.import)."""
+        if name not in self.fns: return False
+        home, exported = FN_FILES.get(name, (None, True))
+        return file is None or home is None or home == file or exported
+
+    def held(self, name, file):
+        """What a variable of a function type called `name`, declared in `file`, would take the
+        place of, as the checker's declare() words it, or "" when the name is free."""
         if name in BUILTINS: return "a builtin function"
-        if name in self.fns: return "a function"
-        if "pol_" + name in self.fns: return "a policy"
+        if self.visible(name, file): return "a function"
+        if self.visible("pol_" + name, file): return "a policy"
         return ""
 
     def bind_check(self, ind, name):
@@ -1619,7 +1632,7 @@ class Gen:
         work out, so a binding named like a function, policy or builtin is checked when it is
         bound: a function value there is the variable the checker refuses (CWE-694), and the
         program stops before a call of that name could mean either."""
-        held = self.held(name)
+        held = self.held(name, self.cur_file)
         if held:
             msg = f"'{name}' is {held}; a variable of a function type with that name would be called in its place"
             self.emit(ind, f"if callable(u_{name}): _panic({msg!r}, 'CWE-694')")
@@ -1693,12 +1706,13 @@ class Gen:
                 raise SystemExit(f"stage0: no function, method or builtin method '{x[2]}' for this call")
             return METHODS[x[2]](self.e(x[1]), [self.e(a) for a in x[3]])
         if k == "call":
-            if x[1] not in BUILTINS and x[1] not in self.fns and any(x[1] in sc for sc in self.scopes):
+            if x[1] not in BUILTINS and not self.visible(x[1], self.cur_file) and any(x[1] in sc for sc in self.scopes):
                 # A call through a local of function type. The checker gives no such local the
-                # name of a builtin, a function or a policy, so a call of one of those names is
-                # never this, whatever a local of another type is called (a local `to_text`
-                # used to take over interpolation here too, and a string named like a function
-                # was called).
+                # name of a builtin, or of a function or policy that its file can see, so a call
+                # of one of those names is never this, whatever a local of another type is called
+                # (a local `to_text` used to take over interpolation here too, and a string named
+                # like a function was called). Another file's private function is invisible here,
+                # so a local may have its name, and the call is the local's.
                 return f"u_{x[1]}({', '.join(self.e(a) for a in x[2])})"
             fn = ("b_" if x[1] in BUILTINS else "fn_") + x[1]
             if x[1] in ("print", "println") and len(x[2]) == 1:
@@ -1895,7 +1909,7 @@ class Gen:
         # such a name, a generic function's included: stage 0 refuses it too, rather than
         # calling the function where the compiled program would have called the variable.
         for name, file, line in FN_VARS:
-            held = self.held(name)
+            held = self.held(name, file)
             if held:
                 raise SystemExit(f"{file}:{line}: error[CWE-694]: '{name}' is {held}; a variable of a "
                                  "function type with that name would be called in its place, so choose another name")
@@ -1917,8 +1931,10 @@ class Gen:
                     self.const_text.add(d[1]); changed = True
         for d in decls:
             if d[0] == "fn":
+                self.cur_file = FN_FILES.get(d[1], (None, True))[0]
                 self.emit(0, f"def fn_{d[1]}({', '.join('u_' + p for p in d[2])}):")
                 self.fn_body(1, d[3], d[2])
+        self.cur_file = None
         # After the functions, so constant initialisers may call them. A constant whose value is
         # an integer or Boolean literal has it from the start, as in the compiler's backends:
         # a function called by another constant's initialiser may read it wherever it is declared.

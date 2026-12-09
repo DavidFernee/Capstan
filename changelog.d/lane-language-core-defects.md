@@ -92,3 +92,6 @@
   that is not of a function type may still share a builtin function's name, by decision), and
   §B.2 records that a stop's identifier follows its operator. The grammar's HTML-literal hole
   holds one expression.
+- The CWE-694 rule for variables of a function type counts only the functions and policies the
+  declaring file can see, as module visibility (#1028) intends: another file's private function
+  cannot be called by its name, so a local may have it. Stage 0 resolves calls the same way.
