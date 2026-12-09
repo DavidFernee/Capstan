@@ -23,8 +23,8 @@ four letters, 24 bits, most significant first; see enc()):
   COMP     [a, b, cp]: the primary composites, sorted by (a, b): DECOMP entries of two code
            points whose composite is not excluded from composition
 
-Pinning: the data is generated from Python's unicodedata, so this script refuses to write unless
-that is UCD_VERSION. The data in the four files is what the implementations use; it does not
+Pinning: the data is generated from Python's unicodedata, so this script refuses to write, and
+--check fails, unless that is UCD_VERSION (Python 3.13; CI pins it). The data in the four files is what the implementations use; it does not
 change when Python's does. tests/unit/path_names_agree.py checks the four copies are identical,
 regenerates them when the running Python has the pinned version, and runs the implementations
 against each other and against unicodedata.
@@ -127,8 +127,10 @@ def splice(text: str, new: str) -> str | None:
 def main() -> int:
     check = "--check" in sys.argv[1:]
     if unicodedata.unidata_version != UCD_VERSION:
-        print(f"gen_names: Python's UCD is {unicodedata.unidata_version}, not the pinned {UCD_VERSION}; nothing generated")
-        return 0 if check else 2
+        # Never a silent skip: the tables cannot be checked against another version's data.
+        print(f"gen_names: Python's UCD is {unicodedata.unidata_version}, not the pinned {UCD_VERSION} (Python 3.13); "
+              f"nothing {'checked' if check else 'generated'}")
+        return 1 if check else 2
     t = tables()
     bad = 0
     for rel, kind in FILES:

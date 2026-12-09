@@ -53,10 +53,13 @@ tabs = blocks()
 for rel, t in tabs[1:]:
     if t != tabs[0][1]:
         errors.append(f"{rel}: generated tables differ from {tabs[0][0]}")
-if unicodedata.unidata_version == PINNED:
-    r = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tools/unicode/gen_names.py"), "--check"], capture_output=True, text=True)
-    if r.returncode != 0:
-        errors.append("generator: " + r.stdout.strip())
+# The oracle and the generator need the pinned Unicode data: a different version is a failure,
+# never a skip (CI pins Python 3.13).
+if unicodedata.unidata_version != PINNED:
+    errors.append(f"Python's UCD is {unicodedata.unidata_version}, not the pinned {PINNED}: run with Python 3.13")
+r = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tools/unicode/gen_names.py"), "--check"], capture_output=True, text=True)
+if r.returncode != 0:
+    errors.append("generator: " + r.stdout.strip())
 
 # Stage 0's implementation.
 src = open(os.path.join(ROOT, "bootstrap/capstan0.py"), encoding="utf-8").read()
