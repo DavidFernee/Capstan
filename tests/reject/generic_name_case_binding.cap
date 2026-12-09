@@ -1,0 +1,11 @@
+// expect: error[CWE-694]: 'pick' is a function; a variable of a function type with that name would be called in its place
+// spec: decl.closure decl.generic stmt.match
+T pick<T>(T x) { return x; }
+enum Holder { Has(fn(int) -> int f), Empty }
+int main() {
+    Holder h = Holder.Has(|int x| -> int { return x * 2; });
+    match (h) {
+        case Has(pick) { return pick(3) - 6; }
+        case Empty { return 1; }
+    }
+}

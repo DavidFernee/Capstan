@@ -29,6 +29,7 @@ export struct Checker {
     int next_binding_id;        // unique within this checked compilation
     string fn_name;             // the function being checked; "" in tests and policies
     List<Node> held;            // K1.2: paths whose lock is held (enclosing locking blocks)
+    Map<int> fn_names;          // every function and policy as declared, generic ones included
 }
 
 export Type ty_of(Node n) {
@@ -112,7 +113,11 @@ export void declare(Checker c, Node at, string name, Type t) {
     if (is_fn_enum(t.name) && at.s3 != "capture") {
         string held = "";
         if (c.policies.has(name)) { held = "a policy"; }
-        if (c.fns.has(name)) { held = "a function"; }
+        // c.fns holds the functions after instantiation, where a generic function is known
+        // only by its instances' names; fn_names holds every name as declared, so a variable
+        // cannot take the name of a generic function either (`esc(1)` with esc<T> declared
+        // called a parameter called esc).
+        if (c.fns.has(name) || c.fn_names.has(name)) { held = "a function"; }
         List<string> bi = builtin_names();
         for (int b = 0; b < bi.len(); b += 1) {
             if (bi[b] == name) { held = "a builtin function"; }
@@ -3557,7 +3562,7 @@ export Checker new_checker(Ctx ctx) {
         scopes: new List<Map<Type>>(), depth: 0, ret: mk_type(TY_VOID), loops: 0,
         in_test: false, in_policy: false, denials: new Map<int>(), asserts: 0,
         used: new List<Map<int>>(), decl_at: new List<Map<Node>>(), enums: new Map<Node>(), privileged: false, next_binding_id: 1, fn_name: "",
-        held: new List<Node>()
+        held: new List<Node>(), fn_names: new Map<int>()
     };
 }
 
@@ -6111,6 +6116,9 @@ void check_const_order(Checker c, List<Node> decls) {
 
 export void check_program(Checker c, List<Node> decls, bool need_main) {
     int first = c.ctx.diags.len();
+    for (int fi = 0; fi < decls.len(); fi += 1) {
+        if ((decls[fi].k == N_FN || decls[fi].k == N_POLICY) && decls[fi].s != "") { c.fn_names.set(decls[fi].s, 1); }
+    }
     check_reserved_type_names(c.ctx, decls);
     check_reserved_value_names(c.ctx, decls);
     check_unique_names(c.ctx, decls);
