@@ -631,9 +631,9 @@ void ss_lemmas(CcamStmt z, HolType lab) {
     HolTerm ih = sst(z, "(!dvz. dvz <= DV e1z dvz) /\\ (!dvz. dvz <= DV e2z dvz)");
     string goal = "dvz <= DV " + nd + " dvz";
     List<Thm> negs = clo_join(z.defs, none_f);
-    for (int i = 1; i <= 2; i += 1) { add_all(negs, clo_l1(eqf_intro(hol_assume(sst(z, "~(FST cz = " + clo_su(i) + ")"))))); }
+    for (int i = 0; i <= 5; i += 1) { add_all(negs, clo_l1(eqf_intro(hol_assume(sst(z, "~(FST cz = " + clo_su(i) + ")"))))); }
     Thm? acc = ss_auto(z, negs, none_f, goal);
-    for (int i = 2; i >= 1; i -= 1) {
+    for (int i = 5; i >= 0; i -= 1) {
         HolTerm hl = sst(z, "FST cz = " + clo_su(i));
         List<Thm> e = clo_join(z.defs, clo_l1(hol_assume(hl)));
         Thm? g = none;
@@ -642,6 +642,8 @@ void ss_lemmas(CcamStmt z, HolType lab) {
             Thm? a = ss_auto(z, clo_join(e, clo_l1(eqt_intro(hol_assume(hx)))), none_f, goal);
             Thm? b = ss_auto(z, clo_join(e, clo_l1(eqf_intro(hol_assume(sst(z, "~(" + X + " = dvz)"))))), none_f, goal);
             g = disj_cases(spec(hx, z.k.em), a, b);
+        } else if (i != 2) {
+            g = ss_auto(z, e, none_f, goal);
         } else {
             Thm? m1 = spec(sst(z, "dvz"), conjunct1(hol_assume(ih)));
             Thm? m2 = spec(sst(z, "DV e1z dvz"), conjunct2(hol_assume(ih)));
