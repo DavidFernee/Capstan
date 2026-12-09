@@ -55,14 +55,15 @@ and two more, in compilers that implement the extension).
 Why each exists, and why in this form:
 
 - **`c_ident` takes the prefix.** The emitter never writes a source name bare: it writes `u_x`,
-  `fn_main`, `St_List__int`, `f_name`. Requiring the prefix makes that the only way, and it is what
+  `fn_main`, `St_0List_Sint`, `f_name`. Requiring the prefix makes that the only way, and it is what
   makes the keyword question disappear: the result starts with a letter (so it is not a reserved
   identifier, C11 7.1.3) and has an underscore after its first character, and every C and C++
   keyword of that shape is excluded by the prefix check at compile time. So `name` needs only a
   character check, with no keyword table at run time. `name` may begin with a digit or be `while`:
-  after `u_` both are ordinary identifiers. Mangled names (`List__Map__int`) need nothing more,
-  because the checker's mangling already yields `[A-Za-z0-9_]`; no other character occurs in the
-  generated C of any program in the repository (section 5). The mangling function was not made
+  after `u_` both are ordinary identifiers. A name the compiler generated holds `$` since #1012
+  (`List$Map$int`), which `c_ident()` refuses; the emitter writes it through `cn()` in
+  `compiler/codegen.cap` first, which escapes it into `[A-Za-z0-9_]` (`0List_SMap_Sint`), so no
+  other character occurs in the generated C of any program in the repository (section 5). The mangling function was not made
   the constructor: it lives in the checker and returns the `string` the rest of the compiler
   compares and looks up, and `c_ident` re-checks its output for the price of one pass.
 - **`c_digits` is not `int_to_str`.** The other text types accept `int_to_str(n)` and interpolated

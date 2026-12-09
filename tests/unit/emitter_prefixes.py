@@ -46,7 +46,7 @@ SCOPE = {
 }
 NUMBERED = {
     "_t": LOCAL,            # temporaries
-    "a": MEMBER,            # a policy's saved arguments
+    "a_": MEMBER,           # a policy's saved arguments
     "cap_test_": FILE,      # test functions
 }
 

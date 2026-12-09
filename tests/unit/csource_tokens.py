@@ -484,7 +484,7 @@ ROUGH = [b"", b"1", b"0", b"e", b"0x", b"x", b"_", b"L", b"u8", b"U", b"R", b"."
          b"?", b"??", b" ?", b"\xc3\xa9", b"@", b"`", b"\\u00e9", b" x\\", b"u", b"8", b"u8 ", b" u8", b"0 ", b"e9", b"\r", b"cap_", b"\\ x ",
          b"/*", b"*/", b"//", b" L", b"\" \"", b"1'", b"'"]
 IDENTS = [("u_", "x"), ("u_", "e"), ("fn_", "main"), ("St_", "L"), ("x9_", "9"), ("u_", "u8"), ("g_", "E5"), ("u_", "while"), ("v_", "Some_0")]
-NUMBERED = ["_t", "a", "cap_test_", "u", "L", "e", "x9", "T"]
+NUMBERED = ["_t", "a_", "cap_test_", "u_n", "L_", "e_", "x9_", "T_"]     # each has an underscore: i386 and unix are macros somewhere
 STRINGS = [b"abc", b"", b"a\"b", b"x\\", b"*/", b"??/", b"9", b"e+5", b"\n", b"L", b"\xc3\xa9"]
 
 
@@ -802,6 +802,12 @@ MUST_REFUSE = [
     ("an include with a constructed name", "return \"#include \" + c_string(s) + \"\\n\";"),
     ("a line marker", "return \"# \" + c_digits(7) + \" \" + c_string(s) + \" 3\\n\";"),
     ("a pasting macro", "return \"#define CAT(a, b) a##b\\nint x = CAT(\" + c_digits(0) + \", \" + c_digits(17) + \");\\n\";"),
+    # round 6: listed headers, macros that join or quote, an underscore in every name
+    ("a numbered name without an underscore", "return c_ident(\"i\", int_to_str(386));"),
+    ("a header outside the list", "return \"#include <evil.h>\\n\" + s2;"),
+    ("a constructor result inside assert()", "return \"assert(\" + s2 + \");\";"),
+    ("a string inside INT64_C()", "return \"INT64_C(\" + c_string(s) + \")\";"),
+    ("a reserved macro's argument", "return \"__CONCAT(\" + c_digits(0) + \", \" + c_digits(17) + \")\";"),
 ]
 MUST_REFUSE_CONST = "CSource f(const string p) { return p + c_digits(17); }"
 
