@@ -155,8 +155,17 @@ no sink re-checks it. The gain is real and modest; the reason to do this is the 
 4. **Data channels carry anything.** A bound SQL parameter or a file's bytes can be hostile text.
    It is safe there, and it is `Tainted` again when read back, which is what stops stored
    injection.
+5. **Implicit flow is closed at the sinks, not traced.** A program can rebuild input into a
+   `string` through control flow alone (`if (b == 47) { s += "/"; }`, or a loop that counts to a
+   byte's value), with no assignment from the input. The language does not track this, and does
+   not need to: because no sink accepts a computed `string` (section 2), text rebuilt in this way
+   reaches a sink only as data, the same as any other input. The guarantee therefore rests on the
+   inventory in section 4 being complete, which a test enforces: it fails if any builtin that
+   reaches outside the process accepts a `string` parameter that is not a literal or `const`
+   (decision S6). Confidentiality, meaning a `Secret` influencing control flow or timing, is a
+   separate property, reviewed separately against the existing `Secret` type.
 
-## 7. Decisions (all six approved as recommended, 9 December 2026)
+## 7. Decisions (S0 to S5 approved as recommended, 9 December 2026; S6 decided the same day)
 
 | | Question | Recommendation |
 |---|---|---|
@@ -166,6 +175,7 @@ no sink re-checks it. The gain is real and modest; the reason to do this is the 
 | S3 | `run()` arguments: `Arg` only (a literal, an `int`, a `Path`, a validated identifier), no computed `string` even after `"--"`? | Yes, before `run()` stops being a demonstration sink |
 | S4 | Addresses and directory roots chosen at run time: allow only (a) literals and (b) a value picked from a literal allow-list, with operator-supplied values through a separately named issuer that the audit counts? | Yes. An address taken from a request is server-side request forgery whatever its reach class |
 | S5 | Add `const` parameters to the language (section 3.3) in v0.6? | Yes; libraries cannot define a strict sink without it |
+| S6 | Implicit flow (input rebuilt into a `string` through branches or loops): trace it with an information-flow type system, refuse branching on input, or close it at the sinks? (Decided 9 December 2026 by David, separately from S0 to S5.) | Close it at the sinks (section 6, limit 5): finish the sink types, paths first, then audit that no builtin sink takes a computed `string` and add a test that fails if one is added. Review the existing `Secret` type for confidentiality separately |
 
 ## 8. Order of work, if approved
 
