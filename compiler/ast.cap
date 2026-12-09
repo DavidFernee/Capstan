@@ -45,6 +45,7 @@ export const int TY_ENUM = 14;
 export const int TY_HTML = 15;      // text escaped for HTML; usable only where HTML is expected
 export const int TY_LOG = 16;       // text escaped for logs and terminals
 export const int TY_CSV = 17;       // text encoded as CSV fields/rows
+export const int TY_ARG = 19;       // one argument of run(): fixed text, a number or a validated identifier
 export const int TY_HOST = 18;      // opaque owned host handle (DisplayConnection, ShmAuthority, SharedMemory, MonotonicClock, BootClock, WallClock, Directory, network handles)
 
 export struct Type {
@@ -367,6 +368,7 @@ export string type_str(Type t) {
     }
     if (t.k == TY_LOG) { return "LogText"; }
     if (t.k == TY_CSV) { return "CsvText"; }
+    if (t.k == TY_ARG) { return "Arg"; }
     if (t.k == TY_STRUCT || t.k == TY_ENUM) { return t.name; }
     if (t.k == TY_LIST) { return "List<" + type_str(t.args[0]) + ">"; }
     if (t.k == TY_MAP) { return "Map<" + type_str(t.args[0]) + ">"; }
@@ -421,7 +423,7 @@ export bool is_host_type_name(string s) {
         || s == "NetDeadline" || s == "TcpAuthority" || s == "TcpStream" || s == "UdpAuthority" || s == "UdpChannel";
 }
 
-export bool is_contextual_text(Type t) { return t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV; }
+export bool is_contextual_text(Type t) { return t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV || t.k == TY_ARG; }
 
 // Any text value, whatever its trust level or escaping context.
 export bool is_texty(Type t) {
