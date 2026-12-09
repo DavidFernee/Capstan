@@ -171,5 +171,31 @@ class CheckedInListTests(unittest.TestCase):
         problems = runner.list_problems(loaded[0], loaded[1], runner.all_keys(texts))
         self.assertEqual(problems, [], "\n".join(problems))
 
+class CompilerSourceListTests(unittest.TestCase):
+    """The nightly tools build and check the compiler from their own copy of its source list.
+    When Seachest files joined the Makefile's list (2 December 2026) the copies were missed:
+    no mutant could be built and the coverage run stopped, for a week of nightly runs."""
+
+    def makefile_sources(self):
+        root = Path(runner.ROOT)
+        lines = [l for l in (root / "Makefile").read_text().splitlines() if l.startswith("SRC ")]
+        self.assertEqual(len(lines), 1, "the Makefile no longer defines SRC on one line")
+        return tuple(lines[0].split("=", 1)[1].split())
+
+    def test_mutation_tool_builds_every_compiler_source(self):
+        self.assertEqual(runner.SOURCES, self.makefile_sources())
+        self.assertEqual(runner.compiler_sources(), [os.path.join(runner.ROOT, f) for f in runner.SOURCES])
+        for path in runner.compiler_sources():
+            self.assertTrue(os.path.isfile(path), path)
+
+    def test_mutant_build_takes_mutated_modules_from_the_mutant_directory(self):
+        got = runner.compiler_sources("/m")
+        want = [os.path.join("/m", os.path.basename(f)) if f.startswith("compiler/") and os.path.basename(f)[:-4] in runner.NAMES
+                else os.path.join(runner.ROOT, f) for f in runner.SOURCES]
+        self.assertEqual(got, want)
+        # every module that is read for mutation sites is one that the mutant is built from
+        self.assertEqual({os.path.basename(p)[:-4] for p in got if p.startswith("/m/")}, set(runner.NAMES))
+
+
 if __name__ == "__main__":
     unittest.main()
