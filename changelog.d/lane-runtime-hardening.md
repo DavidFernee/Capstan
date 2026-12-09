@@ -1,0 +1,5 @@
+- **Runaway recursion in tail position stops with CWE-674 on the C backend at every optimisation level**: with
+  `gcc -O2`/`-O3` or `clang -O1` and above, `int f(int n) { return f(n); }` ran for ever, because the C compiler
+  turned the call into a jump and the stack guard was never reached. `runtime/capstan_rt.h` now keeps every call
+  in generated code a real call (an `optimize` pragma for gcc, the `disable_tail_calls` attribute for clang), so
+  it holds however the C is compiled; `make` and `bin/capstan` also pass `-fno-optimize-sibling-calls`.

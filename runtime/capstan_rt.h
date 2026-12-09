@@ -2901,4 +2901,29 @@ static int cap_test_summary(void) {
     return cap_tests_failed ? 1 : 0;
 }
 
+/* ------------------------------------------------------------------ */
+/* Runaway recursion reaches the stack guard (CWE-674)                 */
+/* ------------------------------------------------------------------ */
+/* An optimising C compiler turns a call in tail position into a jump, and a
+ * function that only calls itself into a loop. Recursion that never ends would
+ * then never touch the guard page: the program would spin for ever instead of
+ * stopping with CWE-674, as the language promises and as the native backend and
+ * an unoptimised build do. So every function the compiler generates (all of
+ * them come after this header) keeps its calls as calls. This is done here, not
+ * with a command-line flag, so that it holds however the generated C is built;
+ * the repository's own builds pass -fno-optimize-sibling-calls as well.
+ *
+ * gcc: the optimize pragma applies to every later function. clang has no such
+ * pragma; it applies the disable_tail_calls attribute to every later function,
+ * and that region has to be closed before the end of the file, which is done
+ * where the generated main begins (main itself makes no tail call). */
+#if defined(__clang__)
+#if defined(__has_attribute) && __has_attribute(disable_tail_calls)
+#pragma clang attribute push (__attribute__((disable_tail_calls)), apply_to = function)
+#define main(...) cap_tail_calls_region_ends_(void); _Pragma("clang attribute pop") int main(__VA_ARGS__)
+#endif
+#elif defined(__GNUC__)
+#pragma GCC optimize("no-optimize-sibling-calls")
+#endif
+
 #endif

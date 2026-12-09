@@ -755,7 +755,9 @@ void emit_alloc(NGen g) {
     call_l(g, fn_label(g, "rt_heap_exhausted"));
 }
 
-// Deep recursion: the C runtime's message, status 101, standard output not flushed.
+// Deep recursion: the C runtime's message, then what the program had printed (as at any
+// other stop: an audit line printed before the recursion is not lost), status 101. The
+// stack limit leaves a margin (emit_start), so there is room for these calls.
 void emit_stack_overflow(NGen g) {
     bind(g, rt_label(g, "stack_overflow"));
     string msg = "runtime check failed: stack overflow, recursion too deep [CWE-674 prevented]\n";
@@ -763,6 +765,7 @@ void emit_stack_overflow(NGen g) {
     mov_ri(g, RDX, msg.len());
     mov_ri(g, RDI, 2);
     call_l(g, rt_label(g, "write_all"));
+    call_l(g, rt_label(g, "flush"));
     mov_ri(g, RDI, 101);
     mov_ri(g, RAX, 231);
     syscall_i(g);

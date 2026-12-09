@@ -204,6 +204,65 @@ static void cap_gc_report(void) {
             cap_gc.released_total, cap_gc.reused_total);
 }
 
+/* ---- standard output ---------------------------------------------------------
+ * What a program prints is kept here, not in stdio's buffer, so that it can be
+ * written out with nothing but write(2) on every path that ends the program:
+ * a normal return, exit(), a failed run-time check, out of memory, and the
+ * signal handler below, where stdio must not be used. A program stopped by
+ * runaway recursion (CWE-674) therefore still delivers what it printed first,
+ * for example an audit line, as it does when any other check stops it.
+ *
+ * Buffering is as stdio's was: whole when standard output is a file or a pipe,
+ * by line when it is a terminal (and a prompt is written before input is read).
+ *
+ * cap_out_drain is async-signal-safe: it only reads the two counters, calls
+ * write, and stores them. Bytes are counted in cap_out_len only once they are in
+ * the buffer, and cap_out_start moves past bytes as soon as they are written, so
+ * a handler that interrupts the program anywhere writes each byte at most once. */
+#define CAP_OUT_CAP 65536
+static char cap_out_buf[CAP_OUT_CAP];
+static volatile size_t cap_out_len = 0, cap_out_start = 0;
+static int cap_out_mode = 0;             /* 0 not yet chosen, 1 whole, 2 by line */
+
+static void cap_out_raw(const char *data, size_t n) {
+    while (n > 0) {
+        ssize_t w = write(1, data, n);
+        if (w < 0) { if (errno == EINTR) continue; return; }   /* as stdio: the output is lost */
+        data += w; n -= (size_t)w;
+    }
+}
+
+static void cap_out_drain(void) {
+    size_t start = cap_out_start, len = cap_out_len;
+    while (start < len && len <= CAP_OUT_CAP) {
+        ssize_t w = write(1, cap_out_buf + start, len - start);
+        if (w < 0) { if (errno == EINTR) continue; break; }
+        start += (size_t)w;
+        cap_out_start = start;
+    }
+    cap_out_len = 0;
+    cap_out_start = 0;
+}
+
+static void cap_out_write(const char *data, size_t n) {
+    if (cap_out_mode == 0) {
+        cap_out_mode = isatty(1) ? 2 : 1;
+        atexit(cap_out_drain);
+    }
+    if (n > CAP_OUT_CAP - cap_out_len) {
+        cap_out_drain();
+        if (n >= CAP_OUT_CAP) { cap_out_raw(data, n); return; }
+    }
+    memcpy(cap_out_buf + cap_out_len, data, n);
+    cap_out_len = cap_out_len + n;
+    if (cap_out_mode == 2 && memchr(data, '\n', n)) cap_out_drain();
+}
+
+/* Before reading standard input: a prompt on a terminal is shown first. */
+static void cap_out_before_input(void) {
+    if (cap_out_mode == 2) cap_out_drain();
+}
+
 /* ---- stack overflow guard (CWE-674) -----------------------------------------
  * Deep or infinite recursion runs into the guard page below the stack. Instead
  * of crashing, the program stops with a named runtime check, like any other. */
@@ -239,6 +298,7 @@ static void cap_segv_handler(int sig, siginfo_t *si, void *uc) {
     }
     ssize_t written = write(2, msg, msg_len);
     (void)written;
+    cap_out_drain();             /* then what the program had printed, as at any other stop */
     _exit(code);
 }
 
