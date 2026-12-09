@@ -366,13 +366,23 @@ void rt_note_peak() {
 }
 
 // exit(): the collector's statistics first, if asked for (CAPSTAN_GC_STATS).
+// The line's own strings only bump (no collection at exit), so the figures are read before
+// any of them is allocated, and the heap's end is moved into the reserve mapped beyond the
+// limit (NX_PANIC_RESERVE), as rt_heap_exhausted does: a program that ends with its heap
+// grown to the limit still reports its statistics and exits with its own status, instead of
+// stopping with "out of memory".
 void rt_exit(int code) {
     if (rt_word(RT_D_STATS) != 0) {
         rt_note_peak();
+        int collections = rt_word(RT_D_COLLECTIONS);
+        int allocated = rt_word(RT_D_ALLOCATED);
+        int live = rt_word(RT_D_LIVE);
+        int heap = rt_word(RT_D_HEAP) - rt_word(RT_D_HEAP_BASE);
+        int peak = rt_word(RT_D_PEAK);
         rt_set_word(RT_D_INGC, 1);
-        rt_sys_write_err("gc: collections=" + int_to_str(rt_word(RT_D_COLLECTIONS)) + " total_allocated=" + int_to_str(rt_word(RT_D_ALLOCATED))
-            + " live=" + int_to_str(rt_word(RT_D_LIVE)) + " heap=" + int_to_str(rt_word(RT_D_HEAP) - rt_word(RT_D_HEAP_BASE))
-            + " peak_heap=" + int_to_str(rt_word(RT_D_PEAK)) + "\n");
+        rt_set_word(RT_D_HEAP_END, rt_word(RT_D_HEAP_END) + 65536);
+        rt_sys_write_err("gc: collections=" + int_to_str(collections) + " total_allocated=" + int_to_str(allocated)
+            + " live=" + int_to_str(live) + " heap=" + int_to_str(heap) + " peak_heap=" + int_to_str(peak) + "\n");
     }
     rt_sys_exit(code);
 }

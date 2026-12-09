@@ -105,7 +105,8 @@ scanning, and no word is treated as a reference unless the compiler says it is o
   is returned to the bump pointer.
 - `CAPSTAN_GC_STRESS=N` collects every N allocations; `CAPSTAN_GC_STATS` prints the
   same summary line as the C runtime at exit. When the heap limit is reached, a small
-  reserve beyond it is used to report the CWE-400 check.
+  reserve beyond it is used to report the CWE-400 check; the summary line at exit is built
+  in the same reserve, so a program that ends with its heap at the limit still reports it.
 - `CAPSTAN_GC_VERIFY` (native only, for testing) checks root completeness while a program
   runs: freed blocks are quarantined, not reused. Each is marked as freed, its payload
   filled with a pattern. If a later collection reaches one through a recorded root, an
