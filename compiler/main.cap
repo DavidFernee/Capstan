@@ -250,21 +250,32 @@ int main() {
     }
     // compile returns before the output is joined and written, so its syntax tree and
     // checker are unreachable by then: the collector can reclaim them for the output.
-    Emitted em = new Emitted{parts: new List<string>()};
+    Emitted em = new Emitted{c_source: new List<CChunk>(), image: ""};
     int status = compile(ctx, cmd, paths, rt_path, map_path, prefix_old, prefix_new, kernel, stdlib, net_ipv4, em);
     if (status != 0 || cmd == "check") { return status; }
-    string data = "";
-    if (em.parts.len() == 1) { data = em.parts[0]; } else { data = join(em.parts, ""); }
-    em.parts = new List<string>();
-    if (!write_file(out, data)) {
+    bool written = false;
+    if (cmd == "native") {
+        // The executable image is bytes, not text. It keeps the format-agnostic write until
+        // `Bytes` exists (sink types, decision S2): this call is the one waiting for it.
+        written = write_file(out, em.image);
+    } else {
+        // The C output is CSource from the emitter to the file: no string reaches this write.
+        CSource text = join(em.c_source, "");
+        em.c_source = new List<CChunk>();
+        written = write_c_file(out, text);
+    }
+    if (!written) {
         println("capstanc: cannot write " + out);
         return 1;
     }
     return 0;
 }
 
-// What compile produced: the output file's contents, in parts.
-export struct Emitted { List<string> parts; }
+// What compile produced: the generated C in pieces, or the native executable image.
+export struct Emitted {
+    List<CChunk> c_source;
+    string image;
+}
 
 // OLD for --path-prefix-map: normalised, without a trailing '/' unless it is "/".
 string prefix_root(string raw) {
@@ -434,13 +445,13 @@ export int compile(Ctx ctx, string cmd, List<string> paths, string rt_path, stri
         List<string> names = new List<string>();
         for (int f2 = 0; f2 < ctx.files.len(); f2 += 1) { names.push(recorded_name(ctx.files[f2], prefix_old, prefix_new)); }
         if (let image = native_generate(c, decls, rt_file, map_path, names, kernel)) {
-            em.parts.push(image);
+            em.image = image;
             return 0;
         }
         print_diags(ctx);
         println(int_to_str(error_count(ctx)) + " error(s); no executable written");
         return 1;
     }
-    em.parts = generate_lines(c, decls, cmd == "test");
+    em.c_source = generate_lines(c, decls, cmd == "test");
     return 0;
 }

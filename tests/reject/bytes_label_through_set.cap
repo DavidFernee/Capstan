@@ -1,0 +1,13 @@
+// expect: Blob is public, so its contents may be served to anyone, but this puts data from outside the program into it
+// spec: types.bytes decl.struct
+// D1 (L1): set() carries the label of the value it stores. No branch depends on the input.
+public struct Blob { Bytes data; }
+int main() {
+    string given = join(args(4, 100, 400), " ");
+    ByteBuffer buf = byte_buffer(16);
+    buf.push(0);
+    buf.set(0, given.len() % 256);
+    Blob b = new Blob{data: buf.freeze()};
+    println(int_to_str(b.data.len()));
+    return 0;
+}
