@@ -153,7 +153,7 @@ profile admits one callable helper per source stream.
 `charge-ast-nodes.S` implements the worklist algorithm for a runtime-owned
 node table, root array, and scratch buffer. It charges nodes once per visit,
 checks IDs and scratch capacity, and marks exhaustion at the source
-compiler’s 150,000-node limit. The runtime owns pointer provenance and
+compiler’s 250,000-node limit. The runtime owns pointer provenance and
 backing extents. The standalone test runs with an empty tool path and covers
 shared children, a cycle at the budget boundary, invalid roots, oversized
 child counts, and empty roots at the limit. Source lowering does not yet call
@@ -177,7 +177,7 @@ or serve as an input format accepted by the seed.
 The ordered stream was 220,188 bytes in the local run. It passed the new
 1 MiB size check and was rejected by the seed source profile with status 2.
 A separate fixture using the exact initial constant declarations from
-`compiler/ast.cap` returned `MAX_TOTAL_AST_NODES` (150,000). A second fixture uses the actual `CompileBudget` struct and returns its
+`compiler/ast.cap` returned `MAX_TOTAL_AST_NODES` (250,000). A second fixture uses the actual `CompileBudget` struct and returns its
 `ast_nodes` field at runtime. The fixture suite also compiles the actual `new_compile_budget()` helper
 and executes a native call to it. That fixture includes the real `TY_*`
 integer constants following the helper, and the complete `struct Type` layout, including its string and recursive
