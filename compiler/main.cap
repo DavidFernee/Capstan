@@ -488,13 +488,16 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
     }
     if (cmd == "check") { return 0; }
 
+    // Both backends record the same name for each file in the executable's run-time check
+    // messages, so a C build and a native build of a program report identically.
+    List<string> names = new List<string>();
+    for (int f2 = 0; f2 < read.len(); f2 += 1) { names.push(recorded_name(read[f2])); }
+    c.run_names = names;
     if (cmd == "native") {
         int rt_file = -1;
         for (int f = 0; f < ctx.files.len(); f += 1) {
             if (ctx.files[f] == rt_path) { rt_file = f; }
         }
-        List<string> names = new List<string>();
-        for (int f2 = 0; f2 < read.len(); f2 += 1) { names.push(recorded_name(read[f2])); }
         if (let image = native_generate(c, decls, rt_file, map_file.name, map_file.root, map_file.rel, names, kernel)) {
             em.parts.push(image);
             return 0;

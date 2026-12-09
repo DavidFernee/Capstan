@@ -38,7 +38,8 @@
   `validate_path()` and recorded in a native executable by that path; without it a source is opened
   beside its parent and recorded by its last name, and `--rt` always is. No absolute name can be
   recorded, so `--path-prefix-map` is removed (SINK-TYPES-PATHS-V0.1 section 5.4, I06 Q6);
-  `capstan native --x64` passes the current directory as `--root`.
+  `capstan native --x64` passes the current directory as `--root`. A C build's run-time check
+  messages name each file the same way, so the two backends report identically.
 - On macOS a `Directory` walk compares the mount, not just the device: the C runtime and stage 0
   require each component's device, file-system id and mount-on path (`fstatfs`) to be the root's,
   so a second mount of the same volume is not crossed; stage 0 refuses a walk (unsupported) where

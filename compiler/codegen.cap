@@ -950,8 +950,12 @@ List<string> generate_pass(Checker c, List<Node> decls, bool test_mode, Rg r) {
     emit(g, "#include \"capstan_rt.h\"");
     emit(g, "");
     List<string> fnames = new List<string>();
+    // The names run-time check messages give: what main recorded for each file (never an
+    // absolute name, as in a native executable), or the file names where none were recorded.
     for (int i = 0; i < c.ctx.files.len(); i += 1) {
-        fnames.push("\"" + escape_c(c.ctx.files[i]) + "\"");
+        string shown = c.ctx.files[i];
+        if (i < c.run_names.len()) { shown = c.run_names[i]; }
+        fnames.push("\"" + escape_c(shown) + "\"");
     }
     emit(g, "static const char *cap_file_names[] = {" + join(fnames, ", ") + "};");
     emit(g, "");
