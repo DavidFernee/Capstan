@@ -2,9 +2,16 @@
 import "sval.cap";
 import "serialise.cap";
 import "replay.cap";
+import "thm_stmt.cap";
 
 test "replay: checked subtraction stated with true integers" {
     assert(hol_logging());
     SvalTheory sv = sval_theory();
-    if (let th = sv.sub_trap) { assert(replay_check(serialise(th, 0)) == "ok"); } else { assert(false); }
+    if (let th = sv.sub_trap) {
+        // replay_check(), through a checker that keeps the theorem it derived, which must be th:
+        // its statement is compared with the kernel's, written without the serialiser
+        Replay st = replay_new();
+        assert(replay_cert(st, serialise(th, 0), "sub_trap") == "ok");
+        assert(replay_statement(st, "sub_trap") == thm_statement(th));
+    } else { assert(false); }
 }

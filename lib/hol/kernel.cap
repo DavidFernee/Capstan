@@ -360,18 +360,44 @@ private Ident k_new_ident(int kind, string name, int ckind, HolType? gty, HolTer
     return new Ident{kind: kind, name: name, ckind: ckind, gty: gty, def: def, ctype: ctype, probe: 0, parent: none};
 }
 
-// The representative of an identity record.
+// The representative of an identity record: the record at the end of x's parent chain, as
+// before. Every record on the way that is not already linked straight to the representative
+// is then linked straight to it (path compression), so that a chain is walked at full length
+// once. Without this, k_ident_eq can hang each new representative above the old one, and
+// comparing a constant with n successive copies of itself took n*n/2 steps.
+//
+// The invariant of the parent links: a.parent == b only if a and b are distinct records
+// that k_ident_eq compared field by field and found equal, or (after compression) only if b
+// was reached from a by such links. Identity equality is transitive, so either way a equals
+// b, which is all k_ident_eq relies on. The links have no cycle: a link is only ever given
+// to a record other than its target, and its target has no parent at that moment.
+// Compression moves no record to another class and changes no representative: it writes
+// only cur.parent where cur has a parent p and p has one too, so cur is neither the
+// representative nor linked straight to it, and the value written is the representative
+// the first loop found for cur's own chain.
 private Ident k_find(Ident x) {
-    Ident cur = x;
+    Ident root = x;
     bool more = true;
     while (more) {
         more = false;
-        if (let p = cur.parent) {
-            cur = p;
+        if (let p = root.parent) {
+            root = p;
             more = true;
         }
     }
-    return cur;
+    Ident cur = x;
+    more = true;
+    while (more) {
+        more = false;
+        if (let p = cur.parent) {
+            if (let _g = p.parent) {
+                cur.parent = root;
+                cur = p;
+                more = true;
+            }
+        }
+    }
+    return root;
 }
 
 // Exactly whether a and b are the same object: set a's probe to two different values in

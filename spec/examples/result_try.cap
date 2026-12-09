@@ -1,0 +1,28 @@
+// Result is declared by the program; ? returns the Err from the enclosing function.
+enum Result<T, E> { Ok(T value), Err(E error) }
+
+Result<int, string> digit(int c) {
+    if (c >= '0' && c <= '9') { return Result.Ok(c - '0'); }
+    return Result.Err("not a digit: " + char_str(c));
+}
+
+Result<int, string> two_digits(string s) {
+    if (s.len() != 2) { return Result.Err("expected two characters"); }
+    int tens = digit(s.at(0))?;
+    int ones = digit(s.at(1))?;
+    return Result.Ok(tens * 10 + ones);
+}
+
+void show(string s) {
+    match (two_digits(s)) {
+        case Ok(v) { println(s + " -> " + int_to_str(v)); }
+        case Err(e) { println(s + " -> error: " + e); }
+    }
+}
+
+int main() {
+    show("42");
+    show("4x");
+    show("123");
+    return 0;
+}

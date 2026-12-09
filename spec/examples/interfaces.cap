@@ -1,0 +1,27 @@
+// An interface, impls for two types, and a generic function constrained by it.
+interface Ordered<T> { bool before(T self, T other); }
+
+struct Version { int major; int minor; }
+
+impl Ordered<int> for int {
+    bool before(int self, int other) { return self < other; }
+}
+
+impl Ordered<Version> for Version {
+    bool before(Version self, Version other) {
+        if (self.major != other.major) { return self.major < other.major; }
+        return self.minor < other.minor;
+    }
+}
+
+T largest<T: Ordered<T>>(T a, T b) {
+    if (a.before(b)) { return b; }
+    return a;
+}
+
+int main() {
+    println(int_to_str(largest(3, 8)));
+    Version v = largest(new Version{major: 1, minor: 4}, new Version{major: 1, minor: 2});
+    println(int_to_str(v.major) + "." + int_to_str(v.minor));
+    return 0;
+}
