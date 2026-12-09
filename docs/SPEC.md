@@ -30,7 +30,7 @@ The stable core of the language (the part that will not change before 1.0) is sp
 | `CsvText` | CSV field/row text from `escape_csv()`; joins only with `CsvText` and fixed text (a computed `string` must pass through `escape_csv()`, CWE-116); formula-leading values are neutralised and the value is accepted directly only by `write_csv_file()` |
 | `S` | a `struct` (reference type) |
 | `List<T>` | growable, bounds-checked list |
-| `Map<T>` | map from `string` keys to `T`, iterated in insertion order. Keys are hashed with SipHash-1-3 under a random per-process key, so chosen keys cannot be made to collide (CWE-407) |
+| `Map<T>` | map from `string` keys to `T`, iterated in insertion order. Keys are hashed with SipHash-1-3 under a random per-process key, so chosen keys cannot be made to collide (CWE-407). `set`, `get`, `has` and `remove` each take constant time on average whatever the size of the map (removal does not move the other entries), so a table that sessions are added to and removed from cannot be made quadratic (CWE-407); a removed key that is set again goes to the end of the order |
 | `Grant<P>` | proof that policy `P` approved a request |
 | `DisplayConnection`, `ShmAuthority`, `SharedMemory`, `MonotonicClock`, `Directory`, `StandardOutput` | opaque owned host handles (Linux; see host I/O below). Issued only in `main` or a test; cannot be compared with `==`, printed, converted to `int` or constructed; a closed handle stays closed |
 | `T?` | optional: a `T` or `none` |
@@ -662,9 +662,21 @@ claimed to provide that property.
 
 - Memory is managed by a garbage collector; there is no way to free memory manually.
   `CAPSTAN_GC_STATS=1` prints collector statistics on exit; `CAPSTAN_GC_STRESS=N` collects every N allocations (for testing).
-- Runaway recursion stops the program with CWE-674 rather than crashing.
+- Runaway recursion stops the program with CWE-674 rather than crashing. This holds when the recursive call is
+  the last thing a function does, at every optimisation level of the C compiler: the runtime header keeps every
+  call in generated code a real call (`-fno-optimize-sibling-calls` for gcc, `disable_tail_calls` for clang), so the
+  recursion reaches the stack guard instead of becoming an endless loop.
+- Whatever stops a program (a `return` from `main`, `exit()`, a failed run-time check, the heap limit, running out
+  of memory, or the CWE-674 stop above), everything it printed before is written to standard output first. Both
+  runtimes keep printed text in their own 64 KiB buffer and write it out with `write` alone on every such path.
 - The heap is limited by `CAPSTAN_MAX_HEAP` (bytes, with K/M/G suffixes; default three quarters of
-  physical memory). Exceeding it stops the program with CWE-400.
+  physical memory). Exceeding it stops the program with CWE-400 (status 101). The limit counts what the program
+  allocates, not the runtime's own buffers: a program that allocates nothing runs under a limit of one byte.
+  (The C runtime counts whole 4 KiB pages, the native runtime bytes, so just below a limit of a few pages one
+  may stop where the other does not.)
+- Running out of memory for a physical reason (the operating system refuses memory or address space before the
+  limit is reached, for example under `ulimit -v`) stops the program with `capstan: out of memory` and status
+  102. It is never reported as the limit being exceeded, on either runtime.
 - Secrets are kept in their own memory and zeroed when collected (CWE-244).
 - String literals in known credential formats (payment, cloud, source-hosting and chat tokens, private keys) are rejected (CWE-798).
   Comments are scanned too: a line or block comment holding a word of 12–256 bytes in one of those
