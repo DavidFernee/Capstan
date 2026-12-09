@@ -1,0 +1,10 @@
+// expect: policy 'ReadOwn' must return a decision on every path (default deny)
+// spec: auth.policy
+// A policy that can reach its end without returning has made no decision.
+struct User { int id; int role; }
+struct Record { int owner; }
+policy ReadOwn(User u, Record r) {
+    if (u.id == r.owner) { return true; }
+}
+int main() { return 0; }
+test "deny" { assert_denied ReadOwn(new User{id: 1, role: 1}, new Record{owner: 2}); }

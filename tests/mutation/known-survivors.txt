@@ -1,26 +1,27 @@
 # Known surviving compiler mutants in pre-existing code. The list only shrinks: see README.md.
-# Adding an entry is allowed only for code in baseline-sites.txt, only in a reviewed pull
+# Adding an entry is allowed only for code in the baseline inventories, only in a reviewed pull
 # request, and only with a note saying why the mutant survives. A pull request whose tests
 # kill a listed mutant deletes its entry. Each line (tab-separated):
 #   file  operator  rank-on-line  line-hash  context-hash  note
+# A note starts with `equivalent:` (the mutant cannot change anything observable, and why) or
+# `accepted:` (it can, and the note says why it is not killed and what would remove it).
 # Seeded on 1 Dec 2026 from the survivors of the nightly runs of 26 Nov to 1 Dec, an
-# exploratory campaign (seed 4242) and the equivalent mutants documented in #744. The seed
-# was checked by --replay on that date: every entry survived.
-checker	'&&' -> '||'	0	1109b10a8ddde2f6	c7dec8925bb97dcb	campaign seed 4242 (1 Dec)
-checker	'<' -> '<='	1	365749bca6390717	8156121c337988b6	campaign seed 4242 (1 Dec)
-codegen	deleted	0	a28cc90cf76d2a57	eae684125e9ce8ca	campaign seed 4242 (1 Dec)
-codegen	'||' -> '&&'	0	7b90f8f73816ee39	80ac004de8877088	campaign seed 4242 (1 Dec)
-checker	'<' -> '<='	0	9cb822144d4b2f67	f85bf56f45f6695f	campaign seed 4242 (1 Dec)
-checker	'==' -> '!='	1	57fcb86380c20591	01e9309118598cd3	campaign seed 4242 (1 Dec)
-parser	'>' -> '>='	0	3dba70a0008a159f	01d66067576a2a48	campaign seed 4242 (1 Dec)
-lexer	'<' -> '<='	0	50ba318817bd5c5b	00c05438bf123d1c	campaign seed 4242 (1 Dec)
-checker	'==' -> '!='	3	0e4272ff07b1b20c	4b137517fe60dab6	campaign seed 4242 (1 Dec)
-ranges	'false' -> 'true'	1	1c0488e982ec71fb	c3a1c75cb95989f1	campaign seed 4242 (1 Dec)
-codegen	deleted	0	955a578b5cdd640a	88cd94242b89be5e	nightly 1 Dec (gcc, seed 24983)
-checker	'==' -> '!='	0	4f619feb002c722d	81b376a9a328c1bf	nightly 1 Dec (gcc, seed 24983)
-checker	'==' -> '!='	0	7d6decba0c04fb08	1bbb027cd79dcdb0	nightly 1 Dec (gcc, seed 24983)
-checker	deleted	0	0e073516b2730862	3c4fdd776e2a225b	nightly 1 Dec (gcc, seed 24983); wildcard_path_key guard, more conservative without it
-checker	'<=' -> '<'	0	bda7f5d655c0c433	a6fb2a84e72b0682	nightly 1 Dec (gcc, seed 24983)
-codegen	deleted	0	4620a2d4808e62c7	5c3eb97cf23fb22e	believed equivalent: .p read as int64_t shares the union's bits on LP64 targets (nightly 29 Nov)
-checker	'return false;' -> 'return true;'	0	9aad5cd94219fb32	8bec94fa204c8722	program rejected either way; the mutant only adds a CWE-862 diagnostic (nightly 26 Nov)
-checker	deleted	0	0e073516b2730862	f8d6e02b1c6a0725	path_key guard; more conservative without it, precision not pinned pending review (nightly 28 Nov)
+# exploratory campaign (seed 4242) and the equivalent mutants documented in #744.
+# Worked through on 9 Dec 2026, with the samples of the weekly seeds 202650 to 202653 and every
+# mutant of seachest_pin.cap: eight of the 18 entries were killed by new tests and deleted, and
+# each entry that remains, or was added that day, says which kind it is.
+checker	'<' -> '<='	1	365749bca6390717	8156121c337988b6	equivalent: a call that names a summarised function has exactly its parameter count (an arity error stops checking before the laundering analysis, and a call through a function value is lowered to an $apply function), so i never reaches param_to_sink.len()
+codegen	deleted	0	a28cc90cf76d2a57	eae684125e9ce8ca	equivalent: without the shortcut a single expression is emitted inside a GNU statement expression, ({ e; }); same value and evaluation order, only the C text differs
+codegen	'||' -> '&&'	0	7b90f8f73816ee39	80ac004de8877088	equivalent: an integer literal counted as not simple is at most copied to a temporary first; same value and evaluation order, only the C text differs
+checker	'<' -> '<='	0	9cb822144d4b2f67	f85bf56f45f6695f	equivalent: the extra iteration compares the parameter's type with the type of pol.kids[pol.n], the policy's body, which is no parameter's type
+lexer	'<' -> '<='	0	50ba318817bd5c5b	00c05438bf123d1c	equivalent: lex_interp consumes a backslash together with the character after it, so no text segment ends in a backslash and c == '\\' never holds at i + 1 == b
+ranges	'false' -> 'true'	1	1c0488e982ec71fb	c3a1c75cb95989f1	equivalent: new_rg() has two callers: the probe sets collecting = true at once, and the final pass never reads the argument ranges that collecting records
+checker	deleted	0	0e073516b2730862	3c4fdd776e2a225b	equivalent: wildcard_path_key() is called only after path_key() gave a key for the same expression, so every parent has a key and the guard is never taken
+checker	deleted	0	0e073516b2730862	a7a163710eecd06f	equivalent: wildcard_path_key() is called only after path_key() gave a key for the same expression, so every parent has a key and the guard is never taken
+codegen	deleted	0	4620a2d4808e62c7	5c3eb97cf23fb22e	equivalent: believed so: without the int case the value is read as (int64_t)(v).p, which has the union's bits on the LP64 targets the runtime supports
+checker	'<=' -> '<'	0	bda7f5d655c0c433	a6fb2a84e72b0682	accepted: binding_path() gives no path to a constant (binding id 0), so untrusted bytes stored in a constant struct's field are not tracked and char_str() of them is accepted; the mutant rejects that program. No test can pin the present behaviour without pinning that defect (reported 9 Dec 2026); fixing it removes this entry
+checker	deleted	0	0e073516b2730862	f8d6e02b1c6a0725	accepted: path_key() gives no path to a field of a call's result, so untrusted bytes stored through f().x are not tracked; the mutant tracks them under one shared path and rejects char_str(f().x). No test can pin the present behaviour without pinning that defect (reported 9 Dec 2026); fixing it removes this entry
+seachest_pin	'>' -> '>='	0	16dec64e3095d149	cf21c8eb06278c72	equivalent: differs only for a path that is exactly the built-in directory with no file name, which no source file has
+seachest_pin	deleted	0	16dec64e3095d149	cf21c8eb06278c72	equivalent: the shortcut for the built-in copy only saves hashing: its files have the pinned text (tools/seachest/embed.py --check), so the full check accepts them too
+seachest_pin	deleted	0	c7cea7a7039ef3ab	2ae55a2297a76c94	equivalent: the comparison with the built-in text is a second check: a text that differs from it also differs from the pinned SHA-256 of the same file
+seachest_pin	deleted	0	4b3dfe0f1cfca1d3	845066ce75622245	equivalent: for a name with no pin the function still returns true, since no 64-digit digest equals the empty string

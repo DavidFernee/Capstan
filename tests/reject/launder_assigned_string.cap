@@ -1,0 +1,14 @@
+// expect: CWE-20
+// spec: types.tainted stmt.assign
+// A string variable assigned (not declared with) the decimal text of an untrusted byte is
+// derived from the input, so looking up trusted text with it launders the byte.
+int main() {
+    Map<string> names = new Map<string>();
+    names.set("65", "A");
+    if (let input = read_line(1048576)) {
+        string key = "";
+        key = int_to_str(input.at(0));
+        if (let name = names.get(key)) { println(name); }
+    }
+    return 0;
+}

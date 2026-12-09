@@ -1,0 +1,9 @@
+// expect: 1 error(s); no code generated
+// spec: auth.policy
+// A policy with an empty body is reported once: it returns no decision (default deny), which
+// tests/diagnostics/policy_missing_return.cap pins. It does not permit everyone, so it must
+// not also be reported as a policy that always permits (CWE-862); the count is the check.
+struct User { int id; int role; }
+policy ReadAll(User u) { }
+int main() { return 0; }
+test "deny" { assert_denied ReadAll(new User{id: 1, role: 1}); }
