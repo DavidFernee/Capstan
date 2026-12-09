@@ -14,12 +14,14 @@ It does not prove that the production AST visitor refines this model, nor
 that an external sink adapter is safe.
 -/
 
-/-- Mirrors checker.cap texty_type: CSV is a text lookup result, not a generic string. -/
+/-- Mirrors checker.cap texty_type: CSV and a run() argument (Arg) are text lookup results, not
+generic strings. -/
 inductive InjectionTextKind where
   | string
   | html
   | log
   | csv
+  | arg
   | other
   deriving DecidableEq, Repr
 
@@ -28,6 +30,7 @@ def InjectionTextKind.isText : InjectionTextKind → Bool
   | .html => true
   | .log => true
   | .csv => true
+  | .arg => true
   | .other => false
 
 /-- These are provenance-reconstruction sinks; typed write_* output-file sinks are a separate contract. -/
@@ -80,6 +83,18 @@ theorem csv_index_derived_selector_is_rejected
     (marks : FlowMarks) (selector : FlowExpr)
     (h : checkerDerived marks selector = true) :
     checkerRejectsSink marks (.textIndex .csv selector) = true := by
+  simp [checkerRejectsSink, InjectionTextKind.isText, h]
+
+theorem arg_index_derived_selector_is_rejected
+    (marks : FlowMarks) (selector : FlowExpr)
+    (h : checkerDerived marks selector = true) :
+    checkerRejectsSink marks (.textIndex .arg selector) = true := by
+  simp [checkerRejectsSink, InjectionTextKind.isText, h]
+
+theorem optional_arg_map_get_derived_key_is_rejected
+    (marks : FlowMarks) (key : FlowExpr)
+    (h : checkerDerived marks key = true) :
+    checkerRejectsSink marks (.optionalTextMapGet .arg key) = true := by
   simp [checkerRejectsSink, InjectionTextKind.isText, h]
 
 theorem optional_text_map_get_derived_key_is_rejected
