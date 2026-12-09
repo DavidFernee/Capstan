@@ -1,0 +1,31 @@
+// Evaluation is left to right, and an operand's value is fixed when it is evaluated.
+struct Box { int v; }
+
+int say(string label, int value) {
+    println(label);
+    return value;
+}
+
+int set(Box b, int value) {
+    b.v = value;
+    return 1;
+}
+
+Box made(Box b) {
+    println("object");
+    return b;
+}
+
+struct Pair { int a; int b; int sum(int x, int y) { return self.a + self.b + x + y; } }
+
+int main() {
+    int r = say("left", 1) - say("right", 2);
+    println(int_to_str(r));
+    Box b = new Box{v: 10};
+    println(int_to_str(b.v + set(b, 100)));    // 10 was read before set ran: 11
+    Pair p = new Pair{b: say("field b", 2), a: say("field a", 1)};
+    Pair q = p;
+    println(int_to_str(q.sum(say("first", 1), say("second", 1))));
+    println(int_to_str(made(b).v + say("after", 0)));
+    return 0;
+}

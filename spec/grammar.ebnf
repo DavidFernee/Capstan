@@ -1,0 +1,231 @@
+(* The Capstan Language Specification: stable core, working draft.
+   Collected grammar (Annex A). This file is the normative source of the grammar;
+   tests/spec/grammar_test.py parses it, compares its keyword and punctuator tables
+   with compiler/lexer.cap, and uses it to recognise the repository's test programs.
+
+   Notation (clause 3.2):
+     name = definition ;     a production
+     'text' or "text"        the bytes (lexical part) or the token (syntactic part) spelled text
+     #xNN                    the byte with hexadecimal value NN
+     a .. b                  any one byte from a to b inclusive
+     a | b                   a or b
+     a - b                   a byte that is in a and not in b
+     [ a ]                   a or nothing
+     { a }                   zero or more a
+     ( a )                   grouping
+     ? text ?                a definition given in words
+   A production marked "not yet stable" belongs to a feature outside the stable core
+   (see the page "Not yet stable"); its syntax is given so that the grammar is complete,
+   and its meaning is not specified by this document. *)
+
+(*! lexical *)
+
+(* ---- A.1 Lexical grammar: source bytes to tokens (clause 5) ---- *)
+
+any-byte        = ? any byte, #x00 to #xFF ? ;
+white-space     = #x20 | #x09 | #x0D | #x0A ;
+line-comment    = '//' { any-byte - #x0A } ;
+block-comment   = '/*' { ( any-byte - '*' ) | '*' { '*' } ( any-byte - ( '*' | '/' ) ) } '*' { '*' } '/' ;
+
+letter          = 'a' .. 'z' | 'A' .. 'Z' | '_' ;
+digit           = '0' .. '9' ;
+hex-digit       = digit | 'a' .. 'f' | 'A' .. 'F' ;
+word            = letter { letter | digit } ;
+
+keyword         = 'struct' | 'const' | 'if' | 'else' | 'while' | 'for' | 'return' | 'break'
+                | 'continue' | 'true' | 'false' | 'none' | 'new' | 'let' | 'enum' | 'match'
+                | 'case' | 'import' | 'private'
+                | 'protected' | 'policy' | 'public' | 'opaque' | 'test' | 'authorize'
+                | 'assert_denied' | 'assert_granted' | 'sensitive' | 'route' | 'linear'
+                | 'lockable' | 'locking' | 'lock_order' ;
+identifier      = ? a word of at most 255 bytes that is not a keyword ? ;
+
+(* Words with a meaning in one position of the syntactic grammar. They are identifiers. *)
+contextual-word = 'export' | 'interface' | 'impl' | 'fn' | 'int' | 'bool' | 'string' | 'void'
+                | 'List' | 'Map' | 'std' | 'take' | 'access' | 'load' | 'handle' ;
+
+decimal-literal = digit { digit } ;
+hex-literal     = '0' ( 'x' | 'X' ) hex-digit { hex-digit } ;
+
+escape-sequence = '\' ( 'n' | 't' | 'r' | '0' | '\' | '"' | "'" ) ;
+character-literal = "'" ( escape-sequence | any-byte - ( "'" | '\' | #x0A ) ) "'" ;
+string-literal  = '"' { escape-sequence | any-byte - ( '"' | '\' | #x0A ) } '"' ;
+
+(* The pieces of an interpolated string $"..." (5.9). interp-open, interp-text, hole-open,
+   hole-close and interp-close are tokens only inside an interpolated string. *)
+interp-open     = '$"' ;
+interp-text     = interp-piece { interp-piece } ;
+interp-piece    = escape-sequence | '{{' | '}}' | any-byte - ( '"' | '\' | '{' | '}' | #x0A ) ;
+hole-open       = '{' ;
+hole-close      = '}' ;
+interp-close    = '"' ;
+
+punctuator      = '&&' | '||' | '==' | '!=' | '<=' | '>=' | '+=' | '-=' | '++' | '--' | '<<'
+                | '{' | '}' | '(' | ')' | '[' | ']' | ';' | ',' | '.' | ':' | '?' | '<' | '>'
+                | '=' | '+' | '-' | '*' | '/' | '%' | '!' | '&' | '|' | '^' | '~' ;
+
+no-space        = ? nothing; the tokens before and after it are adjacent in the source, with no
+                    white space or comment between them ? ;
+
+(*! not-yet-stable *)
+html-open       = 'html"' ;
+html-text       = html-piece { html-piece } ;
+html-piece      = '\"' | '\\' | '{{' | '}}' | any-byte - ( '"' | '\' | '{' | '}' | #x0A | #x01 ) | '\' ;
+html-close      = '"' ;
+(*! stable *)
+
+(*! syntactic *)
+
+(* ---- A.2 Programs and declarations (clause 7) ---- *)
+
+program         = { declaration } ;
+
+declaration     = [ 'export' ] struct-declaration
+                | [ 'export' ] enum-declaration
+                | [ 'export' ] interface-declaration
+                | impl-declaration
+                | [ 'export' | 'private' ] constant-declaration
+                | [ 'export' | 'private' ] function-declaration
+                | unstable-declaration ;
+
+struct-declaration    = [ struct-modifiers ] 'struct' identifier [ type-parameters ]
+                        '{' { field-declaration | method-declaration } '}' ;
+field-declaration     = [ field-modifier ] type identifier ';' ;
+method-declaration    = type identifier parameters block ;
+
+enum-declaration      = [ enum-modifier ] 'enum' identifier [ type-parameters ]
+                        '{' variant { ',' variant } '}' ;
+variant               = identifier [ '(' payload-field { ',' payload-field } ')' ] ;
+payload-field         = type identifier ;
+
+constant-declaration  = 'const' type identifier '=' expression ';' ;
+
+function-declaration  = [ protected-clause ] type identifier [ type-parameters ] parameters block ;
+parameters            = '(' [ parameter { ',' parameter } ] ')' ;
+parameter             = [ parameter-modifier ] type identifier ;
+
+(* ---- A.3 Generics, interfaces and impls (clauses 8 and 9) ---- *)
+
+type-parameters       = '<' type-parameter { ',' type-parameter } '>' ;
+type-parameter        = identifier [ ':' type { '+' type } ] ;
+type-arguments        = '<' type { ',' type } '>' ;
+
+interface-declaration = 'interface' identifier [ type-parameters ] '{' { method-signature } '}' ;
+method-signature      = type identifier method-parameters ';' ;
+impl-declaration      = 'impl' identifier [ type-arguments ] 'for' type '{' { impl-method } '}' ;
+impl-method           = type identifier method-parameters block ;
+method-parameters     = '(' [ [ receiver-modifier ] parameter { ',' parameter } ] ')' ;
+
+(* ---- A.4 Types (clause 6) ---- *)
+
+type            = function-type | value-type [ '?' ] ;
+value-type      = 'int' | 'bool' | 'string' | 'void' | list-type | map-type | named-type ;
+list-type       = 'List' '<' type '>' ;
+map-type        = 'Map' '<' type '>' ;
+named-type      = identifier [ type-arguments ] ;
+function-type   = 'fn' '(' [ type { ',' type } ] ')' arrow type ;
+arrow           = '-' no-space '>' ;
+
+(* ---- A.5 Statements (clause 12) ---- *)
+
+block           = '{' { statement } '}' ;
+statement       = block
+                | if-statement
+                | while-statement
+                | for-statement
+                | match-statement
+                | return-statement
+                | break-statement
+                | continue-statement
+                | simple-statement ';'
+                | unstable-statement ;
+
+simple-statement      = variable-declaration | assignment | increment | expression ;
+variable-declaration  = type identifier '=' expression ;
+assignment            = expression ( '=' | '+=' | '-=' ) expression ;
+increment             = expression ( '++' | '--' ) ;
+
+if-statement    = 'if' '(' [ 'let' identifier '=' ] expression ')' block
+                  [ 'else' ( if-statement | block ) ] ;
+while-statement = 'while' '(' expression ')' block ;
+for-statement   = 'for' '(' simple-statement ';' expression ';' simple-statement ')' block ;
+match-statement = 'match' '(' expression ')' '{' { case-clause } [ else-clause ] '}' ;
+case-clause     = 'case' identifier [ '(' identifier { ',' identifier } ')' ] block ;
+else-clause     = 'else' block ;
+return-statement   = 'return' [ expression ] ';' ;
+break-statement    = 'break' ';' ;
+continue-statement = 'continue' ';' ;
+
+(* ---- A.6 Expressions (clause 13), lowest precedence first ---- *)
+
+expression      = or-expression ;
+or-expression   = and-expression { '||' and-expression } ;
+and-expression  = equality-expression { '&&' equality-expression } ;
+equality-expression   = relational-expression { ( '==' | '!=' ) relational-expression } ;
+relational-expression = bit-or-expression { ( '<' | '<=' | '>' | '>=' ) bit-or-expression } ;
+bit-or-expression     = bit-xor-expression { '|' bit-xor-expression } ;
+bit-xor-expression    = bit-and-expression { '^' bit-and-expression } ;
+bit-and-expression    = shift-expression { '&' shift-expression } ;
+shift-expression      = additive-expression { shift-operator additive-expression } ;
+shift-operator        = '<<' | '>' no-space '>' | '>' no-space '>' no-space '>' ;
+additive-expression   = multiplicative-expression { ( '+' | '-' ) multiplicative-expression } ;
+multiplicative-expression = unary-expression { ( '*' | '/' | '%' ) unary-expression } ;
+unary-expression      = ( '!' | '-' | '~' ) unary-expression | postfix-expression ;
+postfix-expression    = primary-expression { postfix-operator } ;
+postfix-operator      = '.' identifier [ arguments ]
+                      | '[' expression ']'
+                      | '?' ;
+arguments       = '(' [ expression { ',' expression } ] ')' ;
+
+primary-expression    = integer-literal
+                      | string-literal
+                      | interpolated-string
+                      | 'true' | 'false' | 'none'
+                      | '(' expression ')'
+                      | new-expression
+                      | closure-expression
+                      | identifier [ type-arguments ] arguments
+                      | identifier type-arguments
+                      | identifier
+                      | unstable-expression ;
+integer-literal       = decimal-literal | hex-literal | character-literal ;
+interpolated-string   = interp-open { interp-text | hole-open expression hole-close } interp-close ;
+
+new-expression  = 'new' ( list-type | map-type ) '(' ')'
+                | 'new' identifier [ type-arguments ] '{' [ field-initialiser { ',' field-initialiser } ] '}' ;
+field-initialiser     = identifier ':' expression ;
+
+closure-expression    = closure-parameters [ arrow type ] ( block | expression ) ;
+closure-parameters    = '||' | '|' [ closure-parameter { ',' closure-parameter } ] '|' ;
+closure-parameter     = type identifier ;
+
+(* ---- A.7 Syntax of features that are not yet stable ---- *)
+
+(*! not-yet-stable *)
+struct-modifiers      = 'public' { 'sensitive' | 'opaque' | 'linear' | 'lockable' }
+                      | ( 'sensitive' | 'opaque' | 'linear' | 'lockable' )
+                        { 'sensitive' | 'opaque' | 'linear' | 'lockable' } ;
+enum-modifier         = 'public' ;
+field-modifier        = 'private' ;
+parameter-modifier    = 'const' ;
+receiver-modifier     = 'take' ;
+protected-clause      = 'protected' '(' identifier ')' ;
+unstable-declaration  = import-declaration
+                      | [ 'export' ] policy-declaration
+                      | [ 'export' ] access-declaration
+                      | test-declaration
+                      | route-declaration
+                      | lock-order-declaration ;
+import-declaration    = 'import' [ 'std' ] string-literal ';' ;
+policy-declaration    = [ 'public' ] 'policy' identifier parameters block ;
+access-declaration    = 'access' identifier parameters '{' { identifier ':' expression ';' } '}' ;
+test-declaration      = 'test' string-literal block ;
+route-declaration     = 'route' identifier string-literal [ 'public' ] 'policy' identifier
+                        'load' identifier 'handle' identifier ';' ;
+lock-order-declaration = 'lock_order' identifier { '<' identifier } ';' ;
+unstable-statement    = 'locking' '(' expression ')' block
+                      | ( 'assert_denied' | 'assert_granted' ) identifier arguments ';' ;
+unstable-expression   = 'authorize' identifier arguments
+                      | html-literal ;
+html-literal          = html-open { html-text | hole-open expression { ',' expression } hole-close } html-close ;
+(*! stable *)

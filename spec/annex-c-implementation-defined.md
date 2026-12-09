@@ -1,0 +1,75 @@
+# Annex C (normative) Implementation-defined behaviour and limits
+
+## C.1 Implementation-defined behaviour
+
+An implementation shall document its choice for each of the following. The second column gives
+the reference implementation's (§4.5), verified in the source named.
+
+| Property | Reference implementation |
+|---|---|
+| The wording of diagnostics, and what they identify beyond file and line (§4.2) | `file:line:column: error[code]: message` (the column and the code are not always present), followed by the source line |
+| The wording of the message written when a program stops (§15.3) | `file:line: runtime check failed: description [identifier prevented]`; for `CWE-674`, the same without `file:line:`; `runtime/capstan_rt.h` |
+| The status reported when a program stops (§15.3) | 101 |
+| How the `int` status of a program that finishes is represented to the environment (§15.2) | passed to the C library's `exit`; on POSIX systems the environment sees the low 8 bits (300 is seen as 44, −1 as 255) |
+| When unreachable storage is reclaimed (§14.6) | by a garbage collector, at times it chooses; `runtime/capstan_gc.h` |
+
+## C.2 Implementation limits
+
+An implementation may impose the following limits and no others on programs of the stable
+core. It shall document each value. A program that exceeds a translation limit is rejected
+with a diagnostic; a program that exceeds an execution limit stops as §B.3 specifies.
+
+**Translation limits**
+
+| Limit | Reference implementation | Source |
+|---|---|---|
+| Size of one source file | 16,777,216 bytes | `compiler/ast.cap` |
+| Number of source files in a program | 256 | `compiler/ast.cap` |
+| Total size of a program's source files | 33,554,432 bytes | `compiler/ast.cap` |
+| Number of tokens in a program | 500,000 | `compiler/ast.cap` |
+| Number of syntax tree nodes in a program | 150,000 | `compiler/ast.cap` |
+| Depth of nesting of expressions, statements and chains of operators | 1,000 | `compiler/parser.cap` |
+| Length of an identifier (§5.4; a constraint, not a limit an implementation may change) | 255 bytes | `runtime/capstan_rt.h` |
+| Type parameters of one declaration (§8.2; likewise a constraint) | 8 | `compiler/parser.cap` |
+| Tokens in the type arguments of a generic call or enum value written in an expression (§A.8.2) | 64, counted from the `<` | `compiler/parser.cap` |
+| Instances of one generic declaration (§8.4) | 256 | `compiler/checker.cap` |
+| Instances in a program (§8.4) | 4,096 | `compiler/checker.cap` |
+| Depth of nesting of type arguments (§8.4) | 32 | `compiler/checker.cap` |
+| Number of syntax errors reported before translation is abandoned | 50 | `compiler/parser.cap` |
+| Storage for the variables and temporary values of one function (native backend only) | 8,192 words | `compiler/native.cap` |
+
+**Execution limits**
+
+| Limit | Reference implementation | Source |
+|---|---|---|
+| Depth of active calls (`CWE-674`) | until the stack the operating system gives the process is exhausted; not a fixed number of calls | `runtime/capstan_gc.h` |
+| Storage in use (`CWE-400`) | three quarters of the machine's physical memory, or the value of the environment variable `CAPSTAN_MAX_HEAP` | `runtime/capstan_gc.h` |
+| Size of one string, list or map (`CWE-789`) | 2^48 bytes | `runtime/capstan_gc.h`, `runtime/capstan_rt.h` |
+
+## C.3 The environment of the reference implementation (informative)
+
+The reference runtime reads the environment variables `CAPSTAN_MAX_HEAP` (the storage limit: a
+decimal number of bytes, optionally followed by `K`, `M` or `G`), `CAPSTAN_GC_STRESS` and
+`CAPSTAN_GC_STATS`. An invalid value of the first stops the program at start-up with
+`CWE-1284`, and of the second with `CWE-20`. These variables are not part of the language.
+
+## C.4 Reserved names
+
+The names of built-in functions and built-in types cannot be declared (§7.1). The set grows
+with the parts of the language that are not yet stable; an implementation shall document it.
+At the verified commit the reference implementation reserves the following.
+
+**Built-in types** (not available as the name of a struct, enum, interface or type parameter):
+`int`, `bool`, `string`, `void`, `List`, `Map`, `fn`, `Opt`, `to`, and, from parts that are not
+yet stable, `Tainted`, `Secret`, `Html`, `Url`, `LogText`, `CsvText`, `Grant`,
+`DisplayConnection`, `ShmAuthority`, `SharedMemory`, `MonotonicClock`, `BootClock`,
+`WallClock`, `Directory`, `NetDeadline`, `TcpAuthority`, `TcpStream`, `UdpAuthority` and
+`UdpChannel`.
+
+**Built-in functions of the stable core** (not available as the name of a struct, enum,
+function or constant): `int_to_str`, `char_str`, `wrapping_add`, `wrapping_sub`,
+`wrapping_mul`, `wrapping_shl`.
+
+**Built-in functions from parts that are not yet stable**: the list returned by
+`builtin_names` in `compiler/checker.cap`, which includes `print`, `println`, `to_text`,
+`exit`, `assert` and `join`.
