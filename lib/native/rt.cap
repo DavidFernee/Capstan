@@ -1115,6 +1115,131 @@ string rt_escape_c(string t) {
     return join(out, "");
 }
 
+// ---- Bytes and ByteBuffer (sink types, decision S2) --------------------------------
+// Bytes is the string object: a length and one byte per element, which the collector never
+// scans. The type is the compiler's; here a Bytes is a `string` that no text operation is
+// applied to. Messages, CWEs and limits are the C runtime's (cap_bytes_*, cap_bbuf_*).
+const int RT_BYTES_MAX = 1073741824;
+
+// cap_bytes_of_text: text and Bytes are both immutable, so they share the object.
+string rt_bytes_of_text(string t) {
+    return t;
+}
+
+// `n` values of l from `first`, each already known to be 0..255, as one packed string.
+string rt_bytes_pack(List<int> l, int first, int n) {
+    List<string> parts = new List<string>();
+    for (int i = 0; i < n; i += 1) { parts.push(char_str(l[first + i])); }
+    return join(parts, "");
+}
+
+// cap_bytes_of_list: none if any element is outside 0..255.
+string? rt_bytes_of_list(List<int> l, int loc) {
+    if (l.len() > RT_BYTES_MAX) { rt_panic("bytes_of_list() list longer than 2^30", "CWE-789", loc); }
+    for (int i = 0; i < l.len(); i += 1) {
+        if (l[i] < 0 || l[i] > 255) { return none; }
+    }
+    return rt_bytes_pack(l, 0, l.len());
+}
+
+int rt_bytes_len(string b) {
+    return b.len();
+}
+
+int rt_bytes_at(string b, int i, int loc) {
+    if (i < 0 || i >= b.len()) { rt_panic("Bytes index out of bounds", "CWE-125", loc); }
+    return b.at(i);
+}
+
+string rt_bytes_slice(string b, int from, int to, int loc) {
+    if (from < 0 || to < from || to > b.len()) { rt_panic("Bytes slice out of bounds", "CWE-125", loc); }
+    return b.slice(from, to);
+}
+
+bool rt_bytes_eq(string a, string b) {
+    return a == b;
+}
+
+// A ByteBuffer: whole chunks of RT_BB_CHUNK bytes, each a packed string, and a tail of fewer
+// than RT_BB_CHUNK bytes that have not been packed yet. So a buffer of n bytes holds n bytes
+// and at most one chunk's worth of words, whatever n is. The C runtime keeps one block and
+// hands it over in freeze(); here freeze() joins the chunks, one copy.
+const int RT_BB_CHUNK = 4096;
+struct RtByteBuf { List<string> full; List<int> tail; }
+
+RtByteBuf rt_byte_buffer(int capacity, int loc) {
+    if (capacity < 0 || capacity > RT_BYTES_MAX) { rt_panic("byte_buffer() capacity outside 0..2^30", "CWE-789", loc); }
+    return new RtByteBuf{full: new List<string>(), tail: new List<int>()};
+}
+
+int rt_bbuf_len(RtByteBuf b) {
+    return b.full.len() * RT_BB_CHUNK + b.tail.len();
+}
+
+int rt_bbuf_at(RtByteBuf b, int i, int loc) {
+    if (i < 0 || i >= rt_bbuf_len(b)) { rt_panic("ByteBuffer index out of bounds", "CWE-125", loc); }
+    int chunk = i / RT_BB_CHUNK;
+    if (chunk < b.full.len()) { return b.full[chunk].at(i % RT_BB_CHUNK); }
+    return b.tail[i - b.full.len() * RT_BB_CHUNK];
+}
+
+void rt_bbuf_set(RtByteBuf b, int i, int v, int loc) {
+    if (i < 0 || i >= rt_bbuf_len(b)) { rt_panic("ByteBuffer index out of bounds", "CWE-787", loc); }
+    if (v < 0 || v > 255) { rt_panic("byte value outside 0..255", "CWE-704", loc); }
+    int chunk = i / RT_BB_CHUNK;
+    if (chunk < b.full.len()) {
+        string old = b.full[chunk];
+        int at = i % RT_BB_CHUNK;
+        b.full[chunk] = old.slice(0, at) + char_str(v) + old.slice(at + 1, RT_BB_CHUNK);
+        return;
+    }
+    b.tail[i - b.full.len() * RT_BB_CHUNK] = v;
+}
+
+// One byte already known to be 0..255.
+void rt_bbuf_put(RtByteBuf b, int v) {
+    b.tail.push(v);
+    if (b.tail.len() == RT_BB_CHUNK) {
+        b.full.push(rt_bytes_pack(b.tail, 0, RT_BB_CHUNK));
+        b.tail.clear();
+    }
+}
+
+void rt_bbuf_push(RtByteBuf b, int v, int loc) {
+    if (v < 0 || v > 255) { rt_panic("byte value outside 0..255", "CWE-704", loc); }
+    if (rt_bbuf_len(b) >= RT_BYTES_MAX) { rt_panic("ByteBuffer length exceeds 2^30 bytes", "CWE-789", loc); }
+    rt_bbuf_put(b, v);
+}
+
+void rt_bbuf_append(RtByteBuf b, string bytes, int loc) {
+    int n = bytes.len();
+    if (n > RT_BYTES_MAX - rt_bbuf_len(b)) { rt_panic("ByteBuffer length exceeds 2^30 bytes", "CWE-789", loc); }
+    int pos = 0;
+    while (pos < n && b.tail.len() != 0) {
+        rt_bbuf_put(b, bytes.at(pos));
+        pos += 1;
+    }
+    while (n - pos >= RT_BB_CHUNK) {
+        b.full.push(bytes.slice(pos, pos + RT_BB_CHUNK));
+        pos += RT_BB_CHUNK;
+    }
+    while (pos < n) {
+        rt_bbuf_put(b, bytes.at(pos));
+        pos += 1;
+    }
+}
+
+// cap_bbuf_freeze: the bytes as a Bytes; the buffer is left empty.
+string rt_bbuf_freeze(RtByteBuf b) {
+    List<string> parts = new List<string>();
+    for (int i = 0; i < b.full.len(); i += 1) { parts.push(b.full[i]); }
+    parts.push(rt_bytes_pack(b.tail, 0, b.tail.len()));
+    string out = join(parts, "");
+    b.full.clear();
+    b.tail.clear();
+    return out;
+}
+
 // cap_c_ident: one C identifier, a checked prefix and a name of [A-Za-z0-9_].
 string rt_c_ident(string prefix, string name, int loc) {
     if (name.len() == 0) { rt_panic("c_ident() name is empty", "CWE-94", loc); }

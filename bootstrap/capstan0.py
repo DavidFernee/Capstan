@@ -897,6 +897,7 @@ BUILTINS = {
     "escape_html", "escape_log", "trust", "taint", "sql_query", "run", "secret_env",
     "secret_eq", "hash", "hash_verify", "hash_password", "verify_password", "needs_rehash", "os_random_bytes", "seachest_fail_closed", "seachest_process_flags", "seachest_code_block", "seachest_code_digest", "seachest_clock_ns", "seachest_jitter_steps",
     "escape_csv", "write_c_file", "c_ident", "c_digits", "c_string", "validate_path", "validate_range", "to_text",
+    "bytes", "bytes_of_text", "bytes_of_list", "byte_buffer",
     "wrapping_add", "wrapping_sub", "wrapping_mul", "wrapping_shl", "read_bytes", "flush", "escape_json", "taint_char",
     "destroy", "html_lit", "url", "host_stdout", "stdout_write",
 }
@@ -960,11 +961,46 @@ def b_wrapping_sub(a, b): return _signed(a - b)
 def b_wrapping_mul(a, b): return _signed(a * b)
 def b_wrapping_shl(a, n): return _signed(a << _count(n))
 def _at(s, i):
-    if i < 0 or i >= len(s): _panic("string index out of bounds", "CWE-125")
-    return ord(s[i])
+    if isinstance(s, str):
+        if i < 0 or i >= len(s): _panic("string index out of bounds", "CWE-125")
+        return ord(s[i])
+    # Bytes (Python bytes) or ByteBuffer
+    if i < 0 or i >= len(s): _panic(("ByteBuffer" if isinstance(s, _ByteBuffer) else "Bytes") + " index out of bounds", "CWE-125")
+    return s.b[i] if isinstance(s, _ByteBuffer) else s[i]
 def _slice(s, a, b):
-    if a < 0 or b < a or b > len(s): _panic("string slice out of bounds", "CWE-125")
+    if a < 0 or b < a or b > len(s): _panic(("string" if isinstance(s, str) else "Bytes") + " slice out of bounds", "CWE-125")
     return s[a:b]
+# Bytes is Python bytes: packed, immutable, and not a str, so nothing that takes text takes it.
+# ByteBuffer wraps a bytearray; push() is translated to .append(v) and set() to [i] = v.
+_BYTES_MAX = 1 << 30
+class _ByteBuffer:
+    __slots__ = ("b",)
+    def __init__(self): self.b = bytearray()
+    def __len__(self): return len(self.b)
+    def append(self, v):
+        if v < 0 or v > 255: _panic("byte value outside 0..255", "CWE-704")
+        if len(self.b) >= _BYTES_MAX: _panic("ByteBuffer length exceeds 2^30 bytes", "CWE-789")
+        self.b.append(v)
+    def __setitem__(self, i, v):
+        if i < 0 or i >= len(self.b): _panic("ByteBuffer index out of bounds", "CWE-787")
+        if v < 0 or v > 255: _panic("byte value outside 0..255", "CWE-704")
+        self.b[i] = v
+def _bb_append(buf, data):
+    if len(data) > _BYTES_MAX - len(buf.b): _panic("ByteBuffer length exceeds 2^30 bytes", "CWE-789")
+    buf.b += data
+def _bb_freeze(buf):
+    out = bytes(buf.b)
+    buf.b = bytearray()
+    return out
+def b_bytes(s): return s.encode("latin-1")
+def b_bytes_of_text(s): return s.encode("latin-1")
+def b_bytes_of_list(l):
+    if len(l) > _BYTES_MAX: _panic("bytes_of_list() list longer than 2^30", "CWE-789")
+    if any(v < 0 or v > 255 for v in l): return None
+    return bytes(l)
+def b_byte_buffer(capacity):
+    if capacity < 0 or capacity > _BYTES_MAX: _panic("byte_buffer() capacity outside 0..2^30", "CWE-789")
+    return _ByteBuffer()
 def _idx(l, i):
     if i < 0 or i >= len(l): _panic("list index out of bounds", "CWE-125")
     return l[i]
@@ -1302,6 +1338,8 @@ METHODS = {
     "at": lambda r, a: f"_at({r}, {a[0]})",
     "slice": lambda r, a: f"_slice({r}, {a[0]}, {a[1]})",
     "push": lambda r, a: f"{r}.append({a[0]})",
+    "append": lambda r, a: f"_bb_append({r}, {a[0]})",
+    "freeze": lambda r, a: f"_bb_freeze({r})",
     "get": lambda r, a: f"{r}.get({a[0]})",
     "set": lambda r, a: f"{r}.__setitem__({a[0]}, {a[1]})",
     "has": lambda r, a: f"({a[0]} in {r})",

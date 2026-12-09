@@ -192,6 +192,12 @@ export void mismatch(Checker c, Node at, Type from, Type to, string where) {
         string how = "; only fixed text (a literal or a constant) or " + text_encoder(tw) + " output is " + type_str(tw);
         if (tw.k == TY_HTML && tw.name != "") { how = "; write the markup as an html\"...\" literal"; }
         error_at(c.ctx, at, "CWE-116", "plain string is not encoded for " + type_str(tw) + " required by " + where + how);
+    } else if (is_bytes_type(from) && !is_bytes_type(text_wanted(to))) {
+        error_at(c.ctx, at, "CWE-704", type_str(from) + " cannot be used as " + type_str(to) + " in " + where + ": " + BYTES_NOT_TEXT);
+    } else if (from.k == TY_SECRET && is_bytes_type(text_wanted(to))) {
+        error_at(c.ctx, at, "CWE-200", "a Secret cannot become " + type_str(text_wanted(to)) + " in " + where + "; its contents cannot be read");
+    } else if (is_bytes_type(text_wanted(to)) && (is_texty(from) || (from.k == TY_OPT && from.args.len() == 1 && is_texty(from.args[0])))) {
+        error_at(c.ctx, at, "CWE-704", "text cannot be used as " + type_str(to) + " in " + where + " (found " + type_str(from) + "); make Bytes from text with bytes_of_text(), or from fixed text with bytes(\"...\")");
     } else if (from.k == TY_SECRET) {
         error_at(c.ctx, at, "CWE-200", "a Secret cannot be used as " + type_str(to) + " in " + where);
     } else if (from.k == TY_OPT && type_eq(from.args[0], to)) {
@@ -1887,6 +1893,20 @@ Type check_binary(Checker c, Node e) {
         }
         return mk_type(TY_BOOL);
     }
+    if (is_bytes_type(a) || is_bytes_type(b)) {
+        // Bytes is not text and not a number: it has no '+', no order, and compares only with
+        // Bytes. A ByteBuffer is not compared at all; freeze() it first.
+        if ((op == "==" || op == "!=") && a.k == TY_BYTES && b.k == TY_BYTES) {
+            bytes_compare(e);
+            return mk_type(TY_BOOL);
+        }
+        if (op == "==" || op == "!=") {
+            error_at(c.ctx, e, "CWE-704", "cannot compare " + type_str(a) + " with " + type_str(b) + ": " + BYTES_NOT_TEXT + "; Bytes compares only with Bytes");
+        } else {
+            error_at(c.ctx, e, "CWE-704", "'" + op + "' cannot be used with " + type_str(a) + " and " + type_str(b) + ": " + BYTES_NOT_TEXT);
+        }
+        return mk_type(TY_ERR);
+    }
     if (op == "==" || op == "!=") {
         bool ok = (a.k == TY_INT && b.k == TY_INT) || (a.k == TY_BOOL && b.k == TY_BOOL) || (is_stringish(a) && is_stringish(b));
         if (!ok) { error_at(c.ctx, e, "", "cannot compare " + type_str(a) + " with " + type_str(b)); }
@@ -1950,6 +1970,122 @@ Type check_binary(Checker c, Node e) {
     return mk_type(TY_INT);
 }
 
+// ---- Bytes and ByteBuffer (sink types, decision S2, section 3.1 of
+// docs/proposals/SINK-TYPES-S2-FILE-CONTENTS.md) ------------------------------------
+// Bytes is an immutable packed sequence of bytes 0..255; ByteBuffer is the growable one, and
+// freeze() turns it into Bytes. Neither is text: there is no conversion to string or to any
+// text type, no '+', no interpolation, no print, and no comparison with text. Neither is
+// accepted by any write or other sink: bytes reach a file only inside a declared format (the
+// next stage of S2). Anyone may build one, from fixed text (bytes), from any text
+// (bytes_of_text), from numbers (bytes_of_list, push), as anyone may build a string.
+//
+// A method call on either type becomes a call of an operation named "Bytes.len",
+// "ByteBuffer.push" and so on, and Bytes == Bytes becomes "Bytes.eq". No source text can spell
+// those names, so the operations are reached only through the methods checked here, and both
+// back ends compile them as ordinary runtime calls.
+const string BYTES_NOT_TEXT = "Bytes and ByteBuffer hold bytes, not text, and nothing converts them to text; read a byte with at(i)";
+
+export bool is_bytes_type(Type t) { return t.k == TY_BYTES || t.k == TY_BBUF; }
+
+bool is_bytes_op(string f) {
+    return (f.len() > 6 && f.slice(0, 6) == "Bytes.") || (f.len() > 11 && f.slice(0, 11) == "ByteBuffer.");
+}
+
+Type bytes_method(Checker c, Node e, Type rt) {
+    string m = e.s;
+    bool known = m == "len" || m == "at";
+    if (rt.k == TY_BYTES) { known = known || m == "slice"; }
+    if (rt.k == TY_BBUF) { known = known || m == "set" || m == "push" || m == "append" || m == "freeze"; }
+    if (!known) {
+        for (int i = 1; i < e.kids.len(); i += 1) { check_expr(c, e.kids[i]); }
+        string has = "len(), at(i) and slice(a, b)";
+        if (rt.k == TY_BBUF) { has = "len(), at(i), set(i, v), push(v), append(bytes) and freeze()"; }
+        error_at(c.ctx, e, "", type_str(rt) + " has no method '" + m + "'; it has " + has);
+        return mk_type(TY_ERR);
+    }
+    e.k = N_CALL;
+    e.s = type_str(rt) + "." + m;
+    return check_bytes_op(c, e);
+}
+
+// One operation on Bytes or ByteBuffer; kids[0] is the receiver.
+Type check_bytes_op(Checker c, Node e) {
+    for (int i = 0; i < e.kids.len(); i += 1) { check_expr(c, e.kids[i]); }
+    string f = e.s;
+    int n = e.kids.len();
+    bool buf = f.len() > 11 && f.slice(0, 11) == "ByteBuffer.";
+    string m = f.slice(6, f.len());
+    if (buf) { m = f.slice(11, f.len()); }
+    Type self = mk_type(TY_BYTES);
+    if (buf) { self = mk_type(TY_BBUF); }
+    if (n == 0 || !type_eq(ty_of(e.kids[0]), self)) {
+        if (n > 0 && ty_of(e.kids[0]).k != TY_ERR) { error_at(c.ctx, e, "", m + "() needs a " + type_str(self)); }
+        return mk_type(TY_ERR);
+    }
+    Type it = mk_type(TY_INT);
+    if (m == "len" || m == "freeze") {
+        want_args(c, e, 1, 0, m);
+        if (m == "freeze") { return mk_type(TY_BYTES); }
+        return it;
+    }
+    if (m == "at") {
+        want_args(c, e, 1, 1, m);
+        if (n == 2) { expect_type(c, e, ty_of(e.kids[1]), it, "at()"); }
+        return it;
+    }
+    if (m == "slice" && !buf) {
+        want_args(c, e, 1, 2, m);
+        for (int j = 1; j < n; j += 1) { expect_type(c, e, ty_of(e.kids[j]), it, "slice()"); }
+        return self;
+    }
+    if (m == "eq" && !buf) {
+        want_args(c, e, 1, 1, m);
+        if (n == 2) { expect_type(c, e, ty_of(e.kids[1]), self, "Bytes comparison"); }
+        return mk_type(TY_BOOL);
+    }
+    if (m == "push" && buf) {
+        want_args(c, e, 1, 1, m);
+        if (n == 2) { expect_type(c, e, ty_of(e.kids[1]), it, "push() byte value"); }
+        return mk_type(TY_VOID);
+    }
+    if (m == "set" && buf) {
+        want_args(c, e, 1, 2, m);
+        if (n == 3) {
+            expect_type(c, e, ty_of(e.kids[1]), it, "set() position");
+            expect_type(c, e, ty_of(e.kids[2]), it, "set() byte value");
+        }
+        return mk_type(TY_VOID);
+    }
+    if (m == "append" && buf) {
+        want_args(c, e, 1, 1, m);
+        if (n == 2) { expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_BYTES), "append()"); }
+        return mk_type(TY_VOID);
+    }
+    error_at(c.ctx, e, "", type_str(self) + " has no operation '" + m + "'");
+    return mk_type(TY_ERR);
+}
+
+// `a == b` or `a != b` on two Bytes: the call of "Bytes.eq", negated for !=.
+void bytes_compare(Node e) {
+    if (e.s == "==") {
+        e.k = N_CALL;
+        e.s = "Bytes.eq";
+        e.s2 = "";
+        return;
+    }
+    Node inner = mk_node(N_CALL, e.file, e.line);
+    inner.s = "Bytes.eq";
+    inner.col = e.col;
+    inner.kids = e.kids;
+    inner.ty = mk_type(TY_BOOL);
+    List<Node> one = new List<Node>();
+    one.push(inner);
+    e.k = N_NOT;
+    e.s = "";
+    e.s2 = "";
+    e.kids = one;
+}
+
 // Programs that execute their arguments: shells, interpreters, and launchers that run another
 // program named in their arguments. The name is matched without its directory or ".exe".
 bool is_launcher(string prog) {
@@ -2006,6 +2142,7 @@ List<string> method_names(Checker c, string sname) {
 
 Type check_method(Checker c, Node e) {
     Type rt = check_expr(c, e.kids[0]);
+    if (rt.k == TY_BYTES || rt.k == TY_BBUF) { return bytes_method(c, e, rt); }
     if (rt.k == TY_STRUCT) {
         string mangled = rt.name + "__" + e.s;
         if (c.fns.has(mangled)) {
@@ -2377,7 +2514,8 @@ List<string> builtin_names() {
     b.push("os_random_bytes"); b.push("seachest_fail_closed"); b.push("seachest_process_flags");
     b.push("seachest_code_block"); b.push("seachest_code_digest"); b.push("seachest_clock_ns"); b.push("seachest_jitter_steps");
     b.push("seachest_test_build");
-    b.push("escape_csv"); b.push("write_c_file"); b.push("c_ident"); b.push("c_digits"); b.push("c_string"); b.push("validate_path"); b.push("validate_range"); b.push("to_text");
+    b.push("escape_csv"); b.push("write_c_file"); b.push("c_ident"); b.push("c_digits"); b.push("c_string");
+    b.push("bytes"); b.push("bytes_of_text"); b.push("bytes_of_list"); b.push("byte_buffer"); b.push("validate_path"); b.push("validate_range"); b.push("to_text");
     b.push("wrapping_add"); b.push("wrapping_sub"); b.push("wrapping_mul"); b.push("wrapping_shl");
     b.push("read_bytes"); b.push("flush"); b.push("escape_json"); b.push("taint_char");
     b.push("workspace_open"); b.push("workspace_read_file"); b.push("workspace_close");
@@ -2488,6 +2626,7 @@ void sink_string(Checker c, Node arg, string what, bool allow_tainted) {
 Type check_call(Checker c, Node e) {
     string f = e.s;
     if (f == "html\"") { return check_html_literal(c, e); }
+    if (is_bytes_op(f)) { return check_bytes_op(c, e); }
     if (let fnode = c.fns.get(f)) {
         check_module_access(c, e, fnode, f + "()");
         if (fnode.s2 != "") {
@@ -2552,6 +2691,8 @@ Type check_call(Checker c, Node e) {
                 error_at(c.ctx, e, "CWE-200", "a Secret cannot be interpolated into text");
             } else if (xt.k == TY_OPT) {
                 error_at(c.ctx, e, "CWE-476", "an optional value cannot be interpolated; unwrap it with if (let x = ...)");
+            } else if (is_bytes_type(xt)) {
+                error_at(c.ctx, e, "CWE-704", type_str(xt) + " cannot be interpolated into text: " + BYTES_NOT_TEXT);
             } else if (xt.k != TY_ERR) {
                 error_at(c.ctx, e, "", type_str(xt) + " cannot be interpolated into text");
             }
@@ -3010,6 +3151,43 @@ Type check_call(Checker c, Node e) {
         if (f == "escape_log") { return mk_type(TY_LOG); }
         if (f == "escape_csv") { return mk_type(TY_CSV); }
         return mk_type(TY_STR);
+    }
+    if (f == "bytes") {
+        // Bytes from fixed text: the argument is a constant parameter (a literal, a const, the
+        // caller's own constant parameter, or a join of those).
+        want_args(c, e, 0, 1, f);
+        if (n == 1) {
+            Type bt = ty_of(e.kids[0]);
+            if (bt.k != TY_STR) {
+                expect_type(c, e, bt, mk_type(TY_STR), "bytes()");
+            } else if (!const_text(c, e.kids[0], 0)) {
+                error_at(c.ctx, e.kids[0], "CWE-704", "bytes() takes fixed text (a literal, a const, a constant parameter); for text computed at run time use bytes_of_text()");
+            }
+        }
+        return mk_type(TY_BYTES);
+    }
+    if (f == "bytes_of_text") {
+        // The bytes of any text. Safe from any text because no write and no sink accepts Bytes.
+        want_args(c, e, 0, 1, f);
+        if (n == 1) {
+            Type tt = ty_of(e.kids[0]);
+            if (tt.k == TY_SECRET) {
+                error_at(c.ctx, e, "CWE-200", "a Secret cannot become Bytes; its contents cannot be read");
+            } else if (!is_texty(tt)) {
+                expect_type(c, e, tt, mk_type(TY_STR), "bytes_of_text()");
+            }
+        }
+        return mk_type(TY_BYTES);
+    }
+    if (f == "bytes_of_list") {
+        want_args(c, e, 0, 1, f);
+        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_wrap(TY_LIST, mk_type(TY_INT)), "bytes_of_list()"); }
+        return mk_wrap(TY_OPT, mk_type(TY_BYTES));
+    }
+    if (f == "byte_buffer") {
+        want_args(c, e, 0, 1, f);
+        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "byte_buffer() capacity"); }
+        return mk_type(TY_BBUF);
     }
     if (f == "c_ident") {
         // One C identifier: a fixed prefix and a name made of letters, digits and underscores.
@@ -4036,6 +4214,8 @@ string mangle(Type t) {
     if (t.k == TY_LOG) { return "LogText"; }
     if (t.k == TY_CSV) { return "CsvText"; }
     if (t.k == TY_CSRC) { return "CSource"; }
+    if (t.k == TY_BYTES) { return "Bytes"; }
+    if (t.k == TY_BBUF) { return "ByteBuffer"; }
     if (t.k == TY_LIST && t.args.len() == 1) { return "List__" + mangle(t.args[0]); }
     if (t.k == TY_MAP && t.args.len() == 1) { return "Map__" + mangle(t.args[0]); }
     if (t.k == TY_OPT && t.args.len() == 1) { return "Opt__" + mangle(t.args[0]); }
@@ -5277,6 +5457,9 @@ Type? builtin_result(string f) {
     if (f == "escape_log") { return mk_type(TY_LOG); }
     if (f == "escape_csv") { return mk_type(TY_CSV); }
     if (f == "c_ident" || f == "c_digits" || f == "c_string") { return mk_type(TY_CSRC); }
+    if (f == "bytes" || f == "bytes_of_text") { return mk_type(TY_BYTES); }
+    if (f == "bytes_of_list") { return mk_wrap(TY_OPT, mk_type(TY_BYTES)); }
+    if (f == "byte_buffer") { return mk_type(TY_BBUF); }
     if (f == "wrapping_add" || f == "wrapping_sub" || f == "wrapping_mul" || f == "wrapping_shl") { return mk_type(TY_INT); }
     return none;
 }
@@ -6887,6 +7070,10 @@ string rt_effect_builtin(string f) {
     if (f == "validate_ident" || f == "validate_int" || f == "validate_path" || f == "validate_range" || f == "url") { return ""; }
     if (f == "escape_c" || f == "escape_html" || f == "escape_log" || f == "escape_csv" || f == "escape_json") { return ""; }
     if (f == "c_ident" || f == "c_digits" || f == "c_string") { return ""; }
+    // Bytes: making, reading and comparing are pure. What changes a ByteBuffer (push, set, append,
+    // freeze) is refused here like a collection's mutating methods.
+    if (f == "bytes" || f == "bytes_of_text" || f == "bytes_of_list" || f == "byte_buffer") { return ""; }
+    if (f == "Bytes.len" || f == "Bytes.at" || f == "Bytes.slice" || f == "Bytes.eq" || f == "ByteBuffer.len" || f == "ByteBuffer.at") { return ""; }
     if (f == "wrapping_add" || f == "wrapping_sub" || f == "wrapping_mul" || f == "wrapping_shl") { return ""; }
     if (f == "hash" || f == "hash_verify" || f == "verify_password" || f == "needs_rehash" || f == "secret_eq") { return ""; }
     if (f == "read_file" || f == "clock_now_ms" || f == "boot_clock_now_ms") { return ""; }
@@ -6969,6 +7156,8 @@ string rt_effect_node(Checker c, Node n, Map<int> seen) {
 string pe_builtin(string f) {
     if (rt_effect_builtin(f) == "") { return ""; }
     if (f == "print" || f == "println" || f == "flush" || f == "assert") { return ""; }
+    // Changing a ByteBuffer acts on the program's own memory, like List.push().
+    if (f == "ByteBuffer.push" || f == "ByteBuffer.set" || f == "ByteBuffer.append" || f == "ByteBuffer.freeze") { return ""; }
     return f;
 }
 
@@ -6978,7 +7167,7 @@ string pe_builtin(string f) {
 // one under judgement counts as not a value, so recursive and deeply nested enums cost linear time
 // and come out conservatively.
 bool pe_value_type_c(Checker c, Type t, Map<int> memo) {
-    if (t.k == TY_INT || t.k == TY_BOOL || t.k == TY_STR || t.k == TY_TAINT || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV || t.k == TY_CSRC) { return true; }
+    if (t.k == TY_INT || t.k == TY_BOOL || t.k == TY_STR || t.k == TY_TAINT || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV || t.k == TY_CSRC || t.k == TY_BYTES) { return true; }
     if (t.k == TY_OPT && t.args.len() == 1) { return pe_value_type_c(c, t.args[0], memo); }
     if (t.k == TY_ENUM) {
         if (let known = memo.get(t.name)) { return known == 1; }

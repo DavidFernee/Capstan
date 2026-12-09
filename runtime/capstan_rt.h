@@ -940,6 +940,128 @@ static bool cap_path_ok(CapStr *path) {
     return path->len > 0 && memchr(path->data, 0, (size_t)path->len) == NULL;
 }
 
+/* ------------------------------------------------------------------ */
+/* Bytes and ByteBuffer (sink types, decision S2)                       */
+/* ------------------------------------------------------------------ */
+/* Bytes is an immutable packed byte sequence that is not text. It has a string's
+   storage (length, then one byte per element, pointer-free), so a Bytes made from text
+   shares the text's storage: both are immutable. ByteBuffer is the growable one: a
+   header that the collector scans and one pointer-free block with a string's layout, so
+   freeze() hands the block over as the Bytes without copying it. Lengths stop at 2^30
+   bytes (CWE-789), as read_file() and read_bytes() do. */
+#define CAP_BYTES_MAX ((int64_t)1 << 30)
+typedef struct CapByteBuf { int64_t len, cap; CapStr *s; } CapByteBuf;
+
+static CapStr *cap_bytes_block(int64_t cap) {
+    CapStr *r = (CapStr *)cap_alloc_atomic(cap_rt_checked_string_bytes(cap, 1, 1, 0));
+    r->len = 0;
+    r->data[0] = 0;
+    return r;
+}
+
+static CapStr *cap_bytes_of_text(CapStr *t) { return t; }
+
+/* none (NULL) if any element is outside 0..255. */
+static CapStr *cap_bytes_of_list(CapList *l, int64_t loc) {
+    if (CAP_UNLIKELY(!l || l->len < 0 || l->len > l->cap || (l->len > 0 && !l->items)))
+        cap_panic("invalid list length/capacity", "CWE-682", loc);
+    if (l->len > CAP_BYTES_MAX) cap_panic("bytes_of_list() list longer than 2^30", "CWE-789", loc);
+    for (int64_t i = 0; i < l->len; i++)
+        if (l->items[i].i < 0 || l->items[i].i > 255) return NULL;
+    CapStr *r = cap_bytes_block(l->len);
+    for (int64_t i = 0; i < l->len; i++) r->data[i] = (char)(unsigned char)l->items[i].i;
+    r->len = l->len;
+    r->data[r->len] = 0;
+    return r;
+}
+
+static int64_t cap_bytes_len(CapStr *b) { return b->len; }
+
+static int64_t cap_bytes_at(CapStr *b, int64_t i, int64_t loc) {
+    if (CAP_UNLIKELY((uint64_t)i >= (uint64_t)b->len)) cap_panic("Bytes index out of bounds", "CWE-125", loc);
+    return (int64_t)(unsigned char)b->data[i];
+}
+
+static CapStr *cap_bytes_slice(CapStr *b, int64_t from, int64_t to, int64_t loc) {
+    if (from < 0 || to < from || to > b->len) cap_panic("Bytes slice out of bounds", "CWE-125", loc);
+    return cap_str_new(b->data + from, to - from);
+}
+
+static bool cap_bytes_eq(CapStr *a, CapStr *b) { return cap_str_eq(a, b); }
+
+static CapByteBuf *cap_byte_buffer(int64_t capacity, int64_t loc) {
+    if (capacity < 0 || capacity > CAP_BYTES_MAX) cap_panic("byte_buffer() capacity outside 0..2^30", "CWE-789", loc);
+    CapStr *block = cap_bytes_block(capacity);
+    CapByteBuf *b = (CapByteBuf *)cap_alloc(sizeof(CapByteBuf));
+    b->len = 0;
+    b->cap = capacity;
+    b->s = block;
+    return b;
+}
+
+static void cap_bbuf_check(CapByteBuf *b) {
+    if (CAP_UNLIKELY(!b || !b->s || b->len < 0 || b->cap < 0 || b->len > b->cap || b->cap > CAP_BYTES_MAX))
+        cap_panic("invalid ByteBuffer length/capacity", "CWE-682", 0);
+}
+
+/* Room for `more` further bytes. The old block is cleared at once, as a list's is, so a
+   buffer that held key material leaves no stale copy behind when it grows. */
+static void cap_bbuf_reserve(CapByteBuf *b, int64_t more, int64_t loc) {
+    cap_bbuf_check(b);
+    if (more < 0 || more > CAP_BYTES_MAX - b->len) cap_panic("ByteBuffer length exceeds 2^30 bytes", "CWE-789", loc);
+    int64_t need = b->len + more;
+    if (need <= b->cap) return;
+    int64_t nc = b->cap < 16 ? 16 : b->cap;
+    while (nc < need) nc = nc > CAP_BYTES_MAX / 2 ? CAP_BYTES_MAX : nc * 2;
+    CapStr *ns = cap_bytes_block(nc);
+    if (b->len) memcpy(ns->data, b->s->data, (size_t)b->len);
+    cap_gc_clear(b->s, sizeof(CapStr) + (size_t)b->cap + 1);
+    b->s = ns;
+    b->cap = nc;
+}
+
+static int64_t cap_bbuf_len(CapByteBuf *b) { cap_bbuf_check(b); return b->len; }
+
+static int64_t cap_bbuf_at(CapByteBuf *b, int64_t i, int64_t loc) {
+    cap_bbuf_check(b);
+    if (CAP_UNLIKELY((uint64_t)i >= (uint64_t)b->len)) cap_panic("ByteBuffer index out of bounds", "CWE-125", loc);
+    return (int64_t)(unsigned char)b->s->data[i];
+}
+
+static void cap_bbuf_set(CapByteBuf *b, int64_t i, int64_t v, int64_t loc) {
+    cap_bbuf_check(b);
+    if (CAP_UNLIKELY((uint64_t)i >= (uint64_t)b->len)) cap_panic("ByteBuffer index out of bounds", "CWE-787", loc);
+    if (v < 0 || v > 255) cap_panic("byte value outside 0..255", "CWE-704", loc);
+    b->s->data[i] = (char)(unsigned char)v;
+}
+
+static void cap_bbuf_push(CapByteBuf *b, int64_t v, int64_t loc) {
+    if (v < 0 || v > 255) cap_panic("byte value outside 0..255", "CWE-704", loc);
+    cap_bbuf_reserve(b, 1, loc);
+    b->s->data[b->len++] = (char)(unsigned char)v;
+}
+
+static void cap_bbuf_append(CapByteBuf *b, CapStr *bytes, int64_t loc) {
+    if (CAP_UNLIKELY(!bytes || bytes->len < 0)) cap_panic("invalid Bytes length", "CWE-682", loc);
+    int64_t n = bytes->len;                 /* read before growing: bytes may be this buffer's own slice */
+    cap_bbuf_reserve(b, n, loc);
+    if (n) memcpy(b->s->data + b->len, bytes->data, (size_t)n);
+    b->len += n;
+}
+
+/* The buffer's block becomes the Bytes; the buffer is left empty with a new, empty block. */
+static CapStr *cap_bbuf_freeze(CapByteBuf *b) {
+    cap_bbuf_check(b);
+    CapStr *empty = cap_bytes_block(0);
+    CapStr *r = b->s;
+    r->len = b->len;
+    r->data[r->len] = 0;
+    b->s = empty;
+    b->len = 0;
+    b->cap = 0;
+    return r;
+}
+
 /* A growable byte buffer on the collected heap, so the heap limit applies to input
    of any size. */
 typedef struct CapBuf { CapStr *s; int64_t cap; } CapBuf;

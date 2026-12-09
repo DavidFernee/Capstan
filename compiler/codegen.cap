@@ -170,6 +170,8 @@ export CSource ctype(Type t) {
     if (k == TY_INT) { return "int64_t"; }
     if (k == TY_BOOL) { return "bool"; }
     if (k == TY_STR || k == TY_TAINT || k == TY_SECRET || k == TY_HTML || k == TY_LOG || k == TY_CSV || k == TY_CSRC) { return "CapStr*"; }
+    if (k == TY_BYTES) { return "CapStr*"; }           // packed and pointer-free, like a string's storage
+    if (k == TY_BBUF) { return "CapByteBuf*"; }
     if (k == TY_STRUCT) { return c_ident("St_", t.name) + "*"; }
     if (k == TY_ENUM) { return c_ident("E_", t.name) + "*"; }
     if (k == TY_LIST) {
@@ -540,6 +542,19 @@ CSource builtin_c(string f) {
     if (f == "escape_csv") { return "cap_escape_csv"; }
     if (f == "c_ident") { return "cap_c_ident"; }
     if (f == "c_digits") { return "cap_c_digits"; }
+    if (f == "bytes" || f == "bytes_of_text") { return "cap_bytes_of_text"; }
+    if (f == "bytes_of_list") { return "cap_bytes_of_list"; }
+    if (f == "byte_buffer") { return "cap_byte_buffer"; }
+    if (f == "Bytes.len") { return "cap_bytes_len"; }
+    if (f == "Bytes.at") { return "cap_bytes_at"; }
+    if (f == "Bytes.slice") { return "cap_bytes_slice"; }
+    if (f == "Bytes.eq") { return "cap_bytes_eq"; }
+    if (f == "ByteBuffer.len") { return "cap_bbuf_len"; }
+    if (f == "ByteBuffer.at") { return "cap_bbuf_at"; }
+    if (f == "ByteBuffer.set") { return "cap_bbuf_set"; }
+    if (f == "ByteBuffer.push") { return "cap_bbuf_push"; }
+    if (f == "ByteBuffer.append") { return "cap_bbuf_append"; }
+    if (f == "ByteBuffer.freeze") { return "cap_bbuf_freeze"; }
     if (f == "c_string") { return "cap_c_string"; }
     if (f == "escape_json") { return "cap_escape_json"; }
     if (f == "taint_char") { return "cap_taint_char"; }
@@ -561,6 +576,7 @@ CSource builtin_c(string f) {
 }
 
 bool builtin_needs_loc(string f) {
+    if (f == "bytes_of_list" || f == "byte_buffer" || f == "Bytes.at" || f == "Bytes.slice" || f == "ByteBuffer.at" || f == "ByteBuffer.set" || f == "ByteBuffer.push" || f == "ByteBuffer.append") { return true; }
     return f == "char_str" || f == "join" || f == "c_ident" || f == "c_digits" || f == "c_string" || f == "assert" || f == "wrapping_shl" || f == "read_bytes" || f == "taint_char" || f == "workspace_read_file" || f == "dir_read" || f == "dir_list" || f == "read_file" || f == "read_line" || f == "args" || f == "secret_env" || f == "os_random_bytes" || f == "seachest_fail_closed" || f == "seachest_process_flags" || f == "seachest_jitter_steps";
 }
 
