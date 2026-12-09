@@ -7,8 +7,11 @@ change all three together.
 
 ## Coordination
 
-- **Read the coordination issue** ([#25](https://github.com/DavidFernee/Capstan/issues/25), label
+- **Read the coordination issue** ([#1033](https://github.com/DavidFernee/Capstan/issues/1033), label
   `claude-sessions`) at the start of each task and again before merging.
+- **The issue is rolled over** to a fresh one at each milestone, or weekly, so that it stays short
+  enough to read in full; #25 is the archive up to 9 December 2026. The merge plan is the issue's
+  first comment and is edited in place.
 - **Claim** a piece of work there before starting it, and release the claim when it is merged or
   abandoned. If someone else has claimed it, pick something else or ask there.
 - **Post a handoff** when a change affects other work, for example a change to the CWE atlas
@@ -24,11 +27,11 @@ When David runs several agents in parallel, each is given one **lane** (for exam
 proofs, runtime and standard library, Shroud, the kernel, docs and integration).
 
 - **One lane each.** Work only on your lane's files and branches (`lane/<lane>/<topic>`), in your
-  own worktree. If a change needs another lane's files, ask that lane on #25 rather than editing
+  own worktree. If a change needs another lane's files, ask that lane on #1033 rather than editing
   them yourself.
 - **Shared files go through the docs lane.** `README.md`, `docs/DESIGN-MAP.md`, `docs/STATUS.md`,
   the RFCs and their amendments, stage-gate records and other shared documents are changed by the
-  docs-and-integration worker, which batches requests posted on #25 into one docs pull request a
+  docs-and-integration worker, which batches requests posted on #1033 into one docs pull request a
   day. A pull request may still update a document that describes only its own change.
 - **Small, stacked pull requests.** Split large work into a chain of pull requests, each based on
   the one before; say in the description which it is stacked on, and retarget it to `main` once
@@ -37,7 +40,7 @@ proofs, runtime and standard library, Shroud, the kernel, docs and integration).
   an expected output unless the change is the point of the pull request and the description says
   why. A failing check is fixed in the code, or reported.
 - **Stay current.** Before starting a task, before opening or updating a pull request, and about
-  every half hour, check open pull requests, recent merges, new comments on #25 and review comments
+  every half hour, check open pull requests, recent merges, new comments on #1033 and review comments
   on your own pull requests, and merge `main` into your branch when it moves.
 
 ## Say who you are
@@ -55,7 +58,7 @@ Every agent acts through David's GitHub account, so the account alone does not s
 Copilot's coding agent works only on an issue that `DavidFernee` has assigned to it, and opens a
 pull request under its own account (`Copilot`). It cannot post on the locked coordination issue, so:
 
-- **Claims:** the agent that assigns an issue to Copilot posts the claim on #25 for it, naming the
+- **Claims:** the agent that assigns an issue to Copilot posts the claim on #1033 for it, naming the
   issue, and releases it when the resulting pull request is merged or closed.
 - **Copilot itself:** stay within the assigned issue; start the pull request description with
   `**Copilot:**`; never merge, and never change workflows, repository settings or these instruction
