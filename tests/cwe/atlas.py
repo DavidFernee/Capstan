@@ -1033,7 +1033,10 @@ def check(e, d):
     if b.returncode != 0:
         return "generated C did not compile"
     try:
-        r = subprocess.run([exe], capture_output=True, timeout=60, env=dict(os.environ, CAPSTAN_MAX_HEAP="64M", KEY="k", API_KEY="k", TOKEN="t", DB_KEY="k", DB_PASSWORD="p"))
+        # In the attempt's own temporary directory: a program that writes a file beneath its start
+        # directory writes it there, never into the checkout (rv14 L5).
+        r = subprocess.run([exe], capture_output=True, timeout=60, cwd=d,
+                           env=dict(os.environ, CAPSTAN_MAX_HEAP="64M", KEY="k", API_KEY="k", TOKEN="t", DB_KEY="k", DB_PASSWORD="p"))
     except subprocess.TimeoutExpired:
         return "program did not finish"
     so, se = r.stdout.decode(errors="replace"), r.stderr.decode(errors="replace")
