@@ -372,6 +372,13 @@ export Thm? rewrite_ordered(List<Thm> eqns, List<Thm> ordered, HolTerm t) { retu
 // REWRITE_CONV, REWRITE_RULE and PURE_REWRITE in one place.
 export Thm? rewrite_with(List<Thm> eqns, HolTerm t) { return rewrite_conv(rewriter(eqns), t); }
 
+// Rules with their outer quantifiers stripped, once, for rewrite_open.
+export List<Thm> open_rules(List<Thm> eqns) { return rewriter(eqns).eqns; }
+
+// |- t = t', rewriting with rules open_rules has stripped: as rewrite_with, without
+// specialising every rule again on every call.
+export Thm? rewrite_open(List<Thm> open, HolTerm t) { return rewrite_conv(new Rewriter{eqns: open, ordered: new List<Thm>(), budget: 100000}, t); }
+
 // |- p, by rewriting p to T with the equations.
 export Thm? prove_by_rewriting(List<Thm> eqns, HolTerm p) {
     Thm? th = rewrite_with(eqns, p);
